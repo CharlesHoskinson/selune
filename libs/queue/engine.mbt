@@ -30,6 +30,10 @@ pub struct CommitQueue {
   superseded_rev_seqs : Array[Int]
   evidence_ledger : Map[String, StoredEvidence]
   metrics : QueueMetrics
+  /// R15.15 (PDF §15 L1381): `ProofContract` is advisory by default (`moon prove`
+  /// records evidence without hard-blocking merge) unless `strict_proof_gate: true`
+  /// is explicitly enabled.
+  mut strict_proof_gate : Bool
 }
 
 ///|
@@ -78,6 +82,7 @@ pub fn CommitQueue::new(
   services : @rt.ValidationServices,
   replay_adapter? : ReplayAdapter = ReplayAdapter::default_deterministic(),
   cache? : EvidenceCacheAdapter = InMemoryEvidenceCache::new().as_adapter(),
+  strict_proof_gate? : Bool = false,
 ) -> CommitQueue {
   let init_rev = (services.store.head_revision)()
   let init_digests = (services.store.head_digests)()
@@ -121,7 +126,18 @@ pub fn CommitQueue::new(
     superseded_rev_seqs: [],
     evidence_ledger: Map([]),
     metrics: QueueMetrics::new(),
+    strict_proof_gate,
   }
+}
+
+///|
+/// Explicitly enable or disable strict `ProofContract` merge gating (R15.15).
+/// Default is `false` (advisory: `moon prove` records evidence without hard-blocking merge).
+pub fn CommitQueue::set_strict_proof_gate(
+  self : CommitQueue,
+  strict : Bool,
+) -> Unit {
+  self.strict_proof_gate = strict
 }
 
 ///|
@@ -133,9 +149,16 @@ pub fn CommitQueue::new_quint_domain(
   toolchain_digest? : String = "tc:sha256:quint-sim",
   replay_adapter? : ReplayAdapter = ReplayAdapter::default_deterministic(),
   cache? : EvidenceCacheAdapter = InMemoryEvidenceCache::new().as_adapter(),
+  strict_proof_gate? : Bool = false,
 ) -> CommitQueue {
   let cfg = QueueConfig::default(toolchain_digest)
-  CommitQueue::new(cfg, services, replay_adapter~, cache~)
+  CommitQueue::new(
+    cfg,
+    services,
+    replay_adapter~,
+    cache~,
+    strict_proof_gate~,
+  )
 }
 
 ///|
@@ -500,6 +523,10 @@ pub fn CommitQueue::validate_candidate(
   if !external_verdicts.is_empty() {
     let accepted_ids : Array[String] = []
     let accepted_by_ob : Map[String, @rt.EvidenceVerdict] = Map([])
+    let ob_by_id : Map[String, @rt.ObligationSpec] = Map([])
+    for ob in cand.obligations {
+      ob_by_id[ob.id] = ob
+    }
     for v in external_verdicts {
       match
         verify_evidence_binding(
@@ -520,15 +547,43 @@ pub fn CommitQueue::validate_candidate(
           accepted_by_ob[v.obligation_id] = v
         }
         Err(err) => {
-          self.snapshot_prev_history_len()
-          cand.status = Failed
-          cand.evidence_valid = false
-          cand.evidence_closure = ""
-          cand.quint_evidence_closure = 0
-          cand.terminated_at_ms = Some(now)
-          ignore(self.leases.release_all_for(cand_id))
-          self.metrics.failures = self.metrics.failures + 1
-          return Err(err)
+          // R15.15 (PDF §15 L1381): ProofContract is advisory by default when produced by
+          // `moon-prove` (records evidence without hard-blocking merge) unless
+          // `strict_proof_gate: true` is explicitly enabled.
+          let advisory_proof = match (err, ob_by_id.get(v.obligation_id)) {
+            (EvidenceNotAcceptable(_, _), Some(ob)) =>
+              !self.strict_proof_gate &&
+              ob.kind == ProofContract &&
+              v.verification_method == "moon-prove"
+            _ => false
+          }
+          if advisory_proof {
+            self.evidence_ledger[v.evidence_id] = {
+              verdict: v,
+              created_at_ms: now,
+              referenced_by_rev: None,
+              superseded: false,
+              superseded_by: None,
+            }
+            accepted_ids.push(v.evidence_id)
+            accepted_by_ob[v.obligation_id] = v
+            self.services.record_trace(
+              "proof_advisory",
+              "recorded",
+              Some(cand_id),
+              "obligation=\{v.obligation_id} status=\{@debug.to_string(v.status)} strict=false",
+            )
+          } else {
+            self.snapshot_prev_history_len()
+            cand.status = Failed
+            cand.evidence_valid = false
+            cand.evidence_closure = ""
+            cand.quint_evidence_closure = 0
+            cand.terminated_at_ms = Some(now)
+            ignore(self.leases.release_all_for(cand_id))
+            self.metrics.failures = self.metrics.failures + 1
+            return Err(err)
+          }
         }
       }
     }
@@ -549,7 +604,8 @@ pub fn CommitQueue::validate_candidate(
         Some(v) =>
           match ob.kind {
             ProofContract =>
-              if v.status != Proved || v.verification_method != "moon-prove" {
+              if v.verification_method != "moon-prove" ||
+                (self.strict_proof_gate && v.status != Proved) {
                 self.snapshot_prev_history_len()
                 cand.status = Failed
                 cand.evidence_valid = false
@@ -734,17 +790,40 @@ pub fn CommitQueue::validate_candidate(
               self.config.toolchain_digest,
             ) {
             Ok(_) =>
-              // Enforce exact obligation identity match + ProofContract discipline (P1-08 / F06).
+              // Enforce exact obligation identity match + ProofContract discipline (P1-08 / F06 / R15.15).
               if verdict.obligation_id != spec.id {
                 return Failure(EvidenceNotAcceptable(ob.id, @rt.EvidenceStatus::Unknown))
               } else if ob.kind == ProofContract &&
-                (verdict.status != Proved ||
-                verdict.verification_method != "moon-prove") {
+                verdict.verification_method != "moon-prove" {
+                return Failure(EvidenceNotAcceptable(ob.id, verdict.status))
+              } else if ob.kind == ProofContract &&
+                verdict.status != Proved &&
+                self.strict_proof_gate {
                 return Failure(EvidenceNotAcceptable(ob.id, verdict.status))
               } else {
                 collected.push(verdict)
               }
-            Err(e) => return Failure(e)
+            Err(e) =>
+              // R15.15 (PDF §15 L1381): `moon prove` records evidence in advisory mode by
+              // default without hard-blocking merge unless `strict_proof_gate: true`.
+              match e {
+                EvidenceNotAcceptable(_, _) =>
+                  if ob.kind == ProofContract &&
+                    !self.strict_proof_gate &&
+                    verdict.obligation_id == spec.id &&
+                    verdict.verification_method == "moon-prove" {
+                    self.services.record_trace(
+                      "proof_advisory",
+                      "recorded",
+                      Some(cand_id),
+                      "obligation=\{spec.id} status=\{@debug.to_string(verdict.status)} strict=false",
+                    )
+                    collected.push(verdict)
+                  } else {
+                    return Failure(e)
+                  }
+                _ => return Failure(e)
+              }
           }
         }
       }
