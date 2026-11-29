@@ -1,8 +1,8 @@
-# SelûneCraft — MoonBit 1.0 RC1 Browser Voxel Sandbox
+# SelûneCraft: a MoonBit 1.0 RC1 browser voxel sandbox
 
-**SelûneCraft** is a zero-dependency 3D Minecraft-style voxel sandbox whose entire world generator, chunk mesher (with face culling and 4-corner smooth ambient occlusion), swept AABB physics engine, and Amanatides–Woo 3D DDA voxel raycaster are written in **pure MoonBit 1.0 RC1** (`hoskinson/selunecraft`), paired with a raw **WebGL2** & **Web Audio API** browser host styled in Selûne's **Astral Midnight** design language (`DESIGN.md`).
+SelûneCraft is a zero-dependency 3D voxel sandbox in the style of Minecraft. The world generator, the chunk mesher (face culling and 4-corner smooth ambient occlusion), the swept AABB physics engine and the Amanatides-Woo 3D DDA voxel raycaster are written in pure MoonBit 1.0 RC1 (`hoskinson/selunecraft`). The browser host uses raw WebGL2 and the Web Audio API, styled in Selûne's Astral Midnight design language (`DESIGN.md`).
 
-## Quick Start
+## Quick start
 
 ```bash
 ./play.sh
@@ -43,7 +43,7 @@ PORT=9000 ./play.sh
 | `M` | Mute / unmute procedural Web Audio synthesizer |
 | `Esc` | Release cursor / pause overlay |
 
-## Rebuilding MoonBit Targets
+## Rebuild the MoonBit targets
 
 ```bash
 export PATH="$HOME/.moon/bin:$PATH"

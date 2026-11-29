@@ -9,7 +9,7 @@ fn print_usage() -> Unit {
     "  selunecraft-tools validate-album <album_sheet_path> [--manifest <manifest_path>]",
   )
   println(
-    "  selunecraft-tools generate [--cue-sheet <path>] [--out-dir <path>] [--force] [--delete-runtime-key]",
+    "  selunecraft-tools generate [--cue-sheet <path>] [--out-dir <path>] [--only <cue_id>] [--force] [--delete-runtime-key]",
   )
 }
 

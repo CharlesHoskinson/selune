@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="launcher.css">
   <script defer src="launcher.js"></script>
 </head>
-<body data-game-url="web/index.html">
+<body data-game-url="web/index.html" data-ost-base="web/audio/ost" data-launcher-mbt="./launcher_mbt.mjs">
   <a class="skip-link" href="#main-content">Skip to launcher</a>
 
   <header class="launcher-header">
@@ -236,18 +236,58 @@
       </section>
     </section>
 
-    <!-- ElevenLabs Studio Audio Showcase -->
+    <!-- ElevenLabs Studio Audio Showcase & 10-Track OST Player -->
     <section class="audio-showcase" aria-labelledby="audio-showcase-heading">
       <div class="audio-showcase-head">
         <div>
-          <h2 id="audio-showcase-heading" class="section-heading">ElevenLabs Studio Audio Engine (23 Mastered Cues)</h2>
+          <h2 id="audio-showcase-heading" class="section-heading">Original Soundtrack &amp; Spatial Audio Engine</h2>
           <p class="section-desc">
-            Every sound in SelûneCraft v2 is loudness-normalized (<code>target_lufs</code>) and routed through a 3-bus Web Audio spatial mixer:
-            <code>source &rarr; HRTF PannerNode &rarr; bus (music | ambience | sfx) &rarr; 800 Hz underwater low-pass &rarr; DynamicsCompressor &rarr; master</code>.
+            Listen to all 10 chapters of <em>The Silk of Seven Stars</em> right in the launcher (playlist state compiled from pure MoonBit <code>src/launcher/</code>), or step into the world where the adaptive OST director crossfades tracks live across biomes, caverns, hearth, dusk, midnight, and dawn.
           </p>
         </div>
-        <span class="console-badge">SC2-015 · 23 / 23 MP3</span>
+        <span class="console-badge">10-Track OST · 23 Spatial Cues</span>
       </div>
+
+      <div id="ost-player" class="ost-player-shell" aria-label="The Silk of Seven Stars soundtrack player">
+        <div class="ost-now-playing">
+          <div class="ost-cover-frame">
+            <img id="ost-art" class="ost-cover-img" src="web/audio/ost/art/01.jpg" alt="Awakening in the Dream artwork" width="280" height="280" decoding="async">
+          </div>
+          <div class="ost-meta">
+            <span id="ost-kicker" class="ost-kicker">TRACK 01 / 10 · D Lydian · 90 BPM</span>
+            <h3 id="ost-title" class="ost-title">Awakening in the Dream (A Fold in the Silver Mist)</h3>
+            <p id="ost-context" class="ost-context">Title &amp; Moonstone Shrine Awakening</p>
+            <p id="ost-chapter" class="ost-chapter">Silver mist folds into alabaster silk as seven points of starlight appear through the skylight and Selûne's first waking thought notices you.</p>
+          </div>
+          <div class="ost-seek-row">
+            <span id="ost-time-cur" class="ost-time">0:00</span>
+            <input id="ost-seek" class="ost-range" type="range" min="0" max="1000" value="0" aria-label="Seek soundtrack playback position">
+            <span id="ost-time-dur" class="ost-time">3:30</span>
+          </div>
+          <div class="ost-controls">
+            <div class="ost-transport">
+              <button id="ost-prev" class="ost-btn" type="button" aria-label="Previous track" title="Previous track">&lsaquo; Prev</button>
+              <button id="ost-play" class="ost-btn ost-btn--primary" type="button" aria-label="Play soundtrack">Play</button>
+              <button id="ost-next" class="ost-btn" type="button" aria-label="Next track" title="Next track">Next &rsaquo;</button>
+              <button id="ost-repeat" class="ost-btn" type="button" aria-pressed="false" aria-label="Repeat current track" title="Repeat current track">1&times;</button>
+            </div>
+            <div class="ost-vol-group">
+              <button id="ost-mute" class="ost-btn" type="button" aria-pressed="false" aria-label="Mute soundtrack" title="Mute">Vol</button>
+              <input id="ost-volume" class="ost-vol-range" type="range" min="0" max="100" value="85" aria-label="Soundtrack volume">
+            </div>
+          </div>
+          <audio id="ost-audio" preload="none"></audio>
+        </div>
+
+        <div class="ost-tracklist-wrap">
+          <div class="ost-tracklist-head">
+            <h3 class="ost-tracklist-title">The Silk of Seven Stars — Complete 10-Track OST</h3>
+            <span class="ost-tracklist-sub">ElevenLabs Music v2.5 · GPT Cover Art</span>
+          </div>
+          <ol id="ost-tracklist" class="ost-tracklist" aria-label="Soundtrack chapters"></ol>
+        </div>
+      </div>
+
       <div class="audio-cue-grid">
         <article class="audio-pillar">
           <h3>2 Core Beds + 10-Track OST</h3>

@@ -6,10 +6,12 @@
 ///| Minimal JSON emitter supporting exact integer/float distinction and sorted-key
 /// pretty printing matching Python `json.dumps(..., indent=2, sort_keys=True)`.
 enum JsonOut {
+  JNull
   JBool(Bool)
   JInt(Int)
   JFloat(Double)
   JStr(String)
+  JArr(Array[JsonOut])
   JObj(Array[(String, JsonOut)])
 }
 
@@ -53,10 +55,21 @@ fn format_json_float(d : Double) -> String {
 ///|
 fn write_json_compact(sb : StringBuilder, v : JsonOut) -> Unit {
   match v {
+    JNull => sb.write_string("null")
     JBool(b) => sb.write_string(if b { "true" } else { "false" })
     JInt(n) => sb.write_string(n.to_string())
     JFloat(d) => sb.write_string(format_json_float(d))
     JStr(s) => write_json_escaped_str(sb, s)
+    JArr(items) => {
+      sb.write_char('[')
+      for i = 0; i < items.length(); i = i + 1 {
+        if i > 0 {
+          sb.write_char(',')
+        }
+        write_json_compact(sb, items[i])
+      }
+      sb.write_char(']')
+    }
     JObj(entries) => {
       sb.write_char('{')
       for i = 0; i < entries.length(); i = i + 1 {
@@ -89,10 +102,29 @@ fn write_indent(sb : StringBuilder, spaces : Int) -> Unit {
 ///|
 fn write_json_pretty_sorted(sb : StringBuilder, v : JsonOut, depth : Int) -> Unit {
   match v {
+    JNull => sb.write_string("null")
     JBool(b) => sb.write_string(if b { "true" } else { "false" })
     JInt(n) => sb.write_string(n.to_string())
     JFloat(d) => sb.write_string(format_json_float(d))
     JStr(s) => write_json_escaped_str(sb, s)
+    JArr(items) => {
+      if items.length() == 0 {
+        sb.write_string("[]")
+        return
+      }
+      sb.write_string("[\n")
+      let child_indent = (depth + 1) * 2
+      for i = 0; i < items.length(); i = i + 1 {
+        write_indent(sb, child_indent)
+        write_json_pretty_sorted(sb, items[i], depth + 1)
+        if i + 1 < items.length() {
+          sb.write_char(',')
+        }
+        sb.write_char('\n')
+      }
+      write_indent(sb, depth * 2)
+      sb.write_char(']')
+    }
     JObj(entries) => {
       if entries.length() == 0 {
         sb.write_string("{}")
@@ -117,6 +149,40 @@ fn write_json_pretty_sorted(sb : StringBuilder, v : JsonOut, depth : Int) -> Uni
       }
       write_indent(sb, depth * 2)
       sb.write_char('}')
+    }
+  }
+}
+
+///| Convert parsed `@json.Json` into `JsonOut`, preserving exact integers
+/// (e.g. `duration_ms: 18000`) for strict ElevenLabs JSON schemas.
+fn json_to_out(j : Json) -> JsonOut {
+  match j {
+    Null => JNull
+    True => JBool(true)
+    False => JBool(false)
+    Number(n, ..) => {
+      let f = n.floor()
+      if n == f && n >= -2147483648.0 && n <= 2147483647.0 {
+        JInt(n.to_int())
+      } else {
+        JFloat(n)
+      }
+    }
+    String(s) => JStr(s)
+    Array(xs) => {
+      let out : Array[JsonOut] = []
+      for x in xs {
+        out.push(json_to_out(x))
+      }
+      JArr(out)
+    }
+    Object(m) => {
+      let entries : Array[(String, JsonOut)] = []
+      for k, v in m {
+        entries.push((k, json_to_out(v)))
+      }
+      entries.sort_by(fn(a, b) { lexical_compare(a.0, b.0) })
+      JObj(entries)
     }
   }
 }
@@ -212,6 +278,15 @@ fn runtime_key_path() -> String {
 }
 
 ///|
+fn persistent_key_path() -> String? {
+  match host_getenv("HOME") {
+    Some(home) if home.length() > 0 =>
+      Some(path_join(path_join(path_join(home, ".config"), "selunecraft"), "elevenlabs.key"))
+    _ => None
+  }
+}
+
+///|
 fn load_api_key_from(env_val : String?, key_file_path : String) -> Result[String, String] {
   match env_val {
     Some(raw) => {
@@ -233,12 +308,22 @@ fn load_api_key_from(env_val : String?, key_file_path : String) -> Result[String
       None => ()
     }
   }
-  Err("No ElevenLabs API key found in ELEVENLABS_API_KEY or runtime tmpfs.")
+  Err("No ElevenLabs API key found in ELEVENLABS_API_KEY, runtime tmpfs, or ~/.config/selunecraft/elevenlabs.key.")
 }
 
 ///|
 fn load_api_key() -> Result[String, String] {
-  load_api_key_from(host_getenv("ELEVENLABS_API_KEY"), runtime_key_path())
+  match load_api_key_from(host_getenv("ELEVENLABS_API_KEY"), runtime_key_path()) {
+    Ok(k) => Ok(k)
+    Err(_) =>
+      match persistent_key_path() {
+        Some(p) => load_api_key_from(None, p)
+        None =>
+          Err(
+            "No ElevenLabs API key found in ELEVENLABS_API_KEY, runtime tmpfs, or ~/.config/selunecraft/elevenlabs.key.",
+          )
+      }
+  }
 }
 
 ///|
@@ -440,44 +525,112 @@ fn cue_double(cue : Map[String, Json], key : String, default_val : Double) -> Do
 }
 
 ///|
-fn generate_raw_cue(
-  cue : Map[String, Json],
-  api_key : String,
-) -> Result[(Bytes, String), String] {
-  let cid = cue_str(cue, "id", "?")
-  let kind = to_ascii_lower(cue_str(cue, "kind", "sfx"))
-  let prompt = match json_as_string(cue.get("prompt")) {
-    Some(p) => p
-    None => return Err("\{cid}: missing prompt")
+///| Sum chunk durations in a composition_plan object (returns 0 if absent/invalid).
+fn composition_plan_total_ms(plan_obj : Map[String, Json]) -> Int {
+  match plan_obj.get("chunks") {
+    Some(Array(chunks)) => {
+      let mut total = 0
+      for ch in chunks {
+        match ch {
+          Object(cm) =>
+            match json_as_number(cm.get("duration_ms")) {
+              Some(ms) => total = total + ms.to_int()
+              None => ()
+            }
+          _ => ()
+        }
+      }
+      total
+    }
+    _ => 0
   }
-  let out_fmt = cue_str(cue, "output_format", "mp3_44100_128")
-  let enc_fmt = url_encode(out_fmt)
+}
 
-  if kind == "music" {
-    let default_ms = (cue_double(cue, "duration_seconds", 24.0) * 1000.0).to_int()
-    let raw_ms = match json_as_number(cue.get("music_length_ms")) {
-      Some(v) => v.to_int()
-      None => default_ms
+///| Build the ElevenLabs `/v1/music` JSON request payload and HTTP timeout.
+/// When a cue includes `"composition_plan"`, emit ONLY `model_id` and
+/// `composition_plan` (mutually exclusive with `prompt`, `music_length_ms`,
+/// and `force_instrumental` per ElevenLabs Music v2.5 specification).
+fn build_music_request_payload(
+  cue : Map[String, Json],
+  model_id : String,
+) -> Result[(JsonOut, Int, Bool), String] {
+  let cid = cue_str(cue, "id", "?")
+  match cue.get("composition_plan") {
+    Some(Object(plan_obj)) => {
+      let total_ms = composition_plan_total_ms(plan_obj)
+      let timeout_sec = if total_ms > 180000 { 480 } else { 240 }
+      let payload = JObj([
+        ("model_id", JStr(model_id)),
+        ("composition_plan", json_to_out(Json::object(plan_obj))),
+      ])
+      Ok((payload, timeout_sec, true))
     }
-    let length_ms = clamp_int(raw_ms, 5000, 600000)
-    let timeout_sec = if length_ms > 180000 { 480 } else { 180 }
-    let url = "https://api.elevenlabs.io/v1/music?output_format=" + enc_fmt
-    let primary_model = cue_str(cue, "model_id", "music_v2_5")
-    let models : Array[String] = [primary_model]
-    if primary_model != "music_v1" {
-      models.push("music_v1")
-    }
-    for model_id in models {
+    Some(_) => Err("\{cid}: composition_plan must be a JSON object")
+    None => {
+      let prompt = match json_as_string(cue.get("prompt")) {
+        Some(p) => p
+        None => return Err("\{cid}: missing prompt")
+      }
+      let default_ms = (cue_double(cue, "duration_seconds", 24.0) * 1000.0).to_int()
+      let raw_ms = match json_as_number(cue.get("music_length_ms")) {
+        Some(v) => v.to_int()
+        None => default_ms
+      }
+      let length_ms = clamp_int(raw_ms, 5000, 600000)
+      let timeout_sec = if length_ms > 180000 { 480 } else { 180 }
       let payload = JObj([
         ("model_id", JStr(model_id)),
         ("prompt", JStr(prompt)),
         ("music_length_ms", JInt(length_ms)),
         ("force_instrumental", JBool(true)),
       ])
+      Ok((payload, timeout_sec, false))
+    }
+  }
+}
+
+///|
+fn generate_raw_cue(
+  cue : Map[String, Json],
+  api_key : String,
+) -> Result[(Bytes, String), String] {
+  let cid = cue_str(cue, "id", "?")
+  let kind = to_ascii_lower(cue_str(cue, "kind", "sfx"))
+  let out_fmt = cue_str(cue, "output_format", "mp3_44100_128")
+  let enc_fmt = url_encode(out_fmt)
+
+  if kind == "music" {
+    let url = "https://api.elevenlabs.io/v1/music?output_format=" + enc_fmt
+    let primary_model = cue_str(cue, "model_id", "music_v2_5")
+    let has_plan = match cue.get("composition_plan") {
+      Some(Object(_)) => true
+      _ => false
+    }
+    let models : Array[String] = [primary_model]
+    if !has_plan && primary_model != "music_v1" {
+      models.push("music_v1")
+    }
+    for model_id in models {
+      let (payload, timeout_sec, is_plan) = match
+        build_music_request_payload(cue, model_id) {
+        Ok(triple) => triple
+        Err(msg) => return Err(msg)
+      }
       match http_post_audio(url, api_key, payload, timeout_sec) {
-        Ok(raw) => return Ok((raw, "v1/music:" + model_id))
+        Ok(raw) =>
+          return Ok(
+            (
+              raw,
+              if is_plan {
+                "v1/music:plan:" + model_id
+              } else {
+                "v1/music:" + model_id
+              },
+            ),
+          )
         Err((code, msg)) =>
-          if code == 400 || code == 403 || code == 404 || code == 422 {
+          if !is_plan &&
+            (code == 400 || code == 403 || code == 404 || code == 422) {
             continue
           } else {
             return Err(msg)
@@ -485,6 +638,16 @@ fn generate_raw_cue(
       }
     }
     // Clean fallback to sound-generation v3 looping instrumental texture
+    let prompt = match json_as_string(cue.get("prompt")) {
+      Some(p) => p
+      None => return Err("\{cid}: missing prompt")
+    }
+    let default_ms = (cue_double(cue, "duration_seconds", 24.0) * 1000.0).to_int()
+    let raw_ms = match json_as_number(cue.get("music_length_ms")) {
+      Some(v) => v.to_int()
+      None => default_ms
+    }
+    let length_ms = clamp_int(raw_ms, 5000, 600000)
     let sfx_url = "https://api.elevenlabs.io/v1/sound-generation?output_format=" +
       enc_fmt
     let fb_dur = clamp_double(length_ms.to_double() / 1000.0, 0.5, 22.0)
@@ -500,6 +663,11 @@ fn generate_raw_cue(
         Ok((raw, "v1/sound-generation:eleven_text_to_sound_v3-fallback"))
       Err((_, msg)) => Err(msg)
     }
+  }
+
+  let prompt = match json_as_string(cue.get("prompt")) {
+    Some(p) => p
+    None => return Err("\{cid}: missing prompt")
   }
 
   // SFX or looping ambience
@@ -554,24 +722,47 @@ fn build_ffmpeg_filter_chain(
 }
 
 ///|
+///| Validate that a cue filename is a safe single audio basename inside out_dir
+/// (rejects slashes, backslashes, `..`, leading dots, control chars, non-.mp3).
+fn is_safe_audio_filename(name : String) -> Bool {
+  let len = name.length()
+  if len < 5 || len > 128 || !name.has_suffix(".mp3") || name.has_prefix(".") {
+    return false
+  }
+  if name.contains("..") {
+    return false
+  }
+  for ch in name {
+    let code = ch.to_int()
+    let ok = (code >= 65 && code <= 90) ||
+      (code >= 97 && code <= 122) ||
+      (code >= 48 && code <= 57) ||
+      code == 45 ||
+      code == 46 ||
+      code == 95
+    if !ok {
+      return false
+    }
+  }
+  true
+}
+
+///|
 struct MasterMeta {
   mastered : Bool
   bytes : Int
   duration_s : Double?
   target_lufs : Double?
   sha256 : String
+  staged_data : Bytes
 }
 
-///|
-fn master_with_ffmpeg(
+///| Master audio into an isolated temp directory and return validated bytes
+/// without modifying `dest_path` until the caller publishes atomically.
+fn master_with_ffmpeg_bytes(
   raw_bytes : Bytes,
-  dest_path : String,
   cue : Map[String, Json],
 ) -> Result[MasterMeta, String] {
-  let parent = path_dirname(dest_path)
-  if parent != "." && parent.length() > 0 {
-    ignore(host_mkdir_p(parent))
-  }
   let kind = to_ascii_lower(cue_str(cue, "kind", "sfx"))
   let is_loop = cue_bool(cue, "loop", false)
   let default_lufs = if is_loop || kind == "music" { -22.0 } else { -15.0 }
@@ -582,18 +773,15 @@ fn master_with_ffmpeg(
 
   let ffmpeg_exe = match host_which("ffmpeg") {
     Some(p) => p
-    None => {
-      if !host_write_bytes(dest_path, raw_bytes, 0o644) {
-        return Err("failed to write raw audio to " + dest_path)
-      }
+    None =>
       return Ok({
         mastered: false,
         bytes: raw_bytes.length(),
         duration_s: None,
         target_lufs: None,
         sha256: sha256_bytes(raw_bytes),
+        staged_data: raw_bytes,
       })
-    }
   }
 
   let td = match host_mkdtemp("selune-audio-") {
@@ -601,6 +789,7 @@ fn master_with_ffmpeg(
     None => return Err("failed to create temp directory for ffmpeg mastering")
   }
   let src_path = path_join(td, "raw.mp3")
+  let stage_out = path_join(td, "mastered.mp3")
   let ff_out = path_join(td, "ffmpeg.out")
   let ff_err = path_join(td, "ffmpeg.err")
   if !host_write_bytes(src_path, raw_bytes, 0o600) {
@@ -627,7 +816,7 @@ fn master_with_ffmpeg(
     "libmp3lame",
     "-b:a",
     bitrate,
-    dest_path,
+    stage_out,
   ]
   let ff_rc = host_run_cmd(ff_argv, "", [], ff_out, ff_err)
   if ff_rc != 0 {
@@ -636,7 +825,7 @@ fn master_with_ffmpeg(
       None => ""
     }
     host_rm_rf(td)
-    return Err("ffmpeg failed (exit \{ff_rc}) for \{dest_path}: \{err_txt}")
+    return Err("ffmpeg failed (exit \{ff_rc}): \{err_txt}")
   }
 
   let mut dur_sec = 0.0
@@ -652,7 +841,7 @@ fn master_with_ffmpeg(
         "format=duration",
         "-of",
         "default=noprint_wrappers=1:nokey=1",
-        dest_path,
+        stage_out,
       ]
       let prc = host_run_cmd(probe_argv, "", [], probe_out, probe_err)
       if prc == 0 {
@@ -669,25 +858,67 @@ fn master_with_ffmpeg(
     None => ()
   }
 
-  host_rm_rf(td)
-  let mastered_bytes = match host_read_bytes(dest_path) {
+  let mastered_bytes = match host_read_bytes(stage_out) {
     Some(b) => b
-    None => return Err("failed to read mastered audio from " + dest_path)
+    None => {
+      host_rm_rf(td)
+      return Err("failed to read staged mastered audio")
+    }
   }
+  host_rm_rf(td)
   Ok({
     mastered: true,
     bytes: mastered_bytes.length(),
     duration_s: Some(dur_sec),
     target_lufs: Some(target_lufs),
     sha256: sha256_bytes(mastered_bytes),
+    staged_data: mastered_bytes,
   })
 }
 
 ///|
 struct CueResult {
   id : String
+  fname : String
   bytes : Int
+  sha256 : String
   entry : JsonOut
+  pending_write : Bytes?
+}
+
+///|
+fn json_as_exact_int(j : Json?) -> Int? {
+  match j {
+    Some(Number(n, ..)) => Some(n.to_int())
+    _ => None
+  }
+}
+
+///|
+/// Reads a cached audio cue anchored to a verified non-symlink directory descriptor (`P0-6`).
+/// Returns:
+/// - `Ok(Some(bytes))` when a regular cached file > 1024 bytes exists
+/// - `Ok(None)` when absent or `<= 1024` bytes (needs generation)
+/// - `Err(msg)` when the cached entry is a symbolic link or unreadable
+fn read_cached_audio_at_nofollow(
+  out_dir_fd : Int,
+  fname : String,
+  dest_path : String,
+) -> Result[Bytes?, String] {
+  if !is_safe_audio_filename(fname) {
+    return Err("unsafe audio filename '\{fname}'")
+  }
+  let sz = host_stat_at_nofollow(out_dir_fd, fname)
+  if sz == -2L {
+    return Err("refusing symlinked audio target '\{dest_path}'")
+  }
+  if sz <= 1024L {
+    return Ok(None)
+  }
+  match host_read_at_nofollow(out_dir_fd, fname) {
+    Some(b) => Ok(Some(b))
+    None => Err("failed to read cached audio (O_NOFOLLOW): " + dest_path)
+  }
 }
 
 ///|
@@ -702,30 +933,56 @@ fn process_one_cue(
     None => return Err("cue missing 'id' field")
   }
   let fname = cue_str(cue, "filename", cid + ".mp3")
+  if !is_safe_audio_filename(fname) {
+    return Err("\{cid}: unsafe audio filename '\{fname}'")
+  }
   let kind = cue_str(cue, "kind", "sfx")
   let category = cue_str(cue, "category", "sfx")
   let is_loop = cue_bool(cue, "loop", false)
   let is_spatial = cue_bool(cue, "spatial", false)
   let dest = path_join(out_dir, fname)
 
-  if !force && host_is_file(dest) && host_file_size(dest) > 1024L {
-    let data = match host_read_bytes(dest) {
-      Some(b) => b
-      None => return Err("failed to read cached audio: " + dest)
+  // Open verified non-symlink out_dir descriptor and always reject symlinked target (P0-6)
+  let out_dir_fd = match host_open_dir_nofollow(out_dir) {
+    Some(fd) => fd
+    None => return Err("\{cid}: refusing symlinked or invalid output directory '\{out_dir}'")
+  }
+  if host_stat_at_nofollow(out_dir_fd, fname) == -2L {
+    host_close_fd(out_dir_fd)
+    return Err("\{cid}: refusing symlinked audio target '\{dest}'")
+  }
+
+  if !force {
+    let cached_res = read_cached_audio_at_nofollow(out_dir_fd, fname, dest)
+    host_close_fd(out_dir_fd)
+    match cached_res {
+      Err(e) => return Err("\{cid}: " + e)
+      Ok(Some(data)) => {
+        let sha = sha256_bytes(data)
+        let entry = JObj([
+          ("id", JStr(cid)),
+          ("filename", JStr(fname)),
+          ("kind", JStr(kind)),
+          ("category", JStr(category)),
+          ("loop", JBool(is_loop)),
+          ("spatial", JBool(is_spatial)),
+          ("status", JStr("cached")),
+          ("bytes", JInt(data.length())),
+          ("sha256", JStr(sha)),
+        ])
+        return Ok({
+          id: cid,
+          fname,
+          bytes: data.length(),
+          sha256: sha,
+          entry,
+          pending_write: None,
+        })
+      }
+      Ok(None) => ()
     }
-    let sha = sha256_bytes(data)
-    let entry = JObj([
-      ("id", JStr(cid)),
-      ("filename", JStr(fname)),
-      ("kind", JStr(kind)),
-      ("category", JStr(category)),
-      ("loop", JBool(is_loop)),
-      ("spatial", JBool(is_spatial)),
-      ("status", JStr("cached")),
-      ("bytes", JInt(data.length())),
-      ("sha256", JStr(sha)),
-    ])
-    return Ok({ id: cid, bytes: data.length(), entry })
+  } else {
+    host_close_fd(out_dir_fd)
   }
 
   let t0 = host_monotonic_ms()
@@ -733,7 +990,7 @@ fn process_one_cue(
     Ok(pair) => pair
     Err(e) => return Err(e)
   }
-  let meta = match master_with_ffmpeg(raw, dest, cue) {
+  let meta = match master_with_ffmpeg_bytes(raw, cue) {
     Ok(m) => m
     Err(e) => return Err(e)
   }
@@ -767,7 +1024,163 @@ fn process_one_cue(
     Some(l) => fields.push(("target_lufs", JFloat(l)))
     None => ()
   }
-  Ok({ id: cid, bytes: meta.bytes, entry: JObj(fields) })
+  Ok({
+    id: cid,
+    fname,
+    bytes: meta.bytes,
+    sha256: meta.sha256,
+    entry: JObj(fields),
+    pending_write: Some(meta.staged_data),
+  })
+}
+
+///|
+/// Stages all generated MP3s + preserved sibling assets + updated `manifest.json`
+/// in a versioned sibling staging directory (verified with O_NOFOLLOW / openat),
+/// validates every staged file's byte length, SHA-256, and manifest consistency,
+/// then atomically swaps the complete bank into `out_dir` via renameat2(RENAME_EXCHANGE) (`P0-6`, `P0-7`).
+/// Any failure cleans up the staging directory and leaves `out_dir` completely untouched.
+fn stage_and_publish_audio_bank(
+  out_dir : String,
+  results : Array[CueResult],
+) -> Result[(Int, String), String] {
+  // 1. Verify out_dir itself has zero symlink segments (P0-6)
+  match host_open_dir_nofollow(out_dir) {
+    None => return Err("refusing symlinked or invalid output directory '\{out_dir}'")
+    Some(fd) => host_close_fd(fd)
+  }
+
+  // 2. Create a versioned sibling staging dir anchored to verified parent_fd (P0-7)
+  let stage_dir = match host_mkstage_sibling(out_dir) {
+    Some(d) => d
+    None => return Err("failed to create versioned staging directory next to '\{out_dir}'")
+  }
+
+  let fail = fn(msg : String) -> Result[(Int, String), String] {
+    host_rm_rf(stage_dir)
+    Err(msg)
+  }
+
+  let stage_fd = match host_open_dir_nofollow(stage_dir) {
+    Some(fd) => fd
+    None => return fail("failed to open verified staging directory '\{stage_dir}'")
+  }
+
+  // 3. Write all newly generated MP3s into stage_fd with O_NOFOLLOW
+  for r in results {
+    if !is_safe_audio_filename(r.fname) {
+      host_close_fd(stage_fd)
+      return fail("unsafe staged audio filename '\{r.fname}'")
+    }
+    match r.pending_write {
+      Some(data) =>
+        if !host_write_at_nofollow(stage_fd, r.fname, data, 0o644) {
+          host_close_fd(stage_fd)
+          return fail("failed to stage audio file '\{r.fname}'")
+        }
+      None => ()
+    }
+  }
+
+  // 4. Preserve non-replaced cached MP3s and sibling assets (e.g. `ost/`, `art/`, `album.json`)
+  //    using O_NOFOLLOW (refusing any symlinks inside `out_dir`).
+  if !host_preserve_bank_siblings(out_dir, stage_dir) {
+    host_close_fd(stage_fd)
+    return fail("failed to preserve bank siblings from '\{out_dir}' (symlink or I/O error)")
+  }
+
+  // 5. Write staged manifest.json via O_NOFOLLOW
+  let (total_bytes, manifest) = build_manifest_json(results)
+  let manifest_text = to_pretty_sorted_json(manifest)
+  if !host_write_at_nofollow(stage_fd, "manifest.json", @utf8.encode(manifest_text), 0o644) {
+    host_close_fd(stage_fd)
+    return fail("failed to stage manifest.json")
+  }
+
+  // 6. Verify every staged MP3 + SHA-256 + manifest consistency BEFORE atomic swap
+  let staged_manifest_bytes = match host_read_at_nofollow(stage_fd, "manifest.json") {
+    Some(b) => b
+    None => {
+      host_close_fd(stage_fd)
+      return fail("failed to read back staged manifest.json")
+    }
+  }
+  let parsed_manifest = @json.parse(@utf8.decode_lossy(staged_manifest_bytes)) catch {
+    _ => {
+      host_close_fd(stage_fd)
+      return fail("staged manifest.json is not valid JSON")
+    }
+  }
+  let cues_map = match parsed_manifest {
+    Object(root) => {
+      let mc = match json_as_exact_int(root.get("cue_count")) {
+        Some(n) => n
+        None => -1
+      }
+      let mt = match json_as_exact_int(root.get("total_bytes")) {
+        Some(n) => n
+        None => -1
+      }
+      if mc != results.length() || mt != total_bytes {
+        host_close_fd(stage_fd)
+        return fail("staged manifest cue_count/total_bytes mismatch")
+      }
+      match root.get("cues") {
+        Some(Object(cm)) => cm
+        _ => {
+          host_close_fd(stage_fd)
+          return fail("staged manifest missing cues map")
+        }
+      }
+    }
+    _ => {
+      host_close_fd(stage_fd)
+      return fail("staged manifest root is not an object")
+    }
+  }
+
+  let mut verified_total = 0
+  for r in results {
+    let staged_data = match host_read_at_nofollow(stage_fd, r.fname) {
+      Some(b) => b
+      None => {
+        host_close_fd(stage_fd)
+        return fail("staged file missing or symlinked: '\{r.fname}'")
+      }
+    }
+    let actual_sha = sha256_bytes(staged_data)
+    if staged_data.length() != r.bytes || actual_sha != r.sha256 {
+      host_close_fd(stage_fd)
+      return fail("staged file integrity mismatch for '\{r.fname}'")
+    }
+    match cues_map.get(r.id) {
+      Some(Object(cm)) => {
+        let decl_bytes = json_as_exact_int(cm.get("bytes")).unwrap_or(-1)
+        let decl_sha = json_as_string(cm.get("sha256")).unwrap_or("")
+        let decl_fname = json_as_string(cm.get("filename")).unwrap_or("")
+        if decl_bytes != staged_data.length() || decl_sha != actual_sha || decl_fname != r.fname {
+          host_close_fd(stage_fd)
+          return fail("staged manifest entry mismatch for cue '\{r.id}'")
+        }
+      }
+      _ => {
+        host_close_fd(stage_fd)
+        return fail("staged manifest missing cue entry '\{r.id}'")
+      }
+    }
+    verified_total = verified_total + staged_data.length()
+  }
+  host_close_fd(stage_fd)
+
+  if verified_total != total_bytes {
+    return fail("staged total_bytes verification failed")
+  }
+
+  // 7. Atomically swap the complete verified staging dir into out_dir (RENAME_EXCHANGE)
+  if !host_atomic_swap_dir(stage_dir, out_dir) {
+    return fail("atomic bank swap failed for '\{out_dir}'")
+  }
+  Ok((total_bytes, path_join(out_dir, "manifest.json")))
 }
 
 ///| Resolve default game directory relative to current working directory
@@ -809,6 +1222,7 @@ fn cmd_generate(args : Array[String]) -> Int {
   let default_dir = detect_default_game_dir()
   let mut cue_sheet_path = path_join(default_dir, "audio-cue-sheet.json")
   let mut out_dir = path_join(path_join(default_dir, "web"), "audio")
+  let mut only_id : String? = None
   let mut force = false
   let mut delete_runtime_key = false
   let mut i = 2
@@ -833,6 +1247,16 @@ fn cmd_generate(args : Array[String]) -> Int {
       i = i + 2
     } else if a.has_prefix("--out-dir=") {
       out_dir = a[10:].to_owned()
+      i = i + 1
+    } else if a == "--only" {
+      if i + 1 >= args.length() {
+        println("error: --only requires a cue id")
+        return 2
+      }
+      only_id = Some(args[i + 1])
+      i = i + 2
+    } else if a.has_prefix("--only=") {
+      only_id = Some(a[7:].to_owned())
       i = i + 1
     } else if a == "--workers" {
       if i + 1 >= args.length() {
@@ -907,30 +1331,103 @@ fn cmd_generate(args : Array[String]) -> Int {
     println("error: cannot create output directory '" + out_dir + "'")
     return 1
   }
+  let out_dir_fd = match host_open_dir_nofollow(out_dir) {
+    Some(fd) => fd
+    None => {
+      println("error: refusing symlinked or invalid output directory '" + out_dir + "'")
+      return 1
+    }
+  }
 
-  let results : Array[CueResult] = []
+  // Preflight all cue destinations (P0-6: prevent traversal, symlinks & duplicate overwrites).
+  let seen_fnames : Map[String, Bool] = Map([])
   for c in cues {
     let obj = match c {
       Object(m) => m
       _ => {
+        host_close_fd(out_dir_fd)
         println("error: cue entry must be a JSON object")
         return 1
       }
     }
-    match process_one_cue(obj, out_dir, api_key, force) {
+    let cid = cue_str(obj, "id", "")
+    let fname = cue_str(obj, "filename", cid + ".mp3")
+    if !is_safe_audio_filename(fname) {
+      host_close_fd(out_dir_fd)
+      println("error: \{cid}: unsafe audio filename '\{fname}'")
+      return 1
+    }
+    if host_stat_at_nofollow(out_dir_fd, fname) == -2L {
+      host_close_fd(out_dir_fd)
+      println("error: \{cid}: refusing symlinked audio target '\{fname}'")
+      return 1
+    }
+    if seen_fnames.contains(fname) {
+      host_close_fd(out_dir_fd)
+      println("error: duplicate audio destination filename '\{fname}'")
+      return 1
+    }
+    seen_fnames.set(fname, true)
+  }
+
+  let results : Array[CueResult] = []
+  let mut matched_only = false
+  for c in cues {
+    let obj = match c {
+      Object(m) => m
+      _ => {
+        host_close_fd(out_dir_fd)
+        println("error: cue entry must be a JSON object")
+        return 1
+      }
+    }
+    let cid = cue_str(obj, "id", "")
+    let fname = cue_str(obj, "filename", cid + ".mp3")
+    let existing_sz = host_stat_at_nofollow(out_dir_fd, fname)
+    if existing_sz == -2L {
+      host_close_fd(out_dir_fd)
+      println("error: \{cid}: refusing symlinked audio target '\{fname}'")
+      return 1
+    }
+    let cue_force = match only_id {
+      Some(target) =>
+        if cid == target {
+          matched_only = true
+          true
+        } else if existing_sz > 1024L {
+          false
+        } else {
+          continue
+        }
+      None => force
+    }
+    match process_one_cue(obj, out_dir, api_key, cue_force) {
       Ok(res) => results.push(res)
       Err(e) => {
+        host_close_fd(out_dir_fd)
         println("error: " + e)
         return 1
       }
     }
   }
+  host_close_fd(out_dir_fd)
+  match only_id {
+    Some(target) =>
+      if !matched_only {
+        println("error: --only cue id '\{target}' not found in cue sheet")
+        return 1
+      }
+    None => ()
+  }
 
-  let (total_bytes, manifest) = build_manifest_json(results)
-  let manifest_path = path_join(out_dir, "manifest.json")
-  if !host_write_string(manifest_path, to_pretty_sorted_json(manifest), 0o644) {
-    println("error: failed to write manifest to '" + manifest_path + "'")
-    return 1
+  // Stage complete bank + manifest in a versioned sibling dir, verify SHA-256 & manifest,
+  // then atomically swap into out_dir (P0-6, P0-7).
+  let (total_bytes, manifest_path) = match stage_and_publish_audio_bank(out_dir, results) {
+    Ok(pair) => pair
+    Err(e) => {
+      println("error: " + e)
+      return 1
+    }
   }
   let total_kib = format_fixed(total_bytes.to_double() / 1024.0, 1)
   println(

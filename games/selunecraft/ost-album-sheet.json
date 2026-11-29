@@ -51,8 +51,8 @@
       "kind": "music",
       "category": "music",
       "model_id": "music_v2_5",
-      "music_length_ms": 330000,
-      "duration_seconds": 330.0,
+      "music_length_ms": 210000,
+      "duration_seconds": 210.0,
       "force_instrumental": true,
       "loop": false,
       "spatial": false,
@@ -60,20 +60,187 @@
       "output_format": "mp3_44100_128",
       "bitrate": "128k",
       "key_mode": "D Lydian",
-      "bpm": 60,
+      "bpm": 90,
       "meter": "4/4",
-      "target_lufs": -18.5,
+      "target_lufs": -16.8,
       "instrumentation": [
-        "solo viola",
-        "concert harp",
-        "celesta",
-        "alto flute",
-        "solo cello",
-        "muted chamber strings"
+        "deliberate solo grand piano",
+        "classical nylon-string acoustic guitar",
+        "bowed tagelharpa and soaring solo cello",
+        "expressive oboe and wooden flute",
+        "hardanger fiddle and concert harp",
+        "subtle wordless ethereal female vocalise",
+        "French horns and deep low brass",
+        "lush orchestral strings",
+        "bodhran, deep frame drums, and orchestral timpani"
       ],
       "visual_palette": "Silver mist parting into pale alabaster silk, cyan skylight reflections, and seven starlight motes over still shrine water.",
-      "motif_usage": "Five-part awakening prelude: mist drone -> solo viola & alto flute Silk Fold -> harp & celesta Seven Lamps bloom -> warm chamber string reflection -> luminous D Lydian resolution and natural decay.",
-      "prompt": "Strictly instrumental extended ethereal chamber prelude in five flowing movements, no vocals, no singing, no choir, no humming, no lyrics, no drums, no percussion. D Lydian, unhurried 60 BPM, luminous marble-hall acoustics. Movement I opens from hushed mist with sustained muted chamber strings, warm low cello harmonics, and delicate bowed crystal glass shimmering like silver vapor parting. Movement II introduces a tender solo viola melody built on an open rising fifth that steps gently higher and settles, echoed by solo alto flute as concert harp enters with sparse glowing fifths. Movement III blooms gracefully as harp and sparkling celesta weave interwoven seven-note starlight arpeggios while muted strings shift softly through luminous Lydian ninth chords and warm inner countermelodies. Movement IV pulls back to an intimate chamber dialogue between solo cello, alto flute, and crystalline harp harmonics like reflections across a shallow water basin, allowing wide, contemplative space between phrases. Movement V gently unites viola, alto flute, harp, celesta, and warm muted strings in serene mezzo-piano wonder before thinning back to solo harp and glass chimes, closing on a radiant, sustained D Lydian major chord with long natural hall decay."
+      "motif_usage": "Eight-section flagship overture (3:30) establishing the converged three-pillar universe soundboard: architectural clockwork grand piano & bowed tagelharpa intro -> yearning solo cello & classical acoustic guitar Theme A -> chromatic-mediant hardanger fiddle & French horn Theme B -> kinetic contrapuntal development -> transparent piano, oboe & subtle wordless ethereal vocalise bridge -> relentless layered cello, brass & frame-drum surge -> monumental full-orchestra awakening climax -> solitary piano, classical guitar & crystalline chime coda.",
+      "prompt": "Cinematic fantasy overture in D Lydian (90 BPM), zero lyrics, establishing a converged soundboard of deliberate clockwork solo grand piano, close-mic classical acoustic guitar, lyrical oboe, bowed tagelharpa, soaring solo cello, hardanger fiddle, colossal French horns, organic frame drums and timpani, with subtle wordless ethereal vocalise at the emotional peak.",
+      "composition_plan": {
+        "chunks": [
+          {
+            "text": "[Intro]\n{deliberate clockwork-precise solo grand piano motif with suspended chords over soft bowed tagelharpa drone and shimmering harp harmonics}",
+            "duration_ms": 20000,
+            "positive_styles": [
+              "prestigious mythic fantasy game and television overture",
+              "deliberate architectural solo grand piano stating a memorable five-note suspended motif",
+              "soft ancient bowed tagelharpa low string shimmer",
+              "generous transparent negative space and luminous marble hall reverb",
+              "D Lydian",
+              "90 BPM",
+              "mysterious awe-inspiring creation atmosphere",
+              "great production quality"
+            ],
+            "negative_styles": [
+              "lyrics",
+              "spoken voice",
+              "pop singing",
+              "vocals",
+              "rap",
+              "static synth pad",
+              "EDM"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Theme A]\n{soaring noble solo cello and close-mic classical nylon-string guitar answered by lyrical oboe and gentle bodhran pulse}",
+            "duration_ms": 28000,
+            "positive_styles": [
+              "unforgettable yearning main melody on high-register solo cello",
+              "intimate close-mic classical nylon-string acoustic guitar fingerpicking",
+              "expressive lyrical oboe and wooden flute echoing the theme",
+              "measured clockwork piano pulse and subtle warm bodhran groove",
+              "luminous acoustic transparency with rich natural resonance"
+            ],
+            "negative_styles": [
+              "lyrics",
+              "spoken voice",
+              "vocals",
+              "monotonous loop",
+              "cluttered mix"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Theme B]\n{chromatic-mediant lift into B-flat and F major with expressive hardanger fiddle, noble French horns, sweeping strings, and warm frame drums}",
+            "duration_ms": 30000,
+            "positive_styles": [
+              "breathtaking chromatic mediant harmonic lift into warm B-flat major and F major",
+              "passionate hardanger fiddle and solo violin carrying a sweeping folk-mythic countermelody",
+              "noble resonant French horns and warm low brass",
+              "lush expansive live European orchestral strings swelling like a tide",
+              "confident deep frame drum and warm orchestral timpani punctuation"
+            ],
+            "negative_styles": [
+              "lyrics",
+              "spoken voice",
+              "vocals",
+              "static harmony",
+              "flat dynamics"
+            ],
+            "context_adherence": "medium"
+          },
+          {
+            "text": "[Development]\n{interlocking clockwork piano ostinato, muscular staccato cellos, agile classical guitar, celesta glints, and organic percussion drive}",
+            "duration_ms": 26000,
+            "positive_styles": [
+              "hypnotic driving clockwork piano ostinato locked with crisp staccato cellos",
+              "agile classical guitar and concert harp arpeggios",
+              "sparkling celesta and agile wooden flute counterpoint",
+              "propulsive bodhran, frame drum, and light brushed percussion momentum",
+              "evolving modal harmonic progression full of wonder"
+            ],
+            "negative_styles": [
+              "lyrics",
+              "spoken voice",
+              "vocals",
+              "sleepy",
+              "ambient wash"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Bridge]\n{sudden weightless dreamlike hush with bare solo grand piano, tender oboe, classical guitar, and subtle wordless ethereal vocalise}",
+            "duration_ms": 24000,
+            "positive_styles": [
+              "dramatic sudden dynamic drop to transparent weightless stillness",
+              "bare deliberate solo grand piano playing bittersweet suspended chords with wide pauses",
+              "tender melancholic oboe and soft classical guitar harmonics",
+              "subtle distant haunting wordless ethereal female vocalise floating like silver mist",
+              "weightless high orchestral string harmonics"
+            ],
+            "negative_styles": [
+              "lyrics",
+              "spoken voice",
+              "pop singing",
+              "loud drums",
+              "heavy brass"
+            ],
+            "context_adherence": "medium"
+          },
+          {
+            "text": "[Build]\n{relentless layered 16th-note cello ostinato, driving piano, rising low brass, taiko rolls, and soaring wordless vocalise swell}",
+            "duration_ms": 24000,
+            "positive_styles": [
+              "exhilarating systematic layer-by-layer orchestral crescendo",
+              "urgent driving 16th-note cello and viola ostinato surging with bowed tagelharpa",
+              "commanding clockwork piano and sweeping concert harp glissandi",
+              "swelling heroic French horns and deep low trombones",
+              "booming taiko drums, deep frame drums, and resonant timpani crescendo",
+              "subtle soaring wordless Nordic ethereal vocalise blending into the high strings"
+            ],
+            "negative_styles": [
+              "lyrics",
+              "spoken voice",
+              "pop singing",
+              "quiet",
+              "flat energy"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Climax]\n{monumental full mythic orchestra uniting Theme A and Theme B with soaring violins, hardanger fiddle, colossal brass, taiko, and transcendent wordless vocalise}",
+            "duration_ms": 34000,
+            "positive_styles": [
+              "goosebump-inducing monumental full live symphony orchestra at peak awakening",
+              "soaring high violins and hardanger fiddle blazing the signature main theme",
+              "colossal French horns and deep trombones sounding heroic countermelody",
+              "subtle transcendent wordless ethereal female vocalise crowning the high harmony",
+              "relentless driving cello ostinato, cascading harp, and booming taiko and timpani",
+              "radiant awe-inspiring mythic wonder",
+              "great production quality"
+            ],
+            "negative_styles": [
+              "lyrics",
+              "spoken voice",
+              "pop singing",
+              "minimal",
+              "quiet",
+              "monotonous"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Coda]\n{graceful tidal recession back to solitary clockwork grand piano, intimate classical guitar, and single luminous chime}",
+            "duration_ms": 24000,
+            "positive_styles": [
+              "graceful wave-like recession back to intimate alabaster shrine stillness",
+              "deliberate solitary grand piano echoing the opening five-note motif clearly",
+              "soft close-mic classical guitar and fading warm solo cello",
+              "single crystalline chime resolving onto a pure glowing D major chord with long natural hall decay"
+            ],
+            "negative_styles": [
+              "lyrics",
+              "spoken voice",
+              "vocals",
+              "abrupt cutoff",
+              "loud percussion"
+            ],
+            "context_adherence": "high"
+          }
+        ]
+      }
     },
     {
       "track_number": 2,
@@ -91,29 +258,216 @@
       "kind": "music",
       "category": "music",
       "model_id": "music_v2_5",
-      "music_length_ms": 390000,
-      "duration_seconds": 390.0,
+      "music_length_ms": 210000,
+      "duration_seconds": 210.0,
       "force_instrumental": true,
       "loop": true,
       "spatial": false,
       "prompt_influence": 0.5,
       "output_format": "mp3_44100_128",
       "bitrate": "128k",
-      "key_mode": "G Ionian",
-      "bpm": 84,
-      "meter": "3/4",
-      "target_lufs": -18.2,
+      "key_mode": "G Major / E Dorian",
+      "bpm": 102,
+      "meter": "4/4",
+      "target_lufs": -16.8,
       "instrumentation": [
-        "concert harp",
-        "alto flute",
-        "clarinet",
-        "celesta",
-        "solo cello",
-        "muted chamber strings"
+        "classical nylon-string acoustic guitar",
+        "driving solo cello",
+        "felt grand piano ostinato",
+        "expressive oboe and wooden Irish flute",
+        "hardanger fiddle and solo violin",
+        "concert harp and celesta",
+        "French horns and warm brass",
+        "lush orchestral strings",
+        "bodhran, frame drum, and orchestral timpani"
       ],
       "visual_palette": "Sunlit emerald grass, silver-white birch bark, pearlescent moonflower petals, and buoyant glowing wisps.",
-      "motif_usage": "Extended pastoral rondo in 3/4: harp ostinato & alto flute Silk Fold -> clarinet & celesta wisp interplay -> warm E minor/C major meadow modulation -> hushed birch-shade interlude -> sunlit reprise returning seamlessly to the opening harp ostinato.",
-      "prompt": "Strictly instrumental extended pastoral chamber suite in flowing 3/4 waltz meter, no vocals, no singing, no choir, no humming, no lyrics, no drums, no percussion. G major, tender sunlit 84 BPM in an open, airy wooden concert room. Part I opens with a buoyant, flowing concert harp ostinato and soft pizzicato strings beneath an airy alto flute melody built on a graceful rising fifth. Part II answers with mellow clarinet and delicate celesta sparkles dancing like seven luminous wisps above pale moonflowers while warm muted strings cushion the harmony. Part III expands smoothly into sunlit harmonic excursions through relative minor and warm major-seventh pastures, letting solo cello sing a lyrical countermelody under rippling harp arpeggios. Part IV drifts into a tranquil, sun-dappled interlude beneath silver birch canopies—sparser harp harmonics, soft woodwind calls, and gentle string swells with unhurried phrasing. Part V returns effortlessly to the opening G major harp figure, intertwining flute, clarinet, celesta, and warm strings in clear, affectionate mezzo-piano radiance. Continuous steady swaying texture and even energy at the boundary, no final cadence, no fade-out, returning smoothly to the opening harp ostinato for a seamless loop."
+      "motif_usage": "Eight-section cinematic fantasy suite (3:30) fusing DreamWalk-style acoustic intimacy and negative space with driving cello/piano ostinatos and folk-orchestral counterpoint: classical guitar & pulsing cello intro -> soaring solo cello & oboe/flute Theme A -> bittersweet G major to E Dorian hardanger-fiddle & French horn wave -> kinetic contrapuntal development -> transparent DreamWalk guitar/piano/oboe stillness -> layered 16th-note cello/timpani surge -> majestic dual-theme full orchestral climax -> tidal recession to classical guitar & solo cello coda.",
+      "prompt": "Strictly instrumental cinematic fantasy soundtrack in G major and E Dorian (102 BPM), no vocals, no choir, uniting intimate classical nylon-string guitar, crystalline piano and pulsing solo cello ostinatos, lyrical oboe, hardanger fiddle, noble French horns, lush orchestral strings, and organic bodhran and timpani.",
+      "composition_plan": {
+        "chunks": [
+          {
+            "text": "[Intro]\n{intimate close-mic classical nylon-string guitar fingerpicking, crystalline piano ostinato, and warm pulsing solo cello}",
+            "duration_ms": 18000,
+            "positive_styles": [
+              "award-winning orchestral fantasy video game soundtrack",
+              "intimate close-mic classical nylon-string acoustic guitar fingerpicking",
+              "hypnotic crisp crystalline piano ostinato with spacious negative space",
+              "warm rhythmic pulsing solo cello ostinato",
+              "dreamlike sunlit wonder with bittersweet longing",
+              "G major",
+              "102 BPM",
+              "great production quality"
+            ],
+            "negative_styles": [
+              "vocals",
+              "singing",
+              "lyrics",
+              "choir",
+              "spoken voice",
+              "humming",
+              "static ambient pad",
+              "synthetic",
+              "monotonous",
+              "EDM"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Theme A]\n{soaring noble solo cello melody answered by warm lyrical oboe and wooden flute over classical guitar, harp, and soft bodhran pulse}",
+            "duration_ms": 28000,
+            "positive_styles": [
+              "bold unforgettable yearning melody on high-register solo cello",
+              "expressive lyrical oboe and airy wooden flute answering the main motif",
+              "flowing classical acoustic guitar and sparkling concert harp arpeggios",
+              "organic warm bodhran and soft frame drum rhythmic pulse",
+              "transparent uncluttered acoustic studio mix with natural hall reverb",
+              "strong hummable thematic identity"
+            ],
+            "negative_styles": [
+              "vocals",
+              "singing",
+              "lyrics",
+              "choir",
+              "spoken voice",
+              "flat drone",
+              "repetitive wallpaper"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Theme B]\n{bittersweet harmonic shift to E Dorian with expressive hardanger fiddle, noble French horns, and sweeping orchestral string wave}",
+            "duration_ms": 30000,
+            "positive_styles": [
+              "bittersweet cinematic harmonic shift from G major into E Dorian and warm C major",
+              "passionate expressive hardanger fiddle and solo violin carrying a sweeping folk-mythic countermelody",
+              "noble resonant French horn harmony",
+              "lush expansive live European orchestral string section swelling like a tide",
+              "confident driving orchestral percussion and warm timpani accents",
+              "deep emotional storytelling grandeur"
+            ],
+            "negative_styles": [
+              "vocals",
+              "singing",
+              "lyrics",
+              "choir",
+              "spoken voice",
+              "static harmony",
+              "timid dynamics"
+            ],
+            "context_adherence": "medium"
+          },
+          {
+            "text": "[Development]\n{interlocking piano ostinato, nimble staccato cellos, agile classical guitar, dancing flute, and celesta counterpoint}",
+            "duration_ms": 28000,
+            "positive_styles": [
+              "kinetic interlocking counterpoint between pulsing piano and crisp staccato cello ostinato",
+              "agile classical nylon-string guitar runs and shimmering concert harp",
+              "playful wooden flute and crystalline celesta interplay",
+              "lively organic bodhran, frame drum, and crisp shaker drive",
+              "evolving dramatic modal chord progression",
+              "adventurous mythic momentum"
+            ],
+            "negative_styles": [
+              "vocals",
+              "singing",
+              "lyrics",
+              "choir",
+              "spoken voice",
+              "slow drone",
+              "muddy mix"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Bridge]\n{sudden weightless dreamlike hush with bare classical guitar, delicate crystalline piano, aching oboe, and high shimmering strings}",
+            "duration_ms": 24000,
+            "positive_styles": [
+              "dramatic sudden dynamic drop to transparent weightless stillness",
+              "delicate bare classical acoustic guitar and crystalline felt piano with wide negative space",
+              "hauntingly tender lyrical oboe and soft solo cello duet",
+              "weightless high-register orchestral string harmonics floating in hall reverb",
+              "bittersweet major-minor harmonic suspension before the final wave"
+            ],
+            "negative_styles": [
+              "vocals",
+              "singing",
+              "lyrics",
+              "choir",
+              "spoken voice",
+              "drums",
+              "percussion",
+              "loud brass"
+            ],
+            "context_adherence": "medium"
+          },
+          {
+            "text": "[Build]\n{relentless layered 16th-note cello ostinato, rising piano and harp cascades, swelling French horns, and surging frame-drum and timpani crescendo}",
+            "duration_ms": 24000,
+            "positive_styles": [
+              "relentless exhilarating wave-like orchestral crescendo",
+              "urgent driving 16th-note cello and viola ostinato surging forward",
+              "rising crystalline piano arpeggios and sweeping concert harp glissandi",
+              "swelling heroic French horns and rich warm trombones",
+              "building bodhran, deep frame drum, and resonant orchestral timpani rolls"
+            ],
+            "negative_styles": [
+              "vocals",
+              "singing",
+              "lyrics",
+              "choir",
+              "spoken voice",
+              "quiet",
+              "flat energy"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Climax]\n{majestic full symphonic orchestra uniting Theme A and Theme B with soaring violins, hardanger fiddle, heroic brass, and thunderous percussion}",
+            "duration_ms": 34000,
+            "positive_styles": [
+              "goosebump-inducing majestic full live symphony orchestra at peak emotional crest",
+              "soaring high violins and hardanger fiddle blazing the yearning main motif",
+              "powerful noble French horns and warm orchestral brass playing heroic countermelody",
+              "relentless driving cello ostinato and cascading harp and celesta brilliance",
+              "deep resonant orchestral timpani, frame drums, and warm cymbal shimmer",
+              "bittersweet triumphant mythic wonder",
+              "great production quality"
+            ],
+            "negative_styles": [
+              "vocals",
+              "singing",
+              "lyrics",
+              "choir",
+              "spoken voice",
+              "minimal",
+              "quiet",
+              "monotonous"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Coda]\n{tidal recession back to intimate classical acoustic guitar, warm solo cello, and tender oboe echo fading into sunlit reverb}",
+            "duration_ms": 24000,
+            "positive_styles": [
+              "graceful wave-like recession from full orchestra back to intimate acoustic clarity",
+              "close-mic classical nylon-string guitar fingerpicking and pulsing solo cello returning gently",
+              "tender wistful oboe and crystalline piano echoing the opening motif",
+              "luminous bittersweet G major cadence fading naturally into spacious concert hall reverb"
+            ],
+            "negative_styles": [
+              "vocals",
+              "singing",
+              "lyrics",
+              "choir",
+              "spoken voice",
+              "abrupt cutoff",
+              "loud drums"
+            ],
+            "context_adherence": "high"
+          }
+        ]
+      }
     },
     {
       "track_number": 3,
@@ -131,8 +485,8 @@
       "kind": "music",
       "category": "music",
       "model_id": "music_v2_5",
-      "music_length_ms": 420000,
-      "duration_seconds": 420.0,
+      "music_length_ms": 210000,
+      "duration_seconds": 210.0,
       "force_instrumental": true,
       "loop": true,
       "spatial": false,
@@ -140,20 +494,205 @@
       "output_format": "mp3_44100_128",
       "bitrate": "128k",
       "key_mode": "E Dorian",
-      "bpm": 68,
+      "bpm": 88,
       "meter": "4/4",
-      "target_lufs": -18.6,
+      "target_lufs": -16.8,
       "instrumentation": [
-        "alto flute",
-        "solo viola",
-        "solo cello",
+        "deliberate solo grand piano",
+        "bowed tagelharpa drone",
+        "hardanger fiddle and solo cello",
+        "classical nylon-string guitar and bouzouki",
+        "expressive oboe and airy wooden flute",
         "concert harp",
-        "bowed vibraphone",
-        "muted chamber strings"
+        "French horns and deep low trombones",
+        "lush orchestral strings",
+        "deep frame drums, taiko, and orchestral timpani"
       ],
       "visual_palette": "Cool silver-blue pine needles, drifting alabaster cloud banks, snow-lit stone ridges, and crisp mountain air.",
-      "motif_usage": "Spacious seven-minute ridge meditation: sustained cello horizon pedal -> wide antiphonal flute/viola Silk Fold calls across clouds -> harp fifths & bowed vibraphone alpine mist -> luminous A major Dorian cloud-break -> hushed return to the opening cello horizon.",
-      "prompt": "Strictly instrumental extended misty alpine chamber meditation, no vocals, no singing, no choir, no humming, no lyrics, no drums, no percussion. E Dorian, spacious 68 BPM with wide stereo depth and cool mountain-valley reflections. Section I establishes a sustained, warm low cello pedal and airy muted string harmonics like wind gliding across silver-needled pine ridges. Section II introduces long, unhurried melodic calls traded across the stereo field between solo alto flute on the near crest and distant solo viola answering across the mist. Section III deepens the landscape with sparse, resonant concert harp fifths and delicate bowed vibraphone shimmers floating like slow alabaster cloud banks between snow-dusted peaks. Section IV brightens gently through open Dorian major-sixth harmonies as divided muted strings swell into a tranquil panoramic overlook, solo cello and viola weaving slow parallel sixths before parting again. Section V settles peacefully back into pure wind-lit stillness, high harp harmonics glinting like faint daytime stars above the steady cello horizon. Calm, contemplative piano dynamics throughout with unbroken sustained cello and string bed, no final cadence, no fade-out, matching the opening level cleanly for a seamless loop."
+      "motif_usage": "Eight-section alpine mythic suite (3:30) built on the converged three-pillar soundboard: deliberate clockwork grand piano & bowed tagelharpa intro -> yearning solo cello & airy flute over classical guitar -> Nordic hardanger fiddle, bouzouki & low-brass ascent -> driving staccato string & frame-drum ridge march -> weightless piano & oboe cloud-break stillness -> layered 16th-note cello, horn & taiko build -> monumental alpine full-orchestra crest -> solitary clockwork piano & distant tagelharpa coda.",
+      "prompt": "Strictly instrumental Nordic-cinematic alpine fantasy soundtrack in E Dorian (88 BPM), no vocals, no choir, blending deliberate clockwork solo grand piano, intimate classical acoustic guitar and lyrical oboe, bowed tagelharpa and hardanger fiddle, colossal French horns and low brass, and deep frame drums and timpani.",
+      "composition_plan": {
+        "chunks": [
+          {
+            "text": "[Intro]\n{deliberate measured solo grand piano motif with suspended chords over a cold bowed tagelharpa drone and spacious mountain reverb}",
+            "duration_ms": 20000,
+            "positive_styles": [
+              "prestigious mythic television and RPG video game score",
+              "deliberate clockwork-precise solo grand piano playing a dignified suspended motif",
+              "chilling ancient Nordic bowed tagelharpa low string drone",
+              "vast transparent negative space and crisp alpine hall acoustics",
+              "E Dorian",
+              "88 BPM",
+              "mysterious awe-inspiring stillness",
+              "great production quality"
+            ],
+            "negative_styles": [
+              "vocals",
+              "singing",
+              "lyrics",
+              "choir",
+              "spoken voice",
+              "humming",
+              "static synth pad",
+              "pop",
+              "EDM"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Theme A]\n{expressive high-register solo cello and airy wooden flute over close-mic classical acoustic guitar and measured piano pulse}",
+            "duration_ms": 28000,
+            "positive_styles": [
+              "hauntingly noble yearning melody on expressive solo cello",
+              "fragile airy wooden flute answering across spacious mountain air",
+              "intimate close-mic classical nylon-string guitar fingerpicking",
+              "steady measured architectural piano pulse underneath",
+              "warm swelling low strings entering gradually",
+              "bittersweet E Dorian harmonic elegance"
+            ],
+            "negative_styles": [
+              "vocals",
+              "singing",
+              "lyrics",
+              "choir",
+              "spoken voice",
+              "monotonous loop",
+              "cluttered mix"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Theme B]\n{Nordic mythic ascent with hardanger fiddle, intricate plucked bouzouki, noble French horns, and deep resonant frame drums}",
+            "duration_ms": 30000,
+            "positive_styles": [
+              "stirring harmonic lift into luminous A major and C major Dorian brightness",
+              "passionate rustic hardanger fiddle carrying a sweeping alpine folk-epic melody",
+              "intricate plucked bouzouki and concert harp counter-melodies",
+              "deep noble French horns and warm low trombones projecting mythic authority",
+              "measured resonant Nordic frame drums and warm taiko pulse",
+              "wide panoramic mountain grandeur"
+            ],
+            "negative_styles": [
+              "vocals",
+              "singing",
+              "lyrics",
+              "choir",
+              "spoken voice",
+              "static harmony",
+              "quiet"
+            ],
+            "context_adherence": "medium"
+          },
+          {
+            "text": "[Development]\n{interlocking clockwork piano ostinato, muscular staccato cellos, rapid bouzouki plucks, and driving frame-drum cadence}",
+            "duration_ms": 26000,
+            "positive_styles": [
+              "hypnotic driving clockwork piano ostinato locked with muscular staccato cellos",
+              "crisp rhythmic bouzouki and classical guitar arpeggios",
+              "expressive solo violin and flute trading urgent phrases",
+              "relentless organic deep frame drums and brushed percussion momentum",
+              "dramatic dark-to-bright modal chord progression"
+            ],
+            "negative_styles": [
+              "vocals",
+              "singing",
+              "lyrics",
+              "choir",
+              "spoken voice",
+              "sleepy",
+              "ambient drone"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Bridge]\n{sudden weightless cloud-break hush with bare solo grand piano, melancholic oboe, and shimmering high string harmonics}",
+            "duration_ms": 24000,
+            "positive_styles": [
+              "dramatic sudden dynamic drop to breathtaking weightless hush",
+              "isolated deliberate solo grand piano playing bittersweet suspended chords with generous pauses",
+              "poignant melancholic solo oboe phrasing over high sustained string harmonics",
+              "delicate single concert harp and classical guitar notes floating in reverb",
+              "psychological depth and poignant calm above the clouds"
+            ],
+            "negative_styles": [
+              "vocals",
+              "singing",
+              "lyrics",
+              "choir",
+              "spoken voice",
+              "drums",
+              "percussion",
+              "heavy brass"
+            ],
+            "context_adherence": "medium"
+          },
+          {
+            "text": "[Build]\n{systematic relentless layer-by-layer crescendo with low cellos, bowing tagelharpa, hammering piano, colossal low brass, and booming taiko}",
+            "duration_ms": 24000,
+            "positive_styles": [
+              "colossal systematic orchestral crescendo stacking layer by layer",
+              "urgent 16th-note low cello and viola ostinato surging with raw bowed tagelharpa grit",
+              "commanding clockwork piano chords driving forward",
+              "rising colossal French horns, trombones, and deep tuba swells",
+              "booming taiko drums, deep frame drums, and thunderous timpani rolls"
+            ],
+            "negative_styles": [
+              "vocals",
+              "singing",
+              "lyrics",
+              "choir",
+              "spoken voice",
+              "quiet",
+              "flat energy"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Climax]\n{cathartic monumental alpine full orchestra uniting soaring hardanger fiddle, sweeping violins, colossal low brass fanfare, and earth-shaking taiko}",
+            "duration_ms": 34000,
+            "positive_styles": [
+              "breathtaking cathartic full symphony orchestra at monumental mythic peak",
+              "soaring high violins and hardanger fiddle blazing the noble main theme",
+              "colossal low brass, heroic French horns, and deep trombones sounding powerful countermelody",
+              "driving cello ostinato and glittering concert harp cascades",
+              "thunderous deep taiko drums, frame drums, and resonant orchestral timpani",
+              "tragic awe-inspiring alpine majesty",
+              "great production quality"
+            ],
+            "negative_styles": [
+              "vocals",
+              "singing",
+              "lyrics",
+              "choir",
+              "spoken voice",
+              "minimal",
+              "quiet",
+              "monotonous"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Coda]\n{slow majestic recession back to solitary clockwork grand piano, distant bowed tagelharpa, and lingering solo cello over mountain air}",
+            "duration_ms": 24000,
+            "positive_styles": [
+              "solemn graceful recession from monumental orchestra back to cold alpine solitude",
+              "deliberate solitary grand piano echoing the opening suspended motif",
+              "soft fading bowed tagelharpa drone and tender solo cello note",
+              "crystalline lingering E Dorian resolution dissolving naturally into mountain hall reverb"
+            ],
+            "negative_styles": [
+              "vocals",
+              "singing",
+              "lyrics",
+              "choir",
+              "spoken voice",
+              "abrupt cutoff",
+              "loud percussion"
+            ],
+            "context_adherence": "high"
+          }
+        ]
+      }
     },
     {
       "track_number": 4,
@@ -171,8 +710,8 @@
       "kind": "music",
       "category": "music",
       "model_id": "music_v2_5",
-      "music_length_ms": 390000,
-      "duration_seconds": 390.0,
+      "music_length_ms": 210000,
+      "duration_seconds": 210.0,
       "force_instrumental": true,
       "loop": true,
       "spatial": false,
@@ -180,21 +719,200 @@
       "output_format": "mp3_44100_128",
       "bitrate": "128k",
       "key_mode": "A Mixolydian",
-      "bpm": 80,
+      "bpm": 98,
       "meter": "4/4",
-      "target_lufs": -18.3,
+      "target_lufs": -16.8,
       "instrumentation": [
-        "concert harp",
-        "acoustic nylon guitar",
-        "solo oboe",
-        "solo viola",
-        "celesta",
-        "tuned glass chimes",
-        "solo cello"
+        "classical nylon-string acoustic guitar",
+        "plucked bouzouki and concert harp",
+        "deliberate grand piano",
+        "expressive oboe and solo viola",
+        "soaring solo cello",
+        "celesta and tuned glass chimes",
+        "French horns and warm orchestral brass",
+        "lush strings",
+        "bodhran, frame drums, and warm timpani"
       ],
       "visual_palette": "Banded rose-gold sandstone cliffs, luminous violet starlight sand, and sparkling silverfire-cyan crystal blossoms.",
-      "motif_usage": "Radiant six-and-a-half-minute desert prism suite: interlocking harp & nylon guitar Seven Lamps -> sun-warmed oboe Silk Fold cantabile -> broad viola sixths painting sandstone strata -> sparkling celesta & glass chime refraction interlude -> glowing reprise into opening harp ripple.",
-      "prompt": "Strictly instrumental extended sunlit canyon chamber suite, no vocals, no singing, no choir, no humming, no lyrics, no drums, no percussion. A Mixolydian, poised 80 BPM with warm dry sandstone acoustics and crisp natural echoes. Section I opens with interlocking concert harp and fingerpicked acoustic nylon guitar weaving sparkling, crystalline arpeggios over a warm low cello drone like sunlight across banded rose-gold cliffs. Section II brings in solo oboe with a graceful, sun-warmed lyric melody answered by broad double-stopped solo viola harmonies that paint sweeping sandstone arches above violet sand. Section III shifts into a radiant, still midday oasis where delicate celesta and tuned glass chimes glint like cyan crystal blossoms opening to the sun, echoing gently off distant canyon walls. Section IV unfolds a warmer harmonic passage through sunlit Mixolydian flat-seventh progressions as oboe, viola, and cello intertwine in expressive chamber counterpoint above steady plucked patterns. Section V glides smoothly back to the shimmering opening harp and nylon guitar figure, keeping crystal clarity and poised mezzo-piano energy intact. Continuous steady plucked pattern throughout, no final cadence, no fade-out, returning evenly to the opening harp ripple for a seamless loop."
+      "motif_usage": "Eight-section sunlit canyon odyssey (3:30) uniting classical guitar & bouzouki warmth with clockwork piano and soaring brass: fingerpicked guitar & piano intro -> warm oboe & solo viola Theme A -> Mixolydian flat-seventh horn & fiddle Theme B -> interlocking guitar/bouzouki/cello counterpoint -> crystalline celesta & glass-chime oasis hush -> layered desert percussion & low-string surge -> sunlit panoramic orchestral climax -> warm canyon guitar & chime coda.",
+      "prompt": "Strictly instrumental sunlit mythic canyon fantasy soundtrack in A Mixolydian (98 BPM), no vocals, no choir, uniting intricate classical nylon-string guitar and bouzouki, pulsing grand piano, expressive oboe, solo cello, soaring French horns, sparkling celesta, and warm organic frame drums and timpani.",
+      "composition_plan": {
+        "chunks": [
+          {
+            "text": "[Intro]\n{sun-warmed close-mic classical nylon-string guitar arpeggios, crisp bouzouki plucks, and measured grand piano pulse over open canyon reverb}",
+            "duration_ms": 18000,
+            "positive_styles": [
+              "cinematic fantasy desert canyon video game soundtrack",
+              "intimate close-mic classical nylon-string guitar fingerpicking",
+              "crisp resonant bouzouki and concert harp harmonic plucks",
+              "measured architectural grand piano pulse",
+              "warm spacious sandstone acoustics with crisp clarity",
+              "A Mixolydian",
+              "98 BPM",
+              "great production quality"
+            ],
+            "negative_styles": [
+              "vocals",
+              "singing",
+              "lyrics",
+              "choir",
+              "spoken voice",
+              "static synth pad",
+              "EDM"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Theme A]\n{graceful sun-warmed solo oboe and resonant solo cello trading a soaring Mixolydian melody over classical guitar and warm bodhran pulse}",
+            "duration_ms": 28000,
+            "positive_styles": [
+              "unforgettable sun-warmed melody on expressive solo oboe",
+              "rich soulful solo cello answering with warm heroic poise",
+              "flowing classical acoustic guitar and plucked bouzouki rhythm",
+              "organic hand-played bodhran and soft frame drum pulse",
+              "transparent sunlit orchestral balance"
+            ],
+            "negative_styles": [
+              "vocals",
+              "singing",
+              "lyrics",
+              "choir",
+              "spoken voice",
+              "monotonous loop",
+              "muddy mix"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Theme B]\n{sweeping sunlit Mixolydian flat-seventh lift with noble French horns, expressive solo viola, and expansive orchestral strings}",
+            "duration_ms": 30000,
+            "positive_styles": [
+              "exhilarating Mixolydian flat-seventh modulation through G major and D major",
+              "noble resonant French horns painting vast rose-gold sandstone arches",
+              "passionate hardanger fiddle and rich solo viola countermelody",
+              "expansive sweeping orchestral string wave",
+              "warm resonant frame drums and orchestral timpani accents"
+            ],
+            "negative_styles": [
+              "vocals",
+              "singing",
+              "lyrics",
+              "choir",
+              "spoken voice",
+              "static harmony",
+              "quiet"
+            ],
+            "context_adherence": "medium"
+          },
+          {
+            "text": "[Development]\n{agile classical guitar, rapid bouzouki, pulsing piano ostinato, muscular staccato cellos, and lively desert frame-drum rhythm}",
+            "duration_ms": 28000,
+            "positive_styles": [
+              "kinetic interlocking counterpoint between pulsing grand piano and staccato cellos",
+              "virtuosic classical nylon-string guitar and bouzouki runs",
+              "bright dancing wooden flute and sparkling celesta flashes",
+              "lively organic bodhran, frame drums, and crisp shaker drive",
+              "radiant exploratory momentum"
+            ],
+            "negative_styles": [
+              "vocals",
+              "singing",
+              "lyrics",
+              "choir",
+              "spoken voice",
+              "slow drone",
+              "sleepy"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Bridge]\n{sudden luminous crystal-oasis hush with bare classical guitar, shimmering celesta, tuned glass chimes, and poignant oboe}",
+            "duration_ms": 24000,
+            "positive_styles": [
+              "dramatic sudden drop into radiant sun-drenched stillness",
+              "delicate bare classical acoustic guitar and crystalline celesta sparkles",
+              "pure resonant tuned glass chimes glinting like cyan crystal flowers",
+              "hauntingly tender solo oboe phrasing with wide canyon negative space",
+              "weightless high sustained strings"
+            ],
+            "negative_styles": [
+              "vocals",
+              "singing",
+              "lyrics",
+              "choir",
+              "spoken voice",
+              "drums",
+              "percussion",
+              "loud brass"
+            ],
+            "context_adherence": "medium"
+          },
+          {
+            "text": "[Build]\n{relentless layered 16th-note cello ostinato, driving piano, rising brass, sweeping harp, and surging deep frame drums and timpani}",
+            "duration_ms": 24000,
+            "positive_styles": [
+              "relentless exhilarating canyon orchestral crescendo",
+              "urgent driving 16th-note cello and viola ostinato surging forward",
+              "intense hammering grand piano and cascading concert harp glissandi",
+              "swelling heroic French horns and warm trombones",
+              "rising deep frame drums, taiko hits, and thunderous timpani rolls"
+            ],
+            "negative_styles": [
+              "vocals",
+              "singing",
+              "lyrics",
+              "choir",
+              "spoken voice",
+              "quiet",
+              "flat energy"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Climax]\n{panoramic full orchestral sunset crest uniting soaring violins, heroic French horns, driving cellos, shimmering celesta, and resonant timpani}",
+            "duration_ms": 34000,
+            "positive_styles": [
+              "goosebump-inducing majestic full live symphony orchestra at sunlit peak",
+              "soaring high violins and hardanger fiddle blazing the Mixolydian main theme",
+              "heroic radiant French horns and warm brass sounding broad countermelody",
+              "relentless driving cello ostinato and glittering celesta and harp brilliance",
+              "deep resonant orchestral timpani, frame drums, and warm cymbal shimmer",
+              "great production quality"
+            ],
+            "negative_styles": [
+              "vocals",
+              "singing",
+              "lyrics",
+              "choir",
+              "spoken voice",
+              "minimal",
+              "quiet",
+              "monotonous"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Coda]\n{warm sunlit recession back to classical nylon-string guitar, bouzouki harmonics, soft oboe, and lingering glass chime}",
+            "duration_ms": 24000,
+            "positive_styles": [
+              "graceful glowing recession from full orchestra back to intimate canyon warmth",
+              "close-mic classical acoustic guitar and concert harp returning gently",
+              "tender oboe and sparkling celesta echoing the opening motif",
+              "radiant open A major cadence fading cleanly in dry warm canyon reverb"
+            ],
+            "negative_styles": [
+              "vocals",
+              "singing",
+              "lyrics",
+              "choir",
+              "spoken voice",
+              "abrupt cutoff",
+              "loud drums"
+            ],
+            "context_adherence": "high"
+          }
+        ]
+      }
     },
     {
       "track_number": 5,
@@ -212,29 +930,192 @@
       "kind": "music",
       "category": "music",
       "model_id": "music_v2_5",
-      "music_length_ms": 450000,
-      "duration_seconds": 450.0,
+      "music_length_ms": 210000,
+      "duration_seconds": 210.0,
       "force_instrumental": true,
       "loop": true,
       "spatial": false,
       "prompt_influence": 0.5,
       "output_format": "mp3_44100_128",
       "bitrate": "128k",
-      "key_mode": "B Aeolian",
-      "bpm": 56,
+      "key_mode": "B Aeolian / D Major",
+      "bpm": 78,
       "meter": "4/4",
-      "target_lufs": -18.9,
+      "target_lufs": -17.0,
       "instrumentation": [
-        "bass clarinet",
-        "solo cello",
-        "celesta",
-        "concert harp",
-        "bowed crystal glass",
-        "muted chamber strings"
+        "deliberate felt grand piano",
+        "celesta and bowed crystal glass",
+        "bass clarinet and deep solo cello",
+        "bowed tagelharpa",
+        "concert harp and classical acoustic guitar",
+        "subtle wordless ethereal solo soprano vocalise",
+        "warm French horns and orchestral strings",
+        "echoing deep cavern frame drums and timpani"
       ],
       "visual_palette": "Indigo mineral shadows, glowing cyan liquid starlight pools, translucent crystal ceilings, and slow concentric ripples.",
-      "motif_usage": "Deep seven-and-a-half-minute subterranean nocturne: resonant low cello & bass clarinet open fifth -> inverted celesta/harp droplet Seven Lamps -> bowed glass Waterline ripples -> serene D major crystal-skylight bloom -> hushed return to subterranean stillness.",
-      "prompt": "Strictly instrumental extended subterranean ambient chamber nocturne, no vocals, no singing, no choir, no humming, no lyrics, no drums, no percussion. B minor Aeolian, very slow 56 BPM inside vast, luminous mineral-grotto acoustics with silky crystal clarity. Part I establishes an unbroken, deep glowing stillness with warm low cello harmonics, hushed bass clarinet, and soft muted chamber strings holding wide open fifths. Part II introduces sparse descending celesta drops and inverted concert harp notes falling like luminous water droplets into a mirror-still underground lake, each crystal attack blooming in long dark echoes. Part III gently bends the mineral light with softly bowed crystal glass tracing close rippling intervals while a slow, lyrical solo cello murmurs a contemplative rising-fifth phrase far beneath the earth. Part IV drifts briefly into a radiant, translucent relative-major crystal-skylight passage—warm strings and shimmering high harp harmonics glowing cyan over still water—before easing gently back into indigo mineral depth. Part V settles seamlessly into the opening low fifth and hushed crystal droplets at quiet pianissimo-to-piano dynamics. Unbroken sustained harmonic bed throughout, no final cadence, no fade-out, returning smoothly to the opening low fifth for a seamless loop."
+      "motif_usage": "Eight-section subterranean wonder suite (3:30): crystalline piano droplets & deep cello intro -> echoing celesta, harp & lyrical bass clarinet Theme A -> radiant D major crystal-skylight bloom with subtle wordless ethereal vocalise -> subterranean pulsing piano & cello ostinato -> weightless bowed glass & solo cello pool reflection -> echoing cavern drum, brass & string build -> transcendent luminous cavern-of-stars climax -> dissolving liquid piano & harp droplet coda.",
+      "prompt": "Atmospheric mythic subterranean soundtrack in B minor and D major (78 BPM), zero lyrics, combining clockwork crystalline piano droplets, deep solo cello, bass clarinet, bowed crystal glass, concert harp, echoing cavern frame drums, lush orchestral strings, and subtle wordless ethereal vocalise.",
+      "composition_plan": {
+        "chunks": [
+          {
+            "text": "[Intro]\n{deliberate crystalline piano droplets echoing into vast cavern reverb over deep bowed cello and soft bass clarinet fifths}",
+            "duration_ms": 20000,
+            "positive_styles": [
+              "awe-inspiring subterranean fantasy video game soundtrack",
+              "deliberate measured crystalline felt piano playing liquid descending droplets",
+              "deep resonant solo cello and warm hushed bass clarinet open fifths",
+              "vast luminous mineral-grotto reverb with wide negative space",
+              "B minor",
+              "78 BPM",
+              "great production quality"
+            ],
+            "negative_styles": [
+              "lyrics",
+              "spoken voice",
+              "pop singing",
+              "vocals",
+              "static synth drone",
+              "EDM"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Theme A]\n{haunting solo cello melody answered by sparkling celesta, inverted concert harp ripples, and close-mic classical guitar harmonics}",
+            "duration_ms": 28000,
+            "positive_styles": [
+              "deeply moving mysterious melody on warm expressive solo cello",
+              "sparkling celesta and inverted concert harp notes falling like glowing droplets",
+              "delicate classical acoustic guitar harmonics and softly bowed crystal glass",
+              "steady architectural piano pulse echoing softly in dark stone",
+              "hypnotic bittersweet B minor harmonic depth"
+            ],
+            "negative_styles": [
+              "lyrics",
+              "spoken voice",
+              "vocals",
+              "monotonous loop",
+              "harsh noise"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Theme B]\n{radiant D major crystal-skylight bloom with swelling strings, warm French horns, and subtle wordless ethereal vocalise}",
+            "duration_ms": 30000,
+            "positive_styles": [
+              "breathtaking luminous lift from B minor into translucent D major and G major",
+              "subtle haunting wordless ethereal solo soprano vocalise echoing like skylight in crystal",
+              "warm swelling live orchestral string section and soft noble French horns",
+              "glittering celesta and harp water-reflection arpeggios",
+              "deep resonant cavern frame drum pulse"
+            ],
+            "negative_styles": [
+              "lyrics",
+              "spoken voice",
+              "pop singing",
+              "static harmony",
+              "dry sound"
+            ],
+            "context_adherence": "medium"
+          },
+          {
+            "text": "[Development]\n{hypnotic pulsing clockwork piano, rhythmic low staccato cellos, bowed tagelharpa texture, and echoing deep cavern frame drums}",
+            "duration_ms": 26000,
+            "positive_styles": [
+              "hypnotic pulsing clockwork piano ostinato echoing through stone chambers",
+              "muscular low staccato cellos and subtle dark bowed tagelharpa grit",
+              "echoing distant deep frame drums and soft mallet resonance",
+              "nimble harp and bass clarinet weaving mysterious counterpoint",
+              "cinematic tension and subterranean discovery"
+            ],
+            "negative_styles": [
+              "lyrics",
+              "spoken voice",
+              "vocals",
+              "sleepy",
+              "flat pad"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Bridge]\n{weightless mirror-pool hush with bowed crystal glass, bare slow felt piano, and lone aching solo cello}",
+            "duration_ms": 24000,
+            "positive_styles": [
+              "dramatic sudden dynamic drop to mirror-still subterranean hush",
+              "isolated slow deliberate felt piano droplets with huge shimmering reverb tails",
+              "translucent bowed crystal glass and poignant solo cello duet",
+              "weightless high sustained string harmonics",
+              "pure hypnotic negative space"
+            ],
+            "negative_styles": [
+              "lyrics",
+              "spoken voice",
+              "vocals",
+              "drums",
+              "percussion",
+              "heavy brass"
+            ],
+            "context_adherence": "medium"
+          },
+          {
+            "text": "[Build]\n{rising cavernous 16th-note cello ostinato, cascading harp and celesta, deep low brass swells, echoing taiko, and soaring wordless vocalise}",
+            "duration_ms": 24000,
+            "positive_styles": [
+              "overwhelming echoing cavern orchestral crescendo",
+              "surging low 16th-note cello and contrabass ostinato",
+              "cascading concert harp glissandi and crystalline piano chords",
+              "colossal echoing French horns and deep low trombones",
+              "booming echoing taiko and timpani rolls with subtle soaring wordless ethereal vocalise"
+            ],
+            "negative_styles": [
+              "lyrics",
+              "spoken voice",
+              "pop singing",
+              "quiet",
+              "flat energy"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Climax]\n{transcendent subterranean cosmos climax uniting lush shimmering orchestra, deep brass, glittering celesta, echoing taiko, and luminous wordless vocalise}",
+            "duration_ms": 34000,
+            "positive_styles": [
+              "transcendent awe-inspiring full symphony orchestra glowing like underground starlight",
+              "soaring lush high violins and solo cello blazing the luminous D major theme",
+              "subtle radiant wordless ethereal female vocalise floating gracefully above the orchestra",
+              "deep noble French horns and warm low brass anchoring the cavern floor",
+              "glittering celesta cascades, concert harp, and deep resonant echoing timpani",
+              "great production quality"
+            ],
+            "negative_styles": [
+              "lyrics",
+              "spoken voice",
+              "pop singing",
+              "minimal",
+              "quiet",
+              "monotonous"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Coda]\n{slow crystalline recession back to single liquid piano droplets, bowed glass, and deep hushed cello fifth}",
+            "duration_ms": 24000,
+            "positive_styles": [
+              "serene tidal recession back into indigo cavern stillness",
+              "sparse descending felt piano and celesta water droplets",
+              "soft fading bowed crystal glass and deep warm cello harmonic",
+              "peaceful unresolved B minor mystery dissolving into vast mineral reverb"
+            ],
+            "negative_styles": [
+              "lyrics",
+              "spoken voice",
+              "vocals",
+              "abrupt cutoff",
+              "loud percussion"
+            ],
+            "context_adherence": "high"
+          }
+        ]
+      }
     },
     {
       "track_number": 6,
@@ -252,29 +1133,208 @@
       "kind": "music",
       "category": "music",
       "model_id": "music_v2_5",
-      "music_length_ms": 360000,
-      "duration_seconds": 360.0,
+      "music_length_ms": 200000,
+      "duration_seconds": 200.0,
       "force_instrumental": true,
       "loop": true,
       "spatial": false,
       "prompt_influence": 0.5,
       "output_format": "mp3_44100_128",
       "bitrate": "128k",
-      "key_mode": "D Ionian",
-      "bpm": 88,
+      "key_mode": "D Major",
+      "bpm": 96,
       "meter": "4/4",
-      "target_lufs": -18.2,
+      "target_lufs": -16.8,
       "instrumentation": [
-        "felt upright piano",
-        "concert harp",
-        "acoustic nylon guitar",
-        "solo viola",
-        "solitary tuned glass chime",
-        "muted string quartet"
+        "warm felt upright piano",
+        "classical nylon-string acoustic guitar",
+        "mandolin and plucked lyre",
+        "solo cello and solo viola",
+        "wooden flute and oboe",
+        "concert harp and solitary tuned glass chime",
+        "warm chamber strings and gentle French horns",
+        "soft bodhran and brushed acoustic percussion"
       ],
       "visual_palette": "Warm rose-gold hearthlight meeting cyan silverfire sparks, blown starlight glass panes, carved alabaster, and intimate wooden shelter.",
-      "motif_usage": "Six-minute hearthside duet: felt upright piano & nylon guitar craft pulse -> solo viola open Silk Fold answered by the solitary cooling-glass chime -> warm string quartet hearth bloom -> quiet midnight-window reflection -> joyful return to the co-dreamer's piano and harp weave.",
-      "prompt": "Strictly instrumental extended intimate hearthside chamber suite, no vocals, no singing, no choir, no humming, no lyrics, no drums, no percussion. D major, gently flowing 88 BPM in cozy, close wooden-room acoustics with warm rose-gold clarity. Section I introduces the wanderer's own instruments—soft felt upright piano and fingerpicked acoustic nylon guitar weaving a tender, curious, hand-crafted accompaniment alongside warm plucked concert harp and light pizzicato strings. Section II brings in solo viola offering an open, affectionate rising-fifth phrase and leaving a gentle pause, answered each time by a single clear ringing tuned glass chime like freshly cooled starlight glass on a moonstone sill. Section III expands into a warm, glowing duet as a small muted string quartet enters like hearthlight filling the room, felt piano and harp trading luminous variations while sparkling celesta glints drift like cyan silverfire embers. Section IV softens into a quiet twilight-window reflection where solo piano, viola, and solitary glass chime converse softly as evening settles outside. Section V brightens warmly back into the inviting opening felt piano and harp weave. Even steady accompaniment, hopeful mezzo-piano warmth, no final cadence, no fade-out, cycling seamlessly back into the opening piano and harp pattern."
+      "motif_usage": "Eight-section artisan hearth suite (3:20): intimate felt upright piano & classical guitar craft motif -> affectionate solo cello & viola answered by solitary cooling-glass chime -> warm folk-chamber lift with mandolin, flute & soft French horn -> playful kinetic artisan counterpoint -> quiet twilight-window solo piano & glass-chime hush -> warm hearthlight string & horn swell -> radiant joyous full chamber-orchestra co-dreamer peak -> cozy glowing felt piano, guitar & glass chime coda.",
+      "prompt": "Strictly instrumental warm intimate artisan fantasy soundtrack in D major (96 BPM), no vocals, no choir, blending cozy close-mic felt upright piano, classical nylon-string guitar, plucked mandolin, expressive solo cello and viola, solitary ringing glass chime, warm French horns, lush chamber strings, and light brushed percussion.",
+      "composition_plan": {
+        "chunks": [
+          {
+            "text": "[Intro]\n{cozy close-mic felt upright piano, warm classical nylon-string guitar fingerpicking, and gentle plucked mandolin in an intimate wooden workshop}",
+            "duration_ms": 18000,
+            "positive_styles": [
+              "warm heartfelt artisan fantasy RPG camp and hearth soundtrack",
+              "cozy close-mic felt upright piano playing an inviting deliberate motif",
+              "intimate classical nylon-string acoustic guitar fingerpicking",
+              "delicate plucked mandolin and warm concert harp sparkles",
+              "D major",
+              "96 BPM",
+              "intimate wooden-room acoustic clarity",
+              "great production quality"
+            ],
+            "negative_styles": [
+              "vocals",
+              "singing",
+              "lyrics",
+              "choir",
+              "spoken voice",
+              "dark",
+              "synth",
+              "EDM"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Theme A]\n{affectionate solo cello and warm solo viola answered by a single clear ringing tuned glass chime over felt piano and guitar}",
+            "duration_ms": 28000,
+            "positive_styles": [
+              "heartwarming memorable melody on lyrical solo cello and warm solo viola",
+              "clear pure solitary tuned glass chime ringing gently at phrase endings",
+              "flowing felt upright piano, classical guitar, and warm concert harp weave",
+              "light brushed acoustic percussion and soft bodhran hearth pulse",
+              "deeply human comforting storytelling warmth"
+            ],
+            "negative_styles": [
+              "vocals",
+              "singing",
+              "lyrics",
+              "choir",
+              "spoken voice",
+              "monotonous loop",
+              "harsh brass"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Theme B]\n{glowing harmonic modulation through B minor and G major with lyrical wooden flute, warm oboe, soft French horns, and lush chamber strings}",
+            "duration_ms": 28000,
+            "positive_styles": [
+              "bittersweet tender modulation through B minor, G major, and A major",
+              "expressive airy wooden flute and lyrical oboe trading hopeful phrases",
+              "warm glowing French horn harmony and lush rich chamber strings",
+              "sparkling celesta glints like silverfire embers rising in a hearth",
+              "subtle warm acoustic percussion drive"
+            ],
+            "negative_styles": [
+              "vocals",
+              "singing",
+              "lyrics",
+              "choir",
+              "spoken voice",
+              "aggressive",
+              "flat dynamics"
+            ],
+            "context_adherence": "medium"
+          },
+          {
+            "text": "[Development]\n{playful nimble artisan counterpoint with bouncing mandolin, crisp pizzicato cellos, agile classical guitar, and cheerful piano ostinato}",
+            "duration_ms": 26000,
+            "positive_styles": [
+              "playful kinetic craft-workshop counterpoint",
+              "crisp bouncing mandolin, classical acoustic guitar, and concert harp runs",
+              "nimble pizzicato cellos and joyful pulsing felt piano ostinato",
+              "dancing flute and solo violin melody",
+              "light lively brushed snare, bodhran, and crisp shaker rhythm"
+            ],
+            "negative_styles": [
+              "vocals",
+              "singing",
+              "lyrics",
+              "choir",
+              "spoken voice",
+              "sleepy",
+              "heavy distortion"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Bridge]\n{quiet twilight-window reflection with bare felt upright piano, tender classical guitar, soft viola, and solitary ringing glass chime}",
+            "duration_ms": 22000,
+            "positive_styles": [
+              "sudden peaceful drop to quiet twilight-window intimacy",
+              "bare expressive felt upright piano with warm pedal resonance and breathing space",
+              "tender solo viola and close-mic classical guitar harmonics",
+              "single crystal-clear tuned glass chime glowing in quiet room air",
+              "bittersweet affectionate tranquility"
+            ],
+            "negative_styles": [
+              "vocals",
+              "singing",
+              "lyrics",
+              "choir",
+              "spoken voice",
+              "drums",
+              "percussion",
+              "loud brass"
+            ],
+            "context_adherence": "medium"
+          },
+          {
+            "text": "[Build]\n{warm rising hearthlight crescendo with surging cellos, interlocking piano and harp, swelling French horns, and warm timpani}",
+            "duration_ms": 22000,
+            "positive_styles": [
+              "heart-swelling warm orchestral crescendo",
+              "pulsing driving cellos and soaring violas lifting the harmony",
+              "rich felt piano chords, classical guitar strums, and harp glissandi",
+              "glowing French horns and warm orchestral timpani swell"
+            ],
+            "negative_styles": [
+              "vocals",
+              "singing",
+              "lyrics",
+              "choir",
+              "spoken voice",
+              "dark",
+              "flat energy"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Climax]\n{radiant joyous chamber-orchestra bloom uniting solo cello, soaring violins, warm French horns, felt piano, harp, and shimmering celesta}",
+            "duration_ms": 34000,
+            "positive_styles": [
+              "radiant joyful emotional orchestral bloom full of hope and craftsmanship",
+              "soaring violins and lyrical wooden flute carrying the main theme brightly",
+              "warm heroic French horns and rich resonant cellos in counterpoint",
+              "sparkling celesta, concert harp, felt piano, and warm acoustic timpani",
+              "golden hearthlight majesty",
+              "great production quality"
+            ],
+            "negative_styles": [
+              "vocals",
+              "singing",
+              "lyrics",
+              "choir",
+              "spoken voice",
+              "harsh",
+              "quiet",
+              "monotonous"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Coda]\n{cozy gentle return to felt upright piano, classical acoustic guitar, and one pure cooling-glass chime fading into hearth warmth}",
+            "duration_ms": 22000,
+            "positive_styles": [
+              "gentle comforting wind-down back to the intimate workshop hearth",
+              "warm felt upright piano and close-mic classical nylon-string guitar returning cleanly",
+              "soft fading solo cello and single pure tuned glass chime",
+              "warm glowing D major final chord with natural cozy room decay"
+            ],
+            "negative_styles": [
+              "vocals",
+              "singing",
+              "lyrics",
+              "choir",
+              "spoken voice",
+              "abrupt cutoff",
+              "loud drums"
+            ],
+            "context_adherence": "high"
+          }
+        ]
+      }
     },
     {
       "track_number": 7,
@@ -292,8 +1352,8 @@
       "kind": "music",
       "category": "music",
       "model_id": "music_v2_5",
-      "music_length_ms": 480000,
-      "duration_seconds": 480.0,
+      "music_length_ms": 220000,
+      "duration_seconds": 220.0,
       "force_instrumental": true,
       "loop": true,
       "spatial": false,
@@ -301,20 +1361,183 @@
       "output_format": "mp3_44100_128",
       "bitrate": "128k",
       "key_mode": "A Dorian",
-      "bpm": 64,
+      "bpm": 84,
       "meter": "6/8",
-      "target_lufs": -18.5,
+      "target_lufs": -16.8,
       "instrumentation": [
-        "concert harp",
-        "solo viola",
-        "alto flute",
-        "solo cello",
-        "celesta",
-        "muted chamber strings"
+        "clockwork grand piano",
+        "concert harp and classical acoustic guitar",
+        "soaring solo cello and hardanger fiddle",
+        "bowed tagelharpa",
+        "expressive oboe and alto flute",
+        "subtle wordless Nordic ethereal female vocalise",
+        "French horns and deep low brass",
+        "lush orchestral strings",
+        "deep frame drums, taiko, and timpani"
       ],
       "visual_palette": "Twilight amethyst heavens, fading rose-gold horizon bands, and eight pearlescent lunar phases turning slowly above silvered water.",
-      "motif_usage": "Eight-minute lunar cycle passacaglia in swaying 6/8: eight evolving ~1-minute variations waxing from rose-gold New Moon through luminous Full Selûne bloom and waning gracefully back into velvet amethyst dusk.",
-      "prompt": "Strictly instrumental extended twilight chamber passacaglia in graceful swaying 6/8 meter, no vocals, no singing, no choir, no humming, no lyrics, no drums, no percussion. A Dorian, stately 64 BPM in spacious evening concert-hall acoustics. Built as eight slowly turning harmonic waves like eight luminous moon phases gliding across a twilight amethyst sky. Waves I and II begin tenderly in fading rose-gold dusk as a hypnotic repeating concert harp figure sways beneath velvet muted strings and a quiet solo viola melody. Waves III and IV wax gently brighter as alto flute joins solo viola in soaring, intertwining rising-fifth lines while warm solo cello deepens the bass and delicate celesta glints shimmer like stars emerging over still water. Wave V reaches a serene, silver-white Full Moon glow—lush divisi muted strings, radiant harp arpeggios, flute, and viola floating in poised, luminous mezzo-piano clarity without bombast. Waves VI and VII wane gracefully back into deeper amethyst reflection, trading spacious duets between alto flute, celesta, and warm cello over gentle harp waves. Wave VIII softens smoothly back into the exact twilight harp ground and muted string voicing of the opening. Cyclic steady 6/8 motion throughout, no final cadence, no fade-out, leading effortlessly back into the opening twilight harp wave for a seamless loop."
+      "motif_usage": "Eight-section swaying 6/8 lunar passacaglia (3:40): clockwork 6/8 piano & harp cycle -> yearning solo cello & oboe over classical guitar -> waxing Dorian lift with hardanger fiddle & French horns -> kinetic 6/8 cello, bouzouki & frame-drum surge -> suspended amethyst hush with bare piano & subtle wordless Nordic vocalise -> relentless 6/8 orchestral, low-brass & taiko build -> silver-white Full Moon symphonic peak with transcendent wordless vocalise -> waning 6/8 twilight piano & harp coda.",
+      "prompt": "Mythic twilight fantasy passacaglia in swaying 6/8 A Dorian (84 BPM), zero lyrics, fusing clockwork grand piano, concert harp, close-mic classical guitar, soaring solo cello, bowed tagelharpa and hardanger fiddle, colossal French horns, deep frame drums and taiko, and subtle haunting wordless Nordic vocalise.",
+      "composition_plan": {
+        "chunks": [
+          {
+            "text": "[Intro]\n{hypnotic swaying 6/8 clockwork grand piano and concert harp passacaglia over low bowed tagelharpa and spacious twilight reverb}",
+            "duration_ms": 20000,
+            "positive_styles": [
+              "epic mythic twilight video game and television score",
+              "hypnotic swaying 6/8 clockwork grand piano and concert harp passacaglia ground",
+              "deep soft bowed tagelharpa horizon drone",
+              "bittersweet rose-gold dusk fading into amethyst night",
+              "A Dorian",
+              "84 BPM",
+              "6/8 time signature",
+              "great production quality"
+            ],
+            "negative_styles": [
+              "lyrics",
+              "spoken voice",
+              "pop singing",
+              "vocals",
+              "static synth pad",
+              "EDM"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Theme A]\n{noble yearning solo cello and lyrical oboe gliding above 6/8 classical acoustic guitar, harp, and soft frame-drum pulse}",
+            "duration_ms": 28000,
+            "positive_styles": [
+              "unforgettable poignant 6/8 melody on expressive solo cello",
+              "melancholic lyrical oboe and alto flute answering gracefully",
+              "intimate close-mic classical nylon-string guitar and swaying concert harp",
+              "measured organic frame drum establishing a stately lunar sway",
+              "luminous evening concert-hall acoustics"
+            ],
+            "negative_styles": [
+              "lyrics",
+              "spoken voice",
+              "vocals",
+              "monotonous loop",
+              "cluttered mix"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Theme B]\n{waxing harmonic lift through F major and G major with passionate hardanger fiddle, noble French horns, and sweeping orchestral strings}",
+            "duration_ms": 30000,
+            "positive_styles": [
+              "stirring waxing Dorian lift through rich F major, G major, and D major",
+              "passionate expressive hardanger fiddle weaving a mythic countermelody",
+              "noble resonant French horns and warm low brass harmonies",
+              "sweeping European orchestral strings rising like moonlit tides",
+              "deep resonant frame drums and warm timpani swells"
+            ],
+            "negative_styles": [
+              "lyrics",
+              "spoken voice",
+              "vocals",
+              "static harmony",
+              "timid dynamics"
+            ],
+            "context_adherence": "medium"
+          },
+          {
+            "text": "[Development]\n{driving 6/8 clockwork piano ostinato, muscular staccato cellos, rapid harp and bouzouki runs, and surging Nordic percussion}",
+            "duration_ms": 28000,
+            "positive_styles": [
+              "propulsive driving 6/8 clockwork grand piano and staccato cello ostinato",
+              "intricate plucked bouzouki and sparkling celesta reflections on water",
+              "soaring solo violin and flute trading urgent lunar phrases",
+              "energetic layered frame drums, bodhran, and rolling orchestral percussion"
+            ],
+            "negative_styles": [
+              "lyrics",
+              "spoken voice",
+              "vocals",
+              "sleepy",
+              "flat drone"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Bridge]\n{suspended amethyst hush with bare 6/8 clockwork grand piano, distant classical guitar, and haunting subtle wordless Nordic female vocalise}",
+            "duration_ms": 26000,
+            "positive_styles": [
+              "breathtaking sudden dynamic drop to suspended silver twilight stillness",
+              "bare isolated 6/8 grand piano with haunting negative space",
+              "subtle haunting wordless Nordic solo female vocalise floating like moonlight over water",
+              "delicate classical acoustic guitar harmonics and weightless high strings",
+              "poignant bittersweet longing"
+            ],
+            "negative_styles": [
+              "lyrics",
+              "spoken voice",
+              "pop singing",
+              "loud drums",
+              "heavy brass"
+            ],
+            "context_adherence": "medium"
+          },
+          {
+            "text": "[Build]\n{colossal 6/8 layer-by-layer crescendo with low cellos, raw tagelharpa, hammering piano, swelling low brass, booming taiko, and rising wordless vocalise}",
+            "duration_ms": 26000,
+            "positive_styles": [
+              "colossal systematic 6/8 orchestral crescendo waxing to Full Moon brilliance",
+              "relentless driving 6/8 cello and viola ostinato with bowed tagelharpa grit",
+              "commanding grand piano chords and sweeping concert harp glissandi",
+              "swelling colossal French horns and deep trombones",
+              "booming taiko drums, frame drums, timpani rolls, and subtle rising wordless ethereal vocalise"
+            ],
+            "negative_styles": [
+              "lyrics",
+              "spoken voice",
+              "pop singing",
+              "quiet",
+              "flat energy"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Climax]\n{silver-white Full Moon symphonic peak uniting soaring violins, hardanger fiddle, colossal brass, booming taiko, and transcendent wordless Nordic vocalise}",
+            "duration_ms": 36000,
+            "positive_styles": [
+              "goosebump-inducing silver-white Full Moon full symphony orchestra climax",
+              "soaring high violins and hardanger fiddle blazing the 6/8 main theme",
+              "colossal heroic French horns and deep trombones sounding majestic harmony",
+              "subtle transcendent wordless Nordic female vocalise crowning the orchestral wave",
+              "thunderous taiko, deep frame drums, timpani, and glittering celesta",
+              "great production quality"
+            ],
+            "negative_styles": [
+              "lyrics",
+              "spoken voice",
+              "pop singing",
+              "minimal",
+              "quiet",
+              "monotonous"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Coda]\n{waning twilight recession back to swaying 6/8 clockwork grand piano, concert harp, and soft fading solo cello}",
+            "duration_ms": 26000,
+            "positive_styles": [
+              "graceful waning recession from Full Moon majesty back into amethyst dusk",
+              "hypnotic 6/8 clockwork grand piano and concert harp returning gently",
+              "soft wistful solo cello and distant harp harmonic",
+              "serene A Dorian twilight resolve dissolving into wide hall reverb"
+            ],
+            "negative_styles": [
+              "lyrics",
+              "spoken voice",
+              "vocals",
+              "abrupt cutoff",
+              "loud drums"
+            ],
+            "context_adherence": "high"
+          }
+        ]
+      }
     },
     {
       "track_number": 8,
@@ -332,8 +1555,8 @@
       "kind": "music",
       "category": "music",
       "model_id": "music_v2_5",
-      "music_length_ms": 510000,
-      "duration_seconds": 510.0,
+      "music_length_ms": 220000,
+      "duration_seconds": 220.0,
       "force_instrumental": true,
       "loop": true,
       "spatial": false,
@@ -341,20 +1564,185 @@
       "output_format": "mp3_44100_128",
       "bitrate": "128k",
       "key_mode": "E Aeolian",
-      "bpm": 52,
+      "bpm": 74,
       "meter": "4/4",
-      "target_lufs": -18.9,
+      "target_lufs": -17.0,
       "instrumentation": [
-        "muted chamber strings",
-        "solo cello",
-        "solo violin",
-        "celesta",
-        "concert harp harmonics",
-        "solitary tuned glass chime"
+        "deliberate slow grand piano",
+        "bowed tagelharpa and deep contrabass",
+        "soaring solo cello and ultra-high solo violin",
+        "close-mic classical acoustic guitar harmonics",
+        "celesta, concert harp, and solitary tuned glass chime",
+        "subtle haunting wordless Nordic female vocalise",
+        "colossal low brass and French horns",
+        "vast lush orchestral strings",
+        "deep booming taiko and orchestral timpani"
       ],
       "visual_palette": "Deep astral midnight indigo, seven pinpoints of starlight reflected across black mirror water, and glowing cyan-alabaster shrines.",
-      "motif_usage": "Eight-and-a-half-minute weightless cosmos nocturne: endless open-fifth muted strings -> widely spaced celesta & harp harmonic Seven Lamps -> solitary familiar hearth-glass chime at the center -> ultra-high solo violin floating over mirrored obsidian water -> serene return to the opening starlit chord.",
-      "prompt": "Strictly instrumental extended celestial ambient chamber nocturne, no vocals, no singing, no choir, no humming, no lyrics, no drums, no percussion. E minor Aeolian, extremely slow 52 BPM, nearly pulseless, in expansive starlit-hall acoustics with glassy clarity. Movement I drifts weightlessly into velvet midnight indigo as deep sustained muted chamber strings and warm solo cello hold wide open fifths doubled across octaves like an endless night sky mirrored on black glass water. Movement II scatters high celesta notes and delicate concert harp harmonics across wide silences like seven drifting stars, each sparkle answered softly by a single familiar, pure resonant glass chime glowing from a distant crystal shrine. Movement III floats an ultra-high, pianissimo solo violin tracing a slow, suspended rising-fifth melody above gently shifting minor-ninth and C major-seventh water reflections. Movement IV slows further into pure luminous contemplation—alternating deep muted string swells, lone harp harmonics, and the warm solitary glass tone hanging calmly at the center of the harmony as gravity dissolves. Movement V glides seamlessly back into the opening sustained E minor fifth and scattered starlight points at serene pianissimo dynamics. Continuous sustained harmonic bed throughout, no final cadence, no fade-out, matching the opening chord for a seamless loop."
+      "motif_usage": "Eight-section cosmic midnight odyssey (3:40): deliberate slow Dr. Ford grand piano & deep bowed tagelharpa horizon -> classical guitar harmonics, shimmering celesta & soaring solo cello -> radiant C major-seventh starlit wave with subtle haunting wordless Nordic vocalise -> hypnotic pulsing piano & cello midnight pulse -> mirror-black glass-chime & lone violin hush -> colossal low-brass, string & booming taiko cosmic build -> awe-inspiring celestial cathedral-of-stars climax -> dissolving midnight piano & glass chime coda.",
+      "prompt": "Awe-inspiring cosmic midnight fantasy soundtrack in E minor (74 BPM), zero lyrics, uniting deliberate slow clockwork grand piano, deep bowed tagelharpa and solo cello, classical guitar harmonics, glittering celesta and solitary glass chime, colossal low brass, booming taiko, vast strings, and subtle haunting wordless Nordic vocalise.",
+      "composition_plan": {
+        "chunks": [
+          {
+            "text": "[Intro]\n{deliberate slow architectural grand piano chords ringing across black water over deep bowed tagelharpa and contrabass fifths}",
+            "duration_ms": 22000,
+            "positive_styles": [
+              "awe-inspiring cosmic midnight fantasy score",
+              "deliberate measured slow grand piano playing solemn suspended chords with wide pauses",
+              "deep resonant bowed tagelharpa and low contrabass open fifths",
+              "vast starlit concert-hall reverb and luminous negative space",
+              "E minor",
+              "74 BPM",
+              "timeless philosophical depth",
+              "great production quality"
+            ],
+            "negative_styles": [
+              "lyrics",
+              "spoken voice",
+              "pop singing",
+              "vocals",
+              "static harsh synth",
+              "EDM"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Theme A]\n{soulful deep solo cello melody with sparkling celesta stars, classical guitar harmonics, and a solitary glowing tuned glass chime}",
+            "duration_ms": 28000,
+            "positive_styles": [
+              "deeply emotional noble melody on resonant solo cello",
+              "widely spaced sparkling celesta notes and delicate concert harp harmonics",
+              "intimate close-mic classical acoustic guitar harmonics",
+              "single pure distant tuned glass chime shining warmly at the center",
+              "slow steady grand piano pulse grounding the cosmic hush"
+            ],
+            "negative_styles": [
+              "lyrics",
+              "spoken voice",
+              "vocals",
+              "monotonous loop",
+              "busy drums"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Theme B]\n{luminous C major-seventh cosmic wave with subtle haunting wordless Nordic female vocalise, high solo violin, and warm swelling strings}",
+            "duration_ms": 30000,
+            "positive_styles": [
+              "transcendent harmonic shift from E minor into luminous C major-seventh and G major",
+              "subtle haunting wordless Nordic solo female vocalise echoing over dark mirror water",
+              "fragile ultra-high solo violin tracing a yearning celestial line",
+              "vast lush orchestral string section swelling like aurora across midnight sky",
+              "deep warm French horns entering gently"
+            ],
+            "negative_styles": [
+              "lyrics",
+              "spoken voice",
+              "pop singing",
+              "static harmony",
+              "dry sound"
+            ],
+            "context_adherence": "medium"
+          },
+          {
+            "text": "[Development]\n{hypnotic pulsing grand piano ostinato, deep staccato cello momentum, resonant low horns, and measured distant taiko heartbeat}",
+            "duration_ms": 28000,
+            "positive_styles": [
+              "hypnotic pulsing clockwork grand piano ostinato building cosmic gravity",
+              "deep muscular staccato cellos and bowed tagelharpa drive",
+              "resonant low French horns and solemn bass trombone swells",
+              "measured distant booming taiko heartbeat and echoing frame drums",
+              "cinematic nocturnal majesty"
+            ],
+            "negative_styles": [
+              "lyrics",
+              "spoken voice",
+              "vocals",
+              "cheery pop",
+              "flat pad"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Bridge]\n{gravity dissolves into bare mirror-still grand piano, lone classical guitar harmonic, high violin whisper, and solitary glowing glass chime}",
+            "duration_ms": 24000,
+            "positive_styles": [
+              "breathtaking sudden drop into weightless midnight stillness",
+              "bare deliberate solo grand piano suspended chord echoing over dark water",
+              "delicate solitary tuned glass chime and lone classical guitar harmonic",
+              "whisper-soft high violin harmonic suspended in vast reverb",
+              "profound celestial intimacy"
+            ],
+            "negative_styles": [
+              "lyrics",
+              "spoken voice",
+              "vocals",
+              "drums",
+              "percussion",
+              "loud brass"
+            ],
+            "context_adherence": "medium"
+          },
+          {
+            "text": "[Build]\n{monumental cosmic layer-by-layer crescendo with surging 16th-note cellos, hammering grand piano, colossal low brass, booming taiko, and soaring wordless vocalise}",
+            "duration_ms": 26000,
+            "positive_styles": [
+              "colossal awe-inspiring cosmic orchestral crescendo",
+              "relentless surging 16th-note low cello and viola ostinato",
+              "commanding grand piano chords and sweeping harp glissandi",
+              "monumental deep trombones, tuba, and heroic French horns rising with mythic authority",
+              "earth-shaking booming taiko drums, timpani rolls, and subtle soaring wordless Nordic vocalise"
+            ],
+            "negative_styles": [
+              "lyrics",
+              "spoken voice",
+              "pop singing",
+              "quiet",
+              "flat energy"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Climax]\n{overwhelming starlit full symphony orchestra uniting colossal low brass, soaring strings, glittering celesta, thunderous taiko, and transcendent wordless vocalise}",
+            "duration_ms": 36000,
+            "positive_styles": [
+              "goosebump-inducing monumental cosmic symphony orchestra at peak majesty",
+              "soaring lush high violins blazing the astral midnight theme",
+              "colossal deep brass, French horns, and trombones sounding divine cosmic weight",
+              "subtle transcendent wordless Nordic female vocalise soaring effortlessly above the strings",
+              "cascading celesta and harp starlight over thunderous taiko and orchestral timpani",
+              "great production quality"
+            ],
+            "negative_styles": [
+              "lyrics",
+              "spoken voice",
+              "pop singing",
+              "minimal",
+              "quiet",
+              "monotonous"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Coda]\n{slow cosmic recession back to deliberate solitary grand piano, deep fading cello fifth, and one glowing glass chime in midnight silence}",
+            "duration_ms": 26000,
+            "positive_styles": [
+              "solemn majestic recession back into infinite starlit night",
+              "deliberate slow solitary grand piano recalling the opening chords",
+              "soft fading deep cello harmonic and one pure resonant tuned glass chime",
+              "serene velvet E minor midnight resolve dissolving into vast hall reverb"
+            ],
+            "negative_styles": [
+              "lyrics",
+              "spoken voice",
+              "vocals",
+              "abrupt cutoff",
+              "loud percussion"
+            ],
+            "context_adherence": "high"
+          }
+        ]
+      }
     },
     {
       "track_number": 9,
@@ -372,8 +1760,8 @@
       "kind": "music",
       "category": "music",
       "model_id": "music_v2_5",
-      "music_length_ms": 360000,
-      "duration_seconds": 360.0,
+      "music_length_ms": 200000,
+      "duration_seconds": 200.0,
       "force_instrumental": true,
       "loop": true,
       "spatial": false,
@@ -381,21 +1769,197 @@
       "output_format": "mp3_44100_128",
       "bitrate": "128k",
       "key_mode": "B Phrygian",
-      "bpm": 72,
-      "meter": "3/4",
-      "target_lufs": -18.7,
+      "bpm": 108,
+      "meter": "4/4",
+      "target_lufs": -16.8,
       "instrumentation": [
-        "muted chamber strings",
-        "solo viola",
-        "bass clarinet",
-        "pizzicato cello",
-        "concert harp",
-        "bowed vibraphone",
-        "tuned glass"
+        "razor-sharp pulsing grand piano ostinato",
+        "muscular staccato cellos and bowed tagelharpa",
+        "tense hardanger fiddle and solo viola",
+        "plucked bouzouki and classical guitar",
+        "bass clarinet and brittle tuned glass",
+        "colossal low trombones and muted French horns",
+        "tremolo orchestral strings",
+        "driving war-frame drums, taiko, and taut timpani"
       ],
       "visual_palette": "Dark indigo water trembling with a fine silver crease, pale mist threads, and translucent half-formed nocturnal silhouettes.",
-      "motif_usage": "Six-minute crystalline nocturnal mystery in taut 3/4: glassy string tremolos & bass clarinet pedal -> fragile pizzicato & fractured harp ripples -> stretched Waterline half-step shimmer between viola and glass -> eerie hushed mist stillness -> poised return into the taut nocturnal pulse.",
-      "prompt": "Strictly instrumental extended mysterious nocturnal chamber study in taut 3/4 meter, no vocals, no singing, no choir, no humming, no lyrics, no drums, no percussion. B Phrygian, poised 72 BPM in cool, shadowed, intimate-to-misty acoustics. Section I opens with hushed glassy string tremolos and a low bass clarinet pedal creating an eerie shimmering surface like dark water trembling at the fringe of sleep. Section II introduces sparse pizzicato cello ripples, dry concert harp plucks, and brittle bowed vibraphone fragments moving in quiet nocturnal alertness. Section III stretches close Phrygian half-step rubs between solo viola harmonics and fragile tuned glass reflections—haunting, translucent, and spun-glass delicate rather than loud or aggressive. Section IV suspends the motion briefly into pale drifting mist, letting lone bass clarinet sighs and distant glassy shimmer hover over dark still water while half-formed shadows glide silently past. Section V gathers gently back into the opening taut 3/4 glassy tremolo, pizzicato ripple, and quiet harp pulse at restrained piano dynamics throughout, never loud or aggressive. Steady continuous glassy bed, no final cadence, no fade-out, circling smoothly into the opening pulse for a seamless loop."
+      "motif_usage": "Eight-section nocturnal suspense & mythic pursuit suite (3:20): razor-sharp clockwork piano & glassy tremolo intro -> taut Phrygian staccato cello, bouzouki & bass clarinet Theme A -> fierce Nordic tagelharpa, hardanger fiddle & low-brass tension Theme B -> relentless kinetic chase ostinato -> eerie mist-shrouded solo piano & tuned-glass hush -> pounding taiko, war-frame drum & cello crescendo -> gripping dark-heroic orchestral confrontation climax -> tense poised Phrygian clockwork piano coda.",
+      "prompt": "Strictly instrumental dark mythic suspense and nocturnal pursuit soundtrack in B Phrygian (108 BPM), no vocals, no choir, driven by razor-sharp clockwork grand piano ostinato, muscular staccato cellos, raw bowed tagelharpa and hardanger fiddle, plucked bouzouki, glassy string tremolos, menacing low brass, and pounding taiko and frame drums.",
+      "composition_plan": {
+        "chunks": [
+          {
+            "text": "[Intro]\n{razor-sharp tense clockwork grand piano ostinato over glassy shivering string tremolos, bowed tagelharpa grit, and low bass clarinet}",
+            "duration_ms": 18000,
+            "positive_styles": [
+              "gripping dark mythic suspense video game and television score",
+              "razor-sharp ticking clockwork grand piano ostinato building immediate tension",
+              "shivering glassy high string tremolos and cold bowed tagelharpa drone",
+              "dark ominous bass clarinet pedal and brittle glass sparkles",
+              "B Phrygian",
+              "108 BPM",
+              "great production quality"
+            ],
+            "negative_styles": [
+              "vocals",
+              "singing",
+              "lyrics",
+              "choir",
+              "spoken voice",
+              "happy",
+              "EDM"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Theme A]\n{taut Phrygian half-step melody on solo viola and hardanger fiddle propelled by staccato cellos, plucked bouzouki, and taut frame drums}",
+            "duration_ms": 28000,
+            "positive_styles": [
+              "taut unforgettable Phrygian half-step motif on incisive solo viola and hardanger fiddle",
+              "muscular chugging staccato cellos locking with ticking piano ostinato",
+              "sharp plucked bouzouki and dry classical guitar rhythmic figures",
+              "taut propulsive deep frame drums and crisp orchestral percussion",
+              "mysterious dark-fantasy alertness and momentum"
+            ],
+            "negative_styles": [
+              "vocals",
+              "singing",
+              "lyrics",
+              "choir",
+              "spoken voice",
+              "monotonous loop",
+              "sleepy"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Theme B]\n{menacing low brass and French horn motif clashing with sweeping dark strings, raw tagelharpa, and pounding taiko accents}",
+            "duration_ms": 28000,
+            "positive_styles": [
+              "dramatic dark modal harmonic twist into C major and G minor Phrygian tension",
+              "menacing low trombones and noble dark French horns carrying a bold warning theme",
+              "urgent sweeping orchestral strings and raw bowed tagelharpa slashes",
+              "pounding resonant taiko drums and crisp timpani strikes",
+              "cinematic dark-heroic gravitas"
+            ],
+            "negative_styles": [
+              "vocals",
+              "singing",
+              "lyrics",
+              "choir",
+              "spoken voice",
+              "bright cheerful",
+              "timid dynamics"
+            ],
+            "context_adherence": "medium"
+          },
+          {
+            "text": "[Development]\n{relentless high-energy interlocking ostinato of hammering piano, fast staccato strings, rapid bouzouki, and driving war-frame drums}",
+            "duration_ms": 26000,
+            "positive_styles": [
+              "relentless thrilling interlocking chase counterpoint",
+              "fast driving 16th-note staccato cellos and violas with hammering piano",
+              "agile furious bouzouki and hardanger fiddle exchanges",
+              "pounding layered taiko, war-frame drums, and sharp orchestral snare",
+              "rising harmonic urgency"
+            ],
+            "negative_styles": [
+              "vocals",
+              "singing",
+              "lyrics",
+              "choir",
+              "spoken voice",
+              "slow",
+              "ambient wash"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Bridge]\n{sudden eerie mist-shrouded hush with bare stalking piano notes, trembling glassy string harmonics, lone bass clarinet, and distant ripples}",
+            "duration_ms": 22000,
+            "positive_styles": [
+              "dramatic sudden drop into chilling mist-shrouded suspense",
+              "sparse deliberate clockwork grand piano single notes echoing in silence",
+              "eerie trembling glassy string harmonics and fragile tuned glass pings",
+              "haunting low bass clarinet sigh over dark still water",
+              "razor-edge psychological tension before the final strike"
+            ],
+            "negative_styles": [
+              "vocals",
+              "singing",
+              "lyrics",
+              "choir",
+              "spoken voice",
+              "loud drums",
+              "heavy brass"
+            ],
+            "context_adherence": "medium"
+          },
+          {
+            "text": "[Build]\n{ferocious layered crescendo with surging cellos, snarling tagelharpa, rising brass swells, and thunderous accelerating taiko and timpani}",
+            "duration_ms": 22000,
+            "positive_styles": [
+              "ferocious exhilarating dark-orchestral crescendo",
+              "surging urgent 16th-note cello ostinato and raw snarling bowed tagelharpa",
+              "hammering grand piano chords and screeching rising string runs",
+              "swelling colossal low trombones and urgent French horns",
+              "thunderous pounding taiko drums, frame drums, and timpani crescendo"
+            ],
+            "negative_styles": [
+              "vocals",
+              "singing",
+              "lyrics",
+              "choir",
+              "spoken voice",
+              "quiet",
+              "flat energy"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Climax]\n{electrifying dark-heroic full orchestra peak uniting fierce hardanger fiddle, blazing low brass, ferocious staccato strings, and earth-shaking taiko}",
+            "duration_ms": 34000,
+            "positive_styles": [
+              "electrifying dark-heroic full symphony orchestra at maximum cinematic intensity",
+              "fierce soaring violins and hardanger fiddle blazing the Phrygian main motif",
+              "colossal low brass, French horns, and trombones sounding dramatic power",
+              "ferocious driving cello ostinato and hammering clockwork piano",
+              "earth-shaking taiko drums, war-frame drums, timpani, and dark cymbal crashes",
+              "great production quality"
+            ],
+            "negative_styles": [
+              "vocals",
+              "singing",
+              "lyrics",
+              "choir",
+              "spoken voice",
+              "minimal",
+              "quiet",
+              "monotonous"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Coda]\n{taut poised withdrawal back to ticking clockwork grand piano, glassy string shimmer, and lone dark cello pulse}",
+            "duration_ms": 22000,
+            "positive_styles": [
+              "taut suspenseful withdrawal from orchestral climax back into creeping mist",
+              "ticking deliberate clockwork grand piano and glassy string tremolo returning cleanly",
+              "low brooding solo cello and fading tuned glass reflection",
+              "poised unresolved B Phrygian ending keeping alert nocturnal energy"
+            ],
+            "negative_styles": [
+              "vocals",
+              "singing",
+              "lyrics",
+              "choir",
+              "spoken voice",
+              "abrupt cutoff",
+              "major happy resolution"
+            ],
+            "context_adherence": "high"
+          }
+        ]
+      }
     },
     {
       "track_number": 10,
@@ -413,8 +1977,8 @@
       "kind": "music",
       "category": "music",
       "model_id": "music_v2_5",
-      "music_length_ms": 450000,
-      "duration_seconds": 450.0,
+      "music_length_ms": 225000,
+      "duration_seconds": 225.0,
       "force_instrumental": true,
       "loop": false,
       "spatial": false,
@@ -422,22 +1986,186 @@
       "output_format": "mp3_44100_128",
       "bitrate": "128k",
       "key_mode": "D Lydian",
-      "bpm": 66,
+      "bpm": 92,
       "meter": "4/4",
-      "target_lufs": -18.2,
+      "target_lufs": -16.6,
       "instrumentation": [
-        "alto flute",
-        "solo viola",
-        "felt upright piano",
-        "concert harp",
-        "celesta",
-        "solo cello",
-        "muted chamber strings",
-        "solitary tuned glass chime"
+        "deliberate grand piano and felt piano",
+        "close-mic classical nylon-string acoustic guitar",
+        "soaring solo cello and hardanger fiddle",
+        "lyrical oboe and airy wooden flute",
+        "concert harp, celesta, and solitary tuned glass chime",
+        "subtle transcendent wordless ethereal female vocalise",
+        "heroic French horns and radiant orchestral brass",
+        "vast lush symphony orchestra strings",
+        "bodhran, deep frame drums, taiko, and orchestral timpani"
       ],
       "visual_palette": "Radiant silver-gold dawn washing alabaster silk and crystal skylights in warm rose-gold light as handcrafted starlight glass gleams on the shrine sill and seven stars linger softly into morning.",
-      "motif_usage": "Seven-and-a-half-minute grand chamber finale uniting every chapter: quiet mist lift -> alto flute & solo viola recall Awakening -> wanderer's felt upright piano & solo cello enter in warm rose-gold duet -> luminous D Lydian ensemble bloom -> tender chamber epilogue where a single tuned glass chime rises a luminous half-step into calm daylight decay.",
-      "prompt": "Strictly instrumental extended luminous chamber finale in five radiant movements, no vocals, no singing, no choir, no humming, no lyrics, no drums, no percussion. D Lydian, serene 66 BPM in bright, expansive marble-hall acoustics. Movement I opens softly from pre-dawn mist with gentle concert harp and bowed crystal glass warming slowly as the horizon lightens from midnight indigo to rose-gold. Movement II recalls the tender rising-fifth melody from Awakening on solo alto flute and solo viola, answered with radiant recognition by sparkling celesta arpeggios. Movement III welcomes the wanderer's warm felt upright piano and lyrical solo cello joining Selûne's flute and viola in an intimate, glowing duet—audible proof that the dream now holds the shapes human hands added to it. Movement IV blooms gracefully as muted chamber strings, harp, felt piano, cello, flute, and viola unite in radiant silver-gold mezzo-forte warmth and luminous Lydian harmonies, peaceful and transcendent, never loud or bombastic. Movement V gradually thins back to the intimate marble acoustics of the Moonstone Shrine—gentle harp, quiet felt piano, and a single clear tuned glass chime lifting a bright, unmistakable half-step to resolve onto a pure glowing D major chord with long, tranquil natural decay into morning light."
+      "motif_usage": "Eight-section grand symphonic finale (3:45) uniting the entire ten-track soundboard: pre-dawn deliberate grand piano & classical guitar intro -> radiant recall of Awakening on solo cello, oboe & wooden flute -> sweeping rose-gold sunrise modulation with hardanger fiddle & French horns -> kinetic sunlit contrapuntal celebration -> intimate tear-jerking solo piano, classical guitar, glass chime & subtle wordless ethereal vocalise bridge -> relentless sunrise cello, brass & taiko crescendo -> cathartic unforgettable full-orchestra dawn finale -> peaceful alabaster shrine piano, classical guitar & rising glass-chime epilogue.",
+      "prompt": "Grand cathartic fantasy soundtrack finale in D Lydian (92 BPM), zero lyrics, uniting the entire album soundboard: deliberate grand piano, close-mic classical acoustic guitar, soaring solo cello, lyrical oboe, hardanger fiddle, concert harp, solitary tuned glass chime, colossal French horns, lush symphony strings, deep frame drums and taiko, and subtle transcendent wordless ethereal vocalise.",
+      "composition_plan": {
+        "chunks": [
+          {
+            "text": "[Intro]\n{pre-dawn deliberate grand piano recalling the opening five-note motif with close-mic classical nylon-string guitar and soft rising concert harp}",
+            "duration_ms": 20000,
+            "positive_styles": [
+              "emotionally unforgettable cinematic fantasy finale",
+              "deliberate architectural grand piano recalling the signature opening five-note motif",
+              "warm close-mic classical nylon-string acoustic guitar fingerpicking",
+              "luminous rising concert harp and soft sunrise string warmth",
+              "D Lydian",
+              "92 BPM",
+              "radiant marble-hall morning clarity",
+              "great production quality"
+            ],
+            "negative_styles": [
+              "lyrics",
+              "spoken voice",
+              "pop singing",
+              "vocals",
+              "dark",
+              "EDM"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Theme A]\n{soaring heartfelt solo cello and lyrical oboe joined by airy wooden flute over pulsing piano, classical guitar, and warm bodhran pulse}",
+            "duration_ms": 28000,
+            "positive_styles": [
+              "heart-swelling triumphant recall of the yearning main theme on soaring solo cello",
+              "expressive lyrical oboe and airy wooden flute weaving radiant harmony",
+              "flowing classical acoustic guitar, concert harp, and steady architectural piano",
+              "warm gentle bodhran and soft frame drum sunrise heartbeat",
+              "deeply emotional nostalgic storytelling warmth"
+            ],
+            "negative_styles": [
+              "lyrics",
+              "spoken voice",
+              "vocals",
+              "monotonous loop",
+              "harsh noise"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Theme B]\n{rose-gold sunrise harmonic lift into B-flat major and G major with soaring hardanger fiddle, heroic French horns, and sweeping strings}",
+            "duration_ms": 30000,
+            "positive_styles": [
+              "breathtaking rose-gold sunrise modulation through B-flat major, G major, and A major",
+              "passionate joyful hardanger fiddle and solo violin carrying the mythic countermelody",
+              "heroic glowing French horns and warm orchestral brass",
+              "expansive sweeping European orchestral string wave",
+              "resonant frame drums and warm orchestral timpani punctuation"
+            ],
+            "negative_styles": [
+              "lyrics",
+              "spoken voice",
+              "vocals",
+              "static harmony",
+              "quiet"
+            ],
+            "context_adherence": "medium"
+          },
+          {
+            "text": "[Development]\n{radiant interlocking counterpoint of clockwork piano, staccato cellos, agile classical guitar, sparkling celesta, and joyous percussion}",
+            "duration_ms": 28000,
+            "positive_styles": [
+              "exhilarating sunlit contrapuntal celebration uniting every theme",
+              "pulsing clockwork grand piano locked with crisp buoyant staccato cellos",
+              "agile classical guitar, bouzouki sparkles, and glittering celesta runs",
+              "lively uplifting bodhran, frame drums, and brisk orchestral percussion",
+              "radiant triumphant momentum"
+            ],
+            "negative_styles": [
+              "lyrics",
+              "spoken voice",
+              "vocals",
+              "sleepy",
+              "sad"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Bridge]\n{intimate tear-jerking hush with bare grand piano, classical guitar, solitary ringing glass chime, and tender subtle wordless ethereal vocalise}",
+            "duration_ms": 25000,
+            "positive_styles": [
+              "dramatic breathtaking drop to intimate golden-morning silence",
+              "bare tender grand piano and close-mic classical guitar with wide reverent space",
+              "single crystal-clear tuned glass chime glowing like starlight glass at dawn",
+              "subtle deeply moving wordless ethereal solo female vocalise floating like morning light",
+              "achingly beautiful bittersweet gratitude before the final peak"
+            ],
+            "negative_styles": [
+              "lyrics",
+              "spoken voice",
+              "pop singing",
+              "drums",
+              "percussion",
+              "loud brass"
+            ],
+            "context_adherence": "medium"
+          },
+          {
+            "text": "[Build]\n{unstoppable sunrise crescendo stacking 16th-note cello ostinato, hammering piano, sweeping harp, colossal French horns, booming taiko, and soaring wordless vocalise}",
+            "duration_ms": 26000,
+            "positive_styles": [
+              "unstoppable goosebump-inducing sunrise orchestral crescendo",
+              "driving 16th-note cello and viola ostinato surging upward",
+              "commanding grand piano chords and blazing concert harp glissandi",
+              "colossal swelling French horns, bright trumpets, and deep warm trombones",
+              "booming taiko drums, timpani rolls, and subtle soaring wordless ethereal vocalise"
+            ],
+            "negative_styles": [
+              "lyrics",
+              "spoken voice",
+              "pop singing",
+              "quiet",
+              "flat energy"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Climax]\n{cathartic unforgettable full symphony orchestra sunrise finale uniting every theme with soaring violins, hardanger fiddle, radiant brass, thunderous taiko, and transcendent wordless vocalise}",
+            "duration_ms": 40000,
+            "positive_styles": [
+              "cathartic once-in-a-lifetime full live symphony orchestra sunrise finale",
+              "soaring high violins and hardanger fiddle blazing the opening theme in triumphant glory",
+              "colossal radiant French horns and warm orchestral brass sounding heroic countermelody",
+              "subtle transcendent wordless ethereal female vocalise soaring luminously above the full orchestra",
+              "cascading celesta, concert harp brilliance, thunderous taiko, and warm cymbal shimmer",
+              "unforgettable silver-gold dawn catharsis",
+              "great production quality"
+            ],
+            "negative_styles": [
+              "lyrics",
+              "spoken voice",
+              "pop singing",
+              "minimal",
+              "quiet",
+              "monotonous"
+            ],
+            "context_adherence": "high"
+          },
+          {
+            "text": "[Coda]\n{peaceful alabaster-shrine epilogue dissolving to solitary grand piano, warm classical guitar, and one luminous tuned glass chime lifting into morning light}",
+            "duration_ms": 28000,
+            "positive_styles": [
+              "transcendent peaceful epilogue receding softly into sunlit marble silence",
+              "solitary deliberate grand piano recalling the opening five-note motif one final time",
+              "tender close-mic classical nylon-string guitar and soft warm solo cello fading away",
+              "one pure crystalline tuned glass chime lifting brightly to resolve onto a radiant glowing D major chord with long natural hall decay"
+            ],
+            "negative_styles": [
+              "lyrics",
+              "spoken voice",
+              "vocals",
+              "abrupt cutoff",
+              "loud percussion"
+            ],
+            "context_adherence": "high"
+          }
+        ]
+      }
     }
   ]
 }

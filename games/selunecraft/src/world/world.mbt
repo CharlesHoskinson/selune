@@ -102,6 +102,22 @@ fn World::mark_voxel_dirty(self : World, x : Int, z : Int) -> Unit {
   if lz == CHUNK_D - 1 && cz + 1 < WORLD_CHUNKS_Z {
     self.mark_chunk_dirty(cx, cz + 1)
   }
+  // Dirty diagonal chunk neighbor for corner ambient occlusion (`P2-4`)
+  if lx == 0 && cx > 0 && lz == 0 && cz > 0 {
+    self.mark_chunk_dirty(cx - 1, cz - 1)
+  }
+  if lx == 0 && cx > 0 && lz == CHUNK_D - 1 && cz + 1 < WORLD_CHUNKS_Z {
+    self.mark_chunk_dirty(cx - 1, cz + 1)
+  }
+  if lx == CHUNK_W - 1 && cx + 1 < WORLD_CHUNKS_X && lz == 0 && cz > 0 {
+    self.mark_chunk_dirty(cx + 1, cz - 1)
+  }
+  if lx == CHUNK_W - 1 &&
+    cx + 1 < WORLD_CHUNKS_X &&
+    lz == CHUNK_D - 1 &&
+    cz + 1 < WORLD_CHUNKS_Z {
+    self.mark_chunk_dirty(cx + 1, cz + 1)
+  }
 }
 
 ///|

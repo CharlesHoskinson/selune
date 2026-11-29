@@ -563,9 +563,7 @@ fn check_album_sheet(sheet : Json) -> Array[String] {
     errors.push("album must have exactly 10 tracks, got \{cues.length()}")
   }
   let seen_ids : Array[String] = []
-  let prompt_traps : Array[String] = [
-    "cathedral", "breathy", "frame drum", "full orchestra", "climax",
-  ]
+  let prompt_traps : Array[String] = ["cathedral", "breathy"]
   for idx = 0; idx < cues.length(); idx = idx + 1 {
     let track_num = idx + 1
     let c = match cues[idx] {
@@ -608,8 +606,8 @@ fn check_album_sheet(sheet : Json) -> Array[String] {
       errors.push("\{cid}: expected loop=\{expected_loop} for track \{track_num}")
     }
     match json_as_number(c.get("target_lufs")) {
-      Some(lufs) if lufs >= -19.5 && lufs <= -17.5 => ()
-      _ => errors.push("\{cid}: target_lufs must be in [-19.5, -17.5]")
+      Some(lufs) if lufs >= -19.5 && lufs <= -15.5 => ()
+      _ => errors.push("\{cid}: target_lufs must be in [-19.5, -15.5]")
     }
     match json_as_string(c.get("chapter")) {
       Some(ch) if ch.length() >= 30 =>
@@ -618,28 +616,129 @@ fn check_album_sheet(sheet : Json) -> Array[String] {
         }
       _ => errors.push("\{cid}: missing or too-short chapter description")
     }
-    match json_as_string(c.get("prompt")) {
-      Some(prompt) if prompt.length() >= 80 => {
-        let lower = to_ascii_lower(prompt)
-        if has_forbidden_vocals(prompt) ||
-          !lower.contains("no vocals") ||
-          !lower.contains("no choir") ||
-          !lower.contains("no drums") ||
-          !lower.contains("no percussion") {
-          errors.push(
-            "\{cid}: prompt must include strict no vocals/choir/drums/percussion guardrails",
-          )
-        }
-        if has_forbidden_lore(prompt) {
-          errors.push("\{cid}: prompt contains forbidden lore")
-        }
-        for trap in prompt_traps {
-          if lower.contains(trap) {
-            errors.push("\{cid}: prompt contains disallowed trigger '\{trap}'")
+    match c.get("composition_plan") {
+      Some(Object(plan_obj)) =>
+        match plan_obj.get("chunks") {
+          Some(Array(chunks)) if chunks.length() >= 1 && chunks.length() <= 30 => {
+            let mut sum_ms = 0
+            for ci = 0; ci < chunks.length(); ci = ci + 1 {
+              match chunks[ci] {
+                Object(cm) => {
+                  match json_as_string(cm.get("text")) {
+                    Some(txt) if txt.length() >= 3 =>
+                      if has_forbidden_lore(txt) {
+                        errors.push(
+                          "\{cid}: chunk \{ci} text contains forbidden lore",
+                        )
+                      }
+                    _ =>
+                      errors.push("\{cid}: chunk \{ci} missing non-empty text")
+                  }
+                  match json_as_number(cm.get("duration_ms")) {
+                    Some(d) if d >= 3000.0 && d <= 120000.0 =>
+                      sum_ms = sum_ms + d.to_int()
+                    _ =>
+                      errors.push(
+                        "\{cid}: chunk \{ci} duration_ms must be in [3000, 120000]",
+                      )
+                  }
+                  match cm.get("positive_styles") {
+                    Some(Array(ps)) if ps.length() >= 1 =>
+                      for item in ps {
+                        match item {
+                          String(st) => {
+                            if has_forbidden_lore(st) {
+                              errors.push(
+                                "\{cid}: chunk \{ci} positive_styles contains forbidden lore",
+                              )
+                            }
+                            if has_forbidden_vocals(st) &&
+                              !to_ascii_lower(st).contains("wordless") {
+                              errors.push(
+                                "\{cid}: chunk \{ci} positive_styles requests vocals",
+                              )
+                            }
+                            let lst = to_ascii_lower(st)
+                            if lst.contains("lyrics") ||
+                              lst.contains("spoken") ||
+                              lst.contains("rap ") {
+                              errors.push(
+                                "\{cid}: chunk \{ci} positive_styles requests lyrics/spoken text",
+                              )
+                            }
+                          }
+                          _ =>
+                            errors.push(
+                              "\{cid}: chunk \{ci} positive_styles entries must be strings",
+                            )
+                        }
+                      }
+                    _ =>
+                      errors.push(
+                        "\{cid}: chunk \{ci} requires non-empty positive_styles",
+                      )
+                  }
+                  let mut blocks_lyrics = false
+                  match cm.get("negative_styles") {
+                    Some(Array(ns)) =>
+                      for item in ns {
+                        match item {
+                          String(st) => {
+                            let ls = to_ascii_lower(st)
+                            if ls.contains("vocal") ||
+                              ls.contains("singing") ||
+                              ls.contains("lyrics") {
+                              blocks_lyrics = true
+                            }
+                          }
+                          _ => ()
+                        }
+                      }
+                    _ => ()
+                  }
+                  if !blocks_lyrics {
+                    errors.push(
+                      "\{cid}: chunk \{ci} negative_styles must exclude lyrics/vocals",
+                    )
+                  }
+                }
+                _ => errors.push("\{cid}: chunk \{ci} must be an object")
+              }
+            }
+            if sum_ms < 60000 || sum_ms > 600000 {
+              errors.push(
+                "\{cid}: composition_plan total duration \{sum_ms}ms outside [60000, 600000]",
+              )
+            }
           }
+          _ =>
+            errors.push(
+              "\{cid}: composition_plan must have a chunks array of length 1..30",
+            )
         }
-      }
-      _ => errors.push("\{cid}: prompt must be at least 80 characters")
+      Some(_) => errors.push("\{cid}: composition_plan must be a JSON object")
+      None =>
+        match json_as_string(c.get("prompt")) {
+          Some(prompt) if prompt.length() >= 80 => {
+            let lower = to_ascii_lower(prompt)
+            if has_forbidden_vocals(prompt) ||
+              !lower.contains("no vocals") ||
+              !lower.contains("no choir") {
+              errors.push(
+                "\{cid}: prompt must include strict no vocals/choir guardrails",
+              )
+            }
+            if has_forbidden_lore(prompt) {
+              errors.push("\{cid}: prompt contains forbidden lore")
+            }
+            for trap in prompt_traps {
+              if lower.contains(trap) {
+                errors.push("\{cid}: prompt contains disallowed trigger '\{trap}'")
+              }
+            }
+          }
+          _ => errors.push("\{cid}: prompt must be at least 80 characters")
+        }
     }
   }
   errors

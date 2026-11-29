@@ -51,3 +51,55 @@ pub fn Float32Buf::length(self : Float32Buf) -> Int {
 pub fn Float32Buf::get(self : Float32Buf, idx : Int) -> Float {
   js_f32_get(self, idx)
 }
+
+///|
+pub fn float32_buf_from_fixed_doubles(arr : FixedArray[Double]) -> Float32Buf {
+  let n = arr.length()
+  let out = FixedArray::make(n, 0.0F)
+  for i in 0..<n {
+    out[i] = Float::from_double(arr[i])
+  }
+  js_f32_from_fixed(out)
+}
+
+///|
+/// JS-backend native `Uint8Array` buffer wrapper for zero-copy RGBA texture &
+/// sprite uploads (`mc_atlas_rgba`, `mc_atlas_tile_rgba`, `mc_atlas_item_rgba`).
+#external
+pub type Uint8Buf
+
+///|
+extern "js" fn js_u8_from_fixed(arr : FixedArray[Byte]) -> Uint8Buf =
+  #| (a) => a instanceof Uint8Array ? a : new Uint8Array(a)
+
+///|
+extern "js" fn js_u8_empty() -> Uint8Buf =
+  #| () => new Uint8Array(0)
+
+///|
+extern "js" fn js_u8_len(buf : Uint8Buf) -> Int =
+  #| (b) => b.length
+
+///|
+extern "js" fn js_u8_get(buf : Uint8Buf, idx : Int) -> Int =
+  #| (b, i) => b[i] | 0
+
+///|
+pub fn uint8_buf_from_fixed(arr : FixedArray[Byte]) -> Uint8Buf {
+  js_u8_from_fixed(arr)
+}
+
+///|
+pub fn uint8_buf_empty() -> Uint8Buf {
+  js_u8_empty()
+}
+
+///|
+pub fn Uint8Buf::length(self : Uint8Buf) -> Int {
+  js_u8_len(self)
+}
+
+///|
+pub fn Uint8Buf::get(self : Uint8Buf, idx : Int) -> Int {
+  js_u8_get(self, idx)
+}

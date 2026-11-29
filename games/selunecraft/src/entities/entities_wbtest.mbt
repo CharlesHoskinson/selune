@@ -141,3 +141,289 @@ test "SC2-004/011/012: pool caps (64 mobs, 256 items), 5-min despawn, sand 1-vox
     assert_eq(buf1[j], buf2[j])
   }
 }
+
+///|
+test "P0-3: item pool capacity check and nearby merge prevent silent item loss" {
+  let ew = EntityWorld::new(501UL)
+  // Fill 255 slots with full stacks of Stone far away, and 1 slot nearby with partial Dirt(60)
+  for _i in 0..<255 {
+    assert_true(
+      ew.spawn_item({ item: Stone, count: 64, durability: 0, x: 10.5, y: 30.0, z: 10.5 }) >=
+      0,
+    )
+  }
+  assert_true(
+    ew.spawn_item({ item: Dirt, count: 60, durability: 0, x: 40.5, y: 30.0, z: 40.5 }) >=
+    0,
+  )
+  assert_eq(ew.item_count, 256)
+  // Nearby compatible Dirt(4) CAN merge into Dirt(60) -> accepted without needing a new slot!
+  let drop_ok : @survival.ItemDrop = {
+    item: Dirt,
+    count: 4,
+    durability: 0,
+    x: 41.0,
+    y: 30.0,
+    z: 40.5,
+  }
+  assert_true(ew.can_accept_item(drop_ok))
+  assert_eq(ew.spawn_item_or_merge(drop_ok), 4)
+  assert_eq(ew.item_count, 256)
+  assert_eq(ew.world_item_count(Dirt), 64)
+  // Now Dirt is full (64) and all 256 slots are full -> another Dirt or Wood is refused cleanly!
+  let drop_full : @survival.ItemDrop = {
+    item: Wood,
+    count: 1,
+    durability: 0,
+    x: 41.0,
+    y: 30.0,
+    z: 40.5,
+  }
+  assert_false(ew.can_accept_item(drop_full))
+  assert_eq(ew.spawn_item_or_merge(drop_full), 0)
+  let rem = ew.spawn_drops_or_merge([drop_full])
+  assert_eq(rem.length(), 1)
+  assert_eq(rem[0].count, 1)
+}
+
+///|
+test "P0-4: falling sand never overwrites occupied block and converts into dropped Sand item" {
+  let w = @world.World::generate(42UL)
+  let p = @physics.Player::spawn(w)
+  p.x = 20.5
+  p.z = 20.5
+  let v = @survival.Vitals::new()
+  let inv = @survival.Inventory::new()
+  let sky = @survival.SkyState::new(tod=0.25)
+  let _ = w.set_block(75, 25, 75, @world.BLOCK_STONE)
+  for y in 26..<=30 {
+    let _ = w.set_block(75, y, 75, @world.BLOCK_AIR)
+  }
+  let ew = EntityWorld::new(502UL)
+  assert_true(
+    ew.spawn_falling_block({ x: 75, y: 28, z: 75, block_id: @world.BLOCK_SAND, meta: 0 }),
+  )
+  // Step 2 ticks so falling sand reaches y = 26 (just above stone floor at y = 25)
+  let _ = ew.step(w, p, v, inv, Survival, sky, 100)
+  assert_eq(ew.falling_count, 1)
+  assert_eq(ew.falling[0].unwrap().y, 26)
+  // Player places a Moonstone Chest into (75, 26, 75) right before landing!
+  assert_true(w.set_block(75, 26, 75, @world.BLOCK_CHEST))
+  // Next tick: Chest MUST be preserved and Sand converted into a dropped item entity!
+  let _ = ew.step(w, p, v, inv, Survival, sky, 50)
+  assert_eq(ew.falling_count, 0)
+  assert_eq(w.get_block(75, 26, 75), @world.BLOCK_CHEST)
+  assert_eq(ew.world_item_count(Sand), 1)
+}
+
+///|
+test "P0-5, P1-7 & P1-8: shrine sanctuary blocks slime splits & hostile melee, walls block melee, and chasing slime hops" {
+  let w = @world.World::generate(42UL)
+  // Clear a flat arena inside sanctuary around (56, 30, 56) and outside at (25, 30, 22..40)
+  for x in 22..<=28 {
+    for z in 22..<=40 {
+      let _ = w.set_block(x, 30, z, @world.BLOCK_STONE)
+      for y in 31..<=34 {
+        let _ = w.set_block(x, y, z, @world.BLOCK_AIR)
+      }
+    }
+  }
+  // P0-5a: Killing a large Umbra-Slime inside the 18-block shrine sanctuary via player_melee_attack
+  // MUST NOT spawn hostile split slimes inside the sanctuary!
+  let ew_s = EntityWorld::new(503UL)
+  let p_shrine = @physics.Player::spawn(w)
+  p_shrine.x = 56.5
+  p_shrine.y = 31.0
+  p_shrine.z = 56.5
+  p_shrine.yaw = 0.0
+  p_shrine.pitch = 0.0
+  let sl_in = ew_s.spawn_mob(UmbraSlime, 56.5, 31.0, 58.0, health=4, is_small=false)
+  assert_true(sl_in >= 0)
+  let (d_sl, _) = ew_s.player_melee_attack(
+    p_shrine,
+    @survival.Stack(MoonsteelSword, 1, 250),
+  )
+  assert_eq(d_sl, 7)
+  assert_eq(ew_s.mob_count, 0) // Zero split slimes spawned inside shrine sanctuary!
+
+  // P0-5b: Hostile mob adjacent to player inside 18-block shrine sanctuary cannot deal melee damage!
+  let ew_atk = EntityWorld::new(504UL)
+  let _ = ew_atk.spawn_mob(ShadowStalker, 56.5, 31.0, 57.5)
+  let v_shrine = @survival.Vitals::new()
+  let inv = @survival.Inventory::new()
+  let night = @survival.SkyState::new(tod=0.75)
+  let (hurt_in_shrine, _) = ew_atk.step(w, p_shrine, v_shrine, inv, Survival, night, 50)
+  assert_false(hurt_in_shrine)
+  assert_eq(v_shrine.health, 20)
+
+  // P1-7: Solid wall blocks BOTH player melee AND hostile mob melee outside sanctuary
+  let ew_wall = EntityWorld::new(505UL)
+  let p_out = @physics.Player::spawn(w)
+  p_out.x = 25.5
+  p_out.y = 31.0
+  p_out.z = 25.5
+  p_out.yaw = 0.0
+  p_out.pitch = 0.0
+  let _ = w.set_block(25, 31, 26, @world.BLOCK_STONE)
+  let _ = w.set_block(25, 32, 26, @world.BLOCK_STONE)
+  let mob_behind = ew_wall.spawn_mob(ShadowStalker, 25.5, 31.0, 27.1)
+  assert_true(mob_behind >= 0)
+  let (d_blocked, _) = ew_wall.player_melee_attack(
+    p_out,
+    @survival.Stack(MoonsteelSword, 1, 250),
+    world=w,
+  )
+  assert_eq(d_blocked, 0)
+  let v_wall = @survival.Vitals::new()
+  let (mob_hurt_wall, _) = ew_wall.step(w, p_out, v_wall, inv, Survival, night, 50)
+  assert_false(mob_hurt_wall)
+  assert_eq(v_wall.health, 20)
+
+  // Remove the wall -> both player melee and mob melee succeed!
+  let _ = w.set_block(25, 31, 26, @world.BLOCK_AIR)
+  let _ = w.set_block(25, 32, 26, @world.BLOCK_AIR)
+  let (d_clear, _) = ew_wall.player_melee_attack(
+    p_out,
+    @survival.Stack(MoonsteelSword, 1, 250),
+    world=w,
+  )
+  assert_eq(d_clear, 7)
+
+  // P1-8: Chasing Umbra-Slime decrements its hop timer and hops repeatedly during uninterrupted pursuit!
+  let ew_hop = EntityWorld::new(506UL)
+  let sl_chase = ew_hop.spawn_mob(UmbraSlime, 25.5, 31.0, 38.5)
+  assert_true(sl_chase >= 0)
+  let timer_before = ew_hop.mobs[sl_chase].unwrap().state_timer_ms
+  let v_hop = @survival.Vitals::new()
+  let _ = ew_hop.step(w, p_out, v_hop, inv, Survival, night, 50)
+  assert_true(ew_hop.mobs[sl_chase].unwrap().state_timer_ms < timer_before)
+  let mut hop_count = 0
+  for _t in 0..<100 {
+    let _ = ew_hop.step(w, p_out, v_hop, inv, Survival, night, 50)
+    match ew_hop.mobs[sl_chase] {
+      Some(m) =>
+        if m.vy > 3.0 {
+          hop_count = hop_count + 1
+        }
+      None => ()
+    }
+  }
+  assert_true(hop_count >= 2)
+}
+
+///|
+test "P0-3/P0-4: falling sand blocked by torch stays pending when 256-slot item pool is full and drops when space opens" {
+  let w = @world.World::generate(507UL)
+  for x in 20..<=28 {
+    for z in 20..<=28 {
+      let _ = w.set_block(x, 30, z, @world.BLOCK_STONE)
+      for y in 31..<=35 {
+        let _ = w.set_block(x, y, z, @world.BLOCK_AIR)
+      }
+    }
+  }
+  // Place torch at (24, 31, 24) and drop falling sand directly above at (24, 32, 24)
+  let _ = w.set_block(24, 31, 24, @world.BLOCK_TORCH)
+  let ew = EntityWorld::new(507UL)
+  // Fill all 256 item slots with incompatible faraway Stone stacks
+  for i in 0..<MAX_ITEMS {
+    assert_true(
+      ew.spawn_item({
+        item: @survival.Stone,
+        count: 64,
+        durability: 0,
+        x: 90.5,
+        y: 31.5,
+        z: 90.5 + (i % 4).to_double(),
+      }) >= 0,
+    )
+  }
+  assert_eq(ew.item_count, MAX_ITEMS)
+  assert_true(
+    ew.spawn_falling_block({
+      block_id: @world.BLOCK_SAND,
+      meta: 0,
+      x: 24,
+      y: 32,
+      z: 24,
+    }),
+  )
+  assert_eq(ew.falling_count, 1)
+
+  let p = @physics.Player::spawn(w)
+  p.x = 20.5
+  p.y = 31.0
+  p.z = 20.5
+  let v = @survival.Vitals::new()
+  let inv = @survival.Inventory::new()
+  let sky = @survival.SkyState::new(tod=0.25)
+
+  // Step 5 ticks while pool is full: torch remains intact AND falling sand remains pending (not deleted!)
+  for _ in 0..<5 {
+    let _ = ew.step(w, p, v, inv, Survival, sky, 60)
+  }
+  assert_eq(w.get_block(24, 31, 24), @world.BLOCK_TORCH)
+  assert_eq(ew.falling_count, 1)
+  assert_eq(ew.world_item_count(@survival.Sand), 0)
+
+  // Free 1 item slot -> next tick cleanly drops Sand as an item entity and clears pending falling block!
+  ew.items[0] = None
+  ew.item_count = ew.item_count - 1
+  let _ = ew.step(w, p, v, inv, Survival, sky, 60)
+  assert_eq(ew.falling_count, 0)
+  assert_eq(ew.world_item_count(@survival.Sand), 1)
+  assert_eq(w.get_block(24, 31, 24), @world.BLOCK_TORCH)
+}
+
+///|
+test "P1-shrine: hostile movement cannot cross sanctuary perimeter and stray hostiles inside are repelled out" {
+  let w = @world.World::generate(508UL)
+  for x in 35..<=82 {
+    for z in 52..<=60 {
+      let _ = w.set_block(x, 30, z, @world.BLOCK_STONE)
+      for y in 31..<=34 {
+        let _ = w.set_block(x, y, z, @world.BLOCK_AIR)
+      }
+    }
+  }
+  let ew = EntityWorld::new(508UL)
+  let p = @physics.Player::spawn(w)
+  p.x = 56.5
+  p.y = 31.0
+  p.z = 56.5
+  let v = @survival.Vitals::new()
+  let inv = @survival.Inventory::new()
+  let night = @survival.SkyState::new(tod=0.75)
+
+  // Hostile placed just outside the 18-block eastern perimeter, aimed directly inward toward shrine center
+  let idx_edge = ew.spawn_mob(ShadowStalker, 75.2, 31.0, 56.5)
+  assert_true(idx_edge >= 0)
+  assert_false(is_in_shrine_sanctuary(75.2, 56.5))
+  // Force westward velocity toward shrine
+  match ew.mobs[idx_edge] {
+    Some(m) => {
+      m.vx = -3.1
+      m.vz = 0.0
+      m.ai = Wander
+      m.yaw = -1.5707963
+      m.state_timer_ms = 5000
+    }
+    None => abort("missing mob")
+  }
+  for _ in 0..<40 {
+    let _ = ew.step(w, p, v, inv, Survival, night, 50)
+    match ew.mobs[idx_edge] {
+      Some(m) => assert_false(is_in_shrine_sanctuary(m.x, m.z))
+      None => abort("hostile disappeared unexpectedly")
+    }
+  }
+
+  // Hostile forcibly placed at shrine center MUST be clamped/repelled strictly outside sanctuary on step
+  let idx_in = ew.spawn_mob(UmbraSlime, 56.5, 31.0, 56.5)
+  assert_true(idx_in >= 0)
+  let _ = ew.step(w, p, v, inv, Survival, night, 50)
+  match ew.mobs[idx_in] {
+    Some(m) => assert_false(is_in_shrine_sanctuary(m.x, m.z))
+    None => abort("repelled mob disappeared unexpectedly")
+  }
+}

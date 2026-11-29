@@ -133,6 +133,114 @@ pub fn raycast_voxel(
 }
 
 ///|
+/// Checks whether the segment from `(x0, y0, z0)` to `(x1, y1, z1)` has unobstructed
+/// line-of-sight against solid voxels (`world.is_solid_at`, respecting open doors) (`P1-7`).
+pub fn has_solid_line_of_sight(
+  world : @world.World,
+  x0 : Double,
+  y0 : Double,
+  z0 : Double,
+  x1 : Double,
+  y1 : Double,
+  z1 : Double,
+) -> Bool {
+  if !is_finite_double(x0) ||
+    !is_finite_double(y0) ||
+    !is_finite_double(z0) ||
+    !is_finite_double(x1) ||
+    !is_finite_double(y1) ||
+    !is_finite_double(z1) {
+    return false
+  }
+  let dx = x1 - x0
+  let dy = y1 - y0
+  let dz = z1 - z0
+  let dist = (dx * dx + dy * dy + dz * dz).sqrt()
+  if !is_finite_double(dist) {
+    return false
+  }
+  if dist < 1.0e-6 {
+    let bx_f = @math.floor(x0)
+    let by_f = @math.floor(y0)
+    let bz_f = @math.floor(z0)
+    if bx_f < 0.0 ||
+      bx_f >= @world.WORLD_W.to_double() ||
+      by_f < 0.0 ||
+      by_f >= @world.WORLD_H.to_double() ||
+      bz_f < 0.0 ||
+      bz_f >= @world.WORLD_D.to_double() {
+      return true
+    }
+    return !world.is_solid_at(bx_f.to_int(), by_f.to_int(), bz_f.to_int())
+  }
+  let ndx = dx / dist
+  let ndy = dy / dist
+  let ndz = dz / dist
+
+  let fx0 = @math.floor(x0)
+  let fy0 = @math.floor(y0)
+  let fz0 = @math.floor(z0)
+  let mut ix = fx0.to_int()
+  let mut iy = fy0.to_int()
+  let mut iz = fz0.to_int()
+
+  let step_x = if ndx > 0.0 { 1 } else if ndx < 0.0 { -1 } else { 0 }
+  let step_y = if ndy > 0.0 { 1 } else if ndy < 0.0 { -1 } else { 0 }
+  let step_z = if ndz > 0.0 { 1 } else if ndz < 0.0 { -1 } else { 0 }
+
+  let inf = 1.0e30
+  let t_delta_x = if ndx == 0.0 { inf } else { (1.0 / ndx).abs() }
+  let t_delta_y = if ndy == 0.0 { inf } else { (1.0 / ndy).abs() }
+  let t_delta_z = if ndz == 0.0 { inf } else { (1.0 / ndz).abs() }
+
+  let mut t_max_x = if ndx > 0.0 {
+    (fx0 + 1.0 - x0) * t_delta_x
+  } else if ndx < 0.0 {
+    (x0 - fx0) * t_delta_x
+  } else {
+    inf
+  }
+  let mut t_max_y = if ndy > 0.0 {
+    (fy0 + 1.0 - y0) * t_delta_y
+  } else if ndy < 0.0 {
+    (y0 - fy0) * t_delta_y
+  } else {
+    inf
+  }
+  let mut t_max_z = if ndz > 0.0 {
+    (fz0 + 1.0 - z0) * t_delta_z
+  } else if ndz < 0.0 {
+    (z0 - fz0) * t_delta_z
+  } else {
+    inf
+  }
+
+  let limit = dist - 1.0e-4
+  let mut t = 0.0
+  let mut iter = 0
+  while t < limit && iter < 128 {
+    if world.is_solid_at(ix, iy, iz) {
+      return false
+    }
+    if t_max_x <= t_max_y && t_max_x <= t_max_z {
+      t = t_max_x
+      ix = ix + step_x
+      t_max_x = t_max_x + t_delta_x
+    } else if t_max_y <= t_max_z {
+      t = t_max_y
+      iy = iy + step_y
+      t_max_y = t_max_y + t_delta_y
+    } else {
+      t = t_max_z
+      iz = iz + step_z
+      t_max_z = t_max_z + t_delta_z
+    }
+    iter = iter + 1
+  }
+  true
+}
+
+///|
 /// Convenience helper casting from player's eye `(x, y + 1.52, z)` along `(yaw, pitch)`.
 pub fn raycast_player(
   world : @world.World,

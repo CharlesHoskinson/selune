@@ -1,5 +1,6 @@
 # Build & package caches
 _build/
+.lake/
 target/
 .mooncakes/
 node_modules/
@@ -36,6 +37,8 @@ docs/brand/art/_logs/
 docs/brand/art/job*/
 docs/art/_logs/
 docs/art/job*/
+design/art/readme/_logs/
+design/art/readme/_prompts/
 docs/brand/raw/
 docs/brand/inspiration/
 docs/effect-concurrency-study/raw/

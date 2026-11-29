@@ -61,6 +61,9 @@ priv struct EngineState {
   mut tick_acc_ms : Int
   mut spawn_grace_ms : Int
   mut has_seen_night : Bool
+  mut hud_message : String
+  mut hud_message_seq : Int
+  mut hud_message_ms : Int
   audio_queue : Array[AudioEvent]
   mut last_bin_solid : Float32Buf
   mut last_bin_water : Float32Buf
@@ -223,6 +226,13 @@ fn EngineState::push_audio(
 }
 
 ///|
+fn EngineState::set_hud_message(self : EngineState, msg : String) -> Unit {
+  self.hud_message = msg
+  self.hud_message_seq = self.hud_message_seq + 1
+  self.hud_message_ms = 2500
+}
+
+///|
 fn mine_cue_for_block(block_id : Int) -> String {
   match block_id {
     6 | 7 | 14 | 18 | 20 | 22 | 24 | 25 => "mine_wood"
@@ -266,6 +276,9 @@ fn create_engine_state(
     tick_acc_ms: 0,
     spawn_grace_ms: 15000,
     has_seen_night: false,
+    hud_message: "",
+    hud_message_seq: 0,
+    hud_message_ms: 0,
     audio_queue: [],
     last_bin_solid: float32_buf_empty(),
     last_bin_water: float32_buf_empty(),
@@ -387,6 +400,36 @@ fn compute_ost_track(st : EngineState) -> (String, String) {
 }
 
 ///|
+/// Samples the supporting voxel's block ID directly beneath the player's feet (`P2-groundBlock`),
+/// checking the center point first and then the 4 foot AABB corners when overhanging an edge.
+fn supporting_ground_block(w : @world.World, p : @physics.Player) -> Int {
+  let gy = @math.floor(p.y - 0.05).to_int()
+  if gy < 0 || gy >= @world.WORLD_H {
+    return @world.BLOCK_AIR
+  }
+  let gx = @math.floor(p.x).to_int()
+  let gz = @math.floor(p.z).to_int()
+  if gx >= 0 && gx < @world.WORLD_W && gz >= 0 && gz < @world.WORLD_D {
+    let center_blk = w.get_block(gx, gy, gz)
+    if w.is_solid_at(gx, gy, gz) {
+      return center_blk
+    }
+    let offsets = [(-0.28, -0.28), (0.28, -0.28), (-0.28, 0.28), (0.28, 0.28)]
+    for off in offsets {
+      let cx = @math.floor(p.x + off.0).to_int()
+      let cz = @math.floor(p.z + off.1).to_int()
+      if cx >= 0 && cx < @world.WORLD_W && cz >= 0 && cz < @world.WORLD_D &&
+        w.is_solid_at(cx, gy, cz) {
+        return w.get_block(cx, gy, cz)
+      }
+    }
+    center_blk
+  } else {
+    @world.BLOCK_AIR
+  }
+}
+
+///|
 fn serialize_hud(st : EngineState) -> String {
   let p = st.player
   let w = st.world
@@ -481,12 +524,342 @@ fn serialize_hud(st : EngineState) -> String {
   buf.write_string(",\"openScreen\":")
   write_json_str(buf, st.open_screen)
   let (biome_name, ost_track) = compute_ost_track(st)
+  let ground_block = supporting_ground_block(w, p)
   buf.write_string(",\"biome\":")
   write_json_str(buf, biome_name)
   buf.write_string(",\"ostTrack\":")
   write_json_str(buf, ost_track)
+  buf.write_string(",\"groundBlock\":")
+  buf.write_string(ground_block.to_string())
+  buf.write_string(",\"seed\":")
+  write_json_str(buf, w.seed.to_string())
+  buf.write_string(",\"hudMessage\":")
+  write_json_str(buf, st.hud_message)
+  buf.write_string(",\"hudMessageSeq\":")
+  buf.write_string(st.hud_message_seq.to_string())
   buf.write_char('}')
   buf.to_string()
+}
+
+///|
+fn has_valid_block_at(
+  st : EngineState,
+  pos : @survival.BlockPos,
+  expected_block : Int,
+) -> Bool {
+  pos.x >= 0 &&
+  pos.x < @world.WORLD_W &&
+  pos.y >= 0 &&
+  pos.y < @world.WORLD_H &&
+  pos.z >= 0 &&
+  pos.z < @world.WORLD_D &&
+  st.world.get_block(pos.x, pos.y, pos.z) == expected_block
+}
+
+///|
+fn is_within_reach(p : @physics.Player, pos : @survival.BlockPos) -> Bool {
+  let dx = pos.x.to_double() + 0.5 - p.x
+  let dy = pos.y.to_double() + 0.5 - (p.y + EYE_HEIGHT)
+  let dz = pos.z.to_double() + 0.5 - p.z
+  let max_r = RAY_MAX_DIST + 1.0
+  dx * dx + dy * dy + dz * dz <= max_r * max_r
+}
+
+///|
+fn has_active_crafting_table(st : EngineState) -> Bool {
+  if st.vitals.dead || st.open_screen != "crafting" {
+    return false
+  }
+  match st.open_pos {
+    Some(pos) =>
+      has_valid_block_at(st, pos, @world.BLOCK_CRAFTING_TABLE) &&
+      is_within_reach(st.player, pos)
+    None => false
+  }
+}
+
+///|
+/// Attempts merge-first world item drops, falling back to player inventory if requested (`P0-3`).
+/// Returns any drops that still could not be placed.
+fn emit_drops_conserving(
+  st : EngineState,
+  drops : Array[@survival.ItemDrop],
+  fallback_to_inv : Bool,
+) -> Array[@survival.ItemDrop] {
+  let unplaced = st.entities.spawn_drops_or_merge(drops)
+  if !fallback_to_inv || unplaced.is_empty() {
+    return unplaced
+  }
+  let still_unplaced : Array[@survival.ItemDrop] = []
+  for d in unplaced {
+    let rem = st.inv.add_item(d.item, d.count, durability=d.durability)
+    if rem > 0 {
+      still_unplaced.push({
+        item: d.item,
+        count: rem,
+        durability: d.durability,
+        x: d.x,
+        y: d.y,
+        z: d.z,
+      })
+    }
+  }
+  still_unplaced
+}
+
+///|
+/// Places `drops` into player inventory first, then merges/spawns any remainder into the world pool (`P0-3`/`P0-4`).
+fn emit_drops_inv_first(
+  st : EngineState,
+  drops : Array[@survival.ItemDrop],
+) -> Array[@survival.ItemDrop] {
+  let overflow : Array[@survival.ItemDrop] = []
+  for d in drops {
+    if d.count <= 0 {
+      continue
+    }
+    let rem = st.inv.add_item(d.item, d.count, durability=d.durability)
+    if rem > 0 {
+      overflow.push({
+        item: d.item,
+        count: rem,
+        durability: d.durability,
+        x: d.x,
+        y: d.y,
+        z: d.z,
+      })
+    }
+  }
+  if overflow.is_empty() {
+    []
+  } else {
+    st.entities.spawn_drops_or_merge(overflow)
+  }
+}
+
+///|
+/// Collects all item drops that breaking a chest or furnace at `(bx, by, bz)` would produce,
+/// without mutating the container or world (`P0-3`/`P0-4`).
+fn collect_container_break_drops(
+  st : EngineState,
+  block_id : Int,
+  bx : Int,
+  by : Int,
+  bz : Int,
+  include_block_drop : Bool,
+) -> Array[@survival.ItemDrop] {
+  let pos : @survival.BlockPos = { x: bx, y: by, z: bz }
+  let x = bx.to_double() + 0.5
+  let y = by.to_double() + 0.5
+  let z = bz.to_double() + 0.5
+  let drops : Array[@survival.ItemDrop] = []
+  if block_id == @world.BLOCK_CHEST {
+    match st.chests.chests.get(pos) {
+      Some(c) =>
+        for i in 0..<@survival.CHEST_SLOTS {
+          match c.slots[i] {
+            Stack(it, cnt, dur) if cnt > 0 =>
+              drops.push({ item: it, count: cnt, durability: dur, x, y, z })
+            _ => ()
+          }
+        }
+      None => ()
+    }
+    if include_block_drop {
+      drops.push({ item: @survival.Chest, count: 1, durability: 0, x, y, z })
+    }
+  } else if block_id == @world.BLOCK_FURNACE {
+    match st.furnaces.furnaces.get(pos) {
+      Some(f) => {
+        match f.input {
+          Stack(it, cnt, dur) if cnt > 0 =>
+            drops.push({ item: it, count: cnt, durability: dur, x, y, z })
+          _ => ()
+        }
+        match f.fuel {
+          Stack(it, cnt, dur) if cnt > 0 =>
+            drops.push({ item: it, count: cnt, durability: dur, x, y, z })
+          _ => ()
+        }
+        match f.output {
+          Stack(it, cnt, dur) if cnt > 0 =>
+            drops.push({ item: it, count: cnt, durability: dur, x, y, z })
+          _ => ()
+        }
+        if f.alloy_primed {
+          drops.push({ item: @survival.IronIngot, count: 1, durability: 0, x, y, z })
+        }
+      }
+      None => ()
+    }
+    if include_block_drop {
+      drops.push({ item: @survival.Furnace, count: 1, durability: 0, x, y, z })
+    }
+  }
+  drops
+}
+
+///|
+/// Exact zero-mutation preflight verifying whether `st.inv` (filled first) plus free/mergeable
+/// world dropped-item slots can hold 100% of `drops` (`P0-3`/`P0-4`).
+fn can_fit_drops_in_inv_and_world(
+  st : EngineState,
+  drops : Array[@survival.ItemDrop],
+) -> Bool {
+  if drops.is_empty() {
+    return true
+  }
+  // 1. Virtual copy of player inventory slots (36 slots)
+  let v_inv : Array[@survival.Slot] = Array::make(@survival.INVENTORY_SLOTS, Empty)
+  for i in 0..<@survival.INVENTORY_SLOTS {
+    v_inv[i] = st.inv.slots[i]
+  }
+  // 2. Virtual remaining merge capacity of existing world item slots (256 slots)
+  let w_rem_space : Array[Int] = Array::make(@entities.MAX_ITEMS, 0)
+  for i in 0..<@entities.MAX_ITEMS {
+    match st.entities.items[i] {
+      Some(ent) => {
+        let max_s = ent.item.max_stack()
+        if max_s > 1 && ent.count < max_s {
+          w_rem_space[i] = max_s - ent.count
+        }
+      }
+      None => ()
+    }
+  }
+  let mut free_world_slots = @entities.MAX_ITEMS - st.entities.item_count
+  if free_world_slots < 0 {
+    free_world_slots = 0
+  }
+  // Track virtual newly-allocated world slots: (item, dur, x, y, z, rem_space)
+  let new_world : Array[(@survival.ItemId, Int, Double, Double, Double, Int)] = []
+  let r2 = @entities.ITEM_MERGE_RADIUS * @entities.ITEM_MERGE_RADIUS
+
+  for d in drops {
+    if d.count <= 0 {
+      continue
+    }
+    let max_s = d.item.max_stack()
+    let mut rem = d.count
+    // Pass 1: spill into player inventory (existing stacks first, then empty slots)
+    if max_s > 1 {
+      for i in 0..<@survival.INVENTORY_SLOTS {
+        if rem <= 0 {
+          break
+        }
+        match v_inv[i] {
+          Stack(it, cnt, dur) if it == d.item &&
+            dur == d.durability &&
+            cnt < max_s => {
+            let space = max_s - cnt
+            let add = if rem < space { rem } else { space }
+            v_inv[i] = Stack(it, cnt + add, dur)
+            rem = rem - add
+          }
+          _ => ()
+        }
+      }
+    }
+    for i in 0..<@survival.INVENTORY_SLOTS {
+      if rem <= 0 {
+        break
+      }
+      match v_inv[i] {
+        Empty => {
+          let put = if rem > max_s { max_s } else { rem }
+          v_inv[i] = Stack(d.item, put, d.durability)
+          rem = rem - put
+        }
+        _ => ()
+      }
+    }
+    // Pass 2: merge into compatible existing world dropped items within ITEM_MERGE_RADIUS
+    if rem > 0 && max_s > 1 {
+      for i in 0..<@entities.MAX_ITEMS {
+        if rem <= 0 {
+          break
+        }
+        if w_rem_space[i] > 0 {
+          match st.entities.items[i] {
+            Some(ent) if ent.item == d.item && ent.durability == d.durability => {
+              let dx = ent.x - d.x
+              let dy = ent.y - d.y
+              let dz = ent.z - d.z
+              if dx * dx + dy * dy + dz * dz <= r2 {
+                let add = if rem < w_rem_space[i] { rem } else { w_rem_space[i] }
+                w_rem_space[i] = w_rem_space[i] - add
+                rem = rem - add
+              }
+            }
+            _ => ()
+          }
+        }
+      }
+      // Also merge into newly allocated virtual world slots within radius
+      for j in 0..<new_world.length() {
+        if rem <= 0 {
+          break
+        }
+        let (nit, ndur, nx, ny, nz, nspace) = new_world[j]
+        if nspace > 0 && nit == d.item && ndur == d.durability {
+          let dx = nx - d.x
+          let dy = ny - d.y
+          let dz = nz - d.z
+          if dx * dx + dy * dy + dz * dz <= r2 {
+            let add = if rem < nspace { rem } else { nspace }
+            new_world[j] = (nit, ndur, nx, ny, nz, nspace - add)
+            rem = rem - add
+          }
+        }
+      }
+    }
+    // Pass 3: allocate free world slots
+    while rem > 0 && free_world_slots > 0 {
+      let put = if rem > max_s { max_s } else { rem }
+      free_world_slots = free_world_slots - 1
+      new_world.push((d.item, d.durability, d.x, d.y, d.z, max_s - put))
+      rem = rem - put
+    }
+    if rem > 0 {
+      return false
+    }
+  }
+  true
+}
+
+///|
+/// Preflights breaking a chest or furnace so container contents are never deleted at capacity (`P0-3`/`P0-4`).
+fn can_break_container_safely(
+  st : EngineState,
+  block_id : Int,
+  bx : Int,
+  by : Int,
+  bz : Int,
+) -> Bool {
+  if block_id != @world.BLOCK_CHEST && block_id != @world.BLOCK_FURNACE {
+    return true
+  }
+  let include_block_drop = if @survival.mode_drops_blocks(st.mode) {
+    let slot = normalize_slot(st.player.selected_slot)
+    let (_, tier_ok) = @survival.calc_break_time(block_id, st.inv.slots[slot])
+    tier_ok
+  } else {
+    false
+  }
+  let drops = collect_container_break_drops(
+    st, block_id, bx, by, bz, include_block_drop,
+  )
+  can_fit_drops_in_inv_and_world(st, drops)
+}
+
+///|
+fn refuse_full_container_break(st : EngineState, block_id : Int) -> Unit {
+  let label = if block_id == @world.BLOCK_FURNACE { "furnace" } else { "chest" }
+  st.set_hud_message(
+    "Cannot break " + label + ": inventory and world item pool are full",
+  )
+  st.mining.reset()
+  st.break_held = false
 }
 
 ///|
@@ -499,7 +872,7 @@ fn handle_broken_container_drops(
 ) -> Unit {
   if broken_id == @world.BLOCK_CHEST {
     let pos : @survival.BlockPos = { x: bx, y: by, z: bz }
-    st.entities.spawn_drops(st.chests.remove_and_drop(pos))
+    let _ = emit_drops_inv_first(st, st.chests.remove_and_drop(pos))
     match st.open_pos {
       Some(op) if op == pos => {
         st.open_screen = ""
@@ -509,7 +882,16 @@ fn handle_broken_container_drops(
     }
   } else if broken_id == @world.BLOCK_FURNACE {
     let pos : @survival.BlockPos = { x: bx, y: by, z: bz }
-    st.entities.spawn_drops(st.furnaces.remove_and_drop(pos))
+    let _ = emit_drops_inv_first(st, st.furnaces.remove_and_drop(pos))
+    match st.open_pos {
+      Some(op) if op == pos => {
+        st.open_screen = ""
+        st.open_pos = None
+      }
+      _ => ()
+    }
+  } else if broken_id == @world.BLOCK_CRAFTING_TABLE {
+    let pos : @survival.BlockPos = { x: bx, y: by, z: bz }
     match st.open_pos {
       Some(op) if op == pos => {
         st.open_screen = ""
@@ -518,6 +900,34 @@ fn handle_broken_container_drops(
       _ => ()
     }
   }
+}
+
+///|
+/// Unified block-break completion handler (`P1-6`): updates counter, drops containers,
+/// spawns block loot with merge/conservation, and emits the mining audio cue.
+fn complete_block_break(
+  st : EngineState,
+  broken : Int,
+  bx : Int,
+  by : Int,
+  bz : Int,
+  drops : Array[@survival.ItemDrop],
+) -> Unit {
+  st.player.blocks_broken = st.player.blocks_broken + 1
+  handle_broken_container_drops(st, broken, bx, by, bz)
+  if !drops.is_empty() {
+    if broken == @world.BLOCK_CHEST || broken == @world.BLOCK_FURNACE {
+      let _ = emit_drops_inv_first(st, drops)
+    } else {
+      let _ = emit_drops_conserving(st, drops, true)
+    }
+  }
+  st.push_audio(
+    mine_cue_for_block(broken),
+    bx.to_double() + 0.5,
+    by.to_double() + 0.5,
+    bz.to_double() + 0.5,
+  )
 }
 
 ///|
@@ -547,6 +957,36 @@ pub fn mc_new_world(
   let st = create_engine_state(s64, m, d)
   engine_state.val = Some(st)
   serialize_hud(st)
+}
+
+///|
+/// Create a new world from an exact 64-bit unsigned decimal seed string (falls back to `42UL` if invalid/zero).
+#export_name("mc_new_world_seed_str")
+pub fn mc_new_world_seed_str(
+  seed_str : String,
+  mode : Int,
+  difficulty : Int,
+) -> String {
+  let trimmed = seed_str.trim().to_owned()
+  let s64 = match parse_u64_decimal(trimmed) {
+    Some(v) if v != 0UL => v
+    _ => 42UL
+  }
+  let m = @survival.GameMode::from_int(mode)
+  let d = @survival.Difficulty::from_int(difficulty)
+  let st = create_engine_state(s64, m, d)
+  engine_state.val = Some(st)
+  serialize_hud(st)
+}
+
+///|
+/// Marks every world chunk dirty for full GPU VBO re-upload (e.g. WebGL context restoration)
+/// without resetting world time, blocks, entities, or inventory.
+#export_name("mc_mark_all_chunks_dirty")
+pub fn mc_mark_all_chunks_dirty() -> Int {
+  let st = get_or_init_state()
+  st.world.mark_all_dirty()
+  st.world.dirty_count()
 }
 
 ///|
@@ -583,61 +1023,84 @@ pub fn mc_step(
     p.flying = false
   }
 
-  let was_in_water = p.in_water
-  if !st.vitals.dead {
-    @physics.step_player(
-      w,
-      p,
-      clamped_dt,
-      clamp_d(fwd, -1.0, 1.0),
-      clamp_d(strafe, -1.0, 1.0),
-      clamp_d(vert, -1.0, 1.0),
-      jump,
-      input_mask=mask,
-    )
-    if !was_in_water && p.in_water {
-      st.push_audio("splash_water", p.x, p.y, p.z)
-    }
-  }
-
-  // Sky clock (`SC2-013`): continuous 20-min day (or custom time_speed > 0; < 0 pauses)
+  // Sky & simulation pause (`SC2-013`, `P1-16`): continuous 20-min day (or custom time_speed > 0; < 0 pauses).
+  // Pause applies uniformly to physics, sky, mining, fluids, furnaces, vitals, and entities!
   let ts = safe_finite(time_speed)
   let paused = dt_ms <= 0 || ts < 0.0
+
   if !paused {
+    if st.hud_message_ms > 0 {
+      st.hud_message_ms = st.hud_message_ms - dt_ms
+      if st.hud_message_ms <= 0 {
+        st.hud_message_ms = 0
+        st.hud_message = ""
+      }
+    }
+    // Step physics on the same clock as survival (splitting > 50 ms into <= 50 ms substeps
+    // while preserving any landing event for vitals fall-damage accounting, `P1-16`).
+    let was_in_water = p.in_water
+    if !st.vitals.dead {
+      let c_fwd = clamp_d(fwd, -1.0, 1.0)
+      let c_strafe = clamp_d(strafe, -1.0, 1.0)
+      let c_vert = clamp_d(vert, -1.0, 1.0)
+      let mut rem_phys = clamped_dt
+      let mut max_landed = 0.0
+      let mut first_sub = true
+      while rem_phys > 1.0e-9 {
+        let sub_dt = if rem_phys > 0.05 { 0.05 } else { rem_phys }
+        rem_phys = rem_phys - sub_dt
+        @physics.step_player(
+          w,
+          p,
+          sub_dt,
+          c_fwd,
+          c_strafe,
+          c_vert,
+          if first_sub { jump } else { false },
+          input_mask=mask,
+        )
+        first_sub = false
+        if p.last_landed_fall > max_landed {
+          max_landed = p.last_landed_fall
+        }
+      }
+      p.last_landed_fall = max_landed
+      if !was_in_water && p.in_water {
+        st.push_audio("splash_water", p.x, p.y, p.z)
+      }
+    }
+
     if ts > 0.0 {
       st.sky.step(clamped_dt * ts * @survival.DAY_DURATION_S)
     } else {
       st.sky.step(clamped_dt)
     }
-  }
 
-  if !paused {
-    // Hold-to-break mining (`SC2-009`)
+    // Hold-to-break mining (`SC2-009`, `P1-6`, `P0-3`/`P0-4` container preflight)
     if st.break_held && !st.vitals.dead {
       let eye_y = p.y + EYE_HEIGHT
       let (dx, dy, dz) = look_dir(p.yaw, p.pitch)
       let ray = @physics.raycast_voxel(w, p.x, eye_y, p.z, dx, dy, dz, RAY_MAX_DIST)
-      let (broken, drops) = @survival.step_mining(
-        st.mining,
-        w,
-        st.inv,
-        p.selected_slot,
-        st.mode,
-        true,
-        ray,
-        dt_ms,
-        st.rng,
-      )
-      if broken > 0 {
-        p.blocks_broken = p.blocks_broken + 1
-        handle_broken_container_drops(st, broken, ray.bx, ray.by, ray.bz)
-        st.entities.spawn_drops(drops)
-        st.push_audio(
-          mine_cue_for_block(broken),
-          ray.bx.to_double() + 0.5,
-          ray.by.to_double() + 0.5,
-          ray.bz.to_double() + 0.5,
+      if ray.hit &&
+        (ray.block_id == @world.BLOCK_CHEST ||
+        ray.block_id == @world.BLOCK_FURNACE) &&
+        !can_break_container_safely(st, ray.block_id, ray.bx, ray.by, ray.bz) {
+        refuse_full_container_break(st, ray.block_id)
+      } else {
+        let (broken, drops) = @survival.step_mining(
+          st.mining,
+          w,
+          st.inv,
+          p.selected_slot,
+          st.mode,
+          true,
+          ray,
+          dt_ms,
+          st.rng,
         )
+        if broken > 0 {
+          complete_block_break(st, broken, ray.bx, ray.by, ray.bz, drops)
+        }
       }
     } else {
       st.mining.reset()
@@ -655,9 +1118,12 @@ pub fn mc_step(
       }
     }
 
-    // Furnaces tick while world runs (`SC2-008`)
+    // Furnaces tick while world runs (`SC2-008`), only for real Furnace blocks (`P1-2`)
     for entry in st.furnaces.furnaces {
       let (pos, furn) = entry
+      if !has_valid_block_at(st, pos, @world.BLOCK_FURNACE) {
+        continue
+      }
       if furn.tick(dt_ms, false) {
         let cur_meta = w.get_meta(pos.x, pos.y, pos.z)
         let next_meta = if furn.state == Burning {
@@ -691,7 +1157,7 @@ pub fn mc_step(
       st.push_audio("hurt_impact", p.x, p.y, p.z)
     }
     if !death_drops.is_empty() {
-      st.entities.spawn_drops(death_drops)
+      let _ = emit_drops_conserving(st, death_drops, true)
     }
 
     // Spawn sanctuary protection grace window (prevents instant monster death on spawn/respawn)
@@ -722,7 +1188,7 @@ pub fn mc_step(
       } else {
         []
       }
-      st.entities.spawn_drops(m_drops)
+      let _ = emit_drops_conserving(st, m_drops, true)
     }
     for h in hints {
       st.push_audio(h.cue, h.x, h.y, h.z)
@@ -767,6 +1233,12 @@ pub fn mc_break() -> Int {
   if !ray.hit || !@world.block_is_breakable(ray.block_id) {
     return 0
   }
+  if (ray.block_id == @world.BLOCK_CHEST ||
+    ray.block_id == @world.BLOCK_FURNACE) &&
+    !can_break_container_safely(st, ray.block_id, ray.bx, ray.by, ray.bz) {
+    refuse_full_container_break(st, ray.block_id)
+    return 0
+  }
   if @survival.mode_instant_break(st.mode) {
     let broken = ray.block_id
     if broken == @world.BLOCK_DOOR {
@@ -774,28 +1246,11 @@ pub fn mc_break() -> Int {
     } else {
       let _ = w.set_block(ray.bx, ray.by, ray.bz, @world.BLOCK_AIR)
     }
-    p.blocks_broken = p.blocks_broken + 1
-    handle_broken_container_drops(st, broken, ray.bx, ray.by, ray.bz)
-    st.push_audio(
-      mine_cue_for_block(broken),
-      ray.bx.to_double() + 0.5,
-      ray.by.to_double() + 0.5,
-      ray.bz.to_double() + 0.5,
-    )
+    complete_block_break(st, broken, ray.bx, ray.by, ray.bz, [])
     broken
   } else {
     st.break_held = true
-    let _ = @survival.step_mining(
-      st.mining,
-      w,
-      st.inv,
-      p.selected_slot,
-      st.mode,
-      true,
-      ray,
-      0,
-      st.rng,
-    )
+    @survival.begin_mining(st.mining, st.inv, p.selected_slot, ray)
     ray.block_id
   }
 }
@@ -845,6 +1300,11 @@ pub fn mc_place() -> Int {
   }
   if @world.block_is_solid(bid) &&
     @physics.voxel_overlaps_player(p, ray.px, ray.py, ray.pz) {
+    return 0
+  }
+  // Check upper door half against player AABB as well (`P1-9`)
+  if bid == @world.BLOCK_DOOR &&
+    @physics.voxel_overlaps_player(p, ray.px, ray.py + 1, ray.pz) {
     return 0
   }
   let facing = player_facing(p.yaw)
@@ -1011,6 +1471,18 @@ pub fn mc_use() -> Int {
   if ray.hit {
     let bid = ray.block_id
     if bid == @world.BLOCK_DOOR {
+      let dmeta = w.get_meta(ray.bx, ray.by, ray.bz)
+      let is_open = (dmeta & 1) != 0
+      if is_open {
+        // Closing an open door makes both halves solid: reject if player overlaps either half (`P1-9`)
+        let is_upper = (dmeta & 2) != 0
+        let lower_y = if is_upper { ray.by - 1 } else { ray.by }
+        let upper_y = lower_y + 1
+        if @physics.voxel_overlaps_player(p, ray.bx, lower_y, ray.bz) ||
+          @physics.voxel_overlaps_player(p, ray.bx, upper_y, ray.bz) {
+          return 0
+        }
+      }
       if w.toggle_door(ray.bx, ray.by, ray.bz) {
         st.push_audio(
           "ui_click",
@@ -1088,7 +1560,11 @@ pub fn mc_attack() -> Int {
   }
   let slot = normalize_slot(st.player.selected_slot)
   let held = st.inv.slots[slot]
-  let (dmg, hint_opt) = st.entities.player_melee_attack(st.player, held)
+  let (dmg, hint_opt) = st.entities.player_melee_attack(
+    st.player,
+    held,
+    world=st.world,
+  )
   match hint_opt {
     Some(h) => st.push_audio(h.cue, h.x, h.y, h.z)
     None => ()
@@ -1121,93 +1597,12 @@ pub fn mc_inventory() -> String {
 }
 
 ///|
-/// v2 export 7: Click inventory slot `0..35` or craft grid `36..44` (`button`: 0=left, 1=right; `shift`).
-#export_name("mc_inv_click")
-pub fn mc_inv_click(slot : Int, button : Int, shift : Bool) -> Int {
-  let st = get_or_init_state()
-  // If a chest is open and shift-clicking an inventory slot, transfer directly into chest!
-  if shift && slot >= 0 && slot < @survival.INVENTORY_SLOTS && st.open_screen == "chest" {
-    match st.open_pos {
-      Some(pos) => {
-        let chest = st.chests.get_or_create(pos)
-        if chest.click_slot(@survival.CHEST_SLOTS + slot, st.inv, button, true) {
-          st.push_audio("ui_click", st.player.x, st.player.y, st.player.z)
-          return 1
-        }
-        return 0
-      }
-      None => ()
-    }
-  }
-  if st.inv.click_slot(slot, button, shift) {
-    st.push_audio("ui_click", st.player.x, st.player.y, st.player.z)
-    1
-  } else {
-    0
-  }
-}
-
-///|
-/// v2 export 8: Drop 1 (`Q`) or whole stack (`Ctrl+Q`) from selected hotbar slot; returns dropped item count.
-#export_name("mc_drop_selected")
-pub fn mc_drop_selected(whole_stack : Bool) -> Int {
-  let st = get_or_init_state()
-  if st.vitals.dead {
-    return 0
-  }
-  let p = st.player
-  let (dx, _, dz) = look_dir(p.yaw, 0.0)
-  match st.inv.drop_selected(
-    p.selected_slot,
-    whole_stack,
-    p.x + dx * 1.2,
-    p.y + 1.1,
-    p.z + dz * 1.2,
-  ) {
-    Some(drop) => {
-      let _ = st.entities.spawn_item(drop)
-      drop.count
-    }
-    None => 0
-  }
-}
-
-///|
-/// v2 export 9: Preview crafting output for 2x2 (`grid_size=2`) or 3x3 (`grid_size=3`) grid, or `""` if none.
-#export_name("mc_craft_preview")
-pub fn mc_craft_preview(grid_size : Int) -> String {
-  let st = get_or_init_state()
-  match @survival.craft_preview(st.inv.craft_grid, grid_size) {
-    Empty => ""
-    slot => {
-      let buf = StringBuilder(capacity=128)
-      write_slot_json(buf, slot)
-      buf.to_string()
-    }
-  }
-}
-
-///|
-/// v2 export 10: Atomically confirm crafting recipe (`SC2-007`); returns output item count added or `0`.
-#export_name("mc_craft_confirm")
-pub fn mc_craft_confirm(grid_size : Int) -> Int {
-  let st = get_or_init_state()
-  let crafted = @survival.craft_confirm(st.inv, grid_size)
-  if crafted > 0 {
-    st.push_audio("craft_anvil", st.player.x, st.player.y, st.player.z)
-  }
-  crafted
-}
-
-///|
-/// v2 export 11: Open Moonstone Chest at `(x, y, z)` and return 27-slot JSON (`SC2-006`).
-#export_name("mc_chest_open")
-pub fn mc_chest_open(x : Int, y : Int, z : Int) -> String {
-  let st = get_or_init_state()
-  let pos : @survival.BlockPos = { x, y, z }
-  let chest = st.chests.get_or_create(pos)
-  st.open_screen = "chest"
-  st.open_pos = Some(pos)
+fn serialize_chest_json(
+  x : Int,
+  y : Int,
+  z : Int,
+  chest : @survival.Container,
+) -> String {
   let buf = StringBuilder(capacity=512)
   buf.write_string("{\"pos\":[")
   buf.write_string(x.to_string())
@@ -1225,33 +1620,12 @@ pub fn mc_chest_open(x : Int, y : Int, z : Int) -> String {
 }
 
 ///|
-/// v2 export 12: Click slot inside currently open Moonstone Chest (`0..26` chest, `27..62` player inv).
-#export_name("mc_chest_click")
-pub fn mc_chest_click(slot : Int, button : Int, shift : Bool) -> Int {
-  let st = get_or_init_state()
-  match st.open_pos {
-    Some(pos) => {
-      let chest = st.chests.get_or_create(pos)
-      if chest.click_slot(slot, st.inv, button, shift) {
-        st.push_audio("ui_click", st.player.x, st.player.y, st.player.z)
-        1
-      } else {
-        0
-      }
-    }
-    None => 0
-  }
-}
-
-///|
-/// v2 export 13: Open/query Silverfire Furnace at `(x, y, z)` and return state JSON (`SC2-008`).
-#export_name("mc_furnace_state")
-pub fn mc_furnace_state(x : Int, y : Int, z : Int) -> String {
-  let st = get_or_init_state()
-  let pos : @survival.BlockPos = { x, y, z }
-  let furn = st.furnaces.get_or_create(pos)
-  st.open_screen = "furnace"
-  st.open_pos = Some(pos)
+fn serialize_furnace_json(
+  x : Int,
+  y : Int,
+  z : Int,
+  furn : @survival.Furnace,
+) -> String {
   let buf = StringBuilder(capacity=256)
   buf.write_string("{\"pos\":[")
   buf.write_string(x.to_string())
@@ -1280,12 +1654,222 @@ pub fn mc_furnace_state(x : Int, y : Int, z : Int) -> String {
 }
 
 ///|
+/// v2 export 7: Click inventory slot `0..35` or craft grid `36..44` (`button`: 0=left, 1=right; `shift`).
+/// Enforces 2x2 hand crafting slots (`36..39`) unless backed by an active nearby Crafting Table (`P1-3`).
+#export_name("mc_inv_click")
+pub fn mc_inv_click(slot : Int, button : Int, shift : Bool) -> Int {
+  let st = get_or_init_state()
+  if st.vitals.dead {
+    return 0
+  }
+  // Enforce 2x2 crafting grid away from a Crafting Table (`P1-3`)
+  if slot >= @survival.INVENTORY_SLOTS + 4 && !has_active_crafting_table(st) {
+    return 0
+  }
+  // If a chest is open and shift-clicking an inventory slot, transfer directly into chest!
+  if shift && slot >= 0 && slot < @survival.INVENTORY_SLOTS && st.open_screen == "chest" {
+    match st.open_pos {
+      Some(pos) if has_valid_block_at(st, pos, @world.BLOCK_CHEST) &&
+        is_within_reach(st.player, pos) => {
+        let chest = st.chests.get_or_create(pos)
+        if chest.click_slot(@survival.CHEST_SLOTS + slot, st.inv, button, true) {
+          st.push_audio("ui_click", st.player.x, st.player.y, st.player.z)
+          return 1
+        }
+        return 0
+      }
+      _ => ()
+    }
+  }
+  if st.inv.click_slot(slot, button, shift) {
+    st.push_audio("ui_click", st.player.x, st.player.y, st.player.z)
+    1
+  } else {
+    0
+  }
+}
+
+///|
+/// v2 export 8: Drop 1 (`Q`) or whole stack (`Ctrl+Q`) from selected hotbar slot; returns dropped item count.
+/// Checks merge/pool capacity before consuming from inventory so a full item pool never destroys items (`P0-3`).
+#export_name("mc_drop_selected")
+pub fn mc_drop_selected(whole_stack : Bool) -> Int {
+  let st = get_or_init_state()
+  if st.vitals.dead {
+    return 0
+  }
+  let p = st.player
+  let s = normalize_slot(p.selected_slot)
+  let (dx, _, dz) = look_dir(p.yaw, 0.0)
+  let drop_x = p.x + dx * 1.2
+  let drop_y = p.y + 1.1
+  let drop_z = p.z + dz * 1.2
+  match st.inv.slots[s] {
+    Empty => 0
+    Stack(it, c, d) => {
+      let drop_count = if whole_stack || c <= 1 { c } else { 1 }
+      let candidate : @survival.ItemDrop = {
+        item: it,
+        count: drop_count,
+        durability: d,
+        x: drop_x,
+        y: drop_y,
+        z: drop_z,
+      }
+      if !st.entities.can_accept_item(candidate) {
+        return 0
+      }
+      match st.inv.drop_selected(s, whole_stack, drop_x, drop_y, drop_z) {
+        Some(drop) => {
+          let accepted = st.entities.spawn_item_or_merge(drop)
+          if accepted < drop.count {
+            let _ = st.inv.add_item(
+              drop.item,
+              drop.count - accepted,
+              durability=drop.durability,
+            )
+          }
+          accepted
+        }
+        None => 0
+      }
+    }
+  }
+}
+
+///|
+/// v2 export 9: Preview crafting output for 2x2 (`grid_size=2`) or 3x3 (`grid_size=3`) grid, or `""` if none.
+/// Refuses 3x3 preview unless backed by an active nearby Crafting Table session (`P1-3`).
+#export_name("mc_craft_preview")
+pub fn mc_craft_preview(grid_size : Int) -> String {
+  let st = get_or_init_state()
+  if st.vitals.dead {
+    return ""
+  }
+  let eff_size = if grid_size == 3 {
+    if has_active_crafting_table(st) { 3 } else { return "" }
+  } else {
+    2
+  }
+  match @survival.craft_preview(st.inv.craft_grid, eff_size) {
+    Empty => ""
+    slot => {
+      let buf = StringBuilder(capacity=128)
+      write_slot_json(buf, slot)
+      buf.to_string()
+    }
+  }
+}
+
+///|
+/// v2 export 10: Atomically confirm crafting recipe (`SC2-007`); returns output item count added or `0`.
+/// Refuses 3x3 crafting unless backed by an active nearby Crafting Table session (`P1-3`).
+#export_name("mc_craft_confirm")
+pub fn mc_craft_confirm(grid_size : Int) -> Int {
+  let st = get_or_init_state()
+  if st.vitals.dead {
+    return 0
+  }
+  let eff_size = if grid_size == 3 {
+    if has_active_crafting_table(st) { 3 } else { return 0 }
+  } else {
+    2
+  }
+  let crafted = @survival.craft_confirm(st.inv, eff_size)
+  if crafted > 0 {
+    st.push_audio("craft_anvil", st.player.x, st.player.y, st.player.z)
+  }
+  crafted
+}
+
+///|
+/// v2 export 11: Open/query Moonstone Chest at `(x, y, z)` and return 27-slot JSON (`SC2-006`).
+/// Only creates a store and opens a mutating session for a real reachable `BLOCK_CHEST` (`P1-2`).
+#export_name("mc_chest_open")
+pub fn mc_chest_open(x : Int, y : Int, z : Int) -> String {
+  let st = get_or_init_state()
+  let pos : @survival.BlockPos = { x, y, z }
+  if has_valid_block_at(st, pos, @world.BLOCK_CHEST) {
+    if !st.vitals.dead && is_within_reach(st.player, pos) {
+      let chest = st.chests.get_or_create(pos)
+      st.open_screen = "chest"
+      st.open_pos = Some(pos)
+      return serialize_chest_json(x, y, z, chest)
+    }
+    match st.chests.chests.get(pos) {
+      Some(chest) => return serialize_chest_json(x, y, z, chest)
+      None => return ""
+    }
+  }
+  // Read-only query for an existing loaded chest record without creating new phantom stores
+  match st.chests.chests.get(pos) {
+    Some(chest) => serialize_chest_json(x, y, z, chest)
+    None => ""
+  }
+}
+
+///|
+/// v2 export 12: Click slot inside currently open Moonstone Chest (`0..26` chest, `27..62` player inv).
+/// Requires an active `"chest"` session backed by a real reachable `BLOCK_CHEST` (`P1-2`).
+#export_name("mc_chest_click")
+pub fn mc_chest_click(slot : Int, button : Int, shift : Bool) -> Int {
+  let st = get_or_init_state()
+  if st.vitals.dead || st.open_screen != "chest" {
+    return 0
+  }
+  match st.open_pos {
+    Some(pos) if has_valid_block_at(st, pos, @world.BLOCK_CHEST) &&
+      is_within_reach(st.player, pos) => {
+      let chest = st.chests.get_or_create(pos)
+      if chest.click_slot(slot, st.inv, button, shift) {
+        st.push_audio("ui_click", st.player.x, st.player.y, st.player.z)
+        1
+      } else {
+        0
+      }
+    }
+    _ => 0
+  }
+}
+
+///|
+/// v2 export 13: Open/query Silverfire Furnace at `(x, y, z)` and return state JSON (`SC2-008`).
+/// Only creates a store and opens a mutating session for a real reachable `BLOCK_FURNACE` (`P1-2`).
+#export_name("mc_furnace_state")
+pub fn mc_furnace_state(x : Int, y : Int, z : Int) -> String {
+  let st = get_or_init_state()
+  let pos : @survival.BlockPos = { x, y, z }
+  if has_valid_block_at(st, pos, @world.BLOCK_FURNACE) {
+    if !st.vitals.dead && is_within_reach(st.player, pos) {
+      let furn = st.furnaces.get_or_create(pos)
+      st.open_screen = "furnace"
+      st.open_pos = Some(pos)
+      return serialize_furnace_json(x, y, z, furn)
+    }
+    match st.furnaces.furnaces.get(pos) {
+      Some(furn) => return serialize_furnace_json(x, y, z, furn)
+      None => return ""
+    }
+  }
+  // Read-only query for an existing loaded furnace record without creating new phantom stores
+  match st.furnaces.furnaces.get(pos) {
+    Some(furn) => serialize_furnace_json(x, y, z, furn)
+    None => ""
+  }
+}
+
+///|
 /// v2 export 14: Click slot in currently open Silverfire Furnace (`0=in, 1=fuel, 2=out, 3..38=inv`).
+/// Requires an active `"furnace"` session backed by a real reachable `BLOCK_FURNACE` (`P1-2`).
 #export_name("mc_furnace_click")
 pub fn mc_furnace_click(slot : Int, button : Int, shift : Bool) -> Int {
   let st = get_or_init_state()
+  if st.vitals.dead || st.open_screen != "furnace" {
+    return 0
+  }
   match st.open_pos {
-    Some(pos) => {
+    Some(pos) if has_valid_block_at(st, pos, @world.BLOCK_FURNACE) &&
+      is_within_reach(st.player, pos) => {
       let furn = st.furnaces.get_or_create(pos)
       if furn.click_slot(slot, st.inv, button, shift) {
         st.push_audio("ui_click", st.player.x, st.player.y, st.player.z)
@@ -1294,12 +1878,13 @@ pub fn mc_furnace_click(slot : Int, button : Int, shift : Bool) -> Int {
         0
       }
     }
-    None => 0
+    _ => 0
   }
 }
 
 ///|
 /// v2 export 15: Close active chest/crafting/furnace screen, returning crafting grid & cursor items safely.
+/// Any overflow that cannot fit into a full 256-slot world item pool is retained in cursor/grid (`P0-3`).
 #export_name("mc_close_container")
 pub fn mc_close_container() -> Unit {
   let st = get_or_init_state()
@@ -1308,7 +1893,19 @@ pub fn mc_close_container() -> Unit {
     st.player.y + 0.5,
     st.player.z,
   )
-  st.entities.spawn_drops(overflow)
+  let unplaced = st.entities.spawn_drops_or_merge(overflow)
+  for d in unplaced {
+    if st.inv.cursor is Empty {
+      st.inv.cursor = Stack(d.item, d.count, d.durability)
+    } else {
+      for i in 0..<@survival.CRAFT_GRID_SLOTS {
+        if st.inv.craft_grid[i] is Empty {
+          st.inv.craft_grid[i] = Stack(d.item, d.count, d.durability)
+          break
+        }
+      }
+    }
+  }
   st.open_screen = ""
   st.open_pos = None
 }
@@ -1370,16 +1967,22 @@ pub fn mc_audio_events() -> String {
 
 ///|
 /// v2 export 19: Respawn player at Moonstone Shrine with 20 health, 20 hunger, 10 oxygen (`SC2-004`).
+/// Requires `st.vitals.dead == true` (`P1-15`); no-op while alive.
 /// Clears nearby hostiles around the shrine, grants spawn grace, and ensures a starter sword in Survival.
 #export_name("mc_respawn")
 pub fn mc_respawn() -> String {
   let st = get_or_init_state()
+  if !st.vitals.dead {
+    return serialize_hud(st)
+  }
   st.vitals.respawn(st.player, st.world)
   st.mining.reset()
   st.break_held = false
+  st.open_screen = ""
+  st.open_pos = None
   st.spawn_grace_ms = 12000
   let _ = st.entities.clear_hostiles_near(56.5, 56.5, 20.0)
-  if st.mode == Survival {
+  if st.mode == Survival && st.inv.total_count(MoonsteelSword) == 0 {
     match st.inv.slots[0] {
       Empty =>
         st.inv.slots[0] = Stack(
@@ -1517,4 +2120,1815 @@ pub fn mc_bench_tick(iterations : Int) -> String {
   buf.write_string(hits.to_string())
   buf.write_char('}')
   buf.to_string()
+}
+
+// ============================================================================
+// Pure-MoonBit Thin Browser Host Bridge Exports (7 Kernel Packages)
+// Pre-`mc_init` safe singletons so Node ESM imports work before `mc_init(42)`.
+// ============================================================================
+
+///|
+let atlas_rgba_cache : Ref[FixedArray[Byte]?] = { val: None }
+
+///|
+let cam_ctrl : Ref[@render_math.CameraController] = {
+  val: @render_math.CameraController::new(),
+}
+
+///|
+let last_view_proj : Ref[@render_math.Mat4] = {
+  val: @render_math.Mat4::identity(),
+}
+
+///|
+let last_frustum : Ref[@render_math.Frustum?] = { val: None }
+
+///|
+let particle_pool : Ref[@render_particles.ParticlePool] = {
+  val: @render_particles.ParticlePool::new(0x5E10EC2AF7001337UL),
+}
+
+///|
+let audio_mixer : Ref[@audio_kernel.AudioMixerKernel] = {
+  val: @audio_kernel.AudioMixerKernel::new(),
+}
+
+///|
+let telemetry_host : Ref[@host_kernel.TelemetryHost] = {
+  val: @host_kernel.TelemetryHost::new(),
+}
+
+///|
+let host_settings : Ref[@host_kernel.HostSettings] = {
+  val: @host_kernel.HostSettings::defaults(),
+}
+
+///|
+let reset_guard : Ref[@host_kernel.ResetGuard] = {
+  val: @host_kernel.ResetGuard::new(),
+}
+
+///|
+let ui_vm_engine : Ref[@ui_vm.UiVmEngine] = {
+  val: @ui_vm.UiVmEngine::new(),
+}
+
+///|
+fn get_atlas_bytes() -> FixedArray[Byte] {
+  match atlas_rgba_cache.val {
+    Some(bytes) => bytes
+    None => {
+      let bytes = @atlas.synthesize_atlas_rgba()
+      atlas_rgba_cache.val = Some(bytes)
+      bytes
+    }
+  }
+}
+
+///|
+/// Atlas export 1: Bit-exact 256x256 RGBA8 atlas buffer (`262,144` bytes).
+#export_name("mc_atlas_rgba")
+pub fn mc_atlas_rgba() -> Uint8Buf {
+  uint8_buf_from_fixed(get_atlas_bytes())
+}
+
+///|
+/// Atlas export 2: 16x16 tile icon RGBA8 (`1,024` bytes, glass alpha boosted).
+#export_name("mc_atlas_tile_rgba")
+pub fn mc_atlas_tile_rgba(tile_id : Int) -> Uint8Buf {
+  uint8_buf_from_fixed(@atlas.tile_icon_rgba(get_atlas_bytes(), tile_id))
+}
+
+///|
+/// Atlas export 3: Procedural 16x16 item/tool/food sprite RGBA8 (`1,024` bytes).
+#export_name("mc_atlas_item_rgba")
+pub fn mc_atlas_item_rgba(item_id : String) -> Uint8Buf {
+  uint8_buf_from_fixed(@atlas.synthesize_item_sprite_rgba(item_id))
+}
+
+///|
+/// Atlas export 4: Human-readable display name for block ID `0..31`.
+#export_name("mc_block_name")
+pub fn mc_block_name(block_id : Int) -> String {
+  @atlas.block_display_name(block_id)
+}
+
+///|
+/// Atlas export 5: Full static atlas metadata JSON (`blockNames`, `hotbarItems`,
+/// `particleColors`, `faceTiles`) synchronized with `src/atlas`.
+#export_name("mc_atlas_meta")
+pub fn mc_atlas_meta() -> String {
+  let buf = StringBuilder(capacity=4096)
+  buf.write_string("{\"blockNames\":{")
+  for id in 0..<=31 {
+    if id > 0 { buf.write_char(',') }
+    buf.write_char('"')
+    buf.write_string(id.to_string())
+    buf.write_string("\":")
+    write_json_str(buf, @atlas.block_display_name(id))
+  }
+  buf.write_string("},\"hotbarItems\":[")
+  let items = @atlas.hotbar_items()
+  for i in 0..<items.length() {
+    if i > 0 { buf.write_char(',') }
+    let it = items[i]
+    buf.write_string("{\"slot\":")
+    buf.write_string(it.slot.to_string())
+    buf.write_string(",\"blockId\":")
+    buf.write_string(it.block_id.to_string())
+    buf.write_string(",\"tileId\":")
+    buf.write_string(it.tile_id.to_string())
+    buf.write_string(",\"name\":")
+    write_json_str(buf, it.name)
+    buf.write_char('}')
+  }
+  buf.write_string("],\"particleColors\":{")
+  for id in 1..<=31 {
+    if id > 1 { buf.write_char(',') }
+    let (r, g, b) = @atlas.block_particle_rgb(id)
+    buf.write_char('"')
+    buf.write_string(id.to_string())
+    buf.write_string("\":[")
+    write_json_num3(buf, r)
+    buf.write_char(',')
+    write_json_num3(buf, g)
+    buf.write_char(',')
+    write_json_num3(buf, b)
+    buf.write_char(']')
+  }
+  buf.write_string("},\"faceTiles\":{")
+  for id in 1..<=31 {
+    if id > 1 { buf.write_char(',') }
+    let f = @atlas.block_face_meta(id)
+    buf.write_char('"')
+    buf.write_string(id.to_string())
+    buf.write_string("\":{\"top\":")
+    buf.write_string(f.top.to_string())
+    buf.write_string(",\"side\":")
+    buf.write_string(f.side.to_string())
+    buf.write_string(",\"bottom\":")
+    buf.write_string(f.bottom.to_string())
+    buf.write_string(",\"emissive\":")
+    write_json_num3(buf, f.emissive)
+    buf.write_string(",\"translucent\":")
+    buf.write_string(if f.translucent { "true" } else { "false" })
+    buf.write_string(",\"cutout\":")
+    buf.write_string(if f.cutout { "true" } else { "false" })
+    buf.write_char('}')
+  }
+  buf.write_string("}}")
+  buf.to_string()
+}
+
+///|
+/// Render-sky export 1: Returns WebGL2 GLSL ES 3.00 shader source for all 12 shaders.
+#export_name("mc_shader_source")
+pub fn mc_shader_source(name : String) -> String {
+  match name {
+    "sky_vs" => @render_sky.sky_vertex_shader()
+    "sky_fs" => @render_sky.sky_fragment_shader()
+    "chunk_vs" | "terrain_vs" => @render_sky.terrain_vertex_shader()
+    "chunk_fs" | "terrain_fs" => @render_sky.terrain_fragment_shader()
+    "cutout_vs" => @render_sky.cutout_vertex_shader()
+    "cutout_fs" => @render_sky.cutout_fragment_shader()
+    "water_vs" => @render_sky.water_vertex_shader()
+    "water_fs" => @render_sky.water_fragment_shader()
+    "glass_vs" => @render_sky.glass_vertex_shader()
+    "glass_fs" => @render_sky.glass_fragment_shader()
+    "crack_vs" | "crack_overlay_vs" => @render_sky.crack_overlay_vertex_shader()
+    "crack_fs" | "crack_overlay_fs" => @render_sky.crack_overlay_fragment_shader()
+    "viewmodel_vs" => @render_sky.viewmodel_vertex_shader()
+    "viewmodel_fs" => @render_sky.viewmodel_fragment_shader()
+    "mob_vs" | "entities_mob_vs" => @render_sky.entities_mob_vertex_shader()
+    "mob_fs" | "entities_mob_fs" => @render_sky.entities_mob_fragment_shader()
+    "item_vs" | "entities_item_vs" => @render_sky.entities_item_vertex_shader()
+    "item_fs" | "entities_item_fs" => @render_sky.entities_item_fragment_shader()
+    "wireframe_vs" | "solid_vs" => @render_sky.wireframe_vertex_shader()
+    "wireframe_fs" | "solid_fs" => @render_sky.wireframe_fragment_shader()
+    "particle_vs" => @render_sky.particle_vertex_shader()
+    "particle_fs" => @render_sky.particle_fragment_shader()
+    _ => ""
+  }
+}
+
+///|
+/// Render-sky export 2: Packed 32-float sky/fog/lunar/underwater uniforms.
+#export_name("mc_sky_uniforms")
+pub fn mc_sky_uniforms(
+  tod : Double,
+  lunar_phase : Int,
+  night_brightness : Double,
+  eye_in_water : Bool,
+  render_dist : Double,
+  time_sec : Double,
+) -> Float32Buf {
+  let u = @render_sky.compute_sky_uniforms(
+    tod, lunar_phase, night_brightness, eye_in_water, render_dist, time_sec,
+  )
+  float32_buf_from_fixed_doubles(u.pack_uniforms())
+}
+
+///|
+/// Render-sky export 3: Human-readable Selûne lunar phase name (`0..7`).
+#export_name("mc_lunar_phase_name")
+pub fn mc_lunar_phase_name(phase : Int) -> String {
+  @render_sky.lunar_phase_name(phase)
+}
+
+fn mat4_all_finite(m : @render_math.Mat4) -> Bool {
+  for i in 0..<16 {
+    let v = m.m[i]
+    if v.is_nan() || v.is_inf() {
+      return false
+    }
+  }
+  true
+}
+
+///|
+/// Render-math export 1: Computes `[viewProj(16), invViewProj(16), eye(3)]`
+/// (35 floats total) and updates cached frustum + viewProj for culling & overlays.
+/// Validates all inputs for finiteness so non-finite args never emit NaN/Inf (`P2`).
+#export_name("mc_view_proj_mat4")
+pub fn mc_view_proj_mat4(
+  px : Double,
+  eye_y : Double,
+  pz : Double,
+  yaw : Double,
+  pitch : Double,
+  fov_deg : Double,
+  aspect : Double,
+  bob_x : Double,
+  bob_y : Double,
+) -> Float32Buf {
+  let s_px = safe_finite(px)
+  let s_eye_y = safe_finite(eye_y)
+  let s_pz = safe_finite(pz)
+  let s_yaw = safe_finite(yaw)
+  let s_pitch = clamp_d(pitch, -MAX_PITCH, MAX_PITCH)
+  let s_bob_x = safe_finite(bob_x)
+  let s_bob_y = safe_finite(bob_y)
+  let (rx, _ry, rz) = @render_math.look_right(s_yaw)
+  let ex = safe_finite(s_px + rx * s_bob_x)
+  let ey = safe_finite(s_eye_y + s_bob_y)
+  let ez = safe_finite(s_pz + rz * s_bob_x)
+  let safe_fov = if !fov_deg.is_nan() &&
+    !fov_deg.is_inf() &&
+    fov_deg > 1.0 &&
+    fov_deg < 179.0 {
+    fov_deg
+  } else {
+    72.0
+  }
+  let safe_aspect = if !aspect.is_nan() &&
+    !aspect.is_inf() &&
+    aspect > 0.01 &&
+    aspect < 100.0 {
+    aspect
+  } else {
+    1.0
+  }
+  let proj = @render_math.Mat4::perspective(
+    @render_math.deg_to_rad(safe_fov),
+    safe_aspect,
+    @render_math.DEFAULT_NEAR,
+    @render_math.DEFAULT_FAR,
+  )
+  let view = @render_math.Mat4::look_at_fps(ex, ey, ez, s_yaw, s_pitch)
+  let raw_vp = proj.mul(view)
+  let raw_inv = raw_vp.invert()
+  let (vp, inv_vp, final_ex, final_ey, final_ez) = if mat4_all_finite(raw_vp) &&
+    mat4_all_finite(raw_inv) {
+    (raw_vp, raw_inv, ex, ey, ez)
+  } else {
+    let fb_proj = @render_math.Mat4::perspective(
+      @render_math.deg_to_rad(72.0),
+      1.0,
+      @render_math.DEFAULT_NEAR,
+      @render_math.DEFAULT_FAR,
+    )
+    let fb_view = @render_math.Mat4::look_at_fps(0.0, 0.0, 0.0, 0.0, 0.0)
+    let fb_vp = fb_proj.mul(fb_view)
+    (fb_vp, fb_vp.invert(), 0.0, 0.0, 0.0)
+  }
+  last_view_proj.val = vp
+  last_frustum.val = Some(@render_math.Frustum::from_view_proj(vp))
+  let out = FixedArray::make(35, 0.0F)
+  vp.pack_f32_into(out, 0)
+  inv_vp.pack_f32_into(out, 16)
+  out[32] = Float::from_double(final_ex)
+  out[33] = Float::from_double(final_ey)
+  out[34] = Float::from_double(final_ez)
+  float32_buf_from_fixed(out)
+}
+
+///|
+/// Render-math export 2: Cached `viewProj * translation(tx, ty, tz)` for selection & crack decals.
+#export_name("mc_model_mvp_mat4")
+pub fn mc_model_mvp_mat4(tx : Double, ty : Double, tz : Double) -> Float32Buf {
+  let mvp = last_view_proj.val.mul(
+    @render_math.Mat4::translation(
+      safe_finite(tx),
+      safe_finite(ty),
+      safe_finite(tz),
+    ),
+  )
+  let safe_mvp = if mat4_all_finite(mvp) {
+    mvp
+  } else {
+    @render_math.Mat4::identity()
+  }
+  float32_buf_from_fixed(safe_mvp.pack_f32())
+}
+
+///|
+/// Render-math export 3: Held-block viewmodel `proj * TRS` matrix (16 floats).
+#export_name("mc_viewmodel_mvp_mat4")
+pub fn mc_viewmodel_mvp_mat4(
+  aspect : Double,
+  bob_x : Double,
+  bob_y : Double,
+  swing_progress : Double,
+  slot_pop : Double,
+) -> Float32Buf {
+  let s_bx = safe_finite(bob_x)
+  let s_by = safe_finite(bob_y)
+  let s_sw = safe_finite(swing_progress)
+  let s_sp = safe_finite(slot_pop)
+  let swing_arc = @math.sin(s_sw * 3.141592653589793)
+  let safe_aspect = if !aspect.is_nan() &&
+    !aspect.is_inf() &&
+    aspect > 0.01 &&
+    aspect < 100.0 {
+    aspect
+  } else {
+    1.0
+  }
+  let vm_proj = @render_math.Mat4::perspective(
+    @render_math.deg_to_rad(48.0),
+    safe_aspect,
+    0.05,
+    10.0,
+  )
+  let vm_model = @render_math.Mat4::trs(
+    0.64 + s_bx * 1.4 - swing_arc * 0.14,
+    -0.52 + s_by * 1.3 - s_sp * 0.12 - swing_arc * 0.08,
+    -1.36 - swing_arc * 0.12,
+    0.24 + swing_arc * 0.52,
+    -0.62 - swing_arc * 0.35,
+    0.08,
+    0.38,
+    0.38,
+    0.38,
+  )
+  let vm = vm_proj.mul(vm_model)
+  let safe_vm = if mat4_all_finite(vm) { vm } else { @render_math.Mat4::identity() }
+  float32_buf_from_fixed(safe_vm.pack_f32())
+}
+
+///|
+/// Render-math export 4: Frustum AABB visibility test for chunk `(cx, cz)`.
+#export_name("mc_chunk_visible")
+pub fn mc_chunk_visible(
+  cx : Int,
+  cz : Int,
+  min_y : Double,
+  max_y : Double,
+) -> Bool {
+  match last_frustum.val {
+    Some(f) => @render_math.chunk_visible(f, cx, cz, min_y, max_y)
+    None => true
+  }
+}
+
+///|
+/// Camera controller export 1: Snap yaw & pitch immediately.
+#export_name("mc_cam_set_angles")
+pub fn mc_cam_set_angles(yaw : Double, pitch : Double) -> Unit {
+  cam_ctrl.val.set_angles(yaw, pitch)
+}
+
+///|
+/// Camera controller export 2: Notify pointer lock acquired/released.
+#export_name("mc_cam_pointer_lock")
+pub fn mc_cam_pointer_lock(locked : Bool, now_ms : Double) -> Unit {
+  if locked {
+    cam_ctrl.val.on_pointer_lock_acquired(now_ms)
+  } else {
+    cam_ctrl.val.on_pointer_lock_released()
+  }
+}
+
+///|
+/// Camera controller export 3: Apply pointer-locked or drag mouse delta.
+#export_name("mc_cam_mouse_delta")
+pub fn mc_cam_mouse_delta(
+  dx : Double,
+  dy : Double,
+  locked : Bool,
+  now_ms : Double,
+  sens_scale : Double,
+  invert_y : Bool,
+) -> Bool {
+  if locked {
+    cam_ctrl.val.apply_locked_mouse_delta(dx, dy, now_ms, sens_scale, invert_y)
+  } else {
+    cam_ctrl.val.apply_drag_delta(dx, dy, sens_scale, invert_y)
+  }
+}
+
+///|
+/// Camera controller export 4: Advance look smoothing, head-bob, landing dip, and sprint FOV.
+/// Returns `[current_fov_deg, bob_x, bob_y, landing_dip]` (4 floats); use `mc_cam_yaw/pitch`
+/// for unquantized 64-bit IEEE float camera angles.
+#export_name("mc_cam_step")
+pub fn mc_cam_step(
+  dt_sec : Double,
+  can_move : Bool,
+  on_ground : Bool,
+  flying : Bool,
+  in_water : Bool,
+  sprinting : Bool,
+  h_speed : Double,
+  est_vy : Double,
+  base_fov_deg : Double,
+) -> Float32Buf {
+  let c = cam_ctrl.val
+  c.set_base_fov(base_fov_deg)
+  c.step(dt_sec, can_move, on_ground, flying, in_water, sprinting, h_speed, est_vy)
+  let out = FixedArray::make(4, 0.0F)
+  out[0] = Float::from_double(c.current_fov_deg)
+  out[1] = Float::from_double(c.bob_x)
+  out[2] = Float::from_double(c.bob_y)
+  out[3] = Float::from_double(c.landing_dip)
+  float32_buf_from_fixed(out)
+}
+
+///|
+/// Camera controller export 5: Unquantized 64-bit IEEE camera angles getters.
+#export_name("mc_cam_yaw")
+pub fn mc_cam_yaw() -> Double {
+  cam_ctrl.val.yaw
+}
+
+///|
+#export_name("mc_cam_pitch")
+pub fn mc_cam_pitch() -> Double {
+  cam_ctrl.val.pitch
+}
+
+///|
+#export_name("mc_cam_target_yaw")
+pub fn mc_cam_target_yaw() -> Double {
+  cam_ctrl.val.target_yaw
+}
+
+///|
+#export_name("mc_cam_target_pitch")
+pub fn mc_cam_target_pitch() -> Double {
+  cam_ctrl.val.target_pitch
+}
+
+///|
+/// Particle pool export 1: Emit block-break debris burst.
+#export_name("mc_particles_spawn_break")
+pub fn mc_particles_spawn_break(
+  bx : Double,
+  by : Double,
+  bz : Double,
+  block_id : Int,
+  count : Int,
+) -> Unit {
+  particle_pool.val.spawn_break_burst(bx, by, bz, block_id, count)
+}
+
+///|
+/// Particle pool export 2: Step active particles and return live count.
+#export_name("mc_particles_step")
+pub fn mc_particles_step(dt_sec : Double) -> Int {
+  particle_pool.val.step(dt_sec)
+  particle_pool.val.active_count()
+}
+
+///|
+/// Particle pool export 3: Pack active particles into stride-8 Float32Buf
+/// `[x, y, z, size, r, g, b, alpha]`.
+#export_name("mc_particles_pack")
+pub fn mc_particles_pack() -> Float32Buf {
+  float32_buf_from_fixed_doubles(particle_pool.val.pack_gpu_buffer())
+}
+
+///|
+/// Particle pool export 4: Clear all active particles.
+#export_name("mc_particles_clear")
+pub fn mc_particles_clear() -> Unit {
+  particle_pool.val.clear()
+}
+
+///|
+fn write_music_cmd_json(
+  buf : StringBuilder,
+  cmd : @audio_kernel.MusicBedCommand,
+) -> Unit {
+  buf.write_string("{\"activeBed\":")
+  write_json_str(buf, cmd.active_bed.name())
+  buf.write_string(",\"musicActive\":")
+  buf.write_string(if cmd.music_active { "true" } else { "false" })
+  buf.write_string(",\"dayTarget\":")
+  write_json_num3(buf, cmd.day_target)
+  buf.write_string(",\"nightTarget\":")
+  write_json_num3(buf, cmd.night_target)
+  buf.write_string(",\"changed\":")
+  buf.write_string(if cmd.changed { "true" } else { "false" })
+  buf.write_string(",\"crossfadeStarted\":")
+  buf.write_string(if cmd.crossfade_started { "true" } else { "false" })
+  match cmd.ramp {
+    Hold => buf.write_string(",\"ramp\":\"hold\",\"rampParam\":0}")
+    ExponentialTarget(tau) => {
+      buf.write_string(",\"ramp\":\"exp\",\"rampParam\":")
+      write_json_num3(buf, tau)
+      buf.write_char('}')
+    }
+    LinearRamp(dur) => {
+      buf.write_string(",\"ramp\":\"linear\",\"rampParam\":")
+      write_json_num3(buf, dur)
+      buf.write_char('}')
+    }
+  }
+}
+
+///|
+fn write_ost_action_json(
+  buf : StringBuilder,
+  act : @audio_kernel.OstPlaybackAction,
+) -> Unit {
+  match act {
+    NoChange => buf.write_string("{\"kind\":\"none\"}")
+    PlayOstTrack(track_id~, crossfade_sec~, trim_gain~, looping~, fade_legacy_sec~) => {
+      buf.write_string("{\"kind\":\"play\",\"trackId\":")
+      write_json_str(buf, track_id)
+      buf.write_string(",\"crossfadeSec\":")
+      write_json_num3(buf, crossfade_sec)
+      buf.write_string(",\"trimGain\":")
+      write_json_num3(buf, trim_gain)
+      buf.write_string(",\"looping\":")
+      buf.write_string(if looping { "true" } else { "false" })
+      buf.write_string(",\"fadeLegacySec\":")
+      write_json_num3(buf, fade_legacy_sec)
+      buf.write_char('}')
+    }
+    FadeOutOst(tau_sec~, fade_legacy_sec~) => {
+      buf.write_string("{\"kind\":\"fade_out\",\"tauSec\":")
+      write_json_num3(buf, tau_sec)
+      buf.write_string(",\"fadeLegacySec\":")
+      write_json_num3(buf, fade_legacy_sec)
+      buf.write_char('}')
+    }
+    FallbackToLegacyBed(bed~, fade_sec~) => {
+      buf.write_string("{\"kind\":\"fallback_bed\",\"bed\":")
+      write_json_str(buf, bed.name())
+      buf.write_string(",\"fadeSec\":")
+      write_json_num3(buf, fade_sec)
+      buf.write_char('}')
+    }
+  }
+}
+
+///|
+fn write_cue_cmd_json(buf : StringBuilder, cmd : @audio_kernel.CueCommand) -> Unit {
+  buf.write_string("{\"cueId\":")
+  write_json_str(buf, cmd.cue_id)
+  buf.write_string(",\"bus\":")
+  write_json_str(buf, cmd.bus.name())
+  buf.write_string(",\"gain\":")
+  write_json_num3(buf, cmd.gain)
+  buf.write_string(",\"playbackRate\":")
+  write_json_num3(buf, cmd.playback_rate)
+  buf.write_string(",\"spatial\":")
+  buf.write_string(if cmd.spatial { "true" } else { "false" })
+  match cmd.panner {
+    Some(p) => {
+      buf.write_string(",\"panner\":{\"x\":")
+      write_json_num3(buf, p.x)
+      buf.write_string(",\"y\":")
+      write_json_num3(buf, p.y)
+      buf.write_string(",\"z\":")
+      write_json_num3(buf, p.z)
+      buf.write_string(",\"refDistance\":")
+      write_json_num3(buf, p.ref_distance)
+      buf.write_string(",\"maxDistance\":")
+      write_json_num3(buf, p.max_distance)
+      buf.write_string(",\"rolloffFactor\":")
+      write_json_num3(buf, p.rolloff_factor)
+      buf.write_char('}')
+    }
+    None => buf.write_string(",\"panner\":null")
+  }
+  let t = cmd.fallback_tone
+  buf.write_string(",\"fallbackTone\":{\"startHz\":")
+  write_json_num3(buf, t.start_hz)
+  buf.write_string(",\"endHz\":")
+  write_json_num3(buf, t.end_hz)
+  buf.write_string(",\"durationSec\":")
+  write_json_num3(buf, t.duration_sec)
+  buf.write_string(",\"amplitude\":")
+  write_json_num3(buf, t.amplitude)
+  buf.write_string(",\"waveform\":")
+  write_json_str(buf, t.waveform)
+  buf.write_string("}}")
+}
+
+///|
+fn write_ost_info_json(buf : StringBuilder, m : @audio_kernel.AudioMixerKernel) -> Unit {
+  let info = m.ost.info()
+  buf.write_string("{\"title\":")
+  write_json_str(buf, info.title)
+  buf.write_string(",\"subtitle\":")
+  write_json_str(buf, info.subtitle)
+  buf.write_string(",\"trackCount\":")
+  buf.write_string(info.track_count.to_string())
+  buf.write_string(",\"renderedCount\":")
+  buf.write_string(info.rendered_count.to_string())
+  buf.write_string(",\"mode\":")
+  write_json_str(buf, info.mode.name())
+  buf.write_string(",\"usingAlbumAudio\":")
+  buf.write_string(if info.using_album_audio { "true" } else { "false" })
+  buf.write_string(",\"currentTrackId\":")
+  write_json_str(buf, info.current_track_id)
+  buf.write_string(",\"currentTrackNumber\":")
+  buf.write_string(info.current_track_number.to_string())
+  buf.write_string(",\"currentTrackTitle\":")
+  write_json_str(buf, info.current_track_title)
+  buf.write_string(",\"currentKeyMode\":")
+  write_json_str(buf, info.current_key_mode)
+  buf.write_string(",\"shouldLoop\":")
+  buf.write_string(if info.should_loop { "true" } else { "false" })
+  buf.write_string(",\"activeMusicBed\":")
+  write_json_str(buf, m.active_music_bed.name())
+  buf.write_string(",\"musicActive\":")
+  buf.write_string(if m.music_active { "true" } else { "false" })
+  buf.write_string(",\"musicStarted\":")
+  buf.write_string(if m.music_started { "true" } else { "false" })
+  buf.write_string(",\"ambienceStarted\":")
+  buf.write_string(if m.ambience_started { "true" } else { "false" })
+  buf.write_string(",\"muted\":")
+  buf.write_string(if m.muted { "true" } else { "false" })
+  buf.write_string(",\"eyeUnderwater\":")
+  buf.write_string(if m.eye_underwater { "true" } else { "false" })
+  buf.write_string(",\"eventsPlayed\":")
+  buf.write_string(m.events_played.to_string())
+  buf.write_string(",\"fallbackCount\":")
+  buf.write_string(m.fallback_count.to_string())
+  buf.write_string(",\"lastCue\":")
+  match m.last_cue {
+    Some(id) => write_json_str(buf, id)
+    None => buf.write_string("null")
+  }
+  buf.write_string(",\"volumes\":{\"master\":")
+  write_json_num3(buf, m.volumes.master)
+  buf.write_string(",\"music\":")
+  write_json_num3(buf, m.volumes.music)
+  buf.write_string(",\"ambience\":")
+  write_json_num3(buf, m.volumes.ambience)
+  buf.write_string(",\"sfx\":")
+  write_json_num3(buf, m.volumes.sfx)
+  buf.write_string("}}")
+}
+
+///|
+/// Audio kernel export 1: Initial seeded 23 cues, mixer constants, and OST defaults JSON.
+#export_name("mc_audio_init")
+pub fn mc_audio_init() -> String {
+  let m = audio_mixer.val
+  let cues = @audio_kernel.fallback_manifest_cues()
+  let buf = StringBuilder(capacity=4096)
+  buf.write_string("{\"shrinePos\":[")
+  write_json_num3(buf, @audio_kernel.SHRINE_POS_X)
+  buf.write_char(',')
+  write_json_num3(buf, @audio_kernel.SHRINE_POS_Y)
+  buf.write_char(',')
+  write_json_num3(buf, @audio_kernel.SHRINE_POS_Z)
+  buf.write_string("],\"underwaterCutoffHz\":")
+  write_json_num3(buf, @audio_kernel.UNDERWATER_CUTOFF_HZ)
+  buf.write_string(",\"airCutoffHz\":")
+  write_json_num3(buf, @audio_kernel.AIR_CUTOFF_HZ)
+  buf.write_string(",\"filterQ\":")
+  write_json_num3(buf, @audio_kernel.UNDERWATER_FILTER_Q)
+  buf.write_string(",\"crossfadeSec\":")
+  write_json_num3(buf, @audio_kernel.MUSIC_CROSSFADE_SEC)
+  buf.write_string(",\"footstepStrideBlocks\":")
+  write_json_num3(buf, @audio_kernel.FOOTSTEP_STRIDE_BLOCKS)
+  buf.write_string(",\"compressor\":{\"threshold\":")
+  write_json_num3(buf, @audio_kernel.COMPRESSOR_THRESHOLD_DB)
+  buf.write_string(",\"knee\":")
+  write_json_num3(buf, @audio_kernel.COMPRESSOR_KNEE_DB)
+  buf.write_string(",\"ratio\":")
+  write_json_num3(buf, @audio_kernel.COMPRESSOR_RATIO)
+  buf.write_string(",\"attack\":")
+  write_json_num3(buf, @audio_kernel.COMPRESSOR_ATTACK_SEC)
+  buf.write_string(",\"release\":")
+  write_json_num3(buf, @audio_kernel.COMPRESSOR_RELEASE_SEC)
+  buf.write_string("},\"cues\":[")
+  for i in 0..<cues.length() {
+    if i > 0 { buf.write_char(',') }
+    let c = cues[i]
+    buf.write_string("{\"id\":")
+    write_json_str(buf, c.id)
+    buf.write_string(",\"filename\":")
+    write_json_str(buf, c.filename)
+    buf.write_string(",\"category\":")
+    write_json_str(buf, c.category)
+    buf.write_string(",\"kind\":")
+    write_json_str(buf, c.kind)
+    buf.write_string(",\"loop\":")
+    buf.write_string(if c.looping { "true" } else { "false" })
+    buf.write_string(",\"spatial\":")
+    buf.write_string(if c.spatial { "true" } else { "false" })
+    buf.write_string(",\"target_lufs\":")
+    write_json_num3(buf, c.target_lufs)
+    buf.write_string(",\"trim\":")
+    write_json_num3(buf, c.trim_gain)
+    buf.write_char('}')
+  }
+  buf.write_string("],\"ost\":")
+  write_ost_info_json(buf, m)
+  buf.write_char('}')
+  buf.to_string()
+}
+
+///|
+/// Audio kernel export 2: Register/update a manifest cue and return its LUFS trim gain.
+#export_name("mc_audio_register_cue")
+pub fn mc_audio_register_cue(
+  id : String,
+  filename : String,
+  category : String,
+  kind : String,
+  looping : Bool,
+  spatial : Bool,
+  target_lufs : Double,
+) -> Double {
+  audio_mixer.val.register_cue(
+    id, filename, category, kind, looping, spatial, target_lufs,
+  ).trim_gain
+}
+
+///|
+/// Audio kernel export 3: Set volume sliders (`< 0` leaves unchanged) and return
+/// `[master, music, ambience, sfx, tau_sec]` (5 floats).
+#export_name("mc_audio_set_volumes")
+pub fn mc_audio_set_volumes(
+  master : Double,
+  music : Double,
+  ambience : Double,
+  sfx : Double,
+  tau_sec : Double,
+) -> Float32Buf {
+  let t = audio_mixer.val.set_volumes(
+    master=if master >= 0.0 { Some(master) } else { None },
+    music=if music >= 0.0 { Some(music) } else { None },
+    ambience=if ambience >= 0.0 { Some(ambience) } else { None },
+    sfx=if sfx >= 0.0 { Some(sfx) } else { None },
+    tau_sec=if tau_sec > 0.0 { tau_sec } else { @audio_kernel.DEFAULT_BUS_VOL_TAU_SEC },
+  )
+  let out = FixedArray::make(5, 0.0F)
+  out[0] = Float::from_double(t.master)
+  out[1] = Float::from_double(t.music)
+  out[2] = Float::from_double(t.ambience)
+  out[3] = Float::from_double(t.sfx)
+  out[4] = Float::from_double(t.tau_sec)
+  float32_buf_from_fixed(out)
+}
+
+///|
+/// Audio kernel export 4: Toggle mute and return `[muted, master, music, ambience, sfx, tau_sec]`.
+#export_name("mc_audio_toggle_mute")
+pub fn mc_audio_toggle_mute() -> Float32Buf {
+  let m = audio_mixer.val
+  let t = m.toggle_mute()
+  let out = FixedArray::make(6, 0.0F)
+  out[0] = if m.muted { 1.0F } else { 0.0F }
+  out[1] = Float::from_double(t.master)
+  out[2] = Float::from_double(t.music)
+  out[3] = Float::from_double(t.ambience)
+  out[4] = Float::from_double(t.sfx)
+  out[5] = Float::from_double(t.tau_sec)
+  float32_buf_from_fixed(out)
+}
+
+///|
+/// Audio kernel export 5: Compute 9-float Web Audio listener pose `[pos(3), fwd(3), up(3)]`.
+#export_name("mc_audio_listener_pose")
+pub fn mc_audio_listener_pose(
+  x : Double,
+  eye_y : Double,
+  z : Double,
+  yaw : Double,
+  pitch : Double,
+) -> Float32Buf {
+  let p = @audio_kernel.compute_listener_pose(x, eye_y, z, yaw, pitch)
+  let out = FixedArray::make(9, 0.0F)
+  out[0] = Float::from_double(p.x)
+  out[1] = Float::from_double(p.y)
+  out[2] = Float::from_double(p.z)
+  out[3] = Float::from_double(p.forward_x)
+  out[4] = Float::from_double(p.forward_y)
+  out[5] = Float::from_double(p.forward_z)
+  out[6] = Float::from_double(p.up_x)
+  out[7] = Float::from_double(p.up_y)
+  out[8] = Float::from_double(p.up_z)
+  float32_buf_from_fixed(out)
+}
+
+///|
+/// Audio kernel export 6: Per-frame ambience, underwater filter, 4s dusk/dawn crossfade,
+/// and 10-track adaptive OST controller update.
+#export_name("mc_audio_update_ambient")
+pub fn mc_audio_update_ambient(
+  dist_to_shrine : Double,
+  is_night : Bool,
+  tod : Double,
+  eye_in_water : Bool,
+  player_y : Double,
+  sky_light : Int,
+  biome : String,
+  open_screen : String,
+  nearby_hostile : Bool,
+  near_world_edge : Bool,
+  moonbit_ost_track : String,
+  active : Bool,
+  now_sec : Double,
+  now_ms : Double,
+  cur_day_gain : Double,
+  cur_night_gain : Double,
+) -> String {
+  let amb : @audio_kernel.AmbienceInput = {
+    dist_to_shrine,
+    is_night,
+    eye_in_water,
+    player_y,
+    sky_light,
+    active,
+  }
+  let ost_ctx : @audio_kernel.OstAdaptiveContext = {
+    dist_to_shrine,
+    is_night,
+    tod: if tod >= 0.0 { Some(tod) } else { None },
+    player_y,
+    sky_light,
+    biome,
+    open_screen,
+    nearby_hostile,
+    near_world_edge,
+    moonbit_ost_track: if moonbit_ost_track.length() > 0 {
+      Some(moonbit_ost_track)
+    } else {
+      None
+    },
+    active,
+  }
+  let cmds = audio_mixer.val.update_ambient(
+    amb,
+    ost_ctx,
+    now_sec,
+    now_ms,
+    current_day_gain=cur_day_gain,
+    current_night_gain=cur_night_gain,
+  )
+  let buf = StringBuilder(capacity=512)
+  buf.write_string("{\"filter\":{\"changed\":")
+  buf.write_string(if cmds.filter.changed { "true" } else { "false" })
+  buf.write_string(",\"cutoffHz\":")
+  write_json_num3(buf, cmds.filter.cutoff_hz)
+  buf.write_string(",\"tauSec\":")
+  write_json_num3(buf, cmds.filter.tau_sec)
+  buf.write_string("},\"music\":")
+  write_music_cmd_json(buf, cmds.music)
+  buf.write_string(",\"ambience\":{\"windGain\":")
+  write_json_num3(buf, cmds.ambience.wind_gain)
+  buf.write_string(",\"caveGain\":")
+  write_json_num3(buf, cmds.ambience.cave_gain)
+  buf.write_string(",\"shrineGain\":")
+  write_json_num3(buf, cmds.ambience.shrine_gain)
+  buf.write_string(",\"procWindGain\":")
+  write_json_num3(buf, cmds.ambience.proc_wind_gain)
+  buf.write_string(",\"procShrineGain\":")
+  write_json_num3(buf, cmds.ambience.proc_shrine_gain)
+  buf.write_string(",\"windTau\":")
+  write_json_num3(buf, cmds.ambience.wind_tau_sec)
+  buf.write_string(",\"caveTau\":")
+  write_json_num3(buf, cmds.ambience.cave_tau_sec)
+  buf.write_string(",\"shrineTau\":")
+  write_json_num3(buf, cmds.ambience.shrine_tau_sec)
+  buf.write_string(",\"procTau\":")
+  write_json_num3(buf, cmds.ambience.proc_tau_sec)
+  buf.write_string("},\"ostAction\":")
+  write_ost_action_json(buf, cmds.ost_action)
+  buf.write_char('}')
+  buf.to_string()
+}
+
+///|
+/// Audio kernel export 7: Plan any named or convenience audio cue (returns `""` if muted/no-op).
+#export_name("mc_audio_plan_cue")
+pub fn mc_audio_plan_cue(
+  kind : String,
+  arg_str : String,
+  arg_int : Int,
+  gain_scale : Double,
+  playback_rate : Double,
+  has_pos : Bool,
+  x : Double,
+  y : Double,
+  z : Double,
+) -> String {
+  let m = audio_mixer.val
+  let pos : @audio_kernel.Vec3? = if has_pos { Some({ x, y, z }) } else { None }
+  let g = if gain_scale > 0.0 { gain_scale } else { 1.0 }
+  let r = if playback_rate > 0.0 { playback_rate } else { 1.0 }
+  if kind == "toggle_time" {
+    let (mcmd, chime) = m.plan_toggle_time(arg_int != 0, x)
+    let buf = StringBuilder(capacity=256)
+    buf.write_string("{\"music\":")
+    write_music_cmd_json(buf, mcmd)
+    buf.write_string(",\"cue\":")
+    match chime {
+      Some(c) => write_cue_cmd_json(buf, c)
+      None => buf.write_string("null")
+    }
+    buf.write_char('}')
+    return buf.to_string()
+  }
+  let planned : @audio_kernel.CueCommand? = match kind {
+    "cue" => m.plan_cue(arg_str, gain_scale=g, playback_rate=r, pos~)
+    "frame_event" => m.plan_frame_event(arg_str, pos~)
+    "break" => {
+      let base = m.plan_break(arg_int, pos~, gain_scale=g)
+      match base {
+        Some(c) =>
+          if playback_rate > 0.0 {
+            Some({ ..c, playback_rate: r })
+          } else {
+            Some(c)
+          }
+        None => None
+      }
+    }
+    "place" => m.plan_place(arg_int, pos~)
+    "splash" => m.plan_splash(entering=arg_int != 0, pos~)
+    "land" => m.plan_land(impact_speed=g)
+    "slot" => m.plan_slot()
+    "ui_click" => m.plan_ui_click()
+    "craft" => m.plan_craft()
+    "chest_open" => m.plan_chest_open(pos~)
+    "smelt" => m.plan_smelt(pos~)
+    "eat" => m.plan_eat()
+    "hurt" => m.plan_hurt()
+    "shrine_chime" => m.plan_shrine_chime(pos~)
+    _ => m.plan_cue(arg_str, gain_scale=g, playback_rate=r, pos~)
+  }
+  match planned {
+    Some(c) => {
+      let buf = StringBuilder(capacity=256)
+      write_cue_cmd_json(buf, c)
+      buf.to_string()
+    }
+    None => ""
+  }
+}
+
+///|
+/// Audio kernel export 8: Footstep stride accumulator (`0.45` blocks) or rate-limited step.
+#export_name("mc_audio_footstep")
+pub fn mc_audio_footstep(
+  horiz_dist : Double,
+  in_water : Bool,
+  on_ground : Bool,
+  flying : Bool,
+  ground_block_id : Int,
+  active : Bool,
+  now_ms : Double,
+  rate_limited : Bool,
+  sprinting : Bool,
+) -> String {
+  let m = audio_mixer.val
+  let planned = if rate_limited {
+    m.play_step(now_ms, in_water~, sprinting~, ground_block_id~)
+  } else {
+    m.update_footsteps(
+      horiz_dist,
+      in_water~,
+      on_ground~,
+      flying~,
+      ground_block_id~,
+      active~,
+    )
+  }
+  match planned {
+    Some(c) => {
+      let buf = StringBuilder(capacity=256)
+      write_cue_cmd_json(buf, c)
+      buf.to_string()
+    }
+    None => ""
+  }
+}
+
+///|
+/// Audio kernel export 9: OST playlist & mixer lifecycle commands (`set_mode`,
+/// `select_id`, `select_index`, `step`, `on_ended`, `start_playing`, `sync_music`,
+/// `mark_rendered`, `mark_started`, `mark_stopped`, `mark_music_started`,
+/// `mark_ambience_started`, `record_fallback`, `info`).
+#export_name("mc_audio_ost_cmd")
+pub fn mc_audio_ost_cmd(
+  cmd : String,
+  arg_str : String,
+  arg_int : Int,
+  arg_bool : Bool,
+  arg_num : Double,
+) -> String {
+  let m = audio_mixer.val
+  let buf = StringBuilder(capacity=512)
+  match cmd {
+    "mark_rendered" => {
+      let lufs : Double? = if arg_num < 0.0 { Some(arg_num) } else { None }
+      m.ost.mark_track_rendered(arg_str, target_lufs=lufs)
+      write_ost_info_json(buf, m)
+    }
+    "mark_started" => {
+      m.ost.mark_track_started(arg_str)
+      write_ost_info_json(buf, m)
+    }
+    "mark_stopped" => {
+      m.ost.mark_track_stopped()
+      write_ost_info_json(buf, m)
+    }
+    "mark_music_started" => {
+      m.mark_music_started(arg_bool)
+      write_ost_info_json(buf, m)
+    }
+    "mark_ambience_started" => {
+      m.mark_ambience_started(arg_bool)
+      write_ost_info_json(buf, m)
+    }
+    "record_fallback" => {
+      m.record_fallback()
+      write_ost_info_json(buf, m)
+    }
+    "set_mode" => {
+      let _ = m.ost.set_mode(@audio_kernel.OstMode::from_name(arg_str))
+      write_ost_info_json(buf, m)
+    }
+    "select_id" => {
+      let (_, act) = m.ost.select_track_by_id(arg_str, preview=arg_bool)
+      buf.write_string("{\"action\":")
+      write_ost_action_json(buf, act)
+      buf.write_string(",\"info\":")
+      write_ost_info_json(buf, m)
+      buf.write_char('}')
+    }
+    "select_index" => {
+      let (_, act) = m.ost.select_track_by_index(arg_int, preview=arg_bool)
+      buf.write_string("{\"action\":")
+      write_ost_action_json(buf, act)
+      buf.write_string(",\"info\":")
+      write_ost_info_json(buf, m)
+      buf.write_char('}')
+    }
+    "step" => {
+      let (_, act) = m.ost.step_track(delta=arg_int, preview=arg_bool)
+      buf.write_string("{\"action\":")
+      write_ost_action_json(buf, act)
+      buf.write_string(",\"info\":")
+      write_ost_info_json(buf, m)
+      buf.write_char('}')
+    }
+    "on_ended" => {
+      let act = m.ost.on_track_ended(m.music_active)
+      buf.write_string("{\"action\":")
+      write_ost_action_json(buf, act)
+      buf.write_string(",\"info\":")
+      write_ost_info_json(buf, m)
+      buf.write_char('}')
+    }
+    "start_playing" => {
+      let (mcmd, act) = m.start_playing(arg_num, arg_int.to_double() * 0.001)
+      buf.write_string("{\"music\":")
+      write_music_cmd_json(buf, mcmd)
+      buf.write_string(",\"action\":")
+      write_ost_action_json(buf, act)
+      buf.write_string(",\"info\":")
+      write_ost_info_json(buf, m)
+      buf.write_char('}')
+    }
+    "sync_music" => {
+      let fade = if arg_num > 0.0 { arg_num } else { 0.45 }
+      let mcmd = m.sync_music_gains(arg_int.to_double() * 0.001, fade_sec=fade)
+      write_music_cmd_json(buf, mcmd)
+    }
+    "update_music" => {
+      let mcmd = m.update_music(arg_num, arg_bool, arg_int.to_double() * 0.001)
+      write_music_cmd_json(buf, mcmd)
+    }
+    _ => write_ost_info_json(buf, m)
+  }
+  buf.to_string()
+}
+
+///|
+/// Audio kernel export 10: Convert linear RMS to dBFS (`-120` floor).
+#export_name("mc_audio_rms_db")
+pub fn mc_audio_rms_db(rms : Double) -> Double {
+  @audio_kernel.rms_to_db(rms)
+}
+
+///|
+/// Host kernel export 1: Parse URL launcher query string into validated JSON.
+#export_name("mc_parse_launch")
+pub fn mc_parse_launch(search : String) -> String {
+  @host_kernel.LaunchConfig::parse(search).to_json_string()
+}
+
+///|
+/// Host kernel export 2: Clamp & normalize user settings JSON (defaults + range guards).
+#export_name("mc_clamp_settings")
+pub fn mc_clamp_settings(raw_json : String) -> String {
+  let clamped = @host_kernel.HostSettings::from_json(raw_json).clamped()
+  host_settings.val = clamped
+  clamped.to_json_string()
+}
+
+///|
+/// Host kernel export 3: Push sample to telemetry ring (`0=raf, 1=cpu, 2=step, 3=mesh_mbt, 4=mesh_parse`).
+#export_name("mc_telemetry_push")
+pub fn mc_telemetry_push(ring_id : Int, val : Double) -> Unit {
+  let t = telemetry_host.val
+  match ring_id {
+    0 => t.raf.push(val)
+    1 => t.cpu_frame.push(val)
+    2 => t.step.push(val)
+    3 => t.mesh_mbt.push(val)
+    4 => t.mesh_parse.push(val)
+    _ => ()
+  }
+}
+
+///|
+fn write_ring_summary_json(buf : StringBuilder, s : @host_kernel.RingSummary) -> Unit {
+  buf.write_string("{\"p50\":")
+  write_json_num3(buf, s.p50)
+  buf.write_string(",\"p95\":")
+  write_json_num3(buf, s.p95)
+  buf.write_string(",\"p99\":")
+  write_json_num3(buf, s.p99)
+  buf.write_string(",\"avg\":")
+  write_json_num3(buf, s.avg)
+  buf.write_string(",\"fps\":")
+  buf.write_string(s.fps.to_string())
+  buf.write_string(",\"fps1Low\":")
+  buf.write_string(s.fps_1pct_low.to_string())
+  buf.write_char('}')
+}
+
+///|
+/// Host kernel export 4: 10 Hz throttled telemetry snapshot (percentiles, FPS,
+/// face-culling %, and normalized sparkline frame). Returns `""` when throttled.
+#export_name("mc_telemetry_snapshot")
+pub fn mc_telemetry_snapshot(
+  now_ms : Double,
+  force : Bool,
+  loaded_chunks : Int,
+  rendered_quads : Int,
+  solid_blocks : Int,
+) -> String {
+  let t = telemetry_host.val
+  if !t.should_refresh_ui(now_ms, force) {
+    return ""
+  }
+  let raf = t.raf.percentiles()
+  let cpu = t.cpu_frame.percentiles()
+  let step = t.step.percentiles()
+  let mesh_mbt = t.mesh_mbt.percentiles()
+  let mesh_parse = t.mesh_parse.percentiles()
+  let cull = t.face_culling(loaded_chunks, rendered_quads, solid_blocks)
+  let spark = t.sparkline()
+  let buf = StringBuilder(capacity=1024)
+  buf.write_string("{\"raf\":")
+  write_ring_summary_json(buf, raf)
+  buf.write_string(",\"cpu\":")
+  write_ring_summary_json(buf, cpu)
+  buf.write_string(",\"step\":")
+  write_ring_summary_json(buf, step)
+  buf.write_string(",\"meshMbt\":")
+  write_ring_summary_json(buf, mesh_mbt)
+  buf.write_string(",\"meshParse\":")
+  write_ring_summary_json(buf, mesh_parse)
+  buf.write_string(",\"cullPct\":")
+  write_json_num3(buf, cull.display_cull_pct)
+  buf.write_string(",\"spark\":{\"scaleMs\":")
+  write_json_num3(buf, spark.scale_ms)
+  buf.write_string(",\"ready\":")
+  buf.write_string(if spark.ready { "true" } else { "false" })
+  buf.write_string(",\"primary\":")
+  write_num_array(buf, spark.primary_norm)
+  buf.write_string(",\"secondary\":")
+  write_num_array(buf, spark.secondary_norm)
+  buf.write_string("}}")
+  buf.to_string()
+}
+
+///|
+fn parse_json_num_array(raw : String) -> Array[Double] {
+  let out : Array[Double] = []
+  let parsed = try Some(@json.parse(raw)) catch {
+    _ => None
+  }
+  match parsed {
+    Some(Array(items)) =>
+      for item in items {
+        match item {
+          Number(n, ..) => out.push(n)
+          _ => ()
+        }
+      }
+    _ => ()
+  }
+  out
+}
+
+///|
+/// Host kernel export 5: Compute median-of-N micro-benchmark summary JSON & cache cull ratio.
+#export_name("mc_telemetry_microbench")
+pub fn mc_telemetry_microbench(
+  iterations : Int,
+  ray_json : String,
+  step_json : String,
+  mesh_json : String,
+  quads : Int,
+  cull_ratio : Double,
+) -> String {
+  if cull_ratio > 0.0 {
+    telemetry_host.val.record_cull_ratio(cull_ratio)
+  }
+  let ray = parse_json_num_array(ray_json)
+  let step = parse_json_num_array(step_json)
+  let mesh = parse_json_num_array(mesh_json)
+  let res = @host_kernel.compute_micro_bench(iterations, ray, step, mesh, quads)
+  let buf = StringBuilder(capacity=256)
+  buf.write_string("{\"runs\":")
+  buf.write_string(ray.length().to_string())
+  buf.write_string(",\"iterations\":")
+  buf.write_string(res.iterations.to_string())
+  buf.write_string(",\"rayMs\":")
+  write_json_num3(buf, res.ray_ms)
+  buf.write_string(",\"stepMs\":")
+  write_json_num3(buf, res.step_ms)
+  buf.write_string(",\"meshMs\":")
+  write_json_num3(buf, res.mesh_ms)
+  buf.write_string(",\"raycasts_per_sec\":")
+  buf.write_string(res.raycasts_per_sec.to_string())
+  buf.write_string(",\"steps_per_sec\":")
+  buf.write_string(res.steps_per_sec.to_string())
+  buf.write_string(",\"chunks_per_sec\":")
+  write_json_num3(buf, res.chunks_per_sec_tenths.to_double() / 10.0)
+  buf.write_string(",\"quads_per_sec\":")
+  buf.write_string(res.quads_per_sec.to_string())
+  buf.write_string(",\"quads\":")
+  buf.write_string(res.quads.to_string())
+  buf.write_char('}')
+  buf.to_string()
+}
+
+///|
+/// Host kernel export 6: Two-press 2-second R world-reset guard + deterministic seed step.
+#export_name("mc_reset_guard")
+pub fn mc_reset_guard(
+  now_ms : Double,
+  from_key : Bool,
+  current_seed : Int,
+  unit_rand : Double,
+) -> String {
+  let decision = reset_guard.val.request(now_ms, from_key)
+  let confirmed = decision.is_confirmed()
+  let next_seed = if confirmed {
+    @host_kernel.next_regen_seed(current_seed.to_uint64(), unit_rand)
+  } else {
+    current_seed.to_uint64()
+  }
+  let buf = StringBuilder(capacity=96)
+  buf.write_string("{\"confirmed\":")
+  buf.write_string(if confirmed { "true" } else { "false" })
+  buf.write_string(",\"nextSeed\":")
+  buf.write_string(next_seed.to_string())
+  buf.write_char('}')
+  buf.to_string()
+}
+
+///|
+fn survival_slot_to_ui(slot : @survival.Slot) -> @ui_vm.SlotInput? {
+  match slot {
+    Empty => None
+    Stack(it, count, dur) =>
+      Some(
+        @ui_vm.SlotInput::new(
+          it.to_key(),
+          name=it.display_name(),
+          count~,
+          durability=dur,
+          max_durability=it.max_durability(),
+          tile=it.tile_id(),
+          block_id=it.placeable_block(),
+          is_tool=it.is_tool(),
+          is_food=it.food_value() > 0,
+        ),
+      )
+  }
+}
+
+///|
+/// UI-VM export 1: Vitals view-model + rendered SVG strips (hearts, hunger, oxygen).
+#export_name("mc_ui_vitals_html")
+pub fn mc_ui_vitals_html(
+  health : Double,
+  hunger : Double,
+  oxygen : Double,
+  eye_in_water : Bool,
+  is_creative : Bool,
+) -> String {
+  let vm = @ui_vm.compute_vitals(
+    @ui_vm.VitalsInput::from_doubles(health, hunger, oxygen, eye_in_water, is_creative),
+  )
+  let hearts_sb = StringBuilder(capacity=1600)
+  for f in vm.hearts {
+    hearts_sb.write_string(@ui_vm.heart_svg(f))
+  }
+  let hunger_sb = StringBuilder(capacity=1600)
+  for f in vm.hunger_icons {
+    hunger_sb.write_string(@ui_vm.hunger_svg(f))
+  }
+  let oxygen_sb = StringBuilder(capacity=1200)
+  if vm.show_oxygen {
+    for b in vm.oxygen_icons {
+      oxygen_sb.write_string(@ui_vm.bubble_svg(b))
+    }
+  }
+  let buf = StringBuilder(capacity=4600)
+  buf.write_string("{\"visible\":")
+  buf.write_string(if vm.visible { "true" } else { "false" })
+  buf.write_string(",\"health\":")
+  buf.write_string(vm.health.to_string())
+  buf.write_string(",\"hunger\":")
+  buf.write_string(vm.hunger.to_string())
+  buf.write_string(",\"oxygen\":")
+  buf.write_string(vm.oxygen.to_string())
+  buf.write_string(",\"showOxygen\":")
+  buf.write_string(if vm.show_oxygen { "true" } else { "false" })
+  buf.write_string(",\"heartsHtml\":")
+  write_json_str(buf, hearts_sb.to_string())
+  buf.write_string(",\"hungerHtml\":")
+  write_json_str(buf, hunger_sb.to_string())
+  buf.write_string(",\"oxygenHtml\":")
+  write_json_str(buf, oxygen_sb.to_string())
+  buf.write_char('}')
+  buf.to_string()
+}
+
+///|
+/// UI-VM export 2: Lunar phase name + SVG disc (`0..7`).
+#export_name("mc_ui_lunar_html")
+pub fn mc_ui_lunar_html(phase : Int, name_override : String) -> String {
+  let vm = @ui_vm.compute_lunar_phase(phase, name_override~)
+  let buf = StringBuilder(capacity=512)
+  buf.write_string("{\"index\":")
+  buf.write_string(vm.index.to_string())
+  buf.write_string(",\"name\":")
+  write_json_str(buf, vm.name)
+  buf.write_string(",\"svg\":")
+  write_json_str(buf, @ui_vm.lunar_phase_svg(vm.index))
+  buf.write_char('}')
+  buf.to_string()
+}
+
+///|
+/// UI-VM export 3: Mining progress bar view-model JSON.
+#export_name("mc_ui_mining_vm")
+pub fn mc_ui_mining_vm(
+  active : Bool,
+  elapsed_ms : Int,
+  required_ms : Int,
+  break_stage : Int,
+) -> String {
+  @ui_vm.compute_mining_bar(
+    @ui_vm.MiningInput::new(active~, elapsed_ms~, required_ms~, break_stage~),
+  ).to_json()
+}
+
+///|
+/// UI-VM export 4: Full reactive UI view-model directly computed from live `EngineState`
+/// via `src/ui_vm` (hotbar, inventory/2x2/3x3 crafting preview, furnace, chest, cursor, death).
+#export_name("mc_ui_frame_vm")
+pub fn mc_ui_frame_vm(
+  active_screen : String,
+  cx : Int,
+  cy : Int,
+  cz : Int,
+  dead : Bool,
+  death_cause : String,
+) -> String {
+  let st = get_or_init_state()
+  let slots : Array[@ui_vm.SlotInput?] = []
+  for i in 0..<@survival.INVENTORY_SLOTS {
+    slots.push(survival_slot_to_ui(st.inv.slots[i]))
+  }
+  let craft_grid : Array[@ui_vm.SlotInput?] = []
+  for i in 0..<@survival.CRAFT_GRID_SLOTS {
+    craft_grid.push(survival_slot_to_ui(st.inv.craft_grid[i]))
+  }
+  let screen = @ui_vm.ActiveScreen::from_name(active_screen)
+  let craft_preview : @ui_vm.SlotInput? = match screen {
+    Crafting =>
+      if has_active_crafting_table(st) {
+        survival_slot_to_ui(@survival.craft_preview(st.inv.craft_grid, 3))
+      } else {
+        None
+      }
+    Inventory =>
+      survival_slot_to_ui(@survival.craft_preview(st.inv.craft_grid, 2))
+    _ => None
+  }
+  let pos : @survival.BlockPos = { x: cx, y: cy, z: cz }
+  let furnace : @ui_vm.FurnaceInput? = match screen {
+    Furnace =>
+      match st.furnaces.furnaces.get(pos) {
+        Some(furn) => {
+          let state_name = match furn.state {
+            Burning => "Burning"
+            Idle => "Idle"
+          }
+          Some({
+            pos_x: cx,
+            pos_y: cy,
+            pos_z: cz,
+            input_slot: survival_slot_to_ui(furn.input),
+            fuel_slot: survival_slot_to_ui(furn.fuel),
+            output_slot: survival_slot_to_ui(furn.output),
+            burn_left_ms: furn.burn_left_ms,
+            burn_total_ms: furn.burn_total_ms,
+            progress_ms: furn.progress_ms,
+            smelt_total_ms: @ui_vm.DEFAULT_SMELT_TOTAL_MS,
+            state_name,
+          })
+        }
+        None => Some(@ui_vm.FurnaceInput::idle(pos_x=cx, pos_y=cy, pos_z=cz))
+      }
+    _ => None
+  }
+  let chest : @ui_vm.ChestInput? = match screen {
+    Chest =>
+      match st.chests.chests.get(pos) {
+        Some(c) => {
+          let cslots : Array[@ui_vm.SlotInput?] = []
+          for i in 0..<@survival.CHEST_SLOTS {
+            cslots.push(survival_slot_to_ui(c.slots[i]))
+          }
+          Some({ pos_x: cx, pos_y: cy, pos_z: cz, slots: cslots })
+        }
+        None => Some(@ui_vm.ChestInput::empty(pos_x=cx, pos_y=cy, pos_z=cz))
+      }
+    _ => None
+  }
+  let input : @ui_vm.UiFrameInput = {
+    vitals: @ui_vm.VitalsInput::new(
+      health=st.vitals.health,
+      hunger=st.vitals.hunger,
+      oxygen=st.vitals.oxygen,
+      eye_in_water=st.player.eye_in_water,
+      is_creative=st.mode == Creative,
+    ),
+    lunar_phase: st.sky.lunar_phase,
+    lunar_name_override: "",
+    mining: @ui_vm.MiningInput::new(
+      active=st.mining.active,
+      elapsed_ms=st.mining.elapsed_ms,
+      required_ms=st.mining.required_ms,
+      break_stage=st.mining.stage,
+    ),
+    slots,
+    selected_slot: normalize_slot(st.player.selected_slot),
+    active_screen: screen,
+    craft_grid,
+    craft_preview,
+    cursor: survival_slot_to_ui(st.inv.cursor),
+    furnace,
+    chest,
+    dead,
+    death_cause,
+  }
+  let patch = ui_vm_engine.val.update(input)
+  patch.vm.to_json()
+}
+
+///|
+/// UI-VM export 5: Tool durability bar color (`#38E8C6` / `#FBBF24` / `#FF758F`).
+#export_name("mc_ui_durability_color")
+pub fn mc_ui_durability_color(ratio : Double) -> String {
+  @ui_vm.durability_color(ratio)
+}
+
+///|
+let last_mob_inst_buf : Ref[Float32Buf] = { val: float32_buf_empty() }
+
+///|
+let last_item_inst_buf : Ref[Float32Buf] = { val: float32_buf_empty() }
+
+///|
+fn push_box_tris(
+  out : Array[Float],
+  x0 : Double,
+  y0 : Double,
+  z0 : Double,
+  x1 : Double,
+  y1 : Double,
+  z1 : Double,
+) -> Unit {
+  let faces : Array[Array[(Double, Double, Double)]] = [
+    [(x0, y1, z0), (x1, y1, z0), (x1, y1, z1), (x0, y1, z1)],
+    [(x0, y0, z1), (x1, y0, z1), (x1, y0, z0), (x0, y0, z0)],
+    [(x1, y0, z0), (x1, y1, z0), (x1, y1, z1), (x1, y0, z1)],
+    [(x0, y0, z1), (x0, y1, z1), (x0, y1, z0), (x0, y0, z0)],
+    [(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)],
+    [(x1, y0, z0), (x0, y0, z0), (x0, y1, z0), (x1, y1, z0)],
+  ]
+  for f in faces {
+    for pt in [f[0], f[1], f[2], f[0], f[2], f[3]] {
+      out.push(Float::from_double(pt.0))
+      out.push(Float::from_double(pt.1))
+      out.push(Float::from_double(pt.2))
+    }
+  }
+}
+
+///|
+fn array_to_f32buf(arr : Array[Float]) -> Float32Buf {
+  let n = arr.length()
+  let out = FixedArray::make(n, 0.0F)
+  for i in 0..<n {
+    out[i] = arr[i]
+  }
+  float32_buf_from_fixed(out)
+}
+
+///|
+fn cube_face_specs() -> Array[
+  ((Double, Double, Double), Double, Int, Array[(Double, Double, Double, Double, Double)]),
+] {
+  [
+    ((0.0, 1.0, 0.0), 1.0, 0, [(-0.5, 0.5, -0.5, 0.0, 0.0), (0.5, 0.5, -0.5, 1.0, 0.0), (0.5, 0.5, 0.5, 1.0, 1.0), (-0.5, 0.5, 0.5, 0.0, 1.0)]),
+    ((0.0, -1.0, 0.0), 0.62, 2, [(-0.5, -0.5, 0.5, 0.0, 0.0), (0.5, -0.5, 0.5, 1.0, 0.0), (0.5, -0.5, -0.5, 1.0, 1.0), (-0.5, -0.5, -0.5, 0.0, 1.0)]),
+    ((1.0, 0.0, 0.0), 0.86, 1, [(0.5, 0.5, -0.5, 0.0, 0.0), (0.5, 0.5, 0.5, 1.0, 0.0), (0.5, -0.5, 0.5, 1.0, 1.0), (0.5, -0.5, -0.5, 0.0, 1.0)]),
+    ((-1.0, 0.0, 0.0), 0.78, 1, [(-0.5, 0.5, 0.5, 0.0, 0.0), (-0.5, 0.5, -0.5, 1.0, 0.0), (-0.5, -0.5, -0.5, 1.0, 1.0), (-0.5, -0.5, 0.5, 0.0, 1.0)]),
+    ((0.0, 0.0, 1.0), 0.92, 1, [(-0.5, 0.5, 0.5, 0.0, 0.0), (0.5, 0.5, 0.5, 1.0, 0.0), (0.5, -0.5, 0.5, 1.0, 1.0), (-0.5, -0.5, 0.5, 0.0, 1.0)]),
+    ((0.0, 0.0, -1.0), 0.74, 1, [(0.5, 0.5, -0.5, 0.0, 0.0), (-0.5, 0.5, -0.5, 1.0, 0.0), (-0.5, -0.5, -0.5, 1.0, 1.0), (0.5, -0.5, -0.5, 0.0, 1.0)]),
+  ]
+}
+
+///|
+/// Static WebGL2 geometry generator in pure MoonBit:
+/// `0`=unit cube normal, `1`=textured item cube, `2`=selection outer bars,
+/// `3`=selection inner bars, `4`=highlight faces, `5`=crack decal (`arg=tile`),
+/// `6`=viewmodel cube (`arg=block_id`).
+#export_name("mc_static_mesh")
+pub fn mc_static_mesh(kind : Int, arg : Int) -> Float32Buf {
+  let out : Array[Float] = []
+  match kind {
+    0 => {
+      for spec in cube_face_specs() {
+        let (n, _, _, v) = spec
+        for pt in [v[0], v[1], v[2], v[0], v[2], v[3]] {
+          out.push(Float::from_double(pt.0))
+          out.push(Float::from_double(pt.1))
+          out.push(Float::from_double(pt.2))
+          out.push(Float::from_double(n.0))
+          out.push(Float::from_double(n.1))
+          out.push(Float::from_double(n.2))
+        }
+      }
+    }
+    1 => {
+      for spec in cube_face_specs() {
+        let (_, sh, _, v) = spec
+        for pt in [v[0], v[1], v[2], v[0], v[2], v[3]] {
+          out.push(Float::from_double(pt.0))
+          out.push(Float::from_double(pt.1))
+          out.push(Float::from_double(pt.2))
+          out.push(Float::from_double(pt.3))
+          out.push(Float::from_double(pt.4))
+          out.push(Float::from_double(sh))
+        }
+      }
+    }
+    2 | 3 => {
+      let thick = if kind == 2 { 0.024 } else { 0.012 }
+      let exp = if kind == 2 { 0.005 } else { 0.0065 }
+      let lo = -exp
+      let hi = 1.0 + exp
+      let t = thick * 0.5
+      for y in [lo, hi] {
+        for z in [lo, hi] {
+          push_box_tris(out, lo - t, y - t, z - t, hi + t, y + t, z + t)
+        }
+      }
+      for x in [lo, hi] {
+        for z in [lo, hi] {
+          push_box_tris(out, x - t, lo - t, z - t, x + t, hi + t, z + t)
+        }
+      }
+      for x in [lo, hi] {
+        for y in [lo, hi] {
+          push_box_tris(out, x - t, y - t, lo - t, x + t, y + t, hi + t)
+        }
+      }
+    }
+    4 => {
+      let lo = -0.004
+      let hi = 1.004
+      let quads : Array[Array[(Double, Double, Double)]] = [
+        [(hi, 0.0, 0.0), (hi, 1.0, 0.0), (hi, 1.0, 1.0), (hi, 0.0, 1.0)],
+        [(lo, 0.0, 1.0), (lo, 1.0, 1.0), (lo, 1.0, 0.0), (lo, 0.0, 0.0)],
+        [(0.0, hi, 0.0), (1.0, hi, 0.0), (1.0, hi, 1.0), (0.0, hi, 1.0)],
+        [(0.0, lo, 1.0), (1.0, lo, 1.0), (1.0, lo, 0.0), (0.0, lo, 0.0)],
+        [(0.0, 0.0, hi), (1.0, 0.0, hi), (1.0, 1.0, hi), (0.0, 1.0, hi)],
+        [(1.0, 0.0, lo), (0.0, 0.0, lo), (0.0, 1.0, lo), (1.0, 1.0, lo)],
+      ]
+      for q in quads {
+        for pt in [q[0], q[1], q[2], q[0], q[2], q[3]] {
+          out.push(Float::from_double(pt.0))
+          out.push(Float::from_double(pt.1))
+          out.push(Float::from_double(pt.2))
+        }
+      }
+    }
+    5 => {
+      let lo = -0.0025
+      let hi = 1.0025
+      let tid = Float::from_double(arg.to_double())
+      let faces : Array[Array[(Double, Double, Double, Double, Double)]] = [
+        [(lo, hi, hi, 0.0, 1.0), (hi, hi, hi, 1.0, 1.0), (hi, hi, lo, 1.0, 0.0), (lo, hi, lo, 0.0, 0.0)],
+        [(lo, lo, lo, 0.0, 0.0), (hi, lo, lo, 1.0, 0.0), (hi, lo, hi, 1.0, 1.0), (lo, lo, hi, 0.0, 1.0)],
+        [(hi, lo, hi, 0.0, 1.0), (hi, lo, lo, 1.0, 1.0), (hi, hi, lo, 1.0, 0.0), (hi, hi, hi, 0.0, 0.0)],
+        [(lo, lo, lo, 0.0, 1.0), (lo, lo, hi, 1.0, 1.0), (lo, hi, hi, 1.0, 0.0), (lo, hi, lo, 0.0, 0.0)],
+        [(lo, lo, hi, 0.0, 1.0), (hi, lo, hi, 1.0, 1.0), (hi, hi, hi, 1.0, 0.0), (lo, hi, hi, 0.0, 0.0)],
+        [(hi, lo, lo, 0.0, 1.0), (lo, lo, lo, 1.0, 1.0), (lo, hi, lo, 1.0, 0.0), (hi, hi, lo, 0.0, 0.0)],
+      ]
+      for f in faces {
+        for pt in [f[0], f[1], f[2], f[0], f[2], f[3]] {
+          out.push(Float::from_double(pt.0))
+          out.push(Float::from_double(pt.1))
+          out.push(Float::from_double(pt.2))
+          out.push(Float::from_double(pt.3))
+          out.push(Float::from_double(pt.4))
+          out.push(tid)
+          out.push(1.0F)
+          out.push(1.0F)
+          out.push(0.0F)
+          out.push(15.0F)
+          out.push(15.0F)
+        }
+      }
+    }
+    6 => {
+      let bid = if arg > 0 && arg <= 31 { arg } else { 1 }
+      let fm = @atlas.block_face_meta(bid)
+      let em = Float::from_double(fm.emissive)
+      for spec in cube_face_specs() {
+        let (_, sh, k, v) = spec
+        let tile = Float::from_double(
+          (if k == 0 { fm.top } else if k == 2 { fm.bottom } else { fm.side }).to_double(),
+        )
+        for pt in [v[0], v[1], v[2], v[0], v[2], v[3]] {
+          out.push(Float::from_double(pt.0))
+          out.push(Float::from_double(pt.1))
+          out.push(Float::from_double(pt.2))
+          out.push(Float::from_double(pt.3))
+          out.push(Float::from_double(pt.4))
+          out.push(tile)
+          out.push(Float::from_double(sh))
+          out.push(1.0F)
+          out.push(em)
+          out.push(4.0F)
+          out.push(15.0F)
+        }
+      }
+    }
+    _ => ()
+  }
+  array_to_f32buf(out)
+}
+
+///|
+/// Packs active mobs (stride-11) and item/falling-block instances (stride-6)
+/// directly in pure MoonBit; read buffers via `mc_entity_buf(0|1)`.
+#export_name("mc_pack_entities")
+pub fn mc_pack_entities(time_sec : Double) -> Unit {
+  let st = get_or_init_state()
+  let raw = st.entities.pack_instances()
+  let count = raw.length() / 8
+  let mobs : Array[Float] = []
+  let items : Array[Float] = []
+  let mut mob_n = 0
+  let mut item_n = 0
+  let push_mob = fn(
+    px : Double, py : Double, pz : Double,
+    sx : Double, sy : Double, sz : Double,
+    yaw : Double, r : Double, g : Double, b : Double,
+  ) {
+    if mob_n >= 256 { return }
+    mob_n = mob_n + 1
+    mobs.push(Float::from_double(px))
+    mobs.push(Float::from_double(py))
+    mobs.push(Float::from_double(pz))
+    mobs.push(Float::from_double(sx))
+    mobs.push(Float::from_double(sy))
+    mobs.push(Float::from_double(sz))
+    mobs.push(Float::from_double(yaw))
+    mobs.push(Float::from_double(r))
+    mobs.push(Float::from_double(g))
+    mobs.push(Float::from_double(b))
+    mobs.push(1.0F)
+  }
+  let push_item = fn(px : Double, py : Double, pz : Double, sc : Double, yaw : Double, tile : Int) {
+    if item_n >= 384 { return }
+    item_n = item_n + 1
+    items.push(Float::from_double(px))
+    items.push(Float::from_double(py))
+    items.push(Float::from_double(pz))
+    items.push(Float::from_double(sc))
+    items.push(Float::from_double(yaw))
+    items.push(Float::from_double(tile.to_double()))
+  }
+  for i in 0..<count {
+    let o = i * 8
+    let kind = @math.round(raw[o].to_double()).to_int()
+    let x = raw[o + 1].to_double()
+    let y = raw[o + 2].to_double()
+    let z = raw[o + 3].to_double()
+    let yaw = raw[o + 4].to_double()
+    let anim = raw[o + 5].to_double()
+    let flags = @math.round(raw[o + 7].to_double()).to_int()
+    if kind == 4 {
+      let tile = if flags < 0 { 0 } else if flags > 59 { 59 } else { flags }
+      push_item(x, y + 0.22 + @math.sin(time_sec * 3.4 + anim * 2.1 + x + z) * 0.08, z, 0.28, time_sec * 1.9 + anim, tile)
+      continue
+    }
+    if kind == 5 {
+      let t0 = if flags == 0 { 4 } else { flags }
+      let tile = if t0 < 0 { 0 } else if t0 > 59 { 59 } else { t0 }
+      push_item(x + 0.5, y + 0.5, z + 0.5, 1.0, 0.0, tile)
+      continue
+    }
+    let invuln = (flags & 1) != 0
+    let burning = (flags & 2) != 0
+    let tint = fn(r : Double, g : Double, b : Double) -> (Double, Double, Double) {
+      if invuln {
+        (clamp_d(r * 0.45 + 0.72, 0.0, 1.0), g * 0.25, b * 0.25)
+      } else if burning {
+        (clamp_d(r * 0.6 + 0.55, 0.0, 1.0), clamp_d(g * 0.5 + 0.28, 0.0, 1.0), b * 0.2)
+      } else {
+        (r, g, b)
+      }
+    }
+    if kind == 0 {
+      let hover = @math.sin(time_sec * 4.0 + anim) * 0.14
+      let (r, g, b) = tint(0.32, 0.94, 0.86)
+      push_mob(x, y + 0.65 + hover, z, 0.42, 0.42, 0.42, yaw, r, g, b)
+      let (wr, wg, wb) = tint(0.84, 0.96, 1.0)
+      push_mob(x, y + 0.72 + hover, z, 0.78, 0.14, 0.16, yaw, wr, wg, wb)
+    } else if kind == 1 {
+      let (r, g, b) = tint(0.82, 0.95, 0.92)
+      push_mob(x, y + 0.58, z, 0.72, 0.62, 1.05, yaw, r, g, b)
+      let (hr, hg, hb) = tint(0.66, 0.76, 0.84)
+      push_mob(x + @math.sin(yaw) * 0.56, y + 0.82, z + @math.cos(yaw) * 0.56, 0.42, 0.42, 0.44, yaw, hr, hg, hb)
+    } else if kind == 2 {
+      let s = if (flags & 4) != 0 { 0.46 } else { 0.82 }
+      let sq = 1.0 + @math.sin(time_sec * 6.0 + anim) * 0.08
+      let (r, g, b) = tint(0.46, 0.24, 0.76)
+      push_mob(x, y + s * sq * 0.5, z, s / sq, s * sq, s / sq, yaw, r, g, b)
+    } else if kind == 3 {
+      let (r, g, b) = tint(0.14, 0.12, 0.24)
+      push_mob(x, y + 0.92, z, 0.58, 1.38, 0.42, yaw, r, g, b)
+      let (hr, hg, hb) = tint(0.20, 0.16, 0.34)
+      push_mob(x, y + 1.82, z, 0.48, 0.46, 0.48, yaw, hr, hg, hb)
+      let (er, eg, eb) = tint(0.98, 0.36, 0.54)
+      push_mob(x + @math.sin(yaw) * 0.22, y + 1.84, z + @math.cos(yaw) * 0.22, 0.34, 0.10, 0.08, yaw, er, eg, eb)
+    }
+  }
+  last_mob_inst_buf.val = array_to_f32buf(mobs)
+  last_item_inst_buf.val = array_to_f32buf(items)
+}
+
+///|
+/// Returns packed GPU instance buffer from last `mc_pack_entities`: `0`=mobs, `1`=items.
+#export_name("mc_entity_buf")
+pub fn mc_entity_buf(kind : Int) -> Float32Buf {
+  if kind == 0 { last_mob_inst_buf.val } else { last_item_inst_buf.val }
 }

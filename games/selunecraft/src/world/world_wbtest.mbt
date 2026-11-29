@@ -280,3 +280,46 @@ test "flowing water spreads 7 blocks and stops, update queue caps at 512/tick, s
   assert_true(w.is_solid_at(22, 36, 22))
   assert_true(w.is_solid_at(22, 37, 22))
 }
+
+///|
+test "P2-4: corner voxel edit dirties diagonal chunk neighbor for ambient occlusion" {
+  let w = World::generate(42UL)
+  // Drain all initial dirty chunks
+  while w.pop_dirty_chunk() >= 0 {
+    ()
+  }
+  assert_eq(w.dirty_count(), 0)
+  // Edit voxel (16, 2, 16): lx=0, lz=0 in chunk (1,1) -> must dirty (1,1), (0,1), (1,0), AND diagonal (0,0)!
+  let cur = w.get_block(16, 2, 16)
+  let next_blk = if cur == BLOCK_STONE { BLOCK_MARBLE } else { BLOCK_STONE }
+  assert_true(w.set_block(16, 2, 16, next_blk))
+  let mut saw_diag = false
+  let diag_idx = World::chunk_index(0, 0)
+  while true {
+    let idx = w.pop_dirty_chunk()
+    if idx < 0 {
+      break
+    }
+    if idx == diag_idx {
+      saw_diag = true
+    }
+  }
+  assert_true(saw_diag)
+
+  // Also verify upper-right corner (15, 2, 15): lx=15, lz=15 in chunk (0,0) -> dirties diagonal (1,1)!
+  let cur2 = w.get_block(15, 2, 15)
+  let next_blk2 = if cur2 == BLOCK_STONE { BLOCK_MARBLE } else { BLOCK_STONE }
+  assert_true(w.set_block(15, 2, 15, next_blk2))
+  let mut saw_diag2 = false
+  let diag_idx2 = World::chunk_index(1, 1)
+  while true {
+    let idx = w.pop_dirty_chunk()
+    if idx < 0 {
+      break
+    }
+    if idx == diag_idx2 {
+      saw_diag2 = true
+    }
+  }
+  assert_true(saw_diag2)
+}

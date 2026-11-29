@@ -178,3 +178,42 @@ test "eye_in_water stays false in 1-deep shallow pool and turns true when eye di
   assert_true(p.in_water)
   assert_true(p.eye_in_water)
 }
+
+///|
+test "P0-1 & P1-7: aabb_collides_world handles extreme/non-finite coords without hanging and has_solid_line_of_sight respects walls and doors" {
+  let w = @world.World::generate(42UL)
+  let nan = 0.0 / 0.0
+  let inf = 1.0 / 0.0
+  // Extreme coordinates that previously saturated Int32::max_value and looped forever
+  assert_false(aabb_collides_world(w, 1.0e20, 20.0, 56.5, 0.3, 1.8))
+  assert_false(aabb_collides_world(w, -1.0e20, 20.0, 56.5, 0.3, 1.8))
+  assert_false(aabb_collides_world(w, 56.5, 1.0e20, 56.5, 0.3, 1.8))
+  assert_false(aabb_collides_world(w, 56.5, 20.0, 1.0e20, 0.3, 1.8))
+  assert_false(aabb_collides_world(w, 2147483647.0, 20.0, 2147483647.0, 0.3, 1.8))
+  assert_false(aabb_collides_world(w, nan, 20.0, 56.5, 0.3, 1.8))
+  assert_false(aabb_collides_world(w, 56.5, inf, 56.5, 0.3, 1.8))
+  assert_false(aabb_collides_world(w, 56.5, 20.0, -inf, 0.3, 1.8))
+  assert_false(player_eye_in_water(w, 1.0e20, 20.0, 56.5))
+  assert_false(player_eye_in_water(w, nan, 20.0, 56.5))
+
+  // Line-of-sight across open air vs solid stone wall vs open/closed door
+  for x in 28..<=34 {
+    for z in 28..<=34 {
+      let _ = w.set_block(x, 30, z, @world.BLOCK_STONE)
+      for y in 31..<=34 {
+        let _ = w.set_block(x, y, z, @world.BLOCK_AIR)
+      }
+    }
+  }
+  assert_true(has_solid_line_of_sight(w, 30.5, 32.0, 29.5, 30.5, 32.0, 32.5))
+  let _ = w.set_block(30, 31, 31, @world.BLOCK_STONE)
+  let _ = w.set_block(30, 32, 31, @world.BLOCK_STONE)
+  assert_false(has_solid_line_of_sight(w, 30.5, 32.0, 29.5, 30.5, 32.0, 32.5))
+  // Replace stone wall with closed door -> blocked; open door -> clear!
+  let _ = w.set_block(30, 31, 31, @world.BLOCK_AIR)
+  let _ = w.set_block(30, 32, 31, @world.BLOCK_AIR)
+  assert_true(w.place_door(30, 31, 31, 0))
+  assert_false(has_solid_line_of_sight(w, 30.5, 32.0, 29.5, 30.5, 32.0, 32.5))
+  assert_true(w.toggle_door(30, 31, 31))
+  assert_true(has_solid_line_of_sight(w, 30.5, 32.0, 29.5, 30.5, 32.0, 32.5))
+}

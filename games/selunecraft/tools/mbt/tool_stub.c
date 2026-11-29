@@ -17,6 +17,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -24,6 +25,14 @@
 
 #ifndef PATH_MAX
 #define PATH_MAX 4096
+#endif
+
+#ifndef O_CLOEXEC
+#define O_CLOEXEC 0
+#endif
+
+#ifndef RENAME_EXCHANGE
+#define RENAME_EXCHANGE (1 << 1)
 #endif
 
 static void copy_cstr(const uint8_t *src, int32_t len, char *dst, size_t cap) {
@@ -285,14 +294,187 @@ int32_t sc2_which(
     return -1;
 }
 
+static int is_valid_single_component(const char *name) {
+    if (!name || !name[0]) return 0;
+    if (strcmp(name, ".") == 0 || strcmp(name, "..") == 0) return 0;
+    if (strchr(name, '/') != NULL) return 0;
+    return 1;
+}
+
+/*
+ * Open a directory by walking EVERY path component with O_NOFOLLOW | O_DIRECTORY
+ * via openat(), ensuring neither the target directory nor any intermediate segment
+ * is a symbolic link (P0-6).
+ */
+static int open_dir_nofollow(const char *dir_path) {
+    if (!dir_path || !dir_path[0]) return -1;
+    int cur_fd = -1;
+    const char *p = dir_path;
+    if (*p == '/') {
+        cur_fd = open("/", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+        if (cur_fd < 0) return -1;
+        while (*p == '/') p++;
+    } else {
+        cur_fd = open(".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+        if (cur_fd < 0) return -1;
+    }
+
+    char comp[NAME_MAX + 1];
+    while (*p) {
+        const char *slash = strchr(p, '/');
+        size_t len = slash ? (size_t)(slash - p) : strlen(p);
+        if (len == 0) {
+            p = slash + 1;
+            continue;
+        }
+        if (len >= sizeof(comp)) {
+            close(cur_fd);
+            return -1;
+        }
+        memcpy(comp, p, len);
+        comp[len] = '\0';
+        if (strcmp(comp, ".") != 0) {
+            int next_fd = openat(cur_fd, comp, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+            close(cur_fd);
+            if (next_fd < 0) return -1;
+            cur_fd = next_fd;
+        }
+        if (!slash) break;
+        p = slash + 1;
+        while (*p == '/') p++;
+    }
+    struct stat st;
+    if (fstat(cur_fd, &st) != 0 || !S_ISDIR(st.st_mode)) {
+        close(cur_fd);
+        return -1;
+    }
+    return cur_fd;
+}
+
+/*
+ * Split `path` into a verified parent directory descriptor (via open_dir_nofollow)
+ * and a validated single basename component (no '/', not '.', not '..').
+ */
+static int split_parent_nofollow(const char *path, int *out_dir_fd, char *out_base, size_t base_cap) {
+    if (!path || !path[0] || !out_dir_fd || !out_base || base_cap < 2) return -1;
+    char tmp[PATH_MAX];
+    size_t plen = strlen(path);
+    if (plen == 0 || plen >= sizeof(tmp)) return -1;
+    memcpy(tmp, path, plen + 1);
+    while (plen > 1 && tmp[plen - 1] == '/') {
+        tmp[--plen] = '\0';
+    }
+    if (strcmp(tmp, "/") == 0) return -1;
+    char *slash = strrchr(tmp, '/');
+    const char *base = NULL;
+    const char *parent = NULL;
+    if (!slash) {
+        parent = ".";
+        base = tmp;
+    } else if (slash == tmp) {
+        parent = "/";
+        base = slash + 1;
+    } else {
+        *slash = '\0';
+        parent = tmp;
+        base = slash + 1;
+    }
+    if (!is_valid_single_component(base)) return -1;
+    if (strlen(base) >= base_cap) return -1;
+    strcpy(out_base, base);
+    int dfd = open_dir_nofollow(parent);
+    if (dfd < 0) return -1;
+    *out_dir_fd = dfd;
+    return 0;
+}
+
+static int read_fd_all(int fd, uint8_t *out_buf, int32_t out_cap) {
+    int32_t total = 0;
+    while (total < out_cap) {
+        ssize_t n = read(fd, out_buf + total, (size_t)(out_cap - total));
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            return -1;
+        }
+        if (n == 0) break;
+        total += (int32_t)n;
+    }
+    return total;
+}
+
+static int write_at_atomic_nofollow(
+    int dir_fd,
+    const char *base,
+    const uint8_t *data_buf,
+    int32_t data_len,
+    int32_t mode
+) {
+    if (dir_fd < 0 || !is_valid_single_component(base) || data_len < 0) return -1;
+    struct stat st;
+    if (fstatat(dir_fd, base, &st, AT_SYMLINK_NOFOLLOW) == 0) {
+        if (S_ISLNK(st.st_mode) || S_ISDIR(st.st_mode)) {
+            return -1;
+        }
+    }
+    char tmp_name[NAME_MAX + 1];
+    static unsigned long tmp_seq = 0;
+    tmp_seq++;
+    int n_tmp = snprintf(
+        tmp_name, sizeof(tmp_name), ".%s.sc2tmp.%ld.%lu", base, (long)getpid(), tmp_seq
+    );
+    if (n_tmp < 0 || (size_t)n_tmp >= sizeof(tmp_name)) return -1;
+    unlinkat(dir_fd, tmp_name, 0);
+    int fd = openat(
+        dir_fd,
+        tmp_name,
+        O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC,
+        (mode_t)mode
+    );
+    if (fd < 0) return -1;
+    int32_t written = 0;
+    while (written < data_len) {
+        ssize_t n = write(fd, data_buf + written, (size_t)(data_len - written));
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            close(fd);
+            unlinkat(dir_fd, tmp_name, 0);
+            return -1;
+        }
+        written += (int32_t)n;
+    }
+    if (fchmod(fd, (mode_t)mode) != 0) {
+        close(fd);
+        unlinkat(dir_fd, tmp_name, 0);
+        return -1;
+    }
+    if (close(fd) != 0) {
+        unlinkat(dir_fd, tmp_name, 0);
+        return -1;
+    }
+    /* Re-verify target is not a symlink right before renameat */
+    if (fstatat(dir_fd, base, &st, AT_SYMLINK_NOFOLLOW) == 0 && S_ISLNK(st.st_mode)) {
+        unlinkat(dir_fd, tmp_name, 0);
+        return -1;
+    }
+    if (renameat(dir_fd, tmp_name, dir_fd, base) != 0) {
+        unlinkat(dir_fd, tmp_name, 0);
+        return -1;
+    }
+    return 0;
+}
+
 MOONBIT_FFI_EXPORT
 int32_t sc2_is_file(const uint8_t *path_buf, int32_t path_len) {
     char path[PATH_MAX];
     copy_cstr(path_buf, path_len, path, sizeof(path));
     if (!path[0]) return 0;
+    int dir_fd = -1;
+    char base[NAME_MAX + 1];
+    if (split_parent_nofollow(path, &dir_fd, base, sizeof(base)) != 0) return 0;
     struct stat st;
-    if (stat(path, &st) != 0) return 0;
-    return S_ISREG(st.st_mode) ? 1 : 0;
+    int ok = (fstatat(dir_fd, base, &st, AT_SYMLINK_NOFOLLOW) == 0 && S_ISREG(st.st_mode)) ? 1 : 0;
+    close(dir_fd);
+    return ok;
 }
 
 MOONBIT_FFI_EXPORT
@@ -300,9 +482,16 @@ int64_t sc2_file_size(const uint8_t *path_buf, int32_t path_len) {
     char path[PATH_MAX];
     copy_cstr(path_buf, path_len, path, sizeof(path));
     if (!path[0]) return -1;
+    int dir_fd = -1;
+    char base[NAME_MAX + 1];
+    if (split_parent_nofollow(path, &dir_fd, base, sizeof(base)) != 0) return -1;
     struct stat st;
-    if (stat(path, &st) != 0 || !S_ISREG(st.st_mode)) return -1;
-    return (int64_t)st.st_size;
+    int64_t res = -1;
+    if (fstatat(dir_fd, base, &st, AT_SYMLINK_NOFOLLOW) == 0 && S_ISREG(st.st_mode)) {
+        res = (int64_t)st.st_size;
+    }
+    close(dir_fd);
+    return res;
 }
 
 MOONBIT_FFI_EXPORT
@@ -313,19 +502,18 @@ int32_t sc2_read_file(
     char path[PATH_MAX];
     copy_cstr(path_buf, path_len, path, sizeof(path));
     if (!path[0] || out_cap < 0) return -1;
-    int fd = open(path, O_RDONLY);
+    int dir_fd = -1;
+    char base[NAME_MAX + 1];
+    if (split_parent_nofollow(path, &dir_fd, base, sizeof(base)) != 0) return -1;
+    int fd = openat(dir_fd, base, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    close(dir_fd);
     if (fd < 0) return -1;
-    int32_t total = 0;
-    while (total < out_cap) {
-        ssize_t n = read(fd, out_buf + total, (size_t)(out_cap - total));
-        if (n < 0) {
-            if (errno == EINTR) continue;
-            close(fd);
-            return -1;
-        }
-        if (n == 0) break;
-        total += (int32_t)n;
+    struct stat st;
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
+        close(fd);
+        return -1;
     }
+    int32_t total = read_fd_all(fd, out_buf, out_cap);
     close(fd);
     return total;
 }
@@ -339,20 +527,337 @@ int32_t sc2_write_file(
     char path[PATH_MAX];
     copy_cstr(path_buf, path_len, path, sizeof(path));
     if (!path[0] || data_len < 0) return -1;
-    int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, (mode_t)mode);
+    int dir_fd = -1;
+    char base[NAME_MAX + 1];
+    if (split_parent_nofollow(path, &dir_fd, base, sizeof(base)) != 0) return -1;
+    int rc = write_at_atomic_nofollow(dir_fd, base, data_buf, data_len, mode);
+    close(dir_fd);
+    return rc;
+}
+
+MOONBIT_FFI_EXPORT
+int32_t sc2_open_dir_nofollow(const uint8_t *path_buf, int32_t path_len) {
+    char path[PATH_MAX];
+    copy_cstr(path_buf, path_len, path, sizeof(path));
+    if (!path[0]) return -1;
+    return open_dir_nofollow(path);
+}
+
+MOONBIT_FFI_EXPORT
+int32_t sc2_close_fd(int32_t fd) {
     if (fd < 0) return -1;
-    int32_t written = 0;
-    while (written < data_len) {
-        ssize_t n = write(fd, data_buf + written, (size_t)(data_len - written));
-        if (n < 0) {
-            if (errno == EINTR) continue;
-            close(fd);
+    return close(fd) == 0 ? 0 : -1;
+}
+
+/*
+ * Returns >= 0 byte size for regular file, -2 if entry is a symlink, -1 if missing/non-regular.
+ */
+MOONBIT_FFI_EXPORT
+int64_t sc2_stat_at_nofollow(int32_t dir_fd, const uint8_t *name_buf, int32_t name_len) {
+    char name[NAME_MAX + 1];
+    copy_cstr(name_buf, name_len, name, sizeof(name));
+    if (dir_fd < 0 || !is_valid_single_component(name)) return -1;
+    struct stat st;
+    if (fstatat(dir_fd, name, &st, AT_SYMLINK_NOFOLLOW) != 0) return -1;
+    if (S_ISLNK(st.st_mode)) return -2;
+    if (!S_ISREG(st.st_mode)) return -1;
+    return (int64_t)st.st_size;
+}
+
+MOONBIT_FFI_EXPORT
+int32_t sc2_read_at_nofollow(
+    int32_t dir_fd,
+    const uint8_t *name_buf, int32_t name_len,
+    uint8_t *out_buf, int32_t out_cap
+) {
+    char name[NAME_MAX + 1];
+    copy_cstr(name_buf, name_len, name, sizeof(name));
+    if (dir_fd < 0 || !is_valid_single_component(name) || out_cap < 0) return -1;
+    int fd = openat(dir_fd, name, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    if (fd < 0) return -1;
+    struct stat st;
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
+        close(fd);
+        return -1;
+    }
+    int32_t total = read_fd_all(fd, out_buf, out_cap);
+    close(fd);
+    return total;
+}
+
+MOONBIT_FFI_EXPORT
+int32_t sc2_write_at_nofollow(
+    int32_t dir_fd,
+    const uint8_t *name_buf, int32_t name_len,
+    const uint8_t *data_buf, int32_t data_len,
+    int32_t mode
+) {
+    char name[NAME_MAX + 1];
+    copy_cstr(name_buf, name_len, name, sizeof(name));
+    return write_at_atomic_nofollow(dir_fd, name, data_buf, data_len, mode);
+}
+
+/*
+ * Create a versioned sibling staging directory next to `target_dir` inside the verified
+ * non-symlink parent directory (P0-6, P0-7). Writes full path of staging dir into out_buf.
+ */
+MOONBIT_FFI_EXPORT
+int32_t sc2_mkstage_sibling(
+    const uint8_t *target_buf, int32_t target_len,
+    uint8_t *out_buf, int32_t out_cap
+) {
+    char target[PATH_MAX];
+    copy_cstr(target_buf, target_len, target, sizeof(target));
+    if (!target[0]) return -1;
+    int parent_fd = -1;
+    char base[NAME_MAX + 1];
+    if (split_parent_nofollow(target, &parent_fd, base, sizeof(base)) != 0) return -1;
+
+    /* Reject if target itself already exists as a symlink or non-directory */
+    struct stat tst;
+    if (fstatat(parent_fd, base, &tst, AT_SYMLINK_NOFOLLOW) == 0) {
+        if (S_ISLNK(tst.st_mode) || !S_ISDIR(tst.st_mode)) {
+            close(parent_fd);
             return -1;
         }
-        written += (int32_t)n;
     }
-    if (close(fd) != 0) return -1;
-    return 0;
+
+    /* Extract parent path string for returning full sibling staging path */
+    char clean_target[PATH_MAX];
+    size_t plen = strlen(target);
+    memcpy(clean_target, target, plen + 1);
+    while (plen > 1 && clean_target[plen - 1] == '/') clean_target[--plen] = '\0';
+    char *slash = strrchr(clean_target, '/');
+    char parent_str[PATH_MAX];
+    if (!slash) {
+        strcpy(parent_str, ".");
+    } else if (slash == clean_target) {
+        strcpy(parent_str, "/");
+    } else {
+        size_t dlen = (size_t)(slash - clean_target);
+        memcpy(parent_str, clean_target, dlen);
+        parent_str[dlen] = '\0';
+    }
+
+    static unsigned long stage_seq = 0;
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    char stage_name[NAME_MAX + 1];
+    int created = 0;
+    for (int attempt = 0; attempt < 64; attempt++) {
+        stage_seq++;
+        int n = snprintf(
+            stage_name,
+            sizeof(stage_name),
+            ".%s.stage.%ld.%lu.%ld",
+            base,
+            (long)getpid(),
+            stage_seq,
+            (long)(ts.tv_nsec & 0xfffff)
+        );
+        if (n <= 0 || (size_t)n >= sizeof(stage_name)) break;
+        if (mkdirat(parent_fd, stage_name, 0755) == 0) {
+            created = 1;
+            break;
+        }
+        if (errno != EEXIST) break;
+    }
+    close(parent_fd);
+    if (!created) return -1;
+
+    char full_stage[PATH_MAX];
+    int fn = (strcmp(parent_str, "/") == 0)
+        ? snprintf(full_stage, sizeof(full_stage), "/%s", stage_name)
+        : snprintf(full_stage, sizeof(full_stage), "%s/%s", parent_str, stage_name);
+    if (fn <= 0 || (size_t)fn >= sizeof(full_stage) || fn > out_cap) return -1;
+    memcpy(out_buf, full_stage, (size_t)fn);
+    return (int32_t)fn;
+}
+
+static int clone_tree_preserving_nofollow(int src_fd, int dst_fd, int skip_root_bank_files) {
+    int dup_fd = dup(src_fd);
+    if (dup_fd < 0) return -1;
+    DIR *dir = fdopendir(dup_fd);
+    if (!dir) {
+        close(dup_fd);
+        return -1;
+    }
+    struct dirent *ent;
+    int rc = 0;
+    while ((ent = readdir(dir)) != NULL) {
+        const char *name = ent->d_name;
+        if (strcmp(name, ".") == 0 || strcmp(name, "..") == 0) continue;
+        struct stat st;
+        if (fstatat(src_fd, name, &st, AT_SYMLINK_NOFOLLOW) != 0) {
+            rc = -1;
+            break;
+        }
+        if (S_ISLNK(st.st_mode)) {
+            /* Refuse preserving/following symlinks inside audio bank directory */
+            rc = -1;
+            break;
+        }
+        if (S_ISDIR(st.st_mode)) {
+            if (mkdirat(dst_fd, name, st.st_mode & 0777) != 0 && errno != EEXIST) {
+                rc = -1;
+                break;
+            }
+            int sub_src = openat(src_fd, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+            int sub_dst = openat(dst_fd, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+            if (sub_src < 0 || sub_dst < 0) {
+                if (sub_src >= 0) close(sub_src);
+                if (sub_dst >= 0) close(sub_dst);
+                rc = -1;
+                break;
+            }
+            int sub_rc = clone_tree_preserving_nofollow(sub_src, sub_dst, 0);
+            close(sub_src);
+            close(sub_dst);
+            if (sub_rc != 0) {
+                rc = -1;
+                break;
+            }
+        } else if (S_ISREG(st.st_mode)) {
+            if (skip_root_bank_files && strcmp(name, "manifest.json") == 0) {
+                continue;
+            }
+            /* Only link if not already populated in dst_fd */
+            struct stat dst_st;
+            if (fstatat(dst_fd, name, &dst_st, AT_SYMLINK_NOFOLLOW) == 0) {
+                continue;
+            }
+            if (linkat(src_fd, name, dst_fd, name, 0) != 0) {
+                /* Fallback to safe byte copy if cross-device or hardlinks unsupported */
+                int rfd = openat(src_fd, name, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+                if (rfd < 0) { rc = -1; break; }
+                int wfd = openat(dst_fd, name, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, st.st_mode & 0777);
+                if (wfd < 0) { close(rfd); rc = -1; break; }
+                uint8_t copybuf[16384];
+                ssize_t nr;
+                while ((nr = read(rfd, copybuf, sizeof(copybuf))) > 0) {
+                    ssize_t off = 0;
+                    while (off < nr) {
+                        ssize_t nw = write(wfd, copybuf + off, (size_t)(nr - off));
+                        if (nw < 0) {
+                            if (errno == EINTR) continue;
+                            rc = -1;
+                            break;
+                        }
+                        off += nw;
+                    }
+                    if (rc != 0) break;
+                }
+                if (nr < 0) rc = -1;
+                close(rfd);
+                if (close(wfd) != 0) rc = -1;
+                if (rc != 0) break;
+            }
+        }
+    }
+    closedir(dir);
+    return rc;
+}
+
+/*
+ * Preserve non-replaced sibling assets (subdirectories like `ost/`, `art/`, `album.json`,
+ * and untouched cached files) from `src_dir` into `stage_dir` using O_NOFOLLOW (P0-6, P0-7).
+ */
+MOONBIT_FFI_EXPORT
+int32_t sc2_preserve_bank_siblings(
+    const uint8_t *src_buf, int32_t src_len,
+    const uint8_t *stage_buf, int32_t stage_len
+) {
+    char src_dir[PATH_MAX];
+    char stage_dir[PATH_MAX];
+    copy_cstr(src_buf, src_len, src_dir, sizeof(src_dir));
+    copy_cstr(stage_buf, stage_len, stage_dir, sizeof(stage_dir));
+    int sfd = open_dir_nofollow(src_dir);
+    if (sfd < 0) return -1;
+    int dfd = open_dir_nofollow(stage_dir);
+    if (dfd < 0) {
+        close(sfd);
+        return -1;
+    }
+    int rc = clone_tree_preserving_nofollow(sfd, dfd, 1);
+    close(sfd);
+    close(dfd);
+    return rc == 0 ? 0 : -1;
+}
+
+/*
+ * Atomically publish `stage_dir` into `target_dir` using Linux renameat2(RENAME_EXCHANGE)
+ * anchored to the verified non-symlink parent directory descriptor (P0-6, P0-7).
+ * After a successful exchange, `stage_dir` holds the previous bank directory and is removed.
+ */
+MOONBIT_FFI_EXPORT
+int32_t sc2_atomic_swap_dir(
+    const uint8_t *stage_buf, int32_t stage_len,
+    const uint8_t *target_buf, int32_t target_len
+) {
+    char stage_dir[PATH_MAX];
+    char target_dir[PATH_MAX];
+    copy_cstr(stage_buf, stage_len, stage_dir, sizeof(stage_dir));
+    copy_cstr(target_buf, target_len, target_dir, sizeof(target_dir));
+    if (!stage_dir[0] || !target_dir[0]) return -1;
+
+    int p_stage_fd = -1;
+    int p_target_fd = -1;
+    char stage_base[NAME_MAX + 1];
+    char target_base[NAME_MAX + 1];
+    if (split_parent_nofollow(stage_dir, &p_stage_fd, stage_base, sizeof(stage_base)) != 0) {
+        return -1;
+    }
+    if (split_parent_nofollow(target_dir, &p_target_fd, target_base, sizeof(target_base)) != 0) {
+        close(p_stage_fd);
+        return -1;
+    }
+    struct stat pst1, pst2;
+    if (fstat(p_stage_fd, &pst1) != 0 || fstat(p_target_fd, &pst2) != 0 ||
+        pst1.st_dev != pst2.st_dev || pst1.st_ino != pst2.st_ino) {
+        close(p_stage_fd);
+        close(p_target_fd);
+        return -1;
+    }
+    close(p_stage_fd);
+
+    struct stat sst;
+    if (fstatat(p_target_fd, stage_base, &sst, AT_SYMLINK_NOFOLLOW) != 0 ||
+        !S_ISDIR(sst.st_mode)) {
+        close(p_target_fd);
+        return -1;
+    }
+    struct stat tst;
+    int target_exists = (fstatat(p_target_fd, target_base, &tst, AT_SYMLINK_NOFOLLOW) == 0);
+    if (target_exists && (S_ISLNK(tst.st_mode) || !S_ISDIR(tst.st_mode))) {
+        close(p_target_fd);
+        return -1;
+    }
+
+    int rc = -1;
+    if (!target_exists) {
+        rc = renameat(p_target_fd, stage_base, p_target_fd, target_base);
+    } else {
+        rc = (int)syscall(SYS_renameat2, p_target_fd, stage_base, p_target_fd, target_base, (unsigned int)RENAME_EXCHANGE);
+        if (rc == 0) {
+            /* Clean up old bank directory now residing at stage_dir */
+            rm_rf_impl(stage_dir);
+        }
+    }
+    close(p_target_fd);
+    return rc == 0 ? 0 : -1;
+}
+
+MOONBIT_FFI_EXPORT
+int32_t sc2_symlink(
+    const uint8_t *target_buf, int32_t target_len,
+    const uint8_t *link_buf, int32_t link_len
+) {
+    char target[PATH_MAX];
+    char linkpath[PATH_MAX];
+    copy_cstr(target_buf, target_len, target, sizeof(target));
+    copy_cstr(link_buf, link_len, linkpath, sizeof(linkpath));
+    if (!target[0] || !linkpath[0]) return -1;
+    return symlink(target, linkpath) == 0 ? 0 : -1;
 }
 
 MOONBIT_FFI_EXPORT

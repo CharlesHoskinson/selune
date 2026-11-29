@@ -239,3 +239,90 @@ test "SC2-008/009/013: furnace smelting, pause freeze, hold-to-break mining & sk
   assert_eq(full.night_brightness(), 0.45)
   assert_eq(full.spawn_mult(), 0.5)
 }
+
+///|
+test "P1-4 & P1-5: furnace resets progress on input/alloy change and preserves exact dt across fuel boundaries" {
+  // P1-4: Swapping input via click_slot or direct mutation resets progress_ms so Sand progress cannot finish RawIron
+  let f = Furnace::new()
+  let inv = Inventory::new()
+  f.fuel = Stack(Coal, 1, 0)
+  f.input = Stack(Sand, 2, 0)
+  let _ = f.tick(9000, false)
+  assert_eq(f.progress_ms, 9000)
+  // Swap Sand -> RawIron via cursor click_slot
+  inv.cursor = Stack(RawIron, 2, 0)
+  assert_true(f.click_slot(0, inv, 0, false))
+  assert_eq(f.progress_ms, 0)
+  assert_eq(f.input, Stack(RawIron, 2, 0))
+  let _ = f.tick(1000, false)
+  assert_eq(f.progress_ms, 1000)
+  assert_eq(f.output, Empty) // MUST NOT have completed an IronIngot in 1s!
+
+  // Direct input mutation without click_slot also resets progress on next tick
+  let f_dir = Furnace::new()
+  f_dir.fuel = Stack(Coal, 1, 0)
+  f_dir.input = Stack(Sand, 2, 0)
+  let _ = f_dir.tick(8000, false)
+  assert_eq(f_dir.progress_ms, 8000)
+  f_dir.input = Stack(RawIron, 2, 0)
+  let _ = f_dir.tick(1500, false)
+  assert_eq(f_dir.progress_ms, 1500)
+  assert_eq(f_dir.output, Empty)
+
+  // P1-5: One 10s tick with 2 x 5s Sticks must match two 5s ticks and complete 1 IronIngot!
+  let f_single = Furnace::new()
+  f_single.input = Stack(RawIron, 1, 0)
+  f_single.fuel = Stack(Stick, 2, 0)
+  let _ = f_single.tick(10000, false)
+
+  let f_split = Furnace::new()
+  f_split.input = Stack(RawIron, 1, 0)
+  f_split.fuel = Stack(Stick, 2, 0)
+  let _ = f_split.tick(5000, false)
+  let _ = f_split.tick(5000, false)
+
+  assert_eq(f_single.output, Stack(IronIngot, 1, 0))
+  assert_eq(f_single.input, Empty)
+  assert_eq(f_single.fuel, Empty)
+  assert_eq(f_single.output, f_split.output)
+  assert_eq(f_single.input, f_split.input)
+  assert_eq(f_single.fuel, f_split.fuel)
+  assert_eq(f_single.progress_ms, f_split.progress_ms)
+  assert_eq(f_single.burn_left_ms, f_split.burn_left_ms)
+}
+
+///|
+test "P1-6: zero-time mining call and tool switch never silently complete a block break" {
+  let w = @world.World::generate(42UL)
+  let _ = w.set_block(30, 20, 30, @world.BLOCK_STONE)
+  let inv = Inventory::new()
+  inv.slots[0] = Empty // Hand (slow)
+  inv.slots[1] = Stack(MoonsteelPickaxe, 1, ItemId::MoonsteelPickaxe.max_durability())
+  let rng = @world.Xorshift64::new(77UL)
+  let prog = BreakProgress::new()
+  let hit : @physics.RayHit = {
+    hit: true,
+    bx: 30,
+    by: 20,
+    bz: 30,
+    px: 30,
+    py: 21,
+    pz: 30,
+    block_id: @world.BLOCK_STONE,
+    dist: 2.0,
+  }
+  // Mine for 2500ms by hand (still < hand break time for stone)
+  let (b1, _) = step_mining(prog, w, inv, 0, Survival, true, hit, 2500, rng)
+  assert_eq(b1, 0)
+  assert_eq(w.get_block(30, 20, 30), @world.BLOCK_STONE)
+  assert_eq(prog.elapsed_ms, 2500)
+  // Switch to fast MoonsteelPickaxe and call zero-time begin_mining / step_mining(dt=0):
+  // MUST reset elapsed_ms and MUST NOT break the block!
+  begin_mining(prog, inv, 1, hit)
+  assert_eq(prog.elapsed_ms, 0)
+  assert_eq(w.get_block(30, 20, 30), @world.BLOCK_STONE)
+  let (b2, d2) = step_mining(prog, w, inv, 1, Survival, true, hit, 0, rng)
+  assert_eq(b2, 0)
+  assert_eq(d2.length(), 0)
+  assert_eq(w.get_block(30, 20, 30), @world.BLOCK_STONE)
+}

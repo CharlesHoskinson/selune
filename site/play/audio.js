@@ -1,1486 +1,560 @@
 /**
- * SelûneCraft v2 — ElevenLabs 23-Cue Spatial Web Audio Mixer (SC2-015)
- *
- * Graph (openspec/changes/selunecraft-v2/design.md §6):
- *   source -> [HRTF PannerNode if cue.spatial] -> busGain (music | ambience | sfx)
- *          -> BiquadFilter (lowpass: 800 Hz while eye_in_water, else 22000 Hz)
- *          -> DynamicsCompressor -> masterGain -> destination
- *
- * Features:
- * - Loads ./audio/manifest.json and decodes all 23 mastered ElevenLabs MP3 cues
- *   (2 Music v2.5 beds + 3 looping SFX v3 ambience beds + 18 one-shot SFX v3 cues)
- * - Per-cue target_lufs gain normalization
- * - 4-second linearRampToValueAtTime dusk/dawn crossfade between
- *   music_day_meadow.mp3 and music_astral_midnight.mp3
- * - Looping biome ambience: amb_wind_meadow, amb_cave_depths, and spatial
- *   amb_shrine_hum anchored at the Moonstone Shrine (56.5, 20.0, 56.5)
- * - HRTF 3D spatial PannerNode + camera listener tracking
- * - Material footsteps (step_grass/stone/sand/water) every 0.45 blocks walked
- *   with 0.92..1.08 pitch jitter
- * - Zero-error procedural fallback when decoding is unavailable in headless mode
- * - Exposes window.__selunecraftAudioDebug() for automated verification
+ * SelûneCraft v2 — Thin Web Audio & 10-Track OST Shim (`web/audio.js`)
+ * Keeps only Web Audio API graph wiring, MP3 fetch/decode, zero-silence bed bridge,
+ * and `__selunecraftAudioDebug`; delegates mixing/crossfade/footsteps/OST & cues to MoonBit.
  */
 
-const SHRINE_POS = [56.5, 20.0, 56.5];
-const UNDERWATER_CUTOFF_HZ = 800;
-const AIR_CUTOFF_HZ = 22000;
-const MUSIC_CROSSFADE_SEC = 4.0;
-const FOOTSTEP_STRIDE_BLOCKS = 0.45;
+import {
+  mc_audio_init, mc_audio_register_cue, mc_audio_set_volumes, mc_audio_toggle_mute,
+  mc_audio_listener_pose, mc_audio_update_ambient, mc_audio_plan_cue,
+  mc_audio_footstep, mc_audio_ost_cmd, mc_audio_rms_db,
+} from "./selunecraft_mbt.mjs";
 
-// Calibrated to the mastered ElevenLabs cues (-22..-31 dBFS mean) with
-// downstream soft-limiting DynamicsCompressor protecting against clipping.
-const BUS_BASE_GAINS = {
-  music: 1.45,
-  ambience: 1.35,
-  sfx: 1.65,
-};
-
-const BUS_REF_LUFS = {
-  music: -22.0,
-  ambience: -24.0,
-  sfx: -16.0,
-};
-
-const FALLBACK_MANIFEST_CUES = [
-  { id: "music_day_meadow", filename: "music_day_meadow.mp3", category: "music", kind: "music", loop: true, spatial: false, target_lufs: -22.0 },
-  { id: "music_astral_midnight", filename: "music_astral_midnight.mp3", category: "music", kind: "music", loop: true, spatial: false, target_lufs: -22.0 },
-  { id: "amb_wind_meadow", filename: "amb_wind_meadow.mp3", category: "ambience", kind: "sfx", loop: true, spatial: false, target_lufs: -24.0 },
-  { id: "amb_cave_depths", filename: "amb_cave_depths.mp3", category: "ambience", kind: "sfx", loop: true, spatial: false, target_lufs: -24.0 },
-  { id: "amb_shrine_hum", filename: "amb_shrine_hum.mp3", category: "ambience", kind: "sfx", loop: true, spatial: true, target_lufs: -24.0 },
-  { id: "step_grass", filename: "step_grass.mp3", category: "footstep", kind: "sfx", loop: false, spatial: false, target_lufs: -20.0 },
-  { id: "step_stone", filename: "step_stone.mp3", category: "footstep", kind: "sfx", loop: false, spatial: false, target_lufs: -20.0 },
-  { id: "step_sand", filename: "step_sand.mp3", category: "footstep", kind: "sfx", loop: false, spatial: false, target_lufs: -20.0 },
-  { id: "step_water", filename: "step_water.mp3", category: "footstep", kind: "sfx", loop: false, spatial: false, target_lufs: -20.0 },
-  { id: "mine_stone", filename: "mine_stone.mp3", category: "mining", kind: "sfx", loop: false, spatial: true, target_lufs: -15.0 },
-  { id: "mine_wood", filename: "mine_wood.mp3", category: "mining", kind: "sfx", loop: false, spatial: true, target_lufs: -15.0 },
-  { id: "mine_crystal", filename: "mine_crystal.mp3", category: "mining", kind: "sfx", loop: false, spatial: true, target_lufs: -15.0 },
-  { id: "place_block", filename: "place_block.mp3", category: "building", kind: "sfx", loop: false, spatial: true, target_lufs: -16.0 },
-  { id: "craft_anvil", filename: "craft_anvil.mp3", category: "crafting", kind: "sfx", loop: false, spatial: false, target_lufs: -15.0 },
-  { id: "smelt_fire", filename: "smelt_fire.mp3", category: "crafting", kind: "sfx", loop: false, spatial: true, target_lufs: -16.0 },
-  { id: "splash_water", filename: "splash_water.mp3", category: "movement", kind: "sfx", loop: false, spatial: true, target_lufs: -15.0 },
-  { id: "hurt_impact", filename: "hurt_impact.mp3", category: "combat", kind: "sfx", loop: false, spatial: false, target_lufs: -14.0 },
-  { id: "eat_food", filename: "eat_food.mp3", category: "survival", kind: "sfx", loop: false, spatial: false, target_lufs: -16.0 },
-  { id: "mob_slime", filename: "mob_slime.mp3", category: "mob", kind: "sfx", loop: false, spatial: true, target_lufs: -16.0 },
-  { id: "mob_stalker", filename: "mob_stalker.mp3", category: "mob", kind: "sfx", loop: false, spatial: true, target_lufs: -15.0 },
-  { id: "shrine_chime", filename: "shrine_chime.mp3", category: "world", kind: "sfx", loop: false, spatial: true, target_lufs: -16.0 },
-  { id: "ui_click", filename: "ui_click.mp3", category: "ui", kind: "sfx", loop: false, spatial: false, target_lufs: -18.0 },
-  { id: "chest_open", filename: "chest_open.mp3", category: "container", kind: "sfx", loop: false, spatial: true, target_lufs: -16.0 },
-];
-
-function cueBusName(cue) {
-  if (!cue) return "sfx";
-  if (cue.category === "music" || cue.kind === "music") return "music";
-  if (cue.category === "ambience") return "ambience";
-  return "sfx";
-}
-
-function lufsToTrimGain(targetLufs, busName) {
-  const ref = BUS_REF_LUFS[busName] ?? -16.0;
-  const lufs = typeof targetLufs === "number" && Number.isFinite(targetLufs) ? targetLufs : ref;
-  const dbDelta = lufs - ref;
-  const linear = Math.pow(10, dbDelta / 20);
-  return Math.max(0.18, Math.min(1.5, linear));
-}
-
-function clamp01(v) {
-  return Math.max(0, Math.min(1, Number.isFinite(v) ? v : 1));
-}
-
-function setParamSafe(param, value, time) {
-  if (!param) return;
-  try {
-    param.setValueAtTime(value, time);
-  } catch {
-    try {
-      param.value = value;
-    } catch {}
-  }
-}
+const INIT = JSON.parse(mc_audio_init());
+const setP = (p, v, t) => { if (!p) return; try { p.setValueAtTime(v, t); } catch { try { p.value = v; } catch {} } };
 
 export class SoundMixer {
   constructor(baseUrl = "./audio") {
     this.baseUrl = baseUrl.replace(/\/$/, "");
-    this.ctx = null;
-
-    // 3 buses -> underwater low-pass -> DynamicsCompressor -> masterGain -> destination
-    this.buses = {
-      music: null,
-      ambience: null,
-      sfx: null,
-    };
-    this.underwaterFilter = null;
-    this.compressor = null;
-    this.masterGain = null;
-    this.analysers = {
-      master: null,
-      music: null,
-      ambience: null,
-      sfx: null,
-    };
-    this._meterBuf = null;
-
-    // User volume settings (0..1)
-    this.volumes = {
-      master: 1.0,
-      music: 0.75,
-      ambience: 0.80,
-      sfx: 0.90,
-    };
-    this.muted = false;
-    this.eyeUnderwater = false;
-
-    // Manifest & decoded buffer registry
-    this.manifestSchema = null;
-    this.manifestLoaded = false;
-    this.manifestPromise = null;
-    this.decodePromise = null;
-    this.cueMeta = new Map();
-    this.cueGains = new Map();
-    this.buffers = new Map();
-    this.rawAudioBytes = new Map();
-    this.failedDecodeIds = new Set();
-    this.fallbackCount = 0;
-
-    // Seed fallback cue table immediately so playCue() works even before fetch settles
-    for (const c of FALLBACK_MANIFEST_CUES) {
-      const bus = cueBusName(c);
-      this.cueMeta.set(c.id, c);
-      this.cueGains.set(c.id, lufsToTrimGain(c.target_lufs, bus));
-    }
-
-    // Music beds & 4s dusk/dawn crossfade state
-    this.musicStarted = false;
-    this.musicActive = false;
-    this.musicNodes = {
-      day: null, // { src, gain, trim }
-      night: null, // { src, gain, trim }
-    };
-    this.activeMusicBed = "day";
-    this.lastMusicCrossfadeAt = 0;
-    this.musicCrossfadingUntil = 0;
-
-    // 10-track Composer Council OST Album ("The Silk of Seven Stars")
-    this.ostAlbum = {
-      title: "The Silk of Seven Stars",
-      subtitle: "Ten Luminous Chapters from Selûne's Living Dream",
-      tracks: [],
-    };
-    this.ostTrackMap = new Map();
-    this.ostManifestCues = new Map();
-    this.ostBuffers = new Map();
-    this.ostLoadPromises = new Map();
-    this.ostMode = "adaptive"; // "adaptive" | "album"
-    this.ostCurrentTrackId = "ost_02_sunlit_moonmeadow";
-    this.ostDesiredTrackId = "ost_02_sunlit_moonmeadow";
-    this.ostActiveNode = null; // { id, src, gain, trim }
-    this.ostPreviewActive = false;
-    this.ostHasSeenNight = false;
-    this.ostLastSwitchAt = 0;
-    this.ostSwitchPendingId = null;
-    this.ostSwitchPendingSince = 0;
-    this.ostPromise = null;
-
-    // Ambience beds (wind, cave, spatial shrine hum)
-    this.ambienceStarted = false;
-    this.ambienceNodes = {
-      wind: null, // { src, gain }
-      cave: null, // { src, gain }
-      shrine: null, // { src, gain, panner }
-    };
-
-    // Procedural fallback buffers
-    this.noiseBuffer = null;
-    this.longNoiseBuffer = null;
-    this.proceduralAmbStarted = false;
-    this.procWindGain = null;
-    this.procShrineGain = null;
-
-    // Footstep accumulator (0.45 blocks)
-    this.walkAccum = 0;
-    this.lastStepAt = 0;
-    this.lastCue = null;
-    this.eventsPlayed = 0;
-
-    this._installDebugHook();
+    this.ctx = this.underwaterFilter = this.compressor = this.masterGain = this._meterBuf = null;
+    this.buses = { music: null, ambience: null, sfx: null };
+    this.analysers = { master: null, music: null, ambience: null, sfx: null };
+    this.manifestSchema = this.manifestPromise = this.decodePromise = this.ostPromise = this.ostActiveNode = null;
+    this.manifestLoaded = this.proceduralAmbStarted = false;
+    this.cueMeta = new Map(); this.cueGains = new Map(); this.buffers = new Map(); this.failedDecodeIds = new Set();
+    for (const c of INIT.cues) { this.cueMeta.set(c.id, c); this.cueGains.set(c.id, c.trim); }
+    this.musicNodes = { day: null, night: null };
+    this.ambienceNodes = { wind: null, cave: null, shrine: null };
+    this.longNoiseBuffer = this.procWindGain = this.procShrineGain = null;
+    this.ostAlbum = { title: INIT.ost.title, subtitle: INIT.ost.subtitle, tracks: [] };
+    this.ostTrackMap = new Map(); this.ostManifestCues = new Map();
+    this.ostBuffers = new Map(); this.ostLoadPromises = new Map();
+    this.ostRequestSeq = 0; this.ostPendingTrackId = null; this.ostPendingParams = null; this.ostBufferLruMax = 4;
+    if (typeof window !== "undefined") window.__selunecraftAudioDebug = () => this.getDebugInfo();
     this.preloadManifest();
     this.preloadOstAlbum();
   }
 
+  _info() { return JSON.parse(mc_audio_ost_cmd("info", "", 0, false, 0)); }
+  get muted() { return this._info().muted; }
+
+  preloadManifest() {
+    if (this.manifestPromise || typeof fetch !== "function") return this.manifestPromise || Promise.resolve(this.cueMeta.size);
+    this.manifestPromise = fetch(`${this.baseUrl}/manifest.json`)
+      .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+      .then((doc) => {
+        this.manifestSchema = doc.schema || "selunecraft-audio-manifest/2";
+        const entries = Array.isArray(doc.cues) ? doc.cues : Object.values(doc.cues || {});
+        if (entries.length > 0) {
+          this.cueMeta.clear(); this.cueGains.clear();
+          for (const c of entries) {
+            if (!c?.id) continue;
+            const trim = mc_audio_register_cue(c.id, c.filename || `${c.id}.mp3`, c.category || "sfx", c.kind || "sfx", Boolean(c.loop), Boolean(c.spatial), c.target_lufs ?? -16.0);
+            this.cueMeta.set(c.id, c); this.cueGains.set(c.id, trim);
+          }
+        }
+        this.manifestLoaded = true;
+        if (this.ctx) this._decodeAllBuffers();
+        return this.cueMeta.size;
+      })
+      .catch(() => { this.manifestLoaded = false; return this.cueMeta.size; });
+    return this.manifestPromise;
+  }
+
   preloadOstAlbum() {
-    if (this.ostPromise) return this.ostPromise;
-    if (typeof fetch !== "function") return Promise.resolve(0);
-    const loadAlbum = fetch(`${this.baseUrl}/ost/album.json`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((doc) => {
-        if (doc && Array.isArray(doc.tracks)) {
-          this.ostAlbum = {
-            title: doc.title || this.ostAlbum.title,
-            subtitle: doc.subtitle || this.ostAlbum.subtitle,
-            tracks: doc.tracks,
-          };
-          this.ostTrackMap.clear();
-          for (const tr of doc.tracks) {
-            if (tr && tr.id) this.ostTrackMap.set(tr.id, tr);
-          }
-          if (doc.tracks.length > 0 && !this.ostTrackMap.has(this.ostCurrentTrackId)) {
-            this.ostCurrentTrackId = doc.tracks[0].id;
-            this.ostDesiredTrackId = doc.tracks[0].id;
-          }
+    if (this.ostPromise || typeof fetch !== "function") return this.ostPromise || Promise.resolve(0);
+    const loadAlbum = fetch(`${this.baseUrl}/ost/album.json`).then((r) => (r.ok ? r.json() : null)).then((doc) => {
+      if (Array.isArray(doc?.tracks)) {
+        this.ostAlbum = { title: doc.title || this.ostAlbum.title, subtitle: doc.subtitle || this.ostAlbum.subtitle, tracks: doc.tracks };
+        this.ostTrackMap.clear();
+        for (const tr of doc.tracks) if (tr?.id) this.ostTrackMap.set(tr.id, tr);
+      }
+    }).catch(() => {});
+    const loadManifest = fetch(`${this.baseUrl}/ost/manifest.json`).then((r) => (r.ok ? r.json() : null)).then((doc) => {
+      const entries = Array.isArray(doc?.cues) ? doc.cues : Object.values(doc?.cues || {});
+      this.ostManifestCues.clear();
+      for (const c of entries) {
+        if (c?.id && c.filename && (c.bytes === undefined || c.bytes > 1024)) {
+          this.ostManifestCues.set(c.id, c);
+          mc_audio_ost_cmd("mark_rendered", c.id, 0, false, typeof c.target_lufs === "number" ? c.target_lufs : 0);
         }
-      })
-      .catch(() => {});
-
-    const loadManifest = fetch(`${this.baseUrl}/ost/manifest.json`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((doc) => {
-        const cuesObj = (doc && doc.cues) || {};
-        const entries = Array.isArray(cuesObj) ? cuesObj : Object.values(cuesObj);
-        this.ostManifestCues.clear();
-        for (const c of entries) {
-          if (c && c.id && c.filename && (c.bytes === undefined || c.bytes > 1024)) {
-            this.ostManifestCues.set(c.id, c);
-          }
-        }
-        return this.ostManifestCues.size;
-      })
-      .catch(() => 0);
-
+      }
+      return this.ostManifestCues.size;
+    }).catch(() => 0);
     this.ostPromise = Promise.all([loadAlbum, loadManifest]).then(([, count]) => {
-      if (count > 0 && this.ctx && (this.musicActive || this.ostPreviewActive)) {
-        this._playOstTrackBuffer(this.ostCurrentTrackId, 1.8);
+      const info = this._info();
+      if (count > 0 && this.ctx && this.ctx.state === "running" && info.musicActive && info.usingAlbumAudio) {
+        this._playOstTrack(info.currentTrackId, 1.8, 0.72, Boolean(info.shouldLoop), 1.8);
       }
       return count;
     });
     return this.ostPromise;
   }
 
-  _hasRenderedOst(trackId) {
-    return Boolean(trackId && this.ostManifestCues.has(trackId));
-  }
-
-  _usingAlbumAudio() {
-    return this.ostManifestCues.size > 0 && this._hasRenderedOst(this.ostCurrentTrackId);
-  }
-
-  _decodeOstTrack(trackId) {
-    if (!this.ctx || !this._hasRenderedOst(trackId)) return Promise.resolve(null);
-    if (this.ostBuffers.has(trackId)) return Promise.resolve(this.ostBuffers.get(trackId));
-    if (this.ostLoadPromises.has(trackId)) return this.ostLoadPromises.get(trackId);
-    const meta = this.ostManifestCues.get(trackId);
-    if (!meta || !meta.filename) return Promise.resolve(null);
-    const promise = fetch(`${this.baseUrl}/ost/${meta.filename}`)
-      .then((resp) => {
-        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-        return resp.arrayBuffer();
-      })
-      .then((arrBuf) => (this.ctx ? this.ctx.decodeAudioData(arrBuf.slice(0)) : null))
-      .then((buf) => {
-        this.ostLoadPromises.delete(trackId);
-        if (buf) this.ostBuffers.set(trackId, buf);
-        return buf;
-      })
-      .catch(() => {
-        this.ostLoadPromises.delete(trackId);
-        return null;
-      });
-    this.ostLoadPromises.set(trackId, promise);
-    return promise;
-  }
-
-  _fadeOutLegacyBeds(fadeSec = 1.8) {
-    if (!this.ctx || !this.musicStarted) return;
-    const now = this.ctx.currentTime;
-    const tau = Math.max(0.08, fadeSec * 0.35);
-    if (this.musicNodes.day) {
-      const g = this.musicNodes.day.gain.gain;
-      g.cancelScheduledValues(now);
-      g.setTargetAtTime(0.0, now, tau);
-    }
-    if (this.musicNodes.night) {
-      const g = this.musicNodes.night.gain.gain;
-      g.cancelScheduledValues(now);
-      g.setTargetAtTime(0.0, now, tau);
-    }
-  }
-
-  _stopOstNode(node, fadeSec = 2.0) {
-    if (!node || !this.ctx) return;
-    const now = this.ctx.currentTime;
-    const dur = Math.max(0.08, fadeSec);
-    try {
-      const g = node.gain.gain;
-      const cur = g.value;
-      g.cancelScheduledValues(now);
-      g.setValueAtTime(cur, now);
-      g.linearRampToValueAtTime(0.0001, now + dur);
-      node.src.stop(now + dur + 0.08);
-    } catch {}
-  }
-
-  _playOstTrackBuffer(trackId, crossfadeSec = 3.5) {
-    if (!this.ctx || !this.buses.music || !this._hasRenderedOst(trackId)) return;
-    if (this.ostActiveNode && this.ostActiveNode.id === trackId) {
-      const now = this.ctx.currentTime;
-      const target = this.musicActive || this.ostPreviewActive ? this.ostActiveNode.trim : 0.0;
-      const g = this.ostActiveNode.gain.gain;
-      g.cancelScheduledValues(now);
-      g.setTargetAtTime(target, now, 0.25);
-      return;
-    }
-
-    const startWithBuf = (buf) => {
-      if (!buf || !this.ctx || !this.buses.music) return;
-      if (this.ostCurrentTrackId !== trackId) return;
-      if (!this.musicActive && !this.ostPreviewActive) return;
-
-      const prev = this.ostActiveNode;
-      if (prev) this._stopOstNode(prev, crossfadeSec);
-      this._fadeOutLegacyBeds(Math.min(2.5, crossfadeSec));
-
-      const trackMeta = this.ostTrackMap.get(trackId);
-      const manifestMeta = this.ostManifestCues.get(trackId);
-      const targetLufs =
-        (trackMeta && typeof trackMeta.target_lufs === "number" ? trackMeta.target_lufs : null) ??
-        (manifestMeta && typeof manifestMeta.target_lufs === "number" ? manifestMeta.target_lufs : -18.5);
-      // Calibrated relative to -22 LUFS music bus ref (tracks mastered at -18.5 LUFS need ~0.68 trim)
-      const trim = Math.max(0.35, Math.min(1.15, Math.pow(10, (-21.0 - targetLufs) / 20) * 0.92));
-
-      const now = this.ctx.currentTime;
-      const src = this.ctx.createBufferSource();
-      src.buffer = buf;
-      const isLoop = trackMeta ? Boolean(trackMeta.loop) : true;
-      src.loop = this.ostMode === "adaptive" ? isLoop : isLoop;
-
-      const gain = this.ctx.createGain();
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(trim, now + Math.max(0.35, crossfadeSec));
-
-      src.connect(gain);
-      gain.connect(this.buses.music);
-      src.onended = () => {
-        if (this.ostActiveNode && this.ostActiveNode.src === src) {
-          this.ostActiveNode = null;
-          if (this.ostMode === "album" && (this.musicActive || this.ostPreviewActive)) {
-            this.stepOstTrack(1, { preview: this.ostPreviewActive });
-          } else if (this.ostMode === "adaptive" && this.musicActive) {
-            // Unlooped Track 1 (Awakening) or Track 10 (Silver Dawn) hands off cleanly to Moonmeadow
-            this.ostCurrentTrackId = "ost_02_sunlit_moonmeadow";
-            this._playOstTrackBuffer(this.ostCurrentTrackId, 4.0);
-          }
-        }
-      };
-      src.start(now);
-      this.ostActiveNode = { id: trackId, src, gain, trim };
-    };
-
-    const cached = this.ostBuffers.get(trackId);
-    if (cached) {
-      startWithBuf(cached);
-    } else {
-      this._decodeOstTrack(trackId).then(startWithBuf);
-    }
-  }
-
-  _selectAdaptiveOstTrack({
-    distToShrine = 30,
-    isNight = false,
-    tod = 0.25,
-    playerY = 20,
-    skyLight = 15,
-    biome = "Moonmeadow",
-    openScreen = "",
-    nearbyHostile = false,
-    nearWorldEdge = false,
-  } = {}) {
-    if (isNight || tod >= 0.56) {
-      this.ostHasSeenNight = true;
-    }
-    if (openScreen === "crafting" || openScreen === "furnace") {
-      return { id: "ost_06_hands_of_silverfire", crossfade: 3.0, urgent: false };
-    }
-    if (playerY < 24 && skyLight < 6) {
-      return { id: "ost_05_caverns_of_liquid_starlight", crossfade: 3.5, urgent: false };
-    }
-    if (isNight && (nearbyHostile || nearWorldEdge)) {
-      return { id: "ost_09_ripples_at_the_edge_of_sleep", crossfade: 2.4, urgent: true };
-    }
-    if (typeof tod === "number") {
-      if (tod >= 0.44 && tod < 0.58) {
-        return { id: "ost_07_turning_of_the_eight_moons", crossfade: 4.5, urgent: false };
-      }
-      if (tod >= 0.58) {
-        return { id: "ost_08_astral_midnight", crossfade: 5.0, urgent: false };
-      }
-      if (tod >= 0.0 && tod < 0.12 && (this.ostHasSeenNight || distToShrine < 22)) {
-        return { id: "ost_10_silver_dawn", crossfade: 4.0, urgent: false };
-      }
-    } else if (isNight) {
-      return { id: "ost_08_astral_midnight", crossfade: 4.5, urgent: false };
-    }
-
-    if (biome === "Starlight Canyon") {
-      return { id: "ost_04_starlight_canyon", crossfade: 4.0, urgent: false };
-    }
-    if (biome === "Silverpine Highlands") {
-      return { id: "ost_03_silverpine_highlands", crossfade: 4.0, urgent: false };
-    }
-    return { id: "ost_02_sunlit_moonmeadow", crossfade: 4.0, urgent: false };
-  }
-
-  setOstMode(mode) {
-    const next = mode === "album" ? "album" : "adaptive";
-    this.ostMode = next;
-    if (next === "adaptive") {
-      this.ostPreviewActive = false;
-    }
-    return this.ostMode;
-  }
-
-  selectOstTrack(idOrIndex, { preview = false } = {}) {
-    let track = null;
-    if (typeof idOrIndex === "number") {
-      const idx = Math.max(0, Math.min(this.ostAlbum.tracks.length - 1, idOrIndex));
-      track = this.ostAlbum.tracks[idx] || null;
-    } else if (typeof idOrIndex === "string") {
-      track = this.ostTrackMap.get(idOrIndex) || null;
-    }
-    if (!track) return null;
-
-    this.ostMode = "album";
-    this.ostCurrentTrackId = track.id;
-    this.ostDesiredTrackId = track.id;
-    this.ostPreviewActive = Boolean(preview);
-    this.unlock();
-
-    if (this._hasRenderedOst(track.id)) {
-      this._playOstTrackBuffer(track.id, 1.6);
-    } else {
-      // Clean fallback onto core day/night ElevenLabs bed while awaiting album render
-      const wantNight = track.fallback_bed === "night";
-      this.activeMusicBed = wantNight ? "night" : "day";
-      if (preview && !this.musicActive) {
-        this.musicActive = true;
-      }
-      this._ensureLoopingBeds();
-      this._syncMusicGains(0.8);
-    }
-    return track;
-  }
-
-  stepOstTrack(delta = 1, { preview = false } = {}) {
-    const list = this.ostAlbum.tracks;
-    if (!list || list.length === 0) return null;
-    const curIdx = Math.max(0, list.findIndex((t) => t.id === this.ostCurrentTrackId));
-    const nextIdx = (curIdx + delta + list.length) % list.length;
-    return this.selectOstTrack(nextIdx, { preview });
-  }
-
-  getOstInfo() {
-    const cur = this.ostTrackMap.get(this.ostCurrentTrackId) || this.ostAlbum.tracks[0] || null;
-    return {
-      title: this.ostAlbum.title,
-      subtitle: this.ostAlbum.subtitle,
-      trackCount: this.ostAlbum.tracks.length || 10,
-      renderedCount: this.ostManifestCues.size,
-      mode: this.ostMode,
-      usingAlbumAudio: this._usingAlbumAudio(),
-      currentTrackId: cur ? cur.id : this.ostCurrentTrackId,
-      currentTrackNumber: cur ? cur.track_number : 1,
-      currentTrackTitle: cur ? cur.title : "Sunlit Moonmeadow",
-      currentTrackSubtitle: cur ? cur.subtitle || "" : "",
-      currentKeyMode: cur ? cur.key_mode || "" : "",
-      currentChapter: cur ? cur.chapter || "" : "",
-      tracks: this.ostAlbum.tracks,
-    };
-  }
-
-  _installDebugHook() {
-    if (typeof window !== "undefined") {
-      window.__selunecraftAudioDebug = () => this.getDebugInfo();
-    }
-  }
-
-  preloadManifest() {
-    if (this.manifestPromise) return this.manifestPromise;
-    if (typeof fetch !== "function") {
-      return Promise.resolve(this.cueMeta.size);
-    }
-    this.manifestPromise = fetch(`${this.baseUrl}/manifest.json`)
-      .then((resp) => {
-        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-        return resp.json();
-      })
-      .then((doc) => {
-        this.manifestSchema = doc.schema || "selunecraft-audio-manifest/2";
-        const cuesObj = doc.cues || {};
-        const entries = Array.isArray(cuesObj) ? cuesObj : Object.values(cuesObj);
-        if (entries.length > 0) {
-          this.cueMeta.clear();
-          this.cueGains.clear();
-          for (const cue of entries) {
-            if (!cue || !cue.id) continue;
-            const bus = cueBusName(cue);
-            this.cueMeta.set(cue.id, cue);
-            this.cueGains.set(cue.id, lufsToTrimGain(cue.target_lufs, bus));
-          }
-        }
-        this.manifestLoaded = true;
-        if (this.ctx) {
-          this._decodeAllBuffers();
-        }
-        return this.cueMeta.size;
-      })
-      .catch(() => {
-        // Keep seeded cue metadata in offline / headless environments with zero errors
-        this.manifestLoaded = false;
-        return this.cueMeta.size;
-      });
-    return this.manifestPromise;
-  }
-
-  /**
-   * Lazily initializes the Web Audio graph. Safe to call both on user gesture
-   * and during automated mixer inspection.
-   */
   initGraph() {
     if (this.ctx || typeof window === "undefined") return Boolean(this.ctx);
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return false;
     try {
       this.ctx = new AudioCtx();
-      this._buildMixerGraph();
-      this._buildNoiseBuffers();
+      const now = this.ctx.currentTime, c = INIT.compressor;
+      this.buses = { music: this.ctx.createGain(), ambience: this.ctx.createGain(), sfx: this.ctx.createGain() };
+      this.underwaterFilter = this.ctx.createBiquadFilter();
+      this.underwaterFilter.type = "lowpass";
+      this.underwaterFilter.frequency.setValueAtTime(INIT.airCutoffHz, now);
+      this.underwaterFilter.Q.setValueAtTime(INIT.filterQ, now);
+      this.compressor = this.ctx.createDynamicsCompressor();
+      this.compressor.threshold.setValueAtTime(c.threshold, now);
+      this.compressor.knee.setValueAtTime(c.knee, now);
+      this.compressor.ratio.setValueAtTime(c.ratio, now);
+      this.compressor.attack.setValueAtTime(c.attack, now);
+      this.compressor.release.setValueAtTime(c.release, now);
+      this.masterGain = this.ctx.createGain();
+      for (const b of Object.values(this.buses)) b.connect(this.underwaterFilter);
+      this.underwaterFilter.connect(this.compressor);
+      this.compressor.connect(this.masterGain);
+      this.masterGain.connect(this.ctx.destination);
+      if (typeof this.ctx.createAnalyser === "function") {
+        const tap = (n) => { const an = this.ctx.createAnalyser(); an.fftSize = 512; n.connect(an); return an; };
+        this.analysers = { master: tap(this.masterGain), music: tap(this.buses.music), ambience: tap(this.buses.ambience), sfx: tap(this.buses.sfx) };
+        this._meterBuf = new Float32Array(512);
+      }
+      this._applyBusTargets(mc_audio_set_volumes(-1, -1, -1, -1, 0.01));
+      const len = Math.floor(this.ctx.sampleRate * 2.5), nbuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate), ch = nbuf.getChannelData(0);
+      let b0 = 0, b1 = 0, b2 = 0;
+      for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; b0 = 0.997 * b0 + w * 0.029; b1 = 0.985 * b1 + w * 0.032; b2 = 0.950 * b2 + w * 0.048; ch[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2 + w * 0.02) * 0.8)); }
+      this.longNoiseBuffer = nbuf;
       this._decodeAllBuffers();
       return true;
-    } catch {
-      this.ctx = null;
-      return false;
-    }
+    } catch { this.ctx = null; return false; }
   }
 
-  startPlaying(tod = 0.25) {
-    this.musicActive = true;
-    this.ostPreviewActive = false;
-    this.activeMusicBed = typeof tod === "number" && tod >= 0.5 ? "night" : "day";
-    this.unlock();
-    if (this.ctx && this.ctx.state === "running") {
-      this._ensureLoopingBeds();
-      if (this._usingAlbumAudio()) {
-        this._playOstTrackBuffer(this.ostCurrentTrackId, 1.0);
-        if (!this.ostActiveNode) {
-          this._syncMusicGains(0.35);
-        }
-      } else {
-        this._syncMusicGains(0.35);
-      }
-    }
+  _applyBusTargets(t) {
+    if (!this.ctx || !this.masterGain || !t) return;
+    const now = this.ctx.currentTime, o = t.length === 6 ? 1 : 0, tau = t[o + 4];
+    this.masterGain.gain.setTargetAtTime(t[o], now, tau);
+    this.buses.music?.gain.setTargetAtTime(t[o + 1], now, tau);
+    this.buses.ambience?.gain.setTargetAtTime(t[o + 2], now, tau);
+    this.buses.sfx?.gain.setTargetAtTime(t[o + 3], now, tau);
   }
 
-  unlock() {
-    if (typeof window === "undefined") return;
-    if (!this.ctx) {
-      this.initGraph();
-    }
-    if (!this.ctx) return;
-
-    const onRunning = () => {
-      this._applyBusVolumes(0.02);
-      if (this.buffers.size > 0) {
-        this._ensureLoopingBeds();
-        if (!this.ostActiveNode) {
-          this._syncMusicGains(0.35);
-        }
-      } else if (!this.decodePromise) {
-        this._decodeAllBuffers();
-      }
-      if (this._usingAlbumAudio() && (this.musicActive || this.ostPreviewActive)) {
-        this._playOstTrackBuffer(this.ostCurrentTrackId, 1.2);
-      }
-    };
-
-    if (this.ctx.state === "suspended") {
-      this.ctx.resume().then(onRunning).catch(() => {});
-    } else if (this.ctx.state === "running") {
-      onRunning();
-    }
-  }
-
-  _buildMixerGraph() {
-    if (!this.ctx) return;
-    const now = this.ctx.currentTime;
-
-    // 3 buses: music, ambience, sfx
-    this.buses.music = this.ctx.createGain();
-    this.buses.ambience = this.ctx.createGain();
-    this.buses.sfx = this.ctx.createGain();
-
-    // Underwater low-pass BiquadFilter (800 Hz when submerged, 22000 Hz in air)
-    this.underwaterFilter = this.ctx.createBiquadFilter();
-    this.underwaterFilter.type = "lowpass";
-    this.underwaterFilter.frequency.setValueAtTime(
-      this.eyeUnderwater ? UNDERWATER_CUTOFF_HZ : AIR_CUTOFF_HZ,
-      now
-    );
-    this.underwaterFilter.Q.setValueAtTime(0.75, now);
-
-    // Master DynamicsCompressor (transparent soft-limiter protecting boosted buses)
-    this.compressor = this.ctx.createDynamicsCompressor();
-    this.compressor.threshold.setValueAtTime(-6, now);
-    this.compressor.knee.setValueAtTime(12, now);
-    this.compressor.ratio.setValueAtTime(6, now);
-    this.compressor.attack.setValueAtTime(0.003, now);
-    this.compressor.release.setValueAtTime(0.15, now);
-
-    // Master Gain -> Destination (+ passive AnalyserNode taps for live loudness telemetry)
-    this.masterGain = this.ctx.createGain();
-
-    // Wire graph: [music, ambience, sfx] -> underwaterFilter -> compressor -> masterGain -> destination
-    this.buses.music.connect(this.underwaterFilter);
-    this.buses.ambience.connect(this.underwaterFilter);
-    this.buses.sfx.connect(this.underwaterFilter);
-    this.underwaterFilter.connect(this.compressor);
-    this.compressor.connect(this.masterGain);
-    this.masterGain.connect(this.ctx.destination);
-
-    // Passive side-chain AnalyserNodes (do not alter audio path)
-    if (typeof this.ctx.createAnalyser === "function") {
-      const makeTap = (srcNode) => {
-        const an = this.ctx.createAnalyser();
-        an.fftSize = 512;
-        srcNode.connect(an);
-        return an;
-      };
-      this.analysers.master = makeTap(this.masterGain);
-      this.analysers.music = makeTap(this.buses.music);
-      this.analysers.ambience = makeTap(this.buses.ambience);
-      this.analysers.sfx = makeTap(this.buses.sfx);
-      this._meterBuf = new Float32Array(512);
-    }
-
-    this._applyBusVolumes(0.01);
-  }
-
-  _readAnalyserRms(an) {
-    if (!an || !this._meterBuf || typeof an.getFloatTimeDomainData !== "function") return 0;
-    try {
-      an.getFloatTimeDomainData(this._meterBuf);
-      let sumSq = 0;
-      for (let i = 0; i < this._meterBuf.length; i++) {
-        const s = this._meterBuf[i];
-        sumSq += s * s;
-      }
-      return Math.sqrt(sumSq / this._meterBuf.length);
-    } catch {
-      return 0;
-    }
-  }
-
-  _applyBusVolumes(tau = 0.04) {
-    if (!this.ctx || !this.masterGain) return;
-    const now = this.ctx.currentTime;
-    const masterVal = this.muted ? 0.0 : clamp01(this.volumes.master);
-    this.masterGain.gain.setTargetAtTime(masterVal, now, tau);
-    if (this.buses.music) {
-      this.buses.music.gain.setTargetAtTime(BUS_BASE_GAINS.music * clamp01(this.volumes.music), now, tau);
-    }
-    if (this.buses.ambience) {
-      this.buses.ambience.gain.setTargetAtTime(BUS_BASE_GAINS.ambience * clamp01(this.volumes.ambience), now, tau);
-    }
-    if (this.buses.sfx) {
-      this.buses.sfx.gain.setTargetAtTime(BUS_BASE_GAINS.sfx * clamp01(this.volumes.sfx), now, tau);
-    }
-  }
-
-  setVolumes(partial = {}) {
-    if (partial.master !== undefined) this.volumes.master = clamp01(Number(partial.master));
-    if (partial.music !== undefined) this.volumes.music = clamp01(Number(partial.music));
-    if (partial.ambience !== undefined) this.volumes.ambience = clamp01(Number(partial.ambience));
-    if (partial.sfx !== undefined) this.volumes.sfx = clamp01(Number(partial.sfx));
-    this._applyBusVolumes(0.04);
-  }
-
-  getVolumes() {
-    return { ...this.volumes };
-  }
-
-  toggleMute() {
-    this.muted = !this.muted;
-    this._applyBusVolumes(0.04);
-    return this.muted;
-  }
-
-  setUnderwater(isEyeUnderwater) {
-    const next = Boolean(isEyeUnderwater);
-    if (next === this.eyeUnderwater) return;
-    this.eyeUnderwater = next;
-    if (this.ctx && this.underwaterFilter) {
-      this.underwaterFilter.frequency.setTargetAtTime(
-        next ? UNDERWATER_CUTOFF_HZ : AIR_CUTOFF_HZ,
-        this.ctx.currentTime,
-        0.08
-      );
-    }
-  }
+  setVolumes(p = {}) { this._applyBusTargets(mc_audio_set_volumes(p.master ?? -1, p.music ?? -1, p.ambience ?? -1, p.sfx ?? -1, 0.04)); }
+  getVolumes() { return this._info().volumes; }
+  toggleMute() { const t = mc_audio_toggle_mute(); this._applyBusTargets(t); return t[0] > 0.5; }
+  setUnderwater(sub) { if (this.ctx && this.underwaterFilter) this.underwaterFilter.frequency.setTargetAtTime(sub ? INIT.underwaterCutoffHz : INIT.airCutoffHz, this.ctx.currentTime, 0.08); }
 
   updateListener(x, eyeY, z, yaw, pitch) {
-    if (!this.ctx || !this.ctx.listener) return;
-    const listener = this.ctx.listener;
-    const now = this.ctx.currentTime;
-    const cp = Math.cos(pitch);
-    const fx = Math.sin(yaw) * cp;
-    const fy = Math.sin(pitch);
-    const fz = Math.cos(yaw) * cp;
-
-    if (listener.positionX) {
-      setParamSafe(listener.positionX, x, now);
-      setParamSafe(listener.positionY, eyeY, now);
-      setParamSafe(listener.positionZ, z, now);
-      setParamSafe(listener.forwardX, fx, now);
-      setParamSafe(listener.forwardY, fy, now);
-      setParamSafe(listener.forwardZ, fz, now);
-      setParamSafe(listener.upX, 0, now);
-      setParamSafe(listener.upY, 1, now);
-      setParamSafe(listener.upZ, 0, now);
-    } else if (typeof listener.setPosition === "function") {
-      try {
-        listener.setPosition(x, eyeY, z);
-        if (typeof listener.setOrientation === "function") {
-          listener.setOrientation(fx, fy, fz, 0, 1, 0);
-        }
-      } catch {}
+    if (!this.ctx?.listener) return;
+    const p = mc_audio_listener_pose(x, eyeY, z, yaw, pitch), l = this.ctx.listener, now = this.ctx.currentTime;
+    if (l.positionX) {
+      setP(l.positionX, p[0], now); setP(l.positionY, p[1], now); setP(l.positionZ, p[2], now);
+      setP(l.forwardX, p[3], now); setP(l.forwardY, p[4], now); setP(l.forwardZ, p[5], now);
+      setP(l.upX, p[6], now); setP(l.upY, p[7], now); setP(l.upZ, p[8], now);
+    } else if (typeof l.setPosition === "function") {
+      try { l.setPosition(p[0], p[1], p[2]); l.setOrientation?.(p[3], p[4], p[5], p[6], p[7], p[8]); } catch {}
     }
   }
 
-  _createHrtfPanner(x, y, z, refDistance = 4.5, maxDistance = 48.0) {
-    if (!this.ctx) return null;
-    const panner = this.ctx.createPanner();
-    panner.panningModel = "HRTF";
-    panner.distanceModel = "inverse";
-    panner.refDistance = refDistance;
-    panner.maxDistance = maxDistance;
-    panner.rolloffFactor = 0.85;
-    panner.coneInnerAngle = 360;
-    panner.coneOuterAngle = 360;
-    const now = this.ctx.currentTime;
-    if (panner.positionX) {
-      setParamSafe(panner.positionX, x, now);
-      setParamSafe(panner.positionY, y, now);
-      setParamSafe(panner.positionZ, z, now);
-    } else if (typeof panner.setPosition === "function") {
-      panner.setPosition(x, y, z);
-    }
-    return panner;
+  _createPanner(cfg) {
+    const pan = this.ctx.createPanner(), now = this.ctx.currentTime;
+    pan.panningModel = "HRTF"; pan.distanceModel = "inverse";
+    pan.refDistance = cfg.refDistance ?? 4.5; pan.maxDistance = cfg.maxDistance ?? 48.0;
+    pan.rolloffFactor = cfg.rolloffFactor ?? 0.85; pan.coneInnerAngle = pan.coneOuterAngle = 360;
+    if (pan.positionX) { setP(pan.positionX, cfg.x, now); setP(pan.positionY, cfg.y, now); setP(pan.positionZ, cfg.z, now); }
+    else pan.setPosition?.(cfg.x, cfg.y, cfg.z);
+    return pan;
   }
 
   _decodeAllBuffers() {
-    if (!this.ctx || typeof fetch !== "function") return Promise.resolve(0);
-    if (this.decodePromise) return this.decodePromise;
-
+    if (!this.ctx || typeof fetch !== "function" || this.decodePromise) return this.decodePromise || Promise.resolve(0);
     const tasks = [];
     for (const [id, cue] of this.cueMeta.entries()) {
       if (this.buffers.has(id) || this.failedDecodeIds.has(id)) continue;
-      const url = `${this.baseUrl}/${cue.filename}`;
-      const p = fetch(url)
-        .then((resp) => {
-          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-          return resp.arrayBuffer();
-        })
-        .then((arrBuf) => {
-          this.rawAudioBytes.set(id, arrBuf.byteLength);
-          if (!this.ctx) return null;
-          return this.ctx.decodeAudioData(arrBuf.slice(0));
-        })
-        .then((audioBuf) => {
-          if (audioBuf) {
-            this.buffers.set(id, audioBuf);
-          }
-        })
-        .catch(() => {
-          this.failedDecodeIds.add(id);
-        });
-      tasks.push(p);
+      tasks.push(
+        fetch(`${this.baseUrl}/${cue.filename}`).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.arrayBuffer(); })
+          .then((ab) => (this.ctx ? this.ctx.decodeAudioData(ab.slice(0)) : null))
+          .then((buf) => { if (buf) this.buffers.set(id, buf); }).catch(() => { this.failedDecodeIds.add(id); })
+      );
     }
-
     this.decodePromise = Promise.all(tasks).then(() => {
       this._ensureLoopingBeds();
-      this._syncMusicGains(0.4);
+      this._applyMusicCmd(JSON.parse(mc_audio_ost_cmd("sync_music", "", Math.round((this.ctx?.currentTime || 0) * 1000), false, 0.4)));
       return this.buffers.size;
     });
     return this.decodePromise;
   }
 
-  _syncMusicGains(fadeSec = 0.45) {
-    if (!this.ctx || !this.musicStarted) return;
-    const now = this.ctx.currentTime;
-    // Never interrupt an active 4-second dusk/dawn crossfade while playing
-    if (this.musicActive && now < this.musicCrossfadingUntil) return;
-    const dayTarget = this.musicActive && this.activeMusicBed === "day" && this.musicNodes.day
-      ? this.musicNodes.day.trim
-      : 0.0;
-    const nightTarget = this.musicActive && this.activeMusicBed === "night" && this.musicNodes.night
-      ? this.musicNodes.night.trim
-      : 0.0;
-    const tau = Math.max(0.05, fadeSec * 0.35);
-    if (this.musicNodes.day) {
-      const g = this.musicNodes.day.gain.gain;
-      g.cancelScheduledValues(now);
-      g.setTargetAtTime(dayTarget, now, tau);
-    }
-    if (this.musicNodes.night) {
-      const g = this.musicNodes.night.gain.gain;
-      g.cancelScheduledValues(now);
-      g.setTargetAtTime(nightTarget, now, tau);
-    }
+  _startLoop(buf, dest, initGain, panCfg = null) {
+    const now = this.ctx.currentTime, src = this.ctx.createBufferSource(), gain = this.ctx.createGain();
+    src.buffer = buf; src.loop = true; gain.gain.setValueAtTime(initGain, now);
+    if (panCfg) { const pan = this._createPanner(panCfg); src.connect(pan); pan.connect(gain); } else src.connect(gain);
+    gain.connect(dest); src.start(now);
+    return { src, gain };
   }
 
   _ensureLoopingBeds() {
     if (!this.ctx || !this.buses.music || !this.buses.ambience) return;
-    this._ensureMusicBeds();
-    this._ensureAmbienceBeds();
+    const info = this._info();
+    if (!info.musicStarted) {
+      for (const [k, id, isN] of [["day", "music_day_meadow", false], ["night", "music_astral_midnight", true]]) {
+        const buf = this.buffers.get(id);
+        if (!buf) continue;
+        const trim = this.cueGains.get(id) ?? 1.0;
+        this.musicNodes[k] = { ...this._startLoop(buf, this.buses.music, info.musicActive && (info.activeMusicBed === "night") === isN ? trim : 0.0), trim };
+      }
+      if (this.musicNodes.day || this.musicNodes.night) mc_audio_ost_cmd("mark_music_started", "", 0, true, 0);
+    }
+    if (!info.ambienceStarted) {
+      const sp = INIT.shrinePos;
+      for (const [k, id, pan] of [["wind", "amb_wind_meadow", null], ["cave", "amb_cave_depths", null], ["shrine", "amb_shrine_hum", { x: sp[0], y: sp[1], z: sp[2], refDistance: 3.5, maxDistance: 28.0 }]]) {
+        const buf = this.buffers.get(id);
+        if (buf) this.ambienceNodes[k] = this._startLoop(buf, this.buses.ambience, 0.0, pan);
+      }
+      if (this.ambienceNodes.wind || this.ambienceNodes.cave || this.ambienceNodes.shrine) {
+        mc_audio_ost_cmd("mark_ambience_started", "", 0, true, 0);
+      } else if (!this.proceduralAmbStarted && this.longNoiseBuffer) {
+        this.proceduralAmbStarted = true;
+        const now = this.ctx.currentTime, ws = this.ctx.createBufferSource(), wf = this.ctx.createBiquadFilter(), osc = this.ctx.createOscillator();
+        ws.buffer = this.longNoiseBuffer; ws.loop = true; wf.type = "bandpass"; wf.frequency.setValueAtTime(320, now);
+        this.procWindGain = this.ctx.createGain(); this.procWindGain.gain.setValueAtTime(0, now);
+        ws.connect(wf); wf.connect(this.procWindGain); this.procWindGain.connect(this.buses.ambience); ws.start(now);
+        osc.type = "sine"; osc.frequency.setValueAtTime(196, now);
+        this.procShrineGain = this.ctx.createGain(); this.procShrineGain.gain.setValueAtTime(0, now);
+        osc.connect(this.procShrineGain); this.procShrineGain.connect(this.buses.ambience); osc.start(now);
+      }
+    }
   }
 
-  _ensureMusicBeds() {
-    if (this.musicStarted || !this.ctx || !this.buses.music) return;
-    const dayBuf = this.buffers.get("music_day_meadow");
-    const nightBuf = this.buffers.get("music_astral_midnight");
-    if (!dayBuf && !nightBuf) return;
-
+  _applyMusicCmd(cmd) {
+    if (!this.ctx || !cmd?.changed || cmd.ramp === "hold") return;
     const now = this.ctx.currentTime;
-    const dayTrim = this.cueGains.get("music_day_meadow") ?? 1.0;
-    const nightTrim = this.cueGains.get("music_astral_midnight") ?? 1.0;
-    const startNight = this.activeMusicBed === "night";
-
-    if (dayBuf) {
-      const src = this.ctx.createBufferSource();
-      src.buffer = dayBuf;
-      src.loop = true;
-      const gain = this.ctx.createGain();
-      gain.gain.setValueAtTime(this.musicActive && !startNight ? dayTrim : 0.0, now);
-      src.connect(gain);
-      gain.connect(this.buses.music);
-      src.start(now);
-      this.musicNodes.day = { src, gain, trim: dayTrim };
-    }
-
-    if (nightBuf) {
-      const src = this.ctx.createBufferSource();
-      src.buffer = nightBuf;
-      src.loop = true;
-      const gain = this.ctx.createGain();
-      gain.gain.setValueAtTime(this.musicActive && startNight ? nightTrim : 0.0, now);
-      src.connect(gain);
-      gain.connect(this.buses.music);
-      src.start(now);
-      this.musicNodes.night = { src, gain, trim: nightTrim };
-    }
-
-    this.musicStarted = Boolean(this.musicNodes.day || this.musicNodes.night);
-  }
-
-  _ensureAmbienceBeds() {
-    if (this.ambienceStarted || !this.ctx || !this.buses.ambience) return;
-    const windBuf = this.buffers.get("amb_wind_meadow");
-    const caveBuf = this.buffers.get("amb_cave_depths");
-    const shrineBuf = this.buffers.get("amb_shrine_hum");
-    if (!windBuf && !caveBuf && !shrineBuf) {
-      this._startProceduralAmbientFallback();
-      return;
-    }
-
-    const now = this.ctx.currentTime;
-
-    if (windBuf) {
-      const src = this.ctx.createBufferSource();
-      src.buffer = windBuf;
-      src.loop = true;
-      const gain = this.ctx.createGain();
-      gain.gain.setValueAtTime(0.0, now);
-      src.connect(gain);
-      gain.connect(this.buses.ambience);
-      src.start(now);
-      this.ambienceNodes.wind = { src, gain, trim: this.cueGains.get("amb_wind_meadow") ?? 1.0 };
-    }
-
-    if (caveBuf) {
-      const src = this.ctx.createBufferSource();
-      src.buffer = caveBuf;
-      src.loop = true;
-      const gain = this.ctx.createGain();
-      gain.gain.setValueAtTime(0.0, now);
-      src.connect(gain);
-      gain.connect(this.buses.ambience);
-      src.start(now);
-      this.ambienceNodes.cave = { src, gain, trim: this.cueGains.get("amb_cave_depths") ?? 1.0 };
-    }
-
-    if (shrineBuf) {
-      const src = this.ctx.createBufferSource();
-      src.buffer = shrineBuf;
-      src.loop = true;
-      const panner = this._createHrtfPanner(SHRINE_POS[0], SHRINE_POS[1], SHRINE_POS[2], 3.5, 28.0);
-      const gain = this.ctx.createGain();
-      gain.gain.setValueAtTime(0.0, now);
-      src.connect(panner);
-      panner.connect(gain);
-      gain.connect(this.buses.ambience);
-      src.start(now);
-      this.ambienceNodes.shrine = { src, gain, panner, trim: this.cueGains.get("amb_shrine_hum") ?? 1.0 };
-    }
-
-    this.ambienceStarted = true;
-  }
-
-  /**
-   * 4-second linearRampToValueAtTime crossfade between music_day_meadow
-   * and music_astral_midnight at dusk and dawn (SC2-015).
-   */
-  updateMusic(tod, active = true) {
-    const isNight = typeof tod === "number" ? tod >= 0.5 : false;
-    const desiredBed = isNight ? "night" : "day";
-    const wasActive = this.musicActive;
-    this.musicActive = Boolean(active);
-
-    if (!this.ctx || !this.musicStarted) {
-      this.activeMusicBed = desiredBed;
-      return;
-    }
-
-    const now = this.ctx.currentTime;
-    if (!this.musicActive) {
-      this.musicCrossfadingUntil = 0;
-      if (this.musicNodes.day) {
-        const g = this.musicNodes.day.gain.gain;
-        g.cancelScheduledValues(now);
-        g.setTargetAtTime(0.0, now, 0.25);
-      }
-      if (this.musicNodes.night) {
-        const g = this.musicNodes.night.gain.gain;
-        g.cancelScheduledValues(now);
-        g.setTargetAtTime(0.0, now, 0.25);
-      }
-      return;
-    }
-
-    // Transitioning from title/pause (inactive) -> active world:
-    // immediately restore the active bed instead of staying muted at 0.0!
-    if (!wasActive) {
-      this.activeMusicBed = desiredBed;
-      this.musicCrossfadingUntil = 0;
-      this._syncMusicGains(0.6);
-      return;
-    }
-
-    if (desiredBed !== this.activeMusicBed) {
-      this.activeMusicBed = desiredBed;
-      this.lastMusicCrossfadeAt = now;
-      this.musicCrossfadingUntil = now + MUSIC_CROSSFADE_SEC;
-      const toDay = desiredBed === "day";
-      if (this.musicNodes.day) {
-        const g = this.musicNodes.day.gain.gain;
-        const cur = g.value;
-        g.cancelScheduledValues(now);
-        g.setValueAtTime(cur, now);
-        g.linearRampToValueAtTime(toDay ? this.musicNodes.day.trim : 0.0, now + MUSIC_CROSSFADE_SEC);
-      }
-      if (this.musicNodes.night) {
-        const g = this.musicNodes.night.gain.gain;
-        const cur = g.value;
-        g.cancelScheduledValues(now);
-        g.setValueAtTime(cur, now);
-        g.linearRampToValueAtTime(toDay ? 0.0 : this.musicNodes.night.trim, now + MUSIC_CROSSFADE_SEC);
-      }
-    } else if (now >= this.musicCrossfadingUntil) {
-      // Self-heal if audio context resumed after title screen left gain at 0
-      const activeNode = desiredBed === "day" ? this.musicNodes.day : this.musicNodes.night;
-      if (activeNode && activeNode.gain.gain.value < activeNode.trim * 0.5) {
-        this._syncMusicGains(0.45);
-      }
+    for (const [node, target] of [[this.musicNodes.day, cmd.dayTarget], [this.musicNodes.night, cmd.nightTarget]]) {
+      if (!node) continue;
+      const g = node.gain.gain;
+      g.cancelScheduledValues(now);
+      if (cmd.ramp === "linear") { g.setValueAtTime(g.value, now); g.linearRampToValueAtTime(target, now + Math.max(0.05, cmd.rampParam)); }
+      else g.setTargetAtTime(target, now, Math.max(0.05, cmd.rampParam));
     }
   }
 
-  updateAmbient({
-    distToShrine = 30,
-    isNight = false,
-    tod = null,
-    eyeInWater = false,
-    playerY = 20,
-    skyLight = 15,
-    biome = "Moonmeadow",
-    openScreen = "",
-    nearbyHostile = false,
-    nearWorldEdge = false,
-    moonbitOstTrack = null,
-    active = true,
-  } = {}) {
-    this.setUnderwater(eyeInWater);
-    if (active) {
-      this.ostPreviewActive = false;
-    }
-
-    // Determine adaptive 10-track OST chapter with hysteresis (preferring compiled MoonBit ostTrack)
-    const nowWall = typeof performance !== "undefined" ? performance.now() : Date.now();
-    if (this.ostMode === "adaptive") {
-      const choice =
-        moonbitOstTrack && this.ostTrackMap.has(moonbitOstTrack)
-          ? {
-              id: moonbitOstTrack,
-              crossfade: moonbitOstTrack === "ost_09_ripples_at_the_edge_of_sleep" ? 2.4 : 4.0,
-              urgent: moonbitOstTrack === "ost_09_ripples_at_the_edge_of_sleep",
-            }
-          : this._selectAdaptiveOstTrack({
-              distToShrine,
-              isNight,
-              tod: typeof tod === "number" ? tod : isNight ? 0.75 : 0.25,
-              playerY,
-              skyLight,
-              biome,
-              openScreen,
-              nearbyHostile,
-              nearWorldEdge,
-            });
-      if (choice.id !== this.ostCurrentTrackId) {
-        const cooldownMs = choice.urgent ? 1200 : 3000;
-        if (this.ostSwitchPendingId !== choice.id) {
-          this.ostSwitchPendingId = choice.id;
-          this.ostSwitchPendingSince = nowWall;
-        } else if (nowWall - this.ostSwitchPendingSince >= cooldownMs || this.ostLastSwitchAt === 0) {
-          this.ostCurrentTrackId = choice.id;
-          this.ostDesiredTrackId = choice.id;
-          this.ostLastSwitchAt = nowWall;
-          this.ostSwitchPendingId = null;
-          if (this._hasRenderedOst(choice.id) && active) {
-            this._playOstTrackBuffer(choice.id, choice.crossfade);
-          }
-        }
-      } else {
-        this.ostSwitchPendingId = null;
-      }
-    }
-
-    const useAlbum = this._usingAlbumAudio();
-    if (useAlbum) {
-      this.musicActive = Boolean(active);
-      if (this.ctx) {
-        if (active || this.ostPreviewActive) {
-          this._playOstTrackBuffer(this.ostCurrentTrackId, 2.0);
-          // Zero-silence bridge: keep the decoded core bed playing until the OST track buffer finishes decoding
-          if (!this.ostActiveNode) {
-            const bridgeTod = typeof tod === "number" ? tod : isNight ? 0.75 : 0.25;
-            this.updateMusic(bridgeTod, true);
-          }
-        } else {
-          this._fadeOutLegacyBeds(0.6);
-          if (this.ostActiveNode) {
-            const g = this.ostActiveNode.gain.gain;
-            g.cancelScheduledValues(this.ctx.currentTime);
-            g.setTargetAtTime(0.0, this.ctx.currentTime, 0.25);
-          }
-        }
-      }
-    } else if (!active && this.ostPreviewActive) {
-      // Allow manual album preview on pause/title overlay via fallback bed
-      const curMeta = this.ostTrackMap.get(this.ostCurrentTrackId);
-      const previewTod = curMeta && curMeta.fallback_bed === "night" ? 0.75 : 0.25;
-      this.updateMusic(previewTod, true);
-    } else if (typeof tod === "number") {
-      this.updateMusic(tod, active);
-    } else {
-      this.updateMusic(isNight ? 0.75 : 0.25, active);
-    }
-
+  _fadeLegacyBeds(fadeSec = 1.8) {
     if (!this.ctx) return;
-    const now = this.ctx.currentTime;
-
-    if (this.ambienceStarted) {
-      const inCave = playerY < 24 && skyLight < 6;
-      const windTarget = !active || this.muted ? 0.0 : inCave ? 0.08 : eyeInWater ? 0.22 : isNight ? 0.55 : 0.85;
-      const caveTarget = !active || this.muted ? 0.0 : inCave ? 0.90 : playerY < 16 ? 0.35 : 0.0;
-      const shrineProx = Math.max(0, 1 - distToShrine / 24);
-      const shrineTarget = !active || this.muted ? 0.0 : shrineProx * (isNight ? 1.0 : 0.72);
-
-      if (this.ambienceNodes.wind) {
-        this.ambienceNodes.wind.gain.gain.setTargetAtTime(windTarget * this.ambienceNodes.wind.trim, now, 0.35);
-      }
-      if (this.ambienceNodes.cave) {
-        this.ambienceNodes.cave.gain.gain.setTargetAtTime(caveTarget * this.ambienceNodes.cave.trim, now, 0.35);
-      }
-      if (this.ambienceNodes.shrine) {
-        this.ambienceNodes.shrine.gain.gain.setTargetAtTime(shrineTarget * this.ambienceNodes.shrine.trim, now, 0.25);
-      }
-    } else if (this.proceduralAmbStarted && this.procWindGain && this.procShrineGain) {
-      const wGain = !active || this.muted ? 0.0 : eyeInWater ? 0.04 : 0.024;
-      const sProx = Math.max(0, 1 - distToShrine / 24);
-      const sGain = !active || this.muted ? 0.0 : sProx * sProx * (isNight ? 0.022 : 0.012);
-      this.procWindGain.gain.setTargetAtTime(wGain, now, 0.25);
-      this.procShrineGain.gain.setTargetAtTime(sGain, now, 0.25);
+    const now = this.ctx.currentTime, tau = Math.max(0.08, fadeSec * 0.35);
+    for (const n of [this.musicNodes.day, this.musicNodes.night]) {
+      if (n) { n.gain.gain.cancelScheduledValues(now); n.gain.gain.setTargetAtTime(0, now, tau); }
     }
   }
 
-  /**
-   * Play any of the 23 named cues from manifest.json through the 3-bus graph,
-   * using HRTF spatial PannerNode when cue.spatial is true.
-   */
-  playCue(cueId, opts = {}) {
-    if (this.muted) return false;
-    if (!this.ctx) {
-      // Do not fail silently without tracking; attempt lazy init
-      if (!this.initGraph()) return false;
+  _disconnectOstNode(node) {
+    if (!node) return;
+    try { node.src?.disconnect(); } catch {}
+    try { node.gain?.disconnect(); } catch {}
+  }
+
+  _getCachedOstBuffer(trackId) {
+    if (!this.ostBuffers.has(trackId)) return null;
+    const buf = this.ostBuffers.get(trackId);
+    this.ostBuffers.delete(trackId);
+    this.ostBuffers.set(trackId, buf);
+    return buf;
+  }
+
+  _cacheOstBuffer(trackId, buf) {
+    if (!buf) return;
+    this.ostBuffers.delete(trackId);
+    this.ostBuffers.set(trackId, buf);
+    while (this.ostBuffers.size > this.ostBufferLruMax) {
+      let evicted = false;
+      for (const k of this.ostBuffers.keys()) {
+        if (k !== trackId && k !== this.ostActiveNode?.id && k !== this.ostPendingTrackId) {
+          this.ostBuffers.delete(k);
+          evicted = true;
+          break;
+        }
+      }
+      if (!evicted) break;
     }
-    if (!this.ctx) return false;
-    if (this.ctx.state === "suspended") {
-      this.ctx.resume().catch(() => {});
+  }
+
+  _playOstTrack(trackId, crossfadeSec, trimGain, looping, fadeLegacySec) {
+    if (!this.ctx || !this.buses.music || !this.ostManifestCues.has(trackId)) return;
+    const initInfo = this._info();
+    const effectiveLoop = initInfo.mode === "album" ? false : Boolean(looping);
+    if (this.ostActiveNode?.id === trackId) {
+      this.ostRequestSeq++;
+      this.ostPendingTrackId = null;
+      this.ostPendingParams = null;
+      this.ostActiveNode.src.loop = effectiveLoop;
+      const now = this.ctx.currentTime;
+      this.ostActiveNode.gain.gain.cancelScheduledValues(now);
+      this.ostActiveNode.gain.gain.setTargetAtTime(this.ostActiveNode.trim, now, 0.25);
+      return;
     }
+    if (this.ostPendingTrackId === trackId) {
+      this.ostPendingParams = { crossfadeSec, trimGain, looping: effectiveLoop, fadeLegacySec };
+      return;
+    }
+    const seq = ++this.ostRequestSeq;
+    this.ostPendingTrackId = trackId;
+    this.ostPendingParams = { crossfadeSec, trimGain, looping: effectiveLoop, fadeLegacySec };
+    const start = (buf) => {
+      if (seq !== this.ostRequestSeq) return;
+      const params = this.ostPendingParams || { crossfadeSec, trimGain, looping: effectiveLoop, fadeLegacySec };
+      this.ostPendingTrackId = null;
+      this.ostPendingParams = null;
+      if (!buf || !this.ctx || this.ctx.state !== "running" || !this.buses.music) return;
+      const live = this._info();
+      if (live.currentTrackId !== trackId) return;
+      if (!live.musicActive && live.mode !== "album") return;
+      const finalLoop = Boolean(live.shouldLoop);
+      if (this.ostActiveNode?.id === trackId) {
+        this.ostActiveNode.src.loop = finalLoop;
+        return;
+      }
+      const now = this.ctx.currentTime;
+      if (this.ostActiveNode) {
+        const p = this.ostActiveNode, dur = Math.max(0.08, params.crossfadeSec);
+        this.ostActiveNode = null;
+        p.src.onended = () => this._disconnectOstNode(p);
+        try { p.gain.gain.cancelScheduledValues(now); p.gain.gain.setValueAtTime(p.gain.gain.value, now); p.gain.gain.linearRampToValueAtTime(0.0001, now + dur); p.src.stop(now + dur + 0.08); } catch { this._disconnectOstNode(p); }
+      }
+      this._fadeLegacyBeds(params.fadeLegacySec);
+      const src = this.ctx.createBufferSource(), gain = this.ctx.createGain();
+      src.buffer = buf; src.loop = finalLoop;
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(params.trimGain, now + Math.max(0.35, params.crossfadeSec));
+      src.connect(gain); gain.connect(this.buses.music);
+      src.onended = () => {
+        this._disconnectOstNode({ src, gain });
+        if (this.ostActiveNode?.src === src) {
+          this.ostActiveNode = null;
+          mc_audio_ost_cmd("mark_stopped", "", 0, false, 0);
+          this._applyOstAction(JSON.parse(mc_audio_ost_cmd("on_ended", "", 0, false, 0)).action);
+        }
+      };
+      src.start(now);
+      this.ostActiveNode = { id: trackId, src, gain, trim: params.trimGain };
+      mc_audio_ost_cmd("mark_started", trackId, 0, false, 0);
+    };
+    const cached = this._getCachedOstBuffer(trackId);
+    if (cached) { start(cached); return; }
+    if (!this.ostLoadPromises.has(trackId)) {
+      const meta = this.ostManifestCues.get(trackId);
+      this.ostLoadPromises.set(trackId, fetch(`${this.baseUrl}/ost/${meta.filename}`)
+        .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.arrayBuffer(); })
+        .then((ab) => (this.ctx ? this.ctx.decodeAudioData(ab.slice(0)) : null))
+        .then((b) => { this.ostLoadPromises.delete(trackId); if (b) this._cacheOstBuffer(trackId, b); return b; })
+        .catch(() => { this.ostLoadPromises.delete(trackId); return null; }));
+    }
+    this.ostLoadPromises.get(trackId).then(start);
+  }
 
-    const cue = this.cueMeta.get(cueId) || { id: cueId, category: "sfx", kind: "sfx", spatial: false, target_lufs: -16.0 };
-    const busName = cueBusName(cue);
-    const busNode = this.buses[busName] || this.buses.sfx;
-    if (!busNode) return false;
+  _applyOstAction(act) {
+    if (!act || act.kind === "none") return;
+    if (act.kind === "play") this._playOstTrack(act.trackId, act.crossfadeSec, act.trimGain, act.looping, act.fadeLegacySec);
+    else if (act.kind === "fade_out") {
+      this.ostRequestSeq++;
+      this.ostPendingTrackId = null;
+      this.ostPendingParams = null;
+      this._fadeLegacyBeds(act.fadeLegacySec);
+      if (this.ctx && this.ostActiveNode) {
+        this.ostActiveNode.gain.gain.cancelScheduledValues(this.ctx.currentTime);
+        this.ostActiveNode.gain.gain.setTargetAtTime(0, this.ctx.currentTime, act.tauSec);
+      }
+    } else if (act.kind === "fallback_bed") {
+      this.ostRequestSeq++;
+      this.ostPendingTrackId = null;
+      this.ostPendingParams = null;
+      this._ensureLoopingBeds();
+      this._applyMusicCmd(JSON.parse(mc_audio_ost_cmd("update_music", "", Math.round((this.ctx?.currentTime || 0) * 1000), true, act.bed === "night" ? 0.75 : 0.25)));
+    }
+  }
 
-    this.lastCue = cueId;
-    this.eventsPlayed++;
+  startPlaying(tod = 0.25) {
+    this.unlock();
+    const res = JSON.parse(mc_audio_ost_cmd("start_playing", "", Math.round((this.ctx?.currentTime || 0) * 1000), true, tod));
+    if (this.ctx?.state === "running") {
+      this._ensureLoopingBeds();
+      this._applyOstAction(res.action);
+      if (!this.ostActiveNode) this._applyMusicCmd(res.music);
+    }
+  }
 
-    const buf = this.buffers.get(cueId);
+  unlock() {
+    if (typeof window === "undefined") return;
+    if (!this.ctx) this.initGraph();
+    if (!this.ctx) return;
+    const onRun = () => {
+      this._applyBusTargets(mc_audio_set_volumes(-1, -1, -1, -1, 0.02));
+      if (this.buffers.size > 0) {
+        this._ensureLoopingBeds();
+        if (!this.ostActiveNode) this._applyMusicCmd(JSON.parse(mc_audio_ost_cmd("sync_music", "", Math.round(this.ctx.currentTime * 1000), false, 0.35)));
+      } else if (!this.decodePromise) this._decodeAllBuffers();
+      const info = this._info();
+      if (info.usingAlbumAudio && (info.musicActive || info.mode === "album")) {
+        this._playOstTrack(info.currentTrackId, 1.2, 0.72, Boolean(info.shouldLoop), 1.2);
+      }
+    };
+    if (this.ctx.state === "suspended") this.ctx.resume().then(onRun).catch(() => {});
+    else if (this.ctx.state === "running") onRun();
+  }
+
+  updateMusic(tod, active = true) {
+    this._applyMusicCmd(JSON.parse(mc_audio_ost_cmd("update_music", "", Math.round((this.ctx?.currentTime || 0) * 1000), Boolean(active), typeof tod === "number" ? tod : 0.25)));
+  }
+
+  updateAmbient(o = {}) {
+    const nowSec = this.ctx ? this.ctx.currentTime : 0;
+    const nowMs = typeof performance !== "undefined" ? performance.now() : Date.now();
+    const cmds = JSON.parse(mc_audio_update_ambient(
+      o.distToShrine ?? 30, Boolean(o.isNight), typeof o.tod === "number" ? o.tod : -1, Boolean(o.eyeInWater),
+      o.playerY ?? 20, (o.skyLight ?? 15) | 0, o.biome || "Moonmeadow", o.openScreen || "",
+      Boolean(o.nearbyHostile), Boolean(o.nearWorldEdge), o.moonbitOstTrack || "", o.active ?? true,
+      nowSec, nowMs, this.musicNodes.day ? this.musicNodes.day.gain.gain.value : 1, this.musicNodes.night ? this.musicNodes.night.gain.gain.value : 1
+    ));
+    if (this.ctx && this.underwaterFilter && cmds.filter.changed) this.underwaterFilter.frequency.setTargetAtTime(cmds.filter.cutoffHz, nowSec, cmds.filter.tauSec);
+    this._applyOstAction(cmds.ostAction);
+    this._applyMusicCmd(cmds.music);
+    if (!this.ctx) return;
+    const a = cmds.ambience;
+    this.ambienceNodes.wind?.gain.gain.setTargetAtTime(a.windGain, nowSec, a.windTau);
+    this.ambienceNodes.cave?.gain.gain.setTargetAtTime(a.caveGain, nowSec, a.caveTau);
+    this.ambienceNodes.shrine?.gain.gain.setTargetAtTime(a.shrineGain, nowSec, a.shrineTau);
+    if (this.proceduralAmbStarted && this.procWindGain && this.procShrineGain) {
+      this.procWindGain.gain.setTargetAtTime(a.procWindGain, nowSec, a.procTau);
+      this.procShrineGain.gain.setTargetAtTime(a.procShrineGain, nowSec, a.procTau);
+    }
+  }
+
+  _execCue(raw) {
+    if (!raw || (!this.ctx && !this.initGraph()) || !this.ctx) return false;
+    if (this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
+    const cmd = JSON.parse(raw), bus = this.buses[cmd.bus] || this.buses.sfx;
+    if (!bus) return false;
+    const now = this.ctx.currentTime, buf = this.buffers.get(cmd.cueId);
     if (!buf) {
-      // Clean zero-error procedural fallback while buffers decode or in headless mode
-      this.fallbackCount++;
-      this._playProceduralFallback(cueId);
+      mc_audio_ost_cmd("record_fallback", "", 0, false, 0);
+      const t = cmd.fallbackTone, osc = this.ctx.createOscillator(), g = this.ctx.createGain();
+      osc.type = t.waveform || "triangle"; osc.frequency.setValueAtTime(t.startHz, now);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(24, t.endHz), now + t.durationSec);
+      g.gain.setValueAtTime(0.001, now); g.gain.linearRampToValueAtTime(t.amplitude, now + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + t.durationSec);
+      osc.connect(g); g.connect(this.buses.sfx);
+      osc.onended = () => { try { osc.disconnect(); g.disconnect(); } catch {} };
+      osc.start(now); osc.stop(now + t.durationSec + 0.015);
       return true;
     }
-
-    const now = this.ctx.currentTime;
-    const src = this.ctx.createBufferSource();
+    const src = this.ctx.createBufferSource(), cg = this.ctx.createGain();
     src.buffer = buf;
-    if (typeof opts.playbackRate === "number" && Number.isFinite(opts.playbackRate)) {
-      src.playbackRate.setValueAtTime(opts.playbackRate, now);
-    }
-
-    const trim = this.cueGains.get(cueId) ?? 1.0;
-    const gainScale = typeof opts.gain === "number" ? opts.gain : 1.0;
-    const cueGain = this.ctx.createGain();
-    cueGain.gain.setValueAtTime(trim * gainScale, now);
-
-    const hasPos = typeof opts.x === "number" && typeof opts.y === "number" && typeof opts.z === "number";
-    if (cue.spatial && hasPos) {
-      const panner = this._createHrtfPanner(opts.x, opts.y, opts.z);
-      src.connect(panner);
-      panner.connect(cueGain);
-    } else {
-      src.connect(cueGain);
-    }
-    cueGain.connect(busNode);
+    if (cmd.playbackRate !== 1) src.playbackRate.setValueAtTime(cmd.playbackRate, now);
+    cg.gain.setValueAtTime(cmd.gain, now);
+    let pan = null;
+    if (cmd.spatial && cmd.panner) { pan = this._createPanner(cmd.panner); src.connect(pan); pan.connect(cg); }
+    else src.connect(cg);
+    cg.connect(bus);
+    src.onended = () => { try { src.disconnect(); pan?.disconnect(); cg.disconnect(); } catch {} };
     src.start(now);
     return true;
   }
 
-  /**
-   * Consumes the frame event array from MoonBit `mc_audio_events()` (`[{cue, x, y, z}]`).
-   */
-  consumeEvents(rawEvents) {
-    if (!rawEvents) return 0;
-    let list = rawEvents;
-    if (typeof rawEvents === "string") {
-      if (rawEvents.length < 3) return 0;
-      try {
-        list = JSON.parse(rawEvents);
-      } catch {
-        return 0;
-      }
-    }
-    if (!Array.isArray(list) || list.length === 0) return 0;
-    let count = 0;
-    for (const ev of list) {
-      if (!ev || !ev.cue) continue;
-      const rate = ev.cue.startsWith("step_") ? 0.92 + Math.random() * 0.16 : undefined;
-      this.playCue(ev.cue, {
-        x: typeof ev.x === "number" ? ev.x : undefined,
-        y: typeof ev.y === "number" ? ev.y : undefined,
-        z: typeof ev.z === "number" ? ev.z : undefined,
-        playbackRate: rate,
-      });
-      count++;
-    }
-    return count;
+  _plan(kind, argStr = "", argInt = 0, opts = {}) {
+    const hp = typeof opts?.x === "number" && typeof opts?.y === "number" && typeof opts?.z === "number";
+    return this._execCue(mc_audio_plan_cue(kind, argStr, argInt | 0, opts?.gain ?? -1, opts?.playbackRate ?? -1, hp, hp ? opts.x : 0, hp ? opts.y : 0, hp ? opts.z : 0));
   }
 
-  /**
-   * Footsteps every 0.45 blocks walked with 0.92..1.08 pitch jitter (SC2-015).
-   */
-  updateFootsteps(horizDist, { inWater = false, onGround = true, flying = false, groundBlockId = 1, active = true } = {}) {
-    if (!active || flying || (!onGround && !inWater)) {
-      this.walkAccum = 0;
-      return false;
-    }
-    this.walkAccum += Math.max(0, horizDist);
-    if (this.walkAccum < FOOTSTEP_STRIDE_BLOCKS) return false;
-    this.walkAccum = Math.min(this.walkAccum - FOOTSTEP_STRIDE_BLOCKS, FOOTSTEP_STRIDE_BLOCKS * 0.5);
+  playCue(id, opts = {}) { return this._plan("cue", id, 0, opts); }
+  playBreak(bid, pos = null, opts = null) { this.unlock(); return this._plan("break", "", bid, { ...(pos || {}), ...(opts || {}) }); }
+  playPlace(bid, pos = null) { this.unlock(); return this._plan("place", "", bid, pos || {}); }
+  playSplash(entering = true, pos = null) { return this._plan("splash", "", entering ? 1 : 0, pos || {}); }
+  playLand(spd = 5) { return this._plan("land", "", 0, { gain: spd }); }
+  playSlot() { this.unlock(); return this._plan("slot"); }
+  playUiClick() { this.unlock(); return this._plan("ui_click"); }
+  playCraft() { this.unlock(); return this._plan("craft"); }
+  playChestOpen(pos = null) { this.unlock(); return this._plan("chest_open", "", 0, pos || {}); }
+  playSmelt(pos = null) { this.unlock(); return this._plan("smelt", "", 0, pos || {}); }
+  playEat() { this.unlock(); return this._plan("eat"); }
+  playHurt() { this.unlock(); return this._plan("hurt"); }
+  playShrineChime(pos = null) { this.unlock(); return this._plan("shrine_chime", "", 0, pos || {}); }
 
-    const cueId = inWater
-      ? "step_water"
-      : groundBlockId === 4 || groundBlockId === 23 || groundBlockId === 26 || groundBlockId === 27
-      ? "step_sand"
-      : groundBlockId === 3 ||
-        groundBlockId === 8 ||
-        groundBlockId === 12 ||
-        groundBlockId === 13 ||
-        groundBlockId === 15 ||
-        groundBlockId === 16 ||
-        groundBlockId === 17 ||
-        groundBlockId === 19
-      ? "step_stone"
-      : "step_grass";
-
-    const rate = 0.92 + Math.random() * 0.16;
-    return this.playCue(cueId, { playbackRate: rate, gain: 0.62 });
-  }
-
-  /* ---- Convenience wrappers (v1-compatible + v2 spatial) ---- */
-
-  playBreak(blockId, pos = null, opts = null) {
+  playToggleTime(isMid) {
     this.unlock();
-    const cueId =
-      blockId === 9 || blockId === 10 || blockId === 11 || blockId === 21
-        ? "mine_crystal"
-        : blockId === 6 || blockId === 14 || blockId === 18 || blockId === 20 || blockId === 22 || blockId === 24
-        ? "mine_wood"
-        : "mine_stone";
-    return this.playCue(cueId, { ...(pos || {}), ...(opts || {}) });
+    const res = JSON.parse(mc_audio_plan_cue("toggle_time", "", isMid ? 1 : 0, 1, 1, false, this.ctx?.currentTime || 0, 0, 0));
+    this._applyMusicCmd(res.music);
+    return res.cue ? this._execCue(JSON.stringify(res.cue)) : false;
   }
 
-  playPlace(blockId, pos = null) {
+  consumeEvents(raw) {
+    if (!raw) return 0;
+    let list = raw;
+    if (typeof raw === "string") { if (raw.length < 3) return 0; try { list = JSON.parse(raw); } catch { return 0; } }
+    let n = 0;
+    if (Array.isArray(list)) for (const ev of list) if (ev?.cue && this._plan("frame_event", ev.cue, 0, ev)) n++;
+    return n;
+  }
+
+  updateFootsteps(d, o = {}) { return this._execCue(mc_audio_footstep(d, Boolean(o.inWater), o.onGround ?? true, Boolean(o.flying), (o.groundBlockId ?? 1) | 0, o.active ?? true, 0, false, false)); }
+  playStep(inW = false, spr = false, bid = 1) { return this._execCue(mc_audio_footstep(0, inW, true, false, bid | 0, true, typeof performance !== "undefined" ? performance.now() : Date.now(), true, spr)); }
+  setOstMode(mode) {
+    const info = JSON.parse(mc_audio_ost_cmd("set_mode", mode === "album" ? "album" : "adaptive", 0, false, 0));
+    if (this.ostActiveNode?.src) this.ostActiveNode.src.loop = Boolean(info.shouldLoop);
+    if (this.ostPendingParams) this.ostPendingParams.looping = Boolean(info.shouldLoop);
+    return info.mode;
+  }
+
+  selectOstTrack(idOrIdx, { preview = false } = {}) {
     this.unlock();
-    if (blockId === 10 || blockId === 11) {
-      return this.playCue("shrine_chime", pos || {});
-    }
-    return this.playCue("place_block", pos || {});
+    const res = JSON.parse(typeof idOrIdx === "number"
+      ? mc_audio_ost_cmd("select_index", "", idOrIdx | 0, Boolean(preview), 0)
+      : mc_audio_ost_cmd("select_id", String(idOrIdx || ""), 0, Boolean(preview), 0));
+    this._applyOstAction(res.action);
+    return this.ostTrackMap.get(res.info.currentTrackId) || { id: res.info.currentTrackId, title: res.info.currentTrackTitle };
   }
 
-  playSplash(entering = true, pos = null) {
-    if (!entering) return false;
-    return this.playCue("splash_water", pos || {});
-  }
-
-  playLand(impactSpeed = 5.0) {
-    if (impactSpeed > 7.5) {
-      return this.playCue("hurt_impact", { gain: Math.min(1.0, impactSpeed / 14.0) });
-    }
-    return this.playCue("step_stone", { playbackRate: 0.85, gain: Math.min(1.0, impactSpeed / 9.0) });
-  }
-
-  playStep(inWater = false, sprinting = false, groundBlockId = 1) {
-    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
-    const interval = inWater ? 390 : sprinting ? 250 : 330;
-    if (now - this.lastStepAt < interval) return false;
-    this.lastStepAt = now;
-    return this.updateFootsteps(FOOTSTEP_STRIDE_BLOCKS, {
-      inWater,
-      onGround: true,
-      flying: false,
-      groundBlockId,
-      active: true,
-    });
-  }
-
-  playSlot() {
+  stepOstTrack(delta = 1, { preview = false } = {}) {
     this.unlock();
-    return this.playCue("ui_click", { gain: 1.45 });
+    const res = JSON.parse(mc_audio_ost_cmd("step", "", delta | 0, Boolean(preview), 0));
+    this._applyOstAction(res.action);
+    return this.ostTrackMap.get(res.info.currentTrackId) || { id: res.info.currentTrackId, title: res.info.currentTrackTitle };
   }
 
-  playUiClick() {
-    this.unlock();
-    return this.playCue("ui_click", { gain: 1.45 });
-  }
-
-  playCraft() {
-    this.unlock();
-    return this.playCue("craft_anvil");
-  }
-
-  playChestOpen(pos = null) {
-    this.unlock();
-    return this.playCue("chest_open", pos || {});
-  }
-
-  playSmelt(pos = null) {
-    this.unlock();
-    return this.playCue("smelt_fire", pos || {});
-  }
-
-  playEat() {
-    this.unlock();
-    return this.playCue("eat_food");
-  }
-
-  playHurt() {
-    this.unlock();
-    return this.playCue("hurt_impact");
-  }
-
-  playShrineChime(pos = null) {
-    this.unlock();
-    return this.playCue("shrine_chime", pos || { x: SHRINE_POS[0], y: SHRINE_POS[1], z: SHRINE_POS[2] });
-  }
-
-  playToggleTime(isMidnight) {
-    this.unlock();
-    this.updateMusic(isMidnight ? 0.75 : 0.25, true);
-    return this.playCue("shrine_chime", { x: SHRINE_POS[0], y: SHRINE_POS[1], z: SHRINE_POS[2], gain: 0.65 });
-  }
-
-  /* ---- Procedural Web Audio Fallback (zero-error offline/headless) ---- */
-
-  _buildNoiseBuffers() {
-    if (!this.ctx) return;
-    const sr = this.ctx.sampleRate;
-    const shortLen = Math.floor(sr * 0.35);
-    const shortBuf = this.ctx.createBuffer(1, shortLen, sr);
-    const ch = shortBuf.getChannelData(0);
-    for (let i = 0; i < shortLen; i++) ch[i] = Math.random() * 2 - 1;
-    this.noiseBuffer = shortBuf;
-
-    const longLen = Math.floor(sr * 2.5);
-    const longBuf = this.ctx.createBuffer(1, longLen, sr);
-    const lch = longBuf.getChannelData(0);
-    let b0 = 0, b1 = 0, b2 = 0;
-    for (let i = 0; i < longLen; i++) {
-      const w = Math.random() * 2 - 1;
-      b0 = 0.997 * b0 + w * 0.029;
-      b1 = 0.985 * b1 + w * 0.032;
-      b2 = 0.950 * b2 + w * 0.048;
-      lch[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2 + w * 0.02) * 0.8));
-    }
-    this.longNoiseBuffer = longBuf;
-  }
-
-  _startProceduralAmbientFallback() {
-    if (!this.ctx || !this.longNoiseBuffer || !this.buses.ambience || this.proceduralAmbStarted) return;
-    this.proceduralAmbStarted = true;
-    const now = this.ctx.currentTime;
-    const windSrc = this.ctx.createBufferSource();
-    windSrc.buffer = this.longNoiseBuffer;
-    windSrc.loop = true;
-    const wf = this.ctx.createBiquadFilter();
-    wf.type = "bandpass";
-    wf.frequency.setValueAtTime(320, now);
-    this.procWindGain = this.ctx.createGain();
-    this.procWindGain.gain.setValueAtTime(0.0, now);
-    windSrc.connect(wf);
-    wf.connect(this.procWindGain);
-    this.procWindGain.connect(this.buses.ambience);
-    windSrc.start(now);
-
-    const osc = this.ctx.createOscillator();
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(196.0, now);
-    this.procShrineGain = this.ctx.createGain();
-    this.procShrineGain.gain.setValueAtTime(0.0, now);
-    osc.connect(this.procShrineGain);
-    this.procShrineGain.connect(this.buses.ambience);
-    osc.start(now);
-  }
-
-  _playProceduralFallback(cueId) {
-    if (!this.ctx || !this.buses.sfx) return;
-    const now = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const g = this.ctx.createGain();
-    const freqMap = {
-      ui_click: [540, 660, 0.04, 0.05],
-      craft_anvil: [740, 980, 0.14, 0.09],
-      shrine_chime: [880, 1320, 0.28, 0.07],
-      mine_crystal: [1200, 1760, 0.18, 0.08],
-      mine_wood: [210, 120, 0.08, 0.09],
-      mine_stone: [165, 80, 0.09, 0.09],
-      place_block: [180, 250, 0.06, 0.08],
-      hurt_impact: [120, 52, 0.12, 0.12],
-      eat_food: [380, 260, 0.09, 0.07],
-      chest_open: [260, 190, 0.12, 0.08],
-      smelt_fire: [240, 360, 0.16, 0.07],
-      splash_water: [310, 140, 0.18, 0.08],
-      mob_slime: [290, 420, 0.14, 0.08],
-      mob_stalker: [110, 70, 0.22, 0.09],
-    };
-    const [f0, f1, dur, amp] = freqMap[cueId] || [320, 220, 0.06, 0.05];
-    osc.type = cueId === "shrine_chime" || cueId === "ui_click" ? "sine" : "triangle";
-    osc.frequency.setValueAtTime(f0, now);
-    osc.frequency.exponentialRampToValueAtTime(Math.max(24, f1), now + dur);
-    g.gain.setValueAtTime(0.001, now);
-    g.gain.linearRampToValueAtTime(amp, now + 0.01);
-    g.gain.exponentialRampToValueAtTime(0.0008, now + dur);
-    osc.connect(g);
-    g.connect(this.buses.sfx);
-    osc.start(now);
-    osc.stop(now + dur + 0.015);
-  }
-
-  /**
-   * Diagnostic summary exposed as `window.__selunecraftAudioDebug()` for
-   * automated SC2-015 verification.
-   */
-  getDebugInfo() {
-    const allIds = Array.from(this.cueMeta.keys()).sort();
-    const decodedIds = Array.from(this.buffers.keys()).sort();
-    const missingIds = allIds.filter((id) => !this.buffers.has(id));
+  getOstInfo() {
+    const i = this._info(), cur = this.ostTrackMap.get(i.currentTrackId) || null;
     return {
-      schema: this.manifestSchema || "selunecraft-audio-manifest/2",
-      manifestLoaded: this.manifestLoaded,
-      totalCues: this.cueMeta.size,
-      loadedCues: this.buffers.size,
-      decodedCueIds: decodedIds,
-      missingCueIds: missingIds,
-      failedDecodeIds: Array.from(this.failedDecodeIds).sort(),
-      fallbackCount: this.fallbackCount,
-      contextState: this.ctx ? this.ctx.state : "uninitialized",
-      eyeUnderwater: this.eyeUnderwater,
-      underwaterCutoffHz: this.underwaterFilter
-        ? Math.round(this.underwaterFilter.frequency.value)
-        : this.eyeUnderwater
-        ? UNDERWATER_CUTOFF_HZ
-        : AIR_CUTOFF_HZ,
-      underwaterTargetHz: UNDERWATER_CUTOFF_HZ,
-      airCutoffHz: AIR_CUTOFF_HZ,
-      activeMusicBed: this.activeMusicBed,
-      musicActive: this.musicActive,
-      musicStarted: this.musicStarted,
+      title: this.ostAlbum.title || i.title, subtitle: this.ostAlbum.subtitle || i.subtitle,
+      trackCount: this.ostAlbum.tracks.length || i.trackCount, renderedCount: i.renderedCount,
+      mode: i.mode, usingAlbumAudio: i.usingAlbumAudio, currentTrackId: i.currentTrackId,
+      currentTrackNumber: i.currentTrackNumber, currentTrackTitle: cur?.title || i.currentTrackTitle,
+      currentTrackSubtitle: cur?.subtitle || "", currentKeyMode: cur?.key_mode || i.currentKeyMode,
+      currentChapter: cur?.chapter || "", tracks: this.ostAlbum.tracks,
+    };
+  }
+
+  _rms(an) {
+    if (!an || !this._meterBuf) return 0;
+    try { an.getFloatTimeDomainData(this._meterBuf); let s = 0; for (let i = 0; i < this._meterBuf.length; i++) s += this._meterBuf[i] ** 2; return Math.sqrt(s / this._meterBuf.length); }
+    catch { return 0; }
+  }
+
+  getDebugInfo() {
+    const i = this._info(), all = Array.from(this.cueMeta.keys()).sort();
+    const mR = this._rms(this.analysers.master), muR = this._rms(this.analysers.music), aR = this._rms(this.analysers.ambience), sR = this._rms(this.analysers.sfx);
+    return {
+      schema: this.manifestSchema || "selunecraft-audio-manifest/2", manifestLoaded: this.manifestLoaded,
+      totalCues: this.cueMeta.size, loadedCues: this.buffers.size,
+      decodedCueIds: Array.from(this.buffers.keys()).sort(), missingCueIds: all.filter((id) => !this.buffers.has(id)),
+      failedDecodeIds: Array.from(this.failedDecodeIds).sort(), fallbackCount: i.fallbackCount,
+      contextState: this.ctx ? this.ctx.state : "uninitialized", eyeUnderwater: i.eyeUnderwater,
+      underwaterCutoffHz: this.underwaterFilter ? Math.round(this.underwaterFilter.frequency.value) : i.eyeUnderwater ? INIT.underwaterCutoffHz : INIT.airCutoffHz,
+      underwaterTargetHz: INIT.underwaterCutoffHz, airCutoffHz: INIT.airCutoffHz,
+      activeMusicBed: i.activeMusicBed, musicActive: i.musicActive, musicStarted: i.musicStarted,
       musicDayGain: this.musicNodes.day ? Number(this.musicNodes.day.gain.gain.value.toFixed(3)) : 0,
       musicNightGain: this.musicNodes.night ? Number(this.musicNodes.night.gain.gain.value.toFixed(3)) : 0,
-      ambienceStarted: this.ambienceStarted,
-      crossfadeDurationSec: MUSIC_CROSSFADE_SEC,
-      footstepStrideBlocks: FOOTSTEP_STRIDE_BLOCKS,
-      shrinePannerPos: [...SHRINE_POS],
-      volumes: { ...this.volumes },
-      muted: this.muted,
-      buses: ["music", "ambience", "sfx"],
-      graph: {
-        hasContext: Boolean(this.ctx),
-        hasMusicBus: Boolean(this.buses.music),
-        hasAmbienceBus: Boolean(this.buses.ambience),
-        hasSfxBus: Boolean(this.buses.sfx),
-        hasUnderwaterLowpass: Boolean(this.underwaterFilter),
-        hasDynamicsCompressor: Boolean(this.compressor),
-        hasMasterGain: Boolean(this.masterGain),
-        spatialPanningModel: "HRTF",
-      },
-      lastCue: this.lastCue,
-      eventsPlayed: this.eventsPlayed,
-      ost: this.getOstInfo(),
-      meters: (() => {
-        const masterRms = this._readAnalyserRms(this.analysers.master);
-        const musicRms = this._readAnalyserRms(this.analysers.music);
-        const ambienceRms = this._readAnalyserRms(this.analysers.ambience);
-        const sfxRms = this._readAnalyserRms(this.analysers.sfx);
-        const toDb = (r) => (r > 1e-6 ? Number((20 * Math.log10(r)).toFixed(1)) : -120);
-        return {
-          masterRms: Number(masterRms.toFixed(5)),
-          masterDb: toDb(masterRms),
-          musicRms: Number(musicRms.toFixed(5)),
-          musicDb: toDb(musicRms),
-          ambienceRms: Number(ambienceRms.toFixed(5)),
-          ambienceDb: toDb(ambienceRms),
-          sfxRms: Number(sfxRms.toFixed(5)),
-          sfxDb: toDb(sfxRms),
-          audible: masterRms > 0.001,
-        };
-      })(),
+      ambienceStarted: i.ambienceStarted, crossfadeDurationSec: INIT.crossfadeSec,
+      footstepStrideBlocks: INIT.footstepStrideBlocks, shrinePannerPos: [...INIT.shrinePos],
+      volumes: i.volumes, muted: i.muted, buses: ["music", "ambience", "sfx"],
+      graph: { hasContext: Boolean(this.ctx), hasMusicBus: Boolean(this.buses.music), hasAmbienceBus: Boolean(this.buses.ambience), hasSfxBus: Boolean(this.buses.sfx), hasUnderwaterLowpass: Boolean(this.underwaterFilter), hasDynamicsCompressor: Boolean(this.compressor), hasMasterGain: Boolean(this.masterGain), spatialPanningModel: "HRTF" },
+      lastCue: i.lastCue, eventsPlayed: i.eventsPlayed, ost: this.getOstInfo(),
+      meters: { masterRms: +mR.toFixed(5), masterDb: +mc_audio_rms_db(mR).toFixed(1), musicRms: +muR.toFixed(5), musicDb: +mc_audio_rms_db(muR).toFixed(1), ambienceRms: +aR.toFixed(5), ambienceDb: +mc_audio_rms_db(aR).toFixed(1), sfxRms: +sR.toFixed(5), sfxDb: +mc_audio_rms_db(sR).toFixed(1), audible: mR > 0.001 },
     };
   }
 }

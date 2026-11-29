@@ -341,8 +341,9 @@ test "master_with_ffmpeg runs loudnorm, silenceremove, afade, ffprobe, and sha25
     cue_obj.set("kind", Json::string("sfx"))
     cue_obj.set("loop", Json::boolean(false))
     cue_obj.set("target_lufs", Json::number(-18.0))
-    match master_with_ffmpeg(raw, out_mp3, cue_obj) {
+    match master_with_ffmpeg_bytes(raw, cue_obj) {
       Ok(meta) => {
+        assert_true(host_write_bytes(out_mp3, meta.staged_data, 0o644))
         assert_true(meta.mastered)
         assert_true(meta.bytes > 1024)
         assert_eq(meta.sha256.length(), 64)
@@ -354,7 +355,7 @@ test "master_with_ffmpeg runs loudnorm, silenceremove, afade, ffprobe, and sha25
       }
       Err(e) => {
         host_rm_rf(td)
-        abort("master_with_ffmpeg failed: " + e)
+        abort("master_with_ffmpeg_bytes failed: " + e)
       }
     }
     host_rm_rf(td)
@@ -374,4 +375,238 @@ test "check_album_sheet validates live 10-track OST and rejects lore/vocal leaks
     let errs = check_album_sheet(doc)
     assert_eq(errs.length(), 0)
   }
+}
+
+///|
+test "build_music_request_payload serializes composition_plan with exact integer duration_ms and omits mutually exclusive fields" {
+  let raw_cue =
+    #|{
+    #|  "id": "ost_01_awakening_in_the_dream",
+    #|  "kind": "music",
+    #|  "prompt": "ignored when composition_plan is set",
+    #|  "music_length_ms": 200000,
+    #|  "composition_plan": {
+    #|    "chunks": [
+    #|      {
+    #|        "text": "[Intro]\n{solo piano}",
+    #|        "duration_ms": 18000,
+    #|        "positive_styles": ["cinematic", "96 BPM"],
+    #|        "negative_styles": ["vocals", "singing"],
+    #|        "context_adherence": "high"
+    #|      },
+    #|      {
+    #|        "text": "[Climax]\n{full orchestra}",
+    #|        "duration_ms": 182000,
+    #|        "positive_styles": ["lush strings"],
+    #|        "negative_styles": ["vocals"],
+    #|        "context_adherence": "medium"
+    #|      }
+    #|    ]
+    #|  }
+    #|}
+  let parsed = @json.parse(raw_cue)
+  let cue_map = match parsed {
+    Object(m) => m
+    _ => abort("expected object")
+  }
+  match build_music_request_payload(cue_map, "music_v2_5") {
+    Ok((payload, timeout_s, is_plan)) => {
+      assert_true(is_plan)
+      assert_eq(timeout_s, 480)
+      let compact = to_compact_json(payload)
+      assert_true(compact.contains("\"model_id\":\"music_v2_5\""))
+      assert_true(compact.contains("\"composition_plan\":{"))
+      assert_true(compact.contains("\"duration_ms\":18000"))
+      assert_false(compact.contains("\"duration_ms\":18000.0"))
+      assert_false(compact.contains("\"prompt\":"))
+      assert_false(compact.contains("\"force_instrumental\":"))
+      assert_false(compact.contains("\"music_length_ms\":"))
+    }
+    Err(e) => abort("unexpected error: " + e)
+  }
+}
+
+///|
+test "is_safe_audio_filename blocks path traversal and accepts clean mp3 basenames" {
+  assert_true(is_safe_audio_filename("ost_01_awakening_in_the_dream.mp3"))
+  assert_true(is_safe_audio_filename("ui_click.mp3"))
+  assert_false(is_safe_audio_filename("../escape.mp3"))
+  assert_false(is_safe_audio_filename("sub/dir.mp3"))
+  assert_false(is_safe_audio_filename("/etc/passwd.mp3"))
+  assert_false(is_safe_audio_filename(".hidden.mp3"))
+  assert_false(is_safe_audio_filename("not_audio.wav"))
+  assert_false(is_safe_audio_filename("a..b.mp3"))
+}
+
+///|
+#borrow(target_buf, link_buf)
+extern "c" fn test_ffi_symlink(
+  target_buf : Bytes,
+  target_len : Int,
+  link_buf : Bytes,
+  link_len : Int,
+) -> Int = "sc2_symlink"
+
+///|
+fn test_host_symlink(target : String, link_path : String) -> Bool {
+  let tb = @utf8.encode(target)
+  let lb = @utf8.encode(link_path)
+  test_ffi_symlink(tb, tb.length(), lb, lb.length()) == 0
+}
+
+///|
+test "P0-7: stage_and_publish_audio_bank publishes atomically, preserves siblings, and rolls back on mismatch" {
+  let root = host_mkdtemp("selune-bank-test-").unwrap()
+  let bank_dir = path_join(root, "audio")
+  let art_dir = path_join(bank_dir, "art")
+  assert_true(host_mkdir_p(art_dir))
+  assert_true(host_write_string(path_join(art_dir, "01.jpg"), "ART_BYTES", 0o644))
+  assert_true(host_write_string(path_join(bank_dir, "album.json"), "{\"ok\":true}", 0o644))
+
+  let d1 = Bytes::makei(2048, fn(i) { ((i * 7 + 13) & 0xFF).to_byte() })
+  let d2 = Bytes::makei(2048, fn(i) { ((i * 11 + 5) & 0xFF).to_byte() })
+  let s1 = sha256_bytes(d1)
+  let s2 = sha256_bytes(d2)
+  let r1 : CueResult = {
+    id: "cue_one",
+    fname: "cue_one.mp3",
+    bytes: d1.length(),
+    sha256: s1,
+    entry: JObj([
+      ("id", JStr("cue_one")),
+      ("filename", JStr("cue_one.mp3")),
+      ("bytes", JInt(d1.length())),
+      ("sha256", JStr(s1)),
+    ]),
+    pending_write: Some(d1),
+  }
+  let r2 : CueResult = {
+    id: "cue_two",
+    fname: "cue_two.mp3",
+    bytes: d2.length(),
+    sha256: s2,
+    entry: JObj([
+      ("id", JStr("cue_two")),
+      ("filename", JStr("cue_two.mp3")),
+      ("bytes", JInt(d2.length())),
+      ("sha256", JStr(s2)),
+    ]),
+    pending_write: Some(d2),
+  }
+
+  // Publish complete v1 bank atomically
+  match stage_and_publish_audio_bank(bank_dir, [r1, r2]) {
+    Ok((tot, mpath)) => {
+      assert_eq(tot, 4096)
+      assert_eq(mpath, path_join(bank_dir, "manifest.json"))
+    }
+    Err(e) => {
+      host_rm_rf(root)
+      abort("initial atomic publish failed: " + e)
+    }
+  }
+  assert_eq(sha256_bytes(host_read_bytes(path_join(bank_dir, "cue_one.mp3")).unwrap()), s1)
+  assert_eq(sha256_bytes(host_read_bytes(path_join(bank_dir, "cue_two.mp3")).unwrap()), s2)
+  assert_eq(host_read_string(path_join(art_dir, "01.jpg")).unwrap(), "ART_BYTES")
+  assert_eq(host_read_string(path_join(bank_dir, "album.json")).unwrap(), "{\"ok\":true}")
+  let manifest_v1 = host_read_string(path_join(bank_dir, "manifest.json")).unwrap()
+  assert_true(manifest_v1.contains(s1) && manifest_v1.contains(s2))
+
+  // Now attempt a broken v2 publish where cue_two has a corrupted declared sha256:
+  // MUST fail before swap AND leave BOTH cue_one.mp3 and manifest.json at untouched v1!
+  let d1_v2 = Bytes::makei(2048, fn(i) { ((i * 3 + 99) & 0xFF).to_byte() })
+  let s1_v2 = sha256_bytes(d1_v2)
+  let r1_v2 : CueResult = {
+    id: "cue_one",
+    fname: "cue_one.mp3",
+    bytes: d1_v2.length(),
+    sha256: s1_v2,
+    entry: JObj([
+      ("id", JStr("cue_one")),
+      ("filename", JStr("cue_one.mp3")),
+      ("bytes", JInt(d1_v2.length())),
+      ("sha256", JStr(s1_v2)),
+    ]),
+    pending_write: Some(d1_v2),
+  }
+  let r2_bad : CueResult = {
+    id: "cue_two",
+    fname: "cue_two.mp3",
+    bytes: d2.length(),
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    entry: JObj([
+      ("id", JStr("cue_two")),
+      ("filename", JStr("cue_two.mp3")),
+      ("bytes", JInt(d2.length())),
+      ("sha256", JStr("0000000000000000000000000000000000000000000000000000000000000000")),
+    ]),
+    pending_write: Some(d2),
+  }
+  match stage_and_publish_audio_bank(bank_dir, [r1_v2, r2_bad]) {
+    Ok(_) => {
+      host_rm_rf(root)
+      abort("expected integrity-mismatched staged publish to fail")
+    }
+    Err(_) => ()
+  }
+  // Original v1 cue_one and v1 manifest MUST be 100% intact (zero mixed bank)!
+  assert_eq(sha256_bytes(host_read_bytes(path_join(bank_dir, "cue_one.mp3")).unwrap()), s1)
+  assert_eq(host_read_string(path_join(bank_dir, "manifest.json")).unwrap(), manifest_v1)
+
+  host_rm_rf(root)
+}
+
+///|
+test "P0-6: cached reads and staged publication strictly reject symlinked files and symlinked parent directories" {
+  let root = host_mkdtemp("selune-symlink-test-").unwrap()
+  let real_out = path_join(root, "real_audio")
+  let secret_dir = path_join(root, "outside")
+  assert_true(host_mkdir_p(real_out))
+  assert_true(host_mkdir_p(secret_dir))
+  let secret_file = path_join(secret_dir, "secret.mp3")
+  let secret_data = Bytes::makei(2048, fn(_) { b'\x41' })
+  assert_true(host_write_bytes(secret_file, secret_data, 0o600))
+
+  // 1. Symlinked cached MP3 inside real_out MUST be rejected by both stat_at_nofollow, read_cached_audio_at_nofollow, and host_read_bytes
+  let link_mp3 = path_join(real_out, "cached_link.mp3")
+  assert_true(test_host_symlink(secret_file, link_mp3))
+  assert_false(host_is_file(link_mp3))
+  assert_true(host_read_bytes(link_mp3) is None)
+  assert_false(host_write_bytes(link_mp3, secret_data, 0o644))
+  let dfd = host_open_dir_nofollow(real_out).unwrap()
+  assert_eq(host_stat_at_nofollow(dfd, "cached_link.mp3"), -2L)
+  match read_cached_audio_at_nofollow(dfd, "cached_link.mp3", link_mp3) {
+    Err(msg) => assert_true(msg.contains("symlink"))
+    Ok(_) => {
+      host_close_fd(dfd)
+      host_rm_rf(root)
+      abort("expected symlinked cached MP3 read to be rejected")
+    }
+  }
+  host_close_fd(dfd)
+
+  // 2. Symlinked output directory MUST be rejected by open_dir_nofollow, host_write_bytes, and stage_and_publish_audio_bank
+  let link_dir = path_join(root, "linked_audio")
+  assert_true(test_host_symlink(secret_dir, link_dir))
+  assert_true(host_open_dir_nofollow(link_dir) is None)
+  assert_false(host_write_bytes(path_join(link_dir, "pwn.mp3"), secret_data, 0o644))
+  let s = sha256_bytes(secret_data)
+  let r : CueResult = {
+    id: "pwn",
+    fname: "pwn.mp3",
+    bytes: secret_data.length(),
+    sha256: s,
+    entry: JObj([("id", JStr("pwn")), ("filename", JStr("pwn.mp3")), ("bytes", JInt(secret_data.length())), ("sha256", JStr(s))]),
+    pending_write: Some(secret_data),
+  }
+  match stage_and_publish_audio_bank(link_dir, [r]) {
+    Err(_) => ()
+    Ok(_) => {
+      host_rm_rf(root)
+      abort("expected publication through symlinked directory to be rejected")
+    }
+  }
+  assert_false(host_is_file(path_join(secret_dir, "pwn.mp3")))
+
+  host_rm_rf(root)
 }

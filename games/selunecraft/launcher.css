@@ -1121,11 +1121,292 @@ kbd {
   color: var(--selune-sys-color-primary);
 }
 
+/* Integrated 10-Track OST Music Player (Pure MoonBit launcher_mbt.mjs) */
+.ost-player-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
+  gap: 20px;
+  margin-bottom: 18px;
+  padding: 18px;
+  border-radius: var(--selune-sys-shape-md);
+  background-color: var(--selune-sys-color-surface-container);
+  border: 1px solid var(--selune-sys-color-outline-variant);
+}
+
+.ost-now-playing {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ost-cover-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  max-width: 280px;
+  margin: 0 auto;
+  border-radius: var(--selune-sys-shape-md);
+  overflow: hidden;
+  border: 1px solid var(--selune-sys-color-outline-variant);
+  background-color: var(--selune-sys-color-surface-container-lowest);
+  box-shadow: var(--selune-sys-elevation-3);
+}
+
+.ost-cover-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ost-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ost-kicker {
+  font-family: var(--selune-sys-font-mono);
+  font-size: 0.74rem;
+  color: var(--selune-sys-color-primary);
+  letter-spacing: 0.02em;
+}
+
+.ost-title {
+  margin: 0;
+  font-family: var(--selune-sys-font-headline);
+  font-size: 1.08rem;
+  font-weight: 700;
+  color: var(--selune-sys-color-on-surface);
+  line-height: 1.3;
+}
+
+.ost-context {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--selune-sys-color-secondary);
+}
+
+.ost-chapter {
+  margin: 2px 0 0;
+  font-size: 0.81rem;
+  line-height: 1.48;
+  color: var(--selune-sys-color-on-surface-variant);
+}
+
+.ost-seek-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.ost-time {
+  font-family: var(--selune-sys-font-mono);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--selune-sys-color-on-surface-muted);
+}
+
+.ost-range {
+  width: 100%;
+  accent-color: var(--selune-sys-color-primary);
+  cursor: pointer;
+}
+
+.ost-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ost-transport {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ost-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 36px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: var(--selune-sys-shape-sm);
+  border: 1px solid var(--selune-sys-color-outline);
+  background-color: var(--selune-sys-color-surface-container-high);
+  color: var(--selune-sys-color-on-surface);
+  font-family: var(--selune-sys-font-headline);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--selune-sys-motion-fast), border-color var(--selune-sys-motion-fast);
+}
+
+.ost-btn:hover {
+  border-color: var(--selune-sys-color-primary);
+  background-color: var(--selune-sys-color-surface-container-highest);
+}
+
+.ost-btn[aria-pressed="true"] {
+  border-color: var(--selune-sys-color-primary);
+  background-color: var(--selune-sys-color-primary-container);
+  color: var(--selune-sys-color-on-primary-container);
+}
+
+.ost-btn--primary {
+  min-width: 96px;
+  border-color: transparent;
+  background-color: var(--selune-sys-color-primary);
+  color: var(--selune-sys-color-on-primary);
+}
+
+.ost-btn--primary:hover {
+  filter: brightness(1.06);
+  background-color: var(--selune-sys-color-primary);
+  color: var(--selune-sys-color-on-primary);
+}
+
+.ost-vol-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 118px;
+}
+
+.ost-vol-range {
+  width: 74px;
+  accent-color: var(--selune-sys-color-secondary);
+  cursor: pointer;
+}
+
+.ost-tracklist-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ost-tracklist-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ost-tracklist-title {
+  margin: 0;
+  font-family: var(--selune-sys-font-headline);
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--selune-sys-color-on-surface);
+}
+
+.ost-tracklist-sub {
+  font-family: var(--selune-sys-font-mono);
+  font-size: 0.75rem;
+  color: var(--selune-sys-color-on-surface-muted);
+}
+
+.ost-tracklist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ost-track-btn {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 38px 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  text-align: left;
+  border-radius: var(--selune-sys-shape-sm);
+  border: 1px solid var(--selune-sys-color-outline-variant);
+  background-color: var(--selune-sys-color-surface-container-low);
+  color: var(--selune-sys-color-on-surface);
+  cursor: pointer;
+  transition: border-color var(--selune-sys-motion-fast), background-color var(--selune-sys-motion-fast);
+}
+
+.ost-track-btn:hover {
+  border-color: var(--selune-sys-color-secondary);
+  background-color: var(--selune-sys-color-surface-container-high);
+}
+
+.ost-track-btn[aria-current="true"] {
+  border-color: var(--selune-sys-color-primary);
+  background-color: var(--selune-sys-color-primary-container);
+  color: var(--selune-sys-color-on-primary-container);
+}
+
+.ost-track-thumb {
+  width: 38px;
+  height: 38px;
+  border-radius: 6px;
+  object-fit: cover;
+  display: block;
+}
+
+.ost-track-num {
+  font-family: var(--selune-sys-font-mono);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--selune-sys-color-on-surface-muted);
+}
+
+.ost-track-btn[aria-current="true"] .ost-track-num,
+.ost-track-btn[aria-current="true"] .ost-track-ctx,
+.ost-track-btn[aria-current="true"] .ost-track-dur {
+  color: var(--selune-sys-color-on-primary-container);
+}
+
+.ost-track-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ost-track-name {
+  font-family: var(--selune-sys-font-headline);
+  font-size: 0.88rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ost-track-ctx {
+  font-size: 0.75rem;
+  color: var(--selune-sys-color-on-surface-variant);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ost-track-dur {
+  font-family: var(--selune-sys-font-mono);
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--selune-sys-color-on-surface-muted);
+}
+
 /* Responsive Breakpoints */
 @media (max-width: 960px) {
   .hero-grid,
   .ref-grid,
-  .audio-cue-grid {
+  .audio-cue-grid,
+  .ost-player-shell {
     grid-template-columns: minmax(0, 1fr);
   }
 }

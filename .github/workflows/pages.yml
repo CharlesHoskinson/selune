@@ -6,6 +6,7 @@ on:
       - master
     paths:
       - "site/**"
+      - "games/selunecraft/src/launcher/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -24,6 +25,41 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Ensure launcher_mbt.mjs is built and verify shipped site modules
+        run: |
+          set -euo pipefail
+          if [[ ! -s site/launcher_mbt.mjs ]]; then
+            curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+            export PATH="${HOME}/.moon/bin:${PATH}"
+            (cd games/selunecraft && moon build --target js --release --deny-warn src/launcher)
+            cp games/selunecraft/_build/js/release/build/src/launcher/launcher.js site/launcher_mbt.mjs
+          fi
+          for req in \
+            site/launcher_mbt.mjs \
+            site/selunecraft-launcher.html \
+            site/play/index.html \
+            site/play/selunecraft_mbt.mjs \
+            site/play/selunecraft_wasm_gc.wasm \
+            site/play/audio/manifest.json \
+            site/play/audio/ost/manifest.json; do
+            test -s "${req}" || { echo "Missing required Pages artifact: ${req}" >&2; exit 1; }
+          done
+          for mod in \
+            site/launcher_mbt.mjs \
+            site/play/selunecraft_mbt.mjs \
+            site/play/atlas.js \
+            site/play/audio.js \
+            site/play/webgl.js \
+            site/play/ui.js \
+            site/play/main.js; do
+            node --check "${mod}"
+          done
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5

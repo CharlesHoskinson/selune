@@ -77,13 +77,13 @@ pub fn Vitals::damage(
     return false
   }
   let cur = @kernel.clamp_vital(self.health)
-  let next = @kernel.apply_damage(cur, amount)
-  self.health = next
-  if next == 0 {
+  let safe_dmg = if amount < 0 { 0 } else { amount }
+  self.health = @kernel.apply_damage(cur, safe_dmg)
+  if self.health == 0 {
     self.dead = true
     self.death_cause = cause
   }
-  next < cur
+  self.health < cur
 }
 
 ///|

@@ -104,6 +104,23 @@ pub fn mc_save() -> String {
   }
   buf.write_char(']')
 
+  // Cursor & crafting grid (`P0-2`)
+  buf.write_string(",\"cursor\":")
+  write_furnace_slot_json(buf, st.inv.cursor)
+  buf.write_string(",\"craft_grid\":[")
+  let mut first_cg = true
+  for i in 0..<@survival.CRAFT_GRID_SLOTS {
+    match st.inv.craft_grid[i] {
+      Empty => ()
+      slot => {
+        if !first_cg { buf.write_char(',') }
+        let _ = write_save_slot_tuple(buf, i, slot)
+        first_cg = false
+      }
+    }
+  }
+  buf.write_char(']')
+
   // Containers: [[[x, y, z], [[slot, key, count, dur], ...]]]
   buf.write_string(",\"containers\":[")
   let mut first_c = true
@@ -190,6 +207,62 @@ pub fn mc_save() -> String {
   }
   buf.write_char(']')
 
+  // Dropped item entities (`P0-2`): [[key, count, durability, x, y, z, age_ms]]
+  buf.write_string(",\"dropped_items\":[")
+  let mut first_di = true
+  for i in 0..<@entities.MAX_ITEMS {
+    match st.entities.items[i] {
+      None => ()
+      Some(ent) => {
+        if !first_di { buf.write_char(',') }
+        first_di = false
+        buf.write_char('[')
+        write_json_str(buf, ent.item.to_key())
+        buf.write_char(',')
+        buf.write_string(ent.count.to_string())
+        buf.write_char(',')
+        buf.write_string(ent.durability.to_string())
+        buf.write_char(',')
+        write_json_num3(buf, ent.x)
+        buf.write_char(',')
+        write_json_num3(buf, ent.y)
+        buf.write_char(',')
+        write_json_num3(buf, ent.z)
+        buf.write_char(',')
+        buf.write_string(ent.age_ms.to_string())
+        buf.write_char(']')
+      }
+    }
+  }
+  buf.write_char(']')
+
+  // Falling gravity blocks (`P0-2`): [[block_id, meta, x, y, z, tick_acc_ms]]
+  buf.write_string(",\"falling_blocks\":[")
+  let mut first_fb = true
+  for i in 0..<@entities.MAX_FALLING_BLOCKS {
+    match st.entities.falling[i] {
+      None => ()
+      Some(fb) => {
+        if !first_fb { buf.write_char(',') }
+        first_fb = false
+        buf.write_char('[')
+        buf.write_string(fb.block_id.to_string())
+        buf.write_char(',')
+        buf.write_string(fb.meta.to_string())
+        buf.write_char(',')
+        buf.write_string(fb.x.to_string())
+        buf.write_char(',')
+        buf.write_string(fb.y.to_string())
+        buf.write_char(',')
+        buf.write_string(fb.z.to_string())
+        buf.write_char(',')
+        buf.write_string(fb.tick_acc_ms.to_string())
+        buf.write_char(']')
+      }
+    }
+  }
+  buf.write_char(']')
+
   // Sorted voxel_delta: [[index, id, meta], ...] in strictly ascending index order (`SC2-014`)
   buf.write_string(",\"voxel_delta\":[")
   let mut first_d = true
@@ -220,6 +293,28 @@ pub fn mc_save() -> String {
 }
 
 ///|
+const U64_MAX_DIV_10 : UInt64 = 1844674407370955161UL
+
+///|
+const U64_MAX_MOD_10 : UInt64 = 5UL
+
+///|
+const SAVE_MIN_XZ : Double = -64.0
+
+///|
+const SAVE_MAX_X : Double = 176.0 // WORLD_W (112) + 64
+
+///|
+const SAVE_MAX_Z : Double = 176.0 // WORLD_D (112) + 64
+
+///|
+const SAVE_MIN_Y : Double = -64.0
+
+///|
+const SAVE_MAX_Y : Double = 176.0 // WORLD_H (48) + 128
+
+///|
+/// Overflow-checked decimal `UInt64` parser (`P2-7`).
 fn parse_u64_decimal(s : String) -> UInt64? {
   if s.length() == 0 {
     return None
@@ -230,67 +325,174 @@ fn parse_u64_decimal(s : String) -> UInt64? {
     if ch < 48 || ch > 57 {
       return None
     }
-    acc = acc * 10UL + (ch - 48).to_uint64()
+    let digit = (ch - 48).to_uint64()
+    if acc > U64_MAX_DIV_10 || (acc == U64_MAX_DIV_10 && digit > U64_MAX_MOD_10) {
+      return None
+    }
+    acc = acc * 10UL + digit
   }
   Some(acc)
 }
 
 ///|
-fn json_num_int(j : Json, fallback : Int) -> Int {
+fn json_finite_double(j : Json) -> Double? {
   match j {
-    Number(n, ..) => n.to_int()
-    _ => fallback
+    Number(n, ..) => if n.is_nan() || n.is_inf() { None } else { Some(n) }
+    _ => None
   }
 }
 
 ///|
-fn json_num_double(j : Json, fallback : Double) -> Double {
+fn json_exact_int(j : Json) -> Int? {
   match j {
-    Number(n, ..) => n
-    _ => fallback
-  }
-}
-
-///|
-fn parse_slot_3(j : Json) -> @survival.Slot {
-  match j {
-    Array(arr) if arr.length() >= 2 =>
-      match arr[0] {
-        String(key) =>
-          match @survival.ItemId::from_key(key) {
-            Some(it) => {
-              let cnt = json_num_int(arr[1], 1)
-              let dur = if arr.length() >= 3 {
-                json_num_int(arr[2], it.max_durability())
-              } else {
-                it.max_durability()
-              }
-              if cnt > 0 { Stack(it, cnt, dur) } else { Empty }
-            }
-            None => Empty
-          }
-        _ => Empty
+    Number(n, ..) =>
+      if n.is_nan() ||
+        n.is_inf() ||
+        @math.floor(n) != n ||
+        n < -2147483648.0 ||
+        n > 2147483647.0 {
+        None
+      } else {
+        Some(n.to_int())
       }
-    _ => Empty
+    _ => None
+  }
+}
+
+///|
+fn is_valid_save_coord(x : Double, y : Double, z : Double) -> Bool {
+  !x.is_nan() &&
+  !x.is_inf() &&
+  !y.is_nan() &&
+  !y.is_inf() &&
+  !z.is_nan() &&
+  !z.is_inf() &&
+  x >= SAVE_MIN_XZ &&
+  x <= SAVE_MAX_X &&
+  z >= SAVE_MIN_XZ &&
+  z <= SAVE_MAX_Z &&
+  y >= SAVE_MIN_Y &&
+  y <= SAVE_MAX_Y
+}
+
+///|
+fn is_valid_container_pos(pos : @survival.BlockPos) -> Bool {
+  pos.x >= 0 &&
+  pos.x < @world.WORLD_W &&
+  pos.y >= 1 &&
+  pos.y < @world.WORLD_H &&
+  pos.z >= 0 &&
+  pos.z < @world.WORLD_D
+}
+
+///|
+/// Shared validated stack decoder enforcing integral counts in `[1, max_stack()]`
+/// and legal durability (`0` for non-tools, `[1, max_dur]` for tools) (`P1-1`).
+fn decode_validated_stack(
+  key_j : Json,
+  count_j : Json,
+  dur_j : Json?,
+) -> @survival.Slot? {
+  let key = match key_j {
+    String(k) => k
+    _ => return None
+  }
+  let it = match @survival.ItemId::from_key(key) {
+    Some(item) => item
+    None => return None
+  }
+  let cnt = match json_exact_int(count_j) {
+    Some(c) if c >= 1 && c <= it.max_stack() => c
+    _ => return None
+  }
+  let max_dur = it.max_durability()
+  let dur = match dur_j {
+    Some(dj) =>
+      match json_exact_int(dj) {
+        Some(d) =>
+          if max_dur == 0 {
+            if d == 0 { 0 } else { return None }
+          } else if d >= 1 && d <= max_dur {
+            d
+          } else {
+            return None
+          }
+        None => return None
+      }
+    None => max_dur
+  }
+  Some(Stack(it, cnt, dur))
+}
+
+///|
+fn parse_validated_slot_3(j : Json) -> @survival.Slot? {
+  match j {
+    Null => Some(Empty)
+    Array(arr) if arr.length() == 2 =>
+      decode_validated_stack(arr[0], arr[1], None)
+    Array(arr) if arr.length() == 3 =>
+      decode_validated_stack(arr[0], arr[1], Some(arr[2]))
+    _ => None
   }
 }
 
 ///|
 fn parse_pos_3(j : Json) -> @survival.BlockPos? {
   match j {
-    Array(arr) if arr.length() >= 3 =>
-      Some({
-        x: json_num_int(arr[0], 0),
-        y: json_num_int(arr[1], 0),
-        z: json_num_int(arr[2], 0),
-      })
+    Array(arr) if arr.length() == 3 =>
+      match (json_exact_int(arr[0]), json_exact_int(arr[1]), json_exact_int(arr[2])) {
+        (Some(x), Some(y), Some(z)) => Some({ x, y, z })
+        _ => None
+      }
     _ => None
   }
 }
 
 ///|
+fn maybe_schedule_dynamic_voxel(
+  w : @world.World,
+  x : Int,
+  y : Int,
+  z : Int,
+) -> Unit {
+  if x < 0 ||
+    x >= @world.WORLD_W ||
+    y < 0 ||
+    y >= @world.WORLD_H ||
+    z < 0 ||
+    z >= @world.WORLD_D {
+    return
+  }
+  let blk = w.get_block(x, y, z)
+  if blk == @world.BLOCK_WATER || @world.block_is_gravity(blk) {
+    w.schedule_block_update(x, y, z)
+  }
+}
+
+///|
+/// Deterministically re-schedules water/sand updates for delta-edited voxels and neighbors (`P0-2`).
+fn schedule_loaded_voxel_updates(
+  w : @world.World,
+  applied_vidxs : Array[Int],
+) -> Unit {
+  applied_vidxs.sort()
+  for vidx in applied_vidxs {
+    let (x, y, z) = @world.unpack_voxel_index(vidx)
+    maybe_schedule_dynamic_voxel(w, x, y, z)
+    maybe_schedule_dynamic_voxel(w, x + 1, y, z)
+    maybe_schedule_dynamic_voxel(w, x - 1, y, z)
+    maybe_schedule_dynamic_voxel(w, x, y + 1, z)
+    maybe_schedule_dynamic_voxel(w, x, y - 1, z)
+    maybe_schedule_dynamic_voxel(w, x, y, z + 1)
+    maybe_schedule_dynamic_voxel(w, x, y, z - 1)
+  }
+}
+
+///|
 /// v2 export 21: Load a `selunecraft-save/2` JSON string (`SC2-014`).
-/// Rejects any save whose `schema != "selunecraft-save/2"` (returns `0`).
+/// Rejects any save whose `schema != "selunecraft-save/2"`, out-of-range coordinates (`P0-1`),
+/// invalid item stacks (`P1-1`), contradictory containers (`P1-2`), or overflowing seed (`P2-7`)
+/// (returns `0` without mutating live engine state).
 /// On success, returns low 32 bits of `World::world_hash` (forced non-zero if low 32 bits == 0).
 #export_name("mc_load")
 pub fn mc_load(save : String) -> Int {
@@ -310,7 +512,16 @@ pub fn mc_load(save : String) -> Int {
         Some(v) => v
         None => return 0
       }
-    Some(Number(n, ..)) => n.to_int64().reinterpret_as_uint64()
+    Some(Number(n, ..)) => {
+      if n.is_nan() ||
+        n.is_inf() ||
+        @math.floor(n) != n ||
+        n < 0.0 ||
+        n > 9007199254740991.0 {
+        return 0
+      }
+      n.to_int64().reinterpret_as_uint64()
+    }
     _ => return 0
   }
   let mode = match root.get("mode") {
@@ -319,7 +530,8 @@ pub fn mc_load(save : String) -> Int {
         Some(gm) => gm
         None => return 0
       }
-    _ => @survival.Survival
+    None => @survival.Survival
+    _ => return 0
   }
   let mut difficulty = @survival.Moonmeadow
   match root.get("player") {
@@ -341,190 +553,313 @@ pub fn mc_load(save : String) -> Int {
     st.entities.mobs[i] = None
   }
   st.entities.mob_count = 0
-  // Clear starter creative hotbar before loading saved inventory
+  // Clear starter hotbar before loading saved inventory
   for i in 0..<@survival.INVENTORY_SLOTS {
     st.inv.slots[i] = Empty
   }
 
-  // Apply voxel_delta
+  // Apply voxel_delta and collect edited voxel indices for deterministic fluid/sand resumption (`P0-2`)
+  let applied_vidxs : Array[Int] = []
   match root.get("voxel_delta") {
     Some(Array(deltas)) =>
       for entry in deltas {
         match entry {
           Array(triple) if triple.length() >= 3 => {
-            let vidx = json_num_int(triple[0], -1)
-            let bid = json_num_int(triple[1], -1)
-            let meta = json_num_int(triple[2], 0)
-            let _ = st.world.apply_saved_voxel(vidx, bid, meta)
+            let vidx = match json_exact_int(triple[0]) {
+              Some(v) => v
+              None => return 0
+            }
+            let bid = match json_exact_int(triple[1]) {
+              Some(v) => v
+              None => return 0
+            }
+            let meta = match json_exact_int(triple[2]) {
+              Some(v) if v >= 0 && v <= 255 => v
+              _ => return 0
+            }
+            if !st.world.apply_saved_voxel(vidx, bid, meta) {
+              return 0
+            }
+            applied_vidxs.push(vidx)
           }
-          _ => ()
+          _ => return 0
         }
       }
-    _ => ()
+    None => ()
+    _ => return 0
   }
   st.world.recompute_all_light()
   st.world.mark_all_dirty()
+  schedule_loaded_voxel_updates(st.world, applied_vidxs)
 
   // Restore sky
   match root.get("tod") {
-    Some(j) => st.sky.tod = wrap_tod(json_num_double(j, DEFAULT_TOD))
+    Some(j) =>
+      match json_finite_double(j) {
+        Some(v) => st.sky.tod = wrap_tod(v)
+        None => return 0
+      }
     None => ()
   }
   match root.get("lunar_phase") {
-    Some(j) => {
-      let lp = json_num_int(j, 0)
-      st.sky.lunar_phase = ((lp % 8) + 8) % 8
-    }
+    Some(j) =>
+      match json_exact_int(j) {
+        Some(lp) => st.sky.lunar_phase = ((lp % 8) + 8) % 8
+        None => return 0
+      }
     None => ()
   }
 
-  // Restore player & vitals
+  // Restore & validate player & vitals (`P0-1`)
   match root.get("player") {
     Some(Object(pm)) => {
-      match pm.get("x") { Some(j) => st.player.x = safe_finite(json_num_double(j, st.player.x)); None => () }
-      match pm.get("y") { Some(j) => st.player.y = safe_finite(json_num_double(j, st.player.y)); None => () }
-      match pm.get("z") { Some(j) => st.player.z = safe_finite(json_num_double(j, st.player.z)); None => () }
-      match pm.get("yaw") { Some(j) => st.player.yaw = safe_finite(json_num_double(j, 0.0)); None => () }
-      match pm.get("pitch") { Some(j) => st.player.pitch = clamp_d(json_num_double(j, 0.0), -MAX_PITCH, MAX_PITCH); None => () }
-      match pm.get("health") { Some(j) => st.vitals.health = @kernel.clamp_vital(json_num_int(j, 20)); None => () }
-      match pm.get("hunger") { Some(j) => st.vitals.hunger = @kernel.clamp_vital(json_num_int(j, 20)); None => () }
+      let px = match pm.get("x") {
+        Some(j) =>
+          match json_finite_double(j) {
+            Some(v) => v
+            None => return 0
+          }
+        None => st.player.x
+      }
+      let py = match pm.get("y") {
+        Some(j) =>
+          match json_finite_double(j) {
+            Some(v) => v
+            None => return 0
+          }
+        None => st.player.y
+      }
+      let pz = match pm.get("z") {
+        Some(j) =>
+          match json_finite_double(j) {
+            Some(v) => v
+            None => return 0
+          }
+        None => st.player.z
+      }
+      if !is_valid_save_coord(px, py, pz) {
+        return 0
+      }
+      st.player.x = px
+      st.player.y = py
+      st.player.z = pz
+      match pm.get("yaw") {
+        Some(j) =>
+          match json_finite_double(j) {
+            Some(v) => st.player.yaw = v
+            None => return 0
+          }
+        None => ()
+      }
+      match pm.get("pitch") {
+        Some(j) =>
+          match json_finite_double(j) {
+            Some(v) => st.player.pitch = clamp_d(v, -MAX_PITCH, MAX_PITCH)
+            None => return 0
+          }
+        None => ()
+      }
+      match pm.get("health") {
+        Some(j) =>
+          match json_exact_int(j) {
+            Some(h) => st.vitals.health = @kernel.clamp_vital(h)
+            None => return 0
+          }
+        None => ()
+      }
+      match pm.get("hunger") {
+        Some(j) =>
+          match json_exact_int(j) {
+            Some(h) => st.vitals.hunger = @kernel.clamp_vital(h)
+            None => return 0
+          }
+        None => ()
+      }
       match pm.get("oxygen") {
-        Some(j) => {
-          let ox = json_num_int(j, 10)
-          st.vitals.oxygen = if ox < 0 { 0 } else if ox > 10 { 10 } else { ox }
-        }
+        Some(j) =>
+          match json_exact_int(j) {
+            Some(ox) =>
+              st.vitals.oxygen = if ox < 0 { 0 } else if ox > 10 { 10 } else { ox }
+            None => return 0
+          }
         None => ()
       }
       st.vitals.dead = st.vitals.health <= 0
     }
-    _ => ()
+    None => ()
+    _ => return 0
   }
 
-  // Restore inventory
+  // Restore inventory with strict stack validation (`P1-1`)
   match root.get("inventory") {
     Some(Array(slots)) =>
       for entry in slots {
         match entry {
-          Array(arr) if arr.length() >= 3 => {
-            let idx = json_num_int(arr[0], -1)
-            if idx >= 0 && idx < @survival.INVENTORY_SLOTS {
-              match arr[1] {
-                String(key) =>
-                  match @survival.ItemId::from_key(key) {
-                    Some(it) => {
-                      let cnt = json_num_int(arr[2], 1)
-                      let dur = if arr.length() >= 4 {
-                        json_num_int(arr[3], it.max_durability())
-                      } else {
-                        it.max_durability()
-                      }
-                      if cnt > 0 {
-                        st.inv.slots[idx] = Stack(it, cnt, dur)
-                      }
-                    }
-                    None => ()
-                  }
-                _ => ()
-              }
+          Array(arr) if arr.length() == 3 || arr.length() == 4 => {
+            let idx = match json_exact_int(arr[0]) {
+              Some(i) if i >= 0 && i < @survival.INVENTORY_SLOTS => i
+              _ => return 0
+            }
+            let dur_j : Json? = if arr.length() == 4 { Some(arr[3]) } else { None }
+            match decode_validated_stack(arr[1], arr[2], dur_j) {
+              Some(slot) => st.inv.slots[idx] = slot
+              None => return 0
             }
           }
-          _ => ()
+          _ => return 0
         }
       }
-    _ => ()
+    None => ()
+    _ => return 0
   }
 
-  // Restore containers
+  // Restore cursor (`P0-2`, `P1-1`; backwards-compatible default Empty when omitted)
+  match root.get("cursor") {
+    Some(j) =>
+      match parse_validated_slot_3(j) {
+        Some(slot) => st.inv.cursor = slot
+        None => return 0
+      }
+    None => ()
+  }
+
+  // Restore crafting grid (`P0-2`, `P1-1`; backwards-compatible default empty when omitted)
+  match root.get("craft_grid") {
+    Some(Array(cslots)) =>
+      for entry in cslots {
+        match entry {
+          Array(arr) if arr.length() == 3 || arr.length() == 4 => {
+            let idx = match json_exact_int(arr[0]) {
+              Some(i) if i >= 0 && i < @survival.CRAFT_GRID_SLOTS => i
+              _ => return 0
+            }
+            let dur_j : Json? = if arr.length() == 4 { Some(arr[3]) } else { None }
+            match decode_validated_stack(arr[1], arr[2], dur_j) {
+              Some(slot) => st.inv.craft_grid[idx] = slot
+              None => return 0
+            }
+          }
+          _ => return 0
+        }
+      }
+    None => ()
+    _ => return 0
+  }
+
+  // Restore containers (`P1-1`, `P1-2`)
   match root.get("containers") {
     Some(Array(list)) =>
       for entry in list {
         match entry {
-          Array(pair) if pair.length() >= 2 =>
-            match parse_pos_3(pair[0]) {
-              Some(pos) => {
+          Array(pair) if pair.length() == 2 =>
+            match (parse_pos_3(pair[0]), pair[1]) {
+              (Some(pos), Array(cslots)) => {
+                if !is_valid_container_pos(pos) ||
+                  st.world.get_block(pos.x, pos.y, pos.z) == @world.BLOCK_FURNACE {
+                  return 0
+                }
                 let cont = st.chests.get_or_create(pos)
-                match pair[1] {
-                  Array(cslots) =>
-                    for se in cslots {
-                      match se {
-                        Array(arr) if arr.length() >= 3 => {
-                          let idx = json_num_int(arr[0], -1)
-                          if idx >= 0 && idx < @survival.CHEST_SLOTS {
-                            match arr[1] {
-                              String(key) =>
-                                match @survival.ItemId::from_key(key) {
-                                  Some(it) => {
-                                    let cnt = json_num_int(arr[2], 1)
-                                    let dur = if arr.length() >= 4 {
-                                      json_num_int(arr[3], it.max_durability())
-                                    } else {
-                                      it.max_durability()
-                                    }
-                                    if cnt > 0 {
-                                      cont.slots[idx] = Stack(it, cnt, dur)
-                                    }
-                                  }
-                                  None => ()
-                                }
-                              _ => ()
-                            }
-                          }
-                        }
-                        _ => ()
+                for se in cslots {
+                  match se {
+                    Array(arr) if arr.length() == 3 || arr.length() == 4 => {
+                      let idx = match json_exact_int(arr[0]) {
+                        Some(i) if i >= 0 && i < @survival.CHEST_SLOTS => i
+                        _ => return 0
+                      }
+                      let dur_j : Json? = if arr.length() == 4 {
+                        Some(arr[3])
+                      } else {
+                        None
+                      }
+                      match decode_validated_stack(arr[1], arr[2], dur_j) {
+                        Some(slot) => cont.slots[idx] = slot
+                        None => return 0
                       }
                     }
-                  _ => ()
+                    _ => return 0
+                  }
                 }
               }
-              None => ()
+              _ => return 0
             }
-          _ => ()
+          _ => return 0
         }
       }
-    _ => ()
+    None => ()
+    _ => return 0
   }
 
-  // Restore furnaces
+  // Restore furnaces (`P1-1`, `P1-2`)
   match root.get("furnaces") {
     Some(Array(list)) =>
       for entry in list {
         match entry {
-          Array(pair) if pair.length() >= 2 =>
+          Array(pair) if pair.length() == 2 =>
             match (parse_pos_3(pair[0]), pair[1]) {
               (Some(pos), Object(fm)) => {
+                if !is_valid_container_pos(pos) ||
+                  st.world.get_block(pos.x, pos.y, pos.z) == @world.BLOCK_CHEST ||
+                  st.chests.chests.get(pos) is Some(_) {
+                  return 0
+                }
                 let furn = st.furnaces.get_or_create(pos)
-                match fm.get("input") { Some(j) => furn.input = parse_slot_3(j); None => () }
-                match fm.get("fuel") { Some(j) => furn.fuel = parse_slot_3(j); None => () }
-                match fm.get("output") { Some(j) => furn.output = parse_slot_3(j); None => () }
+                match fm.get("input") {
+                  Some(j) =>
+                    match parse_validated_slot_3(j) {
+                      Some(slot) => furn.input = slot
+                      None => return 0
+                    }
+                  None => ()
+                }
+                match fm.get("fuel") {
+                  Some(j) =>
+                    match parse_validated_slot_3(j) {
+                      Some(slot) => furn.fuel = slot
+                      None => return 0
+                    }
+                  None => ()
+                }
+                match fm.get("output") {
+                  Some(j) =>
+                    match parse_validated_slot_3(j) {
+                      Some(slot) => furn.output = slot
+                      None => return 0
+                    }
+                  None => ()
+                }
                 match fm.get("burn_left_ms") {
-                  Some(j) => {
-                    let b = json_num_int(j, 0)
-                    furn.burn_left_ms = if b < 0 { 0 } else if b > 80000 { 80000 } else { b }
-                  }
+                  Some(j) =>
+                    match json_exact_int(j) {
+                      Some(b) if b >= 0 && b <= 80000 => furn.burn_left_ms = b
+                      _ => return 0
+                    }
                   None => ()
                 }
                 match fm.get("progress_ms") {
-                  Some(j) => {
-                    let pr = json_num_int(j, 0)
-                    furn.progress_ms = if pr < 0 { 0 } else if pr >= 10000 { 9999 } else { pr }
-                  }
+                  Some(j) =>
+                    match json_exact_int(j) {
+                      Some(pr) if pr >= 0 && pr < 10000 => furn.progress_ms = pr
+                      _ => return 0
+                    }
                   None => ()
                 }
                 match fm.get("alloy_primed") {
                   Some(True) => furn.alloy_primed = true
-                  _ => ()
+                  Some(False) | None => ()
+                  _ => return 0
                 }
                 furn.state = if furn.burn_left_ms > 0 { Burning } else { Idle }
               }
-              _ => ()
+              _ => return 0
             }
-          _ => ()
+          _ => return 0
         }
       }
-    _ => ()
+    None => ()
+    _ => return 0
   }
 
-  // Restore entities
+  // Restore entities with strict coordinate validation (`P0-1`)
   match root.get("entities") {
     Some(Array(list)) =>
       for entry in list {
@@ -534,10 +869,29 @@ pub fn mc_load(save : String) -> Int {
               String(kstr) =>
                 match @entities.MobKind::from_key(kstr) {
                   Some(kind) => {
-                    let mx = safe_finite(json_num_double(arr[1], 56.5))
-                    let my = safe_finite(json_num_double(arr[2], 20.0))
-                    let mz = safe_finite(json_num_double(arr[3], 56.5))
-                    let hp = json_num_int(arr[4], kind.max_health())
+                    let mx = match json_finite_double(arr[1]) {
+                      Some(v) => v
+                      None => return 0
+                    }
+                    let my = match json_finite_double(arr[2]) {
+                      Some(v) => v
+                      None => return 0
+                    }
+                    let mz = match json_finite_double(arr[3]) {
+                      Some(v) => v
+                      None => return 0
+                    }
+                    if !is_valid_save_coord(mx, my, mz) {
+                      return 0
+                    }
+                    // Enforce Moonstone Shrine sanctuary exclusion on save restore (`P0-5`)
+                    if kind.is_hostile() && @entities.is_in_shrine_sanctuary(mx, mz) {
+                      return 0
+                    }
+                    let hp = match json_exact_int(arr[4]) {
+                      Some(h) if h >= 1 && h <= kind.max_health() => h
+                      _ => return 0
+                    }
                     let small = arr.length() >= 6 &&
                       (match arr[5] { True => true; _ => false })
                     let _ = st.entities.spawn_mob(
@@ -549,14 +903,109 @@ pub fn mc_load(save : String) -> Int {
                       is_small=small,
                     )
                   }
-                  None => ()
+                  None => return 0
                 }
-              _ => ()
+              _ => return 0
             }
-          _ => ()
+          _ => return 0
         }
       }
-    _ => ()
+    None => ()
+    _ => return 0
+  }
+
+  // Restore dropped items (`P0-2`, `P1-1`; backwards-compatible when omitted)
+  match root.get("dropped_items") {
+    Some(Array(list)) =>
+      for entry in list {
+        match entry {
+          Array(arr) if arr.length() == 6 || arr.length() == 7 => {
+            let slot = match decode_validated_stack(arr[0], arr[1], Some(arr[2])) {
+              Some(s) => s
+              None => return 0
+            }
+            let ix = match json_finite_double(arr[3]) {
+              Some(v) => v
+              None => return 0
+            }
+            let iy = match json_finite_double(arr[4]) {
+              Some(v) => v
+              None => return 0
+            }
+            let iz = match json_finite_double(arr[5]) {
+              Some(v) => v
+              None => return 0
+            }
+            if !is_valid_save_coord(ix, iy, iz) {
+              return 0
+            }
+            let age_ms = if arr.length() == 7 {
+              match json_exact_int(arr[6]) {
+                Some(a) if a >= 0 && a < @entities.ITEM_DESPAWN_MS => a
+                _ => return 0
+              }
+            } else {
+              0
+            }
+            match slot {
+              Stack(it, cnt, dur) => {
+                if st.entities.restore_item(it, cnt, dur, ix, iy, iz, age_ms) < 0 {
+                  return 0
+                }
+              }
+              Empty => return 0
+            }
+          }
+          _ => return 0
+        }
+      }
+    None => ()
+    _ => return 0
+  }
+
+  // Restore falling blocks (`P0-2`; backwards-compatible when omitted)
+  match root.get("falling_blocks") {
+    Some(Array(list)) =>
+      for entry in list {
+        match entry {
+          Array(arr) if arr.length() == 5 || arr.length() == 6 => {
+            let bid = match json_exact_int(arr[0]) {
+              Some(b) if @world.block_is_gravity(b) => b
+              _ => return 0
+            }
+            let meta = match json_exact_int(arr[1]) {
+              Some(m) if m >= 0 && m <= 255 => m
+              _ => return 0
+            }
+            let fx = match json_exact_int(arr[2]) {
+              Some(v) if v >= 0 && v < @world.WORLD_W => v
+              _ => return 0
+            }
+            let fy = match json_exact_int(arr[3]) {
+              Some(v) if v >= 0 && v < @world.WORLD_H => v
+              _ => return 0
+            }
+            let fz = match json_exact_int(arr[4]) {
+              Some(v) if v >= 0 && v < @world.WORLD_D => v
+              _ => return 0
+            }
+            let acc = if arr.length() == 6 {
+              match json_exact_int(arr[5]) {
+                Some(a) if a >= 0 && a < 50 => a
+                _ => return 0
+              }
+            } else {
+              0
+            }
+            if !st.entities.restore_falling_block(bid, meta, fx, fy, fz, acc) {
+              return 0
+            }
+          }
+          _ => return 0
+        }
+      }
+    None => ()
+    _ => return 0
   }
 
   engine_state.val = Some(st)

@@ -30,6 +30,8 @@ pub(all) struct Furnace {
   mut progress_ms : Int
   mut state : FurnaceState
   mut alloy_primed : Bool
+  mut active_input : ItemId?
+  mut active_alloy_primed : Bool
 }
 
 ///|
@@ -43,6 +45,44 @@ pub fn Furnace::new() -> Furnace {
     progress_ms: 0,
     state: Idle,
     alloy_primed: false,
+    active_input: None,
+    active_alloy_primed: false,
+  }
+}
+
+///|
+fn slot_item_id(slot : Slot) -> ItemId? {
+  match slot {
+    Stack(it, c, _) if c > 0 => Some(it)
+    _ => None
+  }
+}
+
+///|
+/// Ensures `progress_ms` is bound to the current input item and alloy phase (`P1-4`).
+fn Furnace::sync_recipe_progress(self : Furnace) -> Unit {
+  let cur_in = slot_item_id(self.input)
+  match cur_in {
+    None => {
+      self.progress_ms = 0
+      self.active_input = None
+      self.active_alloy_primed = self.alloy_primed
+    }
+    Some(_) =>
+      match self.active_input {
+        None => {
+          // First tick after construction or save load: bind existing progress to current recipe
+          self.active_input = cur_in
+          self.active_alloy_primed = self.alloy_primed
+        }
+        Some(_) =>
+          if self.active_input != cur_in ||
+            self.active_alloy_primed != self.alloy_primed {
+            self.progress_ms = 0
+            self.active_input = cur_in
+            self.active_alloy_primed = self.alloy_primed
+          }
+      }
   }
 }
 
@@ -103,7 +143,9 @@ fn Furnace::can_smelt_now(self : Furnace) -> (Bool, ItemId?, Bool) {
 
 ///|
 /// Advances furnace simulation by `dt_ms` (frozen when `paused` is true).
-/// Delegates every step to `@kernel.furnace_tick`. Returns `true` if `state` changed (`Idle <-> Burning`).
+/// Delegates every step to `@kernel.furnace_tick`, resets progress when the active recipe
+/// or alloy phase changes (`P1-4`), and advances by the exact consumed time across fuel
+/// boundaries (`P1-5`). Returns `true` if `state` changed (`Idle <-> Burning`).
 pub fn Furnace::tick(self : Furnace, dt_ms : Int, paused : Bool) -> Bool {
   if paused || dt_ms <= 0 {
     return false
@@ -111,9 +153,12 @@ pub fn Furnace::tick(self : Furnace, dt_ms : Int, paused : Bool) -> Bool {
   let prev_state = self.state
   let mut rem_dt = dt_ms
   while rem_dt > 0 {
+    self.sync_recipe_progress()
     let step_dt = if rem_dt > 10000 { 10000 } else { rem_dt }
-    rem_dt = rem_dt - step_dt
     let (can_smelt, out_opt, primes_alloy) = self.can_smelt_now()
+    if !can_smelt {
+      self.progress_ms = 0
+    }
     let f_in = if can_smelt {
       match self.input {
         Stack(_, c, _) => if c > 64 { 64 } else { c }
@@ -143,6 +188,14 @@ pub fn Furnace::tick(self : Furnace, dt_ms : Int, paused : Bool) -> Bool {
       step_dt,
       fuel_ms,
     )
+    let eff_burn = if prev_burn > 0 {
+      prev_burn
+    } else if nf < f_fuel {
+      fuel_ms
+    } else {
+      0
+    }
+    let consumed_dt = if eff_burn > 0 { eff_burn - nb } else { 0 }
     if prev_burn == 0 && nb > 0 {
       self.burn_total_ms = fuel_ms
     }
@@ -165,18 +218,29 @@ pub fn Furnace::tick(self : Furnace, dt_ms : Int, paused : Bool) -> Bool {
       }
       if primes_alloy {
         self.alloy_primed = true
+        self.progress_ms = 0
       } else {
         match out_opt {
           Some(out_item) => {
             if out_item == SilverfireIngot {
               self.alloy_primed = false
+              self.progress_ms = 0
             }
             self.output = Stack(out_item, no, out_item.max_durability())
           }
           None => ()
         }
       }
+      self.active_input = slot_item_id(self.input)
+      self.active_alloy_primed = self.alloy_primed
     }
+    if consumed_dt <= 0 {
+      if self.burn_left_ms == 0 {
+        self.burn_total_ms = 0
+      }
+      break
+    }
+    rem_dt = rem_dt - consumed_dt
     if self.burn_left_ms == 0 {
       self.burn_total_ms = 0
       // Check if we can immediately ignite again for remaining dt in a single long tick
@@ -198,6 +262,25 @@ pub fn Furnace::tick(self : Furnace, dt_ms : Int, paused : Bool) -> Bool {
 ///|
 /// Interacts with furnace slots (`0=input, 1=fuel, 2=output, 3..38=inventory`).
 pub fn Furnace::click_slot(
+  self : Furnace,
+  slot_idx : Int,
+  inv : Inventory,
+  button : Int,
+  shift : Bool,
+) -> Bool {
+  let before_in = slot_item_id(self.input)
+  let changed = self.click_slot_inner(slot_idx, inv, button, shift)
+  let after_in = slot_item_id(self.input)
+  if after_in != before_in {
+    self.progress_ms = 0
+    self.active_input = after_in
+    self.active_alloy_primed = self.alloy_primed
+  }
+  changed
+}
+
+///|
+fn Furnace::click_slot_inner(
   self : Furnace,
   slot_idx : Int,
   inv : Inventory,

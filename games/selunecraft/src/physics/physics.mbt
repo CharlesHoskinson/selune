@@ -153,6 +153,33 @@ pub fn Player::reset_to_spawn(self : Player, world : @world.World) -> Unit {
 }
 
 ///|
+fn is_finite_double(v : Double) -> Bool {
+  !v.is_nan() && !v.is_inf()
+}
+
+///|
+/// Intersects continuous interval `[lo_d, hi_d]` with integer voxel indices `[0, limit - 1]`
+/// in `Double` space BEFORE `.to_int()`, preventing `Int32` saturation wrap hangs (`P0-1`).
+fn clamp_voxel_range(lo_d : Double, hi_d : Double, limit : Int) -> (Int, Int)? {
+  if !is_finite_double(lo_d) || !is_finite_double(hi_d) || limit <= 0 {
+    return None
+  }
+  let lo_f = @math.floor(lo_d)
+  let hi_f = @math.floor(hi_d)
+  let max_d = (limit - 1).to_double()
+  if hi_f < 0.0 || lo_f > max_d || lo_f > hi_f {
+    return None
+  }
+  let lo_i = if lo_f < 0.0 { 0 } else { lo_f.to_int() }
+  let hi_i = if hi_f > max_d { limit - 1 } else { hi_f.to_int() }
+  if lo_i > hi_i {
+    None
+  } else {
+    Some((lo_i, hi_i))
+  }
+}
+
+///|
 /// Checks whether an AABB overlaps any solid voxel (respecting open doors via `is_solid_at`).
 /// Outside `[0..WORLD_W, 0..WORLD_D]` or below `y = 0`, voxels are non-solid so the void is reachable.
 pub fn aabb_collides_world(
@@ -163,16 +190,31 @@ pub fn aabb_collides_world(
   half_w : Double,
   height : Double,
 ) -> Bool {
-  let min_bx = @math.floor(x - half_w + EPS).to_int()
-  let max_bx = @math.floor(x + half_w - EPS).to_int()
-  let min_by = @math.floor(y + EPS).to_int()
-  let max_by = @math.floor(y + height - EPS).to_int()
-  let min_bz = @math.floor(z - half_w + EPS).to_int()
-  let max_bz = @math.floor(z + half_w - EPS).to_int()
+  if !is_finite_double(x) ||
+    !is_finite_double(y) ||
+    !is_finite_double(z) ||
+    !is_finite_double(half_w) ||
+    !is_finite_double(height) ||
+    half_w < 0.0 ||
+    height < 0.0 {
+    return false
+  }
+  let (min_bx, max_bx) = match
+    clamp_voxel_range(x - half_w + EPS, x + half_w - EPS, @world.WORLD_W) {
+    Some(r) => r
+    None => return false
+  }
+  let (min_by, max_by) = match
+    clamp_voxel_range(y + EPS, y + height - EPS, @world.WORLD_H) {
+    Some(r) => r
+    None => return false
+  }
+  let (min_bz, max_bz) = match
+    clamp_voxel_range(z - half_w + EPS, z + half_w - EPS, @world.WORLD_D) {
+    Some(r) => r
+    None => return false
+  }
   for by = min_by; by <= max_by; by = by + 1 {
-    if by < 0 || by >= @world.WORLD_H {
-      continue
-    }
     for bz = min_bz; bz <= max_bz; bz = bz + 1 {
       for bx = min_bx; bx <= max_bx; bx = bx + 1 {
         if world.is_solid_at(bx, by, bz) {
@@ -204,10 +246,24 @@ fn feet_has_solid_at_layer(
   if by < 0 || by >= @world.WORLD_H {
     return false
   }
-  let min_bx = @math.floor(x - PLAYER_HALF_W + EPS).to_int()
-  let max_bx = @math.floor(x + PLAYER_HALF_W - EPS).to_int()
-  let min_bz = @math.floor(z - PLAYER_HALF_W + EPS).to_int()
-  let max_bz = @math.floor(z + PLAYER_HALF_W - EPS).to_int()
+  let (min_bx, max_bx) = match
+    clamp_voxel_range(
+      x - PLAYER_HALF_W + EPS,
+      x + PLAYER_HALF_W - EPS,
+      @world.WORLD_W,
+    ) {
+    Some(r) => r
+    None => return false
+  }
+  let (min_bz, max_bz) = match
+    clamp_voxel_range(
+      z - PLAYER_HALF_W + EPS,
+      z + PLAYER_HALF_W - EPS,
+      @world.WORLD_D,
+    ) {
+    Some(r) => r
+    None => return false
+  }
   for bz = min_bz; bz <= max_bz; bz = bz + 1 {
     for bx = min_bx; bx <= max_bx; bx = bx + 1 {
       if world.is_solid_at(bx, by, bz) {
@@ -225,10 +281,22 @@ fn has_safe_drop_support(
   y : Double,
   z : Double,
 ) -> Bool {
-  let by0 = @math.floor(y - 0.05).to_int()
-  let by1 = @math.floor(y - 1.05).to_int()
-  feet_has_solid_at_layer(world, x, by0, z) ||
-  feet_has_solid_at_layer(world, x, by1, z)
+  if !is_finite_double(x) || !is_finite_double(y) || !is_finite_double(z) {
+    return false
+  }
+  let y0_f = @math.floor(y - 0.05)
+  let y1_f = @math.floor(y - 1.05)
+  let ok0 = if y0_f >= 0.0 && y0_f < @world.WORLD_H.to_double() {
+    feet_has_solid_at_layer(world, x, y0_f.to_int(), z)
+  } else {
+    false
+  }
+  let ok1 = if y1_f >= 0.0 && y1_f < @world.WORLD_H.to_double() {
+    feet_has_solid_at_layer(world, x, y1_f.to_int(), z)
+  } else {
+    false
+  }
+  ok0 || ok1
 }
 
 ///|
@@ -238,12 +306,28 @@ fn player_is_in_water(
   y : Double,
   z : Double,
 ) -> Bool {
-  let bx = @math.floor(x).to_int()
-  let bz = @math.floor(z).to_int()
-  let feet_y = @math.floor(y + 0.35).to_int()
-  let chest_y = @math.floor(y + 1.2).to_int()
-  world.get_block(bx, feet_y, bz) == @world.BLOCK_WATER ||
-  world.get_block(bx, chest_y, bz) == @world.BLOCK_WATER
+  if !is_finite_double(x) || !is_finite_double(y) || !is_finite_double(z) {
+    return false
+  }
+  let bx_f = @math.floor(x)
+  let bz_f = @math.floor(z)
+  if bx_f < 0.0 ||
+    bx_f >= @world.WORLD_W.to_double() ||
+    bz_f < 0.0 ||
+    bz_f >= @world.WORLD_D.to_double() {
+    return false
+  }
+  let bx = bx_f.to_int()
+  let bz = bz_f.to_int()
+  let fy_f = @math.floor(y + 0.35)
+  let cy_f = @math.floor(y + 1.2)
+  let feet_w = fy_f >= 0.0 &&
+    fy_f < @world.WORLD_H.to_double() &&
+    world.get_block(bx, fy_f.to_int(), bz) == @world.BLOCK_WATER
+  let chest_w = cy_f >= 0.0 &&
+    cy_f < @world.WORLD_H.to_double() &&
+    world.get_block(bx, cy_f.to_int(), bz) == @world.BLOCK_WATER
+  feet_w || chest_w
 }
 
 ///|
@@ -254,10 +338,24 @@ pub fn player_eye_in_water(
   y : Double,
   z : Double,
 ) -> Bool {
-  let bx = @math.floor(x).to_int()
-  let bz = @math.floor(z).to_int()
+  if !is_finite_double(x) || !is_finite_double(y) || !is_finite_double(z) {
+    return false
+  }
+  let bx_f = @math.floor(x)
+  let bz_f = @math.floor(z)
   let eye_y = y + PLAYER_EYE_HEIGHT
-  let wy = @math.floor(eye_y).to_int()
+  let wy_f = @math.floor(eye_y)
+  if bx_f < 0.0 ||
+    bx_f >= @world.WORLD_W.to_double() ||
+    bz_f < 0.0 ||
+    bz_f >= @world.WORLD_D.to_double() ||
+    wy_f < 0.0 ||
+    wy_f >= @world.WORLD_H.to_double() {
+    return false
+  }
+  let bx = bx_f.to_int()
+  let bz = bz_f.to_int()
+  let wy = wy_f.to_int()
   if world.get_block(bx, wy, bz) != @world.BLOCK_WATER {
     return false
   }

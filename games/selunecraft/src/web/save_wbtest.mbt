@@ -114,3 +114,139 @@ test "save/load round-trip preserves sorted voxel_delta, identical world_hash, i
   assert_eq(furn2.state, Burning)
   assert_eq(st2.entities.mob_count, 1)
 }
+
+///|
+test "P0-1, P1-1, P1-2 & P2-7: mc_load rejects out-of-range coords, illegal stacks, invalid containers, and overflowing u64 seeds" {
+  ignore(mc_new_world(0, 42, 0, 0))
+  let before_save = mc_save()
+
+  // P0-1: out-of-range player position (would previously hang collision detection)
+  assert_eq(
+    mc_load(
+      "{\"schema\":\"selunecraft-save/2\",\"seed\":\"42\",\"player\":{\"x\":1e20,\"y\":20,\"z\":56.5}}",
+    ),
+    0,
+  )
+  assert_eq(
+    mc_load(
+      "{\"schema\":\"selunecraft-save/2\",\"seed\":\"42\",\"player\":{\"x\":56.5,\"y\":999,\"z\":56.5}}",
+    ),
+    0,
+  )
+  // P0-1: out-of-range mob position
+  assert_eq(
+    mc_load(
+      "{\"schema\":\"selunecraft-save/2\",\"seed\":\"42\",\"entities\":[[\"glow_sheep\",1e18,20,56.5,8]]}",
+    ),
+    0,
+  )
+
+  // P1-1: oversized count (Int32 max) and illegal durability rejected before publishing
+  assert_eq(
+    mc_load(
+      "{\"schema\":\"selunecraft-save/2\",\"seed\":\"42\",\"inventory\":[[0,\"cobblestone\",2147483647,0]]}",
+    ),
+    0,
+  )
+  assert_eq(
+    mc_load(
+      "{\"schema\":\"selunecraft-save/2\",\"seed\":\"42\",\"inventory\":[[0,\"stone_pickaxe\",2,100]]}",
+    ),
+    0,
+  )
+  assert_eq(
+    mc_load(
+      "{\"schema\":\"selunecraft-save/2\",\"seed\":\"42\",\"inventory\":[[0,\"stone_pickaxe\",1,999]]}",
+    ),
+    0,
+  )
+  assert_eq(
+    mc_load(
+      "{\"schema\":\"selunecraft-save/2\",\"seed\":\"42\",\"inventory\":[[0,\"dirt\",5,12]]}",
+    ),
+    0,
+  )
+
+  // P1-2: out-of-bounds, bedrock, or overlapping chest/furnace records rejected
+  assert_eq(
+    mc_load(
+      "{\"schema\":\"selunecraft-save/2\",\"seed\":\"42\",\"containers\":[[[999,20,41],[[0,\"coal\",1,0]]]]}",
+    ),
+    0,
+  )
+  assert_eq(
+    mc_load(
+      "{\"schema\":\"selunecraft-save/2\",\"seed\":\"42\",\"containers\":[[[40,0,41],[[0,\"coal\",1,0]]]]}",
+    ),
+    0,
+  )
+  assert_eq(
+    mc_load(
+      "{\"schema\":\"selunecraft-save/2\",\"seed\":\"42\",\"containers\":[[[40,20,41],[[0,\"coal\",1,0]]]],\"furnaces\":[[[40,20,41],{\"input\":null,\"fuel\":null,\"output\":null,\"burn_left_ms\":0,\"progress_ms\":0}]]}",
+    ),
+    0,
+  )
+
+  // P2-7: overflowing decimal UInt64 seed rejected, while max UInt64 accepted!
+  assert_eq(
+    mc_load(
+      "{\"schema\":\"selunecraft-save/2\",\"seed\":\"18446744073709551616\"}",
+    ),
+    0,
+  )
+  assert_eq(
+    mc_load(
+      "{\"schema\":\"selunecraft-save/2\",\"seed\":\"99999999999999999999999\"}",
+    ),
+    0,
+  )
+  // Live state must remain completely untouched by all failed loads!
+  assert_eq(mc_save(), before_save)
+
+  // Exact UInt64 max seed ("18446744073709551615") loads cleanly!
+  assert_true(
+    mc_load(
+      "{\"schema\":\"selunecraft-save/2\",\"seed\":\"18446744073709551615\"}",
+    ) !=
+    0,
+  )
+}
+
+///|
+test "P0-2: save/load preserves cursor, craft_grid, dropped_items, falling_blocks & resumes pending water/sand updates" {
+  ignore(mc_new_world(0, 20261128, 0, 0))
+  let st = get_or_init_state()
+  st.inv.cursor = Stack(MoonsteelIngot, 7, 0)
+  st.inv.craft_grid[0] = Stack(Wood, 3, 0)
+  st.inv.craft_grid[3] = Stack(Stick, 5, 0)
+  let _ = st.entities.restore_item(RawIron, 9, 0, 58.5, 22.0, 58.5, 1250)
+  // Prepare an air column for a falling sand block AND a pending unsupported sand block
+  let _ = st.world.set_block(72, 24, 72, @world.BLOCK_STONE)
+  for y in 25..<=30 {
+    let _ = st.world.set_block(72, y, 72, @world.BLOCK_AIR)
+  }
+  assert_true(
+    st.entities.restore_falling_block(@world.BLOCK_SAND, 0, 72, 28, 72, 20),
+  )
+  // Also place a water source on a flat stone shelf (74, 30, 74) with Air next to it at (75, 30, 74)
+  let _ = st.world.set_block(74, 29, 74, @world.BLOCK_STONE)
+  let _ = st.world.set_block(75, 29, 74, @world.BLOCK_STONE)
+  let _ = st.world.set_block(74, 30, 74, @world.BLOCK_WATER)
+  let _ = st.world.set_block(75, 30, 74, @world.BLOCK_AIR)
+
+  let saved = mc_save()
+  ignore(mc_new_world(0, 123, 1, 0))
+  assert_true(mc_load(saved) != 0)
+  let st2 = get_or_init_state()
+  assert_eq(st2.inv.cursor, Stack(MoonsteelIngot, 7, 0))
+  assert_eq(st2.inv.craft_grid[0], Stack(Wood, 3, 0))
+  assert_eq(st2.inv.craft_grid[3], Stack(Stick, 5, 0))
+  assert_eq(st2.entities.world_item_count(RawIron), 9)
+  assert_eq(st2.entities.falling_count, 1)
+  assert_eq(st2.entities.falling[0].unwrap().y, 28)
+  assert_eq(st2.entities.falling[0].unwrap().tick_acc_ms, 20)
+  // Water at (74, 30, 74) was deterministically re-scheduled on load and spreads on step!
+  assert_true(st2.world.pending_update_count() > 0)
+  let _ = st2.world.step_block_updates()
+  assert_eq(st2.world.get_block(75, 30, 74), @world.BLOCK_WATER)
+}

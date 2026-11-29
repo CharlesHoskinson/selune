@@ -146,6 +146,36 @@ pub fn block_break_drops(
 }
 
 ///|
+/// Initializes hold-to-break tracking for `ray` without advancing elapsed time or breaking a block (`P1-6`).
+pub fn begin_mining(
+  progress : BreakProgress,
+  inv : Inventory,
+  selected_slot : Int,
+  ray : @physics.RayHit,
+) -> Unit {
+  if !ray.hit || !@world.block_is_breakable(ray.block_id) {
+    progress.reset()
+    return
+  }
+  let s = ((selected_slot % HOTBAR_SLOTS) + HOTBAR_SLOTS) % HOTBAR_SLOTS
+  let held_slot = inv.slots[s]
+  let (req_ms, _) = calc_break_time(ray.block_id, held_slot)
+  if !progress.active ||
+    progress.bx != ray.bx ||
+    progress.by != ray.by ||
+    progress.bz != ray.bz ||
+    progress.required_ms != req_ms {
+    progress.active = true
+    progress.bx = ray.bx
+    progress.by = ray.by
+    progress.bz = ray.bz
+    progress.elapsed_ms = 0
+    progress.required_ms = req_ms
+    progress.stage = 0
+  }
+}
+
+///|
 /// Advances hold-to-break state by `dt_ms`.
 /// Returns `(completed_block_id, drops)`: `completed_block_id == 0` while still mining or idle.
 pub fn step_mining(
@@ -174,14 +204,15 @@ pub fn step_mining(
     }
     return (broken, [])
   }
-  // Reset elapsed time when crosshair moves to a different block (`SC2-009`)
+  // Reset elapsed time when crosshair moves to a different block or tool speed changes (`SC2-009`, `P1-6`)
   let s = ((selected_slot % HOTBAR_SLOTS) + HOTBAR_SLOTS) % HOTBAR_SLOTS
   let held_slot = inv.slots[s]
   let (req_ms, tier_ok) = calc_break_time(ray.block_id, held_slot)
   if !progress.active ||
     progress.bx != ray.bx ||
     progress.by != ray.by ||
-    progress.bz != ray.bz {
+    progress.bz != ray.bz ||
+    progress.required_ms != req_ms {
     progress.active = true
     progress.bx = ray.bx
     progress.by = ray.by
@@ -189,12 +220,12 @@ pub fn step_mining(
     progress.elapsed_ms = 0
     progress.required_ms = req_ms
     progress.stage = 0
-  } else {
-    progress.required_ms = req_ms
   }
-  if dt_ms > 0 {
-    progress.elapsed_ms = progress.elapsed_ms + dt_ms
+  if dt_ms <= 0 {
+    progress.stage = crack_stage(progress.elapsed_ms, progress.required_ms)
+    return (0, [])
   }
+  progress.elapsed_ms = progress.elapsed_ms + dt_ms
   progress.stage = crack_stage(progress.elapsed_ms, progress.required_ms)
   if progress.elapsed_ms >= progress.required_ms {
     let broken = ray.block_id

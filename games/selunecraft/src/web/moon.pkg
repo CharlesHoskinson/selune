@@ -7,6 +7,13 @@ import {
   "hoskinson/selunecraft/src/survival",
   "hoskinson/selunecraft/src/survival/kernel",
   "hoskinson/selunecraft/src/entities",
+  "hoskinson/selunecraft/src/atlas",
+  "hoskinson/selunecraft/src/render_math",
+  "hoskinson/selunecraft/src/render_particles",
+  "hoskinson/selunecraft/src/render_sky",
+  "hoskinson/selunecraft/src/audio_kernel",
+  "hoskinson/selunecraft/src/host_kernel",
+  "hoskinson/selunecraft/src/ui_vm",
   "moonbitlang/core/math",
   "moonbitlang/core/json",
 }

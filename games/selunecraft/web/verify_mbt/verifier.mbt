@@ -97,6 +97,21 @@ extern "js" fn js_file_size_rel(game_dir : String, rel_path : String) -> Int =
   #| }
 
 ///|
+/// Return lowercase hex SHA-256 digest of a file relative to `game_dir`, or `""` if missing.
+extern "js" fn js_file_sha256_rel(game_dir : String, rel_path : String) -> String =
+  #| (gameDir, relPath) => {
+  #|   const fs = process.getBuiltinModule("node:fs");
+  #|   const path = process.getBuiltinModule("node:path");
+  #|   const crypto = process.getBuiltinModule("node:crypto");
+  #|   try {
+  #|     const data = fs.readFileSync(path.join(gameDir, relPath));
+  #|     return crypto.createHash("sha256").update(data).digest("hex");
+  #|   } catch {
+  #|     return "";
+  #|   }
+  #| }
+
+///|
 /// Verify `play.sh` bash syntax and `--help` output.
 extern "js" fn js_check_play_sh(game_dir : String) -> String =
   #| (gameDir) => {
@@ -786,6 +801,17 @@ pub fn verify_audio_manifest(dir : String) -> CheckResult {
                         detail: "",
                       }
                     }
+                    let expected_sha = get_str(cm, "sha256")
+                    if expected_sha.length() > 0 {
+                      let actual_sha = js_file_sha256_rel(dir, "web/audio/" + filename)
+                      if actual_sha != expected_sha {
+                        return {
+                          ok: false,
+                          summary: "[FAIL] Audio SHA-256 mismatch: " + filename + " expected=" + expected_sha + " actual=" + actual_sha,
+                          detail: "",
+                        }
+                      }
+                    }
                     if get_bool(cm, "spatial") {
                       spatial_count = spatial_count + 1
                     }
@@ -801,10 +827,83 @@ pub fn verify_audio_manifest(dir : String) -> CheckResult {
                   detail: "",
                 }
               }
-              {
-                ok: true,
-                summary: "[PASS] ElevenLabs manifest.json + 23/23 mastered MP3 files verified (" + spatial_count.to_string() + " spatial cues)",
-                detail: "",
+              // Verify ALL 10 OST MP3 files (byte sizes + SHA-256 digests) against web/audio/ost/manifest.json
+              let ost_raw = js_read_file_rel(dir, "web/audio/ost/manifest.json")
+              if ost_raw.length() == 0 {
+                return { ok: false, summary: "[FAIL] Missing web/audio/ost/manifest.json", detail: "" }
+              }
+              match parse_json_opt(ost_raw) {
+                None => { ok: false, summary: "[FAIL] Invalid JSON in web/audio/ost/manifest.json", detail: "" }
+                Some(ost_doc) =>
+                  match get_obj(ost_doc) {
+                    None => { ok: false, summary: "[FAIL] ost/manifest.json root is not an object", detail: "" }
+                    Some(ost_root) => {
+                      let ost_count = get_num(ost_root, "cue_count").to_int()
+                      if ost_count != 10 {
+                        return {
+                          ok: false,
+                          summary: "[FAIL] Expected 10 OST cues in ost/manifest.json, got " + ost_count.to_string(),
+                          detail: "",
+                        }
+                      }
+                      match ost_root.get("cues") {
+                        Some(Object(ost_cues)) => {
+                          let mut ost_verified = 0
+                          let mut ost_total_bytes = 0
+                          for _, oentry in ost_cues {
+                            match get_obj(oentry) {
+                              Some(om) => {
+                                let ofname = get_str(om, "filename")
+                                let oexp_bytes = get_num(om, "bytes").to_int()
+                                let oexp_sha = get_str(om, "sha256")
+                                let orel = "web/audio/ost/" + ofname
+                                let oact_bytes = js_file_size_rel(dir, orel)
+                                if oact_bytes != oexp_bytes || oact_bytes <= 0 {
+                                  return {
+                                    ok: false,
+                                    summary: "[FAIL] OST byte size mismatch: " + ofname + " expected=" + oexp_bytes.to_string() + " actual=" + oact_bytes.to_string(),
+                                    detail: "",
+                                  }
+                                }
+                                let oact_sha = js_file_sha256_rel(dir, orel)
+                                if oexp_sha.length() != 64 || oact_sha != oexp_sha {
+                                  return {
+                                    ok: false,
+                                    summary: "[FAIL] OST SHA-256 mismatch: " + ofname + " expected=" + oexp_sha + " actual=" + oact_sha,
+                                    detail: "",
+                                  }
+                                }
+                                ost_total_bytes = ost_total_bytes + oact_bytes
+                                ost_verified = ost_verified + 1
+                              }
+                              None => ()
+                            }
+                          }
+                          if ost_verified != 10 {
+                            return {
+                              ok: false,
+                              summary: "[FAIL] Expected 10 OST MP3 tracks verified, got " + ost_verified.to_string(),
+                              detail: "",
+                            }
+                          }
+                          let declared_total = get_num(ost_root, "total_bytes").to_int()
+                          if declared_total != ost_total_bytes {
+                            return {
+                              ok: false,
+                              summary: "[FAIL] OST total_bytes mismatch: declared=" + declared_total.to_string() + " actual=" + ost_total_bytes.to_string(),
+                              detail: "",
+                            }
+                          }
+                          {
+                            ok: true,
+                            summary: "[PASS] ElevenLabs manifest.json (23/23 core cues, " + spatial_count.to_string() + " spatial) + OST manifest.json (10/10 tracks, bytes + SHA-256 verified)",
+                            detail: "",
+                          }
+                        }
+                        _ => { ok: false, summary: "[FAIL] ost/manifest.json missing cues object", detail: "" }
+                      }
+                    }
+                  }
               }
             }
             _ => { ok: false, summary: "[FAIL] manifest.json missing cues object", detail: "" }

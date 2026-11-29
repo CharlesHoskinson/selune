@@ -19,6 +19,32 @@ pub const ITEM_DESPAWN_MS : Int = 300000 // 5 minutes (`SC2-004`)
 pub const ITEM_PICKUP_RADIUS : Double = 1.5 // `SC2-005`
 
 ///|
+pub const ITEM_MERGE_RADIUS : Double = 3.0 // `P0-3`
+
+///|
+pub const SHRINE_CENTER_X : Double = 56.5
+
+///|
+pub const SHRINE_CENTER_Z : Double = 56.5
+
+///|
+pub const SHRINE_SANCTUARY_RADIUS : Double = 18.0 // `P0-5`
+
+///|
+/// Returns true if `(x, z)` lies strictly inside the 18-block Moonstone Shrine sanctuary (`P0-5`).
+pub fn is_in_shrine_sanctuary(x : Double, z : Double) -> Bool {
+  if x.is_nan() || x.is_inf() || z.is_nan() || z.is_inf() {
+    return false
+  }
+  let dx = x - SHRINE_CENTER_X
+  let dz = z - SHRINE_CENTER_Z
+  let r2 = SHRINE_SANCTUARY_RADIUS * SHRINE_SANCTUARY_RADIUS
+  let sx = @math.floor(x).to_int() - 56
+  let sz = @math.floor(z).to_int() - 56
+  dx * dx + dz * dz < r2 || sx * sx + sz * sz < 324
+}
+
+///|
 pub const MELEE_RANGE : Double = 3.0 // `SC2-012`
 
 ///|
@@ -226,13 +252,19 @@ pub fn EntityWorld::spawn_mob(
   }
   for i in 0..<MAX_MOBS {
     if self.mobs[i] is None {
-      let hp = if health > 0 {
-        health
+      let max_hp = @kernel.clamp_vital(kind.max_health())
+      let raw_hp = if health > 0 {
+        if health > max_hp {
+          max_hp
+        } else {
+          health
+        }
       } else if is_small && kind == UmbraSlime {
         4
       } else {
-        kind.max_health()
+        max_hp
       }
+      let hp = @kernel.clamp_vital(raw_hp)
       self.mobs[i] = Some({
         kind,
         x,
@@ -291,13 +323,202 @@ pub fn EntityWorld::spawn_item(
 }
 
 ///|
+/// Restores an item entity directly from a save payload with preserved position and age (`P0-2`).
+pub fn EntityWorld::restore_item(
+  self : EntityWorld,
+  item : @survival.ItemId,
+  count : Int,
+  durability : Int,
+  x : Double,
+  y : Double,
+  z : Double,
+  age_ms : Int,
+) -> Int {
+  if count <= 0 || self.item_count >= MAX_ITEMS {
+    return -1
+  }
+  for i in 0..<MAX_ITEMS {
+    if self.items[i] is None {
+      self.items[i] = Some({
+        item,
+        count,
+        durability,
+        x,
+        y,
+        z,
+        vx: 0.0,
+        vy: 0.0,
+        vz: 0.0,
+        age_ms,
+      })
+      self.item_count = self.item_count + 1
+      return i
+    }
+  }
+  -1
+}
+
+///|
+/// Checks whether `drop` can be fully accepted into the 256-slot item pool via nearby compatible
+/// stack merges and/or free slots without losing items (`P0-3`).
+pub fn EntityWorld::can_accept_item(
+  self : EntityWorld,
+  drop : @survival.ItemDrop,
+) -> Bool {
+  if drop.count <= 0 {
+    return false
+  }
+  let max_s = drop.item.max_stack()
+  let mut rem = drop.count
+  if max_s > 1 {
+    let r2 = ITEM_MERGE_RADIUS * ITEM_MERGE_RADIUS
+    for i in 0..<MAX_ITEMS {
+      if rem <= 0 {
+        return true
+      }
+      match self.items[i] {
+        Some(ent) if ent.item == drop.item &&
+          ent.durability == drop.durability &&
+          ent.count < max_s => {
+          let dx = ent.x - drop.x
+          let dy = ent.y - drop.y
+          let dz = ent.z - drop.z
+          if dx * dx + dy * dy + dz * dz <= r2 {
+            rem = rem - (max_s - ent.count)
+          }
+        }
+        _ => ()
+      }
+    }
+  }
+  if rem <= 0 {
+    return true
+  }
+  let free_slots = MAX_ITEMS - self.item_count
+  let needed_slots = (rem + max_s - 1) / max_s
+  free_slots >= needed_slots
+}
+
+///|
+/// Merges `drop` into compatible nearby item stacks first, then spawns into free slots (`P0-3`).
+/// Returns the total item count accepted into the world (`0..drop.count`).
+pub fn EntityWorld::spawn_item_or_merge(
+  self : EntityWorld,
+  drop : @survival.ItemDrop,
+) -> Int {
+  if drop.count <= 0 {
+    return 0
+  }
+  let max_s = drop.item.max_stack()
+  let mut rem = drop.count
+  if max_s > 1 {
+    let r2 = ITEM_MERGE_RADIUS * ITEM_MERGE_RADIUS
+    for i in 0..<MAX_ITEMS {
+      if rem <= 0 {
+        break
+      }
+      match self.items[i] {
+        Some(ent) if ent.item == drop.item &&
+          ent.durability == drop.durability &&
+          ent.count < max_s => {
+          let dx = ent.x - drop.x
+          let dy = ent.y - drop.y
+          let dz = ent.z - drop.z
+          if dx * dx + dy * dy + dz * dz <= r2 {
+            let space = max_s - ent.count
+            let add = if rem < space { rem } else { space }
+            ent.count = ent.count + add
+            ent.age_ms = 0
+            rem = rem - add
+          }
+        }
+        _ => ()
+      }
+    }
+  }
+  while rem > 0 && self.item_count < MAX_ITEMS {
+    let put = if rem > max_s { max_s } else { rem }
+    let idx = self.spawn_item({
+      item: drop.item,
+      count: put,
+      durability: drop.durability,
+      x: drop.x,
+      y: drop.y,
+      z: drop.z,
+    })
+    if idx < 0 {
+      break
+    }
+    rem = rem - put
+  }
+  drop.count - rem
+}
+
+///|
+/// Spawns `drops` via merge-first insertion and returns any unplaced remainder drops (`P0-3`).
+pub fn EntityWorld::spawn_drops_or_merge(
+  self : EntityWorld,
+  drops : Array[@survival.ItemDrop],
+) -> Array[@survival.ItemDrop] {
+  let leftover : Array[@survival.ItemDrop] = []
+  for d in drops {
+    if d.count <= 0 {
+      continue
+    }
+    let placed = self.spawn_item_or_merge(d)
+    if placed < d.count {
+      leftover.push({
+        item: d.item,
+        count: d.count - placed,
+        durability: d.durability,
+        x: d.x,
+        y: d.y,
+        z: d.z,
+      })
+    }
+  }
+  leftover
+}
+
+///|
 pub fn EntityWorld::spawn_drops(
   self : EntityWorld,
   drops : Array[@survival.ItemDrop],
 ) -> Unit {
   for d in drops {
-    let _ = self.spawn_item(d)
+    let _ = self.spawn_item_or_merge(d)
   }
+}
+
+///|
+/// Restores a falling block directly from a save payload with preserved tick accumulator (`P0-2`).
+pub fn EntityWorld::restore_falling_block(
+  self : EntityWorld,
+  block_id : Int,
+  meta : Int,
+  x : Int,
+  y : Int,
+  z : Int,
+  tick_acc_ms : Int,
+) -> Bool {
+  if self.falling_count >= MAX_FALLING_BLOCKS {
+    return false
+  }
+  for i in 0..<MAX_FALLING_BLOCKS {
+    if self.falling[i] is None {
+      self.falling[i] = Some({
+        block_id,
+        meta,
+        x,
+        y,
+        z,
+        tick_acc_ms,
+      })
+      self.falling_count = self.falling_count + 1
+      return true
+    }
+  }
+  false
 }
 
 ///|
@@ -436,10 +657,9 @@ pub fn EntityWorld::run_spawn_pass(
     }
     let sy = world.spawn_height(sx, sz) - 1
     if is_night && hostile_now < cap_hostile {
-      // Keep hostile spawns >= 14 blocks from player AND outside the 18-block Moonstone Shrine sanctuary
-      let shrine_dx = sx - 56
-      let shrine_dz = sz - 56
-      if rx * rx + rz * rz < 196 || shrine_dx * shrine_dx + shrine_dz * shrine_dz < 324 {
+      // Keep hostile spawns >= 14 blocks from player AND outside the 18-block Moonstone Shrine sanctuary (`P0-5`)
+      if rx * rx + rz * rz < 196 ||
+        is_in_shrine_sanctuary(sx.to_double() + 0.5, sz.to_double() + 0.5) {
         continue
       }
       if can_spawn_hostile_at(world, sx, sy, sz, true) {
@@ -562,13 +782,15 @@ fn EntityWorld::mob_death_drops(
 
 ///|
 /// Resolves a direct hit on mob at pool index `mob_idx` with `damage` and knockback away from `(src_x, src_z)`.
-/// Enforces 500 ms invulnerability frames, knockback `(0.4 horiz, 0.36 vert)`, Umbra-Slime split-once, and loot drops (`SC2-012`).
+/// Enforces 500 ms invulnerability frames, knockback `(0.4 horiz, 0.36 vert)`, Umbra-Slime split-once
+/// (respecting the 18-block Moonstone Shrine sanctuary when `enforce_shrine` is true, `P0-5`), and loot drops (`SC2-012`).
 pub fn EntityWorld::hit_mob(
   self : EntityWorld,
   mob_idx : Int,
   damage : Int,
   src_x : Double,
   src_z : Double,
+  enforce_shrine? : Bool = false,
 ) -> Int {
   if mob_idx < 0 || mob_idx >= MAX_MOBS || damage <= 0 {
     return 0
@@ -579,20 +801,33 @@ pub fn EntityWorld::hit_mob(
       if m.invuln_ms > 0 {
         return 0
       }
-      let next_hp = @kernel.apply_damage(@kernel.clamp_vital(m.health), damage)
-      m.health = next_hp
+      let max_hp = @kernel.clamp_vital(m.kind.max_health())
+      let bounded_hp = if m.health > max_hp { max_hp } else { m.health }
+      let cur_hp = @kernel.clamp_vital(bounded_hp)
+      let safe_dmg = if damage < 0 { 0 } else { damage }
+      m.health = @kernel.apply_damage(cur_hp, safe_dmg)
       m.invuln_ms = INVULN_DURATION_MS
       let dx = m.x - src_x
       let dz = m.z - src_z
       let dlen = (dx * dx + dz * dz).sqrt()
       let (nx, nz) = if dlen > 0.0001 { (dx / dlen, dz / dlen) } else { (1.0, 0.0) }
-      // Immediate knockback impulse + velocity (0.4 horiz, 0.36 vert)
-      m.x = m.x + nx * KNOCKBACK_HORIZ
+      // Immediate knockback impulse + velocity (0.4 horiz, 0.36 vert), never pushing hostiles into sanctuary (`P0-5`)
+      let kb_x = m.x + nx * KNOCKBACK_HORIZ
+      let kb_z = m.z + nz * KNOCKBACK_HORIZ
+      if enforce_shrine &&
+        m.kind.is_hostile() &&
+        !is_in_shrine_sanctuary(m.x, m.z) &&
+        is_in_shrine_sanctuary(kb_x, kb_z) {
+        m.vx = 0.0
+        m.vz = 0.0
+      } else {
+        m.x = kb_x
+        m.z = kb_z
+        m.vx = nx * 4.0
+        m.vz = nz * 4.0
+      }
       m.y = m.y + KNOCKBACK_VERT
-      m.z = m.z + nz * KNOCKBACK_HORIZ
-      m.vx = nx * 4.0
       m.vy = 4.2
-      m.vz = nz * 4.0
       if !m.kind.is_hostile() {
         m.ai = Flee
         m.state_timer_ms = 3000
@@ -606,24 +841,30 @@ pub fn EntityWorld::hit_mob(
         // Loot drops
         let drops = self.mob_death_drops(dead_mob)
         self.spawn_drops(drops)
-        // Umbra-Slime splits once into 2 small slimes!
+        // Umbra-Slime splits once into 2 small slimes, respecting Moonstone Shrine sanctuary (`P0-5`)
         if dead_mob.kind == UmbraSlime && !dead_mob.is_small {
-          let _ = self.spawn_mob(
-            UmbraSlime,
-            dead_mob.x + 0.4,
-            dead_mob.y + 0.2,
-            dead_mob.z,
-            health=4,
-            is_small=true,
-          )
-          let _ = self.spawn_mob(
-            UmbraSlime,
-            dead_mob.x - 0.4,
-            dead_mob.y + 0.2,
-            dead_mob.z,
-            health=4,
-            is_small=true,
-          )
+          let sx1 = dead_mob.x + 0.4
+          let sx2 = dead_mob.x - 0.4
+          if !enforce_shrine || !is_in_shrine_sanctuary(sx1, dead_mob.z) {
+            let _ = self.spawn_mob(
+              UmbraSlime,
+              sx1,
+              dead_mob.y + 0.2,
+              dead_mob.z,
+              health=4,
+              is_small=true,
+            )
+          }
+          if !enforce_shrine || !is_in_shrine_sanctuary(sx2, dead_mob.z) {
+            let _ = self.spawn_mob(
+              UmbraSlime,
+              sx2,
+              dead_mob.y + 0.2,
+              dead_mob.z,
+              health=4,
+              is_small=true,
+            )
+          }
         }
       }
       damage
@@ -634,11 +875,14 @@ pub fn EntityWorld::hit_mob(
 ///|
 /// Player melee attack (`SC2-012`): finds the closest mob within 3.0 blocks in the player's
 /// forward cone (or directly adjacent) and applies sword/hand damage + knockback + invuln frames.
+/// When `world` is provided, rejects hits obstructed by solid walls (`P1-7`).
+/// Enforces the 18-block Moonstone Shrine sanctuary exclusion on slime splits (`P0-5`).
 /// Returns `(damage_dealt, audio_hint?)`.
 pub fn EntityWorld::player_melee_attack(
   self : EntityWorld,
   player : @physics.Player,
   held : @survival.Slot,
+  world? : @world.World,
 ) -> (Int, AudioHint?) {
   let dmg = match held {
     @survival.Stack(it, c, _) if c > 0 => it.melee_damage()
@@ -653,7 +897,9 @@ pub fn EntityWorld::player_melee_attack(
     match self.mobs[i] {
       None => ()
       Some(m) => {
-        let cy = m.y + m.kind.height(m.is_small) * 0.5
+        let mh = m.kind.height(m.is_small)
+        let cy = m.y + mh * 0.5
+        let top_y = m.y + mh * 0.85
         let dx = m.x - player.x
         let dy = cy - eye_y
         let dz = m.z - player.z
@@ -665,8 +911,32 @@ pub fn EntityWorld::player_melee_attack(
             1.0
           }
           if dot >= 0.45 || dist <= 1.2 {
-            best_dist = dist
-            best_idx = i
+            let los_ok = match world {
+              Some(w) =>
+                @physics.has_solid_line_of_sight(
+                  w,
+                  player.x,
+                  eye_y,
+                  player.z,
+                  m.x,
+                  cy,
+                  m.z,
+                ) ||
+                @physics.has_solid_line_of_sight(
+                  w,
+                  player.x,
+                  eye_y,
+                  player.z,
+                  m.x,
+                  top_y,
+                  m.z,
+                )
+              None => true
+            }
+            if los_ok {
+              best_dist = dist
+              best_idx = i
+            }
           }
         }
       }
@@ -687,7 +957,13 @@ pub fn EntityWorld::player_melee_attack(
     }
     None => (player.x, player.y, player.z, "hurt_impact")
   }
-  let dealt = self.hit_mob(best_idx, dmg, player.x, player.z)
+  let dealt = self.hit_mob(
+    best_idx,
+    dmg,
+    player.x,
+    player.z,
+    enforce_shrine=true,
+  )
   if dealt > 0 {
     (dealt, Some({ cue, x: mx, y: my, z: mz }))
   } else {
@@ -756,7 +1032,10 @@ pub fn EntityWorld::step(
             m.burn_timer_ms = m.burn_timer_ms + dt_ms
             if m.burn_timer_ms >= 1000 {
               m.burn_timer_ms = m.burn_timer_ms - 1000
-              m.health = @kernel.apply_damage(@kernel.clamp_vital(m.health), 2)
+              let max_hp = @kernel.clamp_vital(m.kind.max_health())
+              let bounded_hp = if m.health > max_hp { max_hp } else { m.health }
+              let cur_hp = @kernel.clamp_vital(bounded_hp)
+              m.health = @kernel.apply_damage(cur_hp, 2)
               if m.health <= 0 {
                 self.mobs[i] = None
                 self.mob_count = self.mob_count - 1
@@ -775,10 +1054,33 @@ pub fn EntityWorld::step(
         let dy_p = player.y - m.y
         let dz_p = player.z - m.z
         let dist_p = (dx_p * dx_p + dy_p * dy_p + dz_p * dz_p).sqrt()
-        let can_target_player = !vitals.dead && @survival.mode_takes_damage(mode)
+        let player_in_sanctuary = is_in_shrine_sanctuary(player.x, player.z)
+        let can_target_player = !vitals.dead &&
+          @survival.mode_takes_damage(mode) &&
+          !player_in_sanctuary
 
         if m.kind.is_hostile() && can_target_player && dist_p <= 16.0 {
-          if dist_p <= 1.8 {
+          let mob_eye_y = m.y + m.kind.height(m.is_small) * 0.75
+          let attack_los = dist_p <= 1.8 &&
+            (@physics.has_solid_line_of_sight(
+              world,
+              m.x,
+              mob_eye_y,
+              m.z,
+              player.x,
+              player.y + 0.9,
+              player.z,
+            ) ||
+            @physics.has_solid_line_of_sight(
+              world,
+              m.x,
+              mob_eye_y,
+              m.z,
+              player.x,
+              player.y + @physics.PLAYER_EYE_HEIGHT,
+              player.z,
+            ))
+          if dist_p <= 1.8 && attack_los && !player_in_sanctuary {
             m.ai = Attack
             if m.attack_cd_ms == 0 {
               let atk = m.kind.attack_damage(m.is_small)
@@ -799,6 +1101,10 @@ pub fn EntityWorld::step(
             }
           } else {
             m.ai = Chase
+            // Advance Umbra-Slime hop cooldown during chase (`P1-8`)
+            if m.kind == UmbraSlime && m.state_timer_ms > 0 {
+              m.state_timer_ms = m.state_timer_ms - dt_ms
+            }
             let mut tx = player.x
             let mut tz = player.z
             if m.kind == ShadowStalker {
@@ -868,12 +1174,42 @@ pub fn EntityWorld::step(
           m.vy = m.vy + @physics.GRAVITY * dt
           if m.vy < -25.0 { m.vy = -25.0 }
         }
+        // Enforce 18-block Moonstone Shrine sanctuary boundary on hostile movement (`P0-5`):
+        // steer away if approaching perimeter, block crossing inward, and repel if inside.
+        let hostile_started_in_shrine = m.kind.is_hostile() &&
+          is_in_shrine_sanctuary(m.x, m.z)
+        if m.kind.is_hostile() {
+          let look_x = m.x + m.vx * dt
+          let look_z = m.z + m.vz * dt
+          if hostile_started_in_shrine || is_in_shrine_sanctuary(look_x, look_z) {
+            let sdx = m.x - SHRINE_CENTER_X
+            let sdz = m.z - SHRINE_CENTER_Z
+            let sdist = (sdx * sdx + sdz * sdz).sqrt()
+            let (out_x, out_z) = if sdist > 0.001 {
+              (sdx / sdist, sdz / sdist)
+            } else {
+              (1.0, 0.0)
+            }
+            let repel_speed = if m.kind == ShadowStalker { 3.1 } else { 2.2 }
+            m.vx = out_x * repel_speed
+            m.vz = out_z * repel_speed
+            m.yaw = @math.atan2(m.vx, m.vz)
+          }
+        }
+
         let nx = m.x + m.vx * dt
-        if nx > 1.0 &&
+        let nx_blocked_by_shrine = m.kind.is_hostile() &&
+          !hostile_started_in_shrine &&
+          is_in_shrine_sanctuary(nx, m.z)
+        if !nx_blocked_by_shrine &&
+          nx > 1.0 &&
           nx < @world.WORLD_W.to_double() - 1.0 &&
           !@physics.aabb_collides_world(world, nx, m.y, m.z, hw, mh) {
           m.x = nx
-        } else if m.kind != MoonWisp &&
+        } else if !nx_blocked_by_shrine &&
+          m.kind != MoonWisp &&
+          nx > 1.0 &&
+          nx < @world.WORLD_W.to_double() - 1.0 &&
           !@physics.aabb_collides_world(world, nx, m.y + 1.05, m.z, hw, mh) {
           // 1-block mob step-up
           m.x = nx
@@ -882,16 +1218,52 @@ pub fn EntityWorld::step(
           m.vx = 0.0
         }
         let nz = m.z + m.vz * dt
-        if nz > 1.0 &&
+        let nz_blocked_by_shrine = m.kind.is_hostile() &&
+          !hostile_started_in_shrine &&
+          is_in_shrine_sanctuary(m.x, nz)
+        if !nz_blocked_by_shrine &&
+          nz > 1.0 &&
           nz < @world.WORLD_D.to_double() - 1.0 &&
           !@physics.aabb_collides_world(world, m.x, m.y, nz, hw, mh) {
           m.z = nz
-        } else if m.kind != MoonWisp &&
+        } else if !nz_blocked_by_shrine &&
+          m.kind != MoonWisp &&
+          nz > 1.0 &&
+          nz < @world.WORLD_D.to_double() - 1.0 &&
           !@physics.aabb_collides_world(world, m.x, m.y + 1.05, nz, hw, mh) {
           m.z = nz
           m.y = m.y + 1.02
         } else {
           m.vz = 0.0
+        }
+        // Final sanctuary clamp for any hostile that started inside the shrine perimeter (`P0-5`)
+        if m.kind.is_hostile() && is_in_shrine_sanctuary(m.x, m.z) {
+          let sdx = m.x - SHRINE_CENTER_X
+          let sdz = m.z - SHRINE_CENTER_Z
+          let sdist = (sdx * sdx + sdz * sdz).sqrt()
+          let (out_x, out_z) = if sdist > 0.001 {
+            (sdx / sdist, sdz / sdist)
+          } else {
+            (1.0, 0.0)
+          }
+          let safe_r = SHRINE_SANCTUARY_RADIUS + 1.5
+          let mut clamp_x = SHRINE_CENTER_X + out_x * safe_r
+          let mut clamp_z = SHRINE_CENTER_Z + out_z * safe_r
+          if clamp_x < 2.0 { clamp_x = 2.0 }
+          if clamp_x > @world.WORLD_W.to_double() - 2.0 {
+            clamp_x = @world.WORLD_W.to_double() - 2.0
+          }
+          if clamp_z < 2.0 { clamp_z = 2.0 }
+          if clamp_z > @world.WORLD_D.to_double() - 2.0 {
+            clamp_z = @world.WORLD_D.to_double() - 2.0
+          }
+          m.x = clamp_x
+          m.z = clamp_z
+          let cx_i = @math.floor(clamp_x).to_int()
+          let cz_i = @math.floor(clamp_z).to_int()
+          if @physics.aabb_collides_world(world, m.x, m.y, m.z, hw, mh) {
+            m.y = world.spawn_height(cx_i, cz_i).to_double()
+          }
         }
         let ny = m.y + m.vy * dt
         if !@physics.aabb_collides_world(world, m.x, ny, m.z, hw, mh) {
@@ -966,7 +1338,7 @@ pub fn EntityWorld::step(
     }
   }
 
-  // 4. Step falling blocks: drop 1 voxel per 50 ms tick and land as a solid block (`SC2-011`)
+  // 4. Step falling blocks: drop 1 voxel per 50 ms tick and land as a solid block (`SC2-011`, `P0-4`)
   for i in 0..<MAX_FALLING_BLOCKS {
     match self.falling[i] {
       None => ()
@@ -974,6 +1346,32 @@ pub fn EntityWorld::step(
         fb.tick_acc_ms = fb.tick_acc_ms + dt_ms
         while fb.tick_acc_ms >= 50 {
           fb.tick_acc_ms = fb.tick_acc_ms - 50
+          let cur_blk = world.get_block(fb.x, fb.y, fb.z)
+          if cur_blk != @world.BLOCK_AIR && cur_blk != @world.BLOCK_WATER {
+            // Destination voxel was occupied mid-fall (e.g. chest, furnace, stone):
+            // preserve the existing block and drop the falling block as an item entity (`P0-4`).
+            // If the 256-slot item pool is full and cannot merge, keep the falling block pending
+            // so it retries next tick rather than deleting the block (`P0-3`/`P0-4`).
+            let drop_item = match @survival.item_from_block(fb.block_id) {
+              Some(it) => it
+              None => @survival.Sand
+            }
+            let accepted = self.spawn_item_or_merge({
+              item: drop_item,
+              count: 1,
+              durability: 0,
+              x: fb.x.to_double() + 0.5,
+              y: fb.y.to_double() + 0.5,
+              z: fb.z.to_double() + 0.5,
+            })
+            if accepted > 0 {
+              self.falling[i] = None
+              self.falling_count = self.falling_count - 1
+            } else {
+              fb.tick_acc_ms = 0
+            }
+            break
+          }
           let below_y = fb.y - 1
           if below_y <= 0 || world.is_solid_at(fb.x, below_y, fb.z) {
             let _ = world.set_block_with_meta(
@@ -987,6 +1385,30 @@ pub fn EntityWorld::step(
             self.falling_count = self.falling_count - 1
             break
           } else {
+            let below_blk = world.get_block(fb.x, below_y, fb.z)
+            if below_blk != @world.BLOCK_AIR && below_blk != @world.BLOCK_WATER {
+              // Non-solid occupied block below (e.g. torch or open door): preserve it and drop sand (`P0-4`).
+              // If the 256-slot item pool is full and cannot merge, keep pending to retry next tick.
+              let drop_item = match @survival.item_from_block(fb.block_id) {
+                Some(it) => it
+                None => @survival.Sand
+              }
+              let accepted = self.spawn_item_or_merge({
+                item: drop_item,
+                count: 1,
+                durability: 0,
+                x: fb.x.to_double() + 0.5,
+                y: fb.y.to_double() + 0.5,
+                z: fb.z.to_double() + 0.5,
+              })
+              if accepted > 0 {
+                self.falling[i] = None
+                self.falling_count = self.falling_count - 1
+              } else {
+                fb.tick_acc_ms = 0
+              }
+              break
+            }
             fb.y = below_y
           }
         }

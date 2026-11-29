@@ -1130,11 +1130,292 @@ kbd {
   color: var(--selune-sys-color-primary);
 }
 
+/* Integrated 10-Track OST Music Player (Pure MoonBit launcher_mbt.mjs) */
+.ost-player-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
+  gap: 20px;
+  margin-bottom: 18px;
+  padding: 18px;
+  border-radius: var(--selune-sys-shape-md);
+  background-color: var(--selune-sys-color-surface-container);
+  border: 1px solid var(--selune-sys-color-outline-variant);
+}
+
+.ost-now-playing {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ost-cover-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  max-width: 280px;
+  margin: 0 auto;
+  border-radius: var(--selune-sys-shape-md);
+  overflow: hidden;
+  border: 1px solid var(--selune-sys-color-outline-variant);
+  background-color: var(--selune-sys-color-surface-container-lowest);
+  box-shadow: var(--selune-sys-elevation-3);
+}
+
+.ost-cover-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ost-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ost-kicker {
+  font-family: var(--selune-sys-font-mono);
+  font-size: 0.74rem;
+  color: var(--selune-sys-color-primary);
+  letter-spacing: 0.02em;
+}
+
+.ost-title {
+  margin: 0;
+  font-family: var(--selune-sys-font-headline);
+  font-size: 1.08rem;
+  font-weight: 700;
+  color: var(--selune-sys-color-on-surface);
+  line-height: 1.3;
+}
+
+.ost-context {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--selune-sys-color-secondary);
+}
+
+.ost-chapter {
+  margin: 2px 0 0;
+  font-size: 0.81rem;
+  line-height: 1.48;
+  color: var(--selune-sys-color-on-surface-variant);
+}
+
+.ost-seek-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.ost-time {
+  font-family: var(--selune-sys-font-mono);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--selune-sys-color-on-surface-muted);
+}
+
+.ost-range {
+  width: 100%;
+  accent-color: var(--selune-sys-color-primary);
+  cursor: pointer;
+}
+
+.ost-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ost-transport {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ost-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 36px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: var(--selune-sys-shape-sm);
+  border: 1px solid var(--selune-sys-color-outline);
+  background-color: var(--selune-sys-color-surface-container-high);
+  color: var(--selune-sys-color-on-surface);
+  font-family: var(--selune-sys-font-headline);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--selune-sys-motion-fast), border-color var(--selune-sys-motion-fast);
+}
+
+.ost-btn:hover {
+  border-color: var(--selune-sys-color-primary);
+  background-color: var(--selune-sys-color-surface-container-highest);
+}
+
+.ost-btn[aria-pressed="true"] {
+  border-color: var(--selune-sys-color-primary);
+  background-color: var(--selune-sys-color-primary-container);
+  color: var(--selune-sys-color-on-primary-container);
+}
+
+.ost-btn--primary {
+  min-width: 96px;
+  border-color: transparent;
+  background-color: var(--selune-sys-color-primary);
+  color: var(--selune-sys-color-on-primary);
+}
+
+.ost-btn--primary:hover {
+  filter: brightness(1.06);
+  background-color: var(--selune-sys-color-primary);
+  color: var(--selune-sys-color-on-primary);
+}
+
+.ost-vol-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 118px;
+}
+
+.ost-vol-range {
+  width: 74px;
+  accent-color: var(--selune-sys-color-secondary);
+  cursor: pointer;
+}
+
+.ost-tracklist-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ost-tracklist-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ost-tracklist-title {
+  margin: 0;
+  font-family: var(--selune-sys-font-headline);
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--selune-sys-color-on-surface);
+}
+
+.ost-tracklist-sub {
+  font-family: var(--selune-sys-font-mono);
+  font-size: 0.75rem;
+  color: var(--selune-sys-color-on-surface-muted);
+}
+
+.ost-tracklist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ost-track-btn {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 38px 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  text-align: left;
+  border-radius: var(--selune-sys-shape-sm);
+  border: 1px solid var(--selune-sys-color-outline-variant);
+  background-color: var(--selune-sys-color-surface-container-low);
+  color: var(--selune-sys-color-on-surface);
+  cursor: pointer;
+  transition: border-color var(--selune-sys-motion-fast), background-color var(--selune-sys-motion-fast);
+}
+
+.ost-track-btn:hover {
+  border-color: var(--selune-sys-color-secondary);
+  background-color: var(--selune-sys-color-surface-container-high);
+}
+
+.ost-track-btn[aria-current="true"] {
+  border-color: var(--selune-sys-color-primary);
+  background-color: var(--selune-sys-color-primary-container);
+  color: var(--selune-sys-color-on-primary-container);
+}
+
+.ost-track-thumb {
+  width: 38px;
+  height: 38px;
+  border-radius: 6px;
+  object-fit: cover;
+  display: block;
+}
+
+.ost-track-num {
+  font-family: var(--selune-sys-font-mono);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--selune-sys-color-on-surface-muted);
+}
+
+.ost-track-btn[aria-current="true"] .ost-track-num,
+.ost-track-btn[aria-current="true"] .ost-track-ctx,
+.ost-track-btn[aria-current="true"] .ost-track-dur {
+  color: var(--selune-sys-color-on-primary-container);
+}
+
+.ost-track-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ost-track-name {
+  font-family: var(--selune-sys-font-headline);
+  font-size: 0.88rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ost-track-ctx {
+  font-size: 0.75rem;
+  color: var(--selune-sys-color-on-surface-variant);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ost-track-dur {
+  font-family: var(--selune-sys-font-mono);
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--selune-sys-color-on-surface-muted);
+}
+
 /* Responsive Breakpoints */
 @media (max-width: 960px) {
   .hero-grid,
   .ref-grid,
-  .audio-cue-grid {
+  .audio-cue-grid,
+  .ost-player-shell {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -1184,7 +1465,7 @@ kbd {
 </style>
   
 </head>
-<body data-game-url="play/index.html">
+<body data-game-url="play/index.html" data-ost-base="play/audio/ost" data-launcher-mbt="./launcher_mbt.mjs">
   <a class="skip-link" href="#main-content">Skip to launcher</a>
 
   <header class="launcher-header">
@@ -1411,18 +1692,58 @@ kbd {
       </section>
     </section>
 
-    <!-- ElevenLabs Studio Audio Showcase -->
+    <!-- ElevenLabs Studio Audio Showcase & 10-Track OST Player -->
     <section class="audio-showcase" aria-labelledby="audio-showcase-heading">
       <div class="audio-showcase-head">
         <div>
-          <h2 id="audio-showcase-heading" class="section-heading">ElevenLabs Studio Audio Engine (23 Mastered Cues)</h2>
+          <h2 id="audio-showcase-heading" class="section-heading">Original Soundtrack &amp; Spatial Audio Engine</h2>
           <p class="section-desc">
-            Every sound in SelûneCraft v2 is loudness-normalized (<code>target_lufs</code>) and routed through a 3-bus Web Audio spatial mixer:
-            <code>source &rarr; HRTF PannerNode &rarr; bus (music | ambience | sfx) &rarr; 800 Hz underwater low-pass &rarr; DynamicsCompressor &rarr; master</code>.
+            Listen to all 10 chapters of <em>The Silk of Seven Stars</em> right in the launcher (playlist state compiled from pure MoonBit <code>src/launcher/</code>), or step into the world where the adaptive OST director crossfades tracks live across biomes, caverns, hearth, dusk, midnight, and dawn.
           </p>
         </div>
-        <span class="console-badge">SC2-015 · 23 / 23 MP3</span>
+        <span class="console-badge">10-Track OST · 23 Spatial Cues</span>
       </div>
+
+      <div id="ost-player" class="ost-player-shell" aria-label="The Silk of Seven Stars soundtrack player">
+        <div class="ost-now-playing">
+          <div class="ost-cover-frame">
+            <img id="ost-art" class="ost-cover-img" src="play/audio/ost/art/01.jpg" alt="Awakening in the Dream artwork" width="280" height="280" decoding="async">
+          </div>
+          <div class="ost-meta">
+            <span id="ost-kicker" class="ost-kicker">TRACK 01 / 10 · D Lydian · 90 BPM</span>
+            <h3 id="ost-title" class="ost-title">Awakening in the Dream (A Fold in the Silver Mist)</h3>
+            <p id="ost-context" class="ost-context">Title &amp; Moonstone Shrine Awakening</p>
+            <p id="ost-chapter" class="ost-chapter">Silver mist folds into alabaster silk as seven points of starlight appear through the skylight and Selûne's first waking thought notices you.</p>
+          </div>
+          <div class="ost-seek-row">
+            <span id="ost-time-cur" class="ost-time">0:00</span>
+            <input id="ost-seek" class="ost-range" type="range" min="0" max="1000" value="0" aria-label="Seek soundtrack playback position">
+            <span id="ost-time-dur" class="ost-time">3:30</span>
+          </div>
+          <div class="ost-controls">
+            <div class="ost-transport">
+              <button id="ost-prev" class="ost-btn" type="button" aria-label="Previous track" title="Previous track">&lsaquo; Prev</button>
+              <button id="ost-play" class="ost-btn ost-btn--primary" type="button" aria-label="Play soundtrack">Play</button>
+              <button id="ost-next" class="ost-btn" type="button" aria-label="Next track" title="Next track">Next &rsaquo;</button>
+              <button id="ost-repeat" class="ost-btn" type="button" aria-pressed="false" aria-label="Repeat current track" title="Repeat current track">1&times;</button>
+            </div>
+            <div class="ost-vol-group">
+              <button id="ost-mute" class="ost-btn" type="button" aria-pressed="false" aria-label="Mute soundtrack" title="Mute">Vol</button>
+              <input id="ost-volume" class="ost-vol-range" type="range" min="0" max="100" value="85" aria-label="Soundtrack volume">
+            </div>
+          </div>
+          <audio id="ost-audio" preload="none"></audio>
+        </div>
+
+        <div class="ost-tracklist-wrap">
+          <div class="ost-tracklist-head">
+            <h3 class="ost-tracklist-title">The Silk of Seven Stars — Complete 10-Track OST</h3>
+            <span class="ost-tracklist-sub">ElevenLabs Music v2.5 · GPT Cover Art</span>
+          </div>
+          <ol id="ost-tracklist" class="ost-tracklist" aria-label="Soundtrack chapters"></ol>
+        </div>
+      </div>
+
       <div class="audio-cue-grid">
         <article class="audio-pillar">
           <h3>2 Core Beds + 10-Track OST</h3>
@@ -1542,71 +1863,20 @@ kbd {
     <iframe id="game-iframe" class="stage-iframe" title="SelûneCraft v2 WebGL2 Voxel Game" src="about:blank" allow="fullscreen; autoplay; pointer-lock"></iframe>
   </div>
 <script>
-/* SelûneCraft v2 Website & Launcher Controller
- * - Theme persistence (Astral Midnight <-> Celestial Vellum) in localStorage["selunecraft-launcher-theme"]
- * - Live URL query-param builder (?seed=&mode=survival|creative&difficulty=moonmeadow|astral&tod=&bench=&autostart=1)
- * - Embedded full-viewport iframe stage + direct fullscreen launch
- * - Accessible copy buttons with verified fallback
+/* SelûneCraft v2 Thin Launcher & OST Music Player DOM Shim
+ * All seed sanitization, launch URL/badge formatting, theme toggling, and
+ * 10-track OST playlist state are compiled from pure MoonBit (`src/launcher/` -> `launcher_mbt.mjs`).
  */
 (() => {
   const THEME_KEY = "selunecraft-launcher-theme";
-  const TOD_LABELS = {
-    night: "Astral Midnight",
-    day: "Sunlit Day",
-    twilight: "Twilight",
-  };
-  const MODE_LABELS = {
-    survival: "Survival",
-    creative: "Creative",
-    walk: "Walk",
-    fly: "Fly",
-  };
-  const DIFF_LABELS = {
-    moonmeadow: "Moonmeadow",
-    astral: "Astral",
-  };
 
-  function getStoredTheme() {
-    try {
-      const v = window.localStorage.getItem(THEME_KEY);
-      return v === "vellum" ? "vellum" : "midnight";
-    } catch {
-      return "midnight";
-    }
-  }
+  async function initLauncher() {
+    const mbtPath = document.body.getAttribute("data-launcher-mbt") || "./launcher_mbt.mjs";
+    const mbt = await import(mbtPath);
 
-  function applyTheme(theme) {
-    const next = theme === "vellum" ? "vellum" : "midnight";
-    document.documentElement.setAttribute("data-theme", next);
-    try {
-      window.localStorage.setItem(THEME_KEY, next);
-    } catch {
-      // ignore storage errors in restricted contexts
-    }
-    const btn = document.getElementById("theme-toggle");
-    if (btn) {
-      const isVellum = next === "vellum";
-      btn.setAttribute("aria-pressed", String(isVellum));
-      const lbl = btn.querySelector("[data-theme-label]");
-      if (lbl) lbl.textContent = isVellum ? "Midnight" : "Vellum";
-      const sunIcon = btn.querySelector("[data-icon-sun]");
-      const moonIcon = btn.querySelector("[data-icon-moon]");
-      if (sunIcon) sunIcon.style.display = isVellum ? "none" : "inline-block";
-      if (moonIcon) moonIcon.style.display = isVellum ? "inline-block" : "none";
-    }
-  }
+    const gameBaseUrl = document.body.getAttribute("data-game-url") || "web/index.html";
+    const ostBase = document.body.getAttribute("data-ost-base") || "web/audio/ost";
 
-  function sanitizeSeed(raw) {
-    const cleaned = String(raw ?? "").replace(/[^\d-]/g, "");
-    const parsed = Number.parseInt(cleaned, 10);
-    if (!Number.isFinite(parsed)) return 42;
-    return Math.max(0, Math.min(2147483647, Math.abs(parsed)));
-  }
-
-  function initLauncher() {
-    applyTheme(getStoredTheme());
-
-    const gameBaseUrl = document.body.getAttribute("data-game-url") || "play/index.html";
     const seedInput = document.getElementById("seed-input");
     const presetButtons = Array.from(document.querySelectorAll("[data-seed-preset]"));
     const randomBtn = document.getElementById("btn-random-seed");
@@ -1626,57 +1896,239 @@ kbd {
     const stageBadge = document.getElementById("stage-seed-badge");
     const copyFeedback = document.getElementById("copy-status");
 
-    function readConfig() {
-      const seed = sanitizeSeed(seedInput ? seedInput.value : 42);
-      const todRadio = todInputs.find((r) => r.checked);
-      const tod = todRadio ? todRadio.value : "day";
-      const modeRadio = modeInputs.find((r) => r.checked);
-      const mode = modeRadio ? modeRadio.value : "survival";
-      const diffRadio = diffInputs.find((r) => r.checked);
-      const difficulty = diffRadio ? diffRadio.value : null;
-      const bench = Boolean(benchCheckbox && benchCheckbox.checked);
-      return { seed, tod, mode, difficulty, bench };
-    }
-
-    function buildLaunchUrl(cfg) {
-      const params = new URLSearchParams();
-      params.set("seed", String(cfg.seed));
-      params.set("mode", cfg.mode);
-      if (cfg.difficulty) params.set("difficulty", cfg.difficulty);
-      params.set("tod", cfg.tod);
-      if (cfg.bench) params.set("bench", "1");
-      params.set("autostart", "1");
-      return `${gameBaseUrl}?${params.toString()}`;
-    }
-
-    function syncPresetHighlights(seed) {
-      const seedStr = String(seed);
-      for (const btn of presetButtons) {
-        const active = btn.getAttribute("data-seed-preset") === seedStr;
-        btn.setAttribute("aria-pressed", String(active));
+    function applyTheme(raw) {
+      const next = mbt.lc_normalize_theme(raw || "");
+      document.documentElement.setAttribute("data-theme", next);
+      try {
+        window.localStorage.setItem(THEME_KEY, next);
+      } catch {
+        // ignore restricted storage contexts
       }
+      if (themeToggle) {
+        const isVellum = next === "vellum";
+        themeToggle.setAttribute("aria-pressed", String(isVellum));
+        const lbl = themeToggle.querySelector("[data-theme-label]");
+        if (lbl) lbl.textContent = mbt.lc_theme_label(next);
+        const sunIcon = themeToggle.querySelector("[data-icon-sun]");
+        const moonIcon = themeToggle.querySelector("[data-icon-moon]");
+        if (sunIcon) sunIcon.style.display = isVellum ? "none" : "inline-block";
+        if (moonIcon) moonIcon.style.display = isVellum ? "inline-block" : "none";
+      }
+    }
+
+    let storedTheme = "midnight";
+    try {
+      storedTheme = window.localStorage.getItem(THEME_KEY) || "midnight";
+    } catch {
+      storedTheme = "midnight";
+    }
+    applyTheme(storedTheme);
+
+    function readConfig() {
+      const seed = mbt.lc_sanitize_seed(seedInput ? seedInput.value : "42");
+      const todRadio = todInputs.find((r) => r.checked);
+      const modeRadio = modeInputs.find((r) => r.checked);
+      const diffRadio = diffInputs.find((r) => r.checked);
+      return {
+        seed,
+        tod: todRadio ? todRadio.value : "day",
+        mode: modeRadio ? modeRadio.value : "survival",
+        difficulty: diffRadio ? diffRadio.value : "",
+        bench: Boolean(benchCheckbox && benchCheckbox.checked),
+      };
     }
 
     function syncLaunchTargets() {
       const cfg = readConfig();
-      const url = buildLaunchUrl(cfg);
-      syncPresetHighlights(cfg.seed);
+      const url = mbt.lc_build_url(gameBaseUrl, cfg.seed, cfg.mode, cfg.difficulty, cfg.tod, cfg.bench);
+      for (const btn of presetButtons) {
+        const active = mbt.lc_is_preset_active(btn.getAttribute("data-seed-preset") || "", cfg.seed);
+        btn.setAttribute("aria-pressed", String(active));
+      }
       if (previewCode) previewCode.textContent = url;
       if (launchTabLink) launchTabLink.setAttribute("href", url);
       return { cfg, url };
     }
 
+    // --- Pure-MoonBit-Driven 10-Track OST Music Player ---
+    const ostAudio = document.getElementById("ost-audio");
+    const ostArt = document.getElementById("ost-art");
+    const ostKicker = document.getElementById("ost-kicker");
+    const ostTitle = document.getElementById("ost-title");
+    const ostContext = document.getElementById("ost-context");
+    const ostChapter = document.getElementById("ost-chapter");
+    const ostPlayBtn = document.getElementById("ost-play");
+    const ostPrevBtn = document.getElementById("ost-prev");
+    const ostNextBtn = document.getElementById("ost-next");
+    const ostRepeatBtn = document.getElementById("ost-repeat");
+    const ostMuteBtn = document.getElementById("ost-mute");
+    const ostVolume = document.getElementById("ost-volume");
+    const ostSeek = document.getElementById("ost-seek");
+    const ostTimeCur = document.getElementById("ost-time-cur");
+    const ostTimeDur = document.getElementById("ost-time-dur");
+    const ostTracklist = document.getElementById("ost-tracklist");
+
+    let loadedAudioUrl = "";
+    let trackButtons = [];
+
+    function pauseOstPlayer() {
+      if (ostAudio && !ostAudio.paused) ostAudio.pause();
+      mbt.lc_ost_set_playing(false);
+      renderOstState(false);
+    }
+
+    function renderOstState(shouldStartAudio) {
+      if (!ostAudio) return;
+      const st = JSON.parse(mbt.lc_ost_state_json(ostBase));
+      const t = st.track;
+      const numStr = String(t.number).padStart(2, "0");
+      if (ostArt) {
+        ostArt.src = t.artUrl;
+        ostArt.alt = `${t.title} artwork`;
+      }
+      if (ostKicker) ostKicker.textContent = `TRACK ${numStr} / ${st.count} · ${t.keyMode} · ${t.bpm} BPM`;
+      if (ostTitle) ostTitle.textContent = t.title;
+      if (ostContext) ostContext.textContent = t.context;
+      if (ostChapter) ostChapter.textContent = t.chapter;
+      if (ostPlayBtn) ostPlayBtn.textContent = st.playing ? "Pause" : "Play";
+      if (ostRepeatBtn) ostRepeatBtn.setAttribute("aria-pressed", String(st.repeatOne));
+      if (ostMuteBtn) {
+        ostMuteBtn.setAttribute("aria-pressed", String(st.muted));
+        ostMuteBtn.textContent = st.muted ? "Muted" : "Vol";
+      }
+      ostAudio.volume = st.effectiveVolume;
+      for (let i = 0; i < trackButtons.length; i += 1) {
+        trackButtons[i].setAttribute("aria-current", i === st.index ? "true" : "false");
+      }
+      if (loadedAudioUrl !== t.audioUrl) {
+        loadedAudioUrl = t.audioUrl;
+        ostAudio.src = t.audioUrl;
+        if (ostSeek) ostSeek.value = "0";
+        if (ostTimeCur) ostTimeCur.textContent = "0:00";
+        if (ostTimeDur) ostTimeDur.textContent = t.durationHint;
+      }
+      if (shouldStartAudio) {
+        ostAudio.play().then(() => {
+          mbt.lc_ost_set_playing(true);
+          if (ostPlayBtn) ostPlayBtn.textContent = "Pause";
+        }).catch(() => {
+          mbt.lc_ost_set_playing(false);
+          if (ostPlayBtn) ostPlayBtn.textContent = "Play";
+        });
+      }
+    }
+
+    if (ostTracklist && ostAudio) {
+      const catalog = JSON.parse(mbt.lc_ost_catalog_json(ostBase));
+      const frag = document.createDocumentFragment();
+      trackButtons = catalog.map((t) => {
+        const li = document.createElement("li");
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "ost-track-btn";
+        btn.setAttribute("aria-current", t.index === 0 ? "true" : "false");
+        btn.innerHTML =
+          `<img class="ost-track-thumb" src="${t.artUrl}" alt="" width="38" height="38" decoding="async">` +
+          `<span class="ost-track-num">${String(t.number).padStart(2, "0")}</span>` +
+          `<span class="ost-track-info"><span class="ost-track-name"></span><span class="ost-track-ctx"></span></span>` +
+          `<span class="ost-track-dur"></span>`;
+        btn.querySelector(".ost-track-name").textContent = t.title;
+        btn.querySelector(".ost-track-ctx").textContent = t.context;
+        btn.querySelector(".ost-track-dur").textContent = t.durationHint;
+        btn.addEventListener("click", () => {
+          mbt.lc_ost_select(t.index, true);
+          renderOstState(true);
+        });
+        li.appendChild(btn);
+        frag.appendChild(li);
+        return btn;
+      });
+      ostTracklist.replaceChildren(frag);
+      renderOstState(false);
+
+      if (ostPlayBtn) {
+        ostPlayBtn.addEventListener("click", () => {
+          if (ostAudio.paused) {
+            mbt.lc_ost_set_playing(true);
+            renderOstState(true);
+          } else {
+            pauseOstPlayer();
+          }
+        });
+      }
+      if (ostPrevBtn) {
+        ostPrevBtn.addEventListener("click", () => {
+          mbt.lc_ost_step(-1);
+          mbt.lc_ost_set_playing(true);
+          renderOstState(true);
+        });
+      }
+      if (ostNextBtn) {
+        ostNextBtn.addEventListener("click", () => {
+          mbt.lc_ost_step(1);
+          mbt.lc_ost_set_playing(true);
+          renderOstState(true);
+        });
+      }
+      if (ostRepeatBtn) {
+        ostRepeatBtn.addEventListener("click", () => {
+          mbt.lc_ost_toggle_repeat();
+          renderOstState(false);
+        });
+      }
+      if (ostMuteBtn) {
+        ostMuteBtn.addEventListener("click", () => {
+          mbt.lc_ost_toggle_mute();
+          renderOstState(false);
+        });
+      }
+      if (ostVolume) {
+        ostVolume.addEventListener("input", () => {
+          mbt.lc_ost_set_volume(Number(ostVolume.value) / 100);
+          renderOstState(false);
+        });
+      }
+      if (ostSeek) {
+        ostSeek.addEventListener("input", () => {
+          if (Number.isFinite(ostAudio.duration) && ostAudio.duration > 0) {
+            ostAudio.currentTime = (Number(ostSeek.value) / 1000) * ostAudio.duration;
+          }
+        });
+      }
+      ostAudio.addEventListener("timeupdate", () => {
+        if (ostTimeCur) ostTimeCur.textContent = mbt.lc_ost_format_time(ostAudio.currentTime);
+        if (Number.isFinite(ostAudio.duration) && ostAudio.duration > 0) {
+          if (ostTimeDur) ostTimeDur.textContent = mbt.lc_ost_format_time(ostAudio.duration);
+          if (ostSeek) ostSeek.value = String(Math.round((ostAudio.currentTime / ostAudio.duration) * 1000));
+        }
+      });
+      ostAudio.addEventListener("ended", () => {
+        const prevUrl = loadedAudioUrl;
+        mbt.lc_ost_ended();
+        mbt.lc_ost_set_playing(true);
+        const st = JSON.parse(mbt.lc_ost_state_json(ostBase));
+        if (st.track.audioUrl === prevUrl) {
+          ostAudio.currentTime = 0;
+        }
+        renderOstState(true);
+      });
+      ostAudio.addEventListener("pause", () => {
+        if (!ostAudio.ended) {
+          mbt.lc_ost_set_playing(false);
+          if (ostPlayBtn) ostPlayBtn.textContent = "Play";
+        }
+      });
+    }
+
     function openEmbeddedStage() {
+      pauseOstPlayer();
       const { cfg, url } = syncLaunchTargets();
       if (!stageShell || !stageIframe) {
         window.location.href = url;
         return;
       }
       if (stageBadge) {
-        const todTxt = TOD_LABELS[cfg.tod] || cfg.tod;
-        const modeTxt = MODE_LABELS[cfg.mode] || cfg.mode;
-        const diffTxt = cfg.difficulty ? ` · ${DIFF_LABELS[cfg.difficulty] || cfg.difficulty}` : "";
-        stageBadge.textContent = `Seed ${cfg.seed} · ${modeTxt}${diffTxt} · ${todTxt}${cfg.bench ? " · Bench" : ""}`;
+        stageBadge.textContent = mbt.lc_stage_badge(cfg.seed, cfg.mode, cfg.difficulty, cfg.tod, cfg.bench);
       }
       if (stageOpenTab) stageOpenTab.setAttribute("href", url);
       stageIframe.setAttribute("src", url);
@@ -1696,59 +2148,40 @@ kbd {
     if (themeToggle) {
       themeToggle.addEventListener("click", () => {
         const cur = document.documentElement.getAttribute("data-theme") || "midnight";
-        applyTheme(cur === "midnight" ? "vellum" : "midnight");
+        applyTheme(mbt.lc_toggle_theme(cur));
       });
     }
-
     if (seedInput) {
       seedInput.addEventListener("input", () => syncLaunchTargets());
       seedInput.addEventListener("blur", () => {
-        seedInput.value = String(sanitizeSeed(seedInput.value));
+        seedInput.value = String(mbt.lc_sanitize_seed(seedInput.value));
         syncLaunchTargets();
       });
     }
-
     for (const btn of presetButtons) {
       btn.addEventListener("click", () => {
-        const val = btn.getAttribute("data-seed-preset") || "42";
-        const nextSeed = val === "random" ? String(100 + Math.floor(Math.random() * 999899)) : val;
-        if (seedInput) seedInput.value = nextSeed;
-        syncLaunchTargets();
-      });
-    }
-
-    if (randomBtn) {
-      randomBtn.addEventListener("click", () => {
-        const nextSeed = 100 + Math.floor(Math.random() * 999899);
+        const nextSeed = mbt.lc_preset_seed(btn.getAttribute("data-seed-preset") || "42", Math.random());
         if (seedInput) seedInput.value = String(nextSeed);
         syncLaunchTargets();
       });
     }
-
+    if (randomBtn) {
+      randomBtn.addEventListener("click", () => {
+        if (seedInput) seedInput.value = String(mbt.lc_preset_seed("random", Math.random()));
+        syncLaunchTargets();
+      });
+    }
     for (const r of [...todInputs, ...modeInputs, ...diffInputs]) {
       r.addEventListener("change", () => syncLaunchTargets());
     }
-
-    if (benchCheckbox) {
-      benchCheckbox.addEventListener("change", () => syncLaunchTargets());
-    }
-
-    if (launchEmbedBtn) {
-      launchEmbedBtn.addEventListener("click", () => openEmbeddedStage());
-    }
-
-    if (stageExitBtn) {
-      stageExitBtn.addEventListener("click", () => closeEmbeddedStage());
-    }
-
+    if (benchCheckbox) benchCheckbox.addEventListener("change", () => syncLaunchTargets());
+    if (launchEmbedBtn) launchEmbedBtn.addEventListener("click", () => openEmbeddedStage());
+    if (stageExitBtn) stageExitBtn.addEventListener("click", () => closeEmbeddedStage());
     document.addEventListener("keydown", (ev) => {
-      if (ev.key === "Escape" && stageShell && !stageShell.hidden) {
-        closeEmbeddedStage();
-      }
+      if (ev.key === "Escape" && stageShell && !stageShell.hidden) closeEmbeddedStage();
     });
 
-    const copyBtns = Array.from(document.querySelectorAll(".copy-btn[data-copy]"));
-    for (const btn of copyBtns) {
+    for (const btn of Array.from(document.querySelectorAll(".copy-btn[data-copy]"))) {
       btn.addEventListener("click", async () => {
         const text = btn.getAttribute("data-copy") || "";
         let ok = false;
@@ -1760,32 +2193,13 @@ kbd {
             ok = false;
           }
         }
-        if (!ok) {
-          try {
-            const ta = document.createElement("textarea");
-            ta.value = text;
-            ta.setAttribute("readonly", "");
-            ta.style.position = "fixed";
-            ta.style.opacity = "0";
-            document.body.appendChild(ta);
-            ta.select();
-            ok = document.execCommand("copy");
-            document.body.removeChild(ta);
-          } catch {
-            ok = false;
-          }
-        }
         const labelEl = btn.querySelector("[data-copy-label]");
         if (labelEl) {
           labelEl.textContent = ok ? "Copied" : "Copy failed";
-          window.setTimeout(() => {
-            labelEl.textContent = "Copy";
-          }, 1800);
+          window.setTimeout(() => { labelEl.textContent = "Copy"; }, 1800);
         }
         if (copyFeedback) {
-          copyFeedback.textContent = ok
-            ? `Copied command: ${text}`
-            : "Clipboard access blocked; select the command manually.";
+          copyFeedback.textContent = ok ? `Copied command: ${text}` : "Clipboard access blocked; select the command manually.";
         }
       });
     }
@@ -1794,9 +2208,9 @@ kbd {
   }
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", initLauncher);
+    document.addEventListener("DOMContentLoaded", () => { void initLauncher(); });
   } else {
-    initLauncher();
+    void initLauncher();
   }
 })();
 
