@@ -1,8 +1,10 @@
 {
   "moon_manifest_syntax_errors": {
     "collector": [
-      "python3",
-      "llm-wiki/tools/sim_collectors/selune_metrics.py",
+      "llm-wiki/tools/wiki-tool",
+      "sim",
+      "collect",
+      "--metric",
       "moon_manifest_syntax_errors"
     ],
     "unit": "count",
@@ -10,8 +12,10 @@
   },
   "veil_mc_unbounded_oom": {
     "collector": [
-      "python3",
-      "llm-wiki/tools/sim_collectors/selune_metrics.py",
+      "llm-wiki/tools/wiki-tool",
+      "sim",
+      "collect",
+      "--metric",
       "veil_mc_unbounded_oom"
     ],
     "unit": "flag",
@@ -19,8 +23,10 @@
   },
   "wcag_contrast_failures": {
     "collector": [
-      "python3",
-      "llm-wiki/tools/sim_collectors/selune_metrics.py",
+      "llm-wiki/tools/wiki-tool",
+      "sim",
+      "collect",
+      "--metric",
       "wcag_contrast_failures"
     ],
     "unit": "count",
@@ -28,8 +34,10 @@
   },
   "stale_metric_drift_count": {
     "collector": [
-      "python3",
-      "llm-wiki/tools/sim_collectors/selune_metrics.py",
+      "llm-wiki/tools/wiki-tool",
+      "sim",
+      "collect",
+      "--metric",
       "stale_metric_drift_count"
     ],
     "unit": "count",

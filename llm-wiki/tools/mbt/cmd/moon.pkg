@@ -1,0 +1,24 @@
+pkgtype(kind: "executable")
+
+import {
+  "hoskinson/selune_wiki_tool/proofs" @proofs,
+  "hoskinson/selune_wiki_tool/src/core" @core,
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/x/crypto",
+  "moonbitlang/x/fs",
+}
+
+options(
+  "native-stub": [ "host_stub.c" ],
+  targets: {
+    "main.mbt": [ "native", "wasm", "js" ],
+    "fs_ops.mbt": [ "native", "wasm", "js" ],
+    "collectors.mbt": [ "native", "wasm", "js" ],
+    "commands.mbt": [ "native", "wasm", "js" ],
+    "sim_commands.mbt": [ "native", "wasm", "js" ],
+    "host_native.mbt": [ "native" ],
+    "host_nonnative.mbt": [ "wasm", "js", "wasm-gc" ],
+    "cmd_wbtest.mbt": [ "native" ],
+  },
+)
