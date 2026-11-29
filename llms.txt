@@ -8,7 +8,7 @@
 - [Architecture](https://charleshoskinson.github.io/selune/architecture.html): Full 22-library system architecture, content-addressed identities, and commit invariants
 - [MARS 1.0 Obligation Compiler](https://charleshoskinson.github.io/selune/mars.html): Native MoonBit MARS 1.0 language, Lean 4 / Quint / Veil / DrWatt / OpenSpec assurance ladder
 - [Interactive 3D MARS Explorer](https://charleshoskinson.github.io/selune/mars-3d/index.html): WebGL/Three.js 3D graph explorer for MARS obligations
-- [Agent Tools & MCP Catalog](https://charleshoskinson.github.io/selune/tools.html): All 20 stateless MCP 2026-07-28 tools, `agentic` CLI commands, and editor integrations
+- [Agent Tools & MCP Catalog](https://charleshoskinson.github.io/selune/tools.html): All 21 stateless MCP 2026-07-28 tools, `agentic` CLI commands, and editor integrations
 - [Verification & Benchmarks](https://charleshoskinson.github.io/selune/verification.html): Three-level assurance evidence, Quint specs, and A–G benchmark results
 - [SelûneCraft Showcase](https://charleshoskinson.github.io/selune/selunecraft.html): Pure-MoonBit WebAssembly + WebGL2 voxel sandbox showcase
 
@@ -42,7 +42,7 @@
 - [Claude Code Plugin Manifest](.claude-plugin/plugin.json): Forkable Claude Code plugin referencing `.mcp.json`, `.lsp.json`, and `.agents/skills/selune`
 - [Claude Code Marketplace Manifest](.claude-plugin/marketplace.json): Forkable marketplace manifest for `/plugin marketplace add CharlesHoskinson/selune`
 - [Antigravity Native Plugin](plugins/antigravity/plugin.json): Native `agy` plugin manifest
-- [MCP Server Manifest](plugins/mcp-plugin/mcp-manifest.json): Canonical MCP 2026-07-28 manifest listing all 20 sorted live tools
+- [MCP Server Manifest](plugins/mcp-plugin/mcp-manifest.json): Canonical MCP 2026-07-28 manifest listing all 21 sorted live tools
 - [Wasm Component WIT](plugins/wasm-component-guest/wit/world.wit): Component Model interfaces (`analyzer`, `language-adapter`, `library-adapter`)
 - [Language Adapters Catalog](plugins/language-adapters/README.md): Built-in MoonBit, Rust, TypeScript, Python, and Go adapters
 - [Library Adapters Catalog](plugins/library-adapters/README.md): Built-in `moonbit-core`, `moonbitlang-x`, `threejs-r170`, and `context7-mcp` adapters

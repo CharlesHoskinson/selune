@@ -51,6 +51,11 @@ fn sql_bind_int64(_stmt : Int, _idx : Int, _val : Int64) -> Int {
 }
 
 ///|
+fn sql_bind_opt_int64(_stmt : Int, _idx : Int, _val : Int64?) -> Int {
+  21
+}
+
+///|
 fn sql_step(_stmt : Int) -> Int {
   21
 }
@@ -68,6 +73,11 @@ fn sql_col_text(_stmt : Int, _col : Int) -> String {
 ///|
 fn sql_col_int64(_stmt : Int, _col : Int) -> Int64 {
   0L
+}
+
+///|
+fn sql_col_int64_opt(_stmt : Int, _col : Int) -> Int64? {
+  None
 }
 
 ///|

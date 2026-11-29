@@ -3,7 +3,7 @@ title: LedgerFlow Beta Application
 type: entity
 tags: ledgerflow, beta-app, accounting, moonbit, moon-prove, verification
 sources: docs/ARCHITECTURE-INFRASTRUCTURE.md; CONTRACTS.md; docs/MARS.md
-last_updated: 2026-11-28
+last_updated: 2026-11-29
 ---
 
 ## Overview

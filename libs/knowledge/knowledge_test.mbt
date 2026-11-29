@@ -32,7 +32,7 @@ test "object store key is deterministic over (doc_hash, model, prompt_version)" 
 }
 
 ///|
-test "DESCRIBES edges strictly carry llm_inferred provenance and reject .mbt inputs" {
+test "deterministic DESCRIBES edges carry parser_extracted provenance (never llm_inferred) and reject .mbt inputs" {
   let defs : Array[@agentic_knowledge.CompilerDefRef] = [
     {
       logical_id: "def:auth/fn/verify",
@@ -55,7 +55,8 @@ test "DESCRIBES edges strictly carry llm_inferred provenance and reject .mbt inp
   assert_eq(ok_edges.length(), 2)
   for e in ok_edges {
     assert_eq(e.relation, "DESCRIBES")
-    assert_eq(e.provenance, "llm_inferred")
+    assert_eq(e.provenance, "parser_extracted")
+    assert_true(e.provenance != "llm_inferred")
   }
   let blocked = @agentic_knowledge.link_non_code_document(
     "packages/auth/verify.mbt",
@@ -65,6 +66,72 @@ test "DESCRIBES edges strictly carry llm_inferred provenance and reject .mbt inp
     defs,
   )
   assert_eq(blocked.length(), 0)
+}
+
+///|
+test "manifest knowledge_layer digest staleness helper detects drift and resolves fail-open state" {
+  let d1 = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  let d2 = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  assert_eq(
+    @agentic_knowledge.check_manifest_knowledge_staleness(Some(d1), Some(d1)),
+    (false, "fresh"),
+  )
+  let (stale_diff, reason_diff) = @agentic_knowledge.check_manifest_knowledge_staleness(
+    Some(d1),
+    Some(d2),
+  )
+  assert_true(stale_diff)
+  assert_true(reason_diff.contains("manifest_digest_mismatch"))
+  let (stale_missing, _) = @agentic_knowledge.check_manifest_knowledge_staleness(
+    Some(d1),
+    None,
+  )
+  assert_true(stale_missing)
+
+  let sig = "pub fn verify(Token) -> Bool"
+  let edge : @agentic_knowledge.DescribesEdge = {
+    concept_id: "c1",
+    concept_label: "Auth",
+    relation: "DESCRIBES",
+    target_def: "def:auth/fn/verify",
+    provenance: "parser_extracted",
+    doc_path: "docs/auth.md",
+    mention: "auth.verify",
+  }
+  let fresh_state = @agentic_knowledge.resolve_knowledge_state_by_manifest(
+    Some(d1),
+    Some(d1),
+    [edge],
+  )
+  let r_fresh = @agentic_knowledge.query_fail_open(
+    "def:auth/fn/verify", sig, fresh_state,
+  )
+  assert_eq(r_fresh.knowledge_status, "ok")
+  assert_eq(r_fresh.describes.length(), 1)
+
+  let stale_state = @agentic_knowledge.resolve_knowledge_state_by_manifest(
+    Some(d1),
+    Some(d2),
+    [edge],
+  )
+  let r_stale = @agentic_knowledge.query_fail_open(
+    "def:auth/fn/verify", sig, stale_state,
+  )
+  assert_eq(r_stale.knowledge_status, "degraded")
+  assert_true(r_stale.knowledge_reason.contains("stale:"))
+  assert_eq(r_stale.describes.length(), 0)
+  assert_eq(r_stale.source_wins, true)
+
+  let unavail_state = @agentic_knowledge.resolve_knowledge_state_by_manifest(
+    None,
+    None,
+    [edge],
+  )
+  let r_unavail = @agentic_knowledge.query_fail_open(
+    "def:auth/fn/verify", sig, unavail_state,
+  )
+  assert_eq(r_unavail.knowledge_status, "degraded")
+  assert_true(r_unavail.knowledge_reason.contains("unavailable:"))
 }
 
 ///|

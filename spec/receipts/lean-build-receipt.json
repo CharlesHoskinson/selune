@@ -1,0 +1,15 @@
+{
+  "command": "(cd spec && ./verify_lean.sh)",
+  "timestamp_utc": "2026-11-29T08:56:32Z",
+  "git_head": "4b708a637a3ba2e590896ca6e0069db0a7482822",
+  "git_tree": "ec8efcb129126611bbb5edf269a999f6c6e2eb09",
+  "lean_version": "Lean (version 4.35.0, aarch64-unknown-linux-gnu, commit eb6cafb7290e8bd5f2937522d8d804f58f02bafc, Release)",
+  "memory_max": "8G",
+  "lake_jobs": 1305,
+  "theorems_audited": 52,
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "sorry_count": 0,
+  "build_exit_code": 0,
+  "audit_exit_code": 0,
+  "status": "proved"
+}

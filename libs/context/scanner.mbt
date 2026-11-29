@@ -44,6 +44,14 @@ pub fn sha256_utf8_hex(input : String) -> String {
 }
 
 ///|
+/// Computes lowercase HMAC-SHA256 hex digest over UTF-8 key and message bytes.
+pub fn hmac_sha256_utf8_hex(key : String, message : String) -> String {
+  let k = @utf8.encode(key)
+  let m = @utf8.encode(message)
+  @crypto.bytes_to_hex_string(@crypto.hmac(@crypto.SHA256::new(), k[:], m[:]))
+}
+
+///|
 pub fn is_held_out_path(path : String) -> Bool {
   let norm = path.replace_all(old="\\", new="/")
   for seg in norm.split("/") {

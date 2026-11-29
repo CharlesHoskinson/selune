@@ -11,9 +11,11 @@ import {
 }
 
 options(
-  "native-stub": [ "proc_stub.c" ],
+  "native-stub": [ "proc_stub.c", "sqlite_stub.c" ],
+  "link": { "native": { "cc-link-flags": "-lsqlite3" } },
   targets: {
     "main.mbt": [ "native", "wasm", "js" ],
+    "sqlite_graph.mbt": [ "native", "wasm", "js" ],
     "proc_native.mbt": [ "native" ],
     "proc_nonnative.mbt": [ "wasm", "js", "wasm-gc" ],
   },

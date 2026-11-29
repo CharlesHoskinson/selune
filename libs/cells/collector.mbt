@@ -48,18 +48,65 @@ pub(all) struct HostInventory {
 }
 
 ///|
-/// Root set computed during the Mark phase (Sec 9, p.11).
+/// Root set computed during the Mark phase (Sec 9, p.11, Gap 24 hardened):
+/// active leases, waiting queued candidates, retention holds, and main-history refs.
 #derive(Eq, Debug)
 pub(all) struct LiveRoots {
   live_lease_cells : Map[String, Bool]
   queued_candidate_refs : Map[String, Bool]
   held_cells : Map[String, Bool]
+  main_history_refs : Map[String, Bool]
+}
+
+///|
+/// True when a cell is protected from automatic GC/reconciliation reclaim by an active lease,
+/// an active retention/debug hold, or a waiting queued candidate entry.
+pub fn LiveRoots::is_cell_protected(self : LiveRoots, cell_id : String) -> Bool {
+  (match self.live_lease_cells.get(cell_id) {
+    Some(true) => true
+    _ => false
+  }) ||
+  (match self.held_cells.get(cell_id) {
+    Some(true) => true
+    _ => false
+  }) ||
+  (match self.queued_candidate_refs.get(cell_id) {
+    Some(true) => true
+    _ => false
+  })
+}
+
+///|
+/// True when a Git ref is rooted by main history or a waiting queued candidate.
+pub fn LiveRoots::is_ref_protected(self : LiveRoots, ref_name : String) -> Bool {
+  if (match self.main_history_refs.get(ref_name) {
+      Some(true) => true
+      _ => false
+    }) {
+    return true
+  }
+  let cand_prefix = "refs/candidates/"
+  if has_prefix(ref_name, cand_prefix) && ref_name.length() > cand_prefix.length() {
+    let buf = StringBuilder()
+    let mut i = cand_prefix.length()
+    while i < ref_name.length() {
+      buf.write_char(ref_name[i].to_int().unsafe_to_char())
+      i = i + 1
+    }
+    let cid = buf.to_string()
+    return match self.queued_candidate_refs.get(cid) {
+      Some(true) => true
+      _ => false
+    }
+  }
+  false
 }
 
 ///|
 pub fn compute_roots(
   registry : CellRegistry,
   queued_candidates : Array[String],
+  main_history_roots? : Array[String] = ["refs/heads/main"],
 ) -> Result[LiveRoots, CellError] {
   if !registry.is_healthy() {
     return Err(RegistryUnreachable("fail-closed: collector cannot mark without fresh registry"))
@@ -67,6 +114,7 @@ pub fn compute_roots(
   let live_lease_cells : Map[String, Bool] = Map([])
   let held_cells : Map[String, Bool] = Map([])
   let queued_candidate_refs : Map[String, Bool] = Map([])
+  let main_history_refs : Map[String, Bool] = Map([])
   registry.records.each(fn(cid, rec) {
     if registry.is_lease_live(rec) {
       live_lease_cells.set(cid, true)
@@ -80,7 +128,14 @@ pub fn compute_roots(
     queued_candidate_refs.set(queued_candidates[i], true)
     i = i + 1
   }
-  Ok({ live_lease_cells, queued_candidate_refs, held_cells })
+  let mut mi = 0
+  while mi < main_history_roots.length() {
+    if main_history_roots[mi].length() > 0 {
+      main_history_refs.set(main_history_roots[mi], true)
+    }
+    mi = mi + 1
+  }
+  Ok({ live_lease_cells, queued_candidate_refs, held_cells, main_history_refs })
 }
 
 ///|
@@ -195,6 +250,19 @@ pub fn reconcile(
   if !registry.is_healthy() {
     return Err(RegistryUnreachable("fail-closed: collector refuses reconciliation while registry unhealthy"))
   }
+  let queued_cands : Array[String] = []
+  let mut qci = 0
+  while qci < inventory.candidate_refs.length() {
+    if inventory.candidate_refs[qci].in_queue {
+      queued_cands.push(inventory.candidate_refs[qci].cell_id)
+    }
+    qci = qci + 1
+  }
+  let roots = match compute_roots(registry, queued_cands) {
+    Ok(r) => r
+    Err(e) => return Err(e)
+  }
+
   let findings : Array[ReconcileFinding] = []
   let active_cgroups_with_procs : Map[String, Bool] = Map([])
   let confirmed_empty_cgroups : Map[String, Bool] = Map([])
@@ -208,9 +276,9 @@ pub fn reconcile(
       ObservationError(_) => cgroup_obs_errors.set(cg.cell_id, true)
       ConfirmedAbsent => ()
     }
-    let has_live = match registry.get(cg.cell_id) {
-      Some(rec) => registry.is_lease_live(rec)
-      None => false
+    let has_live = match roots.live_lease_cells.get(cg.cell_id) {
+      Some(true) => true
+      _ => false
     }
     // Row 5: Control group named for a cell without a live lease (skip destructive action on obs error)
     if !has_live {
@@ -255,16 +323,12 @@ pub fn reconcile(
         dry_run,
       })
     } else {
-      // Row 1: Marked worktree without a live lease (and without active debug hold)
-      let live_or_held = match wt.cell_id {
-        Some(cid) =>
-          match registry.get(cid) {
-            Some(rec) => registry.is_lease_live(rec) || registry.has_active_hold(rec)
-            None => false
-          }
+      // Row 1: Marked worktree not covered by live lease, active retention hold, or waiting candidate root
+      let is_protected = match wt.cell_id {
+        Some(cid) => roots.is_cell_protected(cid)
         None => false
       }
-      if !live_or_held {
+      if !is_protected {
         findings.push({
           kind: OrphanWorktreeMarked,
           target: match wt.cell_id {
@@ -307,11 +371,11 @@ pub fn reconcile(
     di = di + 1
   }
 
-  // Row 6: refs/candidates/* without a queue entry -> report, then delete after grace period
+  // Row 6: refs/candidates/* not protected by main history or waiting queue root -> report, then delete after grace period
   let mut ri = 0
   while ri < inventory.candidate_refs.length() {
     let cref = inventory.candidate_refs[ri]
-    if !cref.in_queue {
+    if !cref.in_queue && !roots.is_ref_protected(cref.ref_name) {
       let action = if cref.age_ms >= registry.config.candidate_orphan_grace_ms {
         "delete_orphan_candidate_ref"
       } else {

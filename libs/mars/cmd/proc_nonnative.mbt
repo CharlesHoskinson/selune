@@ -45,3 +45,8 @@ fn host_which(_exe : String) -> String {
 fn host_mkdir_p(_path : String) -> Bool {
   false
 }
+
+///|
+fn host_flush_stdout() -> Unit {
+  ()
+}

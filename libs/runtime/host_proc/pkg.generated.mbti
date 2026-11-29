@@ -8,7 +8,15 @@ import {
 // Values
 pub fn exec_sync(@agentic_runtime.ProcessRequest, max_output_bytes? : Int32) -> @agentic_runtime.Outcome[@agentic_runtime.ProcessOutput, @agentic_runtime.ProcessError]
 
+pub fn has_setsid() -> Bool
+
+pub fn kill_process_group(Int32) -> Result[Unit, String]
+
 pub fn real_process_service() -> @agentic_runtime.ProcessService
+
+pub fn supervise_process_group(@agentic_runtime.Scope, String, Int32) -> Unit
+
+pub fn supervise_process_group_in_resource_scope(@agentic_runtime.ResourceScope, String, Int32) -> Result[Int32, String]
 
 // Errors
 

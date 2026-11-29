@@ -89,7 +89,7 @@ pub(all) struct McpHttpHeaders {
 }
 
 ///|
-/// Deterministic, lexicographically sorted catalog of all 20 `agentic` MCP tools.
+/// Deterministic, lexicographically sorted catalog of all 21 `agentic` MCP tools.
 /// Deterministic order keeps upstream prompt caches warm across reconnects (SEP-2549).
 pub fn tool_catalog() -> Array[McpToolSpec] {
   [
@@ -215,21 +215,28 @@ pub fn tool_catalog() -> Array[McpToolSpec] {
     {
       name: "agentic_wiki_index",
       cli_command: "wiki index",
-      description: "Read-only catalog of llm-wiki/wiki/index.md pages, section counts, and SIM summary (fail-open, off commit path).",
+      description: "Read-only catalog of llm-wiki/wiki/index.md pages, section counts, and SIM summary via pure-MoonBit wiki-tool (fail-open, off commit path).",
       returns_poll_handle: false,
       idempotent: true,
     },
     {
       name: "agentic_wiki_lint",
       cli_command: "wiki lint",
-      description: "Read-only structural lint check of llm-wiki/ via lint.py --json inside the allowlisted repo root.",
+      description: "Read-only structural lint check of llm-wiki/ via pure-MoonBit wiki-tool lint --json inside the allowlisted repo root.",
       returns_poll_handle: false,
       idempotent: true,
     },
     {
       name: "agentic_wiki_query",
       cli_command: "wiki query",
-      description: "Deterministic token-bounded index-first search over llm-wiki/ and SIM.md with [[wikilink]] citations (fail-open).",
+      description: "Deterministic token-bounded index-first search over llm-wiki/ and SIM.md via pure-MoonBit wiki-tool query --json with [[wikilink]] citations (fail-open).",
+      returns_poll_handle: false,
+      idempotent: true,
+    },
+    {
+      name: "agentic_wiki_sim_show",
+      cli_command: "wiki sim show",
+      description: "Read-only full-record SIM memory reader via pure-MoonBit wiki-tool sim show --all --json (or by id; untruncated, fail-open, off commit path).",
       returns_poll_handle: false,
       idempotent: true,
     },
@@ -273,6 +280,15 @@ pub fn is_catalog_sorted() -> Bool {
 }
 
 ///|
+/// Return true when `ver` is an accepted MCP protocol version for stateless HTTP or discovery.
+pub fn is_supported_protocol_version(ver : String) -> Bool {
+  ver == MCP_PROTOCOL_VERSION ||
+  ver == "2025-11-25" ||
+  ver == "2025-06-18" ||
+  ver == "2025-03-26"
+}
+
+///|
 /// Strictly validate required MCP 2026-07-28 HTTP routing & version headers (SEP-2243).
 pub fn validate_http_headers(
   headers : McpHttpHeaders,
@@ -282,8 +298,7 @@ pub fn validate_http_headers(
   if headers.protocol_version.length() == 0 {
     return Err("missing_protocol_version_header")
   }
-  if headers.protocol_version != MCP_PROTOCOL_VERSION &&
-    headers.protocol_version != "2025-11-25" {
+  if !is_supported_protocol_version(headers.protocol_version) {
     return Err("unsupported_protocol_version:" + headers.protocol_version)
   }
   if headers.mcp_method.length() == 0 {
@@ -293,13 +308,20 @@ pub fn validate_http_headers(
     return Err("mcp_method_header_mismatch")
   }
   if body_method == "tools/call" {
-    match (headers.mcp_name, body_tool_name) {
-      (Some(hn), Some(bn)) =>
-        if hn != bn {
-          return Err("mcp_name_header_mismatch")
+    match headers.mcp_name {
+      None => return Err("missing_mcp_name_header")
+      Some(hn) =>
+        if hn.length() == 0 {
+          return Err("missing_mcp_name_header")
+        } else {
+          match body_tool_name {
+            Some(bn) =>
+              if bn.length() > 0 && hn != bn {
+                return Err("mcp_name_header_mismatch")
+              }
+            None => ()
+          }
         }
-      (None, Some(_)) => return Err("missing_mcp_name_header")
-      _ => ()
     }
   }
   Ok(())
@@ -344,6 +366,31 @@ pub fn derive_mcp_task_handle(
 }
 
 ///|
+/// Gap L7: Default unconfigured local/stdio principal role is least-privilege `ReadOnly`.
+pub fn default_stdio_role() -> McpRole {
+  ReadOnly
+}
+
+///|
+/// Parse an RBAC role string (`read_only` or `publisher`).
+pub fn parse_role(raw : String) -> McpRole? {
+  match raw {
+    "read_only" => Some(ReadOnly)
+    "publisher" => Some(Publisher)
+    _ => None
+  }
+}
+
+///|
+/// Render an RBAC role as its canonical wire string.
+pub fn role_to_string(role : McpRole) -> String {
+  match role {
+    ReadOnly => "read_only"
+    Publisher => "publisher"
+  }
+}
+
+///|
 /// Return the minimum role required to execute a tool (fail-closed: unknown/mutating -> Publisher).
 pub fn required_role_for_tool(
   tool_name : String,
@@ -362,7 +409,8 @@ pub fn required_role_for_tool(
     | "agentic_status"
     | "agentic_wiki_index"
     | "agentic_wiki_lint"
-    | "agentic_wiki_query" => ReadOnly
+    | "agentic_wiki_query"
+    | "agentic_wiki_sim_show" => ReadOnly
     "agentic_export_ogs" | "agentic_export_scip" =>
       if writes_output_file {
         Publisher
@@ -406,30 +454,46 @@ fn strip_trailing_slash(p : String) -> String {
 fn path_within_grant(target : String, grant_root : String) -> Bool {
   let t = strip_trailing_slash(target)
   let g = strip_trailing_slash(grant_root)
-  t == g || t.has_prefix(g + "/")
+  if g == "/" {
+    t.has_prefix("/")
+  } else {
+    t == g || t.has_prefix(g + "/")
+  }
+}
+
+///|
+/// Resolve a principal's most specific repository grant for `repo` (longest matching prefix wins over "*").
+pub fn resolve_repo_grant(
+  principal : McpPrincipal,
+  repo : String,
+) -> McpRepoGrant? {
+  let mut best_len = -1
+  let mut best_grant : McpRepoGrant? = None
+  let mut wildcard : McpRepoGrant? = None
+  for i = 0; i < principal.grants.length(); i = i + 1 {
+    let g = principal.grants[i]
+    if g.repo == "*" {
+      wildcard = Some(g)
+    } else if path_within_grant(repo, g.repo) {
+      let gl = strip_trailing_slash(g.repo).length()
+      if gl > best_len {
+        best_len = gl
+        best_grant = Some(g)
+      }
+    }
+  }
+  match best_grant {
+    Some(g) => Some(g)
+    None => wildcard
+  }
 }
 
 ///|
 /// Resolve a principal's most specific role grant for `repo` (exact/prefix wins over "*").
 pub fn role_for_repo(principal : McpPrincipal, repo : String) -> McpRole? {
-  let mut best_len = -1
-  let mut best_role : McpRole? = None
-  let mut wildcard : McpRole? = None
-  for i = 0; i < principal.grants.length(); i = i + 1 {
-    let g = principal.grants[i]
-    if g.repo == "*" {
-      wildcard = Some(g.role)
-    } else if path_within_grant(repo, g.repo) {
-      let gl = strip_trailing_slash(g.repo).length()
-      if gl > best_len {
-        best_len = gl
-        best_role = Some(g.role)
-      }
-    }
-  }
-  match best_role {
-    Some(r) => Some(r)
-    None => wildcard
+  match resolve_repo_grant(principal, repo) {
+    Some(g) => Some(g.role)
+    None => None
   }
 }
 

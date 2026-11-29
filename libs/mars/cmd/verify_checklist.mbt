@@ -1029,6 +1029,7 @@ fn run_verify_checklist(
   fn log_step(n : Int, title : String) -> Unit {
     if verbose {
       println("[" + n.to_string() + "/10] " + title)
+      host_flush_stdout()
     }
     report.push("\n## " + n.to_string() + ". " + title + "\n")
   }

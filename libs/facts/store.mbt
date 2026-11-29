@@ -223,10 +223,30 @@ pub fn ShardedObjectStore::publish_manifest(
   validate_toolchain_digest(toolchain_digest)
   let sorted_shards = sort_pairs(package_shards)
   for pair in sorted_shards {
-    if !self.shards.contains(pair.1) {
-      raise MissingShard(
-        "Missing shard \{pair.1} for package '\{pair.0}' when publishing \{revision}",
-      )
+    match self.shards.get(pair.1) {
+      None =>
+        raise MissingShard(
+          "Missing shard \{pair.1} for package '\{pair.0}' when publishing \{revision}",
+        )
+      Some(sh) => {
+        validate_shard(sh)
+        if sh.package_name != pair.0 {
+          raise SchemaValidationFailed(
+            "Shard \{pair.1} belongs to package '\{sh.package_name}', expected '\{pair.0}' when publishing \{revision}",
+          )
+        }
+        if sh.toolchain_digest != toolchain_digest {
+          raise SchemaValidationFailed(
+            "Shard \{pair.1} toolchain '\{sh.toolchain_digest}' != manifest toolchain '\{toolchain_digest}'",
+          )
+        }
+        let recomputed = compute_shard_digest(sh)
+        if recomputed != pair.1 {
+          raise ManifestDigestMismatch(
+            "Shard integrity mismatch for package '\{pair.0}': expected \{pair.1}, computed \{recomputed}",
+          )
+        }
+      }
     }
   }
   let base_manifest : GraphManifest = {

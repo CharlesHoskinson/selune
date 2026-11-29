@@ -9,7 +9,7 @@ max_output_bytes = 262144
 
 [mcp_servers.selune]
 command = "node"
-args = ["libs/mcp/bin/agentic-mcp.mjs", "--transport", "stdio"]
+args = ["libs/mcp/bin/agentic-mcp.mjs", "--transport", "stdio", "--principal-role", "publisher"]
 startup_timeout_sec = 15
 tool_timeout_sec = 120
 

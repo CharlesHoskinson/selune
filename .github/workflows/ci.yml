@@ -1,0 +1,142 @@
+name: Selûne Platform CI & Formal Release Gate
+
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+    branches:
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GIT_NO_LAZY_FETCH: "1"
+
+jobs:
+  core-tests-and-mars:
+    name: Toolchain, Unit/Integration Tests & MARS Release Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap clang sqlite3 z3
+
+      - name: Install MoonBit toolchain
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "${HOME}/.moon/bin" >> "${GITHUB_PATH}"
+
+      - name: MoonBit toolchain check
+        run: ./bin/selune doctor
+
+      - name: Unit and integration tests
+        run: ./bin/selune test
+
+      - name: PreToolUse held-out & MARS guard test suite (18 cleared-env cases)
+        run: ./scripts/test-guard-held-out.sh
+
+      - name: MARS self-test
+        run: ./bin/selune mars self-test
+
+      - name: Fail-closed MARS formal release audit
+        run: |
+          set -euo pipefail
+          ./bin/selune mars audit spec/SELUNE.mars
+          ./bin/selune mars audit games/selunecraft/obligations.mars
+          ./bin/selune mars audit mars-next/examples/token_escrow/obligations.mars
+          ./bin/selune mars audit mars-next/examples/selune_commit_queue/obligations.mars
+
+  proofs-and-lean:
+    name: MoonBit SMT Proofs & Lean 4 Spec Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap clang sqlite3 z3
+
+      - name: Install MoonBit toolchain
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "${HOME}/.moon/bin" >> "${GITHUB_PATH}"
+
+      - name: Install elan and pinned Lean 4 toolchain
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "${HOME}/.elan/bin" >> "${GITHUB_PATH}"
+          "${HOME}/.elan/bin/elan" toolchain install "$(cat spec/lean-toolchain)"
+
+      - name: MoonBit formal proofs (moon prove)
+        run: ./bin/selune prove all
+
+      - name: MoonBit machine-integer formal proofs (prelude_proof_machine_int)
+        run: ./bin/selune prove --machine-int selunecraft
+
+      - name: Lean 4 formal specification build
+        run: ./bin/selune spec-build
+
+  sim-mcp-wiki-site:
+    name: MCP, DST Simulation, Wiki/SIM Lint & Site Verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap clang sqlite3
+
+      - name: Install MoonBit toolchain
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "${HOME}/.moon/bin" >> "${GITHUB_PATH}"
+
+      - name: Install official scip CLI and validate schemas + SCIP Proto3
+        run: |
+          SCIP_TAG="v0.4.0"
+          curl -fsSL "https://github.com/sourcegraph/scip/releases/download/${SCIP_TAG}/scip-linux-amd64.tar.gz" | tar -xz -C /usr/local/bin scip || true
+          (cd schemas/mbt && moon test --deny-warn && moon run --target native cmd -- validate-all)
+
+      - name: MCP stateless integration tests
+        run: ./bin/selune mcp test
+
+      - name: DST conformance and 1000-schedule campaign
+        run: ./bin/selune sim conformance && ./bin/selune sim dst 1000
+
+      - name: Wiki and SIM memory lint
+        run: ./bin/selune wiki lint && ./bin/selune wiki sim lint
+
+      - name: Site and SelûneCraft verification
+        run: ./bin/selune verify-site

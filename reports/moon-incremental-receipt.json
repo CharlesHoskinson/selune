@@ -1,0 +1,15 @@
+{
+  "schema": "selune-moon-incremental-receipt/1",
+  "recorded_at_utc": "2026-11-29T08:50:53Z",
+  "host": "muninn (linux-aarch64)",
+  "moon_version": "moon 0.1.20261126 (ccd306a 2026-11-26)",
+  "moonc_version": "v1.0.0-rc1+3c0520448 (2026-11-26)",
+  "script": "scripts/measure-moon-incremental.sh",
+  "trials_per_metric": 5,
+  "verdict": "passed",
+  "modules": [
+    {"module":"examples/hello-selune","target":"default","edited_file":"counter.mbt","trials":5,"warm_check":{"median_ms":29,"mean_ms":27.20,"trials_ms":[24,30,24,29,29]},"warm_test":{"median_ms":41,"mean_ms":40.20,"trials_ms":[41,34,38,41,47]},"one_fn_edit_check":{"median_ms":63,"mean_ms":63.20,"trials_ms":[50,60,66,63,77]},"one_fn_edit_test":{"median_ms":132,"mean_ms":133.60,"trials_ms":[137,153,125,132,121]}},
+    {"module":"libs/identity","target":"default","edited_file":"hash.mbt","trials":5,"warm_check":{"median_ms":36,"mean_ms":34.80,"trials_ms":[36,34,27,40,37]},"warm_test":{"median_ms":69,"mean_ms":69.60,"trials_ms":[69,74,69,71,65]},"one_fn_edit_check":{"median_ms":112,"mean_ms":112.80,"trials_ms":[138,107,117,90,112]},"one_fn_edit_test":{"median_ms":278,"mean_ms":288.00,"trials_ms":[273,278,274,288,327]}},
+    {"module":"games/selunecraft","target":"js","edited_file":"src/survival/vitals.mbt","trials":5,"warm_check":{"median_ms":35,"mean_ms":36.00,"trials_ms":[31,35,42,31,41]},"warm_test":{"median_ms":30928,"mean_ms":30929.00,"trials_ms":[30928,31124,30735,30752,31106]},"one_fn_edit_check":{"median_ms":114,"mean_ms":130.40,"trials_ms":[204,108,119,107,114]},"one_fn_edit_test":{"median_ms":33651,"mean_ms":33593.40,"trials_ms":[33995,33317,33266,33651,33738]}}
+  ]
+}

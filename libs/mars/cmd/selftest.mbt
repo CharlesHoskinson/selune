@@ -11,6 +11,60 @@
 /// - Zero Python dependency and zero project-specific strings in source code.
 
 ///|
+fn log_self_test_line(verbose : Bool, msg : String) -> Unit {
+  if verbose {
+    println(msg)
+    host_flush_stdout()
+  }
+}
+
+///|
+fn log_self_test_step(
+  verbose : Bool,
+  step_cur : Ref[Int],
+  total_steps : Int,
+  title : String,
+) -> Unit {
+  step_cur.val = step_cur.val + 1
+  log_self_test_line(
+    verbose,
+    "[self-test " +
+    step_cur.val.to_string() +
+    "/" +
+    total_steps.to_string() +
+    "] " +
+    title,
+  )
+}
+
+///|
+fn count_self_test_steps(
+  fixtures_obj : Map[String, Json],
+  with_checklist : Bool,
+) -> Int {
+  let mut total = 9 // M1, M2, M3, M4, M5, M6&M11, M7, M8, M9&M10
+  match fixtures_obj.get("examples") {
+    Some(Array(xs)) =>
+      for ex in xs {
+        total = total + 1
+        match ex {
+          Object(em) =>
+            match em.get("deep_checks") {
+              Some(Object(_)) => total = total + 2
+              _ => ()
+            }
+          _ => ()
+        }
+      }
+    _ => ()
+  }
+  if with_checklist {
+    total = total + 1
+  }
+  total
+}
+
+///|
 fn parse_json_or_null(s : String) -> Json {
   @json.parse(s) catch {
     _ => Json::null()
@@ -99,6 +153,8 @@ fn verify_golden_examples(
   fixtures_obj : Map[String, Json],
   compiler_exe : String?,
   verbose : Bool,
+  step_cur : Ref[Int],
+  total_steps : Int,
 ) -> Result[Unit, String] {
   let examples = match fixtures_obj.get("examples") {
     Some(Array(xs)) => xs
@@ -121,6 +177,13 @@ fn verify_golden_examples(
       Ok(h) => h
       Err(e) => return Err(label + ": " + e)
     }
+
+    log_self_test_step(
+      verbose,
+      step_cur,
+      total_steps,
+      label + ": emit-graph, canonical row hashes & mars-graph.v1 schema",
+    )
 
     // 1. emit-graph + pure MoonBit mars-graph.v1 schema validation + golden row parity
     let (grc, gout, gerr) = run_mars_tool(
@@ -244,21 +307,26 @@ fn verify_golden_examples(
         )
       }
     }
-    if verbose {
-      println(
-        "[PASS] " +
-        label +
-        ": " +
-        expected_rows.to_string() +
-        "/" +
-        expected_rows.to_string() +
-        " canonical row hashes, module_sha256, fields, statuses & mars-graph.v1 schema IDENTICAL",
-      )
-    }
+    log_self_test_line(
+      verbose,
+      "[PASS] " +
+      label +
+      ": " +
+      expected_rows.to_string() +
+      "/" +
+      expected_rows.to_string() +
+      " canonical row hashes, module_sha256, fields, statuses & mars-graph.v1 schema IDENTICAL",
+    )
 
     // 2. Deep live checks when configured (check --fresh, unaudited vs --audit status, audit, --exercise, coverage, emit-lean)
     match em.get("deep_checks") {
       Some(Object(dc)) => {
+        log_self_test_step(
+          verbose,
+          step_cur,
+          total_steps,
+          label + ": check --fresh, unaudited/audited status & standalone Lean/Veil audit",
+        )
         // check --fresh --format json + diagnostic schema
         let (crc, cout, cerr) = run_mars_tool(
           compiler_exe,
@@ -397,6 +465,12 @@ fn verify_golden_examples(
         }
 
         // Live `--exercise` witness + 12-cell mutant matrix + diagnostic schema (M5)
+        log_self_test_step(
+          verbose,
+          step_cur,
+          total_steps,
+          label + ": check --exercise (witness & mutant matrix), coverage & emit-lean",
+        )
         let (ex_rc, ex_out, ex_err) = run_mars_tool(
           compiler_exe,
           base_dir,
@@ -474,13 +548,12 @@ fn verify_golden_examples(
           return Err(label + ": emit-lean invalid: " + el_out + el_err)
         }
 
-        if verbose {
-          println(
-            "[PASS] " +
-            label +
-            ": unaudited vs --audit status, audit, --exercise (witness + matrix + schema), coverage, emit-lean",
-          )
-        }
+        log_self_test_line(
+          verbose,
+          "[PASS] " +
+          label +
+          ": unaudited vs --audit status, audit, --exercise (witness + matrix + schema), coverage, emit-lean",
+        )
       }
       _ => ()
     }
@@ -502,6 +575,8 @@ fn verify_m1_to_m11_regressions(
   fixtures_obj : Map[String, Json],
   compiler_exe : String?,
   verbose : Bool,
+  step_cur : Ref[Int],
+  total_steps : Int,
 ) -> Result[Unit, String] {
   let tmp = match host_mkdtemp("mars-mbt-selftest-") {
     Some(d) => d
@@ -518,6 +593,12 @@ fn verify_m1_to_m11_regressions(
   // --- M1: Missing theorem vs real theorem, signature mismatch, unsupported switch,
   //         plus live Lean regressions (closed-prop reduction, typed USES+rebinds,
   //         wrong origin, exported literal budget, signature alias reduction) ---
+  log_self_test_step(
+    verbose,
+    step_cur,
+    total_steps,
+    "M1: live Lean 4 proof credit, theorem/signature checks & trust budgets",
+  )
   let cp_path = tmp + "/CountProofs.lean"
   let cp_src = "theorem count_moves (n : Nat) : Nat.succ n ≠ n := Nat.succ_ne_self n\n"
   match write_text_checked(cp_path, cp_src) {
@@ -549,22 +630,25 @@ fn verify_m1_to_m11_regressions(
     tmp,
     ["check", miss_f, "--fresh", "--format", "json"],
   )
-  if m1_chk_rc == 0 {
-    return fail_cleanup("M1: missing_count_proof passed check --fresh")
-  }
-  let m1_errs = @emit.validate_diagnostic_schema(m1_chk_out)
-  if !m1_errs.is_empty() {
+  if m1_chk_rc != 0 {
     return fail_cleanup(
-      "M1: missing theorem diagnostic schema failed: " + join_sep(m1_errs, "; "),
+      "M1: check --fresh should run native compiler checks without Lean elaboration: " +
+      m1_chk_out,
     )
   }
-  let (m1_aud_rc, _, _) = run_mars_tool(
+  let (m1_aud_rc, m1_aud_out, _) = run_mars_tool(
     compiler_exe,
     tmp,
     ["audit", miss_f, "--format", "json"],
   )
   if m1_aud_rc == 0 {
     return fail_cleanup("M1: missing_count_proof passed audit")
+  }
+  let m1_errs = @emit.validate_diagnostic_schema(m1_aud_out)
+  if !m1_errs.is_empty() {
+    return fail_cleanup(
+      "M1: missing theorem diagnostic schema failed: " + join_sep(m1_errs, "; "),
+    )
   }
   let (m1_st_au_rc, _, _) = run_mars_tool(
     compiler_exe,
@@ -634,10 +718,10 @@ fn verify_m1_to_m11_regressions(
   let (sig_rc, _, _) = run_mars_tool(
     compiler_exe,
     tmp,
-    ["check", sig_bad, "--fresh", "--format", "json"],
+    ["audit", sig_bad, "--format", "json"],
   )
   if sig_rc == 0 {
-    return fail_cleanup("M1: contradictory signature n < m vs m < n passed")
+    return fail_cleanup("M1: contradictory signature n < m vs m < n passed audit")
   }
 
   // Unsupported switch MUST exit 2
@@ -668,10 +752,10 @@ fn verify_m1_to_m11_regressions(
   let (cr_rc, cr_out, cr_err) = run_mars_tool(
     compiler_exe,
     tmp,
-    ["check", closed_red, "--fresh", "--format", "json"],
+    ["audit", closed_red, "--format", "json"],
   )
   if cr_rc == 0 || !contains_ci(cr_out + cr_err, "closed-prop") {
-    return fail_cleanup("M1+: closed-prop reduction (`n = n`) not rejected")
+    return fail_cleanup("M1+: closed-prop reduction (`n = n`) not rejected by audit")
   }
 
   let logic_p = tmp + "/Logic.lean"
@@ -745,10 +829,10 @@ fn verify_m1_to_m11_regressions(
   let (lb_rc, lb_out, lb_err) = run_mars_tool(
     compiler_exe,
     tmp,
-    ["check", lit_bad, "--fresh", "--format", "json"],
+    ["audit", lit_bad, "--format", "json"],
   )
   if lb_rc == 0 || !contains_ci(lb_out + lb_err, "42") {
-    return fail_cleanup("M1+: unregistered literal 42 not rejected")
+    return fail_cleanup("M1+: unregistered literal 42 not rejected by audit")
   }
   let lit_ok = tmp + "/lit_ok.mars"
   match
@@ -759,10 +843,10 @@ fn verify_m1_to_m11_regressions(
   let (lo_rc, lo_out, lo_err) = run_mars_tool(
     compiler_exe,
     tmp,
-    ["check", lit_ok, "--fresh", "--format", "json"],
+    ["audit", lit_ok, "--format", "json"],
   )
   if lo_rc != 0 {
-    return fail_cleanup("M1+: registered literal 42 rejected: " + lo_out + lo_err)
+    return fail_cleanup("M1+: registered literal 42 rejected by audit: " + lo_out + lo_err)
   }
 
   // Signature alias reduction (`EmptyConclusion := True`)
@@ -790,18 +874,23 @@ fn verify_m1_to_m11_regressions(
   let (al_rc, _, _) = run_mars_tool(
     compiler_exe,
     tmp,
-    ["check", alias_f, "--fresh", "--format", "json"],
+    ["audit", alias_f, "--format", "json"],
   )
   if al_rc == 0 {
-    return fail_cleanup("M1+: signature alias EmptyConclusion := True accepted")
+    return fail_cleanup("M1+: signature alias EmptyConclusion := True accepted by audit")
   }
-  if verbose {
-    println(
-      "[PASS] M1: audit-gated proof credit, missing/real theorem, signature mismatch, switch exit 2, closed-prop/rebinds/origin/literal-budget/alias-reduction",
-    )
-  }
+  log_self_test_line(
+    verbose,
+    "[PASS] M1: audit-gated proof credit, missing/real theorem, signature mismatch, switch exit 2, closed-prop/rebinds/origin/literal-budget/alias-reduction",
+  )
 
   // --- M2: Recursive pinned imports + stale import rejection ---
+  log_self_test_step(
+    verbose,
+    step_cur,
+    total_steps,
+    "M2: recursive pinned imports & stale import rejection",
+  )
   let child_f = tmp + "/child.mars"
   let child_src = "mars 1.0\nmodule Nested version 1.0.0\n" + open_row
   match write_text_checked(child_f, child_src) {
@@ -897,13 +986,18 @@ fn verify_m1_to_m11_regressions(
   if si_rc == 0 {
     return fail_cleanup("M2: stale import unexpectedly accepted")
   }
-  if verbose {
-    println(
-      "[PASS] M2: recursive pinned imports resolve rows, real module names, blockers, and reject stale imports",
-    )
-  }
+  log_self_test_line(
+    verbose,
+    "[PASS] M2: recursive pinned imports resolve rows, real module names, blockers, and reject stale imports",
+  )
 
   // --- M3: Canonical row hash & raw module_sha256 parity on x-acme.flag + comment/indent invariance ---
+  log_self_test_step(
+    verbose,
+    step_cur,
+    total_steps,
+    "M3: canonical row hash & raw module_sha256 parity",
+  )
   let ext_f = tmp + "/extension.mars"
   let ext_open = match replace_once_str(open_row, "end", " x-acme.flag \"value\"\nend", "M3") {
     Ok(x) => x
@@ -949,13 +1043,18 @@ fn verify_m1_to_m11_regressions(
       }
     _ => return fail_cleanup("M3: invalid JSON")
   }
-  if verbose {
-    println(
-      "[PASS] M3: x-acme.flag canonical row hash (f7652d29...) & raw module_sha256 (91fd2566...)",
-    )
-  }
+  log_self_test_line(
+    verbose,
+    "[PASS] M3: x-acme.flag canonical row hash (f7652d29...) & raw module_sha256 (91fd2566...)",
+  )
 
   // --- M4: Gate sidecar CURRENT, STALE, malformed & boolean schema_version rejection ---
+  log_self_test_step(
+    verbose,
+    step_cur,
+    total_steps,
+    "M4: gate sidecar CURRENT/STALE & schema validation",
+  )
   let gate_case = tmp + "/gatecase.mars"
   let gc_src = head + open_row
   match write_text_checked(gate_case, gc_src) {
@@ -1051,13 +1150,18 @@ fn verify_m1_to_m11_regressions(
       return fail_cleanup("M4: malformed gate sidecar accepted: " + bad_sidecar)
     }
   }
-  if verbose {
-    println(
-      "[PASS] M4: sidecar gates verified CURRENT, STALE, schema-checked, and malformed/boolean-version rejected",
-    )
-  }
+  log_self_test_line(
+    verbose,
+    "[PASS] M4: sidecar gates verified CURRENT, STALE, schema-checked, and malformed/boolean-version rejected",
+  )
 
   // --- M5: Quint IR stale recompilation rejection ---
+  log_self_test_step(
+    verbose,
+    step_cur,
+    total_steps,
+    "M5: Quint IR stale recompilation check",
+  )
   let q_fix = match fixtures_obj.get("quint_ir_fixture") {
     Some(Object(o)) => o
     _ => return fail_cleanup("M5: self_test_fixtures.json missing quint_ir_fixture")
@@ -1095,13 +1199,24 @@ fn verify_m1_to_m11_regressions(
   let (ir_rc, ir_out, ir_err) = run_mars_tool(
     compiler_exe,
     esc_copy,
-    ["check", m_f, "--fresh", "--format", "json"],
+    ["audit", m_f, "--format", "json"],
   )
   if ir_rc == 0 ||
      !(ir_out + ir_err).contains(
        "stale Quint IR: current compilation differs from its pin",
      ) {
-    return fail_cleanup("M5: modified Quint IR not rejected: " + ir_out + ir_err)
+    return fail_cleanup("M5: modified Quint IR not rejected by audit: " + ir_out + ir_err)
+  }
+  let (ir_ex_rc, ir_ex_out, ir_ex_err) = run_mars_tool(
+    compiler_exe,
+    esc_copy,
+    ["check", m_f, "--exercise", "--format", "json"],
+  )
+  if ir_ex_rc == 0 ||
+     !(ir_ex_out + ir_ex_err).contains(
+       "stale Quint IR: current compilation differs from its pin",
+     ) {
+    return fail_cleanup("M5: modified Quint IR not rejected by check --exercise: " + ir_ex_out + ir_ex_err)
   }
   let ir_errs = @emit.validate_diagnostic_schema(ir_out)
   if !ir_errs.is_empty() {
@@ -1109,11 +1224,18 @@ fn verify_m1_to_m11_regressions(
       "M5: stale Quint IR diagnostic schema failed: " + join_sep(ir_errs, "; "),
     )
   }
-  if verbose {
-    println("[PASS] M5: modified Quint IR rejected via live recompilation hash check")
-  }
+  log_self_test_line(
+    verbose,
+    "[PASS] M5: modified Quint IR rejected via live recompilation hash check",
+  )
 
   // --- M6 & M11: Receipt TREE binding (positive, wrong TREE, modified receipt, missing receipt MARS-E050) ---
+  log_self_test_step(
+    verbose,
+    step_cur,
+    total_steps,
+    "M6 & M11: receipt TREE binding & missing receipt rejection",
+  )
   let oid_a = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
   let oid_b = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
   let rec_f = tmp + "/receipt"
@@ -1196,13 +1318,18 @@ fn verify_m1_to_m11_regressions(
     Ok(_) => ()
     Err(e) => return fail_cleanup(e)
   }
-  if verbose {
-    println(
-      "[PASS] M6 & M11: receipt TREE match accepted, TREE mismatch & missing receipt (kind test) rejected with MARS-E050",
-    )
-  }
+  log_self_test_line(
+    verbose,
+    "[PASS] M6 & M11: receipt TREE match accepted, TREE mismatch & missing receipt (kind test) rejected with MARS-E050",
+  )
 
   // --- M7: Markdown absent label rejection, uncovered exit 1, and full coverage exit 0 ---
+  log_self_test_step(
+    verbose,
+    step_cur,
+    total_steps,
+    "M7: Markdown source labels & coverage checks",
+  )
   match write_text_checked(tmp + "/spec.md", "A-01 A-02 A-03A A-03B\n") {
     Ok(_) => ()
     Err(e) => return fail_cleanup("M7: " + e)
@@ -1274,13 +1401,18 @@ fn verify_m1_to_m11_regressions(
   if mc_rc != 0 {
     return fail_cleanup("M7: fully covered Markdown rejected: " + mc_out)
   }
-  if verbose {
-    println(
-      "[PASS] M7: absent Markdown label rejected, uncovered sources counted + exit 1, full coverage exit 0",
-    )
-  }
+  log_self_test_line(
+    verbose,
+    "[PASS] M7: absent Markdown label rejected, uncovered sources counted + exit 1, full coverage exit 0",
+  )
 
   // --- M8: DrWatt manifest stale-digest check + modeled source overlay ---
+  log_self_test_step(
+    verbose,
+    step_cur,
+    total_steps,
+    "M8: DrWatt manifest stale-digest & modeled source overlay",
+  )
   let src_man_raw = @fs.read_file_to_string(
     resolve_rel_path(q_src_dir, q_man_rel),
   ) catch {
@@ -1435,13 +1567,18 @@ fn verify_m1_to_m11_regressions(
   if ov_bad_rc == 0 {
     return fail_cleanup("M8: modified identities overlay accepted")
   }
-  if verbose {
-    println(
-      "[PASS] M8: DrWatt manifest stale-digest caught & identities overlay verified/pinned",
-    )
-  }
+  log_self_test_line(
+    verbose,
+    "[PASS] M8: DrWatt manifest stale-digest caught & identities overlay verified/pinned",
+  )
 
   // --- M9 & M10: Valid multi-op delta serialization round-trip + live ruling pin verification ---
+  log_self_test_step(
+    verbose,
+    step_cur,
+    total_steps,
+    "M9 & M10: delta serialization round-trip & live ruling pin checks",
+  )
   let open_a = match replace_once_str(open_row, "requirement R:", "requirement A:", "M9") {
     Ok(x) => x
     Err(e) => return fail_cleanup(e)
@@ -1618,11 +1755,10 @@ fn verify_m1_to_m11_regressions(
   if rs_rc == 0 {
     return fail_cleanup("M10: stale ruling file bytes accepted by apply")
   }
-  if verbose {
-    println(
-      "[PASS] M9 & M10: valid delta serialization re-parses cleanly; unauthorized THE edit & stale ruling file rejected",
-    )
-  }
+  log_self_test_line(
+    verbose,
+    "[PASS] M9 & M10: valid delta serialization re-parses cleanly; unauthorized THE edit & stale ruling file rejected",
+  )
 
   host_rm_rf(tmp)
   Ok(())
@@ -1654,12 +1790,19 @@ fn run_self_test(
     Object(o) => o
     _ => return Err("self_test_fixtures.json must be a JSON object")
   }
-  match verify_golden_examples(repo_root, fixtures_obj, compiler_exe, verbose) {
+  let step_cur : Ref[Int] = { val: 0 }
+  let total_steps = count_self_test_steps(fixtures_obj, with_checklist)
+  match
+    verify_golden_examples(
+      repo_root, fixtures_obj, compiler_exe, verbose, step_cur, total_steps,
+    ) {
     Ok(_) => ()
     Err(e) => return Err(e)
   }
   match
-    verify_m1_to_m11_regressions(repo_root, fixtures_obj, compiler_exe, verbose) {
+    verify_m1_to_m11_regressions(
+      repo_root, fixtures_obj, compiler_exe, verbose, step_cur, total_steps,
+    ) {
     Ok(_) => ()
     Err(e) => return Err(e)
   }
@@ -1668,6 +1811,12 @@ fn run_self_test(
     if chk_rel.is_empty() {
       return Err("self_test_fixtures.json missing checklist_path")
     }
+    log_self_test_step(
+      verbose,
+      step_cur,
+      total_steps,
+      "verify-checklist (10-step acceptance checklist)",
+    )
     let chk_abs = resolve_rel_path(repo_root, chk_rel)
     match run_verify_checklist(chk_abs, None, None, compiler_exe, verbose) {
       Ok((10, _)) => ()
@@ -1717,12 +1866,15 @@ fn cmd_self_test(args : Array[String]) -> Unit {
       resolve_self_exe_path(),
       true,
     ) {
-    Ok(_) =>
+    Ok(_) => {
       println(
         "\nALL NATIVE MOONBIT MARS 1.0 GOLDEN HASHES, SCHEMA CHECKS & M1-M11 REGRESSIONS PASSED!",
       )
+      host_flush_stdout()
+    }
     Err(e) => {
       println("FAIL: " + e)
+      host_flush_stdout()
       @env.exit(1)
     }
   }

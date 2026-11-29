@@ -53,6 +53,51 @@ extern "c" fn ffi_know_is_file(path_buf : Bytes, path_len : Int) -> Int = "know_
 extern "c" fn ffi_know_is_dir(path_buf : Bytes, path_len : Int) -> Int = "know_proc_is_dir"
 
 ///|
+#borrow(path_buf)
+extern "c" fn ffi_kg_sql_open(path_buf : Bytes, path_len : Int) -> Int = "know_sql_open"
+
+///|
+extern "c" fn ffi_kg_sql_close(db_id : Int) -> Int = "know_sql_close"
+
+///|
+#borrow(sql_buf)
+extern "c" fn ffi_kg_sql_exec(db_id : Int, sql_buf : Bytes, sql_len : Int) -> Int = "know_sql_exec"
+
+///|
+#borrow(out_buf)
+extern "c" fn ffi_kg_sql_errmsg(db_id : Int, out_buf : FixedArray[Byte], out_cap : Int) -> Int = "know_sql_errmsg"
+
+///|
+#borrow(sql_buf)
+extern "c" fn ffi_kg_sql_prepare(db_id : Int, sql_buf : Bytes, sql_len : Int) -> Int = "know_sql_prepare"
+
+///|
+#borrow(val_buf)
+extern "c" fn ffi_kg_sql_bind_text(stmt_id : Int, idx : Int, val_buf : Bytes, val_len : Int) -> Int = "know_sql_bind_text"
+
+///|
+extern "c" fn ffi_kg_sql_bind_int64(stmt_id : Int, idx : Int, val : Int64) -> Int = "know_sql_bind_int64"
+
+///|
+extern "c" fn ffi_kg_sql_step(stmt_id : Int) -> Int = "know_sql_step"
+
+///|
+extern "c" fn ffi_kg_sql_col_bytes(stmt_id : Int, col : Int) -> Int = "know_sql_col_bytes"
+
+///|
+#borrow(out_buf)
+extern "c" fn ffi_kg_sql_col_text(stmt_id : Int, col : Int, out_buf : FixedArray[Byte], out_cap : Int) -> Int = "know_sql_col_text"
+
+///|
+extern "c" fn ffi_kg_sql_col_int64(stmt_id : Int, col : Int) -> Int64 = "know_sql_col_int64"
+
+///|
+extern "c" fn ffi_kg_sql_finalize(stmt_id : Int) -> Int = "know_sql_finalize"
+
+///|
+extern "c" fn ffi_kg_time_unix_s() -> Int64 = "know_time_unix_s"
+
+///|
 fn decode_out_buf(buf : FixedArray[Byte], n : Int) -> String {
   if n <= 0 {
     return ""
@@ -142,4 +187,77 @@ fn host_is_file(path : String) -> Bool {
 fn host_is_dir(path : String) -> Bool {
   let pb = @utf8.encode(path)
   ffi_know_is_dir(pb, pb.length()) == 1
+}
+
+///|
+fn kg_sql_open(path : String) -> Int {
+  let pb = @utf8.encode(path)
+  ffi_kg_sql_open(pb, pb.length())
+}
+
+///|
+fn kg_sql_close(db : Int) -> Unit {
+  ignore(ffi_kg_sql_close(db))
+}
+
+///|
+fn kg_sql_exec(db : Int, sql : String) -> Int {
+  let sb = @utf8.encode(sql)
+  ffi_kg_sql_exec(db, sb, sb.length())
+}
+
+///|
+fn kg_sql_errmsg(db : Int) -> String {
+  let out = FixedArray::make(1024, b'\x00')
+  let n = ffi_kg_sql_errmsg(db, out, 1024)
+  decode_out_buf(out, n)
+}
+
+///|
+fn kg_sql_prepare(db : Int, sql : String) -> Int {
+  let sb = @utf8.encode(sql)
+  ffi_kg_sql_prepare(db, sb, sb.length())
+}
+
+///|
+fn kg_sql_bind_text(stmt : Int, idx : Int, val : String) -> Int {
+  let vb = @utf8.encode(val)
+  ffi_kg_sql_bind_text(stmt, idx, vb, vb.length())
+}
+
+///|
+fn kg_sql_bind_int64(stmt : Int, idx : Int, val : Int64) -> Int {
+  ffi_kg_sql_bind_int64(stmt, idx, val)
+}
+
+///|
+fn kg_sql_step(stmt : Int) -> Int {
+  ffi_kg_sql_step(stmt)
+}
+
+///|
+fn kg_sql_col_text(stmt : Int, col : Int) -> String {
+  let sz = ffi_kg_sql_col_bytes(stmt, col)
+  if sz <= 0 {
+    return ""
+  }
+  let cap = sz + 1
+  let buf = FixedArray::make(cap, b'\x00')
+  let n = ffi_kg_sql_col_text(stmt, col, buf, cap)
+  decode_out_buf(buf, n)
+}
+
+///|
+fn kg_sql_col_int64(stmt : Int, col : Int) -> Int64 {
+  ffi_kg_sql_col_int64(stmt, col)
+}
+
+///|
+fn kg_sql_finalize(stmt : Int) -> Unit {
+  ignore(ffi_kg_sql_finalize(stmt))
+}
+
+///|
+fn kg_time_unix_s() -> Int64 {
+  ffi_kg_time_unix_s()
 }

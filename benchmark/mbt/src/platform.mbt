@@ -919,7 +919,8 @@ pub fn ingest_non_code_docs(
     }
     let linked : Map[String, Bool] = Map([])
     for d in defs {
-      if d.name.length() < 4 || d.name == "imports" {
+      let is_pkg_imports = d.name == "imports"
+      if !is_pkg_imports && d.name.length() < 4 {
         continue
       }
       let pkg_short = match d.pkg.rev_find("/") {
@@ -930,12 +931,13 @@ pub fn ingest_non_code_docs(
         Some(idx) => d.name.clamped_view(start=idx + 2).to_owned()
         None => d.name
       }
-      if (
-          content.contains(sym_plain) ||
-          lo_content.contains(ascii_lower(d.pkg)) ||
-          (pkg_short.length() >= 4 && lo_content.contains(ascii_lower(pkg_short)) && content.contains(sym_plain))
-        ) &&
-        !linked.contains(d.logical_id) {
+      let matched = if is_pkg_imports {
+        lo_content.contains(ascii_lower(d.pkg))
+      } else {
+        content.contains(sym_plain) ||
+        (pkg_short.length() >= 4 && lo_content.contains(ascii_lower(pkg_short)) && content.contains(sym_plain))
+      }
+      if matched && !linked.contains(d.logical_id) {
         linked[d.logical_id] = true
         entries.push({
           doc_path: if name.has_prefix("docs/") { name } else { "docs/" + name },
@@ -1106,6 +1108,7 @@ pub fn query_knowledge_fail_open(
 
 ///|
 /// Generate disposable Neo4j Cypher projection script for a revision-scoped fact snapshot.
+/// Built-in `benchmark/mbt` generator (self-contained; does not import `libs/export`).
 pub fn generate_neo4j_cypher_projection(
   revision : String,
   defs : Array[CtxDef],

@@ -16,19 +16,18 @@ priv suberror SiblingAbort {
 }
 
 ///|
-/// Cancellation-protected, duration-bounded async resource bracket.
-/// 1. Registers cleanup atomically at acquisition.
-/// 2. Protects cleanup from outer cancellation via `@async.protect_from_cancel`.
-/// 3. Bounds cleanup duration via an inner cancellable task + timeout timer so hung cleanup
-///    cannot block shutdown indefinitely, recording `CleanupFailure { timed_out: true }`.
-/// 4. Preserves the first failure (`Outcome::FailureWithCleanup(e, cleanup_failures)`).
-pub async fn[R, A, E] bracket_protected(
+/// Cancellation-protected, duration-bounded async resource bracket returning BOTH
+/// the lossless `Outcome[A, E]` (`FailureWithCleanup` / `InterruptedWithCleanup`)
+/// AND the flat chronological `Cause[E]`.
+/// (Standalone isolated async runtime primitive; production sync `libs/queue` uses
+/// `@rt.bracket_protected_sync`.)
+pub async fn[R, A, E] bracket_protected_with_cause(
   resource_name : String,
   cleanup_timeout_ms : Int,
   acquire : async () -> @rt.Outcome[R, E],
   release : async (R) -> Result[Unit, String],
   use_fn : async (R) -> @rt.Outcome[A, E],
-) -> @rt.Outcome[A, E] noraise {
+) -> (@rt.Outcome[A, E], @rt.Cause[E]) noraise {
   let acquired_opt : @rt.Outcome[R, E]? = @async.handle_cancellation(() => {
     acquire()
   }) catch {
@@ -41,14 +40,25 @@ pub async fn[R, A, E] bracket_protected(
       )
   }
   let resource : R = match acquired_opt {
-    None =>
-      return @rt.Outcome::Interrupted(UserRequested("cancelled during acquire"))
+    None => {
+      let out : @rt.Outcome[A, E] = @rt.Outcome::Interrupted(
+        UserRequested("cancelled during acquire"),
+      )
+      return (out, out.to_cause())
+    }
     Some(Success(r)) => r
-    Some(Failure(e)) => return @rt.Outcome::Failure(e)
-    Some(Interrupted(r)) => return @rt.Outcome::Interrupted(r)
-    Some(Defect(d)) => return @rt.Outcome::Defect(d)
-    Some(FailureWithCleanup(e, fs)) =>
-      return @rt.Outcome::FailureWithCleanup(e, fs)
+    Some(Failure(e)) => return (@rt.Outcome::Failure(e), @rt.Cause::fail(e))
+    Some(Interrupted(r)) =>
+      return (@rt.Outcome::Interrupted(r), @rt.Cause::interrupt(r))
+    Some(InterruptedWithCleanup(r, fs)) => {
+      let out : @rt.Outcome[A, E] = @rt.Outcome::InterruptedWithCleanup(r, fs)
+      return (out, out.to_cause())
+    }
+    Some(Defect(d)) => return (@rt.Outcome::Defect(d), @rt.Cause::die(d))
+    Some(FailureWithCleanup(e, fs)) => {
+      let out : @rt.Outcome[A, E] = @rt.Outcome::FailureWithCleanup(e, fs)
+      return (out, out.to_cause())
+    }
   }
 
   // Run main work while capturing cancellation into Outcome::Interrupted so cleanup still runs.
@@ -131,10 +141,31 @@ pub async fn[R, A, E] bracket_protected(
       })
   }
 
-  primary.attach_cleanup_failures(
+  let mut cause = primary.to_cause()
+  for cf in cleanup_failures {
+    cause = cause.append_reason(Cleanup(cf))
+  }
+  let final_out = primary.attach_cleanup_failures(
     cleanup_failures,
     location="async_rt::bracket_protected",
   )
+  (final_out, cause)
+}
+
+///|
+/// Cancellation-protected, duration-bounded async resource bracket.
+/// Preserves primary failures AND interruptions alongside all cleanup failures
+/// (`FailureWithCleanup` / `InterruptedWithCleanup`).
+pub async fn[R, A, E] bracket_protected(
+  resource_name : String,
+  cleanup_timeout_ms : Int,
+  acquire : async () -> @rt.Outcome[R, E],
+  release : async (R) -> Result[Unit, String],
+  use_fn : async (R) -> @rt.Outcome[A, E],
+) -> @rt.Outcome[A, E] noraise {
+  bracket_protected_with_cause(
+    resource_name, cleanup_timeout_ms, acquire, release, use_fn,
+  ).0
 }
 
 ///|
@@ -173,6 +204,14 @@ pub async fn[A, E] run_fail_fast_outcomes(
             Interrupted(r) => {
               if first_failure.val is None {
                 first_failure.val = Some(@rt.Outcome::Interrupted(r))
+              }
+              raise SiblingAbort(name)
+            }
+            InterruptedWithCleanup(r, fs) => {
+              if first_failure.val is None {
+                first_failure.val = Some(
+                  @rt.Outcome::InterruptedWithCleanup(r, fs),
+                )
               }
               raise SiblingAbort(name)
             }
@@ -270,9 +309,12 @@ pub async fn[A, E] run_speculative_wave(
 }
 
 ///|
-/// Real host process runner backed by `moonbitlang/core/async/process`.
-/// Enforces timeout via `@async.with_timeout_opt` and graceful cancellation,
-/// returning `Outcome[ProcessOutput, ProcessError]` with zero silent drops.
+/// Real host process runner backed by `moonbitlang/core/async/process` with
+/// dedicated POSIX process-group supervision (`setsid` + `AsyncScope` +
+/// `@hp.kill_process_group`).
+/// Maps timeouts consistently to `Outcome::Interrupted(TimedOut(timeout_ms))`
+/// (matching `host_proc::exec_sync`) and terminates the entire child process
+/// group on timeout or cancellation so grandchildren never leak.
 pub async fn run_host_process(
   req : @rt.ProcessRequest,
 ) -> @rt.Outcome[@rt.ProcessOutput, @rt.ProcessError] noraise {
@@ -284,69 +326,145 @@ pub async fn run_host_process(
   } else {
     req.timeout_ms.to_int()
   }
+  let use_setsid = @hp.has_setsid()
+  let (spawn_prog, spawn_args) : (String, Array[String]) = if use_setsid {
+    let args : Array[String] = ["--", req.program]
+    for a in req.args {
+      args.push(a)
+    }
+    ("/usr/bin/setsid", args)
+  } else {
+    (req.program, req.args)
+  }
   let cwd_view : StringView? = match req.cwd {
     Some(dir) => Some(dir[:])
     None => None
   }
-  let res_opt : @rt.Outcome[@rt.ProcessOutput, @rt.ProcessError]? = @async.handle_cancellation(() => {
-    let timed = @async.with_timeout_opt(timeout_i32, () => {
-      let proc_res = match cwd_view {
-        Some(dir) =>
-          @process.run(
-            req.program[:],
-            req.args[:],
-            extra_env=req.env,
-            inherit_env=true,
-            stdout=Collect,
-            stderr=Collect,
-            cwd=dir,
-            cancel_handler=@process.graceful_cancel(timeout=200),
-            accepted_exit_code=_ => true,
-          )
-        None =>
-          @process.run(
-            req.program[:],
-            req.args[:],
-            extra_env=req.env,
-            inherit_env=true,
-            stdout=Collect,
-            stderr=Collect,
-            cancel_handler=@process.graceful_cancel(timeout=200),
-            accepted_exit_code=_ => true,
-          )
-      }
-      let stdout_str = proc_res.stdout_text() catch { _ => "" }
-      let stderr_str = proc_res.stderr_text() catch { _ => "" }
-      let elapsed = @async.now() - start
-      let po : @rt.ProcessOutput = {
-        exit_code: proc_res.exit_code,
-        stdout: stdout_str,
-        stderr: stderr_str,
-        duration_ms: elapsed,
-      }
-      @rt.Outcome::Success(po)
-    })
-    match timed {
-      Some(out) => out
-      None => {
-        let pe : @rt.ProcessError = {
-          message: "process timed out after \{timeout_i32}ms: \{req.program}",
-          timed_out: true,
+  let (outcome, _cause) : (
+    @rt.Outcome[@rt.ProcessOutput, @rt.ProcessError],
+    @rt.Cause[@rt.ProcessError],
+  ) = with_async_scope(false, 500, scope => {
+    let timed_out_flag : Ref[Bool] = { val: false }
+    let out_slot : Ref[@rt.Outcome[@rt.ProcessOutput, @rt.ProcessError]?] = {
+      val: None,
+    }
+    let res_opt : Unit? = @async.handle_cancellation(() => {
+      @async.with_task_group(group => {
+        let proc = match cwd_view {
+          Some(dir) =>
+            @process.spawn(
+              group,
+              spawn_prog[:],
+              spawn_args[:],
+              extra_env=req.env,
+              inherit_env=true,
+              stdout=Collect,
+              stderr=Collect,
+              cwd=dir,
+              cancel_handler=@process.graceful_cancel(timeout=200),
+              accepted_exit_code=_ => true,
+            )
+          None =>
+            @process.spawn(
+              group,
+              spawn_prog[:],
+              spawn_args[:],
+              extra_env=req.env,
+              inherit_env=true,
+              stdout=Collect,
+              stderr=Collect,
+              cancel_handler=@process.graceful_cancel(timeout=200),
+              accepted_exit_code=_ => true,
+            )
         }
-        @rt.Outcome::Failure(pe)
+        let pid = proc.pid
+        if use_setsid && pid > 1 {
+          ignore(
+            scope.add_finalizer("proc-pg:\{req.program}:\{pid}", exit => {
+              match exit {
+                ExitSucceeded => Ok(())
+                _ => @hp.kill_process_group(pid)
+              }
+            }),
+          )
+        }
+        let out_bytes : Ref[Bytes] = { val: Bytes::from_array([]) }
+        let err_bytes : Ref[Bytes] = { val: Bytes::from_array([]) }
+        let out_reader = group.spawn(allow_failure=true, () => {
+          defer proc.stdout.close()
+          out_bytes.val = proc.stdout.read_all() catch {
+            _ => Bytes::from_array([])
+          }
+        })
+        let err_reader = group.spawn(allow_failure=true, () => {
+          defer proc.stderr.close()
+          err_bytes.val = proc.stderr.read_all() catch {
+            _ => Bytes::from_array([])
+          }
+        })
+        let done_flag : Ref[Bool] = { val: false }
+        group.spawn_bg(no_wait=true, () => {
+          @async.sleep(timeout_i32)
+          if !done_flag.val {
+            timed_out_flag.val = true
+            if use_setsid && pid > 1 {
+              ignore(@hp.kill_process_group(pid))
+            }
+            proc.cancel()
+          }
+        })
+        let exit_code = proc.wait()
+        done_flag.val = true
+        if timed_out_flag.val {
+          out_reader.cancel()
+          err_reader.cancel()
+          out_slot.val = Some(
+            @rt.Outcome::Interrupted(TimedOut(timeout_i32.to_int64())),
+          )
+        } else {
+          out_reader.wait() catch {
+            _ => ()
+          }
+          err_reader.wait() catch {
+            _ => ()
+          }
+          let stdout_str = @utf8.decode_lossy(out_bytes.val[:])
+          let stderr_str = @utf8.decode_lossy(err_bytes.val[:])
+          let elapsed = @async.now() - start
+          let po : @rt.ProcessOutput = {
+            exit_code,
+            stdout: stdout_str,
+            stderr: stderr_str,
+            duration_ms: if elapsed < 0L { 0L } else { elapsed },
+          }
+          out_slot.val = Some(@rt.Outcome::Success(po))
+        }
+      })
+    }) catch {
+      err => {
+        if timed_out_flag.val {
+          out_slot.val = Some(
+            @rt.Outcome::Interrupted(TimedOut(timeout_i32.to_int64())),
+          )
+        } else {
+          let pe : @rt.ProcessError = {
+            message: "process execution error: \{@debug.to_string(err)}",
+            timed_out: false,
+          }
+          out_slot.val = Some(@rt.Outcome::Failure(pe))
+        }
+        Some(())
       }
     }
-  }) catch {
-    err => {
-      let pe : @rt.ProcessError = {
-        message: "process execution error: \{@debug.to_string(err)}",
-        timed_out: false,
-      }
-      Some(@rt.Outcome::Failure(pe))
+    match (res_opt, out_slot.val) {
+      (Some(_), Some(out)) => out
+      _ =>
+        if timed_out_flag.val {
+          @rt.Outcome::Interrupted(TimedOut(timeout_i32.to_int64()))
+        } else {
+          @rt.Outcome::Interrupted(UserRequested("process cancelled"))
+        }
     }
-  }
-  match res_opt {
-    Some(out) => out
-    None => @rt.Outcome::Interrupted(UserRequested("process cancelled"))
-  }
+  })
+  outcome
 }

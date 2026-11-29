@@ -734,6 +734,58 @@ fn verify_quint_live(
 }
 
 ///|
+/// Run fast `quint typecheck` on every declared `mutant` `.qnt` file in a `quint` block.
+/// Invoked during `--fresh` checks so broken mutant specs fail immediately without waiting
+/// for full `--exercise` simulation/verification.
+fn verify_quint_mutants_typecheck(
+  base_dir : String,
+  blk : @syntax.Block,
+) -> Array[String] {
+  let errs : Array[String] = []
+  for mtoks in block_field_toks(blk, "mutant") {
+    // label file path sha256 digest expect violates inv1 [, inv2 ...]
+    if mtoks.length() < 8 {
+      errs.push("invalid mutant declaration")
+      continue
+    }
+    let mlabel = mtoks[0]
+    let mpath = mtoks[2]
+    let abs_file = host_realpath(resolve_rel_path(base_dir, mpath))
+    let exists = @fs.is_file(abs_file) catch { _ => false }
+    if !exists {
+      errs.push("mutant '" + mlabel + "' file unavailable: " + mpath)
+      continue
+    }
+    let (rc, out_b, err_s) = run_capture(
+      ["quint", "typecheck", abs_file],
+      base_dir,
+      [],
+    )
+    if rc == 127 {
+      errs.push("Quint unavailable: could not execute 'quint'")
+      return errs
+    }
+    if rc != 0 {
+      let combined = trim_str(bytes_to_string_lossy(out_b) + "\n" + err_s)
+      let clipped = if combined.length() > 900 {
+        combined[0:900].to_owned()
+      } else {
+        combined
+      }
+      errs.push(
+        "mutant '" +
+        mlabel +
+        "' (" +
+        mpath +
+        ") failed quint typecheck: " +
+        clipped,
+      )
+    }
+  }
+  errs
+}
+
+///|
 /// Symbolic AST for verifying Quint IR invariants are state-dependent (not closed/tautological).
 priv enum QSym {
   State(String)
@@ -1101,17 +1153,32 @@ fn quint_import_spec(
 }
 
 ///|
-fn quint_observe(
+fn quint_args_fallback_to_typescript(args : Array[String]) -> Array[String]? {
+  if args.is_empty() || args[0] != "run" {
+    return None
+  }
+  for i = 0; i + 1 < args.length(); i = i + 1 {
+    if args[i] == "--backend" && args[i + 1] == "rust" {
+      let fb = args.copy()
+      fb[i + 1] = "typescript"
+      return Some(fb)
+    }
+  }
+  None
+}
+
+///|
+fn quint_observe_once(
   args : Array[String],
   witness : String,
-) -> Result[String, String] {
+) -> Result[String, (Int, String)] {
   let cmd : Array[String] = ["quint"]
   for a in args {
     cmd.push(a)
   }
   let (rc, out_b, err_s) = run_capture(cmd, "", [])
   if rc == 127 {
-    return Err("Quint search incomplete: could not execute 'quint'")
+    return Err((127, "could not execute 'quint'"))
   }
   let log = bytes_to_string_lossy(out_b) + "\n" + err_s
   let lines = split_lines_lf(log)
@@ -1149,12 +1216,40 @@ fn quint_observe(
       }
     }
   }
-  let tail = if log.length() > 900 {
-    log[log.length() - 900:].to_owned()
-  } else {
-    log
+  Err((rc, log))
+}
+
+///|
+fn quint_observe(
+  args : Array[String],
+  witness : String,
+) -> Result[String, String] {
+  match quint_observe_once(args, witness) {
+    Ok(outcome) => Ok(outcome)
+    Err((rc, log)) => {
+      if rc == 127 {
+        return Err("Quint search incomplete: could not execute 'quint'")
+      }
+      // Clean fallback from `--backend rust` to `--backend typescript` if the Rust backend
+      // fails/is unsupported on this Quint build (genuine violations already returned Ok("violated")).
+      if rc != 0 {
+        match quint_args_fallback_to_typescript(args) {
+          Some(ts_args) =>
+            match quint_observe_once(ts_args, witness) {
+              Ok(outcome) => return Ok(outcome)
+              Err(_) => ()
+            }
+          None => ()
+        }
+      }
+      let tail = if log.length() > 900 {
+        log[log.length() - 900:].to_owned()
+      } else {
+        log
+      }
+      Err("Quint search incomplete: " + trim_str(tail))
+    }
   }
-  Err("Quint search incomplete: " + trim_str(tail))
 }
 
 ///|
@@ -1175,7 +1270,7 @@ fn build_quint_driver(
     "--main",
     main_mod,
     "--backend",
-    if simulation { "typescript" } else { "veil" },
+    if simulation { "rust" } else { "veil" },
   ]
   if simulation {
     for k in ["max-steps", "max-samples", "seed"] {
@@ -1335,8 +1430,29 @@ fn verify_model_witness_live(
     Some(d) => d
     None => return Err("failed to create temp dir")
   }
+  let witness_main = match block_one_scalar(blk, "x-witness.main") {
+    "" => main_mod
+    wm => {
+      if !is_valid_quint_name(wm) {
+        return Err("invalid x-witness.main module name: " + wm)
+      }
+      let qsrc = @fs.read_file_to_string(abs_qnt) catch {
+        _ => return Err("cannot read Quint file for x-witness.main verification")
+      }
+      if !qsrc.contains("module " + wm) || !qsrc.contains("import " + main_mod + "(") {
+        return Err(
+          "x-witness.main '" +
+          wm +
+          "' must declare a concrete instantiation of '" +
+          main_mod +
+          "' in the same pinned .qnt file",
+        )
+      }
+      wm
+    }
+  }
   let drv = build_quint_driver(
-    scratch, abs_qnt, main_mod, [], witness, constraints, mode, bounds,
+    scratch, abs_qnt, witness_main, [], witness, constraints, mode, bounds,
   )
   let outcome : Result[Unit, String] = match drv {
     Err(e) => Err(e)
@@ -2026,29 +2142,48 @@ fn run_quint_exercise(
 
 ///|
 /// Locate `MarsAudit.lean` cleanly without hardcoded paths:
-/// checks `MARS_AUDIT` env var, then walks parent dirs from executable, cwd, and input file.
+/// prefers self-contained `libs/mars/lean/MarsAudit.lean` (or standalone `<mars>/lean/MarsAudit.lean`),
+/// then falls back to `mars-next/lean/MarsAudit.lean`, and finally `MARS_AUDIT`.
 fn find_mars_audit_lean(mars_file : String) -> String? {
-  let env_p = host_getenv("MARS_AUDIT")
-  if env_p.length() > 0 {
-    let ok = @fs.is_file(env_p) catch { _ => false }
-    if ok {
-      return Some(host_realpath(env_p))
-    }
-  }
   let seeds : Array[String] = []
   let argv = @env.args()
   if argv.length() > 0 {
     seeds.push(path_dirname(host_realpath(argv[0])))
   }
   seeds.push(host_realpath("."))
-  seeds.push(path_dirname(host_realpath(mars_file)))
+  if mars_file.length() > 0 {
+    seeds.push(path_dirname(host_realpath(mars_file)))
+  }
+  // Pass 1: self-contained `libs/mars/lean/MarsAudit.lean` (or standalone `lean/MarsAudit.lean` outside `mars-next`)
   for seed in seeds {
     let mut cur = seed
     for _ in 0..<10 {
+      let base = if cur == "/" { "" } else { cur }
+      let cand_libs = base + "/libs/mars/lean/MarsAudit.lean"
+      if (@fs.is_file(cand_libs) catch { _ => false }) {
+        return Some(host_realpath(cand_libs))
+      }
+      if !cur.has_suffix("/mars-next") {
+        let cand_local = base + "/lean/MarsAudit.lean"
+        if (@fs.is_file(cand_local) catch { _ => false }) {
+          return Some(host_realpath(cand_local))
+        }
+      }
+      let parent = path_dirname(cur)
+      if parent == cur || parent.length() == 0 {
+        break
+      }
+      cur = parent
+    }
+  }
+  // Pass 2: legacy fallback `mars-next/lean/MarsAudit.lean`
+  for seed in seeds {
+    let mut cur = seed
+    for _ in 0..<10 {
+      let base = if cur == "/" { "" } else { cur }
       for suffix in ["/mars-next/lean/MarsAudit.lean", "/lean/MarsAudit.lean"] {
-        let cand = (if cur == "/" { "" } else { cur }) + suffix
-        let exists = @fs.is_file(cand) catch { _ => false }
-        if exists {
+        let cand = base + suffix
+        if (@fs.is_file(cand) catch { _ => false }) {
           return Some(host_realpath(cand))
         }
       }
@@ -2057,6 +2192,13 @@ fn find_mars_audit_lean(mars_file : String) -> String? {
         break
       }
       cur = parent
+    }
+  }
+  // Pass 3: explicit `MARS_AUDIT` environment variable fallback
+  let env_p = host_getenv("MARS_AUDIT")
+  if env_p.length() > 0 {
+    if (@fs.is_file(env_p) catch { _ => false }) {
+      return Some(host_realpath(env_p))
     }
   }
   None
@@ -2904,4 +3046,313 @@ fn run_lean_and_veil_audit(
   }
 
   Ok((audited, join_sep(logs, "\n")))
+}
+
+///|
+priv struct MoonProveTargetReport {
+  row_id : String
+  target : String
+  pkg_rel : String
+  declared_status : String
+  live_status : String
+  goals_proved : Int
+}
+
+///|
+fn find_moon_exe() -> String {
+  let w = host_which("moon")
+  if w.length() > 0 {
+    return w
+  }
+  let home = host_getenv("HOME")
+  if home.length() > 0 {
+    let cand = home + "/.moon/bin/moon"
+    if (@fs.is_file(cand) catch { _ => false }) {
+      return cand
+    }
+  }
+  ""
+}
+
+///|
+fn find_enclosing_moon_mod(start_dir : String) -> String? {
+  let mut cur = host_realpath(start_dir)
+  for _ in 0..<16 {
+    let cand = (if cur == "/" { "" } else { cur }) + "/moon.mod"
+    if (@fs.is_file(cand) catch { _ => false }) {
+      return Some(cur)
+    }
+    let parent = path_dirname(cur)
+    if parent == cur || parent.length() == 0 {
+      break
+    }
+    cur = parent
+  }
+  None
+}
+
+///|
+fn parse_moon_prove_goals(log : String) -> Int {
+  let mut best = 0
+  for raw_line in split_lines_lf(log) {
+    let line = trim_str(raw_line)
+    if !line.contains("goals proved") && !line.contains("goal proved") {
+      continue
+    }
+    let mut i = 0
+    let n = line.length()
+    while i < n {
+      let c = line.code_unit_at(i).to_int()
+      if c >= 48 && c <= 57 {
+        let mut val = 0
+        while i < n {
+          let d = line.code_unit_at(i).to_int()
+          if d >= 48 && d <= 57 {
+            val = val * 10 + (d - 48)
+            i = i + 1
+          } else {
+            break
+          }
+        }
+        let rest = trim_str(line[i:].to_owned())
+        if rest.has_prefix("goals proved") || rest.has_prefix("goal proved") {
+          best = val
+        }
+      } else {
+        i = i + 1
+      }
+    }
+  }
+  best
+}
+
+///|
+fn run_moon_prove_pkg(
+  moon_exe : String,
+  mod_root : String,
+  rel_pkg : String,
+) -> (String, Int, String) {
+  let cmd : Array[String] = [moon_exe, "prove", "--deny-warn"]
+  if rel_pkg.length() > 0 && rel_pkg != "." {
+    cmd.push(rel_pkg)
+  }
+  let (rc, out_b, err_s) = run_capture(cmd, mod_root, [])
+  let out_s = bytes_to_string_lossy(out_b)
+  let combined = if err_s.length() > 0 { out_s + "\n" + err_s } else { out_s }
+  let goals = parse_moon_prove_goals(combined)
+  let has_fail_marker = combined.contains("Failed:") ||
+    combined.contains("failed:") ||
+    combined.contains("Unproved") ||
+    combined.contains("unproved") ||
+    combined.contains("Unknown:") ||
+    combined.contains("0 of ")
+  let has_timeout = combined.contains("Timeout") || combined.contains("timeout")
+  let detail_raw = trim_str(combined)
+  let detail = if detail_raw.length() > 280 {
+    detail_raw[detail_raw.length() - 280:].to_owned()
+  } else {
+    detail_raw
+  }
+  if rc == 127 {
+    ("tool-error", 0, "moon executable failed to launch")
+  } else if rc != 0 {
+    if has_timeout {
+      ("timeout", goals, detail)
+    } else if combined.contains("disproved") || combined.contains("counterexample") {
+      ("counterexample", goals, detail)
+    } else {
+      ("failed", goals, detail)
+    }
+  } else if has_timeout {
+    ("timeout", goals, detail)
+  } else if has_fail_marker {
+    ("failed", goals, detail)
+  } else if goals > 0 && combined.contains("Succeeded:") {
+    ("proved", goals, detail)
+  } else {
+    ("unknown", goals, detail)
+  }
+}
+
+///|
+/// Execute live `moon prove` verification for every block carrying `x-moonprove.status`
+/// and `x-moonprove.target`, checking that the target file/symbol exists and that the
+/// declared status matches the live `moon prove` result (failing if `proved` is claimed
+/// when `moon prove` fails or leaves goals unproved).
+fn verify_all_moonprove_blocks(
+  mars_file : String,
+  mod_dirs : Map[String, String],
+  res : @checker.CheckResult,
+) -> (Array[MoonProveTargetReport], Array[@syntax.Diagnostic]) {
+  let reports : Array[MoonProveTargetReport] = []
+  let errs : Array[@syntax.Diagnostic] = []
+  if !host_is_native() {
+    return (reports, errs)
+  }
+  let items : Array[(@checker.ResolvedBlock, String, String, @syntax.Span)] = []
+  for rb in res.resolved_blocks {
+    let mut mp_status = ""
+    let mut mp_target = ""
+    let mut mp_span = rb.block.span
+    for f in rb.block.fields {
+      if f.key == "x-moonprove.status" && f.raw_args.length() > 0 {
+        mp_status = f.raw_args[0]
+        mp_span = f.span
+      } else if f.key == "x-moonprove.target" && f.raw_args.length() > 0 {
+        mp_target = f.raw_args[0]
+        mp_span = f.span
+      }
+    }
+    if mp_status.length() > 0 || mp_target.length() > 0 {
+      items.push((rb, mp_status, mp_target, mp_span))
+    }
+  }
+  if items.is_empty() {
+    return (reports, errs)
+  }
+  let moon_exe = find_moon_exe()
+  if moon_exe == "" {
+    let first = items[0]
+    errs.push(
+      make_cli_error(
+        first.3.file,
+        first.3.line,
+        first.3.col,
+        "MARS-E057",
+        "moon executable not found on PATH for x-moonprove verification",
+        first.0.qualified_id,
+        "Install MoonBit (`moon`) on PATH or under $HOME/.moon/bin.",
+      ),
+    )
+    return (reports, errs)
+  }
+  let pkg_cache : Map[String, (String, Int, String)] = Map([])
+  for item in items {
+    let rb = item.0
+    let decl_status = item.1
+    let target = item.2
+    let sp = item.3
+    if decl_status == "" || target == "" {
+      errs.push(
+        make_cli_error(
+          sp.file,
+          sp.line,
+          sp.col,
+          "MARS-E057",
+          "incomplete x-moonprove metadata: require both x-moonprove.status and x-moonprove.target",
+          rb.qualified_id,
+          "Provide both x-moonprove.status and x-moonprove.target.",
+        ),
+      )
+      continue
+    }
+    let (rel_path, sym_opt) = match target.split_once("::") {
+      Some((p, s)) => (p.to_owned(), s.to_owned())
+      None => (target, "")
+    }
+    let mdir = mod_dirs.get(rb.prefix).unwrap_or(path_dirname(mars_file))
+    let abs_target = resolve_rel_path(mdir, rel_path)
+    let is_f = @fs.is_file(abs_target) catch { _ => false }
+    let is_d = @fs.is_dir(abs_target) catch { _ => false }
+    if !is_f && !is_d {
+      errs.push(
+        make_cli_error(
+          sp.file,
+          sp.line,
+          sp.col,
+          "MARS-E057",
+          "x-moonprove.target '" + target + "' does not exist at '" + abs_target + "'",
+          rb.qualified_id,
+          "Point x-moonprove.target to an existing MoonBit package or file::symbol.",
+        ),
+      )
+      continue
+    }
+    if sym_opt.length() > 0 && is_f {
+      let src_txt = @fs.read_file_to_string(abs_target) catch { _ => "" }
+      if !@checker.source_contains_symbol(src_txt, sym_opt) {
+        errs.push(
+          make_cli_error(
+            sp.file,
+            sp.line,
+            sp.col,
+            "MARS-E057",
+            "x-moonprove.target symbol '" +
+            sym_opt +
+            "' not found in '" +
+            rel_path +
+            "'",
+            rb.qualified_id,
+            "Verify the symbol name in x-moonprove.target matches the MoonBit source file.",
+          ),
+        )
+        continue
+      }
+    }
+    let pkg_dir = host_realpath(if is_f { path_dirname(abs_target) } else { abs_target })
+    let mod_root = match find_enclosing_moon_mod(pkg_dir) {
+      Some(r) => r
+      None => {
+        errs.push(
+          make_cli_error(
+            sp.file,
+            sp.line,
+            sp.col,
+            "MARS-E057",
+            "x-moonprove.target '" + target + "' has no enclosing moon.mod",
+            rb.qualified_id,
+            "Place the MoonBit proof target inside a MoonBit module with moon.mod.",
+          ),
+        )
+        continue
+      }
+    }
+    let rel_pkg = if pkg_dir == mod_root {
+      ""
+    } else if pkg_dir.has_prefix(mod_root + "/") {
+      pkg_dir[mod_root.length() + 1:].to_owned()
+    } else {
+      relative_path_simple(pkg_dir, mod_root)
+    }
+    let cache_key = mod_root + "::" + rel_pkg
+    let (live_status, goals, detail) = match pkg_cache.get(cache_key) {
+      Some(cached) => cached
+      None => {
+        let fresh_res = run_moon_prove_pkg(moon_exe, mod_root, rel_pkg)
+        pkg_cache[cache_key] = fresh_res
+        fresh_res
+      }
+    }
+    reports.push({
+      row_id: rb.qualified_id,
+      target,
+      pkg_rel: if rel_pkg == "" { "." } else { rel_pkg },
+      declared_status: decl_status,
+      live_status,
+      goals_proved: goals,
+    })
+    if decl_status != live_status {
+      errs.push(
+        make_cli_error(
+          sp.file,
+          sp.line,
+          sp.col,
+          "MARS-E057",
+          "x-moonprove.status mismatch for '" +
+          target +
+          "': declared '" +
+          decl_status +
+          "' != live moon prove '" +
+          live_status +
+          "' (goals=" +
+          goals.to_string() +
+          ")" +
+          (if detail.length() > 0 { " — " + detail } else { "" }),
+          rb.qualified_id,
+          "Fix the failing moon prove goals or update x-moonprove.status to match live moon prove.",
+        ),
+      )
+    }
+  }
+  (reports, errs)
 }

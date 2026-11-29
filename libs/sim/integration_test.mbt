@@ -129,3 +129,121 @@ test "m7 fleet load simulation smoke (10 agents independent & overlapping)" {
   assert_true(ind.cache_hit_rate > 0.0)
   assert_true(ind.throughput_commits_per_hr > 0.0)
 }
+
+///|
+test "g21 dst state-coverage counters and bounded quiescence liveness" {
+  let faults = @agentic_sim.FaultConfig::adversarial()
+  let sum = @agentic_sim.run_dst_campaign(0x20261128UL, 500, faults)
+  assert_eq(sum.invariant_violations, 0)
+  assert_eq(sum.liveness_violations, 0)
+  assert_eq(sum.liveness_checks, 500L)
+  assert_true(sum.total_quiescence_steps > 0L)
+  assert_true(sum.max_quiescence_steps_used > 0)
+  let cov = sum.coverage
+  assert_true(cov.status_proposed > 0L)
+  assert_true(cov.status_validated > 0L)
+  assert_true(cov.status_queued > 0L)
+  assert_true(cov.status_committed > 0L)
+  assert_true(cov.status_failed > 0L)
+  assert_true(cov.status_cancelled > 0L)
+  assert_true(cov.batch_depth_1 > 0L)
+  assert_true(cov.batch_depth_2 > 0L)
+  assert_true(cov.batch_depth_3_plus > 0L)
+  assert_true(cov.max_batch_depth >= 3)
+  assert_true(cov.bisections > 0L)
+  assert_true(cov.replays > 0L)
+  assert_true(cov.cancels > 0L)
+  assert_true(cov.reverts > 0L)
+  assert_true(cov.lease_conflicts > 0L)
+
+  // Negative control for bounded liveness: zero quiescence budget MUST flag
+  // candidates left non-terminal after the arrival window stops!
+  let starved = @agentic_sim.run_dst_campaign(
+    0x20261128UL,
+    200,
+    faults,
+    check_liveness=true,
+    max_quiescence_steps=0,
+  )
+  assert_true(starved.liveness_violations > 0)
+  assert_true(starved.first_violation_detail.contains("liveness violation"))
+}
+
+///|
+test "g22 dst planted-bug negative controls caught by check_invariants" {
+  let faults = @agentic_sim.FaultConfig::adversarial()
+  // Mutant 1: cancelled candidate allowed to publish -> Invariant 5
+  let mut1 = @agentic_sim.run_dst_campaign(
+    0x20261128UL,
+    500,
+    faults,
+    mutant=@agentic_sim.DstMutant::AllowCancelledPublish,
+  )
+  assert_true(mut1.invariant_violations > 0)
+  assert_true(mut1.first_violation_detail.contains("inv_cancelled_never_publishes"))
+
+  // Mutant 2: stale read-set accepted without replay -> Invariant 2
+  let mut2 = @agentic_sim.run_dst_campaign(
+    0x20261128UL,
+    500,
+    faults,
+    mutant=@agentic_sim.DstMutant::AcceptStaleReadSet,
+  )
+  assert_true(mut2.invariant_violations > 0)
+  assert_true(mut2.first_violation_detail.contains("inv_read_set_matched_at_commit"))
+}
+
+///|
+test "g23 single reported schedule_seed replays identically without re-mixing" {
+  let faults = @agentic_sim.FaultConfig::adversarial()
+  // 1. Clean exact single-seed replay from campaign index 17
+  let exact_seed = @agentic_sim.dst_schedule_seed_at(0x20261128UL, 17)
+  let r1 = @agentic_sim.run_one_dst_schedule(exact_seed, faults)
+  let r2 = @agentic_sim.run_one_dst_schedule(exact_seed, faults)
+  assert_eq(r1, r2)
+  assert_eq(r1.schedule_seed, exact_seed)
+  assert_eq(r1.invariant_violations, 0)
+  assert_eq(r1.liveness_violations, 0)
+  // Proving NO re-mixing: passing `exact_seed` as base_seed to campaign mixes it again!
+  let remixed_seed = @agentic_sim.dst_schedule_seed_at(exact_seed, 0)
+  assert_true(remixed_seed != exact_seed)
+
+  // 2. Failing mutant seed reported by campaign replays identically on run_one_dst_schedule
+  let mut_sum = @agentic_sim.run_dst_campaign(
+    0x20261128UL,
+    500,
+    faults,
+    mutant=@agentic_sim.DstMutant::AllowCancelledPublish,
+  )
+  assert_true(mut_sum.invariant_violations > 0)
+  let fail_seed = mut_sum.first_violation_seed
+  let rep1 = @agentic_sim.run_one_dst_schedule(
+    fail_seed,
+    faults,
+    mutant=@agentic_sim.DstMutant::AllowCancelledPublish,
+  )
+  let rep2 = @agentic_sim.run_one_dst_schedule(
+    fail_seed,
+    faults,
+    mutant=@agentic_sim.DstMutant::AllowCancelledPublish,
+  )
+  assert_eq(rep1, rep2)
+  assert_true(rep1.invariant_violations > 0)
+  assert_eq(rep1.first_violation_detail, mut_sum.first_violation_detail)
+
+  // Also verify mutant 2 (AcceptStaleReadSet) failing seed replays identically
+  let mut2_sum = @agentic_sim.run_dst_campaign(
+    0x20261128UL,
+    500,
+    faults,
+    mutant=@agentic_sim.DstMutant::AcceptStaleReadSet,
+  )
+  assert_true(mut2_sum.invariant_violations > 0)
+  let rep_stale = @agentic_sim.run_one_dst_schedule(
+    mut2_sum.first_violation_seed,
+    faults,
+    mutant=@agentic_sim.DstMutant::AcceptStaleReadSet,
+  )
+  assert_true(rep_stale.invariant_violations > 0)
+  assert_eq(rep_stale.first_violation_detail, mut2_sum.first_violation_detail)
+}

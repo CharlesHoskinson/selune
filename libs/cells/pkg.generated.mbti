@@ -16,6 +16,10 @@ pub fn build_publish_candidate_args(String, String, String) -> Array[String]
 
 pub fn build_sandbox_exec_args(HubConfig, SandboxPolicy, String, String, Array[String], unit_namespace? : String, use_userns? : Bool, worker_uid? : Int32, worker_gid? : Int32, use_cgroup? : Bool) -> Array[String]
 
+pub fn build_validate_cli_job_args(String, String, Array[String], timeout_s? : Int32, memory_mb? : Int32, moon_home? : String?, overlay_candidate? : Bool) -> Array[String]
+
+pub fn build_validation_sandbox_args(String, String, String, Array[String], policy? : SandboxPolicy, use_userns? : Bool, worker_uid? : Int32, worker_gid? : Int32, use_cgroup? : Bool) -> Array[String]
+
 pub fn build_worktree_add_args(String, String, String, String) -> Array[String]
 
 pub fn can_run_prune_now(CellRegistry) -> Result[Unit, CellError]
@@ -24,7 +28,7 @@ pub fn cell_cgroup_unit(String, unit_namespace? : String) -> String
 
 pub fn collect_metrics(CellRegistry, Array[ReconcileFinding], Int32, Int64, Int64, Int32, Int64, Int32, Int32, Int32) -> MetricsSnapshot
 
-pub fn compute_roots(CellRegistry, Array[String]) -> Result[LiveRoots, CellError]
+pub fn compute_roots(CellRegistry, Array[String], main_history_roots? : Array[String]) -> Result[LiveRoots, CellError]
 
 pub fn evaluate_ref_transaction(CellRole, String) -> RefTxDecision
 
@@ -51,6 +55,8 @@ pub fn reconcile(CellRegistry, CellRole, HostInventory, Bool) -> Result[Array[Re
 pub fn reference_transaction_hook_script() -> String
 
 pub fn validate_cell_path(String, String, String, Bool) -> Result[Unit, CellError]
+
+pub fn verify_sandbox_argv_hermetic(Array[String]) -> Result[Unit, CellError]
 
 // Errors
 
@@ -263,7 +269,10 @@ pub(all) struct LiveRoots {
   live_lease_cells : Map[String, Bool]
   queued_candidate_refs : Map[String, Bool]
   held_cells : Map[String, Bool]
+  main_history_refs : Map[String, Bool]
 }
+pub fn LiveRoots::is_cell_protected(Self, String) -> Bool
+pub fn LiveRoots::is_ref_protected(Self, String) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub(all) enum MergeTreeOutcome {
@@ -401,14 +410,21 @@ pub(all) enum RefTxDecision {
 
 #derive(Eq, @debug.Debug)
 pub(all) struct SandboxPolicy {
+  unshare_all : Bool
   unshare_pid : Bool
   unshare_net : Bool
+  hostname : String
   memory_max_mb : Int32
   memory_swap_max_mb : Int32
   tasks_max : Int32
   cpu_quota_pct : Int32
+  enable_rlimits : Bool
+  rlimit_nofile : Int32
+  rlimit_fsize_mb : Int32
+  rlimit_core_bytes : Int32
   readonly_refs : Bool
   hide_sibling_cells : Bool
+  hide_held_out_tests : Bool
   moon_home : String?
   extra_ro_binds : Array[String]
 }

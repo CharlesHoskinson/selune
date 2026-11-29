@@ -71,7 +71,7 @@ OK Inventory
 
 MARS 1.0 is completely **project-agnostic and language-agnostic**. You do not need Selûne's fact store, worktree cells, Quint, Python, or DrWatt to adopt it.
 
-- **Install:** Build the standalone native MoonBit binary once with `(cd libs/mars && moon build --frozen --target native --release --deny-warn cmd)` (zero Python dependency) and copy `mars-next/lean/MarsAudit.lean` if running Lean kernel audits. Inside this repository, `./bin/selune mars` builds and invokes the native binary automatically.
+- **Install:** `libs/mars/` is self-contained: build the standalone native MoonBit binary once with `(cd libs/mars && moon build --frozen --target native --release --deny-warn cmd)` (zero Python dependency). The Lean 4.35.0 kernel auditor ships directly inside `libs/mars/lean/MarsAudit.lean` and is resolved automatically before falling back to `mars-next/lean/MarsAudit.lean` or `MARS_AUDIT`. Inside this repository, `./bin/selune mars` builds and invokes the native binary automatically.
 - **Minimal Markdown + Lean workflow:** Pair a plain Markdown spec (`spec.md`) with a `.mars` ledger (`standalone.mars`):
 
 ```markdown
@@ -121,9 +121,10 @@ OK Inventory
 | Task | Command | Tools Required |
 | --- | --- | --- |
 | Parse, type/scope checks, Markdown coverage, diffs, deltas | `check`, `coverage`, `status`, `diff`, `apply`, `emit-graph`, `emit-lean` | MoonBit 1.0 RC1 (`libs/mars` native binary; zero Python) |
-| Freshness on DrWatt EARS digests & pinned files | `check FILE --fresh --format json` | Native `libs/mars` binary (optional: `drwatt` for manifest linting) |
+| Freshness on DrWatt digests, pinned files, `code_pin`, and live `x-moonprove` (grants **no** Lean/Veil proof credit) | `check FILE --fresh --format json` | Native `libs/mars` binary (+ `moon` when `x-moonprove` rows exist; optional `drwatt`) |
+| Live `moon prove` discharge check on `x-moonprove` rows | `prove FILE [--format json]` / `check FILE --moonprove` | Native `libs/mars` binary + MoonBit (`moon prove` + Z3/CVC5) |
 | Bounded/finite model search, mutant matrix, ITF replay | `check FILE --exercise --format json` | + Quint `0.35.0` (with Node runtime) & Veil `2.0` workspace |
-| Independent Lean kernel proof & trust-budget audit | `audit FILE` / `status FILE --audit --json` | + Lean `4.35.0` & Lake (plus Veil workspace for `proof veil`) |
+| Independent Lean kernel proof & trust-budget audit (**only path that grants proof credit**) | `audit FILE` / `status FILE --audit --json` | + Lean `4.35.0`, bundled `libs/mars/lean/MarsAudit.lean`, & Lake (plus Veil workspace for `proof veil`) |
 | Built-in regression suite & 10-step checklist | `self-test` / `verify-checklist CHECKLIST.TOML` | Native `libs/mars` binary (+ Quint `0.35.0`, Veil `2.0`, Lean `4.35.0`, DrWatt) |
 
 To verify a Veil workspace before running escrow exercises or audits, confirm `quint --version` prints `0.35.0`, `lean --version` prints `4.35.0`, and `quint verify --backend veil` resolves your Lake/Veil build directory (set `DRWATT` if the `drwatt` binary sits outside `$PATH`).
@@ -148,7 +149,7 @@ To verify a Veil workspace before running escrow exercises or audits, confirm `q
 | --- | --- | --- | --- |
 | **1. Model exploration** | `evidence` (`kind model-check` / `simulation` / `counterexample` / `conformance`) | Observations for the declared model, instance constants, state constraints, and bounds (`bounded`, finite-instance `exhaustive`, or `simulation`). | Evidence only (`evidence`). Requirement remains open/owed. |
 | **2. Model proof** | ``proof veil `decl` from quint Q invariant inv`` | The **Veil-embedded** predicate holds in every reachable model state of the pinned Quint IR under its parameters and trust budget. **Trusted step:** the Quint→Veil (`quint_module`) translation is trusted; the Lean kernel checks the embedded model, not Quint's runtime semantics. | Discharges `scope model` row (`model-proved`) after kernel audit. |
-| **3. Model-to-code refinement** | `scope implementation` `PROVE` row with code artifact pin and typed `USES` of an audited model row | Pinned implementation code preserves the stated representation relation to the model invariant under audited hypotheses. | Discharges `scope implementation` row (`implementation-proved`) only after its own proof and dependencies pass. |
+| **3. Model-to-code refinement** | `scope implementation` `PROVE` row with optional `code_pin "<path>" sha256 "<64-hex>" symbol "<sym>"` (or `x-code-pin.{file,sha256,symbol}`) and typed `USES` of an audited model row | Pinned implementation file exists, matches its SHA-256 digest, contains the named symbol, and its proof preserves the stated representation relation under audited hypotheses. | Discharges `scope implementation` row (`implementation-proved`) only after `mars audit` verifies both the proof and its dependencies. |
 
 5. **Independent kernel audit (`MarsAudit.lean`)**:
    - Compiles expected proposition definitions in an independent module (with `loadExts := false`, isolated from candidate proof elaboration) and verifies kernel definitional equality against the actual Lean declaration under **rigid universe parameters** (same universe arity, symbolic level substitution).
@@ -184,7 +185,7 @@ ruling D1 from "rulings/D1.md" sha256 "<64-hex>"
 
 | Block Kind | Purpose | Key Fields |
 | --- | --- | --- |
-| `requirement` | Normative formal obligation linked to source requirements | `status` (`open\|signature\|stubbed\|blocked "<reason>"`), `priority` (`MUST\|SHOULD\|MAY`), `scope` (`model\|implementation`), `subject`, `WHERE`, `USES`, `rebinds`, `THE ... SHALL PROVE\|REFUSE\|ACCEPT\|REFUTE\|CERTIFY\|DEFINE`, `conclusion`, `proof` (`lean` or `veil`), `witness`, `drop`, `trivial`, `trust`, `covers`, `role gap`, `owner`, `waiver` |
+| `requirement` | Normative formal obligation linked to source requirements | `status` (`open\|signature\|stubbed\|blocked "<reason>"`), `priority` (`MUST\|SHOULD\|MAY`), `scope` (`model\|implementation`), `code_pin` / `x-code-pin.*`, `x-moonprove.{status,target}`, `subject`, `WHERE`, `USES`, `rebinds`, `THE ... SHALL PROVE\|REFUSE\|ACCEPT\|REFUTE\|CERTIFY\|DEFINE`, `conclusion`, `proof` (`lean` or `veil`), `witness`, `drop`, `trivial`, `trust`, `covers`, `role gap`, `owner`, `waiver` |
 | `statement` | Named mathematical lemma or claim with lifecycle status | `status` (`open\|claimed\|assumed\|proved\|refuted`), `subject`, `lean`, `proof lean`, `trust`, `covers`, `error` |
 | `assumption` | External theorem or premise cited from literature/specs | `cites`, `version`, `theorem`, `proposition`, `instantiation`, `subject`, `error` |
 | `trust` | Explicit logical-axiom and codegen-hook allowance catalog | `admits`, `smt ... trusted\|replayed`, `model-checker ... bounded`, `compiler native_decide`, `axiom`, `flag extern\|implemented_by\|unsafe\|partial` |
@@ -365,14 +366,15 @@ Before updating the `statement_digest` pin, the author reviews whether the chang
 
 | Command | What Passing Means |
 | --- | --- |
-| `./bin/selune mars check FILE --fresh --format json` | Exit `0`, `"ok": true`: every file hash, Quint IR hash, receipt tree, and DrWatt EARS digest matches disk bytes. |
+| `./bin/selune mars check FILE --fresh --format json` | Exit `0`, `"ok": true`: every file hash, Quint IR hash, Quint mutant typecheck, receipt `TREE`, `code_pin` file/SHA-256/symbol pin, live `x-moonprove` discharge, and DrWatt EARS digest matches disk bytes. **Grants zero Lean/Veil proof credit**—use `audit` / `--audit` to promote rows to `model-proved` or `implementation-proved`. |
+| `./bin/selune mars prove FILE --format json` | Exit `0`: runs live `moon prove --deny-warn` on every package referenced by `x-moonprove.target`, verifies the target path/symbol exists, and fails with `MARS-E057` whenever `x-moonprove.status` disagrees with the live `moon prove` result (never allowing a false `"proved"` claim when goals fail or zero goals are proved). |
 | `./bin/selune mars check FILE --exercise --format json` | Exit `0`: baseline invariants hold under declared bounds, reachability witness is observed, every mutant violates *exactly* its declared invariant set, and ITF replays succeed. |
-| `./bin/selune mars coverage FILE --json` | Exit `0`: lists every source requirement with its covering rows and flags any uncovered source IDs. |
-| `./bin/selune mars audit FILE` | Exit `0`: `MarsAudit.lean` verifies kernel type equality, standard axioms, non-vacuity (`witness`/`drop`), and `trust` catalogs for every bound row, and prints typed `OWED` obligations for `status signature` rows. |
-| `./bin/selune mars status FILE --audit --json` | Exit `0` (when no stale sources): aggregates `MUST`/`SHOULD`/`MAY` counts by `model` vs `implementation` scope and lists release `blockers`. |
+| `./bin/selune mars audit FILE` | Exit `0`: bundled `libs/mars/lean/MarsAudit.lean` verifies kernel type equality, standard axioms, non-vacuity (`witness`/`drop`), `code_pin` & `x-moonprove` pins, and `trust` catalogs for every bound row, and prints typed `OWED` obligations for `status signature` rows. **Only `audit` / `--audit` grants Lean/Veil proof credit.** |
+| `./bin/selune mars status FILE --audit --json` | Exit `0` (when no stale sources): runs the full kernel audit and aggregates `MUST`/`SHOULD`/`MAY` counts by `model` vs `implementation` scope (`model-proved`, `implementation-proved`, `owed`, etc.) and lists release `blockers`. |
 | `./bin/selune mars apply BASE DELTA > OUT` / `diff BASE OUT` | Validates OpenSpec delta operations and ruling authorizations in memory before emitting the revised module. |
 | `./bin/selune mars self-test` | Exit `0`: executes pure MoonBit canonical row-hash, Draft 2020-12 schema, and `M1`–`M11` regression checks with zero Python dependency. |
 | `./bin/selune mars verify-checklist mars-next/examples/token_escrow/checklist.toml` | Exit `0`: executes all 10 steps of the project-agnostic checklist live against DrWatt, Quint, Veil, and Lean 4.35.0. |
+| `(cd spec && ./verify_lean.sh)` | Exit `0`: builds all Selûne Lean 4.35.0 / Veil 2.0 proof targets (`1,302` Lake jobs, `0 sorry`) inside an 8 GiB memory cap, executes `spec/ProofAudit.lean` (`31/31` theorems checked against `[propext, Classical.choice, Quot.sound]`), and writes `spec/receipts/lean-build-receipt.json`. |
 
 ---
 
@@ -383,29 +385,30 @@ Both shipped examples illustrate distinct adoption strategies—greenfield verif
 | Audited Metric | Token Escrow (Greenfield) | Selûne Commit Queue (Incremental) |
 | --- | --- | --- |
 | Module path | [`mars-next/examples/token_escrow/obligations.mars`](../mars-next/examples/token_escrow/obligations.mars) | [`mars-next/examples/selune_commit_queue/obligations.mars`](../mars-next/examples/selune_commit_queue/obligations.mars) |
-| Source requirements covered / present | **10 / 10** (native DrWatt UUIDs + EARS digests) | **1 / 18** (`SEL-005` via pinned `identities.json` overlay; distinct from the pre-1.0 v0.1 `spec/SELUNE.mars` 18/18 platform ledger) |
-| Resolved graph rows | **12** rows | **10** rows |
-| Audited Veil + Lean 4.35 model proofs | **4 / 4** (`inv_conserved`, `inv_nonnegative`, `inv_receipted`, `inv_all`) | **7 / 7** (5 safety invariants + `all_invariants` + `inv_all`) |
-| Code refinement proofs | **0** refinement proofs (**1** standalone arithmetic lemma `Debit` at implementation scope: `amount - 1 < amount`, no `USES`, no code pin; refinement exercised separately per [`SUMMARY.md`](../mars-next/SUMMARY.md)) | **0** refinement proofs (`QueueImplementation` explicitly tracked as `open` / `role gap`) |
+| Source requirements covered / present | **10 / 10** (native DrWatt UUIDs + EARS digests) | **1 / 18** (`SEL-005` via pinned `identities.json` overlay; the full 18/18 platform ledger lives in MARS 1.0 [`spec/SELUNE.mars`](../spec/SELUNE.mars)) |
+| Resolved graph rows | **12** rows | **10** rows (`spec/SELUNE.mars`: **61** rows across 4 Quint/Veil models + 18/18 platform requirements) |
+| Audited Veil + Lean 4.35 model proofs | **4 / 4** (`inv_conserved`, `inv_nonnegative`, `inv_receipted`, `inv_all`) | **7 / 7** concrete queue proofs (`spec/SELUNE.mars`: **31 / 31** — 7 concrete queue + 7 parametric queue + 11 parametric worktree-cell + 6 GC-hardened cell) |
+| Code refinement proofs | **0** refinement proofs (**1** standalone arithmetic lemma `Debit` at implementation scope: `amount - 1 < amount`, no `USES`, no code pin; optional `code_pin` / `x-code-pin` file+SHA-256+symbol enforcement is supported on `scope implementation` rows) | **0** refinement proofs (`QueueImplementation` and `CellImplementation` remain explicitly tracked as `open` / `role gap`) |
 | Outstanding release obligations | **3** typed `OWED` journal obligations (`JournalMonotone`, `JournalReplay`, `JournalReorder`) | **1** open refinement obligation (`QueueImplementation`) |
-| Bound exploration inside MARS module | Finite-instance `mode exhaustive` (12-cell matrix: 4 baseline hold, 2 mutants violate declared invariants, `wit_settled` reached) | `mode simulation` (`bounds { max-steps = 4, max-samples = 100, seed = 2 }`, `w_cancelled` witness reached) |
+| Bound exploration inside MARS module | Finite-instance `mode exhaustive` (12-cell matrix: 4 baseline hold, 2 mutants violate declared invariants, `wit_settled` reached) | `mode simulation` (`bounds { max-steps = 4, max-samples = 100, seed = 2 }`, `w_cancelled` witness reached); `spec/SELUNE.mars` binds the measured 4,149,597-state Veil MC receipt (`EV_VEIL_COMMIT_QUEUE`) and 5-step Apalache BMC receipt (`EV_APALACHE_COMMIT_QUEUE`) |
 | Compiled Quint IR SHA-256 | `b561d04a…74f214` | `e9e3cefa…6730ca` |
 
 - **Token Escrow engineering takeaways:** Deliberately duplicating a lock violates `inv_conserved` and `inv_all` cleanly; omitting a receipt violates `inv_receipted` and `inv_all`; proving the 4 model invariants plus the standalone debit arithmetic lemma still leaves the 3 journal obligations visibly `OWED`. All **10/10** steps of `./bin/selune mars verify-checklist mars-next/examples/token_escrow/checklist.toml` and the native `./bin/selune mars self-test` regression suite pass—including Step 10 (a renamed copy passing checking and coverage with zero project-specific glue scripts and zero Python in MARS).
-- **Selûne Commit Queue engineering takeaways:** Shows incremental MARS 1.0 adoption on a legacy manifest without rewriting `requirements.json` (using a SHA-256-pinned `identities.json` overlay), binding all **7/7** audited Veil/Lean model proofs while keeping code-level refinement (`QueueImplementation`) explicitly open. *(Note: Selûne's separate 4,149,597-state finite-instance Veil model check is reported in `shards/dst-quint/SHARD-REPORT.md` and is not currently bound as a MARS 1.0 `evidence` receipt inside `selune_commit_queue/obligations.mars`.)*
+- **Selûne Platform & Commit Queue engineering takeaways:** `mars-next/examples/selune_commit_queue/obligations.mars` stays as the minimal 10-row golden self-test fixture showing incremental DrWatt overlay adoption (`identities.json`), while [`spec/SELUNE.mars`](../spec/SELUNE.mars) is the full MARS 1.0 platform ledger covering all **18/18** source requirements (`SEL-001..SEL-012`, `SC-001..SC-006`) and binding all **31/31** audited Veil 2.0 / Lean 4.35.0 model proofs (`commit_queue_proofs.lean`, `commit_queue_param_proofs.lean`, `cell_lifecycle_proofs.lean`, and `cell_lifecycle_gc_hardened_proofs.lean`, reproducible via `(cd spec && ./verify_lean.sh)` and `spec/ProofAudit.lean`). Code-level refinement (`QueueImplementation` connecting `libs/queue` to `spec/commit_queue.qnt`, and `CellImplementation`) remains explicitly `open` / `role gap`. Level 1 measured model-check evidence is bound directly in `spec/SELUNE.mars`: the 4,149,597-state Veil check (`EV_VEIL_COMMIT_QUEUE`, `spec/receipts/veil-commit-queue-mc.receipt.txt`), the 5-step Apalache symbolic BMC run (`EV_APALACHE_COMMIT_QUEUE`, `spec/receipts/apalache-commit-queue-bmc.receipt.txt`, Apalache 0.62.4 / host `apalache-mc 0.63.0`, 18 VCs, `NoError`, `36,163 ms`), and the GC-hardened Quint tests + 20,000-sample simulation (`EV_GC_HARDENED_QUINT`, `spec/receipts/cell-lifecycle-gc-hardened.receipt.txt`).
 
 ---
 
 ## Implementations, Schemas & Source Links
 
-- **Native MoonBit 1.0 RC1 Compiler (`libs/mars/`)**:
+- **Native MoonBit 1.0 RC1 Compiler (`libs/mars/`, self-contained)**:
   - Documentation & Contract: [`libs/mars/README.md`](../libs/mars/README.md), [`libs/mars/MARS-MBT-CONTRACT.md`](../libs/mars/MARS-MBT-CONTRACT.md)
   - Build & Run: `(cd libs/mars && moon build --frozen --target native --release --deny-warn cmd)` or `./bin/selune mars`
-  - Pure MoonBit packages (`hoskinson/agentic_mars`): `src/syntax/` (stateful lexer, strict parser, selector expansion, canonical UTF-8 SHA-256 `canonical_row_hash`), `src/checker/` (semantic rules, non-vacuity, DrWatt digest freshness, OpenSpec delta engine), `src/emit/` (Draft 2020-12 JSON & Lean scaffold emitters plus built-in structural schema validator `schema_check.mbt`), and `cmd/` native CLI (live Quint 0.35.0 `--exercise` / ITF replay, live Lean 4.35.0 + `MarsAudit.lean` kernel audit, `self-test`, and `verify-checklist`). Zero Python dependency.
-- **Specification, Schemas & Lean 4.35 Auditor (`mars-next/`)**:
+  - Bundled Lean 4.35.0 Kernel Auditor: [`libs/mars/lean/MarsAudit.lean`](../libs/mars/lean/MarsAudit.lean) (resolved automatically before falling back to `mars-next/lean/MarsAudit.lean` or `MARS_AUDIT`)
+  - Pure MoonBit packages (`hoskinson/agentic_mars`): `src/syntax/` (stateful lexer, strict parser incl. `code_pin`, selector expansion, canonical UTF-8 SHA-256 `canonical_row_hash`), `src/checker/` (semantic rules, `code_pin` / `x-code-pin` hash+symbol enforcement, non-vacuity, DrWatt digest freshness, OpenSpec delta engine), `src/emit/` (Draft 2020-12 JSON & Lean scaffold emitters plus built-in structural schema validator `schema_check.mbt`), and `cmd/` native CLI (live Quint 0.35.0 `--exercise` / ITF replay, live `moon prove` verifier for `x-moonprove` via `mars prove` / `check --fresh` / `audit`, live Lean 4.35.0 + bundled `MarsAudit.lean` kernel audit, `self-test`, and `verify-checklist`). Zero Python dependency.
+- **Specification, Schemas & Reference Mirror (`mars-next/`)**:
   - Specification & Grammar: [`mars-next/spec/MARS-1.0-SPEC.md`](../mars-next/spec/MARS-1.0-SPEC.md), [`mars-next/spec/GRAMMAR.ebnf`](../mars-next/spec/GRAMMAR.ebnf)
   - Quint/Veil/Lean Binding & Trust Model: [`mars-next/spec/QUINT-VEIL-LEAN-BINDING.md`](../mars-next/spec/QUINT-VEIL-LEAN-BINDING.md), [`mars-next/spec/MARS-TRUST-MODEL.md`](../mars-next/spec/MARS-TRUST-MODEL.md)
   - DrWatt/OpenSpec Interop: [`mars-next/spec/DRWATT-OPENSPEC-INTEROP.md`](../mars-next/spec/DRWATT-OPENSPEC-INTEROP.md)
-  - Lean 4.35.0 Kernel Auditor: [`mars-next/lean/MarsAudit.lean`](../mars-next/lean/MarsAudit.lean)
+  - Reference Mirror of Lean 4.35.0 Kernel Auditor: [`mars-next/lean/MarsAudit.lean`](../mars-next/lean/MarsAudit.lean) (kept byte-identical with `libs/mars/lean/MarsAudit.lean`)
   - Draft 2020-12 JSON Schemas: [`mars-next/schemas/mars-graph.v1.schema.json`](../mars-next/schemas/mars-graph.v1.schema.json), [`mars-next/schemas/mars-diagnostic.v1.schema.json`](../mars-next/schemas/mars-diagnostic.v1.schema.json), [`mars-next/schemas/mars-gate-sidecar.v1.schema.json`](../mars-next/schemas/mars-gate-sidecar.v1.schema.json)
   - Verification Summary & Checklist Fixture: [`mars-next/SUMMARY.md`](../mars-next/SUMMARY.md), [`mars-next/examples/token_escrow/checklist.toml`](../mars-next/examples/token_escrow/checklist.toml), [`mars-next/examples/VERIFY-REPORT.md`](../mars-next/examples/VERIFY-REPORT.md)

@@ -698,7 +698,7 @@ fn run_m6_gate(corpus_path : String) -> (Bool, Json) {
     sample_facts,
     limits=lims,
     knowledge_entries=sample_knowledge,
-  )
+  ).unwrap()
   let (p1, _) = @ctx.build_context_pack(
     rev,
     tc_digest,
@@ -706,7 +706,7 @@ fn run_m6_gate(corpus_path : String) -> (Bool, Json) {
     sample_facts,
     limits=lims,
     knowledge_entries=sample_knowledge,
-  )
+  ).unwrap()
   let (p2, _) = @ctx.build_context_pack(
     rev,
     tc_digest,
@@ -714,7 +714,7 @@ fn run_m6_gate(corpus_path : String) -> (Bool, Json) {
     sample_facts,
     limits=lims,
     knowledge_entries=sample_knowledge,
-  )
+  ).unwrap()
   let m0 = @ctx.compute_manifest_digest(sample_manifest)
   let m1 = @ctx.compute_manifest_digest(sample_manifest)
   let m2 = @ctx.compute_manifest_digest(sample_manifest)
@@ -779,7 +779,7 @@ fn run_m6_gate(corpus_path : String) -> (Bool, Json) {
     exp_bad.resolved.is_empty() &&
     exp_bad.rejected.length() == 2
 
-  // Strict deterministic total budget cap test (P1-10 / C17)
+  // Strict deterministic total budget cap test (P1-10 / C17 & Gap 53)
   let tight_budget = 650
   let (p_tight, _) = @ctx.build_context_pack(
     rev,
@@ -793,12 +793,26 @@ fn run_m6_gate(corpus_path : String) -> (Bool, Json) {
       estimated_tokens: 0,
     },
     knowledge_entries=sample_knowledge,
-  )
+  ).unwrap()
+  let impossible_budget_err = @ctx.build_context_pack(
+    rev,
+    tc_digest,
+    task,
+    sample_facts,
+    limits={
+      max_depth: 3,
+      max_entities: 50,
+      token_budget: 20,
+      estimated_tokens: 0,
+    },
+    knowledge_entries=sample_knowledge,
+  ) is Err(_)
   let tight_total_tokens = @ctx.estimate_json_tokens(p_tight.canonical_json)
   let exp_tight = @ctx.expand_pack(p0, s0, handles, token_budget=180)
   let strict_budget_enforced = tight_total_tokens <= tight_budget &&
     p_tight.limits.estimated_tokens == tight_total_tokens &&
     !p_tight.flagged.is_empty() &&
+    impossible_budget_err &&
     exp_tight.tokens_used <= 180 &&
     !exp_tight.truncated.is_empty()
 
@@ -1018,15 +1032,27 @@ fn main {
         None => ()
       }
 
-      let (pack, store) = @ctx.build_context_pack(
-        rev,
-        tc,
-        { kind: task_kind, target },
-        facts,
-        limits={ max_depth, max_entities, token_budget, estimated_tokens: 0 },
-        knowledge_entries=k_entries,
-        knowledge_degraded=k_degraded,
-      )
+      let hmac_key = parse_opt_flag(args, "--hmac-key")
+      let (pack, store) = match
+        @ctx.build_context_pack(
+          rev,
+          tc,
+          { kind: task_kind, target },
+          facts,
+          limits={ max_depth, max_entities, token_budget, estimated_tokens: 0 },
+          knowledge_entries=k_entries,
+          knowledge_degraded=k_degraded,
+          hmac_key?,
+        ) {
+        Ok(res) => res
+        Err(msg) => {
+          let err_o : Map[String, Json] = Map([])
+          err_o["error"] = Json::string(msg)
+          println(Json::object(err_o).stringify())
+          @env.exit(1)
+          abort(msg)
+        }
+      }
       match parse_opt_flag(args, "--out") {
         Some(p) => write_file_safe(p, pack.canonical_json)
         None => ()
@@ -1076,7 +1102,8 @@ fn main {
       }
       let pack = parse_pack_stub_for_expand(pack_j)
       let store = parse_store_json(store_j)
-      let res = @ctx.expand_pack(pack, store, handles, token_budget~)
+      let hmac_key = parse_opt_flag(args, "--hmac-key")
+      let res = @ctx.expand_pack(pack, store, handles, token_budget~, hmac_key?)
       println(expansion_result_to_json(res).stringify())
     }
     "scan" => {

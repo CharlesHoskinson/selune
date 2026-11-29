@@ -6,7 +6,9 @@ import {
 }
 
 // Values
-pub fn build_context_pack(String, String, TaskSpec, FactSnapshot, limits? : PackLimits, knowledge_entries? : Array[KnowledgeFact], knowledge_degraded? : Bool) -> (ContextPack, Map[String, ExpansionStoreEntry])
+pub fn build_context_pack(String, String, TaskSpec, FactSnapshot, limits? : PackLimits, knowledge_entries? : Array[KnowledgeFact], knowledge_degraded? : Bool, hmac_key? : String) -> Result[(ContextPack, Map[String, ExpansionStoreEntry]), String]
+
+pub fn compute_expansion_handle_mac(String, String, String, String, String) -> String
 
 pub fn compute_manifest_digest(GraphManifest) -> String
 
@@ -14,9 +16,11 @@ pub let context_pack_schema : String
 
 pub fn estimate_json_tokens(String) -> Int32
 
-pub fn expand_pack(ContextPack, Map[String, ExpansionStoreEntry], Array[String], token_budget? : Int32) -> ExpansionResult
+pub fn expand_pack(ContextPack, Map[String, ExpansionStoreEntry], Array[String], token_budget? : Int32, hmac_key? : String) -> ExpansionResult
 
 pub let graph_manifest_schema : String
+
+pub fn hmac_sha256_utf8_hex(String, String) -> String
 
 pub fn is_held_out_path(String) -> Bool
 

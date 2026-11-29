@@ -3,7 +3,7 @@ title: Three-Level Assurance
 type: concept
 tags: assurance, formal-verification, quint, veil, lean4, testing
 sources: docs/MARS.md; mars-next/SUMMARY.md; mars-next/spec/MARS-1.0-SPEC.md
-last_updated: 2026-11-28
+last_updated: 2026-11-29
 ---
 
 ## Definition

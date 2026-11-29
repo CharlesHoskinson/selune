@@ -1,7 +1,7 @@
 {
   "name": "moonbit-agentic-ide-bridge",
   "displayName": "MoonBit Agentic Platform IDE Bridge",
-  "description": "Thin editor/LSP bridge exposing agentic semantic facts, impact analysis, SCIP code-intelligence exports, and SARIF 2.1.0 validation diagnostics alongside moon ide.",
+  "description": "Editor/LSP bridge exposing Selûne semantic facts, impact analysis, live SCIP Definition/References/Hover/WorkspaceSymbol navigation, and SARIF 2.1.0 validation diagnostics alongside moon ide.",
   "version": "1.0.0",
   "publisher": "hoskinson",
   "main": "./extension.js",
@@ -16,6 +16,8 @@
   "activationEvents": [
     "workspaceContains:moon.mod",
     "workspaceContains:toolchain.lock",
+    "workspaceContains:.agentic/index.scip.json",
+    "workspaceContains:.agentic/index.scip",
     "onLanguage:moonbit"
   ],
   "contributes": {
@@ -43,6 +45,14 @@
       {
         "command": "agentic.exportSarif",
         "title": "Agentic: Export SARIF 2.1.0 Diagnostics"
+      },
+      {
+        "command": "selune.openScipDefinition",
+        "title": "Selûne: Open SCIP Definition"
+      },
+      {
+        "command": "selune.inspectScipIndex",
+        "title": "Selûne: Inspect SCIP Index"
       }
     ],
     "configuration": {
@@ -66,7 +76,12 @@
         "agentic.scipOutputPath": {
           "type": "string",
           "default": ".agentic/index.scip.json",
-          "description": "Output file for SCIP code-intelligence index."
+          "description": "Path to SCIP JSON code-intelligence index written and consumed live by IDE providers."
+        },
+        "agentic.scipBinaryPath": {
+          "type": "string",
+          "default": ".agentic/index.scip",
+          "description": "Optional fallback path to Proto3 binary SCIP index consumed when JSON index is absent."
         }
       }
     },

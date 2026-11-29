@@ -376,3 +376,241 @@ test "Sec 5 invalidation classifier: body-only vs interface change" {
   assert_eq(plan_if.rerun_obligations, ["test:api_e2e", "test:auth_verify"])
   assert_eq(plan_if.unaffected_obligations, ["test:ledger_conservation"])
 }
+
+///|
+test "LogicalIdRegistry persistence helpers round-trip entries, Type::method keys, and reverse lookup" {
+  let reg = @agentic_identity.LogicalIdRegistry::new()
+  let id_fn = reg.get_or_assign("packages/auth", "fn", "normalize_subject")
+  let id_meth = reg.get_or_assign("packages/ratelimit", "method", "RateLimiter::allow")
+  let renamed_fn = reg.record_rename_or_assign(
+    "packages/auth",
+    "fn",
+    "normalize_subject",
+    "canonicalize_subject",
+  )
+  assert_eq(renamed_fn, id_fn)
+  let fresh_renamed = reg.record_rename_or_assign(
+    "packages/api",
+    "fn",
+    "old_handler",
+    "new_handler",
+  )
+  assert_eq(reg.lookup("packages/api", "fn", "new_handler"), Some(fresh_renamed))
+  assert_eq(reg.lookup("packages/api", "fn", "old_handler"), None)
+
+  // Round-trip through entries() + next_sequence() + from_entries()
+  let restored = @agentic_identity.LogicalIdRegistry::from_entries(
+    reg.entries(),
+    reg.next_sequence(),
+  )
+  assert_eq(restored.next_sequence(), reg.next_sequence())
+  assert_eq(
+    restored.find_by_logical_id(id_fn),
+    Some(("packages/auth", "fn", "canonicalize_subject")),
+  )
+  assert_eq(
+    restored.find_by_logical_id(id_meth),
+    Some(("packages/ratelimit", "method", "RateLimiter::allow")),
+  )
+  assert_eq(
+    @agentic_identity.parse_registry_key("packages/ratelimit::method::RateLimiter::allow"),
+    Some(("packages/ratelimit", "method", "RateLimiter::allow")),
+  )
+}
+
+///|
+test "Gap 41: all 9 identifier types and RevisionId tree variant" {
+  let types = @agentic_identity.all_identifier_types()
+  assert_eq(types.length(), 9)
+  assert_eq(types[0], "LogicalDefId")
+  assert_eq(types[5], "RevisionId")
+  assert_eq(types[8], "ManifestDigest")
+
+  let commit_rev = @agentic_identity.RevisionId::from_git_sha("abcdef1234567")
+  assert_eq(commit_rev.is_tree(), false)
+  assert_eq(commit_rev.oid(), "abcdef1234567")
+  assert_eq(commit_rev.git_sha(), "abcdef1234567")
+  assert_eq(@agentic_identity.RevisionId::parse("rev:abcdef1234567"), Some(commit_rev))
+
+  let tree_rev = @agentic_identity.RevisionId::from_tree_oid("0123456789abcdef0123456789abcdef01234567")
+  assert_eq(tree_rev.to_string(), "rev:tree:0123456789abcdef0123456789abcdef01234567")
+  assert_eq(tree_rev.is_tree(), true)
+  assert_eq(tree_rev.oid(), "0123456789abcdef0123456789abcdef01234567")
+  assert_eq(tree_rev.git_sha(), "0123456789abcdef0123456789abcdef01234567")
+  assert_eq(
+    @agentic_identity.RevisionId::parse("rev:tree:0123456789abcdef0123456789abcdef01234567"),
+    Some(tree_rev),
+  )
+  assert_eq(@agentic_identity.RevisionId::parse("rev:tree:short"), None)
+  assert_eq(@agentic_identity.RevisionId::parse("rev:tree:ZZZZZZZ"), None)
+}
+
+///|
+test "Gap 77: compute_toolchain_digest normalizes CRLF to LF" {
+  let lf = "[moonbit]\ntoolchain = \"1.0.0-rc1\"\n"
+  let crlf = "[moonbit]\r\ntoolchain = \"1.0.0-rc1\"\r\n"
+  assert_eq(
+    @agentic_identity.compute_toolchain_digest(lf),
+    @agentic_identity.compute_toolchain_digest(crlf),
+  )
+}
+
+///|
+test "Gap 76: compute_invalidation_plan keys consistently by LogicalDefId even with non-canonical map keys" {
+  let id_auth = @agentic_identity.LogicalDefId::make("packages/auth", "fn", "verify")
+  let id_caller = @agentic_identity.LogicalDefId::make("packages/api", "fn", "handle")
+  let if_d = @agentic_identity.compute_interface_digest("pub fn verify(String) -> Bool")
+  let h1 : @agentic_identity.SymbolHandle = {
+    logical: id_auth,
+    interface: if_d,
+    body: @agentic_identity.compute_body_digest("pub fn verify(x : String) -> Bool { x.length() > 0 }"),
+  }
+  let h2 : @agentic_identity.SymbolHandle = {
+    logical: id_auth,
+    interface: if_d,
+    body: @agentic_identity.compute_body_digest("pub fn verify(x : String) -> Bool { x.length() > 2 }"),
+  }
+  // Caller uses arbitrary short map keys ("verify_short") instead of id_auth.to_string()
+  let before : Map[String, @agentic_identity.SymbolHandle] = Map([("verify_short", h1)])
+  let after : Map[String, @agentic_identity.SymbolHandle] = Map([("verify_short", h2)])
+  let rev_deps : Map[String, Array[@agentic_identity.LogicalDefId]] = Map([
+    (id_auth.to_string(), [id_caller]),
+  ])
+  let obs : Array[@agentic_identity.ObligationRef] = [
+    { id: "test:auth", closure: [id_auth] },
+    { id: "test:unrelated", closure: [id_caller] },
+  ]
+  let plan = @agentic_identity.compute_invalidation_plan(before, after, rev_deps, obs)
+  assert_eq(plan.changed_bodies, [id_auth])
+  assert_eq(plan.rerun_obligations, ["test:auth"])
+  assert_eq(plan.unaffected_obligations, ["test:unrelated"])
+  assert_eq(plan.unaffected_dependents, [id_caller])
+
+  // Also test strongly-typed compute_invalidation_plan_by_id
+  let plan2 = @agentic_identity.compute_invalidation_plan_by_id(
+    Map([(id_auth, h1)]),
+    Map([(id_auth, h2)]),
+    Map([(id_auth, [id_caller])]),
+    obs,
+  )
+  assert_eq(plan2, plan)
+}
+
+///|
+test "Gap G2: compute_scc_closure_digests assigns one shared cycle hash to mutually recursive definitions" {
+  let id_even = @agentic_identity.LogicalDefId::make("math", "fn", "is_even")
+  let id_odd = @agentic_identity.LogicalDefId::make("math", "fn", "is_odd")
+  let id_leaf = @agentic_identity.LogicalDefId::make("math", "fn", "dec")
+  let id_top = @agentic_identity.LogicalDefId::make("math", "fn", "check_parity")
+
+  let h_even : @agentic_identity.SymbolHandle = {
+    logical: id_even,
+    interface: @agentic_identity.compute_interface_digest("pub fn is_even(Int) -> Bool"),
+    body: @agentic_identity.compute_body_digest("pub fn is_even(n : Int) -> Bool { if n == 0 { true } else { is_odd(dec(n)) } }"),
+  }
+  let h_odd : @agentic_identity.SymbolHandle = {
+    logical: id_odd,
+    interface: @agentic_identity.compute_interface_digest("pub fn is_odd(Int) -> Bool"),
+    body: @agentic_identity.compute_body_digest("pub fn is_odd(n : Int) -> Bool { if n == 0 { false } else { is_even(dec(n)) } }"),
+  }
+  let h_leaf : @agentic_identity.SymbolHandle = {
+    logical: id_leaf,
+    interface: @agentic_identity.compute_interface_digest("pub fn dec(Int) -> Int"),
+    body: @agentic_identity.compute_body_digest("pub fn dec(n : Int) -> Int { n - 1 }"),
+  }
+  let h_top : @agentic_identity.SymbolHandle = {
+    logical: id_top,
+    interface: @agentic_identity.compute_interface_digest("pub fn check_parity(Int) -> Bool"),
+    body: @agentic_identity.compute_body_digest("pub fn check_parity(n : Int) -> Bool { is_even(n) }"),
+  }
+
+  let handles : Map[@agentic_identity.LogicalDefId, @agentic_identity.SymbolHandle] = Map([
+    (id_even, h_even),
+    (id_odd, h_odd),
+    (id_leaf, h_leaf),
+    (id_top, h_top),
+  ])
+  let deps : Map[@agentic_identity.LogicalDefId, Array[@agentic_identity.LogicalDefId]] = Map([
+    (id_even, [id_odd, id_leaf]),
+    (id_odd, [id_even, id_leaf]),
+    (id_leaf, []),
+    (id_top, [id_even]),
+  ])
+
+  let res = @agentic_identity.compute_scc_closure_digests(handles, deps)
+  assert_eq(res.cyclic_defs.length(), 2)
+  assert_true(res.cyclic_defs.contains(id_even))
+  assert_true(res.cyclic_defs.contains(id_odd))
+  // Mutually recursive definitions share ONE identical cycle ClosureDigest!
+  assert_eq(res.closure_by_def.get(id_even), res.closure_by_def.get(id_odd))
+  assert_true(res.closure_by_def.get(id_even) is Some(_))
+  // Acyclic definitions have distinct digests from the cycle
+  assert_not_eq(res.closure_by_def.get(id_even), res.closure_by_def.get(id_leaf))
+  assert_not_eq(res.closure_by_def.get(id_even), res.closure_by_def.get(id_top))
+
+  // Changing an external dependency (dec) changes the shared cycle hash for BOTH is_even and is_odd
+  let h_leaf_v2 : @agentic_identity.SymbolHandle = {
+    ..h_leaf,
+    body: @agentic_identity.compute_body_digest("pub fn dec(n : Int) -> Int { n - 2 }"),
+  }
+  let handles2 = handles.copy()
+  handles2.set(id_leaf, h_leaf_v2)
+  let res2 = @agentic_identity.compute_scc_closure_digests(handles2, deps)
+  assert_eq(res2.closure_by_def.get(id_even), res2.closure_by_def.get(id_odd))
+  assert_not_eq(res.closure_by_def.get(id_even), res2.closure_by_def.get(id_even))
+}
+
+///|
+test "MB1 snapshot: deterministic LogicalDefId, ToolchainDigest, and InterfaceDigest" {
+  let lid = @agentic_identity.LogicalDefId::make(
+    "ledgerflow/auth", "fn", "verify",
+  )
+  inspect(lid, content="def:ledgerflow/auth/fn/verify")
+
+  let reg = @agentic_identity.LogicalIdRegistry::new()
+  let assigned = reg.get_or_assign(
+    "ledgerflow/auth", "fn", "normalize_subject",
+  )
+  let renamed = reg.record_rename(
+    "ledgerflow/auth", "fn", "normalize_subject", "canonicalize_subject",
+  )
+  inspect(assigned, content="def:ledgerflow/auth/fn/normalize_subject#1")
+  inspect(
+    renamed.unwrap(),
+    content="def:ledgerflow/auth/fn/normalize_subject#1",
+  )
+
+  let lock_fixture =
+    #|[moonbit]
+    #|arch = "linux-aarch64"
+    #|toolchain = "1.0.0-rc1+3c0520448"
+    #|
+  let tc = @agentic_identity.compute_toolchain_digest(lock_fixture)
+  inspect(
+    tc,
+    content="tc:sha256:cfd64a9f41dd4714325be1f90a11697888e858257fd5a9a7693081f5196dc0e3",
+  )
+
+  let if_x = @agentic_identity.compute_interface_digest(
+    "pub fn verify(x : String) -> Bool",
+  )
+  let if_y = @agentic_identity.compute_interface_digest(
+    "pub fn verify(y : String) -> Bool",
+  )
+  let if_coh = @agentic_identity.compute_interface_digest(
+    "pub fn verify(x : String) -> Bool",
+    trait_coherence_set=["impl Show for Token"],
+  )
+  inspect(
+    if_x,
+    content="if:sha256:c829c850e9ebb27809900ebf574219e375739420b0415d5aa670d36e2a42e59b",
+  )
+  inspect(
+    if_y,
+    content="if:sha256:c829c850e9ebb27809900ebf574219e375739420b0415d5aa670d36e2a42e59b",
+  )
+  inspect(
+    if_coh,
+    content="if:sha256:1902e273c4311dc732d966557974894ecc7c0c8d8cdb5aa8d338aa3fa0a68e04",
+  )
+}

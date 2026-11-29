@@ -142,6 +142,13 @@ pub fn[A, E] Outcome::to_cause(self : Outcome[A, E]) -> Cause[E] {
     Success(_) => Cause::empty()
     Failure(e) => Cause::fail(e)
     Interrupted(r) => Cause::interrupt(r)
+    InterruptedWithCleanup(r, fs) => {
+      let reasons : Array[Reason[E]] = [Interrupt(r)]
+      for cf in fs {
+        reasons.push(Cleanup(cf))
+      }
+      { reasons, }
+    }
     Defect(d) => Cause::die(d)
     FailureWithCleanup(e, fs) => {
       let reasons : Array[Reason[E]] = [Fail(e)]
@@ -157,9 +164,10 @@ pub fn[A, E] Outcome::to_cause(self : Outcome[A, E]) -> Cause[E] {
 /// Project a non-empty flat `Cause[E]` back to `Outcome[A, E]` preserving priority:
 /// 1. Domain failure + any cleanup failures -> `FailureWithCleanup(first_e, all_cleanups)`
 /// 2. Domain failure only -> `Failure(first_e)`
-/// 3. Interruption -> `Interrupted(first_interrupt)`
-/// 4. Defect -> `Defect(first_defect)`
-/// 5. Cleanup-only failures -> `Defect` summarizing cleanup errors
+/// 3. Interruption + any cleanup failures -> `InterruptedWithCleanup(first_interrupt, all_cleanups)`
+/// 4. Interruption only -> `Interrupted(first_interrupt)`
+/// 5. Defect (+ cleanup summary if any) -> `Defect(...)`
+/// 6. Cleanup-only failures -> `Defect` summarizing cleanup errors
 pub fn[A, E] Outcome::from_cause(
   cause : Cause[E],
   location? : String = "Outcome::from_cause",
@@ -175,11 +183,24 @@ pub fn[A, E] Outcome::from_cause(
     None => {
       let interrupts = cause.all_interrupts()
       if !interrupts.is_empty() {
-        return Interrupted(interrupts[0])
+        return if cleanups.is_empty() {
+          Interrupted(interrupts[0])
+        } else {
+          InterruptedWithCleanup(interrupts[0], cleanups)
+        }
       }
       let defects = cause.all_defects()
       if !defects.is_empty() {
-        return Defect(defects[0])
+        let d = defects[0]
+        return if cleanups.is_empty() {
+          Defect(d)
+        } else {
+          let summary = format_cleanup_summary(cleanups)
+          Defect({
+            message: "\{d.message}; cleanup failures: \{summary}",
+            location: d.location,
+          })
+        }
       }
       let summary = format_cleanup_summary(cleanups)
       Defect({ message: "cleanup-only cause: \{summary}", location })
@@ -207,7 +228,7 @@ pub fn[A, E] Outcome::exit_status_with(
     Success(_) => ExitSucceeded
     Failure(e) => ExitFailed(format_err(e))
     FailureWithCleanup(e, _) => ExitFailed(format_err(e))
-    Interrupted(r) => ExitInterrupted(r)
+    Interrupted(r) | InterruptedWithCleanup(r, _) => ExitInterrupted(r)
     Defect(d) => ExitDefected(d)
   }
 }
@@ -217,7 +238,7 @@ pub fn[A, E] Outcome::exit_status(self : Outcome[A, E]) -> ExitStatus {
   match self {
     Success(_) => ExitSucceeded
     Failure(_) | FailureWithCleanup(_, _) => ExitFailed("domain failure")
-    Interrupted(r) => ExitInterrupted(r)
+    Interrupted(r) | InterruptedWithCleanup(r, _) => ExitInterrupted(r)
     Defect(d) => ExitDefected(d)
   }
 }

@@ -920,3 +920,25 @@ test "OGS generator produces valid 13-node 14-binding model and YAML round-trips
   }
   assert_true(json_out.contains("\"moonbit-agentic-source-facts\""))
 }
+
+///|
+test "SCIP Proto3 wire-format round-trip and lint invariants (G16)" {
+  let valid_pb = @agentic_schemas.build_sample_scip_protobuf()
+  match @agentic_schemas.lint_scip_protobuf(valid_pb) {
+    Ok(summary) => {
+      assert_eq(summary.tool_name, "selune-moonbit")
+      assert_eq(summary.project_root, "file:///workspace/selune")
+      assert_eq(summary.documents, 1)
+      assert_eq(summary.occurrences, 2)
+      assert_eq(summary.symbols, 1)
+      assert_eq(summary.definitions, 1)
+    }
+    Err(errs) => fail("expected valid SCIP protobuf, got: " + errs.join("; "))
+  }
+  assert_true(@agentic_schemas.is_valid_scip_symbol("scip-moonbit moonbit hoskinson/selune 0.1.0 pkg/fn()."))
+  assert_true(@agentic_schemas.is_valid_scip_symbol("local 0"))
+  assert_true(!@agentic_schemas.is_valid_scip_symbol("not-a-valid-scip-symbol"))
+  // Negative control: empty and truncated payloads rejected
+  assert_true(@agentic_schemas.lint_scip_protobuf(Bytes::from_array([])) is Err(_))
+  assert_true(@agentic_schemas.lint_scip_protobuf(Bytes::from_array([b'\x0a', b'\x20', b'\x01'])) is Err(_))
+}

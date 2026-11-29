@@ -183,12 +183,27 @@ fn run_export_self_test() -> Unit raise ExportCliError {
   let ogs_yaml = @exp.generate_ogs_1_1_0_yaml()
   assert_ok(ogs_yaml.contains(@exp.ogs_schema_1_1_0), "OGS YAML missing schema URI")
   assert_ok(!ogs_yaml.contains("type: PROVES"), "OGS YAML must not contain PROVES")
+  assert_ok(@exp.validate_ogs_yaml(ogs_yaml).length() == 0, "OGS generated YAML failed validation")
   let ogs_doc = @exp.build_ogs_document_with_snapshot(snap, tc1, man_dig) catch {
     err => raise CliError("\{err}")
   }
   assert_ok(@exp.validate_ogs_document_json(ogs_doc).length() == 0, "OGS snapshot doc failed validation")
 
+  // 4. End-to-end consumer roundtrips: SCIP Proto3 decode + query, Cypher offline projection
+  let decoded_scip = @exp.decode_scip_protobuf(pb_read) catch {
+    err => raise CliError("\{err}")
+  }
+  let scip_summary = @exp.summarize_scip_index(decoded_scip)
+  assert_ok(scip_summary.document_count == 2 && scip_summary.reference_count == 1, "Decoded SCIP summary mismatch")
+  let call_def = @exp.lookup_definition_at(decoded_scip, "packages/auth/lib.mbt", 3, 5)
+  assert_ok(call_def is Some(_), "Expected SCIP lookup_definition_at to resolve call site")
+  let projected = @exp.parse_and_project_cypher(cypher) catch {
+    err => raise CliError("\{err}")
+  }
+  assert_ok(projected.nodes.length() == 4 && projected.edges.length() == 4, "Cypher projection counts mismatch")
+  assert_ok(projected.check_consistency().length() == 0, "Cypher projection consistency errors")
+
   println(
-    "ALL EXPORTER TESTS PASSED (Neo4j Cypher projection + SCIP JSON & Proto3 wire-format binary + OGS 1.1.0)",
+    "ALL EXPORTER TESTS PASSED (Neo4j Cypher projection + SCIP JSON & Proto3 wire-format binary + OGS 1.1.0 + Offline Consumers)",
   )
 }

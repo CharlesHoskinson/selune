@@ -122,6 +122,10 @@ extern "c" fn ffi_getpid() -> Int = "cells_getpid"
 
 ///|
 #borrow(out_buf)
+extern "c" fn ffi_gethostname(out_buf : FixedArray[Byte], out_cap : Int) -> Int = "cells_gethostname"
+
+///|
+#borrow(out_buf)
 extern "c" fn ffi_random_hex(nbytes : Int, out_buf : FixedArray[Byte], out_cap : Int) -> Int = "cells_random_hex"
 
 ///|
@@ -398,6 +402,38 @@ fn host_setenv(k : String, v : String) -> Unit {
 fn host_unsetenv(k : String) -> Unit {
   let kb = @utf8.encode(k)
   ignore(ffi_unsetenv(kb, kb.length()))
+}
+
+///|
+fn resolve_cell_host(
+  explicit_host : String,
+  os_hostname : String,
+  env_hostname : String?,
+) -> String {
+  let e = str_trim(explicit_host)
+  if e.length() > 0 {
+    return e
+  }
+  let o = str_trim(os_hostname)
+  if o.length() > 0 {
+    return o
+  }
+  match env_hostname {
+    Some(h) => {
+      let t = str_trim(h)
+      if t.length() > 0 { return t }
+    }
+    None => ()
+  }
+  "localhost"
+}
+
+///|
+fn host_hostname() -> String {
+  let out = FixedArray::make(256, b'\x00')
+  let n = ffi_gethostname(out, 256)
+  let os_h = if n > 0 { decode_buf(out, n) } else { "" }
+  resolve_cell_host("", os_h, host_getenv("HOSTNAME"))
 }
 
 ///|

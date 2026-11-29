@@ -23,6 +23,55 @@ extern "C" fn mbt_host_exec(
 ) -> Int = "mbt_host_exec"
 
 ///|
+extern "C" fn mbt_host_kill_pg(pgid : Int) -> Int = "mbt_host_kill_pg"
+
+///|
+extern "C" fn mbt_host_has_setsid() -> Int = "mbt_host_has_setsid"
+
+///|
+/// Returns true if `/usr/bin/setsid` is executable on this POSIX host so async
+/// process runners can place spawned children into dedicated process groups.
+pub fn has_setsid() -> Bool {
+  mbt_host_has_setsid() != 0
+}
+
+///|
+/// Terminate an entire child process group (`SIGTERM -> grace -> SIGKILL`).
+/// Refuses invalid PGIDs (`<= 1`) and the caller's own process group.
+pub fn kill_process_group(pgid : Int) -> Result[Unit, String] {
+  if pgid <= 1 {
+    return Err("invalid process group id: \{pgid}")
+  }
+  let rc = mbt_host_kill_pg(pgid)
+  if rc == 0 {
+    Ok(())
+  } else {
+    Err("refused or failed to terminate process group \{pgid} (rc=\{rc})")
+  }
+}
+
+///|
+/// Register process-group teardown (`SIGTERM -> grace -> SIGKILL`) as an
+/// exit-aware finalizer on a `Scope`.
+pub fn supervise_process_group(
+  scope : @rt.Scope,
+  resource_name : String,
+  pgid : Int,
+) -> Unit {
+  scope.add_finalizer(resource_name, _exit => kill_process_group(pgid))
+}
+
+///|
+/// Register process-group teardown on a `ResourceScope`.
+pub fn supervise_process_group_in_resource_scope(
+  scope : @rt.ResourceScope,
+  resource_name : String,
+  pgid : Int,
+) -> Result[Int, String] {
+  scope.acquire(resource_name, () => Ok(pgid), id => kill_process_group(id))
+}
+
+///|
 fn encode_nul_separated(items : Array[String]) -> Bytes {
   let buf : Array[Byte] = []
   for item in items {
@@ -87,7 +136,7 @@ pub fn exec_sync(
   let cap = if max_output_bytes <= 0 { 65536 } else { max_output_bytes }
   let stdout_buf : FixedArray[Byte] = FixedArray::make(cap, b'\x00')
   let stderr_buf : FixedArray[Byte] = FixedArray::make(cap, b'\x00')
-  let meta : FixedArray[Int64] = FixedArray::make(4, 0L)
+  let meta : FixedArray[Int64] = FixedArray::make(5, 0L)
   let rc = mbt_host_exec(
     argv_blob,
     argv_blob.length(),
@@ -114,17 +163,15 @@ pub fn exec_sync(
   let timed_out = meta[1] != 0L
   let stdout_len = meta[2].to_int()
   let stderr_len = meta[3].to_int()
+  let duration_ms = meta[4]
   if timed_out {
-    return @rt.Outcome::Failure({
-      message: "process timed out after \{req.timeout_ms}ms: \{req.program}",
-      timed_out: true,
-    })
+    return @rt.Outcome::Interrupted(TimedOut(req.timeout_ms))
   }
   @rt.Outcome::Success({
     exit_code,
     stdout: decode_lossy_utf8(stdout_buf, stdout_len),
     stderr: decode_lossy_utf8(stderr_buf, stderr_len),
-    duration_ms: 0L,
+    duration_ms,
   })
 }
 

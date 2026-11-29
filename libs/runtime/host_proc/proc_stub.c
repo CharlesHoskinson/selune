@@ -46,7 +46,7 @@ static void kill_process_group(pid_t pid, int *status_out, int *reaped_out) {
  * argv_blob: NUL-separated strings of length argv_len, count = argc (>= 1)
  * cwd_blob:  NUL-terminated path (or empty string if cwd_len == 0)
  * env_blob:  NUL-separated "KEY=VAL" pairs, count = envc
- * out_meta:  int64_t[4] -> [exit_code, timed_out(0/1), stdout_len, stderr_len]
+ * out_meta:  int64_t[5] -> [exit_code, timed_out(0/1), stdout_len, stderr_len, duration_ms]
  */
 int32_t mbt_host_exec(
     const uint8_t *argv_blob,
@@ -67,6 +67,7 @@ int32_t mbt_host_exec(
   out_meta[1] = 0;
   out_meta[2] = 0;
   out_meta[3] = 0;
+  out_meta[4] = 0;
 
   if (argc <= 0 || argv_len <= 0) {
     return -1;
@@ -303,9 +304,41 @@ int32_t mbt_host_exec(
     exit_code = 128 + WTERMSIG(status);
   }
 
+  int64_t duration_ms = monotonic_ms() - start_ms;
+  if (duration_ms < 0) {
+    duration_ms = 0;
+  }
+
   out_meta[0] = (int64_t)exit_code;
   out_meta[1] = (int64_t)timed_out;
   out_meta[2] = (int64_t)out_n;
   out_meta[3] = (int64_t)err_n;
+  out_meta[4] = duration_ms;
   return 0;
+}
+
+/*
+ * Terminate an external child process group cleanly: SIGTERM -> grace -> SIGKILL.
+ * Refuses to signal invalid PGIDs or the caller's own process group.
+ */
+int32_t mbt_host_kill_pg(int32_t pgid) {
+  if (pgid <= 1 || pgid == (int32_t)getpgrp()) {
+    return -1;
+  }
+  if (kill(-(pid_t)pgid, SIGTERM) != 0 && errno == ESRCH) {
+    return 0;
+  }
+  for (int i = 0; i < 4; i++) {
+    if (kill(-(pid_t)pgid, 0) != 0 && errno == ESRCH) {
+      return 0;
+    }
+    struct timespec grace = {0, 5000000L}; /* 5ms */
+    nanosleep(&grace, NULL);
+  }
+  kill(-(pid_t)pgid, SIGKILL);
+  return 0;
+}
+
+int32_t mbt_host_has_setsid(void) {
+  return access("/usr/bin/setsid", X_OK) == 0 ? 1 : 0;
 }

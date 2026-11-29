@@ -136,10 +136,146 @@ fn SqliteFactStore::exec_retry(
 }
 
 ///|
+///|
+fn strip_top_level_pragmas(ddl_text : String) -> String {
+  let sb = StringBuilder()
+  for line_view in ddl_text.split("\n") {
+    let line = line_view.to_owned()
+    let trimmed = line.trim()
+    if trimmed.has_prefix("PRAGMA ") || trimmed.has_prefix("pragma ") {
+      continue
+    }
+    sb.write_string(line)
+    sb.write_char('\n')
+  }
+  sb.to_string()
+}
+
+///|
+fn SqliteFactStore::table_columns(
+  self : SqliteFactStore,
+  table : String,
+) -> Array[String] {
+  let cols : Array[String] = []
+  let st = sql_prepare(self.db, "PRAGMA table_info(\{table});")
+  if st < 0 {
+    return cols
+  }
+  while sql_step(st) == 100 {
+    cols.push(sql_col_text(st, 1))
+  }
+  sql_finalize(st)
+  cols
+}
+
+///|
+fn SqliteFactStore::table_create_sql(
+  self : SqliteFactStore,
+  table : String,
+) -> String? {
+  let st = sql_prepare(
+    self.db,
+    "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?",
+  )
+  if st < 0 {
+    return None
+  }
+  ignore(sql_bind_text(st, 1, table))
+  let out = if sql_step(st) == 100 { sql_col_text_opt(st, 0) } else { None }
+  sql_finalize(st)
+  out
+}
+
+///|
+fn SqliteFactStore::needs_candidate_overlays_migration(
+  self : SqliteFactStore,
+) -> Bool {
+  match self.table_create_sql("candidate_overlays") {
+    Some(sql) =>
+      !sql.contains("'cancelled'") ||
+      !sql.contains("plan_json") ||
+      !sql.contains("ops_json") ||
+      !sql.contains("read_set_json") ||
+      !sql.contains("candidate_json") ||
+      !sql.contains("cancelled_at_unix_s") ||
+      !sql.contains("cancel_reason") ||
+      sql.contains("base_manifest_digest TEXT NOT NULL")
+    None => false
+  }
+}
+
+///|
+fn SqliteFactStore::migrate_legacy_tables_in_tx(self : SqliteFactStore) -> Int {
+  // 1. Upgrade legacy candidate_overlays (adds 'cancelled' status, nullable base_manifest_digest, and D3 columns)
+  if self.needs_candidate_overlays_migration() {
+    let cols = self.table_columns("candidate_overlays")
+    let sel_plan = if str_in_list("plan_json", cols) { "plan_json" } else { "NULL" }
+    let sel_ops = if str_in_list("ops_json", cols) { "ops_json" } else { "NULL" }
+    let sel_rs = if str_in_list("read_set_json", cols) { "read_set_json" } else { "NULL" }
+    let sel_cj = if str_in_list("candidate_json", cols) { "candidate_json" } else { "NULL" }
+    let sel_cat = if str_in_list("cancelled_at_unix_s", cols) {
+      "cancelled_at_unix_s"
+    } else {
+      "NULL"
+    }
+    let sel_cr = if str_in_list("cancel_reason", cols) { "cancel_reason" } else { "NULL" }
+    let mig_sql =
+      "DROP TABLE IF EXISTS candidate_overlays__d3_mig;\n" +
+      "CREATE TABLE candidate_overlays__d3_mig (\n" +
+      "    candidate_id TEXT PRIMARY KEY CHECK (candidate_id GLOB 'cand:*'),\n" +
+      "    base_manifest_digest TEXT REFERENCES manifests(manifest_digest) ON DELETE RESTRICT,\n" +
+      "    base_revision TEXT NOT NULL CHECK (base_revision GLOB 'rev:*'),\n" +
+      "    toolchain_digest TEXT NOT NULL CHECK (toolchain_digest GLOB 'tc:sha256:*' AND length(toolchain_digest) = 74),\n" +
+      "    status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'committed', 'abandoned', 'expired', 'cancelled')),\n" +
+      "    created_at_unix_s INTEGER NOT NULL CHECK (created_at_unix_s >= 0),\n" +
+      "    expires_at_unix_s INTEGER NOT NULL CHECK (expires_at_unix_s >= created_at_unix_s),\n" +
+      "    plan_json TEXT,\n" +
+      "    ops_json TEXT,\n" +
+      "    read_set_json TEXT,\n" +
+      "    candidate_json TEXT,\n" +
+      "    cancelled_at_unix_s INTEGER CHECK (cancelled_at_unix_s IS NULL OR cancelled_at_unix_s >= 0),\n" +
+      "    cancel_reason TEXT\n" +
+      ");\n" +
+      "INSERT INTO candidate_overlays__d3_mig(candidate_id, base_manifest_digest, base_revision, toolchain_digest, status, created_at_unix_s, expires_at_unix_s, plan_json, ops_json, read_set_json, candidate_json, cancelled_at_unix_s, cancel_reason) " +
+      "SELECT candidate_id, base_manifest_digest, base_revision, toolchain_digest, status, created_at_unix_s, expires_at_unix_s, \{sel_plan}, \{sel_ops}, \{sel_rs}, \{sel_cj}, \{sel_cat}, \{sel_cr} FROM candidate_overlays;\n" +
+      "DROP TABLE candidate_overlays;\n" +
+      "ALTER TABLE candidate_overlays__d3_mig RENAME TO candidate_overlays;\n"
+    let rc_co = sql_exec(self.db, mig_sql)
+    if rc_co != 0 {
+      return rc_co
+    }
+  }
+  // 2. Upgrade legacy evidence_records (add D4 HMAC columns without altering triggers)
+  let ev_cols = self.table_columns("evidence_records")
+  if ev_cols.length() > 0 {
+    if !str_in_list("hmac_key_id", ev_cols) {
+      let rc1 = sql_exec(
+        self.db,
+        "ALTER TABLE evidence_records ADD COLUMN hmac_key_id TEXT;",
+      )
+      if rc1 != 0 {
+        return rc1
+      }
+    }
+    if !str_in_list("hmac_sha256_hex", ev_cols) {
+      let rc2 = sql_exec(
+        self.db,
+        "ALTER TABLE evidence_records ADD COLUMN hmac_sha256_hex TEXT;",
+      )
+      if rc2 != 0 {
+        return rc2
+      }
+    }
+  }
+  0
+}
+
+///|
 fn SqliteFactStore::init_db(
   self : SqliteFactStore,
   ddl_text : String,
 ) -> Unit raise StoreError {
+  let tx_ddl = strip_top_level_pragmas(ddl_text)
   for attempt = 0; attempt < 120; attempt = attempt + 1 {
     let rc1 = sql_exec(
       self.db,
@@ -154,12 +290,12 @@ fn SqliteFactStore::init_db(
     }
     let st = sql_prepare(
       self.db,
-      "SELECT value FROM schema_meta WHERE key = 'ddl_version'",
+      "SELECT COUNT(*) FROM schema_meta WHERE (key = 'ddl_version' AND value = '1') OR (key = 'graph_adapter_schema' AND value = 'selune-sqlite-graph-adapter/1') OR (key = 'storage_prereqs_schema' AND value = 'selune-sqlite-d1-d5/1')",
     )
     if st >= 0 {
       let step_rc = sql_step(st)
       let mut initialized = false
-      if step_rc == 100 && sql_col_text(st, 0) == "1" {
+      if step_rc == 100 && sql_col_int64(st, 0) >= 3L {
         initialized = true
       }
       sql_finalize(st)
@@ -171,11 +307,63 @@ fn SqliteFactStore::init_db(
         return
       }
     }
-    let ddl_rc = sql_exec(self.db, ddl_text)
-    if ddl_rc == 0 {
-      ignore(sql_exec(self.db, "PRAGMA foreign_keys = ON;"))
-      return
+    let need_fk_off = self.needs_candidate_overlays_migration()
+    if need_fk_off {
+      let fk_off_rc = sql_exec(self.db, "PRAGMA foreign_keys = OFF;")
+      if is_sqlite_busy_rc(fk_off_rc) {
+        host_sleep_ms(if attempt < 20 { (attempt + 1) * 5 } else { 80 })
+        continue
+      }
+      if fk_off_rc != 0 {
+        raise DbError(
+          "Failed to disable foreign_keys for migration (\{fk_off_rc}): " +
+          sql_errmsg(self.db),
+        )
+      }
     }
+    let beg_rc = sql_exec(self.db, "BEGIN IMMEDIATE;")
+    if is_sqlite_busy_rc(beg_rc) {
+      if need_fk_off {
+        ignore(sql_exec(self.db, "PRAGMA foreign_keys = ON;"))
+      }
+      host_sleep_ms(if attempt < 20 { (attempt + 1) * 5 } else { 80 })
+      continue
+    }
+    if beg_rc != 0 {
+      if need_fk_off {
+        ignore(sql_exec(self.db, "PRAGMA foreign_keys = ON;"))
+      }
+      raise DbError("Failed to begin DDL tx (\{beg_rc}): " + sql_errmsg(self.db))
+    }
+    let mig_rc = self.migrate_legacy_tables_in_tx()
+    if mig_rc != 0 {
+      ignore(sql_exec(self.db, "ROLLBACK;"))
+      ignore(sql_exec(self.db, "PRAGMA foreign_keys = ON;"))
+      if is_sqlite_busy_rc(mig_rc) {
+        host_sleep_ms(if attempt < 20 { (attempt + 1) * 5 } else { 80 })
+        continue
+      }
+      raise DbError(
+        "Failed to migrate legacy tables (\{mig_rc}): " + sql_errmsg(self.db),
+      )
+    }
+    let ddl_rc = sql_exec(self.db, tx_ddl)
+    if ddl_rc == 0 {
+      let com_rc = sql_exec(self.db, "COMMIT;")
+      if com_rc == 0 {
+        ignore(sql_exec(self.db, "PRAGMA foreign_keys = ON;"))
+        return
+      }
+      ignore(sql_exec(self.db, "ROLLBACK;"))
+      ignore(sql_exec(self.db, "PRAGMA foreign_keys = ON;"))
+      if is_sqlite_busy_rc(com_rc) {
+        host_sleep_ms(if attempt < 20 { (attempt + 1) * 5 } else { 80 })
+        continue
+      }
+      raise DbError("Failed to commit DDL (\{com_rc}): " + sql_errmsg(self.db))
+    }
+    ignore(sql_exec(self.db, "ROLLBACK;"))
+    ignore(sql_exec(self.db, "PRAGMA foreign_keys = ON;"))
     if is_sqlite_busy_rc(ddl_rc) {
       host_sleep_ms(if attempt < 20 { (attempt + 1) * 5 } else { 80 })
       continue
@@ -253,8 +441,8 @@ fn SqliteFactStore::write_shard(
   }
   let canon = @facts.canonicalize_shard_json(shard)
   let raw = @facts.canonical_json_string(canon)
-  let hex_digest = @facts.sha256_utf8_hex(raw)
-  let shard_digest = "sha256:" + hex_digest
+  let shard_digest = @facts.compute_shard_json_digest(canon)
+  let hex_digest = shard_digest[7:].to_owned()
   let blob_rel = "shards/" + hex_digest + ".json"
   let blob_path = self.root + "/" + blob_rel
 
@@ -285,12 +473,32 @@ fn SqliteFactStore::write_shard(
     _ => raise Fact("Shard must be a JSON object")
   }
 
-  let wrote_blob = atomic_write_blob(
-    blob_path,
-    raw,
-    skip_if_exists=true,
-    expected_sha256_hex=hex_digest,
-  )
+  // Structural sharing without clobbering: if the content-addressed shard blob
+  // already exists (e.g. from an earlier revision with identical package facts),
+  // verify its canonical revision-agnostic digest and keep it intact.
+  let wrote_blob = if host_is_file(blob_path) {
+    match host_read_file_string(blob_path) {
+      Some(existing_raw) => {
+        let existing_json = @json.parse(existing_raw) catch {
+          err => raise Fact("Corrupt existing shard JSON \{blob_path}: \{err}")
+        }
+        @facts.validate_shard_json_invariants(existing_json, strict_schema~) catch {
+          err => raise Fact("Corrupt existing shard \{blob_path}: \{err}")
+        }
+        let actual_dig = @facts.compute_shard_json_digest(existing_json)
+        let legacy_dig = @facts.compute_legacy_shard_json_digest(existing_json)
+        if actual_dig != shard_digest && legacy_dig != shard_digest {
+          raise Fact(
+            "Corrupt existing shard blob \{blob_path}: expected \{shard_digest}, got \{actual_dig}",
+          )
+        }
+        false
+      }
+      None => raise IoError("Failed to read existing shard blob \{blob_path}")
+    }
+  } else {
+    atomic_write_blob(blob_path, raw, skip_if_exists=false)
+  }
 
   let ts = now_unix_s.unwrap_or(host_time_unix_s())
   self.begin_immediate()
@@ -316,7 +524,7 @@ fn SqliteFactStore::write_shard(
 }
 
 ///|
-/// Read a shard blob from disk and verify its SHA-256 content integrity.
+/// Read a shard blob from disk and verify its revision-agnostic SHA-256 content integrity.
 fn SqliteFactStore::read_shard(
   self : SqliteFactStore,
   shard_digest : String,
@@ -330,15 +538,20 @@ fn SqliteFactStore::read_shard(
     Some(s) => s
     None => raise IoError("Shard blob not found: \{blob_path}")
   }
-  let actual = "sha256:" + @facts.sha256_utf8_hex(raw)
-  if actual != shard_digest {
+  let parsed = @json.parse(raw) catch {
+    err => raise Fact("Invalid shard JSON in \{blob_path}: \{err}")
+  }
+  @facts.validate_shard_json_invariants(parsed, strict_schema=true) catch {
+    err => raise Fact("Invalid shard invariants in \{blob_path}: \{err}")
+  }
+  let actual = @facts.compute_shard_json_digest(parsed)
+  let legacy = @facts.compute_legacy_shard_json_digest(parsed)
+  if actual != shard_digest && legacy != shard_digest {
     raise Fact(
       "Corrupt shard blob \{blob_path}: expected \{shard_digest}, got \{actual}",
     )
   }
-  @json.parse(raw) catch {
-    err => raise Fact("Invalid shard JSON in \{blob_path}: \{err}")
-  }
+  parsed
 }
 
 ///|
@@ -382,10 +595,26 @@ fn SqliteFactStore::publish_manifest(
   let raw = @facts.canonical_json_string(manifest)
 
   let loaded_shards : Array[(String, String, Json)] = []
-  if ingest_query_store {
-    for pair in sorted_pkgs {
-      loaded_shards.push((pair.0, pair.1, self.read_shard(pair.1)))
+  for pair in sorted_pkgs {
+    let sh = self.read_shard(pair.1)
+    match sh {
+      Object(sm) => {
+        let sh_pkg = json_get_str(sm, "package")
+        let sh_tc = json_get_str(sm, "toolchain_digest")
+        if sh_pkg != pair.0 {
+          raise Fact(
+            "Shard \{pair.1} belongs to package '\{sh_pkg}', expected '\{pair.0}'",
+          )
+        }
+        if sh_tc != toolchain_digest {
+          raise Fact(
+            "Shard \{pair.1} toolchain '\{sh_tc}' != manifest toolchain '\{toolchain_digest}'",
+          )
+        }
+      }
+      _ => raise Fact("Shard \{pair.1} is not a JSON object")
     }
+    loaded_shards.push((pair.0, pair.1, sh))
   }
 
   ignore(atomic_write_blob(blob_path, raw, skip_if_exists=true))
@@ -455,6 +684,8 @@ fn SqliteFactStore::publish_manifest(
   }
 
   if ingest_query_store {
+    let mut repo_id_opt : String? = None
+    let mut has_snapshot = false
     for item in loaded_shards {
       let (pkg, sd, shard_json) = item
       match shard_json {
@@ -464,6 +695,14 @@ fn SqliteFactStore::publish_manifest(
               for ent in ents {
                 match ent {
                   Object(em) => {
+                    let eid = json_get_str(em, "entity_id")
+                    let etype = json_get_str(em, "entity_type")
+                    if etype == "Repository" && repo_id_opt is None {
+                      repo_id_opt = Some(eid)
+                    }
+                    if etype == "Snapshot" && eid == revision {
+                      has_snapshot = true
+                    }
                     let props_val = em.get("properties").unwrap_or(Json::object(Map([])))
                     let pm : Map[String, Json] = match props_val {
                       Object(p) => p
@@ -477,8 +716,8 @@ fn SqliteFactStore::publish_manifest(
                       "INSERT OR IGNORE INTO entities(revision, entity_id, entity_type, package, provenance, logical_id, interface_digest, body_digest, closure_digest, provenance_meta_json, properties_json, shard_digest) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     )
                     ignore(sql_bind_text(st_e, 1, revision))
-                    ignore(sql_bind_text(st_e, 2, json_get_str(em, "entity_id")))
-                    ignore(sql_bind_text(st_e, 3, json_get_str(em, "entity_type")))
+                    ignore(sql_bind_text(st_e, 2, eid))
+                    ignore(sql_bind_text(st_e, 3, etype))
                     ignore(sql_bind_text(st_e, 4, json_get_str_opt(pm, "package").unwrap_or(pkg)))
                     ignore(sql_bind_text(st_e, 5, json_get_str(em, "provenance")))
                     ignore(sql_bind_opt_text(st_e, 6, json_get_str_opt(pm, "logical_id")))
@@ -497,6 +736,36 @@ fn SqliteFactStore::publish_manifest(
           }
         _ => ()
       }
+    }
+    // Materialize revision-scoped Snapshot entity when Repository entities exist
+    // without embedding volatile revision IDs inside shared per-package shards.
+    match repo_id_opt {
+      Some(rid) =>
+        if !has_snapshot {
+          let snap_props : Map[String, Json] = Map([])
+          snap_props.set("revision", Json::string(revision))
+          snap_props.set("repository_id", Json::string(rid))
+          snap_props.set("toolchain_digest", Json::string(toolchain_digest))
+          snap_props.set("manifest_digest", Json::string(manifest_digest))
+          let st_snap = self.prepare_checked(
+            "INSERT OR IGNORE INTO entities(revision, entity_id, entity_type, package, provenance, logical_id, interface_digest, body_digest, closure_digest, provenance_meta_json, properties_json, shard_digest) VALUES (?, ?, 'Snapshot', '*', 'build_metadata', NULL, NULL, NULL, NULL, NULL, ?, NULL)",
+          )
+          ignore(sql_bind_text(st_snap, 1, revision))
+          ignore(sql_bind_text(st_snap, 2, revision))
+          ignore(sql_bind_text(st_snap, 3, @facts.canonical_json_string(Json::object(snap_props))))
+          self.step_done(st_snap)
+
+          let st_rs = self.prepare_checked(
+            "INSERT OR IGNORE INTO edges(revision, edge_id, rel_type, from_revision, from_id, to_revision, to_id, provenance, provenance_meta_json, properties_json, shard_digest) VALUES (?, 'edge:snapshot:repo-snap', 'CONTAINS', ?, ?, ?, ?, 'build_metadata', NULL, '{}', NULL)",
+          )
+          ignore(sql_bind_text(st_rs, 1, revision))
+          ignore(sql_bind_text(st_rs, 2, revision))
+          ignore(sql_bind_text(st_rs, 3, rid))
+          ignore(sql_bind_text(st_rs, 4, revision))
+          ignore(sql_bind_text(st_rs, 5, revision))
+          self.step_done(st_rs)
+        }
+      None => ()
     }
     for item in loaded_shards {
       let (_, sd, shard_json) = item
@@ -536,6 +805,9 @@ fn SqliteFactStore::publish_manifest(
         _ => ()
       }
     }
+    // D5: Auto-materialize OGS 1.1.0 graph projection inside the same transaction
+    // as the manifest, entities, and edges rows.
+    let _ = project_ogs_graph(self.db, revision)
   }
   self.commit()
   manifest
@@ -593,6 +865,32 @@ fn SqliteFactStore::lookup_manifest(
 }
 
 ///|
+struct CandidateOverlayRecord {
+  candidate_id : String
+  base_manifest_digest : String?
+  base_revision : String
+  toolchain_digest : String
+  status : String
+  created_at_unix_s : Int64
+  expires_at_unix_s : Int64
+  plan_json : String?
+  ops_json : String?
+  read_set_json : String?
+  candidate_json : String?
+  cancelled_at_unix_s : Int64?
+  cancel_reason : String?
+}
+
+///|
+struct EvidenceCacheEntry {
+  cache_key : String
+  closure_digest : String?
+  verdict : String
+  payload_json : String
+  updated_at_unix_s : Int64
+}
+
+///|
 fn SqliteFactStore::create_candidate_overlay(
   self : SqliteFactStore,
   candidate_id : String,
@@ -600,6 +898,10 @@ fn SqliteFactStore::create_candidate_overlay(
   overlay_shards : Array[(String, Json)],
   ttl_s~ : Int64 = 3600L,
   now_unix_s? : Int64,
+  plan_json? : String,
+  ops_json? : String,
+  read_set_json? : String,
+  candidate_json? : String,
 ) -> Json raise StoreError {
   let base_manifest = self.read_manifest(base_manifest_digest)
   let (base_rev, base_tc, base_kl, base_shards) = match base_manifest {
@@ -649,7 +951,7 @@ fn SqliteFactStore::create_candidate_overlay(
   {
     errdefer self.rollback()
     let st = self.prepare_checked(
-      "INSERT INTO candidate_overlays(candidate_id, base_manifest_digest, base_revision, toolchain_digest, status, created_at_unix_s, expires_at_unix_s) VALUES (?, ?, ?, ?, 'active', ?, ?) ON CONFLICT(candidate_id) DO UPDATE SET base_manifest_digest = excluded.base_manifest_digest, base_revision = excluded.base_revision, toolchain_digest = excluded.toolchain_digest, status = 'active', created_at_unix_s = excluded.created_at_unix_s, expires_at_unix_s = excluded.expires_at_unix_s",
+      "INSERT INTO candidate_overlays(candidate_id, base_manifest_digest, base_revision, toolchain_digest, status, created_at_unix_s, expires_at_unix_s, plan_json, ops_json, read_set_json, candidate_json, cancelled_at_unix_s, cancel_reason) VALUES (?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, NULL, NULL) ON CONFLICT(candidate_id) DO UPDATE SET base_manifest_digest = excluded.base_manifest_digest, base_revision = excluded.base_revision, toolchain_digest = excluded.toolchain_digest, status = 'active', created_at_unix_s = excluded.created_at_unix_s, expires_at_unix_s = excluded.expires_at_unix_s, plan_json = excluded.plan_json, ops_json = excluded.ops_json, read_set_json = excluded.read_set_json, candidate_json = excluded.candidate_json, cancelled_at_unix_s = NULL, cancel_reason = NULL",
     )
     ignore(sql_bind_text(st, 1, candidate_id))
     ignore(sql_bind_text(st, 2, base_manifest_digest))
@@ -657,6 +959,10 @@ fn SqliteFactStore::create_candidate_overlay(
     ignore(sql_bind_text(st, 4, base_tc))
     ignore(sql_bind_int64(st, 5, ts))
     ignore(sql_bind_int64(st, 6, expires_at))
+    ignore(sql_bind_opt_text(st, 7, plan_json))
+    ignore(sql_bind_opt_text(st, 8, ops_json))
+    ignore(sql_bind_opt_text(st, 9, read_set_json))
+    ignore(sql_bind_opt_text(st, 10, candidate_json))
     self.step_done(st)
 
     for pair in ov_digests {
@@ -703,6 +1009,184 @@ fn SqliteFactStore::create_candidate_overlay(
 }
 
 ///|
+/// Upsert a candidate record directly into `candidate_overlays` (supports NULL
+/// `base_manifest_digest` for CLI proposals created before a full fact-store manifest).
+fn SqliteFactStore::upsert_candidate_record(
+  self : SqliteFactStore,
+  candidate_id : String,
+  base_revision : String,
+  toolchain_digest : String,
+  base_manifest_digest? : String,
+  status~ : String = "active",
+  ttl_s~ : Int64 = 3600L,
+  now_unix_s? : Int64,
+  plan_json? : String,
+  ops_json? : String,
+  read_set_json? : String,
+  candidate_json? : String,
+  cancelled_at_unix_s? : Int64,
+  cancel_reason? : String,
+) -> Unit raise StoreError {
+  let ts = now_unix_s.unwrap_or(host_time_unix_s())
+  let expires_at = ts + ttl_s
+  self.begin_immediate()
+  {
+    errdefer self.rollback()
+    let st = self.prepare_checked(
+      "INSERT INTO candidate_overlays(candidate_id, base_manifest_digest, base_revision, toolchain_digest, status, created_at_unix_s, expires_at_unix_s, plan_json, ops_json, read_set_json, candidate_json, cancelled_at_unix_s, cancel_reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(candidate_id) DO UPDATE SET base_manifest_digest = excluded.base_manifest_digest, base_revision = excluded.base_revision, toolchain_digest = excluded.toolchain_digest, status = excluded.status, created_at_unix_s = excluded.created_at_unix_s, expires_at_unix_s = excluded.expires_at_unix_s, plan_json = excluded.plan_json, ops_json = excluded.ops_json, read_set_json = excluded.read_set_json, candidate_json = excluded.candidate_json, cancelled_at_unix_s = excluded.cancelled_at_unix_s, cancel_reason = excluded.cancel_reason",
+    )
+    ignore(sql_bind_text(st, 1, candidate_id))
+    ignore(sql_bind_opt_text(st, 2, base_manifest_digest))
+    ignore(sql_bind_text(st, 3, base_revision))
+    ignore(sql_bind_text(st, 4, toolchain_digest))
+    ignore(sql_bind_text(st, 5, status))
+    ignore(sql_bind_int64(st, 6, ts))
+    ignore(sql_bind_int64(st, 7, expires_at))
+    ignore(sql_bind_opt_text(st, 8, plan_json))
+    ignore(sql_bind_opt_text(st, 9, ops_json))
+    ignore(sql_bind_opt_text(st, 10, read_set_json))
+    ignore(sql_bind_opt_text(st, 11, candidate_json))
+    ignore(sql_bind_opt_int64(st, 12, cancelled_at_unix_s))
+    ignore(sql_bind_opt_text(st, 13, cancel_reason))
+    self.step_done(st)
+    self.commit()
+  }
+}
+
+///|
+fn SqliteFactStore::get_candidate_overlay(
+  self : SqliteFactStore,
+  candidate_id : String,
+) -> CandidateOverlayRecord? raise StoreError {
+  let st = self.prepare_checked(
+    "SELECT candidate_id, base_manifest_digest, base_revision, toolchain_digest, status, created_at_unix_s, expires_at_unix_s, plan_json, ops_json, read_set_json, candidate_json, cancelled_at_unix_s, cancel_reason FROM candidate_overlays WHERE candidate_id = ?",
+  )
+  ignore(sql_bind_text(st, 1, candidate_id))
+  let rc = sql_step(st)
+  if rc != 100 {
+    sql_finalize(st)
+    return None
+  }
+  let rec : CandidateOverlayRecord = {
+    candidate_id: sql_col_text(st, 0),
+    base_manifest_digest: sql_col_text_opt(st, 1),
+    base_revision: sql_col_text(st, 2),
+    toolchain_digest: sql_col_text(st, 3),
+    status: sql_col_text(st, 4),
+    created_at_unix_s: sql_col_int64(st, 5),
+    expires_at_unix_s: sql_col_int64(st, 6),
+    plan_json: sql_col_text_opt(st, 7),
+    ops_json: sql_col_text_opt(st, 8),
+    read_set_json: sql_col_text_opt(st, 9),
+    candidate_json: sql_col_text_opt(st, 10),
+    cancelled_at_unix_s: sql_col_int64_opt(st, 11),
+    cancel_reason: sql_col_text_opt(st, 12),
+  }
+  sql_finalize(st)
+  Some(rec)
+}
+
+///|
+/// D3: Cancel a candidate overlay (`status = 'cancelled'`), recording timestamp and reason,
+/// and releasing any overlay shard bindings. Refuses to cancel an already-committed candidate.
+fn SqliteFactStore::cancel_candidate(
+  self : SqliteFactStore,
+  candidate_id : String,
+  reason? : String,
+  now_unix_s? : Int64,
+) -> Bool raise StoreError {
+  let ts = now_unix_s.unwrap_or(host_time_unix_s())
+  self.begin_immediate()
+  {
+    errdefer self.rollback()
+    let st_chk = self.prepare_checked(
+      "SELECT status FROM candidate_overlays WHERE candidate_id = ?",
+    )
+    ignore(sql_bind_text(st_chk, 1, candidate_id))
+    let rc = sql_step(st_chk)
+    if rc != 100 {
+      sql_finalize(st_chk)
+      self.commit()
+      return false
+    }
+    let cur_status = sql_col_text(st_chk, 0)
+    sql_finalize(st_chk)
+    if cur_status == "committed" {
+      raise Fact("Cannot cancel already-committed candidate: \{candidate_id}")
+    }
+    let st_u = self.prepare_checked(
+      "UPDATE candidate_overlays SET status = 'cancelled', cancelled_at_unix_s = ?, cancel_reason = ? WHERE candidate_id = ?",
+    )
+    ignore(sql_bind_int64(st_u, 1, ts))
+    ignore(sql_bind_opt_text(st_u, 2, reason))
+    ignore(sql_bind_text(st_u, 3, candidate_id))
+    self.step_done(st_u)
+
+    let st_d = self.prepare_checked(
+      "DELETE FROM candidate_overlay_shards WHERE candidate_id = ?",
+    )
+    ignore(sql_bind_text(st_d, 1, candidate_id))
+    self.step_done(st_d)
+    self.commit()
+  }
+  true
+}
+
+///|
+fn SqliteFactStore::put_evidence_cache(
+  self : SqliteFactStore,
+  cache_key : String,
+  verdict : String,
+  payload_json : String,
+  closure_digest? : String,
+  updated_at_unix_s? : Int64,
+) -> Unit raise StoreError {
+  if cache_key.is_empty() || verdict.is_empty() {
+    raise Fact("put_evidence_cache requires non-empty cache_key and verdict")
+  }
+  let ts = updated_at_unix_s.unwrap_or(host_time_unix_s())
+  self.begin_immediate()
+  {
+    errdefer self.rollback()
+    let st = self.prepare_checked(
+      "INSERT INTO evidence_cache(cache_key, closure_digest, verdict, payload_json, updated_at_unix_s) VALUES (?, ?, ?, ?, ?) ON CONFLICT(cache_key) DO UPDATE SET closure_digest = excluded.closure_digest, verdict = excluded.verdict, payload_json = excluded.payload_json, updated_at_unix_s = excluded.updated_at_unix_s",
+    )
+    ignore(sql_bind_text(st, 1, cache_key))
+    ignore(sql_bind_opt_text(st, 2, closure_digest))
+    ignore(sql_bind_text(st, 3, verdict))
+    ignore(sql_bind_text(st, 4, payload_json))
+    ignore(sql_bind_int64(st, 5, ts))
+    self.step_done(st)
+    self.commit()
+  }
+}
+
+///|
+fn SqliteFactStore::get_evidence_cache(
+  self : SqliteFactStore,
+  cache_key : String,
+) -> EvidenceCacheEntry? raise StoreError {
+  let st = self.prepare_checked(
+    "SELECT cache_key, closure_digest, verdict, payload_json, updated_at_unix_s FROM evidence_cache WHERE cache_key = ?",
+  )
+  ignore(sql_bind_text(st, 1, cache_key))
+  let rc = sql_step(st)
+  if rc != 100 {
+    sql_finalize(st)
+    return None
+  }
+  let entry : EvidenceCacheEntry = {
+    cache_key: sql_col_text(st, 0),
+    closure_digest: sql_col_text_opt(st, 1),
+    verdict: sql_col_text(st, 2),
+    payload_json: sql_col_text(st, 3),
+    updated_at_unix_s: sql_col_int64(st, 4),
+  }
+  sql_finalize(st)
+  Some(entry)
+}
+
+///|
 fn SqliteFactStore::resolve_candidate_overlay(
   self : SqliteFactStore,
   candidate_id : String,
@@ -718,7 +1202,7 @@ fn SqliteFactStore::resolve_candidate_overlay(
     sql_finalize(st)
     raise Fact("Unknown candidate overlay: \{candidate_id}")
   }
-  let base_md = sql_col_text(st, 0)
+  let base_md_opt = sql_col_text_opt(st, 0)
   let status = sql_col_text(st, 1)
   let expires_at = sql_col_int64(st, 2)
   sql_finalize(st)
@@ -726,6 +1210,13 @@ fn SqliteFactStore::resolve_candidate_overlay(
     raise Fact(
       "Candidate overlay \{candidate_id} is expired or inactive (status=\{status})",
     )
+  }
+  let base_md = match base_md_opt {
+    Some(md) if md.length() > 0 => md
+    _ =>
+      raise Fact(
+        "Candidate overlay \{candidate_id} has no base_manifest_digest",
+      )
   }
   let base_manifest = self.read_manifest(base_md)
   let effective : Map[String, String] = Map([])
@@ -822,9 +1313,22 @@ fn SqliteFactStore::expire_and_gc_overlays(
 }
 
 ///|
+struct EvidenceEventEntry {
+  event_id : Int64
+  candidate_id : String?
+  revision : String?
+  evidence_id : String?
+  event_kind : String
+  payload_json : String
+  created_at_unix_s : Int64
+}
+
+///|
 fn SqliteFactStore::record_evidence(
   self : SqliteFactStore,
   record : Json,
+  hmac_key_id? : String,
+  hmac_sha256_hex? : String,
 ) -> String raise StoreError {
   let _ = @facts.validate_v1_json(record, expected_schema=@facts.evidence_schema_v1) catch {
     err => raise Fact("\{err}")
@@ -850,11 +1354,34 @@ fn SqliteFactStore::record_evidence(
         _ => raise Fact("Missing evidence.claim")
       }
       let superseded : Int64 = if m.get("superseded") == Some(Json::boolean(true)) { 1L } else { 0L }
+      let (att_kid, att_sig) = match m.get("attestation") {
+        Some(Object(am)) => (
+          json_get_str_opt(am, "key_id"),
+          json_get_str_opt(am, "signature_hex"),
+        )
+        _ => (None, None)
+      }
+      let eff_hmac_key_id = match hmac_key_id {
+        Some(k) => Some(k)
+        None =>
+          match json_get_str_opt(m, "hmac_key_id") {
+            Some(k) => Some(k)
+            None => att_kid
+          }
+      }
+      let eff_hmac_hex = match hmac_sha256_hex {
+        Some(h) => Some(h)
+        None =>
+          match json_get_str_opt(m, "hmac_sha256_hex") {
+            Some(h) => Some(h)
+            None => att_sig
+          }
+      }
       self.begin_immediate()
       {
         errdefer self.rollback()
         let st = self.prepare_checked(
-          "INSERT INTO evidence_records(evidence_id, candidate_id, closure_digest, obligation, specification_digest, method, toolchain_digest, result, receipt_digest, cache_key, cacheable, superseded, superseded_by, record_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(evidence_id) DO NOTHING",
+          "INSERT INTO evidence_records(evidence_id, candidate_id, closure_digest, obligation, specification_digest, method, toolchain_digest, result, receipt_digest, cache_key, cacheable, superseded, superseded_by, record_json, hmac_key_id, hmac_sha256_hex) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(evidence_id) DO NOTHING",
         )
         ignore(sql_bind_text(st, 1, ev_id))
         ignore(sql_bind_text(st, 2, cand))
@@ -870,6 +1397,8 @@ fn SqliteFactStore::record_evidence(
         ignore(sql_bind_int64(st, 12, superseded))
         ignore(sql_bind_opt_text(st, 13, json_get_str_opt(m, "superseded_by")))
         ignore(sql_bind_text(st, 14, @facts.canonical_json_string(record)))
+        ignore(sql_bind_opt_text(st, 15, eff_hmac_key_id))
+        ignore(sql_bind_opt_text(st, 16, eff_hmac_hex))
         self.step_done(st)
         self.commit()
       }
@@ -877,6 +1406,113 @@ fn SqliteFactStore::record_evidence(
     }
     _ => raise Fact("Evidence record must be a JSON object")
   }
+}
+
+///|
+fn SqliteFactStore::get_evidence_hmac(
+  self : SqliteFactStore,
+  evidence_id : String,
+) -> (String?, String?)? raise StoreError {
+  let st = self.prepare_checked(
+    "SELECT hmac_key_id, hmac_sha256_hex FROM evidence_records WHERE evidence_id = ?",
+  )
+  ignore(sql_bind_text(st, 1, evidence_id))
+  let rc = sql_step(st)
+  if rc != 100 {
+    sql_finalize(st)
+    return None
+  }
+  let res = (sql_col_text_opt(st, 0), sql_col_text_opt(st, 1))
+  sql_finalize(st)
+  Some(res)
+}
+
+///|
+/// D4: Append an immutable event into append-only `evidence_events`.
+fn SqliteFactStore::append_evidence_event(
+  self : SqliteFactStore,
+  event_kind : String,
+  payload_json : String,
+  candidate_id? : String,
+  revision? : String,
+  evidence_id? : String,
+  created_at_unix_s? : Int64,
+) -> Int64 raise StoreError {
+  if event_kind.is_empty() {
+    raise Fact("append_evidence_event requires non-empty event_kind")
+  }
+  let ts = created_at_unix_s.unwrap_or(host_time_unix_s())
+  self.begin_immediate()
+  let mut ev_seq = 0L
+  {
+    errdefer self.rollback()
+    let st = self.prepare_checked(
+      "INSERT INTO evidence_events(candidate_id, revision, evidence_id, event_kind, payload_json, created_at_unix_s) VALUES (?, ?, ?, ?, ?, ?)",
+    )
+    ignore(sql_bind_opt_text(st, 1, candidate_id))
+    ignore(sql_bind_opt_text(st, 2, revision))
+    ignore(sql_bind_opt_text(st, 3, evidence_id))
+    ignore(sql_bind_text(st, 4, event_kind))
+    ignore(sql_bind_text(st, 5, payload_json))
+    ignore(sql_bind_int64(st, 6, ts))
+    self.step_done(st)
+
+    let st_id = self.prepare_checked("SELECT last_insert_rowid()")
+    if sql_step(st_id) == 100 {
+      ev_seq = sql_col_int64(st_id, 0)
+    }
+    sql_finalize(st_id)
+    self.commit()
+  }
+  ev_seq
+}
+
+///|
+/// D4: List events from append-only `evidence_events` in ascending `event_id` order.
+fn SqliteFactStore::list_evidence_events(
+  self : SqliteFactStore,
+  candidate_id? : String,
+  revision? : String,
+  evidence_id? : String,
+  event_kind? : String,
+) -> Array[EvidenceEventEntry] raise StoreError {
+  let out : Array[EvidenceEventEntry] = []
+  let st = self.prepare_checked(
+    "SELECT event_id, candidate_id, revision, evidence_id, event_kind, payload_json, created_at_unix_s FROM evidence_events ORDER BY event_id ASC",
+  )
+  while sql_step(st) == 100 {
+    let cid = sql_col_text_opt(st, 1)
+    let rev = sql_col_text_opt(st, 2)
+    let eid = sql_col_text_opt(st, 3)
+    let kind = sql_col_text(st, 4)
+    match candidate_id {
+      Some(f) => if cid != Some(f) { continue }
+      None => ()
+    }
+    match revision {
+      Some(f) => if rev != Some(f) { continue }
+      None => ()
+    }
+    match evidence_id {
+      Some(f) => if eid != Some(f) { continue }
+      None => ()
+    }
+    match event_kind {
+      Some(f) => if kind != f { continue }
+      None => ()
+    }
+    out.push({
+      event_id: sql_col_int64(st, 0),
+      candidate_id: cid,
+      revision: rev,
+      evidence_id: eid,
+      event_kind: kind,
+      payload_json: sql_col_text(st, 5),
+      created_at_unix_s: sql_col_int64(st, 6),
+    })
+  }
+  sql_finalize(st)
+  out
 }
 
 ///|
@@ -924,7 +1560,7 @@ fn SqliteFactStore::find_definitions(
 ) -> Array[Json] raise StoreError {
   let out : Array[Json] = []
   let st = self.prepare_checked(
-    "SELECT entity_id, entity_type, package, provenance, logical_id, interface_digest, body_digest, closure_digest, properties_json FROM entities WHERE revision = ? AND entity_type IN ('LogicalDefinition', 'DefinitionVersion') ORDER BY entity_id",
+    "SELECT entity_id, entity_type, package, provenance, logical_id, interface_digest, body_digest, closure_digest, properties_json FROM entities WHERE revision = ? AND entity_type IN ('LogicalDefinition', 'DefinitionVersion') ORDER BY entity_id, provenance",
   )
   ignore(sql_bind_text(st, 1, revision))
   while sql_step(st) == 100 {
@@ -1170,4 +1806,414 @@ fn SqliteFactStore::export_revision_snapshot(
   snap.set("entities", Json::array(ents))
   snap.set("edges", Json::array(edges))
   Json::object(snap)
+}
+
+///|
+/// D1: Row representation for append-only `op_log`.
+struct OpLogEntry {
+  seq : Int64
+  commit_rev : String
+  candidate_id : String?
+  op_index : Int
+  op_kind : String
+  op_json : String
+  created_at_unix_s : Int64
+}
+
+///|
+/// D1: Append an operation record into append-only `op_log`. Returns assigned `seq`.
+fn SqliteFactStore::append_op_log(
+  self : SqliteFactStore,
+  commit_rev : String,
+  op_kind : String,
+  op_json : String,
+  candidate_id? : String,
+  op_index~ : Int = 0,
+  created_at_unix_s? : Int64,
+) -> Int64 raise StoreError {
+  if commit_rev.is_empty() || op_kind.is_empty() {
+    raise Fact("append_op_log requires non-empty commit_rev and op_kind")
+  }
+  let ts = created_at_unix_s.unwrap_or(host_time_unix_s())
+  self.begin_immediate()
+  let mut seq = 0L
+  {
+    errdefer self.rollback()
+    let st = self.prepare_checked(
+      "INSERT INTO op_log(commit_rev, candidate_id, op_index, op_kind, op_json, created_at_unix_s) VALUES (?, ?, ?, ?, ?, ?)",
+    )
+    ignore(sql_bind_text(st, 1, commit_rev))
+    ignore(sql_bind_opt_text(st, 2, candidate_id))
+    ignore(sql_bind_int64(st, 3, op_index.to_int64()))
+    ignore(sql_bind_text(st, 4, op_kind))
+    ignore(sql_bind_text(st, 5, op_json))
+    ignore(sql_bind_int64(st, 6, ts))
+    self.step_done(st)
+
+    let st_id = self.prepare_checked("SELECT last_insert_rowid()")
+    if sql_step(st_id) == 100 {
+      seq = sql_col_int64(st_id, 0)
+    }
+    sql_finalize(st_id)
+    self.commit()
+  }
+  seq
+}
+
+///|
+/// D1: List rows from `op_log` in ascending `seq` order, optionally filtered by `commit_rev`
+/// and/or strictly greater than `since_seq`.
+fn SqliteFactStore::list_op_log(
+  self : SqliteFactStore,
+  commit_rev? : String,
+  since_seq? : Int64,
+) -> Array[OpLogEntry] raise StoreError {
+  let out : Array[OpLogEntry] = []
+  let st = match (commit_rev, since_seq) {
+    (Some(rev), Some(s)) => {
+      let q = self.prepare_checked(
+        "SELECT seq, commit_rev, candidate_id, op_index, op_kind, op_json, created_at_unix_s FROM op_log WHERE commit_rev = ? AND seq > ? ORDER BY seq ASC",
+      )
+      ignore(sql_bind_text(q, 1, rev))
+      ignore(sql_bind_int64(q, 2, s))
+      q
+    }
+    (Some(rev), None) => {
+      let q = self.prepare_checked(
+        "SELECT seq, commit_rev, candidate_id, op_index, op_kind, op_json, created_at_unix_s FROM op_log WHERE commit_rev = ? ORDER BY seq ASC",
+      )
+      ignore(sql_bind_text(q, 1, rev))
+      q
+    }
+    (None, Some(s)) => {
+      let q = self.prepare_checked(
+        "SELECT seq, commit_rev, candidate_id, op_index, op_kind, op_json, created_at_unix_s FROM op_log WHERE seq > ? ORDER BY seq ASC",
+      )
+      ignore(sql_bind_int64(q, 1, s))
+      q
+    }
+    (None, None) =>
+      self.prepare_checked(
+        "SELECT seq, commit_rev, candidate_id, op_index, op_kind, op_json, created_at_unix_s FROM op_log ORDER BY seq ASC",
+      )
+  }
+  while sql_step(st) == 100 {
+    out.push({
+      seq: sql_col_int64(st, 0),
+      commit_rev: sql_col_text(st, 1),
+      candidate_id: sql_col_text_opt(st, 2),
+      op_index: sql_col_int64(st, 3).to_int(),
+      op_kind: sql_col_text(st, 4),
+      op_json: sql_col_text(st, 5),
+      created_at_unix_s: sql_col_int64(st, 6),
+    })
+  }
+  sql_finalize(st)
+  out
+}
+
+///|
+/// D2: Logical ID registry entry (`logical_id_entries`).
+struct LogicalIdEntry {
+  logical_id : String
+  pkg : String
+  kind : String
+  current_name : String
+  symbol_key : String
+  body_digest : String?
+  interface_digest : String?
+  updated_rev : String?
+}
+
+///|
+/// D2: Landed rename record (`logical_id_renames`).
+struct LogicalIdRename {
+  commit_rev : String
+  op_index : Int
+  logical_id : String
+  pkg : String
+  old_name : String
+  new_name : String
+  created_at_unix_s : Int64
+}
+
+///|
+/// D2: Read current `next_seq` for `scope_key` from `logical_id_counters` (defaults to `1L`).
+fn SqliteFactStore::get_logical_id_counter(
+  self : SqliteFactStore,
+  scope_key : String,
+) -> Int64 raise StoreError {
+  let st = self.prepare_checked(
+    "SELECT next_seq FROM logical_id_counters WHERE scope_key = ?",
+  )
+  ignore(sql_bind_text(st, 1, scope_key))
+  let rc = sql_step(st)
+  let seq = if rc == 100 { sql_col_int64(st, 0) } else { 1L }
+  sql_finalize(st)
+  seq
+}
+
+///|
+/// D2: Persist `next_seq` for `scope_key` into `logical_id_counters` (`next_seq >= 1`).
+fn SqliteFactStore::set_logical_id_counter(
+  self : SqliteFactStore,
+  scope_key : String,
+  next_seq : Int64,
+) -> Unit raise StoreError {
+  if scope_key.is_empty() || next_seq < 1L {
+    raise Fact("set_logical_id_counter requires non-empty scope_key and next_seq >= 1")
+  }
+  self.begin_immediate()
+  {
+    errdefer self.rollback()
+    let st = self.prepare_checked(
+      "INSERT INTO logical_id_counters(scope_key, next_seq) VALUES (?, ?) ON CONFLICT(scope_key) DO UPDATE SET next_seq = excluded.next_seq",
+    )
+    ignore(sql_bind_text(st, 1, scope_key))
+    ignore(sql_bind_int64(st, 2, next_seq))
+    self.step_done(st)
+    self.commit()
+  }
+}
+
+///|
+/// D2: Atomically allocate and increment the logical ID sequence counter for `scope_key`.
+fn SqliteFactStore::allocate_logical_id_seq(
+  self : SqliteFactStore,
+  scope_key : String,
+) -> Int64 raise StoreError {
+  if scope_key.is_empty() {
+    raise Fact("allocate_logical_id_seq requires non-empty scope_key")
+  }
+  self.begin_immediate()
+  let mut allocated = 1L
+  {
+    errdefer self.rollback()
+    let st_sel = self.prepare_checked(
+      "SELECT next_seq FROM logical_id_counters WHERE scope_key = ?",
+    )
+    ignore(sql_bind_text(st_sel, 1, scope_key))
+    let rc = sql_step(st_sel)
+    if rc == 100 {
+      allocated = sql_col_int64(st_sel, 0)
+    }
+    sql_finalize(st_sel)
+
+    let st_up = self.prepare_checked(
+      "INSERT INTO logical_id_counters(scope_key, next_seq) VALUES (?, ?) ON CONFLICT(scope_key) DO UPDATE SET next_seq = excluded.next_seq",
+    )
+    ignore(sql_bind_text(st_up, 1, scope_key))
+    ignore(sql_bind_int64(st_up, 2, allocated + 1L))
+    self.step_done(st_up)
+    self.commit()
+  }
+  allocated
+}
+
+///|
+/// D2: Upsert an entry in `logical_id_entries`.
+fn SqliteFactStore::upsert_logical_id_entry(
+  self : SqliteFactStore,
+  entry : LogicalIdEntry,
+) -> Unit raise StoreError {
+  if entry.logical_id.is_empty() || entry.pkg.is_empty() || entry.symbol_key.is_empty() {
+    raise Fact("upsert_logical_id_entry requires non-empty logical_id, pkg, and symbol_key")
+  }
+  self.begin_immediate()
+  {
+    errdefer self.rollback()
+    let st = self.prepare_checked(
+      "INSERT INTO logical_id_entries(logical_id, package, kind, current_name, symbol_key, body_digest, interface_digest, updated_rev) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(logical_id) DO UPDATE SET package = excluded.package, kind = excluded.kind, current_name = excluded.current_name, symbol_key = excluded.symbol_key, body_digest = excluded.body_digest, interface_digest = excluded.interface_digest, updated_rev = excluded.updated_rev",
+    )
+    ignore(sql_bind_text(st, 1, entry.logical_id))
+    ignore(sql_bind_text(st, 2, entry.pkg))
+    ignore(sql_bind_text(st, 3, entry.kind))
+    ignore(sql_bind_text(st, 4, entry.current_name))
+    ignore(sql_bind_text(st, 5, entry.symbol_key))
+    ignore(sql_bind_opt_text(st, 6, entry.body_digest))
+    ignore(sql_bind_opt_text(st, 7, entry.interface_digest))
+    ignore(sql_bind_opt_text(st, 8, entry.updated_rev))
+    self.step_done(st)
+    self.commit()
+  }
+}
+
+///|
+/// D2: Fetch a single `logical_id_entries` row by `logical_id`.
+fn SqliteFactStore::get_logical_id_entry(
+  self : SqliteFactStore,
+  logical_id : String,
+) -> LogicalIdEntry? raise StoreError {
+  let st = self.prepare_checked(
+    "SELECT logical_id, package, kind, current_name, symbol_key, body_digest, interface_digest, updated_rev FROM logical_id_entries WHERE logical_id = ?",
+  )
+  ignore(sql_bind_text(st, 1, logical_id))
+  let rc = sql_step(st)
+  if rc != 100 {
+    sql_finalize(st)
+    return None
+  }
+  let entry : LogicalIdEntry = {
+    logical_id: sql_col_text(st, 0),
+    pkg: sql_col_text(st, 1),
+    kind: sql_col_text(st, 2),
+    current_name: sql_col_text(st, 3),
+    symbol_key: sql_col_text(st, 4),
+    body_digest: sql_col_text_opt(st, 5),
+    interface_digest: sql_col_text_opt(st, 6),
+    updated_rev: sql_col_text_opt(st, 7),
+  }
+  sql_finalize(st)
+  Some(entry)
+}
+
+///|
+/// D2: Look up a `logical_id_entries` row by `(package, symbol_key)` via `idx_logical_id_entries_pkg_sym`.
+fn SqliteFactStore::find_logical_id_by_symbol(
+  self : SqliteFactStore,
+  pkg : String,
+  symbol_key : String,
+) -> LogicalIdEntry? raise StoreError {
+  let st = self.prepare_checked(
+    "SELECT logical_id, package, kind, current_name, symbol_key, body_digest, interface_digest, updated_rev FROM logical_id_entries WHERE package = ? AND symbol_key = ? ORDER BY logical_id ASC LIMIT 1",
+  )
+  ignore(sql_bind_text(st, 1, pkg))
+  ignore(sql_bind_text(st, 2, symbol_key))
+  let rc = sql_step(st)
+  if rc != 100 {
+    sql_finalize(st)
+    return None
+  }
+  let entry : LogicalIdEntry = {
+    logical_id: sql_col_text(st, 0),
+    pkg: sql_col_text(st, 1),
+    kind: sql_col_text(st, 2),
+    current_name: sql_col_text(st, 3),
+    symbol_key: sql_col_text(st, 4),
+    body_digest: sql_col_text_opt(st, 5),
+    interface_digest: sql_col_text_opt(st, 6),
+    updated_rev: sql_col_text_opt(st, 7),
+  }
+  sql_finalize(st)
+  Some(entry)
+}
+
+///|
+/// D2: List `logical_id_entries`, optionally filtered by `pkg`.
+fn SqliteFactStore::list_logical_id_entries(
+  self : SqliteFactStore,
+  pkg? : String,
+) -> Array[LogicalIdEntry] raise StoreError {
+  let out : Array[LogicalIdEntry] = []
+  let st = match pkg {
+    Some(p) => {
+      let q = self.prepare_checked(
+        "SELECT logical_id, package, kind, current_name, symbol_key, body_digest, interface_digest, updated_rev FROM logical_id_entries WHERE package = ? ORDER BY logical_id ASC",
+      )
+      ignore(sql_bind_text(q, 1, p))
+      q
+    }
+    None =>
+      self.prepare_checked(
+        "SELECT logical_id, package, kind, current_name, symbol_key, body_digest, interface_digest, updated_rev FROM logical_id_entries ORDER BY logical_id ASC",
+      )
+  }
+  while sql_step(st) == 100 {
+    out.push({
+      logical_id: sql_col_text(st, 0),
+      pkg: sql_col_text(st, 1),
+      kind: sql_col_text(st, 2),
+      current_name: sql_col_text(st, 3),
+      symbol_key: sql_col_text(st, 4),
+      body_digest: sql_col_text_opt(st, 5),
+      interface_digest: sql_col_text_opt(st, 6),
+      updated_rev: sql_col_text_opt(st, 7),
+    })
+  }
+  sql_finalize(st)
+  out
+}
+
+///|
+/// D2: Record a landed `Rename` operation in `logical_id_renames` (idempotent on `(commit_rev, op_index)`).
+fn SqliteFactStore::record_logical_id_rename(
+  self : SqliteFactStore,
+  rename : LogicalIdRename,
+) -> Unit raise StoreError {
+  if rename.commit_rev.is_empty() ||
+    rename.logical_id.is_empty() ||
+    rename.old_name.is_empty() ||
+    rename.new_name.is_empty() {
+    raise Fact(
+      "record_logical_id_rename requires non-empty commit_rev, logical_id, old_name, new_name",
+    )
+  }
+  self.begin_immediate()
+  {
+    errdefer self.rollback()
+    let st = self.prepare_checked(
+      "INSERT INTO logical_id_renames(commit_rev, op_index, logical_id, package, old_name, new_name, created_at_unix_s) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(commit_rev, op_index) DO NOTHING",
+    )
+    ignore(sql_bind_text(st, 1, rename.commit_rev))
+    ignore(sql_bind_int64(st, 2, rename.op_index.to_int64()))
+    ignore(sql_bind_text(st, 3, rename.logical_id))
+    ignore(sql_bind_text(st, 4, rename.pkg))
+    ignore(sql_bind_text(st, 5, rename.old_name))
+    ignore(sql_bind_text(st, 6, rename.new_name))
+    ignore(sql_bind_int64(st, 7, rename.created_at_unix_s))
+    self.step_done(st)
+    self.commit()
+  }
+}
+
+///|
+/// D2: List landed rename records from `logical_id_renames`, optionally filtered by `logical_id`
+/// and/or `commit_rev`.
+fn SqliteFactStore::list_logical_id_renames(
+  self : SqliteFactStore,
+  logical_id? : String,
+  commit_rev? : String,
+) -> Array[LogicalIdRename] raise StoreError {
+  let out : Array[LogicalIdRename] = []
+  let st = match (logical_id, commit_rev) {
+    (Some(lid), Some(rev)) => {
+      let q = self.prepare_checked(
+        "SELECT commit_rev, op_index, logical_id, package, old_name, new_name, created_at_unix_s FROM logical_id_renames WHERE logical_id = ? AND commit_rev = ? ORDER BY commit_rev ASC, op_index ASC",
+      )
+      ignore(sql_bind_text(q, 1, lid))
+      ignore(sql_bind_text(q, 2, rev))
+      q
+    }
+    (Some(lid), None) => {
+      let q = self.prepare_checked(
+        "SELECT commit_rev, op_index, logical_id, package, old_name, new_name, created_at_unix_s FROM logical_id_renames WHERE logical_id = ? ORDER BY commit_rev ASC, op_index ASC",
+      )
+      ignore(sql_bind_text(q, 1, lid))
+      q
+    }
+    (None, Some(rev)) => {
+      let q = self.prepare_checked(
+        "SELECT commit_rev, op_index, logical_id, package, old_name, new_name, created_at_unix_s FROM logical_id_renames WHERE commit_rev = ? ORDER BY commit_rev ASC, op_index ASC",
+      )
+      ignore(sql_bind_text(q, 1, rev))
+      q
+    }
+    (None, None) =>
+      self.prepare_checked(
+        "SELECT commit_rev, op_index, logical_id, package, old_name, new_name, created_at_unix_s FROM logical_id_renames ORDER BY commit_rev ASC, op_index ASC",
+      )
+  }
+  while sql_step(st) == 100 {
+    out.push({
+      commit_rev: sql_col_text(st, 0),
+      op_index: sql_col_int64(st, 1).to_int(),
+      logical_id: sql_col_text(st, 2),
+      pkg: sql_col_text(st, 3),
+      old_name: sql_col_text(st, 4),
+      new_name: sql_col_text(st, 5),
+      created_at_unix_s: sql_col_int64(st, 6),
+    })
+  }
+  sql_finalize(st)
+  out
 }

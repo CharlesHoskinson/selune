@@ -1047,6 +1047,156 @@ fn test_sqlite_ddl(schemas_dir : String) -> Result[Int, String] {
     Err(e) => return fail(e)
   }
 
+  // 10. D1: op_log append-only insert + UPDATE/DELETE rejection
+  match expect_sqlite_ok(
+    db,
+    "INSERT INTO op_log(commit_rev, candidate_id, op_index, op_kind, op_json, created_at_unix_s) VALUES ('" +
+    rev1 + "', 'cand:1', 0, 'Rename', '{\"old\":\"foo\",\"new\":\"bar\"}', 1000);",
+    "insert op_log row",
+  ) {
+    Ok(_) => ()
+    Err(e) => return fail(e)
+  }
+  match expect_sqlite_constraint(
+    db,
+    "UPDATE op_log SET op_kind='Tampered' WHERE seq=1;",
+    "op_log UPDATE reject",
+  ) {
+    Ok(_) => ()
+    Err(e) => return fail(e)
+  }
+  match expect_sqlite_constraint(
+    db,
+    "DELETE FROM op_log WHERE seq=1;",
+    "op_log DELETE reject",
+  ) {
+    Ok(_) => passed = passed + 1
+    Err(e) => return fail(e)
+  }
+
+  // 11. D2: logical_id_counters / logical_id_entries / logical_id_renames
+  match expect_sqlite_ok(
+    db,
+    "INSERT INTO logical_id_counters(scope_key, next_seq) VALUES ('global', 1);",
+    "insert logical_id_counters",
+  ) {
+    Ok(_) => ()
+    Err(e) => return fail(e)
+  }
+  match expect_sqlite_constraint(
+    db,
+    "INSERT INTO logical_id_counters(scope_key, next_seq) VALUES ('bad', 0);",
+    "logical_id_counters next_seq >= 1 check",
+  ) {
+    Ok(_) => ()
+    Err(e) => return fail(e)
+  }
+  match expect_sqlite_ok(
+    db,
+    "INSERT INTO logical_id_entries(logical_id, package, kind, current_name, symbol_key, body_digest, interface_digest, updated_rev) VALUES ('def:auth/fn/bar#1', 'auth', 'fn', 'bar', 'fn:bar', 'body:sha256:" +
+    hex_a + "', 'if:sha256:" + hex_d + "', '" + rev1 + "');",
+    "insert logical_id_entries",
+  ) {
+    Ok(_) => ()
+    Err(e) => return fail(e)
+  }
+  match expect_sqlite_ok(
+    db,
+    "INSERT INTO logical_id_renames(commit_rev, op_index, logical_id, package, old_name, new_name, created_at_unix_s) VALUES ('" +
+    rev1 + "', 0, 'def:auth/fn/bar#1', 'auth', 'foo', 'bar', 1000);",
+    "insert logical_id_renames",
+  ) {
+    Ok(_) => passed = passed + 1
+    Err(e) => return fail(e)
+  }
+
+  // 12. D3: candidate_overlays nullable base_manifest_digest + plan/read_set + cancelled state + FK check
+  match expect_sqlite_ok(
+    db,
+    "INSERT INTO candidate_overlays(candidate_id, base_manifest_digest, base_revision, toolchain_digest, status, created_at_unix_s, expires_at_unix_s, plan_json, ops_json, read_set_json, candidate_json) VALUES ('cand:d3-1', NULL, '" +
+    rev1 + "', '" + tc1 + "', 'active', 1000, 2000, '{\"ops\":[]}', '[]', '[]', '{\"status\":\"proposed\"}');",
+    "insert candidate_overlays with NULL base_manifest_digest",
+  ) {
+    Ok(_) => ()
+    Err(e) => return fail(e)
+  }
+  match expect_sqlite_ok(
+    db,
+    "UPDATE candidate_overlays SET status='cancelled', cancelled_at_unix_s=1500, cancel_reason='user_abort' WHERE candidate_id='cand:d3-1';",
+    "cancel candidate_overlays row",
+  ) {
+    Ok(_) => ()
+    Err(e) => return fail(e)
+  }
+  match expect_sqlite_constraint(
+    db,
+    "INSERT INTO candidate_overlays(candidate_id, base_manifest_digest, base_revision, toolchain_digest, status, created_at_unix_s, expires_at_unix_s) VALUES ('cand:d3-bad-fk', 'man:sha256:" +
+    hex_a + "', '" + rev1 + "', '" + tc1 + "', 'active', 1000, 2000);",
+    "candidate_overlays non-null FK reject",
+  ) {
+    Ok(_) => passed = passed + 1
+    Err(e) => return fail(e)
+  }
+
+  // 13. D3: evidence_cache table + CHECK constraint
+  match expect_sqlite_ok(
+    db,
+    "INSERT INTO evidence_cache(cache_key, closure_digest, verdict, payload_json, updated_at_unix_s) VALUES ('sha256:" +
+    hex_3 + "', '" + cl_id + "', 'passed', '{\"ok\":true}', 1000);",
+    "insert evidence_cache row",
+  ) {
+    Ok(_) => ()
+    Err(e) => return fail(e)
+  }
+  match expect_sqlite_constraint(
+    db,
+    "INSERT INTO evidence_cache(cache_key, closure_digest, verdict, payload_json, updated_at_unix_s) VALUES ('sha256:" +
+    hex_a + "', '" + cl_id + "', 'passed', '{}', -1);",
+    "evidence_cache negative timestamp reject",
+  ) {
+    Ok(_) => passed = passed + 1
+    Err(e) => return fail(e)
+  }
+
+  // 14. D4: evidence_records HMAC columns + immutability preserved
+  let ev_id2 = "ev:sha256:" + hex_a
+  match expect_sqlite_ok(
+    db,
+    "INSERT INTO evidence_records(evidence_id, candidate_id, closure_digest, obligation, specification_digest, method, toolchain_digest, result, receipt_digest, cacheable, record_json, hmac_key_id, hmac_sha256_hex) VALUES ('" +
+    ev_id2 + "', 'cand:1', '" + cl_id + "', 'tests:hmac', '" + spec_id + "', 'moon-test', '" + tc1 + "', 'passed', '" + rcpt_id + "', 1, '{}', 'key-v1', '" + hex_e + "');",
+    "insert evidence_records with HMAC columns",
+  ) {
+    Ok(_) => passed = passed + 1
+    Err(e) => return fail(e)
+  }
+
+  // 15. D4: evidence_events append-only insert + UPDATE/DELETE rejection
+  match expect_sqlite_ok(
+    db,
+    "INSERT INTO evidence_events(candidate_id, revision, evidence_id, event_kind, payload_json, created_at_unix_s) VALUES ('cand:1', '" +
+    rev1 + "', '" + ev_id2 + "', 'landed', '{\"ok\":true}', 1000);",
+    "insert evidence_events row",
+  ) {
+    Ok(_) => ()
+    Err(e) => return fail(e)
+  }
+  match expect_sqlite_constraint(
+    db,
+    "UPDATE evidence_events SET event_kind='tampered' WHERE event_id=1;",
+    "evidence_events UPDATE reject",
+  ) {
+    Ok(_) => ()
+    Err(e) => return fail(e)
+  }
+  match expect_sqlite_constraint(
+    db,
+    "DELETE FROM evidence_events WHERE event_id=1;",
+    "evidence_events DELETE reject",
+  ) {
+    Ok(_) => passed = passed + 1
+    Err(e) => return fail(e)
+  }
+
   host_sqlite_close(db)
   Ok(passed)
 }
@@ -1162,6 +1312,142 @@ fn cmd_generate_ogs(args : Array[String]) -> Unit {
 }
 
 ///|
+///|
+fn test_scip_proto3_lint() -> Result[(Int, String), String] {
+  let mut passed = 0
+  let valid_pb = @agentic_schemas.build_sample_scip_protobuf()
+  match @agentic_schemas.lint_scip_protobuf(valid_pb) {
+    Ok(summary) => {
+      if summary.documents != 1 ||
+        summary.occurrences != 2 ||
+        summary.symbols != 1 ||
+        summary.definitions != 1 {
+        return Err("SCIP round-trip summary counts mismatch")
+      }
+      passed = passed + 1
+    }
+    Err(errs) => return Err("valid SCIP protobuf failed lint: " + errs.join("; "))
+  }
+
+  // Negative controls: malformed SCIP protobuf payloads must be rejected
+  // 1. Empty payload
+  match @agentic_schemas.lint_scip_protobuf(Bytes::from_array([])) {
+    Err(_) => passed = passed + 1
+    Ok(_) => return Err("empty SCIP protobuf should fail lint")
+  }
+  // 2. Truncated length-delimited frame
+  match @agentic_schemas.lint_scip_protobuf(Bytes::from_array([b'\x0a', b'\x20', b'\x01'])) {
+    Err(_) => passed = passed + 1
+    Ok(_) => return Err("truncated SCIP protobuf should fail lint")
+  }
+  // 3. Invalid wire type (wire_type = 6)
+  match @agentic_schemas.lint_scip_protobuf(Bytes::from_array([b'\x0e', b'\x00'])) {
+    Err(_) => passed = passed + 1
+    Ok(_) => return Err("invalid proto3 wire type should fail lint")
+  }
+  // 4. Document without Metadata
+  match @agentic_schemas.lint_scip_protobuf(Bytes::from_array([b'\x12', b'\x02', b'\x0a', b'\x00'])) {
+    Err(_) => passed = passed + 1
+    Ok(_) => return Err("SCIP payload without Metadata should fail lint")
+  }
+  // 5. Symbol grammar negative control
+  if !@agentic_schemas.is_valid_scip_symbol("bad-symbol") {
+    passed = passed + 1
+  } else {
+    return Err("invalid SCIP symbol grammar should be rejected")
+  }
+
+  // Optional official `scip lint` CLI hook when installed on PATH
+  let scip_cli_status = if host_is_native() {
+    let tmp_path = "/tmp/selune-validate-all-scip.scip"
+    let write_ok = try {
+      @fs.write_bytes_to_file(tmp_path, valid_pb)
+      true
+    } catch {
+      _ => false
+    }
+    if !write_ok {
+      return Err("failed to write temporary SCIP protobuf file for scip lint check")
+    }
+    let (rc, out) = host_run_scip_lint(tmp_path)
+    (@fs.remove_file(tmp_path) catch { _ => () })
+    if rc == 0 {
+      passed = passed + 1
+      "passed"
+    } else if rc == -2 {
+      "absent"
+    } else {
+      return Err("official `scip lint` failed (exit " + rc.to_string() + "): " + out)
+    }
+  } else {
+    "non-native"
+  }
+  Ok((passed, scip_cli_status))
+}
+
+///|
+fn cmd_validate_scip(args : Array[String]) -> Unit {
+  if args.length() < 3 {
+    println("usage: validate-scip <file.scip>")
+    @env.exit(2)
+  }
+  let file_path = args[2]
+  let raw = @fs.read_file_to_bytes(file_path) catch {
+    _ => {
+      println("error: cannot read SCIP binary '" + file_path + "'")
+      @env.exit(2)
+      Bytes::from_array([])
+    }
+  }
+  let summary = match @agentic_schemas.lint_scip_protobuf(raw) {
+    Ok(s) => s
+    Err(errs) => {
+      println(
+        "INVALID SCIP: '" +
+        file_path +
+        "' (" +
+        errs.length().to_string() +
+        " error(s)):",
+      )
+      for e in errs {
+        println("  - " + e)
+      }
+      @env.exit(1)
+      return
+    }
+  }
+  let cli_note = if host_is_native() {
+    let (rc, out) = host_run_scip_lint(file_path)
+    if rc == 0 {
+      "scip_cli=passed"
+    } else if rc == -2 {
+      "scip_cli=absent"
+    } else {
+      println("INVALID SCIP (official `scip lint` exit " + rc.to_string() + "): " + out)
+      @env.exit(1)
+      "scip_cli=failed"
+    }
+  } else {
+    "scip_cli=non-native"
+  }
+  println(
+    "OK: " +
+    file_path +
+    " valid Proto3 SCIP (tool=" +
+    summary.tool_name +
+    ", docs=" +
+    summary.documents.to_string() +
+    ", occs=" +
+    summary.occurrences.to_string() +
+    ", symbols=" +
+    summary.symbols.to_string() +
+    ", " +
+    cli_note +
+    ")",
+  )
+}
+
+///|
 fn cmd_validate_all(args : Array[String]) -> Unit {
   let mut schemas_dir = find_default_schemas_dir()
   let mut i = 2
@@ -1206,6 +1492,14 @@ fn cmd_validate_all(args : Array[String]) -> Unit {
       0
     }
   }
+  let (scip_pass, scip_cli_status) = match test_scip_proto3_lint() {
+    Ok(res) => res
+    Err(e) => {
+      println("FAIL [scip_proto3]: " + e)
+      @env.exit(1)
+      (0, "failed")
+    }
+  }
 
   println(
     "ALL SCHEMA & DDL CHECKS PASSED: json_schemas=" +
@@ -1213,7 +1507,11 @@ fn cmd_validate_all(args : Array[String]) -> Unit {
     ", ogs_1_1_0=" +
     o_pass.to_string() +
     ", sqlite_ddl=" +
-    d_pass.to_string(),
+    d_pass.to_string() +
+    ", scip_proto3=" +
+    scip_pass.to_string() +
+    ", scip_cli=" +
+    scip_cli_status,
   )
 }
 
@@ -1388,12 +1686,13 @@ fn cmd_validate_ogs(args : Array[String]) -> Unit {
 
 ///|
 fn print_usage() -> Unit {
-  println("agentic-schemas — Pure MoonBit 1.0 RC1 Schema, OGS 1.1.0 & SQLite DDL CLI")
+  println("agentic-schemas — Pure MoonBit 1.0 RC1 Schema, OGS 1.1.0, SQLite DDL & SCIP CLI")
   println("Usage:")
   println("  generate-ogs [--source <path>] [--output <path>] [--format yaml|json]")
   println("  validate-all [--schemas-dir <path>]")
   println("  validate-json <file> --schema <schema-file>")
   println("  validate-ogs <file> [--ogs-schema <path>]")
+  println("  validate-scip <file.scip>")
 }
 
 ///|
@@ -1408,6 +1707,7 @@ fn main {
     "validate-all" => cmd_validate_all(args)
     "validate-json" => cmd_validate_json(args)
     "validate-ogs" => cmd_validate_ogs(args)
+    "validate-scip" => cmd_validate_scip(args)
     "--help" | "-h" | "help" => print_usage()
     other => {
       println("error: unknown subcommand '" + other + "'")

@@ -21,17 +21,27 @@ pub const MCP_TOOLS_LIST_TTL_MS : Int32 = 300000
 
 pub fn authorize_principal(McpPrincipal, String, String, String?, Bool) -> Result[McpRole, String]
 
+pub fn default_stdio_role() -> McpRole
+
 pub fn derive_mcp_task_handle(String, String, String) -> String
 
 pub fn find_tool(String) -> McpToolSpec?
 
 pub fn is_catalog_sorted() -> Bool
 
+pub fn is_supported_protocol_version(String) -> Bool
+
+pub fn parse_role(String) -> McpRole?
+
 pub fn required_role_for_method(String, String?, Bool) -> McpRole
 
 pub fn required_role_for_tool(String, Bool) -> McpRole
 
+pub fn resolve_repo_grant(McpPrincipal, String) -> McpRepoGrant?
+
 pub fn role_for_repo(McpPrincipal, String) -> McpRole?
+
+pub fn role_to_string(McpRole) -> String
 
 pub fn server_discover_json() -> String
 

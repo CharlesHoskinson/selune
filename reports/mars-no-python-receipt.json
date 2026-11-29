@@ -1,0 +1,26 @@
+{
+  "schema": "selune-mars-no-python-receipt/1",
+  "recorded_at_utc": "2026-11-29T08:04:26.610Z",
+  "host": "muninn (linux-aarch64)",
+  "python_on_path": false,
+  "commands": [
+    "env -i HOME=$HOME PATH=$NOPATH ./bin/selune mars self-test",
+    "env -i HOME=$HOME PATH=$NOPATH ./bin/selune mars verify-checklist"
+  ],
+  "verdict": "passed",
+  "self_test_pass_lines": 12,
+  "checklist_steps_passed": 10,
+  "checklist_steps_total": 10,
+  "checklist_steps": [
+    "[1/10] Validate DrWatt identities and strict EARS",
+    "[2/10] Explore the model, witness and mutants",
+    "[3/10] Resolve the graph and cover every source statement",
+    "[4/10] Audit the inductive model proofs",
+    "[5/10] Edit one source statement",
+    "[6/10] Remove a premise and weaken its drop certificate",
+    "[7/10] Substitute a closed conclusion",
+    "[8/10] Weaken a WHERE premise",
+    "[9/10] Audit a partial module with typed obligations",
+    "[10/10] Run from a renamed project with no Python glue"
+  ]
+}

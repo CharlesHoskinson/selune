@@ -23,6 +23,11 @@ fn is_adapter_json_filename(name : String) -> Bool {
 }
 
 ///|
+fn is_agent_adapter_json_filename(name : String) -> Bool {
+  name == "adapter.json"
+}
+
+///|
 fn has_flag(args : Array[String], flag : String) -> Bool {
   for i = 0; i < args.length(); i = i + 1 {
     if args[i] == flag {
@@ -44,9 +49,9 @@ fn positional_args(args : Array[String], start_idx : Int) -> Array[String] {
 }
 
 ///|
-/// Collect all `*.adapter.json` files inside `dir` (and standard subdirs
-/// `language-adapters/` and `library-adapters/` when `dir` is a plugins root),
-/// returned in deterministic lexicographical order.
+/// Collect all `*.adapter.json` and agent `adapter.json` manifests inside `dir`
+/// (including `language-adapters/`, `library-adapters/`, and `<agent>/adapter.json`
+/// subdirectories), returned in deterministic lexicographical order.
 fn collect_adapter_files(dir : String) -> Result[Array[String], String] {
   let is_d = @fs.is_dir(dir) catch {
     _ => return Err("error: directory not found or unreadable: " + dir)
@@ -62,7 +67,7 @@ fn collect_adapter_files(dir : String) -> Result[Array[String], String] {
   for i = 0; i < entries.length(); i = i + 1 {
     let name = entries[i]
     let full = join_path(dir, name)
-    if is_adapter_json_filename(name) {
+    if is_adapter_json_filename(name) || is_agent_adapter_json_filename(name) {
       files.push(full)
     } else if name == "language-adapters" || name == "library-adapters" {
       let sub_is_dir = @fs.is_dir(full) catch { _ => false }
@@ -72,6 +77,15 @@ fn collect_adapter_files(dir : String) -> Result[Array[String], String] {
           if is_adapter_json_filename(sub_entries[j]) {
             files.push(join_path(full, sub_entries[j]))
           }
+        }
+      }
+    } else {
+      let sub_is_dir = @fs.is_dir(full) catch { _ => false }
+      if sub_is_dir {
+        let agent_manifest = join_path(full, "adapter.json")
+        let is_f = @fs.is_file(agent_manifest) catch { _ => false }
+        if is_f {
+          files.push(agent_manifest)
         }
       }
     }
@@ -208,7 +222,11 @@ fn cmd_validate_dir(dir : String, json_mode : Bool) -> Int {
     }
   }
   if reports.is_empty() {
-    println("error: no *.adapter.json manifests found in '" + dir + "'")
+    println(
+      "error: no *.adapter.json or */adapter.json manifests found in '" +
+      dir +
+      "'",
+    )
     return 1
   }
   let passed = reports.length() - failures
@@ -312,6 +330,27 @@ fn cmd_list(plugins_dir : String, json_mode : Bool) -> Int {
         " | gate=false | filter=true",
       )
     }
+    let ags = reg.agents.copy()
+    ags.sort_by(fn(a, b) {
+      @src.lexical_compare_str(a.adapter_id, b.adapter_id)
+    })
+    println("Agent Adapters (" + ags.length().to_string() + "):")
+    for i = 0; i < ags.length(); i = i + 1 {
+      let g = ags[i]
+      println(
+        "  - " +
+        g.adapter_id +
+        " | cli=" +
+        g.cli +
+        " | vendor=" +
+        g.vendor +
+        " | mcp=" +
+        g.mcp_server_name +
+        " (" +
+        g.mcp_mode +
+        ")",
+      )
+    }
   }
   0
 }
@@ -406,6 +445,7 @@ fn print_usage() -> Unit {
   println("  adapter validate-dir <dir> [--json]")
   println("  adapter list <plugins-dir> [--json]")
   println("  adapter resolve-ext <plugins-dir> <.ext> [--json]")
+  println("  adapter run-checks <manifest.json> --repo <dir> [--timeout-s N] [--no-bwrap] [--json]")
   println("  adapter check-json <file>")
 }
 
@@ -447,6 +487,7 @@ fn main {
       } else {
         cmd_resolve_ext(pos[0], pos[1], json_mode)
       }
+    "run-checks" => cmd_run_checks(args, json_mode)
     "check-json" =>
       if pos.length() < 1 {
         println("error: check-json requires <file>")

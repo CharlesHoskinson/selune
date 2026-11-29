@@ -60,7 +60,8 @@ enum {
     MBCRYPTO_DETAIL_SLOT_RETIRING    = 7U,
     MBCRYPTO_DETAIL_SLOT_FREE        = 8U,
     MBCRYPTO_DETAIL_LEN_LIMIT        = 9U,
-    MBCRYPTO_DETAIL_TRAP_CAUGHT      = 10U
+    MBCRYPTO_DETAIL_TRAP_CAUGHT      = 10U,
+    MBCRYPTO_DETAIL_SLOT_EXHAUSTED   = 11U
 };
 
 /* Core ABI v1 functions (exact signatures from Architecture Sec 16) */
@@ -86,6 +87,8 @@ uint64_t mbcrypto_mbt_key_free(mbcrypto_handle_t h);
 typedef void (*mbcrypto_hook_fn)(void *ctx);
 void mbcrypto_test_set_in_flight_hook(mbcrypto_hook_fn fn, void *ctx);
 int mbcrypto_test_slot_is_zeroed(mbcrypto_handle_t h);
+int mbcrypto_test_slot_is_exhausted(mbcrypto_handle_t h);
+mbcrypto_handle_t mbcrypto_test_set_slot_generation(mbcrypto_handle_t h, uint32_t gen);
 mbcrypto_status_t mbcrypto_test_trigger_panic_containment(void);
 #endif
 

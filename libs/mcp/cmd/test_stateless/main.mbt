@@ -224,7 +224,7 @@ fn path_parent(p : String) -> String? {
 
 ///|
 fn is_platform_root(dir : String) -> Bool {
-  path_exists(dir + "/libs/mcp/bin/agentic-mcp.mjs") &&
+  path_exists(dir + "/libs/mcp/moon.mod") &&
   path_exists(dir + "/beta-app/ledgerflow")
 }
 
@@ -282,8 +282,47 @@ fn locate_platform_root() -> String raise TestFail {
     None => ()
   }
   raise TestFail(
-    "Unable to locate platform root containing libs/mcp/bin/agentic-mcp.mjs and beta-app/ledgerflow",
+    "Unable to locate platform root containing libs/mcp/moon.mod and beta-app/ledgerflow",
   )
+}
+
+///|
+fn locate_mcp_server_bin(platform_root : String) -> String raise TestFail {
+  match @env.get_env_vars().get("MCP_SERVER_BIN") {
+    Some(p) => if path_exists(p) { return unwrap_res(realpath_of(p)) }
+    None => ()
+  }
+  let candidates = [
+    platform_root +
+    "/libs/mcp/_build/native/release/build/hoskinson/agentic_mcp/cmd/server/server.exe",
+    platform_root + "/libs/mcp/_build/native/release/build/cmd/server/server.exe",
+    platform_root +
+    "/libs/mcp/_build/native/debug/build/hoskinson/agentic_mcp/cmd/server/server.exe",
+    platform_root + "/libs/mcp/_build/native/debug/build/cmd/server/server.exe",
+  ]
+  for cand in candidates {
+    if path_exists(cand) {
+      return unwrap_res(realpath_of(cand))
+    }
+  }
+  let build_res = unwrap_res(
+    exec_stdio(
+      ["moon", "build", "--target", "native", "--release", "--deny-warn", "cmd/server"],
+      cwd=platform_root + "/libs/mcp",
+      timeout_ms=120000L,
+    ),
+  )
+  if build_res.timed_out || build_res.exit_code != 0 {
+    raise TestFail(
+      "Failed to build native MoonBit MCP server: \{build_res.stderr}",
+    )
+  }
+  for cand in candidates {
+    if path_exists(cand) {
+      return unwrap_res(realpath_of(cand))
+    }
+  }
+  raise TestFail("Native MoonBit MCP server binary not found after build")
 }
 
 ///|
@@ -408,6 +447,7 @@ fn http_rpc(
   origin_hdr? : String? = None,
   auth_token? : String? = Some(TEST_TOKEN),
   accept_hdr? : String? = Some("application/json"),
+  extra_headers? : Array[(String, String)] = [],
   raw_bytes? : Bytes? = None,
 ) -> (Int, Map[String, String], Json) raise TestFail {
   let body_bytes = match raw_bytes {
@@ -464,6 +504,9 @@ fn http_rpc(
   match accept_hdr {
     Some(v) => headers.push(("Accept", v))
     None => ()
+  }
+  for eh in extra_headers {
+    headers.push(eh)
   }
   let resp = unwrap_res(
     http_request(port, "POST", "/mcp", headers, body_bytes, timeout_ms=45000L),
@@ -529,16 +572,101 @@ fn test_stdio(
       ]),
     ),
   ])
+  // Gap L7: Default unconfigured stdio MCP allows read-only tools (`agentic_find`, `agentic_wiki_sim_show`)
+  // and DENIES mutating tools (`agentic_propose`, `agentic_commit`) with -32020!
+  let req4 = j_obj([
+    ("jsonrpc", j_str("2.0")),
+    ("id", j_int(4)),
+    ("method", j_str("tools/call")),
+    (
+      "params",
+      j_obj([
+        ("name", j_str("agentic_find")),
+        ("arguments", j_obj([("repo", j_str(repo)), ("name", j_str("normalize"))])),
+      ]),
+    ),
+  ])
+  let req5 = j_obj([
+    ("jsonrpc", j_str("2.0")),
+    ("id", j_int(5)),
+    ("method", j_str("tools/call")),
+    (
+      "params",
+      j_obj([
+        ("name", j_str("agentic_wiki_sim_show")),
+        ("arguments", j_obj([("repo", j_str(repo))])),
+      ]),
+    ),
+  ])
+  let req6 = j_obj([
+    ("jsonrpc", j_str("2.0")),
+    ("id", j_int(6)),
+    ("method", j_str("tools/call")),
+    (
+      "params",
+      j_obj([
+        ("name", j_str("agentic_propose")),
+        (
+          "arguments",
+          j_obj([
+            ("repo", j_str(repo)),
+            (
+              "plan",
+              j_obj([
+                (
+                  "operations",
+                  j_arr([
+                    j_obj([
+                      ("op", j_str("Rename")),
+                      ("symbol", j_str("packages/auth.normalize_subject")),
+                      ("new_name", j_str("should_be_denied")),
+                    ]),
+                  ]),
+                ),
+                ("read_set", j_arr([])),
+              ]),
+            ),
+          ]),
+        ),
+      ]),
+    ),
+  ])
+  let req7 = j_obj([
+    ("jsonrpc", j_str("2.0")),
+    ("id", j_int(7)),
+    ("method", j_str("tools/call")),
+    (
+      "params",
+      j_obj([
+        ("name", j_str("agentic_commit")),
+        (
+          "arguments",
+          j_obj([
+            ("repo", j_str(repo)),
+            ("candidate", j_str("cand:sha256:0000000000000000")),
+          ]),
+        ),
+      ]),
+    ),
+  ])
   let stdin_payload = req1.stringify() +
     "\n" +
     req2.stringify() +
     "\n" +
     req3.stringify() +
+    "\n" +
+    req4.stringify() +
+    "\n" +
+    req5.stringify() +
+    "\n" +
+    req6.stringify() +
+    "\n" +
+    req7.stringify() +
     "\n"
   let res = unwrap_res(
     exec_stdio(
       [
-        "node", mcp_bin, "--transport", "stdio", "--repo", repo, "--allow-repo",
+        mcp_bin, "--transport", "stdio", "--repo", repo, "--allow-repo",
         repo,
       ],
       stdin_text=stdin_payload,
@@ -553,12 +681,16 @@ fn test_stdio(
   let raw_lines = split_non_empty_lines(res.stdout)
   check(
     counters,
-    raw_lines.length() == 3,
-    "Expected 3 stdio JSON-RPC response lines, got \{raw_lines.length()}: \{res.stdout}",
+    raw_lines.length() == 7,
+    "Expected 7 stdio JSON-RPC response lines, got \{raw_lines.length()}: \{res.stdout}",
   )
   let l0 = parse_json_or_fail(raw_lines[0], "stdio[0]")
   let l1 = parse_json_or_fail(raw_lines[1], "stdio[1]")
   let l2 = parse_json_or_fail(raw_lines[2], "stdio[2]")
+  let l3 = parse_json_or_fail(raw_lines[3], "stdio[3]")
+  let l4 = parse_json_or_fail(raw_lines[4], "stdio[4]")
+  let l5 = parse_json_or_fail(raw_lines[5], "stdio[5]")
+  let l6 = parse_json_or_fail(raw_lines[6], "stdio[6]")
 
   let r0 = j_req_obj(l0, "result", "stdio[0]")
   check(
@@ -580,15 +712,18 @@ fn test_stdio(
   }
   check(
     counters,
-    tool_names.length() == 20,
-    "Expected 20 tools, got \{tool_names.length()}",
+    tool_names.length() == 21,
+    "Expected 21 tools, got \{tool_names.length()}",
   )
   check(
     counters,
     is_sorted_strings(tool_names),
     "SEP-2549 tools/list must be lexicographically sorted",
   )
-  for wt in ["agentic_wiki_index", "agentic_wiki_lint", "agentic_wiki_query"] {
+  for wt in [
+    "agentic_wiki_index", "agentic_wiki_lint", "agentic_wiki_query",
+    "agentic_wiki_sim_show",
+  ] {
     check(
       counters,
       str_array_contains(tool_names, wt),
@@ -614,9 +749,155 @@ fn test_stdio(
     tc_dig.has_prefix("tc:sha256:"),
     "Expected toolchain_digest starting with tc:sha256:, got \{tc_dig}",
   )
+  let r3 = j_req_obj(l3, "result", "stdio[3]")
+  let sc3 = j_req_obj(r3, "structuredContent", "stdio[3]")
+  check(
+    counters,
+    j_req_bool(r3, "isError", "stdio[3]") == true &&
+    j_req_str(sc3, "error", "stdio[3]") == "fact_store_unindexed_read_only" &&
+    j_req_str(j_req_obj(r3, "_meta", "stdio[3]"), "role", "stdio[3]") == "read_only" &&
+    !path_exists(repo + "/.agentic"),
+    "P1 #4: Expected default read_only stdio agentic_find on unindexed repo to return fact_store_unindexed_read_only with zero .agentic mutation: \{l3.stringify()}",
+  )
+  let r4 = j_req_obj(l4, "result", "stdio[4]")
+  check(
+    counters,
+    j_req_bool(r4, "isError", "stdio[4]") == false &&
+    j_req_str(j_req_obj(r4, "_meta", "stdio[4]"), "role", "stdio[4]") == "read_only",
+    "Expected default stdio agentic_wiki_sim_show to succeed under read_only role: \{l4.stringify()}",
+  )
+  check(
+    counters,
+    j_err_code(l5, "stdio[5]-deny-propose") == -32020,
+    "Gap L7: Expected default stdio agentic_propose denied with -32020, got \{l5.stringify()}",
+  )
+  check(
+    counters,
+    j_err_code(l6, "stdio[6]-deny-commit") == -32020,
+    "Gap L7: Expected default stdio agentic_commit denied with -32020, got \{l6.stringify()}",
+  )
   counters.groups_passed = counters.groups_passed + 1
   println(
-    "[PASS] MCP stdio stateless round-trip (discover + 20 sorted tools + tools/call)",
+    "[PASS] MCP stdio stateless round-trip + Gap L7/P1 #4 read_only no-mutation enforcement (discover + 21 sorted tools + unindexed RO no-publish + write -32020 deny)",
+  )
+}
+
+///|
+fn test_read_only_no_landing_recovery_or_mutation(
+  counters : SuiteCounters,
+  platform_root : String,
+  mcp_bin : String,
+  run_dir : String,
+) -> Unit raise TestFail {
+  let ro_repo_raw = run_dir + "/mcp_p1_4_ro_guard"
+  let ledgerflow_src = platform_root + "/beta-app/ledgerflow"
+  unwrap_res(
+    copytree(ledgerflow_src, ro_repo_raw, [
+      ".git", ".agentic", "_build", ".mooncakes",
+    ]),
+  )
+  run_git(ro_repo_raw, ["init", "-b", "master"])
+  run_git(ro_repo_raw, ["add", "."])
+  run_git(ro_repo_raw, [
+    "-c", "user.name=Selune Test", "-c",
+    "user.email=selune-test@example.invalid", "commit", "-m", "p1-4 baseline",
+  ])
+  let ro_repo = unwrap_res(realpath_of(ro_repo_raw))
+  let head_res = unwrap_res(
+    exec_stdio(
+      ["git", "-C", ro_repo, "rev-parse", "HEAD"],
+      env=["GIT_NO_LAZY_FETCH=1"],
+      timeout_ms=10000L,
+    ),
+  )
+  let head_sha = trim_ascii(head_res.stdout)
+
+  // Stage an unrecovered landing journal (`was_clean: true`, `phase: ref_updated`) + dirty tracked file
+  unwrap_res(mkdir_p(ro_repo + "/.agentic/journal", mode=0o755))
+  let jpath = ro_repo + "/.agentic/journal/land_ro_guard.json"
+  let jdoc = j_obj([
+    ("schema", j_str("moonbit-landing-journal/1")),
+    ("landing_id", j_str("land:sha256:fedcba9876543210")),
+    ("candidate_id", j_str("cand:mcp-ro-guard")),
+    ("kind", j_str("commit")),
+    ("branch_ref", j_str("refs/heads/master")),
+    ("expected_parent_sha", j_str(head_sha)),
+    ("previous_head", j_str("rev:" + head_sha)),
+    ("intended_tree", j_str("")),
+    ("intended_commit_sha", j_str(head_sha)),
+    ("intended_revision", j_str("rev:" + head_sha)),
+    ("closure_digest", j_str("cl:sha256:0000000000000000000000000000000000000000000000000000000000000000")),
+    ("worktree", j_str(ro_repo)),
+    ("evidence_ids", j_arr([])),
+    ("operations", j_arr([])),
+    ("was_clean", j_bool(true)),
+    ("working_tree_synced", j_bool(false)),
+    ("phase", j_str("ref_updated")),
+  ])
+  write_text_file(jpath, jdoc.stringify(indent=2))
+
+  let dirty_path = ro_repo + "/packages/auth/auth.mbt"
+  let orig_content = read_text_file_lossy(dirty_path)
+  write_text_file(dirty_path, orig_content + "\n// MCP_RO_DIRTY_MARKER\n")
+
+  let req_find = j_obj([
+    ("jsonrpc", j_str("2.0")),
+    ("id", j_int(1)),
+    ("method", j_str("tools/call")),
+    (
+      "params",
+      j_obj([
+        ("name", j_str("agentic_find")),
+        ("arguments", j_obj([("repo", j_str(ro_repo)), ("name", j_str("verify"))])),
+      ]),
+    ),
+  ])
+  let proc = unwrap_res(
+    exec_stdio(
+      [mcp_bin, "--transport", "stdio", "--repo", ro_repo, "--allow-repo", ro_repo],
+      stdin_text=req_find.stringify() + "\n",
+      timeout_ms=30000L,
+    ),
+  )
+  check(
+    counters,
+    proc.exit_code == 0,
+    "P1 #4 stdio process failed: \{proc.stderr}",
+  )
+  let lines = split_non_empty_lines(proc.stdout)
+  check(counters, lines.length() == 1, "Expected 1 stdio response line")
+  let resp = parse_json_or_fail(lines[0], "p1-4-ro-find")
+  let r_obj = j_req_obj(resp, "result", "p1-4-ro-find")
+  let sc = j_req_obj(r_obj, "structuredContent", "p1-4-ro-find")
+  check(
+    counters,
+    j_req_bool(r_obj, "isError", "p1-4-ro-find") == true &&
+    j_req_str(sc, "error", "p1-4-ro-find") == "fact_store_unindexed_read_only" &&
+    j_req_str(j_req_obj(r_obj, "_meta", "p1-4-ro-find"), "role", "p1-4-ro-find") ==
+    "read_only",
+    "Expected read_only agentic_find to fail closed with fact_store_unindexed_read_only, got \{resp.stringify()}",
+  )
+  // Verify ZERO landing recovery and ZERO worktree/SQLite mutation!
+  check(
+    counters,
+    read_text_file_lossy(dirty_path).contains("MCP_RO_DIRTY_MARKER"),
+    "P1 #4 violation: read_only agentic_find reset dirty worktree via landing recovery!",
+  )
+  check(
+    counters,
+    read_text_file_lossy(jpath).contains("\"ref_updated\""),
+    "P1 #4 violation: read_only agentic_find mutated pending landing journal!",
+  )
+  check(
+    counters,
+    !path_exists(ro_repo + "/.agentic/fact_store/index.sqlite") &&
+    !path_exists(ro_repo + "/.agentic/telemetry/traces.jsonl"),
+    "P1 #4 violation: read_only agentic_find created SQLite or telemetry files on cache miss!",
+  )
+  let _ = rmtree(ro_repo)
+  counters.groups_passed = counters.groups_passed + 1
+  println(
+    "[PASS] P1 #4: MCP read_only agentic_find never runs landing recovery and never mutates .agentic/ or Git worktree on cache miss",
   )
 }
 
@@ -630,7 +911,7 @@ fn test_non_loopback_requires_auth(
   let proc = unwrap_res(
     exec_stdio(
       [
-        "node", mcp_bin, "--transport", "http", "--host", "0.0.0.0", "--port",
+        mcp_bin, "--transport", "http", "--host", "0.0.0.0", "--port",
         "0", "--repo", repo,
       ],
       env=clean_env,
@@ -660,7 +941,7 @@ fn test_non_loopback_requires_auth(
   let proc_bad = unwrap_res(
     exec_stdio(
       [
-        "node", mcp_bin, "--transport", "http", "--host", "127.0.0.1", "--port",
+        mcp_bin, "--transport", "http", "--host", "127.0.0.1", "--port",
         "0", "--repo", repo, "--auth-policy", bad_policy,
       ],
       env=clean_env,
@@ -690,6 +971,7 @@ fn make_oversized_payload() -> Bytes {
 ///|
 fn run_http_multi_replica_body(
   counters : SuiteCounters,
+  platform_root : String,
   port_a : Int,
   port_b : Int,
   pid_a : Int,
@@ -711,6 +993,39 @@ fn run_http_multi_replica_body(
     counters,
     st_org == 403 && j_err_code(err_org, "origin-403") == -32020,
     "Expected 403/-32020 for disallowed Origin, got \{st_org}: \{err_org.stringify()}",
+  )
+
+  let (st_org_null, _, err_org_null) = http_rpc(
+    port_a,
+    "server/discover",
+    origin_hdr=Some("null"),
+  )
+  check(
+    counters,
+    st_org_null == 403 && j_err_code(err_org_null, "origin-null-403") == -32020,
+    "Expected 403/-32020 for Origin: null, got \{st_org_null}: \{err_org_null.stringify()}",
+  )
+
+  let (st_sfs, _, err_sfs) = http_rpc(
+    port_a,
+    "server/discover",
+    extra_headers=[("Sec-Fetch-Site", "cross-site")],
+  )
+  check(
+    counters,
+    st_sfs == 403 && j_err_code(err_sfs, "sec-fetch-site-403") == -32020,
+    "Expected 403/-32020 for cross-site Sec-Fetch-Site missing Origin, got \{st_sfs}: \{err_sfs.stringify()}",
+  )
+
+  let (st_ref, _, err_ref) = http_rpc(
+    port_a,
+    "server/discover",
+    extra_headers=[("Referer", "https://evil.example/page")],
+  )
+  check(
+    counters,
+    st_ref == 403 && j_err_code(err_ref, "referer-403") == -32020,
+    "Expected 403/-32020 for disallowed Referer missing Origin, got \{st_ref}: \{err_ref.stringify()}",
   )
 
   let (st_org_ok, _, _) = http_rpc(
@@ -869,8 +1184,8 @@ fn run_http_multi_replica_body(
   }
   check(
     counters,
-    names_a.length() == 20 && is_sorted_strings(names_a),
-    "HTTP tools/list must contain 20 lexicographically sorted tools",
+    names_a.length() == 21 && is_sorted_strings(names_a),
+    "HTTP tools/list must contain 21 lexicographically sorted tools",
   )
   let cc_a = match hdrs_la.get("cache-control") {
     Some(v) => v
@@ -1102,7 +1417,7 @@ fn run_http_multi_replica_body(
     "[PASS] Read-only scratch fallback + cross-replica MCP Tasks (validate on A -> tasks/get on B) + Draft 2020-12 evidence valid",
   )
 
-  // 5. Cancel via tasks/update on A -> commit on B rejected (Invariant 5)
+  // 5. Cancel via tasks/update on A -> delegates to `agentic cancel` (SQLite) -> commit on B rejected (Invariant 5, Gap 73)
   let (st_cu, _, cu) = http_rpc(
     port_a,
     "tasks/update",
@@ -1115,10 +1430,19 @@ fn run_http_multi_replica_body(
     ),
   )
   let cu_res = j_req_obj(cu, "result", "tasks/update-a")
+  let cu_meta = j_req_obj(cu_res, "_meta", "tasks/update-a")
   check(
     counters,
-    st_cu == 200 && j_req_str(cu_res, "status", "tasks/update-a") == "cancelled",
-    "Expected cancelled status on tasks/update, got \{cu.stringify()}",
+    st_cu == 200 &&
+    j_req_str(cu_res, "status", "tasks/update-a") == "cancelled" &&
+    j_req_str(cu_meta, "cancelTransport", "tasks/update-a") == "agentic_cli_sqlite_v1",
+    "Expected cancelled status + agentic_cli_sqlite_v1 on tasks/update, got \{cu.stringify()}",
+  )
+  check(
+    counters,
+    path_exists(repo + "/.agentic/fact_store/index.sqlite") &&
+    !path_exists(repo + "/.agentic/candidates"),
+    "Expected SQLite primary store index.sqlite and zero legacy .agentic/candidates dir",
   )
 
   let (_, _, com_b) = http_rpc(
@@ -1192,12 +1516,54 @@ fn run_http_multi_replica_body(
     "Expected 403/-32020 for wiki_dir path traversal, got \{st_wtrav}",
   )
 
+  // agentic_wiki_sim_show: fail-open on missing wiki & path-traversal 403/-32020 (S17)
+  let (st_smiss, _, smiss) = http_rpc(
+    port_a,
+    "tools/call",
+    params=Some(
+      j_obj([
+        ("name", j_str("agentic_wiki_sim_show")),
+        ("arguments", j_obj([("repo", j_str(repo))])),
+      ]),
+    ),
+  )
+  let smiss_sc = j_req_obj(
+    j_req_obj(smiss, "result", "sim-show-miss"),
+    "structuredContent",
+    "sim-show-miss",
+  )
+  check(
+    counters,
+    st_smiss == 200 &&
+    j_req_str(smiss_sc, "status", "sim-show-miss") == "unavailable" &&
+    j_req_bool(smiss_sc, "truncated", "sim-show-miss") == false &&
+    !j_req_bool(smiss_sc, "commit_path_affected", "sim-show-miss"),
+    "Expected fail-open unavailable on missing SIM wiki: \{smiss.stringify()}",
+  )
+
+  let (st_strav, _, strav) = http_rpc(
+    port_a,
+    "tools/call",
+    params=Some(
+      j_obj([
+        ("name", j_str("agentic_wiki_sim_show")),
+        ("arguments", j_obj([("repo", j_str(repo)), ("wiki_dir", j_str("../../etc"))])),
+      ]),
+    ),
+  )
+  check(
+    counters,
+    st_strav == 403 && j_err_code(strav, "sim-show-trav") == -32020,
+    "Expected 403/-32020 for agentic_wiki_sim_show path traversal, got \{st_strav}",
+  )
+
   // Populate minimal valid confined llm-wiki/ fixture inside scratch repo (zero Python;
   // server executes ONLY its own trusted pure-MoonBit wiki-tool binary, never repo scripts!).
   let wdir = repo + "/llm-wiki"
   let wiki_res : Result[Unit, TestFail] = try {
     unwrap_res(mkdir_p(wdir + "/wiki/entities"))
     unwrap_res(mkdir_p(wdir + "/raw"))
+    unwrap_res(mkdir_p(wdir + "/sim/observations"))
     write_text_file(
       wdir + "/raw/SOURCES.tsv",
       "path\ttype\tdate\tnote\n",
@@ -1219,8 +1585,24 @@ fn run_http_multi_replica_body(
       "---\ntitle: MARS Obligation Compiler\ntype: entity\ntags: [mars, lean]\nsources: []\nlast_updated: 2026-11-28\n---\n\n## Summary\n\nMARS compiles formal obligations and deterministic proof ledgers for Lean 4 and Quint without requiring Python on the host. It emits canonical JSON graphs, checks cryptographic source pins, and links back to [[overview]].\n",
     )
     write_text_file(
-      wdir + "/SIM.md",
-      "# Self-Improvement Memory\n\n| id | status | summary |\n|---|---|---|\n| stale-metric-drift | open | Verify counts across docs |\n",
+      wdir + "/sim/observations/2026-11-28.txt",
+      "drift_count=0\n",
+    )
+    write_text_file(
+      wdir + "/sim/stale-metric-drift.md",
+      "---\nid: stale-metric-drift\nroot_cause: Documentation counts drifted from measured runtime totals\nopened: 2026-11-28\naliases:\n---\n# stale-metric-drift\n\nEnsure counts match measured test outputs without truncation.\n\n## A1 | date=2026-11-28 | audit=r1 | lane=mcp | model=test | state=deployed | recorded=2026-11-28T12:00 | deployed_at=2026-11-28T12:00\n- edit: Wired pure-MoonBit MCP server\n- why: Eliminate Node gateway drift\n- predict: drift_count == 0\n- observed: 2026-11-28T12:05 | met | drift_count=0 | verified | src llm-wiki/sim/observations/2026-11-28.txt\n",
+    )
+    let sim_idx_res = unwrap_res(
+      exec_stdio(
+        [platform_root + "/llm-wiki/tools/wiki-tool", "sim", "index", "--root", wdir],
+        cwd=repo,
+        timeout_ms=15000L,
+      ),
+    )
+    check(
+      counters,
+      !sim_idx_res.timed_out && sim_idx_res.exit_code == 0,
+      "wiki-tool sim index failed on fixture: \{sim_idx_res.stderr}",
     )
 
     let (st_wi, _, wi) = http_rpc(
@@ -1242,6 +1624,7 @@ fn run_http_multi_replica_body(
       counters,
       st_wi == 200 &&
       j_req_str(wi_sc, "status", "wiki-index") == "ok" &&
+      j_req_str(wi_sc, "engine", "wiki-index") == "wiki-tool" &&
       j_req_int(wi_sc, "page_count", "wiki-index") >= 1 &&
       j_req_bool(j_req_obj(wi_sc, "sim", "wiki-index"), "present", "wiki-index.sim"),
       "Unexpected agentic_wiki_index response: \{wi.stringify()}",
@@ -1273,6 +1656,7 @@ fn run_http_multi_replica_body(
       counters,
       st_wq == 200 &&
       j_req_str(wqd, "status", "wiki-query") == "ok" &&
+      j_req_str(wqd, "engine", "wiki-query") == "wiki-tool" &&
       j_req_int(wqd, "returned_hits", "wiki-query") >= 1,
       "Unexpected agentic_wiki_query response: \{wq.stringify()}",
     )
@@ -1311,9 +1695,41 @@ fn run_http_multi_replica_body(
       counters,
       st_wl == 200 &&
       j_req_bool(wld, "ok", "wiki-lint") &&
+      j_req_str(wld, "engine", "wiki-lint") == "wiki-tool" &&
       j_req_bool(wld, "read_only", "wiki-lint") &&
       j_req_int(wld, "failure_count", "wiki-lint") == 0,
       "Unexpected agentic_wiki_lint response: \{wl.stringify()}",
+    )
+
+    // S17: Full untruncated SIM record read via agentic_wiki_sim_show (--all --json)
+    let (st_ss, _, ss) = http_rpc(
+      port_b,
+      "tools/call",
+      params=Some(
+        j_obj([
+          ("name", j_str("agentic_wiki_sim_show")),
+          ("arguments", j_obj([("repo", j_str(repo))])),
+        ]),
+      ),
+    )
+    let ssd = j_req_obj(
+      j_req_obj(ss, "result", "wiki-sim-show"),
+      "structuredContent",
+      "wiki-sim-show",
+    )
+    let ss_entries = j_req_arr(ssd, "entries", "wiki-sim-show")
+    check(
+      counters,
+      st_ss == 200 &&
+      j_req_str(ssd, "status", "wiki-sim-show") == "ok" &&
+      j_req_str(ssd, "engine", "wiki-sim-show") == "wiki-tool" &&
+      j_req_bool(ssd, "truncated", "wiki-sim-show") == false &&
+      j_req_int(ssd, "entries_count", "wiki-sim-show") == 1 &&
+      ss_entries.length() == 1 &&
+      j_req_str(ss_entries[0], "id", "wiki-sim-show[0]") == "stale-metric-drift" &&
+      j_req_bool(ss_entries[0], "truncated", "wiki-sim-show[0]") == false &&
+      j_req_str(ss_entries[0], "raw_markdown", "wiki-sim-show[0]").contains("Wired pure-MoonBit MCP server"),
+      "Unexpected agentic_wiki_sim_show response: \{ss.stringify()}",
     )
     Ok(())
   } catch {
@@ -1327,13 +1743,14 @@ fn run_http_multi_replica_body(
   }
   counters.groups_passed = counters.groups_passed + 1
   println(
-    "[PASS] Stateless MCP agentic_wiki_{index,lint,query} (fail-open, path-traversal 403/-32020, bounded query, read-only lint)",
+    "[PASS] Stateless MCP agentic_wiki_{index,lint,query,sim_show} (fail-open, path-traversal 403/-32020, bounded query, full SIM show, read-only lint)",
   )
 }
 
 ///|
 fn test_http_multi_replica(
   counters : SuiteCounters,
+  platform_root : String,
   mcp_bin : String,
   repo : String,
   run_dir : String,
@@ -1352,8 +1769,9 @@ fn test_http_multi_replica(
   let pid_a = unwrap_res(
     spawn_bg(
       [
-        "node", mcp_bin, "--transport", "http", "--host", "127.0.0.1", "--port",
+        mcp_bin, "--transport", "http", "--host", "127.0.0.1", "--port",
         port_a.to_string(), "--repo", repo, "--allow-repo", repo,
+        "--principal-role", "publisher",
         "--auth-token", TEST_TOKEN, "--scratch-dir", ro_scratch,
         "--max-body-bytes", "65536", "--instance-id", "replica-A",
       ],
@@ -1362,8 +1780,9 @@ fn test_http_multi_replica(
   )
   let pid_b_res = spawn_bg(
     [
-      "node", mcp_bin, "--transport", "http", "--host", "127.0.0.1", "--port",
-      port_b.to_string(), "--repo", repo, "--allow-repo", repo, "--auth-token",
+      mcp_bin, "--transport", "http", "--host", "127.0.0.1", "--port",
+      port_b.to_string(), "--repo", repo, "--allow-repo", repo,
+      "--principal-role", "publisher", "--auth-token",
       TEST_TOKEN, "--max-body-bytes", "65536", "--instance-id", "replica-B",
     ],
     log_path=log_b,
@@ -1380,7 +1799,7 @@ fn test_http_multi_replica(
 
   let body_res : Result[Unit, TestFail] = try {
     run_http_multi_replica_body(
-      counters, port_a, port_b, pid_a, pid_b, log_a, log_b, repo,
+      counters, platform_root, port_a, port_b, pid_a, pid_b, log_a, log_b, repo,
     )
     Ok(())
   } catch {
@@ -1570,6 +1989,13 @@ fn run_rbac_and_schema_body(
       "agentic_wiki_index",
       j_obj([
         ("name", j_str("agentic_wiki_index")),
+        ("arguments", j_obj([("repo", j_str(repo))])),
+      ]),
+    ),
+    (
+      "agentic_wiki_sim_show",
+      j_obj([
+        ("name", j_str("agentic_wiki_sim_show")),
         ("arguments", j_obj([("repo", j_str(repo))])),
       ]),
     ),
@@ -2089,6 +2515,43 @@ fn run_rbac_and_schema_body(
         ("arguments", j_obj([("repo", j_str(repo)), ("plan", j_null())])),
       ]),
     ),
+    // Strict recursive EditPlan (`plan`) schema checks (Gap 72)
+    (
+      "plan-missing-ops",
+      j_obj([
+        ("name", j_str("agentic_propose")),
+        ("arguments", j_obj([("repo", j_str(repo)), ("plan", j_obj([]))])),
+      ]),
+    ),
+    (
+      "plan-empty-ops",
+      j_obj([
+        ("name", j_str("agentic_propose")),
+        (
+          "arguments",
+          j_obj([
+            ("repo", j_str(repo)),
+            ("plan", j_obj([("operations", j_arr([]))])),
+          ]),
+        ),
+      ]),
+    ),
+    (
+      "plan-invalid-op-enum",
+      j_obj([
+        ("name", j_str("agentic_propose")),
+        (
+          "arguments",
+          j_obj([
+            ("repo", j_str(repo)),
+            (
+              "plan",
+              j_obj([("operations", j_arr([j_obj([("op", j_str("BogusOp"))])]))]),
+            ),
+          ]),
+        ),
+      ]),
+    ),
     // additionalProperties: false & missing required property
     (
       "additional-prop",
@@ -2124,6 +2587,25 @@ fn run_rbac_and_schema_body(
     )
   }
 
+  // Verify JSON Schema validation runs BEFORE RBAC authorization (read_only principal sending
+  // malformed mutating tool arguments gets 400/-32602, NOT 403)
+  let (st_pre_rbac, _, err_pre_rbac) = http_rpc(
+    port,
+    "tools/call",
+    params=Some(
+      j_obj([
+        ("name", j_str("agentic_propose")),
+        ("arguments", j_obj([("repo", j_str(repo)), ("plan", j_obj([]))])),
+      ]),
+    ),
+    auth_token=Some(reader_tok),
+  )
+  check(
+    counters,
+    st_pre_rbac == 400 && j_err_code(err_pre_rbac, "p1-09-before-rbac") == -32602,
+    "P1-09 schema-before-RBAC: expected 400/-32602, got HTTP \{st_pre_rbac}: \{err_pre_rbac.stringify()}",
+  )
+
   let (st_btg, _, err_btg) = http_rpc(
     port,
     "tasks/get",
@@ -2154,7 +2636,7 @@ fn run_rbac_and_schema_body(
     "P1-09 tasks/update bad action: expected 400/-32602, got \{st_btu}",
   )
 
-  let total_bad = bad_tool_calls.length() + 2
+  let total_bad = bad_tool_calls.length() + 3
   counters.groups_passed = counters.groups_passed + 1
   println(
     "[PASS] P1-09 strict JSON Schema argument validation rejected all \{total_bad} malformed requests (400/-32602)",
@@ -2212,7 +2694,7 @@ fn test_rbac_and_schema_validation(
   let pid = unwrap_res(
     spawn_bg(
       [
-        "node", mcp_bin, "--transport", "http", "--host", "127.0.0.1", "--port",
+        mcp_bin, "--transport", "http", "--host", "127.0.0.1", "--port",
         port.to_string(), "--repo", repo, "--allow-repo", repo, "--allow-repo",
         other_repo_real, "--auth-policy", policy_path, "--instance-id",
         "replica-RBAC",
@@ -2246,11 +2728,12 @@ fn run_all(
   platform_root : String,
   run_dir : String,
 ) -> Unit raise TestFail {
-  let mcp_bin = platform_root + "/libs/mcp/bin/agentic-mcp.mjs"
+  let mcp_bin = locate_mcp_server_bin(platform_root)
   let repo = setup_repo(platform_root, run_dir)
   test_stdio(counters, mcp_bin, repo)
+  test_read_only_no_landing_recovery_or_mutation(counters, platform_root, mcp_bin, run_dir)
   test_non_loopback_requires_auth(counters, mcp_bin, repo)
-  test_http_multi_replica(counters, mcp_bin, repo, run_dir)
+  test_http_multi_replica(counters, platform_root, mcp_bin, repo, run_dir)
   test_rbac_and_schema_validation(counters, mcp_bin, repo, run_dir)
 }
 

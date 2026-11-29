@@ -3,7 +3,7 @@ title: Self-Improvement Memory (SIM)
 type: concept
 tags: sim, memory, audits, predictions, workflow, governance
 sources: docs/WIKI-LLM-WORKFLOW.md; docs/TOOLCHAIN-FACTS.md; design/DESIGN.md
-last_updated: 2026-11-28
+last_updated: 2026-11-29
 ---
 
 ## Definition

@@ -185,11 +185,8 @@ pub fn ensure_agentic_dir(repo : String) -> String {
     "fact_store/shards",
     "fact_store/manifests",
     "packs",
-    "candidates",
     "worktrees",
     "handles",
-    "evidence",
-    "evidence_cache",
     "journal",
     "telemetry",
   ]
@@ -244,8 +241,9 @@ pub fn get_toolchain_info(repo : String) -> Result[Json, String] {
     Ok(b) => b
     Err(e) => return Err(e)
   }
-  let digest = "tc:sha256:" + sha256_bytes_hex(raw)
   let text = @utf8.decode_lossy(raw[:])
+  // Gap 77: unify ToolchainDigest with libs/toolchain & libs/identity (CRLF -> LF normalized)
+  let digest = @tc.canonical_toolchain_digest(text)
   let versions : Map[String, Json] = Map([])
   let mut section = ""
   for raw_line in split_lines(text) {
@@ -379,7 +377,11 @@ pub fn extract_git_tree_to_dir(
       )
       ignore(unlink_path(idx_path))
       let env = moon_env_map()
+      // Gap 45: explicitly isolate Git index and work-tree env so extracting a parent snapshot
+      // never leaks into or reads from a parent working tree or outer Git repository.
       env["GIT_INDEX_FILE"] = idx_path
+      env["GIT_DIR"] = git_dir
+      env["GIT_CONFIG_NOSYSTEM"] = "1"
       let rt_res = exec_cmd(
         ["git", "--git-dir=\{git_dir}", "read-tree", "\{clean_ref}^{tree}"],
         env~,
@@ -688,7 +690,14 @@ pub fn materialize_git_tree(
           } else {
             let mut err_opt : String? = None
             for rel in dedup_sorted(cpaths) {
-              if has_any_path_part(rel, [".git", ".agentic", "_build"]) {
+              if has_any_path_part(rel, [
+                ".git",
+                ".agentic",
+                "_build",
+                ".cell_home",
+                ".cell_tmp",
+                ".cell_objects",
+              ]) {
                 continue
               }
               if has_any_path_part(rel, [".mooncakes"]) &&
@@ -719,9 +728,17 @@ pub fn materialize_git_tree(
         }
       })
       let skip_dirs = if tracked_mc {
-        [".git", ".agentic", "_build"]
+        [".git", ".agentic", "_build", ".cell_home", ".cell_tmp", ".cell_objects"]
       } else {
-        [".git", ".agentic", "_build", ".mooncakes"]
+        [
+          ".git",
+          ".agentic",
+          "_build",
+          ".mooncakes",
+          ".cell_home",
+          ".cell_tmp",
+          ".cell_objects",
+        ]
       }
       let entries : Array[(String, String, Int)] = []
       walk_tree_no_follow(wt, skip_dirs, entries)
@@ -946,13 +963,19 @@ pub fn run_moon_in_bwrap_checked(
       mooncakes_real = Some(resolved)
     }
   }
+  let repo_is_same_as_work = match repo {
+    Some(r) => realpath_or(r) == src_abs
+    None => false
+  }
   match mooncakes_real {
     Some(_) =>
-      if is_symlink(mooncakes_mount) {
-        ignore(unlink_path(mooncakes_mount))
-        ignore(mkdir_p(mooncakes_mount))
-      } else if !path_exists_any(mooncakes_mount) {
-        ignore(mkdir_p(mooncakes_mount))
+      if !repo_is_same_as_work {
+        if is_symlink(mooncakes_mount) {
+          ignore(unlink_path(mooncakes_mount))
+          ignore(mkdir_p(mooncakes_mount))
+        } else if !path_exists_any(mooncakes_mount) {
+          ignore(mkdir_p(mooncakes_mount))
+        }
       }
     None => ()
   }
@@ -1038,11 +1061,42 @@ pub fn run_moon_in_bwrap_checked(
     "--dir",
     "/opt",
     "--dir",
+    "/opt/solvers",
+    "--dir",
     "/work",
     "--ro-bind",
     realpath_or(moon_home),
     "/opt/moon",
   ]
+  // Gap 28: bind host-installed SMT solver binaries read-only into /opt/solvers so
+  // `moon prove` can invoke z3/cvc5/alt-ergo inside the hermetic bwrap sandbox
+  // without exposing $HOME or any user directory!
+  let solver_names = ["z3", "cvc5", "alt-ergo"]
+  for sname in solver_names {
+    let candidate_local = path_join(path_join(home_dir(), ".local/bin"), sname)
+    let solver_src : String? = if is_file_follow(candidate_local) {
+      Some(realpath_or(candidate_local))
+    } else {
+      match which_bin(sname) {
+        Some(p) =>
+          if !p.has_prefix("/usr/bin/") && !p.has_prefix("/bin/") {
+            Some(realpath_or(p))
+          } else {
+            None
+          }
+        None => None
+      }
+    }
+    match solver_src {
+      Some(sp) =>
+        if is_file_follow(sp) {
+          bwrap_argv.push("--ro-bind")
+          bwrap_argv.push(sp)
+          bwrap_argv.push("/opt/solvers/\{sname}")
+        }
+      None => ()
+    }
+  }
 
   if writable_src {
     bwrap_argv.push("--bind")
@@ -1090,7 +1144,7 @@ pub fn run_moon_in_bwrap_checked(
     "--clearenv",
     "--setenv",
     "PATH",
-    "/opt/moon/bin:/usr/bin:/bin",
+    "/opt/moon/bin:/opt/solvers:/usr/bin:/bin",
     "--setenv",
     "MOON_HOME",
     "/opt/moon",
@@ -1409,7 +1463,16 @@ fn percentile_int(sorted_vals : Array[Int], p : Int) -> Int {
 
 ///|
 pub fn compute_fleet_metrics(repo : String) -> Json {
-  let adir = ensure_agentic_dir(repo)
+  compute_fleet_metrics_mode(repo, false)
+}
+
+///|
+fn compute_fleet_metrics_mode(repo : String, read_only : Bool) -> Json {
+  let adir = if read_only {
+    path_join(repo, ".agentic")
+  } else {
+    ensure_agentic_dir(repo)
+  }
   let mfile = path_join(adir, "telemetry/metrics.jsonl")
   let events : Array[Json] = []
   match read_file_str(mfile) {

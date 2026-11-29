@@ -168,17 +168,24 @@ pub fn HubConfig::default(
 }
 
 ///|
-/// Per-cell sandbox and cgroup limits (Sec 5).
+/// Per-cell sandbox, rlimit, and cgroup limits (Sec 5, Gap 25 hardened).
 #derive(Eq, Debug)
 pub(all) struct SandboxPolicy {
+  unshare_all : Bool
   unshare_pid : Bool
   unshare_net : Bool
+  hostname : String
   memory_max_mb : Int
   memory_swap_max_mb : Int
   tasks_max : Int
   cpu_quota_pct : Int
+  enable_rlimits : Bool
+  rlimit_nofile : Int
+  rlimit_fsize_mb : Int
+  rlimit_core_bytes : Int
   readonly_refs : Bool
   hide_sibling_cells : Bool
+  hide_held_out_tests : Bool
   moon_home : String?
   extra_ro_binds : Array[String]
 }
@@ -186,14 +193,21 @@ pub(all) struct SandboxPolicy {
 ///|
 pub fn SandboxPolicy::default() -> SandboxPolicy {
   {
+    unshare_all: true,
     unshare_pid: true,
     unshare_net: true,
+    hostname: "cell-sandbox",
     memory_max_mb: 4096,
     memory_swap_max_mb: 512,
     tasks_max: 256,
     cpu_quota_pct: 200,
+    enable_rlimits: true,
+    rlimit_nofile: 1024,
+    rlimit_fsize_mb: 1024,
+    rlimit_core_bytes: 0,
     readonly_refs: true,
     hide_sibling_cells: true,
+    hide_held_out_tests: true,
     moon_home: None,
     extra_ro_binds: [],
   }

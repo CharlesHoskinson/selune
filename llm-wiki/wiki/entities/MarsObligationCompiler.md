@@ -3,7 +3,7 @@ title: MARS Obligation Compiler
 type: entity
 tags: mars, verification, lean4, quint, veil, obligations
 sources: docs/MARS.md; mars-next/SUMMARY.md; mars-next/spec/MARS-1.0-SPEC.md
-last_updated: 2026-11-28
+last_updated: 2026-11-29
 ---
 
 ## Overview

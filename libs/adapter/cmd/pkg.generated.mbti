@@ -2,10 +2,18 @@
 package "hoskinson/agentic_adapter/cmd"
 
 // Values
+pub fn host_mkdtemp(String) -> String?
+
+pub fn host_rm_rf(String) -> Unit
 
 // Errors
 
 // Types and methods
+type AdapterCheckStep
+
+type AdapterProcResult
+
+type AdapterRunReport
 
 // Type aliases
 

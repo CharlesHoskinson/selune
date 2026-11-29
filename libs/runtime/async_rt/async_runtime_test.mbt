@@ -127,7 +127,7 @@ async test "run_speculative_wave keeps passing shorter prefix when deeper batch 
 }
 
 ///|
-async test "run_host_process executes real command and enforces timeout" {
+async test "run_host_process executes real command, maps timeout to Interrupted(TimedOut), and kills process group" {
   let ok_out = @async_rt.run_host_process({
     program: "/bin/echo",
     args: ["moonbit-runtime-ok"],
@@ -139,6 +139,7 @@ async test "run_host_process executes real command and enforces timeout" {
     Success(po) => {
       assert_eq(po.exit_code, 0)
       assert_true(po.stdout.contains("moonbit-runtime-ok"))
+      assert_true(po.duration_ms >= 0L)
     }
     _ => fail("expected echo command to succeed")
   }
@@ -150,8 +151,70 @@ async test "run_host_process executes real command and enforces timeout" {
     timeout_ms: 40L,
   })
   match to_out {
-    Failure(pe) => assert_true(pe.timed_out)
-    _ => fail("expected sleep command to time out")
+    Interrupted(TimedOut(ms)) => assert_eq(ms, 40L)
+    _ => fail("expected sleep command to return Interrupted(TimedOut(40L))")
+  }
+  // Process-group supervision: grandchild holding stdout open dies with child on timeout!
+  let pg_out = @async_rt.run_host_process({
+    program: "/bin/bash",
+    args: ["-c", "sleep 10 & sleep 10"],
+    cwd: None,
+    env: Map([]),
+    timeout_ms: 80L,
+  })
+  match pg_out {
+    Interrupted(TimedOut(ms)) => assert_eq(ms, 80L)
+    _ =>
+      fail(
+        "expected process-group child+grandchild to return Interrupted(TimedOut(80L))",
+      )
+  }
+}
+
+///|
+async test "Gap 35 & G9: async bracket_protected preserves cleanup failures after interruption" {
+  let out_ref : Ref[@rt.Outcome[Int, String]?] = { val: None }
+  let cause_ref : Ref[@rt.Cause[String]?] = { val: None }
+  @async.with_task_group(root => {
+    let worker = root.spawn(() => {
+      let (out, cause) : (@rt.Outcome[Int, String], @rt.Cause[String]) = @async_rt.bracket_protected_with_cause(
+        "async-wt-int",
+        25,
+        () => @rt.Outcome::Success("wt-handle"),
+        _wt => {
+          @async.sleep(300)
+          Ok(())
+        },
+        _wt => {
+          @async.sleep(500)
+          @rt.Outcome::Success(1)
+        },
+      )
+      out_ref.val = Some(out)
+      cause_ref.val = Some(cause)
+    })
+    @async.sleep(15)
+    worker.cancel()
+    worker.wait() catch {
+      _ => ()
+    }
+  })
+  match out_ref.val {
+    Some(out) => {
+      assert_true(out.is_interrupted())
+      assert_true(out.has_cleanup_failures())
+      assert_eq(out.cleanup_failures().length(), 1)
+      assert_eq(out.cleanup_failures()[0].resource, "async-wt-int")
+      assert_true(out.cleanup_failures()[0].timed_out)
+    }
+    None => fail("expected InterruptedWithCleanup outcome")
+  }
+  match cause_ref.val {
+    Some(cause) => {
+      assert_true(cause.has_interrupt())
+      assert_eq(cause.all_cleanup_failures().length(), 1)
+    }
+    None => fail("expected Cause with both Interrupt and Cleanup")
   }
 }
 

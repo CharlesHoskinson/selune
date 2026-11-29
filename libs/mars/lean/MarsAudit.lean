@@ -1,0 +1,318 @@
+import Lean
+
+/-! MARS fidelity and trust checks for Lean 4.35.0. See MARS-TRUST-MODEL.md for the driver. -/
+
+open Lean
+
+namespace MarsAudit
+
+private def standardAxioms : List Name := [``propext, ``Classical.choice, ``Quot.sound]
+
+private def lookup (env : Environment) (n : Name) : Except String ConstantInfo :=
+  match env.checked.get.find? n with
+  | some info => .ok info
+  | none => .error s!"missing declaration {n}"
+
+private def expectedType (env : Environment) (n : Name) : Except String (List Name × Expr) := do
+  let .defnInfo info ← lookup env n | throw s!"expected a type definition at {n}"
+  let .ok sort := Kernel.whnf env {} info.type | throw s!"cannot reduce the sort of {n}"
+  unless sort.isSort do throw s!"expected a proposition or type at {n}"
+  return (info.levelParams, info.value)
+
+private def checkType (env : Environment) (actual expected : Name) : Except String Unit := do
+  let info ← lookup env actual
+  let (params, target) ← expectedType env expected
+  unless params.length == info.levelParams.length do
+    throw s!"universe arity differs for {actual} and {expected}"
+  let ty := info.instantiateTypeLevelParams (params.map Level.param)
+  unless Kernel.isDefEqGuarded env {} ty target do
+    throw s!"type mismatch for {actual} against {expected}"
+
+/-- Lean lowers a recursive partial function to an opaque constant and a companion. -/
+private def partialBody? (env : Environment) (info : ConstantInfo) : Option ConstantInfo := do
+  let .opaqueInfo _ := info | none
+  let body ← env.checked.get.find? (Compiler.mkUnsafeRecName info.name)
+  guard body.isPartial
+  return body
+
+private def checkBudget (env : Environment) (budget : List String) : Except String Unit := do
+  if budget.eraseDups.length != budget.length then throw "duplicate trust allowance"
+  for entry in budget do
+    match entry.splitOn " " with
+    | ["compiler", "Lean.ofReduceBool"] => pure ()
+    | [kind, name] =>
+      let n := name.toName
+      let info ← lookup env n
+      let valid := match kind with
+        | "axiom" => (info matches .axiomInfo _)
+        | "implemented_by" => (Compiler.getImplementedBy? env n).isSome
+        | "extern" => isExtern env n
+        | "unsafe" => info.isUnsafe
+        | "partial" => info.isPartial || (partialBody? env info).isSome
+        | _ => false
+      unless valid && n != ``sorryAx && n != `Lean.ofReduceBool do
+        throw s!"invalid trust allowance {entry}"
+    | _ => throw s!"malformed trust allowance {entry}"
+
+private def validateDenials (forbidden : List String) : Except String Unit := do
+  let kinds := ["dependency", "module", "axiom", "extern", "implemented_by", "partial", "unsafe"]
+  for entry in forbidden do
+    match entry.splitOn " " with
+    | ["compiler", "Lean.ofReduceBool"] => pure ()
+    | [kind, name] =>
+      unless kinds.contains kind && !name.toName.isAnonymous do
+        throw s!"invalid trust prohibition {entry}"
+    | _ => throw s!"malformed trust prohibition {entry}"
+
+/-- Visit both kernel term dependencies and the replacement selected by the compiler. -/
+private def inspect (env : Environment) (roots : List Name) (axioms : NameSet)
+    (budget forbidden : List String) :
+    Except String (Array String) := do
+  checkBudget env budget
+  validateDenials forbidden
+  let mut pending := roots
+  let mut seen : NameSet := {}
+  let mut used : Array String := #[]
+  let mut denied : Array String := #[]
+  repeat
+    let n :: rest := pending | break
+    pending := rest
+    if seen.contains n then continue
+    seen := seen.insert n
+    let info ← lookup env n
+    if forbidden.contains s!"dependency {n}" then throw s!"forbidden dependency {n}"
+    let modName := (env.getModuleIdxFor? n).map
+      (fun idx => env.header.moduleNames[idx.toNat]!) |>.getD env.mainModule
+    if forbidden.contains s!"module {modName}" then throw s!"forbidden module {modName} at {n}"
+    let mut flags : Array String := #[]
+    if n == ``sorryAx then throw "forbidden sorryAx"
+    if n == `Lean.ofReduceBool then
+      unless (env.getModuleIdxFor? n).isSome &&
+          env.getModuleIdxFor? n == env.getModuleIdx? `Init.Core do
+        throw "unexpected origin for Lean.ofReduceBool"
+      flags := flags.push s!"compiler {n}"
+    else if (info matches .axiomInfo _) && (axioms.contains n || !info.isUnsafe) then
+      flags := flags.push s!"axiom {n}"
+      -- A generated native axiom needs *both* its exact budget entry and compiler permission.
+      if n.toString.contains "._native.native_decide." then
+        flags := flags.push "compiler Lean.ofReduceBool"
+    if let some replacement := Compiler.getImplementedBy? env n then
+      flags := flags.push s!"implemented_by {n}"
+      pending := replacement :: pending
+    if isExtern env n then flags := flags.push s!"extern {n}"
+    if info.isUnsafe then flags := flags.push s!"unsafe {n}"
+    if let some body := partialBody? env info then
+      flags := flags.push s!"partial {n}"
+      pending := body.getUsedConstantsAsSet.toList.filter (· != body.name) ++ pending
+    else if info.isPartial then
+      flags := flags.push s!"partial {n}"
+    for f in flags do
+      if forbidden.contains f then throw s!"forbidden trust: {f}"
+      used := used.push f
+      unless (standardAxioms.contains n && f == s!"axiom {n}") || budget.contains f do
+        denied := denied.push f
+    pending := info.getUsedConstantsAsSet.toList ++ pending
+  unless denied.isEmpty do
+    throw s!"unbudgeted trust: {String.intercalate ", " (denied.toList.mergeSort)}"
+  -- Check Lean's separately collected logical closure even when the caller inspected an owed type.
+  for n in axioms.toList do
+    let permission := if n == `Lean.ofReduceBool then "compiler Lean.ofReduceBool" else s!"axiom {n}"
+    unless n != ``sorryAx && !forbidden.contains permission &&
+        (standardAxioms.contains n || budget.contains permission) do
+      throw s!"unbudgeted axiom {n}"
+  return used.qsort (· < ·)
+
+/-- Each manifest entry represents one proof, law, witness, countermodel or open obligation. -/
+structure Entry where
+  row : String
+  expected : String
+  status : String
+  actual : Option String := none
+  allow : List String := []
+  deny : List String := []
+
+instance : FromJson Entry where
+  fromJson? json := do
+    let fields ← json.getObj?
+    for (name, _) in fields.toList do
+      unless ["row", "expected", "status", "actual", "allow", "deny"].contains name do
+        throw s!"unknown audit field {name}"
+    let row ← json.getObjValAs? String "row"
+    let expected ← json.getObjValAs? String "expected"
+    let status ← json.getObjValAs? String "status"
+    let actual ← (fields.get? "actual").mapM fromJson?
+    let allow ← (fields.get? "allow").mapM fromJson?
+    let deny ← (fields.get? "deny").mapM fromJson?
+    if row.isEmpty || expected.isEmpty then throw "empty audit row or expected declaration"
+    return { row, expected, status, actual, allow := allow.getD [], deny := deny.getD [] }
+
+private def check (env : Environment) (e : Entry) : CoreM String := do
+  if env.header.isModule then
+    throwError "MARS {e.row}: run the audit in a driver with full private imports"
+  let target := e.expected.toName
+  let run {α} (result : Except String α) : CoreM α :=
+    match result with
+    | .ok a => pure a
+    | .error err => throwError "MARS {e.row}: {err}"
+  let (_, ty) ← run (expectedType env target)
+  let expectedAxioms ← collectAxioms target
+  match e.status, e.actual with
+  | "owed", none =>
+    discard <| run (inspect env [target] (.ofList expectedAxioms.toList) e.allow e.deny)
+    let display ← Meta.MetaM.run' (Meta.ppExpr ty)
+    return s!"OWED {e.row} {e.expected} : {display}"
+  | "bound", some name =>
+    let actual := name.toName
+    run (checkType env actual target)
+    let proofAxioms ← collectAxioms actual
+    let axioms := NameSet.ofList (proofAxioms ++ expectedAxioms).toList
+    let trust ← run (inspect env [actual, target] axioms e.allow e.deny)
+    return s!"CHECKED {e.row} {name} against {e.expected} axioms={proofAxioms} trust={trust}"
+  | _, _ => throwError "MARS {e.row}: invalid obligation status or actual declaration"
+
+syntax marsTrustList := &"allow" "[" str,* "]"
+syntax marsDenyList := &"deny" "[" str,* "]"
+
+private def trustList (arg : Option Syntax) : List String :=
+  arg.map (fun vals => vals[2].getSepArgs.toList.map (·.isStrLit?.get!)) |>.getD []
+
+open Elab Command in
+elab "#mars_audit " row:str actual:ident " against " expected:ident
+    xs:(marsTrustList)? ds:(marsDenyList)? : command => do
+  let name ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo actual
+  let target ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo expected
+  let result ← liftCoreM <| check (← getEnv) {
+    row := row.getString, actual := some name.toString, expected := target.toString,
+    status := "bound", allow := trustList (xs.map (·.raw)), deny := trustList (ds.map (·.raw)) }
+  logInfo result
+
+open Elab Command in
+elab "#mars_owed " row:str expected:ident xs:(marsTrustList)? ds:(marsDenyList)? : command => do
+  let target ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo expected
+  let result ← liftCoreM <| check (← getEnv) {
+    row := row.getString, expected := target.toString, status := "owed",
+    allow := trustList (xs.map (·.raw)), deny := trustList (ds.map (·.raw)) }
+  logInfo result
+
+private partial def repeatsPremise (prop premise : Expr) : MetaM Bool := do
+  if ← Meta.isDefEq prop premise then return true
+  let p ← Meta.whnf premise
+  if p.isAppOfArity ``And 2 then
+    return ← p.getAppArgs.anyM (repeatsPremise prop)
+  return false
+
+private partial def checkConjunct (row : String) (subjects premises : Array Expr)
+    (conclusion : Expr) : MetaM Unit := do
+  let prop ← Meta.whnf conclusion
+  if ← premises.anyM (repeatsPremise prop) then
+    throwError "MARS {row}: conclusion repeats a premise"
+  if prop.isAppOfArity ``And 2 then
+    for part in prop.getAppArgs do checkConjunct row subjects premises part
+    return
+  if prop.isAppOfArity ``Eq 3 || prop.isAppOfArity ``Iff 2 then
+    let args := prop.getAppArgs
+    if ← Meta.isDefEq args[args.size - 2]! args.back! then
+      throwError "MARS {row}: closed-prop (reflexive conclusion)"
+  let normalized ← Meta.reduce prop (explicitOnly := false) (skipTypes := false)
+  unless subjects.any (fun x => normalized.containsFVar x.fvarId!) do
+    throwError "MARS {row}: closed-prop (subject-independent conclusion)"
+
+syntax marsPremises := &"premises" "[" ident,* "]"
+
+open Elab Command in
+elab "#mars_signature " row:str expected:ident : command => do
+  let name ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo expected
+  let (_, ty) ← ofExcept (expectedType (← getEnv) name)
+  liftCoreM <| Meta.MetaM.run' <| Meta.withTransparency .all do
+    Meta.forallTelescopeReducing ty fun _ codomain => do
+      if ← Meta.isDefEq codomain (mkConst ``True) then
+        throwError "MARS {row.getString}: signature has a True conclusion"
+
+open Elab Command in
+elab "#mars_no_axioms_in " "[" mods:ident,* "]" : command => do
+  let env ← getEnv
+  if env.header.isModule then throwError "inspect module policy with full private imports"
+  for mod in mods.getElems do
+    let some idx := env.getModuleIdx? mod.getId | throwErrorAt mod "missing audited import {mod}"
+    for info in env.header.moduleData[idx.toNat]!.constants do
+      if info matches .axiomInfo _ then
+        throwErrorAt mod "MARS module policy: {mod} declares axiom {info.name}"
+
+open Elab Command in
+elab "#mars_origin " row:str actual:ident "[" modules:ident,* "]" : command => do
+  let name ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo actual
+  let env ← getEnv
+  let some idx := env.getModuleIdxFor? name
+    | throwError "MARS {row.getString}: {name} must come from a pinned import"
+  let source := env.header.moduleNames[idx.toNat]!
+  unless (modules.getElems.map (·.getId)).contains source do
+    throwError "MARS {row.getString}: module {source} of {name} has no matching pin"
+
+open Elab Command in
+elab "#mars_literals " row:str expected:ident "[" nums:num,* "]" : command => do
+  let name ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo expected
+  let .defnInfo info ← liftCoreM (getConstInfo name) | throwError "expected a type definition"
+  let allowed := nums.getElems.map (·.getNat)
+  if let some bad := info.value.find? (fun e => e.rawNatLit?.any (!allowed.contains ·)) then
+    throwError "MARS {row.getString}: unregistered constant {bad.rawNatLit?.get!} at {name}"
+
+open Elab Command in
+elab "#mars_depends " row:str pred:ident ps:(marsPremises)? : command => do
+  let name ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo pred
+  let mut premiseNames := #[]
+  if let some stx := ps then
+    for p in stx.raw[2].getSepArgs do
+      premiseNames := premiseNames.push (← liftCoreM <| realizeGlobalConstNoOverloadWithInfo p)
+  liftCoreM <| Meta.MetaM.run' <| Meta.withTransparency .all do
+    let .defnInfo info ← getConstInfo name | throwError "expected a predicate definition"
+    Meta.lambdaTelescope info.value fun xs body => do
+      unless ← Meta.isProp body do throwError "expected a Prop-valued predicate"
+      let mut premises := #[]
+      for p in premiseNames do
+        let pi ← getConstInfo p
+        unless pi.levelParams.length == info.levelParams.length do
+          throwError "premise {p} has incompatible universe parameters"
+        let expr := mkAppN (.const p (info.levelParams.map Level.param)) xs
+        unless ← Meta.isProp expr do throwError "incompatible premise predicate {p}"
+        premises := premises.push expr
+      checkConjunct row.getString xs premises body
+
+/-- The executable reads typed manifest entries and compiled modules in a clean process. -/
+def runManifest (proofModules : List Name) (expectedModule : Name) (entries : Array Entry)
+    (ordinary : Bool) : IO Unit := do
+  if entries.isEmpty then throw <| IO.userError "empty audit manifest"
+  if proofModules.contains expectedModule || proofModules.eraseDups != proofModules then
+    throw <| IO.userError "the pinned proof modules must be distinct from the generated module"
+  initSearchPath (← findSysroot)
+  let clean ← importModules #[{ module := expectedModule }] {} (level := .private)
+  if !ordinary && proofModules.any clean.header.moduleNames.contains then
+    throw <| IO.userError "the independent obligation module imports the proof module"
+  let mods := (expectedModule :: proofModules).toArray.map (fun n => { module := n : Import })
+  let env ← importModules mods
+    {} (loadExts := false) (level := .private)
+  let mut rows : Std.HashSet String := {}
+  for entry in entries do
+    if rows.contains entry.row then throw <| IO.userError s!"duplicate audit row {entry.row}"
+    rows := rows.insert entry.row
+    let owned := clean.getModuleIdxFor? entry.expected.toName
+    unless owned.isSome && owned == clean.getModuleIdx? expectedModule do
+      throw <| IO.userError s!"{entry.expected} must come from the independent obligation module"
+    if let some name := entry.actual then
+      let origin := (env.getModuleIdxFor? name.toName).map fun idx =>
+        env.header.moduleNames[idx.toNat]!
+      unless origin.any proofModules.contains do
+        throw <| IO.userError s!"{name} must come from a pinned proof module"
+    let ctx : Core.Context := { fileName := "<mars-audit>", fileMap := default }
+    let result ← (check env entry).toIO' ctx { env }
+    IO.println result
+
+end MarsAudit
+
+def main (args : List String) : IO Unit := do
+  let (proofs, expectations, manifest, ordinary) ← match args with
+    | "--ordinary" :: expected :: manifest :: mods => pure (mods, expected, manifest, true)
+    | [proofs, expected, manifest] => pure ([proofs], expected, manifest, false)
+    | _ => throw (IO.userError "expected PROOFS EXPECTED MANIFEST or --ordinary EXPECTED MANIFEST [PROOFS ...]")
+  let json ← IO.ofExcept (Json.parse (← IO.FS.readFile manifest))
+  let entries : Array MarsAudit.Entry ← IO.ofExcept (fromJson? json)
+  MarsAudit.runManifest (proofs.map String.toName) expectations.toName entries ordinary

@@ -1,15 +1,13 @@
 ///|
-/// Deterministic statistical engine for the Sec 20 paired A-G benchmark (Round-2 Hardened).
+/// Deterministic statistical engine for the paired A-E retrieval and Prepared-Plan Live CLI Landing Arm (B3).
 ///
 /// Guarantees:
-/// - Explicit four-way provenance separation:
-///   - `MEASURED_LIVE`: exact serialized bytes, live wall/CPU timings, precision/recall/F1, missed deps
-///   - `ESTIMATED_FROM_BYTES`: heuristic token counts derived from exact UTF-8 bytes (3.7 B/tok)
-///   - `SENSITIVITY_MODEL`: assumed warm/churn prompt-cache hits, retry/output tokens, human review,
-///     acceptance, modeled cost/accepted, and analytical fleet scaling
-///   - `NOT_MEASURED_OFFLINE`: excluded live Neo4j Bolt/HTTP queries when no server responds
+/// - 100% live-measured metrics (zero modeled cost, zero sensitivity assumptions):
+///   - `MEASURED_LIVE`: exact serialized UTF-8 bytes, live host wall/CPU timings,
+///     retrieval precision/recall/F1, missed dependencies, and B3 prepared-plan CLI landing outcomes.
+///   - `ESTIMATED_FROM_BYTES`: mechanical byte-to-token conversions (`3.7 B/tok` for
+///     retrieval payloads; `(bytes + 3) / 4` for B3 context packs) with zero cache discounts.
 /// - Strict pair integrity: rejects duplicate keys or mismatched strata across arms.
-/// - Honest infinite-resample handling: never substitutes finite constants for 0-accepted resamples.
 /// - Task-clustered paired bootstrap 95% CIs using process-independent SHA-256 PRNG seeds.
 
 ///|
@@ -23,7 +21,7 @@ pub suberror StatsError {
 }
 
 ///|
-/// Complete four-way provenance registry for every emitted benchmark metric.
+/// Provenance registry for every emitted benchmark metric (MEASURED_LIVE & ESTIMATED_FROM_BYTES only).
 pub fn metric_provenance() -> Array[(String, String)] {
   [
     ("baseline_moon_check_ms", "MEASURED_LIVE"),
@@ -32,8 +30,9 @@ pub fn metric_provenance() -> Array[(String, String)] {
     ("fact_index_build_ms", "MEASURED_LIVE"),
     ("fact_incremental_update_ms", "MEASURED_LIVE"),
     ("fact_db_bytes", "MEASURED_LIVE"),
-    ("ogs_cypher_export_ms", "MEASURED_LIVE"),
-    ("ogs_cypher_export_bytes", "MEASURED_LIVE"),
+    ("sqlite_graph_adapter_build_ms", "MEASURED_LIVE"),
+    ("sqlite_graph_adapter_bytes", "MEASURED_LIVE"),
+    ("sqlite_graph_adapter_cte_query", "MEASURED_LIVE"),
     ("knowledge_graphify_build_ms", "MEASURED_LIVE"),
     ("knowledge_graphify_bytes", "MEASURED_LIVE"),
     ("shared_prefix_bytes", "MEASURED_LIVE"),
@@ -44,17 +43,16 @@ pub fn metric_provenance() -> Array[(String, String)] {
     ("retrieval_precision", "MEASURED_LIVE"),
     ("retrieval_recall", "MEASURED_LIVE"),
     ("retrieval_f1", "MEASURED_LIVE"),
+    ("missed_dependencies", "MEASURED_LIVE"),
     ("retrieval_estimated_tokens", "ESTIMATED_FROM_BYTES"),
     ("shared_prefix_estimated_tokens", "ESTIMATED_FROM_BYTES"),
-    ("neo4j_live_query", "NOT_MEASURED_OFFLINE"),
-    ("modeled_assumed_cached_prefix_tokens", "SENSITIVITY_MODEL"),
-    ("modeled_assumed_uncached_input_tokens", "SENSITIVITY_MODEL"),
-    ("modeled_output_and_retry_tokens", "SENSITIVITY_MODEL"),
-    ("modeled_human_review_minutes", "SENSITIVITY_MODEL"),
-    ("modeled_accepted_and_hidden_pass", "SENSITIVITY_MODEL"),
-    ("modeled_cost_per_accepted_cents", "SENSITIVITY_MODEL"),
-    ("modeled_cache_hit_rate", "SENSITIVITY_MODEL"),
-    ("modeled_fleet_load_scaling", "SENSITIVITY_MODEL"),
+    ("live_landing_attempted_tasks", "MEASURED_LIVE"),
+    ("live_landing_landed_tasks", "MEASURED_LIVE"),
+    ("live_landing_land_rate", "MEASURED_LIVE"),
+    ("live_landing_negative_control_rejected", "MEASURED_LIVE"),
+    ("live_landing_context_bytes", "MEASURED_LIVE"),
+    ("live_landing_estimated_tokens", "ESTIMATED_FROM_BYTES"),
+    ("live_landing_stage_wall_ms", "MEASURED_LIVE"),
   ]
 }
 
@@ -175,92 +173,65 @@ pub fn estimate_tokens_from_bytes(byte_count : Int) -> Int {
 }
 
 ///|
+/// Ceiling-by-4 byte-to-token estimate `(bytes + 3) / 4` used in the B3 live-landing arm.
+pub fn estimate_tokens_from_bytes_ceil4(byte_count : Int) -> Int {
+  if byte_count <= 0 {
+    return 0
+  }
+  (byte_count + 3) / 4
+}
+
+///|
 pub fn estimate_tokens_str(text : String) -> Int {
   let b = @utf8.encode(text).length()
   estimate_tokens_from_bytes(b)
 }
 
 ///|
-/// Transparent sensitivity-model unit costs (in USD cents).
-#derive(Eq, Debug)
-pub(all) struct CostWeights {
-  name : String
-  uncached_input_token_cents : Double
-  cached_prefix_token_cents : Double
-  output_token_cents : Double
-  compute_sec_cents : Double
-  index_sec_cents : Double
-  storage_mib_cents : Double
-  human_review_min_cents : Double
-}
-
-///|
-pub fn CostWeights::balanced() -> CostWeights {
-  {
-    name: "balanced",
-    uncached_input_token_cents: 0.0003,
-    cached_prefix_token_cents: 0.00003,
-    output_token_cents: 0.0015,
-    compute_sec_cents: 0.01,
-    index_sec_cents: 0.01,
-    storage_mib_cents: 0.005,
-    human_review_min_cents: 150.0,
+pub fn format_fixed(x : Double, decimals : Int) -> String {
+  if x.is_nan() {
+    return "NaN"
   }
+  if x.is_inf() {
+    return if x < 0.0 { "-Inf" } else { "Inf" }
+  }
+  let neg = x < 0.0
+  let ax = if neg { -x } else { x }
+  let mut scale = 1.0
+  for i = 0; i < decimals; i = i + 1 {
+    scale = scale * 10.0
+  }
+  let scaled = (ax * scale).round().to_int64()
+  let scale_i = scale.to_int64()
+  let int_part = scaled / scale_i
+  let frac_part = scaled % scale_i
+  let prefix = if neg && scaled != 0L { "-" } else { "" }
+  if decimals <= 0 {
+    return prefix + int_part.to_string()
+  }
+  let frac_str = frac_part.to_string()
+  let pad = StringBuilder()
+  for i = frac_str.length(); i < decimals; i = i + 1 {
+    pad.write_char('0')
+  }
+  prefix + int_part.to_string() + "." + pad.to_string() + frac_str
 }
 
 ///|
-pub fn sensitivity_profiles() -> Array[CostWeights] {
-  [
-    CostWeights::balanced(),
-    {
-      name: "token_heavy",
-      uncached_input_token_cents: 0.0010,
-      cached_prefix_token_cents: 0.0001,
-      output_token_cents: 0.0050,
-      compute_sec_cents: 0.005,
-      index_sec_cents: 0.005,
-      storage_mib_cents: 0.002,
-      human_review_min_cents: 100.0,
-    },
-    {
-      name: "latency_heavy",
-      uncached_input_token_cents: 0.0003,
-      cached_prefix_token_cents: 0.00003,
-      output_token_cents: 0.0015,
-      compute_sec_cents: 0.25,
-      index_sec_cents: 0.25,
-      storage_mib_cents: 0.01,
-      human_review_min_cents: 150.0,
-    },
-    {
-      name: "review_heavy",
-      uncached_input_token_cents: 0.0003,
-      cached_prefix_token_cents: 0.00003,
-      output_token_cents: 0.0015,
-      compute_sec_cents: 0.01,
-      index_sec_cents: 0.01,
-      storage_mib_cents: 0.005,
-      human_review_min_cents: 300.0,
-    },
-  ]
-}
-
-///|
-/// Single paired `(arm, workload, task_id, seed)` trial with strictly separated provenance fields.
+/// Single paired `(arm, task_id, repeat_idx)` live retrieval observation.
+/// Contains ONLY `MEASURED_LIVE` and `ESTIMATED_FROM_BYTES` fields.
 #derive(Eq, Debug)
 pub(all) struct TaskObservation {
   arm : String
-  workload : String
   task_id : String
   task_kind : String
-  seed : Int
+  repeat_idx : Int
   repo_digest : String
   // --- MEASURED_LIVE fields ---
   retrieval_payload_bytes : Int
   retrieval_shared_prefix_bytes : Int
   retrieval_wall_ms : Double
   retrieval_cpu_ms : Double
-  index_amortized_ms : Double
   storage_bytes : Int
   retrieval_precision : Double
   retrieval_recall : Double
@@ -269,40 +240,6 @@ pub(all) struct TaskObservation {
   // --- ESTIMATED_FROM_BYTES fields ---
   retrieval_estimated_tokens : Int
   shared_prefix_estimated_tokens : Int
-  // --- SENSITIVITY_MODEL fields ---
-  modeled_assumed_uncached_input_tokens : Int
-  modeled_assumed_cached_prefix_tokens : Int
-  output_and_retry_tokens : Int
-  pack_gen_tokens : Int
-  validation_wall_ms : Double
-  validation_cpu_ms : Double
-  human_review_minutes : Double
-  retries : Int
-  accepted : Bool
-  hidden_tests_passed : Bool
-  regressions : Int
-  cache_hits : Int
-  cache_lookups : Int
-  replayed_cleanly : Bool
-  raw_merge_conflict : Bool
-}
-
-///|
-pub fn TaskObservation::wall_ms(self : TaskObservation) -> Double {
-  round_digits(self.retrieval_wall_ms + self.validation_wall_ms, 4)
-}
-
-///|
-pub fn TaskObservation::cpu_ms(self : TaskObservation) -> Double {
-  round_digits(self.retrieval_cpu_ms + self.validation_cpu_ms, 4)
-}
-
-///|
-pub fn TaskObservation::total_tokens(self : TaskObservation) -> Int {
-  self.modeled_assumed_uncached_input_tokens +
-  self.modeled_assumed_cached_prefix_tokens +
-  self.output_and_retry_tokens +
-  self.pack_gen_tokens
 }
 
 ///|
@@ -314,41 +251,6 @@ pub fn TaskObservation::retrieval_f1(self : TaskObservation) -> Double {
   } else {
     0.0
   }
-}
-
-///|
-pub fn TaskObservation::cache_hit_rate(self : TaskObservation) -> Double {
-  if self.cache_lookups > 0 {
-    self.cache_hits.to_double() / self.cache_lookups.to_double()
-  } else {
-    0.0
-  }
-}
-
-///|
-/// Sensitivity-model attempt cost in USD cents (wall-only compute billing; zero CPU double-counting).
-pub fn TaskObservation::modeled_attempt_cost_cents(
-  self : TaskObservation,
-  w? : CostWeights = CostWeights::balanced(),
-) -> Double {
-  let token_cost = self.modeled_assumed_uncached_input_tokens.to_double() *
-    w.uncached_input_token_cents +
-    self.modeled_assumed_cached_prefix_tokens.to_double() *
-    w.cached_prefix_token_cents +
-    (self.output_and_retry_tokens + self.pack_gen_tokens).to_double() *
-    w.output_token_cents
-  let compute_cost = self.wall_ms() / 1000.0 * w.compute_sec_cents
-  let index_cost = self.index_amortized_ms / 1000.0 * w.index_sec_cents
-  let storage_cost = self.storage_bytes.to_double() /
-    (1024.0 * 1024.0) *
-    w.storage_mib_cents
-  let review_cost = self.human_review_minutes * w.human_review_min_cents
-  token_cost + compute_cost + index_cost + storage_cost + review_cost
-}
-
-///|
-pub fn is_validated_accepted(o : TaskObservation) -> Bool {
-  o.accepted && o.hidden_tests_passed && o.regressions == 0
 }
 
 ///|
@@ -396,11 +298,11 @@ pub fn percentile(sorted_vals : Array[Double], q : Double) -> Double {
 
 ///|
 fn pair_key(o : TaskObservation) -> String {
-  o.workload + "\u{001f}" + o.task_id + "\u{001f}" + o.seed.to_string()
+  o.task_id + "\u{001f}" + o.repeat_idx.to_string()
 }
 
 ///|
-/// Strictly match `(workload, task_id, seed)` pairs; reject duplicates or missing pairs.
+/// Strictly match `(task_id, repeat_idx)` pairs; reject duplicates or missing pairs.
 pub fn index_pairs_strict(
   obs_with : Array[TaskObservation],
   obs_without : Array[TaskObservation],
@@ -525,32 +427,7 @@ pub fn bootstrap_mean_ci(
 }
 
 ///|
-/// Sensitivity-model total cost divided by validated accepted count (`None` when 0 accepted).
-pub fn cost_per_accepted_task(
-  obs : Array[TaskObservation],
-  w? : CostWeights = CostWeights::balanced(),
-) -> Double? {
-  if obs.length() == 0 {
-    return None
-  }
-  let mut total_cost = 0.0
-  let mut accepted_count = 0
-  for o in obs {
-    total_cost = total_cost + o.modeled_attempt_cost_cents(w=w)
-    if is_validated_accepted(o) {
-      accepted_count = accepted_count + 1
-    }
-  }
-  if accepted_count == 0 {
-    None
-  } else {
-    Some(total_cost / accepted_count.to_double())
-  }
-}
-
-///|
-/// Task-clustered paired bootstrap CI over strictly matched `(workload, task_id, seed)` pairs.
-/// Returns `None` CI bounds whenever ANY resample yields `None` (0 accepted tasks).
+/// Task-clustered paired bootstrap CI over strictly matched `(task_id, repeat_idx)` pairs.
 pub fn clustered_paired_metric_bootstrap(
   obs_with : Array[TaskObservation],
   obs_without : Array[TaskObservation],
@@ -704,6 +581,13 @@ pub(all) struct MeasuredRetrievalContrast {
   precision_with : Double
   precision_without : Double
   delta_precision : Double
+  delta_precision_ci95_low : Double?
+  delta_precision_ci95_high : Double?
+  missed_deps_with : Double
+  missed_deps_without : Double
+  delta_missed_deps : Double
+  delta_missed_deps_ci95_low : Double?
+  delta_missed_deps_ci95_high : Double?
 }
 
 ///|
@@ -785,16 +669,32 @@ pub fn compare_measured_retrieval(
     n_boot=n_boot,
     seed=seed + 3,
   )
-  let mut pw_sum = 0.0
-  for o in obs_with {
-    pw_sum = pw_sum + o.retrieval_precision
-  }
-  let mut pwo_sum = 0.0
-  for o in obs_without {
-    pwo_sum = pwo_sum + o.retrieval_precision
-  }
-  let pw = pw_sum / obs_with.length().to_double()
-  let pwo = pwo_sum / obs_without.length().to_double()
+  let (pw, pwo, ci_prec) = clustered_paired_metric_bootstrap(
+    obs_with,
+    obs_without,
+    fn(xs) {
+      let mut s = 0.0
+      for o in xs {
+        s = s + o.retrieval_precision
+      }
+      Some(s / xs.length().to_double())
+    },
+    n_boot=n_boot,
+    seed=seed + 4,
+  )
+  let (mw, mwo, ci_missed) = clustered_paired_metric_bootstrap(
+    obs_with,
+    obs_without,
+    fn(xs) {
+      let mut s = 0.0
+      for o in xs {
+        s = s + o.missed_dependencies.to_double()
+      }
+      Some(s / xs.length().to_double())
+    },
+    n_boot=n_boot,
+    seed=seed + 5,
+  )
   {
     contrast_name,
     arm_with: arm_with_label,
@@ -821,256 +721,21 @@ pub fn compare_measured_retrieval(
     delta_recall: round_digits(opt_or_zero(ci_rec.mean), 4),
     delta_recall_ci95_low: opt_round(ci_rec.ci_low, 4),
     delta_recall_ci95_high: opt_round(ci_rec.ci_high, 4),
-    precision_with: round_digits(pw, 4),
-    precision_without: round_digits(pwo, 4),
-    delta_precision: round_digits(pw - pwo, 4),
+    precision_with: round_digits(opt_or_zero(pw), 4),
+    precision_without: round_digits(opt_or_zero(pwo), 4),
+    delta_precision: round_digits(opt_or_zero(ci_prec.mean), 4),
+    delta_precision_ci95_low: opt_round(ci_prec.ci_low, 4),
+    delta_precision_ci95_high: opt_round(ci_prec.ci_high, 4),
+    missed_deps_with: round_digits(opt_or_zero(mw), 3),
+    missed_deps_without: round_digits(opt_or_zero(mwo), 3),
+    delta_missed_deps: round_digits(opt_or_zero(ci_missed.mean), 3),
+    delta_missed_deps_ci95_low: opt_round(ci_missed.ci_low, 3),
+    delta_missed_deps_ci95_high: opt_round(ci_missed.ci_high, 3),
   }
 }
 
 ///|
-#derive(Eq, Debug)
-pub(all) struct LayerDecision {
-  layer_name : String
-  arm_with : String
-  arm_without : String
-  provenance : String
-  cost_with_cents : Double?
-  cost_without_cents : Double?
-  delta_cents : Double?
-  pct_change : Double?
-  ci_low_cents : Double?
-  ci_high_cents : Double?
-  undefined_resamples : Int
-  clustered_by : String
-  n_clusters : Int
-  accepted_rate_with : Double
-  accepted_rate_without : Double
-  decision : String
-  rationale : String
-  sensitivity : Array[(String, String)]
-  live_queries_executed : Int?
-}
-
-///|
-pub fn format_fixed(x : Double, decimals : Int) -> String {
-  if x.is_nan() {
-    return "NaN"
-  }
-  if x.is_inf() {
-    return if x < 0.0 { "-Inf" } else { "Inf" }
-  }
-  let neg = x < 0.0
-  let ax = if neg { -x } else { x }
-  let mut scale = 1.0
-  for i = 0; i < decimals; i = i + 1 {
-    scale = scale * 10.0
-  }
-  let scaled = (ax * scale).round().to_int64()
-  let scale_i = scale.to_int64()
-  let int_part = scaled / scale_i
-  let frac_part = scaled % scale_i
-  let prefix = if neg && scaled != 0L { "-" } else { "" }
-  if decimals <= 0 {
-    return prefix + int_part.to_string()
-  }
-  let frac_str = frac_part.to_string()
-  let pad = StringBuilder()
-  for i = frac_str.length(); i < decimals; i = i + 1 {
-    pad.write_char('0')
-  }
-  prefix + int_part.to_string() + "." + pad.to_string() + frac_str
-}
-
-///|
-/// Apply Sec 20 Decision Rule with task-clustered paired bootstrap on the sensitivity cost model.
-pub fn evaluate_sec20_decision_rule(
-  layer_name : String,
-  arm_with_label : String,
-  arm_without_label : String,
-  obs_with : Array[TaskObservation],
-  obs_without : Array[TaskObservation],
-  n_boot? : Int = 2000,
-  alpha? : Double = 0.05,
-  seed? : Int = 20261128,
-) -> LayerDecision raise StatsError {
-  let balanced = CostWeights::balanced()
-  let (c_with, c_without, ci) = clustered_paired_metric_bootstrap(
-    obs_with,
-    obs_without,
-    fn(xs) { cost_per_accepted_task(xs, w=balanced) },
-    n_boot=n_boot,
-    alpha=alpha,
-    seed=seed,
-  )
-  let mut acc_w_n = 0
-  for o in obs_with {
-    if is_validated_accepted(o) {
-      acc_w_n = acc_w_n + 1
-    }
-  }
-  let mut acc_wo_n = 0
-  for o in obs_without {
-    if is_validated_accepted(o) {
-      acc_wo_n = acc_wo_n + 1
-    }
-  }
-  let acc_with = acc_w_n.to_double() /
-    (if obs_with.length() > 0 { obs_with.length() } else { 1 }).to_double()
-  let acc_without = acc_wo_n.to_double() /
-    (if obs_without.length() > 0 { obs_without.length() } else { 1 }).to_double()
-
-  let pct_change : Double? = match (c_with, c_without) {
-    (Some(cw), Some(cwo)) =>
-      if cwo > 0.0 {
-        Some(round_digits((cw - cwo) / cwo * 100.0, 2))
-      } else {
-        None
-      }
-    _ => None
-  }
-
-  let (decision, rationale) = match (ci.ci_low, ci.ci_high, ci.mean) {
-    (Some(lo), Some(hi), Some(mean_d)) =>
-      if hi < 0.0 && acc_with >= acc_without {
-        (
-          "KEEP_IN_SENSITIVITY_MODEL",
-          "Sensitivity model lowers cost/accepted by " +
-          format_fixed(-mean_d, 2) +
-          "c (" +
-          format_fixed(-opt_or_zero(pct_change), 1) +
-          "%) with task-clustered 95% CI [" +
-          format_fixed(lo, 2) +
-          "c, " +
-          format_fixed(hi, 2) +
-          "c] strictly < 0.",
-        )
-      } else if acc_with < acc_without {
-        (
-          "DROP_IN_SENSITIVITY_MODEL",
-          "Rejected: modeled validated acceptance regressed (" +
-          format_fixed(acc_with * 100.0, 1) +
-          "% < " +
-          format_fixed(acc_without * 100.0, 1) +
-          "%).",
-        )
-      } else if lo <= 0.0 && 0.0 <= hi {
-        (
-          "DROP_IN_SENSITIVITY_MODEL",
-          "Task-clustered 95% CI [" +
-          format_fixed(lo, 2) +
-          "c, " +
-          format_fixed(hi, 2) +
-          "c] crosses zero (delta " +
-          format_fixed(mean_d, 2) +
-          "c); does not beat baseline outside CI.",
-        )
-      } else {
-        (
-          "DROP_IN_SENSITIVITY_MODEL",
-          "Increases modeled cost/accepted by " +
-          format_fixed(mean_d, 2) +
-          "c (" +
-          format_fixed(opt_or_zero(pct_change), 1) +
-          "%, clustered 95% CI [" +
-          format_fixed(lo, 2) +
-          "c, " +
-          format_fixed(hi, 2) +
-          "c]).",
-        )
-      }
-    _ =>
-      (
-        "INCONCLUSIVE_UNDEFINED",
-        "Undefined CI (" +
-        ci.undefined_resamples.to_string() +
-        "/" +
-        n_boot.to_string() +
-        " resamples had 0 accepted tasks); cannot satisfy Sec 20 rule.",
-      )
-  }
-
-  let sensitivity : Array[(String, String)] = []
-  for weights in sensitivity_profiles() {
-    let (_, _, pci) = clustered_paired_metric_bootstrap(
-      obs_with,
-      obs_without,
-      fn(xs) { cost_per_accepted_task(xs, w=weights) },
-      n_boot=n_boot,
-      alpha=alpha,
-      seed=seed,
-    )
-    let verdict = match pci.ci_high {
-      None => "INCONCLUSIVE_UNDEFINED"
-      Some(hi) =>
-        if hi < 0.0 && acc_with >= acc_without {
-          "KEEP"
-        } else {
-          "DROP"
-        }
-    }
-    sensitivity.push((weights.name, verdict))
-  }
-
-  {
-    layer_name,
-    arm_with: arm_with_label,
-    arm_without: arm_without_label,
-    provenance: "SENSITIVITY_MODEL",
-    cost_with_cents: opt_round(c_with, 4),
-    cost_without_cents: opt_round(c_without, 4),
-    delta_cents: opt_round(ci.mean, 4),
-    pct_change,
-    ci_low_cents: opt_round(ci.ci_low, 4),
-    ci_high_cents: opt_round(ci.ci_high, 4),
-    undefined_resamples: ci.undefined_resamples,
-    clustered_by: ci.clustered_by,
-    n_clusters: ci.n_clusters,
-    accepted_rate_with: round_digits(acc_with, 4),
-    accepted_rate_without: round_digits(acc_without, 4),
-    decision,
-    rationale,
-    sensitivity,
-    live_queries_executed: None,
-  }
-}
-
-///|
-/// Build an honest `NOT_MEASURED_OFFLINE` decision entry for Arm F when Neo4j is unconfigured/unreachable.
-pub fn offline_arm_f_decision(
-  reason : String,
-  cypher_export_ms : Double,
-  cypher_bytes : Int,
-) -> LayerDecision {
-  {
-    layer_name: "neo4j_ogs_live_query_vs_sqlite",
-    arm_with: "F",
-    arm_without: "C",
-    provenance: "NOT_MEASURED_OFFLINE",
-    cost_with_cents: None,
-    cost_without_cents: None,
-    delta_cents: None,
-    pct_change: None,
-    ci_low_cents: None,
-    ci_high_cents: None,
-    undefined_resamples: 0,
-    clustered_by: "task_id",
-    n_clusters: 0,
-    accepted_rate_with: 0.0,
-    accepted_rate_without: 0.0,
-    decision: "NOT_MEASURED_OFFLINE",
-    rationale: reason +
-    " Only Cypher projection export overhead was measured live (" +
-    format_fixed(cypher_export_ms, 2) +
-    " ms, " +
-    cypher_bytes.to_string() +
-    " bytes).",
-    sensitivity: [],
-    live_queries_executed: Some(0),
-  }
-}
-
-///|
-/// Strictly separated `MEASURED_LIVE`, `ESTIMATED_FROM_BYTES`, and `SENSITIVITY_MODEL` arm summary.
+/// Pure `MEASURED_LIVE` + `ESTIMATED_FROM_BYTES` arm summary (zero modeled cost fields).
 #derive(Eq, Debug)
 pub(all) struct ArmSummary {
   arm : String
@@ -1085,32 +750,17 @@ pub(all) struct ArmSummary {
   mean_retrieval_wall_ms_ci95_low : Double
   mean_retrieval_wall_ms_ci95_high : Double
   mean_retrieval_cpu_ms : Double
-  mean_index_amortized_ms : Double
   mean_storage_bytes : Int
   retrieval_precision : Double
   retrieval_recall : Double
   retrieval_f1 : Double
+  mean_missed_dependencies : Double
   total_missed_dependencies : Int
   // ESTIMATED_FROM_BYTES
   mean_retrieval_estimated_tokens : Double
   mean_retrieval_estimated_tokens_ci95_low : Double
   mean_retrieval_estimated_tokens_ci95_high : Double
   mean_shared_prefix_estimated_tokens : Double
-  // SENSITIVITY_MODEL
-  mean_assumed_uncached_input_tokens : Double
-  mean_assumed_cached_prefix_tokens : Double
-  cost_per_accepted_cents : Double?
-  cost_per_accepted_ci95_low : Double?
-  cost_per_accepted_ci95_high : Double?
-  undefined_resamples : Int
-  mean_total_tokens_incl_retries : Double
-  mean_total_wall_ms : Double
-  mean_human_review_min : Double
-  validated_accepted_rate : Double
-  total_regressions : Int
-  cache_hit_rate : Double
-  clean_replay_count : Int
-  raw_merge_conflict_count : Int
 }
 
 ///|
@@ -1120,7 +770,6 @@ pub fn summarize_arm(
   n_boot? : Int = 2000,
   seed? : Int = 20261128,
 ) -> ArmSummary {
-  let balanced = CostWeights::balanced()
   let n = obs.length()
   if n == 0 {
     return {
@@ -1135,76 +784,19 @@ pub fn summarize_arm(
       mean_retrieval_wall_ms_ci95_low: 0.0,
       mean_retrieval_wall_ms_ci95_high: 0.0,
       mean_retrieval_cpu_ms: 0.0,
-      mean_index_amortized_ms: 0.0,
       mean_storage_bytes: 0,
       retrieval_precision: 0.0,
       retrieval_recall: 0.0,
       retrieval_f1: 0.0,
+      mean_missed_dependencies: 0.0,
       total_missed_dependencies: 0,
       mean_retrieval_estimated_tokens: 0.0,
       mean_retrieval_estimated_tokens_ci95_low: 0.0,
       mean_retrieval_estimated_tokens_ci95_high: 0.0,
       mean_shared_prefix_estimated_tokens: 0.0,
-      mean_assumed_uncached_input_tokens: 0.0,
-      mean_assumed_cached_prefix_tokens: 0.0,
-      cost_per_accepted_cents: None,
-      cost_per_accepted_ci95_low: None,
-      cost_per_accepted_ci95_high: None,
-      undefined_resamples: n_boot,
-      mean_total_tokens_incl_retries: 0.0,
-      mean_total_wall_ms: 0.0,
-      mean_human_review_min: 0.0,
-      validated_accepted_rate: 0.0,
-      total_regressions: 0,
-      cache_hit_rate: 0.0,
-      clean_replay_count: 0,
-      raw_merge_conflict_count: 0,
     }
   }
-  let by_task : Map[String, Array[TaskObservation]] = Map([])
-  for o in obs {
-    match by_task.get(o.task_id) {
-      Some(arr) => arr.push(o)
-      None => by_task[o.task_id] = [o]
-    }
-  }
-  let tids : Array[String] = []
-  for k, _ in by_task {
-    tids.push(k)
-  }
-  tids.sort()
-  let n_cl = tids.length()
-
-  let cpa = cost_per_accepted_task(obs, w=balanced)
-  let rng = DetRng::new(
-    stable_seed(["arm_cpa", seed.to_string(), arm, n_cl.to_string()]),
-  )
-  let cpa_samples : Array[Double] = []
-  let mut undef = 0
-  for _b = 0; _b < n_boot; _b = _b + 1 {
-    let samp : Array[TaskObservation] = []
-    for _c = 0; _c < n_cl; _c = _c + 1 {
-      let tid = tids[rng.next_int(n_cl)]
-      match by_task.get(tid) {
-        Some(arr) =>
-          for o in arr {
-            samp.push(o)
-          }
-        None => ()
-      }
-    }
-    match cost_per_accepted_task(samp, w=balanced) {
-      Some(v) =>
-        if v.is_inf() || v.is_nan() {
-          undef = undef + 1
-        } else {
-          cpa_samples.push(v)
-        }
-      None => undef = undef + 1
-    }
-  }
-  cpa_samples.sort()
-
+  let task_set : Map[String, Bool] = Map([])
   let bytes_vals : Array[Double] = []
   let tok_vals : Array[Double] = []
   let wall_vals : Array[Double] = []
@@ -1212,23 +804,12 @@ pub fn summarize_arm(
   let rec_vals : Array[Double] = []
   let mut sum_prefix_b = 0.0
   let mut sum_ret_cpu = 0.0
-  let mut sum_idx_ms = 0.0
   let mut sum_storage : Int64 = 0L
   let mut total_missed = 0
   let mut sum_prefix_tok = 0.0
-  let mut sum_uncached_tok = 0.0
-  let mut sum_cached_tok = 0.0
-  let mut sum_total_tok = 0.0
-  let mut sum_total_wall = 0.0
-  let mut sum_review = 0.0
-  let mut accepted_n = 0
-  let mut total_reg = 0
-  let mut total_hits = 0
-  let mut total_lookups = 0
-  let mut replay_n = 0
-  let mut conflict_n = 0
 
   for o in obs {
+    task_set[o.task_id] = true
     bytes_vals.push(o.retrieval_payload_bytes.to_double())
     tok_vals.push(o.retrieval_estimated_tokens.to_double())
     wall_vals.push(o.retrieval_wall_ms)
@@ -1236,30 +817,9 @@ pub fn summarize_arm(
     rec_vals.push(o.retrieval_recall)
     sum_prefix_b = sum_prefix_b + o.retrieval_shared_prefix_bytes.to_double()
     sum_ret_cpu = sum_ret_cpu + o.retrieval_cpu_ms
-    sum_idx_ms = sum_idx_ms + o.index_amortized_ms
     sum_storage = sum_storage + o.storage_bytes.to_int64()
     total_missed = total_missed + o.missed_dependencies
-    sum_prefix_tok = sum_prefix_tok +
-      o.shared_prefix_estimated_tokens.to_double()
-    sum_uncached_tok = sum_uncached_tok +
-      o.modeled_assumed_uncached_input_tokens.to_double()
-    sum_cached_tok = sum_cached_tok +
-      o.modeled_assumed_cached_prefix_tokens.to_double()
-    sum_total_tok = sum_total_tok + o.total_tokens().to_double()
-    sum_total_wall = sum_total_wall + o.wall_ms()
-    sum_review = sum_review + o.human_review_minutes
-    if is_validated_accepted(o) {
-      accepted_n = accepted_n + 1
-    }
-    total_reg = total_reg + o.regressions
-    total_hits = total_hits + o.cache_hits
-    total_lookups = total_lookups + o.cache_lookups
-    if o.replayed_cleanly {
-      replay_n = replay_n + 1
-    }
-    if o.raw_merge_conflict {
-      conflict_n = conflict_n + 1
-    }
+    sum_prefix_tok = sum_prefix_tok + o.shared_prefix_estimated_tokens.to_double()
   }
 
   let mean_ret_bytes = bootstrap_mean_ci(bytes_vals, n_boot=n_boot, seed=seed)
@@ -1273,323 +833,194 @@ pub fn summarize_arm(
   let f1 = if mp + mr > 0.0 { 2.0 * mp * mr / (mp + mr) } else { 0.0 }
   let nd = n.to_double()
 
-  let (cpa_lo, cpa_hi) : (Double?, Double?) = if undef == 0 &&
-    cpa_samples.length() > 0 {
-    (
-      Some(round_digits(percentile(cpa_samples, 0.025), 4)),
-      Some(round_digits(percentile(cpa_samples, 0.975), 4)),
-    )
-  } else {
-    (None, None)
-  }
-
   {
     arm,
     n_observations: n,
-    n_task_clusters: n_cl,
+    n_task_clusters: task_set.length(),
     mean_retrieval_payload_bytes: round_digits(opt_or_zero(mean_ret_bytes.mean), 1),
-    mean_retrieval_payload_bytes_ci95_low: round_digits(
-      opt_or_zero(mean_ret_bytes.ci_low),
-      1,
-    ),
-    mean_retrieval_payload_bytes_ci95_high: round_digits(
-      opt_or_zero(mean_ret_bytes.ci_high),
-      1,
-    ),
+    mean_retrieval_payload_bytes_ci95_low: round_digits(opt_or_zero(mean_ret_bytes.ci_low), 1),
+    mean_retrieval_payload_bytes_ci95_high: round_digits(opt_or_zero(mean_ret_bytes.ci_high), 1),
     mean_shared_prefix_bytes: round_digits(sum_prefix_b / nd, 1),
     mean_retrieval_wall_ms: round_digits(opt_or_zero(mean_ret_wall.mean), 3),
-    mean_retrieval_wall_ms_ci95_low: round_digits(
-      opt_or_zero(mean_ret_wall.ci_low),
-      3,
-    ),
-    mean_retrieval_wall_ms_ci95_high: round_digits(
-      opt_or_zero(mean_ret_wall.ci_high),
-      3,
-    ),
+    mean_retrieval_wall_ms_ci95_low: round_digits(opt_or_zero(mean_ret_wall.ci_low), 3),
+    mean_retrieval_wall_ms_ci95_high: round_digits(opt_or_zero(mean_ret_wall.ci_high), 3),
     mean_retrieval_cpu_ms: round_digits(sum_ret_cpu / nd, 3),
-    mean_index_amortized_ms: round_digits(sum_idx_ms / nd, 3),
     mean_storage_bytes: (sum_storage / n.to_int64()).to_int(),
     retrieval_precision: round_digits(mp, 4),
     retrieval_recall: round_digits(mr, 4),
     retrieval_f1: round_digits(f1, 4),
+    mean_missed_dependencies: round_digits(total_missed.to_double() / nd, 3),
     total_missed_dependencies: total_missed,
-    mean_retrieval_estimated_tokens: round_digits(
-      opt_or_zero(mean_ret_tok.mean),
-      1,
-    ),
-    mean_retrieval_estimated_tokens_ci95_low: round_digits(
-      opt_or_zero(mean_ret_tok.ci_low),
-      1,
-    ),
-    mean_retrieval_estimated_tokens_ci95_high: round_digits(
-      opt_or_zero(mean_ret_tok.ci_high),
-      1,
-    ),
+    mean_retrieval_estimated_tokens: round_digits(opt_or_zero(mean_ret_tok.mean), 1),
+    mean_retrieval_estimated_tokens_ci95_low: round_digits(opt_or_zero(mean_ret_tok.ci_low), 1),
+    mean_retrieval_estimated_tokens_ci95_high: round_digits(opt_or_zero(mean_ret_tok.ci_high), 1),
     mean_shared_prefix_estimated_tokens: round_digits(sum_prefix_tok / nd, 1),
-    mean_assumed_uncached_input_tokens: round_digits(sum_uncached_tok / nd, 1),
-    mean_assumed_cached_prefix_tokens: round_digits(sum_cached_tok / nd, 1),
-    cost_per_accepted_cents: opt_round(cpa, 4),
-    cost_per_accepted_ci95_low: cpa_lo,
-    cost_per_accepted_ci95_high: cpa_hi,
-    undefined_resamples: undef,
-    mean_total_tokens_incl_retries: round_digits(sum_total_tok / nd, 1),
-    mean_total_wall_ms: round_digits(sum_total_wall / nd, 2),
-    mean_human_review_min: round_digits(sum_review / nd, 3),
-    validated_accepted_rate: round_digits(accepted_n.to_double() / nd, 4),
-    total_regressions: total_reg,
-    cache_hit_rate: if total_lookups > 0 {
-      round_digits(total_hits.to_double() / total_lookups.to_double(), 4)
-    } else {
-      0.0
-    },
-    clean_replay_count: replay_n,
-    raw_merge_conflict_count: conflict_n,
   }
 }
 
 ///|
+/// Per-task live measurement record for the B3 end-to-end landing arm.
 #derive(Eq, Debug)
-pub(all) struct FleetPoint {
-  agents : Int
-  batch_size : Int?
-  candidates_submitted : Int
-  commits_landed : Int
-  semantic_replays : Int?
-  commits_per_hour : Double
-  abort_rate : Double
-  wasted_compute_ratio : Double
-  queue_latency_p50_ms : Double
-  queue_latency_p95_ms : Double
-  cache_hit_rate : Double
+pub(all) struct LiveLandingTaskResult {
+  task_id : String
+  target_symbol : String
+  target_package : String
+  edit_op : String
+  context_bytes : Int
+  estimated_tokens : Int
+  context_ms : Double
+  propose_ms : Double
+  validate_ms : Double
+  commit_ms : Double
+  total_wall_ms : Double
+  landed : Bool
+  verdict : String
+  evidence_id : String
+  commit_sha : String
+  detail : String
 }
 
 ///|
+/// Negative-control bad-edit measurement record for the Prepared-Plan Live CLI Landing Arm (B3).
 #derive(Eq, Debug)
-pub(all) struct FleetSensitivityReport {
+pub(all) struct LiveLandingNegativeControl {
+  control_name : String
+  kind : String
+  propose_ok : Bool
+  rejected : Bool
+  landed : Bool
+  status : String
+  conflict_reason : String
+  head_unchanged : Bool
+  wall_ms : Double
+}
+
+///|
+/// Check whether `(status, conflict_reason)` carries the exact stale-read conflict marker
+/// (`status == "conflict"` and `conflict_reason == "stale_read_set_at_base"`).
+pub fn has_stale_read_conflict_marker(
+  status : String,
+  conflict_reason : String,
+) -> Bool {
+  status == "conflict" && conflict_reason == "stale_read_set_at_base"
+}
+
+///|
+/// Strictly validate a B3 stale-read negative control outcome:
+/// 1. `propose` and `validate` succeeded (`propose_ok && validate_ok`),
+/// 2. `commit` did not fail due to a generic CLI/tool crash (`commit_rc == 0 && commit_json_ok && !commit_has_error_field`),
+/// 3. `commit` rejected explicitly with a stale-read conflict marker (`status == "conflict"` + stale_read/read_set reason),
+/// 4. `git rev-parse HEAD` remained unchanged (`head_unchanged`).
+pub fn is_valid_stale_read_rejection(
+  propose_ok : Bool,
+  validate_ok : Bool,
+  commit_rc : Int,
+  commit_json_ok : Bool,
+  commit_has_error_field : Bool,
+  status : String,
+  conflict_reason : String,
+  head_unchanged : Bool,
+) -> Bool {
+  propose_ok &&
+  validate_ok &&
+  commit_rc == 0 &&
+  commit_json_ok &&
+  !commit_has_error_field &&
+  head_unchanged &&
+  has_stale_read_conflict_marker(status, conflict_reason)
+}
+
+///|
+/// Aggregate live-measured Prepared-Plan Live CLI Landing Arm (B3) report.
+#derive(Eq, Debug)
+pub(all) struct LiveLandingReport {
   provenance : String
-  package_seams : Int
-  measured_full_val_s : Double
-  measured_avg_pkg_val_s : Double
-  assumed_replay_success_rate : Double
-  serial_git_baseline : Array[FleetPoint]
-  arm_g_merge_queue : Array[FleetPoint]
+  agentic_cli_path : String
+  attempted_tasks : Int
+  landed_tasks : Int
+  land_rate : Double
+  negative_control_rejected : Bool
+  negative_control : LiveLandingNegativeControl
+  total_context_bytes : Int
+  mean_context_bytes : Double
+  total_estimated_tokens : Int
+  mean_estimated_tokens : Double
+  total_context_ms : Double
+  mean_context_ms : Double
+  total_propose_ms : Double
+  mean_propose_ms : Double
+  total_validate_ms : Double
+  mean_validate_ms : Double
+  total_commit_ms : Double
+  mean_commit_ms : Double
+  total_wall_ms : Double
+  mean_total_wall_ms : Double
+  tasks : Array[LiveLandingTaskResult]
 }
 
 ///|
-/// Analytical discrete-event `SENSITIVITY_MODEL` parametrized by measured ledgerflow timings.
-pub fn simulate_fleet_sensitivity_model(
-  full_check_ms : Double,
-  full_test_ms : Double,
-  per_package_test_ms : Map[String, Double],
-  agent_counts? : Array[Int] = [10, 100, 1000],
-  seed? : Int = 20261128,
-) -> FleetSensitivityReport {
-  let raw_full = (full_check_ms + full_test_ms) / 1000.0
-  let full_val_s = if raw_full < 0.05 { 0.05 } else { raw_full }
-  let n_pkgs = if per_package_test_ms.length() > 0 {
-    per_package_test_ms.length()
+/// Summarize measured per-task live-landing runs and negative control into `LiveLandingReport`.
+pub fn summarize_live_landing(
+  agentic_cli_path : String,
+  tasks : Array[LiveLandingTaskResult],
+  negative_control : LiveLandingNegativeControl,
+) -> LiveLandingReport {
+  let attempted = tasks.length()
+  let mut landed = 0
+  let mut tot_bytes = 0
+  let mut tot_tok = 0
+  let mut tot_ctx_ms = 0.0
+  let mut tot_prop_ms = 0.0
+  let mut tot_val_ms = 0.0
+  let mut tot_com_ms = 0.0
+  let mut tot_wall_ms = 0.0
+  for t in tasks {
+    if t.landed {
+      landed = landed + 1
+    }
+    tot_bytes = tot_bytes + t.context_bytes
+    tot_tok = tot_tok + t.estimated_tokens
+    tot_ctx_ms = tot_ctx_ms + t.context_ms
+    tot_prop_ms = tot_prop_ms + t.propose_ms
+    tot_val_ms = tot_val_ms + t.validate_ms
+    tot_com_ms = tot_com_ms + t.commit_ms
+    tot_wall_ms = tot_wall_ms + t.total_wall_ms
+  }
+  let denom = if attempted > 0 { attempted.to_double() } else { 1.0 }
+  let lr = if attempted > 0 {
+    round_digits(landed.to_double() / denom, 4)
   } else {
-    1
+    0.0
   }
-  let mut pkg_sum = 0.0
-  for _, v in per_package_test_ms {
-    pkg_sum = pkg_sum + v
-  }
-  let raw_pkg = pkg_sum / n_pkgs.to_double() / 1000.0
-  let avg_pkg_val_s = if raw_pkg < 0.015 { 0.015 } else { raw_pkg }
-
-  let serial_out : Array[FleetPoint] = []
-  let arm_g_out : Array[FleetPoint] = []
-
-  for n_agents in agent_counts {
-    let rng = DetRng::new(
-      stable_seed(["fleet_serial", seed.to_string(), n_agents.to_string()]),
-    )
-    let raw_cands = n_agents * 2
-    let n_cands = if raw_cands < 100 {
-      100
-    } else if raw_cands > 1000 {
-      1000
-    } else {
-      raw_cands
-    }
-    let exp_term = 1.0 - @math.exp(-n_agents.to_double() / 90.0)
-    let overlap_prob = if exp_term > 0.72 { 0.72 } else { exp_term }
-    let eff_overlap = if overlap_prob < 0.25 { 0.25 } else { overlap_prob }
-
-    let mut serial_commits = 0
-    let mut serial_aborts = 0
-    let mut serial_wasted_s = 0.0
-    let mut serial_total_s = 0.0
-    let serial_latencies : Array[Double] = []
-    let mut queue_clock = 0.0
-    let agent_div = if n_agents > 0 { n_agents.to_double() } else { 1.0 }
-    for i = 0; i < n_cands; i = i + 1 {
-      let arrival = i.to_double() / agent_div * 12.0
-      let start = if arrival > queue_clock { arrival } else { queue_clock }
-      let head_moved = start - arrival > 0.5 && rng.next_double() < eff_overlap
-      let dur = full_val_s
-      serial_total_s = serial_total_s + dur
-      if head_moved {
-        serial_aborts = serial_aborts + 1
-        serial_wasted_s = serial_wasted_s + dur
-        serial_total_s = serial_total_s + dur
-        if rng.next_double() < 0.65 {
-          serial_commits = serial_commits + 1
-        } else {
-          serial_aborts = serial_aborts + 1
-          serial_wasted_s = serial_wasted_s + dur
-        }
-        queue_clock = start + 2.0 * dur
-      } else {
-        serial_commits = serial_commits + 1
-        queue_clock = start + dur
-      }
-      serial_latencies.push((queue_clock - arrival) * 1000.0)
-    }
-    serial_latencies.sort()
-    let horizon_hr = if queue_clock / 3600.0 < 0.000001 {
-      0.000001
-    } else {
-      queue_clock / 3600.0
-    }
-    let s_tot = if serial_commits + serial_aborts > 0 {
-      serial_commits + serial_aborts
-    } else {
-      1
-    }
-    let s_total_s = if serial_total_s < 0.000001 {
-      0.000001
-    } else {
-      serial_total_s
-    }
-    let s_p50 = serial_latencies[serial_latencies.length() / 2]
-    let s_p95_idx = (serial_latencies.length().to_double() * 0.95).to_int()
-    let s_p95 = serial_latencies[if s_p95_idx < serial_latencies.length() {
-      s_p95_idx
-    } else {
-      serial_latencies.length() - 1
-    }]
-    serial_out.push({
-      agents: n_agents,
-      batch_size: None,
-      candidates_submitted: n_cands,
-      commits_landed: serial_commits,
-      semantic_replays: None,
-      commits_per_hour: round_digits(serial_commits.to_double() / horizon_hr, 1),
-      abort_rate: round_digits(serial_aborts.to_double() / s_tot.to_double(), 4),
-      wasted_compute_ratio: round_digits(serial_wasted_s / s_total_s, 4),
-      queue_latency_p50_ms: round_digits(s_p50, 1),
-      queue_latency_p95_ms: round_digits(s_p95, 1),
-      cache_hit_rate: 0.0,
-    })
-
-    let rng_g = DetRng::new(
-      stable_seed(["fleet_arm_g", seed.to_string(), n_agents.to_string()]),
-    )
-    let raw_bs = n_agents.to_double().sqrt().to_int()
-    let batch_size = if raw_bs < 2 {
-      2
-    } else if raw_bs > 16 {
-      16
-    } else {
-      raw_bs
-    }
-    let mut g_commits = 0
-    let mut g_aborts = 0
-    let mut g_replays = 0
-    let mut g_wasted_s = 0.0
-    let mut g_total_s = 0.0
-    let mut g_cache_hits = 0
-    let mut g_cache_lookups = 0
-    let g_latencies : Array[Double] = []
-    let mut g_clock = 0.0
-
-    let mut b_start = 0
-    while b_start < n_cands {
-      let b_end = if b_start + batch_size < n_cands {
-        b_start + batch_size
-      } else {
-        n_cands
-      }
-      let b_arrival = b_start.to_double() / agent_div * 12.0
-      let start = if b_arrival > g_clock { b_arrival } else { g_clock }
-      let mut batch_val_s = 0.0
-      for _idx = b_start; _idx < b_end; _idx = _idx + 1 {
-        let touched = if rng_g.next_double() < 0.65 { 1 } else { 2 }
-        let untouched = if n_pkgs - touched > 0 { n_pkgs - touched } else { 0 }
-        g_cache_lookups = g_cache_lookups + n_pkgs
-        g_cache_hits = g_cache_hits + untouched
-        let cand_s = touched.to_double() * avg_pkg_val_s +
-          untouched.to_double() * 0.0004
-        g_total_s = g_total_s + cand_s
-        if cand_s > batch_val_s {
-          batch_val_s = cand_s
-        }
-        if rng_g.next_double() < overlap_prob / n_pkgs.to_double() {
-          if rng_g.next_double() < 0.92 {
-            g_replays = g_replays + 1
-            let replay_s = 0.004 + touched.to_double() * avg_pkg_val_s * 0.5
-            g_total_s = g_total_s + replay_s
-            batch_val_s = batch_val_s + replay_s * 0.35
-            g_commits = g_commits + 1
-          } else {
-            g_aborts = g_aborts + 1
-            g_wasted_s = g_wasted_s + cand_s
-          }
-        } else {
-          g_commits = g_commits + 1
-        }
-      }
-      g_total_s = g_total_s + full_val_s
-      let batch_dur = batch_val_s + full_val_s
-      g_clock = start + batch_dur
-      for idx = b_start; idx < b_end; idx = idx + 1 {
-        let c_arr = idx.to_double() / agent_div * 12.0
-        let diff = g_clock - c_arr
-        let lat_s = if batch_dur > diff { batch_dur } else { diff }
-        g_latencies.push(lat_s * 1000.0)
-      }
-      b_start = b_end
-    }
-    g_latencies.sort()
-    let g_horizon_hr = if g_clock / 3600.0 < 0.000001 {
-      0.000001
-    } else {
-      g_clock / 3600.0
-    }
-    let g_tot = if g_commits + g_aborts > 0 { g_commits + g_aborts } else { 1 }
-    let g_tot_s = if g_total_s < 0.000001 { 0.000001 } else { g_total_s }
-    let g_cl = if g_cache_lookups > 0 { g_cache_lookups } else { 1 }
-    let g_p50 = g_latencies[g_latencies.length() / 2]
-    let g_p95_idx = (g_latencies.length().to_double() * 0.95).to_int()
-    let g_p95 = g_latencies[if g_p95_idx < g_latencies.length() {
-      g_p95_idx
-    } else {
-      g_latencies.length() - 1
-    }]
-    arm_g_out.push({
-      agents: n_agents,
-      batch_size: Some(batch_size),
-      candidates_submitted: n_cands,
-      commits_landed: g_commits,
-      semantic_replays: Some(g_replays),
-      commits_per_hour: round_digits(g_commits.to_double() / g_horizon_hr, 1),
-      abort_rate: round_digits(g_aborts.to_double() / g_tot.to_double(), 4),
-      wasted_compute_ratio: round_digits(g_wasted_s / g_tot_s, 4),
-      queue_latency_p50_ms: round_digits(g_p50, 1),
-      queue_latency_p95_ms: round_digits(g_p95, 1),
-      cache_hit_rate: round_digits(g_cache_hits.to_double() / g_cl.to_double(), 4),
-    })
-  }
-
   {
-    provenance: "SENSITIVITY_MODEL",
-    package_seams: n_pkgs,
-    measured_full_val_s: round_digits(full_val_s, 4),
-    measured_avg_pkg_val_s: round_digits(avg_pkg_val_s, 4),
-    assumed_replay_success_rate: 0.92,
-    serial_git_baseline: serial_out,
-    arm_g_merge_queue: arm_g_out,
+    provenance: "MEASURED_LIVE",
+    agentic_cli_path,
+    attempted_tasks: attempted,
+    landed_tasks: landed,
+    land_rate: lr,
+    negative_control_rejected: negative_control.propose_ok &&
+      negative_control.rejected &&
+      !negative_control.landed &&
+      negative_control.head_unchanged &&
+      has_stale_read_conflict_marker(
+        negative_control.status,
+        negative_control.conflict_reason,
+      ),
+    negative_control,
+    total_context_bytes: tot_bytes,
+    mean_context_bytes: round_digits(tot_bytes.to_double() / denom, 1),
+    total_estimated_tokens: tot_tok,
+    mean_estimated_tokens: round_digits(tot_tok.to_double() / denom, 1),
+    total_context_ms: round_digits(tot_ctx_ms, 2),
+    mean_context_ms: round_digits(tot_ctx_ms / denom, 2),
+    total_propose_ms: round_digits(tot_prop_ms, 2),
+    mean_propose_ms: round_digits(tot_prop_ms / denom, 2),
+    total_validate_ms: round_digits(tot_val_ms, 2),
+    mean_validate_ms: round_digits(tot_val_ms / denom, 2),
+    total_commit_ms: round_digits(tot_com_ms, 2),
+    mean_commit_ms: round_digits(tot_com_ms / denom, 2),
+    total_wall_ms: round_digits(tot_wall_ms, 2),
+    mean_total_wall_ms: round_digits(tot_wall_ms / denom, 2),
+    tasks,
   }
 }

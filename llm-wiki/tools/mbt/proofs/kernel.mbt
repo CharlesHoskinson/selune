@@ -139,6 +139,59 @@ pub fn sim_is_fixed(last_final_met : Bool, streak : Int) -> Bool where {
 }
 
 ///|
+/// SIM observation-window elapsed predicate:
+/// a subsequent observation only opens a new window when `elapsed_sec >= window_sec`.
+pub fn sim_window_elapsed(elapsed_sec : Int, window_sec : Int) -> Bool where {
+  proof_require: window_sec > 0,
+  proof_ensure: res => res == (elapsed_sec >= window_sec),
+} {
+  elapsed_sec >= window_sec
+}
+
+///|
+/// SIM windowed streak update:
+/// - a failed/non-met observation resets the streak to 0;
+/// - a met observation inside the same window (`elapsed_sec < window_sec`) NEVER increments streak;
+/// - a met observation after a full window (`elapsed_sec >= window_sec`) strictly increments streak.
+pub fn sim_next_streak_windowed(
+  prev_streak : Int,
+  window_met : Bool,
+  elapsed_sec : Int,
+  window_sec : Int,
+) -> Int where {
+  proof_require: prev_streak >= 0 && prev_streak < 1000000 && window_sec > 0,
+  proof_ensure: res => if !window_met {
+      res == 0
+    } else if elapsed_sec < window_sec {
+      res == prev_streak
+    } else {
+      res == prev_streak + 1 && res > prev_streak && res >= 1
+    },
+} {
+  if !window_met {
+    0
+  } else if sim_window_elapsed(elapsed_sec, window_sec) {
+    prev_streak + 1
+  } else {
+    prev_streak
+  }
+}
+
+///|
+/// SIM windowed fixed-status soundness:
+/// an entry may be marked `fixed` iff its latest judged attempt met its prediction
+/// across at least 2 genuine non-overlapping windows (`valid_window_streak >= 2`).
+pub fn sim_can_be_fixed(
+  last_final_met : Bool,
+  valid_window_streak : Int,
+) -> Bool where {
+  proof_require: valid_window_streak >= 0,
+  proof_ensure: res => res == (last_final_met && valid_window_streak >= 2),
+} {
+  last_final_met && valid_window_streak >= 2
+}
+
+///|
 test "verified wiki and SIM kernels match runtime behavior" {
   assert_eq(required_frontmatter_count(false), 5)
   assert_eq(required_frontmatter_count(true), 8)
@@ -158,4 +211,16 @@ test "verified wiki and SIM kernels match runtime behavior" {
   assert_false(sim_is_fixed(true, 1))
   assert_true(sim_is_fixed(true, 2))
   assert_false(sim_is_fixed(false, 2))
+  assert_false(sim_window_elapsed(4200, 86400))
+  assert_false(sim_window_elapsed(-60, 86400))
+  assert_true(sim_window_elapsed(86400, 86400))
+  assert_true(sim_window_elapsed(86460, 86400))
+  assert_eq(sim_next_streak_windowed(1, true, 4200, 86400), 1)
+  assert_eq(sim_next_streak_windowed(1, true, 86460, 86400), 2)
+  assert_eq(sim_next_streak_windowed(2, false, 86460, 86400), 0)
+  assert_eq(sim_next_streak_windowed(1, false, 4200, 86400), 0)
+  assert_false(sim_can_be_fixed(true, 0))
+  assert_false(sim_can_be_fixed(true, 1))
+  assert_true(sim_can_be_fixed(true, 2))
+  assert_false(sim_can_be_fixed(false, 2))
 }

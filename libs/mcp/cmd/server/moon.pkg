@@ -1,0 +1,16 @@
+pkgtype(kind: "executable")
+
+import {
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/x/crypto",
+  "moonbitlang/x/fs",
+  "hoskinson/agentic_mcp" @mcp,
+}
+
+supported_targets = "native"
+
+options(
+  "native-stub": [ "mcp_server_stub.c" ],
+)

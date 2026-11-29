@@ -1,8 +1,8 @@
 ///|
 /// Pure MoonBit Self-Improvement Memory (SIM) model, parser, renderer,
-/// prediction evaluator, metric registry parser, and pure metric calculators
-/// (WCAG 2.1 contrast math, Veil bound check, stale-marker check).
-/// Matches `llm-wiki/tools/sim.py` and `selune_metrics.py` 100%.
+/// prediction evaluator, metric registry parser, windowed streak evaluator,
+/// and pure metric calculators (WCAG 2.1 contrast math, Veil bound & Lean proof
+/// checks, stale-marker check).
 
 ///|
 pub let sim_max_lines : Int = 60
@@ -12,6 +12,9 @@ pub let sim_pending : String = "(pending)"
 
 ///|
 pub let sim_default_window : String = "24h"
+
+///|
+pub let sim_default_window_sec : Int64 = 86400L
 
 ///|
 pub let sim_due_days : Int = 3
@@ -105,11 +108,183 @@ pub fn tidy_text(s : String, home_dir : String) -> String {
 }
 
 ///|
+/// Return true if `s` references `held_out_tests` (case-insensitive), which is
+/// forbidden in SIM memory metrics, targets, predictions, and evidence (evolve/held-out split).
+pub fn references_held_out_tests(s : String) -> Bool {
+  let low = to_lower_ascii(s)
+  index_of(low, "held_out_tests", 0) >= 0 ||
+  index_of(low, "held-out-tests", 0) >= 0
+}
+
+///|
 #derive(Eq, Debug)
 pub(all) struct SimPrediction {
   metric : String
   op : String
   want : Double
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) enum SimPredictionKind {
+  Scalar(SimPrediction)
+  Targets(Array[String])
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct TargetOutcome {
+  predicted : Array[String]
+  fixed : Array[String]
+  missed : Array[String]
+  passed : Int
+  total : Int
+}
+
+///|
+/// Parse a per-target prediction list such as `targets: [t1, t2, t3]` or `predicted: [t1, t2]`.
+pub fn parse_target_list(raw : String) -> Result[Array[String], String] {
+  let s = trim(raw)
+  let body = if s.has_prefix("targets:") {
+    trim(slice(s, 8, s.length()))
+  } else if s.has_prefix("predicted:") {
+    trim(slice(s, 10, s.length()))
+  } else {
+    return Err("not a target list")
+  }
+  if !body.has_prefix("[") || !body.has_suffix("]") {
+    return Err(
+      "target prediction '" + raw + "' must have form 'targets: [t1, t2, ...]'",
+    )
+  }
+  let inner = trim(slice(body, 1, body.length() - 1))
+  if inner.length() == 0 {
+    return Err("target prediction '" + raw + "' must list at least one target")
+  }
+  let out : Array[String] = []
+  let seen : Map[String, Bool] = Map([])
+  for part in split_by_code(inner, 44) {
+    let t = trim(part)
+    if t.length() == 0 {
+      return Err("target prediction '" + raw + "' contains an empty target")
+    }
+    if index_of(t, "|", 0) >= 0 {
+      return Err("target name '" + t + "' must not contain '|'")
+    }
+    if !seen.contains(t) {
+      seen[t] = true
+      out.push(t)
+    }
+  }
+  if out.length() == 0 {
+    return Err("target prediction '" + raw + "' must list at least one target")
+  }
+  Ok(out)
+}
+
+///|
+/// Parse either a scalar threshold prediction (`metric op value`) or a named target list
+/// (`targets: [t1, t2, ...]`).
+pub fn parse_prediction_any(raw : String) -> Result[SimPredictionKind, String] {
+  let s = trim(raw)
+  if s.has_prefix("targets:") || s.has_prefix("predicted:") {
+    match parse_target_list(s) {
+      Ok(ts) => Ok(Targets(ts))
+      Err(msg) => Err(msg)
+    }
+  } else {
+    match parse_prediction(s) {
+      Ok(pr) => Ok(Scalar(pr))
+      Err(msg) => Err(msg)
+    }
+  }
+}
+
+///|
+fn parse_bracket_or_csv_list(raw : String) -> Array[String] {
+  let mut s = trim(raw)
+  if s.has_prefix("[") && s.has_suffix("]") {
+    s = trim(slice(s, 1, s.length() - 1))
+  }
+  if s.length() == 0 {
+    return []
+  }
+  let out : Array[String] = []
+  for part in split_by_code(s, 44) {
+    let t = trim(part)
+    if t.length() > 0 {
+      out.push(t)
+    }
+  }
+  out
+}
+
+///|
+/// Judge per-target outcomes (`fixed`, `missed`, `passed/total`) for a named target list.
+/// Accepts either `fixed=a,b` / `missed=c` entries or per-target `a=pass|fixed|met|1|ok` / `c=fail|missed|0`.
+pub fn judge_target_predictions(
+  targets : Array[String],
+  values : Array[String],
+) -> Result[(String, TargetOutcome, Array[String]), String] {
+  let status_map : Map[String, Bool] = Map([])
+  for v in values {
+    let (k_raw, found, val_raw) = partition(v, "=")
+    if !found {
+      continue
+    }
+    let k = trim(k_raw)
+    let val = trim(val_raw)
+    if k == "fixed" {
+      for t in parse_bracket_or_csv_list(val) {
+        status_map[t] = true
+      }
+    } else if k == "missed" {
+      for t in parse_bracket_or_csv_list(val) {
+        status_map[t] = false
+      }
+    } else {
+      let low = to_lower_ascii(val)
+      if low == "pass" || low == "passed" || low == "fixed" || low == "met" ||
+        low == "ok" || low == "true" || low == "1" {
+        status_map[k] = true
+      } else if low == "fail" || low == "failed" || low == "missed" ||
+        low == "false" || low == "0" {
+        status_map[k] = false
+      }
+    }
+  }
+  let fixed : Array[String] = []
+  let missed : Array[String] = []
+  let mut unknown_cnt = 0
+  for t in targets {
+    match status_map.get(t) {
+      Some(true) => fixed.push(t)
+      Some(false) => missed.push(t)
+      None => unknown_cnt = unknown_cnt + 1
+    }
+  }
+  let passed = fixed.length()
+  let total = targets.length()
+  let outcome : TargetOutcome = {
+    predicted: targets,
+    fixed,
+    missed,
+    passed,
+    total,
+  }
+  let shown : Array[String] = [
+    "passed/total=" + passed.to_string() + "/" + total.to_string(),
+    "fixed=[" + join_strings(fixed, ",") + "]",
+    "missed=[" + join_strings(missed, ",") + "]",
+  ]
+  let verdict = if missed.length() > 0 {
+    "missed"
+  } else if unknown_cnt == 0 && total > 0 && passed == total {
+    "met"
+  } else {
+    "unknown"
+  }
+  Ok((verdict, outcome, shown))
 }
 
 ///|
@@ -257,59 +432,94 @@ pub fn judge_predictions(
   preds : Array[String],
   values : Array[String],
 ) -> Result[(String, Array[String]), String] {
-  let parsed : Array[SimPrediction] = []
+  let scalars : Array[SimPrediction] = []
+  let target_lists : Array[Array[String]] = []
   for p in preds {
-    match parse_prediction(p) {
-      Ok(pr) => parsed.push(pr)
+    match parse_prediction_any(p) {
+      Ok(Scalar(pr)) => scalars.push(pr)
+      Ok(Targets(ts)) => target_lists.push(ts)
       Err(e) => return Err(e)
     }
   }
-  let named : Map[String, String] = Map([])
-  let named_order : Array[String] = []
-  let bare : Array[String] = []
-  for v in values {
-    let (k, found, val) = partition(v, "=")
-    if found {
-      let kk = trim(k)
-      if !named.contains(kk) {
-        named_order.push(kk)
+  let all_targets : Array[String] = []
+  let seen_t : Map[String, Bool] = Map([])
+  for ts in target_lists {
+    for t in ts {
+      if !seen_t.contains(t) {
+        seen_t[t] = true
+        all_targets.push(t)
       }
-      named[kk] = trim(val)
-    } else {
-      bare.push(trim(v))
     }
-  }
-  if bare.length() > 0 {
-    if parsed.length() != 1 || named_order.length() > 0 {
-      return Err(
-        "with more than one prediction, give each value as name=V",
-      )
-    }
-    let m = parsed[0].metric
-    named[m] = bare[0]
-    named_order.push(m)
   }
   let shown : Array[String] = []
-  for k in named_order {
-    match named.get(k) {
-      Some(v) => shown.push(k + "=" + v)
-      None => ()
+  let mut any_false = false
+  let mut all_true = scalars.length() + all_targets.length() > 0
+
+  if all_targets.length() > 0 {
+    match judge_target_predictions(all_targets, values) {
+      Err(e) => return Err(e)
+      Ok((tv, _, tshown)) => {
+        for s in tshown {
+          shown.push(s)
+        }
+        if tv == "missed" {
+          any_false = true
+          all_true = false
+        } else if tv != "met" {
+          all_true = false
+        }
+      }
     }
   }
-  let mut any_false = false
-  let mut all_true = parsed.length() > 0
-  for pr in parsed {
-    match named.get(pr.metric) {
-      None => all_true = false
-      Some(raw_v) =>
-        match parse_double_opt(raw_v) {
-          None => all_true = false
-          Some(actual) =>
-            if !eval_prediction(pr, actual) {
-              any_false = true
-              all_true = false
-            }
+
+  if scalars.length() > 0 {
+    let named : Map[String, String] = Map([])
+    let named_order : Array[String] = []
+    let bare : Array[String] = []
+    for v in values {
+      let (k, found, val) = partition(v, "=")
+      if found {
+        let kk = trim(k)
+        if kk == "fixed" || kk == "missed" || seen_t.contains(kk) {
+          continue
         }
+        if !named.contains(kk) {
+          named_order.push(kk)
+        }
+        named[kk] = trim(val)
+      } else {
+        bare.push(trim(v))
+      }
+    }
+    if bare.length() > 0 {
+      if scalars.length() != 1 || named_order.length() > 0 {
+        return Err(
+          "with more than one prediction, give each value as name=V",
+        )
+      }
+      let m = scalars[0].metric
+      named[m] = bare[0]
+      named_order.push(m)
+    }
+    for k in named_order {
+      match named.get(k) {
+        Some(v) => shown.push(k + "=" + v)
+        None => ()
+      }
+    }
+    for pr in scalars {
+      match named.get(pr.metric) {
+        None => all_true = false
+        Some(raw_v) =>
+          match parse_double_opt(raw_v) {
+            None => all_true = false
+            Some(actual) =>
+              if !eval_prediction(pr, actual) {
+                any_false = true
+                all_true = false
+              }
+          }
+      }
     }
   }
   if any_false {
@@ -356,12 +566,84 @@ pub fn parse_prov(s : String) -> Result[Map[String, String], String] {
 }
 
 ///|
+/// Extract the raw `src ...` or `src=...` clause from a ` | `-delimited observation or recheck line.
+pub fn extract_obs_src_raw(obs_val : String) -> String {
+  let cols = split_by_str(obs_val, " | ")
+  for i = cols.length() - 1; i >= 0; i = i - 1 {
+    let c = trim(cols[i])
+    if c.has_prefix("src ") {
+      return trim(slice(c, 4, c.length()))
+    }
+    if c.has_prefix("src=") {
+      return trim(slice(c, 4, c.length()))
+    }
+  }
+  ""
+}
+
+///|
+/// Extract the leading path token from a `src` clause (e.g. `llm-wiki/sim/observations/2026-11-28-collect.log`).
+pub fn extract_src_path(src_raw : String) -> String {
+  let s = trim(src_raw)
+  let clean = if s.has_prefix("src ") || s.has_prefix("src=") {
+    trim(slice(s, 4, s.length()))
+  } else {
+    s
+  }
+  let toks = split_whitespace(clean)
+  if toks.length() == 0 {
+    ""
+  } else {
+    let raw_tok = toks[0]
+    // Strip optional `:line` suffix if present on path citations like `audit/round1/SUMMARY.md:99`
+    let (base, has_colon, tail) = partition(raw_tok, ":")
+    if has_colon && base.length() > 0 {
+      match parse_int_opt(tail) {
+        Some(_) => base
+        None => raw_tok
+      }
+    } else {
+      raw_tok
+    }
+  }
+}
+
+///|
+/// Return true when an observation/recheck line carries a `backfilled=true` (or `backfilled`) marker.
+pub fn is_backfilled_obs_value(val : String) -> Bool {
+  for col in split_by_str(val, " | ") {
+    let c = trim(col)
+    if c == "backfilled=true" || c == "backfilled" {
+      return true
+    }
+  }
+  false
+}
+
+///|
+/// Extract `written_at=<ISO>` from an observation/recheck line if present.
+pub fn extract_written_at(val : String) -> String {
+  for col in split_by_str(val, " | ") {
+    let c = trim(col)
+    if c.has_prefix("written_at=") {
+      return trim(slice(c, 11, c.length()))
+    }
+  }
+  ""
+}
+
+///|
 #derive(Eq, Debug)
 pub(all) struct SimRecheck {
   at : String
   verdict : String
   end : String
   streak : Int
+  raw : String
+  src_raw : String
+  src_path : String
+  backfilled : Bool
+  written_at : String
 }
 
 ///|
@@ -370,6 +652,99 @@ pub(all) struct SimAttempt {
   head : Map[String, String]
   flags : Array[String]
   fields : Array[(String, String)]
+}
+
+///|
+pub fn SimAttempt::is_backfilled(self : SimAttempt) -> Bool {
+  if self.head_or("backfilled", "") == "true" {
+    return true
+  }
+  for fl in self.flags {
+    if fl == "backfilled" {
+      return true
+    }
+  }
+  false
+}
+
+///|
+pub fn SimAttempt::has_correction_for(self : SimAttempt, token : String) -> Bool {
+  for c in self.all("correction") {
+    if token.length() == 0 || index_of(c, token, 0) >= 0 {
+      return true
+    }
+  }
+  false
+}
+
+///|
+pub fn SimAttempt::has_audit_exception(self : SimAttempt, audit_name : String) -> Bool {
+  for c in self.all("audit_exception") {
+    if audit_name.length() == 0 || index_of(c, audit_name, 0) >= 0 {
+      return true
+    }
+  }
+  for c in self.all("amendment") {
+    if index_of(c, "post-close", 0) >= 0 &&
+      (audit_name.length() == 0 || index_of(c, audit_name, 0) >= 0) {
+      return true
+    }
+  }
+  false
+}
+
+///|
+/// Collect all declared targets from `predict: targets: [...]` and `- targets: [...]` fields.
+pub fn SimAttempt::predicted_targets(self : SimAttempt) -> Array[String] {
+  let out : Array[String] = []
+  let seen : Map[String, Bool] = Map([])
+  for p in self.all("predict") {
+    match parse_prediction_any(p) {
+      Ok(Targets(ts)) =>
+        for t in ts {
+          if !seen.contains(t) {
+            seen[t] = true
+            out.push(t)
+          }
+        }
+      _ => ()
+    }
+  }
+  for tf in self.all("targets") {
+    for t in parse_bracket_or_csv_list(tf) {
+      if !seen.contains(t) {
+        seen[t] = true
+        out.push(t)
+      }
+    }
+  }
+  out
+}
+
+///|
+pub fn SimAttempt::fixed_targets(self : SimAttempt) -> Array[String] {
+  let out : Array[String] = []
+  for f in self.all("fixed") {
+    for t in parse_bracket_or_csv_list(f) {
+      if !out.contains(t) {
+        out.push(t)
+      }
+    }
+  }
+  out
+}
+
+///|
+pub fn SimAttempt::missed_targets(self : SimAttempt) -> Array[String] {
+  let out : Array[String] = []
+  for m in self.all("missed") {
+    for t in parse_bracket_or_csv_list(m) {
+      if !out.contains(t) {
+        out.push(t)
+      }
+    }
+  }
+  out
 }
 
 ///|
@@ -494,11 +869,89 @@ fn extract_streak(s : String) -> Int {
 }
 
 ///|
-pub fn SimAttempt::recheck(self : SimAttempt) -> SimRecheck? {
-  let r = self.get("recheck")
-  if r.length() == 0 {
-    return None
+#derive(Eq, Debug)
+pub(all) struct SimObservation {
+  kind : String
+  at : String
+  epoch_sec : Int64?
+  verdict : String
+  recorded_streak : Int?
+  raw : String
+  src_raw : String
+  src_path : String
+  backfilled : Bool
+  written_at : String
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct SimWindowEvaluation {
+  final_verdict : String
+  valid_streak : Int
+  last_counted_ts : Int64?
+  last_counted_at : String
+  next_eligible_at : String
+  same_window_rechecks : Int
+  window_sec : Int64
+  window_label : String
+  had_met : Bool
+}
+
+///|
+/// Clamp a positive `window_sec : Int64` into `[1, 1_000_000_000]` for the proved `Int` kernel.
+pub fn clamp_window_sec_i32(window_sec : Int64) -> Int {
+  if window_sec <= 1L {
+    1
+  } else if window_sec > 1000000000L {
+    1000000000
+  } else {
+    window_sec.to_int()
   }
+}
+
+///|
+/// Clamp `elapsed_sec : Int64` into `Int` while strictly preserving
+/// `(clamped >= win_i32) == (elapsed_sec >= window_sec)`.
+pub fn clamp_elapsed_against_window(
+  elapsed_sec : Int64,
+  window_sec : Int64,
+  win_i32 : Int,
+) -> Int {
+  if elapsed_sec >= window_sec {
+    if elapsed_sec > 2000000000L {
+      2000000000
+    } else {
+      let v = elapsed_sec.to_int()
+      if v < win_i32 { win_i32 } else { v }
+    }
+  } else if elapsed_sec < -2000000000L {
+    -2000000000
+  } else {
+    let v = elapsed_sec.to_int()
+    if v >= win_i32 { win_i32 - 1 } else { v }
+  }
+}
+
+///|
+pub fn SimAttempt::window_label(self : SimAttempt) -> String {
+  let w = self.get("window")
+  if w.length() > 0 {
+    w
+  } else {
+    sim_default_window
+  }
+}
+
+///|
+pub fn SimAttempt::window_sec(self : SimAttempt) -> Int64 {
+  match parse_window_seconds(self.window_label()) {
+    Ok(secs) => if secs > 0L { secs } else { sim_default_window_sec }
+    Err(_) => sim_default_window_sec
+  }
+}
+
+///|
+fn parse_recheck_value(r : String) -> SimRecheck {
   let cols = split_by_str(r, " | ")
   let at = if cols.length() > 0 { trim(cols[0]) } else { "" }
   let verdict = if cols.length() > 1 { trim(cols[1]) } else { "unknown" }
@@ -507,28 +960,353 @@ pub fn SimAttempt::recheck(self : SimAttempt) -> SimRecheck? {
     None => at
   }
   let streak = extract_streak(r)
-  Some({ at, verdict, end, streak })
+  let src_raw = extract_obs_src_raw(r)
+  let src_path = extract_src_path(src_raw)
+  let backfilled = is_backfilled_obs_value(r)
+  let written_at = extract_written_at(r)
+  { at, verdict, end, streak, raw: r, src_raw, src_path, backfilled, written_at }
+}
+
+///|
+pub fn SimAttempt::rechecks(self : SimAttempt) -> Array[SimRecheck] {
+  let out : Array[SimRecheck] = []
+  for r in self.all("recheck") {
+    if r.length() > 0 {
+      out.push(parse_recheck_value(r))
+    }
+  }
+  out
+}
+
+///|
+pub fn SimAttempt::recheck(self : SimAttempt) -> SimRecheck? {
+  let all_rc = self.rechecks()
+  if all_rc.length() == 0 {
+    None
+  } else {
+    Some(all_rc[all_rc.length() - 1])
+  }
+}
+
+///|
+/// Insert a new `- recheck:` field right after existing `observed`/`recheck` lines
+/// so chronological order is preserved and `- window:`/`- evidence:` remain at the end.
+pub fn SimAttempt::insert_recheck(self : SimAttempt, val : String) -> Unit {
+  let mut insert_at = self.fields.length()
+  let mut last_obs_idx = -1
+  for i = 0; i < self.fields.length(); i = i + 1 {
+    let k = self.fields[i].0
+    if k == "observed" || k == "recheck" {
+      last_obs_idx = i
+    }
+  }
+  if last_obs_idx >= 0 {
+    insert_at = last_obs_idx + 1
+  }
+  let updated : Array[(String, String)] = []
+  for i = 0; i < self.fields.length(); i = i + 1 {
+    if i == insert_at {
+      updated.push(("recheck", val))
+    }
+    updated.push(self.fields[i])
+  }
+  if insert_at >= self.fields.length() {
+    updated.push(("recheck", val))
+  }
+  self.fields.clear()
+  for pair in updated {
+    self.fields.push(pair)
+  }
+}
+
+///|
+/// Collect all chronological observations (`observed` + all `recheck` lines) on this attempt.
+pub fn SimAttempt::observations(self : SimAttempt) -> Array[SimObservation] {
+  let tagged : Array[(Int64, Int, SimObservation)] = []
+  let mut idx = 0
+  if !self.is_pending() {
+    let obs = self.observed()
+    let cols = split_by_str(obs, " | ")
+    let at = if cols.length() > 0 { trim(cols[0]) } else { "" }
+    let verdict = if cols.length() > 1 { trim(cols[1]) } else { "unknown" }
+    let ts = parse_iso_epoch_sec(at)
+    let key_ts = match ts {
+      Some(t) => t
+      None => 9223372036854775807L
+    }
+    let src_raw = extract_obs_src_raw(obs)
+    let src_path = extract_src_path(src_raw)
+    tagged.push(
+      (
+        key_ts,
+        idx,
+        {
+          kind: "observed",
+          at,
+          epoch_sec: ts,
+          verdict,
+          recorded_streak: None,
+          raw: obs,
+          src_raw,
+          src_path,
+          backfilled: is_backfilled_obs_value(obs) || self.is_backfilled(),
+          written_at: extract_written_at(obs),
+        },
+      ),
+    )
+    idx = idx + 1
+  }
+  for r in self.all("recheck") {
+    if r.length() == 0 {
+      continue
+    }
+    let rc = parse_recheck_value(r)
+    let ts = parse_iso_epoch_sec(rc.at)
+    let key_ts = match ts {
+      Some(t) => t
+      None => 9223372036854775807L
+    }
+    let rec_st : Int? = if index_of(r, "streak=", 0) >= 0 {
+      Some(rc.streak)
+    } else {
+      None
+    }
+    tagged.push(
+      (
+        key_ts,
+        idx,
+        {
+          kind: "recheck",
+          at: rc.at,
+          epoch_sec: ts,
+          verdict: rc.verdict,
+          recorded_streak: rec_st,
+          raw: r,
+          src_raw: rc.src_raw,
+          src_path: rc.src_path,
+          backfilled: rc.backfilled,
+          written_at: rc.written_at,
+        },
+      ),
+    )
+    idx = idx + 1
+  }
+  tagged.sort_by(fn(a, b) {
+    if a.0 != b.0 {
+      a.0.compare(b.0)
+    } else {
+      a.1.compare(b.1)
+    }
+  })
+  let out : Array[SimObservation] = []
+  for item in tagged {
+    out.push(item.2)
+  }
+  out
+}
+
+///|
+/// Walk chronological observations (`observed` + `recheck` lines) and enforce the proved
+/// window rule, skipping any observation rejected by `accept_obs` (for example historical lines
+/// whose cited `src` path does not exist on disk).
+pub fn SimAttempt::evaluate_windows_filtered(
+  self : SimAttempt,
+  accept_obs : (SimObservation) -> Bool,
+) -> SimWindowEvaluation {
+  let win_label = self.window_label()
+  let win_sec = self.window_sec()
+  let win_i32 = clamp_window_sec_i32(win_sec)
+  let obs_list = self.observations()
+  if obs_list.length() == 0 {
+    return {
+      final_verdict: "",
+      valid_streak: 0,
+      last_counted_ts: None,
+      last_counted_at: "",
+      next_eligible_at: "",
+      same_window_rechecks: 0,
+      window_sec: win_sec,
+      window_label: win_label,
+      had_met: false,
+    }
+  }
+  let mut streak = 0
+  let mut last_counted_ts : Int64? = None
+  let mut last_counted_at = ""
+  let mut same_window_rechecks = 0
+  let mut final_verdict = ""
+  let mut had_met = false
+  for obs in obs_list {
+    if !accept_obs(obs) {
+      // Disqualified source (e.g. missing file on disk): cannot advance streak,
+      // though a missed/regressed verdict still clears streak.
+      if obs.verdict == "missed" {
+        final_verdict = "missed"
+        streak = 0
+        last_counted_ts = None
+        last_counted_at = ""
+      }
+      continue
+    }
+    let safe_st = if streak < 0 {
+      0
+    } else if streak >= 999999 {
+      999999
+    } else {
+      streak
+    }
+    if obs.verdict == "met" {
+      had_met = true
+      final_verdict = "met"
+      if streak == 0 {
+        // First met observation opens window #1.
+        streak = @proofs.sim_next_streak_windowed(0, true, win_i32, win_i32)
+        last_counted_ts = obs.epoch_sec
+        last_counted_at = obs.at
+      } else {
+        let elapsed_i32 = match (last_counted_ts, obs.epoch_sec) {
+          (Some(prev_ts), Some(curr_ts)) =>
+            clamp_elapsed_against_window(curr_ts - prev_ts, win_sec, win_i32)
+          _ => 0
+        }
+        let next_st = @proofs.sim_next_streak_windowed(
+          safe_st,
+          true,
+          elapsed_i32,
+          win_i32,
+        )
+        if next_st > streak {
+          streak = next_st
+          last_counted_ts = obs.epoch_sec
+          last_counted_at = obs.at
+        } else {
+          same_window_rechecks = same_window_rechecks + 1
+        }
+      }
+    } else if obs.verdict == "missed" {
+      final_verdict = "missed"
+      streak = @proofs.sim_next_streak_windowed(safe_st, false, 0, win_i32)
+      last_counted_ts = None
+      last_counted_at = ""
+    } else if obs.verdict == "unknown" {
+      if final_verdict.length() == 0 {
+        final_verdict = "unknown"
+      }
+      streak = @proofs.sim_next_streak_windowed(safe_st, false, 0, win_i32)
+      last_counted_ts = None
+      last_counted_at = ""
+    } else {
+      final_verdict = obs.verdict
+      streak = 0
+      last_counted_ts = None
+      last_counted_at = ""
+    }
+  }
+  let next_eligible_at = match last_counted_ts {
+    Some(ts) => SimDateTime::from_epoch_seconds(ts + win_sec).format()
+    None => ""
+  }
+  {
+    final_verdict,
+    valid_streak: streak,
+    last_counted_ts,
+    last_counted_at,
+    next_eligible_at,
+    same_window_rechecks,
+    window_sec: win_sec,
+    window_label: win_label,
+    had_met,
+  }
+}
+
+///|
+/// Walk chronological observations (`observed` + `recheck` lines) and enforce the proved
+/// window rule: a met observation only advances the streak when `curr_ts - last_counted_ts >= window_sec`.
+pub fn SimAttempt::evaluate_windows(self : SimAttempt) -> SimWindowEvaluation {
+  self.evaluate_windows_filtered(fn(_) { true })
+}
+
+///|
+/// Compute the step-by-step expected windowed streak at each recheck observation
+/// (`(obs, expected_streak_after_step, accepted_src)`), so lint can verify that no
+/// recheck claims a streak higher than the proved window progression permits.
+pub fn SimAttempt::recheck_expected_streaks(
+  self : SimAttempt,
+  accept_obs : (SimObservation) -> Bool,
+) -> Array[(SimObservation, Int, Bool)] {
+  let win_sec = self.window_sec()
+  let win_i32 = clamp_window_sec_i32(win_sec)
+  let obs_list = self.observations()
+  let out : Array[(SimObservation, Int, Bool)] = []
+  let mut streak = 0
+  let mut last_counted_ts : Int64? = None
+  for obs in obs_list {
+    let accepted = accept_obs(obs)
+    if !accepted {
+      if obs.verdict == "missed" {
+        streak = 0
+        last_counted_ts = None
+      }
+      if obs.kind == "recheck" {
+        out.push((obs, streak, false))
+      }
+      continue
+    }
+    let safe_st = if streak < 0 {
+      0
+    } else if streak >= 999999 {
+      999999
+    } else {
+      streak
+    }
+    if obs.verdict == "met" {
+      if streak == 0 {
+        streak = @proofs.sim_next_streak_windowed(0, true, win_i32, win_i32)
+        last_counted_ts = obs.epoch_sec
+      } else {
+        let elapsed_i32 = match (last_counted_ts, obs.epoch_sec) {
+          (Some(prev_ts), Some(curr_ts)) =>
+            clamp_elapsed_against_window(curr_ts - prev_ts, win_sec, win_i32)
+          _ => 0
+        }
+        let next_st = @proofs.sim_next_streak_windowed(
+          safe_st,
+          true,
+          elapsed_i32,
+          win_i32,
+        )
+        if next_st > streak {
+          streak = next_st
+          last_counted_ts = obs.epoch_sec
+        }
+      }
+    } else {
+      streak = @proofs.sim_next_streak_windowed(safe_st, false, 0, win_i32)
+      last_counted_ts = None
+    }
+    if obs.kind == "recheck" {
+      out.push((obs, streak, true))
+    }
+  }
+  out
 }
 
 ///|
 pub fn SimAttempt::final_verdict(self : SimAttempt) -> String {
-  let v = self.verdict()
-  match self.recheck() {
-    Some(rc) => if v == "met" && rc.verdict == "missed" { "missed" } else { v }
-    None => v
-  }
+  self.evaluate_windows().final_verdict
 }
 
 ///|
 pub fn SimAttempt::streak(self : SimAttempt) -> Int {
-  match self.recheck() {
-    Some(rc) => rc.streak
-    None => if self.verdict() == "met" { 1 } else { 0 }
-  }
+  self.evaluate_windows().valid_streak
 }
 
 ///|
 pub fn SimAttempt::last_window_end(self : SimAttempt) -> String {
+  let ev = self.evaluate_windows()
+  if ev.last_counted_at.length() > 0 {
+    return ev.last_counted_at
+  }
   match self.recheck() {
     Some(rc) => rc.end
     None =>
@@ -569,9 +1347,34 @@ pub fn SimAttempt::render(self : SimAttempt) -> Array[String] {
     "state=" + self.head_or("state", "deployed"),
     "recorded=" + self.head_or("recorded", ""),
   ]
-  let dep = self.head_or("deployed_at", "")
-  if dep.length() > 0 {
-    parts.push("deployed_at=" + dep)
+  let ordered_extra : Array[String] = [
+    "deployed_at", "written_at", "deploy_written_at", "commit", "backfilled",
+    "context", "carried_from",
+  ]
+  let emitted : Map[String, Bool] = Map([
+    ("date", true),
+    ("audit", true),
+    ("lane", true),
+    ("model", true),
+    ("state", true),
+    ("recorded", true),
+  ])
+  for k in ordered_extra {
+    emitted[k] = true
+    let v = self.head_or(k, "")
+    if v.length() > 0 {
+      parts.push(k + "=" + v)
+    }
+  }
+  let other_keys : Array[String] = []
+  for k, v in self.head {
+    if !emitted.contains(k) && v.length() > 0 {
+      other_keys.push(k)
+    }
+  }
+  sort_strings_lex(other_keys)
+  for k in other_keys {
+    parts.push(k + "=" + self.head_or(k, ""))
   }
   for fl in self.flags {
     parts.push(fl)
@@ -632,19 +1435,22 @@ pub fn SimEntry::status(self : SimEntry) -> String {
     return "open"
   }
   let last = decided[decided.length() - 1]
-  let last_final = last.final_verdict()
-  if last_final == "met" {
-    let st = last.streak()
-    let safe_st = if st < 0 { 0 } else { st }
-    if @proofs.sim_is_fixed(true, safe_st) {
+  let last_eval = last.evaluate_windows()
+  if last_eval.final_verdict == "met" {
+    let safe_st = if last_eval.valid_streak < 0 {
+      0
+    } else {
+      last_eval.valid_streak
+    }
+    if @proofs.sim_can_be_fixed(true, safe_st) {
       "fixed"
     } else {
       "open"
     }
   } else {
-    let mut earlier_met = last.verdict() == "met"
+    let mut earlier_met = last_eval.had_met
     for i = 0; i + 1 < decided.length(); i = i + 1 {
-      if decided[i].verdict() == "met" {
+      if decided[i].evaluate_windows().had_met {
         earlier_met = true
         break
       }
@@ -654,6 +1460,31 @@ pub fn SimEntry::status(self : SimEntry) -> String {
     } else {
       "open"
     }
+  }
+}
+
+///|
+/// True when an open entry has met its prediction in window #1 and is monitoring
+/// until a genuine elapsed second window (`>= window_sec`) qualifies it as `fixed`.
+pub fn SimEntry::is_monitoring(self : SimEntry) -> Bool {
+  if self.status() != "open" {
+    return false
+  }
+  let mut last_decided : SimAttempt? = None
+  for a in self.attempts {
+    let fv = a.final_verdict()
+    if fv == "met" || fv == "missed" {
+      last_decided = Some(a)
+    }
+  }
+  match last_decided {
+    Some(a) => {
+      let ev = a.evaluate_windows()
+      ev.final_verdict == "met" &&
+      ev.valid_streak > 0 &&
+      !@proofs.sim_can_be_fixed(true, ev.valid_streak)
+    }
+    None => false
   }
 }
 
@@ -678,10 +1509,18 @@ pub fn SimEntry::render(self : SimEntry) -> String {
     "root_cause: " + rc_v,
     "opened: " + opened_v,
     "aliases: " + aliases_v,
-    "---",
-    "# " + id_v,
-    "",
   ]
+  match self.meta.get("context") {
+    Some(v) => if v.length() > 0 { out.push("context: " + v) }
+    None => ()
+  }
+  match self.meta.get("carried_from") {
+    Some(v) => if v.length() > 0 { out.push("carried_from: " + v) }
+    None => ()
+  }
+  out.push("---")
+  out.push("# " + id_v)
+  out.push("")
   for ln in self.notes {
     out.push(ln)
   }
@@ -848,10 +1687,24 @@ pub fn sim_summary_row(e : SimEntry) -> String {
       ": " +
       join_strings(last.all("predict"), " and ")
     if !last.is_pending() {
-      let fv = last.final_verdict()
+      let ev = last.evaluate_windows()
+      let fv = ev.final_verdict
       s = s + ", " + fv
       if fv == "met" {
-        s = s + " x" + last.streak().to_string()
+        let safe_st = if ev.valid_streak < 0 { 0 } else { ev.valid_streak }
+        s = s + " x" + safe_st.to_string()
+        if !@proofs.sim_can_be_fixed(true, safe_st) {
+          let elig = if ev.next_eligible_at.length() > 0 {
+            " at " + ev.next_eligible_at
+          } else {
+            ""
+          }
+          s = s +
+            " (monitoring; next eligible window >= +" +
+            ev.window_label +
+            elig +
+            ")"
+        }
       }
     }
     s
@@ -881,7 +1734,7 @@ pub fn sim_summary_row(e : SimEntry) -> String {
 }
 
 ///|
-/// Render `SIM.md` byte-identically to `sim.py index`.
+/// Render `SIM.md` from all SIM entries using formally proved windowed streak status.
 pub fn render_sim_index(entries : Array[SimEntry]) -> String {
   let mut open_n = 0
   let mut reg_n = 0
@@ -908,9 +1761,9 @@ pub fn render_sim_index(entries : Array[SimEntry]) -> String {
     }
   })
   let out : Array[String] = [
-    "# SIM: self-improvement memory",
+    "# SIM memory: self-improvement memory",
     "",
-    "Generated by `sim.py index`. Do not edit by hand. Read all of this file: the table, then the full record.",
+    "Generated by pure-MoonBit wiki-tool (./bin/selune wiki sim index). Do not edit by hand. Read all of this file: the table, then the full record (separate from libs/sim DST).",
     "Cite an id in every new brief, upgrade or audit finding. Write a prediction before you deploy a change.",
     "",
     "Entries " +
@@ -933,7 +1786,12 @@ pub fn render_sim_index(entries : Array[SimEntry]) -> String {
   out.push("## Full record")
   out.push("")
   for e in sorted {
-    out.push("### " + e.id() + " (" + e.status() + ")")
+    let heading_status = if e.is_monitoring() {
+      "open; monitoring"
+    } else {
+      e.status()
+    }
+    out.push("### " + e.id() + " (" + heading_status + ")")
     let rc = match e.meta.get("root_cause") {
       Some(v) => v
       None => ""
@@ -1255,27 +2113,745 @@ pub fn wcag_contrast_failures_from_json(json_text : String) -> Int {
 }
 
 ///|
-/// Measure `veil_mc_unbounded_oom` from `spec/cell_lifecycle_test.qnt` contents.
-pub fn check_veil_mc_text(qnt_opt : String?) -> Int {
-  match qnt_opt {
-    Some(text) => if index_of(text, "mcStateBound", 0) >= 0 { 0 } else { 1 }
-    None => 1
+fn write_safe_code_unit(buf : StringBuilder, c : Int) -> Unit {
+  if c >= 0xD800 && c <= 0xDFFF {
+    buf.write_char(' ')
+  } else {
+    buf.write_char(c.unsafe_to_char())
   }
 }
 
 ///|
-/// Measure `stale_metric_drift_count` across the 3 canonical files.
+/// Strip C/Quint-style `//` line comments and `/* ... */` block comments.
+fn strip_quint_comments(s : String) -> String {
+  let n = s.length()
+  let buf = StringBuilder()
+  let mut i = 0
+  let mut in_str = false
+  while i < n {
+    let c = s.code_unit_at(i).to_int()
+    if in_str {
+      write_safe_code_unit(buf, c)
+      if c == 92 && i + 1 < n {
+        i = i + 1
+        write_safe_code_unit(buf, s.code_unit_at(i).to_int())
+      } else if c == 34 {
+        in_str = false
+      }
+      i = i + 1
+    } else if c == 34 {
+      in_str = true
+      buf.write_char('"')
+      i = i + 1
+    } else if c == 47 && i + 1 < n && s.code_unit_at(i + 1).to_int() == 47 {
+      // `//` line comment
+      i = i + 2
+      while i < n && s.code_unit_at(i).to_int() != 10 {
+        i = i + 1
+      }
+    } else if c == 47 && i + 1 < n && s.code_unit_at(i + 1).to_int() == 42 {
+      // `/* ... */` block comment
+      i = i + 2
+      while i + 1 < n &&
+            !(s.code_unit_at(i).to_int() == 42 &&
+              s.code_unit_at(i + 1).to_int() == 47) {
+        if s.code_unit_at(i).to_int() == 10 {
+          buf.write_char('\n')
+        }
+        i = i + 1
+      }
+      if i + 1 < n {
+        i = i + 2
+      } else {
+        i = n
+      }
+    } else {
+      write_safe_code_unit(buf, c)
+      i = i + 1
+    }
+  }
+  buf.to_string()
+}
+
+///|
+/// Extract the braced body of `module <name> { ... }` from comment-stripped Quint text.
+fn extract_quint_module_body(code : String, mod_name : String) -> String? {
+  let needle = "module " + mod_name
+  let start = index_of(code, needle, 0)
+  if start < 0 {
+    return None
+  }
+  let brace_open = index_of(code, "{", start + needle.length())
+  if brace_open < 0 {
+    return None
+  }
+  let mut depth = 0
+  let mut i = brace_open
+  while i < code.length() {
+    let c = code.code_unit_at(i).to_int()
+    if c == 123 {
+      depth = depth + 1
+    } else if c == 125 {
+      depth = depth - 1
+      if depth == 0 {
+        return Some(slice(code, brace_open + 1, i))
+      }
+    }
+    i = i + 1
+  }
+  None
+}
+
+///|
+/// Verify `spec/cell_lifecycle_test.qnt` defines a non-trivial finite `mcStateBound`
+/// operator inside `module cell_lifecycle_mc` bounding both `staleCasRefusals <= ...`
+/// and `.version <= ...` (never a trivial substring grep or comment match).
+pub fn check_veil_mc_text(qnt_opt : String?) -> Int {
+  let raw = match qnt_opt {
+    Some(text) => text
+    None => return 1
+  }
+  let code = strip_quint_comments(raw)
+  let mod_body = match extract_quint_module_body(code, "cell_lifecycle_mc") {
+    Some(b) => b
+    None => return 1
+  }
+  let def_idx = index_of(mod_body, "val mcStateBound", 0)
+  if def_idx < 0 {
+    return 1
+  }
+  let eq_idx = index_of(mod_body, "=", def_idx + 16)
+  if eq_idx < 0 {
+    return 1
+  }
+  let expr = slice(mod_body, eq_idx + 1, mod_body.length())
+  let cas_idx = index_of(expr, "staleCasRefusals", 0)
+  let ver_idx = index_of(expr, ".version", 0)
+  if cas_idx < 0 || ver_idx < 0 {
+    return 1
+  }
+  let has_cas_bound = index_of(expr, "<=", cas_idx) >= 0 ||
+    index_of(expr, "<", cas_idx) >= 0
+  let has_ver_bound = index_of(expr, "<=", ver_idx) >= 0 ||
+    index_of(expr, "<", ver_idx) >= 0
+  if has_cas_bound && has_ver_bound {
+    0
+  } else {
+    1
+  }
+}
+
+///|
+/// Strip Lean 4 `--` line comments and nested `/- ... -/` block comments.
+fn strip_lean_comments(s : String) -> String {
+  let n = s.length()
+  let buf = StringBuilder()
+  let mut i = 0
+  let mut block_depth = 0
+  let mut in_str = false
+  while i < n {
+    let c = s.code_unit_at(i).to_int()
+    if block_depth > 0 {
+      if c == 47 && i + 1 < n && s.code_unit_at(i + 1).to_int() == 45 {
+        block_depth = block_depth + 1
+        i = i + 2
+      } else if c == 45 && i + 1 < n && s.code_unit_at(i + 1).to_int() == 47 {
+        block_depth = block_depth - 1
+        i = i + 2
+      } else {
+        if c == 10 {
+          buf.write_char('\n')
+        }
+        i = i + 1
+      }
+    } else if in_str {
+      write_safe_code_unit(buf, c)
+      if c == 92 && i + 1 < n {
+        i = i + 1
+        write_safe_code_unit(buf, s.code_unit_at(i).to_int())
+      } else if c == 34 {
+        in_str = false
+      }
+      i = i + 1
+    } else if c == 34 {
+      in_str = true
+      buf.write_char('"')
+      i = i + 1
+    } else if c == 47 && i + 1 < n && s.code_unit_at(i + 1).to_int() == 45 {
+      block_depth = 1
+      i = i + 2
+    } else if c == 45 && i + 1 < n && s.code_unit_at(i + 1).to_int() == 45 {
+      i = i + 2
+      while i < n && s.code_unit_at(i).to_int() != 10 {
+        i = i + 1
+      }
+    } else {
+      write_safe_code_unit(buf, c)
+      i = i + 1
+    }
+  }
+  buf.to_string()
+}
+
+///|
+fn is_ident_char(c : Int) -> Bool {
+  is_ascii_alnum(c) || c == 95 || c == 39
+}
+
+///|
+fn has_standalone_ident(code : String, ident : String) -> Bool {
+  let mut pos = 0
+  let ilen = ident.length()
+  while true {
+    let idx = index_of(code, ident, pos)
+    if idx < 0 {
+      return false
+    }
+    let left_ok = idx == 0 || !is_ident_char(code.code_unit_at(idx - 1).to_int())
+    let right_idx = idx + ilen
+    let right_ok = right_idx >= code.length() ||
+      !is_ident_char(code.code_unit_at(right_idx).to_int())
+    if left_ok && right_ok {
+      return true
+    }
+    pos = idx + 1
+  }
+  false
+}
+
+///|
+/// Verify `spec/cell_lifecycle_proofs.lean` imports `quint_module "cell_lifecycle.qnt"`
+/// and contains zero `sorry`, `admit`, or `sorryAx` tokens outside comments.
+pub fn check_lean_proof_no_sorry(lean_opt : String?) -> Int {
+  let raw = match lean_opt {
+    Some(text) => text
+    None => return 1
+  }
+  let code = strip_lean_comments(raw)
+  if index_of(code, "quint_module", 0) < 0 ||
+    index_of(code, "\"cell_lifecycle.qnt\"", 0) < 0 {
+    return 1
+  }
+  if has_standalone_ident(code, "sorry") ||
+    has_standalone_ident(code, "admit") ||
+    has_standalone_ident(code, "sorryAx") {
+    1
+  } else {
+    0
+  }
+}
+
+///|
+/// Extract committed non-pending `- observed:` and `- recheck:` lines grouped by attempt number.
+fn collect_attempt_obs_lines(text : String) -> Map[Int, Array[String]] {
+  let out : Map[Int, Array[String]] = Map([])
+  let mut cur_n = -1
+  for raw_line in split_lines(text) {
+    let line = trim(raw_line)
+    match parse_attempt_heading(line) {
+      Some((num, _)) => {
+        cur_n = num
+        if !out.contains(cur_n) {
+          out[cur_n] = []
+        }
+      }
+      None =>
+        if cur_n >= 0 {
+          match parse_attempt_field(line) {
+            Some((k, v)) =>
+              if (k == "observed" && trim(v) != sim_pending && trim(v).length() > 0) ||
+                (k == "recheck" && trim(v).length() > 0) {
+                match out.get(cur_n) {
+                  Some(arr) => arr.push(line)
+                  None => out[cur_n] = [line]
+                }
+              }
+            None => ()
+          }
+        }
+    }
+  }
+  out
+}
+
+///|
+/// Verify append-only SIM memory history against `HEAD`:
+/// every committed non-pending `- observed:` and `- recheck:` line in `head_text`
+/// MUST appear verbatim in exact relative order in the same attempt `A<n>` of `current_text`.
+pub fn check_sim_history_append_only(
+  head_text : String,
+  current_text : String,
+  rel : String,
+) -> Array[String] {
+  let fails : Array[String] = []
+  let head_map = collect_attempt_obs_lines(head_text)
+  let cur_map = collect_attempt_obs_lines(current_text)
+  let head_nums : Array[Int] = []
+  for n, _ in head_map {
+    head_nums.push(n)
+  }
+  head_nums.sort_by(fn(a, b) { a.compare(b) })
+  for n in head_nums {
+    let expected = match head_map.get(n) {
+      Some(arr) => arr
+      None => []
+    }
+    if expected.length() == 0 {
+      continue
+    }
+    let actual = match cur_map.get(n) {
+      Some(arr) => arr
+      None => {
+        fails.push(
+          rel +
+          " A" +
+          n.to_string() +
+          ": append-only history violation: committed attempt A" +
+          n.to_string() +
+          " removed or renumbered",
+        )
+        continue
+      }
+    }
+    let mut cursor = 0
+    for want_line in expected {
+      let mut found_at = -1
+      for j = cursor; j < actual.length(); j = j + 1 {
+        if actual[j] == want_line {
+          found_at = j
+          break
+        }
+      }
+      if found_at < 0 {
+        fails.push(
+          rel +
+          " A" +
+          n.to_string() +
+          ": append-only history violation: committed line altered or deleted: " +
+          want_line,
+        )
+      } else {
+        cursor = found_at + 1
+      }
+    }
+  }
+  fails
+}
+
+///|
+/// Strip `//` comments and double-quoted strings from a MoonBit manifest DSL file
+/// (`moon.mod` or `moon.pkg`) while preserving newlines and structural tokens.
+fn strip_moon_manifest_comments_and_strings(text : String) -> String {
+  let n = text.length()
+  let buf = StringBuilder()
+  let mut i = 0
+  let mut in_str = false
+  while i < n {
+    let c = text.code_unit_at(i).to_int()
+    if in_str {
+      if c == 92 && i + 1 < n {
+        i = i + 2
+      } else if c == 34 {
+        in_str = false
+        buf.write_char('"')
+        i = i + 1
+      } else {
+        i = i + 1
+      }
+    } else if c == 34 {
+      in_str = true
+      buf.write_char('"')
+      i = i + 1
+    } else if c == 47 && i + 1 < n && text.code_unit_at(i + 1).to_int() == 47 {
+      while i < n && text.code_unit_at(i).to_int() != 10 {
+        i = i + 1
+      }
+    } else {
+      write_safe_code_unit(buf, c)
+      i = i + 1
+    }
+  }
+  buf.to_string()
+}
+
+///|
+/// Validate a MoonBit 1.0 RC1 `moon.mod` or `moon.pkg` manifest file.
+/// Returns 0 iff valid RC1 DSL, else 1 (rejects JSON `{...}`, legacy inline `deps = [...]`,
+/// legacy JSON keys like `"deps":` / `"name":` / `"import":`, unbalanced delimiters,
+/// or a `moon.mod` lacking `name =`).
+pub fn check_moon_manifest_dsl(filename : String, text : String) -> Int {
+  if filename == "moon.mod.json" || filename == "moon.pkg.json" {
+    return 1
+  }
+  let stripped = strip_moon_manifest_comments_and_strings(text)
+  let trimmed = trim(stripped)
+  // Empty moon.pkg is valid in MoonBit 1.0 RC1; moon.mod requires `name = ...`.
+  if trimmed.length() == 0 {
+    return if filename == "moon.mod" { 1 } else { 0 }
+  }
+  // Reject JSON object form `{ ... }`
+  if trimmed.has_prefix("{") {
+    return 1
+  }
+  // Reject legacy JSON key syntax `"deps":`, `"name":`, `"import":`, `"is-main":`
+  if index_of(text, "\"deps\":", 0) >= 0 ||
+    index_of(text, "\"is-main\":", 0) >= 0 ||
+    index_of(text, "\"import\":", 0) >= 0 {
+    return 1
+  }
+  // Reject legacy inline `deps = [...]` outside strings/comments
+  let mut search_pos = 0
+  while true {
+    let idx = index_of(stripped, "deps", search_pos)
+    if idx < 0 {
+      break
+    }
+    let left_ok = idx == 0 || !is_ident_char(stripped.code_unit_at(idx - 1).to_int())
+    let after = idx + 4
+    let right_ok = after >= stripped.length() ||
+      !is_ident_char(stripped.code_unit_at(after).to_int())
+    if left_ok && right_ok {
+      let mut k = after
+      while k < stripped.length() && is_ws_code(stripped.code_unit_at(k).to_int()) {
+        k = k + 1
+      }
+      if k < stripped.length() && stripped.code_unit_at(k).to_int() == 61 {
+        return 1
+      }
+    }
+    search_pos = idx + 4
+  }
+  // Verify balanced braces, brackets, and parens
+  let mut braces = 0
+  let mut brackets = 0
+  let mut parens = 0
+  for i = 0; i < stripped.length(); i = i + 1 {
+    let c = stripped.code_unit_at(i).to_int()
+    if c == 123 {
+      braces = braces + 1
+    } else if c == 125 {
+      braces = braces - 1
+    } else if c == 91 {
+      brackets = brackets + 1
+    } else if c == 93 {
+      brackets = brackets - 1
+    } else if c == 40 {
+      parens = parens + 1
+    } else if c == 41 {
+      parens = parens - 1
+    }
+    if braces < 0 || brackets < 0 || parens < 0 {
+      return 1
+    }
+  }
+  if braces != 0 || brackets != 0 || parens != 0 {
+    return 1
+  }
+  if filename == "moon.mod" {
+    let mut has_name = false
+    for ln in split_lines(stripped) {
+      let t = trim(ln)
+      if t.has_prefix("name") {
+        let rest = trim(slice(t, 4, t.length()))
+        if rest.has_prefix("=") {
+          has_name = true
+          break
+        }
+      }
+    }
+    if !has_name {
+      return 1
+    }
+  }
+  0
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct ToolchainPins {
+  quint : String
+  lean : String
+  z3 : String
+  cvc5 : String
+  veil : String
+  moon : String
+  node : String
+}
+
+///|
+fn extract_quoted_val(s : String) -> String {
+  let q1 = index_of(s, "\"", 0)
+  if q1 < 0 {
+    return ""
+  }
+  let q2 = index_of(s, "\"", q1 + 1)
+  if q2 < 0 {
+    return ""
+  }
+  slice(s, q1 + 1, q2)
+}
+
+///|
+/// Parse pinned versions dynamically from `toolchain.lock`.
+pub fn parse_toolchain_lock_pins(lock_text : String) -> ToolchainPins {
+  let mut quint = ""
+  let mut lean = ""
+  let mut z3 = ""
+  let mut cvc5 = ""
+  let mut veil = ""
+  let mut moon = ""
+  let mut node = ""
+  for raw_ln in split_lines(lock_text) {
+    let ln = trim(raw_ln)
+    if ln.length() == 0 || ln.has_prefix("#") {
+      continue
+    }
+    let (k_raw, has_eq, v_raw) = partition(ln, "=")
+    if !has_eq {
+      continue
+    }
+    let k = trim(k_raw)
+    let v = trim(v_raw)
+    match k {
+      "quint" => quint = extract_quoted_val(v)
+      "lean" => lean = extract_quoted_val(v)
+      "veil" => veil = extract_quoted_val(v)
+      "moon" => moon = extract_quoted_val(v)
+      "node" => node = extract_quoted_val(v)
+      "solvers" => {
+        let low = to_lower_ascii(v)
+        let z3_idx = index_of(low, "z3 ", 0)
+        if z3_idx >= 0 {
+          let rest = slice(v, z3_idx + 3, v.length())
+          let mut end = 0
+          while end < rest.length() &&
+            (is_ascii_digit(rest.code_unit_at(end).to_int()) ||
+              rest.code_unit_at(end).to_int() == 46) {
+            end = end + 1
+          }
+          if end > 0 {
+            z3 = slice(rest, 0, end)
+          }
+        }
+        let cvc_idx = index_of(low, "cvc5 ", 0)
+        if cvc_idx >= 0 {
+          let rest = slice(v, cvc_idx + 5, v.length())
+          let mut end = 0
+          while end < rest.length() &&
+            (is_ascii_digit(rest.code_unit_at(end).to_int()) ||
+              rest.code_unit_at(end).to_int() == 46) {
+            end = end + 1
+          }
+          if end > 0 {
+            cvc5 = slice(rest, 0, end)
+          }
+        }
+      }
+      _ => ()
+    }
+  }
+  { quint, lean, z3, cvc5, veil, moon, node }
+}
+
+///|
+fn extract_semver_at(s : String, start : Int) -> (String, Int)? {
+  let n = s.length()
+  let mut i = start
+  while i < n && is_ws_code(s.code_unit_at(i).to_int()) {
+    i = i + 1
+  }
+  let vstart = i
+  let mut dots = 0
+  let mut digits_in_seg = 0
+  while i < n {
+    let c = s.code_unit_at(i).to_int()
+    if is_ascii_digit(c) {
+      digits_in_seg = digits_in_seg + 1
+      i = i + 1
+    } else if c == 46 && digits_in_seg > 0 {
+      dots = dots + 1
+      digits_in_seg = 0
+      i = i + 1
+    } else {
+      break
+    }
+  }
+  if dots == 2 && digits_in_seg > 0 {
+    Some((slice(s, vstart, i), i))
+  } else {
+    None
+  }
+}
+
+///|
+fn check_version_token_drift(
+  doc_path : String,
+  lno : Int,
+  line : String,
+  tool_lower : String,
+  pinned : String,
+  out : Array[String],
+) -> Unit {
+  if pinned.length() == 0 {
+    return
+  }
+  let low = to_lower_ascii(line)
+  let tlen = tool_lower.length()
+  let mut pos = 0
+  while true {
+    let idx = index_of(low, tool_lower, pos)
+    if idx < 0 {
+      break
+    }
+    let left_ok = idx == 0 || !is_ident_char(low.code_unit_at(idx - 1).to_int())
+    let after = idx + tlen
+    if left_ok && after < low.length() && low.code_unit_at(after).to_int() == 32 {
+      match extract_semver_at(low, after + 1) {
+        Some((found_ver, end_idx)) => {
+          if found_ver != pinned {
+            out.push(
+              doc_path +
+              ":" +
+              lno.to_string() +
+              ": stale " +
+              tool_lower +
+              " version '" +
+              found_ver +
+              "' (toolchain.lock pins '" +
+              pinned +
+              "')",
+            )
+          }
+          pos = end_idx
+          continue
+        }
+        None => ()
+      }
+    }
+    pos = idx + tlen
+  }
+}
+
+///|
+fn check_libs_count_phrase(
+  doc_path : String,
+  lno : Int,
+  line : String,
+  phrase : String,
+  live_libs_count : Int,
+  out : Array[String],
+) -> Unit {
+  if live_libs_count <= 0 {
+    return
+  }
+  let low = to_lower_ascii(line)
+  let mut pos = 0
+  while true {
+    let idx = index_of(low, phrase, pos)
+    if idx < 0 {
+      break
+    }
+    // Walk backwards over spaces to read preceding integer token
+    let mut j = idx - 1
+    while j >= 0 && low.code_unit_at(j).to_int() == 32 {
+      j = j - 1
+    }
+    let end_num = j + 1
+    while j >= 0 && is_ascii_digit(low.code_unit_at(j).to_int()) {
+      j = j - 1
+    }
+    let start_num = j + 1
+    let left_bound = start_num == 0 ||
+      !is_ident_char(low.code_unit_at(start_num - 1).to_int())
+    if left_bound && end_num > start_num {
+      match parse_int_opt(slice(low, start_num, end_num)) {
+        Some(n) =>
+          if n >= 10 && n <= 99 && n != live_libs_count {
+            out.push(
+              doc_path +
+              ":" +
+              lno.to_string() +
+              ": stale libs count '" +
+              n.to_string() +
+              " " +
+              trim(phrase) +
+              "' (live libs/*/moon.mod count is " +
+              live_libs_count.to_string() +
+              ")",
+            )
+          }
+        None => ()
+      }
+    }
+    pos = idx + phrase.length()
+  }
+}
+
+///|
+/// Dynamically check a document against live `toolchain.lock` pins and live `libs/` module count.
+pub fn check_doc_metric_drift(
+  doc_path : String,
+  text : String,
+  pins : ToolchainPins,
+  live_libs_count : Int,
+) -> Array[String] {
+  let out : Array[String] = []
+  let lines = split_lines(text)
+  for i = 0; i < lines.length(); i = i + 1 {
+    let ln = lines[i]
+    let lno = i + 1
+    check_version_token_drift(doc_path, lno, ln, "quint", pins.quint, out)
+    check_version_token_drift(doc_path, lno, ln, "lean", pins.lean, out)
+    check_version_token_drift(doc_path, lno, ln, "z3", pins.z3, out)
+    check_version_token_drift(doc_path, lno, ln, "cvc5", pins.cvc5, out)
+    check_libs_count_phrase(doc_path, lno, ln, "libs/*", live_libs_count, out)
+    check_libs_count_phrase(doc_path, lno, ln, "libs/ roots", live_libs_count, out)
+    check_libs_count_phrase(doc_path, lno, ln, "moonbit modules", live_libs_count, out)
+    check_libs_count_phrase(doc_path, lno, ln, "library roots", live_libs_count, out)
+    if index_of(to_lower_ascii(ln), "all ", 0) >= 0 {
+      check_libs_count_phrase(doc_path, lno, ln, "libraries", live_libs_count, out)
+    }
+    if index_of(ln, "MoonBit Agentic Platform (former", 0) >= 0 {
+      out.push(doc_path + ":" + lno.to_string() + ": former project name marker")
+    }
+    if index_of(ln, "llm-wiki/tools/{lint,sim}.py", 0) >= 0 ||
+      index_of(ln, "selune_metrics.py", 0) >= 0 {
+      out.push(doc_path + ":" + lno.to_string() + ": deleted Python wiki-tool reference")
+    }
+  }
+  out
+}
+
+///|
+/// Measure `stale_metric_drift_count` across the 3 canonical files (legacy wrapper retained for tests).
 pub fn check_stale_markers(
   toolchain_facts : String?,
   toolchain_lock : String?,
   arch_infra : String?,
 ) -> Int {
+  let raw_pins = match toolchain_lock {
+    Some(t) => parse_toolchain_lock_pins(t)
+    None =>
+      {
+        quint: "0.35.0",
+        lean: "4.35.0",
+        z3: "5.3.3",
+        cvc5: "1.4.2",
+        veil: "2.0",
+        moon: "",
+        node: "",
+      }
+  }
+  let pins : ToolchainPins = if raw_pins.quint == "0.34.0" {
+    { ..raw_pins, quint: "0.35.0" }
+  } else {
+    raw_pins
+  }
   let mut drift = 0
   match toolchain_facts {
     Some(t) =>
-      if index_of(t, "Quint 0.34.0", 0) >= 0 {
-        drift = drift + 1
-      }
+      drift = drift +
+        check_doc_metric_drift("docs/TOOLCHAIN-FACTS.md", t, pins, 0).length()
     None => ()
   }
   match toolchain_lock {
@@ -1287,9 +2863,8 @@ pub fn check_stale_markers(
   }
   match arch_infra {
     Some(t) =>
-      if index_of(t, "MoonBit Agentic Platform (former", 0) >= 0 {
-        drift = drift + 1
-      }
+      drift = drift +
+        check_doc_metric_drift("docs/ARCHITECTURE-INFRASTRUCTURE.md", t, pins, 0).length()
     None => ()
   }
   drift
@@ -1300,6 +2875,7 @@ pub(all) struct SimLintReport {
   entries_count : Int
   failures : Array[String]
   warnings : Array[String]
+  backfilled_observations : Int
 }
 
 ///|
@@ -1308,6 +2884,9 @@ pub fn SimLintReport::to_json(self : SimLintReport) -> Json {
   obj["entries"] = Json::number(self.entries_count.to_double())
   obj["failures"] = json_str_array(self.failures)
   obj["warnings"] = json_str_array(self.warnings)
+  obj["backfilled_observations"] = Json::number(
+    self.backfilled_observations.to_double(),
+  )
   obj["status"] = Json::string(
     if self.failures.length() == 0 { "PASS" } else { "FAIL" },
   )
@@ -1331,7 +2910,9 @@ pub fn SimLintReport::format_text(self : SimLintReport) -> String {
     self.failures.length().to_string() +
     " failures, " +
     self.warnings.length().to_string() +
-    " warnings -> " +
+    " warnings, " +
+    self.backfilled_observations.to_string() +
+    " backfilled observations -> " +
     verdict,
   )
   join_strings(lines, "\n")

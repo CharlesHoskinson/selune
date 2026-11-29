@@ -152,7 +152,7 @@
       "properties": {
         "definition": {
           "type": "string",
-          "pattern": "^def:[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)+/[A-Za-z0-9_.:@$-]+$"
+          "pattern": "^def:[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)+/[A-Za-z0-9_.:@#$-]+$"
         },
         "signature": { "type": "string", "minLength": 1, "maxLength": 8192 },
         "interface_digest": { "type": "string", "pattern": "^if:sha256:[0-9a-f]{64}$" },
@@ -209,7 +209,7 @@
         "path": { "type": "string", "maxLength": 1024 },
         "linked_definition": {
           "type": "string",
-          "pattern": "^def:[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)+/[A-Za-z0-9_.:@$-]+$"
+          "pattern": "^def:[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)+/[A-Za-z0-9_.:@#$-]+$"
         },
         "provenance": { "enum": ["human_asserted", "llm_inferred"] },
         "untrusted": { "const": true },

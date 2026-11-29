@@ -283,10 +283,21 @@ test "structural sharing: editing 1 of 3 packages writes 1 new shard + 1 new man
   }
   assert_true(bad_sig_rejected)
 
-  // Edit ONLY 'api': untouched 'clock' and 'auth' shards are reused with zero new writes!
-  let (d_clock_reuse, w_reuse) = store.write_shard(s_clock)
+  // Edit ONLY 'api' in rev2: freshly indexed rev2 shards for untouched 'clock'
+  // and 'auth' share the EXACT SAME revision-agnostic shard digests with zero new writes!
+  let s_clock_v2 = make_test_shard(rev2, "clock", "a")
+  let s_auth_v2 = make_test_shard(
+    rev2,
+    "auth",
+    "b",
+    calls_target="ver:clock:run:a",
+  )
+  let (d_clock_reuse, w_clock_reuse) = store.write_shard(s_clock_v2)
   assert_eq(d_clock_reuse, d_clock)
-  assert_false(w_reuse)
+  assert_false(w_clock_reuse)
+  let (d_auth_reuse, w_auth_reuse) = store.write_shard(s_auth_v2)
+  assert_eq(d_auth_reuse, d_auth)
+  assert_false(w_auth_reuse)
 
   let s_api_v2 = make_test_shard(
     rev2,
@@ -296,18 +307,64 @@ test "structural sharing: editing 1 of 3 packages writes 1 new shard + 1 new man
   )
   let (d_api_v2, w_new) = store.write_shard(s_api_v2)
   assert_true(w_new)
+  assert_true(d_api_v2 != d_api)
   assert_eq(store.total_shard_writes(), 4)
+
+  // publish_manifest enforces shard package and toolchain integrity without clobbering stored shards
+  let mut bad_pkg_rejected = false
+  try {
+    let _ = store.publish_manifest(
+      rev2,
+      tc,
+      [("auth", d_clock), ("clock", d_auth), ("api", d_api_v2)],
+      hmac_key=secret,
+    )
+  } catch {
+    @agentic_facts.FactError::SchemaValidationFailed(_) =>
+      bad_pkg_rejected = true
+    _ => ()
+  }
+  assert_true(bad_pkg_rejected)
+
+  let tc_other = "tc:sha256:" + hex64("9")
+  let mut bad_tc_rejected = false
+  try {
+    let _ = store.publish_manifest(
+      rev2,
+      tc_other,
+      [("clock", d_clock), ("auth", d_auth), ("api", d_api_v2)],
+      hmac_key=secret,
+    )
+  } catch {
+    @agentic_facts.FactError::SchemaValidationFailed(_) =>
+      bad_tc_rejected = true
+    _ => ()
+  }
+  assert_true(bad_tc_rejected)
 
   let man2 = store.publish_manifest(
     rev2,
     tc,
-    [("clock", d_clock), ("auth", d_auth), ("api", d_api_v2)],
+    [("clock", d_clock_reuse), ("auth", d_auth_reuse), ("api", d_api_v2)],
     parent_revision=rev1,
     hmac_key=secret,
   )
   assert_eq(store.manifest_count(), 2)
   assert_eq(man2.shards[1], ("auth", d_auth))
   assert_eq(man2.shards[2], ("clock", d_clock))
+
+  // Stored shard was NOT clobbered; rev1 and rev2 each project their own revision view
+  assert_eq(store.get_shard(d_clock).unwrap().revision, rev1)
+  let (rev1_ents, _) = store.export_revision_facts(rev1)
+  let (rev2_ents, _) = store.export_revision_facts(rev2)
+  assert_eq(rev1_ents.length(), 6)
+  assert_eq(rev2_ents.length(), 6)
+  for e in rev1_ents {
+    assert_eq(e.revision, rev1)
+  }
+  for e in rev2_ents {
+    assert_eq(e.revision, rev2)
+  }
 
   // Distinct provenance classes preserved between auth -> clock (NEVER merged)
   let between = store.edges_between(rev1, "ver:auth:run:b", "ver:clock:run:a")
@@ -399,4 +456,29 @@ test "schema versioning: v1 accepted and forward-incompatible v2 rejected" {
     _ => ()
   }
   assert_true(man_v2_rejected)
+}
+
+///|
+test "distinct provenance classes for the same entity_id are preserved" {
+  let rev1 = "rev:1111111111111111111111111111111111111111"
+  let tc = sample_tc()
+  let store = @agentic_facts.ShardedObjectStore::new()
+  let base = make_test_shard(rev1, "clock", "a")
+  let parser_copy : @agentic_facts.EntityRecord = {
+    ..base.entities[0],
+    provenance: @agentic_facts.ProvenanceClass::ParserExtracted,
+  }
+  let ents = base.entities.copy()
+  ents.push(parser_copy)
+  let shard : @agentic_facts.FactShard = { ..base, entities: ents }
+  let (dig, _) = store.write_shard(shard)
+  let _ = store.publish_manifest(rev1, tc, [("clock", dig)])
+  let (exported, _) = store.export_revision_facts(rev1)
+  let mut matches = 0
+  for e in exported {
+    if e.entity_id == "def:clock/fn/run" {
+      matches = matches + 1
+    }
+  }
+  assert_eq(matches, 2)
 }

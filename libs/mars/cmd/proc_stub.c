@@ -313,3 +313,8 @@ int32_t mars_proc_mkdir_p(const uint8_t *path_buf, int32_t path_len) {
     if (mkdir(path, 0755) != 0 && errno != EEXIST) return -1;
     return 0;
 }
+
+MOONBIT_FFI_EXPORT
+void mars_flush_stdout(void) {
+    fflush(stdout);
+}

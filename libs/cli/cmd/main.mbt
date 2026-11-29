@@ -30,6 +30,7 @@ struct ParsedCli {
   subject : String?
   base : String?
   plan : String?
+  sim_id : String?
   candidate : String?
   timeout_s : Int
   inject_timeout : Bool
@@ -39,6 +40,22 @@ struct ParsedCli {
   out_path : String?
   out_pb : String?
   strict_proof_gate : Bool
+  index_path : String?
+  symbol : String?
+  file_path : String?
+  line : Int?
+  col : Int?
+  query : String?
+  node_id : String?
+  stats : Bool
+  adapter_manifest : String?
+  cell_hub : String?
+  reviewer_token : String?
+  reviewer_keyring : String?
+  run_mutation_gate : Bool
+  max_mutants : Int
+  reason : String?
+  read_only : Bool
 }
 
 ///|
@@ -68,6 +85,7 @@ fn parse_cli_argv(raw_args : Array[String]) -> Result[ParsedCli, String] {
   let mut subject : String? = None
   let mut base : String? = None
   let mut plan : String? = None
+  let mut sim_id : String? = None
   let mut candidate : String? = None
   let mut timeout_s = 120
   let mut inject_timeout = false
@@ -77,6 +95,22 @@ fn parse_cli_argv(raw_args : Array[String]) -> Result[ParsedCli, String] {
   let mut out_path : String? = None
   let mut out_pb : String? = None
   let mut strict_proof_gate = false
+  let mut index_path : String? = None
+  let mut symbol : String? = None
+  let mut file_path : String? = None
+  let mut line : Int? = None
+  let mut col : Int? = None
+  let mut query : String? = None
+  let mut node_id : String? = None
+  let mut stats = false
+  let mut adapter_manifest : String? = None
+  let mut cell_hub : String? = None
+  let mut reviewer_token : String? = None
+  let mut reviewer_keyring : String? = None
+  let mut run_mutation_gate = false
+  let mut max_mutants = 4
+  let mut reason : String? = None
+  let mut read_only = false
 
   let n = raw_args.length()
   let mut i = 0
@@ -84,7 +118,7 @@ fn parse_cli_argv(raw_args : Array[String]) -> Result[ParsedCli, String] {
     let a = raw_args[i]
     if a == "--help" || a == "-h" {
       return Err(
-        "usage: agentic [--repo PATH] [--module REL] [--traceparent HDR] <lock|publish|find|deps|dependents|impact|evidence|context build|context expand|propose|validate|status|commit|revert|export-ogs|export-scip|metrics> [options]",
+        "usage: agentic [--repo PATH] [--module REL] [--traceparent HDR] <lock|publish|find|deps|dependents|impact|evidence|context build|context expand|propose|validate|status|commit|revert|export-ogs|export-scip|scip-query|ogs-check|cypher-query|metrics> [options]",
       )
     } else if a == "--repo" && i + 1 < n {
       repo = raw_args[i + 1]
@@ -170,6 +204,9 @@ fn parse_cli_argv(raw_args : Array[String]) -> Result[ParsedCli, String] {
     } else if a == "--plan" && i + 1 < n {
       plan = Some(raw_args[i + 1])
       i = i + 2
+    } else if a == "--sim-id" && i + 1 < n {
+      sim_id = Some(raw_args[i + 1])
+      i = i + 2
     } else if a == "--candidate" && i + 1 < n {
       candidate = Some(raw_args[i + 1])
       i = i + 2
@@ -202,6 +239,63 @@ fn parse_cli_argv(raw_args : Array[String]) -> Result[ParsedCli, String] {
       i = i + 2
     } else if a == "--strict-proof-gate" {
       strict_proof_gate = true
+      i = i + 1
+    } else if a == "--index" && i + 1 < n {
+      index_path = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--symbol" && i + 1 < n {
+      symbol = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--file" && i + 1 < n {
+      file_path = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--line" && i + 1 < n {
+      match parse_int_opt(raw_args[i + 1]) {
+        Some(v) => line = Some(v)
+        None => return Err("invalid --line: \{raw_args[i + 1]}")
+      }
+      i = i + 2
+    } else if a == "--col" && i + 1 < n {
+      match parse_int_opt(raw_args[i + 1]) {
+        Some(v) => col = Some(v)
+        None => return Err("invalid --col: \{raw_args[i + 1]}")
+      }
+      i = i + 2
+    } else if a == "--query" && i + 1 < n {
+      query = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--node" && i + 1 < n {
+      node_id = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--stats" {
+      stats = true
+      i = i + 1
+    } else if a == "--adapter" && i + 1 < n {
+      adapter_manifest = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--cell-hub" && i + 1 < n {
+      cell_hub = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--reviewer-token" && i + 1 < n {
+      reviewer_token = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--reviewer-keyring" && i + 1 < n {
+      reviewer_keyring = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--run-mutation-gate" {
+      run_mutation_gate = true
+      i = i + 1
+    } else if a == "--max-mutants" && i + 1 < n {
+      match parse_int_opt(raw_args[i + 1]) {
+        Some(v) => max_mutants = v
+        None => return Err("invalid --max-mutants: \{raw_args[i + 1]}")
+      }
+      i = i + 2
+    } else if a == "--reason" && i + 1 < n {
+      reason = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--read-only" {
+      read_only = true
       i = i + 1
     } else if !a.has_prefix("-") {
       if cmd.is_empty() {
@@ -248,6 +342,7 @@ fn parse_cli_argv(raw_args : Array[String]) -> Result[ParsedCli, String] {
     subject,
     base,
     plan,
+    sim_id,
     candidate,
     timeout_s,
     inject_timeout,
@@ -257,6 +352,22 @@ fn parse_cli_argv(raw_args : Array[String]) -> Result[ParsedCli, String] {
     out_path,
     out_pb,
     strict_proof_gate,
+    index_path,
+    symbol,
+    file_path,
+    line,
+    col,
+    query,
+    node_id,
+    stats,
+    adapter_manifest,
+    cell_hub,
+    reviewer_token,
+    reviewer_keyring,
+    run_mutation_gate,
+    max_mutants,
+    reason,
+    read_only,
   })
 }
 
@@ -266,14 +377,14 @@ pub fn dispatch_cli(raw_args : Array[String]) -> (Int, String) {
     if a == "--help" || a == "-h" {
       return (
         0,
-        "usage: agentic [--repo PATH] [--module REL] [--traceparent HDR] <lock|publish|find|deps|dependents|impact|evidence|context build|context expand|propose|validate|status|commit|revert|export-ogs|export-scip|metrics|self-test> [options]\n",
+        "usage: agentic [--repo PATH] [--module REL] [--traceparent HDR] <lock|publish|find|deps|dependents|impact|evidence|context build|context expand|propose|validate|cancel|status|commit|revert|export-ogs|export-scip|scip-query|ogs-check|cypher-query|metrics|self-test> [options]\n",
       )
     }
   }
   if raw_args.length() == 1 && raw_args[0] == "help" {
     return (
       0,
-      "usage: agentic [--repo PATH] [--module REL] [--traceparent HDR] <lock|publish|find|deps|dependents|impact|evidence|context build|context expand|propose|validate|status|commit|revert|export-ogs|export-scip|metrics|self-test> [options]\n",
+      "usage: agentic [--repo PATH] [--module REL] [--traceparent HDR] <lock|publish|find|deps|dependents|impact|evidence|context build|context expand|propose|validate|cancel|status|commit|revert|export-ogs|export-scip|scip-query|ogs-check|cypher-query|metrics|self-test> [options]\n",
     )
   }
   let parsed = match parse_cli_argv(raw_args) {
@@ -298,14 +409,27 @@ pub fn dispatch_cli(raw_args : Array[String]) -> (Int, String) {
   let (trace_ctx, parent_span_id) = start_trace_ctx(cmd_label, parsed.traceparent)
   let t0 = now_ms()
 
-  if parsed.cmd == "find" ||
-    parsed.cmd == "evidence" ||
-    parsed.cmd == "publish" ||
-    parsed.cmd == "status" {
+  // P1 #4: ONLY run landing journal recovery on mutating subcommands, NEVER on read-only queries or with --read-only!
+  if !parsed.read_only &&
+    (parsed.cmd == "propose" ||
+      parsed.cmd == "validate" ||
+      parsed.cmd == "commit" ||
+      parsed.cmd == "cancel" ||
+      parsed.cmd == "publish" ||
+      parsed.cmd == "revert" ||
+      parsed.cmd == "lock") {
     recover_pending_landings(repo)
   }
 
-  let res : Result[Json, String] = if parsed.cmd == "lock" {
+  let res : Result[Json, String] = if parsed.read_only &&
+    (parsed.cmd == "propose" ||
+      parsed.cmd == "validate" ||
+      parsed.cmd == "commit" ||
+      parsed.cmd == "cancel" ||
+      parsed.cmd == "publish" ||
+      parsed.cmd == "revert") {
+    Err("read_only_mode_mutation_forbidden")
+  } else if parsed.cmd == "lock" {
     get_toolchain_info(repo)
   } else if parsed.cmd == "publish" {
     ensure_published(
@@ -316,7 +440,7 @@ pub fn dispatch_cli(raw_args : Array[String]) -> (Int, String) {
       module_filter=parsed.module_filter,
     )
   } else if parsed.cmd == "find" {
-    cmd_find(
+    cmd_find_mode(
       repo,
       parsed.revision,
       parsed.name,
@@ -324,6 +448,7 @@ pub fn dispatch_cli(raw_args : Array[String]) -> (Int, String) {
       parsed.package_q,
       parsed.kind_q,
       module_filter=parsed.module_filter,
+      read_only=parsed.read_only,
     )
   } else if parsed.cmd == "deps" ||
     parsed.cmd == "dependents" ||
@@ -331,27 +456,28 @@ pub fn dispatch_cli(raw_args : Array[String]) -> (Int, String) {
     match parsed.def_id {
       Some(did) => {
         let dflt = if parsed.cmd == "impact" { 3 } else { 2 }
-        cmd_graph_query(
+        cmd_graph_query_mode(
           repo,
           parsed.revision,
           did,
           parsed.depth.unwrap_or(dflt),
           parsed.cmd,
           module_filter=parsed.module_filter,
+          read_only=parsed.read_only,
         )
       }
       None => Err("missing required option --def")
     }
   } else if parsed.cmd == "evidence" {
     match parsed.subject {
-      Some(subj) => Ok(cmd_evidence(repo, subj))
+      Some(subj) => Ok(cmd_evidence_mode(repo, subj, parsed.read_only))
       None => Err("missing required option --subject")
     }
   } else if parsed.cmd == "context" {
     if parsed.sub_cmd == "build" {
       match parsed.task {
         Some(t) =>
-          cmd_context_build(
+          cmd_context_build_mode(
             repo,
             t,
             parsed.revision,
@@ -363,6 +489,7 @@ pub fn dispatch_cli(raw_args : Array[String]) -> (Int, String) {
             parsed.knowledge_dir,
             parsed.knowledge_stale,
             module_filter=parsed.module_filter,
+            read_only=parsed.read_only,
           )
         None => Err("missing required option --task")
       }
@@ -372,7 +499,12 @@ pub fn dispatch_cli(raw_args : Array[String]) -> (Int, String) {
           if parsed.handles.is_empty() {
             Err("missing required option --handles")
           } else {
-            cmd_context_expand(repo, pk, parsed.handles)
+            cmd_context_expand_mode(
+              repo,
+              pk,
+              parsed.handles,
+              read_only=parsed.read_only,
+            )
           }
         None => Err("missing required option --pack")
       }
@@ -381,24 +513,42 @@ pub fn dispatch_cli(raw_args : Array[String]) -> (Int, String) {
     }
   } else if parsed.cmd == "propose" {
     match parsed.plan {
-      Some(pp) => cmd_propose(repo, parsed.base, pp)
+      Some(pp) =>
+        cmd_propose(
+          repo,
+          parsed.base,
+          pp,
+          sim_id=parsed.sim_id,
+          cell_hub=parsed.cell_hub,
+        )
       None => Err("missing required option --plan")
     }
   } else if parsed.cmd == "validate" {
-    match parsed.candidate {
-      Some(cid) =>
-        cmd_validate(
-          repo,
-          cid,
-          parsed.timeout_s,
-          parsed.inject_timeout,
-          parsed.no_cache,
-        )
-      None => Err("missing required option --candidate")
+    match parsed.adapter_manifest {
+      Some(mp) =>
+        cmd_validate_adapter(repo, mp, parsed.candidate, parsed.timeout_s)
+      None =>
+        match parsed.candidate {
+          Some(cid) =>
+            cmd_validate(
+              repo,
+              cid,
+              parsed.timeout_s,
+              parsed.inject_timeout,
+              parsed.no_cache,
+              reviewer_token_raw=parsed.reviewer_token,
+              reviewer_keyring=parsed.reviewer_keyring,
+              run_mutation_gate=parsed.run_mutation_gate,
+              max_mutants=parsed.max_mutants,
+            )
+          None => Err("missing required option --candidate (or --adapter)")
+        }
     }
+  } else if parsed.cmd == "cancel" {
+    cmd_cancel(repo, parsed.candidate, parsed.handle, parsed.reason)
   } else if parsed.cmd == "status" {
     match parsed.handle {
-      Some(h) => cmd_status(repo, h)
+      Some(h) => cmd_status_mode(repo, h, parsed.read_only)
       None => Err("missing required option --handle")
     }
   } else if parsed.cmd == "commit" {
@@ -409,6 +559,7 @@ pub fn dispatch_cli(raw_args : Array[String]) -> (Int, String) {
           cid,
           parsed.evidence,
           strict_proof_gate=parsed.strict_proof_gate,
+          cell_hub=parsed.cell_hub,
         )
       None => Err("missing required option --candidate")
     }
@@ -418,22 +569,47 @@ pub fn dispatch_cli(raw_args : Array[String]) -> (Int, String) {
       None => Err("missing required option --revision")
     }
   } else if parsed.cmd == "export-ogs" {
-    cmd_export_ogs(
+    cmd_export_ogs_mode(
       repo,
       parsed.revision,
       parsed.out_path,
       module_filter=parsed.module_filter,
+      read_only=parsed.read_only,
     )
   } else if parsed.cmd == "export-scip" {
-    cmd_export_scip(
+    cmd_export_scip_mode(
       repo,
       parsed.revision,
       parsed.out_path,
       parsed.out_pb,
       module_filter=parsed.module_filter,
+      read_only=parsed.read_only,
     )
+  } else if parsed.cmd == "scip-query" {
+    match parsed.index_path {
+      Some(ip) =>
+        cmd_scip_query(
+          ip,
+          parsed.symbol,
+          parsed.file_path,
+          parsed.line,
+          parsed.col,
+          parsed.query,
+        )
+      None => Err("missing required option --index")
+    }
+  } else if parsed.cmd == "ogs-check" {
+    match parsed.file_path {
+      Some(fp) => cmd_ogs_check(fp)
+      None => Err("missing required option --file")
+    }
+  } else if parsed.cmd == "cypher-query" {
+    match parsed.file_path {
+      Some(fp) => cmd_cypher_query(fp, parsed.node_id, parsed.stats)
+      None => Err("missing required option --file")
+    }
   } else if parsed.cmd == "metrics" {
-    Ok(compute_fleet_metrics(repo))
+    Ok(compute_fleet_metrics_mode(repo, parsed.read_only))
   } else if parsed.cmd == "self-test" {
     let exe_path = {
       let argv0 = @env.args()
@@ -450,7 +626,9 @@ pub fn dispatch_cli(raw_args : Array[String]) -> (Int, String) {
   ])
   match res {
     Ok(result_json) => {
-      emit_span(repo, trace_ctx, parent_span_id, cmd_label, t0, now_ms(), true, attrs)
+      if !parsed.read_only {
+        emit_span(repo, trace_ctx, parent_span_id, cmd_label, t0, now_ms(), true, attrs)
+      }
       let is_schema_pure = cmd_label == "publish" ||
         cmd_label == "context.build" ||
         cmd_label == "context.expand" ||
@@ -475,17 +653,19 @@ pub fn dispatch_cli(raw_args : Array[String]) -> (Int, String) {
       (0, pretty_json(final_json))
     }
     Err(err_msg) => {
-      emit_span(
-        repo,
-        trace_ctx,
-        parent_span_id,
-        cmd_label,
-        t0,
-        now_ms(),
-        false,
-        attrs,
-        error_message=Some(err_msg),
-      )
+      if !parsed.read_only {
+        emit_span(
+          repo,
+          trace_ctx,
+          parent_span_id,
+          cmd_label,
+          t0,
+          now_ms(),
+          false,
+          attrs,
+          error_message=Some(err_msg),
+        )
+      }
       let err_json = jobj([
         ("ok", jbool(false)),
         ("command", jstr(cmd_label)),

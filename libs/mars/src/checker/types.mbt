@@ -53,6 +53,15 @@ pub(all) struct MarkdownSourceFile {
 }
 
 ///|
+/// Raw UTF-8 contents of an implementation source file referenced by `code_pin` or `x-code-pin.file`.
+#derive(Eq, @debug.Debug)
+pub(all) struct CodePinFile {
+  path : String
+  exists : Bool
+  content : String
+}
+
+///|
 /// Validated review gate sidecar record (`mars-gate-sidecar.v1`) with computed freshness.
 #derive(Eq, @debug.Debug)
 pub(all) struct GateRecord {
@@ -103,6 +112,7 @@ pub(all) struct CheckContext {
   imported_modules : Array[ImportedModule]
   receipt_trees : Array[ReceiptTreeInfo]
   markdown_files : Array[MarkdownSourceFile]
+  code_pin_files : Array[CodePinFile]
   audited_rows : Array[String]
   gates : Array[GateRecord]
   extra_diagnostics : Array[@syntax.Diagnostic]
@@ -159,6 +169,7 @@ pub fn CheckContext::empty() -> CheckContext {
     imported_modules: [],
     receipt_trees: [],
     markdown_files: [],
+    code_pin_files: [],
     audited_rows: [],
     gates: [],
     extra_diagnostics: [],

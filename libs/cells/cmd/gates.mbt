@@ -1301,7 +1301,7 @@ fn verify_gate_12_positive_proc_observation() -> Result[String, HostError] {
       observe_cgroup("c-empty", app_slice_dir=Some(fake_slice), unit_namespace=ns)
     }
   }
-  let mgr = WorktreeCellsManager::new(lab, cgroup_observer=Some(fault_obs))
+  let mgr = WorktreeCellsManager::new(path_join(lab, "hub"), cgroup_observer=Some(fault_obs))
   match mgr.init_hub(default_lease_ms=500L) { Err(e) => { clean_gate_dir(lab); return Err(e) }; Ok(_) => () }
   let base = match seed_hub_files(mgr, [("lib.mbt", "pub fn p() -> Int { 1 }\n")]) { Ok(b) => b; Err(e) => { clean_gate_dir(lab); return Err(e) } }
 

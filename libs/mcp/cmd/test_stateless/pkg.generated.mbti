@@ -1,0 +1,27 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_mcp/cmd/test_stateless"
+
+import {
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn validate_context_pack_schema(@json.Json) -> Result[Unit, String]
+
+pub fn validate_evidence_schema(@json.Json) -> Result[Unit, String]
+
+pub fn validate_graph_manifest_schema(@json.Json) -> Result[Unit, String]
+
+// Errors
+type TestFail
+
+// Types and methods
+type ExecResult
+
+type HttpResponse
+
+type SuiteCounters
+
+// Type aliases
+
+// Traits

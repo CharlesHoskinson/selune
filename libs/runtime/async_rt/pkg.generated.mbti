@@ -10,6 +10,8 @@ import {
 // Values
 pub async fn[R, A, E] bracket_protected(String, Int32, async () -> @agentic_runtime.Outcome[R, E], async (R) -> Result[Unit, String], async (R) -> @agentic_runtime.Outcome[A, E]) -> @agentic_runtime.Outcome[A, E] noraise
 
+pub async fn[R, A, E] bracket_protected_with_cause(String, Int32, async () -> @agentic_runtime.Outcome[R, E], async (R) -> Result[Unit, String], async (R) -> @agentic_runtime.Outcome[A, E]) -> (@agentic_runtime.Outcome[A, E], @agentic_runtime.Cause[E]) noraise
+
 pub async fn[A, E] run_fail_fast_outcomes(Array[(String, async () -> @agentic_runtime.Outcome[A, E])]) -> @agentic_runtime.Outcome[Array[A], E] noraise
 
 pub async fn run_host_process(@agentic_runtime.ProcessRequest) -> @agentic_runtime.Outcome[@agentic_runtime.ProcessOutput, @agentic_runtime.ProcessError] noraise

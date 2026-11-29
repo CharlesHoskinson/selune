@@ -3,7 +3,7 @@ title: LLM Wiki and SIM Best Practices Synthesis
 type: synthesis
 tags: llm-wiki, sim, best-practices, karpathy, security, mcp
 sources: docs/WIKI-LLM-WORKFLOW.md; CONTRACTS.md; docs/DEVEX-ONBOARDING.md
-last_updated: 2026-11-28
+last_updated: 2026-11-29
 ---
 
 ## Overview

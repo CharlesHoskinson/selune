@@ -1,6 +1,20 @@
 ///|
-/// Deterministic JSON (`moonbit-benchmark-results/3`) and Markdown (`BENCHMARK-REPORT.md`)
-/// report generators for the Sec 20 paired A-G benchmark.
+/// JSON (`moonbit-benchmark-results/4`) and Markdown (`BENCHMARK-REPORT.md`)
+/// report generators for the paired A-E measured retrieval + Prepared-Plan Live CLI Landing Arm (B3).
+///
+/// Every number emitted is either `MEASURED_LIVE` on this host or `ESTIMATED_FROM_BYTES`.
+
+///|
+fn arm_configuration_label(arm : String) -> String {
+  match arm {
+    "A" => "`ripgrep` (`rg`) + matched files"
+    "B" => "`moon ide` references + 25-line windows"
+    "C" => "SQLite fact store + SQLite graph adapter (`WITH RECURSIVE` CTE, 2 hops)"
+    "D" => "Arm C + production `libs/context` bounded context packs"
+    "E" => "Arm D + non-code document knowledge layer"
+    _ => arm
+  }
+}
 
 ///|
 #derive(Eq, Debug)
@@ -11,11 +25,13 @@ pub(all) struct BaselineTelemetryReport {
   fact_index_build_ms : Double
   fact_incremental_update_ms : Double
   fact_db_bytes : Int
-  ogs_cypher_export_ms : Double
-  ogs_cypher_bytes : Int
-  neo4j_live_available : Bool
-  neo4j_probe_status : String
-  neo4j_reason : String
+  sqlite_graph_adapter_build_ms : Double
+  sqlite_graph_adapter_bytes : Int
+  sqlite_graph_adapter_nodes : Int
+  sqlite_graph_adapter_edges : Int
+  sqlite_graph_adapter_kg_nodes : Int
+  sqlite_graph_adapter_kg_edges : Int
+  sqlite_graph_adapter_live_queries : Int
   knowledge_graphify_build_ms : Double
   knowledge_graphify_bytes : Int
   shared_prefix_bytes : Int
@@ -29,32 +45,18 @@ pub(all) struct BaselineTelemetryReport {
 
 ///|
 #derive(Eq, Debug)
-pub(all) struct AblationReportEntry {
-  ablation : String
-  reference_arm : String
-  description : String
-  ablated_summary : ArmSummary
-  sensitivity_decision : LayerDecision
-}
-
-///|
-#derive(Eq, Debug)
 pub(all) struct BenchmarkFullReport {
   repo_content_digest : String
   toolchain_digest : String
   tool_versions : Array[(String, String)]
   master_seed : Int
-  n_seeds : Int
+  n_repeats : Int
   n_tasks : Int
-  n_workloads : Int
   n_boot : Int
   baseline : BaselineTelemetryReport
   arm_summaries : Array[(String, ArmSummary)]
-  workload_breakdowns : Array[(String, Array[(String, ArmSummary)])]
   measured_contrasts : Array[MeasuredRetrievalContrast]
-  sensitivity_decisions : Array[LayerDecision]
-  ablations : Array[AblationReportEntry]
-  fleet_model : FleetSensitivityReport
+  live_landing : LiveLandingReport
   raw_trials : Array[TaskObservation]
 }
 
@@ -72,11 +74,11 @@ pub fn arm_summary_to_json(s : ArmSummary) -> String {
   "\"mean_retrieval_wall_ms\":" + s.mean_retrieval_wall_ms.to_string() + "," +
   "\"mean_retrieval_wall_ms_ci95\":[" + s.mean_retrieval_wall_ms_ci95_low.to_string() + "," + s.mean_retrieval_wall_ms_ci95_high.to_string() + "]," +
   "\"mean_retrieval_cpu_ms\":" + s.mean_retrieval_cpu_ms.to_string() + "," +
-  "\"mean_index_amortized_ms\":" + s.mean_index_amortized_ms.to_string() + "," +
   "\"mean_storage_bytes\":" + s.mean_storage_bytes.to_string() + "," +
   "\"retrieval_precision\":" + s.retrieval_precision.to_string() + "," +
   "\"retrieval_recall\":" + s.retrieval_recall.to_string() + "," +
   "\"retrieval_f1\":" + s.retrieval_f1.to_string() + "," +
+  "\"mean_missed_dependencies\":" + s.mean_missed_dependencies.to_string() + "," +
   "\"total_missed_dependencies\":" + s.total_missed_dependencies.to_string() +
   "}," +
   "\"estimated_from_bytes\":{" +
@@ -85,39 +87,6 @@ pub fn arm_summary_to_json(s : ArmSummary) -> String {
   "\"mean_retrieval_estimated_tokens\":" + s.mean_retrieval_estimated_tokens.to_string() + "," +
   "\"mean_retrieval_estimated_tokens_ci95\":[" + s.mean_retrieval_estimated_tokens_ci95_low.to_string() + "," + s.mean_retrieval_estimated_tokens_ci95_high.to_string() + "]," +
   "\"mean_shared_prefix_estimated_tokens\":" + s.mean_shared_prefix_estimated_tokens.to_string() +
-  "}," +
-  "\"sensitivity_model\":{" +
-  "\"provenance\":\"SENSITIVITY_MODEL\"," +
-  "\"assumed_prompt_cache_policy\":\"cold_repo=0%_prefix_hit; warm_repeated/high_source_churn=100%_shared_prefix_hit\"," +
-  "\"mean_assumed_uncached_input_tokens\":" + s.mean_assumed_uncached_input_tokens.to_string() + "," +
-  "\"mean_assumed_cached_prefix_tokens\":" + s.mean_assumed_cached_prefix_tokens.to_string() + "," +
-  "\"cost_per_accepted_cents\":" + json_opt_double(s.cost_per_accepted_cents) + "," +
-  "\"cost_per_accepted_ci95_clustered\":[" + json_opt_double(s.cost_per_accepted_ci95_low) + "," + json_opt_double(s.cost_per_accepted_ci95_high) + "]," +
-  "\"undefined_resamples\":" + s.undefined_resamples.to_string() + "," +
-  "\"mean_total_tokens_incl_retries\":" + s.mean_total_tokens_incl_retries.to_string() + "," +
-  "\"mean_total_wall_ms\":" + s.mean_total_wall_ms.to_string() + "," +
-  "\"mean_human_review_min\":" + s.mean_human_review_min.to_string() + "," +
-  "\"validated_accepted_rate\":" + s.validated_accepted_rate.to_string() + "," +
-  "\"total_regressions\":" + s.total_regressions.to_string() + "," +
-  "\"cache_hit_rate\":" + s.cache_hit_rate.to_string() + "," +
-  "\"clean_replay_count\":" + s.clean_replay_count.to_string() + "," +
-  "\"raw_merge_conflict_count\":" + s.raw_merge_conflict_count.to_string() +
-  "}}"
-}
-
-///|
-pub fn arm_f_offline_to_json(base : BaselineTelemetryReport) -> String {
-  "{" +
-  "\"arm\":\"F\"," +
-  "\"status\":\"NOT_MEASURED_OFFLINE\"," +
-  "\"probe_status\":" + json_escape(base.neo4j_probe_status) + "," +
-  "\"provenance\":\"NOT_MEASURED_OFFLINE\"," +
-  "\"live_queries_executed\":0," +
-  "\"reason\":" + json_escape(base.neo4j_reason) + "," +
-  "\"measured_live_cypher_export\":{" +
-  "\"provenance\":\"MEASURED_LIVE\"," +
-  "\"ogs_cypher_export_ms\":" + round_digits(base.ogs_cypher_export_ms, 2).to_string() + "," +
-  "\"ogs_cypher_bytes\":" + base.ogs_cypher_bytes.to_string() +
   "}}"
 }
 
@@ -147,51 +116,12 @@ pub fn measured_contrast_to_json(c : MeasuredRetrievalContrast) -> String {
   "\"delta_recall_ci95_clustered\":[" + json_opt_double(c.delta_recall_ci95_low) + "," + json_opt_double(c.delta_recall_ci95_high) + "]," +
   "\"precision_with\":" + c.precision_with.to_string() + "," +
   "\"precision_without\":" + c.precision_without.to_string() + "," +
-  "\"delta_precision\":" + c.delta_precision.to_string() +
-  "}"
-}
-
-///|
-pub fn decision_to_json(d : LayerDecision) -> String {
-  if d.provenance == "NOT_MEASURED_OFFLINE" {
-    return "{" +
-      "\"layer_name\":" + json_escape(d.layer_name) + "," +
-      "\"arm_with\":" + json_escape(d.arm_with) + "," +
-      "\"arm_without\":" + json_escape(d.arm_without) + "," +
-      "\"provenance\":\"NOT_MEASURED_OFFLINE\"," +
-      "\"decision\":\"NOT_MEASURED_OFFLINE\"," +
-      "\"live_queries_executed\":0," +
-      "\"rationale\":" + json_escape(d.rationale) +
-      "}"
-  }
-  let sens_sb = StringBuilder()
-  sens_sb.write_char('{')
-  for i = 0; i < d.sensitivity.length(); i = i + 1 {
-    if i > 0 {
-      sens_sb.write_char(',')
-    }
-    sens_sb.write_string(json_escape(d.sensitivity[i].0) + ":" + json_escape(d.sensitivity[i].1))
-  }
-  sens_sb.write_char('}')
-  "{" +
-  "\"layer_name\":" + json_escape(d.layer_name) + "," +
-  "\"arm_with\":" + json_escape(d.arm_with) + "," +
-  "\"arm_without\":" + json_escape(d.arm_without) + "," +
-  "\"provenance\":" + json_escape(d.provenance) + "," +
-  "\"cost_with_cents\":" + json_opt_double(d.cost_with_cents) + "," +
-  "\"cost_without_cents\":" + json_opt_double(d.cost_without_cents) + "," +
-  "\"delta_cents\":" + json_opt_double(d.delta_cents) + "," +
-  "\"pct_change\":" + json_opt_double(d.pct_change) + "," +
-  "\"ci_low_cents\":" + json_opt_double(d.ci_low_cents) + "," +
-  "\"ci_high_cents\":" + json_opt_double(d.ci_high_cents) + "," +
-  "\"undefined_resamples\":" + d.undefined_resamples.to_string() + "," +
-  "\"clustered_by\":" + json_escape(d.clustered_by) + "," +
-  "\"n_clusters\":" + d.n_clusters.to_string() + "," +
-  "\"accepted_rate_with\":" + d.accepted_rate_with.to_string() + "," +
-  "\"accepted_rate_without\":" + d.accepted_rate_without.to_string() + "," +
-  "\"decision\":" + json_escape(d.decision) + "," +
-  "\"rationale\":" + json_escape(d.rationale) + "," +
-  "\"sensitivity\":" + sens_sb.to_string() +
+  "\"delta_precision\":" + c.delta_precision.to_string() + "," +
+  "\"delta_precision_ci95_clustered\":[" + json_opt_double(c.delta_precision_ci95_low) + "," + json_opt_double(c.delta_precision_ci95_high) + "]," +
+  "\"missed_deps_with\":" + c.missed_deps_with.to_string() + "," +
+  "\"missed_deps_without\":" + c.missed_deps_without.to_string() + "," +
+  "\"delta_missed_deps\":" + c.delta_missed_deps.to_string() + "," +
+  "\"delta_missed_deps_ci95_clustered\":[" + json_opt_double(c.delta_missed_deps_ci95_low) + "," + json_opt_double(c.delta_missed_deps_ci95_high) + "]" +
   "}"
 }
 
@@ -199,72 +129,116 @@ pub fn decision_to_json(d : LayerDecision) -> String {
 pub fn observation_to_json(o : TaskObservation) -> String {
   "{" +
   "\"arm\":" + json_escape(o.arm) + "," +
-  "\"workload\":" + json_escape(o.workload) + "," +
   "\"task_id\":" + json_escape(o.task_id) + "," +
   "\"task_kind\":" + json_escape(o.task_kind) + "," +
-  "\"seed\":" + o.seed.to_string() + "," +
+  "\"repeat_idx\":" + o.repeat_idx.to_string() + "," +
   "\"repo_digest\":" + json_escape(o.repo_digest) + "," +
   "\"retrieval_payload_bytes\":" + o.retrieval_payload_bytes.to_string() + "," +
   "\"retrieval_shared_prefix_bytes\":" + o.retrieval_shared_prefix_bytes.to_string() + "," +
   "\"retrieval_wall_ms\":" + o.retrieval_wall_ms.to_string() + "," +
   "\"retrieval_cpu_ms\":" + o.retrieval_cpu_ms.to_string() + "," +
-  "\"index_amortized_ms\":" + o.index_amortized_ms.to_string() + "," +
   "\"storage_bytes\":" + o.storage_bytes.to_string() + "," +
   "\"retrieval_precision\":" + o.retrieval_precision.to_string() + "," +
   "\"retrieval_recall\":" + o.retrieval_recall.to_string() + "," +
   "\"missed_dependencies\":" + o.missed_dependencies.to_string() + "," +
   "\"retrieved_items_count\":" + o.retrieved_items_count.to_string() + "," +
   "\"retrieval_estimated_tokens\":" + o.retrieval_estimated_tokens.to_string() + "," +
-  "\"shared_prefix_estimated_tokens\":" + o.shared_prefix_estimated_tokens.to_string() + "," +
-  "\"modeled_assumed_uncached_input_tokens\":" + o.modeled_assumed_uncached_input_tokens.to_string() + "," +
-  "\"modeled_assumed_cached_prefix_tokens\":" + o.modeled_assumed_cached_prefix_tokens.to_string() + "," +
-  "\"output_and_retry_tokens\":" + o.output_and_retry_tokens.to_string() + "," +
-  "\"pack_gen_tokens\":" + o.pack_gen_tokens.to_string() + "," +
-  "\"validation_wall_ms\":" + o.validation_wall_ms.to_string() + "," +
-  "\"validation_cpu_ms\":" + o.validation_cpu_ms.to_string() + "," +
-  "\"human_review_minutes\":" + o.human_review_minutes.to_string() + "," +
-  "\"retries\":" + o.retries.to_string() + "," +
-  "\"accepted\":" + (if o.accepted { "true" } else { "false" }) + "," +
-  "\"hidden_tests_passed\":" + (if o.hidden_tests_passed { "true" } else { "false" }) + "," +
-  "\"regressions\":" + o.regressions.to_string() + "," +
-  "\"cache_hits\":" + o.cache_hits.to_string() + "," +
-  "\"cache_lookups\":" + o.cache_lookups.to_string() + "," +
-  "\"replayed_cleanly\":" + (if o.replayed_cleanly { "true" } else { "false" }) + "," +
-  "\"raw_merge_conflict\":" + (if o.raw_merge_conflict { "true" } else { "false" }) +
+  "\"shared_prefix_estimated_tokens\":" + o.shared_prefix_estimated_tokens.to_string() +
   "}"
 }
 
 ///|
-fn fleet_point_to_json(fp : FleetPoint) -> String {
+pub fn live_landing_task_to_json(t : LiveLandingTaskResult) -> String {
+  "{" +
+  "\"task_id\":" + json_escape(t.task_id) + "," +
+  "\"target_symbol\":" + json_escape(t.target_symbol) + "," +
+  "\"target_package\":" + json_escape(t.target_package) + "," +
+  "\"edit_op\":" + json_escape(t.edit_op) + "," +
+  "\"context_bytes\":" + t.context_bytes.to_string() + "," +
+  "\"estimated_tokens\":" + t.estimated_tokens.to_string() + "," +
+  "\"context_ms\":" + round_digits(t.context_ms, 2).to_string() + "," +
+  "\"propose_ms\":" + round_digits(t.propose_ms, 2).to_string() + "," +
+  "\"validate_ms\":" + round_digits(t.validate_ms, 2).to_string() + "," +
+  "\"commit_ms\":" + round_digits(t.commit_ms, 2).to_string() + "," +
+  "\"total_wall_ms\":" + round_digits(t.total_wall_ms, 2).to_string() + "," +
+  "\"landed\":" + (if t.landed { "true" } else { "false" }) + "," +
+  "\"verdict\":" + json_escape(t.verdict) + "," +
+  "\"evidence_id\":" + json_escape(t.evidence_id) + "," +
+  "\"commit_sha\":" + json_escape(t.commit_sha) + "," +
+  "\"detail\":" + json_escape(t.detail) +
+  "}"
+}
+
+///|
+/// Explicit scope and disclosure metadata for the Prepared-Plan Live CLI Landing Arm (B3).
+pub fn live_landing_scope_to_json() -> String {
+  "{" +
+  "\"title\":\"Prepared-Plan Live CLI Landing Arm (B3)\"," +
+  "\"mode\":\"prepared_semantic_edit_plans\"," +
+  "\"measures\":\"Deterministic end-to-end agentic context build -> propose -> validate -> commit landing throughput, context pack bytes, and fail-closed stale-read rejection on the 9 canonical LedgerFlow tasks using prepared semantic edit plans.\"," +
+  "\"not_measured\":\"Stochastic live-LLM agent task completion, autonomous patch synthesis, per-approach agent landing rates, and multi-turn token spend require an external model driver outside deterministic CI.\"" +
+  "}"
+}
+
+///|
+pub fn live_landing_to_json(ll : LiveLandingReport) -> String {
   let sb = StringBuilder()
-  sb.write_string("{\"agents\":")
-  sb.write_string(fp.agents.to_string())
-  match fp.batch_size {
-    Some(b) => sb.write_string(",\"batch_size\":" + b.to_string())
-    None => ()
+  let nc = ll.negative_control
+  sb.write_string("{")
+  sb.write_string("\"provenance\":" + json_escape(ll.provenance) + ",")
+  sb.write_string("\"live_landing_scope\":" + live_landing_scope_to_json() + ",")
+  sb.write_string("\"agentic_cli_path\":" + json_escape(ll.agentic_cli_path) + ",")
+  sb.write_string("\"attempted_tasks\":" + ll.attempted_tasks.to_string() + ",")
+  sb.write_string("\"landed_tasks\":" + ll.landed_tasks.to_string() + ",")
+  sb.write_string("\"land_rate\":" + ll.land_rate.to_string() + ",")
+  sb.write_string("\"negative_control_rejected\":" + (if ll.negative_control_rejected { "true" } else { "false" }) + ",")
+  sb.write_string(
+    "\"negative_control\":{" +
+    "\"control_name\":" + json_escape(nc.control_name) + "," +
+    "\"kind\":" + json_escape(nc.kind) + "," +
+    "\"propose_ok\":" + (if nc.propose_ok { "true" } else { "false" }) + "," +
+    "\"rejected\":" + (if nc.rejected { "true" } else { "false" }) + "," +
+    "\"landed\":" + (if nc.landed { "true" } else { "false" }) + "," +
+    "\"status\":" + json_escape(nc.status) + "," +
+    "\"conflict_reason\":" + json_escape(nc.conflict_reason) + "," +
+    "\"head_unchanged\":" + (if nc.head_unchanged { "true" } else { "false" }) + "," +
+    "\"wall_ms\":" + round_digits(nc.wall_ms, 2).to_string() +
+    "},",
+  )
+  sb.write_string("\"token_estimate_formula\":\"(bytes + 3) / 4\",")
+  sb.write_string("\"total_context_bytes\":" + ll.total_context_bytes.to_string() + ",")
+  sb.write_string("\"mean_context_bytes\":" + ll.mean_context_bytes.to_string() + ",")
+  sb.write_string("\"total_estimated_tokens\":" + ll.total_estimated_tokens.to_string() + ",")
+  sb.write_string("\"mean_estimated_tokens\":" + ll.mean_estimated_tokens.to_string() + ",")
+  sb.write_string("\"total_context_ms\":" + ll.total_context_ms.to_string() + ",")
+  sb.write_string("\"mean_context_ms\":" + ll.mean_context_ms.to_string() + ",")
+  sb.write_string("\"total_propose_ms\":" + ll.total_propose_ms.to_string() + ",")
+  sb.write_string("\"mean_propose_ms\":" + ll.mean_propose_ms.to_string() + ",")
+  sb.write_string("\"total_validate_ms\":" + ll.total_validate_ms.to_string() + ",")
+  sb.write_string("\"mean_validate_ms\":" + ll.mean_validate_ms.to_string() + ",")
+  sb.write_string("\"total_commit_ms\":" + ll.total_commit_ms.to_string() + ",")
+  sb.write_string("\"mean_commit_ms\":" + ll.mean_commit_ms.to_string() + ",")
+  sb.write_string("\"total_wall_ms\":" + ll.total_wall_ms.to_string() + ",")
+  sb.write_string("\"mean_total_wall_ms\":" + ll.mean_total_wall_ms.to_string() + ",")
+  sb.write_string("\"tasks\":[")
+  for i = 0; i < ll.tasks.length(); i = i + 1 {
+    if i > 0 {
+      sb.write_char(',')
+    }
+    sb.write_string(live_landing_task_to_json(ll.tasks[i]))
   }
-  sb.write_string(",\"candidates_submitted\":" + fp.candidates_submitted.to_string())
-  sb.write_string(",\"commits_landed\":" + fp.commits_landed.to_string())
-  match fp.semantic_replays {
-    Some(r) => sb.write_string(",\"semantic_replays\":" + r.to_string())
-    None => ()
-  }
-  sb.write_string(",\"commits_per_hour\":" + fp.commits_per_hour.to_string())
-  sb.write_string(",\"abort_rate\":" + fp.abort_rate.to_string())
-  sb.write_string(",\"wasted_compute_ratio\":" + fp.wasted_compute_ratio.to_string())
-  sb.write_string(",\"queue_latency_p50_ms\":" + fp.queue_latency_p50_ms.to_string())
-  sb.write_string(",\"queue_latency_p95_ms\":" + fp.queue_latency_p95_ms.to_string())
-  sb.write_string(",\"cache_hit_rate\":" + fp.cache_hit_rate.to_string())
-  sb.write_char('}')
+  sb.write_string("]}")
   sb.to_string()
 }
 
 ///|
-/// Serialize full benchmark report to deterministic JSON (`schema: "moonbit-benchmark-results/3"`).
+/// Serialize full benchmark report to JSON (`schema: "moonbit-benchmark-results/4"`).
+/// Contains ONLY live-measured retrieval (Arms A-E), byte-derived token estimates,
+/// paired task-clustered bootstrap CIs, and live-measured B3 end-to-end landing metrics.
 pub fn benchmark_report_to_json(r : BenchmarkFullReport) -> String {
   let sb = StringBuilder()
   sb.write_string("{\n")
-  sb.write_string("  \"schema\": \"moonbit-benchmark-results/3\",\n")
+  sb.write_string("  \"schema\": \"moonbit-benchmark-results/4\",\n")
   sb.write_string("  \"runner_implementation\": \"pure-moonbit-1.0-rc1-native\",\n")
   sb.write_string("  \"repo_content_digest\": " + json_escape(r.repo_content_digest) + ",\n")
   sb.write_string("  \"toolchain_digest\": " + json_escape(r.toolchain_digest) + ",\n")
@@ -279,16 +253,35 @@ pub fn benchmark_report_to_json(r : BenchmarkFullReport) -> String {
   }
   sb.write_string("},\n")
 
+  let unique_retrievals = r.arm_summaries.length() * r.n_tasks
   sb.write_string("  \"master_seed\": " + r.master_seed.to_string() + ",\n")
   sb.write_string("  \"seed_derivation\": \"sha256_64bit_process_independent\",\n")
-  sb.write_string("  \"independent_seed_retrieval_timing\": true,\n")
-  sb.write_string("  \"n_seeds_per_task_workload\": " + r.n_seeds.to_string() + ",\n")
+  sb.write_string("  \"live_timings_non_deterministic\": true,\n")
+  sb.write_string("  \"n_repeats_per_arm_task\": " + r.n_repeats.to_string() + ",\n")
   sb.write_string("  \"n_tasks\": " + r.n_tasks.to_string() + ",\n")
-  sb.write_string("  \"n_workloads\": " + r.n_workloads.to_string() + ",\n")
-  sb.write_string("  \"total_paired_observations_per_arm\": " + (r.n_tasks * r.n_workloads * r.n_seeds).to_string() + ",\n")
+  sb.write_string("  \"unique_live_retrieval_configs\": " + unique_retrievals.to_string() + ",\n")
+  sb.write_string("  \"total_paired_observations_per_arm\": " + (r.n_tasks * r.n_repeats).to_string() + ",\n")
   sb.write_string("  \"total_raw_trials\": " + r.raw_trials.length().to_string() + ",\n")
   sb.write_string("  \"bootstrap_resamples\": " + r.n_boot.to_string() + ",\n")
   sb.write_string("  \"bootstrap_clustering\": \"task_id\",\n")
+  sb.write_string(
+    "  \"implementation_scope\": {" +
+    "\"arms\":\"5 live measured retrieval arms A-E (pure live host measurements only)\"," +
+    "\"arm_c_fact_store\":\"SQLite fact store + SQLite graph adapter WITH RECURSIVE CTE (2 hops)\"," +
+    "\"arm_d_context_pack\":\"Arm C closure fed into production libs/context::build_context_pack\"," +
+    "\"arm_e_knowledge_layer\":\"Arm D + non-code document knowledge layer\"," +
+    "\"live_landing_arm\":\"Prepared-Plan Live CLI Landing Arm (B3): deterministic end-to-end agentic context build -> propose -> validate -> commit landing throughput, pack bytes, and stale-read rejection on the 9 canonical LedgerFlow tasks using prepared semantic edit plans (plus 1 stale-read negative control); stochastic live-LLM agent task completion and multi-turn token spend require an external model driver outside deterministic CI\"" +
+    "},\n",
+  )
+  sb.write_string("  \"arm_configurations\": {")
+  let cfg_arms = all_arms()
+  for i = 0; i < cfg_arms.length(); i = i + 1 {
+    if i > 0 {
+      sb.write_string(", ")
+    }
+    sb.write_string(json_escape(cfg_arms[i]) + ": " + json_escape(arm_configuration_label(cfg_arms[i])))
+  }
+  sb.write_string("},\n")
 
   // metric_provenance
   sb.write_string("  \"metric_provenance\": {")
@@ -300,25 +293,6 @@ pub fn benchmark_report_to_json(r : BenchmarkFullReport) -> String {
     sb.write_string(json_escape(mp[i].0) + ": " + json_escape(mp[i].1))
   }
   sb.write_string("},\n")
-
-  let bal = CostWeights::balanced()
-  sb.write_string(
-    "  \"cost_weights_balanced\": {\"name\":\"balanced\",\"uncached_input_token_cents\":" +
-    bal.uncached_input_token_cents.to_string() +
-    ",\"cached_prefix_token_cents\":" +
-    bal.cached_prefix_token_cents.to_string() +
-    ",\"output_token_cents\":" +
-    bal.output_token_cents.to_string() +
-    ",\"compute_sec_cents\":" +
-    bal.compute_sec_cents.to_string() +
-    ",\"index_sec_cents\":" +
-    bal.index_sec_cents.to_string() +
-    ",\"storage_mib_cents\":" +
-    bal.storage_mib_cents.to_string() +
-    ",\"human_review_min_cents\":" +
-    bal.human_review_min_cents.to_string() +
-    "},\n",
-  )
 
   // baseline_telemetry_measured_live
   let b = r.baseline
@@ -349,10 +323,13 @@ pub fn benchmark_report_to_json(r : BenchmarkFullReport) -> String {
     "\"fact_index_build_ms\":" + round_digits(b.fact_index_build_ms, 2).to_string() + "," +
     "\"fact_incremental_update_ms\":" + round_digits(b.fact_incremental_update_ms, 2).to_string() + "," +
     "\"fact_db_bytes\":" + b.fact_db_bytes.to_string() + "," +
-    "\"ogs_cypher_export_ms\":" + round_digits(b.ogs_cypher_export_ms, 2).to_string() + "," +
-    "\"ogs_cypher_bytes\":" + b.ogs_cypher_bytes.to_string() + "," +
-    "\"neo4j_live_available\":" + (if b.neo4j_live_available { "true" } else { "false" }) + "," +
-    "\"neo4j_probe_status\":" + json_escape(b.neo4j_probe_status) + "," +
+    "\"sqlite_graph_adapter_build_ms\":" + round_digits(b.sqlite_graph_adapter_build_ms, 2).to_string() + "," +
+    "\"sqlite_graph_adapter_bytes\":" + b.sqlite_graph_adapter_bytes.to_string() + "," +
+    "\"sqlite_graph_adapter_nodes\":" + b.sqlite_graph_adapter_nodes.to_string() + "," +
+    "\"sqlite_graph_adapter_edges\":" + b.sqlite_graph_adapter_edges.to_string() + "," +
+    "\"sqlite_graph_adapter_kg_nodes\":" + b.sqlite_graph_adapter_kg_nodes.to_string() + "," +
+    "\"sqlite_graph_adapter_kg_edges\":" + b.sqlite_graph_adapter_kg_edges.to_string() + "," +
+    "\"sqlite_graph_adapter_live_queries_executed\":" + b.sqlite_graph_adapter_live_queries.to_string() + "," +
     "\"knowledge_graphify_build_ms\":" + round_digits(b.knowledge_graphify_build_ms, 2).to_string() + "," +
     "\"knowledge_graphify_bytes\":" + b.knowledge_graphify_bytes.to_string() + "," +
     "\"shared_prefix_bytes\":" + b.shared_prefix_bytes.to_string() + "," +
@@ -366,27 +343,12 @@ pub fn benchmark_report_to_json(r : BenchmarkFullReport) -> String {
     "},\n",
   )
 
-  // arm_summaries (A, B, C, D, E, G + honest Arm F NOT_MEASURED_OFFLINE)
+  // arm_summaries (5 live arms A, B, C, D, E)
   sb.write_string("  \"arm_summaries\": {\n")
   for i = 0; i < r.arm_summaries.length(); i = i + 1 {
     let pair = r.arm_summaries[i]
-    sb.write_string("    " + json_escape(pair.0) + ": " + arm_summary_to_json(pair.1) + ",\n")
-  }
-  sb.write_string("    \"F\": " + arm_f_offline_to_json(r.baseline) + "\n")
-  sb.write_string("  },\n")
-
-  // workload_breakdowns
-  sb.write_string("  \"workload_breakdowns\": {\n")
-  for wi = 0; wi < r.workload_breakdowns.length(); wi = wi + 1 {
-    let wl_pair = r.workload_breakdowns[wi]
-    sb.write_string("    " + json_escape(wl_pair.0) + ": {")
-    for ai = 0; ai < wl_pair.1.length(); ai = ai + 1 {
-      if ai > 0 {
-        sb.write_char(',')
-      }
-      sb.write_string(json_escape(wl_pair.1[ai].0) + ":" + arm_summary_to_json(wl_pair.1[ai].1))
-    }
-    sb.write_string(if wi + 1 < r.workload_breakdowns.length() { "},\n" } else { "}\n" })
+    let comma = if i + 1 < r.arm_summaries.length() { ",\n" } else { "\n" }
+    sb.write_string("    " + json_escape(pair.0) + ": " + arm_summary_to_json(pair.1) + comma)
   }
   sb.write_string("  },\n")
 
@@ -398,66 +360,9 @@ pub fn benchmark_report_to_json(r : BenchmarkFullReport) -> String {
   }
   sb.write_string("  ],\n")
 
-  // sensitivity_model_decisions
-  sb.write_string("  \"sensitivity_model_decisions\": [\n")
-  for i = 0; i < r.sensitivity_decisions.length(); i = i + 1 {
-    sb.write_string("    " + decision_to_json(r.sensitivity_decisions[i]))
-    sb.write_string(if i + 1 < r.sensitivity_decisions.length() { ",\n" } else { "\n" })
-  }
-  sb.write_string("  ],\n")
-
-  // ablations
-  sb.write_string("  \"ablations\": [\n")
-  for i = 0; i < r.ablations.length(); i = i + 1 {
-    let ab = r.ablations[i]
-    sb.write_string(
-      "    {\"ablation\":" +
-      json_escape(ab.ablation) +
-      ",\"reference_arm\":" +
-      json_escape(ab.reference_arm) +
-      ",\"description\":" +
-      json_escape(ab.description) +
-      ",\"ablated_summary\":" +
-      arm_summary_to_json(ab.ablated_summary) +
-      ",\"sensitivity_decision\":" +
-      decision_to_json(ab.sensitivity_decision) +
-      "}",
-    )
-    sb.write_string(if i + 1 < r.ablations.length() { ",\n" } else { "\n" })
-  }
-  sb.write_string("  ],\n")
-
-  // fleet_sensitivity_model
-  let fm = r.fleet_model
-  sb.write_string("  \"fleet_sensitivity_model\": {\n")
-  sb.write_string("    \"provenance\": \"SENSITIVITY_MODEL\",\n")
-  sb.write_string(
-    "    \"assumptions\": {\"package_seams\":" +
-    fm.package_seams.to_string() +
-    ",\"measured_full_val_s\":" +
-    fm.measured_full_val_s.to_string() +
-    ",\"measured_avg_pkg_val_s\":" +
-    fm.measured_avg_pkg_val_s.to_string() +
-    ",\"assumed_replay_success_rate\":" +
-    fm.assumed_replay_success_rate.to_string() +
-    "},\n",
-  )
-  sb.write_string("    \"serial_git_baseline\": [")
-  for i = 0; i < fm.serial_git_baseline.length(); i = i + 1 {
-    if i > 0 {
-      sb.write_char(',')
-    }
-    sb.write_string(fleet_point_to_json(fm.serial_git_baseline[i]))
-  }
-  sb.write_string("],\n")
-  sb.write_string("    \"arm_g_merge_queue\": [")
-  for i = 0; i < fm.arm_g_merge_queue.length(); i = i + 1 {
-    if i > 0 {
-      sb.write_char(',')
-    }
-    sb.write_string(fleet_point_to_json(fm.arm_g_merge_queue[i]))
-  }
-  sb.write_string("]\n  },\n")
+  // live_landing_scope + live_landing (Prepared-Plan Live CLI Landing Arm B3)
+  sb.write_string("  \"live_landing_scope\": " + live_landing_scope_to_json() + ",\n")
+  sb.write_string("  \"live_landing\": " + live_landing_to_json(r.live_landing) + ",\n")
 
   // raw_paired_trials
   sb.write_string("  \"raw_paired_trials\": [\n")
@@ -471,108 +376,181 @@ pub fn benchmark_report_to_json(r : BenchmarkFullReport) -> String {
 }
 
 ///|
-/// Generate deterministic Markdown report (`BENCHMARK-REPORT.md`) with explicit provenance tags.
+/// Generate Markdown report (`BENCHMARK-REPORT.md`) with strictly live-measured retrieval (Arms A-E)
+/// and Prepared-Plan Live CLI Landing Arm (B3) results.
 pub fn benchmark_report_to_markdown(r : BenchmarkFullReport) -> String {
   let sb = StringBuilder()
-  sb.write_string("# Selûne Paired A–G Benchmark Report (Pure MoonBit 1.0 RC1 Native Harness)\n\n")
-  sb.write_string("- **Schema**: `moonbit-benchmark-results/3`\n")
-  sb.write_string("- **Raw Paired Trials**: **" + r.raw_trials.length().to_string() + "** (`6 live arms × " + r.n_tasks.to_string() + " tasks × " + r.n_workloads.to_string() + " workloads × " + r.n_seeds.to_string() + " independent seeds`)\n")
+  let unique_retrievals = r.arm_summaries.length() * r.n_tasks
+  let obs_per_arm = r.n_tasks * r.n_repeats
+  sb.write_string("# Selûne Paired A–E Retrieval & Prepared-Plan Live CLI Landing Benchmark Report\n\n")
+  sb.write_string("- **Runner**: `pure-moonbit-1.0-rc1-native` (`benchmark/mbt`, zero Python)\n")
+  sb.write_string("- **Schema**: `moonbit-benchmark-results/4`\n")
+  sb.write_string(
+    "- **Retrieval Design**: **" +
+    r.raw_trials.length().to_string() +
+    "** live timed retrieval observations = **" +
+    unique_retrievals.to_string() +
+    " unique `(arm, task)` lookups** (`" +
+    r.arm_summaries.length().to_string() +
+    " live arms A–E × " +
+    r.n_tasks.to_string() +
+    " LedgerFlow tasks`) × **" +
+    r.n_repeats.to_string() +
+    " independent timed repeats** (`" +
+    obs_per_arm.to_string() +
+    "` observations per arm)\n",
+  )
+  sb.write_string(
+    "- **Prepared-Plan Live CLI Landing Arm (B3)**: **" +
+    r.live_landing.attempted_tasks.to_string() +
+    "** canonical LedgerFlow tasks executed end-to-end through `agentic context build -> propose -> validate -> commit` on an isolated scratch Git copy using prepared semantic edit plans, plus **1 negative-control stale-read edit**. Measures deterministic CLI landing throughput, context pack bytes, and stale-read rejection; stochastic live-LLM agent task completion and multi-turn token spend require an external model driver outside deterministic CI.\n",
+  )
+  sb.write_string("- **Timing & Honesty**: Every latency, byte count, precision/recall score, and CLI landing verdict is measured live on this host (`MEASURED_LIVE`), alongside mechanical byte-derived token estimates (`ESTIMATED_FROM_BYTES`).\n")
   sb.write_string("- **Repo Content Digest**: `" + r.repo_content_digest + "`\n")
   sb.write_string("- **Toolchain Digest**: `" + r.toolchain_digest + "`\n")
   sb.write_string("- **Bootstrap**: `B = " + r.n_boot.to_string() + "` task-clustered resamples (`clustered_by = task_id`), process-independent SHA-256 PRNG (`master_seed = " + r.master_seed.to_string() + "`)\n\n")
 
-  sb.write_string("## 1. Strict Provenance Registry\n\n")
+  sb.write_string("## 1. Provenance Registry\n\n")
   sb.write_string("| Provenance Tag | Scope |\n|---|---|\n")
-  sb.write_string("| `MEASURED_LIVE` | Live host tool timings, exact serialized UTF-8 payload & prefix bytes, retrieval precision/recall/F1, missed deps |\n")
-  sb.write_string("| `ESTIMATED_FROM_BYTES` | Heuristic token counts derived mechanically from exact UTF-8 bytes at `3.7 B/tok` |\n")
-  sb.write_string("| `SENSITIVITY_MODEL` | Analytical prompt-cache reuse, output/retry tokens, review time, cost/accepted, ablation verdicts, fleet model |\n")
-  sb.write_string("| `NOT_MEASURED_OFFLINE` | Arm F live Neo4j Bolt/HTTP queries when no live Neo4j server is configured via `SELUNE_NEO4J_URI` |\n\n")
+  sb.write_string("| `MEASURED_LIVE` | Host wall/CPU timings, serialized UTF-8 payload & shared-prefix bytes, retrieval precision/recall/F1, missed dependencies, and Prepared-Plan Live CLI Landing Arm (B3) outcomes |\n")
+  sb.write_string("| `ESTIMATED_FROM_BYTES` | Mechanical byte-to-token conversions (`3.7 B/tok` for retrieval payloads; `(bytes + 3) / 4` for B3 context packs) |\n\n")
 
   let b = r.baseline
   sb.write_string("## 2. Live Host Baseline Telemetry (`MEASURED_LIVE`)\n\n")
   sb.write_string("| Signal | Value | Provenance |\n|---|---:|---|\n")
   sb.write_string("| `moon check` (full workspace) | `" + format_fixed(b.full_check_ms, 2) + " ms` | `MEASURED_LIVE` |\n")
   sb.write_string("| `moon test` (full workspace) | `" + format_fixed(b.full_test_ms, 2) + " ms` | `MEASURED_LIVE` |\n")
-  sb.write_string("| SQLite fact index full build | `" + format_fixed(b.fact_index_build_ms, 2) + " ms` (" + b.code_facts_count.to_string() + " facts, " + b.compiler_edges_count.to_string() + " compiler edges, " + b.parser_edges_count.to_string() + " parser edges, " + b.fact_db_bytes.to_string() + " B) | `MEASURED_LIVE` |\n")
+  sb.write_string("| SQLite fact store build | `" + format_fixed(b.fact_index_build_ms, 2) + " ms` (" + b.code_facts_count.to_string() + " facts, " + b.compiler_edges_count.to_string() + " compiler edges, " + b.parser_edges_count.to_string() + " parser edges, " + b.fact_db_bytes.to_string() + " B) | `MEASURED_LIVE` |\n")
   sb.write_string("| SQLite incremental 1-package update | `" + format_fixed(b.fact_incremental_update_ms, 2) + " ms` | `MEASURED_LIVE` |\n")
-  sb.write_string("| Context pack `shared_prefix` bytes | `" + b.shared_prefix_bytes.to_string() + " B` (~" + b.shared_prefix_estimated_tokens.to_string() + " est. tok) | `MEASURED_LIVE` / `ESTIMATED_FROM_BYTES` |\n")
-  sb.write_string("| Non-code knowledge corpus build | `" + format_fixed(b.knowledge_graphify_build_ms, 2) + " ms` (" + b.doc_nodes_count.to_string() + " docs, " + b.graphify_describes_edges.to_string() + " DESCRIBES edges) | `MEASURED_LIVE` |\n")
-  sb.write_string("| Neo4j Cypher projection export | `" + format_fixed(b.ogs_cypher_export_ms, 2) + " ms` (" + b.ogs_cypher_bytes.to_string() + " B) | `MEASURED_LIVE` |\n\n")
+  sb.write_string("| SQLite Graph Adapter (`WITH RECURSIVE` CTE tables) | `" + format_fixed(b.sqlite_graph_adapter_build_ms, 2) + " ms` (" + b.sqlite_graph_adapter_nodes.to_string() + " graph nodes, " + b.sqlite_graph_adapter_edges.to_string() + " graph edges, " + b.sqlite_graph_adapter_kg_nodes.to_string() + " doc nodes, " + b.sqlite_graph_adapter_kg_edges.to_string() + " doc edges, " + b.sqlite_graph_adapter_bytes.to_string() + " B, " + b.sqlite_graph_adapter_live_queries.to_string() + " live CTE queries) | `MEASURED_LIVE` |\n")
+  sb.write_string("| Production `libs/context` `shared_prefix` bytes | `" + b.shared_prefix_bytes.to_string() + " B` (~" + b.shared_prefix_estimated_tokens.to_string() + " est. tok) | `MEASURED_LIVE` / `ESTIMATED_FROM_BYTES` |\n")
+  sb.write_string("| Non-code document knowledge corpus build | `" + format_fixed(b.knowledge_graphify_build_ms, 2) + " ms` (" + b.doc_nodes_count.to_string() + " docs, " + b.graphify_describes_edges.to_string() + " DESCRIBES edges, " + b.knowledge_graphify_bytes.to_string() + " B) | `MEASURED_LIVE` |\n\n")
 
-  sb.write_string("## 3. Arm Summaries (`MEASURED_LIVE`, `ESTIMATED_FROM_BYTES`, `SENSITIVITY_MODEL`)\n\n")
-  sb.write_string("| Arm | Payload B (`MEASURED_LIVE`) | Ret ms (`MEASURED_LIVE`) | P / R / F1 (`MEASURED_LIVE`) | Est Tok (`ESTIMATED_FROM_BYTES`) | Cost/Acc c (`SENSITIVITY_MODEL`) | Status |\n")
-  sb.write_string("|---|---:|---:|---|---:|---:|---|\n")
+  sb.write_string("## 3. Retrieval Arm Summaries (Arms A–E, `MEASURED_LIVE`)\n\n")
+  sb.write_string("| Arm | Lookup | Payload B (`MEASURED_LIVE`) | Shared Prefix B (`MEASURED_LIVE`) | Ret Wall ms (`MEASURED_LIVE`) | Precision | Recall | F1 | Missed Deps (mean / total) | Est Tok (`ESTIMATED_FROM_BYTES`) |\n")
+  sb.write_string("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|\n")
   for pair in r.arm_summaries {
     let s = pair.1
-    let cpa_str = match s.cost_per_accepted_cents {
-      Some(c) => format_fixed(c, 2) + "c"
-      None => "null"
-    }
     sb.write_string(
       "| **Arm " + pair.0 + "** | " +
+      arm_configuration_label(pair.0) + " | " +
       format_fixed(s.mean_retrieval_payload_bytes, 1) + " | " +
+      format_fixed(s.mean_shared_prefix_bytes, 1) + " | " +
       format_fixed(s.mean_retrieval_wall_ms, 3) + " | " +
-      format_fixed(s.retrieval_precision, 3) + " / " + format_fixed(s.retrieval_recall, 3) + " / " + format_fixed(s.retrieval_f1, 3) + " | " +
-      format_fixed(s.mean_retrieval_estimated_tokens, 1) + " | " +
-      cpa_str + " | `MEASURED_LIVE` |\n",
+      format_fixed(s.retrieval_precision, 3) + " | " +
+      format_fixed(s.retrieval_recall, 3) + " | " +
+      format_fixed(s.retrieval_f1, 3) + " | " +
+      format_fixed(s.mean_missed_dependencies, 2) + " / " + s.total_missed_dependencies.to_string() + " | " +
+      format_fixed(s.mean_retrieval_estimated_tokens, 1) + " |\n",
     )
   }
-  sb.write_string("| **Arm F** | — | — | — | — | — | `NOT_MEASURED_OFFLINE` (`" + b.neo4j_probe_status + "`, 0 live queries) |\n\n")
+  sb.write_string("\n")
 
-  sb.write_string("## 4. Paired Retrieval Contrasts (`MEASURED_LIVE`)\n\n")
-  sb.write_string("| Contrast | Delta Payload B (95% CI) | Delta Wall ms | Delta Recall |\n|---|---:|---:|---:|\n")
+  sb.write_string("## 4. Paired Retrieval Contrasts (`MEASURED_LIVE`, Task-Clustered 95% Bootstrap CI)\n\n")
+  sb.write_string("| Contrast | Delta Payload B (95% CI) | Delta Wall ms (95% CI) | Delta Precision | Delta Recall (95% CI) | Delta Missed Deps |\n|---|---:|---:|---:|---:|---:|\n")
   for c in r.measured_contrasts {
-    let ci_str = match (c.delta_payload_bytes_ci95_low, c.delta_payload_bytes_ci95_high) {
+    let ci_b = match (c.delta_payload_bytes_ci95_low, c.delta_payload_bytes_ci95_high) {
       (Some(lo), Some(hi)) => "[" + format_fixed(lo, 1) + ", " + format_fixed(hi, 1) + "]"
+      _ => "[null, null]"
+    }
+    let ci_w = match (c.delta_wall_ms_ci95_low, c.delta_wall_ms_ci95_high) {
+      (Some(lo), Some(hi)) => "[" + format_fixed(lo, 3) + ", " + format_fixed(hi, 3) + "]"
+      _ => "[null, null]"
+    }
+    let ci_r = match (c.delta_recall_ci95_low, c.delta_recall_ci95_high) {
+      (Some(lo), Some(hi)) => "[" + format_fixed(lo, 4) + ", " + format_fixed(hi, 4) + "]"
       _ => "[null, null]"
     }
     sb.write_string(
       "| `" + c.contrast_name + "` (" + c.arm_with + " vs " + c.arm_without + ") | " +
-      format_fixed(c.delta_payload_bytes, 1) + " " + ci_str + " | " +
-      format_fixed(c.delta_wall_ms, 3) + " | " +
-      format_fixed(c.delta_recall, 4) + " |\n",
+      format_fixed(c.delta_payload_bytes, 1) + " " + ci_b + " | " +
+      format_fixed(c.delta_wall_ms, 3) + " " + ci_w + " | " +
+      format_fixed(c.delta_precision, 4) + " | " +
+      format_fixed(c.delta_recall, 4) + " " + ci_r + " | " +
+      format_fixed(c.delta_missed_deps, 3) + " |\n",
     )
   }
   sb.write_string("\n")
 
-  sb.write_string("## 5. Sec 20 Decision Rule & Single-Factor Ablations (`SENSITIVITY_MODEL`)\n\n")
-  sb.write_string("| Layer / Ablation | Contrast | Provenance | Verdict | Delta (95% Clustered CI) |\n|---|---|---|---|---|\n")
-  for d in r.sensitivity_decisions {
-    let d_str = match (d.delta_cents, d.ci_low_cents, d.ci_high_cents) {
-      (Some(delta), Some(lo), Some(hi)) =>
-        format_fixed(delta, 2) + "c [" + format_fixed(lo, 2) + "c, " + format_fixed(hi, 2) + "c]"
-      _ => "N/A"
+  let ll = r.live_landing
+  let nc = ll.negative_control
+  sb.write_string("## 5. Prepared-Plan Live CLI Landing Arm (B3)\n\n")
+  sb.write_string("- **Scope & Disclosure**: Measures deterministic end-to-end `agentic context build -> propose -> validate -> commit` landing throughput, context pack bytes, and fail-closed stale-read rejection on the 9 canonical LedgerFlow tasks using prepared semantic edit plans. Stochastic live-LLM agent task completion, autonomous patch synthesis, per-approach agent landing rates, and multi-turn token spend are not measured here and require an external model driver outside deterministic CI.\n")
+  sb.write_string(
+    "- **Landed**: **" +
+    ll.landed_tasks.to_string() +
+    " / " +
+    ll.attempted_tasks.to_string() +
+    "** (`land_rate = " +
+    format_fixed(ll.land_rate * 100.0, 1) +
+    "%`)\n",
+  )
+  sb.write_string(
+    "- **Negative Control (`" +
+    nc.control_name +
+    "`, `" +
+    nc.kind +
+    "`)**: rejected=`" +
+    (if ll.negative_control_rejected { "true" } else { "false" }) +
+    "` (`propose_ok=" +
+    (if nc.propose_ok { "true" } else { "false" }) +
+    "`, `landed=" +
+    (if nc.landed { "true" } else { "false" }) +
+    "`, `status=" +
+    nc.status +
+    "`, `conflict_reason=" +
+    nc.conflict_reason +
+    "`, `head_unchanged=" +
+    (if nc.head_unchanged { "true" } else { "false" }) +
+    "`, `" +
+    format_fixed(nc.wall_ms, 1) +
+    " ms`)\n",
+  )
+  sb.write_string(
+    "- **Aggregate**: mean context `" +
+    format_fixed(ll.mean_context_bytes, 1) +
+    " B` (`~" +
+    format_fixed(ll.mean_estimated_tokens, 1) +
+    " est. tok` at `(bytes + 3) / 4`), mean wall `" +
+    format_fixed(ll.mean_total_wall_ms, 1) +
+    " ms` (`total = " +
+    format_fixed(ll.total_wall_ms, 1) +
+    " ms`)\n\n",
+  )
+  sb.write_string("| Task | Target | Op | Context B | Est Tok | Context ms | Propose ms | Validate ms | Commit ms | Total ms | Verdict | Evidence ID | Commit SHA |\n")
+  sb.write_string("|---|---|---|---:|---:|---:|---:|---:|---:|---:|---|---|---|\n")
+  for t in ll.tasks {
+    let ev_short = if t.evidence_id.length() > 22 {
+      t.evidence_id.clamped_view(start=0, end=22).to_owned()
+    } else {
+      t.evidence_id
+    }
+    let sha_short = if t.commit_sha.length() > 12 {
+      t.commit_sha.clamped_view(start=0, end=12).to_owned()
+    } else {
+      t.commit_sha
     }
     sb.write_string(
-      "| `" + d.layer_name + "` | " + d.arm_with + " vs " + d.arm_without + " | `" + d.provenance + "` | **" + d.decision + "** | " + d_str + " |\n",
+      "| `" + t.task_id + "` | `" + t.target_symbol + "` | `" + t.edit_op + "` | " +
+      t.context_bytes.to_string() + " | " +
+      t.estimated_tokens.to_string() + " | " +
+      format_fixed(t.context_ms, 1) + " | " +
+      format_fixed(t.propose_ms, 1) + " | " +
+      format_fixed(t.validate_ms, 1) + " | " +
+      format_fixed(t.commit_ms, 1) + " | " +
+      format_fixed(t.total_wall_ms, 1) + " | **" + t.verdict + "** | `" + ev_short + "` | `" + sha_short + "` |\n",
     )
   }
-  for ab in r.ablations {
-    let d = ab.sensitivity_decision
-    let d_str = match (d.delta_cents, d.ci_low_cents, d.ci_high_cents) {
-      (Some(delta), Some(lo), Some(hi)) =>
-        format_fixed(delta, 2) + "c [" + format_fixed(lo, 2) + "c, " + format_fixed(hi, 2) + "c]"
-      _ => "N/A"
-    }
-    sb.write_string(
-      "| `ablation:" + ab.ablation + "` | " + d.arm_with + " vs " + d.arm_without + " | `" + d.provenance + "` | **" + d.decision + "** | " + d_str + " |\n",
-    )
-  }
-  sb.write_string("\n")
-
-  sb.write_string("## 6. Analytical Fleet Scaling (`SENSITIVITY_MODEL`)\n\n")
-  sb.write_string("| Agents | Serial Git Commits/hr | Serial Abort Rate | Arm G Commits/hr | Arm G Abort Rate | Arm G Cache Hit Rate |\n|---:|---:|---:|---:|---:|---:|\n")
-  for i = 0; i < r.fleet_model.serial_git_baseline.length(); i = i + 1 {
-    let sp = r.fleet_model.serial_git_baseline[i]
-    let gp = r.fleet_model.arm_g_merge_queue[i]
-    sb.write_string(
-      "| " + sp.agents.to_string() + " | " +
-      format_fixed(sp.commits_per_hour, 1) + " | " +
-      format_fixed(sp.abort_rate, 4) + " | " +
-      format_fixed(gp.commits_per_hour, 1) + " | " +
-      format_fixed(gp.abort_rate, 4) + " | " +
-      format_fixed(gp.cache_hit_rate, 4) + " |\n",
-    )
-  }
+  sb.write_string(
+    "| **Mean / Aggregate** | `" + ll.landed_tasks.to_string() + "/" + ll.attempted_tasks.to_string() + " landed` | — | " +
+    format_fixed(ll.mean_context_bytes, 1) + " | " +
+    format_fixed(ll.mean_estimated_tokens, 1) + " | " +
+    format_fixed(ll.mean_context_ms, 1) + " | " +
+    format_fixed(ll.mean_propose_ms, 1) + " | " +
+    format_fixed(ll.mean_validate_ms, 1) + " | " +
+    format_fixed(ll.mean_commit_ms, 1) + " | " +
+    format_fixed(ll.mean_total_wall_ms, 1) + " | **" +
+    format_fixed(ll.land_rate * 100.0, 1) + "%** | — | — |\n",
+  )
   sb.to_string()
 }

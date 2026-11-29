@@ -3,7 +3,7 @@ title: Selune Platform
 type: entity
 tags: selune, platform, moonbit, architecture, overview
 sources: CONTRACTS.md; docs/ARCHITECTURE-INFRASTRUCTURE.md; toolchain.lock; docs/DEVEX-ONBOARDING.md; THIRD_PARTY_NOTICES.md
-last_updated: 2026-11-28
+last_updated: 2026-11-29
 ---
 
 ## Overview

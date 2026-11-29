@@ -106,9 +106,30 @@ pub(all) struct LibraryAdapter {
 
 ///|
 #derive(Debug, Eq)
+pub(all) struct AgentAdapter {
+  adapter_id : String
+  cli : String
+  vendor : String
+  display_name : String
+  version : String
+  config_files_count : Int
+  mcp_server_name : String
+  mcp_transports : Array[String]
+  mcp_mode : String
+  mcp_protocol_version : String
+  hooks_supported : Bool
+  hooks_payload_casing : String
+  install_script : String
+  verification_command : String
+  raw_sha256 : String
+}
+
+///|
+#derive(Debug, Eq)
 pub(all) enum ParsedAdapter {
   Lang(LanguageAdapter)
   Lib(LibraryAdapter)
+  Agent(AgentAdapter)
 }
 
 ///|
@@ -135,4 +156,5 @@ pub(all) struct ValidationReport {
 pub(all) struct AdapterRegistry {
   languages : Array[LanguageAdapter]
   libraries : Array[LibraryAdapter]
+  agents : Array[AgentAdapter]
 }

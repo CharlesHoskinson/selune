@@ -536,6 +536,11 @@ pub fn SimDateTime::to_epoch_minutes(self : SimDateTime) -> Int64 {
 }
 
 ///|
+pub fn SimDateTime::to_epoch_seconds(self : SimDateTime) -> Int64 {
+  self.to_epoch_minutes() * 60L
+}
+
+///|
 pub fn SimDateTime::from_epoch_minutes(mins : Int64) -> SimDateTime {
   let mut days = mins / 1440L
   let mut rem = mins % 1440L
@@ -547,6 +552,12 @@ pub fn SimDateTime::from_epoch_minutes(mins : Int64) -> SimDateTime {
   let hour = (rem / 60L).to_int()
   let minute = (rem % 60L).to_int()
   { year, month, day, hour, minute }
+}
+
+///|
+pub fn SimDateTime::from_epoch_seconds(secs : Int64) -> SimDateTime {
+  let mins = if secs >= 0L { secs / 60L } else { (secs - 59L) / 60L }
+  SimDateTime::from_epoch_minutes(mins)
 }
 
 ///|
@@ -656,6 +667,138 @@ pub fn parse_iso_dt(raw : String) -> SimDateTime? {
 }
 
 ///|
+/// Parse an ISO-8601 timestamp (`YYYY-MM-DD`, `YYYY-MM-DDTHH:MM`, `YYYY-MM-DDTHH:MM:SSZ`,
+/// optional fractional seconds, and optional `Z` or `±HH:MM` timezone offset) into UTC epoch seconds.
+/// Naive timestamps without a timezone suffix are treated as civil UTC (offset 0) so
+/// elapsed differences between two local timestamps are exact.
+pub fn parse_iso_epoch_sec(raw : String) -> Int64? {
+  let mut s = replace_all(trim(raw), " ", "T")
+  if s.length() < 10 {
+    return None
+  }
+  if !is_yyyy_mm_dd(slice(s, 0, 10)) {
+    return None
+  }
+  let year = match parse_int_opt(slice(s, 0, 4)) {
+    Some(v) => v
+    None => return None
+  }
+  let month = match parse_int_opt(slice(s, 5, 7)) {
+    Some(v) => v
+    None => return None
+  }
+  let day = match parse_int_opt(slice(s, 8, 10)) {
+    Some(v) => v
+    None => return None
+  }
+  if month < 1 || month > 12 || day < 1 || day > days_in_month(year, month) {
+    return None
+  }
+  let base_days = days_from_civil(year, month, day)
+  if s.length() == 10 {
+    return Some(base_days * 86400L)
+  }
+  if s.code_unit_at(10).to_int() != 84 {
+    return None
+  }
+  let mut tz_offset_sec : Int64 = 0L
+  if s.has_suffix("Z") || s.has_suffix("z") {
+    s = slice(s, 0, s.length() - 1)
+  } else {
+    let time_part = slice(s, 11, s.length())
+    let plus_idx = index_of(time_part, "+", 0)
+    let minus_idx = index_of(time_part, "-", 0)
+    let tz_rel = if plus_idx >= 0 {
+      plus_idx
+    } else if minus_idx >= 0 {
+      minus_idx
+    } else {
+      -1
+    }
+    if tz_rel >= 0 {
+      let sign : Int64 = if plus_idx >= 0 { 1L } else { -1L }
+      let tz_str = slice(time_part, tz_rel + 1, time_part.length())
+      let (tz_h, tz_m) = if tz_str.length() == 5 &&
+        tz_str.code_unit_at(2).to_int() == 58 {
+        match
+          (
+            parse_int_opt(slice(tz_str, 0, 2)),
+            parse_int_opt(slice(tz_str, 3, 5)),
+          ) {
+          (Some(h), Some(m)) => (h, m)
+          _ => return None
+        }
+      } else if tz_str.length() == 4 {
+        match
+          (
+            parse_int_opt(slice(tz_str, 0, 2)),
+            parse_int_opt(slice(tz_str, 2, 4)),
+          ) {
+          (Some(h), Some(m)) => (h, m)
+          _ => return None
+        }
+      } else {
+        return None
+      }
+      if tz_h < 0 || tz_h > 23 || tz_m < 0 || tz_m > 59 {
+        return None
+      }
+      tz_offset_sec = sign * (tz_h.to_int64() * 3600L + tz_m.to_int64() * 60L)
+      s = slice(s, 0, 11 + tz_rel)
+    }
+  }
+  if s.length() < 16 {
+    return None
+  }
+  if s.code_unit_at(13).to_int() != 58 {
+    return None
+  }
+  let hour = match parse_int_opt(slice(s, 11, 13)) {
+    Some(v) => v
+    None => return None
+  }
+  let minute = match parse_int_opt(slice(s, 14, 16)) {
+    Some(v) => v
+    None => return None
+  }
+  if hour < 0 || hour > 23 || minute < 0 || minute > 59 {
+    return None
+  }
+  let mut second = 0
+  if s.length() > 16 {
+    if s.code_unit_at(16).to_int() != 58 || s.length() < 19 {
+      return None
+    }
+    match parse_int_opt(slice(s, 17, 19)) {
+      Some(sec) => {
+        if sec < 0 || sec > 59 {
+          return None
+        }
+        second = sec
+      }
+      None => return None
+    }
+    if s.length() > 19 {
+      if s.code_unit_at(19).to_int() != 46 || s.length() == 20 {
+        return None
+      }
+      for i = 20; i < s.length(); i = i + 1 {
+        if !is_ascii_digit(s.code_unit_at(i).to_int()) {
+          return None
+        }
+      }
+    }
+  }
+  Some(
+    base_days * 86400L +
+    hour.to_int64() * 3600L +
+    minute.to_int64() * 60L +
+    second.to_int64() -
+    tz_offset_sec,
+  )
+}
+
+///|
 pub fn norm_ts(raw : String) -> Result[String, String] {
   match parse_iso_dt(raw) {
     Some(dt) => Ok(dt.format())
@@ -664,8 +807,8 @@ pub fn norm_ts(raw : String) -> Result[String, String] {
 }
 
 ///|
-/// Parse a SIM window like `6h`, `24h`, `30m`, `2d`, `1.5h` into whole minutes.
-pub fn parse_window_minutes(raw : String) -> Result[Int64, String] {
+/// Parse a SIM window like `6h`, `24h`, `30m`, `2d`, `1.5h` into positive whole seconds.
+pub fn parse_window_seconds(raw : String) -> Result[Int64, String] {
   let s = trim(raw)
   let n = s.length()
   if n < 2 {
@@ -675,9 +818,9 @@ pub fn parse_window_minutes(raw : String) -> Result[Int64, String] {
   }
   let unit = s.code_unit_at(n - 1).to_int()
   let mult : Double = match unit {
-    109 => 1.0 // 'm'
-    104 => 60.0 // 'h'
-    100 => 1440.0 // 'd'
+    109 => 60.0 // 'm'
+    104 => 3600.0 // 'h'
+    100 => 86400.0 // 'd'
     _ =>
       return Err(
         "window '" + s + "' is not N followed by m, h or d (for example 6h)",
@@ -709,14 +852,30 @@ pub fn parse_window_minutes(raw : String) -> Result[Int64, String] {
     )
   }
   match parse_double_opt(num_s) {
-    Some(v) => Ok((v * mult).to_int64())
+    Some(v) => {
+      let secs = (v * mult).to_int64()
+      if secs <= 0L {
+        Err("window '" + s + "' must be positive (for example 24h)")
+      } else {
+        Ok(secs)
+      }
+    }
     None =>
       Err("window '" + s + "' is not N followed by m, h or d (for example 6h)")
   }
 }
 
 ///|
-/// POSIX path helpers (equivalent to Python's os.path.normpath / dirname / basename / join).
+/// Parse a SIM window like `6h`, `24h`, `30m`, `2d`, `1.5h` into whole minutes.
+pub fn parse_window_minutes(raw : String) -> Result[Int64, String] {
+  match parse_window_seconds(raw) {
+    Ok(secs) => Ok(secs / 60L)
+    Err(msg) => Err(msg)
+  }
+}
+
+///|
+/// POSIX path helpers (`normpath`, `dirname`, `basename`, `join`).
 pub fn path_join(a : String, b : String) -> String {
   if b.has_prefix("/") {
     return b

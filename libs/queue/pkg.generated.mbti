@@ -61,6 +61,16 @@ pub fn verify_moon_prove_artifacts(@agentic_runtime.ObligationSpec, Int32, Strin
 
 // Types and methods
 #derive(Eq, @debug.Debug)
+pub(all) struct BatchEvalReport {
+  prefix_len : Int32
+  outcome : SpecOutcome
+  primary_error : QueueError?
+  primary_message : String?
+  cleanup_failures : Array[@agentic_runtime.CleanupFailure]
+}
+pub fn BatchEvalReport::format_operator_summary(Self) -> String
+
+#derive(Eq, @debug.Debug)
 pub(all) enum CandStatus {
   Idle
   Proposed
@@ -177,27 +187,43 @@ pub struct CommitQueue {
   superseded_rev_seqs : Array[Int32]
   evidence_ledger : Map[String, StoredEvidence]
   metrics : QueueMetrics
+  mut strict_proof_gate : Bool
+  head_state_tx : @agentic_runtime.TxRef[QueueHeadState]
+  shutdown_token : @agentic_runtime.CancelToken
+  candidate_tokens : Map[String, @agentic_runtime.CancelToken]
+  cleanup_failures : Array[@agentic_runtime.CleanupFailure]
+  last_batch_reports : Map[Int32, BatchEvalReport]
+  mut last_batch_report : BatchEvalReport?
 }
 pub fn CommitQueue::acquire_lease(Self, String, String, ttl_ms? : Int64) -> Result[Lease, QueueError]
 pub fn CommitQueue::bisect_batch(Self, Int32) -> Result[Array[String], QueueError]
 pub fn CommitQueue::cancel_candidate(Self, String, @agentic_runtime.CancelReason) -> Result[Unit, QueueError]
+pub fn CommitQueue::candidate_token(Self, String) -> @agentic_runtime.CancelToken
 pub fn CommitQueue::check_invariants(Self) -> Array[InvariantViolation]
 pub fn CommitQueue::check_read_set_against(Self, Array[ReadEntry], Map[String, String], Map[Int32, Int32]) -> Array[String]
 pub fn CommitQueue::enqueue_candidate(Self, String) -> Result[Unit, QueueError]
 pub fn CommitQueue::enqueue_revert(Self, String, String) -> Result[String, QueueError]
 pub fn CommitQueue::eval_spec_batch(Self, Int32, whole_program_override? : Bool?) -> Result[SpecOutcome, QueueError]
-pub fn CommitQueue::new(QueueConfig, @agentic_runtime.ValidationServices, replay_adapter? : ReplayAdapter, cache? : EvidenceCacheAdapter) -> Self
-pub fn CommitQueue::new_quint_domain(@agentic_runtime.ValidationServices, toolchain_digest? : String, replay_adapter? : ReplayAdapter, cache? : EvidenceCacheAdapter) -> Self
+pub fn CommitQueue::eval_spec_batch_detailed(Self, Int32, whole_program_override? : Bool?) -> Result[BatchEvalReport, QueueError]
+pub fn CommitQueue::head_tx_snapshot(Self) -> QueueHeadState
+pub fn CommitQueue::head_tx_version(Self) -> UInt64
+pub fn CommitQueue::last_batch_eval_report(Self, prefix_len? : Int32?) -> BatchEvalReport?
+pub fn CommitQueue::new(QueueConfig, @agentic_runtime.ValidationServices, replay_adapter? : ReplayAdapter, cache? : EvidenceCacheAdapter, strict_proof_gate? : Bool) -> Self
+pub fn CommitQueue::new_quint_domain(@agentic_runtime.ValidationServices, toolchain_digest? : String, replay_adapter? : ReplayAdapter, cache? : EvidenceCacheAdapter, strict_proof_gate? : Bool) -> Self
 pub fn CommitQueue::prefix_admissible(Self, Int32) -> Bool
 pub fn CommitQueue::process_speculative_wave(Self) -> Array[CommitAuditRecord]
 pub fn CommitQueue::project_state(Self) -> QueueStateProjection
 pub fn CommitQueue::propose(Self, CandidateSpec) -> Result[String, QueueError]
 pub fn CommitQueue::publish_batch(Self, Int32) -> Result[Array[CommitAuditRecord], QueueError]
 pub fn CommitQueue::read_set_matches_head(Self, CandidateState) -> Bool
+pub fn CommitQueue::recorded_cleanup_failures(Self) -> Array[@agentic_runtime.CleanupFailure]
 pub fn CommitQueue::release_lease(Self, String, String) -> Result[Unit, QueueError]
 pub fn CommitQueue::replay_candidate(Self, String, force_outcome? : Bool?) -> Result[CandidateState, QueueError]
 pub fn CommitQueue::run_retention_gc(Self, RetentionPolicy) -> GcReport
+pub fn CommitQueue::set_strict_proof_gate(Self, Bool) -> Unit
+pub fn CommitQueue::shutdown(Self, String) -> Unit
 pub fn CommitQueue::step_quint(Self, QueueAction) -> Result[Unit, QueueError]
+pub fn CommitQueue::supersede_candidate(Self, String, String) -> Unit
 pub fn CommitQueue::validate_candidate(Self, String, external_verdicts? : Array[@agentic_runtime.EvidenceVerdict]) -> Result[CandidateState, QueueError]
 
 #derive(Eq, @debug.Debug)
@@ -268,8 +294,8 @@ pub(all) struct Lease {
 }
 
 pub struct LeaseManager {
-  active : Map[String, Lease]
-  mut next_token : UInt64
+  active_tx : @agentic_runtime.TxRef[Map[String, Lease]]
+  next_token_tx : @agentic_runtime.TxRef[UInt64]
 }
 pub fn LeaseManager::acquire(Self, String, String, Int64, Int64) -> Result[Lease, Lease]
 pub fn LeaseManager::holder_of(Self, String, Int64) -> String?
@@ -279,6 +305,7 @@ pub fn LeaseManager::reap_expired(Self, Int64) -> Array[Lease]
 pub fn LeaseManager::release(Self, String, String) -> Bool
 pub fn LeaseManager::release_all_for(Self, String) -> Int32
 pub fn LeaseManager::renew(Self, String, String, UInt64, Int64, Int64) -> Result[Lease, String]
+pub fn LeaseManager::tx_versions(Self) -> (UInt64, UInt64)
 pub fn LeaseManager::validate_token(Self, String, String, UInt64, Int64) -> Bool
 
 #derive(Eq, @debug.Debug)
@@ -364,6 +391,15 @@ pub(all) enum QueueError {
   InvalidRevertTarget(String)
   StoreFailure(String)
   CleanupFault(String)
+  ValidationFailedWithCleanup(QueueError, Array[@agentic_runtime.CleanupFailure])
+  CandidateCancelledWithCleanup(String, @agentic_runtime.CancelReason, Array[@agentic_runtime.CleanupFailure])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct QueueHeadState {
+  head_rev_seq : Int32
+  head_rev_id : String
+  queue_ids : Array[String]
 }
 
 #derive(Eq, @debug.Debug)

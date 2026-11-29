@@ -7,6 +7,8 @@ import {
 }
 
 // Values
+pub fn build_sample_scip_protobuf() -> Bytes
+
 pub fn check_schema(@json.Json) -> Array[String]
 
 pub fn compile_regex(String) -> Result[Regex, String]
@@ -19,11 +21,15 @@ pub fn generate_ogs_yaml(@json.Json) -> Result[String, String]
 
 pub fn is_json_integer(@json.Json) -> Bool
 
+pub fn is_valid_scip_symbol(String) -> Bool
+
 pub fn json_deep_clone(@json.Json) -> @json.Json
 
 pub fn json_equal(@json.Json, @json.Json) -> Bool
 
 pub fn json_to_yaml(@json.Json) -> String
+
+pub fn lint_scip_protobuf(Bytes) -> Result[ScipLintSummary, Array[String]]
 
 pub let ogs_yaml_header : String
 
@@ -49,6 +55,17 @@ pub struct Regex {
   // private fields
 }
 pub fn Regex::is_match(Self, String) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub struct ScipLintSummary {
+  tool_name : String
+  tool_version : String
+  project_root : String
+  documents : Int32
+  occurrences : Int32
+  symbols : Int32
+  definitions : Int32
+}
 
 #derive(Eq, @debug.Debug)
 pub struct ValidationError {

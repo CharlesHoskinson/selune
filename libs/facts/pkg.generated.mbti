@@ -31,6 +31,8 @@ pub fn canonicalize_shard_json(@json.Json) -> @json.Json
 
 pub fn check_json_schema_version(String, String) -> String raise FactError
 
+pub fn compute_legacy_shard_json_digest(@json.Json) -> String
+
 pub fn compute_manifest_digest(GraphManifest) -> String
 
 pub fn compute_manifest_json_digest(@json.Json) -> String raise FactError
@@ -128,6 +130,8 @@ pub fn sha256_utf8_hex(String) -> String
 pub fn sign_manifest_hmac(GraphManifest, String, String) -> GraphManifest
 
 pub fn sign_manifest_json_hmac(@json.Json, String, String) -> @json.Json raise FactError
+
+pub fn strip_volatile_revision_from_shard_json(@json.Json) -> @json.Json
 
 pub fn validate_context_pack_json(@json.Json) -> Array[String]
 
@@ -276,6 +280,7 @@ pub(all) struct FactShard {
   edges : Array[EdgeRecord]
 }
 pub fn FactShard::to_canonical_json(Self) -> String
+pub fn FactShard::to_revision_agnostic_canonical_json(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) struct GraphManifest {

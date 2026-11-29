@@ -22,7 +22,7 @@ Rules:
 - `src/survival` does not import `src/entities`. Survival returns drop requests (`Array[ItemDrop]`) from death, chest breaking and mining. `src/web` passes them to `src/entities`.
 - `src/world` does not import `src/entities`. The block-update queue returns `FallingBlockSpawn` events that `src/web` passes to `src/entities`.
 - No package imports `held_out_tests/*`. The held-out packages use only the public API (`pkg.generated.mbti`) of the package under test.
-- SC2-015 has no held-out MoonBit package, because the mixer is JavaScript. Its acceptance runs `tools/validate_cue_sheet.py` and a mixer-graph check in `web/smoke_test.py`. This is a design decision of this change.
+- SC2-015 has no held-out MoonBit package, because the mixer is JavaScript. Its acceptance runs the pure-MoonBit cue-sheet validator in `games/selunecraft/tools/mbt` (`moon run --target native . -- validate ...`) and the pure-MoonBit headless Chromium mixer-graph check in `games/selunecraft/web/verify_mbt`. This is a design decision of this change.
 
 ## 2. Import DAG
 
@@ -157,7 +157,7 @@ source -> [PannerNode if cue.spatial] -> bus gain (music | ambience | sfx)
        -> DynamicsCompressor -> master gain -> destination
 ```
 
-- Each cue's gain is set from its `target_lufs` in `web/audio/manifest.json`, which `tools/generate_audio_elevenlabs.py` writes from `audio-cue-sheet.json`.
+- Each cue's gain is set from its `target_lufs` in `web/audio/manifest.json`, which `games/selunecraft/tools/mbt` (`moon run --target native . -- generate`) writes from `audio-cue-sheet.json`.
 - 23 cues: 2 music beds (`music_v2_5`, `force_instrumental: true`, 30,000 ms), 3 looping ambience beds and 18 one-shot effects (`eleven_text_to_sound_v3`).
 - The day and midnight beds crossfade over 4 seconds at dusk and dawn with `linearRampToValueAtTime`.
 - The PannerNode uses `HRTF` and listener position and orientation from the camera in `mc_step`.

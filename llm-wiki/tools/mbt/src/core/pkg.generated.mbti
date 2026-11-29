@@ -7,15 +7,35 @@ import {
 }
 
 // Values
+pub fn check_doc_metric_drift(String, String, ToolchainPins, Int32) -> Array[String]
+
+pub fn check_front_matter_missing(Map[String, String]?, Bool) -> (Int32, Array[String])
+
+pub fn check_lean_proof_no_sorry(String?) -> Int32
+
 pub fn check_log(String) -> (Array[String], Int32, String)
 
+pub fn check_log_append_only(String, String) -> String?
+
+pub fn check_moon_manifest_dsl(String, String) -> Int32
+
+pub fn check_open_contradictions(String, String) -> Array[String]
+
+pub fn check_page_source_dates(String, String, String, Map[String, String]) -> Array[String]
+
 pub fn check_prose_hits(String, String) -> Array[(String, String)]
+
+pub fn check_sim_history_append_only(String, String, String) -> Array[String]
 
 pub fn check_stale_markers(String?, String?, String?) -> Int32
 
 pub fn check_stale_paths(String, String) -> Array[String]
 
 pub fn check_veil_mc_text(String?) -> Int32
+
+pub fn clamp_elapsed_against_window(Int64, Int64, Int32) -> Int32
+
+pub fn clamp_window_sec_i32(Int64) -> Int32
 
 pub fn contrast_ratio(String, String) -> Double?
 
@@ -29,9 +49,15 @@ pub fn extract_log_tail_blocks(String, Int32) -> Array[String]
 
 pub fn extract_mdlinks(String) -> Array[String]
 
+pub fn extract_obs_src_raw(String) -> String
+
+pub fn extract_src_path(String) -> String
+
 pub fn extract_summary(String) -> String
 
 pub fn extract_wikilinks(String) -> Array[String]
+
+pub fn extract_written_at(String) -> String
 
 pub fn find_emails_in_line(String) -> Array[String]
 
@@ -53,6 +79,8 @@ pub fn is_ascii_lower(Int32) -> Bool
 
 pub fn is_ascii_upper(Int32) -> Bool
 
+pub fn is_backfilled_obs_value(String) -> Bool
+
 pub fn is_hex_code(Int32) -> Bool
 
 pub fn is_sim_known_metric(String) -> Bool
@@ -64,6 +92,8 @@ pub fn is_valid_log_op(String) -> Bool
 pub fn is_valid_sim_id(String) -> Bool
 
 pub fn is_valid_tsv_type(String) -> Bool
+
+pub fn is_warning_only_category(String) -> Bool
 
 pub fn is_wiki_section(String) -> Bool
 
@@ -79,13 +109,19 @@ pub fn json_str_array(Array[String]) -> @json.Json
 
 pub fn judge_predictions(Array[String], Array[String]) -> Result[(String, Array[String]), String]
 
+pub fn judge_target_predictions(Array[String], Array[String]) -> Result[(String, TargetOutcome, Array[String]), String]
+
 pub fn last_index_of_code(String, Int32) -> Int32
+
+pub fn lex_compare(String, String) -> Int32
 
 pub fn missing_front_matter_keys(Map[String, String]?, Bool) -> Array[String]
 
 pub fn norm_cause(String) -> String
 
 pub fn norm_ts(String) -> Result[String, String]
+
+pub fn normalize_sha256_hex(String) -> String?
 
 pub fn one_line(String) -> String
 
@@ -101,9 +137,13 @@ pub fn parse_double_opt(String) -> Double?
 
 pub fn parse_front_matter(String) -> (Map[String, String]?, String)
 
+pub fn parse_front_matter_sources(String) -> Array[String]
+
 pub fn parse_int_opt(String) -> Int32?
 
 pub fn parse_iso_dt(String) -> SimDateTime?
+
+pub fn parse_iso_epoch_sec(String) -> Int64?
 
 pub fn parse_log_header(String) -> (String, String, String)?
 
@@ -111,15 +151,23 @@ pub fn parse_metrics_registry_json(String) -> Result[Map[String, MetricSpec], St
 
 pub fn parse_prediction(String) -> Result[SimPrediction, String]
 
+pub fn parse_prediction_any(String) -> Result[SimPredictionKind, String]
+
 pub fn parse_prov(String) -> Result[Map[String, String], String]
 
 pub fn parse_sim_entry(String, String, String) -> SimEntry
 
 pub fn parse_sources_tsv(String) -> (Array[SourcesTsvRow], Array[String], Int32)
 
+pub fn parse_target_list(String) -> Result[Array[String], String]
+
+pub fn parse_toolchain_lock_pins(String) -> ToolchainPins
+
 pub fn parse_wiki_index_entries(String) -> Array[WikiIndexEntry]
 
 pub fn parse_window_minutes(String) -> Result[Int64, String]
+
+pub fn parse_window_seconds(String) -> Result[Int64, String]
 
 pub fn partition(String, String) -> (String, Bool, String)
 
@@ -134,6 +182,8 @@ pub fn path_normalize(String) -> String
 pub fn path_rel_to(String, String) -> String?
 
 pub fn path_stem_md(String) -> String
+
+pub fn references_held_out_tests(String) -> Bool
 
 pub fn relative_luminance(String) -> Double?
 
@@ -152,6 +202,8 @@ pub fn run_wiki_query(String, Array[WikiIndexEntry], Map[String, String], String
 pub let sim_abandon_days : Int32
 
 pub let sim_default_window : String
+
+pub let sim_default_window_sec : Int64
 
 pub let sim_due_days : Int32
 
@@ -234,20 +286,34 @@ pub(all) struct SimAttempt {
   fields : Array[(String, String)]
 }
 pub fn SimAttempt::all(Self, String) -> Array[String]
+pub fn SimAttempt::evaluate_windows(Self) -> SimWindowEvaluation
+pub fn SimAttempt::evaluate_windows_filtered(Self, (SimObservation) -> Bool) -> SimWindowEvaluation
 pub fn SimAttempt::final_verdict(Self) -> String
+pub fn SimAttempt::fixed_targets(Self) -> Array[String]
 pub fn SimAttempt::get(Self, String) -> String
+pub fn SimAttempt::has_audit_exception(Self, String) -> Bool
+pub fn SimAttempt::has_correction_for(Self, String) -> Bool
 pub fn SimAttempt::head_or(Self, String, String) -> String
+pub fn SimAttempt::insert_recheck(Self, String) -> Unit
+pub fn SimAttempt::is_backfilled(Self) -> Bool
 pub fn SimAttempt::is_new_format(Self) -> Bool
 pub fn SimAttempt::is_pending(Self) -> Bool
 pub fn SimAttempt::last_window_end(Self) -> String
+pub fn SimAttempt::missed_targets(Self) -> Array[String]
+pub fn SimAttempt::observations(Self) -> Array[SimObservation]
 pub fn SimAttempt::observed(Self) -> String
+pub fn SimAttempt::predicted_targets(Self) -> Array[String]
 pub fn SimAttempt::proposed_due(Self) -> SimDateTime?
 pub fn SimAttempt::recheck(Self) -> SimRecheck?
+pub fn SimAttempt::recheck_expected_streaks(Self, (SimObservation) -> Bool) -> Array[(SimObservation, Int32, Bool)]
+pub fn SimAttempt::rechecks(Self) -> Array[SimRecheck]
 pub fn SimAttempt::render(Self) -> Array[String]
 pub fn SimAttempt::set(Self, String, String) -> Unit
 pub fn SimAttempt::start_ts(Self) -> String
 pub fn SimAttempt::streak(Self) -> Int32
 pub fn SimAttempt::verdict(Self) -> String
+pub fn SimAttempt::window_label(Self) -> String
+pub fn SimAttempt::window_sec(Self) -> Int64
 
 #derive(Eq, @debug.Debug)
 pub(all) struct SimDateTime {
@@ -262,7 +328,9 @@ pub fn SimDateTime::diff_days(Self, Self) -> Int32
 pub fn SimDateTime::format(Self) -> String
 pub fn SimDateTime::format_date(Self) -> String
 pub fn SimDateTime::from_epoch_minutes(Int64) -> Self
+pub fn SimDateTime::from_epoch_seconds(Int64) -> Self
 pub fn SimDateTime::to_epoch_minutes(Self) -> Int64
+pub fn SimDateTime::to_epoch_seconds(Self) -> Int64
 
 pub(all) struct SimEntry {
   filename : String
@@ -274,6 +342,7 @@ pub(all) struct SimEntry {
 }
 pub fn SimEntry::aliases(Self) -> Array[String]
 pub fn SimEntry::id(Self) -> String
+pub fn SimEntry::is_monitoring(Self) -> Bool
 pub fn SimEntry::render(Self) -> String
 pub fn SimEntry::status(Self) -> String
 
@@ -281,9 +350,24 @@ pub(all) struct SimLintReport {
   entries_count : Int32
   failures : Array[String]
   warnings : Array[String]
+  backfilled_observations : Int32
 }
 pub fn SimLintReport::format_text(Self) -> String
 pub fn SimLintReport::to_json(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SimObservation {
+  kind : String
+  at : String
+  epoch_sec : Int64?
+  verdict : String
+  recorded_streak : Int32?
+  raw : String
+  src_raw : String
+  src_path : String
+  backfilled : Bool
+  written_at : String
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct SimPrediction {
@@ -293,11 +377,35 @@ pub(all) struct SimPrediction {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum SimPredictionKind {
+  Scalar(SimPrediction)
+  Targets(Array[String])
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct SimRecheck {
   at : String
   verdict : String
   end : String
   streak : Int32
+  raw : String
+  src_raw : String
+  src_path : String
+  backfilled : Bool
+  written_at : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SimWindowEvaluation {
+  final_verdict : String
+  valid_streak : Int32
+  last_counted_ts : Int64?
+  last_counted_at : String
+  next_eligible_at : String
+  same_window_rechecks : Int32
+  window_sec : Int64
+  window_label : String
+  had_met : Bool
 }
 
 #derive(Eq, @debug.Debug)
@@ -307,6 +415,27 @@ pub(all) struct SourcesTsvRow {
   kind : String
   date : String
   note : String
+  sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TargetOutcome {
+  predicted : Array[String]
+  fixed : Array[String]
+  missed : Array[String]
+  passed : Int32
+  total : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ToolchainPins {
+  quint : String
+  lean : String
+  z3 : String
+  cvc5 : String
+  veil : String
+  moon : String
+  node : String
 }
 
 #derive(Eq, @debug.Debug)
@@ -333,6 +462,8 @@ pub(all) struct WikiLintReport {
   empty : Array[String]
   sim : Array[String]
   orphans : Array[String]
+  superseded_claims : Array[String]
+  stale_sources : Array[String]
 }
 pub fn WikiLintReport::entries_in_order(Self) -> Array[(String, Array[String])]
 pub fn WikiLintReport::failing_categories(Self) -> Array[String]

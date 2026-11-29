@@ -992,3 +992,690 @@ test "P1-08 Round-2 regression: proof adapter binds exact named obligation ident
   assert_eq(bad_v.status, Unknown)
   assert_true(bad_v.receipt_digest.contains("goal-not-found:missing_nonexistent_theorem"))
 }
+
+///|
+test "Gap 7 & 8: batch-first wave validates compatible batch once and bisects failing N=8 batch in O(log N) steps" {
+  // Part A: Compatible N=3 (default depth) validates together in exactly 1 whole-program check!
+  let init : Map[String, String] = Map([])
+  for i in 1..<=8 {
+    init["def:mod-\{i}"] = "if:sha256:d\{i}:v1"
+  }
+  let wp_calls_clean : Ref[Int] = { val: 0 }
+  let base_clean = make_test_services(init)
+  let clean_compiler : @rt.CompilerService = {
+    check_package: base_clean.compiler.check_package,
+    check_whole_program: (_wt, cand_ids, batch_closure) => {
+      wp_calls_clean.val = wp_calls_clean.val + 1
+      {
+        status: Passed,
+        subject_candidate: "batch:\{cand_ids.length()}",
+        closure_digest: batch_closure,
+        toolchain_digest: "tc:sha256:test-tc",
+        receipt_digest: "rcpt:wp:clean",
+        diagnostics: [],
+        duration_ms: 5L,
+      }
+    },
+  }
+  let q_clean = @agentic_queue.CommitQueue::new(
+    @agentic_queue.QueueConfig::default("tc:sha256:test-tc"),
+    { ..base_clean, compiler: clean_compiler },
+  )
+  for i in 1..<=3 {
+    let cid = "c-\{i}"
+    let wd : Map[String, String] = Map([])
+    wd["def:mod-\{i}"] = "if:sha256:d\{i}:v2"
+    assert_true(
+      q_clean.propose({
+        id: cid,
+        quint_id: None,
+        base_rev: "rev:0",
+        base_seq: 0,
+        read_set: [
+          { logical_id: "def:mod-\{i}", seen_digest: "if:sha256:d\{i}:v1", seen_version: 0 },
+        ],
+        write_defs: ["def:mod-\{i}"],
+        write_def_ids: [],
+        write_digests: wd,
+        touched_seams: ["seam:\{i}"],
+        needs_leases: [],
+        obligations: [],
+        fallback_ratio: 0.0,
+        is_large_change: false,
+        is_revert: false,
+        revert_target_rev: None,
+        revert_target_seq: 0,
+        alone_valid: true,
+        closure_digest: "cl:clean:\{cid}",
+      })
+      is Ok(_),
+    )
+    assert_true(q_clean.validate_candidate(cid) is Ok(_))
+    assert_true(q_clean.enqueue_candidate(cid) is Ok(_))
+  }
+  let landed_clean = q_clean.process_speculative_wave()
+  assert_eq(landed_clean.length(), 3)
+  assert_eq(wp_calls_clean.val, 1) // Validated together ONCE!
+  assert_eq(q_clean.check_invariants(), [])
+
+  // Part B: Failing N=8 batch halves 8 -> 4 -> 2 -> 1 in log2(8)+1 = 4 whole-program checks!
+  let wp_sizes : Array[Int] = []
+  let base_bisect = make_test_services(init)
+  let bisect_compiler : @rt.CompilerService = {
+    check_package: base_bisect.compiler.check_package,
+    check_whole_program: (_wt, cand_ids, batch_closure) => {
+      wp_sizes.push(cand_ids.length())
+      let fails = cand_ids.contains("b-1") && cand_ids.contains("b-2")
+      {
+        status: if fails { Failed } else { Passed },
+        subject_candidate: "batch:\{cand_ids.length()}",
+        closure_digest: batch_closure,
+        toolchain_digest: "tc:sha256:test-tc",
+        receipt_digest: "rcpt:wp:bisect",
+        diagnostics: if fails { ["b-1 conflicts with b-2"] } else { [] },
+        duration_ms: 5L,
+      }
+    },
+  }
+  let cfg8 : @agentic_queue.QueueConfig = {
+    ..@agentic_queue.QueueConfig::default("tc:sha256:test-tc"),
+    max_speculation_depth: 8,
+  }
+  let q8 = @agentic_queue.CommitQueue::new(cfg8, {
+    ..base_bisect,
+    compiler: bisect_compiler,
+  })
+  for i in 1..<=8 {
+    let cid = "b-\{i}"
+    let wd : Map[String, String] = Map([])
+    wd["def:mod-\{i}"] = "if:sha256:d\{i}:v2"
+    assert_true(
+      q8.propose({
+        id: cid,
+        quint_id: None,
+        base_rev: "rev:0",
+        base_seq: 0,
+        read_set: [
+          { logical_id: "def:mod-\{i}", seen_digest: "if:sha256:d\{i}:v1", seen_version: 0 },
+        ],
+        write_defs: ["def:mod-\{i}"],
+        write_def_ids: [],
+        write_digests: wd,
+        touched_seams: ["seam:\{i}"],
+        needs_leases: [],
+        obligations: [],
+        fallback_ratio: 0.0,
+        is_large_change: false,
+        is_revert: false,
+        revert_target_rev: None,
+        revert_target_seq: 0,
+        alone_valid: true,
+        closure_digest: "cl:bisect:\{cid}",
+      })
+      is Ok(_),
+    )
+    assert_true(q8.validate_candidate(cid) is Ok(_))
+    assert_true(q8.enqueue_candidate(cid) is Ok(_))
+  }
+  let landed8 = q8.process_speculative_wave()
+  assert_eq(landed8.length(), 1)
+  assert_eq(landed8[0].cand_id, "b-1")
+  assert_eq(wp_sizes, [8, 4, 2, 1]) // Exact halving: log2(8) + 1 = 4 checks!
+  assert_eq(q8.metrics.bisections, 3) // Exact log2(8) = 3 bisections!
+  assert_eq(q8.check_invariants(), [])
+}
+
+///|
+test "Gap 33: TxRef wired into LeaseManager and CommitQueue shared head state with nested publish transaction" {
+  let init : Map[String, String] = Map([])
+  init["def:1"] = "if:sha256:def1:v1"
+  let svcs = make_test_services(init)
+  let q = @agentic_queue.CommitQueue::new(
+    @agentic_queue.QueueConfig::default("tc:sha256:test-tc"),
+    svcs,
+  )
+  assert_eq(q.head_tx_version(), 0UL)
+  assert_eq(q.leases.tx_versions(), (0UL, 0UL))
+  let wd : Map[String, String] = Map([])
+  wd["def:1"] = "if:sha256:def1:v2"
+  assert_true(
+    q.propose({
+      id: "tx-cand",
+      quint_id: None,
+      base_rev: "rev:0",
+      base_seq: 0,
+      read_set: [
+        { logical_id: "def:1", seen_digest: "if:sha256:def1:v1", seen_version: 1 },
+      ],
+      write_defs: ["def:1"],
+      write_def_ids: [],
+      write_digests: wd,
+      touched_seams: ["hotspot:1"],
+      needs_leases: ["hotspot:1"],
+      obligations: [],
+      fallback_ratio: 0.0,
+      is_large_change: false,
+      is_revert: false,
+      revert_target_rev: None,
+      revert_target_seq: 0,
+      alone_valid: true,
+      closure_digest: "cl:tx-cand",
+    })
+    is Ok(_),
+  )
+  assert_true(q.acquire_lease("tx-cand", "hotspot:1") is Ok(_))
+  let (lease_v1, tok_v1) = q.leases.tx_versions()
+  assert_eq(lease_v1, 1UL)
+  assert_eq(tok_v1, 1UL)
+  assert_true(q.validate_candidate("tx-cand") is Ok(_))
+  assert_true(q.enqueue_candidate("tx-cand") is Ok(_))
+  assert_eq(q.head_tx_version(), 1UL)
+  assert_eq(q.head_tx_snapshot().queue_ids, ["tx-cand"])
+
+  // Publish atomically advances head_state_tx AND releases lease in one composed nested STM tx!
+  assert_eq(q.process_speculative_wave().length(), 1)
+  assert_eq(q.head_tx_version(), 2UL)
+  assert_eq(q.head_tx_snapshot().head_rev_seq, 1)
+  assert_eq(q.head_tx_snapshot().head_rev_id, "rev:1")
+  assert_eq(q.head_tx_snapshot().queue_ids, [])
+  let (lease_v2, _) = q.leases.tx_versions()
+  assert_eq(lease_v2, 2UL) // lease released via nested STM commit!
+  assert_eq(q.leases.holder_of("hotspot:1", (svcs.clock.now_ms)()), None)
+  assert_eq(q.check_invariants(), [])
+}
+
+///|
+test "Gap 34 & G10 & G9: CancelToken supersede/shutdown stops obligations, shields cleanup, and preserves cleanup failures" {
+  let init : Map[String, String] = Map([])
+  init["def:a"] = "if:sha256:a1"
+  let base = make_test_services(init)
+  let ob2_ran : Ref[Bool] = { val: false }
+  let cleanup_ran : Ref[Bool] = { val: false }
+  let fail_cleanup : Ref[Bool] = { val: false }
+  let trigger_supersede : Ref[Bool] = { val: false }
+  let queue_ref : Ref[@agentic_queue.CommitQueue?] = { val: None }
+
+  let store : @rt.ProjectStore = {
+    ..base.store,
+    remove_worktree: wt => {
+      cleanup_ran.val = true
+      if fail_cleanup.val {
+        (base.clock.advance_ms)(10000L) // also exceed cleanup_timeout_ms (5000ms)
+        Err({ code: "EBUSY", message: "mount busy" })
+      } else {
+        (base.store.remove_worktree)(wt)
+      }
+    },
+  }
+  let tests : @rt.TestService = {
+    run_obligation: (_wt, spec) => {
+      if spec.id == "ob:1" && trigger_supersede.val {
+        match queue_ref.val {
+          Some(q) => q.supersede_candidate(spec.subject_candidate, "cand-newer")
+          None => ()
+        }
+      }
+      if spec.id == "ob:2" {
+        ob2_ran.val = true
+      }
+      {
+        evidence_id: "ev:\{spec.subject_candidate}:\{spec.id}",
+        subject_candidate: spec.subject_candidate,
+        closure_digest: spec.closure_digest,
+        obligation_id: spec.id,
+        status: Passed,
+        verification_method: "moon-test",
+        toolchain_digest: "tc:sha256:test-tc",
+        receipt_digest: "rcpt:ok",
+        duration_ms: 1L,
+        superseded: false,
+      }
+    },
+  }
+  let svcs : @rt.ValidationServices = { ..base, store, tests }
+  let q = @agentic_queue.CommitQueue::new(
+    @agentic_queue.QueueConfig::default("tc:sha256:test-tc"),
+    svcs,
+  )
+  queue_ref.val = Some(q)
+
+  // Case 1 (G10): Primary validation failure + remove_worktree failure -> ValidationFailedWithCleanup
+  // preserving primary error, leaked worktree id/path, timeout flag, and queue trace!
+  fail_cleanup.val = true
+  trigger_supersede.val = false
+  assert_true(
+    q.propose({
+      id: "cand-fail-cleanup",
+      quint_id: None,
+      base_rev: "rev:0",
+      base_seq: 0,
+      read_set: [],
+      write_defs: [],
+      write_def_ids: [],
+      write_digests: Map([]),
+      touched_seams: [],
+      needs_leases: [],
+      obligations: [],
+      fallback_ratio: 0.0,
+      is_large_change: false,
+      is_revert: false,
+      revert_target_rev: None,
+      revert_target_seq: 0,
+      alone_valid: false,
+      closure_digest: "cl:fail-cleanup",
+    })
+    is Ok(_),
+  )
+  match q.validate_candidate("cand-fail-cleanup") {
+    Err(ValidationFailedWithCleanup(primary_err, cfs)) => {
+      assert_eq(
+        primary_err,
+        EvidenceNotAcceptable("alone_obligations", @rt.EvidenceStatus::Failed),
+      )
+      assert_eq(cfs.length(), 1)
+      assert_eq(cfs[0].resource, "worktree:cand-fail-cleanup")
+      assert_true(cfs[0].message.contains("wt-cand-fail-cleanup-"))
+      assert_true(cfs[0].message.contains("mount busy"))
+      assert_true(cfs[0].timed_out)
+    }
+    other =>
+      fail(
+        "expected ValidationFailedWithCleanup, got \{@debug.to_string(other)}",
+      )
+  }
+  assert_true(cleanup_ran.val)
+  assert_eq(q.recorded_cleanup_failures().length(), 1)
+  let mut saw_cleanup_trace = false
+  for ev in (svcs.trace.events)() {
+    if ev.span == "cleanup" &&
+      ev.kind == "failed" &&
+      ev.detail.contains("wt-cand-fail-cleanup-") {
+      saw_cleanup_trace = true
+    }
+  }
+  assert_true(saw_cleanup_trace)
+
+  // Case 2 (Gap 34 + Gap 35 + G9): Supersede cancellation mid-validation short-circuits ob:2,
+  // runs shielded cleanup, AND preserves BOTH Superseded reason AND cleanup failure!
+  cleanup_ran.val = false
+  ob2_ran.val = false
+  trigger_supersede.val = true
+  fail_cleanup.val = true
+  assert_true(
+    q.propose({
+      id: "cand-superseded",
+      quint_id: None,
+      base_rev: "rev:0",
+      base_seq: 0,
+      read_set: [],
+      write_defs: [],
+      write_def_ids: [],
+      write_digests: Map([]),
+      touched_seams: [],
+      needs_leases: [],
+      obligations: [
+        {
+          id: "ob:1",
+          kind: UnitTest,
+          subject_candidate: "cand-superseded",
+          closure_digest: "cl:sup",
+          target_pkg: "p",
+        },
+        {
+          id: "ob:2",
+          kind: UnitTest,
+          subject_candidate: "cand-superseded",
+          closure_digest: "cl:sup",
+          target_pkg: "p",
+        },
+      ],
+      fallback_ratio: 0.0,
+      is_large_change: false,
+      is_revert: false,
+      revert_target_rev: None,
+      revert_target_seq: 0,
+      alone_valid: true,
+      closure_digest: "cl:sup",
+    })
+    is Ok(_),
+  )
+  match q.validate_candidate("cand-superseded") {
+    Err(CandidateCancelledWithCleanup(cid, reason, cfs)) => {
+      assert_eq(cid, "cand-superseded")
+      assert_eq(reason, Superseded("cand-newer"))
+      assert_eq(cfs.length(), 1)
+      assert_true(cfs[0].message.contains("wt-cand-superseded-"))
+    }
+    other =>
+      fail(
+        "expected CandidateCancelledWithCleanup, got \{@debug.to_string(other)}",
+      )
+  }
+  assert_false(ob2_ran.val) // Obligation 2 never started after supersede!
+  assert_true(cleanup_ran.val) // Shielded cleanup STILL ran!
+  assert_eq(q.candidates["cand-superseded"].status, Cancelled)
+
+  // Case 3 (Gap 34): Queue-wide shutdown propagates via shutdown_token.child()
+  fail_cleanup.val = false
+  trigger_supersede.val = false
+  assert_true(
+    q.propose({
+      id: "cand-after-shutdown",
+      quint_id: None,
+      base_rev: "rev:0",
+      base_seq: 0,
+      read_set: [],
+      write_defs: [],
+      write_def_ids: [],
+      write_digests: Map([]),
+      touched_seams: [],
+      needs_leases: [],
+      obligations: [],
+      fallback_ratio: 0.0,
+      is_large_change: false,
+      is_revert: false,
+      revert_target_rev: None,
+      revert_target_seq: 0,
+      alone_valid: true,
+      closure_digest: "cl:shut",
+    })
+    is Ok(_),
+  )
+  q.shutdown("draining-worker")
+  assert_eq(
+    q.validate_candidate("cand-after-shutdown"),
+    Err(CandidateCancelled("cand-after-shutdown")),
+  )
+  assert_eq(q.candidates["cand-after-shutdown"].status, Cancelled)
+}
+
+///|
+test "Gap 36: git_adapter maps Interrupted(TimedOut) from ProcessService to EvidenceStatus::Timeout" {
+  let timeout_procs : @rt.ProcessService = {
+    exec: req => @rt.Outcome::Interrupted(TimedOut(req.timeout_ms)),
+  }
+  let cfg = @agentic_queue.GitMoonConfig::new(
+    "/sim/repo",
+    "/sim/wt",
+    "tc:sha256:test-tc",
+    moon_bin="moon",
+    command_timeout_ms=150L,
+  )
+  match @agentic_queue.run_git(timeout_procs, "/sim/repo", ["status"], 150L) {
+    Err(msg) => assert_true(msg.contains("timed out"))
+    Ok(_) => fail("expected git timeout error")
+  }
+  let ck = @agentic_queue.run_real_moon_check(
+    timeout_procs, cfg, "/sim/wt/c1", "c1", "cl:1",
+  )
+  assert_eq(ck.status, Timeout)
+  assert_eq(ck.duration_ms, 150L)
+  let spec : @rt.ObligationSpec = {
+    id: "ob:unit",
+    kind: UnitTest,
+    subject_candidate: "c1",
+    closure_digest: "cl:1",
+    target_pkg: "pkg",
+  }
+  let tv = @agentic_queue.run_real_moon_test(
+    timeout_procs, cfg, "/sim/wt/c1", spec,
+  )
+  assert_eq(tv.status, Timeout)
+  assert_eq(tv.duration_ms, 150L)
+  let pv = @agentic_queue.run_real_moon_prove(
+    timeout_procs, cfg, "/sim/wt/c1", { ..spec, kind: ProofContract },
+  )
+  assert_eq(pv.status, Timeout)
+  assert_eq(pv.duration_ms, 150L)
+}
+
+///|
+test "Gap M1: validate_candidate with external_verdicts runs inside worktree:<id> bracket and preserves cleanup failures" {
+  let wt_created : Array[String] = []
+  let wt_removed : Array[String] = []
+  let fail_cleanup : Ref[Bool] = { val: false }
+  let trace = @rt.TraceService::in_memory()
+  let base_svcs = @rt.ValidationServices::deterministic_mock(
+    "rev:0",
+    Map([]),
+    "tc:sha256:m1-tc",
+  )
+  let svcs : @rt.ValidationServices = {
+    ..base_svcs,
+    trace,
+    store: {
+      ..base_svcs.store,
+      create_worktree: (cid, base) => {
+        wt_created.push(cid)
+        Ok({ id: "wt-\{cid}", path: "/tmp/m1/\{cid}", base_rev: base })
+      },
+      remove_worktree: wt => {
+        wt_removed.push(wt.id)
+        if fail_cleanup.val {
+          Err({ code: "EBUSY", message: "m1 worktree mount busy" })
+        } else {
+          Ok(())
+        }
+      },
+    },
+  }
+  let q = @agentic_queue.CommitQueue::new(
+    @agentic_queue.QueueConfig::default("tc:sha256:m1-tc"),
+    svcs,
+  )
+  let ob_unit : @rt.ObligationSpec = {
+    id: "ob:unit",
+    kind: UnitTest,
+    subject_candidate: "cand-ext-ok",
+    closure_digest: "cl:sha256:ext-ok",
+    target_pkg: "workspace",
+  }
+  assert_true(
+    q.propose({
+      id: "cand-ext-ok",
+      quint_id: None,
+      base_rev: "rev:0",
+      base_seq: 0,
+      read_set: [],
+      write_defs: [],
+      write_def_ids: [],
+      write_digests: Map([]),
+      touched_seams: [],
+      needs_leases: [],
+      obligations: [ob_unit],
+      fallback_ratio: 0.0,
+      is_large_change: false,
+      is_revert: false,
+      revert_target_rev: None,
+      revert_target_seq: 0,
+      alone_valid: true,
+      closure_digest: "cl:sha256:ext-ok",
+    })
+    is Ok(_),
+  )
+  let ok_verdict : @rt.EvidenceVerdict = {
+    evidence_id: "ev:ext-ok",
+    subject_candidate: "cand-ext-ok",
+    closure_digest: "cl:sha256:ext-ok",
+    obligation_id: "ob:unit",
+    status: Passed,
+    verification_method: "moon-test",
+    toolchain_digest: "tc:sha256:m1-tc",
+    receipt_digest: "rcpt:ok",
+    duration_ms: 1L,
+    superseded: false,
+  }
+  assert_true(
+    q.validate_candidate("cand-ext-ok", external_verdicts=[ok_verdict]) is Ok(_),
+  )
+  assert_eq(wt_created, ["cand-ext-ok"])
+  assert_eq(wt_removed, ["wt-cand-ext-ok"])
+  let mut saw_bracket_trace = false
+  for ev in (trace.events)() {
+    if ev.span == "bracket" &&
+      ev.kind == "enter" &&
+      ev.detail.contains("resource=worktree:cand-ext-ok") {
+      saw_bracket_trace = true
+    }
+  }
+  assert_true(saw_bracket_trace)
+
+  // Now inject BOTH failing external verdict AND failing worktree cleanup!
+  fail_cleanup.val = true
+  assert_true(
+    q.propose({
+      id: "cand-ext-fail",
+      quint_id: None,
+      base_rev: "rev:0",
+      base_seq: 0,
+      read_set: [],
+      write_defs: [],
+      write_def_ids: [],
+      write_digests: Map([]),
+      touched_seams: [],
+      needs_leases: [],
+      obligations: [
+        {
+          ..ob_unit,
+          subject_candidate: "cand-ext-fail",
+          closure_digest: "cl:sha256:ext-fail",
+        },
+      ],
+      fallback_ratio: 0.0,
+      is_large_change: false,
+      is_revert: false,
+      revert_target_rev: None,
+      revert_target_seq: 0,
+      alone_valid: true,
+      closure_digest: "cl:sha256:ext-fail",
+    })
+    is Ok(_),
+  )
+  let bad_verdict : @rt.EvidenceVerdict = {
+    ..ok_verdict,
+    evidence_id: "ev:ext-fail",
+    subject_candidate: "cand-ext-fail",
+    closure_digest: "cl:sha256:ext-fail",
+    status: Failed,
+  }
+  match q.validate_candidate("cand-ext-fail", external_verdicts=[bad_verdict]) {
+    Err(ValidationFailedWithCleanup(primary_err, cfs)) => {
+      assert_eq(
+        primary_err,
+        EvidenceNotAcceptable("ob:unit", @rt.EvidenceStatus::Failed),
+      )
+      assert_eq(cfs.length(), 1)
+      assert_eq(cfs[0].resource, "worktree:cand-ext-fail")
+      assert_true(cfs[0].message.contains("m1 worktree mount busy"))
+    }
+    other =>
+      fail(
+        "expected ValidationFailedWithCleanup for external_verdicts inside bracket, got \{@debug.to_string(other)}",
+      )
+  }
+  assert_eq(q.recorded_cleanup_failures().length(), 1)
+}
+
+///|
+test "Gap M2: eval_spec_batch preserves primary validation failure FIRST and worktree cleanup failure SECOND" {
+  let trace = @rt.TraceService::in_memory()
+  let base_svcs = @rt.ValidationServices::deterministic_mock(
+    "rev:0",
+    Map([]),
+    "tc:sha256:m2-tc",
+  )
+  let fail_batch_cleanup : Ref[Bool] = { val: false }
+  let svcs : @rt.ValidationServices = {
+    ..base_svcs,
+    trace,
+    store: {
+      ..base_svcs.store,
+      create_worktree: (cid, base) =>
+        Ok({ id: "wt-\{cid}", path: "/tmp/m2/\{cid}", base_rev: base }),
+      remove_worktree: wt =>
+        if fail_batch_cleanup.val && wt.id.has_prefix("wt-batch-") {
+          Err({ code: "EBUSY", message: "batch worktree rm failed: busy mount" })
+        } else {
+          Ok(())
+        },
+    },
+    compiler: {
+      ..base_svcs.compiler,
+      check_whole_program: (_wt, _cids, batch_cl) => {
+        status: Failed,
+        subject_candidate: "batch",
+        closure_digest: batch_cl,
+        toolchain_digest: "tc:sha256:m2-tc",
+        receipt_digest: "rcpt:bad-batch",
+        diagnostics: ["type error in pkg/auth.mbt:42: expected Int got String"],
+        duration_ms: 3L,
+      },
+    },
+  }
+  let q = @agentic_queue.CommitQueue::new(
+    @agentic_queue.QueueConfig::default("tc:sha256:m2-tc"),
+    svcs,
+  )
+  assert_true(
+    q.propose({
+      id: "cand-m2",
+      quint_id: None,
+      base_rev: "rev:0",
+      base_seq: 0,
+      read_set: [],
+      write_defs: [],
+      write_def_ids: [],
+      write_digests: Map([]),
+      touched_seams: [],
+      needs_leases: [],
+      obligations: [],
+      fallback_ratio: 0.0,
+      is_large_change: false,
+      is_revert: false,
+      revert_target_rev: None,
+      revert_target_seq: 0,
+      alone_valid: true,
+      closure_digest: "cl:sha256:m2",
+    })
+    is Ok(_),
+  )
+  assert_true(q.validate_candidate("cand-m2") is Ok(_))
+  assert_true(q.enqueue_candidate("cand-m2") is Ok(_))
+
+  fail_batch_cleanup.val = true
+  match q.eval_spec_batch_detailed(1) {
+    Ok(report) => {
+      assert_eq(report.outcome, SpecFail)
+      assert_true(
+        report.primary_error
+        is Some(
+          WholeProgramCheckFailed(
+            _,
+            "type error in pkg/auth.mbt:42: expected Int got String",
+          )
+        ),
+      )
+      assert_eq(report.cleanup_failures.length(), 1)
+      assert_eq(report.cleanup_failures[0].resource, "batch-wt:1")
+      assert_true(
+        report.cleanup_failures[0].message.contains(
+          "batch worktree rm failed: busy mount",
+        ),
+      )
+      let summary = report.format_operator_summary()
+      let val_idx = match summary.find("type error in pkg/auth.mbt:42") {
+        Some(i) => i
+        None => fail("summary missing validation failure: \{summary}")
+      }
+      let cln_idx = match summary.find("batch worktree rm failed: busy mount") {
+        Some(i) => i
+        None => fail("summary missing cleanup failure: \{summary}")
+      }
+      // Validation failure MUST appear FIRST, cleanup failure SECOND!
+      assert_true(val_idx < cln_idx)
+      assert_eq(q.last_batch_eval_report(prefix_len=Some(1)), Some(report))
+    }
+    Err(e) => fail("unexpected eval error: \{@debug.to_string(e)}")
+  }
+  assert_eq(q.recorded_cleanup_failures().length(), 1)
+}

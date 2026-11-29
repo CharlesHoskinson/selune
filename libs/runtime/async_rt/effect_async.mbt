@@ -1,10 +1,12 @@
 ///|
 /// Effect v4 Layer 2 Async Concurrency Primitives (isolated in `libs/runtime/async_rt`):
+/// Standalone runtime library primitives (tested in `async_runtime_test.mbt`;
+/// no non-runtime production caller yet):
 /// - `Deferred[A, E]`: one-shot async promise built on `@async.Cond` + `@rt.Exit[A, E]`
 /// - `Latch`: reusable async gate (`open`, `close`, `release`, `when_open`, `is_open`)
 /// - `MultiSemaphore`: multi-permit semaphore with dynamic `resize`, non-reserving
 ///   waiter queue (cancelled waiters never leak permits!), and `with_permits`
-/// - `FiberHandle[A, E]` & `FiberMap[K, A, E]`: structured dynamic task supervision
+/// - `FiberHandle[A, E]` & `FiberMap[A, E]`: structured dynamic task supervision
 
 // ===========================================================================
 // Deferred[A, E] — One-Shot Async Promise
@@ -328,7 +330,7 @@ pub fn[A, E] FiberHandle::is_active(self : FiberHandle[A, E]) -> Bool {
 
 ///|
 /// Keyed dynamic supervision map (Effect v4 `FiberMap`).
-/// Ideal for per-candidate validation workers and per-cell lease supervisors (`libs/cells`).
+/// Standalone async runtime primitive (not currently imported by `libs/cells`).
 pub struct FiberMap[A, E] {
   tasks : Map[String, (@async.Task[@rt.Outcome[A, E]], UInt64)]
   mut next_gen : UInt64

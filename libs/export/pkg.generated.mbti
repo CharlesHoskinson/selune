@@ -10,6 +10,8 @@ import {
 // Values
 pub fn build_ogs_document_with_snapshot(@json.Json, String, String) -> @json.Json raise @agentic_facts.FactError
 
+pub fn decode_scip_protobuf(Bytes) -> ScipIndex raise @agentic_facts.FactError
+
 pub fn decode_scip_protobuf_fields(Bytes) -> Array[PbField] raise @agentic_facts.FactError
 
 pub fn encode_scip_protobuf(ScipIndex) -> Bytes
@@ -18,9 +20,15 @@ pub fn export_neo4j_cypher(String, Array[@agentic_facts.EntityRecord], Array[@ag
 
 pub fn export_neo4j_cypher_from_snapshot(@json.Json) -> String raise @agentic_facts.FactError
 
+pub fn export_ogs_sqlite_adapter_sql(CypherGraph, String, String, String, String, String, updated_at_unix_s? : Int64) -> String raise @agentic_facts.FactError
+
 pub fn export_scip_index(String, Array[@agentic_facts.EntityRecord], Array[@agentic_facts.EdgeRecord], project_root? : String, module_name? : String, version? : String) -> ScipIndex
 
 pub fn export_scip_index_from_snapshot(@json.Json, project_root? : String, module_name? : String, version? : String) -> ScipIndex raise @agentic_facts.FactError
+
+pub fn export_sqlite_graph_sql(CypherGraph, String) -> String
+
+pub fn find_references(ScipIndex, String, include_declaration? : Bool) -> Array[ScipLocation]
 
 pub fn format_scip_symbol(String, String, String, module_name? : String, version? : String) -> String
 
@@ -28,7 +36,19 @@ pub fn generate_ogs_1_1_0_json() -> @json.Json
 
 pub fn generate_ogs_1_1_0_yaml() -> String
 
+pub fn lookup_definition(ScipIndex, String) -> Array[ScipLocation]
+
+pub fn lookup_definition_at(ScipIndex, String, Int32, Int32) -> (ScipSymbolMatch, ScipLocation)?
+
 pub let ogs_schema_1_1_0 : String
+
+pub fn parse_and_project_cypher(String) -> CypherGraph raise @agentic_facts.FactError
+
+pub fn parse_ogs_yaml(String) -> @json.Json raise @agentic_facts.FactError
+
+pub fn parse_scip_index_json(@json.Json) -> ScipIndex raise @agentic_facts.FactError
+
+pub fn parse_scip_json(String) -> ScipIndex raise @agentic_facts.FactError
 
 pub fn scip_kind_code(String) -> Int32
 
@@ -40,13 +60,63 @@ pub let scip_role_read_access : Int32
 
 pub let scip_role_test : Int32
 
+pub fn search_symbols(ScipIndex, String) -> Array[ScipSymbolMatch]
+
 pub fn strip_nulls_for_ogs_custom(@json.Json) -> @json.Json
 
+pub fn summarize_scip_index(ScipIndex) -> ScipIndexSummary
+
 pub fn validate_ogs_document_json(@json.Json) -> Array[String]
+
+pub fn validate_ogs_yaml(String) -> Array[String]
 
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct CypherConstraint {
+  kind : String
+  name : String
+  label : String
+  properties : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CypherEdge {
+  edge_id : String
+  rel_type : String
+  revision : String
+  provenance : String
+  from_label : String
+  from_id : String
+  to_label : String
+  to_id : String
+  properties : Map[String, String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CypherGraph {
+  revision : String?
+  constraints : Array[CypherConstraint]
+  nodes : Map[String, CypherNode]
+  edges : Array[CypherEdge]
+}
+pub fn CypherGraph::check_consistency(Self) -> Array[String]
+pub fn CypherGraph::get_node(Self, String) -> CypherNode?
+pub fn CypherGraph::incoming_edges(Self, String, rel_type? : String?, provenance? : String?) -> Array[CypherEdge]
+pub fn CypherGraph::neighbors(Self, String) -> Array[CypherNode]
+pub fn CypherGraph::nodes_by_label(Self, String) -> Array[CypherNode]
+pub fn CypherGraph::outgoing_edges(Self, String, rel_type? : String?, provenance? : String?) -> Array[CypherEdge]
+pub fn CypherGraph::to_summary_json(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CypherNode {
+  revision : String
+  entity_id : String
+  label : String
+  properties : Map[String, String]
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct PbField {
   field_num : Int32
@@ -77,6 +147,26 @@ pub(all) struct ScipIndex {
 pub fn ScipIndex::to_json_string(Self) -> String
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ScipIndexSummary {
+  tool_name : String
+  tool_version : String
+  project_root : String
+  document_count : Int32
+  symbol_count : Int32
+  occurrence_count : Int32
+  definition_count : Int32
+  reference_count : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ScipLocation {
+  relative_path : String
+  range : Array[Int32]
+  symbol : String
+  symbol_roles : Int32
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ScipMetadata {
   version : Int32
   tool_info : ScipToolInfo
@@ -104,6 +194,17 @@ pub(all) struct ScipSymbolInfo {
   kind : Int32
   display_name : String
   signature_documentation : ScipSignature?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ScipSymbolMatch {
+  relative_path : String
+  symbol : String
+  display_name : String
+  kind : Int32
+  signature : String?
+  documentation : Array[String]
+  definition_range : Array[Int32]?
 }
 
 #derive(Eq, @debug.Debug)

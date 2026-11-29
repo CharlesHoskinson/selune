@@ -272,7 +272,12 @@ fn run_export_cli(args : Array[String]) -> Int {
           Some(s) => s
           None => raise CliError("Cannot read file: \{inp}")
         }
-        let doc = @json.parse(raw) catch { err => raise CliError("Invalid OGS JSON: \{err}") }
+        let trimmed = raw.trim().to_owned()
+        let doc = if inp.has_suffix(".json") || trimmed.has_prefix("{") {
+          @json.parse(raw) catch { err => raise CliError("Invalid OGS JSON: \{err}") }
+        } else {
+          @exp.parse_ogs_yaml(raw) catch { err => raise CliError("Invalid OGS YAML: \{err}") }
+        }
         let errs = @exp.validate_ogs_document_json(doc)
         let err_json : Array[Json] = []
         for e in errs {

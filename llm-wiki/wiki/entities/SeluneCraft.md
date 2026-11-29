@@ -3,7 +3,7 @@ title: SeluneCraft
 type: entity
 tags: selunecraft, showcase, wasm, webgl2, moonbit, game
 sources: games/selunecraft/PLAYTEST-REPORT.md; docs/DEVEX-ONBOARDING.md; design/DESIGN.md
-last_updated: 2026-11-28
+last_updated: 2026-11-29
 ---
 
 ## Overview

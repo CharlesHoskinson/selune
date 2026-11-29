@@ -35,6 +35,7 @@ pub(all) enum Outcome[A, E] {
   Success(A)
   Failure(E)
   Interrupted(CancelReason)
+  InterruptedWithCleanup(CancelReason, Array[CleanupFailure])
   Defect(Defect)
   FailureWithCleanup(E, Array[CleanupFailure])
 }
@@ -123,8 +124,16 @@ pub fn[A, E] Outcome::is_failure(self : Outcome[A, E]) -> Bool {
 ///|
 pub fn[A, E] Outcome::is_interrupted(self : Outcome[A, E]) -> Bool {
   match self {
-    Interrupted(_) => true
+    Interrupted(_) | InterruptedWithCleanup(_, _) => true
     _ => false
+  }
+}
+
+///|
+pub fn[A, E] Outcome::cancel_reason(self : Outcome[A, E]) -> CancelReason? {
+  match self {
+    Interrupted(r) | InterruptedWithCleanup(r, _) => Some(r)
+    _ => None
   }
 }
 
@@ -139,7 +148,7 @@ pub fn[A, E] Outcome::is_defect(self : Outcome[A, E]) -> Bool {
 ///|
 pub fn[A, E] Outcome::has_cleanup_failures(self : Outcome[A, E]) -> Bool {
   match self {
-    FailureWithCleanup(_, fs) => !fs.is_empty()
+    FailureWithCleanup(_, fs) | InterruptedWithCleanup(_, fs) => !fs.is_empty()
     _ => false
   }
 }
@@ -160,7 +169,7 @@ pub fn[A, E] Outcome::cleanup_failures(
   self : Outcome[A, E],
 ) -> Array[CleanupFailure] {
   match self {
-    FailureWithCleanup(_, fs) => fs.copy()
+    FailureWithCleanup(_, fs) | InterruptedWithCleanup(_, fs) => fs.copy()
     _ => []
   }
 }
@@ -174,6 +183,7 @@ pub fn[A, B, E] Outcome::map(
     Success(a) => Success(f(a))
     Failure(e) => Failure(e)
     Interrupted(r) => Interrupted(r)
+    InterruptedWithCleanup(r, fs) => InterruptedWithCleanup(r, fs)
     Defect(d) => Defect(d)
     FailureWithCleanup(e, fs) => FailureWithCleanup(e, fs)
   }
@@ -188,6 +198,7 @@ pub fn[A, E, F] Outcome::map_err(
     Success(a) => Success(a)
     Failure(e) => Failure(f(e))
     Interrupted(r) => Interrupted(r)
+    InterruptedWithCleanup(r, fs) => InterruptedWithCleanup(r, fs)
     Defect(d) => Defect(d)
     FailureWithCleanup(e, fs) => FailureWithCleanup(f(e), fs)
   }
@@ -196,7 +207,7 @@ pub fn[A, E, F] Outcome::map_err(
 ///|
 /// Combine cleanup failures with a primary outcome while strictly preserving
 /// the first failure (never overwriting `Failure(e)` with a finalizer error)
-/// and preserving cancellation (`Interrupted`).
+/// and preserving BOTH cancellation AND cleanup failures (`InterruptedWithCleanup`).
 pub fn[A, E] Outcome::attach_cleanup_failures(
   self : Outcome[A, E],
   cleanup_failures : Array[CleanupFailure],
@@ -214,7 +225,15 @@ pub fn[A, E] Outcome::attach_cleanup_failures(
       }
       FailureWithCleanup(e, merged)
     }
-    Interrupted(reason) => Interrupted(reason)
+    Interrupted(reason) =>
+      InterruptedWithCleanup(reason, cleanup_failures.copy())
+    InterruptedWithCleanup(reason, existing) => {
+      let merged = existing.copy()
+      for item in cleanup_failures {
+        merged.push(item)
+      }
+      InterruptedWithCleanup(reason, merged)
+    }
     Defect(d) => {
       let summary = format_cleanup_summary(cleanup_failures)
       Defect({

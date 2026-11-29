@@ -589,18 +589,193 @@ pub fn sanitize_untrusted_text(
   cleaned = redact_bearer_tokens(cleaned, source_ref, flags)
   cleaned = redact_high_entropy_assignments(cleaned, source_ref, flags)
 
-  let has_pi = scan_prompt_injection_rules(cleaned, source_ref, flags)
-  if has_pi {
+  let _has_pi = scan_prompt_injection_rules(cleaned, source_ref, flags)
+  // Gap 52: Universally fence ALL untrusted text inside <<<UNTRUSTED_DATA ...>>> delimiters
+  // (not only when an injection regex triggers), while avoiding double-wrapping on re-sanitization.
+  let already_fenced = cleaned.has_prefix("<<<UNTRUSTED_DATA ") &&
+    cleaned.has_suffix("<<<END_UNTRUSTED_DATA>>>")
+  if !already_fenced {
     let ch = treat_as_channel.unwrap_or("untrusted_content")
-    cleaned = "<<<UNTRUSTED_DATA kind=\{ch} source=\{source_ref} permissions=NONE>>>\n\{cleaned}\n<<<END_UNTRUSTED_DATA>>>"
-  } else {
-    match treat_as_channel {
-      Some(ch) =>
-        cleaned = "<<<UNTRUSTED_DATA kind=\{ch} source=\{source_ref} permissions=NONE>>>\n\{cleaned}\n<<<END_UNTRUSTED_DATA>>>"
-      None => ()
-    }
+    let escaped = str_replace_all(
+      str_replace_all(cleaned, "<<<END_UNTRUSTED_DATA>>>", "[ESCAPED_END_UNTRUSTED_DATA]"),
+      "<<<UNTRUSTED_DATA",
+      "[ESCAPED_UNTRUSTED_DATA",
+    )
+    cleaned = "<<<UNTRUSTED_DATA kind=\{ch} source=\{source_ref} permissions=NONE>>>\n\{escaped}\n<<<END_UNTRUSTED_DATA>>>"
   }
   (cleaned, flags)
+}
+
+///|
+/// Gap 43: Compute the deterministic SHA-256 digest over non-held-out `.md` files in `kdir`,
+/// matching `cmd_publish` (`facts.mbt`) byte-for-byte.
+pub fn compute_knowledge_layer_digest(repo : String, kdir : String) -> String? {
+  if !is_dir_follow(kdir) {
+    return None
+  }
+  let k_entries : Array[(String, String, Int)] = []
+  walk_tree_no_follow(kdir, [".git", ".agentic", "_build"], k_entries)
+  let k_buf : Array[Byte] = []
+  for item in k_entries {
+    let (abs_f, _rel, kind) = item
+    if kind != 1 || !abs_f.has_suffix(".md") {
+      continue
+    }
+    let rel_doc = match path_relative_to(abs_f, repo) {
+      Some(r) => r
+      None => path_basename(abs_f)
+    }
+    if is_held_out_path(rel_doc) {
+      continue
+    }
+    for b in @utf8.encode(rel_doc) {
+      k_buf.push(b)
+    }
+    match read_file_bytes(abs_f) {
+      Ok(fb) =>
+        for b in fb {
+          k_buf.push(b)
+        }
+      Err(_) => ()
+    }
+  }
+  Some("sha256:" + sha256_bytes_hex(Bytes::from_array(k_buf)))
+}
+
+///|
+/// Gap 43: Compare the manifest's recorded `knowledge_layer` / `knowledge_layer_digest`
+/// against the live digest of `docs_dir` so context building automatically marks drifted
+/// knowledge stale without requiring manual `--knowledge-stale`.
+pub fn check_cli_knowledge_staleness(
+  manifest : Json,
+  repo : String,
+  docs_dir : String,
+  manual_stale : Bool,
+) -> (Bool, String) {
+  if manual_stale {
+    return (true, "knowledge_layer_stale_ignored_proceeding_on_compiler_facts")
+  }
+  let recorded_opt : String? = match jget_str(manifest, "knowledge_layer_digest") {
+    Some(s) => Some(s)
+    None => jget_str(manifest, "knowledge_layer")
+  }
+  match recorded_opt {
+    None => (false, "unpinned")
+    Some(recorded) =>
+      if recorded.is_empty() {
+        (
+          true,
+          "knowledge_layer_stale_ignored_proceeding_on_compiler_facts:empty_manifest_digest",
+        )
+      } else {
+        match compute_knowledge_layer_digest(repo, docs_dir) {
+          None =>
+            (
+              true,
+              "knowledge_layer_stale_ignored_proceeding_on_compiler_facts:knowledge_dir_missing",
+            )
+          Some(current) =>
+            if current == recorded {
+              (false, "fresh")
+            } else {
+              (
+                true,
+                "knowledge_layer_stale_ignored_proceeding_on_compiler_facts:manifest_digest_mismatch",
+              )
+            }
+        }
+      }
+  }
+}
+
+///|
+/// Gap 51: Resolve the keyed HMAC-SHA256 secret used to authenticate expansion handles.
+/// Prefers `explicit_key`, then `SELUNE_HANDLE_HMAC_KEY`, then `<repo>/.agentic/keys/handle_hmac.key`
+/// (stored outside `.agentic/packs/` so tampering with `.agentic/packs/` cannot forge valid MACs).
+pub fn resolve_handle_hmac_key(
+  repo : String?,
+  explicit_key? : String? = None,
+) -> Bytes {
+  resolve_handle_hmac_key_mode(repo, explicit_key~, read_only=false)
+}
+
+///|
+fn resolve_handle_hmac_key_mode(
+  repo : String?,
+  explicit_key? : String? = None,
+  read_only? : Bool = false,
+) -> Bytes {
+  match explicit_key {
+    Some(k) => {
+      let tk = k.trim().to_owned()
+      if !tk.is_empty() {
+        return @utf8.encode(tk)
+      }
+    }
+    None => ()
+  }
+  let env_key = get_env_or("SELUNE_HANDLE_HMAC_KEY", "").trim().to_owned()
+  if !env_key.is_empty() {
+    return @utf8.encode(env_key)
+  }
+  match repo {
+    Some(r) =>
+      if !r.is_empty() {
+        let key_file = if read_only {
+          path_join(r, ".agentic/keys/handle_hmac.key")
+        } else {
+          let adir = ensure_agentic_dir(r)
+          let keys_dir = path_join(adir, "keys")
+          ignore(mkdir_p(keys_dir))
+          path_join(keys_dir, "handle_hmac.key")
+        }
+        if is_file_follow(key_file) {
+          match read_file_str(key_file) {
+            Ok(s) => {
+              let trimmed = s.trim().to_owned()
+              if !trimmed.is_empty() {
+                return @utf8.encode(trimmed)
+              }
+            }
+            Err(_) => ()
+          }
+        }
+        if read_only {
+          return @utf8.encode("selune-local-handle-mac/v1")
+        }
+        let generated = sha256_str_hex(
+          "selune-handle-hmac-key/v1|" +
+          realpath_or(r) +
+          "|" +
+          now_ns().to_string() +
+          "|" +
+          get_pid().to_string(),
+        )
+        ignore(write_file_str_atomic(key_file, generated + "\n"))
+        return @utf8.encode(generated)
+      }
+    None => ()
+  }
+  @utf8.encode("selune-local-handle-mac/v1")
+}
+
+///|
+/// Gap 51: Keyed HMAC-SHA256 authentication tag (`hmac-sha256:<hex>`) over a pack-bound
+/// expansion backing entry.
+pub fn compute_expansion_handle_mac(
+  key : Bytes,
+  bound_pack_id : String,
+  handle : String,
+  section : String,
+  target : String,
+  revision : String,
+  origin_file : String,
+  disclosure_policy : String,
+  payload_digest : String,
+) -> String {
+  let msg = "selune-expansion-handle-mac/v1|\{bound_pack_id}|\{handle}|\{section}|\{target}|\{revision}|\{origin_file}|\{disclosure_policy}|\{payload_digest}"
+  "hmac-sha256:" +
+  @crypto.bytes_to_hex_string(hmac_sha256_bytes_cli(key, @utf8.encode(msg)))
 }
 
 ///|
@@ -832,8 +1007,44 @@ pub fn cmd_context_build(
   knowledge_stale : Bool,
   module_filter? : String? = None,
 ) -> Result[Json, String] {
-  let adir = ensure_agentic_dir(repo)
-  let snap = match load_or_publish_snapshot(repo, revision~, module_filter~) {
+  cmd_context_build_mode(
+    repo,
+    task,
+    revision,
+    target_opt,
+    max_depth_in,
+    max_entities_in,
+    token_budget,
+    include_knowledge,
+    knowledge_dir_opt,
+    knowledge_stale,
+    module_filter~,
+    read_only=false,
+  )
+}
+
+///|
+fn cmd_context_build_mode(
+  repo : String,
+  task : String,
+  revision : String?,
+  target_opt : String?,
+  max_depth_in : Int,
+  max_entities_in : Int,
+  token_budget : Int,
+  include_knowledge : Bool,
+  knowledge_dir_opt : String?,
+  knowledge_stale : Bool,
+  module_filter? : String? = None,
+  read_only? : Bool = false,
+) -> Result[Json, String] {
+  let adir = if read_only {
+    path_join(repo, ".agentic")
+  } else {
+    ensure_agentic_dir(repo)
+  }
+  let snap = match
+    load_or_publish_snapshot_mode(repo, revision~, module_filter~, read_only~) {
     Ok(s) => s
     Err(e) => return Err(e)
   }
@@ -1125,6 +1336,7 @@ pub fn cmd_context_build(
       let (san_iface, iface_flags) = sanitize_untrusted_text(
         summary_text,
         "pkg:\{pkg_k}:mbti",
+        treat_as_channel=Some("mbti_interface"),
       )
       for fl in iface_flags {
         ignore(try_add("flagged", fl))
@@ -1158,11 +1370,12 @@ pub fn cmd_context_build(
     }
   }
 
-  // Stage 1 & 2: Target definitions, dependencies & dependents
+  // Stage 1 & 2: Target definitions, dependencies & dependents (with real shortest-path hop depth — QG3)
   let target_pkgs : Map[String, Bool] = Map([])
+  let relevant_ids : Map[String, Bool] = Map([])
   let mut entity_budget_used = 0
-  let seen_deps : Map[String, Bool] = Map([])
-  let seen_callers : Map[String, Bool] = Map([])
+  let dep_best : Map[String, (Int, Json)] = Map([])
+  let cal_best : Map[String, (Int, Json)] = Map([])
 
   for tid in target_ids {
     if entity_budget_used >= max_entities {
@@ -1188,16 +1401,28 @@ pub fn cmd_context_build(
     let d_pkg = jget_str_or(d, "package", "")
     target_pkgs[d_pkg] = true
     let d_lid = jget_str_or(d, "logical_id", "")
+    if !d_lid.is_empty() {
+      relevant_ids[d_lid] = true
+    }
     let (san_body, body_flags) = sanitize_untrusted_text(
       jget_str_or(d, "body", ""),
       d_lid,
+      treat_as_channel=Some("source_body"),
     )
     for fl in body_flags {
       ignore(try_add("flagged", fl))
     }
+    let (san_sig, sig_flags) = sanitize_untrusted_text(
+      jget_str_or(d, "signature", ""),
+      d_lid + ":signature",
+      treat_as_channel=Some("source_signature"),
+    )
+    for fl in sig_flags {
+      ignore(try_add("flagged", fl))
+    }
     let entry_fields : Array[(String, Json)] = [
       ("definition", jstr(d_lid)),
-      ("signature", jstr(substr(jget_str_or(d, "signature", ""), 0, 8192))),
+      ("signature", jstr(substr(san_sig, 0, 8192))),
       ("interface_digest", jstr(jget_str_or(d, "interface_digest", ""))),
       ("body_digest", jstr(jget_str_or(d, "body_digest", ""))),
       ("file_path", jstr(d_file)),
@@ -1221,104 +1446,175 @@ pub fn cmd_context_build(
       ignore(try_add("expansion_handles", h_meta))
     }
 
-    let (d_out, _) = traverse_graph(snap, tid, "out", max_depth)
-    let (d_in, _) = traverse_graph(snap, tid, "in", max_depth)
+    let (d_out, _) = match
+      sqlite_graph_traverse_mode(repo, snap_rev, tid, "out", max_depth, read_only) {
+      Ok(pair) => pair
+      Err(_) => traverse_graph(snap, tid, "out", max_depth)
+    }
+    let (d_in, _) = match
+      sqlite_graph_traverse_mode(repo, snap_rev, tid, "in", max_depth, read_only) {
+      Ok(pair) => pair
+      Err(_) => traverse_graph(snap, tid, "in", max_depth)
+    }
 
     for item in d_out {
       let ilid = jget_str_or(item, "logical_id", "")
-      if seen_deps.get(ilid) is Some(true) || entity_budget_used >= max_entities {
+      if ilid.is_empty() {
         continue
       }
       let ifile = jget_str_or(item, "file", "")
       if is_held_out_path(ifile) {
         continue
       }
-      let full_d = defs_by_id.get(ilid).unwrap_or(item)
-      let (san_dep, dep_flags) = sanitize_untrusted_text(
-        jget_str_or(full_d, "body", ""),
-        ilid,
-      )
-      for fl in dep_flags {
-        ignore(try_add("flagged", fl))
-      }
-      let dep_fields : Array[(String, Json)] = [
-        ("definition", jstr(ilid)),
-        ("signature", jstr(substr(jget_str_or(item, "signature", ""), 0, 8192))),
-        ("interface_digest", jstr(jget_str_or(item, "interface_digest", ""))),
-        ("body_digest", jstr(jget_str_or(item, "body_digest", ""))),
-        ("file_path", jstr(ifile)),
-        ("provenance", jstr(jget_str_or(item, "provenance", "parser_extracted"))),
-        ("depth", jint(1)),
-      ]
-      let dep_entry = jobj(dep_fields)
-      let dep_with_body = dep_fields.copy()
-      dep_with_body.push(("body", jstr(substr(san_dep, 0, 65536))))
-      let dh_meta = register_expansion(
-        "dependencies",
-        "dependencies",
-        ilid,
-        ifile,
-        jobj(dep_with_body),
-        dep_flags,
-        san_dep,
-      )
-      if try_add_opt("dependencies", dep_entry, Some(dh_meta)) {
-        seen_deps[ilid] = true
-        entity_budget_used = entity_budget_used + 1
-        ignore(try_add("expansion_handles", dh_meta))
+      relevant_ids[ilid] = true
+      let raw_hop = jget_int(item, "depth").unwrap_or(1)
+      let hop = if raw_hop < 1 { 1 } else { raw_hop }
+      match dep_best.get(ilid) {
+        Some((prev_hop, _)) => if hop < prev_hop { dep_best[ilid] = (hop, item) }
+        None => dep_best[ilid] = (hop, item)
       }
     }
 
     for item in d_in {
       let ilid = jget_str_or(item, "logical_id", "")
-      if seen_callers.get(ilid) is Some(true) ||
-        entity_budget_used >= max_entities {
+      if ilid.is_empty() {
         continue
       }
       let ifile = jget_str_or(item, "file", "")
       if is_held_out_path(ifile) {
         continue
       }
+      relevant_ids[ilid] = true
       target_pkgs[jget_str_or(item, "package", "")] = true
-      let full_d = defs_by_id.get(ilid).unwrap_or(item)
-      let (san_cal, cal_flags) = sanitize_untrusted_text(
-        jget_str_or(full_d, "body", ""),
-        ilid,
-      )
-      for fl in cal_flags {
-        ignore(try_add("flagged", fl))
-      }
-      let cal_fields : Array[(String, Json)] = [
-        ("definition", jstr(ilid)),
-        ("signature", jstr(substr(jget_str_or(item, "signature", ""), 0, 8192))),
-        ("interface_digest", jstr(jget_str_or(item, "interface_digest", ""))),
-        ("body_digest", jstr(jget_str_or(item, "body_digest", ""))),
-        ("file_path", jstr(ifile)),
-        ("provenance", jstr(jget_str_or(item, "provenance", "parser_extracted"))),
-        ("depth", jint(1)),
-      ]
-      let cal_entry = jobj(cal_fields)
-      let cal_with_body = cal_fields.copy()
-      cal_with_body.push(("body", jstr(substr(san_cal, 0, 65536))))
-      let ch_meta = register_expansion(
-        "dependents",
-        "dependents",
-        ilid,
-        ifile,
-        jobj(cal_with_body),
-        cal_flags,
-        san_cal,
-      )
-      if try_add_opt("dependents", cal_entry, Some(ch_meta)) {
-        seen_callers[ilid] = true
-        entity_budget_used = entity_budget_used + 1
-        ignore(try_add("expansion_handles", ch_meta))
+      let raw_hop = jget_int(item, "depth").unwrap_or(1)
+      let hop = if raw_hop < 1 { 1 } else { raw_hop }
+      match cal_best.get(ilid) {
+        Some((prev_hop, _)) => if hop < prev_hop { cal_best[ilid] = (hop, item) }
+        None => cal_best[ilid] = (hop, item)
       }
     }
   }
 
-  // Stage 3: Non-held-out tests & obligations
+  let dep_list : Array[(String, Int, Json)] = []
+  dep_best.each((ilid, pair) => dep_list.push((ilid, pair.0, pair.1)))
+  dep_list.sort_by((a, b) => {
+    let c = a.1.compare(b.1)
+    if c != 0 { c } else { lex_compare(a.0, b.0) }
+  })
+  for entry_dep in dep_list {
+    if entity_budget_used >= max_entities {
+      break
+    }
+    let (ilid, hop, item) = entry_dep
+    let ifile = jget_str_or(item, "file", "")
+    let full_d = defs_by_id.get(ilid).unwrap_or(item)
+    let (san_dep, dep_flags) = sanitize_untrusted_text(
+      jget_str_or(full_d, "body", ""),
+      ilid,
+      treat_as_channel=Some("source_body"),
+    )
+    for fl in dep_flags {
+      ignore(try_add("flagged", fl))
+    }
+    let (san_dep_sig, dep_sig_flags) = sanitize_untrusted_text(
+      jget_str_or(item, "signature", ""),
+      ilid + ":signature",
+      treat_as_channel=Some("source_signature"),
+    )
+    for fl in dep_sig_flags {
+      ignore(try_add("flagged", fl))
+    }
+    let dep_fields : Array[(String, Json)] = [
+      ("definition", jstr(ilid)),
+      ("signature", jstr(substr(san_dep_sig, 0, 8192))),
+      ("interface_digest", jstr(jget_str_or(item, "interface_digest", ""))),
+      ("body_digest", jstr(jget_str_or(item, "body_digest", ""))),
+      ("file_path", jstr(ifile)),
+      ("provenance", jstr(jget_str_or(item, "provenance", "parser_extracted"))),
+      ("depth", jint(hop)),
+    ]
+    let dep_entry = jobj(dep_fields)
+    let dep_with_body = dep_fields.copy()
+    dep_with_body.push(("body", jstr(substr(san_dep, 0, 65536))))
+    let dh_meta = register_expansion(
+      "dependencies",
+      "dependencies",
+      ilid,
+      ifile,
+      jobj(dep_with_body),
+      dep_flags,
+      san_dep,
+    )
+    if try_add_opt("dependencies", dep_entry, Some(dh_meta)) {
+      entity_budget_used = entity_budget_used + 1
+      ignore(try_add("expansion_handles", dh_meta))
+    }
+  }
+
+  let cal_list : Array[(String, Int, Json)] = []
+  cal_best.each((ilid, pair) => cal_list.push((ilid, pair.0, pair.1)))
+  cal_list.sort_by((a, b) => {
+    let c = a.1.compare(b.1)
+    if c != 0 { c } else { lex_compare(a.0, b.0) }
+  })
+  for entry_cal in cal_list {
+    if entity_budget_used >= max_entities {
+      break
+    }
+    let (ilid, hop, item) = entry_cal
+    let ifile = jget_str_or(item, "file", "")
+    let full_d = defs_by_id.get(ilid).unwrap_or(item)
+    let (san_cal, cal_flags) = sanitize_untrusted_text(
+      jget_str_or(full_d, "body", ""),
+      ilid,
+      treat_as_channel=Some("source_body"),
+    )
+    for fl in cal_flags {
+      ignore(try_add("flagged", fl))
+    }
+    let (san_cal_sig, cal_sig_flags) = sanitize_untrusted_text(
+      jget_str_or(item, "signature", ""),
+      ilid + ":signature",
+      treat_as_channel=Some("source_signature"),
+    )
+    for fl in cal_sig_flags {
+      ignore(try_add("flagged", fl))
+    }
+    let cal_fields : Array[(String, Json)] = [
+      ("definition", jstr(ilid)),
+      ("signature", jstr(substr(san_cal_sig, 0, 8192))),
+      ("interface_digest", jstr(jget_str_or(item, "interface_digest", ""))),
+      ("body_digest", jstr(jget_str_or(item, "body_digest", ""))),
+      ("file_path", jstr(ifile)),
+      ("provenance", jstr(jget_str_or(item, "provenance", "parser_extracted"))),
+      ("depth", jint(hop)),
+    ]
+    let cal_entry = jobj(cal_fields)
+    let cal_with_body = cal_fields.copy()
+    cal_with_body.push(("body", jstr(substr(san_cal, 0, 65536))))
+    let ch_meta = register_expansion(
+      "dependents",
+      "dependents",
+      ilid,
+      ifile,
+      jobj(cal_with_body),
+      cal_flags,
+      san_cal,
+    )
+    if try_add_opt("dependents", cal_entry, Some(ch_meta)) {
+      entity_budget_used = entity_budget_used + 1
+      ignore(try_add("expansion_handles", ch_meta))
+    }
+  }
+
+  // Stage 3: Non-held-out tests (filtered by `covers` intersecting target closure — QG4) & obligations
   let tspecs = jget_arr(snap, "tests_and_specs")
+  let mut fallback_maps_ready = false
+  let fb_def_lid_by_pkg_name : Map[String, String] = Map([])
+  let fb_leaf_to_pkg_key : Map[String, String] = Map([])
+  let fb_pkg_method_lids : Map[String, Array[(String, String)]] = Map([])
+  let fb_test_file_helpers : Map[String, Map[String, String]] = Map([])
+
   for idx_t = 0; idx_t < tspecs.length(); idx_t = idx_t + 1 {
     let t = tspecs[idx_t]
     let tf = jget_str_or(t, "file", "")
@@ -1326,10 +1622,10 @@ pub fn cmd_context_build(
     if is_held_out_path(tf) {
       continue
     }
-    if !target_pkgs.is_empty() && target_pkgs.get(tp) is None {
-      continue
-    }
     if jget_str_or(t, "kind", "") == "spec" {
+      if !target_pkgs.is_empty() && target_pkgs.get(tp) is None {
+        continue
+      }
       let body = jget_str_or(t, "body", "")
       ignore(
         try_add(
@@ -1343,6 +1639,90 @@ pub fn cmd_context_build(
         ),
       )
     } else {
+      if !relevant_ids.is_empty() {
+        let covers_opt : Array[String]? = match jget(t, "covers") {
+          Some(Array(_)) => Some(jget_str_arr(t, "covers"))
+          _ => {
+            let tbody = jget_str_or(t, "body", "")
+            if tbody.trim().is_empty() {
+              None
+            } else {
+              if !fallback_maps_ready {
+                for d in all_defs {
+                  let dpk = jget_str_or(d, "package", "")
+                  let dleaf = jget_str_or(d, "pkg_leaf", path_basename(dpk))
+                  let dname = jget_str_or(d, "name", "")
+                  let dlid = jget_str_or(d, "logical_id", "")
+                  if !dleaf.is_empty() && !dpk.is_empty() {
+                    fb_leaf_to_pkg_key[dleaf] = dpk
+                  }
+                  if !dpk.is_empty() && !dname.is_empty() && !dlid.is_empty() {
+                    fb_def_lid_by_pkg_name["\{dpk}\u0000\{dname}"] = dlid
+                    if dname.contains("::") {
+                      let arr = match fb_pkg_method_lids.get(dpk) {
+                        Some(a) => a
+                        None => {
+                          let a : Array[(String, String)] = []
+                          fb_pkg_method_lids[dpk] = a
+                          a
+                        }
+                      }
+                      arr.push((dname, dlid))
+                    }
+                  }
+                }
+                fallback_maps_ready = true
+              }
+              let helpers = match fb_test_file_helpers.get(tf) {
+                Some(h) => h
+                None => {
+                  let h = if tf.is_empty() {
+                    Map([])
+                  } else {
+                    match read_file_str(path_join(repo, tf)) {
+                      Ok(src_txt) => extract_test_file_helpers(src_txt)
+                      Err(_) => Map([])
+                    }
+                  }
+                  fb_test_file_helpers[tf] = h
+                  h
+                }
+              }
+              let tleaf = jget_str_or(t, "pkg_leaf", path_basename(tp))
+              let expanded = expand_test_body_with_helpers(tbody, helpers)
+              Some(
+                compute_test_covers_from_maps(
+                  tp,
+                  tleaf,
+                  expanded,
+                  Map([]),
+                  fb_leaf_to_pkg_key,
+                  fb_def_lid_by_pkg_name,
+                  fb_pkg_method_lids,
+                ),
+              )
+            }
+          }
+        }
+        match covers_opt {
+          Some(covers) => {
+            let mut hits_closure = false
+            for cid in covers {
+              if relevant_ids.get(cid) is Some(true) {
+                hits_closure = true
+                break
+              }
+            }
+            if !hits_closure {
+              continue
+            }
+          }
+          None =>
+            if !target_pkgs.is_empty() && target_pkgs.get(tp) is None {
+              continue
+            }
+        }
+      }
       let tname = jget_str_or(t, "name", "")
       let tline = jget_int(t, "line").unwrap_or(1)
       ignore(
@@ -1359,25 +1739,283 @@ pub fn cmd_context_build(
     }
   }
 
-  // Stage 4: Optional Markdown knowledge layer
-  if knowledge_stale {
+  // Stage 3b: Automatic SIM memory inclusion when `llm-wiki/SIM.md` exists (Gap S16)
+  let mut sim_md_included = false
+  let sim_md_path = path_join(repo, "llm-wiki/SIM.md")
+  if is_file_follow(sim_md_path) {
+    match read_file_str(sim_md_path) {
+      Ok(sim_raw) =>
+        if !sim_raw.trim().is_empty() {
+          let (san_sim, sim_flags) = sanitize_untrusted_text(
+            sim_raw,
+            "llm-wiki/SIM.md",
+            treat_as_channel=Some("sim_memory"),
+          )
+          for fl in sim_flags {
+            if !json_arr_contains_canonical(get_arr_ref("flagged"), fl) {
+              ignore(try_add("flagged", fl))
+            }
+          }
+          if try_add(
+              "knowledge",
+              jobj([
+                ("source_hash", jstr("doc:sha256:" + sha256_str_hex(sim_raw))),
+                ("path", jstr("llm-wiki/SIM.md")),
+                ("provenance", jstr("human_asserted")),
+                ("untrusted", jbool(true)),
+                ("content", jstr(substr(san_sim, 0, 16384))),
+              ]),
+            ) {
+            sim_md_included = true
+          }
+        }
+      Err(_) => ()
+    }
+  }
+
+  // Stage 3c: Library adapter bindings from `.selune/adapter-config.json` (Gap AD9)
+  // Offline deterministic: reads pinned local/cached docs (inside repo, non-held-out) or emits
+  // structured pinned-channel advisory summaries, always fenced with `library_adapter_doc` + provenance.
+  let adapter_cfg_path = path_join(repo, ".selune/adapter-config.json")
+  if is_file_follow(adapter_cfg_path) {
+    match read_json_file(adapter_cfg_path) {
+      Ok(cfg_json) => {
+        let repo_real = realpath_or(repo)
+        let libs_arr = jget_arr(cfg_json, "libraries")
+        for lib_j in libs_arr {
+          let adapter_id = jget_str_or(lib_j, "adapter_id", "")
+          let lib_name = jget_str_or(lib_j, "library", adapter_id)
+          if adapter_id.is_empty() && lib_name.is_empty() {
+            continue
+          }
+          // Enforce library adapter trust boundary: never authoritative commit gate, filter required
+          if jget_bool(lib_j, "authoritative_commit_gate").unwrap_or(false) ||
+            !jget_bool(lib_j, "prompt_injection_filter").unwrap_or(true) {
+            ignore(
+              try_add(
+                "excluded",
+                jobj([
+                  ("target", jstr(".selune/adapter-config.json#" + adapter_id)),
+                  ("reason", jstr("library_adapter_trust_boundary_violation")),
+                ]),
+              ),
+            )
+            continue
+          }
+          let ver_pin = jget_str_or(lib_j, "library_version_pin", "unpinned")
+          let src_kind = jget_str_or(lib_j, "source_kind", "unknown")
+          let lib_digest = jget_str_or(lib_j, "digest", "")
+          let manifest_ref = jget_str_or(lib_j, "manifest_ref", "")
+          let raw_prov = jget_str_or(lib_j, "provenance", "human_asserted")
+          let schema_prov = if raw_prov == "llm_inferred" {
+            "llm_inferred"
+          } else {
+            "human_asserted"
+          }
+
+          // Optional manifest resolution for retrieval channels (strictly safe relative paths)
+          let mut manifest_opt : Json? = None
+          if !manifest_ref.is_empty() &&
+            !manifest_ref.has_prefix("/") &&
+            !manifest_ref.contains("..") {
+            let repo_m = path_join(repo, manifest_ref)
+            if is_file_follow(repo_m) {
+              match read_json_file(repo_m) {
+                Ok(mj) => manifest_opt = Some(mj)
+                Err(_) => ()
+              }
+            } else {
+              let plat_m = path_join(discover_platform_root(), manifest_ref)
+              if is_file_follow(plat_m) {
+                match read_json_file(plat_m) {
+                  Ok(mj) => manifest_opt = Some(mj)
+                  Err(_) => ()
+                }
+              }
+            }
+          }
+
+          // Collect channel locators from inline binding and/or pinned manifest
+          let channels : Array[(String, String, Bool)] = []
+          match jget_str(lib_j, "local_doc") {
+            Some(ld) if !ld.is_empty() => channels.push(("local_doc", ld, true))
+            _ => ()
+          }
+          match jget_str(lib_j, "docs_url") {
+            Some(du) if !du.is_empty() => channels.push(("docs_url", du, false))
+            _ => ()
+          }
+          for ch in jget_arr(lib_j, "channels") {
+            let ck = jget_str_or(ch, "kind", src_kind)
+            let loc = jget_str_or(ch, "locator", "")
+            let off = jget_bool(ch, "offline_capable").unwrap_or(false)
+            if !loc.is_empty() {
+              channels.push((ck, loc, off))
+            }
+          }
+          match manifest_opt {
+            Some(mj) =>
+              match jget(mj, "retrieval") {
+                Some(ret) =>
+                  for ch in jget_arr(ret, "channels") {
+                    let ck = jget_str_or(ch, "kind", src_kind)
+                    let loc = jget_str_or(ch, "locator", "")
+                    let off = jget_bool(ch, "offline_capable").unwrap_or(false)
+                    if !loc.is_empty() {
+                      channels.push((ck, loc, off))
+                    }
+                  }
+                None => ()
+              }
+            None => ()
+          }
+
+          // Read any local offline-capable doc files safely confined inside `repo` (never held-out!)
+          let local_snippets : Array[String] = []
+          let channel_lines : Array[String] = []
+          let mut has_local_doc = false
+          for ch in channels {
+            let (ck, loc, offline_cap) = ch
+            channel_lines.push("- channel=\{ck} locator=\{loc} offline_capable=\{offline_cap}")
+            if offline_cap && !loc.has_prefix("/") && !loc.contains("..") && !loc.contains("://") {
+              let cand_abs = path_join(repo, loc)
+              if is_file_follow(cand_abs) {
+                let cand_real = realpath_or(cand_abs)
+                match path_relative_to(cand_real, repo_real) {
+                  Some(rel_p) if !is_held_out_path(rel_p) =>
+                    match read_file_str(cand_abs) {
+                      Ok(txt) if !txt.trim().is_empty() => {
+                        has_local_doc = true
+                        local_snippets.push("[\{rel_p}]\n" + substr(txt, 0, 1200))
+                      }
+                      _ => ()
+                    }
+                  _ => ()
+                }
+              } else if is_dir_follow(cand_abs) {
+                let d_ents : Array[(String, String, Int)] = []
+                walk_tree_no_follow(cand_abs, [".git", ".agentic", "_build"], d_ents)
+                let doc_files : Array[String] = []
+                for it in d_ents {
+                  if it.2 == 1 &&
+                    (it.0.has_suffix(".md") ||
+                    it.0.has_suffix(".txt") ||
+                    it.0.has_suffix(".mbti") ||
+                    it.0.has_suffix(".d.ts")) {
+                    doc_files.push(it.0)
+                  }
+                }
+                sort_strings_lex(doc_files)
+                let mut taken = 0
+                for df in doc_files {
+                  if taken >= 2 {
+                    break
+                  }
+                  match path_relative_to(realpath_or(df), repo_real) {
+                    Some(rel_p) if !is_held_out_path(rel_p) =>
+                      match read_file_str(df) {
+                        Ok(txt) if !txt.trim().is_empty() => {
+                          has_local_doc = true
+                          taken = taken + 1
+                          local_snippets.push("[\{rel_p}]\n" + substr(txt, 0, 600))
+                        }
+                        _ => ()
+                      }
+                    _ => ()
+                  }
+                }
+              }
+            }
+          }
+
+          let binding_prov = if has_local_doc {
+            "doc_extracted"
+          } else {
+            "advisory_library_binding"
+          }
+          let body_sb = StringBuilder()
+          body_sb.write_string("library_adapter: \{adapter_id}\n")
+          body_sb.write_string("library: \{lib_name}@\{ver_pin}\n")
+          body_sb.write_string("source_kind: \{src_kind}\n")
+          body_sb.write_string("binding_provenance: \{binding_prov}\n")
+          if !lib_digest.is_empty() {
+            body_sb.write_string("manifest_digest: \{lib_digest}\n")
+          }
+          if !manifest_ref.is_empty() {
+            body_sb.write_string("manifest_ref: \{manifest_ref}\n")
+          }
+          if !channel_lines.is_empty() {
+            body_sb.write_string("channels:\n")
+            for cl in channel_lines {
+              body_sb.write_string(cl + "\n")
+            }
+          }
+          if !local_snippets.is_empty() {
+            body_sb.write_string("docs:\n")
+            for sn in local_snippets {
+              body_sb.write_string(sn + "\n")
+            }
+          }
+          let raw_lib_body = body_sb.to_string()
+          let entry_path = ".selune/adapter-config.json#" +
+            (if !adapter_id.is_empty() { adapter_id } else { lib_name })
+          let (san_lib, lib_flags) = sanitize_untrusted_text(
+            raw_lib_body,
+            entry_path,
+            treat_as_channel=Some("library_adapter_doc"),
+          )
+          for fl in lib_flags {
+            if !json_arr_contains_canonical(get_arr_ref("flagged"), fl) {
+              ignore(try_add("flagged", fl))
+            }
+          }
+          let k_entry = jobj([
+            ("source_hash", jstr("doc:sha256:" + sha256_str_hex(raw_lib_body))),
+            ("path", jstr(substr(entry_path, 0, 1024))),
+            ("provenance", jstr(schema_prov)),
+            ("untrusted", jbool(true)),
+            ("content", jstr(substr(san_lib, 0, 2400))),
+          ])
+          if !try_add("knowledge", k_entry) {
+            ignore(
+              try_add(
+                "excluded",
+                jobj([
+                  ("target", jstr(substr(entry_path, 0, 512))),
+                  ("reason", jstr("token_budget_exceeded")),
+                ]),
+              ),
+            )
+          }
+        }
+      }
+      Err(_) => ()
+    }
+  }
+
+  // Stage 4: Optional Markdown knowledge layer with automatic manifest digest check (Gap 43)
+  let docs_dir = match knowledge_dir_opt {
+    Some(kd) => kd
+    None => path_join(repo, "docs")
+  }
+  let manifest_json = jget(snap, "manifest").unwrap_or(jobj([]))
+  let (effective_knowledge_stale, stale_reason) = check_cli_knowledge_staleness(
+    manifest_json,
+    repo,
+    docs_dir,
+    knowledge_stale,
+  )
+  if effective_knowledge_stale {
     ignore(
       try_add(
         "unsupported",
         jobj([
           ("target", jstr("knowledge_layer")),
-          (
-            "reason",
-            jstr("knowledge_layer_stale_ignored_proceeding_on_compiler_facts"),
-          ),
+          ("reason", jstr(stale_reason)),
         ]),
       ),
     )
   } else if include_knowledge {
-    let docs_dir = match knowledge_dir_opt {
-      Some(kd) => kd
-      None => path_join(repo, "docs")
-    }
     if !is_dir_follow(docs_dir) {
       ignore(
         try_add(
@@ -1407,6 +2045,9 @@ pub fn cmd_context_build(
         let rel_md = match path_relative_to(realpath_or(md_abs), realpath_or(repo)) {
           Some(r) => r
           None => path_basename(md_abs)
+        }
+        if sim_md_included && rel_md == "llm-wiki/SIM.md" {
+          continue
         }
         if is_held_out_path(rel_md) || is_held_out_path(md_abs) {
           ignore(
@@ -1461,6 +2102,7 @@ pub fn cmd_context_build(
       let (san_iface, iface_flags) = sanitize_untrusted_text(
         summary_text,
         "pkg:\{pkg_k}:mbti",
+        treat_as_channel=Some("mbti_interface"),
       )
       for fl in iface_flags {
         if !json_arr_contains_canonical(get_arr_ref("flagged"), fl) {
@@ -1502,7 +2144,8 @@ pub fn cmd_context_build(
     Err(e) => return Err(e)
   }
 
-  // Bind pack_id only for handles actually issued in this pack
+  // Bind pack_id and keyed HMAC-SHA256 handle MAC only for handles actually issued in this pack (Gap 51)
+  let handle_hmac_key = resolve_handle_hmac_key_mode(Some(repo), read_only~)
   let issued : Map[String, Bool] = Map([])
   for h in jget_arr(pack, "expansion_handles") {
     issued[jget_str_or(h, "handle", "")] = true
@@ -1522,10 +2165,25 @@ pub fn cmd_context_build(
         _ => ()
       }
       bm["bound_pack_id"] = jstr(pack_id)
+      let mac = compute_expansion_handle_mac(
+        handle_hmac_key,
+        pack_id,
+        hk,
+        jget_str_or(rec, "section", ""),
+        jget_str_or(rec, "target", ""),
+        jget_str_or(rec, "revision", ""),
+        jget_str_or(rec, "origin_file", ""),
+        jget_str_or(rec, "disclosure_policy", disclosure_policy_version),
+        jget_str_or(rec, "payload_digest", ""),
+      )
+      bm["handle_mac"] = jstr(mac)
       bound_backing[hk] = Json::object(bm)
     }
   })
 
+  if read_only {
+    return Ok(pack)
+  }
   let pack_file = path_join(adir, "packs/\{safe_filename_id(pack_id)}.json")
   match
     write_json_atomic(
@@ -1543,7 +2201,21 @@ pub fn cmd_context_expand(
   pack_id_arg : String,
   raw_handles : Array[String],
 ) -> Result[Json, String] {
-  let adir = ensure_agentic_dir(repo)
+  cmd_context_expand_mode(repo, pack_id_arg, raw_handles, read_only=false)
+}
+
+///|
+fn cmd_context_expand_mode(
+  repo : String,
+  pack_id_arg : String,
+  raw_handles : Array[String],
+  read_only? : Bool = false,
+) -> Result[Json, String] {
+  let adir = if read_only {
+    path_join(repo, ".agentic")
+  } else {
+    ensure_agentic_dir(repo)
+  }
   let pack_file = path_join(adir, "packs/\{safe_filename_id(pack_id_arg)}.json")
   if !is_file_follow(pack_file) {
     return Err("Context pack not found: \{pack_id_arg}")
@@ -1671,11 +2343,35 @@ pub fn cmd_context_expand(
       handle_hash_suffix != substr(recomputed_digest, 7, 31) {
       return Err("expansion_payload_digest_mismatch:\{h}")
     }
+    // Gap 51: Authenticate handle backing record with keyed HMAC-SHA256 held outside `.agentic/packs/`
+    let handle_hmac_key = resolve_handle_hmac_key_mode(Some(repo), read_only~)
+    let stored_mac = jget_str_or(item, "handle_mac", "")
+    if stored_mac.is_empty() {
+      return Err("expansion_handle_mac_missing:\{h}")
+    }
+    let expected_mac = compute_expansion_handle_mac(
+      handle_hmac_key,
+      pack_id_arg,
+      h,
+      sec,
+      target_id,
+      item_rev,
+      origin_file,
+      disclosure_policy_version,
+      recomputed_digest,
+    )
+    if !constant_time_eq_str(stored_mac, expected_mac) {
+      return Err("expansion_handle_mac_mismatch:\{h}")
+    }
 
-    // Re-apply defense-in-depth redaction
+    // Re-apply defense-in-depth redaction & universal untrusted fencing (Gap 52)
     let body_txt = jget_str_or(stored_entry, "body", "")
     let entry_def = jget_str_or(stored_entry, "definition", "")
-    let (san_body, exp_flags) = sanitize_untrusted_text(body_txt, entry_def)
+    let (san_body, exp_flags) = sanitize_untrusted_text(
+      body_txt,
+      entry_def,
+      treat_as_channel=Some("source_body"),
+    )
     let exp_m : Map[String, Json] = Map([])
     match stored_entry {
       Object(m) => m.each((k, v) => exp_m[k] = v)
@@ -1747,6 +2443,7 @@ pub fn cmd_context_expand(
       None => ()
     }
   }
+  let rebind_hmac_key = resolve_handle_hmac_key_mode(Some(repo), read_only~)
   let new_backing : Map[String, Json] = Map([])
   backing.each((k, v) => {
     if new_issued.get(k) is Some(true) {
@@ -1756,10 +2453,25 @@ pub fn cmd_context_expand(
         _ => ()
       }
       bm["bound_pack_id"] = jstr(new_pack_id)
+      let mac = compute_expansion_handle_mac(
+        rebind_hmac_key,
+        new_pack_id,
+        k,
+        jget_str_or(v, "section", ""),
+        jget_str_or(v, "target", ""),
+        jget_str_or(v, "revision", ""),
+        jget_str_or(v, "origin_file", ""),
+        jget_str_or(v, "disclosure_policy", disclosure_policy_version),
+        jget_str_or(v, "payload_digest", ""),
+      )
+      bm["handle_mac"] = jstr(mac)
       new_backing[k] = Json::object(bm)
     }
   })
 
+  if read_only {
+    return Ok(new_pack)
+  }
   let new_file = path_join(adir, "packs/\{safe_filename_id(new_pack_id)}.json")
   match
     write_json_atomic(

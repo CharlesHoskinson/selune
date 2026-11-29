@@ -76,9 +76,19 @@ pub fn run_git(
         Err("git exit \{po.exit_code}: \{trim_ascii_whitespace(po.stderr)} \{trim_ascii_whitespace(po.stdout)}")
       }
     Failure(pe) => Err(pe.message)
-    Interrupted(_) => Err("git command cancelled")
+    Interrupted(TimedOut(ms)) => Err("git command timed out after \{ms}ms")
+    Interrupted(r) => Err("git command cancelled: \{@debug.to_string(r)}")
+    InterruptedWithCleanup(TimedOut(ms), cfs) =>
+      Err(
+        "git command timed out after \{ms}ms (cleanup failures: \{@debug.to_string(cfs)})",
+      )
+    InterruptedWithCleanup(r, cfs) =>
+      Err(
+        "git command cancelled: \{@debug.to_string(r)} (cleanup failures: \{@debug.to_string(cfs)})",
+      )
     Defect(d) => Err(d.message)
-    FailureWithCleanup(pe, _) => Err(pe.message)
+    FailureWithCleanup(pe, cfs) =>
+      Err("\{pe.message} (cleanup failures: \{@debug.to_string(cfs)})")
   }
 }
 
@@ -199,14 +209,50 @@ pub fn run_real_moon_check(
         diagnostics: [pe.message],
         duration_ms: 0L,
       }
-    Interrupted(_) =>
+    Interrupted(TimedOut(ms)) =>
+      {
+        status: Timeout,
+        subject_candidate: subject,
+        closure_digest,
+        toolchain_digest: cfg.toolchain_digest,
+        receipt_digest: "rcpt:moon-check:timeout:\{subject}",
+        diagnostics: ["timed out after \{ms}ms"],
+        duration_ms: ms,
+      }
+    Interrupted(r) =>
       {
         status: Cancelled,
         subject_candidate: subject,
         closure_digest,
         toolchain_digest: cfg.toolchain_digest,
         receipt_digest: "rcpt:moon-check:cancelled:\{subject}",
-        diagnostics: ["cancelled"],
+        diagnostics: ["cancelled: \{@debug.to_string(r)}"],
+        duration_ms: 0L,
+      }
+    InterruptedWithCleanup(TimedOut(ms), cfs) =>
+      {
+        status: Timeout,
+        subject_candidate: subject,
+        closure_digest,
+        toolchain_digest: cfg.toolchain_digest,
+        receipt_digest: "rcpt:moon-check:timeout:\{subject}",
+        diagnostics: [
+          "timed out after \{ms}ms",
+          "cleanup failures: \{@debug.to_string(cfs)}",
+        ],
+        duration_ms: ms,
+      }
+    InterruptedWithCleanup(r, cfs) =>
+      {
+        status: Cancelled,
+        subject_candidate: subject,
+        closure_digest,
+        toolchain_digest: cfg.toolchain_digest,
+        receipt_digest: "rcpt:moon-check:cancelled:\{subject}",
+        diagnostics: [
+          "cancelled: \{@debug.to_string(r)}",
+          "cleanup failures: \{@debug.to_string(cfs)}",
+        ],
         duration_ms: 0L,
       }
     Defect(d) =>
@@ -219,14 +265,14 @@ pub fn run_real_moon_check(
         diagnostics: [d.message],
         duration_ms: 0L,
       }
-    FailureWithCleanup(pe, _) =>
+    FailureWithCleanup(pe, cfs) =>
       {
         status: if pe.timed_out { Timeout } else { ToolError },
         subject_candidate: subject,
         closure_digest,
         toolchain_digest: cfg.toolchain_digest,
         receipt_digest: "rcpt:moon-check:err:\{subject}",
-        diagnostics: [pe.message],
+        diagnostics: [pe.message, "cleanup failures: \{@debug.to_string(cfs)}"],
         duration_ms: 0L,
       }
   }
@@ -274,7 +320,20 @@ pub fn run_real_moon_test(
         duration_ms: 0L,
         superseded: false,
       }
-    Interrupted(_) =>
+    Interrupted(TimedOut(ms)) | InterruptedWithCleanup(TimedOut(ms), _) =>
+      {
+        evidence_id: "ev:moon-test:\{spec.subject_candidate}:\{spec.id}:\{spec.closure_digest}",
+        subject_candidate: spec.subject_candidate,
+        closure_digest: spec.closure_digest,
+        obligation_id: spec.id,
+        status: Timeout,
+        verification_method: "moon-test",
+        toolchain_digest: cfg.toolchain_digest,
+        receipt_digest: "rcpt:moon-test:timeout:\{spec.subject_candidate}",
+        duration_ms: ms,
+        superseded: false,
+      }
+    Interrupted(_) | InterruptedWithCleanup(_, _) =>
       {
         evidence_id: "ev:moon-test:\{spec.subject_candidate}:\{spec.id}:\{spec.closure_digest}",
         subject_candidate: spec.subject_candidate,
@@ -1145,7 +1204,22 @@ pub fn run_real_moon_prove(
         superseded: false,
       }
     }
-    Interrupted(_) => {
+    Interrupted(TimedOut(ms)) | InterruptedWithCleanup(TimedOut(ms), _) => {
+      cleanup_prove_target_dir(procs, worktree_path, cfg.command_timeout_ms)
+      {
+        evidence_id: "ev:moon-prove:\{spec.subject_candidate}:\{spec.id}:\{spec.closure_digest}",
+        subject_candidate: spec.subject_candidate,
+        closure_digest: spec.closure_digest,
+        obligation_id: spec.id,
+        status: Timeout,
+        verification_method: "moon-prove",
+        toolchain_digest: cfg.toolchain_digest,
+        receipt_digest: "rcpt:moon-prove:timeout:\{spec.subject_candidate}",
+        duration_ms: ms,
+        superseded: false,
+      }
+    }
+    Interrupted(_) | InterruptedWithCleanup(_, _) => {
       cleanup_prove_target_dir(procs, worktree_path, cfg.command_timeout_ms)
       {
         evidence_id: "ev:moon-prove:\{spec.subject_candidate}:\{spec.id}:\{spec.closure_digest}",
@@ -1325,12 +1399,19 @@ pub fn build_real_git_moon_services(
       }
     },
     remove_worktree: wt => {
+      // Enforce a bounded OS timeout on worktree cleanup (capped at 5s or cfg.command_timeout_ms).
+      let cleanup_cap_ms = if cfg.command_timeout_ms > 0L &&
+        cfg.command_timeout_ms < 5000L {
+        cfg.command_timeout_ms
+      } else {
+        5000L
+      }
       ignore(
         run_git(
           procs,
           cfg.repo_path,
           ["worktree", "unlock", wt.path],
-          cfg.command_timeout_ms,
+          cleanup_cap_ms,
         ),
       )
       match
@@ -1338,7 +1419,7 @@ pub fn build_real_git_moon_services(
           procs,
           cfg.repo_path,
           ["worktree", "remove", "--force", wt.path],
-          cfg.command_timeout_ms,
+          cleanup_cap_ms,
         ) {
         Ok(_) => Ok(())
         Err(e) => Err({ code: "WORKTREE_REMOVE_FAILED", message: e })

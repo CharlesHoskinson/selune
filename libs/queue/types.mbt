@@ -277,6 +277,23 @@ pub(all) enum QueueError {
   InvalidRevertTarget(String)
   StoreFailure(String)
   CleanupFault(String)
+  ValidationFailedWithCleanup(QueueError, Array[@rt.CleanupFailure])
+  CandidateCancelledWithCleanup(
+    String,
+    @rt.CancelReason,
+    Array[@rt.CleanupFailure],
+  )
+}
+
+///|
+/// Transactional snapshot of shared queue head & active queue membership stored in
+/// `@rt.TxRef[QueueHeadState]` so head advances, queue updates, and lease releases
+/// compose atomically under `@rt.run_tx_with_retry`.
+#derive(Eq, Debug)
+pub(all) struct QueueHeadState {
+  head_rev_seq : Int
+  head_rev_id : String
+  queue_ids : Array[String]
 }
 
 ///|
@@ -286,4 +303,57 @@ pub(all) struct InvariantViolation {
   invariant_id : Int
   name : String
   detail : String
+}
+
+///|
+/// Structured diagnostic report for a speculative batch evaluation (`eval_spec_batch`).
+/// Preserves BOTH the primary validation/check failure (FIRST) AND every cleanup
+/// failure observed while releasing the batch worktree (SECOND) — Gap M2.
+#derive(Eq, Debug)
+pub(all) struct BatchEvalReport {
+  prefix_len : Int
+  outcome : SpecOutcome
+  primary_error : QueueError?
+  primary_message : String?
+  cleanup_failures : Array[@rt.CleanupFailure]
+}
+
+///|
+/// Format an operator-facing summary with validation/check failure FIRST and
+/// cleanup failure(s) SECOND (never letting cleanup failures overwrite or hide
+/// the primary validation failure).
+pub fn BatchEvalReport::format_operator_summary(self : BatchEvalReport) -> String {
+  let sb = StringBuilder()
+  sb.write_string(@debug.to_string(self.outcome))
+  match self.primary_message {
+    Some(msg) if !msg.is_empty() => {
+      sb.write_string("; validation_failure=")
+      sb.write_string(msg)
+    }
+    _ =>
+      match self.primary_error {
+        Some(err) => {
+          sb.write_string("; validation_failure=")
+          sb.write_string(@debug.to_string(err))
+        }
+        None => ()
+      }
+  }
+  if !self.cleanup_failures.is_empty() {
+    sb.write_string("; cleanup_failures=[")
+    for i in 0..<self.cleanup_failures.length() {
+      if i > 0 {
+        sb.write_string(" | ")
+      }
+      let cf = self.cleanup_failures[i]
+      sb.write_string(cf.resource)
+      sb.write_string(": ")
+      sb.write_string(cf.message)
+      sb.write_string(" (timed_out=")
+      sb.write_string(cf.timed_out.to_string())
+      sb.write_string(")")
+    }
+    sb.write_string("]")
+  }
+  sb.to_string()
 }

@@ -10,6 +10,8 @@ type DocSection
 
 type IngestReport
 
+type SqliteKgQueryOut
+
 // Type aliases
 
 // Traits

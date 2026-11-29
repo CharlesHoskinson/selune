@@ -260,3 +260,57 @@ test "command builders produce deterministic pinned argv" {
     "ide", "hover", "--loc", "./a.mbt:1:1", "--loc", "./a.mbt:2:3", "--json", "--no-check",
   ])
 }
+
+///|
+test "Gap 77: canonical_toolchain_digest normalizes CRLF and parse_prove_output catches plain-text failure" {
+  let lf = "[moonbit]\ntoolchain = \"1.0.0-rc1\"\n"
+  let crlf = "[moonbit]\r\ntoolchain = \"1.0.0-rc1\"\r\n"
+  assert_eq(
+    @agentic_toolchain.canonical_toolchain_digest(lf),
+    @agentic_toolchain.canonical_toolchain_digest(crlf),
+  )
+  let failed = @agentic_toolchain.parse_prove_output(
+    1,
+    "hoskinson/pkg/proofs\n  Failed: 1 of 2 goals failed\n",
+  )
+  assert_eq(failed.status, Failed)
+}
+
+///|
+test "QG10: parse_toolchain_lock accepts zero-Python toolchain.lock without platform.python" {
+  let lock_toml =
+    #|[moonbit]
+    #|arch = "linux-aarch64"
+    #|core = "1.0.0-rc1+3c0520448"
+    #|moon = "0.1.20261126 (ccd306a 2026-11-26)"
+    #|moonc = "v1.0.0-rc1+3c0520448 (2026-11-26)"
+    #|moonrun = "0.1.20261126 (ccd306a 2026-11-26)"
+    #|toolchain = "1.0.0-rc1+3c0520448"
+    #|x = "0.5.9"
+    #|x_checksum = "410bc5f928d84944c11a2f9be22070d1785fb65e5b80917ba92b2e67c910ce86"
+    #|
+    #|[verification]
+    #|solvers = ["z3 5.3.3", "cvc5 1.4.2"]
+    #|why3 = "1.7.2"
+    #|
+    #|[syntax]
+    #|moonbit_agent_guide = "7fc203dfb9d0926c1b7d36ff02527cfdf4c8e442"
+    #|moonbit_parser = "d7972eacc35bf9fa6eeaa0d0135096b17227270a"
+    #|tree_sitter_cli = "0.26.9"
+    #|tree_sitter_moonbit = "dd8c9ebab659cf5cd039342704e42aca88b2b34a"
+    #|
+    #|[platform]
+    #|bubblewrap = "0.13.1"
+    #|clang = "23.1.3"
+    #|fact_extractor = "0.1.0"
+    #|fact_schema = "moonbit-source-facts/1"
+    #|graphify = "0.9.121"
+    #|node = "26.13.1"
+    #|quint = "0.35.0"
+    #|sqlite3 = "3.54.0"
+    #|
+  let lock = @agentic_toolchain.parse_toolchain_lock(lock_toml)
+  assert_eq(lock.python, "")
+  assert_eq(lock.bubblewrap, "0.13.1")
+  assert_eq(lock.node, "26.13.1")
+}

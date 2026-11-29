@@ -21,6 +21,9 @@
     "impact": ["agentic", "impact", "--repo", "${workspaceRoot}", "--def", "${logicalDefId}", "--depth", "3"],
     "evidence": ["agentic", "evidence", "--repo", "${workspaceRoot}", "--subject", "${logicalDefId}"],
     "exportScip": ["agentic", "export-scip", "--repo", "${workspaceRoot}", "--out", ".agentic/index.scip.json"],
+    "scipQuery": ["agentic", "scip-query", "--index", ".agentic/index.scip.json", "--query", "${query}"],
+    "ogsCheck": ["agentic", "ogs-check", "--file", "schemas/moonbit-agentic.ogs.yaml"],
+    "cypherQuery": ["agentic", "cypher-query", "--file", ".agentic/projection.cypher", "--stats"],
     "exportSarif": ["moon", "run", "--target", "native", "--manifest-path", "plugins/editor-ide-plugin/sarif_mbt/moon.mod", "cmd", "--", "--repo", "${workspaceRoot}", "--out", ".agentic/diagnostics.sarif.json"]
   },
   "provenancePolicy": {

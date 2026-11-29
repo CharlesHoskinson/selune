@@ -222,7 +222,11 @@ pub fn compute_shard_key_digest(key : ShardKey) -> String {
 }
 
 ///|
-fn write_entity_canonical_json(sb : StringBuilder, ent : EntityRecord) -> Unit {
+fn write_entity_canonical_json_impl(
+  sb : StringBuilder,
+  ent : EntityRecord,
+  include_revision : Bool,
+) -> Unit {
   sb.write_string("{\"entity_id\":")
   sb.write_string(json_escape(ent.entity_id))
   sb.write_string(",\"entity_type\":")
@@ -289,19 +293,27 @@ fn write_entity_canonical_json(sb : StringBuilder, ent : EntityRecord) -> Unit {
   }
   sb.write_string("},\"provenance\":")
   sb.write_string(json_escape(ent.provenance.to_wire()))
-  sb.write_string(",\"revision\":")
-  sb.write_string(json_escape(ent.revision))
+  if include_revision {
+    sb.write_string(",\"revision\":")
+    sb.write_string(json_escape(ent.revision))
+  }
   sb.write_char('}')
 }
 
 ///|
-fn write_edge_canonical_json(sb : StringBuilder, edge : EdgeRecord) -> Unit {
+fn write_edge_canonical_json_impl(
+  sb : StringBuilder,
+  edge : EdgeRecord,
+  include_revision : Bool,
+) -> Unit {
   sb.write_string("{\"edge_id\":")
   sb.write_string(json_escape(edge.edge_id))
   sb.write_string(",\"from_id\":")
   sb.write_string(json_escape(edge.from_id))
-  sb.write_string(",\"from_revision\":")
-  sb.write_string(json_escape(edge.from_revision))
+  if include_revision {
+    sb.write_string(",\"from_revision\":")
+    sb.write_string(json_escape(edge.from_revision))
+  }
   sb.write_string(",\"properties\":")
   let ep = edge.extra_props.copy()
   match edge.call_site_file {
@@ -321,19 +333,25 @@ fn write_edge_canonical_json(sb : StringBuilder, edge : EdgeRecord) -> Unit {
   sb.write_string(json_escape(edge.provenance.to_wire()))
   sb.write_string(",\"rel_type\":")
   sb.write_string(json_escape(edge.rel_type.to_wire()))
-  sb.write_string(",\"revision\":")
-  sb.write_string(json_escape(edge.revision))
+  if include_revision {
+    sb.write_string(",\"revision\":")
+    sb.write_string(json_escape(edge.revision))
+  }
   sb.write_string(",\"to_id\":")
   sb.write_string(json_escape(edge.to_id))
-  sb.write_string(",\"to_revision\":")
-  sb.write_string(json_escape(edge.to_revision))
+  if include_revision {
+    sb.write_string(",\"to_revision\":")
+    sb.write_string(json_escape(edge.to_revision))
+  }
   sb.write_char('}')
 }
 
 ///|
-/// Deterministic canonical JSON for a `FactShard` (sorted entities, edges, keys).
-pub fn FactShard::to_canonical_json(self : FactShard) -> String {
-  let ents = self.entities.copy()
+fn write_shard_canonical_json_impl(
+  shard : FactShard,
+  include_revision : Bool,
+) -> String {
+  let ents = shard.entities.copy()
   ents.sort_by(fn(a, b) {
     let cmp = a.entity_id.compare(b.entity_id)
     if cmp != 0 {
@@ -342,7 +360,7 @@ pub fn FactShard::to_canonical_json(self : FactShard) -> String {
       a.provenance.to_wire().compare(b.provenance.to_wire())
     }
   })
-  let edges = self.edges.copy()
+  let edges = shard.edges.copy()
   edges.sort_by(fn(a, b) {
     let cmp = a.edge_id.compare(b.edge_id)
     if cmp != 0 {
@@ -363,22 +381,24 @@ pub fn FactShard::to_canonical_json(self : FactShard) -> String {
     if i > 0 {
       sb.write_char(',')
     }
-    write_edge_canonical_json(sb, edges[i])
+    write_edge_canonical_json_impl(sb, edges[i], include_revision)
   }
   sb.write_string("],\"entities\":[")
   for i = 0; i < ents.length(); i = i + 1 {
     if i > 0 {
       sb.write_char(',')
     }
-    write_entity_canonical_json(sb, ents[i])
+    write_entity_canonical_json_impl(sb, ents[i], include_revision)
   }
   sb.write_string("],\"package\":")
-  sb.write_string(json_escape(self.package_name))
-  sb.write_string(",\"revision\":")
-  sb.write_string(json_escape(self.revision))
+  sb.write_string(json_escape(shard.package_name))
+  if include_revision {
+    sb.write_string(",\"revision\":")
+    sb.write_string(json_escape(shard.revision))
+  }
   sb.write_string(",\"schema\":")
-  sb.write_string(json_escape(self.schema))
-  match self.shard_key {
+  sb.write_string(json_escape(shard.schema))
+  match shard.shard_key {
     Some(sk) => {
       sb.write_string(",\"shard_key\":")
       sb.write_string(sk.to_canonical_json())
@@ -386,19 +406,42 @@ pub fn FactShard::to_canonical_json(self : FactShard) -> String {
     None => ()
   }
   sb.write_string(",\"toolchain_digest\":")
-  sb.write_string(json_escape(self.toolchain_digest))
+  sb.write_string(json_escape(shard.toolchain_digest))
   sb.write_char('}')
   sb.to_string()
 }
 
 ///|
-/// Content-addressed shard digest (`sha256:<hex>`).
-pub fn compute_shard_digest(shard : FactShard) -> String {
-  "sha256:" + sha256_utf8_hex(shard.to_canonical_json())
+/// Deterministic canonical JSON for a `FactShard` (sorted entities, edges, keys).
+pub fn FactShard::to_canonical_json(self : FactShard) -> String {
+  write_shard_canonical_json_impl(self, true)
 }
 
 ///|
-/// Canonical core JSON for manifest digest computation (matches Python `fact_store.py`).
+/// Revision-agnostic canonical JSON for structural sharing across revisions
+/// (omits volatile `revision` / `from_revision` / `to_revision` fields while
+/// preserving all entities, edges, provenance classes, `package`, `shard_key`, and `toolchain_digest`).
+pub fn FactShard::to_revision_agnostic_canonical_json(self : FactShard) -> String {
+  write_shard_canonical_json_impl(self, false)
+}
+
+///|
+/// Content-addressed shard digest (`sha256:<hex>`) keyed by `compute_shard_key_digest`
+/// and the revision-agnostic shard body so identical unchanged packages share one shard across revisions.
+pub fn compute_shard_digest(shard : FactShard) -> String {
+  let body_hex = sha256_utf8_hex(shard.to_revision_agnostic_canonical_json())
+  match shard.shard_key {
+    Some(sk) => {
+      let key_dig = compute_shard_key_digest(sk)
+      "sha256:" +
+      sha256_utf8_hex(key_dig + "|" + shard.package_name + "|" + body_hex)
+    }
+    None => "sha256:" + body_hex
+  }
+}
+
+///|
+/// Canonical core JSON for manifest digest computation.
 pub fn GraphManifest::to_core_canonical_json(self : GraphManifest) -> String {
   let sb = StringBuilder()
   sb.write_string("{\"fact_schema\":")

@@ -1,7 +1,7 @@
 ///|
 /// Native SIM command implementations (`sim lint`, `sim collect`, `sim show`,
 /// `sim list`, `sim status`, `sim index`, `sim new`, `sim attempt`, `sim deploy`,
-/// `sim observe`, `sim observe-due`, `sim merge`, `sim audit`).
+/// `sim observe`, `sim recheck`, `sim observe-due`, `sim merge`, `sim audit`).
 
 ///|
 fn sim_dir(wiki_root : String) -> String {
@@ -109,6 +109,181 @@ fn current_dt_or(override_iso : String?) -> @core.SimDateTime {
 }
 
 ///|
+/// Validate a caller-supplied timestamp against wall-clock `now` (S4):
+/// - Rejects any timestamp strictly in the future (`> now`).
+/// - Allows a past timestamp (`< now`) ONLY when `--backfilled` is explicitly passed.
+/// Returns `(effective_ts, effective_epoch_sec, written_at, is_backfilled)`.
+fn validate_caller_ts(
+  raw_opt : String?,
+  backfilled : Bool,
+  now_override : String?,
+) -> Result[(String, Int64, String, Bool), String] {
+  let now_dt = current_dt_or(now_override)
+  let written_at = now_dt.format()
+  let now_sec = now_dt.to_epoch_seconds()
+  match raw_opt {
+    None => Ok((written_at, now_sec, written_at, backfilled))
+    Some(raw) =>
+      match (@core.norm_ts(raw), @core.parse_iso_epoch_sec(raw)) {
+        (Ok(ts), Some(ts_sec)) => {
+          if ts_sec > now_sec {
+            return Err(
+              "timestamp '" +
+              ts +
+              "' is in the future (now is " +
+              written_at +
+              "): future timestamps are forbidden",
+            )
+          }
+          if ts_sec < now_sec && !backfilled {
+            return Err(
+              "past timestamp '" +
+              ts +
+              "' requires --backfilled (wall-clock now is " +
+              written_at +
+              ")",
+            )
+          }
+          Ok((ts, ts_sec, written_at, backfilled || ts_sec < now_sec))
+        }
+        (Err(msg), _) => Err(msg)
+        _ => Err("bad timestamp '" + raw + "'")
+      }
+  }
+}
+
+///|
+fn git_short_head(repo_root : String) -> String {
+  if !fs_exists(@core.path_join(repo_root, ".git")) {
+    return ""
+  }
+  let (rc, out, _) = run_git(repo_root, ["rev-parse", "--short", "HEAD"])
+  if rc == 0 {
+    @core.trim(out)
+  } else {
+    ""
+  }
+}
+
+///|
+fn sim_src_exists_fs(src_raw : String, repo_root : String) -> Bool {
+  let p = @core.extract_src_path(src_raw)
+  if p.length() == 0 {
+    return false
+  }
+  fs_exists(resolve_repo_path(p, repo_root))
+}
+
+///|
+fn sim_src_mentions_metrics_fs(
+  src_raw : String,
+  metrics : Array[String],
+  repo_root : String,
+) -> Bool {
+  if metrics.length() == 0 {
+    return true
+  }
+  let p = @core.extract_src_path(src_raw)
+  if p.length() == 0 {
+    return false
+  }
+  match fs_read_string_opt(resolve_repo_path(p, repo_root)) {
+    None => false
+    Some(txt) => {
+      for m in metrics {
+        if @core.index_of(txt, m, 0) < 0 {
+          return false
+        }
+      }
+      true
+    }
+  }
+}
+
+///|
+/// Append a live collector measurement block to an append-only observation log file
+/// under `llm-wiki/sim/observations/<YYYY-MM-DD>-collect.log` (or custom `save_path`),
+/// returning the repo-relative path so observations and rechecks cite verifiable output (S10).
+fn append_observation_log(
+  wiki_root : String,
+  repo_root : String,
+  stamp : String,
+  win : CollectWindow,
+  pairs : Array[(String, Int)],
+  custom_path : String?,
+) -> Result[String, String] {
+  let date_part = if stamp.length() >= 10 {
+    @core.slice(stamp, 0, 10)
+  } else {
+    "unknown"
+  }
+  let full_path = match custom_path {
+    Some(p) =>
+      if @core.trim(p).length() > 0 {
+        resolve_repo_path(p, repo_root)
+      } else {
+        @core.path_join(
+          @core.path_join(sim_dir(wiki_root), "observations"),
+          date_part + "-collect.txt",
+        )
+      }
+    None =>
+      @core.path_join(
+        @core.path_join(sim_dir(wiki_root), "observations"),
+        date_part + "-collect.txt",
+      )
+  }
+  let existing = match fs_read_string_opt(full_path) {
+    Some(s) => s
+    None => ""
+  }
+  let rev_s = match win.target_rev {
+    Some(r) => r
+    None => git_short_head(repo_root)
+  }
+  let since_s = match win.since {
+    Some(s) => s
+    None => "none"
+  }
+  let until_s = match win.until {
+    Some(u) => u
+    None => "none"
+  }
+  let lines : Array[String] = [
+    "=== collect " +
+    stamp +
+    " | commit=" +
+    rev_s +
+    " | scope=" +
+    win.scope +
+    " | since=" +
+    since_s +
+    " | until=" +
+    until_s +
+    " | window_commits=" +
+    win.window_commits.to_string() +
+    " ===",
+  ]
+  for pair in pairs {
+    lines.push(pair.0 + "=" + pair.1.to_string())
+  }
+  let block = @core.join_strings(lines, "\n") + "\n"
+  let sep = if existing.length() == 0 {
+    ""
+  } else if existing.has_suffix("\n\n") {
+    ""
+  } else if existing.has_suffix("\n") {
+    "\n"
+  } else {
+    "\n\n"
+  }
+  match fs_write_string(full_path, existing + sep + block) {
+    Ok(_) => Ok(repo_rel(full_path, repo_root))
+    Err(msg) => Err(msg)
+  }
+}
+
+///|
 fn compute_sim_lint(
   wiki_root : String,
   max_days : Int,
@@ -116,14 +291,25 @@ fn compute_sim_lint(
 ) -> @core.SimLintReport {
   let fails : Array[String] = []
   let warns : Array[String] = []
+  let mut backfilled_obs_count = 0
   let d = sim_dir(wiki_root)
   if !fs_is_dir(d) {
-    return { entries_count: 0, failures: fails, warnings: warns }
+    return {
+      entries_count: 0,
+      failures: fails,
+      warnings: warns,
+      backfilled_observations: 0,
+    }
   }
   let repo_root = @core.path_dirname(wiki_root)
+  let has_git = fs_exists(@core.path_join(repo_root, ".git"))
   let es = load_sim_entries(wiki_root)
   let today = current_dt_or(today_override)
   let closed = load_sim_audits(wiki_root)
+  let closed_map : Map[String, String] = Map([])
+  for pair in closed {
+    closed_map[pair.0] = pair.1
+  }
 
   let seen_causes : Map[String, String] = Map([])
   let ids : Map[String, Bool] = Map([])
@@ -142,7 +328,12 @@ fn compute_sim_lint(
       }
       None
     }
-    Some(reg_text) =>
+    Some(reg_text) => {
+      if @core.references_held_out_tests(reg_text) {
+        fails.push(
+          "sim/metrics.json: SIM memory collectors must never reference held_out_tests/ (evolve/held-out split)",
+        )
+      }
       match @core.parse_metrics_registry_json(reg_text) {
         Err(msg) => {
           fails.push(msg)
@@ -168,6 +359,7 @@ fn compute_sim_lint(
           Some(reg)
         }
       }
+    }
   }
 
   let used_null : Map[String, Int] = Map([])
@@ -192,6 +384,11 @@ fn compute_sim_lint(
     if root_cause.length() == 0 {
       fails.push(rel + ": no root_cause")
     }
+    if @core.references_held_out_tests(root_cause) {
+      fails.push(
+        rel + ": SIM memory root_cause must never reference held_out_tests/",
+      )
+    }
     let key = @core.norm_cause(root_cause)
     if key.length() > 0 {
       match seen_causes.get(key) {
@@ -214,17 +411,19 @@ fn compute_sim_lint(
         fails.push(rel + ": alias " + al + " still has its own file: merge it")
       }
     }
+    // S17: Relax 60-line hard cap to advisory warning so append-only history is never truncated.
     if e.nlines > @core.sim_max_lines {
-      fails.push(
+      warns.push(
         rel +
         ": " +
         e.nlines.to_string() +
-        " lines (max " +
+        " lines (advisory >" +
         @core.sim_max_lines.to_string() +
-        "): shorten the notes or split the root cause",
+        "): move follow-up work into new attempts without rewriting append-only history",
       )
     }
     let full_path = @core.path_join(d, e.filename)
+    let mut head_text_opt : String? = None
     match fs_read_string_opt(full_path) {
       Some(text) => {
         let lines = @core.split_lines(text)
@@ -241,16 +440,45 @@ fn compute_sim_lint(
             fails.push(rel + ":" + lno + ": absolute home path (write ~/)")
           }
         }
+        // S2: Enforce Git HEAD append-only history on committed observed:/recheck: lines.
+        if has_git {
+          let git_rel = repo_rel(full_path, repo_root)
+          let (git_rc, head_txt, _) = run_git(repo_root, [
+            "show",
+            "HEAD:" + git_rel,
+          ])
+          if git_rc == 0 && head_txt.length() > 0 {
+            head_text_opt = Some(head_txt)
+            for v in @core.check_sim_history_append_only(head_txt, text, rel) {
+              fails.push(v)
+            }
+          }
+        }
       }
       None => ()
     }
+    for ln in e.notes {
+      if @core.references_held_out_tests(ln) {
+        fails.push(
+          rel + ": SIM memory notes must never reference held_out_tests/",
+        )
+      }
+    }
 
+    // S14: Allow 0..N-1 iff A0 is an explicitly backfilled pre-SIM baseline attempt; else 1..N.
     let mut nums_ok = true
     let num_strs : Array[String] = []
+    let start_num = if e.attempts.length() > 0 &&
+      e.attempts[0].n == 0 &&
+      e.attempts[0].is_backfilled() {
+      0
+    } else {
+      1
+    }
     for idx = 0; idx < e.attempts.length(); idx = idx + 1 {
       let n = e.attempts[idx].n
       num_strs.push(n.to_string())
-      if n != idx + 1 {
+      if n != start_num + idx {
         nums_ok = false
       }
     }
@@ -259,8 +487,10 @@ fn compute_sim_lint(
         rel +
         ": attempt numbers [" +
         @core.join_strings(num_strs, ", ") +
-        "] are not 1.." +
-        e.attempts.length().to_string(),
+        "] are not " +
+        start_num.to_string() +
+        ".." +
+        (start_num + e.attempts.length() - 1).to_string(),
       )
     }
 
@@ -272,13 +502,37 @@ fn compute_sim_lint(
       if preds.length() == 0 {
         fails.push(tag + ": no prediction (write it before you deploy)")
       }
+      let scalar_metrics : Array[String] = []
       for p in preds {
-        match @core.parse_prediction(p) {
+        if @core.references_held_out_tests(p) {
+          fails.push(
+            tag +
+            ": prediction must never reference held_out_tests/ (evolve/held-out split)",
+          )
+        }
+        match @core.parse_prediction_any(p) {
           Err(_) =>
             fails.push(
-              tag + ": prediction '" + p + "' is not 'metric op value'",
+              tag +
+              ": prediction '" +
+              p +
+              "' is neither 'metric op value' nor 'targets: [t1, t2, ...]'",
             )
-          Ok(pr) =>
+          Ok(Targets(ts)) =>
+            for t in ts {
+              if @core.references_held_out_tests(t) {
+                fails.push(
+                  tag +
+                  ": target '" +
+                  t +
+                  "' must never reference held_out_tests/",
+                )
+              }
+            }
+          Ok(Scalar(pr)) => {
+            if !scalar_metrics.contains(pr.metric) {
+              scalar_metrics.push(pr.metric)
+            }
             match reg_opt {
               None =>
                 if !@core.is_sim_known_metric(pr.metric) {
@@ -311,6 +565,18 @@ fn compute_sim_lint(
                     }
                 }
             }
+          }
+        }
+      }
+      // S19: Disallow held_out_tests/ references in any attempt field
+      for pair in x.fields {
+        if @core.references_held_out_tests(pair.1) {
+          fails.push(
+            tag +
+            ": field '" +
+            pair.0 +
+            "' must never reference held_out_tests/ (evolve/held-out split)",
+          )
         }
       }
       for k in ["date", "audit", "lane", "model", "recorded"] {
@@ -333,11 +599,250 @@ fn compute_sim_lint(
       }
       let win = x.get("window")
       if win.length() > 0 {
-        match @core.parse_window_minutes(win) {
+        match @core.parse_window_seconds(win) {
           Err(msg) => fails.push(tag + ": " + msg)
           Ok(_) => ()
         }
       }
+
+      // S12: Fail any attempt whose `recorded` timestamp is later than its OWN audit close time.
+      let rec_raw = x.head_or("recorded", "")
+      let rec_sec_opt = @core.parse_iso_epoch_sec(rec_raw)
+      let own_audit = x.head_or("audit", "")
+      match (closed_map.get(own_audit), rec_sec_opt) {
+        (Some(closed_at), Some(rec_sec)) =>
+          match @core.parse_iso_epoch_sec(closed_at) {
+            Some(closed_sec) =>
+              if rec_sec > closed_sec {
+                let committed_in_head = match head_text_opt {
+                  Some(ht) =>
+                    @core.index_of(ht, "## A" + x.n.to_string() + " | ", 0) >= 0 &&
+                    @core.index_of(ht, "recorded=" + rec_raw, 0) >= 0
+                  None => false
+                }
+                if committed_in_head && x.has_audit_exception(own_audit) {
+                  warns.push(
+                    tag +
+                    ": historical post-close filing (recorded " +
+                    rec_raw +
+                    " > audit " +
+                    own_audit +
+                    " closed " +
+                    closed_at +
+                    ") documented via audit_exception",
+                  )
+                } else {
+                  fails.push(
+                    tag +
+                    ": recorded at " +
+                    rec_raw +
+                    " after its own audit '" +
+                    own_audit +
+                    "' closed at " +
+                    closed_at,
+                  )
+                }
+              }
+            None => ()
+          }
+        _ => ()
+      }
+
+      if !x.is_pending() {
+        let obs_all = x.observations()
+        let accept_src = fn(obs : @core.SimObservation) -> Bool {
+          sim_src_exists_fs(obs.src_raw, repo_root)
+        }
+        let ev_win = x.evaluate_windows_filtered(accept_src)
+        let rc_trace = x.recheck_expected_streaks(accept_src)
+
+        // S4 & S5: Count backfilled observations, reject future timestamps, and
+        // fail whenever any observation precedes the attempt's `recorded` timestamp.
+        for obs in obs_all {
+          if obs.backfilled {
+            backfilled_obs_count = backfilled_obs_count + 1
+          }
+          match obs.epoch_sec {
+            Some(obs_sec) => {
+              if obs_sec > today.to_epoch_seconds() {
+                fails.push(
+                  tag +
+                  ": " +
+                  obs.kind +
+                  " timestamp '" +
+                  obs.at +
+                  "' is in the future (now is " +
+                  today.format() +
+                  ")",
+                )
+              }
+              match rec_sec_opt {
+                Some(r_sec) =>
+                  if obs_sec < r_sec {
+                    fails.push(
+                      tag +
+                      ": " +
+                      obs.kind +
+                      " timestamp '" +
+                      obs.at +
+                      "' precedes attempt recorded timestamp '" +
+                      rec_raw +
+                      "'",
+                    )
+                  }
+                None => ()
+              }
+            }
+            None => ()
+          }
+        }
+
+        // Helper: check if a newer appended recheck exists after index `idx` with existing src
+        // that mentions all scalar metrics.
+        let has_valid_newer_recheck = fn(idx : Int) -> Bool {
+          for j = idx + 1; j < obs_all.length(); j = j + 1 {
+            let later = obs_all[j]
+            if later.kind == "recheck" &&
+              sim_src_exists_fs(later.src_raw, repo_root) &&
+              sim_src_mentions_metrics_fs(later.src_raw, scalar_metrics, repo_root) {
+              return true
+            }
+          }
+          false
+        }
+
+        // S3 (missing src path) & S10 (src file must mention predicted metric(s))
+        for i = 0; i < obs_all.length(); i = i + 1 {
+          let obs = obs_all[i]
+          if obs.verdict == "abandoned" || obs.verdict == "superseded" {
+            continue
+          }
+          let exists_ok = sim_src_exists_fs(obs.src_raw, repo_root)
+          if !exists_ok {
+            if has_valid_newer_recheck(i) && x.has_correction_for(obs.at) {
+              warns.push(
+                tag +
+                ": historical " +
+                obs.kind +
+                " at " +
+                obs.at +
+                " cites missing src '" +
+                obs.src_path +
+                "' (disqualified from valid_streak; superseded by correction and live recheck)",
+              )
+            } else {
+              fails.push(
+                tag +
+                ": " +
+                obs.kind +
+                " at " +
+                obs.at +
+                " cites non-existent src path '" +
+                obs.src_path +
+                "'",
+              )
+            }
+          } else if scalar_metrics.length() > 0 &&
+            !sim_src_mentions_metrics_fs(obs.src_raw, scalar_metrics, repo_root) {
+            if has_valid_newer_recheck(i) && x.has_correction_for(obs.at) {
+              warns.push(
+                tag +
+                ": historical " +
+                obs.kind +
+                " at " +
+                obs.at +
+                " src '" +
+                obs.src_path +
+                "' does not mention metric (superseded by correction and live recheck)",
+              )
+            } else {
+              fails.push(
+                tag +
+                ": " +
+                obs.kind +
+                " at " +
+                obs.at +
+                " src '" +
+                obs.src_path +
+                "' does not mention predicted metric(s): " +
+                @core.join_strings(scalar_metrics, ", "),
+              )
+            }
+          }
+        }
+
+        // S1: Recorded streak exceeding computed windowed streak is a HARD FAIL
+        // (unless an earlier historical recheck is explicitly corrected via `- correction:`
+        // and superseded by a later accurate recheck).
+        for k = 0; k < rc_trace.length(); k = k + 1 {
+          let (obs, expected_st, _acc) = rc_trace[k]
+          match obs.recorded_streak {
+            Some(rec_st) =>
+              if rec_st > expected_st {
+                let mut superseded_ok = false
+                if k + 1 < rc_trace.length() && x.has_correction_for(obs.at) {
+                  let (last_obs, last_exp, last_acc) = rc_trace[rc_trace.length() - 1]
+                  match last_obs.recorded_streak {
+                    Some(lst) =>
+                      if last_acc && lst <= last_exp {
+                        superseded_ok = true
+                      }
+                    None => ()
+                  }
+                }
+                if superseded_ok {
+                  warns.push(
+                    tag +
+                    ": historical recheck at " +
+                    obs.at +
+                    " recorded streak=" +
+                    rec_st.to_string() +
+                    " > computed streak=" +
+                    expected_st.to_string() +
+                    " (preserved append-only; corrected by appended correction and recheck)",
+                  )
+                } else {
+                  fails.push(
+                    tag +
+                    ": recorded recheck streak=" +
+                    rec_st.to_string() +
+                    " exceeds computed windowed streak=" +
+                    expected_st.to_string() +
+                    " (elapsed < " +
+                    ev_win.window_label +
+                    ")",
+                  )
+                }
+              }
+            None => ()
+          }
+        }
+
+        // S18: Fail any open monitoring attempt whose eligible recheck window passed
+        // more than one full window ago without a recheck (`now > last_eligible_window + window_sec`).
+        if state == "deployed" &&
+          is_last &&
+          ev_win.final_verdict == "met" &&
+          !@proofs.sim_can_be_fixed(true, ev_win.valid_streak) {
+          match ev_win.last_counted_ts {
+            Some(base_ts) => {
+              let overdue_deadline = base_ts + 2L * ev_win.window_sec
+              if today.to_epoch_seconds() > overdue_deadline {
+                fails.push(
+                  tag +
+                  ": overdue recheck (eligible window " +
+                  ev_win.next_eligible_at +
+                  " passed more than one full window (" +
+                  ev_win.window_label +
+                  ") ago without a recheck; run `wiki-tool sim observe-due`)",
+                )
+              }
+            }
+            None => ()
+          }
+        }
+      }
+
       if state == "proposed" && !x.is_pending() {
         fails.push(
           tag + ": proposed attempt has an observation (deploy it first)",
@@ -378,9 +883,11 @@ fn compute_sim_lint(
             }
         }
       }
+      // S11: Verify deploy evidence. Latest evidence must be valid (`changed` is now a HARD FAIL
+      // unless superseded by a newer verified or commit-pinned `- evidence: commit:<sha>:<path>` line).
       if state == "deployed" {
-        let ev = x.get("evidence")
-        if ev.length() == 0 {
+        let evs = x.all("evidence")
+        if evs.length() == 0 {
           if x.is_new_format() {
             fails.push(
               tag + ": deployed with no evidence (`wiki-tool sim deploy --evidence`)",
@@ -389,11 +896,28 @@ fn compute_sim_lint(
             legacy_no_ev.push(e.id() + "/A" + x.n.to_string())
           }
         } else {
-          let (st, msg) = verify_evidence_fs(ev, repo_root)
+          let latest_ev = evs[evs.length() - 1]
+          let (st, msg) = verify_evidence_fs(latest_ev, repo_root)
           if st == "missing" {
             fails.push(tag + ": evidence not found: " + msg)
           } else if st == "changed" {
-            warns.push(tag + ": " + msg)
+            fails.push(
+              tag +
+              ": stale deploy evidence: " +
+              msg +
+              " (refresh with `deploy --evidence` or pin `commit:<sha>:<path>`)",
+            )
+          }
+          for ei = 0; ei + 1 < evs.length(); ei = ei + 1 {
+            let (est, emsg) = verify_evidence_fs(evs[ei], repo_root)
+            if est == "changed" {
+              warns.push(
+                tag +
+                ": historical evidence superseded by newer evidence (" +
+                emsg +
+                ")",
+              )
+            }
           }
         }
       }
@@ -500,7 +1024,12 @@ fn compute_sim_lint(
     }
   }
 
-  { entries_count: es.length(), failures: fails, warnings: warns }
+  {
+    entries_count: es.length(),
+    failures: fails,
+    warnings: warns,
+    backfilled_observations: backfilled_obs_count,
+  }
 }
 
 ///|
@@ -522,12 +1051,17 @@ fn run_sim_lint(wiki_root : String, max_days : Int, as_json : Bool) -> Int {
 fn run_sim_collect(
   wiki_root : String,
   metric_opt : String?,
+  since_opt : String?,
+  until_opt : String?,
+  save_opt : String?,
   as_json : Bool,
 ) -> Int {
   let repo_root = @core.path_dirname(wiki_root)
+  let win = resolve_collect_window(repo_root, since_opt, until_opt)
+  let now_stamp = host_now_local()
   match metric_opt {
     Some(name) =>
-      match collect_builtin_metric(repo_root, name) {
+      match collect_builtin_metric_windowed(repo_root, name, win) {
         None => {
           host_eprintln(
             "unknown metric '" +
@@ -538,10 +1072,47 @@ fn run_sim_collect(
           2
         }
         Some(v) => {
+          let saved_to : String? = match save_opt {
+            Some(p) =>
+              match
+                append_observation_log(
+                  wiki_root,
+                  repo_root,
+                  now_stamp,
+                  win,
+                  [(name, v)],
+                  Some(p),
+                ) {
+                Ok(rel) => Some(rel)
+                Err(msg) => {
+                  host_eprintln("sim collect --save: " + msg)
+                  return 1
+                }
+              }
+            None => None
+          }
           if as_json {
             let obj : Map[String, Json] = Map([])
             obj["metric"] = Json::string(name)
             obj["value"] = Json::number(v.to_double())
+            obj["scope"] = Json::string(win.scope)
+            obj["window_commits"] = Json::number(win.window_commits.to_double())
+            match win.since {
+              Some(s) => obj["since"] = Json::string(s)
+              None => obj["since"] = Json::null()
+            }
+            match win.until {
+              Some(u) => obj["until"] = Json::string(u)
+              None => obj["until"] = Json::null()
+            }
+            match win.target_rev {
+              Some(r) => obj["target_rev"] = Json::string(r)
+              None => obj["target_rev"] = Json::null()
+            }
+            match saved_to {
+              Some(p) => obj["saved_to"] = Json::string(p)
+              None => ()
+            }
             println(Json::object(obj).stringify(indent=2))
           } else {
             println(v.to_string())
@@ -550,7 +1121,26 @@ fn run_sim_collect(
         }
       }
     None => {
-      let results = collect_all_builtin_metrics(repo_root)
+      let results = collect_all_builtin_metrics_windowed(repo_root, win)
+      let saved_to : String? = match save_opt {
+        Some(p) =>
+          match
+            append_observation_log(
+              wiki_root,
+              repo_root,
+              now_stamp,
+              win,
+              results,
+              Some(p),
+            ) {
+            Ok(rel) => Some(rel)
+            Err(msg) => {
+              host_eprintln("sim collect --save: " + msg)
+              return 1
+            }
+          }
+        None => None
+      }
       if as_json {
         let m : Map[String, Json] = Map([])
         for pair in results {
@@ -558,11 +1148,59 @@ fn run_sim_collect(
         }
         let root : Map[String, Json] = Map([])
         root["repo"] = Json::string(repo_rel(repo_root, repo_root))
+        root["scope"] = Json::string(win.scope)
+        root["window_commits"] = Json::number(win.window_commits.to_double())
+        match win.since {
+          Some(s) => root["since"] = Json::string(s)
+          None => root["since"] = Json::null()
+        }
+        match win.until {
+          Some(u) => root["until"] = Json::string(u)
+          None => root["until"] = Json::null()
+        }
+        match win.target_rev {
+          Some(r) => root["target_rev"] = Json::string(r)
+          None => root["target_rev"] = Json::null()
+        }
+        match saved_to {
+          Some(p) => root["saved_to"] = Json::string(p)
+          None => ()
+        }
         root["metrics"] = Json::object(m)
         println(Json::object(root).stringify(indent=2))
       } else {
+        if win.since is Some(_) || win.until is Some(_) {
+          let s_str = match win.since {
+            Some(s) => s
+            None => "none"
+          }
+          let u_str = match win.until {
+            Some(u) => u
+            None => "none"
+          }
+          let r_str = match win.target_rev {
+            Some(r) => r
+            None => "none"
+          }
+          println(
+            "# window scope=" +
+            win.scope +
+            " since=" +
+            s_str +
+            " until=" +
+            u_str +
+            " window_commits=" +
+            win.window_commits.to_string() +
+            " target_rev=" +
+            r_str,
+          )
+        }
         for pair in results {
           println(pair.0 + "=" + pair.1.to_string())
+        }
+        match saved_to {
+          Some(p) => println("# saved_to=" + p)
+          None => ()
         }
       }
       0
@@ -587,18 +1225,56 @@ fn sim_entry_to_json(e : @core.SimEntry) -> Json {
     am["model"] = Json::string(a.head_or("model", ""))
     am["recorded"] = Json::string(a.head_or("recorded", ""))
     am["deployed_at"] = Json::string(a.head_or("deployed_at", ""))
+    am["written_at"] = Json::string(a.head_or("written_at", ""))
+    am["commit"] = Json::string(a.head_or("commit", ""))
+    am["backfilled"] = Json::boolean(a.is_backfilled())
+    am["context"] = Json::string(a.head_or("context", ""))
+    am["carried_from"] = Json::string(a.head_or("carried_from", ""))
     am["edit"] = Json::string(a.get("edit"))
     am["why"] = Json::string(a.get("why"))
     am["predict"] = @core.json_str_array(a.all("predict"))
+    let pred_targets = a.predicted_targets()
+    let fixed_t = a.fixed_targets()
+    let missed_t = a.missed_targets()
+    am["targets"] = @core.json_str_array(pred_targets)
+    am["fixed"] = @core.json_str_array(fixed_t)
+    am["missed"] = @core.json_str_array(missed_t)
+    am["passed"] = Json::number(fixed_t.length().to_double())
+    am["total"] = Json::number(pred_targets.length().to_double())
+    am["pass_rate"] = Json::string(
+      if a.get("pass_rate").length() > 0 {
+        a.get("pass_rate")
+      } else if pred_targets.length() > 0 {
+        fixed_t.length().to_string() + "/" + pred_targets.length().to_string()
+      } else {
+        ""
+      },
+    )
+    let ev = a.evaluate_windows()
     am["observed"] = Json::string(a.observed())
-    am["verdict"] = Json::string(a.final_verdict())
-    am["streak"] = Json::number(a.streak().to_double())
-    am["evidence"] = Json::string(a.get("evidence"))
+    am["rechecks"] = @core.json_str_array(a.all("recheck"))
+    am["corrections"] = @core.json_str_array(a.all("correction"))
+    am["audit_exceptions"] = @core.json_str_array(a.all("audit_exception"))
+    am["verdict"] = Json::string(ev.final_verdict)
+    am["streak"] = Json::number(ev.valid_streak.to_double())
+    am["valid_streak"] = Json::number(ev.valid_streak.to_double())
+    am["window"] = Json::string(ev.window_label)
+    am["window_sec"] = Json::number(ev.window_sec.to_double())
+    am["next_eligible_window"] = Json::string(ev.next_eligible_at)
+    am["same_window_rechecks"] = Json::number(
+      ev.same_window_rechecks.to_double(),
+    )
+    let ev_all = a.all("evidence")
+    am["evidence"] = Json::string(
+      if ev_all.length() > 0 { ev_all[ev_all.length() - 1] } else { "" },
+    )
+    am["evidence_all"] = @core.json_str_array(ev_all)
     att_json.push(Json::object(am))
   }
   let obj : Map[String, Json] = Map([])
   obj["id"] = Json::string(e.id())
   obj["status"] = Json::string(e.status())
+  obj["monitoring"] = Json::boolean(e.is_monitoring())
   obj["root_cause"] = Json::string(
     match e.meta.get("root_cause") {
       Some(v) => v
@@ -611,55 +1287,112 @@ fn sim_entry_to_json(e : @core.SimEntry) -> Json {
       None => ""
     },
   )
+  obj["context"] = Json::string(
+    match e.meta.get("context") {
+      Some(v) => v
+      None => ""
+    },
+  )
+  obj["carried_from"] = Json::string(
+    match e.meta.get("carried_from") {
+      Some(v) => v
+      None => ""
+    },
+  )
   obj["aliases"] = @core.json_str_array(e.aliases())
   obj["attempts_count"] = Json::number(e.attempts.length().to_double())
   obj["pending_count"] = Json::number(pend.to_double())
   obj["notes"] = @core.json_str_array(e.notes)
   obj["attempts"] = Json::array(att_json)
+  obj["truncated"] = Json::boolean(false)
+  obj["raw_markdown"] = Json::string(e.render())
   Json::object(obj)
 }
 
 ///|
-fn run_sim_show(wiki_root : String, id_opt : String?, as_json : Bool) -> Int {
-  match id_opt {
-    None => {
-      let idx_p = @core.path_join(wiki_root, "SIM.md")
-      match fs_read_string_opt(idx_p) {
-        Some(text) => {
-          if as_json {
-            let es = load_sim_entries(wiki_root)
-            let arr : Array[Json] = []
-            for e in es {
-              arr.push(sim_entry_to_json(e))
-            }
-            println(Json::array(arr).stringify(indent=2))
-          } else {
-            println(@core.trim_end_newlines(text))
-          }
-          0
-        }
-        None => {
-          host_eprintln("SIM.md not found in " + wiki_root)
-          2
-        }
+fn run_sim_show(
+  wiki_root : String,
+  id_opt : String?,
+  show_all : Bool,
+  as_json : Bool,
+) -> Int {
+  if show_all || id_opt is None {
+    let es = load_sim_entries(wiki_root)
+    if as_json {
+      let arr : Array[Json] = []
+      for e in es {
+        arr.push(sim_entry_to_json(e))
+      }
+      println(Json::array(arr).stringify(indent=2))
+      return 0
+    }
+    let idx_p = @core.path_join(wiki_root, "SIM.md")
+    match fs_read_string_opt(idx_p) {
+      Some(text) => {
+        println(@core.trim_end_newlines(text))
+        0
+      }
+      None => {
+        println(@core.trim_end_newlines(@core.render_sim_index(es)))
+        0
       }
     }
-    Some(id) =>
-      match load_sim_entry_by_id(wiki_root, id) {
-        Err(msg) => {
-          host_eprintln("sim: " + msg)
-          2
-        }
-        Ok(entry) => {
-          if as_json {
-            println(sim_entry_to_json(entry).stringify(indent=2))
-          } else {
-            println(@core.trim_end_newlines(entry.render()))
+  } else {
+    match id_opt {
+      Some(id) =>
+        match load_sim_entry_by_id(wiki_root, id) {
+          Err(msg) => {
+            host_eprintln("sim: " + msg)
+            2
           }
-          0
+          Ok(entry) => {
+            if as_json {
+              println(sim_entry_to_json(entry).stringify(indent=2))
+            } else {
+              println(@core.trim_end_newlines(entry.render()))
+            }
+            0
+          }
         }
-      }
+      None => 0
+    }
   }
+}
+
+///|
+/// Emit the complete, untruncated SIM memory prompt pack ready for proposer/selector
+/// agent system prompts and `libs/cli` context packing (S16 & S17).
+fn run_sim_prompt_pack(wiki_root : String, as_json : Bool) -> Int {
+  let es = load_sim_entries(wiki_root)
+  let rendered = @core.render_sim_index(es)
+  if !as_json {
+    println(@core.trim_end_newlines(rendered))
+    return 0
+  }
+  let open_ids : Array[String] = []
+  let regressed_ids : Array[String] = []
+  let fixed_ids : Array[String] = []
+  let entries_json : Array[Json] = []
+  for e in es {
+    match e.status() {
+      "open" => open_ids.push(e.id())
+      "regressed" => regressed_ids.push(e.id())
+      "fixed" => fixed_ids.push(e.id())
+      _ => ()
+    }
+    entries_json.push(sim_entry_to_json(e))
+  }
+  let obj : Map[String, Json] = Map([])
+  obj["provenance"] = Json::string("sim_memory")
+  obj["truncated"] = Json::boolean(false)
+  obj["entries_count"] = Json::number(es.length().to_double())
+  obj["open_ids"] = @core.json_str_array(open_ids)
+  obj["regressed_ids"] = @core.json_str_array(regressed_ids)
+  obj["fixed_ids"] = @core.json_str_array(fixed_ids)
+  obj["entries"] = Json::array(entries_json)
+  obj["full_markdown"] = Json::string(rendered)
+  println(Json::object(obj).stringify(indent=2))
+  0
 }
 
 ///|
@@ -843,7 +1576,7 @@ fn supersede_attempts(
           at +
           " | superseded | no-value | superseded by A" +
           by.to_string() +
-          " before its window was judged | src wiki-tool",
+          " before its window was judged | src llm-wiki/tools/wiki-tool",
         )
       Err(_) => ()
     }
@@ -858,12 +1591,26 @@ fn run_sim_new(
   root_cause : String,
   note : String?,
   opened : String?,
+  context_opt? : String? = None,
+  carried_from_opt? : String? = None,
 ) -> Int {
   if !@core.is_valid_sim_id(id) {
     host_eprintln(
       "sim: id '" + id + "' must match ^[a-z0-9][a-z0-9-]{1,60}$",
     )
     return 2
+  }
+  if @core.references_held_out_tests(root_cause) {
+    host_eprintln("sim: root_cause must never reference held_out_tests/")
+    return 2
+  }
+  match note {
+    Some(n) =>
+      if @core.references_held_out_tests(n) {
+        host_eprintln("sim: note must never reference held_out_tests/")
+        return 2
+      }
+    None => ()
   }
   let es = load_sim_entries(wiki_root)
   let am = build_alias_map(es)
@@ -905,6 +1652,17 @@ fn run_sim_new(
   meta["root_cause"] = cause
   meta["opened"] = opened_date
   meta["aliases"] = ""
+  match context_opt {
+    Some(c) => if @core.trim(c).length() > 0 { meta["context"] = @core.one_line(c) }
+    None => ()
+  }
+  match carried_from_opt {
+    Some(cf) =>
+      if @core.trim(cf).length() > 0 {
+        meta["carried_from"] = @core.one_line(cf)
+      }
+    None => ()
+  }
   let notes : Array[String] = match note {
     Some(n) => [@core.one_line(n)]
     None => []
@@ -945,6 +1703,10 @@ fn run_sim_attempt(
   supersedes : Array[Int],
   backfilled : Bool,
   recorded_raw : String?,
+  context_opt? : String? = None,
+  carried_from_opt? : String? = None,
+  attempt_num_opt? : Int? = None,
+  now_override? : String? = None,
 ) -> Int {
   let e = match load_sim_entry_by_id(wiki_root, id) {
     Ok(v) => v
@@ -957,8 +1719,17 @@ fn run_sim_attempt(
     host_eprintln("sim: at least one --predict is required")
     return 2
   }
+  if @core.references_held_out_tests(edit_text) ||
+    @core.references_held_out_tests(rationale) {
+    host_eprintln("sim: attempt edit/rationale must never reference held_out_tests/")
+    return 2
+  }
   for p in predicts {
-    match @core.parse_prediction(p) {
+    if @core.references_held_out_tests(p) {
+      host_eprintln("sim: prediction must never reference held_out_tests/")
+      return 2
+    }
+    match @core.parse_prediction_any(p) {
       Err(msg) => {
         host_eprintln("sim: " + msg)
         return 2
@@ -984,24 +1755,48 @@ fn run_sim_attempt(
     }
     Ok(_) => ()
   }
+  // S4: Reject future --recorded and require --backfilled for past timestamps
+  let (recorded, _rec_sec, written_at, is_backfilled) = match
+    validate_caller_ts(recorded_raw, backfilled, now_override) {
+    Ok(v) => v
+    Err(msg) => {
+      host_eprintln("sim: " + msg)
+      return 2
+    }
+  }
   let mut max_n = 0
+  let mut has_a0 = false
   for a in e.attempts {
+    if a.n == 0 {
+      has_a0 = true
+    }
     if a.n > max_n {
       max_n = a.n
     }
   }
-  let next_n = max_n + 1
-  let recorded = match recorded_raw {
-    Some(r) =>
-      match @core.norm_ts(r) {
-        Ok(ts) => ts
-        Err(msg) => {
-          host_eprintln("sim: " + msg)
-          return 2
-        }
+  let next_n = match attempt_num_opt {
+    Some(0) => {
+      if !is_backfilled {
+        host_eprintln("sim: --attempt-num 0 requires --backfilled")
+        return 2
       }
-    None => host_now_local()
+      if has_a0 {
+        host_eprintln("sim: " + e.id() + " already has attempt A0")
+        return 3
+      }
+      0
+    }
+    Some(other) => {
+      host_eprintln(
+        "sim: unsupported --attempt-num " +
+        other.to_string() +
+        " (only 0 is allowed for backfilled pre-SIM baselines)",
+      )
+      return 2
+    }
+    None => max_n + 1
   }
+  let repo_root = @core.path_dirname(wiki_root)
   let extra : Array[(String, String)] = [("window", window)]
   if proposed {
     match evidence_raw {
@@ -1067,12 +1862,15 @@ fn run_sim_attempt(
       Some(ev) => ev
       None => {
         host_eprintln(
-          "sim: a deployed attempt needs --evidence (commit:SHA[@REPO] | unit:NAME | path:PATH | ledger:ID); record a planned edit with --proposed --owner WHO",
+          "sim: a deployed attempt needs --evidence (commit:SHA[:PATH] | unit:NAME | path:PATH | ledger:ID); record a planned edit with --proposed --owner WHO",
         )
         return 2
       }
     }
-    let repo_root = @core.path_dirname(wiki_root)
+    if @core.references_held_out_tests(ev_in) {
+      host_eprintln("sim: evidence must never reference held_out_tests/")
+      return 2
+    }
     let ev = match canonical_evidence_fs(ev_in, repo_root) {
       Ok(v) => v
       Err(msg) => {
@@ -1081,12 +1879,14 @@ fn run_sim_attempt(
       }
     }
     extra.push(("evidence", ev))
-    match supersede_attempts(e, supersedes, next_n, recorded) {
-      Err(msg) => {
-        host_eprintln("sim: " + msg)
-        return 3
+    if next_n > 0 {
+      match supersede_attempts(e, supersedes, next_n, recorded) {
+        Err(msg) => {
+          host_eprintln("sim: " + msg)
+          return 3
+        }
+        Ok(_) => ()
       }
-      Ok(_) => ()
     }
   }
   let head : Map[String, String] = Map([])
@@ -1096,7 +1896,29 @@ fn run_sim_attempt(
   let state_s = if proposed { "proposed" } else { "deployed" }
   head["state"] = state_s
   head["recorded"] = recorded
-  let flags : Array[String] = if backfilled { ["backfilled"] } else { [] }
+  if !proposed {
+    head["deployed_at"] = recorded
+  }
+  head["written_at"] = written_at
+  let pred_commit = git_short_head(repo_root)
+  if pred_commit.length() > 0 {
+    head["commit"] = pred_commit
+  }
+  if is_backfilled {
+    head["backfilled"] = "true"
+  }
+  match context_opt {
+    Some(c) => if @core.trim(c).length() > 0 { head["context"] = @core.one_line(c) }
+    None => ()
+  }
+  match carried_from_opt {
+    Some(cf) =>
+      if @core.trim(cf).length() > 0 {
+        head["carried_from"] = @core.one_line(cf)
+      }
+    None => ()
+  }
+  let flags : Array[String] = []
   let fields : Array[(String, String)] = [
     ("edit", @core.one_line(edit_text)),
     ("why", @core.one_line(rationale)),
@@ -1108,7 +1930,19 @@ fn run_sim_attempt(
   for pair in extra {
     fields.push(pair)
   }
-  e.attempts.push({ n: next_n, head, flags, fields })
+  let new_att : @core.SimAttempt = { n: next_n, head, flags, fields }
+  if next_n == 0 {
+    let reordered : Array[@core.SimAttempt] = [new_att]
+    for a in e.attempts {
+      reordered.push(a)
+    }
+    e.attempts.clear()
+    for a in reordered {
+      e.attempts.push(a)
+    }
+  } else {
+    e.attempts.push(new_att)
+  }
   match save_sim_entry(wiki_root, e) {
     Err(msg) => {
       host_eprintln("sim: " + msg)
@@ -1138,6 +1972,8 @@ fn run_sim_deploy(
   window_opt : String?,
   supersedes : Array[Int],
   at_raw : String?,
+  backfilled? : Bool = false,
+  now_override? : String? = None,
 ) -> Int {
   let e = match load_sim_entry_by_id(wiki_root, id) {
     Ok(v) => v
@@ -1153,11 +1989,17 @@ fn run_sim_deploy(
       return 2
     }
   }
-  if x.head_or("state", "deployed") != "proposed" {
+  let cur_state = x.head_or("state", "deployed")
+  let is_evidence_refresh = cur_state == "deployed"
+  if cur_state != "proposed" && !is_evidence_refresh {
     host_eprintln(
-      "sim: " + e.id() + " A" + n.to_string() + " is already " + x.head_or("state", ""),
+      "sim: " + e.id() + " A" + n.to_string() + " is already " + cur_state,
     )
     return 3
+  }
+  if @core.references_held_out_tests(evidence_raw) {
+    host_eprintln("sim: evidence must never reference held_out_tests/")
+    return 2
   }
   match window_opt {
     Some(w) =>
@@ -1170,6 +2012,14 @@ fn run_sim_deploy(
       }
     None => ()
   }
+  let (at, _at_sec, written_at, is_bf) = match
+    validate_caller_ts(at_raw, backfilled, now_override) {
+    Ok(v) => v
+    Err(msg) => {
+      host_eprintln("sim: " + msg)
+      return 2
+    }
+  }
   let repo_root = @core.path_dirname(wiki_root)
   let ev = match canonical_evidence_fs(evidence_raw, repo_root) {
     Ok(v) => v
@@ -1178,39 +2028,51 @@ fn run_sim_deploy(
       return 3
     }
   }
-  let at = match at_raw {
-    Some(s) =>
-      match @core.norm_ts(s) {
-        Ok(ts) => ts
-        Err(msg) => {
-          host_eprintln("sim: " + msg)
-          return 2
-        }
+  if !is_evidence_refresh {
+    match supersede_attempts(e, supersedes, n, at) {
+      Err(msg) => {
+        host_eprintln("sim: " + msg)
+        return 3
       }
-    None => host_now_local()
-  }
-  match supersede_attempts(e, supersedes, n, at) {
-    Err(msg) => {
-      host_eprintln("sim: " + msg)
-      return 3
+      Ok(_) => ()
     }
-    Ok(_) => ()
+    x.head["state"] = "deployed"
+    x.head["deployed_at"] = at
+    x.head["deploy_written_at"] = written_at
+    if is_bf {
+      x.head["backfilled"] = "true"
+    }
+    let win = match window_opt {
+      Some(w) => w
+      None =>
+        if x.get("window").length() > 0 {
+          x.get("window")
+        } else {
+          @core.sim_default_window
+        }
+    }
+    x.set("window", win)
+    x.set("evidence", ev)
+  } else {
+    // Append refreshed evidence without overwriting historical evidence lines (S11 + S2)
+    x.fields.push(("evidence", ev))
   }
-  x.head["state"] = "deployed"
-  x.head["deployed_at"] = at
-  let win = match window_opt {
-    Some(w) => w
-    None => if x.get("window").length() > 0 { x.get("window") } else { @core.sim_default_window }
-  }
-  x.set("window", win)
-  x.set("evidence", ev)
   match save_sim_entry(wiki_root, e) {
     Err(msg) => {
       host_eprintln("sim: " + msg)
       1
     }
     Ok(_) => {
-      println(e.id() + " A" + n.to_string() + " deployed at " + at + " (evidence " + ev + ")")
+      println(
+        e.id() +
+        " A" +
+        n.to_string() +
+        " deployed at " +
+        at +
+        " (evidence " +
+        ev +
+        ")",
+      )
       0
     }
   }
@@ -1227,6 +2089,11 @@ fn run_sim_observe(
   met_override : String?,
   at_raw : String?,
   force : Bool,
+  backfilled? : Bool = false,
+  allow_uncommitted? : Bool = false,
+  fixed_targets? : Array[String] = [],
+  missed_targets? : Array[String] = [],
+  now_override? : String? = None,
 ) -> Int {
   let e = match load_sim_entry_by_id(wiki_root, id) {
     Ok(v) => v
@@ -1262,12 +2129,96 @@ fn run_sim_observe(
       e.id() +
       " A" +
       n.to_string() +
-      " already has an observation (pass --force to replace it)",
+      " already has an observation (append a recheck instead; do not rewrite history)",
     )
     return 3
   }
+  if @core.references_held_out_tests(observed_text) ||
+    @core.references_held_out_tests(source) {
+    host_eprintln("sim: observation and source must never reference held_out_tests/")
+    return 2
+  }
+  // S4: Validate timestamp against wall-clock `now`
+  let (at, at_sec, written_at, is_bf) = match
+    validate_caller_ts(at_raw, backfilled, now_override) {
+    Ok(v) => v
+    Err(msg) => {
+      host_eprintln("sim: " + msg)
+      return 2
+    }
+  }
+  // S5: Observation cannot precede recorded timestamp
+  match @core.parse_iso_epoch_sec(x.head_or("recorded", "")) {
+    Some(rec_sec) =>
+      if at_sec < rec_sec {
+        host_eprintln(
+          "sim: observation timestamp '" +
+          at +
+          "' precedes attempt recorded timestamp '" +
+          x.head_or("recorded", "") +
+          "'",
+        )
+        return 2
+      }
+    None => ()
+  }
+  // S5: Verify prediction commit exists and attempt prediction was committed in HEAD
+  // unless --backfilled or --allow-uncommitted is explicitly passed.
+  let repo_root = @core.path_dirname(wiki_root)
+  let mut used_uncommitted_bypass = false
+  if !is_bf && !allow_uncommitted {
+    let pred_commit = x.head_or("commit", "")
+    if pred_commit.length() == 0 {
+      host_eprintln(
+        "sim: " +
+        e.id() +
+        " A" +
+        n.to_string() +
+        " has no prediction commit recorded (commit the prediction before observing, or pass --backfilled / --allow-uncommitted)",
+      )
+      return 3
+    }
+    if fs_exists(@core.path_join(repo_root, ".git")) {
+      let (crc, _, _) = run_git(repo_root, [
+        "cat-file",
+        "-e",
+        pred_commit + "^{commit}",
+      ])
+      let git_rel = repo_rel(
+        @core.path_join(sim_dir(wiki_root), e.filename),
+        repo_root,
+      )
+      let (hrc, head_txt, _) = run_git(repo_root, ["show", "HEAD:" + git_rel])
+      let pred_in_head = hrc == 0 &&
+        @core.index_of(head_txt, "## A" + n.to_string() + " | ", 0) >= 0 &&
+        @core.index_of(head_txt, "- predict:", 0) >= 0
+      if crc != 0 || !pred_in_head {
+        host_eprintln(
+          "sim: " +
+          e.id() +
+          " A" +
+          n.to_string() +
+          " prediction is not committed in git HEAD (commit prediction first, or pass --backfilled / --allow-uncommitted)",
+        )
+        return 3
+      }
+    }
+  } else if allow_uncommitted {
+    used_uncommitted_bypass = true
+  }
+
+  let all_vals : Array[String] = []
+  for v in metric_values {
+    all_vals.push(v)
+  }
+  if fixed_targets.length() > 0 {
+    all_vals.push("fixed=" + @core.join_strings(fixed_targets, ","))
+  }
+  if missed_targets.length() > 0 {
+    all_vals.push("missed=" + @core.join_strings(missed_targets, ","))
+  }
   let (judged_verdict, shown) = match
-    @core.judge_predictions(x.all("predict"), metric_values) {
+    @core.judge_predictions(x.all("predict"), all_vals) {
     Ok(v) => v
     Err(msg) => {
       host_eprintln("sim: " + msg)
@@ -1284,31 +2235,43 @@ fn run_sim_observe(
     }
     None => judged_verdict
   }
-  let at = match at_raw {
-    Some(s) =>
-      match @core.norm_ts(s) {
-        Ok(ts) => ts
-        Err(msg) => {
-          host_eprintln("sim: " + msg)
-          return 2
-        }
-      }
-    None => host_now_local()
-  }
-  let repo_root = @core.path_dirname(wiki_root)
   let src = repo_rel(source, repo_root)
   let shown_s = if shown.length() > 0 {
     @core.join_strings(shown, " ")
   } else {
     "no-value"
   }
-  x.set(
-    "observed",
-    @core.join_strings(
-      [at, verdict, shown_s, @core.one_line(observed_text), "src " + src],
-      " | ",
-    ),
-  )
+  let cols : Array[String] = [
+    at,
+    verdict,
+    shown_s,
+    @core.one_line(observed_text),
+    "written_at=" + written_at,
+  ]
+  if is_bf {
+    cols.push("backfilled=true")
+  }
+  if used_uncommitted_bypass {
+    cols.push("uncommitted_prediction=true")
+  }
+  cols.push("src " + src)
+  x.set("observed", @core.join_strings(cols, " | "))
+
+  // S15: Store explicit fixed/missed/pass_rate fields when target-list predictions are present
+  let pred_targets = x.predicted_targets()
+  if pred_targets.length() > 0 {
+    match @core.judge_target_predictions(pred_targets, all_vals) {
+      Ok((_, outcome, _)) => {
+        x.set("fixed", "[" + @core.join_strings(outcome.fixed, ", ") + "]")
+        x.set("missed", "[" + @core.join_strings(outcome.missed, ", ") + "]")
+        x.set(
+          "pass_rate",
+          outcome.passed.to_string() + "/" + outcome.total.to_string(),
+        )
+      }
+      Err(_) => ()
+    }
+  }
   match save_sim_entry(wiki_root, e) {
     Err(msg) => {
       host_eprintln("sim: " + msg)
@@ -1339,13 +2302,10 @@ fn run_collector_for_metric(
   until : String,
   repo_root : String,
 ) -> (String, String) {
-  // Prefer pure MoonBit in-process collection when collector invokes wiki-tool for a builtin metric.
-  if argv.length() > 0 &&
-    (
-      @core.index_of(argv[0], "wiki-tool", 0) >= 0 ||
-      @core.index_of(argv[0], "selune_metrics", 0) >= 0
-    ) {
-    match collect_builtin_metric(repo_root, metric) {
+  // Prefer pure MoonBit in-process window-scoped collection when collector invokes wiki-tool for a builtin metric.
+  if argv.length() > 0 && @core.index_of(argv[0], "wiki-tool", 0) >= 0 {
+    let win = resolve_collect_window(repo_root, Some(since), Some(until))
+    match collect_builtin_metric_windowed(repo_root, metric, win) {
       Some(v) => return ("ok", v.to_string())
       None => ()
     }
@@ -1413,11 +2373,21 @@ fn measure_attempt_collectors(
   repo_root : String,
 ) -> (String, Array[String], String, String) {
   let preds = x.all("predict")
+  let scalar_metrics : Array[String] = []
   for p in preds {
-    let metric = match @core.parse_prediction(p) {
-      Ok(pr) => pr.metric
+    match @core.parse_prediction_any(p) {
+      Ok(Scalar(pr)) => scalar_metrics.push(pr.metric)
+      Ok(Targets(_)) =>
+        return (
+          "nocollector",
+          [],
+          "target-list prediction requires explicit per-target `sim observe --fixed/--missed`",
+          "",
+        )
       Err(msg) => return ("error", [], msg, "")
     }
+  }
+  for metric in scalar_metrics {
     match reg.get(metric) {
       None => return ("nocollector", [], metric + ": not in sim/metrics.json", "")
       Some(spec) => {
@@ -1438,11 +2408,7 @@ fn measure_attempt_collectors(
   let vals : Array[String] = []
   let srcs : Array[String] = []
   let seen_src : Map[String, Bool] = Map([])
-  for p in preds {
-    let metric = match @core.parse_prediction(p) {
-      Ok(pr) => pr.metric
-      Err(_) => ""
-    }
+  for metric in scalar_metrics {
     match reg.get(metric) {
       Some(spec) =>
         match spec.collector {
@@ -1557,7 +2523,7 @@ fn run_sim_observe_due(
                 due.format() +
                 ", owner " +
                 owner_s +
-                ") | src wiki-tool sim observe-due",
+                ") | src llm-wiki/tools/wiki-tool sim observe-due",
               )
               report.push(
                 "  abandoned " + tag + " (due " + due.format() + ", owner " + owner_s + ")",
@@ -1583,40 +2549,41 @@ fn run_sim_observe_due(
       if state != "deployed" {
         continue
       }
+      let ev_win = x.evaluate_windows()
+      let win_sec = ev_win.window_sec
+      let win_i32 = @core.clamp_window_sec_i32(win_sec)
       let is_recheck = !x.is_pending() &&
         x.n == latest_judged_n &&
-        x.final_verdict() == "met"
-      let start_dt = if x.is_pending() {
+        ev_win.final_verdict == "met"
+      let (start_dt, base_ts_sec) = if x.is_pending() {
         c_deployed = c_deployed + 1
-        match @core.parse_iso_dt(x.start_ts()) {
-          Some(dt) => dt
-          None => {
+        match (@core.parse_iso_dt(x.start_ts()), @core.parse_iso_epoch_sec(x.start_ts())) {
+          (Some(dt), Some(sec)) => (dt, sec)
+          _ => {
             c_error = c_error + 1
             report.push("  error " + tag + ": bad start time '" + x.start_ts() + "'")
             continue
           }
         }
       } else if is_recheck {
-        match @core.parse_iso_dt(x.last_window_end()) {
-          Some(dt) => dt
-          None => continue
+        let base_str = x.last_window_end()
+        match (@core.parse_iso_dt(base_str), ev_win.last_counted_ts) {
+          (Some(dt), Some(sec)) => (dt, sec)
+          (Some(dt), None) => (dt, dt.to_epoch_seconds())
+          _ => continue
         }
       } else {
         continue
       }
-      let win_mins = match
-        @core.parse_window_minutes(
-          if x.get("window").length() > 0 {
-            x.get("window")
-          } else {
-            @core.sim_default_window
-          },
-        ) {
-        Ok(m) => m
-        Err(_) => 1440L
-      }
-      let end_dt = start_dt.add_minutes(win_mins)
-      if end_dt.to_epoch_minutes() > now.to_epoch_minutes() {
+      let win_mins = win_sec / 60L
+      let end_dt = @core.SimDateTime::from_epoch_seconds(base_ts_sec + win_sec)
+      let elapsed_sec = now.to_epoch_seconds() - base_ts_sec
+      let elapsed_i32 = @core.clamp_elapsed_against_window(
+        elapsed_sec,
+        win_sec,
+        win_i32,
+      )
+      if !@proofs.sim_window_elapsed(elapsed_i32, win_i32) {
         if x.is_pending() {
           c_waiting = c_waiting + 1
         }
@@ -1668,6 +2635,32 @@ fn run_sim_observe_due(
         }
       }
       let shown_s = @core.join_strings(shown, " ")
+      let logged_src = if !dry_run {
+        let log_pairs : Array[(String, Int)] = []
+        for mv in vals {
+          let (mk, has_eq, mv_s) = @core.partition(mv, "=")
+          if has_eq {
+            match @core.parse_int_opt(mv_s) {
+              Some(iv) => log_pairs.push((mk, iv))
+              None => ()
+            }
+          }
+        }
+        let win_meta = resolve_collect_window(
+          repo_root,
+          Some(start_dt.format()),
+          Some(end_dt.format()),
+        )
+        match
+          append_observation_log(
+            wiki_root, repo_root, stamp, win_meta, log_pairs, None,
+          ) {
+          Ok(rel_log) => rel_log
+          Err(_) => src
+        }
+      } else {
+        src
+      }
       if x.is_pending() {
         match verdict {
           "met" => c_met = c_met + 1
@@ -1677,16 +2670,33 @@ fn run_sim_observe_due(
         x.set(
           "observed",
           @core.join_strings(
-            [stamp, verdict, shown_s, "auto observe-due " + span, "src " + src],
+            [
+              stamp,
+              verdict,
+              shown_s,
+              "auto observe-due " + span,
+              "written_at=" + stamp,
+              "src " + logged_src,
+            ],
             " | ",
           ),
         )
       } else {
         c_rechecked = c_rechecked + 1
-        let prev_st = if x.streak() < 0 { 0 } else { x.streak() }
-        let next_st = @proofs.sim_next_streak(prev_st, verdict == "met")
-        x.set(
-          "recheck",
+        let prev_st = if ev_win.valid_streak < 0 {
+          0
+        } else if ev_win.valid_streak >= 999999 {
+          999999
+        } else {
+          ev_win.valid_streak
+        }
+        let next_st = @proofs.sim_next_streak_windowed(
+          prev_st,
+          verdict == "met",
+          elapsed_i32,
+          win_i32,
+        )
+        x.insert_recheck(
           @core.join_strings(
             [
               stamp,
@@ -1694,7 +2704,8 @@ fn run_sim_observe_due(
               shown_s,
               span,
               "streak=" + next_st.to_string(),
-              "src " + src,
+              "written_at=" + stamp,
+              "src " + logged_src,
             ],
             " | ",
           ),
@@ -1752,6 +2763,246 @@ fn run_sim_observe_due(
   if !dry_run && (any_saved || c_abandoned > 0) {
     ignore(run_sim_index(wiki_root))
   }
+  0
+}
+
+///|
+/// Explicitly recheck a deployed, observed attempt using its registered pure-MoonBit collectors
+/// while enforcing wall-clock timestamp validation (S4), append-only observation logging (S10),
+/// and the proved observation-window rule (`elapsed_sec >= window_sec`).
+fn run_sim_recheck(
+  wiki_root : String,
+  id : String,
+  n_opt : Int?,
+  at_raw : String?,
+  dry_run : Bool,
+  backfilled? : Bool = false,
+  now_override? : String? = None,
+) -> Int {
+  // S4: Validate caller-supplied `--at` against wall-clock BEFORE running any collector or dry-run.
+  let (at_stamp, at_sec, written_at, is_bf) = match
+    validate_caller_ts(at_raw, backfilled, now_override) {
+    Ok(v) => v
+    Err(msg) => {
+      host_eprintln("sim: " + msg)
+      return 2
+    }
+  }
+  let e = match load_sim_entry_by_id(wiki_root, id) {
+    Ok(v) => v
+    Err(msg) => {
+      host_eprintln("sim: " + msg)
+      return 2
+    }
+  }
+  let target_n = match n_opt {
+    Some(n) => n
+    None => {
+      let mut latest = -1
+      for a in e.attempts {
+        if a.head_or("state", "deployed") == "deployed" && !a.is_pending() {
+          latest = a.n
+        }
+      }
+      if latest < 0 {
+        host_eprintln("sim: " + e.id() + " has no observed deployed attempt to recheck")
+        return 3
+      }
+      latest
+    }
+  }
+  let x = match get_attempt_mut(e, target_n) {
+    Ok(v) => v
+    Err(msg) => {
+      host_eprintln("sim: " + msg)
+      return 2
+    }
+  }
+  if x.is_pending() {
+    host_eprintln(
+      "sim: " +
+      e.id() +
+      " A" +
+      target_n.to_string() +
+      " has no initial observation yet (run `wiki-tool sim observe` first)",
+    )
+    return 3
+  }
+  match @core.parse_iso_epoch_sec(x.head_or("recorded", "")) {
+    Some(rec_sec) =>
+      if at_sec < rec_sec {
+        host_eprintln(
+          "sim: recheck timestamp '" +
+          at_stamp +
+          "' precedes attempt recorded timestamp '" +
+          x.head_or("recorded", "") +
+          "'",
+        )
+        return 2
+      }
+    None => ()
+  }
+  let repo_root = @core.path_dirname(wiki_root)
+  let reg_path = @core.path_join(sim_dir(wiki_root), "metrics.json")
+  let reg : Map[String, @core.MetricSpec] = match fs_read_string_opt(reg_path) {
+    Some(txt) =>
+      match @core.parse_metrics_registry_json(txt) {
+        Ok(m) => m
+        Err(msg) => {
+          host_eprintln("sim: " + msg)
+          return 2
+        }
+      }
+    None => Map([])
+  }
+  let accept_src = fn(obs : @core.SimObservation) -> Bool {
+    sim_src_exists_fs(obs.src_raw, repo_root)
+  }
+  let ev_win = x.evaluate_windows_filtered(accept_src)
+  let win_sec = ev_win.window_sec
+  let win_i32 = @core.clamp_window_sec_i32(win_sec)
+  let base_at = if ev_win.last_counted_at.length() > 0 {
+    ev_win.last_counted_at
+  } else {
+    x.last_window_end()
+  }
+  let start_dt = match @core.parse_iso_dt(base_at) {
+    Some(dt) => dt
+    None => @core.SimDateTime::from_epoch_seconds(at_sec - win_sec)
+  }
+  let end_dt = @core.SimDateTime::from_epoch_seconds(at_sec)
+  let (kind, vals, detail, src) = measure_attempt_collectors(
+    x, reg, start_dt, end_dt, repo_root,
+  )
+  if kind != "ok" {
+    host_eprintln("sim recheck: " + kind + ": " + detail)
+    return 3
+  }
+  let (verdict, shown) = match @core.judge_predictions(x.all("predict"), vals) {
+    Ok(v) => v
+    Err(msg) => {
+      host_eprintln("sim recheck: " + msg)
+      return 2
+    }
+  }
+  let prev_st = if ev_win.valid_streak < 0 {
+    0
+  } else if ev_win.valid_streak >= 999999 {
+    999999
+  } else {
+    ev_win.valid_streak
+  }
+  let elapsed_i32 = if prev_st == 0 {
+    win_i32
+  } else {
+    match ev_win.last_counted_ts {
+      Some(prev_ts) =>
+        @core.clamp_elapsed_against_window(at_sec - prev_ts, win_sec, win_i32)
+      None => 0
+    }
+  }
+  let next_st = @proofs.sim_next_streak_windowed(
+    prev_st,
+    verdict == "met",
+    elapsed_i32,
+    win_i32,
+  )
+  let in_same_window = verdict == "met" &&
+    prev_st > 0 &&
+    !@proofs.sim_window_elapsed(elapsed_i32, win_i32)
+  let span = if in_same_window {
+    "window " +
+    base_at +
+    ".." +
+    at_stamp +
+    " (same-window <" +
+    ev_win.window_label +
+    ")"
+  } else {
+    "window " + base_at + ".." + at_stamp
+  }
+  let shown_s = @core.join_strings(shown, " ")
+  let logged_src = if !dry_run {
+    let log_pairs : Array[(String, Int)] = []
+    for mv in vals {
+      let (mk, has_eq, mv_s) = @core.partition(mv, "=")
+      if has_eq {
+        match @core.parse_int_opt(mv_s) {
+          Some(iv) => log_pairs.push((mk, iv))
+          None => ()
+        }
+      }
+    }
+    let win_meta = resolve_collect_window(
+      repo_root,
+      Some(start_dt.format()),
+      Some(end_dt.format()),
+    )
+    match
+      append_observation_log(
+        wiki_root, repo_root, written_at, win_meta, log_pairs, None,
+      ) {
+      Ok(rel_log) => rel_log
+      Err(_) => src
+    }
+  } else {
+    src
+  }
+  let rc_cols : Array[String] = [
+    at_stamp,
+    verdict,
+    shown_s,
+    span,
+    "streak=" + next_st.to_string(),
+    "written_at=" + written_at,
+  ]
+  if is_bf {
+    rc_cols.push("backfilled=true")
+  }
+  rc_cols.push("src " + logged_src)
+  let recheck_line = @core.join_strings(rc_cols, " | ")
+  x.insert_recheck(recheck_line)
+  let new_status = e.status()
+  let dry_txt = if dry_run { " (dry run)" } else { "" }
+  let note_txt = if in_same_window {
+    " [same-window <" +
+    ev_win.window_label +
+    ": streak unchanged; next eligible window >= +" +
+    ev_win.window_label +
+    (if ev_win.next_eligible_at.length() > 0 {
+      " at " + ev_win.next_eligible_at
+    } else {
+      ""
+    }) +
+    "]"
+  } else {
+    ""
+  }
+  if !dry_run {
+    match save_sim_entry(wiki_root, e) {
+      Err(msg) => {
+        host_eprintln("sim: " + msg)
+        return 1
+      }
+      Ok(_) => ignore(run_sim_index(wiki_root))
+    }
+  }
+  println(
+    e.id() +
+    " A" +
+    target_n.to_string() +
+    " recheck" +
+    dry_txt +
+    ": " +
+    verdict +
+    " (" +
+    shown_s +
+    "), streak=" +
+    next_st.to_string() +
+    ", status=" +
+    new_status +
+    note_txt,
+  )
   0
 }
 

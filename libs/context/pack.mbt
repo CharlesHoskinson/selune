@@ -524,9 +524,32 @@ pub fn compute_manifest_digest(manifest : GraphManifest) -> String {
 }
 
 ///|
+/// Computes a keyed HMAC-SHA256 authentication tag (`hmac-sha256:<hex>`) for an
+/// expansion store entry bound to `(pack_id, handle, file_path, payload_json)`.
+/// When an HMAC key held outside the untrusted agent is supplied to both
+/// `build_context_pack` and `expand_pack`, attackers who can write to the store
+/// cannot forge valid expansion entries.
+pub fn compute_expansion_handle_mac(
+  hmac_key : String,
+  pack_id : String,
+  handle : String,
+  file_path : String,
+  payload_json : String,
+) -> String {
+  "hmac-sha256:" +
+  hmac_sha256_utf8_hex(
+    hmac_key,
+    pack_id + "|" + handle + "|" + file_path + "|" + payload_json,
+  )
+}
+
+///|
 /// Builds a deterministic, strictly budgeted, schema-validated moonbit-context-pack/1
-/// with unified held-out exclusion, secret redaction, prompt-injection quarantine,
-/// and pack-bound expansion store entries.
+/// with unified held-out exclusion, secret redaction, consistent untrusted-text fencing
+/// across all source/doc blocks, prompt-injection quarantine, and pack-bound expansion
+/// store entries (keyed with HMAC-SHA256 when `hmac_key` is provided, or content-digested
+/// with unkeyed SHA-256 otherwise).
+/// Returns `Err` whenever the minimum required security envelope exceeds `limits.token_budget`.
 pub fn build_context_pack(
   revision : String,
   toolchain_digest : String,
@@ -535,7 +558,14 @@ pub fn build_context_pack(
   limits? : PackLimits = { max_depth: 3, max_entities: 80, token_budget: 16000, estimated_tokens: 0 },
   knowledge_entries? : Array[KnowledgeFact] = [],
   knowledge_degraded? : Bool = false,
-) -> (ContextPack, Map[String, ExpansionStoreEntry]) {
+  hmac_key? : String,
+) -> Result[(ContextPack, Map[String, ExpansionStoreEntry]), String] {
+  if limits.token_budget <= 0 {
+    return Err(
+      "token_budget_exceeded: token_budget must be positive, got " +
+      limits.token_budget.to_string(),
+    )
+  }
   let defs_by_id : Map[String, DefFact] = Map([])
   for d in facts.definitions {
     defs_by_id.set(d.logical_id, d)
@@ -695,8 +725,13 @@ pub fn build_context_pack(
       }
       return (None, Some(qk))
     }
-    let red = scan_secrets(raw_body, def_id + "#body").redacted_text
-    (Some(red), None)
+    // Always fence source bodies as untrusted data even when no injection regex matched (Gap 52).
+    let (src_ch, _, _) = wrap_untrusted_channel(
+      raw_body,
+      "source_body",
+      def_id + "#body",
+    )
+    (Some(src_ch.delimited_payload), None)
   }
 
   let sanitize_def = fn(
@@ -714,8 +749,12 @@ pub fn build_context_pack(
       return (None, [])
     }
     let extra_k : Array[PackKnowledgeEntry] = []
-    let sig_s = scan_secrets(d.signature, d.logical_id)
-    for f in sig_s.findings {
+    let (sig_ch, sig_sf, sig_inj) = wrap_untrusted_channel(
+      d.signature,
+      "source_signature",
+      d.logical_id + "#sig",
+    )
+    for f in sig_sf {
       push_flag_unique({
         source: f.source,
         category: "secret_redacted",
@@ -724,7 +763,6 @@ pub fn build_context_pack(
         snippet_digest: f.snippet_digest,
       })
     }
-    let sig_inj = scan_prompt_injections(sig_s.redacted_text, d.logical_id + "#sig")
     for f in sig_inj {
       push_flag_unique({
         source: f.source,
@@ -737,7 +775,8 @@ pub fn build_context_pack(
     let safe_sig = if !sig_inj.is_empty() {
       "<QUARANTINED_SIGNATURE>"
     } else {
-      sig_s.redacted_text
+      // Always fence untrusted source signatures consistently (Gap 52).
+      sig_ch.delimited_payload
     }
     if emit_doc && !d.doc_comment.is_empty() {
       let (ch, sf, inf) = wrap_untrusted_channel(
@@ -810,8 +849,13 @@ pub fn build_context_pack(
       })
       continue
     }
-    let sec = scan_secrets(iface.mbti, "mbti:" + iface.package_name)
-    for f in sec.findings {
+    // Always fence package interface text consistently as untrusted data (Gap 52).
+    let (iface_ch, iface_sf, iface_inj) = wrap_untrusted_channel(
+      iface.mbti,
+      "package_interface",
+      "mbti:" + iface.package_name,
+    )
+    for f in iface_sf {
       push_flag_unique({
         source: f.source,
         category: "secret_redacted",
@@ -820,8 +864,7 @@ pub fn build_context_pack(
         snippet_digest: f.snippet_digest,
       })
     }
-    let inj = scan_prompt_injections(sec.redacted_text, "mbti:" + iface.package_name)
-    for f in inj {
+    for f in iface_inj {
       push_flag_unique({
         source: f.source,
         category: "prompt_injection",
@@ -830,16 +873,7 @@ pub fn build_context_pack(
         snippet_digest: f.snippet_digest,
       })
     }
-    let content = if !inj.is_empty() {
-      let (ch, _, _) = wrap_untrusted_channel(
-        sec.redacted_text,
-        "package_interface",
-        "mbti:" + iface.package_name,
-      )
-      ch.delimited_payload
-    } else {
-      "// provenance=compiler_resolved package=" + iface.package_name + "\n" + sec.redacted_text
-    }
+    let content = iface_ch.delimited_payload
     let sp_entry : SharedPrefixEntry = {
       kind: "package_interface",
       digest: "if:sha256:" + sha256_utf8_hex(content),
@@ -1311,7 +1345,11 @@ pub fn build_context_pack(
         source_hash: sh,
         path: ke.doc_path,
         linked_definition: ke.target_def,
-        provenance: "llm_inferred",
+        provenance: if ke.provenance.is_empty() {
+          "parser_extracted"
+        } else {
+          ke.provenance
+        },
         untrusted: true,
         content: ch.delimited_payload,
       })
@@ -1394,7 +1432,14 @@ pub fn build_context_pack(
       if drop_idx >= 0 {
         let _ = excluded.remove(drop_idx)
       } else {
-        break
+        // Hard budget enforcement (Gap 53): NEVER exit over token_budget.
+        return Err(
+          "token_budget_exceeded: minimum required pack (" +
+          measure_current_tokens().to_string() +
+          " tokens) exceeds token_budget (" +
+          limits.token_budget.to_string() +
+          ")",
+        )
       }
     }
   }
@@ -1436,16 +1481,30 @@ pub fn build_context_pack(
     let (pid2, f2) = make_full(est2)
     (pid2, f2, est2)
   }
+  if final_est > limits.token_budget {
+    return Err(
+      "token_budget_exceeded: serialized pack (" +
+      final_est.to_string() +
+      " tokens) exceeds token_budget (" +
+      limits.token_budget.to_string() +
+      ")",
+    )
+  }
   let final_limits : PackLimits = { ..limits, estimated_tokens: final_est }
 
   let bound_store : Map[String, ExpansionStoreEntry] = Map([])
   for hid, tuple in pending_store {
-    let (fpath, pdig, pjson) = tuple
+    let (fpath, content_dig, pjson) = tuple
+    let entry_dig = match hmac_key {
+      Some(secret) =>
+        compute_expansion_handle_mac(secret, pack_id, hid, fpath, pjson)
+      None => content_dig
+    }
     bound_store.set(hid, {
       pack_id,
       handle: hid,
       file_path: fpath,
-      payload_digest: pdig,
+      payload_digest: entry_dig,
       payload_json: pjson,
     })
   }
@@ -1470,16 +1529,19 @@ pub fn build_context_pack(
     limits: final_limits,
     canonical_json: full_json,
   }
-  (pack, bound_store)
+  Ok((pack, bound_store))
 }
 
 ///|
-/// Expands pack-scoped handles, enforcing pack_id, payload_digest, held-out, redaction, and total budget.
+/// Expands pack-scoped handles, enforcing pack_id, payload authentication
+/// (keyed HMAC-SHA256 when `hmac_key` is supplied, or unkeyed SHA-256 content
+/// digest otherwise), held-out isolation, secret redaction, and total budget.
 pub fn expand_pack(
   pack : ContextPack,
   store : Map[String, ExpansionStoreEntry],
   handles : Array[String],
   token_budget? : Int = 8000,
+  hmac_key? : String,
 ) -> ExpansionResult {
   let declared : Array[String] = []
   for h in pack.expansion_handles {
@@ -1511,10 +1573,33 @@ pub fn expand_pack(
           rejected.push(h + ":held_out_isolation")
           continue
         }
-        let expected_dig = "sha256:" + sha256_utf8_hex(entry.payload_json)
-        if entry.payload_digest != expected_dig {
-          rejected.push(h + ":payload_digest_mismatch")
-          continue
+        let expected_dig = match hmac_key {
+          Some(secret) => {
+            let mac = compute_expansion_handle_mac(
+              secret,
+              pack.pack_id,
+              h,
+              entry.file_path,
+              entry.payload_json,
+            )
+            if entry.payload_digest != mac {
+              rejected.push(h + ":hmac_authentication_failed")
+              continue
+            }
+            mac
+          }
+          None => {
+            if entry.payload_digest.has_prefix("hmac-sha256:") {
+              rejected.push(h + ":hmac_key_required")
+              continue
+            }
+            let content_dig = "sha256:" + sha256_utf8_hex(entry.payload_json)
+            if entry.payload_digest != content_dig {
+              rejected.push(h + ":payload_digest_mismatch")
+              continue
+            }
+            content_dig
+          }
         }
         let safe_payload = scan_secrets(entry.payload_json, "expand:" + h).redacted_text
         let cost = estimate_json_tokens(safe_payload) + 20

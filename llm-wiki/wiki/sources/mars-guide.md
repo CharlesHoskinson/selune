@@ -6,7 +6,7 @@ source_file: docs/MARS.md
 source_url: local
 tags: mars, verification, obligations, quint, lean, veil
 sources: docs/MARS.md
-last_updated: 2026-11-28
+last_updated: 2026-11-29
 ---
 
 ## Summary

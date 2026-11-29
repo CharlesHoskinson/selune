@@ -10,6 +10,8 @@ pub fn assert_context_pack_excludes_held_out(Array[String]) -> Bool
 
 pub fn classify_mutant_outcome(Int32, String, String, Bool, Bool) -> MutantStatus
 
+pub fn classify_mutation_gate(Int32, Int32, Int32, Int32) -> (Bool, String)
+
 pub fn classify_protected_path(String) -> ProtectedClassification
 
 pub fn compute_spec_diff_digest(String, String, String) -> String

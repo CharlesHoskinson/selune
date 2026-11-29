@@ -19,6 +19,8 @@ pub fn is_closed_proposition(String, Array[String], Bool) -> String?
 
 pub fn release_blocker_count(CheckResult) -> Int32
 
+pub fn source_contains_symbol(String, String) -> Bool
+
 // Errors
 
 // Types and methods
@@ -31,6 +33,7 @@ pub(all) struct CheckContext {
   imported_modules : Array[ImportedModule]
   receipt_trees : Array[ReceiptTreeInfo]
   markdown_files : Array[MarkdownSourceFile]
+  code_pin_files : Array[CodePinFile]
   audited_rows : Array[String]
   gates : Array[GateRecord]
   extra_diagnostics : Array[@syntax.Diagnostic]
@@ -50,6 +53,13 @@ pub(all) struct CheckResult {
   ok : Bool
   uncovered_sources : Array[String]
   stale_sources : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CodePinFile {
+  path : String
+  exists : Bool
+  content : String
 }
 
 #derive(Eq, @debug.Debug)

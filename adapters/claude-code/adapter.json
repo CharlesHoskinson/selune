@@ -21,6 +21,13 @@
       "auto_discovered": true
     },
     {
+      "path": ".mcp.json",
+      "scope": "repo",
+      "format": "json",
+      "purpose": "Active stdio MCP 2026-07-28 configuration wiring the 21-tool Selûne server with explicit --principal-role publisher.",
+      "auto_discovered": true
+    },
+    {
       "path": "adapters/claude-code/CLAUDE.template.md",
       "scope": "user_template",
       "format": "markdown",
@@ -46,7 +53,7 @@
     "server_name": "selune",
     "transports": ["stdio", "streamable_http"],
     "command": "node",
-    "args": ["libs/mcp/bin/agentic-mcp.mjs", "--transport", "stdio"],
+    "args": ["libs/mcp/bin/agentic-mcp.mjs", "--transport", "stdio", "--principal-role", "publisher"],
     "config_path": ".mcp.json",
     "mode": "default",
     "protocol_version": "2026-07-28",

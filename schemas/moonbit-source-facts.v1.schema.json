@@ -70,7 +70,7 @@
     },
     "LogicalDefId": {
       "type": "string",
-      "pattern": "^def:[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)+/[A-Za-z0-9_.:@$-]+$",
+      "pattern": "^def:[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)+/[A-Za-z0-9_.:@#$-]+$",
       "description": "Stable cross-revision logical definition identifier ('def:<pkg>/<kind>/<stable-id>')."
     },
     "InterfaceDigest": {

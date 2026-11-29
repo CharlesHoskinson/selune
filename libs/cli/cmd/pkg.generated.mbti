@@ -1,0 +1,641 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_cli/cmd"
+
+import {
+  "hoskinson/agentic_identity",
+  "hoskinson/agentic_policy",
+  "hoskinson/agentic_queue",
+  "hoskinson/agentic_runtime",
+  "hoskinson/agentic_telemetry",
+  "moonbitlang/core/json",
+  "moonbitlang/core/ref",
+}
+
+// Values
+pub fn abandon_and_reclaim_cell(String, String, String) -> Unit
+
+pub fn append_evidence_event(String, Array[(String, @json.Json)]) -> Unit
+
+pub fn append_file_str(String, String) -> Result[Unit, String]
+
+pub fn apply_landed_renames_to_registry(String, String, String, Array[@json.Json], wt? : String?) -> Result[Array[PersistedRename], String]
+
+pub fn apply_operation(String, @json.Json, rename_transforms? : Array[(String, String, String)], repo? : String?, rename_applied? : @ref.Ref[Bool]?) -> Result[Array[String], String]
+
+pub fn apply_revert_renames_to_registry(String, String, String, String) -> Result[Array[PersistedRename], String]
+
+pub fn apply_scoped_rename_transforms(String, String, Array[(String, String, String)], wt? : String?, param_names? : Array[String]) -> String
+
+pub fn array_contains_str(Array[String], String) -> Bool
+
+pub fn ascii_lower(String) -> String
+
+pub fn build_scip_index(@json.Json, String, String, String) -> @json.Json
+
+pub fn canonical_json(@json.Json) -> String
+
+pub fn canonicalize_body_text(String) -> String
+
+pub fn check_cli_knowledge_staleness(@json.Json, String, String, Bool) -> (Bool, String)
+
+pub fn chmod_path(String, Int32) -> Bool
+
+pub fn cmd_cancel(String, String?, String?, String?) -> Result[@json.Json, String]
+
+pub fn cmd_commit(String, String, Array[String], strict_proof_gate? : Bool, cell_hub? : String?) -> Result[@json.Json, String]
+
+pub fn cmd_context_build(String, String, String?, String?, Int32, Int32, Int32, Bool, String?, Bool, module_filter? : String?) -> Result[@json.Json, String]
+
+pub fn cmd_context_expand(String, String, Array[String]) -> Result[@json.Json, String]
+
+pub fn cmd_cypher_query(String, String?, Bool) -> Result[@json.Json, String]
+
+pub fn cmd_evidence(String, String) -> @json.Json
+
+pub fn cmd_export_ogs(String, String?, String?, module_filter? : String?) -> Result[@json.Json, String]
+
+pub fn cmd_export_scip(String, String?, String?, String?, module_filter? : String?) -> Result[@json.Json, String]
+
+pub fn cmd_find(String, String?, String?, String?, String?, String?, module_filter? : String?) -> Result[@json.Json, String]
+
+pub fn cmd_graph_query(String, String?, String, Int32, String, module_filter? : String?) -> Result[@json.Json, String]
+
+pub fn cmd_ogs_check(String) -> Result[@json.Json, String]
+
+pub fn cmd_propose(String, String?, String, sim_id? : String?, require_sim_id? : Bool?, cell_hub? : String?) -> Result[@json.Json, String]
+
+pub fn cmd_revert(String, String) -> Result[@json.Json, String]
+
+pub fn cmd_scip_query(String, String?, String?, Int32?, Int32?, String?) -> Result[@json.Json, String]
+
+pub fn cmd_status(String, String) -> Result[@json.Json, String]
+
+pub fn cmd_validate(String, String, Int32, Bool, Bool, reviewer_token_raw? : String?, reviewer_keyring? : String?, run_mutation_gate? : Bool, max_mutants? : Int32) -> Result[@json.Json, String]
+
+pub fn cmd_validate_adapter(String, String, String?, Int32) -> Result[@json.Json, String]
+
+pub fn collapse_ws(String) -> String
+
+pub fn collect_changed_mbti_paths(String, String, String) -> Array[String]
+
+pub fn commit_cell_changes(String, String, String) -> Result[String, String]
+
+pub fn compute_candidate_invalidation_plan(String, String, String, Array[String], Array[String], Array[String]) -> (@json.Json, Array[String])
+
+pub fn compute_definitions_closure_digests(Map[String, Array[ExtractedDef]], Map[String, Array[(String, String)]], Map[String, Map[String, String]], Map[String, String], Map[String, ExtractedDef], Map[String, String], Array[String]) -> Unit
+
+pub fn compute_expansion_handle_mac(Bytes, String, String, String, String, String, String, String, String) -> String
+
+pub fn compute_expansion_payload_digest(String, String, String, String, @json.Json, Array[@json.Json]) -> String
+
+pub fn compute_fleet_metrics(String) -> @json.Json
+
+pub fn compute_knowledge_layer_digest(String, String) -> String?
+
+pub fn compute_worktree_closure(String, String) -> (String, Map[String, @json.Json])
+
+pub fn copy_tree_filtered(String, String, Array[String]) -> Result[Unit, String]
+
+pub fn count_tests_and_assertions(String) -> (Map[String, Int32], Map[String, Int32], Map[String, Int32], Map[String, String])
+
+pub fn create_symlink(String, String) -> Bool
+
+pub fn decode_scip_protobuf_to_json(Bytes) -> Result[@json.Json, String]
+
+pub fn dedup_sorted(Array[String]) -> Array[String]
+
+pub let default_memory_mb : Int32
+
+pub let default_tasks_max : Int32
+
+pub fn derive_candidate_definitions(String, Array[@json.Json], Array[String]) -> Array[String]
+
+pub let disclosure_policy_version : String
+
+pub fn discover_module_roots(String, module_filter? : String?) -> Result[(Bool, Array[(String, String)]), String]
+
+pub fn discover_packages(String) -> Array[DiscoveredPkg]
+
+pub fn discover_packages_in_module(String, String, String) -> Array[DiscoveredPkg]
+
+pub fn discover_platform_root() -> String
+
+pub fn discover_proof_packages(String) -> Array[String]
+
+pub fn dispatch_cli(Array[String]) -> (Int32, String)
+
+pub fn emit_metric_event(String, Array[(String, @json.Json)]) -> Unit
+
+pub fn emit_span(String, @agentic_telemetry.TraceContext, String?, String, Int64, Int64, Bool, Map[String, String], error_message? : String?) -> Unit
+
+pub fn encode_scip_protobuf(@json.Json) -> Bytes
+
+pub fn ensure_agentic_dir(String) -> String
+
+pub fn ensure_cells_hub_synced(String, String, String) -> Result[(String, String), String]
+
+pub fn ensure_published(String, revision? : String?, knowledge_dir? : String?, knowledge_stale? : Bool, module_filter? : String?) -> Result[@json.Json, String]
+
+pub fn estimate_pack_tokens(@json.Json) -> Int32
+
+pub fn evidence_core_object(@json.Json) -> @json.Json
+
+pub fn exec_cmd(Array[String], cwd? : String?, env? : Map[String, String], stdin_bytes? : Bytes, timeout_ms? : Int64, rlimit_as_bytes? : Int64, rlimit_nproc? : Int64, max_output_bytes? : Int32) -> Result[ExecResult, String]
+
+pub fn expected_obligation_method_ok(String, String, Bool) -> Bool
+
+pub fn expected_obligation_spec_digest(String) -> String
+
+pub fn extract_brace_block(String, Int32) -> (Int32, String)
+
+pub fn extract_compiler_test_inventory(String, String, timeout_s? : Int32, memory_mb? : Int32) -> (Bool, String, Array[(String, String)], String, SandboxRun)
+
+pub fn extract_git_tree_to_dir(String, String, String) -> Result[Unit, String]
+
+pub fn extract_mbt_definitions(String, String, String, String, Map[String, (String, String, String)], registry? : @agentic_identity.LogicalIdRegistry?, trait_coherence_set? : Array[String], mbti_if_entries? : Map[String, String]) -> (Array[ExtractedDef], Array[ExtractedTestSpec])
+
+pub fn find_decl_open_brace(String, Int32) -> Int32
+
+pub fn find_fn_in_worktree(String, String) -> Result[FnLocation, String]
+
+pub fn find_fn_with_rename_fallback(String, String, Array[(String, String, String)], repo? : String?) -> Result[(FnLocation, Bool), String]
+
+pub fn find_toolchain_lock(String) -> Result[String, String]
+
+pub fn get_env_opt(String) -> String?
+
+pub fn get_env_or(String, String) -> String
+
+pub fn get_gid() -> Int32
+
+pub fn get_hard_rlimits() -> Result[(Int64, Int64), String]
+
+pub fn get_head_revision(String) -> String
+
+pub fn get_pid() -> Int32
+
+pub fn get_toolchain_digest(String) -> Result[String, String]
+
+pub fn get_toolchain_info(String) -> Result[@json.Json, String]
+
+pub fn get_uid() -> Int32
+
+pub fn git_run(String, Array[String], extra_env? : Map[String, String], stdin_bytes? : Bytes) -> Result[ExecResult, String]
+
+pub fn git_run_ok(String, Array[String], extra_env? : Map[String, String], stdin_bytes? : Bytes) -> Result[String, String]
+
+pub fn has_any_path_part(String, Array[String]) -> Bool
+
+pub fn has_git_repo(String) -> Bool
+
+pub fn home_dir() -> String
+
+pub fn is_acceptable_evidence_status(String) -> Bool
+
+pub fn is_ascii_alnum(Int32) -> Bool
+
+pub fn is_ascii_alpha(Int32) -> Bool
+
+pub fn is_ascii_digit(Int32) -> Bool
+
+pub fn is_dir_follow(String) -> Bool
+
+pub fn is_dir_no_follow(String) -> Bool
+
+pub fn is_exec_file(String) -> Bool
+
+pub fn is_file_follow(String) -> Bool
+
+pub fn is_held_out_path(String) -> Bool
+
+pub fn is_ident_char(Int32) -> Bool
+
+pub fn is_ident_start(Int32) -> Bool
+
+pub fn is_reg_file_no_follow(String) -> Bool
+
+pub fn is_sim_governed_path(String) -> Bool
+
+pub fn is_symlink(String) -> Bool
+
+pub fn is_valid_evidence_status(String) -> Bool
+
+pub fn is_ws(Int32) -> Bool
+
+pub fn jarr(Array[@json.Json]) -> @json.Json
+
+pub fn jbool(Bool) -> @json.Json
+
+pub fn jclone_obj_without(@json.Json, String) -> @json.Json
+
+pub fn jget(@json.Json, String) -> @json.Json?
+
+pub fn jget_arr(@json.Json, String) -> Array[@json.Json]
+
+pub fn jget_bool(@json.Json, String) -> Bool?
+
+pub fn jget_int(@json.Json, String) -> Int32?
+
+pub fn jget_int64(@json.Json, String) -> Int64?
+
+pub fn jget_obj(@json.Json, String) -> Map[String, @json.Json]?
+
+pub fn jget_str(@json.Json, String) -> String?
+
+pub fn jget_str_arr(@json.Json, String) -> Array[String]
+
+pub fn jget_str_or(@json.Json, String, String) -> String
+
+pub fn jint(Int32) -> @json.Json
+
+pub fn jint64(Int64) -> @json.Json
+
+pub fn jnull() -> @json.Json
+
+pub fn jnum(Double) -> @json.Json
+
+pub fn jobj(Array[(String, @json.Json)]) -> @json.Json
+
+pub fn join_strings(Array[String], String) -> String
+
+pub fn jstr(String) -> @json.Json
+
+pub fn jstr_arr(Array[String]) -> @json.Json
+
+pub fn land_and_reclaim_cell(String, String, String) -> Result[(Bool, Bool), String]
+
+pub fn lex_compare(String, String) -> Int32
+
+pub fn list_dir_sorted(String) -> Array[String]
+
+pub fn list_git_tree_entries(String, String) -> Result[Map[String, (String, String)], String]
+
+pub fn load_all_evidence(String) -> Array[@json.Json]
+
+pub fn load_evidence_events(String) -> (Map[String, String], Map[String, String])
+
+pub fn load_logical_id_registry(String) -> PersistedLogicalRegistry
+
+pub fn load_or_publish_snapshot(String, revision? : String?, module_filter? : String?) -> Result[@json.Json, String]
+
+pub fn load_persisted_rename_transforms(String, String) -> Array[(String, String, String)]
+
+pub fn load_revision_store_snapshot(String, @json.Json) -> Result[@json.Json, String]
+
+pub fn lstat_kind(String) -> Int32
+
+pub fn make_immutable_evidence_record(String, String, Array[String], String, String, String, String, Int32, Int32, Array[String], @json.Json, spec_digest? : String?, cache_key? : String?, repo? : String?) -> Result[@json.Json, String]
+
+pub let mandatory_obligations : Array[String]
+
+pub fn materialize_git_tree(String, String, base_ref? : String?, changed_paths? : Array[String]?) -> Result[String?, String]
+
+pub let max_captured_output_bytes : Int32
+
+pub fn mkdir_p(String) -> Bool
+
+pub fn mkdtemp(String, String) -> Result[String, String]
+
+pub fn moon_env_map() -> Map[String, String]
+
+pub fn normalize_kind(String, String) -> String
+
+pub fn normalize_rev(String, String?) -> String
+
+pub fn normalize_visibility(String) -> String
+
+pub fn now_ms() -> Int64
+
+pub fn now_ns() -> Int64
+
+pub fn parse_and_project_cypher_cli(String) -> Result[CliCypherGraph, String]
+
+pub fn parse_decl_line(String) -> (String, String, String, Int32)?
+
+pub fn parse_external_pkg_imports(String, String) -> Map[String, String]
+
+pub fn parse_int64_opt(String) -> Int64?
+
+pub fn parse_int_opt(String) -> Int32?
+
+pub fn parse_json_str(String) -> Result[@json.Json, String]
+
+pub fn parse_mbti_entries(String) -> (Map[String, (String, String, String, String)], Array[String])
+
+pub fn parse_mbti_signatures(String) -> Map[String, (String, String, String)]
+
+pub fn parse_moon_mod_name(String) -> String
+
+pub fn parse_moon_test_outcomes(String) -> (Map[String, String], (Int32, Int32, Int32)?)
+
+pub fn parse_pkg_imports(String, String, mod_rel? : String) -> Array[(String, String)]
+
+pub fn parse_simple_yaml(String) -> Result[@json.Json, String]
+
+pub fn parse_symbol_ref(String) -> (String?, String?, String)
+
+pub fn parse_symbol_ref_with_kind(String) -> (String?, String?, String?, String)
+
+pub fn parse_test_block_line(String) -> (String, Int32)?
+
+pub fn path_basename(String) -> String
+
+pub fn path_exists_any(String) -> Bool
+
+pub fn path_join(String, String) -> String
+
+pub fn path_parent(String) -> String
+
+pub fn path_relative_to(String, String) -> String?
+
+pub fn path_stem(String) -> String
+
+pub fn persist_commit_queue_traces(String, @agentic_runtime.TraceService) -> Unit
+
+pub fn pretty_json(@json.Json) -> String
+
+pub fn provision_worktree_cell(String, String, String, String) -> Result[CellProvisioned, String]
+
+pub fn read_file_bytes(String) -> Result[Bytes, String]
+
+pub fn read_file_str(String) -> Result[String, String]
+
+pub fn read_json_file(String) -> Result[@json.Json, String]
+
+pub fn readlink_path(String) -> String?
+
+pub fn realpath_or(String) -> String
+
+pub fn record_rename_in_registry(String, String, String, String, String, landing_id? : String, revision? : String) -> Result[@agentic_identity.LogicalDefId, String]
+
+pub fn recover_pending_landings(String) -> Unit
+
+pub fn remove_cq_worktree(String, String) -> Result[Unit, String]
+
+pub fn rename_path(String, String) -> Bool
+
+pub fn resolve_canonical_symbol_in_worktree(String, String) -> Result[String, String]
+
+pub fn resolve_cell_hub(String, String?) -> String?
+
+pub fn resolve_cells_ctl_cmd() -> Result[Array[String], String]
+
+pub fn resolve_def_id(@json.Json, String) -> String
+
+pub fn resolve_evidence_hmac_key(String?) -> Bytes
+
+pub fn resolve_git_dir(String) -> String?
+
+pub fn resolve_handle_hmac_key(String?, explicit_key? : String?) -> Bytes
+
+pub fn resolve_logical_id_current_name(String, String) -> (String, String, String)?
+
+pub fn resolve_renamed_symbol_name(String?, String?, String, Array[(String, String, String)]) -> String
+
+pub fn rewrite_identifiers_outside_strings(String, String, String) -> String
+
+pub fn rmtree(String) -> Bool
+
+pub fn round_decimals(Double, Int32) -> @json.Json
+
+pub fn run_commit_queue_bridge_with_services(String, String, String, String, String, Array[@json.Json], Array[@agentic_queue.ReadEntry], @agentic_runtime.ValidationServices, String, Bool, cas_error_ref? : @ref.Ref[String?], crash_err_ref? : @ref.Ref[String?]) -> Result[String, String]
+
+pub fn run_cq_bwrap_moon_check(String, String, String?, String, String, String) -> @agentic_runtime.CheckResult
+
+pub fn run_cq_bwrap_moon_prove(String, String, @agentic_runtime.ObligationSpec, String) -> @agentic_runtime.EvidenceVerdict
+
+pub fn run_in_cell_sandbox(String, String, Array[String], timeout_ms? : Int32) -> Result[@json.Json, String]
+
+pub fn run_integrity_gate(String, String, String, Array[String], is_revert? : Bool, timeout_s? : Int32, memory_mb? : Int32, reviewer_token? : @agentic_policy.ReviewToken?, reviewer_trust? : @agentic_policy.ReviewerTrustConfig) -> IntegrityGateResult
+
+pub fn run_moon_in_bwrap_checked(String, Array[String], repo? : String?, timeout_s? : Int32, writable_src? : Bool, memory_mb? : Int32, tasks_max? : Int32, max_output_bytes? : Int32, chdir_sub? : String?) -> SandboxRun
+
+pub fn run_sandboxed_moon_prove(String, String, String?, timeout_s? : Int32, memory_mb? : Int32) -> (String, SandboxRun)
+
+pub fn run_self_test(String) -> Result[@json.Json, String]
+
+pub fn safe_filename_id(String) -> String
+
+pub let sandbox_policy_id : String
+
+pub fn sanitize_untrusted_text(String, String, treat_as_channel? : String?) -> (String, Array[@json.Json])
+
+pub fn save_immutable_evidence(String, @json.Json) -> Result[Unit, String]
+
+pub fn save_logical_id_registry(String, PersistedLogicalRegistry) -> Result[Unit, String]
+
+pub fn scratch_tmp_root() -> String
+
+pub fn sha256_bytes_hex(Bytes) -> String
+
+pub fn sha256_str_hex(String) -> String
+
+pub fn should_sample_cache_hit(Int64, Int32, String, Int32) -> Bool
+
+pub fn sign_evidence_attestation(@json.Json, String, Bytes) -> @json.Json
+
+pub fn sort_strings_lex(Array[String]) -> Unit
+
+pub fn split_char(String, Char) -> Array[String]
+
+pub fn split_lines(String) -> Array[String]
+
+pub fn sqlite_cancel_candidate(String, String, String?) -> Result[(@json.Json, String), String]
+
+pub fn sqlite_graph_find_definitions(String, String, String, String, String, String) -> Result[Array[@json.Json], String]
+
+pub fn sqlite_graph_traverse(String, String, String, String, Int32) -> Result[(Array[@json.Json], Array[@json.Json]), String]
+
+pub fn sqlite_load_candidate(String, String) -> Result[@json.Json, String]
+
+pub fn sqlite_load_evidence(String, String) -> Result[@json.Json, String]
+
+pub fn sqlite_save_candidate(String, @json.Json) -> Result[Unit, String]
+
+pub fn sqlite_table_row_count(String, String) -> Int32
+
+pub fn sqlite_update_evidence_record_json_for_test(String, String, @json.Json) -> Result[Unit, String]
+
+pub fn start_trace_ctx(String, String?) -> (@agentic_telemetry.TraceContext, String?)
+
+pub fn str_find(String, String, start? : Int32) -> Int32
+
+pub fn str_replace_all(String, String, String) -> String
+
+pub fn str_replace_first(String, String, String) -> String
+
+pub fn strip_logical_seq(String) -> String
+
+pub fn strip_trailing_slashes(String) -> String
+
+pub fn submit_worktree_cell(String, String, String) -> Result[String, String]
+
+pub fn substr(String, Int32, Int32) -> String
+
+pub fn sync_registry_from_op_log(String, String) -> PersistedLogicalRegistry
+
+pub fn sys_exit(Int32) -> Unit
+
+pub fn traverse_graph(@json.Json, String, String, Int32) -> (Array[@json.Json], Array[@json.Json])
+
+pub fn unlink_path(String) -> Bool
+
+pub fn validate_ogs_document(@json.Json) -> Array[String]
+
+pub fn validate_worktree_and_emit_evidence(String, String, String, String, String, String, Map[String, @json.Json], Array[String], Array[String], Array[String], String?, timeout_s? : Int32, inject_timeout? : Bool, no_cache? : Bool, is_revert? : Bool, check_method? : String, reviewer_token? : @agentic_policy.ReviewToken?, reviewer_trust? : @agentic_policy.ReviewerTrustConfig, run_mutation_gate? : Bool, max_mutants? : Int32) -> Result[ValidationRunResult, String]
+
+pub fn verify_evidence_attestation_mac(String, @json.Json) -> Bool
+
+pub fn verify_immutable_evidence_id(@json.Json) -> Bool
+
+pub fn verify_mandatory_evidence(String, String, String, String, Array[String], String?, Bool, strict_proof_gate? : Bool) -> (Bool, String?, Array[@json.Json])
+
+pub fn walk_tree_no_follow(String, Array[String], Array[(String, String, Int32)]) -> Unit
+
+pub fn which_bin(String) -> String?
+
+pub fn write_file_bytes_atomic(String, Bytes) -> Result[Unit, String]
+
+pub fn write_file_str_atomic(String, String) -> Result[Unit, String]
+
+pub fn write_json_atomic(String, @json.Json) -> Result[Unit, String]
+
+pub fn write_stderr(String) -> Unit
+
+pub fn write_stdout(String) -> Unit
+
+// Errors
+
+// Types and methods
+pub struct CellProvisioned {
+  hub_dir : String
+  cell_id : String
+  cell_path : String
+  base_sha : String
+}
+
+type CliCypherEdge
+
+type CliCypherGraph
+
+type CliCypherNode
+
+type CliPbVal
+
+pub struct DiscoveredPkg {
+  pkg_key : String
+  pkg_leaf : String
+  pkg_dir : String
+  mod_name : String
+}
+
+pub struct ExecResult {
+  exit_code : Int32
+  timed_out : Bool
+  stdout : String
+  stderr : String
+  stdout_truncated : Bool
+  stderr_truncated : Bool
+}
+
+pub struct ExtractedDef {
+  logical_id : String
+  package_key : String
+  pkg_leaf : String
+  kind : String
+  name : String
+  visibility : String
+  signature : String
+  doc_comment : String
+  body : String
+  interface_digest : String
+  body_digest : String
+  mut closure_digest : String
+  mut version_id : String
+  file : String
+  start_line : Int32
+  end_line : Int32
+  body_start_line : Int32
+  body_start_col : Int32
+  provenance : String
+  extractor : String
+}
+
+pub struct ExtractedTestSpec {
+  kind : String
+  name : String
+  package_key : String
+  pkg_leaf : String
+  file : String
+  line : Int32
+  body : String
+}
+
+type FinishedJournal
+
+pub struct FnLocation {
+  file_abs : String
+  file_rel : String
+  owner_pkg : String
+  pkg_dir : String
+  decl_start : Int32
+  brace_idx : Int32
+  end_idx : Int32
+  line_1based : Int32
+  name_col_1based : Int32
+}
+
+pub struct IntegrityGateResult {
+  passed : Bool
+  inventory_status : String
+  required_tests : Array[(String, String)]
+  enforced_meta : SandboxRun
+  gate_json : @json.Json
+}
+
+type ParsedCli
+
+pub struct PersistedLogicalRegistry {
+  registry : @agentic_identity.LogicalIdRegistry
+  renames : Array[PersistedRename]
+  applied_landings : Array[String]
+}
+
+pub struct PersistedRename {
+  landing_id : String
+  revision : String
+  pkg : String
+  kind : String
+  old_name : String
+  new_name : String
+  logical_id : String
+}
+
+pub struct SandboxRun {
+  status : String
+  rc : Int32
+  output : String
+  meta : @json.Json
+  verified : Bool
+  memory_mb : Int32
+  timeout_s : Int32
+}
+
+pub struct ValidationRunResult {
+  state : String
+  integrity_gate : @json.Json
+  cache_hits : Int32
+  cache_misses : Int32
+  sampled_reruns : Int32
+  drift_detected : Int32
+  scoped_test_packages : Array[String]
+  cached_test_packages : Array[String]
+  invalidation_plan : @json.Json
+  validation_compute_ms : Int32
+  evidence : Array[@json.Json]
+  evidence_ids : Array[String]
+}
+
+// Type aliases
+
+// Traits

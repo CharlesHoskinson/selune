@@ -315,15 +315,62 @@ pub fn locate_symbol_in_source(source : String, name : String) -> (Int, Int, Int
 
 ///|
 /// Find all cross-package `@<leaf>.<fn>(` call expressions in MoonBit source text.
+/// Ignores `//` line/doc comments, `#|` / `$|` multiline string lines, and string/char literals.
 pub fn find_cross_pkg_calls_in_source(source : String) -> Array[CrossPkgCall] {
   let out : Array[CrossPkgCall] = []
   let lines = split_lines(source)
   for line_idx = 0; line_idx < lines.length(); line_idx = line_idx + 1 {
-    let chars = lines[line_idx].to_array()
+    let raw_line = lines[line_idx]
+    let trimmed = raw_line.trim().to_owned()
+    if trimmed.has_prefix("//") ||
+      trimmed.has_prefix("#|") ||
+      trimmed.has_prefix("$|") {
+      continue
+    }
+    let chars = raw_line.to_array()
     let n = chars.length()
     let mut i = 0
+    let mut in_str = false
+    let mut in_char = false
+    let mut esc = false
     while i < n {
-      if chars[i] == '@' {
+      let ch = chars[i]
+      if in_str {
+        if esc {
+          esc = false
+        } else if ch == '\\' {
+          esc = true
+        } else if ch == '"' {
+          in_str = false
+        }
+        i = i + 1
+        continue
+      }
+      if in_char {
+        if esc {
+          esc = false
+        } else if ch == '\\' {
+          esc = true
+        } else if ch == '\'' {
+          in_char = false
+        }
+        i = i + 1
+        continue
+      }
+      if ch == '/' && i + 1 < n && chars[i + 1] == '/' {
+        break
+      }
+      if ch == '"' {
+        in_str = true
+        i = i + 1
+        continue
+      }
+      if ch == '\'' {
+        in_char = true
+        i = i + 1
+        continue
+      }
+      if ch == '@' {
         let at_pos = i
         i = i + 1
         let leaf_start = i

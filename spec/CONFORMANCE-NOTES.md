@@ -7,9 +7,12 @@ Verified against primary sources on 2026-11-28 to confirm Architecture Section 1
 - `quint`: `0.35.0` (`--backend rust`, `--backend typescript`, and `--backend veil` all installed and verified).
 - Lean 4 / Veil 2.0: Lean `v4.35.0` (elan) + Veil 2.0 compiled explicit-state model checker and interactive Lean proof workspace (0 `sorry`, 3 standard axioms `[propext, Classical.choice, Quot.sound]`, 0 SMT trust).
 - SMT solvers: `z3 5.3.3` and `cvc5 1.4.2` on PATH.
-- `apalache-mc`: `0.63.0` on PATH (`~/.local/bin/apalache-mc`); cached Apalache distributions under `~/.quint/`.
+- `apalache-mc`: `0.63.0` on PATH (`~/.local/bin/apalache-mc`); cached Apalache `0.62.4` (`build: 7954daf`) under `~/.quint/` invoked by `quint verify --backend apalache`.
 - JVM: OpenJDK `21.0.12.1` (2026-08-18).
 - `quint 0.35.0` verification backends: `apalache`, `tlc`, and `veil` (added in `quint v0.35.0`, released `2026-11-27T13:39:04Z`).
+- Recorded Apalache BMC run on `spec/commit_queue.qnt` (2026-11-29, 8 GiB systemd scope, 60 s cap):
+  `quint verify spec/commit_queue.qnt --backend apalache --main commit_queue --invariants inv_all --max-steps 5`
+  → **passed** (`APALACHE 0.62.4`, Snowcat typecheck passed, 18 verification conditions, 11 transitions, `The outcome is: NoError`, `[ok] No violation found` in `36,163 ms`, exit `0`; recorded as Level 1 bounded model-checking `evidence` in `spec/SELUNE.mars`, receipt `spec/receipts/apalache-commit-queue-bmc.receipt.txt`). Bounded symbolic model checking is Level 1 evidence only and does not discharge Level 2 inductive proofs.
 
 ## 2. `mizchi/quint-connect-moonbit` (Sec 23 Fact Confirmed)
 

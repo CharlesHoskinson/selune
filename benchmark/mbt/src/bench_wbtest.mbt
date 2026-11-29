@@ -1,65 +1,40 @@
 ///|
-/// Pure MoonBit unit tests for the Sec 20 paired benchmark statistical engine,
-/// blinded TaskQuery separation, strict pair validation, infinite-resample honesty,
-/// four-way provenance registry, OGS 1.1.0 validator, SCIP protobuf codec,
-/// transitive body cache invalidation, policy weakening gate, prompt-injection quarantine,
-/// and semantic replay engine.
+/// Pure MoonBit unit tests for the paired A-E measured retrieval & B3 live-landing
+/// statistical engine, blinded TaskQuery separation, strict pair validation,
+/// two-way provenance registry (MEASURED_LIVE / ESTIMATED_FROM_BYTES only),
+/// OGS 1.1.0 validator, SCIP protobuf codec, transitive body cache invalidation,
+/// policy weakening gate, prompt-injection quarantine, and semantic replay engine.
 
 ///|
 fn make_test_obs(
   arm : String,
   task_id : String,
-  seed : Int,
-  uncached_tokens : Int,
-  cached_tokens? : Int = 0,
+  repeat_idx : Int,
+  payload_bytes : Int,
+  shared_prefix_bytes? : Int = 0,
   retrieval_wall_ms? : Double = 20.0,
-  validation_wall_ms? : Double = 30.0,
   retrieval_cpu_ms? : Double = 10.0,
-  validation_cpu_ms? : Double = 15.0,
-  accepted? : Bool = true,
-  hidden_passed? : Bool = true,
-  review_min? : Double = 0.2,
-  workload? : String = "warm_repeated",
   precision? : Double = 0.95,
   recall? : Double = 0.95,
+  missed_dependencies? : Int = 0,
 ) -> TaskObservation {
-  let total_est = uncached_tokens + cached_tokens
-  let prefix_bytes = round_to_int(cached_tokens.to_double() * bytes_per_token_heuristic)
-  let total_bytes = round_to_int(total_est.to_double() * bytes_per_token_heuristic)
   {
     arm,
-    workload,
     task_id,
     task_kind: "signature_migration",
-    seed,
+    repeat_idx,
     repo_digest: "sha256:testfixture",
-    retrieval_payload_bytes: total_bytes,
-    retrieval_shared_prefix_bytes: prefix_bytes,
+    retrieval_payload_bytes: payload_bytes,
+    retrieval_shared_prefix_bytes: shared_prefix_bytes,
     retrieval_wall_ms,
     retrieval_cpu_ms,
-    index_amortized_ms: 5.0,
     storage_bytes: 4096,
     retrieval_precision: precision,
     retrieval_recall: recall,
-    missed_dependencies: 0,
+    missed_dependencies,
     retrieved_items_count: 6,
-    retrieval_estimated_tokens: total_est,
-    shared_prefix_estimated_tokens: cached_tokens,
-    modeled_assumed_uncached_input_tokens: uncached_tokens,
-    modeled_assumed_cached_prefix_tokens: cached_tokens,
-    output_and_retry_tokens: 500,
-    pack_gen_tokens: 0,
-    validation_wall_ms,
-    validation_cpu_ms,
-    human_review_minutes: review_min,
-    retries: if accepted { 0 } else { 1 },
-    accepted,
-    hidden_tests_passed: hidden_passed,
-    regressions: 0,
-    cache_hits: 3,
-    cache_lookups: 4,
-    replayed_cleanly: true,
-    raw_merge_conflict: false,
+    retrieval_estimated_tokens: estimate_tokens_from_bytes(payload_bytes),
+    shared_prefix_estimated_tokens: estimate_tokens_from_bytes(shared_prefix_bytes),
   }
 }
 
@@ -87,8 +62,8 @@ test "bootstrap determinism and stable_seed" {
 
 ///|
 test "strict pair validation rejects mismatches and duplicates" {
-  let w = [make_test_obs("D", "T1", 1, 1000), make_test_obs("D", "T2", 1, 1000)]
-  let wo_missing = [make_test_obs("C", "T1", 1, 2000)]
+  let w = [make_test_obs("D", "T1", 1, 3700), make_test_obs("D", "T2", 1, 3700)]
+  let wo_missing = [make_test_obs("C", "T1", 1, 7400)]
   let mut caught_mismatch = false
   let _ = clustered_paired_metric_bootstrap(
     w,
@@ -104,8 +79,8 @@ test "strict pair validation rejects mismatches and duplicates" {
   }
   assert_true(caught_mismatch)
 
-  let w_dup = [make_test_obs("D", "T1", 1, 1000), make_test_obs("D", "T1", 1, 1200)]
-  let wo_ok = [make_test_obs("C", "T1", 1, 2000)]
+  let w_dup = [make_test_obs("D", "T1", 1, 3700), make_test_obs("D", "T1", 1, 4440)]
+  let wo_ok = [make_test_obs("C", "T1", 1, 7400)]
   let mut caught_dup = false
   let _ = clustered_paired_metric_bootstrap(
     w_dup,
@@ -123,140 +98,273 @@ test "strict pair validation rejects mismatches and duplicates" {
 }
 
 ///|
-test "undefined infinite resamples never masked with fake constant" {
-  let obs_without : Array[TaskObservation] = []
-  let obs_with : Array[TaskObservation] = []
-  for i = 0; i < 4; i = i + 1 {
-    obs_without.push(make_test_obs("C", "T" + i.to_string(), 1, 5000, accepted=true, hidden_passed=true))
-    obs_with.push(make_test_obs("X", "T" + i.to_string(), 1, 3000, accepted=i == 0, hidden_passed=i == 0))
-  }
-  let dec = evaluate_sec20_decision_rule("fragile", "X", "C", obs_with, obs_without, n_boot=500, seed=99)
-  assert_eq(dec.decision, "INCONCLUSIVE_UNDEFINED")
-  assert_eq(dec.ci_low_cents, None)
-  assert_eq(dec.ci_high_cents, None)
-  assert_true(dec.undefined_resamples > 0)
-  assert_eq(dec.sensitivity[0].0, "balanced")
-  assert_eq(dec.sensitivity[0].1, "INCONCLUSIVE_UNDEFINED")
-}
-
-///|
-test "sec20 decision rule keep strictly better" {
-  let obs_without : Array[TaskObservation] = []
-  let obs_with : Array[TaskObservation] = []
-  for i = 0; i < 15; i = i + 1 {
-    obs_without.push(make_test_obs("C", "T" + i.to_string(), 1, 20000, review_min=1.0))
-    obs_with.push(make_test_obs("D", "T" + i.to_string(), 1, 3000, cached_tokens=4000, review_min=0.4))
-  }
-  let dec = evaluate_sec20_decision_rule("context_packs", "D", "C", obs_with, obs_without, n_boot=1000, seed=42)
-  assert_eq(dec.provenance, "SENSITIVITY_MODEL")
-  assert_eq(dec.clustered_by, "task_id")
-  assert_eq(dec.n_clusters, 15)
-  assert_eq(dec.decision, "KEEP_IN_SENSITIVITY_MODEL")
-  match dec.ci_high_cents {
-    Some(hi) => assert_true(hi < 0.0)
-    None => fail("expected finite ci_high")
-  }
-  assert_eq(dec.sensitivity[0].1, "KEEP")
-}
-
-///|
-test "sec20 decision rule drop when CI crosses zero, more expensive, or acceptance regresses" {
-  // Crosses zero
-  let wo1 : Array[TaskObservation] = []
-  let w1 : Array[TaskObservation] = []
-  for i = 0; i < 12; i = i + 1 {
-    wo1.push(make_test_obs("D", "T" + i.to_string(), 1, 4000, review_min=0.5))
-    w1.push(make_test_obs("E", "T" + i.to_string(), 1, if i % 2 == 0 { 3800 } else { 4300 }, review_min=0.5))
-  }
-  let dec1 = evaluate_sec20_decision_rule("knowledge_layer", "E", "D", w1, wo1, n_boot=1000, seed=42)
-  assert_eq(dec1.decision, "DROP_IN_SENSITIVITY_MODEL")
-  match (dec1.ci_low_cents, dec1.ci_high_cents) {
-    (Some(lo), Some(hi)) => assert_true(lo <= 0.0 && hi >= 0.0)
-    _ => fail("expected CI crossing zero")
-  }
-
-  // More expensive
-  let wo2 : Array[TaskObservation] = []
-  let w2 : Array[TaskObservation] = []
-  for i = 0; i < 10; i = i + 1 {
-    wo2.push(make_test_obs("C", "T" + i.to_string(), 1, 4000, retrieval_wall_ms=20.0, review_min=0.5))
-    w2.push(make_test_obs("F", "T" + i.to_string(), 1, 5000, retrieval_wall_ms=250.0, review_min=0.6))
-  }
-  let dec2 = evaluate_sec20_decision_rule("neo4j_ogs", "F", "C", w2, wo2, n_boot=1000, seed=42)
-  assert_eq(dec2.decision, "DROP_IN_SENSITIVITY_MODEL")
-  match dec2.ci_low_cents {
-    Some(lo) => assert_true(lo > 0.0)
-    None => fail("expected positive ci_low")
-  }
-
-  // Acceptance regression
-  let wo3 : Array[TaskObservation] = []
-  let w3 : Array[TaskObservation] = []
-  for i = 0; i < 12; i = i + 1 {
-    wo3.push(make_test_obs("C", "T" + i.to_string(), 1, 8000, accepted=true))
-    w3.push(make_test_obs("X", "T" + i.to_string(), 1, 1000, accepted=i < 11, hidden_passed=i < 11))
-  }
-  let dec3 = evaluate_sec20_decision_rule("risky_opt", "X", "C", w3, wo3, n_boot=1000, seed=42)
-  assert_eq(dec3.decision, "DROP_IN_SENSITIVITY_MODEL")
-}
-
-///|
-test "measured retrieval contrast, wall-only billing, zero accepted returns None" {
+test "measured retrieval contrast reports paired task-clustered CIs on bytes, wall ms, precision, recall, missed deps" {
   let obs_a : Array[TaskObservation] = []
   let obs_d : Array[TaskObservation] = []
   for i = 0; i < 9; i = i + 1 {
-    obs_a.push(make_test_obs("A", "T" + i.to_string(), 1, 8000, retrieval_wall_ms=40.0, recall=0.70))
-    obs_d.push(make_test_obs("D", "T" + i.to_string(), 1, 1200, cached_tokens=800, retrieval_wall_ms=2.0, recall=0.98))
+    obs_a.push(make_test_obs("A", "T" + i.to_string(), 1, 37000, retrieval_wall_ms=35.0, precision=0.22, recall=0.75, missed_dependencies=2))
+    obs_d.push(make_test_obs("D", "T" + i.to_string(), 1, 50000, shared_prefix_bytes=12000, retrieval_wall_ms=1.5, precision=0.21, recall=0.88, missed_dependencies=1))
   }
   let c = compare_measured_retrieval("D_vs_A", "D", "A", obs_d, obs_a, n_boot=500, seed=7)
   assert_eq(c.provenance, "MEASURED_LIVE")
   assert_eq(c.estimated_tokens_provenance, "ESTIMATED_FROM_BYTES")
-  assert_true(c.delta_payload_bytes < 0.0)
-  assert_true(c.delta_estimated_tokens < 0.0)
+  assert_true(c.delta_payload_bytes > 0.0)
+  assert_true(c.delta_estimated_tokens > 0.0)
   assert_true(c.delta_wall_ms < 0.0)
   assert_true(c.delta_recall > 0.0)
-
-  // Wall-only compute billing (CPU ms does not double count)
-  let o1 = make_test_obs("C", "T1", 1, 1000, retrieval_wall_ms=100.0, validation_wall_ms=0.0, retrieval_cpu_ms=50.0)
-  let o2 = make_test_obs("C", "T1", 1, 1000, retrieval_wall_ms=100.0, validation_wall_ms=0.0, retrieval_cpu_ms=5000.0)
-  assert_eq(
-    round_digits(o1.modeled_attempt_cost_cents(), 9),
-    round_digits(o2.modeled_attempt_cost_cents(), 9),
-  )
-
-  // Zero accepted returns None (never finite constant)
-  let z = [make_test_obs("A", "T1", 1, 5000, accepted=false, hidden_passed=false)]
-  assert_eq(cost_per_accepted_task(z), None)
+  assert_true(c.delta_missed_deps < 0.0)
 }
 
 ///|
-test "task corpus completeness (6 x 9 x 3 x 5 == 810), provenance registry, and arm summary separation" {
+test "task corpus completeness (5 x 9 x 5 == 225), pure provenance registry, and live landing summary" {
   let tasks = benchmark_tasks()
   assert_eq(tasks.length(), 9)
-  assert_eq(all_arms().length(), 7)
-  assert_eq(live_measured_arms().length(), 6)
-  assert_false(live_measured_arms().contains("F"))
-  assert_eq(workloads().length(), 3)
-  assert_eq(ablations().length(), 6)
-  assert_eq(live_measured_arms().length() * tasks.length() * workloads().length() * 5, 810)
+  assert_eq(all_arms(), ["A", "B", "C", "D", "E"])
+  assert_eq(live_measured_arms(), ["A", "B", "C", "D", "E"])
+  assert_false(all_arms().contains("F"))
+  assert_false(all_arms().contains("G"))
+  assert_eq(live_measured_arms().length() * tasks.length() * 5, 225)
 
   let mp = metric_provenance_map()
-  assert_eq(mp.get("neo4j_live_query"), Some("NOT_MEASURED_OFFLINE"))
+  assert_eq(mp.get("sqlite_graph_adapter_cte_query"), Some("MEASURED_LIVE"))
   assert_eq(mp.get("retrieval_payload_bytes"), Some("MEASURED_LIVE"))
   assert_eq(mp.get("retrieval_estimated_tokens"), Some("ESTIMATED_FROM_BYTES"))
-  assert_eq(mp.get("modeled_cost_per_accepted_cents"), Some("SENSITIVITY_MODEL"))
+  assert_eq(mp.get("live_landing_land_rate"), Some("MEASURED_LIVE"))
+  assert_eq(mp.get("live_landing_estimated_tokens"), Some("ESTIMATED_FROM_BYTES"))
+  assert_eq(mp.get("external_neo4j_bolt_query"), None)
+  assert_eq(mp.get("modeled_cost_per_accepted_cents"), None)
+  for pair in metric_provenance() {
+    assert_true(pair.1 == "MEASURED_LIVE" || pair.1 == "ESTIMATED_FROM_BYTES")
+  }
 
   let obs : Array[TaskObservation] = []
   for i = 0; i < 5; i = i + 1 {
-    obs.push(make_test_obs("G", "T" + i.to_string(), 1, 2000, cached_tokens=3000))
+    obs.push(make_test_obs("D", "T" + i.to_string(), 1, 18500, shared_prefix_bytes=7400))
   }
-  let summary = summarize_arm("G", obs, n_boot=200, seed=7)
+  let summary = summarize_arm("D", obs, n_boot=200, seed=7)
   let s_json = arm_summary_to_json(summary)
   assert_true(s_json.contains("\"provenance\":\"MEASURED_LIVE\""))
   assert_true(s_json.contains("\"provenance\":\"ESTIMATED_FROM_BYTES\""))
-  assert_true(s_json.contains("\"provenance\":\"SENSITIVITY_MODEL\""))
-  assert_eq(summary.mean_assumed_cached_prefix_tokens, 3000.0)
-  assert_eq(summary.mean_assumed_uncached_input_tokens, 2000.0)
+  assert_false(s_json.contains("SENSITIVITY_MODEL"))
+  assert_false(s_json.contains("cost_per_accepted"))
+
+  assert_eq(estimate_tokens_from_bytes_ceil4(0), 0)
+  assert_eq(estimate_tokens_from_bytes_ceil4(1), 1)
+  assert_eq(estimate_tokens_from_bytes_ceil4(4), 1)
+  assert_eq(estimate_tokens_from_bytes_ceil4(5), 2)
+  assert_eq(estimate_tokens_from_bytes_ceil4(48522), 12131)
+
+  let ll_tasks : Array[LiveLandingTaskResult] = [
+    {
+      task_id: "T1_comprehension",
+      target_symbol: "Gateway::handle_transfer",
+      target_package: "packages/api",
+      edit_op: "ReplaceFileRegion",
+      context_bytes: 40000,
+      estimated_tokens: estimate_tokens_from_bytes_ceil4(40000),
+      context_ms: 45.0,
+      propose_ms: 80.0,
+      validate_ms: 1200.0,
+      commit_ms: 150.0,
+      total_wall_ms: 1475.0,
+      landed: true,
+      verdict: "passed",
+      evidence_id: "ev:sha256:aaaa",
+      commit_sha: "111122223333",
+      detail: "",
+    },
+  ]
+  let neg : LiveLandingNegativeControl = {
+    control_name: "NEG_stale_read_set",
+    kind: "stale_read_set",
+    propose_ok: true,
+    rejected: true,
+    landed: false,
+    status: "conflict",
+    conflict_reason: "stale_read_set_at_base",
+    head_unchanged: true,
+    wall_ms: 300.0,
+  }
+  let ll = summarize_live_landing("/bin/agentic", ll_tasks, neg)
+  assert_eq(ll.attempted_tasks, 1)
+  assert_eq(ll.landed_tasks, 1)
+  assert_eq(ll.land_rate, 1.0)
+  assert_true(ll.negative_control_rejected)
+  assert_eq(ll.total_estimated_tokens, 10000)
+
+  // Strict stale-read negative control validator must reject propose/validate/crash/non-conflict failures
+  assert_true(
+    is_valid_stale_read_rejection(
+      true,
+      true,
+      0,
+      true,
+      false,
+      "conflict",
+      "stale_read_set_at_base",
+      true,
+    ),
+  )
+  assert_false(
+    is_valid_stale_read_rejection(
+      false,
+      true,
+      0,
+      true,
+      false,
+      "conflict",
+      "stale_read_set_at_base",
+      true,
+    ),
+  )
+  assert_false(
+    is_valid_stale_read_rejection(
+      true,
+      false,
+      0,
+      true,
+      false,
+      "conflict",
+      "stale_read_set_at_base",
+      true,
+    ),
+  )
+  assert_false(
+    is_valid_stale_read_rejection(
+      true,
+      true,
+      1,
+      true,
+      false,
+      "conflict",
+      "stale_read_set_at_base",
+      true,
+    ),
+  )
+  assert_false(
+    is_valid_stale_read_rejection(
+      true,
+      true,
+      0,
+      false,
+      false,
+      "conflict",
+      "stale_read_set_at_base",
+      true,
+    ),
+  )
+  assert_false(
+    is_valid_stale_read_rejection(
+      true,
+      true,
+      0,
+      true,
+      true,
+      "conflict",
+      "stale_read_set_at_base",
+      true,
+    ),
+  )
+  assert_false(
+    is_valid_stale_read_rejection(
+      true,
+      true,
+      0,
+      true,
+      false,
+      "rejected",
+      "missing_validation_evidence",
+      true,
+    ),
+  )
+  assert_false(
+    is_valid_stale_read_rejection(
+      true,
+      true,
+      0,
+      true,
+      false,
+      "conflict",
+      "stale_read_set_at_base",
+      false,
+    ),
+  )
+  // Substring-only or alternate conflict reasons must be rejected; only exact `stale_read_set_at_base` passes
+  assert_false(
+    is_valid_stale_read_rejection(
+      true,
+      true,
+      0,
+      true,
+      false,
+      "conflict",
+      "unexpected_read_set_mismatch",
+      true,
+    ),
+  )
+  assert_false(
+    is_valid_stale_read_rejection(
+      true,
+      true,
+      0,
+      true,
+      false,
+      "conflict",
+      "stale_read_other",
+      true,
+    ),
+  )
+  // Case and whitespace variants must also be rejected; only exact canonical strings pass
+  assert_false(
+    is_valid_stale_read_rejection(
+      true,
+      true,
+      0,
+      true,
+      false,
+      " CONFLICT ",
+      "stale_read_set_at_base",
+      true,
+    ),
+  )
+  assert_false(
+    is_valid_stale_read_rejection(
+      true,
+      true,
+      0,
+      true,
+      false,
+      "conflict",
+      "STALE_READ_SET_AT_BASE",
+      true,
+    ),
+  )
+  assert_false(
+    is_valid_stale_read_rejection(
+      true,
+      true,
+      0,
+      true,
+      false,
+      "conflict",
+      " stale_read_set_at_base ",
+      true,
+    ),
+  )
+  // Even if rejected=true is spoofed with propose_ok=false, summarize_live_landing must fail closed
+  let spoofed_neg : LiveLandingNegativeControl = {
+    control_name: "NEG_stale_read_set",
+    kind: "stale_read_set",
+    propose_ok: false,
+    rejected: true,
+    landed: false,
+    status: "rejected_at_propose",
+    conflict_reason: "tool_crash",
+    head_unchanged: true,
+    wall_ms: 10.0,
+  }
+  let ll_spoofed = summarize_live_landing("/bin/agentic", ll_tasks, spoofed_neg)
+  assert_false(ll_spoofed.negative_control_rejected)
 }
 
 ///|
@@ -391,4 +499,113 @@ test "SCIP protobuf encode/decode roundtrip, lexical replay, policy, injection q
     reviewer_keyring=keyring,
   )
   assert_true(p_ok.allowed)
+}
+
+///|
+test "benchmark report emits only measured A-E retrieval and B3 live landing with zero Neo4j, Arm F, Arm G, or modeled cost" {
+  let obs_d = [make_test_obs("D", "T1", 1, 20000, shared_prefix_bytes=8000)]
+  let sum_d = summarize_arm("D", obs_d, n_boot=50, seed=7)
+  let base : BaselineTelemetryReport = {
+    full_check_ms: 20.0,
+    full_test_ms: 60.0,
+    per_package_test_ms: Map([("packages/api", 40.0)]),
+    fact_index_build_ms: 100.0,
+    fact_incremental_update_ms: 0.5,
+    fact_db_bytes: 10000,
+    sqlite_graph_adapter_build_ms: 4.5,
+    sqlite_graph_adapter_bytes: 24576,
+    sqlite_graph_adapter_nodes: 50,
+    sqlite_graph_adapter_edges: 60,
+    sqlite_graph_adapter_kg_nodes: 4,
+    sqlite_graph_adapter_kg_edges: 12,
+    sqlite_graph_adapter_live_queries: 135,
+    knowledge_graphify_build_ms: 10.0,
+    knowledge_graphify_bytes: 5000,
+    shared_prefix_bytes: 8000,
+    shared_prefix_estimated_tokens: 2162,
+    code_facts_count: 50,
+    compiler_edges_count: 20,
+    parser_edges_count: 40,
+    doc_nodes_count: 4,
+    graphify_describes_edges: 12,
+  }
+  let ll = summarize_live_landing(
+    "/bin/agentic",
+    [
+      {
+        task_id: "T1_comprehension",
+        target_symbol: "Gateway::handle_transfer",
+        target_package: "packages/api",
+        edit_op: "ReplaceFileRegion",
+        context_bytes: 40000,
+        estimated_tokens: 10000,
+        context_ms: 40.0,
+        propose_ms: 70.0,
+        validate_ms: 900.0,
+        commit_ms: 120.0,
+        total_wall_ms: 1130.0,
+        landed: true,
+        verdict: "passed",
+        evidence_id: "ev:sha256:1234",
+        commit_sha: "abcdef123456",
+        detail: "",
+      },
+    ],
+    {
+      control_name: "NEG_stale_read_set",
+      kind: "stale_read_set",
+      propose_ok: true,
+      rejected: true,
+      landed: false,
+      status: "conflict",
+      conflict_reason: "stale_read_set_at_base",
+      head_unchanged: true,
+      wall_ms: 250.0,
+    },
+  )
+  let full : BenchmarkFullReport = {
+    repo_content_digest: "sha256:test",
+    toolchain_digest: "tc:sha256:test",
+    tool_versions: [("moon", "0.1.20261126")],
+    master_seed: 20261128,
+    n_repeats: 5,
+    n_tasks: 9,
+    n_boot: 50,
+    baseline: base,
+    arm_summaries: [("A", sum_d), ("B", sum_d), ("C", sum_d), ("D", sum_d), ("E", sum_d)],
+    measured_contrasts: [],
+    live_landing: ll,
+    raw_trials: obs_d,
+  }
+  let md = benchmark_report_to_markdown(full)
+  let js = benchmark_report_to_json(full)
+  assert_true(md.contains("45 unique `(arm, task)` lookups"))
+  assert_true(md.contains("Prepared-Plan Live CLI Landing Arm (B3)"))
+  assert_true(md.contains("prepared semantic edit plans"))
+  assert_true(md.contains("external model driver"))
+  assert_true(md.contains("WITH RECURSIVE"))
+  assert_true(md.contains("NEG_stale_read_set"))
+  assert_true(md.contains("propose_ok=true"))
+  assert_true(md.contains("conflict_reason=stale_read_set_at_base"))
+  assert_false(md.contains("Neo4j"))
+  assert_false(md.contains("neo4j"))
+  assert_false(md.contains("Arm F"))
+  assert_false(md.contains("Arm G"))
+  assert_false(md.contains("SENSITIVITY_MODEL"))
+  assert_false(md.contains("Cost/Acc"))
+  assert_false(md.contains("Fleet Scaling"))
+  assert_true(js.contains("\"schema\": \"moonbit-benchmark-results/4\""))
+  assert_true(js.contains("\"live_landing_scope\":"))
+  assert_true(js.contains("Prepared-Plan Live CLI Landing Arm (B3)"))
+  assert_true(js.contains("\"live_landing\":"))
+  assert_true(js.contains("\"negative_control_rejected\":true"))
+  assert_true(js.contains("\"propose_ok\":true"))
+  assert_true(js.contains("\"conflict_reason\":\"stale_read_set_at_base\""))
+  assert_true(js.contains("\"head_unchanged\":true"))
+  assert_false(js.contains("Neo4j"))
+  assert_false(js.contains("neo4j"))
+  assert_false(js.contains("SENSITIVITY_MODEL"))
+  assert_false(js.contains("NOT_MEASURED_OFFLINE"))
+  assert_false(js.contains("cost_per_accepted"))
+  assert_false(js.contains("fleet_sensitivity_model"))
 }

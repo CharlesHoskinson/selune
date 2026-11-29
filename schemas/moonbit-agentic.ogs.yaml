@@ -164,7 +164,7 @@ nodes:
       logical_id:
         type: STRING
         description: Stable cross-revision logical definition identifier ('def:<pkg>/<kind>/<stable-id>').
-        pattern: ^def:[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)+/[A-Za-z0-9_.:@$-]+$
+        pattern: ^def:[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)+/[A-Za-z0-9_.:@#$-]+$
         must_exist: true
       package:
         type: STRING
@@ -259,7 +259,7 @@ nodes:
       logical_id:
         type: STRING
         description: Stable cross-revision logical definition identifier ('def:<pkg>/<kind>/<stable-id>').
-        pattern: ^def:[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)+/[A-Za-z0-9_.:@$-]+$
+        pattern: ^def:[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)+/[A-Za-z0-9_.:@#$-]+$
         must_exist: true
       interface_digest:
         type: STRING
@@ -374,7 +374,7 @@ nodes:
       trait_logical_id:
         type: STRING
         description: Stable cross-revision logical definition identifier ('def:<pkg>/<kind>/<stable-id>').
-        pattern: ^def:[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)+/[A-Za-z0-9_.:@$-]+$
+        pattern: ^def:[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)+/[A-Za-z0-9_.:@#$-]+$
       description:
         type: STRING
         description: Property 'description' of Service.
@@ -513,7 +513,7 @@ nodes:
       target_logical_id:
         type: STRING
         description: Stable cross-revision logical definition identifier ('def:<pkg>/<kind>/<stable-id>').
-        pattern: ^def:[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)+/[A-Za-z0-9_.:@$-]+$
+        pattern: ^def:[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)+/[A-Za-z0-9_.:@#$-]+$
       required_statuses:
         type: LIST<STRING>
         description: Property 'required_statuses' of ProofObligation.

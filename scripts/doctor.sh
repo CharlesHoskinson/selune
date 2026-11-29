@@ -13,6 +13,15 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 LOCK_FILE="$ROOT/toolchain.lock"
 JSON_MODE=0
 STRICT_TIER=0
+STRICT_EXPLICIT=0
+TMP_SQLITE_DIR=""
+
+cleanup_doctor_tmp() {
+  if [ -n "${TMP_SQLITE_DIR:-}" ] && [ -d "$TMP_SQLITE_DIR" ]; then
+    rm -rf "${TMP_SQLITE_DIR:?}"
+  fi
+}
+trap cleanup_doctor_tmp EXIT
 
 usage() {
   cat <<'EOF'
@@ -38,6 +47,7 @@ while [ $# -gt 0 ]; do
         exit 2
       fi
       STRICT_TIER="$2"
+      STRICT_EXPLICIT=1
       shift 2
       ;;
     --lock)
@@ -236,17 +246,30 @@ record_check() {
 }
 
 # ============================================================================
-# Probe Tier 0 — 2-Minute Core (MoonBit 1.0 RC1 + Python 3.11+)
+# Probe Tier 0 — 2-Minute Core (MoonBit 1.0 RC1 — Zero Python)
 # ============================================================================
+PIN_MOON="$(read_lock_val moonbit moon)"
 PIN_MOONC="$(read_lock_val moonbit toolchain)"
-PIN_PYTHON="$(read_lock_val platform python)"
 
 MOON_BIN="$(command -v moon 2>/dev/null || true)"
 if [ -n "$MOON_BIN" ]; then
   MOON_VER="$(moon version 2>/dev/null | head -n 1 || true)"
-  record_check 0 "moon" "required" "ok" "$MOON_VER" "$MOON_BIN" "$(read_lock_val moonbit moon)" "" "MoonBit build system"
+  MOON_VER_NORM="${MOON_VER#moon }"
+  if [ -n "$PIN_MOON" ] && [ "$MOON_VER_NORM" = "$PIN_MOON" ]; then
+    record_check 0 "moon" "required" "ok" "$MOON_VER" "$MOON_BIN" "$PIN_MOON" "" "Matches toolchain.lock pin"
+  elif [ -n "$PIN_MOON" ] && [ "$STRICT_EXPLICIT" -eq 1 ]; then
+    record_check 0 "moon" "required" "fail" "$MOON_VER" "$MOON_BIN" "$PIN_MOON" \
+      'moon upgrade' \
+      "Moon CLI version ($MOON_VER_NORM) differs from toolchain.lock ($PIN_MOON) under --strict-tier $STRICT_TIER"
+  elif [ -n "$PIN_MOON" ]; then
+    record_check 0 "moon" "required" "warn" "$MOON_VER" "$MOON_BIN" "$PIN_MOON" \
+      'moon upgrade' \
+      "Moon CLI version ($MOON_VER_NORM) differs from toolchain.lock ($PIN_MOON); fails under --strict-tier 0/1/2"
+  else
+    record_check 0 "moon" "required" "ok" "$MOON_VER" "$MOON_BIN" "$PIN_MOON" "" "MoonBit build system"
+  fi
 else
-  record_check 0 "moon" "required" "missing" "" "" "$(read_lock_val moonbit moon)" \
+  record_check 0 "moon" "required" "missing" "" "" "$PIN_MOON" \
     'curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash && export PATH="$HOME/.moon/bin:$PATH"' \
     "MoonBit build system not found"
 fi
@@ -256,7 +279,7 @@ if [ -n "$MOONC_BIN" ]; then
   MOONC_VER="$(moonc -v 2>/dev/null | head -n 1 || true)"
   if [ -n "$PIN_MOONC" ] && printf '%s' "$MOONC_VER" | grep -Fq "$PIN_MOONC"; then
     record_check 0 "moonc" "required" "ok" "$MOONC_VER" "$MOONC_BIN" "$PIN_MOONC" "" "Matches toolchain.lock pin"
-  elif [ "$STRICT_TIER" -ge 1 ]; then
+  elif [ "$STRICT_EXPLICIT" -eq 1 ] || [ "$STRICT_TIER" -ge 1 ]; then
     record_check 0 "moonc" "required" "fail" "$MOONC_VER" "$MOONC_BIN" "$PIN_MOONC" \
       'moon upgrade' \
       "Compiler version differs from toolchain.lock ($PIN_MOONC) under --strict-tier $STRICT_TIER"
@@ -329,18 +352,30 @@ fi
 
 BWRAP_BIN="$(command -v bwrap 2>/dev/null || true)"
 if [ "$OS_NAME" = "Linux" ]; then
+  if [ "$PIN_BWRAP" = "0.13.1" ]; then
+    BWRAP_SRC_SNIPPET="curl -fsSLO https://github.com/containers/bubblewrap/releases/download/v${PIN_BWRAP}/bubblewrap-${PIN_BWRAP}.tar.xz && echo '0e85c8702248b8dd64144f594147553650cdd0e4c951690345faace79c217c4d  bubblewrap-${PIN_BWRAP}.tar.xz' | sha256sum -c - && tar -xJf bubblewrap-${PIN_BWRAP}.tar.xz && (cd bubblewrap-${PIN_BWRAP} && meson setup _build --prefix=/usr/local -Dman=disabled -Dtests=false -Dselinux=disabled && meson compile -C _build && sudo meson install -C _build)"
+  else
+    BWRAP_SRC_SNIPPET="curl -fsSLO https://github.com/containers/bubblewrap/releases/download/v${PIN_BWRAP}/bubblewrap-${PIN_BWRAP}.tar.xz && tar -xJf bubblewrap-${PIN_BWRAP}.tar.xz && (cd bubblewrap-${PIN_BWRAP} && meson setup _build --prefix=/usr/local -Dman=disabled -Dtests=false -Dselinux=disabled && meson compile -C _build && sudo meson install -C _build)"
+  fi
+  BWRAP_FIX="Install pinned bubblewrap ${PIN_BWRAP}: Arch: sudo pacman -S bubblewrap | Fedora: sudo dnf install bubblewrap | Debian/Ubuntu (distro apt ships older bwrap; install build deps 'sudo apt-get install -y meson ninja-build pkg-config libcap-dev gcc xz-utils curl' then build v${PIN_BWRAP} from source): ${BWRAP_SRC_SNIPPET}"
   if [ -n "$BWRAP_BIN" ]; then
     BWRAP_VER="$(bwrap --version 2>/dev/null | awk '{print $NF}' || true)"
-    if [ -n "$PIN_BWRAP" ] && [ "$BWRAP_VER" != "$PIN_BWRAP" ] && [ "$STRICT_TIER" -ge 1 ]; then
-      record_check 1 "bwrap" "required" "fail" "$BWRAP_VER" "$BWRAP_BIN" "$PIN_BWRAP" \
-        "Align bubblewrap with toolchain.lock pin ($PIN_BWRAP)" \
-        "bwrap $BWRAP_VER mismatches toolchain.lock pin ($PIN_BWRAP) under --strict-tier $STRICT_TIER"
+    if [ -n "$PIN_BWRAP" ] && [ "$BWRAP_VER" != "$PIN_BWRAP" ]; then
+      if [ "$STRICT_TIER" -ge 1 ]; then
+        record_check 1 "bwrap" "required" "fail" "$BWRAP_VER" "$BWRAP_BIN" "$PIN_BWRAP" \
+          "$BWRAP_FIX" \
+          "bwrap $BWRAP_VER mismatches toolchain.lock pin ($PIN_BWRAP) under --strict-tier $STRICT_TIER"
+      else
+        record_check 1 "bwrap" "required" "warn" "$BWRAP_VER" "$BWRAP_BIN" "$PIN_BWRAP" \
+          "$BWRAP_FIX" \
+          "bwrap $BWRAP_VER differs from toolchain.lock pin ($PIN_BWRAP); fails under --strict-tier 1/2"
+      fi
     else
       record_check 1 "bwrap" "required" "ok" "$BWRAP_VER" "$BWRAP_BIN" "$PIN_BWRAP" "" "Hermetic Linux namespace sandbox (Wall of Moonlight)"
     fi
   else
     record_check 1 "bwrap" "required" "missing" "" "" "$PIN_BWRAP" \
-      'Install bubblewrap (Arch: pacman -S bubblewrap | Debian/Ubuntu: apt install bubblewrap)' \
+      "$BWRAP_FIX" \
       "Required on Linux for sandboxed validation & worktree cell isolation"
   fi
 else
@@ -349,24 +384,50 @@ else
     "Not applicable on $OS_NAME (Linux-only; Tier 0/1 pure libs still work)"
 fi
 
+CC_BIN="$(command -v clang 2>/dev/null || command -v cc 2>/dev/null || command -v gcc 2>/dev/null || true)"
+if [ -n "$CC_BIN" ]; then
+  CC_VER="$("$CC_BIN" --version 2>/dev/null | head -n 1 || true)"
+  record_check 1 "c-compiler" "required" "ok" "$CC_VER" "$CC_BIN" "clang $PIN_CLANG" "" "Required for Tier 1 native MoonBit builds/tests, C stubs, and libs/syntax bridge"
+else
+  record_check 1 "c-compiler" "required" "missing" "" "" "clang $PIN_CLANG" \
+    'Install a C compiler (Arch: sudo pacman -S clang | Debian/Ubuntu: sudo apt-get install -y clang | Fedora: sudo dnf install clang | macOS: xcode-select --install)' \
+    "Required for Tier 1 native builds/tests (./bin/selune test, native CLIs, C stubs)"
+fi
+
+if [ -n "$CC_BIN" ]; then
+  TMP_SQLITE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/selune-doctor-sqlite-XXXXXX")"
+  TMP_SQLITE_BIN="$TMP_SQLITE_DIR/sqlite_probe"
+  if "$CC_BIN" -x c - -lsqlite3 -o "$TMP_SQLITE_BIN" >/dev/null 2>&1 <<'EOF'
+#include <stdio.h>
+#include <sqlite3.h>
+int main(void) {
+  if (sqlite3_libversion_number() <= 0) return 1;
+  printf("%s\n", sqlite3_libversion());
+  return 0;
+}
+EOF
+  then
+    LIBSQLITE_VER="$("$TMP_SQLITE_BIN" 2>/dev/null | head -n 1 || true)"
+    record_check 1 "libsqlite3" "required" "ok" "${LIBSQLITE_VER:-linked}" "$CC_BIN -lsqlite3" "$PIN_SQLITE" "" "sqlite3.h + -lsqlite3 compile/link probe passed"
+  else
+    record_check 1 "libsqlite3" "required" "missing" "" "" "$PIN_SQLITE" \
+      'Install SQLite development headers and library (Arch: sudo pacman -S sqlite | Debian/Ubuntu: sudo apt-get install -y libsqlite3-dev | Fedora: sudo dnf install sqlite-devel | macOS: brew install sqlite)' \
+      "C compile/link probe for <sqlite3.h> and -lsqlite3 failed (required for facts, cells, export, validate, knowledge)"
+  fi
+else
+  record_check 1 "libsqlite3" "required" "missing" "" "" "$PIN_SQLITE" \
+    'Install a C compiler and SQLite dev headers (Arch: sudo pacman -S clang sqlite | Debian/Ubuntu: sudo apt-get install -y clang libsqlite3-dev | Fedora: sudo dnf install clang sqlite-devel | macOS: xcode-select --install)' \
+    "Cannot probe <sqlite3.h> and -lsqlite3 without a C compiler"
+fi
+
 SQLITE_BIN="$(command -v sqlite3 2>/dev/null || true)"
 if [ -n "$SQLITE_BIN" ]; then
   SQLITE_VER="$(sqlite3 --version 2>/dev/null | awk '{print $1}' || true)"
-  record_check 1 "sqlite3" "optional" "ok" "$SQLITE_VER" "$SQLITE_BIN" "$PIN_SQLITE" "" "SQLite CLI for inspecting fact stores"
+  record_check 1 "sqlite3" "optional" "ok" "$SQLITE_VER" "$SQLITE_BIN" "$PIN_SQLITE" "" "Optional SQLite CLI for inspecting fact stores"
 else
   record_check 1 "sqlite3" "optional" "warn" "" "" "$PIN_SQLITE" \
-    'Install sqlite3 CLI (optional; libsqlite3 powers pure-MoonBit fact store & cells)' \
-    "Optional CLI missing (native libsqlite3 is linked directly into pure-MoonBit binaries)"
-fi
-
-CLANG_BIN="$(command -v clang 2>/dev/null || command -v gcc 2>/dev/null || true)"
-if [ -n "$CLANG_BIN" ]; then
-  CLANG_VER="$("$CLANG_BIN" --version 2>/dev/null | head -n 1 || true)"
-  record_check 1 "c-compiler" "optional" "ok" "$CLANG_VER" "$CLANG_BIN" "clang $PIN_CLANG" "" "Builds libs/syntax C bridge and optional libs/crypto_ffi"
-else
-  record_check 1 "c-compiler" "optional" "warn" "" "" "clang $PIN_CLANG" \
-    'Install clang or gcc to build libs/syntax/bridge/mbt-ts-bridge and libs/crypto_ffi' \
-    "C compiler not found (needed only for native C bridges)"
+    'Optional: install sqlite3 CLI for inspecting DBs interactively (native binaries link libsqlite3 directly)' \
+    "Optional CLI missing (native libsqlite3 is probed separately above)"
 fi
 
 TS_BIN="$(command -v tree-sitter 2>/dev/null || true)"
@@ -506,16 +567,19 @@ fi
 WIKI_ROOT="$ROOT/llm-wiki"
 WIKI_TOOL="$WIKI_ROOT/tools/wiki-tool"
 if [ -d "$WIKI_ROOT" ] && [ -x "$WIKI_TOOL" ]; then
-  WIKI_JSON="$("$WIKI_TOOL" lint --root "$WIKI_ROOT" --json 2>/dev/null || true)"
-  WIKI_RC=$?
+  WIKI_RC=0
+  WIKI_JSON="$("$WIKI_TOOL" lint --root "$WIKI_ROOT" --json 2>/dev/null)" || WIKI_RC=$?
+  SIM_LINT_RC=0
+  "$WIKI_TOOL" sim lint --root "$WIKI_ROOT" >/dev/null 2>&1 || SIM_LINT_RC=$?
+  SIM_DUE_OUT="$("$WIKI_TOOL" sim observe-due --root "$WIKI_ROOT" --dry-run 2>/dev/null | head -n 1 || true)"
   WIKI_PAGES="$(find "$WIKI_ROOT/wiki/sources" "$WIKI_ROOT/wiki/entities" "$WIKI_ROOT/wiki/concepts" "$WIKI_ROOT/wiki/syntheses" -maxdepth 1 -name '*.md' 2>/dev/null | wc -l | tr -d ' ')"
-  if [ "$WIKI_RC" -eq 0 ] && [ -n "$WIKI_JSON" ]; then
+  if [ "$WIKI_RC" -eq 0 ] && [ "$SIM_LINT_RC" -eq 0 ] && [ -n "$WIKI_JSON" ]; then
     record_check 2 "llm-wiki" "optional" "ok" "${WIKI_PAGES} pages" "$WIKI_ROOT" "optional" "" \
-      "Optional compiled wiki & SIM (pure MoonBit wiki-tool lint PASS, off commit path)"
+      "Optional compiled wiki & SIM memory (wiki lint + sim lint PASS; observe-due: ${SIM_DUE_OUT:-checked}, off commit path)"
   else
     record_check 2 "llm-wiki" "optional" "warn" "${WIKI_PAGES} pages" "$WIKI_ROOT" "optional" \
-      "./bin/selune wiki lint" \
-      "Optional llm-wiki/ lint reported issues (non-blocking)"
+      "./bin/selune wiki lint && ./bin/selune wiki sim lint && ./bin/selune wiki sim observe-due" \
+      "Optional llm-wiki/ lint (rc=${WIKI_RC}) or SIM memory lint (rc=${SIM_LINT_RC}) reported issues (non-blocking)"
   fi
 else
   record_check 2 "llm-wiki" "optional" "warn" "" "" "optional" "" \
@@ -685,8 +749,8 @@ printf 'Repository : %s\n' "$ROOT"
 printf 'Lock file  : %s (%s)\n' "$LOCK_DIGEST" "$LOCK_STATUS"
 printf 'Vendors    : %d/%d verified against toolchain.lock\n' "$VENDOR_OK_COUNT" "$VENDOR_TOTAL"
 
-print_tier_human "Tier 0: 2-Minute Core (MoonBit libs, hello-selune, MARS, SelûneCraft)" "$TIER0_READY" "${TIER0_JSON[@]}"
-print_tier_human "Tier 1: Local Agent Workflow (agentic CLI, MCP, worktree cells, E2E)" "$TIER1_READY" "${TIER1_JSON[@]}"
+print_tier_human "Tier 0: 2-Minute Core (MoonBit 1.0 RC1 portable wasm-gc/js libs & starter)" "$TIER0_READY" "${TIER0_JSON[@]}"
+print_tier_human "Tier 1: Local Agent Workflow (native tests, C/libsqlite3, CLI, MCP, cells, MARS)" "$TIER1_READY" "${TIER1_JSON[@]}"
 print_tier_human "Tier 2: Formal Verification (moon prove, Quint/Veil 2.0, Lean 4, DrWatt)" "$TIER2_READY" "${TIER2_JSON[@]}"
 
 if [ "${#PATH_HINTS[@]}" -gt 0 ]; then

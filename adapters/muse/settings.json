@@ -11,7 +11,9 @@
       "args": [
         "libs/mcp/bin/agentic-mcp.mjs",
         "--transport",
-        "stdio"
+        "stdio",
+        "--principal-role",
+        "publisher"
       ],
       "env": {
         "MCP_PROTOCOL_VERSION": "2026-07-28",

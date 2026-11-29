@@ -1,5 +1,5 @@
 ///|
-/// Controlled Benchmark Task Suite (Architecture Sec 20) anchored on `beta-app/ledgerflow`.
+/// Controlled Benchmark Task Suite anchored on `beta-app/ledgerflow`.
 ///
 /// Separation of Concerns (P1-16 / R08):
 /// - `TaskQuery` exposes ONLY the blinded problem query (`task_id`, `kind`, `title`,
@@ -8,7 +8,7 @@
 ///   `ground_truth_doc_refs`) accessed EXCLUSIVELY by the independent post-retrieval scorer.
 
 ///|
-/// Blinded retrieval query visible to Arms A-G (contains ZERO ground-truth labels).
+/// Blinded retrieval query visible to Arms A-E (contains ZERO ground-truth labels).
 #derive(Eq, Debug)
 pub(all) struct TaskQuery {
   task_id : String
@@ -33,10 +33,7 @@ pub(all) struct BenchmarkTask {
   ground_truth_doc_refs : Array[String]
   affected_packages : Array[String]
   unaffected_packages : Array[String]
-  triggers_concurrent_conflict : Bool
-  touches_protected_obligation : Bool
   needs_non_code_knowledge : Bool
-  edit_complexity : Double
 }
 
 ///|
@@ -53,69 +50,23 @@ pub fn BenchmarkTask::to_blind_query(self : BenchmarkTask) -> TaskQuery {
 }
 
 ///|
-/// Single-factor ablation specification.
-#derive(Eq, Debug)
-pub(all) struct AblationSpec {
-  name : String
-  reference_arm : String
-  description : String
-}
-
-///|
-pub fn workloads() -> Array[String] {
-  ["cold_repo", "warm_repeated", "high_source_churn"]
-}
-
-///|
-/// Arms that execute live retrieval on an offline host.
-/// Arm F (Neo4j) is probed and reported honestly as `NOT_MEASURED_OFFLINE` when unconfigured.
+/// The 5 pure live-measured retrieval arms (A-E):
+/// - A: Ripgrep (`rg`) + matched files
+/// - B: `moon ide` references + 25-line windows
+/// - C: SQLite Fact Store + SQLite Graph Adapter (`WITH RECURSIVE` CTE, 2 hops)
+/// - D: Fact Store + bounded context pack (`libs/context::build_context_pack`)
+/// - E: Fact Store + bounded context pack + non-code document knowledge layer
 pub fn live_measured_arms() -> Array[String] {
-  ["A", "B", "C", "D", "E", "G"]
+  ["A", "B", "C", "D", "E"]
 }
 
 ///|
 pub fn all_arms() -> Array[String] {
-  ["A", "B", "C", "D", "E", "F", "G"]
+  ["A", "B", "C", "D", "E"]
 }
 
 ///|
-pub fn ablations() -> Array[AblationSpec] {
-  [
-    {
-      name: "no_compiler_facts",
-      reference_arm: "G",
-      description: "Disable SQLite fact index while keeping context-pack formatting",
-    },
-    {
-      name: "no_interface_body_digests",
-      reference_arm: "G",
-      description: "Disable interface/body digest separation (every edit invalidates dependents)",
-    },
-    {
-      name: "no_evidence_cache",
-      reference_arm: "G",
-      description: "Disable content-addressed evidence cache (re-runs all packages every commit)",
-    },
-    {
-      name: "no_replay",
-      reference_arm: "G",
-      description: "Disable semantic replay (concurrent same-package edits abort to retry)",
-    },
-    {
-      name: "no_context_packs",
-      reference_arm: "G",
-      description: "Disable staged context packs (returns raw SQLite query dump)",
-    },
-    {
-      name: "no_knowledge_layer",
-      reference_arm: "E",
-      description: "Remove Graphify non-code knowledge layer (Arm D vs Arm E)",
-    },
-  ]
-}
-
-///|
-/// The 9 canonical Sec 20 benchmark tasks anchored on `beta-app/ledgerflow`.
+/// The 9 canonical benchmark tasks anchored on `beta-app/ledgerflow`.
 pub fn benchmark_tasks() -> Array[BenchmarkTask] {
   [
     {
@@ -144,10 +95,7 @@ pub fn benchmark_tasks() -> Array[BenchmarkTask] {
         "packages/ratelimit",
         "packages/cli",
       ],
-      triggers_concurrent_conflict: false,
-      touches_protected_obligation: false,
       needs_non_code_knowledge: true,
-      edit_complexity: 0.8,
     },
     {
       task_id: "T2_local_bug_fix",
@@ -170,10 +118,7 @@ pub fn benchmark_tasks() -> Array[BenchmarkTask] {
         "packages/api",
         "packages/cli",
       ],
-      triggers_concurrent_conflict: false,
-      touches_protected_obligation: false,
       needs_non_code_knowledge: false,
-      edit_complexity: 1.0,
     },
     {
       task_id: "T3_cross_file_bug_fix",
@@ -197,10 +142,7 @@ pub fn benchmark_tasks() -> Array[BenchmarkTask] {
         "packages/ledger/kernel",
         "packages/cli",
       ],
-      triggers_concurrent_conflict: true,
-      touches_protected_obligation: false,
       needs_non_code_knowledge: false,
-      edit_complexity: 1.3,
     },
     {
       task_id: "T4_semantic_rename",
@@ -224,10 +166,7 @@ pub fn benchmark_tasks() -> Array[BenchmarkTask] {
         "packages/api",
         "packages/cli",
       ],
-      triggers_concurrent_conflict: true,
-      touches_protected_obligation: false,
       needs_non_code_knowledge: false,
-      edit_complexity: 1.1,
     },
     {
       task_id: "T5_signature_migration",
@@ -258,10 +197,7 @@ pub fn benchmark_tasks() -> Array[BenchmarkTask] {
         "packages/ledger",
         "packages/ledger/kernel",
       ],
-      triggers_concurrent_conflict: true,
-      touches_protected_obligation: false,
       needs_non_code_knowledge: false,
-      edit_complexity: 1.8,
     },
     {
       task_id: "T6_dependency_upgrade",
@@ -289,10 +225,7 @@ pub fn benchmark_tasks() -> Array[BenchmarkTask] {
         "packages/ledger",
         "packages/ledger/kernel",
       ],
-      triggers_concurrent_conflict: false,
-      touches_protected_obligation: false,
       needs_non_code_knowledge: false,
-      edit_complexity: 1.2,
     },
     {
       task_id: "T7_proof_repair",
@@ -319,10 +252,7 @@ pub fn benchmark_tasks() -> Array[BenchmarkTask] {
         "packages/auth",
         "packages/ratelimit",
       ],
-      triggers_concurrent_conflict: false,
-      touches_protected_obligation: true,
       needs_non_code_knowledge: false,
-      edit_complexity: 1.5,
     },
     {
       task_id: "T8_resource_cancellation_bug",
@@ -346,10 +276,7 @@ pub fn benchmark_tasks() -> Array[BenchmarkTask] {
         "packages/ledger/kernel",
         "packages/ratelimit",
       ],
-      triggers_concurrent_conflict: true,
-      touches_protected_obligation: false,
       needs_non_code_knowledge: false,
-      edit_complexity: 1.4,
     },
     {
       task_id: "T9_specification_change",
@@ -379,10 +306,7 @@ pub fn benchmark_tasks() -> Array[BenchmarkTask] {
         "packages/ledger",
         "packages/ledger/kernel",
       ],
-      triggers_concurrent_conflict: false,
-      touches_protected_obligation: true,
       needs_non_code_knowledge: true,
-      edit_complexity: 1.6,
     },
   ]
 }

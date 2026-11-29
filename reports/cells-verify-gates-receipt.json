@@ -1,0 +1,128 @@
+{
+  "schema": "selune-cells-gates-receipt/1",
+  "recorded_at_utc": "2026-11-29T07:51:25.408Z",
+  "host": "muninn (linux-aarch64, btrfs)",
+  "command": "./bin/selune cells verify-gates",
+  "verdict": "passed",
+  "summary": {
+    "passed": 16,
+    "failed": 0,
+    "total": 16,
+    "total_wall_ms": 38434
+  },
+  "results": {
+    "appendix_walkthrough": {
+      "all_appendix_rows_verified": true,
+      "status": "PASS"
+    },
+    "btrfs_cow_seeding": {
+      "btrfs_shared_extents_verified": true,
+      "cold_check_ms": 202,
+      "mooncakes_cow_seeded": true,
+      "status": "PASS",
+      "warm_seeded_check_ms": 121
+    },
+    "gate_10_p0_09_private_objects_strict_import": {
+      "agent_role_wrong_uid_permissive_symlink_refused": true,
+      "distinct_worker_uid_verified": true,
+      "fresh_install_0700_0600_verified": true,
+      "hub_objects_tamper_blocked": true,
+      "status": "PASS",
+      "strict_supervisor_publish_verified": true
+    },
+    "gate_11_p0_03_p0_10_sandbox_val_slot_lock_tree_cas": {
+      "clean_frozen_batch_landed": true,
+      "exclusive_slot_lock_enforced": true,
+      "member_db_sha_drift_refused_at_cas": true,
+      "member_ref_sha_drift_refused_at_cas": true,
+      "status": "PASS",
+      "tree_mismatch_refused_at_cas": true,
+      "validator_free_refused": true
+    },
+    "gate_12_p0_12_positive_cgroup_obs_and_io_error": {
+      "healed_positive_observation_reclaimed": true,
+      "missing_dir_with_live_procs_retained": true,
+      "ordinary_absent_and_explicit_populated_zero_confirmed": true,
+      "row7_io_error_retained_running": true,
+      "status": "PASS",
+      "truncated_events_blocked_reclaim": true
+    },
+    "gate_13_p1_02_collector_fencing_and_journal": {
+      "active_collector_current_version_takeover_rejected": true,
+      "durable_journal_completed": true,
+      "explicit_post_expiry_monotonic_takeover_verified": true,
+      "per_registry_unit_namespace_isolated": true,
+      "status": "PASS"
+    },
+    "gate_14_opus_01b_gc_regressions_w73_w96_w94_w72_w92": {
+      "dogfood_169_abandon_renew_verified": true,
+      "dogfood_170_actual_gc_latency_ms": 6264,
+      "dogfood_190_immediate_reclaim_after_land": true,
+      "status": "PASS",
+      "w7_2_salvage_crash_recovery_and_expiry": true,
+      "w7_3_starting_cell_grace_verified": true,
+      "w9_2_live_cell_prune_now_guard": true,
+      "w9_4_crashed_collector_takeover_fence_2": true,
+      "w9_6_row3_concurrent_create_protected": true
+    },
+    "gate_1_1000_concurrent_cells": {
+      "cells_created": 1000,
+      "elapsed_ms": 3129,
+      "failures": 0,
+      "status": "PASS"
+    },
+    "gate_2_sandbox_isolation_and_hook": {
+      "auto_merge_allowed": true,
+      "commit_absent_from_hub_before_supervisor_import": true,
+      "hook_vetoed_agent_and_supervisor_allowed_queue": true,
+      "hub_objects_readonly_enforced": true,
+      "status": "PASS"
+    },
+    "gate_3_registry_lease_supervisor_kill": {
+      "fail_closed": true,
+      "late_renewal_refused": true,
+      "status": "PASS",
+      "supervisor_sigkilled": true
+    },
+    "gate_4_reclaim_idempotency_daemon_kill": {
+      "idempotent_3x": true,
+      "pids_after": 0,
+      "pids_before": 4,
+      "status": "PASS"
+    },
+    "gate_5_reconciliation_all_7_rows": {
+      "all_7_rows_repaired_in_1_pass": true,
+      "handmade_untouched": true,
+      "status": "PASS"
+    },
+    "gate_6_object_store_convergence_and_cas": {
+      "alive_agent_worktrees_before_landing": 0,
+      "batch_bisected_sandboxed_moon_check_failures": 1,
+      "batch_conflicts": 1,
+      "batch_landed": 2,
+      "stale_cas_refused": true,
+      "status": "PASS"
+    },
+    "gate_7_salvage_and_retention_expiry": {
+      "salvage_recovered_capped_and_expired": true,
+      "status": "PASS"
+    },
+    "gate_8_admission_and_eviction_order": {
+      "eviction_order": [
+        "quarantined",
+        "sealed",
+        "abandoned"
+      ],
+      "running_untouched": true,
+      "status": "PASS"
+    },
+    "gate_9_randomized_fault_campaign": {
+      "lost_submitted_work": 0,
+      "orphans": 0,
+      "outages_blocked": 4,
+      "status": "PASS",
+      "submitted": 20,
+      "tasks": 36
+    }
+  }
+}

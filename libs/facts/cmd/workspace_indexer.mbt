@@ -111,31 +111,347 @@ fn list_non_test_mbt_files(pkg_dir : String) -> Array[String] {
 }
 
 ///|
-fn locate_symbol_span_in_pkg(
+struct DefSpanEntry {
+  ver_id : String
+  file_path : String
+  start_line : Int
+  end_line : Int
+  found_in_source : Bool
+}
+
+///|
+fn split_source_lines(text : String) -> Array[String] {
+  let out : Array[String] = []
+  for seg in text.split("\n") {
+    let s = seg.to_owned()
+    if s.has_suffix("\r") {
+      out.push(s[:s.length() - 1].to_owned())
+    } else {
+      out.push(s)
+    }
+  }
+  out
+}
+
+///|
+fn is_ident_char_local(ch : Char) -> Bool {
+  (ch >= 'a' && ch <= 'z') ||
+  (ch >= 'A' && ch <= 'Z') ||
+  (ch >= '0' && ch <= '9') ||
+  ch == '_'
+}
+
+///|
+fn line_code_before_comment(line : String) -> String {
+  let trimmed = trim_ws(line)
+  if trimmed.has_prefix("//") ||
+    trimmed.has_prefix("#|") ||
+    trimmed.has_prefix("$|") {
+    return ""
+  }
+  let chars = line.to_array()
+  let n = chars.length()
+  let mut in_str = false
+  let mut in_char = false
+  let mut esc = false
+  let sb = StringBuilder()
+  for i = 0; i < n; i = i + 1 {
+    let c = chars[i]
+    if in_str {
+      sb.write_char(c)
+      if esc {
+        esc = false
+      } else if c == '\\' {
+        esc = true
+      } else if c == '"' {
+        in_str = false
+      }
+    } else if in_char {
+      sb.write_char(c)
+      if esc {
+        esc = false
+      } else if c == '\\' {
+        esc = true
+      } else if c == '\'' {
+        in_char = false
+      }
+    } else if c == '/' && i + 1 < n && chars[i + 1] == '/' {
+      break
+    } else {
+      if c == '"' {
+        in_str = true
+      } else if c == '\'' {
+        in_char = true
+      }
+      sb.write_char(c)
+    }
+  }
+  sb.to_string()
+}
+
+///|
+fn line_decl_col_matching(
+  line : String,
+  target_name : String,
+  exact_only : Bool,
+) -> Int? {
+  let code = line_code_before_comment(line)
+  if code.length() == 0 {
+    return None
+  }
+  let kws = ["fn", "struct", "enum", "trait", "type", "suberror", "typealias"]
+  let chars = code.to_array()
+  let n = chars.length()
+  let mut i = 0
+  let mut in_str = false
+  let mut esc = false
+  while i < n {
+    if in_str {
+      if esc {
+        esc = false
+      } else if chars[i] == '\\' {
+        esc = true
+      } else if chars[i] == '"' {
+        in_str = false
+      }
+      i = i + 1
+    } else if chars[i] == '"' {
+      in_str = true
+      i = i + 1
+    } else if is_ident_char_local(chars[i]) {
+      let start = i
+      while i < n && is_ident_char_local(chars[i]) {
+        i = i + 1
+      }
+      let wsb = StringBuilder()
+      for k = start; k < i; k = k + 1 {
+        wsb.write_char(chars[k])
+      }
+      let word = wsb.to_string()
+      if str_in_list(word, kws) {
+        let mut j = i
+        while j < n && (chars[j] == ' ' || chars[j] == '\t') {
+          j = j + 1
+        }
+        // Support MoonBit 1.0 generic syntax `fn[T] name(...)`
+        if word == "fn" && j < n && chars[j] == '[' {
+          let mut bdepth = 0
+          while j < n {
+            if chars[j] == '[' {
+              bdepth = bdepth + 1
+            } else if chars[j] == ']' {
+              bdepth = bdepth - 1
+              if bdepth == 0 {
+                j = j + 1
+                break
+              }
+            }
+            j = j + 1
+          }
+          while j < n && (chars[j] == ' ' || chars[j] == '\t') {
+            j = j + 1
+          }
+        }
+        if j > i && j < n {
+          let id_start = j
+          while j < n && (is_ident_char_local(chars[j]) || chars[j] == ':') {
+            j = j + 1
+          }
+          let tsb = StringBuilder()
+          for k = id_start; k < j; k = k + 1 {
+            tsb.write_char(chars[k])
+          }
+          let tok = tsb.to_string()
+          if tok == target_name {
+            return Some(id_start)
+          } else if !exact_only && tok.has_suffix("::" + target_name) {
+            return Some(j - target_name.length())
+          }
+        }
+      }
+    } else {
+      i = i + 1
+    }
+  }
+  None
+}
+
+///|
+fn is_top_level_decl_boundary(line : String) -> Bool {
+  let t = trim_ws(line)
+  if t == "///|" {
+    return true
+  }
+  if t.has_prefix("//") {
+    return false
+  }
+  t.has_prefix("pub ") ||
+  t.has_prefix("pub(") ||
+  t.has_prefix("fn ") ||
+  t.has_prefix("fn[") ||
+  t.has_prefix("async fn ") ||
+  t.has_prefix("async fn[") ||
+  t.has_prefix("struct ") ||
+  t.has_prefix("enum ") ||
+  t.has_prefix("trait ") ||
+  t.has_prefix("type ") ||
+  t.has_prefix("typealias ") ||
+  t.has_prefix("suberror ") ||
+  t.has_prefix("test ") ||
+  t.has_prefix("test{") ||
+  t.has_prefix("async test ") ||
+  t.has_prefix("async test{")
+}
+
+///|
+fn scan_line_braces(
+  line : String,
+  init_depth : Int,
+  init_seen : Bool,
+) -> (Int, Bool, Int) {
+  let trimmed = trim_ws(line)
+  if trimmed.has_prefix("//") ||
+    trimmed.has_prefix("#|") ||
+    trimmed.has_prefix("$|") {
+    return (init_depth, init_seen, -1)
+  }
+  let chars = line.to_array()
+  let n = chars.length()
+  let mut in_str = false
+  let mut in_char = false
+  let mut esc = false
+  let mut depth = init_depth
+  let mut seen = init_seen
+  let mut last_zero_close = -1
+  for i = 0; i < n; i = i + 1 {
+    let c = chars[i]
+    if in_str {
+      if esc {
+        esc = false
+      } else if c == '\\' {
+        esc = true
+      } else if c == '"' {
+        in_str = false
+      }
+    } else if in_char {
+      if esc {
+        esc = false
+      } else if c == '\\' {
+        esc = true
+      } else if c == '\'' {
+        in_char = false
+      }
+    } else if c == '/' && i + 1 < n && chars[i + 1] == '/' {
+      break
+    } else if c == '"' {
+      in_str = true
+    } else if c == '\'' {
+      in_char = true
+    } else if c == '{' {
+      depth = depth + 1
+      seen = true
+    } else if c == '}' {
+      if depth > 0 {
+        depth = depth - 1
+        if depth == 0 {
+          last_zero_close = i + 1
+        }
+      }
+    }
+  }
+  (depth, seen, last_zero_close)
+}
+
+///|
+fn compute_decl_end_line(
+  lines : Array[String],
+  start_line : Int,
+  start_end_col : Int,
+) -> (Int, Int) {
+  let mut depth = 0
+  let mut seen_open = false
+  let mut end_line = start_line
+  let mut end_col = start_end_col
+  for li = start_line; li < lines.length(); li = li + 1 {
+    if !seen_open && li > start_line && is_top_level_decl_boundary(lines[li]) {
+      break
+    }
+    let (nd, ns, close_col) = scan_line_braces(lines[li], depth, seen_open)
+    depth = nd
+    seen_open = ns
+    if seen_open && depth == 0 {
+      end_line = li
+      end_col = if close_col >= 0 { close_col } else { lines[li].length() }
+      let mut next_body = false
+      let mut lj = li + 1
+      while lj < lines.length() {
+        let nt = trim_ws(lines[lj])
+        if nt.length() == 0 || (nt.has_prefix("//") && nt != "///|") {
+          lj = lj + 1
+        } else {
+          if nt.has_prefix("{") {
+            next_body = true
+          }
+          break
+        }
+      }
+      if !next_body {
+        break
+      }
+    }
+  }
+  (end_line, end_col)
+}
+
+///|
+fn locate_symbol_span_entry_in_pkg(
   pkg_dir : String,
   rel_pkg : String,
+  ver_id : String,
   name : String,
-) -> Json {
+) -> (Json, DefSpanEntry) {
   let parts : Array[String] = []
   for seg in name.split("::") {
     parts.push(seg.to_owned())
   }
   let short_name = if parts.length() > 0 { parts[parts.length() - 1] } else { name }
   let mbt_files = list_non_test_mbt_files(pkg_dir)
-  for fname in mbt_files {
-    let content = host_read_file_string(pkg_dir + "/" + fname).unwrap_or("")
-    match @facts.locate_symbol_in_source(content, name) {
-      Some((ln, sc, ec)) => {
-        let fp = if rel_pkg == "." { fname } else { rel_pkg + "/" + fname }
-        let m : Map[String, Json] = Map([])
-        m.set("file_path", Json::string(fp))
-        m.set("start_line", Json::number(ln.to_double()))
-        m.set("start_col", Json::number(sc.to_double()))
-        m.set("end_line", Json::number(ln.to_double()))
-        m.set("end_col", Json::number(ec.to_double()))
-        return Json::object(m)
+  let passes : Array[(String, Bool)] = if name.contains("::") {
+    [(name, true), (short_name, false)]
+  } else {
+    [(short_name, false)]
+  }
+  for pass in passes {
+    let (target, exact_only) = pass
+    for fname in mbt_files {
+      let content = host_read_file_string(pkg_dir + "/" + fname).unwrap_or("")
+      let lines = split_source_lines(content)
+      for idx = 0; idx < lines.length(); idx = idx + 1 {
+        match line_decl_col_matching(lines[idx], target, exact_only) {
+          Some(sc) => {
+            let name_ec = sc + target.length()
+            let (el, ec) = compute_decl_end_line(lines, idx, name_ec)
+            let fp = if rel_pkg == "." { fname } else { rel_pkg + "/" + fname }
+            let m : Map[String, Json] = Map([])
+            m.set("file_path", Json::string(fp))
+            m.set("start_line", Json::number(idx.to_double()))
+            m.set("start_col", Json::number(sc.to_double()))
+            m.set("end_line", Json::number(el.to_double()))
+            m.set("end_col", Json::number(ec.to_double()))
+            return (
+              Json::object(m),
+              {
+                ver_id,
+                file_path: fp,
+                start_line: idx,
+                end_line: el,
+                found_in_source: true,
+              },
+            )
+          }
+          None => ()
+        }
       }
-      None => ()
     }
   }
   let fallback_name = if mbt_files.length() > 0 {
@@ -150,7 +466,55 @@ fn locate_symbol_span_in_pkg(
   m.set("start_col", Json::number(0.0))
   m.set("end_line", Json::number(0.0))
   m.set("end_col", Json::number(short_name.length().to_double()))
-  Json::object(m)
+  (
+    Json::object(m),
+    {
+      ver_id,
+      file_path: fp,
+      start_line: 0,
+      end_line: 0,
+      found_in_source: false,
+    },
+  )
+}
+
+///|
+/// Resolve the enclosing `DefinitionVersion` id for a cross-package call site
+/// `(call_file, call_line)`. Prefers the innermost matching span if nested, and
+/// falls back to `fallback_ver` (`pkg_defvers[0]`) ONLY if no enclosing definition
+/// span matches at `(call_file, call_line)`.
+fn resolve_enclosing_defver(
+  def_spans : Array[DefSpanEntry],
+  fallback_ver : String,
+  call_file : String,
+  call_line : Int,
+) -> String {
+  let mut best_ver : String? = None
+  let mut best_width = 0
+  let mut best_start = -1
+  for sp in def_spans {
+    if sp.found_in_source &&
+      sp.file_path == call_file &&
+      sp.start_line <= call_line &&
+      call_line <= sp.end_line {
+      let width = sp.end_line - sp.start_line
+      let is_better = match best_ver {
+        None => true
+        Some(_) =>
+          width < best_width ||
+          (width == best_width && sp.start_line > best_start)
+      }
+      if is_better {
+        best_ver = Some(sp.ver_id)
+        best_width = width
+        best_start = sp.start_line
+      }
+    }
+  }
+  match best_ver {
+    Some(v) => v
+    None => fallback_ver
+  }
 }
 
 ///|
@@ -244,7 +608,8 @@ fn index_tree_dir(
       let entities : Array[Json] = []
       let edges : Array[Json] = []
 
-      // Repository entity
+      // Repository entity (package-shard scoped; Snapshot is materialized per-revision at publish time
+      // so unchanged package shards remain revision-agnostic and structurally shared across commits)
       let repo_props : Map[String, Json] = Map([])
       repo_props.set("repository_id", Json::string(repo_id))
       repo_props.set("name", Json::string(mod_name))
@@ -256,31 +621,6 @@ fn index_tree_dir(
       repo_ent.set("provenance", Json::string("build_metadata"))
       repo_ent.set("properties", Json::object(repo_props))
       entities.push(Json::object(repo_ent))
-
-      // Snapshot entity
-      let snap_props : Map[String, Json] = Map([])
-      snap_props.set("revision", Json::string(revision))
-      snap_props.set("repository_id", Json::string(repo_id))
-      snap_props.set("toolchain_digest", Json::string(toolchain_digest))
-      let snap_ent : Map[String, Json] = Map([])
-      snap_ent.set("entity_id", Json::string(revision))
-      snap_ent.set("entity_type", Json::string("Snapshot"))
-      snap_ent.set("revision", Json::string(revision))
-      snap_ent.set("provenance", Json::string("build_metadata"))
-      snap_ent.set("properties", Json::object(snap_props))
-      entities.push(Json::object(snap_ent))
-
-      // Repo CONTAINS Snapshot edge
-      let rs_edge : Map[String, Json] = Map([])
-      rs_edge.set("edge_id", Json::string("edge:\{info.rel_pkg}:repo-snap"))
-      rs_edge.set("rel_type", Json::string("CONTAINS"))
-      rs_edge.set("revision", Json::string(revision))
-      rs_edge.set("from_revision", Json::string(revision))
-      rs_edge.set("from_id", Json::string(repo_id))
-      rs_edge.set("to_revision", Json::string(revision))
-      rs_edge.set("to_id", Json::string(revision))
-      rs_edge.set("provenance", Json::string("build_metadata"))
-      edges.push(Json::object(rs_edge))
 
       // BuildArtifact (.mbti)
       let mbti_art_id = "art:sha256:" + @facts.sha256_utf8_hex(info.mbti_text)
@@ -328,6 +668,7 @@ fn index_tree_dir(
       let pkg_closure_digest = "cl:sha256:" + @facts.sha256_utf8_hex(seed_sb.to_string())
 
       let pkg_defvers : Array[String] = []
+      let pkg_def_spans : Array[DefSpanEntry] = []
       for d in info.decls {
         let safe_id = d.name.replace(old="::", new=".")
         let lid = "def:\{info.rel_pkg}/\{d.kind}/\{safe_id}"
@@ -337,7 +678,13 @@ fn index_tree_dir(
           "ver:\{info.rel_pkg}:\{safe_id}:\{if_d[10:18].to_owned()}:\{body_d[12:20].to_owned()}",
         )
         pkg_defvers.push(ver_id)
-        let span = locate_symbol_span_in_pkg(info.dir, info.rel_pkg, d.name)
+        let (span, def_span) = locate_symbol_span_entry_in_pkg(
+          info.dir,
+          info.rel_pkg,
+          ver_id,
+          d.name,
+        )
+        pkg_def_spans.push(def_span)
 
         let lprops : Map[String, Json] = Map([])
         lprops.set("logical_id", Json::string(lid))
@@ -372,11 +719,11 @@ fn index_tree_dir(
         entities.push(Json::object(vent))
 
         let e1 : Map[String, Json] = Map([])
-        e1.set("edge_id", Json::string("edge:\{info.rel_pkg}:snap-def:\{safe_id}"))
+        e1.set("edge_id", Json::string("edge:\{info.rel_pkg}:repo-def:\{safe_id}"))
         e1.set("rel_type", Json::string("CONTAINS"))
         e1.set("revision", Json::string(revision))
         e1.set("from_revision", Json::string(revision))
-        e1.set("from_id", Json::string(revision))
+        e1.set("from_id", Json::string(repo_id))
         e1.set("to_revision", Json::string(revision))
         e1.set("to_id", Json::string(ver_id))
         e1.set("provenance", Json::string("compiler_resolved"))
@@ -407,7 +754,7 @@ fn index_tree_dir(
 
       // Cross-package @<leaf>.<fn>( call sites (parser_extracted)
       if pkg_defvers.length() > 0 {
-        let primary_ver = pkg_defvers[0]
+        let fallback_ver = pkg_defvers[0]
         for fname in list_non_test_mbt_files(info.dir) {
           let rel_mbt = if info.rel_pkg == "." { fname } else { info.rel_pkg + "/" + fname }
           let src = host_read_file_string(info.dir + "/" + fname).unwrap_or("")
@@ -415,6 +762,12 @@ fn index_tree_dir(
             if str_in_list(c.callee_leaf, imported_leaves) {
               match defver_by_leaf_name.get(c.callee_leaf + "|" + c.callee_fn) {
                 Some(target_ver) => {
+                  let caller_ver = resolve_enclosing_defver(
+                    pkg_def_spans,
+                    fallback_ver,
+                    rel_mbt,
+                    c.line,
+                  )
                   let cprops : Map[String, Json] = Map([])
                   cprops.set("call_site_file", Json::string(rel_mbt))
                   cprops.set("call_site_line", Json::number(c.line.to_double()))
@@ -423,13 +776,13 @@ fn index_tree_dir(
                   ce.set(
                     "edge_id",
                     Json::string(
-                      "edge:\{info.rel_pkg}:call:\{c.line}:\{c.col}:\{c.callee_leaf}.\{c.callee_fn}",
+                      "edge:\{info.rel_pkg}:call:\{fname}:\{c.line}:\{c.col}:\{c.callee_leaf}.\{c.callee_fn}",
                     ),
                   )
                   ce.set("rel_type", Json::string("CALLS"))
                   ce.set("revision", Json::string(revision))
                   ce.set("from_revision", Json::string(revision))
-                  ce.set("from_id", Json::string(primary_ver))
+                  ce.set("from_id", Json::string(caller_ver))
                   ce.set("to_revision", Json::string(revision))
                   ce.set("to_id", Json::string(target_ver))
                   ce.set("provenance", Json::string("parser_extracted"))

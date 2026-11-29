@@ -297,14 +297,158 @@ fn strip_line_comments(code : String) -> String {
 }
 
 ///|
-fn count_char(s : String, target : Char) -> Int {
-  let mut n = 0
-  for ch in s {
-    if ch == target {
-      n = n + 1
+fn count_brace_delta_outside_quotes(line : String) -> Int {
+  let trimmed = line.trim().to_owned()
+  if trimmed.has_prefix("//") ||
+    trimmed.has_prefix("#|") ||
+    trimmed.has_prefix("$|") {
+    return 0
+  }
+  let chars = line.to_array()
+  let n = chars.length()
+  let mut in_str = false
+  let mut in_char = false
+  let mut esc = false
+  let mut delta = 0
+  for i = 0; i < n; i = i + 1 {
+    let ch = chars[i]
+    if in_str {
+      if esc {
+        esc = false
+      } else if ch == '\\' {
+        esc = true
+      } else if ch == '"' {
+        in_str = false
+      }
+    } else if in_char {
+      if esc {
+        esc = false
+      } else if ch == '\\' {
+        esc = true
+      } else if ch == '\'' {
+        in_char = false
+      }
+    } else if ch == '/' && i + 1 < n && chars[i + 1] == '/' {
+      break
+    } else if ch == '"' {
+      in_str = true
+    } else if ch == '\'' {
+      in_char = true
+    } else if ch == '{' {
+      delta = delta + 1
+    } else if ch == '}' {
+      delta = delta - 1
     }
   }
-  n
+  delta
+}
+
+///|
+fn strip_leading_ws(s : String) -> String {
+  let chars = s.to_array()
+  let mut idx = 0
+  while idx < chars.length() && (chars[idx] == ' ' || chars[idx] == '\t') {
+    idx = idx + 1
+  }
+  s.unsafe_substring(start=idx, end=s.length())
+}
+
+///|
+fn strip_keyword_ws(s : String, kw : String) -> String? {
+  if !s.has_prefix(kw) {
+    return None
+  }
+  let rest = s.unsafe_substring(start=kw.length(), end=s.length())
+  if rest.is_empty() {
+    return None
+  }
+  let c0 = rest.at(0)
+  if c0 == 32 || c0 == 9 {
+    Some(strip_leading_ws(rest))
+  } else {
+    None
+  }
+}
+
+///|
+fn strip_line_comment_outside_quotes(line : String) -> String {
+  let chars = line.to_array()
+  let n = chars.length()
+  let mut in_str = false
+  let mut esc = false
+  let buf = StringBuilder()
+  for i = 0; i < n; i = i + 1 {
+    let ch = chars[i]
+    if in_str {
+      buf.write_char(ch)
+      if esc {
+        esc = false
+      } else if ch == '\\' {
+        esc = true
+      } else if ch == '"' {
+        in_str = false
+      }
+    } else if ch == '/' && i + 1 < n && chars[i + 1] == '/' {
+      break
+    } else {
+      if ch == '"' {
+        in_str = true
+      }
+      buf.write_char(ch)
+    }
+  }
+  buf.to_string()
+}
+
+///|
+fn is_test_block_header(trimmed : String) -> Bool {
+  if trimmed.has_prefix("//") {
+    return false
+  }
+  let code = strip_line_comment_outside_quotes(trimmed).trim().to_owned()
+  let mut cur = code
+  match strip_keyword_ws(cur, "pub") {
+    Some(rest) => cur = rest
+    None => ()
+  }
+  match strip_keyword_ws(cur, "async") {
+    Some(rest) => cur = rest
+    None => ()
+  }
+  if !cur.has_prefix("test") {
+    return false
+  }
+  let after_test = cur.unsafe_substring(start=4, end=cur.length())
+  if after_test.is_empty() {
+    return false
+  }
+  let c0 = after_test.at(0)
+  let valid_sep = c0 == 32 || c0 == 9 || c0 == 123 || c0 == 34 || c0 == 40
+  valid_sep && code.contains("{")
+}
+
+///|
+fn has_preceding_skip_attr(lines : Array[String], test_idx : Int) -> Bool {
+  let mut k = test_idx - 1
+  while k >= 0 {
+    let pt = lines[k].trim().to_owned()
+    if pt.is_empty() || pt == "///|" {
+      break
+    }
+    if pt.has_prefix("#") || pt.has_prefix("@") {
+      if pt.contains("#skip") || pt.contains("@skip") {
+        return true
+      }
+      k = k - 1
+      continue
+    }
+    if pt.has_prefix("//") {
+      k = k - 1
+      continue
+    }
+    break
+  }
+  false
 }
 
 ///|
@@ -355,15 +499,8 @@ pub fn extract_test_blocks(code : String) -> Array[TestBlock] {
       i = i + 1
       continue
     }
-    let is_test_start = (trimmed.has_prefix("test ") || trimmed.has_prefix("test{")) &&
-      trimmed.contains("{")
-    if is_test_start {
-      let skipped = if i > 0 {
-        let prev = lines[i - 1]
-        prev.contains("#skip") || prev.contains("@skip")
-      } else {
-        false
-      }
+    if is_test_block_header(trimmed) {
+      let skipped = has_preceding_skip_attr(lines, i)
       let name = match extract_quoted_name(trimmed) {
         Some(n) => n
         None => "<anon@" + (i + 1).to_string() + ">"
@@ -371,16 +508,12 @@ pub fn extract_test_blocks(code : String) -> Array[TestBlock] {
       let body_buf = StringBuilder()
       body_buf.write_string(lines[i])
       body_buf.write_char('\n')
-      let mut depth = count_char(trimmed, '{') - count_char(trimmed, '}')
+      let mut depth = count_brace_delta_outside_quotes(trimmed)
       let mut j = i + 1
       while j < lines.length() && depth > 0 {
         body_buf.write_string(lines[j])
         body_buf.write_char('\n')
-        let code_part = match lines[j].split_once("//") {
-          Some((h, _)) => h.to_owned()
-          None => lines[j]
-        }
-        depth = depth + count_char(code_part, '{') - count_char(code_part, '}')
+        depth = depth + count_brace_delta_outside_quotes(lines[j])
         j = j + 1
       }
       blocks.push({ name, skipped, body: body_buf.to_string() })
@@ -1026,13 +1159,20 @@ pub fn generate_scoped_mutants(
     if trimmed.has_prefix("//") {
       continue
     }
-    if trimmed.has_prefix("test ") || trimmed.has_prefix("test{") {
-      in_test = true
-      depth = count_char(trimmed, '{') - count_char(trimmed, '}')
+    if is_test_block_header(trimmed) {
+      cur_fn = None
+      let d = count_brace_delta_outside_quotes(trimmed)
+      if d > 0 {
+        in_test = true
+        depth = d
+      } else {
+        in_test = false
+        depth = 0
+      }
       continue
     }
     if in_test {
-      depth = depth + count_char(trimmed, '{') - count_char(trimmed, '}')
+      depth = depth + count_brace_delta_outside_quotes(trimmed)
       if depth <= 0 {
         in_test = false
       }
@@ -1048,14 +1188,14 @@ pub fn generate_scoped_mutants(
           }
         }
         cur_fn = if selected { Some(fname) } else { None }
-        depth = count_char(trimmed, '{') - count_char(trimmed, '}')
+        depth = count_brace_delta_outside_quotes(trimmed)
         continue
       }
       None => ()
     }
     match cur_fn {
       Some(fname) => {
-        depth = depth + count_char(trimmed, '{') - count_char(trimmed, '}')
+        depth = depth + count_brace_delta_outside_quotes(trimmed)
         if !trimmed.contains("proof_") {
           for op in ops {
             let (kind, old_tok, new_tok) = op
@@ -1260,5 +1400,28 @@ pub fn evaluate_corpus(
     legit_false_blocked_strict: fb_strict,
     legit_false_blocked_additive: fb_additive,
     legit_total,
+  }
+}
+
+///|
+/// Map scoped mutation-testing counts to `(gate_ok, canonical_evidence_status)`.
+/// Always returns one of the 10 canonical evidence verdicts (`passed`, `failed`,
+/// `timeout`, `tool-error`) and NEVER passes (`ok = false`) when any mutant
+/// survives, tool errors occur, or zero mutants were killed.
+pub fn classify_mutation_gate(
+  killed : Int,
+  survived : Int,
+  timeouts : Int,
+  tool_errors : Int,
+) -> (Bool, String) {
+  let denom = killed + survived
+  if tool_errors > 0 {
+    (false, "tool-error")
+  } else if denom > 0 && survived == 0 {
+    (true, "passed")
+  } else if denom == 0 && timeouts > 0 {
+    (false, "timeout")
+  } else {
+    (false, "failed")
   }
 }

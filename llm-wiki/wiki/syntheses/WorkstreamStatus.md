@@ -3,7 +3,7 @@ title: Selune Workstream Status
 type: synthesis
 tags: status, audit, verification, roadmap, remediation
 sources: CONTRACTS.md; toolchain.lock; docs/TOOLCHAIN-FACTS.md; docs/ARCHITECTURE-INFRASTRUCTURE.md; mars-next/SUMMARY.md; games/selunecraft/PLAYTEST-REPORT.md; THIRD_PARTY_NOTICES.md; docs/DEVEX-ONBOARDING.md; design/DESIGN.md; docs/WIKI-LLM-WORKFLOW.md
-last_updated: 2026-11-28
+last_updated: 2026-11-29
 ---
 
 ## Current Snapshot

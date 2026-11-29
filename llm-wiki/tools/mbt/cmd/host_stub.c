@@ -147,15 +147,13 @@ int32_t wiki_which(
     if (!exe[0]) return -1;
 
     char candidate[PATH_MAX];
-    char resolved[PATH_MAX];
 
     if (strchr(exe, '/') != NULL) {
         struct stat st;
         if (stat(exe, &st) == 0 && S_ISREG(st.st_mode) && access(exe, X_OK) == 0) {
-            const char *res = realpath(exe, resolved) ? resolved : exe;
-            int32_t rlen = (int32_t)strlen(res);
+            int32_t rlen = (int32_t)strlen(exe);
             if (rlen > out_cap) return -1;
-            memcpy(out_buf, res, (size_t)rlen);
+            memcpy(out_buf, exe, (size_t)rlen);
             return rlen;
         }
         return -1;
@@ -174,10 +172,9 @@ int32_t wiki_which(
             strcpy(candidate + dlen + 1, exe);
             struct stat st;
             if (stat(candidate, &st) == 0 && S_ISREG(st.st_mode) && access(candidate, X_OK) == 0) {
-                const char *res = realpath(candidate, resolved) ? resolved : candidate;
-                int32_t rlen = (int32_t)strlen(res);
+                int32_t rlen = (int32_t)strlen(candidate);
                 if (rlen > out_cap) return -1;
-                memcpy(out_buf, res, (size_t)rlen);
+                memcpy(out_buf, candidate, (size_t)rlen);
                 return rlen;
             }
         }

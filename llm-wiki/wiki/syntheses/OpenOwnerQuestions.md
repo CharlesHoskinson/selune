@@ -3,7 +3,7 @@ title: Open Owner Questions and Deferred Decisions
 type: synthesis
 tags: open-questions, governance, verification, benchmarks, release
 sources: CONTRACTS.md; mars-next/SUMMARY.md; games/selunecraft/PLAYTEST-REPORT.md; docs/MARS.md
-last_updated: 2026-11-28
+last_updated: 2026-11-29
 ---
 
 ## Summary

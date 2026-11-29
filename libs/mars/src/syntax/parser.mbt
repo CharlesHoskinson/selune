@@ -650,9 +650,48 @@ fn Parser::parse_common_or_shared_field(
     }
     Word("pin") if allow_trace => {
       ignore(self.advance())
-      match (self.expect_id("pin"), self.expect_string("pin value")) {
-        (Some(id), Some(v)) => Some({ key: "pin", raw_args: [id, v], raw_tokens: [], token_kinds: [], span: sp })
-        _ => None
+      let first_id = match self.expect_id("pin") {
+        Some(id) => id
+        None => return None
+      }
+      if first_id == "file" && self.peek().kind is Eq {
+        ignore(self.advance())
+        let path = match self.expect_string("pin file path") {
+          Some(p) => p
+          None => return None
+        }
+        if !self.expect_word("sha256") {
+          return None
+        }
+        if self.peek().kind is Eq {
+          ignore(self.advance())
+        }
+        let sha = match self.expect_digest() {
+          Some(d) => d
+          None => return None
+        }
+        if !self.expect_word("symbol") {
+          return None
+        }
+        if self.peek().kind is Eq {
+          ignore(self.advance())
+        }
+        let sym = match self.expect_string("pin symbol") {
+          Some(s) => s
+          None => return None
+        }
+        Some({
+          key: "code_pin",
+          raw_args: [path, sha, "symbol", sym],
+          raw_tokens: [],
+          token_kinds: [],
+          span: sp,
+        })
+      } else {
+        match self.expect_string("pin value") {
+          Some(v) => Some({ key: "pin", raw_args: [first_id, v], raw_tokens: [], token_kinds: [], span: sp })
+          None => None
+        }
       }
     }
     Word("also-read") if allow_trace => {
@@ -1384,6 +1423,50 @@ fn Parser::parse_req_field(self : Parser) -> FieldEntry? {
         Some(w) => Some({ key: "waiver", raw_args: [w], raw_tokens: [], token_kinds: [], span: sp })
         None => None
       }
+    }
+    Word("code_pin") => {
+      ignore(self.advance())
+      let path = if self.match_word("file") {
+        if self.peek().kind is Eq {
+          ignore(self.advance())
+        }
+        match self.expect_string("code_pin file path") {
+          Some(p) => p
+          None => return None
+        }
+      } else {
+        match self.expect_string("code_pin file path") {
+          Some(p) => p
+          None => return None
+        }
+      }
+      if !self.expect_word("sha256") {
+        return None
+      }
+      if self.peek().kind is Eq {
+        ignore(self.advance())
+      }
+      let sha = match self.expect_digest() {
+        Some(d) => d
+        None => return None
+      }
+      if !self.expect_word("symbol") {
+        return None
+      }
+      if self.peek().kind is Eq {
+        ignore(self.advance())
+      }
+      let sym = match self.expect_string("code_pin symbol") {
+        Some(s) => s
+        None => return None
+      }
+      Some({
+        key: "code_pin",
+        raw_args: [path, sha, "symbol", sym],
+        raw_tokens: [],
+        token_kinds: [],
+        span: sp,
+      })
     }
     _ => {
       self.error(

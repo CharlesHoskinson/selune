@@ -2,7 +2,7 @@
 /// Pure MoonBit 1.0 RC1 Native CLI Entrypoint for Agent Worktree Cells Controller.
 /// Supports ALL subcommands:
 ///   --root <ROOT> {init-hub, create, create-batch, run, submit, abandon, renew-lease,
-///                  land, reclaim, reconcile, evict, gc, metrics, list,
+///                  land, land-batch, reclaim, reconcile, evict, gc, metrics, list,
 ///                  verify-gates, test-conformance, test-gc-regressions}
 
 ///|
@@ -14,14 +14,15 @@ fn print_usage() -> Unit {
     #|Usage: cells_ctl --root <ROOT> <subcommand> [options]
     #|
     #|Subcommands:
-    #|  init-hub [--high-water-bytes N] [--max-cells N]
+    #|  init-hub [--high-water-bytes N] [--max-cells N] [--allow-nonempty]
     #|  create --task <TASK> [--base <REF>] [--golden-build <DIR>] [--lease-ms N]
     #|  create-batch --base <REF> --prefix <PREFIX> --count <N>
     #|  run --cell <ID> [--no-submit] [--renew-interval-ms N] [--lease-ms N] [--timeout-ms N] [--moon-home DIR] -- <CMD...>
     #|  submit --cell <ID> [--reason <STR>]
     #|  abandon --cell <ID> [--reason <STR>]
     #|  renew-lease --cell <ID> [--ttl-ms N]
-    #|  land --cell <ID> --validator <CMD...>
+    #|  land --cell <ID> [--recreate-on-conflict] [--use-validate-runner] --validator <CMD...>
+    #|  land-batch (--cells <ID1,ID2,...> | --cell <ID>...) [--recreate-on-conflict] [--use-validate-runner] --validator <CMD...>
     #|  reclaim --cell <ID> [--dry-run] [--reason <STR>] [--takeover] [--drop-candidate-ref]
     #|  reconcile [--dry-run]
     #|  evict [--dry-run]
@@ -137,6 +138,7 @@ fn run_cli(args : Array[String]) -> Int {
   if cmd == "init-hub" {
     let mut high_water = 10_737_418_240L
     let mut max_cells = 2000
+    let mut allow_nonempty = false
     let mut k = 0
     while k < filtered.length() {
       if filtered[k] == "--high-water-bytes" && k + 1 < filtered.length() {
@@ -145,11 +147,14 @@ fn run_cli(args : Array[String]) -> Int {
       } else if filtered[k] == "--max-cells" && k + 1 < filtered.length() {
         max_cells = parse_int_strict(filtered[k + 1]).unwrap_or(max_cells)
         k = k + 2
+      } else if filtered[k] == "--allow-nonempty" {
+        allow_nonempty = true
+        k = k + 1
       } else {
         k = k + 1
       }
     }
-    match mgr.init_hub(high_water_bytes=high_water, max_cells~) {
+    match mgr.init_hub(high_water_bytes=high_water, max_cells~, allow_nonempty~) {
       Ok(info) => { println(info.to_json()); 0 }
       Err(e) => fail_json(e)
     }
@@ -312,6 +317,8 @@ fn run_cli(args : Array[String]) -> Int {
     }
   } else if cmd == "land" {
     let mut cell = ""
+    let mut recreate_on_conflict = false
+    let mut use_validate_runner = false
     let validator : Array[String] = []
     let mut in_val = false
     let mut k = 0
@@ -319,6 +326,10 @@ fn run_cli(args : Array[String]) -> Int {
       let tok = filtered[k]
       if tok == "--cell" && !in_val && k + 1 < filtered.length() {
         cell = filtered[k + 1]; k = k + 2
+      } else if tok == "--recreate-on-conflict" && !in_val {
+        recreate_on_conflict = true; k = k + 1
+      } else if tok == "--use-validate-runner" && !in_val {
+        use_validate_runner = true; k = k + 1
       } else if tok == "--validator" {
         in_val = true; k = k + 1
       } else if in_val {
@@ -334,8 +345,72 @@ fn run_cli(args : Array[String]) -> Int {
     if cell.length() == 0 || validator.length() == 0 {
       return fail_json(ValidationRequired("land requires --cell <ID> and non-empty --validator <CMD...>"))
     }
-    match mgr.land_candidate(cell, validator_cmd=validator) {
+    match mgr.land_candidate(
+      cell,
+      validator_cmd=validator,
+      recreate_on_conflict~,
+      use_validate_runner~,
+    ) {
       Ok(res) => { println(res.to_json()); if res.status == "landed" { 0 } else { 1 } }
+      Err(e) => fail_json(e)
+    }
+  } else if cmd == "land-batch" {
+    let cell_ids : Array[String] = []
+    let mut recreate_on_conflict = false
+    let mut use_validate_runner = false
+    let validator : Array[String] = []
+    let mut in_val = false
+    let mut k = 0
+    while k < filtered.length() {
+      let tok = filtered[k]
+      if !in_val && tok == "--cells" && k + 1 < filtered.length() {
+        let csv = filtered[k + 1]
+        let mut start = 0
+        let mut p = 0
+        while p <= csv.length() {
+          if p == csv.length() || csv[p].to_int() == 44 {
+            let item = str_trim(str_slice(csv, start, p))
+            if item.length() > 0 { cell_ids.push(item) }
+            start = p + 1
+          }
+          p = p + 1
+        }
+        k = k + 2
+      } else if !in_val && tok == "--cell" && k + 1 < filtered.length() {
+        let item = str_trim(filtered[k + 1])
+        if item.length() > 0 { cell_ids.push(item) }
+        k = k + 2
+      } else if !in_val && tok == "--recreate-on-conflict" {
+        recreate_on_conflict = true; k = k + 1
+      } else if !in_val && tok == "--use-validate-runner" {
+        use_validate_runner = true; k = k + 1
+      } else if tok == "--validator" {
+        in_val = true; k = k + 1
+      } else if in_val {
+        validator.push(tok); k = k + 1
+      } else {
+        k = k + 1
+      }
+    }
+    if cell_ids.length() == 0 || validator.length() == 0 {
+      return fail_json(
+        ValidationRequired("land-batch requires --cells <ID1,ID2,...> (or --cell <ID>...) and non-empty --validator <CMD...>")
+      )
+    }
+    match mgr.converge_batch(
+      cell_ids,
+      validator_cmd=validator,
+      recreate_on_conflict~,
+      use_validate_runner~,
+    ) {
+      Ok(res) => {
+        println(res.to_json())
+        if res.conflicts.length() == 0 && res.validation_failed.length() == 0 && res.landed.length() == cell_ids.length() {
+          0
+        } else {
+          1
+        }
+      }
       Err(e) => fail_json(e)
     }
   } else if cmd == "reclaim" {

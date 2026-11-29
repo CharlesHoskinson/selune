@@ -3,7 +3,7 @@ title: Worktree Cells
 type: entity
 tags: cells, isolation, sandbox, git, quint, lean
 sources: docs/ARCHITECTURE-INFRASTRUCTURE.md; CONTRACTS.md; docs/MARS.md
-last_updated: 2026-11-28
+last_updated: 2026-11-29
 ---
 
 ## Overview

@@ -10,39 +10,68 @@ pub(all) struct Lease {
 }
 
 ///|
-/// Deterministic clock-injected hotspot lease manager (zero direct wall-clock calls).
+/// Deterministic clock-injected hotspot lease manager backed by `@rt.TxRef`
+/// optimistic STM (`active_tx`, `next_token_tx`) so lease acquisition, renewal,
+/// expiration, and release compose atomically with `CommitQueue` transactions.
 pub struct LeaseManager {
-  active : Map[String, Lease]
-  mut next_token : UInt64
+  active_tx : @rt.TxRef[Map[String, Lease]]
+  next_token_tx : @rt.TxRef[UInt64]
+}
+
+///|
+fn clone_lease_map(src : Map[String, Lease]) -> Map[String, Lease] {
+  let out : Map[String, Lease] = Map([])
+  src.each((k, v) => out[k] = v)
+  out
 }
 
 ///|
 pub fn LeaseManager::new() -> LeaseManager {
-  { active: Map([]), next_token: 1UL }
+  {
+    active_tx: @rt.TxRef::new(Map([])),
+    next_token_tx: @rt.TxRef::new(1UL),
+  }
 }
 
 ///|
-/// Reap all leases expired at `now_ms`.
+/// Return the monotonic STM `(active_version, next_token_version)` pair for observability/testing.
+pub fn LeaseManager::tx_versions(self : LeaseManager) -> (UInt64, UInt64) {
+  (self.active_tx.version(), self.next_token_tx.version())
+}
+
+///|
+/// Reap all leases expired at `now_ms` atomically via `@rt.run_tx_with_retry`.
 pub fn LeaseManager::reap_expired(
   self : LeaseManager,
   now_ms : Int64,
 ) -> Array[Lease] {
-  let expired : Array[Lease] = []
-  let keys : Array[String] = []
-  self.active.each((k, v) => {
-    if now_ms >= v.expires_at_ms {
-      expired.push(v)
-      keys.push(k)
-    }
-  })
-  for k in keys {
-    ignore(self.active.remove(k))
+  match
+    @rt.run_tx_with_retry(4, tx => {
+      let cur = tx.get(self.active_tx)
+      let expired : Array[Lease] = []
+      let keys : Array[String] = []
+      cur.each((k, v) => {
+        if now_ms >= v.expires_at_ms {
+          expired.push(v)
+          keys.push(k)
+        }
+      })
+      if !keys.is_empty() {
+        let next = clone_lease_map(cur)
+        for k in keys {
+          ignore(next.remove(k))
+        }
+        tx.set(self.active_tx, next)
+      }
+      expired
+    }) {
+    TxCommitted(expired) => expired
+    _ => []
   }
-  expired
 }
 
 ///|
-/// Acquire a short lease on `resource_id` for `holder`.
+/// Acquire a short lease on `resource_id` for `holder` atomically via `@rt.run_tx_with_retry`.
 /// Automatically reclaims an expired lease; rejects if currently held by another holder.
 pub fn LeaseManager::acquire(
   self : LeaseManager,
@@ -52,24 +81,44 @@ pub fn LeaseManager::acquire(
   ttl_ms : Int64,
 ) -> Result[Lease, Lease] {
   let effective_ttl = if ttl_ms <= 0L { 1L } else { ttl_ms }
-  match self.active.get(resource_id) {
-    Some(existing) =>
-      if now_ms < existing.expires_at_ms {
-        return Err(existing)
+  match
+    @rt.run_tx_with_retry(4, tx => {
+      let cur = tx.get(self.active_tx)
+      match cur.get(resource_id) {
+        Some(existing) =>
+          if now_ms < existing.expires_at_ms {
+            return Err(existing)
+          }
+        None => ()
       }
-    None => ()
+      let token = tx.get(self.next_token_tx)
+      tx.set(self.next_token_tx, token + 1UL)
+      let lease : Lease = {
+        resource_id,
+        holder,
+        acquired_at_ms: now_ms,
+        expires_at_ms: now_ms + effective_ttl,
+        fencing_token: token,
+      }
+      let next = clone_lease_map(cur)
+      next[resource_id] = lease
+      tx.set(self.active_tx, next)
+      Ok(lease)
+    }) {
+    TxCommitted(res) => res
+    _ =>
+      match self.active_tx.unsafe_get().get(resource_id) {
+        Some(existing) => Err(existing)
+        None =>
+          Err({
+            resource_id,
+            holder: "",
+            acquired_at_ms: now_ms,
+            expires_at_ms: now_ms,
+            fencing_token: 0UL,
+          })
+      }
   }
-  let token = self.next_token
-  self.next_token = self.next_token + 1UL
-  let lease : Lease = {
-    resource_id,
-    holder,
-    acquired_at_ms: now_ms,
-    expires_at_ms: now_ms + effective_ttl,
-    fencing_token: token,
-  }
-  self.active[resource_id] = lease
-  Ok(lease)
 }
 
 ///|
@@ -83,26 +132,37 @@ pub fn LeaseManager::renew(
   ttl_ms : Int64,
 ) -> Result[Lease, String] {
   let effective_ttl = if ttl_ms <= 0L { 1L } else { ttl_ms }
-  match self.active.get(resource_id) {
-    None => Err("no active lease on \{resource_id}")
-    Some(existing) =>
-      if now_ms >= existing.expires_at_ms {
-        ignore(self.active.remove(resource_id))
-        Err("lease expired on \{resource_id}")
-      } else if existing.holder != holder ||
-        existing.fencing_token != fencing_token {
-        Err("lease holder or fencing token mismatch on \{resource_id}")
-      } else {
-        let updated : Lease = {
-          resource_id,
-          holder,
-          acquired_at_ms: existing.acquired_at_ms,
-          expires_at_ms: now_ms + effective_ttl,
-          fencing_token,
-        }
-        self.active[resource_id] = updated
-        Ok(updated)
+  match
+    @rt.run_tx_with_retry(4, tx => {
+      let cur = tx.get(self.active_tx)
+      match cur.get(resource_id) {
+        None => Err("no active lease on \{resource_id}")
+        Some(existing) =>
+          if now_ms >= existing.expires_at_ms {
+            let next = clone_lease_map(cur)
+            ignore(next.remove(resource_id))
+            tx.set(self.active_tx, next)
+            Err("lease expired on \{resource_id}")
+          } else if existing.holder != holder ||
+            existing.fencing_token != fencing_token {
+            Err("lease holder or fencing token mismatch on \{resource_id}")
+          } else {
+            let updated : Lease = {
+              resource_id,
+              holder,
+              acquired_at_ms: existing.acquired_at_ms,
+              expires_at_ms: now_ms + effective_ttl,
+              fencing_token,
+            }
+            let next = clone_lease_map(cur)
+            next[resource_id] = updated
+            tx.set(self.active_tx, next)
+            Ok(updated)
+          }
       }
+    }) {
+    TxCommitted(res) => res
+    _ => Err("stm conflict renewing lease on \{resource_id}")
   }
 }
 
@@ -113,30 +173,50 @@ pub fn LeaseManager::release(
   resource_id : String,
   holder : String,
 ) -> Bool {
-  match self.active.get(resource_id) {
-    Some(existing) =>
-      if existing.holder == holder {
-        ignore(self.active.remove(resource_id))
-        true
-      } else {
-        false
+  match
+    @rt.run_tx_with_retry(4, tx => {
+      let cur = tx.get(self.active_tx)
+      match cur.get(resource_id) {
+        Some(existing) =>
+          if existing.holder == holder {
+            let next = clone_lease_map(cur)
+            ignore(next.remove(resource_id))
+            tx.set(self.active_tx, next)
+            true
+          } else {
+            false
+          }
+        None => false
       }
-    None => false
+    }) {
+    TxCommitted(released) => released
+    _ => false
   }
 }
 
 ///|
-/// Release all leases held by `holder` (used on commit, failure, cancellation, or cleanup).
+/// Release all leases held by `holder` (composes inside enclosing `CommitQueue` transactions).
 pub fn LeaseManager::release_all_for(
   self : LeaseManager,
   holder : String,
 ) -> Int {
-  let to_remove : Array[String] = []
-  self.active.each((k, v) => if v.holder == holder { to_remove.push(k) })
-  for k in to_remove {
-    ignore(self.active.remove(k))
+  match
+    @rt.run_tx_with_retry(4, tx => {
+      let cur = tx.get(self.active_tx)
+      let to_remove : Array[String] = []
+      cur.each((k, v) => if v.holder == holder { to_remove.push(k) })
+      if !to_remove.is_empty() {
+        let next = clone_lease_map(cur)
+        for k in to_remove {
+          ignore(next.remove(k))
+        }
+        tx.set(self.active_tx, next)
+      }
+      to_remove.length()
+    }) {
+    TxCommitted(n) => n
+    _ => 0
   }
-  to_remove.length()
 }
 
 ///|
@@ -146,7 +226,7 @@ pub fn LeaseManager::holder_of(
   resource_id : String,
   now_ms : Int64,
 ) -> String? {
-  match self.active.get(resource_id) {
+  match self.active_tx.unsafe_get().get(resource_id) {
     Some(existing) =>
       if now_ms < existing.expires_at_ms {
         Some(existing.holder)
@@ -183,7 +263,7 @@ pub fn LeaseManager::validate_token(
   fencing_token : UInt64,
   now_ms : Int64,
 ) -> Bool {
-  match self.active.get(resource_id) {
+  match self.active_tx.unsafe_get().get(resource_id) {
     Some(existing) =>
       now_ms < existing.expires_at_ms &&
       existing.holder == holder &&

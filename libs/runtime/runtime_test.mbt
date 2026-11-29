@@ -316,12 +316,12 @@ test "TxRef optimistic STM commits atomically and rolls back on abort or version
   assert_eq(abort_res, TxAborted)
   assert_eq(a.unsafe_get(), 5)
 
-  // Concurrent version change during tx triggers TxConflict with zero partial writes!
+  // Concurrent isolated writer bumping `a` during tx triggers TxConflict with zero partial writes!
   let conflict_res = @agentic_runtime.run_tx(tx => {
     let _va = tx.get(a)
     tx.set(b, 777)
-    // Simulate concurrent writer bumping `a` before outer tx commits
-    ignore(@agentic_runtime.run_tx(inner => inner.set(a, 42)))
+    // Simulate concurrent external writer bumping `a` before outer tx commits
+    ignore(@agentic_runtime.run_tx_isolated(other => other.set(a, 42)))
     1
   })
   assert_eq(conflict_res, TxConflict)
@@ -450,4 +450,160 @@ test "P1-06 regression: closed Scope rejects try_acquire_release and immediately
     is Err(_),
   )
   assert_true(late_checked_ran.val)
+}
+
+///|
+test "Gap 35 & G9: InterruptedWithCleanup preserves both CancelReason and cleanup failures" {
+  let clock = @agentic_runtime.ClockService::fake(0L)
+  let token = @agentic_runtime.CancelToken::new()
+  let (out, cause) : (
+    @agentic_runtime.Outcome[Int, String],
+    @agentic_runtime.Cause[String],
+  ) = @agentic_runtime.bracket_protected_sync_with_cause(
+    "worktree-int",
+    token,
+    clock,
+    25L,
+    () => Success("wt-handle"),
+    _h => {
+      (clock.advance_ms)(40L)
+      Err("worktree remove failed: busy")
+    },
+    (_h, tok) => {
+      tok.cancel(Superseded("cand-2"))
+      Interrupted(Superseded("cand-2"))
+    },
+  )
+  assert_true(out.is_interrupted())
+  assert_eq(out.cancel_reason(), Some(Superseded("cand-2")))
+  assert_true(out.has_cleanup_failures())
+  assert_eq(out.cleanup_failures().length(), 1)
+  assert_eq(out.cleanup_failures()[0].resource, "worktree-int")
+  assert_true(out.cleanup_failures()[0].timed_out)
+  assert_eq(cause.all_interrupts(), [Superseded("cand-2")])
+  assert_eq(cause.all_cleanup_failures().length(), 1)
+  // Round-trip via Cause <-> Outcome keeps BOTH interrupt reason and cleanup failure!
+  let rt_out : @agentic_runtime.Outcome[Int, String] = @agentic_runtime.Outcome::from_cause(
+    cause,
+  )
+  assert_eq(rt_out, out)
+  assert_eq(rt_out.to_cause(), cause)
+}
+
+///|
+test "Gap 33: nested run_tx composes cleanly, run_tx_with_retry/scheduled retries conflicts and TxRetry, TxQueue & TxSemaphore" {
+  // 1. Nested run_tx composes as savepoint without conflicting the outer transaction!
+  let x = @agentic_runtime.TxRef::new(10)
+  let y = @agentic_runtime.TxRef::new(20)
+  let nested_ok = @agentic_runtime.run_tx(outer => {
+    outer.set(x, 100)
+    // Inner tx sees outer's staged write (100) and merges cleanly on commit.
+    let inner1 = @agentic_runtime.run_tx(inner => {
+      let seen_x = inner.get(x)
+      inner.set(x, seen_x + 5)
+      inner.set(y, 200)
+      seen_x
+    })
+    let mid_x = outer.get(x)
+    let mid_y = outer.get(y)
+    // Aborting a second nested savepoint rolls back ONLY inner writes; outer stays intact!
+    let inner2 = @agentic_runtime.run_tx(inner => {
+      inner.set(x, 9999)
+      inner.abort_tx()
+      0
+    })
+    (inner1, mid_x, mid_y, inner2, outer.get(x), outer.get(y))
+  })
+  assert_eq(
+    nested_ok,
+    TxCommitted((TxCommitted(100), 105, 200, TxAborted, 105, 200)),
+  )
+  assert_eq(x.unsafe_get(), 105)
+  assert_eq(y.unsafe_get(), 200)
+  assert_eq(x.version(), 1UL)
+  assert_eq(y.version(), 1UL)
+
+  // 2. run_tx_with_retry automatically retries TxConflict and TxRetry until committed!
+  let counter = @agentic_runtime.TxRef::new(0)
+  let attempts : Ref[Int] = { val: 0 }
+  let retried = @agentic_runtime.run_tx_with_retry(4, tx => {
+    attempts.val = attempts.val + 1
+    let v = tx.get(counter)
+    if attempts.val == 1 {
+      // Simulate concurrent external writer causing conflict on attempt 1
+      ignore(@agentic_runtime.run_tx_isolated(ext => ext.set(counter, 1)))
+    }
+    tx.set(counter, v + 10)
+    v + 10
+  })
+  assert_eq(retried, TxCommitted(11))
+  assert_eq(attempts.val, 2)
+  assert_eq(counter.unsafe_get(), 11)
+
+  // 3. TxQueue + TxSemaphore + run_tx_retry_scheduled with Schedule + ClockService
+  let tq : @agentic_runtime.TxQueue[String] = @agentic_runtime.TxQueue::new(2)
+  let tsem = @agentic_runtime.TxSemaphore::new(2)
+  let clock = @agentic_runtime.ClockService::fake(100L)
+  let sched = @agentic_runtime.Schedule::spaced(25L).intersect(
+    @agentic_runtime.Schedule::recurs(3),
+  )
+  let scheduled_res = @agentic_runtime.run_tx_retry_scheduled(
+    sched,
+    clock,
+    tx => {
+      let item = tq.take(tx)
+      let ok_sem = tsem.acquire(tx, 2)
+      match (item, ok_sem) {
+        (Some(v), true) => v
+        _ => ""
+      }
+    },
+    on_retry=(attempt, _delay) =>
+      if attempt == 1 {
+        // External producer populates queue before attempt 2!
+        ignore(@agentic_runtime.run_tx_isolated(etx => tq.offer(etx, "job-1")))
+      },
+  )
+  assert_eq(scheduled_res, TxCommitted("job-1"))
+  assert_eq((clock.now_ms)(), 150L) // two 25ms backoff retries
+  assert_eq(
+    @agentic_runtime.run_tx(tx => (tq.len(tx), tsem.available(tx))),
+    TxCommitted((0, 0)),
+  )
+}
+
+///|
+test "Gap 34: CancelToken parent-child propagation shields cleanup and ResourceScope enforces cumulative deadline" {
+  let root = @agentic_runtime.CancelToken::new()
+  let child = root.child()
+  assert_false(child.is_cancelled())
+  root.cancel(Shutdown("drain"))
+  assert_true(child.is_cancelled())
+  assert_eq(child.reason(), Some(Shutdown("drain")))
+  // Cleanup on child token stays shielded even though parent is cancelled!
+  let shielded_seen = child.protect_from_cancel(() => {
+    !child.is_effectively_cancelled()
+  })
+  assert_true(shielded_seen)
+  assert_true(child.is_effectively_cancelled())
+
+  // Cumulative deadline check in ResourceScope::close_protected flags second entry
+  let clock = @agentic_runtime.ClockService::fake(0L)
+  let scope = @agentic_runtime.ResourceScope::new()
+  let r1 : Result[Int, String] = scope.acquire("first", () => Ok(1), _ => {
+    (clock.advance_ms)(5L)
+    Ok(())
+  })
+  let r2 : Result[Int, String] = scope.acquire("second", () => Ok(2), _ => {
+    (clock.advance_ms)(60L)
+    Ok(())
+  })
+  assert_true(r1 is Ok(_))
+  assert_true(r2 is Ok(_))
+  let cfs = scope.close_protected(child, clock, 30L)
+  assert_eq(cfs.length(), 2)
+  assert_eq(cfs[0].resource, "second")
+  assert_true(cfs[0].timed_out)
+  assert_eq(cfs[1].resource, "first")
+  assert_true(cfs[1].timed_out)
 }

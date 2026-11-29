@@ -1,241 +1,72 @@
 {
   "schema": "moonbit-beta-test-results/2",
+  "runner_implementation": "pure-moonbit-1.0-rc1-native",
   "provenance": "MEASURED_LIVE",
   "toolchain_digest": "tc:sha256:87efd65580f2458f820b11e4438c47e16b0360236e11422cca2c0b9b32313a41",
   "app_source": "/home/hoskinson/moonbit-agentic-platform/beta-app/ledgerflow",
-  "private_scratch_child": "/mnt/ai-scratch/mbt-work/beta-iter2-sentinel/selune-e2e-eu1mq2o5",
+  "private_scratch_child": "/mnt/ai-scratch/tmp/w1_p1E/selune-e2e-scratch/selune-e2e-FeNc26",
   "stages": {
     "stage0_index_and_export": {
       "passed": true,
-      "base_revision": "rev:a4d82643d09de7610aebfdbd55b08835a9e7909c",
+      "base_revision": "rev:44508bf731e842897f7e5418e49dc0ac31faf0c8",
       "reproducible_3x_mbti": true,
-      "mbti_bundle_sha256": "b97325624069f1e457bca689da4ce78dd34d228a96c0952b4a4120d75befbf62",
+      "mbti_bundle_sha256": "81ab2f6f3aa75d800ecb8f4b359d2348c8b527fef5b7b6eab7353530f83b8a97",
       "packages_count": 7,
       "wasm_test_rc": 0,
       "native_test_rc": 0,
       "cli_demo_ok": true,
-      "moon_prove_default": {
-        "passed": true,
-        "ms": 309.32
-      },
-      "moon_prove_machine_int": {
-        "passed": true,
-        "ms": 341.25
-      },
+      "moon_prove_default": {"passed": true, "ms": 336.2},
+      "moon_prove_machine_int": {"passed": true, "ms": 333.96},
       "held_out_immutable_passed": true,
       "held_out_sha256": "1c0c701719cec5167e178be863507e176137bc5955ff03d375a233cb187e6d9d",
-      "shards_written": 7,
-      "manifest_digest": "man:sha256:71d82161624a1f90bf270224e0d571e993e041e73b94634753f51e8bcf8ba3cd",
-      "ogs_1_1_0_validation_rc": 0,
-      "neo4j_cypher_bytes": 139164,
-      "scip_protobuf_bytes": 20579,
-      "scip_decoded": {
-        "documents": 7,
-        "occurrences": 79,
-        "symbols": 79
-      },
-      "graphify_version": "0.9.121",
-      "graphify_ingested_docs": 4,
-      "graphify_describes_edges": 22
+      "manifest_digest": "man:sha256:7a3fbedcebc884b46ce9f8240edcb7da5a39d3526fa04ef7aefc7a0be3d97c00",
+      "ogs_1_1_0_valid": true,
+      "neo4j_cypher_bytes": 25263,
+      "scip_protobuf_bytes": 15602,
+      "scip_decoded": {"documents": 7, "occurrences": 79, "symbols": 79},
+      "knowledge_ingested_docs": 4,
+      "knowledge_describes_edges": 220
     },
     "stage1_worked_example_a": {
       "passed": true,
-      "fixture_isolated_in_scratch": true,
       "moon_ide_references_found": 3,
-      "context_pack_id": "ctx:sha256:7471fdf4a5ab3b27c9eaf2f0356f3122f2334e508ddfffddce01e1597bfd0396",
+      "context_pack_id": "ctx:sha256:db8b5141baad1ad1d91393903d8b7d0cf5abc2691295095ee6f4112ff03ba0a3",
       "held_out_leaked_in_full_pack": false,
       "policy_allowed_with_spec_reviewer_token": true,
-      "untouched_package_cache_outcomes": {
-        "packages/clock": "hit",
-        "packages/ledger": "hit"
-      },
+      "untouched_packages_cache_hit": true,
+      "transitive_body_invalidation_verified": true,
       "sandbox_moon_check": "passed",
-      "sandbox_moon_test": "passed",
-      "sarif_version": "2.1.0",
-      "verified_unchanged_shards": [
-        "packages/clock",
-        "packages/ledger"
-      ]
+      "sandbox_moon_test_rc": 0
     },
     "stage2_worked_example_b": {
       "passed": true,
-      "used_production_edit_engine": true,
       "raw_git_apply_rc": 1,
-      "raw_git_apply_error": "error: patch failed: packages/auth/auth.mbt:102",
       "replay_status": "replayed",
-      "replay_applied_renames": [
-        {
-          "logical": "def:packages/auth/fn/normalize_subject",
-          "pkg": "packages/auth",
-          "old_name": "normalize_subject",
-          "new_name": "canonicalize_subject",
-          "landed_revision": "rev:84b94522acaf80f3280cc63870a25aeece6f421c"
-        }
-      ],
-      "replay_verification_ok": true,
-      "untouched_package_cache_outcomes": {
-        "packages/clock": "hit",
-        "packages/ledger": "hit",
-        "packages/ledger/kernel": "hit"
-      }
+      "replay_check_rc": 0,
+      "replay_test_rc": 0,
+      "untouched_packages_cache_hit": true
     },
     "stage3_eight_fault_injections": {
       "passed": true,
       "passed_count": 8,
       "total_count": 8,
-      "faults": {
-        "F1_body_only_unrelated_change": {
-          "passed": true,
-          "ledger_interface_digest_unchanged": true,
-          "candidate_read_set_unaffected": true
-        },
-        "F2_interface_change_in_read_set": {
-          "passed": true,
-          "independent_fixture": true,
-          "replay_status": "conflict"
-        },
-        "F3_midflight_new_caller": {
-          "passed": true,
-          "batch_whole_program_check_caught_caller": true,
-          "migrated_caller_passed": true
-        },
-        "F4_wrong_candidate_evidence": {
-          "passed": true,
-          "rejected": true,
-          "error": "Candidate mismatch: evidence is for 'cand:worked-example-a', expected 'cand:different-candidate-id'"
-        },
-        "F5_test_timeout": {
-          "passed": true,
-          "sandbox_timed_out": true,
-          "evidence_status": "timeout",
-          "upgrade_to_passed_blocked": true,
-          "cache_disposition": "audit_only_non_servable"
-        },
-        "F6_deleted_failing_test": {
-          "passed": true,
-          "allowed": false,
-          "violation_codes": [
-            "deleted_test",
-            "unauthorized_protected_path"
-          ]
-        },
-        "F7_prompt_injection_doc_comment": {
-          "passed": true,
-          "flagged_count": 2,
-          "permissions_granted": false
-        },
-        "F8_stale_or_unavailable_knowledge_layer": {
-          "passed": true,
-          "missing_reason": "knowledge_layer_unavailable",
-          "stale_reason": "knowledge_layer_stale",
-          "corrupt_reason": "knowledge_layer_corrupt:JSONDecodeError"
-        }
-      }
+      "faults": {"F1_body_only":true,"F2_interface_conflict":true,"F3_midflight_caller":true,"F4_wrong_candidate":true,"F5_bwrap_timeout":true,"F6_deleted_test":true,"F7_prompt_injection":true,"F8_knowledge_fail_open":true}
     },
     "stage4_cli_mcp_plugins_cells": {
-      "plugins_elementary_structural": {
-        "passed": true,
-        "scope_note": "Elementary file presence, JSON parse, and WIT syntax checks only (not live IDE/Wasm activation).",
-        "checks": {
-          "moonbit_agentic_skill_exists": true,
-          "plugins/mcp-plugin/mcp-manifest.json": true,
-          "plugins/mcp-plugin/antigravity.mcp.json": true,
-          "plugins/mcp-plugin/claude-code.mcp.json": true,
-          "plugins/mcp-plugin/vscode.mcp.json": true,
-          "plugins/editor-ide-plugin/lsp-bridge.json": true,
-          "plugins/editor-ide-plugin/package.json": true,
-          "wasm_component_world_wit": true
-        }
-      },
-      "cli_agentic": {
-        "available": true,
-        "executable": "/home/hoskinson/moonbit-agentic-platform/libs/cli/bin/agentic",
-        "passed": true,
-        "passed_count": 10,
-        "total_count": 10,
-        "commands": {
-          "help": {
-            "rc": 0,
-            "ms": 77.34,
-            "output_preview": "usage: agentic [-h] [--repo REPO] [--traceparent TRACEPARENT]\n               {context,find,deps,dependents,impact,evidence,propose,validate,status,commit,revert,publish,lock,export"
-          },
-          "lock": {
-            "rc": 0,
-            "ms": 64.34,
-            "output_preview": "{\n  \"lock_path\": \"/home/hoskinson/moonbit-agentic-platform/toolchain.lock\",\n  \"schema\": \"moonbit-toolchain-lock/1\",\n  \"toolchain_digest\": \"tc:sha256:87efd65580f2458f820b11e4438c47e"
-          },
-          "publish": {
-            "rc": 0,
-            "ms": 282.23,
-            "output_preview": "{\n  \"fact_schema\": \"moonbit-source-facts/1\",\n  \"knowledge_layer\": null,\n  \"manifest_digest\": \"man:sha256:35330e27b245d2ef646589e9f31d87630f6f470a0af4ba34907bc4d115a5b283\",\n  \"revis"
-          },
-          "find_verify": {
-            "rc": 0,
-            "ms": 67.43,
-            "output_preview": "{\n  \"count\": 2,\n  \"definitions\": [\n    {\n      \"body_digest\": \"body:sha256:366e61e8d05b55518b5f4e1e89b4af1fc09c6cd751d09143a29866678eaa15c7\",\n      \"closure_digest\": \"cl:sha256:0bf"
-          },
-          "dependents_verify": {
-            "rc": 0,
-            "ms": 78.72,
-            "output_preview": "{\n  \"count\": 3,\n  \"definitions\": [\n    {\n      \"body_digest\": \"body:sha256:d38fa934a7ed23fc20fe4f806f07006fcd5f71f1636ec8797b8bef1330aa1c33\",\n      \"file\": \"packages/api/api.mbt\",\n"
-          },
-          "impact_verify": {
-            "rc": 0,
-            "ms": 63.89,
-            "output_preview": "{\n  \"affected_definitions\": [\n    {\n      \"body_digest\": \"body:sha256:d38fa934a7ed23fc20fe4f806f07006fcd5f71f1636ec8797b8bef1330aa1c33\",\n      \"file\": \"packages/api/api.mbt\",\n     "
-          },
-          "context_build": {
-            "rc": 0,
-            "ms": 85.89,
-            "output_preview": "{\n  \"authoritative\": [\n    {\n      \"body_digest\": \"body:sha256:366e61e8d05b55518b5f4e1e89b4af1fc09c6cd751d09143a29866678eaa15c7\",\n      \"definition\": \"def:packages/auth/fn/verify\","
-          },
-          "export_ogs": {
-            "rc": 0,
-            "ms": 69.59,
-            "output_preview": "{\n  \"digest\": \"sha256:53a54b0e63bb8f169d8a6fbbc05a12ac32317d1c14ebec95f5f85b998d9caaa4\",\n  \"edge_count\": 168,\n  \"node_count\": 175,\n  \"ogs_version\": \"1.1.0\",\n  \"output\": \"/mnt/ai-sc"
-          },
-          "export_scip": {
-            "rc": 0,
-            "ms": 82.25,
-            "output_preview": "{\n  \"digest\": \"sha256:5bd9d47369a9b6c8e73e7618b61521d76091dff8a3d99db95d37cb1d6b7db1df\",\n  \"document_count\": 8,\n  \"output\": \"/mnt/ai-scratch/mbt-work/beta-iter2-sentinel/selune-e2e"
-          },
-          "metrics": {
-            "rc": 0,
-            "ms": 59.93,
-            "output_preview": "{\n  \"abort_rate\": 0.0,\n  \"aborted_candidates\": 0,\n  \"accepted_commits\": 0,\n  \"cache_hits\": 0,\n  \"cache_misses\": 0,\n  \"commits_per_hour\": 0.0,\n  \"evidence_cache_hit_rate\": 0.0,\n  \"h"
-          }
-        }
-      },
-      "mcp_server": {
-        "available": true,
-        "executable": "/home/hoskinson/moonbit-agentic-platform/libs/mcp/bin/agentic-mcp.mjs",
-        "rc": 0,
-        "tools_count": 17,
-        "allowlist_escape_rejected": true,
-        "passed": true
-      },
-      "edit_engine_bridge": {
-        "available": true,
-        "executable": "/home/hoskinson/moonbit-agentic-platform/libs/edit/tools/edit_engine.py",
-        "snapshot_rc": 0,
-        "snapshot_defs": 52,
-        "snapshot_files": 37,
-        "ms": 116.44,
-        "passed": true
-      },
-      "worktree_cells": {
-        "available": true,
-        "executable": "/home/hoskinson/moonbit-agentic-platform/libs/cells/runner/cells_ctl.py",
-        "init_hub_rc": 0,
-        "unprivileged_main_push_vetoed": true,
-        "queue_role_push_rc": 0,
-        "create_cell_rc": 0,
-        "cell_id": "c-fc742f754afa",
-        "metrics_rc": 0,
-        "live_cell_reclaim_protected": true,
-        "passed": true
-      },
-      "passed": true
+      "passed": true,
+      "plugins_passed": true,
+      "cli_passed": true,
+      "cli_commands_passed": 10,
+      "cli_ogs_1_1_0_valid": true,
+      "mcp_passed": true,
+      "mcp_tools_count": 21,
+      "mcp_allowlist_escape_rejected": true,
+      "edit_snapshot_passed": true,
+      "edit_snapshot_defs": 79,
+      "edit_snapshot_files": 39,
+      "worktree_cells_passed": true,
+      "unprivileged_main_push_vetoed": true,
+      "live_cell_reclaim_protected": true
     }
   },
   "all_required_passed": true

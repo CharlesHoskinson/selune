@@ -1622,9 +1622,98 @@ pub fn canonicalize_shard_json(doc : Json) -> Json {
 }
 
 ///|
-/// Compute canonical `sha256:<hex>` digest of a fact shard JSON.
-pub fn compute_shard_json_digest(doc : Json) -> String {
+/// Strip volatile revision fields (`revision`, `from_revision`, `to_revision`)
+/// from a canonicalized shard JSON so identical unchanged packages hash identically across revisions.
+pub fn strip_volatile_revision_from_shard_json(doc : Json) -> Json {
+  let canon = canonicalize_shard_json(doc)
+  match canon {
+    Object(map) => {
+      let out : Map[String, Json] = Map([])
+      for k, v in map {
+        if k == "revision" {
+          continue
+        } else if k == "entities" {
+          match v {
+            Array(ents) => {
+              let stripped : Array[Json] = []
+              for ent in ents {
+                match ent {
+                  Object(em) => {
+                    let eo : Map[String, Json] = Map([])
+                    for ek, ev in em {
+                      if ek != "revision" {
+                        eo.set(ek, ev)
+                      }
+                    }
+                    stripped.push(Json::object(eo))
+                  }
+                  _ => stripped.push(ent)
+                }
+              }
+              out.set(k, Json::array(stripped))
+            }
+            _ => out.set(k, v)
+          }
+        } else if k == "edges" {
+          match v {
+            Array(edges) => {
+              let stripped : Array[Json] = []
+              for edge in edges {
+                match edge {
+                  Object(em) => {
+                    let eo : Map[String, Json] = Map([])
+                    for ek, ev in em {
+                      if ek != "revision" &&
+                        ek != "from_revision" &&
+                        ek != "to_revision" {
+                        eo.set(ek, ev)
+                      }
+                    }
+                    stripped.push(Json::object(eo))
+                  }
+                  _ => stripped.push(edge)
+                }
+              }
+              out.set(k, Json::array(stripped))
+            }
+            _ => out.set(k, v)
+          }
+        } else {
+          out.set(k, v)
+        }
+      }
+      Json::object(out)
+    }
+    _ => canon
+  }
+}
+
+///|
+/// Compute the legacy pre-upgrade full-JSON canonical `sha256:<hex>` digest of a fact shard.
+pub fn compute_legacy_shard_json_digest(doc : Json) -> String {
   "sha256:" + sha256_utf8_hex(canonical_json_string(canonicalize_shard_json(doc)))
+}
+
+///|
+/// Compute revision-agnostic canonical `sha256:<hex>` digest of a fact shard JSON,
+/// keyed with `compute_shard_key_json_digest` so unchanged packages share one shard across revisions.
+pub fn compute_shard_json_digest(doc : Json) -> String {
+  let stripped = strip_volatile_revision_from_shard_json(doc)
+  let body_hex = sha256_utf8_hex(canonical_json_string(stripped))
+  match stripped {
+    Object(m) =>
+      match m.get("shard_key") {
+        Some(sk) => {
+          let key_dig = compute_shard_key_json_digest(sk)
+          let pkg = json_str_opt(m.get("package").unwrap_or(Json::null())).unwrap_or(
+            "",
+          )
+          "sha256:" + sha256_utf8_hex(key_dig + "|" + pkg + "|" + body_hex)
+        }
+        None => "sha256:" + body_hex
+      }
+    _ => "sha256:" + body_hex
+  }
 }
 
 ///|

@@ -2,7 +2,7 @@
 
 ///|
 pub fn AdapterRegistry::new() -> AdapterRegistry {
-  { languages: [], libraries: [] }
+  { languages: [], libraries: [], agents: [] }
 }
 
 ///|
@@ -29,6 +29,11 @@ pub fn AdapterRegistry::has_adapter_id(
   }
   for i = 0; i < self.libraries.length(); i = i + 1 {
     if self.libraries[i].adapter_id == id {
+      return true
+    }
+  }
+  for i = 0; i < self.agents.length(); i = i + 1 {
+    if self.agents[i].adapter_id == id {
       return true
     }
   }
@@ -60,6 +65,18 @@ pub fn AdapterRegistry::register_library(
 }
 
 ///|
+pub fn AdapterRegistry::register_agent(
+  self : AdapterRegistry,
+  adapter : AgentAdapter,
+) -> Result[Unit, String] {
+  if self.has_adapter_id(adapter.adapter_id) {
+    return Err("duplicate adapter_id: " + adapter.adapter_id)
+  }
+  self.agents.push(adapter)
+  Ok(())
+}
+
+///|
 pub fn AdapterRegistry::register_parsed(
   self : AdapterRegistry,
   parsed : ParsedAdapter,
@@ -67,7 +84,22 @@ pub fn AdapterRegistry::register_parsed(
   match parsed {
     Lang(la) => self.register_language(la)
     Lib(lb) => self.register_library(lb)
+    Agent(ag) => self.register_agent(ag)
   }
+}
+
+///|
+pub fn AdapterRegistry::find_agent(
+  self : AdapterRegistry,
+  cli_or_id : String,
+) -> AgentAdapter? {
+  for i = 0; i < self.agents.length(); i = i + 1 {
+    let a = self.agents[i]
+    if a.cli == cli_or_id || a.adapter_id == cli_or_id {
+      return Some(a)
+    }
+  }
+  None
 }
 
 ///|
@@ -281,6 +313,39 @@ pub fn library_adapter_to_json(a : LibraryAdapter) -> String {
 }
 
 ///|
+pub fn agent_adapter_to_json(a : AgentAdapter) -> String {
+  let buf = StringBuilder()
+  buf.write_string("{\"adapter_id\":\"")
+  buf.write_string(escape_json(a.adapter_id))
+  buf.write_string("\",\"cli\":\"")
+  buf.write_string(escape_json(a.cli))
+  buf.write_string("\",\"vendor\":\"")
+  buf.write_string(escape_json(a.vendor))
+  buf.write_string("\",\"display_name\":\"")
+  buf.write_string(escape_json(a.display_name))
+  buf.write_string("\",\"version\":\"")
+  buf.write_string(escape_json(a.version))
+  buf.write_string("\",\"mcp_server_name\":\"")
+  buf.write_string(escape_json(a.mcp_server_name))
+  buf.write_string("\",\"mcp_transports\":")
+  write_json_string_array(buf, a.mcp_transports)
+  buf.write_string(",\"mcp_mode\":\"")
+  buf.write_string(escape_json(a.mcp_mode))
+  buf.write_string("\",\"mcp_protocol_version\":\"")
+  buf.write_string(escape_json(a.mcp_protocol_version))
+  buf.write_string("\",\"hooks_supported\":")
+  buf.write_string(if a.hooks_supported { "true" } else { "false" })
+  buf.write_string(",\"hooks_payload_casing\":\"")
+  buf.write_string(escape_json(a.hooks_payload_casing))
+  buf.write_string("\",\"install_script\":\"")
+  buf.write_string(escape_json(a.install_script))
+  buf.write_string("\",\"digest\":\"")
+  buf.write_string(escape_json(a.raw_sha256))
+  buf.write_string("\"}")
+  buf.to_string()
+}
+
+///|
 pub fn AdapterRegistry::list_summary_json(self : AdapterRegistry) -> String {
   let langs : Array[LanguageAdapter] = []
   for i = 0; i < self.languages.length(); i = i + 1 {
@@ -293,6 +358,12 @@ pub fn AdapterRegistry::list_summary_json(self : AdapterRegistry) -> String {
     libs.push(self.libraries[i])
   }
   libs.sort_by(fn(a, b) { lexical_compare_str(a.adapter_id, b.adapter_id) })
+
+  let ags : Array[AgentAdapter] = []
+  for i = 0; i < self.agents.length(); i = i + 1 {
+    ags.push(self.agents[i])
+  }
+  ags.sort_by(fn(a, b) { lexical_compare_str(a.adapter_id, b.adapter_id) })
 
   let buf = StringBuilder()
   buf.write_string("{\"language_adapters\":[")
@@ -308,6 +379,13 @@ pub fn AdapterRegistry::list_summary_json(self : AdapterRegistry) -> String {
       buf.write_char(',')
     }
     buf.write_string(library_adapter_to_json(libs[i]))
+  }
+  buf.write_string("],\"agent_adapters\":[")
+  for i = 0; i < ags.length(); i = i + 1 {
+    if i > 0 {
+      buf.write_char(',')
+    }
+    buf.write_string(agent_adapter_to_json(ags[i]))
   }
   buf.write_string("]}")
   buf.to_string()

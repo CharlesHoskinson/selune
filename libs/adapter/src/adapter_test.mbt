@@ -362,3 +362,172 @@ test "reject unknown schema version and invalid JSON cleanly" {
   assert_true(opt3 is None)
   assert_true(has_error_code(r3, "TRUST_BOUNDARY_AUTHORITATIVE_GATE"))
 }
+
+///|
+test "Gap AD4: validate selune-agent-adapter/1 manifest and reject invalid agent manifests" {
+  let valid_agent =
+    #|{
+    #|  "schema": "selune-agent-adapter/1",
+    #|  "id": "selune-codex",
+    #|  "cli": "codex",
+    #|  "vendor": "OpenAI",
+    #|  "display_name": "OpenAI Codex CLI",
+    #|  "version": "1.0.0",
+    #|  "config_files": [
+    #|    {
+    #|      "path": ".codex/config.toml",
+    #|      "scope": "repo",
+    #|      "format": "toml",
+    #|      "purpose": "Project config",
+    #|      "auto_discovered": true
+    #|    }
+    #|  ],
+    #|  "mcp_wiring": {
+    #|    "server_name": "selune",
+    #|    "transports": ["stdio", "streamable_http"],
+    #|    "command": "node",
+    #|    "args": ["libs/mcp/bin/agentic-mcp.mjs", "--transport", "stdio"],
+    #|    "config_path": ".codex/config.toml",
+    #|    "mode": "optional",
+    #|    "protocol_version": "2026-07-28"
+    #|  },
+    #|  "hooks": {
+    #|    "supported": true,
+    #|    "config_path": ".codex/hooks.json",
+    #|    "events": ["PreToolUse", "Stop"],
+    #|    "payload_casing": "snake_case",
+    #|    "guard_script": "scripts/selune-guard-held-out.sh",
+    #|    "execution_model": "PreToolUse guard",
+    #|    "trust_model": "Hashed hooks"
+    #|  },
+    #|  "rules_discovery": {
+    #|    "files": ["AGENTS.md"],
+    #|    "precedence": "repo root down",
+    #|    "size_limit_bytes": 32768,
+    #|    "notes": "Keep concise"
+    #|  },
+    #|  "skills_discovery": {
+    #|    "paths": [".agents/skills"],
+    #|    "invocation": "$selune",
+    #|    "progressive_disclosure": true,
+    #|    "notes": "Auto discovered"
+    #|  },
+    #|  "sandbox_profiles": [
+    #|    {
+    #|      "name": "selune-audit",
+    #|      "mode": "read-only",
+    #|      "filesystem": "Read-only",
+    #|      "network": "blocked",
+    #|      "cli_flags": [],
+    #|      "use_case": "Audit"
+    #|    }
+    #|  ],
+    #|  "trust_requirements": {
+    #|    "required_for_project_config": true,
+    #|    "mechanism": "Folder trust",
+    #|    "untrusted_risks": ["Untrusted hooks"],
+    #|    "automation_flags": ["--ephemeral"]
+    #|  },
+    #|  "privacy_defaults": {
+    #|    "training_opt_out": "Zero retention",
+    #|    "memory_default": "off",
+    #|    "ephemeral_flag": "--ephemeral",
+    #|    "env_overrides": { "KEY": "VAL" },
+    #|    "notes": "Use ephemeral"
+    #|  },
+    #|  "install_script": "adapters/codex/install.sh",
+    #|  "verification_command": "./adapters/codex/install.sh --target . --check"
+    #|}
+  let (rep, parsed) = @src.validate_adapter_json("adapters/codex/adapter.json", valid_agent)
+  assert_true(rep.ok)
+  assert_eq(rep.kind, "agent")
+  assert_eq(rep.adapter_id, "selune-codex")
+  let reg = @src.AdapterRegistry::new()
+  match parsed {
+    Some(p) => assert_true(reg.register_parsed(p) is Ok(_))
+    None => fail("expected parsed agent adapter")
+  }
+  assert_true(reg.find_agent("codex") is Some(_))
+  assert_true(reg.list_summary_json().contains("\"agent_adapters\""))
+
+  // Negative control: invalid cli, traversal path, unknown property, bad install_script
+  let invalid_agent =
+    #|{
+    #|  "schema": "selune-agent-adapter/1",
+    #|  "id": "bad-id",
+    #|  "cli": "unknown-cli",
+    #|  "vendor": "Evil",
+    #|  "display_name": "Evil CLI",
+    #|  "version": "1.0",
+    #|  "extra_bogus": true,
+    #|  "config_files": [
+    #|    {
+    #|      "path": "../escape.toml",
+    #|      "scope": "repo",
+    #|      "format": "toml",
+    #|      "purpose": "Escape",
+    #|      "auto_discovered": true
+    #|    }
+    #|  ],
+    #|  "mcp_wiring": {
+    #|    "server_name": "selune",
+    #|    "transports": ["stdio", "stdio"],
+    #|    "command": "node",
+    #|    "args": ["a"],
+    #|    "config_path": ".cfg",
+    #|    "mode": "optional",
+    #|    "protocol_version": "not-a-date"
+    #|  },
+    #|  "hooks": {
+    #|    "supported": true,
+    #|    "config_path": ".hooks",
+    #|    "events": ["PreToolUse"],
+    #|    "payload_casing": "PascalCase",
+    #|    "guard_script": "g.sh",
+    #|    "execution_model": "m",
+    #|    "trust_model": "t"
+    #|  },
+    #|  "rules_discovery": {
+    #|    "files": ["AGENTS.md"],
+    #|    "precedence": "p",
+    #|    "size_limit_bytes": 0,
+    #|    "notes": "n"
+    #|  },
+    #|  "skills_discovery": {
+    #|    "paths": [".skills"],
+    #|    "invocation": "i",
+    #|    "progressive_disclosure": true,
+    #|    "notes": "n"
+    #|  },
+    #|  "sandbox_profiles": [],
+    #|  "trust_requirements": {
+    #|    "required_for_project_config": true,
+    #|    "mechanism": "m",
+    #|    "untrusted_risks": [],
+    #|    "automation_flags": []
+    #|  },
+    #|  "privacy_defaults": {
+    #|    "training_opt_out": "o",
+    #|    "memory_default": "m",
+    #|    "ephemeral_flag": "e",
+    #|    "env_overrides": { "BAD": 123 },
+    #|    "notes": "n"
+    #|  },
+    #|  "install_script": "/etc/passwd",
+    #|  "verification_command": "true"
+    #|}
+  let (bad_rep, bad_opt) = @src.validate_adapter_json("bad/adapter.json", invalid_agent)
+  assert_false(bad_rep.ok)
+  assert_true(bad_opt is None)
+  assert_true(has_error_code(bad_rep, "ADDITIONAL_PROPERTY"))
+  assert_true(has_error_code(bad_rep, "INVALID_ADAPTER_ID"))
+  assert_true(has_error_code(bad_rep, "INVALID_CLI"))
+  assert_true(has_error_code(bad_rep, "INVALID_VERSION"))
+  assert_true(has_error_code(bad_rep, "INVALID_PATH"))
+  assert_true(has_error_code(bad_rep, "DUPLICATE_ITEM"))
+  assert_true(has_error_code(bad_rep, "INVALID_FORMAT"))
+  assert_true(has_error_code(bad_rep, "INVALID_ENUM"))
+  assert_true(has_error_code(bad_rep, "INVALID_NUMBER"))
+  assert_true(has_error_code(bad_rep, "EMPTY_ARRAY"))
+  assert_true(has_error_code(bad_rep, "INVALID_INSTALL_SCRIPT"))
+}

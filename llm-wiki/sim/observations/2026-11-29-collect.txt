@@ -1,0 +1,11 @@
+=== collect 2026-11-29T06:50 | commit=975e0a4312be | scope=window_working_tree | since=2026-11-28T16:10 | until=2026-11-29T06:50 | window_commits=34 ===
+moon_manifest_syntax_errors=0
+
+=== collect 2026-11-29T06:50 | commit=975e0a4312be | scope=window_working_tree | since=2026-11-28T16:10 | until=2026-11-29T06:50 | window_commits=34 ===
+stale_metric_drift_count=8
+
+=== collect 2026-11-29T06:50 | commit=975e0a4312be | scope=window_working_tree | since=2026-11-28T16:25 | until=2026-11-29T06:50 | window_commits=34 ===
+wcag_contrast_failures=0
+
+=== collect 2026-11-29T06:50 | commit=975e0a4312be | scope=window_working_tree | since=2026-11-28T16:05 | until=2026-11-29T06:50 | window_commits=34 ===
+veil_mc_unbounded_oom=0

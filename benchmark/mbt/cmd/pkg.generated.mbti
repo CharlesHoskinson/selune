@@ -8,6 +8,8 @@ import {
 // Values
 pub fn build_fact_store_and_measure_incremental(String, String, String, Array[(String, String)]) -> Result[(Double, Double, Int32, Int32, Int32, CtxFactsData), String]
 
+pub fn build_sqlite_graph_adapter_db(String, String, String, String, @src.KnowledgeBundle, CtxFactsData) -> Result[(Double, Int32, Int32, Int32, Int32, Int32), String]
+
 pub fn compute_repo_content_digest(String) -> String
 
 pub fn copy_tree_filtered(String, String, skip_dirs? : Array[String], skip_files? : Array[String]) -> Bool
@@ -60,11 +62,11 @@ pub fn path_join(String, String) -> String
 
 pub fn path_parent(String) -> String
 
-pub fn probe_neo4j_live(uri_override? : String?) -> (Bool, String, String, String?)
-
 pub fn process_cpu_ns() -> Int64
 
 pub fn query_sqlite_closure(@src.TaskQuery, String) -> (Array[(String, String, String, String)], Double, Double)
+
+pub fn query_sqlite_graph_adapter_cte(@src.TaskQuery, String, String, include_kg_docs? : Bool) -> (Array[(String, String, String, String, String)], Array[(String, String, String, String)], Array[(String, String, String)], Double, Double)
 
 pub fn retrieve_arm_a_blind(@src.TaskQuery, RepoTelemetryBaseline) -> @src.RetrievalResult
 
@@ -80,9 +82,13 @@ pub fn run_cmd(Array[String], String, extra_env? : Array[(String, String)], stdi
 
 pub fn run_e2e_cli(String, String, String, String, Bool, String?) -> Int32
 
+pub fn run_live_landing_cli(String, String, String, String?, Bool) -> Int32
+
+pub fn run_live_landing_suite(String, String, String, Bool) -> Result[@src.LiveLandingReport, String]
+
 pub fn run_self_test_cli() -> Int32
 
-pub fn run_single_observation(String, String, @src.BenchmarkTask, Int32, RepoTelemetryBaseline, ablation? : String?) -> @src.TaskObservation
+pub fn run_single_observation(String, @src.BenchmarkTask, Int32, RepoTelemetryBaseline) -> @src.TaskObservation
 
 pub fn walk_rel_files(String, skip_dirs? : Array[String]) -> Array[String]
 
@@ -142,13 +148,14 @@ pub struct RepoTelemetryBaseline {
   fact_index_build_ms : Double
   fact_incremental_update_ms : Double
   fact_db_bytes : Int32
-  ogs_cypher_path : String
-  ogs_cypher_export_ms : Double
-  ogs_cypher_bytes : Int32
-  neo4j_bolt_available : Bool
-  neo4j_status : String
-  neo4j_reason : String
-  neo4j_uri : String?
+  graph_adapter_db_path : String
+  graph_adapter_rev_id : String
+  graph_adapter_build_ms : Double
+  graph_adapter_db_bytes : Int32
+  graph_adapter_nodes : Int32
+  graph_adapter_edges : Int32
+  graph_adapter_kg_nodes : Int32
+  graph_adapter_kg_edges : Int32
   knowledge_bundle_path : String
   knowledge_build_ms : Double
   knowledge_bytes : Int32
@@ -163,7 +170,7 @@ pub struct RepoTelemetryBaseline {
   knowledge_entries : Array[@src.KnowledgeEntry]
 }
 pub fn RepoTelemetryBaseline::to_numbers(Self) -> @src.BaselineNumbers
-pub fn RepoTelemetryBaseline::to_report(Self) -> @src.BaselineTelemetryReport
+pub fn RepoTelemetryBaseline::to_report(Self, graph_adapter_live_queries? : Int32) -> @src.BaselineTelemetryReport
 
 pub struct SqlDb {
   handle : Int32

@@ -61,6 +61,9 @@ extern "c" fn ffi_proc_which(
 extern "c" fn ffi_proc_mkdir_p(path_buf : Bytes, path_len : Int) -> Int = "mars_proc_mkdir_p"
 
 ///|
+extern "c" fn ffi_flush_stdout() -> Unit = "mars_flush_stdout"
+
+///|
 fn pack_nul_strings(items : Array[String]) -> Bytes {
   let chunks : Array[Bytes] = []
   let mut total = 0
@@ -186,4 +189,9 @@ fn host_which(exe : String) -> String {
 fn host_mkdir_p(path : String) -> Bool {
   let pb = @utf8.encode(path)
   ffi_proc_mkdir_p(pb, pb.length()) == 0
+}
+
+///|
+fn host_flush_stdout() -> Unit {
+  ffi_flush_stdout()
 }

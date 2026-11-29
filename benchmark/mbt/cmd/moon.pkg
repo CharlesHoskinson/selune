@@ -5,6 +5,7 @@ supported_targets = "native"
 import {
   "hoskinson/agentic_benchmark/src" @bench,
   "hoskinson/agentic_benchmark/proofs" @proofs,
+  "hoskinson/agentic_context" @ctx,
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
   "moonbitlang/core/json",

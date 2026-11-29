@@ -1,7 +1,7 @@
 ///|
 /// Pure MoonBit structural wiki linter, frontmatter/summary/index engine,
-/// prose hygiene scanner, log validator, and SOURCES.tsv parser.
-/// Matches `llm-wiki/tools/lint.py` 100% including byte-identical `wiki/index.md` output.
+/// prose hygiene scanner, append-only log validator, claim-date/supersession checker,
+/// and SHA-256-pinned SOURCES.tsv parser.
 
 ///|
 pub let wiki_sections : Array[String] = [
@@ -63,7 +63,6 @@ pub fn is_wiki_section(s : String) -> Bool {
 
 ///|
 /// Parse YAML frontmatter bounded by `---\n...\n---\n` at byte 0.
-/// Matches Python `front_matter(text)` in `lint.py`.
 pub fn parse_front_matter(text : String) -> (Map[String, String]?, String) {
   let norm = replace_all(text, "\r\n", "\n")
   if !norm.has_prefix("---\n") {
@@ -88,11 +87,13 @@ pub fn parse_front_matter(text : String) -> (Map[String, String]?, String) {
 }
 
 ///|
-/// Check missing required frontmatter keys, cross-checked against our `moon prove` kernel.
-pub fn missing_front_matter_keys(
+/// Check missing required frontmatter keys, gated by our `moon prove` verified
+/// `@proofs.frontmatter_missing_count` kernel.
+/// Returns `(missing_count, missing_keys)`.
+pub fn check_front_matter_missing(
   fm_opt : Map[String, String]?,
   is_source : Bool,
-) -> Array[String] {
+) -> (Int, Array[String]) {
   let req_count = @proofs.required_frontmatter_count(is_source)
   let keys : Array[String] = []
   for k in required_fm_keys {
@@ -120,8 +121,30 @@ pub fn missing_front_matter_keys(
       missing.push(k)
     }
   }
-  ignore(@proofs.frontmatter_missing_count(req_count, present))
-  missing
+  let missing_count = @proofs.frontmatter_missing_count(req_count, present)
+  if missing_count == 0 {
+    (0, [])
+  } else {
+    if missing.length() != missing_count {
+      missing.push(
+        "frontmatter_missing_count_mismatch(" +
+        missing_count.to_string() +
+        "!=" +
+        missing.length().to_string() +
+        ")",
+      )
+    }
+    (missing_count, missing)
+  }
+}
+
+///|
+/// Check missing required frontmatter keys, backed by `check_front_matter_missing`.
+pub fn missing_front_matter_keys(
+  fm_opt : Map[String, String]?,
+  is_source : Bool,
+) -> Array[String] {
+  check_front_matter_missing(fm_opt, is_source).1
 }
 
 ///|
@@ -297,7 +320,7 @@ fn starts_with_numbered_item(s : String) -> Bool {
 }
 
 ///|
-/// Split body into paragraphs separated by `\n\s*\n` (matching Python `re.split(r"\n\s*\n", body)`).
+/// Split body into paragraphs separated by blank lines (`\n\s*\n`).
 fn split_paragraphs(body : String) -> Array[String] {
   let norm = replace_all(body, "\r\n", "\n")
   let out : Array[String] = []
@@ -343,7 +366,7 @@ fn split_paragraphs(body : String) -> Array[String] {
 }
 
 ///|
-/// Extract first-sentence summary matching `lint.py` `summary(body)` byte-for-byte.
+/// Extract concise first-sentence summary for `wiki/index.md`.
 pub fn extract_summary(body : String) -> String {
   for raw_para in split_paragraphs(body) {
     let stripped = trim(raw_para)
@@ -394,7 +417,7 @@ pub fn extract_summary(body : String) -> String {
 }
 
 ///|
-/// Render `wiki/index.md` byte-identically to `lint.py --write-index`.
+/// Render deterministic `wiki/index.md` catalog.
 /// `pages` contains `(name, rel_path, file_text)`.
 pub fn render_wiki_index(pages : Array[(String, String, String)]) -> String {
   let lines : Array[String] = [
@@ -487,7 +510,7 @@ pub fn find_emails_in_line(line : String) -> Array[String] {
         while j < n && is_email_domain_char(line.code_unit_at(j).to_int()) {
           j = j + 1
         }
-        // Validate domain has a '.' followed by >= 2 ASCII letters (greedy like Python regex)
+        // Validate domain has a '.' followed by >= 2 ASCII letters (greedy domain suffix match)
         let mut best_end = -1
         let mut dot = j - 1
         while dot > dom_start {
@@ -603,7 +626,7 @@ fn has_spaced_hyphen(prose : String) -> Bool {
 }
 
 ///|
-/// Check prose hygiene (email, em/en dashes, spaced hyphens) matching `lint.py` `prose_hits`.
+/// Check prose hygiene (email, em/en dashes, spaced hyphens).
 pub fn check_prose_hits(text : String, label : String) -> Array[(String, String)] {
   let hits : Array[(String, String)] = []
   let mut in_code = false
@@ -749,7 +772,7 @@ pub fn parse_log_header(line : String) -> (String, String, String)? {
 }
 
 ///|
-/// Validate `wiki/log.md` rolling log rules matching `lint.py` `check_log`.
+/// Validate `wiki/log.md` rolling log rules (strict monotonic chronological ordering).
 pub fn check_log(text : String) -> (Array[String], Int, String) {
   let problems : Array[String] = []
   let entries : Array[String] = []
@@ -804,7 +827,7 @@ pub fn check_log(text : String) -> (Array[String], Int, String) {
         }
         if entries.length() > 0 {
           let prev = entries[entries.length() - 1]
-          if lex_compare(stamp, prev) < 0 && op != "note" {
+          if lex_compare(stamp, prev) < 0 {
             problems.push(
               "log.md:" +
               line_no +
@@ -831,6 +854,143 @@ pub fn check_log(text : String) -> (Array[String], Int, String) {
 }
 
 ///|
+/// Verify append-only preservation of `wiki/log.md` against a committed baseline prefix.
+/// Returns `Some(problem)` if existing committed history was rewritten, truncated, or altered.
+pub fn check_log_append_only(
+  committed_prefix : String,
+  current_text : String,
+) -> String? {
+  let base_norm = trim_end_newlines(replace_all(committed_prefix, "\r\n", "\n"))
+  if base_norm.length() == 0 {
+    return None
+  }
+  let cur_norm = replace_all(current_text, "\r\n", "\n")
+  if !cur_norm.has_prefix(base_norm) {
+    return Some(
+      "log.md: append-only violation: committed HEAD prefix was modified or truncated",
+    )
+  }
+  if cur_norm.length() > base_norm.length() &&
+    cur_norm.code_unit_at(base_norm.length()).to_int() != 10 {
+    return Some(
+      "log.md: append-only violation: last committed line was mutated inline",
+    )
+  }
+  None
+}
+
+///|
+/// Normalize and validate a SHA-256 hex digest (accepts 64 hex chars with optional `sha256:` prefix).
+pub fn normalize_sha256_hex(raw : String) -> String? {
+  let trimmed = trim(raw)
+  let body = if trimmed.has_prefix("sha256:") {
+    slice(trimmed, 7, trimmed.length())
+  } else {
+    trimmed
+  }
+  if body.length() != 64 {
+    return None
+  }
+  for i = 0; i < 64; i = i + 1 {
+    if hex_val(body.code_unit_at(i).to_int()) < 0 {
+      return None
+    }
+  }
+  Some(to_lower_ascii(body))
+}
+
+///|
+/// Scan a page body's `## Contradictions` section for explicitly open/unresolved contradiction bullets.
+pub fn check_open_contradictions(
+  body : String,
+  rel : String,
+) -> Array[String] {
+  let out : Array[String] = []
+  let lines = split_lines(body)
+  let mut in_contradictions = false
+  for idx = 0; idx < lines.length(); idx = idx + 1 {
+    let line = trim(lines[idx])
+    if line.has_prefix("## ") {
+      in_contradictions = to_lower_ascii(line) == "## contradictions"
+      continue
+    }
+    if !in_contradictions {
+      continue
+    }
+    if line.has_prefix("- ") {
+      let rest = to_lower_ascii(trim(slice(line, 2, line.length())))
+      if rest.has_prefix("[open]") || rest.has_prefix("unresolved:") {
+        let preview = slice(
+          line,
+          0,
+          if line.length() < 90 { line.length() } else { 90 },
+        )
+        out.push(
+          rel +
+          ":" +
+          (idx + 1).to_string() +
+          ": unresolved contradiction: " +
+          preview,
+        )
+      }
+    }
+  }
+  out
+}
+
+///|
+/// Split a `sources:` frontmatter value (semicolon or comma separated) into trimmed non-empty tokens.
+pub fn parse_front_matter_sources(raw : String) -> Array[String] {
+  let out : Array[String] = []
+  let cleaned = trim(raw)
+  if cleaned.length() == 0 || cleaned == "[]" {
+    return out
+  }
+  for part in split_by_code(cleaned, 59) { // ';'
+    for sub in split_by_code(part, 44) { // ','
+      let item = strip_quotes(trim(sub))
+      if item.length() > 0 && item != "[]" {
+        out.push(item)
+      }
+    }
+  }
+  out
+}
+
+///|
+/// Flag wiki pages whose `last_updated` date predates any cited source's recorded `date`.
+pub fn check_page_source_dates(
+  rel : String,
+  page_updated : String,
+  page_sources_raw : String,
+  source_dates : Map[String, String],
+) -> Array[String] {
+  let out : Array[String] = []
+  if !is_yyyy_mm_dd(page_updated) {
+    return out
+  }
+  for src in parse_front_matter_sources(page_sources_raw) {
+    match source_dates.get(src) {
+      Some(src_date) =>
+        if is_yyyy_mm_dd(src_date) && lex_compare(page_updated, src_date) < 0 {
+          out.push(
+            rel +
+            ": last_updated " +
+            page_updated +
+            " predates cited source " +
+            src +
+            " (" +
+            src_date +
+            ")",
+          )
+        }
+      None => ()
+    }
+  }
+  out
+}
+
+///|
 #derive(Eq, Debug)
 pub(all) struct SourcesTsvRow {
   row_num : Int
@@ -838,10 +998,13 @@ pub(all) struct SourcesTsvRow {
   kind : String
   date : String
   note : String
+  sha256 : String
 }
 
 ///|
-/// Parse and structurally validate `raw/SOURCES.tsv` (existence checked by host caller).
+/// Parse and structurally validate `raw/SOURCES.tsv` (existence and live SHA-256 drift
+/// checked by host caller). Accepts both legacy 4-column (`path, type, date, note`)
+/// and pinned 5-column (`path, type, date, note, sha256`) headers.
 pub fn parse_sources_tsv(
   text : String,
 ) -> (Array[SourcesTsvRow], Array[String], Int) {
@@ -849,17 +1012,25 @@ pub fn parse_sources_tsv(
   let errors : Array[String] = []
   let lines = split_lines(text)
   if lines.length() == 0 {
-    errors.push("header is [''], expected path, type, date, note")
+    errors.push(
+      "header is [''], expected path, type, date, note[, sha256]",
+    )
     return (rows, errors, 0)
   }
   let head = split_by_code(lines[0], 9) // '\t'
-  if head != ["path", "type", "date", "note"] {
+  let has_sha256_col = if head == ["path", "type", "date", "note", "sha256"] {
+    true
+  } else if head == ["path", "type", "date", "note"] {
+    false
+  } else {
     errors.push(
       "header is [" +
       join_strings(head, ", ") +
-      "], expected path, type, date, note",
+      "], expected path, type, date, note[, sha256]",
     )
+    false
   }
+  let expected_cols = if has_sha256_col { 5 } else { 4 }
   let mut total_rows = 0
   for idx = 1; idx < lines.length(); idx = idx + 1 {
     let line = lines[idx]
@@ -869,12 +1040,39 @@ pub fn parse_sources_tsv(
     total_rows = total_rows + 1
     let row_num = idx + 1
     let cols = split_by_code(line, 9)
-    if cols.length() != 4 ||
+    if cols.length() != expected_cols ||
       trim(cols[0]).length() == 0 ||
       trim(cols[1]).length() == 0 ||
       trim(cols[2]).length() == 0 ||
-      trim(cols[3]).length() == 0 {
-      errors.push("row " + row_num.to_string() + ": needs 4 non-empty columns")
+      trim(cols[3]).length() == 0 ||
+      (has_sha256_col && trim(cols[4]).length() == 0) {
+      errors.push(
+        "row " +
+        row_num.to_string() +
+        ": needs " +
+        expected_cols.to_string() +
+        " non-empty columns",
+      )
+    } else if has_sha256_col {
+      match normalize_sha256_hex(cols[4]) {
+        Some(hex) =>
+          rows.push({
+            row_num,
+            path: cols[0],
+            kind: cols[1],
+            date: cols[2],
+            note: cols[3],
+            sha256: hex,
+          })
+        None =>
+          errors.push(
+            "row " +
+            row_num.to_string() +
+            ": invalid sha256 digest '" +
+            cols[4] +
+            "'",
+          )
+      }
     } else {
       rows.push({
         row_num,
@@ -882,6 +1080,7 @@ pub fn parse_sources_tsv(
         kind: cols[1],
         date: cols[2],
         note: cols[3],
+        sha256: "",
       })
     }
   }
@@ -905,6 +1104,8 @@ pub(all) struct WikiLintReport {
   empty : Array[String]
   sim : Array[String]
   orphans : Array[String]
+  superseded_claims : Array[String]
+  stale_sources : Array[String]
 }
 
 ///|
@@ -925,7 +1126,16 @@ pub fn WikiLintReport::new() -> WikiLintReport {
     empty: [],
     sim: [],
     orphans: [],
+    superseded_claims: [],
+    stale_sources: [],
   }
+}
+
+///|
+/// Warning-only lint categories (reported prominently without blocking exit status).
+/// Note: `orphans` is a hard FAILURE matching `llm-wiki/CLAUDE.md` ("Zero failures and zero orphans are required").
+pub fn is_warning_only_category(k : String) -> Bool {
+  k == "stale_sources"
 }
 
 ///|
@@ -948,6 +1158,8 @@ pub fn WikiLintReport::entries_in_order(
     ("empty", self.empty),
     ("sim", self.sim),
     ("orphans", self.orphans),
+    ("superseded_claims", self.superseded_claims),
+    ("stale_sources", self.stale_sources),
   ]
 }
 
@@ -957,7 +1169,7 @@ pub fn WikiLintReport::failing_categories(
 ) -> Array[String] {
   let out : Array[String] = []
   for pair in self.entries_in_order() {
-    if pair.0 != "orphans" && pair.1.length() > 0 {
+    if !is_warning_only_category(pair.0) && pair.1.length() > 0 {
       out.push(pair.0)
     }
   }
@@ -968,7 +1180,7 @@ pub fn WikiLintReport::failing_categories(
 pub fn WikiLintReport::failure_count(self : WikiLintReport) -> Int {
   let mut total = 0
   for pair in self.entries_in_order() {
-    if pair.0 != "orphans" {
+    if !is_warning_only_category(pair.0) {
       total = total + pair.1.length()
     }
   }
@@ -1016,8 +1228,8 @@ pub fn WikiLintReport::format_text(
   for pair in self.entries_in_order() {
     let k = pair.0
     let v = pair.1
-    let tag = if k == "orphans" {
-      "warn"
+    let tag = if is_warning_only_category(k) {
+      if v.length() > 0 { "warn" } else { "ok" }
     } else if v.length() > 0 {
       "FAIL"
     } else {

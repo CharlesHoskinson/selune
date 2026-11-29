@@ -1,6 +1,10 @@
 members = [
   ".",
+  "../identity",
+  "../edit",
+  "../toolchain",
   "../telemetry",
   "../runtime",
   "../queue",
+  "../policy",
 ]

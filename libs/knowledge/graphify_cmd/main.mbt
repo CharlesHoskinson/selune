@@ -4,7 +4,7 @@
 /// - Pre-storage secret redaction & prompt-injection flagging
 /// - Fail-open Graphify JSON ingestion + pure-MoonBit structural non-code extraction
 /// - Immutable object-store cache keyed by (doc_hash, model, prompt_version)
-/// - Strictly labeled `DESCRIBES` (`llm_inferred`) edges & `@know.query_fail_open`
+/// - Strictly labeled `DESCRIBES` (`parser_extracted` for deterministic extraction) edges & `@know.query_fail_open`
 
 ///|
 let default_model : String = "graphify-structural-noncode-v1"
@@ -719,6 +719,7 @@ fn query_bundle_fail_open(
   compiler_sig : String,
   bundle_path : String?,
   expected_doc_hashes : Map[String, String],
+  expected_manifest_digest? : String,
 ) -> @know.FailOpenQueryResult {
   let state : @know.KnowledgeState = match bundle_path {
     None => Unavailable("knowledge_layer_unavailable")
@@ -731,7 +732,22 @@ fn query_bundle_fail_open(
         match parsed {
           Some(Object(obj)) => {
             let mut stale = false
-            if !expected_doc_hashes.is_empty() {
+            let mut stale_reason = "knowledge_layer_stale"
+            match expected_manifest_digest {
+              Some(exp_dig) => {
+                let cur_dig = jstr_field(obj, "knowledge_layer_digest")
+                let (dig_stale, dig_reason) = @know.check_manifest_knowledge_staleness(
+                  Some(exp_dig),
+                  if cur_dig.is_empty() { None } else { Some(cur_dig) },
+                )
+                if dig_stale {
+                  stale = true
+                  stale_reason = dig_reason
+                }
+              }
+              None => ()
+            }
+            if !stale && !expected_doc_hashes.is_empty() {
               let seen : Map[String, String] = Map([])
               match obj.get("ingested_docs") {
                 Some(Array(docs)) =>
@@ -752,7 +768,7 @@ fn query_bundle_fail_open(
               }
             }
             if stale {
-              Stale("knowledge_layer_stale")
+              Stale(stale_reason)
             } else {
               let edges : Array[@know.DescribesEdge] = []
               match obj.get("describes_edges") {
@@ -934,13 +950,21 @@ fn run_self_test(docs_dir : String) -> (Bool, Json) {
       trap_rejected = true
     }
   }
-  let mut all_llm_inferred = rep1.describes_edges.length() >= 5
+  let mut all_parser_extracted = rep1.describes_edges.length() >= 5
   for e in rep1.describes_edges {
     if e.provenance != @know.knowledge_provenance ||
+      e.provenance == @know.llm_knowledge_provenance ||
       e.relation != @know.describes_relation {
-      all_llm_inferred = false
+      all_parser_extracted = false
     }
   }
+  let q_manifest_stale = query_bundle_fail_open(
+    target_id,
+    target_sig,
+    Some(bundle_path),
+    Map([]),
+    expected_manifest_digest="sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  )
   let fail_open_ok = q_ok.knowledge_status == "ok" &&
     !q_ok.describes.is_empty() &&
     q_missing.knowledge_status == "degraded" &&
@@ -950,19 +974,93 @@ fn run_self_test(docs_dir : String) -> (Bool, Json) {
     q_stale.knowledge_status == "degraded" &&
     q_stale.knowledge_reason.contains("stale") &&
     !q_stale.commit_path_affected &&
+    q_manifest_stale.knowledge_status == "degraded" &&
+    q_manifest_stale.knowledge_reason.contains("manifest_digest_mismatch") &&
+    !q_manifest_stale.commit_path_affected &&
     q_corrupt.knowledge_status == "degraded" &&
     q_corrupt.knowledge_reason.contains("corrupt") &&
     !q_corrupt.commit_path_affected
+
+  // 8. SQLite Graph Adapter storage -> WITH RECURSIVE query -> manifest staleness detection -> PROVES rejection
+  let sqlite_db_path = join_path(scratch, "knowledge_graph.sqlite")
+  let snap_man = "man:sha256:1111111111111111111111111111111111111111111111111111111111111111"
+  let (sqlite_stored_ok, sqlite_node_cnt, sqlite_edge_cnt) = match
+    persist_ingest_report_to_sqlite(
+      sqlite_db_path,
+      "selftest-snap-1",
+      "rev:selftest",
+      snap_man,
+      rep1,
+    ) {
+    Ok((nc, ec)) => (nc >= 2 && ec >= 2, nc, ec)
+    Err(_) => (false, 0, 0)
+  }
+  let q_sql_ok = query_sqlite_knowledge_graph(
+    sqlite_db_path,
+    "selftest-snap-1",
+    target_id,
+    target_sig,
+    max_hops=2,
+    expected_manifest_digest=rep1.layer_digest,
+  )
+  let q_sql_stale = query_sqlite_knowledge_graph(
+    sqlite_db_path,
+    "selftest-snap-1",
+    target_id,
+    target_sig,
+    max_hops=2,
+    expected_manifest_digest="sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  )
+  let mut sqlite_proves_rejected = false
+  {
+    let db_chk = kg_sql_open(sqlite_db_path)
+    if db_chk >= 0 {
+      let rc = kg_sql_exec(
+        db_chk,
+        "INSERT INTO knowledge_graph_edges(snapshot_id, src_id, rel, dst_id, provenance, props_json) VALUES ('selftest-snap-1', 'doc:x', 'PROVES', 'def:y', 'llm_inferred', '{}');",
+      )
+      sqlite_proves_rejected = rc != 0
+      kg_sql_close(db_chk)
+    }
+  }
+  let mut sqlite_has_doc_node = false
+  let mut sqlite_prov_non_merged = true
+  for rn in q_sql_ok.reachable_nodes {
+    match rn {
+      Object(nm) => {
+        if jstr_field(nm, "kind") == "Document" {
+          sqlite_has_doc_node = true
+        }
+        let pr = jstr_field(nm, "provenance")
+        if pr == "compiler_resolved" || !is_valid_kg_sqlite_provenance(pr) {
+          sqlite_prov_non_merged = false
+        }
+      }
+      _ => ()
+    }
+  }
+  let sqlite_graph_ok = sqlite_stored_ok &&
+    q_sql_ok.fail_open.knowledge_status == "ok" &&
+    !q_sql_ok.fail_open.describes.is_empty() &&
+    sqlite_has_doc_node &&
+    q_sql_ok.traversed_edges >= 2 &&
+    sqlite_prov_non_merged &&
+    q_sql_stale.fail_open.knowledge_status == "degraded" &&
+    q_sql_stale.fail_open.knowledge_reason.contains("manifest_digest_mismatch") &&
+    !q_sql_stale.fail_open.commit_path_affected &&
+    q_sql_stale.fail_open.source_wins &&
+    sqlite_proves_rejected
 
   host_rm_rf(scratch)
 
   let passed = trap_rejected &&
     held_out_md_rejected &&
-    all_llm_inferred &&
+    all_parser_extracted &&
     rep2.all_cache_hits &&
     fail_open_ok &&
     graphify_json_ok &&
-    secret_redacted_ok
+    secret_redacted_ok &&
+    sqlite_graph_ok
 
   let sample_edges : Array[Json] = []
   let lim = if rep1.describes_edges.length() < 6 {
@@ -979,12 +1077,15 @@ fn run_self_test(docs_dir : String) -> (Bool, Json) {
   out["extractor_version"] = Json::string(native_extractor_version)
   out["trap_mbt_rejected"] = Json::boolean(trap_rejected)
   out["held_out_md_and_symlink_rejected"] = Json::boolean(held_out_md_rejected)
-  out["all_edges_describes_llm_inferred"] = Json::boolean(all_llm_inferred)
+  out["all_edges_describes_parser_extracted"] = Json::boolean(all_parser_extracted)
   out["describes_edge_count"] = Json::number(rep1.describes_edges.length().to_double())
   out["object_store_cache_hit_on_rerun"] = Json::boolean(rep2.all_cache_hits)
   out["fail_open_missing_stale_corrupt_passed"] = Json::boolean(fail_open_ok)
   out["fail_open_graphify_json_passed"] = Json::boolean(graphify_json_ok)
   out["secret_redaction_passed"] = Json::boolean(secret_redacted_ok)
+  out["sqlite_graph_adapter_passed"] = Json::boolean(sqlite_graph_ok)
+  out["sqlite_graph_nodes"] = Json::number(sqlite_node_cnt.to_double())
+  out["sqlite_graph_edges"] = Json::number(sqlite_edge_cnt.to_double())
   out["sample_edges"] = Json::array(sample_edges)
   (passed, Json::object(out))
 }
@@ -1045,14 +1146,26 @@ fn main {
           ""
         }
       }
-      let out_p = match parse_opt_flag(args, "--out") {
-        Some(v) => v
-        None => {
-          println("{\"error\":\"ingest requires --out <path>\"}")
-          @env.exit(1)
-          ""
-        }
+      let out_p = parse_opt_flag(args, "--out")
+      let sqlite_opt = parse_opt_flag(args, "--sqlite")
+      let sqlite_p = match sqlite_opt {
+        Some(sp) => sp
+        None =>
+          match out_p {
+            Some(op) => {
+              let dir = dirname_posix(op)
+              if dir == "." || dir.is_empty() {
+                default_kg_sqlite_path
+              } else {
+                join_path(dir, "knowledge_graph.sqlite")
+              }
+            }
+            None => default_kg_sqlite_path
+          }
       }
+      let snap_id = parse_opt_flag(args, "--snapshot-id").unwrap_or("latest")
+      let rev = parse_opt_flag(args, "--revision").unwrap_or("rev:workspace")
+      let man_dig = parse_opt_flag(args, "--manifest-digest").unwrap_or("")
       let model = parse_opt_flag(args, "--model").unwrap_or(default_model)
       let pv = parse_opt_flag(args, "--prompt-version").unwrap_or(
         default_prompt_version,
@@ -1084,15 +1197,29 @@ fn main {
         prompt_version=pv,
         graphify_json_path=g_json,
       )
-      let parent = dirname_posix(out_p)
-      if parent != "." && parent.length() > 0 {
-        ignore(host_mkdir_p(parent))
-      }
-      @fs.write_string_to_file(out_p, rep.bundle_json.stringify() + "\n") catch {
-        e => {
-          println("{\"error\":\"failed to write " + out_p + ": " + @debug.to_string(e) + "\"}")
-          @env.exit(1)
+      match out_p {
+        Some(op) => {
+          let parent = dirname_posix(op)
+          if parent != "." && parent.length() > 0 {
+            ignore(host_mkdir_p(parent))
+          }
+          @fs.write_string_to_file(op, rep.bundle_json.stringify() + "\n") catch {
+            e => {
+              println("{\"error\":\"failed to write " + op + ": " + @debug.to_string(e) + "\"}")
+              @env.exit(1)
+            }
+          }
         }
+        None => ()
+      }
+      let (sq_nodes, sq_edges, sq_err) = match
+        persist_ingest_report_to_sqlite(sqlite_p, snap_id, rev, man_dig, rep) {
+        Ok((nc, ec)) => (nc, ec, "")
+        Err(e) => (0, 0, e)
+      }
+      if !sq_err.is_empty() {
+        println("{\"error\":\"failed to store knowledge graph in sqlite: " + sq_err + "\"}")
+        @env.exit(1)
       }
       let summary : Map[String, Json] = Map([])
       summary["knowledge_layer_digest"] = Json::string(rep.layer_digest)
@@ -1100,6 +1227,10 @@ fn main {
       summary["edges"] = Json::number(rep.describes_edges.length().to_double())
       summary["rejected"] = Json::number(rep.rejected_files.length().to_double())
       summary["graphify_json_status"] = Json::string(rep.graphify_json_status)
+      summary["sqlite_db"] = Json::string(sqlite_p)
+      summary["sqlite_snapshot_id"] = Json::string(snap_id)
+      summary["sqlite_nodes"] = Json::number(sq_nodes.to_double())
+      summary["sqlite_edges"] = Json::number(sq_edges.to_double())
       println(Json::object(summary).stringify())
     }
     "query" => {
@@ -1137,10 +1268,48 @@ fn main {
         }
         None => ""
       }
+      let sqlite_opt = parse_opt_flag(args, "--sqlite")
       let bundle = parse_opt_flag(args, "--bundle")
-      let exp_hashes : Map[String, String] = Map([])
-      let res = query_bundle_fail_open(target, sig, bundle, exp_hashes)
-      println(fail_open_result_to_json(res).stringify())
+      let exp_manifest_digest = parse_opt_flag(args, "--expected-manifest-digest")
+      match sqlite_opt {
+        Some(sp) => {
+          let snap_id = parse_opt_flag(args, "--snapshot-id").unwrap_or("latest")
+          let max_hops = parse_int_flag(parse_opt_flag(args, "--max-hops").unwrap_or("2"), 2)
+          let sq = query_sqlite_knowledge_graph(
+            sp,
+            snap_id,
+            target,
+            sig,
+            max_hops~,
+            expected_manifest_digest?=exp_manifest_digest,
+          )
+          let base_j = fail_open_result_to_json(sq.fail_open)
+          match base_j {
+            Object(m) => {
+              m["storage_backend"] = Json::string("sqlite_graph_adapter")
+              m["sqlite_db"] = Json::string(sp)
+              m["snapshot_id"] = Json::string(sq.snapshot_id)
+              m["manifest_digest"] = Json::string(sq.manifest_digest)
+              m["knowledge_digest"] = Json::string(sq.knowledge_digest)
+              m["reachable_nodes"] = Json::array(sq.reachable_nodes)
+              m["traversed_edges"] = Json::number(sq.traversed_edges.to_double())
+              println(Json::object(m).stringify())
+            }
+            _ => println(base_j.stringify())
+          }
+        }
+        None => {
+          let exp_hashes : Map[String, String] = Map([])
+          let res = query_bundle_fail_open(
+            target,
+            sig,
+            bundle,
+            exp_hashes,
+            expected_manifest_digest?=exp_manifest_digest,
+          )
+          println(fail_open_result_to_json(res).stringify())
+        }
+      }
     }
     "check-path" => {
       let p = match parse_opt_flag(args, "--path") {

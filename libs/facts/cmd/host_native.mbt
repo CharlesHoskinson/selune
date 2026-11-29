@@ -215,6 +215,14 @@ fn sql_bind_int64(stmt : Int, idx : Int, val : Int64) -> Int {
 }
 
 ///|
+fn sql_bind_opt_int64(stmt : Int, idx : Int, val : Int64?) -> Int {
+  match val {
+    Some(v) => ffi_sql_bind_int64(stmt, idx, v)
+    None => ffi_sql_bind_null(stmt, idx)
+  }
+}
+
+///|
 fn sql_step(stmt : Int) -> Int {
   ffi_sql_step(stmt)
 }
@@ -248,6 +256,15 @@ fn sql_col_text(stmt : Int, col : Int) -> String {
 ///|
 fn sql_col_int64(stmt : Int, col : Int) -> Int64 {
   ffi_sql_col_int64(stmt, col)
+}
+
+///|
+fn sql_col_int64_opt(stmt : Int, col : Int) -> Int64? {
+  if ffi_sql_col_type(stmt, col) == 5 {
+    None
+  } else {
+    Some(ffi_sql_col_int64(stmt, col))
+  }
 }
 
 ///|

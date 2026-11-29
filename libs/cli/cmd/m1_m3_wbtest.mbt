@@ -1,0 +1,518 @@
+///| Regression tests for Gaps M1, M2, V2-5 (O1), V2-2 (O3), and V2-1 (O2)
+/// on the `libs/cli/cmd` production path.
+
+///|
+fn make_signed_mandatory_ev_set(
+  repo : String,
+  cand_id : String,
+  closure : String,
+  tc_digest : String,
+  tree_sha : String,
+  proof_status : String?,
+) -> Array[String] {
+  let assumps = [sandbox_policy_id, "git_tree:" + tree_sha]
+  let defs = ["def:pkg/fn/f1"]
+  let ids : Array[String] = []
+  let specs : Array[(String, String, String)] = [
+    ("integrity_gate", "policy-gate", "passed"),
+    ("whole_program_check", "moon-check", "passed"),
+    ("unit_tests", "moon-test", "passed"),
+  ]
+  for pair in specs {
+    let (ob, meth, st) = pair
+    let ev = make_immutable_evidence_record(
+      cand_id,
+      closure,
+      defs,
+      ob,
+      meth,
+      tc_digest,
+      st,
+      60,
+      default_memory_mb,
+      assumps,
+      jobj([("ok", jbool(true))]),
+      spec_digest=Some(expected_obligation_spec_digest(ob)),
+      repo=Some(repo),
+    ).unwrap()
+    ignore(save_immutable_evidence(repo, ev).unwrap())
+    ids.push(jget_str_or(ev, "evidence_id", ""))
+  }
+  match proof_status {
+    Some(pst) => {
+      let pev = make_immutable_evidence_record(
+        cand_id,
+        closure,
+        defs,
+        "proof_contracts",
+        "moon-prove",
+        tc_digest,
+        pst,
+        60,
+        default_memory_mb,
+        assumps,
+        jobj([("status", jstr(pst))]),
+        spec_digest=Some(expected_obligation_spec_digest("proof_contracts")),
+        repo=Some(repo),
+      ).unwrap()
+      ignore(save_immutable_evidence(repo, pev).unwrap())
+      ids.push(jget_str_or(pev, "evidence_id", ""))
+    }
+    None => ()
+  }
+  ids
+}
+
+///|
+test "Gap M1: CLI CommitQueue bridge runs worktree:<cand_id> bracket for external_verdicts and persists traces" {
+  let tmp = match mkdtemp(scratch_tmp_root(), "wb-m1-cli-") {
+    Ok(d) => d
+    Err(e) => abort(e)
+  }
+  defer ignore(rmtree(tmp))
+  ignore(ensure_agentic_dir(tmp))
+
+  let cand_id = "cand:sha256:m1cli00000000001"
+  let closure = "cl:sha256:m1closure"
+  let tc = "tc:sha256:m1tc"
+  let tree = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  let ev_ids = make_signed_mandatory_ev_set(tmp, cand_id, closure, tc, tree, None)
+  let (ok_ev, err_ev, loaded_ev) = verify_mandatory_evidence(
+    tmp,
+    cand_id,
+    closure,
+    tc,
+    ev_ids,
+    Some(tree),
+    false,
+  )
+  assert_true(ok_ev)
+  assert_eq(err_ev, None)
+
+  let created_wts : Array[String] = []
+  let removed_wts : Array[String] = []
+  let base_svcs = @rt.ValidationServices::deterministic_mock("rev:base0", Map([]), tc)
+  let trace = @rt.TraceService::in_memory()
+  let svcs : @rt.ValidationServices = {
+    ..base_svcs,
+    trace,
+    store: {
+      ..base_svcs.store,
+      create_worktree: (cid, base) => {
+        created_wts.push(cid)
+        Ok({ id: "wt-\{cid}", path: "/tmp/m1-cli/\{cid}", base_rev: base })
+      },
+      remove_worktree: wt => {
+        removed_wts.push(wt.id)
+        Ok(())
+      },
+    },
+  }
+
+  let res = run_commit_queue_bridge_with_services(
+    tmp,
+    cand_id,
+    "rev:base0",
+    closure,
+    tc,
+    loaded_ev,
+    [],
+    svcs,
+    "rev:landed1",
+    false,
+  )
+  assert_eq(res, Ok("rev:landed1"))
+  // BOTH the candidate `worktree:<cand_id>` bracket AND the `batch-1` bracket MUST have executed!
+  assert_true(array_contains_str(created_wts, cand_id))
+  assert_true(array_contains_str(removed_wts, "wt-" + cand_id))
+  assert_true(array_contains_str(created_wts, "batch-1"))
+  assert_true(array_contains_str(removed_wts, "wt-batch-1"))
+
+  // Verify persisted trace file `.agentic/traces/commit_queue.jsonl` records `worktree:<cand_id>`!
+  let trace_file = path_join(tmp, ".agentic/traces/commit_queue.jsonl")
+  assert_true(is_file_follow(trace_file))
+  let trace_txt = read_file_str(trace_file).unwrap()
+  assert_true(trace_txt.contains("resource=worktree:" + cand_id))
+}
+
+///|
+test "Gap M2: CLI CommitQueue bridge reports BOTH validation failure FIRST and cleanup failure SECOND and persists traces" {
+  let tmp = match mkdtemp(scratch_tmp_root(), "wb-m2-cli-") {
+    Ok(d) => d
+    Err(e) => abort(e)
+  }
+  defer ignore(rmtree(tmp))
+  ignore(ensure_agentic_dir(tmp))
+
+  let cand_id = "cand:sha256:m2cli00000000002"
+  let closure = "cl:sha256:m2closure"
+  let tc = "tc:sha256:m2tc"
+  let tree = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  let ev_ids = make_signed_mandatory_ev_set(tmp, cand_id, closure, tc, tree, None)
+  let (ok_ev, _, loaded_ev) = verify_mandatory_evidence(
+    tmp,
+    cand_id,
+    closure,
+    tc,
+    ev_ids,
+    Some(tree),
+    false,
+  )
+  assert_true(ok_ev)
+
+  let base_svcs = @rt.ValidationServices::deterministic_mock("rev:base0", Map([]), tc)
+  let trace = @rt.TraceService::in_memory()
+  let svcs : @rt.ValidationServices = {
+    ..base_svcs,
+    trace,
+    store: {
+      ..base_svcs.store,
+      create_worktree: (cid, base) =>
+        Ok({ id: "wt-\{cid}", path: "/tmp/m2-cli/\{cid}", base_rev: base }),
+      remove_worktree: wt =>
+        if wt.id == "wt-batch-1" {
+          Err({ code: "EBUSY", message: "CLI batch worktree removal failed: EBUSY" })
+        } else {
+          Ok(())
+        },
+    },
+    compiler: {
+      ..base_svcs.compiler,
+      check_whole_program: (_wt, _cids, batch_cl) => {
+        status: Failed,
+        subject_candidate: cand_id,
+        closure_digest: batch_cl,
+        toolchain_digest: tc,
+        receipt_digest: "rcpt:m2-fail",
+        diagnostics: ["CLI whole-program check failed: unresolved symbol foo"],
+        duration_ms: 2L,
+      },
+    },
+  }
+
+  match
+    run_commit_queue_bridge_with_services(
+      tmp,
+      cand_id,
+      "rev:base0",
+      closure,
+      tc,
+      loaded_ev,
+      [],
+      svcs,
+      "rev:landed2",
+      false,
+    ) {
+    Ok(r) => abort("expected M2 dual failure, got Ok(\{r})")
+    Err(err_msg) => {
+      let val_idx = str_find(err_msg, "CLI whole-program check failed: unresolved symbol foo")
+      let cln_idx = str_find(err_msg, "CLI batch worktree removal failed: EBUSY")
+      assert_true(val_idx >= 0)
+      assert_true(cln_idx >= 0)
+      // Primary validation failure MUST appear BEFORE cleanup failure!
+      assert_true(val_idx < cln_idx)
+    }
+  }
+
+  // Persisted traces MUST exist on disk and contain both batch failure and cleanup failure!
+  let trace_file = path_join(tmp, ".agentic/traces/commit_queue.jsonl")
+  assert_true(is_file_follow(trace_file))
+  let trace_txt = read_file_str(trace_file).unwrap()
+  assert_true(trace_txt.contains("CLI whole-program check failed: unresolved symbol foo"))
+  assert_true(trace_txt.contains("CLI batch worktree removal failed: EBUSY"))
+}
+
+///|
+test "Gap V2-5 / O1: verify_mandatory_evidence ALWAYS rejects failed/disproved/counterexample proofs even in advisory mode" {
+  let tmp = match mkdtemp(scratch_tmp_root(), "wb-v25-proof-") {
+    Ok(d) => d
+    Err(e) => abort(e)
+  }
+  defer ignore(rmtree(tmp))
+  ignore(ensure_agentic_dir(tmp))
+
+  let closure = "cl:sha256:v25closure"
+  let tc = "tc:sha256:v25tc"
+  let tree = "cccccccccccccccccccccccccccccccccccccccc"
+
+  // 1. Refutations & execution faults MUST BE REJECTED in BOTH advisory (strict=false) AND strict (strict=true) modes!
+  for bad_st in ["failed", "disproved", "counterexample", "cancelled", "tool-error", "passed"] {
+    let cid = "cand:sha256:v25bad_" + bad_st
+    let ids = make_signed_mandatory_ev_set(tmp, cid, closure, tc, tree, Some(bad_st))
+    let (ok_adv, err_adv, _) = verify_mandatory_evidence(
+      tmp,
+      cid,
+      closure,
+      tc,
+      ids,
+      Some(tree),
+      false,
+      strict_proof_gate=false,
+    )
+    assert_false(ok_adv)
+    assert_true(err_adv.unwrap_or("").contains("unacceptable_proof_status"))
+
+    let (ok_strict, err_strict, _) = verify_mandatory_evidence(
+      tmp,
+      cid,
+      closure,
+      tc,
+      ids,
+      Some(tree),
+      false,
+      strict_proof_gate=true,
+    )
+    assert_false(ok_strict)
+    assert_true(err_strict.unwrap_or("").contains("unacceptable_proof_status_strict"))
+  }
+
+  // 2. Inconclusive statuses (`unknown`, `timeout`, `unsupported`) are advisory ONLY when strict=false,
+  //    and REJECTED when strict=true!
+  for adv_st in ["unknown", "timeout", "unsupported"] {
+    let cid = "cand:sha256:v25adv_" + adv_st
+    let ids = make_signed_mandatory_ev_set(tmp, cid, closure, tc, tree, Some(adv_st))
+    let (ok_adv, err_adv, _) = verify_mandatory_evidence(
+      tmp,
+      cid,
+      closure,
+      tc,
+      ids,
+      Some(tree),
+      false,
+      strict_proof_gate=false,
+    )
+    assert_true(ok_adv)
+    assert_eq(err_adv, None)
+
+    let (ok_strict, err_strict, _) = verify_mandatory_evidence(
+      tmp,
+      cid,
+      closure,
+      tc,
+      ids,
+      Some(tree),
+      false,
+      strict_proof_gate=true,
+    )
+    assert_false(ok_strict)
+    assert_true(err_strict.unwrap_or("").contains("unacceptable_proof_status_strict"))
+  }
+
+  // 3. `proved` is ACCEPTED in BOTH advisory and strict modes!
+  let cid_ok = "cand:sha256:v25proved"
+  let ids_ok = make_signed_mandatory_ev_set(tmp, cid_ok, closure, tc, tree, Some("proved"))
+  let (ok_adv_p, err_adv_p, _) = verify_mandatory_evidence(
+    tmp,
+    cid_ok,
+    closure,
+    tc,
+    ids_ok,
+    Some(tree),
+    false,
+    strict_proof_gate=false,
+  )
+  assert_true(ok_adv_p)
+  assert_eq(err_adv_p, None)
+  let (ok_strict_p, err_strict_p, _) = verify_mandatory_evidence(
+    tmp,
+    cid_ok,
+    closure,
+    tc,
+    ids_ok,
+    Some(tree),
+    false,
+    strict_proof_gate=true,
+  )
+  assert_true(ok_strict_p)
+  assert_eq(err_strict_p, None)
+}
+
+///|
+fn make_cli_adapter_manifest_json(check_cmd_json : String, test_cmd_json : String) -> String {
+  "{\"schema\":\"selune-language-adapter/1\"," +
+  "\"adapter_id\":\"lang:clitest\"," +
+  "\"language\":\"clitest\"," +
+  "\"display_name\":\"CLI Test Adapter\"," +
+  "\"version\":\"1.0.0\"," +
+  "\"extensions\":[\".txt\"]," +
+  "\"manifest_files\":[\"marker.txt\"]," +
+  "\"trust_tier\":\"tier_b_lsp_scip\"," +
+  "\"default_provenance\":\"compiler_resolved\"," +
+  "\"identity_mapping\":{" +
+  "\"logical_def_id\":{\"scheme\":\"def:<mod>/<fn>\",\"example\":\"def:m/f\",\"deterministic\":true}," +
+  "\"interface_digest\":{\"prefix\":\"if:sha256:\",\"source\":\"ast\",\"canonicalization\":\"utf8\"}," +
+  "\"body_digest\":{\"prefix\":\"body:sha256:\",\"source\":\"ast\",\"ignores_whitespace_comments\":true,\"preserves_nominal_types\":true}" +
+  "}," +
+  "\"tooling\":{" +
+  "\"lsp\":{\"command\":\"true\",\"args\":[],\"optional\":true}," +
+  "\"fact_extractor\":{\"kind\":\"scip_bridge\",\"command\":\"true\",\"args\":[]}," +
+  "\"validator\":{\"check_cmd\":" + check_cmd_json + ",\"test_cmd\":" + test_cmd_json + "}" +
+  "}," +
+  "\"edit_capabilities\":{\"supported_ops\":[\"ReplaceBody\"],\"read_set_supported\":true,\"structural_ast_edits\":true}," +
+  "\"evidence_mapping\":{\"pass_status\":\"passed\",\"fail_status\":\"failed\",\"timeout_status\":\"timeout\",\"missing_tool_status\":\"tool-error\",\"no_silent_upgrades\":true}," +
+  "\"wit_interface\":\"moonbit:agentic/language-adapter@1.0.0\"}"
+}
+
+///|
+test "Gap V2-2 / O3: agentic validate --adapter runs manifest check & test in bwrap and writes HMAC-signed 10-verdict Evidence" {
+  let tmp = match mkdtemp(scratch_tmp_root(), "wb-v22-adapter-") {
+    Ok(d) => d
+    Err(e) => abort(e)
+  }
+  defer ignore(rmtree(tmp))
+  ignore(write_file_str_atomic(path_join(tmp, "marker.txt"), "hello-adapter\n"))
+
+  // 1. Passing manifest -> state=completed, result=passed, HMAC-signed evidence written on disk
+  let pass_m = path_join(tmp, "pass.adapter.json")
+  ignore(
+    write_file_str_atomic(
+      pass_m,
+      make_cli_adapter_manifest_json(
+        "[\"sh\",\"-c\",\"test -f marker.txt\"]",
+        "[\"sh\",\"-c\",\"grep -q hello-adapter marker.txt\"]",
+      ),
+    ),
+  )
+  let (code_ok, out_ok) = dispatch_cli([
+    "--repo", tmp, "validate", "--adapter", pass_m, "--timeout-s", "20",
+  ])
+  assert_eq(code_ok, 0)
+  let j_ok = parse_json_str(out_ok).unwrap()
+  assert_eq(jget_str(j_ok, "state"), Some("completed"))
+  assert_eq(jget_str(j_ok, "result"), Some("passed"))
+  assert_eq(jget_str(j_ok, "adapter_id"), Some("lang:clitest"))
+  let ev_ids_ok = jget_str_arr(j_ok, "evidence_ids")
+  assert_eq(ev_ids_ok.length(), 3)
+  let adir = ensure_agentic_dir(tmp)
+  assert_true(is_file_follow(path_join(adir, "fact_store/index.sqlite")))
+  assert_false(path_exists_any(path_join(adir, "evidence")))
+  for eid in ev_ids_ok {
+    let ev = sqlite_load_evidence(tmp, eid).unwrap()
+    assert_true(verify_immutable_evidence_id(ev))
+    assert_true(verify_evidence_attestation_mac(tmp, ev))
+    assert_eq(jget_str(ev, "result"), Some("passed"))
+  }
+
+  // 2. Failing manifest -> state=failed, result=failed, HMAC-signed evidence written with honest "failed" verdict
+  let fail_m = path_join(tmp, "fail.adapter.json")
+  ignore(
+    write_file_str_atomic(
+      fail_m,
+      make_cli_adapter_manifest_json(
+        "[\"sh\",\"-c\",\"test -f marker.txt\"]",
+        "[\"sh\",\"-c\",\"exit 1\"]",
+      ),
+    ),
+  )
+  let (code_bad, out_bad) = dispatch_cli([
+    "--repo", tmp, "validate", "--adapter", fail_m, "--timeout-s", "20",
+  ])
+  assert_eq(code_bad, 0)
+  let j_bad = parse_json_str(out_bad).unwrap()
+  assert_eq(jget_str(j_bad, "state"), Some("failed"))
+  assert_eq(jget_str(j_bad, "result"), Some("failed"))
+  let ev_bad_arr = jget_arr(j_bad, "evidence")
+  assert_eq(ev_bad_arr.length(), 3)
+  assert_eq(jget_str(ev_bad_arr[0], "result"), Some("passed"))
+  assert_eq(jget_str(ev_bad_arr[1], "result"), Some("failed"))
+  assert_eq(jget_str(ev_bad_arr[2], "result"), Some("failed"))
+  for ev in ev_bad_arr {
+    assert_true(verify_immutable_evidence_id(ev))
+    assert_true(verify_evidence_attestation_mac(tmp, ev))
+  }
+}
+
+///|
+test "Gap V2-1 / O2: agentic propose --cell-hub + validate + commit routes through real libs/cells worktree cell and cleans up" {
+  let tmp = match mkdtemp(scratch_tmp_root(), "wb-v21-repo-") {
+    Ok(d) => d
+    Err(e) => abort(e)
+  }
+  defer ignore(rmtree(tmp))
+  let hub_dir = match mkdtemp(scratch_tmp_root(), "wb-v21-hub-") {
+    Ok(d) => d
+    Err(e) => abort(e)
+  }
+  defer ignore(rmtree(hub_dir))
+
+  ignore(write_file_str_atomic(path_join(tmp, "moon.mod"), "name = \"demo/v21\"\nversion = \"0.1.0\"\n"))
+  ignore(write_file_str_atomic(path_join(tmp, "moon.pkg"), "\n"))
+  ignore(write_file_str_atomic(path_join(tmp, "main.mbt"), "///|\npub fn calc(x : Int) -> Int {\n  x + 1\n}\n"))
+  ignore(write_file_str_atomic(path_join(tmp, "main_test.mbt"), "///|\ntest \"calc\" { assert_true(calc(1) >= 2) }\n"))
+  ignore(write_file_str_atomic(path_join(tmp, "toolchain.lock"), "[moonbit]\ntoolchain = \"1.0.0\"\n"))
+  let base_rev = wb_git_init_and_commit(tmp, "base")
+  let base_snap = load_or_publish_snapshot(tmp, revision=Some(base_rev)).unwrap()
+  let calc_def = wb_find_json_def(base_snap, "calc")
+  let calc_lid = jget_str_or(calc_def, "logical_id", "")
+
+  let plan_path = path_join(tmp, ".agentic/cell_plan.json")
+  ignore(
+    write_json_atomic(
+      plan_path,
+      jobj([
+        ("base", jstr(base_rev)),
+        (
+          "operations",
+          jarr([
+            jobj([
+              ("op", jstr("ReplaceBody")),
+              ("symbol", jstr(calc_lid)),
+              ("new_body", jstr("x + 2")),
+            ]),
+          ]),
+        ),
+        ("read_set", jarr([])),
+      ]),
+    ),
+  )
+
+  // 1. Propose inside a real `libs/cells` worktree cell via `--cell-hub`!
+  let (c_prop, out_prop) = dispatch_cli([
+    "--repo", tmp, "propose", "--base", base_rev, "--plan", plan_path, "--cell-hub", hub_dir,
+  ])
+  if c_prop != 0 {
+    fail("propose --cell-hub failed (exit=\{c_prop}): \{out_prop}")
+  }
+  let j_prop = parse_json_str(out_prop).unwrap()
+  let cid = jget_str_or(j_prop, "candidate_id", "")
+  let cell_id = jget_str_or(j_prop, "cell_id", "")
+  let cell_wt = jget_str_or(j_prop, "worktree", "")
+  assert_true(!cid.is_empty())
+  assert_true(!cell_id.is_empty())
+  assert_true(cell_wt.contains("/cells/"))
+  assert_true(is_dir_follow(path_join(cell_wt, ".cell_objects")))
+
+  // 2. Validate inside the cell's supervised `bwrap --unshare-all` sandbox + submit to hub!
+  let (c_val, out_val) = dispatch_cli([
+    "--repo", tmp, "validate", "--candidate", cid, "--timeout-s", "120",
+  ])
+  if c_val != 0 {
+    fail("validate cell failed (exit=\{c_val}): \{out_val}")
+  }
+  let j_val = parse_json_str(out_val).unwrap()
+  assert_eq(jget_str(j_val, "state"), Some("completed"))
+  assert_eq(jget_bool(j_val, "cell_sandbox_verified"), Some(true))
+  assert_eq(jget_str(j_val, "cell_state"), Some("submitted"))
+  assert_eq(jget_str(j_val, "cell_candidate_ref"), Some("refs/candidates/" + cell_id))
+
+  // 3. Commit via verified CommitQueue + land & reclaim the `libs/cells` cell!
+  let (c_cm, out_cm) = dispatch_cli([
+    "--repo", tmp, "commit", "--candidate", cid,
+  ])
+  if c_cm != 0 {
+    fail("commit cell failed (exit=\{c_cm}): \{out_cm}")
+  }
+  let j_cm = parse_json_str(out_cm).unwrap()
+  assert_eq(jget_str(j_cm, "status"), Some("committed"))
+  assert_eq(jget_bool(j_cm, "commit_queue_verified"), Some(true))
+  assert_eq(jget_bool(j_cm, "cell_landed"), Some(true))
+  assert_eq(jget_bool(j_cm, "cell_reclaimed"), Some(true))
+  // Cell worktree was reclaimed cleanly!
+  assert_false(is_dir_follow(cell_wt))
+  // And the repo working tree now carries the landed edit!
+  let landed_src = read_file_str(path_join(tmp, "main.mbt")).unwrap()
+  assert_true(landed_src.contains("x + 2"))
+  // And M1 trace file proves `worktree:<cid>` bracket ran on the real CLI commit path!
+  let cq_traces = read_file_str(path_join(tmp, ".agentic/traces/commit_queue.jsonl")).unwrap()
+  assert_true(cq_traces.contains("resource=worktree:" + cid))
+}

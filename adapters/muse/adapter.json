@@ -14,6 +14,13 @@
       "auto_discovered": true
     },
     {
+      "path": ".muse/settings.json",
+      "scope": "repo",
+      "format": "json",
+      "purpose": "Active project Muse settings with schema_version: 1, contributor_mode_enabled: false, and optional stdio selune MCP server.",
+      "auto_discovered": true
+    },
+    {
       "path": "adapters/muse/settings.json",
       "scope": "user_template",
       "format": "json",
@@ -46,8 +53,8 @@
     "server_name": "selune",
     "transports": ["stdio", "streamable_http"],
     "command": "node",
-    "args": ["libs/mcp/bin/agentic-mcp.mjs", "--transport", "stdio"],
-    "config_path": "adapters/muse/settings.json (merge into ~/.config/muse/settings.json)",
+    "args": ["libs/mcp/bin/agentic-mcp.mjs", "--transport", "stdio", "--principal-role", "publisher"],
+    "config_path": ".muse/settings.json (and optional merge into ~/.config/muse/settings.json)",
     "mode": "optional",
     "protocol_version": "2026-07-28",
     "http_endpoint_note": "Muse defaults MCP server mode to required (failing the run if startup fails). Always set mode: \"optional\" for Selûne lanes; MCP servers are not sandboxed."

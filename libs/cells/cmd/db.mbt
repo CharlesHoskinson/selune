@@ -1807,9 +1807,15 @@ fn CellRegistryDB::renew_lease(
   expected_version~ : Int64,
   disk_bytes? : Int64? = None,
   lease_ms? : Int64? = None,
+  caller_uid? : Int? = None,
 ) -> Result[DbCellRow, HostError] {
   if role != "supervisor" {
     return Err(UnauthorizedRole("role=" + role + " cannot renew lease"))
+  }
+  match host_getenv("CELL_ROLE") {
+    Some("agent") =>
+      return Err(SupervisorBoundaryError("refusing lease renewal from CELL_ROLE=agent context"))
+    _ => ()
   }
   let conn = match self.connect() {
     Ok(c) => c
@@ -1826,6 +1832,24 @@ fn CellRegistryDB::renew_lease(
   match ensure_healthy(meta) {
     Err(e) => { ignore(conn.exec("ROLLBACK")); conn.close(); return Err(e) }
     Ok(_) => ()
+  }
+  let eff_uid = caller_uid.unwrap_or(ffi_getuid())
+  let eff_euid = caller_uid.unwrap_or(ffi_geteuid())
+  match meta.get("supervisor_uid") {
+    Some(sup_s) =>
+      match parse_int_strict(sup_s) {
+        Some(sup_u) if eff_uid != sup_u || eff_euid != sup_u => {
+          ignore(conn.exec("ROLLBACK")); conn.close()
+          return Err(
+            SupervisorBoundaryError(
+              "lease renewal requires supervisor_uid=" + sup_u.to_string() +
+              " (caller uid=" + eff_uid.to_string() + ", euid=" + eff_euid.to_string() + ")"
+            )
+          )
+        }
+        _ => ()
+      }
+    None => ()
   }
   let now = now_ms_from_meta(meta)
   let rec = match fetch_cell_in_conn(conn, cell_id) {

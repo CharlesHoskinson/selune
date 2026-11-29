@@ -48,74 +48,67 @@ for file in "${mbt_files[@]}"; do
   scanned_files=$((scanned_files + 1))
 
   lineno=0
-  recent_lines=("" "" "" "" "" "")
+  recent_stmts=("" "" "" "" "" "" "" "")
 
   while IFS= read -r raw_line || [[ -n "${raw_line}" ]]; do
     lineno=$((lineno + 1))
     # Strip // line comments (does not affect string-free gameplay code lines)
     code="${raw_line%%//*}"
 
-    # Check 1: raw `.health` assignment mutation (excludes struct literals `health:` and `==`/`!=`/`<=`/`>=`)
-    if [[ "${code}" =~ ${re_health_mut} ]]; then
-      allowed=0
+    # Split line on `;` into individual statements so preceding-line `clamp; reassign`
+    # and multiple statements / damage calls on a single line are evaluated in exact order (`Audit5 P1-4`).
+    IFS=';' read -ra line_stmts <<< "${code}"
+    for raw_stmt in "${line_stmts[@]}"; do
+      stmt="${raw_stmt#"${raw_stmt%%[![:space:]]*}"}"
+      stmt="${stmt%"${stmt##*[![:space:]]}"}"
+      [[ -z "${stmt}" ]] && continue
 
-      # (a) Verified damage via @kernel.apply_damage(...)
-      if [[ "${code}" =~ ${re_kernel_dmg} ]]; then
-        allowed=1
-      # (b) Allowed player respawn/reset in survival/vitals.mbt
-      elif [[ "${rel}" == "survival/vitals.mbt" || "${rel}" == */survival/vitals.mbt ]] && \
-           [[ "${code}" =~ ${re_reset} ]]; then
-        allowed=1
-      # (c) Allowed positive natural regeneration heal in survival/vitals.mbt
-      elif [[ "${rel}" == "survival/vitals.mbt" || "${rel}" == */survival/vitals.mbt ]] && \
-           [[ "${code}" =~ ${re_heal} ]]; then
-        allowed=1
+      # Check 1: raw `.health` assignment mutation (excludes struct literals `health:` and `==`/`!=`/`<=`/`>=`)
+      if [[ "${stmt}" =~ ${re_health_mut} ]]; then
+        allowed=0
+
+        # (a) Verified damage via @kernel.apply_damage(...)
+        if [[ "${stmt}" =~ ${re_kernel_dmg} ]]; then
+          allowed=1
+        # (b) Allowed player respawn/reset in survival/vitals.mbt
+        elif [[ "${rel}" == "survival/vitals.mbt" || "${rel}" == */survival/vitals.mbt ]] && \
+             [[ "${stmt}" =~ ${re_reset} ]]; then
+          allowed=1
+        # (c) Allowed positive natural regeneration heal in survival/vitals.mbt
+        elif [[ "${rel}" == "survival/vitals.mbt" || "${rel}" == */survival/vitals.mbt ]] && \
+             [[ "${stmt}" =~ ${re_heal} ]]; then
+          allowed=1
+        fi
+
+        if [[ "${allowed}" -eq 1 ]]; then
+          allowed_mutations=$((allowed_mutations + 1))
+        else
+          echo "VIOLATION [raw .health mutation]: ${rel}:${lineno}: ${raw_line}" >&2
+          violations=$((violations + 1))
+        fi
       fi
 
-      if [[ "${allowed}" -eq 1 ]]; then
-        allowed_mutations=$((allowed_mutations + 1))
-      else
-        echo "VIOLATION [raw .health mutation]: ${rel}:${lineno}: ${raw_line}" >&2
-        violations=$((violations + 1))
-      fi
-    fi
-
-    # Check 2: every @kernel.apply_damage(arg1, ...) call site must clamp the EXACT
-    # first argument via @kernel.clamp_vital( — either inline or bound to the exact
-    # variable `let <arg1> = @kernel.clamp_vital(...)` in the preceding 6 lines (`Audit3 P1-6`).
-    if [[ "${code}" == *"@kernel.apply_damage("* ]]; then
-      apply_damage_sites=$((apply_damage_sites + 1))
-      has_clamp=0
-      after_call="${code#*@kernel.apply_damage(}"
-      first_arg="${after_call%%,*}"
-      # Trim leading/trailing whitespace
-      first_arg="${first_arg#"${first_arg%%[![:space:]]*}"}"
-      first_arg="${first_arg%"${first_arg##*[![:space:]]}"}"
-      if [[ "${first_arg}" == "@kernel.clamp_vital("* ]]; then
-        has_clamp=1
-      elif [[ "${first_arg}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
-        re_bind_exact="(^|[^A-Za-z0-9_])(let[[:space:]]+(mut[[:space:]]+)?)?${first_arg}[[:space:]]*=[[:space:]]*@kernel\.clamp_vital\("
-        re_any_assign="(^|[^A-Za-z0-9_])(let[[:space:]]+(mut[[:space:]]+)?)?${first_arg}[[:space:]]*([+*/-]?=)([^=]|$)"
-        # Check same-line statements preceding @kernel.apply_damage( first (`Audit5 P1-4`)
-        before_call="${code%%@kernel.apply_damage(*}"
-        same_line_resolved=0
-        IFS=';' read -ra pre_stmts <<< "${before_call}"
-        for ((sidx = ${#pre_stmts[@]} - 1; sidx >= 0; sidx--)); do
-          stmt="${pre_stmts[${sidx}]}"
-          if [[ "${stmt}" =~ ${re_bind_exact} ]]; then
-            has_clamp=1
-            same_line_resolved=1
-            break
-          elif [[ "${stmt}" =~ ${re_any_assign} ]]; then
-            has_clamp=0
-            same_line_resolved=1
-            break
-          fi
-        done
-        # Otherwise scan preceding 6 lines NEWEST -> OLDEST so a reassignment after clamping fails closed
-        if [[ "${same_line_resolved}" -eq 0 ]]; then
-          for ((idx = ${#recent_lines[@]} - 1; idx >= 0; idx--)); do
-            prev="${recent_lines[${idx}]}"
+      # Check 2: EVERY @kernel.apply_damage(arg1, ...) call in this statement must clamp
+      # the EXACT first argument via @kernel.clamp_vital( — either inline or bound to
+      # `<arg1> = @kernel.clamp_vital(...)` as the most recent assignment to `<arg1>`
+      # in the preceding 8 statements (`Audit3 P1-6`, `Audit5 P1-4`).
+      rem="${stmt}"
+      while [[ "${rem}" == *"@kernel.apply_damage("* ]]; do
+        apply_damage_sites=$((apply_damage_sites + 1))
+        has_clamp=0
+        after_call="${rem#*@kernel.apply_damage(}"
+        first_arg="${after_call%%,*}"
+        # Trim leading/trailing whitespace
+        first_arg="${first_arg#"${first_arg%%[![:space:]]*}"}"
+        first_arg="${first_arg%"${first_arg##*[![:space:]]}"}"
+        if [[ "${first_arg}" == "@kernel.clamp_vital("* ]]; then
+          has_clamp=1
+        elif [[ "${first_arg}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+          re_bind_exact="(^|[^A-Za-z0-9_])(let[[:space:]]+(mut[[:space:]]+)?)?${first_arg}[[:space:]]*=[[:space:]]*@kernel\.clamp_vital\("
+          re_any_assign="(^|[^A-Za-z0-9_])(let[[:space:]]+(mut[[:space:]]+)?)?${first_arg}[[:space:]]*([+*/-]?=)([^=]|$)"
+          # Scan preceding 8 statements NEWEST -> OLDEST so any reassignment after clamping fails closed
+          for ((idx = ${#recent_stmts[@]} - 1; idx >= 0; idx--)); do
+            prev="${recent_stmts[${idx}]}"
             if [[ "${prev}" =~ ${re_bind_exact} ]]; then
               has_clamp=1
               break
@@ -125,15 +118,16 @@ for file in "${mbt_files[@]}"; do
             fi
           done
         fi
-      fi
-      if [[ "${has_clamp}" -eq 0 ]]; then
-        echo "VIOLATION [unclamped @kernel.apply_damage arg '${first_arg}']: ${rel}:${lineno}: ${raw_line}" >&2
-        violations=$((violations + 1))
-      fi
-    fi
+        if [[ "${has_clamp}" -eq 0 ]]; then
+          echo "VIOLATION [unclamped @kernel.apply_damage arg '${first_arg}']: ${rel}:${lineno}: ${raw_line}" >&2
+          violations=$((violations + 1))
+        fi
+        rem="${after_call}"
+      done
 
-    # Shift 6-line sliding window of recent non-comment code lines
-    recent_lines=("${recent_lines[1]}" "${recent_lines[2]}" "${recent_lines[3]}" "${recent_lines[4]}" "${recent_lines[5]}" "${code}")
+      # Shift 8-statement sliding window of recent non-empty statements
+      recent_stmts=("${recent_stmts[1]}" "${recent_stmts[2]}" "${recent_stmts[3]}" "${recent_stmts[4]}" "${recent_stmts[5]}" "${recent_stmts[6]}" "${recent_stmts[7]}" "${stmt}")
+    done
   done < "${file}"
 done
 

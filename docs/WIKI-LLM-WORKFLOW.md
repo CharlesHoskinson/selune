@@ -1,6 +1,6 @@
-# Selune `llm-wiki` & Self-Improvement Memory (SIM) Workflow
+# Selune `llm-wiki` & Self-Improvement Memory (SIM memory) Workflow
 
-This guide documents how Selune integrates a Karpathy-style **LLM Wiki** (`llm-wiki/`) and **Self-Improvement Memory** (`llm-wiki/sim/`) as a compiled, auditable, fail-open knowledge layer alongside MoonBit semantic facts (`libs/facts`), context packing (`libs/context`), stateless MCP (`libs/mcp`), and the `./bin/selune` CLI.
+This guide documents how Selune integrates a Karpathy-style **LLM Wiki** (`llm-wiki/`) and **Self-Improvement Memory** (**SIM memory**, `llm-wiki/sim/`) as a compiled, auditable, fail-open knowledge layer alongside MoonBit semantic facts (`libs/facts`), context packing (`libs/context`), stateless MCP (`libs/mcp`), and the `./bin/selune` CLI. To avoid naming ambiguity, Selune prose refers to `llm-wiki/sim/` as **SIM memory** and to `libs/sim` (deterministic simulation testing) as **DST**.
 
 ## 1. Primary Sources & Best-Practice Principles
 
@@ -8,7 +8,7 @@ Selune's `llm-wiki/` architecture synthesizes three primary references:
 
 1. **Karpathy's LLM Wiki pattern** (`gist 442a6bf555914893e9891c11519de94f`): Agents maintain a persistent, interlinked Markdown wiki instead of re-deriving architecture and design understanding from raw files on every query.
 2. **`nvk/llm-wiki` v1.0.0**: Codifies the three-layer layout (`raw/`, `wiki/`, schema), index-first navigation (`wiki/index.md`), append-only rolling logs (`wiki/log.md`), and deterministic lint rules.
-3. **Self-Improvement Memory (SIM)** (`arXiv:2611.18856`, Yu et al.): Records recurring workflow root causes, edits, rationales, pre-deployment quantitative predictions, verifiable evidence pointers, and post-evaluation observations so agents never repeat failed fixes.
+3. **Self-Improvement Memory (SIM memory)** (`arXiv:2611.18856`, Yu et al.): Records recurring workflow root causes, edits, rationales, pre-deployment quantitative or per-target predictions (`predicted`, `fixed`, `missed`, `passed/total`), verifiable evidence pointers, and post-evaluation observations (including failed/missed attempts), instructing agents to read prior entries, cite a SIM id, and avoid repeating recorded failed fixes (propose-path enforcement is wired alongside `libs/cli`). Selune's 24h observation window, two-window `fixed` streak, `regressed`, and `recheck` rules are **Selune additions** beyond Yu et al.'s paper, while per-target `predicted`/`fixed`/`missed` and `passed/total` outcomes preserve the paper's native unit.
 
 Five engineering principles govern the Selune implementation:
 
@@ -44,7 +44,8 @@ llm-wiki/
 ├── sim/
 │   ├── AUDITS.tsv            # Completed audit timestamps for observation gating
 │   ├── metrics.json          # Quantitative metric registry with repo-local collectors
-│   └── <root-cause>.md       # One file per recurring workflow root cause (max 60 lines)
+│   ├── observations/         # Append-only live collector output logs cited by observations
+│   └── <root-cause>.md       # One append-only file per recurring workflow root cause
 ├── tools/
 │   ├── wiki-tool             # POSIX wrapper invoking native MoonBit wiki-tool
 │   └── mbt/                  # Pure MoonBit 1.0 RC1 lint, SIM, collector & moon prove suite
@@ -109,15 +110,15 @@ Equivalent shortcuts via Selune's DevEx layer:
 make wiki-lint
 ```
 
-### Self-Improvement Memory (SIM) Loop
+### Self-Improvement Memory (SIM memory) Loop
 
 Before changing any workflow rule, build contract, proof bound, design token, or verification gate:
 
-1. Read `llm-wiki/SIM.md` to check whether the same root cause already has an entry and avoid repeating failed attempts.
-2. Create a new root-cause file (`./bin/selune wiki sim new <id> --root-cause "..."`) or record a new attempt (`./bin/selune wiki sim attempt`) with a testable `--predict "<metric> <op> <value>"` registered in `llm-wiki/sim/metrics.json`.
-3. Attach verifiable repo-relative `--evidence path:<repo-rel>@<sha256>` when deployed.
-4. Record the measured post-audit outcome (`./bin/selune wiki sim observe` or `observe-due`) and regenerate `llm-wiki/SIM.md` with `./bin/selune wiki sim index`.
-5. Keep every `llm-wiki/sim/<id>.md` file at or below 60 lines.
+1. Read the full untruncated `llm-wiki/SIM.md` (or run `./bin/selune wiki sim show --all --json` / `./bin/selune wiki sim prompt-pack --json`) to inspect all open, regressed, and prior failed attempts for the same root cause.
+2. Create a new root-cause file (`./bin/selune wiki sim new <id> --root-cause "..." [--context TEXT] [--carried-from TEXT]`) or record a new attempt (`./bin/selune wiki sim attempt`) with a testable scalar `--predict "<metric> <op> <value>"` registered in `llm-wiki/sim/metrics.json` or a per-target list `--predict "targets: [t1, t2, ...]"`. Commit the prediction before observing outcomes.
+3. Attach verifiable repo-relative `--evidence commit:<sha>:<repo-rel>` (preferred for mutable files) or `path:<repo-rel>@<sha256>` when deployed. Never reference `held_out_tests/` anywhere in SIM memory metrics, targets, or evidence (evolve/held-out split).
+4. Record measured post-audit outcomes (`./bin/selune wiki sim collect --save`, `./bin/selune wiki sim observe`, `./bin/selune wiki sim recheck`, or `./bin/selune wiki sim observe-due`), including missed or regressed attempts (using `--backfilled` for historical entries). Never edit or delete committed `observed:` or `recheck:` lines; append corrections and fresh rechecks instead, then regenerate `llm-wiki/SIM.md` with `./bin/selune wiki sim index`.
+5. Remember the boundary: per-target `predicted`/`fixed`/`missed` and `passed/total` follow Yu et al. (`arXiv:2611.18856`), while the 24h observation window, two-window `fixed` streak, `regressed`, and `recheck` rules are Selune additions (with 11 integer kernel contracts proved by `moon prove` in `llm-wiki/tools/mbt/proofs/kernel.mbt`). Keep `sim/<id>.md` readable by recording follow-ups as new attempts rather than truncating append-only history (the 60-line warning is advisory).
 
 ## 5. Security, Portability, and Prompt-Injection Guardrails
 

@@ -1,4 +1,5 @@
 #define _GNU_SOURCE
+#include <sqlite3.h>
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -9,6 +10,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/types.h>
@@ -637,4 +639,526 @@ int32_t mbt_cli_exec(
   out_meta[4] = (int64_t)out_trunc;
   out_meta[5] = (int64_t)err_trunc;
   return 0;
+}
+
+/* ---------- SQLite3 Handle-Table FFI (Gap 13: D1-D5 primary store) ---------- */
+
+#define CLI_SQL_MAX_DBS 64
+#define CLI_SQL_MAX_STMTS 256
+
+static sqlite3 *g_cli_dbs[CLI_SQL_MAX_DBS];
+static char g_cli_db_err[CLI_SQL_MAX_DBS][1024];
+static char g_cli_db_paths[CLI_SQL_MAX_DBS][PATH_MAX];
+static char g_cli_db_tmpdirs[CLI_SQL_MAX_DBS][PATH_MAX];
+static unsigned char *g_cli_db_mem_bufs[CLI_SQL_MAX_DBS];
+static int g_cli_db_lock_fds[CLI_SQL_MAX_DBS];
+static int g_cli_db_is_rw[CLI_SQL_MAX_DBS];
+static sqlite3_stmt *g_cli_stmts[CLI_SQL_MAX_STMTS];
+static int g_cli_stmt_db[CLI_SQL_MAX_STMTS];
+
+static void cli_sql_record_err(int db_id, const char *msg) {
+  if (db_id < 0 || db_id >= CLI_SQL_MAX_DBS) return;
+  if (!msg) msg = "";
+  snprintf(g_cli_db_err[db_id], sizeof(g_cli_db_err[db_id]), "%s", msg);
+}
+
+static int cli_flock_retry(int fd, int op) {
+  int rc;
+  do {
+    rc = flock(fd, op);
+  } while (rc < 0 && errno == EINTR);
+  return rc;
+}
+
+static int cli_pread_all(int fd, unsigned char *buf, size_t len, off_t off) {
+  size_t done = 0;
+  while (done < len) {
+    ssize_t r = pread(fd, buf + done, len - done, off + (off_t)done);
+    if (r < 0) {
+      if (errno == EINTR) continue;
+      return 0;
+    }
+    if (r == 0) return 0;
+    done += (size_t)r;
+  }
+  return 1;
+}
+
+static int cli_write_all_fd(int fd, const unsigned char *buf, size_t len) {
+  size_t done = 0;
+  while (done < len) {
+    ssize_t w = write(fd, buf + done, len - done);
+    if (w < 0) {
+      if (errno == EINTR) continue;
+      return 0;
+    }
+    done += (size_t)w;
+  }
+  return 1;
+}
+
+static int cli_copy_fd_to_new_file(int src_fd, size_t total, const char *dst_path) {
+  int dst_fd = open(dst_path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+  if (dst_fd < 0) return 0;
+  unsigned char chunk[65536];
+  size_t off = 0;
+  int ok = 1;
+  while (off < total) {
+    size_t want = total - off;
+    if (want > sizeof(chunk)) want = sizeof(chunk);
+    if (!cli_pread_all(src_fd, chunk, want, (off_t)off) ||
+        !cli_write_all_fd(dst_fd, chunk, want)) {
+      ok = 0;
+      break;
+    }
+    off += want;
+  }
+  if (close(dst_fd) != 0) ok = 0;
+  return ok;
+}
+
+static void cli_cleanup_ro_tmpdir(const char *tmpdir) {
+  if (!tmpdir || tmpdir[0] == '\0') return;
+  static const char *suffixes[] = {
+    "/snap.sqlite",
+    "/snap.sqlite-wal",
+    "/snap.sqlite-shm",
+    "/snap.sqlite-journal"
+  };
+  char p[PATH_MAX + 32];
+  for (size_t i = 0; i < sizeof(suffixes) / sizeof(suffixes[0]); i++) {
+    if (snprintf(p, sizeof(p), "%s%s", tmpdir, suffixes[i]) < (int)sizeof(p)) {
+      unlink(p);
+    }
+  }
+  rmdir(tmpdir);
+}
+
+static int cli_quick_check_ok(sqlite3 *db) {
+  sqlite3_stmt *st = NULL;
+  if (sqlite3_prepare_v2(db, "PRAGMA quick_check(1);", -1, &st, NULL) != SQLITE_OK || !st) {
+    return 0;
+  }
+  int ok = 0;
+  if (sqlite3_step(st) == SQLITE_ROW) {
+    const unsigned char *txt = sqlite3_column_text(st, 0);
+    if (txt && strcmp((const char *)txt, "ok") == 0) {
+      ok = 1;
+    }
+  }
+  sqlite3_finalize(st);
+  return ok;
+}
+
+static int cli_stat_same(const struct stat *a, const struct stat *b) {
+  return a->st_ino == b->st_ino &&
+         a->st_size == b->st_size &&
+         a->st_mtim.tv_sec == b->st_mtim.tv_sec &&
+         a->st_mtim.tv_nsec == b->st_mtim.tv_nsec;
+}
+
+int32_t mbt_cli_sql_open(const uint8_t *path_buf, int32_t path_len) {
+  char path[PATH_MAX];
+  int32_t n = path_len < 0 ? 0 : path_len;
+  if ((size_t)n >= sizeof(path)) n = (int32_t)(sizeof(path) - 1);
+  if (n > 0) memcpy(path, path_buf, (size_t)n);
+  path[n] = '\0';
+  int slot = -1;
+  for (int i = 0; i < CLI_SQL_MAX_DBS; i++) {
+    if (g_cli_dbs[i] == NULL) {
+      slot = i;
+      break;
+    }
+  }
+  if (slot < 0) return -1;
+  sqlite3 *db = NULL;
+  int rc = sqlite3_open_v2(
+    path,
+    &db,
+    SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX,
+    NULL
+  );
+  if (rc != SQLITE_OK || !db) {
+    if (db) sqlite3_close(db);
+    return -1;
+  }
+  int lock_fd = open(path, O_RDONLY | O_CLOEXEC);
+  if (lock_fd < 0) {
+    sqlite3_close(db);
+    return -1;
+  }
+  sqlite3_busy_timeout(db, 5000);
+  g_cli_dbs[slot] = db;
+  g_cli_db_err[slot][0] = '\0';
+  snprintf(g_cli_db_paths[slot], sizeof(g_cli_db_paths[slot]), "%s", path);
+  g_cli_db_tmpdirs[slot][0] = '\0';
+  g_cli_db_mem_bufs[slot] = NULL;
+  g_cli_db_lock_fds[slot] = lock_fd;
+  g_cli_db_is_rw[slot] = 1;
+  return slot;
+}
+
+int32_t mbt_cli_sql_open_ro(const uint8_t *path_buf, int32_t path_len) {
+  char path[PATH_MAX];
+  int32_t n = path_len < 0 ? 0 : path_len;
+  if ((size_t)n >= sizeof(path)) n = (int32_t)(sizeof(path) - 1);
+  if (n > 0) memcpy(path, path_buf, (size_t)n);
+  path[n] = '\0';
+  int slot = -1;
+  for (int i = 0; i < CLI_SQL_MAX_DBS; i++) {
+    if (g_cli_dbs[i] == NULL) {
+      slot = i;
+      break;
+    }
+  }
+  if (slot < 0) return -1;
+
+  // Never call sqlite3_open_v2 on the live `.agentic/` DB path in read-only mode
+  // and never use `immutable=1` on a mutable file on disk. Instead, capture an
+  // integrity-checked point-in-time snapshot into private `:memory:` (when no
+  // non-empty `-wal` exists) or a private 0700 scratch copy under TMPDIR (when
+  // an active `-wal` exists). This guarantees BOTH:
+  //   1. ZERO filesystem writes/sidecars inside `.agentic/` (P1 #4), and
+  //   2. Full snapshot isolation immune to concurrent republish/checkpoint (P1 #2).
+  char wal_path[PATH_MAX + 8];
+  int wal_path_ok = (snprintf(wal_path, sizeof(wal_path), "%s-wal", path) < (int)sizeof(wal_path));
+
+  for (int attempt = 0; attempt < 8; attempt++) {
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return -1;
+    if (cli_flock_retry(fd, LOCK_SH) != 0) {
+      close(fd);
+      return -1;
+    }
+
+    struct stat st1, st2, wal1, wal2;
+    if (fstat(fd, &st1) != 0 || !S_ISREG(st1.st_mode) ||
+        st1.st_size < 100 || st1.st_size > (off_t)(512LL * 1024 * 1024)) {
+      (void)cli_flock_retry(fd, LOCK_UN);
+      close(fd);
+      return -1;
+    }
+
+    int has_wal1 = (wal_path_ok && stat(wal_path, &wal1) == 0 && wal1.st_size > 0);
+    if (!has_wal1) {
+      size_t db_sz = (size_t)st1.st_size;
+      unsigned char *buf = (unsigned char *)sqlite3_malloc64((sqlite3_uint64)db_sz);
+      if (!buf) {
+        (void)cli_flock_retry(fd, LOCK_UN);
+        close(fd);
+        return -1;
+      }
+      int read_ok = cli_pread_all(fd, buf, db_sz, 0) &&
+                    memcmp(buf, "SQLite format 3\0", 16) == 0;
+      unsigned char hdr2[100];
+      int stable = read_ok &&
+                   fstat(fd, &st2) == 0 &&
+                   cli_stat_same(&st1, &st2) &&
+                   cli_pread_all(fd, hdr2, sizeof(hdr2), 0) &&
+                   memcmp(buf, hdr2, sizeof(hdr2)) == 0 &&
+                   !(wal_path_ok && stat(wal_path, &wal2) == 0 && wal2.st_size > 0);
+      (void)cli_flock_retry(fd, LOCK_UN);
+      close(fd);
+
+      if (!stable) {
+        sqlite3_free(buf);
+        struct timespec ts = { 0, 5000000L };
+        nanosleep(&ts, NULL);
+        continue;
+      }
+
+      // Patch WAL journal-format bytes (18..19) ONLY in our private RAM snapshot
+      // so SQLite's `:memory:` memdb reads it cleanly without WAL sidecars.
+      if (buf[18] == 2 && buf[19] == 2) {
+        buf[18] = 1;
+        buf[19] = 1;
+      }
+
+      sqlite3 *db = NULL;
+      int rc = sqlite3_open_v2(
+        ":memory:",
+        &db,
+        SQLITE_OPEN_READWRITE | SQLITE_OPEN_FULLMUTEX,
+        NULL
+      );
+      if (rc != SQLITE_OK || !db) {
+        sqlite3_free(buf);
+        if (db) sqlite3_close(db);
+        return -1;
+      }
+      rc = sqlite3_deserialize(
+        db,
+        "main",
+        buf,
+        (sqlite3_int64)db_sz,
+        (sqlite3_int64)db_sz,
+        SQLITE_DESERIALIZE_READONLY
+      );
+      if (rc != SQLITE_OK || !cli_quick_check_ok(db)) {
+        sqlite3_close(db);
+        sqlite3_free(buf);
+        struct timespec ts = { 0, 5000000L };
+        nanosleep(&ts, NULL);
+        continue;
+      }
+      sqlite3_busy_timeout(db, 5000);
+      sqlite3_exec(db, "PRAGMA query_only = ON;", NULL, NULL, NULL);
+      g_cli_dbs[slot] = db;
+      g_cli_db_err[slot][0] = '\0';
+      g_cli_db_paths[slot][0] = '\0';
+      g_cli_db_tmpdirs[slot][0] = '\0';
+      g_cli_db_mem_bufs[slot] = buf;
+      g_cli_db_lock_fds[slot] = -1;
+      g_cli_db_is_rw[slot] = 0;
+      return slot;
+    } else {
+      const char *tmp_base = getenv("TMPDIR");
+      if (!tmp_base || tmp_base[0] == '\0') tmp_base = "/tmp";
+      char tdir[PATH_MAX];
+      if (snprintf(tdir, sizeof(tdir), "%s/selune-ro-XXXXXX", tmp_base) >= (int)sizeof(tdir) ||
+          !mkdtemp(tdir)) {
+        (void)cli_flock_retry(fd, LOCK_UN);
+        close(fd);
+        return -1;
+      }
+      char snap_db[PATH_MAX + 32];
+      char snap_wal[PATH_MAX + 32];
+      int paths_ok =
+        snprintf(snap_db, sizeof(snap_db), "%s/snap.sqlite", tdir) < (int)sizeof(snap_db) &&
+        snprintf(snap_wal, sizeof(snap_wal), "%s/snap.sqlite-wal", tdir) < (int)sizeof(snap_wal);
+
+      int wal_fd = paths_ok ? open(wal_path, O_RDONLY | O_CLOEXEC) : -1;
+      unsigned char wal_hdr1[32], wal_hdr2[32];
+      int wal_hdr_ok = wal_fd >= 0 && wal1.st_size >= 32 &&
+                       cli_pread_all(wal_fd, wal_hdr1, sizeof(wal_hdr1), 0);
+      int copy_ok = wal_hdr_ok &&
+                    cli_copy_fd_to_new_file(fd, (size_t)st1.st_size, snap_db) &&
+                    cli_copy_fd_to_new_file(wal_fd, (size_t)wal1.st_size, snap_wal);
+      int stable = copy_ok &&
+                   fstat(fd, &st2) == 0 && cli_stat_same(&st1, &st2) &&
+                   stat(wal_path, &wal2) == 0 && cli_stat_same(&wal1, &wal2) &&
+                   cli_pread_all(wal_fd, wal_hdr2, sizeof(wal_hdr2), 0) &&
+                   memcmp(wal_hdr1, wal_hdr2, sizeof(wal_hdr1)) == 0;
+      if (wal_fd >= 0) close(wal_fd);
+      (void)cli_flock_retry(fd, LOCK_UN);
+      close(fd);
+
+      if (!stable) {
+        cli_cleanup_ro_tmpdir(tdir);
+        struct timespec ts = { 0, 5000000L };
+        nanosleep(&ts, NULL);
+        continue;
+      }
+
+      sqlite3 *db = NULL;
+      int rc = sqlite3_open_v2(
+        snap_db,
+        &db,
+        SQLITE_OPEN_READWRITE | SQLITE_OPEN_FULLMUTEX,
+        NULL
+      );
+      if (rc != SQLITE_OK || !db || !cli_quick_check_ok(db)) {
+        if (db) sqlite3_close(db);
+        cli_cleanup_ro_tmpdir(tdir);
+        struct timespec ts = { 0, 5000000L };
+        nanosleep(&ts, NULL);
+        continue;
+      }
+      sqlite3_busy_timeout(db, 5000);
+      sqlite3_exec(db, "PRAGMA query_only = ON;", NULL, NULL, NULL);
+      g_cli_dbs[slot] = db;
+      g_cli_db_err[slot][0] = '\0';
+      g_cli_db_paths[slot][0] = '\0';
+      snprintf(g_cli_db_tmpdirs[slot], sizeof(g_cli_db_tmpdirs[slot]), "%s", tdir);
+      g_cli_db_mem_bufs[slot] = NULL;
+      g_cli_db_lock_fds[slot] = -1;
+      g_cli_db_is_rw[slot] = 0;
+      return slot;
+    }
+  }
+  return -1;
+}
+
+int32_t mbt_cli_sql_close(int32_t db_id) {
+  if (db_id < 0 || db_id >= CLI_SQL_MAX_DBS || !g_cli_dbs[db_id]) return -1;
+  int lock_fd = -1;
+  if (g_cli_db_is_rw[db_id]) {
+    lock_fd = g_cli_db_lock_fds[db_id];
+    if (lock_fd < 0 || cli_flock_retry(lock_fd, LOCK_EX) != 0) {
+      cli_sql_record_err(db_id, "failed to acquire exclusive flock before RW close");
+      return SQLITE_BUSY;
+    }
+  }
+  for (int i = 0; i < CLI_SQL_MAX_STMTS; i++) {
+    if (g_cli_stmts[i] && g_cli_stmt_db[i] == db_id) {
+      sqlite3_finalize(g_cli_stmts[i]);
+      g_cli_stmts[i] = NULL;
+      g_cli_stmt_db[i] = -1;
+    }
+  }
+  int rc = sqlite3_close(g_cli_dbs[db_id]);
+  if (lock_fd >= 0) {
+    (void)cli_flock_retry(lock_fd, LOCK_UN);
+    close(lock_fd);
+  }
+  if (g_cli_db_tmpdirs[db_id][0] != '\0') {
+    cli_cleanup_ro_tmpdir(g_cli_db_tmpdirs[db_id]);
+  }
+  if (g_cli_db_mem_bufs[db_id] != NULL) {
+    sqlite3_free(g_cli_db_mem_bufs[db_id]);
+    g_cli_db_mem_bufs[db_id] = NULL;
+  }
+  g_cli_dbs[db_id] = NULL;
+  g_cli_db_err[db_id][0] = '\0';
+  g_cli_db_paths[db_id][0] = '\0';
+  g_cli_db_tmpdirs[db_id][0] = '\0';
+  g_cli_db_lock_fds[db_id] = -1;
+  g_cli_db_is_rw[db_id] = 0;
+  return rc;
+}
+
+int32_t mbt_cli_sql_exec(int32_t db_id, const uint8_t *sql_buf, int32_t sql_len) {
+  if (db_id < 0 || db_id >= CLI_SQL_MAX_DBS || !g_cli_dbs[db_id]) return SQLITE_MISUSE;
+  size_t len = sql_len < 0 ? 0 : (size_t)sql_len;
+  char *sql = (char *)malloc(len + 1);
+  if (!sql) return SQLITE_NOMEM;
+  if (len > 0) memcpy(sql, sql_buf, len);
+  sql[len] = '\0';
+  char *errmsg = NULL;
+  int rc = sqlite3_exec(g_cli_dbs[db_id], sql, NULL, NULL, &errmsg);
+  free(sql);
+  if (errmsg) {
+    cli_sql_record_err(db_id, errmsg);
+    sqlite3_free(errmsg);
+  } else if (rc != SQLITE_OK) {
+    cli_sql_record_err(db_id, sqlite3_errmsg(g_cli_dbs[db_id]));
+  } else {
+    g_cli_db_err[db_id][0] = '\0';
+  }
+  return rc;
+}
+
+int32_t mbt_cli_sql_errmsg(int32_t db_id, uint8_t *out_buf, int32_t out_cap) {
+  if (db_id < 0 || db_id >= CLI_SQL_MAX_DBS) return 0;
+  const char *msg = g_cli_db_err[db_id];
+  if (!msg[0] && g_cli_dbs[db_id]) {
+    msg = sqlite3_errmsg(g_cli_dbs[db_id]);
+  }
+  if (!msg) return 0;
+  int32_t len = (int32_t)strlen(msg);
+  if (len > out_cap) len = out_cap;
+  if (len > 0) memcpy(out_buf, msg, (size_t)len);
+  return len;
+}
+
+int32_t mbt_cli_sql_changes(int32_t db_id) {
+  if (db_id < 0 || db_id >= CLI_SQL_MAX_DBS || !g_cli_dbs[db_id]) return 0;
+  return sqlite3_changes(g_cli_dbs[db_id]);
+}
+
+int32_t mbt_cli_sql_prepare(int32_t db_id, const uint8_t *sql_buf, int32_t sql_len) {
+  if (db_id < 0 || db_id >= CLI_SQL_MAX_DBS || !g_cli_dbs[db_id]) return -SQLITE_MISUSE;
+  int slot = -1;
+  for (int i = 0; i < CLI_SQL_MAX_STMTS; i++) {
+    if (g_cli_stmts[i] == NULL) {
+      slot = i;
+      break;
+    }
+  }
+  if (slot < 0) return -SQLITE_NOMEM;
+  sqlite3_stmt *stmt = NULL;
+  int rc = sqlite3_prepare_v2(
+    g_cli_dbs[db_id],
+    (const char *)sql_buf,
+    sql_len,
+    &stmt,
+    NULL
+  );
+  if (rc != SQLITE_OK || !stmt) {
+    cli_sql_record_err(db_id, sqlite3_errmsg(g_cli_dbs[db_id]));
+    if (stmt) sqlite3_finalize(stmt);
+    return -(rc > 0 ? rc : 1);
+  }
+  g_cli_stmts[slot] = stmt;
+  g_cli_stmt_db[slot] = db_id;
+  return slot;
+}
+
+int32_t mbt_cli_sql_bind_text(
+  int32_t stmt_id,
+  int32_t idx,
+  const uint8_t *val_buf,
+  int32_t val_len
+) {
+  if (stmt_id < 0 || stmt_id >= CLI_SQL_MAX_STMTS || !g_cli_stmts[stmt_id]) return SQLITE_MISUSE;
+  return sqlite3_bind_text(
+    g_cli_stmts[stmt_id],
+    idx,
+    (const char *)val_buf,
+    val_len,
+    SQLITE_TRANSIENT
+  );
+}
+
+int32_t mbt_cli_sql_bind_int64(int32_t stmt_id, int32_t idx, int64_t val) {
+  if (stmt_id < 0 || stmt_id >= CLI_SQL_MAX_STMTS || !g_cli_stmts[stmt_id]) return SQLITE_MISUSE;
+  return sqlite3_bind_int64(g_cli_stmts[stmt_id], idx, (sqlite3_int64)val);
+}
+
+int32_t mbt_cli_sql_bind_null(int32_t stmt_id, int32_t idx) {
+  if (stmt_id < 0 || stmt_id >= CLI_SQL_MAX_STMTS || !g_cli_stmts[stmt_id]) return SQLITE_MISUSE;
+  return sqlite3_bind_null(g_cli_stmts[stmt_id], idx);
+}
+
+int32_t mbt_cli_sql_step(int32_t stmt_id) {
+  if (stmt_id < 0 || stmt_id >= CLI_SQL_MAX_STMTS || !g_cli_stmts[stmt_id]) return SQLITE_MISUSE;
+  int rc = sqlite3_step(g_cli_stmts[stmt_id]);
+  if (rc != SQLITE_ROW && rc != SQLITE_DONE) {
+    int db_id = g_cli_stmt_db[stmt_id];
+    if (db_id >= 0 && db_id < CLI_SQL_MAX_DBS && g_cli_dbs[db_id]) {
+      cli_sql_record_err(db_id, sqlite3_errmsg(g_cli_dbs[db_id]));
+    }
+  }
+  return rc;
+}
+
+int32_t mbt_cli_sql_col_type(int32_t stmt_id, int32_t col) {
+  if (stmt_id < 0 || stmt_id >= CLI_SQL_MAX_STMTS || !g_cli_stmts[stmt_id]) return SQLITE_NULL;
+  return sqlite3_column_type(g_cli_stmts[stmt_id], col);
+}
+
+int32_t mbt_cli_sql_col_bytes(int32_t stmt_id, int32_t col) {
+  if (stmt_id < 0 || stmt_id >= CLI_SQL_MAX_STMTS || !g_cli_stmts[stmt_id]) return -1;
+  if (sqlite3_column_type(g_cli_stmts[stmt_id], col) == SQLITE_NULL) return -1;
+  (void)sqlite3_column_text(g_cli_stmts[stmt_id], col);
+  return sqlite3_column_bytes(g_cli_stmts[stmt_id], col);
+}
+
+int32_t mbt_cli_sql_col_text(
+  int32_t stmt_id,
+  int32_t col,
+  uint8_t *out_buf,
+  int32_t out_cap
+) {
+  if (stmt_id < 0 || stmt_id >= CLI_SQL_MAX_STMTS || !g_cli_stmts[stmt_id]) return -1;
+  if (sqlite3_column_type(g_cli_stmts[stmt_id], col) == SQLITE_NULL) return -1;
+  const unsigned char *txt = sqlite3_column_text(g_cli_stmts[stmt_id], col);
+  int32_t n = sqlite3_column_bytes(g_cli_stmts[stmt_id], col);
+  if (!txt || n <= 0) return 0;
+  if (n > out_cap) n = out_cap;
+  memcpy(out_buf, txt, (size_t)n);
+  return n;
+}
+
+int64_t mbt_cli_sql_col_int64(int32_t stmt_id, int32_t col) {
+  if (stmt_id < 0 || stmt_id >= CLI_SQL_MAX_STMTS || !g_cli_stmts[stmt_id]) return 0;
+  return (int64_t)sqlite3_column_int64(g_cli_stmts[stmt_id], col);
+}
+
+int32_t mbt_cli_sql_finalize(int32_t stmt_id) {
+  if (stmt_id < 0 || stmt_id >= CLI_SQL_MAX_STMTS || !g_cli_stmts[stmt_id]) return SQLITE_OK;
+  int rc = sqlite3_finalize(g_cli_stmts[stmt_id]);
+  g_cli_stmts[stmt_id] = NULL;
+  g_cli_stmt_db[stmt_id] = -1;
+  return rc;
 }

@@ -660,6 +660,32 @@ fn record_markdown_file(
   out.push({ path: key, exists: true, content: text })
 }
 
+///| Read a `code_pin` / `x-code-pin.file` source file into `code_pin_files` for symbol verification.
+fn record_code_pin_file(
+  base_dir : String,
+  prefix : String,
+  raw_path : String,
+  seen : Map[String, Bool],
+  out : Array[@checker.CodePinFile],
+) -> Unit {
+  if raw_path.length() == 0 {
+    return
+  }
+  let key = prefix + raw_path
+  if seen.contains(key) {
+    return
+  }
+  seen[key] = true
+  let resolved = resolve_rel_path(base_dir, raw_path)
+  let text = @fs.read_file_to_string(resolved) catch {
+    _ => {
+      out.push({ path: key, exists: false, content: "" })
+      return
+    }
+  }
+  out.push({ path: key, exists: true, content: text })
+}
+
 ///| Load and strictly validate review gate sidecars from `--gates DIR` or `<mars_dir>/gates` (M4).
 fn load_gate_sidecars(
   gates_dir : String,
@@ -765,6 +791,8 @@ fn collect_module_artifacts(
   seen_receipts : Map[String, Bool],
   markdown_files : Array[@checker.MarkdownSourceFile],
   seen_markdown : Map[String, Bool],
+  code_pin_files : Array[@checker.CodePinFile],
+  seen_code_pins : Map[String, Bool],
   extra_diags : Array[@syntax.Diagnostic],
 ) -> Unit {
   let base_dir = path_dirname(mars_file)
@@ -870,6 +898,8 @@ fn collect_module_artifacts(
         seen_receipts,
         markdown_files,
         seen_markdown,
+        code_pin_files,
+        seen_code_pins,
         extra_diags,
       )
       imported_modules.push({
@@ -943,6 +973,12 @@ fn collect_module_artifacts(
           record_file_digest_prefixed(base_dir, prefix, rp, seen_paths, file_digests)
           record_receipt_trees(base_dir, prefix, rp, seen_receipts, receipt_trees)
         }
+      } else if f.key == "code_pin" || f.key == "x-code-pin.file" {
+        if f.raw_args.length() > 0 {
+          let cp = f.raw_args[0]
+          record_file_digest_prefixed(base_dir, prefix, cp, seen_paths, file_digests)
+          record_code_pin_file(base_dir, prefix, cp, seen_code_pins, code_pin_files)
+        }
       } else if f.key == "BY" {
         // BY CHECKER <t> SOUND <t> ON "<path>" SHA256 "<hex>"
         if f.raw_args.length() >= 8 && f.raw_args[0] == "CHECKER" {
@@ -972,6 +1008,8 @@ fn build_check_context_full(
   let seen_receipts : Map[String, Bool] = Map([])
   let markdown_files : Array[@checker.MarkdownSourceFile] = []
   let seen_markdown : Map[String, Bool] = Map([])
+  let code_pin_files : Array[@checker.CodePinFile] = []
+  let seen_code_pins : Map[String, Bool] = Map([])
   let gates : Array[@checker.GateRecord] = []
   let extra_diagnostics : Array[@syntax.Diagnostic] = []
 
@@ -991,6 +1029,8 @@ fn build_check_context_full(
     seen_receipts,
     markdown_files,
     seen_markdown,
+    code_pin_files,
+    seen_code_pins,
     extra_diagnostics,
   )
 
@@ -1008,6 +1048,7 @@ fn build_check_context_full(
     imported_modules,
     receipt_trees,
     markdown_files,
+    code_pin_files,
     audited_rows: [],
     gates,
     extra_diagnostics,
@@ -1016,10 +1057,14 @@ fn build_check_context_full(
 }
 
 ///| Run live Quint compiler verification on every Quint block in the resolved graph (M5).
+/// When `check_mutants` is true (`--fresh`), also runs fast `quint typecheck` on every
+/// declared mutant `.qnt` file so broken mutant specs fail immediately without waiting
+/// for `--exercise`.
 fn verify_all_quint_blocks(
   mars_file : String,
   mod_dirs : Map[String, String],
   res : @checker.CheckResult,
+  check_mutants : Bool,
 ) -> Array[@syntax.Diagnostic] {
   let errs : Array[@syntax.Diagnostic] = []
   for rb in res.resolved_blocks {
@@ -1041,6 +1086,21 @@ fn verify_all_quint_blocks(
             "Recompile the Quint model with the pinned version and update the IR pin if intended.",
           ),
         )
+    }
+    if check_mutants {
+      for m_err in verify_quint_mutants_typecheck(mdir, rb.block) {
+        errs.push(
+          make_cli_error(
+            rb.block.span.file,
+            rb.block.span.line,
+            rb.block.span.col,
+            "quint",
+            m_err,
+            rb.qualified_id,
+            "Fix the Quint syntax/type error in the declared mutant spec and refresh its SHA-256 pin.",
+          ),
+        )
+      }
     }
   }
   errs
@@ -1296,6 +1356,7 @@ priv struct ParsedCli {
   json_mode : Bool
   audit : Bool
   exercise : Bool
+  moonprove : Bool
   gates : String?
   output : String?
   adapters : Array[String]
@@ -1315,6 +1376,7 @@ fn parse_cli_args_res(
   let mut json_mode = false
   let mut audit = false
   let mut exercise = false
+  let mut moonprove = false
   let mut gates : String? = None
   let mut output : String? = None
   let adapters : Array[String] = []
@@ -1346,6 +1408,9 @@ fn parse_cli_args_res(
     } else if a == "--exercise" && allow_exercise {
       exercise = true
       i = i + 1
+    } else if a == "--moonprove" && allow_exercise {
+      moonprove = true
+      i = i + 1
     } else if a == "--adapter" && allow_exercise {
       if i + 1 >= args.length() {
         return Err("error: --adapter requires NAME=PATH")
@@ -1373,13 +1438,18 @@ fn parse_cli_args_res(
       i = i + 1
     }
   }
-  Ok({ pos, fresh, json_mode, audit, exercise, gates, output, adapters })
+  Ok({ pos, fresh, json_mode, audit, exercise, moonprove, gates, output, adapters })
 }
 
-///| Shared verification pipeline: parse -> check -> live Quint -> Lean/Veil audit.
+///| Shared verification pipeline: parse -> check -> optional live Quint -> optional moon prove -> optional Lean/Veil audit.
+/// Per `docs/MARS.md`, `check [--fresh]` runs the native `libs/mars` compiler (+ `moon prove`
+/// when `x-moonprove` rows exist) without requiring Lean 4.35.0 or Quint; live Quint checks
+/// run under `--exercise` or `audit`/`--audit`, and Lean/Veil elaboration + audit runs strictly
+/// under `audit` / `--audit` (fail-closed).
 fn execute_checked_pipeline_res(
   file : String,
   fresh : Bool,
+  run_quint : Bool,
   full_audit : Bool,
   ordinary_audit : Bool,
   gates : String?,
@@ -1413,15 +1483,32 @@ fn execute_checked_pipeline_res(
   }
 
   // M5: Verify all Quint blocks live via `quint compile` (version, IR hash, predicates, conjunctions)
-  let q_diags = verify_all_quint_blocks(file, mod_dirs, res)
-  if !q_diags.is_empty() {
-    for d in q_diags {
-      all_diags.push(d)
+  // and fast `quint typecheck` on every declared mutant `.qnt` file under `--exercise` or `audit`/`--audit`.
+  if run_quint {
+    let q_diags = verify_all_quint_blocks(file, mod_dirs, res, true)
+    if !q_diags.is_empty() {
+      for d in q_diags {
+        all_diags.push(d)
+      }
+      return Ok(({ ..res, diagnostics: all_diags, ok: false }, mod_dirs, all_diags, ""))
     }
-    return Ok(({ ..res, diagnostics: all_diags, ok: false }, mod_dirs, all_diags, ""))
   }
 
-  // M1: Execute Lean 4.35.0 elaboration (+ ordinary audit on `--fresh` + full Lean/Veil audit on `audit`/`--audit`)
+  // Gap 27: Verify `x-moonprove` rows live via `moon prove` on `--fresh` and `audit`
+  if fresh || full_audit {
+    let (_, mp_diags) = verify_all_moonprove_blocks(file, mod_dirs, res)
+    if !mp_diags.is_empty() {
+      for d in mp_diags {
+        all_diags.push(d)
+      }
+      return Ok(({ ..res, diagnostics: all_diags, ok: false }, mod_dirs, all_diags, ""))
+    }
+  }
+
+  // M1 / QG5: Execute Lean 4.35.0 elaboration & audit strictly under `audit` / `--audit`
+  if !full_audit && !ordinary_audit {
+    return Ok((res, mod_dirs, res.diagnostics, ""))
+  }
   match run_lean_and_veil_audit(file, mod_dirs, res, full_audit, ordinary_audit) {
     Err(msg) => {
       let d = make_cli_error(
@@ -1455,23 +1542,35 @@ fn exec_check(args : Array[String]) -> (Int, String) {
   if cli.pos.length() != 1 {
     return (
       2,
-      "Usage: mars1 check <file> [--fresh] [--exercise] [--adapter NAME=PATH] [--gates DIR] [--format json]",
+      "Usage: mars1 check <file> [--fresh] [--exercise] [--moonprove] [--adapter NAME=PATH] [--gates DIR] [--format json]",
     )
   }
   let file = cli.pos[0]
   let (res, mod_dirs, diags, _) = match
     execute_checked_pipeline_res(
-      file, cli.fresh, false, cli.fresh, cli.gates, false,
+      file, cli.fresh, cli.exercise, false, false, cli.gates, false,
     ) {
     Ok(x) => x
     Err(e) => return (2, e)
   }
-  let ok = res.ok && !has_error_diag(diags)
+  let mut final_diags = diags
+  let mut ok = res.ok && !has_error_diag(final_diags)
+  if ok && cli.moonprove && !cli.fresh {
+    let (_, mp_diags) = verify_all_moonprove_blocks(file, mod_dirs, res)
+    if !mp_diags.is_empty() {
+      let merged = final_diags.copy()
+      for d in mp_diags {
+        merged.push(d)
+      }
+      final_diags = merged
+      ok = false
+    }
+  }
   if !ok {
     let out = if cli.json_mode || cli.exercise {
-      @emit.emit_diagnostics_json(diags)
+      @emit.emit_diagnostics_json(final_diags)
     } else {
-      format_diagnostics_human(diags)
+      format_diagnostics_human(final_diags)
     }
     return (1, out)
   }
@@ -1532,7 +1631,7 @@ fn exec_audit(args : Array[String]) -> (Int, String) {
   }
   let file = cli.pos[0]
   let (res, _, diags, audit_log) = match
-    execute_checked_pipeline_res(file, true, true, true, cli.gates, false) {
+    execute_checked_pipeline_res(file, true, true, true, true, cli.gates, false) {
     Ok(x) => x
     Err(e) => return (2, e)
   }
@@ -1581,7 +1680,8 @@ fn exec_coverage(args : Array[String]) -> (Int, String) {
       file,
       true,
       cli.audit,
-      cli.fresh || cli.audit,
+      cli.audit,
+      cli.audit,
       cli.gates,
       true,
     ) {
@@ -1702,7 +1802,8 @@ fn exec_status(args : Array[String]) -> (Int, String) {
       file,
       true,
       cli.audit,
-      cli.fresh || cli.audit,
+      cli.audit,
+      cli.audit,
       cli.gates,
       true,
     ) {
@@ -1778,7 +1879,8 @@ fn exec_emit_graph(args : Array[String]) -> (Int, String) {
       file,
       true,
       cli.audit,
-      cli.fresh || cli.audit,
+      cli.audit,
+      cli.audit,
       cli.gates,
       true,
     ) {
@@ -1927,7 +2029,7 @@ fn exec_apply(args : Array[String]) -> (Int, String) {
       )
     }
   }
-  let (cand_ctx, cand_mod_dirs) = build_check_context_full(
+  let (cand_ctx, _) = build_check_context_full(
     base_path, reparsed, true, cli.gates,
   )
   let cand_res = @checker.check_document(reparsed, cand_ctx)
@@ -1939,38 +2041,96 @@ fn exec_apply(args : Array[String]) -> (Int, String) {
     }
     return (1, out)
   }
-  let q_diags = verify_all_quint_blocks(base_path, cand_mod_dirs, cand_res)
-  if !q_diags.is_empty() {
+  emit_output_res(rendered, cli.output)
+}
+
+///|
+fn exec_prove(args : Array[String]) -> (Int, String) {
+  let cli = match parse_cli_args_res("prove", args, false, false, false, true) {
+    Ok(c) => c
+    Err(e) => return (2, e)
+  }
+  if cli.pos.length() != 1 {
+    return (2, "Usage: mars1 prove <file> [--fresh] [--gates DIR] [--format json]")
+  }
+  let file = cli.pos[0]
+  let doc = match parse_mars_file_res(file) {
+    Ok(d) => d
+    Err(e) => return (2, e)
+  }
+  let (ctx, mod_dirs) = build_check_context_full(file, doc, true, cli.gates)
+  let res = @checker.check_document(doc, ctx)
+  let all_diags = res.diagnostics.copy()
+  if has_error_diag(all_diags) {
     let out = if cli.json_mode {
-      @emit.emit_diagnostics_json(q_diags)
+      @emit.emit_diagnostics_json(all_diags)
     } else {
-      format_diagnostics_human(q_diags)
+      format_diagnostics_human(all_diags)
     }
     return (1, out)
   }
-  match run_lean_and_veil_audit(base_path, cand_mod_dirs, cand_res, false, false) {
-    Err(msg) => {
-      let d = [
-        make_cli_error(
-          base_path,
-          1,
-          1,
-          "verification",
-          msg,
-          "",
-          "Fix the resulting module so Lean elaboration passes.",
-        ),
-      ]
-      let out = if cli.json_mode {
-        @emit.emit_diagnostics_json(d)
-      } else {
-        format_diagnostics_human(d)
-      }
-      return (1, out)
+  let (reports, mp_diags) = verify_all_moonprove_blocks(file, mod_dirs, res)
+  if !mp_diags.is_empty() {
+    for d in mp_diags {
+      all_diags.push(d)
     }
-    Ok(_) => ()
+    let out = if cli.json_mode {
+      @emit.emit_diagnostics_json(all_diags)
+    } else {
+      format_diagnostics_human(all_diags)
+    }
+    return (1, out)
   }
-  emit_output_res(rendered, cli.output)
+  if cli.json_mode {
+    let sb = StringBuilder()
+    sb.write_string("{\"ok\":true,\"module\":")
+    write_json_str(sb, res.doc.name)
+    sb.write_string(",\"targets\":[")
+    for i = 0; i < reports.length(); i = i + 1 {
+      let r = reports[i]
+      if i > 0 {
+        sb.write_char(',')
+      }
+      sb.write_string("{\"row\":")
+      write_json_str(sb, r.row_id)
+      sb.write_string(",\"target\":")
+      write_json_str(sb, r.target)
+      sb.write_string(",\"package\":")
+      write_json_str(sb, r.pkg_rel)
+      sb.write_string(",\"declared\":")
+      write_json_str(sb, r.declared_status)
+      sb.write_string(",\"live\":")
+      write_json_str(sb, r.live_status)
+      sb.write_string(",\"goals_proved\":")
+      sb.write_string(r.goals_proved.to_string())
+      sb.write_char('}')
+    }
+    sb.write_string("]}")
+    (0, sb.to_string())
+  } else {
+    let lines : Array[String] = []
+    for r in reports {
+      lines.push(
+        "PROVED " +
+        r.row_id +
+        " target=" +
+        r.target +
+        " declared=" +
+        r.declared_status +
+        " live=" +
+        r.live_status +
+        " goals=" +
+        r.goals_proved.to_string(),
+      )
+    }
+    lines.push(
+      "OK moonprove module=" +
+      res.doc.name +
+      " targets=" +
+      reports.length().to_string(),
+    )
+    (0, join_sep(lines, "\n"))
+  }
 }
 
 ///| Execute a MARS CLI subcommand in-process without exiting the host process.
@@ -1981,6 +2141,7 @@ fn exec_mars_inproc(args : Array[String]) -> (Int, String) {
   match args[1] {
     "check" => exec_check(args)
     "audit" => exec_audit(args)
+    "prove" => exec_prove(args)
     "coverage" => exec_coverage(args)
     "status" => exec_status(args)
     "emit-graph" => exec_emit_graph(args)
@@ -1995,8 +2156,9 @@ fn exec_mars_inproc(args : Array[String]) -> (Int, String) {
 fn print_usage() -> Unit {
   println("mars1 — Native MoonBit 1.0 RC1 MARS 1.0 CLI")
   println("Usage:")
-  println("  mars1 check <file> [--fresh] [--exercise] [--adapter NAME=PATH] [--gates DIR] [--format json]")
+  println("  mars1 check <file> [--fresh] [--exercise] [--moonprove] [--adapter NAME=PATH] [--gates DIR] [--format json]")
   println("  mars1 audit <file> [--fresh] [--gates DIR] [--format json]")
+  println("  mars1 prove <file> [--fresh] [--gates DIR] [--format json]")
   println("  mars1 coverage <file> [--fresh] [--audit] [--gates DIR] [--json]")
   println("  mars1 status <file> [--fresh] [--audit] [--gates DIR] [--json]")
   println("  mars1 emit-graph <file> [--fresh] [--audit] [--gates DIR] [-o <out>]")
@@ -2015,7 +2177,7 @@ fn main {
     @env.exit(2)
   }
   match args[1] {
-    "check" | "audit" | "coverage" | "status" | "emit-graph" | "emit-lean" | "diff" | "apply" => {
+    "check" | "audit" | "prove" | "coverage" | "status" | "emit-graph" | "emit-lean" | "diff" | "apply" => {
       let (code, out) = exec_mars_inproc(args)
       if out.length() > 0 {
         println(out)

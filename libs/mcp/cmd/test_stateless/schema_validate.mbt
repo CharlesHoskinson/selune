@@ -147,11 +147,11 @@ fn is_def_seg_char(c : Int) -> Bool {
 
 ///|
 fn is_def_tail_char(c : Int) -> Bool {
-  is_def_seg_char(c) || c == 58 || c == 64 || c == 36
+  is_def_seg_char(c) || c == 58 || c == 64 || c == 36 || c == 35
 }
 
 ///|
-/// Matches `^def:[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)+/[A-Za-z0-9_.:@$-]+$`
+/// Matches `^def:[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)+/[A-Za-z0-9_.:@#$-]+$`
 fn is_re_def(s : String) -> Bool {
   if !s.has_prefix("def:") {
     return false

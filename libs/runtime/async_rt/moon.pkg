@@ -2,7 +2,9 @@ import {
   "moonbitlang/core/async",
   "moonbitlang/core/async/process",
   "moonbitlang/core/debug",
+  "moonbitlang/core/encoding/utf8",
   "hoskinson/agentic_runtime" @rt,
+  "hoskinson/agentic_runtime/host_proc" @hp,
 }
 
 options("allow-experimental-packages": true)

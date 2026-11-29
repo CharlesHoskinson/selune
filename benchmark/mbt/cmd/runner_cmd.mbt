@@ -1,8 +1,10 @@
 ///|
-/// Paired A-G Benchmark Suite Runner (`run-bench` subcommand).
-/// Executes exact `6 live arms x 9 tasks x 3 workloads x 5 independent seeds = 810` trials
-/// plus 6 single-factor ablations, task-clustered paired bootstrap CIs, analytical fleet model,
-/// and deterministic `benchmark-results.json` + `BENCHMARK-REPORT.md` output.
+/// Paired A-E Measured Retrieval + Prepared-Plan Live CLI Landing Arm (B3) Benchmark Runner (`run-bench`).
+/// Executes 45 unique live `(arm, task)` retrievals (`5 live arms A-E x 9 tasks`) repeated
+/// `n_repeats` times (default 5 => 225 live timed retrieval observations, 45 per arm),
+/// computes task-clustered paired bootstrap 95% CIs on measured retrieval deltas,
+/// runs the Prepared-Plan Live CLI Landing Arm (B3) over all 9 canonical LedgerFlow tasks + 1 stale-read
+/// negative control, and writes `benchmark-results.json` + `BENCHMARK-REPORT.md`.
 
 ///|
 pub fn run_benchmark_cli(
@@ -11,7 +13,7 @@ pub fn run_benchmark_cli(
   scratch_parent : String,
   out_json_path : String,
   out_md_path : String,
-  n_seeds : Int,
+  n_repeats : Int,
   n_boot : Int,
   master_seed : Int,
   keep_scratch : Bool,
@@ -34,13 +36,15 @@ pub fn run_benchmark_cli(
   let rc = run_benchmark_inner(
     abs_app,
     abs_ws,
+    scratch_parent,
     run_dir,
     run_id,
     out_json_path,
     out_md_path,
-    n_seeds,
+    n_repeats,
     n_boot,
     master_seed,
+    keep_scratch,
   )
   if !keep_scratch && host_is_dir(run_dir) {
     let _ = host_rm_rf(run_dir)
@@ -52,13 +56,15 @@ pub fn run_benchmark_cli(
 fn run_benchmark_inner(
   app_dir : String,
   workspace_dir : String,
+  scratch_parent : String,
   run_dir : String,
   run_id : String,
   out_json_path : String,
   out_md_path : String,
-  n_seeds : Int,
+  n_repeats : Int,
   n_boot : Int,
   master_seed : Int,
+  keep_scratch : Bool,
 ) -> Int {
   let base = match measure_baseline(app_dir, workspace_dir, run_dir, run_id) {
     Ok(b) => b
@@ -68,32 +74,23 @@ fn run_benchmark_inner(
     }
   }
 
-  let seeds : Array[Int] = []
-  for i = 0; i < n_seeds; i = i + 1 {
-    seeds.push(master_seed + i * 97)
-  }
   let live_arms = @bench.live_measured_arms()
   let tasks = @bench.benchmark_tasks()
-  let wls = @bench.workloads()
-
-  // Verify formal proof kernel agreement for canonical 6x9x3x5 = 810 trials
-  let expected_trials = @proofs.trial_count(live_arms.length(), tasks.length(), wls.length(), n_seeds)
+  let expected_trials = @proofs.trial_count(live_arms.length(), tasks.length(), n_repeats)
 
   let arm_obs : Map[String, Array[@bench.TaskObservation]] = Map([])
   for arm in live_arms {
     arm_obs[arm] = []
   }
 
-  // Independent live measurement for every (workload, task, seed, arm) — zero cross-seed memoization!
-  for wl in wls {
-    for task in tasks {
-      for seed in seeds {
-        for arm in live_arms {
-          let obs = run_single_observation(arm, wl, task, seed, base)
-          match arm_obs.get(arm) {
-            Some(arr) => arr.push(obs)
-            None => ()
-          }
+  // Independent live measurement for every (task, repeat, arm) across Arms A-E
+  for task in tasks {
+    for rep_idx = 1; rep_idx <= n_repeats; rep_idx = rep_idx + 1 {
+      for arm in live_arms {
+        let obs = run_single_observation(arm, task, rep_idx, base)
+        match arm_obs.get(arm) {
+          Some(arr) => arr.push(obs)
+          None => ()
         }
       }
     }
@@ -108,36 +105,15 @@ fn run_benchmark_inner(
     arm_summaries.push((arm, @bench.summarize_arm(arm, obs_list, n_boot=n_boot, seed=master_seed)))
   }
 
-  let workload_breakdowns : Array[(String, Array[(String, @bench.ArmSummary)])] = []
-  let wl_boot = if n_boot < 1000 { n_boot } else { 1000 }
-  for wl in wls {
-    let wl_arms : Array[(String, @bench.ArmSummary)] = []
-    for arm in live_arms {
-      let filtered : Array[@bench.TaskObservation] = []
-      match arm_obs.get(arm) {
-        Some(all_o) =>
-          for o in all_o {
-            if o.workload == wl {
-              filtered.push(o)
-            }
-          }
-        None => ()
-      }
-      wl_arms.push((arm, @bench.summarize_arm(arm, filtered, n_boot=wl_boot, seed=master_seed)))
-    }
-    workload_breakdowns.push((wl, wl_arms))
-  }
-
   let contrast_specs : Array[(String, String, String)] = [
     ("moon_ide_vs_ripgrep", "B", "A"),
-    ("sqlite_fact_store_vs_moon_ide", "C", "B"),
-    ("context_packs_vs_raw_fact_store", "D", "C"),
-    ("graphify_knowledge_vs_context_packs", "E", "D"),
-    ("full_stack_vs_context_packs", "G", "D"),
-    ("full_stack_vs_ripgrep", "G", "A"),
+    ("sqlite_graph_adapter_vs_moon_ide", "C", "B"),
+    ("context_packs_vs_sqlite_graph_adapter", "D", "C"),
+    ("knowledge_layer_vs_context_packs", "E", "D"),
+    ("context_packs_vs_ripgrep", "D", "A"),
+    ("knowledge_layer_vs_ripgrep", "E", "A"),
   ]
   let measured_contrasts : Array[@bench.MeasuredRetrievalContrast] = []
-  let sensitivity_decisions : Array[@bench.LayerDecision] = []
   for cs in contrast_specs {
     let ow = match arm_obs.get(cs.1) { Some(a) => a; None => [] }
     let owo = match arm_obs.get(cs.2) { Some(a) => a; None => [] }
@@ -148,61 +124,7 @@ fn run_benchmark_inner(
       }
     }
     measured_contrasts.push(mc)
-    let dec = @bench.evaluate_sec20_decision_rule(cs.0, cs.1, cs.2, ow, owo, n_boot=n_boot, seed=master_seed) catch {
-      _ => {
-        println("ERROR: decision rule failed for " + cs.0)
-        return 1
-      }
-    }
-    sensitivity_decisions.push(dec)
   }
-  // Arm F honestly labeled NOT_MEASURED_OFFLINE
-  sensitivity_decisions.push(
-    @bench.offline_arm_f_decision(base.neo4j_reason, base.ogs_cypher_export_ms, base.ogs_cypher_bytes),
-  )
-
-  // Single-factor ablations
-  let ablation_results : Array[@bench.AblationReportEntry] = []
-  for ab in @bench.ablations() {
-    let abl_obs : Array[@bench.TaskObservation] = []
-    for wl in wls {
-      for task in tasks {
-        for seed in seeds {
-          abl_obs.push(run_single_observation(ab.reference_arm, wl, task, seed, base, ablation=Some(ab.name)))
-        }
-      }
-    }
-    let abl_summary = @bench.summarize_arm(ab.reference_arm + ":" + ab.name, abl_obs, n_boot=n_boot, seed=master_seed)
-    let ref_obs = match arm_obs.get(ab.reference_arm) { Some(a) => a; None => [] }
-    let abl_dec = @bench.evaluate_sec20_decision_rule(
-      "ablation:" + ab.name,
-      ab.reference_arm,
-      ab.reference_arm + "-" + ab.name,
-      ref_obs,
-      abl_obs,
-      n_boot=n_boot,
-      seed=master_seed,
-    ) catch {
-      _ => {
-        println("ERROR: ablation decision failed for " + ab.name)
-        return 1
-      }
-    }
-    ablation_results.push({
-      ablation: ab.name,
-      reference_arm: ab.reference_arm,
-      description: ab.description,
-      ablated_summary: abl_summary,
-      sensitivity_decision: abl_dec,
-    })
-  }
-
-  let fleet_model = @bench.simulate_fleet_sensitivity_model(
-    base.full_check_ms,
-    base.full_test_ms,
-    base.per_package_test_ms,
-    seed=master_seed,
-  )
 
   let raw_trials : Array[@bench.TaskObservation] = []
   for arm in live_arms {
@@ -219,22 +141,32 @@ fn run_benchmark_inner(
     return 1
   }
 
+  // Live End-to-End Landing Arm (B3) via compiled native `agentic` CLI
+  let live_landing = match run_live_landing_suite(app_dir, workspace_dir, scratch_parent, keep_scratch) {
+    Ok(ll) => ll
+    Err(e) => {
+      println("ERROR: B3 live-landing arm failed: " + e)
+      return 1
+    }
+  }
+
+  // Arms C, D, E all query the SQLite Graph Adapter via live WITH RECURSIVE CTE
+  let cte_live_count = (match arm_obs.get("C") { Some(a) => a.length(); None => 0 }) +
+    (match arm_obs.get("D") { Some(a) => a.length(); None => 0 }) +
+    (match arm_obs.get("E") { Some(a) => a.length(); None => 0 })
+
   let full_report : @bench.BenchmarkFullReport = {
     repo_content_digest: base.repo_digest,
     toolchain_digest: base.toolchain_digest,
     tool_versions: base.tool_versions,
     master_seed,
-    n_seeds,
+    n_repeats,
     n_tasks: tasks.length(),
-    n_workloads: wls.length(),
     n_boot,
-    baseline: base.to_report(),
+    baseline: base.to_report(graph_adapter_live_queries=cte_live_count),
     arm_summaries,
-    workload_breakdowns,
     measured_contrasts,
-    sensitivity_decisions,
-    ablations: ablation_results,
-    fleet_model,
+    live_landing,
     raw_trials,
   }
 
@@ -255,35 +187,41 @@ fn run_benchmark_inner(
   )
   for pair in arm_summaries {
     let s = pair.1
-    let cpa = match s.cost_per_accepted_cents {
-      Some(v) => @bench.format_fixed(v, 2) + "c"
-      None => "null"
-    }
     println(
       "  Arm " + pair.0 + ": [LIVE] bytes=" + @bench.format_fixed(s.mean_retrieval_payload_bytes, 1) +
       " ret_ms=" + @bench.format_fixed(s.mean_retrieval_wall_ms, 3) +
       " P=" + @bench.format_fixed(s.retrieval_precision, 3) +
       " R=" + @bench.format_fixed(s.retrieval_recall, 3) +
-      " | [EST] tok=" + @bench.format_fixed(s.mean_retrieval_estimated_tokens, 1) +
-      " | [MODEL] cost/acc=" + cpa,
+      " missed=" + @bench.format_fixed(s.mean_missed_dependencies, 2) +
+      " | [EST] tok=" + @bench.format_fixed(s.mean_retrieval_estimated_tokens, 1),
     )
   }
   println(
-    "  Arm F: NOT_MEASURED_OFFLINE (probe=" + base.neo4j_status +
-    ", live_queries=0, live Cypher export=" + @bench.format_fixed(base.ogs_cypher_export_ms, 2) +
-    "ms, " + base.ogs_cypher_bytes.to_string() + "B)",
+    "  Prepared-Plan Live CLI Landing Arm (B3): landed=" +
+    live_landing.landed_tasks.to_string() +
+    "/" +
+    live_landing.attempted_tasks.to_string() +
+    " (" +
+    @bench.format_fixed(live_landing.land_rate * 100.0, 1) +
+    "%), negative_control_rejected=" +
+    (if live_landing.negative_control_rejected { "true" } else { "false" }) +
+    " (propose_ok=" +
+    (if live_landing.negative_control.propose_ok { "true" } else { "false" }) +
+    ", conflict_reason=" +
+    live_landing.negative_control.conflict_reason +
+    ", head_unchanged=" +
+    (if live_landing.negative_control.head_unchanged { "true" } else { "false" }) +
+    "), mean_ctx=" +
+    @bench.format_fixed(live_landing.mean_context_bytes, 1) +
+    "B (~" +
+    @bench.format_fixed(live_landing.mean_estimated_tokens, 1) +
+    " tok), mean_wall=" +
+    @bench.format_fixed(live_landing.mean_total_wall_ms, 1) +
+    "ms",
   )
-  println("Sensitivity Model Contrasts (task-clustered 95% CI):")
-  for d in sensitivity_decisions {
-    if d.provenance == "NOT_MEASURED_OFFLINE" {
-      println("  " + d.layer_name + ": NOT_MEASURED_OFFLINE")
-    } else {
-      println(
-        "  " + d.layer_name + " (" + d.arm_with + " vs " + d.arm_without + "): " + d.decision +
-        " | delta=" + @bench.json_opt_double(d.delta_cents) + "c CI95_cl=[" +
-        @bench.json_opt_double(d.ci_low_cents) + ", " + @bench.json_opt_double(d.ci_high_cents) + "]",
-      )
-    }
+  if live_landing.landed_tasks == live_landing.attempted_tasks && live_landing.negative_control_rejected {
+    0
+  } else {
+    1
   }
-  0
 }

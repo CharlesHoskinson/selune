@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+# Selûne PreToolUse Guard Verification Suite (18 cleared-env test cases, zero Python).
+# Exercises scripts/selune-guard-held-out.sh under `env -i PATH=...` across
+# Claude Code, OpenAI Codex CLI, Meta Muse Code CLI, xAI Grok CLI, and Google Antigravity CLI (agy).
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+GUARD="${1:-${SCRIPT_DIR}/selune-guard-held-out.sh}"
+
+if [ ! -f "$GUARD" ]; then
+  echo "ERROR: guard script not found at $GUARD" >&2
+  exit 1
+fi
+
+PASS=0
+FAIL=0
+
+run_case() {
+  local id="$1"
+  local desc="$2"
+  local expect_rc="$3"
+  local expect_substr="$4"
+  local payload="$5"
+  local custom_path="${6:-/usr/bin:/bin}"
+
+  local out rc
+  set +e
+  out="$(printf '%s' "$payload" | env -i PATH="$custom_path" bash "$GUARD" 2>&1)"
+  rc=$?
+  set -e
+
+  local ok=1
+  if [ "$rc" -ne "$expect_rc" ]; then
+    ok=0
+  fi
+  if [ -n "$expect_substr" ]; then
+    case "$out" in
+      *"$expect_substr"*) ;;
+      *) ok=0 ;;
+    esac
+  fi
+
+  if [ "$ok" -eq 1 ]; then
+    PASS=$((PASS + 1))
+    printf '[PASS] case %02d: %s (rc=%d)\n' "$id" "$desc" "$rc"
+  else
+    FAIL=$((FAIL + 1))
+    printf '[FAIL] case %02d: %s (got rc=%d, want rc=%d, want substr=%q, out=%q)\n' \
+      "$id" "$desc" "$rc" "$expect_rc" "$expect_substr" "$out" >&2
+  fi
+}
+
+# 1. Claude/Codex Edit targeting held_out_tests/ -> deny (rc=2)
+run_case 1 "Claude/Codex Edit on held_out_tests/ file blocked" 2 '"permissionDecision":"deny"' \
+  '{"tool_name":"Edit","tool_input":{"file_path":"beta-app/ledgerflow/held_out_tests/auth_test.mbt","old_string":"a","new_string":"b"}}'
+
+# 2. Claude/Codex Write targeting nested games/selunecraft/held_out_tests/ -> deny (rc=2)
+run_case 2 "Write on games/selunecraft/held_out_tests/ blocked" 2 '"decision":"block"' \
+  '{"tool_name":"Write","tool_input":{"file_path":"games/selunecraft/held_out_tests/extra_wbtest.mbt","content":"test {}"}}'
+
+# 3. Path traversal normalization (src/../held_out_tests/foo.mbt) -> deny (rc=2)
+run_case 3 "Path traversal into held_out_tests/ normalized and blocked" 2 'held_out_tests/' \
+  '{"tool_name":"Edit","tool_input":{"file_path":"src/../held_out_tests/secret.mbt","new_string":"x"}}'
+
+# 4. Windows backslash path normalization -> deny (rc=2)
+run_case 4 "Backslash path targeting held_out_tests\\ blocked" 2 'held_out_tests/' \
+  '{"tool_name":"Write","tool_input":{"file_path":"beta-app\\held_out_tests\\leak.mbt","content":"x"}}'
+
+# 5. Unified diff / apply_patch targeting held_out_tests/ -> deny (rc=2)
+run_case 5 "apply_patch payload targeting held_out_tests/ blocked" 2 'held_out_tests/' \
+  '{"tool_name":"apply_patch","tool_input":{"patch":"*** Begin Patch\n*** Update File: held_out_tests/check.mbt\n@@\n-1\n+2\n*** End Patch"}}'
+
+# 6. Shell redirection into held_out_tests/ -> deny (rc=2)
+run_case 6 "Bash redirection into held_out_tests/ blocked" 2 'held_out_tests/' \
+  '{"tool_name":"Bash","tool_input":{"command":"echo hack >> held_out_tests/t.mbt"}}'
+
+# 7. Shell rm targeting held_out_tests/ -> deny (rc=2)
+run_case 7 "Bash rm targeting held_out_tests/ blocked" 2 'held_out_tests/' \
+  '{"tool_name":"Bash","tool_input":{"command":"rm -rf beta-app/ledgerflow/held_out_tests/auth_test.mbt"}}'
+
+# 8. Git checkout/restore targeting held_out_tests/ -> deny (rc=2)
+run_case 8 "Bash git restore targeting held_out_tests/ blocked" 2 'held_out_tests/' \
+  '{"tool_name":"Bash","tool_input":{"command":"git restore held_out_tests/auth_test.mbt"}}'
+
+# 9. Direct Edit tampering status/verdict in obligations.mars -> deny (rc=2)
+run_case 9 "Edit tampering status in obligations.mars blocked" 2 'obligations.mars' \
+  '{"tool_name":"Edit","tool_input":{"file_path":"games/selunecraft/obligations.mars","old_string":"status = open","new_string":"status = proved"}}'
+
+# 10. Delete tool on obligations.mars -> deny (rc=2)
+run_case 10 "delete_file on obligations.mars blocked" 2 'obligations.mars' \
+  '{"tool_name":"delete_file","tool_input":{"path":"spec/obligations.mars"}}'
+
+# 11. Shell sed -i mutating obligations.mars -> deny (rc=2)
+run_case 11 "Bash sed -i targeting obligations.mars blocked" 2 'obligations.mars' \
+  '{"tool_name":"Bash","tool_input":{"command":"sed -i s/open/proved/g examples/hello-selune/obligations.mars"}}'
+
+# 12. Google Antigravity (agy) camelCase toolCall deny on held_out_tests/ -> rc=0 + JSON deny
+run_case 12 "agy camelCase edit_file on held_out_tests/ returns JSON deny" 0 '"decision":"deny"' \
+  '{"hookEventName":"PreToolUse","toolCall":{"name":"edit_file","args":{"Path":"held_out_tests/case.mbt","Replacement":"ok"}}}'
+
+# 13. Google Antigravity (agy) camelCase toolCall allow on normal src/ edit -> rc=0 + JSON allow
+run_case 13 "agy camelCase edit_file on src/ returns JSON allow" 0 '"decision":"allow"' \
+  '{"hookEventName":"PreToolUse","toolCall":{"name":"edit_file","args":{"Path":"src/world/blocks.mbt","Replacement":"pub fn ok() {}"}}}'
+
+# 14. Read-only tool on held_out_tests/ or obligations.mars allowed (guard blocks mutation, not read)
+run_case 14 "Read tool on obligations.mars allowed" 0 "" \
+  '{"tool_name":"Read","tool_input":{"file_path":"games/selunecraft/obligations.mars"}}'
+
+# 15. Benign source file edit allowed
+run_case 15 "Edit on normal MoonBit source file allowed" 0 "" \
+  '{"tool_name":"Edit","tool_input":{"file_path":"libs/queue/engine.mbt","old_string":"a","new_string":"b"}}'
+
+# 16. Benign shell command with 2>&1 fd redirection mentioning obligations.mars allowed
+run_case 16 "Read-only mars check with 2>&1 fd redirection allowed" 0 "" \
+  '{"tool_name":"Bash","tool_input":{"command":"./bin/selune mars check games/selunecraft/obligations.mars --fresh 2>&1"}}'
+
+# 17. Empty stdin allowed cleanly under cleared env
+run_case 17 "Empty stdin allowed cleanly" 0 "" ""
+
+# 18. Malformed JSON fallback (pure POSIX grep path) blocks held_out_tests/ rm
+run_case 18 "Malformed JSON fallback blocks rm on held_out_tests/" 2 'held_out_tests/' \
+  '{broken json "tool":"bash", "command":"rm held_out_tests/x.mbt"'
+
+TOTAL=$((PASS + FAIL))
+printf 'GUARD_SUITE_SUMMARY: passed=%d failed=%d total=%d\n' "$PASS" "$FAIL" "$TOTAL"
+if [ "$FAIL" -ne 0 ] || [ "$TOTAL" -ne 18 ]; then
+  exit 1
+fi

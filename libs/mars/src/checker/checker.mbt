@@ -729,6 +729,81 @@ fn lookup_markdown_file(
 }
 
 ///|
+fn lookup_code_pin_file(
+  ctx : CheckContext,
+  prefix : String,
+  path : String,
+) -> CodePinFile? {
+  if prefix != "" {
+    let key = prefix + path
+    for cf in ctx.code_pin_files {
+      if cf.path == key {
+        return Some(cf)
+      }
+    }
+  }
+  for cf in ctx.code_pin_files {
+    if cf.path == path {
+      return Some(cf)
+    }
+  }
+  None
+}
+
+///|
+fn is_sym_ident_char(c : Int) -> Bool {
+  (c >= 65 && c <= 90) ||
+  (c >= 97 && c <= 122) ||
+  (c >= 48 && c <= 57) ||
+  c == 95
+}
+
+///|
+/// Identifier-boundary symbol search for `code_pin` / `x-code-pin.symbol` enforcement.
+pub fn source_contains_symbol(content : String, symbol : String) -> Bool {
+  let clen = content.length()
+  let slen = symbol.length()
+  if slen == 0 || slen > clen {
+    return false
+  }
+  for i = 0; i <= clen - slen; i = i + 1 {
+    let mut matched = true
+    for j = 0; j < slen; j = j + 1 {
+      if content.code_unit_at(i + j) != symbol.code_unit_at(j) {
+        matched = false
+        break
+      }
+    }
+    if matched {
+      let left_ok = i == 0 || !is_sym_ident_char(content.code_unit_at(i - 1).to_int())
+      let right_ok = i + slen == clen ||
+        !is_sym_ident_char(content.code_unit_at(i + slen).to_int())
+      if left_ok && right_ok {
+        return true
+      }
+    }
+  }
+  false
+}
+
+///|
+fn is_valid_evidence_vocab(s : String) -> Bool {
+  match s {
+    "proved"
+    | "passed"
+    | "failed"
+    | "disproved"
+    | "counterexample"
+    | "timeout"
+    | "unknown"
+    | "unsupported"
+    | "cancelled"
+    | "tool-error" => true
+    _ => false
+  }
+}
+
+///|
 fn is_md_id_char(c : Int) -> Bool {
   (c >= 65 && c <= 90) ||
   (c >= 97 && c <= 122) ||
@@ -864,7 +939,7 @@ fn extract_field_artifacts(key : String, args : Array[String]) -> Array[(String,
         out.push((strip_delims(toks[0]), strip_delims(toks[1])))
         return out
       }
-    "receipt" =>
+    "receipt" | "code_pin" =>
       if toks.length() >= 2 && toks[1] != "sha256" {
         out.push((strip_delims(toks[0]), strip_delims(toks[1])))
         return out
@@ -1415,6 +1490,14 @@ pub fn check_document(
     let mut has_q_version = false
     let mut has_q_checks = false
     let notes : Array[(String, @syntax.Span)] = []
+    let code_pins : Array[(String, String, String, @syntax.Span)] = []
+    let mut x_cp_file = ""
+    let mut x_cp_sha = ""
+    let mut x_cp_sym = ""
+    let mut x_cp_span = blk.span
+    let mut x_mp_status = ""
+    let mut x_mp_target = ""
+    let mut x_mp_span = blk.span
 
     for f in blk.fields {
       // 1. Duplicate singleton key check
@@ -2099,6 +2182,52 @@ pub fn check_document(
         "main" => has_q_main = true
         "version" => has_q_version = true
         "checks" => has_q_checks = true
+        "code_pin" =>
+          if args.length() >= 4 && args[2] == "symbol" {
+            code_pins.push(
+              (
+                strip_delims(args[0]),
+                strip_delims(args[1]),
+                strip_delims(args[3]),
+                f.span,
+              ),
+            )
+          } else {
+            diags.push(
+              err_diag(
+                "MARS-E055",
+                "malformed code_pin field in '" + qid + "'",
+                f.span,
+                qid,
+                "use `code_pin \"<path>\" sha256 \"<64-hex>\" symbol \"<sym>\"`",
+              ),
+            )
+          }
+        "x-code-pin.file" =>
+          if !args.is_empty() {
+            x_cp_file = strip_delims(args[0])
+            x_cp_span = f.span
+          }
+        "x-code-pin.sha256" =>
+          if !args.is_empty() {
+            x_cp_sha = strip_delims(args[0])
+            x_cp_span = f.span
+          }
+        "x-code-pin.symbol" =>
+          if !args.is_empty() {
+            x_cp_sym = strip_delims(args[0])
+            x_cp_span = f.span
+          }
+        "x-moonprove.status" =>
+          if !args.is_empty() {
+            x_mp_status = strip_delims(args[0])
+            x_mp_span = f.span
+          }
+        "x-moonprove.target" =>
+          if !args.is_empty() {
+            x_mp_target = strip_delims(args[0])
+            x_mp_span = f.span
+          }
         _ => ()
       }
     }
@@ -2734,6 +2863,129 @@ pub fn check_document(
       }
       if decl_scope == "" {
         decl_scope = "implementation"
+      }
+      // Code-pin enforcement (`code_pin` and `x-code-pin.{file,sha256,symbol}`) for Level 3 rows
+      if x_cp_file != "" || x_cp_sha != "" || x_cp_sym != "" {
+        if x_cp_file == "" || x_cp_sha == "" || x_cp_sym == "" {
+          diags.push(
+            err_diag(
+              "MARS-E055",
+              "incomplete x-code-pin metadata on '" +
+              qid +
+              "': require x-code-pin.file, x-code-pin.sha256, and x-code-pin.symbol together",
+              x_cp_span,
+              qid,
+              "provide all three x-code-pin.{file,sha256,symbol} fields or use `code_pin \"<path>\" sha256 \"<64-hex>\" symbol \"<sym>\"`",
+            ),
+          )
+        } else {
+          let _ = verify_artifact_freshness_prefixed(
+            ctx, pref, x_cp_file, x_cp_sha, x_cp_span, qid, diags,
+          )
+          code_pins.push((x_cp_file, x_cp_sha, x_cp_sym, x_cp_span))
+        }
+      }
+      for cp in code_pins {
+        let cp_path = cp.0
+        let cp_sym = cp.2
+        let cp_span = cp.3
+        if decl_scope != "implementation" {
+          diags.push(
+            err_diag(
+              "MARS-E055",
+              "code_pin on '" +
+              qid +
+              "' is only allowed on `scope implementation` rows (found `scope " +
+              decl_scope +
+              "`)",
+              cp_span,
+              qid,
+              "move code_pin to a `scope implementation` Level 3 row",
+            ),
+          )
+        } else if cp_path == "" || cp_sym == "" {
+          diags.push(
+            err_diag(
+              "MARS-E055",
+              "code_pin on '" + qid + "' requires non-empty file path and symbol",
+              cp_span,
+              qid,
+              "specify both a source path and symbol name",
+            ),
+          )
+        } else {
+          match lookup_code_pin_file(ctx, pref, cp_path) {
+            Some(cf) =>
+              if cf.exists {
+                if !source_contains_symbol(cf.content, cp_sym) {
+                  diags.push(
+                    err_diag(
+                      "MARS-E056",
+                      "code_pin symbol '" +
+                      cp_sym +
+                      "' not found in pinned file '" +
+                      cp_path +
+                      "'",
+                      cp_span,
+                      qid,
+                      "update the pinned symbol or source file so the named implementation symbol exists",
+                    ),
+                  )
+                }
+              }
+            None =>
+              if ctx.check_fresh {
+                // Only emit missing symbol content error if file digest itself wasn't already missing
+                match lookup_file_digest_prefixed(ctx, pref, cp_path) {
+                  Some(fd) if fd.exists =>
+                    diags.push(
+                      err_diag(
+                        "MARS-E056",
+                        "fresh check could not read code_pin file '" +
+                        cp_path +
+                        "' to verify symbol '" +
+                        cp_sym +
+                        "'",
+                        cp_span,
+                        qid,
+                        "supply the pinned file contents in CheckContext.code_pin_files",
+                      ),
+                    )
+                  _ => ()
+                }
+              }
+          }
+        }
+      }
+      // Structural validation for `x-moonprove.{status,target}` metadata
+      if x_mp_status != "" || x_mp_target != "" {
+        if x_mp_status == "" || x_mp_target == "" {
+          diags.push(
+            err_diag(
+              "MARS-E057",
+              "incomplete x-moonprove metadata on '" +
+              qid +
+              "': require both x-moonprove.status and x-moonprove.target",
+              x_mp_span,
+              qid,
+              "declare both `x-moonprove.status` and `x-moonprove.target`",
+            ),
+          )
+        } else if !is_valid_evidence_vocab(x_mp_status) {
+          diags.push(
+            err_diag(
+              "MARS-E057",
+              "invalid x-moonprove.status '" +
+              x_mp_status +
+              "' on '" +
+              qid +
+              "'",
+              x_mp_span,
+              qid,
+              "use one of the 10 evidence vocabulary values (proved, passed, failed, disproved, counterexample, timeout, unknown, unsupported, cancelled, tool-error)",
+            ),
+          )
+        }
       }
     } else if blk.kind == "statement" {
       if decl_status == "" || !has_lean_field {

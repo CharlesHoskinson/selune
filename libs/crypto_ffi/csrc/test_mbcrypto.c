@@ -473,6 +473,67 @@ static void test_cancellation_race(void) {
     pthread_mutex_destroy(&ctx.mu);
 }
 
+static void test_generation_exhaustion_retires_slot(void) {
+    const uint8_t key[] = "generation-exhaustion-test-key";
+    const uint8_t msg[] = "payload";
+    mbcrypto_handle_t h = 0ULL;
+    mbcrypto_status_t st = mbcrypto_hmac_sha256_key_new(key, sizeof(key) - 1U, &h);
+    CHECK(st.code == MBCRYPTO_OK && h != 0ULL, "alloc key for exhaustion test");
+
+    uint32_t retired_slot_id = (uint32_t)(h & 0xFFFFFFFFULL);
+    mbcrypto_handle_t h_max = mbcrypto_test_set_slot_generation(h, UINT32_MAX);
+    CHECK(h_max != 0ULL, "set generation to UINT32_MAX");
+
+    uint8_t tag[32];
+    st = mbcrypto_hmac_sha256(h_max, msg, sizeof(msg) - 1U, tag);
+    CHECK(st.code == MBCRYPTO_OK, "HMAC succeeds while generation == UINT32_MAX is live");
+
+    st = mbcrypto_key_free(h_max);
+    CHECK(st.code == MBCRYPTO_OK, "free at UINT32_MAX succeeds");
+    CHECK(mbcrypto_test_slot_is_zeroed(h_max) == 1, "retired slot key_block zeroed");
+    CHECK(mbcrypto_test_slot_is_exhausted(h_max) == 1, "slot permanently retired at UINT32_MAX");
+    CHECK(mbcrypto_active_slots_count() == 0U, "retired slot not counted as active");
+
+    /* Stale handle at UINT32_MAX and older generation 1 are BOTH rejected */
+    st = mbcrypto_hmac_sha256(h_max, msg, sizeof(msg) - 1U, tag);
+    CHECK(st.code == MBCRYPTO_ERR_STALE_HANDLE && st.detail == MBCRYPTO_DETAIL_SLOT_EXHAUSTED,
+          "HMAC on exhausted slot rejected with STALE_HANDLE/SLOT_EXHAUSTED");
+    st = mbcrypto_key_free(h_max);
+    CHECK(st.code == MBCRYPTO_ERR_STALE_HANDLE && st.detail == MBCRYPTO_DETAIL_SLOT_EXHAUSTED,
+          "double-free on exhausted slot rejected with STALE_HANDLE/SLOT_EXHAUSTED");
+
+    mbcrypto_handle_t h_gen1 = (((uint64_t)1U) << 32) | (uint64_t)retired_slot_id;
+    st = mbcrypto_hmac_sha256(h_gen1, msg, sizeof(msg) - 1U, tag);
+    CHECK(st.code == MBCRYPTO_ERR_STALE_HANDLE && st.detail == MBCRYPTO_DETAIL_SLOT_EXHAUSTED,
+          "wrapped gen=1 handle on exhausted slot rejected");
+
+    /* Allocate all remaining (MBCRYPTO_MAX_SLOTS - 1) slots; retired slot is NEVER reused */
+    mbcrypto_handle_t handles[MBCRYPTO_MAX_SLOTS];
+    uint32_t allocated = 0U;
+    int reused_retired = 0;
+    for (uint32_t i = 0U; i < MBCRYPTO_MAX_SLOTS; ++i) {
+        mbcrypto_handle_t cur = 0ULL;
+        st = mbcrypto_hmac_sha256_key_new(key, sizeof(key) - 1U, &cur);
+        if (st.code == MBCRYPTO_OK) {
+            if ((uint32_t)(cur & 0xFFFFFFFFULL) == retired_slot_id) {
+                reused_retired = 1;
+            }
+            handles[allocated++] = cur;
+        } else {
+            CHECK(st.code == MBCRYPTO_ERR_CAPACITY, "final allocation hits CAPACITY");
+            break;
+        }
+    }
+    CHECK(reused_retired == 0, "permanently retired slot is NEVER reallocated");
+    CHECK(allocated == MBCRYPTO_MAX_SLOTS - 1U, "exactly MAX_SLOTS - 1 slots remain allocatable");
+
+    for (uint32_t i = 0U; i < allocated; ++i) {
+        st = mbcrypto_key_free(handles[i]);
+        CHECK(st.code == MBCRYPTO_OK, "free allocated handle after exhaustion test");
+    }
+    CHECK(mbcrypto_active_slots_count() == 0U, "zero active slots after cleanup");
+}
+
 int main(void) {
     test_rfc4231();
     test_wycheproof_edges();
@@ -481,6 +542,7 @@ int main(void) {
     test_panic_containment();
     test_concurrent_handle_use();
     test_cancellation_race();
+    test_generation_exhaustion_retires_slot();
 
     printf("mbcrypto C test suite: %d passed, %d failed\n", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;

@@ -167,6 +167,11 @@ pub(all) struct TraceService {
 ///|
 /// Explicit dependency-injected service record passed to the validation and queue engine.
 /// Matches Architecture Sec 14 and CONTRACTS.md Sec 3 verbatim (NO Effect-TS monad port).
+///
+/// Fault injection is NOT built into `ValidationServices` fields: deterministic fault
+/// injectors (such as `libs/sim`'s `SimEnv::new`) build a `ValidationServices` record
+/// whose closures inject seeded compiler, test, proof, store, or process faults, while
+/// `ValidationServices::deterministic_mock` supplies a fault-free in-memory baseline.
 pub(all) struct ValidationServices {
   store : ProjectStore
   compiler : CompilerService

@@ -617,13 +617,12 @@ fn run_scoped_mutation_test(
   } else {
     0.0
   }
-  let gate_status = if tool_errors > 0 {
-    "tool-error"
-  } else if denom > 0 && survived == 0 {
-    "passed"
-  } else {
-    "weak-tests"
-  }
+  let (gate_ok, gate_status) = @policy.classify_mutation_gate(
+    killed,
+    survived,
+    timeouts,
+    tool_errors,
+  )
   let obj : Map[String, Json] = Map([])
   obj["sandboxed"] = Json::boolean(true)
   obj["baseline_passed"] = Json::boolean(true)
@@ -637,7 +636,7 @@ fn run_scoped_mutation_test(
   obj["tool_errors"] = Json::number(tool_errors.to_double())
   obj["kill_rate"] = Json::number(kill_rate)
   obj["results"] = Json::array(results)
-  (tool_errors == 0, Json::object(obj))
+  (gate_ok, Json::object(obj))
 }
 
 ///|

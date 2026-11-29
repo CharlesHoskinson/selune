@@ -120,3 +120,49 @@ test "workspace parser extracts moon.mod name, moon.pkg imports, mbti decls, spa
   assert_eq(calls[0].callee_fn, "now_ms")
   assert_eq(calls[0].line, 1)
 }
+
+///|
+test "Audit P2 #3 (MB2-1): doc comments and line comments emit zero false cross-package call edges" {
+  let doc_only =
+    #|///|
+    #|/// Authenticates `token` via keyed `@auth.verify(signing_key, token, clock)` and enforces quota.
+    #|// Another comment mentioning @auth.verify(a, b, c)
+    #|pub fn RateLimiter::allow_comment_only() -> Int {
+    #|  let s = "@auth.verify(in_string)" // @auth.verify(trailing_comment)
+    #|  let _ = s
+    #|  0
+    #|}
+  assert_eq(@agentic_facts.find_cross_pkg_calls_in_source(doc_only).length(), 0)
+
+  let with_real_call =
+    #|///|
+    #|/// Authenticates `token` via keyed `@auth.verify(signing_key, token, clock)` and enforces quota.
+    #|pub fn RateLimiter::allow(k : String, t : String, c : Int) -> Int {
+    #|  let _ = @auth.verify(k, t, c) // @auth.verify(ignored_trailing)
+    #|  1
+    #|}
+  let real_calls = @agentic_facts.find_cross_pkg_calls_in_source(with_real_call)
+  assert_eq(real_calls.length(), 1)
+  assert_eq(real_calls[0].callee_leaf, "auth")
+  assert_eq(real_calls[0].callee_fn, "verify")
+  assert_eq(real_calls[0].line, 3)
+}
+
+///|
+test "Audit P2 #2: compute_legacy_shard_json_digest matches full-JSON SHA-256 and differs from revision-neutral digest" {
+  let shard_str =
+    #|{"schema":"moonbit-source-facts/1","revision":"rev:1111111111111111111111111111111111111111","toolchain_digest":"tc:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","package":"auth","entities":[{"entity_id":"def:auth/fn/run","entity_type":"LogicalDefinition","revision":"rev:1111111111111111111111111111111111111111","provenance":"compiler_resolved","properties":{"logical_id":"def:auth/fn/run","package":"auth","kind":"fn","name":"run","visibility":"pub"}}],"edges":[]}
+  let shard = @json.parse(shard_str)
+  let new_dig = @agentic_facts.compute_shard_json_digest(shard)
+  let legacy_dig = @agentic_facts.compute_legacy_shard_json_digest(shard)
+  assert_true(@agentic_facts.is_sha256_digest(new_dig))
+  assert_true(@agentic_facts.is_sha256_digest(legacy_dig))
+  assert_true(new_dig != legacy_dig)
+  let expected_legacy = "sha256:" +
+    @agentic_facts.sha256_utf8_hex(
+      @agentic_facts.canonical_json_string(
+        @agentic_facts.canonicalize_shard_json(shard),
+      ),
+    )
+  assert_eq(legacy_dig, expected_legacy)
+}

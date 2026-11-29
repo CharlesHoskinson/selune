@@ -1,7 +1,7 @@
 ///|
-test "MCP 2026-07-28 tool catalog is sorted, stateless, and maps all 20 tools" {
+test "MCP 2026-07-28 tool catalog is sorted, stateless, and maps all 21 tools" {
   let tools = @agentic_mcp.tool_catalog()
-  assert_eq(tools.length(), 20)
+  assert_eq(tools.length(), 21)
   assert_true(@agentic_mcp.is_catalog_sorted())
   assert_eq(@agentic_mcp.MCP_ERR_HEADER_VALIDATION, -32020)
   match @agentic_mcp.find_tool("agentic_validate") {
@@ -16,6 +16,7 @@ test "MCP 2026-07-28 tool catalog is sorted, stateless, and maps all 20 tools" {
     ("agentic_wiki_index", "wiki index"),
     ("agentic_wiki_lint", "wiki lint"),
     ("agentic_wiki_query", "wiki query"),
+    ("agentic_wiki_sim_show", "wiki sim show"),
   ] {
     let (tname, expected_cmd) = pair
     match @agentic_mcp.find_tool(tname) {
@@ -28,6 +29,15 @@ test "MCP 2026-07-28 tool catalog is sorted, stateless, and maps all 20 tools" {
     }
   }
   assert_true(@agentic_mcp.find_tool("nonexistent_tool") is None)
+  assert_true(@agentic_mcp.is_supported_protocol_version("2026-07-28"))
+  assert_true(@agentic_mcp.is_supported_protocol_version("2025-03-26"))
+  assert_eq(@agentic_mcp.is_supported_protocol_version("1999-01-01"), false)
+  assert_eq(@agentic_mcp.parse_role("read_only"), Some(@agentic_mcp.ReadOnly))
+  assert_eq(@agentic_mcp.parse_role("publisher"), Some(@agentic_mcp.Publisher))
+  assert_eq(@agentic_mcp.default_stdio_role(), @agentic_mcp.ReadOnly)
+  assert_eq(@agentic_mcp.parse_role("superadmin"), None)
+  assert_eq(@agentic_mcp.role_to_string(@agentic_mcp.ReadOnly), "read_only")
+  assert_eq(@agentic_mcp.role_to_string(@agentic_mcp.Publisher), "publisher")
 }
 
 ///|
@@ -147,6 +157,16 @@ test "P0-13 per-principal RBAC enforces read_only vs publisher on the same repo"
       "/srv/repos/ledgerflow",
       "tools/call",
       Some("agentic_wiki_query"),
+      false,
+    ),
+    Ok(@agentic_mcp.ReadOnly),
+  )
+  assert_eq(
+    @agentic_mcp.authorize_principal(
+      reader,
+      "/srv/repos/ledgerflow",
+      "tools/call",
+      Some("agentic_wiki_sim_show"),
       false,
     ),
     Ok(@agentic_mcp.ReadOnly),

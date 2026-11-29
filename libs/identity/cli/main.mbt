@@ -207,11 +207,57 @@ fn verify_corpus_file(path : String) -> Unit {
 }
 
 ///|
+fn parse_interface_digest_args(
+  args : Array[String],
+) -> Result[(String, Array[String]), String] {
+  if args.length() < 3 {
+    return Err(
+      "Usage: identity-cli interface-digest <mbti_entry> [--coherence <impl1> ...]",
+    )
+  }
+  let mbti_entry = args[2]
+  if mbti_entry == "--coherence" {
+    return Err("missing <mbti_entry> before --coherence")
+  }
+  let coherence : Array[String] = []
+  let mut in_coherence = false
+  let mut seen_coherence = false
+  let mut i = 3
+  while i < args.length() {
+    let a = args[i]
+    if a == "--coherence" {
+      in_coherence = true
+      seen_coherence = true
+    } else if in_coherence {
+      coherence.push(a)
+    } else {
+      return Err("unexpected argument for interface-digest: " + a)
+    }
+    i += 1
+  }
+  if seen_coherence && coherence.is_empty() {
+    return Err("missing coherence impl after --coherence")
+  }
+  Ok((mbti_entry, coherence))
+}
+
+///|
+fn compute_interface_digest_cli(args : Array[String]) -> Result[String, String] {
+  match parse_interface_digest_args(args) {
+    Err(msg) => Err(msg)
+    Ok((mbti_entry, coherence)) =>
+      Ok(
+        @id.compute_interface_digest(mbti_entry, trait_coherence_set=coherence).to_string(),
+      )
+  }
+}
+
+///|
 fn main {
   let args = @env.args()
   if args.length() < 3 {
     println(
-      "Usage: identity-cli <toolchain-digest|pkg-interface-digest|body-digest|verify-corpus> <path>",
+      "Usage: identity-cli <toolchain-digest|pkg-interface-digest|interface-digest|body-digest|verify-corpus> <arg> [--coherence <impl1> ...]",
     )
     return
   }
@@ -230,6 +276,11 @@ fn main {
       }
       println(@id.compute_package_interface_digest(data).to_string())
     }
+    "interface-digest" =>
+      match compute_interface_digest_cli(args) {
+        Ok(digest) => println(digest)
+        Err(msg) => abort(msg)
+      }
     "body-digest" => {
       let data = @fs.read_file_to_string(target) catch {
         _ => abort("io error reading " + target)

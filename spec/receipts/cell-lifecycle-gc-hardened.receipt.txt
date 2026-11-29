@@ -1,0 +1,10 @@
+TREE 5d689fee42e9443f009ba97c77c369f3808b96ea
+HEAD 975e0a4312be1575bf6b8ba5d9a525ff9a13ddeb
+SUITE cell-lifecycle-gc-hardened-quint-and-veil
+SPEC spec/cell_lifecycle.qnt sha256=cb8eca63e2c8a3809641c71deac4cba54d5a4d44813b7ff456c60f0af1ca636a
+TESTS quint test spec/cell_lifecycle_gc_hardened_test.qnt --main cell_lifecycle_gc_hardened_test -> 4/4 passed (197ms)
+SIMULATION quint run spec/cell_lifecycle.qnt --main=cell_lifecycle_gc_hardened --invariant=invAllGcHardened --max-samples=20000 --max-steps=60 --seed=0x20261129 -> 0 violations (10694ms, 1870 traces/s)
+PROOFS quint verify spec/cell_lifecycle.qnt --backend veil --main cell_lifecycle_gc_hardened --proofs spec/cell_lifecycle_gc_hardened_proofs.lean -> 6/6 proved (11355ms, 0 sorry, standard axioms)
+INVARIANTS invMonotonicFence invStartingCellSafe invRow3NeverDeletesRegistered invSalvageNeverLostAcrossCrash invSealedConfirmedDead invAllGcHardened
+EXIT 0
+STATUS passed

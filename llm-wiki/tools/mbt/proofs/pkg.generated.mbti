@@ -14,9 +14,15 @@ pub fn record_inbound_edge(Int32, Bool, Bool) -> Int32
 
 pub fn required_frontmatter_count(Bool) -> Int32
 
+pub fn sim_can_be_fixed(Bool, Int32) -> Bool
+
 pub fn sim_is_fixed(Bool, Int32) -> Bool
 
 pub fn sim_next_streak(Int32, Bool) -> Int32
+
+pub fn sim_next_streak_windowed(Int32, Bool, Int32, Int32) -> Int32
+
+pub fn sim_window_elapsed(Int32, Int32) -> Bool
 
 // Errors
 

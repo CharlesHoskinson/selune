@@ -74,7 +74,7 @@
     "server_name": "selune",
     "transports": ["stdio", "streamable_http"],
     "command": "node",
-    "args": ["libs/mcp/bin/agentic-mcp.mjs", "--transport", "stdio"],
+    "args": ["libs/mcp/bin/agentic-mcp.mjs", "--transport", "stdio", "--principal-role", "publisher"],
     "config_path": ".agents/plugins/selune/mcp_config.json",
     "mode": "default",
     "protocol_version": "2026-07-28",

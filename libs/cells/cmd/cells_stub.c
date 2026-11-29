@@ -496,6 +496,20 @@ MOONBIT_FFI_EXPORT
 int32_t cells_getpid(void) { return (int32_t)getpid(); }
 
 MOONBIT_FFI_EXPORT
+int32_t cells_gethostname(uint8_t *out_buf, int32_t out_cap) {
+    if (!out_buf || out_cap <= 0) return -1;
+    char name[256];
+    memset(name, 0, sizeof(name));
+    if (gethostname(name, sizeof(name) - 1) != 0) return -1;
+    name[sizeof(name) - 1] = '\0';
+    size_t len = strlen(name);
+    if (len == 0) return -1;
+    if ((int32_t)len > out_cap) len = (size_t)out_cap;
+    memcpy(out_buf, name, len);
+    return (int32_t)len;
+}
+
+MOONBIT_FFI_EXPORT
 int32_t cells_random_hex(int32_t nbytes, uint8_t *out_buf, int32_t out_cap) {
     if (nbytes <= 0 || nbytes * 2 > out_cap || nbytes > 256) return -1;
     uint8_t raw[256];

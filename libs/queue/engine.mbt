@@ -34,6 +34,18 @@ pub struct CommitQueue {
   /// records evidence without hard-blocking merge) unless `strict_proof_gate: true`
   /// is explicitly enabled.
   mut strict_proof_gate : Bool
+  /// Optimistic STM transactional snapshot of queue head & active queue membership.
+  head_state_tx : @rt.TxRef[QueueHeadState]
+  /// Queue-wide shutdown cancellation token; candidate tokens link as children.
+  shutdown_token : @rt.CancelToken
+  /// Per-candidate linked `CancelToken`s tripped by supersede, cancel, or shutdown.
+  candidate_tokens : Map[String, @rt.CancelToken]
+  /// Chronological audit log of every cleanup failure observed by protected brackets.
+  cleanup_failures : Array[@rt.CleanupFailure]
+  /// Diagnostic reports from `eval_spec_batch` preserving primary validation failure FIRST
+  /// and cleanup failures SECOND (Gap M2).
+  last_batch_reports : Map[Int, BatchEvalReport]
+  mut last_batch_report : BatchEvalReport?
 }
 
 ///|
@@ -127,6 +139,129 @@ pub fn CommitQueue::new(
     evidence_ledger: Map([]),
     metrics: QueueMetrics::new(),
     strict_proof_gate,
+    head_state_tx: @rt.TxRef::new({
+      head_rev_seq: 0,
+      head_rev_id: init_rev,
+      queue_ids: [],
+    }),
+    shutdown_token: @rt.CancelToken::new(),
+    candidate_tokens: Map([]),
+    cleanup_failures: [],
+    last_batch_reports: Map([]),
+    last_batch_report: None,
+  }
+}
+
+///|
+/// Return the current monotonic STM version of `CommitQueue`'s shared head/queue state.
+pub fn CommitQueue::head_tx_version(self : CommitQueue) -> UInt64 {
+  self.head_state_tx.version()
+}
+
+///|
+/// Read the latest committed `QueueHeadState` from `CommitQueue`'s transactional ref.
+pub fn CommitQueue::head_tx_snapshot(self : CommitQueue) -> QueueHeadState {
+  self.head_state_tx.unsafe_get()
+}
+
+///|
+/// Return (or create) the linked child `CancelToken` for `cand_id`.
+/// Automatically observes queue-wide `shutdown(...)` as well as candidate-level
+/// `supersede_candidate(...)` and `cancel_candidate(...)`.
+pub fn CommitQueue::candidate_token(
+  self : CommitQueue,
+  cand_id : String,
+) -> @rt.CancelToken {
+  match self.candidate_tokens.get(cand_id) {
+    Some(tok) => tok
+    None => {
+      let tok = self.shutdown_token.child()
+      self.candidate_tokens[cand_id] = tok
+      tok
+    }
+  }
+}
+
+///|
+/// Initiate queue-wide graceful shutdown, cancelling the root `shutdown_token`
+/// (propagating `Shutdown(reason)` to all active candidate tokens while shielding
+/// in-flight cleanup sections).
+pub fn CommitQueue::shutdown(self : CommitQueue, reason : String) -> Unit {
+  self.shutdown_token.cancel(Shutdown(reason))
+  self.services.record_trace("queue", "shutdown", None, "reason=\{reason}")
+}
+
+///|
+/// Mark a candidate's token as `Superseded(superseded_by)` so in-flight or
+/// pending validation/batch checks interrupt cooperatively while shielded
+/// worktree cleanup still executes.
+pub fn CommitQueue::supersede_candidate(
+  self : CommitQueue,
+  cand_id : String,
+  superseded_by : String,
+) -> Unit {
+  let tok = self.candidate_token(cand_id)
+  tok.cancel(Superseded(superseded_by))
+  self.services.record_trace(
+    "queue",
+    "supersede",
+    Some(cand_id),
+    "superseded_by=\{superseded_by}",
+  )
+}
+
+///|
+/// Return a copy of all `CleanupFailure`s recorded by protected brackets in this queue.
+pub fn CommitQueue::recorded_cleanup_failures(
+  self : CommitQueue,
+) -> Array[@rt.CleanupFailure] {
+  self.cleanup_failures.copy()
+}
+
+///|
+/// Return the most recent `BatchEvalReport` (optionally scoped to `prefix_len`),
+/// preserving BOTH primary validation failure (FIRST) and cleanup failures (SECOND).
+pub fn CommitQueue::last_batch_eval_report(
+  self : CommitQueue,
+  prefix_len? : Int? = None,
+) -> BatchEvalReport? {
+  match prefix_len {
+    Some(k) => self.last_batch_reports.get(k)
+    None => self.last_batch_report
+  }
+}
+
+///|
+/// V2-5 / O1: In advisory proof mode (`strict_proof_gate == false`), ONLY
+/// `Proved`, `Unknown`, `Unsupported`, and `Timeout` are non-blocking.
+/// Refutations (`Failed`, `Disproved`, `Counterexample`) and execution faults
+/// (`Cancelled`, `ToolError`) or test-only `Passed` are ALWAYS rejected.
+fn is_advisory_proof_status(status : @rt.EvidenceStatus) -> Bool {
+  match status {
+    Proved | Unknown | Unsupported | Timeout => true
+    Failed
+    | Disproved
+    | Counterexample
+    | Cancelled
+    | ToolError
+    | Passed => false
+  }
+}
+
+///|
+fn CommitQueue::record_cleanup_failures(
+  self : CommitQueue,
+  cand_id : String?,
+  failures : Array[@rt.CleanupFailure],
+) -> Unit {
+  for cf in failures {
+    self.cleanup_failures.push(cf)
+    self.services.record_trace(
+      "cleanup",
+      "failed",
+      cand_id,
+      "resource=\{cf.resource} timed_out=\{cf.timed_out} msg=\{cf.message}",
+    )
   }
 }
 
@@ -328,6 +463,7 @@ pub fn CommitQueue::propose(
   }
   self.snapshot_prev_history_len()
   self.candidates[spec.id] = state
+  self.candidate_tokens[spec.id] = self.shutdown_token.child()
   self.metrics.proposals = self.metrics.proposals + 1
   self.services.record_trace(
     "queue",
@@ -516,132 +652,18 @@ pub fn CommitQueue::validate_candidate(
     )
   }
   let now = (self.services.clock.now_ms)()
-  let token = @rt.CancelToken::new()
-
-  // If external verdicts were supplied, strictly audit EVERY verdict AND verify
-  // complete obligation coverage + proof-vs-test distinction (P0-04 / P1-08 / F06).
-  if !external_verdicts.is_empty() {
-    let accepted_ids : Array[String] = []
-    let accepted_by_ob : Map[String, @rt.EvidenceVerdict] = Map([])
-    let ob_by_id : Map[String, @rt.ObligationSpec] = Map([])
-    for ob in cand.obligations {
-      ob_by_id[ob.id] = ob
+  let token = self.candidate_token(cand_id)
+  if token.is_effectively_cancelled() {
+    let reason = match token.reason() {
+      Some(r) => r
+      None => @rt.CancelReason::UserRequested("validation cancelled")
     }
-    for v in external_verdicts {
-      match
-        verify_evidence_binding(
-          v,
-          cand.id,
-          cand.closure_digest,
-          self.config.toolchain_digest,
-        ) {
-        Ok(_) => {
-          self.evidence_ledger[v.evidence_id] = {
-            verdict: v,
-            created_at_ms: now,
-            referenced_by_rev: None,
-            superseded: false,
-            superseded_by: None,
-          }
-          accepted_ids.push(v.evidence_id)
-          accepted_by_ob[v.obligation_id] = v
-        }
-        Err(err) => {
-          // R15.15 (PDF §15 L1381): ProofContract is advisory by default when produced by
-          // `moon-prove` (records evidence without hard-blocking merge) unless
-          // `strict_proof_gate: true` is explicitly enabled.
-          let advisory_proof = match (err, ob_by_id.get(v.obligation_id)) {
-            (EvidenceNotAcceptable(_, _), Some(ob)) =>
-              !self.strict_proof_gate &&
-              ob.kind == ProofContract &&
-              v.verification_method == "moon-prove"
-            _ => false
-          }
-          if advisory_proof {
-            self.evidence_ledger[v.evidence_id] = {
-              verdict: v,
-              created_at_ms: now,
-              referenced_by_rev: None,
-              superseded: false,
-              superseded_by: None,
-            }
-            accepted_ids.push(v.evidence_id)
-            accepted_by_ob[v.obligation_id] = v
-            self.services.record_trace(
-              "proof_advisory",
-              "recorded",
-              Some(cand_id),
-              "obligation=\{v.obligation_id} status=\{@debug.to_string(v.status)} strict=false",
-            )
-          } else {
-            self.snapshot_prev_history_len()
-            cand.status = Failed
-            cand.evidence_valid = false
-            cand.evidence_closure = ""
-            cand.quint_evidence_closure = 0
-            cand.terminated_at_ms = Some(now)
-            ignore(self.leases.release_all_for(cand_id))
-            self.metrics.failures = self.metrics.failures + 1
-            return Err(err)
-          }
-        }
-      }
-    }
-    // Check completeness & method/status discipline against every required obligation.
-    for ob in cand.obligations {
-      match accepted_by_ob.get(ob.id) {
-        None => {
-          self.snapshot_prev_history_len()
-          cand.status = Failed
-          cand.evidence_valid = false
-          cand.evidence_closure = ""
-          cand.quint_evidence_closure = 0
-          cand.terminated_at_ms = Some(now)
-          ignore(self.leases.release_all_for(cand_id))
-          self.metrics.failures = self.metrics.failures + 1
-          return Err(EvidenceNotAcceptable(ob.id, @rt.EvidenceStatus::Unknown))
-        }
-        Some(v) =>
-          match ob.kind {
-            ProofContract =>
-              if v.verification_method != "moon-prove" ||
-                (self.strict_proof_gate && v.status != Proved) {
-                self.snapshot_prev_history_len()
-                cand.status = Failed
-                cand.evidence_valid = false
-                cand.evidence_closure = ""
-                cand.quint_evidence_closure = 0
-                cand.terminated_at_ms = Some(now)
-                ignore(self.leases.release_all_for(cand_id))
-                self.metrics.failures = self.metrics.failures + 1
-                return Err(EvidenceNotAcceptable(ob.id, v.status))
-              }
-            TypeCheck | WholeProgramCheck =>
-              if v.verification_method != "moon-check" {
-                self.snapshot_prev_history_len()
-                cand.status = Failed
-                cand.evidence_valid = false
-                cand.evidence_closure = ""
-                cand.quint_evidence_closure = 0
-                cand.terminated_at_ms = Some(now)
-                ignore(self.leases.release_all_for(cand_id))
-                self.metrics.failures = self.metrics.failures + 1
-                return Err(EvidenceNotAcceptable(ob.id, v.status))
-              }
-            _ => ()
-          }
-      }
-    }
-    self.snapshot_prev_history_len()
-    cand.status = Validated
-    cand.evidence_valid = true
-    cand.evidence_closure = cand.closure_digest
-    cand.quint_evidence_closure = cand.quint_closure_digest
-    cand.evidence_ids = accepted_ids
-    return Ok(cand)
+    ignore(self.cancel_candidate(cand_id, reason))
+    return Err(CandidateCancelled(cand_id))
   }
 
-  // Run validation inside cancellation-protected bounded worktree bracket!
+  // Run validation (including external verdict auditing on the CLI path — Gap M1)
+  // inside the cancellation-protected bounded `worktree:<cand_id>` bracket!
   let bracket_out : @rt.Outcome[Array[@rt.EvidenceVerdict], QueueError] = @rt.bracket_protected_sync(
     "worktree:\{cand_id}",
     token,
@@ -655,9 +677,113 @@ pub fn CommitQueue::validate_candidate(
     wt =>
       match (self.services.store.remove_worktree)(wt) {
         Ok(_) => Ok(())
-        Err(se) => Err(se.message)
+        Err(se) => Err("leaked worktree=\{wt.id} path=\{wt.path}: \{se.message}")
       },
-    (wt, _tok) => {
+    (wt, tok) => {
+      if tok.is_effectively_cancelled() {
+        let r = match tok.reason() {
+          Some(reason) => reason
+          None => @rt.CancelReason::UserRequested("validation cancelled")
+        }
+        return Interrupted(r)
+      }
+      self.services.record_trace(
+        "bracket",
+        "enter",
+        Some(cand_id),
+        "resource=worktree:\{cand_id} worktree=\{wt.id} path=\{wt.path} external_verdicts=\{external_verdicts.length()}",
+      )
+      // If external verdicts were supplied, strictly audit EVERY verdict AND verify
+      // complete obligation coverage + proof-vs-test distinction (P0-04 / P1-08 / F06 / M1 / V2-5)
+      // INSIDE the `worktree:<cand_id>` bracket so worktree lifecycle & cleanup failures
+      // are uniformly enforced on both direct and CLI paths.
+      if !external_verdicts.is_empty() {
+        let accepted_verdicts : Array[@rt.EvidenceVerdict] = []
+        let accepted_by_ob : Map[String, @rt.EvidenceVerdict] = Map([])
+        let ob_by_id : Map[String, @rt.ObligationSpec] = Map([])
+        for ob in cand.obligations {
+          ob_by_id[ob.id] = ob
+        }
+        for v in external_verdicts {
+          if tok.is_effectively_cancelled() {
+            let r = match tok.reason() {
+              Some(reason) => reason
+              None => @rt.CancelReason::UserRequested("validation cancelled")
+            }
+            return Interrupted(r)
+          }
+          match
+            verify_evidence_binding(
+              v,
+              cand.id,
+              cand.closure_digest,
+              self.config.toolchain_digest,
+            ) {
+            Ok(_) => {
+              accepted_verdicts.push(v)
+              accepted_by_ob[v.obligation_id] = v
+            }
+            Err(err) => {
+              // R15.15 / V2-5: ProofContract is advisory by default ONLY for inconclusive
+              // statuses (`Unknown`, `Unsupported`, `Timeout`) when produced by `moon-prove`
+              // and `strict_proof_gate: false`. Refutations (`Failed`, `Disproved`,
+              // `Counterexample`) and execution faults are ALWAYS rejected.
+              let advisory_proof = match (err, ob_by_id.get(v.obligation_id)) {
+                (EvidenceNotAcceptable(_, st), Some(ob)) =>
+                  !self.strict_proof_gate &&
+                  ob.kind == ProofContract &&
+                  v.verification_method == "moon-prove" &&
+                  is_advisory_proof_status(st)
+                _ => false
+              }
+              if advisory_proof {
+                accepted_verdicts.push(v)
+                accepted_by_ob[v.obligation_id] = v
+                self.services.record_trace(
+                  "proof_advisory",
+                  "recorded",
+                  Some(cand_id),
+                  "obligation=\{v.obligation_id} status=\{@debug.to_string(v.status)} strict=false",
+                )
+              } else {
+                return Failure(err)
+              }
+            }
+          }
+        }
+        // Check completeness & method/status discipline against every required obligation.
+        for ob in cand.obligations {
+          match accepted_by_ob.get(ob.id) {
+            None =>
+              return Failure(
+                EvidenceNotAcceptable(ob.id, @rt.EvidenceStatus::Unknown),
+              )
+            Some(v) =>
+              match ob.kind {
+                ProofContract =>
+                  if v.verification_method != "moon-prove" ||
+                    (self.strict_proof_gate && v.status != Proved) ||
+                    (!self.strict_proof_gate &&
+                    !is_advisory_proof_status(v.status)) {
+                    return Failure(EvidenceNotAcceptable(ob.id, v.status))
+                  }
+                TypeCheck | WholeProgramCheck =>
+                  if v.verification_method != "moon-check" {
+                    return Failure(EvidenceNotAcceptable(ob.id, v.status))
+                  }
+                _ => ()
+              }
+          }
+        }
+        if tok.is_effectively_cancelled() {
+          let r = match tok.reason() {
+            Some(reason) => reason
+            None => @rt.CancelReason::UserRequested("validation cancelled")
+          }
+          return Interrupted(r)
+        }
+        return Success(accepted_verdicts)
+      }
       if !cand.alone_valid {
         return Failure(
           EvidenceNotAcceptable("alone_obligations", @rt.EvidenceStatus::Failed),
@@ -674,6 +800,13 @@ pub fn CommitQueue::validate_candidate(
           "default",
           cand.closure_digest,
         )
+        if tok.is_effectively_cancelled() {
+          let r = match tok.reason() {
+            Some(reason) => reason
+            None => @rt.CancelReason::UserRequested("validation cancelled")
+          }
+          return Interrupted(r)
+        }
         let verdict : @rt.EvidenceVerdict = {
           evidence_id: "ev:pkg:\{cand.id}:\{cand.closure_digest}",
           subject_candidate: ck.subject_candidate,
@@ -698,6 +831,13 @@ pub fn CommitQueue::validate_candidate(
         }
       } else {
         for ob in cand.obligations {
+          if tok.is_effectively_cancelled() {
+            let r = match tok.reason() {
+              Some(reason) => reason
+              None => @rt.CancelReason::UserRequested("validation cancelled")
+            }
+            return Interrupted(r)
+          }
           let spec : @rt.ObligationSpec = {
             ..ob,
             subject_candidate: cand.id,
@@ -774,6 +914,13 @@ pub fn CommitQueue::validate_candidate(
               fresh
             }
           }
+          if tok.is_effectively_cancelled() {
+            let r = match tok.reason() {
+              Some(reason) => reason
+              None => @rt.CancelReason::UserRequested("validation cancelled")
+            }
+            return Interrupted(r)
+          }
           // Record every produced verdict (including Timeout/Failed!) in evidence ledger.
           self.evidence_ledger[verdict.evidence_id] = {
             verdict,
@@ -807,11 +954,12 @@ pub fn CommitQueue::validate_candidate(
               // R15.15 (PDF §15 L1381): `moon prove` records evidence in advisory mode by
               // default without hard-blocking merge unless `strict_proof_gate: true`.
               match e {
-                EvidenceNotAcceptable(_, _) =>
+                EvidenceNotAcceptable(_, st) =>
                   if ob.kind == ProofContract &&
                     !self.strict_proof_gate &&
                     verdict.obligation_id == spec.id &&
-                    verdict.verification_method == "moon-prove" {
+                    verdict.verification_method == "moon-prove" &&
+                    is_advisory_proof_status(st) {
                     self.services.record_trace(
                       "proof_advisory",
                       "recorded",
@@ -858,7 +1006,7 @@ pub fn CommitQueue::validate_candidate(
       )
       Ok(cand)
     }
-    Failure(err) | FailureWithCleanup(err, _) => {
+    Failure(err) => {
       cand.status = Failed
       cand.evidence_valid = false
       cand.evidence_closure = ""
@@ -874,9 +1022,31 @@ pub fn CommitQueue::validate_candidate(
       )
       Err(err)
     }
-    Interrupted(_) => {
-      ignore(self.cancel_candidate(cand_id, UserRequested("validation interrupted")))
+    FailureWithCleanup(err, cleanup_errs) => {
+      cand.status = Failed
+      cand.evidence_valid = false
+      cand.evidence_closure = ""
+      cand.quint_evidence_closure = 0
+      cand.terminated_at_ms = Some(now)
+      ignore(self.leases.release_all_for(cand_id))
+      self.metrics.failures = self.metrics.failures + 1
+      self.record_cleanup_failures(Some(cand_id), cleanup_errs)
+      self.services.record_trace(
+        "validate",
+        "failed_with_cleanup",
+        Some(cand_id),
+        "err=\{@debug.to_string(err)} cleanup_failures=\{@debug.to_string(cleanup_errs)}",
+      )
+      Err(ValidationFailedWithCleanup(err, cleanup_errs))
+    }
+    Interrupted(reason) => {
+      ignore(self.cancel_candidate(cand_id, reason))
       Err(CandidateCancelled(cand_id))
+    }
+    InterruptedWithCleanup(reason, cleanup_errs) => {
+      self.record_cleanup_failures(Some(cand_id), cleanup_errs)
+      ignore(self.cancel_candidate(cand_id, reason))
+      Err(CandidateCancelledWithCleanup(cand_id, reason, cleanup_errs))
     }
     Defect(d) => {
       cand.status = Failed
@@ -886,6 +1056,12 @@ pub fn CommitQueue::validate_candidate(
       cand.terminated_at_ms = Some(now)
       ignore(self.leases.release_all_for(cand_id))
       self.metrics.failures = self.metrics.failures + 1
+      self.services.record_trace(
+        "validate",
+        "defect",
+        Some(cand_id),
+        "msg=\{d.message} loc=\{d.location}",
+      )
       Err(CleanupFault(d.message))
     }
   }
@@ -904,6 +1080,15 @@ pub fn CommitQueue::enqueue_candidate(
   let cand = match self.candidates.get(cand_id) {
     Some(c) => c
     None => return Err(UnknownCandidate(cand_id))
+  }
+  let tok = self.candidate_token(cand_id)
+  if tok.is_effectively_cancelled() {
+    let reason = match tok.reason() {
+      Some(r) => r
+      None => @rt.CancelReason::UserRequested("enqueue cancelled")
+    }
+    ignore(self.cancel_candidate(cand_id, reason))
+    return Err(CandidateCancelled(cand_id))
   }
   if cand.status != Validated {
     return Err(
@@ -938,6 +1123,15 @@ pub fn CommitQueue::enqueue_candidate(
   self.queue.push(cand_id)
   let new_pos = self.queue.length()
   self.spec_results[new_pos] = SpecPending
+  ignore(
+    @rt.run_tx_with_retry(4, tx => {
+      let cur = tx.get(self.head_state_tx)
+      tx.set(self.head_state_tx, {
+        ..cur,
+        queue_ids: self.queue.copy(),
+      })
+    }),
+  )
   self.services.record_trace(
     "queue",
     "enqueue",
@@ -962,6 +1156,15 @@ pub fn CommitQueue::replay_candidate(
   let cand = match self.candidates.get(cand_id) {
     Some(c) => c
     None => return Err(UnknownCandidate(cand_id))
+  }
+  let tok = self.candidate_token(cand_id)
+  if tok.is_effectively_cancelled() {
+    let reason = match tok.reason() {
+      Some(r) => r
+      None => @rt.CancelReason::UserRequested("replay cancelled")
+    }
+    ignore(self.cancel_candidate(cand_id, reason))
+    return Err(CandidateCancelled(cand_id))
   }
   match cand.status {
     Proposed | Validated => ()
@@ -1123,13 +1326,29 @@ pub fn CommitQueue::prefix_admissible(
 }
 
 ///|
+fn format_batch_queue_error(err : QueueError) -> String {
+  match err {
+    WholeProgramCheckFailed(cids, msg) => {
+      let ids = cids.join(",")
+      "WholeProgramCheckFailed(\{ids}: \{msg})"
+    }
+    StoreFailure(msg) => "StoreFailure(\{msg})"
+    CleanupFault(msg) => "CleanupFault(\{msg})"
+    PrefixNotAdmissible(k, msg) => "PrefixNotAdmissible(prefix=\{k}: \{msg})"
+    other => @debug.to_string(other)
+  }
+}
+
+///|
 /// Evaluate speculative batch prefix `queue[0..<prefix_len]` (e.g. `A`, `A+B`, `A+B+C`)
-/// with the mandatory whole-program `moon check` backstop!
-pub fn CommitQueue::eval_spec_batch(
+/// with the mandatory whole-program `moon check` backstop, returning the full
+/// `BatchEvalReport` preserving BOTH primary validation/check failure (FIRST) AND
+/// every worktree cleanup failure (SECOND) — Gap M2!
+pub fn CommitQueue::eval_spec_batch_detailed(
   self : CommitQueue,
   prefix_len : Int,
   whole_program_override? : Bool? = None,
-) -> Result[SpecOutcome, QueueError] {
+) -> Result[BatchEvalReport, QueueError] {
   if prefix_len < 1 ||
     prefix_len > self.config.max_speculation_depth ||
     prefix_len > self.queue.length() {
@@ -1152,14 +1371,43 @@ pub fn CommitQueue::eval_spec_batch(
     sb.write_string(cid)
   }
   let batch_closure = sb.to_string()
+  let mut primary_error : QueueError? = None
+  let mut primary_message : String? = None
+  let batch_cleanup_failures : Array[@rt.CleanupFailure] = []
   let wp_ok = if !admissible {
+    let err = PrefixNotAdmissible(
+      prefix_len,
+      "prefix not admissible (stale read-set, cancelled, missing lease, or invalid evidence)",
+    )
+    primary_error = Some(err)
+    primary_message = Some(format_batch_queue_error(err))
     false
   } else {
     match whole_program_override {
-      Some(flag) => flag
+      Some(flag) => {
+        if !flag {
+          let err = WholeProgramCheckFailed(
+            batch_ids,
+            "whole_program_override=false",
+          )
+          primary_error = Some(err)
+          primary_message = Some(format_batch_queue_error(err))
+        }
+        flag
+      }
       None => {
-        let token = @rt.CancelToken::new()
-        let out : @rt.Outcome[@rt.CheckResult, QueueError] = @rt.bracket_protected_sync(
+        let token = self.shutdown_token.child()
+        for cid in batch_ids {
+          let ctok = self.candidate_token(cid)
+          if ctok.is_cancelled() {
+            match ctok.reason() {
+              Some(r) => token.cancel(r)
+              None => token.cancel(Superseded("candidate cancelled"))
+            }
+            break
+          }
+        }
+        let (out, cause) = @rt.bracket_protected_sync_with_cause(
           "batch-wt:\{prefix_len}",
           token,
           self.services.clock,
@@ -1176,21 +1424,114 @@ pub fn CommitQueue::eval_spec_batch(
           wt =>
             match (self.services.store.remove_worktree)(wt) {
               Ok(_) => Ok(())
-              Err(se) => Err(se.message)
+              Err(se) =>
+                Err("leaked worktree=\{wt.id} path=\{wt.path}: \{se.message}")
             },
-          (wt, _tok) => {
+          (wt, tok) => {
+            if tok.is_effectively_cancelled() {
+              let r = match tok.reason() {
+                Some(reason) => reason
+                None => @rt.CancelReason::UserRequested("batch cancelled")
+              }
+              return Interrupted(r)
+            }
+            self.services.record_trace(
+              "bracket",
+              "enter",
+              None,
+              "resource=batch-wt:\{prefix_len} worktree=\{wt.id} path=\{wt.path}",
+            )
             let ck = (self.services.compiler.check_whole_program)(
               wt, batch_ids, batch_closure,
             )
+            for cid in batch_ids {
+              let ctok = self.candidate_token(cid)
+              if ctok.is_cancelled() {
+                match ctok.reason() {
+                  Some(r) => tok.cancel(r)
+                  None => tok.cancel(Superseded("candidate cancelled"))
+                }
+                break
+              }
+            }
+            if tok.is_effectively_cancelled() {
+              let r = match tok.reason() {
+                Some(reason) => reason
+                None => @rt.CancelReason::UserRequested("batch cancelled")
+              }
+              return Interrupted(r)
+            }
+            let ck_ok = ck.status.is_acceptable_terminal() &&
+              ck.closure_digest == batch_closure &&
+              ck.toolchain_digest == self.config.toolchain_digest
+            if !ck_ok {
+              let diag_detail = if !ck.diagnostics.is_empty() {
+                ck.diagnostics.join("; ")
+              } else {
+                "status=\{ck.status.as_wire_string()} closure_match=\{ck.closure_digest == batch_closure} toolchain_match=\{ck.toolchain_digest == self.config.toolchain_digest}"
+              }
+              return Failure(WholeProgramCheckFailed(batch_ids, diag_detail))
+            }
             Success(ck)
           },
         )
         match out {
-          Success(ck) =>
-            ck.status.is_acceptable_terminal() &&
-            ck.closure_digest == batch_closure &&
-            ck.toolchain_digest == self.config.toolchain_digest
-          _ => false
+          Success(_) => true
+          Failure(err) => {
+            primary_error = Some(err)
+            primary_message = Some(format_batch_queue_error(err))
+            false
+          }
+          FailureWithCleanup(err, cleanup_errs) => {
+            primary_error = Some(err)
+            primary_message = Some(format_batch_queue_error(err))
+            for cf in cleanup_errs {
+              batch_cleanup_failures.push(cf)
+            }
+            self.record_cleanup_failures(None, cleanup_errs)
+            false
+          }
+          Interrupted(reason) => {
+            let err = CandidateCancelled(batch_ids.join(","))
+            primary_error = Some(err)
+            primary_message = Some(
+              "batch interrupted: \{@debug.to_string(reason)}",
+            )
+            false
+          }
+          InterruptedWithCleanup(reason, cleanup_errs) => {
+            let err = CandidateCancelled(batch_ids.join(","))
+            primary_error = Some(err)
+            primary_message = Some(
+              "batch interrupted: \{@debug.to_string(reason)}",
+            )
+            for cf in cleanup_errs {
+              batch_cleanup_failures.push(cf)
+            }
+            self.record_cleanup_failures(None, cleanup_errs)
+            false
+          }
+          Defect(d) => {
+            for r in cause.reasons {
+              match r {
+                @rt.Reason::Cleanup(cf) => batch_cleanup_failures.push(cf)
+                _ => ()
+              }
+            }
+            if !batch_cleanup_failures.is_empty() {
+              self.record_cleanup_failures(None, batch_cleanup_failures)
+            }
+            let err = CleanupFault(d.message)
+            primary_error = Some(err)
+            primary_message = Some("cleanup defect: \{d.message}")
+            self.services.record_trace(
+              "batch_cleanup",
+              "defect",
+              None,
+              "prefix_len=\{prefix_len} msg=\{d.message}",
+            )
+            false
+          }
         }
       }
     }
@@ -1201,15 +1542,39 @@ pub fn CommitQueue::eval_spec_batch(
     self.metrics.wasted_validations = self.metrics.wasted_validations + 1
     SpecFail
   }
+  let report : BatchEvalReport = {
+    prefix_len,
+    outcome,
+    primary_error,
+    primary_message,
+    cleanup_failures: batch_cleanup_failures,
+  }
   self.snapshot_prev_history_len()
   self.spec_results[prefix_len] = outcome
+  self.last_batch_reports[prefix_len] = report
+  self.last_batch_report = Some(report)
   self.services.record_trace(
     "batch",
     "eval",
     None,
-    "prefix_len=\{prefix_len} outcome=\{@debug.to_string(outcome)}",
+    "prefix_len=\{prefix_len} outcome=\{report.format_operator_summary()}",
   )
-  Ok(outcome)
+  Ok(report)
+}
+
+///|
+/// Evaluate speculative batch prefix `queue[0..<prefix_len]` (e.g. `A`, `A+B`, `A+B+C`)
+/// with the mandatory whole-program `moon check` backstop!
+/// Full validation + cleanup diagnostics are preserved in `last_batch_eval_report()`.
+pub fn CommitQueue::eval_spec_batch(
+  self : CommitQueue,
+  prefix_len : Int,
+  whole_program_override? : Bool? = None,
+) -> Result[SpecOutcome, QueueError] {
+  match self.eval_spec_batch_detailed(prefix_len, whole_program_override~) {
+    Ok(report) => Ok(report.outcome)
+    Err(e) => Err(e)
+  }
 }
 
 ///|
@@ -1326,7 +1691,6 @@ pub fn CommitQueue::publish_batch(
         cand.status = Committed
         cand.terminated_at_ms = Some(now)
         cand.worktree_active = false
-        ignore(self.leases.release_all_for(final_rec.cand_id))
         if cand.is_revert {
           self.metrics.reverts_landed = self.metrics.reverts_landed + 1
         }
@@ -1353,15 +1717,29 @@ pub fn CommitQueue::publish_batch(
           }
         }
       }
+      let remaining : Array[String] = []
+      for i in prefix_len..<self.queue.length() {
+        remaining.push(self.queue[i])
+      }
+      // Compose head advancement, queue slice update, and batch lease release
+      // atomically in ONE nested optimistic STM transaction!
+      ignore(
+        @rt.run_tx_with_retry(4, tx => {
+          for final_rec in final_records {
+            ignore(self.leases.release_all_for(final_rec.cand_id))
+          }
+          tx.set(self.head_state_tx, {
+            head_rev_seq: tip_seq,
+            head_rev_id: committed_rev,
+            queue_ids: remaining.copy(),
+          })
+        }),
+      )
       self.head_rev_seq = tip_seq
       self.head_rev_id = committed_rev
       cur_digests.each((k, v) => self.head_digests[k] = v)
       cur_versions.each((k, v) => self.head_versions[k] = v)
       // Remove published prefix from queue and reset remaining spec results.
-      let remaining : Array[String] = []
-      for i in prefix_len..<self.queue.length() {
-        remaining.push(self.queue[i])
-      }
       self.queue = remaining
       self.reset_all_spec_results()
       self.metrics.commits = self.metrics.commits + final_records.length()
@@ -1432,6 +1810,15 @@ pub fn CommitQueue::bisect_batch(
     cand.evidence_ids = []
   }
   self.queue = kept
+  ignore(
+    @rt.run_tx_with_retry(4, tx => {
+      let cur = tx.get(self.head_state_tx)
+      tx.set(self.head_state_tx, {
+        ..cur,
+        queue_ids: kept.copy(),
+      })
+    }),
+  )
   for d in 1..<=self.config.max_speculation_depth {
     if d > mid {
       self.spec_results[d] = SpecPending
@@ -1473,14 +1860,15 @@ pub fn CommitQueue::cancel_candidate(
   let now = (self.services.clock.now_ms)()
   let was_queued = array_contains_str(self.queue, cand_id)
   self.snapshot_prev_history_len()
+  self.candidate_token(cand_id).cancel(reason)
   cand.status = Cancelled
   cand.evidence_valid = false
   cand.evidence_closure = ""
   cand.quint_evidence_closure = 0
   cand.evidence_ids = []
   cand.terminated_at_ms = Some(now)
+  let next_q : Array[String] = []
   if was_queued {
-    let next_q : Array[String] = []
     for x in self.queue {
       if x != cand_id {
         next_q.push(x)
@@ -1489,7 +1877,18 @@ pub fn CommitQueue::cancel_candidate(
     self.queue = next_q
     self.reset_all_spec_results()
   }
-  ignore(self.leases.release_all_for(cand_id))
+  ignore(
+    @rt.run_tx_with_retry(4, tx => {
+      ignore(self.leases.release_all_for(cand_id))
+      if was_queued {
+        let cur = tx.get(self.head_state_tx)
+        tx.set(self.head_state_tx, {
+          ..cur,
+          queue_ids: next_q.copy(),
+        })
+      }
+    }),
+  )
   self.cancelled_cand_ids.push(cand_id)
   if cand.quint_id > 0 {
     self.cancelled_quint_cand_ids.push(cand.quint_id)
@@ -1584,9 +1983,19 @@ pub fn CommitQueue::run_retention_gc(
 }
 
 ///|
-/// High-level speculative merge queue wave driver:
-/// Evaluates all speculative prefixes `1..=min(queue.len, max_speculation_depth)`,
-/// publishes the longest passing prefix atomically, OR automatically bisects on failure!
+/// High-level speculative merge queue wave driver (`CommitQueue` library):
+/// - Default speculative window is `config.max_speculation_depth` (3 by default,
+///   configurable up to arbitrary batch size N).
+/// - **Batch-first validation**: evaluates the full speculative prefix `depth = min(queue.len, max_speculation_depth)`
+///   FIRST so compatible candidates validate together in **1 whole-program check** (avoiding redundant
+///   checks of `1..depth-1`).
+/// - **O(log depth) binary halving on failure**: if `depth` fails (and no shorter prefix already
+///   evaluated to `SpecPass`), immediately calls `bisect_batch(depth)` which halves at
+///   `mid = @kproofs.bisect_midpoint(depth) = depth / 2`, isolating the passing prefix or failing
+///   head in `O(log depth)` whole-program checks. Ejected candidates return to `Proposed` with
+///   invalidated evidence for replay/revalidation.
+/// - Note on library vs CLI scope: `CommitQueue` implements multi-candidate batching and halving;
+///   `libs/cli/cmd/commit_queue_bridge.mbt` currently submits one candidate per CLI `commit` call.
 pub fn CommitQueue::process_speculative_wave(
   self : CommitQueue,
 ) -> Array[CommitAuditRecord] {
@@ -1602,14 +2011,11 @@ pub fn CommitQueue::process_speculative_wave(
     } else {
       self.config.max_speculation_depth
     }
-    // Evaluate all pending prefixes up to `depth` (speculating A, A+B, A+B+C).
-    for k in 1..<=depth {
-      if self.spec_results.get(k) == Some(SpecPending) {
-        ignore(self.eval_spec_batch(k))
-      }
+    // Evaluate full batch `depth` FIRST so compatible batches validate together once!
+    if self.spec_results.get(depth) == Some(SpecPending) {
+      ignore(self.eval_spec_batch(depth))
     }
-    // Find longest passing batch tip (P0-11 Option A: publishing tip creates ONE accepted
-    // batch-tip revision and preserves exact per-member `prefix_spec_outcome` provenance!).
+    // Find longest already-passing prefix up to `depth` (usually `depth` itself on clean waves).
     let mut best_pass = 0
     for k in 1..<=depth {
       if self.spec_results.get(k) == Some(SpecPass) {
@@ -1629,7 +2035,7 @@ pub fn CommitQueue::process_speculative_wave(
         }
       }
     } else {
-      // No prefix passed -> bisect from the failing prefix.
+      // Batch `depth` (or an earlier evaluated prefix) failed -> halve immediately via `bisect_batch`!
       let mut fail_k = 0
       for k in 1..<=depth {
         if self.spec_results.get(k) == Some(SpecFail) {

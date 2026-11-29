@@ -312,6 +312,40 @@ fn canonical_evidence_fs(
   }
   match kind {
     "commit" => {
+      // Support both `commit:<sha>:<repo-rel-path>` (S11) and `commit:<sha>[@<repo>]`
+      let (head_part, has_path_colon, file_rel_raw) = @core.partition(val, ":")
+      if has_path_colon && file_rel_raw.length() > 0 {
+        let (sha, _, git_repo_raw) = @core.partition(head_part, "@")
+        let git_repo = if git_repo_raw.length() > 0 {
+          resolve_repo_path(git_repo_raw, repo_root)
+        } else if repo_root.length() > 0 {
+          repo_root
+        } else {
+          "."
+        }
+        let (rc1, full_out, _) = run_git(git_repo, [
+          "rev-parse",
+          "--verify",
+          "--quiet",
+          sha + "^{commit}",
+        ])
+        if rc1 != 0 {
+          return Err("evidence: no commit " + sha + " in repo " + git_repo)
+        }
+        let full_sha = @core.trim(full_out)
+        let clean_rel = @core.trim(file_rel_raw)
+        let (rc2, _, _) = run_git(git_repo, [
+          "cat-file",
+          "-e",
+          full_sha + ":" + clean_rel,
+        ])
+        if rc2 != 0 {
+          return Err(
+            "evidence: path '" + clean_rel + "' not found at commit " + full_sha,
+          )
+        }
+        return Ok("commit:" + full_sha + ":" + clean_rel)
+      }
       let (sha, _, git_repo_raw) = @core.partition(val, "@")
       let git_repo = if git_repo_raw.length() > 0 {
         resolve_repo_path(git_repo_raw, repo_root)
@@ -384,6 +418,34 @@ fn verify_evidence_fs(ev : String, repo_root : String) -> (String, String) {
   let (kind, _, val) = @core.partition(ev, ":")
   match kind {
     "commit" => {
+      let (head_part, has_path_colon, file_rel_raw) = @core.partition(val, ":")
+      if has_path_colon && file_rel_raw.length() > 0 {
+        let (sha, _, git_repo_raw) = @core.partition(head_part, "@")
+        let target = if git_repo_raw.length() > 0 {
+          resolve_repo_path(git_repo_raw, repo_root)
+        } else if repo_root.length() > 0 {
+          repo_root
+        } else {
+          "."
+        }
+        let (rc1, _, _) = run_git(target, ["cat-file", "-e", sha + "^{commit}"])
+        if rc1 != 0 {
+          return ("missing", "commit " + sha + " not found in repo")
+        }
+        let clean_rel = @core.trim(file_rel_raw)
+        let (rc2, _, _) = run_git(target, [
+          "cat-file",
+          "-e",
+          sha + ":" + clean_rel,
+        ])
+        if rc2 != 0 {
+          return (
+            "missing",
+            "path " + clean_rel + " not found at commit " + sha,
+          )
+        }
+        return ("ok", "")
+      }
       let (sha, _, git_repo_raw) = @core.partition(val, "@")
       let target = if git_repo_raw.length() > 0 {
         resolve_repo_path(git_repo_raw, repo_root)

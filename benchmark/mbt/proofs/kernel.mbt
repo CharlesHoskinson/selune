@@ -1,12 +1,12 @@
 ///|
-/// Pure `moon prove`-verified formal kernels for the Sec 20 paired A-G benchmark.
+/// Pure `moon prove`-verified formal kernels for the paired A-E retrieval and live-landing benchmark.
 /// Zero `proof_axiomatized` assumptions; zero external imports.
 ///
-/// Verified properties (discharged live by Z3 5.3.3 via `moon prove`):
+/// Verified properties (discharged live by Z3 via `moon prove`):
 /// 1. Bootstrap CI ordering (`lo <= median && median <= hi`) and valid quantile index ordering.
-/// 2. Exact trial count (`6 * 9 * 3 * 5 == 810` total; `9 * 3 * 5 == 135` per arm).
-/// 3. Non-negative cost bounds (attempt cost >= 0, cost-per-accepted >= 0).
-/// 4. Strict paired observation cardinality & active-lease non-reclaim guard.
+/// 2. Exact live retrieval trial count (`5 * 9 * 5 == 225` total; `9 * 5 == 45` per arm).
+/// 3. Byte-to-token ceiling bound (`(bytes + 3) / 4`) and landing-rate bounds (`[0, 10000]` bps).
+/// 4. Strict paired stratum cardinality guard.
 
 ///|
 /// Compute the ordered `(lo, median, hi)` CI summary from three arbitrary samples
@@ -43,73 +43,55 @@ pub fn bootstrap_quantile_indices_ordered(n : Int) -> Bool where {
 }
 
 ///|
-/// Exact trial count product for any valid benchmark configuration.
+/// Exact live retrieval trial count product for any valid benchmark configuration.
 pub fn trial_count(
   n_arms : Int,
   n_tasks : Int,
-  n_workloads : Int,
-  n_seeds : Int,
+  n_repeats : Int,
 ) -> Int where {
-  proof_require: n_arms >= 1 && n_arms <= 16 && n_tasks >= 1 && n_tasks <= 64 && n_workloads >= 1 && n_workloads <= 16 && n_seeds >= 1 && n_seeds <= 64,
-  proof_ensure: res => res == n_arms * n_tasks * n_workloads * n_seeds && res >= 1,
+  proof_require: n_arms >= 1 && n_arms <= 16 && n_tasks >= 1 && n_tasks <= 64 && n_repeats >= 1 && n_repeats <= 64,
+  proof_ensure: res => res == n_arms * n_tasks * n_repeats && res >= 1,
 } {
-  n_arms * n_tasks * n_workloads * n_seeds
+  n_arms * n_tasks * n_repeats
 }
 
 ///|
-/// Exact canonical Sec 20 paired A-G live trial count (`6 arms * 9 tasks * 3 workloads * 5 seeds == 810`).
+/// Exact canonical paired A-E live retrieval trial count (`5 arms * 9 tasks * 5 repeats == 225`).
 pub fn canonical_trial_count() -> Int where {
-  proof_ensure: res => res == 810 && res == 6 * 9 * 3 * 5,
+  proof_ensure: res => res == 225 && res == 5 * 9 * 5,
 } {
-  let n_arms = 6
+  let n_arms = 5
   let n_tasks = 9
-  let n_workloads = 3
-  let n_seeds = 5
-  n_arms * n_tasks * n_workloads * n_seeds
+  let n_repeats = 5
+  n_arms * n_tasks * n_repeats
 }
 
 ///|
-/// Exact per-arm observation count (`9 tasks * 3 workloads * 5 seeds == 135`, and `135 * 6 == 810`).
+/// Exact per-arm observation count (`9 tasks * 5 repeats == 45`, and `45 * 5 == 225`).
 pub fn canonical_per_arm_count() -> Int where {
-  proof_ensure: res => res == 135 && res * 6 == 810,
+  proof_ensure: res => res == 45 && res * 5 == 225,
 } {
-  9 * 3 * 5
+  9 * 5
 }
 
 ///|
-/// Non-negative attempt cost bound in integer micro-cents across all 5 cost channels
-/// (uncached input tokens, cached prefix tokens, output tokens, wall compute ms, human review).
-pub fn attempt_cost_micro_cents(
-  uncached_tok : Int,
-  cached_tok : Int,
-  output_tok : Int,
-  wall_ms : Int,
-  review_milli_min : Int,
-  w_uncached : Int,
-  w_cached : Int,
-  w_output : Int,
-  w_wall : Int,
-  w_review : Int,
-) -> Int where {
-  proof_require: uncached_tok >= 0 && uncached_tok <= 100000 && cached_tok >= 0 && cached_tok <= 100000 && output_tok >= 0 && output_tok <= 100000 && wall_ms >= 0 && wall_ms <= 100000 && review_milli_min >= 0 && review_milli_min <= 100000 && w_uncached >= 0 && w_uncached <= 1000 && w_cached >= 0 && w_cached <= 1000 && w_output >= 0 && w_output <= 1000 && w_wall >= 0 && w_wall <= 1000 && w_review >= 0 && w_review <= 1000,
-  proof_ensure: res => res >= 0,
+/// Ceiling-by-4 byte-to-token estimator `(bytes + 3) / 4` used in the live-landing arm:
+/// proves non-negativity and exact ceiling bracket `bytes <= 4 * tok <= bytes + 3`.
+pub fn estimated_tokens_from_bytes_ceil4(byte_count : Int) -> Int where {
+  proof_require: byte_count >= 0 && byte_count <= 100000000,
+  proof_ensure: res => res >= 0 && 4 * res >= byte_count && 4 * res <= byte_count + 3,
 } {
-  let c_tok = uncached_tok * w_uncached + cached_tok * w_cached + output_tok * w_output
-  let c_comp = wall_ms * w_wall + review_milli_min * w_review
-  c_tok + c_comp
+  (byte_count + 3) / 4
 }
 
 ///|
-/// Non-negative cost-per-accepted bound: when total cost >= 0 and accepted >= 1,
-/// integer floor cost-per-accepted is non-negative and bounded above by total_cost.
-pub fn cost_per_accepted_bound(
-  total_cost_micro_cents : Int,
-  accepted_count : Int,
-) -> Int where {
-  proof_require: total_cost_micro_cents >= 0 && total_cost_micro_cents <= 1000000000 && accepted_count >= 1 && accepted_count <= 10000,
-  proof_ensure: res => res >= 0 && res <= total_cost_micro_cents,
+/// Landing rate in basis points (`0..10000`) for live-landing verification:
+/// guarantees `0 <= rate_bps <= 10000` whenever `0 <= landed <= attempted` and `attempted >= 1`.
+pub fn land_rate_bps(landed : Int, attempted : Int) -> Int where {
+  proof_require: attempted >= 1 && attempted <= 10000 && landed >= 0 && landed <= attempted,
+  proof_ensure: res => res >= 0 && res <= 10000,
 } {
-  total_cost_micro_cents / accepted_count
+  landed * 10000 / attempted
 }
 
 ///|
@@ -127,12 +109,16 @@ test "verified benchmark proof kernels match runtime behavior" {
   assert_true(verify_ci_ordering_from_samples(5, 5, 5))
   assert_true(bootstrap_quantile_indices_ordered(2000))
   assert_true(bootstrap_quantile_indices_ordered(1))
-  assert_eq(trial_count(6, 9, 3, 5), 810)
-  assert_eq(canonical_trial_count(), 810)
-  assert_eq(canonical_per_arm_count(), 135)
-  assert_eq(attempt_cost_micro_cents(1000, 500, 200, 50, 300, 3, 1, 15, 1, 150), 51550)
-  assert_eq(cost_per_accepted_bound(51550, 5), 10310)
-  assert_true(paired_stratum_valid(135, 135))
-  assert_false(paired_stratum_valid(135, 134))
+  assert_eq(trial_count(5, 9, 5), 225)
+  assert_eq(canonical_trial_count(), 225)
+  assert_eq(canonical_per_arm_count(), 45)
+  assert_eq(estimated_tokens_from_bytes_ceil4(0), 0)
+  assert_eq(estimated_tokens_from_bytes_ceil4(1), 1)
+  assert_eq(estimated_tokens_from_bytes_ceil4(4), 1)
+  assert_eq(estimated_tokens_from_bytes_ceil4(5), 2)
+  assert_eq(land_rate_bps(9, 9), 10000)
+  assert_eq(land_rate_bps(0, 9), 0)
+  assert_true(paired_stratum_valid(45, 45))
+  assert_false(paired_stratum_valid(45, 44))
   assert_false(paired_stratum_valid(0, 0))
 }

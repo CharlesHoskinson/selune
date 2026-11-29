@@ -173,7 +173,7 @@ test "M6 + P0-14 + P1-10: quarantine, dep/caller redaction, held-out MD exclusio
     facts,
     limits=lim,
     knowledge_entries=k_entries,
-  )
+  ).unwrap()
   let (p2, _) = @agentic_context.build_context_pack(
     rev,
     tc,
@@ -181,7 +181,7 @@ test "M6 + P0-14 + P1-10: quarantine, dep/caller redaction, held-out MD exclusio
     facts,
     limits=lim,
     knowledge_entries=k_entries,
-  )
+  ).unwrap()
 
   // Byte-identical across rebuilds
   assert_eq(p1.pack_id, p2.pack_id)
@@ -238,7 +238,7 @@ test "M6 + P0-14 + P1-10: quarantine, dep/caller redaction, held-out MD exclusio
     facts,
     limits=tight_lim,
     knowledge_entries=k_entries,
-  )
+  ).unwrap()
   let actual_toks = @agentic_context.estimate_json_tokens(p_tight.canonical_json)
   assert_true(actual_toks <= 650)
   assert_eq(p_tight.limits.estimated_tokens, actual_toks)
@@ -297,4 +297,126 @@ test "quickcheck property: secret scanner never leaks AWS key or GitHub PAT cana
     count=100,
     seed=2026,
   )
+}
+
+///|
+test "Gap 51 + 52 + 53: HMAC expansion handles, universal untrusted fencing, and hard budget Err" {
+  let rev = "rev:1111111111111111111111111111111111111111"
+  let tc = "tc:sha256:4c7b95c28c3b9dfe5e652470d93a2200485d2b70b56f278c61e6af34ea66fdeb"
+  let clean_facts : @agentic_context.FactSnapshot = {
+    fact_schema: "moonbit-source-facts/1",
+    package_interfaces: [
+      { package_name: "math", mbti: "pub fn add(Int, Int) -> Int" },
+    ],
+    definitions: [
+      {
+        logical_id: "def:packages/math/fn/add",
+        file_path: "packages/math/add.mbt",
+        interface_digest: "if:sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        body_digest: "body:sha256:2222222222222222222222222222222222222222222222222222222222222222",
+        signature: "pub fn add(a : Int, b : Int) -> Int",
+        doc_comment: "/// Adds two integers.",
+        contracts: "",
+        body: "a + b",
+        provenance: "compiler_resolved",
+      },
+      {
+        logical_id: "def:packages/math/fn/helper",
+        file_path: "packages/math/helper.mbt",
+        interface_digest: "if:sha256:3333333333333333333333333333333333333333333333333333333333333333",
+        body_digest: "body:sha256:4444444444444444444444444444444444444444444444444444444444444444",
+        signature: "pub fn helper(x : Int) -> Int",
+        doc_comment: "",
+        contracts: "",
+        body: "x * 2",
+        provenance: "compiler_resolved",
+      },
+    ],
+    edges: [
+      { from_id: "def:packages/math/fn/add", kind: "CALLS", to_id: "def:packages/math/fn/helper" },
+    ],
+    tests: [],
+    obligations: [],
+    unsupported_paths: [],
+  }
+  let task : @agentic_context.TaskSpec = {
+    kind: "body-edit",
+    target: "def:packages/math/fn/add",
+  }
+
+  // Gap 52: ALL untrusted source/interface/doc blocks are fenced even with ZERO injection matches
+  let secret = "supervisor-only-hmac-key-0123456789"
+  let (pack, store) = @agentic_context.build_context_pack(
+    rev,
+    tc,
+    task,
+    clean_facts,
+    limits={ max_depth: 1, max_entities: 50, token_budget: 8000, estimated_tokens: 0 },
+    hmac_key=secret,
+  ).unwrap()
+  assert_eq(pack.flagged.length(), 0)
+  // Package interface in shared_prefix[1] is delimited
+  assert_true(pack.shared_prefix[1].content.contains("<<<UNTRUSTED_DATA kind=package_interface"))
+  assert_true(pack.shared_prefix[1].content.contains("<<<END_UNTRUSTED_DATA>>>"))
+  // Signature and body on clean authoritative definition are delimited
+  assert_true(pack.authoritative[0].signature.contains("<<<UNTRUSTED_DATA kind=source_signature"))
+  assert_true(pack.authoritative[0].signature.contains("<<<END_UNTRUSTED_DATA>>>"))
+  let body_str = pack.authoritative[0].body.unwrap()
+  assert_true(body_str.contains("<<<UNTRUSTED_DATA kind=source_body"))
+  assert_true(body_str.contains("<<<END_UNTRUSTED_DATA>>>"))
+  // Doc comment in knowledge is delimited
+  assert_true(pack.knowledge[0].content.contains("<<<UNTRUSTED_DATA kind=doc_comment"))
+
+  // Gap 51: HMAC-keyed expansion handles authenticate with secret and reject forged sha256 or wrong key
+  let handles = pack.expansion_handles.map(fn(h) { h.handle })
+  assert_true(handles.length() >= 1)
+  let h0 = handles[0]
+  assert_true(store.get(h0).unwrap().payload_digest.has_prefix("hmac-sha256:"))
+
+  let ok_exp = @agentic_context.expand_pack(pack, store, [h0], hmac_key=secret)
+  assert_eq(ok_exp.resolved.length(), 1)
+  assert_eq(ok_exp.rejected.length(), 0)
+
+  let no_key_exp = @agentic_context.expand_pack(pack, store, [h0])
+  assert_eq(no_key_exp.resolved.length(), 0)
+  assert_eq(no_key_exp.rejected, [h0 + ":hmac_key_required"])
+
+  let wrong_key_exp = @agentic_context.expand_pack(pack, store, [h0], hmac_key="wrong-key")
+  assert_eq(wrong_key_exp.resolved.length(), 0)
+  assert_eq(wrong_key_exp.rejected, [h0 + ":hmac_authentication_failed"])
+
+  // Attacker modifies payload AND recomputes matching unkeyed sha256: still rejected under hmac_key!
+  let forged_store = store.copy()
+  let forged_payload = "{\"forged\":true}"
+  let orig_entry = forged_store.get(h0).unwrap()
+  forged_store.set(h0, {
+    ..orig_entry,
+    payload_json: forged_payload,
+    payload_digest: "sha256:" + @agentic_context.sha256_utf8_hex(forged_payload),
+  })
+  let forged_exp = @agentic_context.expand_pack(pack, forged_store, [h0], hmac_key=secret)
+  assert_eq(forged_exp.resolved.length(), 0)
+  assert_eq(forged_exp.rejected, [h0 + ":hmac_authentication_failed"])
+
+  // Gap 53: trim loop NEVER exits over token_budget; impossible budgets return explicit Err
+  let err_zero = @agentic_context.build_context_pack(
+    rev,
+    tc,
+    task,
+    clean_facts,
+    limits={ max_depth: 1, max_entities: 50, token_budget: 0, estimated_tokens: 0 },
+  )
+  assert_true(err_zero is Err(_))
+
+  let err_tiny = @agentic_context.build_context_pack(
+    rev,
+    tc,
+    task,
+    clean_facts,
+    limits={ max_depth: 1, max_entities: 50, token_budget: 40, estimated_tokens: 0 },
+  )
+  match err_tiny {
+    Err(msg) => assert_true(msg.contains("token_budget_exceeded"))
+    Ok(_) => assert_true(false)
+  }
 }

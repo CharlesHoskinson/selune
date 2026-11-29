@@ -14,6 +14,13 @@
       "auto_discovered": true
     },
     {
+      "path": ".grok/hooks/selune-guard.json",
+      "scope": "repo",
+      "format": "json",
+      "purpose": "PreToolUse hook registering ./scripts/selune-guard-held-out.sh to block held_out_tests/ writes and obligations.mars tampering.",
+      "auto_discovered": true
+    },
+    {
       "path": ".grok/personas/selune-builder.md",
       "scope": "repo",
       "format": "markdown",
@@ -53,7 +60,7 @@
     "server_name": "selune",
     "transports": ["stdio", "streamable_http"],
     "command": "node",
-    "args": ["libs/mcp/bin/agentic-mcp.mjs", "--transport", "stdio"],
+    "args": ["libs/mcp/bin/agentic-mcp.mjs", "--transport", "stdio", "--principal-role", "publisher"],
     "config_path": ".grok/config.toml",
     "mode": "default",
     "protocol_version": "2026-07-28",
@@ -62,7 +69,7 @@
   },
   "hooks": {
     "supported": true,
-    "config_path": ".claude/settings.json (compatible) or .grok/hooks/*.json",
+    "config_path": ".grok/hooks/selune-guard.json",
     "events": ["PreToolUse", "PostToolUse", "Notification", "StopFailure"],
     "payload_casing": "snake_case",
     "guard_script": "scripts/selune-guard-held-out.sh",

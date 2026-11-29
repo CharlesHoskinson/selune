@@ -3,5 +3,9 @@ members = [
   "../telemetry",
   "../runtime",
   "../queue",
+  "../identity",
+  "../edit",
+  "../toolchain",
+  "../policy",
   "../cli",
 ]

@@ -116,32 +116,126 @@ test "journal immutability: mutating caller input or returned postings cannot co
 
 ///|
 test "quickcheck property: arbitrary valid transfer sequences conserve value" {
+  let mut total_succeeded = 0
+  let mut total_rejected = 0
   @quickcheck.check(
-    fn(amounts : Array[Int]) -> Bool {
+    fn(input : (Int, Array[Int])) -> Bool {
+      let (first_raw, rest) = input
+      let amounts : Array[Int] = [first_raw]
+      for x in rest {
+        amounts.push(x)
+      }
       let ledger = @ledger.Ledger::new()
-      let _ = ledger.create_account("a", "A", Asset)
-      let _ = ledger.create_account("b", "B", Liability)
-      let _ = ledger.create_account("c", "C", Equity)
+      match ledger.create_account("a", "A", Asset) {
+        Ok(_) => ()
+        Err(_) => return false
+      }
+      match ledger.create_account("b", "B", Liability) {
+        Ok(_) => ()
+        Err(_) => return false
+      }
+      match ledger.create_account("c", "C", Equity) {
+        Ok(_) => ()
+        Err(_) => return false
+      }
+      let accts = ["a", "b", "c"]
+      let mut succeeded = 0
+      let mut moved_nonzero = false
       for i = 0; i < amounts.length(); i = i + 1 {
-        let raw = amounts[i]
-        let amt = if raw < 0 { -raw.to_int64() } else { raw.to_int64() }
-        let safe_amt = if amt == 0L { 1L } else { amt % 100000L + 1L }
-        let from_a = if i % 2 == 0 { "a" } else { "b" }
-        let to_a = if i % 3 == 0 { "c" } else { "b" }
-        if from_a != to_a {
-          let _ = ledger.transfer(
+        let raw64 = amounts[i].to_int64()
+        let abs_amt = if raw64 < 0L { -raw64 } else { raw64 }
+        let safe_amt = abs_amt % 100000L + 1L
+        let from_idx = i % 3
+        let step_offset = if (raw64 & 1L) == 0L { 1 } else { 2 }
+        let to_idx = (from_idx + step_offset) % 3
+        let from_a = accts[from_idx]
+        let to_a = accts[to_idx]
+        match
+          ledger.transfer(
             "qc-" + i.to_string(),
             from_a,
             to_a,
             safe_amt,
             "qc",
             i.to_int64(),
-          )
+          ) {
+          Ok(_) => succeeded = succeeded + 1
+          Err(_) => return false
+        }
+        let (ba, bb, bc) = match
+          (ledger.balance("a"), ledger.balance("b"), ledger.balance("c")) {
+          (Ok(a), Ok(b), Ok(c)) => (a, b, c)
+          _ => return false
+        }
+        if ba != 0L || bb != 0L || bc != 0L {
+          moved_nonzero = true
+        }
+        if ba + bb + bc != 0L ||
+          !ledger.verify_conservation() ||
+          ledger.trial_balance() != 0L {
+          return false
         }
       }
-      ledger.verify_conservation()
+      if succeeded <= 0 ||
+        succeeded != amounts.length() ||
+        ledger.entry_count() != succeeded ||
+        !moved_nonzero {
+        return false
+      }
+      let (bal_a, bal_b, bal_c) = match
+        (ledger.balance("a"), ledger.balance("b"), ledger.balance("c")) {
+        (Ok(a), Ok(b), Ok(c)) => (a, b, c)
+        _ => return false
+      }
+
+      // Rejected invalid transfers must all return Err and preserve exact balances & conservation
+      let mut rejected = 0
+      match ledger.transfer("qc-inv-zero", "a", "b", 0L, "zero", 100000L) {
+        Err(InvalidTransferAmount(0L)) => rejected = rejected + 1
+        _ => return false
+      }
+      match ledger.transfer("qc-inv-neg", "a", "b", -1L, "neg", 100001L) {
+        Err(InvalidTransferAmount(-1L)) => rejected = rejected + 1
+        _ => return false
+      }
+      match ledger.transfer("qc-inv-acct", "a", "unknown", 50L, "unk", 100002L) {
+        Err(UnknownAccount("unknown")) => rejected = rejected + 1
+        _ => return false
+      }
+      let bad_unbal = @ledger.Entry::new("qc-inv-unbal", "unbal", 100003L, [
+        @ledger.Posting::new("a", 10L),
+        @ledger.Posting::new("b", -5L),
+      ])
+      match ledger.post(bad_unbal) {
+        Err(UnbalancedEntry(_)) => rejected = rejected + 1
+        _ => return false
+      }
+      match ledger.transfer("qc-0", "a", "b", 999999L, "tamper", 100004L) {
+        Err(DuplicateTransaction("qc-0")) => rejected = rejected + 1
+        _ => return false
+      }
+      let (bal_a2, bal_b2, bal_c2) = match
+        (ledger.balance("a"), ledger.balance("b"), ledger.balance("c")) {
+        (Ok(a), Ok(b), Ok(c)) => (a, b, c)
+        _ => return false
+      }
+      if rejected != 5 ||
+        bal_a2 != bal_a ||
+        bal_b2 != bal_b ||
+        bal_c2 != bal_c ||
+        bal_a2 + bal_b2 + bal_c2 != 0L ||
+        ledger.entry_count() != succeeded ||
+        !ledger.verify_conservation() ||
+        ledger.trial_balance() != 0L {
+        return false
+      }
+      total_succeeded = total_succeeded + succeeded
+      total_rejected = total_rejected + rejected
+      true
     },
     count=100U,
     seed=20261128UL,
   )
+  assert_true(total_succeeded >= 100)
+  assert_true(total_rejected >= 500)
 }

@@ -8,7 +8,16 @@
 
 name = "selune-spec"
 version = "0.1.0"
-defaultTargets = ["commit_queue_proofs", "cell_lifecycle_proofs"]
+defaultTargets = [
+  "commit_queue_proofs",
+  "commit_queue_param_proofs",
+  "cell_lifecycle_proofs",
+  "cell_lifecycle_gc_hardened_proofs",
+  "selunecraft_survival_proofs",
+  "selunecraft_sanctuary_proofs",
+  "sqlite_graph_adapter_proofs",
+  "ProofAudit"
+]
 
 [[require]]
 name = "quint-lean"
@@ -20,4 +29,22 @@ subDir = "lean"
 name = "commit_queue_proofs"
 
 [[lean_lib]]
+name = "commit_queue_param_proofs"
+
+[[lean_lib]]
 name = "cell_lifecycle_proofs"
+
+[[lean_lib]]
+name = "cell_lifecycle_gc_hardened_proofs"
+
+[[lean_lib]]
+name = "selunecraft_survival_proofs"
+
+[[lean_lib]]
+name = "selunecraft_sanctuary_proofs"
+
+[[lean_lib]]
+name = "sqlite_graph_adapter_proofs"
+
+[[lean_lib]]
+name = "ProofAudit"

@@ -98,6 +98,11 @@ fn compute_wiki_lint(
   files.push(("index", "index.md"))
   files.push(("log", "log.md"))
 
+  // Metadata collected for claim-date/supersession & stale-summary checks
+  let source_file_to_pages : Map[String, Array[String]] = Map([])
+  let source_page_dates : Map[String, String] = Map([])
+  let page_meta : Array[(String, String, String, String, String, Array[String])] = []
+
   for pair in files {
     let name = pair.0
     let rel = pair.1
@@ -110,17 +115,59 @@ fn compute_wiki_lint(
       }
     }
     let is_section_page = allp_map.contains(name)
+    let page_wikilinks = @core.extract_wikilinks(text)
     if is_section_page || name == "overview" {
       let (fm_opt, body) = @core.parse_front_matter(text)
       let is_source = rel.has_prefix("sources/")
-      let missing = @core.missing_front_matter_keys(fm_opt, is_source)
-      if missing.length() > 0 {
+      let (missing_count, missing) = @core.check_front_matter_missing(
+        fm_opt, is_source,
+      )
+      if missing_count > 0 {
         report.front_matter.push(
           rel + ": missing " + @core.join_strings(missing, ", "),
         )
       }
       if @core.trim(body).length() < 80 {
         report.empty.push(rel)
+      }
+      for open_c in @core.check_open_contradictions(body, rel) {
+        report.superseded_claims.push(open_c)
+      }
+      let page_updated = match fm_opt {
+        Some(fm) =>
+          match fm.get("last_updated") {
+            Some(v) => v
+            None => ""
+          }
+        None => ""
+      }
+      let page_sources_raw = match fm_opt {
+        Some(fm) =>
+          match fm.get("sources") {
+            Some(v) => v
+            None => ""
+          }
+        None => ""
+      }
+      let page_superseded_by = match fm_opt {
+        Some(fm) =>
+          match fm.get("superseded_by") {
+            Some(v) => @core.trim(v)
+            None => ""
+          }
+        None => ""
+      }
+      page_meta.push(
+        (
+          name, rel, page_updated, page_sources_raw, page_superseded_by,
+          page_wikilinks,
+        ),
+      )
+      for src_ref in @core.parse_front_matter_sources(page_sources_raw) {
+        match source_file_to_pages.get(src_ref) {
+          Some(arr) => if !arr.contains(rel) { arr.push(rel) }
+          None => source_file_to_pages[src_ref] = [rel]
+        }
       }
       if is_source {
         match fm_opt {
@@ -130,9 +177,23 @@ fn compute_wiki_lint(
                 if sf_raw.length() > 0 {
                   for raw_item in @core.split_by_code(sf_raw, 59) {
                     let sf = @core.trim(raw_item)
-                    if sf.length() > 0 &&
-                      !fs_exists(resolve_repo_path(sf, repo_root)) {
-                      report.missing_source_files.push(rel + ": " + sf)
+                    if sf.length() > 0 {
+                      match source_file_to_pages.get(sf) {
+                        Some(arr) => if !arr.contains(rel) { arr.push(rel) }
+                        None => source_file_to_pages[sf] = [rel]
+                      }
+                      if @core.is_yyyy_mm_dd(page_updated) {
+                        match source_page_dates.get(sf) {
+                          Some(prev_d) =>
+                            if @core.lex_compare(page_updated, prev_d) > 0 {
+                              source_page_dates[sf] = page_updated
+                            }
+                          None => source_page_dates[sf] = page_updated
+                        }
+                      }
+                      if !fs_exists(resolve_repo_path(sf, repo_root)) {
+                        report.missing_source_files.push(rel + ": " + sf)
+                      }
                     }
                   }
                 }
@@ -146,7 +207,7 @@ fn compute_wiki_lint(
       @core.index_of(index_text, "](" + rel + ")", 0) < 0 {
       report.not_in_index.push(rel)
     }
-    for raw_tgt in @core.extract_wikilinks(text) {
+    for raw_tgt in page_wikilinks {
       let tgt = @core.trim(raw_tgt)
       if !valid.contains(tgt) {
         report.broken_links.push(rel + " -> [[" + tgt + "]]")
@@ -208,7 +269,7 @@ fn compute_wiki_lint(
       report.index_missing_file.push(m)
     }
   }
-  // Cross-check index coverage bijection with our `moon prove` verified kernel when counts match.
+  // Gate index coverage bijection with our `moon prove` verified kernel.
   let total_pages = @proofs.index_section_total(
     sec_counts.0,
     sec_counts.1,
@@ -217,16 +278,27 @@ fn compute_wiki_lint(
   )
   let miss_n = report.not_in_index.length()
   let extra_n = report.index_missing_file.length()
-  if miss_n <= total_pages &&
+  let index_ok = if miss_n <= total_pages &&
     extra_n <= index_links.length() &&
     index_links.length() == total_pages - miss_n + extra_n {
-    ignore(
-      @proofs.index_coverage_ok(
-        total_pages,
-        index_links.length(),
-        miss_n,
-        extra_n,
-      ),
+    @proofs.index_coverage_ok(
+      total_pages,
+      index_links.length(),
+      miss_n,
+      extra_n,
+    )
+  } else {
+    false
+  }
+  if !index_ok &&
+    report.not_in_index.is_empty() &&
+    report.index_missing_file.is_empty() {
+    report.not_in_index.push(
+      "index coverage bijection failed (total_pages=" +
+      total_pages.to_string() +
+      ", indexed_links=" +
+      index_links.length().to_string() +
+      ")",
     )
   }
 
@@ -249,7 +321,7 @@ fn compute_wiki_lint(
     None => ()
   }
 
-  // SOURCES.tsv checks
+  // SOURCES.tsv checks (structural + live SHA-256 drift detection)
   let tsv_path = @core.path_join(@core.path_join(wiki_root, "raw"), "SOURCES.tsv")
   let mut tsv_rows = 0
   match fs_read_string_opt(tsv_path) {
@@ -262,7 +334,8 @@ fn compute_wiki_lint(
       }
       for row in rows {
         let rno = row.row_num.to_string()
-        if !fs_exists(resolve_repo_path(row.path, repo_root)) {
+        let resolved = resolve_repo_path(row.path, repo_root)
+        if !fs_exists(resolved) {
           report.sources_tsv.push(
             "row " + rno + ": " + row.path + " does not exist",
           )
@@ -280,15 +353,121 @@ fn compute_wiki_lint(
           report.sources_tsv.push(
             "row " + rno + ": date '" + row.date + "' is not YYYY-MM-DD",
           )
+        } else {
+          match source_page_dates.get(row.path) {
+            Some(prev_d) =>
+              if @core.lex_compare(row.date, prev_d) > 0 {
+                source_page_dates[row.path] = row.date
+              }
+            None => source_page_dates[row.path] = row.date
+          }
+          if row.sha256.length() > 0 {
+            match sha256_file_hex(resolved) {
+              Some(got_hex) =>
+                if got_hex != row.sha256 {
+                  let pinned_pref = @core.slice(row.sha256, 0, 12)
+                  let live_pref = @core.slice(got_hex, 0, 12)
+                  let affected = match source_file_to_pages.get(row.path) {
+                    Some(pages) =>
+                      if pages.length() > 0 {
+                        " (stale summaries: " +
+                        @core.join_strings(pages, ", ") +
+                        ")"
+                      } else {
+                        ""
+                      }
+                    None => ""
+                  }
+                  report.stale_sources.push(
+                    row.path +
+                    ": pinned sha256:" +
+                    pinned_pref +
+                    " drifted to sha256:" +
+                    live_pref +
+                    affected,
+                  )
+                }
+              None =>
+                report.stale_sources.push(
+                  row.path + ": unable to read file for sha256 verification",
+                )
+            }
+          }
         }
       }
     }
   }
 
-  // Rolling log check
+  // Claim-date & supersession checks across wiki pages
+  let superseded_map : Map[String, String] = Map([])
+  for meta in page_meta {
+    let stem = meta.0
+    let rel = meta.1
+    let sup = meta.4
+    if sup.length() > 0 {
+      if sup == stem {
+        report.superseded_claims.push(
+          rel + ": superseded_by cannot reference itself",
+        )
+      } else if !valid.contains(sup) {
+        report.superseded_claims.push(
+          rel + ": superseded_by references unknown page [[" + sup + "]]",
+        )
+      } else {
+        superseded_map[stem] = sup
+      }
+    }
+  }
+  for meta in page_meta {
+    let stem = meta.0
+    let rel = meta.1
+    let updated = meta.2
+    let sources_raw = meta.3
+    let sup = meta.4
+    let wlinks = meta.5
+    if sup.length() == 0 {
+      for stale_claim in @core.check_page_source_dates(
+        rel, updated, sources_raw, source_page_dates,
+      ) {
+        report.superseded_claims.push(stale_claim)
+      }
+      for raw_tgt in wlinks {
+        let tgt = @core.trim(raw_tgt)
+        if tgt != stem {
+          match superseded_map.get(tgt) {
+            Some(replacement) =>
+              report.superseded_claims.push(
+                rel +
+                ": links to superseded page [[" +
+                tgt +
+                "]] (superseded_by [[" +
+                replacement +
+                "]])",
+              )
+            None => ()
+          }
+        }
+      }
+    }
+  }
+
+  // Rolling log check (strict monotonic order + Git HEAD append-only prefix check)
   let (log_problems, log_entries, newest) = @core.check_log(log_text)
   for p in log_problems {
     report.log_format.push(p)
+  }
+  if fs_exists(@core.path_join(repo_root, ".git")) {
+    let log_rel = repo_rel(@core.path_join(wiki_dir, "log.md"), repo_root)
+    let (git_rc, head_log, _) = run_capture(
+      ["git", "show", "HEAD:" + log_rel],
+      repo_root,
+    )
+    if git_rc == 0 {
+      match @core.check_log_append_only(head_log, log_text) {
+        Some(err) => report.log_format.push(err)
+        None => ()
+      }
+    }
   }
 
   // Status page freshness check
@@ -416,6 +595,7 @@ fn run_status(wiki_root : String, as_json : Bool) -> Int {
       let sim_entries = load_sim_entries(wiki_root).length()
       let total_failures = report.failure_count()
       let orphans = report.orphans.length()
+      let stale_sources = report.stale_sources.length()
       let ok = total_failures == 0
       if as_json {
         let pages_obj : Map[String, Json] = Map([])
@@ -432,6 +612,7 @@ fn run_status(wiki_root : String, as_json : Bool) -> Int {
         obj["sim_entries"] = Json::number(sim_entries.to_double())
         obj["failures"] = Json::number(total_failures.to_double())
         obj["orphans"] = Json::number(orphans.to_double())
+        obj["stale_sources"] = Json::number(stale_sources.to_double())
         obj["failing_categories"] = @core.json_str_array(
           report.failing_categories(),
         )
@@ -456,13 +637,15 @@ fn run_status(wiki_root : String, as_json : Bool) -> Int {
           "  Lint   : failures=" +
           total_failures.to_string() +
           ", orphans=" +
-          orphans.to_string(),
+          orphans.to_string() +
+          ", stale_sources=" +
+          stale_sources.to_string(),
         )
         let fail_cats = report.failing_categories()
         if fail_cats.length() > 0 {
           let parts : Array[String] = []
           for pair in report.entries_in_order() {
-            if pair.0 != "orphans" && pair.1.length() > 0 {
+            if !@core.is_warning_only_category(pair.0) && pair.1.length() > 0 {
               parts.push(pair.0 + "(" + pair.1.length().to_string() + ")")
             }
           }

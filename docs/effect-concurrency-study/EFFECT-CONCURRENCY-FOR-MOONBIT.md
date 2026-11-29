@@ -148,31 +148,54 @@ Auditing the actual installed `~/.moon/lib/core/async/` source files (`coroutine
 
 Do **NOT** create `struct Effect[A, E, R]((R) -> async () -> Exit[A, E])` in MoonBit. In TypeScript, the `Effect<A, E, R>` monad exists only because JavaScript lacks checked errors, lacks `nocancel`, lacks structured task groups, and lacks zero-cost continuations. MoonBit has all four natively!
 
-Instead, adopt Effect v4's **semantic algebra and concurrency library suite** as three clean layers:
+Instead, adopt Effect v4's **semantic algebra and concurrency library suite** as three clean layers (see the **Implementation Status** table in Section 4.1 for exact Built vs Unbuilt status of every primitive):
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
-│ Layer 3: High-Level Resilient Concurrency (pure MoonBit on Layers 1-2)  │
-│  FiberHandle / FiberMap / FiberSet · RcRef / RcMap · Pool               │
-│  Schedule algebra · ExecutionPlan · PubSub · SubscriptionRef            │
-│  Tx* Optimistic STM (TxRef, TxQueue, TxSemaphore, tx, tx_retry)         │
+│ Layer 3: High-Level Resilient Concurrency (blueprint + partial build)   │
+│  [BUILT] FiberHandle / FiberMap · Pool · Schedule algebra               │
+│  [BUILT] Sync STM (TxRef, TxJournal, run_tx*, TxQueue, TxSemaphore)     │
+│  [UNBUILT] FiberSet · RcRef / RcMap · ExecutionPlan · PubSub ·          │
+│            SubscriptionRef · async suspending tx_retry                  │
 ├─────────────────────────────────────────────────────────────────────────┤
 │ Layer 2: Structured Runtime & Resource Primitives (isolated async pkg)  │
-│  Scope (Sequential/Parallel, Exit-aware, bounded protected cleanup)     │
-│  Deferred[A, E] · Latch · Multi-Permit Semaphore · SynchronizedRef      │
-│  Typed Queue[A, E] (batch + Done/Fail) · Bounded cleanup helpers        │
+│  [BUILT] AsyncScope (Sequential/Parallel, Exit-aware, bounded cleanup)  │
+│  [BUILT] bracket_protected / run_fail_fast_outcomes / run_host_process  │
+│  [BUILT] Deferred[A, E] · Latch · MultiSemaphore                        │
+│  [UNBUILT] SynchronizedRef · Typed Queue[A, E] (batch + Done/Fail)      │
 ├─────────────────────────────────────────────────────────────────────────┤
 │ Layer 1: Pure Sync Foundation (NO async, full raise?, 100% DST-ready)   │
-│  Flat Cause[E] & Reason[E] (Fail | Die | Interrupt) · Exit[A, E]        │
-│  Outcome[A, E] (Success | Failure | Interrupted | Defect | WithCleanup) │
-│  Explicit Service Records (ValidationServices: Clock, Process, Trace…)  │
-│  Deterministic TestClock & Seeded Virtual Scheduler                     │
+│  [BUILT] Flat Cause[E] & Reason[E] (Fail | Die | Interrupt | Cleanup)   │
+│  [BUILT] Exit[A, E] · Outcome[A, E] (incl. FailureWithCleanup &         │
+│          InterruptedWithCleanup) · Scope / ResourceScope / CancelToken  │
+│  [BUILT] ValidationServices (ClockService: now_ms, advance_ms; no       │
+│          sleep_ms) · TestClock                                          │
+│  [UNBUILT] LiveClock wrapper · ClockService::sleep_ms · VirtualScheduler│
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
-### 4.1 Concrete MoonBit API Blueprint (Idiomatic 1.0 RC1)
+### 4.1 Concrete MoonBit API Blueprint & Implementation Status (Idiomatic 1.0 RC1)
 
-#### A. Lossless Flat `Cause[E]` & `Exit[A, E]` (Replaces Single `Error` Overwrite)
+| Blueprint Item | Status | Actual Package / Symbols |
+|---|---|---|
+| Flat `Cause[E]` & `Reason[E]` | **BUILT** (used by `libs/runtime`, `libs/sim`) | `libs/runtime/cause_scope.mbt` (`Reason::Fail \| Die(Defect) \| Interrupt(CancelReason) \| Cleanup(CleanupFailure)`, `Cause[E]`) |
+| `Outcome[A, E]` & `Exit[A, E]` | **BUILT** (`Outcome` in `libs/queue`/`libs/sim`; `Exit` in `libs/runtime`/`async_rt`) | `libs/runtime/outcome.mbt` (`Success \| Failure \| Interrupted \| InterruptedWithCleanup \| Defect \| FailureWithCleanup`), `libs/runtime/effect_primitives.mbt` (`ExitSuccess \| ExitFailure`) |
+| `Scope`, `ResourceScope`, `bracket_protected_sync*` | **BUILT** (`bracket_protected_sync` in `libs/queue`; `Scope`/`with_scope_sync` in `libs/sim`) | `libs/runtime/cause_scope.mbt`, `libs/runtime/bracket.mbt` (child `Scope::fork` is **UNBUILT**) |
+| `AsyncScope`, `with_async_scope`, `bracket_protected*`, `FinalizerStrategy` | **BUILT** (runtime/async_rt; `with_async_scope` used by `run_host_process`; no non-runtime caller yet) | `libs/runtime/async_rt/async_scope.mbt`, `async_runtime.mbt`, `libs/runtime/effect_primitives.mbt` |
+| `Deferred[A, E]`, `Latch`, `MultiSemaphore` | **BUILT** (runtime library / tested; no non-runtime caller yet) | `libs/runtime/async_rt/effect_async.mbt` (`Deferred::complete_with` and strict-FIFO semaphore flag are **UNBUILT**) |
+| `FiberHandle[A, E]`, `FiberMap[A, E]` | **BUILT** (runtime library / tested; no non-runtime caller yet; `FiberMap` is `String`-keyed) | `libs/runtime/async_rt/effect_async.mbt` |
+| `FiberSet[A, E]` | **UNBUILT** | — |
+| Sync STM: `TxRef`, `TxJournal`, `run_tx`, `run_tx_isolated`, `run_tx_with_retry`, `run_tx_retry_scheduled`, `TxQueue`, `TxSemaphore` | **BUILT** (`TxRef`/`run_tx_with_retry` wired into `libs/queue/leases.mbt` and `engine.mbt`) | `libs/runtime/effect_primitives.mbt` (`TxJournal::retry_tx` provides sync retry) |
+| Async suspending `Cond`-backed `tx_retry` | **UNBUILT** | — |
+| `Pool[A]` | **BUILT** (runtime library / tested; NOT used by `libs/cells`) | `libs/runtime/effect_primitives.mbt` |
+| `RcRef` / `RcMap` | **UNBUILT** | — |
+| `Schedule` algebra | **BUILT** (wired into `run_tx_retry_scheduled`) | `libs/runtime/effect_primitives.mbt` (`while_input`, `until_output` are **UNBUILT**) |
+| `ExecutionPlan` | **UNBUILT** | — |
+| `ClockService` & `TestClock` | **BUILT** (`ClockService` has `now_ms` & `advance_ms` only; `TestClock` is runtime test utility) | `libs/runtime/services.mbt`, `libs/runtime/effect_primitives.mbt` |
+| `ClockService::sleep_ms`, `LiveClock`, `VirtualScheduler` | **UNBUILT** | — (DST drives deterministic schedules directly in `libs/sim`) |
+| `SynchronizedRef`, `SubscriptionRef`, `PubSub`, typed batch `Queue[A, E]` | **UNBUILT** | — |
+
+#### A. Lossless Flat `Cause[E]` & `Exit[A, E]` (Replaces Single `Error` Overwrite) — **[BUILT]**
 
 ```moonbit
 ///|
@@ -201,9 +224,9 @@ pub(all) enum Exit[A, E] {
 } derive(Eq, Debug)
 ```
 
-Directly bridges to our platform's `Outcome[A, E]` (`Success`, `Failure`, `Interrupted`, `Defect`, `FailureWithCleanup(E, Array[CleanupFailure])`): **zero error overwriting** when siblings or finalizers fail!
+Directly bridges to our platform's `Outcome[A, E]` (`Success`, `Failure`, `Interrupted`, `InterruptedWithCleanup(CancelReason, Array[CleanupFailure])`, `Defect`, `FailureWithCleanup(E, Array[CleanupFailure])`): **zero error overwriting** when siblings or finalizers fail! (Note: the built `Reason[E]` in `libs/runtime/cause_scope.mbt` uses `Die(Defect)`, `Interrupt(CancelReason)`, and adds `Cleanup(CleanupFailure)`.)
 
-#### B. Exit-Aware, Bounded, Lossless `Scope`
+#### B. Exit-Aware, Bounded, Lossless `Scope` — **[BUILT; child scopes UNBUILT]**
 
 ```moonbit
 ///|
@@ -223,49 +246,47 @@ pub struct Scope {
 ```
 
 Key guarantees adopted verbatim from Effect v4 `Scope.ts`:
-- `acquire_release(scope, acquire, release)` wraps acquisition inside `protect_from_cancel` and registers `release` before returning—closing Effect's **cleanup registration interruption gap**.
-- `scope.close(exit)` runs **every** finalizer even if one fails, accumulates all cleanup failures into `Cause::combine` / `Outcome::FailureWithCleanup`, wraps each finalizer in a **bounded cleanup timeout** (preventing hung `nocancel` finalizers from deadlocking teardown!), and removes forked child scopes cleanly.
+- `acquire_release(scope, acquire, release)` wraps acquisition inside `protect_from_cancel` and registers `release` before returning—closing Effect's **cleanup registration interruption gap** (**[BUILT]** in sync `Scope` and `bracket_protected_sync` / `async_rt::bracket_protected`).
+- `scope.close(exit)` runs **every** finalizer even if one fails, accumulates all cleanup failures into `Cause::combine` / `Outcome::FailureWithCleanup` / `Outcome::InterruptedWithCleanup`, and bounds cleanup duration (preemptive timer in `AsyncScope`, cumulative/measured deadline in sync `Scope`/`ResourceScope`). Forked child scopes (`children : Array[Scope]`) remain **[UNBUILT]**.
 
-#### C. `Deferred[A, E]`, `Latch`, and Multi-Permit `Semaphore`
+#### C. `Deferred[A, E]`, `Latch`, and Multi-Permit `Semaphore` — **[BUILT in `async_rt`, runtime-tested]**
 
-- **`Deferred[A, E]`**: One-shot promise built on `@cond_var.Cond` + `Ref[Exit[A, E]?]`. Exposes `succeed`, `fail`, `fail_cause`, `interrupt`, `poll`, `is_done`, `wait` (cancellable!), and `complete_with`.
-- **`Latch`**: Reusable gate (`open`, `close`, `release` one-shot wake, `when_open`, `is_open`). Built on `Cond` + `Bool` state.
-- **Multi-Permit `Semaphore`**: Replaces MoonBit's single-permit `core/async/semaphore` when variable permits (`n > 1`) or dynamic `resize(new_max)` are needed. Uses Effect v4's **non-reserving waiter queue** (`firstAvailableWaiter`) so a cancelled waiter never leaks permits and smaller requests aren't head-of-line blocked unnecessarily (with optional strict-FIFO flag). `with_permits(n, f)` acquires uninterruptibly, runs `f` interruptibly, and releases in `defer`.
+- **`Deferred[A, E]`** (**[BUILT]** in `libs/runtime/async_rt/effect_async.mbt`): One-shot promise built on `@async.Cond` + `@rt.Exit[A, E]?`. Exposes `succeed`, `fail`, `fail_cause`, `interrupt`, `poll`, `is_done`, `wait` (cancellable!). (`complete_with` is **[UNBUILT]**.)
+- **`Latch`** (**[BUILT]** in `libs/runtime/async_rt/effect_async.mbt`): Reusable gate (`open`, `close`, `release` one-shot wake, `when_open`, `is_open`). Built on `Cond` + `Bool` state.
+- **Multi-Permit `MultiSemaphore`** (**[BUILT]** in `libs/runtime/async_rt/effect_async.mbt`): Supports variable permits (`n > 1`), dynamic `resize(new_max)`, non-reserving waiter wakeup so a cancelled waiter never leaks permits, and `with_permits(n, f)`. (Strict-FIFO opt-in flag is **[UNBUILT]**.)
 
-#### D. Structured Dynamic Supervision: `FiberHandle`, `FiberMap`, `FiberSet`
+#### D. Structured Dynamic Supervision: `FiberHandle`, `FiberMap`, `FiberSet` — **[PARTIAL: `FiberHandle`/`FiberMap` BUILT, `FiberSet` UNBUILT]**
 
-Maps Effect v4's three production supervision containers onto a MoonBit `TaskGroup` + `Scope`:
-- **`FiberHandle[A, E]`**: Holds at most one active task; `run(f)` cancels & tracks any previous task (preventing overlap or leaking replaced tasks while their finalizers drain, matching Effect v4 `FiberHandle.ts`!). Ideal for debounced re-indexing or latest-wins speculative runs.
-- **`FiberMap[K, A, E]`**: Keyed map of supervised tasks (`run(key, f)` replaces existing key safely; `remove(key)` cancels & awaits teardown; `await_empty()`). Ideal for per-candidate validation workers and per-cell lease supervisors!
-- **`FiberSet[A, E]`**: Unkeyed dynamic set of supervised tasks that auto-evict on completion and auto-cancel on `Scope` close.
+Maps Effect v4's supervision containers onto a MoonBit `TaskGroup`:
+- **`FiberHandle[A, E]`** (**[BUILT]** in `libs/runtime/async_rt/effect_async.mbt`): Holds at most one active task; `run(group, f)` cancels any previous task before spawning the replacement.
+- **`FiberMap[A, E]`** (**[BUILT]** in `libs/runtime/async_rt/effect_async.mbt`, `String`-keyed): Keyed map of supervised tasks (`run(group, key, f)`, `remove(key)`, `clear()`, `await_empty()`). Not currently imported by `libs/cells`.
+- **`FiberSet[A, E]`** (**[UNBUILT]**): Unkeyed dynamic set of supervised tasks (not implemented).
 
-#### E. Optimistic STM (`TxRef`, `TxQueue`, `TxSemaphore`, `tx`, `tx_retry`)
+#### E. Optimistic STM (`TxRef`, `TxQueue`, `TxSemaphore`, `run_tx`, `retry_tx`) — **[PARTIAL: sync STM BUILT & wired in `libs/queue`; async `Cond` `tx_retry` UNBUILT]**
 
-Because MoonBit's `core/async` runs on a **single-threaded cooperative event loop**, Effect v4's optimistic STM (`Effect.tx` + `TxRef`) is **shockingly clean and fast** to implement in MoonBit:
-- A transaction maintains a lightweight `TxJournal` (`reads: Map[TxId, (Version, Any)]`, `writes: Map[TxId, Any]`).
-- Because synchronous code between suspension points cannot be preempted by another coroutine, a purely synchronous `tx(body)` commits atomically in **one uncontended pass**!
-- When `tx_retry()` is called (e.g., `TxQueue::take` on an empty queue, or `TxSemaphore::acquire(n)` when permits < `n`), the transaction rolls back its write log, attaches a `Cond`/waiter to every `TxRef` in its `reads` set, suspends (cancellably!), and retries the instant *any* read `TxRef` commits a new version!
-- **Payoff for our MoonBit Agentic Platform**: Composing multi-structure invariants (e.g., atomically acquiring a hotspot lease + enqueueing a speculative batch + updating cell state) becomes deadlock-free and composable!
+Because MoonBit's `core/async` runs on a **single-threaded cooperative event loop**, Effect v4's optimistic STM (`TxRef` + `TxJournal`) is clean and fast to implement in MoonBit:
+- **[BUILT]** (`libs/runtime/effect_primitives.mbt`): `TxRef[T]`, `TxJournal` (`get`, `set`, `update`, `abort_tx`, `retry_tx`), composable nested savepoint `run_tx`, independent `run_tx_isolated`, `run_tx_with_retry`, `run_tx_retry_scheduled` (backed by `Schedule` + `ClockService`), `TxQueue[A]`, and `TxSemaphore`.
+- **[BUILT & WIRED]** (`libs/queue/leases.mbt`, `libs/queue/engine.mbt`): `LeaseManager` and `CommitQueue` wire `TxRef` + nested `run_tx_with_retry` into shared hotspot lease and queue head-state transitions.
+- **[UNBUILT]**: Async suspending `Cond`-backed `tx_retry()` waking across async fibers when any read `TxRef` commits a new version.
 
-#### F. `RcRef` / `RcMap` (Idle-TTL Resource Sharing) & `Pool`
+#### F. `RcRef` / `RcMap` (Idle-TTL Resource Sharing) & `Pool` — **[PARTIAL: `Pool` BUILT, `RcRef`/`RcMap` UNBUILT]**
 
-- **`RcMap[K, A, E]`**: Directly solves one of our platform's hardest scaling problems—**reusing warm package SQLite fact stores or validation worktrees across concurrent agents** with automatic ref-counting, `idle_ttl` eviction, `capacity` cap, and `invalidate(key)` when a package's `ManifestDigest` moves!
-- **`Pool[A, E]`**: Directly implements the **queue-owned pool of validation worktrees** from *Agent Worktrees* (Section 8: "a small pool of validation worktrees owned by the queue, each a cell with its own lease, reused across batches")!
+- **`RcRef` / `RcMap[K, A, E]`** (**[UNBUILT]**): Reference-counted shared scoped resources with `idle_ttl` eviction and invalidation (not implemented).
+- **`Pool[A]`** (**[BUILT]** in `libs/runtime/effect_primitives.mbt`, standalone runtime library primitive): Bounded reusable resource pool with `acquire`, `release(healthy~)`, `drain_idle`, `stats`. Note: `libs/cells` does NOT import `agentic_runtime` and does not use `Pool`.
 
-#### G. `Schedule` Algebra & `ExecutionPlan`
+#### G. `Schedule` Algebra & `ExecutionPlan` — **[PARTIAL: `Schedule` BUILT, `ExecutionPlan` UNBUILT]**
 
-- Replace MoonBit's rigid 3-variant `RetryMethod` enum with a composable pure state-machine **`Schedule[In, Out]`**:
-  - Primitives: `recurs(n)`, `spaced(ms)`, `exponential(base, factor, max)`, `jittered(seed_rng)`, `while_input(pred)`, `until_output(pred)`.
-  - Combinators: `union` (shortest delay, continue while either continues), `intersect` (longest delay, continue while both continue), `and_then` (sequential phases, e.g., 3 fast retries then exponential backoff).
-  - Pure & clock-injected: takes `ClockService` + seeded PRNG so retries are 100% deterministic under DST!
+- **`Schedule`** (**[BUILT]** in `libs/runtime/effect_primitives.mbt`, wired into `run_tx_retry_scheduled`):
+  - **[BUILT]** primitives & combinators: `recurs(n)`, `spaced(ms)`, `exponential(base, factor, max)`, `jittered(ratio)`, `union`, `intersect`, `and_then`, pure deterministic `delay_for(attempt, rng_unit~)`.
+  - **[UNBUILT]**: `while_input(pred)`, `until_output(pred)`.
+- **`ExecutionPlan`** (**[UNBUILT]**): Multi-step provider fallback plan (not implemented).
 
-#### H. `TestClock` & Virtual `Scheduler` (Essential for DST!)
+#### H. `TestClock` & Virtual `Scheduler` (Essential for DST!) — **[PARTIAL: `ClockService` & `TestClock` BUILT; `sleep_ms`, `LiveClock`, `VirtualScheduler` UNBUILT]**
 
 - Never call `@async.now()` or `@async.sleep()` directly in platform logic.
-- Define a `ClockService` trait (`now_ms() -> Int64`, `sleep_ms(Int32) -> Unit`) with two implementations:
-  1. `LiveClock` (delegates to `@async.now` / `@async.sleep`),
-  2. `TestClock` (priority-queue of `(wake_at_ms, Deferred/Waiter)` + `adjust(delta_ms)` / `set_time(t)` + deterministic tie-breaking by waiter ID!).
-- Pair with a single-threaded deterministic `VirtualScheduler` (mirroring Effect v4 `SchedulerDispatcher::flush()`), enabling **1,000,000+ seeded schedules per minute** with exact fault replay.
+- **`ClockService`** (**[BUILT]** in `libs/runtime/services.mbt`): Explicit closure record with `now_ms : () -> Int64` and `advance_ms : (Int64) -> Unit` (`ClockService::fake`). Note: `sleep_ms` and a `LiveClock` wrapper type are **[UNBUILT]**.
+- **`TestClock`** (**[BUILT]** in `libs/runtime/effect_primitives.mbt`, standalone test utility): Priority-ordered waiter queue `(wake_at_ms, waiter_id)` with `schedule_after`, `cancel_waiter`, `adjust`, `set_time`, `as_clock_service`.
+- **`VirtualScheduler`** (**[UNBUILT]**): Standalone virtual fiber scheduler (`SchedulerDispatcher::flush`) does not exist; `libs/sim` drives deterministic schedules directly against `CommitQueue` and `ValidationServices`.
 
 ### 4.2 Upstream MoonBit Language/Stdlib Proposals (Small, High-Leverage)
 
@@ -276,12 +297,15 @@ To close the remaining runtime gaps at the MoonBit language/stdlib level, three 
 
 ---
 
-## 5. Immediate Integration Into Our Swarm
+## 5. Implementation Status Across Platform Packages
 
-This study directly informs our active 11-agent MoonBit Agentic Platform build:
-- **`libs/runtime` (`@runtime-queue`)**: Implements flat `Cause[E]`, `Exit[A, E]`, `Outcome[A, E]` (fixing `task_group.mbt`'s error overwrite!), `Scope` (LIFO + Parallel, Exit-aware, bounded cleanup), `Deferred`, `Latch`, multi-permit `Semaphore`, `FiberHandle`/`FiberMap`/`FiberSet`, `Schedule` algebra, and `TestClock`/`ClockService` — all cleanly layered so `libs/queue` and `libs/sim` stay pure/sync and run 1,000,000 deterministic schedules natively!
-- **`libs/cells` (`@worktree-cells`)**: Uses `Pool` semantics for the queue's validation worktree pool, `FiberMap` semantics for per-cell lease supervisors, and `Scope`/protected cleanup for atomic cell sealing.
-- **`libs/sim` & `spec/` (`@dst-quint`)**: Incorporates Effect v4's September 2026 concurrency bug classes (lost wakeups, startup race losers, cleanup registration gaps, concurrent failure overwriting) into the DST fault injector and Quint invariants.
+Current integration of this blueprint across the repository:
+- **`libs/runtime` & `libs/queue`**:
+  - **Built & wired in production/queue**: Flat `Cause[E]`, `Outcome[A, E]` (including `FailureWithCleanup` and `InterruptedWithCleanup`), `CancelToken` (parent-child shutdown/supersede propagation + shielded cleanup), `ResourceScope` / `bracket_protected_sync*`, `ClockService` (`now_ms`, `advance_ms`), `ValidationServices`, synchronous STM (`TxRef`, `run_tx`, `run_tx_with_retry`, `run_tx_retry_scheduled`, `TxQueue`, `TxSemaphore`), and `Schedule`.
+  - **Built in `libs/runtime` / `libs/runtime/async_rt` (tested; standalone runtime library API without non-runtime production callers yet)**: `Exit[A, E]`, `FinalizerStrategy`, `TestClock`, `Pool[A]`, `AsyncScope`, `with_async_scope`, `bracket_protected*`, `run_speculative_wave`, `run_host_process` (process-group supervised), `Deferred`, `Latch`, `MultiSemaphore`, `FiberHandle`, `FiberMap`.
+  - **Unbuilt blueprint items**: `FiberSet`, `RcRef`/`RcMap`, `ExecutionPlan`, `ClockService::sleep_ms`, `LiveClock`, `VirtualScheduler`, async suspending `tx_retry`, forked child `Scope`s, `SynchronizedRef`, `SubscriptionRef`, `PubSub`, typed batch `Queue[A, E]`.
+- **`libs/cells`**: Does **not** import `hoskinson/agentic_runtime`; `Pool` and `FiberMap` in `libs/runtime` are not wired into `libs/cells`.
+- **`libs/sim` & `spec/`**: Uses `libs/runtime`'s `Scope::acquire_release`, `with_scope_sync`, `run_fail_fast_sync`, and `ValidationServices` (via `SimEnv::new` closure injection) to DST-test Effect v4's concurrency bug classes (lost wakeups, startup race losers, cleanup registration gaps, concurrent failure overwriting) and Quint invariants.
 
 ---
 

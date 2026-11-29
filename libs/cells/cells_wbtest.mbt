@@ -508,3 +508,151 @@ test "opus_01b_w9_4_w7_2_w9_2_and_dogfood_170_reclaim_duration" {
   // reclaim_started_ms was set at first claim (t0), took 6000 + 250 + 150 = 6400ms (<< 36_000_000ms lease age!)
   assert_eq(reg.reclaim_latencies_ms[0], 6_400L)
 }
+
+///|
+test "gap24_compute_roots_protects_live_held_waiting_and_main_history" {
+  let reg = make_test_registry()
+  let live = reg.create_cell(Supervisor, "t-live", "box-a", "base0", 100L, false).unwrap()
+  let held = reg.create_cell(Supervisor, "t-held", "box-a", "base0", 100L, false).unwrap()
+  let held_ab = reg.mark_abandoned(Supervisor, held.cell, held.version, "hold-me").unwrap()
+  let _ = reg.set_debug_hold(Collector, held_ab.cell, held_ab.version, 60_000L).unwrap()
+
+  let wait_sub = reg.create_cell(Supervisor, "t-wait", "box-a", "base0", 100L, false).unwrap()
+  let wait_run = reg.start_running(Supervisor, wait_sub.cell, wait_sub.version).unwrap()
+  let wait_done = reg.submit_cell(Supervisor, wait_run.cell, wait_run.version, "oid-wait").unwrap()
+
+  let expired = reg.create_cell(Supervisor, "t-exp", "box-a", "base0", 100L, false).unwrap()
+  let _ = reg.mark_abandoned(Supervisor, expired.cell, expired.version, "done").unwrap()
+
+  let roots = compute_roots(reg, [wait_done.cell], main_history_roots=["refs/heads/main", "base0"]).unwrap()
+  assert_true(roots.is_cell_protected(live.cell))
+  assert_true(roots.is_cell_protected(held.cell))
+  assert_true(roots.is_cell_protected(wait_done.cell))
+  assert_false(roots.is_cell_protected(expired.cell))
+  assert_true(roots.is_ref_protected("refs/heads/main"))
+  assert_true(roots.is_ref_protected("refs/candidates/" + wait_done.cell))
+  assert_false(roots.is_ref_protected("refs/candidates/" + expired.cell))
+
+  let inv : HostInventory = {
+    worktrees: [
+      { path: live.path, cell_id: Some(live.cell), has_cell_marker: true, locked: true, dir_exists: true, metadata_exists: true },
+      { path: held.path, cell_id: Some(held.cell), has_cell_marker: true, locked: true, dir_exists: true, metadata_exists: true },
+      { path: wait_done.path, cell_id: Some(wait_done.cell), has_cell_marker: true, locked: true, dir_exists: true, metadata_exists: true },
+      { path: expired.path, cell_id: Some(expired.cell), has_cell_marker: true, locked: true, dir_exists: true, metadata_exists: true },
+    ],
+    cell_dirs_without_metadata: [],
+    cgroups: [],
+    candidate_refs: [
+      { cell_id: wait_done.cell, ref_name: "refs/candidates/" + wait_done.cell, in_queue: true, age_ms: 999_999L },
+    ],
+    quarantined_dirs: [],
+  }
+  let findings = reconcile(reg, Collector, inv, false).unwrap()
+  assert_eq(findings.length(), 1)
+  assert_eq(findings[0].kind, OrphanWorktreeMarked)
+  assert_eq(findings[0].target, expired.cell)
+}
+
+///|
+test "gap25_sandbox_builders_use_unshare_all_rlimits_and_hermetic_audit" {
+  let cfg = HubConfig::default("/lab/hub.git", "/lab/cells", "/lab/cells/.trash")
+  let cell_argv = build_sandbox_exec_args(
+    cfg,
+    SandboxPolicy::default(),
+    "c-sb1",
+    "/lab/cells/c-sb1",
+    ["git", "status"],
+    use_userns=true,
+  )
+  assert_true(cell_argv.contains("--unshare-all"))
+  assert_true(cell_argv.contains("--unshare-net"))
+  assert_true(cell_argv.contains("--die-with-parent"))
+  assert_true(cell_argv.contains("--remount-ro"))
+  assert_true(cell_argv.contains("/usr/bin/prlimit"))
+  assert_true(cell_argv.contains("--core=0:0"))
+  assert_true(verify_sandbox_argv_hermetic(cell_argv) is Ok(_))
+
+  let val_argv = build_validation_sandbox_args(
+    "/lab/hub.git",
+    "/lab/validation/slot-0",
+    "val-test-0",
+    ["moon", "check"],
+    use_userns=true,
+  )
+  assert_true(val_argv.contains("--unshare-all"))
+  assert_true(val_argv.contains("/usr/bin/prlimit"))
+  assert_true(verify_sandbox_argv_hermetic(val_argv) is Ok(_))
+
+  // Non-cgroup path enforces RLIMIT_AS via prlimit as well
+  let nocg_argv = build_sandbox_exec_args(
+    cfg,
+    SandboxPolicy::default(),
+    "c-sb2",
+    "/lab/cells/c-sb2",
+    ["true"],
+    use_cgroup=false,
+  )
+  assert_true(nocg_argv.contains("--as=4294967296:4294967296"))
+  assert_true(verify_sandbox_argv_hermetic(nocg_argv) is Ok(_))
+
+  // Hermetic audit rejects missing --unshare-all and forbidden credential mounts
+  assert_true(verify_sandbox_argv_hermetic(["bwrap", "--unshare-net", "--clearenv"]) is Err(InvalidPath(_)))
+  let bad_mount = ["bwrap", "--unshare-all", "--unshare-net", "--die-with-parent", "--clearenv", "--remount-ro", "/", "--ro-bind", "/home/u/.ssh", "/ssh", "--setenv", "LC_ALL", "C", "--setenv", "TZ", "UTC"]
+  assert_true(verify_sandbox_argv_hermetic(bad_mount) is Err(InvalidPath(_)))
+}
+
+///|
+test "gap_n4_l5_sandbox_policy_defaults_and_hide_held_out_tests" {
+  let def_pol = SandboxPolicy::default()
+  assert_eq(def_pol.memory_max_mb, 4096)
+  assert_eq(def_pol.memory_swap_max_mb, 512)
+  assert_eq(def_pol.tasks_max, 256)
+  assert_eq(def_pol.cpu_quota_pct, 200)
+  assert_true(def_pol.hide_held_out_tests)
+
+  let cfg = HubConfig::default("/lab/hub.git", "/lab/cells", "/lab/cells/.trash")
+  let cell_path = "/lab/cells/c-l5"
+  let argv = build_sandbox_exec_args(cfg, def_pol, "c-l5", cell_path, ["ls", "held_out_tests"])
+  assert_true(argv.contains("MemoryMax=4096M"))
+  assert_true(argv.contains("MemorySwapMax=512M"))
+  assert_true(argv.contains("TasksMax=256"))
+  assert_true(argv.contains("CPUQuota=200%"))
+
+  // Verify --tmpfs <cell_path>/held_out_tests appears AFTER --bind <cell_path> <cell_path>
+  let mut bind_idx = -1
+  let mut tmpfs_ho_idx = -1
+  let mut i = 0
+  while i + 1 < argv.length() {
+    if argv[i] == "--bind" && argv[i + 1] == cell_path {
+      bind_idx = i
+    }
+    if argv[i] == "--tmpfs" && argv[i + 1] == cell_path + "/held_out_tests" {
+      tmpfs_ho_idx = i
+    }
+    i = i + 1
+  }
+  assert_true(bind_idx >= 0)
+  assert_true(tmpfs_ho_idx > bind_idx)
+  assert_true(verify_sandbox_argv_hermetic(argv) is Ok(_))
+
+  // When hide_held_out_tests is false (e.g. directory absent), no tmpfs overlay is added
+  let no_ho_argv = build_sandbox_exec_args(
+    cfg,
+    { ..def_pol, hide_held_out_tests: false },
+    "c-l5",
+    cell_path,
+    ["true"],
+  )
+  assert_true(!no_ho_argv.contains(cell_path + "/held_out_tests"))
+
+  // Validation sandbox NEVER hides held_out_tests so validator can execute held-out tests
+  let val_argv = build_validation_sandbox_args(
+    "/lab/hub.git",
+    "/lab/validation/slot-0",
+    "val-l5-0",
+    ["ls", "held_out_tests"],
+    policy=def_pol,
+  )
+  assert_true(!val_argv.contains("/lab/validation/slot-0/held_out_tests"))
+  assert_true(verify_sandbox_argv_hermetic(val_argv) is Ok(_))
+}

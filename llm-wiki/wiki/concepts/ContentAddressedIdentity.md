@@ -3,7 +3,7 @@ title: Content-Addressed Identity
 type: concept
 tags: identity, hashing, sha256, moonbit, mars, reproducibility
 sources: CONTRACTS.md; toolchain.lock; mars-next/spec/MARS-1.0-SPEC.md
-last_updated: 2026-11-28
+last_updated: 2026-11-29
 ---
 
 ## Definition

@@ -1,9 +1,9 @@
 # MoonBit 1.0 RC1 Toolchain Facts (Empirically Verified)
 
-Verified: 2026-11-28 on `Linux aarch64` (`linux-aarch64`)
+Verified: 2026-11-29 on `Linux aarch64` (`linux-aarch64`)
 Lock file: [`toolchain.lock`](../toolchain.lock)
-Canonical `ToolchainDigest`: `tc:sha256:87efd65580f2458f820b11e4438c47e16b0360236e11422cca2c0b9b32313a41`
-*(Historical Wave-1 pre-solver digest prior to installing Z3 5.3.3, cvc5 1.4.2, Quint 0.35.0, Lean 4.35.0, and Veil 2.0: `tc:sha256:4c7b95c28c3b9dfe5e652470d93a2200485d2b70b56f278c61e6af34ea66fdeb`.)*
+Canonical `ToolchainDigest`: `tc:sha256:ea963b821b50400d8baae74c56e76d0e992f46effd2a5faea9885e04ac8730b7`
+*(Historical Wave-1 pre-solver digest prior to installing Z3 5.3.3, cvc5 1.4.2, Quint 0.35.0, Lean 4.35.0, and Veil 2.0: `tc:sha256:4c7b95c28c3b9dfe5e652470d93a2200485d2b70b56f278c61e6af34ea66fdeb`; pre-QG10 digest prior to removing the stale `platform.python` pin: `tc:sha256:87efd65580f2458f820b11e4438c47e16b0360236e11422cca2c0b9b32313a41`.)*
 
 ---
 
@@ -43,7 +43,7 @@ Pinned host tools (`[platform]` in `toolchain.lock`):
 - `bwrap` (bubblewrap): `0.13.1`
 - `clang`: `23.1.3`
 - `node`: `26.13.1` (mise-managed; verify `node --version` matches before running JS/Quint/MCP checks because system `/usr/bin/node` may differ)
-- `python3`: `3.14.8`
+- Zero Python required (pure MoonBit 1.0 RC1 stack)
 
 ---
 

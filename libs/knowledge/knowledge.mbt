@@ -1,8 +1,21 @@
 ///|
-pub let knowledge_provenance : String = "llm_inferred"
+/// Provenance class for deterministic non-code document extraction (no LLM invoked).
+/// Matches the `parser_extracted` enum value in `schemas/moonbit-source-facts.v1.schema.json`.
+pub let knowledge_provenance : String = "parser_extracted"
+
+///|
+/// Provenance class reserved strictly for genuine external LLM-inferred edges.
+pub let llm_knowledge_provenance : String = "llm_inferred"
 
 ///|
 pub let describes_relation : String = "DESCRIBES"
+
+///|
+/// Returns true iff `provenance` is an allowed knowledge-layer provenance class
+/// (`parser_extracted` for deterministic document indexing, or `llm_inferred` for real LLM runs).
+pub fn is_valid_knowledge_provenance(provenance : String) -> Bool {
+  provenance == knowledge_provenance || provenance == llm_knowledge_provenance
+}
 
 ///|
 #derive(Eq, Debug)
@@ -114,8 +127,9 @@ pub fn compute_object_store_key(
 }
 
 ///|
-/// Links non-code document text to compiler-resolved LogicalDefIds via DESCRIBES edges
-/// strictly labeled provenance="llm_inferred". Refuses code files.
+/// Links non-code document text to compiler-resolved LogicalDefIds via deterministic
+/// substring matching, emitting DESCRIBES edges labeled provenance="parser_extracted"
+/// (NOT "llm_inferred", since no LLM runs here). Refuses code files.
 pub fn link_non_code_document(
   doc_path : String,
   concept_id : String,
@@ -145,6 +159,55 @@ pub fn link_non_code_document(
 }
 
 ///|
+/// Compare the `knowledge_layer` digest recorded in a graph manifest against the
+/// currently loaded knowledge bundle's digest.
+/// Returns `(is_stale, reason)` where `is_stale = false` iff both digests are
+/// present, non-empty, and equal.
+pub fn check_manifest_knowledge_staleness(
+  manifest_knowledge_digest : String?,
+  current_knowledge_digest : String?,
+) -> (Bool, String) {
+  match (manifest_knowledge_digest, current_knowledge_digest) {
+    (None, None) => (true, "knowledge_layer_absent")
+    (Some(_), None) => (true, "knowledge_layer_missing_on_disk")
+    (None, Some(_)) => (true, "manifest_missing_knowledge_layer_digest")
+    (Some(m), Some(c)) =>
+      if m.is_empty() || c.is_empty() {
+        (true, "empty_knowledge_layer_digest")
+      } else if m == c {
+        (false, "fresh")
+      } else {
+        (true, "manifest_digest_mismatch:expected=" + m + ",actual=" + c)
+      }
+  }
+}
+
+///|
+/// Resolve a `KnowledgeState` from manifest vs current `knowledge_layer` digests
+/// so callers (including the CLI) automatically degrade fail-open on digest drift
+/// without requiring a manual `--knowledge-stale` flag.
+pub fn resolve_knowledge_state_by_manifest(
+  manifest_knowledge_digest : String?,
+  current_knowledge_digest : String?,
+  edges : Array[DescribesEdge],
+) -> KnowledgeState {
+  match (manifest_knowledge_digest, current_knowledge_digest) {
+    (None, None) => Unavailable("manifest_has_no_knowledge_layer")
+    _ => {
+      let (is_stale, reason) = check_manifest_knowledge_staleness(
+        manifest_knowledge_digest,
+        current_knowledge_digest,
+      )
+      if is_stale {
+        Stale(reason)
+      } else {
+        Available(edges)
+      }
+    }
+  }
+}
+
+///|
 /// Fail-open query (Sec 22): degrades cleanly to compiler facts when Graphify/knowledge
 /// layer is unavailable, stale, or corrupt, with zero impact on commit correctness.
 pub fn query_fail_open(
@@ -158,7 +221,7 @@ pub fn query_fail_open(
       for e in edges {
         if e.target_def == target_def &&
           e.relation == describes_relation &&
-          e.provenance == knowledge_provenance {
+          is_valid_knowledge_provenance(e.provenance) {
           matched.push(e)
         }
       }

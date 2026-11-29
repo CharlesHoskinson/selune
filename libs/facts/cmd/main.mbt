@@ -17,6 +17,11 @@ fn print_usage() -> Unit {
   println("  evidence --store <dir> [--record <evidence.json>] [--candidate <id>] [--closure <cl>] [--obligation <ob>]")
   println("  gc-overlays --store <dir> [--now <unix_s>]")
   println("  export-snapshot --store <dir> --revision <rev> [--output <path>]")
+  println("  graph-ingest-ogs --store <dir> --ogs <ogs.json> [--revision <rev>]")
+  println("  graph-traverse --store <dir> --revision <rev> --start-id <id> [--max-hops N] [--rel <REL>]")
+  println("  graph-match --store <dir> --revision <rev> [--src-label <L>] [--rel <R>] [--dst-label <L>]")
+  println("  graph-kg-store --store <dir> --input <kg.json> [--snapshot-id <id>] [--revision <rev>] [--manifest-digest <man>]")
+  println("  graph-kg-query --store <dir> --snapshot-id <id> --target <entity_id> [--max-hops N]")
   println("  validate-json <json_file> [--schema <schema_id>]")
   println("  self-test")
 }
@@ -316,6 +321,146 @@ fn run_cli(args : Array[String]) -> Int {
                 }
                 None => println(text)
               }
+            }
+            "graph-ingest-ogs" => {
+              let ogs_path = match flags.get("--ogs") {
+                Some(p) => p
+                None =>
+                  if pos.length() > 0 {
+                    pos[0]
+                  } else {
+                    raise Fact("graph-ingest-ogs requires --ogs <ogs.json>")
+                  }
+              }
+              let ogs_raw = match host_read_file_string(ogs_path) {
+                Some(s) => s
+                None => raise IoError("Cannot read OGS JSON file: \{ogs_path}")
+              }
+              let (oid, schema_uri, version) = validate_ogs_ontology_json(ogs_raw)
+              let ogs_dig = store_ogs_ontology(
+                store.db,
+                flags.get("--ontology-id").unwrap_or(oid),
+                schema_uri,
+                version,
+                ogs_raw,
+                "",
+              )
+              let mut proj_nodes = 0
+              let mut proj_edges = 0
+              match flags.get("--revision") {
+                Some(rev) => {
+                  let (nc, ec) = project_ogs_graph(store.db, rev)
+                  proj_nodes = nc
+                  proj_edges = ec
+                }
+                None => ()
+              }
+              let out : Map[String, Json] = Map([])
+              out.set("status", Json::string("ok"))
+              out.set("ontology_id", Json::string(flags.get("--ontology-id").unwrap_or(oid)))
+              out.set("schema_uri", Json::string(schema_uri))
+              out.set("version", Json::string(version))
+              out.set("ogs_digest", Json::string(ogs_dig))
+              out.set("projected_nodes", Json::number(proj_nodes.to_double()))
+              out.set("projected_edges", Json::number(proj_edges.to_double()))
+              println(@facts.canonical_json_string(Json::object(out)))
+            }
+            "graph-traverse" => {
+              let rev = match flags.get("--revision") {
+                Some(r) => r
+                None => raise Fact("graph-traverse requires --revision")
+              }
+              let start_id = match flags.get("--start-id") {
+                Some(s) => s
+                None => raise Fact("graph-traverse requires --start-id")
+              }
+              let max_hops = parse_int_or(flags.get("--max-hops").unwrap_or("4"), 4)
+              let hits = graph_traverse_cte(
+                store.db,
+                rev,
+                start_id,
+                max_hops,
+                flags.get("--rel"),
+              )
+              let rows : Array[Json] = []
+              for h in hits {
+                rows.push(traverse_hit_to_json(h))
+              }
+              println(@facts.canonical_json_string(Json::array(rows)))
+            }
+            "graph-match" => {
+              let rev = match flags.get("--revision") {
+                Some(r) => r
+                None => raise Fact("graph-match requires --revision")
+              }
+              let matches = graph_match_pattern(
+                store.db,
+                rev,
+                flags.get("--src-label"),
+                flags.get("--rel"),
+                flags.get("--dst-label"),
+              )
+              let rows : Array[Json] = []
+              for m in matches {
+                rows.push(pattern_match_to_json(m))
+              }
+              println(@facts.canonical_json_string(Json::array(rows)))
+            }
+            "graph-kg-store" => {
+              let kg_path = match flags.get("--input") {
+                Some(p) => p
+                None =>
+                  if pos.length() > 0 {
+                    pos[0]
+                  } else {
+                    raise Fact("graph-kg-store requires --input <kg.json>")
+                  }
+              }
+              let raw = match host_read_file_string(kg_path) {
+                Some(s) => s
+                None => raise IoError("Cannot read knowledge graph JSON file: \{kg_path}")
+              }
+              let doc = @json.parse(raw) catch { err => raise Fact("Invalid JSON: \{err}") }
+              let dm = match doc {
+                Object(m) => m
+                _ => raise Fact("Knowledge graph input must be a JSON object")
+              }
+              let snap_id = flags.get("--snapshot-id").unwrap_or(json_get_str(dm, "snapshot_id"))
+              let rev = flags.get("--revision").unwrap_or(json_get_str(dm, "revision"))
+              let man_dig = flags.get("--manifest-digest").unwrap_or(json_get_str(dm, "manifest_digest"))
+              let kn_dig = flags.get("--knowledge-digest").unwrap_or(json_get_str(dm, "knowledge_digest"))
+              let nodes = parse_kg_nodes_json(dm)
+              let edges = parse_kg_edges_json(dm)
+              let (nc, ec) = store_knowledge_graph(
+                store.db,
+                snap_id,
+                rev,
+                man_dig,
+                kn_dig,
+                nodes,
+                edges,
+              )
+              let out : Map[String, Json] = Map([])
+              out.set("status", Json::string("stored"))
+              out.set("snapshot_id", Json::string(snap_id))
+              out.set("revision", Json::string(rev))
+              out.set("manifest_digest", Json::string(man_dig))
+              out.set("nodes_stored", Json::number(nc.to_double()))
+              out.set("edges_stored", Json::number(ec.to_double()))
+              println(@facts.canonical_json_string(Json::object(out)))
+            }
+            "graph-kg-query" => {
+              let snap_id = match flags.get("--snapshot-id") {
+                Some(s) => s
+                None => raise Fact("graph-kg-query requires --snapshot-id")
+              }
+              let target = match flags.get("--target") {
+                Some(t) => t
+                None => raise Fact("graph-kg-query requires --target")
+              }
+              let max_hops = parse_int_or(flags.get("--max-hops").unwrap_or("2"), 2)
+              let res = query_knowledge_graph(store.db, snap_id, target, max_hops)
+              println(@facts.canonical_json_string(kg_query_result_to_json(res)))
             }
             _ => raise Fact("Unknown command: '\{cmd}'")
         }

@@ -1,0 +1,33 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_mcp/cmd/server"
+
+// Values
+
+// Errors
+
+// Types and methods
+type AgenticRunResult
+
+type AuthPrincipal
+
+type AuthzOk
+
+type ExecResult
+
+type HttpMeta
+
+type HttpRequestHead
+
+type RpcError
+
+type RpcOutcome
+
+type ServerOpts
+
+type TempScratch
+
+type WikiIndexEntry
+
+// Type aliases
+
+// Traits

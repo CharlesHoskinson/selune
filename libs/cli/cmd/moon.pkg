@@ -10,14 +10,19 @@ import {
   "moonbitlang/x/fs",
   "hoskinson/agentic_cli" @cli,
   "hoskinson/agentic_cli/proofs" @cproofs,
+  "hoskinson/agentic_identity" @id,
+  "hoskinson/agentic_edit" @edit,
+  "hoskinson/agentic_toolchain" @tc,
   "hoskinson/agentic_telemetry" @tel,
   "hoskinson/agentic_runtime" @rt,
   "hoskinson/agentic_runtime/host_proc" @hp,
   "hoskinson/agentic_queue" @q,
+  "hoskinson/agentic_policy" @pol,
 }
 
 supported_targets = "native"
 
 options(
   "native-stub": [ "cli_stub.c" ],
+  "link": { "native": { "cc-link-flags": "-lsqlite3" } },
 )

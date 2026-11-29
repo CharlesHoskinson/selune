@@ -214,17 +214,28 @@ pub fn parse_prove_output(
     }
   }
   let mut has_error_diag = false
+  let mut has_proof_failure = false
   for d in diagnostics {
     if d.level == "error" {
       has_error_diag = true
     }
   }
+  for line_v in normalized.split("\n") {
+    let line = line_v.trim().to_owned()
+    if line.has_prefix("Failed:") ||
+      line.contains("goals failed") ||
+      line.contains("could not be proved") ||
+      line.contains("counterexample") ||
+      line.contains("Counterexample") {
+      has_proof_failure = true
+    }
+  }
   let status : ProveStatus = match missing_solver {
     Some(msg) => MissingSolver(msg)
     None =>
-      if exit_code == 0 && !has_error_diag && raw_error is None {
+      if exit_code == 0 && !has_error_diag && !has_proof_failure && raw_error is None {
         Proved
-      } else if has_error_diag {
+      } else if has_error_diag || has_proof_failure {
         Failed
       } else {
         ToolError(raw_error.unwrap_or("moon prove exited non-zero"))

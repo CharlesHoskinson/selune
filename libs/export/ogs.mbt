@@ -566,12 +566,306 @@ fn str_in_arr(needle : String, arr : Array[String]) -> Bool {
 }
 
 ///|
-/// Validate an OGS 1.1.0 JSON document against structural and semantic OGS 1.1.0 rules.
+fn ogs_char_count(s : String) -> Int {
+  let mut n = 0
+  for _ch in s {
+    n = n + 1
+  }
+  n
+}
+
+///|
+fn is_valid_ogs_property_type(t : String) -> Bool {
+  let valid_types = [
+    "ANY", "LIST<ANY>", "BOOLEAN", "LIST<BOOLEAN>", "DATE", "LIST<DATE>",
+    "DURATION", "LIST<DURATION>", "FLOAT32", "LIST<FLOAT32>", "FLOAT",
+    "LIST<FLOAT>", "INTEGER8", "LIST<INTEGER8>", "INTEGER16",
+    "LIST<INTEGER16>", "INTEGER32", "LIST<INTEGER32>", "INTEGER",
+    "LIST<INTEGER>", "LOCAL DATETIME", "LIST<LOCAL DATETIME>", "LOCAL TIME",
+    "LIST<LOCAL TIME>", "POINT", "LIST<POINT>", "STRING", "LIST<STRING>",
+    "VECTOR<FLOAT>", "VECTOR<FLOAT32>", "VECTOR<INTEGER>", "VECTOR<INTEGER32>",
+    "VECTOR<INTEGER16>", "VECTOR<INTEGER8>", "ZONED DATETIME",
+    "LIST<ZONED DATETIME>", "ZONED TIME", "LIST<ZONED TIME>", "UUID",
+  ]
+  str_in_arr(t, valid_types)
+}
+
+///|
+fn is_valid_ogs_constraint_type(t : String) -> Bool {
+  t == "EXISTS" || t == "KEY" || t == "PROPERTY_TYPE" || t == "UNIQUE"
+}
+
+///|
+fn is_valid_ogs_index_type(t : String) -> Bool {
+  t == "FULLTEXT" ||
+  t == "POINT" ||
+  t == "RANGE" ||
+  t == "TEXT" ||
+  t == "VECTOR" ||
+  t == "LOOKUP"
+}
+
+///|
+fn check_ogs_no_dup_strings(
+  arr : Array[Json],
+  path : String,
+  errors : Array[String],
+) -> Unit {
+  let seen : Map[String, Bool] = Map([])
+  for item in arr {
+    match item {
+      String(s) => {
+        if seen.contains(s) {
+          errors.push("\{path}: duplicate entry '\{s}'")
+        }
+        seen.set(s, true)
+      }
+      _ => errors.push("\{path}: expected string element")
+    }
+  }
+}
+
+///|
+fn check_ogs_property(
+  prop_map : Map[String, Json],
+  base_path : String,
+  errors : Array[String],
+) -> Unit {
+  match prop_map.get("type") {
+    Some(String(pt)) =>
+      if !is_valid_ogs_property_type(pt) {
+        errors.push("\{base_path}.type: invalid OGS 1.1.0 Neo4jType '\{pt}'")
+      }
+    _ => errors.push("\{base_path}.type: required Neo4jType string missing")
+  }
+  match prop_map.get("description") {
+    Some(String(d)) =>
+      if ogs_char_count(d) > 1024 {
+        errors.push("\{base_path}.description exceeds 1024 chars")
+      }
+    Some(_) => errors.push("\{base_path}.description: must be a string")
+    None => ()
+  }
+  match prop_map.get("name") {
+    Some(String(n)) =>
+      if ogs_char_count(n) > 256 {
+        errors.push("\{base_path}.name exceeds 256 chars")
+      }
+    Some(_) => errors.push("\{base_path}.name: must be a string")
+    None => ()
+  }
+  match prop_map.get("must_exist") {
+    Some(True) | Some(False) | None => ()
+    Some(_) => errors.push("\{base_path}.must_exist: must be a boolean")
+  }
+  match prop_map.get("aliases") {
+    Some(Array(al)) => check_ogs_no_dup_strings(al, "\{base_path}.aliases", errors)
+    Some(_) => errors.push("\{base_path}.aliases: must be an array of strings")
+    None => ()
+  }
+  if prop_map.contains("pattern") && prop_map.contains("one_of") {
+    errors.push("\{base_path}: cannot set both pattern and one_of")
+  }
+  match prop_map.get("one_of") {
+    Some(Array(items)) => {
+      if items.length() == 0 {
+        errors.push("\{base_path}.one_of: must not be empty")
+      }
+      let seen : Map[String, Bool] = Map([])
+      for item in items {
+        let key = @facts.canonical_json_string(item)
+        if seen.contains(key) {
+          errors.push("\{base_path}.one_of: duplicate value \{key}")
+        }
+        seen.set(key, true)
+      }
+    }
+    Some(_) => errors.push("\{base_path}.one_of: must be an array")
+    None => ()
+  }
+  match prop_map.get("extensions") {
+    Some(Object(ext)) =>
+      match ext.get("custom") {
+        Some(c) => check_ogs_no_nulls(c, "\{base_path}.extensions.custom", errors)
+        None => ()
+      }
+    Some(_) => errors.push("\{base_path}.extensions: must be an object")
+    None => ()
+  }
+}
+
+///|
+fn check_ogs_constraint(
+  con_map : Map[String, Json],
+  owner_props : Map[String, Json],
+  seen_constraint_names : Map[String, Bool],
+  base_path : String,
+  errors : Array[String],
+) -> Unit {
+  match con_map.get("name") {
+    Some(String(n)) => {
+      if ogs_char_count(n) > 800 {
+        errors.push("\{base_path}.name exceeds 800 chars")
+      }
+      if seen_constraint_names.contains(n) {
+        errors.push("\{base_path}.name: duplicate constraint name '\{n}'")
+      }
+      seen_constraint_names.set(n, true)
+    }
+    Some(_) => errors.push("\{base_path}.name: must be a string")
+    None => ()
+  }
+  let ctype = match con_map.get("type") {
+    Some(String(t)) => {
+      if !is_valid_ogs_constraint_type(t) {
+        errors.push("\{base_path}.type: invalid constraint type '\{t}'")
+      }
+      t
+    }
+    _ => {
+      errors.push("\{base_path}.type: required constraint type missing")
+      ""
+    }
+  }
+  let cprops = match con_map.get("properties") {
+    Some(Array(arr)) => arr
+    _ => {
+      errors.push("\{base_path}.properties: required array of property names missing")
+      []
+    }
+  }
+  if cprops.length() == 0 {
+    errors.push("\{base_path}.properties: must cover at least 1 property")
+  }
+  check_ogs_no_dup_strings(cprops, "\{base_path}.properties", errors)
+  for p in cprops {
+    match p {
+      String(ps) =>
+        if !owner_props.contains(ps) {
+          errors.push("\{base_path}: unknown property '\{ps}'")
+        }
+      _ => ()
+    }
+  }
+  if (ctype == "EXISTS" || ctype == "PROPERTY_TYPE") && cprops.length() != 1 {
+    errors.push("\{base_path}: \{ctype} must cover exactly 1 property")
+  }
+  match con_map.get("extensions") {
+    Some(Object(ext)) =>
+      match ext.get("custom") {
+        Some(c) => check_ogs_no_nulls(c, "\{base_path}.extensions.custom", errors)
+        None => ()
+      }
+    Some(_) => errors.push("\{base_path}.extensions: must be an object")
+    None => ()
+  }
+}
+
+///|
+fn check_ogs_indexes(
+  imap : Map[String, Json],
+  owner_props : Map[String, Json],
+  seen_index_names : Map[String, Bool],
+  prefix : String,
+  allow_labels : Bool,
+  errors : Array[String],
+) -> Unit {
+  for idx_id, idx_json in imap {
+    let ipath = "\{prefix}.extensions.indexes.\{idx_id}"
+    match idx_json {
+      Object(idx) => {
+        let itype = match idx.get("type") {
+          Some(String(t)) => {
+            if !is_valid_ogs_index_type(t) {
+              errors.push("\{ipath}.type: invalid index type '\{t}'")
+            }
+            Some(t)
+          }
+          _ => {
+            errors.push("\{ipath}.type: required index type missing")
+            None
+          }
+        }
+        match idx.get("name") {
+          Some(String(n)) => {
+            if ogs_char_count(n) > 800 {
+              errors.push("\{ipath}.name exceeds 800 chars")
+            }
+            if seen_index_names.contains(n) {
+              errors.push("\{ipath}.name: duplicate index name '\{n}'")
+            }
+            seen_index_names.set(n, true)
+          }
+          Some(_) => errors.push("\{ipath}.name: must be a string")
+          None => ()
+        }
+        if allow_labels {
+          match idx.get("labels") {
+            Some(Array(lbls)) => check_ogs_no_dup_strings(lbls, "\{ipath}.labels", errors)
+            Some(_) => errors.push("\{ipath}.labels: must be an array")
+            None => ()
+          }
+        }
+        match idx.get("properties") {
+          Some(Array(iprops)) => {
+            check_ogs_no_dup_strings(iprops, "\{ipath}.properties", errors)
+            for p in iprops {
+              match p {
+                String(ps) =>
+                  if !owner_props.contains(ps) {
+                    errors.push("\{ipath}: unknown property '\{ps}'")
+                  }
+                _ => ()
+              }
+            }
+          }
+          Some(_) => errors.push("\{ipath}.properties: must be an array")
+          None => ()
+        }
+        match idx.get("options") {
+          Some(Object(opts)) =>
+            match (opts.get("type"), itype) {
+              (Some(String(ot)), Some(it)) =>
+                if ot != it {
+                  errors.push("\{ipath}: options.type != index.type")
+                }
+              _ => errors.push("\{ipath}: options.type != index.type")
+            }
+          Some(_) => errors.push("\{ipath}.options: must be an object")
+          None => ()
+        }
+        match idx.get("custom") {
+          Some(c) => check_ogs_no_nulls(c, "\{ipath}.custom", errors)
+          None => ()
+        }
+      }
+      _ => errors.push("\{ipath}: index entry must be an object")
+    }
+  }
+}
+
+///|
+/// Validate an OGS 1.1.0 JSON document against full upstream OGS 1.1.0 structural
+/// and semantic rules (node kind declarations, relationship endpoints & cardinality,
+/// Neo4j property types, key/exists/unique constraints, indexes, duplicate detection,
+/// length limits, null-free custom extensions, and prohibition on unqualified PROVES).
 pub fn validate_ogs_document_json(doc : Json) -> Array[String] {
   let errors : Array[String] = []
   let allowed_roots = [
     "schema", "version", "id", "name", "description", "nodes", "relationships", "extensions",
   ]
+  let allowed_node_keys = [
+    "label", "labels", "properties", "constraints", "extensions", "description",
+    "aliases", "reference",
+  ]
+  let allowed_rel_keys = [
+    "type", "from", "to", "properties", "constraints", "extensions",
+    "description", "aliases", "reference",
+  ]
+  let seen_constraint_names : Map[String, Bool] = Map([])
+  let seen_index_names : Map[String, Bool] = Map([])
+  let seen_node_labels : Map[String, String] = Map([])
+
   match doc {
     Object(m) => {
       for req in ["schema", "version", "id"] {
@@ -582,6 +876,22 @@ pub fn validate_ogs_document_json(doc : Json) -> Array[String] {
             }
           _ => errors.push("$.\{req}: required non-empty string missing")
         }
+      }
+      match m.get("name") {
+        Some(String(n)) =>
+          if ogs_char_count(n) > 256 {
+            errors.push("$.name: exceeds 256 chars")
+          }
+        Some(_) => errors.push("$.name: must be a string")
+        None => ()
+      }
+      match m.get("description") {
+        Some(String(d)) =>
+          if ogs_char_count(d) > 65536 {
+            errors.push("$.description: exceeds 65,536 chars")
+          }
+        Some(_) => errors.push("$.description: must be a string")
+        None => ()
       }
       for k, _ in m {
         if !str_in_arr(k, allowed_roots) {
@@ -596,89 +906,345 @@ pub fn validate_ogs_document_json(doc : Json) -> Array[String] {
           None
         }
       }
+      match nodes_map {
+        Some(nm) =>
+          for nid, nval in nm {
+            let nprefix = "$.nodes.\{nid}"
+            match nval {
+              Object(node) => {
+                for nk, _ in node {
+                  if !str_in_arr(nk, allowed_node_keys) {
+                    errors.push("\{nprefix}: additional node property forbidden: '\{nk}'")
+                  }
+                }
+                let mut primary_label : String? = None
+                match node.get("label") {
+                  Some(String(l)) =>
+                    if l.length() == 0 {
+                      errors.push("\{nprefix}.label: must be non-empty")
+                    } else {
+                      primary_label = Some(l)
+                    }
+                  Some(_) => errors.push("\{nprefix}.label: must be a string")
+                  None => ()
+                }
+                match node.get("labels") {
+                  Some(Object(lmap)) => {
+                    match lmap.get("identifier") {
+                      Some(String(id_l)) =>
+                        if id_l.length() == 0 {
+                          errors.push("\{nprefix}.labels.identifier: must be non-empty")
+                        } else if primary_label is None {
+                          primary_label = Some(id_l)
+                        }
+                      Some(_) => errors.push("\{nprefix}.labels.identifier: must be a string")
+                      None => ()
+                    }
+                    match lmap.get("implied") {
+                      Some(Array(imp)) =>
+                        check_ogs_no_dup_strings(imp, "\{nprefix}.labels.implied", errors)
+                      Some(_) => errors.push("\{nprefix}.labels.implied: must be an array")
+                      None => ()
+                    }
+                    match lmap.get("optional") {
+                      Some(Array(opt)) =>
+                        check_ogs_no_dup_strings(opt, "\{nprefix}.labels.optional", errors)
+                      Some(_) => errors.push("\{nprefix}.labels.optional: must be an array")
+                      None => ()
+                    }
+                    match lmap.get("extensions") {
+                      Some(Object(lext)) =>
+                        match lext.get("custom") {
+                          Some(c) =>
+                            check_ogs_no_nulls(c, "\{nprefix}.labels.extensions.custom", errors)
+                          None => ()
+                        }
+                      Some(_) => errors.push("\{nprefix}.labels.extensions: must be an object")
+                      None => ()
+                    }
+                  }
+                  Some(_) => errors.push("\{nprefix}.labels: must be an object")
+                  None => ()
+                }
+                match primary_label {
+                  None =>
+                    if !node.contains("labels") {
+                      errors.push("\{nprefix}: node kind must declare 'label' or 'labels'")
+                    }
+                  Some(lbl) =>
+                    match seen_node_labels.get(lbl) {
+                      Some(other_id) =>
+                        errors.push(
+                          "\{nprefix}: duplicate node label '\{lbl}' (already declared by '\{other_id}')",
+                        )
+                      None => seen_node_labels.set(lbl, nid)
+                    }
+                }
+                match node.get("description") {
+                  Some(String(d)) =>
+                    if ogs_char_count(d) > 1024 {
+                      errors.push("\{nprefix}.description exceeds 1024 chars")
+                    }
+                  Some(_) => errors.push("\{nprefix}.description: must be a string")
+                  None => ()
+                }
+                match node.get("aliases") {
+                  Some(Array(al)) => check_ogs_no_dup_strings(al, "\{nprefix}.aliases", errors)
+                  Some(_) => errors.push("\{nprefix}.aliases: must be an array")
+                  None => ()
+                }
+                let nprops : Map[String, Json] = match node.get("properties") {
+                  Some(Object(pm)) => {
+                    for pid, pval in pm {
+                      match pval {
+                        Object(prop) =>
+                          check_ogs_property(prop, "\{nprefix}.properties.\{pid}", errors)
+                        _ => errors.push("\{nprefix}.properties.\{pid}: must be an object")
+                      }
+                    }
+                    pm
+                  }
+                  Some(_) => {
+                    errors.push("\{nprefix}.properties: must be an object")
+                    Map([])
+                  }
+                  None => Map([])
+                }
+                match node.get("constraints") {
+                  Some(Object(cmap)) =>
+                    for cid, cval in cmap {
+                      match cval {
+                        Object(con_map) =>
+                          check_ogs_constraint(
+                            con_map,
+                            nprops,
+                            seen_constraint_names,
+                            "\{nprefix}.constraints.\{cid}",
+                            errors,
+                          )
+                        _ => errors.push("\{nprefix}.constraints.\{cid}: must be an object")
+                      }
+                    }
+                  Some(_) => errors.push("\{nprefix}.constraints: must be an object")
+                  None => ()
+                }
+                match node.get("extensions") {
+                  Some(Object(nex)) => {
+                    match nex.get("custom") {
+                      Some(c) => check_ogs_no_nulls(c, "\{nprefix}.extensions.custom", errors)
+                      None => ()
+                    }
+                    match nex.get("display") {
+                      Some(Object(dmap)) =>
+                        match dmap.get("custom") {
+                          Some(c) =>
+                            check_ogs_no_nulls(c, "\{nprefix}.extensions.display.custom", errors)
+                          None => ()
+                        }
+                      Some(_) => errors.push("\{nprefix}.extensions.display: must be an object")
+                      None => ()
+                    }
+                    match nex.get("indexes") {
+                      Some(Object(imap)) =>
+                        check_ogs_indexes(
+                          imap,
+                          nprops,
+                          seen_index_names,
+                          nprefix,
+                          true,
+                          errors,
+                        )
+                      Some(_) => errors.push("\{nprefix}.extensions.indexes: must be an object")
+                      None => ()
+                    }
+                  }
+                  Some(_) => errors.push("\{nprefix}.extensions: must be an object")
+                  None => ()
+                }
+              }
+              _ => errors.push("\{nprefix}: node entry must be an object")
+            }
+          }
+        None => ()
+      }
+
       match m.get("relationships") {
         None => ()
         Some(Object(rm)) =>
           for rid, rval in rm {
+            let rprefix = "$.relationships.\{rid}"
             match rval {
               Object(rel) => {
+                for rk, _ in rel {
+                  if !str_in_arr(rk, allowed_rel_keys) {
+                    errors.push(
+                      "\{rprefix}: additional relationship property forbidden: '\{rk}'",
+                    )
+                  }
+                }
                 let rtype = match rel.get("type") {
-                  Some(String(s)) => s
-                  _ => ""
+                  Some(String(s)) => {
+                    if s.length() == 0 {
+                      errors.push("\{rprefix}.type: required non-empty string missing")
+                    }
+                    s
+                  }
+                  _ => {
+                    errors.push("\{rprefix}.type: required non-empty string missing")
+                    ""
+                  }
                 }
                 let lower = rtype.to_lower()
                 if lower == "proves" || lower == "verifies" {
                   errors.push(
-                    "$.relationships.\{rid}: unqualified '\{rtype}' relationship forbidden",
+                    "\{rprefix}: unqualified '\{rtype}' relationship forbidden",
                   )
                 }
-                match nodes_map {
-                  Some(nm) =>
-                    for end_key in ["from", "to"] {
-                      match rel.get(end_key) {
-                        Some(Object(em)) =>
-                          match em.get("node") {
-                            Some(String(target_node)) =>
-                              if !nm.contains(target_node) {
+                match rel.get("description") {
+                  Some(String(d)) =>
+                    if ogs_char_count(d) > 1024 {
+                      errors.push("\{rprefix}.description exceeds 1024 chars")
+                    }
+                  Some(_) => errors.push("\{rprefix}.description: must be a string")
+                  None => ()
+                }
+                match rel.get("aliases") {
+                  Some(Array(al)) => check_ogs_no_dup_strings(al, "\{rprefix}.aliases", errors)
+                  Some(_) => errors.push("\{rprefix}.aliases: must be an array")
+                  None => ()
+                }
+                for end_key in ["from", "to"] {
+                  let epath = "\{rprefix}.\{end_key}"
+                  match rel.get(end_key) {
+                    Some(Object(em)) => {
+                      match em.get("node") {
+                        Some(String(target_node)) =>
+                          if target_node.length() == 0 {
+                            errors.push("\{epath}.node: must be non-empty")
+                          } else {
+                            match nodes_map {
+                              Some(nm) =>
+                                if !nm.contains(target_node) {
+                                  errors.push(
+                                    "\{epath}.node: unknown node '\{target_node}'",
+                                  )
+                                }
+                              None =>
                                 errors.push(
-                                  "$.relationships.\{rid}.\{end_key}.node: unknown node '\{target_node}'",
+                                  "\{epath}.node: unknown node '\{target_node}' (no nodes declared)",
                                 )
-                              }
-                            _ => ()
+                            }
                           }
+                        _ => errors.push("\{epath}.node: required node reference missing")
+                      }
+                      let cnt : Double? = match em.get("count") {
+                        Some(Number(v, ..)) => Some(v)
+                        _ => None
+                      }
+                      let mn : Double? = match em.get("min_count") {
+                        Some(Number(v, ..)) => Some(v)
+                        _ => None
+                      }
+                      let mx : Double? = match em.get("max_count") {
+                        Some(Number(v, ..)) => Some(v)
+                        _ => None
+                      }
+                      match cnt {
+                        Some(c) => {
+                          if mn is Some(_) || mx is Some(_) {
+                            errors.push(
+                              "\{epath}: cannot set count with min_count/max_count",
+                            )
+                          }
+                          if c < 0.0 {
+                            errors.push("\{epath}.count must not be negative")
+                          }
+                        }
+                        None => ()
+                      }
+                      match mn {
+                        Some(v) if v < 0.0 =>
+                          errors.push("\{epath}.min_count must not be negative")
+                        _ => ()
+                      }
+                      match mx {
+                        Some(v) if v < 0.0 =>
+                          errors.push("\{epath}.max_count must not be negative")
+                        _ => ()
+                      }
+                      match (mn, mx) {
+                        (Some(lo), Some(hi)) if lo > hi =>
+                          errors.push("\{epath}: min_count > max_count")
                         _ => ()
                       }
                     }
-                  None => ()
+                    _ => errors.push("\{epath}: required endpoint object missing")
+                  }
                 }
-                match rel.get("extensions") {
-                  Some(Object(rex)) =>
-                    match rex.get("custom") {
-                      Some(c) =>
-                        check_ogs_no_nulls(c, "$.relationships.\{rid}.extensions.custom", errors)
-                      None => ()
-                    }
-                  _ => ()
-                }
-              }
-              _ => ()
-            }
-          }
-        Some(_) => errors.push("$.relationships: must be an object keyed by relationship id")
-      }
-      match nodes_map {
-        Some(nm) =>
-          for nid, nval in nm {
-            match nval {
-              Object(node) => {
-                match node.get("properties") {
-                  Some(Object(pm)) =>
+                let rprops : Map[String, Json] = match rel.get("properties") {
+                  Some(Object(pm)) => {
                     for pid, pval in pm {
                       match pval {
                         Object(prop) =>
-                          if prop.contains("pattern") && prop.contains("one_of") {
-                            errors.push(
-                              "$.nodes.\{nid}.properties.\{pid}: cannot set both pattern and one_of",
-                            )
-                          }
-                        _ => ()
+                          check_ogs_property(prop, "\{rprefix}.properties.\{pid}", errors)
+                        _ => errors.push("\{rprefix}.properties.\{pid}: must be an object")
                       }
                     }
-                  _ => ()
+                    pm
+                  }
+                  Some(_) => {
+                    errors.push("\{rprefix}.properties: must be an object")
+                    Map([])
+                  }
+                  None => Map([])
                 }
-                match node.get("extensions") {
-                  Some(Object(nex)) =>
-                    match nex.get("custom") {
-                      Some(c) => check_ogs_no_nulls(c, "$.nodes.\{nid}.extensions.custom", errors)
+                match rel.get("constraints") {
+                  Some(Object(cmap)) =>
+                    for cid, cval in cmap {
+                      match cval {
+                        Object(con_map) =>
+                          check_ogs_constraint(
+                            con_map,
+                            rprops,
+                            seen_constraint_names,
+                            "\{rprefix}.constraints.\{cid}",
+                            errors,
+                          )
+                        _ => errors.push("\{rprefix}.constraints.\{cid}: must be an object")
+                      }
+                    }
+                  Some(_) => errors.push("\{rprefix}.constraints: must be an object")
+                  None => ()
+                }
+                match rel.get("extensions") {
+                  Some(Object(rex)) => {
+                    match rex.get("custom") {
+                      Some(c) =>
+                        check_ogs_no_nulls(c, "\{rprefix}.extensions.custom", errors)
                       None => ()
                     }
-                  _ => ()
+                    match rex.get("indexes") {
+                      Some(Object(imap)) =>
+                        check_ogs_indexes(
+                          imap,
+                          rprops,
+                          seen_index_names,
+                          rprefix,
+                          false,
+                          errors,
+                        )
+                      Some(_) => errors.push("\{rprefix}.extensions.indexes: must be an object")
+                      None => ()
+                    }
+                  }
+                  Some(_) => errors.push("\{rprefix}.extensions: must be an object")
+                  None => ()
                 }
               }
-              _ => ()
+              _ => errors.push("\{rprefix}: relationship entry must be an object")
             }
           }
-        None => ()
+        Some(_) => errors.push("$.relationships: must be an object keyed by relationship id")
       }
       match m.get("extensions") {
         Some(Object(ex)) =>
@@ -686,12 +1252,352 @@ pub fn validate_ogs_document_json(doc : Json) -> Array[String] {
             Some(c) => check_ogs_no_nulls(c, "$.extensions.custom", errors)
             None => ()
           }
-        _ => ()
+        Some(_) => errors.push("$.extensions: must be an object")
+        None => ()
       }
     }
     _ => errors.push("$: OGS document root must be a JSON object")
   }
   errors
+}
+
+///|
+fn ogs_yaml_leading_spaces(s : String) -> Int {
+  let mut i = 0
+  while i < s.length() && s[i] == ' ' {
+    i = i + 1
+  }
+  i
+}
+
+///|
+fn ogs_yaml_find_colon(trimmed : String) -> Int {
+  let mut in_sq = false
+  let mut in_dq = false
+  let n = trimmed.length()
+  let mut i = 0
+  while i < n {
+    let ch = trimmed[i]
+    if in_sq {
+      if ch == '\'' {
+        in_sq = false
+      }
+    } else if in_dq {
+      if ch == '\\' && i + 1 < n {
+        i = i + 2
+        continue
+      }
+      if ch == '"' {
+        in_dq = false
+      }
+    } else if ch == '\'' {
+      in_sq = true
+    } else if ch == '"' {
+      in_dq = true
+    } else if ch == ':' && (i + 1 == n || trimmed[i + 1] == ' ') {
+      return i
+    }
+    i = i + 1
+  }
+  -1
+}
+
+///|
+fn ogs_yaml_parse_int(s : String) -> Int? {
+  if s.length() == 0 {
+    return None
+  }
+  let mut i = 0
+  let mut neg = false
+  if s[0] == '-' {
+    neg = true
+    i = 1
+  }
+  if i >= s.length() {
+    return None
+  }
+  let mut acc = 0
+  while i < s.length() {
+    let c = s[i].to_int()
+    if c < 48 || c > 57 {
+      return None
+    }
+    acc = acc * 10 + (c - 48)
+    i = i + 1
+  }
+  Some(if neg { -acc } else { acc })
+}
+
+///|
+fn ogs_yaml_split_flow_items(inner : String) -> Array[String] {
+  let items : Array[String] = []
+  let mut sb = StringBuilder()
+  let mut in_sq = false
+  let mut in_dq = false
+  let mut depth = 0
+  let n = inner.length()
+  let mut i = 0
+  while i < n {
+    let ch = inner[i]
+    if in_sq {
+      sb.write_char(ch.to_int().unsafe_to_char())
+      if ch == '\'' {
+        in_sq = false
+      }
+    } else if in_dq {
+      sb.write_char(ch.to_int().unsafe_to_char())
+      if ch == '\\' && i + 1 < n {
+        i = i + 1
+        sb.write_char(inner[i].to_int().unsafe_to_char())
+      } else if ch == '"' {
+        in_dq = false
+      }
+    } else if ch == '\'' {
+      in_sq = true
+      sb.write_char('\'')
+    } else if ch == '"' {
+      in_dq = true
+      sb.write_char('"')
+    } else if ch == '[' || ch == '{' {
+      depth = depth + 1
+      sb.write_char(ch.to_int().unsafe_to_char())
+    } else if ch == ']' || ch == '}' {
+      if depth > 0 {
+        depth = depth - 1
+      }
+      sb.write_char(ch.to_int().unsafe_to_char())
+    } else if ch == ',' && depth == 0 {
+      let part = sb.to_string().trim().to_owned()
+      if part.length() > 0 {
+        items.push(part)
+      }
+      sb = StringBuilder()
+    } else {
+      sb.write_char(ch.to_int().unsafe_to_char())
+    }
+    i = i + 1
+  }
+  let tail = sb.to_string().trim().to_owned()
+  if tail.length() > 0 {
+    items.push(tail)
+  }
+  items
+}
+
+///|
+fn ogs_yaml_parse_scalar(raw : String) -> Json {
+  let s = raw.trim().to_owned()
+  if s.length() == 0 || s == "null" || s == "~" {
+    return Json::null()
+  }
+  if s == "true" {
+    return Json::boolean(true)
+  }
+  if s == "false" {
+    return Json::boolean(false)
+  }
+  if s == "[]" {
+    return Json::array([])
+  }
+  if s == "{}" {
+    return Json::object(Map([]))
+  }
+  if s.length() >= 2 && s.has_prefix("[") && s.has_suffix("]") {
+    let inner = s[1:s.length() - 1].to_owned()
+    let arr : Array[Json] = []
+    for part in ogs_yaml_split_flow_items(inner) {
+      arr.push(ogs_yaml_parse_scalar(part))
+    }
+    return Json::array(arr)
+  }
+  if s.length() >= 2 && s.has_prefix("'") && s.has_suffix("'") {
+    return Json::string(s[1:s.length() - 1].to_owned().replace(old="''", new="'"))
+  }
+  if s.length() >= 2 && s.has_prefix("\"") && s.has_suffix("\"") {
+    let parsed : Json? = Some(@json.parse(s)) catch { _ => None }
+    match parsed {
+      Some(j) => return j
+      None => return Json::string(s[1:s.length() - 1].to_owned())
+    }
+  }
+  match ogs_yaml_parse_int(s) {
+    Some(n) => return Json::number(n.to_double())
+    None => ()
+  }
+  Json::string(s)
+}
+
+///|
+fn ogs_yaml_join(parts : Array[String], sep : String) -> String {
+  let sb = StringBuilder()
+  for i = 0; i < parts.length(); i = i + 1 {
+    if i > 0 {
+      sb.write_string(sep)
+    }
+    sb.write_string(parts[i])
+  }
+  sb.to_string()
+}
+
+///|
+/// Parse an OGS 1.1.0 YAML document (including block/inline sequences, folded scalars,
+/// and quoted strings) into `Json`, rejecting duplicate sibling mapping keys.
+pub fn parse_ogs_yaml(text : String) -> Json raise @facts.FactError {
+  let lines : Array[(Int, String)] = []
+  for raw_line in text.split("\n") {
+    let line_str = raw_line.to_owned().trim_end().to_owned()
+    let ind = ogs_yaml_leading_spaces(line_str)
+    let trimmed = line_str[ind:].to_owned()
+    if trimmed.length() == 0 || trimmed.has_prefix("#") {
+      continue
+    }
+    lines.push((ind, trimmed))
+  }
+  let pos : Ref[Int] = { val: 0 }
+
+  fn parse_node(min_indent : Int) -> Json raise @facts.FactError {
+    if pos.val >= lines.length() {
+      return Json::null()
+    }
+    let (ind, content) = lines[pos.val]
+    if ind < min_indent {
+      return Json::null()
+    }
+    if content.has_prefix("- ") || content == "-" {
+      let arr : Array[Json] = []
+      while pos.val < lines.length() {
+        let (li, lc) = lines[pos.val]
+        if li != ind || !(lc.has_prefix("- ") || lc == "-") {
+          break
+        }
+        let rest = if lc.length() > 2 {
+          lc[2:].to_owned().trim().to_owned()
+        } else {
+          ""
+        }
+        pos.val = pos.val + 1
+        if rest.length() == 0 {
+          arr.push(parse_node(ind + 1))
+        } else {
+          let cidx = ogs_yaml_find_colon(rest)
+          if cidx > 0 {
+            let item_m : Map[String, Json] = Map([])
+            let k0 = rest[:cidx].to_owned().trim().to_owned()
+            let v0 = rest[cidx + 1:].to_owned().trim().to_owned()
+            if v0.length() == 0 {
+              item_m.set(k0, parse_node(ind + 2))
+            } else {
+              item_m.set(k0, ogs_yaml_parse_scalar(v0))
+            }
+            while pos.val < lines.length() && lines[pos.val].0 >= ind + 2 {
+              let (si, sc) = lines[pos.val]
+              let sc_c = ogs_yaml_find_colon(sc)
+              if sc_c <= 0 {
+                break
+              }
+              let sk = sc[:sc_c].to_owned().trim().to_owned()
+              let sv = sc[sc_c + 1:].to_owned().trim().to_owned()
+              pos.val = pos.val + 1
+              if item_m.contains(sk) {
+                raise @facts.FactError::ParseError(
+                  "Duplicate YAML mapping key '\{sk}'",
+                )
+              }
+              if sv.length() == 0 {
+                item_m.set(sk, parse_node(si + 1))
+              } else {
+                item_m.set(sk, ogs_yaml_parse_scalar(sv))
+              }
+            }
+            arr.push(Json::object(item_m))
+          } else {
+            let parts : Array[String] = [rest]
+            while pos.val < lines.length() &&
+              lines[pos.val].0 > ind &&
+              !lines[pos.val].1.has_prefix("- ") &&
+              ogs_yaml_find_colon(lines[pos.val].1) < 0 {
+              parts.push(lines[pos.val].1)
+              pos.val = pos.val + 1
+            }
+            arr.push(ogs_yaml_parse_scalar(ogs_yaml_join(parts, " ")))
+          }
+        }
+      }
+      return Json::array(arr)
+    }
+
+    let m : Map[String, Json] = Map([])
+    while pos.val < lines.length() {
+      let (li, lc) = lines[pos.val]
+      if li != ind || lc.has_prefix("- ") || lc == "-" {
+        break
+      }
+      let cidx = ogs_yaml_find_colon(lc)
+      if cidx <= 0 {
+        pos.val = pos.val + 1
+        continue
+      }
+      let mut key = lc[:cidx].to_owned().trim().to_owned()
+      if key.length() >= 2 &&
+        ((key.has_prefix("\"") && key.has_suffix("\"")) ||
+        (key.has_prefix("'") && key.has_suffix("'"))) {
+        key = key[1:key.length() - 1].to_owned()
+      }
+      if m.contains(key) {
+        raise @facts.FactError::ParseError("Duplicate YAML mapping key '\{key}'")
+      }
+      let val_raw = lc[cidx + 1:].to_owned().trim().to_owned()
+      pos.val = pos.val + 1
+      if val_raw.length() == 0 {
+        if pos.val < lines.length() && lines[pos.val].0 > ind {
+          m.set(key, parse_node(lines[pos.val].0))
+        } else if pos.val < lines.length() &&
+          lines[pos.val].0 == ind &&
+          (lines[pos.val].1.has_prefix("- ") || lines[pos.val].1 == "-") {
+          m.set(key, parse_node(ind))
+        } else {
+          m.set(key, Json::null())
+        }
+      } else if val_raw == ">" ||
+        val_raw == "|" ||
+        val_raw == ">-" ||
+        val_raw == "|-" {
+        let block_parts : Array[String] = []
+        while pos.val < lines.length() && lines[pos.val].0 > ind {
+          block_parts.push(lines[pos.val].1)
+          pos.val = pos.val + 1
+        }
+        let sep = if val_raw.has_prefix("|") { "\n" } else { " " }
+        m.set(key, Json::string(ogs_yaml_join(block_parts, sep)))
+      } else {
+        let parts : Array[String] = [val_raw]
+        while pos.val < lines.length() &&
+          lines[pos.val].0 > ind &&
+          !lines[pos.val].1.has_prefix("- ") &&
+          ogs_yaml_find_colon(lines[pos.val].1) < 0 {
+          parts.push(lines[pos.val].1)
+          pos.val = pos.val + 1
+        }
+        if parts.length() == 1 {
+          m.set(key, ogs_yaml_parse_scalar(val_raw))
+        } else {
+          m.set(key, ogs_yaml_parse_scalar(ogs_yaml_join(parts, " ")))
+        }
+      }
+    }
+    Json::object(m)
+  }
+
+  parse_node(0)
+}
+
+///|
+/// Parse and validate an OGS 1.1.0 YAML document against all structural and semantic rules.
+pub fn validate_ogs_yaml(yaml_text : String) -> Array[String] {
+  let doc = parse_ogs_yaml(yaml_text) catch {
+    err => return ["YAML parse error: \{err}"]
+  }
+  validate_ogs_document_json(doc)
 }
 
 ///|

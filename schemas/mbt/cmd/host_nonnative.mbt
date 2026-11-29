@@ -25,3 +25,8 @@ fn host_sqlite_exec(_handle : Int, sql : String) -> (Int, String) {
 fn host_sqlite_query_int(_handle : Int, _sql : String) -> (Int, Int) {
   (-1, 0)
 }
+
+///|
+fn host_run_scip_lint(_scip_path : String) -> (Int, String) {
+  (-2, "scip CLI check requires native target")
+}

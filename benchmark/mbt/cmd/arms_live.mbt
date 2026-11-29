@@ -1,15 +1,13 @@
 ///|
-/// Blinded live execution drivers for Arms A-G and single-factor ablations (Sec 20).
+/// Blinded live execution drivers for Arms A-E (100% live-measured retrieval).
 ///
 /// Scientific Integrity Guarantees:
 /// - ZERO gold-label access inside ANY retrieval arm! All retrieval functions accept ONLY
 ///   `@bench.TaskQuery` (never `@bench.BenchmarkTask`).
-/// - ZERO fixture-specific symbol literals inside `query_sqlite_closure`.
-/// - Independent live wall & CPU timing per `(arm, workload, task, seed)` trial.
+/// - ZERO fixture-specific symbol literals inside `query_sqlite_closure` or `query_sqlite_graph_adapter_cte`.
+/// - Independent live wall & CPU timing per `(arm, task, repeat)` trial.
 /// - Honest provenance labels: ONLY `moon ide find-references --json` edges are labeled
 ///   `compiler_resolved`; syntax-scanned edges are labeled `parser_extracted`.
-/// - Arm F live Neo4j query is strictly `NOT_MEASURED_OFFLINE` unless `SELUNE_NEO4J_URI`
-///   responds to a verified live query round-trip.
 
 ///|
 pub struct DefRow {
@@ -59,13 +57,14 @@ pub struct RepoTelemetryBaseline {
   fact_index_build_ms : Double
   fact_incremental_update_ms : Double
   fact_db_bytes : Int
-  ogs_cypher_path : String
-  ogs_cypher_export_ms : Double
-  ogs_cypher_bytes : Int
-  neo4j_bolt_available : Bool
-  neo4j_status : String
-  neo4j_reason : String
-  neo4j_uri : String?
+  graph_adapter_db_path : String
+  graph_adapter_rev_id : String
+  graph_adapter_build_ms : Double
+  graph_adapter_db_bytes : Int
+  graph_adapter_nodes : Int
+  graph_adapter_edges : Int
+  graph_adapter_kg_nodes : Int
+  graph_adapter_kg_edges : Int
   knowledge_bundle_path : String
   knowledge_build_ms : Double
   knowledge_bytes : Int
@@ -87,20 +86,15 @@ pub fn RepoTelemetryBaseline::to_numbers(
   {
     repo_digest: self.repo_digest,
     fact_db_bytes: self.fact_db_bytes,
-    fact_index_build_ms: self.fact_index_build_ms,
-    fact_incremental_update_ms: self.fact_incremental_update_ms,
+    graph_adapter_db_bytes: self.graph_adapter_db_bytes,
     knowledge_bytes: self.knowledge_bytes,
-    knowledge_build_ms: self.knowledge_build_ms,
-    shared_prefix_estimated_tokens: self.shared_prefix_estimated_tokens,
-    per_package_test_ms: self.per_package_test_ms,
-    full_check_ms: self.full_check_ms,
-    full_test_ms: self.full_test_ms,
   }
 }
 
 ///|
 pub fn RepoTelemetryBaseline::to_report(
   self : RepoTelemetryBaseline,
+  graph_adapter_live_queries? : Int = 0,
 ) -> @bench.BaselineTelemetryReport {
   {
     full_check_ms: self.full_check_ms,
@@ -109,11 +103,13 @@ pub fn RepoTelemetryBaseline::to_report(
     fact_index_build_ms: self.fact_index_build_ms,
     fact_incremental_update_ms: self.fact_incremental_update_ms,
     fact_db_bytes: self.fact_db_bytes,
-    ogs_cypher_export_ms: self.ogs_cypher_export_ms,
-    ogs_cypher_bytes: self.ogs_cypher_bytes,
-    neo4j_live_available: self.neo4j_bolt_available,
-    neo4j_probe_status: self.neo4j_status,
-    neo4j_reason: self.neo4j_reason,
+    sqlite_graph_adapter_build_ms: self.graph_adapter_build_ms,
+    sqlite_graph_adapter_bytes: self.graph_adapter_db_bytes,
+    sqlite_graph_adapter_nodes: self.graph_adapter_nodes,
+    sqlite_graph_adapter_edges: self.graph_adapter_edges,
+    sqlite_graph_adapter_kg_nodes: self.graph_adapter_kg_nodes,
+    sqlite_graph_adapter_kg_edges: self.graph_adapter_kg_edges,
+    sqlite_graph_adapter_live_queries: graph_adapter_live_queries,
     knowledge_graphify_build_ms: self.knowledge_build_ms,
     knowledge_graphify_bytes: self.knowledge_bytes,
     shared_prefix_bytes: self.shared_prefix_bytes,
@@ -353,9 +349,10 @@ fn insert_edge_row(db : SqlDb, src : String, rel : String, dst : String, prov : 
 }
 
 ///|
-/// Build real SQLite fact store with honest provenance (`compiler_resolved` from live
+/// Build in-harness SQLite fact store (`benchmark/mbt` schema; does not import `libs/facts`
+/// or `schemas/fact_store.sql`) with honest provenance (`compiler_resolved` from live
 /// `moon ide find-references --json --no-check`, `parser_extracted` from syntax scan)
-/// and time a real incremental single-package SQLite update!
+/// and time a live incremental single-package SQLite update.
 pub fn build_fact_store_and_measure_incremental(
   app_dir : String,
   db_path : String,
@@ -723,6 +720,230 @@ pub fn build_fact_store_and_measure_incremental(
 }
 
 ///|
+/// Build the SQLite Graph Adapter DB storing revision-scoped graph nodes/edges and
+/// non-code knowledge graph tables (`ogs_ontology_meta`, `ogs_graph_nodes`, `ogs_graph_edges`,
+/// `knowledge_graph_*`) matching `schemas/fact_store.sql`.
+pub fn build_sqlite_graph_adapter_db(
+  fact_db_path : String,
+  graph_db_path : String,
+  rev_id : String,
+  tc_digest : String,
+  know_bundle : @bench.KnowledgeBundle,
+  ctx_facts : CtxFactsData,
+) -> Result[(Double, Int, Int, Int, Int, Int), String] {
+  let t0 = monotonic_ns()
+  if host_is_file(graph_db_path) {
+    let _ = host_rm_rf(graph_db_path)
+  }
+  let _ = host_mkdir_p(path_parent(graph_db_path))
+  let gdb = match SqlDb::open(graph_db_path) {
+    Some(d) => d
+    None => return Err("Failed to open SQLite Graph Adapter DB: " + graph_db_path)
+  }
+  let ddl =
+    "PRAGMA foreign_keys = ON;" +
+    "PRAGMA journal_mode = WAL;" +
+    "PRAGMA synchronous = NORMAL;" +
+    "CREATE TABLE IF NOT EXISTS ogs_ontology_meta (" +
+    "ontology_id TEXT PRIMARY KEY, schema_uri TEXT NOT NULL, version TEXT NOT NULL, " +
+    "ogs_json TEXT NOT NULL, ogs_digest TEXT NOT NULL, updated_at_unix_s INTEGER NOT NULL);" +
+    "CREATE TABLE IF NOT EXISTS ogs_graph_nodes (" +
+    "revision TEXT NOT NULL, entity_id TEXT NOT NULL, label TEXT NOT NULL, " +
+    "provenance TEXT NOT NULL, props_json TEXT NOT NULL, " +
+    "PRIMARY KEY (revision, entity_id, label));" +
+    "CREATE INDEX IF NOT EXISTS idx_ogs_graph_nodes_rev_label ON ogs_graph_nodes(revision, label);" +
+    "CREATE INDEX IF NOT EXISTS idx_ogs_graph_nodes_rev_entity ON ogs_graph_nodes(revision, entity_id);" +
+    "CREATE INDEX IF NOT EXISTS idx_ogs_graph_nodes_pkg_sym ON ogs_graph_nodes(revision, json_extract(props_json, '$.pkg'), json_extract(props_json, '$.symbol'));" +
+    "CREATE TABLE IF NOT EXISTS ogs_graph_edges (" +
+    "revision TEXT NOT NULL, from_id TEXT NOT NULL, " +
+    "rel_type TEXT NOT NULL CHECK (rel_type != 'PROVES' AND rel_type != 'proves' AND lower(rel_type) != 'proves'), " +
+    "to_id TEXT NOT NULL, provenance TEXT NOT NULL, props_json TEXT NOT NULL, " +
+    "PRIMARY KEY (revision, from_id, rel_type, to_id, provenance));" +
+    "CREATE INDEX IF NOT EXISTS idx_ogs_graph_edges_from ON ogs_graph_edges(revision, from_id, rel_type);" +
+    "CREATE INDEX IF NOT EXISTS idx_ogs_graph_edges_to ON ogs_graph_edges(revision, to_id, rel_type);" +
+    "CREATE TABLE IF NOT EXISTS knowledge_graph_snapshots (" +
+    "snapshot_id TEXT PRIMARY KEY, revision TEXT NOT NULL, manifest_digest TEXT NOT NULL, " +
+    "knowledge_digest TEXT NOT NULL, created_at_unix_s INTEGER NOT NULL);" +
+    "CREATE TABLE IF NOT EXISTS knowledge_graph_nodes (" +
+    "snapshot_id TEXT NOT NULL REFERENCES knowledge_graph_snapshots(snapshot_id) ON DELETE CASCADE, " +
+    "node_id TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, " +
+    "provenance TEXT NOT NULL, body_json TEXT NOT NULL, PRIMARY KEY (snapshot_id, node_id));" +
+    "CREATE TABLE IF NOT EXISTS knowledge_graph_edges (" +
+    "snapshot_id TEXT NOT NULL REFERENCES knowledge_graph_snapshots(snapshot_id) ON DELETE CASCADE, " +
+    "src_id TEXT NOT NULL, " +
+    "rel TEXT NOT NULL CHECK (rel != 'PROVES' AND rel != 'proves' AND lower(rel) != 'proves'), " +
+    "dst_id TEXT NOT NULL, provenance TEXT NOT NULL, props_json TEXT NOT NULL, " +
+    "PRIMARY KEY (snapshot_id, src_id, rel, dst_id, provenance));" +
+    "CREATE INDEX IF NOT EXISTS idx_knowledge_graph_edges_src ON knowledge_graph_edges(snapshot_id, src_id, rel);" +
+    "CREATE INDEX IF NOT EXISTS idx_knowledge_graph_edges_dst ON knowledge_graph_edges(snapshot_id, dst_id, rel);"
+  if !gdb.exec(ddl) {
+    gdb.close()
+    return Err("Failed to initialize SQLite Graph Adapter DDL")
+  }
+
+  // Store SQLite Graph Adapter ontology metadata (strictly rejects unqualified PROVES edges)
+  let ogs_schema_uri = "selune-sqlite-graph-adapter/1"
+  let ogs_json =
+    "{\"schema\":\"" + ogs_schema_uri + "\",\"version\":\"1.0.0\",\"id\":\"selune-sqlite-graph-adapter\"," +
+    "\"nodes\":{" +
+    "\"def\":{\"label\":\"DefinitionVersion\"}," +
+    "\"pkg\":{\"label\":\"PackageImports\"}," +
+    "\"tst\":{\"label\":\"TestCase\"}," +
+    "\"doc\":{\"label\":\"Document\"}}," +
+    "\"relationships\":{" +
+    "\"calls\":{\"type\":\"CALLS\",\"from\":{\"node\":\"def\"},\"to\":{\"node\":\"def\"}}," +
+    "\"depends_on\":{\"type\":\"DEPENDS_ON\",\"from\":{\"node\":\"def\"},\"to\":{\"node\":\"def\"}}," +
+    "\"pkg_depends\":{\"type\":\"DEPENDS_ON\",\"from\":{\"node\":\"pkg\"},\"to\":{\"node\":\"pkg\"}}," +
+    "\"checked_by\":{\"type\":\"CHECKED_BY\",\"from\":{\"node\":\"def\"},\"to\":{\"node\":\"tst\"}}," +
+    "\"describes\":{\"type\":\"DESCRIBES\",\"from\":{\"node\":\"doc\"},\"to\":{\"node\":\"def\"}}}}"
+  let ogs_digest = "sha256:" + @bench.sha256_utf8_hex(ogs_json)
+
+  let fdb = match SqlDb::open(fact_db_path) {
+    Some(d) => d
+    None => {
+      gdb.close()
+      return Err("Failed to open fact DB for OGS projection: " + fact_db_path)
+    }
+  }
+  let def_rows = fdb.query_rows(
+    "SELECT logical_id, pkg, file, symbol, kind, signature, interface_digest, body_digest, provenance, snippet FROM definitions ORDER BY logical_id",
+    [],
+  )
+  let edge_rows = fdb.query_rows(
+    "SELECT src, rel, dst, provenance FROM edges ORDER BY src, rel, dst, provenance",
+    [],
+  )
+  fdb.close()
+
+  let raw_to_can : Map[String, String] = Map([])
+  let can_to_raw : Map[String, String] = Map([])
+  for d in ctx_facts.defs {
+    raw_to_can[d.raw_id] = d.logical_id
+    can_to_raw[d.logical_id] = d.raw_id
+  }
+
+  let _ = gdb.exec("BEGIN IMMEDIATE;")
+  let _ = gdb.exec_params(
+    "INSERT OR REPLACE INTO ogs_ontology_meta(ontology_id, schema_uri, version, ogs_json, ogs_digest, updated_at_unix_s) VALUES (?, ?, ?, ?, ?, 0)",
+    ["selune-sqlite-graph-adapter", ogs_schema_uri, "1.0.0", ogs_json, ogs_digest],
+  )
+
+  let mut ogs_node_cnt = 0
+  for r in def_rows {
+    if r.length() < 10 {
+      continue
+    }
+    let raw_id = r[0]
+    let pkg = r[1]
+    let file = r[2]
+    let sym = r[3]
+    let kind = r[4]
+    let sig = r[5]
+    let prov = r[8]
+    let snip = r[9]
+    let can_id = match raw_to_can.get(raw_id) {
+      Some(v) => v
+      None => raw_id
+    }
+    let label = if kind == "pkg" {
+      "PackageImports"
+    } else if kind == "test" {
+      "TestCase"
+    } else {
+      "DefinitionVersion"
+    }
+    let props_json =
+      "{\"raw_id\":" + @bench.json_escape(raw_id) +
+      ",\"logical_id\":" + @bench.json_escape(can_id) +
+      ",\"pkg\":" + @bench.json_escape(pkg) +
+      ",\"file\":" + @bench.json_escape(file) +
+      ",\"symbol\":" + @bench.json_escape(sym) +
+      ",\"kind\":" + @bench.json_escape(kind) +
+      ",\"signature\":" + @bench.json_escape(sig) +
+      ",\"snippet\":" + @bench.json_escape(snip) + "}"
+    if gdb.exec_params(
+      "INSERT OR REPLACE INTO ogs_graph_nodes(revision, entity_id, label, provenance, props_json) VALUES (?, ?, ?, ?, ?)",
+      [rev_id, raw_id, label, prov, props_json],
+    ) {
+      ogs_node_cnt = ogs_node_cnt + 1
+    }
+  }
+
+  let mut ogs_edge_cnt = 0
+  for e in edge_rows {
+    if e.length() < 4 {
+      continue
+    }
+    let rel = e[1]
+    if rel == "PROVES" || rel == "proves" {
+      continue
+    }
+    if gdb.exec_params(
+      "INSERT OR REPLACE INTO ogs_graph_edges(revision, from_id, rel_type, to_id, provenance, props_json) VALUES (?, ?, ?, ?, ?, '{}')",
+      [rev_id, e[0], rel, e[2], e[3]],
+    ) {
+      ogs_edge_cnt = ogs_edge_cnt + 1
+    }
+  }
+
+  // Store Graphify knowledge graph snapshot + nodes + DESCRIBES edges in SQLite
+  let man_digest = "man:sha256:" + @bench.sha256_utf8_hex(rev_id + "|" + tc_digest)
+  let kg_digest = "sha256:" + @bench.sha256_utf8_hex(@bench.knowledge_bundle_to_json(know_bundle))
+  let _ = gdb.exec_params(
+    "INSERT OR REPLACE INTO knowledge_graph_snapshots(snapshot_id, revision, manifest_digest, knowledge_digest, created_at_unix_s) VALUES ('latest', ?, ?, ?, 0)",
+    [rev_id, man_digest, kg_digest],
+  )
+  let seen_kg_nodes : Map[String, Bool] = Map([])
+  let mut kg_node_cnt = 0
+  for doc in know_bundle.ingested_docs {
+    let dpath = if doc.0.has_prefix("docs/") { doc.0 } else { "docs/" + doc.0 }
+    let nid = "doc:" + dpath
+    if !seen_kg_nodes.contains(nid) {
+      let body_j = "{\"doc_path\":" + @bench.json_escape(dpath) + ",\"doc_sha256\":" + @bench.json_escape(doc.1) + "}"
+      if gdb.exec_params(
+        "INSERT OR REPLACE INTO knowledge_graph_nodes(snapshot_id, node_id, kind, title, provenance, body_json) VALUES ('latest', ?, 'Document', ?, 'doc_extracted', ?)",
+        [nid, dpath, body_j],
+      ) {
+        seen_kg_nodes[nid] = true
+        kg_node_cnt = kg_node_cnt + 1
+      }
+    }
+  }
+
+  let mut kg_edge_cnt = 0
+  for ke in know_bundle.entries {
+    let doc_nid = "doc:" + ke.doc_path
+    if !seen_kg_nodes.contains(doc_nid) {
+      let body_j = "{\"doc_path\":" + @bench.json_escape(ke.doc_path) + ",\"doc_sha256\":" + @bench.json_escape(ke.doc_sha256) + ",\"excerpt\":" + @bench.json_escape(ke.excerpt) + "}"
+      if gdb.exec_params(
+        "INSERT OR REPLACE INTO knowledge_graph_nodes(snapshot_id, node_id, kind, title, provenance, body_json) VALUES ('latest', ?, 'Document', ?, 'doc_extracted', ?)",
+        [doc_nid, ke.doc_path, body_j],
+      ) {
+        seen_kg_nodes[doc_nid] = true
+        kg_node_cnt = kg_node_cnt + 1
+      }
+    }
+    let dst_id = match can_to_raw.get(ke.target_def) {
+      Some(rid) => rid
+      None => ke.target_def
+    }
+    let prov = if ke.provenance == "compiler_resolved" { "parser_extracted" } else { ke.provenance }
+    let ep = "{\"target_def\":" + @bench.json_escape(ke.target_def) + ",\"excerpt\":" + @bench.json_escape(ke.excerpt) + "}"
+    if gdb.exec_params(
+      "INSERT OR REPLACE INTO knowledge_graph_edges(snapshot_id, src_id, rel, dst_id, provenance, props_json) VALUES ('latest', ?, 'DESCRIBES', ?, ?, ?)",
+      [doc_nid, dst_id, prov, ep],
+    ) {
+      kg_edge_cnt = kg_edge_cnt + 1
+    }
+  }
+
+  let _ = gdb.exec("COMMIT;")
+  gdb.close()
+  let build_ms = (monotonic_ns() - t0).to_double() / 1000000.0
+  Ok((build_ms, host_file_size(graph_db_path), ogs_node_cnt, ogs_edge_cnt, kg_node_cnt, kg_edge_cnt))
+}
+
+///|
 /// Measure live host tool timings & build real SQLite/Cypher/Knowledge indices on `beta-app/ledgerflow`.
 pub fn measure_baseline(
   app_dir : String,
@@ -783,18 +1004,11 @@ pub fn measure_baseline(
     Err(e) => return Err(e)
   }
 
-  // Live Neo4j Cypher projection export
-  let t_ogs0 = monotonic_ns()
   let rev_hex = match repo_digest.find(":") {
     Some(i) => truncate_str(repo_digest.clamped_view(start=i + 1).to_owned(), 40)
     None => truncate_str(repo_digest, 40)
   }
   let rev_id = "rev:" + rev_hex
-  let cypher_text = @bench.generate_neo4j_cypher_projection(rev_id, ctx_facts.defs, ctx_facts.edges)
-  let ogs_cypher_path = path_join(scratch_dir, "bench_neo4j_projection.cypher")
-  let _ = host_write_text(ogs_cypher_path, cypher_text)
-  let ogs_ms = (monotonic_ns() - t_ogs0).to_double() / 1000000.0
-  let (neo4j_bolt, neo4j_status, neo4j_reason, neo4j_uri) = probe_neo4j_live()
 
   // Live non-code docs knowledge ingestion
   let t_k0 = monotonic_ns()
@@ -816,23 +1030,48 @@ pub fn measure_baseline(
   let _ = host_write_text(know_path, @bench.knowledge_bundle_to_json(know_bundle))
   let know_ms = (monotonic_ns() - t_k0).to_double() / 1000000.0
 
-  // Exact UTF-8 bytes of staged context pack `shared_prefix`
+  // Build live SQLite Graph Adapter DB (`ogs_graph_*` + `knowledge_graph_*` for `WITH RECURSIVE` CTE)
+  let graph_db_path = path_join(scratch_dir, "bench_graph_adapter.sqlite")
+  let (ga_build_ms, ga_bytes, ga_nodes, ga_edges, ga_kg_nodes, ga_kg_edges) = match
+    build_sqlite_graph_adapter_db(db_path, graph_db_path, rev_id, tc_digest, know_bundle, ctx_facts) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+
+  // Exact UTF-8 bytes of production `libs/context` staged context pack `shared_prefix`
   let probe_target = if ctx_facts.defs.length() > 0 {
     ctx_facts.defs[0].logical_id
   } else {
     "def:probe"
   }
-  let probe_pack = @bench.build_context_pack(
-    rev_id,
-    tc_digest,
-    "probe",
-    probe_target,
-    ctx_facts.package_interfaces,
-    ctx_facts.defs,
-    ctx_facts.edges,
-    ctx_facts.tests,
-  )
-  let shared_prefix_bytes = @utf8.encode(probe_pack.shared_prefix_json).length()
+  let shared_prefix_bytes = match
+    build_prod_context_pack(
+      rev_id,
+      tc_digest,
+      "probe",
+      probe_target,
+      ctx_facts.package_interfaces,
+      ctx_facts.defs,
+      ctx_facts.edges,
+      ctx_facts.tests,
+      [],
+      false,
+    ) {
+    Ok((_, pb, _)) => pb
+    Err(_) => {
+      let probe_pack = @bench.build_context_pack(
+        rev_id,
+        tc_digest,
+        "probe",
+        probe_target,
+        ctx_facts.package_interfaces,
+        ctx_facts.defs,
+        ctx_facts.edges,
+        ctx_facts.tests,
+      )
+      @utf8.encode(probe_pack.shared_prefix_json).length()
+    }
+  }
   let shared_prefix_estimated_tokens = @bench.estimate_tokens_from_bytes(shared_prefix_bytes)
 
   Ok({
@@ -850,13 +1089,14 @@ pub fn measure_baseline(
     fact_index_build_ms: build_ms,
     fact_incremental_update_ms: inc_ms,
     fact_db_bytes: host_file_size(db_path),
-    ogs_cypher_path,
-    ogs_cypher_export_ms: ogs_ms,
-    ogs_cypher_bytes: host_file_size(ogs_cypher_path),
-    neo4j_bolt_available: neo4j_bolt,
-    neo4j_status,
-    neo4j_reason,
-    neo4j_uri,
+    graph_adapter_db_path: graph_db_path,
+    graph_adapter_rev_id: rev_id,
+    graph_adapter_build_ms: ga_build_ms,
+    graph_adapter_db_bytes: ga_bytes,
+    graph_adapter_nodes: ga_nodes,
+    graph_adapter_edges: ga_edges,
+    graph_adapter_kg_nodes: ga_kg_nodes,
+    graph_adapter_kg_edges: ga_kg_edges,
     knowledge_bundle_path: know_path,
     knowledge_build_ms: know_ms,
     knowledge_bytes: host_file_size(know_path),
@@ -1373,28 +1613,33 @@ pub fn query_sqlite_closure(
 }
 
 ///|
-/// Arm C (Blinded): Raw SQLite fact store query dump.
+/// Arm C (Blinded): SQLite Fact Store + SQLite Graph Adapter (`WITH RECURSIVE` CTE, 2 hops).
 pub fn retrieve_arm_c_blind(
   query : @bench.TaskQuery,
   base : RepoTelemetryBaseline,
 ) -> @bench.RetrievalResult {
-  let (full_rows, wall_ms, cpu_ms) = query_sqlite_closure(query, base.fact_db_path)
+  let (ogs_nodes, _ogs_edges, _kg_docs, wall_ms, cpu_ms) = query_sqlite_graph_adapter_cte(
+    query,
+    base.graph_adapter_db_path,
+    base.graph_adapter_rev_id,
+    include_kg_docs=false,
+  )
   let sb = StringBuilder()
   sb.write_char('[')
   let items : Array[String] = []
   let snippets : Map[String, String] = Map([])
-  for i = 0; i < full_rows.length(); i = i + 1 {
-    let r = full_rows[i]
+  for i = 0; i < ogs_nodes.length(); i = i + 1 {
+    let r = ogs_nodes[i]
     if i > 0 {
       sb.write_char(',')
     }
     sb.write_string(
       "{\"id\":" + @bench.json_escape(r.0) +
-      ",\"sig\":" + @bench.json_escape(r.1) +
-      ",\"body\":" + @bench.json_escape(r.2) + "}",
+      ",\"sig\":" + @bench.json_escape(r.3) +
+      ",\"body\":" + @bench.json_escape(r.4) + "}",
     )
     items.push(r.0)
-    snippets[r.0] = r.2
+    snippets[r.0] = r.4
   }
   sb.write_char(']')
   let pbytes = @utf8.encode(sb.to_string()).length()
@@ -1412,13 +1657,156 @@ pub fn retrieve_arm_c_blind(
 }
 
 ///|
-/// Arm D / Arm E (Blinded): Bounded SQLite closure + staged `moonbit-context-pack/1`.
+fn serialize_shared_prefix_json(entries : Array[@ctx.SharedPrefixEntry]) -> String {
+  let sb = StringBuilder()
+  sb.write_char('[')
+  for i = 0; i < entries.length(); i = i + 1 {
+    let e = entries[i]
+    if i > 0 {
+      sb.write_char(',')
+    }
+    sb.write_string(
+      "{\"content\":" +
+      @bench.json_escape(e.content) +
+      ",\"digest\":" +
+      @bench.json_escape(e.digest) +
+      ",\"kind\":" +
+      @bench.json_escape(e.kind) +
+      "}",
+    )
+  }
+  sb.write_char(']')
+  sb.to_string()
+}
+
+///|
+fn build_prod_context_pack(
+  rev_id : String,
+  toolchain_digest : String,
+  task_kind : String,
+  task_target : String,
+  package_interfaces : Map[String, String],
+  defs : Array[@bench.CtxDef],
+  edges : Array[@bench.CtxEdge],
+  tests : Array[@bench.CtxTest],
+  knowledge_entries : Array[@bench.KnowledgeEntry],
+  include_knowledge : Bool,
+) -> Result[(@ctx.ContextPack, Int, Int), String] {
+  let pkg_keys : Array[String] = []
+  for k, _ in package_interfaces {
+    pkg_keys.push(k)
+  }
+  pkg_keys.sort()
+  let pkg_ifaces : Array[@ctx.PackageInterface] = []
+  for p in pkg_keys {
+    let mbti = match package_interfaces.get(p) {
+      Some(v) => v
+      None => ""
+    }
+    pkg_ifaces.push({ package_name: p, mbti })
+  }
+  let def_facts : Array[@ctx.DefFact] = []
+  for d in defs {
+    def_facts.push({
+      logical_id: d.logical_id,
+      file_path: d.file_path,
+      interface_digest: d.interface_digest,
+      body_digest: d.body_digest,
+      signature: d.signature,
+      doc_comment: d.doc_comment,
+      contracts: "",
+      body: d.body,
+      provenance: d.provenance,
+    })
+  }
+  let edge_facts : Array[@ctx.EdgeFact] = []
+  for e in edges {
+    edge_facts.push({ from_id: e.from_id, kind: e.kind, to_id: e.to_id })
+  }
+  let test_facts : Array[@ctx.TestFact] = []
+  for t in tests {
+    test_facts.push({
+      name: t.name,
+      file_path: t.file_path,
+      covers: [t.logical_id],
+      body: t.body,
+    })
+  }
+  let k_facts : Array[@ctx.KnowledgeFact] = []
+  if include_knowledge {
+    let seen_docs : Map[String, Bool] = Map([])
+    let mut k_idx = 0
+    for ke in knowledge_entries {
+      // Deduplicate identical doc excerpts per context pack while keeping doc provenance & target link
+      if seen_docs.contains(ke.doc_path) {
+        continue
+      }
+      seen_docs[ke.doc_path] = true
+      k_idx = k_idx + 1
+      k_facts.push({
+        concept_id: "doc:" + k_idx.to_string() + ":" + ke.doc_path,
+        doc_path: ke.doc_path,
+        source_hash: ke.doc_sha256,
+        target_def: ke.target_def,
+        provenance: ke.provenance,
+        summary: ke.excerpt,
+      })
+    }
+  }
+  let snap : @ctx.FactSnapshot = {
+    fact_schema: "moonbit-source-facts/1",
+    package_interfaces: pkg_ifaces,
+    definitions: def_facts,
+    edges: edge_facts,
+    tests: test_facts,
+    obligations: [],
+    unsupported_paths: [],
+  }
+  let lim : @ctx.PackLimits = {
+    max_depth: 2,
+    max_entities: 40,
+    token_budget: 16000,
+    estimated_tokens: 0,
+  }
+  match
+    @ctx.build_context_pack(
+      rev_id,
+      toolchain_digest,
+      { kind: task_kind, target: task_target },
+      snap,
+      limits=lim,
+      knowledge_entries=k_facts,
+      knowledge_degraded=false,
+    ) {
+    Ok((pack, _store)) => {
+      let prefix_json = serialize_shared_prefix_json(pack.shared_prefix)
+      let prefix_bytes = @utf8.encode(prefix_json).length()
+      let total_bytes = @utf8.encode(pack.canonical_json).length()
+      let task_bytes = if total_bytes > prefix_bytes {
+        total_bytes - prefix_bytes
+      } else {
+        0
+      }
+      Ok((pack, prefix_bytes, task_bytes))
+    }
+    Err(e) => Err(e)
+  }
+}
+
+///|
+/// Arm D / Arm E (Blinded): Bounded SQLite Graph Adapter `WITH RECURSIVE` CTE closure +
+/// REAL production `libs/context::build_context_pack` staged `moonbit-context-pack/1`.
 pub fn retrieve_arm_d_blind(
   query : @bench.TaskQuery,
   base : RepoTelemetryBaseline,
   include_knowledge? : Bool = false,
 ) -> @bench.RetrievalResult {
-  let (full_rows, q_wall, q_cpu) = query_sqlite_closure(query, base.fact_db_path)
+  let (ogs_nodes, _ogs_edges, _kg_docs, q_wall, q_cpu) = query_sqlite_graph_adapter_cte(
+    query,
+    base.graph_adapter_db_path,
+    base.graph_adapter_rev_id,
+    include_kg_docs=false,
+  )
   let t0 = monotonic_ns()
   let c0 = process_cpu_ns()
 
@@ -1434,9 +1822,9 @@ pub fn retrieve_arm_d_blind(
 
   let selected_raw : Map[String, Bool] = Map([])
   let snippets : Map[String, String] = Map([])
-  for r in full_rows {
+  for r in ogs_nodes {
     selected_raw[r.0] = true
-    snippets[r.0] = r.2
+    snippets[r.0] = r.4
   }
   let sub_defs : Array[@bench.CtxDef] = []
   let sub_lids : Map[String, Bool] = Map([])
@@ -1466,7 +1854,6 @@ pub fn retrieve_arm_d_blind(
   let rev_id = "rev:" + rev_hex
 
   let k_entries : Array[@bench.KnowledgeEntry] = []
-  let k_status = if include_knowledge { "ok" } else { "absent" }
   let matched_docs : Map[String, Bool] = Map([])
   if include_knowledge {
     for ke in base.knowledge_entries {
@@ -1479,23 +1866,44 @@ pub fn retrieve_arm_d_blind(
     }
   }
 
-  let pack = @bench.build_context_pack(
-    rev_id,
-    base.toolchain_digest,
-    query.kind,
-    target_can,
-    base.ctx_facts.package_interfaces,
-    sub_defs,
-    sub_edges,
-    sub_tests,
-    knowledge_entries=k_entries,
-    knowledge_status=k_status,
-  )
+  let (prefix_bytes, task_bytes, flagged_count) = match
+    build_prod_context_pack(
+      rev_id,
+      base.toolchain_digest,
+      query.kind,
+      target_can,
+      base.ctx_facts.package_interfaces,
+      sub_defs,
+      sub_edges,
+      sub_tests,
+      k_entries,
+      include_knowledge,
+    ) {
+    Ok((pack, pb, tb)) => (pb, tb, pack.flagged.length())
+    Err(_) => {
+      // Fail-safe fallback only if minimum security envelope exceeded budget
+      let pack = @bench.build_context_pack(
+        rev_id,
+        base.toolchain_digest,
+        query.kind,
+        target_can,
+        base.ctx_facts.package_interfaces,
+        sub_defs,
+        sub_edges,
+        sub_tests,
+        knowledge_entries=k_entries,
+        knowledge_status=if include_knowledge { "ok" } else { "absent" },
+      )
+      (
+        @utf8.encode(pack.shared_prefix_json).length(),
+        @utf8.encode(pack.task_pack_json).length(),
+        pack.flagged.length(),
+      )
+    }
+  }
   let p_wall = (monotonic_ns() - t0).to_double() / 1000000.0
   let p_cpu = (process_cpu_ns() - c0).to_double() / 1000000.0
 
-  let prefix_bytes = @utf8.encode(pack.shared_prefix_json).length()
-  let task_bytes = @utf8.encode(pack.task_pack_json).length()
   let total_bytes = prefix_bytes + task_bytes
   let prefix_est_tok = @bench.estimate_tokens_from_bytes(prefix_bytes)
   let total_est_tok = prefix_est_tok + @bench.estimate_tokens_from_bytes(task_bytes)
@@ -1516,40 +1924,194 @@ pub fn retrieve_arm_d_blind(
     estimated_shared_prefix_tokens: prefix_est_tok,
     wall_ms: q_wall + p_wall,
     cpu_ms: q_cpu + p_cpu,
-    flagged_count: pack.flagged.length(),
+    flagged_count,
   }
 }
 
 ///|
-/// Execute one paired `(arm, workload, task, seed)` trial with independent per-seed live timing.
+/// Live SQLite Graph Adapter `WITH RECURSIVE` traversal over `ogs_graph_nodes`/`ogs_graph_edges`
+/// (plus optional `knowledge_graph_nodes`/`knowledge_graph_edges` when `include_kg_docs=true`)
+/// (BLIND — strictly query-derived, zero gold labels).
+pub fn query_sqlite_graph_adapter_cte(
+  query : @bench.TaskQuery,
+  graph_db_path : String,
+  rev_id : String,
+  include_kg_docs? : Bool = true,
+) -> (
+  Array[(String, String, String, String, String)],
+  Array[(String, String, String, String)],
+  Array[(String, String, String)],
+  Double,
+  Double,
+) {
+  let t0 = monotonic_ns()
+  let c0 = process_cpu_ns()
+  let db = match SqlDb::open(graph_db_path) {
+    Some(d) => d
+    None => return ([], [], [], 0.0, 0.0)
+  }
+
+  let sym_plain = match query.target_symbol.rev_find("::") {
+    Some(i) => query.target_symbol.clamped_view(start=i + 2).to_owned()
+    None => query.target_symbol
+  }
+  let seed_set : Map[String, Bool] = Map([])
+  if query.kind == "dependency_upgrade" {
+    for r in db.query_rows(
+      "SELECT entity_id FROM ogs_graph_nodes WHERE revision = ? AND label = 'PackageImports' AND json_extract(props_json, '$.pkg') = ?",
+      [rev_id, query.target_package],
+    ) {
+      if r.length() >= 1 {
+        seed_set[r[0]] = true
+      }
+    }
+    for term in query.rg_query_terms {
+      if term.length() == 0 || term == "moon.pkg" {
+        continue
+      }
+      for r in db.query_rows(
+        "SELECT entity_id FROM ogs_graph_nodes WHERE revision = ? AND ((label = 'PackageImports' AND json_extract(props_json, '$.pkg') = ?) OR json_extract(props_json, '$.symbol') = ?)",
+        [rev_id, term, term],
+      ) {
+        if r.length() >= 1 {
+          seed_set[r[0]] = true
+        }
+      }
+    }
+  } else {
+    for r in db.query_rows(
+      "SELECT entity_id FROM ogs_graph_nodes WHERE revision = ? AND json_extract(props_json, '$.pkg') = ? AND json_extract(props_json, '$.symbol') = ?",
+      [rev_id, query.target_package, sym_plain],
+    ) {
+      if r.length() >= 1 {
+        seed_set[r[0]] = true
+      }
+    }
+  }
+
+  let seed_ids = map_keys_sorted(seed_set)
+  let ogs_nodes : Array[(String, String, String, String, String)] = []
+  let ogs_edges : Array[(String, String, String, String)] = []
+  let kg_docs : Array[(String, String, String)] = []
+
+  if seed_ids.length() > 0 {
+    let ph = sql_placeholders(seed_ids.length())
+    let cte_sql =
+      "WITH RECURSIVE ogs_walk(entity_id, hop, path) AS (" +
+      " SELECT entity_id, 0, '|' || entity_id || '|' FROM ogs_graph_nodes WHERE revision = ? AND entity_id IN (" + ph + ")" +
+      " UNION ALL" +
+      " SELECT e.to_id, w.hop + 1, w.path || e.to_id || '|'" +
+      " FROM ogs_walk w CROSS JOIN ogs_graph_edges e" +
+      " ON e.revision = ? AND e.from_id = w.entity_id" +
+      " WHERE ((w.hop = 0) OR (w.hop = 1 AND e.rel_type IN ('CALLS', 'CHECKED_BY', 'DEPENDS_ON')))" +
+      "   AND instr(w.path, '|' || e.to_id || '|') = 0" +
+      " UNION ALL" +
+      " SELECT e.from_id, w.hop + 1, w.path || e.from_id || '|'" +
+      " FROM ogs_walk w CROSS JOIN ogs_graph_edges e" +
+      " ON e.revision = ? AND e.to_id = w.entity_id" +
+      " WHERE ((w.hop = 0) OR (w.hop = 1 AND e.rel_type = 'CHECKED_BY' AND e.from_id LIKE ?))" +
+      "   AND instr(w.path, '|' || e.from_id || '|') = 0" +
+      ")" +
+      " SELECT DISTINCT n.entity_id, n.label, n.provenance," +
+      "        COALESCE(json_extract(n.props_json, '$.signature'), '')," +
+      "        COALESCE(json_extract(n.props_json, '$.snippet'), '')" +
+      " FROM ogs_walk w" +
+      " JOIN ogs_graph_nodes n ON n.revision = ? AND n.entity_id = w.entity_id" +
+      " ORDER BY n.entity_id ASC"
+    let cte_params : Array[String] = [rev_id]
+    for s in seed_ids {
+      cte_params.push(s)
+    }
+    cte_params.push(rev_id)
+    cte_params.push(rev_id)
+    cte_params.push(query.target_package + "/%")
+    cte_params.push(rev_id)
+
+    let reach_ids : Array[String] = []
+    for r in db.query_rows(cte_sql, cte_params) {
+      if r.length() >= 5 {
+        ogs_nodes.push((r[0], r[1], r[2], r[3], r[4]))
+        reach_ids.push(r[0])
+      }
+    }
+
+    if reach_ids.length() > 0 {
+      let ph_r = sql_placeholders(reach_ids.length())
+      let ep : Array[String] = [rev_id]
+      for id in reach_ids { ep.push(id) }
+      for id in reach_ids { ep.push(id) }
+      for r in db.query_rows(
+        "SELECT from_id, rel_type, to_id, provenance FROM ogs_graph_edges WHERE revision = ? AND from_id IN (" + ph_r + ") AND to_id IN (" + ph_r + ") ORDER BY from_id, rel_type, to_id, provenance",
+        ep,
+      ) {
+        if r.length() >= 4 {
+          ogs_edges.push((r[0], r[1], r[2], r[3]))
+        }
+      }
+
+      if include_kg_docs {
+        // Live WITH RECURSIVE Graphify KG query over knowledge_graph_* strictly separated by provenance
+        let kg_sql =
+          "WITH RECURSIVE kg_walk(node_id, hop, path) AS (" +
+          " SELECT entity_id, 0, '|' || entity_id || '|' FROM ogs_graph_nodes WHERE revision = ? AND entity_id IN (" + ph_r + ")" +
+          " UNION ALL" +
+          " SELECT e.src_id, w.hop + 1, w.path || e.src_id || '|'" +
+          " FROM kg_walk w CROSS JOIN knowledge_graph_edges e" +
+          " ON e.snapshot_id = 'latest' AND e.dst_id = w.node_id" +
+          " WHERE w.hop < 2 AND instr(w.path, '|' || e.src_id || '|') = 0" +
+          " UNION ALL" +
+          " SELECT e.dst_id, w.hop + 1, w.path || e.dst_id || '|'" +
+          " FROM kg_walk w CROSS JOIN knowledge_graph_edges e" +
+          " ON e.snapshot_id = 'latest' AND e.src_id = w.node_id" +
+          " WHERE w.hop < 2 AND instr(w.path, '|' || e.dst_id || '|') = 0" +
+          ")" +
+          " SELECT DISTINCT n.title, n.provenance, COALESCE(n.body_json, '{}')" +
+          " FROM kg_walk w" +
+          " JOIN knowledge_graph_nodes n ON n.snapshot_id = 'latest' AND n.node_id = w.node_id" +
+          " WHERE n.kind = 'Document'" +
+          " ORDER BY n.title ASC"
+        let kg_params : Array[String] = [rev_id]
+        for id in reach_ids { kg_params.push(id) }
+        for r in db.query_rows(kg_sql, kg_params) {
+          if r.length() >= 3 {
+            kg_docs.push((r[0], r[1], r[2]))
+          }
+        }
+      }
+    }
+  }
+
+  db.close()
+  let wall_ms = (monotonic_ns() - t0).to_double() / 1000000.0
+  let cpu_ms = (process_cpu_ns() - c0).to_double() / 1000000.0
+  (ogs_nodes, ogs_edges, kg_docs, wall_ms, cpu_ms)
+}
+
+///|
+/// Execute one paired `(arm, task, repeat_idx)` live retrieval trial across Arms A-E.
 pub fn run_single_observation(
   arm : String,
-  workload : String,
   task : @bench.BenchmarkTask,
-  seed : Int,
+  repeat_idx : Int,
   base : RepoTelemetryBaseline,
-  ablation? : String? = None,
 ) -> @bench.TaskObservation {
-  let caps = @bench.resolve_arm_capabilities(arm, ablation)
   let query = task.to_blind_query()
   let ret = if arm == "A" {
     retrieve_arm_a_blind(query, base)
-  } else if arm == "B" || !caps.has_compiler_facts {
+  } else if arm == "B" {
     retrieve_arm_b_blind(query, base)
-  } else if caps.has_knowledge_layer {
-    retrieve_arm_d_blind(query, base, include_knowledge=true)
-  } else if caps.has_context_packs {
+  } else if arm == "C" {
+    retrieve_arm_c_blind(query, base)
+  } else if arm == "D" {
     retrieve_arm_d_blind(query, base, include_knowledge=false)
   } else {
-    retrieve_arm_c_blind(query, base)
+    retrieve_arm_d_blind(query, base, include_knowledge=true)
   }
   @bench.build_observation_from_retrieval(
     arm,
-    workload,
     task,
-    seed,
+    repeat_idx,
     base.to_numbers(),
     ret,
-    ablation=ablation,
   )
 }

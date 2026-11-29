@@ -27,6 +27,15 @@ extern "c" fn ffi_sqlite_query_int(
 ) -> Int = "schemas_sqlite_query_int"
 
 ///|
+#borrow(path_buf, out_buf)
+extern "c" fn ffi_run_scip_lint(
+  path_buf : Bytes,
+  path_len : Int,
+  out_buf : FixedArray[Byte],
+  out_cap : Int,
+) -> Int = "schemas_run_scip_lint"
+
+///|
 fn decode_cstr_buf(buf : FixedArray[Byte]) -> String {
   let mut n = 0
   while n < buf.length() && buf[n] != b'\x00' {
@@ -68,4 +77,12 @@ fn host_sqlite_query_int(handle : Int, sql : String) -> (Int, Int) {
   let out_pair = FixedArray::make(2, 0)
   let rc = ffi_sqlite_query_int(handle, sb, sb.length(), out_pair)
   (rc, out_pair[1])
+}
+
+///|
+fn host_run_scip_lint(scip_path : String) -> (Int, String) {
+  let pb = @utf8.encode(scip_path)
+  let out_buf = FixedArray::make(4096, b'\x00')
+  let rc = ffi_run_scip_lint(pb, pb.length(), out_buf, 4096)
+  (rc, decode_cstr_buf(out_buf))
 }

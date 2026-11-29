@@ -1,6 +1,5 @@
 ///|
-/// Pure UTF-8 SHA-256 returning lowercase hex string (64 chars).
-/// Matches Python hashlib.sha256(s.encode("utf-8")).hexdigest() byte-for-byte.
+/// Pure UTF-8 SHA-256 returning lowercase hex string (64 chars) via `moonbitlang/x/crypto`.
 pub fn sha256_utf8_hex(input : String) -> String {
   let bytes = @utf8.encode(input)
   @crypto.bytes_to_hex_string(@crypto.sha256(bytes))

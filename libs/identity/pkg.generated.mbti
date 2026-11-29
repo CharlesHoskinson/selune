@@ -6,6 +6,8 @@ import {
 }
 
 // Values
+pub fn all_identifier_types() -> Array[String]
+
 pub fn build_canonical_body_payload(String, BodyContext) -> String
 
 pub fn canonicalize_body(String) -> String
@@ -30,15 +32,21 @@ pub fn compute_interface_digest(String, trait_coherence_set? : Array[String]) ->
 
 pub fn compute_invalidation_plan(Map[String, SymbolHandle], Map[String, SymbolHandle], Map[String, Array[LogicalDefId]], Array[ObligationRef]) -> InvalidationPlan
 
+pub fn compute_invalidation_plan_by_id(Map[LogicalDefId, SymbolHandle], Map[LogicalDefId, SymbolHandle], Map[LogicalDefId, Array[LogicalDefId]], Array[ObligationRef]) -> InvalidationPlan
+
 pub fn compute_manifest_digest(String) -> ManifestDigest
 
 pub fn compute_package_interface_digest(String) -> InterfaceDigest
+
+pub fn compute_scc_closure_digests(Map[LogicalDefId, SymbolHandle], Map[LogicalDefId, Array[LogicalDefId]]) -> SccClosureResult
 
 pub fn compute_toolchain_digest(String) -> ToolchainDigest
 
 pub fn is_valid_sha256_hex(String) -> Bool
 
 pub fn lex_moonbit(String) -> Array[Token]
+
+pub fn parse_registry_key(String) -> (String, String, String)?
 
 pub fn sha256_bytes_hex(Bytes) -> String
 
@@ -152,9 +160,15 @@ pub struct LogicalIdRegistry {
   by_name : Map[String, LogicalDefId]
   mut next_seq : Int32
 }
+pub fn LogicalIdRegistry::entries(Self) -> Array[(String, LogicalDefId)]
+pub fn LogicalIdRegistry::find_by_logical_id(Self, LogicalDefId) -> (String, String, String)?
+pub fn LogicalIdRegistry::from_entries(Array[(String, LogicalDefId)], Int32) -> Self
 pub fn LogicalIdRegistry::get_or_assign(Self, String, String, String) -> LogicalDefId
+pub fn LogicalIdRegistry::lookup(Self, String, String, String) -> LogicalDefId?
 pub fn LogicalIdRegistry::new() -> Self
+pub fn LogicalIdRegistry::next_sequence(Self) -> Int32
 pub fn LogicalIdRegistry::record_rename(Self, String, String, String, String) -> LogicalDefId?
+pub fn LogicalIdRegistry::record_rename_or_assign(Self, String, String, String, String) -> LogicalDefId
 pub fn LogicalIdRegistry::record_unlinked_replace(Self, String, String, String, String) -> LogicalDefId
 
 #derive(Compare, Eq, Hash, @debug.Debug)
@@ -177,10 +191,20 @@ pub struct RevisionId {
   raw : String
 }
 pub fn RevisionId::from_git_sha(String) -> Self
+pub fn RevisionId::from_tree_oid(String) -> Self
 pub fn RevisionId::git_sha(Self) -> String
+pub fn RevisionId::is_tree(Self) -> Bool
+pub fn RevisionId::oid(Self) -> String
 pub fn RevisionId::parse(String) -> Self?
 pub fn RevisionId::to_string(Self) -> String
 pub impl Show for RevisionId
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SccClosureResult {
+  components : Array[Array[LogicalDefId]]
+  closure_by_def : Map[LogicalDefId, ClosureDigest]
+  cyclic_defs : Array[LogicalDefId]
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct SymbolHandle {

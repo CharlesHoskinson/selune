@@ -55,12 +55,12 @@ Each shard runs in its own `libs/cells` worktree cell and owns only the paths li
 ## 10. Shard `persistence` (owns `src/web/save.mbt`, `src/web/save_wbtest.mbt`)
 - [ ] 10.1 Write and read `selunecraft-save/2` with a sorted `voxel_delta`, under 2 KiB for a fresh world, rejecting other schemas (SC2-014).
 
-## 11. Shard `web-client` (owns `web/index.html`, `web/styles.css`, `web/main.js`, `web/webgl.js`, `web/atlas.js`, `web/ui.js`, `web/smoke_test.py`)
+## 11. Shard `web-client` (owns `web/index.html`, `web/styles.css`, `web/main.js`, `web/webgl.js`, `web/atlas.js`, `web/ui.js`, `web/verify_mbt/`)
 - [ ] 11.1 The 9 render passes of design section 5 with 11-float vertices and `Float32Array` mesh upload (SC2-004, SC2-009, SC2-012, SC2-013).
 - [ ] 11.2 HUD, inventory, crafting, chest, furnace, death, pause and settings screens; world-creation screen with 4 seed presets and mode choice; autosave every 60 s and on `visibilitychange`; export and import; `R` confirmation (SC2-001, SC2-004..SC2-008, SC2-014).
-- [ ] 11.3 Headless smoke test covering the new exports and the mixer graph (SC2-014, SC2-015).
+- [ ] 11.3 Headless smoke test covering the new exports and the mixer graph via `games/selunecraft/web/verify_mbt` (SC2-014, SC2-015).
 
-## 12. Shard `audio` (owns `audio-cue-sheet.json`, `web/audio.js`, `web/audio/`, `tools/generate_audio_elevenlabs.py`, `tools/validate_cue_sheet.py`)
+## 12. Shard `audio` (owns `audio-cue-sheet.json`, `web/audio.js`, `web/audio/`, `tools/mbt/`)
 - [x] 12.1 Write the 23-cue sheet `audio-cue-sheet.json`: 2 music beds, 3 ambience beds, 18 effects (SC2-015).
 - [ ] 12.2 Generate the cues, normalise each to `target_lufs`, write `web/audio/manifest.json` (SC2-015).
 - [ ] 12.3 Mixer graph with 3 buses, 800 Hz underwater low-pass, compressor, 4-second crossfade at dusk and dawn, HRTF panning, footsteps every 0.45 blocks (SC2-015).

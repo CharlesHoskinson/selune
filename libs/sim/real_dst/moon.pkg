@@ -1,0 +1,7 @@
+import {
+  "moonbitlang/core/debug",
+  "hoskinson/agentic_runtime/host_proc" @hp,
+  "hoskinson/agentic_sim" @sim,
+} for "test"
+
+supported_targets = "native"

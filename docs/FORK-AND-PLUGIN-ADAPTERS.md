@@ -14,7 +14,7 @@ Every root discovery file is already checked in with portable relative paths (ze
 |---|---|---|
 | [`AGENTS.md`](../AGENTS.md) | Linux Foundation AAIF (`Codex`, `Cursor`, `OpenCode`, `Copilot`, `agy`) | Architecture, CLI commands, trust-boundary rules |
 | [`llms.txt`](../llms.txt) | `llmstxt.org` | Machine-readable AI sitemap linking live GitHub Pages, docs, schemas, plugins, and `llm-wiki/` |
-| [`.mcp.json`](../.mcp.json) | Portable stdio MCP `2026-07-28` | Launches `node libs/mcp/bin/agentic-mcp.mjs --transport stdio` (all 20 tools in deterministic order) |
+| [`.mcp.json`](../.mcp.json) | Portable stdio MCP `2026-07-28` | Launches `node libs/mcp/bin/agentic-mcp.mjs --transport stdio --principal-role publisher` (all 21 tools in deterministic order) |
 | [`.lsp.json`](../.lsp.json) | Portable LSP bridge | Maps MoonBit (`moon-lsp --stdio` + `moon ide`) plus optional Rust, TypeScript, Python, and Go servers |
 | [`.agents/skills/selune/SKILL.md`](../.agents/skills/selune/SKILL.md) | `agentskills.io` universal skill | Teaches `./bin/selune`, `agentic`, pure-MoonBit `./bin/selune mars`, `llm-wiki/`, and adapters |
 | [`.claude-plugin/plugin.json`](../.claude-plugin/plugin.json) & [`marketplace.json`](../.claude-plugin/marketplace.json) | Claude Code plugin & marketplace | Enables one-command `/plugin marketplace add` on any fork |

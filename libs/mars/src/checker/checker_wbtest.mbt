@@ -520,3 +520,140 @@ test "trust-catalog membership, GIVEN leak rejection, and weakened fidelity gati
   assert_eq(weak_res.rows[0].closure, "owed")
   assert_eq(release_blocker_count(weak_res), 1)
 }
+
+///|
+test "Gap 26 & 27: code_pin / x-code-pin hash+symbol enforcement and x-moonprove validation" {
+  let good_sha = "1111111111111111111111111111111111111111111111111111111111111111"
+  let bad_sha = "2222222222222222222222222222222222222222222222222222222222222222"
+  let src_ok =
+    #|mars 1.0
+    #|module PinTest version 1.0.0
+    #|requirement DebitImpl:
+    #|  status open
+    #|  scope implementation
+    #|  priority MUST
+    #|  code_pin "src/escrow.mbt" sha256 "1111111111111111111111111111111111111111111111111111111111111111" symbol "withdraw"
+    #|  THE `withdraw` SHALL PROVE "Withdrawal decreases balance safely."
+    #|end
+    #|
+  let doc_ok = @syntax.parse_mars("pin.mars", src_ok)
+  assert_eq(doc_ok.diagnostics.length(), 0)
+  let ctx_match : CheckContext = {
+    ..CheckContext::empty(),
+    check_fresh: true,
+    file_digests: [
+      { path: "src/escrow.mbt", actual_sha256: good_sha, exists: true },
+    ],
+    code_pin_files: [
+      {
+        path: "src/escrow.mbt",
+        exists: true,
+        content: "pub fn withdraw(bal : Int) -> Int { bal - 1 }\n",
+      },
+    ],
+  }
+  let res_match = check_document(doc_ok, ctx_match)
+  assert_true(res_match.ok)
+
+  // Drifted SHA-256 fails with MARS-E052
+  let ctx_drift : CheckContext = {
+    ..ctx_match,
+    file_digests: [
+      { path: "src/escrow.mbt", actual_sha256: bad_sha, exists: true },
+    ],
+  }
+  let res_drift = check_document(doc_ok, ctx_drift)
+  assert_false(res_drift.ok)
+  assert_true(has_code(res_drift.diagnostics, "MARS-E052"))
+
+  // Missing symbol (substring `withdraw_all` must NOT satisfy `withdraw`) fails with MARS-E056
+  let ctx_nosym : CheckContext = {
+    ..ctx_match,
+    code_pin_files: [
+      {
+        path: "src/escrow.mbt",
+        exists: true,
+        content: "pub fn withdraw_all(bal : Int) -> Int { 0 }\n",
+      },
+    ],
+  }
+  let res_nosym = check_document(doc_ok, ctx_nosym)
+  assert_false(res_nosym.ok)
+  assert_true(has_code(res_nosym.diagnostics, "MARS-E056"))
+
+  // Missing file fails with MARS-E051
+  let ctx_missing : CheckContext = {
+    ..CheckContext::empty(),
+    check_fresh: true,
+    file_digests: [{ path: "src/escrow.mbt", actual_sha256: "", exists: false }],
+    code_pin_files: [{ path: "src/escrow.mbt", exists: false, content: "" }],
+  }
+  let res_missing = check_document(doc_ok, ctx_missing)
+  assert_false(res_missing.ok)
+  assert_true(has_code(res_missing.diagnostics, "MARS-E051"))
+
+  // `pin file="..." sha256="..." symbol="..."` and `x-code-pin.*` both work
+  let src_alt =
+    #|mars 1.0
+    #|module PinAlt version 1.0.0
+    #|requirement R1:
+    #|  status open
+    #|  scope implementation
+    #|  priority MUST
+    #|  pin file="src/escrow.mbt" sha256="1111111111111111111111111111111111111111111111111111111111111111" symbol="withdraw"
+    #|  THE `withdraw` SHALL PROVE "Pin shorthand works."
+    #|end
+    #|requirement R2:
+    #|  status open
+    #|  scope implementation
+    #|  priority MUST
+    #|  x-code-pin.file "src/escrow.mbt"
+    #|  x-code-pin.sha256 "1111111111111111111111111111111111111111111111111111111111111111"
+    #|  x-code-pin.symbol "withdraw"
+    #|  THE `withdraw` SHALL PROVE "Extension pin works."
+    #|end
+    #|
+  let doc_alt = @syntax.parse_mars("alt.mars", src_alt)
+  assert_eq(doc_alt.diagnostics.length(), 0)
+  assert_true(check_document(doc_alt, ctx_match).ok)
+  assert_false(check_document(doc_alt, ctx_nosym).ok)
+
+  // code_pin on scope model is rejected (MARS-E055)
+  let src_model =
+    #|mars 1.0
+    #|module BadModelPin version 1.0.0
+    #|requirement M:
+    #|  status open
+    #|  scope model
+    #|  priority MUST
+    #|  code_pin "src/escrow.mbt" sha256 "1111111111111111111111111111111111111111111111111111111111111111" symbol "withdraw"
+    #|  THE `m` SHALL PROVE "Model row cannot carry implementation code_pin."
+    #|end
+    #|
+  let res_model = check_document(
+    @syntax.parse_mars("bad_model.mars", src_model),
+    ctx_match,
+  )
+  assert_false(res_model.ok)
+  assert_true(has_code(res_model.diagnostics, "MARS-E055"))
+
+  // Invalid x-moonprove.status fails with MARS-E057
+  let src_bad_mp =
+    #|mars 1.0
+    #|module BadMp version 1.0.0
+    #|requirement K:
+    #|  status open
+    #|  scope implementation
+    #|  priority MUST
+    #|  x-moonprove.status "verified"
+    #|  x-moonprove.target "src/kernel.mbt::clamp"
+    #|  THE `k` SHALL PROVE "Invalid evidence word rejected."
+    #|end
+    #|
+  let res_mp = check_document(
+    @syntax.parse_mars("bad_mp.mars", src_bad_mp),
+    CheckContext::empty(),
+  )
+  assert_false(res_mp.ok)
+  assert_true(has_code(res_mp.diagnostics, "MARS-E057"))
+}

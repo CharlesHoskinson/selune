@@ -222,9 +222,10 @@ static inline void mbcrypto_assert_invariant(int cond, int code) {
 /* -------------------------------------------------------------------------- */
 
 enum {
-    SLOT_FREE     = 0U,
-    SLOT_LIVE     = 1U,
-    SLOT_RETIRING = 2U
+    SLOT_FREE      = 0U,
+    SLOT_LIVE      = 1U,
+    SLOT_RETIRING  = 2U,
+    SLOT_EXHAUSTED = 3U
 };
 
 typedef struct {
@@ -373,6 +374,10 @@ mbcrypto_status_t mbcrypto_hmac_sha256(
 
     key_slot_t *slot = &g_slots[slot_id - 1U];
     pthread_mutex_lock(&slot->mu);
+    if (slot->state == SLOT_EXHAUSTED) {
+        pthread_mutex_unlock(&slot->mu);
+        return make_status(MBCRYPTO_ERR_STALE_HANDLE, MBCRYPTO_DETAIL_SLOT_EXHAUSTED);
+    }
     if (slot->generation != gen) {
         pthread_mutex_unlock(&slot->mu);
         return make_status(MBCRYPTO_ERR_STALE_HANDLE, MBCRYPTO_DETAIL_GEN_MISMATCH);
@@ -468,6 +473,10 @@ mbcrypto_status_t mbcrypto_key_free(mbcrypto_handle_t h) {
 
     key_slot_t *slot = &g_slots[slot_id - 1U];
     pthread_mutex_lock(&slot->mu);
+    if (slot->state == SLOT_EXHAUSTED) {
+        pthread_mutex_unlock(&slot->mu);
+        return make_status(MBCRYPTO_ERR_STALE_HANDLE, MBCRYPTO_DETAIL_SLOT_EXHAUSTED);
+    }
     if (slot->generation != gen) {
         pthread_mutex_unlock(&slot->mu);
         return make_status(MBCRYPTO_ERR_STALE_HANDLE, MBCRYPTO_DETAIL_GEN_MISMATCH);
@@ -489,10 +498,18 @@ mbcrypto_status_t mbcrypto_key_free(mbcrypto_handle_t h) {
         pthread_cond_wait(&slot->cv, &slot->mu);
     }
 
-    /* All in-flight operations have drained; erase key block and advance generation. */
+    /*
+     * All in-flight operations have drained; overwrite key block on free.
+     * If generation has reached UINT32_MAX, permanently retire the slot
+     * (SLOT_EXHAUSTED) instead of wrapping back to generation 1.
+     */
     mbcrypto_secure_zero(slot->key_block, sizeof(slot->key_block));
-    slot->generation = (slot->generation == UINT32_MAX) ? 1U : (slot->generation + 1U);
-    slot->state      = SLOT_FREE;
+    if (slot->generation == UINT32_MAX) {
+        slot->state = SLOT_EXHAUSTED;
+    } else {
+        slot->generation = slot->generation + 1U;
+        slot->state      = SLOT_FREE;
+    }
     pthread_mutex_unlock(&slot->mu);
 
     return make_status(MBCRYPTO_OK, detail);
@@ -522,7 +539,7 @@ uint32_t mbcrypto_active_slots_count(void) {
     uint32_t count = 0U;
     for (uint32_t i = 0U; i < MBCRYPTO_MAX_SLOTS; ++i) {
         pthread_mutex_lock(&g_slots[i].mu);
-        if (g_slots[i].state != SLOT_FREE) {
+        if (g_slots[i].state == SLOT_LIVE || g_slots[i].state == SLOT_RETIRING) {
             count++;
         }
         pthread_mutex_unlock(&g_slots[i].mu);
@@ -594,6 +611,33 @@ int mbcrypto_test_slot_is_zeroed(mbcrypto_handle_t h) {
     }
     pthread_mutex_unlock(&slot->mu);
     return acc == 0U ? 1 : 0;
+}
+
+int mbcrypto_test_slot_is_exhausted(mbcrypto_handle_t h) {
+    uint32_t slot_id = handle_slot_id(h);
+    if (slot_id == 0U || slot_id > MBCRYPTO_MAX_SLOTS) {
+        return 0;
+    }
+    pthread_once(&g_init_once, mbcrypto_init_table);
+    key_slot_t *slot = &g_slots[slot_id - 1U];
+    pthread_mutex_lock(&slot->mu);
+    int exhausted = (slot->state == SLOT_EXHAUSTED) ? 1 : 0;
+    pthread_mutex_unlock(&slot->mu);
+    return exhausted;
+}
+
+mbcrypto_handle_t mbcrypto_test_set_slot_generation(mbcrypto_handle_t h, uint32_t gen) {
+    uint32_t slot_id = handle_slot_id(h);
+    if (slot_id == 0U || slot_id > MBCRYPTO_MAX_SLOTS || gen == 0U) {
+        return 0ULL;
+    }
+    pthread_once(&g_init_once, mbcrypto_init_table);
+    key_slot_t *slot = &g_slots[slot_id - 1U];
+    pthread_mutex_lock(&slot->mu);
+    slot->generation = gen;
+    mbcrypto_handle_t updated = make_handle(slot_id - 1U, gen);
+    pthread_mutex_unlock(&slot->mu);
+    return updated;
 }
 
 mbcrypto_status_t mbcrypto_test_trigger_panic_containment(void) {

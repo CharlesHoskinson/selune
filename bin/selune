@@ -140,14 +140,20 @@ Getting Started & Environment:
 Testing & Formal Verification:
   test [lib] [-- <moon args>]   Run `moon test --deny-warn` on one lib or all libs/
   prove [pkg|all]               Run `moon prove` on queue/ledgerflow/selunecraft/all or a pkg
+  spec-build [--receipt FILE]   Run `(cd spec && lake build)` under memory cap and write receipt
+  verify-lean [--receipt FILE]  Run Lean 4.35.0 / Veil 2.0 build & ProofAudit (spec/verify_lean.sh)
+  sim <dst|dst-one|conformance> Run deterministic simulation or Quint ITF trace replay (libs/sim)
+  mcp test [--receipt FILE]     Run stateless MCP 2026-07-28 integration suite (libs/mcp)
   e2e [args...]                 Run pure-MoonBit 5-stage LedgerFlow E2E verifier (benchmark/mbt)
-  bench [args...]               Run pure-MoonBit 810-trial paired A-G benchmark (benchmark/mbt)
+  bench [args...]               Run pure-MoonBit paired A-E retrieval + B3 live-landing benchmark (benchmark/mbt)
   verify-site [args...]         Run pure-MoonBit JS Playwright verifier on site/
   verify-mars-site [args...]    Run pure-MoonBit JS WebGL2 verifier on mars-site/
 
 Platform & Agent Tools (100% Pure MoonBit):
   agentic <args...>             Invoke native MoonBit `agentic` semantic CLI (libs/cli)
-  mcp <args...>                 Invoke the stateless MCP 2026-07-28 server (libs/mcp)
+  facts <subcmd> [args...]      Invoke native MoonBit SQLite fact-store & graph adapter CLI (libs/facts)
+  identity <subcmd> [args...]   Invoke native MoonBit content-addressed digest CLI (libs/identity)
+  mcp <args...>                 Invoke the stateless MCP 2026-07-28 server or `mcp test` (libs/mcp)
   cells <args...>               Invoke native MoonBit worktree cells controller (libs/cells)
   mars <subcmd> [args...]       Invoke native MoonBit MARS 1.0 compiler (libs/mars)
   adapter <subcmd> [args...]    Validate/list/resolve Language & Library adapters (libs/adapter)
@@ -235,9 +241,18 @@ test_single_lib() {
   lib_name="$(basename "$lib_dir")"
   [ -f "$lib_dir/moon.mod" ] || die "Not a MoonBit module (missing moon.mod): $lib_dir"
 
-  local extra_args=("$@")
-  local has_target=0
+  local all_targets=0
+  local extra_args=()
   local a
+  for a in "$@"; do
+    if [ "$a" = "--all-targets" ]; then
+      all_targets=1
+    else
+      extra_args+=("$a")
+    fi
+  done
+
+  local has_target=0
   for a in "${extra_args[@]}"; do
     case "$a" in
       --target|--target=*) has_target=1 ;;
@@ -256,6 +271,13 @@ test_single_lib() {
   (
     cd "$lib_dir"
     run_scoped moon test "${frozen_flag[@]}" --deny-warn "${target_args[@]}" "${extra_args[@]}"
+    if [ "$all_targets" -eq 1 ] && [ "$has_target" -eq 0 ] && [ -f "moon.pkg" ]; then
+      if ! grep -Eq 'supported_targets\s*=\s*"native"|native-stub' moon.pkg; then
+        info "Testing portable packages in libs/$lib_name on wasm-gc and js ..."
+        run_scoped moon test "${frozen_flag[@]}" --deny-warn --target wasm-gc "${extra_args[@]}"
+        run_scoped moon test "${frozen_flag[@]}" --deny-warn --target js "${extra_args[@]}"
+      fi
+    fi
   )
 }
 
@@ -269,11 +291,13 @@ cmd_test() {
     case "$1" in
       -h|--help)
         cat <<'EOF'
-Usage: selune test [lib] [-- <moon test args...>]
+Usage: selune test [--all-targets] [lib] [-- <moon test args...>]
 
 Runs `moon test --deny-warn` on a single library under libs/ (e.g. `cli`
-or `libs/cli`) or across all MoonBit modules in libs/. Automatically wraps runs
-in a memory-capped systemd user scope on Linux when available.
+or `libs/cli`) or across all MoonBit modules in libs/. Pass `--all-targets`
+to also run `--target wasm-gc` and `--target js` on portable root library
+packages. Automatically wraps runs in a memory-capped systemd user scope
+on Linux when available.
 EOF
         return 0
         ;;
@@ -340,30 +364,276 @@ cmd_agentic() {
   exec "$bin" "$@"
 }
 
-cmd_mcp() {
-  if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
+cmd_facts() {
+  local mod_dir="$REPO_ROOT/libs/facts"
+  local bin="$mod_dir/_build/native/release/build/cmd/cmd.exe"
+  if [ ! -x "$bin" ] && [ -x "$mod_dir/_build/native/release/build/hoskinson/agentic_facts/cmd/cmd.exe" ]; then
+    bin="$mod_dir/_build/native/release/build/hoskinson/agentic_facts/cmd/cmd.exe"
+  fi
+  if [ $# -eq 0 ] || [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ] || [ "${1:-}" = "help" ]; then
+    ensure_mbt_native_bin "$mod_dir" "$bin" "cmd" "${SELUNE_REBUILD_FACTS:-0}"
+    exec "$bin" --help
+  fi
+  ensure_mbt_native_bin "$mod_dir" "$bin" "cmd" "${SELUNE_REBUILD_FACTS:-0}"
+  exec "$bin" "$@"
+}
+
+cmd_identity() {
+  if [ $# -eq 0 ] || [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ] || [ "${1:-}" = "help" ]; then
     cat <<'EOF'
-Usage: selune mcp [options]
+Usage: selune identity <subcommand> <path>
 
-Starts the hardened stateless MCP 2026-07-28 server (libs/mcp/bin/agentic-mcp.mjs).
-
-Options:
-  --transport stdio|http     Transport mode (default: stdio)
-  --host <addr>              HTTP bind host (default: 127.0.0.1; non-loopback requires --auth-token)
-  --port <port>              HTTP bind port (default: 8787)
-  --instance-id <id>         Stateless replica identifier
-  --repo <path>              Default target repository
-  --allow-repo <path>        Allowlisted repository root (repeatable; HTTP security boundary)
-  --allow-origin <origin>    Allowed HTTP Origin header (repeatable)
-  --auth-token <token>       Bearer token for HTTP auth (or set MCP_AUTH_TOKEN)
-  --max-body-bytes <n>       Maximum HTTP JSON-RPC request body size in bytes
+Pure MoonBit content-addressed identity & digest CLI (libs/identity/cli):
+  toolchain-digest <toolchain.lock>          Compute canonical ToolchainDigest (tc:sha256:...)
+  interface-digest <mbti_entry> [--coherence ...]  Compute canonical InterfaceDigest
+  pkg-interface-digest <pkg.generated.mbti>  Compute canonical PackageInterfaceDigest
+  body-digest <source_file>                  Compute alpha-normalized BodyDigest
+  verify-corpus <m1_mutation_corpus.json>    Verify M1 identity mutation corpus
 EOF
     return 0
   fi
-  local srv="$REPO_ROOT/libs/mcp/bin/agentic-mcp.mjs"
-  [ -f "$srv" ] || die "MCP server not found at $srv"
-  require_cmd node "Install Node.js 22+ to run the stateless MCP 2026-07-28 server."
-  exec node "$srv" "$@"
+  local mod_dir="$REPO_ROOT/libs/identity"
+  local bin="$mod_dir/_build/native/release/build/cli/cli.exe"
+  ensure_mbt_native_bin "$mod_dir" "$bin" "cli" "${SELUNE_REBUILD_IDENTITY:-0}"
+  exec "$bin" "$@"
+}
+
+cmd_sim() {
+  if [ $# -eq 0 ] || [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ] || [ "${1:-}" = "help" ]; then
+    cat <<'EOF'
+Usage: selune sim <subcommand> [args...]
+
+Pure MoonBit deterministic simulation & Quint ITF conformance CLI (libs/sim/cmd):
+  conformance [opts...]              Replay Quint ITF traces against CommitQueue
+  dst [count] [opts...]              Run fault-injected DST campaign (stdout-only unless --out/--dst-out)
+  dst-one --schedule-seed <U64>      Replay one exact schedule_seed directly (no re-mixing)
+  dst-mutant [count] [opts...]       Run planted-bug negative control with exact single-seed replay
+  dst-real [count] [opts...]         Run sample-seed DST against real Git worktrees & moon
+  fleet [opts...]                    Run fleet load simulation (stdout-only unless --out/--fleet-out)
+  all [opts...]                      Run conformance, dst, and fleet (stdout-only unless --out)
+
+Options passed through to libs/sim/cmd:
+  --repo-root <dir>                  Repository root (default: detected repo root)
+  --traces <dir>                     ITF trace directory (default: spec/traces)
+  --lock <file>                      Toolchain lock file (default: toolchain.lock)
+  --out <file>                       Write JSON report to FILE (never overwrites checked-in dst-report.json by default)
+  --dst-out <file>                   Alias for --out on dst/all
+  --fleet-out <file>                 Alias for --out on fleet/all
+  --schedules <n>                    Number of DST schedules
+  --seed <u64>                       Campaign base PRNG seed
+  --schedule-seed <u64>              Exact per-schedule seed for dst-one
+  --mutant <name>                    none | allow-cancelled-publish | accept-stale-read-set
+EOF
+    return 0
+  fi
+
+  local sub="$1"
+  shift
+
+  local mod_dir="$REPO_ROOT/libs/sim"
+  local bin="$mod_dir/_build/native/release/build/hoskinson/agentic_sim/cmd/cmd.exe"
+  if [ ! -x "$bin" ] && [ -x "$mod_dir/_build/native/release/build/cmd/cmd.exe" ]; then
+    bin="$mod_dir/_build/native/release/build/cmd/cmd.exe"
+  fi
+  ensure_mbt_native_bin "$mod_dir" "$bin" "cmd" "${SELUNE_REBUILD_SIM:-0}"
+
+  local has_repo_root=0
+  local arg
+  for arg in "$@"; do
+    case "$arg" in
+      --repo-root) has_repo_root=1 ;;
+    esac
+  done
+
+  local extra_args=()
+  if [ "$has_repo_root" -eq 0 ]; then
+    extra_args+=(--repo-root "$REPO_ROOT")
+  fi
+
+  case "$sub" in
+    conformance|dst|dst-mutant|dst-real|fleet|all)
+      exec "$bin" "$sub" "$@" "${extra_args[@]}"
+      ;;
+    dst-one)
+      # Support both `selune sim dst-one --schedule-seed <U64>` and shorthand `selune sim dst-one <U64>`
+      if [ $# -gt 0 ] && [[ "$1" != -* ]]; then
+        local seed_val="$1"
+        shift
+        exec "$bin" dst-one --schedule-seed "$seed_val" "$@" "${extra_args[@]}"
+      else
+        exec "$bin" dst-one "$@" "${extra_args[@]}"
+      fi
+      ;;
+    *)
+      die "Unknown sim subcommand '$sub'. Use: dst, dst-one, dst-mutant, dst-real, conformance, fleet, or all."
+      ;;
+  esac
+}
+
+cmd_spec_build() {
+  local receipt_path="${SELUNE_SPEC_RECEIPT:-${TMPDIR:-/tmp}/selune-spec-build-receipt.json}"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -h|--help|help)
+        cat <<'EOF'
+Usage: selune spec-build [--receipt <path>]
+
+Runs `(cd spec && lake build)` inside a memory-capped scope (`SELUNE_MEMORY_MAX`, default 8G)
+and records a structured JSON verification receipt (git revision, toolchain.lock digest,
+Lean version, exit code, sorry count, and status).
+
+Options:
+  --receipt <path>   Write JSON build receipt to <path>
+                     (default: ${TMPDIR:-/tmp}/selune-spec-build-receipt.json)
+EOF
+        return 0
+        ;;
+      --receipt)
+        [ $# -ge 2 ] || die "--receipt requires a file path"
+        receipt_path="$2"
+        shift 2
+        ;;
+      *)
+        die "Unknown option '$1' for spec-build. Run './bin/selune spec-build --help'."
+        ;;
+    esac
+  done
+
+  require_cmd lake "Install Lean 4 via elan (see toolchain.lock)."
+  [ -f "$REPO_ROOT/spec/lakefile.toml" ] || die "spec/lakefile.toml not found under $REPO_ROOT/spec"
+
+  local ts_utc
+  ts_utc="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  local git_head
+  git_head="$(git -C "$REPO_ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
+  local lock_digest
+  lock_digest="$(toolchain_lock_digest)"
+  local lean_ver
+  lean_ver="$(lean --version 2>/dev/null | head -n 1 | tr '"' "'" || echo unknown)"
+  local log_file
+  log_file="$(mktemp "${TMPDIR:-/tmp}/selune-spec-build-XXXXXX.log")"
+  trap 'rm -f "${log_file:?}"' RETURN
+
+  info "Running (cd spec && lake build) inside memory cap (${SELUNE_MEMORY_MAX:-8G}) ..."
+  local rc=0
+  (
+    cd "$REPO_ROOT/spec"
+    run_scoped lake build
+  ) >"$log_file" 2>&1 || rc=$?
+
+  cat "$log_file"
+
+  local sorry_warnings=0
+  sorry_warnings="$(grep -c "declaration uses 'sorry'" "$log_file" || true)"
+  local status_word="failed"
+  if [ "$rc" -eq 0 ] && [ "$sorry_warnings" -eq 0 ]; then
+    status_word="passed"
+  fi
+
+  mkdir -p "$(dirname "$receipt_path")"
+  cat >"$receipt_path" <<EOF
+{
+  "command": "(cd spec && lake build)",
+  "timestamp_utc": "${ts_utc}",
+  "git_head": "${git_head}",
+  "toolchain_lock": "${lock_digest}",
+  "lean_version": "${lean_ver}",
+  "memory_max": "${SELUNE_MEMORY_MAX:-8G}",
+  "exit_code": ${rc},
+  "sorry_warnings": ${sorry_warnings},
+  "status": "${status_word}"
+}
+EOF
+  info "spec-build receipt written to $receipt_path (status=${status_word}, exit_code=${rc}, sorry_warnings=${sorry_warnings})"
+  return "$rc"
+}
+
+cmd_mcp() {
+  if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
+    cat <<'EOF'
+Usage:
+  selune mcp [options]
+  selune mcp test [--receipt <path>]
+
+Starts the hardened pure-MoonBit native stateless MCP 2026-07-28 server (libs/mcp/cmd/server),
+or runs the pure-MoonBit stateless integration test suite (`selune mcp test`).
+
+Subcommands:
+  test [--receipt <path>]       Run `(cd libs/mcp && moon run --target native cmd/test_stateless)`
+
+Server Options:
+  --transport stdio|http        Transport mode (default: stdio)
+  --host <addr>                 HTTP bind host (default: 127.0.0.1; non-loopback requires auth)
+  --port <port>                 HTTP bind port (default: 8787; 0 for ephemeral)
+  --instance-id <id>            Stateless replica identifier
+  --repo <path>                 Default target repository
+  --allow-repo <path>           Allowlisted repository root (repeatable; HTTP security boundary)
+  --allow-origin <origin>       Allowed HTTP Origin header (repeatable)
+  --allowed-origins <list>      Comma-separated allowed HTTP Origin headers
+  --require-origin              Reject HTTP requests that omit the Origin header (HTTP 403)
+  --auth-token <token>          Bearer token for HTTP auth (alias: --bearer-token; env: MCP_AUTH_TOKEN)
+  --bearer-token <token>        Alias for --auth-token
+  --auth-policy <path|json>     Per-principal RBAC policy file or inline JSON (or MCP_AUTH_POLICY)
+  --principal-role <role>       Default role when unauthenticated: read_only|publisher (or MCP_PRINCIPAL_ROLE)
+  --scratch-dir <path>          Writable scratch directory for inline EditPlan files (or MCP_SCRATCH_DIR)
+  --max-body-bytes <n>          Maximum HTTP JSON-RPC request body size in bytes (or MCP_MAX_BODY_BYTES)
+  --exec-timeout-ms <ms>        Child command execution timeout in milliseconds (or MCP_EXEC_TIMEOUT_MS)
+  --agentic-bin <path>          Path to native `agentic` CLI binary (or AGENTIC_BIN)
+EOF
+    return 0
+  fi
+  local mod_dir="$REPO_ROOT/libs/mcp"
+  local bin="$mod_dir/_build/native/release/build/hoskinson/agentic_mcp/cmd/server/server.exe"
+  if [ "${1:-}" = "test" ]; then
+    shift
+    local receipt_path=""
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        -h|--help|help)
+          echo "Usage: selune mcp test [--receipt <path>]"
+          return 0
+          ;;
+        --receipt)
+          [ $# -ge 2 ] || die "--receipt requires a file path"
+          receipt_path="$2"
+          shift 2
+          ;;
+        *)
+          die "Unknown option '$1' for 'selune mcp test'"
+          ;;
+      esac
+    done
+    require_cmd moon "Install MoonBit 1.0 RC1: https://www.moonbitlang.com/download/"
+    ensure_mbt_native_bin "$mod_dir" "$bin" "cmd/server" "${SELUNE_REBUILD_MCP:-0}"
+    local ts_utc
+    ts_utc="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    local git_head
+    git_head="$(git -C "$REPO_ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
+    local rc=0
+    (
+      cd "$mod_dir"
+      run_scoped moon run --target native cmd/test_stateless
+    ) || rc=$?
+    local status_word="failed"
+    [ "$rc" -eq 0 ] && status_word="passed"
+    if [ -n "$receipt_path" ]; then
+      mkdir -p "$(dirname "$receipt_path")"
+      cat >"$receipt_path" <<EOF
+{
+  "command": "(cd libs/mcp && moon run --target native cmd/test_stateless)",
+  "timestamp_utc": "${ts_utc}",
+  "git_head": "${git_head}",
+  "toolchain_lock": "$(toolchain_lock_digest)",
+  "exit_code": ${rc},
+  "status": "${status_word}"
+}
+EOF
+      info "mcp test receipt written to $receipt_path (status=${status_word})"
+    fi
+    return "$rc"
+  fi
+  ensure_mbt_native_bin "$mod_dir" "$bin" "cmd/server" "${SELUNE_REBUILD_MCP:-0}"
+  exec "$bin" "$@"
 }
 
 cmd_cells() {
@@ -426,25 +696,48 @@ prove_target_path() {
 }
 
 cmd_prove() {
-  if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
-    cat <<'EOF'
-Usage: selune prove [pkg|all]
+  local machine_int=0
+  local targets=()
+  local arg
+  for arg in "$@"; do
+    case "$arg" in
+      -h|--help)
+        cat <<'EOF'
+Usage: selune prove [--machine-int] [pkg|all]
 
 Runs `moon prove` on:
-  - No argument: `libs/queue/proofs`, `beta-app/ledgerflow/packages/ledger/kernel`, and `games/selunecraft/src/survival/kernel`
-  - `all`:       every proof package across libs/, beta-app/, benchmark/, llm-wiki/, site/, and games/selunecraft/
-  - Shorthands:  `queue`, `ledgerflow`, `selunecraft`, `cells`, `hello`
-  - Any path:    relative to repo root or cwd (auto-locates enclosing moon.mod)
+  - No argument:   `libs/queue/proofs`, `beta-app/ledgerflow/packages/ledger/kernel`, and `games/selunecraft/src/survival/kernel`
+  - `all`:         every proof package across libs/, beta-app/, benchmark/, llm-wiki/, site/, and games/selunecraft/
+  - Shorthands:    `queue`, `ledgerflow`, `selunecraft`, `cells`, `hello`
+  - Any path:      relative to repo root or cwd (auto-locates enclosing moon.mod)
+
+Options:
+  --machine-int    Set MOON_PROVE_PRELUDE_OVERRIDE to ${MOON_HOME:-$HOME/.moon}/lib/prelude_proof_machine_int
 EOF
-    return 0
-  fi
+        return 0
+        ;;
+      --machine-int)
+        machine_int=1
+        ;;
+      *)
+        targets+=("$arg")
+        ;;
+    esac
+  done
 
   require_cmd moon "Install MoonBit 1.0 RC1: https://www.moonbitlang.com/download/"
   if ! has_smt_solver; then
     die "No SMT solver (z3 or cvc5) found on PATH. Install z3/cvc5 (Tier 2) or run './bin/selune doctor'."
   fi
 
-  if [ $# -eq 0 ]; then
+  if [ "$machine_int" -eq 1 ]; then
+    local prelude_dir="${MOON_HOME:-$HOME/.moon}/lib/prelude_proof_machine_int"
+    [ -d "$prelude_dir" ] || die "Machine-int proof prelude not found at: $prelude_dir"
+    export MOON_PROVE_PRELUDE_OVERRIDE="$prelude_dir"
+    info "Using machine-int proof prelude: $MOON_PROVE_PRELUDE_OVERRIDE"
+  fi
+
+  if [ "${#targets[@]}" -eq 0 ]; then
     prove_target_path "libs/queue/proofs"
     prove_target_path "beta-app/ledgerflow/packages/ledger/kernel"
     prove_target_path "games/selunecraft/src/survival/kernel"
@@ -452,8 +745,7 @@ EOF
     return 0
   fi
 
-  local arg
-  for arg in "$@"; do
+  for arg in "${targets[@]}"; do
     case "$arg" in
       all)
         for p in \
@@ -468,7 +760,8 @@ EOF
           "benchmark/mbt/proofs" \
           "site/verify_mbt/proofs" \
           "beta-app/ledgerflow/packages/ledger/kernel" \
-          "games/selunecraft/src/survival/kernel"; do
+          "games/selunecraft/src/survival/kernel" \
+          "games/selunecraft/src/formal_kernels"; do
           [ -d "$REPO_ROOT/$p" ] && prove_target_path "$p"
         done
         ;;
@@ -548,14 +841,20 @@ cmd_play() {
 
 cmd_e2e() {
   local mod_dir="$REPO_ROOT/benchmark/mbt"
-  local bin="$mod_dir/_build/native/release/build/cmd/cmd.exe"
+  local bin="$mod_dir/_build/native/release/build/hoskinson/agentic_benchmark/cmd/cmd.exe"
+  if [ ! -x "$bin" ] && [ -x "$mod_dir/_build/native/release/build/cmd/cmd.exe" ]; then
+    bin="$mod_dir/_build/native/release/build/cmd/cmd.exe"
+  fi
   ensure_mbt_native_bin "$mod_dir" "$bin" "cmd" "${SELUNE_REBUILD_BENCH:-0}"
   run_scoped "$bin" e2e "$@"
 }
 
 cmd_bench() {
   local mod_dir="$REPO_ROOT/benchmark/mbt"
-  local bin="$mod_dir/_build/native/release/build/cmd/cmd.exe"
+  local bin="$mod_dir/_build/native/release/build/hoskinson/agentic_benchmark/cmd/cmd.exe"
+  if [ ! -x "$bin" ] && [ -x "$mod_dir/_build/native/release/build/cmd/cmd.exe" ]; then
+    bin="$mod_dir/_build/native/release/build/cmd/cmd.exe"
+  fi
   ensure_mbt_native_bin "$mod_dir" "$bin" "cmd" "${SELUNE_REBUILD_BENCH:-0}"
   run_scoped "$bin" run-bench "$@"
 }
@@ -644,7 +943,12 @@ case "$SUBCMD" in
   hello)               cmd_hello "$@" ;;
   test)                cmd_test "$@" ;;
   agentic)             cmd_agentic "$@" ;;
+  facts)               cmd_facts "$@" ;;
+  identity)            cmd_identity "$@" ;;
   mcp)                 cmd_mcp "$@" ;;
+  sim)                 cmd_sim "$@" ;;
+  spec-build)          cmd_spec_build "$@" ;;
+  verify-lean)         [ -x "$REPO_ROOT/spec/verify_lean.sh" ] || die "spec/verify_lean.sh not found"; exec "$REPO_ROOT/spec/verify_lean.sh" "$@" ;;
   cells)               cmd_cells "$@" ;;
   mars)                cmd_mars "$@" ;;
   wiki)                cmd_wiki "$@" ;;

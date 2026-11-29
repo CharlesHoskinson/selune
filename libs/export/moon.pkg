@@ -1,4 +1,9 @@
 import {
   "hoskinson/agentic_facts" @facts,
   "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/json",
 }
+
+import {
+  "moonbitlang/x/fs",
+} for "test"

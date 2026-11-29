@@ -3,7 +3,7 @@ title: Selune Knowledge Base Overview
 type: overview
 tags: selune, overview, index, architecture, verification, llm-wiki
 sources: CONTRACTS.md; toolchain.lock; docs/TOOLCHAIN-FACTS.md; docs/ARCHITECTURE-INFRASTRUCTURE.md; docs/MARS.md; docs/DEVEX-ONBOARDING.md; design/DESIGN.md; mars-next/SUMMARY.md; mars-next/spec/MARS-1.0-SPEC.md; games/selunecraft/PLAYTEST-REPORT.md; THIRD_PARTY_NOTICES.md; docs/WIKI-LLM-WORKFLOW.md
-last_updated: 2026-11-28
+last_updated: 2026-11-29
 ---
 
 ## What Selune Is

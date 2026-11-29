@@ -6,13 +6,21 @@ import {
 }
 
 // Values
+pub fn agent_adapter_to_json(AgentAdapter) -> String
+
+pub fn aggregate_adapter_verdict(Array[String]) -> String
+
 pub fn escape_json(String) -> String
+
+pub fn is_canonical_verdict(String) -> Bool
 
 pub fn language_adapter_to_json(LanguageAdapter) -> String
 
 pub fn lexical_compare_str(String, String) -> Int32
 
 pub fn library_adapter_to_json(LibraryAdapter) -> String
+
+pub fn map_command_outcome_to_verdict(Int32, Bool, Bool, Bool, Bool) -> String
 
 pub fn normalize_extension(String) -> String
 
@@ -23,6 +31,8 @@ pub fn report_to_json(ValidationReport) -> String
 pub fn sha256_utf8_hex(String) -> String
 
 pub fn validate_adapter_json(String, String) -> (ValidationReport, ParsedAdapter?)
+
+pub fn validate_agent_adapter_json(String, String) -> (ValidationReport, AgentAdapter?)
 
 pub fn validate_language_adapter_json(String, String) -> (ValidationReport, LanguageAdapter?)
 
@@ -35,16 +45,38 @@ pub fn validate_library_adapter_json(String, String) -> (ValidationReport, Libra
 pub(all) struct AdapterRegistry {
   languages : Array[LanguageAdapter]
   libraries : Array[LibraryAdapter]
+  agents : Array[AgentAdapter]
 }
+pub fn AdapterRegistry::find_agent(Self, String) -> AgentAdapter?
 pub fn AdapterRegistry::find_language(Self, String) -> LanguageAdapter?
 pub fn AdapterRegistry::find_library(Self, String) -> LibraryAdapter?
 pub fn AdapterRegistry::has_adapter_id(Self, String) -> Bool
 pub fn AdapterRegistry::list_summary_json(Self) -> String
 pub fn AdapterRegistry::new() -> Self
+pub fn AdapterRegistry::register_agent(Self, AgentAdapter) -> Result[Unit, String]
 pub fn AdapterRegistry::register_language(Self, LanguageAdapter) -> Result[Unit, String]
 pub fn AdapterRegistry::register_library(Self, LibraryAdapter) -> Result[Unit, String]
 pub fn AdapterRegistry::register_parsed(Self, ParsedAdapter) -> Result[Unit, String]
 pub fn AdapterRegistry::resolve_extension(Self, String) -> Array[LanguageAdapter]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AgentAdapter {
+  adapter_id : String
+  cli : String
+  vendor : String
+  display_name : String
+  version : String
+  config_files_count : Int32
+  mcp_server_name : String
+  mcp_transports : Array[String]
+  mcp_mode : String
+  mcp_protocol_version : String
+  hooks_supported : Bool
+  hooks_payload_casing : String
+  install_script : String
+  verification_command : String
+  raw_sha256 : String
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct IdentityMapping {
@@ -114,6 +146,7 @@ pub(all) struct LibraryTrustBoundary {
 pub(all) enum ParsedAdapter {
   Lang(LanguageAdapter)
   Lib(LibraryAdapter)
+  Agent(AgentAdapter)
 }
 
 #derive(Eq, @debug.Debug)

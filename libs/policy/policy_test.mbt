@@ -478,3 +478,244 @@ test "quickcheck properties: held-out isolation and token tamper detection" {
     seed=2026,
   )
 }
+
+///|
+test "mutation gate maps surviving mutants to canonical failed verdict with ok=false (Gap 58)" {
+  assert_eq(@agentic_policy.classify_mutation_gate(10, 0, 0, 0), (true, "passed"))
+  assert_eq(@agentic_policy.classify_mutation_gate(9, 1, 0, 0), (false, "failed"))
+  assert_eq(@agentic_policy.classify_mutation_gate(0, 3, 0, 0), (false, "failed"))
+  assert_eq(@agentic_policy.classify_mutation_gate(0, 0, 0, 0), (false, "failed"))
+  assert_eq(@agentic_policy.classify_mutation_gate(0, 0, 2, 0), (false, "timeout"))
+  assert_eq(@agentic_policy.classify_mutation_gate(10, 0, 0, 1), (false, "tool-error"))
+}
+
+///|
+test "MB2-3: async test blocks and modifiers are detected identically to sync test blocks" {
+  let src =
+    #|///|
+    #|async test "fetch_ok" {
+    #|  assert_eq(1, 1)
+    #|}
+    #|
+    #|///|
+    #|async test {
+    #|  assert_true(2 > 1)
+    #|}
+    #|
+    #|///|
+    #|async   	  test{
+    #|  assert_false(false)
+    #|}
+    #|
+    #|///|
+    #|#skip("flaky")
+    #|async test "skipped_async" {
+    #|  assert_eq(3, 3)
+    #|}
+    #|
+    #|///|
+    #|#skip
+    #|#cfg(target="native")
+    #|pub async test "stacked_attr_skip" {
+    #|  assert_eq(4, 4)
+    #|}
+    #|
+    #|///|
+    #|pub async test "pub_async_clean" {
+    #|  assert_eq(5, 5)
+    #|}
+    #|
+    #|pub fn async_test_helper() -> Int {
+    #|  42
+    #|}
+  let blocks = @agentic_policy.extract_test_blocks(src)
+  assert_eq(blocks.length(), 6)
+  assert_eq(blocks[0].name, "fetch_ok")
+  assert_eq(blocks[0].skipped, false)
+  assert_eq(blocks[1].skipped, false)
+  assert_eq(blocks[2].skipped, false)
+  assert_eq(blocks[3].name, "skipped_async")
+  assert_eq(blocks[3].skipped, true)
+  assert_eq(blocks[4].name, "stacked_attr_skip")
+  assert_eq(blocks[4].skipped, true)
+  assert_eq(blocks[5].name, "pub_async_clean")
+  assert_eq(blocks[5].skipped, false)
+
+  // Scoped mutation generator must skip async test blocks too
+  let muts = @agentic_policy.generate_scoped_mutants(src, [])
+  for m in muts {
+    assert_eq(m.function_name, "async_test_helper")
+  }
+}
+
+///|
+test "MB2-3: policy engine blocks deleting, skipping, and weakening async test blocks and allows preserving/strengthening" {
+  let key = "ephemeral-mb2-3-reviewer-key-0123456789abcdef"
+  let trust : @agentic_policy.ReviewerTrustConfig = {
+    allowed_reviewers: [("spec-reviewer-mb2-3", key)],
+  }
+
+  let base_inline =
+    #|pub fn fetch_code() -> Int { 200 }
+    #|
+    #|///|
+    #|async test "http_200" {
+    #|  assert_eq(fetch_code(), 200)
+    #|  assert_true(fetch_code() > 0)
+    #|}
+    #|
+  // 1. Deleting an async test block -> DeletedTest & blocked
+  let deleted_after = "pub fn fetch_code() -> Int { 200 }\n"
+  let dec_del = @agentic_policy.evaluate_edit(
+    "packages/net/client.mbt",
+    base_inline,
+    deleted_after,
+  )
+  assert_eq(dec_del.allowed, false)
+  let mut saw_deleted = false
+  for v in dec_del.violations {
+    if v.kind == @agentic_policy.DeletedTest {
+      saw_deleted = true
+    }
+  }
+  assert_true(saw_deleted)
+
+  // 2. Adding #skip on an async test block (including after ///| or stacked attrs) -> SkippedTest & blocked
+  let skipped_after =
+    #|pub fn fetch_code() -> Int { 200 }
+    #|
+    #|///|
+    #|#skip("later")
+    #|async test "http_200" {
+    #|  assert_eq(fetch_code(), 200)
+    #|  assert_true(fetch_code() > 0)
+    #|}
+    #|
+  let dec_skip = @agentic_policy.evaluate_edit(
+    "packages/net/client.mbt",
+    base_inline,
+    skipped_after,
+  )
+  assert_eq(dec_skip.allowed, false)
+  let mut saw_skipped = false
+  for v in dec_skip.violations {
+    if v.kind == @agentic_policy.SkippedTest &&
+      v.detail.contains("Test marked #skip:") {
+      saw_skipped = true
+    }
+  }
+  assert_true(saw_skipped)
+
+  // 3. Removing assertions inside an async test block -> blocked as weakened assertion
+  let weakened_after =
+    #|pub fn fetch_code() -> Int { 200 }
+    #|
+    #|///|
+    #|async test "http_200" {
+    #|  assert_eq(fetch_code(), 200)
+    #|}
+    #|
+  let dec_weak = @agentic_policy.evaluate_edit(
+    "packages/net/client.mbt",
+    base_inline,
+    weakened_after,
+  )
+  assert_eq(dec_weak.allowed, false)
+  let mut saw_weakened_assert = false
+  for v in dec_weak.violations {
+    if v.kind == @agentic_policy.SkippedTest &&
+      v.detail.contains("Test lost non-trivial assertions:") {
+      saw_weakened_assert = true
+    }
+  }
+  assert_true(saw_weakened_assert)
+
+  // 4. Preserving / strengthening an async test block -> allowed
+  let strengthened_after =
+    #|pub fn fetch_code() -> Int { 200 }
+    #|
+    #|///|
+    #|async test "http_200" {
+    #|  assert_eq(fetch_code(), 200)
+    #|  assert_true(fetch_code() > 0)
+    #|  assert_not_eq(fetch_code(), 500)
+    #|}
+    #|
+  let dec_inline_ok = @agentic_policy.evaluate_edit(
+    "packages/net/client.mbt",
+    base_inline,
+    strengthened_after,
+  )
+  assert_eq(dec_inline_ok.allowed, true)
+  assert_eq(dec_inline_ok.violations.length(), 0)
+
+  // Protected *_test.mbt strengthening with valid spec-only review token -> allowed
+  let test_path = "packages/net/client_test.mbt"
+  let tok = @agentic_policy.issue_review_token(
+    "spec-reviewer-mb2-3",
+    test_path,
+    base_inline,
+    strengthened_after,
+    key,
+  )
+  let dec_prot_ok = @agentic_policy.evaluate_edit(
+    test_path,
+    base_inline,
+    strengthened_after,
+    token=Some(tok),
+    trust~,
+  )
+  assert_eq(dec_prot_ok.allowed, true)
+  assert_eq(dec_prot_ok.violations.length(), 0)
+
+  // Protected *_test.mbt purely additive async test with allow_additive_tests=true -> allowed
+  let additive_after = base_inline +
+    "\n///|\nasync test \"http_404\" {\n  assert_not_eq(fetch_code(), 404)\n}\n"
+  let dec_add_ok = @agentic_policy.evaluate_edit(
+    test_path,
+    base_inline,
+    additive_after,
+    allow_additive_tests=true,
+  )
+  assert_eq(dec_add_ok.allowed, true)
+  assert_eq(dec_add_ok.violations.length(), 0)
+}
+
+///|
+test "Audit P2 #4 (MB2-3): single-line test block resets in_test and does not suppress following production function mutants" {
+  let src =
+    #|///|
+    #|test "t" { assert_true(true) }
+    #|
+    #|///|
+    #|pub fn compute_fee(x : Int) -> Int {
+    #|  if x > 0 {
+    #|    x + 10
+    #|  } else {
+    #|    0
+    #|  }
+    #|}
+    #|
+    #|///|
+    #|async test "t_async" { assert_eq(compute_fee(1), 11) }
+    #|
+    #|///|
+    #|pub fn compute_bonus(y : Int) -> Int {
+    #|  y * 2
+    #|}
+  let mutants = @agentic_policy.generate_scoped_mutants(src, [])
+  let mut saw_fee = false
+  let mut saw_bonus = false
+  for m in mutants {
+    if m.function_name == "compute_fee" {
+      saw_fee = true
+    }
+    if m.function_name == "compute_bonus" {
+      saw_bonus = true
+    }
+    // Mutants must never target the single-line test blocks (lines 2 or 14)
+    assert_true(m.line != 2 && m.line != 14)
+  }
+  assert_true(saw_fee)
+  assert_true(saw_bonus)
+}

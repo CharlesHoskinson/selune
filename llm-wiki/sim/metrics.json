@@ -8,7 +8,7 @@
       "moon_manifest_syntax_errors"
     ],
     "unit": "count",
-    "description": "Legacy moon.mod.json or moon.pkg.json manifests found under libs/"
+    "description": "Full-repo evolve-set scan (excluding _build, .mooncakes, .git, node_modules, vendor, and held-out suites) for legacy moon.mod.json/moon.pkg.json files and legacy inline deps = [...] or invalid MoonBit 1.0 RC1 manifest DSL syntax"
   },
   "veil_mc_unbounded_oom": {
     "collector": [
@@ -19,7 +19,7 @@
       "veil_mc_unbounded_oom"
     ],
     "unit": "flag",
-    "description": "1 if spec/cell_lifecycle_test.qnt lacks finite mcStateBound constraint, else 0"
+    "description": "0 iff spec/cell_lifecycle_test.qnt passes structural mcStateBound check, 0-sorry Lean proof check, quint typecheck, and memory/time-capped bounded Veil BFS (quint verify --backend veil --main cell_lifecycle_mc --state-constraints mcStateBound --invariants invAllSafety), else 1"
   },
   "wcag_contrast_failures": {
     "collector": [
@@ -41,6 +41,6 @@
       "stale_metric_drift_count"
     ],
     "unit": "count",
-    "description": "Pre-remediation stale version or count markers detected in canonical docs and toolchain.lock"
+    "description": "Dynamic evolve-set drift count derived from toolchain.lock pins and live libs/*/moon.mod package count across README.md, docs/, site/, and llm-wiki/ (excluding historical logs and held-out suites)"
   }
 }

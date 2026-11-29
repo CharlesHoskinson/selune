@@ -1,7 +1,7 @@
 ///|
 /// Pure-MoonBit 5-Stage LedgerFlow E2E Beta Verifier (`e2e [--inject-failure [STAGE]]`).
 ///
-/// Zero Python invocations! Ports ALL 5 stages from `e2e_beta_verify.py` natively:
+/// Pure MoonBit 1.0 RC1 native implementation covering all 5 verification stages:
 /// - Safe private `mkdtemp` child allocation inside `--scratch` parent (NEVER deletes parent!).
 /// - Source-only materialization into fresh Git repo inside scratch.
 /// - Stage 0: 3x identical `.mbti`, wasm+native tests, CLI demo, default + machine-int `moon prove`

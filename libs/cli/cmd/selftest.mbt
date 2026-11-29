@@ -172,23 +172,20 @@ fn st_validate_manifest_struct(man : Json) -> Result[Unit, String] {
 
 ///|
 fn st_verify_all_evidence(repo : String) -> Result[Int, String] {
-  let ev_dir = path_join(repo, ".agentic/evidence")
-  let files = list_dir_sorted(ev_dir)
+  match st_assert(is_file_follow(path_join(repo, ".agentic/fact_store/index.sqlite")), "index.sqlite exists") {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  let docs = load_all_evidence(repo)
   let mut cnt = 0
-  for f in files {
-    if !f.has_suffix(".json") {
-      continue
-    }
-    let doc = match read_json_file(path_join(ev_dir, f)) {
-      Ok(j) => j
-      Err(e) => return Err(e)
-    }
+  for doc in docs {
+    let eid = jget_str_or(doc, "evidence_id", "unknown")
     match st_validate_evidence_struct(doc) {
       Ok(_) => cnt = cnt + 1
-      Err(e) => return Err("evidence \{f}: \{e}")
+      Err(e) => return Err("evidence \{eid}: \{e}")
     }
   }
-  match st_assert(cnt > 0, "expected >= 1 evidence file") {
+  match st_assert(cnt > 0, "expected >= 1 evidence record in SQLite") {
     Ok(_) => Ok(cnt)
     Err(e) => Err(e)
   }
@@ -282,7 +279,7 @@ fn st_make_ordinary_fixture(
 
 ///|
 fn st_write_forged_evidence(
-  ev_dir : String,
+  repo_root : String,
   base_ev : Json,
   mutate : (Map[String, Json]) -> Unit,
 ) -> Result[String, String] {
@@ -292,11 +289,31 @@ fn st_write_forged_evidence(
     _ => return Err("base_ev not object")
   }
   mutate(core_m)
-  let core_json = Json::object(core_m)
-  let eid = "ev:sha256:" + sha256_str_hex(canonical_json(core_json))
+  let ev_core = evidence_core_object(Json::object(core_m))
+  let eid = "ev:sha256:" + sha256_str_hex(canonical_json(ev_core))
   core_m["evidence_id"] = jstr(eid)
-  let out_f = path_join(ev_dir, "\{safe_filename_id(eid)}.json")
-  match write_json_atomic(out_f, Json::object(core_m)) {
+  // Re-sign attestation if caller did not explicitly tamper with it (so P0-04 method/spec
+  // spoof tests exercise exact obligation-contract errors, while MAC tamper tests stay distinct).
+  if jget(Json::object(core_m), "attestation") is Some(Object(_)) {
+    let orig_sig = jget_str_or(
+      jget(base_ev, "attestation").unwrap_or(jobj([])),
+      "signature_hex",
+      "",
+    )
+    let cur_sig = jget_str_or(
+      jget(Json::object(core_m), "attestation").unwrap_or(jobj([])),
+      "signature_hex",
+      "",
+    )
+    if orig_sig == cur_sig {
+      core_m["attestation"] = sign_evidence_attestation(
+        ev_core,
+        eid,
+        resolve_evidence_hmac_key(Some(repo_root)),
+      )
+    }
+  }
+  match sqlite_save_evidence(repo_root, Json::object(core_m)) {
     Ok(_) => Ok(eid)
     Err(e) => Err(e)
   }
@@ -360,7 +377,7 @@ pub fn run_self_test(exe : String) -> Result[Json, String] {
       Ok(r) => r
       Err(e) => return Err(e)
     }
-    match st_assert(jget_str(val_a, "state") == Some("completed") && jget_str_arr(val_a, "evidence_ids").length() == 3, "Astra Repro 1 validate") {
+    match st_assert(jget_str(val_a, "state") == Some("completed") && jget_str_arr(val_a, "evidence_ids").length() >= 3, "Astra Repro 1 validate") {
       Ok(_) => ()
       Err(e) => return Err(e)
     }
@@ -368,7 +385,7 @@ pub fn run_self_test(exe : String) -> Result[Json, String] {
       Ok(n) => n
       Err(e) => return Err(e)
     }
-    pass("E2E 01 (P0-03/P0-07): cold bwrap validate + immutable SHA-256 evidence (3/3)")
+    pass("E2E 01 (P0-03/P0-07/Gap 28): cold bwrap validate + immutable SHA-256 & HMAC-signed evidence (incl. sandboxed moon prove)")
 
     // Stage unrelated file before commit -> P0-01 CAS ignores it + CommitQueue verified!
     let noise_f = path_join(repo_a, "staged_noise.txt")
@@ -714,7 +731,7 @@ pub fn run_self_test(exe : String) -> Result[Json, String] {
                 (
                   "new_body",
                   jstr(
-                    "let trimmed = raw_header.trim().to_owned()\n  let stripped = match trimmed.strip_prefix(\"Principal \") {\n    Some(rest) => rest.to_owned()\n    None => match trimmed.strip_prefix(\"Bearer \") {\n      Some(rest) => rest.to_owned()\n      None => trimmed\n    }\n  }\n  normalize_subject(stripped)",
+                    "let trimmed = raw_header.trim().to_owned()\n  let stripped = match trimmed.strip_prefix(\"Principal \") {\n    Some(rest) => rest.to_owned()\n    None => match trimmed.strip_prefix(\"Bearer \") {\n      Some(rest) => rest.to_owned()\n      None => trimmed\n    }\n  }\n  normalize_subject(stripped.trim().to_owned())",
                   ),
                 ),
               ]),
@@ -771,19 +788,105 @@ pub fn run_self_test(exe : String) -> Result[Json, String] {
       Ok(_) => ()
       Err(e) => return Err(e)
     }
+    // Gap 49: Prove naive Git text merge (`git merge-tree`) CONFLICTS between Agent 1's landed
+    // Rename commit and Agent 2's concurrent ReplaceBody tree (while Selûne semantic replay lands both!)
+    let rev1_wb = jget_str_or(cm1, "revision", "")
+    let base_wb_sha = if base_wb.has_prefix("rev:") { substr(base_wb, 4, base_wb.length()) } else { base_wb }
+    let rev1_wb_sha = if rev1_wb.has_prefix("rev:") { substr(rev1_wb, 4, rev1_wb.length()) } else { rev1_wb }
+    let cand2_tree = jget_str_or(pr2, "validated_tree", "")
+    let cand2_commit_sha = match git_run_ok(repo_wb, ["commit-tree", cand2_tree, "-p", base_wb_sha, "-m", "cand2-probe"]) {
+      Ok(s) => s.trim().to_owned()
+      Err(e) => return Err(e)
+    }
+    let mt_probe = match git_run(repo_wb, ["merge-tree", "--write-tree", "--merge-base=\{base_wb_sha}", rev1_wb_sha, cand2_commit_sha]) {
+      Ok(r) => r
+      Err(e) => return Err(e)
+    }
+    match st_assert(mt_probe.exit_code != 0, "Gap 49: naive git merge-tree must text-conflict on concurrent Rename + ReplaceBody") {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+
     let (_, cm2) = match st_run_cli(exe, repo_wb, ["commit", "--candidate", cid2]) {
       Ok(r) => r
       Err(e) => return Err(e)
     }
-    match st_assert(jget_str(cm2, "status") == Some("replayed_and_committed") && jget_bool(cm2, "replayed") == Some(true), "WB semantic replay commit 2") {
+    match st_assert(jget_str(cm2, "status") == Some("replayed_and_committed") && jget_bool(cm2, "replayed") == Some(true) && jget_int(cm2, "refreshed_read_set_count").unwrap_or(0) >= 1, "WB semantic replay commit 2") {
       Ok(_) => ()
       Err(e) => return Err(e)
     }
     let rev2_wb = jget_str_or(cm2, "revision", "")
-    pass("E2E 07 (Worked Ex B): concurrent Rename + ReplaceBody semantic replay + Inv3/P0-04 checks")
+    let rev2_wb_sha = if rev2_wb.has_prefix("rev:") { substr(rev2_wb, 4, rev2_wb.length()) } else { rev2_wb }
+    // Gap 49: Assert landed file content contains BOTH Agent 1's rename AND Agent 2's lifted body!
+    let landed_auth_git = match git_run_ok(repo_wb, ["show", "\{rev2_wb_sha}:packages/auth/auth.mbt"]) {
+      Ok(s) => s
+      Err(e) => return Err(e)
+    }
+    let landed_auth_wt = match read_file_str(path_join(repo_wb, "packages/auth/auth.mbt")) {
+      Ok(s) => s
+      Err(e) => return Err(e)
+    }
+    match st_assert(
+      landed_auth_git == landed_auth_wt &&
+        landed_auth_git.contains("pub fn canonicalize_subject") &&
+        landed_auth_git.contains("Principal ") &&
+        landed_auth_git.contains("canonicalize_subject(stripped.trim().to_owned())") &&
+        !landed_auth_git.contains("normalize_subject(stripped"),
+      "Gap 49: landed packages/auth/auth.mbt must contain both renamed fn and lifted ReplaceBody",
+    ) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+    let post_wb_wt = path_join(scratch, "wb_rev2_verify")
+    match extract_git_tree_to_dir(repo_wb, rev2_wb, post_wb_wt) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+    let post_wb_test = run_moon_in_bwrap_checked(
+      post_wb_wt,
+      ["test", "--frozen", "--target-dir", "/work/build"],
+      repo=Some(repo_wb),
+      timeout_s=120,
+    )
+    ignore(rmtree(post_wb_wt))
+    match st_assert(post_wb_test.verified && post_wb_test.status == "passed", "Gap 49: landed tree compiles and passes moon test with both changes") {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+    pass("E2E 07 (Worked Ex B): git merge-tree conflict proven + concurrent Rename + ReplaceBody semantic replay landed & tested")
 
-    // Timeout fault injection
-    let (_, v_to) = match st_run_cli(exe, repo_wb, ["validate", "--candidate", cid2, "--inject-timeout"]) {
+    // Timeout fault injection (on a fresh active candidate, never an already-committed candidate!)
+    let p_to_f = path_join(scratch, "wb_timeout.json")
+    ignore(
+      write_json_atomic(
+        p_to_f,
+        jobj([
+          ("base", jstr(base_wb)),
+          (
+            "operations",
+            jarr([
+              jobj([
+                ("op", jstr("ReplaceBody")),
+                ("symbol", jstr("def:packages/auth/fn/extract_principal")),
+                (
+                  "new_body",
+                  jstr(
+                    "// timeout fault injection candidate\n  let trimmed = raw_header.trim().to_owned()\n  normalize_subject(trimmed)",
+                  ),
+                ),
+              ]),
+            ]),
+          ),
+          ("read_set", jarr([])),
+        ]),
+      ),
+    )
+    let (_, pr_to) = match st_run_cli(exe, repo_wb, ["propose", "--base", base_wb, "--plan", p_to_f]) {
+      Ok(r) => r
+      Err(e) => return Err(e)
+    }
+    let cid_to = jget_str_or(pr_to, "candidate_id", "")
+    let (_, v_to) = match st_run_cli(exe, repo_wb, ["validate", "--candidate", cid_to, "--inject-timeout"]) {
       Ok(r) => r
       Err(e) => return Err(e)
     }
@@ -820,6 +923,7 @@ pub fn run_self_test(exe : String) -> Result[Json, String] {
               jobj([
                 ("op", jstr("ReplaceFileRegion")),
                 ("file", jstr("packages/auth/auth_test.mbt")),
+                ("allow_whole_file", jbool(true)),
                 (
                   "replacement",
                   jstr(
@@ -1083,6 +1187,10 @@ pub fn run_self_test(exe : String) -> Result[Json, String] {
       Ok(_) => ()
       Err(e) => return Err(e)
     }
+    let _ = match st_run_cli(exe, r_crash, ["publish"]) {
+      Ok(r) => r
+      Err(e) => return Err(e)
+    }
     let _ = match st_run_cli(exe, r_crash, ["find", "--name", "tally"]) {
       Ok(r) => r
       Err(e) => return Err(e)
@@ -1099,6 +1207,10 @@ pub fn run_self_test(exe : String) -> Result[Json, String] {
       Ok(s) => s
       Err(e) => return Err(e)
     }
+    let _ = match st_run_cli(exe, r_crash, ["publish"]) {
+      Ok(r) => r
+      Err(e) => return Err(e)
+    }
     let _ = match st_run_cli(exe, r_crash, ["find", "--name", "total"]) {
       Ok(r) => r
       Err(e) => return Err(e)
@@ -1107,10 +1219,10 @@ pub fn run_self_test(exe : String) -> Result[Json, String] {
       Ok(r) => r
       Err(e) => return Err(e)
     }
-    let ev_log_txt = read_file_str(path_join(r_crash, ".agentic/evidence_events.jsonl")).unwrap_or("")
     let mut landed_cnt = 0
-    for ln in split_lines(ev_log_txt) {
-      if ln.contains("\"event\":\"landed\"") && ln.contains("rev:" + new_cr_head) {
+    for ev_rec in sqlite_list_evidence_events(r_crash) {
+      if jget_str_or(ev_rec, "event", "") == "landed" &&
+        jget_str_or(ev_rec, "revision", "") == "rev:" + new_cr_head {
         landed_cnt = landed_cnt + 1
       }
     }
@@ -1140,7 +1252,11 @@ pub fn run_self_test(exe : String) -> Result[Json, String] {
       Ok(s) => s
       Err(e) => return Err(e)
     }
-    let _ = match st_run_cli(exe, r_crash, ["find", "--name", "tally"]) {
+    let _ = match st_run_cli(exe, r_crash, ["publish"]) {
+      Ok(r) => r
+      Err(e) => return Err(e)
+    }
+    let _ = match st_run_cli(exe, r_crash, ["publish"]) {
       Ok(r) => r
       Err(e) => return Err(e)
     }
@@ -1148,10 +1264,10 @@ pub fn run_self_test(exe : String) -> Result[Json, String] {
       Ok(r) => r
       Err(e) => return Err(e)
     }
-    let ev_log_txt2 = read_file_str(path_join(r_crash, ".agentic/evidence_events.jsonl")).unwrap_or("")
     let mut sup_cnt = 0
-    for ln in split_lines(ev_log_txt2) {
-      if ln.contains("\"event\":\"superseded\"") && ln.contains("rev:" + rev_cr_head) {
+    for ev_rec in sqlite_list_evidence_events(r_crash) {
+      if jget_str_or(ev_rec, "event", "") == "superseded" &&
+        jget_str_or(ev_rec, "superseded_by", "") == "rev:" + rev_cr_head {
         sup_cnt = sup_cnt + 1
       }
     }
@@ -1161,8 +1277,24 @@ pub fn run_self_test(exe : String) -> Result[Json, String] {
     }
     pass("R2B 04 (P0-02): WAL crash at intent_logged/ref_updated/facts_published recovered idempotently (0 duplicates)")
 
-    // P0-03 Fail-closed limit enforcement
-    let (_, v_nl) = match st_run_cli(exe, r_ord, ["validate", "--candidate", ord_cid], extra_env=Map([("AGENTIC_DISABLE_LIMIT_ENFORCEMENT", "1")])) {
+    // P0-03 Fail-closed limit enforcement (on a fresh active candidate, never an already-committed candidate!)
+    let nl_plan = path_join(scratch, "ord_nolimit_plan.json")
+    ignore(
+      write_json_atomic(
+        nl_plan,
+        jobj([
+          ("base", jstr(ord_base_rev)),
+          ("operations", jarr([jobj([("op", jstr("Rename")), ("symbol", jstr("def:root/fn/tally")), ("new_name", jstr("total_nolimit"))])])),
+          ("read_set", jarr([])),
+        ]),
+      ),
+    )
+    let (_, nl_pr) = match st_run_cli(exe, r_ord, ["propose", "--base", ord_base_rev, "--plan", nl_plan]) {
+      Ok(r) => r
+      Err(e) => return Err(e)
+    }
+    let nl_cid = jget_str_or(nl_pr, "candidate_id", "")
+    let (_, v_nl) = match st_run_cli(exe, r_ord, ["validate", "--candidate", nl_cid], extra_env=Map([("AGENTIC_DISABLE_LIMIT_ENFORCEMENT", "1")])) {
       Ok(r) => r
       Err(e) => return Err(e)
     }
@@ -1212,7 +1344,6 @@ pub fn run_self_test(exe : String) -> Result[Json, String] {
       let ob = jget_str_or(jget(e, "claim").unwrap_or(jobj([])), "obligation", "")
       good_evs[ob] = e
     }
-    let ev_dir_p04 = path_join(r_p04, ".agentic/evidence")
     let ig_ev = good_evs.get("integrity_gate").unwrap_or(jobj([]))
     let wp_ev = good_evs.get("whole_program_check").unwrap_or(jobj([]))
     let ut_ev = good_evs.get("unit_tests").unwrap_or(jobj([]))
@@ -1220,7 +1351,7 @@ pub fn run_self_test(exe : String) -> Result[Json, String] {
     let wp_id = jget_str_or(wp_ev, "evidence_id", "")
     let ut_id = jget_str_or(ut_ev, "evidence_id", "")
 
-    let bad_meth_id = match st_write_forged_evidence(ev_dir_p04, ut_ev, m => m["method"] = jstr("quickcheck")) {
+    let bad_meth_id = match st_write_forged_evidence(r_p04, ut_ev, m => m["method"] = jstr("quickcheck")) {
       Ok(id) => id
       Err(e) => return Err(e)
     }
@@ -1233,7 +1364,7 @@ pub fn run_self_test(exe : String) -> Result[Json, String] {
       Err(e) => return Err(e)
     }
     let bad_spec_id = match
-      st_write_forged_evidence(ev_dir_p04, wp_ev, m => {
+      st_write_forged_evidence(r_p04, wp_ev, m => {
         let cm : Map[String, Json] = Map([])
         match m.get("claim") {
           Some(Object(c)) => c.each((k, v) => cm[k] = v)
@@ -1254,7 +1385,7 @@ pub fn run_self_test(exe : String) -> Result[Json, String] {
       Err(e) => return Err(e)
     }
     let bad_tree_id = match
-      st_write_forged_evidence(ev_dir_p04, ut_ev, m => {
+      st_write_forged_evidence(r_p04, ut_ev, m => {
         let new_a : Array[Json] = []
         match m.get("assumptions") {
           Some(Array(a)) =>
@@ -1293,7 +1424,7 @@ pub fn run_self_test(exe : String) -> Result[Json, String] {
       Err(e) => return Err(e)
     }
     let p15_br = path_join(scratch, "p15_broken.json")
-    ignore(write_json_atomic(p15_br, jobj([("base", jstr("rev:" + p15_base)), ("operations", jarr([jobj([("op", jstr("ReplaceFileRegion")), ("file", jstr("moon.mod")), ("replacement", jstr("<<< INVALID >>>\n"))])])), ("read_set", jarr([]))])))
+    ignore(write_json_atomic(p15_br, jobj([("base", jstr("rev:" + p15_base)), ("operations", jarr([jobj([("op", jstr("ReplaceFileRegion")), ("file", jstr("moon.mod")), ("allow_whole_file", jbool(true)), ("replacement", jstr("<<< INVALID >>>\n"))])])), ("read_set", jarr([]))])))
     let (_, pb_pr) = match st_run_cli(exe, r_p15, ["propose", "--base", "rev:" + p15_base, "--plan", p15_br]) {
       Ok(r) => r
       Err(e) => return Err(e)
@@ -1313,7 +1444,7 @@ pub fn run_self_test(exe : String) -> Result[Json, String] {
       Err(e) => return Err(e)
     }
     let p15_taut = path_join(scratch, "p15_taut.json")
-    ignore(write_json_atomic(p15_taut, jobj([("base", jstr("rev:" + p15_base)), ("operations", jarr([jobj([("op", jstr("ReplaceFileRegion")), ("file", jstr("main_test.mbt")), ("replacement", jstr("///|\ntest \"tally\" { assert_true(true) }\n"))])])), ("read_set", jarr([]))])))
+    ignore(write_json_atomic(p15_taut, jobj([("base", jstr("rev:" + p15_base)), ("operations", jarr([jobj([("op", jstr("ReplaceFileRegion")), ("file", jstr("main_test.mbt")), ("allow_whole_file", jbool(true)), ("replacement", jstr("///|\ntest \"tally\" { assert_true(true) }\n"))])])), ("read_set", jarr([]))])))
     let (_, pt_pr) = match st_run_cli(exe, r_p15, ["propose", "--base", "rev:" + p15_base, "--plan", p15_taut]) {
       Ok(r) => r
       Err(e) => return Err(e)

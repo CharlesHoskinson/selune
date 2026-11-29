@@ -27,6 +27,8 @@ INSERT OR IGNORE INTO schema_meta(key, value) VALUES
     ('manifest_schema', 'moonbit-graph-manifest/1'),
     ('evidence_schema', 'moonbit-evidence/1'),
     ('context_pack_schema', 'moonbit-context-pack/1'),
+    ('graph_adapter_schema', 'selune-sqlite-graph-adapter/1'),
+    ('storage_prereqs_schema', 'selune-sqlite-d1-d5/1'),
     ('ddl_version', '1');
 
 -- Content-addressed shard blobs stored on disk at shards/<sha256>.json
@@ -83,15 +85,22 @@ CREATE TABLE IF NOT EXISTS manifest_shards (
 CREATE INDEX IF NOT EXISTS idx_manifest_shards_shard
     ON manifest_shards(shard_digest);
 
--- Ephemeral candidate overlays: base manifest + local package shard overrides with expiry
+-- Ephemeral candidate overlays: base manifest (optional for pre-manifest CLI proposals) + local package shard overrides,
+-- plan/ops/read-set/candidate payload, expiry, and cancel state (D3)
 CREATE TABLE IF NOT EXISTS candidate_overlays (
     candidate_id TEXT PRIMARY KEY CHECK (candidate_id GLOB 'cand:*'),
-    base_manifest_digest TEXT NOT NULL REFERENCES manifests(manifest_digest) ON DELETE RESTRICT,
+    base_manifest_digest TEXT REFERENCES manifests(manifest_digest) ON DELETE RESTRICT,
     base_revision TEXT NOT NULL CHECK (base_revision GLOB 'rev:*'),
     toolchain_digest TEXT NOT NULL CHECK (toolchain_digest GLOB 'tc:sha256:*' AND length(toolchain_digest) = 74),
-    status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'committed', 'abandoned', 'expired')),
+    status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'committed', 'abandoned', 'expired', 'cancelled')),
     created_at_unix_s INTEGER NOT NULL CHECK (created_at_unix_s >= 0),
-    expires_at_unix_s INTEGER NOT NULL CHECK (expires_at_unix_s >= created_at_unix_s)
+    expires_at_unix_s INTEGER NOT NULL CHECK (expires_at_unix_s >= created_at_unix_s),
+    plan_json TEXT,
+    ops_json TEXT,
+    read_set_json TEXT,
+    candidate_json TEXT,
+    cancelled_at_unix_s INTEGER CHECK (cancelled_at_unix_s IS NULL OR cancelled_at_unix_s >= 0),
+    cancel_reason TEXT
 );
 
 CREATE TABLE IF NOT EXISTS candidate_overlay_shards (
@@ -138,9 +147,10 @@ CREATE TABLE IF NOT EXISTS entities (
     provenance_meta_json TEXT,
     properties_json TEXT NOT NULL,
     shard_digest TEXT REFERENCES shards(shard_digest) ON DELETE SET NULL,
-    PRIMARY KEY (revision, entity_id)
+    PRIMARY KEY (revision, entity_id, provenance)
 );
 
+CREATE INDEX IF NOT EXISTS idx_entities_rev_id ON entities(revision, entity_id);
 CREATE INDEX IF NOT EXISTS idx_entities_type ON entities(revision, entity_type);
 CREATE INDEX IF NOT EXISTS idx_entities_logical ON entities(revision, logical_id);
 CREATE INDEX IF NOT EXISTS idx_entities_pkg ON entities(revision, package);
@@ -149,9 +159,10 @@ CREATE INDEX IF NOT EXISTS idx_entities_provenance ON entities(revision, provena
 
 -- Revision-scoped edges:
 --   * Strictly single-revision: from_revision = revision AND to_revision = revision
---   * Composite foreign keys guarantee endpoints exist in the SAME revision
+--   * BEFORE INSERT / BEFORE UPDATE triggers guarantee both endpoints exist in the SAME revision
+--     (and AFTER DELETE on entities cascades removal when the last provenance row for an entity disappears)
 --   * Exact 12 relationship types (NO unqualified PROVES / proves edge)
---   * Provenance is part of the uniqueness key so distinct provenance classes are NEVER merged
+--   * Provenance is part of the uniqueness key on BOTH entities and edges so distinct provenance classes are NEVER merged or dropped
 CREATE TABLE IF NOT EXISTS edges (
     revision TEXT NOT NULL CHECK (revision GLOB 'rev:*'),
     edge_id TEXT NOT NULL CHECK (length(edge_id) > 0),
@@ -187,9 +198,7 @@ CREATE TABLE IF NOT EXISTS edges (
     properties_json TEXT NOT NULL DEFAULT '{}',
     shard_digest TEXT REFERENCES shards(shard_digest) ON DELETE SET NULL,
     PRIMARY KEY (revision, edge_id),
-    UNIQUE (revision, rel_type, from_id, to_id, provenance),
-    FOREIGN KEY (from_revision, from_id) REFERENCES entities(revision, entity_id) ON DELETE CASCADE,
-    FOREIGN KEY (to_revision, to_id) REFERENCES entities(revision, entity_id) ON DELETE CASCADE
+    UNIQUE (revision, rel_type, from_id, to_id, provenance)
 );
 
 CREATE INDEX IF NOT EXISTS idx_edges_from ON edges(revision, from_id, rel_type);
@@ -225,7 +234,9 @@ CREATE TABLE IF NOT EXISTS evidence_records (
     ),
     superseded INTEGER NOT NULL DEFAULT 0 CHECK (superseded IN (0, 1)),
     superseded_by TEXT,
-    record_json TEXT NOT NULL
+    record_json TEXT NOT NULL,
+    hmac_key_id TEXT,
+    hmac_sha256_hex TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_evidence_subject ON evidence_records(candidate_id, closure_digest);
@@ -239,6 +250,20 @@ BEGIN
     SELECT CASE
         WHEN NEW.from_revision != NEW.revision OR NEW.to_revision != NEW.revision
         THEN RAISE(ABORT, 'INVARIANT VIOLATION: cross-revision edge rejected')
+    END;
+    SELECT CASE
+        WHEN NOT EXISTS (
+            SELECT 1 FROM entities
+            WHERE revision = NEW.from_revision AND entity_id = NEW.from_id
+        )
+        THEN RAISE(ABORT, 'INVARIANT VIOLATION: edge from_id missing in same revision')
+    END;
+    SELECT CASE
+        WHEN NOT EXISTS (
+            SELECT 1 FROM entities
+            WHERE revision = NEW.to_revision AND entity_id = NEW.to_id
+        )
+        THEN RAISE(ABORT, 'INVARIANT VIOLATION: edge to_id missing in same revision')
     END;
     SELECT CASE
         WHEN lower(NEW.rel_type) IN ('proves', 'verifies')
@@ -261,6 +286,20 @@ BEGIN
         THEN RAISE(ABORT, 'INVARIANT VIOLATION: cross-revision edge update rejected')
     END;
     SELECT CASE
+        WHEN NOT EXISTS (
+            SELECT 1 FROM entities
+            WHERE revision = NEW.from_revision AND entity_id = NEW.from_id
+        )
+        THEN RAISE(ABORT, 'INVARIANT VIOLATION: edge from_id missing in same revision')
+    END;
+    SELECT CASE
+        WHEN NOT EXISTS (
+            SELECT 1 FROM entities
+            WHERE revision = NEW.to_revision AND entity_id = NEW.to_id
+        )
+        THEN RAISE(ABORT, 'INVARIANT VIOLATION: edge to_id missing in same revision')
+    END;
+    SELECT CASE
         WHEN NEW.provenance != OLD.provenance
         THEN RAISE(ABORT, 'INVARIANT VIOLATION: provenance class mutation/merging rejected')
     END;
@@ -273,6 +312,16 @@ BEGIN
         WHEN NEW.provenance != OLD.provenance
         THEN RAISE(ABORT, 'INVARIANT VIOLATION: entity provenance class mutation/merging rejected')
     END;
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_entities_cascade_delete_edges
+AFTER DELETE ON entities
+BEGIN
+    DELETE FROM edges
+    WHERE (from_revision = OLD.revision AND from_id = OLD.entity_id
+           AND NOT EXISTS (SELECT 1 FROM entities WHERE revision = OLD.revision AND entity_id = OLD.entity_id))
+       OR (to_revision = OLD.revision AND to_id = OLD.entity_id
+           AND NOT EXISTS (SELECT 1 FROM entities WHERE revision = OLD.revision AND entity_id = OLD.entity_id));
 END;
 
 CREATE TRIGGER IF NOT EXISTS trg_evidence_no_status_upgrade
@@ -292,4 +341,190 @@ CREATE TRIGGER IF NOT EXISTS trg_evidence_no_delete
 BEFORE DELETE ON evidence_records
 BEGIN
     SELECT RAISE(ABORT, 'INVARIANT VIOLATION: evidence records are never deleted; mark superseded instead');
+END;
+
+-- ============================================================================
+-- SQLite Graph Adapter Tables (Neo4j OGS 1.1.0 Ontology + Graphify Knowledge Graph)
+-- Zero external Neo4j server dependency: stores OGS 1.1.0 ontology metadata,
+-- revision-scoped OGS graph projections, and snapshot-scoped Graphify knowledge
+-- graphs with strict provenance separation and no unqualified PROVES edges.
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS ogs_ontology_meta (
+    ontology_id TEXT PRIMARY KEY,
+    schema_uri TEXT NOT NULL,
+    version TEXT NOT NULL,
+    ogs_json TEXT NOT NULL,
+    ogs_digest TEXT NOT NULL,
+    updated_at_unix_s INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ogs_graph_nodes (
+    revision TEXT NOT NULL,
+    entity_id TEXT NOT NULL,
+    label TEXT NOT NULL,
+    provenance TEXT NOT NULL,
+    props_json TEXT NOT NULL,
+    PRIMARY KEY (revision, entity_id, label)
+);
+
+CREATE INDEX IF NOT EXISTS idx_ogs_graph_nodes_rev_label
+    ON ogs_graph_nodes(revision, label);
+CREATE INDEX IF NOT EXISTS idx_ogs_graph_nodes_rev_entity
+    ON ogs_graph_nodes(revision, entity_id);
+
+CREATE TABLE IF NOT EXISTS ogs_graph_edges (
+    revision TEXT NOT NULL,
+    from_id TEXT NOT NULL,
+    rel_type TEXT NOT NULL CHECK (rel_type != 'PROVES' AND rel_type != 'proves' AND lower(rel_type) != 'proves'),
+    to_id TEXT NOT NULL,
+    provenance TEXT NOT NULL,
+    props_json TEXT NOT NULL,
+    PRIMARY KEY (revision, from_id, rel_type, to_id, provenance)
+);
+
+CREATE INDEX IF NOT EXISTS idx_ogs_graph_edges_from
+    ON ogs_graph_edges(revision, from_id, rel_type);
+CREATE INDEX IF NOT EXISTS idx_ogs_graph_edges_to
+    ON ogs_graph_edges(revision, to_id, rel_type);
+
+CREATE TABLE IF NOT EXISTS knowledge_graph_snapshots (
+    snapshot_id TEXT PRIMARY KEY,
+    revision TEXT NOT NULL,
+    manifest_digest TEXT NOT NULL,
+    knowledge_digest TEXT NOT NULL,
+    created_at_unix_s INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS knowledge_graph_nodes (
+    snapshot_id TEXT NOT NULL REFERENCES knowledge_graph_snapshots(snapshot_id) ON DELETE CASCADE,
+    node_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    title TEXT NOT NULL,
+    provenance TEXT NOT NULL,
+    body_json TEXT NOT NULL,
+    PRIMARY KEY (snapshot_id, node_id)
+);
+
+CREATE TABLE IF NOT EXISTS knowledge_graph_edges (
+    snapshot_id TEXT NOT NULL REFERENCES knowledge_graph_snapshots(snapshot_id) ON DELETE CASCADE,
+    src_id TEXT NOT NULL,
+    rel TEXT NOT NULL CHECK (rel != 'PROVES' AND rel != 'proves' AND lower(rel) != 'proves'),
+    dst_id TEXT NOT NULL,
+    provenance TEXT NOT NULL,
+    props_json TEXT NOT NULL,
+    PRIMARY KEY (snapshot_id, src_id, rel, dst_id, provenance)
+);
+
+CREATE INDEX IF NOT EXISTS idx_knowledge_graph_edges_src
+    ON knowledge_graph_edges(snapshot_id, src_id, rel);
+CREATE INDEX IF NOT EXISTS idx_knowledge_graph_edges_dst
+    ON knowledge_graph_edges(snapshot_id, dst_id, rel);
+
+-- ============================================================================
+-- SQLite Storage Prerequisites (D1-D4):
+--   D1: Append-only op_log for landed edits & replay
+--   D2: Logical ID registry counters, entries, and landed rename map
+--   D3: Evidence cache table (paired with candidate_overlays plan/read_set/cancel)
+--   D4: Append-only evidence_events stream (paired with evidence_records HMAC columns)
+-- ============================================================================
+
+-- D1: Append-only operation log
+CREATE TABLE IF NOT EXISTS op_log (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    commit_rev TEXT NOT NULL,
+    candidate_id TEXT,
+    op_index INTEGER NOT NULL DEFAULT 0,
+    op_kind TEXT NOT NULL,
+    op_json TEXT NOT NULL,
+    created_at_unix_s INTEGER NOT NULL CHECK (created_at_unix_s >= 0)
+);
+
+CREATE INDEX IF NOT EXISTS idx_op_log_rev
+    ON op_log(commit_rev, seq);
+
+CREATE TRIGGER IF NOT EXISTS trg_op_log_no_update
+BEFORE UPDATE ON op_log
+BEGIN
+    SELECT RAISE(ABORT, 'op_log is append-only: UPDATE forbidden');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_op_log_no_delete
+BEFORE DELETE ON op_log
+BEGIN
+    SELECT RAISE(ABORT, 'op_log is append-only: DELETE forbidden');
+END;
+
+-- D2: Logical ID registry counters, entries, and landed rename map
+CREATE TABLE IF NOT EXISTS logical_id_counters (
+    scope_key TEXT PRIMARY KEY,
+    next_seq INTEGER NOT NULL CHECK (next_seq >= 1)
+);
+
+CREATE TABLE IF NOT EXISTS logical_id_entries (
+    logical_id TEXT PRIMARY KEY,
+    package TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    current_name TEXT NOT NULL,
+    symbol_key TEXT NOT NULL,
+    body_digest TEXT,
+    interface_digest TEXT,
+    updated_rev TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_logical_id_entries_pkg_sym
+    ON logical_id_entries(package, symbol_key);
+
+CREATE TABLE IF NOT EXISTS logical_id_renames (
+    commit_rev TEXT NOT NULL,
+    op_index INTEGER NOT NULL,
+    logical_id TEXT NOT NULL,
+    package TEXT NOT NULL,
+    old_name TEXT NOT NULL,
+    new_name TEXT NOT NULL,
+    created_at_unix_s INTEGER NOT NULL DEFAULT 0 CHECK (created_at_unix_s >= 0),
+    PRIMARY KEY (commit_rev, op_index)
+);
+
+CREATE INDEX IF NOT EXISTS idx_logical_id_renames_lid_rev
+    ON logical_id_renames(logical_id, commit_rev);
+
+-- D3: Evidence cache table
+CREATE TABLE IF NOT EXISTS evidence_cache (
+    cache_key TEXT PRIMARY KEY,
+    closure_digest TEXT,
+    verdict TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    updated_at_unix_s INTEGER NOT NULL CHECK (updated_at_unix_s >= 0)
+);
+
+CREATE INDEX IF NOT EXISTS idx_evidence_cache_closure
+    ON evidence_cache(closure_digest);
+
+-- D4: Append-only evidence lifecycle event stream
+CREATE TABLE IF NOT EXISTS evidence_events (
+    event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    candidate_id TEXT,
+    revision TEXT,
+    evidence_id TEXT,
+    event_kind TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    created_at_unix_s INTEGER NOT NULL CHECK (created_at_unix_s >= 0)
+);
+
+CREATE INDEX IF NOT EXISTS idx_evidence_events_cand
+    ON evidence_events(candidate_id, event_id);
+CREATE INDEX IF NOT EXISTS idx_evidence_events_ev
+    ON evidence_events(evidence_id, event_id);
+
+CREATE TRIGGER IF NOT EXISTS trg_evidence_events_no_update
+BEFORE UPDATE ON evidence_events
+BEGIN
+    SELECT RAISE(ABORT, 'evidence_events is append-only: UPDATE forbidden');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_evidence_events_no_delete
+BEFORE DELETE ON evidence_events
+BEGIN
+    SELECT RAISE(ABORT, 'evidence_events is append-only: DELETE forbidden');
 END;

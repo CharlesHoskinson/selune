@@ -3,7 +3,7 @@ title: Wiki Upkeep and Deterministic Lint
 type: concept
 tags: lint, maintenance, log, hygiene, portability, security
 sources: docs/WIKI-LLM-WORKFLOW.md; docs/DEVEX-ONBOARDING.md
-last_updated: 2026-11-28
+last_updated: 2026-11-29
 ---
 
 ## Definition

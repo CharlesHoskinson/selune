@@ -7,6 +7,30 @@ package "hoskinson/agentic_facts/cmd"
 type StoreError
 
 // Types and methods
+type CandidateOverlayRecord
+
+type DefSpanEntry
+
+type EvidenceCacheEntry
+
+type EvidenceEventEntry
+
+type GraphPatternMatch
+
+type GraphTraverseHit
+
+type KgEdgeInput
+
+type KgNodeInput
+
+type KgQueryResult
+
+type LogicalIdEntry
+
+type LogicalIdRename
+
+type OpLogEntry
+
 type PkgScanInfo
 
 type SqliteFactStore

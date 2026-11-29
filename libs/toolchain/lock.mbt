@@ -157,6 +157,9 @@ pub fn parse_toolchain_lock(
     bubblewrap: unquote_toml_string(require_key(kv, "platform.bubblewrap")),
     clang: unquote_toml_string(require_key(kv, "platform.clang")),
     node: unquote_toml_string(require_key(kv, "platform.node")),
-    python: unquote_toml_string(require_key(kv, "platform.python")),
+    python: match kv.get("platform.python") {
+      Some(raw) => unquote_toml_string(raw)
+      None => ""
+    },
   }
 }

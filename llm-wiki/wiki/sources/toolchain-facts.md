@@ -6,7 +6,7 @@ source_file: docs/TOOLCHAIN-FACTS.md
 source_url: local
 tags: moonbit, toolchain, dsl, moon-ide, moon-prove
 sources: docs/TOOLCHAIN-FACTS.md
-last_updated: 2026-11-28
+last_updated: 2026-11-29
 ---
 
 ## Summary

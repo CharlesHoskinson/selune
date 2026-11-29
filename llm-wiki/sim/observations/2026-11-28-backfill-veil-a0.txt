@@ -1,0 +1,3 @@
+=== backfill 2026-11-28T15:35 | source=audit/round1/SUMMARY.md:99 | backfilled=true ===
+# Historical round-1 pre-mcStateBound explicit-state Veil BFS finding (withdrawn after A1 added mcStateBound)
+veil_mc_unbounded_oom=1
