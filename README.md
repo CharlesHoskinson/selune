@@ -358,7 +358,7 @@ Agents in Selûne look up definitions in a SQLite fact store. Each fact carries 
 
 Two outside formats shape how those facts leave Selûne. Sourcegraph [announced SCIP](https://sourcegraph.com/blog/announcing-scip) in June 2022 after running LSIF, an earlier index format, across more than 45,000 repositories and finding it had no machine-readable schema and payloads full of opaque integer ids. [SCIP](https://github.com/scip-code/scip) replaces LSIF's graph with a Protobuf schema built on readable string symbols. Neo4j's [Ontology Graph Specification](https://github.com/neo4j/ontology-graph-spec) (OGS) answers a different gap. Neo4j does not require a schema, so a graph's model "often lives only in people's heads, import scripts or diagrams." An OGS document declares the node and relationship kinds a graph allows, with typed properties and keys. Its JSON Schema checks the shape and further rules check references, because "a document can pass a JSON Schema validator and still be invalid". In the upstream example, change an `ACTED_IN` relationship to point at a `Film` node that was never declared and the file passes the schema. Selûne's validator reports `unknown node 'Film'`.
 
-Selûne writes three exports: a SCIP index, the format that code browsers and code hosts read for go-to-definition, an OGS model, and a Cypher script (Cypher is Neo4j's query language) that loads the facts into a Neo4j graph. These are views for outside tools. Selûne runs no Neo4j server and answers its own graph queries in SQLite. The end-to-end test validates the OGS output, and the exporter self-test reads a SCIP binary back and decodes it. `docs/TRUSTED-BASE.md` lists all three exports as fail-open overlays with no dependency on the commit path, so a missing or stale export cannot block or change a commit.
+Selûne writes three exports: a SCIP index, the format that code browsers and code hosts read for go-to-definition, an OGS model, and a Cypher script (Cypher is Neo4j's query language) that loads the facts into a Neo4j graph. Selûne answers its own graph queries in SQLite, and these exports are for outside tools. The end-to-end test validates the OGS output, and the exporter self-test reads a SCIP binary back and decodes it. `docs/TRUSTED-BASE.md` lists all three exports as fail-open overlays with no dependency on the commit path, so a missing or stale export cannot block or change a commit.
 ### Proof about the design: TLA+, Quint, Veil and Lean
 
 [TLA+](https://lamport.azurewebsites.net/tla/tla.html) is Leslie Lamport's language for modeling programs and systems, especially concurrent and distributed ones. [Quint](https://github.com/quint-co/quint) keeps the TLA logic under a syntax closer to ordinary programming, and [Apalache](https://github.com/apalache-mc/apalache) is a symbolic model checker for both. [Veil](https://github.com/verse-lab/veil), from the National University of Singapore and Technion and published at CAV 2025, starts from a gap its [paper](https://verse-lab.org/papers/veil-cav25.pdf) describes. Interactive proofs are foundational, meaning machine checked from well-accepted axioms, but "large systems take months-to-years of effort to verify". Automated tools such as Ivy, UPVerifier and mypyvy remove the manual effort and "are not foundational". Veil is a library inside [Lean](https://lean-lang.org), a proof assistant with a small trusted kernel, and the paper grounds its foundational claim in a verification-condition generator proven sound against the semantics of Veil's specification language. Results from Veil's SMT mode trust the solver unless Lean replays the solver's proofs. On 27 November 2026 Gabriela Moreira [announced](https://quint.sh/posts/quint-and-lean) a Lean command that reads Quint files directly through Veil.
@@ -457,7 +457,7 @@ The graph adapter (`selune-sqlite-graph-adapter/1`, in `libs/facts/cmd/graph_ada
 
 The Graphify knowledge graph has its own tables, `knowledge_graph_snapshots`, `knowledge_graph_nodes` and `knowledge_graph_edges`, either in the fact database or in `.agentic/knowledge_graph.sqlite`. Each snapshot is tied to a revision and a `manifest_digest`, and its rows carry `doc_extracted`, `parser_extracted` or `llm_inferred` provenance, so they never merge with `compiler_resolved` facts. When the manifest changes, the snapshot is stale and lookups fall back to the compiler facts. `query_knowledge_graph` walks it with the same cycle-safe `WITH RECURSIVE` query, capped at 16 hops, and deleting a snapshot deletes its nodes and edges.
 
-No Neo4j server takes part. The Cypher script and the OGS document that `libs/export` writes are views for outside tools, and `export_sqlite_graph_sql` and `export_ogs_sqlite_adapter_sql` write the same graph as `INSERT OR REPLACE` batches for the adapter tables.
+The Cypher script and the OGS document that `libs/export` writes are for outside tools, and `export_sqlite_graph_sql` and `export_ogs_sqlite_adapter_sql` write the same graph as `INSERT OR REPLACE` batches for the adapter tables.
 
 `ensure_published` copies the requested commit into a temporary directory through a private `GIT_INDEX_FILE`, `git read-tree` and `git checkout-index -a -f`, so the agent's worktree and index stay untouched and `export-ignore` paths stay in the tree. It runs `moon info` inside bwrap, and a failure stops the publish. For each package it writes one canonical JSON shard blob to `shards/<sha256>.json`, named by the SHA-256 of the shard text and never rewritten once it exists, and loads the shard's entities and edges into the database. Each shard records its revision, the toolchain digest, entities, edges and a `shard_key` with the package source digest and the interface digests of the imported packages. A manifest lists the shards and gets a `man:sha256:` digest, and a `revision_index` row maps the revision and toolchain digest to it. `find`, `deps` and `impact` read the snapshot that row names. Because the toolchain digest is part of the key, a `toolchain.lock` change finds no row and never reuses an old snapshot.
 
@@ -718,7 +718,7 @@ Over MCP, the wiki tools run the same wiki-tool binary from inside the gateway, 
 cd llm-wiki/tools/mbt && moon prove proofs
 ```
 
-### 9. MCP gateway and the A to G benchmark (`libs/mcp`, `benchmark/`)
+### 9. MCP server and the retrieval benchmark (`libs/mcp`, `benchmark/`)
 
 Claude Code, Codex, agy, Grok and Muse speak MCP, and none of them speaks Selûne's `agentic` CLI. Without a gateway each agent shells out with its own conventions, nothing stops a client from pointing `repo`, `plan_path` or `out` outside the project, and nothing stops a read-only reviewer from calling `commit`. Replicas also need to poll or cancel a validation another replica started. The benchmark asks, on one fixture, whether compiler facts queried from SQLite retrieve more of the right facts, faster, than ripgrep or `moon ide`.
 
@@ -728,7 +728,7 @@ The gateway is a native MoonBit server in `libs/mcp/cmd/server`, started by `./b
 
 Suppose principal `reviewer` holds `read_only` and sends `tools/call` for `agentic_commit` over HTTP. The token digest matches `reviewer`, the header checks pass, `authorize_principal_operation` resolves the repo grant to `read_only`, and `required_role_for_method` returns `publisher` for `agentic_commit`. The server answers HTTP 403 with `{"code":-32020,"message":"Forbidden: principal 'reviewer' with role 'read_only' cannot execute mutating operation 'agentic_commit'"}`, and `agentic` never runs.
 
-The benchmark harness in `benchmark/mbt/cmd` runs on `beta-app/ledgerflow`. Arm A is ripgrep, B is `moon ide`, C is a SQLite fact query over a two-table schema that the harness fills from `moon ide` references and a syntax scan, D and G use the context-pack builder, and E adds the name-matched documentation layer. Retrieval takes only the query and the base, so each of the nine tasks gets one retrieval per arm, repeated for live timing, and the workloads and seeds change only the modeled cache, amortization and acceptance values. `score_retrieval` scores each retrieval against ground truth that the retrieval code never sees, and [End-to-end run and the paired benchmark](#end-to-end-run-and-the-paired-benchmark) gives the measured results.
+The benchmark harness in `benchmark/mbt/cmd` compares ways an agent can look up what a LedgerFlow change touches, and [End-to-end run and the retrieval benchmark](#end-to-end-run-and-the-retrieval-benchmark) gives the method and the results.
 
 ```bash
 ./bin/selune mcp --transport stdio
@@ -886,28 +886,25 @@ printf '{"tool_name":"Write","tool_input":{"file_path":"held_out_tests/foo.mbt",
 (cd libs/mcp && moon run --target native cmd/test_stateless)
 ```
 
-### End-to-end run and the paired benchmark
+### End-to-end run and the retrieval benchmark
 
 `./bin/selune e2e` runs integration stages against `beta-app/ledgerflow`: index and export, two worked examples and eight injected faults. A last stage parses the plugin descriptors, drives the CLI and MCP server, and builds a cell fixture with Git. All required stages passed in 21 seconds.
 
 `--inject-failure` forces the index stage to fail. In this run that stage failed and the command exited 1.
 
-`./bin/selune bench` records 810 observations across 135 matched trial sets over nine LedgerFlow tasks. Each set runs the six measured arms on the same task, workload and seed. Payload bytes and retrieval time are means measured on the host. Precision and recall score each arm against the fixture's labels of the code and documents a task depends on.
+Before an agent changes a function, it has to find everything the change touches: the callers, the types, the tests and the documents that describe it. `./bin/selune bench` measures how well each way of looking that up does the job. Each of nine LedgerFlow tasks comes with a hand-labelled list of the definitions and documents it depends on. The harness runs every lookup on every task and records the bytes it hands the agent and the time it takes on this host. It then scores precision and recall against the labels, which the lookup code never sees.
 
-Token counts come from bytes at 3.7 bytes per token. Cost per accepted change comes from a sensitivity model with assumed prompt-cache hits, acceptance rates and review behavior, so it is a model output. The Neo4j arm was `NOT_CONFIGURED`, so the harness made no live query and the arm has no result.
+| Lookup | Bytes handed to the agent | Time (ms) | Precision | Recall |
+|---|---:|---:|---:|---:|
+| ripgrep and the matched files | 37,903 | 33.7 | 0.22 | 0.79 |
+| `moon ide` references with 25-line windows | 5,824 | 284.8 | 0.68 | 0.56 |
+| SQLite fact store, two hops | 26,480 | 1.8 | 0.21 | 0.88 |
+| fact store plus context packs | 50,939 | 1.2 | 0.21 | 0.88 |
+| fact store, context packs and documentation | 96,623 | 1.4 | 0.16 | 0.95 |
 
-| Arm | Mean payload (bytes) | Mean retrieval (ms) | Precision | Recall | Modeled cost per accepted change |
-|---|---:|---:|---:|---:|---:|
-| A: ripgrep and matched files | 37,903 | 33.7 | 0.22 | 0.79 | 220c |
-| B: `moon ide` with 25-line windows, ripgrep fallback | 5,824 | 284.8 | 0.68 | 0.56 | 228c |
-| C: SQLite fact query, 2-hop | 26,480 | 1.8 | 0.21 | 0.88 | 144c |
-| D: C plus context packs | 50,939 | 1.2 | 0.21 | 0.88 | 150c |
-| E: D plus document retrieval | 96,623 | 1.4 | 0.16 | 0.95 | 139c |
-| G: D retrieval with modeled cache, replay and review | 50,939 | 0.9 | 0.21 | 0.88 | 74c |
+Read each row as a trade between missing something and reading too much. `moon ide` hands over the least text and most of it is relevant, but it misses close to half of what a change touches and is the slowest lookup. The fact store finds 88 percent of the dependencies in under 2 ms, the best recall short of adding documentation, but four of every five definitions it sends are not needed. Context packs double the bytes and find nothing more. Adding documentation raises recall to 95 percent at about three and a half times the fact store's bytes.
 
-In this run the SQLite fact query recalled more of the dependencies than `moon ide`, and its mean retrieval time was about 158 times shorter, at the price of more bytes. `moon ide` is the most precise arm and the slowest.
-
-G sends the same bytes as D and more than ripgrep. Its lower cost comes from the model's assumptions about cache, replay and review. The table comes from this run, and the checked-in report holds an earlier run with different payloads. Each run rewrites `reports/BENCHMARK-REPORT.md` and `reports/benchmark-results.json`.
+The benchmark stops at retrieval. It does not run an agent, apply a change or check whether the change lands. Each run rewrites `reports/BENCHMARK-REPORT.md` and `reports/benchmark-results.json`.
 
 ```bash
 ./bin/selune e2e

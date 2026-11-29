@@ -1165,3 +1165,14 @@ QG10. Python is still pinned and listed as a Tier 0 requirement.
 5. The ledgerflow conservation property does not check that transfers happen. `beta-app/ledgerflow/packages/ledger/ledger_test.mbt:131-138` discards each `transfer` result with `let _ =`, so a run in which every transfer fails still passes `verify_conservation()`.
 6. The SelûneCraft working-tree manifests import untracked packages. The working-tree `src/web/moon.pkg` imports `src/render_math`, `src/atlas`, `src/audio_kernel`, `src/host_kernel`, `src/ui_vm` and the render packages, and `src/render_math` imports `src/formal_kernels`. All of these are untracked (`git status --short src`). The HEAD version of `src/web/moon.pkg` imports none of them, so the browser module that the working tree builds does not exist at HEAD. Supersedes the package split in GAPS-MB 6; the working tree has 184 tests, passing on js, native and wasm-gc (RUNS.md R7).
 7. No receipt for the edit timings in the repository. The SelûneCraft check and test times in WHY-v2 come from RUNS.md R7 in scratch, with script `runs/sc2.sh`. No script, receipt or CI step in the repository reproduces them (same class as GAPS-MB 7).
+
+## Part 17: Benchmark harness against the SQLite design (B1 to B3)
+
+B1. The harness still carries a Neo4j arm. `benchmark/mbt/cmd/arms_live.mbt:11` and `:73-74` keep Arm F as a live Neo4j query (`SELUNE_NEO4J_URI`, `neo4j_bolt_available`) that reports `NOT_CONFIGURED` on every run. SQLite with the graph adapter is the primary store, so the arm measures nothing the design uses.
+   Resolution: remove Arm F and the Neo4j status fields, or replace it with a graph-adapter traversal arm (`graph_traverse_cte`) against the SQLite fact store.
+
+B2. The benchmark reports a modeled cost next to measured numbers. The "cost per accepted change" and Arm G come from assumed prompt-cache hits, acceptance rates and review behavior, not from a run. The README drops both.
+   Resolution: remove the modeled cost and Arm G from `reports/BENCHMARK-REPORT.md`, or move them into a separately labelled sensitivity model.
+
+B3. No benchmark measures an agent landing a change. `./bin/selune bench` stops at retrieval, so nothing measures whether the fact store, packs or replay raise the rate of accepted changes or lower the tokens spent per landed change.
+   Resolution: add a live-agent arm that runs the nine LedgerFlow tasks end to end through `agentic propose`, `validate` and `commit`, and records landed changes, tokens and wall time per approach.
