@@ -27,10 +27,12 @@ const AIR_CUTOFF_HZ = 22000;
 const MUSIC_CROSSFADE_SEC = 4.0;
 const FOOTSTEP_STRIDE_BLOCKS = 0.45;
 
+// Calibrated to the mastered ElevenLabs cues (-22..-31 dBFS mean) with
+// downstream soft-limiting DynamicsCompressor protecting against clipping.
 const BUS_BASE_GAINS = {
-  music: 0.55,
-  ambience: 0.60,
-  sfx: 0.90,
+  music: 1.45,
+  ambience: 1.35,
+  sfx: 1.65,
 };
 
 const BUS_REF_LUFS = {
@@ -109,6 +111,13 @@ export class SoundMixer {
     this.underwaterFilter = null;
     this.compressor = null;
     this.masterGain = null;
+    this.analysers = {
+      master: null,
+      music: null,
+      ambience: null,
+      sfx: null,
+    };
+    this._meterBuf = null;
 
     // User volume settings (0..1)
     this.volumes = {
@@ -141,12 +150,14 @@ export class SoundMixer {
 
     // Music beds & 4s dusk/dawn crossfade state
     this.musicStarted = false;
+    this.musicActive = false;
     this.musicNodes = {
-      day: null, // { src, gain }
-      night: null, // { src, gain }
+      day: null, // { src, gain, trim }
+      night: null, // { src, gain, trim }
     };
     this.activeMusicBed = "day";
     this.lastMusicCrossfadeAt = 0;
+    this.musicCrossfadingUntil = 0;
 
     // Ambience beds (wind, cave, spatial shrine hum)
     this.ambienceStarted = false;
@@ -243,13 +254,21 @@ export class SoundMixer {
       this.initGraph();
     }
     if (!this.ctx) return;
+
+    const onRunning = () => {
+      this._applyBusVolumes(0.02);
+      if (this.buffers.size > 0) {
+        this._ensureLoopingBeds();
+        this._syncMusicGains(0.35);
+      } else if (!this.decodePromise) {
+        this._decodeAllBuffers();
+      }
+    };
+
     if (this.ctx.state === "suspended") {
-      this.ctx.resume().catch(() => {});
-    }
-    if (this.buffers.size > 0) {
-      this._ensureLoopingBeds();
-    } else if (!this.decodePromise) {
-      this._decodeAllBuffers();
+      this.ctx.resume().then(onRunning).catch(() => {});
+    } else if (this.ctx.state === "running") {
+      onRunning();
     }
   }
 
@@ -271,15 +290,15 @@ export class SoundMixer {
     );
     this.underwaterFilter.Q.setValueAtTime(0.75, now);
 
-    // Master DynamicsCompressor
+    // Master DynamicsCompressor (transparent soft-limiter protecting boosted buses)
     this.compressor = this.ctx.createDynamicsCompressor();
-    this.compressor.threshold.setValueAtTime(-14, now);
-    this.compressor.knee.setValueAtTime(18, now);
-    this.compressor.ratio.setValueAtTime(4, now);
-    this.compressor.attack.setValueAtTime(0.005, now);
-    this.compressor.release.setValueAtTime(0.18, now);
+    this.compressor.threshold.setValueAtTime(-6, now);
+    this.compressor.knee.setValueAtTime(12, now);
+    this.compressor.ratio.setValueAtTime(6, now);
+    this.compressor.attack.setValueAtTime(0.003, now);
+    this.compressor.release.setValueAtTime(0.15, now);
 
-    // Master Gain -> Destination
+    // Master Gain -> Destination (+ passive AnalyserNode taps for live loudness telemetry)
     this.masterGain = this.ctx.createGain();
 
     // Wire graph: [music, ambience, sfx] -> underwaterFilter -> compressor -> masterGain -> destination
@@ -290,7 +309,37 @@ export class SoundMixer {
     this.compressor.connect(this.masterGain);
     this.masterGain.connect(this.ctx.destination);
 
+    // Passive side-chain AnalyserNodes (do not alter audio path)
+    if (typeof this.ctx.createAnalyser === "function") {
+      const makeTap = (srcNode) => {
+        const an = this.ctx.createAnalyser();
+        an.fftSize = 512;
+        srcNode.connect(an);
+        return an;
+      };
+      this.analysers.master = makeTap(this.masterGain);
+      this.analysers.music = makeTap(this.buses.music);
+      this.analysers.ambience = makeTap(this.buses.ambience);
+      this.analysers.sfx = makeTap(this.buses.sfx);
+      this._meterBuf = new Float32Array(512);
+    }
+
     this._applyBusVolumes(0.01);
+  }
+
+  _readAnalyserRms(an) {
+    if (!an || !this._meterBuf || typeof an.getFloatTimeDomainData !== "function") return 0;
+    try {
+      an.getFloatTimeDomainData(this._meterBuf);
+      let sumSq = 0;
+      for (let i = 0; i < this._meterBuf.length; i++) {
+        const s = this._meterBuf[i];
+        sumSq += s * s;
+      }
+      return Math.sqrt(sumSq / this._meterBuf.length);
+    } catch {
+      return 0;
+    }
   }
 
   _applyBusVolumes(tau = 0.04) {
@@ -369,14 +418,14 @@ export class SoundMixer {
     }
   }
 
-  _createHrtfPanner(x, y, z, refDistance = 2.0, maxDistance = 36.0) {
+  _createHrtfPanner(x, y, z, refDistance = 4.5, maxDistance = 48.0) {
     if (!this.ctx) return null;
     const panner = this.ctx.createPanner();
     panner.panningModel = "HRTF";
     panner.distanceModel = "inverse";
     panner.refDistance = refDistance;
     panner.maxDistance = maxDistance;
-    panner.rolloffFactor = 1.15;
+    panner.rolloffFactor = 0.85;
     panner.coneInnerAngle = 360;
     panner.coneOuterAngle = 360;
     const now = this.ctx.currentTime;
@@ -421,9 +470,34 @@ export class SoundMixer {
 
     this.decodePromise = Promise.all(tasks).then(() => {
       this._ensureLoopingBeds();
+      this._syncMusicGains(0.4);
       return this.buffers.size;
     });
     return this.decodePromise;
+  }
+
+  _syncMusicGains(fadeSec = 0.45) {
+    if (!this.ctx || !this.musicStarted) return;
+    const now = this.ctx.currentTime;
+    // Never interrupt an active 4-second dusk/dawn crossfade while playing
+    if (this.musicActive && now < this.musicCrossfadingUntil) return;
+    const dayTarget = this.musicActive && this.activeMusicBed === "day" && this.musicNodes.day
+      ? this.musicNodes.day.trim
+      : 0.0;
+    const nightTarget = this.musicActive && this.activeMusicBed === "night" && this.musicNodes.night
+      ? this.musicNodes.night.trim
+      : 0.0;
+    const tau = Math.max(0.05, fadeSec * 0.35);
+    if (this.musicNodes.day) {
+      const g = this.musicNodes.day.gain.gain;
+      g.cancelScheduledValues(now);
+      g.setTargetAtTime(dayTarget, now, tau);
+    }
+    if (this.musicNodes.night) {
+      const g = this.musicNodes.night.gain.gain;
+      g.cancelScheduledValues(now);
+      g.setTargetAtTime(nightTarget, now, tau);
+    }
   }
 
   _ensureLoopingBeds() {
@@ -448,7 +522,7 @@ export class SoundMixer {
       src.buffer = dayBuf;
       src.loop = true;
       const gain = this.ctx.createGain();
-      gain.gain.setValueAtTime(startNight ? 0.0 : dayTrim, now);
+      gain.gain.setValueAtTime(this.musicActive && !startNight ? dayTrim : 0.0, now);
       src.connect(gain);
       gain.connect(this.buses.music);
       src.start(now);
@@ -460,7 +534,7 @@ export class SoundMixer {
       src.buffer = nightBuf;
       src.loop = true;
       const gain = this.ctx.createGain();
-      gain.gain.setValueAtTime(startNight ? nightTrim : 0.0, now);
+      gain.gain.setValueAtTime(this.musicActive && startNight ? nightTrim : 0.0, now);
       src.connect(gain);
       gain.connect(this.buses.music);
       src.start(now);
@@ -530,6 +604,8 @@ export class SoundMixer {
   updateMusic(tod, active = true) {
     const isNight = typeof tod === "number" ? tod >= 0.5 : false;
     const desiredBed = isNight ? "night" : "day";
+    const wasActive = this.musicActive;
+    this.musicActive = Boolean(active);
 
     if (!this.ctx || !this.musicStarted) {
       this.activeMusicBed = desiredBed;
@@ -537,19 +613,34 @@ export class SoundMixer {
     }
 
     const now = this.ctx.currentTime;
-    if (!active) {
+    if (!this.musicActive) {
+      this.musicCrossfadingUntil = 0;
       if (this.musicNodes.day) {
-        this.musicNodes.day.gain.gain.setTargetAtTime(0.0, now, 0.3);
+        const g = this.musicNodes.day.gain.gain;
+        g.cancelScheduledValues(now);
+        g.setTargetAtTime(0.0, now, 0.25);
       }
       if (this.musicNodes.night) {
-        this.musicNodes.night.gain.gain.setTargetAtTime(0.0, now, 0.3);
+        const g = this.musicNodes.night.gain.gain;
+        g.cancelScheduledValues(now);
+        g.setTargetAtTime(0.0, now, 0.25);
       }
+      return;
+    }
+
+    // Transitioning from title/pause (inactive) -> active world:
+    // immediately restore the active bed instead of staying muted at 0.0!
+    if (!wasActive) {
+      this.activeMusicBed = desiredBed;
+      this.musicCrossfadingUntil = 0;
+      this._syncMusicGains(0.6);
       return;
     }
 
     if (desiredBed !== this.activeMusicBed) {
       this.activeMusicBed = desiredBed;
       this.lastMusicCrossfadeAt = now;
+      this.musicCrossfadingUntil = now + MUSIC_CROSSFADE_SEC;
       const toDay = desiredBed === "day";
       if (this.musicNodes.day) {
         const g = this.musicNodes.day.gain.gain;
@@ -564,6 +655,12 @@ export class SoundMixer {
         g.cancelScheduledValues(now);
         g.setValueAtTime(cur, now);
         g.linearRampToValueAtTime(toDay ? 0.0 : this.musicNodes.night.trim, now + MUSIC_CROSSFADE_SEC);
+      }
+    } else if (now >= this.musicCrossfadingUntil) {
+      // Self-heal if audio context resumed after title screen left gain at 0
+      const activeNode = desiredBed === "day" ? this.musicNodes.day : this.musicNodes.night;
+      if (activeNode && activeNode.gain.gain.value < activeNode.trim * 0.5) {
+        this._syncMusicGains(0.45);
       }
     }
   }
@@ -623,6 +720,9 @@ export class SoundMixer {
       if (!this.initGraph()) return false;
     }
     if (!this.ctx) return false;
+    if (this.ctx.state === "suspended") {
+      this.ctx.resume().catch(() => {});
+    }
 
     const cue = this.cueMeta.get(cueId) || { id: cueId, category: "sfx", kind: "sfx", spatial: false, target_lufs: -16.0 };
     const busName = cueBusName(cue);
@@ -723,12 +823,12 @@ export class SoundMixer {
       : "step_grass";
 
     const rate = 0.92 + Math.random() * 0.16;
-    return this.playCue(cueId, { playbackRate: rate });
+    return this.playCue(cueId, { playbackRate: rate, gain: 0.62 });
   }
 
   /* ---- Convenience wrappers (v1-compatible + v2 spatial) ---- */
 
-  playBreak(blockId, pos = null) {
+  playBreak(blockId, pos = null, opts = null) {
     this.unlock();
     const cueId =
       blockId === 9 || blockId === 10 || blockId === 11 || blockId === 21
@@ -736,7 +836,7 @@ export class SoundMixer {
         : blockId === 6 || blockId === 14 || blockId === 18 || blockId === 20 || blockId === 22 || blockId === 24
         ? "mine_wood"
         : "mine_stone";
-    return this.playCue(cueId, pos || {});
+    return this.playCue(cueId, { ...(pos || {}), ...(opts || {}) });
   }
 
   playPlace(blockId, pos = null) {
@@ -775,12 +875,12 @@ export class SoundMixer {
 
   playSlot() {
     this.unlock();
-    return this.playCue("ui_click");
+    return this.playCue("ui_click", { gain: 1.45 });
   }
 
   playUiClick() {
     this.unlock();
-    return this.playCue("ui_click");
+    return this.playCue("ui_click", { gain: 1.45 });
   }
 
   playCraft() {
@@ -932,7 +1032,10 @@ export class SoundMixer {
       underwaterTargetHz: UNDERWATER_CUTOFF_HZ,
       airCutoffHz: AIR_CUTOFF_HZ,
       activeMusicBed: this.activeMusicBed,
+      musicActive: this.musicActive,
       musicStarted: this.musicStarted,
+      musicDayGain: this.musicNodes.day ? Number(this.musicNodes.day.gain.gain.value.toFixed(3)) : 0,
+      musicNightGain: this.musicNodes.night ? Number(this.musicNodes.night.gain.gain.value.toFixed(3)) : 0,
       ambienceStarted: this.ambienceStarted,
       crossfadeDurationSec: MUSIC_CROSSFADE_SEC,
       footstepStrideBlocks: FOOTSTEP_STRIDE_BLOCKS,
@@ -952,6 +1055,24 @@ export class SoundMixer {
       },
       lastCue: this.lastCue,
       eventsPlayed: this.eventsPlayed,
+      meters: (() => {
+        const masterRms = this._readAnalyserRms(this.analysers.master);
+        const musicRms = this._readAnalyserRms(this.analysers.music);
+        const ambienceRms = this._readAnalyserRms(this.analysers.ambience);
+        const sfxRms = this._readAnalyserRms(this.analysers.sfx);
+        const toDb = (r) => (r > 1e-6 ? Number((20 * Math.log10(r)).toFixed(1)) : -120);
+        return {
+          masterRms: Number(masterRms.toFixed(5)),
+          masterDb: toDb(masterRms),
+          musicRms: Number(musicRms.toFixed(5)),
+          musicDb: toDb(musicRms),
+          ambienceRms: Number(ambienceRms.toFixed(5)),
+          ambienceDb: toDb(ambienceRms),
+          sfxRms: Number(sfxRms.toFixed(5)),
+          sfxDb: toDb(sfxRms),
+          audible: masterRms > 0.001,
+        };
+      })(),
     };
   }
 }
