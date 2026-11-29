@@ -1,0 +1,230 @@
+///|
+/// Pure isolated logic predicates for `selune/astra_formal_confirmation_proofs`.
+/// Verified under `moon prove --deny-warn` under BOTH default `prelude_proof`
+/// and exact machine-integer `prelude_proof_machine_int`.
+///
+/// Every implication (`→`) and disjunction (`||`) is isolated in its own named
+/// predicate and conjoined only as atomic predicate calls (`p1(...) && p2(...)`),
+/// ensuring generated WhyML is 100% immune to the `moonc v1.0.0-rc1` `/\` vs `\/`
+/// and `/\` vs `->` parenthesization bug.
+
+// --- 1. Native link plan predicates ---
+
+///|
+predicate valid_pkg_kind(k : Int64) {
+  k >= 0L && k <= 3L
+}
+
+///|
+predicate imp_lib_zero_exes(res : Int64, k : Int64) {
+  k == 0L → res == 0L
+}
+
+///|
+predicate imp_final_one_exe(res : Int64, k : Int64) {
+  k >= 1L → res == 1L
+}
+
+///|
+predicate link_plan_exe_post(res : Int64, k : Int64) {
+  imp_lib_zero_exes(res, k) && imp_final_one_exe(res, k)
+}
+
+///|
+predicate valid_flag_count(n : Int64) {
+  n >= 0L && n <= 1000000L
+}
+
+// --- 2. Checked owned CString + cells_rename predicates ---
+
+///|
+predicate valid_cstr_payload_len(n : Int) {
+  n >= 0 && n <= 1073741823
+}
+
+///|
+predicate valid_view_bounds(base_len : Int, start : Int, view_len : Int) {
+  base_len >= 0 &&
+  start >= 0 &&
+  start <= base_len &&
+  view_len >= 0 &&
+  view_len <= base_len - start
+}
+
+///|
+predicate valid_errno(e : Int) {
+  e >= 1 && e <= 1000
+}
+
+///|
+predicate valid_c_ret(r : Int) {
+  r == 0 || r == -1
+}
+
+///|
+predicate imp_ret_zero(res : Int, c_ret : Int) {
+  c_ret == 0 → res == 0
+}
+
+///|
+predicate imp_ret_neg_errno(res : Int, c_ret : Int, saved_errno : Int) {
+  c_ret == -1 → res == 0 - saved_errno
+}
+
+///|
+predicate rename_adapter_post(res : Int, c_ret : Int, saved_errno : Int) {
+  imp_ret_zero(res, c_ret) && imp_ret_neg_errno(res, c_ret, saved_errno)
+}
+
+///|
+predicate imp_u16_nul(res : Int, u : Int) {
+  u == 0 → res == 0
+}
+
+///|
+predicate imp_u16_high_surr(res : Int, u : Int) {
+  (u >= 55296 && u <= 56319) → res == 1
+}
+
+///|
+predicate imp_u16_low_surr(res : Int, u : Int) {
+  (u >= 56320 && u <= 57343) → res == 2
+}
+
+///|
+predicate u16_classify_post(res : Int, u : Int) {
+  res >= 0 &&
+  res <= 3 &&
+  imp_u16_nul(res, u) &&
+  imp_u16_high_surr(res, u) &&
+  imp_u16_low_surr(res, u)
+}
+
+// --- 3. WhyML printer / SARIF severity predicates ---
+
+///|
+predicate is_passing_status(status_code : Int) {
+  status_code == 0 || status_code == 1
+}
+
+///|
+predicate imp_passing_note(status_code : Int, sev : Int) {
+  is_passing_status(status_code) → sev == 1
+}
+
+///|
+predicate imp_nonpassing_ge_warn(status_code : Int, sev : Int) {
+  !is_passing_status(status_code) → sev >= 2
+}
+
+///|
+predicate is_error_status(status_code : Int) {
+  status_code == 2 || status_code == 3 || status_code == 4 || status_code == 9
+}
+
+///|
+predicate imp_error_status_sev3(status_code : Int, sev : Int) {
+  is_error_status(status_code) → sev == 3
+}
+
+///|
+predicate sarif_severity_post(status_code : Int, sev : Int) {
+  0 <= sev &&
+  sev <= 3 &&
+  imp_passing_note(status_code, sev) &&
+  imp_nonpassing_ge_warn(status_code, sev) &&
+  imp_error_status_sev3(status_code, sev)
+}
+
+// --- 4. External object 30-bit header + memcpy predicates ---
+
+///|
+predicate valid_ext_30bit(n : UInt) {
+  n >= 0U && n <= 1073741823U
+}
+
+///|
+predicate ext_header_roundtrip_post(hdr : UInt, n : UInt) {
+  hdr / 1073741824U == 2U && hdr % 1073741824U == n
+}
+
+///|
+predicate imp_ext_accepted(ok : Bool, n : UInt) {
+  n <= 1073741823U → ok == true
+}
+
+///|
+predicate imp_ext_rejected(ok : Bool, n : UInt) {
+  n > 1073741823U → ok == false
+}
+
+///|
+predicate ext_guard_post(ok : Bool, n : UInt) {
+  imp_ext_accepted(ok, n) && imp_ext_rejected(ok, n)
+}
+
+///|
+predicate imp_last_drop_once(delta : Int64, rc : Int64) {
+  rc == 1L → delta == 1L
+}
+
+///|
+predicate imp_nonlast_drop_zero(delta : Int64, rc : Int64) {
+  rc >= 2L → delta == 0L
+}
+
+///|
+predicate ext_drop_post(delta : Int64, rc : Int64) {
+  imp_last_drop_once(delta, rc) && imp_nonlast_drop_zero(delta, rc)
+}
+
+// --- 5. Prototype bugs predicates (08, 09, 06, 02) ---
+
+///|
+predicate imp_slice_ok_valid(ok : Bool, cap : Int, offset : Int, len : Int) {
+  ok == true → (offset >= 0 && offset <= cap && len >= 0 && len <= cap - offset)
+}
+
+///|
+predicate imp_slice_math_accepted(ok : Bool, cap : Int, offset : Int, len : Int) {
+  (offset >= 0 && offset <= cap && len >= 0 && len <= cap - offset) → ok == true
+}
+
+///|
+predicate slice_bounds_post(ok : Bool, cap : Int, offset : Int, len : Int) {
+  imp_slice_ok_valid(ok, cap, offset, len) &&
+  imp_slice_math_accepted(ok, cap, offset, len)
+}
+
+///|
+predicate imp_col_ok_valid(ok : Bool, has_row : Bool, col_count : Int64, idx : Int64) {
+  ok == true → (has_row && idx >= 0L && idx < col_count)
+}
+
+///|
+predicate imp_col_valid_ok(ok : Bool, has_row : Bool, col_count : Int64, idx : Int64) {
+  (has_row && idx >= 0L && idx < col_count) → ok == true
+}
+
+///|
+predicate col_access_post(ok : Bool, has_row : Bool, col_count : Int64, idx : Int64) {
+  imp_col_ok_valid(ok, has_row, col_count, idx) &&
+  imp_col_valid_ok(ok, has_row, col_count, idx)
+}
+
+///|
+predicate imp_expired_zero(rem : Int64, elapsed : Int64, deadline : Int64) {
+  elapsed >= deadline → rem == 0L
+}
+
+///|
+predicate imp_active_positive(rem : Int64, elapsed : Int64, deadline : Int64) {
+  elapsed < deadline → rem == deadline - elapsed
+}
+
+///|
+predicate deadline_budget_post(rem : Int64, elapsed : Int64, deadline : Int64) {
+  rem >= 0L &&
+  imp_expired_zero(rem, elapsed, deadline) &&
+  imp_active_positive(rem, elapsed, deadline)
+}
