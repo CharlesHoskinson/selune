@@ -1624,25 +1624,37 @@ pub fn synthesize_item_sprite_rgba(item_id : String) -> FixedArray[Byte] {
       set_sprite_px(buf, pt.0, pt.1, c2)
     }
   } else if ascii_lower_contains(item_id, "axe") {
-    for i in 0..<10 {
-      set_sprite_px(buf, 3 + i, 12 - i, handle)
-    }
-    let blade : Array[(Int, Int)] = [
-      (8, 2), (9, 2), (10, 2), (7, 3), (8, 3), (9, 3), (10, 3), (11, 3),
-      (8, 4), (9, 4), (10, 4), (11, 4), (11, 5), (12, 5), (12, 6),
-    ]
-    for pt in blade {
-      set_sprite_px(buf, pt.0, pt.1, if (pt.0 + pt.1) % 2 == 0 { c1 } else { c2 })
-    }
+    // Flared cutting edge, narrow eye, and short poll across the haft.
+    paint_item_shape(buf, [
+      ".....22.....",
+      "....2211.3..",
+      "...22111312.",
+      "...21111112.",
+      "...211133.2.",
+      "...211.34...",
+      "....2.34....",
+      ".....34.....",
+      "....34......",
+      "...34.......",
+      "..34........",
+      ".34.........",
+    ], [c1, c2, handle, (98, 67, 44)])
   } else if ascii_lower_contains(item_id, "shovel") {
-    for i in 0..<9 {
-      set_sprite_px(buf, 3 + i, 12 - i, handle)
-    }
-    for y in 2..<=5 {
-      for x in 10..<=13 {
-        set_sprite_px(buf, x, y, if x == 10 || y == 2 { c2 } else { c1 })
-      }
-    }
+    // A pointed spade with a central ridge and a socket around the shaft.
+    paint_item_shape(buf, [
+      "...........2",
+      "........2222",
+      "......221112",
+      "......211122",
+      ".......112..",
+      "......32....",
+      ".....34.....",
+      "....34......",
+      "...34.......",
+      "..34........",
+      ".34.........",
+      ".4..........",
+    ], [c1, c2, handle, (98, 67, 44)])
   } else if ascii_lower_contains(item_id, "sword") {
     for i in 0..<9 {
       set_sprite_px(buf, 6 + i, 9 - i, c1)
@@ -1666,36 +1678,41 @@ pub fn synthesize_item_sprite_rgba(item_id : String) -> FixedArray[Byte] {
       )
     }
   } else if ascii_lower_contains(item_id, "ingot") {
-    let (col_a, col_b) = if ascii_lower_contains(item_id, "silverfire") {
-      ((56, 232, 198), (158, 249, 255))
+    let (light, face) = if ascii_lower_contains(item_id, "silverfire") {
+      ((158, 249, 255), (56, 232, 198))
     } else if ascii_lower_contains(item_id, "moonsteel") {
-      ((156, 198, 255), (220, 236, 255))
+      ((220, 236, 255), (156, 198, 255))
     } else {
       ((216, 223, 232), (155, 166, 184))
     }
-    for y in 6..<=10 {
-      for x in 3..<=12 {
-        if (y == 6 || y == 10) && (x == 3 || x == 12) {
-          continue
-        }
-        set_sprite_px(buf, x, y, if y <= 7 { col_b } else { col_a })
-      }
-    }
+    let end = (face.0 * 2 / 3, face.1 * 2 / 3, face.2 * 2 / 3)
+    paint_item_shape(buf, [
+      "",
+      "",
+      "........111.",
+      "......111121",
+      "....11112223",
+      "..1111222233",
+      ".11122223333",
+      "12222233333.",
+      "122233333...",
+      ".333333.....",
+      "..333.......",
+    ], [light, face, end])
   } else if ascii_lower_contains(item_id, "coal") {
-    for y in 4..<=11 {
-      for x in 4..<=11 {
-        let dx = x.to_double() - 7.5
-        let dy = y.to_double() - 7.5
-        if (dx * dx + dy * dy).sqrt() < 4.2 {
-          set_sprite_px(
-            buf,
-            x,
-            y,
-            if (x + y) % 3 == 0 { (69, 76, 92) } else { (31, 36, 46) },
-          )
-        }
-      }
-    }
+    paint_item_shape(buf, [
+      "",
+      "......333...",
+      "....332223..",
+      "...32221223.",
+      "...22121221.",
+      "..322112111.",
+      ".32211112211",
+      ".22111222111",
+      ".2111221111.",
+      "..11111111..",
+      "....1111....",
+    ], [(38, 41, 52), (59, 69, 85), (108, 123, 141)])
   } else if ascii_lower_eq(item_id, "moonberry") {
     paint_item_shape(buf, [
       "......1.....",
@@ -1710,12 +1727,22 @@ pub fn synthesize_item_sprite_rgba(item_id : String) -> FixedArray[Byte] {
       ".433224.....",
       "..444.......",
     ], [(94, 184, 119), (69, 167, 197), (159, 244, 229), (34, 69, 113)])
+  } else if ascii_lower_contains(item_id, "starroot") && ascii_lower_contains(item_id, "baked") {
+    // Split roasted skin exposes the golden flesh of the cooked root.
+    paint_item_shape(buf, [
+      "",
+      "",
+      ".......111..",
+      ".....122231.",
+      "....1244321.",
+      "...12443421.",
+      "..124434211.",
+      ".124334211..",
+      ".12334211...",
+      ".122211.....",
+      "..111.......",
+    ], [(130, 73, 48), (187, 109, 59), (246, 170, 77), (255, 220, 142)])
   } else if ascii_lower_contains(item_id, "starroot") {
-    let root = if ascii_lower_contains(item_id, "baked") {
-      [(165, 112, 55), (235, 165, 75), (255, 215, 128), (137, 69, 43)]
-    } else {
-      [(104, 143, 99), (190, 127, 214), (245, 195, 250), (108, 62, 148)]
-    }
     paint_item_shape(buf, [
       ".....11..1..",
       "......111...",
@@ -1728,7 +1755,7 @@ pub fn synthesize_item_sprite_rgba(item_id : String) -> FixedArray[Byte] {
       ".2244.......",
       ".244........",
       "44..........",
-    ], root)
+    ], [(104, 143, 99), (190, 127, 214), (245, 195, 250), (108, 62, 148)])
   } else if ascii_lower_contains(item_id, "mutton") {
     let meat = if ascii_lower_contains(item_id, "raw") {
       [(119, 51, 89), (219, 110, 145), (254, 169, 188), (248, 231, 211)]
@@ -1749,57 +1776,90 @@ pub fn synthesize_item_sprite_rgba(item_id : String) -> FixedArray[Byte] {
       "..44........",
     ], meat)
   } else if ascii_lower_contains(item_id, "raw_") {
-    let (col_a, col_b) = if ascii_lower_contains(item_id, "moonsteel") {
-      ((144, 184, 240), (219, 238, 255))
+    if ascii_lower_contains(item_id, "moonsteel") {
+      paint_item_shape(buf, [
+        "......33....",
+        ".....3322...",
+        "...3.3222...",
+        "..3232211.3.",
+        "..3212211323",
+        "..2212113221",
+        ".31211232211",
+        ".3221122211.",
+        "..21122111..",
+        "...111111...",
+      ], [(77, 103, 149), (144, 184, 240), (219, 238, 255)])
     } else {
-      ((207, 154, 120), (240, 200, 168))
+      paint_item_shape(buf, [
+        "",
+        "....3332....",
+        "...332221...",
+        "...322211...",
+        ".3321111332.",
+        "332223332221",
+        "322233222211",
+        ".2113222111.",
+        "..1122111...",
+        "....1111....",
+      ], [(127, 89, 76), (207, 154, 120), (246, 204, 162)])
     }
-    for y in 4..<=11 {
-      for x in 4..<=11 {
-        let dx = x.to_double() - 7.5
-        let dy = y.to_double() - 7.5
-        if (dx * dx + dy * dy).sqrt() < 4.3 {
-          set_sprite_px(buf, x, y, if (x * 3 + y) % 4 == 0 { col_b } else { col_a })
-        }
-      }
-    }
-  } else if ascii_lower_contains(item_id, "shard") ||
-    ascii_lower_contains(item_id, "wisp") {
-    for y in 3..<=12 {
-      for x in 5..<=10 {
-        let d = (x.to_double() - 7.5).abs() + (y.to_double() - 7.5).abs()
-        if d < 4.8 {
-          set_sprite_px(
-            buf,
-            x,
-            y,
-            if y < 7 { (214, 255, 248) } else { (56, 232, 198) },
-          )
-        }
-      }
-    }
+  } else if ascii_lower_contains(item_id, "shard") {
+    paint_item_shape(buf, [
+      ".........3..",
+      "........32..",
+      ".......322..",
+      "......33221.",
+      ".....332211.",
+      "....332221..",
+      "...3322211..",
+      "..3322211...",
+      "..322211....",
+      "..22211.....",
+      "...211......",
+    ], [(36, 146, 157), (56, 232, 198), (214, 255, 248)])
+  } else if ascii_lower_contains(item_id, "wisp") {
+    paint_item_shape(buf, [
+      "........2...",
+      ".......232..",
+      "....3...2...",
+      "",
+      "..2......3..",
+      "......3.....",
+      "....2322....",
+      "...322123.2.",
+      ".232132212..",
+      "32212213221.",
+      ".121221211.2",
+    ], [(69, 132, 170), (110, 219, 219), (218, 255, 241)])
   } else if ascii_lower_contains(item_id, "gel") {
-    for y in 5..<=12 {
-      for x in 4..<=11 {
-        let dx = x.to_double() - 7.5
-        let dy = y.to_double() - 8.5
-        if (dx * dx + dy * dy).sqrt() < 4.2 {
-          set_sprite_px(
-            buf,
-            x,
-            y,
-            if y < 8 { (196, 181, 253) } else { (124, 58, 237) },
-          )
-        }
-      }
-    }
+    paint_item_shape(buf, [
+      ".......3....",
+      "......32....",
+      "......321...",
+      ".....3221...",
+      "....322221..",
+      "...34222221.",
+      "..344322221.",
+      "..343222221.",
+      "..322222211.",
+      ".32221121121",
+      ".1111..1111.",
+    ], [(89, 48, 155), (142, 81, 214), (195, 156, 242), (239, 220, 255)])
   } else if ascii_lower_contains(item_id, "bone") {
-    for i in 0..<8 {
-      set_sprite_px(buf, 4 + i, 11 - i, (219, 230, 244))
-    }
-    for pt in [(3, 10), (3, 12), (5, 12), (11, 3), (12, 4), (12, 5)] {
-      set_sprite_px(buf, pt.0, pt.1, (240, 245, 252))
-    }
+    paint_item_shape(buf, [
+      "........33..",
+      ".......332..",
+      ".......32233",
+      ".......22221",
+      "......32111.",
+      ".....321....",
+      "....321.....",
+      ".33321......",
+      "33221.......",
+      ".22221......",
+      "...321......",
+      "...11.......",
+    ], [(134, 143, 173), (208, 219, 235), (247, 242, 229)])
   } else {
     for y in 4..<=11 {
       for x in 4..<=11 {
@@ -1816,8 +1876,75 @@ pub fn synthesize_item_sprite_rgba(item_id : String) -> FixedArray[Byte] {
 }
 
 ///|
-/// Dispatches an inventory slot to either a block tile icon or a procedural 16x16 item sprite
-/// (matching `web/atlas.js::renderItemIconDataUrl`).
+/// Sample the top and two sides of a block into the same 16px slot as a tile.
+fn block_thumbnail(
+  atlas : FixedArray[Byte],
+  face : BlockFaceMeta,
+) -> FixedArray[Byte] {
+  let icon = FixedArray::make(TILE_BYTE_LEN, b'\x00')
+  for x in 0..<TILE_SIZE {
+    let inset = if x < 8 { x } else { 15 - x }
+    let side_y = 4 + inset / 2
+    for y in ((7 - inset) / 2)..<(side_y + 9) {
+      let (tile, u, v, light) = if y < side_y {
+        // Invert the 2:1 diamond projection onto the top face.
+        let u = clamp_int(x + 2 * y - 6, 0, 15)
+        let v = clamp_int(8 + 2 * y - x, 0, 15)
+        (face.top, u, v, 100)
+      } else {
+        let shade = if x < 8 { 90 } else { 70 }
+        (face.side, (x % 8) * 2, (y - side_y) * 15 / 8, shade)
+      }
+      let src = tile_pixel_index(tile, u, v)
+      let dst = (y * TILE_SIZE + x) * 4
+      for c in 0..<3 {
+        icon[dst + c] = (atlas[src + c].to_int() * light / 100).to_byte()
+      }
+      icon[dst + 3] = atlas[src + 3]
+    }
+  }
+  icon
+}
+
+///|
+/// Pack the two 16px square door panels into one 8×16 inventory silhouette.
+fn door_thumbnail(atlas : FixedArray[Byte]) -> FixedArray[Byte] {
+  let icon = FixedArray::make(TILE_BYTE_LEN, b'\x00')
+  for y in 0..<16 {
+    let tile = if y < 8 { 31 } else { 30 }
+    for x in 0..<8 {
+      let src = tile_pixel_index(tile, x * 2, (y % 8) * 2)
+      let dst = (y * TILE_SIZE + x + 4) * 4
+      for c in 0..<4 {
+        icon[dst + c] = atlas[src + c]
+      }
+    }
+  }
+  icon
+}
+
+///|
+fn lantern_thumbnail() -> FixedArray[Byte] {
+  let icon = FixedArray::make(TILE_BYTE_LEN, b'\x00')
+  paint_item_shape(icon, [
+    ".....22.....",
+    "....2..1....",
+    ".....21.....",
+    "...222111...",
+    "..22222211..",
+    "...233332...",
+    "...234432...",
+    "...244432...",
+    "...234432...",
+    "...233332...",
+    "..22222211..",
+    "...111111...",
+  ], [(50, 70, 101), (112, 148, 176), (73, 207, 241), (223, 252, 255)])
+  icon
+}
+
+///|
+/// Dispatches an inventory slot to a representative block view or a loose item sprite.
 pub fn item_icon_rgba(
   atlas : FixedArray[Byte],
   block_id : Int,
@@ -1826,16 +1953,23 @@ pub fn item_icon_rgba(
   _is_food : Bool,
   item_id : String,
 ) -> FixedArray[Byte] {
-  if block_id > 0 {
-    let resolved_tile = if tile_id >= 0 {
-      tile_id
-    } else {
-      let face = block_face_meta(block_id)
-      if block_id <= 31 { face.side } else { 1 }
-    }
-    return tile_icon_rgba(atlas, resolved_tile)
+  if block_id <= 0 {
+    return synthesize_item_sprite_rgba(item_id)
   }
-  synthesize_item_sprite_rgba(item_id)
+  let face = block_face_meta(block_id)
+  let tile = if tile_id >= 0 { tile_id } else if block_id <= 31 { face.side } else { 1 }
+  if atlas.length() >= ATLAS_BYTE_LEN {
+    match block_id {
+      // End grain on both logs and the glowing crown on the cactus.
+      6 | 24 | 28 if tile == face.side => return block_thumbnail(atlas, face)
+      18 if tile_id < 0 || tile == face.top => return block_thumbnail(atlas, face)
+      22 if tile_id < 0 || tile == face.bottom => return door_thumbnail(atlas)
+      8 if tile == face.top => return tile_icon_rgba(atlas, face.side) // Moon Marble rune
+      10 if tile == face.side => return lantern_thumbnail()
+      _ => ()
+    }
+  }
+  tile_icon_rgba(atlas, tile)
 }
 
 ///|

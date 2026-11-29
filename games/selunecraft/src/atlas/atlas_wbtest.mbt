@@ -285,6 +285,24 @@ test "procedural tool and item sprites produce deterministic non-empty 16x16 RGB
 }
 
 ///|
+test "door inventory icon shows both panels and preserves explicit tile overrides" {
+  let atlas = synthesize_atlas_rgba()
+  let door = item_icon_rgba(atlas, 22, 30, false, false, "door")
+  // At the same X, see through the upper window but not the lower panel.
+  assert_eq(door[(2 * 16 + 6) * 4 + 3], b'\x00')
+  assert_eq(door[(10 * 16 + 6) * 4 + 3], b'\xFF')
+  assert_eq(door[(10 * 16 + 3) * 4 + 3], b'\x00')
+  assert_eq(
+    atlas_checksum(item_icon_rgba(atlas, 22, -1, false, false, "door")),
+    atlas_checksum(door),
+  )
+  assert_eq(
+    atlas_checksum(item_icon_rgba(atlas, 22, 31, false, false, "door")),
+    atlas_checksum(tile_icon_rgba(atlas, 31)),
+  )
+}
+
+///|
 test "block_display_name, hotbar_items, face metadata, and particle colors" {
   for id in 0..<32 {
     let name = block_display_name(id)

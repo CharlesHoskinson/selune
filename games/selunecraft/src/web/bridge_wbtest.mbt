@@ -426,6 +426,36 @@ test "P1-9, P1-15 & P1-16: door upper/close overlap checks, respawn requires dea
 }
 
 ///|
+test "each inventory item resolves to a distinct icon through the slot bridge" {
+  let items : Array[@survival.ItemId] = [
+    Grass, Dirt, Stone, Sand, Wood, Leaves, Marble, Glass, Lantern, TearsCrystal,
+    Cobblestone, Planks, CoalOre, IronOre, MoonsteelOre, CraftingTable, Furnace,
+    Chest, Torch, Door, Snow, SilverpineLog, SilverpineLeaves, CanyonSandstone,
+    StarlightSand, GlowCactus, Moonflower, StarrootBlock, GlowWool,
+    Stick, Coal, RawIron, IronIngot, RawMoonsteel, MoonsteelIngot, TearsShard,
+    SilverfireIngot, WispDust, UmbraGel, ShadeBone, RawGlowMutton, GlowMutton,
+    Moonberry, Starroot, BakedStarroot, WoodPickaxe, WoodAxe, WoodShovel, WoodSword,
+    StonePickaxe, StoneAxe, StoneShovel, StoneSword, MoonsteelPickaxe, MoonsteelAxe,
+    MoonsteelShovel, MoonsteelSword, SilverfirePickaxe, SilverfireAxe,
+    SilverfireShovel, SilverfireSword,
+  ]
+  let fallback = @atlas.atlas_checksum(@atlas.synthesize_item_sprite_rgba("unknown"))
+  let seen : Map[UInt, String] = Map([])
+  for item in items {
+    let key = item.to_key()
+    let icon = mc_atlas_slot_rgba(item.placeable_block(), item.tile_id(), key)
+    assert_eq(icon.length(), @atlas.TILE_BYTE_LEN)
+    let bytes = FixedArray::makei(icon.length(), i => icon.get(i).to_byte())
+    let hash = @atlas.atlas_checksum(bytes)
+    assert_true(hash != fallback, msg="Placeholder icon for " + key)
+    if seen.get(hash) is Some(other) {
+      fail("Identical inventory icons for " + key + " and " + other)
+    }
+    seen[hash] = key
+  }
+}
+
+///|
 test "thin host bridge: pre-init safe singletons across all 7 MoonBit packages" {
   // Explicitly clear engine_state to prove Node ESM import safety before mc_init(42)
   engine_state.val = None

@@ -2279,6 +2279,18 @@ pub fn mc_atlas_item_rgba(item_id : String) -> Uint8Buf {
 }
 
 ///|
+/// Render an inventory slot using the atlas tile hint and the canonical item ID.
+#export_name("mc_atlas_slot_rgba")
+pub fn mc_atlas_slot_rgba(
+  block_id : Int,
+  tile_id : Int,
+  item_id : String,
+) -> Uint8Buf {
+  let icon = @atlas.item_icon_rgba(get_atlas_bytes(), block_id, tile_id, false, false, item_id)
+  uint8_buf_from_fixed(icon)
+}
+
+///|
 /// Atlas export 4: Human-readable display name for block ID `0..31`.
 #export_name("mc_block_name")
 pub fn mc_block_name(block_id : Int) -> String {
