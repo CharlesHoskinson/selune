@@ -1,0 +1,10 @@
+{
+  "schema": "selunecraft-ost-manifest/1",
+  "album_title": "The Silk of Seven Stars",
+  "subtitle": "Ten Luminous Chapters from Selûne's Living Dream",
+  "rendered": false,
+  "provider": "ElevenLabs Music v2.5 (force_instrumental=true, 60000ms) + ffmpeg loudnorm",
+  "cue_count": 0,
+  "total_bytes": 0,
+  "cues": {}
+}

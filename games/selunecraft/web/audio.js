@@ -159,6 +159,27 @@ export class SoundMixer {
     this.lastMusicCrossfadeAt = 0;
     this.musicCrossfadingUntil = 0;
 
+    // 10-track Composer Council OST Album ("The Silk of Seven Stars")
+    this.ostAlbum = {
+      title: "The Silk of Seven Stars",
+      subtitle: "Ten Luminous Chapters from Selûne's Living Dream",
+      tracks: [],
+    };
+    this.ostTrackMap = new Map();
+    this.ostManifestCues = new Map();
+    this.ostBuffers = new Map();
+    this.ostLoading = new Set();
+    this.ostMode = "adaptive"; // "adaptive" | "album"
+    this.ostCurrentTrackId = "ost_02_sunlit_moonmeadow";
+    this.ostDesiredTrackId = "ost_02_sunlit_moonmeadow";
+    this.ostActiveNode = null; // { id, src, gain, trim }
+    this.ostPreviewActive = false;
+    this.ostHasSeenNight = false;
+    this.ostLastSwitchAt = 0;
+    this.ostSwitchPendingId = null;
+    this.ostSwitchPendingSince = 0;
+    this.ostPromise = null;
+
     // Ambience beds (wind, cave, spatial shrine hum)
     this.ambienceStarted = false;
     this.ambienceNodes = {
@@ -182,6 +203,294 @@ export class SoundMixer {
 
     this._installDebugHook();
     this.preloadManifest();
+    this.preloadOstAlbum();
+  }
+
+  preloadOstAlbum() {
+    if (this.ostPromise) return this.ostPromise;
+    if (typeof fetch !== "function") return Promise.resolve(0);
+    const loadAlbum = fetch(`${this.baseUrl}/ost/album.json`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((doc) => {
+        if (doc && Array.isArray(doc.tracks)) {
+          this.ostAlbum = {
+            title: doc.title || this.ostAlbum.title,
+            subtitle: doc.subtitle || this.ostAlbum.subtitle,
+            tracks: doc.tracks,
+          };
+          this.ostTrackMap.clear();
+          for (const tr of doc.tracks) {
+            if (tr && tr.id) this.ostTrackMap.set(tr.id, tr);
+          }
+          if (doc.tracks.length > 0 && !this.ostTrackMap.has(this.ostCurrentTrackId)) {
+            this.ostCurrentTrackId = doc.tracks[0].id;
+            this.ostDesiredTrackId = doc.tracks[0].id;
+          }
+        }
+      })
+      .catch(() => {});
+
+    const loadManifest = fetch(`${this.baseUrl}/ost/manifest.json`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((doc) => {
+        const cuesObj = (doc && doc.cues) || {};
+        const entries = Array.isArray(cuesObj) ? cuesObj : Object.values(cuesObj);
+        this.ostManifestCues.clear();
+        for (const c of entries) {
+          if (c && c.id && c.filename && (c.bytes === undefined || c.bytes > 1024)) {
+            this.ostManifestCues.set(c.id, c);
+          }
+        }
+        return this.ostManifestCues.size;
+      })
+      .catch(() => 0);
+
+    this.ostPromise = Promise.all([loadAlbum, loadManifest]).then(([, count]) => {
+      if (count > 0 && this.ctx && (this.musicActive || this.ostPreviewActive)) {
+        this._playOstTrackBuffer(this.ostCurrentTrackId, 1.8);
+      }
+      return count;
+    });
+    return this.ostPromise;
+  }
+
+  _hasRenderedOst(trackId) {
+    return Boolean(trackId && this.ostManifestCues.has(trackId));
+  }
+
+  _usingAlbumAudio() {
+    return this.ostManifestCues.size > 0 && this._hasRenderedOst(this.ostCurrentTrackId);
+  }
+
+  _decodeOstTrack(trackId) {
+    if (!this.ctx || !this._hasRenderedOst(trackId)) return Promise.resolve(null);
+    if (this.ostBuffers.has(trackId)) return Promise.resolve(this.ostBuffers.get(trackId));
+    if (this.ostLoading.has(trackId)) return Promise.resolve(null);
+    const meta = this.ostManifestCues.get(trackId);
+    if (!meta || !meta.filename) return Promise.resolve(null);
+    this.ostLoading.add(trackId);
+    return fetch(`${this.baseUrl}/ost/${meta.filename}`)
+      .then((resp) => {
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        return resp.arrayBuffer();
+      })
+      .then((arrBuf) => (this.ctx ? this.ctx.decodeAudioData(arrBuf.slice(0)) : null))
+      .then((buf) => {
+        this.ostLoading.delete(trackId);
+        if (buf) this.ostBuffers.set(trackId, buf);
+        return buf;
+      })
+      .catch(() => {
+        this.ostLoading.delete(trackId);
+        return null;
+      });
+  }
+
+  _fadeOutLegacyBeds(fadeSec = 1.8) {
+    if (!this.ctx || !this.musicStarted) return;
+    const now = this.ctx.currentTime;
+    const tau = Math.max(0.08, fadeSec * 0.35);
+    if (this.musicNodes.day) {
+      const g = this.musicNodes.day.gain.gain;
+      g.cancelScheduledValues(now);
+      g.setTargetAtTime(0.0, now, tau);
+    }
+    if (this.musicNodes.night) {
+      const g = this.musicNodes.night.gain.gain;
+      g.cancelScheduledValues(now);
+      g.setTargetAtTime(0.0, now, tau);
+    }
+  }
+
+  _stopOstNode(node, fadeSec = 2.0) {
+    if (!node || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const dur = Math.max(0.08, fadeSec);
+    try {
+      const g = node.gain.gain;
+      const cur = g.value;
+      g.cancelScheduledValues(now);
+      g.setValueAtTime(cur, now);
+      g.linearRampToValueAtTime(0.0001, now + dur);
+      node.src.stop(now + dur + 0.08);
+    } catch {}
+  }
+
+  _playOstTrackBuffer(trackId, crossfadeSec = 3.5) {
+    if (!this.ctx || !this.buses.music || !this._hasRenderedOst(trackId)) return;
+    if (this.ostActiveNode && this.ostActiveNode.id === trackId) {
+      const now = this.ctx.currentTime;
+      const target = this.musicActive || this.ostPreviewActive ? this.ostActiveNode.trim : 0.0;
+      const g = this.ostActiveNode.gain.gain;
+      g.cancelScheduledValues(now);
+      g.setTargetAtTime(target, now, 0.25);
+      return;
+    }
+
+    const startWithBuf = (buf) => {
+      if (!buf || !this.ctx || !this.buses.music) return;
+      if (this.ostCurrentTrackId !== trackId) return;
+      if (!this.musicActive && !this.ostPreviewActive) return;
+
+      const prev = this.ostActiveNode;
+      if (prev) this._stopOstNode(prev, crossfadeSec);
+      this._fadeOutLegacyBeds(Math.min(2.5, crossfadeSec));
+
+      const trackMeta = this.ostTrackMap.get(trackId);
+      const manifestMeta = this.ostManifestCues.get(trackId);
+      const targetLufs =
+        (trackMeta && typeof trackMeta.target_lufs === "number" ? trackMeta.target_lufs : null) ??
+        (manifestMeta && typeof manifestMeta.target_lufs === "number" ? manifestMeta.target_lufs : -18.5);
+      // Calibrated relative to -22 LUFS music bus ref (tracks mastered at -18.5 LUFS need ~0.68 trim)
+      const trim = Math.max(0.35, Math.min(1.15, Math.pow(10, (-21.0 - targetLufs) / 20) * 0.92));
+
+      const now = this.ctx.currentTime;
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      const isLoop = trackMeta ? Boolean(trackMeta.loop) : true;
+      src.loop = this.ostMode === "adaptive" ? isLoop : isLoop;
+
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(trim, now + Math.max(0.35, crossfadeSec));
+
+      src.connect(gain);
+      gain.connect(this.buses.music);
+      src.onended = () => {
+        if (this.ostActiveNode && this.ostActiveNode.src === src) {
+          this.ostActiveNode = null;
+          if (this.ostMode === "album" && (this.musicActive || this.ostPreviewActive)) {
+            this.stepOstTrack(1, { preview: this.ostPreviewActive });
+          } else if (this.ostMode === "adaptive" && this.musicActive) {
+            // Unlooped Track 1 (Awakening) or Track 10 (Silver Dawn) hands off cleanly to Moonmeadow
+            this.ostCurrentTrackId = "ost_02_sunlit_moonmeadow";
+            this._playOstTrackBuffer(this.ostCurrentTrackId, 4.0);
+          }
+        }
+      };
+      src.start(now);
+      this.ostActiveNode = { id: trackId, src, gain, trim };
+    };
+
+    const cached = this.ostBuffers.get(trackId);
+    if (cached) {
+      startWithBuf(cached);
+    } else {
+      this._decodeOstTrack(trackId).then(startWithBuf);
+    }
+  }
+
+  _selectAdaptiveOstTrack({
+    distToShrine = 30,
+    isNight = false,
+    tod = 0.25,
+    playerY = 20,
+    skyLight = 15,
+    biome = "Moonmeadow",
+    openScreen = "",
+    nearbyHostile = false,
+    nearWorldEdge = false,
+  } = {}) {
+    if (isNight || tod >= 0.56) {
+      this.ostHasSeenNight = true;
+    }
+    if (openScreen === "crafting" || openScreen === "furnace") {
+      return { id: "ost_06_hands_of_silverfire", crossfade: 3.0, urgent: false };
+    }
+    if (playerY < 24 && skyLight < 6) {
+      return { id: "ost_05_caverns_of_liquid_starlight", crossfade: 3.5, urgent: false };
+    }
+    if (isNight && (nearbyHostile || nearWorldEdge)) {
+      return { id: "ost_09_ripples_at_the_edge_of_sleep", crossfade: 2.4, urgent: true };
+    }
+    if (typeof tod === "number") {
+      if (tod >= 0.44 && tod < 0.58) {
+        return { id: "ost_07_turning_of_the_eight_moons", crossfade: 4.5, urgent: false };
+      }
+      if (tod >= 0.58) {
+        return { id: "ost_08_astral_midnight", crossfade: 5.0, urgent: false };
+      }
+      if (tod >= 0.0 && tod < 0.12 && (this.ostHasSeenNight || distToShrine < 22)) {
+        return { id: "ost_10_silver_dawn", crossfade: 4.0, urgent: false };
+      }
+    } else if (isNight) {
+      return { id: "ost_08_astral_midnight", crossfade: 4.5, urgent: false };
+    }
+
+    if (biome === "Starlight Canyon") {
+      return { id: "ost_04_starlight_canyon", crossfade: 4.0, urgent: false };
+    }
+    if (biome === "Silverpine Highlands") {
+      return { id: "ost_03_silverpine_highlands", crossfade: 4.0, urgent: false };
+    }
+    return { id: "ost_02_sunlit_moonmeadow", crossfade: 4.0, urgent: false };
+  }
+
+  setOstMode(mode) {
+    const next = mode === "album" ? "album" : "adaptive";
+    this.ostMode = next;
+    if (next === "adaptive") {
+      this.ostPreviewActive = false;
+    }
+    return this.ostMode;
+  }
+
+  selectOstTrack(idOrIndex, { preview = false } = {}) {
+    let track = null;
+    if (typeof idOrIndex === "number") {
+      const idx = Math.max(0, Math.min(this.ostAlbum.tracks.length - 1, idOrIndex));
+      track = this.ostAlbum.tracks[idx] || null;
+    } else if (typeof idOrIndex === "string") {
+      track = this.ostTrackMap.get(idOrIndex) || null;
+    }
+    if (!track) return null;
+
+    this.ostMode = "album";
+    this.ostCurrentTrackId = track.id;
+    this.ostDesiredTrackId = track.id;
+    this.ostPreviewActive = Boolean(preview);
+    this.unlock();
+
+    if (this._hasRenderedOst(track.id)) {
+      this._playOstTrackBuffer(track.id, 1.6);
+    } else {
+      // Clean fallback onto core day/night ElevenLabs bed while awaiting album render
+      const wantNight = track.fallback_bed === "night";
+      this.activeMusicBed = wantNight ? "night" : "day";
+      if (preview && !this.musicActive) {
+        this.musicActive = true;
+      }
+      this._ensureLoopingBeds();
+      this._syncMusicGains(0.8);
+    }
+    return track;
+  }
+
+  stepOstTrack(delta = 1, { preview = false } = {}) {
+    const list = this.ostAlbum.tracks;
+    if (!list || list.length === 0) return null;
+    const curIdx = Math.max(0, list.findIndex((t) => t.id === this.ostCurrentTrackId));
+    const nextIdx = (curIdx + delta + list.length) % list.length;
+    return this.selectOstTrack(nextIdx, { preview });
+  }
+
+  getOstInfo() {
+    const cur = this.ostTrackMap.get(this.ostCurrentTrackId) || this.ostAlbum.tracks[0] || null;
+    return {
+      title: this.ostAlbum.title,
+      subtitle: this.ostAlbum.subtitle,
+      trackCount: this.ostAlbum.tracks.length || 10,
+      renderedCount: this.ostManifestCues.size,
+      mode: this.ostMode,
+      usingAlbumAudio: this._usingAlbumAudio(),
+      currentTrackId: cur ? cur.id : this.ostCurrentTrackId,
+      currentTrackNumber: cur ? cur.track_number : 1,
+      currentTrackTitle: cur ? cur.title : "Sunlit Moonmeadow",
+      currentTrackSubtitle: cur ? cur.subtitle || "" : "",
+      currentKeyMode: cur ? cur.key_mode || "" : "",
+      currentChapter: cur ? cur.chapter || "" : "",
+      tracks: this.ostAlbum.tracks,
+    };
   }
 
   _installDebugHook() {
@@ -262,6 +571,9 @@ export class SoundMixer {
         this._syncMusicGains(0.35);
       } else if (!this.decodePromise) {
         this._decodeAllBuffers();
+      }
+      if (this._usingAlbumAudio() && (this.musicActive || this.ostPreviewActive)) {
+        this._playOstTrackBuffer(this.ostCurrentTrackId, 1.2);
       }
     };
 
@@ -672,10 +984,69 @@ export class SoundMixer {
     eyeInWater = false,
     playerY = 20,
     skyLight = 15,
+    biome = "Moonmeadow",
+    openScreen = "",
+    nearbyHostile = false,
+    nearWorldEdge = false,
     active = true,
   } = {}) {
     this.setUnderwater(eyeInWater);
-    if (typeof tod === "number") {
+    if (active) {
+      this.ostPreviewActive = false;
+    }
+
+    // Determine adaptive 10-track OST chapter with hysteresis
+    const nowWall = typeof performance !== "undefined" ? performance.now() : Date.now();
+    if (this.ostMode === "adaptive") {
+      const choice = this._selectAdaptiveOstTrack({
+        distToShrine,
+        isNight,
+        tod: typeof tod === "number" ? tod : isNight ? 0.75 : 0.25,
+        playerY,
+        skyLight,
+        biome,
+        openScreen,
+        nearbyHostile,
+        nearWorldEdge,
+      });
+      if (choice.id !== this.ostCurrentTrackId) {
+        const cooldownMs = choice.urgent ? 1200 : 3000;
+        if (this.ostSwitchPendingId !== choice.id) {
+          this.ostSwitchPendingId = choice.id;
+          this.ostSwitchPendingSince = nowWall;
+        } else if (nowWall - this.ostSwitchPendingSince >= cooldownMs || this.ostLastSwitchAt === 0) {
+          this.ostCurrentTrackId = choice.id;
+          this.ostDesiredTrackId = choice.id;
+          this.ostLastSwitchAt = nowWall;
+          this.ostSwitchPendingId = null;
+          if (this._hasRenderedOst(choice.id) && active) {
+            this._playOstTrackBuffer(choice.id, choice.crossfade);
+          }
+        }
+      } else {
+        this.ostSwitchPendingId = null;
+      }
+    }
+
+    const useAlbum = this._usingAlbumAudio();
+    if (useAlbum) {
+      this.musicActive = Boolean(active);
+      if (this.ctx) {
+        this._fadeOutLegacyBeds(1.2);
+        if (active || this.ostPreviewActive) {
+          this._playOstTrackBuffer(this.ostCurrentTrackId, 2.5);
+        } else if (this.ostActiveNode) {
+          const g = this.ostActiveNode.gain.gain;
+          g.cancelScheduledValues(this.ctx.currentTime);
+          g.setTargetAtTime(0.0, this.ctx.currentTime, 0.25);
+        }
+      }
+    } else if (!active && this.ostPreviewActive) {
+      // Allow manual album preview on pause/title overlay via fallback bed
+      const curMeta = this.ostTrackMap.get(this.ostCurrentTrackId);
+      const previewTod = curMeta && curMeta.fallback_bed === "night" ? 0.75 : 0.25;
+      this.updateMusic(previewTod, true);
+    } else if (typeof tod === "number") {
       this.updateMusic(tod, active);
     } else {
       this.updateMusic(isNight ? 0.75 : 0.25, active);
@@ -1055,6 +1426,7 @@ export class SoundMixer {
       },
       lastCue: this.lastCue,
       eventsPlayed: this.eventsPlayed,
+      ost: this.getOstInfo(),
       meters: (() => {
         const masterRms = this._readAnalyserRms(this.analysers.master);
         const musicRms = this._readAnalyserRms(this.analysers.music);

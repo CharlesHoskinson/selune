@@ -492,3 +492,226 @@ fn cmd_validate(args : Array[String]) -> Int {
     0
   }
 }
+
+///| Checks that album prose/prompts contain zero external Forgotten Realms / D&D lore.
+fn has_forbidden_lore(text : String) -> Bool {
+  let lower = to_ascii_lower(text)
+  let forbidden_phrases : Array[String] = [
+    "forgotten realms", "time of troubles", "spellplague",
+  ]
+  for phrase in forbidden_phrases {
+    if lower.contains(phrase) {
+      return true
+    }
+  }
+  let forbidden_words : Array[String] = [
+    "toril", "shar", "mystra", "chauntea", "faerun", "waterdeep", "lathander",
+    "amaunator",
+  ]
+  let cur = StringBuilder()
+  let mut has_token = false
+  for ch in lower {
+    if is_word_char(ch.to_int()) {
+      cur.write_char(ch)
+      has_token = true
+    } else if has_token {
+      let tok = cur.to_string()
+      if arr_contains(forbidden_words, tok) {
+        return true
+      }
+      cur.reset()
+      has_token = false
+    }
+  }
+  if has_token && arr_contains(forbidden_words, cur.to_string()) {
+    return true
+  }
+  false
+}
+
+///| Validates the 10-track SeluneCraft v2 Composer Council OST album sheet.
+fn check_album_sheet(sheet : Json) -> Array[String] {
+  let errors : Array[String] = []
+  let root = match sheet {
+    Object(m) => m
+    _ => return ["album sheet must be a JSON object"]
+  }
+  match root.get("album") {
+    Some(Object(album_meta)) => {
+      match album_meta.get("title") {
+        Some(String(t)) if t.length() > 0 =>
+          if has_forbidden_lore(t) {
+            errors.push("album title contains forbidden lore")
+          }
+        _ => errors.push("album missing title")
+      }
+      match album_meta.get("premise") {
+        Some(String(p)) if p.length() > 0 =>
+          if has_forbidden_lore(p) {
+            errors.push("album premise contains forbidden lore")
+          }
+        _ => ()
+      }
+    }
+    _ => errors.push("album sheet missing 'album' metadata object")
+  }
+  let cues = match root.get("cues") {
+    Some(Array(xs)) => xs
+    _ => return ["album sheet must contain a 'cues' array"]
+  }
+  if cues.length() != 10 {
+    errors.push("album must have exactly 10 tracks, got \{cues.length()}")
+  }
+  let seen_ids : Array[String] = []
+  let prompt_traps : Array[String] = [
+    "cathedral", "breathy", "frame drum", "full orchestra", "climax",
+  ]
+  for idx = 0; idx < cues.length(); idx = idx + 1 {
+    let track_num = idx + 1
+    let c = match cues[idx] {
+      Object(m) => m
+      _ => {
+        errors.push("track \{track_num}: must be a JSON object")
+        continue
+      }
+    }
+    let cid = match json_as_string(c.get("id")) {
+      Some(s) if s.length() > 0 => s
+      _ => {
+        errors.push("track \{track_num}: missing id")
+        continue
+      }
+    }
+    if arr_contains(seen_ids, cid) {
+      errors.push("\{cid}: duplicate track id")
+    } else {
+      seen_ids.push(cid)
+    }
+    if json_as_string(c.get("filename")) != Some(cid + ".mp3") {
+      errors.push("\{cid}: filename must be \{cid}.mp3")
+    }
+    if json_as_string(c.get("kind")) != Some("music") ||
+      json_as_string(c.get("model_id")) != Some("music_v2_5") {
+      errors.push("\{cid}: must use kind 'music' and model_id 'music_v2_5'")
+    }
+    if json_as_bool(c.get("force_instrumental")) != Some(true) ||
+      json_as_number(c.get("music_length_ms")) != Some(60000.0) {
+      errors.push(
+        "\{cid}: requires force_instrumental=true and music_length_ms=60000",
+      )
+    }
+    let expected_loop = track_num >= 2 && track_num <= 9
+    if json_as_bool(c.get("loop")) != Some(expected_loop) {
+      errors.push("\{cid}: expected loop=\{expected_loop} for track \{track_num}")
+    }
+    match json_as_number(c.get("target_lufs")) {
+      Some(lufs) if lufs >= -19.5 && lufs <= -17.5 => ()
+      _ => errors.push("\{cid}: target_lufs must be in [-19.5, -17.5]")
+    }
+    match json_as_string(c.get("chapter")) {
+      Some(ch) if ch.length() >= 30 =>
+        if has_forbidden_lore(ch) {
+          errors.push("\{cid}: chapter contains forbidden lore")
+        }
+      _ => errors.push("\{cid}: missing or too-short chapter description")
+    }
+    match json_as_string(c.get("prompt")) {
+      Some(prompt) if prompt.length() >= 80 => {
+        let lower = to_ascii_lower(prompt)
+        if has_forbidden_vocals(prompt) ||
+          !lower.contains("no vocals") ||
+          !lower.contains("no choir") ||
+          !lower.contains("no drums") ||
+          !lower.contains("no percussion") {
+          errors.push(
+            "\{cid}: prompt must include strict no vocals/choir/drums/percussion guardrails",
+          )
+        }
+        if has_forbidden_lore(prompt) {
+          errors.push("\{cid}: prompt contains forbidden lore")
+        }
+        for trap in prompt_traps {
+          if lower.contains(trap) {
+            errors.push("\{cid}: prompt contains disallowed trigger '\{trap}'")
+          }
+        }
+      }
+      _ => errors.push("\{cid}: prompt must be at least 80 characters")
+    }
+  }
+  errors
+}
+
+///|
+fn cmd_validate_album(args : Array[String]) -> Int {
+  let mut sheet_path : String? = None
+  let mut manifest_path : String? = None
+  let mut i = 2
+  while i < args.length() {
+    let a = args[i]
+    if a == "--manifest" {
+      if i + 1 >= args.length() {
+        println("error: --manifest requires a path")
+        return 2
+      }
+      manifest_path = Some(args[i + 1])
+      i = i + 2
+    } else if a.has_prefix("--manifest=") {
+      manifest_path = Some(a[11:].to_owned())
+      i = i + 1
+    } else if a.has_prefix("-") {
+      println("error: unknown validate-album option '" + a + "'")
+      return 2
+    } else if sheet_path is None {
+      sheet_path = Some(a)
+      i = i + 1
+    } else {
+      println("error: unexpected positional argument '" + a + "'")
+      return 2
+    }
+  }
+  let spath = match sheet_path {
+    Some(p) => p
+    None => {
+      println(
+        "usage: selunecraft-tools validate-album <album_sheet_path> [--manifest <manifest_path>]",
+      )
+      return 2
+    }
+  }
+  let raw = match host_read_string(spath) {
+    Some(s) => s
+    None => {
+      println("DEFECT cannot read album sheet: " + spath)
+      println("0 tracks, 1 defects")
+      return 1
+    }
+  }
+  let sheet = @json.parse(raw) catch {
+    _ => {
+      println("DEFECT invalid JSON in album sheet: " + spath)
+      println("0 tracks, 1 defects")
+      return 1
+    }
+  }
+  let errors = check_album_sheet(sheet)
+  if errors.length() == 0 {
+    match manifest_path {
+      Some(mp) =>
+        for e in check_manifest_file(mp, sheet) {
+          errors.push(e)
+        }
+      None => ()
+    }
+  }
+  for e in errors {
+    println("DEFECT " + e)
+  }
+  let n = sheet_cue_count(sheet)
+  println("\{n} tracks, \{errors.length()} defects")
+  if errors.length() > 0 {
+    1
+  } else {
+    0
+  }
+}

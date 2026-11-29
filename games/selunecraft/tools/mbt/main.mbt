@@ -6,6 +6,9 @@ fn print_usage() -> Unit {
   println("Usage:")
   println("  selunecraft-tools validate <sheet_path> [--manifest <manifest_path>]")
   println(
+    "  selunecraft-tools validate-album <album_sheet_path> [--manifest <manifest_path>]",
+  )
+  println(
     "  selunecraft-tools generate [--cue-sheet <path>] [--out-dir <path>] [--force] [--delete-runtime-key]",
   )
 }
@@ -19,6 +22,7 @@ fn main {
   }
   let code = match args[1] {
     "validate" => cmd_validate(args)
+    "validate-album" => cmd_validate_album(args)
     "generate" => cmd_generate(args)
     "--help" | "-h" | "help" => {
       print_usage()
