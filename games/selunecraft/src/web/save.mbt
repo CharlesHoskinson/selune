@@ -67,6 +67,13 @@ pub fn mc_save() -> String {
   write_json_num3(buf, st.sky.tod)
   buf.write_string(",\"lunar_phase\":")
   buf.write_string(st.sky.lunar_phase.to_string())
+  if st.prospector_journey is Some(journey) {
+    buf.write_string(",\"prospector_journey\":[")
+    buf.write_string(journey.floor_y.to_string())
+    buf.write_char(',')
+    buf.write_string(journey.stage.save_id().to_string())
+    buf.write_char(']')
+  }
 
   // Player object
   buf.write_string(",\"player\":{\"x\":")
@@ -207,7 +214,7 @@ pub fn mc_save() -> String {
   }
   buf.write_char(']')
 
-  // Dropped item entities (`P0-2`): [[key, count, durability, x, y, z, age_ms]]
+  // Dropped item entities: [key, count, durability, x, y, z, age_ms, pickup_delay_ms?]
   buf.write_string(",\"dropped_items\":[")
   let mut first_di = true
   for i in 0..<@entities.MAX_ITEMS {
@@ -230,6 +237,10 @@ pub fn mc_save() -> String {
         write_json_num3(buf, ent.z)
         buf.write_char(',')
         buf.write_string(ent.age_ms.to_string())
+        if ent.pickup_delay_ms > 0 {
+          buf.write_char(',')
+          buf.write_string(ent.pickup_delay_ms.to_string())
+        }
         buf.write_char(']')
       }
     }
@@ -549,6 +560,15 @@ pub fn mc_load(save : String) -> Int {
 
   // Generate fresh base world for `seed` and clear auto-spawned mobs before restoring saved ones
   let st = create_engine_state(seed, mode, difficulty)
+  match root.get("prospector_journey") {
+    Some(value) if mode == Survival =>
+      match decode_prospector_journey(value) {
+        Some(journey) => st.prospector_journey = Some(journey)
+        None => return 0
+      }
+    Some(_) => return 0
+    None => ()
+  }
   for i in 0..<@entities.MAX_MOBS {
     st.entities.mobs[i] = None
   }
@@ -957,7 +977,7 @@ pub fn mc_load(save : String) -> Int {
     Some(Array(list)) =>
       for entry in list {
         match entry {
-          Array(arr) if arr.length() == 6 || arr.length() == 7 => {
+          Array(arr) if arr.length() >= 6 && arr.length() <= 8 => {
             let slot = match decode_validated_stack(arr[0], arr[1], Some(arr[2])) {
               Some(s) => s
               None => return 0
@@ -977,7 +997,7 @@ pub fn mc_load(save : String) -> Int {
             if !is_valid_save_coord(ix, iy, iz) {
               return 0
             }
-            let age_ms = if arr.length() == 7 {
+            let age_ms = if arr.length() >= 7 {
               match json_exact_int(arr[6]) {
                 Some(a) if a >= 0 && a < @entities.ITEM_DESPAWN_MS => a
                 _ => return 0
@@ -985,9 +1005,19 @@ pub fn mc_load(save : String) -> Int {
             } else {
               0
             }
+            let pickup_delay_ms = if arr.length() == 8 {
+              match json_exact_int(arr[7]) {
+                Some(ms) if ms >= 0 && ms <= @entities.MANUAL_DROP_PICKUP_DELAY_MS => ms
+                _ => return 0
+              }
+            } else {
+              0
+            }
             match slot {
               Stack(it, cnt, dur) => {
-                if st.entities.restore_item(it, cnt, dur, ix, iy, iz, age_ms) < 0 {
+                if st.entities.restore_item(
+                  it, cnt, dur, ix, iy, iz, age_ms, pickup_delay_ms~,
+                ) < 0 {
                   return 0
                 }
               }

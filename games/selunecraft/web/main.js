@@ -78,6 +78,7 @@ const EL_IDS = {
   btnAudioDefaults: "btn-audio-defaults",
   ostModeBtn: "ost-mode-btn", ostPrevBtn: "ost-prev-btn", ostNextBtn: "ost-next-btn", ostTrackSelect: "ost-track-select",
   ostNowPlaying: "ost-now-playing", ostStatusBadge: "ost-status-badge", ostChapterNote: "ost-chapter-note", ostCoverThumb: "ost-cover-thumb",
+  journey: "journey", journeyTitle: "journey-title", journeyHint: "journey-hint", journeyDistance: "journey-distance",
   hudFps: "hud-fps", hudPos: "hud-pos", hudChunks: "hud-chunks", hudQuads: "hud-quads", hudMode: "hud-mode",
   hudSky: "hud-sky", hudSeed: "hud-seed", hudTarget: "hud-target", hudCounts: "hud-counts",
   bmRuntime: "bm-runtime", bmFps: "bm-fps", bmFrame: "bm-frame", bmStep: "bm-step", bmMesh: "bm-mesh",
@@ -85,6 +86,7 @@ const EL_IDS = {
 };
 const els = Object.fromEntries(Object.entries(EL_IDS).map(([k, id]) => [k, document.getElementById(id)]));
 
+const journeyInstructions = document.querySelectorAll("[data-journey-stage]");
 const audio = new SoundMixer("./audio");
 const settings = loadSettings();
 const keys = new Set();
@@ -95,6 +97,7 @@ let pendingToggleFly = false, benchOpen = false, initialized = false, hasEntered
 let dragging = false, dragButton = -1, dragWasUnlocked = false, lastDragX = 0, lastDragY = 0, dragTotalDist = 0;
 let breakHeld = false, lastBreakStage = 0, prevBrokenCount = 0, hurtFlashUntil = 0, prevHealth = 20, lastHudMessageSeq = 0;
 let camMotion = new Float32Array([settings.fov, 0, 0, 0]), swingTimer = 0, slotPopTimer = 0;
+let actionKind = "mine", browserSaveSource = null;
 let prevOnGround = true, prevInWater = false, prevX = SHRINE_X, prevY = SHRINE_Y, prevZ = SHRINE_Z, lastFrameTs = performance.now();
 let lastRenderStats = { drawCalls: 0, loadedChunks: 0, renderedQuads: 0, renderedTris: 0, glassQuads: 0, cutoutQuads: 0, solidBlocks: 0, activeParticles: 0, renderedMobs: 0, renderedItems: 0, lunarPhase: 1, passCount: 9 };
 
@@ -102,8 +105,14 @@ const syncLookHint = () => els.lookHint?.classList.toggle("hidden", !(playing &&
 const markUserSessionActive = () => { if (initialized && playing) worldEnteredOrLoaded = true; };
 
 function syncAudioButtonLabel() {
-  const needs = playing && !audio.muted && !audio.isAudioRunning();
-  els.audioUnlockBanner?.classList.toggle("hidden", !needs);
+  const enabled = playing && !audio.muted && settings.volMaster > 0;
+  const needs = enabled && !audio.isAudioRunning();
+  const retry = enabled && settings.volMusic > 0 && audio.getOstInfo().playbackStatus === "retry";
+  if (els.audioUnlockBanner) {
+    els.audioUnlockBanner.classList.toggle("hidden", !needs && !retry);
+    const text = retry ? "Retry soundtrack (U)" : "Enable game audio";
+    if (els.audioUnlockBanner.textContent !== text) els.audioUnlockBanner.textContent = text;
+  }
   if (!els.btnMuteLabel) return;
   if (audio.muted) els.btnMuteLabel.textContent = "Muted";
   else if (settings.volMaster <= 0) els.btnMuteLabel.textContent = "Master 0%";
@@ -144,13 +153,18 @@ function restoreAudioDefaults() {
 
 function syncOstPanel() {
   if (!els.ostNowPlaying && !els.ostTrackSelect) return;
-  const info = audio.getOstInfo(), key = `${info.mode}|${info.currentTrackId}|${info.renderedCount}|${info.usingAlbumAudio}`;
+  const info = audio.getOstInfo();
+  const status = audio.muted ? "muted" : info.playbackStatus;
+  const key = `${info.mode}|${info.currentTrackId}|${status}|${info.playingTrackId}`;
   if (key === lastOstUiKey) return;
   lastOstUiKey = key;
   const num = String(info.currentTrackNumber || 1).padStart(2, "0");
   if (els.ostCoverThumb) { els.ostCoverThumb.src = `./audio/ost/art/${num}.jpg`; els.ostCoverThumb.alt = `${info.currentTrackTitle} artwork`; }
   if (els.ostNowPlaying) els.ostNowPlaying.textContent = `${num} · ${info.currentTrackTitle}${info.currentKeyMode ? ` · ${info.currentKeyMode}` : ""}`;
-  if (els.ostStatusBadge) els.ostStatusBadge.textContent = info.renderedCount >= 10 ? "10/10 Original OST Active" : info.renderedCount > 0 ? `${info.renderedCount}/10 OST Rendered` : "2/2 Core Beds · 10-Track Spec";
+  if (els.ostStatusBadge) {
+    const labels = { soundtrack: "Soundtrack playing", fallback: "Ambience playing", loading: "Loading music", retry: "Music unavailable", muted: "Muted" };
+    els.ostStatusBadge.textContent = labels[status] ?? "Ready";
+  }
   if (els.ostModeBtn) els.ostModeBtn.textContent = info.mode === "album" ? "Mode: Album" : "Mode: Adaptive";
   if (els.ostTrackSelect && info.currentTrackId) els.ostTrackSelect.value = info.currentTrackId;
   if (els.ostChapterNote && info.currentChapter) els.ostChapterNote.textContent = info.currentChapter;
@@ -163,20 +177,39 @@ function showToast(msg, durationMs = 2000) {
   toastTimer = setTimeout(() => { els.toast.classList.add("hidden"); toastTimer = null; }, durationMs);
 }
 
-const hasStoredSave = () => { try { return Boolean(window.localStorage.getItem(SAVE_STORAGE_KEY)?.includes("selunecraft-save/2")); } catch { return false; } };
-const buildSavePayload = () => mbt.mc_save();
-const syncResumeSaveButton = () => els.btnResumeSave?.classList.toggle("hidden", !hasStoredSave() || hasEnteredOnce);
+function readBrowserSave() {
+  return window.localStorage.getItem(SAVE_STORAGE_KEY);
+}
 
-function saveWorldToLocalStorage(silent = false, { force = false } = {}) {
-  if (!initialized) return false;
-  if (!worldEnteredOrLoaded && !force) return false;
+function syncResumeSaveButton() {
+  let canResume = false;
   try {
+    const stored = readBrowserSave();
+    canResume = Boolean(stored?.includes("selunecraft-save/2") && (!hasEnteredOnce || stored !== browserSaveSource));
+  } catch {}
+  els.btnResumeSave?.classList.toggle("hidden", !canResume);
+}
+
+const buildSavePayload = () => mbt.mc_save();
+
+function saveWorldToLocalStorage(silent = false, { force = false, confirmReplace = false } = {}) {
+  if (!initialized || (!worldEnteredOrLoaded && !force)) return false;
+  try {
+    const stored = readBrowserSave();
+    if (stored !== null && stored !== browserSaveSource) {
+      if (!confirmReplace || !window.confirm("Replace the saved browser world with this world?")) return false;
+      if (readBrowserSave() !== stored) {
+        showToast("The browser save changed. Review it before replacing it.", 2400);
+        return false;
+      }
+    }
     const json = buildSavePayload();
     window.localStorage.setItem(SAVE_STORAGE_KEY, json);
+    browserSaveSource = json;
     syncResumeSaveButton();
     if (!silent) showToast(`World saved (${(json.length / 1024).toFixed(1)} KiB)`, 1800);
     return true;
-  } catch { if (!silent) showToast("Save failed (storage full)", 2000); return false; }
+  } catch { if (!silent) showToast("Could not write the browser save. Export this world to a file.", 2400); return false; }
 }
 
 function loadWorldFromJson(jsonText) {
@@ -190,6 +223,8 @@ function loadWorldFromJson(jsonText) {
   if (typeof parsed.player?.yaw === "number") mbt.mc_cam_set_angles(parsed.player.yaw, parsed.player.pitch ?? -0.15);
   loadedFromSave = true;
   worldEnteredOrLoaded = true;
+  browserSaveSource = null;
+  try { if (readBrowserSave() === jsonText) browserSaveSource = jsonText; } catch {}
   syncWorldCreationControls(); renderer?.clearChunks(); streamDirtyChunks(16); stepSimulation(0.001);
   if (state?.seed) { currentSeed = normalizeSeedString(state.seed, currentSeed); syncWorldCreationControls(); }
   showToast(`Loaded world (seed ${currentSeed}, hash 0x${(hash >>> 0).toString(16)})`, 2200);
@@ -248,11 +283,12 @@ function getSelectedBlockId() {
 function initWorld(seed, launchOpts = null) {
   const { str, hi, lo } = splitSeedU64(seed);
   currentSeed = str;
+  browserSaveSource = null;
   loadedFromSave = false;
   if (launchOpts?.gameMode) currentGameMode = launchOpts.gameMode;
   if (launchOpts?.difficulty) currentDifficulty = launchOpts.difficulty;
   syncWorldCreationControls(); renderer?.clearChunks(); setBreakHeld(false);
-  state = JSON.parse(mbt.mc_new_world(hi, lo, currentGameMode === "creative" ? 1 : 0, currentDifficulty === "astral" ? 1 : 0));
+  state = JSON.parse(mbt.mc_new_world_with_journey(hi, lo, currentGameMode === "creative" ? 1 : 0, currentDifficulty === "astral" ? 1 : 0));
   if (state?.seed) currentSeed = normalizeSeedString(state.seed, currentSeed);
   syncWorldCreationControls();
   mbt.mc_cam_set_angles(state.yaw ?? 0.0, state.pitch ?? -0.15);
@@ -286,20 +322,27 @@ function setBreakHeld(held) {
   const next = Boolean(held);
   if (next === breakHeld) return;
   breakHeld = next;
-  const stage = mbt.mc_set_break_held(next);
-  if (!next) lastBreakStage = 0; else if (stage > 0) swingTimer = 1.0;
+  mbt.mc_set_break_held(next);
+  if (!next) lastBreakStage = 0;
+}
+
+function animateAction(kind) {
+  actionKind = kind;
+  swingTimer = 1;
 }
 
 function doLeftClickDown() {
-  if (mbt.mc_attack() > 0) { swingTimer = 1.0; audio.playCue("hurt_impact"); return; }
-  swingTimer = 1.0; setBreakHeld(true);
+  if (mbt.mc_attack() > 0) { animateAction("attack"); return; }
+  const gear = mbt.mc_held_gear_id?.() ?? 0;
+  if (gear > 0 && gear <= 16 && gear % 4 === 0) animateAction("attack");
+  setBreakHeld(true);
   if (currentGameMode === "creative") doBreak();
 }
 
 function doBreak() {
   const hit = state?.hit ? [state.bx, state.by, state.bz] : null, id = mbt.mc_break();
   if (id > 0) {
-    swingTimer = 1.0;
+    animateAction("mine");
     if (renderer && hit) renderer.spawnBreakParticles(hit[0], hit[1], hit[2], id);
     streamDirtyChunks(6); ui?.fetchInventory(); ui?.renderHotbar(null, state?.slot || 0, currentGameMode);
   }
@@ -310,14 +353,14 @@ function doUseOrPlace() {
   const u = mbt.mc_use();
   if (u === 18) { setBreakHeld(false); ui?.openScreen("crafting", state ? { x: state.bx, y: state.by, z: state.bz } : null); return u; }
   if ((u === 19 || u === 20) && state?.hit) { setBreakHeld(false); ui?.openScreen(u === 19 ? "furnace" : "chest", { x: state.bx, y: state.by, z: state.bz }); return u; }
-  if (u === 22) { swingTimer = 1.0; audio.playPlace(22, state?.hit ? { x: state.bx + 0.5, y: state.by + 0.5, z: state.bz + 0.5 } : null); streamDirtyChunks(4); return u; }
-  if (u === 100) { swingTimer = 1.0; audio.playEat(); ui?.fetchInventory(); ui?.renderHotbar(null, state?.slot || 0, currentGameMode); return u; }
+  if (u === 22) { animateAction("use"); audio.playPlace(22, state?.hit ? { x: state.bx + 0.5, y: state.by + 0.5, z: state.bz + 0.5 } : null); streamDirtyChunks(4); return u; }
+  if (u === 100) { animateAction("use"); audio.playEat(); ui?.fetchInventory(); ui?.renderHotbar(null, state?.slot || 0, currentGameMode); return u; }
   return doPlace();
 }
 
 function doPlace() {
   const id = mbt.mc_place();
-  if (id > 0) { swingTimer = 1.0; streamDirtyChunks(6); ui?.fetchInventory(); ui?.renderHotbar(null, state?.slot || 0, currentGameMode); }
+  if (id > 0) { animateAction("use"); streamDirtyChunks(6); ui?.fetchInventory(); ui?.renderHotbar(null, state?.slot || 0, currentGameMode); }
   return id;
 }
 
@@ -498,7 +541,7 @@ function bindEvents() {
   const onClick = (el, fn, stop = false) => el?.addEventListener("click", (e) => { if (stop) e.stopPropagation(); fn(e); });
   onClick(els.btnPlay, () => enterWorld(true));
   onClick(els.btnResumeSave, () => { try { const r = window.localStorage.getItem(SAVE_STORAGE_KEY); if (r && loadWorldFromJson(r)) enterWorld(true, { skipSeedRegen: true }); } catch {} });
-  onClick(els.btnSaveWorld, () => { audio.playUiClick(); saveWorldToLocalStorage(false, { force: true }); });
+  onClick(els.btnSaveWorld, () => { audio.playUiClick(); saveWorldToLocalStorage(false, { force: true, confirmReplace: true }); });
   onClick(els.btnExportSave, () => { audio.playUiClick(); exportSaveFile(); });
   onClick(els.btnImportSave, () => { audio.playUiClick(); els.importSaveFile?.click(); });
   onClick(els.btnQuitTitle, () => { audio.playUiClick(); saveWorldToLocalStorage(true); showPauseOverlay(true); });
@@ -542,17 +585,21 @@ function bindEvents() {
   els.optInvertY?.addEventListener("change", () => { settings.invertY = Boolean(els.optInvertY.checked); persistSettings(settings); });
 
   const unlockGesture = (e) => {
-    if (e?.repeat) return;
+    if (e.repeat || e.target?.closest?.("#audio-unlock-banner")) return;
     if (!audio.muted && !audio.isAudioRunning()) {
       if (playing) audio.startPlaying(state?.tod ?? 0.25, true, typeof state?.ostTrack === "string" ? state.ostTrack : "");
       else audio.unlock(true);
       syncAudioButtonLabel();
     }
   };
-  onClick(els.audioUnlockBanner, () => {
-    audio.startPlaying(state?.tod ?? 0.25, true, typeof state?.ostTrack === "string" ? state.ostTrack : "");
+  const enableAudio = () => {
+    if (audio.getOstInfo().playbackStatus === "retry") audio.retryMusic();
+    audio.startPlaying(state?.tod ?? 0.25, true, state?.ostTrack ?? "");
     audio.playUiClick();
     syncAudioButtonLabel();
+  };
+  onClick(els.audioUnlockBanner, () => {
+    enableAudio();
     try { els.canvas?.focus?.({ preventScroll: true }); } catch {}
     requestCanvasPointerLock();
   }, true);
@@ -597,7 +644,7 @@ function bindEvents() {
   window.addEventListener("wheel", (e) => { if (playing && state && !ui?.isModalOpen()) selectSlot((state.slot || 0) + (e.deltaY > 0 ? 1 : -1)); });
   const GAMEPLAY_SAVE_KEYS = new Set([
     "KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight",
-    "Space", "KeyI", "KeyJ", "KeyK", "KeyL", "KeyT", "KeyF", "KeyQ", "KeyR",
+    "Space", "KeyP", "KeyI", "KeyJ", "KeyK", "KeyL", "KeyT", "KeyF", "KeyQ", "KeyR",
     "Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "Digit9",
   ]);
   window.addEventListener("keydown", (e) => {
@@ -615,8 +662,13 @@ function bindEvents() {
     keys.add(code);
     if (e.repeat) return;
     if (code === "KeyF") { if (currentGameMode === "survival") showToast("Flight is disabled in Survival mode", 1500); else pendingToggleFly = true; }
+    else if (code === "KeyP" && !hasBrowserMod) { e.preventDefault(); doUseOrPlace(); }
     else if (code === "KeyQ") { e.preventDefault(); if (mbt.mc_drop_selected(Boolean(e.ctrlKey)) > 0) { markUserSessionActive(); audio.playUiClick(); ui?.fetchInventory(); ui?.renderHotbar(null, state?.slot || 0, currentGameMode); } }
     else if (code === "KeyR") requestWorldRegenerate(true);
+    else if (code === "KeyU" && !hasBrowserMod && !audio.muted && !els.audioUnlockBanner?.classList.contains("hidden")) {
+      e.preventDefault();
+      enableAudio();
+    }
     else if (code === "KeyM") { e.preventDefault(); toggleAudioMute(); }
     else if (code.startsWith("Digit")) { const n = Number(code.slice(5)); if (n >= 1 && n <= 9) selectSlot(n - 1); }
   });
@@ -657,13 +709,13 @@ function stepSimulation(dtSec) {
   skyState = safeJson(mbt.mc_sky(), skyState);
   miningState = safeJson(mbt.mc_mining_progress(), null);
   if (miningState?.active && miningState.stage > lastBreakStage) {
-    lastBreakStage = miningState.stage; swingTimer = 1.0;
+    lastBreakStage = miningState.stage; animateAction("mine");
     audio.playBreak(state?.hitBlock || 3, state?.hit ? { x: state.bx + 0.5, y: state.by + 0.5, z: state.bz + 0.5 } : null, { gain: 0.42, playbackRate: 0.88 + miningState.stage * 0.09 });
   } else if (!miningState?.active) lastBreakStage = 0;
 
   audio.consumeEvents(mbt.mc_audio_events());
   if (typeof state.broken === "number" && state.broken > prevBrokenCount) {
-    prevBrokenCount = state.broken; swingTimer = 1.0;
+    prevBrokenCount = state.broken; animateAction("mine");
     if (renderer && state.hit) renderer.spawnBreakParticles(state.bx, state.by, state.bz, state.hitBlock || 3);
   }
   if (typeof state.health === "number") { if (state.health < prevHealth) hurtFlashUntil = performance.now() + 260; prevHealth = state.health; }
@@ -682,6 +734,28 @@ function stepSimulation(dtSec) {
   prevX = state.x; prevY = state.y; prevZ = state.z; prevOnGround = Boolean(state.onGround); prevInWater = Boolean(state.inWater);
 }
 
+function syncJourney() {
+  if (!els.journey) return;
+  const quest = state?.progression;
+  for (const instruction of journeyInstructions) {
+    const relevant = quest?.stage === instruction.dataset.journeyStage;
+    instruction.classList.toggle("hidden", !relevant);
+    if (relevant && instruction.textContent !== quest.hint) instruction.textContent = quest.hint;
+  }
+  const visible = Boolean(playing && quest && !ui?.isModalOpen());
+  els.journey.classList.toggle("hidden", !visible);
+  if (!visible) return;
+
+  if (els.journeyTitle.textContent !== quest.title) els.journeyTitle.textContent = quest.title;
+  if (els.journeyHint.textContent !== quest.hint) els.journeyHint.textContent = quest.hint;
+  const hasTarget = Number.isFinite(quest.x) && Number.isFinite(quest.z) && Number.isFinite(quest.distance);
+  const distance = hasTarget ? `${Math.round(quest.distance)} m` : "";
+  if (els.journeyDistance.textContent !== distance) els.journeyDistance.textContent = distance;
+  const bearing = hasTarget ? Math.atan2(state.x - quest.x, quest.z - state.z) + mbt.mc_cam_yaw() : 0;
+  els.journey.classList.toggle("has-destination", hasTarget);
+  els.journey.style.setProperty("--destination-bearing", `${bearing}rad`);
+}
+
 function tick(now) {
   const cpuStart = performance.now(), wallMs = Math.max(0.1, now - lastFrameTs);
   lastFrameTs = now;
@@ -693,10 +767,11 @@ function tick(now) {
     renderer.stepParticles(dtSec);
     lastRenderStats = renderer.render(state, now * 0.001, {
       yaw: mbt.mc_cam_yaw(), pitch: mbt.mc_cam_pitch(), fovDeg: camMotion[0], bobX: camMotion[1], bobY: camMotion[2], landingDip: camMotion[3],
-      heldBlockId: getSelectedBlockId(), swingProgress: swingTimer > 0 ? 1 - swingTimer : 0, slotPop: slotPopTimer, sky: skyState, mining: miningState,
+      heldBlockId: getSelectedBlockId(), actionKind, swingProgress: swingTimer > 0 ? 1 - swingTimer : 0, slotPop: slotPopTimer, sky: skyState, mining: miningState,
     });
   }
   mbt.mc_telemetry_push(1, Math.max(0.05, performance.now() - cpuStart));
+  syncJourney();
   updateTelemetryPanel(false);
   requestAnimationFrame(tick);
 }

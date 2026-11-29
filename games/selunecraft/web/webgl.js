@@ -20,6 +20,13 @@ import {
   mc_static_mesh,
   mc_pack_entities,
   mc_entity_buf,
+  mc_held_gear_id,
+  mc_gear_mesh,
+  mc_gear_mvp_mat4,
+  mc_gear_instances,
+  mc_gear_model_count,
+  mc_gear_glove_id,
+  mc_gear_shader,
 } from "./selunecraft_mbt.mjs";
 import {
   buildAtlasPixels, ATLAS_SIZE, TILE_CELL, TILE_PAD, TILE_SIZE,
@@ -30,9 +37,13 @@ export const FLOATS_PER_VERTEX = 11;
 const STRIDE_BYTES = FLOATS_PER_VERTEX * 4;
 const MOB_INST_FLOATS = 11;
 const ITEM_INST_FLOATS = 6;
+const GEAR_INST_FLOATS = 5;
+const GEAR_MODEL_COUNT = mc_gear_model_count();
+const GEAR_GLOVE_ID = mc_gear_glove_id();
+const GEAR_ACTIONS = ["idle", "attack", "mine", "use"];
 export const LUNAR_PHASE_NAMES = Array.from({ length: 8 }, (_, i) => mc_lunar_phase_name(i));
 
-function linkProgram(gl, vsName, fsName) {
+function linkProgram(gl, vsName, fsName, shaderSource = mc_shader_source) {
   const compile = (type, src) => {
     const sh = gl.createShader(type);
     gl.shaderSource(sh, src);
@@ -44,8 +55,8 @@ function linkProgram(gl, vsName, fsName) {
     }
     return sh;
   };
-  const vs = compile(gl.VERTEX_SHADER, mc_shader_source(vsName));
-  const fs = compile(gl.FRAGMENT_SHADER, mc_shader_source(fsName));
+  const vs = compile(gl.VERTEX_SHADER, shaderSource(vsName));
+  const fs = compile(gl.FRAGMENT_SHADER, shaderSource(fsName));
   const prog = gl.createProgram();
   gl.attachShader(prog, vs);
   gl.attachShader(prog, fs);
@@ -68,6 +79,19 @@ function setAttribs(gl, stride, spec, divisor = 0) {
     gl.vertexAttribPointer(loc, sz, gl.FLOAT, false, stride, off);
     if (divisor) gl.vertexAttribDivisor(loc, divisor);
   }
+}
+
+function makeInstVao(gl, geo, geoSpec, instBytes, instSpec) {
+  const vao = gl.createVertexArray(), geoVbo = gl.createBuffer(), instVbo = gl.createBuffer();
+  gl.bindVertexArray(vao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, geoVbo);
+  gl.bufferData(gl.ARRAY_BUFFER, geo, gl.STATIC_DRAW);
+  setAttribs(gl, 24, geoSpec);
+  gl.bindBuffer(gl.ARRAY_BUFFER, instVbo);
+  gl.bufferData(gl.ARRAY_BUFFER, instBytes, gl.DYNAMIC_DRAW);
+  setAttribs(gl, instSpec.stride, instSpec.attrs, 1);
+  gl.bindVertexArray(null);
+  return { vao, instVbo, vertCount: geo.length / 6 };
 }
 
 export function normalizeVertexStride11(rawArray, strideHint = 0) {
@@ -137,26 +161,18 @@ export class VoxelRenderer {
     this.chunkLoc = getLocs(gl, this.chunkProg, ["viewProj", "camPos", "atlas", "dayFactor", "daylight", "sunDir", "fogColor", "fogRange", "inWater", "timeSec", "passMode", "atlasParams"]);
 
     const unitCubeNorm = mc_static_mesh(0, 0);
-    const makeInstVao = (geo, geoSpec, instBytes, instSpec) => {
-      const vao = gl.createVertexArray(), geoVbo = gl.createBuffer(), instVbo = gl.createBuffer();
-      gl.bindVertexArray(vao);
-      gl.bindBuffer(gl.ARRAY_BUFFER, geoVbo);
-      gl.bufferData(gl.ARRAY_BUFFER, geo, gl.STATIC_DRAW);
-      setAttribs(gl, 24, geoSpec);
-      gl.bindBuffer(gl.ARRAY_BUFFER, instVbo);
-      gl.bufferData(gl.ARRAY_BUFFER, instBytes, gl.DYNAMIC_DRAW);
-      setAttribs(gl, instSpec.stride, instSpec.attrs, 1);
-      gl.bindVertexArray(null);
-      return { vao, instVbo, vertCount: geo.length / 6 };
-    };
 
     this.mobProg = linkProgram(gl, "mob_vs", "mob_fs");
     this.mobLoc = getLocs(gl, this.mobProg, ["viewProj", "camPos", "daylight", "fogColor", "fogRange", "inWater"]);
-    this.mobMesh = makeInstVao(unitCubeNorm, [[0, 3, 0], [1, 3, 12]], 256 * MOB_INST_FLOATS * 4, { stride: MOB_INST_FLOATS * 4, attrs: [[2, 3, 0], [3, 3, 12], [4, 1, 24], [5, 4, 28]] });
+    this.mobMesh = makeInstVao(gl, unitCubeNorm, [[0, 3, 0], [1, 3, 12]], 256 * MOB_INST_FLOATS * 4, { stride: MOB_INST_FLOATS * 4, attrs: [[2, 3, 0], [3, 3, 12], [4, 1, 24], [5, 4, 28]] });
 
     this.itemProg = linkProgram(gl, "item_vs", "item_fs");
     this.itemLoc = getLocs(gl, this.itemProg, ["viewProj", "camPos", "atlas", "atlasParams", "daylight", "fogColor", "fogRange", "inWater"]);
-    this.itemMesh = makeInstVao(mc_static_mesh(1, 0), [[0, 3, 0], [1, 2, 12], [2, 1, 20]], 384 * ITEM_INST_FLOATS * 4, { stride: ITEM_INST_FLOATS * 4, attrs: [[3, 3, 0], [4, 1, 12], [5, 1, 16], [6, 1, 20]] });
+    this.itemMesh = makeInstVao(gl, mc_static_mesh(1, 0), [[0, 3, 0], [1, 2, 12], [2, 1, 20]], 384 * ITEM_INST_FLOATS * 4, { stride: ITEM_INST_FLOATS * 4, attrs: [[3, 3, 0], [4, 1, 12], [5, 1, 16], [6, 1, 20]] });
+
+    this.gearProg = linkProgram(gl, "gear_vs", "gear_fs", mc_gear_shader);
+    this.gearLoc = getLocs(gl, this.gearProg, ["viewProj", "camPos", "held", "daylight", "fogColor", "fogRange"]);
+    this.gearMeshes = new Map();
 
     this.selProg = linkProgram(gl, "wireframe_vs", "wireframe_fs");
     this.selLoc = getLocs(gl, this.selProg, ["mvp", "color"]);
@@ -200,6 +216,18 @@ export class VoxelRenderer {
     }
     this.viewmodelBuf = this._createMeshBuffer(mc_static_mesh(6, id), 11);
     this.viewmodelBlockId = id;
+  }
+
+  _gearMesh(id) {
+    let mesh = this.gearMeshes.get(id);
+    if (!mesh) {
+      const stride = GEAR_INST_FLOATS * 4;
+      mesh = makeInstVao(this.gl, mc_gear_mesh(id), [[0, 3, 0], [1, 3, 12]], 256 * stride, {
+        stride, attrs: [[2, 3, 0], [3, 1, 12], [4, 1, 16]],
+      });
+      this.gearMeshes.set(id, mesh);
+    }
+    return mesh;
   }
 
   resize() {
@@ -265,7 +293,7 @@ export class VoxelRenderer {
 
   render(state, timeSec, opts = {}) {
     if (this.contextLost) {
-      return { drawCalls: 0, loadedChunks: this.chunks.size, renderedQuads: 0, renderedTris: 0, glassQuads: this.totalGlassQuads, cutoutQuads: this.totalCutoutQuads, solidBlocks: this.totalSolidBlocks, activeParticles: this.activeParticles, renderedMobs: 0, renderedItems: 0, lunarPhase: 1, passCount: 9 };
+      return { drawCalls: 0, loadedChunks: this.chunks.size, renderedQuads: 0, renderedTris: 0, glassQuads: this.totalGlassQuads, cutoutQuads: this.totalCutoutQuads, solidBlocks: this.totalSolidBlocks, activeParticles: this.activeParticles, renderedMobs: 0, renderedItems: 0, renderedGearDrops: 0, heldGearId: 0, gearAction: "idle", lunarPhase: 1, passCount: 9 };
     }
     const gl = this.gl;
     const aspect = this.resize();
@@ -371,6 +399,28 @@ export class VoxelRenderer {
       drawCalls++;
     }
 
+    let renderedGearDrops = 0;
+    for (let id = 1; id <= GEAR_MODEL_COUNT; id++) {
+      const instances = mc_gear_instances(id);
+      if (instances.length === 0) continue;
+      if (renderedGearDrops === 0) {
+        gl.useProgram(this.gearProg);
+        gl.uniform1i(this.gearLoc.held, 0);
+        gl.uniformMatrix4fv(this.gearLoc.viewProj, false, viewProj);
+        gl.uniform3fv(this.gearLoc.camPos, eye);
+        gl.uniform1f(this.gearLoc.daylight, daylight);
+        gl.uniform3f(this.gearLoc.fogColor, fogR, fogG, fogB);
+        gl.uniform2f(this.gearLoc.fogRange, fogStart, fogEnd);
+      }
+      const mesh = this._gearMesh(id), count = instances.length / GEAR_INST_FLOATS;
+      gl.bindVertexArray(mesh.vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, mesh.instVbo);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, instances);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, mesh.vertCount, count);
+      renderedGearDrops += count;
+      drawCalls++;
+    }
+
     // Pass 6: Selection Cage + 4-Stage Crack Decal + MoonBit Break Particles
     if (state.hit) {
       const selMvp = mc_model_mvp_mat4(state.bx, state.by, state.bz);
@@ -435,9 +485,27 @@ export class VoxelRenderer {
       gl.depthMask(true); gl.disable(gl.BLEND);
     }
 
-    // Pass 9: Held-Block Viewmodel
+    // Pass 9: First-person held equipment and blocks
+    const heldGearId = mc_held_gear_id();
     const heldBlockId = opts.heldBlockId || 0;
-    if (heldBlockId > 0) {
+    const progress = opts.swingProgress || 0;
+    const action = progress > 0 ? Math.max(0, GEAR_ACTIONS.indexOf(opts.actionKind || "mine")) : 0;
+    if (heldGearId > 0) {
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.BLEND);
+      gl.useProgram(this.gearProg);
+      gl.uniform1i(this.gearLoc.held, 1);
+      gl.uniform1f(this.gearLoc.daylight, u[31]);
+      gl.uniformMatrix4fv(this.gearLoc.viewProj, false, mc_gear_mvp_mat4(
+        heldGearId, aspect, opts.bobX || 0, opts.bobY || 0, progress, opts.slotPop || 0, timeSec, action,
+      ));
+      for (const id of [heldGearId, GEAR_GLOVE_ID]) {
+        const mesh = this._gearMesh(id);
+        gl.bindVertexArray(mesh.vao);
+        gl.drawArrays(gl.TRIANGLES, 0, mesh.vertCount);
+        drawCalls++;
+      }
+    } else if (heldBlockId > 0) {
       this._ensureViewmodelMesh(heldBlockId);
       if (this.viewmodelBuf?.vertCount > 0) {
         const vmSpec = BLOCK_FACE_TILES[heldBlockId] || BLOCK_FACE_TILES[1];
@@ -458,6 +526,6 @@ export class VoxelRenderer {
     }
 
     gl.depthMask(true); gl.bindVertexArray(null);
-    return { drawCalls, loadedChunks: this.chunks.size, renderedQuads: Math.floor(renderedVerts / 6), renderedTris: Math.floor(renderedVerts / 3), glassQuads: this.totalGlassQuads, cutoutQuads: this.totalCutoutQuads, solidBlocks: this.totalSolidBlocks, activeParticles: this.activeParticles, renderedMobs: mobBoxes, renderedItems: itemCount, lunarPhase, passCount: 9 };
+    return { drawCalls, loadedChunks: this.chunks.size, renderedQuads: Math.floor(renderedVerts / 6), renderedTris: Math.floor(renderedVerts / 3), glassQuads: this.totalGlassQuads, cutoutQuads: this.totalCutoutQuads, solidBlocks: this.totalSolidBlocks, activeParticles: this.activeParticles, renderedMobs: mobBoxes, renderedItems: itemCount + renderedGearDrops, renderedGearDrops, heldGearId, gearAction: GEAR_ACTIONS[action], lunarPhase, passCount: 9 };
   }
 }

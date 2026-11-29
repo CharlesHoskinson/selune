@@ -19,6 +19,9 @@ pub const ITEM_DESPAWN_MS : Int = 300000 // 5 minutes (`SC2-004`)
 pub const ITEM_PICKUP_RADIUS : Double = 1.5 // `SC2-005`
 
 ///|
+pub const MANUAL_DROP_PICKUP_DELAY_MS : Int = 1200
+
+///|
 pub const ITEM_MERGE_RADIUS : Double = 3.0 // `P0-3`
 
 ///|
@@ -190,6 +193,7 @@ pub(all) struct ItemEntity {
   mut vy : Double
   mut vz : Double
   mut age_ms : Int
+  mut pickup_delay_ms : Int
 }
 
 ///|
@@ -297,6 +301,7 @@ pub fn EntityWorld::spawn_mob(
 pub fn EntityWorld::spawn_item(
   self : EntityWorld,
   drop : @survival.ItemDrop,
+  pickup_delay_ms? : Int = 0,
 ) -> Int {
   if drop.count <= 0 || self.item_count >= MAX_ITEMS {
     return -1
@@ -314,6 +319,7 @@ pub fn EntityWorld::spawn_item(
         vy: 2.0,
         vz: (self.rng.next_double() - 0.5) * 1.2,
         age_ms: 0,
+        pickup_delay_ms: pickup_delay_ms.clamp(min=0, max=MANUAL_DROP_PICKUP_DELAY_MS),
       })
       self.item_count = self.item_count + 1
       return i
@@ -333,6 +339,7 @@ pub fn EntityWorld::restore_item(
   y : Double,
   z : Double,
   age_ms : Int,
+  pickup_delay_ms? : Int = 0,
 ) -> Int {
   if count <= 0 || self.item_count >= MAX_ITEMS {
     return -1
@@ -350,6 +357,7 @@ pub fn EntityWorld::restore_item(
         vy: 0.0,
         vz: 0.0,
         age_ms,
+        pickup_delay_ms: pickup_delay_ms.clamp(min=0, max=MANUAL_DROP_PICKUP_DELAY_MS),
       })
       self.item_count = self.item_count + 1
       return i
@@ -405,10 +413,12 @@ pub fn EntityWorld::can_accept_item(
 pub fn EntityWorld::spawn_item_or_merge(
   self : EntityWorld,
   drop : @survival.ItemDrop,
+  pickup_delay_ms? : Int = 0,
 ) -> Int {
   if drop.count <= 0 {
     return 0
   }
+  let delay = pickup_delay_ms.clamp(min=0, max=MANUAL_DROP_PICKUP_DELAY_MS)
   let max_s = drop.item.max_stack()
   let mut rem = drop.count
   if max_s > 1 {
@@ -429,6 +439,7 @@ pub fn EntityWorld::spawn_item_or_merge(
             let add = if rem < space { rem } else { space }
             ent.count = ent.count + add
             ent.age_ms = 0
+            if delay > ent.pickup_delay_ms { ent.pickup_delay_ms = delay }
             rem = rem - add
           }
         }
@@ -445,7 +456,7 @@ pub fn EntityWorld::spawn_item_or_merge(
       x: drop.x,
       y: drop.y,
       z: drop.z,
-    })
+    }, pickup_delay_ms=delay)
     if idx < 0 {
       break
     }
@@ -1290,6 +1301,11 @@ pub fn EntityWorld::step(
       None => ()
       Some(ent) => {
         ent.age_ms = ent.age_ms + dt_ms
+        if ent.pickup_delay_ms > 0 {
+          ent.pickup_delay_ms = (ent.pickup_delay_ms - dt_ms).clamp(
+            min=0, max=MANUAL_DROP_PICKUP_DELAY_MS,
+          )
+        }
         if ent.age_ms >= ITEM_DESPAWN_MS {
           self.items[i] = None
           self.item_count = self.item_count - 1
@@ -1314,8 +1330,8 @@ pub fn EntityWorld::step(
           ent.x = nx
           ent.z = nz
         }
-        // Pickup within 1.5 blocks when player alive
-        if !vitals.dead {
+        // Manual drops get enough time to settle before pickup.
+        if !vitals.dead && ent.pickup_delay_ms == 0 {
           let dx = ent.x - player.x
           let dy = ent.y - (player.y + 0.7)
           let dz = ent.z - player.z

@@ -276,6 +276,12 @@ test "procedural tool and item sprites produce deterministic non-empty 16x16 RGB
     ),
     atlas_checksum(synthesize_item_sprite_rgba("silverfire_sword")),
   )
+  for item in ["raw_moonsteel", "moonsteel_ingot", "stick", "coal"] {
+    assert_eq(
+      atlas_checksum(item_icon_rgba(atlas, 0, 18, false, false, item)),
+      atlas_checksum(synthesize_item_sprite_rgba(item)),
+    )
+  }
 }
 
 ///|

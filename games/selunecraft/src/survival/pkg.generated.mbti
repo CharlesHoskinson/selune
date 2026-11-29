@@ -46,6 +46,10 @@ pub const STARVE_INTERVAL_MS : Int32 = 4000
 
 pub fn all_recipes() -> Array[Recipe]
 
+pub fn attached_torch_drops(@world.World, Int32, Int32, Int32) -> Array[ItemDrop]
+
+pub fn begin_mining(BreakProgress, Inventory, Int32, @physics.RayHit) -> Unit
+
 pub fn block_break_drops(Int32, Bool, Int32, Int32, Int32, @world.Xorshift64) -> Array[ItemDrop]
 
 pub fn calc_break_time(Int32, Slot) -> (Int32, Bool)
@@ -143,6 +147,8 @@ pub(all) struct Furnace {
   mut progress_ms : Int32
   mut state : FurnaceState
   mut alloy_primed : Bool
+  mut active_input : ItemId?
+  mut active_alloy_primed : Bool
 }
 pub fn Furnace::click_slot(Self, Int32, Inventory, Int32, Bool) -> Bool
 pub fn Furnace::drain_as_drops(Self, Double, Double, Double) -> Array[ItemDrop]
@@ -187,6 +193,8 @@ pub fn Inventory::drop_selected(Self, Int32, Bool, Double, Double, Double) -> It
 pub fn Inventory::get_slot(Self, Int32) -> Slot
 pub fn Inventory::new() -> Self
 pub fn Inventory::new_creative() -> Self
+pub fn Inventory::new_survival_starter() -> Self
+pub fn Inventory::restore_overflow_stack(Self, ItemId, Int32, durability? : Int32) -> Int32
 pub fn Inventory::return_craft_and_cursor(Self, Double, Double, Double) -> Array[ItemDrop]
 pub fn Inventory::set_slot(Self, Int32, Slot) -> Unit
 pub fn Inventory::total_count(Self, ItemId) -> Int32

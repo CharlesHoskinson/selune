@@ -146,6 +146,27 @@ pub fn block_break_drops(
 }
 
 ///|
+/// Collect the drops for every torch that will detach when this support breaks.
+pub fn attached_torch_drops(
+  world : @world.World,
+  x : Int,
+  y : Int,
+  z : Int,
+) -> Array[ItemDrop] {
+  world.attached_torches(x, y, z).map(fn(coords) {
+    let (tx, ty, tz) = coords
+    {
+      item: Torch,
+      count: 1,
+      durability: 0,
+      x: tx.to_double() + 0.5,
+      y: ty.to_double() + 0.5,
+      z: tz.to_double() + 0.5,
+    }
+  })
+}
+
+///|
 /// Initializes hold-to-break tracking for `ray` without advancing elapsed time or breaking a block (`P1-6`).
 pub fn begin_mining(
   progress : BreakProgress,
@@ -232,6 +253,11 @@ pub fn step_mining(
     let bx = ray.bx
     let by = ray.by
     let bz = ray.bz
+    let detached_drops = if mode_drops_blocks(mode) {
+      attached_torch_drops(world, bx, by, bz)
+    } else {
+      []
+    }
     if broken == @world.BLOCK_DOOR {
       world.break_door_pair(bx, by, bz)
     } else {
@@ -242,6 +268,9 @@ pub fn step_mining(
       block_break_drops(broken, tier_ok, bx, by, bz, rng)
     } else {
       []
+    }
+    for drop in detached_drops {
+      drops.push(drop)
     }
     progress.reset()
     (broken, drops)

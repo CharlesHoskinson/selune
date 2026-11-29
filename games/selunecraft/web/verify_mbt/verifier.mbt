@@ -3,7 +3,7 @@
 ///
 /// Replaces `web/smoke_test.py` and `verify_launcher.py` with zero Python dependencies.
 /// Uses Node built-ins via clean `extern "js"` FFI to verify:
-/// 1. JS syntax (`node --check`) & Wasm-GC artifact presence
+/// 1. JS syntax (`node --check`) and executable Wasm-GC artifact
 /// 2. 256×256 8×8 procedural atlas + 32 block definitions + 4 crack decals + stride-10/11 normalizer
 /// 3. Studio 23-cue `web/audio/manifest.json` & all 23 MP3 binaries on disk
 /// 4. `play.sh` syntax & `--help` contract
@@ -135,6 +135,7 @@ extern "js" fn js_check_node_esm_and_atlas(game_dir : String) -> String =
   #| (gameDir) => {
   #|   const cp = process.getBuiltinModule("node:child_process");
   #|   const script = `
+  #|     import { readFileSync } from "node:fs";
   #|     import * as mbt from "./web/selunecraft_mbt.mjs";
   #|     import {
   #|       buildAtlasPixels, ATLAS_SIZE, TILES_PER_ROW, TOTAL_TILES, TILE_CELL,
@@ -196,6 +197,16 @@ extern "js" fn js_check_node_esm_and_atlas(game_dir : String) -> String =
   #|       totalQuads += (m.quads || 0);
   #|     }
   #|     if (meshed !== 49) throw new Error("Expected 49 chunks meshed, got " + meshed);
+  #|
+  #|     const { instance } = await WebAssembly.instantiate(readFileSync("web/selunecraft_wasm_gc.wasm"));
+  #|     const wasm = instance.exports;
+  #|     for (const engine of [mbt, wasm]) {
+  #|       engine.mc_new_world_with_journey(0, 42, 0, 0);
+  #|       if (engine.mc_held_gear_id() !== 12) throw new Error("Survival starter sword gear missing");
+  #|       engine.mc_set_slot(3);
+  #|       if (engine.mc_held_gear_id() !== 17) throw new Error("Survival torch gear missing");
+  #|     }
+
   #|
   #|     console.log(JSON.stringify({
   #|       ok: true,
@@ -429,11 +440,21 @@ extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #|         await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", code, key }, sessionId);
   #|       };
   #|
-  #|       const clickSelector = async (sel) => {
-  #|         const pt = await evalJs(\`(() => { const el = document.querySelector(\${JSON.stringify(sel)}); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()\`);
+  #|       const clickSelector = async (sel, { frame = null, shift = false } = {}) => {
+  #|         const pt = await evalJs(\`(() => {
+  #|           const frameSelector = \${JSON.stringify(frame)};
+  #|           const frame = frameSelector && document.querySelector(frameSelector);
+  #|           const doc = frame?.contentDocument ?? document;
+  #|           const el = doc.querySelector(\${JSON.stringify(sel)});
+  #|           if (!el) return null;
+  #|           el.scrollIntoView({ block: "center", behavior: "instant" });
+  #|           const r = el.getBoundingClientRect();
+  #|           const offset = frame?.getBoundingClientRect();
+  #|           return { x: (offset?.left ?? 0) + r.left + r.width / 2, y: (offset?.top ?? 0) + r.top + r.height / 2 };
+  #|         })()\`);
   #|         if (!pt) throw new Error("clickSelector not found: " + sel);
-  #|         await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: pt.x, y: pt.y, button: "left", clickCount: 1 }, sessionId);
-  #|         await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: pt.x, y: pt.y, button: "left", clickCount: 1 }, sessionId);
+  #|         await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: pt.x, y: pt.y, button: "left", clickCount: 1, modifiers: shift ? 8 : 0 }, sessionId);
+  #|         await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: pt.x, y: pt.y, button: "left", clickCount: 1, modifiers: shift ? 8 : 0 }, sessionId);
   #|       };
   #|
   #|       const close = async () => {
@@ -441,6 +462,125 @@ extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #|       };
   #|
   #|       return { sessionId, evalJs, waitFor, goto, pressKey, clickSelector, close, consoleErrors, pageErrors, badResponses, failedRequests };
+  #|     }
+  #|
+  #|     async function checkDefaultLaunch(page) {
+  #|       const inGame = (fn, ...args) =>
+  #|         "(" + fn + ")(document.getElementById('game-iframe').contentWindow"
+  #|           + args.map((arg) => ", " + JSON.stringify(arg)).join("") + ")";
+  #|       const read = (fn, ...args) => page.evalJs(inGame(fn, ...args));
+  #|       const wait = (fn, ...args) => page.waitFor(inGame(fn, ...args));
+  #|       const aimAt = (x, y, z) => read((win, x, y, z) => {
+  #|         const game = win.__SELUNECRAFT__;
+  #|         const state = game.getState();
+  #|         const camera = game.getCamera();
+  #|         const yaw = Math.atan2(x - state.x, z - state.z);
+  #|         const pitch = Math.atan2(y - state.eyeY, Math.hypot(x - state.x, z - state.z));
+  #|         const turn = Math.atan2(Math.sin(yaw - camera.targetYaw), Math.cos(yaw - camera.targetYaw));
+  #|         const tilt = pitch - camera.targetPitch;
+  #|         const steps = Math.ceil(Math.max(Math.abs(turn), Math.abs(tilt)) / 0.1) || 1;
+  #|         // CDP sends unreliable movementX/Y under pointer lock. Only camera aim uses explicit deltas.
+  #|         win.dispatchEvent(new win.MouseEvent("mousemove"));
+  #|         for (let i = 0; i < steps; i++) {
+  #|           win.dispatchEvent(new win.MouseEvent("mousemove", {
+  #|             movementX: Math.round(-turn / steps / 0.002),
+  #|             movementY: Math.round(-tilt / steps / 0.002),
+  #|           }));
+  #|         }
+  #|       }, x, y, z);
+  #|
+  #|       await page.clickSelector("#btn-launch-embed");
+  #|       const launch = await wait(win => {
+  #|         const game = win.__SELUNECRAFT__;
+  #|         const state = game?.getState();
+  #|         if (!game?.ready || win.document.querySelector("#hud-chunks")?.textContent.trim() !== "49 / 49") return;
+  #|         return {
+  #|           survival: state.mode === "survival",
+  #|           autostart: win.document.querySelector("#title-overlay").classList.contains("hidden"),
+  #|           inactiveSave: !game.getWorldEnteredOrLoaded(),
+  #|           journey: state.progression,
+  #|           title: win.document.querySelector("#journey-title")?.textContent.trim(),
+  #|           journeyVisible: !win.document.querySelector("#journey")?.classList.contains("hidden"),
+  #|         };
+  #|       });
+  #|       if (!launch.survival || !launch.autostart || !launch.inactiveSave)
+  #|         throw new Error("Default embedded Survival did not passively enter the world: " + JSON.stringify(launch));
+  #|       if (!launch.journeyVisible || launch.journey?.stage !== "supplies" || launch.title !== "Prospector's Camp")
+  #|         throw new Error("New Survival world has no journey HUD: " + JSON.stringify(launch));
+  #|
+  #|       const audioPromptHit = await read(win => {
+  #|         const prompt = win.document.querySelector("#audio-unlock-banner");
+  #|         const rect = prompt.getBoundingClientRect();
+  #|         const hit = win.document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+  #|         return prompt.contains(hit);
+  #|       });
+  #|       if (!audioPromptHit) throw new Error("The embedded audio prompt cannot be clicked");
+  #|       await page.clickSelector("#audio-unlock-banner", { frame: "#game-iframe" });
+  #|       const audio = await wait(win => {
+  #|         const audio = win.__selunecraftAudioDebug?.();
+  #|         if (audio?.contextState === "running" && audio.loadedCues === 23
+  #|           && audio.failedDecodeIds.length === 0 && audio.meters?.signalPresent
+  #|           && audio.meters.musicRms > 0.001) return audio.meters;
+  #|       });
+  #|       await wait(win => win.document.pointerLockElement?.id === "gl-canvas");
+  #|       const held = (win, gearId, action) => {
+  #|         const render = win.__SELUNECRAFT__.getRenderStats();
+  #|         return render?.heldGearId === gearId && render?.gearAction === action;
+  #|       };
+  #|       await wait(held, 12, "idle");
+  #|       await page.clickSelector("#game-iframe");
+  #|       await wait(held, 12, "attack");
+  #|       await wait(held, 12, "idle");
+  #|       await page.pressKey("Digit3", "3");
+  #|       await wait(held, 2, "idle");
+  #|       await page.pressKey("KeyQ", "q");
+  #|       const droppedGear = await wait(win => win.__SELUNECRAFT__.getRenderStats()?.renderedGearDrops);
+  #|
+  #|       await page.pressKey("Digit4", "4");
+  #|       await wait(held, 17, "idle");
+  #|       await aimAt(56.5, 18.5, 59.5);
+  #|       const target = await wait(win => {
+  #|         const s = win.__SELUNECRAFT__.getState();
+  #|         if (s.bx === 56 && s.by === 18 && s.bz === 59 && s.pz === 58) return s;
+  #|       });
+  #|       await page.pressKey("KeyP", "p");
+  #|       await wait(held, 17, "use");
+  #|       const torch = await wait((win, previousPlaced, previousStock) => {
+  #|         const game = win.__SELUNECRAFT__;
+  #|         const state = game.getState();
+  #|         if (state.placed !== previousPlaced + 1 || state.selectedCount !== previousStock - 1) return;
+  #|         const save = JSON.parse(game.buildSavePayload());
+  #|         const voxel = (18 * 112 + 58) * 112 + 56;
+  #|         return save.voxel_delta.find(([index, block]) => index === voxel && block === 21);
+  #|       }, target.placed, target.selectedCount);
+  #|       if (torch[2] !== 11) throw new Error("Torch did not attach to the north wall: " + JSON.stringify(torch));
+  #|
+  #|       await aimAt(launch.journey.x, launch.journey.y, launch.journey.z);
+  #|       await wait((win, at) => {
+  #|         const s = win.__SELUNECRAFT__.getState();
+  #|         return s.bx === Math.floor(at.x) && s.by === Math.floor(at.y) && s.bz === Math.floor(at.z);
+  #|       }, launch.journey);
+  #|       await page.pressKey("KeyP", "p");
+  #|       await wait(win => !win.document.pointerLockElement
+  #|         && !win.document.querySelector("#screen-chest").classList.contains("hidden"));
+  #|       const chestItems = await read(win =>
+  #|         [...win.document.querySelectorAll("#chest-storage-grid button[title]")].map(el => el.title));
+  #|       for (const item of ["Raw Moonsteel", "Coal", "Stick"]) {
+  #|         const selector = '#chest-storage-grid button[title^="' + item + '"]';
+  #|         await page.clickSelector(selector, { frame: "#game-iframe", shift: true });
+  #|         await wait((win, selector) => !win.document.querySelector(selector), selector);
+  #|       }
+  #|       await page.clickSelector("#screen-chest [data-close-screen]", { frame: "#game-iframe" });
+  #|       await wait(win => win.document.querySelector("#screen-chest").classList.contains("hidden"));
+  #|       const smelt = await wait(win => {
+  #|         const journey = win.__SELUNECRAFT__.getState().progression;
+  #|         const hint = win.document.querySelector("#journey-hint")?.textContent.trim();
+  #|         if (journey.stage === "smelt" && hint === journey.hint) return journey;
+  #|       });
+  #|
+  #|       await read(win => win.document.exitPointerLock());
+  #|       await page.evalJs("document.getElementById('btn-stage-exit').click()");
+  #|       return { launch, audio, droppedGear, torch, chestItems, smelt };
   #|     }
   #|
   #|     async function run() {
@@ -489,6 +629,7 @@ extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #|         // --- Check A: SelûneCraft v2 HTML Launcher (index.html) ---
   #|         const pLaunch = await openPage(cdp, 1280, 800);
   #|         await pLaunch.goto(baseUrl + "/index.html");
+  #|         const defaultLaunch = await checkDefaultLaunch(pLaunch);
   #|         const launcherMetrics = await pLaunch.evalJs(\`(() => {
   #|           const imgs = Array.from(document.querySelectorAll("img"));
   #|           const brokenImgs = imgs.filter((i) => !i.complete || i.naturalWidth === 0).map((i) => i.getAttribute("src"));
@@ -514,7 +655,7 @@ extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #|
   #|           const computedUrl = document.getElementById("launch-url-preview").textContent.trim();
   #|           const tabHref = document.getElementById("btn-launch-tab").getAttribute("href");
-  #|           return { imgCount: imgs.length, brokenImgs, deskOverflow, badges, hasAudioShowcase, themeCycle: [theme0, theme1, theme2], themeLs, computedUrl, tabHref };
+  #|           return { imgCount: imgs.length, brokenImgs, deskOverflow, badges, hasAudioShowcase, themeCycle: [theme0, theme1, theme2], themeLs, computedUrl, tabHref, gameUrl: document.body.dataset.gameUrl };
   #|         })()\`);
   #|
   #|         // Mobile 375x812 overflow check
@@ -576,7 +717,12 @@ extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #|             window.dispatchEvent(new MouseEvent("mousemove", { clientX: 680, clientY: 335, bubbles: true }));
   #|           }
   #|         })()\`);
-  #|         await sleep(220);
+  #|         // Sample the simulation after it consumes input. Software WebGL may delay the next frame.
+  #|         await pGame.waitFor("(() => {" +
+  #|           "const game = window.__SELUNECRAFT__, st = game.getState(), cam = game.getCamera();" +
+  #|           "return Math.hypot(st.x - " + lookMoveBefore.st.x + ", st.z - " + lookMoveBefore.st.z + ") > 0.05" +
+  #|           " && Math.abs(cam.yaw - " + lookMoveBefore.cam.yaw + ") > 0.05" +
+  #|           " && Math.abs(cam.yaw - cam.targetYaw) < 1e-6; })()", 4000);
   #|         const lookMoveDuring = await pGame.evalJs("({ st: window.__SELUNECRAFT__.getState(), cam: window.__SELUNECRAFT__.getCamera() })");
   #|         // Fire 1 initial KeyT + 3 auto-repeat KeyT events: must flip sky ONCE (to ASTRAL MIDNIGHT)
   #|         await pGame.evalJs(\`(() => {
@@ -667,6 +813,20 @@ extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #|           autostart: document.getElementById("title-overlay").classList.contains("hidden"),
   #|           passiveAutosaveArmed: window.__SELUNECRAFT__.getWorldEnteredOrLoaded(),
   #|         }))()\`);
+  #|         await pQuery.clickSelector("#gl-canvas");
+  #|         queryCheck.canvasAudioUnlocked = await pQuery.waitFor(
+  #|           "(() => { const audio = window.__selunecraftAudioDebug?.(); return audio?.contextState === 'running' && audio.meters?.signalPresent && audio.meters.musicRms > 0.001; })()",
+  #|           15000,
+  #|         );
+  #|         queryCheck.preservedSave = await pQuery.evalJs(\`(() => {
+  #|           const key = "selunecraft-save-v2";
+  #|           const before = localStorage.getItem(key);
+  #|           if (!before || JSON.parse(before).seed === "77" || !window.__SELUNECRAFT__.getWorldEnteredOrLoaded()) return false;
+  #|           window.dispatchEvent(new PageTransitionEvent("pagehide"));
+  #|           window.__SELUNECRAFT__.showPauseOverlay();
+  #|           return localStorage.getItem(key) === before &&
+  #|             !document.getElementById("btn-resume-save").classList.contains("hidden");
+  #|         })()\`);
   #|         await pQuery.close();
   #|
   #|         const allErrors = [
@@ -688,6 +848,7 @@ extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #|           httpStaticAssets: staticAssets.length,
   #|           httpMp3Cues: mp3HttpOk,
   #|           launcher: { ...launcherMetrics, mobOverflow, stageClosed },
+  #|           defaultLaunch,
   #|           audioDebug,
   #|           game: {
   #|             prePlay,
@@ -1046,8 +1207,9 @@ pub fn verify_http_and_chromium(dir : String) -> CheckResult {
               if get_num(lm, "badges").to_int() < 4 || !get_bool(lm, "hasAudioShowcase") {
                 return { ok: false, summary: "[FAIL] Launcher missing v2 badges or Audio showcase", detail: raw }
               }
-              let expected_url = "web/index.html?seed=1337&mode=creative&difficulty=astral&tod=twilight&bench=1&autostart=1"
-              if get_str(lm, "computedUrl") != expected_url || get_str(lm, "tabHref") != expected_url {
+              let game_url = get_str(lm, "gameUrl")
+              let expected_url = game_url + "&seed=1337&mode=creative&difficulty=astral&tod=twilight&bench=1&autostart=1"
+              if !game_url.has_prefix("web/index.html?v=") || get_str(lm, "computedUrl") != expected_url || get_str(lm, "tabHref") != expected_url {
                 return {
                   ok: false,
                   summary: "[FAIL] Launcher URL mismatch: " + get_str(lm, "computedUrl"),
@@ -1188,6 +1350,8 @@ pub fn verify_http_and_chromium(dir : String) -> CheckResult {
                 !get_str(qc, "mode").contains("CREATIVE") ||
                 !get_bool(qc, "drawer") ||
                 !get_bool(qc, "autostart") ||
+                !get_bool(qc, "canvasAudioUnlocked") ||
+                !get_bool(qc, "preservedSave") ||
                 get_bool(qc, "passiveAutosaveArmed") {
                 return { ok: false, summary: "[FAIL] URL query-param or passive-autostart save-protection contract failed", detail: raw }
               }

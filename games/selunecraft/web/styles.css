@@ -1237,22 +1237,21 @@ body {
 
 .audio-unlock-banner {
   position: fixed;
-  top: 14px;
+  top: calc(50% + 56px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 38;
   appearance: none;
-  padding: 7px 16px;
-  border-radius: 999px;
-  border: 1px solid rgba(56, 232, 198, 0.72);
-  background: rgba(13, 21, 40, 0.94);
+  min-height: 44px;
+  padding: 9px 20px;
+  border-radius: 10px;
+  border: 1px solid var(--selune-moonglow);
+  background: #112037;
   color: var(--selune-moonglow);
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.03em;
+  font: 600 0.9rem var(--font-sans);
+  white-space: nowrap;
   cursor: pointer;
-  box-shadow: 0 8px 26px rgba(2, 5, 12, 0.7), 0 0 18px rgba(56, 232, 198, 0.25);
+  box-shadow: 0 5px 20px rgba(2, 5, 12, 0.52);
 }
 
 .audio-unlock-banner:hover {
@@ -1423,4 +1422,60 @@ body {
   .hotbar-slot img, .inv-slot img { width: 22px; height: 22px; }
   .survival-vitals { width: 344px; }
   .vital-icon { width: 11px; height: 11px; flex: 0 0 11px; }
+}
+
+/* Survival objective and destination */
+.journey {
+  position: absolute;
+  z-index: 20;
+  bottom: clamp(180px, 25vh, 238px);
+  left: 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: min(305px, calc(100vw - 24px));
+  padding: 9px 11px;
+  border: 1px solid var(--selune-border-subtle);
+  border-radius: 10px;
+  background: rgba(10, 16, 30, 0.9);
+  color: var(--selune-silver);
+  pointer-events: none;
+}
+
+.journey-copy strong {
+  font-size: 0.88rem;
+  color: var(--selune-moonglow);
+}
+
+.journey-copy p {
+  margin: 3px 0 0;
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.journey-destination {
+  display: none;
+  flex: none;
+  min-width: 40px;
+  justify-items: center;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+
+.journey.has-destination .journey-destination {
+  display: grid;
+}
+
+.journey-arrow {
+  width: 20px;
+  height: 20px;
+  color: var(--selune-moonglow);
+  transform: rotate(var(--destination-bearing, 0rad));
+}
+
+.journey-instruction {
+  margin: 8px 0;
+  max-width: 65ch;
+  font-size: 0.875rem;
+  color: var(--selune-moonglow);
 }

@@ -66,9 +66,6 @@ export function renderItemIconDataUrl(atlasPixels, slot) {
     const tile = typeof slot.tile === "number" && slot.tile >= 0 ? slot.tile : face ? face.side : 1;
     return renderTileIconDataUrl(atlasPixels, tile);
   }
-  if (typeof slot.tile === "number" && slot.tile >= 0 && slot.tile < 44 && !slot.isTool && !slot.isFood) {
-    return renderTileIconDataUrl(atlasPixels, slot.tile);
-  }
   if (typeof document === "undefined") return "";
   const key = String(slot.id || slot.name || "item");
   if (itemUrlCache.has(key)) return itemUrlCache.get(key);

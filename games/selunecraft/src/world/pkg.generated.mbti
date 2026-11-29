@@ -162,6 +162,8 @@ pub fn ridged_fbm_2d(UInt64, Double, Double, Int32, persistence? : Double, lacun
 
 pub fn terrain_height(UInt64, Int32, Int32, Double, Double) -> Int32
 
+pub fn torch_support_offset(Int32) -> (Int32, Int32, Int32)?
+
 pub fn unpack_voxel_index(Int32) -> (Int32, Int32, Int32)
 
 pub fn value_noise_2d(UInt64, Double, Double) -> Double
@@ -207,6 +209,7 @@ pub(all) struct World {
   update_queued : Map[Int32, Bool]
 }
 pub fn World::apply_saved_voxel(Self, Int32, Int32, Int32) -> Bool
+pub fn World::attached_torches(Self, Int32, Int32, Int32) -> Array[(Int32, Int32, Int32)]
 pub fn World::break_door_pair(Self, Int32, Int32, Int32) -> Unit
 pub fn World::chunk_index(Int32, Int32) -> Int32
 pub fn World::defer_falling_block(Self, FallingBlockSpawn) -> Unit
@@ -221,6 +224,7 @@ pub fn World::is_solid_at(Self, Int32, Int32, Int32) -> Bool
 pub fn World::mark_all_dirty(Self) -> Unit
 pub fn World::pending_update_count(Self) -> Int32
 pub fn World::place_door(Self, Int32, Int32, Int32, Int32) -> Bool
+pub fn World::place_torch(Self, Int32, Int32, Int32, Int32, Int32, Int32) -> Bool
 pub fn World::pop_dirty_chunk(Self) -> Int32
 pub fn World::recompute_all_block_light(Self) -> Unit
 pub fn World::recompute_all_light(Self) -> Unit

@@ -515,6 +515,23 @@ fn emit_cross_quad(
 }
 
 ///|
+/// Lean a wall torch out from its support, starting its shaft at the wall.
+fn lean_wall_torch(
+  buf : Array[Double],
+  start : Int,
+  dx : Int,
+  dz : Int,
+) -> Unit {
+  for i = start; i < buf.length(); i = i + VERTEX_FLOATS {
+    let v = buf[i + 4]
+    let shift = 0.15 + v * 0.33
+    buf[i] = buf[i] + dx.to_double() * shift
+    buf[i + 1] = buf[i + 1] + v * 0.25
+    buf[i + 2] = buf[i + 2] + dz.to_double() * shift
+  }
+}
+
+///|
 /// Emits a 6-faced thin-box (thickness `0.1875`) for a Moonwood Door half,
 /// swinging 90 degrees around its hinge edge when open (`meta & 1 != 0`).
 fn emit_thin_box(
@@ -624,7 +641,14 @@ pub fn mesh_chunk(world : @world.World, chunk_idx : Int) -> ChunkMesh {
             world.get_block_light(wx, ly, wz).to_double()
           }
           let sl = world.get_sky_light(wx, ly, wz).to_double()
+          let start = cutout.length()
           let emitted = emit_cross_quad(cutout, fx, fy, fz, tile, em, bl, sl)
+          if id == @world.BLOCK_TORCH {
+            match @world.torch_support_offset(meta) {
+              Some((dx, 0, dz)) => lean_wall_torch(cutout, start, dx, dz)
+              _ => ()
+            }
+          }
           cutout_quads = cutout_quads + emitted
           quads = quads + emitted
           continue

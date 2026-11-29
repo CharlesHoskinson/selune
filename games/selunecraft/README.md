@@ -15,6 +15,12 @@ Custom host/port:
 PORT=9000 ./play.sh
 ```
 
+## First survival journey
+
+Follow the compass from the Moonstone Shrine to the prospector's camp. Open the supply chest, smelt the salvaged Moonsteel, craft a pickaxe, and use it on the exposed seam. New Survival worlds include the camp. Existing saves keep their terrain and inventory. Play a new seed without replacing the browser save. Use **Save World** to replace it or export the new world to a separate file.
+
+In the launcher preview and in a new game tab, select **Enable game audio** if your browser is waiting for a click inside the game. **Retry soundtrack** appears when music needs another request. Press `U` to retry while the mouse is locked.
+
 ## Architecture
 
 | Layer | Location | Responsibility |
@@ -33,14 +39,15 @@ PORT=9000 ./play.sh
 | `Mouse` (Pointer Lock or Click-Drag) | Look around |
 | `Space` | Jump / Swim up / Fly up |
 | `Shift` | Fly down |
-| `Left Click` | Break targeted voxel |
-| `Right Click` or `E` | Place selected hotbar voxel |
+| `Left Click` | Attack with the held weapon. Hold to mine the targeted block. |
+| `Right Click` or `P` | Use the targeted fixture, eat the selected food, or place the selected block or torch. |
+| `E` | Open inventory and hand crafting. |
 | `1`–`9` or Mouse Wheel | Select hotbar block (`Grass`, `Dirt`, `Stone`, `Moon Marble`, `Timber`, `Leaves`, `Starlight Glass`, `Silverfire Lantern`, `Tears Crystal`) |
 | `F` | Toggle Creative Flight |
 | `T` | Toggle Day ↔ Astral Midnight |
 | `B` | Toggle Collapsible Real-Time Benchmark & Telemetry Drawer (live FPS/frame-time sparkline, MoonBit `mc_step`/mesher timings, culling ratio, interactive 2,000-iter MoonBit micro-benchmark) |
 | `R` | Generate new random world seed |
-| `M` | Mute / unmute procedural Web Audio synthesizer |
+| `M` | Mute or unmute game audio. |
 | `Esc` | Release cursor / pause overlay |
 
 ## Rebuild the MoonBit targets
