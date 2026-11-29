@@ -254,7 +254,7 @@
       "target_lufs": -15
     },
     "step_grass": {
-      "bytes": 6260,
+      "bytes": 7148,
       "category": "footstep",
       "duration_s": 0.382,
       "filename": "step_grass.mp3",
@@ -262,13 +262,13 @@
       "kind": "sfx",
       "loop": false,
       "mastered": true,
-      "sha256": "a6a24474d7b6ceeaf3223110e991a8280fd529492472afe1fdd19f919c4da6f1",
+      "sha256": "50a338363d1e28a58c3969f2d4c3db8366ceab78d7ea15dfad5ebb250f068c73",
       "spatial": false,
       "status": "generated",
       "target_lufs": -20
     },
     "step_sand": {
-      "bytes": 7723,
+      "bytes": 8820,
       "category": "footstep",
       "duration_s": 0.48,
       "filename": "step_sand.mp3",
@@ -276,13 +276,13 @@
       "kind": "sfx",
       "loop": false,
       "mastered": true,
-      "sha256": "182d9950f5afe2eeef8cf7546f19821f1f625eddf46026b3aace688568906958",
+      "sha256": "a1808105c2158e29b36d1e5ffa24b714bcc5b6ab05823bf6995df70e3daa5c60",
       "spatial": false,
       "status": "generated",
       "target_lufs": -20
     },
     "step_stone": {
-      "bytes": 6626,
+      "bytes": 7566,
       "category": "footstep",
       "duration_s": 0.411,
       "filename": "step_stone.mp3",
@@ -290,7 +290,7 @@
       "kind": "sfx",
       "loop": false,
       "mastered": true,
-      "sha256": "4f2a62596695aff110157d01b2b090d73796b8d9daed4bcfbd0740d2faea32b0",
+      "sha256": "33429352820e8b16ac36897814856a2260d7b810685d47b8d6c040780cf2bf6a",
       "spatial": false,
       "status": "generated",
       "target_lufs": -20
@@ -324,7 +324,7 @@
       "target_lufs": -18
     }
   },
-  "provider": "SelûneCraft Original Audio",
+  "provider": "Sel\u00fbneCraft Original Audio",
   "schema": "selunecraft-audio-manifest/2",
   "total_bytes": 1676590
 }

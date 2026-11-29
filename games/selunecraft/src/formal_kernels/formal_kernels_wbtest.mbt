@@ -97,21 +97,21 @@ test "audio volume clamping and underwater cutoff" {
 
 ///|
 test "audio footstep stride accumulator and OST wrap-around" {
-  let (a1, f1) = step_footstep_stride(0, 200, true, true, false, false)
-  assert_eq((a1, f1), (200, false))
+  let (a1, f1) = step_footstep_stride(0, 800, true, true, false, false)
+  assert_eq((a1, f1), (800, false))
   let (a1_neg, f1_neg) = step_footstep_stride(a1, -150, true, true, false, false)
-  assert_eq((a1_neg, f1_neg), (200, false))
-  let (a2, f2) = step_footstep_stride(a1_neg, 300, true, true, false, false)
+  assert_eq((a1_neg, f1_neg), (800, false))
+  let (a2, f2) = step_footstep_stride(a1_neg, 900, true, true, false, false)
   assert_eq((a2, f2), (50, true))
-  let (a3, f3) = step_footstep_stride(a2, 900, true, true, false, false)
-  assert_eq((a3, f3), (225, true)) // excess 500 capped to 225
+  let (a3, f3) = step_footstep_stride(a2, 3000, true, true, false, false)
+  assert_eq((a3, f3), (825, true)) // excess 1400 capped to 825
   let (a4, f4) = step_footstep_stride(a3, 400, true, false, false, false)
   assert_eq((a4, f4), (0, false)) // airborne resets to 0
-  let (a_fly, f_fly) = step_footstep_stride(300, 300, true, true, false, true)
+  let (a_fly, f_fly) = step_footstep_stride(300, 1500, true, true, false, true)
   assert_eq((a_fly, f_fly), (0, false)) // flying resets to 0
-  let (a_off, f_off) = step_footstep_stride(300, 300, false, true, false, false)
+  let (a_off, f_off) = step_footstep_stride(300, 1500, false, true, false, false)
   assert_eq((a_off, f_off), (0, false)) // inactive resets to 0
-  let (a5, f5) = step_footstep_stride(300, 200, true, false, true, false)
+  let (a5, f5) = step_footstep_stride(1200, 500, true, false, true, false)
   assert_eq((a5, f5), (50, true)) // swimming still fires
 
   // OST 10-track cyclic wrap-around

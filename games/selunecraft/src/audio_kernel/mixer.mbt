@@ -45,10 +45,10 @@ pub const COMPRESSOR_RELEASE_SEC : Double = 0.15
 pub const MUSIC_CROSSFADE_SEC : Double = 4.0
 
 ///|
-pub const FOOTSTEP_STRIDE_BLOCKS : Double = 0.45
+pub const FOOTSTEP_STRIDE_BLOCKS : Double = 1.65
 
 ///|
-pub const FOOTSTEP_GAIN : Double = 0.62
+pub const FOOTSTEP_GAIN : Double = 0.32
 
 ///|
 pub const FOOTSTEP_PITCH_MIN : Double = 0.92
@@ -1568,7 +1568,7 @@ pub fn AudioMixerKernel::plan_frame_event(
 
 ///|
 /// Accumulates horizontal travel distance and emits a material footstep cue every
-/// `0.45` blocks with `[0.92, 1.08]` pitch jitter and `0.62` gain scale.
+/// `1.65` blocks with `[0.92, 1.08]` pitch jitter and `0.32` gain scale.
 pub fn AudioMixerKernel::update_footsteps(
   self : AudioMixerKernel,
   horiz_dist : Double,

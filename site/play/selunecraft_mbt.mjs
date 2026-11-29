@@ -2198,7 +2198,7 @@ var _M0MP49hoskinson11selunecraft3src13audio__kernel16OstPlaylistState6updateN6c
 var _M0MP49hoskinson11selunecraft3src13audio__kernel16AudioMixerKernel10plan__slotN6constrS4429 = new _M0DTPC16option6OptionGdE4Some(1.45);
 var _M0MP49hoskinson11selunecraft3src13audio__kernel16AudioMixerKernel15plan__ui__clickN6constrS4431 = new _M0DTPC16option6OptionGdE4Some(1.45);
 var _M0MP49hoskinson11selunecraft3src13audio__kernel16AudioMixerKernel26plan__frame__event_2einnerN6recordS4341 = new _M0TPC16string10StringView("step_", 0, 5);
-var _M0MP49hoskinson11selunecraft3src13audio__kernel16AudioMixerKernel25update__footsteps_2einnerN6constrS4357 = new _M0DTPC16option6OptionGdE4Some(0.62);
+var _M0MP49hoskinson11selunecraft3src13audio__kernel16AudioMixerKernel25update__footsteps_2einnerN6constrS4357 = new _M0DTPC16option6OptionGdE4Some(0.32);
 var _M0FP49hoskinson11selunecraft3src12host__kernel17parse__tod__paramN6constrS7607 = new _M0DTPC16option6OptionGdE4Some(0.5);
 var _M0FP49hoskinson11selunecraft3src12host__kernel17parse__tod__paramN6constrS7608 = new _M0DTPC16option6OptionGdE4Some(0.25);
 var _M0FP49hoskinson11selunecraft3src12host__kernel17parse__tod__paramN6constrS7609 = new _M0DTPC16option6OptionGdE4Some(0.75);
@@ -14788,11 +14788,11 @@ function _M0MP49hoskinson11selunecraft3src13audio__kernel16AudioMixerKernel25upd
   }
   const d = horiz_dist !== horiz_dist || (horiz_dist > _M0FPB18double__max__value || horiz_dist < _M0FPB18double__min__value || horiz_dist < 0) ? 0 : horiz_dist;
   self.walk_accum = self.walk_accum + d;
-  if (self.walk_accum < 0.45) {
+  if (self.walk_accum < 1.65) {
     return undefined;
   }
-  const rem = self.walk_accum - 0.45;
-  self.walk_accum = rem < 0.225 ? rem : 0.225;
+  const rem = self.walk_accum - 1.65;
+  self.walk_accum = rem < 0.825 ? rem : 0.825;
   const cue_id = _M0FP49hoskinson11selunecraft3src13audio__kernel25footstep__cue__for__block(ground_block_id, in_water);
   let u;
   if (unit_jitter.$tag === 1) {
@@ -14831,7 +14831,7 @@ function _M0MP49hoskinson11selunecraft3src13audio__kernel16AudioMixerKernel18pla
     return undefined;
   }
   self.last_step_at_ms = now_ms;
-  return _M0MP49hoskinson11selunecraft3src13audio__kernel16AudioMixerKernel25update__footsteps_2einner(self, 0.45, in_water, true, false, ground_block_id, true, unit_jitter);
+  return _M0MP49hoskinson11selunecraft3src13audio__kernel16AudioMixerKernel25update__footsteps_2einner(self, 1.65, in_water, true, false, ground_block_id, true, unit_jitter);
 }
 function _M0MP49hoskinson11selunecraft3src13audio__kernel16AudioMixerKernel10play__step(self, now_ms, in_water$46$opt, sprinting$46$opt, ground_block_id$46$opt, unit_jitter$46$opt) {
   const in_water = in_water$46$opt === -1 ? false : in_water$46$opt;
@@ -35269,7 +35269,7 @@ function _M0FP49hoskinson11selunecraft3src3web15mc__audio__init() {
   _M0FP49hoskinson11selunecraft3src3web17write__json__num3(buf, 4);
   const _p$6 = ",\"footstepStrideBlocks\":";
   buf.val = `${buf.val}${_p$6}`;
-  _M0FP49hoskinson11selunecraft3src3web17write__json__num3(buf, 0.45);
+  _M0FP49hoskinson11selunecraft3src3web17write__json__num3(buf, 1.65);
   const _p$7 = ",\"compressor\":{\"threshold\":";
   buf.val = `${buf.val}${_p$7}`;
   _M0FP49hoskinson11selunecraft3src3web17write__json__num3(buf, -6);

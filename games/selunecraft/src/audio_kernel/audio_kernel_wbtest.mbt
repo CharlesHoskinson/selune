@@ -189,30 +189,30 @@ test "footstep stride accumulation, accumulator cap, airborne reset, pitch jitte
   assert_true(approx_eq(footstep_pitch_rate(-5.0), 0.92))
   assert_true(approx_eq(footstep_pitch_rate(9.0), 1.08))
 
-  // Stride accumulation at 0.45 blocks
+  // Stride accumulation at 1.65 blocks
   let k = AudioMixerKernel::new()
-  assert_eq(k.update_footsteps(0.20, ground_block_id=3), None)
-  assert_true(approx_eq(k.walk_accum, 0.20))
-  assert_eq(k.update_footsteps(0.24, ground_block_id=3), None)
-  assert_true(approx_eq(k.walk_accum, 0.44))
+  assert_eq(k.update_footsteps(0.80, ground_block_id=3), None)
+  assert_true(approx_eq(k.walk_accum, 0.80))
+  assert_eq(k.update_footsteps(0.84, ground_block_id=3), None)
+  assert_true(approx_eq(k.walk_accum, 1.64))
 
-  // Crossing 0.45 emits step_stone with gain = trim(-20 LUFS) * 0.62 and remainder 0.09
+  // Crossing 1.65 emits step_stone with gain = trim(-20 LUFS) * 0.32 and remainder 0.09
   let cmd = k
     .update_footsteps(0.10, ground_block_id=3, unit_jitter=Some(0.25))
     .unwrap()
   assert_eq(cmd.cue_id, "step_stone")
   assert_eq(cmd.bus, Sfx)
   assert_true(approx_eq(cmd.playback_rate, 0.96))
-  assert_true(approx_eq(cmd.gain, k.cue_trim_gain("step_stone") * 0.62))
+  assert_true(approx_eq(cmd.gain, k.cue_trim_gain("step_stone") * 0.32))
   assert_true(approx_eq(k.walk_accum, 0.09))
 
-  // Huge teleport step caps remainder at FOOTSTEP_STRIDE_BLOCKS * 0.5 = 0.225
+  // Huge teleport step caps remainder at FOOTSTEP_STRIDE_BLOCKS * 0.5 = 0.825
   let big = k
     .update_footsteps(5.0, ground_block_id=27, unit_jitter=Some(1.0))
     .unwrap()
   assert_eq(big.cue_id, "step_sand")
   assert_true(approx_eq(big.playback_rate, 1.08))
-  assert_true(approx_eq(k.walk_accum, 0.225))
+  assert_true(approx_eq(k.walk_accum, 0.825))
 
   // Flying or airborne resets walk_accum to 0
   assert_eq(k.update_footsteps(0.4, on_ground=false, in_water=false), None)
@@ -222,7 +222,7 @@ test "footstep stride accumulation, accumulator cap, airborne reset, pitch jitte
   assert_eq(k.walk_accum, 0.0)
 
   // Swimming while not on ground still steps with step_water
-  let swim = k.update_footsteps(0.5, in_water=true, on_ground=false).unwrap()
+  let swim = k.update_footsteps(1.70, in_water=true, on_ground=false).unwrap()
   assert_eq(swim.cue_id, "step_water")
   assert_true(swim.playback_rate >= 0.92 && swim.playback_rate <= 1.08)
 

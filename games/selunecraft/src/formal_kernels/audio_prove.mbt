@@ -4,7 +4,7 @@
 /// Pure integer/boolean arithmetic (zero imports) verified live via `moon prove`
 /// (Why3 + Z3 SMT). Proves volume percentage clamping `[0..100]`, underwater
 /// lowpass cutoff strict binary domain `{800, 22000}`, footstep stride
-/// accumulator non-negativity & firing predicate (`450` milli-blocks = `0.45`
+/// accumulator non-negativity & firing predicate (`1650` milli-blocks = `1.65`
 /// blocks), and 10-track OST wrap-around `[0..9]`.
 
 ///|
@@ -63,14 +63,14 @@ pub fn underwater_cutoff_hz(eye_in_water : Bool) -> Int where {
 }
 
 ///|
-/// Advances footstep stride accumulator (in milli-blocks; `450` = `0.45` blocks,
-/// carry cap `225` = `0.225` blocks) and returns `(next_accum_mm, fired)`.
+/// Advances footstep stride accumulator (in milli-blocks; `1650` = `1.65` blocks,
+/// carry cap `825` = `0.825` blocks) and returns `(next_accum_mm, fired)`.
 ///
 /// Proves:
-/// - `0 <= next_accum_mm < 450` (inductive non-negativity and upper bound),
+/// - `0 <= next_accum_mm < 1650` (inductive non-negativity and upper bound),
 /// - inactive / flying / airborne states reset accumulator to `0` and never fire,
-/// - active grounded or swimming motion fires iff `walk_accum_mm + max(0, horiz_dist_mm) >= 450`,
-/// - post-fire remainder is capped at `<= 225`.
+/// - active grounded or swimming motion fires iff `walk_accum_mm + max(0, horiz_dist_mm) >= 1650`,
+/// - post-fire remainder is capped at `<= 825`.
 pub fn step_footstep_stride(
   walk_accum_mm : Int,
   horiz_dist_mm : Int,
@@ -80,21 +80,21 @@ pub fn step_footstep_stride(
   flying : Bool,
 ) -> (Int, Bool) where {
   proof_require: 0 <= walk_accum_mm &&
-    walk_accum_mm < 450 &&
+    walk_accum_mm < 1650 &&
     -100000 <= horiz_dist_mm &&
     horiz_dist_mm <= 100000,
   proof_ensure: res => match res {
     (next_accum, fired) =>
       0 <= next_accum &&
-      next_accum < 450 &&
+      next_accum < 1650 &&
       (if !active || flying || (!on_ground && !in_water) {
         next_accum == 0 && !fired
       } else if horiz_dist_mm <= 0 {
         !fired && next_accum == walk_accum_mm
       } else {
-        fired == (walk_accum_mm + horiz_dist_mm >= 450) &&
+        fired == (walk_accum_mm + horiz_dist_mm >= 1650) &&
         (if fired {
-          next_accum <= 225
+          next_accum <= 825
         } else {
           next_accum == walk_accum_mm + horiz_dist_mm
         })
@@ -106,11 +106,11 @@ pub fn step_footstep_stride(
   } else {
     let step = if horiz_dist_mm > 0 { horiz_dist_mm } else { 0 }
     let total = walk_accum_mm + step
-    if total < 450 {
+    if total < 1650 {
       (total, false)
     } else {
-      let excess = total - 450
-      let carry = if excess > 225 { 225 } else { excess }
+      let excess = total - 1650
+      let carry = if excess > 825 { 825 } else { excess }
       (carry, true)
     }
   }
