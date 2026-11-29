@@ -1,50 +1,40 @@
 /**
- * SelûneCraft Browser Host Entry Point
+ * SelûneCraft v2 — Browser Host Entry Point (`web/main.js`)
  *
- * Bridges MoonBit 1.0 RC1 (`./selunecraft_mbt.mjs`) with the upgraded raw WebGL2 renderer,
- * procedural Web Audio synth (ambient wind/shrine hum + underwater low-pass),
- * spike-clamped Pointer Lock + unlocked click-to-break fallback, Esc pause settings,
- * URL query-parameter launcher contract (`?seed=&tod=&mode=&bench=&autostart=`),
- * and the honest Collapsible Real-Time Benchmark & Telemetry Drawer (`[B]`).
+ * Connects the MoonBit 1.0 RC1 engine (`./selunecraft_mbt.mjs`) with:
+ * - 9-pass WebGL2 renderer (`./webgl.js`, stride-11 w/ stride-10 fallback)
+ * - 23-cue ElevenLabs spatial Web Audio mixer (`./audio.js`, 3 buses + HRTF + 800 Hz underwater low-pass)
+ * - Full Survival & Creative HUD & modal screens (`./ui.js`: inventory 2×2, crafting 3×3, furnace, chest, death)
+ * - Hold-to-break mining, melee combat, right-click use/eat, Q/Ctrl+Q drops
+ * - 60s + visibilitychange localStorage autosave, .selunecraft.json export/import, persisted settings
+ * - URL launcher contract: ?seed=&mode=survival|creative|walk|fly&difficulty=moonmeadow|astral&tod=&bench=&autostart=
  */
 
 import * as mbt from "./selunecraft_mbt.mjs";
-import { HOTBAR_ITEMS, renderTileIconDataUrl } from "./atlas.js";
-import { SoundSynth } from "./audio.js";
-import { VoxelRenderer } from "./webgl.js";
+import { BLOCK_NAMES, HOTBAR_ITEMS } from "./atlas.js";
+import { SoundMixer } from "./audio.js";
+import { VoxelRenderer, LUNAR_PHASE_NAMES } from "./webgl.js";
+import { GameUI } from "./ui.js";
 
 const TOTAL_CHUNKS = 49;
+const WORLD_CHUNKS_X = 7;
 const WORLD_VOXELS = 602112;
 const RING_SIZE = 120;
 const MAX_PITCH = 1.54;
 const BASE_LOOK_SENSITIVITY = 0.0024;
 const BASE_DRAG_SENSITIVITY = 0.0042;
-const TIME_SPEED = 0.0022; // gentle celestial cycle
+const TIME_SPEED = 1.0 / 1200.0; // 20 real minutes per full day-night cycle (SC2-013)
 const SHRINE_X = 56.5;
 const SHRINE_Y = 20.0;
 const SHRINE_Z = 56.5;
-const BASE_FOV_DEG = 72.0;
 const SPRINT_FOV_BOOST = 5.0;
 
-// Input mask bits (synchronized with src/physics/physics.mbt & src/web/bridge.mbt)
-const INPUT_SPRINT = 64; // bit 6
-const INPUT_SNEAK = 128; // bit 7
+const SAVE_STORAGE_KEY = "selunecraft-save-v2";
+const SETTINGS_STORAGE_KEY = "selunecraft-settings-v2";
+const AUTOSAVE_INTERVAL_MS = 60000;
 
-const BLOCK_NAMES = {
-  0: "Air",
-  1: "Grass",
-  2: "Dirt",
-  3: "Stone",
-  4: "Sand",
-  5: "Water",
-  6: "Timber",
-  7: "Leaves",
-  8: "Moon Marble",
-  9: "Starlight Glass",
-  10: "Silverfire Lantern",
-  11: "Tears Crystal",
-  12: "Bedrock",
-};
+const INPUT_SPRINT = 64;
+const INPUT_SNEAK = 128;
 
 /* -------------------------------------------------------------------------- */
 /* Rolling Ring-Buffer Telemetry Collector                                    */
@@ -97,24 +87,79 @@ function medianOf(arr) {
   return s.length % 2 === 1 ? s[mid] : (s[mid - 1] + s[mid]) * 0.5;
 }
 
+function safeJsonParse(raw, fallback = null) {
+  if (!raw || typeof raw !== "string") return fallback;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return fallback;
+  }
+}
+
 /* -------------------------------------------------------------------------- */
-/* URL Launcher Query Params (`?seed=&tod=&mode=&bench=&autostart=`)          */
+/* URL Launcher Query Params                                                  */
 /* -------------------------------------------------------------------------- */
 
 function parseLaunchParams() {
   const params = new URLSearchParams(typeof window !== "undefined" ? window.location.search : "");
   const seedRaw = Number(params.get("seed"));
   const seed = Number.isFinite(seedRaw) && seedRaw > 0 ? Math.floor(seedRaw) : 42;
+
   const todParam = (params.get("tod") || "").toLowerCase();
   let todOverride = null;
   if (todParam === "night" || todParam === "midnight") todOverride = 0.75;
   else if (todParam === "day" || todParam === "noon") todOverride = 0.25;
   else if (todParam === "twilight" || todParam === "dusk" || todParam === "sunset") todOverride = 0.50;
+
   const modeParam = (params.get("mode") || "").toLowerCase();
-  const startFlying = modeParam === "fly";
+  let gameMode = "survival";
+  let startFlying = false;
+  if (modeParam === "creative") {
+    gameMode = "creative";
+  } else if (modeParam === "fly") {
+    gameMode = "creative";
+    startFlying = true;
+  } else if (modeParam === "survival" || modeParam === "walk") {
+    gameMode = "survival";
+  }
+
+  const diffParam = (params.get("difficulty") || "").toLowerCase();
+  const difficulty = diffParam === "astral" ? "astral" : "moonmeadow";
+
   const openBench = params.get("bench") === "1" || params.get("bench") === "true";
   const autostart = params.get("autostart") === "1" || params.get("autostart") === "true";
-  return { seed, todOverride, startFlying, openBench, autostart };
+  return { seed, todOverride, gameMode, difficulty, startFlying, openBench, autostart };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Persisted User Settings                                                    */
+/* -------------------------------------------------------------------------- */
+
+const DEFAULT_SETTINGS = {
+  sensitivity: 1.0,
+  invertY: false,
+  fov: 72,
+  renderDistance: 96,
+  volMaster: 100,
+  volMusic: 75,
+  volAmbience: 80,
+  volSfx: 90,
+};
+
+function loadSettings() {
+  try {
+    const raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_SETTINGS };
+    return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+function persistSettings(cfg) {
+  try {
+    window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(cfg));
+  } catch {}
 }
 
 /* -------------------------------------------------------------------------- */
@@ -124,14 +169,23 @@ function parseLaunchParams() {
 const els = {
   canvas: document.getElementById("gl-canvas"),
   underwater: document.getElementById("underwater-veil"),
+  hurtVeil: document.getElementById("hurt-veil"),
   toast: document.getElementById("hud-toast"),
   crosshair: document.getElementById("crosshair"),
   overlay: document.getElementById("title-overlay"),
   overlayHeading: document.getElementById("overlay-heading"),
+  worldCreatePanel: document.getElementById("world-create-panel"),
   seedInput: document.getElementById("seed-input"),
   statusBanner: document.getElementById("status-banner"),
   errorRecovery: document.getElementById("play-error-recovery"),
   btnPlay: document.getElementById("btn-play"),
+  btnResumeSave: document.getElementById("btn-resume-save"),
+  btnSaveWorld: document.getElementById("btn-save-world"),
+  btnExportSave: document.getElementById("btn-export-save"),
+  btnImportSave: document.getElementById("btn-import-save"),
+  importSaveFile: document.getElementById("import-save-file"),
+  btnQuitTitle: document.getElementById("btn-quit-title"),
+  btnInv: document.getElementById("btn-inv"),
   btnBench: document.getElementById("btn-bench"),
   btnTime: document.getElementById("btn-time"),
   btnFly: document.getElementById("btn-fly"),
@@ -145,7 +199,19 @@ const els = {
   sparkScale: document.getElementById("spark-scale"),
   optSensitivity: document.getElementById("opt-sensitivity"),
   optSensitivityVal: document.getElementById("opt-sensitivity-val"),
+  optFov: document.getElementById("opt-fov"),
+  optFovVal: document.getElementById("opt-fov-val"),
+  optRenderDist: document.getElementById("opt-render-dist"),
+  optRenderDistVal: document.getElementById("opt-render-dist-val"),
   optInvertY: document.getElementById("opt-invert-y"),
+  optVolMaster: document.getElementById("opt-vol-master"),
+  optVolMasterVal: document.getElementById("opt-vol-master-val"),
+  optVolMusic: document.getElementById("opt-vol-music"),
+  optVolMusicVal: document.getElementById("opt-vol-music-val"),
+  optVolAmbience: document.getElementById("opt-vol-ambience"),
+  optVolAmbienceVal: document.getElementById("opt-vol-ambience-val"),
+  optVolSfx: document.getElementById("opt-vol-sfx"),
+  optVolSfxVal: document.getElementById("opt-vol-sfx-val"),
   hudFps: document.getElementById("hud-fps"),
   hudPos: document.getElementById("hud-pos"),
   hudChunks: document.getElementById("hud-chunks"),
@@ -155,8 +221,6 @@ const els = {
   hudSeed: document.getElementById("hud-seed"),
   hudTarget: document.getElementById("hud-target"),
   hudCounts: document.getElementById("hud-counts"),
-  hotbar: document.getElementById("hotbar"),
-  hotbarLabel: document.getElementById("hotbar-label"),
   bmRuntime: document.getElementById("bm-runtime"),
   bmFps: document.getElementById("bm-fps"),
   bmFrame: document.getElementById("bm-frame"),
@@ -166,6 +230,7 @@ const els = {
   bmTris: document.getElementById("bm-tris"),
   bmCull: document.getElementById("bm-cull"),
   bmDraws: document.getElementById("bm-draws"),
+  bmAudio: document.getElementById("bm-audio"),
   bmHeap: document.getElementById("bm-heap"),
 };
 
@@ -173,10 +238,17 @@ const els = {
 /* Application State                                                          */
 /* -------------------------------------------------------------------------- */
 
-const audio = new SoundSynth();
+const audio = new SoundMixer("./audio");
+const settings = loadSettings();
+
 let renderer = null;
+let ui = null;
 let currentSeed = 42;
+let currentGameMode = "survival"; // "survival" | "creative"
+let currentDifficulty = "moonmeadow"; // "moonmeadow" | "astral"
 let state = null;
+let skyState = null;
+let miningState = null;
 let yaw = 0.0;
 let pitch = -0.15;
 let pendingToggleFly = false;
@@ -185,27 +257,28 @@ let initialized = false;
 let hasEnteredOnce = false;
 let playing = false;
 
-// Pointer-lock spike guard & unlocked click-to-break tracking (P1-9)
+// Pointer-lock spike guard + hold-to-break state
 let dropNextLockedMove = false;
 let dragging = false;
 let dragWasUnlocked = false;
 let lastDragX = 0;
 let lastDragY = 0;
 let dragTotalDist = 0;
+let breakHeld = false;
+let lastBreakStage = 0;
+let prevBrokenCount = 0;
 
-// Settings (Esc pause overlay)
-let sensitivityScale = 1.0;
-let invertY = false;
-
-// 2-second confirmation toast for R world reset (P1-9)
+// 2-second R confirmation toast & hurt pulse
 let resetConfirmUntil = 0;
 let toastTimer = null;
+let hurtFlashUntil = 0;
+let prevHealth = 20;
 
-// Juice state: bobbing, landing dip, FOV kick, viewmodel swing & slot pop (P1-5)
+// Movement juice & viewmodel state
 let bobPhase = 0;
 let bobBlend = 0;
 let landingDip = 0;
-let currentFov = BASE_FOV_DEG;
+let currentFov = settings.fov;
 let swingTimer = 0;
 let slotPopTimer = 0;
 let prevOnGround = true;
@@ -220,24 +293,29 @@ let lastRenderStats = {
   renderedQuads: 0,
   renderedTris: 0,
   glassQuads: 0,
+  cutoutQuads: 0,
   solidBlocks: 0,
   activeParticles: 0,
+  renderedMobs: 0,
+  renderedItems: 0,
+  lunarPhase: 1,
+  passCount: 9,
 };
 let lastCullRatio = null;
 let lastMicroBench = null;
 let runtimeSummary = "MoonBit 1.0 RC1 · JS ESM";
 
 const keys = new Set();
-const rafRing = new RingStats(RING_SIZE); // wall frame delta for FPS / 1% low
-const cpuFrameRing = new RingStats(RING_SIZE); // JS CPU work per frame for sparkline (P2-10)
+const rafRing = new RingStats(RING_SIZE);
+const cpuFrameRing = new RingStats(RING_SIZE);
 const stepRing = new RingStats(RING_SIZE);
-const meshMbtRing = new RingStats(RING_SIZE); // MoonBit mc_pop_chunk_mesh time
-const meshParseRing = new RingStats(RING_SIZE); // JSON.parse + GPU upload time
+const meshMbtRing = new RingStats(RING_SIZE);
+const meshParseRing = new RingStats(RING_SIZE);
 let lastFrameTs = performance.now();
 let lastTelemetryUiAt = 0;
 
 /* -------------------------------------------------------------------------- */
-/* Toast Helper                                                               */
+/* Toast & Persistence Helpers                                                */
 /* -------------------------------------------------------------------------- */
 
 function showToast(msg, durationMs = 2000) {
@@ -251,67 +329,222 @@ function showToast(msg, durationMs = 2000) {
   }, durationMs);
 }
 
-/* -------------------------------------------------------------------------- */
-/* Hotbar Setup                                                               */
-/* -------------------------------------------------------------------------- */
-
-function buildHotbar(atlasPixels) {
-  els.hotbar.innerHTML = "";
-  for (const item of HOTBAR_ITEMS) {
-    const slotBtn = document.createElement("button");
-    slotBtn.type = "button";
-    slotBtn.className = "hotbar-slot" + (item.slot === 0 ? " selected" : "");
-    slotBtn.dataset.slot = String(item.slot);
-    slotBtn.title = `[${item.slot + 1}] ${item.name}`;
-
-    const num = document.createElement("span");
-    num.className = "slot-num";
-    num.textContent = String(item.slot + 1);
-    slotBtn.appendChild(num);
-
-    const img = document.createElement("img");
-    img.src = renderTileIconDataUrl(atlasPixels, item.tileId);
-    img.alt = item.name;
-    slotBtn.appendChild(img);
-
-    slotBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      selectSlot(item.slot);
-    });
-    els.hotbar.appendChild(slotBtn);
+function hasStoredSave() {
+  try {
+    const raw = window.localStorage.getItem(SAVE_STORAGE_KEY);
+    return Boolean(raw && raw.includes("selunecraft-save/2"));
+  } catch {
+    return false;
   }
 }
 
+function buildSavePayload() {
+  if (typeof mbt.mc_save === "function") {
+    return mbt.mc_save();
+  }
+  // Minimal v2 schema fallback when running against v1 bundle
+  return JSON.stringify({
+    schema: "selunecraft-save/2",
+    seed: String(currentSeed),
+    mode: currentGameMode,
+    tod: state ? state.tod : 0.25,
+    lunar_phase: state && typeof state.lunarPhase === "number" ? state.lunarPhase : 1,
+    player: {
+      x: state ? state.x : SHRINE_X,
+      y: state ? state.y : SHRINE_Y,
+      z: state ? state.z : SHRINE_Z,
+      yaw,
+      pitch,
+      health: state && typeof state.health === "number" ? state.health : 20,
+      hunger: state && typeof state.hunger === "number" ? state.hunger : 20,
+      oxygen: state && typeof state.oxygen === "number" ? state.oxygen : 10,
+      difficulty: currentDifficulty,
+    },
+    inventory: [],
+    containers: [],
+    furnaces: [],
+    entities: [],
+    voxel_delta: [],
+  });
+}
+
+function saveWorldToLocalStorage(silent = false) {
+  if (!initialized) return false;
+  try {
+    const json = buildSavePayload();
+    window.localStorage.setItem(SAVE_STORAGE_KEY, json);
+    syncResumeSaveButton();
+    if (!silent) showToast(`World saved (${(json.length / 1024).toFixed(1)} KiB)`, 1800);
+    return true;
+  } catch {
+    if (!silent) showToast("Save failed (storage full)", 2000);
+    return false;
+  }
+}
+
+function loadWorldFromJson(jsonText) {
+  if (!jsonText) return false;
+  const parsed = safeJsonParse(jsonText);
+  if (!parsed || parsed.schema !== "selunecraft-save/2") {
+    showToast("Invalid save file (expected schema selunecraft-save/2)", 2400);
+    return false;
+  }
+  if (typeof mbt.mc_load === "function") {
+    const hash = mbt.mc_load(jsonText);
+    if (!hash) {
+      showToast("Save file rejected by engine", 2400);
+      return false;
+    }
+    currentSeed = Number(parsed.seed) || currentSeed;
+    currentGameMode = parsed.mode === "creative" ? "creative" : "survival";
+    if (parsed.player && parsed.player.difficulty) {
+      currentDifficulty = parsed.player.difficulty === "astral" ? "astral" : "moonmeadow";
+    }
+    syncWorldCreationControls();
+    if (renderer) renderer.clearChunks();
+    streamDirtyChunks(16);
+    stepSimulation(0.001);
+    showToast(`Loaded world (seed ${currentSeed}, hash 0x${(hash >>> 0).toString(16)})`, 2200);
+    return true;
+  }
+  // Fallback on v1 bundle: re-init from saved seed & tod
+  currentSeed = Number(parsed.seed) || 42;
+  currentGameMode = parsed.mode === "creative" ? "creative" : "survival";
+  syncWorldCreationControls();
+  initWorld(currentSeed, {
+    todOverride: typeof parsed.tod === "number" ? parsed.tod : null,
+    gameMode: currentGameMode,
+    difficulty: currentDifficulty,
+  });
+  showToast(`Restored seed ${currentSeed} (v1 compatibility mode)`, 2000);
+  return true;
+}
+
+function exportSaveFile() {
+  const json = buildSavePayload();
+  const blob = new Blob([json], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `selunecraft-seed-${currentSeed}.selunecraft.json`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast(`Exported selunecraft-seed-${currentSeed}.selunecraft.json`, 2000);
+}
+
+function syncResumeSaveButton() {
+  if (!els.btnResumeSave) return;
+  els.btnResumeSave.classList.toggle("hidden", !hasStoredSave() || hasEnteredOnce);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Settings & World Creation UI Sync                                          */
+/* -------------------------------------------------------------------------- */
+
+function applySettingsToEngine() {
+  if (renderer) renderer.setRenderDistance(settings.renderDistance);
+  audio.setVolumes({
+    master: settings.volMaster / 100,
+    music: settings.volMusic / 100,
+    ambience: settings.volAmbience / 100,
+    sfx: settings.volSfx / 100,
+  });
+}
+
+function syncSettingsControls() {
+  if (els.optSensitivity) els.optSensitivity.value = String(settings.sensitivity);
+  if (els.optSensitivityVal) els.optSensitivityVal.textContent = `${settings.sensitivity.toFixed(1)}\u00d7`;
+  if (els.optFov) els.optFov.value = String(settings.fov);
+  if (els.optFovVal) els.optFovVal.textContent = `${settings.fov}\u00b0`;
+  if (els.optRenderDist) els.optRenderDist.value = String(settings.renderDistance);
+  if (els.optRenderDistVal) els.optRenderDistVal.textContent = `${settings.renderDistance}b`;
+  if (els.optInvertY) els.optInvertY.checked = Boolean(settings.invertY);
+  if (els.optVolMaster) els.optVolMaster.value = String(settings.volMaster);
+  if (els.optVolMasterVal) els.optVolMasterVal.textContent = `${settings.volMaster}%`;
+  if (els.optVolMusic) els.optVolMusic.value = String(settings.volMusic);
+  if (els.optVolMusicVal) els.optVolMusicVal.textContent = `${settings.volMusic}%`;
+  if (els.optVolAmbience) els.optVolAmbience.value = String(settings.volAmbience);
+  if (els.optVolAmbienceVal) els.optVolAmbienceVal.textContent = `${settings.volAmbience}%`;
+  if (els.optVolSfx) els.optVolSfx.value = String(settings.volSfx);
+  if (els.optVolSfxVal) els.optVolSfxVal.textContent = `${settings.volSfx}%`;
+}
+
+function syncWorldCreationControls() {
+  if (els.seedInput) els.seedInput.value = String(currentSeed);
+  if (els.hudSeed) els.hudSeed.textContent = String(currentSeed);
+
+  document.querySelectorAll("[data-seed-preset]").forEach((btn) => {
+    const val = btn.getAttribute("data-seed-preset");
+    btn.classList.toggle("active", val === String(currentSeed));
+  });
+  document.querySelectorAll("[data-game-mode]").forEach((btn) => {
+    const active = btn.getAttribute("data-game-mode") === currentGameMode;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-pressed", String(active));
+  });
+  document.querySelectorAll("[data-difficulty]").forEach((btn) => {
+    const active = btn.getAttribute("data-difficulty") === currentDifficulty;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-pressed", String(active));
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/* Hotbar & Selection Helpers                                                 */
+/* -------------------------------------------------------------------------- */
+
 function selectSlot(slotIdx, silent = false) {
-  const clamped = ((slotIdx % HOTBAR_ITEMS.length) + HOTBAR_ITEMS.length) % HOTBAR_ITEMS.length;
+  const clamped = ((slotIdx % 9) + 9) % 9;
   mbt.mc_set_slot(clamped);
   if (!silent) {
     audio.playSlot();
     slotPopTimer = 1.0;
   }
-  const nodes = els.hotbar.querySelectorAll(".hotbar-slot");
-  nodes.forEach((n, idx) => n.classList.toggle("selected", idx === clamped));
-  els.hotbarLabel.textContent = HOTBAR_ITEMS[clamped].name;
+  if (state) state.slot = clamped;
+  if (ui) {
+    const inv = ui.fetchInventory();
+    ui.renderHotbar(inv.slots, clamped, currentGameMode);
+  }
 }
 
 function getSelectedBlockId() {
   const idx = state && typeof state.slot === "number" ? state.slot : 0;
+  if (ui && ui.hasV2Inventory()) {
+    const slotItem = ui.getSelectedSlotItem(idx);
+    if (slotItem && typeof slotItem.blockId === "number") return slotItem.blockId;
+    return 0;
+  }
   const item = HOTBAR_ITEMS[idx] || HOTBAR_ITEMS[0];
   return item.blockId;
 }
 
 /* -------------------------------------------------------------------------- */
-/* World Lifecycle & Chunk Streaming                                          */
+/* World Lifecycle & Chunk Streaming (Binary Float32Array + JSON fallback)    */
 /* -------------------------------------------------------------------------- */
 
 function initWorld(seed, launchOpts = null) {
   currentSeed = (Number(seed) | 0) || 42;
   if (currentSeed < 1) currentSeed = Math.abs(currentSeed) + 1;
-  els.seedInput.value = String(currentSeed);
-  els.hudSeed.textContent = String(currentSeed);
+  if (launchOpts && launchOpts.gameMode) currentGameMode = launchOpts.gameMode;
+  if (launchOpts && launchOpts.difficulty) currentDifficulty = launchOpts.difficulty;
+  syncWorldCreationControls();
 
   if (renderer) renderer.clearChunks();
-  const raw = mbt.mc_init(currentSeed);
+  setBreakHeld(false);
+
+  let raw;
+  if (typeof mbt.mc_new_world === "function") {
+    const modeInt = currentGameMode === "creative" ? 1 : 0;
+    const diffInt = currentDifficulty === "astral" ? 1 : 0;
+    const seedHi = Math.floor(currentSeed / 4294967296) | 0;
+    const seedLo = currentSeed | 0;
+    raw = mbt.mc_new_world(seedHi, seedLo, modeInt, diffInt);
+  } else {
+    raw = mbt.mc_init(currentSeed);
+  }
+
   state = JSON.parse(raw);
   yaw = typeof state.yaw === "number" ? state.yaw : 0.0;
   pitch = typeof state.pitch === "number" ? state.pitch : -0.15;
@@ -320,8 +553,10 @@ function initWorld(seed, launchOpts = null) {
   prevZ = state.z;
   prevOnGround = Boolean(state.onGround);
   prevInWater = Boolean(state.inWater);
+  prevHealth = typeof state.health === "number" ? state.health : 20;
+  prevBrokenCount = typeof state.broken === "number" ? state.broken : 0;
 
-  if (launchOpts && launchOpts.todOverride !== null) {
+  if (launchOpts && launchOpts.todOverride !== null && launchOpts.todOverride !== undefined) {
     mbt.mc_set_time(launchOpts.todOverride);
     state.tod = launchOpts.todOverride;
   }
@@ -330,28 +565,94 @@ function initWorld(seed, launchOpts = null) {
   }
 
   selectSlot(state.slot || 0, true);
-  streamDirtyChunks(6);
+  streamDirtyChunks(8);
 }
 
 function streamDirtyChunks(budget) {
+  const useBinary =
+    typeof mbt.mc_pop_chunk_mesh_bin === "function" && typeof mbt.mc_mesh_buffer === "function";
+
   let popped = 0;
   while (popped < budget) {
-    const t0 = performance.now();
-    const raw = mbt.mc_pop_chunk_mesh();
-    const t1 = performance.now();
-    if (!raw) break;
-    meshMbtRing.push(t1 - t0);
-    const mesh = JSON.parse(raw);
-    if (renderer) renderer.uploadChunkMesh(mesh);
-    meshParseRing.push(performance.now() - t1);
-    popped++;
+    if (useBinary) {
+      const t0 = performance.now();
+      const idx = mbt.mc_pop_chunk_mesh_bin();
+      const t1 = performance.now();
+      if (idx < 0) break;
+      meshMbtRing.push(t1 - t0);
+      const solid = mbt.mc_mesh_buffer(0);
+      const water = mbt.mc_mesh_buffer(1);
+      const glass = mbt.mc_mesh_buffer(2);
+      const cutout = mbt.mc_mesh_buffer(3);
+      if (renderer) {
+        renderer.uploadChunkMesh({
+          idx,
+          cx: idx % WORLD_CHUNKS_X,
+          cz: Math.floor(idx / WORLD_CHUNKS_X),
+          stride: 11,
+          solid,
+          water,
+          glass,
+          cutout,
+        });
+      }
+      meshParseRing.push(performance.now() - t1);
+      popped++;
+    } else {
+      const t0 = performance.now();
+      const raw = mbt.mc_pop_chunk_mesh();
+      const t1 = performance.now();
+      if (!raw) break;
+      meshMbtRing.push(t1 - t0);
+      const mesh = JSON.parse(raw);
+      if (renderer) renderer.uploadChunkMesh(mesh);
+      meshParseRing.push(performance.now() - t1);
+      popped++;
+    }
   }
   return popped;
 }
 
 /* -------------------------------------------------------------------------- */
-/* Break / Place / Sky / Benchmark Actions                                    */
+/* Break / Attack / Use / Place / Sky / Benchmark Actions                     */
 /* -------------------------------------------------------------------------- */
+
+function setBreakHeld(held) {
+  const next = Boolean(held);
+  if (next === breakHeld) return;
+  breakHeld = next;
+  if (typeof mbt.mc_set_break_held === "function") {
+    const stage = mbt.mc_set_break_held(next);
+    if (!next) lastBreakStage = 0;
+    else if (stage > 0) swingTimer = 1.0;
+  }
+}
+
+function doLeftClickDown() {
+  // 1. Melee attack check against mobs (SC2-012)
+  if (typeof mbt.mc_attack === "function") {
+    const dmg = mbt.mc_attack();
+    if (dmg > 0) {
+      swingTimer = 1.0;
+      audio.playCue("hurt_impact");
+      return;
+    }
+  }
+
+  // 2. v2 Hold-to-Break mining (SC2-009)
+  if (typeof mbt.mc_set_break_held === "function") {
+    swingTimer = 1.0;
+    setBreakHeld(true);
+    // In Creative mode, instant break happens immediately
+    if (currentGameMode === "creative") {
+      doBreak();
+    }
+    return;
+  }
+
+  // 3. v1 fallback instant break
+  doBreak();
+}
 
 function doBreak() {
   const targetX = state && state.hit ? state.bx : null;
@@ -360,21 +661,67 @@ function doBreak() {
   const brokenId = mbt.mc_break();
   if (brokenId > 0) {
     swingTimer = 1.0;
-    audio.playBreak(brokenId);
+    audio.playBreak(brokenId, targetX !== null ? { x: targetX + 0.5, y: targetY + 0.5, z: targetZ + 0.5 } : null);
     if (renderer && targetX !== null) {
       renderer.spawnBreakParticles(targetX, targetY, targetZ, brokenId);
     }
     streamDirtyChunks(6);
+    if (ui) {
+      const inv = ui.fetchInventory();
+      ui.renderHotbar(inv.slots, state ? state.slot || 0 : 0, currentGameMode);
+    }
   }
   return brokenId;
 }
 
+function doUseOrPlace() {
+  if (typeof mbt.mc_use === "function") {
+    const used = mbt.mc_use();
+    if (used === 18) {
+      setBreakHeld(false);
+      ui?.openScreen("crafting", state ? { x: state.bx, y: state.by, z: state.bz } : null);
+      return used;
+    }
+    if (used === 19 && state && state.hit) {
+      setBreakHeld(false);
+      ui?.openScreen("furnace", { x: state.bx, y: state.by, z: state.bz });
+      return used;
+    }
+    if (used === 20 && state && state.hit) {
+      setBreakHeld(false);
+      ui?.openScreen("chest", { x: state.bx, y: state.by, z: state.bz });
+      return used;
+    }
+    if (used === 22) {
+      swingTimer = 1.0;
+      audio.playPlace(22, state && state.hit ? { x: state.bx + 0.5, y: state.by + 0.5, z: state.bz + 0.5 } : null);
+      streamDirtyChunks(4);
+      return used;
+    }
+    if (used === 100) {
+      swingTimer = 1.0;
+      audio.playEat();
+      if (ui) {
+        const inv = ui.fetchInventory();
+        ui.renderHotbar(inv.slots, state ? state.slot || 0 : 0, currentGameMode);
+      }
+      return used;
+    }
+  }
+  return doPlace();
+}
+
 function doPlace() {
+  const pos = state && state.hit ? { x: state.px + 0.5, y: state.py + 0.5, z: state.pz + 0.5 } : null;
   const placedId = mbt.mc_place();
   if (placedId > 0) {
     swingTimer = 1.0;
-    audio.playPlace(placedId);
+    audio.playPlace(placedId, pos);
     streamDirtyChunks(6);
+    if (ui) {
+      const inv = ui.fetchInventory();
+      ui.renderHotbar(inv.slots, state ? state.slot || 0 : 0, currentGameMode);
+    }
   }
   return placedId;
 }
@@ -386,6 +733,7 @@ function toggleDayNight() {
   mbt.mc_set_time(targetTod);
   if (state) state.tod = targetTod;
   audio.playToggleTime(isCurrentlyDay);
+  updateTelemetryPanel(true);
 }
 
 function requestWorldRegenerate(fromKey = false) {
@@ -416,11 +764,6 @@ function toggleBenchDrawer(forceState = null) {
   }
 }
 
-/**
- * Honest independent micro-benchmark (P2-10):
- * Times raycast, AABB physics step, and spawn chunk meshing in separate loops across
- * 5 iterations (reporting median) so Raycasts/s and Steps/s are genuinely independent.
- */
 function runMoonBitMicroBench(iterations = 12000, runs = 5) {
   const hasSplit =
     typeof mbt.mc_bench_raycast === "function" &&
@@ -446,7 +789,6 @@ function runMoonBitMicroBench(iterations = 12000, runs = 5) {
   const meshReps = 3;
   let lastMeshRes = { quads: 0, cullRatio: 0 };
 
-  // Warmup pass
   mbt.mc_bench_raycast(500);
   mbt.mc_bench_step(500);
   mbt.mc_bench_mesh(3, 3);
@@ -462,15 +804,10 @@ function runMoonBitMicroBench(iterations = 12000, runs = 5) {
 
     t0 = performance.now();
     let mRaw = 0;
-    for (let k = 0; k < meshReps; k++) {
-      mRaw = mbt.mc_bench_mesh(3, 3);
-    }
+    for (let k = 0; k < meshReps; k++) mRaw = mbt.mc_bench_mesh(3, 3);
     meshSamples.push(Math.max(0.01, (performance.now() - t0) / meshReps));
-    if (typeof mRaw === "string" && mRaw.startsWith("{")) {
-      lastMeshRes = JSON.parse(mRaw);
-    } else if (typeof mRaw === "number") {
-      lastMeshRes = { quads: mRaw, cullRatio: lastCullRatio || 0.98 };
-    }
+    if (typeof mRaw === "string" && mRaw.startsWith("{")) lastMeshRes = JSON.parse(mRaw);
+    else if (typeof mRaw === "number") lastMeshRes = { quads: mRaw, cullRatio: lastCullRatio || 0.98 };
   }
 
   const rayMs = medianOf(raySamples);
@@ -514,20 +851,14 @@ async function probeShippedWasmGcArtifact() {
     const resp = await fetch("./selunecraft_wasm_gc.wasm", { method: "HEAD" });
     if (resp.ok) {
       const len = Number(resp.headers.get("content-length") || 0);
-      if (len > 0) {
-        runtimeSummary = `JS ESM (Wasm-GC ${(len / 1024).toFixed(0)} KB)`;
-      } else {
-        runtimeSummary = "JS ESM (+ Wasm-GC shipped)";
-      }
+      runtimeSummary = len > 0 ? `JS ESM (Wasm-GC ${(len / 1024).toFixed(0)} KB)` : "JS ESM (+ Wasm-GC shipped)";
       if (els.bmRuntime) els.bmRuntime.textContent = runtimeSummary;
     }
-  } catch {
-    // Offline/file URL fallback keeps honest JS ESM label
-  }
+  } catch {}
 }
 
 /* -------------------------------------------------------------------------- */
-/* Auto-Scaled JS CPU Frame Time Sparkline & 10 Hz Live Telemetry UI (P2-10)  */
+/* Sparkline & 10 Hz Live Telemetry HUD                                       */
 /* -------------------------------------------------------------------------- */
 
 function drawSparkline() {
@@ -542,28 +873,20 @@ function drawSparkline() {
   const steps = stepRing.ordered();
   if (cpuFrames.length < 2) return;
 
-  // Auto-scale Y axis to actual JS CPU frame work (never pinned flat at 16.7ms vsync!)
   let peak = 2.0;
-  for (let i = 0; i < cpuFrames.length; i++) {
-    if (cpuFrames[i] > peak) peak = cpuFrames[i];
-  }
+  for (let i = 0; i < cpuFrames.length; i++) if (cpuFrames[i] > peak) peak = cpuFrames[i];
   const maxMs = Math.max(2.0, peak * 1.25);
-  if (els.sparkScale) {
-    els.sparkScale.textContent = `scale: ${maxMs.toFixed(1)}ms`;
-  }
+  if (els.sparkScale) els.sparkScale.textContent = `scale: ${maxMs.toFixed(1)}ms`;
 
-  // Half-scale subtle reference line
-  const yMid = h * 0.5;
   ctx.strokeStyle = "rgba(102, 125, 158, 0.35)";
   ctx.lineWidth = 1;
   ctx.setLineDash([4, 4]);
   ctx.beginPath();
-  ctx.moveTo(0, yMid);
-  ctx.lineTo(w, yMid);
+  ctx.moveTo(0, h * 0.5);
+  ctx.lineTo(w, h * 0.5);
   ctx.stroke();
   ctx.setLineDash([]);
 
-  // JS CPU frame work curve (Moonglow Aquamarine #38E8C6)
   ctx.strokeStyle = "#38E8C6";
   ctx.lineWidth = 1.6;
   ctx.beginPath();
@@ -575,7 +898,6 @@ function drawSparkline() {
   }
   ctx.stroke();
 
-  // MoonBit mc_step curve (Silverfire Cyan #38BDF8)
   if (steps.length >= 2) {
     ctx.strokeStyle = "#38BDF8";
     ctx.lineWidth = 1.25;
@@ -610,35 +932,69 @@ function updateTelemetryPanel(force = false) {
   const low1Fps = rStats.p99 > 0 ? Math.round(1000 / rStats.p99) : 0;
 
   els.hudFps.textContent = curFps > 0 ? String(curFps) : "--";
+
   if (state) {
     const eyeSubmerged = getEyeInWater(state);
     els.hudPos.textContent = `${state.x.toFixed(1)}, ${state.y.toFixed(1)}, ${state.z.toFixed(1)}`;
     els.hudChunks.textContent = `${lastRenderStats.loadedChunks} / ${TOTAL_CHUNKS}`;
     els.hudQuads.textContent = lastRenderStats.renderedQuads.toLocaleString();
-    const sprinting = Boolean(state.sprinting);
-    const sneaking = Boolean(state.sneaking);
-    els.hudMode.textContent = state.flying
+
+    const modeName =
+      state.mode === 1 || String(state.mode).toLowerCase() === "creative"
+        ? "CREATIVE"
+        : state.mode === 0 || String(state.mode).toLowerCase() === "survival"
+        ? "SURVIVAL"
+        : currentGameMode.toUpperCase();
+    const moveTag = state.flying
       ? "FLY"
       : eyeSubmerged
       ? "DIVE"
       : state.inWater
       ? "SWIM"
-      : sprinting
+      : state.sprinting
       ? "SPRINT"
-      : sneaking
+      : state.sneaking
       ? "SNEAK"
       : "WALK";
+    els.hudMode.textContent = `${modeName} · ${moveTag}`;
 
     const isNight = state.tod >= 0.5;
     els.hudSky.textContent = isNight ? "ASTRAL MIDNIGHT" : "DAY";
     els.hudSky.className = "val " + (isNight ? "val-amethyst" : "");
 
-    // P0-2: Underwater veil driven strictly by camera eye_in_water (never feet inWater!)
+    const phaseIdx =
+      skyState && typeof skyState.lunar_phase === "number"
+        ? skyState.lunar_phase
+        : typeof state.lunarPhase === "number"
+        ? state.lunarPhase
+        : 1;
+    const phaseName = (skyState && skyState.phase_name) || LUNAR_PHASE_NAMES[((phaseIdx % 8) + 8) % 8];
+    if (ui) {
+      ui.renderLunarPhase(phaseIdx, phaseName);
+      ui.renderVitals({
+        health: typeof state.health === "number" ? state.health : 20,
+        hunger: typeof state.hunger === "number" ? state.hunger : 20,
+        oxygen: typeof state.oxygen === "number" ? state.oxygen : 10,
+        eyeInWater: eyeSubmerged,
+        mode: state.mode !== undefined ? state.mode : currentGameMode,
+      });
+      ui.updateMiningBar(miningState, state.breakStage || 0);
+      ui.updateDeathScreen(Boolean(state.dead), state.deathCause || "");
+      const inv = ui.fetchInventory();
+      ui.renderHotbar(inv.slots, state.slot || 0, state.mode !== undefined ? state.mode : currentGameMode);
+      if (ui.activeScreen === "furnace") {
+        ui.refreshActiveScreen();
+      }
+    }
+
     els.underwater.classList.toggle("hidden", !eyeSubmerged);
+    els.hurtVeil?.classList.toggle("hidden", now > hurtFlashUntil);
     els.crosshair.classList.toggle("targeting", Boolean(state.hit));
     els.canvas.dataset.glassQuads = String(lastRenderStats.glassQuads || 0);
+    els.canvas.dataset.cutoutQuads = String(lastRenderStats.cutoutQuads || 0);
     els.canvas.dataset.eyeInWater = String(eyeSubmerged);
     els.canvas.dataset.eyeInWaterExported = String("eye_in_water" in state || "eyeInWater" in state);
+    els.canvas.dataset.passCount = String(lastRenderStats.passCount || 9);
 
     if (state.hit) {
       const bname = BLOCK_NAMES[state.hitBlock] || `Block#${state.hitBlock}`;
@@ -648,12 +1004,14 @@ function updateTelemetryPanel(force = false) {
     }
     els.hudCounts.textContent = `B:${state.broken} P:${state.placed}`;
 
-    // Update ambient breeze, Moonstone Shrine hum, and underwater low-pass filter
     const distToShrine = Math.hypot(state.x - SHRINE_X, state.y - SHRINE_Y, state.z - SHRINE_Z);
     audio.updateAmbient({
       distToShrine,
       isNight,
+      tod: state.tod,
       eyeInWater: eyeSubmerged,
+      playerY: state.y,
+      skyLight: state.y < 18 ? 4 : 15,
       active: playing,
     });
   }
@@ -677,9 +1035,12 @@ function updateTelemetryPanel(force = false) {
   els.bmCull.textContent = `${displayCull.toFixed(2)}%`;
 
   els.bmDraws.textContent = String(lastRenderStats.drawCalls);
+  if (els.bmAudio) {
+    const ad = audio.getDebugInfo();
+    els.bmAudio.textContent = `${ad.loadedCues} / ${ad.totalCues} (${ad.contextState})`;
+  }
   if (performance && performance.memory && performance.memory.usedJSHeapSize) {
-    const mb = performance.memory.usedJSHeapSize / (1024 * 1024);
-    els.bmHeap.textContent = `${mb.toFixed(1)} MB`;
+    els.bmHeap.textContent = `${(performance.memory.usedJSHeapSize / (1024 * 1024)).toFixed(1)} MB`;
   } else {
     els.bmHeap.textContent = "N/A";
   }
@@ -688,40 +1049,146 @@ function updateTelemetryPanel(force = false) {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Pause Overlay & Input Wiring (Spike Guard, Lockless Click, Sprint/Sneak)   */
+/* Overlay, Pause & Input Wiring                                              */
 /* -------------------------------------------------------------------------- */
+
+function requestCanvasPointerLock() {
+  if (!els.canvas || !els.canvas.requestPointerLock) return;
+  try {
+    const res = els.canvas.requestPointerLock();
+    if (res && typeof res.catch === "function") {
+      res.catch(() => {});
+    }
+  } catch {}
+}
 
 function enterWorld(shouldRequestLock = true) {
   if (!initialized) return;
   audio.unlock();
+  const requestedSeed = Number(els.seedInput.value) | 0;
+  const needInit =
+    !hasEnteredOnce &&
+    (requestedSeed > 0 && requestedSeed !== currentSeed);
+  if (needInit) {
+    initWorld(requestedSeed);
+  }
   playing = true;
   hasEnteredOnce = true;
   els.overlay.classList.add("hidden");
-  const requestedSeed = Number(els.seedInput.value) | 0;
-  if (requestedSeed > 0 && requestedSeed !== currentSeed) {
-    initWorld(requestedSeed);
-  }
-  if (shouldRequestLock && els.canvas.requestPointerLock) {
-    try {
-      els.canvas.requestPointerLock();
-    } catch {}
+  if (shouldRequestLock) {
+    requestCanvasPointerLock();
   }
 }
 
-function showPauseOverlay() {
+function showPauseOverlay(asTitle = false) {
   playing = false;
+  setBreakHeld(false);
   keys.clear();
+  if (asTitle) {
+    hasEnteredOnce = false;
+  }
   if (els.overlayHeading) {
-    els.overlayHeading.textContent = hasEnteredOnce ? "PAUSED" : "SELÛNECRAFT";
+    els.overlayHeading.textContent = hasEnteredOnce ? "PAUSED" : "SELÛNECRAFT v2";
   }
   if (els.btnPlay && initialized) {
     els.btnPlay.textContent = hasEnteredOnce ? "Resume World" : "Enter World";
   }
+  els.worldCreatePanel?.classList.toggle("hidden", hasEnteredOnce);
+  els.btnQuitTitle?.classList.toggle("hidden", !hasEnteredOnce);
+  syncResumeSaveButton();
   els.overlay.classList.remove("hidden");
 }
 
 function bindEvents() {
-  els.btnPlay.addEventListener("click", enterWorld);
+  els.btnPlay.addEventListener("click", () => enterWorld(true));
+
+  els.btnResumeSave?.addEventListener("click", () => {
+    try {
+      const raw = window.localStorage.getItem(SAVE_STORAGE_KEY);
+      if (raw && loadWorldFromJson(raw)) {
+        enterWorld(true);
+      }
+    } catch {}
+  });
+
+  els.btnSaveWorld?.addEventListener("click", () => {
+    audio.playUiClick();
+    saveWorldToLocalStorage(false);
+  });
+
+  els.btnExportSave?.addEventListener("click", () => {
+    audio.playUiClick();
+    exportSaveFile();
+  });
+
+  els.btnImportSave?.addEventListener("click", () => {
+    audio.playUiClick();
+    els.importSaveFile?.click();
+  });
+
+  els.importSaveFile?.addEventListener("change", async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      if (loadWorldFromJson(text)) {
+        saveWorldToLocalStorage(true);
+        enterWorld(false);
+      }
+    } catch {
+      showToast("Failed to read save file", 2200);
+    } finally {
+      e.target.value = "";
+    }
+  });
+
+  els.btnQuitTitle?.addEventListener("click", () => {
+    audio.playUiClick();
+    saveWorldToLocalStorage(true);
+    showPauseOverlay(true);
+  });
+
+  // World-Creation Presets, Game Mode & Difficulty
+  document.querySelectorAll("[data-seed-preset]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      audio.playUiClick();
+      const val = btn.getAttribute("data-seed-preset");
+      const nextSeed = val === "random" ? Math.floor(Math.random() * 900000) + 1000 : Number(val) || 42;
+      initWorld(nextSeed);
+    });
+  });
+
+  document.querySelectorAll("[data-game-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      audio.playUiClick();
+      const nextMode = btn.getAttribute("data-game-mode") === "creative" ? "creative" : "survival";
+      if (nextMode !== currentGameMode) {
+        currentGameMode = nextMode;
+        initWorld(currentSeed);
+      }
+    });
+  });
+
+  document.querySelectorAll("[data-difficulty]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      audio.playUiClick();
+      const nextDiff = btn.getAttribute("data-difficulty") === "astral" ? "astral" : "moonmeadow";
+      if (nextDiff !== currentDifficulty) {
+        currentDifficulty = nextDiff;
+        initWorld(currentSeed);
+      }
+    });
+  });
+
+  // Top-right HUD quick buttons
+  els.btnInv?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (ui?.activeScreen) ui.closeScreen();
+    else {
+      setBreakHeld(false);
+      ui?.openScreen("inventory");
+    }
+  });
   els.btnBench.addEventListener("click", (e) => {
     e.stopPropagation();
     toggleBenchDrawer();
@@ -732,6 +1199,10 @@ function bindEvents() {
   });
   els.btnFly.addEventListener("click", (e) => {
     e.stopPropagation();
+    if (currentGameMode === "survival" && typeof mbt.mc_new_world === "function") {
+      showToast("Flight is Creative-only (SC2-001)", 1600);
+      return;
+    }
     pendingToggleFly = true;
   });
   els.btnSeed.addEventListener("click", (e) => {
@@ -748,38 +1219,63 @@ function bindEvents() {
     runMoonBitMicroBench(12000, 5);
   });
 
-  if (els.optSensitivity) {
-    els.optSensitivity.addEventListener("input", () => {
-      sensitivityScale = Number(els.optSensitivity.value) || 1.0;
-      if (els.optSensitivityVal) {
-        els.optSensitivityVal.textContent = `${sensitivityScale.toFixed(1)}\u00d7`;
-      }
+  // Settings sliders & checkboxes
+  const bindSlider = (el, key, onUpdate) => {
+    if (!el) return;
+    el.addEventListener("input", () => {
+      settings[key] = Number(el.value);
+      syncSettingsControls();
+      applySettingsToEngine();
+      persistSettings(settings);
+      if (onUpdate) onUpdate(settings[key]);
     });
-  }
-  if (els.optInvertY) {
-    els.optInvertY.addEventListener("change", () => {
-      invertY = Boolean(els.optInvertY.checked);
-    });
-  }
+  };
+  bindSlider(els.optSensitivity, "sensitivity");
+  bindSlider(els.optFov, "fov", (v) => {
+    currentFov = v;
+  });
+  bindSlider(els.optRenderDist, "renderDistance");
+  bindSlider(els.optVolMaster, "volMaster");
+  bindSlider(els.optVolMusic, "volMusic");
+  bindSlider(els.optVolAmbience, "volAmbience");
+  bindSlider(els.optVolSfx, "volSfx");
 
-  // Drop the very first mousemove after acquiring pointer lock to avoid cursor-offset jumps (P1-9)
+  els.optInvertY?.addEventListener("change", () => {
+    settings.invertY = Boolean(els.optInvertY.checked);
+    persistSettings(settings);
+  });
+
   document.addEventListener("pointerlockchange", () => {
     if (document.pointerLockElement === els.canvas) {
       dropNextLockedMove = true;
       dragging = false;
+    } else {
+      setBreakHeld(false);
     }
   });
 
-  // Canvas interactions: Pointer Lock OR unlocked click-to-break / drag-to-look (P1-9)
+  // Autosave on tab hide / background (SC2-014)
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") {
+      setBreakHeld(false);
+      saveWorldToLocalStorage(true);
+    }
+  });
+  window.addEventListener("blur", () => {
+    setBreakHeld(false);
+    keys.clear();
+  });
+
+  // Canvas interactions
   els.canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
   els.canvas.addEventListener("mousedown", (e) => {
-    if (!playing) return;
+    if (!playing || ui?.isModalOpen()) return;
     audio.unlock();
     const locked = document.pointerLockElement === els.canvas;
     if (locked) {
-      if (e.button === 0) doBreak();
-      else if (e.button === 2) doPlace();
+      if (e.button === 0) doLeftClickDown();
+      else if (e.button === 2) doUseOrPlace();
     } else {
       if (e.button === 0) {
         dragging = true;
@@ -787,29 +1283,31 @@ function bindEvents() {
         dragTotalDist = 0;
         lastDragX = e.clientX;
         lastDragY = e.clientY;
-        if (els.canvas.requestPointerLock) {
-          try {
-            els.canvas.requestPointerLock();
-          } catch {}
+        if (typeof mbt.mc_set_break_held === "function") {
+          setBreakHeld(true);
         }
+        requestCanvasPointerLock();
       } else if (e.button === 2) {
-        doPlace();
+        doUseOrPlace();
       }
     }
   });
 
   window.addEventListener("mouseup", (e) => {
-    if (playing && dragging && dragWasUnlocked && e.button === 0 && dragTotalDist < 4) {
-      // Unlocked left-click without drag breaks block (works even when Pointer Lock is blocked, P1-9)
-      doBreak();
+    if (e.button === 0) {
+      const wasShortUnlockedClick = playing && dragging && dragWasUnlocked && dragTotalDist < 4;
+      setBreakHeld(false);
+      if (wasShortUnlockedClick && typeof mbt.mc_set_break_held !== "function") {
+        doBreak();
+      }
     }
     dragging = false;
     dragWasUnlocked = false;
   });
 
   window.addEventListener("mousemove", (e) => {
-    if (!playing) return;
-    const ySign = invertY ? -1 : 1;
+    if (!playing || ui?.isModalOpen()) return;
+    const ySign = settings.invertY ? -1 : 1;
     if (document.pointerLockElement === els.canvas) {
       if (dropNextLockedMove) {
         dropNextLockedMove = false;
@@ -817,9 +1315,8 @@ function bindEvents() {
       }
       const mx = e.movementX || 0;
       const my = e.movementY || 0;
-      // Ignore synthetic/browser pointer-lock spikes > 200 px (P1-9)
       if (Math.abs(mx) > 200 || Math.abs(my) > 200) return;
-      const sens = BASE_LOOK_SENSITIVITY * sensitivityScale;
+      const sens = BASE_LOOK_SENSITIVITY * settings.sensitivity;
       yaw -= mx * sens;
       pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, pitch - my * sens * ySign));
     } else if (dragging) {
@@ -828,46 +1325,74 @@ function bindEvents() {
       lastDragX = e.clientX;
       lastDragY = e.clientY;
       dragTotalDist += Math.hypot(dx, dy);
+      if (dragTotalDist > 6) setBreakHeld(false);
       if (Math.abs(dx) > 200 || Math.abs(dy) > 200) return;
-      const sens = BASE_DRAG_SENSITIVITY * sensitivityScale;
+      const sens = BASE_DRAG_SENSITIVITY * settings.sensitivity;
       yaw -= dx * sens;
       pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, pitch - dy * sens * ySign));
     }
   });
 
   window.addEventListener("wheel", (e) => {
-    if (!playing || !state) return;
+    if (!playing || !state || ui?.isModalOpen()) return;
     const dir = e.deltaY > 0 ? 1 : -1;
     selectSlot((state.slot || 0) + dir);
   });
 
   window.addEventListener("keydown", (e) => {
     if (document.activeElement === els.seedInput) {
-      if (e.key === "Enter") enterWorld();
+      if (e.key === "Enter") enterWorld(true);
       return;
     }
     const code = e.code;
-    keys.add(code);
 
-    if (code === "KeyB") {
+    if (code === "KeyB" && !ui?.isModalOpen()) {
       e.preventDefault();
       toggleBenchDrawer();
       return;
     }
     if (code === "Escape") {
+      if (ui?.activeScreen) {
+        ui.closeScreen();
+        return;
+      }
       if (playing && document.pointerLockElement !== els.canvas) {
-        showPauseOverlay();
+        showPauseOverlay(false);
       }
       return;
     }
-    if (!playing) return;
+    if (code === "KeyE" && (playing || ui?.activeScreen)) {
+      e.preventDefault();
+      if (ui?.activeScreen) {
+        ui.closeScreen();
+      } else if (!ui?.deathShown) {
+        setBreakHeld(false);
+        ui?.openScreen("inventory");
+      }
+      return;
+    }
+
+    if (!playing || ui?.isModalOpen()) return;
+    keys.add(code);
 
     if (code === "KeyF") {
-      pendingToggleFly = true;
+      if (currentGameMode === "survival" && typeof mbt.mc_new_world === "function") {
+        showToast("Flight is disabled in Survival mode", 1500);
+      } else {
+        pendingToggleFly = true;
+      }
     } else if (code === "KeyT") {
       toggleDayNight();
-    } else if (code === "KeyE") {
-      doPlace();
+    } else if (code === "KeyQ") {
+      e.preventDefault();
+      if (typeof mbt.mc_drop_selected === "function") {
+        const dropped = mbt.mc_drop_selected(Boolean(e.ctrlKey));
+        if (dropped > 0) {
+          audio.playUiClick();
+          const inv = ui?.fetchInventory();
+          if (inv) ui.renderHotbar(inv.slots, state ? state.slot || 0 : 0, currentGameMode);
+        }
+      }
     } else if (code === "KeyR") {
       requestWorldRegenerate(true);
     } else if (code === "KeyM") {
@@ -896,8 +1421,9 @@ function stepSimulation(dtSec) {
   let extraMask = 0;
 
   const isFlying = Boolean(state && state.flying);
+  const canMove = playing && !ui?.isModalOpen();
 
-  if (playing) {
+  if (canMove) {
     if (keys.has("KeyW") || keys.has("ArrowUp")) fwd += 1;
     if (keys.has("KeyS") || keys.has("ArrowDown")) fwd -= 1;
     if (keys.has("KeyD") || keys.has("ArrowRight")) strafe += 1;
@@ -910,12 +1436,8 @@ function stepSimulation(dtSec) {
       if (isFlying) vert -= 1;
       else extraMask |= INPUT_SNEAK;
     }
-    if (keys.has("KeyC") && !isFlying) {
-      extraMask |= INPUT_SNEAK;
-    }
-    if ((keys.has("ControlLeft") || keys.has("ControlRight")) && !isFlying) {
-      extraMask |= INPUT_SPRINT;
-    }
+    if (keys.has("KeyC") && !isFlying) extraMask |= INPUT_SNEAK;
+    if ((keys.has("ControlLeft") || keys.has("ControlRight")) && !isFlying) extraMask |= INPUT_SPRINT;
   }
 
   const toggleFly = pendingToggleFly;
@@ -926,12 +1448,49 @@ function stepSimulation(dtSec) {
   stepRing.push(performance.now() - t0);
   state = JSON.parse(raw);
 
-  // Horizontal speed & vertical velocity for bobbing, landing dip, and audio feedback
+  // Pull v2 sky, mining progress, and spatial audio events every frame
+  if (typeof mbt.mc_sky === "function") {
+    skyState = safeJsonParse(mbt.mc_sky(), skyState);
+  }
+  if (typeof mbt.mc_mining_progress === "function") {
+    miningState = safeJsonParse(mbt.mc_mining_progress(), null);
+    if (miningState && miningState.active && miningState.stage > lastBreakStage) {
+      lastBreakStage = miningState.stage;
+      swingTimer = 1.0;
+    } else if (!miningState || !miningState.active) {
+      lastBreakStage = 0;
+    }
+  }
+  if (typeof mbt.mc_audio_events === "function") {
+    audio.consumeEvents(mbt.mc_audio_events());
+  }
+
+  // Spawn break particles when survival hold-to-break finishes breaking a block
+  if (typeof state.broken === "number" && state.broken > prevBrokenCount) {
+    prevBrokenCount = state.broken;
+    swingTimer = 1.0;
+    if (renderer && state.hit) {
+      renderer.spawnBreakParticles(state.bx, state.by, state.bz, state.hitBlock || 3);
+    }
+  }
+
+  // Hurt vignette & impact cue when player health drops
+  if (typeof state.health === "number" && state.health < prevHealth) {
+    hurtFlashUntil = performance.now() + 260;
+    if (typeof mbt.mc_audio_events !== "function") {
+      audio.playHurt();
+    }
+  }
+  if (typeof state.health === "number") prevHealth = state.health;
+
+  // Listener tracking + movement feedback
+  audio.updateListener(state.x, state.eyeY, state.z, state.yaw, state.pitch);
+
   const invDt = dtSec > 0.0001 ? 1 / dtSec : 60;
-  const hSpeed = Math.hypot(state.x - prevX, state.z - prevZ) * invDt;
+  const horizStep = Math.hypot(state.x - prevX, state.z - prevZ);
+  const hSpeed = horizStep * invDt;
   const estVy = (state.y - prevY) * invDt;
 
-  // Landing dip & landing thud
   if (!prevOnGround && state.onGround && !state.flying && !state.inWater && estVy < -2.2) {
     landingDip = Math.max(-0.16, -0.025 * Math.min(8, Math.abs(estVy)));
     audio.playLand(Math.abs(estVy));
@@ -939,30 +1498,29 @@ function stepSimulation(dtSec) {
   landingDip *= Math.exp(-14 * dtSec);
   if (Math.abs(landingDip) < 0.0005) landingDip = 0;
 
-  // Water entry / exit splash
   if (Boolean(state.inWater) !== prevInWater) {
-    audio.playSplash(Boolean(state.inWater));
+    audio.playSplash(Boolean(state.inWater), { x: state.x, y: state.y, z: state.z });
   }
 
-  // Grounded view bobbing
-  const movingOnGround = playing && state.onGround && !state.flying && hSpeed > 0.4;
+  const movingOnGround = canMove && state.onGround && !state.flying && hSpeed > 0.4;
   bobBlend += ((movingOnGround ? 1 : 0) - bobBlend) * Math.min(1, dtSec * 10);
-  if (movingOnGround) {
-    bobPhase += dtSec * Math.min(9.5, hSpeed) * 1.95;
-  }
+  if (movingOnGround) bobPhase += dtSec * Math.min(9.5, hSpeed) * 1.95;
 
-  // Smooth Sprint FOV kick (+5 deg)
-  const sprintingNow = playing && !state.flying && Boolean(state.sprinting || (extraMask & INPUT_SPRINT)) && hSpeed > 1.0;
-  const targetFov = BASE_FOV_DEG + (sprintingNow ? SPRINT_FOV_BOOST : 0);
+  const sprintingNow = canMove && !state.flying && Boolean(state.sprinting || (extraMask & INPUT_SPRINT)) && hSpeed > 1.0;
+  const targetFov = settings.fov + (sprintingNow ? SPRINT_FOV_BOOST : 0);
   currentFov += (targetFov - currentFov) * Math.min(1, dtSec * 10);
 
-  // Held-block swing & slot pop decay
   if (swingTimer > 0) swingTimer = Math.max(0, swingTimer - dtSec * 4.8);
   if (slotPopTimer > 0) slotPopTimer = Math.max(0, slotPopTimer - dtSec * 6.0);
 
-  if (playing && (fwd !== 0 || strafe !== 0) && (state.onGround || state.inWater) && !state.flying) {
-    audio.playStep(state.inWater, sprintingNow);
-  }
+  // Footsteps strictly every 0.45 blocks walked (SC2-015)
+  audio.updateFootsteps(horizStep, {
+    inWater: Boolean(state.inWater),
+    onGround: Boolean(state.onGround),
+    flying: Boolean(state.flying),
+    groundBlockId: state.groundBlock || 1,
+    active: canMove,
+  });
 
   prevX = state.x;
   prevY = state.y;
@@ -985,6 +1543,7 @@ function tick(now) {
 
   if (renderer && state) {
     renderer.stepParticles(dtSec);
+    const entities = typeof mbt.mc_entities === "function" ? mbt.mc_entities() : null;
     const bobX = Math.cos(bobPhase) * 0.022 * bobBlend;
     const bobY = Math.sin(bobPhase * 2.0) * 0.042 * bobBlend;
     lastRenderStats = renderer.render(state, now * 0.001, {
@@ -995,10 +1554,12 @@ function tick(now) {
       heldBlockId: getSelectedBlockId(),
       swingProgress: swingTimer > 0 ? 1 - swingTimer : 0,
       slotPop: slotPopTimer,
+      entities,
+      sky: skyState,
+      mining: miningState,
     });
   }
 
-  // Record actual JS CPU work time (not vsync rAF wall delta) for the sparkline (P2-10)
   cpuFrameRing.push(Math.max(0.05, performance.now() - cpuStart));
   updateTelemetryPanel(false);
   requestAnimationFrame(tick);
@@ -1016,11 +1577,45 @@ function bootstrap() {
   }
   try {
     const launch = parseLaunchParams();
+    currentGameMode = launch.gameMode;
+    currentDifficulty = launch.difficulty;
+
     renderer = new VoxelRenderer(els.canvas);
-    buildHotbar(renderer.atlasPixels);
+    syncSettingsControls();
+    applySettingsToEngine();
+
+    ui = new GameUI({
+      mbt,
+      audio,
+      atlasPixels: renderer.atlasPixels,
+      onSelectSlot: (slot) => selectSlot(slot),
+      onCloseScreen: () => {
+        if (playing) {
+          requestCanvasPointerLock();
+        }
+      },
+      onRespawn: () => {
+        if (typeof mbt.mc_respawn === "function") {
+          state = JSON.parse(mbt.mc_respawn());
+          prevHealth = typeof state.health === "number" ? state.health : 20;
+          ui.updateDeathScreen(false);
+          showToast("Respawned at the Moonstone Shrine", 1800);
+        }
+      },
+      onToast: showToast,
+    });
+
     bindEvents();
     initWorld(launch.seed, launch);
     probeShippedWasmGcArtifact();
+    syncResumeSaveButton();
+
+    // 60-second autosave loop (SC2-014)
+    setInterval(() => {
+      if (playing && hasEnteredOnce) {
+        saveWorldToLocalStorage(true);
+      }
+    }, AUTOSAVE_INTERVAL_MS);
 
     initialized = true;
     if (els.btnPlay) {
@@ -1028,29 +1623,32 @@ function bootstrap() {
       els.btnPlay.removeAttribute("aria-disabled");
       els.btnPlay.textContent = "Enter World";
     }
-    if (els.errorRecovery) {
-      els.errorRecovery.classList.add("hidden");
-    }
-    els.statusBanner.textContent = "Ready · 602,112 voxels generated in MoonBit 1.0 RC1";
+    els.errorRecovery?.classList.add("hidden");
+    els.statusBanner.textContent = "Ready · 602,112 voxels · 9-Pass WebGL2 · 23-Cue ElevenLabs Studio Audio";
 
-    if (launch.openBench) {
-      toggleBenchDrawer(true);
-    }
-    if (launch.autostart) {
-      enterWorld(false);
-    }
+    if (launch.openBench) toggleBenchDrawer(true);
+    if (launch.autostart) enterWorld(false);
 
-    // Verification & automation hook
+    // Verification & automation hooks
     window.__SELUNECRAFT__ = {
       ready: true,
+      version: "2.0",
       getState: () => state,
+      getSky: () => skyState,
       getRenderStats: () => lastRenderStats,
       getLastMicroBench: () => lastMicroBench,
+      getAudioDebug: () => audio.getDebugInfo(),
+      initAudioGraph: () => audio.initGraph(),
       toggleBench: toggleBenchDrawer,
       toggleTime: toggleDayNight,
       runMicroBench: runMoonBitMicroBench,
       breakBlock: doBreak,
       placeBlock: doPlace,
+      openScreen: (name, pos) => ui.openScreen(name, pos),
+      closeScreen: () => ui.closeScreen(),
+      saveWorld: () => saveWorldToLocalStorage(true),
+      buildSavePayload,
+      loadWorldFromJson,
       streamAll: () => streamDirtyChunks(64),
       enterWorld,
       showPauseOverlay,
@@ -1070,9 +1668,7 @@ function bootstrap() {
       els.statusBanner.textContent = `Init error: ${err?.message || String(err)}`;
       els.statusBanner.style.color = "#FF758F";
     }
-    if (els.errorRecovery) {
-      els.errorRecovery.classList.remove("hidden");
-    }
+    els.errorRecovery?.classList.remove("hidden");
     console.error("SelûneCraft bootstrap error:", err);
   }
 }

@@ -1,6 +1,6 @@
-/* SelûneCraft Website & Launcher Controller
+/* SelûneCraft v2 Website & Launcher Controller
  * - Theme persistence (Astral Midnight <-> Celestial Vellum) in localStorage["selunecraft-launcher-theme"]
- * - Live URL query-param builder (?seed=&tod=&mode=&bench=&autostart=)
+ * - Live URL query-param builder (?seed=&mode=survival|creative&difficulty=moonmeadow|astral&tod=&bench=&autostart=1)
  * - Embedded full-viewport iframe stage + direct fullscreen launch
  * - Accessible copy buttons with verified fallback
  */
@@ -12,8 +12,14 @@
     twilight: "Twilight",
   };
   const MODE_LABELS = {
+    survival: "Survival",
+    creative: "Creative",
     walk: "Walk",
     fly: "Fly",
+  };
+  const DIFF_LABELS = {
+    moonmeadow: "Moonmeadow",
+    astral: "Astral",
   };
 
   function getStoredTheme() {
@@ -62,6 +68,7 @@
     const randomBtn = document.getElementById("btn-random-seed");
     const todInputs = Array.from(document.querySelectorAll('input[name="tod"]'));
     const modeInputs = Array.from(document.querySelectorAll('input[name="mode"]'));
+    const diffInputs = Array.from(document.querySelectorAll('input[name="difficulty"]'));
     const benchCheckbox = document.getElementById("opt-bench");
     const previewCode = document.getElementById("launch-url-preview");
     const launchEmbedBtn = document.getElementById("btn-launch-embed");
@@ -80,16 +87,19 @@
       const todRadio = todInputs.find((r) => r.checked);
       const tod = todRadio ? todRadio.value : "night";
       const modeRadio = modeInputs.find((r) => r.checked);
-      const mode = modeRadio ? modeRadio.value : "walk";
+      const mode = modeRadio ? modeRadio.value : "survival";
+      const diffRadio = diffInputs.find((r) => r.checked);
+      const difficulty = diffRadio ? diffRadio.value : null;
       const bench = Boolean(benchCheckbox && benchCheckbox.checked);
-      return { seed, tod, mode, bench };
+      return { seed, tod, mode, difficulty, bench };
     }
 
     function buildLaunchUrl(cfg) {
       const params = new URLSearchParams();
       params.set("seed", String(cfg.seed));
-      params.set("tod", cfg.tod);
       params.set("mode", cfg.mode);
+      if (cfg.difficulty) params.set("difficulty", cfg.difficulty);
+      params.set("tod", cfg.tod);
       if (cfg.bench) params.set("bench", "1");
       params.set("autostart", "1");
       return `${gameBaseUrl}?${params.toString()}`;
@@ -121,7 +131,8 @@
       if (stageBadge) {
         const todTxt = TOD_LABELS[cfg.tod] || cfg.tod;
         const modeTxt = MODE_LABELS[cfg.mode] || cfg.mode;
-        stageBadge.textContent = `Seed ${cfg.seed} · ${todTxt} · ${modeTxt}${cfg.bench ? " · Bench" : ""}`;
+        const diffTxt = cfg.difficulty ? ` · ${DIFF_LABELS[cfg.difficulty] || cfg.difficulty}` : "";
+        stageBadge.textContent = `Seed ${cfg.seed} · ${modeTxt}${diffTxt} · ${todTxt}${cfg.bench ? " · Bench" : ""}`;
       }
       if (stageOpenTab) stageOpenTab.setAttribute("href", url);
       stageIframe.setAttribute("src", url);
@@ -156,7 +167,8 @@
     for (const btn of presetButtons) {
       btn.addEventListener("click", () => {
         const val = btn.getAttribute("data-seed-preset") || "42";
-        if (seedInput) seedInput.value = val;
+        const nextSeed = val === "random" ? String(100 + Math.floor(Math.random() * 999899)) : val;
+        if (seedInput) seedInput.value = nextSeed;
         syncLaunchTargets();
       });
     }
@@ -169,7 +181,7 @@
       });
     }
 
-    for (const r of [...todInputs, ...modeInputs]) {
+    for (const r of [...todInputs, ...modeInputs, ...diffInputs]) {
       r.addEventListener("change", () => syncLaunchTargets());
     }
 
@@ -191,7 +203,6 @@
       }
     });
 
-    // Copy buttons with verified clipboard fallback
     const copyBtns = Array.from(document.querySelectorAll(".copy-btn[data-copy]"));
     for (const btn of copyBtns) {
       btn.addEventListener("click", async () => {
