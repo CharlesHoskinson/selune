@@ -1,0 +1,21 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_policy/proofs"
+
+// Values
+pub fn assertion_count_monotonic_ok(Int32, Int32) -> Bool
+
+pub fn mutation_gate_passes(Int32, Int32, Int32) -> Bool
+
+pub fn policy_gate_allows(Bool, Bool, Bool, Bool, Bool, Bool, Bool) -> Bool
+
+pub fn skipped_tests_non_increasing(Int32, Int32) -> Bool
+
+pub fn test_count_monotonic_ok(Int32, Int32) -> Bool
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits
