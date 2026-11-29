@@ -1,0 +1,22 @@
+# Minecraft Java Survival and SelûneCraft
+
+Minecraft Java 26.3 Survival is the reference. The comparison uses Mojang's documentation and release notes. SelûneCraft findings come from source inspection, the MoonBit tests, and the recorded web playtest. The playtest started from the launcher and completed all five stages of Prospector’s Camp. [Minecraft Java 26.3](https://www.minecraft.net/en-us/article/minecraft-java-edition-26-3)
+
+| Player task | SelûneCraft today | Gap and proposed change |
+| --- | --- | --- |
+| Return to a saved world | One browser slot, with manual export and import. The repair protects a different world's save when a new seed is played. | Save each world under its own identity, even when two worlds share a seed. Preserve the last readable save on failure. SCG-001. |
+| Recover after losing tools | The camp provides initial Moonsteel. Stone can mine iron, but Moonsteel ore requires a higher tier. Legacy worlds have no camp cache. | Give iron a recovery role. An iron-fitted pick can reopen the Moonsteel path and the journal can direct the player there. SCG-002, SCG-007. |
+| Keep combat loot | Four species, health, melee, and loot tables exist. A lethal hit can remove a mob while the full item pool discards its loot. | Queue undelivered items and persist the queue. Recover each item once when capacity returns. SCG-003. |
+| Play with keyboard and a touchpad | Keyboard movement and aim exist. P uses fixtures. Some actions require mouse capture, and inventory slots handle mouse-down. | Support mining and combat when pointer lock fails. Make focused inventory slots work through keyboard activation. SCG-004, SCG-005. |
+| Learn a recipe in game | The grid previews a matched recipe. The camp displays its Moonsteel recipe. The primed furnace omits the next Silverfire ingredient. | Show station-specific recipes, matching inputs, and missing quantities. SCG-006. |
+| Build and furnish a safe room | Mounted torches have face support. Doors can float above air. The camp has a ready-made table, furnace, and chest. | Validate doors, add explicit placement and previews, register rooms as outposts, and add a half-height block with matching collision. SCG-009, SCG-010, SCG-017–019. |
+| Renew food and respond to a threat | Starroot is generated and harvested. It has no growth cycle. Melee can fall through to mining during invulnerability. | Replant and grow Starroot, keep a glancing blow in combat, and telegraph a Stalker strike before it lands. SCG-011, SCG-012, SCG-020. |
+| Explore and find the way back | Three biomes, caves, four ore bands, and a shrine exist. The camp bearing ends on completion. Generation checks count cave mouths and ore. | Keep a return bearing. Check that the presets have walkable routes, optional destinations, a cave round trip, and rewards that stay claimed. SCG-008, SCG-013, SCG-014. |
+| Follow gameplay with sound muted | Audible cues and adaptive music exist. The repair verifies audio startup and recovery with normal browser input. | Caption an eligible cue at the gameplay-event boundary so browser audio policy or volume does not hide the information. SCG-015. |
+| Give advanced materials a lasting use | Silverfire tools improve speed and durability. The camp ends at its first Moonsteel harvest. | Restore a shrine workshop that maintains equipment. Check durability limits and material consumption. SCG-016. |
+
+Minecraft’s recipe discovery, first-night shelter, controls and structures informed the tasks. SelûneCraft’s Moonsteel route, shrine, Starroot, Stalker and destinations define the proposed experience. [First-night survival](https://www.minecraft.net/en-us/article/how-survive-your-first-night-minecraft) · [Recipe book](https://www.minecraft.net/en-us/article/minecraft-java-edition-1-21-2) · [Controls](https://www.minecraft.net/en-us/article/minecraft-controls) · [Terrain and ore](https://www.minecraft.net/en-us/article/caves---cliffs--part-ii-out-today-java) · [Trial Chambers](https://www.minecraft.net/en-us/article/minecraft-java-edition-1-21) · [Accessibility](https://www.minecraft.net/en-us/accessibility)
+
+## After the three milestones
+
+Consider named storage, renewable Glow-Sheep fleece, and transport between regions after the current 112 × 48 × 112 world supports repeatable round trips. Put item automation after conservation tests are in place. A future home-respawn change needs an explicit revision of SC2-004, which requires respawn at the shrine.

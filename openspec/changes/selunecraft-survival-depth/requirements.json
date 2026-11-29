@@ -1,0 +1,145 @@
+{
+  "version": 1,
+  "requirements": [
+    {
+      "id": "SCG-001",
+      "uid": "cf052935-cf62-470d-b0d1-c106c2d22ae2",
+      "statement": "When SelûneCraft autosaves a world, the browser shall write to that world's save slot.",
+      "statement_digest": "sha256-ears-utf8-v1:c284620f6060a0d6371a1721fee20cbc9da560747c000b06f47f13106035dbd4",
+      "specification": "specs/world-saves/spec.md#requirement-scg-001-independent-world-saves"
+    },
+    {
+      "id": "SCG-002",
+      "uid": "faa69a30-53ae-4311-b798-a2f299b22786",
+      "statement": "When a Survival player finishes mining Moonsteel ore with an iron-fitted pickaxe, SelûneCraft shall drop Raw Moonsteel.",
+      "statement_digest": "sha256-ears-utf8-v1:1eddaccccb39c9391ef0f24698b1ddd2603706c5a6a246bcc53e758726d9419e",
+      "specification": "specs/survival-progression/spec.md#requirement-scg-002-recover-the-moonsteel-upgrade"
+    },
+    {
+      "id": "SCG-003",
+      "uid": "6a418a22-e2d3-4be4-9b1a-89d4fe71f2be",
+      "statement": "When a lethal hit produces more loot than the item pool can hold, SelûneCraft shall record each undelivered drop.",
+      "statement_digest": "sha256-ears-utf8-v1:d04ea6e6c69e4f1e7c4e0c9fdfbb574a6ba3979a59021d96f7f8e9da78bb3e4b",
+      "specification": "specs/wildlife-combat/spec.md#requirement-scg-003-keep-mob-loot-when-item-storage-is-full"
+    },
+    {
+      "id": "SCG-004",
+      "uid": "44d46be7-bff0-485a-b7cf-481127bdc4d9",
+      "statement": "While pointer lock is unavailable, the game shall accept keyboard controls for aiming, attacking, mining and using fixtures.",
+      "statement_digest": "sha256-ears-utf8-v1:95ceeb6f10a1cc3eb91a1dd683db272a9ac1222de16cf817e224d7472b1dc42d",
+      "specification": "specs/browser-play/spec.md#requirement-scg-004-play-without-pointer-lock"
+    },
+    {
+      "id": "SCG-005",
+      "uid": "4d56f868-6008-4301-8c0f-f461ad91bdf0",
+      "statement": "When the player activates a focused inventory slot with Enter or Space, the inventory shall apply the same transfer as a primary click.",
+      "statement_digest": "sha256-ears-utf8-v1:ac965486cc82e90ede8559c0f32543f48c99f1c5875c393d2e85277cee7fcc3c",
+      "specification": "specs/browser-play/spec.md#requirement-scg-005-operate-inventory-with-the-keyboard"
+    },
+    {
+      "id": "SCG-006",
+      "uid": "537e234b-bf90-4ff2-ba0c-a1082f0b75a3",
+      "statement": "When the player opens the recipe journal at a fixture, SelûneCraft shall display the recipes that can use that fixture.",
+      "statement_digest": "sha256-ears-utf8-v1:878d4ae290ba7f2a57cef0e5c6a56335d181d2d2f977f7354177d04a1312259d",
+      "specification": "specs/survival-progression/spec.md#requirement-scg-006-inspect-available-recipes"
+    },
+    {
+      "id": "SCG-007",
+      "uid": "5560e3cf-1822-4ba9-994e-34945aecd26e",
+      "statement": "When the tracked survival objective loses an available prerequisite, the journal shall show an obtainable recovery step.",
+      "statement_digest": "sha256-ears-utf8-v1:1025192da7a1f0533cf5b2eb34b31e1beac2f48d6cf535eba5b626297c94d17a",
+      "specification": "specs/survival-progression/spec.md#requirement-scg-007-recover-a-blocked-objective"
+    },
+    {
+      "id": "SCG-008",
+      "uid": "8b3eb1df-ea59-4e15-b919-45c98fa69f6a",
+      "statement": "While the shrine bearing is enabled, SelûneCraft shall display the direction from the player to the Moonstone Shrine.",
+      "statement_digest": "sha256-ears-utf8-v1:e5d0fadc704eb9df98cee78d23652d5776cc75417c0006563d2334c3cd4fc783",
+      "specification": "specs/world-discovery/spec.md#requirement-scg-008-return-to-the-shrine"
+    },
+    {
+      "id": "SCG-009",
+      "uid": "49e6730b-6a47-4978-b716-b3ffbfb790ae",
+      "statement": "When a Survival player registers a lit and enclosed room, SelûneCraft shall save the outpost name and position.",
+      "statement_digest": "sha256-ears-utf8-v1:dac38184748ab4f86a78f9b6acf3fb49637c4055214a1a908f559b067cd1986d",
+      "specification": "specs/building-fixtures/spec.md#requirement-scg-009-register-a-player-built-outpost"
+    },
+    {
+      "id": "SCG-010",
+      "uid": "1871021f-d5b0-402f-a99b-509a9c92f838",
+      "statement": "When the player aims a placeable item at a surface, SelûneCraft shall preview the target face and the placement validity.",
+      "statement_digest": "sha256-ears-utf8-v1:3c32fe2e2b3d63b94896126c9e34f4648d265019c24b04e77ca6cd8fa09cf282",
+      "specification": "specs/building-fixtures/spec.md#requirement-scg-010-preview-build-placement"
+    },
+    {
+      "id": "SCG-011",
+      "uid": "89eb708d-d0e8-477d-a97b-e30dab06e5d6",
+      "statement": "When a planted and watered Starroot bed reaches moonrise, SelûneCraft shall advance its growth by one stage.",
+      "statement_digest": "sha256-ears-utf8-v1:508ea464bd82842999e588ba763bac9b40e09d65a644d076b5337a75827244c7",
+      "specification": "specs/wildlife-combat/spec.md#requirement-scg-011-grow-starroot"
+    },
+    {
+      "id": "SCG-012",
+      "uid": "7b6c83d6-efa8-432b-b518-93220cb1f399",
+      "statement": "When an attack selects a temporarily invulnerable mob, SelûneCraft shall keep the input in combat until the press ends.",
+      "statement_digest": "sha256-ears-utf8-v1:26c864ca7653f4923cc6336b17564ec4f951b91a5ed10b3b10251213449bfdd9",
+      "specification": "specs/wildlife-combat/spec.md#requirement-scg-012-classify-an-attack-before-mining"
+    },
+    {
+      "id": "SCG-013",
+      "uid": "307f79dc-ab91-4b41-8caf-3c2584eb8c16",
+      "statement": "When a new Survival world generates, SelûneCraft shall place a reachable highland observatory and a reachable canyon lightwell.",
+      "statement_digest": "sha256-ears-utf8-v1:b8f309f4b9cc7b822ace72514a01724d51f7c6fdaa11981036f0a280edf0ed0f",
+      "specification": "specs/world-discovery/spec.md#requirement-scg-013-reach-optional-destinations"
+    },
+    {
+      "id": "SCG-014",
+      "uid": "6bfc18cb-5680-41a3-a6c2-cb466cac21f1",
+      "statement": "When the player reloads a world after claiming a destination reward, SelûneCraft shall preserve that reward's claimed state.",
+      "statement_digest": "sha256-ears-utf8-v1:9b4b6d5f02094b5989dd58086d86f1c139d77c1a767ccd51e2199b04741df269",
+      "specification": "specs/world-discovery/spec.md#requirement-scg-014-keep-discovery-rewards-spent"
+    },
+    {
+      "id": "SCG-015",
+      "uid": "741ae844-9348-4a52-8e77-84571e393e24",
+      "statement": "While gameplay captions are enabled, SelûneCraft shall display eligible audio events as text even with audio muted.",
+      "statement_digest": "sha256-ears-utf8-v1:1177c94dd81ef6fb62da2e6574c1ee35d9ed3ff40a0c7bb74009efd12e7ca8c9",
+      "specification": "specs/browser-play/spec.md#requirement-scg-015-caption-gameplay-cues"
+    },
+    {
+      "id": "SCG-016",
+      "uid": "a5623e22-6aa7-46b3-969f-64b0033aece6",
+      "statement": "When the player confirms a valid repair at the restored shrine workshop, SelûneCraft shall restore the tool's durability within its tier limit.",
+      "statement_digest": "sha256-ears-utf8-v1:42d40efaaead2dd9174bef2660eb8c08d005a666ef19b2f9bae9f1de2c1e9bab",
+      "specification": "specs/survival-progression/spec.md#requirement-scg-016-repair-equipment-at-the-shrine"
+    },
+    {
+      "id": "SCG-017",
+      "uid": "48cb7653-b9a5-401e-9b73-6abcf3330cbe",
+      "statement": "If a door placement has no solid floor, then SelûneCraft shall reject the placement without consuming the door.",
+      "statement_digest": "sha256-ears-utf8-v1:a93bfe40c409d6bb6323040ff224c0445562558a8946528b1c0f1be18f0c0e7d",
+      "specification": "specs/building-fixtures/spec.md#requirement-scg-017-reject-unsupported-doors"
+    },
+    {
+      "id": "SCG-018",
+      "uid": "5c4519d4-f264-45be-a328-79e936a9eb5d",
+      "statement": "When the player uses explicit placement on a valid fixture face, SelûneCraft shall place the selected item in the previewed cell.",
+      "statement_digest": "sha256-ears-utf8-v1:1fe7ea81bb5f50e585021a0e031cbf57e5d74234d292c26f7803a582c70befc9",
+      "specification": "specs/building-fixtures/spec.md#requirement-scg-018-choose-placement-on-an-interactive-block"
+    },
+    {
+      "id": "SCG-019",
+      "uid": "e44d0022-15e8-4683-9184-cff2bee6d3e8",
+      "statement": "When the player places a Moonwood half block, SelûneCraft shall use half the height of a full block for collision.",
+      "statement_digest": "sha256-ears-utf8-v1:140e9574851a386b5eb4b4d123bb8246ea71ccf98477738b0d6711535f9042ce",
+      "specification": "specs/building-fixtures/spec.md#requirement-scg-019-build-with-partial-height-blocks"
+    },
+    {
+      "id": "SCG-020",
+      "uid": "cc2ec8c2-31f6-46fe-9d35-cfed6119ec27",
+      "statement": "When a Shadow-Stalker commits to a strike, SelûneCraft shall show the attack direction before impact.",
+      "statement_digest": "sha256-ears-utf8-v1:361d697d63cd0579e022041faec59196f4c76d912921dfe7fed3af0db7cdbd19",
+      "specification": "specs/wildlife-combat/spec.md#requirement-scg-020-signal-a-stalker-strike"
+    }
+  ]
+}
