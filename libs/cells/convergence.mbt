@@ -18,7 +18,14 @@ pub(all) enum RefTxDecision {
 /// - Other `refs/heads/*` and `refs/tags/*`: ONLY `Queue` or `Collector`
 /// - Per-worktree private `HEAD`: allowed for `Agent` (never hits shared refs/)
 pub fn evaluate_ref_transaction(role : CellRole, refname : String) -> RefTxDecision {
-  if refname == "HEAD" {
+  if refname == "HEAD" || refname == "ORIG_HEAD" || refname == "AUTO_MERGE" {
+    return Allow
+  }
+  if has_prefix(refname, "worktrees/") && (
+    refname.has_suffix("/HEAD") ||
+    refname.has_suffix("/ORIG_HEAD") ||
+    refname.has_suffix("/AUTO_MERGE")
+  ) {
     return Allow
   }
   if refname == "refs/heads/main" {

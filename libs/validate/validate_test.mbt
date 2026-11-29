@@ -2,10 +2,10 @@
 test "hardened bwrap argv construction, solver RO mount, and security audit" {
   let spec = @agentic_validate.SandboxSpec::default(
     candidate_dir="/tmp/cand-01",
-    moon_home="/home/hoskinson/.moon",
+    moon_home="/home/sandbox/.moon",
     timeout_s=30,
     memory_mb=2048,
-    solver_bins=["/home/hoskinson/.local/bin/z3"],
+    solver_bins=["/home/sandbox/.local/bin/z3"],
   )
   let argv = match
     @agentic_validate.build_bwrap_argv(spec, @agentic_validate.MoonProve, []) {
@@ -27,7 +27,7 @@ test "hardened bwrap argv construction, solver RO mount, and security audit" {
   // Reject unsafe credential mount
   let unsafe_spec : @agentic_validate.SandboxSpec = {
     ..spec,
-    extra_ro_binds: [("/home/hoskinson/.ssh", "/work/ssh")],
+    extra_ro_binds: [("/home/sandbox/.ssh", "/work/ssh")],
   }
   assert_eq(
     @agentic_validate.build_bwrap_argv(
@@ -35,7 +35,7 @@ test "hardened bwrap argv construction, solver RO mount, and security audit" {
       @agentic_validate.MoonCheck,
       [],
     ),
-    Err(@agentic_validate.UnsafeMountPath("/home/hoskinson/.ssh")),
+    Err(@agentic_validate.UnsafeMountPath("/home/sandbox/.ssh")),
   )
 
   // Reject forbidden secret env var
@@ -197,7 +197,7 @@ test "ValidationWorker end-to-end: P0-04 cache provenance, P0-08 supervisor key,
     writer_secret=w_secret,
     attestation_keyid=keyid,
     attestation_key=att_key,
-    moon_home="/home/hoskinson/.moon",
+    moon_home="/home/sandbox/.moon",
     cache~,
     ledger~,
   )

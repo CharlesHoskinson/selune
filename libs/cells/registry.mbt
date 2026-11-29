@@ -311,6 +311,9 @@ pub fn CellRegistry::create_cell(
     lease_expires_ms: self.now_ms + self.config.default_lease_ms,
     created_ms: self.now_ms,
     updated_ms: self.now_ms,
+    started_ms: None,
+    cgroup_observed: false,
+    reclaim_started_ms: None,
     sealed_ms: None,
     reclaimed_ms: None,
     disk_bytes: estimated_disk_bytes,
@@ -355,11 +358,13 @@ fn CellRegistry::load_cas(
 ///|
 /// Supervisor transitions `Created -> Running` once the sandboxed agent process starts.
 /// Idempotent if already `Running` at `expected_version`.
+/// W7.3 / W5.2: `cgroup_observed` records whether the cell's cgroup has been positively observed.
 pub fn CellRegistry::start_running(
   self : CellRegistry,
   role : CellRole,
   cell_id : String,
   expected_version : Int64,
+  cgroup_observed? : Bool = true,
 ) -> Result[CellRecord, CellError] {
   if role != Supervisor {
     return Err(UnauthorizedRole(role~, action="start_running"))
@@ -381,6 +386,40 @@ pub fn CellRegistry::start_running(
     ..rec,
     state: Running,
     lease_expires_ms: self.now_ms + self.config.default_lease_ms,
+    started_ms: Some(self.now_ms),
+    cgroup_observed,
+    updated_ms: self.now_ms,
+    version: rec.version + 1L,
+  }
+  self.records.set(cell_id, updated)
+  Ok(updated)
+}
+
+///|
+/// Record positive observation of cgroup creation for a starting/running cell (W7.3 / W5.2).
+pub fn CellRegistry::mark_cgroup_observed(
+  self : CellRegistry,
+  role : CellRole,
+  cell_id : String,
+  expected_version : Int64,
+) -> Result[CellRecord, CellError] {
+  if role != Supervisor {
+    return Err(UnauthorizedRole(role~, action="mark_cgroup_observed"))
+  }
+  let rec = match self.load_cas(cell_id, expected_version) {
+    Err(e) => return Err(e)
+    Ok(r) => r
+  }
+  if rec.cgroup_observed {
+    return Ok(rec)
+  }
+  match rec.state {
+    Created | Running => ()
+    _ => return Err(InvalidTransition(cell=cell_id, from=rec.state, to=rec.state))
+  }
+  let updated : CellRecord = {
+    ..rec,
+    cgroup_observed: true,
     updated_ms: self.now_ms,
     version: rec.version + 1L,
   }
@@ -575,6 +614,11 @@ pub fn CellRegistry::claim_for_reclaim(
   if rec.state == Reclaimed {
     return Ok(rec)
   }
+  let is_live_state = rec.state == Created || rec.state == Running
+  let has_other_owner = match rec.collector_owner {
+    Some(cur_owner) => cur_owner != collector_id
+    None => false
+  }
   let next_state : CellState = match rec.state {
     Created | Running =>
       if self.now_ms < rec.lease_expires_ms {
@@ -585,36 +629,35 @@ pub fn CellRegistry::claim_for_reclaim(
     Submitted | Abandoned | Sealed => rec.state
     Reclaimed => Reclaimed
   }
-  match rec.collector_owner {
-    Some(cur_owner) if cur_owner != collector_id => {
-      if self.now_ms < rec.collector_lease_expires_ms {
-        return Err(
-          CollectorFenceMismatch(
-            cell=cell_id,
-            expected=rec.collector_fence + 1L,
-            actual=rec.collector_fence,
-          ),
-        )
-      }
-      if !takeover {
-        return Err(
-          CollectorFenceMismatch(
-            cell=cell_id,
-            expected=rec.collector_fence + 1L,
-            actual=rec.collector_fence,
-          ),
-        )
-      }
-    }
-    _ => ()
+  if !@proofs.can_reclaim_cell(
+      is_live_state,
+      rec.lease_expires_ms,
+      self.now_ms,
+      has_other_owner,
+      rec.collector_lease_expires_ms,
+      takeover,
+    ) {
+    return Err(
+      CollectorFenceMismatch(
+        cell=cell_id,
+        expected=rec.collector_fence + 1L,
+        actual=rec.collector_fence,
+      ),
+    )
   }
   let ttl = if collector_lease_ms > 0L { collector_lease_ms } else { 1L }
+  let next_fence = @proofs.next_collector_fence(rec.collector_fence)
+  let reclaim_start = match rec.reclaim_started_ms {
+    Some(t) => Some(t)
+    None => Some(self.now_ms)
+  }
   let updated : CellRecord = {
     ..rec,
     state: next_state,
     collector_owner: Some(collector_id),
-    collector_fence: rec.collector_fence + 1L,
+    collector_fence: next_fence,
     collector_lease_expires_ms: self.now_ms + ttl,
+    reclaim_started_ms: reclaim_start,
     updated_ms: self.now_ms,
     version: rec.version + 1L,
   }
@@ -673,17 +716,22 @@ pub fn CellRegistry::seal_cell(
     Sealed | Reclaimed =>
       return Err(InvalidTransition(cell=cell_id, from=rec.state, to=Sealed))
   }
-  let salvage_exp : Int64? = match salvage_ref {
-    Some(_) => Some(self.now_ms + self.config.salvage_ttl_ms)
+  let final_salvage_ref : String? = match salvage_ref {
+    Some(r) => Some(r)
+    None => rec.salvage_ref
+  }
+  let salvage_exp : Int64? = match final_salvage_ref {
+    Some(_) =>
+      match rec.salvage_expires_ms {
+        Some(exp) => Some(exp)
+        None => Some(self.now_ms + self.config.salvage_ttl_ms)
+      }
     None => rec.salvage_expires_ms
   }
   let updated : CellRecord = {
     ..rec,
     state: Sealed,
-    salvage_ref: match salvage_ref {
-      Some(r) => Some(r)
-      None => rec.salvage_ref
-    },
+    salvage_ref: final_salvage_ref,
     salvage_expires_ms: salvage_exp,
     sealed_ms: Some(self.now_ms),
     updated_ms: self.now_ms,
@@ -728,11 +776,11 @@ pub fn CellRegistry::mark_reclaimed(
   if rec.state != Sealed {
     return Err(InvalidTransition(cell=cell_id, from=rec.state, to=Reclaimed))
   }
-  let latency = if self.now_ms > rec.lease_expires_ms {
-    self.now_ms - rec.lease_expires_ms
-  } else {
-    0L
-  }
+  let latency = @proofs.reclaim_duration_ms(
+    self.now_ms,
+    rec.reclaim_started_ms.unwrap_or(0L),
+    rec.sealed_ms.unwrap_or(0L),
+  )
   self.reclaim_latencies_ms.push(latency)
   let updated : CellRecord = {
     ..rec,

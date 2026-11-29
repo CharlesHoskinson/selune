@@ -1,0 +1,23 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_cells/proofs"
+
+// Values
+pub fn can_mark_stale_running(Bool, Int64, Int64, Int64, Bool, Bool, Bool) -> Bool
+
+pub fn can_quarantine_row3_dir(Bool, Bool) -> Bool
+
+pub fn can_reclaim_cell(Bool, Int64, Int64, Bool, Int64, Bool) -> Bool
+
+pub fn can_run_prune_now(Int32, Int32, Bool) -> Bool
+
+pub fn next_collector_fence(Int64) -> Int64
+
+pub fn reclaim_duration_ms(Int64, Int64, Int64) -> Int64
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

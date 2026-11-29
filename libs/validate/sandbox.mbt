@@ -69,7 +69,7 @@ pub(all) struct SandboxSpec {
 ///|
 pub fn SandboxSpec::default(
   candidate_dir~ : String,
-  moon_home? : String = "/home/hoskinson/.moon",
+  moon_home? : String = "",
   timeout_s? : Int = 60,
   memory_mb? : Int = 2048,
   mount_mode? : CandidateMountMode = StrictReadOnly,
@@ -126,6 +126,7 @@ fn is_forbidden_env_key(key : String) -> Bool {
   let forbidden_tokens = [
     "SECRET", "TOKEN", "PASSWORD", "PASSWD", "CREDENTIAL", "API_KEY", "AWS_",
     "SSH_", "ANTHROPIC_", "OPENAI_", "GH_", "GITHUB_", "GOOGLE_",
+    "SELUNE_ATTESTATION_KEY", "SELUNE_TRUSTED_WRITERS", "SELUNE_TRUST_CONFIG",
   ]
   for tok in forbidden_tokens {
     if upper.contains(tok) {
@@ -209,15 +210,17 @@ pub fn SandboxSpec::validate_security(
 }
 
 ///|
-/// Construct hardened Bubblewrap argv for executing `moon check`, `moon test`, or `moon prove`
-/// with `--unshare-all --unshare-net`, RO `~/.moon`, RO candidate worktree, tmpfs workdir,
-/// stripped env, fixed `LC_ALL=C TZ=UTC`, and zero host credentials.
-pub fn build_bwrap_argv(
+/// Construct hardened Bubblewrap argv for executing an arbitrary `inner_cmd`
+/// with `--unshare-all --unshare-net`, RO moon_home, RO or overlay candidate worktree,
+/// optional ephemeral `.mooncakes` overlay (for RO candidate lock safety),
+/// tmpfs workdir, stripped env, fixed `LC_ALL=C TZ=UTC`, and zero host credentials.
+pub fn build_bwrap_job_argv(
   spec : SandboxSpec,
-  method_kind : ValidationMethod,
-  flags : Array[String],
+  inner_cmd : Array[String],
   etc_passwd_path? : String = "/tmp/mbt-sandbox-passwd",
   etc_group_path? : String = "/tmp/mbt-sandbox-group",
+  cwd? : String = "/work/src",
+  has_mooncakes? : Bool = false,
 ) -> Result[Array[String], SandboxPolicyError] {
   match spec.validate_security() {
     Err(e) => return Err(e)
@@ -304,6 +307,17 @@ pub fn build_bwrap_argv(
       argv.push("--ro-bind")
       argv.push(spec.candidate_dir)
       argv.push("/work/src")
+      if has_mooncakes {
+        let mc = if spec.candidate_dir.has_suffix("/") {
+          spec.candidate_dir + ".mooncakes"
+        } else {
+          spec.candidate_dir + "/.mooncakes"
+        }
+        argv.push("--overlay-src")
+        argv.push(mc)
+        argv.push("--tmp-overlay")
+        argv.push("/work/src/.mooncakes")
+      }
     }
     EphemeralOverlay => {
       argv.push("--overlay-src")
@@ -337,7 +351,7 @@ pub fn build_bwrap_argv(
   argv.push("--remount-ro")
   argv.push("/")
   argv.push("--chdir")
-  argv.push("/work/src")
+  argv.push(cwd)
 
   let path_val = if spec.solver_bins.length() > 0 {
     "/opt/moon/bin:/opt/solvers:/usr/bin:/bin"
@@ -347,46 +361,82 @@ pub fn build_bwrap_argv(
 
   // Strip host env completely and set deterministic minimal environment
   argv.push("--clearenv")
-  let base_env : Array[(String, String)] = [
+  let env_map : Map[String, String] = Map([
     ("HOME", "/tmp"),
     ("LC_ALL", "C"),
     ("MOON_HOME", "/opt/moon"),
     ("PATH", path_val),
     ("TMPDIR", "/tmp"),
     ("TZ", "UTC"),
-  ]
-  for kv in base_env {
-    let (k, v) = kv
-    argv.push("--setenv")
-    argv.push(k)
-    argv.push(v)
-  }
+  ])
   for kv in spec.extra_env {
     let (k, v) = kv
-    argv.push("--setenv")
-    argv.push(k)
-    argv.push(v)
+    env_map[k] = v
+  }
+  let keys : Array[String] = []
+  env_map.each(fn(k, _v) { keys.push(k) })
+  keys.sort()
+  for k in keys {
+    match env_map.get(k) {
+      Some(v) => {
+        argv.push("--setenv")
+        argv.push(k)
+        argv.push(v)
+      }
+      None => ()
+    }
   }
 
   argv.push("--")
-  argv.push("/opt/moon/bin/moon")
-  argv.push(method_kind.moon_subcommand())
-  argv.push("--frozen")
+  for tok in inner_cmd {
+    argv.push(tok)
+  }
+  match verify_bwrap_argv_hermetic(argv) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  Ok(argv)
+}
+
+///|
+/// Construct hardened Bubblewrap argv for executing `moon check`, `moon test`, or `moon prove`
+/// with `--unshare-all --unshare-net`, RO moon_home, RO candidate worktree, tmpfs workdir,
+/// stripped env, fixed `LC_ALL=C TZ=UTC`, and zero host credentials.
+pub fn build_bwrap_argv(
+  spec : SandboxSpec,
+  method_kind : ValidationMethod,
+  flags : Array[String],
+  etc_passwd_path? : String = "/tmp/mbt-sandbox-passwd",
+  etc_group_path? : String = "/tmp/mbt-sandbox-group",
+  has_mooncakes? : Bool = false,
+) -> Result[Array[String], SandboxPolicyError] {
+  let inner_cmd : Array[String] = [
+    "/opt/moon/bin/moon",
+    method_kind.moon_subcommand(),
+    "--frozen",
+  ]
   match method_kind {
-    MoonCheck => argv.push("--output-json")
-    MoonTest => argv.push("--test-failure-json")
+    MoonCheck => inner_cmd.push("--output-json")
+    MoonTest => inner_cmd.push("--test-failure-json")
     // P1-08: moon prove --output-json suppresses the goal count summary on success;
     // omit --output-json so stdout always includes named packages & `N goals proved`.
     MoonProve => ()
   }
   if spec.mount_mode == StrictReadOnly {
-    argv.push("--target-dir")
-    argv.push("/work/build")
+    inner_cmd.push("--target-dir")
+    inner_cmd.push("/work/build")
   }
   for fl in flags {
-    argv.push(fl)
+    inner_cmd.push(fl)
   }
-  Ok(argv)
+  build_bwrap_job_argv(
+    spec,
+    inner_cmd,
+    etc_passwd_path~,
+    etc_group_path~,
+    cwd="/work/src",
+    has_mooncakes~,
+  )
 }
 
 ///|
