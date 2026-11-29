@@ -96,17 +96,35 @@ for file in "${mbt_files[@]}"; do
       elif [[ "${first_arg}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
         re_bind_exact="(^|[^A-Za-z0-9_])(let[[:space:]]+(mut[[:space:]]+)?)?${first_arg}[[:space:]]*=[[:space:]]*@kernel\.clamp_vital\("
         re_any_assign="(^|[^A-Za-z0-9_])(let[[:space:]]+(mut[[:space:]]+)?)?${first_arg}[[:space:]]*([+*/-]?=)([^=]|$)"
-        # Scan NEWEST -> OLDEST so a reassignment after clamping fails closed (`Audit4 P1-4`)
-        for ((idx = ${#recent_lines[@]} - 1; idx >= 0; idx--)); do
-          prev="${recent_lines[${idx}]}"
-          if [[ "${prev}" =~ ${re_bind_exact} ]]; then
+        # Check same-line statements preceding @kernel.apply_damage( first (`Audit5 P1-4`)
+        before_call="${code%%@kernel.apply_damage(*}"
+        same_line_resolved=0
+        IFS=';' read -ra pre_stmts <<< "${before_call}"
+        for ((sidx = ${#pre_stmts[@]} - 1; sidx >= 0; sidx--)); do
+          stmt="${pre_stmts[${sidx}]}"
+          if [[ "${stmt}" =~ ${re_bind_exact} ]]; then
             has_clamp=1
+            same_line_resolved=1
             break
-          elif [[ "${prev}" =~ ${re_any_assign} ]]; then
+          elif [[ "${stmt}" =~ ${re_any_assign} ]]; then
             has_clamp=0
+            same_line_resolved=1
             break
           fi
         done
+        # Otherwise scan preceding 6 lines NEWEST -> OLDEST so a reassignment after clamping fails closed
+        if [[ "${same_line_resolved}" -eq 0 ]]; then
+          for ((idx = ${#recent_lines[@]} - 1; idx >= 0; idx--)); do
+            prev="${recent_lines[${idx}]}"
+            if [[ "${prev}" =~ ${re_bind_exact} ]]; then
+              has_clamp=1
+              break
+            elif [[ "${prev}" =~ ${re_any_assign} ]]; then
+              has_clamp=0
+              break
+            fi
+          done
+        fi
       fi
       if [[ "${has_clamp}" -eq 0 ]]; then
         echo "VIOLATION [unclamped @kernel.apply_damage arg '${first_arg}']: ${rel}:${lineno}: ${raw_line}" >&2

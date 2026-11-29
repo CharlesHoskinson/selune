@@ -735,7 +735,7 @@ export class SoundMixer {
         if (this.ostActiveDeck !== entry) return;
         this.ostActiveDeck = null;
         mc_audio_ost_cmd("mark_stopped", entry.id, 0, false, 0);
-        if (seq !== this.ostRequestSeq) {
+        if (entry.seq !== this.ostRequestSeq) {
           // A newer replacement track is already loading: preserve it and bridge the wait
           // with the decoded legacy bed until the replacement fires onplaying!
           this._ensureLoopingBeds();

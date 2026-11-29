@@ -607,12 +607,15 @@ function bindEvents() {
     if (code === "Escape") { if (e.repeat) return; if (ui?.activeScreen) ui.closeScreen(); else if (playing && document.pointerLockElement !== els.canvas) showPauseOverlay(false); return; }
     if (code === "KeyE" && (playing || ui?.activeScreen)) { e.preventDefault(); if (e.repeat) return; if (ui?.activeScreen) ui.closeScreen(); else if (!ui?.deathShown) { setBreakHeld(false); ui?.openScreen("inventory"); } return; }
     if (!playing || ui?.isModalOpen()) return;
-    if (GAMEPLAY_SAVE_KEYS.has(code)) markUserSessionActive();
+    const hasBrowserMod = Boolean(e.ctrlKey || e.metaKey || e.altKey);
+    if (e.metaKey || e.altKey) return;
+    if (e.ctrlKey && (code === "KeyR" || code === "KeyT" || code === "KeyF" || code === "KeyM" || code.startsWith("Digit"))) return;
+    if (!hasBrowserMod && GAMEPLAY_SAVE_KEYS.has(code)) markUserSessionActive();
     if (code === "KeyT") { e.preventDefault(); if (!e.repeat) toggleDayNight(); return; }
     keys.add(code);
     if (e.repeat) return;
     if (code === "KeyF") { if (currentGameMode === "survival") showToast("Flight is disabled in Survival mode", 1500); else pendingToggleFly = true; }
-    else if (code === "KeyQ") { e.preventDefault(); if (mbt.mc_drop_selected(Boolean(e.ctrlKey)) > 0) { audio.playUiClick(); ui?.fetchInventory(); ui?.renderHotbar(null, state?.slot || 0, currentGameMode); } }
+    else if (code === "KeyQ") { e.preventDefault(); if (mbt.mc_drop_selected(Boolean(e.ctrlKey)) > 0) { markUserSessionActive(); audio.playUiClick(); ui?.fetchInventory(); ui?.renderHotbar(null, state?.slot || 0, currentGameMode); } }
     else if (code === "KeyR") requestWorldRegenerate(true);
     else if (code === "KeyM") { e.preventDefault(); toggleAudioMute(); }
     else if (code.startsWith("Digit")) { const n = Number(code.slice(5)); if (n >= 1 && n <= 9) selectSlot(n - 1); }
