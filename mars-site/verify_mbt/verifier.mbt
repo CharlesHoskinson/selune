@@ -18,6 +18,10 @@ pub let expected_sel005_digest : String = "sha256-ears-utf8-v1:4de0acdf21343b388
 pub let js_modules : Array[String] = [
   "data/mars-data.js",
   "data/mars-story.js",
+  "data/mars-bindings.js",
+  "js/mars-audit.js",
+  "js/mars-evidence.js",
+  "js/mars-permalink.js",
   "js/mars-scene.js",
   "js/mars-ui.js",
 ]
@@ -25,10 +29,18 @@ pub let js_modules : Array[String] = [
 ///|
 pub let required_assets : Array[String] = [
   "index.html",
+  "data/source/token_escrow.graph.json",
+  "data/source/selune_commit_queue.graph.json",
+  "data/source/token_escrow.audit.json",
+  "data/source/selune_commit_queue.audit.json",
   "css/tokens.css",
   "css/mars-site.css",
   "data/mars-data.js",
   "data/mars-story.js",
+  "data/mars-bindings.js",
+  "js/mars-audit.js",
+  "js/mars-evidence.js",
+  "js/mars-permalink.js",
   "js/mars-scene.js",
   "js/mars-ui.js",
   "vendor/three.module.min.js",

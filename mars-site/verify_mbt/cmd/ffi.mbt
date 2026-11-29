@@ -608,6 +608,102 @@ extern "js" fn run_playwright_mars_audit_ffi(
   #|         sel_mut_digest: selStale.current,
   #|       };
   #|
+  #|       // Check the explorer against the compiler snapshots, including sources with no covering row.
+  #|       const checkEvidence = async (p, keys) => {
+  #|         const mode = p.locator('#evidence-mode');
+  #|         const answer = p.locator('#evidence-answer');
+  #|         for (const key of keys) {
+  #|           const graph = await (await p.request.get(baseUrl + '/data/source/' + key + '.graph.json')).json();
+  #|           await p.locator('#dataset-switch [data-dataset="' + key + '"]').click();
+  #|           await mode.selectOption('source');
+  #|           const sourcePicker = p.locator('#evidence-source');
+  #|           for (const source of graph.sources) {
+  #|             await sourcePicker.selectOption(source.label);
+  #|             const expected = graph.rows.filter(row => row.covers?.some(pin =>
+  #|               pin.uid === source.uid && pin.digest === source.digest)).map(row => row.id).sort();
+  #|             const actual = await answer.locator('[data-evidence-row]').evaluateAll(buttons =>
+  #|               buttons.map(button => button.dataset.evidenceRow).sort());
+  #|             if (JSON.stringify(actual) !== JSON.stringify(expected) ||
+  #|                 !(await answer.textContent()).includes(source.digest)) {
+  #|               out.check_failures.push(key + '/' + source.label + ' source trace disagrees with the pinned graph');
+  #|             }
+  #|           }
+  #|           await mode.selectOption('gaps');
+  #|           const receipt = await (await p.request.get(baseUrl + '/data/source/' + key + '.audit.json')).json();
+  #|           const expectedGaps = [...receipt.blockers].sort();
+  #|           const actualGaps = await answer.locator('[data-evidence-row]').evaluateAll(buttons =>
+  #|             buttons.map(button => button.dataset.evidenceRow).sort());
+  #|           if (JSON.stringify(expectedGaps) !== JSON.stringify(actualGaps)) {
+  #|             out.check_failures.push(key + ' release gap list disagrees with compiler snapshot');
+  #|           }
+  #|         }
+  #|         await mode.selectOption('overview');
+  #|         await p.locator('#dataset-switch [data-dataset="token_escrow"]').click();
+  #|       };
+  #|       await checkEvidence(page, ['token_escrow', 'selune_commit_queue']);
+  #|       // The queue's open refinement cites a model row. Follow the edge, then reopen the saved view.
+  #|       await page.locator('#dataset-switch [data-dataset="selune_commit_queue"]').click();
+  #|       await page.locator('#evidence-mode').selectOption('source');
+  #|       await page.locator('#evidence-source').selectOption('SEL-005');
+  #|       await page.locator('#evidence-answer [data-evidence-row="QueueImplementation"]').click();
+  #|       const deepLink = await page.locator('#evidence-permalink').getAttribute('href');
+  #|       await page.locator('#evidence-relations [data-evidence-row="CombinedSafety"]').click();
+  #|       if ((await page.locator('#insp-id').innerText()) !== 'CombinedSafety') {
+  #|         out.check_failures.push('Queue implementation reference did not open its model row');
+  #|       }
+  #|       await page.goto(deepLink);
+  #|       await page.waitForSelector('#orrery-stage[data-renderer]');
+  #|       if ((await page.locator('#evidence-mode').inputValue()) !== 'source' ||
+  #|           (await page.locator('#evidence-source').inputValue()) !== 'SEL-005' ||
+  #|           (await page.locator('#insp-id').innerText()) !== 'QueueImplementation' ||
+  #|           !(await page.locator('#insp-state').innerText()).includes('open')) {
+  #|         out.check_failures.push('Permalink lost the source, row, or proof scope on reload');
+  #|       }
+  #|       await page.locator('#dataset-switch [data-dataset="token_escrow"]').click();
+  #|
+  #|       // A trailing space changes a source digest. Only rows pinning that source go stale.
+  #|       for (const [key, source, expected] of [
+  #|         ['token_escrow', 'ESC-006', ['Conservation']], ['selune_commit_queue', 'SEL-001', []]
+  #|       ]) {
+  #|         await page.locator('#dataset-switch [data-dataset="' + key + '"]').click();
+  #|         await page.locator('#evidence-mode').selectOption('source');
+  #|         await page.locator('#evidence-source').selectOption(source);
+  #|         if ((await page.locator('#sim-source').inputValue()) !== source) {
+  #|           out.check_failures.push(source + ' trace and simulator disagree on the selected source');
+  #|         }
+  #|         const input = page.locator('#sim-statement');
+  #|         const original = await input.inputValue();
+  #|         await input.fill(original + ' ');
+  #|         await page.waitForFunction(() => document.querySelector('#sim-digest-current').textContent !==
+  #|           document.querySelector('#sim-digest-pinned').textContent);
+  #|         const stale = await page.locator('#node-list .is-stale').evaluateAll(rows => rows.map(row => row.dataset.nodeId));
+  #|         if (JSON.stringify(stale) !== JSON.stringify(expected)) out.check_failures.push(source + ' stale row set is wrong');
+  #|         await page.locator('#sim-reset').click();
+  #|         await page.waitForFunction(() => document.querySelector('#sim-digest-current').textContent ===
+  #|           document.querySelector('#sim-digest-pinned').textContent);
+  #|         if ((await input.inputValue()) !== original || await page.locator('#node-list .is-stale').count()) {
+  #|           out.check_failures.push(source + ' did not return to its original binding');
+  #|         }
+  #|       }
+  #|       await page.locator('#dataset-switch [data-dataset="token_escrow"]').click();
+  #|       // Deliberately corrupt one audit response. Only that module must lose proof credit.
+  #|       const badAuditContext = await browser.newContext();
+  #|       try {
+  #|         await badAuditContext.route('**/token_escrow.audit.json', route =>
+  #|           route.fulfill({contentType: 'application/json', body: '{"release_ready":true}'}));
+  #|         const auditPage = await badAuditContext.newPage();
+  #|         await auditPage.goto(baseUrl, { waitUntil: 'networkidle' });
+  #|         await auditPage.locator('#node-list [data-node-id="Conservation"]').click();
+  #|         if (!/unknown|unavailable/i.test(await auditPage.locator('#insp-state').innerText()) ||
+  #|             /^(4|0)$/.test(await auditPage.locator('[data-stat="model_proofs"]').innerText())) {
+  #|           out.check_failures.push('A corrupted audit receipt received proof credit');
+  #|         }
+  #|         await auditPage.locator('#dataset-switch [data-dataset="selune_commit_queue"]').click();
+  #|         if ((await auditPage.locator('[data-stat="model_proofs"]').innerText()) !== '7') {
+  #|           out.check_failures.push('A corrupted escrow receipt changed the independent queue results');
+  #|         }
+  #|       } finally { await badAuditContext.close(); }
+  #|
   #|       // The walkthrough drives the same live graph and digest simulator.
   #|       const chapter = (id) => page.locator(`#story-panel [data-story-step="${id}"]`);
   #|       await page.locator('#cta-walkthrough').click();
@@ -754,6 +850,7 @@ extern "js" fn run_playwright_mars_audit_ffi(
   #|         await pFb.locator('#node-list button.node-item[data-node-id="Conservation"]').click();
   #|         await pFb.waitForTimeout(70);
   #|         const inspOk = (await pFb.locator('#insp-id').innerText()).trim() === 'Conservation';
+  #|         await checkEvidence(pFb, ['selune_commit_queue']);
   #|         const fbCopy = pFb.locator('button.copy-btn').first();
   #|         await fbCopy.scrollIntoViewIfNeeded();
   #|         await fbCopy.click();

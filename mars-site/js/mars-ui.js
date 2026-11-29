@@ -9,13 +9,20 @@ import {
   DIGEST_PREFIX,
   DIGEST_DOMAIN,
 } from "../data/mars-data.js";
+import { SOURCE_BINDINGS } from "../data/mars-bindings.js";
 import { STORY_STEPS, getStoryChapter } from "../data/mars-story.js";
+
+import { loadAuditedDataset, unauditedDataset } from "./mars-audit.js";
+import { defaultSource, queryFocus, renderAnswer, renderRelations } from "./mars-evidence.js";
+import { bindEvidencePermalink, updateEvidencePermalink } from "./mars-permalink.js";
 
 const THEME_KEY = "mars-theme";
 const VALID_THEMES = new Set(["midnight", "vellum"]);
 
 const state = {
   datasetKey: DATASET_ORDER[0] || "token_escrow",
+  evidenceMode: "overview",
+  sourceId: null,
   scope: "all", // "all" | 1 | 2 | 3
   selectedId: null,
   hoveredId: null,
@@ -28,10 +35,12 @@ const state = {
   orreryInit: 0,
   webglUnavailable: false,
   simSeq: 0,
+  simSource: null,
   storyStep: null,
   storyBaseline: null,
 };
 
+const moduleViews = new Map(DATASET_ORDER.map(key => [key, unauditedDataset(DATASETS[key])]));
 let storyIntro;
 
 function $(id) {
@@ -39,11 +48,16 @@ function $(id) {
 }
 
 function getDataset(key = state.datasetKey) {
-  return DATASETS[key] || DATASETS[DATASET_ORDER[0]];
+  return moduleViews.get(key) || moduleViews.get(DATASET_ORDER[0]);
 }
 
-function getStaleDemo(key = state.datasetKey) {
-  return STALE_DEMO[key] || STALE_DEMO[DATASET_ORDER[0]];
+function getStaleDemo(sourceId = state.simSource) {
+  const dataset = getDataset();
+  const source = dataset.sources.find(item => item.label === sourceId)
+    || dataset.sources.find(item => item.label === STALE_DEMO[dataset.key]?.source_label);
+  if (!source) return null;
+  const bindings = SOURCE_BINDINGS[dataset.key].filter(pin => pin.uid === source.uid && pin.digest === source.digest);
+  return { ...source, bindings, rows: [...new Set(bindings.map(pin => pin.row))] };
 }
 
 function normalizeDigest(digest) {
@@ -153,6 +167,123 @@ function renderSummary(dataset) {
   }
 }
 
+function renderEvidence() {
+  const mode = $("evidence-mode");
+  const source = $("evidence-source");
+  if (mode) mode.value = state.evidenceMode;
+  if (source) {
+    source.value = state.sourceId ?? "";
+    const tracing = state.evidenceMode === "source";
+    const field = source.closest("[data-source-control]") || source;
+    field.hidden = !tracing;
+    source.disabled = !tracing;
+  }
+  renderEvidenceAnswer();
+  syncEvidenceFocus();
+  syncPermalink();
+}
+
+function renderEvidenceAnswer() {
+  renderAnswer($("evidence-answer"), getDataset(), state.evidenceMode, state.sourceId, state.staleRows, state.staleSourceLabel);
+}
+
+function syncEvidenceFocus() {
+  state.orrery?.focusEvidence(state.storyStep ? null : queryFocus(getDataset(), state.evidenceMode, state.sourceId));
+}
+
+function syncPermalink() {
+  updateEvidencePermalink({
+    module: state.datasetKey,
+    mode: state.evidenceMode,
+    source: state.evidenceMode === "source" ? state.sourceId : null,
+    row: state.selectedId,
+  });
+}
+
+function updateSources(dataset) {
+  const select = $("evidence-source");
+  if (select) {
+    select.replaceChildren(...dataset.sources.map(source => {
+      const option = document.createElement("option");
+      option.value = source.label;
+      option.textContent = source.label;
+      return option;
+    }));
+  }
+  state.sourceId = defaultSource(dataset)?.label ?? null;
+}
+
+function setEvidenceQuery(mode, sourceId = state.sourceId) {
+  exitStory();
+  state.evidenceMode = ["source", "gaps"].includes(mode) ? mode : "overview";
+  if (state.evidenceMode === "source") {
+    const dataset = getDataset();
+    const source = dataset.sources.find(item => item.label === sourceId || item.uid === sourceId);
+    state.sourceId = (source || defaultSource(dataset))?.label ?? null;
+    if (state.sourceId && state.simSource !== state.sourceId) {
+      resetSimulator({ sourceId: state.sourceId, silent: true });
+    }
+  }
+  applyScope("all", { silent: true });
+  selectNode(null);
+  renderEvidence();
+}
+
+function returnToOverview() {
+  if (state.evidenceMode !== "overview") {
+    state.evidenceMode = "overview";
+    renderEvidence();
+  }
+}
+
+function inspectRow(id, { fromScene = false } = {}) {
+  const wasInStory = Boolean(state.storyStep);
+  exitStory();
+  const dataset = getDataset();
+  const focus = queryFocus(dataset, state.evidenceMode, state.sourceId);
+  if (id && focus && !focus.rowIds.includes(id)) returnToOverview();
+  const row = dataset.nodes.find(item => item.id === id);
+  if (row && state.scope !== "all" && row.level !== 0 && row.level !== state.scope) applyScope("all", { silent: true });
+  selectNode(id, { fromScene: fromScene && !wasInStory });
+}
+
+function focusField(id) {
+  const field = $(id);
+  if (!field) return;
+  if (field.tagName !== "SELECT") field.tabIndex = -1;
+  field.focus();
+}
+
+function bindEvidenceControls() {
+  $("evidence-mode")?.addEventListener("change", event => setEvidenceQuery(event.target.value));
+  $("evidence-source")?.addEventListener("change", event => setEvidenceQuery("source", event.target.value));
+  $("orrery-stage")?.addEventListener("mars-source-pick", event => {
+    const id = event.detail?.id;
+    if (getDataset().sources.some(source => source.label === id || source.uid === id)) setEvidenceQuery("source", id);
+  });
+  for (const id of ["evidence-answer", "evidence-relations"]) {
+    $(id)?.addEventListener("click", async event => {
+      const button = event.target.closest("button");
+      if (!button) return;
+      const { evidenceTask, evidenceSource, evidenceRow, evidenceCopy } = button.dataset;
+      if (evidenceTask || evidenceSource) {
+        setEvidenceQuery(evidenceTask || "source", evidenceSource);
+        focusField(state.evidenceMode === "source" ? "evidence-source" : "evidence-answer");
+      } else if (evidenceRow) {
+        inspectRow(evidenceRow);
+        focusField("insp-id");
+      } else if (evidenceCopy) {
+        const copied = await copyText(evidenceCopy);
+        button.textContent = copied ? "Copied" : "Copy failed";
+        announce(button.textContent);
+      }
+    });
+  }
+  $("view-zoom-in")?.addEventListener("click", () => state.orrery?.zoomBy(1.25));
+  $("view-zoom-out")?.addEventListener("click", () => state.orrery?.zoomBy(1 / 1.25));
+  $("view-reset")?.addEventListener("click", () => state.orrery?.resetView());
+}
+
 function renderNodeList() {
   const listEl = $("node-list");
   if (!listEl) return;
@@ -198,8 +329,8 @@ function renderNodeList() {
 
     btn.append(dot, label, srState);
     btn.addEventListener("click", () => {
-      exitStory();
-      selectNode(node.id, { fromScene: false });
+      inspectRow(node.id);
+      if (window.matchMedia("(max-width: 767px)").matches) focusField("insp-id");
     });
 
     li.appendChild(btn);
@@ -303,6 +434,8 @@ function renderInspector() {
     ? dataset.nodes.find((n) => n.id === state.selectedId) || null
     : null;
 
+  renderRelations($("evidence-relations"), dataset, node);
+  syncPermalink();
   if (!node) {
     // U12: clear previous node's values when hiding inspector
     clearInspectorFields();
@@ -351,7 +484,8 @@ function renderInspector() {
     const dot = document.createElement("span");
     dot.className = `state-dot state-${effState}`;
     dot.setAttribute("aria-hidden", "true");
-    const txt = document.createTextNode(` ${effState}`);
+    const stateLabel = effState === "stale" ? `simulated stale (audited ${node.state})` : effState;
+    const txt = document.createTextNode(` ${stateLabel}`);
     stateEl.append(dot, txt);
     stateEl.classList.toggle("is-stale", effState === "stale");
   }
@@ -491,111 +625,109 @@ async function evaluateSimulator({ syncOrrery = true, focusStaleRow = false } = 
 
   const pinnedDigest = normalizeDigest(demo.digest);
   if (pinnedEl) pinnedEl.textContent = pinnedDigest;
-
-  const seq = (state.simSeq += 1);
-  let currentDigest = "";
+  const seq = ++state.simSeq;
+  let currentDigest;
   try {
     currentDigest = await computeStatementDigest(textarea.value);
   } catch (err) {
+    if (seq !== state.simSeq) return;
+    if (currentEl) currentEl.textContent = "Unavailable";
     if (statusEl) statusEl.textContent = `Digest error: ${err.message}`;
+    if (diagCode) diagCode.textContent = "Digest unavailable.";
     return;
   }
-
-  // Drop out-of-order async digest completions
   if (seq !== state.simSeq) return;
 
-  if (currentEl) currentEl.textContent = currentDigest;
+  const changed = currentDigest !== pinnedDigest;
+  const diagnostics = changed ? demo.bindings.map(pin => ({
+    file: dataset.path,
+    line: pin.line,
+    col: pin.col,
+    code: "stale-source",
+    native_code: "MARS-E053",
+    block: pin.row,
+    severity: "error",
+    message: `DrWatt digest mismatch for UID '${demo.uid}' (${demo.label}): row pins ${pin.digest} but source has ${currentDigest}`,
+    hint: "Review the updated EARS sentence and refresh both source manifest and covers digest.",
+  })) : [];
+  const wasStale = state.staleActive;
+  const hasStaleRows = diagnostics.length > 0;
+  state.staleRows = hasStaleRows ? new Set(demo.rows) : new Set();
+  state.staleActive = hasStaleRows;
+  state.staleSourceLabel = hasStaleRows ? demo.label : null;
+  if (state.evidenceMode === "source") renderEvidenceAnswer();
 
-  const isStale = currentDigest !== pinnedDigest;
-  state.staleActive = isStale;
-  state.staleRows = isStale ? new Set(demo.rows) : new Set();
-  state.staleSourceLabel = isStale ? demo.source_label : null;
-
-  if (currentEl) currentEl.classList.toggle("is-stale", isStale);
-  if (diagPre) diagPre.classList.toggle("is-error", isStale);
+  if (currentEl) {
+    currentEl.textContent = currentDigest;
+    currentEl.classList.toggle("is-stale", changed);
+  }
+  if (diagCode) diagCode.textContent = JSON.stringify({ ok: !hasStaleRows, diagnostics }, null, 2);
+  diagPre?.classList.toggle("is-error", hasStaleRows);
   updateStaleControlsVisual();
 
-  if (isStale) {
-    const diagnostics = demo.rows.map((rowId, idx) => ({
-      file: dataset.path,
-      line: demo.line,
-      col: demo.col,
-      code: "stale-source",
-      block: idx === 0 && demo.block ? demo.block : rowId,
-      severity: "error",
-      message: demo.message,
-      hint: demo.hint,
-    }));
-    const payload = { ok: false, diagnostics };
-    if (diagCode) diagCode.textContent = JSON.stringify(payload, null, 2);
-    if (statusEl) {
-      statusEl.textContent = `stale-source: ${demo.source_label} changed; covering row ${demo.rows.join(", ")} invalidated.`;
+  let status = `Manifest digest matches ${demo.label}. Zero stale rows.`;
+  if (hasStaleRows) {
+    status = `${demo.label} changed. Marked stale: ${demo.rows.join(", ")}.`;
+    if (syncOrrery) {
+      state.orrery?.setStale(demo.rows, demo.label);
+      state.orrery?.setView("stale");
     }
-    setOrreryStatus(`Stale source ${demo.source_label}: ${demo.rows.join(", ")} marked stale.`);
-
-    if (syncOrrery && state.orrery) {
-      state.orrery.setStale(demo.rows, demo.source_label);
-      state.orrery.setView("stale");
-    }
-
-    if (focusStaleRow && demo.rows.length > 0) {
-      selectNode(demo.rows[0], { fromScene: false });
-    } else {
-      updateNodeListVisualState();
-      renderInspector();
-    }
+    setOrreryStatus(status);
   } else {
-    const payload = { ok: true, diagnostics: [] };
-    if (diagCode) diagCode.textContent = JSON.stringify(payload, null, 2);
-    if (statusEl) {
-      statusEl.textContent = `Pinned digest matches ${demo.source_label}. Zero stale rows.`;
-    }
-
-    if (syncOrrery && state.orrery) {
-      state.orrery.clearStale();
-      state.orrery.setView(state.scope === "all" ? "hero" : `level${state.scope}`);
-    }
-
+    if (changed) status = `${demo.label} changed. No row in ${dataset.module} pins this source. Zero stale rows.`;
+    if (syncOrrery && wasStale) state.orrery?.clearStale();
+    if (changed || wasStale) setOrreryStatus(status);
+  }
+  if (statusEl) statusEl.textContent = status;
+  if (focusStaleRow && hasStaleRows) selectNode(demo.rows[0], { fromScene: false });
+  else {
     updateNodeListVisualState();
     renderInspector();
   }
 }
 
-function resetSimulator({ syncOrrery = true, silent = false } = {}) {
+function resetSimulator({ sourceId = state.simSource, syncOrrery = true, silent = false } = {}) {
   const dataset = getDataset();
-  const demo = getStaleDemo();
-  const simDatasetEl = $("sim-dataset");
+  const demo = getStaleDemo(sourceId);
+  if (!demo) return;
+  state.simSource = demo.label;
+  const picker = $("sim-source");
+  if (picker) {
+    if (picker.dataset.module !== dataset.key) {
+      picker.replaceChildren(...dataset.sources.map(source => new Option(source.label, source.label)));
+      picker.dataset.module = dataset.key;
+    }
+    picker.value = demo.label;
+  }
+  const info = $("sim-dataset");
+  if (info) info.textContent = `${dataset.label} · ${demo.rows.length ? demo.rows.join(", ") : "No covering row"}`;
   const textarea = $("sim-statement");
-
-  if (simDatasetEl && dataset && demo) {
-    simDatasetEl.textContent = `${dataset.label} — ${demo.source_label} (${demo.block})`;
-  }
-  if (textarea && demo) {
-    textarea.value = demo.statement;
-  }
-
+  if (textarea) textarea.value = demo.statement;
+  if (syncOrrery && state.staleActive) state.orrery?.clearStale();
   state.staleActive = false;
   state.staleRows = new Set();
   state.staleSourceLabel = null;
   updateStaleControlsVisual();
-
+  updateNodeListVisualState();
+  if (state.evidenceMode === "source") renderEvidenceAnswer();
   void evaluateSimulator({ syncOrrery, focusStaleRow: false });
   if (!silent) {
     setOrreryStatus(`Showing ${dataset.label}: ${dataset.summary.rows} rows, ${dataset.summary.edges} edges.`);
-    announce("Reset requirement statement to pinned digest.");
+    announce(`Restored the manifest statement for ${demo.label}.`);
   }
 }
 
 function triggerStaleDemo({ focusStaleRow = true } = {}) {
+  const defaultId = STALE_DEMO[state.datasetKey].source_label;
+  if (state.simSource !== defaultId) resetSimulator({ sourceId: defaultId, silent: true });
   const demo = getStaleDemo();
   const textarea = $("sim-statement");
   if (!demo || !textarea) return;
-
-  if (textarea.value === demo.statement) {
-    textarea.value = mutateStatement(demo.statement);
-  }
+  if (textarea.value === demo.statement) textarea.value = mutateStatement(demo.statement);
+  returnToOverview();
+  applyScope("all", { silent: true });
   void evaluateSimulator({ syncOrrery: true, focusStaleRow });
-  announce(`Simulated stale source edit on ${demo.source_label}.`);
+  announce(`Simulated source edit on ${demo.label}.`);
 }
 
 function renderStory() {
@@ -606,7 +738,8 @@ function renderStory() {
 
   panel.dataset.storyActive = String(Boolean(chapter));
   title.textContent = chapter?.title ?? storyIntro.titleText;
-  description.textContent = chapter?.description ?? storyIntro.descriptionText;
+  const text = chapter?.description ?? storyIntro.descriptionText;
+  description.textContent = getDataset().audit ? text : `Historical walkthrough. The audit receipt for this module is unavailable. ${text}`;
   previous.disabled = index <= 0;
   next.disabled = index === STORY_STEPS.length - 1;
   nextLabel.textContent = chapter ? "Next chapter" : storyIntro.startLabel;
@@ -638,16 +771,22 @@ function showStoryStep(id) {
   if (!state.storyBaseline) {
     state.storyBaseline = {
       scope: state.scope,
+      evidenceMode: state.evidenceMode,
+      sourceId: state.sourceId,
       selectedId: state.selectedId,
       statement: textarea?.value,
+      simSource: state.simSource,
     };
   }
   state.storyStep = id;
+  returnToOverview();
   applyScope(chapter.scope, { silent: true });
   selectNode(chapter.selectedId);
   syncStoryFocus();
   renderStory();
 
+  const defaultId = STALE_DEMO[state.datasetKey].source_label;
+  if (state.simSource !== defaultId) resetSimulator({ sourceId: defaultId, silent: true });
   const demo = getStaleDemo();
   if (textarea && demo) {
     const nextStatement = chapter.simulateStale ? mutateStatement(demo.statement) : demo.statement;
@@ -665,10 +804,16 @@ function exitStory({ restoreStatement = true } = {}) {
   state.storyBaseline = null;
   syncStoryFocus();
   renderStory();
+  state.evidenceMode = baseline.evidenceMode;
+  state.sourceId = baseline.sourceId;
+  renderEvidence();
   applyScope(baseline.scope, { silent: true });
   selectNode(baseline.selectedId);
 
   const textarea = $("sim-statement");
+  if (restoreStatement && state.simSource !== baseline.simSource) {
+    resetSimulator({ sourceId: baseline.simSource, silent: true });
+  }
   if (restoreStatement && textarea && typeof baseline.statement === "string" && textarea.value !== baseline.statement) {
     textarea.value = baseline.statement;
     void evaluateSimulator();
@@ -741,7 +886,9 @@ function switchDataset(key, { silent = false } = {}) {
   if (state.storyBaseline && key === state.datasetKey) return;
   const storyStep = state.storyStep;
   state.storyBaseline = null;
+  state.storyStep = null;
   state.datasetKey = key;
+  state.evidenceMode = "overview";
   state.selectedId = null;
   state.hoveredId = null;
   state.scope = "all";
@@ -790,10 +937,13 @@ function switchDataset(key, { silent = false } = {}) {
     state.orrery.setView("hero");
   }
 
+  updateSources(dataset);
+  renderEvidence();
   resetSimulator({ syncOrrery: false, silent: true });
 
   setOrreryStatus(`Showing ${dataset.label}: ${dataset.summary.rows} rows, ${dataset.summary.edges} edges.`);
   if (storyStep) showStoryStep(storyStep);
+  else renderStory();
   if (!silent) {
     announce(`Loaded ${dataset.label} dataset.`);
   }
@@ -807,7 +957,7 @@ function bindDatasetSwitcher() {
   for (let i = 0; i < radios.length; i += 1) {
     const btn = radios[i];
     btn.addEventListener("click", () => {
-      switchDataset(btn.dataset.dataset);
+      if (btn.dataset.dataset !== state.datasetKey) switchDataset(btn.dataset.dataset);
     });
     // U9: support ArrowLeft, ArrowRight, ArrowUp, ArrowDown, Home, End on radiogroup
     btn.addEventListener("keydown", (e) => {
@@ -833,7 +983,8 @@ function bindDatasetSwitcher() {
         nextIdx = radios.length - 1;
       }
       radios[nextIdx].focus();
-      switchDataset(radios[nextIdx].dataset.dataset);
+      const key = radios[nextIdx].dataset.dataset;
+      if (key !== state.datasetKey) switchDataset(key);
     });
   }
 }
@@ -844,6 +995,7 @@ function bindScopeControls() {
     for (const btn of filterEl.querySelectorAll("button.seg-btn[data-scope]")) {
       btn.addEventListener("click", () => {
         exitStory();
+        returnToOverview();
         applyScope(btn.dataset.scope, { scrollToOrrery: false });
       });
     }
@@ -852,6 +1004,7 @@ function bindScopeControls() {
   for (const btn of document.querySelectorAll("button.level-select[data-level]")) {
     btn.addEventListener("click", () => {
       exitStory();
+      returnToOverview();
       applyScope(btn.dataset.level, { scrollToOrrery: true });
     });
   }
@@ -874,6 +1027,9 @@ function bindStaleControls() {
     });
   }
 
+  $("sim-source")?.addEventListener("change", event => {
+    setEvidenceQuery("source", event.target.value);
+  });
   const textarea = $("sim-statement");
   if (textarea) {
     textarea.addEventListener("input", () => {
@@ -886,7 +1042,7 @@ function bindStaleControls() {
   if (simRun) {
     simRun.addEventListener("click", () => {
       exitStory();
-      triggerStaleDemo({ focusStaleRow: true });
+      void evaluateSimulator({ syncOrrery: true });
     });
   }
 
@@ -1111,7 +1267,6 @@ function syncOrreryFromState() {
   state.orrery.setDataset(dataset);
   state.orrery.setScope(state.scope);
   state.orrery.selectNode(state.selectedId);
-  syncStoryFocus();
   if (state.staleActive && state.staleRows.size > 0 && state.staleSourceLabel) {
     state.orrery.setStale(Array.from(state.staleRows), state.staleSourceLabel);
     state.orrery.setView("stale");
@@ -1119,6 +1274,8 @@ function syncOrreryFromState() {
     state.orrery.clearStale();
     state.orrery.setView(state.scope === "all" ? "hero" : `level${state.scope}`);
   }
+  syncStoryFocus();
+  syncEvidenceFocus();
 }
 
 async function initOrrery() {
@@ -1149,6 +1306,10 @@ async function initOrrery() {
   if (initId !== state.orreryInit) return;
   state.orrery = instance;
   state.webglUnavailable = !instance;
+  for (const id of ["view-zoom-in", "view-zoom-out", "view-reset"]) {
+    const button = $(id);
+    if (button) button.disabled = !instance;
+  }
 
   if (!instance) {
     canvas.hidden = true;
@@ -1185,8 +1346,7 @@ async function initOrrery() {
       instance.selectNode(state.selectedId);
       return;
     }
-    exitStory();
-    selectNode(id, { fromScene: !wasInStory });
+    inspectRow(id, { fromScene: true });
   });
 
   syncOrreryFromState();
@@ -1234,6 +1394,7 @@ function boot() {
   bindThemeToggle();
   bindDatasetSwitcher();
   bindScopeControls();
+  bindEvidenceControls();
   bindStaleControls();
   bindGrammarTabs();
   bindCopyButtons();
@@ -1241,6 +1402,23 @@ function boot() {
   bindKeyboardShortcuts();
 
   switchDataset(state.datasetKey, { silent: true });
+  bindEvidencePermalink(({ module, mode, source, row }) => {
+    switchDataset(module, { silent: true });
+    setEvidenceQuery(mode, source);
+    if (row) inspectRow(row);
+  });
+  for (const key of DATASET_ORDER) {
+    void loadAuditedDataset(DATASETS[key]).then(dataset => {
+      moduleViews.set(key, dataset);
+      if (state.datasetKey !== key) return;
+      renderSummary(dataset);
+      updateNodeListVisualState();
+      renderInspector();
+      renderStory();
+      renderEvidence();
+      syncOrreryFromState();
+    });
+  }
   void initOrrery();
 }
 

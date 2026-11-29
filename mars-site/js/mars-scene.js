@@ -108,8 +108,7 @@ const RING_SPECS = {
     innerRadius: 5.83,
     tiltX: 18 * DEG,
     tiltZ: 0,
-    rotSpeed: 0.026,
-    startAngle: 0.52,
+    startAngle: 2.75,
     ticks: 72,
   },
   2: {
@@ -118,8 +117,7 @@ const RING_SPECS = {
     innerRadius: 3.86,
     tiltX: 12 * DEG,
     tiltZ: 8 * DEG,
-    rotSpeed: -0.04,
-    startAngle: -0.38,
+    startAngle: -2.20,
     ticks: 48,
   },
   3: {
@@ -128,8 +126,7 @@ const RING_SPECS = {
     innerRadius: 2.08,
     tiltX: 6 * DEG,
     tiltZ: 0,
-    rotSpeed: 0.055,
-    startAngle: 0.28,
+    startAngle: 0.35,
     ticks: 24,
   },
 };
@@ -137,11 +134,11 @@ const RING_SPECS = {
 const VALID_VIEWS = new Set(['hero', 'level1', 'level2', 'level3', 'top', 'stale']);
 
 const SOURCE_HALO_RADIUS = 8.2;
-const SOURCE_START_ANGLE = -0.45;
+const SOURCE_START_ANGLE = -0.95;
 const TRUST_BEARING_RADIUS = 0.96;
 
 const CAMERA_PRESETS = {
-  hero: { pos: [0, 3.4, 14.5], target: [0, 0, 0], fov: 38 },
+  hero: { pos: [1.1, 10.9, 13.8], target: [0, 0, 0.7], fov: 38 },
   level1: { pos: [7.2, 4.2, 9.6], target: [2.0, 0, 0], fov: 38 },
   level2: { pos: [0, 6.8, 9.0], target: [0, 0, 0], fov: 36 },
   level3: { pos: [0, 2.4, 6.2], target: [0, 0, 0], fov: 34 },
@@ -301,8 +298,9 @@ function getBodyColorHex(state, palette, isStale) {
     case 'evidence':
       return palette.silverfire;
     case 'recorded':
-    default:
       return palette.silver;
+    default:
+      return palette.silverDim;
   }
 }
 
@@ -476,15 +474,6 @@ export function createOrrery({
   const sharedResources = new Set();
   const glowTexture = createGlowTexture();
   sharedResources.add(glowTexture);
-
-  const hitSphereGeom = new THREE.SphereGeometry(0.5, 10, 10);
-  const hitSphereMat = new THREE.MeshBasicMaterial({
-    transparent: true,
-    opacity: 0,
-    depthWrite: false,
-  });
-  sharedResources.add(hitSphereGeom);
-  sharedResources.add(hitSphereMat);
 
   const storyMarkGeom = new THREE.RingGeometry(0.80, 1, 40);
   sharedResources.add(storyMarkGeom);
@@ -694,7 +683,22 @@ export function createOrrery({
   let staleRowList = [];
   let staleSourceLabel = null;
   let activeView = 'hero';
-  let scrollProgress = 0;
+  let evidenceFocus = null;
+  let orbitYaw = 0;
+  let orbitPitch = 0;
+  let magnification = 1;
+  let annotationsDirty = true;
+  const annotations = document.createElement('canvas');
+  annotations.setAttribute('aria-hidden', 'true');
+  annotations.className = 'orrery-annotations';
+  annotations.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
+  canvas.after(annotations);
+  const ink = annotations.getContext('2d');
+  const labelHits = [];
+  const textWidths = new Map();
+  const screenPoint = new THREE.Vector3();
+  const previousProjection = new THREE.Matrix4();
+  const viewProjection = new THREE.Matrix4();
 
   // Camera transition state
   const camStartPos = new THREE.Vector3(...CAMERA_PRESETS.hero.pos);
@@ -708,13 +712,6 @@ export function createOrrery({
   let camAnimStart = 0;
   let camAnimating = false;
 
-  // Mouse parallax state
-  let pointerNdcX = 0;
-  let pointerNdcY = 0;
-  let parallaxTargetX = 0;
-  let parallaxTargetY = 0;
-  let parallaxCurrentX = 0;
-  let parallaxCurrentY = 0;
   let hostWidth = initWidth;
   let hostHeight = initHeight;
 
@@ -745,8 +742,6 @@ export function createOrrery({
   const tmpTan = new THREE.Vector3();
   const tmpUp = new THREE.Vector3(0, 1, 0);
   const tmpCamPos = new THREE.Vector3();
-  const raycaster = new THREE.Raycaster();
-  const pointerVec = new THREE.Vector2();
 
   function getStaleOwningLevel() {
     if (!activeLayer || staleRowList.length === 0) return null;
@@ -763,13 +758,17 @@ export function createOrrery({
     if (viewName === 'hero' || viewName === 'top') {
       const tanHalfV = Math.tan((preset.fov * DEG) / 2);
       const aspect = hostWidth / Math.max(hostHeight, 1);
-      const tH = (tanHalfV * aspect) / 1.08;
-      const dFitH = SOURCE_HALO_RADIUS * Math.sqrt(1 + 1 / (tH * tH));
-      const tV = tanHalfV / 1.08;
-      const dFitV =
-        viewName === 'top'
-          ? SOURCE_HALO_RADIUS * Math.sqrt(1 + 1 / (tV * tV))
-          : 0;
+      // Fit the outer source orbit against all four screen edges at its real inclination.
+      const back = pos.clone().sub(target).normalize();
+      const right = new THREE.Vector3().crossVectors(tmpUp, back).normalize();
+      const up = new THREE.Vector3().crossVectors(back, right);
+      const margin = hostWidth < 460 ? 1.07 : 1.12;
+      const fitAxis = (axis, tangent) => Math.max(...[-1, 1].map(sign => {
+        const plane = back.clone().addScaledVector(axis, sign * margin / tangent);
+        return SOURCE_HALO_RADIUS * Math.hypot(plane.x, plane.z) - target.dot(plane);
+      }));
+      const dFitH = fitAxis(right, tanHalfV * aspect);
+      const dFitV = fitAxis(up, tanHalfV);
       const presetDistance = pos.distanceTo(target);
       const scale = Math.max(1.0, Math.max(dFitH, dFitV) / Math.max(presetDistance, 1e-4));
       if (scale > 1.0) {
@@ -794,30 +793,11 @@ export function createOrrery({
       back.clone().addScaledVector(up, 1 / vertical),
       back.clone().addScaledVector(up, -1 / vertical),
     ];
-    const stationary = [];
-    const rotatingLevels = new Set();
-    const staleLevel = viewName === 'stale' ? getStaleOwningLevel() : null;
-    for (const { record, isSource } of marks.values()) {
-      if (!isSource && record.level !== 0 && record.level !== staleLevel && !isReducedMotion) {
-        rotatingLevels.add(record.level);
-      } else {
-        stationary.push(record.group.getWorldPosition(new THREE.Vector3()).sub(goal.target));
-      }
-    }
-
-    // Fit the marks along the existing camera direction. Fit rotating bodies for a full orbit.
     let distance = goal.pos.distanceTo(goal.target);
-    const localPlane = new THREE.Vector3();
-    for (const plane of frustumPlanes) {
-      const margin = 0.6 * plane.length();
-      for (const point of stationary) {
-        distance = Math.max(distance, point.dot(plane) + margin);
-      }
-      for (const level of rotatingLevels) {
-        const { spec, tiltPivot } = ringRig[level];
-        localPlane.copy(plane).applyQuaternion(tiltPivot.quaternion.clone().invert());
-        const extent = spec.radius * Math.hypot(localPlane.x, localPlane.z);
-        distance = Math.max(distance, extent - goal.target.dot(plane) + margin);
+    for (const { record } of marks.values()) {
+      const point = record.group.getWorldPosition(new THREE.Vector3()).sub(goal.target);
+      for (const plane of frustumPlanes) {
+        distance = Math.max(distance, point.dot(plane) + 0.6 * plane.length());
       }
     }
     goal.pos.copy(goal.target).addScaledVector(back, distance);
@@ -882,19 +862,6 @@ export function createOrrery({
         }, safeView);
       }
     }
-    if (safeView === 'hero' && !isReducedMotion) {
-      const heroGoal = resolveBasePreset('hero');
-      const p = clamp01(scrollProgress);
-      if (p > 0) {
-        const topGoal = resolveBasePreset('top');
-        return {
-          pos: heroGoal.pos.clone().lerp(topGoal.pos, p),
-          target: heroGoal.target.clone().lerp(topGoal.target, p),
-          fov: heroGoal.fov + (topGoal.fov - heroGoal.fov) * p,
-        };
-      }
-      return heroGoal;
-    }
     return fitStoryMarks(resolveBasePreset(safeView), safeView);
   }
 
@@ -903,30 +870,33 @@ export function createOrrery({
     camCurrentTarget.copy(target);
     camera.fov = fov;
     camera.updateProjectionMatrix();
-    updateCameraWithParallax();
+    updateCameraPose();
   }
 
-  function updateCameraWithParallax() {
-    const allowParallax = !isReducedMotion && hostWidth >= 768;
-    const px = allowParallax ? parallaxCurrentX : 0;
-    const py = allowParallax ? parallaxCurrentY : 0;
-    // Offset camera smoothly in camera-right and world-up directions (<= +-0.35 units)
-    tmpV1.subVectors(camCurrentTarget, camBasePos).normalize();
-    tmpV2.crossVectors(tmpV1, tmpUp);
-    if (tmpV2.lengthSq() < 1e-4) {
-      tmpV2.set(1, 0, 0);
-    } else {
-      tmpV2.normalize();
-    }
-    tmpCamPos.copy(camBasePos).addScaledVector(tmpV2, px);
-    tmpCamPos.y += py;
-    camera.position.copy(tmpCamPos);
+  function updateCameraPose() {
+    tmpCamPos.subVectors(camBasePos, camCurrentTarget);
+    const distance = tmpCamPos.length() / magnification;
+    const azimuth = Math.atan2(tmpCamPos.x, tmpCamPos.z) + orbitYaw;
+    const latitude = THREE.MathUtils.clamp(
+      Math.atan2(tmpCamPos.y, Math.hypot(tmpCamPos.x, tmpCamPos.z)) + orbitPitch,
+      -1.47, 1.55,
+    );
+    const horizontal = distance * Math.cos(latitude);
+    camera.position.set(horizontal * Math.sin(azimuth), distance * Math.sin(latitude), horizontal * Math.cos(azimuth)).add(camCurrentTarget);
     camera.lookAt(camCurrentTarget);
+    camera.updateMatrixWorld();
+  }
+
+  function resetOrbit() {
+    orbitYaw = 0;
+    orbitPitch = 0;
+    magnification = 1;
   }
 
   function transitionCameraTo(viewName, instant = false) {
     const safeView = VALID_VIEWS.has(viewName) ? viewName : 'hero';
     activeView = safeView;
+    resetOrbit();
     const goal = resolveCameraPreset(safeView);
     if (instant || isReducedMotion) {
       camAnimating = false;
@@ -989,7 +959,6 @@ export function createOrrery({
       edges: [],
       staleExtraEdges: [],
       pulseSprites: [],
-      hitMeshes: [],
       storyMarks: new Map(),
     };
 
@@ -1068,10 +1037,20 @@ export function createOrrery({
             emissiveIntensity: isOwed ? 0.72 : node.state === 'discharged' ? 0.52 : isEvidence ? 0.42 : 0.18,
             metalness: isRecorded ? palette.recordedMetalness : palette.bodyMetalness,
             roughness: isRecorded ? palette.hubRoughness : palette.roughness,
+            wireframe: node.state === 'unknown',
             transparent: true,
             opacity: 1.0,
           });
-          primaryMesh = new THREE.Mesh(new THREE.SphereGeometry(r, 28, 28), primaryMat);
+          // A closed gem, a slotted ring and a square bearing remain distinguishable without color.
+          let geometry;
+          if (isOwed) geometry = new THREE.TorusGeometry(r * 0.90, r * 0.32, 9, 32, TAU * 0.83);
+          else if (isRecorded) geometry = new THREE.BoxGeometry(r * 1.55, r * 1.55, r * 1.55);
+          else if (isEvidence) geometry = new THREE.SphereGeometry(r, 28, 20);
+          else if (node.state === 'unknown') geometry = new THREE.OctahedronGeometry(r, 0);
+          else geometry = new THREE.IcosahedronGeometry(r * 1.12, 0);
+          primaryMesh = new THREE.Mesh(geometry, primaryMat);
+          if (isOwed) primaryMesh.rotation.set(-0.6, 0.16, 0.8);
+          if (isRecorded) primaryMesh.rotation.set(0.28, 0.60, 0.18);
           group.add(primaryMesh);
 
           // Precision horological collar on evidence / discharged / recorded bodies
@@ -1094,7 +1073,7 @@ export function createOrrery({
         }
 
         // Soft procedural radial glow sprite behind bright bodies (no bloom pass)
-        const hasBrightGlow = !isRecorded;
+        const hasBrightGlow = !isRecorded && node.state !== 'unknown';
         const glowMat = new THREE.SpriteMaterial({
           map: glowTexture,
           color: bodyColorHex,
@@ -1112,12 +1091,6 @@ export function createOrrery({
         );
         glowSprite.raycast = () => {};
         group.add(glowSprite);
-
-        // Generous invisible hit proxy for effortless raycasting
-        const hitMesh = new THREE.Mesh(hitSphereGeom, hitSphereMat);
-        hitMesh.userData.nodeId = node.id;
-        group.add(hitMesh);
-        layer.hitMeshes.push(hitMesh);
 
         const rec = {
           node,
@@ -1162,10 +1135,11 @@ export function createOrrery({
         metalness: 0.25,
         roughness: 0.35,
         transparent: true,
-        opacity: covered ? 0.96 : 0.3,
+        wireframe: !covered,
+        opacity: covered ? 0.96 : 0.55,
       });
       const dotMesh = new THREE.Mesh(
-        new THREE.SphereGeometry(covered ? 0.145 : 0.105, 16, 16),
+        new THREE.OctahedronGeometry(covered ? 0.20 : 0.16),
         dotMat,
       );
       dotMesh.raycast = () => {};
@@ -1339,9 +1313,10 @@ export function createOrrery({
     layer.mounts.edges.add(line);
 
     // Subtle lateral arch offset separates bidirectional edges (e.g. models vs proof)
-    const archSign = kind === 'models' ? 1 : kind === 'proof' ? -1 : 0;
+    // Reversing the edge already reverses its lateral normal.
+    const archSign = kind === 'models' || kind === 'proof' ? 1 : 0;
 
-    return {
+    const edge = {
       from: fromId,
       to: toId,
       kind,
@@ -1355,6 +1330,40 @@ export function createOrrery({
       isSyntheticStale,
       isStale: isSyntheticStale,
     };
+    positionFilament(edge);
+    return edge;
+  }
+
+  function positionFilament(e) {
+    e.fromObj.group.getWorldPosition(tmpV1);
+    e.toObj.group.getWorldPosition(tmpV2);
+
+    // Compute graceful midpoint arc
+    tmpMid.addVectors(tmpV1, tmpV2).multiplyScalar(0.5);
+    const dist = tmpV1.distanceTo(tmpV2);
+    const lift = Math.min(1.15, dist * 0.14);
+    tmpMid.y += lift;
+    if (e.archSign !== 0) {
+      tmpTan.subVectors(tmpV2, tmpV1).cross(tmpUp);
+      if (tmpTan.lengthSq() > 1e-4) {
+        tmpTan.normalize();
+        tmpMid.addScaledVector(tmpTan, e.archSign * Math.min(1.15, dist * 0.18));
+      }
+    }
+
+    const pos = e.positions;
+    for (let s = 0; s <= FILAMENT_SEGMENTS; s += 1) {
+      const u = s / FILAMENT_SEGMENTS;
+      const inv = 1 - u;
+      const a = inv * inv;
+      const b = 2 * inv * u;
+      const c = u * u;
+      const idx = s * 3;
+      pos[idx] = a * tmpV1.x + b * tmpMid.x + c * tmpV2.x;
+      pos[idx + 1] = a * tmpV1.y + b * tmpMid.y + c * tmpV2.y;
+      pos[idx + 2] = a * tmpV1.z + b * tmpMid.z + c * tmpV2.z;
+    }
+    e.geom.attributes.position.needsUpdate = true;
   }
 
   function detachAndDisposeLayer(layer) {
@@ -1607,13 +1616,15 @@ export function createOrrery({
     const isPrimary = layer === activeLayer;
     const emScale = palette.emissiveScale;
     const storyMarks = layer.storyMarks;
-    const storyActive = storyMarks.size > 0;
+    const query = isPrimary ? evidenceFocus : null;
+    const storyActive = storyMarks.size > 0 || query !== null;
+    const focused = group => storyMarks.has(group) || Boolean(query?.has(group));
 
     // 1. Update node bodies (breathing amber, stale crimson, selection boost, scope dimming)
     for (const rec of layer.nodes) {
       const isSelected = isPrimary && selectedId === rec.node.id;
       const isHovered = isPrimary && hoveredId === rec.node.id;
-      const isFocused = storyMarks.has(rec.group);
+      const isFocused = focused(rec.group);
       const stale = isPrimary && rec.isStale;
       let levelVis = stale || isFocused ? 1.0 : getLevelVisibility(rec.level);
       if (storyActive && !isFocused && !stale && !isSelected && !isHovered) {
@@ -1686,7 +1697,7 @@ export function createOrrery({
     const sourceVis = activeScope !== 'all' ? 0.15 : activeView === 'stale' ? 0.35 : 1.0;
     for (const sRec of layer.sources) {
       const stale = isPrimary && sRec.isStale;
-      const isFocused = storyMarks.has(sRec.group);
+      const isFocused = focused(sRec.group) || hoveredId === sRec.source.label;
       const colHex = stale ? palette.umbra : palette.amethyst;
       sRec.dotMat.color.setHex(colHex);
       sRec.dotMat.emissive.setHex(colHex);
@@ -1699,7 +1710,7 @@ export function createOrrery({
         const sg = 1.25 * palette.glowScale;
         sRec.glowSprite.scale.set(sg, sg, 1);
       } else {
-        const baseOp = sRec.covered ? 0.96 : 0.3;
+        const baseOp = sRec.covered ? 0.96 : 0.6;
         const visibility = storyActive ? Math.max(0.24, sourceVis * 0.42) : sourceVis;
         sRec.dotMat.opacity = (isFocused ? 1.0 : baseOp * visibility) * alpha;
         sRec.dotMat.emissiveIntensity = isFocused || sRec.covered ? 0.55 : 0.1;
@@ -1740,50 +1751,20 @@ export function createOrrery({
       }
       const levelVis = getLevelVisibility(m.parentLevel);
       const mVis = storyActive
-        ? (storyMarks.has(m.orbitPivot.parent) ? 1.0 : Math.max(0.16, levelVis * 0.38))
+        ? (focused(m.orbitPivot.parent) ? 1.0 : Math.max(0.16, levelVis * 0.38))
         : levelVis;
       m.trackMat.opacity = 0.42 * mVis * alpha;
       m.satMat.opacity = 0.96 * mVis * alpha;
       m.glowMat.opacity = palette.glowOpacity * 0.55 * mVis * alpha;
     }
 
-    // 4. Recompute curved filament vertices locked to live world coordinates
+    // 4. Emphasize the selected typed edges.
     const allEdges =
       layer.staleExtraEdges.length > 0
         ? [...layer.edges, ...layer.staleExtraEdges]
         : layer.edges;
 
     for (const e of allEdges) {
-      e.fromObj.group.getWorldPosition(tmpV1);
-      e.toObj.group.getWorldPosition(tmpV2);
-
-      // Compute graceful midpoint arc
-      tmpMid.addVectors(tmpV1, tmpV2).multiplyScalar(0.5);
-      const dist = tmpV1.distanceTo(tmpV2);
-      const lift = Math.min(1.15, dist * 0.14);
-      tmpMid.y += lift;
-      if (e.archSign !== 0) {
-        tmpTan.subVectors(tmpV2, tmpV1).cross(tmpUp);
-        if (tmpTan.lengthSq() > 1e-4) {
-          tmpTan.normalize();
-          tmpMid.addScaledVector(tmpTan, e.archSign * 0.28);
-        }
-      }
-
-      const pos = e.positions;
-      for (let s = 0; s <= FILAMENT_SEGMENTS; s += 1) {
-        const u = s / FILAMENT_SEGMENTS;
-        const inv = 1 - u;
-        const a = inv * inv;
-        const b = 2 * inv * u;
-        const c = u * u;
-        const idx = s * 3;
-        pos[idx] = a * tmpV1.x + b * tmpMid.x + c * tmpV2.x;
-        pos[idx + 1] = a * tmpV1.y + b * tmpMid.y + c * tmpV2.y;
-        pos[idx + 2] = a * tmpV1.z + b * tmpMid.z + c * tmpV2.z;
-      }
-      e.geom.attributes.position.needsUpdate = true;
-
       const stale = isPrimary && e.isStale;
       e.mat.color.setHex(getEdgeColorHex(e.kind, palette, stale));
 
@@ -1795,8 +1776,8 @@ export function createOrrery({
       } else if (touchesSelection) {
         op = 1.0;
       } else if (storyActive) {
-        const fromFocused = storyMarks.has(e.fromObj.group);
-        const toFocused = storyMarks.has(e.toObj.group);
+        const fromFocused = focused(e.fromObj.group);
+        const toFocused = focused(e.toObj.group);
         op = fromFocused && toFocused ? 0.95 : fromFocused || toFocused ? op : Math.max(0.12, op * 0.32);
       } else if (hasSelection) {
         op = 0.12;
@@ -1805,7 +1786,8 @@ export function createOrrery({
           e.fromObj.level === activeScope || e.toObj.level === activeScope;
         op = touchesActive ? op : op * 0.15;
       }
-      e.mat.opacity = op * alpha;
+      e.local = isPrimary && (touchesSelection || stale || (storyActive && focused(e.fromObj.group) && focused(e.toObj.group)));
+      e.mat.opacity = (e.local ? 1 : op * (storyActive || hasSelection ? 0.65 : 0.53)) * alpha;
     }
 
     // 5. Animate crimson stale pulse beads streaming from source -> covering row
@@ -1834,6 +1816,195 @@ export function createOrrery({
     }
   }
 
+  // Project annotations into CSS pixels so their type stays crisp at every zoom.
+  function toScreen(vec) {
+    vec.project(camera);
+    if (vec.z < -1 || vec.z > 1 || Math.abs(vec.x) > 1 || Math.abs(vec.y) > 1) return null;
+    return { x: (vec.x + 1) * hostWidth / 2, y: (1 - vec.y) * hostHeight / 2 };
+  }
+
+  function measure(text) {
+    const key = ink.font + text;
+    if (!textWidths.has(key)) textWidths.set(key, ink.measureText(text).width);
+    return textWidths.get(key);
+  }
+
+  function intersects(a, b, pad) {
+    return a.x < b.x + b.w + pad && a.x + a.w + pad > b.x &&
+      a.y < b.y + b.h + pad && a.y + a.h + pad > b.y;
+  }
+
+  function placeLabel(anchor, w, h, obstacles, leader) {
+    const side = anchor.x > hostWidth / 2 ? 1 : -1;
+    // Start away from the instrument's center, then try shorter callouts on either side.
+    const above = anchor.y < hostHeight / 2 ? -1 : 1;
+    for (const length of leader ? [13, 29, 48, 68] : [4, 12]) {
+      for (const dx of [side, -side, 0]) {
+        for (const dy of [above, -above]) {
+          const box = { x: dx === 0 ? Math.max(6, Math.min(hostWidth - w - 6, anchor.x - w / 2)) : anchor.x + dx * length - (dx < 0 ? w : 0),
+            y: anchor.y + dy * length - (dy < 0 ? h : 0), w, h };
+          if (box.x < 6 || box.x + w > hostWidth - 6 || box.y < 6 || box.y + h > hostHeight - 6) continue;
+          if (obstacles.some(other => intersects(box, other, 3))) continue;
+          return box;
+        }
+      }
+    }
+    return null;
+  }
+
+  function drawAnnotations() {
+    if (!ink) return;
+    viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    if (!annotationsDirty && previousProjection.equals(viewProjection)) return;
+    previousProjection.copy(viewProjection);
+    annotationsDirty = false;
+    ink.clearRect(0, 0, hostWidth, hostHeight);
+    labelHits.length = 0;
+    if (!activeLayer) return;
+
+    const dark = currentTheme === 'midnight';
+    const bg = dark ? '#0b1628' : '#f8f9fc';
+    const textColor = dark ? '#f0f4fb' : '#1c2b3b';
+    const secondary = dark ? '#bfcee4' : '#405269';
+    const small = hostWidth < 485;
+    const titleFont = '500 ' + (small ? 11 : 13) + 'px "JetBrains Mono", monospace';
+    const detailFont = '500 ' + (small ? 10 : 11) + 'px Inter, sans-serif';
+    const levelNames = ['Trust record', 'L1 · Bounded search', 'L2 · Model proof', 'L3 · Implementation'];
+    const states = { discharged: 'Discharged', owed: 'Typed OWED', open: 'Open', evidence: 'Search evidence', recorded: 'Recorded', unknown: 'Audit unavailable' };
+    const overview = !selectedId && !evidenceFocus && !activeLayer.storyMarks.size;
+    const firstForLevel = new Set();
+    const candidates = [];
+    const obstacles = [];
+    const panels = [];
+    const localEndpoints = new Set();
+    const localEdges = [...activeLayer.edges, ...activeLayer.staleExtraEdges].filter(edge => edge.local);
+    const relations = [];
+
+    for (const edge of localEdges) {
+      localEndpoints.add(edge.fromObj.group);
+      localEndpoints.add(edge.toObj.group);
+      // Project adjacent points on the actual curve, retaining its direction under rotation.
+      const index = Math.round(FILAMENT_SEGMENTS * (edge.kind === 'proof' ? 0.61 : 0.73));
+      const a = toScreen(screenPoint.fromArray(edge.positions, (index - 1) * 3));
+      const b = toScreen(screenPoint.fromArray(edge.positions, index * 3));
+      if (!a || !b || Math.hypot(b.y - a.y, b.x - a.x) < 0.1) continue;
+      const angle = Math.atan2(b.y - a.y, b.x - a.x);
+      const color = '#' + getEdgeColorHex(edge.kind, palette, edge.isStale).toString(16).padStart(6, '0');
+      ink.save();
+      ink.translate(b.x, b.y);
+      ink.rotate(angle);
+      ink.beginPath();
+      ink.moveTo(5, 0);
+      ink.lineTo(-4, -3.5);
+      ink.lineTo(-3, 0);
+      ink.lineTo(-4, 3.5);
+      ink.closePath();
+      ink.fillStyle = color;
+      ink.fill();
+      ink.restore();
+      relations.push({ anchor: b, edge });
+    }
+
+    const records = [...activeLayer.nodes, ...activeLayer.sources];
+    for (const rec of records) {
+      const point = toScreen(rec.group.getWorldPosition(screenPoint));
+      if (!point) continue;
+      const isSource = Boolean(rec.source);
+      const id = isSource ? rec.source.label : rec.node.id;
+      const category = isSource ? 'source' : rec.level;
+      const pickable = activeScope === 'all' || rec.level === activeScope || rec.isStale ||
+        activeLayer.storyMarks.has(rec.group) || evidenceFocus?.has(rec.group);
+      if (pickable) labelHits.push({ ...point, id, isSource, body: true });
+      // Keep annotation panels off the glyphs, including neighboring unlabelled records.
+      obstacles.push({ x: point.x - 5, y: point.y - 5, w: 10, h: 10 });
+      const first = !firstForLevel.has(category);
+      if (first) firstForLevel.add(category);
+      let priority = 0;
+      if (id === hoveredId) priority = 9;
+      else if (id === selectedId || rec.isStale) priority = 8;
+      else if (evidenceFocus?.has(rec.group) || activeLayer.storyMarks.has(rec.group)) priority = 7;
+      else if (localEndpoints.has(rec.group)) priority = 5;
+      else if (overview && pickable && first && category !== 0) priority = 4;
+      else if (overview && pickable && (magnification > 1.05 || activeScope !== 'all')) priority = 2;
+      if (!priority) continue;
+      let detail = isSource ? (rec.covered ? 'Covered source' : 'Uncovered source') : levelNames[rec.level];
+      if (!isSource && (priority >= 7 || !overview)) {
+        detail = (rec.level ? 'L' + rec.level + ' · ' : '') + (rec.isStale ? 'Stale source' : states[rec.node.state] || rec.node.state);
+      }
+      const hue = isSource ? palette.amethyst : getBodyColorHex(rec.node.state, palette, rec.isStale);
+      candidates.push({ point, id, isSource, detail, priority, hue });
+    }
+
+    candidates.sort((a, b) => b.priority - a.priority);
+    const limit = small ? 5 : 10;
+    let count = 0;
+    for (const item of candidates) {
+      if (count >= limit) break;
+      ink.font = titleFont;
+      const primaryW = measure(item.id);
+      ink.font = detailFont;
+      const width = Math.ceil(Math.max(primaryW, measure(item.detail))) + 15;
+      const height = small ? 31 : 36;
+      let box = placeLabel(item.point, width, height, obstacles, true);
+      if (!box && item.priority >= 4) {
+        box = placeLabel(item.point, width, height, panels, true);
+      }
+      if (!box) continue;
+      obstacles.push(box);
+      panels.push(box);
+      count++;
+      const { x, y, w, h } = box;
+      const color = '#' + item.hue.toString(16).padStart(6, '0');
+      const sideAligned = item.point.x < x || item.point.x > x + w;
+      const endX = sideAligned ? (item.point.x < x ? x : x + w) : item.point.x;
+      const endY = sideAligned ? Math.min(Math.max(item.point.y, y + 7), y + h - 7) : item.point.y < y ? y : y + h;
+      ink.strokeStyle = color;
+      ink.lineWidth = 1;
+      ink.beginPath();
+      ink.moveTo(item.point.x, item.point.y);
+      if (sideAligned) ink.lineTo(endX + (endX === x ? -5 : 5), endY);
+      ink.lineTo(endX, endY);
+      ink.stroke();
+      ink.fillStyle = bg;
+      ink.fillRect(x, y, w, h);
+      ink.fillStyle = color;
+      if (sideAligned) ink.fillRect(endX - 1, y, 2, h);
+      else ink.fillRect(endX - 6, endY - 1, 12, 2);
+      ink.textBaseline = 'top';
+      ink.font = titleFont;
+      ink.fillStyle = textColor;
+      ink.fillText(item.id, x + 7, y + 3);
+      ink.font = detailFont;
+      ink.fillStyle = secondary;
+      ink.fillText(item.detail, x + 7, y + (small ? 17 : 20));
+      labelHits.push({ ...box, id: item.id, isSource: item.isSource });
+    }
+
+    // Name each visible relation where space permits; the inspector lists all local edges.
+    ink.font = detailFont;
+    ink.textBaseline = 'top';
+    const shownKinds = new Set();
+    for (const rel of relations) {
+      const kind = rel.edge.kind;
+      if (shownKinds.has(kind)) continue;
+      const width = Math.ceil(measure(kind)) + 9;
+      let box = placeLabel(rel.anchor, width, 17, obstacles, false);
+      for (const fraction of [0.48, 0.3, 0.62]) {
+        if (box) break;
+        const offset = Math.round(fraction * FILAMENT_SEGMENTS) * 3;
+        const anchor = toScreen(screenPoint.fromArray(rel.edge.positions, offset));
+        if (anchor) box = placeLabel(anchor, width, 17, obstacles, false);
+      }
+      if (!box) continue;
+      shownKinds.add(kind);
+      obstacles.push(box);
+      ink.fillStyle = bg;
+      ink.fillRect(box.x, box.y, box.w, box.h);
+      ink.fillStyle = textColor;
+      ink.fillText(kind, box.x + 4, box.y + 2);
+    }
+  }
+
   // --- Main render & animation loop ---
   let rafId = 0;
   let singleFrameId = 0;
@@ -1859,14 +2030,9 @@ export function createOrrery({
       elapsedSeconds += dt;
     }
 
-    // 1. Slow horological rotation of the 3 orbital rings (held on owning ring in stale view; still under reduced motion)
-    const staleOwningLevel = activeView === 'stale' ? getStaleOwningLevel() : null;
+    // Keep row positions fixed while the visitor reads or picks a relationship.
     for (const level of [1, 2, 3]) {
       const rig = ringRig[level];
-      const holdStaleRing = activeView === 'stale' && level === staleOwningLevel;
-      if (!isReducedMotion && !holdStaleRing) {
-        rig.spinGroup.rotation.y += rig.spec.rotSpeed * dt;
-      }
       const targetOp = getLevelVisibility(level);
       rig.levelOpacity += (targetOp - rig.levelOpacity) * (isReducedMotion ? 1.0 : Math.min(1, dt * 8));
       rig.mainMat.opacity = palette.ringOpacity * rig.levelOpacity;
@@ -1882,7 +2048,7 @@ export function createOrrery({
     haloBezelMat.opacity =
       palette.haloRingOpacity * (activeScope === 'all' || staleSourceLabel ? 1.0 : 0.15);
 
-    // 2. Camera easing / scroll dolly / mouse parallax
+    // 2. Ease between walkthrough views, then apply the visitor's orbit and zoom.
     if (camAnimating) {
       const t = clamp01((nowMs - camAnimStart) / CAMERA_TRANSITION_MS);
       const e = easeOutExpo(t);
@@ -1893,25 +2059,8 @@ export function createOrrery({
       if (t >= 1) {
         camAnimating = false;
       }
-    } else if (activeView === 'hero' && !isReducedMotion) {
-      const goal = resolveCameraPreset('hero');
-      camBasePos.copy(goal.pos);
-      camCurrentTarget.copy(goal.target);
-      if (Math.abs(camera.fov - goal.fov) > 0.01) {
-        camera.fov = goal.fov;
-        camera.updateProjectionMatrix();
-      }
     }
-
-    if (!isReducedMotion && hostWidth >= 768) {
-      const damp = 1 - Math.exp(-6 * dt);
-      parallaxCurrentX += (parallaxTargetX - parallaxCurrentX) * damp;
-      parallaxCurrentY += (parallaxTargetY - parallaxCurrentY) * damp;
-    } else {
-      parallaxCurrentX = 0;
-      parallaxCurrentY = 0;
-    }
-    updateCameraWithParallax();
+    updateCameraPose();
 
     // Update world matrices once before reading body positions for filaments & reticles
     orreryRoot.updateMatrixWorld(true);
@@ -1946,7 +2095,7 @@ export function createOrrery({
     }
 
     if (activeLayer && hoveredId && hoveredId !== selectedId) {
-      const hRec = activeLayer.nodeById.get(hoveredId);
+      const hRec = activeLayer.nodeById.get(hoveredId) || activeLayer.sourceByKey.get(hoveredId);
       if (hRec) {
         hRec.group.getWorldPosition(tmpV3);
         hoverReticle.position.copy(tmpV3);
@@ -1960,6 +2109,7 @@ export function createOrrery({
     }
 
     renderer.render(scene, camera);
+    drawAnnotations();
   }
 
   function loop(nowMs) {
@@ -1991,6 +2141,7 @@ export function createOrrery({
   }
 
   function requestRender() {
+    annotationsDirty = true;
     if (disposed) return;
     if (shouldRunContinuousLoop()) {
       startLoopIfNeeded();
@@ -2014,6 +2165,10 @@ export function createOrrery({
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     renderer.setPixelRatio(dpr);
     renderer.setSize(w, h, false);
+    annotations.width = Math.round(w * dpr);
+    annotations.height = Math.round(h * dpr);
+    ink?.setTransform(dpr, 0, 0, dpr, 0, 0);
+    annotationsDirty = true;
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
 
@@ -2027,7 +2182,7 @@ export function createOrrery({
         camera.fov = goal.fov;
         camera.updateProjectionMatrix();
       }
-      updateCameraWithParallax();
+      updateCameraPose();
     }
     requestRender();
   }
@@ -2098,83 +2253,89 @@ export function createOrrery({
     mql.addEventListener('change', onReducedMotionChange);
   }
 
-  // --- Pointer raycasting (hover + click select) & mouse parallax ---
-  let downX = 0;
-  let downY = 0;
-  let pointerIsDown = false;
+  // Pick in display pixels. This keeps even a small source diamond reachable by touch.
+  let gesture = null;
+  canvas.style.touchAction = 'pan-y pinch-zoom';
 
-  function pickNodeAtClientPoint(clientX, clientY) {
-    if (!activeLayer || activeLayer.opacity < 0.5 || activeLayer.hitMeshes.length === 0) return null;
+  function pickAt(event) {
+    if (!activeLayer || activeLayer.opacity < 0.5) return null;
     const rect = canvas.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return null;
-    pointerVec.x = ((clientX - rect.left) / rect.width) * 2 - 1;
-    pointerVec.y = -((clientY - rect.top) / rect.height) * 2 + 1;
-    raycaster.setFromCamera(pointerVec, camera);
-    const hits = raycaster.intersectObjects(activeLayer.hitMeshes, false);
-    for (const hit of hits) {
-      const id = hit.object?.userData?.nodeId;
-      if (!id) continue;
-      const rec = activeLayer.nodeById.get(id);
-      if (!rec) continue;
-      if (activeScope !== 'all' && rec.level !== activeScope && !rec.isStale && !activeLayer.storyMarks.has(rec.group)) {
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+    const touch = event.pointerType === 'touch';
+    let closest = null;
+    let distance = touch ? 22 : 12;
+    for (const hit of labelHits) {
+      if (!hit.body) {
+        if (x >= hit.x && x <= hit.x + hit.w && y >= hit.y && y <= hit.y + hit.h) return hit;
         continue;
       }
-      return id;
+      const d = Math.hypot(hit.x - x, hit.y - y);
+      if (d < distance) {
+        closest = hit;
+        distance = d;
+      }
     }
-    return null;
+    return closest;
   }
 
   function onPointerMove(ev) {
     if (disposed) return;
-    const rect = host.getBoundingClientRect();
-    if (rect.width > 0 && rect.height > 0) {
-      pointerNdcX = clamp01((ev.clientX - rect.left) / rect.width) * 2 - 1;
-      pointerNdcY = -(clamp01((ev.clientY - rect.top) / rect.height) * 2 - 1);
-      if (!isReducedMotion && hostWidth >= 768) {
-        parallaxTargetX = pointerNdcX * 0.35;
-        parallaxTargetY = pointerNdcY * 0.35;
-      } else {
-        parallaxTargetX = 0;
-        parallaxTargetY = 0;
+    if (gesture && ev.pointerId === gesture.id) {
+      const dx = ev.clientX - gesture.x;
+      const dy = ev.clientY - gesture.y;
+      if (gesture.dragged || Math.hypot(dx, dy) > 6) {
+        gesture.dragged = true;
+        orbitYaw = gesture.yaw - dx * 4 / hostWidth;
+        orbitPitch = THREE.MathUtils.clamp(gesture.pitch + dy * 3 / hostHeight, -1.8, 1.8);
+        canvas.style.cursor = 'grabbing';
+        requestRender();
       }
+      return;
     }
-    const picked = pickNodeAtClientPoint(ev.clientX, ev.clientY);
-    if (picked !== hoveredId) {
-      hoveredId = picked;
-      canvas.style.cursor = picked ? 'pointer' : 'default';
-      emit('hover', { id: picked });
+    if (ev.target !== canvas || ev.pointerType === 'touch') return;
+    const picked = pickAt(ev);
+    const id = picked?.id || null;
+    if (id !== hoveredId) {
+      hoveredId = id;
+      emit('hover', { id: picked?.isSource ? null : id });
+      canvas.style.cursor = picked ? 'pointer' : 'grab';
       requestRender();
     }
   }
 
   function onPointerLeave() {
-    if (disposed) return;
-    parallaxTargetX = 0;
-    parallaxTargetY = 0;
-    if (hoveredId !== null) {
-      hoveredId = null;
-      canvas.style.cursor = 'default';
-      emit('hover', { id: null });
-      requestRender();
-    }
+    if (disposed || gesture || hoveredId === null) return;
+    hoveredId = null;
+    emit('hover', { id: null });
+    canvas.style.cursor = 'grab';
+    requestRender();
   }
 
   function onPointerDown(ev) {
-    if (disposed || ev.button !== 0) return;
-    pointerIsDown = true;
-    downX = ev.clientX;
-    downY = ev.clientY;
+    if (disposed || ev.button !== 0 || !ev.isPrimary) return;
+    gesture = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, yaw: orbitYaw, pitch: orbitPitch, dragged: false };
+    canvas.setPointerCapture(ev.pointerId);
+  }
+
+  function onPointerCancel(ev) {
+    if (gesture?.id !== ev.pointerId) return;
+    gesture = null;
+    canvas.style.cursor = 'grab';
   }
 
   function onPointerUp(ev) {
-    if (disposed || ev.button !== 0 || !pointerIsDown) return;
-    pointerIsDown = false;
-    const dx = ev.clientX - downX;
-    const dy = ev.clientY - downY;
-    if (dx * dx + dy * dy > 36) return;
-    const picked = pickNodeAtClientPoint(ev.clientX, ev.clientY);
-    selectedId = picked;
-    emit('select', { id: picked });
+    if (disposed || gesture?.id !== ev.pointerId) return;
+    const moved = gesture.dragged || Math.hypot(ev.clientX - gesture.x, ev.clientY - gesture.y) > 6;
+    onPointerCancel(ev);
+    if (moved) return;
+    const picked = pickAt(ev);
+    if (picked?.isSource) {
+      host.dispatchEvent(new CustomEvent('mars-source-pick', { detail: { id: picked.id } }));
+    } else {
+      selectedId = picked?.id || null;
+      emit('select', { id: selectedId });
+    }
     requestRender();
   }
 
@@ -2197,6 +2358,8 @@ export function createOrrery({
   host.addEventListener('pointerleave', onPointerLeave);
   canvas.addEventListener('pointerdown', onPointerDown);
   canvas.addEventListener('pointerup', onPointerUp);
+  canvas.addEventListener('lostpointercapture', onPointerCancel);
+  canvas.addEventListener('pointercancel', onPointerCancel);
   canvas.addEventListener('webglcontextlost', onContextLost);
   canvas.addEventListener('webglcontextrestored', onContextRestored);
 
@@ -2218,12 +2381,15 @@ export function createOrrery({
       const isFirst = currentDataset === null;
       const hadStoryFocus = activeLayer?.storyMarks.size > 0;
       currentDataset = dataset;
+      evidenceFocus = null;
+      resetOrbit();
+      annotationsDirty = true;
       selectedId = null;
       hoveredId = null;
       staleRowIds = new Set();
       staleRowList = [];
       staleSourceLabel = null;
-      canvas.style.cursor = 'default';
+      canvas.style.cursor = 'grab';
 
       if (activeLayer) {
         if (isReducedMotion) {
@@ -2257,6 +2423,7 @@ export function createOrrery({
       const normalized = nextTheme === 'vellum' ? 'vellum' : 'midnight';
       if (normalized === currentTheme) return;
       currentTheme = normalized;
+      annotationsDirty = true;
       applyThemeToScene();
       renderFrame(performance.now());
       requestRender();
@@ -2346,12 +2513,32 @@ export function createOrrery({
       transitionCameraTo(normalized, false);
     },
 
-    setScrollProgress(p) {
-      if (disposed) return;
-      const next = clamp01(Number(p));
-      if (Math.abs(next - scrollProgress) < 1e-4) return;
-      scrollProgress = next;
-      if (activeView === 'hero' && !isReducedMotion) {
+    // The page still supplies scroll progress. Inspection keeps the camera anchored.
+    setScrollProgress() {},
+
+    focusEvidence(focus) {
+      if (disposed || !activeLayer) return;
+      evidenceFocus = focus ? new Set() : null;
+      if (focus) {
+        for (const id of focus.rowIds || []) {
+          const record = activeLayer.nodeById.get(id);
+          if (record) evidenceFocus.add(record.group);
+        }
+        for (const id of focus.sourceIds || []) {
+          const record = activeLayer.sourceByKey.get(id);
+          if (record) evidenceFocus.add(record.group);
+        }
+      }
+      requestRender();
+    },
+
+    resetView() {
+      if (!disposed) transitionCameraTo(activeView, true);
+    },
+
+    zoomBy(factor) {
+      if (!disposed && Number.isFinite(factor) && factor > 0) {
+        magnification = THREE.MathUtils.clamp(magnification * factor, 0.65, 3);
         requestRender();
       }
     },
@@ -2381,6 +2568,7 @@ export function createOrrery({
       if (disposed) return;
       disposed = true;
       stopLoop();
+      annotations.remove();
 
       if (resizeObserver) resizeObserver.disconnect();
       if (intersectionObserver) intersectionObserver.disconnect();
@@ -2392,6 +2580,8 @@ export function createOrrery({
       host.removeEventListener('pointerleave', onPointerLeave);
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('pointerup', onPointerUp);
+      canvas.removeEventListener('lostpointercapture', onPointerCancel);
+      canvas.removeEventListener('pointercancel', onPointerCancel);
       canvas.removeEventListener('webglcontextlost', onContextLost);
       canvas.removeEventListener('webglcontextrestored', onContextRestored);
 
