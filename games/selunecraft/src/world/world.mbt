@@ -2,6 +2,7 @@
 /// Single 16x48x16 voxel chunk (`12,288` voxels) with per-voxel `blocks`, `meta`, and packed `light`.
 /// - `meta`: low nibble = water flow level (`0=source, 1..7=flowing`) or door state (`bit 0=open, bit 1=upper`)
 ///           or furnace lit (`bit 0=lit`); high nibble = block facing (`0..3`).
+///           Torches use `8..12` for the attached face.
 /// - `light`: low nibble = block light (`0..15`), high nibble = sky light (`0..15`).
 pub(all) struct Chunk {
   cx : Int
@@ -206,6 +207,12 @@ pub fn World::set_block_with_meta(
   let old_id = self.chunks[idx].blocks[lidx].to_int()
   let old_meta = self.chunks[idx].meta[lidx].to_int()
   let m = meta & 255
+  if block_supports_torch(old_id) && !block_supports_torch(id) {
+    for coords in self.attached_torches(x, y, z) {
+      let (tx, ty, tz) = coords
+      let _ = self.set_block(tx, ty, tz, BLOCK_AIR)
+    }
+  }
   self.chunks[idx].blocks[lidx] = id.to_byte()
   self.chunks[idx].meta[lidx] = m.to_byte()
   self.mark_voxel_dirty(x, z)

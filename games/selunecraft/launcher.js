@@ -21,6 +21,7 @@
     const benchCheckbox = document.getElementById("opt-bench");
     const previewCode = document.getElementById("launch-url-preview");
     const launchEmbedBtn = document.getElementById("btn-launch-embed");
+    const launchEmbedLabel = launchEmbedBtn?.querySelector("span");
     const launchTabLink = document.getElementById("btn-launch-tab");
     const themeToggle = document.getElementById("theme-toggle");
 
@@ -105,11 +106,39 @@
 
     let loadedAudioUrl = "";
     let trackButtons = [];
+    let playRequest = 0;
+    let waitingForAudio = false;
+    let retryAudio = false;
+    let startTime = 0;
+    let playTimeout = null;
+
+    function showOstPlayback(playing) {
+      mbt.lc_ost_set_playing(playing);
+      if (!ostPlayBtn) return;
+      ostPlayBtn.textContent = playing ? "Pause" : retryAudio ? "Retry" : waitingForAudio ? "Loading…" : "Play";
+      ostPlayBtn.setAttribute("aria-label", playing ? "Pause soundtrack" : retryAudio ? "Retry soundtrack" : waitingForAudio ? "Cancel soundtrack loading" : "Play soundtrack");
+    }
 
     function pauseOstPlayer() {
+      playRequest += 1;
+      clearTimeout(playTimeout);
+      waitingForAudio = false;
       if (ostAudio && !ostAudio.paused) ostAudio.pause();
-      mbt.lc_ost_set_playing(false);
-      renderOstState(false);
+      showOstPlayback(false);
+    }
+
+    function onOstFailure() {
+      pauseOstPlayer();
+      retryAudio = true;
+      showOstPlayback(false);
+    }
+
+    function waitForOstAudio() {
+      clearTimeout(playTimeout);
+      waitingForAudio = true;
+      startTime = ostAudio.currentTime;
+      playTimeout = setTimeout(onOstFailure, 12000);
+      showOstPlayback(false);
     }
 
     function renderOstState(shouldStartAudio) {
@@ -125,7 +154,6 @@
       if (ostTitle) ostTitle.textContent = t.title;
       if (ostContext) ostContext.textContent = t.context;
       if (ostChapter) ostChapter.textContent = t.chapter;
-      if (ostPlayBtn) ostPlayBtn.textContent = st.playing ? "Pause" : "Play";
       if (ostRepeatBtn) ostRepeatBtn.setAttribute("aria-pressed", String(st.repeatOne));
       if (ostMuteBtn) {
         ostMuteBtn.setAttribute("aria-pressed", String(st.muted));
@@ -136,6 +164,9 @@
         trackButtons[i].setAttribute("aria-current", i === st.index ? "true" : "false");
       }
       if (loadedAudioUrl !== t.audioUrl) {
+        playRequest += 1;
+        clearTimeout(playTimeout);
+        waitingForAudio = retryAudio = false;
         loadedAudioUrl = t.audioUrl;
         ostAudio.src = t.audioUrl;
         if (ostSeek) ostSeek.value = "0";
@@ -143,13 +174,15 @@
         if (ostTimeDur) ostTimeDur.textContent = t.durationHint;
       }
       if (shouldStartAudio) {
-        ostAudio.play().then(() => {
-          mbt.lc_ost_set_playing(true);
-          if (ostPlayBtn) ostPlayBtn.textContent = "Pause";
-        }).catch(() => {
-          mbt.lc_ost_set_playing(false);
-          if (ostPlayBtn) ostPlayBtn.textContent = "Play";
+        const request = ++playRequest;
+        if (retryAudio || ostAudio.error) ostAudio.load();
+        retryAudio = false;
+        waitForOstAudio();
+        ostAudio.play().catch((err) => {
+          if (request === playRequest && err.name !== "AbortError") onOstFailure();
         });
+      } else {
+        showOstPlayback(st.playing);
       }
     }
 
@@ -171,7 +204,7 @@
         btn.querySelector(".ost-track-ctx").textContent = t.context;
         btn.querySelector(".ost-track-dur").textContent = t.durationHint;
         btn.addEventListener("click", () => {
-          mbt.lc_ost_select(t.index, true);
+          mbt.lc_ost_select(t.index, false);
           renderOstState(true);
         });
         li.appendChild(btn);
@@ -183,25 +216,22 @@
 
       if (ostPlayBtn) {
         ostPlayBtn.addEventListener("click", () => {
-          if (ostAudio.paused) {
-            mbt.lc_ost_set_playing(true);
-            renderOstState(true);
-          } else {
+          if (waitingForAudio || !ostAudio.paused) {
             pauseOstPlayer();
+          } else {
+            renderOstState(true);
           }
         });
       }
       if (ostPrevBtn) {
         ostPrevBtn.addEventListener("click", () => {
           mbt.lc_ost_step(-1);
-          mbt.lc_ost_set_playing(true);
           renderOstState(true);
         });
       }
       if (ostNextBtn) {
         ostNextBtn.addEventListener("click", () => {
           mbt.lc_ost_step(1);
-          mbt.lc_ost_set_playing(true);
           renderOstState(true);
         });
       }
@@ -231,6 +261,11 @@
         });
       }
       ostAudio.addEventListener("timeupdate", () => {
+        if (waitingForAudio && !ostAudio.paused && ostAudio.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && ostAudio.currentTime > startTime) {
+          clearTimeout(playTimeout);
+          waitingForAudio = false;
+          showOstPlayback(true);
+        }
         if (ostTimeCur) ostTimeCur.textContent = mbt.lc_ost_format_time(ostAudio.currentTime);
         if (Number.isFinite(ostAudio.duration) && ostAudio.duration > 0) {
           if (ostTimeDur) ostTimeDur.textContent = mbt.lc_ost_format_time(ostAudio.duration);
@@ -240,19 +275,22 @@
       ostAudio.addEventListener("ended", () => {
         const prevUrl = loadedAudioUrl;
         mbt.lc_ost_ended();
-        mbt.lc_ost_set_playing(true);
         const st = JSON.parse(mbt.lc_ost_state_json(ostBase));
         if (st.track.audioUrl === prevUrl) {
           ostAudio.currentTime = 0;
         }
         renderOstState(true);
       });
-      ostAudio.addEventListener("pause", () => {
-        if (!ostAudio.ended) {
-          mbt.lc_ost_set_playing(false);
-          if (ostPlayBtn) ostPlayBtn.textContent = "Play";
-        }
+      ostAudio.addEventListener("waiting", () => {
+        if (!ostAudio.paused && !waitingForAudio) waitForOstAudio();
       });
+      ostAudio.addEventListener("error", () => {
+        if (ostAudio.error) onOstFailure();
+      });
+      ostAudio.addEventListener("pause", () => {
+        if (ostAudio.paused && !ostAudio.ended && !waitingForAudio) showOstPlayback(false);
+      });
+      if (ostPlayBtn) ostPlayBtn.disabled = false;
     }
 
     if (stageIframe) {
@@ -323,6 +361,7 @@
     }
     if (benchCheckbox) benchCheckbox.addEventListener("change", () => syncLaunchTargets());
     if (launchEmbedBtn) launchEmbedBtn.addEventListener("click", () => openEmbeddedStage());
+    if (launchTabLink) launchTabLink.addEventListener("click", () => pauseOstPlayer());
     if (stageExitBtn) stageExitBtn.addEventListener("click", () => closeEmbeddedStage());
     document.addEventListener("keydown", (ev) => {
       if (ev.key === "Escape" && stageShell && !stageShell.hidden) closeEmbeddedStage();
@@ -352,11 +391,21 @@
     }
 
     syncLaunchTargets();
+    if (launchEmbedLabel) launchEmbedLabel.textContent = "Launch SelûneCraft v2 Here";
+    if (launchEmbedBtn) launchEmbedBtn.disabled = false;
+  }
+
+  function startLauncher() {
+    void initLauncher().catch((error) => {
+      const label = document.querySelector("#btn-launch-embed span");
+      if (label) label.textContent = "Use Open Fullscreen";
+      console.error("SelûneCraft launcher failed to load", error);
+    });
   }
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", () => { void initLauncher(); });
+    document.addEventListener("DOMContentLoaded", startLauncher, { once: true });
   } else {
-    void initLauncher();
+    startLauncher();
   }
 })();

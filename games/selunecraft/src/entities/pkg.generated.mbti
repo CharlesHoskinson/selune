@@ -19,11 +19,15 @@ pub const INVULN_DURATION_MS : Int32 = 500
 
 pub const ITEM_DESPAWN_MS : Int32 = 300000
 
+pub const ITEM_MERGE_RADIUS : Double = 3.0
+
 pub const ITEM_PICKUP_RADIUS : Double = 1.5
 
 pub const KNOCKBACK_HORIZ : Double = 0.4
 
 pub const KNOCKBACK_VERT : Double = 0.36
+
+pub const MANUAL_DROP_PICKUP_DELAY_MS : Int32 = 1200
 
 pub const MAX_FALLING_BLOCKS : Int32 = 64
 
@@ -33,11 +37,19 @@ pub const MAX_MOBS : Int32 = 64
 
 pub const MELEE_RANGE : Double = 3.0
 
+pub const SHRINE_CENTER_X : Double = 56.5
+
+pub const SHRINE_CENTER_Z : Double = 56.5
+
+pub const SHRINE_SANCTUARY_RADIUS : Double = 18.0
+
 pub fn can_spawn_hostile_at(@world.World, Int32, Int32, Int32, Bool) -> Bool
 
 pub fn can_spawn_passive_at(@world.World, Int32, Int32, Int32) -> Bool
 
 pub fn find_next_step(@world.World, Int32, Int32, Int32, Int32, Int32, Int32) -> PathStep
+
+pub fn is_in_shrine_sanctuary(Double, Double) -> Bool
 
 // Errors
 
@@ -68,14 +80,21 @@ pub(all) struct EntityWorld {
   mut falling_count : Int32
   mut spawn_timer_ms : Int32
 }
-pub fn EntityWorld::hit_mob(Self, Int32, Int32, Double, Double) -> Int32
+pub fn EntityWorld::can_accept_item(Self, @survival.ItemDrop) -> Bool
+pub fn EntityWorld::clear_hostiles_near(Self, Double, Double, Double) -> Int32
+pub fn EntityWorld::has_nearby_hostile(Self, Double, Double, Double, Double) -> Bool
+pub fn EntityWorld::hit_mob(Self, Int32, Int32, Double, Double, enforce_shrine? : Bool) -> Int32
 pub fn EntityWorld::new(UInt64) -> Self
 pub fn EntityWorld::pack_instances(Self) -> FixedArray[Float]
-pub fn EntityWorld::player_melee_attack(Self, @physics.Player, @survival.Slot) -> (Int32, AudioHint?)
+pub fn EntityWorld::player_melee_attack(Self, @physics.Player, @survival.Slot, world? : @world.World) -> (Int32, AudioHint?)
+pub fn EntityWorld::restore_falling_block(Self, Int32, Int32, Int32, Int32, Int32, Int32) -> Bool
+pub fn EntityWorld::restore_item(Self, @survival.ItemId, Int32, Int32, Double, Double, Double, Int32, pickup_delay_ms? : Int32) -> Int32
 pub fn EntityWorld::run_spawn_pass(Self, @world.World, @physics.Player, @survival.SkyState) -> Int32
 pub fn EntityWorld::spawn_drops(Self, Array[@survival.ItemDrop]) -> Unit
+pub fn EntityWorld::spawn_drops_or_merge(Self, Array[@survival.ItemDrop]) -> Array[@survival.ItemDrop]
 pub fn EntityWorld::spawn_falling_block(Self, @world.FallingBlockSpawn) -> Bool
-pub fn EntityWorld::spawn_item(Self, @survival.ItemDrop) -> Int32
+pub fn EntityWorld::spawn_item(Self, @survival.ItemDrop, pickup_delay_ms? : Int32) -> Int32
+pub fn EntityWorld::spawn_item_or_merge(Self, @survival.ItemDrop, pickup_delay_ms? : Int32) -> Int32
 pub fn EntityWorld::spawn_mob(Self, MobKind, Double, Double, Double, health? : Int32, is_small? : Bool) -> Int32
 pub fn EntityWorld::step(Self, @world.World, @physics.Player, @survival.Vitals, @survival.Inventory, @survival.GameMode, @survival.SkyState, Int32) -> (Bool, Array[AudioHint])
 pub fn EntityWorld::world_item_count(Self, @survival.ItemId) -> Int32
@@ -100,6 +119,7 @@ pub(all) struct ItemEntity {
   mut vy : Double
   mut vz : Double
   mut age_ms : Int32
+  mut pickup_delay_ms : Int32
 }
 
 pub(all) struct Mob {

@@ -491,7 +491,14 @@ test "thin host bridge: pre-init safe singletons across all 7 MoonBit packages" 
   assert_true(amb.contains("ambience"))
   let cue = parse_obj(mc_audio_plan_cue("ui_click", "", 0, 1.0, 1.0, false, 0.0, 0.0, 0.0))
   assert_true(cue.contains("cueId"))
-  let step_cue = parse_obj(mc_audio_footstep(0.5, false, true, false, 1, true, 1000.0, false, false))
+  let stride = @audio_kernel.FOOTSTEP_STRIDE_BLOCKS
+  assert_eq(
+    mc_audio_footstep(stride / 2.0, false, true, false, 1, true, 1000.0, false, false),
+    "",
+  )
+  let step_cue = parse_obj(
+    mc_audio_footstep(stride, false, true, false, 1, true, 1600.0, false, false),
+  )
   assert_true(step_cue.contains("cueId"))
   let ost_step = parse_obj(mc_audio_ost_cmd("step", "", 1, false, 0.0))
   assert_true(ost_step.contains("info"))

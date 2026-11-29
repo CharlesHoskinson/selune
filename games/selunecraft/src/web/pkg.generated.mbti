@@ -58,6 +58,8 @@ pub fn mc_mining_progress() -> String
 
 pub fn mc_new_world(Int32, Int32, Int32, Int32) -> String
 
+pub fn mc_new_world_with_journey(Int32, Int32, Int32, Int32) -> String
+
 pub fn mc_place() -> Int32
 
 pub fn mc_pop_chunk_mesh() -> String

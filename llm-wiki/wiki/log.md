@@ -69,3 +69,10 @@ Append-only chronological log of Selune milestones, audits, decisions, and wiki 
 
 - Desktop and phone screenshots showed name boxes covering graph edges. The scene now draws directional arrows and places the hovered or selected name in a caption below the graph.
 - Checked row hover, source picking and the open queue refinement on a direct link.
+
+## [2026-11-29 09:40] qa | Verify SelûneCraft startup and the first survival journey
+
+- A visible Chromium test reproduced the unreachable audio prompt. A trusted click on the centered prompt activated 23 cues and sent soundtrack output to the laptop speaker sink.
+- Prospector’s Camp took a new Survival world from supplies to a mined Moonsteel block. Held gear poses and tool drops rendered. Wall placement used the actual hit face.
+- MoonBit discharged the new torch support-index contract. Browser checks covered audio entry, supported mounts, gear and save isolation.
+- Added a comparative survival feature diff and a proposed OpenSpec change with 20 traceable EARS requirements.

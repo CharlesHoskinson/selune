@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="launcher.css">
   <script defer src="launcher.js"></script>
 </head>
-<body data-game-url="web/index.html" data-ost-base="web/audio/ost" data-launcher-mbt="./launcher_mbt.mjs">
+<body data-game-url="web/index.html?v=20261129b" data-ost-base="web/audio/ost" data-launcher-mbt="./launcher_mbt.mjs">
   <a class="skip-link" href="#main-content">Skip to launcher</a>
 
   <header class="launcher-header">
@@ -214,17 +214,17 @@
 
         <div class="url-preview-box">
           <span class="url-preview-label">Configured launch target</span>
-          <code id="launch-url-preview" class="url-preview-code">web/index.html?seed=42&amp;mode=survival&amp;difficulty=moonmeadow&amp;tod=day&amp;autostart=1</code>
+          <code id="launch-url-preview" class="url-preview-code">web/index.html?v=20261129b&amp;seed=42&amp;mode=survival&amp;difficulty=moonmeadow&amp;tod=day&amp;autostart=1</code>
         </div>
 
         <div class="cta-row">
-          <button id="btn-launch-embed" class="btn-launch-primary" type="button">
+          <button id="btn-launch-embed" class="btn-launch-primary" type="button" disabled>
             <svg class="icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
               <path d="M4.5 3.2v9.6L12.8 8 4.5 3.2Z"></path>
             </svg>
-            <span>Launch SelûneCraft v2 Here</span>
+            <span>Loading launcher…</span>
           </button>
-          <a id="btn-launch-tab" class="btn-launch-secondary" href="web/index.html?seed=42&amp;mode=survival&amp;difficulty=moonmeadow&amp;tod=day&amp;autostart=1">
+          <a id="btn-launch-tab" class="btn-launch-secondary" href="web/index.html?v=20261129b&amp;seed=42&amp;mode=survival&amp;difficulty=moonmeadow&amp;tod=day&amp;autostart=1">
             <span>Open Fullscreen</span>
             <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M6 3h7v7"></path>
@@ -267,7 +267,7 @@
           <div class="ost-controls">
             <div class="ost-transport">
               <button id="ost-prev" class="ost-btn" type="button" aria-label="Previous track" title="Previous track">&lsaquo; Prev</button>
-              <button id="ost-play" class="ost-btn ost-btn--primary" type="button" aria-label="Play soundtrack">Play</button>
+              <button id="ost-play" class="ost-btn ost-btn--primary" type="button" disabled aria-label="Play soundtrack">Play</button>
               <button id="ost-next" class="ost-btn" type="button" aria-label="Next track" title="Next track">Next &rsaquo;</button>
               <button id="ost-repeat" class="ost-btn" type="button" aria-pressed="false" aria-label="Repeat current track" title="Repeat current track">1&times;</button>
             </div>
@@ -321,7 +321,7 @@
                 <tr><td><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> &middot; <kbd>Ctrl</kbd></td><td>Move horizontally &middot; Sprint (1.3&times;, drains hunger 2&times;)</td></tr>
                 <tr><td><kbd>Space</kbd> / <kbd>Shift</kbd></td><td>Jump / swim up / fly up &middot; Sneak / fly down</td></tr>
                 <tr><td><kbd>Hold L-Click</kbd></td><td>Mine block (4 crack stages) or melee attack mob</td></tr>
-                <tr><td><kbd>R-Click</kbd></td><td>Place block, eat food, toggle door, or open table/furnace/chest</td></tr>
+                <tr><td><kbd>R-Click</kbd> / <kbd>P</kbd></td><td>Place block, eat food, toggle door, or open table/furnace/chest</td></tr>
                 <tr><td><kbd>E</kbd></td><td>Toggle 36-slot Inventory &amp; 2&times;2 hand crafting</td></tr>
                 <tr><td><kbd>Q</kbd> / <kbd>Ctrl+Q</kbd></td><td>Drop 1 item or full stack from selected slot</td></tr>
                 <tr><td><kbd>1</kbd>–<kbd>9</kbd> or Wheel</td><td>Select hotbar slot (with live counts &amp; tool durability)</td></tr>
@@ -394,7 +394,7 @@
         <span id="stage-seed-badge" class="stage-badge">Seed 42 · Survival · Moonmeadow · Sunlit Day</span>
       </div>
       <div class="stage-bar-right">
-        <a id="stage-open-tab" class="btn-secondary-sm" href="web/index.html?seed=42&amp;mode=survival&amp;difficulty=moonmeadow&amp;tod=day&amp;autostart=1" target="_blank" rel="noopener">
+        <a id="stage-open-tab" class="btn-secondary-sm" href="web/index.html?v=20261129b&amp;seed=42&amp;mode=survival&amp;difficulty=moonmeadow&amp;tod=day&amp;autostart=1" target="_blank" rel="noopener">
           <span>Open Fullscreen Tab</span>
           <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M6 3h7v7"></path>
@@ -404,7 +404,7 @@
         </a>
       </div>
     </div>
-    <iframe id="game-iframe" class="stage-iframe" title="SelûneCraft v2 WebGL2 Voxel Game" src="about:blank" allow="fullscreen; autoplay; pointer-lock"></iframe>
+    <iframe id="game-iframe" class="stage-iframe" title="SelûneCraft v2 WebGL2 Voxel Game" src="about:blank" allow="fullscreen; autoplay"></iframe>
   </div>
 </body>
 </html>

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SelûneCraft v2 — MoonBit 1.0 RC1 Survival &amp; Creative Voxel Engine</title>
   <link rel="icon" type="image/png" href="../assets/selunecraft-icon.png" />
-  <link rel="stylesheet" href="./styles.css?v=20261129a" />
+  <link rel="stylesheet" href="./styles.css?v=20261129b" />
 </head>
 <body>
   <canvas id="gl-canvas" tabindex="-1" aria-label="SelûneCraft v2 3D Voxel Viewport"></canvas>
@@ -21,8 +21,21 @@
 
   <!-- Browser Autoplay Audio Unlock Prompt (auto-hides the instant AudioContext is running) -->
   <button id="audio-unlock-banner" class="audio-unlock-banner hidden" type="button">
-    &#9835; Click anywhere or press any key to start Music &amp; Sound
+    Enable game audio
   </button>
+
+  <aside id="journey" class="journey hidden" aria-label="Survival objective">
+    <div class="journey-copy" role="status" aria-live="polite">
+      <strong id="journey-title"></strong>
+      <p id="journey-hint"></p>
+    </div>
+    <div class="journey-destination">
+      <svg class="journey-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path d="M12 20V4M6 10l6-6 6 6" />
+      </svg>
+      <span id="journey-distance"></span>
+    </div>
+  </aside>
 
   <!-- Optical Precision Crosshair + Hold-to-Break Progress Bar -->
   <div id="crosshair" class="crosshair" aria-hidden="true">
@@ -135,7 +148,7 @@
   </aside>
 
   <!-- Bottom Survival Vitals + 9-Slot Hotbar -->
-  <div id="look-hint" class="look-hint hidden" aria-live="polite">Click view for Mouse Lock &middot; Drag to look &middot; <kbd>Esc</kbd> pause</div>
+  <div id="look-hint" class="look-hint hidden" aria-live="polite">Click to lock the mouse &middot; <kbd>P</kbd> use or place &middot; <kbd>Esc</kbd> pause</div>
   <nav id="hotbar-wrap" class="hotbar-wrap" aria-label="Survival Vitals and Hotbar">
     <div id="hotbar-label" class="hotbar-label">Grass</div>
 
@@ -183,6 +196,7 @@
         <span class="screen-hint">Wood &rarr; Stone &rarr; Moonsteel &rarr; Silverfire tiers</span>
         <button class="screen-close" type="button" data-close-screen aria-label="Close crafting table">&times;</button>
       </header>
+      <p class="journey-instruction hidden" data-journey-stage="craft"></p>
       <div class="craft-area craft-area--3x3">
         <div class="craft-col">
           <div class="grid-caption">Crafting Matrix</div>
@@ -207,6 +221,7 @@
         <span id="furnace-status-pill" class="furnace-pill">Idle</span>
         <button class="screen-close" type="button" data-close-screen aria-label="Close furnace">&times;</button>
       </header>
+      <p class="journey-instruction hidden" data-journey-stage="smelt"></p>
       <div class="furnace-area">
         <div class="furnace-left">
           <div class="furnace-slot-col">
@@ -248,6 +263,7 @@
         <span id="chest-pos-label" class="screen-hint">Position (0, 0, 0)</span>
         <button class="screen-close" type="button" data-close-screen aria-label="Close chest">&times;</button>
       </header>
+      <p class="journey-instruction hidden" data-journey-stage="supplies"></p>
       <div class="grid-caption">Chest Storage</div>
       <div id="chest-storage-grid" class="slot-grid slot-grid--9"></div>
       <div class="grid-caption">Backpack (27)</div>
@@ -440,6 +456,17 @@
     </div>
   </div>
 
-  <script type="module" src="./main.js?v=20261129a"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "./selunecraft_mbt.mjs": "./selunecraft_mbt.mjs?v=20261129b",
+        "./atlas.js": "./atlas.js?v=20261129b",
+        "./audio.js": "./audio.js?v=20261129b",
+        "./ui.js": "./ui.js?v=20261129b",
+        "./webgl.js": "./webgl.js?v=20261129b"
+      }
+    }
+  </script>
+  <script type="module" src="./main.js?v=20261129b"></script>
 </body>
 </html>

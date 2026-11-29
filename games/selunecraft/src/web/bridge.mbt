@@ -64,6 +64,7 @@ priv struct EngineState {
   mut hud_message : String
   mut hud_message_seq : Int
   mut hud_message_ms : Int
+  mut prospector_journey : ProspectorJourney?
   audio_queue : Array[AudioEvent]
   mut last_bin_solid : Float32Buf
   mut last_bin_water : Float32Buf
@@ -279,6 +280,7 @@ fn create_engine_state(
     hud_message: "",
     hud_message_seq: 0,
     hud_message_ms: 0,
+    prospector_journey: None,
     audio_queue: [],
     last_bin_solid: float32_buf_empty(),
     last_bin_water: float32_buf_empty(),
@@ -537,6 +539,7 @@ fn serialize_hud(st : EngineState) -> String {
   write_json_str(buf, st.hud_message)
   buf.write_string(",\"hudMessageSeq\":")
   buf.write_string(st.hud_message_seq.to_string())
+  write_prospector_hud(buf, st)
   buf.write_char('}')
   buf.to_string()
 }
@@ -853,6 +856,11 @@ fn can_break_container_safely(
   let drops = collect_container_break_drops(
     st, block_id, bx, by, bz, include_block_drop,
   )
+  if @survival.mode_drops_blocks(st.mode) {
+    for drop in @survival.attached_torch_drops(st.world, bx, by, bz) {
+      drops.push(drop)
+    }
+  }
   can_fit_drops_in_inv_and_world(st, drops)
 }
 
@@ -918,6 +926,7 @@ fn complete_block_break(
   drops : Array[@survival.ItemDrop],
 ) -> Unit {
   st.player.blocks_broken = st.player.blocks_broken + 1
+  st.observe_prospector_mining(broken, drops)
   handle_broken_container_drops(st, broken, bx, by, bz)
   if !drops.is_empty() {
     if broken == @world.BLOCK_CHEST || broken == @world.BLOCK_FURNACE {
@@ -953,12 +962,38 @@ pub fn mc_new_world(
   mode : Int,
   difficulty : Int,
 ) -> String {
+  initialize_world(seed_hi, seed_lo, mode, difficulty, false)
+}
+
+///|
+/// Start a new world from the play menu, with the Prospector's Camp in Survival.
+#export_name("mc_new_world_with_journey")
+pub fn mc_new_world_with_journey(
+  seed_hi : Int,
+  seed_lo : Int,
+  mode : Int,
+  difficulty : Int,
+) -> String {
+  initialize_world(seed_hi, seed_lo, mode, difficulty, true)
+}
+
+///|
+fn initialize_world(
+  seed_hi : Int,
+  seed_lo : Int,
+  mode : Int,
+  difficulty : Int,
+  with_journey : Bool,
+) -> String {
   let hi = seed_hi.reinterpret_as_uint().to_uint64()
   let lo = seed_lo.reinterpret_as_uint().to_uint64()
   let s64 = (hi << 32) | lo
   let m = @survival.GameMode::from_int(mode)
   let d = @survival.Difficulty::from_int(difficulty)
   let st = create_engine_state(s64, m, d)
+  if with_journey && m == Survival {
+    st.place_prospector_camp()
+  }
   engine_state.val = Some(st)
   serialize_hud(st)
 }
@@ -1197,6 +1232,7 @@ pub fn mc_step(
     for h in hints {
       st.push_audio(h.cue, h.x, h.y, h.z)
     }
+    st.observe_prospector_inventory()
   }
 
   serialize_hud(st)
@@ -1324,9 +1360,9 @@ pub fn mc_place() -> Int {
   let facing = player_facing(p.yaw)
   let placed_ok = if bid == @world.BLOCK_DOOR {
     w.place_door(ray.px, ray.py, ray.pz, facing)
-  } else if bid == @world.BLOCK_CHEST ||
-    bid == @world.BLOCK_FURNACE ||
-    bid == @world.BLOCK_TORCH {
+  } else if bid == @world.BLOCK_TORCH {
+    w.place_torch(ray.px, ray.py, ray.pz, ray.bx, ray.by, ray.bz)
+  } else if bid == @world.BLOCK_CHEST || bid == @world.BLOCK_FURNACE {
     w.set_block_with_meta(ray.px, ray.py, ray.pz, bid, (facing & 3) << 4)
   } else {
     w.set_block(ray.px, ray.py, ray.pz, bid)
@@ -1715,9 +1751,26 @@ pub fn mc_drop_selected(whole_stack : Bool) -> Int {
   let p = st.player
   let s = normalize_slot(p.selected_slot)
   let (dx, _, dz) = look_dir(p.yaw, 0.0)
-  let drop_x = p.x + dx * 1.2
   let drop_y = p.y + 1.1
-  let drop_z = p.z + dz * 1.2
+  let block_y = @math.floor(drop_y).to_int()
+  let mut drop_x = p.x
+  let mut drop_z = p.z
+  for distance in [1.2, 0.8, 0.4] {
+    let x = p.x + dx * distance
+    let z = p.z + dz * distance
+    let bx = @math.floor(x).to_int()
+    let bz = @math.floor(z).to_int()
+    if bx >= 0 && bx < @world.WORLD_W &&
+      bz >= 0 && bz < @world.WORLD_D &&
+      !st.world.is_solid_at(bx, block_y, bz) &&
+      @physics.has_solid_line_of_sight(
+        st.world, p.x, drop_y, p.z, x, drop_y, z,
+      ) {
+      drop_x = x
+      drop_z = z
+      break
+    }
+  }
   match st.inv.slots[s] {
     Empty => 0
     Stack(it, c, d) => {
@@ -1735,7 +1788,9 @@ pub fn mc_drop_selected(whole_stack : Bool) -> Int {
       }
       match st.inv.drop_selected(s, whole_stack, drop_x, drop_y, drop_z) {
         Some(drop) => {
-          let accepted = st.entities.spawn_item_or_merge(drop)
+          let accepted = st.entities.spawn_item_or_merge(
+            drop, pickup_delay_ms=@entities.MANUAL_DROP_PICKUP_DELAY_MS,
+          )
           if accepted < drop.count {
             let _ = st.inv.add_item(
               drop.item,
@@ -1791,6 +1846,7 @@ pub fn mc_craft_confirm(grid_size : Int) -> Int {
   }
   let crafted = @survival.craft_confirm(st.inv, eff_size)
   if crafted > 0 {
+    st.observe_prospector_craft()
     st.push_audio("craft_anvil", st.player.x, st.player.y, st.player.z)
   }
   crafted
@@ -1836,6 +1892,7 @@ pub fn mc_chest_click(slot : Int, button : Int, shift : Bool) -> Int {
       is_within_reach(st.player, pos) => {
       let chest = st.chests.get_or_create(pos)
       if chest.click_slot(slot, st.inv, button, shift) {
+        st.observe_prospector_inventory()
         st.push_audio("ui_click", st.player.x, st.player.y, st.player.z)
         1
       } else {
@@ -1886,6 +1943,7 @@ pub fn mc_furnace_click(slot : Int, button : Int, shift : Bool) -> Int {
       is_within_reach(st.player, pos) => {
       let furn = st.furnaces.get_or_create(pos)
       if furn.click_slot(slot, st.inv, button, shift) {
+        st.observe_prospector_inventory()
         st.push_audio("ui_click", st.player.x, st.player.y, st.player.z)
         1
       } else {
@@ -3158,7 +3216,7 @@ pub fn mc_audio_plan_cue(
 }
 
 ///|
-/// Audio kernel export 8: Footstep stride accumulator (`0.45` blocks) or rate-limited step.
+/// Audio kernel export 8: Footstep stride accumulator or rate-limited step.
 #export_name("mc_audio_footstep")
 pub fn mc_audio_footstep(
   horiz_dist : Double,
@@ -3890,8 +3948,8 @@ pub fn mc_static_mesh(kind : Int, arg : Int) -> Float32Buf {
 }
 
 ///|
-/// Packs active mobs (stride-11) and item/falling-block instances (stride-6)
-/// directly in pure MoonBit; read buffers via `mc_entity_buf(0|1)`.
+/// Packs active mobs and item drops into the buffers for their GPU meshes.
+/// Read cube instances via `mc_entity_buf(0|1)` and gear via `mc_gear_instances(id)`.
 #export_name("mc_pack_entities")
 pub fn mc_pack_entities(time_sec : Double) -> Unit {
   let st = get_or_init_state()
@@ -3930,6 +3988,7 @@ pub fn mc_pack_entities(time_sec : Double) -> Unit {
     items.push(Float::from_double(yaw))
     items.push(Float::from_double(tile.to_double()))
   }
+  pack_item_models(st.entities.items, time_sec, push_item)
   for i in 0..<count {
     let o = i * 8
     let kind = @math.round(raw[o].to_double()).to_int()
@@ -3939,11 +3998,7 @@ pub fn mc_pack_entities(time_sec : Double) -> Unit {
     let yaw = raw[o + 4].to_double()
     let anim = raw[o + 5].to_double()
     let flags = @math.round(raw[o + 7].to_double()).to_int()
-    if kind == 4 {
-      let tile = if flags < 0 { 0 } else if flags > 59 { 59 } else { flags }
-      push_item(x, y + 0.22 + @math.sin(time_sec * 3.4 + anim * 2.1 + x + z) * 0.08, z, 0.28, time_sec * 1.9 + anim, tile)
-      continue
-    }
+    if kind == 4 { continue }
     if kind == 5 {
       let t0 = if flags == 0 { 4 } else { flags }
       let tile = if t0 < 0 { 0 } else if t0 > 59 { 59 } else { t0 }

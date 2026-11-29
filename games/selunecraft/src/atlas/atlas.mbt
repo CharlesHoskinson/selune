@@ -1574,6 +1574,22 @@ fn set_sprite_px(
 }
 
 ///|
+fn paint_item_shape(
+  buf : FixedArray[Byte],
+  rows : Array[String],
+  palette : Array[(Int, Int, Int)],
+) -> Unit {
+  for y, row in rows {
+    for x in 0..<row.length() {
+      let color = row[x].to_int() - '1'.to_int()
+      if color >= 0 && color < palette.length() {
+        set_sprite_px(buf, x + 2, y + 2, palette[color])
+      }
+    }
+  }
+}
+
+///|
 /// Synthesizes a procedural 16x16 RGBA8 sprite (`1024` bytes) for tools, materials, and food
 /// (matching `drawCustomItemSprite` across wood/stone/moonsteel/silverfire tiers).
 pub fn synthesize_item_sprite_rgba(item_id : String) -> FixedArray[Byte] {
@@ -1680,27 +1696,58 @@ pub fn synthesize_item_sprite_rgba(item_id : String) -> FixedArray[Byte] {
         }
       }
     }
-  } else if ascii_lower_contains(item_id, "mutton") ||
-    ascii_lower_contains(item_id, "berry") ||
-    ascii_lower_contains(item_id, "starroot") {
-    let (food_a, food_b) = if ascii_lower_contains(item_id, "berry") {
-      ((104, 232, 216), (47, 164, 184))
-    } else if ascii_lower_contains(item_id, "starroot") {
-      ((251, 191, 36), (167, 139, 250))
-    } else if ascii_lower_contains(item_id, "raw") {
-      ((232, 123, 146), (255, 157, 176))
+  } else if ascii_lower_eq(item_id, "moonberry") {
+    paint_item_shape(buf, [
+      "......1.....",
+      "....111.1...",
+      ".....111....",
+      "...2232.....",
+      "..2333224...",
+      "..23224334..",
+      "...22432334.",
+      "..422223224.",
+      ".432232444..",
+      ".433224.....",
+      "..444.......",
+    ], [(94, 184, 119), (69, 167, 197), (159, 244, 229), (34, 69, 113)])
+  } else if ascii_lower_contains(item_id, "starroot") {
+    let root = if ascii_lower_contains(item_id, "baked") {
+      [(165, 112, 55), (235, 165, 75), (255, 215, 128), (137, 69, 43)]
     } else {
-      ((212, 138, 70), (245, 190, 120))
+      [(104, 143, 99), (190, 127, 214), (245, 195, 250), (108, 62, 148)]
     }
-    for y in 4..<=11 {
-      for x in 4..<=11 {
-        let dx = x.to_double() - 7.5
-        let dy = y.to_double() - 7.5
-        if (dx * dx + dy * dy).sqrt() < 4.2 {
-          set_sprite_px(buf, x, y, if y < 7 { food_b } else { food_a })
-        }
-      }
+    paint_item_shape(buf, [
+      ".....11..1..",
+      "......111...",
+      "....12331...",
+      "...1233224..",
+      "...2332224..",
+      "..2332224...",
+      "..232224....",
+      "..22244.....",
+      ".2244.......",
+      ".244........",
+      "44..........",
+    ], root)
+  } else if ascii_lower_contains(item_id, "mutton") {
+    let meat = if ascii_lower_contains(item_id, "raw") {
+      [(119, 51, 89), (219, 110, 145), (254, 169, 188), (248, 231, 211)]
+    } else {
+      [(105, 53, 62), (195, 113, 61), (238, 168, 96), (248, 231, 211)]
     }
+    paint_item_shape(buf, [
+      ".....111....",
+      "...123321...",
+      "..12332221..",
+      "..122222221.",
+      ".1223212221.",
+      ".122222221..",
+      "..1122221...",
+      "...11144....",
+      "....44......",
+      "..444.......",
+      "..44........",
+    ], meat)
   } else if ascii_lower_contains(item_id, "raw_") {
     let (col_a, col_b) = if ascii_lower_contains(item_id, "moonsteel") {
       ((144, 184, 240), (219, 238, 255))
@@ -1775,8 +1822,8 @@ pub fn item_icon_rgba(
   atlas : FixedArray[Byte],
   block_id : Int,
   tile_id : Int,
-  is_tool : Bool,
-  is_food : Bool,
+  _is_tool : Bool,
+  _is_food : Bool,
   item_id : String,
 ) -> FixedArray[Byte] {
   if block_id > 0 {
@@ -1787,9 +1834,6 @@ pub fn item_icon_rgba(
       if block_id <= 31 { face.side } else { 1 }
     }
     return tile_icon_rgba(atlas, resolved_tile)
-  }
-  if tile_id >= 0 && tile_id < 44 && !is_tool && !is_food {
-    return tile_icon_rgba(atlas, tile_id)
   }
   synthesize_item_sprite_rgba(item_id)
 }
