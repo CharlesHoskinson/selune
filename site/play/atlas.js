@@ -7,7 +7,7 @@
 import {
   mc_atlas_rgba,
   mc_atlas_tile_rgba,
-  mc_atlas_item_rgba,
+  mc_atlas_slot_rgba,
   mc_atlas_meta,
   mc_block_name,
 } from "./selunecraft_mbt.mjs";
@@ -59,17 +59,14 @@ export function renderTileIconDataUrl(_atlasPixels, tileId) {
   return url;
 }
 
-export function renderItemIconDataUrl(atlasPixels, slot) {
-  if (!slot) return "";
-  if (typeof slot.blockId === "number" && slot.blockId > 0) {
-    const face = BLOCK_FACE_TILES[slot.blockId];
-    const tile = typeof slot.tile === "number" && slot.tile >= 0 ? slot.tile : face ? face.side : 1;
-    return renderTileIconDataUrl(atlasPixels, tile);
-  }
-  if (typeof document === "undefined") return "";
-  const key = String(slot.id || slot.name || "item");
+export function renderItemIconDataUrl(_atlasPixels, slot) {
+  if (!slot || typeof document === "undefined") return "";
+  const blockId = typeof slot.blockId === "number" ? slot.blockId | 0 : 0;
+  const tile = typeof slot.tile === "number" && slot.tile >= 0 ? slot.tile | 0 : -1;
+  const id = String(slot.id || slot.name || "item");
+  const key = blockId > 0 ? `block:${blockId}:${tile}` : `item:${id}`;
   if (itemUrlCache.has(key)) return itemUrlCache.get(key);
-  const url = rgba16ToDataUrl(mc_atlas_item_rgba(key));
+  const url = rgba16ToDataUrl(mc_atlas_slot_rgba(blockId, tile, id));
   itemUrlCache.set(key, url);
   return url;
 }

@@ -747,6 +747,21 @@ extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #|         // Open Inventory (E) -> verify 2x2 craft grid + 27 backpack + 9 hotbar -> Esc close
   #|         await pGame.pressKey("KeyE", "e");
   #|         await sleep(120);
+  #|         // Sticks and planks share a world tile. Check the browser's crafting icon path.
+  #|         const stickIconsOk = await pGame.evalJs(\`(async () => {
+  #|           const { renderItemIconDataUrl } = await import('./atlas.js');
+  #|           const engine = await import('./selunecraft_mbt.mjs?stick-crafting-test');
+  #|           engine.mc_load(JSON.stringify({schema: 'selunecraft-save/2', mode: 'survival',
+  #|             seed: '42', craft_grid: [[0, 'planks', 1], [2, 'planks', 1]]}));
+  #|           const inventory = () => JSON.parse(engine.mc_ui_frame_vm('inventory', 0, 0, 0, false, '')).inventory;
+  #|           const {craftGrid, craftPreview} = inventory();
+  #|           const icon = slot => renderItemIconDataUrl(null, slot);
+  #|           const preview = icon(craftPreview);
+  #|           if (craftPreview.id !== 'stick' || preview === icon(craftGrid[0]) || engine.mc_craft_confirm(2) !== 4) return false;
+  #|           const sticks = inventory().hotbar.find(slot => slot.id === 'stick');
+  #|           return sticks?.count === 4 && preview.startsWith('data:image/png') && icon(sticks) === preview;
+  #|         })()\`);
+  #|         if (!stickIconsOk) throw new Error("Crafting sticks must show a distinct stick icon in preview and inventory");
   #|         const invCheck = await pGame.evalJs(\`(() => ({
   #|           open: !document.getElementById("screen-inventory").classList.contains("hidden"),
   #|           craft2x2: document.querySelectorAll("#inv-craft-grid .inv-slot").length,
