@@ -1,0 +1,498 @@
+///|
+/// Pure MoonBit 1.0 RC1 Native `agentic` CLI Entrypoint (Architecture Sec 17).
+/// Supports all 17 commands + multi-module monorepo discovery (`--module`)
+/// + `--budget` alias + verified `CommitQueue` production commit path (`R17.3`).
+
+///|
+struct ParsedCli {
+  cmd : String
+  sub_cmd : String
+  repo : String
+  traceparent : String?
+  module_filter : String?
+  revision : String?
+  task : String?
+  target : String?
+  max_depth : Int
+  max_entities : Int
+  token_budget : Int
+  include_knowledge : Bool
+  knowledge_dir : String?
+  knowledge_stale : Bool
+  pack : String?
+  handles : Array[String]
+  name : String?
+  type_q : String?
+  package_q : String?
+  kind_q : String?
+  def_id : String?
+  depth : Int?
+  subject : String?
+  base : String?
+  plan : String?
+  candidate : String?
+  timeout_s : Int
+  inject_timeout : Bool
+  no_cache : Bool
+  handle : String?
+  evidence : Array[String]
+  out_path : String?
+  out_pb : String?
+  strict_proof_gate : Bool
+}
+
+///|
+fn parse_cli_argv(raw_args : Array[String]) -> Result[ParsedCli, String] {
+  let mut cmd = ""
+  let mut sub_cmd = ""
+  let mut repo = "."
+  let mut traceparent : String? = None
+  let mut module_filter : String? = None
+  let mut revision : String? = None
+  let mut task : String? = None
+  let mut target : String? = None
+  let mut max_depth = 3
+  let mut max_entities = 80
+  let mut token_budget = 16000
+  let mut include_knowledge = false
+  let mut knowledge_dir : String? = None
+  let mut knowledge_stale = false
+  let mut pack : String? = None
+  let handles : Array[String] = []
+  let mut name : String? = None
+  let mut type_q : String? = None
+  let mut package_q : String? = None
+  let mut kind_q : String? = None
+  let mut def_id : String? = None
+  let mut depth : Int? = None
+  let mut subject : String? = None
+  let mut base : String? = None
+  let mut plan : String? = None
+  let mut candidate : String? = None
+  let mut timeout_s = 120
+  let mut inject_timeout = false
+  let mut no_cache = false
+  let mut handle : String? = None
+  let evidence : Array[String] = []
+  let mut out_path : String? = None
+  let mut out_pb : String? = None
+  let mut strict_proof_gate = false
+
+  let n = raw_args.length()
+  let mut i = 0
+  while i < n {
+    let a = raw_args[i]
+    if a == "--help" || a == "-h" {
+      return Err(
+        "usage: agentic [--repo PATH] [--module REL] [--traceparent HDR] <lock|publish|find|deps|dependents|impact|evidence|context build|context expand|propose|validate|status|commit|revert|export-ogs|export-scip|metrics> [options]",
+      )
+    } else if a == "--repo" && i + 1 < n {
+      repo = raw_args[i + 1]
+      i = i + 2
+    } else if a == "--traceparent" && i + 1 < n {
+      traceparent = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--module" && i + 1 < n {
+      module_filter = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--revision" && i + 1 < n {
+      revision = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--task" && i + 1 < n {
+      task = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--target" && i + 1 < n {
+      target = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--max-depth" && i + 1 < n {
+      match parse_int_opt(raw_args[i + 1]) {
+        Some(v) => max_depth = v
+        None => return Err("invalid --max-depth: \{raw_args[i + 1]}")
+      }
+      i = i + 2
+    } else if a == "--max-entities" && i + 1 < n {
+      match parse_int_opt(raw_args[i + 1]) {
+        Some(v) => max_entities = v
+        None => return Err("invalid --max-entities: \{raw_args[i + 1]}")
+      }
+      i = i + 2
+    } else if (a == "--token-budget" || a == "--budget") && i + 1 < n {
+      match parse_int_opt(raw_args[i + 1]) {
+        Some(v) => token_budget = v
+        None => return Err("invalid \{a}: \{raw_args[i + 1]}")
+      }
+      i = i + 2
+    } else if a == "--include-knowledge" {
+      include_knowledge = true
+      i = i + 1
+    } else if a == "--knowledge-dir" && i + 1 < n {
+      knowledge_dir = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--knowledge-stale" {
+      knowledge_stale = true
+      i = i + 1
+    } else if a == "--pack" && i + 1 < n {
+      pack = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--handles" {
+      i = i + 1
+      while i < n && !raw_args[i].has_prefix("--") {
+        handles.push(raw_args[i])
+        i = i + 1
+      }
+    } else if a == "--name" && i + 1 < n {
+      name = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--type" && i + 1 < n {
+      type_q = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--package" && i + 1 < n {
+      package_q = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--kind" && i + 1 < n {
+      kind_q = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--def" && i + 1 < n {
+      def_id = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--depth" && i + 1 < n {
+      match parse_int_opt(raw_args[i + 1]) {
+        Some(v) => depth = Some(v)
+        None => return Err("invalid --depth: \{raw_args[i + 1]}")
+      }
+      i = i + 2
+    } else if a == "--subject" && i + 1 < n {
+      subject = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--base" && i + 1 < n {
+      base = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--plan" && i + 1 < n {
+      plan = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--candidate" && i + 1 < n {
+      candidate = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--timeout-s" && i + 1 < n {
+      match parse_int_opt(raw_args[i + 1]) {
+        Some(v) => timeout_s = v
+        None => return Err("invalid --timeout-s: \{raw_args[i + 1]}")
+      }
+      i = i + 2
+    } else if a == "--inject-timeout" {
+      inject_timeout = true
+      i = i + 1
+    } else if a == "--no-cache" {
+      no_cache = true
+      i = i + 1
+    } else if a == "--handle" && i + 1 < n {
+      handle = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--evidence" {
+      i = i + 1
+      while i < n && !raw_args[i].has_prefix("--") {
+        evidence.push(raw_args[i])
+        i = i + 1
+      }
+    } else if a == "--out" && i + 1 < n {
+      out_path = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--out-pb" && i + 1 < n {
+      out_pb = Some(raw_args[i + 1])
+      i = i + 2
+    } else if a == "--strict-proof-gate" {
+      strict_proof_gate = true
+      i = i + 1
+    } else if !a.has_prefix("-") {
+      if cmd.is_empty() {
+        cmd = a
+      } else if cmd == "context" && sub_cmd.is_empty() {
+        sub_cmd = a
+      } else {
+        return Err("unexpected positional argument: \{a}")
+      }
+      i = i + 1
+    } else {
+      return Err("unknown or incomplete option: \{a}")
+    }
+  }
+  if cmd.is_empty() {
+    return Err("missing subcommand")
+  }
+  if cmd == "context" && sub_cmd.is_empty() {
+    return Err("context requires subcommand: build or expand")
+  }
+  Ok({
+    cmd,
+    sub_cmd,
+    repo,
+    traceparent,
+    module_filter,
+    revision,
+    task,
+    target,
+    max_depth,
+    max_entities,
+    token_budget,
+    include_knowledge,
+    knowledge_dir,
+    knowledge_stale,
+    pack,
+    handles,
+    name,
+    type_q,
+    package_q,
+    kind_q,
+    def_id,
+    depth,
+    subject,
+    base,
+    plan,
+    candidate,
+    timeout_s,
+    inject_timeout,
+    no_cache,
+    handle,
+    evidence,
+    out_path,
+    out_pb,
+    strict_proof_gate,
+  })
+}
+
+///|
+pub fn dispatch_cli(raw_args : Array[String]) -> (Int, String) {
+  let parsed = match parse_cli_argv(raw_args) {
+    Ok(p) => p
+    Err(e) => {
+      let (ctx, _) = start_trace_ctx("parse", None)
+      let err_json = jobj([
+        ("ok", jbool(false)),
+        ("command", jstr("parse")),
+        ("error", jstr(e)),
+        ("traceparent", jstr(ctx.to_header())),
+      ])
+      return (1, pretty_json(err_json))
+    }
+  }
+  let repo = realpath_or(parsed.repo)
+  let cmd_label = if parsed.cmd == "context" {
+    "context.\{parsed.sub_cmd}"
+  } else {
+    parsed.cmd
+  }
+  let (trace_ctx, parent_span_id) = start_trace_ctx(cmd_label, parsed.traceparent)
+  let t0 = now_ms()
+
+  if parsed.cmd == "find" ||
+    parsed.cmd == "evidence" ||
+    parsed.cmd == "publish" ||
+    parsed.cmd == "status" {
+    recover_pending_landings(repo)
+  }
+
+  let res : Result[Json, String] = if parsed.cmd == "lock" {
+    get_toolchain_info(repo)
+  } else if parsed.cmd == "publish" {
+    ensure_published(
+      repo,
+      revision=parsed.revision,
+      knowledge_dir=parsed.knowledge_dir,
+      knowledge_stale=parsed.knowledge_stale,
+      module_filter=parsed.module_filter,
+    )
+  } else if parsed.cmd == "find" {
+    cmd_find(
+      repo,
+      parsed.revision,
+      parsed.name,
+      parsed.type_q,
+      parsed.package_q,
+      parsed.kind_q,
+      module_filter=parsed.module_filter,
+    )
+  } else if parsed.cmd == "deps" ||
+    parsed.cmd == "dependents" ||
+    parsed.cmd == "impact" {
+    match parsed.def_id {
+      Some(did) => {
+        let dflt = if parsed.cmd == "impact" { 3 } else { 2 }
+        cmd_graph_query(
+          repo,
+          parsed.revision,
+          did,
+          parsed.depth.unwrap_or(dflt),
+          parsed.cmd,
+          module_filter=parsed.module_filter,
+        )
+      }
+      None => Err("missing required option --def")
+    }
+  } else if parsed.cmd == "evidence" {
+    match parsed.subject {
+      Some(subj) => Ok(cmd_evidence(repo, subj))
+      None => Err("missing required option --subject")
+    }
+  } else if parsed.cmd == "context" {
+    if parsed.sub_cmd == "build" {
+      match parsed.task {
+        Some(t) =>
+          cmd_context_build(
+            repo,
+            t,
+            parsed.revision,
+            parsed.target,
+            parsed.max_depth,
+            parsed.max_entities,
+            parsed.token_budget,
+            parsed.include_knowledge,
+            parsed.knowledge_dir,
+            parsed.knowledge_stale,
+            module_filter=parsed.module_filter,
+          )
+        None => Err("missing required option --task")
+      }
+    } else if parsed.sub_cmd == "expand" {
+      match parsed.pack {
+        Some(pk) =>
+          if parsed.handles.is_empty() {
+            Err("missing required option --handles")
+          } else {
+            cmd_context_expand(repo, pk, parsed.handles)
+          }
+        None => Err("missing required option --pack")
+      }
+    } else {
+      Err("unknown context subcommand: \{parsed.sub_cmd}")
+    }
+  } else if parsed.cmd == "propose" {
+    match parsed.plan {
+      Some(pp) => cmd_propose(repo, parsed.base, pp)
+      None => Err("missing required option --plan")
+    }
+  } else if parsed.cmd == "validate" {
+    match parsed.candidate {
+      Some(cid) =>
+        cmd_validate(
+          repo,
+          cid,
+          parsed.timeout_s,
+          parsed.inject_timeout,
+          parsed.no_cache,
+        )
+      None => Err("missing required option --candidate")
+    }
+  } else if parsed.cmd == "status" {
+    match parsed.handle {
+      Some(h) => cmd_status(repo, h)
+      None => Err("missing required option --handle")
+    }
+  } else if parsed.cmd == "commit" {
+    match parsed.candidate {
+      Some(cid) =>
+        cmd_commit(
+          repo,
+          cid,
+          parsed.evidence,
+          strict_proof_gate=parsed.strict_proof_gate,
+        )
+      None => Err("missing required option --candidate")
+    }
+  } else if parsed.cmd == "revert" {
+    match parsed.revision {
+      Some(rv) => cmd_revert(repo, rv)
+      None => Err("missing required option --revision")
+    }
+  } else if parsed.cmd == "export-ogs" {
+    cmd_export_ogs(
+      repo,
+      parsed.revision,
+      parsed.out_path,
+      module_filter=parsed.module_filter,
+    )
+  } else if parsed.cmd == "export-scip" {
+    cmd_export_scip(
+      repo,
+      parsed.revision,
+      parsed.out_path,
+      parsed.out_pb,
+      module_filter=parsed.module_filter,
+    )
+  } else if parsed.cmd == "metrics" {
+    Ok(compute_fleet_metrics(repo))
+  } else if parsed.cmd == "self-test" {
+    let exe_path = {
+      let argv0 = @env.args()
+      if argv0.is_empty() { "agentic" } else { realpath_or(argv0[0]) }
+    }
+    run_self_test(exe_path)
+  } else {
+    Err("Unknown command: \{parsed.cmd}")
+  }
+
+  let attrs : Map[String, String] = Map([
+    ("repo", repo),
+    ("command", cmd_label),
+  ])
+  match res {
+    Ok(result_json) => {
+      emit_span(repo, trace_ctx, parent_span_id, cmd_label, t0, now_ms(), true, attrs)
+      let is_schema_pure = cmd_label == "publish" ||
+        cmd_label == "context.build" ||
+        cmd_label == "context.expand" ||
+        (cmd_label == "export-ogs" && parsed.out_path is None)
+      let final_json = if !is_schema_pure {
+        match result_json {
+          Object(m) => {
+            if m.get("traceparent") is None {
+              let out_m : Map[String, Json] = Map([])
+              m.each((k, v) => out_m[k] = v)
+              out_m["traceparent"] = jstr(trace_ctx.to_header())
+              Json::object(out_m)
+            } else {
+              result_json
+            }
+          }
+          _ => result_json
+        }
+      } else {
+        result_json
+      }
+      (0, pretty_json(final_json))
+    }
+    Err(err_msg) => {
+      emit_span(
+        repo,
+        trace_ctx,
+        parent_span_id,
+        cmd_label,
+        t0,
+        now_ms(),
+        false,
+        attrs,
+        error_message=Some(err_msg),
+      )
+      let err_json = jobj([
+        ("ok", jbool(false)),
+        ("command", jstr(cmd_label)),
+        ("error", jstr(err_msg)),
+        ("traceparent", jstr(trace_ctx.to_header())),
+      ])
+      (1, pretty_json(err_json))
+    }
+  }
+}
+
+///|
+fn main {
+  let full_argv = @env.args()
+  let raw_args : Array[String] = []
+  for i = 1; i < full_argv.length(); i = i + 1 {
+    raw_args.push(full_argv[i])
+  }
+  let (code, output) = dispatch_cli(raw_args)
+  write_stdout(output)
+  if code != 0 {
+    sys_exit(code)
+  }
+}

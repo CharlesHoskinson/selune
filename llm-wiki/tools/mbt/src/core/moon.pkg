@@ -1,0 +1,6 @@
+import {
+  "hoskinson/selune_wiki_tool/proofs" @proofs,
+  "moonbitlang/core/json",
+  "moonbitlang/core/math",
+  "moonbitlang/core/string",
+}

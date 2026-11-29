@@ -2,6 +2,18 @@
 package "hoskinson/selunecraft/src/web"
 
 // Values
+pub const SAVE_SCHEMA : String = "selunecraft-save/2"
+
+pub fn float32_buf_empty() -> Float32Buf
+
+pub fn float32_buf_from_doubles(Array[Double]) -> Float32Buf
+
+pub fn float32_buf_from_fixed(FixedArray[Float]) -> Float32Buf
+
+pub fn mc_attack() -> Int32
+
+pub fn mc_audio_events() -> String
+
 pub fn mc_bench_mesh(Int32, Int32) -> Int32
 
 pub fn mc_bench_raycast(Int32) -> Int32
@@ -12,23 +24,70 @@ pub fn mc_bench_tick(Int32) -> String
 
 pub fn mc_break() -> Int32
 
+pub fn mc_chest_click(Int32, Int32, Bool) -> Int32
+
+pub fn mc_chest_open(Int32, Int32, Int32) -> String
+
+pub fn mc_close_container() -> Unit
+
+pub fn mc_craft_confirm(Int32) -> Int32
+
+pub fn mc_craft_preview(Int32) -> String
+
 pub fn mc_dirty_count() -> Int32
 
+pub fn mc_drop_selected(Bool) -> Int32
+
+pub fn mc_entities() -> Float32Buf
+
+pub fn mc_furnace_click(Int32, Int32, Bool) -> Int32
+
+pub fn mc_furnace_state(Int32, Int32, Int32) -> String
+
 pub fn mc_init(Int32) -> String
+
+pub fn mc_inv_click(Int32, Int32, Bool) -> Int32
+
+pub fn mc_inventory() -> String
+
+pub fn mc_load(String) -> Int32
+
+pub fn mc_mesh_buffer(Int32) -> Float32Buf
+
+pub fn mc_mining_progress() -> String
+
+pub fn mc_new_world(Int32, Int32, Int32, Int32) -> String
 
 pub fn mc_place() -> Int32
 
 pub fn mc_pop_chunk_mesh() -> String
 
+pub fn mc_pop_chunk_mesh_bin() -> Int32
+
+pub fn mc_respawn() -> String
+
+pub fn mc_save() -> String
+
+pub fn mc_set_break_held(Bool) -> Int32
+
 pub fn mc_set_slot(Int32) -> Int32
 
 pub fn mc_set_time(Double) -> Unit
 
+pub fn mc_sky() -> String
+
 pub fn mc_step(Double, Double, Double, Double, Double, Double, Bool, Bool, Double, Int32) -> String
+
+pub fn mc_use() -> Int32
 
 // Errors
 
 // Types and methods
+pub struct Float32Buf {
+  data : FixedArray[Float]
+}
+pub fn Float32Buf::get(Self, Int32) -> Float
+pub fn Float32Buf::length(Self) -> Int32
 
 // Type aliases
 

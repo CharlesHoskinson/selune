@@ -38,16 +38,19 @@ pub fn export_neo4j_cypher(
     "CREATE CONSTRAINT logical_def_rev_key IF NOT EXISTS FOR (n:LogicalDefinition) REQUIRE (n.revision, n.entity_id) IS NODE KEY;\n",
   )
   sb.write_string(
-    "CREATE CONSTRAINT evidence_rev_key IF NOT EXISTS FOR (n:Evidence) REQUIRE (n.revision, n.entity_id) IS NODE KEY;\n\n",
+    "CREATE CONSTRAINT evidence_rev_key IF NOT EXISTS FOR (n:Evidence) REQUIRE (n.revision, n.entity_id) IS NODE KEY;\n",
+  )
+  sb.write_string(
+    "CREATE INDEX entity_provenance_idx IF NOT EXISTS FOR (n:DefinitionVersion) ON (n.revision, n.provenance);\n\n",
   )
 
   let sorted_ents = entities.copy()
   sorted_ents.sort_by(fn(a, b) {
-    let cmp = a.entity_id.compare(b.entity_id)
+    let cmp = @facts.lex_compare(a.entity_id, b.entity_id)
     if cmp != 0 {
       cmp
     } else {
-      a.provenance.to_wire().compare(b.provenance.to_wire())
+      @facts.lex_compare(a.provenance.to_wire(), b.provenance.to_wire())
     }
   })
 
@@ -102,11 +105,16 @@ pub fn export_neo4j_cypher(
   sb.write_char('\n')
   let sorted_edges = edges.copy()
   sorted_edges.sort_by(fn(a, b) {
-    let cmp = a.edge_id.compare(b.edge_id)
+    let cmp = @facts.lex_compare(a.edge_id, b.edge_id)
     if cmp != 0 {
       cmp
     } else {
-      a.provenance.to_wire().compare(b.provenance.to_wire())
+      let c2 = @facts.lex_compare(a.rel_type.to_wire(), b.rel_type.to_wire())
+      if c2 != 0 {
+        c2
+      } else {
+        @facts.lex_compare(a.provenance.to_wire(), b.provenance.to_wire())
+      }
     }
   })
 
@@ -135,7 +143,67 @@ pub fn export_neo4j_cypher(
     sb.write_string(cypher_escape(revision))
     sb.write_string(", provenance: ")
     sb.write_string(cypher_escape(ed.provenance.to_wire()))
-    sb.write_string("}]->(b);\n")
+    sb.write_string("}]->(b)")
+    let edge_sets : Array[String] = []
+    match ed.call_site_file {
+      Some(f) => edge_sets.push("r.`call_site_file` = " + cypher_escape(f))
+      None => ()
+    }
+    match ed.call_site_line {
+      Some(l) => edge_sets.push("r.`call_site_line` = " + l.to_string())
+      None => ()
+    }
+    match ed.call_site_col {
+      Some(c) => edge_sets.push("r.`call_site_col` = " + c.to_string())
+      None => ()
+    }
+    for kv in ed.extra_props {
+      edge_sets.push("r.`" + kv.0 + "` = " + cypher_escape(kv.1))
+    }
+    if edge_sets.length() > 0 {
+      sb.write_string(" SET ")
+      for i = 0; i < edge_sets.length(); i = i + 1 {
+        if i > 0 {
+          sb.write_string(", ")
+        }
+        sb.write_string(edge_sets[i])
+      }
+    }
+    sb.write_string(";\n")
   }
   sb.to_string()
+}
+
+///|
+/// Parse a revision snapshot JSON (`{revision, entities, edges}`) into typed records
+/// (enforcing no unqualified `PROVES`/`verifies` and valid provenances) and emit Cypher.
+pub fn export_neo4j_cypher_from_snapshot(
+  snapshot : Json,
+) -> String raise @facts.FactError {
+  match snapshot {
+    Object(m) => {
+      let rev = match m.get("revision") {
+        Some(String(r)) => r
+        _ => raise @facts.FactError::ParseError("Snapshot missing string 'revision'")
+      }
+      let ents : Array[@facts.EntityRecord] = []
+      match m.get("entities") {
+        Some(Array(arr)) =>
+          for item in arr {
+            ents.push(@facts.entity_from_json(item, "*"))
+          }
+        _ => ()
+      }
+      let edges : Array[@facts.EdgeRecord] = []
+      match m.get("edges") {
+        Some(Array(arr)) =>
+          for item in arr {
+            edges.push(@facts.edge_from_json(item))
+          }
+        _ => ()
+      }
+      export_neo4j_cypher(rev, ents, edges)
+    }
+    _ => raise @facts.FactError::ParseError("Snapshot must be a JSON object")
+  }
 }

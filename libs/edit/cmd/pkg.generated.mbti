@@ -6,6 +6,21 @@ package "hoskinson/agentic_edit/cmd"
 // Errors
 
 // Types and methods
+type CmdCapture
+
+type ExtractedFn
+
+type GateScenarioResult
+
+type MoonIdeRenameReport
+
+type RepoApplyResult
+
+type RepoReplayResult
+
+type TextMergeCtrl
+
+type VerifyReport
 
 // Type aliases
 

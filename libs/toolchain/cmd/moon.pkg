@@ -1,0 +1,20 @@
+pkgtype(kind: "executable")
+
+import {
+  "hoskinson/agentic_toolchain" @tc,
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/x/crypto",
+  "moonbitlang/x/fs",
+}
+
+options(
+  "native-stub": [ "proc_stub.c" ],
+  targets: {
+    "main.mbt": [ "native", "wasm", "js" ],
+    "cmd_wbtest.mbt": [ "native", "wasm", "js" ],
+    "proc_native.mbt": [ "native" ],
+    "proc_nonnative.mbt": [ "wasm", "js", "wasm-gc" ],
+  },
+)

@@ -1,0 +1,13 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_syntax/cmd"
+
+// Values
+
+// Errors
+
+// Types and methods
+type ProcResult
+
+// Type aliases
+
+// Traits

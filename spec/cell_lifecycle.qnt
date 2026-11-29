@@ -1001,3 +1001,466 @@ module cell_lifecycle {
     MAX_CLOCK = 8,
   ).*
 }
+
+// =============================================================================
+// Opus 01b GC Hardening Extension (`W7.3`/`W5.2`, `W9.6`, `W9.4`, `W7.2`, `W9.2`)
+// Models:
+// - Multi-collector lease & explicit takeover fencing (`W9.4`, COLLECTORS = {1, 2})
+// - Starting-cell cgroup-observation grace window (`W7.3`/`W5.2`): never abandon
+//   a Starting cell before cgroup creation is observed or on observation error
+// - Concurrent create vs Row-3 reconcile check (`W9.6`): Row 3 re-checks SQLite
+//   and never quarantines a registered non-reclaimed cell directory
+// - Crash after salvage update-ref (`W7.2`): recovery before seal preserves
+//   existing `refs/salvage/<cell>` and its expiry timestamp
+// - Live-cell guard on `prune_now` (`W9.2`): refuses immediate prune while any
+//   cell is Created, Starting, or Running
+// =============================================================================
+module cell_lifecycle_gc_hardened {
+  pure val CELLS: Set[int] = Set(1, 2)
+  pure val COLLECTORS: Set[int] = Set(1, 2)
+  pure val LEASE_TTL: int = 2
+  pure val COLLECTOR_LEASE_TTL: int = 2
+  pure val STARTUP_GRACE: int = 1
+  pure val SALVAGE_TTL: int = 2
+  pure val MAX_CLOCK: int = 8
+
+  type GcCellState =
+    | GcUnused
+    | GcCreated
+    | GcStarting
+    | GcRunning
+    | GcAbandoned
+    | GcSealed
+    | GcReclaimed
+
+  type GcProcObs =
+    | GcObsAbsent
+    | GcObsPopulated
+    | GcObsEmpty
+    | GcObsError
+
+  type GcCellRec = {
+    state: GcCellState,
+    startedAt: int,
+    cgroupObserved: bool,
+    leaseExpires: int,
+    collectorOwner: int,
+    collectorFence: int,
+    collectorLeaseExpires: int,
+    salvageOnDisk: bool,
+    salvageRecorded: bool,
+    salvageExpires: int,
+    dirExists: bool,
+    metaExists: bool,
+    quarantined: bool,
+    procObs: GcProcObs,
+  }
+
+  pure val EMPTY_GC_CELL: GcCellRec = {
+    state: GcUnused,
+    startedAt: 0,
+    cgroupObserved: false,
+    leaseExpires: 0,
+    collectorOwner: 0,
+    collectorFence: 0,
+    collectorLeaseExpires: 0,
+    salvageOnDisk: false,
+    salvageRecorded: false,
+    salvageExpires: 0,
+    dirExists: false,
+    metaExists: false,
+    quarantined: false,
+    procObs: GcObsAbsent,
+  }
+
+  var clock: int
+  var healthy: bool
+  var cells: int -> GcCellRec
+  var maxFenceSeen: int -> int
+  var pruneNowCount: int
+  var staleRow3DeletedRegistered: bool
+
+  pure def hasLiveCell(cs: int -> GcCellRec): bool =
+    CELLS.exists(c => {
+      val s = cs.get(c).state
+      s == GcCreated or s == GcStarting or s == GcRunning
+    })
+
+  action init: bool = all {
+    clock' = 0,
+    healthy' = true,
+    cells' = CELLS.mapBy(_ => EMPTY_GC_CELL),
+    maxFenceSeen' = CELLS.mapBy(_ => 0),
+    pruneNowCount' = 0,
+    staleRow3DeletedRegistered' = false,
+  }
+
+  // W9.6 Step A: SQLite record allocated and cell directory created BEFORE git metadata finishes
+  action supervisorCreateRegisterAndDir(c: int): bool = {
+    val r = cells.get(c)
+    all {
+      healthy,
+      r.state == GcUnused,
+      cells' = cells.put(c, {
+        ...r,
+        state: GcCreated,
+        leaseExpires: clock + LEASE_TTL,
+        dirExists: true,
+        metaExists: false,
+      }),
+      clock' = clock,
+      healthy' = healthy,
+      maxFenceSeen' = maxFenceSeen,
+      pruneNowCount' = pruneNowCount,
+      staleRow3DeletedRegistered' = staleRow3DeletedRegistered,
+    }
+  }
+
+  // W9.6 Step B: Git worktree metadata completes
+  action supervisorFinishMeta(c: int): bool = {
+    val r = cells.get(c)
+    all {
+      healthy,
+      r.state == GcCreated,
+      r.dirExists and not(r.metaExists),
+      cells' = cells.put(c, { ...r, metaExists: true }),
+      clock' = clock,
+      healthy' = healthy,
+      maxFenceSeen' = maxFenceSeen,
+      pruneNowCount' = pruneNowCount,
+      staleRow3DeletedRegistered' = staleRow3DeletedRegistered,
+    }
+  }
+
+  // W9.6 Reconcile Row 3: re-checks SQLite before quarantining a dir with missing git metadata!
+  action collectorReconcileRow3Check(c: int): bool = {
+    val r = cells.get(c)
+    val inRegistryNonReclaimed = r.state != GcUnused and r.state != GcReclaimed
+    all {
+      healthy,
+      r.dirExists and not(r.metaExists),
+      // Fixed W9.6 guard: only quarantine if NOT registered in SQLite!
+      not(inRegistryNonReclaimed),
+      cells' = cells.put(c, { ...r, dirExists: false, quarantined: true }),
+      clock' = clock,
+      healthy' = healthy,
+      maxFenceSeen' = maxFenceSeen,
+      pruneNowCount' = pruneNowCount,
+      staleRow3DeletedRegistered' = staleRow3DeletedRegistered,
+    }
+  }
+
+  // W7.3 Step A: Begin spawning sandboxed process — keep cell in GcStarting until cgroup observed!
+  action supervisorBeginStart(c: int): bool = {
+    val r = cells.get(c)
+    all {
+      healthy,
+      r.state == GcCreated,
+      r.metaExists,
+      clock < r.leaseExpires,
+      cells' = cells.put(c, {
+        ...r,
+        state: GcStarting,
+        startedAt: clock,
+        cgroupObserved: false,
+        procObs: GcObsAbsent,
+      }),
+      clock' = clock,
+      healthy' = healthy,
+      maxFenceSeen' = maxFenceSeen,
+      pruneNowCount' = pruneNowCount,
+      staleRow3DeletedRegistered' = staleRow3DeletedRegistered,
+    }
+  }
+
+  // W7.3 Step B: Positive cgroup creation observed -> transition Starting -> Running!
+  action supervisorObserveCgroupAndRun(c: int): bool = {
+    val r = cells.get(c)
+    all {
+      healthy,
+      r.state == GcStarting,
+      clock < r.leaseExpires,
+      cells' = cells.put(c, {
+        ...r,
+        state: GcRunning,
+        cgroupObserved: true,
+        procObs: GcObsPopulated,
+      }),
+      clock' = clock,
+      healthy' = healthy,
+      maxFenceSeen' = maxFenceSeen,
+      pruneNowCount' = pruneNowCount,
+      staleRow3DeletedRegistered' = staleRow3DeletedRegistered,
+    }
+  }
+
+  // Process dies or cgroup observation fails
+  action envSetProcObs(c: int, obs: GcProcObs): bool = {
+    val r = cells.get(c)
+    all {
+      r.state == GcRunning or r.state == GcAbandoned,
+      r.procObs != obs,
+      cells' = cells.put(c, { ...r, procObs: obs }),
+      clock' = clock,
+      healthy' = healthy,
+      maxFenceSeen' = maxFenceSeen,
+      pruneNowCount' = pruneNowCount,
+      staleRow3DeletedRegistered' = staleRow3DeletedRegistered,
+    }
+  }
+
+  // W7.3 / W5.2 Row 7: ONLY abandon Running cell when confirmed dead (NEVER Starting, NEVER on ObsError!)
+  action collectorRow7Abandon(c: int): bool = {
+    val r = cells.get(c)
+    val deadOk =
+      (r.procObs == GcObsEmpty) or
+      (r.procObs == GcObsAbsent and (r.cgroupObserved or clock >= r.startedAt + STARTUP_GRACE))
+    all {
+      healthy,
+      r.state == GcRunning,
+      r.procObs != GcObsError and r.procObs != GcObsPopulated,
+      deadOk,
+      cells' = cells.put(c, { ...r, state: GcAbandoned }),
+      clock' = clock,
+      healthy' = healthy,
+      maxFenceSeen' = maxFenceSeen,
+      pruneNowCount' = pruneNowCount,
+      staleRow3DeletedRegistered' = staleRow3DeletedRegistered,
+    }
+  }
+
+  // W9.4 Initial collector claim (no existing owner)
+  action collectorClaimInitial(col: int, c: int): bool = {
+    val r = cells.get(c)
+    val eligible =
+      r.state == GcAbandoned or
+      ((r.state == GcCreated or r.state == GcStarting or r.state == GcRunning) and clock >= r.leaseExpires)
+    val nf = r.collectorFence + 1
+    all {
+      healthy,
+      eligible,
+      r.collectorOwner == 0,
+      cells' = cells.put(c, {
+        ...r,
+        state: GcAbandoned,
+        collectorOwner: col,
+        collectorFence: nf,
+        collectorLeaseExpires: clock + COLLECTOR_LEASE_TTL,
+      }),
+      maxFenceSeen' = maxFenceSeen.put(c, nf),
+      clock' = clock,
+      healthy' = healthy,
+      pruneNowCount' = pruneNowCount,
+      staleRow3DeletedRegistered' = staleRow3DeletedRegistered,
+    }
+  }
+
+  // W9.4 Crashed collector takeover: ONLY when previous collector's lease has expired!
+  action collectorTakeover(col: int, c: int): bool = {
+    val r = cells.get(c)
+    val nf = r.collectorFence + 1
+    all {
+      healthy,
+      r.state == GcAbandoned or r.state == GcSealed,
+      r.collectorOwner != 0,
+      r.collectorOwner != col,
+      clock >= r.collectorLeaseExpires,
+      cells' = cells.put(c, {
+        ...r,
+        collectorOwner: col,
+        collectorFence: nf,
+        collectorLeaseExpires: clock + COLLECTOR_LEASE_TTL,
+      }),
+      maxFenceSeen' = maxFenceSeen.put(c, nf),
+      clock' = clock,
+      healthy' = healthy,
+      pruneNowCount' = pruneNowCount,
+      staleRow3DeletedRegistered' = staleRow3DeletedRegistered,
+    }
+  }
+
+  // W7.2 Step A: Collector writes refs/salvage/<c> to hub.git and may crash BEFORE SQLite seal!
+  action collectorWriteSalvageRef(col: int, c: int): bool = {
+    val r = cells.get(c)
+    all {
+      healthy,
+      r.state == GcAbandoned,
+      r.collectorOwner == col,
+      clock < r.collectorLeaseExpires,
+      r.procObs == GcObsAbsent or r.procObs == GcObsEmpty,
+      not(r.salvageOnDisk),
+      cells' = cells.put(c, { ...r, salvageOnDisk: true }),
+      clock' = clock,
+      healthy' = healthy,
+      maxFenceSeen' = maxFenceSeen,
+      pruneNowCount' = pruneNowCount,
+      staleRow3DeletedRegistered' = staleRow3DeletedRegistered,
+    }
+  }
+
+  // W7.2 Step B: Seal checks hub.git for pre-existing refs/salvage/<c> so salvage ref & expiry are ALWAYS preserved!
+  action collectorSealChecked(col: int, c: int): bool = {
+    val r = cells.get(c)
+    val hasSalvage = r.salvageRecorded or r.salvageOnDisk
+    val sexp = if (hasSalvage) clock + SALVAGE_TTL else 0
+    all {
+      healthy,
+      r.state == GcAbandoned,
+      r.collectorOwner == col,
+      r.collectorFence >= 1,
+      clock < r.collectorLeaseExpires,
+      r.procObs == GcObsAbsent or r.procObs == GcObsEmpty,
+      cells' = cells.put(c, {
+        ...r,
+        state: GcSealed,
+        salvageRecorded: hasSalvage,
+        salvageExpires: sexp,
+      }),
+      clock' = clock,
+      healthy' = healthy,
+      maxFenceSeen' = maxFenceSeen,
+      pruneNowCount' = pruneNowCount,
+      staleRow3DeletedRegistered' = staleRow3DeletedRegistered,
+    }
+  }
+
+  // Finish reclaim for sealed cell
+  action collectorFinish(col: int, c: int): bool = {
+    val r = cells.get(c)
+    all {
+      healthy,
+      r.state == GcSealed,
+      r.collectorOwner == col,
+      clock < r.collectorLeaseExpires,
+      cells' = cells.put(c, {
+        ...r,
+        state: GcReclaimed,
+        dirExists: false,
+        metaExists: false,
+        quarantined: false,
+      }),
+      clock' = clock,
+      healthy' = healthy,
+      maxFenceSeen' = maxFenceSeen,
+      pruneNowCount' = pruneNowCount,
+      staleRow3DeletedRegistered' = staleRow3DeletedRegistered,
+    }
+  }
+
+  // W7.2 Expire recorded salvage ref after TTL
+  action collectorExpireSalvageRef(c: int): bool = {
+    val r = cells.get(c)
+    all {
+      healthy,
+      r.salvageRecorded,
+      clock >= r.salvageExpires,
+      cells' = cells.put(c, { ...r, salvageOnDisk: false, salvageRecorded: false }),
+      clock' = clock,
+      healthy' = healthy,
+      maxFenceSeen' = maxFenceSeen,
+      pruneNowCount' = pruneNowCount,
+      staleRow3DeletedRegistered' = staleRow3DeletedRegistered,
+    }
+  }
+
+  // W9.2: `git gc --prune=now` guarded — ONLY enabled when ZERO cells are Created/Starting/Running!
+  action collectorHubPruneNow: bool = all {
+    healthy,
+    not(hasLiveCell(cells)),
+    pruneNowCount' = pruneNowCount + 1,
+    clock' = clock,
+    healthy' = healthy,
+    cells' = cells,
+    maxFenceSeen' = maxFenceSeen,
+    staleRow3DeletedRegistered' = staleRow3DeletedRegistered,
+  }
+
+  action tickClock: bool = all {
+    clock < MAX_CLOCK,
+    clock' = clock + 1,
+    healthy' = healthy,
+    cells' = cells,
+    maxFenceSeen' = maxFenceSeen,
+    pruneNowCount' = pruneNowCount,
+    staleRow3DeletedRegistered' = staleRow3DeletedRegistered,
+  }
+
+  action step: bool = {
+    nondet c = CELLS.oneOf()
+    nondet col = COLLECTORS.oneOf()
+    any {
+      supervisorCreateRegisterAndDir(c),
+      supervisorFinishMeta(c),
+      collectorReconcileRow3Check(c),
+      supervisorBeginStart(c),
+      supervisorObserveCgroupAndRun(c),
+      envSetProcObs(c, GcObsEmpty),
+      envSetProcObs(c, GcObsAbsent),
+      envSetProcObs(c, GcObsError),
+      collectorRow7Abandon(c),
+      collectorClaimInitial(col, c),
+      collectorTakeover(col, c),
+      collectorWriteSalvageRef(col, c),
+      collectorSealChecked(col, c),
+      collectorFinish(col, c),
+      collectorExpireSalvageRef(c),
+      collectorHubPruneNow,
+      tickClock,
+    }
+  }
+
+  // W9.4: Monotonic collector fences (never decreases, positive whenever owned)
+  val invMonotonicFence: bool =
+    CELLS.forall(c => {
+      val r = cells.get(c)
+      r.collectorFence == maxFenceSeen.get(c) and
+      (r.collectorOwner != 0 implies r.collectorFence >= 1)
+    })
+
+  // W7.3 / W5.2: Starting cell is NEVER prematurely claimed/sealed/reclaimed while lease is live
+  val invStartingCellSafe: bool =
+    CELLS.forall(c => {
+      val r = cells.get(c)
+      (r.state == GcStarting and clock < r.leaseExpires) implies
+        (r.collectorOwner == 0 and r.dirExists and not(r.quarantined))
+    })
+
+  // W9.6: No registered non-reclaimed cell directory is ever quarantined by Row 3
+  val invRow3NeverDeletesRegistered: bool =
+    not(staleRow3DeletedRegistered) and
+    CELLS.forall(c => {
+      val r = cells.get(c)
+      (r.state == GcCreated or r.state == GcStarting or r.state == GcRunning) implies
+        (r.dirExists and not(r.quarantined))
+    })
+
+  // W7.2: Any Sealed or Reclaimed cell with an existing salvage ref on disk MUST have it recorded with expiry!
+  val invSalvageNeverLostAcrossCrash: bool =
+    CELLS.forall(c => {
+      val r = cells.get(c)
+      ((r.state == GcSealed or r.state == GcReclaimed) and r.salvageOnDisk) implies
+        (r.salvageRecorded and r.salvageExpires > 0)
+    })
+
+  // W9.2: Sealed/Reclaimed always requires confirmed dead observation (never ObsError/ObsPopulated)
+  val invSealedConfirmedDead: bool =
+    CELLS.forall(c => {
+      val r = cells.get(c)
+      (r.state == GcSealed or r.state == GcReclaimed) implies
+        (r.collectorOwner != 0 and (r.procObs == GcObsAbsent or r.procObs == GcObsEmpty))
+    })
+
+  val invAllGcHardened: bool = and {
+    invMonotonicFence,
+    invStartingCellSafe,
+    invRow3NeverDeletesRegistered,
+    invSalvageNeverLostAcrossCrash,
+    invSealedConfirmedDead,
+  }
+
+  // Witnesses proving takeover, salvage recovery, and prune_now are all reachable
+  val witTakeoverOccurred: bool = CELLS.exists(c => cells.get(c).collectorFence >= 2)
+  val witSalvageRecoveredAndExpired: bool =
+    CELLS.exists(c => cells.get(c).state == GcReclaimed and not(cells.get(c).salvageOnDisk))
+  val witPruneNowSafe: bool = pruneNowCount > 0
+}

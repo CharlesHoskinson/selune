@@ -1,0 +1,15 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_policy/cmd"
+
+// Values
+
+// Errors
+
+// Types and methods
+type InventoryOutput
+
+type SandboxRun
+
+// Type aliases
+
+// Traits

@@ -186,19 +186,24 @@ pub fn parse_moon_prove_summary(output : String) -> ProveSummary {
       continue
     }
     let is_indented = raw_line.has_prefix(" ") || raw_line.has_prefix("\t")
+    let low_trimmed = ascii_to_lower(trimmed)
     if !in_summary {
       if !is_indented && !trimmed.contains(":") && !trimmed.contains(" ") {
         current_pkg = trimmed
-      } else if trimmed.has_prefix("Succeeded:") {
-        match parse_int_before(trimmed, "goals proved") {
+      } else if low_trimmed.has_prefix("succeeded:") {
+        let g = match parse_int_before(low_trimmed, "goals proved") {
+          Some(n) => Some(n)
+          None => parse_int_before(low_trimmed, "goal proved")
+        }
+        match g {
           Some(n) =>
             if current_pkg.length() > 0 && n > 0 {
               obligations.push({ package_name: current_pkg, goals_proved: n })
             }
           None => ()
         }
-      } else if trimmed.has_prefix("Failed goals:") {
-        match parse_first_int_after(trimmed, "Failed goals:") {
+      } else if low_trimmed.has_prefix("failed goals:") {
+        match parse_first_int_after(low_trimmed, "failed goals:") {
           Some(n) => failed_goals = failed_goals + n
           None => ()
         }
@@ -208,12 +213,18 @@ pub fn parse_moon_prove_summary(output : String) -> ProveSummary {
       //   1 of 1 packages proved
       //   3 goals proved
       //   0 goals proved, 1 timeout
-      if trimmed.contains("packages proved") {
-        match parse_int_before(trimmed, "of") {
+      if low_trimmed.contains("packages proved") ||
+        low_trimmed.contains("package proved") {
+        let suf = if low_trimmed.contains("packages proved") {
+          "packages proved"
+        } else {
+          "package proved"
+        }
+        match parse_int_before(low_trimmed, "of") {
           Some(p) => packages_proved = p
           None => ()
         }
-        match parse_int_before(trimmed, "packages proved") {
+        match parse_int_before(low_trimmed, suf) {
           Some(t) => {
             packages_total = t
             parsed_summary = true
@@ -221,8 +232,14 @@ pub fn parse_moon_prove_summary(output : String) -> ProveSummary {
           None => ()
         }
       }
-      if trimmed.contains("goals proved") {
-        match parse_int_before(trimmed, "goals proved") {
+      if low_trimmed.contains("goals proved") ||
+        low_trimmed.contains("goal proved") {
+        let suf = if low_trimmed.contains("goals proved") {
+          "goals proved"
+        } else {
+          "goal proved"
+        }
+        match parse_int_before(low_trimmed, suf) {
           Some(g) => {
             total_goals_proved = g
             parsed_summary = true
@@ -230,8 +247,8 @@ pub fn parse_moon_prove_summary(output : String) -> ProveSummary {
           None => ()
         }
       }
-      if trimmed.contains("timeout") {
-        match parse_int_before(trimmed, "timeout") {
+      if low_trimmed.contains("timeout") {
+        match parse_int_before(low_trimmed, "timeout") {
           Some(to_n) => timeout_goals = timeout_goals + to_n
           None => ()
         }
@@ -263,19 +280,22 @@ pub fn parse_moon_prove_summary(output : String) -> ProveSummary {
 }
 
 ///|
-/// Classify raw sandbox execution output into the strict 10-value EvidenceStatus vocabulary.
-/// P1-08 / C15: For `MoonProve`, exit code 0 alone is NEVER sufficient for `Proved` —
-/// requires a parsed nonempty list of named proved obligations (`N goals proved` with `N > 0`)
-/// and all proof packages verified (`packages_proved == packages_total > 0`).
-pub fn classify_execution(
+/// Classify raw sandbox execution output into the strict 10-value EvidenceStatus vocabulary,
+/// enforcing OOM detection and optional `required_proved_packages` for `MoonProve` (P1-08 / C15).
+pub fn classify_execution_with_policy(
   method_kind : ValidationMethod,
   raw : RawExecutionResult,
+  oom_killed? : Bool = false,
+  required_proved_packages? : Array[String] = [],
 ) -> (@ev.EvidenceStatus, Array[String]) {
   if raw.cancelled {
     return (@ev.Cancelled, ["execution_cancelled"])
   }
   if raw.timed_out {
     return (@ev.Timeout, ["timeout_exceeded"])
+  }
+  if oom_killed {
+    return (@ev.ToolError, ["sandbox_oom_killed"])
   }
   let combined = raw.stdout + "\n" + raw.stderr
   let low = ascii_to_lower(combined)
@@ -296,18 +316,45 @@ pub fn classify_execution(
           } else if summary.timeout_goals > 0 {
             (@ev.Timeout, ["prover_goal_timeout"])
           } else {
-            let notes : Array[String] = [
-              "proved_goals_total:" + summary.total_goals_proved.to_string(),
-            ]
+            let proved_names : Map[String, Bool] = Map([])
             for ob in summary.proved_obligations {
-              notes.push(
-                "proved_obligation:" +
-                ob.package_name +
-                ":" +
-                ob.goals_proved.to_string(),
-              )
+              if ob.goals_proved > 0 {
+                proved_names[ob.package_name] = true
+              }
             }
-            (@ev.Proved, notes)
+            let missing_req : Array[String] = []
+            for req_pkg in required_proved_packages {
+              if !proved_names.contains(req_pkg) {
+                missing_req.push(req_pkg)
+              }
+            }
+            if missing_req.length() > 0 {
+              missing_req.sort()
+              let joined = StringBuilder()
+              for i = 0; i < missing_req.length(); i = i + 1 {
+                if i > 0 {
+                  joined.write_char(',')
+                }
+                joined.write_string(missing_req[i])
+              }
+              (
+                @ev.Failed,
+                ["prover_missing_required_packages:" + joined.to_string()],
+              )
+            } else {
+              let notes : Array[String] = [
+                "proved_goals_total:" + summary.total_goals_proved.to_string(),
+              ]
+              for ob in summary.proved_obligations {
+                notes.push(
+                  "proved_obligation:" +
+                  ob.package_name +
+                  ":" +
+                  ob.goals_proved.to_string(),
+                )
+              }
+              (@ev.Proved, notes)
+            }
           }
         _ =>
           if low.contains("failed to locate any smt solver") ||
@@ -315,6 +362,8 @@ pub fn classify_execution(
             low.contains("unknown subcommand") ||
             low.contains("no such command") ||
             low.contains("why3") ||
+            low.contains("not found") ||
+            low.contains("not installed") ||
             low.contains("unsupported") {
             (@ev.Unsupported, ["prover_or_why3_unavailable"])
           } else if low.contains("counterexample") {
@@ -330,7 +379,7 @@ pub fn classify_execution(
           } else if low.contains("unknown") {
             (@ev.Unknown, ["prover_unknown"])
           } else if summary.failed_goals > 0 {
-            (@ev.Failed, ["prover_failed_goals"])
+            (@ev.Failed, ["prover_failed_goals:" + summary.failed_goals.to_string()])
           } else {
             (@ev.ToolError, ["prover_tool_error"])
           }
@@ -349,6 +398,18 @@ pub fn classify_execution(
           }
       }
   }
+}
+
+///|
+/// Classify raw sandbox execution output into the strict 10-value EvidenceStatus vocabulary.
+/// P1-08 / C15: For `MoonProve`, exit code 0 alone is NEVER sufficient for `Proved` —
+/// requires a parsed nonempty list of named proved obligations (`N goals proved` with `N > 0`)
+/// and all proof packages verified (`packages_proved == packages_total > 0`).
+pub fn classify_execution(
+  method_kind : ValidationMethod,
+  raw : RawExecutionResult,
+) -> (@ev.EvidenceStatus, Array[String]) {
+  classify_execution_with_policy(method_kind, raw)
 }
 
 ///|
@@ -497,75 +558,210 @@ fn parse_loc_range(loc : String) -> (Int, Int, Int?, Int?) {
 }
 
 ///|
+fn slice_ascii(s : String, start : Int, end_excl : Int) -> String {
+  let buf = StringBuilder()
+  let s0 = if start < 0 { 0 } else { start }
+  let e0 = if end_excl > s.length() { s.length() } else { end_excl }
+  for i = s0; i < e0; i = i + 1 {
+    buf.write_char(s.code_unit_at(i).to_int().unsafe_to_char())
+  }
+  buf.to_string()
+}
+
+///|
+fn parse_uint_at(s : String, start : Int) -> (Int, Int)? {
+  let mut p = start
+  let mut val = 0
+  let mut found = false
+  while p < s.length() {
+    let c = s.code_unit_at(p).to_int()
+    if c >= 48 && c <= 57 {
+      val = val * 10 + (c - 48)
+      found = true
+      p = p + 1
+    } else {
+      break
+    }
+  }
+  if found {
+    Some((val, p))
+  } else {
+    None
+  }
+}
+
+///|
+/// Text fallback diagnostic parser matching `error[CODE]: file:line:col[-end_line:end_col] msg`.
+fn parse_text_diagnostic(
+  line : String,
+  default_rule : String,
+) -> @ev.Diagnostic? {
+  let low = ascii_to_lower(line)
+  let err_idx = index_of_substr(low, "error", 0)
+  let warn_idx = index_of_substr(low, "warning", 0)
+  let (idx, level, kw_len) = if err_idx >= 0 &&
+    (warn_idx < 0 || err_idx < warn_idx) {
+    (err_idx, @ev.Error, 5)
+  } else if warn_idx >= 0 {
+    (warn_idx, @ev.Warning, 7)
+  } else {
+    return None
+  }
+  let mut p = idx + kw_len
+  let mut code = default_rule
+  if p < line.length() && line.code_unit_at(p).to_int() == 91 {
+    let close = index_of_substr(line, "]", p + 1)
+    if close < 0 {
+      return None
+    }
+    code = slice_ascii(line, p + 1, close)
+    p = close + 1
+  }
+  if p >= line.length() || line.code_unit_at(p).to_int() != 58 {
+    return None
+  }
+  p = p + 1
+  while p < line.length() && line.code_unit_at(p).to_int() == 32 {
+    p = p + 1
+  }
+  let file_start = p
+  while p < line.length() {
+    let c = line.code_unit_at(p).to_int()
+    if c == 58 || c == 32 || c == 9 {
+      break
+    }
+    p = p + 1
+  }
+  if p <= file_start ||
+    p >= line.length() ||
+    line.code_unit_at(p).to_int() != 58 {
+    return None
+  }
+  let file_uri = slice_ascii(line, file_start, p)
+  p = p + 1
+  let (sl, p1) = match parse_uint_at(line, p) {
+    Some(r) => r
+    None => return None
+  }
+  if p1 >= line.length() || line.code_unit_at(p1).to_int() != 58 {
+    return None
+  }
+  let (sc, p2) = match parse_uint_at(line, p1 + 1) {
+    Some(r) => r
+    None => return None
+  }
+  let mut p_cur = p2
+  let mut el : Int? = None
+  let mut ec : Int? = None
+  if p_cur < line.length() && line.code_unit_at(p_cur).to_int() == 45 {
+    match parse_uint_at(line, p_cur + 1) {
+      Some((el_v, p3)) =>
+        if p3 < line.length() && line.code_unit_at(p3).to_int() == 58 {
+          match parse_uint_at(line, p3 + 1) {
+            Some((ec_v, p4)) => {
+              el = Some(el_v)
+              ec = Some(ec_v)
+              p_cur = p4
+            }
+            None => ()
+          }
+        }
+      None => ()
+    }
+  }
+  let msg_raw = trim_ascii(slice_ascii(line, p_cur, line.length()))
+  let msg = if msg_raw.length() > 0 { msg_raw } else { line }
+  Some(
+    @ev.Diagnostic::new(
+      rule_id=code,
+      level~,
+      message=msg,
+      file_uri~,
+      start_line=sl,
+      start_column=sc,
+      end_line=el,
+      end_column=ec,
+    ),
+  )
+}
+
+///|
 /// Parse MoonBit 1.0 RC1 JSON diagnostic lines from `moon check --output-json`,
-/// `moon test --test-failure-json`, and `moon prove` into SARIF Diagnostics.
+/// `moon test --test-failure-json`, and `moon prove` into SARIF Diagnostics (with text fallback).
 pub fn parse_moon_diagnostics(
   output : String,
   method_kind : ValidationMethod,
 ) -> Array[@ev.Diagnostic] {
   let diags : Array[@ev.Diagnostic] = []
   for raw_line in split_lines(output) {
-    let line = raw_line
-    if !line.has_prefix("{") {
+    let line = trim_ascii(raw_line)
+    if line.length() == 0 {
       continue
     }
-    match extract_json_str(line, "$message_type") {
-      Some("diagnostic") => {
-        let lvl_str = extract_json_str(line, "level").unwrap_or("error")
-        let level : @ev.SarifLevel = if lvl_str == "warning" {
-          @ev.Warning
-        } else if lvl_str == "note" {
-          @ev.Note
-        } else {
-          @ev.Error
+    if line.has_prefix("{") {
+      match extract_json_str(line, "$message_type") {
+        Some("diagnostic") => {
+          let lvl_str = extract_json_str(line, "level").unwrap_or("error")
+          let level : @ev.SarifLevel = if lvl_str == "warning" {
+            @ev.Warning
+          } else if lvl_str == "note" {
+            @ev.Note
+          } else {
+            @ev.Error
+          }
+          let rule_id = match extract_json_int(line, "error_code") {
+            Some(code) => "E" + code.to_string()
+            None => method_kind.as_str()
+          }
+          let path = extract_json_str(line, "path").unwrap_or("")
+          let msg = extract_json_str(line, "message").unwrap_or(line)
+          let loc = extract_json_str(line, "loc").unwrap_or("1:1")
+          let (sl, sc, el, ec) = parse_loc_range(loc)
+          diags.push(
+            @ev.Diagnostic::new(
+              rule_id~,
+              level~,
+              message=msg,
+              file_uri=path,
+              start_line=sl,
+              start_column=sc,
+              end_line=el,
+              end_column=ec,
+            ),
+          )
+          continue
         }
-        let rule_id = match extract_json_int(line, "error_code") {
-          Some(code) => "E" + code.to_string()
-          None => method_kind.as_str()
-        }
-        let path = extract_json_str(line, "path").unwrap_or("")
-        let msg = extract_json_str(line, "message").unwrap_or(line)
-        let loc = extract_json_str(line, "loc").unwrap_or("1:1")
-        let (sl, sc, el, ec) = parse_loc_range(loc)
-        diags.push(
-          @ev.Diagnostic::new(
-            rule_id~,
-            level~,
-            message=msg,
-            file_uri=path,
-            start_line=sl,
-            start_column=sc,
-            end_line=el,
-            end_column=ec,
-          ),
-        )
-        continue
+        _ => ()
       }
-      _ => ()
+      match extract_json_str(line, "test_name") {
+        Some(tname) => {
+          let pkg = extract_json_str(line, "package").unwrap_or("")
+          let fname = extract_json_str(line, "filename").unwrap_or("")
+          let msg = extract_json_str(line, "message").unwrap_or(
+            "test failed: " + tname,
+          )
+          let uri = if pkg.length() > 0 && fname.length() > 0 {
+            pkg + "/" + fname
+          } else {
+            fname
+          }
+          diags.push(
+            @ev.Diagnostic::new(
+              rule_id="moon-test.failure",
+              level=@ev.Error,
+              message="[" + tname + "] " + msg,
+              file_uri=uri,
+              start_line=1,
+              start_column=1,
+            ),
+          )
+          continue
+        }
+        None => ()
+      }
     }
-    match extract_json_str(line, "test_name") {
-      Some(tname) => {
-        let pkg = extract_json_str(line, "package").unwrap_or("")
-        let fname = extract_json_str(line, "filename").unwrap_or("")
-        let msg = extract_json_str(line, "message").unwrap_or(
-          "test failed: " + tname,
-        )
-        let uri = if pkg.length() > 0 && fname.length() > 0 {
-          pkg + "/" + fname
-        } else {
-          fname
-        }
-        diags.push(
-          @ev.Diagnostic::new(
-            rule_id="moon-test.failure",
-            level=@ev.Error,
-            message="[" + tname + "] " + msg,
-            file_uri=uri,
-            start_line=1,
-            start_column=1,
-          ),
-        )
-      }
+    match parse_text_diagnostic(line, method_kind.as_str()) {
+      Some(d) => diags.push(d)
       None => ()
     }
   }

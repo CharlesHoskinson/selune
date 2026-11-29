@@ -197,14 +197,16 @@ pub fn reconcile(
   }
   let findings : Array[ReconcileFinding] = []
   let active_cgroups_with_procs : Map[String, Bool] = Map([])
+  let confirmed_empty_cgroups : Map[String, Bool] = Map([])
   let cgroup_obs_errors : Map[String, Bool] = Map([])
   let mut ci = 0
   while ci < inventory.cgroups.length() {
     let cg = inventory.cgroups[ci]
     match cg.observation {
       Populated(_) => active_cgroups_with_procs.set(cg.cell_id, true)
+      ConfirmedEmpty => confirmed_empty_cgroups.set(cg.cell_id, true)
       ObservationError(_) => cgroup_obs_errors.set(cg.cell_id, true)
-      ConfirmedAbsent | ConfirmedEmpty => ()
+      ConfirmedAbsent => ()
     }
     let has_live = match registry.get(cg.cell_id) {
       Some(rec) => registry.is_lease_live(rec)
@@ -279,16 +281,29 @@ pub fn reconcile(
   }
 
   // Row 3: Directory under cells volume without worktree metadata -> quarantine and delete
+  // W9.6: NEVER quarantine a directory whose path belongs to a non-reclaimed cell in registry!
+  let registered_live_paths : Map[String, Bool] = Map([])
+  registry.records.each(fn(_cid, rec) {
+    if rec.state != Reclaimed {
+      registered_live_paths.set(rec.path, true)
+    }
+  })
   let mut di = 0
   while di < inventory.cell_dirs_without_metadata.length() {
     let d = inventory.cell_dirs_without_metadata[di]
-    findings.push({
-      kind: OrphanCellDir,
-      target: d,
-      recommended_action: "quarantine_and_delete",
-      destructive: true,
-      dry_run,
-    })
+    let in_registry = match registered_live_paths.get(d) {
+      Some(true) => true
+      _ => false
+    }
+    if @proofs.can_quarantine_row3_dir(in_registry, false) {
+      findings.push({
+        kind: OrphanCellDir,
+        target: d,
+        recommended_action: "quarantine_and_delete",
+        destructive: true,
+        dry_run,
+      })
+    }
     di = di + 1
   }
 
@@ -314,28 +329,105 @@ pub fn reconcile(
   }
 
   // Row 7: Lease in state Running without a control group with processes -> Mark Abandoned
-  // NEVER mark abandoned when cgroup observation suffered an I/O error (P0-12 / F03).
+  // P0-12 / F03 & W7.3 / W5.2: NEVER mark abandoned on cgroup observation error OR while a
+  // starting cell is within its startup grace window before cgroup creation is observed!
+  let now = registry.clock_ms()
   registry.records.each(fn(cid, rec) {
     if rec.state == Running {
-      match cgroup_obs_errors.get(cid) {
-        Some(true) => ()
-        _ =>
-          match active_cgroups_with_procs.get(cid) {
-            Some(true) => ()
-            _ =>
-              findings.push({
-                kind: StaleRunningLease,
-                target: cid,
-                recommended_action: "mark_abandoned",
-                destructive: false,
-                dry_run,
-              })
-          }
+      let is_err = match cgroup_obs_errors.get(cid) {
+        Some(true) => true
+        _ => false
+      }
+      let is_pop = match active_cgroups_with_procs.get(cid) {
+        Some(true) => true
+        _ => false
+      }
+      let is_empty = match confirmed_empty_cgroups.get(cid) {
+        Some(true) => true
+        _ => false
+      }
+      let started = match rec.started_ms {
+        Some(s) => s
+        None => rec.updated_ms
+      }
+      let safe_started = if started <= now { started } else { now }
+      if @proofs.can_mark_stale_running(
+          rec.cgroup_observed,
+          now,
+          safe_started,
+          registry.config.startup_grace_ms,
+          is_err,
+          is_pop,
+          is_empty,
+        ) {
+        findings.push({
+          kind: StaleRunningLease,
+          target: cid,
+          recommended_action: "mark_abandoned",
+          destructive: false,
+          dry_run,
+        })
       }
     }
   })
 
   Ok(findings)
+}
+
+///|
+/// W9.2: Live-cell guard for `git gc --prune=now` / `git prune --expire=now`.
+/// Refuses to run immediate object pruning while registry is unhealthy OR any cell is Created/Running.
+pub fn can_run_prune_now(registry : CellRegistry) -> Result[Unit, CellError] {
+  if !registry.is_healthy() {
+    return Err(RegistryUnreachable("fail-closed: cannot prune_now while registry unhealthy"))
+  }
+  let mut created_n = 0
+  let mut running_n = 0
+  registry.records.each(fn(_cid, rec) {
+    match rec.state {
+      Created => created_n = created_n + 1
+      Running => running_n = running_n + 1
+      _ => ()
+    }
+  })
+  if !@proofs.can_run_prune_now(created_n, running_n, true) {
+    return Err(
+      LiveCellsActive(
+        "refusing prune_now while live cells exist (created=" +
+        created_n.to_string() +
+        ", running=" +
+        running_n.to_string() +
+        ")",
+      ),
+    )
+  }
+  Ok(())
+}
+
+///|
+/// W9.4: Returns true if another collector currently holds a non-expired exclusive collector lease.
+pub fn is_owned_by_active_other_collector(
+  rec : CellRecord,
+  collector_id : String,
+  now_ms : Int64,
+) -> Bool {
+  match rec.collector_owner {
+    Some(owner) => owner != collector_id && now_ms < rec.collector_lease_expires_ms
+    None => false
+  }
+}
+
+///|
+/// W9.4: Returns true if a previous collector's lease has expired so reconcile must pass `takeover=true`.
+pub fn needs_collector_takeover(
+  rec : CellRecord,
+  collector_id : String,
+  now_ms : Int64,
+) -> Bool {
+  match rec.collector_owner {
+    Some(owner) => owner != collector_id && now_ms >= rec.collector_lease_expires_ms
+    None => false
+  }
 }
 
 ///|

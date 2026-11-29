@@ -1,0 +1,369 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/selune_wiki_tool/src/core"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn check_log(String) -> (Array[String], Int32, String)
+
+pub fn check_prose_hits(String, String) -> Array[(String, String)]
+
+pub fn check_stale_markers(String?, String?, String?) -> Int32
+
+pub fn check_stale_paths(String, String) -> Array[String]
+
+pub fn check_veil_mc_text(String?) -> Int32
+
+pub fn contrast_ratio(String, String) -> Double?
+
+pub fn count_non_overlapping(String, String) -> Int32
+
+pub fn eval_prediction(SimPrediction, Double) -> Bool
+
+pub fn extract_index_section_links(String) -> Array[String]
+
+pub fn extract_log_tail_blocks(String, Int32) -> Array[String]
+
+pub fn extract_mdlinks(String) -> Array[String]
+
+pub fn extract_summary(String) -> String
+
+pub fn extract_wikilinks(String) -> Array[String]
+
+pub fn find_emails_in_line(String) -> Array[String]
+
+pub fn has_em_or_en_dash(String) -> Bool
+
+pub fn has_stale_path_in_line(String, Bool) -> Bool
+
+pub fn hex_val(Int32) -> Int32
+
+pub fn index_of(String, String, Int32) -> Int32
+
+pub fn is_ascii_alnum(Int32) -> Bool
+
+pub fn is_ascii_alpha(Int32) -> Bool
+
+pub fn is_ascii_digit(Int32) -> Bool
+
+pub fn is_ascii_lower(Int32) -> Bool
+
+pub fn is_ascii_upper(Int32) -> Bool
+
+pub fn is_hex_code(Int32) -> Bool
+
+pub fn is_sim_known_metric(String) -> Bool
+
+pub fn is_sim_valid_state(String) -> Bool
+
+pub fn is_valid_log_op(String) -> Bool
+
+pub fn is_valid_sim_id(String) -> Bool
+
+pub fn is_valid_tsv_type(String) -> Bool
+
+pub fn is_wiki_section(String) -> Bool
+
+pub fn is_ws_code(Int32) -> Bool
+
+pub fn is_yyyy_mm_dd(String) -> Bool
+
+pub fn is_yyyy_mm_dd_hh_mm(String) -> Bool
+
+pub fn join_strings(Array[String], String) -> String
+
+pub fn json_str_array(Array[String]) -> @json.Json
+
+pub fn judge_predictions(Array[String], Array[String]) -> Result[(String, Array[String]), String]
+
+pub fn last_index_of_code(String, Int32) -> Int32
+
+pub fn missing_front_matter_keys(Map[String, String]?, Bool) -> Array[String]
+
+pub fn norm_cause(String) -> String
+
+pub fn norm_ts(String) -> Result[String, String]
+
+pub fn one_line(String) -> String
+
+pub fn pad2(Int32) -> String
+
+pub fn pad4(Int32) -> String
+
+pub fn pad_left(String, Int32) -> String
+
+pub fn parse_audits_tsv(String) -> Array[(String, String)]
+
+pub fn parse_double_opt(String) -> Double?
+
+pub fn parse_front_matter(String) -> (Map[String, String]?, String)
+
+pub fn parse_int_opt(String) -> Int32?
+
+pub fn parse_iso_dt(String) -> SimDateTime?
+
+pub fn parse_log_header(String) -> (String, String, String)?
+
+pub fn parse_metrics_registry_json(String) -> Result[Map[String, MetricSpec], String]
+
+pub fn parse_prediction(String) -> Result[SimPrediction, String]
+
+pub fn parse_prov(String) -> Result[Map[String, String], String]
+
+pub fn parse_sim_entry(String, String, String) -> SimEntry
+
+pub fn parse_sources_tsv(String) -> (Array[SourcesTsvRow], Array[String], Int32)
+
+pub fn parse_wiki_index_entries(String) -> Array[WikiIndexEntry]
+
+pub fn parse_window_minutes(String) -> Result[Int64, String]
+
+pub fn partition(String, String) -> (String, Bool, String)
+
+pub fn path_basename(String) -> String
+
+pub fn path_dirname(String) -> String
+
+pub fn path_join(String, String) -> String
+
+pub fn path_normalize(String) -> String
+
+pub fn path_rel_to(String, String) -> String?
+
+pub fn path_stem_md(String) -> String
+
+pub fn relative_luminance(String) -> Double?
+
+pub fn render_sim_index(Array[SimEntry]) -> String
+
+pub fn render_wiki_index(Array[(String, String, String)]) -> String
+
+pub fn replace_all(String, String, String) -> String
+
+pub fn replace_wikilinks_with_target(String) -> String
+
+pub let required_fm_keys : Array[String]
+
+pub fn run_wiki_query(String, Array[WikiIndexEntry], Map[String, String], String?, Int32) -> WikiQueryResult
+
+pub let sim_abandon_days : Int32
+
+pub let sim_default_window : String
+
+pub let sim_due_days : Int32
+
+pub let sim_fixed_windows : Int32
+
+pub let sim_known_metrics : Array[String]
+
+pub let sim_max_lines : Int32
+
+pub let sim_pending : String
+
+pub fn sim_summary_row(SimEntry) -> String
+
+pub let sim_valid_states : Array[String]
+
+pub fn slice(String, Int32, Int32) -> String
+
+pub fn sort_strings_ci(Array[String]) -> Unit
+
+pub fn sort_strings_lex(Array[String]) -> Unit
+
+pub let source_required_fm_keys : Array[String]
+
+pub fn split_by_code(String, Int32) -> Array[String]
+
+pub fn split_by_str(String, String) -> Array[String]
+
+pub fn split_lines(String) -> Array[String]
+
+pub fn split_whitespace(String) -> Array[String]
+
+pub fn strip_quotes(String) -> String
+
+pub fn strip_trailing_char(String, Int32) -> String
+
+pub fn tidy_text(String, String) -> String
+
+pub fn to_lower_ascii(String) -> String
+
+pub fn tokenize_query(String) -> Array[String]
+
+pub fn trim(String) -> String
+
+pub fn trim_end(String) -> String
+
+pub fn trim_end_newlines(String) -> String
+
+pub fn trim_start(String) -> String
+
+pub fn unavailable_query_result(String) -> WikiQueryResult
+
+pub let valid_log_ops : Array[String]
+
+pub let valid_tsv_types : Array[String]
+
+pub fn wcag_contrast_failures_from_json(String) -> Int32
+
+pub let wiki_sections : Array[String]
+
+// Errors
+
+// Types and methods
+pub(all) enum CollectorKind {
+  CollectorNull(String)
+  CollectorArgv(Array[String])
+  CollectorInvalid(String)
+}
+
+pub(all) struct MetricSpec {
+  name : String
+  collector : CollectorKind
+  unit : String
+  description : String
+}
+
+pub(all) struct SimAttempt {
+  mut n : Int32
+  head : Map[String, String]
+  flags : Array[String]
+  fields : Array[(String, String)]
+}
+pub fn SimAttempt::all(Self, String) -> Array[String]
+pub fn SimAttempt::final_verdict(Self) -> String
+pub fn SimAttempt::get(Self, String) -> String
+pub fn SimAttempt::head_or(Self, String, String) -> String
+pub fn SimAttempt::is_new_format(Self) -> Bool
+pub fn SimAttempt::is_pending(Self) -> Bool
+pub fn SimAttempt::last_window_end(Self) -> String
+pub fn SimAttempt::observed(Self) -> String
+pub fn SimAttempt::proposed_due(Self) -> SimDateTime?
+pub fn SimAttempt::recheck(Self) -> SimRecheck?
+pub fn SimAttempt::render(Self) -> Array[String]
+pub fn SimAttempt::set(Self, String, String) -> Unit
+pub fn SimAttempt::start_ts(Self) -> String
+pub fn SimAttempt::streak(Self) -> Int32
+pub fn SimAttempt::verdict(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SimDateTime {
+  year : Int32
+  month : Int32
+  day : Int32
+  hour : Int32
+  minute : Int32
+}
+pub fn SimDateTime::add_minutes(Self, Int64) -> Self
+pub fn SimDateTime::diff_days(Self, Self) -> Int32
+pub fn SimDateTime::format(Self) -> String
+pub fn SimDateTime::format_date(Self) -> String
+pub fn SimDateTime::from_epoch_minutes(Int64) -> Self
+pub fn SimDateTime::to_epoch_minutes(Self) -> Int64
+
+pub(all) struct SimEntry {
+  filename : String
+  stem : String
+  meta : Map[String, String]
+  notes : Array[String]
+  attempts : Array[SimAttempt]
+  nlines : Int32
+}
+pub fn SimEntry::aliases(Self) -> Array[String]
+pub fn SimEntry::id(Self) -> String
+pub fn SimEntry::render(Self) -> String
+pub fn SimEntry::status(Self) -> String
+
+pub(all) struct SimLintReport {
+  entries_count : Int32
+  failures : Array[String]
+  warnings : Array[String]
+}
+pub fn SimLintReport::format_text(Self) -> String
+pub fn SimLintReport::to_json(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SimPrediction {
+  metric : String
+  op : String
+  want : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SimRecheck {
+  at : String
+  verdict : String
+  end : String
+  streak : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SourcesTsvRow {
+  row_num : Int32
+  path : String
+  kind : String
+  date : String
+  note : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WikiIndexEntry {
+  title : String
+  rel_path : String
+  summary : String
+  section : String
+}
+
+pub(all) struct WikiLintReport {
+  not_in_index : Array[String]
+  index_missing_file : Array[String]
+  broken_links : Array[String]
+  front_matter : Array[String]
+  missing_source_files : Array[String]
+  sources_tsv : Array[String]
+  dashes : Array[String]
+  email : Array[String]
+  sources_without_log : Array[String]
+  log_format : Array[String]
+  stale_paths : Array[String]
+  stale_status : Array[String]
+  empty : Array[String]
+  sim : Array[String]
+  orphans : Array[String]
+}
+pub fn WikiLintReport::entries_in_order(Self) -> Array[(String, Array[String])]
+pub fn WikiLintReport::failing_categories(Self) -> Array[String]
+pub fn WikiLintReport::failure_count(Self) -> Int32
+pub fn WikiLintReport::format_text(Self, Int32, Int32, Int32, Int32, Int32, Int32) -> String
+pub fn WikiLintReport::new() -> Self
+pub fn WikiLintReport::to_json(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WikiQueryHit {
+  rel_path : String
+  title : String
+  section : String
+  score : Int32
+  snippet : String
+  wikilinks : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WikiQueryResult {
+  status : String
+  provenance : String
+  commit_path_affected : Bool
+  source_wins : Bool
+  query : String
+  hits : Array[WikiQueryHit]
+  sim_matches : Array[String]
+}
+pub fn WikiQueryResult::format_text(Self) -> String
+pub fn WikiQueryResult::to_json(Self) -> @json.Json
+
+// Type aliases
+
+// Traits

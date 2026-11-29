@@ -2,6 +2,11 @@ import {
   "moonbitlang/core/encoding/utf8",
 }
 
+import {
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/x/crypto",
+} for "test"
+
 options(
   "native-stub": [ "mbcrypto_stub.c" ],
   "link": { "native": { "cc-link-flags": "-pthread" } },

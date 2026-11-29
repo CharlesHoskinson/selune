@@ -1,0 +1,18 @@
+pkgtype(kind: "executable")
+
+supported_targets = "native"
+
+import {
+  "hoskinson/agentic_validate" @val,
+  "hoskinson/agentic_evidence" @ev,
+  "hoskinson/agentic_cache" @cache,
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/x/fs",
+}
+
+options(
+  "native-stub": [ "sandbox_stub.c", "sqlite_stub.c" ],
+  "link": { "native": { "cc-link-flags": "-lsqlite3 -pthread" } },
+)

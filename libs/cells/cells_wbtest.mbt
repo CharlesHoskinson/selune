@@ -180,7 +180,7 @@ test "reconciliation_covers_all_7_rows_respects_obs_errors_and_leaves_handmade_u
   let inv : HostInventory = {
     worktrees: [
       { path: dead.path, cell_id: Some(dead.cell), has_cell_marker: true, locked: true, dir_exists: true, metadata_exists: true },
-      { path: "/home/hoskinson/my-manual-wt", cell_id: None, has_cell_marker: false, locked: false, dir_exists: true, metadata_exists: true },
+      { path: "/lab/my-manual-wt", cell_id: None, has_cell_marker: false, locked: false, dir_exists: true, metadata_exists: true },
       { path: "/lab/cells/c-missing-dir", cell_id: Some("c-missing-dir"), has_cell_marker: true, locked: false, dir_exists: false, metadata_exists: true },
     ],
     cell_dirs_without_metadata: ["/lab/cells/c-stray-dir"],
@@ -406,4 +406,105 @@ test "p1_02_collector_lease_expiry_and_explicit_monotonic_takeover" {
     reg.seal_cell(Collector, cb.cell, cb.version, 1L, ConfirmedEmpty, None, "stale_A")
     is Err(CollectorFenceMismatch(..)),
   )
+}
+
+///|
+test "opus_01b_w7_3_starting_cell_grace_and_obs_error_never_abandoned" {
+  let reg = make_test_registry()
+  // Starting cell kept in Created before cgroup observed is NEVER marked StaleRunningLease
+  let c_created = reg.create_cell(Supervisor, "t-starting-created", "host", "base0", 1024L, false).unwrap()
+  // Running cell with cgroup_observed=false inside startup_grace_ms (3000ms) is protected on ConfirmedAbsent
+  let c_starting = reg.create_cell(Supervisor, "t-starting-grace", "host", "base0", 1024L, false).unwrap()
+  let c_starting_r = reg.start_running(Supervisor, c_starting.cell, c_starting.version, cgroup_observed=false).unwrap()
+
+  let inv : HostInventory = {
+    worktrees: [],
+    cell_dirs_without_metadata: [],
+    cgroups: [
+      { cell_id: c_created.cell, observation: ConfirmedAbsent },
+      { cell_id: c_starting_r.cell, observation: ConfirmedAbsent },
+    ],
+    candidate_refs: [],
+    quarantined_dirs: [],
+  }
+  let findings_in_grace = reconcile(reg, Collector, inv, false).unwrap()
+  assert_eq(findings_in_grace.length(), 0)
+
+  // ObservationError ALWAYS fails closed even after grace window elapses
+  let _ = reg.advance_clock(4_000L)
+  let inv_err : HostInventory = {
+    worktrees: [],
+    cell_dirs_without_metadata: [],
+    cgroups: [{ cell_id: c_starting_r.cell, observation: ObservationError("EACCES") }],
+    candidate_refs: [],
+    quarantined_dirs: [],
+  }
+  assert_eq(reconcile(reg, Collector, inv_err, false).unwrap().length(), 0)
+
+  // After startup_grace_ms elapses AND cgroup is ConfirmedAbsent -> StaleRunningLease fires for c_starting_r (NOT c_created!)
+  let findings_after = reconcile(reg, Collector, inv, false).unwrap()
+  assert_eq(findings_after.length(), 1)
+  assert_eq(findings_after[0].kind, StaleRunningLease)
+  assert_eq(findings_after[0].target, c_starting_r.cell)
+}
+
+///|
+test "opus_01b_w9_6_row3_never_quarantines_registered_non_reclaimed_cell" {
+  let reg = make_test_registry()
+  let c_new = reg.create_cell(Supervisor, "t-concurrent", "host", "base0", 1024L, false).unwrap()
+  let inv : HostInventory = {
+    worktrees: [],
+    cell_dirs_without_metadata: [c_new.path, "/lab/cells/c-true-orphan"],
+    cgroups: [],
+    candidate_refs: [],
+    quarantined_dirs: [],
+  }
+  let findings = reconcile(reg, Collector, inv, false).unwrap()
+  assert_eq(findings.length(), 1)
+  assert_eq(findings[0].kind, OrphanCellDir)
+  assert_eq(findings[0].target, "/lab/cells/c-true-orphan")
+}
+
+///|
+test "opus_01b_w9_4_w7_2_w9_2_and_dogfood_170_reclaim_duration" {
+  let reg = make_test_registry()
+  let c1 = reg.create_cell(Supervisor, "t-live-guard", "host", "base0", 1024L, false).unwrap()
+  // W9.2: prune_now MUST refuse while any cell is Created or Running
+  assert_true(can_run_prune_now(reg) is Err(LiveCellsActive(_)))
+  let c1_run = reg.start_running(Supervisor, c1.cell, c1.version).unwrap()
+  assert_true(can_run_prune_now(reg) is Err(LiveCellsActive(_)))
+
+  // Advance well past lease expiry (e.g. 10 hours) to test Dogfood #170 duration!
+  let _ = reg.advance_clock(36_000_000L)
+  let c1_cl = reg.claim_for_reclaim(Collector, c1_run.cell, c1_run.version, "col-crashed", "expired", collector_lease_ms=5_000L).unwrap()
+  // W9.2: now cell is Abandoned -> prune_now allowed!
+  assert_true(can_run_prune_now(reg) is Ok(_))
+
+  // W9.4: While col-crashed lease is live, col-new sees owned_by_active_other=true, needs_takeover=false
+  assert_true(is_owned_by_active_other_collector(c1_cl, "col-new", reg.clock_ms()))
+  assert_false(needs_collector_takeover(c1_cl, "col-new", reg.clock_ms()))
+
+  // Expire col-crashed's collector lease -> col-new sees needs_takeover=true and advances fence 1 -> 2
+  let _ = reg.advance_clock(6_000L)
+  assert_false(is_owned_by_active_other_collector(c1_cl, "col-new", reg.clock_ms()))
+  assert_true(needs_collector_takeover(c1_cl, "col-new", reg.clock_ms()))
+  let c1_tk = reg.claim_for_reclaim(Collector, c1_cl.cell, c1_cl.version, "col-new", "takeover", takeover=true).unwrap()
+  assert_eq(c1_tk.collector_fence, 2L)
+
+  // W7.2: Sealing with recovered salvage ref sets BOTH salvage_ref and salvage_expires_ms!
+  let _ = reg.advance_clock(250L)
+  let c1_sealed = reg.seal_cell(
+    Collector, c1_tk.cell, c1_tk.version, c1_tk.collector_fence, ConfirmedEmpty,
+    Some("refs/salvage/" + c1_tk.cell), "recovered_after_crash",
+  ).unwrap()
+  assert_eq(c1_sealed.salvage_ref, Some("refs/salvage/" + c1_tk.cell))
+  assert_true(c1_sealed.salvage_expires_ms is Some(_))
+
+  // Dogfood #170: Reclaim latency is actual GC duration (reclaimed_ms - reclaim_started_ms), NOT epoch-scale lease age!
+  let _ = reg.advance_clock(150L)
+  let c1_rec = reg.mark_reclaimed(Collector, c1_sealed.cell, c1_sealed.version, c1_sealed.collector_fence, "done").unwrap()
+  assert_eq(c1_rec.state, Reclaimed)
+  assert_eq(reg.reclaim_latencies_ms.length(), 1)
+  // reclaim_started_ms was set at first claim (t0), took 6000 + 250 + 150 = 6400ms (<< 36_000_000ms lease age!)
+  assert_eq(reg.reclaim_latencies_ms[0], 6_400L)
 }

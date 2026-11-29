@@ -1,0 +1,19 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_toolchain/proofs"
+
+// Values
+pub fn clamp_sarif_severity(Int32) -> Int32
+
+pub fn m0_three_run_agree(Int32, Int32, Int32) -> Bool
+
+pub fn m0_three_run_transitive(Int32, Int32, Int32) -> Bool
+
+pub fn sarif_severity_of_status(Int32) -> Int32
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

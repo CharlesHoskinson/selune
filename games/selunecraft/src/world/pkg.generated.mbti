@@ -1,16 +1,42 @@
 // Generated using `moon info`, DON'T EDIT IT
 package "hoskinson/selunecraft/src/world"
 
+import {
+  "moonbitlang/core/debug",
+}
+
 // Values
 pub const BLOCK_AIR : Int32 = 0
 
 pub const BLOCK_BEDROCK : Int32 = 12
 
+pub const BLOCK_CANYON_SANDSTONE : Int32 = 26
+
+pub const BLOCK_CHEST : Int32 = 20
+
+pub const BLOCK_COAL_ORE : Int32 = 15
+
+pub const BLOCK_COBBLESTONE : Int32 = 13
+
+pub const BLOCK_COUNT : Int32 = 32
+
+pub const BLOCK_CRAFTING_TABLE : Int32 = 18
+
 pub const BLOCK_DIRT : Int32 = 2
+
+pub const BLOCK_DOOR : Int32 = 22
+
+pub const BLOCK_FURNACE : Int32 = 19
 
 pub const BLOCK_GLASS : Int32 = 9
 
+pub const BLOCK_GLOW_CACTUS : Int32 = 28
+
+pub const BLOCK_GLOW_WOOL : Int32 = 31
+
 pub const BLOCK_GRASS : Int32 = 1
+
+pub const BLOCK_IRON_ORE : Int32 = 16
 
 pub const BLOCK_LANTERN : Int32 = 10
 
@@ -18,11 +44,29 @@ pub const BLOCK_LEAVES : Int32 = 7
 
 pub const BLOCK_MARBLE : Int32 = 8
 
+pub const BLOCK_MOONFLOWER : Int32 = 29
+
+pub const BLOCK_MOONSTEEL_ORE : Int32 = 17
+
+pub const BLOCK_PLANKS : Int32 = 14
+
 pub const BLOCK_SAND : Int32 = 4
+
+pub const BLOCK_SILVERPINE_LEAVES : Int32 = 25
+
+pub const BLOCK_SILVERPINE_LOG : Int32 = 24
+
+pub const BLOCK_SNOW : Int32 = 23
+
+pub const BLOCK_STARLIGHT_SAND : Int32 = 27
+
+pub const BLOCK_STARROOT : Int32 = 30
 
 pub const BLOCK_STONE : Int32 = 3
 
 pub const BLOCK_TEARS_CRYSTAL : Int32 = 11
+
+pub const BLOCK_TORCH : Int32 = 21
 
 pub const BLOCK_WATER : Int32 = 5
 
@@ -35,6 +79,18 @@ pub const CHUNK_H : Int32 = 48
 pub const CHUNK_VOXEL_COUNT : Int32 = 12288
 
 pub const CHUNK_W : Int32 = 16
+
+pub const MAX_BLOCK_ID : Int32 = 31
+
+pub const MAX_UPDATES_PER_TICK : Int32 = 512
+
+pub const TOOL_KIND_AXE : Int32 = 2
+
+pub const TOOL_KIND_NONE : Int32 = 0
+
+pub const TOOL_KIND_PICKAXE : Int32 = 1
+
+pub const TOOL_KIND_SHOVEL : Int32 = 3
 
 pub const WATER_LEVEL : Int32 = 14
 
@@ -50,23 +106,47 @@ pub const WORLD_VOXEL_COUNT : Int32 = 602112
 
 pub const WORLD_W : Int32 = 112
 
+pub fn biome_at(UInt64, Int32, Int32) -> Biome
+
 pub fn block_emission(Int32) -> Int32
+
+pub fn block_emission_with_meta(Int32, Int32) -> Int32
+
+pub fn block_hardness_ms(Int32) -> Int32
 
 pub fn block_is_breakable(Int32) -> Bool
 
+pub fn block_is_cross_quad(Int32) -> Bool
+
+pub fn block_is_cutout(Int32) -> Bool
+
 pub fn block_is_emissive(Int32) -> Bool
+
+pub fn block_is_gravity(Int32) -> Bool
+
+pub fn block_is_interactive(Int32) -> Bool
 
 pub fn block_is_opaque(Int32) -> Bool
 
 pub fn block_is_solid(Int32) -> Bool
 
+pub fn block_is_solid_with_meta(Int32, Int32) -> Bool
+
 pub fn block_is_transparent(Int32) -> Bool
 
+pub fn block_min_tier(Int32) -> Int32
+
 pub fn block_name(Int32) -> String
+
+pub fn block_preferred_tool_kind(Int32) -> Int32
+
+pub fn block_sky_attenuation(Int32) -> Int32
 
 pub fn block_transmits_light(Int32) -> Bool
 
 pub fn chunk_local_index(Int32, Int32, Int32) -> Int32
+
+pub fn climate_at(UInt64, Int32, Int32) -> (Double, Double)
 
 pub fn fbm_2d(UInt64, Double, Double, Int32, persistence? : Double, lacunarity? : Double) -> Double
 
@@ -80,35 +160,79 @@ pub fn lake_center(UInt64) -> (Double, Double)
 
 pub fn ridged_fbm_2d(UInt64, Double, Double, Int32, persistence? : Double, lacunarity? : Double) -> Double
 
+pub fn terrain_height(UInt64, Int32, Int32, Double, Double) -> Int32
+
+pub fn unpack_voxel_index(Int32) -> (Int32, Int32, Int32)
+
 pub fn value_noise_2d(UInt64, Double, Double) -> Double
 
 pub fn value_noise_3d(UInt64, Double, Double, Double) -> Double
 
+pub fn world_voxel_index(Int32, Int32, Int32) -> Int32
+
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Biome {
+  Moonmeadow
+  SilverpineHighlands
+  StarlightCanyon
+}
+pub fn Biome::name(Self) -> String
+
 pub(all) struct Chunk {
   cx : Int32
   cz : Int32
   blocks : FixedArray[Byte]
+  meta : FixedArray[Byte]
+  light : FixedArray[Byte]
   mut dirty : Bool
+}
+
+pub(all) struct FallingBlockSpawn {
+  x : Int32
+  y : Int32
+  z : Int32
+  block_id : Int32
+  meta : Int32
 }
 
 pub(all) struct World {
   seed : UInt64
   chunks : Array[Chunk]
   mut dirty_list : Array[Int32]
-  block_light : FixedArray[Int32]
+  update_queue : Array[Int32]
+  mut update_head : Int32
+  update_queued : Map[Int32, Bool]
 }
+pub fn World::apply_saved_voxel(Self, Int32, Int32, Int32) -> Bool
+pub fn World::break_door_pair(Self, Int32, Int32, Int32) -> Unit
 pub fn World::chunk_index(Int32, Int32) -> Int32
+pub fn World::defer_falling_block(Self, FallingBlockSpawn) -> Unit
 pub fn World::dirty_count(Self) -> Int32
 pub fn World::generate(UInt64) -> Self
 pub fn World::get_block(Self, Int32, Int32, Int32) -> Int32
 pub fn World::get_block_light(Self, Int32, Int32, Int32) -> Int32
+pub fn World::get_max_light(Self, Int32, Int32, Int32) -> Int32
+pub fn World::get_meta(Self, Int32, Int32, Int32) -> Int32
+pub fn World::get_sky_light(Self, Int32, Int32, Int32) -> Int32
+pub fn World::is_solid_at(Self, Int32, Int32, Int32) -> Bool
+pub fn World::mark_all_dirty(Self) -> Unit
+pub fn World::pending_update_count(Self) -> Int32
+pub fn World::place_door(Self, Int32, Int32, Int32, Int32) -> Bool
 pub fn World::pop_dirty_chunk(Self) -> Int32
 pub fn World::recompute_all_block_light(Self) -> Unit
+pub fn World::recompute_all_light(Self) -> Unit
+pub fn World::recompute_all_sky_light(Self) -> Unit
+pub fn World::schedule_block_update(Self, Int32, Int32, Int32) -> Unit
+pub fn World::schedule_neighbors(Self, Int32, Int32, Int32) -> Unit
 pub fn World::set_block(Self, Int32, Int32, Int32, Int32) -> Bool
+pub fn World::set_block_with_meta(Self, Int32, Int32, Int32, Int32, Int32) -> Bool
+pub fn World::set_meta(Self, Int32, Int32, Int32, Int32) -> Bool
 pub fn World::spawn_height(Self, Int32, Int32) -> Int32
+pub fn World::step_block_updates(Self) -> (Int32, Array[FallingBlockSpawn])
+pub fn World::toggle_door(Self, Int32, Int32, Int32) -> Bool
 pub fn World::world_hash(Self) -> UInt64
 
 pub struct Xorshift64 {

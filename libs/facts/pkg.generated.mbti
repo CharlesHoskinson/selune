@@ -3,10 +3,13 @@ package "hoskinson/agentic_facts"
 
 import {
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
 }
 
 // Values
 pub fn all_entity_types() -> Array[EntityType]
+
+pub fn all_evidence_methods() -> Array[String]
 
 pub fn all_evidence_statuses() -> Array[EvidenceStatus]
 
@@ -14,29 +17,103 @@ pub fn all_provenance_classes() -> Array[ProvenanceClass]
 
 pub fn all_relationship_types() -> Array[RelationshipType]
 
+pub fn build_context_pack_json(String, String, @json.Json, Array[@json.Json], Array[@json.Json], Array[@json.Json], Array[@json.Json], Array[@json.Json], Array[@json.Json], Array[@json.Json], Array[@json.Json], Array[@json.Json], Array[@json.Json], Array[@json.Json], @json.Json, validate? : Bool) -> @json.Json raise FactError
+
+pub fn build_evidence_record_json(String, String, Array[String], String, String, String, String, Map[String, @json.Json], Array[String], String, String, cache_key? : String, cacheable? : Bool, validate? : Bool) -> @json.Json raise FactError
+
+pub fn build_graph_manifest_json(String, String, Array[(String, String)], knowledge_layer? : String, parent_revision? : String, hmac_key? : String, key_id? : String, overlay? : OverlayMeta, validate? : Bool) -> @json.Json raise FactError
+
+pub fn canonical_json_escape(String) -> String
+
+pub fn canonical_json_string(@json.Json) -> String
+
+pub fn canonicalize_shard_json(@json.Json) -> @json.Json
+
 pub fn check_json_schema_version(String, String) -> String raise FactError
 
 pub fn compute_manifest_digest(GraphManifest) -> String
 
+pub fn compute_manifest_json_digest(@json.Json) -> String raise FactError
+
 pub fn compute_shard_digest(FactShard) -> String
+
+pub fn compute_shard_json_digest(@json.Json) -> String
 
 pub fn compute_shard_key_digest(ShardKey) -> String
 
+pub fn compute_shard_key_json_digest(@json.Json) -> String
+
 pub let context_pack_schema_v1 : String
+
+pub fn edge_from_json(@json.Json) -> EdgeRecord raise FactError
+
+pub fn entity_from_json(@json.Json, String) -> EntityRecord raise FactError
 
 pub let evidence_schema_v1 : String
 
 pub let fact_schema_v1 : String
 
+pub fn find_cross_pkg_calls_in_source(String) -> Array[CrossPkgCall]
+
 pub fn hmac_sha256_utf8_hex(String, String) -> String
 
+pub fn is_artifact_digest(String) -> Bool
+
+pub fn is_body_digest(String) -> Bool
+
+pub fn is_candidate_id(String) -> Bool
+
+pub fn is_closure_digest(String) -> Bool
+
+pub fn is_context_pack_id(String) -> Bool
+
+pub fn is_doc_hash(String) -> Bool
+
+pub fn is_evidence_id(String) -> Bool
+
+pub fn is_exp_handle(String) -> Bool
+
+pub fn is_ffi_id(String) -> Bool
+
+pub fn is_interface_digest(String) -> Bool
+
+pub fn is_logical_def_id(String) -> Bool
+
+pub fn is_manifest_digest(String) -> Bool
+
+pub fn is_obligation_id(String) -> Bool
+
+pub fn is_repo_id(String) -> Bool
+
+pub fn is_revision_id(String) -> Bool
+
+pub fn is_service_id(String) -> Bool
+
+pub fn is_sha256_digest(String) -> Bool
+
+pub fn is_sig_hex(String) -> Bool
+
+pub fn is_spec_digest(String) -> Bool
+
+pub fn is_toolchain_digest(String) -> Bool
+
 pub fn json_escape(String) -> String
+
+pub fn lex_compare(String, String) -> Int32
+
+pub fn locate_symbol_in_source(String, String) -> (Int32, Int32, Int32)?
 
 pub let manifest_schema_v1 : String
 
 pub fn parse_entity_type(String) -> EntityType raise FactError
 
 pub fn parse_evidence_status(String) -> EvidenceStatus raise FactError
+
+pub fn parse_mbti_declarations(String) -> Array[MbtiDecl]
+
+pub fn parse_moon_mod_name(String, String) -> String
+
+pub fn parse_moon_pkg_imports(String) -> Array[String]
 
 pub fn parse_provenance_class(String) -> ProvenanceClass raise FactError
 
@@ -50,15 +127,31 @@ pub fn sha256_utf8_hex(String) -> String
 
 pub fn sign_manifest_hmac(GraphManifest, String, String) -> GraphManifest
 
+pub fn sign_manifest_json_hmac(@json.Json, String, String) -> @json.Json raise FactError
+
+pub fn validate_context_pack_json(@json.Json) -> Array[String]
+
+pub fn validate_evidence_json(@json.Json) -> Array[String]
+
+pub fn validate_fact_shard_json(@json.Json) -> Array[String]
+
+pub fn validate_graph_manifest_json(@json.Json) -> Array[String]
+
 pub fn validate_raw_edge_fields(String, String, String, String, String, String, String, Array[(String, String)]) -> (RelationshipType, ProvenanceClass) raise FactError
 
 pub fn validate_revision_id(String) -> Unit raise FactError
 
 pub fn validate_shard(FactShard) -> Unit raise FactError
 
+pub fn validate_shard_json_invariants(@json.Json, strict_schema? : Bool) -> Unit raise FactError
+
 pub fn validate_toolchain_digest(String) -> Unit raise FactError
 
+pub fn validate_v1_json(@json.Json, expected_schema? : String) -> String raise FactError
+
 pub fn verify_manifest(GraphManifest, secret_key? : String) -> String raise FactError
+
+pub fn verify_manifest_json_integrity(@json.Json, secret_key? : String) -> String raise FactError
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -75,7 +168,10 @@ pub(all) suberror FactError {
   OverlayExpired(String)
   MissingShard(String)
   ParseError(String)
+  SchemaValidationFailed(String)
 }
+pub fn FactError::message(Self) -> String
+pub impl Show for FactError
 
 // Types and methods
 #derive(Eq, @debug.Debug)
@@ -85,6 +181,14 @@ pub(all) struct CandidateOverlay {
   overlay_shards : Map[String, String]
   expires_at_unix_s : Int64
   mut expired : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CrossPkgCall {
+  callee_leaf : String
+  callee_fn : String
+  line : Int32
+  col : Int32
 }
 
 #derive(Eq, @debug.Debug)
@@ -193,6 +297,14 @@ pub(all) struct ManifestSignature {
   algorithm : String
   key_id : String
   signature_hex : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MbtiDecl {
+  name : String
+  kind : String
+  visibility : String
+  signature : String
 }
 
 #derive(Eq, @debug.Debug)

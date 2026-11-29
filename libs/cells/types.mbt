@@ -109,6 +109,9 @@ pub(all) struct CellRecord {
   lease_expires_ms : Int64
   created_ms : Int64
   updated_ms : Int64
+  started_ms : Int64?
+  cgroup_observed : Bool
+  reclaim_started_ms : Int64?
   sealed_ms : Int64?
   reclaimed_ms : Int64?
   disk_bytes : Int64
@@ -128,6 +131,7 @@ pub(all) struct HubConfig {
   golden_worktree : String?
   default_lease_ms : Int64
   renew_interval_ms : Int64
+  startup_grace_ms : Int64
   salvage_ttl_ms : Int64
   candidate_orphan_grace_ms : Int64
   gc_prune_expire : String
@@ -151,6 +155,7 @@ pub fn HubConfig::default(
     golden_worktree: None,
     default_lease_ms: 600_000L, // 10 minutes (generous lease)
     renew_interval_ms: 60_000L, // 1 minute renewal
+    startup_grace_ms: 3_000L, // 3 second startup cgroup grace window (W7.3 / W5.2)
     salvage_ttl_ms: 259_200_000L, // 3 days
     candidate_orphan_grace_ms: 300_000L, // 5 minutes
     gc_prune_expire: "3.days.ago",
@@ -315,6 +320,7 @@ pub(all) enum CellError {
   ValidationSlotBusy(String)
   TreeMismatch(expected~ : String, actual~ : String)
   UnmanagedWorktreeProtected(path~ : String)
+  LiveCellsActive(String)
 }
 
 ///|

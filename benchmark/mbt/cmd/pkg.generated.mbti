@@ -1,0 +1,179 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_benchmark/cmd"
+
+import {
+  "hoskinson/agentic_benchmark/src",
+}
+
+// Values
+pub fn build_fact_store_and_measure_incremental(String, String, String, Array[(String, String)]) -> Result[(Double, Double, Int32, Int32, Int32, CtxFactsData), String]
+
+pub fn compute_repo_content_digest(String) -> String
+
+pub fn copy_tree_filtered(String, String, skip_dirs? : Array[String], skip_files? : Array[String]) -> Bool
+
+pub fn discover_moon_packages(String) -> Array[String]
+
+pub fn host_chmod_exec(String) -> Bool
+
+pub fn host_file_size(String) -> Int32
+
+pub fn host_getcwd() -> String
+
+pub fn host_getenv(String) -> String?
+
+pub fn host_is_dir(String) -> Bool
+
+pub fn host_is_file(String) -> Bool
+
+pub fn host_list_dir(String) -> Array[String]
+
+pub fn host_mkdir_p(String) -> Bool
+
+pub fn host_mkdtemp_in(String, String) -> String?
+
+pub fn host_read_bytes(String) -> Bytes
+
+pub fn host_read_text(String) -> String
+
+pub fn host_realpath(String) -> String
+
+pub fn host_rm_rf(String) -> Bool
+
+pub fn host_which(String, path_override? : String) -> String?
+
+pub fn host_write_bytes(String, Bytes) -> Bool
+
+pub fn host_write_text(String, String) -> Bool
+
+pub fn measure_baseline(String, String, String, String) -> Result[RepoTelemetryBaseline, String]
+
+pub fn monotonic_ns() -> Int64
+
+pub fn moon_env(extra? : Array[(String, String)]) -> Array[(String, String)]
+
+pub fn moon_path_str() -> String
+
+pub fn parse_package_into_rows(String, String) -> (Array[DefRow], Array[EdgeRow])
+
+pub fn path_join(String, String) -> String
+
+pub fn path_parent(String) -> String
+
+pub fn probe_neo4j_live(uri_override? : String?) -> (Bool, String, String, String?)
+
+pub fn process_cpu_ns() -> Int64
+
+pub fn query_sqlite_closure(@src.TaskQuery, String) -> (Array[(String, String, String, String)], Double, Double)
+
+pub fn retrieve_arm_a_blind(@src.TaskQuery, RepoTelemetryBaseline) -> @src.RetrievalResult
+
+pub fn retrieve_arm_b_blind(@src.TaskQuery, RepoTelemetryBaseline) -> @src.RetrievalResult
+
+pub fn retrieve_arm_c_blind(@src.TaskQuery, RepoTelemetryBaseline) -> @src.RetrievalResult
+
+pub fn retrieve_arm_d_blind(@src.TaskQuery, RepoTelemetryBaseline, include_knowledge? : Bool) -> @src.RetrievalResult
+
+pub fn run_benchmark_cli(String, String, String, String, String, Int32, Int32, Int32, Bool) -> Int32
+
+pub fn run_cmd(Array[String], String, extra_env? : Array[(String, String)], stdin_text? : String, timeout_ms? : Int64) -> CmdResult
+
+pub fn run_e2e_cli(String, String, String, String, Bool, String?) -> Int32
+
+pub fn run_self_test_cli() -> Int32
+
+pub fn run_single_observation(String, String, @src.BenchmarkTask, Int32, RepoTelemetryBaseline, ablation? : String?) -> @src.TaskObservation
+
+pub fn walk_rel_files(String, skip_dirs? : Array[String]) -> Array[String]
+
+// Errors
+
+// Types and methods
+pub struct CmdResult {
+  rc : Int32
+  timed_out : Bool
+  stdout : String
+  stderr : String
+  wall_ms : Double
+  cpu_ms : Double
+}
+
+pub struct CtxFactsData {
+  package_interfaces : Map[String, String]
+  defs : Array[@src.CtxDef]
+  edges : Array[@src.CtxEdge]
+  tests : Array[@src.CtxTest]
+}
+
+pub struct DefRow {
+  logical_id : String
+  pkg : String
+  file : String
+  symbol : String
+  kind : String
+  signature : String
+  interface_digest : String
+  body_digest : String
+  provenance : String
+  snippet : String
+  start_line : Int32
+  end_line : Int32
+}
+
+pub struct EdgeRow {
+  src : String
+  rel : String
+  dst : String
+  provenance : String
+}
+
+pub struct RepoTelemetryBaseline {
+  run_id : String
+  repo_digest : String
+  toolchain_digest : String
+  app_dir : String
+  workspace_dir : String
+  moon_bin : String
+  tool_versions : Array[(String, String)]
+  full_check_ms : Double
+  full_test_ms : Double
+  per_package_test_ms : Map[String, Double]
+  fact_db_path : String
+  fact_index_build_ms : Double
+  fact_incremental_update_ms : Double
+  fact_db_bytes : Int32
+  ogs_cypher_path : String
+  ogs_cypher_export_ms : Double
+  ogs_cypher_bytes : Int32
+  neo4j_bolt_available : Bool
+  neo4j_status : String
+  neo4j_reason : String
+  neo4j_uri : String?
+  knowledge_bundle_path : String
+  knowledge_build_ms : Double
+  knowledge_bytes : Int32
+  shared_prefix_bytes : Int32
+  shared_prefix_estimated_tokens : Int32
+  code_facts_count : Int32
+  compiler_edges_count : Int32
+  parser_edges_count : Int32
+  doc_nodes_count : Int32
+  graphify_describes_edges : Int32
+  ctx_facts : CtxFactsData
+  knowledge_entries : Array[@src.KnowledgeEntry]
+}
+pub fn RepoTelemetryBaseline::to_numbers(Self) -> @src.BaselineNumbers
+pub fn RepoTelemetryBaseline::to_report(Self) -> @src.BaselineTelemetryReport
+
+pub struct SqlDb {
+  handle : Int32
+}
+pub fn SqlDb::close(Self) -> Unit
+pub fn SqlDb::exec(Self, String) -> Bool
+pub fn SqlDb::exec_params(Self, String, Array[String]) -> Bool
+pub fn SqlDb::open(String) -> Self?
+pub fn SqlDb::query_rows(Self, String, Array[String]) -> Array[Array[String]]
+
+// Type aliases
+
+// Traits

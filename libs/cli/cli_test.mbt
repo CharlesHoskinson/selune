@@ -82,3 +82,19 @@ test "idempotent candidate and validation handle derivation + traceparent propag
   assert_true(env.contains("\"schema\":\"moonbit-agentic-cli/1\""))
   assert_true(env.contains("4bf92f3577b34da6a3ce929d0e0e4736"))
 }
+
+///|
+test "context build supports --budget alias and leading --repo flag" {
+  let inv = @agentic_cli.parse_args([
+    "--repo", "/tmp/monorepo", "context", "build", "--task", "test", "--budget", "4000",
+  ])
+  assert_eq(inv.repo, "/tmp/monorepo")
+  assert_eq(
+    inv.command,
+    @agentic_cli.AgenticCommand::ContextBuild(
+      task="test",
+      revision="HEAD",
+      token_budget=4000,
+    ),
+  )
+}

@@ -1,0 +1,19 @@
+pkgtype(kind: "executable")
+
+import {
+  "hoskinson/agentic_schemas",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/x/fs",
+}
+
+options(
+  "native-stub": [ "sqlite_stub.c" ],
+  "link": { "native": { "cc-link-flags": "-lsqlite3" } },
+  targets: {
+    "main.mbt": [ "native", "wasm", "js" ],
+    "host_native.mbt": [ "native" ],
+    "host_nonnative.mbt": [ "wasm", "js", "wasm-gc" ],
+  },
+)

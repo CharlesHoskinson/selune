@@ -1,5 +1,7 @@
 members = [
   ".",
   "../telemetry",
+  "../runtime",
+  "../queue",
   "../cli",
 ]

@@ -8,9 +8,13 @@ import {
 }
 
 // Values
-pub fn build_bwrap_argv(SandboxSpec, ValidationMethod, Array[String], etc_passwd_path? : String, etc_group_path? : String) -> Result[Array[String], SandboxPolicyError]
+pub fn build_bwrap_argv(SandboxSpec, ValidationMethod, Array[String], etc_passwd_path? : String, etc_group_path? : String, has_mooncakes? : Bool) -> Result[Array[String], SandboxPolicyError]
+
+pub fn build_bwrap_job_argv(SandboxSpec, Array[String], etc_passwd_path? : String, etc_group_path? : String, cwd? : String, has_mooncakes? : Bool) -> Result[Array[String], SandboxPolicyError]
 
 pub fn classify_execution(ValidationMethod, RawExecutionResult) -> (@agentic_evidence.EvidenceStatus, Array[String])
+
+pub fn classify_execution_with_policy(ValidationMethod, RawExecutionResult, oom_killed? : Bool, required_proved_packages? : Array[String]) -> (@agentic_evidence.EvidenceStatus, Array[String])
 
 pub fn compute_receipt_digest(ValidationMethod, Array[String], RawExecutionResult) -> String
 

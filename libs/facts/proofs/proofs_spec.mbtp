@@ -1,0 +1,43 @@
+///|
+/// Formally verified predicates for fact-store shard-key determinism,
+/// canonical manifest order-invariance, single-revision edge isolation,
+/// overlay TTL expiry, and topological-rank DAG acyclicity.
+
+///|
+predicate same_shard_key_inputs(
+  pkg1 : Int64,
+  dep1 : Int64,
+  tc1 : Int64,
+  ver1 : Int64,
+  pkg2 : Int64,
+  dep2 : Int64,
+  tc2 : Int64,
+  ver2 : Int64,
+) {
+  pkg1 == pkg2 && dep1 == dep2 && tc1 == tc2 && ver1 == ver2
+}
+
+///|
+predicate bounded_digest_part(x : Int64) {
+  x >= 0L && x <= 1000000000L
+}
+
+///|
+predicate valid_topo_edge(from_rank : Int64, to_rank : Int64) {
+  from_rank < to_rank
+}
+
+///|
+predicate same_revision_edge(
+  shard_rev : Int64,
+  edge_rev : Int64,
+  from_rev : Int64,
+  to_rev : Int64,
+) {
+  edge_rev == shard_rev && from_rev == shard_rev && to_rev == shard_rev
+}
+
+///|
+predicate ttl_in_range(created_s : Int64, ttl_s : Int64) {
+  created_s >= 0L && ttl_s >= 0L && created_s <= 9223372036854775807L - ttl_s
+}

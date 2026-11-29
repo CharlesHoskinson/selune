@@ -200,7 +200,43 @@ pub fn export_scip_index(
       _ => ()
     }
   }
-  defver_list.sort_by(fn(a, b) { a.entity_id.compare(b.entity_id) })
+  defver_list.sort_by(fn(a, b) { @facts.lex_compare(a.entity_id, b.entity_id) })
+
+  // Map Document -> LogicalDefinition descriptions (DESCRIBES edges)
+  let doc_path_by_id : Map[String, String] = Map([])
+  for e in entities {
+    match e.entity_type {
+      Document => {
+        let mut dp = ""
+        for kv in e.extra_props {
+          if kv.0 == "path" {
+            dp = kv.1
+          }
+        }
+        if dp.length() > 0 {
+          doc_path_by_id.set(e.entity_id, dp)
+        }
+      }
+      _ => ()
+    }
+  }
+  let docs_by_logical : Map[String, Array[String]] = Map([])
+  for ed in edges {
+    match ed.rel_type {
+      DESCRIBES =>
+        match doc_path_by_id.get(ed.from_id) {
+          Some(dp) => {
+            let line = "See `\{dp}` (\{ed.provenance.to_wire()})"
+            match docs_by_logical.get(ed.to_id) {
+              Some(arr) => arr.push(line)
+              None => docs_by_logical.set(ed.to_id, [line])
+            }
+          }
+          None => ()
+        }
+      _ => ()
+    }
+  }
 
   let doc_map : Map[String, ScipDocument] = Map([])
   let ver_to_sym : Map[String, String] = Map([])
@@ -268,6 +304,16 @@ pub fn export_scip_index(
       Some(dc) => docs_arr.push(dc)
       None => ()
     }
+    match docs_by_logical.get(lid) {
+      Some(linked) => {
+        let sorted_linked = linked.copy()
+        sorted_linked.sort_by(@facts.lex_compare)
+        for dl in sorted_linked {
+          docs_arr.push(dl)
+        }
+      }
+      None => ()
+    }
     let sig_doc : ScipSignature? = match ver.signature {
       Some(s) => Some({ language: "moonbit", text: s, })
       None => None
@@ -293,7 +339,7 @@ pub fn export_scip_index(
   }
 
   let sorted_edges = edges.copy()
-  sorted_edges.sort_by(fn(a, b) { a.edge_id.compare(b.edge_id) })
+  sorted_edges.sort_by(fn(a, b) { @facts.lex_compare(a.edge_id, b.edge_id) })
   for ed in sorted_edges {
     let is_ref_edge = match ed.rel_type {
       CALLS | DEPENDS_ON => true
@@ -356,13 +402,13 @@ pub fn export_scip_index(
   for k, _ in doc_map {
     doc_keys.push(k)
   }
-  doc_keys.sort_by(fn(a, b) { a.compare(b) })
+  doc_keys.sort_by(@facts.lex_compare)
 
   let documents : Array[ScipDocument] = []
   for k in doc_keys {
     match doc_map.get(k) {
       Some(d) => {
-        d.symbols.sort_by(fn(a, b) { a.symbol.compare(b.symbol) })
+        d.symbols.sort_by(fn(a, b) { @facts.lex_compare(a.symbol, b.symbol) })
         d.occurrences.sort_by(fn(a, b) {
           let lcmp = a.range[0].compare(b.range[0])
           if lcmp != 0 {
@@ -372,7 +418,7 @@ pub fn export_scip_index(
             if ccmp != 0 {
               ccmp
             } else {
-              a.symbol.compare(b.symbol)
+              @facts.lex_compare(a.symbol, b.symbol)
             }
           }
         })
@@ -574,6 +620,20 @@ pub fn encode_scip_protobuf(index : ScipIndex) -> Bytes {
       pb_push_bytes(occ_buf, 1, range_buf)
       pb_push_str(occ_buf, 2, occ.symbol)
       pb_push_int(occ_buf, 3, occ.symbol_roles)
+      if occ.range.length() == 3 {
+        let slr_buf : Array[Byte] = []
+        pb_push_int(slr_buf, 1, occ.range[0])
+        pb_push_int(slr_buf, 2, occ.range[1])
+        pb_push_int(slr_buf, 3, occ.range[2])
+        pb_push_bytes(occ_buf, 8, slr_buf)
+      } else if occ.range.length() == 4 {
+        let mlr_buf : Array[Byte] = []
+        pb_push_int(mlr_buf, 1, occ.range[0])
+        pb_push_int(mlr_buf, 2, occ.range[1])
+        pb_push_int(mlr_buf, 3, occ.range[2])
+        pb_push_int(mlr_buf, 4, occ.range[3])
+        pb_push_bytes(occ_buf, 9, mlr_buf)
+      }
       pb_push_bytes(doc_buf, 2, occ_buf)
     }
     for sym in doc.symbols {
@@ -601,4 +661,107 @@ pub fn encode_scip_protobuf(index : ScipIndex) -> Bytes {
   }
 
   Bytes::from_array(out[:])
+}
+
+///|
+/// Decoded Proto3 wire-format field for independent `.scip` binary verification.
+#derive(Debug, Eq)
+pub(all) enum PbFieldValue {
+  Varint(Int64)
+  LengthDelimited(Bytes)
+}
+
+///|
+#derive(Debug, Eq)
+pub(all) struct PbField {
+  field_num : Int
+  wire_type : Int
+  value : PbFieldValue
+}
+
+///|
+/// Independent minimal Proto3 wire-format decoder for verifying emitted `.scip` framing.
+pub fn decode_scip_protobuf_fields(
+  buf : Bytes,
+) -> Array[PbField] raise @facts.FactError {
+  let fields : Array[PbField] = []
+  let n = buf.length()
+  let mut i = 0
+  let read_varint = fn() -> Int64 raise @facts.FactError {
+    let mut shift = 0
+    let mut val = 0L
+    while true {
+      if i >= n {
+        raise @facts.FactError::ParseError("Truncated varint in protobuf stream")
+      }
+      let b = buf[i].to_int()
+      i = i + 1
+      val = val | ((b & 0x7F).to_int64() << shift)
+      if (b & 0x80) == 0 {
+        return val
+      }
+      shift = shift + 7
+      if shift >= 64 {
+        raise @facts.FactError::ParseError("Varint overflow in protobuf stream")
+      }
+    }
+    val
+  }
+  while i < n {
+    let tag = read_varint()
+    let fnum = (tag >> 3).to_int()
+    let wtype = (tag & 7L).to_int()
+    if wtype == 0 {
+      let v = read_varint()
+      fields.push({ field_num: fnum, wire_type: wtype, value: Varint(v) })
+    } else if wtype == 2 {
+      let len = read_varint().to_int()
+      if len < 0 || i + len > n {
+        raise @facts.FactError::ParseError("Truncated length-delimited field in protobuf stream")
+      }
+      let start = i
+      let payload = Bytes::makei(len, fn(k) { buf[start + k] })
+      i = i + len
+      fields.push({ field_num: fnum, wire_type: wtype, value: LengthDelimited(payload) })
+    } else {
+      raise @facts.FactError::ParseError("Unexpected protobuf wire type \{wtype} at offset \{i}")
+    }
+  }
+  fields
+}
+
+///|
+/// Export a SCIP index directly from a revision snapshot JSON (`{revision, entities, edges}`).
+pub fn export_scip_index_from_snapshot(
+  snapshot : Json,
+  project_root~ : String = "file:///workspace",
+  module_name~ : String = "ledgerflow",
+  version~ : String = "0.1.0",
+) -> ScipIndex raise @facts.FactError {
+  match snapshot {
+    Object(m) => {
+      let rev = match m.get("revision") {
+        Some(String(r)) => r
+        _ => raise @facts.FactError::ParseError("Snapshot missing string 'revision'")
+      }
+      let ents : Array[@facts.EntityRecord] = []
+      match m.get("entities") {
+        Some(Array(arr)) =>
+          for item in arr {
+            ents.push(@facts.entity_from_json(item, "*"))
+          }
+        _ => ()
+      }
+      let edges : Array[@facts.EdgeRecord] = []
+      match m.get("edges") {
+        Some(Array(arr)) =>
+          for item in arr {
+            edges.push(@facts.edge_from_json(item))
+          }
+        _ => ()
+      }
+      export_scip_index(rev, ents, edges, project_root~, module_name~, version~)
+    }
+    _ => raise @facts.FactError::ParseError("Snapshot must be a JSON object")
+  }
 }

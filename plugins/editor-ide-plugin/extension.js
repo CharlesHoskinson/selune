@@ -7,6 +7,8 @@
  */
 
 const { execFile } = require("child_process");
+const fs = require("fs");
+const os = require("os");
 const path = require("path");
 
 const COMMAND_SPECS = [
@@ -18,9 +20,48 @@ const COMMAND_SPECS = [
   { id: "agentic.exportSarif", sarifBridge: true, configKey: "sarifOutputPath", defaultVal: ".agentic/diagnostics.sarif.json" },
 ];
 
+function buildToolEnv() {
+  const env = { ...process.env };
+  const moonBin = path.join(os.homedir(), ".moon", "bin");
+  const curPath = env.PATH || "";
+  if (fs.existsSync(moonBin) && !curPath.split(path.delimiter).includes(moonBin)) {
+    env.PATH = curPath ? `${moonBin}${path.delimiter}${curPath}` : moonBin;
+  }
+  return env;
+}
+
+function resolveSarifBridge(sarifArgs, defaultCwd) {
+  const modDir = path.join(__dirname, "sarif_mbt");
+  const nativeCandidates = [
+    path.join(modDir, "_build", "native", "release", "build", "cmd", "cmd.exe"),
+    path.join(modDir, "_build", "native", "debug", "build", "cmd", "cmd.exe"),
+  ];
+  for (const bin of nativeCandidates) {
+    if (fs.existsSync(bin)) {
+      return { cmd: bin, args: sarifArgs, cwd: defaultCwd };
+    }
+  }
+  const jsCandidates = [
+    path.join(modDir, "_build", "js", "release", "build", "cmd", "cmd.js"),
+    path.join(modDir, "_build", "js", "debug", "build", "cmd", "cmd.js"),
+  ];
+  for (const jsFile of jsCandidates) {
+    if (fs.existsSync(jsFile)) {
+      return { cmd: process.execPath, args: [jsFile, ...sarifArgs], cwd: defaultCwd };
+    }
+  }
+  const moonHomeBin = path.join(os.homedir(), ".moon", "bin", "moon");
+  const moonCmd = fs.existsSync(moonHomeBin) ? moonHomeBin : "moon";
+  return {
+    cmd: moonCmd,
+    args: ["run", "--target", "native", "cmd", "--", ...sarifArgs],
+    cwd: modDir,
+  };
+}
+
 function runProcess(cmd, args, cwd) {
   return new Promise((resolve, reject) => {
-    execFile(cmd, args, { cwd, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
+    execFile(cmd, args, { cwd, env: buildToolEnv(), maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
       if (err) {
         reject(new Error((stderr || stdout || err.message).trim()));
       } else {
@@ -53,8 +94,8 @@ function activate(context, vscodeOverride) {
       if (spec.sarifBridge) {
         const outRel = argValue || cfg.get(spec.configKey, spec.defaultVal);
         const outAbs = path.isAbsolute(outRel) ? outRel : path.join(root, outRel);
-        const bridge = path.join(__dirname, "sarif-bridge.py");
-        const out = await runProcess("python3", [bridge, "--repo", root, "--out", outAbs], root);
+        const inv = resolveSarifBridge(["--repo", root, "--out", outAbs], root);
+        const out = await runProcess(inv.cmd, inv.args, inv.cwd);
         output.appendLine(`[${spec.id}] wrote SARIF 2.1.0 to ${outAbs}`);
         return { command: spec.id, outputPath: outAbs, raw: out };
       }

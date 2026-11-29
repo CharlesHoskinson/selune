@@ -1082,10 +1082,100 @@ pub fn generate_scoped_mutants(
               None => ()
             }
           }
+          // Constant perturbation on standalone integer literals
+          let lchars = line.to_array()
+          let mut npos = 0
+          let mut in_quote = false
+          while npos < lchars.length() {
+            if lchars[npos] == '"' {
+              in_quote = !in_quote
+              npos = npos + 1
+              continue
+            }
+            if !in_quote && lchars[npos] >= '0' && lchars[npos] <= '9' {
+              let left_ok = npos == 0 ||
+                !(
+                  (lchars[npos - 1] >= 'a' && lchars[npos - 1] <= 'z') ||
+                  (lchars[npos - 1] >= 'A' && lchars[npos - 1] <= 'Z') ||
+                  (lchars[npos - 1] >= '0' && lchars[npos - 1] <= '9') ||
+                  lchars[npos - 1] == '_'
+                )
+              let mut nend = npos
+              while nend < lchars.length() &&
+                lchars[nend] >= '0' &&
+                lchars[nend] <= '9' {
+                nend = nend + 1
+              }
+              let has_l = nend < lchars.length() && lchars[nend] == 'L'
+              let after_end = if has_l { nend + 1 } else { nend }
+              let right_ok = after_end >= lchars.length() ||
+                !(
+                  (lchars[after_end] >= 'a' && lchars[after_end] <= 'z') ||
+                  (lchars[after_end] >= 'A' && lchars[after_end] <= 'Z') ||
+                  (lchars[after_end] >= '0' && lchars[after_end] <= '9') ||
+                  lchars[after_end] == '_'
+                )
+              if left_ok && right_ok {
+                let mut val = 0
+                for d = npos; d < nend; d = d + 1 {
+                  val = val * 10 + (lchars[d].to_int() - 48)
+                }
+                let new_val = if val == 0 {
+                  1
+                } else if val == 1 {
+                  0
+                } else {
+                  val + 1
+                }
+                let suf = if has_l { "L" } else { "" }
+                let mut_line = line.unsafe_substring(start=0, end=npos) +
+                  new_val.to_string() +
+                  suf +
+                  line.unsafe_substring(start=after_end, end=line.length())
+                let id = "mut_" +
+                  (mutants.length() + 1).to_string() +
+                  "_" +
+                  fname +
+                  "_L" +
+                  (i + 1).to_string() +
+                  "_const_perturb"
+                mutants.push({
+                  id,
+                  function_name: fname,
+                  line: i + 1,
+                  kind: "constant_perturbation",
+                  before_line: trimmed,
+                  after_line: mut_line.trim().to_owned(),
+                  mutated_source: rebuild_with_line(lines, i, mut_line),
+                })
+                break
+              }
+              npos = after_end
+              continue
+            }
+            npos = npos + 1
+          }
           if trimmed.has_prefix("return ") &&
             trimmed != "return 0" &&
+            trimmed != "return 0L" &&
             trimmed != "return false" {
-            let mut_line = "  return 0"
+            let val_expr = trimmed
+              .unsafe_substring(start=7, end=trimmed.length())
+              .trim()
+              .to_owned()
+            let repl = if val_expr == "true" ||
+              val_expr.contains("==") ||
+              val_expr.contains("<") ||
+              val_expr.contains(">") {
+              "false"
+            } else if val_expr.has_suffix("L") {
+              "0L"
+            } else {
+              "0"
+            }
+            let indent_len = line.length() - line.trim_start().length()
+            let indent = line.unsafe_substring(start=0, end=indent_len)
+            let mut_line = indent + "return " + repl
             let id = "mut_" +
               (mutants.length() + 1).to_string() +
               "_" +
@@ -1099,7 +1189,7 @@ pub fn generate_scoped_mutants(
               line: i + 1,
               kind: "early_return",
               before_line: trimmed,
-              after_line: "return 0",
+              after_line: "return " + repl,
               mutated_source: rebuild_with_line(lines, i, mut_line),
             })
           }
