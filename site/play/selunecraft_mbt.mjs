@@ -48,6 +48,15 @@ function _M0TP49hoskinson11selunecraft3src7physics6RayHit(param0, param1, param2
 function _M0TPC13ref3RefGORP49hoskinson11selunecraft3src3web11EngineStateE(param0) {
   this.val = param0;
 }
+function _M0DTP49hoskinson11selunecraft3src8survival4Slot5Empty() {}
+_M0DTP49hoskinson11selunecraft3src8survival4Slot5Empty.prototype.$tag = 0;
+var _M0DTP49hoskinson11selunecraft3src8survival4Slot5Empty__ = new _M0DTP49hoskinson11selunecraft3src8survival4Slot5Empty();
+function _M0DTP49hoskinson11selunecraft3src8survival4Slot5Stack(param0, param1, param2) {
+  this._0 = param0;
+  this._1 = param1;
+  this._2 = param2;
+}
+_M0DTP49hoskinson11selunecraft3src8survival4Slot5Stack.prototype.$tag = 1;
 var _M0FPB22uint64__to__string__js = (num, radix) => num.toString(radix);
 function _M0TPC16string10StringView(param0, param1, param2) {
   this.str = param0;
@@ -481,15 +490,6 @@ function _M0TPB5ArrayGRP49hoskinson11selunecraft3src8survival8ItemDropE(param0, 
   this.buf = param0;
   this.len = param1;
 }
-function _M0DTP49hoskinson11selunecraft3src8survival4Slot5Empty() {}
-_M0DTP49hoskinson11selunecraft3src8survival4Slot5Empty.prototype.$tag = 0;
-var _M0DTP49hoskinson11selunecraft3src8survival4Slot5Empty__ = new _M0DTP49hoskinson11selunecraft3src8survival4Slot5Empty();
-function _M0DTP49hoskinson11selunecraft3src8survival4Slot5Stack(param0, param1, param2) {
-  this._0 = param0;
-  this._1 = param1;
-  this._2 = param2;
-}
-_M0DTP49hoskinson11selunecraft3src8survival4Slot5Stack.prototype.$tag = 1;
 function _M0TP49hoskinson11selunecraft3src8survival8ItemDrop(param0, param1, param2, param3, param4, param5) {
   this.item = param0;
   this.count = param1;
@@ -662,7 +662,7 @@ function _M0TPB5ArrayGdE(param0, param1) {
   this.len = param1;
 }
 var _M0FP49hoskinson11selunecraft3src3web14js__f32__empty = () => new Float32Array(0);
-function _M0TP49hoskinson11selunecraft3src3web11EngineState(param0, param1, param2, param3, param4, param5, param6, param7, param8, param9, param10, param11, param12, param13, param14, param15, param16, param17, param18, param19, param20) {
+function _M0TP49hoskinson11selunecraft3src3web11EngineState(param0, param1, param2, param3, param4, param5, param6, param7, param8, param9, param10, param11, param12, param13, param14, param15, param16, param17, param18, param19, param20, param21, param22) {
   this.world = param0;
   this.player = param1;
   this.mode = param2;
@@ -679,11 +679,13 @@ function _M0TP49hoskinson11selunecraft3src3web11EngineState(param0, param1, para
   this.open_screen = param13;
   this.open_pos = param14;
   this.tick_acc_ms = param15;
-  this.audio_queue = param16;
-  this.last_bin_solid = param17;
-  this.last_bin_water = param18;
-  this.last_bin_glass = param19;
-  this.last_bin_cutout = param20;
+  this.spawn_grace_ms = param16;
+  this.has_seen_night = param17;
+  this.audio_queue = param18;
+  this.last_bin_solid = param19;
+  this.last_bin_water = param20;
+  this.last_bin_glass = param21;
+  this.last_bin_cutout = param22;
 }
 function _M0TPB5ArrayGRP49hoskinson11selunecraft3src3web10AudioEventE(param0, param1) {
   this.buf = param0;
@@ -795,126 +797,126 @@ var _M0FPC14json4null = _M0DTPC14json4Json4Null__;
 var _M0FPC14json17int__pow10__table = [1n, 10n, 100n, 1000n, 10000n, 100000n, 1000000n, 10000000n, 100000000n, 1000000000n, 10000000000n, 100000000000n, 1000000000000n, 10000000000000n, 100000000000000n, 1000000000000000n];
 var _M0FPC14json12pow10__table = [1, 10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000, 1000000000, 10000000000, 100000000000, 1e+12, 1e+13, 1e+14, 1e+15, 1e+16, 1e+17, 1e+18, 1e+19, 1e+20, 1e+21, 1e+22, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 var _M0FPC14json12checked__mulN6constrS1752 = 0n;
-var _M0FP49hoskinson11selunecraft3src7physics9ray__missN6recordS3282 = new _M0TP49hoskinson11selunecraft3src7physics6RayHit(false, 0, 0, 0, 0, 0, 0, 0, 0);
-var _M0FP49hoskinson11selunecraft3src8survival15pickaxe__recipeN6constrS3633 = 29;
-var _M0FP49hoskinson11selunecraft3src8survival15pickaxe__recipeN6constrS3634 = 29;
-var _M0FP49hoskinson11selunecraft3src8survival11axe__recipeN6constrS3638 = 29;
-var _M0FP49hoskinson11selunecraft3src8survival11axe__recipeN6constrS3639 = 29;
-var _M0FP49hoskinson11selunecraft3src8survival14shovel__recipeN6constrS3643 = 29;
-var _M0FP49hoskinson11selunecraft3src8survival14shovel__recipeN6constrS3644 = 29;
-var _M0FP49hoskinson11selunecraft3src8survival13sword__recipeN6constrS3648 = 29;
-var _M0MP49hoskinson11selunecraft3src8survival8GameMode10from__nameN6constrS3699 = 0;
-var _M0MP49hoskinson11selunecraft3src8survival8GameMode10from__nameN6constrS3700 = 1;
-var _M0MP49hoskinson11selunecraft3src8survival10Difficulty10from__nameN6constrS3704 = 0;
-var _M0MP49hoskinson11selunecraft3src8survival10Difficulty10from__nameN6constrS3705 = 1;
-var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3746 = 0;
-var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3747 = 1;
-var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3748 = 2;
-var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3749 = 3;
-var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3750 = 4;
-var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3751 = 5;
-var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3752 = 6;
-var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3753 = 7;
-var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3754 = 8;
-var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3755 = 9;
-var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3756 = 10;
-var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3757 = 11;
-var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3758 = 12;
-var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3759 = 13;
-var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3760 = 14;
-var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3761 = 15;
-var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3762 = 16;
-var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3763 = 17;
-var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3764 = 18;
-var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3765 = 19;
-var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3766 = 20;
-var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3767 = 21;
-var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3768 = 22;
-var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3769 = 23;
-var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3770 = 24;
-var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3771 = 25;
-var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3772 = 26;
-var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3773 = 43;
-var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3774 = 28;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3811 = 4;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3812 = 0;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3813 = 1;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3814 = 2;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3815 = 3;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3816 = 5;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3817 = 6;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3818 = 7;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3819 = 8;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3820 = 9;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3821 = 10;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3822 = 11;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3823 = 12;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3824 = 13;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3825 = 14;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3826 = 15;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3827 = 16;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3828 = 17;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3829 = 18;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3830 = 19;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3831 = 20;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3832 = 21;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3833 = 22;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3834 = 23;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3835 = 24;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3836 = 25;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3837 = 26;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3838 = 27;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3839 = 28;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3840 = 29;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3841 = 30;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3842 = 31;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3843 = 32;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3844 = 33;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3845 = 34;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3846 = 35;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3847 = 36;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3848 = 37;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3849 = 38;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3850 = 39;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3851 = 40;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3852 = 41;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3853 = 42;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3854 = 43;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3855 = 44;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3856 = 45;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3857 = 46;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3858 = 47;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3859 = 48;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3860 = 49;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3861 = 50;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3862 = 51;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3863 = 52;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3864 = 53;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3865 = 54;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3866 = 55;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3867 = 56;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3868 = 57;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3869 = 58;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3870 = 59;
-var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3871 = 60;
-var _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN6constrS4029 = 7;
-var _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN5tupleS4030 = { _0: _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN6constrS4029, _1: false };
-var _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN6constrS4031 = 32;
-var _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN5tupleS4032 = { _0: _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN6constrS4031, _1: false };
-var _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN6constrS4033 = 34;
-var _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN5tupleS4034 = { _0: _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN6constrS4033, _1: false };
-var _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN6constrS4035 = 2;
+var _M0FP49hoskinson11selunecraft3src7physics9ray__missN6recordS3283 = new _M0TP49hoskinson11selunecraft3src7physics6RayHit(false, 0, 0, 0, 0, 0, 0, 0, 0);
+var _M0FP49hoskinson11selunecraft3src8survival15pickaxe__recipeN6constrS3636 = 29;
+var _M0FP49hoskinson11selunecraft3src8survival15pickaxe__recipeN6constrS3637 = 29;
+var _M0FP49hoskinson11selunecraft3src8survival11axe__recipeN6constrS3641 = 29;
+var _M0FP49hoskinson11selunecraft3src8survival11axe__recipeN6constrS3642 = 29;
+var _M0FP49hoskinson11selunecraft3src8survival14shovel__recipeN6constrS3646 = 29;
+var _M0FP49hoskinson11selunecraft3src8survival14shovel__recipeN6constrS3647 = 29;
+var _M0FP49hoskinson11selunecraft3src8survival13sword__recipeN6constrS3651 = 29;
+var _M0MP49hoskinson11selunecraft3src8survival8GameMode10from__nameN6constrS3702 = 0;
+var _M0MP49hoskinson11selunecraft3src8survival8GameMode10from__nameN6constrS3703 = 1;
+var _M0MP49hoskinson11selunecraft3src8survival10Difficulty10from__nameN6constrS3707 = 0;
+var _M0MP49hoskinson11selunecraft3src8survival10Difficulty10from__nameN6constrS3708 = 1;
+var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3749 = 0;
+var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3750 = 1;
+var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3751 = 2;
+var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3752 = 3;
+var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3753 = 4;
+var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3754 = 5;
+var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3755 = 6;
+var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3756 = 7;
+var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3757 = 8;
+var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3758 = 9;
+var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3759 = 10;
+var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3760 = 11;
+var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3761 = 12;
+var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3762 = 13;
+var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3763 = 14;
+var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3764 = 15;
+var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3765 = 16;
+var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3766 = 17;
+var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3767 = 18;
+var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3768 = 19;
+var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3769 = 20;
+var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3770 = 21;
+var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3771 = 22;
+var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3772 = 23;
+var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3773 = 24;
+var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3774 = 25;
+var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3775 = 26;
+var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3776 = 43;
+var _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3777 = 28;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3814 = 4;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3815 = 0;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3816 = 1;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3817 = 2;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3818 = 3;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3819 = 5;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3820 = 6;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3821 = 7;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3822 = 8;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3823 = 9;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3824 = 10;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3825 = 11;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3826 = 12;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3827 = 13;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3828 = 14;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3829 = 15;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3830 = 16;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3831 = 17;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3832 = 18;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3833 = 19;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3834 = 20;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3835 = 21;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3836 = 22;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3837 = 23;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3838 = 24;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3839 = 25;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3840 = 26;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3841 = 27;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3842 = 28;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3843 = 29;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3844 = 30;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3845 = 31;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3846 = 32;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3847 = 33;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3848 = 34;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3849 = 35;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3850 = 36;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3851 = 37;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3852 = 38;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3853 = 39;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3854 = 40;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3855 = 41;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3856 = 42;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3857 = 43;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3858 = 44;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3859 = 45;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3860 = 46;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3861 = 47;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3862 = 48;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3863 = 49;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3864 = 50;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3865 = 51;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3866 = 52;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3867 = 53;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3868 = 54;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3869 = 55;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3870 = 56;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3871 = 57;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3872 = 58;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3873 = 59;
+var _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3874 = 60;
+var _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN6constrS4035 = 7;
 var _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN5tupleS4036 = { _0: _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN6constrS4035, _1: false };
-var _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN6constrS4037 = 41;
+var _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN6constrS4037 = 32;
 var _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN5tupleS4038 = { _0: _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN6constrS4037, _1: false };
-var _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN6constrS4039 = 44;
+var _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN6constrS4039 = 34;
 var _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN5tupleS4040 = { _0: _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN6constrS4039, _1: false };
-var _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN6constrS4041 = 36;
+var _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN6constrS4041 = 2;
 var _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN5tupleS4042 = { _0: _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN6constrS4041, _1: false };
-var _M0MP49hoskinson11selunecraft3src8entities7MobKind9from__keyN6constrS4435 = 0;
-var _M0MP49hoskinson11selunecraft3src8entities7MobKind9from__keyN6constrS4436 = 1;
-var _M0MP49hoskinson11selunecraft3src8entities7MobKind9from__keyN6constrS4437 = 2;
-var _M0MP49hoskinson11selunecraft3src8entities7MobKind9from__keyN6constrS4438 = 3;
+var _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN6constrS4043 = 41;
+var _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN5tupleS4044 = { _0: _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN6constrS4043, _1: false };
+var _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN6constrS4045 = 44;
+var _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN5tupleS4046 = { _0: _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN6constrS4045, _1: false };
+var _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN6constrS4047 = 36;
+var _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN5tupleS4048 = { _0: _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN6constrS4047, _1: false };
+var _M0MP49hoskinson11selunecraft3src8entities7MobKind9from__keyN6constrS4441 = 0;
+var _M0MP49hoskinson11selunecraft3src8entities7MobKind9from__keyN6constrS4442 = 1;
+var _M0MP49hoskinson11selunecraft3src8entities7MobKind9from__keyN6constrS4443 = 2;
+var _M0MP49hoskinson11selunecraft3src8entities7MobKind9from__keyN6constrS4444 = 3;
 var _M0FP49hoskinson11selunecraft3src3web13engine__state = new _M0TPC13ref3RefGORP49hoskinson11selunecraft3src3web11EngineStateE(undefined);
 var _M0FPB4seed = _M0FPB12random__seed();
 var _M0MP49hoskinson11selunecraft3src5world5World24build__moonstone__shrineN5tupleS2253 = { _0: -3, _1: -3 };
@@ -925,14 +927,16 @@ var _M0FP49hoskinson11selunecraft3src5world13climate__axisN5tupleS2335 = { _0: 0
 var _M0FP49hoskinson11selunecraft3src5world13climate__axisN5tupleS2336 = { _0: -0.5, _1: 0.8660254 };
 var _M0FP49hoskinson11selunecraft3src5world13climate__axisN5tupleS2337 = { _0: -0.8660254, _1: -0.5 };
 var _M0FP49hoskinson11selunecraft3src5world13climate__axisN5tupleS2338 = { _0: 0.5, _1: -0.8660254 };
+var _M0MP49hoskinson11selunecraft3src8survival9Inventory22new__survival__starterN6constrS3885 = new _M0DTP49hoskinson11selunecraft3src8survival4Slot5Stack(18, 8, 0);
+var _M0MP49hoskinson11selunecraft3src8survival9Inventory22new__survival__starterN6constrS3886 = new _M0DTP49hoskinson11selunecraft3src8survival4Slot5Stack(42, 6, 0);
 var _M0MP49hoskinson11selunecraft3src5world5World11world__hashN5primeS3187 = 1099511628211n;
 var _M0FPC28internal7strconv17parse__scientificN8exp__numS1345 = 0n;
-var _M0FP49hoskinson11selunecraft3src3web20selected__slot__infoN5tupleS5368 = { _0: 0, _1: "Hand", _2: "", _3: 0, _4: 0, _5: 0 };
-var _M0FP49hoskinson11selunecraft3src8survival17calc__break__timeN5tupleS3715 = { _0: 0, _1: false };
-var _M0FP49hoskinson11selunecraft3src8entities16find__next__stepN5tupleS4584 = { _0: 1, _1: 0 };
-var _M0FP49hoskinson11selunecraft3src8entities16find__next__stepN5tupleS4585 = { _0: -1, _1: 0 };
-var _M0FP49hoskinson11selunecraft3src8entities16find__next__stepN5tupleS4586 = { _0: 0, _1: 1 };
-var _M0FP49hoskinson11selunecraft3src8entities16find__next__stepN5tupleS4587 = { _0: 0, _1: -1 };
+var _M0FP49hoskinson11selunecraft3src3web20selected__slot__infoN5tupleS5403 = { _0: 0, _1: "Hand", _2: "", _3: 0, _4: 0, _5: 0 };
+var _M0FP49hoskinson11selunecraft3src8survival17calc__break__timeN5tupleS3718 = { _0: 0, _1: false };
+var _M0FP49hoskinson11selunecraft3src8entities16find__next__stepN5tupleS4619 = { _0: 1, _1: 0 };
+var _M0FP49hoskinson11selunecraft3src8entities16find__next__stepN5tupleS4620 = { _0: -1, _1: 0 };
+var _M0FP49hoskinson11selunecraft3src8entities16find__next__stepN5tupleS4621 = { _0: 0, _1: 1 };
+var _M0FP49hoskinson11selunecraft3src8entities16find__next__stepN5tupleS4622 = { _0: 0, _1: -1 };
 var _M0MP49hoskinson11selunecraft3src5world5World18water__has__feederN5tupleS3208 = { _0: 1, _1: 0 };
 var _M0MP49hoskinson11selunecraft3src5world5World18water__has__feederN5tupleS3209 = { _0: -1, _1: 0 };
 var _M0MP49hoskinson11selunecraft3src5world5World18water__has__feederN5tupleS3210 = { _0: 0, _1: 1 };
@@ -941,25 +945,22 @@ var _M0MP49hoskinson11selunecraft3src5world5World20step__block__updatesN5tupleS3
 var _M0MP49hoskinson11selunecraft3src5world5World20step__block__updatesN5tupleS3228 = { _0: -1, _1: 0 };
 var _M0MP49hoskinson11selunecraft3src5world5World20step__block__updatesN5tupleS3229 = { _0: 0, _1: 1 };
 var _M0MP49hoskinson11selunecraft3src5world5World20step__block__updatesN5tupleS3230 = { _0: 0, _1: -1 };
-var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3652 = 11;
-var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3653 = 11;
-var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3654 = 11;
 var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3655 = 11;
 var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3656 = 11;
 var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3657 = 11;
-var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3658 = 30;
-var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3659 = 29;
-var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3660 = 10;
-var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3661 = 10;
-var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3662 = 10;
+var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3658 = 11;
+var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3659 = 11;
+var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3660 = 11;
+var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3661 = 30;
+var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3662 = 29;
 var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3663 = 10;
 var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3664 = 10;
 var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3665 = 10;
 var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3666 = 10;
 var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3667 = 10;
-var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3668 = 11;
-var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3669 = 11;
-var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3670 = 11;
+var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3668 = 10;
+var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3669 = 10;
+var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3670 = 10;
 var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3671 = 11;
 var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3672 = 11;
 var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3673 = 11;
@@ -971,21 +972,24 @@ var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3678 = 11;
 var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3679 = 11;
 var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3680 = 11;
 var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3681 = 11;
-var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3682 = 32;
-var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3683 = 7;
-var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3684 = 18;
-var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3685 = 7;
-var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3686 = 32;
-var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3687 = 2;
-var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3688 = 2;
-var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3689 = 2;
+var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3682 = 11;
+var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3683 = 11;
+var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3684 = 11;
+var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3685 = 32;
+var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3686 = 7;
+var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3687 = 18;
+var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3688 = 7;
+var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3689 = 32;
 var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3690 = 2;
-var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3691 = 35;
-var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3692 = 35;
-var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3693 = 35;
+var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3691 = 2;
+var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3692 = 2;
+var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3693 = 2;
 var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3694 = 35;
-var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3695 = 37;
-var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3696 = 29;
+var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3695 = 35;
+var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3696 = 35;
+var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3697 = 35;
+var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3698 = 37;
+var _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3699 = 29;
 function _M0MPC16uint646UInt6418to__string_2einner(self, radix) {
   return _M0FPB22uint64__to__string__js(self, radix);
 }
@@ -11285,6 +11289,19 @@ function _M0FP49hoskinson11selunecraft3src5world11block__name(id) {
     }
   }
 }
+function _M0MP49hoskinson11selunecraft3src5world5Biome4name(self) {
+  switch (self) {
+    case 0: {
+      return "Moonmeadow";
+    }
+    case 1: {
+      return "Silverpine Highlands";
+    }
+    default: {
+      return "Starlight Canyon";
+    }
+  }
+}
 function _M0FPC14math3sin(_tmp) {
   return Math.sin(_tmp);
 }
@@ -11301,7 +11318,7 @@ function _M0FP49hoskinson11selunecraft3src7physics15look__direction(yaw, pitch) 
 function _M0FP49hoskinson11selunecraft3src7physics14raycast__voxel(world, ox, oy, oz, dx, dy, dz, max_dist) {
   const len = Math.sqrt(dx * dx + dy * dy + dz * dz);
   if (len < 1e-12 || max_dist <= 0) {
-    return _M0FP49hoskinson11selunecraft3src7physics9ray__missN6recordS3282;
+    return _M0FP49hoskinson11selunecraft3src7physics9ray__missN6recordS3283;
   }
   const ndx = dx / len;
   const ndy = dy / len;
@@ -11353,7 +11370,7 @@ function _M0FP49hoskinson11selunecraft3src7physics14raycast__voxel(world, ox, oy
       break;
     }
   }
-  return _M0FP49hoskinson11selunecraft3src7physics9ray__missN6recordS3282;
+  return _M0FP49hoskinson11selunecraft3src7physics9ray__missN6recordS3283;
 }
 function _M0FP49hoskinson11selunecraft3src7physics15raycast__player(world, player, max_dist) {
   const _bind = _M0FP49hoskinson11selunecraft3src7physics15look__direction(player.yaw, player.pitch);
@@ -11916,445 +11933,445 @@ function _M0FP59hoskinson11selunecraft3src8survival6kernel13furnace__tick(f_in, 
     }
   }
 }
-function _M0IP49hoskinson11selunecraft3src8survival12FurnaceStatePB2Eq5equal(_x_637, _x_638) {
-  if (_x_637 === 0) {
-    if (_x_638 === 0) {
+function _M0IP49hoskinson11selunecraft3src8survival12FurnaceStatePB2Eq5equal(_x_638, _x_639) {
+  if (_x_638 === 0) {
+    if (_x_639 === 0) {
       return true;
     } else {
       return false;
     }
   } else {
-    if (_x_638 === 1) {
+    if (_x_639 === 1) {
       return true;
     } else {
       return false;
     }
   }
 }
-function _M0IP49hoskinson11selunecraft3src8survival6ItemIdPB2Eq5equal(_x_571, _x_572) {
-  switch (_x_571) {
+function _M0IP49hoskinson11selunecraft3src8survival6ItemIdPB2Eq5equal(_x_572, _x_573) {
+  switch (_x_572) {
     case 0: {
-      if (_x_572 === 0) {
+      if (_x_573 === 0) {
         return true;
       } else {
         return false;
       }
     }
     case 1: {
-      if (_x_572 === 1) {
+      if (_x_573 === 1) {
         return true;
       } else {
         return false;
       }
     }
     case 2: {
-      if (_x_572 === 2) {
+      if (_x_573 === 2) {
         return true;
       } else {
         return false;
       }
     }
     case 3: {
-      if (_x_572 === 3) {
+      if (_x_573 === 3) {
         return true;
       } else {
         return false;
       }
     }
     case 4: {
-      if (_x_572 === 4) {
+      if (_x_573 === 4) {
         return true;
       } else {
         return false;
       }
     }
     case 5: {
-      if (_x_572 === 5) {
+      if (_x_573 === 5) {
         return true;
       } else {
         return false;
       }
     }
     case 6: {
-      if (_x_572 === 6) {
+      if (_x_573 === 6) {
         return true;
       } else {
         return false;
       }
     }
     case 7: {
-      if (_x_572 === 7) {
+      if (_x_573 === 7) {
         return true;
       } else {
         return false;
       }
     }
     case 8: {
-      if (_x_572 === 8) {
+      if (_x_573 === 8) {
         return true;
       } else {
         return false;
       }
     }
     case 9: {
-      if (_x_572 === 9) {
+      if (_x_573 === 9) {
         return true;
       } else {
         return false;
       }
     }
     case 10: {
-      if (_x_572 === 10) {
+      if (_x_573 === 10) {
         return true;
       } else {
         return false;
       }
     }
     case 11: {
-      if (_x_572 === 11) {
+      if (_x_573 === 11) {
         return true;
       } else {
         return false;
       }
     }
     case 12: {
-      if (_x_572 === 12) {
+      if (_x_573 === 12) {
         return true;
       } else {
         return false;
       }
     }
     case 13: {
-      if (_x_572 === 13) {
+      if (_x_573 === 13) {
         return true;
       } else {
         return false;
       }
     }
     case 14: {
-      if (_x_572 === 14) {
+      if (_x_573 === 14) {
         return true;
       } else {
         return false;
       }
     }
     case 15: {
-      if (_x_572 === 15) {
+      if (_x_573 === 15) {
         return true;
       } else {
         return false;
       }
     }
     case 16: {
-      if (_x_572 === 16) {
+      if (_x_573 === 16) {
         return true;
       } else {
         return false;
       }
     }
     case 17: {
-      if (_x_572 === 17) {
+      if (_x_573 === 17) {
         return true;
       } else {
         return false;
       }
     }
     case 18: {
-      if (_x_572 === 18) {
+      if (_x_573 === 18) {
         return true;
       } else {
         return false;
       }
     }
     case 19: {
-      if (_x_572 === 19) {
+      if (_x_573 === 19) {
         return true;
       } else {
         return false;
       }
     }
     case 20: {
-      if (_x_572 === 20) {
+      if (_x_573 === 20) {
         return true;
       } else {
         return false;
       }
     }
     case 21: {
-      if (_x_572 === 21) {
+      if (_x_573 === 21) {
         return true;
       } else {
         return false;
       }
     }
     case 22: {
-      if (_x_572 === 22) {
+      if (_x_573 === 22) {
         return true;
       } else {
         return false;
       }
     }
     case 23: {
-      if (_x_572 === 23) {
+      if (_x_573 === 23) {
         return true;
       } else {
         return false;
       }
     }
     case 24: {
-      if (_x_572 === 24) {
+      if (_x_573 === 24) {
         return true;
       } else {
         return false;
       }
     }
     case 25: {
-      if (_x_572 === 25) {
+      if (_x_573 === 25) {
         return true;
       } else {
         return false;
       }
     }
     case 26: {
-      if (_x_572 === 26) {
+      if (_x_573 === 26) {
         return true;
       } else {
         return false;
       }
     }
     case 27: {
-      if (_x_572 === 27) {
+      if (_x_573 === 27) {
         return true;
       } else {
         return false;
       }
     }
     case 28: {
-      if (_x_572 === 28) {
+      if (_x_573 === 28) {
         return true;
       } else {
         return false;
       }
     }
     case 29: {
-      if (_x_572 === 29) {
+      if (_x_573 === 29) {
         return true;
       } else {
         return false;
       }
     }
     case 30: {
-      if (_x_572 === 30) {
+      if (_x_573 === 30) {
         return true;
       } else {
         return false;
       }
     }
     case 31: {
-      if (_x_572 === 31) {
+      if (_x_573 === 31) {
         return true;
       } else {
         return false;
       }
     }
     case 32: {
-      if (_x_572 === 32) {
+      if (_x_573 === 32) {
         return true;
       } else {
         return false;
       }
     }
     case 33: {
-      if (_x_572 === 33) {
+      if (_x_573 === 33) {
         return true;
       } else {
         return false;
       }
     }
     case 34: {
-      if (_x_572 === 34) {
+      if (_x_573 === 34) {
         return true;
       } else {
         return false;
       }
     }
     case 35: {
-      if (_x_572 === 35) {
+      if (_x_573 === 35) {
         return true;
       } else {
         return false;
       }
     }
     case 36: {
-      if (_x_572 === 36) {
+      if (_x_573 === 36) {
         return true;
       } else {
         return false;
       }
     }
     case 37: {
-      if (_x_572 === 37) {
+      if (_x_573 === 37) {
         return true;
       } else {
         return false;
       }
     }
     case 38: {
-      if (_x_572 === 38) {
+      if (_x_573 === 38) {
         return true;
       } else {
         return false;
       }
     }
     case 39: {
-      if (_x_572 === 39) {
+      if (_x_573 === 39) {
         return true;
       } else {
         return false;
       }
     }
     case 40: {
-      if (_x_572 === 40) {
+      if (_x_573 === 40) {
         return true;
       } else {
         return false;
       }
     }
     case 41: {
-      if (_x_572 === 41) {
+      if (_x_573 === 41) {
         return true;
       } else {
         return false;
       }
     }
     case 42: {
-      if (_x_572 === 42) {
+      if (_x_573 === 42) {
         return true;
       } else {
         return false;
       }
     }
     case 43: {
-      if (_x_572 === 43) {
+      if (_x_573 === 43) {
         return true;
       } else {
         return false;
       }
     }
     case 44: {
-      if (_x_572 === 44) {
+      if (_x_573 === 44) {
         return true;
       } else {
         return false;
       }
     }
     case 45: {
-      if (_x_572 === 45) {
+      if (_x_573 === 45) {
         return true;
       } else {
         return false;
       }
     }
     case 46: {
-      if (_x_572 === 46) {
+      if (_x_573 === 46) {
         return true;
       } else {
         return false;
       }
     }
     case 47: {
-      if (_x_572 === 47) {
+      if (_x_573 === 47) {
         return true;
       } else {
         return false;
       }
     }
     case 48: {
-      if (_x_572 === 48) {
+      if (_x_573 === 48) {
         return true;
       } else {
         return false;
       }
     }
     case 49: {
-      if (_x_572 === 49) {
+      if (_x_573 === 49) {
         return true;
       } else {
         return false;
       }
     }
     case 50: {
-      if (_x_572 === 50) {
+      if (_x_573 === 50) {
         return true;
       } else {
         return false;
       }
     }
     case 51: {
-      if (_x_572 === 51) {
+      if (_x_573 === 51) {
         return true;
       } else {
         return false;
       }
     }
     case 52: {
-      if (_x_572 === 52) {
+      if (_x_573 === 52) {
         return true;
       } else {
         return false;
       }
     }
     case 53: {
-      if (_x_572 === 53) {
+      if (_x_573 === 53) {
         return true;
       } else {
         return false;
       }
     }
     case 54: {
-      if (_x_572 === 54) {
+      if (_x_573 === 54) {
         return true;
       } else {
         return false;
       }
     }
     case 55: {
-      if (_x_572 === 55) {
+      if (_x_573 === 55) {
         return true;
       } else {
         return false;
       }
     }
     case 56: {
-      if (_x_572 === 56) {
+      if (_x_573 === 56) {
         return true;
       } else {
         return false;
       }
     }
     case 57: {
-      if (_x_572 === 57) {
+      if (_x_573 === 57) {
         return true;
       } else {
         return false;
       }
     }
     case 58: {
-      if (_x_572 === 58) {
+      if (_x_573 === 58) {
         return true;
       } else {
         return false;
       }
     }
     case 59: {
-      if (_x_572 === 59) {
+      if (_x_573 === 59) {
         return true;
       } else {
         return false;
       }
     }
     default: {
-      if (_x_572 === 60) {
+      if (_x_573 === 60) {
         return true;
       } else {
         return false;
@@ -12362,10 +12379,25 @@ function _M0IP49hoskinson11selunecraft3src8survival6ItemIdPB2Eq5equal(_x_571, _x
     }
   }
 }
-function _M0IP49hoskinson11selunecraft3src8survival8BlockPosPB4Hash13hash__combine(_x_553, _x_554) {
-  _M0IPC13int3IntPB4Hash13hash__combine(_x_553.x, _x_554);
-  _M0IPC13int3IntPB4Hash13hash__combine(_x_553.y, _x_554);
-  _M0IPC13int3IntPB4Hash13hash__combine(_x_553.z, _x_554);
+function _M0IP49hoskinson11selunecraft3src8survival8GameModePB2Eq5equal(_x_566, _x_567) {
+  if (_x_566 === 0) {
+    if (_x_567 === 0) {
+      return true;
+    } else {
+      return false;
+    }
+  } else {
+    if (_x_567 === 1) {
+      return true;
+    } else {
+      return false;
+    }
+  }
+}
+function _M0IP49hoskinson11selunecraft3src8survival8BlockPosPB4Hash13hash__combine(_x_554, _x_555) {
+  _M0IPC13int3IntPB4Hash13hash__combine(_x_554.x, _x_555);
+  _M0IPC13int3IntPB4Hash13hash__combine(_x_554.y, _x_555);
+  _M0IPC13int3IntPB4Hash13hash__combine(_x_554.z, _x_555);
 }
 function _M0MP49hoskinson11selunecraft3src8survival6Vitals3new() {
   return new _M0TP49hoskinson11selunecraft3src8survival6Vitals(20, 20, 10, false, "", 0, 0, 0, 0, 0, 0);
@@ -12801,19 +12833,19 @@ function _M0MP49hoskinson11selunecraft3src8survival8SkyState8daylight(self) {
   return nb + (1 - nb) * sc;
 }
 function _M0FP49hoskinson11selunecraft3src8survival15pickaxe__recipe(id, mat, out) {
-  return new _M0TP49hoskinson11selunecraft3src8survival6Recipe(id, new _M0DTP49hoskinson11selunecraft3src8survival10RecipeKind6Shaped(3, 3, new _M0TPB5ArrayGORP49hoskinson11selunecraft3src8survival6ItemIdE([mat, mat, mat, undefined, _M0FP49hoskinson11selunecraft3src8survival15pickaxe__recipeN6constrS3633, undefined, undefined, _M0FP49hoskinson11selunecraft3src8survival15pickaxe__recipeN6constrS3634, undefined], 9)), out, 1, true);
+  return new _M0TP49hoskinson11selunecraft3src8survival6Recipe(id, new _M0DTP49hoskinson11selunecraft3src8survival10RecipeKind6Shaped(3, 3, new _M0TPB5ArrayGORP49hoskinson11selunecraft3src8survival6ItemIdE([mat, mat, mat, undefined, _M0FP49hoskinson11selunecraft3src8survival15pickaxe__recipeN6constrS3636, undefined, undefined, _M0FP49hoskinson11selunecraft3src8survival15pickaxe__recipeN6constrS3637, undefined], 9)), out, 1, true);
 }
 function _M0FP49hoskinson11selunecraft3src8survival11axe__recipe(id, mat, out) {
-  return new _M0TP49hoskinson11selunecraft3src8survival6Recipe(id, new _M0DTP49hoskinson11selunecraft3src8survival10RecipeKind6Shaped(2, 3, new _M0TPB5ArrayGORP49hoskinson11selunecraft3src8survival6ItemIdE([mat, mat, mat, _M0FP49hoskinson11selunecraft3src8survival11axe__recipeN6constrS3638, undefined, _M0FP49hoskinson11selunecraft3src8survival11axe__recipeN6constrS3639], 6)), out, 1, true);
+  return new _M0TP49hoskinson11selunecraft3src8survival6Recipe(id, new _M0DTP49hoskinson11selunecraft3src8survival10RecipeKind6Shaped(2, 3, new _M0TPB5ArrayGORP49hoskinson11selunecraft3src8survival6ItemIdE([mat, mat, mat, _M0FP49hoskinson11selunecraft3src8survival11axe__recipeN6constrS3641, undefined, _M0FP49hoskinson11selunecraft3src8survival11axe__recipeN6constrS3642], 6)), out, 1, true);
 }
 function _M0FP49hoskinson11selunecraft3src8survival14shovel__recipe(id, mat, out) {
-  return new _M0TP49hoskinson11selunecraft3src8survival6Recipe(id, new _M0DTP49hoskinson11selunecraft3src8survival10RecipeKind6Shaped(1, 3, new _M0TPB5ArrayGORP49hoskinson11selunecraft3src8survival6ItemIdE([mat, _M0FP49hoskinson11selunecraft3src8survival14shovel__recipeN6constrS3643, _M0FP49hoskinson11selunecraft3src8survival14shovel__recipeN6constrS3644], 3)), out, 1, true);
+  return new _M0TP49hoskinson11selunecraft3src8survival6Recipe(id, new _M0DTP49hoskinson11selunecraft3src8survival10RecipeKind6Shaped(1, 3, new _M0TPB5ArrayGORP49hoskinson11selunecraft3src8survival6ItemIdE([mat, _M0FP49hoskinson11selunecraft3src8survival14shovel__recipeN6constrS3646, _M0FP49hoskinson11selunecraft3src8survival14shovel__recipeN6constrS3647], 3)), out, 1, true);
 }
 function _M0FP49hoskinson11selunecraft3src8survival13sword__recipe(id, mat, out) {
-  return new _M0TP49hoskinson11selunecraft3src8survival6Recipe(id, new _M0DTP49hoskinson11selunecraft3src8survival10RecipeKind6Shaped(1, 3, new _M0TPB5ArrayGORP49hoskinson11selunecraft3src8survival6ItemIdE([mat, mat, _M0FP49hoskinson11selunecraft3src8survival13sword__recipeN6constrS3648], 3)), out, 1, true);
+  return new _M0TP49hoskinson11selunecraft3src8survival6Recipe(id, new _M0DTP49hoskinson11selunecraft3src8survival10RecipeKind6Shaped(1, 3, new _M0TPB5ArrayGORP49hoskinson11selunecraft3src8survival6ItemIdE([mat, mat, _M0FP49hoskinson11selunecraft3src8survival13sword__recipeN6constrS3651], 3)), out, 1, true);
 }
 function _M0FP49hoskinson11selunecraft3src8survival12all__recipes() {
-  return new _M0TPB5ArrayGRP49hoskinson11selunecraft3src8survival6RecipeE([new _M0TP49hoskinson11selunecraft3src8survival6Recipe("planks_from_wood", new _M0DTP49hoskinson11selunecraft3src8survival10RecipeKind9Shapeless(new _M0TPB5ArrayGRP49hoskinson11selunecraft3src8survival6ItemIdE([4], 1)), 11, 4, false), new _M0TP49hoskinson11selunecraft3src8survival6Recipe("planks_from_silverpine", new _M0DTP49hoskinson11selunecraft3src8survival10RecipeKind9Shapeless(new _M0TPB5ArrayGRP49hoskinson11selunecraft3src8survival6ItemIdE([21], 1)), 11, 4, false), new _M0TP49hoskinson11selunecraft3src8survival6Recipe("sticks", new _M0DTP49hoskinson11selunecraft3src8survival10RecipeKind6Shaped(1, 2, new _M0TPB5ArrayGORP49hoskinson11selunecraft3src8survival6ItemIdE([_M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3652, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3653], 2)), 29, 4, false), new _M0TP49hoskinson11selunecraft3src8survival6Recipe("crafting_table", new _M0DTP49hoskinson11selunecraft3src8survival10RecipeKind6Shaped(2, 2, new _M0TPB5ArrayGORP49hoskinson11selunecraft3src8survival6ItemIdE([_M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3654, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3655, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3656, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3657], 4)), 15, 1, false), new _M0TP49hoskinson11selunecraft3src8survival6Recipe("torch", new _M0DTP49hoskinson11selunecraft3src8survival10RecipeKind6Shaped(1, 2, new _M0TPB5ArrayGORP49hoskinson11selunecraft3src8survival6ItemIdE([_M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3658, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3659], 2)), 18, 4, false), new _M0TP49hoskinson11selunecraft3src8survival6Recipe("furnace", new _M0DTP49hoskinson11selunecraft3src8survival10RecipeKind6Shaped(3, 3, new _M0TPB5ArrayGORP49hoskinson11selunecraft3src8survival6ItemIdE([_M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3660, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3661, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3662, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3663, undefined, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3664, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3665, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3666, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3667], 9)), 16, 1, true), new _M0TP49hoskinson11selunecraft3src8survival6Recipe("chest", new _M0DTP49hoskinson11selunecraft3src8survival10RecipeKind6Shaped(3, 3, new _M0TPB5ArrayGORP49hoskinson11selunecraft3src8survival6ItemIdE([_M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3668, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3669, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3670, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3671, undefined, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3672, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3673, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3674, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3675], 9)), 17, 1, true), new _M0TP49hoskinson11selunecraft3src8survival6Recipe("door", new _M0DTP49hoskinson11selunecraft3src8survival10RecipeKind6Shaped(2, 3, new _M0TPB5ArrayGORP49hoskinson11selunecraft3src8survival6ItemIdE([_M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3676, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3677, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3678, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3679, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3680, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3681], 6)), 19, 3, true), new _M0TP49hoskinson11selunecraft3src8survival6Recipe("lantern", new _M0DTP49hoskinson11selunecraft3src8survival10RecipeKind6Shaped(3, 3, new _M0TPB5ArrayGORP49hoskinson11selunecraft3src8survival6ItemIdE([undefined, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3682, undefined, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3683, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3684, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3685, undefined, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3686, undefined], 9)), 8, 1, true), new _M0TP49hoskinson11selunecraft3src8survival6Recipe("marble", new _M0DTP49hoskinson11selunecraft3src8survival10RecipeKind6Shaped(2, 2, new _M0TPB5ArrayGORP49hoskinson11selunecraft3src8survival6ItemIdE([_M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3687, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3688, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3689, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3690], 4)), 6, 4, false), new _M0TP49hoskinson11selunecraft3src8survival6Recipe("tears_crystal_block", new _M0DTP49hoskinson11selunecraft3src8survival10RecipeKind6Shaped(2, 2, new _M0TPB5ArrayGORP49hoskinson11selunecraft3src8survival6ItemIdE([_M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3691, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3692, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3693, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3694], 4)), 9, 1, false), new _M0TP49hoskinson11selunecraft3src8survival6Recipe("torch_from_wisp", new _M0DTP49hoskinson11selunecraft3src8survival10RecipeKind6Shaped(1, 2, new _M0TPB5ArrayGORP49hoskinson11selunecraft3src8survival6ItemIdE([_M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3695, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3696], 2)), 18, 4, false), _M0FP49hoskinson11selunecraft3src8survival15pickaxe__recipe("wood_pickaxe", 11, 45), _M0FP49hoskinson11selunecraft3src8survival11axe__recipe("wood_axe", 11, 46), _M0FP49hoskinson11selunecraft3src8survival14shovel__recipe("wood_shovel", 11, 47), _M0FP49hoskinson11selunecraft3src8survival13sword__recipe("wood_sword", 11, 48), _M0FP49hoskinson11selunecraft3src8survival15pickaxe__recipe("stone_pickaxe", 10, 49), _M0FP49hoskinson11selunecraft3src8survival11axe__recipe("stone_axe", 10, 50), _M0FP49hoskinson11selunecraft3src8survival14shovel__recipe("stone_shovel", 10, 51), _M0FP49hoskinson11selunecraft3src8survival13sword__recipe("stone_sword", 10, 52), _M0FP49hoskinson11selunecraft3src8survival15pickaxe__recipe("moonsteel_pickaxe", 34, 53), _M0FP49hoskinson11selunecraft3src8survival11axe__recipe("moonsteel_axe", 34, 54), _M0FP49hoskinson11selunecraft3src8survival14shovel__recipe("moonsteel_shovel", 34, 55), _M0FP49hoskinson11selunecraft3src8survival13sword__recipe("moonsteel_sword", 34, 56), _M0FP49hoskinson11selunecraft3src8survival15pickaxe__recipe("silverfire_pickaxe", 36, 57), _M0FP49hoskinson11selunecraft3src8survival11axe__recipe("silverfire_axe", 36, 58), _M0FP49hoskinson11selunecraft3src8survival14shovel__recipe("silverfire_shovel", 36, 59), _M0FP49hoskinson11selunecraft3src8survival13sword__recipe("silverfire_sword", 36, 60)], 28);
+  return new _M0TPB5ArrayGRP49hoskinson11selunecraft3src8survival6RecipeE([new _M0TP49hoskinson11selunecraft3src8survival6Recipe("planks_from_wood", new _M0DTP49hoskinson11selunecraft3src8survival10RecipeKind9Shapeless(new _M0TPB5ArrayGRP49hoskinson11selunecraft3src8survival6ItemIdE([4], 1)), 11, 4, false), new _M0TP49hoskinson11selunecraft3src8survival6Recipe("planks_from_silverpine", new _M0DTP49hoskinson11selunecraft3src8survival10RecipeKind9Shapeless(new _M0TPB5ArrayGRP49hoskinson11selunecraft3src8survival6ItemIdE([21], 1)), 11, 4, false), new _M0TP49hoskinson11selunecraft3src8survival6Recipe("sticks", new _M0DTP49hoskinson11selunecraft3src8survival10RecipeKind6Shaped(1, 2, new _M0TPB5ArrayGORP49hoskinson11selunecraft3src8survival6ItemIdE([_M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3655, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3656], 2)), 29, 4, false), new _M0TP49hoskinson11selunecraft3src8survival6Recipe("crafting_table", new _M0DTP49hoskinson11selunecraft3src8survival10RecipeKind6Shaped(2, 2, new _M0TPB5ArrayGORP49hoskinson11selunecraft3src8survival6ItemIdE([_M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3657, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3658, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3659, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3660], 4)), 15, 1, false), new _M0TP49hoskinson11selunecraft3src8survival6Recipe("torch", new _M0DTP49hoskinson11selunecraft3src8survival10RecipeKind6Shaped(1, 2, new _M0TPB5ArrayGORP49hoskinson11selunecraft3src8survival6ItemIdE([_M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3661, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3662], 2)), 18, 4, false), new _M0TP49hoskinson11selunecraft3src8survival6Recipe("furnace", new _M0DTP49hoskinson11selunecraft3src8survival10RecipeKind6Shaped(3, 3, new _M0TPB5ArrayGORP49hoskinson11selunecraft3src8survival6ItemIdE([_M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3663, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3664, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3665, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3666, undefined, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3667, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3668, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3669, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3670], 9)), 16, 1, true), new _M0TP49hoskinson11selunecraft3src8survival6Recipe("chest", new _M0DTP49hoskinson11selunecraft3src8survival10RecipeKind6Shaped(3, 3, new _M0TPB5ArrayGORP49hoskinson11selunecraft3src8survival6ItemIdE([_M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3671, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3672, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3673, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3674, undefined, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3675, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3676, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3677, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3678], 9)), 17, 1, true), new _M0TP49hoskinson11selunecraft3src8survival6Recipe("door", new _M0DTP49hoskinson11selunecraft3src8survival10RecipeKind6Shaped(2, 3, new _M0TPB5ArrayGORP49hoskinson11selunecraft3src8survival6ItemIdE([_M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3679, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3680, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3681, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3682, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3683, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3684], 6)), 19, 3, true), new _M0TP49hoskinson11selunecraft3src8survival6Recipe("lantern", new _M0DTP49hoskinson11selunecraft3src8survival10RecipeKind6Shaped(3, 3, new _M0TPB5ArrayGORP49hoskinson11selunecraft3src8survival6ItemIdE([undefined, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3685, undefined, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3686, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3687, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3688, undefined, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3689, undefined], 9)), 8, 1, true), new _M0TP49hoskinson11selunecraft3src8survival6Recipe("marble", new _M0DTP49hoskinson11selunecraft3src8survival10RecipeKind6Shaped(2, 2, new _M0TPB5ArrayGORP49hoskinson11selunecraft3src8survival6ItemIdE([_M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3690, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3691, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3692, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3693], 4)), 6, 4, false), new _M0TP49hoskinson11selunecraft3src8survival6Recipe("tears_crystal_block", new _M0DTP49hoskinson11selunecraft3src8survival10RecipeKind6Shaped(2, 2, new _M0TPB5ArrayGORP49hoskinson11selunecraft3src8survival6ItemIdE([_M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3694, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3695, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3696, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3697], 4)), 9, 1, false), new _M0TP49hoskinson11selunecraft3src8survival6Recipe("torch_from_wisp", new _M0DTP49hoskinson11selunecraft3src8survival10RecipeKind6Shaped(1, 2, new _M0TPB5ArrayGORP49hoskinson11selunecraft3src8survival6ItemIdE([_M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3698, _M0FP49hoskinson11selunecraft3src8survival12all__recipesN6constrS3699], 2)), 18, 4, false), _M0FP49hoskinson11selunecraft3src8survival15pickaxe__recipe("wood_pickaxe", 11, 45), _M0FP49hoskinson11selunecraft3src8survival11axe__recipe("wood_axe", 11, 46), _M0FP49hoskinson11selunecraft3src8survival14shovel__recipe("wood_shovel", 11, 47), _M0FP49hoskinson11selunecraft3src8survival13sword__recipe("wood_sword", 11, 48), _M0FP49hoskinson11selunecraft3src8survival15pickaxe__recipe("stone_pickaxe", 10, 49), _M0FP49hoskinson11selunecraft3src8survival11axe__recipe("stone_axe", 10, 50), _M0FP49hoskinson11selunecraft3src8survival14shovel__recipe("stone_shovel", 10, 51), _M0FP49hoskinson11selunecraft3src8survival13sword__recipe("stone_sword", 10, 52), _M0FP49hoskinson11selunecraft3src8survival15pickaxe__recipe("moonsteel_pickaxe", 34, 53), _M0FP49hoskinson11selunecraft3src8survival11axe__recipe("moonsteel_axe", 34, 54), _M0FP49hoskinson11selunecraft3src8survival14shovel__recipe("moonsteel_shovel", 34, 55), _M0FP49hoskinson11selunecraft3src8survival13sword__recipe("moonsteel_sword", 34, 56), _M0FP49hoskinson11selunecraft3src8survival15pickaxe__recipe("silverfire_pickaxe", 36, 57), _M0FP49hoskinson11selunecraft3src8survival11axe__recipe("silverfire_axe", 36, 58), _M0FP49hoskinson11selunecraft3src8survival14shovel__recipe("silverfire_shovel", 36, 59), _M0FP49hoskinson11selunecraft3src8survival13sword__recipe("silverfire_sword", 36, 60)], 28);
 }
 function _M0MP49hoskinson11selunecraft3src8survival8GameMode8to__name(self) {
   if (self === 0) {
@@ -12825,10 +12857,10 @@ function _M0MP49hoskinson11selunecraft3src8survival8GameMode8to__name(self) {
 function _M0MP49hoskinson11selunecraft3src8survival8GameMode10from__name(s) {
   switch (s) {
     case "survival": {
-      return _M0MP49hoskinson11selunecraft3src8survival8GameMode10from__nameN6constrS3699;
+      return _M0MP49hoskinson11selunecraft3src8survival8GameMode10from__nameN6constrS3702;
     }
     case "creative": {
-      return _M0MP49hoskinson11selunecraft3src8survival8GameMode10from__nameN6constrS3700;
+      return _M0MP49hoskinson11selunecraft3src8survival8GameMode10from__nameN6constrS3703;
     }
     default: {
       return undefined;
@@ -12845,10 +12877,10 @@ function _M0MP49hoskinson11selunecraft3src8survival10Difficulty8to__name(self) {
 function _M0MP49hoskinson11selunecraft3src8survival10Difficulty10from__name(s) {
   switch (s) {
     case "moonmeadow": {
-      return _M0MP49hoskinson11selunecraft3src8survival10Difficulty10from__nameN6constrS3704;
+      return _M0MP49hoskinson11selunecraft3src8survival10Difficulty10from__nameN6constrS3707;
     }
     case "astral": {
-      return _M0MP49hoskinson11selunecraft3src8survival10Difficulty10from__nameN6constrS3705;
+      return _M0MP49hoskinson11selunecraft3src8survival10Difficulty10from__nameN6constrS3708;
     }
     default: {
       return undefined;
@@ -13012,7 +13044,7 @@ function _M0MP49hoskinson11selunecraft3src8survival6ItemId11tool__speed(self) {
 function _M0FP49hoskinson11selunecraft3src8survival17calc__break__time(block_id, held) {
   const base = _M0FP49hoskinson11selunecraft3src5world19block__hardness__ms(block_id);
   if (base <= 0) {
-    return _M0FP49hoskinson11selunecraft3src8survival17calc__break__timeN5tupleS3715;
+    return _M0FP49hoskinson11selunecraft3src8survival17calc__break__timeN5tupleS3718;
   }
   const min_tier = _M0FP49hoskinson11selunecraft3src5world16block__min__tier(block_id);
   const pref = _M0FP49hoskinson11selunecraft3src5world28block__preferred__tool__kind(block_id);
@@ -13110,91 +13142,91 @@ function _M0FP49hoskinson11selunecraft3src8survival16wear__held__tool(inv, selec
 function _M0FP49hoskinson11selunecraft3src8survival17item__from__block(block_id) {
   switch (block_id) {
     case 1: {
-      return _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3746;
-    }
-    case 2: {
-      return _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3747;
-    }
-    case 3: {
-      return _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3748;
-    }
-    case 4: {
       return _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3749;
     }
-    case 6: {
+    case 2: {
       return _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3750;
     }
-    case 7: {
+    case 3: {
       return _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3751;
     }
-    case 8: {
+    case 4: {
       return _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3752;
     }
-    case 9: {
+    case 6: {
       return _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3753;
     }
-    case 10: {
+    case 7: {
       return _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3754;
     }
-    case 11: {
+    case 8: {
       return _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3755;
     }
-    case 13: {
+    case 9: {
       return _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3756;
     }
-    case 14: {
+    case 10: {
       return _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3757;
     }
-    case 15: {
+    case 11: {
       return _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3758;
     }
-    case 16: {
+    case 13: {
       return _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3759;
     }
-    case 17: {
+    case 14: {
       return _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3760;
     }
-    case 18: {
+    case 15: {
       return _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3761;
     }
-    case 19: {
+    case 16: {
       return _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3762;
     }
-    case 20: {
+    case 17: {
       return _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3763;
     }
-    case 21: {
+    case 18: {
       return _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3764;
     }
-    case 22: {
+    case 19: {
       return _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3765;
     }
-    case 23: {
+    case 20: {
       return _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3766;
     }
-    case 24: {
+    case 21: {
       return _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3767;
     }
-    case 25: {
+    case 22: {
       return _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3768;
     }
-    case 26: {
+    case 23: {
       return _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3769;
     }
-    case 27: {
+    case 24: {
       return _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3770;
     }
-    case 28: {
+    case 25: {
       return _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3771;
     }
-    case 29: {
+    case 26: {
       return _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3772;
     }
-    case 30: {
+    case 27: {
       return _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3773;
     }
-    case 31: {
+    case 28: {
       return _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3774;
+    }
+    case 29: {
+      return _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3775;
+    }
+    case 30: {
+      return _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3776;
+    }
+    case 31: {
+      return _M0FP49hoskinson11selunecraft3src8survival17item__from__blockN6constrS3777;
     }
     default: {
       return undefined;
@@ -13509,16 +13541,16 @@ function _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__key(s) {
   _L: {
     switch (s) {
       case "grass": {
-        return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3812;
+        return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3815;
       }
       case "dirt": {
-        return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3813;
+        return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3816;
       }
       case "stone": {
-        return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3814;
+        return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3817;
       }
       case "sand": {
-        return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3815;
+        return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3818;
       }
       case "wood": {
         break _L;
@@ -13530,179 +13562,179 @@ function _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__key(s) {
         break _L;
       }
       case "leaves": {
-        return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3816;
-      }
-      case "marble": {
-        return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3817;
-      }
-      case "glass": {
-        return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3818;
-      }
-      case "lantern": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3819;
       }
-      case "tears_crystal": {
+      case "marble": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3820;
       }
-      case "cobblestone": {
+      case "glass": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3821;
       }
-      case "planks": {
+      case "lantern": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3822;
       }
-      case "coal_ore": {
+      case "tears_crystal": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3823;
       }
-      case "iron_ore": {
+      case "cobblestone": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3824;
       }
-      case "moonsteel_ore": {
+      case "planks": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3825;
       }
-      case "crafting_table": {
+      case "coal_ore": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3826;
       }
-      case "furnace": {
+      case "iron_ore": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3827;
       }
-      case "chest": {
+      case "moonsteel_ore": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3828;
       }
-      case "torch": {
+      case "crafting_table": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3829;
       }
-      case "door": {
+      case "furnace": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3830;
       }
-      case "snow": {
+      case "chest": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3831;
       }
-      case "silverpine_log": {
+      case "torch": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3832;
       }
-      case "silverpine_leaves": {
+      case "door": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3833;
       }
-      case "canyon_sandstone": {
+      case "snow": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3834;
       }
-      case "starlight_sand": {
+      case "silverpine_log": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3835;
       }
-      case "glow_cactus": {
+      case "silverpine_leaves": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3836;
       }
-      case "moonflower": {
+      case "canyon_sandstone": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3837;
       }
-      case "starroot_block": {
+      case "starlight_sand": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3838;
       }
-      case "glow_wool": {
+      case "glow_cactus": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3839;
       }
-      case "stick": {
+      case "moonflower": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3840;
       }
-      case "coal": {
+      case "starroot_block": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3841;
       }
-      case "raw_iron": {
+      case "glow_wool": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3842;
       }
-      case "iron_ingot": {
+      case "stick": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3843;
       }
-      case "raw_moonsteel": {
+      case "coal": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3844;
       }
-      case "moonsteel_ingot": {
+      case "raw_iron": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3845;
       }
-      case "tears_shard": {
+      case "iron_ingot": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3846;
       }
-      case "silverfire_ingot": {
+      case "raw_moonsteel": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3847;
       }
-      case "wisp_dust": {
+      case "moonsteel_ingot": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3848;
       }
-      case "umbra_gel": {
+      case "tears_shard": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3849;
       }
-      case "shade_bone": {
+      case "silverfire_ingot": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3850;
       }
-      case "raw_glow_mutton": {
+      case "wisp_dust": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3851;
       }
-      case "glow_mutton": {
+      case "umbra_gel": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3852;
       }
-      case "moonberry": {
+      case "shade_bone": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3853;
       }
-      case "starroot": {
+      case "raw_glow_mutton": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3854;
       }
-      case "baked_starroot": {
+      case "glow_mutton": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3855;
       }
-      case "wood_pickaxe": {
+      case "moonberry": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3856;
       }
-      case "wood_axe": {
+      case "starroot": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3857;
       }
-      case "wood_shovel": {
+      case "baked_starroot": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3858;
       }
-      case "wood_sword": {
+      case "wood_pickaxe": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3859;
       }
-      case "stone_pickaxe": {
+      case "wood_axe": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3860;
       }
-      case "stone_axe": {
+      case "wood_shovel": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3861;
       }
-      case "stone_shovel": {
+      case "wood_sword": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3862;
       }
-      case "stone_sword": {
+      case "stone_pickaxe": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3863;
       }
-      case "moonsteel_pickaxe": {
+      case "stone_axe": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3864;
       }
-      case "moonsteel_axe": {
+      case "stone_shovel": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3865;
       }
-      case "moonsteel_shovel": {
+      case "stone_sword": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3866;
       }
-      case "moonsteel_sword": {
+      case "moonsteel_pickaxe": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3867;
       }
-      case "silverfire_pickaxe": {
+      case "moonsteel_axe": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3868;
       }
-      case "silverfire_axe": {
+      case "moonsteel_shovel": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3869;
       }
-      case "silverfire_shovel": {
+      case "moonsteel_sword": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3870;
       }
-      case "silverfire_sword": {
+      case "silverfire_pickaxe": {
         return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3871;
+      }
+      case "silverfire_axe": {
+        return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3872;
+      }
+      case "silverfire_shovel": {
+        return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3873;
+      }
+      case "silverfire_sword": {
+        return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3874;
       }
       default: {
         return undefined;
       }
     }
   }
-  return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3811;
+  return _M0MP49hoskinson11selunecraft3src8survival6ItemId9from__keyN6constrS3814;
 }
 function _M0MP49hoskinson11selunecraft3src8survival6ItemId13display__name(self) {
   switch (self) {
@@ -14223,6 +14255,40 @@ function _M0MP49hoskinson11selunecraft3src8survival6ItemId8tile__id(self) {
 function _M0MP49hoskinson11selunecraft3src8survival9Inventory3new() {
   return new _M0TP49hoskinson11selunecraft3src8survival9Inventory($make_array_len_and_init(36, _M0DTP49hoskinson11selunecraft3src8survival4Slot5Empty__), _M0DTP49hoskinson11selunecraft3src8survival4Slot5Empty__, $make_array_len_and_init(9, _M0DTP49hoskinson11selunecraft3src8survival4Slot5Empty__));
 }
+function _M0MP49hoskinson11selunecraft3src8survival9Inventory22new__survival__starter() {
+  const inv = _M0MP49hoskinson11selunecraft3src8survival9Inventory3new();
+  const _tmp = inv.slots;
+  if (0 >>> 0 < _tmp.length) {
+    _tmp[0] = new _M0DTP49hoskinson11selunecraft3src8survival4Slot5Stack(56, 1, _M0MP49hoskinson11selunecraft3src8survival6ItemId15max__durability(56));
+  } else {
+    $oob();
+  }
+  const _tmp$2 = inv.slots;
+  if (1 >>> 0 < _tmp$2.length) {
+    _tmp$2[1] = new _M0DTP49hoskinson11selunecraft3src8survival4Slot5Stack(49, 1, _M0MP49hoskinson11selunecraft3src8survival6ItemId15max__durability(49));
+  } else {
+    $oob();
+  }
+  const _tmp$3 = inv.slots;
+  if (2 >>> 0 < _tmp$3.length) {
+    _tmp$3[2] = new _M0DTP49hoskinson11selunecraft3src8survival4Slot5Stack(46, 1, _M0MP49hoskinson11selunecraft3src8survival6ItemId15max__durability(46));
+  } else {
+    $oob();
+  }
+  const _tmp$4 = inv.slots;
+  if (3 >>> 0 < _tmp$4.length) {
+    _tmp$4[3] = _M0MP49hoskinson11selunecraft3src8survival9Inventory22new__survival__starterN6constrS3885;
+  } else {
+    $oob();
+  }
+  const _tmp$5 = inv.slots;
+  if (4 >>> 0 < _tmp$5.length) {
+    _tmp$5[4] = _M0MP49hoskinson11selunecraft3src8survival9Inventory22new__survival__starterN6constrS3886;
+  } else {
+    $oob();
+  }
+  return inv;
+}
 function _M0MP49hoskinson11selunecraft3src8survival9Inventory13new__creative() {
   const inv = _M0MP49hoskinson11selunecraft3src8survival9Inventory3new();
   let blocks_buf = [0, 1, 2, 6, 4, 5, 7, 8, 9];
@@ -14697,10 +14763,10 @@ function _M0FP49hoskinson11selunecraft3src8survival18smelt__output__for(input, a
   _L: {
     switch (input) {
       case 31: {
-        return _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN5tupleS4032;
+        return _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN5tupleS4038;
       }
       case 33: {
-        return _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN5tupleS4034;
+        return _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN5tupleS4040;
       }
       case 3: {
         break _L;
@@ -14709,26 +14775,26 @@ function _M0FP49hoskinson11selunecraft3src8survival18smelt__output__for(input, a
         break _L;
       }
       case 10: {
-        return _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN5tupleS4036;
+        return _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN5tupleS4042;
       }
       case 40: {
-        return _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN5tupleS4038;
+        return _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN5tupleS4044;
       }
       case 43: {
-        return _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN5tupleS4040;
+        return _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN5tupleS4046;
       }
       case 32: {
         return !alloy_primed ? { _0: undefined, _1: true } : { _0: undefined, _1: false };
       }
       case 35: {
-        return alloy_primed ? _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN5tupleS4042 : { _0: undefined, _1: false };
+        return alloy_primed ? _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN5tupleS4048 : { _0: undefined, _1: false };
       }
       default: {
         return { _0: undefined, _1: false };
       }
     }
   }
-  return _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN5tupleS4030;
+  return _M0FP49hoskinson11selunecraft3src8survival18smelt__output__forN5tupleS4036;
 }
 function _M0MP49hoskinson11selunecraft3src8survival7Furnace15can__smelt__now(self) {
   _L: {
@@ -14901,7 +14967,7 @@ function _M0MP49hoskinson11selunecraft3src8survival7Furnace4tick(self, dt_ms, pa
   self.state = self.burn_left_ms > 0 ? 1 : 0;
   return _M0IP016_24default__implPB2Eq10not__equalGRP49hoskinson11selunecraft3src8survival12FurnaceStateE(self.state, prev_state);
 }
-function _M0MP49hoskinson11selunecraft3src8survival7Furnace11click__slotN11set__targetS4115(_env, s) {
+function _M0MP49hoskinson11selunecraft3src8survival7Furnace11click__slotN11set__targetS4121(_env, s) {
   const self = _env._1;
   const slot_idx = _env._0;
   if (slot_idx === 0) {
@@ -15057,7 +15123,7 @@ function _M0MP49hoskinson11selunecraft3src8survival7Furnace11click__slot(self, s
       const _c = _Stack._1;
       const _d = _Stack._2;
       const left = _M0MP49hoskinson11selunecraft3src8survival9Inventory17add__item_2einner(inv, _it, _c, _d);
-      _M0MP49hoskinson11selunecraft3src8survival7Furnace11click__slotN11set__targetS4115(_env, left > 0 ? new _M0DTP49hoskinson11selunecraft3src8survival4Slot5Stack(_it, left, _d) : _M0DTP49hoskinson11selunecraft3src8survival4Slot5Empty__);
+      _M0MP49hoskinson11selunecraft3src8survival7Furnace11click__slotN11set__targetS4121(_env, left > 0 ? new _M0DTP49hoskinson11selunecraft3src8survival4Slot5Stack(_it, left, _d) : _M0DTP49hoskinson11selunecraft3src8survival4Slot5Empty__);
       return left < _c;
     }
   }
@@ -15075,7 +15141,7 @@ function _M0MP49hoskinson11selunecraft3src8survival7Furnace11click__slot(self, s
         const _take = _bind$2._0;
         const _rest = _bind$2._1;
         inv.cursor = new _M0DTP49hoskinson11selunecraft3src8survival4Slot5Stack(_it, _take, _d);
-        _M0MP49hoskinson11selunecraft3src8survival7Furnace11click__slotN11set__targetS4115(_env, _rest > 0 ? new _M0DTP49hoskinson11selunecraft3src8survival4Slot5Stack(_it, _rest, _d) : _M0DTP49hoskinson11selunecraft3src8survival4Slot5Empty__);
+        _M0MP49hoskinson11selunecraft3src8survival7Furnace11click__slotN11set__targetS4121(_env, _rest > 0 ? new _M0DTP49hoskinson11selunecraft3src8survival4Slot5Stack(_it, _rest, _d) : _M0DTP49hoskinson11selunecraft3src8survival4Slot5Empty__);
         return true;
       }
     } else {
@@ -15090,7 +15156,7 @@ function _M0MP49hoskinson11selunecraft3src8survival7Furnace11click__slot(self, s
         const _bind$2 = _M0FP59hoskinson11selunecraft3src8survival6kernel8transfer(_cc, 0, 1, _M0MP49hoskinson11selunecraft3src8survival6ItemId10max__stack(_cit));
         const _rem = _bind$2._0;
         const _placed = _bind$2._1;
-        _M0MP49hoskinson11selunecraft3src8survival7Furnace11click__slotN11set__targetS4115(_env, new _M0DTP49hoskinson11selunecraft3src8survival4Slot5Stack(_cit, _placed, _cd));
+        _M0MP49hoskinson11selunecraft3src8survival7Furnace11click__slotN11set__targetS4121(_env, new _M0DTP49hoskinson11selunecraft3src8survival4Slot5Stack(_cit, _placed, _cd));
         inv.cursor = _rem > 0 ? new _M0DTP49hoskinson11selunecraft3src8survival4Slot5Stack(_cit, _rem, _cd) : _M0DTP49hoskinson11selunecraft3src8survival4Slot5Empty__;
         return true;
       } else {
@@ -15102,14 +15168,14 @@ function _M0MP49hoskinson11selunecraft3src8survival7Furnace11click__slot(self, s
           const _bind$2 = _M0FP59hoskinson11selunecraft3src8survival6kernel8transfer(_cc, _tc, 1, _M0MP49hoskinson11selunecraft3src8survival6ItemId10max__stack(_cit));
           const _rem = _bind$2._0;
           const _new_dst = _bind$2._1;
-          _M0MP49hoskinson11selunecraft3src8survival7Furnace11click__slotN11set__targetS4115(_env, new _M0DTP49hoskinson11selunecraft3src8survival4Slot5Stack(_tit, _new_dst, _td));
+          _M0MP49hoskinson11selunecraft3src8survival7Furnace11click__slotN11set__targetS4121(_env, new _M0DTP49hoskinson11selunecraft3src8survival4Slot5Stack(_tit, _new_dst, _td));
           inv.cursor = _rem > 0 ? new _M0DTP49hoskinson11selunecraft3src8survival4Slot5Stack(_cit, _rem, _cd) : _M0DTP49hoskinson11selunecraft3src8survival4Slot5Empty__;
           return true;
         } else {
           if (slot_idx === 1 && _M0MP49hoskinson11selunecraft3src8survival6ItemId14fuel__burn__ms(_cit) <= 0) {
             return false;
           }
-          _M0MP49hoskinson11selunecraft3src8survival7Furnace11click__slotN11set__targetS4115(_env, inv.cursor);
+          _M0MP49hoskinson11selunecraft3src8survival7Furnace11click__slotN11set__targetS4121(_env, inv.cursor);
           inv.cursor = cur_slot;
           return true;
         }
@@ -15122,7 +15188,7 @@ function _M0MP49hoskinson11selunecraft3src8survival7Furnace11click__slot(self, s
         return false;
       } else {
         inv.cursor = cur_slot;
-        _M0MP49hoskinson11selunecraft3src8survival7Furnace11click__slotN11set__targetS4115(_env, _M0DTP49hoskinson11selunecraft3src8survival4Slot5Empty__);
+        _M0MP49hoskinson11selunecraft3src8survival7Furnace11click__slotN11set__targetS4121(_env, _M0DTP49hoskinson11selunecraft3src8survival4Slot5Empty__);
         return true;
       }
     } else {
@@ -15134,7 +15200,7 @@ function _M0MP49hoskinson11selunecraft3src8survival7Furnace11click__slot(self, s
         if (slot_idx === 1 && _M0MP49hoskinson11selunecraft3src8survival6ItemId14fuel__burn__ms(_cit) <= 0) {
           return false;
         }
-        _M0MP49hoskinson11selunecraft3src8survival7Furnace11click__slotN11set__targetS4115(_env, inv.cursor);
+        _M0MP49hoskinson11selunecraft3src8survival7Furnace11click__slotN11set__targetS4121(_env, inv.cursor);
         inv.cursor = _M0DTP49hoskinson11selunecraft3src8survival4Slot5Empty__;
         return true;
       } else {
@@ -15146,14 +15212,14 @@ function _M0MP49hoskinson11selunecraft3src8survival7Furnace11click__slot(self, s
           const _bind$2 = _M0FP59hoskinson11selunecraft3src8survival6kernel13merge__stacks(_tc, _x, _M0MP49hoskinson11selunecraft3src8survival6ItemId10max__stack(_cit));
           const _m = _bind$2._0;
           const _rem = _bind$2._1;
-          _M0MP49hoskinson11selunecraft3src8survival7Furnace11click__slotN11set__targetS4115(_env, new _M0DTP49hoskinson11selunecraft3src8survival4Slot5Stack(_tit, _m, _td));
+          _M0MP49hoskinson11selunecraft3src8survival7Furnace11click__slotN11set__targetS4121(_env, new _M0DTP49hoskinson11selunecraft3src8survival4Slot5Stack(_tit, _m, _td));
           inv.cursor = _rem > 0 ? new _M0DTP49hoskinson11selunecraft3src8survival4Slot5Stack(_cit, _rem, _x$2) : _M0DTP49hoskinson11selunecraft3src8survival4Slot5Empty__;
           return true;
         } else {
           if (slot_idx === 1 && _M0MP49hoskinson11selunecraft3src8survival6ItemId14fuel__burn__ms(_cit) <= 0) {
             return false;
           }
-          _M0MP49hoskinson11selunecraft3src8survival7Furnace11click__slotN11set__targetS4115(_env, inv.cursor);
+          _M0MP49hoskinson11selunecraft3src8survival7Furnace11click__slotN11set__targetS4121(_env, inv.cursor);
           inv.cursor = cur_slot;
           return true;
         }
@@ -15846,38 +15912,38 @@ function _M0MP49hoskinson11selunecraft3src8survival14ContainerStore17remove__and
     return _M0MP49hoskinson11selunecraft3src8survival9Container16drain__as__drops(_c, pos.x + 0 + 0.5, pos.y + 0 + 0.5, pos.z + 0 + 0.5);
   }
 }
-function _M0IP49hoskinson11selunecraft3src8entities7AiStatePB2Eq5equal(_x_248, _x_249) {
-  switch (_x_248) {
+function _M0IP49hoskinson11selunecraft3src8entities7AiStatePB2Eq5equal(_x_271, _x_272) {
+  switch (_x_271) {
     case 0: {
-      if (_x_249 === 0) {
+      if (_x_272 === 0) {
         return true;
       } else {
         return false;
       }
     }
     case 1: {
-      if (_x_249 === 1) {
+      if (_x_272 === 1) {
         return true;
       } else {
         return false;
       }
     }
     case 2: {
-      if (_x_249 === 2) {
+      if (_x_272 === 2) {
         return true;
       } else {
         return false;
       }
     }
     case 3: {
-      if (_x_249 === 3) {
+      if (_x_272 === 3) {
         return true;
       } else {
         return false;
       }
     }
     default: {
-      if (_x_249 === 4) {
+      if (_x_272 === 4) {
         return true;
       } else {
         return false;
@@ -15885,31 +15951,31 @@ function _M0IP49hoskinson11selunecraft3src8entities7AiStatePB2Eq5equal(_x_248, _
     }
   }
 }
-function _M0IP49hoskinson11selunecraft3src8entities7MobKindPB2Eq5equal(_x_242, _x_243) {
-  switch (_x_242) {
+function _M0IP49hoskinson11selunecraft3src8entities7MobKindPB2Eq5equal(_x_265, _x_266) {
+  switch (_x_265) {
     case 0: {
-      if (_x_243 === 0) {
+      if (_x_266 === 0) {
         return true;
       } else {
         return false;
       }
     }
     case 1: {
-      if (_x_243 === 1) {
+      if (_x_266 === 1) {
         return true;
       } else {
         return false;
       }
     }
     case 2: {
-      if (_x_243 === 2) {
+      if (_x_266 === 2) {
         return true;
       } else {
         return false;
       }
     }
     default: {
-      if (_x_243 === 3) {
+      if (_x_266 === 3) {
         return true;
       } else {
         return false;
@@ -15952,16 +16018,16 @@ function _M0MP49hoskinson11selunecraft3src8entities7MobKind7to__key(self) {
 function _M0MP49hoskinson11selunecraft3src8entities7MobKind9from__key(s) {
   switch (s) {
     case "moon_wisp": {
-      return _M0MP49hoskinson11selunecraft3src8entities7MobKind9from__keyN6constrS4435;
+      return _M0MP49hoskinson11selunecraft3src8entities7MobKind9from__keyN6constrS4441;
     }
     case "glow_sheep": {
-      return _M0MP49hoskinson11selunecraft3src8entities7MobKind9from__keyN6constrS4436;
+      return _M0MP49hoskinson11selunecraft3src8entities7MobKind9from__keyN6constrS4442;
     }
     case "umbra_slime": {
-      return _M0MP49hoskinson11selunecraft3src8entities7MobKind9from__keyN6constrS4437;
+      return _M0MP49hoskinson11selunecraft3src8entities7MobKind9from__keyN6constrS4443;
     }
     case "shadow_stalker": {
-      return _M0MP49hoskinson11selunecraft3src8entities7MobKind9from__keyN6constrS4438;
+      return _M0MP49hoskinson11selunecraft3src8entities7MobKind9from__keyN6constrS4444;
     }
     default: {
       return undefined;
@@ -16222,6 +16288,11 @@ function _M0MP49hoskinson11selunecraft3src8entities11EntityWorld16run__spawn__pa
         }
         const sy = _M0MP49hoskinson11selunecraft3src5world5World13spawn__height(world, sx, sz) - 1 | 0;
         if (is_night && hostile_now < cap_hostile) {
+          const shrine_dx = sx - 56 | 0;
+          const shrine_dz = sz - 56 | 0;
+          if (((Math.imul(rx, rx) | 0) + (Math.imul(rz, rz) | 0) | 0) < 196 || ((Math.imul(shrine_dx, shrine_dx) | 0) + (Math.imul(shrine_dz, shrine_dz) | 0) | 0) < 324) {
+            break _L;
+          }
           if (_M0FP49hoskinson11selunecraft3src8entities23can__spawn__hostile__at(world, sx, sy, sz, true)) {
             const kind = _M0MP49hoskinson11selunecraft3src5world10Xorshift649next__int(self.rng, 2) === 0 ? 2 : 3;
             if (_M0MP49hoskinson11selunecraft3src8entities11EntityWorld18spawn__mob_2einner(self, kind, sx + 0 + 0.5, (sy + 1 | 0) + 0, sz + 0 + 0.5, -1, false) >= 0) {
@@ -16250,6 +16321,71 @@ function _M0MP49hoskinson11selunecraft3src8entities11EntityWorld16run__spawn__pa
     }
   }
   return spawned;
+}
+function _M0MP49hoskinson11selunecraft3src8entities11EntityWorld20has__nearby__hostile(self, px, py, pz, radius) {
+  const r2 = radius * radius;
+  let _tmp = 0;
+  while (true) {
+    const i = _tmp;
+    if (i < 64) {
+      const _tmp$2 = self.mobs;
+      const _bind = i >>> 0 < _tmp$2.length ? _tmp$2[i] : $oob();
+      if (_bind === undefined) {
+      } else {
+        const _Some = _bind;
+        const _m = _Some;
+        if (_M0MP49hoskinson11selunecraft3src8entities7MobKind11is__hostile(_m.kind)) {
+          const dx = _m.x - px;
+          const dy = _m.y - py;
+          const dz = _m.z - pz;
+          if (dx * dx + dy * dy + dz * dz <= r2) {
+            return true;
+          }
+        }
+      }
+      _tmp = i + 1 | 0;
+      continue;
+    } else {
+      break;
+    }
+  }
+  return false;
+}
+function _M0MP49hoskinson11selunecraft3src8entities11EntityWorld21clear__hostiles__near(self, cx, cz, radius) {
+  const r2 = radius * radius;
+  let removed = 0;
+  let _tmp = 0;
+  while (true) {
+    const i = _tmp;
+    if (i < 64) {
+      const _tmp$2 = self.mobs;
+      const _bind = i >>> 0 < _tmp$2.length ? _tmp$2[i] : $oob();
+      if (_bind === undefined) {
+      } else {
+        const _Some = _bind;
+        const _m = _Some;
+        if (_M0MP49hoskinson11selunecraft3src8entities7MobKind11is__hostile(_m.kind)) {
+          const dx = _m.x - cx;
+          const dz = _m.z - cz;
+          if (dx * dx + dz * dz <= r2) {
+            const _tmp$3 = self.mobs;
+            if (i >>> 0 < _tmp$3.length) {
+              _tmp$3[i] = undefined;
+            } else {
+              $oob();
+            }
+            self.mob_count = self.mob_count - 1 | 0;
+            removed = removed + 1 | 0;
+          }
+        }
+      }
+      _tmp = i + 1 | 0;
+      continue;
+    } else {
+      break;
+    }
+  }
+  return removed;
 }
 function _M0MP49hoskinson11selunecraft3src8entities11EntityWorld17mob__death__drops(self, m) {
   const drops = new _M0TPB5ArrayGRP49hoskinson11selunecraft3src8survival8ItemDropE([], 0);
@@ -16479,7 +16615,7 @@ function _M0FP49hoskinson11selunecraft3src8entities16find__next__step(world, sx,
   let best_key = start_key;
   let best_h = _M0FP49hoskinson11selunecraft3src8entities9heuristic(sx, sy, sz, gx, gy, gz);
   let reached = false;
-  let dirs_buf = [_M0FP49hoskinson11selunecraft3src8entities16find__next__stepN5tupleS4584, _M0FP49hoskinson11selunecraft3src8entities16find__next__stepN5tupleS4585, _M0FP49hoskinson11selunecraft3src8entities16find__next__stepN5tupleS4586, _M0FP49hoskinson11selunecraft3src8entities16find__next__stepN5tupleS4587];
+  let dirs_buf = [_M0FP49hoskinson11selunecraft3src8entities16find__next__stepN5tupleS4619, _M0FP49hoskinson11selunecraft3src8entities16find__next__stepN5tupleS4620, _M0FP49hoskinson11selunecraft3src8entities16find__next__stepN5tupleS4621, _M0FP49hoskinson11selunecraft3src8entities16find__next__stepN5tupleS4622];
   let dirs_len = 4;
   while (true) {
     if (!(open.len === 0) && expanded < 256) {
@@ -17828,12 +17964,12 @@ function _M0FP49hoskinson11selunecraft3src3web21create__engine__state(seed, mode
   if (mode === 1) {
     inv = _M0MP49hoskinson11selunecraft3src8survival9Inventory13new__creative();
   } else {
-    inv = _M0MP49hoskinson11selunecraft3src8survival9Inventory3new();
+    inv = _M0MP49hoskinson11selunecraft3src8survival9Inventory22new__survival__starter();
   }
   const entities = _M0MP49hoskinson11selunecraft3src8entities11EntityWorld3new(seed);
-  const sky = _M0MP49hoskinson11selunecraft3src8survival8SkyState11new_2einner(0.28, 0);
+  const sky = _M0MP49hoskinson11selunecraft3src8survival8SkyState11new_2einner(0.25, 0);
   _M0MP49hoskinson11selunecraft3src8entities11EntityWorld16run__spawn__pass(entities, w, p, sky);
-  return new _M0TP49hoskinson11selunecraft3src3web11EngineState(w, p, mode, difficulty, _M0MP49hoskinson11selunecraft3src8survival6Vitals3new(), inv, _M0MP49hoskinson11selunecraft3src8survival14ContainerStore3new(), _M0MP49hoskinson11selunecraft3src8survival12FurnaceStore3new(), _M0MP49hoskinson11selunecraft3src8survival13BreakProgress3new(), sky, entities, _M0MP49hoskinson11selunecraft3src5world10Xorshift643new(BigInt.asUintN(64, seed ^ 6778177108469350402n)), false, "", undefined, 0, new _M0TPB5ArrayGRP49hoskinson11selunecraft3src3web10AudioEventE([], 0), _M0FP49hoskinson11selunecraft3src3web19float32__buf__empty(), _M0FP49hoskinson11selunecraft3src3web19float32__buf__empty(), _M0FP49hoskinson11selunecraft3src3web19float32__buf__empty(), _M0FP49hoskinson11selunecraft3src3web19float32__buf__empty());
+  return new _M0TP49hoskinson11selunecraft3src3web11EngineState(w, p, mode, difficulty, _M0MP49hoskinson11selunecraft3src8survival6Vitals3new(), inv, _M0MP49hoskinson11selunecraft3src8survival14ContainerStore3new(), _M0MP49hoskinson11selunecraft3src8survival12FurnaceStore3new(), _M0MP49hoskinson11selunecraft3src8survival13BreakProgress3new(), sky, entities, _M0MP49hoskinson11selunecraft3src5world10Xorshift643new(BigInt.asUintN(64, seed ^ 6778177108469350402n)), false, "", undefined, 0, 15000, false, new _M0TPB5ArrayGRP49hoskinson11selunecraft3src3web10AudioEventE([], 0), _M0FP49hoskinson11selunecraft3src3web19float32__buf__empty(), _M0FP49hoskinson11selunecraft3src3web19float32__buf__empty(), _M0FP49hoskinson11selunecraft3src3web19float32__buf__empty(), _M0FP49hoskinson11selunecraft3src3web19float32__buf__empty());
 }
 function _M0FP49hoskinson11selunecraft3src3web20get__or__init__state() {
   const _bind = _M0FP49hoskinson11selunecraft3src3web13engine__state.val;
@@ -18530,7 +18666,7 @@ function _M0FP49hoskinson11selunecraft3src3web8mc__load(save) {
   } else {
     const _Some = _bind$3;
     const _j = _Some;
-    st.sky.tod = _M0FP49hoskinson11selunecraft3src3web9wrap__tod(_M0FP49hoskinson11selunecraft3src3web17json__num__double(_j, 0.28));
+    st.sky.tod = _M0FP49hoskinson11selunecraft3src3web9wrap__tod(_M0FP49hoskinson11selunecraft3src3web17json__num__double(_j, 0.25));
   }
   const _bind$4 = _M0MPB3Map3getGsRPC14json4JsonE(root, "lunar_phase");
   if (_bind$4 === undefined) {
@@ -19161,9 +19297,24 @@ function _M0FP49hoskinson11selunecraft3src3web20selected__slot__info(st) {
       const bid = _M0FP49hoskinson11selunecraft3src7physics13hotbar__block(slot);
       return { _0: bid, _1: _M0FP49hoskinson11selunecraft3src5world11block__name(bid), _2: "", _3: 0, _4: 0, _5: 0 };
     } else {
-      return _M0FP49hoskinson11selunecraft3src3web20selected__slot__infoN5tupleS5368;
+      return _M0FP49hoskinson11selunecraft3src3web20selected__slot__infoN5tupleS5403;
     }
   }
+}
+function _M0FP49hoskinson11selunecraft3src3web19compute__ost__track(st) {
+  const p = st.player;
+  const w = st.world;
+  const px = _M0MPC16double6Double7to__int(_M0FPC16double5floor(p.x));
+  const pz = _M0MPC16double6Double7to__int(_M0FPC16double5floor(p.z));
+  const biome_name = _M0MP49hoskinson11selunecraft3src5world5Biome4name(_M0FP49hoskinson11selunecraft3src5world9biome__at(w.seed, px, pz));
+  const tod = st.sky.tod;
+  const _p = st.sky;
+  const is_night = _p.tod >= 0.5;
+  if (is_night || tod >= 0.56) {
+    st.has_seen_night = true;
+  }
+  const track = st.open_screen === "crafting" || st.open_screen === "furnace" ? "ost_06_hands_of_silverfire" : p.y < 18 ? "ost_05_caverns_of_liquid_starlight" : is_night && (_M0MP49hoskinson11selunecraft3src8entities11EntityWorld20has__nearby__hostile(st.entities, p.x, p.y, p.z, 18) || (p.x < 10 || (p.x > 102 || (p.z < 10 || p.z > 102)))) ? "ost_09_ripples_at_the_edge_of_sleep" : tod >= 0.44 && tod < 0.58 ? "ost_07_turning_of_the_eight_moons" : tod >= 0.58 ? "ost_08_astral_midnight" : tod >= 0 && (tod < 0.12 && (st.has_seen_night || (p.x - 56.5) * (p.x - 56.5) + (p.z - 56.5) * (p.z - 56.5) < 484)) ? "ost_10_silver_dawn" : biome_name === "Starlight Canyon" ? "ost_04_starlight_canyon" : biome_name === "Silverpine Highlands" ? "ost_03_silverpine_highlands" : "ost_02_sunlit_moonmeadow";
+  return { _0: biome_name, _1: track };
 }
 function _M0FP49hoskinson11selunecraft3src3web14serialize__hud(st) {
   const p = st.player;
@@ -19337,6 +19488,15 @@ function _M0FP49hoskinson11selunecraft3src3web14serialize__hud(st) {
   const _p$71 = ",\"openScreen\":";
   buf.val = `${buf.val}${_p$71}`;
   _M0FP49hoskinson11selunecraft3src3web16write__json__str(buf, st.open_screen);
+  const _bind$3 = _M0FP49hoskinson11selunecraft3src3web19compute__ost__track(st);
+  const _biome_name = _bind$3._0;
+  const _ost_track = _bind$3._1;
+  const _p$72 = ",\"biome\":";
+  buf.val = `${buf.val}${_p$72}`;
+  _M0FP49hoskinson11selunecraft3src3web16write__json__str(buf, _biome_name);
+  const _p$73 = ",\"ostTrack\":";
+  buf.val = `${buf.val}${_p$73}`;
+  _M0FP49hoskinson11selunecraft3src3web16write__json__str(buf, _ost_track);
   _M0IPB13StringBuilderPB6Logger11write__char(buf, 125);
   return buf.val;
 }
@@ -19514,7 +19674,17 @@ function _M0FP49hoskinson11selunecraft3src3web8mc__step(dt, fwd, strafe, vert, y
     if (!(_death_drops.len === 0)) {
       _M0MP49hoskinson11selunecraft3src8entities11EntityWorld12spawn__drops(st.entities, _death_drops);
     }
-    const _bind$2 = _M0MP49hoskinson11selunecraft3src8entities11EntityWorld4step(st.entities, w, p, st.vitals, st.inv, st.mode, st.sky, dt_ms);
+    let entity_mode;
+    if (st.spawn_grace_ms > 0) {
+      st.spawn_grace_ms = st.spawn_grace_ms - dt_ms | 0;
+      if (st.spawn_grace_ms < 0) {
+        st.spawn_grace_ms = 0;
+      }
+      entity_mode = 1;
+    } else {
+      entity_mode = st.mode;
+    }
+    const _bind$2 = _M0MP49hoskinson11selunecraft3src8entities11EntityWorld4step(st.entities, w, p, st.vitals, st.inv, entity_mode, st.sky, dt_ms);
     const _mob_hurt = _bind$2._0;
     const _hints = _bind$2._1;
     if (_mob_hurt && st.vitals.dead) {
@@ -20185,6 +20355,20 @@ function _M0FP49hoskinson11selunecraft3src3web11mc__respawn() {
   _p.required_ms = 0;
   _p.stage = 0;
   st.break_held = false;
+  st.spawn_grace_ms = 12000;
+  _M0MP49hoskinson11selunecraft3src8entities11EntityWorld21clear__hostiles__near(st.entities, 56.5, 56.5, 20);
+  if (_M0IP49hoskinson11selunecraft3src8survival8GameModePB2Eq5equal(st.mode, 0)) {
+    const _tmp = st.inv.slots;
+    const _bind = 0 >>> 0 < _tmp.length ? _tmp[0] : $oob();
+    if (_bind.$tag === 0) {
+      const _tmp$2 = st.inv.slots;
+      if (0 >>> 0 < _tmp$2.length) {
+        _tmp$2[0] = new _M0DTP49hoskinson11selunecraft3src8survival4Slot5Stack(56, 1, _M0MP49hoskinson11selunecraft3src8survival6ItemId15max__durability(56));
+      } else {
+        $oob();
+      }
+    }
+  }
   _M0MP49hoskinson11selunecraft3src3web11EngineState11push__audio(st, "shrine_chime", st.player.x, st.player.y, st.player.z);
   return _M0FP49hoskinson11selunecraft3src3web14serialize__hud(st);
 }

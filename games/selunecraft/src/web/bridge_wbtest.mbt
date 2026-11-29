@@ -118,14 +118,28 @@ test "mc_new_world survival workflow: mining, inventory, crafting, chest, furnac
     _ => abort("flight must stay off in Survival")
   }
 
-  // Give player Wood in slot 0 via state, move to craftGrid[0], craft 4 Planks!
+  // Verify Survival starter kit (MoonsteelSword in slot 0) + daytime spawn + compiled MoonBit biome/OST
+  match hud.get("selectedItem") {
+    Some(String(it)) => assert_eq(it, "moonsteel_sword")
+    _ => abort("expected moonsteel_sword in starter slot 0")
+  }
+  match hud.get("tod") {
+    Some(Number(t, ..)) => assert_true(t < 0.45)
+    _ => abort("expected daytime tod on spawn")
+  }
+  match hud.get("ostTrack") {
+    Some(String(tr)) => assert_true(tr.has_prefix("ost_"))
+    _ => abort("expected compiled MoonBit ostTrack field")
+  }
+
+  // Give player Wood in slot 5 (slots 0..4 hold starter kit), move to craftGrid[0], craft 4 Planks!
   let st = get_or_init_state()
   let _ = st.inv.add_item(Wood, 2)
   let _ = st.inv.add_item(RawIron, 2)
   let _ = st.inv.add_item(Coal, 1)
-  assert_eq(mc_inv_click(0, 0, false), 1) // pick up 2 Wood
+  assert_eq(mc_inv_click(5, 0, false), 1) // pick up 2 Wood
   assert_eq(mc_inv_click(36, 1, false), 1) // place 1 Wood in craftGrid[0]
-  assert_eq(mc_inv_click(0, 0, false), 1) // return remaining 1 Wood to slot 0
+  assert_eq(mc_inv_click(5, 0, false), 1) // return remaining 1 Wood to slot 5
   let prev = parse_obj(mc_craft_preview(2))
   match prev.get("id") {
     Some(String(id)) => assert_eq(id, "planks")
@@ -135,7 +149,7 @@ test "mc_new_world survival workflow: mining, inventory, crafting, chest, furnac
   assert_eq(st.inv.total_count(Planks), 4)
 
   // Drop 1 plank (`Q`), verify item entity spawns in `mc_entities()`
-  assert_eq(mc_set_slot(3), @world.BLOCK_PLANKS)
+  assert_eq(mc_set_slot(8), @world.BLOCK_PLANKS)
   assert_eq(mc_drop_selected(false), 1)
   let ents = mc_entities()
   assert_eq(ents.length() % 8, 0)
@@ -144,13 +158,13 @@ test "mc_new_world survival workflow: mining, inventory, crafting, chest, furnac
   // Chest & Furnace bridge open/click/close
   let chest_json = parse_obj(mc_chest_open(40, 20, 41))
   assert_true(chest_json.contains("slots"))
-  assert_eq(mc_chest_click(27, 0, true), 1) // shift-move slot 0 into chest
+  assert_eq(mc_chest_click(27 + 5, 0, true), 1) // shift-move slot 5 (Wood) into chest
   mc_close_container()
 
   let furn_json = parse_obj(mc_furnace_state(42, 20, 41))
   assert_true(furn_json.contains("burn_left_ms"))
-  assert_eq(mc_furnace_click(3 + 1, 0, true), 1) // shift-move RawIron into furnace
-  assert_eq(mc_furnace_click(3 + 2, 0, true), 1) // shift-move Coal into furnace
+  assert_eq(mc_furnace_click(3 + 6, 0, true), 1) // shift-move RawIron (slot 6) into furnace
+  assert_eq(mc_furnace_click(3 + 7, 0, true), 1) // shift-move Coal (slot 7) into furnace
   mc_close_container()
 
   // Mining progress + audio events + sky + respawn + attack

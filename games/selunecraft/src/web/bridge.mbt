@@ -28,7 +28,7 @@ const MAX_DT : Double = 0.1
 const MAX_PITCH : Double = 1.55
 
 ///|
-const DEFAULT_TOD : Double = 0.28
+const DEFAULT_TOD : Double = 0.25
 
 ///|
 const TOTAL_WORLD_VOXELS : Int = 602112
@@ -59,6 +59,8 @@ priv struct EngineState {
   mut open_screen : String
   mut open_pos : @survival.BlockPos?
   mut tick_acc_ms : Int
+  mut spawn_grace_ms : Int
+  mut has_seen_night : Bool
   audio_queue : Array[AudioEvent]
   mut last_bin_solid : Float32Buf
   mut last_bin_water : Float32Buf
@@ -239,7 +241,7 @@ fn create_engine_state(
   let p = @physics.Player::spawn(w)
   let inv = match mode {
     Creative => @survival.Inventory::new_creative()
-    Survival => @survival.Inventory::new()
+    Survival => @survival.Inventory::new_survival_starter()
   }
   let entities = @entities.EntityWorld::new(seed)
   let sky = @survival.SkyState::new(tod=DEFAULT_TOD, lunar_phase=0)
@@ -262,6 +264,8 @@ fn create_engine_state(
     open_screen: "",
     open_pos: None,
     tick_acc_ms: 0,
+    spawn_grace_ms: 15000,
+    has_seen_night: false,
     audio_queue: [],
     last_bin_solid: float32_buf_empty(),
     last_bin_water: float32_buf_empty(),
@@ -338,6 +342,48 @@ fn selected_slot_info(st : EngineState) -> (Int, String, String, Int, Int, Int) 
         Survival => (0, "Hand", "", 0, 0, 0)
       }
   }
+}
+
+///|
+/// Compiled MoonBit Adaptive 10-Track Soundtrack Director ("The Silk of Seven Stars").
+/// Evaluates biome, depth/caverns, crafting screens, twilight/midnight/dawn, and exact
+/// EntityWorld hostile proximity at native speed with zero JS entity deserialization.
+fn compute_ost_track(st : EngineState) -> (String, String) {
+  let p = st.player
+  let w = st.world
+  let px = @math.floor(p.x).to_int()
+  let pz = @math.floor(p.z).to_int()
+  let biome_name = @world.biome_at(w.seed, px, pz).name()
+  let tod = st.sky.tod
+  let is_night = st.sky.is_night()
+  if is_night || tod >= 0.56 {
+    st.has_seen_night = true
+  }
+  let track = if st.open_screen == "crafting" || st.open_screen == "furnace" {
+    "ost_06_hands_of_silverfire"
+  } else if p.y < 18.0 {
+    "ost_05_caverns_of_liquid_starlight"
+  } else if is_night &&
+    (st.entities.has_nearby_hostile(p.x, p.y, p.z, 18.0) ||
+    p.x < 10.0 || p.x > 102.0 || p.z < 10.0 || p.z > 102.0) {
+    "ost_09_ripples_at_the_edge_of_sleep"
+  } else if tod >= 0.44 && tod < 0.58 {
+    "ost_07_turning_of_the_eight_moons"
+  } else if tod >= 0.58 {
+    "ost_08_astral_midnight"
+  } else if tod >= 0.0 &&
+    tod < 0.12 &&
+    (st.has_seen_night ||
+    (p.x - 56.5) * (p.x - 56.5) + (p.z - 56.5) * (p.z - 56.5) < 484.0) {
+    "ost_10_silver_dawn"
+  } else if biome_name == "Starlight Canyon" {
+    "ost_04_starlight_canyon"
+  } else if biome_name == "Silverpine Highlands" {
+    "ost_03_silverpine_highlands"
+  } else {
+    "ost_02_sunlit_moonmeadow"
+  }
+  (biome_name, track)
 }
 
 ///|
@@ -434,6 +480,11 @@ fn serialize_hud(st : EngineState) -> String {
   buf.write_string(sel_max_dur.to_string())
   buf.write_string(",\"openScreen\":")
   write_json_str(buf, st.open_screen)
+  let (biome_name, ost_track) = compute_ost_track(st)
+  buf.write_string(",\"biome\":")
+  write_json_str(buf, biome_name)
+  buf.write_string(",\"ostTrack\":")
+  write_json_str(buf, ost_track)
   buf.write_char('}')
   buf.to_string()
 }
@@ -643,13 +694,24 @@ pub fn mc_step(
       st.entities.spawn_drops(death_drops)
     }
 
+    // Spawn sanctuary protection grace window (prevents instant monster death on spawn/respawn)
+    let entity_mode = if st.spawn_grace_ms > 0 {
+      st.spawn_grace_ms = st.spawn_grace_ms - dt_ms
+      if st.spawn_grace_ms < 0 {
+        st.spawn_grace_ms = 0
+      }
+      @survival.GameMode::Creative
+    } else {
+      st.mode
+    }
+
     // Living entities, A* mobs, combat, item pickup & falling blocks (`SC2-011`, `SC2-012`)
     let (mob_hurt, hints) = st.entities.step(
       w,
       p,
       st.vitals,
       st.inv,
-      st.mode,
+      entity_mode,
       st.sky,
       dt_ms,
     )
@@ -1308,12 +1370,26 @@ pub fn mc_audio_events() -> String {
 
 ///|
 /// v2 export 19: Respawn player at Moonstone Shrine with 20 health, 20 hunger, 10 oxygen (`SC2-004`).
+/// Clears nearby hostiles around the shrine, grants spawn grace, and ensures a starter sword in Survival.
 #export_name("mc_respawn")
 pub fn mc_respawn() -> String {
   let st = get_or_init_state()
   st.vitals.respawn(st.player, st.world)
   st.mining.reset()
   st.break_held = false
+  st.spawn_grace_ms = 12000
+  let _ = st.entities.clear_hostiles_near(56.5, 56.5, 20.0)
+  if st.mode == Survival {
+    match st.inv.slots[0] {
+      Empty =>
+        st.inv.slots[0] = Stack(
+          MoonsteelSword,
+          1,
+          @survival.ItemId::MoonsteelSword.max_durability(),
+        )
+      _ => ()
+    }
+  }
   st.push_audio("shrine_chime", st.player.x, st.player.y, st.player.z)
   serialize_hud(st)
 }

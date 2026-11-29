@@ -8,7 +8,7 @@
   const THEME_KEY = "selunecraft-launcher-theme";
   const TOD_LABELS = {
     night: "Astral Midnight",
-    day: "Lunar Noon",
+    day: "Sunlit Day",
     twilight: "Twilight",
   };
   const MODE_LABELS = {
@@ -85,7 +85,7 @@
     function readConfig() {
       const seed = sanitizeSeed(seedInput ? seedInput.value : 42);
       const todRadio = todInputs.find((r) => r.checked);
-      const tod = todRadio ? todRadio.value : "night";
+      const tod = todRadio ? todRadio.value : "day";
       const modeRadio = modeInputs.find((r) => r.checked);
       const mode = modeRadio ? modeRadio.value : "survival";
       const diffRadio = diffInputs.find((r) => r.checked);

@@ -1365,19 +1365,19 @@ kbd {
           <legend>Sky &amp; Lighting Preset</legend>
           <div class="radio-row radio-row--3">
             <label class="radio-option">
-              <input type="radio" name="tod" value="night" checked>
-              <span class="radio-title">Astral Midnight</span>
-              <span class="radio-sub">8 lunar phases &amp; crystals</span>
-            </label>
-            <label class="radio-option">
-              <input type="radio" name="tod" value="day">
-              <span class="radio-title">Lunar Noon</span>
-              <span class="radio-sub">High sun &amp; meadow theme</span>
+              <input type="radio" name="tod" value="day" checked>
+              <span class="radio-title">Sunlit Day</span>
+              <span class="radio-sub">Safe morning &amp; meadow theme</span>
             </label>
             <label class="radio-option">
               <input type="radio" name="tod" value="twilight">
               <span class="radio-title">Twilight</span>
-              <span class="radio-sub">4s dusk music crossfade</span>
+              <span class="radio-sub">Amethyst dusk crossing</span>
+            </label>
+            <label class="radio-option">
+              <input type="radio" name="tod" value="night">
+              <span class="radio-title">Astral Midnight</span>
+              <span class="radio-sub">8 lunar phases &amp; nocturnal mobs</span>
             </label>
           </div>
         </fieldset>
@@ -1389,7 +1389,7 @@ kbd {
 
         <div class="url-preview-box">
           <span class="url-preview-label">Configured launch target</span>
-          <code id="launch-url-preview" class="url-preview-code">play/index.html?seed=42&amp;mode=survival&amp;difficulty=moonmeadow&amp;tod=night&amp;autostart=1</code>
+          <code id="launch-url-preview" class="url-preview-code">play/index.html?seed=42&amp;mode=survival&amp;difficulty=moonmeadow&amp;tod=day&amp;autostart=1</code>
         </div>
 
         <div class="cta-row">
@@ -1399,7 +1399,7 @@ kbd {
             </svg>
             <span>Launch SelûneCraft v2 Here</span>
           </button>
-          <a id="btn-launch-tab" class="btn-launch-secondary" href="play/index.html?seed=42&amp;mode=survival&amp;difficulty=moonmeadow&amp;tod=night&amp;autostart=1">
+          <a id="btn-launch-tab" class="btn-launch-secondary" href="play/index.html?seed=42&amp;mode=survival&amp;difficulty=moonmeadow&amp;tod=day&amp;autostart=1">
             <span>Open Fullscreen</span>
             <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M6 3h7v7"></path>
@@ -1425,8 +1425,8 @@ kbd {
       </div>
       <div class="audio-cue-grid">
         <article class="audio-pillar">
-          <h3>2 Instrumental Music Beds</h3>
-          <p>ElevenLabs Music v2.5 (<code>music_day_meadow</code> &amp; <code>music_astral_midnight</code>) with smooth 4-second <code>linearRampToValueAtTime</code> crossfades at dusk and dawn.</p>
+          <h3>2 Core Beds + 10-Track OST</h3>
+          <p>ElevenLabs Music v2.5 (<code>music_day_meadow</code> &amp; <code>music_astral_midnight</code>) plus <em>The Silk of Seven Stars</em>—a 10-chapter Composer Council chamber album with bespoke artwork, directed natively in MoonBit.</p>
         </article>
         <article class="audio-pillar">
           <h3>3 Looping Biome Ambiences</h3>
@@ -1526,10 +1526,10 @@ kbd {
           </svg>
           <span>Exit to Launcher</span>
         </button>
-        <span id="stage-seed-badge" class="stage-badge">Seed 42 · Survival · Moonmeadow · Astral Midnight</span>
+        <span id="stage-seed-badge" class="stage-badge">Seed 42 · Survival · Moonmeadow · Sunlit Day</span>
       </div>
       <div class="stage-bar-right">
-        <a id="stage-open-tab" class="btn-secondary-sm" href="play/index.html?seed=42&amp;mode=survival&amp;difficulty=moonmeadow&amp;tod=night&amp;autostart=1" target="_blank" rel="noopener">
+        <a id="stage-open-tab" class="btn-secondary-sm" href="play/index.html?seed=42&amp;mode=survival&amp;difficulty=moonmeadow&amp;tod=day&amp;autostart=1" target="_blank" rel="noopener">
           <span>Open Fullscreen Tab</span>
           <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M6 3h7v7"></path>
@@ -1539,7 +1539,7 @@ kbd {
         </a>
       </div>
     </div>
-    <iframe id="game-iframe" class="stage-iframe" title="SelûneCraft v2 WebGL2 Voxel Game" src="about:blank" allow="fullscreen; autoplay"></iframe>
+    <iframe id="game-iframe" class="stage-iframe" title="SelûneCraft v2 WebGL2 Voxel Game" src="about:blank" allow="fullscreen; autoplay; pointer-lock"></iframe>
   </div>
 <script>
 /* SelûneCraft v2 Website & Launcher Controller
@@ -1552,7 +1552,7 @@ kbd {
   const THEME_KEY = "selunecraft-launcher-theme";
   const TOD_LABELS = {
     night: "Astral Midnight",
-    day: "Lunar Noon",
+    day: "Sunlit Day",
     twilight: "Twilight",
   };
   const MODE_LABELS = {
@@ -1629,7 +1629,7 @@ kbd {
     function readConfig() {
       const seed = sanitizeSeed(seedInput ? seedInput.value : 42);
       const todRadio = todInputs.find((r) => r.checked);
-      const tod = todRadio ? todRadio.value : "night";
+      const tod = todRadio ? todRadio.value : "day";
       const modeRadio = modeInputs.find((r) => r.checked);
       const mode = modeRadio ? modeRadio.value : "survival";
       const diffRadio = diffInputs.find((r) => r.checked);

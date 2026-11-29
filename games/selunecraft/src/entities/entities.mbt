@@ -436,6 +436,12 @@ pub fn EntityWorld::run_spawn_pass(
     }
     let sy = world.spawn_height(sx, sz) - 1
     if is_night && hostile_now < cap_hostile {
+      // Keep hostile spawns >= 14 blocks from player AND outside the 18-block Moonstone Shrine sanctuary
+      let shrine_dx = sx - 56
+      let shrine_dz = sz - 56
+      if rx * rx + rz * rz < 196 || shrine_dx * shrine_dx + shrine_dz * shrine_dz < 324 {
+        continue
+      }
       if can_spawn_hostile_at(world, sx, sy, sz, true) {
         let kind = if self.rng.next_int(2) == 0 {
           UmbraSlime
@@ -469,6 +475,60 @@ pub fn EntityWorld::run_spawn_pass(
     }
   }
   spawned
+}
+
+///|
+/// Returns true if any hostile mob (`UmbraSlime` or `ShadowStalker`) is within `radius` blocks of `(px, py, pz)`.
+/// Used directly by the MoonBit adaptive soundtrack director for Track 9 (Ripples at the Edge of Sleep).
+pub fn EntityWorld::has_nearby_hostile(
+  self : EntityWorld,
+  px : Double,
+  py : Double,
+  pz : Double,
+  radius : Double,
+) -> Bool {
+  let r2 = radius * radius
+  for i in 0..<MAX_MOBS {
+    match self.mobs[i] {
+      Some(m) if m.kind.is_hostile() => {
+        let dx = m.x - px
+        let dy = m.y - py
+        let dz = m.z - pz
+        if dx * dx + dy * dy + dz * dz <= r2 {
+          return true
+        }
+      }
+      _ => ()
+    }
+  }
+  false
+}
+
+///|
+/// Banishes hostile mobs within `radius` blocks of `(cx, cz)` (used on Moonstone Shrine spawn & respawn).
+pub fn EntityWorld::clear_hostiles_near(
+  self : EntityWorld,
+  cx : Double,
+  cz : Double,
+  radius : Double,
+) -> Int {
+  let r2 = radius * radius
+  let mut removed = 0
+  for i in 0..<MAX_MOBS {
+    match self.mobs[i] {
+      Some(m) if m.kind.is_hostile() => {
+        let dx = m.x - cx
+        let dz = m.z - cz
+        if dx * dx + dz * dz <= r2 {
+          self.mobs[i] = None
+          self.mob_count = self.mob_count - 1
+          removed = removed + 1
+        }
+      }
+      _ => ()
+    }
+  }
+  removed
 }
 
 ///|

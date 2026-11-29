@@ -19,6 +19,11 @@
   <!-- Action confirmation toast (R world reset guard, autosave, craft alerts) -->
   <div id="hud-toast" class="hud-toast hidden" role="status" aria-live="polite"></div>
 
+  <!-- Browser Autoplay Audio Unlock Prompt (auto-hides the instant AudioContext is running) -->
+  <button id="audio-unlock-banner" class="audio-unlock-banner hidden" type="button">
+    &#9835; Click anywhere or press any key to start Music &amp; Sound
+  </button>
+
   <!-- Optical Precision Crosshair + Hold-to-Break Progress Bar -->
   <div id="crosshair" class="crosshair" aria-hidden="true">
     <span class="ch-arm ch-h"></span>
@@ -380,6 +385,7 @@
       <!-- 10-Track Composer Council OST Bar ("The Silk of Seven Stars") -->
       <div id="ost-player" class="ost-player" aria-label="Original Soundtrack Album">
         <div class="ost-header">
+          <img id="ost-cover-thumb" class="ost-cover-thumb" src="./audio/ost/art/02.jpg" alt="Chapter artwork" width="52" height="52" decoding="async" />
           <div class="ost-title-wrap">
             <span class="ost-kicker">OST ALBUM &middot; THE SILK OF SEVEN STARS</span>
             <span id="ost-now-playing" class="ost-now-playing">02 &middot; Sunlit Moonmeadow &middot; G Ionian</span>

@@ -168,7 +168,7 @@ export class SoundMixer {
     this.ostTrackMap = new Map();
     this.ostManifestCues = new Map();
     this.ostBuffers = new Map();
-    this.ostLoading = new Set();
+    this.ostLoadPromises = new Map();
     this.ostMode = "adaptive"; // "adaptive" | "album"
     this.ostCurrentTrackId = "ost_02_sunlit_moonmeadow";
     this.ostDesiredTrackId = "ost_02_sunlit_moonmeadow";
@@ -265,25 +265,26 @@ export class SoundMixer {
   _decodeOstTrack(trackId) {
     if (!this.ctx || !this._hasRenderedOst(trackId)) return Promise.resolve(null);
     if (this.ostBuffers.has(trackId)) return Promise.resolve(this.ostBuffers.get(trackId));
-    if (this.ostLoading.has(trackId)) return Promise.resolve(null);
+    if (this.ostLoadPromises.has(trackId)) return this.ostLoadPromises.get(trackId);
     const meta = this.ostManifestCues.get(trackId);
     if (!meta || !meta.filename) return Promise.resolve(null);
-    this.ostLoading.add(trackId);
-    return fetch(`${this.baseUrl}/ost/${meta.filename}`)
+    const promise = fetch(`${this.baseUrl}/ost/${meta.filename}`)
       .then((resp) => {
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         return resp.arrayBuffer();
       })
       .then((arrBuf) => (this.ctx ? this.ctx.decodeAudioData(arrBuf.slice(0)) : null))
       .then((buf) => {
-        this.ostLoading.delete(trackId);
+        this.ostLoadPromises.delete(trackId);
         if (buf) this.ostBuffers.set(trackId, buf);
         return buf;
       })
       .catch(() => {
-        this.ostLoading.delete(trackId);
+        this.ostLoadPromises.delete(trackId);
         return null;
       });
+    this.ostLoadPromises.set(trackId, promise);
+    return promise;
   }
 
   _fadeOutLegacyBeds(fadeSec = 1.8) {
@@ -557,6 +558,24 @@ export class SoundMixer {
     }
   }
 
+  startPlaying(tod = 0.25) {
+    this.musicActive = true;
+    this.ostPreviewActive = false;
+    this.activeMusicBed = typeof tod === "number" && tod >= 0.5 ? "night" : "day";
+    this.unlock();
+    if (this.ctx && this.ctx.state === "running") {
+      this._ensureLoopingBeds();
+      if (this._usingAlbumAudio()) {
+        this._playOstTrackBuffer(this.ostCurrentTrackId, 1.0);
+        if (!this.ostActiveNode) {
+          this._syncMusicGains(0.35);
+        }
+      } else {
+        this._syncMusicGains(0.35);
+      }
+    }
+  }
+
   unlock() {
     if (typeof window === "undefined") return;
     if (!this.ctx) {
@@ -568,7 +587,9 @@ export class SoundMixer {
       this._applyBusVolumes(0.02);
       if (this.buffers.size > 0) {
         this._ensureLoopingBeds();
-        this._syncMusicGains(0.35);
+        if (!this.ostActiveNode) {
+          this._syncMusicGains(0.35);
+        }
       } else if (!this.decodePromise) {
         this._decodeAllBuffers();
       }
@@ -988,6 +1009,7 @@ export class SoundMixer {
     openScreen = "",
     nearbyHostile = false,
     nearWorldEdge = false,
+    moonbitOstTrack = null,
     active = true,
   } = {}) {
     this.setUnderwater(eyeInWater);
@@ -995,20 +1017,27 @@ export class SoundMixer {
       this.ostPreviewActive = false;
     }
 
-    // Determine adaptive 10-track OST chapter with hysteresis
+    // Determine adaptive 10-track OST chapter with hysteresis (preferring compiled MoonBit ostTrack)
     const nowWall = typeof performance !== "undefined" ? performance.now() : Date.now();
     if (this.ostMode === "adaptive") {
-      const choice = this._selectAdaptiveOstTrack({
-        distToShrine,
-        isNight,
-        tod: typeof tod === "number" ? tod : isNight ? 0.75 : 0.25,
-        playerY,
-        skyLight,
-        biome,
-        openScreen,
-        nearbyHostile,
-        nearWorldEdge,
-      });
+      const choice =
+        moonbitOstTrack && this.ostTrackMap.has(moonbitOstTrack)
+          ? {
+              id: moonbitOstTrack,
+              crossfade: moonbitOstTrack === "ost_09_ripples_at_the_edge_of_sleep" ? 2.4 : 4.0,
+              urgent: moonbitOstTrack === "ost_09_ripples_at_the_edge_of_sleep",
+            }
+          : this._selectAdaptiveOstTrack({
+              distToShrine,
+              isNight,
+              tod: typeof tod === "number" ? tod : isNight ? 0.75 : 0.25,
+              playerY,
+              skyLight,
+              biome,
+              openScreen,
+              nearbyHostile,
+              nearWorldEdge,
+            });
       if (choice.id !== this.ostCurrentTrackId) {
         const cooldownMs = choice.urgent ? 1200 : 3000;
         if (this.ostSwitchPendingId !== choice.id) {
@@ -1032,13 +1061,20 @@ export class SoundMixer {
     if (useAlbum) {
       this.musicActive = Boolean(active);
       if (this.ctx) {
-        this._fadeOutLegacyBeds(1.2);
         if (active || this.ostPreviewActive) {
-          this._playOstTrackBuffer(this.ostCurrentTrackId, 2.5);
-        } else if (this.ostActiveNode) {
-          const g = this.ostActiveNode.gain.gain;
-          g.cancelScheduledValues(this.ctx.currentTime);
-          g.setTargetAtTime(0.0, this.ctx.currentTime, 0.25);
+          this._playOstTrackBuffer(this.ostCurrentTrackId, 2.0);
+          // Zero-silence bridge: keep the decoded core bed playing until the OST track buffer finishes decoding
+          if (!this.ostActiveNode) {
+            const bridgeTod = typeof tod === "number" ? tod : isNight ? 0.75 : 0.25;
+            this.updateMusic(bridgeTod, true);
+          }
+        } else {
+          this._fadeOutLegacyBeds(0.6);
+          if (this.ostActiveNode) {
+            const g = this.ostActiveNode.gain.gain;
+            g.cancelScheduledValues(this.ctx.currentTime);
+            g.setTargetAtTime(0.0, this.ctx.currentTime, 0.25);
+          }
         }
       }
     } else if (!active && this.ostPreviewActive) {

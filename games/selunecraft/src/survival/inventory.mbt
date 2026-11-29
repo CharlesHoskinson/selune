@@ -49,6 +49,19 @@ pub fn Inventory::new() -> Inventory {
 }
 
 ///|
+/// Survival-mode starter kit: Moonsteel Sword (Slot 0), Stone Pickaxe, Wood Axe,
+/// 8 Torches, and 6 Moonberries so the wanderer enters the dream ready to explore and defend.
+pub fn Inventory::new_survival_starter() -> Inventory {
+  let inv = Inventory::new()
+  inv.slots[0] = Stack(MoonsteelSword, 1, ItemId::MoonsteelSword.max_durability())
+  inv.slots[1] = Stack(StonePickaxe, 1, ItemId::StonePickaxe.max_durability())
+  inv.slots[2] = Stack(WoodAxe, 1, ItemId::WoodAxe.max_durability())
+  inv.slots[3] = Stack(Torch, 8, 0)
+  inv.slots[4] = Stack(Moonberry, 6, 0)
+  inv
+}
+
+///|
 /// Creative-mode default hotbar matching v1's 9 building blocks.
 pub fn Inventory::new_creative() -> Inventory {
   let inv = Inventory::new()
