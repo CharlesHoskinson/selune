@@ -1,16 +1,17 @@
 {
-  "schema": "selunecraft-ost-album/1",
+  "schema": "selunecraft-ost-album/2",
   "album": {
     "title": "The Silk of Seven Stars",
-    "subtitle": "Ten Luminous Chapters from Selûne's Living Dream",
-    "premise": "This world is a living dream of Selûne's imagination—ethereal, strictly instrumental, and chamber-elegant, with zero external lore. Every birch terrace, ridge, crystal pool, hearth spark, and horizon ripple is a musical gesture taking physical form.",
+    "subtitle": "Ten Luminous Chapters from Selûne's Living Dream (Extended Symphonic Edition)",
+    "total_runtime_seconds": 4110,
+    "premise": "This world is a living dream of Selûne's imagination—ethereal, strictly instrumental, and chamber-elegant, with zero external lore. Each 5.5 to 8.5 minute chapter unfolds as a multi-movement chamber composition with custom cover artwork.",
     "composer_council": {
       "seats": [
         "Claude Fable 5.2 (Anthropic)",
         "Codex GPT-6.2-Astra high (OpenAI)",
         "Antigravity Gemini 4 Neon xhigh (Google)"
       ],
-      "protocol": "3 independent proposals -> blinded non-author pairwise review across all 3 families -> synthesis resolving every actionable dissent",
+      "protocol": "3 independent proposals -> blinded non-author pairwise review across all 3 families -> extended multi-movement symphonic edition resolving every actionable dissent",
       "tonal_architecture": "D Lydian bookends (Tracks 1 & 10) framing a 1-sharp / 2-sharp crossfade-safe diatonic spine (Tracks 2-9: G Ionian, E Dorian, A Mixolydian, B Aeolian, D Ionian, A Dorian, E Aeolian, B Phrygian) so any open-world biome, hearth, or sky crossfade stays consonant.",
       "leitmotifs": [
         {
@@ -30,7 +31,7 @@
         }
       ]
     },
-    "provider": "ElevenLabs Music v2.5 (force_instrumental=true, 60000ms) + ffmpeg loudnorm",
+    "provider": "ElevenLabs Music v2.5 (force_instrumental=true, 330000-510000ms) + ffmpeg loudnorm",
     "track_count": 10
   },
   "cues": [
@@ -40,6 +41,7 @@
       "title": "Awakening in the Dream (A Fold in the Silver Mist)",
       "chapter": "Consciousness begins as silver mist folds into alabaster silk, and the Moonstone Shrine crystallizes beneath bare feet. Seven drifting points of starlight appear through the translucent skylight as Selûne's first waking thought notices you.",
       "game_context": "Title screen and first awakening inside the Moonstone Shrine before stepping into the overworld.",
+      "artwork": "art/01.jpg",
       "routing": {
         "trigger": "title_or_awakening",
         "fallback_bed": "day",
@@ -49,8 +51,8 @@
       "kind": "music",
       "category": "music",
       "model_id": "music_v2_5",
-      "music_length_ms": 60000,
-      "duration_seconds": 60.0,
+      "music_length_ms": 330000,
+      "duration_seconds": 330.0,
       "force_instrumental": true,
       "loop": false,
       "spatial": false,
@@ -66,11 +68,12 @@
         "concert harp",
         "celesta",
         "alto flute",
+        "solo cello",
         "muted chamber strings"
       ],
       "visual_palette": "Silver mist parting into pale alabaster silk, cyan skylight reflections, and seven starlight motes over still shrine water.",
-      "motif_usage": "Introduces Silk Fold softly on solo viola and alto flute, answers with Seven Lamps on harp and celesta, and shimmers gently on D Lydian's raised fourth.",
-      "prompt": "Strictly instrumental ethereal chamber prelude, no vocals, no singing, no choir, no humming, no lyrics, no drums, no percussion. D Lydian, unhurried 60 BPM. Opens quietly from hushed muted chamber strings and bowed crystal glass like silver mist parting. Solo viola and alto flute introduce a tender rising-fifth melody that steps higher and settles gently, answered by sparkling concert harp and celesta arpeggios like seven points of starlight. Luminous marble-hall acoustics, delicate piano rising to warm mezzo-piano, closing on a glowing sustained major chord with calm natural decay."
+      "motif_usage": "Five-part awakening prelude: mist drone -> solo viola & alto flute Silk Fold -> harp & celesta Seven Lamps bloom -> warm chamber string reflection -> luminous D Lydian resolution and natural decay.",
+      "prompt": "Strictly instrumental extended ethereal chamber prelude in five flowing movements, no vocals, no singing, no choir, no humming, no lyrics, no drums, no percussion. D Lydian, unhurried 60 BPM, luminous marble-hall acoustics. Movement I opens from hushed mist with sustained muted chamber strings, warm low cello harmonics, and delicate bowed crystal glass shimmering like silver vapor parting. Movement II introduces a tender solo viola melody built on an open rising fifth that steps gently higher and settles, echoed by solo alto flute as concert harp enters with sparse glowing fifths. Movement III blooms gracefully as harp and sparkling celesta weave interwoven seven-note starlight arpeggios while muted strings shift softly through luminous Lydian ninth chords and warm inner countermelodies. Movement IV pulls back to an intimate chamber dialogue between solo cello, alto flute, and crystalline harp harmonics like reflections across a shallow water basin, allowing wide, contemplative space between phrases. Movement V gently unites viola, alto flute, harp, celesta, and warm muted strings in serene mezzo-piano wonder before thinning back to solo harp and glass chimes, closing on a radiant, sustained D Lydian major chord with long natural hall decay."
     },
     {
       "track_number": 2,
@@ -78,6 +81,7 @@
       "title": "Sunlit Moonmeadow",
       "chapter": "Outside the shrine, Selûne dreams daylight so vividly that every pale birch leaf casts a soft shadow across emerald terraces. Seven curious wisps drift among opening moonflowers as the wanderer walks her warmest waking thought.",
       "game_context": "Daytime exploration, gathering, and serene building across the Moonmeadow terraces.",
+      "artwork": "art/02.jpg",
       "routing": {
         "trigger": "biome_moonmeadow_day",
         "fallback_bed": "day",
@@ -87,8 +91,8 @@
       "kind": "music",
       "category": "music",
       "model_id": "music_v2_5",
-      "music_length_ms": 60000,
-      "duration_seconds": 60.0,
+      "music_length_ms": 390000,
+      "duration_seconds": 390.0,
       "force_instrumental": true,
       "loop": true,
       "spatial": false,
@@ -104,11 +108,12 @@
         "alto flute",
         "clarinet",
         "celesta",
+        "solo cello",
         "muted chamber strings"
       ],
       "visual_palette": "Sunlit emerald grass, silver-white birch bark, pearlescent moonflower petals, and buoyant glowing wisps.",
-      "motif_usage": "Seven Lamps turns into a lilting 3/4 harp and celesta meadow waltz while alto flute and warm clarinet trade the sunlit Silk Fold contour.",
-      "prompt": "Strictly instrumental pastoral chamber waltz, no vocals, no singing, no choir, no humming, no lyrics, no drums, no percussion. G major, lilting 3/4 at 84 BPM. Flowing concert harp arpeggios and warm muted chamber strings sway like sunlit meadow grass while alto flute and mellow clarinet trade an airy rising-fifth lyric melody. Delicate celesta sparkles and soft pizzicato strings glint like drifting wisps among pale flowers. Clear, tender, sunlit mezzo-piano dynamics in an open wooden hall. Continuous steady texture and even energy throughout, no final cadence, no fade-out, returning smoothly to the opening harp ostinato for a seamless loop."
+      "motif_usage": "Extended pastoral rondo in 3/4: harp ostinato & alto flute Silk Fold -> clarinet & celesta wisp interplay -> warm E minor/C major meadow modulation -> hushed birch-shade interlude -> sunlit reprise returning seamlessly to the opening harp ostinato.",
+      "prompt": "Strictly instrumental extended pastoral chamber suite in flowing 3/4 waltz meter, no vocals, no singing, no choir, no humming, no lyrics, no drums, no percussion. G major, tender sunlit 84 BPM in an open, airy wooden concert room. Part I opens with a buoyant, flowing concert harp ostinato and soft pizzicato strings beneath an airy alto flute melody built on a graceful rising fifth. Part II answers with mellow clarinet and delicate celesta sparkles dancing like seven luminous wisps above pale moonflowers while warm muted strings cushion the harmony. Part III expands smoothly into sunlit harmonic excursions through relative minor and warm major-seventh pastures, letting solo cello sing a lyrical countermelody under rippling harp arpeggios. Part IV drifts into a tranquil, sun-dappled interlude beneath silver birch canopies—sparser harp harmonics, soft woodwind calls, and gentle string swells with unhurried phrasing. Part V returns effortlessly to the opening G major harp figure, intertwining flute, clarinet, celesta, and warm strings in clear, affectionate mezzo-piano radiance. Continuous steady swaying texture and even energy at the boundary, no final cadence, no fade-out, returning smoothly to the opening harp ostinato for a seamless loop."
     },
     {
       "track_number": 3,
@@ -116,6 +121,7 @@
       "title": "Silverpine Highlands",
       "chapter": "Selûne draws the cool ridges farther apart until white clouds drift comfortably between tall silver-needled pines. Standing on a quiet overlook, the wanderer hears the high wind finish a phrase across the next crest.",
       "game_context": "Exploration along Silverpine Highlands ridges, snow-dusted peaks, and high misty overlooks.",
+      "artwork": "art/03.jpg",
       "routing": {
         "trigger": "biome_silverpine_day",
         "fallback_bed": "day",
@@ -125,8 +131,8 @@
       "kind": "music",
       "category": "music",
       "model_id": "music_v2_5",
-      "music_length_ms": 60000,
-      "duration_seconds": 60.0,
+      "music_length_ms": 420000,
+      "duration_seconds": 420.0,
       "force_instrumental": true,
       "loop": true,
       "spatial": false,
@@ -142,11 +148,12 @@
         "solo viola",
         "solo cello",
         "concert harp",
-        "bowed vibraphone"
+        "bowed vibraphone",
+        "muted chamber strings"
       ],
       "visual_palette": "Cool silver-blue pine needles, drifting alabaster cloud banks, snow-lit stone ridges, and crisp mountain air.",
-      "motif_usage": "Silk Fold stretches to double breadth across stereo calls between alto flute and distant solo viola over a steady cello horizon drone and sparse harp fifths.",
-      "prompt": "Strictly instrumental misty alpine chamber ambient, no vocals, no singing, no choir, no humming, no lyrics, no drums, no percussion. E Dorian, spacious 68 BPM. A sustained warm cello pedal and soft muted string harmonics hold a cool mountain horizon while alto flute and distant solo viola exchange a wide, unhurried rising-fifth modal melody. Sparse concert harp fifths and gentle bowed vibraphone shimmer like mist drifting through silver pines. Cool, contemplative, open stereo space with soft valley reflections and calm piano dynamics. Steady continuous cello and string bed throughout, no final cadence, no fade-out, matching the opening level for a seamless loop."
+      "motif_usage": "Spacious seven-minute ridge meditation: sustained cello horizon pedal -> wide antiphonal flute/viola Silk Fold calls across clouds -> harp fifths & bowed vibraphone alpine mist -> luminous A major Dorian cloud-break -> hushed return to the opening cello horizon.",
+      "prompt": "Strictly instrumental extended misty alpine chamber meditation, no vocals, no singing, no choir, no humming, no lyrics, no drums, no percussion. E Dorian, spacious 68 BPM with wide stereo depth and cool mountain-valley reflections. Section I establishes a sustained, warm low cello pedal and airy muted string harmonics like wind gliding across silver-needled pine ridges. Section II introduces long, unhurried melodic calls traded across the stereo field between solo alto flute on the near crest and distant solo viola answering across the mist. Section III deepens the landscape with sparse, resonant concert harp fifths and delicate bowed vibraphone shimmers floating like slow alabaster cloud banks between snow-dusted peaks. Section IV brightens gently through open Dorian major-sixth harmonies as divided muted strings swell into a tranquil panoramic overlook, solo cello and viola weaving slow parallel sixths before parting again. Section V settles peacefully back into pure wind-lit stillness, high harp harmonics glinting like faint daytime stars above the steady cello horizon. Calm, contemplative piano dynamics throughout with unbroken sustained cello and string bed, no final cadence, no fade-out, matching the opening level cleanly for a seamless loop."
     },
     {
       "track_number": 4,
@@ -154,6 +161,7 @@
       "title": "Starlight Canyon",
       "chapter": "Banded cliffs of rose-gold sandstone rise above violet starlight sand where cyan crystal flowers open to bright noon. Here the dream holds itself perfectly still, letting every translucent mineral edge catch the light.",
       "game_context": "Daytime exploration across Starlight Canyon sandstone mesas, arches, violet sand beds, and crystal gardens.",
+      "artwork": "art/04.jpg",
       "routing": {
         "trigger": "biome_canyon_day",
         "fallback_bed": "day",
@@ -163,8 +171,8 @@
       "kind": "music",
       "category": "music",
       "model_id": "music_v2_5",
-      "music_length_ms": 60000,
-      "duration_seconds": 60.0,
+      "music_length_ms": 390000,
+      "duration_seconds": 390.0,
       "force_instrumental": true,
       "loop": true,
       "spatial": false,
@@ -181,11 +189,12 @@
         "solo oboe",
         "solo viola",
         "celesta",
-        "tuned glass chimes"
+        "tuned glass chimes",
+        "solo cello"
       ],
       "visual_palette": "Banded rose-gold sandstone cliffs, luminous violet starlight sand, and sparkling silverfire-cyan crystal blossoms.",
-      "motif_usage": "Seven Lamps gleams across interlocking harp, nylon guitar, and tuned glass glints while solo oboe and warm viola double stops trace a radiant A Mixolydian Silk Fold.",
-      "prompt": "Strictly instrumental sunlit desert chamber piece, no vocals, no singing, no choir, no humming, no lyrics, no drums, no percussion. A Mixolydian, poised 80 BPM. Interlocking concert harp and fingerpicked nylon-string guitar weave sparkling crystalline arpeggios over warm sustained viola and cello harmonies. Solo oboe offers a graceful, sun-warmed lyric melody while celesta and delicate tuned glass chimes glint like cyan crystal blossoms against rose-gold sandstone. Warm dry canyon acoustics with gentle echoes, clear radiant mezzo-piano dynamics. Continuous steady plucked pattern throughout, no final cadence, no fade-out, returning evenly to the opening harp ripple for a seamless loop."
+      "motif_usage": "Radiant six-and-a-half-minute desert prism suite: interlocking harp & nylon guitar Seven Lamps -> sun-warmed oboe Silk Fold cantabile -> broad viola sixths painting sandstone strata -> sparkling celesta & glass chime refraction interlude -> glowing reprise into opening harp ripple.",
+      "prompt": "Strictly instrumental extended sunlit canyon chamber suite, no vocals, no singing, no choir, no humming, no lyrics, no drums, no percussion. A Mixolydian, poised 80 BPM with warm dry sandstone acoustics and crisp natural echoes. Section I opens with interlocking concert harp and fingerpicked acoustic nylon guitar weaving sparkling, crystalline arpeggios over a warm low cello drone like sunlight across banded rose-gold cliffs. Section II brings in solo oboe with a graceful, sun-warmed lyric melody answered by broad double-stopped solo viola harmonies that paint sweeping sandstone arches above violet sand. Section III shifts into a radiant, still midday oasis where delicate celesta and tuned glass chimes glint like cyan crystal blossoms opening to the sun, echoing gently off distant canyon walls. Section IV unfolds a warmer harmonic passage through sunlit Mixolydian flat-seventh progressions as oboe, viola, and cello intertwine in expressive chamber counterpoint above steady plucked patterns. Section V glides smoothly back to the shimmering opening harp and nylon guitar figure, keeping crystal clarity and poised mezzo-piano energy intact. Continuous steady plucked pattern throughout, no final cadence, no fade-out, returning evenly to the opening harp ripple for a seamless loop."
     },
     {
       "track_number": 5,
@@ -193,6 +202,7 @@
       "title": "Caverns of Liquid Starlight",
       "chapter": "Far beneath the sleeping hills, crystal skylights pour hushed silverfire into mineral grottos and mirror-smooth pools. A single glowing droplet makes the reflected ceiling tremble, as though Selûne were dreaming the stars a second time underground.",
       "game_context": "Subterranean exploration inside caves, crystal grottos, ore veins, and flooded starlight pools.",
+      "artwork": "art/05.jpg",
       "routing": {
         "trigger": "underground_cavern",
         "fallback_bed": "night",
@@ -202,8 +212,8 @@
       "kind": "music",
       "category": "music",
       "model_id": "music_v2_5",
-      "music_length_ms": 60000,
-      "duration_seconds": 60.0,
+      "music_length_ms": 450000,
+      "duration_seconds": 450.0,
       "force_instrumental": true,
       "loop": true,
       "spatial": false,
@@ -219,11 +229,12 @@
         "solo cello",
         "celesta",
         "concert harp",
-        "bowed crystal glass"
+        "bowed crystal glass",
+        "muted chamber strings"
       ],
       "visual_palette": "Indigo mineral shadows, glowing cyan liquid starlight pools, translucent crystal ceilings, and slow concentric ripples.",
-      "motif_usage": "Seven Lamps inverts into sparse descending celesta and harp water-droplet figures over deep cello and bass clarinet fifths, touched by bowed glass Waterline ripples.",
-      "prompt": "Strictly instrumental subterranean ambient chamber music, no vocals, no singing, no choir, no humming, no lyrics, no drums, no percussion. B minor Aeolian, very slow 56 BPM. Warm low cello harmonics, soft bass clarinet, and muted string bed hold a deep glowing stillness beneath the earth. Sparse descending celesta notes, gentle harp plucks, and softly bowed crystal glass fall like luminous water droplets into a still subterranean pool. Vast mineral-grotto reverb with silky crystal clarity, quiet pianissimo-to-piano dynamics. Unbroken sustained harmonic bed throughout, no final cadence, no fade-out, returning smoothly to the opening low fifth for a seamless loop."
+      "motif_usage": "Deep seven-and-a-half-minute subterranean nocturne: resonant low cello & bass clarinet open fifth -> inverted celesta/harp droplet Seven Lamps -> bowed glass Waterline ripples -> serene D major crystal-skylight bloom -> hushed return to subterranean stillness.",
+      "prompt": "Strictly instrumental extended subterranean ambient chamber nocturne, no vocals, no singing, no choir, no humming, no lyrics, no drums, no percussion. B minor Aeolian, very slow 56 BPM inside vast, luminous mineral-grotto acoustics with silky crystal clarity. Part I establishes an unbroken, deep glowing stillness with warm low cello harmonics, hushed bass clarinet, and soft muted chamber strings holding wide open fifths. Part II introduces sparse descending celesta drops and inverted concert harp notes falling like luminous water droplets into a mirror-still underground lake, each crystal attack blooming in long dark echoes. Part III gently bends the mineral light with softly bowed crystal glass tracing close rippling intervals while a slow, lyrical solo cello murmurs a contemplative rising-fifth phrase far beneath the earth. Part IV drifts briefly into a radiant, translucent relative-major crystal-skylight passage—warm strings and shimmering high harp harmonics glowing cyan over still water—before easing gently back into indigo mineral depth. Part V settles seamlessly into the opening low fifth and hushed crystal droplets at quiet pianissimo-to-piano dynamics. Unbroken sustained harmonic bed throughout, no final cadence, no fade-out, returning smoothly to the opening low fifth for a seamless loop."
     },
     {
       "track_number": 6,
@@ -231,6 +242,7 @@
       "title": "Hands of Silverfire (The Co-Dreamer)",
       "chapter": "Beside a lit Silverfire hearth, the wanderer carves moonstone, blows starlight glass, and sets a cooling pane on the sill. Selûne leaves a quiet space inside her phrase, and the wanderer's glass rings softly there—for the first time, she is not dreaming alone.",
       "game_context": "Crafting at workbenches, smelting at Silverfire furnaces, and cozy sanctuary building.",
+      "artwork": "art/06.jpg",
       "routing": {
         "trigger": "crafting_or_hearth",
         "fallback_bed": "day",
@@ -240,8 +252,8 @@
       "kind": "music",
       "category": "music",
       "model_id": "music_v2_5",
-      "music_length_ms": 60000,
-      "duration_seconds": 60.0,
+      "music_length_ms": 360000,
+      "duration_seconds": 360.0,
       "force_instrumental": true,
       "loop": true,
       "spatial": false,
@@ -257,11 +269,12 @@
         "concert harp",
         "acoustic nylon guitar",
         "solo viola",
-        "solitary tuned glass chime"
+        "solitary tuned glass chime",
+        "muted string quartet"
       ],
       "visual_palette": "Warm rose-gold hearthlight meeting cyan silverfire sparks, blown starlight glass panes, carved alabaster, and intimate wooden shelter.",
-      "motif_usage": "Introduces the wanderer's signature timbres—felt upright piano and a solitary cooling-glass chime—completing the solo viola's open Silk Fold phrase in warm consonant D Ionian.",
-      "prompt": "Strictly instrumental warm intimate chamber piece, no vocals, no singing, no choir, no humming, no lyrics, no drums, no percussion. D major, gently flowing 88 BPM. Soft felt upright piano and fingerpicked acoustic nylon guitar weave an inviting, hand-crafted melody with warm plucked concert harp and pizzicato strings. A solo viola offers a tender open phrase answered each time by a single clear ringing glass chime, like freshly cooled glass beside a glowing hearth. Cozy close wooden-room acoustics, hopeful mezzo-piano warmth throughout. Even steady accompaniment, no final cadence, no fade-out, cycling seamlessly back into the opening piano and harp pattern."
+      "motif_usage": "Six-minute hearthside duet: felt upright piano & nylon guitar craft pulse -> solo viola open Silk Fold answered by the solitary cooling-glass chime -> warm string quartet hearth bloom -> quiet midnight-window reflection -> joyful return to the co-dreamer's piano and harp weave.",
+      "prompt": "Strictly instrumental extended intimate hearthside chamber suite, no vocals, no singing, no choir, no humming, no lyrics, no drums, no percussion. D major, gently flowing 88 BPM in cozy, close wooden-room acoustics with warm rose-gold clarity. Section I introduces the wanderer's own instruments—soft felt upright piano and fingerpicked acoustic nylon guitar weaving a tender, curious, hand-crafted accompaniment alongside warm plucked concert harp and light pizzicato strings. Section II brings in solo viola offering an open, affectionate rising-fifth phrase and leaving a gentle pause, answered each time by a single clear ringing tuned glass chime like freshly cooled starlight glass on a moonstone sill. Section III expands into a warm, glowing duet as a small muted string quartet enters like hearthlight filling the room, felt piano and harp trading luminous variations while sparkling celesta glints drift like cyan silverfire embers. Section IV softens into a quiet twilight-window reflection where solo piano, viola, and solitary glass chime converse softly as evening settles outside. Section V brightens warmly back into the inviting opening felt piano and harp weave. Even steady accompaniment, hopeful mezzo-piano warmth, no final cadence, no fade-out, cycling seamlessly back into the opening piano and harp pattern."
     },
     {
       "track_number": 7,
@@ -269,6 +282,7 @@
       "title": "Turning of the Eight Moons",
       "chapter": "Rose-gold fades into twilight amethyst as eight luminous lunar phases begin their slow, silent rotation overhead. Each crescent is a different way Selûne remembers silver light while the daytime terraces fold gently into dusk.",
       "game_context": "Dusk-to-evening transition, twilight wandering, and lunar-phase changes across the sky.",
+      "artwork": "art/07.jpg",
       "routing": {
         "trigger": "dusk_twilight",
         "fallback_bed": "night",
@@ -278,8 +292,8 @@
       "kind": "music",
       "category": "music",
       "model_id": "music_v2_5",
-      "music_length_ms": 60000,
-      "duration_seconds": 60.0,
+      "music_length_ms": 480000,
+      "duration_seconds": 480.0,
       "force_instrumental": true,
       "loop": true,
       "spatial": false,
@@ -294,12 +308,13 @@
         "concert harp",
         "solo viola",
         "alto flute",
+        "solo cello",
         "celesta",
         "muted chamber strings"
       ],
       "visual_palette": "Twilight amethyst heavens, fading rose-gold horizon bands, and eight pearlescent lunar phases turning slowly above silvered water.",
-      "motif_usage": "Cyclic swaying harp ground brightens and dims across moon-phase waves while solo viola and alto flute glide through Silk Fold over velvety A Dorian strings.",
-      "prompt": "Strictly instrumental twilight chamber nocturne, no vocals, no singing, no choir, no humming, no lyrics, no drums, no percussion. A Dorian, graceful swaying 6/8 at 64 BPM. A hypnotic repeating concert harp figure gently brightens and dims in slow luminous waves like eight moon phases turning across an amethyst sky. Solo viola and alto flute share a long, lyrical rising-fifth melody cushioned by velvety muted strings and delicate celesta glints. Spacious evening concert-hall acoustics, poised piano-to-mezzo-piano swells. Cyclic steady motion throughout, no final cadence, no fade-out, leading effortlessly back into the opening twilight harp wave for a seamless loop."
+      "motif_usage": "Eight-minute lunar cycle passacaglia in swaying 6/8: eight evolving ~1-minute variations waxing from rose-gold New Moon through luminous Full Selûne bloom and waning gracefully back into velvet amethyst dusk.",
+      "prompt": "Strictly instrumental extended twilight chamber passacaglia in graceful swaying 6/8 meter, no vocals, no singing, no choir, no humming, no lyrics, no drums, no percussion. A Dorian, stately 64 BPM in spacious evening concert-hall acoustics. Built as eight slowly turning harmonic waves like eight luminous moon phases gliding across a twilight amethyst sky. Waves I and II begin tenderly in fading rose-gold dusk as a hypnotic repeating concert harp figure sways beneath velvet muted strings and a quiet solo viola melody. Waves III and IV wax gently brighter as alto flute joins solo viola in soaring, intertwining rising-fifth lines while warm solo cello deepens the bass and delicate celesta glints shimmer like stars emerging over still water. Wave V reaches a serene, silver-white Full Moon glow—lush divisi muted strings, radiant harp arpeggios, flute, and viola floating in poised, luminous mezzo-piano clarity without bombast. Waves VI and VII wane gracefully back into deeper amethyst reflection, trading spacious duets between alto flute, celesta, and warm cello over gentle harp waves. Wave VIII softens smoothly back into the exact twilight harp ground and muted string voicing of the opening. Cyclic steady 6/8 motion throughout, no final cadence, no fade-out, leading effortlessly back into the opening twilight harp wave for a seamless loop."
     },
     {
       "track_number": 8,
@@ -307,6 +322,7 @@
       "title": "Astral Midnight",
       "chapter": "In the deepest velvet center of Selûne's imagination, starlight hangs close enough to touch while crystal shrines mirror themselves on ink-dark water. Inside a distant shrine, the wanderer's hearth-glass tone now shines as if it had always belonged there.",
       "game_context": "Deep midnight overworld exploration, stargazing beside lakes, and nocturnal crystal shrines.",
+      "artwork": "art/08.jpg",
       "routing": {
         "trigger": "midnight_deep",
         "fallback_bed": "night",
@@ -316,8 +332,8 @@
       "kind": "music",
       "category": "music",
       "model_id": "music_v2_5",
-      "music_length_ms": 60000,
-      "duration_seconds": 60.0,
+      "music_length_ms": 510000,
+      "duration_seconds": 510.0,
       "force_instrumental": true,
       "loop": true,
       "spatial": false,
@@ -331,13 +347,14 @@
       "instrumentation": [
         "muted chamber strings",
         "solo cello",
+        "solo violin",
         "celesta",
         "concert harp harmonics",
         "solitary tuned glass chime"
       ],
       "visual_palette": "Deep astral midnight indigo, seven pinpoints of starlight reflected across black mirror water, and glowing cyan-alabaster shrines.",
-      "motif_usage": "Suspends Seven Lamps as widely spaced star-points on celesta and harp harmonics while the wanderer's solitary tuned glass chime glows calmly at the center of the E Aeolian harmony.",
-      "prompt": "Strictly instrumental celestial ambient chamber nocturne, no vocals, no singing, no choir, no humming, no lyrics, no drums, no percussion. E minor Aeolian, extremely slow 52 BPM, nearly pulseless. Deep sustained muted chamber strings and warm cello hold wide open fifths like an indigo night sky mirrored on black water. High celesta and harp harmonics glint like seven scattered stars across spacious silence, answered softly by a single familiar resonant glass tone. Expansive starlit-hall acoustics, weightless serene pianissimo dynamics with glassy clarity. Continuous sustained harmonic bed throughout, no final cadence, no fade-out, matching the opening chord for a seamless loop."
+      "motif_usage": "Eight-and-a-half-minute weightless cosmos nocturne: endless open-fifth muted strings -> widely spaced celesta & harp harmonic Seven Lamps -> solitary familiar hearth-glass chime at the center -> ultra-high solo violin floating over mirrored obsidian water -> serene return to the opening starlit chord.",
+      "prompt": "Strictly instrumental extended celestial ambient chamber nocturne, no vocals, no singing, no choir, no humming, no lyrics, no drums, no percussion. E minor Aeolian, extremely slow 52 BPM, nearly pulseless, in expansive starlit-hall acoustics with glassy clarity. Movement I drifts weightlessly into velvet midnight indigo as deep sustained muted chamber strings and warm solo cello hold wide open fifths doubled across octaves like an endless night sky mirrored on black glass water. Movement II scatters high celesta notes and delicate concert harp harmonics across wide silences like seven drifting stars, each sparkle answered softly by a single familiar, pure resonant glass chime glowing from a distant crystal shrine. Movement III floats an ultra-high, pianissimo solo violin tracing a slow, suspended rising-fifth melody above gently shifting minor-ninth and C major-seventh water reflections. Movement IV slows further into pure luminous contemplation—alternating deep muted string swells, lone harp harmonics, and the warm solitary glass tone hanging calmly at the center of the harmony as gravity dissolves. Movement V glides seamlessly back into the opening sustained E minor fifth and scattered starlight points at serene pianissimo dynamics. Continuous sustained harmonic bed throughout, no final cadence, no fade-out, matching the opening chord for a seamless loop."
     },
     {
       "track_number": 9,
@@ -345,17 +362,18 @@
       "title": "Ripples at the Edge of Sleep",
       "chapter": "At the unlit fringe of Selûne's attention, half-formed silhouettes ripple across pale mist and dark water a moment before the hand that casts them. Nothing brutal intrudes; the dream simply shivers like spun glass, calling the wanderer to quiet alertness.",
       "game_context": "Nocturnal tension near Shadow Stalkers, Umbra Slimes, or the mist-shrouded unlit fringes of the dream.",
+      "artwork": "art/09.jpg",
       "routing": {
         "trigger": "night_edge_tension",
         "fallback_bed": "night",
-        "crossfade_sec": 2.5
+        "crossfade_sec": 2.4
       },
       "filename": "ost_09_ripples_at_the_edge_of_sleep.mp3",
       "kind": "music",
       "category": "music",
       "model_id": "music_v2_5",
-      "music_length_ms": 60000,
-      "duration_seconds": 60.0,
+      "music_length_ms": 360000,
+      "duration_seconds": 360.0,
       "force_instrumental": true,
       "loop": true,
       "spatial": false,
@@ -370,13 +388,14 @@
         "muted chamber strings",
         "solo viola",
         "bass clarinet",
+        "pizzicato cello",
         "concert harp",
         "bowed vibraphone",
         "tuned glass"
       ],
       "visual_palette": "Dark indigo water trembling with a fine silver crease, pale mist threads, and translucent half-formed nocturnal silhouettes.",
-      "motif_usage": "Waterline stretches its close half-step rub across shimmering glass and glassy viola harmonics while fractured harp plucks and low bass clarinet trace a taut B Phrygian ripple.",
-      "prompt": "Strictly instrumental mysterious nocturnal chamber piece, no vocals, no singing, no choir, no humming, no lyrics, no drums, no percussion. B Phrygian, taut 3/4 at 72 BPM. Hushed glassy string tremolos and a low bass clarinet pedal create an eerie shimmering surface like dark water trembling at the edge of sleep. Sparse pizzicato cello ripples, dry concert harp plucks, and delicate bowed vibraphone weave close half-step tensions with fragile tuned glass reflections. Cool, poised, hauntingly elegant quiet piano dynamics throughout, never loud or aggressive. Steady continuous glassy bed, no final cadence, no fade-out, circling smoothly into the opening pulse for a seamless loop."
+      "motif_usage": "Six-minute crystalline nocturnal mystery in taut 3/4: glassy string tremolos & bass clarinet pedal -> fragile pizzicato & fractured harp ripples -> stretched Waterline half-step shimmer between viola and glass -> eerie hushed mist stillness -> poised return into the taut nocturnal pulse.",
+      "prompt": "Strictly instrumental extended mysterious nocturnal chamber study in taut 3/4 meter, no vocals, no singing, no choir, no humming, no lyrics, no drums, no percussion. B Phrygian, poised 72 BPM in cool, shadowed, intimate-to-misty acoustics. Section I opens with hushed glassy string tremolos and a low bass clarinet pedal creating an eerie shimmering surface like dark water trembling at the fringe of sleep. Section II introduces sparse pizzicato cello ripples, dry concert harp plucks, and brittle bowed vibraphone fragments moving in quiet nocturnal alertness. Section III stretches close Phrygian half-step rubs between solo viola harmonics and fragile tuned glass reflections—haunting, translucent, and spun-glass delicate rather than loud or aggressive. Section IV suspends the motion briefly into pale drifting mist, letting lone bass clarinet sighs and distant glassy shimmer hover over dark still water while half-formed shadows glide silently past. Section V gathers gently back into the opening taut 3/4 glassy tremolo, pizzicato ripple, and quiet harp pulse at restrained piano dynamics throughout, never loud or aggressive. Steady continuous glassy bed, no final cadence, no fade-out, circling smoothly into the opening pulse for a seamless loop."
     },
     {
       "track_number": 10,
@@ -384,6 +403,7 @@
       "title": "Silver Dawn (The Dream Endures)",
       "chapter": "Silver-gold morning climbs the alabaster arches of the Moonstone Shrine as nocturnal mist dissolves into rose-gold horizon light. Selûne dreams her opening melody again, and this time the stone itself remembers the wanderer's piano and cooling glass—the dream does not end with morning; it deepens.",
       "game_context": "First dawn after night, return to the Moonstone Shrine at sunrise, and closing album finale.",
+      "artwork": "art/10.jpg",
       "routing": {
         "trigger": "dawn_shrine_finale",
         "fallback_bed": "day",
@@ -393,8 +413,8 @@
       "kind": "music",
       "category": "music",
       "model_id": "music_v2_5",
-      "music_length_ms": 60000,
-      "duration_seconds": 60.0,
+      "music_length_ms": 450000,
+      "duration_seconds": 450.0,
       "force_instrumental": true,
       "loop": false,
       "spatial": false,
@@ -415,9 +435,9 @@
         "muted chamber strings",
         "solitary tuned glass chime"
       ],
-      "visual_palette": "Radiant silver-gold dawn washing alabaster silk and crystal skylights in warm rose-gold light as seven starlight motes linger softly into day.",
-      "motif_usage": "Unites all three motifs in home D Lydian: Selûne's alto flute and solo viola return with Silk Fold, joined in duet by the wanderer's felt upright piano and solitary resonant glass chime resolving upward by a luminous half-step into tranquil daylight.",
-      "prompt": "Strictly instrumental luminous chamber finale, no vocals, no singing, no choir, no humming, no lyrics, no drums, no percussion. D Lydian, serene 66 BPM. Opens tenderly with concert harp and bowed crystal glass before alto flute and solo viola return with the rising-fifth melody from awakening. Warm felt upright piano, solo cello, and sparkling celesta join one by one as muted chamber strings bloom gently into radiant rose-gold mezzo-forte warmth, never bombastic. The ensemble then thins to harp, piano, and a single clear tuned glass chime lifting a bright half-step to resolve onto a glowing D major chord with long natural marble-hall decay."
+      "visual_palette": "Radiant silver-gold dawn washing alabaster silk and crystal skylights in warm rose-gold light as handcrafted starlight glass gleams on the shrine sill and seven stars linger softly into morning.",
+      "motif_usage": "Seven-and-a-half-minute grand chamber finale uniting every chapter: quiet mist lift -> alto flute & solo viola recall Awakening -> wanderer's felt upright piano & solo cello enter in warm rose-gold duet -> luminous D Lydian ensemble bloom -> tender chamber epilogue where a single tuned glass chime rises a luminous half-step into calm daylight decay.",
+      "prompt": "Strictly instrumental extended luminous chamber finale in five radiant movements, no vocals, no singing, no choir, no humming, no lyrics, no drums, no percussion. D Lydian, serene 66 BPM in bright, expansive marble-hall acoustics. Movement I opens softly from pre-dawn mist with gentle concert harp and bowed crystal glass warming slowly as the horizon lightens from midnight indigo to rose-gold. Movement II recalls the tender rising-fifth melody from Awakening on solo alto flute and solo viola, answered with radiant recognition by sparkling celesta arpeggios. Movement III welcomes the wanderer's warm felt upright piano and lyrical solo cello joining Selûne's flute and viola in an intimate, glowing duet—audible proof that the dream now holds the shapes human hands added to it. Movement IV blooms gracefully as muted chamber strings, harp, felt piano, cello, flute, and viola unite in radiant silver-gold mezzo-forte warmth and luminous Lydian harmonies, peaceful and transcendent, never loud or bombastic. Movement V gradually thins back to the intimate marble acoustics of the Moonstone Shrine—gentle harp, quiet felt piano, and a single clear tuned glass chime lifting a bright, unmistakable half-step to resolve onto a pure glowing D major chord with long, tranquil natural decay into morning light."
     }
   ]
 }

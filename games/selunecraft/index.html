@@ -190,19 +190,19 @@
           <legend>Sky &amp; Lighting Preset</legend>
           <div class="radio-row radio-row--3">
             <label class="radio-option">
-              <input type="radio" name="tod" value="night" checked>
-              <span class="radio-title">Astral Midnight</span>
-              <span class="radio-sub">8 lunar phases &amp; crystals</span>
-            </label>
-            <label class="radio-option">
-              <input type="radio" name="tod" value="day">
-              <span class="radio-title">Lunar Noon</span>
-              <span class="radio-sub">High sun &amp; meadow theme</span>
+              <input type="radio" name="tod" value="day" checked>
+              <span class="radio-title">Sunlit Day</span>
+              <span class="radio-sub">Safe morning &amp; meadow theme</span>
             </label>
             <label class="radio-option">
               <input type="radio" name="tod" value="twilight">
               <span class="radio-title">Twilight</span>
-              <span class="radio-sub">4s dusk music crossfade</span>
+              <span class="radio-sub">Amethyst dusk crossing</span>
+            </label>
+            <label class="radio-option">
+              <input type="radio" name="tod" value="night">
+              <span class="radio-title">Astral Midnight</span>
+              <span class="radio-sub">8 lunar phases &amp; nocturnal mobs</span>
             </label>
           </div>
         </fieldset>
@@ -214,7 +214,7 @@
 
         <div class="url-preview-box">
           <span class="url-preview-label">Configured launch target</span>
-          <code id="launch-url-preview" class="url-preview-code">web/index.html?seed=42&amp;mode=survival&amp;difficulty=moonmeadow&amp;tod=night&amp;autostart=1</code>
+          <code id="launch-url-preview" class="url-preview-code">web/index.html?seed=42&amp;mode=survival&amp;difficulty=moonmeadow&amp;tod=day&amp;autostart=1</code>
         </div>
 
         <div class="cta-row">
@@ -224,7 +224,7 @@
             </svg>
             <span>Launch SelûneCraft v2 Here</span>
           </button>
-          <a id="btn-launch-tab" class="btn-launch-secondary" href="web/index.html?seed=42&amp;mode=survival&amp;difficulty=moonmeadow&amp;tod=night&amp;autostart=1">
+          <a id="btn-launch-tab" class="btn-launch-secondary" href="web/index.html?seed=42&amp;mode=survival&amp;difficulty=moonmeadow&amp;tod=day&amp;autostart=1">
             <span>Open Fullscreen</span>
             <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M6 3h7v7"></path>
@@ -351,10 +351,10 @@
           </svg>
           <span>Exit to Launcher</span>
         </button>
-        <span id="stage-seed-badge" class="stage-badge">Seed 42 · Survival · Moonmeadow · Astral Midnight</span>
+        <span id="stage-seed-badge" class="stage-badge">Seed 42 · Survival · Moonmeadow · Sunlit Day</span>
       </div>
       <div class="stage-bar-right">
-        <a id="stage-open-tab" class="btn-secondary-sm" href="web/index.html?seed=42&amp;mode=survival&amp;difficulty=moonmeadow&amp;tod=night&amp;autostart=1" target="_blank" rel="noopener">
+        <a id="stage-open-tab" class="btn-secondary-sm" href="web/index.html?seed=42&amp;mode=survival&amp;difficulty=moonmeadow&amp;tod=day&amp;autostart=1" target="_blank" rel="noopener">
           <span>Open Fullscreen Tab</span>
           <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M6 3h7v7"></path>
@@ -364,7 +364,7 @@
         </a>
       </div>
     </div>
-    <iframe id="game-iframe" class="stage-iframe" title="SelûneCraft v2 WebGL2 Voxel Game" src="about:blank" allow="fullscreen; autoplay"></iframe>
+    <iframe id="game-iframe" class="stage-iframe" title="SelûneCraft v2 WebGL2 Voxel Game" src="about:blank" allow="fullscreen; autoplay; pointer-lock"></iframe>
   </div>
 </body>
 </html>

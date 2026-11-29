@@ -459,7 +459,8 @@ fn generate_raw_cue(
       Some(v) => v.to_int()
       None => default_ms
     }
-    let length_ms = clamp_int(raw_ms, 5000, 60000)
+    let length_ms = clamp_int(raw_ms, 5000, 600000)
+    let timeout_sec = if length_ms > 180000 { 480 } else { 180 }
     let url = "https://api.elevenlabs.io/v1/music?output_format=" + enc_fmt
     let primary_model = cue_str(cue, "model_id", "music_v2_5")
     let models : Array[String] = [primary_model]
@@ -473,7 +474,7 @@ fn generate_raw_cue(
         ("music_length_ms", JInt(length_ms)),
         ("force_instrumental", JBool(true)),
       ])
-      match http_post_audio(url, api_key, payload, 180) {
+      match http_post_audio(url, api_key, payload, timeout_sec) {
         Ok(raw) => return Ok((raw, "v1/music:" + model_id))
         Err((code, msg)) =>
           if code == 400 || code == 403 || code == 404 || code == 422 {

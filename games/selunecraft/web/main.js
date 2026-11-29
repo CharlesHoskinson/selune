@@ -173,6 +173,7 @@ const els = {
   underwater: document.getElementById("underwater-veil"),
   hurtVeil: document.getElementById("hurt-veil"),
   toast: document.getElementById("hud-toast"),
+  audioUnlockBanner: document.getElementById("audio-unlock-banner"),
   lookHint: document.getElementById("look-hint"),
   crosshair: document.getElementById("crosshair"),
   overlay: document.getElementById("title-overlay"),
@@ -222,6 +223,7 @@ const els = {
   ostNowPlaying: document.getElementById("ost-now-playing"),
   ostStatusBadge: document.getElementById("ost-status-badge"),
   ostChapterNote: document.getElementById("ost-chapter-note"),
+  ostCoverThumb: document.getElementById("ost-cover-thumb"),
   hudFps: document.getElementById("hud-fps"),
   hudPos: document.getElementById("hud-pos"),
   hudChunks: document.getElementById("hud-chunks"),
@@ -302,10 +304,14 @@ function syncLookHint() {
 }
 
 function syncAudioButtonLabel() {
+  const needsGesture = playing && !audio.muted && (!audio.ctx || audio.ctx.state !== "running");
+  if (els.audioUnlockBanner) {
+    els.audioUnlockBanner.classList.toggle("hidden", !needsGesture);
+  }
   if (!els.btnMuteLabel) return;
   if (audio.muted) {
     els.btnMuteLabel.textContent = "Muted";
-  } else if (playing && (!audio.ctx || audio.ctx.state !== "running")) {
+  } else if (needsGesture) {
     els.btnMuteLabel.textContent = "Audio · Click";
   } else {
     els.btnMuteLabel.textContent = "Audio";
@@ -321,6 +327,10 @@ function syncOstPanel() {
   lastOstUiKey = key;
 
   const numStr = String(info.currentTrackNumber || 1).padStart(2, "0");
+  if (els.ostCoverThumb) {
+    els.ostCoverThumb.src = `./audio/ost/art/${numStr}.jpg`;
+    els.ostCoverThumb.alt = `${info.currentTrackTitle} artwork`;
+  }
   if (els.ostNowPlaying) {
     const modeTag = info.currentKeyMode ? ` · ${info.currentKeyMode}` : "";
     els.ostNowPlaying.textContent = `${numStr} · ${info.currentTrackTitle}${modeTag}`;
@@ -1090,34 +1100,7 @@ function updateTelemetryPanel(force = false) {
     els.hudCounts.textContent = `B:${state.broken} P:${state.placed}`;
 
     const distToShrine = Math.hypot(state.x - SHRINE_X, state.y - SHRINE_Y, state.z - SHRINE_Z);
-    const groundBid =
-      typeof mbt.mc_block_at === "function"
-        ? mbt.mc_block_at(Math.floor(state.x), Math.floor(state.y - 0.15), Math.floor(state.z))
-        : state.hitBlock || 1;
-    let inferredBiome = "Moonmeadow";
-    if (groundBid === 26 || groundBid === 27) {
-      inferredBiome = "Starlight Canyon";
-    } else if (groundBid === 24 || groundBid === 25 || groundBid === 28 || state.y >= 28) {
-      inferredBiome = "Silverpine Highlands";
-    }
-    let nearbyHostile = false;
-    if (isNight && lastEntitiesRaw) {
-      try {
-        const parsedEnt = typeof lastEntitiesRaw === "string" ? JSON.parse(lastEntitiesRaw) : lastEntitiesRaw;
-        const mobs = parsedEnt && Array.isArray(parsedEnt.mobs) ? parsedEnt.mobs : [];
-        for (const m of mobs) {
-          if (!m) continue;
-          const kind = String(m.kind || m.type || "").toLowerCase();
-          if (kind.includes("stalker") || kind.includes("slime")) {
-            const d = Math.hypot((m.x || 0) - state.x, (m.y || 0) - state.y, (m.z || 0) - state.z);
-            if (d < 18.0) {
-              nearbyHostile = true;
-              break;
-            }
-          }
-        }
-      } catch {}
-    }
+    const biomeName = typeof state.biome === "string" && state.biome.length > 0 ? state.biome : "Moonmeadow";
     const nearWorldEdge = state.x < 10 || state.x > 102 || state.z < 10 || state.z > 102;
     audio.updateAmbient({
       distToShrine,
@@ -1126,10 +1109,10 @@ function updateTelemetryPanel(force = false) {
       eyeInWater: eyeSubmerged,
       playerY: state.y,
       skyLight: state.y < 18 ? 4 : 15,
-      biome: inferredBiome,
+      biome: biomeName,
       openScreen: ui?.activeScreen || state.openScreen || "",
-      nearbyHostile,
       nearWorldEdge,
+      moonbitOstTrack: typeof state.ostTrack === "string" ? state.ostTrack : null,
       active: playing,
     });
     syncAudioButtonLabel();
@@ -1200,7 +1183,6 @@ function requestCanvasPointerLock() {
 
 function enterWorld(shouldRequestLock = true) {
   if (!initialized) return;
-  audio.unlock();
   const requestedSeed = Number(els.seedInput.value) | 0;
   const needInit =
     !hasEnteredOnce &&
@@ -1211,10 +1193,9 @@ function enterWorld(shouldRequestLock = true) {
   playing = true;
   hasEnteredOnce = true;
   els.overlay.classList.add("hidden");
-  if (state) {
-    audio.updateMusic(state.tod, true);
-  }
+  audio.startPlaying(state ? state.tod : 0.25);
   syncAudioButtonLabel();
+  syncOstPanel();
   syncLookHint();
   if (shouldRequestLock) {
     requestCanvasPointerLock();
@@ -1428,13 +1409,21 @@ function bindEvents() {
   // (critical when launched via ?autostart=1 from the launcher iframe).
   const unlockAudioOnGesture = () => {
     if (!audio.muted && (!audio.ctx || audio.ctx.state !== "running")) {
-      audio.unlock();
-      if (playing && state) {
-        audio.updateMusic(state.tod, true);
+      if (playing) {
+        audio.startPlaying(state ? state.tod : 0.25);
+      } else {
+        audio.unlock();
       }
       syncAudioButtonLabel();
     }
   };
+  els.audioUnlockBanner?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    audio.startPlaying(state ? state.tod : 0.25);
+    audio.playUiClick();
+    syncAudioButtonLabel();
+    requestCanvasPointerLock();
+  });
   window.addEventListener("pointerdown", unlockAudioOnGesture, { capture: true, passive: true });
   window.addEventListener("keydown", unlockAudioOnGesture, { capture: true, passive: true });
   window.addEventListener("touchstart", unlockAudioOnGesture, { capture: true, passive: true });
@@ -1667,7 +1656,10 @@ function stepSimulation(dtSec) {
   pendingToggleFly = false;
 
   const t0 = performance.now();
-  const raw = mbt.mc_step(dtSec, fwd, strafe, vert, yaw, pitch, jump, toggleFly, TIME_SPEED, extraMask);
+  // Freeze simulation clock & hostile mobs while Title Screen or Esc Pause overlay is open
+  const simDt = playing ? dtSec : 0.0;
+  const simTimeSpeed = playing ? TIME_SPEED : -1.0;
+  const raw = mbt.mc_step(simDt, fwd, strafe, vert, yaw, pitch, jump, toggleFly, simTimeSpeed, extraMask);
   stepRing.push(performance.now() - t0);
   state = JSON.parse(raw);
 

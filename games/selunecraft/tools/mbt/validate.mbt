@@ -594,10 +594,13 @@ fn check_album_sheet(sheet : Json) -> Array[String] {
       json_as_string(c.get("model_id")) != Some("music_v2_5") {
       errors.push("\{cid}: must use kind 'music' and model_id 'music_v2_5'")
     }
-    if json_as_bool(c.get("force_instrumental")) != Some(true) ||
-      json_as_number(c.get("music_length_ms")) != Some(60000.0) {
+    let ms_ok = match json_as_number(c.get("music_length_ms")) {
+      Some(ms) => ms >= 60000.0 && ms <= 600000.0
+      None => false
+    }
+    if json_as_bool(c.get("force_instrumental")) != Some(true) || !ms_ok {
       errors.push(
-        "\{cid}: requires force_instrumental=true and music_length_ms=60000",
+        "\{cid}: requires force_instrumental=true and music_length_ms in [60000, 600000]",
       )
     }
     let expected_loop = track_num >= 2 && track_num <= 9
