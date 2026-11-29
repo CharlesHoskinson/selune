@@ -64,3 +64,8 @@ Append-only chronological log of Selune milestones, audits, decisions, and wiki 
 
 - Ran the native `mars status --audit --json` command against the two example inputs at `eb405a6`. Escrow has three typed journal blockers. The queue has one open implementation refinement.
 - Exercised the Three.js explorer and its HTML controls on the canonical and Pages copies. Each passed the Chromium verifier on 23 assets with zero console, page, request or overflow errors.
+
+## [2026-11-28 21:58] qa | Review proof orrery annotations
+
+- Desktop and phone screenshots showed name boxes covering graph edges. The scene now draws directional arrows and places the hovered or selected name in a caption below the graph.
+- Checked row hover, source picking and the open queue refinement on a direct link.

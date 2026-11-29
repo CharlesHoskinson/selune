@@ -537,6 +537,9 @@ extern "js" fn run_playwright_mars_audit_ffi(
   #|       }
   #|       let canvasSel = null;
   #|       if (hitPt) {
+  #|         if (!(await page.locator('#orrery-hover').innerText()).startsWith(hoveredId + ' ·')) {
+  #|           out.check_failures.push('Hover caption did not identify the pointed-at body');
+  #|         }
   #|         await page.mouse.click(hitPt[0], hitPt[1]);
   #|         await page.waitForTimeout(120);
   #|         canvasSel = await page.evaluate(() => ({
@@ -656,7 +659,8 @@ extern "js" fn run_playwright_mars_audit_ffi(
   #|       if ((await page.locator('#evidence-mode').inputValue()) !== 'source' ||
   #|           (await page.locator('#evidence-source').inputValue()) !== 'SEL-005' ||
   #|           (await page.locator('#insp-id').innerText()) !== 'QueueImplementation' ||
-  #|           !(await page.locator('#insp-state').innerText()).includes('open')) {
+  #|           !(await page.locator('#insp-state').innerText()).includes('open') ||
+  #|           !(await page.locator('#orrery-status').innerText()).includes('QueueImplementation · Level 3 · open')) {
   #|         out.check_failures.push('Permalink lost the source, row, or proof scope on reload');
   #|       }
   #|       await page.locator('#dataset-switch [data-dataset="token_escrow"]').click();

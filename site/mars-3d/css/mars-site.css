@@ -1137,13 +1137,23 @@ details#hook-catalog summary code,
   height: auto;
 }
 
-#orrery-status {
-  margin-top: 10px;
+.graph-caption {
+  display: grid;
+  margin-top: 6px;
   font-family: var(--mars-font-text);
   font-variant-numeric: tabular-nums;
   font-size: 0.875rem;
   color: var(--selune-sys-color-on-surface-muted);
   min-height: 1.4em;
+}
+
+.graph-caption > * {
+  grid-area: 1 / 1;
+  margin: 0;
+}
+
+#orrery-hover:not(:empty) + #orrery-status {
+  opacity: 0;
 }
 
 /* Dataset Summary Definition List (Flat hairline strip, tabular numerals) */

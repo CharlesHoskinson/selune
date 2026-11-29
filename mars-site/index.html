@@ -184,15 +184,13 @@
                       <circle cx="216" cy="158" r="6" fill="currentColor"/>
                       <circle cx="268" cy="158" r="6" fill="currentColor"/>
                     </g>
-                    <g font-family="var(--selune-font-mono)" font-size="11" fill="var(--selune-text-secondary)">
-                      <text x="16" y="28">Source halo (DrWatt digests)</text>
-                      <text x="16" y="46">Level 1: Bounded search (evidence)</text>
-                      <text x="16" y="64">Level 2: Model proof</text>
-                      <text x="16" y="82">Level 3: Implementation refinement</text>
-                    </g>
                   </svg>
                   <p class="prose">This browser cannot run WebGL. The node list and inspector below still show every module row, proof binding and stale-source check.</p>
                 </div>
+              </div>
+              <div class="graph-caption">
+                <span id="orrery-hover" aria-hidden="true"></span>
+                <p id="orrery-status" aria-live="polite">TokenEscrow 1.0.0: 12 rows, 16 graph edges, 10 / 10 sources covered.</p>
               </div>
               <div class="graph-tools">
                 <div class="orrery-control-group">
@@ -219,7 +217,6 @@
                 <span class="orrery-legend-item unknown-key"><i class="state-dot state-unknown" aria-hidden="true"></i> Audit unknown</span>
                 <span class="orrery-legend-item"><i class="state-dot state-stale" aria-hidden="true"></i> Stale source</span>
               </div>
-              <p id="orrery-status" aria-live="polite">TokenEscrow 1.0.0: 12 rows, 16 graph edges, 10 / 10 sources covered.</p>
             </div>
             <div class="evidence-readout">
               <div id="evidence-answer" aria-live="polite" aria-atomic="true" tabindex="-1"></div>

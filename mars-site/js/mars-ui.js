@@ -227,6 +227,9 @@ function setEvidenceQuery(mode, sourceId = state.sourceId) {
   applyScope("all", { silent: true });
   selectNode(null);
   renderEvidence();
+  if (state.evidenceMode === "source" && state.sourceId) {
+    setOrreryStatus(`Tracing source ${state.sourceId} in ${getDataset().label}.`);
+  }
 }
 
 function returnToOverview() {
@@ -491,6 +494,11 @@ function renderInspector() {
   }
 }
 
+function describeBody(row) {
+  const level = row.level ? `Level ${row.level}` : row.kind;
+  return `${row.id} · ${level} · ${effectiveNodeState(row)}`;
+}
+
 function selectNode(id, { fromScene = false } = {}) {
   const dataset = getDataset();
   const node = id ? dataset.nodes.find((n) => n.id === id) || null : null;
@@ -504,8 +512,7 @@ function selectNode(id, { fromScene = false } = {}) {
   }
 
   if (node) {
-    const effState = effectiveNodeState(node);
-    setOrreryStatus(`Selected ${node.id}: ${node.kind}, ${effState}, level ${node.level}.`);
+    setOrreryStatus(describeBody(node));
   } else {
     setOrreryStatus(`Showing ${dataset.label}: ${dataset.summary.rows} rows, ${dataset.summary.edges} edges.`);
   }
@@ -891,6 +898,7 @@ function switchDataset(key, { silent = false } = {}) {
   state.evidenceMode = "overview";
   state.selectedId = null;
   state.hoveredId = null;
+  $("orrery-hover").textContent = "";
   state.scope = "all";
   state.staleActive = false;
   state.staleRows = new Set();
@@ -1326,7 +1334,7 @@ async function initOrrery() {
     const renderer = detail && detail.renderer ? detail.renderer : "WebGL";
     stage.dataset.renderer = renderer;
     const ds = getDataset();
-    if (ds && !state.selectedId && !state.staleActive) {
+    if (ds && state.evidenceMode === "overview" && !state.selectedId && !state.staleActive) {
       setOrreryStatus(`Showing ${ds.label}: ${ds.summary.rows} rows, ${ds.summary.edges} edges.`);
     }
   });
@@ -1335,8 +1343,9 @@ async function initOrrery() {
     const id = detail && detail.id ? detail.id : null;
     if (state.hoveredId === id) return;
     state.hoveredId = id;
+    const row = getDataset().nodes.find(item => item.id === id);
+    $("orrery-hover").textContent = row ? describeBody(row) : id || "";
     updateNodeListVisualState();
-    canvas.style.cursor = id ? "pointer" : "";
   });
 
   instance.on("select", (detail) => {
@@ -1412,6 +1421,8 @@ function boot() {
       moduleViews.set(key, dataset);
       if (state.datasetKey !== key) return;
       renderSummary(dataset);
+      const selected = dataset.nodes.find(row => row.id === state.selectedId);
+      if (selected) setOrreryStatus(describeBody(selected));
       updateNodeListVisualState();
       renderInspector();
       renderStory();
