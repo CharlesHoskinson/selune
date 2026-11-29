@@ -1,0 +1,25 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_sarif"
+
+import {
+  "moonbitlang/core/json",
+}
+
+// Values
+pub const SARIF_SCHEMA : String = "https://json.schemastore.org/sarif-2.1.0.json"
+
+pub const SARIF_VERSION : String = "2.1.0"
+
+pub fn convert_evidence_text_to_sarif(String, tool_version? : String) -> Result[String, String]
+
+pub fn evidence_json_to_sarif(@json.Json, tool_version? : String) -> String
+
+pub fn status_to_sarif_level(String) -> String
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

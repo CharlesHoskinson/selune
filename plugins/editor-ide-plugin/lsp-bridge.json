@@ -21,7 +21,7 @@
     "impact": ["agentic", "impact", "--repo", "${workspaceRoot}", "--def", "${logicalDefId}", "--depth", "3"],
     "evidence": ["agentic", "evidence", "--repo", "${workspaceRoot}", "--subject", "${logicalDefId}"],
     "exportScip": ["agentic", "export-scip", "--repo", "${workspaceRoot}", "--out", ".agentic/index.scip.json"],
-    "exportSarif": ["python3", "plugins/editor-ide-plugin/sarif-bridge.py", "--repo", "${workspaceRoot}", "--out", ".agentic/diagnostics.sarif.json"]
+    "exportSarif": ["moon", "run", "--target", "native", "--manifest-path", "plugins/editor-ide-plugin/sarif_mbt/moon.mod", "cmd", "--", "--repo", "${workspaceRoot}", "--out", ".agentic/diagnostics.sarif.json"]
   },
   "provenancePolicy": {
     "authoritativeDisplay": ["compiler_resolved", "formal_evidence", "build_metadata", "ffi_manifest"],
