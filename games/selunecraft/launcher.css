@@ -996,10 +996,105 @@ kbd {
   color: var(--selune-sys-color-on-surface-muted);
 }
 
+/* SelûneCraft v2 Feature Badges & ElevenLabs Studio Audio Showcase */
+.v2-badge-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 0 0 14px;
+}
+
+.v2-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: var(--selune-sys-shape-full);
+  font-family: var(--selune-sys-font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  border: 1px solid transparent;
+}
+
+.v2-badge--primary {
+  background-color: var(--selune-sys-color-primary-container);
+  color: var(--selune-sys-color-on-primary-container);
+  border-color: var(--selune-sys-color-primary);
+}
+
+.v2-badge--secondary {
+  background-color: var(--selune-sys-color-secondary-container);
+  color: var(--selune-sys-color-on-secondary-container);
+  border-color: var(--selune-sys-color-secondary);
+}
+
+.v2-badge--tertiary {
+  background-color: var(--selune-sys-color-tertiary-container);
+  color: var(--selune-sys-color-on-tertiary-container);
+  border-color: var(--selune-sys-color-tertiary);
+}
+
+.v2-badge--warning {
+  background-color: var(--selune-sys-color-warning-container);
+  color: var(--selune-sys-color-on-warning-container);
+  border-color: var(--selune-sys-color-warning);
+}
+
+.audio-showcase {
+  margin-top: 32px;
+  padding: 22px 24px;
+  border-radius: var(--selune-sys-shape-lg);
+  background-color: var(--selune-sys-color-surface-container-low);
+  border: 1px solid var(--selune-sys-color-outline-variant);
+}
+
+.audio-showcase-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.audio-cue-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.audio-pillar {
+  padding: 14px 16px;
+  border-radius: var(--selune-sys-shape-md);
+  background-color: var(--selune-sys-color-surface-container);
+  border: 1px solid var(--selune-sys-color-outline-variant);
+}
+
+.audio-pillar h3 {
+  font-family: var(--selune-sys-font-headline);
+  font-size: 0.94rem;
+  color: var(--selune-sys-color-on-surface);
+  margin: 0 0 6px;
+}
+
+.audio-pillar p {
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: var(--selune-sys-color-on-surface-variant);
+  margin: 0;
+}
+
+.audio-pillar code {
+  font-family: var(--selune-sys-font-mono);
+  font-size: 0.78rem;
+  color: var(--selune-sys-color-primary);
+}
+
 /* Responsive Breakpoints */
 @media (max-width: 960px) {
   .hero-grid,
-  .ref-grid {
+  .ref-grid,
+  .audio-cue-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }

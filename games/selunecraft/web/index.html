@@ -3,24 +3,30 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SelûneCraft — MoonBit 1.0 RC1 WebGL2 Voxel Sandbox</title>
+  <title>SelûneCraft v2 — MoonBit 1.0 RC1 Survival &amp; Creative Voxel Engine</title>
   <link rel="icon" type="image/png" href="../assets/selunecraft-icon.png" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <canvas id="gl-canvas" aria-label="SelûneCraft 3D Voxel Viewport"></canvas>
+  <canvas id="gl-canvas" aria-label="SelûneCraft v2 3D Voxel Viewport"></canvas>
 
   <!-- Underwater aquamarine veil (driven strictly by camera eye_in_water) -->
   <div id="underwater-veil" class="underwater-veil hidden" aria-hidden="true"></div>
 
-  <!-- Action confirmation toast (e.g., two-press R world reset guard) -->
+  <!-- Damage hurt vignette pulse -->
+  <div id="hurt-veil" class="hurt-veil hidden" aria-hidden="true"></div>
+
+  <!-- Action confirmation toast (R world reset guard, autosave, craft alerts) -->
   <div id="hud-toast" class="hud-toast hidden" role="status" aria-live="polite"></div>
 
-  <!-- Optical Precision Crosshair -->
+  <!-- Optical Precision Crosshair + Hold-to-Break Progress Bar -->
   <div id="crosshair" class="crosshair" aria-hidden="true">
     <span class="ch-arm ch-h"></span>
     <span class="ch-arm ch-v"></span>
     <span class="ch-dot"></span>
+    <div id="mining-bar-wrap" class="mining-bar-wrap hidden">
+      <div id="mining-bar-fill" class="mining-bar-fill"></div>
+    </div>
   </div>
 
   <!-- Top-Left Celestial Telemetry HUD -->
@@ -34,15 +40,16 @@
         <circle cx="43" cy="34" r="2.2" fill="#38BDF8" />
       </svg>
       <span class="brand-wordmark">SELÛNECRAFT</span>
-      <span class="brand-tag">MoonBit 1.0 RC1</span>
+      <span class="brand-tag">v2 · MoonBit</span>
     </div>
     <div class="hud-grid">
       <span class="lbl">FPS</span><span id="hud-fps" class="val val-moonglow">--</span>
       <span class="lbl">POS</span><span id="hud-pos" class="val">56.5, 20.0, 56.5</span>
       <span class="lbl">CHUNKS</span><span id="hud-chunks" class="val">0 / 49</span>
       <span class="lbl">QUADS</span><span id="hud-quads" class="val">0</span>
-      <span class="lbl">MODE</span><span id="hud-mode" class="val val-silverfire">WALK</span>
+      <span class="lbl">MODE</span><span id="hud-mode" class="val val-silverfire">SURVIVAL</span>
       <span class="lbl">SKY</span><span id="hud-sky" class="val">DAY</span>
+      <span class="lbl">MOON</span><span id="hud-lunar" class="val hud-lunar-val"><span id="hud-lunar-icon" class="lunar-glyph" aria-hidden="true"></span><span id="hud-lunar-name">Waxing Crescent</span></span>
       <span class="lbl">SEED</span><span id="hud-seed" class="val">42</span>
     </div>
   </aside>
@@ -50,7 +57,11 @@
   <!-- Top-Right Target Inspector & Quick Actions -->
   <aside id="hud-right" class="hud-panel hud-right">
     <div class="hud-actions">
-      <button id="btn-bench" class="hud-pill hud-pill-accent" type="button" title="Toggle Real-Time Benchmark & Telemetry Drawer (B)">
+      <button id="btn-inv" class="hud-pill" type="button" title="Open Inventory &amp; 2×2 Hand Crafting (E)">
+        <svg class="btn-icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="3.5" width="11" height="9" rx="1.5" /><path d="M5.5 3.5V2h5v1.5M2.5 7h11" /></svg>
+        <span>Bag</span> <kbd>E</kbd>
+      </button>
+      <button id="btn-bench" class="hud-pill hud-pill-accent" type="button" title="Toggle Real-Time Benchmark &amp; Telemetry Drawer (B)">
         <svg class="btn-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 13h12M4 11V7M8 11V4M12 11V6" /></svg>
         <span>Bench</span> <kbd>B</kbd>
       </button>
@@ -66,7 +77,7 @@
         <svg class="btn-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.5L13 6M13 2.5V6H9.5" /></svg>
         <span>Seed</span> <kbd>R</kbd>
       </button>
-      <button id="btn-mute" class="hud-pill" type="button" title="Mute / Unmute Procedural Audio (M)">
+      <button id="btn-mute" class="hud-pill" type="button" title="Mute / Unmute ElevenLabs Studio Audio (M)">
         <svg class="btn-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6h3l4-3v10l-4-3H3zM12.5 5.5a3.5 3.5 0 0 1 0 5" /></svg>
         <span id="btn-mute-label">Audio</span> <kbd>M</kbd>
       </button>
@@ -102,7 +113,8 @@
         <div class="bm-row"><span class="bm-k">Chunks meshed</span><span id="bm-chunks" class="bm-v">0 / 49</span></div>
         <div class="bm-row"><span class="bm-k">Triangles / Quads</span><span id="bm-tris" class="bm-v">0 / 0</span></div>
         <div class="bm-row"><span class="bm-k">Face-culling ratio</span><span id="bm-cull" class="bm-v val-moonglow">--%</span></div>
-        <div class="bm-row"><span class="bm-k">WebGL2 draw calls</span><span id="bm-draws" class="bm-v">0</span></div>
+        <div class="bm-row"><span class="bm-k">WebGL2 draw calls (9p)</span><span id="bm-draws" class="bm-v">0</span></div>
+        <div class="bm-row"><span class="bm-k">Audio mixer (23 cues)</span><span id="bm-audio" class="bm-v val-moonglow">0 / 23</span></div>
         <div class="bm-row"><span class="bm-k">JS Heap</span><span id="bm-heap" class="bm-v">N/A</span></div>
       </div>
 
@@ -117,13 +129,145 @@
     </section>
   </aside>
 
-  <!-- Bottom 9-Slot Hotbar -->
-  <nav id="hotbar-wrap" class="hotbar-wrap" aria-label="Block Hotbar">
+  <!-- Bottom Survival Vitals + 9-Slot Hotbar -->
+  <nav id="hotbar-wrap" class="hotbar-wrap" aria-label="Survival Vitals and Hotbar">
     <div id="hotbar-label" class="hotbar-label">Grass</div>
+
+    <div id="survival-vitals" class="survival-vitals" aria-label="Player Vitals">
+      <div class="vitals-row">
+        <div id="vitals-hearts" class="vitals-strip vitals-hearts" aria-label="Health"></div>
+        <div id="vitals-hunger" class="vitals-strip vitals-hunger" aria-label="Hunger"></div>
+      </div>
+      <div id="vitals-oxygen" class="vitals-strip vitals-oxygen hidden" aria-label="Oxygen"></div>
+    </div>
+
     <div id="hotbar" class="hotbar"></div>
   </nav>
 
-  <!-- Click-to-Play / Esc Pause Overlay -->
+  <!-- Interactive Modal Screens (Inventory 2x2, Crafting Table 3x3, Furnace, Chest) -->
+  <div id="screen-backdrop" class="screen-backdrop hidden" role="dialog" aria-modal="true" aria-label="Container Screen">
+    <!-- E: Inventory + 2x2 Hand Crafting -->
+    <section id="screen-inventory" class="game-screen hidden" aria-label="Inventory and Hand Crafting">
+      <header class="screen-header">
+        <h2>Inventory &amp; Hand Crafting</h2>
+        <span class="screen-hint">L-Click stack &middot; R-Click split/1 &middot; Shift+Click quick-move &middot; <kbd>E</kbd>/<kbd>Esc</kbd> close</span>
+        <button class="screen-close" type="button" data-close-screen aria-label="Close inventory">&times;</button>
+      </header>
+      <div class="craft-area craft-area--2x2">
+        <div class="craft-col">
+          <div class="grid-caption">Hand Crafting (2&times;2)</div>
+          <div id="inv-craft-grid" class="slot-grid slot-grid--2x2"></div>
+        </div>
+        <div class="craft-arrow" aria-hidden="true">&rarr;</div>
+        <div class="craft-col">
+          <div class="grid-caption">Result</div>
+          <div id="inv-craft-out" class="craft-output-slot"></div>
+        </div>
+      </div>
+      <div class="grid-caption">Backpack (27)</div>
+      <div id="inv-backpack-grid" class="slot-grid slot-grid--9"></div>
+      <div class="grid-caption">Hotbar (9)</div>
+      <div id="inv-hotbar-grid" class="slot-grid slot-grid--9"></div>
+    </section>
+
+    <!-- Moonstone Crafting Table (3x3) -->
+    <section id="screen-crafting" class="game-screen hidden" aria-label="Moonstone Crafting Table">
+      <header class="screen-header">
+        <h2>Moonstone Crafting Table (3&times;3)</h2>
+        <span class="screen-hint">Wood &rarr; Stone &rarr; Moonsteel &rarr; Silverfire tiers</span>
+        <button class="screen-close" type="button" data-close-screen aria-label="Close crafting table">&times;</button>
+      </header>
+      <div class="craft-area craft-area--3x3">
+        <div class="craft-col">
+          <div class="grid-caption">Crafting Matrix</div>
+          <div id="table-craft-grid" class="slot-grid slot-grid--3x3"></div>
+        </div>
+        <div class="craft-arrow" aria-hidden="true">&rarr;</div>
+        <div class="craft-col">
+          <div class="grid-caption">Craft Output</div>
+          <div id="table-craft-out" class="craft-output-slot"></div>
+        </div>
+      </div>
+      <div class="grid-caption">Backpack (27)</div>
+      <div id="table-backpack-grid" class="slot-grid slot-grid--9"></div>
+      <div class="grid-caption">Hotbar (9)</div>
+      <div id="table-hotbar-grid" class="slot-grid slot-grid--9"></div>
+    </section>
+
+    <!-- Silverfire Furnace -->
+    <section id="screen-furnace" class="game-screen hidden" aria-label="Silverfire Furnace">
+      <header class="screen-header">
+        <h2>Silverfire Furnace</h2>
+        <span id="furnace-status-pill" class="furnace-pill">Idle</span>
+        <button class="screen-close" type="button" data-close-screen aria-label="Close furnace">&times;</button>
+      </header>
+      <div class="furnace-area">
+        <div class="furnace-left">
+          <div class="furnace-slot-col">
+            <span class="grid-caption">Input</span>
+            <div id="furnace-slot-input" class="single-slot-mount"></div>
+          </div>
+          <div class="furnace-flame-wrap" title="Fuel Burn Remaining">
+            <div class="flame-track">
+              <div id="furnace-flame-fill" class="flame-fill" style="height: 0%"></div>
+            </div>
+            <span id="furnace-burn-label" class="furnace-meter-lbl">0s</span>
+          </div>
+          <div class="furnace-slot-col">
+            <span class="grid-caption">Fuel</span>
+            <div id="furnace-slot-fuel" class="single-slot-mount"></div>
+          </div>
+        </div>
+        <div class="furnace-progress-wrap">
+          <div class="smelt-bar">
+            <div id="furnace-progress-fill" class="smelt-bar-fill" style="width: 0%"></div>
+          </div>
+          <span id="furnace-progress-label" class="furnace-meter-lbl">0%</span>
+        </div>
+        <div class="furnace-slot-col">
+          <span class="grid-caption">Output</span>
+          <div id="furnace-slot-output" class="single-slot-mount"></div>
+        </div>
+      </div>
+      <div class="grid-caption">Backpack (27)</div>
+      <div id="furnace-backpack-grid" class="slot-grid slot-grid--9"></div>
+      <div class="grid-caption">Hotbar (9)</div>
+      <div id="furnace-hotbar-grid" class="slot-grid slot-grid--9"></div>
+    </section>
+
+    <!-- Moonstone Chest (27 slots) -->
+    <section id="screen-chest" class="game-screen hidden" aria-label="Moonstone Chest">
+      <header class="screen-header">
+        <h2>Moonstone Chest (27 Slots)</h2>
+        <span id="chest-pos-label" class="screen-hint">Position (0, 0, 0)</span>
+        <button class="screen-close" type="button" data-close-screen aria-label="Close chest">&times;</button>
+      </header>
+      <div class="grid-caption">Chest Storage</div>
+      <div id="chest-storage-grid" class="slot-grid slot-grid--9"></div>
+      <div class="grid-caption">Backpack (27)</div>
+      <div id="chest-backpack-grid" class="slot-grid slot-grid--9"></div>
+      <div class="grid-caption">Hotbar (9)</div>
+      <div id="chest-hotbar-grid" class="slot-grid slot-grid--9"></div>
+    </section>
+  </div>
+
+  <!-- Floating Drag/Cursor Item Stack -->
+  <div id="cursor-stack" class="cursor-stack hidden" aria-hidden="true">
+    <img id="cursor-stack-img" alt="" />
+    <span id="cursor-stack-count" class="slot-count"></span>
+  </div>
+
+  <!-- Death Screen Overlay (SC2-004) -->
+  <div id="screen-death" class="death-overlay hidden" role="alertdialog" aria-modal="true" aria-label="You Died">
+    <div class="death-card">
+      <h2 class="death-title">FALLEN IN THE UMBRA</h2>
+      <p id="death-cause" class="death-cause">You perished beneath the moonlit sky.</p>
+      <p class="death-note">Your inventory dropped as glowing item entities at your death coordinates (5-minute despawn).</p>
+      <button id="btn-respawn" class="btn-primary btn-respawn" type="button">Respawn at Moonstone Shrine</button>
+    </div>
+  </div>
+
+  <!-- World Creation / Esc Pause & Settings Overlay -->
   <div id="title-overlay" class="title-overlay">
     <div class="title-card">
       <img
@@ -135,40 +279,108 @@
         decoding="async"
       />
 
-      <h1 id="overlay-heading" class="title-heading">SELÛNECRAFT</h1>
+      <h1 id="overlay-heading" class="title-heading">SELÛNECRAFT v2</h1>
       <p class="title-sub">
-        MoonBit 1.0 RC1 Voxel Engine &middot; Pure WebGL2 &middot; 602,112 Voxels &middot; Zero External Assets
+        MoonBit 1.0 RC1 Survival &amp; Creative Engine &middot; 9-Pass WebGL2 &middot; 23-Cue ElevenLabs Spatial Audio
       </p>
+
+      <!-- World Creation Panel (4 Seed Presets + Survival/Creative + Moonmeadow/Astral) -->
+      <div id="world-create-panel" class="world-create-panel">
+        <div class="seed-presets" role="group" aria-label="Seed Presets">
+          <button class="preset-pill active" type="button" data-seed-preset="42" data-preset-name="Shrine Vista">
+            <span>Shrine Vista</span><small>42</small>
+          </button>
+          <button class="preset-pill" type="button" data-seed-preset="1337" data-preset-name="Highland Ridge">
+            <span>Highland Ridge</span><small>1337</small>
+          </button>
+          <button class="preset-pill" type="button" data-seed-preset="777" data-preset-name="Canyon Depths">
+            <span>Canyon Depths</span><small>777</small>
+          </button>
+          <button class="preset-pill" type="button" id="btn-preset-random" data-seed-preset="random" data-preset-name="Random">
+            <span>Random</span><small>🎲</small>
+          </button>
+        </div>
+
+        <div class="mode-toggle-row">
+          <div class="segmented" role="radiogroup" aria-label="Game Mode">
+            <button type="button" class="seg-btn active" id="mode-survival-btn" data-game-mode="survival" aria-pressed="true">Survival</button>
+            <button type="button" class="seg-btn" id="mode-creative-btn" data-game-mode="creative" aria-pressed="false">Creative</button>
+          </div>
+          <div class="segmented" role="radiogroup" aria-label="Difficulty">
+            <button type="button" class="seg-btn active" id="diff-moonmeadow-btn" data-difficulty="moonmeadow" aria-pressed="true">Moonmeadow</button>
+            <button type="button" class="seg-btn" id="diff-astral-btn" data-difficulty="astral" aria-pressed="false">Astral</button>
+          </div>
+        </div>
+      </div>
 
       <div class="seed-row">
         <label for="seed-input">World Seed</label>
         <input id="seed-input" type="number" value="42" min="1" max="2147483647" />
         <button id="btn-play" class="btn-primary" type="button" disabled aria-disabled="true">Loading…</button>
+        <button id="btn-resume-save" class="btn-secondary hidden" type="button">Resume Saved World</button>
       </div>
 
+      <!-- Persistence & Pause Controls -->
+      <div id="pause-actions" class="pause-actions">
+        <button id="btn-save-world" class="btn-secondary" type="button">Save World</button>
+        <button id="btn-export-save" class="btn-secondary" type="button">Export .selunecraft.json</button>
+        <button id="btn-import-save" class="btn-secondary" type="button">Import Save</button>
+        <input id="import-save-file" type="file" accept=".json,.selunecraft.json" class="hidden" />
+        <button id="btn-quit-title" class="btn-secondary btn-danger hidden" type="button">Quit to Title</button>
+      </div>
+
+      <!-- Full Settings Panel -->
       <div id="pause-settings" class="pause-settings">
         <label class="setting-item" for="opt-sensitivity">
           <span>Mouse Sensitivity</span>
           <input id="opt-sensitivity" type="range" min="0.4" max="2.5" step="0.1" value="1.0" />
           <span id="opt-sensitivity-val" class="setting-val">1.0&times;</span>
         </label>
+        <label class="setting-item" for="opt-fov">
+          <span>Field of View</span>
+          <input id="opt-fov" type="range" min="60" max="100" step="1" value="72" />
+          <span id="opt-fov-val" class="setting-val">72&deg;</span>
+        </label>
+        <label class="setting-item" for="opt-render-dist">
+          <span>Render Distance</span>
+          <input id="opt-render-dist" type="range" min="48" max="112" step="8" value="96" />
+          <span id="opt-render-dist-val" class="setting-val">96b</span>
+        </label>
         <label class="setting-item" for="opt-invert-y">
           <input id="opt-invert-y" type="checkbox" />
           <span>Invert Y-Axis</span>
         </label>
+        <label class="setting-item" for="opt-vol-master">
+          <span>Master Vol</span>
+          <input id="opt-vol-master" type="range" min="0" max="100" step="5" value="100" />
+          <span id="opt-vol-master-val" class="setting-val">100%</span>
+        </label>
+        <label class="setting-item" for="opt-vol-music">
+          <span>Music Vol</span>
+          <input id="opt-vol-music" type="range" min="0" max="100" step="5" value="75" />
+          <span id="opt-vol-music-val" class="setting-val">75%</span>
+        </label>
+        <label class="setting-item" for="opt-vol-ambience">
+          <span>Ambience Vol</span>
+          <input id="opt-vol-ambience" type="range" min="0" max="100" step="5" value="80" />
+          <span id="opt-vol-ambience-val" class="setting-val">80%</span>
+        </label>
+        <label class="setting-item" for="opt-vol-sfx">
+          <span>SFX Vol</span>
+          <input id="opt-vol-sfx" type="range" min="0" max="100" step="5" value="90" />
+          <span id="opt-vol-sfx-val" class="setting-val">90%</span>
+        </label>
       </div>
 
       <div class="controls-grid">
-        <div><kbd>W A S D</kbd> Move (Auto-Step)</div>
-        <div><kbd>Mouse</kbd> Look (Lock / Drag)</div>
-        <div><kbd>Ctrl</kbd> Sprint (1.3&times;)</div>
-        <div><kbd>Shift</kbd> / <kbd>C</kbd> Sneak / Fly Down</div>
+        <div><kbd>W A S D</kbd> Move &middot; <kbd>Ctrl</kbd> Sprint</div>
         <div><kbd>Space</kbd> Jump / Swim / Fly Up</div>
-        <div><kbd>L-Click</kbd> Break Voxel</div>
-        <div><kbd>R-Click</kbd> / <kbd>E</kbd> Place Voxel</div>
+        <div><kbd>Hold L-Click</kbd> Mine / Attack Mob</div>
+        <div><kbd>R-Click</kbd> Place / Use / Eat</div>
+        <div><kbd>E</kbd> Inventory &amp; 2&times;2 Craft</div>
+        <div><kbd>Q</kbd> / <kbd>Ctrl+Q</kbd> Drop 1 / Stack</div>
         <div><kbd>1–9</kbd> / <kbd>Scroll</kbd> Hotbar</div>
-        <div><kbd>F</kbd> Toggle Flight</div>
-        <div><kbd>T</kbd> Day &harr; Astral Midnight</div>
+        <div><kbd>F</kbd> Creative Flight &middot; <kbd>T</kbd> Sky</div>
         <div><kbd>B</kbd> Real-Time Bench Drawer</div>
         <div><kbd>R</kbd> (&times;2) New Seed &middot; <kbd>Esc</kbd> Pause</div>
       </div>
