@@ -1407,13 +1407,18 @@ export class VoxelRenderer {
     const gl = this.gl;
     const aspect = this.resize();
 
-    const cp = Math.cos(state.pitch);
-    const fx = Math.sin(state.yaw) * cp;
-    const fy = Math.sin(state.pitch);
-    const fz = Math.cos(state.yaw) * cp;
+    // Use unquantized 64-bit IEEE float camera angles when provided by main.js
+    // to avoid 3-decimal JSON stair-stepping during slow mouse pans.
+    const camYaw = typeof opts.yaw === "number" && Number.isFinite(opts.yaw) ? opts.yaw : state.yaw;
+    const camPitch = typeof opts.pitch === "number" && Number.isFinite(opts.pitch) ? opts.pitch : state.pitch;
 
-    const rx = -Math.cos(state.yaw);
-    const rz = Math.sin(state.yaw);
+    const cp = Math.cos(camPitch);
+    const fx = Math.sin(camYaw) * cp;
+    const fy = Math.sin(camPitch);
+    const fz = Math.cos(camYaw) * cp;
+
+    const rx = -Math.cos(camYaw);
+    const rz = Math.sin(camYaw);
     const bobX = opts.bobX || 0;
     const bobY = (opts.bobY || 0) + (opts.landingDip || 0);
     const fovDeg = opts.fovDeg || 72;

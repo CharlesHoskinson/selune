@@ -21,8 +21,10 @@ const WORLD_CHUNKS_X = 7;
 const WORLD_VOXELS = 602112;
 const RING_SIZE = 120;
 const MAX_PITCH = 1.54;
-const BASE_LOOK_SENSITIVITY = 0.0024;
-const BASE_DRAG_SENSITIVITY = 0.0042;
+const BASE_LOOK_SENSITIVITY = 0.0020;
+const BASE_DRAG_SENSITIVITY = 0.0032;
+const LOOK_SMOOTH_RATE = 48.0; // Exponential smoothing Hz (kills polling stutter w/ ~20ms settling)
+const MAX_LOCKED_DELTA_PX = 450;
 const TIME_SPEED = 1.0 / 1200.0; // 20 real minutes per full day-night cycle (SC2-013)
 const SHRINE_X = 56.5;
 const SHRINE_Y = 20.0;
@@ -171,6 +173,7 @@ const els = {
   underwater: document.getElementById("underwater-veil"),
   hurtVeil: document.getElementById("hurt-veil"),
   toast: document.getElementById("hud-toast"),
+  lookHint: document.getElementById("look-hint"),
   crosshair: document.getElementById("crosshair"),
   overlay: document.getElementById("title-overlay"),
   overlayHeading: document.getElementById("overlay-heading"),
@@ -251,15 +254,19 @@ let skyState = null;
 let miningState = null;
 let yaw = 0.0;
 let pitch = -0.15;
+let targetYaw = 0.0;
+let targetPitch = -0.15;
 let pendingToggleFly = false;
 let benchOpen = false;
 let initialized = false;
 let hasEnteredOnce = false;
 let playing = false;
 
-// Pointer-lock spike guard + hold-to-break state
+// Pointer-lock spike guard + drag-look + hold-to-break state
 let dropNextLockedMove = false;
+let pointerLockGraceUntil = 0;
 let dragging = false;
+let dragButton = -1;
 let dragWasUnlocked = false;
 let lastDragX = 0;
 let lastDragY = 0;
@@ -267,6 +274,35 @@ let dragTotalDist = 0;
 let breakHeld = false;
 let lastBreakStage = 0;
 let prevBrokenCount = 0;
+
+function setCameraAngles(nextYaw, nextPitch) {
+  const ny = typeof nextYaw === "number" && Number.isFinite(nextYaw) ? nextYaw : 0.0;
+  const np =
+    typeof nextPitch === "number" && Number.isFinite(nextPitch)
+      ? Math.max(-MAX_PITCH, Math.min(MAX_PITCH, nextPitch))
+      : -0.15;
+  yaw = ny;
+  pitch = np;
+  targetYaw = ny;
+  targetPitch = np;
+}
+
+function syncLookHint() {
+  if (!els.lookHint) return;
+  const show = playing && document.pointerLockElement !== els.canvas && !ui?.isModalOpen();
+  els.lookHint.classList.toggle("hidden", !show);
+}
+
+function syncAudioButtonLabel() {
+  if (!els.btnMuteLabel) return;
+  if (audio.muted) {
+    els.btnMuteLabel.textContent = "Muted";
+  } else if (playing && (!audio.ctx || audio.ctx.state !== "running")) {
+    els.btnMuteLabel.textContent = "Audio · Click";
+  } else {
+    els.btnMuteLabel.textContent = "Audio";
+  }
+}
 
 // 2-second R confirmation toast & hurt pulse
 let resetConfirmUntil = 0;
@@ -399,6 +435,9 @@ function loadWorldFromJson(jsonText) {
     currentGameMode = parsed.mode === "creative" ? "creative" : "survival";
     if (parsed.player && parsed.player.difficulty) {
       currentDifficulty = parsed.player.difficulty === "astral" ? "astral" : "moonmeadow";
+    }
+    if (parsed.player && typeof parsed.player.yaw === "number") {
+      setCameraAngles(parsed.player.yaw, parsed.player.pitch);
     }
     syncWorldCreationControls();
     if (renderer) renderer.clearChunks();
@@ -546,8 +585,10 @@ function initWorld(seed, launchOpts = null) {
   }
 
   state = JSON.parse(raw);
-  yaw = typeof state.yaw === "number" ? state.yaw : 0.0;
-  pitch = typeof state.pitch === "number" ? state.pitch : -0.15;
+  setCameraAngles(
+    typeof state.yaw === "number" ? state.yaw : 0.0,
+    typeof state.pitch === "number" ? state.pitch : -0.15
+  );
   prevX = state.x;
   prevY = state.y;
   prevZ = state.z;
@@ -661,7 +702,9 @@ function doBreak() {
   const brokenId = mbt.mc_break();
   if (brokenId > 0) {
     swingTimer = 1.0;
-    audio.playBreak(brokenId, targetX !== null ? { x: targetX + 0.5, y: targetY + 0.5, z: targetZ + 0.5 } : null);
+    if (typeof mbt.mc_audio_events !== "function") {
+      audio.playBreak(brokenId, targetX !== null ? { x: targetX + 0.5, y: targetY + 0.5, z: targetZ + 0.5 } : null);
+    }
     if (renderer && targetX !== null) {
       renderer.spawnBreakParticles(targetX, targetY, targetZ, brokenId);
     }
@@ -716,7 +759,9 @@ function doPlace() {
   const placedId = mbt.mc_place();
   if (placedId > 0) {
     swingTimer = 1.0;
-    audio.playPlace(placedId, pos);
+    if (typeof mbt.mc_audio_events !== "function") {
+      audio.playPlace(placedId, pos);
+    }
     streamDirtyChunks(6);
     if (ui) {
       const inv = ui.fetchInventory();
@@ -1014,6 +1059,8 @@ function updateTelemetryPanel(force = false) {
       skyLight: state.y < 18 ? 4 : 15,
       active: playing,
     });
+    syncAudioButtonLabel();
+    syncLookHint();
   }
 
   if (!benchOpen) return;
@@ -1055,11 +1102,26 @@ function updateTelemetryPanel(force = false) {
 function requestCanvasPointerLock() {
   if (!els.canvas || !els.canvas.requestPointerLock) return;
   try {
-    const res = els.canvas.requestPointerLock();
+    // Request raw unaccelerated mouse deltas when supported (eliminates OS/Wayland jitter)
+    const res = els.canvas.requestPointerLock({ unadjustedMovement: true });
     if (res && typeof res.catch === "function") {
-      res.catch(() => {});
+      res.catch(() => {
+        try {
+          const fallback = els.canvas.requestPointerLock();
+          if (fallback && typeof fallback.catch === "function") {
+            fallback.catch(() => {});
+          }
+        } catch {}
+      });
     }
-  } catch {}
+  } catch {
+    try {
+      const fallback = els.canvas.requestPointerLock();
+      if (fallback && typeof fallback.catch === "function") {
+        fallback.catch(() => {});
+      }
+    } catch {}
+  }
 }
 
 function enterWorld(shouldRequestLock = true) {
@@ -1075,6 +1137,11 @@ function enterWorld(shouldRequestLock = true) {
   playing = true;
   hasEnteredOnce = true;
   els.overlay.classList.add("hidden");
+  if (state) {
+    audio.updateMusic(state.tod, true);
+  }
+  syncAudioButtonLabel();
+  syncLookHint();
   if (shouldRequestLock) {
     requestCanvasPointerLock();
   }
@@ -1097,6 +1164,7 @@ function showPauseOverlay(asTitle = false) {
   els.btnQuitTitle?.classList.toggle("hidden", !hasEnteredOnce);
   syncResumeSaveButton();
   els.overlay.classList.remove("hidden");
+  syncLookHint();
 }
 
 function bindEvents() {
@@ -1211,8 +1279,18 @@ function bindEvents() {
   });
   els.btnMute.addEventListener("click", (e) => {
     e.stopPropagation();
-    const muted = audio.toggleMute();
-    if (els.btnMuteLabel) els.btnMuteLabel.textContent = muted ? "Muted" : "Audio";
+    if (!audio.muted && (!audio.ctx || audio.ctx.state !== "running")) {
+      audio.unlock();
+      audio.playUiClick();
+      syncAudioButtonLabel();
+      return;
+    }
+    audio.toggleMute();
+    if (!audio.muted) {
+      audio.unlock();
+      audio.playUiClick();
+    }
+    syncAudioButtonLabel();
   });
   els.btnMicroBench.addEventListener("click", (e) => {
     e.stopPropagation();
@@ -1245,13 +1323,33 @@ function bindEvents() {
     persistSettings(settings);
   });
 
+  // Global capture-phase audio unlock on the very first user gesture anywhere
+  // (critical when launched via ?autostart=1 from the launcher iframe).
+  const unlockAudioOnGesture = () => {
+    if (!audio.muted && (!audio.ctx || audio.ctx.state !== "running")) {
+      audio.unlock();
+      if (playing && state) {
+        audio.updateMusic(state.tod, true);
+      }
+      syncAudioButtonLabel();
+    }
+  };
+  window.addEventListener("pointerdown", unlockAudioOnGesture, { capture: true, passive: true });
+  window.addEventListener("keydown", unlockAudioOnGesture, { capture: true, passive: true });
+  window.addEventListener("touchstart", unlockAudioOnGesture, { capture: true, passive: true });
+  window.addEventListener("wheel", unlockAudioOnGesture, { capture: true, passive: true });
+
   document.addEventListener("pointerlockchange", () => {
     if (document.pointerLockElement === els.canvas) {
       dropNextLockedMove = true;
+      pointerLockGraceUntil = performance.now() + 80;
       dragging = false;
+      dragButton = -1;
+      dragWasUnlocked = false;
     } else {
       setBreakHeld(false);
     }
+    syncLookHint();
   });
 
   // Autosave on tab hide / background (SC2-014)
@@ -1263,6 +1361,9 @@ function bindEvents() {
   });
   window.addEventListener("blur", () => {
     setBreakHeld(false);
+    dragging = false;
+    dragButton = -1;
+    dragWasUnlocked = false;
     keys.clear();
   });
 
@@ -1277,32 +1378,37 @@ function bindEvents() {
       if (e.button === 0) doLeftClickDown();
       else if (e.button === 2) doUseOrPlace();
     } else {
-      if (e.button === 0) {
+      // Unlocked canvas click: cleanly acquire pointer lock without accidental
+      // block-mining or sensitivity lurch; falls back to smooth drag-look if
+      // pointer lock is unavailable or declined.
+      if (e.button === 0 || e.button === 2) {
         dragging = true;
+        dragButton = e.button;
         dragWasUnlocked = true;
         dragTotalDist = 0;
         lastDragX = e.clientX;
         lastDragY = e.clientY;
-        if (typeof mbt.mc_set_break_held === "function") {
-          setBreakHeld(true);
+        if (e.button === 0) {
+          requestCanvasPointerLock();
         }
-        requestCanvasPointerLock();
-      } else if (e.button === 2) {
-        doUseOrPlace();
       }
     }
   });
 
   window.addEventListener("mouseup", (e) => {
     if (e.button === 0) {
-      const wasShortUnlockedClick = playing && dragging && dragWasUnlocked && dragTotalDist < 4;
       setBreakHeld(false);
-      if (wasShortUnlockedClick && typeof mbt.mc_set_break_held !== "function") {
-        doBreak();
+    } else if (e.button === 2) {
+      const wasShortRightClick = playing && dragging && dragButton === 2 && dragWasUnlocked && dragTotalDist < 6;
+      if (wasShortRightClick && document.pointerLockElement !== els.canvas && !ui?.isModalOpen()) {
+        doUseOrPlace();
       }
     }
-    dragging = false;
-    dragWasUnlocked = false;
+    if (e.button === dragButton || e.button === 0) {
+      dragging = false;
+      dragButton = -1;
+      dragWasUnlocked = false;
+    }
   });
 
   window.addEventListener("mousemove", (e) => {
@@ -1313,23 +1419,31 @@ function bindEvents() {
         dropNextLockedMove = false;
         return;
       }
-      const mx = e.movementX || 0;
-      const my = e.movementY || 0;
-      if (Math.abs(mx) > 200 || Math.abs(my) > 200) return;
+      const rawX = e.movementX || 0;
+      const rawY = e.movementY || 0;
+      if (rawX === 0 && rawY === 0) return;
+      // Ignore only OS cursor-warp spikes immediately after lock acquisition
+      if (performance.now() < pointerLockGraceUntil && (Math.abs(rawX) > 180 || Math.abs(rawY) > 180)) {
+        return;
+      }
+      // Clamp extreme hardware glitches cleanly rather than dropping fast flick turns
+      const mx = Math.max(-MAX_LOCKED_DELTA_PX, Math.min(MAX_LOCKED_DELTA_PX, rawX));
+      const my = Math.max(-MAX_LOCKED_DELTA_PX, Math.min(MAX_LOCKED_DELTA_PX, rawY));
       const sens = BASE_LOOK_SENSITIVITY * settings.sensitivity;
-      yaw -= mx * sens;
-      pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, pitch - my * sens * ySign));
+      targetYaw -= mx * sens;
+      targetPitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, targetPitch - my * sens * ySign));
     } else if (dragging) {
       const dx = e.clientX - lastDragX;
       const dy = e.clientY - lastDragY;
       lastDragX = e.clientX;
       lastDragY = e.clientY;
       dragTotalDist += Math.hypot(dx, dy);
-      if (dragTotalDist > 6) setBreakHeld(false);
-      if (Math.abs(dx) > 200 || Math.abs(dy) > 200) return;
+      if (dragTotalDist < 4) return;
+      const cx = Math.max(-MAX_LOCKED_DELTA_PX, Math.min(MAX_LOCKED_DELTA_PX, dx));
+      const cy = Math.max(-MAX_LOCKED_DELTA_PX, Math.min(MAX_LOCKED_DELTA_PX, dy));
       const sens = BASE_DRAG_SENSITIVITY * settings.sensitivity;
-      yaw -= dx * sens;
-      pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, pitch - dy * sens * ySign));
+      targetYaw -= cx * sens;
+      targetPitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, targetPitch - cy * sens * ySign));
     }
   });
 
@@ -1440,6 +1554,14 @@ function stepSimulation(dtSec) {
     if ((keys.has("ControlLeft") || keys.has("ControlRight")) && !isFlying) extraMask |= INPUT_SPRINT;
   }
 
+  // Frame-rate-independent ultra-responsive camera look smoothing (64-bit IEEE float,
+  // zero 3-decimal JSON quantization, kills Wayland/polling-rate micro-stutter).
+  const lookAlpha = 1 - Math.exp(-LOOK_SMOOTH_RATE * dtSec);
+  const dyaw = targetYaw - yaw;
+  const dpitch = targetPitch - pitch;
+  yaw = Math.abs(dyaw) < 1e-5 ? targetYaw : yaw + dyaw * lookAlpha;
+  pitch = Math.abs(dpitch) < 1e-5 ? targetPitch : pitch + dpitch * lookAlpha;
+
   const toggleFly = pendingToggleFly;
   pendingToggleFly = false;
 
@@ -1457,6 +1579,11 @@ function stepSimulation(dtSec) {
     if (miningState && miningState.active && miningState.stage > lastBreakStage) {
       lastBreakStage = miningState.stage;
       swingTimer = 1.0;
+      const hitPos = state && state.hit ? { x: state.bx + 0.5, y: state.by + 0.5, z: state.bz + 0.5 } : null;
+      audio.playBreak(state?.hitBlock || 3, hitPos, {
+        gain: 0.42,
+        playbackRate: 0.88 + miningState.stage * 0.09,
+      });
     } else if (!miningState || !miningState.active) {
       lastBreakStage = 0;
     }
@@ -1483,8 +1610,8 @@ function stepSimulation(dtSec) {
   }
   if (typeof state.health === "number") prevHealth = state.health;
 
-  // Listener tracking + movement feedback
-  audio.updateListener(state.x, state.eyeY, state.z, state.yaw, state.pitch);
+  // Listener tracking (unquantized 64-bit camera yaw/pitch) + movement feedback
+  audio.updateListener(state.x, state.eyeY, state.z, yaw, pitch);
 
   const invDt = dtSec > 0.0001 ? 1 / dtSec : 60;
   const horizStep = Math.hypot(state.x - prevX, state.z - prevZ);
@@ -1499,7 +1626,9 @@ function stepSimulation(dtSec) {
   if (Math.abs(landingDip) < 0.0005) landingDip = 0;
 
   if (Boolean(state.inWater) !== prevInWater) {
-    audio.playSplash(Boolean(state.inWater), { x: state.x, y: state.y, z: state.z });
+    if (typeof mbt.mc_audio_events !== "function") {
+      audio.playSplash(Boolean(state.inWater), { x: state.x, y: state.y, z: state.z });
+    }
   }
 
   const movingOnGround = canMove && state.onGround && !state.flying && hSpeed > 0.4;
@@ -1547,6 +1676,8 @@ function tick(now) {
     const bobX = Math.cos(bobPhase) * 0.022 * bobBlend;
     const bobY = Math.sin(bobPhase * 2.0) * 0.042 * bobBlend;
     lastRenderStats = renderer.render(state, now * 0.001, {
+      yaw,
+      pitch,
       bobX,
       bobY,
       landingDip,
@@ -1597,6 +1728,10 @@ function bootstrap() {
       onRespawn: () => {
         if (typeof mbt.mc_respawn === "function") {
           state = JSON.parse(mbt.mc_respawn());
+          setCameraAngles(
+            typeof state.yaw === "number" ? state.yaw : 0.0,
+            typeof state.pitch === "number" ? state.pitch : -0.15
+          );
           prevHealth = typeof state.health === "number" ? state.health : 20;
           ui.updateDeathScreen(false);
           showToast("Respawned at the Moonstone Shrine", 1800);
@@ -1634,6 +1769,7 @@ function bootstrap() {
       ready: true,
       version: "2.0",
       getState: () => state,
+      getCamera: () => ({ yaw, pitch, targetYaw, targetPitch }),
       getSky: () => skyState,
       getRenderStats: () => lastRenderStats,
       getLastMicroBench: () => lastMicroBench,
