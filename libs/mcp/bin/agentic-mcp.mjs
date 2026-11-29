@@ -34,7 +34,8 @@ const DEFAULT_AGENTIC_BIN =
   process.env.AGENTIC_BIN || path.join(PLATFORM_ROOT, "libs", "cli", "bin", "agentic");
 
 const PROTOCOL_VERSION = "2026-07-28";
-const SUPPORTED_VERSIONS = new Set(["2026-07-28", "2025-11-25"]);
+const SUPPORTED_VERSIONS = new Set(["2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26"]);
+const TRUSTED_WIKI_TOOL = path.join(PLATFORM_ROOT, "llm-wiki", "tools", "wiki-tool");
 const TOOLS_TTL_MS = 300000;
 const TOOLS_CACHE_SCOPE = "global";
 const ERR_HEADER_VALIDATION = -32020;
@@ -321,7 +322,7 @@ const TOOLS = [
   },
   {
     name: "agentic_wiki_lint",
-    description: "Read-only structural lint check of llm-wiki/ via lint.py --json inside the allowlisted repo root.",
+    description: "Read-only structural lint check of llm-wiki/ via the server-owned pure-MoonBit wiki-tool (--json) inside the allowlisted repo root.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -1000,8 +1001,7 @@ function handleWikiIndexTool(repo, wikiRoot) {
 }
 
 function handleWikiLintTool(repo, wikiRoot, execTimeoutMs) {
-  const lintScript = path.join(wikiRoot, "tools", "lint.py");
-  if (!fs.existsSync(wikiRoot) || !isWithinRoot(lintScript, [wikiRoot]).ok || !fs.existsSync(lintScript)) {
+  if (!fs.existsSync(wikiRoot) || !isWithinRoot(wikiRoot, [repo]).ok) {
     return Promise.resolve({
       status: "unavailable",
       ok: false,
@@ -1009,19 +1009,36 @@ function handleWikiLintTool(repo, wikiRoot, execTimeoutMs) {
       provenance: "llm_wiki_compiled",
       commit_path_affected: false,
       source_wins: true,
-      reason: "llm-wiki/tools/lint.py not present",
+      reason: "llm-wiki directory not present",
+    });
+  }
+  if (!fs.existsSync(TRUSTED_WIKI_TOOL)) {
+    return Promise.resolve({
+      status: "unavailable",
+      ok: false,
+      read_only: true,
+      provenance: "llm_wiki_compiled",
+      commit_path_affected: false,
+      source_wins: true,
+      reason: "trusted server wiki-tool binary not present",
     });
   }
   return new Promise((resolve) => {
-    // Strictly read-only: NEVER pass --write-index!
+    // Strictly read-only: ALWAYS invoke the server-owned trusted binary (NEVER
+    // target-repo scripts) and NEVER pass --write-index!
     execFile(
-      "python3",
-      [lintScript, "--json"],
+      TRUSTED_WIKI_TOOL,
+      ["lint", "--root", wikiRoot, "--json"],
       {
         cwd: repo,
         timeout: execTimeoutMs,
         maxBuffer: 4 * 1024 * 1024,
-        env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" },
+        env: {
+          PATH: process.env.PATH || "/usr/local/bin:/usr/bin:/bin",
+          HOME: process.env.HOME || "",
+          LC_ALL: "C",
+          TZ: "UTC",
+        },
       },
       (err, stdout, stderr) => {
         let report = null;
@@ -1038,7 +1055,7 @@ function handleWikiLintTool(repo, wikiRoot, execTimeoutMs) {
             provenance: "llm_wiki_compiled",
             commit_path_affected: false,
             source_wins: true,
-            error: (stderr || stdout || (err && err.message) || "lint.py failed").trim(),
+            error: (stderr || stdout || (err && err.message) || "wiki-tool lint failed").trim(),
           });
           return;
         }
@@ -1453,9 +1470,13 @@ async function executeToolCall(opts, toolName, rawArgs, traceparent, principal =
   }
 }
 
-function buildDiscoverResult(opts) {
+function buildDiscoverResult(opts, requestedVersion) {
+  const negotiatedVersion =
+    typeof requestedVersion === "string" && SUPPORTED_VERSIONS.has(requestedVersion)
+      ? requestedVersion
+      : PROTOCOL_VERSION;
   return {
-    protocolVersion: PROTOCOL_VERSION,
+    protocolVersion: negotiatedVersion,
     stateless: true,
     serverInfo: {
       name: "moonbit-agentic-platform",
@@ -1558,7 +1579,11 @@ async function handleJsonRpc(opts, msg, httpMeta = null) {
   }
 
   if (method === "server/discover" || method === "initialize") {
-    return { jsonrpc: "2.0", id, result: buildDiscoverResult(opts) };
+    return {
+      jsonrpc: "2.0",
+      id,
+      result: buildDiscoverResult(opts, params?.protocolVersion),
+    };
   }
 
   if (method === "ping") {

@@ -44,8 +44,6 @@ To initialize any MoonBit, Rust, TypeScript, Python, or Go repository with Selû
 ./bin/selune init --target ../my-service --lang rust --libs context7-mcp --agent all --check
 ```
 
-*(Until `./bin/selune init` is wired into `bin/selune`, invoke `scripts/selune-init.sh` directly with the exact same flags.)*
-
 ---
 
 ## 2. Per-Agent Setup Matrix

@@ -64,3 +64,4 @@ mars-site/_verify/
 *.tmp
 .env
 .env.*
+libs/syntax/bridge/mbt-ts-bridge-asan

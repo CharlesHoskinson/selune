@@ -62,7 +62,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     MOON_HOME=/opt/selune/moon \
     PATH="/opt/selune/moon/bin:/opt/selune/node/bin:/usr/local/bin:/usr/bin:/bin"
 
-# 1. Core OS packages: Git, Bubblewrap, SQLite3, Clang, Python 3, SSL certs
+# 1. Core OS packages: Git, Bubblewrap, SQLite3, Clang, SSL certs (zero Python)
 RUN set -eux; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
@@ -72,9 +72,9 @@ RUN set -eux; \
       clang \
       curl \
       git \
+      jq \
       libsqlite3-dev \
       make \
-      python3 \
       sqlite3 \
       unzip \
       xz-utils; \

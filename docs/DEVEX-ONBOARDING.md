@@ -12,8 +12,8 @@ Auditing a fresh checkout of Selûne from the perspective of a first-time contri
 
 | # | Onboarding Cliff | Observed Cause in Fresh Clone | Fix / Countermeasure |
 |---|---|---|---|
-| 1 | **12+ external tool sprawl** | `moon`, `python3`, `git`, `node`, `bwrap`, `sqlite3`, `clang`, `tree-sitter`, `z3`, `cvc5`, `quint`, `lean`, `veil`, `drwatt`, `graphify` look equally mandatory in flat checklists | Split strictly into **Tier 0** (2 tools: MoonBit + Python 3.11+), **Tier 1** (+ Git/Node/bwrap), and **Tier 2** (optional formal stack), enforced by `scripts/doctor.sh` |
-| 2 | **21 libraries with scattered entry points** | Commands live across `libs/cli/bin/agentic`, `libs/mcp/bin/agentic-mcp.mjs`, `libs/cells/runner/cells_ctl.py`, `libs/toolchain/runner/moon_runner.py`, `libs/mars` (`mars1`), `games/selunecraft/play.sh` | Unified single entry point `./bin/selune` + matching `Makefile` & `justfile` recipes (`make help` / `./bin/selune --help`) |
+| 1 | **12+ external tool sprawl** | `moon`, `git`, `node`, `bwrap`, `sqlite3`, `clang`, `tree-sitter`, `z3`, `cvc5`, `quint`, `lean`, `veil`, `drwatt`, `graphify` look equally mandatory in flat checklists | Split strictly into **Tier 0** (MoonBit 1.0 RC1 + Git — zero Python), **Tier 1** (+ Node/bwrap/libsqlite3), and **Tier 2** (optional formal stack), enforced by `scripts/doctor.sh` |
+| 2 | **22 libraries with scattered entry points** | Commands live across `libs/cli/bin/agentic`, `libs/mcp/bin/agentic-mcp.mjs`, `libs/cells/cmd`, `libs/toolchain/cmd`, `libs/mars` (`mars1`), `games/selunecraft/play.sh` | Unified single entry point `./bin/selune` + matching `Makefile` & `justfile` recipes (`make help` / `./bin/selune --help`) |
 | 3 | **MoonBit 1.0 RC1 manifest surprises** | Older MoonBit tutorials use `moon.mod.json` / `moon.pkg.json` (rejected in 1.0 RC1) and inline local `path` deps (replaced by per-module `moon.work`) | Documented concisely in [`docs/TOOLCHAIN-FACTS.md`](TOOLCHAIN-FACTS.md) and demonstrated in `examples/hello-selune/` |
 | 4 | **Linux-only isolation assumptions** | `bwrap` namespaces, `systemd-run --user --scope` cgroup v2 caps, and btrfs `cp --reflink=auto` CoW `_build/` seeding do not exist natively on macOS (and vary in minimal containers) | `./bin/selune` and `scripts/doctor.sh` detect OS/WSL/systemd automatically: Tier 0 pure MoonBit & MARS run identically on Linux, macOS, and WSL2; Linux-only isolation degrades cleanly with explicit status instead of crashing |
 | 5 | **Silent PATH shadowing** | Fresh shells omit `~/.moon/bin`, `~/.local/bin`, and `~/.elan/bin`; Linux distros ship `/usr/bin/node` (`26.12.0`) shadowing mise/nvm Node (`26.13.1`) | `scripts/doctor.sh` detects missing user bin paths and Node version mismatches, printing exact `export PATH=...` commands |
@@ -28,7 +28,7 @@ Auditing a fresh checkout of Selûne from the perspective of a first-time contri
 ```
 Tier 0: 2-Minute Core              Tier 1: Local Agent Workflow         Tier 2: Formal Verification
 ─────────────────────────────      ──────────────────────────────       ──────────────────────────────
-moon 1.0 RC1 + python3 >= 3.11     + git >= 2.38, node >= 22,           + z3 / cvc5 (moon prove)
+moon 1.0 RC1 + git >= 2.38 (0 Py)  + node >= 22, bwrap (Linux),         + z3 / cvc5 (moon prove)
                                      bwrap (Linux), sqlite3, clang      + quint 0.35 + veil 2.0 + lean 4.35
 Unlocks:                                                                + drwatt / graphify (optional)
 • examples/hello-selune/           Unlocks:
@@ -125,7 +125,7 @@ quint test spec/commit_queue_test.qnt
 4. Explore the zero-install interactive web surfaces:
    - `./bin/selune docs` — local Selûne documentation site (`http://127.0.0.1:8780/`).
    - `./games/selunecraft/play.sh` (or `./bin/selune play`) — SelûneCraft HTML Website & Launcher (`games/selunecraft/index.html`, configurable seed/time-of-day/mode presets, embedded or fullscreen MoonBit Wasm-GC WebGL2 voxel engine).
-   - `python3 -m http.server --directory mars-site 8781` — interactive Three.js **Celestial Proof Orrery** ([`mars-site/index.html`](../mars-site/index.html)) visualizing MARS 1.0 obligation graphs and proof digests offline.
+   - `./bin/selune docs` (then open `/mars-3d/`) — interactive Three.js **Celestial Proof Orrery** ([`mars-site/index.html`](../mars-site/index.html)) visualizing MARS 1.0 obligation graphs and proof digests offline.
 
 ### First 30 Minutes (Run Core Platform & Edit a Library)
 1. `./bin/selune setup-vendor` — materialize `tools/vendor/` at exact `toolchain.lock` commits.
@@ -150,7 +150,7 @@ quint test spec/commit_queue_test.qnt
 | `scripts/doctor.sh`, `scripts/fetch-vendor.sh` | Environment diagnostics (incl. non-blocking `llm-wiki` row) and lock-verified vendor fetcher | Tier 0–2 |
 | `toolchain.lock`, `docs/TOOLCHAIN-FACTS.md` | Canonical pinned toolchain lock (`ToolchainDigest`) and verified MoonBit 1.0 RC1 rules | Tier 0–2 |
 | `examples/hello-selune/` | Self-contained 60-second MoonBit + `moon prove` + MARS 1.0 starter | Tier 0 |
-| `llm-wiki/`, [`docs/WIKI-LLM-WORKFLOW.md`](WIKI-LLM-WORKFLOW.md) | Optional, fail-open Karpathy-style compiled knowledge base (`wiki/`, `raw/SOURCES.tsv`), Self-Improvement Memory (`sim/`, [`SIM.md`](../llm-wiki/SIM.md)), and self-contained `tools/{lint,sim}.py` | Tier 0 |
+| `llm-wiki/`, [`docs/WIKI-LLM-WORKFLOW.md`](WIKI-LLM-WORKFLOW.md) | Optional, fail-open Karpathy-style compiled knowledge base (`wiki/`, `raw/SOURCES.tsv`), Self-Improvement Memory (`sim/`, [`SIM.md`](../llm-wiki/SIM.md)), and pure-MoonBit `tools/wiki-tool` (`tools/mbt/`) | Tier 0 |
 | `libs/` (21 MoonBit modules) | Core platform libraries organized by layer: **Foundation** (`toolchain`, `syntax`, `identity`), **Facts & Export** (`facts`, `export`), **Edits & Validation** (`edit`, `evidence`, `cache`, `validate`), **Concurrency & Cells** (`runtime`, `queue`, `cells`, `sim`), **Governance & Context** (`policy`, `context`, `knowledge` incl. `wiki.mbt`, `mars`), **Interfaces & Optional FFI** (`cli`, `mcp` incl. `agentic_wiki_*`, `telemetry`, `crypto_ffi`) | Tier 0–1 |
 | `mars-next/` | MARS 1.0 language specification (`GRAMMAR.ebnf`), Draft 2020-12 schemas, Lean auditor (`MarsAudit.lean`), and worked examples (`token_escrow`, `selune_commit_queue`); native MoonBit compiler lives in `libs/mars/` | Tier 0–2 |
 | `beta-app/ledgerflow/` | Multi-package MoonBit beta-test application (7 packages + `held_out_tests/` + `docs/`) | Tier 0–1 |

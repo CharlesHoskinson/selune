@@ -271,14 +271,7 @@ else
     "MoonBit compiler not found"
 fi
 
-# Zero-Python platform: python3 is no longer required (all host tools, MARS, wiki, cells, benchmarks are pure MoonBit).
-PY_BIN="$(command -v python3 2>/dev/null || true)"
-if [ -n "$PY_BIN" ]; then
-  PY_VER="$(python3 --version 2>/dev/null | awk '{print $2}' || true)"
-  record_check 2 "python3" "optional" "ok" "$PY_VER" "$PY_BIN" "not-required" "" "Not required (Selune is 100% pure MoonBit; optional external tools only)"
-else
-  record_check 2 "python3" "optional" "ok" "absent" "" "not-required" "" "Not required (Selune is 100% pure MoonBit)"
-fi
+# Zero-Python platform: Selûne runs 100% pure MoonBit 1.0 RC1 (zero Python files or hooks).
 
 # ============================================================================
 # Probe Tier 1 — Local Agent Workflow (Git >= 2.38, Node >= 22, bwrap, sqlite3, clang)
@@ -363,7 +356,7 @@ if [ -n "$SQLITE_BIN" ]; then
 else
   record_check 1 "sqlite3" "optional" "warn" "" "" "$PIN_SQLITE" \
     'Install sqlite3 CLI (optional; libsqlite3 powers pure-MoonBit fact store & cells)' \
-    "Optional CLI missing (Python stdlib sqlite3 is used internally)"
+    "Optional CLI missing (native libsqlite3 is linked directly into pure-MoonBit binaries)"
 fi
 
 CLANG_BIN="$(command -v clang 2>/dev/null || command -v gcc 2>/dev/null || true)"

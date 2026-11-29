@@ -72,8 +72,8 @@ fn materialize_scratch_git_repo(src_dir : String, dst_dir : String) -> Result[St
   if r_init.rc != 0 {
     return Err("git init failed: " + r_init.stderr)
   }
-  let _ = run_cmd(["git", "config", "user.name", "Charles Hoskinson"], dst_dir, extra_env=env)
-  let _ = run_cmd(["git", "config", "user.email", "charles.hoskinson@gmail.com"], dst_dir, extra_env=env)
+  let _ = run_cmd(["git", "config", "user.name", "Selune Test"], dst_dir, extra_env=env)
+  let _ = run_cmd(["git", "config", "user.email", "selune-test@example.invalid"], dst_dir, extra_env=env)
   let r_add = run_cmd(["git", "add", "."], dst_dir, extra_env=env)
   if r_add.rc != 0 {
     return Err("git add failed: " + r_add.stderr)
@@ -408,8 +408,8 @@ fn create_isolated_worked_a_fixture(dst_dir : String, toolchain_lock_path : Stri
 
   let env = moon_env()
   let _ = run_cmd(["git", "init", "-b", "master"], dst_dir, extra_env=env)
-  let _ = run_cmd(["git", "config", "user.name", "Charles Hoskinson"], dst_dir, extra_env=env)
-  let _ = run_cmd(["git", "config", "user.email", "charles.hoskinson@gmail.com"], dst_dir, extra_env=env)
+  let _ = run_cmd(["git", "config", "user.name", "Selune Test"], dst_dir, extra_env=env)
+  let _ = run_cmd(["git", "config", "user.email", "selune-test@example.invalid"], dst_dir, extra_env=env)
   let r_chk = run_cmd(["moon", "check"], dst_dir, extra_env=env)
   let r_inf = run_cmd(["moon", "info"], dst_dir, extra_env=env)
   if r_chk.rc != 0 || r_inf.rc != 0 {

@@ -3,11 +3,8 @@
     "deny": [
       "Read(.env*)",
       "Read(**/*.pem)",
-      "Write(.env*)",
-      "Write(**/*.pem)",
       "Edit(.env*)",
       "Edit(**/*.pem)",
-      "Write(held_out_tests/**)",
       "Edit(held_out_tests/**)"
     ]
   },

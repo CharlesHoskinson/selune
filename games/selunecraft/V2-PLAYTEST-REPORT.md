@@ -146,3 +146,8 @@ The live build matches the v2 specification in every area I could drive:
 The visual quality is high and the UI is complete. The one P1 is a broken acceptance-check path in `requirements.json` (a one-line fix), not a gameplay defect.
 
 VERDICT: FIX
+
+## Post-playtest resolution
+
+- **P1-1 resolved:** `requirements.json` (`SC2-015`, plus 7 remaining legacy Python check entries) and `openspec/changes/selunecraft-v2/{proposal.md,specs/audio-persistence/spec.md}` were repointed to the pure-MoonBit validators, `games/selunecraft/obligations.mars` manifest digest was updated (`rows=27 diagnostics=0 stale_sources=0`), and `drwatt --root . validate` + `tools/mbt validate` (`23 cues, 0 defects`) passed live.
+- **P2-5 resolved:** `games/selunecraft/play.sh` now serves `Content-Length` and handles `HEAD` cleanly, and `#cursor-stack-img` carries a 1x1 transparent GIF data URI.

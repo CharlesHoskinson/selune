@@ -1227,11 +1227,29 @@ pub fn cmd_commit(
     } else {
       "agentic commit \{cand_id} (closure \{substr(active_closure, 0, 24)})"
     }
+    let cfg_name = match git_run_ok(repo, ["config", "--get", "user.name"]) {
+      Ok(s) => s.trim().to_owned()
+      Err(_) => ""
+    }
+    let cfg_email = match git_run_ok(repo, ["config", "--get", "user.email"]) {
+      Ok(s) => s.trim().to_owned()
+      Err(_) => ""
+    }
+    let fallback_name = if !cfg_name.is_empty() { cfg_name } else { "Selune Agent" }
+    let fallback_email = if !cfg_email.is_empty() {
+      cfg_email
+    } else {
+      "selune-agent@users.noreply.local"
+    }
+    let author_name = get_env_or("GIT_AUTHOR_NAME", fallback_name)
+    let author_email = get_env_or("GIT_AUTHOR_EMAIL", fallback_email)
+    let committer_name = get_env_or("GIT_COMMITTER_NAME", author_name)
+    let committer_email = get_env_or("GIT_COMMITTER_EMAIL", author_email)
     let commit_env : Map[String, String] = Map([
-      ("GIT_AUTHOR_NAME", "Charles Hoskinson"),
-      ("GIT_AUTHOR_EMAIL", "charles.hoskinson@gmail.com"),
-      ("GIT_COMMITTER_NAME", "Charles Hoskinson"),
-      ("GIT_COMMITTER_EMAIL", "charles.hoskinson@gmail.com"),
+      ("GIT_AUTHOR_NAME", author_name),
+      ("GIT_AUTHOR_EMAIL", author_email),
+      ("GIT_COMMITTER_NAME", committer_name),
+      ("GIT_COMMITTER_EMAIL", committer_email),
     ])
     let ct_out = match
       git_run_ok(

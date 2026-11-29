@@ -65,14 +65,14 @@ Selûne Fork & Repository Adapter Bootstrapper
 
 Usage:
   scripts/selune-init.sh --target <dir> --lang <moonbit|rust|typescript|python|go> \
-    [--libs <csv>] [--agent <claude|codex|agy|cursor|opencode|all>] [--dry-run] [--check]
+    [--libs <csv>] [--agent <claude|codex|grok|muse|agy|cursor|opencode|all>] [--dry-run] [--check]
 
 Options:
   --target <dir>    Target repository root to initialize or verify (required)
   --lang <lang>     Primary language adapter: moonbit | rust | typescript | python | go (required)
   --libs <csv>      Comma-separated library adapters from plugins/library-adapters/
                     (e.g. moonbit-core,moonbitlang-x or threejs-r170,context7-mcp; use 'none' for empty)
-  --agent <profile> Target agent surface: claude | codex | agy | cursor | opencode | all (default: all)
+  --agent <profile> Target agent surface: claude | codex | grok | muse | agy | cursor | opencode | all (default: all)
   --dry-run         Validate adapters and print files that would be written without modifying --target
   --check           Validate adapters and verify all generated files & trust invariants in --target
   -h, --help        Show this help message
@@ -158,8 +158,8 @@ case "$LANG_NAME" in
 esac
 
 case "$AGENT_PROFILE" in
-  claude|codex|agy|cursor|opencode|all) ;;
-  *) die "Unsupported --agent '$AGENT_PROFILE'. Allowed: claude, codex, agy, cursor, opencode, all." ;;
+  claude|codex|grok|muse|agy|cursor|opencode|all) ;;
+  *) die "Unsupported --agent '$AGENT_PROFILE'. Allowed: claude, codex, grok, muse, agy, cursor, opencode, all." ;;
 esac
 
 if [ "$LIBS_EXPLICIT" -eq 0 ]; then
@@ -247,30 +247,79 @@ if [ "$AGENT_PROFILE" = "claude" ] || [ "$AGENT_PROFILE" = "all" ]; then
   NEED_CLAUDE_PLUGIN=1
 fi
 
-# Portable MCP script argument (zero hardcoded user paths)
-MCP_SCRIPT_ARG='${SELUNE_ROOT}/libs/mcp/bin/agentic-mcp.mjs'
+# Determine whether target already bundles libs/mcp/bin/agentic-mcp.mjs (Selûne fork)
+# or is an external repository that needs the portable .selune/mcp-stdio.sh launcher.
+NEED_MCP_WRAPPER=1
 if [ -f "$TARGET_DIR/libs/mcp/bin/agentic-mcp.mjs" ]; then
-  MCP_SCRIPT_ARG='libs/mcp/bin/agentic-mcp.mjs'
+  NEED_MCP_WRAPPER=0
 fi
+
+# Resolve which native CLI adapter installers to run for --agent
+ADAPTER_INSTALLERS=()
+case "$AGENT_PROFILE" in
+  all)
+    ADAPTER_INSTALLERS=("grok" "codex" "claude-code" "muse" "agy")
+    ;;
+  claude) ADAPTER_INSTALLERS=("claude-code") ;;
+  codex)  ADAPTER_INSTALLERS=("codex") ;;
+  grok)   ADAPTER_INSTALLERS=("grok") ;;
+  muse)   ADAPTER_INSTALLERS=("muse") ;;
+  agy)    ADAPTER_INSTALLERS=("agy") ;;
+  *)      ADAPTER_INSTALLERS=() ;;
+esac
 
 # ---------------------------------------------------------------------------
 # Build JSON Payloads (jq-constructed, guaranteed valid RFC 8259 JSON)
 # ---------------------------------------------------------------------------
 
 build_mcp_json() {
-  jq -n --arg script "$MCP_SCRIPT_ARG" '{
-    mcpServers: {
-      selune: {
-        type: "stdio",
-        command: "node",
-        args: [$script, "--transport", "stdio"],
-        env: {
-          MCP_PROTOCOL_VERSION: "2026-07-28",
-          AGENTIC_TELEMETRY_MODE: "jsonl"
+  if [ "$NEED_MCP_WRAPPER" -eq 0 ]; then
+    jq -n '{
+      mcpServers: {
+        selune: {
+          type: "stdio",
+          command: "node",
+          args: ["libs/mcp/bin/agentic-mcp.mjs", "--transport", "stdio"],
+          env: {
+            MCP_PROTOCOL_VERSION: "2026-07-28",
+            AGENTIC_TELEMETRY_MODE: "jsonl"
+          }
         }
       }
-    }
-  }'
+    }'
+  else
+    jq -n '{
+      mcpServers: {
+        selune: {
+          type: "stdio",
+          command: "bash",
+          args: [".selune/mcp-stdio.sh"],
+          env: {
+            MCP_PROTOCOL_VERSION: "2026-07-28",
+            AGENTIC_TELEMETRY_MODE: "jsonl"
+          }
+        }
+      }
+    }'
+  fi
+}
+
+build_mcp_wrapper_sh() {
+  cat <<'EOF'
+#!/usr/bin/env bash
+# Portable Selûne MCP stdio launcher for external repositories (zero hardcoded paths).
+# Resolves SELUNE_ROOT from the environment or a sibling ../selune checkout.
+set -euo pipefail
+ROOT_CAND="${SELUNE_ROOT:-}"
+if [ -z "$ROOT_CAND" ] && [ -f "$(pwd)/../selune/libs/mcp/bin/agentic-mcp.mjs" ]; then
+  ROOT_CAND="$(cd "$(pwd)/../selune" && pwd)"
+fi
+if [ -z "$ROOT_CAND" ] || [ ! -f "$ROOT_CAND/libs/mcp/bin/agentic-mcp.mjs" ]; then
+  echo "[selune-mcp] ERROR: Set SELUNE_ROOT to your local Selûne checkout (missing libs/mcp/bin/agentic-mcp.mjs)." >&2
+  exit 1
+fi
+exec node "$ROOT_CAND/libs/mcp/bin/agentic-mcp.mjs" --transport stdio "$@"
+EOF
 }
 
 build_lsp_json() {
@@ -466,6 +515,9 @@ if [ "$NEED_CLAUDE_PLUGIN" -eq 1 ]; then
   EXPECTED_FILES+=(".claude-plugin/plugin.json")
   EXPECTED_JSON_FILES+=(".claude-plugin/plugin.json")
 fi
+if [ "$NEED_MCP_WRAPPER" -eq 1 ]; then
+  EXPECTED_FILES+=(".selune/mcp-stdio.sh")
+fi
 
 # ---------------------------------------------------------------------------
 # Mode 1: --dry-run
@@ -475,6 +527,13 @@ if [ "$DRY_RUN" -eq 1 ]; then
   info "DRY-RUN: no files will be written to '$TARGET_DIR'."
   for rel in "${EXPECTED_FILES[@]}"; do
     echo "  [would write] ${TARGET_DIR}/${rel}"
+  done
+  for _adp in "${ADAPTER_INSTALLERS[@]}"; do
+    _inst="$SELUNE_ROOT/adapters/${_adp}/install.sh"
+    if [ -x "$_inst" ]; then
+      "$_inst" --target "$TARGET_DIR" --dry-run >/dev/null
+      echo "  [would run] adapters/${_adp}/install.sh --target ${TARGET_DIR}"
+    fi
   done
   exit 0
 fi
@@ -526,10 +585,20 @@ if [ "$CHECK_ONLY" -eq 1 ]; then
     fi
   fi
 
+  for _adp in "${ADAPTER_INSTALLERS[@]}"; do
+    _inst="$SELUNE_ROOT/adapters/${_adp}/install.sh"
+    if [ -x "$_inst" ]; then
+      if ! "$_inst" --target "$TARGET_DIR" --check >/dev/null 2>&1; then
+        echo "[selune-init] CHECK FAIL: adapter '${_adp}' check failed in '$TARGET_DIR'" >&2
+        errors=$((errors + 1))
+      fi
+    fi
+  done
+
   if [ "$errors" -gt 0 ]; then
     die "Check failed with ${errors} error(s) in '$TARGET_DIR'."
   fi
-  info "CHECK PASS: all ${#EXPECTED_FILES[@]} files verified in '$TARGET_DIR' (lang=${LANG_NAME}, agent=${AGENT_PROFILE}, trust_boundary_enforced=true)."
+  info "CHECK PASS: all ${#EXPECTED_FILES[@]} core files + ${#ADAPTER_INSTALLERS[@]} CLI adapter(s) verified in '$TARGET_DIR' (lang=${LANG_NAME}, agent=${AGENT_PROFILE}, trust_boundary_enforced=true)."
   exit 0
 fi
 
@@ -550,9 +619,20 @@ build_mcp_json > "$TARGET_DIR/.mcp.json"
 build_lsp_json > "$TARGET_DIR/.lsp.json"
 cp "$SELUNE_ROOT/.agents/skills/selune/SKILL.md" "$TARGET_DIR/.agents/skills/selune/SKILL.md"
 build_adapter_config_json > "$TARGET_DIR/.selune/adapter-config.json"
+if [ "$NEED_MCP_WRAPPER" -eq 1 ]; then
+  build_mcp_wrapper_sh > "$TARGET_DIR/.selune/mcp-stdio.sh"
+  chmod 0755 "$TARGET_DIR/.selune/mcp-stdio.sh"
+fi
 if [ "$NEED_CLAUDE_PLUGIN" -eq 1 ]; then
   build_claude_plugin_json > "$TARGET_DIR/.claude-plugin/plugin.json"
 fi
+
+for _adp in "${ADAPTER_INSTALLERS[@]}"; do
+  _inst="$SELUNE_ROOT/adapters/${_adp}/install.sh"
+  if [ -x "$_inst" ]; then
+    "$_inst" --target "$TARGET_DIR" >/dev/null
+  fi
+done
 
 # Immediate self-verification of generated JSON via pure MoonBit libs/adapter
 for rel in "${EXPECTED_JSON_FILES[@]}"; do
@@ -560,5 +640,8 @@ for rel in "${EXPECTED_JSON_FILES[@]}"; do
     || die "Generated invalid JSON: ${TARGET_DIR}/${rel}"
 done
 
-info "Initialized Selûne adapter files in '$TARGET_DIR' (${#EXPECTED_FILES[@]} files, lang=${LANG_NAME}, agent=${AGENT_PROFILE})."
+info "Initialized Selûne adapter files in '$TARGET_DIR' (${#EXPECTED_FILES[@]} core files + ${#ADAPTER_INSTALLERS[@]} CLI adapter(s), lang=${LANG_NAME}, agent=${AGENT_PROFILE})."
+if [ "$NEED_MCP_WRAPPER" -eq 1 ]; then
+  info "External repo note: export SELUNE_ROOT=/path/to/selune before starting MCP clients."
+fi
 info "Next: run 'scripts/selune-init.sh --target \"$TARGET_DIR\" --lang ${LANG_NAME} --agent ${AGENT_PROFILE} --check' to verify anytime."

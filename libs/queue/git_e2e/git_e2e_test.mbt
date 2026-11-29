@@ -46,7 +46,7 @@ test "real Git worktrees + real moon check/test + Passes Alone Fails Together bi
   ignore(
     sh_ok(
       procs,
-      "git init -b master && git config user.name 'Charles Hoskinson' && git config user.email 'charles.hoskinson@gmail.com'",
+      "git init -b master && git config user.name 'Selune Test' && git config user.email 'selune-test@example.invalid'",
       cwd=Some(repo),
     ),
   )
@@ -288,7 +288,7 @@ test "P0-10 & P1-08 regression: unmapped batch members fail closed, validated tr
   ignore(
     sh_ok(
       procs,
-      "git init -b master && git config user.name 'Charles Hoskinson' && git config user.email 'charles.hoskinson@gmail.com'",
+      "git init -b master && git config user.name 'Selune Test' && git config user.email 'selune-test@example.invalid'",
       cwd=Some(repo),
     ),
   )

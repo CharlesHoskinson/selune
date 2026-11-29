@@ -1,7 +1,7 @@
 {
   "schema": "selunecraft-audio-cue-sheet/2",
   "requirement": "SC2-015",
-  "generator": "games/selunecraft/tools/generate_audio_elevenlabs.py",
+  "generator": "games/selunecraft/tools/mbt",
   "output_dir": "games/selunecraft/web/audio",
   "apis": {
     "music": {

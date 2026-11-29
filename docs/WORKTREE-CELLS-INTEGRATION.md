@@ -1,8 +1,8 @@
 # Agent Worktree Cells — Platform Integration Plan (Iteration 2 Hardened)
 
-Authoritative design: `/home/hoskinson/Downloads/Agent_Worktrees_Isolation_GC_Convergence (1).pdf` (28 Nov 2026)  
+Authoritative design: *Agent Worktrees, Isolation, GC, and Convergence* specification (28 Nov 2026)  
 Round-1 Audit remediation: `P0-03`, `P0-09`, `P0-10`, `P0-12`, `P1-02`, `P1-03` (`audit/round1/SUMMARY.md`, `seat1-core-security.md` C01/C04/C05/C10, `seat2-formal-proofs.md` F03/F05)  
-Module: `libs/cells/` (`hoskinson/agentic_cells`, MoonBit 1.0 RC1) + `libs/cells/runner/cells_ctl.py` (host runner & SQLite CAS registry)  
+Module: `libs/cells/` (`hoskinson/agentic_cells`, MoonBit 1.0 RC1) + `libs/cells/cmd/` (`./bin/selune cells`, pure-MoonBit host controller & SQLite CAS registry)  
 Formal model: `spec/cell_lifecycle.qnt`, `spec/cell_lifecycle_test.qnt`, `spec/cell_lifecycle_proofs.lean`
 
 ---
@@ -45,7 +45,7 @@ Formal model: `spec/cell_lifecycle.qnt`, `spec/cell_lifecycle_test.qnt`, `spec/c
 | **Outputs** | Detached commit in private object dir -> Supervisor strict-imports & publishes `refs/candidates/<cell>` | `ValidationResult(commit_oid, tree_oid, passed, sandboxed=True, slot_lease_token)` + signed `moonbit-evidence/1` / DSSE attestation |
 
 **Exact wiring**:
-1. In `WorktreeCellsManager.validate_commit_in_pool(commit_oid, validator_cmd, ...)`, pass `libs/validate/runner/sandbox_runner.py validate --repo <slot_path> --method moon-check --candidate <cell_id> --closure-digest <cl> --cache-db <cache.db> --trust-config <supervisor_trust.json>` (or wrap the target tool directly via `cells_ctl.py`'s built-in `bwrap` + `systemd-run` validator sandbox).
+1. In `WorktreeCellsManager.validate_commit_in_pool(commit_oid, validator_cmd, ...)`, invoke the pure-MoonBit validator (`libs/validate/cmd` via `moon run --target native cmd -- validate --repo <slot_path> --method moon-check --candidate <cell_id> --closure-digest <cl> --cache-db <cache.db> --trust-config <supervisor_trust.json>`) or wrap the target tool directly via `./bin/selune cells`'s built-in `bwrap` + `systemd-run` validator sandbox.
 2. Every accepted batch head in the merge queue carries a verified `tree_oid` bound to `commit_oid^{tree}` plus signed `moonbit-evidence/1` bound to `(candidate, closure_digest, toolchain_digest)` verified under supervisor-provisioned `TrustConfig` (`P0-08`).
 3. **CoW `_build/` seeding + Content-Addressed Cache**: On `~` (btrfs), `create_cell(..., golden_build_dir=...)` clones a golden worktree's `_build/` via `cp --reflink=auto -a` (verified with `filefrag` shared extents) so incremental `moon check` starts warm, while `libs/cache` (`moonbit-cache-key/2`) skips unchanged package checks by closure hash.
 
@@ -76,7 +76,7 @@ Formal model: `spec/cell_lifecycle.qnt`, `spec/cell_lifecycle_test.qnt`, `spec/c
 
 ## 4. Integration with `@cli-mcp-plugins` (`libs/cli`, `libs/mcp`, `libs/telemetry`)
 
-1. **Additive `agentic cell` CLI surface** (delegating to `libs/cells/runner/cells_ctl.py --root <hub_root>`):
+1. **Additive `./bin/selune cells` CLI surface** (invoking pure-MoonBit `libs/cells/cmd` with `--root <hub_root>`):
    - `agentic cell init-hub --root <dir> [--high-water-bytes N] [--max-cells N]`
    - `agentic cell create --root <dir> --task <id> [--base <oid>] [--golden-build <dir>]`
    - `agentic cell run --root <dir> --cell <id> -- <cmd...>`

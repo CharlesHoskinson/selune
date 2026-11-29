@@ -400,7 +400,7 @@ pub fn render_wiki_index(pages : Array[(String, String, String)]) -> String {
   let lines : Array[String] = [
     "# Wiki Index",
     "",
-    "Every page in the wiki. Rebuild with `python3 llm-wiki/tools/lint.py --write-index` after each ingest.",
+    "Every page in the wiki. Rebuild with `./bin/selune wiki lint --write-index` after each ingest.",
     "",
     "## Overview",
     "",

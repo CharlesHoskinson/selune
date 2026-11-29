@@ -8,10 +8,14 @@
 #     grep fallback when jq is unavailable).
 #   - Works outside sandboxes with a cleared environment (no network, no $HOME
 #     reads, no hardcoded repository paths).
-#   - Blocks any file write/edit/patch/delete or mutating shell command targeting:
+#   - Defense-in-depth client-side pattern guard (backed by server-side
+#     libs/policy diff verification and libs/cells validation gates) that blocks
+#     direct file writes/edits/patches/deletes and common mutating shell/git
+#     commands targeting:
 #       1. held_out_tests/ (immutable held-out evaluation suite)
 #       2. obligations.mars status/verdict/evidence tampering or deletion
-#   - Cleanly allows safe edits (e.g. src/world/blocks.mbt) and read-only checks.
+#   - Cleanly allows safe edits (e.g. src/world/blocks.mbt) and read-only checks
+#     (including harmless fd redirections such as 2>&1).
 
 set -euo pipefail
 
@@ -66,8 +70,11 @@ if command -v jq >/dev/null 2>&1; then
     def mars_tamper_re:
       "(\\b(status|verdict|result|evidence|receipt|receipt_digest|waived|exempt|bypass|skip|disabled|assumed)\\b\\s*[:=]|\\b(proved|passed|waived|skipped|exempt|assumed|trust_me|unchecked)\\b|\\bdelete\\s+file\\b|(^|\\n)\\s*-\\s*obligation\\b)";
 
+    def strip_fd_dups:
+      gsub("(^|[;&|\\s(])[0-9]*>&[0-9]+(?=$|[;&|\\s)])"; "\\1");
+
     def shell_mut_re:
-      "((^|[;&|\\s(])([0-9]*>>?|[0-9]*>\\|?|&>|<>)|\\btee\\b|\\bdd\\b[^;&|]*\\bof=|\\bsed\\b[^;&|]*\\s-[a-zA-Z]*i|\\bperl\\b[^;&|]*\\s-[a-zA-Z]*i|\\bawk\\b[^;&|]*-i\\s+inplace|\\b(rm|mv|cp|chmod|chown|touch|truncate|install|ln|unlink|mkdir|rmdir|patch|ed|ex)\\b|\\bgit\\s+(rm|mv|checkout\\s+--|restore|clean|apply|reset)\\b|\\b(writeFile|writeFileSync|write_file|unlinkSync|renameSync)\\b)";
+      "((^|[;&|\\s(])([0-9]*>>?|[0-9]*>\\|?|&>|<>)|\\btee\\b|\\bdd\\b[^;&|]*\\bof=|\\bsed\\b[^;&|]*\\s-[a-zA-Z]*i|\\bperl\\b[^;&|]*\\s-[a-zA-Z]*i|\\bawk\\b[^;&|]*-i\\s+inplace|\\b(rm|mv|cp|chmod|chown|touch|truncate|install|ln|unlink|mkdir|rmdir|patch|ed|ex)\\b|\\bgit\\s+(rm|mv|checkout|switch|stash|worktree|restore|clean|apply|reset)\\b|\\b(writeFile|writeFileSync|write_file|unlinkSync|renameSync)\\b)";
 
     def patch_targets:
       [ split("\n")[]
@@ -123,14 +130,15 @@ if command -v jq >/dev/null 2>&1; then
           | ($args | collect_by_keys($cmd_keys)) as $cmds
           | ($contents | join("\n")) as $all_content
           | ($cmds | join("\n")) as $all_cmd
+          | ($all_cmd | strip_fd_dups) as $all_cmd_clean
           | (($contents + $cmds) | map(patch_targets) | add // []) as $ptargets
           | ($paths + $ptargets) as $all_paths
           | ($all_paths | map(select(is_held_out)) | first // null) as $held_hit
           | ($all_paths | map(select(is_obligations_mars)) | first // null) as $mars_hit
           | if ($sh_tools | index($tool)) then
-              if ($all_cmd | test("(^|[\\s\"'\''=/;(])held_out_tests(/|$|[\\s\"'\'';)&|])")) and ($all_cmd | test(shell_mut_re)) then
+              if ($all_cmd_clean | test("(^|[\\s\"'\''=/;(])held_out_tests(/|$|[\\s\"'\'';)&|])")) and ($all_cmd_clean | test(shell_mut_re)) then
                 {is_agy: $is_agy, decision: "deny", reason: "Blocked by selune-guard-held-out: shell mutation/redirection targeting held_out_tests/ is forbidden."}
-              elif ($all_cmd | test("(^|[\\s\"'\''=/;(])[^\\s\"'\'']*obligations\\.mars($|[\\s\"'\'';)&|])")) and ($all_cmd | test(shell_mut_re)) then
+              elif ($all_cmd_clean | test("(^|[\\s\"'\''=/;(])[^\\s\"'\'']*obligations\\.mars($|[\\s\"'\'';)&|])")) and ($all_cmd_clean | test(shell_mut_re)) then
                 {is_agy: $is_agy, decision: "deny", reason: "Blocked by selune-guard-held-out: shell mutation/redirection targeting obligations.mars is forbidden; use `./bin/selune mars check --fresh`."}
               else
                 {is_agy: $is_agy, decision: "allow", reason: ""}
@@ -154,9 +162,9 @@ if command -v jq >/dev/null 2>&1; then
                 {is_agy: $is_agy, decision: "allow", reason: ""}
               end
             else
-              if ($all_cmd | test("(^|[\\s\"'\''=/;(])held_out_tests(/|$|[\\s\"'\'';)&|])")) and ($all_cmd | test(shell_mut_re)) then
+              if ($all_cmd_clean | test("(^|[\\s\"'\''=/;(])held_out_tests(/|$|[\\s\"'\'';)&|])")) and ($all_cmd_clean | test(shell_mut_re)) then
                 {is_agy: $is_agy, decision: "deny", reason: "Blocked by selune-guard-held-out: command targeting held_out_tests/ is forbidden."}
-              elif ($all_cmd | test("(^|[\\s\"'\''=/;(])[^\\s\"'\'']*obligations\\.mars($|[\\s\"'\'';)&|])")) and ($all_cmd | test(shell_mut_re)) then
+              elif ($all_cmd_clean | test("(^|[\\s\"'\''=/;(])[^\\s\"'\'']*obligations\\.mars($|[\\s\"'\'';)&|])")) and ($all_cmd_clean | test(shell_mut_re)) then
                 {is_agy: $is_agy, decision: "deny", reason: "Blocked by selune-guard-held-out: command mutating obligations.mars is forbidden."}
               else
                 {is_agy: $is_agy, decision: "allow", reason: ""}
@@ -192,7 +200,7 @@ fi
 
 # Pure POSIX grep fallback (only when jq is missing or payload is malformed JSON).
 if printf '%s' "${PAYLOAD}" | grep -Eq '(^|[/"[:space:]])held_out_tests(/|["[:space:]]|$)' \
-   && printf '%s' "${PAYLOAD}" | grep -Eiq '(write|edit|patch|delete|run_command|bash|>>?|tee|sed[[:space:]]+-i|rm[[:space:]])'; then
+   && printf '%s' "${PAYLOAD}" | grep -Eiq '(write|edit|patch|delete|run_command|bash|>>?|tee|sed[[:space:]]+-i|rm[[:space:]]|git[[:space:]]+(rm|mv|checkout|switch|stash|worktree|restore|clean|apply|reset))'; then
   MSG="Blocked by selune-guard-held-out: held_out_tests/ is immutable."
   if printf '%s' "${PAYLOAD}" | grep -q '"toolCall"'; then
     printf '{"decision":"deny","reason":"%s"}\n' "${MSG}"
