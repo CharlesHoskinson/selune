@@ -1,0 +1,5 @@
+import {
+  "hoskinson/selunecraft/src/survival",
+  "hoskinson/selunecraft/src/world",
+  "hoskinson/selunecraft/src/mesher",
+} for "test"

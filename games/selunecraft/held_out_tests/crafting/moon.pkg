@@ -1,0 +1,4 @@
+import {
+  "hoskinson/selunecraft/src/survival",
+  "hoskinson/selunecraft/src/survival/kernel",
+} for "test"

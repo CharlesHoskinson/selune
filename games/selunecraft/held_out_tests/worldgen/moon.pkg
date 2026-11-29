@@ -1,0 +1,4 @@
+import {
+  "hoskinson/selunecraft/src/world",
+  "hoskinson/selunecraft/src/physics",
+} for "test"
