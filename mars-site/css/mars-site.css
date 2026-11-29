@@ -595,6 +595,15 @@ details#hook-catalog summary code,
   background-color: var(--mars-state-evidence);
 }
 
+.state-dot.state-unknown {
+  border: 1.5px dashed var(--selune-sys-color-on-surface-muted);
+  background-color: transparent;
+}
+
+#orrery:not(:has(#node-list .state-unknown)) .unknown-key {
+  display: none;
+}
+
 .state-dot.state-recorded {
   background-color: var(--mars-state-recorded);
 }
@@ -644,37 +653,78 @@ details#hook-catalog summary code,
  * 8. Hero & Celestial Proof Orrery Workbench
  * -------------------------------------------------------------------------- */
 #hero {
-  border-top: 0;
-  padding-block: clamp(28px, 4vw, 52px) clamp(36px, 4.5vw, 56px);
+  border: 0;
+  padding-block: clamp(20px, 2.3vw, 40px) clamp(36px, 5vw, 64px);
 }
 
-.hero-grid {
+.workspace-wrap,
+#site-header .wrap {
+  max-width: 1560px;
+  padding-inline: clamp(16px, 3.2vw, 56px);
+}
+
+.hero-intro {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  grid-template-areas:
-    "copy orrery"
-    "story orrery";
-  gap: 24px clamp(24px, 3vw, 40px);
-  align-items: start;
-}
-
-.hero-copy {
-  grid-area: copy;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  align-items: center;
+  column-gap: clamp(32px, 5vw, 88px);
+  padding-bottom: clamp(20px, 2vw, 32px);
 }
 
 #hero-title {
   margin: 0;
+  max-width: 24em;
+  font-size: clamp(1.625rem, 2.55vw, 2.75rem);
+  line-height: 1.12;
+}
+
+.hero-copy {
+  max-width: 70ch;
+  min-width: 0;
+}
+
+#hero-lead,
+.hero-details p {
+  font-size: 0.9375rem;
+  line-height: 1.55;
 }
 
 #hero-lead {
-  max-width: 60ch;
-  font-size: clamp(1rem, 1.25vw, 1.125rem);
-  line-height: 1.62;
+  display: block;
+  margin-bottom: 4px;
   color: var(--selune-sys-color-on-surface-variant);
+}
+
+.hero-details summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.hero-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.hero-disclosure {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-block: 4px;
+  color: var(--selune-sys-color-secondary);
+  font-size: 0.875rem;
+}
+
+.hero-disclosure .icon {
+  width: 12px;
+  height: 12px;
+  transform: rotate(-90deg);
+}
+
+.hero-details[open] .hero-disclosure .icon {
+  transform: none;
+}
+
+.hero-details p {
+  padding-top: 4px;
 }
 
 .hero-actions,
@@ -682,29 +732,256 @@ details#hook-catalog summary code,
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  margin-top: 4px;
+  gap: 8px 18px;
+}
+
+.hero-actions {
+  margin-top: 12px;
 }
 
 .hero-actions .btn {
-  padding: 8px 14px;
+  padding: 6px 0;
+  min-height: 32px;
+  border: none;
+  border-radius: 0;
+  background: none;
+  color: var(--selune-sys-color-on-surface-variant);
 }
 
-/* Orrery Section & Workbench */
+.hero-actions .btn-primary {
+  color: var(--selune-sys-color-primary);
+}
+
+.hero-actions .btn:hover {
+  background: none;
+  color: var(--selune-sys-color-on-surface);
+  text-decoration: underline;
+}
+
 #orrery {
-  padding-block: clamp(28px, 4vw, 48px) clamp(44px, 5vw, 68px);
+  border-block: 1px solid var(--selune-sys-color-outline-variant);
+  padding-block: 20px 28px;
 }
 
-#hero #orrery {
-  grid-area: orrery;
-  align-self: center;
-  border-top: 0;
-  padding-block: 0;
+.workspace-heading,
+.graph-tools,
+.workspace-jumps,
+.view-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.workspace-heading {
+  justify-content: space-between;
+  gap: 10px 24px;
+  margin-bottom: 16px;
+}
+
+#orrery-heading {
+  margin: 0;
+  font-size: clamp(1.35rem, 2.15vw, 2rem);
+}
+
+.workspace-jumps {
+  display: none;
+}
+
+.workspace-grid,
+.workspace-records {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(290px, 0.92fr);
+  gap: 0 clamp(24px, 2.7vw, 48px);
+  align-items: start;
+}
+
+.workspace-grid {
+  grid-template-areas: "graph question" "graph readout";
+  grid-template-rows: auto 1fr;
+}
+
+.graph-column {
+  grid-area: graph;
+  min-width: 0;
+}
+
+.graph-tools {
+  justify-content: space-between;
+  gap: 8px 12px;
+  border-bottom: 1px solid var(--selune-sys-color-outline-variant);
+  padding-block: 8px;
+}
+
+.view-controls {
+  gap: 2px;
+}
+
+.view-controls button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 34px;
+  min-height: 36px;
+  padding: 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--selune-sys-color-on-surface-variant);
+  font: 500 0.8125rem var(--mars-font-text);
+  cursor: pointer;
+}
+
+.view-controls button:hover,
+.view-controls button:focus-visible {
+  background-color: var(--selune-sys-color-surface-container-high);
+  color: var(--selune-sys-color-on-surface);
+}
+
+.question-controls {
+  grid-area: question;
+  min-width: 0;
+}
+
+.question-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 8px;
+}
+
+#evidence-permalink {
+  font-size: 0.8125rem;
+}
+
+.question-controls label {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--selune-sys-color-on-surface);
+  font-weight: 600;
+  font-size: 0.9375rem;
+}
+
+.question-controls select,
+#sim-source {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border-radius: var(--selune-sys-shape-sm);
+  border: 1px solid var(--selune-sys-color-outline);
+  background-color: var(--selune-sys-color-surface-container-low);
+  color: var(--selune-sys-color-on-surface);
+  font: 500 0.875rem var(--mars-font-text);
+  cursor: pointer;
+}
+
+[data-source-control] {
+  margin-top: 12px;
+}
+
+.evidence-readout {
+  grid-area: readout;
+  min-width: 0;
+}
+
+#evidence-answer,
+#evidence-relations {
+  font-size: 0.875rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+#evidence-answer {
+  padding-block: 18px;
+}
+
+#evidence-answer h3,
+#evidence-relations h4,
+.module-summary h3,
+.node-list-wrap h3,
+#inspector h3 {
+  font: 600 1rem/1.4 var(--mars-font-text);
+  margin: 0 0 8px;
+}
+
+#evidence-answer p + p,
+#evidence-relations p + p {
+  margin-top: 6px;
+}
+
+#evidence-answer summary,
+#evidence-relations summary {
+  cursor: pointer;
+  color: var(--selune-sys-color-on-surface-variant);
+}
+
+.evidence-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 8px;
+}
+
+.evidence-links {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.evidence-links li + li {
+  border-top: 1px solid var(--selune-sys-color-outline-variant);
+}
+
+#evidence-answer pre {
+  max-width: 100%;
+  margin: 8px 0;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.evidence-link {
+  min-height: 32px;
+  max-width: 100%;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--selune-sys-color-secondary);
+  font: 500 0.875rem/1.4 var(--mars-font-text);
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.evidence-link:hover {
+  color: var(--selune-sys-color-primary);
+}
+
+#evidence-relations:not(:empty) {
+  margin-top: 16px;
+}
+
+.evidence-caveat {
+  margin-top: 12px;
+}
+
+.workspace-records {
+  margin-top: 24px;
+  padding-top: 18px;
+  border-top: 1px solid var(--selune-sys-color-outline-variant);
+}
+
+.module-summary .orrery-control-group {
+  margin-top: 12px;
 }
 
 /* Walkthrough reading panel and chapter controls */
 #story-panel {
-  grid-area: story;
+  margin-top: 24px;
   display: grid;
   gap: 14px;
   min-width: 0;
@@ -774,6 +1051,10 @@ details#hook-catalog summary code,
   color: var(--selune-sys-color-on-silver);
 }
 
+.story-graph-link {
+  display: none;
+}
+
 .story-examples {
   justify-self: start;
   min-height: 44px;
@@ -785,23 +1066,6 @@ details#hook-catalog summary code,
 
 .story-examples:hover {
   color: var(--selune-sys-color-on-surface);
-}
-
-.orrery-toolbar,
-.orrery-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-start;
-  row-gap: 12px;
-  column-gap: 32px;
-  margin-top: 32px;
-  margin-bottom: 16px;
-}
-
-.orrery-toolbar > .orrery-control-group:last-child,
-.orrery-controls > .orrery-control-group:last-child {
-  margin-left: auto;
 }
 
 .orrery-control-group {
@@ -820,20 +1084,12 @@ details#hook-catalog summary code,
   color: var(--selune-sys-color-on-surface-muted);
 }
 
-.orrery-workbench {
-  display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(300px, 0.95fr);
-  gap: 24px;
-  align-items: start;
-}
-
 /* 3D Canvas Stage (Single elevation: 1px border, radial astronomical backdrop) */
 #orrery-stage {
   position: relative;
   width: 100%;
   min-width: 0;
-  min-height: 460px;
-  aspect-ratio: 16 / 10;
+  height: clamp(360px, 48vh, 540px);
   border-radius: var(--selune-sys-shape-md);
   border: 1px solid var(--selune-sys-color-outline-variant);
   background: radial-gradient(
@@ -893,13 +1149,10 @@ details#hook-catalog summary code,
 /* Dataset Summary Definition List (Flat hairline strip, tabular numerals) */
 #dataset-summary {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 12px 16px;
-  margin: 16px 0 0;
-  padding: 14px 18px;
-  border-radius: var(--selune-sys-shape-md);
-  border: 1px solid var(--selune-sys-color-outline-variant);
-  background-color: var(--selune-sys-color-surface-container-low);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 12px 0 0;
+  padding: 0;
 }
 
 #dataset-summary > div,
@@ -929,10 +1182,10 @@ details#hook-catalog summary code,
 
 /* Orrery Legend (Balanced 3x2 instrument key) */
 .orrery-legend {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px 14px;
+  gap: 6px 16px;
   margin-top: 12px;
   font-size: 0.8125rem;
   color: var(--selune-sys-color-on-surface-variant);
@@ -945,23 +1198,11 @@ details#hook-catalog summary code,
   min-width: 0;
 }
 
-/* Inspector Panel (Single elevation border) */
+/* Selected row and its evidence */
 #inspector {
   min-width: 0;
-  padding: 18px 20px;
-  background-color: var(--selune-sys-color-surface-container-low);
-}
-
-#orrery > #inspector,
-.orrery-workbench > #inspector {
-  border-radius: var(--selune-sys-shape-md);
-  border: 1px solid var(--selune-sys-color-outline-variant);
-}
-
-#inspector h3 {
-  margin-top: 0;
-  margin-bottom: 12px;
-  font-size: 1rem;
+  padding-top: 15px;
+  border-top: 1px solid var(--selune-sys-color-outline-variant);
 }
 
 #insp-empty {
@@ -1016,20 +1257,9 @@ details#hook-catalog summary code,
 }
 
 /* Keyboard / Screen-Reader Node List (Hairline-separated inside sidebar or standalone) */
-.node-list-wrap {
-  padding: 16px 20px 18px;
-  border-top: 1px solid var(--selune-sys-color-outline-variant);
-}
-
-.node-list-wrap h3 {
-  margin-top: 0;
-  margin-bottom: 10px;
-  font-size: 0.9375rem;
-}
-
 #node-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(158px, 100%), 1fr));
   gap: 6px;
   list-style: none;
   margin: 0;
@@ -1454,6 +1684,12 @@ div.grammar-panel p {
   color: var(--selune-sys-color-tertiary);
 }
 
+.sim-source-control {
+  display: grid;
+  gap: 6px;
+}
+
+label[for="sim-source"],
 label[for="sim-statement"] {
   display: block;
   font-size: 0.875rem;
@@ -1711,32 +1947,7 @@ textarea#sim-statement.is-stale {
 /* --------------------------------------------------------------------------
  * 18. Responsive Breakpoints (1280px, 768px, 375px — Zero Horizontal Overflow)
  * -------------------------------------------------------------------------- */
-@media (max-width: 1280px) {
-  .hero-grid {
-    column-gap: clamp(20px, 2.5vw, 32px);
-  }
-
-  .hero-actions,
-  .cta-row {
-    gap: 10px;
-  }
-
-  .hero-actions .btn {
-    padding: 8px 13px;
-  }
-}
-
 @media (max-width: 1024px) {
-  .hero-grid {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "copy" "orrery" "story";
-    gap: 28px;
-  }
-
-  .orrery-workbench {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .level-grid,
   .scope-levels {
     grid-template-columns: minmax(0, 1fr);
@@ -1779,17 +1990,6 @@ textarea#sim-statement.is-stale {
 
   #site-nav ul {
     flex-wrap: nowrap;
-  }
-
-  .orrery-toolbar > .orrery-control-group:last-child,
-  .orrery-controls > .orrery-control-group:last-child {
-    margin-left: 0;
-  }
-
-  /* Section 6 requirement: under 768px stage stacks at aspect-ratio: 4 / 3 */
-  #orrery-stage {
-    min-height: 280px;
-    aspect-ratio: 4 / 3;
   }
 
   .sim-grid,
@@ -1862,19 +2062,6 @@ textarea#sim-statement.is-stale {
     padding: 6px 10px;
   }
 
-  .orrery-legend {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  #orrery-stage {
-    min-height: 250px;
-    aspect-ratio: 4 / 3;
-  }
-
-  #node-list {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   #insp-body {
     grid-template-columns: minmax(0, 1fr);
     gap: 4px;
@@ -1907,6 +2094,201 @@ textarea#sim-statement.is-stale {
 
   h1 {
     font-size: 1.625rem;
+  }
+}
+
+/* The current chapter sits beside the graph it is explaining. */
+@media (min-width: 901px) {
+  #orrery:has(#story-panel[data-story-active="true"]) {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(290px, 0.92fr);
+    grid-template-areas:
+      "heading heading"
+      "graph story"
+      "graph question"
+      "graph readout"
+      "records records";
+    gap: 0 clamp(24px, 2.7vw, 48px);
+    align-items: start;
+  }
+
+  #orrery:has(#story-panel[data-story-active="true"]) .workspace-heading {
+    grid-area: heading;
+  }
+
+  #orrery:has(#story-panel[data-story-active="true"]) .workspace-grid {
+    display: contents;
+  }
+
+  #orrery:has(#story-panel[data-story-active="true"]) .workspace-records {
+    grid-area: records;
+  }
+
+  #story-panel[data-story-active="true"] {
+    grid-area: story;
+    margin: 0 0 18px;
+  }
+}
+
+@media (max-width: 900px) {
+  .workspace-grid,
+  .workspace-records {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+
+  .workspace-grid {
+    grid-template-areas: "question" "graph" "readout";
+    grid-template-rows: auto;
+  }
+
+  .workspace-jumps {
+    display: flex;
+    gap: 4px 18px;
+    margin: -4px 0 12px;
+  }
+
+  .workspace-jumps a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 34px;
+    font-size: 0.8125rem;
+  }
+
+  .evidence-readout {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+    gap: 24px;
+  }
+
+  #evidence-answer,
+  #inspector {
+    padding-block: 12px;
+    border-top: 1px solid var(--selune-sys-color-outline-variant);
+  }
+
+  #orrery:has(#story-panel[data-story-active="true"]) {
+    display: flex;
+    flex-direction: column;
+  }
+
+  #orrery:has(#story-panel[data-story-active="true"]) .workspace-grid {
+    display: contents;
+  }
+
+  #orrery:has(#story-panel[data-story-active="true"]) .graph-column { order: 2; }
+  #orrery:has(#story-panel[data-story-active="true"]) .question-controls { order: 3; margin-top: 18px; }
+  #orrery:has(#story-panel[data-story-active="true"]) .evidence-readout { order: 4; margin-top: 12px; }
+  #orrery:has(#story-panel[data-story-active="true"]) .workspace-records { order: 5; }
+
+  #story-panel[data-story-active="true"] {
+    order: 1;
+    margin: 0 0 16px;
+  }
+
+  #story-panel[data-story-active="true"] .story-graph-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    font-size: 0.875rem;
+  }
+
+  .workspace-grid:has(#evidence-mode option:checked:not([value="overview"])) {
+    grid-template-areas: "question" "answer" "graph" "inspector";
+  }
+
+  .workspace-grid:has(#evidence-mode option:checked:not([value="overview"])) .evidence-readout {
+    display: contents;
+  }
+
+  #evidence-answer {
+    grid-area: answer;
+  }
+
+  #inspector {
+    grid-area: inspector;
+  }
+
+  .evidence-readout {
+    grid-template-areas: "answer inspector";
+  }
+
+  #orrery-stage {
+    height: clamp(320px, 54vw, 440px);
+  }
+
+  #dataset-summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 670px) {
+  .hero-intro,
+  .evidence-readout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .evidence-readout {
+    grid-template-areas: "answer" "inspector";
+  }
+
+  #hero-title {
+    max-width: 22em;
+    font-size: clamp(1.55rem, 5vw, 2rem);
+  }
+
+  .hero-actions {
+    gap: 4px 12px;
+    margin-top: 8px;
+  }
+
+  .hero-actions .btn {
+    font-size: 0.8125rem;
+  }
+
+  .hero-details:not([open]) #hero-lead,
+  .hero-actions .icon {
+    display: none;
+  }
+
+  .workspace-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    margin-bottom: 8px;
+  }
+
+  .workspace-heading .seg,
+  .graph-tools .seg {
+    width: auto;
+  }
+
+  #orrery-stage {
+    height: clamp(290px, 79vw, 390px);
+  }
+
+  #insp-body {
+    grid-template-columns: minmax(72px, auto) minmax(0, 1fr);
+    gap: 6px 12px;
+  }
+
+  #insp-body dt {
+    margin-top: 0;
+  }
+
+  .workspace-records {
+    gap: 24px;
+  }
+}
+
+@media (max-width: 420px) {
+  .hero-actions {
+    gap: 4px 9px;
+  }
+
+  .hero-actions .btn {
+    font-size: 0.765625rem;
   }
 }
 

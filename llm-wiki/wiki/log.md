@@ -59,3 +59,8 @@ Append-only chronological log of Selune milestones, audits, decisions, and wiki 
 - Add the guided chapters and focused Three.js views for both audited modules in `mars-site/` and the Pages copy at `site/mars-3d/`.
 - The MoonBit verifier passes on the Pages copy with all 15 assets, live walkthrough navigation and digest checks, and zero browser, request and overflow errors (measured).
 - Local Chromium trials cover desktop, touch, reduced motion and the static diagram with WebGL disabled. The walkthrough and row inspector both work in fallback mode.
+
+## [2026-11-28 21:46] qa | Trace MARS sources and inspect release blockers
+
+- Ran the native `mars status --audit --json` command against the two example inputs at `eb405a6`. Escrow has three typed journal blockers. The queue has one open implementation refinement.
+- Exercised the Three.js explorer and its HTML controls on the canonical and Pages copies. Each passed the Chromium verifier on 23 assets with zero console, page, request or overflow errors.

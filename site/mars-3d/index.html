@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MARS 1.0 — Machine-Auditable Requirements Specification</title>
+  <title>MARS 1.0: Machine-Auditable Requirements Specification</title>
   <meta name="description" content="MARS 1.0 traces EARS requirements, Quint models, Veil proofs, and Lean 4 implementation theorems into one machine-auditable obligation graph.">
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/mars-site.css">
@@ -82,12 +82,13 @@
         <ul>
           <li><a href="#orrery">Orrery</a></li>
           <li><a id="walkthrough-nav-link" href="#story">Walkthrough</a></li>
-          <li><a href="#first-check">First Check</a></li>
-          <li><a href="#scope">Assurance Levels</a></li>
+          <li><a href="#first-check">First check</a></li>
+          <li><a href="#scope">Assurance levels</a></li>
           <li><a href="#grammar">Grammar</a></li>
-          <li><a href="#simulator">Stale Simulator</a></li>
+          <li><a href="#simulator">Stale simulator</a></li>
           <li><a href="#cases">Modules</a></li>
           <li><a href="#implementations">Compilers</a></li>
+          <li><a href="#why-moonbit">MoonBit</a></li>
         </ul>
       </nav>
       <button id="theme-toggle" class="btn btn-ghost" type="button" aria-pressed="false" aria-label="Switch to Vellum">
@@ -99,204 +100,247 @@
 
   <main>
     <section id="hero" class="section">
-      <div class="wrap hero-grid">
-        <div class="hero-copy">
-          <h1 id="hero-title">Trace Requirements to Machine-Checked Proofs with MARS 1.0</h1>
-          <p id="hero-lead">MARS 1.0 assigns every requirement a durable identifier, a cryptographic digest of its source text, and a proof obligation that is typed in Lean 4 or recorded as an open gap. The compiler resolves source manifests, Quint models, Veil proofs, and implementation theorems into one graph that separates finite search from inductive closure.</p>
-          <div class="hero-actions">
-            <a id="cta-walkthrough" class="btn btn-primary" href="#story">
-              <span>Follow one requirement</span>
-              <svg class="icon" aria-hidden="true"><use href="#i-arrow-right"/></svg>
-            </a>
-            <a id="cta-explore" class="btn btn-ghost" href="#orrery">
-              <svg class="icon" aria-hidden="true"><use href="#i-orbit"/></svg>
-              <span>Explore the orrery</span>
-            </a>
-            <a id="cta-spec" class="btn btn-ghost" href="https://github.com/CharlesHoskinson/selune/blob/HEAD/mars-next/spec/MARS-1.0-SPEC.md" target="_blank" rel="noopener">
-              <span>Specification</span>
-            </a>
+      <div class="wrap workspace-wrap">
+        <div class="hero-intro">
+          <div class="hero-heading">
+            <h1 id="hero-title">Trace Requirements to Machine-Checked Proofs with MARS 1.0</h1>
+            <div class="hero-actions">
+              <a id="cta-walkthrough" class="btn btn-primary" href="#story">
+                <span>Follow one requirement</span>
+                <svg class="icon" aria-hidden="true"><use href="#i-arrow-right"/></svg>
+              </a>
+              <a id="cta-explore" class="btn btn-ghost" href="#orrery">
+                <svg class="icon" aria-hidden="true"><use href="#i-orbit"/></svg>
+                <span>Explore the orrery</span>
+              </a>
+              <a id="cta-spec" class="btn btn-ghost" href="https://github.com/CharlesHoskinson/selune/blob/HEAD/mars-next/spec/MARS-1.0-SPEC.md" target="_blank" rel="noopener">
+                <span>Specification</span>
+              </a>
+            </div>
+          </div>
+          <div class="hero-copy">
+            <details class="hero-details">
+              <summary>
+                <span id="hero-lead">MARS 1.0 gives every requirement a stable ID, a SHA-256 digest of its exact wording and a proof obligation, so editing the sentence flags every row that relied on it.</span>
+                <span class="hero-disclosure"><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>How MARS checks a requirement</span>
+              </summary>
+              <p>Each obligation is a typed Lean 4 statement or a recorded open gap. The compiler links requirement manifests, Quint models, Veil proofs and implementation theorems into one graph, and it keeps bounded-search results apart from proofs. <code>mars check</code> needs only MoonBit. <code>audit</code> also needs Lean 4.35.0.</p>
+            </details>
           </div>
         </div>
 
         <section id="orrery" aria-labelledby="orrery-heading">
-          <h2 id="orrery-heading" class="visually-hidden">Celestial Proof Orrery</h2>
-          <div id="orrery-stage">
-            <canvas id="orrery-canvas" aria-hidden="true"></canvas>
-            <div id="orrery-fallback" hidden>
-              <svg viewBox="0 0 480 360" role="img" aria-label="Static projection of the three MARS 1.0 assurance rings">
-                <g fill="none" stroke-linecap="round">
-                  <ellipse cx="240" cy="180" rx="196" ry="74" stroke="var(--selune-amethyst)" stroke-width="1" stroke-dasharray="3 5" opacity="0.6"/>
-                  <ellipse cx="240" cy="180" rx="148" ry="56" stroke="var(--selune-silver)" stroke-width="1.5" transform="rotate(14 240 180)"/>
-                  <ellipse cx="240" cy="180" rx="100" ry="42" stroke="var(--selune-silverfire)" stroke-width="1.75" transform="rotate(-10 240 180)"/>
-                  <ellipse cx="240" cy="180" rx="56" ry="26" stroke="var(--selune-amethyst)" stroke-width="1.75" transform="rotate(6 240 180)"/>
-                </g>
-                <g>
-                  <circle cx="240" cy="180" r="8" fill="var(--selune-silver)"/>
-                  <circle cx="382" cy="212" r="6" fill="var(--selune-silverfire)"/>
-                  <circle cx="152" cy="156" r="6" fill="var(--selune-moonglow)"/>
-                  <circle cx="328" cy="164" r="6" fill="var(--selune-moonglow)"/>
-                  <circle cx="240" cy="222" r="6" fill="var(--selune-moonglow)"/>
-                  <circle cx="292" cy="186" r="6" fill="var(--selune-moonglow)"/>
-                  <circle cx="192" cy="194" r="6" fill="var(--selune-waxing)"/>
-                  <circle cx="216" cy="158" r="6" fill="var(--selune-waxing)"/>
-                  <circle cx="268" cy="158" r="6" fill="var(--selune-waxing)"/>
-                </g>
-                <g font-family="var(--selune-font-mono)" font-size="11" fill="var(--selune-text-secondary)">
-                  <text x="16" y="28">Source halo (DrWatt digests)</text>
-                  <text x="16" y="46">Level 1: Bounded search (evidence)</text>
-                  <text x="16" y="64">Level 2: Model proof</text>
-                  <text x="16" y="82">Level 3: Implementation refinement</text>
-                </g>
-              </svg>
-              <p class="prose">WebGL is unavailable in this browser context. All module rows, proof bindings, and stale-source checks remain interactive through the node list and inspector below.</p>
+          <div class="workspace-heading">
+            <h2 id="orrery-heading">Celestial Proof Orrery</h2>
+            <div class="orrery-control-group">
+              <span class="control-label">Module</span>
+              <div id="dataset-switch" class="seg" role="radiogroup" aria-label="Audited module">
+                <button type="button" class="seg-btn is-active" role="radio" aria-checked="true" tabindex="0" data-dataset="token_escrow">Token escrow</button>
+                <button type="button" class="seg-btn" role="radio" aria-checked="false" tabindex="-1" data-dataset="selune_commit_queue">Selûne commit queue</button>
+              </div>
             </div>
           </div>
-          <p id="orrery-status" aria-live="polite">TokenEscrow 1.0.0 — 12 rows, 16 graph edges, 10 / 10 sources covered.</p>
-          <div class="orrery-legend" aria-label="State key">
-            <span class="orrery-legend-item"><i class="state-dot state-discharged" aria-hidden="true"></i> Discharged proof</span>
-            <span class="orrery-legend-item"><i class="state-dot state-owed" aria-hidden="true"></i> Typed OWED</span>
-            <span class="orrery-legend-item"><i class="state-dot state-open" aria-hidden="true"></i> Open refinement</span>
-            <span class="orrery-legend-item"><i class="state-dot state-evidence" aria-hidden="true"></i> Search evidence</span>
-            <span class="orrery-legend-item"><i class="state-dot state-recorded" aria-hidden="true"></i> Trust / constants</span>
-            <span class="orrery-legend-item"><i class="state-dot state-stale" aria-hidden="true"></i> Stale source</span>
-          </div>
-        </section>
-
-        <section id="story-panel" aria-labelledby="story-title" tabindex="-1">
-          <div>
-            <h2 id="story-title">Follow one requirement</h2>
-            <p id="story-description" aria-live="polite" aria-atomic="true">Trace a requirement from its source sentence through bounded search and model proof. Then inspect an implementation obligation and see how a source edit affects the audited graph.</p>
-          </div>
-          <div class="story-actions">
-            <button type="button" id="story-prev" class="btn btn-ghost" disabled>Previous chapter</button>
-            <button type="button" id="story-next" class="btn">
-              <span data-story-next-label>Start walkthrough</span>
-              <svg class="icon" aria-hidden="true"><use href="#i-arrow-right"/></svg>
-            </button>
-            <button type="button" id="story-exit" class="btn btn-ghost" hidden>Exit walkthrough</button>
-          </div>
-          <nav aria-label="Walkthrough chapters">
-            <ol class="story-chapters" role="list">
-              <li><button type="button" class="btn btn-ghost" data-story-step="source">Source</button></li>
-              <li><button type="button" class="btn btn-ghost" data-story-step="search">Bounded search</button></li>
-              <li><button type="button" class="btn btn-ghost" data-story-step="proof">Model proof</button></li>
-              <li><button type="button" class="btn btn-ghost" data-story-step="implementation">Implementation</button></li>
-              <li><button type="button" class="btn btn-ghost" data-story-step="change">Source edit</button></li>
-            </ol>
+          <nav class="workspace-jumps" aria-label="Evidence workspace">
+            <a href="#orrery-stage">Graph</a>
+            <a href="#evidence-answer">Answer</a>
+            <a href="#inspector">Row inspector</a>
+            <a href="#module-rows">Module rows</a>
           </nav>
-          <a id="story-detail-link" class="story-examples" href="#story">Read the Token Escrow code examples</a>
+          <div class="workspace-grid">
+            <div class="question-controls">
+              <div class="question-heading">
+                <label for="evidence-mode">Explore the evidence</label>
+                <a id="evidence-permalink" href="#orrery">Link to this view</a>
+              </div>
+              <select id="evidence-mode">
+                <option value="overview">What does this module establish?</option>
+                <option value="source">Which rows cover a source?</option>
+                <option value="gaps">What remains open for release?</option>
+              </select>
+              <div data-source-control hidden>
+                <label for="evidence-source">Source requirement</label>
+                <select id="evidence-source"></select>
+              </div>
+            </div>
+            <div class="graph-column">
+              <div id="orrery-stage">
+                <canvas id="orrery-canvas" aria-hidden="true"></canvas>
+                <div id="orrery-fallback" hidden>
+                  <svg viewBox="0 0 480 360" role="img" aria-label="Static projection of the three MARS 1.0 assurance rings">
+                    <g fill="none" stroke-linecap="round">
+                      <ellipse cx="240" cy="180" rx="196" ry="74" stroke="var(--selune-amethyst)" stroke-width="1" stroke-dasharray="3 5" opacity="0.6"/>
+                      <ellipse cx="240" cy="180" rx="148" ry="56" stroke="var(--selune-silver)" stroke-width="1.5" transform="rotate(14 240 180)"/>
+                      <ellipse cx="240" cy="180" rx="100" ry="42" stroke="var(--selune-silverfire)" stroke-width="1.75" transform="rotate(-10 240 180)"/>
+                      <ellipse cx="240" cy="180" rx="56" ry="26" stroke="var(--selune-amethyst)" stroke-width="1.75" transform="rotate(6 240 180)"/>
+                    </g>
+                    <g>
+                      <circle cx="240" cy="180" r="8" fill="var(--selune-silver)"/>
+                      <circle cx="382" cy="212" r="6" fill="currentColor"/>
+                      <circle cx="152" cy="156" r="6" fill="currentColor"/>
+                      <circle cx="328" cy="164" r="6" fill="currentColor"/>
+                      <circle cx="240" cy="222" r="6" fill="currentColor"/>
+                      <circle cx="292" cy="186" r="6" fill="currentColor"/>
+                      <circle cx="192" cy="194" r="6" fill="currentColor"/>
+                      <circle cx="216" cy="158" r="6" fill="currentColor"/>
+                      <circle cx="268" cy="158" r="6" fill="currentColor"/>
+                    </g>
+                    <g font-family="var(--selune-font-mono)" font-size="11" fill="var(--selune-text-secondary)">
+                      <text x="16" y="28">Source halo (DrWatt digests)</text>
+                      <text x="16" y="46">Level 1: Bounded search (evidence)</text>
+                      <text x="16" y="64">Level 2: Model proof</text>
+                      <text x="16" y="82">Level 3: Implementation refinement</text>
+                    </g>
+                  </svg>
+                  <p class="prose">This browser cannot run WebGL. The node list and inspector below still show every module row, proof binding and stale-source check.</p>
+                </div>
+              </div>
+              <div class="graph-tools">
+                <div class="orrery-control-group">
+                  <span class="control-label">Scope</span>
+                  <div id="scope-filter" class="seg" role="group" aria-label="Filter by assurance level">
+                    <button type="button" class="seg-btn is-active" aria-pressed="true" data-scope="all">All</button>
+                    <button type="button" class="seg-btn" aria-pressed="false" data-scope="1" aria-label="Level 1: Bounded search">L1 Search</button>
+                    <button type="button" class="seg-btn" aria-pressed="false" data-scope="2" aria-label="Level 2: Model proof">L2 Model</button>
+                    <button type="button" class="seg-btn" aria-pressed="false" data-scope="3" aria-label="Level 3: Implementation refinement">L3 Impl</button>
+                  </div>
+                </div>
+                <div class="view-controls" role="group" aria-label="Graph view">
+                  <button type="button" id="view-zoom-out" aria-label="Zoom out" title="Zoom out"><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 8h10"/></svg></button>
+                  <button type="button" id="view-zoom-in" aria-label="Zoom in" title="Zoom in"><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 8h10M8 3v10"/></svg></button>
+                  <button type="button" id="view-reset"><svg class="icon" aria-hidden="true"><use href="#i-reset"/></svg>Reset view</button>
+                </div>
+              </div>
+              <div class="orrery-legend" aria-label="State key">
+                <span class="orrery-legend-item"><i class="state-dot state-discharged" aria-hidden="true"></i> Discharged proof</span>
+                <span class="orrery-legend-item"><i class="state-dot state-owed" aria-hidden="true"></i> Typed OWED</span>
+                <span class="orrery-legend-item"><i class="state-dot state-open" aria-hidden="true"></i> Open refinement</span>
+                <span class="orrery-legend-item"><i class="state-dot state-evidence" aria-hidden="true"></i> Search evidence</span>
+                <span class="orrery-legend-item"><i class="state-dot state-recorded" aria-hidden="true"></i> Trust / constants</span>
+                <span class="orrery-legend-item unknown-key"><i class="state-dot state-unknown" aria-hidden="true"></i> Audit unknown</span>
+                <span class="orrery-legend-item"><i class="state-dot state-stale" aria-hidden="true"></i> Stale source</span>
+              </div>
+              <p id="orrery-status" aria-live="polite">TokenEscrow 1.0.0: 12 rows, 16 graph edges, 10 / 10 sources covered.</p>
+            </div>
+            <div class="evidence-readout">
+              <div id="evidence-answer" aria-live="polite" aria-atomic="true" tabindex="-1"></div>
+              <aside id="inspector" aria-live="polite" aria-label="Row inspector">
+                <h3>Row inspector</h3>
+                <p id="insp-empty">Select a body on the orrery or a row in the list to inspect its proof binding, covered sources, and canonical row hash.</p>
+                <dl id="insp-body" hidden>
+                  <dt>Row ID</dt>
+                  <dd id="insp-id"></dd>
+                  <dt>Kind</dt>
+                  <dd id="insp-kind"></dd>
+                  <dt>Audited state</dt>
+                  <dd id="insp-state"></dd>
+                  <dt>Declared status</dt>
+                  <dd id="insp-status"></dd>
+                  <dt>Scope</dt>
+                  <dd id="insp-scope"></dd>
+                  <dt>Priority</dt>
+                  <dd id="insp-priority"></dd>
+                  <dt>Proof binding</dt>
+                  <dd id="insp-proof"></dd>
+                  <dt>Covered sources</dt>
+                  <dd id="insp-covers"></dd>
+                  <dt>Canonical hash</dt>
+                  <dd id="insp-hash"></dd>
+                </dl>
+                <div id="evidence-relations"></div>
+              </aside>
+            </div>
+          </div>
+
+          <div class="workspace-records">
+            <div class="node-list-wrap" id="module-rows">
+              <h3>Module rows</h3>
+              <ul id="node-list" aria-label="Rows in the active module">
+                <li><button type="button" class="node-item" data-node-id="LeanRuntime"><span class="state-dot state-recorded" aria-hidden="true"></span><span>LeanRuntime</span></button></li>
+                <li><button type="button" class="node-item" data-node-id="Numerals"><span class="state-dot state-recorded" aria-hidden="true"></span><span>Numerals</span></button></li>
+                <li><button type="button" class="node-item" data-node-id="JournalRuntime"><span class="state-dot state-recorded" aria-hidden="true"></span><span>JournalRuntime</span></button></li>
+                <li><button type="button" class="node-item" data-node-id="Protocol"><span class="state-dot state-evidence" aria-hidden="true"></span><span>Protocol</span></button></li>
+                <li><button type="button" class="node-item" data-node-id="Conservation"><span class="state-dot state-unknown" aria-hidden="true"></span><span>Conservation</span></button></li>
+                <li><button type="button" class="node-item" data-node-id="NoOverdraft"><span class="state-dot state-unknown" aria-hidden="true"></span><span>NoOverdraft</span></button></li>
+                <li><button type="button" class="node-item" data-node-id="DeliveryReceipt"><span class="state-dot state-unknown" aria-hidden="true"></span><span>DeliveryReceipt</span></button></li>
+                <li><button type="button" class="node-item" data-node-id="CombinedSafety"><span class="state-dot state-unknown" aria-hidden="true"></span><span>CombinedSafety</span></button></li>
+                <li><button type="button" class="node-item" data-node-id="Debit"><span class="state-dot state-unknown" aria-hidden="true"></span><span>Debit</span></button></li>
+                <li><button type="button" class="node-item" data-node-id="JournalMonotone"><span class="state-dot state-unknown" aria-hidden="true"></span><span>JournalMonotone</span></button></li>
+                <li><button type="button" class="node-item" data-node-id="JournalReplay"><span class="state-dot state-unknown" aria-hidden="true"></span><span>JournalReplay</span></button></li>
+                <li><button type="button" class="node-item" data-node-id="JournalReorder"><span class="state-dot state-unknown" aria-hidden="true"></span><span>JournalReorder</span></button></li>
+              </ul>
+            </div>
+            <div class="module-summary">
+              <h3>Module summary</h3>
+              <dl id="dataset-summary" aria-label="Active module summary">
+                <div class="stat-cell">
+                  <dt>Rows</dt>
+                  <dd data-stat="rows">12</dd>
+                </div>
+                <div class="stat-cell">
+                  <dt>Graph edges</dt>
+                  <dd data-stat="edges">16</dd>
+                </div>
+                <div class="stat-cell">
+                  <dt>Sources covered</dt>
+                  <dd data-stat="sources">10 / 10</dd>
+                </div>
+                <div class="stat-cell">
+                  <dt>Model proofs</dt>
+                  <dd data-stat="model_proofs">Awaiting audit</dd>
+                </div>
+                <div class="stat-cell">
+                  <dt>Impl. proofs</dt>
+                  <dd data-stat="impl_proofs">Awaiting audit</dd>
+                </div>
+                <div class="stat-cell">
+                  <dt>Outstanding</dt>
+                  <dd data-stat="outstanding">Awaiting audit</dd>
+                </div>
+              </dl>
+              <div class="orrery-control-group">
+                <button type="button" id="btn-stale-sim" class="btn btn-ghost" aria-pressed="false">
+                  <svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg>
+                  <span>Simulate stale source</span>
+                </button>
+                <button type="button" id="btn-stale-reset" class="btn btn-ghost" hidden>
+                  <svg class="icon" aria-hidden="true"><use href="#i-reset"/></svg>
+                  <span>Clear stale state</span>
+                </button>
+              </div>
+            </div>
+          </div>
+          <section id="story-panel" aria-labelledby="story-title" tabindex="-1">
+            <div>
+              <h2 id="story-title">Follow one requirement</h2>
+              <p id="story-description" aria-live="polite" aria-atomic="true">Trace a requirement from its source sentence through bounded search and model proof. Then inspect an implementation obligation and see how a source edit affects the audited graph.</p>
+            </div>
+            <div class="story-actions">
+              <button type="button" id="story-prev" class="btn btn-ghost" disabled>Previous chapter</button>
+              <button type="button" id="story-next" class="btn">
+                <span data-story-next-label>Start walkthrough</span>
+                <svg class="icon" aria-hidden="true"><use href="#i-arrow-right"/></svg>
+              </button>
+              <button type="button" id="story-exit" class="btn btn-ghost" hidden>Exit walkthrough</button>
+              <a class="story-graph-link" href="#orrery-stage">View graph</a>
+            </div>
+            <nav aria-label="Walkthrough chapters">
+              <ol class="story-chapters" role="list">
+                <li><button type="button" class="btn btn-ghost" data-story-step="source">Source</button></li>
+                <li><button type="button" class="btn btn-ghost" data-story-step="search">Bounded search</button></li>
+                <li><button type="button" class="btn btn-ghost" data-story-step="proof">Model proof</button></li>
+                <li><button type="button" class="btn btn-ghost" data-story-step="implementation">Implementation</button></li>
+                <li><button type="button" class="btn btn-ghost" data-story-step="change">Source edit</button></li>
+              </ol>
+            </nav>
+            <a id="story-detail-link" class="story-examples" href="#story">Read the Token Escrow code examples</a>
+          </section>
         </section>
-      </div>
-
-      <div class="wrap">
-        <div class="orrery-toolbar">
-          <div class="orrery-control-group">
-            <span class="control-label">Module</span>
-            <div id="dataset-switch" class="seg" role="radiogroup" aria-label="Audited module">
-              <button type="button" class="seg-btn is-active" role="radio" aria-checked="true" tabindex="0" data-dataset="token_escrow">Token escrow</button>
-              <button type="button" class="seg-btn" role="radio" aria-checked="false" tabindex="-1" data-dataset="selune_commit_queue">Selûne commit queue</button>
-            </div>
-          </div>
-
-          <div class="orrery-control-group">
-            <span class="control-label">Scope</span>
-            <div id="scope-filter" class="seg" role="group" aria-label="Filter by assurance level">
-              <button type="button" class="seg-btn is-active" aria-pressed="true" data-scope="all">All</button>
-              <button type="button" class="seg-btn" aria-pressed="false" data-scope="1" aria-label="Level 1: Bounded search">L1 Search</button>
-              <button type="button" class="seg-btn" aria-pressed="false" data-scope="2" aria-label="Level 2: Model proof">L2 Model</button>
-              <button type="button" class="seg-btn" aria-pressed="false" data-scope="3" aria-label="Level 3: Implementation refinement">L3 Impl</button>
-            </div>
-          </div>
-
-          <div class="orrery-control-group">
-            <button type="button" id="btn-stale-sim" class="btn btn-ghost" aria-pressed="false">
-              <svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg>
-              <span>Simulate stale source</span>
-            </button>
-            <button type="button" id="btn-stale-reset" class="btn btn-ghost" hidden>
-              <svg class="icon" aria-hidden="true"><use href="#i-reset"/></svg>
-              <span>Clear stale state</span>
-            </button>
-          </div>
-        </div>
-
-        <dl id="dataset-summary" aria-label="Active module summary">
-          <div class="stat-cell">
-            <dt>Rows</dt>
-            <dd data-stat="rows">12</dd>
-          </div>
-          <div class="stat-cell">
-            <dt>Graph edges</dt>
-            <dd data-stat="edges">16</dd>
-          </div>
-          <div class="stat-cell">
-            <dt>Sources covered</dt>
-            <dd data-stat="sources">10 / 10</dd>
-          </div>
-          <div class="stat-cell">
-            <dt>Model proofs</dt>
-            <dd data-stat="model_proofs">4</dd>
-          </div>
-          <div class="stat-cell">
-            <dt>Impl. proofs</dt>
-            <dd data-stat="impl_proofs">1</dd>
-          </div>
-          <div class="stat-cell">
-            <dt>Outstanding</dt>
-            <dd data-stat="outstanding">3 typed OWED</dd>
-          </div>
-        </dl>
-
-        <div class="orrery-workbench">
-          <div class="node-list-wrap">
-            <h3>Module rows</h3>
-            <ul id="node-list" aria-label="Rows in the active module">
-              <li><button type="button" class="node-item" data-node-id="LeanRuntime"><span class="state-dot state-recorded" aria-hidden="true"></span><span>LeanRuntime</span></button></li>
-              <li><button type="button" class="node-item" data-node-id="Numerals"><span class="state-dot state-recorded" aria-hidden="true"></span><span>Numerals</span></button></li>
-              <li><button type="button" class="node-item" data-node-id="JournalRuntime"><span class="state-dot state-recorded" aria-hidden="true"></span><span>JournalRuntime</span></button></li>
-              <li><button type="button" class="node-item" data-node-id="Protocol"><span class="state-dot state-evidence" aria-hidden="true"></span><span>Protocol</span></button></li>
-              <li><button type="button" class="node-item" data-node-id="Conservation"><span class="state-dot state-discharged" aria-hidden="true"></span><span>Conservation</span></button></li>
-              <li><button type="button" class="node-item" data-node-id="NoOverdraft"><span class="state-dot state-discharged" aria-hidden="true"></span><span>NoOverdraft</span></button></li>
-              <li><button type="button" class="node-item" data-node-id="DeliveryReceipt"><span class="state-dot state-discharged" aria-hidden="true"></span><span>DeliveryReceipt</span></button></li>
-              <li><button type="button" class="node-item" data-node-id="CombinedSafety"><span class="state-dot state-discharged" aria-hidden="true"></span><span>CombinedSafety</span></button></li>
-              <li><button type="button" class="node-item" data-node-id="Debit"><span class="state-dot state-discharged" aria-hidden="true"></span><span>Debit</span></button></li>
-              <li><button type="button" class="node-item" data-node-id="JournalMonotone"><span class="state-dot state-owed" aria-hidden="true"></span><span>JournalMonotone</span></button></li>
-              <li><button type="button" class="node-item" data-node-id="JournalReplay"><span class="state-dot state-owed" aria-hidden="true"></span><span>JournalReplay</span></button></li>
-              <li><button type="button" class="node-item" data-node-id="JournalReorder"><span class="state-dot state-owed" aria-hidden="true"></span><span>JournalReorder</span></button></li>
-            </ul>
-          </div>
-
-          <aside id="inspector" aria-live="polite" aria-label="Row inspector">
-            <h3>Row inspector</h3>
-            <p id="insp-empty">Select a body on the orrery or a row in the list to inspect its proof binding, covered sources, and canonical row hash.</p>
-            <dl id="insp-body" hidden>
-              <dt>Row ID</dt>
-              <dd id="insp-id"></dd>
-              <dt>Kind</dt>
-              <dd id="insp-kind"></dd>
-              <dt>Audited state</dt>
-              <dd id="insp-state"></dd>
-              <dt>Declared status</dt>
-              <dd id="insp-status"></dd>
-              <dt>Scope</dt>
-              <dd id="insp-scope"></dd>
-              <dt>Priority</dt>
-              <dd id="insp-priority"></dd>
-              <dt>Proof binding</dt>
-              <dd id="insp-proof"></dd>
-              <dt>Covered sources</dt>
-              <dd id="insp-covers"></dd>
-              <dt>Canonical hash</dt>
-              <dd id="insp-hash"></dd>
-            </dl>
-          </aside>
-        </div>
       </div>
     </section>
 
     <section id="story" class="section">
       <div class="wrap">
-        <h2>One Requirement Across Five Layers</h2>
+        <h2>One requirement across five layers</h2>
         <p class="prose section-lead">A requirement enters MARS 1.0 as an EARS sentence with a cryptographic digest and exits as an audited machine-checked proof, a typed <code>OWED</code> obligation, or an open gap. The five layers below follow <code>ESC-001</code> and the journal gap in <code>TokenEscrow</code>.</p>
 
         <ol class="steps">
@@ -348,7 +392,7 @@
           <li>
             <div class="step-body">
               <h3>Veil and Lean 4 model proof (Level 2: Model proof)</h3>
-              <p><code>token_escrow_proofs.lean</code> proves <code>holds% inv_conserved</code> by induction over every reachable state of the pinned Quint IR (<code>b561d04a…4f214</code>). The Lean 4.35.0 kernel checks the theorem under standard logical axioms (<code>propext</code>, <code>Classical.choice</code>, <code>Quot.sound</code>), while trusting the Quint→Veil embedding.</p>
+              <p><code>token_escrow_proofs.lean</code> proves <code>holds% inv_conserved</code> by induction over every reachable state of the pinned Quint IR (<code>b561d04a…4f214</code>). The Lean 4.35.0 kernel checks the theorem under standard logical axioms (<code>propext</code>, <code>Classical.choice</code>, <code>Quot.sound</code>). The proof trusts the Quint→Veil embedding.</p>
               <div class="code-block">
                 <button type="button" class="copy-btn" data-copy-target="code-story-veil">
                   <svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>
@@ -369,7 +413,7 @@
           <li>
             <div class="step-body">
               <h3>MARS obligation graph</h3>
-              <p><code>obligations.mars</code> binds the DrWatt digest, the <code>LeanRuntime</code> hook catalog, the Quint model pin, and the Veil declaration into one hash-addressed row (<code>68f6df5b…db198</code>). A model-scope proof closes <code>Conservation</code> at Level 2 without silently claiming implementation closure.</p>
+              <p><code>obligations.mars</code> binds the DrWatt digest, the <code>LeanRuntime</code> hook catalog, the Quint model pin, and the Veil declaration into one hash-addressed row (<code>68f6df5b…db198</code>). A model-scope proof closes <code>Conservation</code> at Level 2 and makes no claim about the implementation. The line <code>status stubbed</code> declares the shape of the obligation: its full statement is pinned and a named proof enters the audit. It does not mean the proof is a placeholder. The audit decides the row's audited state, here a discharged model proof, and the inspector shows it beside the declared status.</p>
               <div class="code-block">
                 <button type="button" class="copy-btn" data-copy-target="code-story-mars">
                   <svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>
@@ -396,7 +440,7 @@ end</code></pre>
           <li>
             <div class="step-body">
               <h3>Typed OWED implementation refinement (Level 3: Implementation refinement)</h3>
-              <p>Implementation theorems live at Level 3 as separate Lean obligations. In <code>TokenEscrow</code>, <code>Debit</code> discharges one arithmetic lemma (<code>amount - 1 &lt; amount</code> for a funded <code>Nat</code> balance, with <code>witness</code> and <code>drop</code> non-vacuity certificates), while <code>JournalMonotone</code>, <code>JournalReplay</code>, and <code>JournalReorder</code> elaborate their full Lean types and remain typed <code>OWED</code> release blockers.</p>
+              <p>Implementation theorems are separate Lean obligations at Level 3. In <code>TokenEscrow</code>, <code>Debit</code> proves one arithmetic fact (<code>amount - 1 &lt; amount</code> for a funded <code>Nat</code> balance, with <code>witness</code> and <code>drop</code> non-vacuity certificates). The theorem names no implementation function: it shows how a Level 3 row is written and audited. Its <code>fidelity exact</code> line is the author's claim that the statement matches the source, and the kernel does not check that claim. <code>JournalMonotone</code>, <code>JournalReplay</code> and <code>JournalReorder</code> elaborate their full Lean types and stay typed <code>OWED</code> release blockers.</p>
               <div class="code-block">
                 <button type="button" class="copy-btn" data-copy-target="code-story-owed">
                   <svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>
@@ -432,8 +476,8 @@ end</code></pre>
 
     <section id="first-check" class="section">
       <div class="wrap">
-        <h2>Run Your First Check</h2>
-        <p class="prose section-lead">A complete MARS 1.0 module needs only a header and one requirement. Save the <code>Inventory</code> module below as <code>inventory.mars</code> to check syntax, inspect the typed <code>OWED</code> Lean obligation, and emit machine-readable JSON diagnostics.</p>
+        <h2>Run your first check</h2>
+        <p class="prose section-lead">A complete MARS 1.0 module needs only a header and one requirement. Clone the Selûne repository and work from its root, because the commands below call <code>./bin/selune</code>. Save the <code>Inventory</code> module below as <code>inventory.mars</code> there. The repository does not ship this file, but <code>examples/hello-selune/obligations.mars</code> is a ready example. <code>check</code> validates the syntax and emits machine-readable JSON diagnostics, and <code>audit</code> shows the typed <code>OWED</code> Lean obligation.</p>
 
         <div class="code-block">
           <button type="button" class="copy-btn" data-copy-target="code-inventory">
@@ -453,8 +497,8 @@ end</code></pre>
 
         <div class="two-col">
           <div>
-            <h3>Quickstart via <code>./bin/selune mars</code></h3>
-            <p class="prose">Auto-builds and runs the native MoonBit 1.0 RC1 compiler (<code>libs/mars</code>, zero Python). Install Lean 4.35.0 to run <code>audit</code>.</p>
+            <h3>Quickstart with <code>./bin/selune mars</code></h3>
+            <p class="prose">The launcher builds the native MoonBit 1.0 RC1 compiler in <code>libs/mars</code> when needed, then runs it. The compiler has no Python dependency. To run <code>audit</code>, install Lean 4.35.0 through <code>elan</code>. <code>docs/DEVEX-ONBOARDING.md</code> in the repository gives the commands for Lean, Quint and Veil. Without Lean the audit does not run and reports no proof.</p>
             <div class="code-block">
               <button type="button" class="copy-btn" data-copy-target="code-cli-run">
                 <svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>
@@ -473,7 +517,7 @@ end</code></pre>
 
           <div>
             <h3>Direct native MoonBit binary</h3>
-            <p class="prose">Compiles standalone with MoonBit 1.0 RC1 into a native binary with built-in Draft 2020-12 structural schema validation and self-tests.</p>
+            <p class="prose">MoonBit 1.0 RC1 also builds the compiler on its own as a native binary. The binary includes Draft 2020-12 structural schema validation and its own self-tests.</p>
             <div class="code-block">
               <button type="button" class="copy-btn" data-copy-target="code-mbt-run">
                 <svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>
@@ -490,20 +534,43 @@ libs/mars/_build/native/release/build/cmd/cmd.exe verify-checklist \
 
         <div id="standalone">
           <h3>MARS 1.0 without Selûne</h3>
-          <p class="prose">MARS 1.0 is a standalone specification language and pure MoonBit 1.0 RC1 compiler. A scan of the core specification and compiler finds no project-specific names. A renamed copy passes checking and coverage with its original Quint, Lean, and DrWatt files and zero project-specific glue scripts.</p>
+          <p class="prose">MARS 1.0 is a specification language with its own compiler, written entirely in MoonBit 1.0 RC1, and it does not need Selûne. A scan of the core specification and compiler finds no project-specific names. A renamed copy passes checking and coverage with its original Quint, Lean and DrWatt files and no project-specific glue scripts.</p>
         </div>
       </div>
     </section>
 
     <section id="scope" class="section">
       <div class="wrap">
-        <h2>Assurance Levels and Trust Boundaries</h2>
-        <p class="prose section-lead">MARS 1.0 keeps every claim inside the exact boundary its evidence supports. Finite model checking never discharges a requirement, a model-level proof never closes an implementation row, and every compiler hook reached during audit appears in an explicit budget.</p>
+        <h2>Assurance levels and trust boundaries</h2>
+        <p class="prose section-lead">MARS 1.0 claims for each row only what its evidence supports. Finite model checking never discharges a requirement. A model-level proof never closes an implementation row. Every compiler hook that the audit reaches appears in an explicit budget. The labels on this page (discharged, typed <code>OWED</code>, open) are row states, separate from the ten verdicts a single check records (<code>proved</code>, <code>passed</code>, <code>failed</code> and the rest). A discharged row has a proof that passed the Lean kernel audit, so the requirement is proved at the row's scope. A typed <code>OWED</code> row or an open row has no accepted proof, and MARS claims nothing for it. Neither is a failed check, and search evidence never proves a requirement.</p>
+
+        <p class="prose">How the checker gives each requirement row its closure label:</p>
+        <div class="code-block">
+          <button type="button" class="copy-btn" data-copy-target="code-closure-map">
+            <svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>
+            <span>Copy</span>
+          </button>
+          <pre id="code-closure-map"><code> requirement row: declared status            initial closure label
+ -------------------------------------       ---------------------
+ DrWatt digest mismatch (any status)   ---&gt;  stale-source
+ open                                  ---&gt;  open
+ blocked                               ---&gt;  blocked
+ signature                             ---&gt;  owed
+ stubbed + audited `proof veil`        ---&gt;  model-proved
+ stubbed + audited `proof lean`
+          scope model                  ---&gt;  model-proved
+          scope implementation         ---&gt;  implementation-proved
+ stubbed, audit missing or failed      ---&gt;  owed
+
+ audited = kernel audit passed, no row errors, not stale-source,
+           fidelity not `weakened`
+ Then: a proved row whose USES or GIVEN row is not proved -&gt; owed</code></pre>
+        </div>
 
         <div class="level-grid">
           <article class="level-panel">
             <h3>Level 1: Bounded search</h3>
-            <p class="prose">Bounded model checking, exhaustive finite search, simulation runs, and mutant matrices produce <strong>evidence only</strong> and never discharge an obligation. In <code>TokenEscrow</code>, exhaustive search evaluates 12 matrix cells with 2 mutants; in <code>SeluneQueue</code>, seeded simulation (<code>max-steps = 4, max-samples = 100, seed = 2</code>) reaches witness <code>w_cancelled</code>.</p>
+            <p class="prose">Bounded model checking, exhaustive finite search, simulation runs, and mutant matrices produce <strong>evidence only</strong> and never discharge an obligation. In <code>TokenEscrow</code>, exhaustive search evaluates 12 matrix cells with 2 mutants. In <code>SeluneQueue</code>, seeded simulation (<code>max-steps = 4, max-samples = 100, seed = 2</code>) reaches witness <code>w_cancelled</code>.</p>
             <button type="button" class="level-select" data-level="1" aria-pressed="false">
               <svg class="icon" aria-hidden="true"><use href="#i-orbit"/></svg>
               <span>Focus Level 1</span>
@@ -512,7 +579,7 @@ libs/mars/_build/native/release/build/cmd/cmd.exe verify-checklist \
 
           <article class="level-panel">
             <h3>Level 2: Model proof</h3>
-            <p class="prose">Veil and Lean 4 prove an invariant for every reachable state of the pinned Quint model IR, and trust the Quint→Veil embedding. <code>TokenEscrow</code> audits 4 inductive model proofs; <code>SeluneQueue</code> audits 7 (five individual invariants plus <code>all_invariants</code> and <code>inv_all</code>).</p>
+            <p class="prose">Veil and Lean 4 prove an invariant for every reachable state of the pinned Quint model IR. The proofs trust the Quint→Veil embedding. The <code>SeluneQueue</code> model (<code>spec/commit_queue.qnt</code>) fixes three candidates, two definitions and a speculation depth of 3, so its proofs cover that instance. <code>TokenEscrow</code> audits 4 inductive model proofs and <code>SeluneQueue</code> audits 7 (five individual invariants plus <code>all_invariants</code> and <code>inv_all</code>).</p>
             <button type="button" class="level-select" data-level="2" aria-pressed="false">
               <svg class="icon" aria-hidden="true"><use href="#i-orbit"/></svg>
               <span>Focus Level 2</span>
@@ -521,7 +588,7 @@ libs/mars/_build/native/release/build/cmd/cmd.exe verify-checklist \
 
           <article class="level-panel">
             <h3>Level 3: Implementation refinement</h3>
-            <p class="prose">A separate Lean obligation states the property of the implementation. In the shipped examples, one arithmetic lemma (<code>Debit</code>) is proved with non-vacuity <code>witness</code> and <code>drop</code> certificates, the three journal obligations remain typed <code>OWED</code>, and <code>QueueImplementation</code> remains an open gap.</p>
+            <p class="prose">A separate Lean obligation states the property of the implementation. No row in the shipped examples yet proves that shipped code refines its model. The one discharged Level 3 row, <code>Debit</code>, proves a lemma about natural numbers (<code>amount - 1 &lt; amount</code>) with non-vacuity <code>witness</code> and <code>drop</code> certificates. The lemma names no implementation function, and its <code>fidelity exact</code> line is the author's assertion, which the kernel does not check. The three journal obligations stay typed <code>OWED</code>. <code>QueueImplementation</code>, the refinement from the merge queue's model to its MoonBit code, stays an open gap and is still a prose statement with no Lean type.</p>
             <button type="button" class="level-select" data-level="3" aria-pressed="false">
               <svg class="icon" aria-hidden="true"><use href="#i-orbit"/></svg>
               <span>Focus Level 3</span>
@@ -541,7 +608,7 @@ libs/mars/_build/native/release/build/cmd/cmd.exe verify-checklist \
           </div>
           <div>
             <h3>Runtime compiler hooks (<code>LeanRuntime</code>)</h3>
-            <p class="prose">The flags in <code>trust LeanRuntime</code> are Lean runtime compiler hooks (<code>extern</code>, <code>implemented_by</code>, <code>unsafe</code>) inspected by the audit. They are <strong>not logical axioms</strong>. <code>SeluneQueue</code> budgets 78 hooks; <code>TokenEscrow</code> budgets 77 hooks (omitting <code>extern Int.tdiv</code>).</p>
+            <p class="prose">The flags in <code>trust LeanRuntime</code> are Lean runtime compiler hooks (<code>extern</code>, <code>implemented_by</code>, <code>unsafe</code>) inspected by the audit. They are <strong>not logical axioms</strong>. The audit reaches them because it walks every declaration a proof uses, including definitions. The only logical axioms these proofs use are the three listed above, and the Selûne commit-queue and cell proofs use no <code>native_decide</code>. You can skip the list below unless you are auditing the hook budget. <code>SeluneQueue</code> budgets 78 hooks; <code>TokenEscrow</code> budgets 77 hooks (omitting <code>extern Int.tdiv</code>).</p>
           </div>
         </div>
 
@@ -639,7 +706,7 @@ libs/mars/_build/native/release/build/cmd/cmd.exe verify-checklist \
 
     <section id="grammar" class="section">
       <div class="wrap">
-        <h2>Grammar and Core Constructs</h2>
+        <h2>Grammar and core constructs</h2>
         <p class="prose section-lead">Every snippet below parses under <code>mars-next/spec/GRAMMAR.ebnf</code>. Excerpts check in place, inside their example modules.</p>
 
         <div id="grammar-tabs" role="tablist" aria-label="MARS 1.0 grammar sections">
@@ -647,8 +714,8 @@ libs/mars/_build/native/release/build/cmd/cmd.exe verify-checklist \
           <button type="button" id="tab-quint" class="grammar-tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="panel-quint" data-tab="quint">Quint &amp; Veil</button>
           <button type="button" id="tab-nonvacuity" class="grammar-tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="panel-nonvacuity" data-tab="nonvacuity">Non-vacuity</button>
           <button type="button" id="tab-ears" class="grammar-tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="panel-ears" data-tab="ears">EARS &amp; DrWatt</button>
-          <button type="button" id="tab-openspec" class="grammar-tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="panel-openspec" data-tab="openspec">OpenSpec Delta</button>
-          <button type="button" id="tab-trust" class="grammar-tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="panel-trust" data-tab="trust">Trust &amp; Policy</button>
+          <button type="button" id="tab-openspec" class="grammar-tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="panel-openspec" data-tab="openspec">OpenSpec delta</button>
+          <button type="button" id="tab-trust" class="grammar-tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="panel-trust" data-tab="trust">Trust &amp; policy</button>
         </div>
 
         <div id="panel-module" class="grammar-panel" role="tabpanel" aria-labelledby="tab-module">
@@ -805,12 +872,16 @@ end</code></pre>
 
     <section id="simulator" class="section">
       <div class="wrap">
-        <h2>Live Stale-Source Digest Simulator</h2>
-        <p class="prose section-lead">DrWatt hashes each requirement statement as <code>sha256-ears-utf8-v1:</code> followed by the lowercase hex SHA-256 of <code>ASCII("drwatt:requirement-statement:v1") + 0x00 + UTF-8(statement)</code>. Edit the statement below to compute the real WebCrypto SHA-256 digest live. When the digest diverges, <code>stale-source</code> marks every covering row of the changed source—and only those rows—and pulses the crimson filament on the orrery.</p>
+        <h2>Stale-source digest simulator</h2>
+        <p class="prose section-lead">DrWatt hashes each requirement statement as <code>sha256-ears-utf8-v1:</code> followed by the lowercase hex SHA-256 of <code>ASCII("drwatt:requirement-statement:v1") + 0x00 + UTF-8(statement)</code>. Edit the statement below and the page recomputes the digest with WebCrypto as you type. The source manifest records the original digest. Each covering row pins that digest in <code>obligations.mars</code>. When an edit changes the digest, <code>stale-source</code> marks those rows. An unbound source has no covering rows to mark.</p>
 
         <div class="sim-grid">
           <div class="sim-pane">
-            <div id="sim-dataset">Token escrow — ESC-001 (Conservation)</div>
+            <div id="sim-dataset">Token escrow: ESC-001 (Conservation)</div>
+            <div class="sim-source-control">
+              <label for="sim-source">Source to edit</label>
+              <select id="sim-source"><option value="ESC-001">ESC-001</option></select>
+            </div>
             <label for="sim-statement">Source requirement statement</label>
             <textarea id="sim-statement" rows="3" spellcheck="false">The escrow model shall conserve one token across the sender, escrow and recipient accounts.</textarea>
             <div class="sim-actions">
@@ -825,7 +896,7 @@ end</code></pre>
             </div>
             <dl class="sim-digests">
               <div>
-                <dt>Pinned digest in <code>obligations.mars</code></dt>
+                <dt>Manifest statement digest</dt>
                 <dd><code id="sim-digest-pinned">sha256-ears-utf8-v1:a51aa484d29771291ffc32d175fc77ee086401e95f761b2f2b5fe2c608f02053</code></dd>
               </div>
               <div>
@@ -833,11 +904,11 @@ end</code></pre>
                 <dd><code id="sim-digest-current">sha256-ears-utf8-v1:a51aa484d29771291ffc32d175fc77ee086401e95f761b2f2b5fe2c608f02053</code></dd>
               </div>
             </dl>
-            <p id="sim-status" aria-live="polite">Digest matches pinned requirement ESC-001. Covering row Conservation is fresh.</p>
+            <p id="sim-status" aria-live="polite">The statement matches the ESC-001 manifest digest. Covering row Conservation is fresh.</p>
           </div>
 
           <div class="sim-pane">
-            <h3>Diagnostic output (<code>mars-diagnostic.v1</code>)</h3>
+            <h3>Simulated row diagnostics</h3>
             <pre id="sim-diagnostic" class="diagnostic"><code>{
   "ok": true,
   "diagnostics": []
@@ -849,8 +920,8 @@ end</code></pre>
 
     <section id="cases" class="section">
       <div class="wrap">
-        <h2>Audited Modules</h2>
-        <p class="prose section-lead">Both modules below are checked directly from their resolved graph JSON files. Each keeps its outstanding implementation work visible as typed <code>OWED</code> obligations or an explicit open gap.</p>
+        <h2>Audited modules</h2>
+        <p class="prose section-lead">Both modules are checked from their resolved graph JSON files. Each lists its outstanding implementation work as typed <code>OWED</code> obligations or an open gap.</p>
 
         <div class="table-wrap">
           <table class="data-table">
@@ -910,8 +981,8 @@ end</code></pre>
 
     <section id="implementations" class="section">
       <div class="wrap">
-        <h2>Native MoonBit 1.0 RC1 Toolchain</h2>
-        <p class="prose section-lead">MARS 1.0 ships as a pure native MoonBit 1.0 RC1 compiler and verification toolchain in <code>libs/mars/</code> with zero Python dependency, sharing one grammar and Draft 2020-12 JSON Schemas with the independent Lean 4.35.0 kernel auditor in <code>mars-next/lean/MarsAudit.lean</code>.</p>
+        <h2>Native MoonBit 1.0 RC1 toolchain</h2>
+        <p class="prose section-lead">The MARS 1.0 compiler and verification toolchain in <code>libs/mars/</code> is native MoonBit 1.0 RC1 code with no Python dependency. It shares one grammar and the Draft 2020-12 JSON Schemas with the independent Lean 4.35.0 kernel auditor in <code>mars-next/lean/MarsAudit.lean</code>.</p>
 
         <div class="table-wrap">
           <table class="data-table">
@@ -941,11 +1012,47 @@ end</code></pre>
         </div>
       </div>
     </section>
+
+    <section id="why-moonbit" class="section">
+      <div class="wrap">
+        <h2>Why MoonBit</h2>
+        <p class="prose section-lead">The MARS compiler and the rest of Selûne are written in MoonBit. One tool, <code>moon</code>, type-checks code, runs unit, snapshot and property tests, and runs SMT proofs. On a seven-package reference app, a full <code>moon check</code> takes 23.51 ms and a full <code>moon test</code> takes 70.08 ms on one host. The same code builds for native, Wasm and the browser. Claims about the language below come from the MoonBit team. Results come from runs in the Selûne repository.</p>
+
+        <div class="level-grid">
+          <article class="level-panel">
+            <h3>Sound types and exhaustive matches</h3>
+            <p class="prose">The MoonBit team describes the type system as sound: a program that compiles has no run-time type errors. The claim does not cover the C stubs the native build links. Matches are checked for exhaustiveness: add a variant to an enum and the compiler points at every <code>match</code> that does not handle it yet. An agent gets a precise compiler error in place of a bug that surfaces later. Patterns also match strings, arrays, JSON values and bit fields, so parsing code stays short.</p>
+          </article>
+
+          <article class="level-panel">
+            <h3>Tests and proofs in one tool</h3>
+            <p class="prose">Testing is part of <code>moon</code>. <code>moon test</code> runs inline <code>test</code> blocks and <code>moon test --update</code> refreshes <code>inspect</code> snapshots. <code>moon cram test</code> pins the stdout, stderr and exit status of a real binary. <code>quickcheck</code> with <code>derive(Arbitrary)</code> shrinks a failing property to a minimal counterexample.</p>
+            <p class="prose"><code>moon prove</code> checks the MoonBit functions themselves. Preconditions, postconditions and loop invariants live in the source, the toolchain lowers them to Why3, and SMT solvers such as Z3 discharge the obligations. In this repository it proves 8 goals in the SelûneCraft survival kernel. The MARS proofs on this page run in Lean and Veil.</p>
+          </article>
+
+          <article class="level-panel">
+            <h3>Several targets, fast builds</h3>
+            <p class="prose">One source compiles to native and Wasm, both tier 1, and to JS for browsers. The native backend manages memory with the Perceus algorithm. SelûneCraft shares one engine across JS, Wasm-GC and native builds, and the same 68 tests pass on the js and native targets. The language and toolchain are designed for fast compilation, and the MoonBit team says compile speed will stay a priority after 1.0, so an agent that edits, checks and tests in a loop spends its budget on the work.</p>
+          </article>
+        </div>
+
+        <article class="level-panel">
+          <h3>What it costs</h3>
+          <ul class="prose">
+            <li>MoonBit is a release candidate. The 1.0 RC compiler gets bug fixes only, and the full 1.0 release with a stable core library is planned for February 18, 2027. <code>moonbitlang/core/async</code> and <code>moonbitlang/core/archive</code> may still change. This repository pins <code>1.0.0-rc1+3c0520448</code> in <code>toolchain.lock</code>.</li>
+            <li><code>moon prove</code> is experimental and needs Z3 or CVC5 installed.</li>
+            <li>The package registry, mooncakes.io, is much smaller than npm, crates.io or PyPI. Expect to write or wrap some libraries yourself.</li>
+            <li>Fewer developers know MoonBit than mainstream languages. <code>moon fix</code> applies the fixes the compiler suggests, which helps when you move a package to a new toolchain.</li>
+          </ul>
+          <p class="prose">Sources from the MoonBit team: <a href="https://www.moonbitlang.com/" target="_blank" rel="noopener">MoonBit home page</a>, <a href="https://www.moonbitlang.com/blog/moonbit-1-0-rc" target="_blank" rel="noopener">The MoonBit 1.0 Compiler Is Stable</a>, <a href="https://www.moonbitlang.com/blog/moonbit-0-9-release" target="_blank" rel="noopener">MoonBit 0.9: Introducing First-Class Formal Verification</a>, <a href="https://www.moonbitlang.com/blog/building-agents-moonbit" target="_blank" rel="noopener">Building Agents, MoonBit is all you need</a> and <a href="https://www.moonbitlang.com/blog/moonbit-multiple-targets" target="_blank" rel="noopener">One Language, Multiple Targets</a>.</p>
+        </article>
+      </div>
+    </section>
   </main>
 
   <footer id="site-footer">
     <div class="wrap footer-inner">
-      <p>MARS 1.0 — Machine-Auditable Requirements Specification</p>
+      <p>MARS 1.0: Machine-Auditable Requirements Specification</p>
       <nav aria-label="Footer">
         <ul class="footer-links">
           <li>
@@ -956,7 +1063,7 @@ end</code></pre>
           </li>
           <li><a href="https://github.com/CharlesHoskinson/selune/blob/HEAD/mars-next/spec/MARS-1.0-SPEC.md" target="_blank" rel="noopener">Specification</a></li>
           <li><a href="https://github.com/CharlesHoskinson/selune/blob/HEAD/mars-next/spec/GRAMMAR.ebnf" target="_blank" rel="noopener">Grammar (EBNF)</a></li>
-          <li><a href="../index.html">Selûne Documentation</a></li>
+          <li><a href="../index.html">Selûne documentation</a></li>
         </ul>
       </nav>
     </div>

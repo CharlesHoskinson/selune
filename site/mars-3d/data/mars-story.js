@@ -42,7 +42,7 @@ const CHAPTERS = {
     },
     implementation: {
       title: "What does the escrow implementation still owe?",
-      description: "Debit proves that subtracting one from a positive natural-number balance decreases it. Three typed journal obligations remain owed. They require that the acknowledged sequence number never decreases and that repeats or reordering leave the result unchanged.",
+      description: "Debit proves an arithmetic lemma: subtracting one from a positive natural number decreases it. It names no implementation function. The journal still owes proofs for monotonicity, repeated entries and reordered entries.",
       scope: 3,
       nodeIds: ["Debit", "JournalMonotone", "JournalReplay", "JournalReorder"],
       sourceIds: ["ESC-005", "ESC-008", "ESC-009", "ESC-010"],
@@ -80,7 +80,7 @@ const CHAPTERS = {
     },
     proof: {
       title: "What holds in every reachable queue state?",
-      description: "Veil and Lean prove seven model obligations by induction. CombinedSafety joins the invariants for valid revisions, read-set agreement at commit, matching closure evidence, preserved commit history and blocked publication after cancellation.",
+      description: "Veil and Lean prove seven obligations for a queue model with three candidates, two definitions and speculation depth three. CombinedSafety joins the five invariants, including read-set agreement at commit and blocked publication after cancellation.",
       scope: 2,
       nodeIds: [
         "SafeRevision",
@@ -97,7 +97,7 @@ const CHAPTERS = {
     },
     implementation: {
       title: "What still needs proof in the merge queue?",
-      description: "QueueImplementation links SEL-005 to the proved model invariants in CombinedSafety. The refinement stays open until a proof shows that each implementation transition preserves all five invariants.",
+      description: "QueueImplementation cites CombinedSafety in a note. Its refinement is still prose. The maintainers owe a typed statement and a proof that the MoonBit transitions preserve the five invariants.",
       scope: 3,
       nodeIds: ["QueueImplementation", "CombinedSafety"],
       sourceIds: ["SEL-005"],
