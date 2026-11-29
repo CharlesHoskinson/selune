@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "selune": {
+      "command": "node",
+      "args": [
+        "libs/mcp/bin/agentic-mcp.mjs",
+        "--transport",
+        "stdio"
+      ],
+      "env": {
+        "MCP_PROTOCOL_VERSION": "2026-07-28",
+        "AGENTIC_TELEMETRY_MODE": "jsonl"
+      }
+    }
+  }
+}

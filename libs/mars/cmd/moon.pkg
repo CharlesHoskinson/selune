@@ -16,6 +16,9 @@ options(
   targets: {
     "main.mbt": [ "native", "wasm", "js" ],
     "backends.mbt": [ "native", "wasm", "js" ],
+    "verify_checklist.mbt": [ "native", "wasm", "js" ],
+    "selftest.mbt": [ "native", "wasm", "js" ],
+    "verify_native_wbtest.mbt": [ "native" ],
     "proc_native.mbt": [ "native" ],
     "proc_nonnative.mbt": [ "wasm", "js", "wasm-gc" ],
   },

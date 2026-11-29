@@ -428,30 +428,27 @@ end</code></pre>
 
         <div class="two-col">
           <div>
-            <h3>Python reference compiler</h3>
-            <p class="prose">Uses the Python 3.11+ standard library only. Install Lean 4.35.0 to run <code>audit</code>.</p>
+            <h3>Quickstart via <code>./bin/selune mars</code></h3>
+            <p class="prose">Auto-builds and runs the native MoonBit 1.0 RC1 compiler (<code>libs/mars</code>, zero Python). Install Lean 4.35.0 to run <code>audit</code>.</p>
             <div class="code-block">
-              <button type="button" class="copy-btn" data-copy-target="code-py-run">
+              <button type="button" class="copy-btn" data-copy-target="code-cli-run">
                 <svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>
                 <span>Copy</span>
               </button>
-              <pre id="code-py-run"><code>python3 -B mars-next/tools/mars1/mars1.py check inventory.mars
-# OK Inventory
+              <pre id="code-cli-run"><code>./bin/selune mars check inventory.mars
+# OK module=Inventory rows=1 diagnostics=0 stale_sources=0
 
-python3 -B mars-next/tools/mars1/mars1.py check inventory.mars --format json
-# {
-#   "ok": true,
-#   "diagnostics": []
-# }
+./bin/selune mars check inventory.mars --format json
+# {"ok":true,"diagnostics":[]}
 
-python3 -B mars-next/tools/mars1/mars1.py audit inventory.mars
+./bin/selune mars audit inventory.mars
 # OWED NextCount marsRow_4e657874436f756e74 : ∀ (count : Nat), Ne count.succ count</code></pre>
             </div>
           </div>
 
           <div>
-            <h3>Native MoonBit compiler</h3>
-            <p class="prose">Compiles standalone with MoonBit 1.0 RC1 into a native binary with Draft 2020-12 JSON emitters.</p>
+            <h3>Direct native MoonBit binary</h3>
+            <p class="prose">Compiles standalone with MoonBit 1.0 RC1 into a native binary with built-in Draft 2020-12 structural schema validation and self-tests.</p>
             <div class="code-block">
               <button type="button" class="copy-btn" data-copy-target="code-mbt-run">
                 <svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>
@@ -459,18 +456,16 @@ python3 -B mars-next/tools/mars1/mars1.py audit inventory.mars
               </button>
               <pre id="code-mbt-run"><code>(cd libs/mars &amp;&amp; moon build --frozen --target native --release --deny-warn cmd)
 
-libs/mars/_build/native/release/build/cmd/cmd.exe check inventory.mars
-# OK module=Inventory rows=1 diagnostics=0 stale_sources=0
-
-libs/mars/_build/native/release/build/cmd/cmd.exe check inventory.mars --format json
-# {"ok":true,"diagnostics":[]}</code></pre>
+libs/mars/_build/native/release/build/cmd/cmd.exe self-test
+libs/mars/_build/native/release/build/cmd/cmd.exe verify-checklist \
+  mars-next/examples/token_escrow/checklist.toml</code></pre>
             </div>
           </div>
         </div>
 
         <div id="standalone">
           <h3>MARS 1.0 without Selûne</h3>
-          <p class="prose">MARS 1.0 is a standalone specification language and compiler. A scan of the core specification and compiler finds no project-specific names. A renamed copy passes checking and coverage with its original Quint, Lean, and DrWatt files and zero project-specific Python files.</p>
+          <p class="prose">MARS 1.0 is a standalone specification language and pure MoonBit 1.0 RC1 compiler. A scan of the core specification and compiler finds no project-specific names. A renamed copy passes checking and coverage with its original Quint, Lean, and DrWatt files and zero project-specific glue scripts.</p>
         </div>
       </div>
     </section>
@@ -740,7 +735,7 @@ end</code></pre>
         </div>
 
         <div id="panel-openspec" class="grammar-panel" role="tabpanel" aria-labelledby="tab-openspec" hidden>
-          <p>OpenSpec <code>delta</code> files record structured <code>ADDED</code>, <code>MODIFIED</code>, <code>REMOVED</code>, and <code>RENAMED</code> changes against a base module. Modifying a requirement's <code>THE</code> clause requires an <code>authorized-by</code> clause naming a declared ruling from the base module and its pinned digest. The removal delta below applies cleanly to <code>TokenEscrow</code> via <code>mars1.py apply</code>.</p>
+          <p>OpenSpec <code>delta</code> files record structured <code>ADDED</code>, <code>MODIFIED</code>, <code>REMOVED</code>, and <code>RENAMED</code> changes against a base module. Modifying a requirement's <code>THE</code> clause requires an <code>authorized-by</code> clause naming a declared ruling from the base module and its pinned digest. The removal delta below applies cleanly to <code>TokenEscrow</code> via <code>./bin/selune mars apply</code>.</p>
           <div class="code-block">
             <button type="button" class="copy-btn" data-copy-target="code-tab-openspec">
               <svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>
@@ -890,14 +885,14 @@ end</code></pre>
 
     <section id="implementations" class="section">
       <div class="wrap">
-        <h2>Compiler Implementations</h2>
-        <p class="prose section-lead">MARS 1.0 ships with both a Python 3.11+ reference compiler (standard library only) and a native MoonBit 1.0 RC1 implementation sharing the same grammar and Draft 2020-12 JSON Schemas.</p>
+        <h2>Native MoonBit 1.0 RC1 Toolchain</h2>
+        <p class="prose section-lead">MARS 1.0 ships as a pure native MoonBit 1.0 RC1 compiler and verification toolchain in <code>libs/mars/</code> with zero Python dependency, sharing one grammar and Draft 2020-12 JSON Schemas with the independent Lean 4.35.0 kernel auditor in <code>mars-next/lean/MarsAudit.lean</code>.</p>
 
         <div class="table-wrap">
           <table class="data-table">
             <thead>
               <tr>
-                <th scope="col">Implementation</th>
+                <th scope="col">Component</th>
                 <th scope="col">Entry point</th>
                 <th scope="col">Runtime and targets</th>
                 <th scope="col">Verification suite</th>
@@ -905,16 +900,16 @@ end</code></pre>
             </thead>
             <tbody>
               <tr>
-                <th scope="row">Python reference compiler</th>
-                <td><code>python3 -B mars-next/tools/mars1/mars1.py</code></td>
-                <td>Python 3.11+ standard library only; invokes Quint 0.35.0, Veil, and Lean 4.35.0 on demand</td>
-                <td>29 compiler regression tests and 10 new-project checklist steps pass</td>
+                <th scope="row">Native MoonBit compiler</th>
+                <td><code>./bin/selune mars</code> (<code>libs/mars</code> CLI <code>mars1</code>)</td>
+                <td>MoonBit 1.0 RC1; pure library packages target <code>wasm</code>, <code>native</code>, and <code>js</code>; native CLI invokes Quint 0.35.0, Veil, and Lean 4.35.0 on demand</td>
+                <td>Multi-target MoonBit tests, built-in Draft 2020-12 schema checks, <code>mars1 self-test</code> regressions, and 10/10 <code>mars1 verify-checklist</code> steps pass</td>
               </tr>
               <tr>
-                <th scope="row">Native MoonBit compiler</th>
-                <td><code>libs/mars</code> (CLI <code>mars1</code>)</td>
-                <td>MoonBit 1.0 RC1; library packages target <code>wasm</code>, <code>native</code>, and <code>js</code>; native CLI executable</td>
-                <td>17 tests across 3 targets (51 test runs pass); Draft 2020-12 schema cross-validation and live negative mutations</td>
+                <th scope="row">Lean 4.35.0 kernel auditor</th>
+                <td><code>mars-next/lean/MarsAudit.lean</code> (invoked by <code>mars1 audit</code>)</td>
+                <td>Lean 4.35.0 &amp; Lake (isolated <code>loadExts := false</code> kernel elaboration)</td>
+                <td>Checks rigid universe equality, standard axioms (<code>propext</code>, <code>Classical.choice</code>, <code>Quot.sound</code>), compiler-hook trust budgets, non-vacuity, and typed <code>OWED</code> rows</td>
               </tr>
             </tbody>
           </table>

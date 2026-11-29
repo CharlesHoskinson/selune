@@ -4,6 +4,7 @@ package "hoskinson/agentic_mars/src/emit"
 import {
   "hoskinson/agentic_mars/src/checker",
   "hoskinson/agentic_mars/src/syntax",
+  "moonbitlang/core/json",
 }
 
 // Values
@@ -22,6 +23,22 @@ pub fn emit_status_json(@checker.CheckResult) -> String
 pub fn json_escape(String) -> String
 
 pub fn row_trust_budgets(@checker.CheckResult, String) -> (Array[String], Array[String])
+
+pub fn validate_diagnostic_json(@json.Json) -> Array[String]
+
+pub fn validate_diagnostic_schema(String) -> Array[String]
+
+pub fn validate_gate_sidecar_json(@json.Json) -> Array[String]
+
+pub fn validate_gate_sidecar_schema(String) -> Array[String]
+
+pub fn validate_graph_json(@json.Json) -> Array[String]
+
+pub fn validate_graph_schema(String) -> Array[String]
+
+pub fn validate_review_json(@json.Json) -> Array[String]
+
+pub fn validate_review_schema(String) -> Array[String]
 
 // Errors
 

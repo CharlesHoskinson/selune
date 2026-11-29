@@ -1,0 +1,55 @@
+# Selûne
+
+> MoonBit 1.0 RC1 Agentic Programming Platform combining Unison-inspired content-addressed symbol identity, non-merged provenance graphs, staged context packs, read-set speculative commit queues, pure-MoonBit MARS 1.0 formal obligation compilation, stateless MCP 2026-07-28 tooling, and pluggable Language & Library Adapters for coding agents.
+
+## Live Documentation (GitHub Pages)
+
+- [Selûne Home](https://charleshoskinson.github.io/selune/): Platform overview, verification scorecard, and interactive links
+- [Architecture](https://charleshoskinson.github.io/selune/architecture.html): Full 22-library system architecture, content-addressed identities, and commit invariants
+- [MARS 1.0 Obligation Compiler](https://charleshoskinson.github.io/selune/mars.html): Native MoonBit MARS 1.0 language, Lean 4 / Quint / Veil / DrWatt / OpenSpec assurance ladder
+- [Interactive 3D MARS Explorer](https://charleshoskinson.github.io/selune/mars-3d/index.html): WebGL/Three.js 3D graph explorer for MARS obligations
+- [Agent Tools & MCP Catalog](https://charleshoskinson.github.io/selune/tools.html): All 20 stateless MCP 2026-07-28 tools, `agentic` CLI commands, and editor integrations
+- [Verification & Benchmarks](https://charleshoskinson.github.io/selune/verification.html): Three-level assurance evidence, Quint specs, and A–G benchmark results
+- [SelûneCraft Showcase](https://charleshoskinson.github.io/selune/selunecraft.html): Pure-MoonBit WebAssembly + WebGL2 voxel sandbox showcase
+
+## Agent Discovery & Core Guides
+
+- [AGENTS.md](AGENTS.md): Universal Linux Foundation AAIF agent instructions, commands, and trust-boundary rules
+- [Selûne Universal Skill](.agents/skills/selune/SKILL.md): Portable `agentskills.io` skill for Claude Code, Codex, Antigravity, Cursor, and OpenCode
+- [Fork & Plugin Adapters Guide](docs/FORK-AND-PLUGIN-ADAPTERS.md): 30-second fork bootstrap, per-agent setup matrix, Language/Library adapter contracts, and Wasm WIT extensibility
+- [Workspace Contracts](CONTRACTS.md): Frozen Sec 5–17 data contracts, identifier grammar, 10-value Sec 8 evidence vocabulary, and 5 global commit invariants
+- [Architecture & Infrastructure](docs/ARCHITECTURE-INFRASTRUCTURE.md): Complete map of `libs/` modules, host bridges, and execution architecture
+- [Developer Onboarding](docs/DEVEX-ONBOARDING.md): Tier 0 / Tier 1 / Tier 2 setup and verification paths
+- [MARS 1.0 Practitioner Guide](docs/MARS.md): Authoring and auditing MARS 1.0 requirement specifications with `./bin/selune mars`
+- [MoonBit 1.0 RC1 Toolchain Facts](docs/TOOLCHAIN-FACTS.md): Empirically verified `moon.mod`/`moon.pkg` syntax, `moon ide` JSON formats, FFI ABI, and `moon prove` behavior
+- [Worktree Cells Integration](docs/WORKTREE-CELLS-INTEGRATION.md): Content-addressed worktree cells and 8-step Mark-and-Sweep GC
+- [LLM Wiki & SIM Workflow](docs/WIKI-LLM-WORKFLOW.md): Operating `llm-wiki/` and Self-Improvement Memory safely off the commit critical path
+
+## Authoritative Schemas (Draft 2020-12 & OGS 1.1.0)
+
+- [Language Adapter Schema v1](schemas/selune-language-adapter.v1.schema.json): Contract for Language Plugin Adapters (`trust_tier`, `identity_mapping`, `evidence_mapping`)
+- [Library Adapter Schema v1](schemas/selune-library-adapter.v1.schema.json): Contract for strictly untrusted/advisory Library Plugin Adapters (`authoritative_commit_gate: false`, `prompt_injection_filter: true`)
+- [Source Facts Schema v1](schemas/moonbit-source-facts.v1.schema.json): `moonbit-source-facts/1` entities, single-revision edges, and non-merged provenance classes
+- [Graph Manifest Schema v1](schemas/moonbit-graph-manifest.v1.schema.json): `moonbit-graph-manifest/1` per-package content-addressed shard index
+- [Evidence Schema v1](schemas/moonbit-evidence.v1.schema.json): `moonbit-evidence/1` immutable closure-bound evidence records
+- [Context Pack Schema v1](schemas/moonbit-context-pack.v1.schema.json): `moonbit-context-pack/1` cache-aware context packs with quarantined untrusted channels
+- [Ontology Graph Spec (OGS 1.1.0)](schemas/moonbit-agentic.ogs.yaml): Official Neo4j OGS 1.1.0 ontology for all 13 entities and 12 relationship types
+
+## Plugins, Manifests & Adapters
+
+- [MCP Config](.mcp.json): Portable stdio MCP 2026-07-28 configuration (`libs/mcp/bin/agentic-mcp.mjs`)
+- [LSP Config](.lsp.json): Portable LSP bridge for MoonBit (`moon-lsp` + `moon ide`), Rust, TypeScript, Python, and Go
+- [Claude Code Plugin Manifest](.claude-plugin/plugin.json): Forkable Claude Code plugin referencing `.mcp.json`, `.lsp.json`, and `.agents/skills/selune`
+- [Claude Code Marketplace Manifest](.claude-plugin/marketplace.json): Forkable marketplace manifest for `/plugin marketplace add CharlesHoskinson/selune`
+- [Antigravity Native Plugin](plugins/antigravity/plugin.json): Native `agy` plugin manifest
+- [MCP Server Manifest](plugins/mcp-plugin/mcp-manifest.json): Canonical MCP 2026-07-28 manifest listing all 20 sorted live tools
+- [Wasm Component WIT](plugins/wasm-component-guest/wit/world.wit): Component Model interfaces (`analyzer`, `language-adapter`, `library-adapter`)
+- [Language Adapters Catalog](plugins/language-adapters/README.md): Built-in MoonBit, Rust, TypeScript, Python, and Go adapters
+- [Library Adapters Catalog](plugins/library-adapters/README.md): Built-in `moonbit-core`, `moonbitlang-x`, `threejs-r170`, and `context7-mcp` adapters
+- [Pure MoonBit Adapter Registry](libs/adapter/moon.mod): Native MoonBit 1.0 RC1 trust-boundary validator and CLI (`validate`, `validate-dir`, `list`, `resolve-ext`)
+- [Fork Bootstrapper](scripts/selune-init.sh): Portable bash bootstrapper for configuring any fork or target repository
+
+## Optional (Advisory, Non-Authoritative)
+
+- [Repository LLM Wiki Index](llm-wiki/wiki/index.md): Index-first compiled knowledge pages (`llm_wiki_compiled` provenance; source always wins on conflict)
+- [Self-Improvement Memory (SIM)](llm-wiki/SIM.md): Recorded recurring root causes and verified fixes (read before audits or workflow changes)

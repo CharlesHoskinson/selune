@@ -41,3 +41,8 @@ Append-only chronological log of Selune milestones, audits, decisions, and wiki 
 
 - Built the offline Three.js Celestial Proof Orrery (`mars-site/`, mirrored to `site/mars-3d/`) to `mars-site/DESIGN-DIRECTION.md` with Astral Midnight and Celestial Vellum themes and live SHA-256 staleness verification.
 - Passed independent multi-seat re-audit with P0=0, P1=0, P2=0 (VERDICT=APPROVE), hardware GPU WebGL pass, and 0 console, page, HTTP, or external network errors across desktop, tablet, and mobile viewports.
+
+## [2026-11-28 19:08] build | Complete pure MoonBit MARS 1.0 migration with zero Python in MARS
+
+- Deleted all 13 legacy Python MARS scripts under `mars-next/` and `libs/mars/` (0 `.py` files remaining) and replaced them with pure MoonBit 1.0 RC1 Draft 2020-12 structural schema validation (`libs/mars/src/emit/schema_check.mbt`), `mars1 self-test`, and 10/10 `mars1 verify-checklist` passing 21/21 `wasm`, 21/21 `js`, and 23/23 `native` tests with zero Python on PATH.
+- Updated CLI wrappers (`bin/selune`, `Makefile`, `justfile`), starter (`examples/hello-selune/README.md`), guides (`docs/MARS.md`, `docs/DEVEX-ONBOARDING.md`, `docs/ARCHITECTURE-INFRASTRUCTURE.md`, `design/ARCHITECTURE-INFRASTRUCTURE.md`, `CONTRIBUTING.md`, `libs/mars/*.md`, `mars-next/*.md`, `mars-next/examples/VERIFY-REPORT.md`), documentation websites (`site/`, `mars-site/`, `site/mars-3d/`), and `llm-wiki/` pages to invoke `./bin/selune mars` natively.

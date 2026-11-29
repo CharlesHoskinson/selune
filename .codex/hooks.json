@@ -1,0 +1,18 @@
+{
+  "description": "Selûne held-out test and MARS obligation guard hooks for OpenAI Codex CLI.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|apply_patch|Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./scripts/selune-guard-held-out.sh",
+            "timeout": 15,
+            "statusMessage": "Checking Selûne held-out test and obligations.mars guard"
+          }
+        ]
+      }
+    ]
+  }
+}

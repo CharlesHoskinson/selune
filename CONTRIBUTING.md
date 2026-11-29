@@ -21,8 +21,8 @@ export LC_ALL=C TZ=UTC
 # 3. Run the 60-second guided starter (multi-target moon test + moon prove)
 ./bin/selune hello
 
-# 4. Validate the starter MARS 1.0 obligations directly
-python3 mars-next/tools/mars1/mars1.py check examples/hello-selune/obligations.mars --fresh
+# 4. Validate the starter MARS 1.0 obligations directly (native MoonBit libs/mars)
+./bin/selune mars check examples/hello-selune/obligations.mars --fresh
 ```
 
 You can invoke every workflow through `./bin/selune`, `make <target>` (`make help`), or `just <recipe>` — all three share the same underlying scripts.
@@ -40,7 +40,7 @@ You can invoke every workflow through `./bin/selune`, `make <target>` (`make hel
 | `games/selunecraft/` | SelûneCraft HTML Website & Launcher (`index.html`, [`play.sh`](games/selunecraft/play.sh), `assets/selunecraft-{logo,icon}.png`, `verify_launcher.py`) wrapping the MoonBit 1.0 RC1 Wasm-GC / WebGL2 voxel engine |
 | `libs/` | 21 core Selûne libraries (`toolchain`, `syntax`, `identity`, `facts`, `export`, `edit`, `evidence`, `cache`, `validate`, `runtime`, `queue`, `cells`, `sim`, `policy`, `context`, `knowledge` incl. `wiki.mbt`, `cli`, `mcp` incl. `agentic_wiki_*`, `telemetry`, `crypto_ffi`, `mars`) |
 | `llm-wiki/` | Optional, fail-open Karpathy-style compiled knowledge base (`CLAUDE.md`, `raw/SOURCES.tsv`, `wiki/`, `sim/`, [`SIM.md`](llm-wiki/SIM.md), self-contained `tools/{lint,sim}.py`) |
-| `mars-next/` | MARS 1.0 specification, reference Python compiler (`tools/mars1/mars1.py`), Lean 4 auditor (`MarsAudit.lean`), and worked examples |
+| `mars-next/` | MARS 1.0 specification, Draft 2020-12 schemas, Lean 4 auditor (`MarsAudit.lean`), and worked examples (native MoonBit compiler lives in `libs/mars/`) |
 | `mars-site/` | Interactive Three.js **Celestial Proof Orrery** ([`index.html`](mars-site/index.html), `js/`, `data/`, `verify_mars_site.py`) visualizing MARS 1.0 obligation graphs offline |
 | `openspec/` | OpenSpec change proposals and EARS requirement deltas (`openspec/changes/*/specs/*/spec.md`) |
 | `plugins/` | Agent skill (`moonbit-agentic-skill`), MCP client manifests (`mcp-plugin`), VS Code / LSP + SARIF plugin (`editor-ide-plugin`), and Wasm WIT component (`wasm-component-guest`) |
@@ -81,9 +81,9 @@ You can invoke every workflow through `./bin/selune`, `make <target>` (`make hel
 ### Adding a MARS 1.0 Obligation
 1. Declare typed obligations in valid `mars 1.0` syntax (see `examples/hello-selune/obligations.mars` for a minimal template, or `mars-next/examples/` for Quint + Lean proof bindings).
 2. Avoid vacuous (`True`) conclusions or imperative prose inside non-`open` `THE ... SHALL PROVE` statements.
-3. Validate freshly with the MARS 1.0 compiler (or `./bin/selune mars`):
+3. Validate freshly with the native MoonBit MARS 1.0 compiler (`./bin/selune mars`):
    ```bash
-   python3 mars-next/tools/mars1/mars1.py check path/to/obligations.mars --fresh
+   ./bin/selune mars check path/to/obligations.mars --fresh
    ```
 4. When updating top-level requirements (`requirements.json`, `specifications/`, `openspec/`), keep `spec/SELUNE.mars` synchronized and run DrWatt + EARS lint before opening a PR.
 
@@ -135,9 +135,10 @@ make verify-site
 python3 games/selunecraft/verify_launcher.py
 python3 mars-site/verify_mars_site.py
 
-# MARS 1.0 checks
-python3 mars-next/tools/mars1/mars1.py check examples/hello-selune/obligations.mars --fresh
-python3 -B mars-next/tools/mars1/test_mars1.py
+# MARS 1.0 checks (pure MoonBit libs/mars compiler)
+./bin/selune mars check examples/hello-selune/obligations.mars --fresh
+./bin/selune mars self-test
+./bin/selune mars verify-checklist mars-next/examples/token_escrow/checklist.toml
 ```
 
 If you modified `requirements.json`, `openspec/`, `specifications/`, or `spec/SELUNE.mars`, also run DrWatt validation, strict EARS lint, and MARS coverage checks.

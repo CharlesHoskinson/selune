@@ -79,10 +79,20 @@ mcp *args:
 cells *args:
     {{selune}} cells {{args}}
 
-# Invoke MARS 1.0 compiler (prefers native MoonBit libs/mars; --impl mbt|py)
+# Invoke native MoonBit MARS 1.0 compiler (libs/mars)
 [group('tools')]
 mars *args:
     {{selune}} mars {{args}}
+
+# Run pure MoonBit MARS 1.0 self-test suite
+[group('tools')]
+mars-self-test *args:
+    {{selune}} mars self-test {{args}}
+
+# Run pure MoonBit 10-step MARS 1.0 checklist verifier
+[group('tools')]
+mars-verify-checklist *args:
+    {{selune}} mars verify-checklist {{args}}
 
 # Build native MoonBit release binary for libs/mars
 [group('tools')]

@@ -9,11 +9,10 @@ PORT ?= 8780
 PLAY_PORT ?= 8765
 LIB ?=
 PKG ?=
-IMPL ?=
 ARGS ?=
 
 .PHONY: help doctor doctor-json setup-vendor verify-vendor hello test \
-        agentic mcp cells mars build-mars prove docs play e2e verify-site \
+        agentic mcp cells mars mars-self-test mars-verify-checklist build-mars prove docs play e2e verify-site \
         wiki wiki-lint wiki-index wiki-sim
 
 help: ## Show all Selûne recipes
@@ -71,8 +70,14 @@ mcp: ## Invoke stateless MCP 2026-07-28 server (pass ARGS='...')
 cells: ## Invoke worktree cells controller (pass ARGS='...')
 	@$(SELUNE) cells $(ARGS)
 
-mars: ## Invoke MARS 1.0 CLI (pass ARGS='...', optional IMPL=mbt|py)
-	@$(SELUNE) mars $(if $(IMPL),--impl $(IMPL),) $(ARGS)
+mars: ## Invoke native MoonBit MARS 1.0 CLI (pass ARGS='...')
+	@$(SELUNE) mars $(ARGS)
+
+mars-self-test: ## Run pure MoonBit MARS 1.0 self-test suite
+	@$(SELUNE) mars self-test
+
+mars-verify-checklist: ## Run pure MoonBit 10-step MARS 1.0 checklist verifier
+	@$(SELUNE) mars verify-checklist $(ARGS)
 
 build-mars: ## Build native MoonBit release binary for libs/mars
 	@PATH="$${MOON_HOME:-$$HOME/.moon}/bin:$$PATH" bash -euo pipefail -c \

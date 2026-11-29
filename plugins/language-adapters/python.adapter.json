@@ -1,0 +1,99 @@
+{
+  "$schema": "../../schemas/selune-language-adapter.v1.schema.json",
+  "schema": "selune-language-adapter/1",
+  "adapter_id": "lang:python",
+  "language": "python",
+  "display_name": "Python (ty/pyright + scip-python + pytest)",
+  "version": "1.0.0",
+  "extensions": [
+    ".py",
+    ".pyi"
+  ],
+  "manifest_files": [
+    "pyproject.toml",
+    "uv.lock"
+  ],
+  "trust_tier": "tier_b_lsp_scip",
+  "default_provenance": "compiler_resolved",
+  "identity_mapping": {
+    "logical_def_id": {
+      "scheme": "def:<package>/<module_path>/<kind>/<symbol>",
+      "example": "def:billing/auth/fn/verify_claims",
+      "deterministic": true
+    },
+    "interface_digest": {
+      "prefix": "if:sha256:",
+      "source": "PEP 484 / .pyi stub signature resolved by ty or pyright",
+      "canonicalization": "UTF-8 canonicalized signature including parameter annotations, defaults, and return type"
+    },
+    "body_digest": {
+      "prefix": "body:sha256:",
+      "source": "Normalized Python AST body (ignoring comments, docstrings, and formatting)",
+      "ignores_whitespace_comments": true,
+      "preserves_nominal_types": true
+    }
+  },
+  "tooling": {
+    "lsp": {
+      "command": "ty",
+      "args": [
+        "server"
+      ],
+      "optional": true,
+      "companion_cli": [
+        "ty",
+        "check",
+        "--output-format",
+        "concise"
+      ]
+    },
+    "fact_extractor": {
+      "kind": "scip_bridge",
+      "command": "scip-python",
+      "args": [
+        "index",
+        "."
+      ],
+      "scip_indexer": "scip-python"
+    },
+    "validator": {
+      "check_cmd": [
+        "ty",
+        "check",
+        "--output-format",
+        "concise"
+      ],
+      "test_cmd": [
+        "pytest",
+        "-q",
+        "--tb=short"
+      ],
+      "format_check_cmd": [
+        "ruff",
+        "format",
+        "--check"
+      ]
+    }
+  },
+  "edit_capabilities": {
+    "supported_ops": [
+      "Rename",
+      "ReplaceBody",
+      "ChangeSignature",
+      "AddDependency",
+      "RemoveDependency",
+      "ReplaceFileRegion"
+    ],
+    "read_set_supported": true,
+    "structural_ast_edits": true
+  },
+  "evidence_mapping": {
+    "pass_status": "passed",
+    "fail_status": "failed",
+    "timeout_status": "timeout",
+    "missing_tool_status": "tool-error",
+    "no_silent_upgrades": true
+  },
+  "wit_interface": "moonbit:agentic/language-adapter@1.0.0",
+  "notes": "Tier-B adapter using ty (or pyright) type checking, ruff formatting, scip-python symbol resolution, and pytest evidence capture."
+}

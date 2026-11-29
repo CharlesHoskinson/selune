@@ -1,0 +1,36 @@
+{
+  "name": "selune",
+  "owner": {
+    "name": "Charles Hoskinson",
+    "url": "https://github.com/CharlesHoskinson"
+  },
+  "metadata": {
+    "description": "Forkable Selune plugin marketplace providing stateless MCP 2026-07-28 semantic tooling, multi-language LSP bridges, universal agentskills.io workflows, and Trust-Boundary-enforced Language & Library Adapters.",
+    "version": "1.0.0",
+    "homepage": "https://charleshoskinson.github.io/selune/"
+  },
+  "plugins": [
+    {
+      "name": "selune",
+      "version": "1.0.0",
+      "description": "Selune MoonBit 1.0 RC1 Agentic Programming Platform plugin (MCP 2026-07-28, LSP, universal skill, MARS 1.0, Language & Library Adapters).",
+      "source": "./",
+      "license": "Apache-2.0",
+      "repository": "https://github.com/CharlesHoskinson/selune",
+      "homepage": "https://charleshoskinson.github.io/selune/",
+      "keywords": [
+        "selune",
+        "moonbit",
+        "mcp",
+        "lsp",
+        "mars",
+        "adapters"
+      ],
+      "mcpServers": "./.mcp.json",
+      "lspServers": "./.lsp.json",
+      "skills": [
+        "./.agents/skills/selune"
+      ]
+    }
+  ]
+}

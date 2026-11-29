@@ -1,0 +1,131 @@
+{
+  "schema": "selune-agent-adapter/1",
+  "id": "selune-grok",
+  "cli": "grok",
+  "vendor": "xAI",
+  "display_name": "xAI Grok CLI (Grok Build)",
+  "version": "1.0.0",
+  "config_files": [
+    {
+      "path": ".grok/config.toml",
+      "scope": "repo",
+      "format": "toml",
+      "purpose": "Project-allowlisted Grok config wiring [mcp_servers.selune], [mcp] max_output_bytes, and [permission] deny rules.",
+      "auto_discovered": true
+    },
+    {
+      "path": ".grok/personas/selune-builder.md",
+      "scope": "repo",
+      "format": "markdown",
+      "purpose": "Implementation persona teaching staged agentic workflow and held-out immutability.",
+      "auto_discovered": true
+    },
+    {
+      "path": ".grok/personas/selune-auditor.md",
+      "scope": "repo",
+      "format": "markdown",
+      "purpose": "Read-only verifier persona enforcing 10-value evidence accounting and MARS freshness.",
+      "auto_discovered": true
+    },
+    {
+      "path": ".grok/workflows/selune_verify.rhai",
+      "scope": "repo",
+      "format": "rhai",
+      "purpose": "Background verification workflow discovered by meta.name = \"selune_verify\".",
+      "auto_discovered": true
+    },
+    {
+      "path": "scripts/selune-guard-held-out.sh",
+      "scope": "script",
+      "format": "shell",
+      "purpose": "Shared PreToolUse guard blocking writes/redirects to held_out_tests/ and obligations.mars status tampering.",
+      "auto_discovered": false
+    },
+    {
+      "path": "adapters/grok/install.sh",
+      "scope": "script",
+      "format": "shell",
+      "purpose": "Idempotent installer supporting --target, --dry-run, and --check.",
+      "auto_discovered": false
+    }
+  ],
+  "mcp_wiring": {
+    "server_name": "selune",
+    "transports": ["stdio", "streamable_http"],
+    "command": "node",
+    "args": ["libs/mcp/bin/agentic-mcp.mjs", "--transport", "stdio"],
+    "config_path": ".grok/config.toml",
+    "mode": "default",
+    "protocol_version": "2026-07-28",
+    "http_endpoint_note": "For remote HTTP transport, declare url = \"http://127.0.0.1:8787/mcp\" and bearer_token_env_var = \"MCP_AUTH_TOKEN\" under [mcp_servers.selune].",
+    "cli_add_command": "grok mcp"
+  },
+  "hooks": {
+    "supported": true,
+    "config_path": ".claude/settings.json (compatible) or .grok/hooks/*.json",
+    "events": ["PreToolUse", "PostToolUse", "Notification", "StopFailure"],
+    "payload_casing": "snake_case",
+    "guard_script": "scripts/selune-guard-held-out.sh",
+    "execution_model": "Runs at the workspace root with symlinks resolved at load time; exit code 2 or PreToolUse permissionDecision=deny hard-blocks the tool call.",
+    "trust_model": "Project hooks require unified folder trust via /hooks-trust or --trust (stored in ~/.grok/trusted_folders.toml)."
+  },
+  "rules_discovery": {
+    "files": ["AGENTS.md", "CLAUDE.md"],
+    "precedence": "User global rules (~/.grok, ~/.claude/CLAUDE.md when Claude compat is enabled) merged with repository root rules.",
+    "size_limit_bytes": null,
+    "notes": "Inspect active rules, MCPs, skills, and hooks in any directory with `grok inspect`. Disable cross-harness compat with `[compat.claude] skills = false` in user ~/.grok/config.toml if lean token budgets are needed."
+  },
+  "skills_discovery": {
+    "paths": [".grok/skills", ".agents/skills", ".claude/skills", "~/.grok/skills"],
+    "invocation": "/<skill-name> in TUI or model selection from skill frontmatter",
+    "progressive_disclosure": true,
+    "notes": "Each skill folder contains SKILL.md with YAML frontmatter name and description. Extra folders can be added via user `[skills] paths`."
+  },
+  "sandbox_profiles": [
+    {
+      "name": "workspace",
+      "mode": "workspace",
+      "filesystem": "Writes confined to cwd, ~/.grok, /tmp, and /var/tmp (bubblewrap on Linux).",
+      "network": "allowed",
+      "cli_flags": ["--sandbox", "workspace", "--no-memory"],
+      "use_case": "Standard Selûne implementation lanes confined to their worktree."
+    },
+    {
+      "name": "read-only",
+      "mode": "read-only",
+      "filesystem": "Repository read-only; writes limited to ~/.grok and temp dirs.",
+      "network": "blocked",
+      "cli_flags": ["--sandbox", "read-only", "--no-memory"],
+      "use_case": "Independent selune-auditor reviews and MARS verification checks."
+    },
+    {
+      "name": "strict",
+      "mode": "strict",
+      "filesystem": "Reads limited to cwd and system paths; writes limited to cwd, ~/.grok/sessions, and temp dirs.",
+      "network": "blocked",
+      "cli_flags": ["--sandbox", "strict", "--no-memory"],
+      "use_case": "Isolated offline verification or untrusted code inspection."
+    }
+  ],
+  "trust_requirements": {
+    "required_for_project_config": true,
+    "mechanism": "Unified folder trust via `/hooks-trust` or `--trust` (persisted in ~/.grok/trusted_folders.toml) gates project MCP, LSP, hooks, rules, and skills.",
+    "untrusted_risks": [
+      "Untrusted repos skip project hooks and MCP servers until explicitly trusted.",
+      "Project .grok/config.toml only allows [mcp_servers], [plugins], [permission], and [mcp] max_output_bytes."
+    ],
+    "automation_flags": ["--trust", "--always-approve", "--no-subagents", "--no-auto-update"]
+  },
+  "privacy_defaults": {
+    "training_opt_out": "Follows account/API zero-retention policy; keep automated lanes isolated from persistent memory.",
+    "memory_default": "off (experimental); force off in lanes with GROK_MEMORY=0 or --no-memory",
+    "ephemeral_flag": "--no-memory",
+    "env_overrides": {
+      "GROK_MEMORY": "0",
+      "GROK_SANDBOX": "workspace"
+    },
+    "notes": "Always export GROK_MEMORY=0 (or pass --no-memory) in automated lanes so batch work never pollutes interactive $GROK_HOME/memory/."
+  },
+  "install_script": "adapters/grok/install.sh",
+  "verification_command": "./adapters/grok/install.sh --target . --check"
+}

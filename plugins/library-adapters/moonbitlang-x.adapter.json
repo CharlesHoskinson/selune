@@ -1,0 +1,43 @@
+{
+  "$schema": "../../schemas/selune-library-adapter.v1.schema.json",
+  "schema": "selune-library-adapter/1",
+  "adapter_id": "lib:moonbitlang-x",
+  "library": "moonbitlang/x",
+  "display_name": "MoonBit Official Extended Library (moonbitlang/x@0.5.9)",
+  "version": "1.0.0",
+  "library_version_pin": "0.5.9",
+  "languages": [
+    "moonbit"
+  ],
+  "source_kind": "compiler_mbti",
+  "retrieval": {
+    "channels": [
+      {
+        "kind": "cli_doc",
+        "locator": "moon ide doc moonbitlang/x",
+        "offline_capable": true,
+        "cache_ttl_seconds": 3600
+      },
+      {
+        "kind": "compiler_mbti",
+        "locator": ".mooncakes/moonbitlang/x",
+        "offline_capable": true,
+        "cache_ttl_seconds": 86400
+      }
+    ],
+    "max_tokens_per_query": 4096,
+    "deterministic_cache_key": true
+  },
+  "trust_boundary": {
+    "untrusted": true,
+    "advisory_only": true,
+    "authoritative_commit_gate": false,
+    "prompt_injection_filter": true,
+    "source_wins_on_conflict": true,
+    "provenance": "build_metadata",
+    "context_pack_channel": "knowledge"
+  },
+  "checksum_pin": "sha256:410bc5f928d84944c11a2f9be22070d1785fb65e5b80917ba92b2e67c910ce86",
+  "wit_interface": "moonbit:agentic/library-adapter@1.0.0",
+  "notes": "Pinned to moonbitlang/x@0.5.9 matching toolchain.lock (crypto, fs, json5, time, path, uuid). Strictly advisory; compiler verification always decides acceptance."
+}

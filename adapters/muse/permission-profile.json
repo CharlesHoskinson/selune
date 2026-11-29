@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "id": "selune-ask",
+  "name": "Selûne Ask Me (Protected Held-Out & Secrets)",
+  "description": "Extends Muse's built-in :ask-me profile with filesystem deny rules blocking secret reads/writes (**/*.pem, .env*) and write access to held_out_tests/**.",
+  "extends": ":ask-me",
+  "filesystem": {
+    "deny": [
+      "**/*.pem",
+      ".env*"
+    ],
+    "write_deny": [
+      "held_out_tests/**",
+      "**/*.pem",
+      ".env*"
+    ]
+  },
+  "network": {
+    "mode": "restricted"
+  }
+}

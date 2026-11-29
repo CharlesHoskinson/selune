@@ -1,0 +1,483 @@
+{
+  "schema_version": 1,
+  "checklist_path": "mars-next/examples/token_escrow/checklist.toml",
+  "quint_ir_fixture": {
+    "dir": "mars-next/examples/token_escrow",
+    "module": "obligations.mars",
+    "ir_file": "escrow.ir.json",
+    "manifest_file": "requirements.json"
+  },
+  "examples": [
+    {
+      "label": "token_escrow",
+      "mars_path": "mars-next/examples/token_escrow/obligations.mars",
+      "expected_rows": 12,
+      "rows": [
+        {
+          "id": "LeanRuntime",
+          "local_id": "LeanRuntime",
+          "kind": "trust",
+          "title": "",
+          "the_form": null,
+          "hash": "44ed9b812e76fbf2657da70c20a2913b6c9f847139cd6fba95196fa1a9f42818",
+          "priority": "MUST",
+          "scope": "implementation",
+          "status": "recorded",
+          "field_keys": [
+            "flag",
+            "note"
+          ]
+        },
+        {
+          "id": "Numerals",
+          "local_id": "Numerals",
+          "kind": "constants",
+          "title": "",
+          "the_form": null,
+          "hash": "814d8343e89bdd3540b6a5f933a4de59a8de7d48fa2a3e6e64d45c669ea963da",
+          "priority": "MUST",
+          "scope": "implementation",
+          "status": "recorded",
+          "field_keys": [
+            "math"
+          ]
+        },
+        {
+          "id": "JournalRuntime",
+          "local_id": "JournalRuntime",
+          "kind": "trust",
+          "title": "",
+          "the_form": null,
+          "hash": "72f6a37c181d05d7724035b2971630dfc2a999dd31caf0df7c95ee68c5428684",
+          "priority": "MUST",
+          "scope": "implementation",
+          "status": "recorded",
+          "field_keys": [
+            "flag"
+          ]
+        },
+        {
+          "id": "Protocol",
+          "local_id": "Protocol",
+          "kind": "quint",
+          "title": "",
+          "the_form": null,
+          "hash": "3745829d68c09e194cf831164dc1b51fc9e94a625e0049ce33c3fc9bfc199ac6",
+          "priority": "MUST",
+          "scope": "implementation",
+          "status": "recorded",
+          "field_keys": [
+            "checks",
+            "conjunction",
+            "file",
+            "ir",
+            "main",
+            "mode",
+            "models",
+            "mutant",
+            "proofs",
+            "version",
+            "witness"
+          ]
+        },
+        {
+          "id": "Conservation",
+          "local_id": "Conservation",
+          "kind": "requirement",
+          "title": "",
+          "the_form": "term",
+          "hash": "68f6df5ba3c11ae2d4e37aaf24e0fd87efe0845730b635f434e2b157ae5db198",
+          "priority": "MUST",
+          "scope": "model",
+          "status": "owed",
+          "field_keys": [
+            "THE",
+            "covers",
+            "priority",
+            "proof",
+            "scope",
+            "status",
+            "trust"
+          ]
+        },
+        {
+          "id": "NoOverdraft",
+          "local_id": "NoOverdraft",
+          "kind": "requirement",
+          "title": "",
+          "the_form": "term",
+          "hash": "7fd20fefa140672fdc7c4f1179492f457cc7c0803deebce877883085d6e727cf",
+          "priority": "MUST",
+          "scope": "model",
+          "status": "owed",
+          "field_keys": [
+            "THE",
+            "covers",
+            "priority",
+            "proof",
+            "scope",
+            "status",
+            "trust"
+          ]
+        },
+        {
+          "id": "DeliveryReceipt",
+          "local_id": "DeliveryReceipt",
+          "kind": "requirement",
+          "title": "",
+          "the_form": "term",
+          "hash": "3da64815388258b1fab4a11c0f2f9e3bc2fc18c91128b6ae7f78e2359fd1b068",
+          "priority": "MUST",
+          "scope": "model",
+          "status": "owed",
+          "field_keys": [
+            "THE",
+            "covers",
+            "priority",
+            "proof",
+            "scope",
+            "status",
+            "trust"
+          ]
+        },
+        {
+          "id": "CombinedSafety",
+          "local_id": "CombinedSafety",
+          "kind": "requirement",
+          "title": "",
+          "the_form": "term",
+          "hash": "5e0aef6590c9213c39e86ba9c79428b9540f5bf8391d5db719f05f4f57f8e04e",
+          "priority": "MUST",
+          "scope": "model",
+          "status": "owed",
+          "field_keys": [
+            "THE",
+            "covers",
+            "priority",
+            "proof",
+            "scope",
+            "status",
+            "trust"
+          ]
+        },
+        {
+          "id": "Debit",
+          "local_id": "Debit",
+          "kind": "requirement",
+          "title": "",
+          "the_form": "term",
+          "hash": "685940b0bcbacd193a2120f8ea720f70618bb7d25b10dd215de4ac2624ed0148",
+          "priority": "MUST",
+          "scope": "implementation",
+          "status": "owed",
+          "field_keys": [
+            "THE",
+            "WHERE",
+            "covers",
+            "drop",
+            "fidelity",
+            "priority",
+            "proof",
+            "scope",
+            "status",
+            "subject",
+            "trust",
+            "witness"
+          ]
+        },
+        {
+          "id": "JournalMonotone",
+          "local_id": "JournalMonotone",
+          "kind": "requirement",
+          "title": "",
+          "the_form": "term",
+          "hash": "c746d7b38db8051b918ef189e8a2f1d9f9451f2b338cd3ce500dfb58b4e1ddfd",
+          "priority": "MUST",
+          "scope": "implementation",
+          "status": "owed",
+          "field_keys": [
+            "THE",
+            "conclusion",
+            "covers",
+            "owner",
+            "priority",
+            "role",
+            "scope",
+            "status",
+            "subject",
+            "trust"
+          ]
+        },
+        {
+          "id": "JournalReplay",
+          "local_id": "JournalReplay",
+          "kind": "requirement",
+          "title": "",
+          "the_form": "term",
+          "hash": "a60e3aa13b9eceeae5b671833bc6ae7df2e4b7760b8b66537cc4ad212f8bd3cf",
+          "priority": "MUST",
+          "scope": "implementation",
+          "status": "owed",
+          "field_keys": [
+            "THE",
+            "conclusion",
+            "covers",
+            "owner",
+            "priority",
+            "role",
+            "scope",
+            "status",
+            "subject",
+            "trust"
+          ]
+        },
+        {
+          "id": "JournalReorder",
+          "local_id": "JournalReorder",
+          "kind": "requirement",
+          "title": "",
+          "the_form": "term",
+          "hash": "a68febd0bb91b8c00d6bf47c676f95dca0973a3839a0f9aceac3142a88d64b5d",
+          "priority": "MUST",
+          "scope": "implementation",
+          "status": "owed",
+          "field_keys": [
+            "THE",
+            "conclusion",
+            "covers",
+            "owner",
+            "priority",
+            "role",
+            "scope",
+            "status",
+            "subject",
+            "trust"
+          ]
+        }
+      ],
+      "deep_checks": {
+        "unaudited_must_model_owed": 4,
+        "unaudited_must_impl_owed": 4,
+        "unaudited_blockers": 8,
+        "audited_must_model_proved": 4,
+        "audited_must_impl_proved": 1,
+        "audited_must_impl_owed": 3,
+        "audited_blockers": [
+          "JournalMonotone",
+          "JournalReplay",
+          "JournalReorder"
+        ],
+        "audit_checked_substrings": [
+          "CHECKED Debit",
+          "CHECKED Conservation"
+        ],
+        "exercise_block": "Protocol",
+        "exercise_witness": "wit_settled",
+        "exercise_matrix_len": 12,
+        "coverage_total": 10
+      },
+      "expected_module_sha256": "f46d2a8bde302e6d4c0d9b12713a15615865b6726df9f7242d07ac16348a4d86"
+    },
+    {
+      "label": "selune_commit_queue",
+      "mars_path": "mars-next/examples/selune_commit_queue/obligations.mars",
+      "expected_rows": 10,
+      "rows": [
+        {
+          "id": "LeanRuntime",
+          "local_id": "LeanRuntime",
+          "kind": "trust",
+          "title": "",
+          "the_form": null,
+          "hash": "7fa8c65fe3d00bf5313451a289aece379351088e4445667e6b7e8adc42e2f136",
+          "priority": "MUST",
+          "scope": "implementation",
+          "status": "recorded",
+          "field_keys": [
+            "flag",
+            "note"
+          ]
+        },
+        {
+          "id": "Queue",
+          "local_id": "Queue",
+          "kind": "quint",
+          "title": "",
+          "the_form": null,
+          "hash": "47c9e15272557bc5a8eed4bc1dd4eca9b643b55d8654064dee07095eac0817dd",
+          "priority": "MUST",
+          "scope": "implementation",
+          "status": "recorded",
+          "field_keys": [
+            "bounds",
+            "checks",
+            "conjunction",
+            "file",
+            "ir",
+            "main",
+            "mode",
+            "models",
+            "note",
+            "proofs",
+            "version",
+            "witness"
+          ]
+        },
+        {
+          "id": "SafeRevision",
+          "local_id": "SafeRevision",
+          "kind": "requirement",
+          "title": "",
+          "the_form": "term",
+          "hash": "20169ff0805f1c1f67fc5d5e01e3a809f6db05eef7e93ac2536d1137be3ac8f7",
+          "priority": "MUST",
+          "scope": "model",
+          "status": "owed",
+          "field_keys": [
+            "THE",
+            "priority",
+            "proof",
+            "scope",
+            "status",
+            "trust"
+          ]
+        },
+        {
+          "id": "ReadSetAtCommit",
+          "local_id": "ReadSetAtCommit",
+          "kind": "requirement",
+          "title": "",
+          "the_form": "term",
+          "hash": "1280d835d0bd86a0adf6544eb128f9dc9c07a49e31da86c5c57582d7fde7c704",
+          "priority": "MUST",
+          "scope": "model",
+          "status": "owed",
+          "field_keys": [
+            "THE",
+            "priority",
+            "proof",
+            "scope",
+            "status",
+            "trust"
+          ]
+        },
+        {
+          "id": "ClosureEvidence",
+          "local_id": "ClosureEvidence",
+          "kind": "requirement",
+          "title": "",
+          "the_form": "term",
+          "hash": "023410b1e91229f8b430052032dad8ef8ba9961b3b16f933027e4e3103f8fe44",
+          "priority": "MUST",
+          "scope": "model",
+          "status": "owed",
+          "field_keys": [
+            "THE",
+            "priority",
+            "proof",
+            "scope",
+            "status",
+            "trust"
+          ]
+        },
+        {
+          "id": "AcceptedHistory",
+          "local_id": "AcceptedHistory",
+          "kind": "requirement",
+          "title": "",
+          "the_form": "term",
+          "hash": "731fe37089903760300d1c6497b217e405803bbbbce99d18429473fdb69f9932",
+          "priority": "MUST",
+          "scope": "model",
+          "status": "owed",
+          "field_keys": [
+            "THE",
+            "priority",
+            "proof",
+            "scope",
+            "status",
+            "trust"
+          ]
+        },
+        {
+          "id": "CancelledPublication",
+          "local_id": "CancelledPublication",
+          "kind": "requirement",
+          "title": "",
+          "the_form": "term",
+          "hash": "af16d850aedfa1c9e429f43125e9d6d6c06deabc432d1c32cc8d7821410ae4ea",
+          "priority": "MUST",
+          "scope": "model",
+          "status": "owed",
+          "field_keys": [
+            "THE",
+            "priority",
+            "proof",
+            "scope",
+            "status",
+            "trust"
+          ]
+        },
+        {
+          "id": "FiveInvariants",
+          "local_id": "FiveInvariants",
+          "kind": "requirement",
+          "title": "",
+          "the_form": "term",
+          "hash": "5c2e13951a50e9f44e1e701b08311f44c1c2c99eedc647177abd0bd7875f6df6",
+          "priority": "MUST",
+          "scope": "model",
+          "status": "owed",
+          "field_keys": [
+            "THE",
+            "priority",
+            "proof",
+            "scope",
+            "status",
+            "trust"
+          ]
+        },
+        {
+          "id": "CombinedSafety",
+          "local_id": "CombinedSafety",
+          "kind": "requirement",
+          "title": "",
+          "the_form": "term",
+          "hash": "cc5a600b18e9ff2766f852cb5dbeca86215078e2d172cda43a9e360f66623608",
+          "priority": "MUST",
+          "scope": "model",
+          "status": "owed",
+          "field_keys": [
+            "THE",
+            "priority",
+            "proof",
+            "scope",
+            "status",
+            "trust"
+          ]
+        },
+        {
+          "id": "QueueImplementation",
+          "local_id": "QueueImplementation",
+          "kind": "requirement",
+          "title": "",
+          "the_form": "prose",
+          "hash": "0ce01db3b14931a612d8af2b13d2583a0945aa3d318ada5dd49dc362c320ed2d",
+          "priority": "MUST",
+          "scope": "implementation",
+          "status": "open",
+          "field_keys": [
+            "THE",
+            "covers",
+            "note",
+            "owner",
+            "priority",
+            "role",
+            "scope",
+            "status"
+          ]
+        }
+      ]
+    }
+  ]
+}

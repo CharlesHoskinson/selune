@@ -1,0 +1,30 @@
+# Selûne project configuration for xAI Grok CLI (Grok Build)
+# Strictly uses Grok project-allowlisted tables ONLY:
+#   [mcp], [mcp_servers.<name>], [permission]
+# Do not add user-only tables ([models], [memory], [cli]) here; Grok ignores
+# non-allowlisted keys in project .grok/config.toml.
+
+[mcp]
+max_output_bytes = 262144
+
+[mcp_servers.selune]
+command = "node"
+args = ["libs/mcp/bin/agentic-mcp.mjs", "--transport", "stdio"]
+startup_timeout_sec = 15
+tool_timeout_sec = 120
+
+[mcp_servers.selune.env]
+MCP_PROTOCOL_VERSION = "2026-07-28"
+AGENTIC_TELEMETRY_MODE = "jsonl"
+
+[permission]
+deny = [
+  "Write(held_out_tests/**)",
+  "Edit(held_out_tests/**)",
+  "Read(.env*)",
+  "Read(**/*.pem)",
+  "Write(.env*)",
+  "Write(**/*.pem)",
+  "Edit(.env*)",
+  "Edit(**/*.pem)",
+]

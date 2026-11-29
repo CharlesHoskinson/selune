@@ -1,0 +1,125 @@
+{
+  "schema": "selune-agent-adapter/1",
+  "id": "selune-muse",
+  "cli": "muse",
+  "vendor": "Meta",
+  "display_name": "Meta Muse Code CLI",
+  "version": "1.0.0",
+  "config_files": [
+    {
+      "path": ".muse/hooks.json",
+      "scope": "repo",
+      "format": "json",
+      "purpose": "Project PreToolUse hook calling ./scripts/selune-guard-held-out.sh under Muse's cleared-env outside-sandbox hook runner.",
+      "auto_discovered": true
+    },
+    {
+      "path": "adapters/muse/settings.json",
+      "scope": "user_template",
+      "format": "json",
+      "purpose": "Muse user settings template with schema_version: 1, contributor_mode_enabled: false, and optional stdio selune MCP server.",
+      "auto_discovered": false
+    },
+    {
+      "path": "adapters/muse/permission-profile.json",
+      "scope": "profile",
+      "format": "json",
+      "purpose": "Custom permission profile extending :ask-me to deny **/*.pem, .env*, and writes to held_out_tests/**.",
+      "auto_discovered": false
+    },
+    {
+      "path": "scripts/selune-guard-held-out.sh",
+      "scope": "script",
+      "format": "shell",
+      "purpose": "Zero-Python cleared-env PreToolUse guard blocking held_out_tests/ writes and obligations.mars status tampering.",
+      "auto_discovered": false
+    },
+    {
+      "path": "adapters/muse/install.sh",
+      "scope": "script",
+      "format": "shell",
+      "purpose": "Idempotent installer supporting --target, --dry-run, and --check.",
+      "auto_discovered": false
+    }
+  ],
+  "mcp_wiring": {
+    "server_name": "selune",
+    "transports": ["stdio", "streamable_http"],
+    "command": "node",
+    "args": ["libs/mcp/bin/agentic-mcp.mjs", "--transport", "stdio"],
+    "config_path": "adapters/muse/settings.json (merge into ~/.config/muse/settings.json)",
+    "mode": "optional",
+    "protocol_version": "2026-07-28",
+    "http_endpoint_note": "Muse defaults MCP server mode to required (failing the run if startup fails). Always set mode: \"optional\" for Selûne lanes; MCP servers are not sandboxed."
+  },
+  "hooks": {
+    "supported": true,
+    "config_path": ".muse/hooks.json",
+    "events": ["PreToolUse", "PostToolUse", "PostToolBatch", "PermissionRequest", "SessionStart", "Stop", "StopFailure"],
+    "payload_casing": "snake_case",
+    "guard_script": "scripts/selune-guard-held-out.sh",
+    "execution_model": "Project hooks execute directly through the shell outside the bubblewrap/Seatbelt sandbox with a cleared allowlisted environment; exit 2 or PreToolUse deny blocks the call.",
+    "trust_model": "Project .muse/hooks.json loads only in trusted workspaces (--trust-workspace for one run or exact root entry in ~/.config/muse/trust.json)."
+  },
+  "rules_discovery": {
+    "files": ["AGENTS.md", "CLAUDE.md", ".agents/AGENTS.md", ".claude/CLAUDE.md"],
+    "precedence": "Walks up to nearest .git root (first found per level; deeper file wins; project beats user). Loaded only in trusted workspaces.",
+    "size_limit_bytes": null,
+    "notes": "Intentionally omits .agents/memory/MEMORY.md because Muse loads that path even in untrusted workspaces, creating a prompt-injection surface on third-party checkouts."
+  },
+  "skills_discovery": {
+    "paths": [".agents/skills", ".claude/skills", ".codex/skills", "~/.config/muse/skills", "~/.agents/skills"],
+    "invocation": "/<skill-name> in TUI or model discovery via muse skills list",
+    "progressive_disclosure": true,
+    "notes": "Inspect skills with `muse skills list` and validate plugins with `muse plugins validate`. The combined skill catalog is capped at 32 KiB; pass `--no-foreign-personal-context` for lean lanes."
+  },
+  "sandbox_profiles": [
+    {
+      "name": "selune-ask",
+      "mode": "on-request",
+      "filesystem": "Extends :ask-me with workspace sandbox (.git, .muse, .agents read-only) and explicit denies on **/*.pem, .env*, and writes to held_out_tests/**.",
+      "network": "restricted (--sandbox-network restricted)",
+      "profile_file": "adapters/muse/permission-profile.json",
+      "cli_flags": ["--permission-profile", "selune-ask", "--contributor-mode", "off", "--sandbox-network", "restricted"],
+      "use_case": "Interactive development with per-stage command approval and strict secret/held-out denies."
+    },
+    {
+      "name": "selune-readonly",
+      "mode": "read-only",
+      "filesystem": "Read-only workspace inspection with shell and writes disabled.",
+      "network": "restricted (--sandbox-network restricted)",
+      "cli_flags": ["--disable-shell", "--disable-write", "--contributor-mode", "off", "--sandbox-network", "restricted"],
+      "use_case": "Read-only proof audits and cross-vendor reviews."
+    },
+    {
+      "name": "selune-headless-lane",
+      "mode": "never",
+      "filesystem": "Bubblewrap/Seatbelt sandbox confined to --workspace worktree; .git/.muse/.agents stay read-only.",
+      "network": "restricted (--sandbox-network restricted)",
+      "cli_flags": ["--trust-workspace", "--approval-mode", "never", "--contributor-mode", "off", "--sandbox-network", "restricted"],
+      "use_case": "Automated offline verification or implementation lanes in dedicated worktrees."
+    }
+  ],
+  "trust_requirements": {
+    "required_for_project_config": true,
+    "mechanism": "Trust is exact-root only: pass `--trust-workspace` for single-run trust (writes nothing to ~/.config/muse/trust.json) or persist exact repo root in trust.json. Subdirectories under a trusted root are NOT implicitly trusted.",
+    "untrusted_risks": [
+      "Muse loads .agents/memory/MEMORY.md even in untrusted workspaces — Selûne intentionally never commits that file.",
+      "Hooks run outside the OS sandbox with only a cleared environment; always review .muse/hooks.json before trusting a repository.",
+      "MCP tools run outside the OS sandbox."
+    ],
+    "automation_flags": ["--trust-workspace", "--contributor-mode", "off", "--sandbox-network", "restricted", "--no-foreign-personal-context"]
+  },
+  "privacy_defaults": {
+    "training_opt_out": "Set contributor_mode_enabled: false in settings.json AND pass --contributor-mode off (or MUSE_CONTRIBUTOR_MODE=0) on every run.",
+    "memory_default": "do not create repo .agents/memory/MEMORY.md",
+    "ephemeral_flag": "--no-session-log",
+    "env_overrides": {
+      "MUSE_CONTRIBUTOR_MODE": "0",
+      "MUSE_NO_AUTO_UPDATE": "1"
+    },
+    "notes": "Muse enables Contributor mode by default on first interactive login (routing to -contributor models that permit training). Always disable it in settings.json and via --contributor-mode off."
+  },
+  "install_script": "adapters/muse/install.sh",
+  "verification_command": "./adapters/muse/install.sh --target . --check"
+}

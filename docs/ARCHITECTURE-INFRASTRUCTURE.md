@@ -92,7 +92,7 @@ This document provides the exact, code-verified **module & toolchain dependency 
                      v
   +---------------------------------------------------------------------------------------+
   | schemas/          (Draft 2020-12 v1 + fact_store.sql + OGS 1.1.0 YAML)                |
-  | spec/ & mars-next/(commit_queue + cell_lifecycle .qnt/.lean; mars1.py + SELUNE.mars)  |
+  | spec/ & mars-next/(commit_queue + cell_lifecycle .qnt/.lean; libs/mars + SELUNE.mars) |
   | llm-wiki/         (Compiled KB + SIM.md + tools/{lint,sim}.py — fail-open overlay)    |
   | mars-site/        (Three.js Celestial Proof Orrery — index.html + verify_mars_site.py)|
   | games/selunecraft/(HTML Website & Launcher: index.html, play.sh, assets/logo+icon)    |

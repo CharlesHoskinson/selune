@@ -1,0 +1,17 @@
+{
+  "description": "Selûne held-out test and MARS obligation guard hooks for Meta Muse Code CLI. Hooks run outside the sandbox with a cleared environment.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit|Bash|write_file|edit_file|shell|run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./scripts/selune-guard-held-out.sh",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}

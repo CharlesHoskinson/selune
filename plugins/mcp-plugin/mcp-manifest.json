@@ -48,21 +48,25 @@
     }
   },
   "tools": [
+    "agentic_commit",
     "agentic_context_build",
     "agentic_context_expand",
-    "agentic_find",
-    "agentic_deps",
     "agentic_dependents",
-    "agentic_impact",
+    "agentic_deps",
     "agentic_evidence",
-    "agentic_propose",
-    "agentic_validate",
-    "agentic_status",
-    "agentic_commit",
-    "agentic_revert",
-    "agentic_publish",
-    "agentic_lock",
     "agentic_export_ogs",
-    "agentic_export_scip"
+    "agentic_export_scip",
+    "agentic_find",
+    "agentic_impact",
+    "agentic_lock",
+    "agentic_metrics",
+    "agentic_propose",
+    "agentic_publish",
+    "agentic_revert",
+    "agentic_status",
+    "agentic_validate",
+    "agentic_wiki_index",
+    "agentic_wiki_lint",
+    "agentic_wiki_query"
   ]
 }

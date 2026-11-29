@@ -1,0 +1,363 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://moonbit-agentic-platform.local/schemas/selune-language-adapter.v1.schema.json",
+  "title": "SeluneLanguageAdapterV1",
+  "description": "Manifest contract for a Selune Language Plugin Adapter (selune-language-adapter/1). Declares file extensions, semantic trust tier, content-addressed identity mapping (LogicalDefId, InterfaceDigest, BodyDigest), tooling bridges, typed edit capabilities, and non-upgradable Sec 8 evidence mapping.",
+  "type": "object",
+  "required": [
+    "schema",
+    "adapter_id",
+    "language",
+    "display_name",
+    "version",
+    "extensions",
+    "manifest_files",
+    "trust_tier",
+    "default_provenance",
+    "identity_mapping",
+    "tooling",
+    "edit_capabilities",
+    "evidence_mapping"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "trust_tier": { "const": "tier_c_treesitter" }
+        },
+        "required": ["trust_tier"]
+      },
+      "then": {
+        "properties": {
+          "default_provenance": { "const": "parser_extracted" }
+        }
+      }
+    }
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "description": "Optional JSON Schema reference for editor validation."
+    },
+    "schema": {
+      "const": "selune-language-adapter/1",
+      "description": "Exact Language Adapter manifest schema version."
+    },
+    "adapter_id": {
+      "type": "string",
+      "pattern": "^lang:[a-z0-9][a-z0-9._-]{0,63}$",
+      "description": "Stable unique identifier for this language adapter."
+    },
+    "language": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]{0,31}$",
+      "description": "Canonical lowercase language identifier (e.g. moonbit, rust, typescript, python, go)."
+    },
+    "display_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+([+-][A-Za-z0-9._-]+)?$"
+    },
+    "extensions": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^\\.[A-Za-z0-9_.-]+$"
+      },
+      "description": "File extensions owned by this language adapter (must start with '.')."
+    },
+    "manifest_files": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "description": "Workspace/package manifest filenames used to detect project roots."
+    },
+    "trust_tier": {
+      "type": "string",
+      "enum": [
+        "tier_a_compiler",
+        "tier_b_lsp_scip",
+        "tier_c_treesitter"
+      ],
+      "description": "Semantic fidelity tier: Tier A (first-party compiler + .mbti/proofs), Tier B (LSP + SCIP + compiler checks), Tier C (tree-sitter syntax extraction only)."
+    },
+    "default_provenance": {
+      "type": "string",
+      "enum": [
+        "compiler_resolved",
+        "parser_extracted",
+        "build_metadata"
+      ],
+      "description": "Provenance class stamped on extracted facts (never merged across classes)."
+    },
+    "identity_mapping": {
+      "type": "object",
+      "required": [
+        "logical_def_id",
+        "interface_digest",
+        "body_digest"
+      ],
+      "additionalProperties": false,
+      "description": "Explicit mapping from language symbols into Selune Sec 5 content-addressed identifiers.",
+      "properties": {
+        "logical_def_id": {
+          "type": "object",
+          "required": [
+            "scheme",
+            "example",
+            "deterministic"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "scheme": {
+              "type": "string",
+              "minLength": 4,
+              "maxLength": 256,
+              "pattern": "^def:"
+            },
+            "example": {
+              "type": "string",
+              "pattern": "^def:[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)+/[A-Za-z0-9_.:@$-]+$"
+            },
+            "deterministic": {
+              "const": true
+            }
+          }
+        },
+        "interface_digest": {
+          "type": "object",
+          "required": [
+            "prefix",
+            "source",
+            "canonicalization"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "prefix": {
+              "const": "if:sha256:"
+            },
+            "source": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "canonicalization": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          }
+        },
+        "body_digest": {
+          "type": "object",
+          "required": [
+            "prefix",
+            "source",
+            "ignores_whitespace_comments",
+            "preserves_nominal_types"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "prefix": {
+              "const": "body:sha256:"
+            },
+            "source": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "ignores_whitespace_comments": {
+              "type": "boolean"
+            },
+            "preserves_nominal_types": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
+    "tooling": {
+      "type": "object",
+      "required": [
+        "lsp",
+        "fact_extractor",
+        "validator"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "lsp": {
+          "type": "object",
+          "required": [
+            "command",
+            "args",
+            "optional"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "command": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "args": {
+              "type": "array",
+              "items": { "type": "string", "maxLength": 256 }
+            },
+            "optional": {
+              "type": "boolean"
+            },
+            "companion_cli": {
+              "type": "array",
+              "items": { "type": "string", "maxLength": 256 }
+            }
+          }
+        },
+        "fact_extractor": {
+          "type": "object",
+          "required": [
+            "kind",
+            "command",
+            "args"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "compiler_native",
+                "scip_bridge",
+                "lsp_bridge",
+                "treesitter"
+              ]
+            },
+            "command": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "args": {
+              "type": "array",
+              "items": { "type": "string", "maxLength": 256 }
+            },
+            "scip_indexer": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        },
+        "validator": {
+          "type": "object",
+          "required": [
+            "check_cmd",
+            "test_cmd"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "check_cmd": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "type": "string", "minLength": 1, "maxLength": 256 }
+            },
+            "test_cmd": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "type": "string", "minLength": 1, "maxLength": 256 }
+            },
+            "format_check_cmd": {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1, "maxLength": 256 }
+            },
+            "proof_cmd": {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1, "maxLength": 256 }
+            }
+          }
+        }
+      }
+    },
+    "edit_capabilities": {
+      "type": "object",
+      "required": [
+        "supported_ops",
+        "read_set_supported"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "supported_ops": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "Rename",
+              "ReplaceBody",
+              "ChangeSignature",
+              "ExtractFunction",
+              "AddDependency",
+              "RemoveDependency",
+              "ReplaceFileRegion"
+            ]
+          }
+        },
+        "read_set_supported": {
+          "type": "boolean"
+        },
+        "structural_ast_edits": {
+          "type": "boolean"
+        }
+      }
+    },
+    "evidence_mapping": {
+      "type": "object",
+      "required": [
+        "pass_status",
+        "fail_status",
+        "timeout_status",
+        "missing_tool_status",
+        "no_silent_upgrades"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "pass_status": {
+          "type": "string",
+          "enum": ["passed", "proved"]
+        },
+        "fail_status": {
+          "const": "failed"
+        },
+        "timeout_status": {
+          "const": "timeout"
+        },
+        "missing_tool_status": {
+          "const": "tool-error"
+        },
+        "no_silent_upgrades": {
+          "const": true
+        }
+      }
+    },
+    "wit_interface": {
+      "type": "string",
+      "pattern": "^moonbit:agentic/language-adapter@[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "notes": {
+      "type": "string",
+      "maxLength": 2048
+    }
+  }
+}

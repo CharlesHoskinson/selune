@@ -93,7 +93,7 @@
 
       <section id="first-check">
         <h2>Run Your First Check</h2>
-        <p>The reference compiler (<code>mars-next/tools/mars1/mars1.py</code>) needs only <strong>Python 3.11+</strong> (standard library, zero <code>pip install</code>). Save this complete module as <code>inventory.mars</code> at the repository root:</p>
+        <p>The canonical MARS 1.0 compiler lives in <code>libs/mars/</code> as a pure <strong>MoonBit 1.0 RC1</strong> toolchain (zero Python dependency). Invoke it via <code>./bin/selune mars</code> (which builds the native release binary automatically on first use) or build directly with <code>(cd libs/mars &amp;&amp; moon build --frozen --target native --release --deny-warn cmd)</code>. Save this complete module as <code>inventory.mars</code> at the repository root:</p>
 
         <div class="code-block">
           <pre><code class="language-text">mars 1.0
@@ -110,8 +110,8 @@ end</code></pre>
         </div>
 
         <div class="code-block">
-          <pre><code class="language-bash">python3 -B mars-next/tools/mars1/mars1.py check inventory.mars
-python3 -B mars-next/tools/mars1/mars1.py status inventory.mars --json</code></pre>
+          <pre><code class="language-bash">./bin/selune mars check inventory.mars
+./bin/selune mars status inventory.mars --json</code></pre>
           <button class="copy-btn" type="button" data-copy>Copy</button>
         </div>
 
@@ -120,7 +120,7 @@ python3 -B mars-next/tools/mars1/mars1.py status inventory.mars --json</code></p
 
       <section id="standalone">
         <h2>Use MARS 1.0 Without Selûne</h2>
-        <p>MARS 1.0 is project-agnostic and language-agnostic. Adopt it on any codebase with Markdown specs and Lean alone—no MoonBit, Selûne cells, Quint, or DrWatt required. Copy or vendor <code>mars-next/tools/mars1/</code> and <code>mars-next/lean/MarsAudit.lean</code>:</p>
+        <p>MARS 1.0 is project-agnostic and language-agnostic. Adopt it on any codebase with Markdown specs and Lean alone—no Selûne cells, Quint, Python, or DrWatt required. Build the standalone native MoonBit binary once with <code>(cd libs/mars &amp;&amp; moon build --frozen --target native --release --deny-warn cmd)</code> and copy <code>mars-next/lean/MarsAudit.lean</code> for Lean audits:</p>
 
         <div class="code-block">
           <pre><code class="language-text"># spec.md:  - INV-001: The counter shall always advance to a distinct successor value.
@@ -141,8 +141,8 @@ end</code></pre>
         </div>
 
         <div class="code-block">
-          <pre><code class="language-bash">python3 -B mars-next/tools/mars1/mars1.py check standalone.mars
-python3 -B mars-next/tools/mars1/mars1.py coverage standalone.mars --json
+          <pre><code class="language-bash">./bin/selune mars check standalone.mars
+./bin/selune mars coverage standalone.mars --json
 # -> OK Inventory  |  coverage links INV-001 -> ["NextCount"] with priority ["MUST"]</code></pre>
           <button class="copy-btn" type="button" data-copy>Copy</button>
         </div>
@@ -159,7 +159,7 @@ python3 -B mars-next/tools/mars1/mars1.py coverage standalone.mars --json
             <tbody>
               <tr>
                 <td><code>check</code>, <code>coverage</code>, <code>status</code>, <code>diff</code>, <code>apply</code>, <code>emit-graph</code>, <code>emit-lean</code></td>
-                <td>Python 3.11+ (stdlib only)</td>
+                <td>MoonBit 1.0 RC1 (<code>libs/mars</code> native binary; zero Python)</td>
                 <td>Grammar, typed <code>USES</code>/<code>subject</code>, Markdown/DrWatt pins, and deltas are consistent.</td>
               </tr>
               <tr>
@@ -172,10 +172,15 @@ python3 -B mars-next/tools/mars1/mars1.py coverage standalone.mars --json
                 <td>+ Lean 4.35.0 &amp; Lake (and Veil for <code>proof veil</code>)</td>
                 <td><code>MarsAudit.lean</code> verifies rigid universe equality, standard axioms, non-vacuity, and <code>trust</code> budgets; prints typed <code>OWED</code> rows for signatures.</td>
               </tr>
+              <tr>
+                <td><code>self-test</code> / <code>verify-checklist CHECKLIST.TOML</code></td>
+                <td>Native <code>libs/mars</code> binary (+ Quint 0.35.0, Veil 2.0, Lean 4.35.0, DrWatt)</td>
+                <td>Verifies pure MoonBit Draft 2020-12 schema conformance, <code>M1</code>–<code>M11</code> negative mutations, and all 10 checklist steps live.</td>
+              </tr>
             </tbody>
           </table>
         </div>
-        <p><strong>Linux resource-cap note:</strong> Plain <code>python3</code> commands work on Linux, macOS, and WSL. On shared Linux hosts, optionally cap heavy <code>--exercise</code> or <code>audit</code> runs with <code>systemd-run --user --scope -p MemoryMax=12G -p MemorySwapMax=2G -- python3 -B mars-next/tools/mars1/mars1.py ...</code>.</p>
+        <p><strong>Linux resource-cap note:</strong> Plain <code>./bin/selune mars</code> (or direct native binary) commands work on Linux, macOS, and WSL. On shared Linux hosts, optionally cap heavy <code>--exercise</code> or <code>audit</code> runs with <code>systemd-run --user --scope -p MemoryMax=12G -p MemorySwapMax=2G -- ./bin/selune mars ...</code>.</p>
       </section>
 
       <section id="design-rules">
@@ -300,7 +305,7 @@ python3 -B mars-next/tools/mars1/mars1.py coverage standalone.mars --json
         </div>
 
         <h3>Excerpt 1: Compile Quint IR &amp; Bind a Veil Proof</h3>
-        <p><strong>Excerpt</strong> from <a href="https://github.com/CharlesHoskinson/selune/blob/master/mars-next/examples/token_escrow/obligations.mars" target="_blank" rel="noopener"><code>mars-next/examples/token_escrow/obligations.mars</code></a> (omits <code>LeanRuntime</code> and sibling rows; see the full file to run). Generate <code>escrow.ir.json</code> with <code>quint compile --target json --flatten=false --main token_escrow --init init --step step --invariant inv_conserved,inv_nonnegative,inv_receipted,inv_all token_escrow.qnt &gt; escrow.ir.json</code>, hash the raw stdout bytes with <code>sha256sum</code>, pin them below, and run <code>mars1.py audit</code> to move <code>status stubbed</code> to audited <code>model-proved</code>:</p>
+        <p><strong>Excerpt</strong> from <a href="https://github.com/CharlesHoskinson/selune/blob/master/mars-next/examples/token_escrow/obligations.mars" target="_blank" rel="noopener"><code>mars-next/examples/token_escrow/obligations.mars</code></a> (omits <code>LeanRuntime</code> and sibling rows; see the full file to run). Generate <code>escrow.ir.json</code> with <code>quint compile --target json --flatten=false --main token_escrow --init init --step step --invariant inv_conserved,inv_nonnegative,inv_receipted,inv_all token_escrow.qnt &gt; escrow.ir.json</code>, hash the raw stdout bytes with <code>sha256sum</code>, pin them below, and run <code>./bin/selune mars audit</code> to move <code>status stubbed</code> to audited <code>model-proved</code>:</p>
 
         <div class="code-block">
           <pre><code class="language-text">-- Excerpt from mars-next/examples/token_escrow/obligations.mars (complete module linked above)
@@ -378,10 +383,10 @@ end</code></pre>
 
         <div class="code-block">
           <pre><code class="language-bash"># Baseline passes (exit 0 -> OK TokenEscrow)
-python3 -B mars-next/tools/mars1/mars1.py check mars-next/examples/token_escrow/obligations.mars --fresh
+./bin/selune mars check mars-next/examples/token_escrow/obligations.mars --fresh
 
 # After editing ESC-001 in a disposable copy of requirements.json (exit 1):
-python3 -B mars-next/tools/mars1/mars1.py check /tmp/escrow-copy/obligations.mars --fresh
+./bin/selune mars check /tmp/escrow-copy/obligations.mars --fresh
 # /tmp/escrow-copy/obligations.mars:123:3 stale-source [Conservation] Changed requirement ESC-001.
 #   Review the revised statement and bind its current statement_digest.</code></pre>
           <button class="copy-btn" type="button" data-copy>Copy</button>
@@ -419,7 +424,7 @@ end</code></pre>
 
       <section id="use-cases">
         <h2>Verified Case Studies &amp; Implementations</h2>
-        <p><strong>Token Escrow</strong> shows greenfield MARS 1.0 adoption: duplicating a lock violates <code>inv_conserved</code>, omitting a receipt violates <code>inv_receipted</code>, and even after proving 4 model invariants + 1 arithmetic lemma, 3 journal obligations stay visibly <code>OWED</code> (<strong>10/10</strong> checklist steps + <strong>29/29</strong> regression tests PASS). <strong>Selûne Commit Queue</strong> shows incremental MARS 1.0 adoption on an existing repository: binding <strong>1/18</strong> requirements (<code>SEL-005</code> via pinned <code>identities.json</code>) and <strong>7/7</strong> audited model proofs while keeping code refinement (<code>QueueImplementation</code>) explicitly open.</p>
+        <p><strong>Token Escrow</strong> shows greenfield MARS 1.0 adoption: duplicating a lock violates <code>inv_conserved</code>, omitting a receipt violates <code>inv_receipted</code>, and even after proving 4 model invariants + 1 arithmetic lemma, 3 journal obligations stay visibly <code>OWED</code> (<strong>10/10</strong> checklist steps via <code>mars1 verify-checklist</code> + native <code>mars1 self-test</code> PASS, zero Python in MARS). <strong>Selûne Commit Queue</strong> shows incremental MARS 1.0 adoption on an existing repository: binding <strong>1/18</strong> requirements (<code>SEL-005</code> via pinned <code>identities.json</code>) and <strong>7/7</strong> audited model proofs while keeping code refinement (<code>QueueImplementation</code>) explicitly open.</p>
 
         <div class="table-wrap">
           <table>
@@ -467,15 +472,15 @@ end</code></pre>
 
         <div class="grid-2" style="margin-top: 1.25rem;">
           <article class="panel trust-core">
-            <h3>Reference Compiler &amp; Lean Auditor (<code>mars-next/</code>)</h3>
-            <p>Zero-dependency Python 3.11+ CLI (<code>mars-next/tools/mars1/mars1.py</code>), independent Lean 4.35.0 kernel auditor (<code>mars-next/lean/MarsAudit.lean</code>), and three Draft 2020-12 schemas (<code>mars-{graph,diagnostic,gate-sidecar}.v1.schema.json</code>). <span class="badge badge-measured">Beta · Standalone</span></p>
-            <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/mars-next" target="_blank" rel="noopener">mars-next/ <span class="icon" data-icon="external"></span></a>
+            <h3>Native MoonBit 1.0 RC1 Compiler (<code>libs/mars/</code>)</h3>
+            <p>Canonical pure MoonBit implementation (<code>hoskinson/agentic_mars</code>: <code>src/syntax</code>, <code>src/checker</code>, <code>src/emit</code> with built-in Draft 2020-12 structural schema checks, and <code>cmd</code> native CLI with live Quint/Veil/Lean 4.35.0 auditing, <code>self-test</code>, and <code>verify-checklist</code>; zero Python). <span class="badge badge-measured">Beta · Pure MoonBit</span></p>
+            <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/mars" target="_blank" rel="noopener">libs/mars/ <span class="icon" data-icon="external"></span></a>
           </article>
 
-          <article class="panel trust-optional">
-            <h3>Native MoonBit 1.0 RC1 Compiler (<code>libs/mars/</code>)</h3>
-            <p>Pure MoonBit implementation (<code>hoskinson/agentic_mars</code>: <code>src/syntax</code>, <code>src/checker</code>, <code>src/emit</code>, <code>cmd</code>) passing 51/51 tests and Draft 2020-12 cross-validation. Lean kernel audit execution (<code>MarsAudit.lean</code>) runs via <code>mars1.py</code>. <span class="badge badge-experimental">Experimental</span></p>
-            <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/mars" target="_blank" rel="noopener">libs/mars/ <span class="icon" data-icon="external"></span></a>
+          <article class="panel trust-core">
+            <h3>Specification, Schemas &amp; Lean Auditor (<code>mars-next/</code>)</h3>
+            <p>Normative MARS 1.0 grammar and specs (<code>mars-next/spec/</code>), independent Lean 4.35.0 kernel auditor (<code>mars-next/lean/MarsAudit.lean</code>), three Draft 2020-12 schemas (<code>mars-{graph,diagnostic,gate-sidecar}.v1.schema.json</code>), and worked examples. <span class="badge badge-measured">Beta · Standalone</span></p>
+            <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/mars-next" target="_blank" rel="noopener">mars-next/ <span class="icon" data-icon="external"></span></a>
           </article>
         </div>
       </section>

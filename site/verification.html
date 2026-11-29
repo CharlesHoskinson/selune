@@ -276,7 +276,7 @@ quint verify spec/cell_lifecycle.qnt --backend veil --proofs spec/cell_lifecycle
         <div class="code-block">
           <pre><code class="language-bash"># Inspect the 18 EARS requirements and run the MARS 1.0 commit-queue freshness check
 python3 -c 'import json; d=json.load(open("requirements.json")); print(len(d["requirements"]), "requirements:", [r["id"] for r in d["requirements"]])'
-python3 -B mars-next/tools/mars1/mars1.py check mars-next/examples/selune_commit_queue/obligations.mars --fresh</code></pre>
+./bin/selune mars check mars-next/examples/selune_commit_queue/obligations.mars --fresh</code></pre>
           <button class="copy-btn" type="button" data-copy>Copy</button>
         </div>
       </section>

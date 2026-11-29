@@ -71,7 +71,105 @@ interface analyzer {
   format-diagnostic-json: func(diag: diagnostic) -> string;
 }
 
+/// Pluggable Language Plugin Adapter interface (selune-language-adapter/1).
+/// Maps external programming languages into Selune's Sec 5 content-addressed
+/// identity model without weakening Sec 8 evidence or provenance separation.
+interface language-adapter {
+  use types.{symbol-ref, diagnostic};
+
+  /// Semantic fidelity tier declared by the language adapter.
+  enum trust-tier {
+    tier-a-compiler,
+    tier-b-lsp-scip,
+    tier-c-treesitter,
+  }
+
+  /// Explicit mapping from language symbols into LogicalDefId, InterfaceDigest, and BodyDigest.
+  record identity-mapping {
+    logical-def-id-scheme: string,
+    interface-digest-prefix: string,
+    interface-digest-source: string,
+    body-digest-prefix: string,
+    body-digest-source: string,
+  }
+
+  /// Static capability descriptor exposed by a language adapter component.
+  record language-capability {
+    adapter-id: string,
+    language: string,
+    extensions: list<string>,
+    trust-tier: trust-tier,
+    default-provenance: string,
+    identity: identity-mapping,
+    read-set-supported: bool,
+  }
+
+  /// Semantic fact emitted for one extracted definition in a source unit.
+  record extracted-fact {
+    symbol: symbol-ref,
+    provenance: string,
+    signature: string,
+  }
+
+  describe-language: func() -> language-capability;
+  extract-facts: func(file-path: string, source-utf8: string) -> result<list<extracted-fact>, string>;
+  compute-interface-digest: func(signature-utf8: string) -> string;
+  compute-body-digest: func(canonical-body-utf8: string) -> string;
+  check-syntax: func(file-path: string, source-utf8: string) -> list<diagnostic>;
+}
+
+/// Pluggable Library Plugin Adapter interface (selune-library-adapter/1).
+/// Strictly advisory and untrusted: library adapters feed delimited knowledge
+/// chunks into context packs and may NEVER gate commits or bypass filtering.
+interface library-adapter {
+  /// Upstream documentation or signature retrieval channel.
+  enum doc-channel {
+    llms-txt,
+    context7-mcp,
+    scip-index,
+    local-stubs,
+    compiler-mbti,
+  }
+
+  /// Enforced Trust Boundary descriptor (authoritative-commit-gate MUST be false,
+  /// prompt-injection-filter MUST be true, untrusted MUST be true).
+  record library-trust-policy {
+    adapter-id: string,
+    library: string,
+    library-version-pin: string,
+    provenance: string,
+    untrusted: bool,
+    authoritative-commit-gate: bool,
+    prompt-injection-filter: bool,
+    source-wins-on-conflict: bool,
+  }
+
+  /// Quarantined, data-only documentation chunk emitted into pack.knowledge.
+  record library-doc-chunk {
+    library: string,
+    version-pin: string,
+    channel: doc-channel,
+    source-digest: string,
+    content-data-only: string,
+    quarantined: bool,
+  }
+
+  describe-trust-policy: func() -> library-trust-policy;
+  fetch-symbol-docs: func(symbol-query: string, max-tokens: u32) -> result<list<library-doc-chunk>, string>;
+  sanitize-untrusted-chunk: func(raw-utf8: string) -> library-doc-chunk;
+}
+
 world agentic-guest {
   import keyed-crypto;
   export analyzer;
+}
+
+/// Composable world for Wasm-sandboxed third-party Language Adapter guests.
+world language-adapter-guest {
+  export language-adapter;
+}
+
+/// Composable world for Wasm-sandboxed untrusted Library Adapter guests.
+world library-adapter-guest {
+  export library-adapter;
 }

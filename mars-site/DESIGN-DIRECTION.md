@@ -10,7 +10,7 @@ The one authored motion is the orrery itself: slow ring rotation, amber obligati
 
 ## 2. Locked facts (the only numbers the site may state)
 
-Sources: `mars-next/SUMMARY.md`, `mars-next/README.md`, the two `obligations.mars` modules, `mars-next/spec/*`, `libs/mars/README.md`, and the graphs that `mars1.py emit-graph` produced, which are saved in `mars-site/data/source/{token_escrow,selune_commit_queue}.graph.json` (read-only).
+Sources: `mars-next/SUMMARY.md`, `mars-next/README.md`, the two `obligations.mars` modules, `mars-next/spec/*`, `libs/mars/README.md`, and the graphs emitted by `./bin/selune mars emit-graph` (native MoonBit `libs/mars`), which are saved in `mars-site/data/source/{token_escrow,selune_commit_queue}.graph.json` (read-only).
 
 | Fact | token_escrow (`TokenEscrow` 1.0.0) | selune_commit_queue (`SeluneQueue` 1.0.0) |
 |---|---|---|
@@ -25,8 +25,7 @@ Sources: `mars-next/SUMMARY.md`, `mars-next/README.md`, the two `obligations.mar
 
 Other locked facts:
 - Kernel axioms of the native Veil proofs: `propext`, `Classical.choice`, `Quot.sound`. The `LeanRuntime` flags are compiler hooks (`extern`, `implemented_by`, `unsafe`) reached by the audit. They are not logical axioms. State both, side by side.
-- The reference compiler is Python standard library only: `python3 -B mars-next/tools/mars1/mars1.py`. 29 compiler regression tests and 10 checklist steps pass (`SUMMARY.md`).
-- The native MoonBit 1.0 RC1 implementation is `libs/mars` (CLI `mars1`). It has 17 tests, run on 3 targets (wasm, native, js): 51 test runs pass. Its cross-validation checks Draft 2020-12 schemas and live negative mutations.
+- The canonical compiler is the pure native MoonBit 1.0 RC1 implementation in `libs/mars` (CLI `mars1`, invoked via `./bin/selune mars` or built directly with `(cd libs/mars && moon build --frozen --target native --release --deny-warn cmd)`), with zero Python dependency. Pure library tests run across `wasm`, `native`, and `js`; built-in `mars1 self-test` checks Draft 2020-12 schemas and live negative mutations; `mars1 verify-checklist` runs all 10 checklist steps (`SUMMARY.md`).
 - Statement digest: `sha256-ears-utf8-v1:` + lowercase hex SHA-256 of the ASCII `drwatt:requirement-statement:v1`, one zero byte, then the UTF-8 statement. Test vector: the `ESC-001` statement "The escrow model shall conserve one token across the sender, escrow and recipient accounts." hashes to `a51aa484d29771291ffc32d175fc77ee086401e95f761b2f2b5fe2c608f02053`. This was checked.
 - `stale-source` marks **every covering row** of the changed source, and only those rows. It does not mark rows that merely depend on them. Real output after editing `ESC-001`:
 
@@ -50,13 +49,12 @@ Other locked facts:
 
   For the queue, the covering row of `SEL-005` is `QueueImplementation` (its `covers` line is line 181, col 3).
 - First check, real output. The module is the `Inventory` example from `mars-next/README.md`:
-  - `python3 -B mars-next/tools/mars1/mars1.py check inventory.mars` prints `OK Inventory`.
-  - `python3 -B mars-next/tools/mars1/mars1.py audit inventory.mars` prints `OWED NextCount marsRow_4e657874436f756e74 : ∀ (count : Nat), Ne count.succ count`.
-  - Native: `libs/mars/_build/native/release/build/cmd/cmd.exe check inventory.mars` prints `OK module=Inventory rows=1 diagnostics=0 stale_sources=0`. Build it with `moon build --frozen --target native --release --deny-warn cmd` in `libs/mars`.
-  - `check inventory.mars --format json` prints `{"ok":true,"diagnostics":[]}` (the native form is compact; the Python form is indented).
+  - `./bin/selune mars check inventory.mars` (or `libs/mars/_build/native/release/build/cmd/cmd.exe check inventory.mars`) prints `OK module=Inventory rows=1 diagnostics=0 stale_sources=0`. Build it with `moon build --frozen --target native --release --deny-warn cmd` in `libs/mars`.
+  - `./bin/selune mars audit inventory.mars` prints `OWED NextCount marsRow_4e657874436f756e74 : ∀ (count : Nat), Ne count.succ count`.
+  - `./bin/selune mars check inventory.mars --format json` prints `{"ok":true,"diagnostics":[]}`.
 - Repository: `https://github.com/CharlesHoskinson/selune`. Spec link: `https://github.com/CharlesHoskinson/selune/blob/HEAD/mars-next/spec/MARS-1.0-SPEC.md`.
 
-A number may appear on the page if it traces verbatim to one of the Section 2 source files (Ruling R-3: e.g., Lean 4.35.0, Quint 0.35.0, Python 3.11, and the flag-kind split 64/6/8). Invented or derived statistics stay off the page. Where the brief and these facts disagree, these facts win, because they come from the source files.
+A number may appear on the page if it traces verbatim to one of the Section 2 source files (Ruling R-3: e.g., Lean 4.35.0, Quint 0.35.0, MoonBit 1.0 RC1, and the flag-kind split 64/6/8). Invented or derived statistics stay off the page. Where the brief and these facts disagree, these facts win, because they come from the source files.
 
 ## 3. Ownership
 
@@ -242,7 +240,7 @@ Rules:
 - No hype words and no status chips. Claims come only from section 2. A missing feature gets one plain line, or nothing.
 - The hero headline is exactly "Trace Requirements to Machine-Checked Proofs with MARS 1.0". The lead is two sentences.
 - Use the level names everywhere: **Level 1: Bounded search** (evidence only, never discharges an obligation), **Level 2: Model proof** (Veil/Lean 4 proves the invariant for every reachable state of the pinned Quint model, and trusts the Quint→Veil embedding), **Level 3: Implementation refinement** (a separate Lean obligation about the implementation; in the examples, one arithmetic lemma is proved and the journal obligations remain typed `OWED`).
-- Commands are portable. Use `python3 -B mars-next/tools/mars1/mars1.py …` and the native `mars1` binary. Never use host wrappers (`capped`, `systemd-run`, `agent-env.sh`).
+- Commands are portable. Use `./bin/selune mars …` and the native `mars1` binary (`libs/mars/_build/native/release/build/cmd/cmd.exe`). Never use host wrappers (`capped`, `systemd-run`, `agent-env.sh`).
 - Every MARS snippet must parse under `mars-next/spec/GRAMMAR.ebnf`. Snippets that are lifted from the two modules or from the spec are preferred to invented ones.
 
 ## 11. Verification gate

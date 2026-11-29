@@ -1515,7 +1515,7 @@
         </article>
         <article class="tool-entry trust-core" id="mars-1-spec" data-category="spec">
           <div class="tool-header">
-            <h3><code>MARS 1.0 Language &amp; Reference Compiler (mars-next/)</code></h3>
+            <h3><code>MARS 1.0 Language, Schemas &amp; Case Studies (mars-next/)</code></h3>
             <div class="tool-meta">
               <span class="badge">Formal Specification</span>
               <span class="badge badge-governance">Governance</span>
@@ -1523,7 +1523,7 @@
               <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/mars-next" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
             </div>
           </div>
-          <p>Standalone, project-agnostic MARS 1.0 grammar (8 block kinds + OpenSpec deltas), Draft 2020-12 schemas, 3-level Quint/Veil/Lean separation, and stdlib Python 3.11+ compiler (mars1.py).</p>
+          <p>Standalone, project-agnostic MARS 1.0 grammar (8 block kinds + OpenSpec deltas), Draft 2020-12 schemas, 3-level Quint/Veil/Lean separation, and worked examples checked by the pure MoonBit libs/mars compiler.</p>
           <dl class="tool-details">
             <dt>Problem Solved</dt>
             <dd>Natural-language EARS requirements, finite model checks, and unbounded Lean proofs silently drift unless bound in one content-addressed graph.</dd>
@@ -1531,31 +1531,31 @@
             <dd>Enforces typed USES/subject composition, non-vacuity witness/drop checks, hash-pinned DrWatt EARS digests, and OpenSpec ruling-authorized deltas across token_escrow (10/10 checklist) and selune_commit_queue (1/18 requirement slice, 7/7 model proofs).</dd>
           </dl>
           <div class="cmd-row">
-            <code>python3 -B mars-next/tools/mars1/mars1.py check mars-next/examples/token_escrow/obligations.mars --fresh</code>
-            <button class="copy-btn" type="button" data-copy="python3 -B mars-next/tools/mars1/mars1.py check mars-next/examples/token_escrow/obligations.mars --fresh"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+            <code>./bin/selune mars check mars-next/examples/token_escrow/obligations.mars --fresh</code>
+            <button class="copy-btn" type="button" data-copy="./bin/selune mars check mars-next/examples/token_escrow/obligations.mars --fresh"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
           </div>
         </article>
-        <article class="tool-entry trust-optional" id="mars-mbt-compiler" data-category="spec">
+        <article class="tool-entry trust-core" id="mars-mbt-compiler" data-category="spec">
           <div class="tool-header">
             <h3><code>libs/mars — Native MoonBit 1.0 RC1 MARS Compiler</code></h3>
             <div class="tool-meta">
               <span class="badge">MoonBit Compiler</span>
               <span class="badge">hoskinson/agentic_mars</span>
-              <span class="badge badge-experimental">Experimental</span>
+              <span class="badge badge-measured">Pure MoonBit</span>
               <a class="badge" href="mars.html#use-cases">Docs</a>
               <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/mars" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
             </div>
           </div>
-          <p>Experimental pure MoonBit 1.0 RC1 implementation of MARS 1.0: stateful lexer/parser, canonical UTF-8 SHA-256 row hashing, semantic/delta checker, and Draft 2020-12 JSON &amp; Lean scaffold emitters.</p>
+          <p>Canonical pure MoonBit 1.0 RC1 implementation of MARS 1.0: stateful lexer/parser, canonical UTF-8 SHA-256 row hashing, semantic/delta checker, Draft 2020-12 structural schema validator, live Quint/Veil/Lean 4.35.0 auditing, and built-in self-test &amp; checklist runner.</p>
           <dl class="tool-details">
             <dt>Problem Solved</dt>
             <dd>Provides a zero-Python, multi-target (wasm, native, js) MARS 1.0 toolchain embeddable directly inside Selûne libraries and agent sandboxes.</dd>
             <dt>How It Works</dt>
-            <dd>Splits syntax, checker, emit, and cmd packages cleanly against MARS-MBT-CONTRACT.md (51/51 tests + Draft 2020-12 schema checks); Lean kernel audit execution runs through mars1.py.</dd>
+            <dd>Splits syntax, checker, emit (with pure MoonBit schema_check.mbt), and cmd packages cleanly against MARS-MBT-CONTRACT.md; passes multi-target MoonBit tests, mars1 self-test, and mars1 verify-checklist with zero Python dependency.</dd>
           </dl>
           <div class="cmd-row">
-            <code>cd libs/mars &amp;&amp; moon check --frozen --deny-warn &amp;&amp; moon test --frozen --deny-warn</code>
-            <button class="copy-btn" type="button" data-copy="cd libs/mars &amp;&amp; moon check --frozen --deny-warn &amp;&amp; moon test --frozen --deny-warn"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+            <code>./bin/selune mars self-test &amp;&amp; ./bin/selune mars verify-checklist mars-next/examples/token_escrow/checklist.toml</code>
+            <button class="copy-btn" type="button" data-copy="./bin/selune mars self-test &amp;&amp; ./bin/selune mars verify-checklist mars-next/examples/token_escrow/checklist.toml"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
           </div>
         </article>
         <article class="tool-entry trust-core" id="mars-audit-lean" data-category="spec">
@@ -1576,8 +1576,8 @@
             <dd>Imports candidate proofs against independently generated expectations with loadExts=false, audits extern/implemented_by/unsafe/partial hooks against trust catalogs, and enforces #mars_depends, #mars_signature, and #mars_literals.</dd>
           </dl>
           <div class="cmd-row">
-            <code>python3 -B mars-next/tools/mars1/mars1.py audit mars-next/examples/token_escrow/obligations.mars</code>
-            <button class="copy-btn" type="button" data-copy="python3 -B mars-next/tools/mars1/mars1.py audit mars-next/examples/token_escrow/obligations.mars"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+            <code>./bin/selune mars audit mars-next/examples/token_escrow/obligations.mars</code>
+            <button class="copy-btn" type="button" data-copy="./bin/selune mars audit mars-next/examples/token_escrow/obligations.mars"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
           </div>
         </article>
         <article class="tool-entry trust-optional" id="spec-wiki-llm" data-category="spec">

@@ -1,0 +1,43 @@
+{
+  "$schema": "../../schemas/selune-library-adapter.v1.schema.json",
+  "schema": "selune-library-adapter/1",
+  "adapter_id": "lib:threejs-r170",
+  "library": "three",
+  "display_name": "Three.js r170 (WebGL / 3D Scene API Reference)",
+  "version": "1.0.0",
+  "library_version_pin": "0.170.0",
+  "languages": [
+    "typescript",
+    "javascript"
+  ],
+  "source_kind": "hybrid",
+  "retrieval": {
+    "channels": [
+      {
+        "kind": "llms_txt",
+        "locator": "https://threejs.org/llms.txt",
+        "offline_capable": false,
+        "cache_ttl_seconds": 86400
+      },
+      {
+        "kind": "local_stubs",
+        "locator": "node_modules/@types/three",
+        "offline_capable": true,
+        "cache_ttl_seconds": 86400
+      }
+    ],
+    "max_tokens_per_query": 4096,
+    "deterministic_cache_key": true
+  },
+  "trust_boundary": {
+    "untrusted": true,
+    "advisory_only": true,
+    "authoritative_commit_gate": false,
+    "prompt_injection_filter": true,
+    "source_wins_on_conflict": true,
+    "provenance": "human_asserted",
+    "context_pack_channel": "knowledge"
+  },
+  "wit_interface": "moonbit:agentic/library-adapter@1.0.0",
+  "notes": "Example version-pinned frontend library adapter matching Selune's interactive 3D MARS visualization (r170). Treated strictly as untrusted advisory reference data."
+}

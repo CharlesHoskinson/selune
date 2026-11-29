@@ -913,7 +913,8 @@ pub fn emit_lean_bundle(
           }
         None => ()
       }
-      if is_trivial_true_term(goal) {
+      let has_trivial_decl = first_field(block, "trivial") is Some(_)
+      if is_trivial_true_term(goal) && !has_trivial_decl {
         lines.push("-- REJECTED-STUB " + qid + " (missing assumption proposition)")
         emitted[qid] = true
         return
@@ -1072,7 +1073,8 @@ pub fn emit_lean_bundle(
             None => ()
           }
       }
-      if is_trivial_true_term(goal) {
+      let has_trivial_decl = first_field(block, "trivial") is Some(_)
+      if is_trivial_true_term(goal) && !has_trivial_decl {
         lines.push(
           "-- REJECTED-CLOSED-PROP " +
           qid +

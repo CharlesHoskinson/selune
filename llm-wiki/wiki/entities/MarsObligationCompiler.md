@@ -10,10 +10,10 @@ last_updated: 2026-11-28
 
 MARS (Machine-Audited Requirement Specification) is Selune's obligation compiler (`mars 1.0`). It translates structured `.mars` requirement modules into content-addressed obligation graphs that link human specifications (Markdown or DrWatt) to Lean 4 kernel theorems, bounded Quint/Veil model checks, non-vacuity controls, and explicit trust catalogs.
 
-## Reference and Native Implementations
+## Native MoonBit 1.0 RC1 Implementation
 
-- **Reference compiler**: `mars-next/tools/mars1/mars1.py`, governed by [[mars-1-0-spec]] and passing 29/29 regression tests and 10/10 checklist items (measured; see [[mars-next-summary]]).
-- **Native MoonBit library**: `libs/mars`, undergoing Round-2 audit alignment (Track R2-A, findings M1 through M11) to achieve byte-identical canonical row digests (`12/12` `token_escrow` and `10/10` `selune_commit_queue` rows), audit-gated proof credit, and recursive pinned `import` resolution.
+- **Canonical compiler**: `libs/mars` (CLI `mars1`, invoked via `./bin/selune mars` or built with `(cd libs/mars && moon build --frozen --target native --release --deny-warn cmd)`), governed by [[mars-1-0-spec]] with zero Python code in MARS.
+- **Built-in verification**: Pure MoonBit multi-target packages (`src/syntax`, `src/checker`, `src/emit` including Draft 2020-12 structural schema validator `schema_check.mbt`, and `cmd`) pass 21/21 `wasm`, 21/21 `js`, and 23/23 `native` tests (65/65 total, 0 warnings), native `mars1 self-test` (canonical row hashes across `12/12` `token_escrow` and `10/10` `selune_commit_queue` rows, schema validation, and M1 through M11 regressions), and 10/10 project-agnostic checklist steps via `mars1 verify-checklist` with zero Python on PATH (measured; see [[mars-next-summary]]).
 
 ## Measured Case Studies
 

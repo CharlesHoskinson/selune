@@ -1,0 +1,20 @@
+quint 0.35.0 seed=7 max-steps=60 max-samples=20000 2026-11-29T01:40:22Z
+sha256 base=3f4008fc00847832ede7ee1a7c890178546231ef0e05873195996a9901ead030
+base inv_all: [ok] No violation found (25692ms at 778 traces/second).
+base reach wit_tool_worn (violation of not(wit) = reached): [violation] Found an issue (57ms at 719 traces/second).
+sha256 duplicating_chest=8cefca4493cc2b1ddcad7a9993456a3e9160e399231f40a9fe60fbb6564c54a3
+duplicating_chest inv_items_conserved: [violation] Found an issue (54ms at 444 traces/second).
+duplicating_chest inv_vitals_bounded: [ok] No violation found (5536ms at 3613 traces/second).
+duplicating_chest inv_durability_monotone: [ok] No violation found (5399ms at 3704 traces/second).
+duplicating_chest inv_chest_conserved: [ok] No violation found (8739ms at 2289 traces/second).
+duplicating_chest inv_furnace_bounded: [ok] No violation found (6135ms at 3260 traces/second).
+duplicating_chest inv_capacity: [ok] No violation found (12325ms at 1623 traces/second).
+duplicating_chest inv_all: [violation] Found an issue (72ms at 333 traces/second).
+sha256 unclamped_damage=234031695d07d07d1ef5e188f6488ed64093c0449a770b9a9c686d9e24d66b04
+unclamped_damage inv_items_conserved: [ok] No violation found (58981ms at 339 traces/second).
+unclamped_damage inv_vitals_bounded: [violation] Found an issue (31ms at 32 traces/second).
+unclamped_damage inv_durability_monotone: [ok] No violation found (51864ms at 386 traces/second).
+unclamped_damage inv_chest_conserved: [ok] No violation found (55498ms at 360 traces/second).
+unclamped_damage inv_furnace_bounded: [ok] No violation found (52462ms at 381 traces/second).
+unclamped_damage inv_capacity: [ok] No violation found (59169ms at 338 traces/second).
+unclamped_damage inv_all: [violation] Found an issue (49ms at 20 traces/second).

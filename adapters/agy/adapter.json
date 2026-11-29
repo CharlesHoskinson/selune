@@ -1,0 +1,139 @@
+{
+  "schema": "selune-agent-adapter/1",
+  "id": "selune-agy",
+  "cli": "agy",
+  "vendor": "Google",
+  "display_name": "Google Antigravity CLI (agy)",
+  "version": "1.0.0",
+  "config_files": [
+    {
+      "path": "GEMINI.md",
+      "scope": "repo",
+      "format": "markdown",
+      "purpose": "Concise root rule pointer to AGENTS.md, ./bin/selune, pure-MoonBit ./bin/selune mars, and .agents/plugins/selune/.",
+      "auto_discovered": true
+    },
+    {
+      "path": ".agents/plugins/selune/plugin.json",
+      "scope": "plugin",
+      "format": "json",
+      "purpose": "Native Antigravity plugin manifest declaring name, author, homepage, and repository.",
+      "auto_discovered": true
+    },
+    {
+      "path": ".agents/plugins/selune/mcp_config.json",
+      "scope": "plugin",
+      "format": "json",
+      "purpose": "Plugin-scoped MCP server configuration wiring selune over stdio (and documenting Streamable HTTP).",
+      "auto_discovered": true
+    },
+    {
+      "path": ".agents/plugins/selune/hooks.json",
+      "scope": "plugin",
+      "format": "json",
+      "purpose": "Native plugin root hooks.json declaring named PreToolUse hook selune-held-out-guard for write_file|edit_file|run_command.",
+      "auto_discovered": true
+    },
+    {
+      "path": ".agents/plugins/selune/guard-held-out.sh",
+      "scope": "plugin",
+      "format": "shell",
+      "purpose": "Executable wrapper delegating to scripts/selune-guard-held-out.sh with standalone camelCase fallback.",
+      "auto_discovered": true
+    },
+    {
+      "path": ".agents/plugins/selune/rules/AGENTS.md",
+      "scope": "plugin",
+      "format": "markdown",
+      "purpose": "Consolidated rule file merged automatically when the selune plugin is active.",
+      "auto_discovered": true
+    },
+    {
+      "path": ".agents/plugins/selune/skills/selune/SKILL.md",
+      "scope": "plugin",
+      "format": "markdown",
+      "purpose": "Progressive-disclosure Antigravity skill teaching the Selûne semantic workflow and MARS verification.",
+      "auto_discovered": true
+    },
+    {
+      "path": "scripts/selune-guard-held-out.sh",
+      "scope": "script",
+      "format": "shell",
+      "purpose": "Shared PreToolUse guard supporting both snake_case and Antigravity camelCase toolCall.args payloads.",
+      "auto_discovered": false
+    },
+    {
+      "path": "adapters/agy/install.sh",
+      "scope": "script",
+      "format": "shell",
+      "purpose": "Idempotent installer supporting --target, --dry-run, and --check.",
+      "auto_discovered": false
+    }
+  ],
+  "mcp_wiring": {
+    "server_name": "selune",
+    "transports": ["stdio", "streamable_http"],
+    "command": "node",
+    "args": ["libs/mcp/bin/agentic-mcp.mjs", "--transport", "stdio"],
+    "config_path": ".agents/plugins/selune/mcp_config.json",
+    "mode": "default",
+    "protocol_version": "2026-07-28",
+    "http_endpoint_note": "For remote Streamable HTTP (not legacy SSE), declare {\"url\": \"http://127.0.0.1:8787/mcp\"} under mcpServers.selune."
+  },
+  "hooks": {
+    "supported": true,
+    "config_path": ".agents/plugins/selune/hooks.json",
+    "events": ["PreToolUse", "PostToolUse", "SessionStart", "PreInvocation", "PostInvocation", "Stop"],
+    "payload_casing": "camelCase",
+    "guard_script": ".agents/plugins/selune/guard-held-out.sh",
+    "execution_model": "Native plugins MUST place hooks.json directly at the plugin root (not hooks/hooks.json). Hooks receive camelCase protojson (toolCall.name, toolCall.args) on stdin with cwd set to the plugin directory (PLUGIN_ROOT) and return {\"decision\":\"allow\"|\"deny\",\"reason\":\"...\"} on stdout.",
+    "trust_model": "Workspace plugins under .agents/plugins/<name>/ are discovered automatically and enabled by default unless disabled in ~/.gemini/config/config.json or via `agy plugin disable selune`."
+  },
+  "rules_discovery": {
+    "files": ["GEMINI.md", "AGENTS.md", ".agents/plugins/selune/rules/AGENTS.md", ".agents/rules/*.md"],
+    "precedence": "Workspace hierarchical walk (cwd up to .git root) > declared workspace configs > ~/.gemini/config/ > built-in customizations; rules are deduplicated by resolved path.",
+    "size_limit_bytes": null,
+    "notes": "GEMINI.md and AGENTS.md at the workspace root both load cleanly; plugin rules live in a consolidated rules/AGENTS.md file per the Antigravity plugin specification."
+  },
+  "skills_discovery": {
+    "paths": [".agents/plugins/selune/skills/selune/SKILL.md", ".agents/skills", "~/.gemini/config/skills"],
+    "invocation": "Progressive disclosure from YAML frontmatter name/description (only names and descriptions enter context until activated).",
+    "progressive_disclosure": true,
+    "notes": "Plugin-scoped skills are namespaced automatically to prevent collisions with user or built-in skills."
+  },
+  "sandbox_profiles": [
+    {
+      "name": "workspace-default",
+      "mode": "workspace",
+      "filesystem": "Workspace-scoped tool approvals with selune-held-out-guard PreToolUse hard-blocking held_out_tests/ and obligations.mars tampering.",
+      "network": "host",
+      "cli_flags": [],
+      "use_case": "Interactive development with native plugin MCP, skills, rules, and camelCase PreToolUse hooks."
+    },
+    {
+      "name": "readonly-audit",
+      "mode": "read-only",
+      "filesystem": "Read-only inspection and verification via ./bin/selune doctor/test/prove/mars.",
+      "network": "restricted",
+      "cli_flags": ["--approval-mode", "plan"],
+      "use_case": "Read-only proof audits, code review, and MARS obligation checks."
+    }
+  ],
+  "trust_requirements": {
+    "required_for_project_config": false,
+    "mechanism": "Workspace plugins in .agents/plugins/ are enabled by default; disable any untrusted plugin with `agy plugin disable <name>` or `{\"plugins\":{\"<name>\":{\"enabled\":false}}}` in ~/.gemini/config/config.json before opening untrusted repos.",
+    "untrusted_risks": [
+      "Always inspect `.agents/plugins/*/hooks.json` and `mcp_config.json` before opening an untrusted third-party repository in Antigravity."
+    ],
+    "automation_flags": ["agy plugin list", "agy plugin enable selune", "agy plugin disable selune"]
+  },
+  "privacy_defaults": {
+    "training_opt_out": "Follows workspace/enterprise Antigravity account settings; keep secrets out of prompts and tool outputs.",
+    "memory_default": "conversation-scoped transcripts under ~/.gemini/antigravity-cli/brain/",
+    "ephemeral_flag": "Use isolated conversation sessions or delete scratch artifacts at lane end",
+    "env_overrides": {},
+    "notes": "Plugin hooks receive PLUGIN_ROOT and PLUGIN_DATA env vars and run synchronously with a 15-second timeout."
+  },
+  "install_script": "adapters/agy/install.sh",
+  "verification_command": "./adapters/agy/install.sh --target . --check"
+}

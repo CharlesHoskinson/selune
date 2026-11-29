@@ -1,0 +1,104 @@
+{
+  "$schema": "../../schemas/selune-language-adapter.v1.schema.json",
+  "schema": "selune-language-adapter/1",
+  "adapter_id": "lang:moonbit",
+  "language": "moonbit",
+  "display_name": "MoonBit 1.0 RC1 (First-Party Native Adapter)",
+  "version": "1.0.0",
+  "extensions": [
+    ".mbt",
+    ".mbti"
+  ],
+  "manifest_files": [
+    "moon.mod",
+    "moon.pkg",
+    "moon.work"
+  ],
+  "trust_tier": "tier_a_compiler",
+  "default_provenance": "compiler_resolved",
+  "identity_mapping": {
+    "logical_def_id": {
+      "scheme": "def:<module>/<pkg>/<kind>/<symbol>",
+      "example": "def:ledgerflow/auth/fn/verify",
+      "deterministic": true
+    },
+    "interface_digest": {
+      "prefix": "if:sha256:",
+      "source": "pkg.generated.mbti exported signature, visibility, and trait impls",
+      "canonicalization": "UTF-8 canonical .mbti declaration normalized with deterministic whitespace"
+    },
+    "body_digest": {
+      "prefix": "body:sha256:",
+      "source": "Canonicalized MoonBit AST body via libs/syntax + libs/identity",
+      "ignores_whitespace_comments": true,
+      "preserves_nominal_types": true
+    }
+  },
+  "tooling": {
+    "lsp": {
+      "command": "moon-lsp",
+      "args": [
+        "--stdio"
+      ],
+      "optional": false,
+      "companion_cli": [
+        "moon",
+        "ide"
+      ]
+    },
+    "fact_extractor": {
+      "kind": "compiler_native",
+      "command": "libs/cli/bin/agentic",
+      "args": [
+        "publish"
+      ]
+    },
+    "validator": {
+      "check_cmd": [
+        "moon",
+        "check",
+        "--frozen",
+        "--deny-warn"
+      ],
+      "test_cmd": [
+        "moon",
+        "test",
+        "--frozen",
+        "--deny-warn"
+      ],
+      "format_check_cmd": [
+        "moon",
+        "fmt",
+        "--check"
+      ],
+      "proof_cmd": [
+        "moon",
+        "prove",
+        "--frozen",
+        "--deny-warn"
+      ]
+    }
+  },
+  "edit_capabilities": {
+    "supported_ops": [
+      "Rename",
+      "ReplaceBody",
+      "ChangeSignature",
+      "ExtractFunction",
+      "AddDependency",
+      "RemoveDependency",
+      "ReplaceFileRegion"
+    ],
+    "read_set_supported": true,
+    "structural_ast_edits": true
+  },
+  "evidence_mapping": {
+    "pass_status": "proved",
+    "fail_status": "failed",
+    "timeout_status": "timeout",
+    "missing_tool_status": "tool-error",
+    "no_silent_upgrades": true
+  },
+  "wit_interface": "moonbit:agentic/language-adapter@1.0.0",
+  "notes": "Reference Tier-A adapter. Full compiler-resolved facts, deterministic .mbti interface digests, read-set semantic replay, and optional Why3/Z3/CVC5 moon prove formal evidence."
+}

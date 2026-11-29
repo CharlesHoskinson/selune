@@ -46,7 +46,7 @@ python3 verify_mars_site.py
 |---|---|
 | `index.html` | The page: hero and orrery, a five-step walkthrough of one requirement, the first check, the assurance levels and trust model, the grammar workbench, the `stale-source` simulator and the two modules |
 | `data/mars-data.js` | The rows, edges, sources and mutants of both modules, and the `stale-source` demo strings |
-| `data/source/*.graph.json` | The graphs from `mars1.py emit-graph`. The data module is extracted from these files. |
+| `data/source/*.graph.json` | The graphs from `./bin/selune mars emit-graph` (native MoonBit `libs/mars`). The data module is extracted from these files. |
 | `js/mars-scene.js` | The orrery: rings, bodies, filaments, camera views, the theme palette and the staleness pulse |
 | `js/mars-ui.js` | The controls: module switch, scope filter, inspector and node list, grammar tabs, copy buttons, simulator and theme toggle |
 | `css/tokens.css` | Selûne Design Language v2 tokens: Astral Midnight (dark) and Celestial Vellum (light) |

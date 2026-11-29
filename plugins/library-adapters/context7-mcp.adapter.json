@@ -1,0 +1,36 @@
+{
+  "$schema": "../../schemas/selune-library-adapter.v1.schema.json",
+  "schema": "selune-library-adapter/1",
+  "adapter_id": "lib:context7-mcp",
+  "library": "context7",
+  "display_name": "Context7 MCP (Dynamic Version-Pinned Library Documentation)",
+  "version": "1.0.0",
+  "library_version_pin": "per-query-version-pinned",
+  "languages": [
+    "*"
+  ],
+  "source_kind": "context7_mcp",
+  "retrieval": {
+    "channels": [
+      {
+        "kind": "context7_mcp",
+        "locator": "mcp://context7/query-docs",
+        "offline_capable": false,
+        "cache_ttl_seconds": 1800
+      }
+    ],
+    "max_tokens_per_query": 4096,
+    "deterministic_cache_key": true
+  },
+  "trust_boundary": {
+    "untrusted": true,
+    "advisory_only": true,
+    "authoritative_commit_gate": false,
+    "prompt_injection_filter": true,
+    "source_wins_on_conflict": true,
+    "provenance": "llm_inferred",
+    "context_pack_channel": "knowledge"
+  },
+  "wit_interface": "moonbit:agentic/library-adapter@1.0.0",
+  "notes": "Optional third-party MCP documentation bridge for arbitrary external libraries. Output is always quarantined through Selune's prompt-injection filter, placed in pack.knowledge, and never consulted by the commit queue."
+}

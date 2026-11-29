@@ -197,6 +197,214 @@
         "export PATH=\"$HOME/.moon/bin:$PATH\" LC_ALL=C TZ=UTC; cd games/selunecraft && moon check src/web"
       ],
       "timeout": 60
+    },
+    {
+      "id": "SC2-001",
+      "uid": "5d0f3c1e-8a47-4f2b-9c61-2e7b0a9d4f11",
+      "statement": "When the player creates a world with the Survival or Creative rule set, the SeluneCraft v2 game kernel shall apply the selected rule set's damage, hunger, block drop, item consumption, and flight rules until the world is closed.",
+      "statement_digest": "sha256-ears-utf8-v1:7d0635b510750fcd926485f2d5315d234aa95d1840908b55d92f9f0f4891aaaf",
+      "specification": "specifications/selunecraft-v2.md#sc2-001-survival-and-creative-game-modes",
+      "check": [
+        "bash",
+        "-lc",
+        "export PATH=\"$HOME/.moon/bin:$HOME/.elan/bin:$PATH\" LC_ALL=C TZ=UTC; cd games/selunecraft && moon test held_out_tests/survival"
+      ],
+      "timeout": 90
+    },
+    {
+      "id": "SC2-002",
+      "uid": "a3c94e27-1b5d-4e86-8f02-7d6a1c3b9e42",
+      "statement": "The SeluneCraft v2 survival kernel shall keep player health and player hunger as integers within the closed range 0 to 20 after every damage, healing, eating, and starvation update.",
+      "statement_digest": "sha256-ears-utf8-v1:e99f557260a69146b02564a038f4a1e23d5f1a04aa7144ac4d352731edfe9a0e",
+      "specification": "specifications/selunecraft-v2.md#sc2-002-bounded-health-and-hunger",
+      "check": [
+        "bash",
+        "-lc",
+        "export PATH=\"$HOME/.moon/bin:$HOME/.elan/bin:$PATH\" LC_ALL=C TZ=UTC; cd games/selunecraft && moon test held_out_tests/survival"
+      ],
+      "timeout": 90
+    },
+    {
+      "id": "SC2-003",
+      "uid": "e81b5f60-2c9a-4d37-a4e8-3f0c6b7d2a93",
+      "statement": "If the player's eye voxel stays in water for more than 10 seconds or the player lands after a fall of more than 3 blocks in Survival mode, then the SeluneCraft v2 survival kernel shall apply 2 health points of drowning damage per second after oxygen reaches 0 and 1 health point of fall damage per block fallen beyond 3 blocks.",
+      "statement_digest": "sha256-ears-utf8-v1:3a1046337843e9441df3472eece8aadd882262e54c7f943282abd163b9c47cc6",
+      "specification": "specifications/selunecraft-v2.md#sc2-003-oxygen-and-fall-damage",
+      "check": [
+        "bash",
+        "-lc",
+        "export PATH=\"$HOME/.moon/bin:$HOME/.elan/bin:$PATH\" LC_ALL=C TZ=UTC; cd games/selunecraft && moon test held_out_tests/survival"
+      ],
+      "timeout": 90
+    },
+    {
+      "id": "SC2-004",
+      "uid": "0f6a2d9b-7e31-4c58-b9d4-8a2e5f1c7b04",
+      "statement": "If player health reaches 0 or the player falls below y = -16, then the SeluneCraft v2 survival kernel shall drop the backpack and hotbar contents as item entities at the death position and respawn the player at the Moonstone Shrine with 20 health, 20 hunger, and 10 oxygen.",
+      "statement_digest": "sha256-ears-utf8-v1:5036554e525a337e11110658a913ec6039edddd59244668dce1f0b5dd5bd9330",
+      "specification": "specifications/selunecraft-v2.md#sc2-004-death-and-respawn-at-the-moonstone-shrine",
+      "check": [
+        "bash",
+        "-lc",
+        "export PATH=\"$HOME/.moon/bin:$HOME/.elan/bin:$PATH\" LC_ALL=C TZ=UTC; cd games/selunecraft && moon test held_out_tests/survival"
+      ],
+      "timeout": 90
+    },
+    {
+      "id": "SC2-005",
+      "uid": "7b2e8c41-5f06-4a9d-8e17-c4d3a2b6f915",
+      "statement": "The SeluneCraft v2 inventory shall hold 27 backpack slots and 9 hotbar slots with at most 64 items per stack and 1 item per tool stack, and conserve the total count of each item kind across every pickup, drop, split, merge, and slot move.",
+      "statement_digest": "sha256-ears-utf8-v1:5e6d4054b5bfd3b992aa9a50b7a7c2cfc4b3dc7f6c58c4fb5852fbfe79cd46d6",
+      "specification": "specifications/selunecraft-v2.md#sc2-005-backpack-and-hotbar-inventory-with-item-conservation",
+      "check": [
+        "bash",
+        "-lc",
+        "export PATH=\"$HOME/.moon/bin:$HOME/.elan/bin:$PATH\" LC_ALL=C TZ=UTC; cd games/selunecraft && moon test held_out_tests/inventory"
+      ],
+      "timeout": 90
+    },
+    {
+      "id": "SC2-006",
+      "uid": "c95d1a73-3e8b-4f20-a6c9-1b7e4d0f8a26",
+      "statement": "When the player transfers items between the inventory and a Moonstone Chest, the SeluneCraft v2 container system shall move whole or partial stacks into the 27 chest slots without creating or destroying items and persist the chest contents with the chest block position.",
+      "statement_digest": "sha256-ears-utf8-v1:f3dfd7cec860e5afbed0fccb4a3e0f0ea48cb85c4758208075883b3aa04cc418",
+      "specification": "specifications/selunecraft-v2.md#sc2-006-moonstone-chest-storage",
+      "check": [
+        "bash",
+        "-lc",
+        "export PATH=\"$HOME/.moon/bin:$HOME/.elan/bin:$PATH\" LC_ALL=C TZ=UTC; cd games/selunecraft && moon test held_out_tests/inventory"
+      ],
+      "timeout": 90
+    },
+    {
+      "id": "SC2-007",
+      "uid": "2e4f7b90-9c13-4d6a-b8e5-0a1f3c7d6e37",
+      "statement": "When the player confirms a recipe in the 2x2 hand grid or the 3x3 Moonstone Crafting Table, the SeluneCraft v2 crafting system shall consume exactly the recipe inputs and add exactly the recipe output in one atomic step, and refuse a craft whose output lacks a free inventory slot.",
+      "statement_digest": "sha256-ears-utf8-v1:e692ec31d7f2c3bd47aca91d93bb2c4e21ec4c86f9aeffb8b36af7b06d960882",
+      "specification": "specifications/selunecraft-v2.md#sc2-007-hand-and-moonstone-crafting-table-recipes",
+      "check": [
+        "bash",
+        "-lc",
+        "export PATH=\"$HOME/.moon/bin:$HOME/.elan/bin:$PATH\" LC_ALL=C TZ=UTC; cd games/selunecraft && moon test held_out_tests/crafting"
+      ],
+      "timeout": 90
+    },
+    {
+      "id": "SC2-008",
+      "uid": "9a1c6e38-4b72-4f05-9d3a-6e8b2c1f0d48",
+      "statement": "While a Silverfire Furnace holds fuel and a smeltable input, the SeluneCraft v2 furnace system shall burn fuel and convert 1 input item into 1 output item after each 10 seconds of burn time, and stop smelting at a full 64-item output slot.",
+      "statement_digest": "sha256-ears-utf8-v1:7167ef36c31f78619f9cd161f45f1c912621553446d5c17894f4934d3f4f5cdb",
+      "specification": "specifications/selunecraft-v2.md#sc2-008-silverfire-furnace-smelting",
+      "check": [
+        "bash",
+        "-lc",
+        "export PATH=\"$HOME/.moon/bin:$HOME/.elan/bin:$PATH\" LC_ALL=C TZ=UTC; cd games/selunecraft && moon test held_out_tests/crafting"
+      ],
+      "timeout": 90
+    },
+    {
+      "id": "SC2-009",
+      "uid": "4d8b2f61-0e95-4c3a-a7f6-9b1d5e2c8a59",
+      "statement": "While the player holds the break input on a breakable block, the SeluneCraft v2 mining system shall advance break progress through 4 crack stages over the block hardness divided by the held tool speed, then drop the tier-gated item for that block and decrease the held tool durability by 1.",
+      "statement_digest": "sha256-ears-utf8-v1:631090902009eb13a66f2740b0a85fb9ab445f8d06270acbdf309bdf629f13d8",
+      "specification": "specifications/selunecraft-v2.md#sc2-009-hold-to-break-mining-with-tool-tiers-and-durability",
+      "check": [
+        "bash",
+        "-lc",
+        "export PATH=\"$HOME/.moon/bin:$HOME/.elan/bin:$PATH\" LC_ALL=C TZ=UTC; cd games/selunecraft && moon test held_out_tests/mining"
+      ],
+      "timeout": 90
+    },
+    {
+      "id": "SC2-010",
+      "uid": "b6e3a9d2-7c48-4f1e-8b05-2d9f6a3c1e60",
+      "statement": "When generating a world from a 64-bit seed, the SeluneCraft v2 world generator shall produce identical voxels for identical seeds with Moonmeadow, Silverpine Highlands, and Starlight Canyon biomes, surface cave entrances, and coal, iron, moonsteel, and Tears Crystal ore veins at fixed depth bands.",
+      "statement_digest": "sha256-ears-utf8-v1:0f8f866ad811c551d9b14667412d70b5b47873d20c4f8d0d36f94bf287c332ea",
+      "specification": "specifications/selunecraft-v2.md#sc2-010-biomes-caves-and-ore-veins",
+      "check": [
+        "bash",
+        "-lc",
+        "export PATH=\"$HOME/.moon/bin:$HOME/.elan/bin:$PATH\" LC_ALL=C TZ=UTC; cd games/selunecraft && moon test held_out_tests/worldgen"
+      ],
+      "timeout": 120
+    },
+    {
+      "id": "SC2-011",
+      "uid": "1c7f4e85-6a29-4b3d-9e70-5f2a8d6b4c71",
+      "statement": "The SeluneCraft v2 block simulation shall spread flowing water up to 7 blocks horizontally from each source block, drop each unsupported sand block by 1 voxel per 50 ms simulation tick, and toggle placed doors between open and closed states on use.",
+      "statement_digest": "sha256-ears-utf8-v1:52f6f5b262ce434a25a4ea054ef3040bd4ee89f4162fa0b0545b10fb8054fa39",
+      "specification": "specifications/selunecraft-v2.md#sc2-011-flowing-water-gravity-sand-and-functional-blocks",
+      "check": [
+        "bash",
+        "-lc",
+        "export PATH=\"$HOME/.moon/bin:$HOME/.elan/bin:$PATH\" LC_ALL=C TZ=UTC; cd games/selunecraft && moon test held_out_tests/worldgen"
+      ],
+      "timeout": 120
+    },
+    {
+      "id": "SC2-012",
+      "uid": "f2a8d5c4-3b61-4e97-a1d8-7c0e9b5f2d82",
+      "statement": "The SeluneCraft v2 entity system shall spawn Moon-Wisp and Glow-Sheep passive mobs on lit grass, spawn Umbra-Slime and Shadow-Stalker hostile mobs at night on blocks with light level below 8, and resolve each melee hit with damage, knockback, 500 ms invulnerability frames, and defined loot drops.",
+      "statement_digest": "sha256-ears-utf8-v1:df31716753cd52fc544d09870938a13a9bed707fb377df5c7791d102813f6e8a",
+      "specification": "specifications/selunecraft-v2.md#sc2-012-passive-and-hostile-mobs-with-melee-combat",
+      "check": [
+        "bash",
+        "-lc",
+        "export PATH=\"$HOME/.moon/bin:$HOME/.elan/bin:$PATH\" LC_ALL=C TZ=UTC; cd games/selunecraft && moon test held_out_tests/entities"
+      ],
+      "timeout": 120
+    },
+    {
+      "id": "SC2-013",
+      "uid": "6e9d3b17-8f42-4a5c-b2e6-0d7c1a9f3b93",
+      "statement": "The SeluneCraft v2 sky system shall advance a continuous 20-minute day and night cycle through 8 Selune lunar phases that scale night brightness and hostile spawn rate, and propagate block light from torches, lanterns, and Tears Crystal from level 15 down by 1 per voxel.",
+      "statement_digest": "sha256-ears-utf8-v1:b9d6ac470cd65d929e447be783efdeef1e84e4aaccff2fee952784cfc60c6dad",
+      "specification": "specifications/selunecraft-v2.md#sc2-013-day-and-night-cycle-lunar-phases-and-block-light",
+      "check": [
+        "bash",
+        "-lc",
+        "export PATH=\"$HOME/.moon/bin:$HOME/.elan/bin:$PATH\" LC_ALL=C TZ=UTC; cd games/selunecraft && moon test held_out_tests/sky"
+      ],
+      "timeout": 90
+    },
+    {
+      "id": "SC2-014",
+      "uid": "8b4c0f29-1d75-4e3a-9f86-3a5e7d2c0b14",
+      "statement": "When the player saves a world, the SeluneCraft v2 persistence system shall write a versioned JSON delta of changed voxels, inventory, containers, entities, time, and seed to localStorage and to an exportable file, so that loading the delta onto the same seed reproduces an identical world hash.",
+      "statement_digest": "sha256-ears-utf8-v1:892571940ae727f5666aac47c79178e1292f9288d8db9f2c39dc8651b63d3647",
+      "specification": "specifications/selunecraft-v2.md#sc2-014-deterministic-world-save-load-and-settings",
+      "check": [
+        "bash",
+        "-lc",
+        "export PATH=\"$HOME/.moon/bin:$HOME/.elan/bin:$PATH\" LC_ALL=C TZ=UTC; cd games/selunecraft && moon test held_out_tests/persistence"
+      ],
+      "timeout": 90
+    },
+    {
+      "id": "SC2-015",
+      "uid": "d07a5e62-9c38-4b1f-a4d9-8e6b3f0c2a25",
+      "statement": "The SeluneCraft v2 audio mixer shall play the 23 cues of audio-cue-sheet.json through separate music, ambience, and effects buses at each cue's target loudness, crossfade the day and midnight music beds over 4 seconds at dusk and dawn, and pan each spatial cue by listener position.",
+      "statement_digest": "sha256-ears-utf8-v1:0837893c9135b53c055ce2383092cbc883299dd718c2c2415a113d65acb017f8",
+      "specification": "specifications/selunecraft-v2.md#sc2-015-elevenlabs-studio-audio-cue-sheet-and-mixer",
+      "check": [
+        "bash",
+        "-lc",
+        "export PATH=\"$HOME/.moon/bin:$HOME/.elan/bin:$PATH\" LC_ALL=C TZ=UTC; python3 -I games/selunecraft/tools/validate_cue_sheet.py games/selunecraft/audio-cue-sheet.json --manifest games/selunecraft/web/audio/manifest.json"
+      ],
+      "timeout": 60
+    },
+    {
+      "id": "SC2-016",
+      "uid": "3f5b8e94-2a06-4c7d-8b31-9e4f0a6d5c36",
+      "statement": "The SeluneCraft v2 survival kernel shall pass Quint simulation of survival_crafting.qnt with no invariant violation, cause each of the 2 declared mutants to violate its expected invariants, and discharge each open MARS 1.0 implementation obligation with moon prove before the release gate accepts the kernel.",
+      "statement_digest": "sha256-ears-utf8-v1:eeb5f1353a1189c5c0434567c74220838af8d960142b6a8a85d7a881c5db176c",
+      "specification": "specifications/selunecraft-v2.md#sc2-016-verified-survival-kernel-and-selune-framework-coverage",
+      "check": [
+        "bash",
+        "-lc",
+        "export PATH=\"$HOME/.moon/bin:$HOME/.elan/bin:$PATH\" LC_ALL=C TZ=UTC; cd games/selunecraft && quint typecheck spec/survival_crafting.qnt && python3 -B ../../mars-next/tools/mars1/mars1.py check obligations.mars && ../../libs/mars/_build/native/release/build/cmd/cmd.exe check obligations.mars && moon prove src/survival/kernel"
+      ],
+      "timeout": 300
     }
   ]
 }

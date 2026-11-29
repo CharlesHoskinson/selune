@@ -1,0 +1,80 @@
+{
+  "moonbit": {
+    "command": "moon-lsp",
+    "args": [
+      "--stdio"
+    ],
+    "extensionToLanguage": {
+      ".mbt": "moonbit",
+      ".mbti": "moonbit"
+    },
+    "initializationOptions": {
+      "seluneAdapter": "plugins/language-adapters/moonbit.adapter.json",
+      "companionCli": "moon ide",
+      "companionCommands": {
+        "definition": ["moon", "ide", "peek-def"],
+        "references": ["moon", "ide", "find-references"],
+        "rename": ["moon", "ide", "rename"],
+        "hover": ["moon", "ide", "hover"],
+        "outline": ["moon", "ide", "outline"],
+        "analyze": ["moon", "ide", "analyze"],
+        "doc": ["moon", "ide", "doc"]
+      }
+    },
+    "optional": false
+  },
+  "rust": {
+    "command": "rust-analyzer",
+    "args": [],
+    "extensionToLanguage": {
+      ".rs": "rust"
+    },
+    "initializationOptions": {
+      "seluneAdapter": "plugins/language-adapters/rust.adapter.json"
+    },
+    "optional": true
+  },
+  "typescript": {
+    "command": "typescript-language-server",
+    "args": [
+      "--stdio"
+    ],
+    "extensionToLanguage": {
+      ".ts": "typescript",
+      ".tsx": "typescriptreact",
+      ".mts": "typescript",
+      ".cts": "typescript"
+    },
+    "initializationOptions": {
+      "seluneAdapter": "plugins/language-adapters/typescript.adapter.json"
+    },
+    "optional": true
+  },
+  "python": {
+    "command": "ty",
+    "args": [
+      "server"
+    ],
+    "extensionToLanguage": {
+      ".py": "python",
+      ".pyi": "python"
+    },
+    "initializationOptions": {
+      "seluneAdapter": "plugins/language-adapters/python.adapter.json"
+    },
+    "optional": true
+  },
+  "go": {
+    "command": "gopls",
+    "args": [
+      "serve"
+    ],
+    "extensionToLanguage": {
+      ".go": "go"
+    },
+    "initializationOptions": {
+      "seluneAdapter": "plugins/language-adapters/go.adapter.json"
+    },
+    "optional": true
+  }
+}

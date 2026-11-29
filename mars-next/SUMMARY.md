@@ -1,6 +1,6 @@
 # MARS 1.0 verification summary
 
-The reference compiler checked two independent modules. Token escrow covers all ten of its source requirements. The Selûne example binds the existing commit-queue model, its proof file and the queue requirement from the platform manifest. All 29 compiler regression tests and all ten new-project checklist steps passed. Both examples have outstanding implementation obligations.
+The native MoonBit 1.0 RC1 MARS 1.0 compiler (`libs/mars/`, invoked via `./bin/selune mars`) checked two independent modules. Token escrow covers all ten of its source requirements. The Selûne example binds the existing commit-queue model, its proof file and the queue requirement from the platform manifest. All pure MoonBit library tests across `wasm`, `native`, and `js`, the native `mars1 self-test` regression suite, and all ten new-project checklist steps (`mars1 verify-checklist`) passed with zero Python code in MARS. Both examples have outstanding implementation obligations.
 
 | Audited result | Token escrow | Selûne commit queue |
 | --- | ---: | ---: |
@@ -33,9 +33,9 @@ Quint search produces observations at the declared bounds. Veil can establish an
 | 7 | Replacing the conclusion with `True` produced a closed-proposition diagnostic. |
 | 8 | Weakening the funding condition caused a proof-type mismatch. |
 | 9 | The full audit printed the three outstanding journal types and checked the established rows. |
-| 10 | A renamed copy passed checking and coverage with its original Quint, Lean and DrWatt files and zero project-specific Python files. |
+| 10 | A renamed copy passed checking and coverage with its original Quint, Lean and DrWatt files and zero project-specific glue scripts. |
 
-The checklist uses one generic Python runner and a declarative fixture. Its transcript records commands, output and expected failures. [Verification transcript](examples/VERIFY-REPORT.md) · [Checklist runner](examples/verify_checklist.py)
+The checklist uses the native MoonBit `mars1 verify-checklist` subcommand and a declarative `checklist.toml` fixture. Its transcript records commands, output and expected failures. [Verification transcript](examples/VERIFY-REPORT.md) · [Checklist fixture](examples/token_escrow/checklist.toml) · [Native compiler](../libs/mars/README.md)
 
 ## Independent integration checks
 

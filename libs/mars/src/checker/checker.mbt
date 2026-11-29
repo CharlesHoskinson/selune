@@ -3081,6 +3081,90 @@ pub fn check_document(
     }
   }
 
+  // Trust catalog membership check: every assumed statement/assumption must be
+  // explicitly admitted once by a trust block, and any GIVEN assumption must be
+  // admitted by one of the consuming row's named trust blocks.
+  let allowed_assumed : Map[String, Bool] = Map([])
+  let trust_admits_map : Map[String, Array[String]] = Map([])
+  for rb in resolved_blocks {
+    if rb.block.kind == "trust" {
+      let admitted_list : Array[String] = []
+      for f in rb.block.fields {
+        if f.key == "admits" {
+          for aid in extract_id_list(f.raw_args) {
+            let qaid = rb.prefix + aid
+            admitted_list.push(qaid)
+            if allowed_assumed.contains(qaid) {
+              diags.push(
+                err_diag(
+                  "MARS-E029",
+                  "trust-catalog: statement or assumption '" + qaid + "' is admitted more than once",
+                  f.span,
+                  rb.qualified_id,
+                  "admit each assumption in at most one trust block",
+                ),
+              )
+            } else {
+              allowed_assumed[qaid] = true
+            }
+          }
+        }
+      }
+      trust_admits_map[rb.qualified_id] = admitted_list
+    }
+  }
+  for rb in resolved_blocks {
+    let qid = rb.qualified_id
+    let row_admitted : Map[String, Bool] = Map([])
+    for f in rb.block.fields {
+      if f.key == "trust" {
+        for tid in extract_id_list(f.raw_args) {
+          let qtid = rb.prefix + tid
+          match trust_admits_map.get(qtid) {
+            Some(alist) =>
+              for a in alist {
+                row_admitted[a] = true
+              }
+            None => ()
+          }
+        }
+      }
+    }
+    match row_by_id.get(qid) {
+      Some(r) => {
+        for g in r.given {
+          match closure_map.get(g) {
+            Some("assumed") =>
+              if !row_admitted.contains(g) {
+                diags.push(
+                  err_diag(
+                    "MARS-E029",
+                    "trust-catalog: GIVEN assumption '" + g + "' is outside this row's named trust set",
+                    rb.block.span,
+                    qid,
+                    "reference a trust block that `admits " + g + "`",
+                  ),
+                )
+              }
+            _ => ()
+          }
+        }
+        if closure_map.get(qid) == Some("assumed") && !allowed_assumed.contains(qid) {
+          diags.push(
+            err_diag(
+              "MARS-E029",
+              "trust-catalog: assumption '" + qid + "' requires an explicit trust catalog entry",
+              rb.block.span,
+              qid,
+              "add a `trust` block with `admits " + rb.local_id + "`",
+            ),
+          )
+        }
+      }
+      None => ()
+    }
+  }
+
   // M4: Compute gate sidecar freshness against resolved row hash, defining module hash,
   // and stale-source state!
   let evaluated_gates : Array[GateRecord] = []

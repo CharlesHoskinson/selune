@@ -1,0 +1,9 @@
+# OpenAI Codex CLI lane profile: selune-audit (read-only verification/review)
+# Codex 0.134+ rule: copy to ~/.codex/selune-audit.config.toml and invoke with
+# `codex -p selune-audit` (top-level keys only; NEVER wrap in [profiles.*]).
+
+sandbox_mode = "read-only"
+approval_policy = "never"
+model_reasoning_effort = "high"
+project_doc_max_bytes = 32768
+project_root_markers = [".git"]

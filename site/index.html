@@ -104,7 +104,7 @@
           <article class="panel trust-core">
             <h3>Platform &amp; Toolchain Constraints</h3>
             <ul>
-              <li><strong>Linux-only sandbox:</strong> Hermetic execution uses Linux <code>bwrap</code>, cgroups v2, and optional btrfs CoW <code>_build</code> seeding. macOS and Windows users can run Tier 0 (<code>moon test</code>, standalone <code>mars1.py</code>, <code>libs/mars</code>) without Linux namespaces.</li>
+              <li><strong>Linux-only sandbox:</strong> Hermetic execution uses Linux <code>bwrap</code>, cgroups v2, and optional btrfs CoW <code>_build</code> seeding. macOS and Windows users can run Tier 0 (<code>moon test</code>, standalone native <code>libs/mars</code>) without Linux namespaces.</li>
               <li><strong>Pre-release compiler:</strong> Pinned to <strong>MoonBit 1.0 RC1</strong> (compiler <code>moonc v1.0.0-rc1+3c0520448</code>, CLI <code>moon 0.1.20261126</code>)—expect release-candidate churn until 1.0 GA.</li>
               <li><strong>Proof scope boundary:</strong> All <strong>18/18</strong> Lean 4.35.0 proofs verify <strong>protocol models</strong> (<code>commit_queue.qnt</code> and <code>cell_lifecycle.qnt</code>); code-level refinement (<code>QueueImplementation</code>) remains open.</li>
               <li><strong>Operational footprint:</strong> SQLite index rebuild took <code>3.9 s</code> on 96 facts (7-package Ledgerflow); Lean/Veil/Quint proof checks require a separate formal toolchain install (Tier 2).</li>
@@ -114,7 +114,7 @@
           <article class="panel trust-core">
             <h3>Adopt One Piece at a Time</h3>
             <ul>
-              <li><strong>MARS 1.0 (<code>mars-next/</code>)</strong> <span class="badge badge-measured">Beta · Standalone</span> — Zero-dependency Python 3.11+ requirement-to-proof ledger usable on any language repo without Selûne (<a href="mars.html#standalone">standalone guide</a>).</li>
+              <li><strong>MARS 1.0 (<code>libs/mars/</code> &amp; <code>mars-next/</code>)</strong> <span class="badge badge-measured">Beta · Standalone</span> — Pure MoonBit 1.0 RC1 requirement-to-proof ledger (zero Python dependency) usable on any language repo without Selûne (<a href="mars.html#standalone">standalone guide</a>).</li>
               <li><strong>Fact Store &amp; <code>agentic find</code></strong> <span class="badge badge-measured">Beta</span> — Read-only SQLite compiler symbol index (<code>0.95 ms</code> live retrieval on Ledgerflow) adoptable before any merge automation.</li>
               <li><strong>Worktree Cells &amp; <code>bwrap</code> Sandbox</strong> <span class="badge badge-measured">Beta · Linux</span> — Isolated candidate execution, private object directories, and automated GC.</li>
               <li><strong>Stateless MCP 2026-07-28 Gateway</strong> <span class="badge badge-measured">Beta</span> — Horizontal HTTP/stdio tool gateway for external agent fleets.</li>
@@ -152,7 +152,7 @@
               <tr>
                 <td><strong>MARS 1.0</strong></td>
                 <td>Language-agnostic formal obligation ledger linking requirements to Quint/Veil/Lean proofs and run receipts.</td>
-                <td>Yes (stdlib Python + optional Lean)</td>
+                <td>Yes (native MoonBit binary + optional Lean)</td>
                 <td><a href="mars.html">MARS 1.0 Guide</a> · <a href="mars-3d/index.html">3D Proof Orrery</a></td>
               </tr>
               <tr>
@@ -316,8 +316,8 @@ python3 libs/toolchain/runner/moon_runner.py --cwd libs/toolchain m0-repro --run
 python3 libs/facts/tools/index_workspace.py --repo beta-app/ledgerflow --store /tmp/selune-store
 ./libs/cli/bin/agentic --repo beta-app/ledgerflow find --name verify
 
-# 3. Check a standalone MARS 1.0 obligation module (stdlib Python 3.11+ only)
-python3 -B mars-next/tools/mars1/mars1.py check mars-next/examples/token_escrow/obligations.mars --fresh</code></pre>
+# 3. Check a standalone MARS 1.0 obligation module (pure MoonBit libs/mars compiler)
+./bin/selune mars check mars-next/examples/token_escrow/obligations.mars --fresh</code></pre>
           <button class="copy-btn" type="button" data-copy>Copy</button>
         </div>
 

@@ -1,0 +1,393 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://moonbit-agentic-platform.local/schemas/selune-agent-adapter.v1.schema.json",
+  "title": "SeluneAgentAdapterV1",
+  "description": "Manifest schema (selune-agent-adapter/1) describing a native Selûne adapter for an agent CLI (Grok, Codex, Claude Code, Muse Code, or Antigravity).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "id",
+    "cli",
+    "vendor",
+    "display_name",
+    "version",
+    "config_files",
+    "mcp_wiring",
+    "hooks",
+    "rules_discovery",
+    "skills_discovery",
+    "sandbox_profiles",
+    "trust_requirements",
+    "privacy_defaults",
+    "install_script",
+    "verification_command"
+  ],
+  "properties": {
+    "schema": {
+      "const": "selune-agent-adapter/1",
+      "description": "Exact adapter manifest schema version."
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^selune-[a-z0-9][a-z0-9-]{1,48}$",
+      "description": "Stable unique identifier for this adapter bundle."
+    },
+    "cli": {
+      "type": "string",
+      "enum": ["grok", "codex", "claude", "muse", "agy"],
+      "description": "Canonical executable name of the target agent CLI."
+    },
+    "vendor": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "Vendor or organization publishing the agent CLI."
+    },
+    "display_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "description": "Human-readable name of the target CLI."
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "description": "Semantic version of the Selûne adapter bundle."
+    },
+    "config_files": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Repository, profile, and bundle files shipped by this adapter.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "scope", "format", "purpose", "auto_discovered"],
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^(?!/)(?!.*\\.\\.).+$",
+            "description": "Portable repository-relative path (no leading slash or parent traversal)."
+          },
+          "scope": {
+            "type": "string",
+            "enum": ["repo", "user_template", "profile", "plugin", "script", "doc"]
+          },
+          "format": {
+            "type": "string",
+            "enum": ["toml", "json", "markdown", "rhai", "shell"]
+          },
+          "purpose": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 240
+          },
+          "auto_discovered": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "mcp_wiring": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "server_name",
+        "transports",
+        "command",
+        "args",
+        "config_path",
+        "mode",
+        "protocol_version"
+      ],
+      "properties": {
+        "server_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "transports": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": ["stdio", "streamable_http"]
+          }
+        },
+        "command": {
+          "type": "string",
+          "minLength": 1
+        },
+        "args": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "config_path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["optional", "required", "default"]
+        },
+        "protocol_version": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "http_endpoint_note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 320
+        },
+        "cli_add_command": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        }
+      }
+    },
+    "hooks": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "supported",
+        "config_path",
+        "events",
+        "payload_casing",
+        "guard_script",
+        "execution_model",
+        "trust_model"
+      ],
+      "properties": {
+        "supported": {
+          "type": "boolean"
+        },
+        "config_path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "events": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "payload_casing": {
+          "type": "string",
+          "enum": ["snake_case", "camelCase", "both"]
+        },
+        "guard_script": {
+          "type": "string",
+          "minLength": 1
+        },
+        "execution_model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 280
+        },
+        "trust_model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 280
+        }
+      }
+    },
+    "rules_discovery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["files", "precedence", "size_limit_bytes", "notes"],
+      "properties": {
+        "files": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "precedence": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 320
+        },
+        "size_limit_bytes": {
+          "oneOf": [
+            { "type": "integer", "minimum": 1 },
+            { "type": "null" }
+          ]
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        }
+      }
+    },
+    "skills_discovery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["paths", "invocation", "progressive_disclosure", "notes"],
+      "properties": {
+        "paths": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "invocation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "progressive_disclosure": {
+          "type": "boolean"
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        }
+      }
+    },
+    "sandbox_profiles": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "mode", "filesystem", "network", "cli_flags", "use_case"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "mode": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "filesystem": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "network": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "profile_file": {
+            "type": "string",
+            "minLength": 1
+          },
+          "cli_flags": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "use_case": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      }
+    },
+    "trust_requirements": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "required_for_project_config",
+        "mechanism",
+        "untrusted_risks",
+        "automation_flags"
+      ],
+      "properties": {
+        "required_for_project_config": {
+          "type": "boolean"
+        },
+        "mechanism": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 280
+        },
+        "untrusted_risks": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "automation_flags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "privacy_defaults": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "training_opt_out",
+        "memory_default",
+        "ephemeral_flag",
+        "env_overrides",
+        "notes"
+      ],
+      "properties": {
+        "training_opt_out": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "memory_default": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "ephemeral_flag": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "env_overrides": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        }
+      }
+    },
+    "install_script": {
+      "type": "string",
+      "pattern": "^adapters/[a-z0-9-]+/install\\.sh$"
+    },
+    "verification_command": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 280
+    }
+  }
+}

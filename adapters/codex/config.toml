@@ -1,0 +1,18 @@
+# Selûne project configuration for OpenAI Codex CLI
+# Loaded automatically once this project directory is trusted in ~/.codex/config.toml.
+# Top-level keys MUST appear before any [table] header.
+
+project_doc_max_bytes = 32768
+project_root_markers = [".git"]
+
+[sandbox_workspace_write]
+network_access = false
+
+[mcp_servers.selune]
+command = "node"
+args = ["libs/mcp/bin/agentic-mcp.mjs", "--transport", "stdio"]
+required = false
+
+[mcp_servers.selune.env]
+MCP_PROTOCOL_VERSION = "2026-07-28"
+AGENTIC_TELEMETRY_MODE = "jsonl"

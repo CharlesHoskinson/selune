@@ -1,0 +1,28 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(.env*)",
+      "Read(**/*.pem)",
+      "Write(.env*)",
+      "Write(**/*.pem)",
+      "Edit(.env*)",
+      "Edit(**/*.pem)",
+      "Write(held_out_tests/**)",
+      "Edit(held_out_tests/**)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./scripts/selune-guard-held-out.sh",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "name": "selune",
+  "author": {
+    "name": "Charles Hoskinson",
+    "url": "https://github.com/CharlesHoskinson"
+  },
+  "homepage": "https://github.com/CharlesHoskinson/selune",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/CharlesHoskinson/selune.git"
+  }
+}

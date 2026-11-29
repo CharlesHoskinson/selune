@@ -4,22 +4,23 @@ MARS gives each requirement a stable identifier and an explicit proof obligation
 
 ## Run the escrow example
 
-Use Python 3.11 or later. The compiler uses the Python standard library. For this example, install Quint 0.35.0 with its Node runtime, a ready Veil workspace, Lake and Lean 4.35.0. The full checklist also uses DrWatt and the host's systemd user manager. Set `DRWATT` to the executable if it is outside the default search paths.
+MARS 1.0 ships as a pure native **MoonBit 1.0 RC1** toolchain in [`libs/mars/`](../libs/mars/README.md) with zero Python dependency. Build the native binary with `(cd libs/mars && moon build --frozen --target native --release --deny-warn cmd)` or invoke it directly via `./bin/selune mars` (which builds the release binary automatically on first use). For the escrow example, install MoonBit 1.0 RC1, Quint 0.35.0 with its Node runtime, a ready Veil workspace, Lake and Lean 4.35.0. The full checklist also uses DrWatt. Set `DRWATT` to the executable if it is outside the default search paths.
 
-Run these commands from the repository root on the fleet host. The shell function applies the host's memory limits to each invocation.
+Run these commands from the repository root (on shared Linux hosts, wrap heavy `--exercise` or `audit` runs in a memory-capped `systemd-run --user --scope` if desired):
 
 ```bash
-source ~/.config/ai-scratch/agent-env.sh
-capped() { systemd-run --user --scope -p MemoryMax=12G -p MemorySwapMax=2G -- "$@"; }
-mars() { capped python3 -B mars-next/tools/mars1/mars1.py "$@"; }
+# Build native MoonBit release binary once (or let ./bin/selune mars build on demand)
+(cd libs/mars && moon build --frozen --target native --release --deny-warn cmd)
+
 project=mars-next/examples/token_escrow/obligations.mars
 
-mars check "$project" --fresh
-mars coverage "$project" --json
-mars audit "$project"
-mars status "$project" --audit --json
-mars emit-graph "$project" --audit -o "$TMPDIR/escrow.graph.json"
-capped python3 -B mars-next/examples/verify_checklist.py
+./bin/selune mars check "$project" --fresh
+./bin/selune mars coverage "$project" --json
+./bin/selune mars audit "$project"
+./bin/selune mars status "$project" --audit --json
+./bin/selune mars emit-graph "$project" --audit -o "${TMPDIR:-/tmp}/escrow.graph.json"
+./bin/selune mars self-test
+./bin/selune mars verify-checklist mars-next/examples/token_escrow/checklist.toml
 ```
 
 The escrow audit prints four inductive model proofs, one Lean proof about debit arithmetic, and three typed journal obligations marked `OWED`. The status command lists the outstanding release blockers. Use `--audit` when you want the graph or status report to include proof credit from a new run.
@@ -40,7 +41,7 @@ requirement NextCount:
 end
 ```
 
-Use `mars1.py audit FILE` to see the expected type. To bind an existing proof, declare its Lean source and SHA-256 digest. A typed `USES` instantiates another row's obligation on shared subjects. A `witness` establishes that the premises can hold. A `drop` certificate exhibits a counterexample when a named premise is removed.
+Use `./bin/selune mars audit FILE` to see the expected type. To bind an existing proof, declare its Lean source and SHA-256 digest. A typed `USES` instantiates another row's obligation on shared subjects. A `witness` establishes that the premises can hold. A `drop` certificate exhibits a counterexample when a named premise is removed.
 
 | Claim | What the compiler checks |
 | --- | --- |
@@ -60,6 +61,8 @@ Use `mars1.py audit FILE` to see the expected type. To bind an existing proof, d
 | Read the resolved graph in another tool | `emit-graph FILE --audit` |
 | Inspect generated Lean obligations | `emit-lean FILE` |
 | Compare modules or apply an authorized OpenSpec change | `diff BASE REVISED` or `apply BASE DELTA -o RESULT` |
+| Run the built-in native compiler self-test suite | `self-test` |
+| Run the 10-step project-agnostic verification checklist | `verify-checklist mars-next/examples/token_escrow/checklist.toml` |
 
 ## Reference
 

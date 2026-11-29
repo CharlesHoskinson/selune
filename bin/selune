@@ -130,7 +130,7 @@ Platform & Agent Tools:
   agentic <args...>             Invoke the `agentic` semantic CLI (libs/cli/bin/agentic)
   mcp <args...>                 Invoke the stateless MCP 2026-07-28 server (libs/mcp)
   cells <args...>               Invoke worktree cells controller (libs/cells/runner/cells_ctl.py)
-  mars [--impl mbt|py] <args>   Invoke MARS 1.0 compiler (prefers native MoonBit libs/mars)
+  mars <subcmd> [args...]       Invoke native MoonBit MARS 1.0 compiler (libs/mars)
   wiki <subcmd> [args...]       Query, lint, inspect SIM, or tail logs in llm-wiki/
 
 Documentation & Interactive Demos:
@@ -142,7 +142,8 @@ Examples:
   ./bin/selune hello
   ./bin/selune test cli
   ./bin/selune mars check mars-next/examples/token_escrow/obligations.mars --fresh
-  ./bin/selune mars --impl py --help
+  ./bin/selune mars self-test
+  ./bin/selune mars verify-checklist mars-next/examples/token_escrow/checklist.toml
   ./bin/selune prove libs/queue/proofs
   ./bin/selune wiki lint
   ./bin/selune wiki query "MARS"
@@ -193,7 +194,7 @@ cmd_hello() {
   )
 
   if [ -f "$hello_dir/obligations.mars" ]; then
-    info "Checking examples/hello-selune/obligations.mars ..."
+    info "Checking examples/hello-selune/obligations.mars (native MoonBit libs/mars) ..."
     (cmd_mars check "$hello_dir/obligations.mars" --fresh)
   fi
   info "hello-selune passed!"
@@ -348,64 +349,36 @@ cmd_cells() {
 }
 
 cmd_mars() {
-  local impl="auto"
-  local pass_args=()
-
-  while [ $# -gt 0 ]; do
-    case "$1" in
-      --impl)
-        [ $# -ge 2 ] || die "--impl requires 'mbt' or 'py'"
-        impl="$2"
-        shift 2
-        ;;
-      --impl=*)
-        impl="${1#--impl=}"
-        shift
-        ;;
-      *)
-        pass_args+=("$1")
-        shift
-        ;;
-    esac
-  done
-
-  local mbt_release="$REPO_ROOT/libs/mars/_build/native/release/build/cmd/cmd.exe"
-  local mbt_debug="$REPO_ROOT/libs/mars/_build/native/debug/build/cmd/cmd.exe"
-  local py_mars="$REPO_ROOT/mars-next/tools/mars1/mars1.py"
-
-  local mbt_bin=""
-  if [ -x "$mbt_release" ]; then
-    mbt_bin="$mbt_release"
-  elif [ -x "$mbt_debug" ]; then
-    mbt_bin="$mbt_debug"
+  if [ "${1:-}" = "--impl" ] || [[ "${1:-}" == --impl=* ]]; then
+    die "The legacy --impl flag has been removed; MARS 1.0 runs purely on the native MoonBit libs/mars compiler."
   fi
 
-  case "$impl" in
-    mbt|moonbit)
-      if [ -z "$mbt_bin" ]; then
-        die "Native MoonBit libs/mars binary is not built yet. Build it with: (cd \"$REPO_ROOT/libs/mars\" && moon build --frozen --target native --release --deny-warn cmd)"
-      fi
-      exec "$mbt_bin" "${pass_args[@]}"
-      ;;
-    py|python)
-      [ -f "$py_mars" ] || die "Python MARS 1.0 CLI not found at $py_mars"
-      require_cmd python3 "Install Python 3.11+."
-      exec python3 "$py_mars" "${pass_args[@]}"
-      ;;
-    auto)
-      if [ -n "$mbt_bin" ]; then
-        exec "$mbt_bin" "${pass_args[@]}"
-      elif [ -f "$py_mars" ]; then
-        require_cmd python3 "Install Python 3.11+."
-        exec python3 "$py_mars" "${pass_args[@]}"
-      else
-        die "Neither native libs/mars binary nor mars-next/tools/mars1/mars1.py was found."
-      fi
-      ;;
-    *)
-      die "Invalid --impl '$impl' (expected 'mbt' or 'py')."
-      ;;
-  esac
+  local mbt_dir="$REPO_ROOT/libs/mars"
+  local mbt_bin="$mbt_dir/_build/native/release/build/cmd/cmd.exe"
+
+  local need_build=0
+  if [ ! -x "$mbt_bin" ] || [ "${SELUNE_REBUILD_MARS:-0}" = "1" ]; then
+    need_build=1
+  elif [ -n "$(find "$mbt_dir/src" "$mbt_dir/cmd" -type f \( -name '*.mbt' -o -name '*.c' -o -name 'moon.pkg' \) -newer "$mbt_bin" 2>/dev/null)" ]; then
+    need_build=1
+  fi
+
+  if [ "$need_build" -eq 1 ]; then
+    require_cmd moon "Install MoonBit 1.0 RC1: https://www.moonbitlang.com/download/"
+    info "Building native MoonBit MARS 1.0 compiler (libs/mars) ..." >&2
+    (
+      cd "$mbt_dir"
+      run_scoped moon build --frozen --target native --release --deny-warn cmd
+    ) >&2
+  fi
+
+  [ -x "$mbt_bin" ] || die "Native MoonBit libs/mars binary not found at $mbt_bin"
+
+  if [ $# -eq 1 ] && [ "$1" = "verify-checklist" ]; then
+    exec "$mbt_bin" verify-checklist "$REPO_ROOT/mars-next/examples/token_escrow/checklist.toml"
+  fi
+
+  exec "$mbt_bin" "$@"
 }
 
 prove_target_path() {

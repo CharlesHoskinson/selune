@@ -1,0 +1,138 @@
+{
+  "schema": "selune-agent-adapter/1",
+  "id": "selune-codex",
+  "cli": "codex",
+  "vendor": "OpenAI",
+  "display_name": "OpenAI Codex CLI",
+  "version": "1.0.0",
+  "config_files": [
+    {
+      "path": ".codex/config.toml",
+      "scope": "repo",
+      "format": "toml",
+      "purpose": "Project Codex config wiring optional [mcp_servers.selune], offline workspace-write defaults, and 32 KiB AGENTS.md cap.",
+      "auto_discovered": true
+    },
+    {
+      "path": ".codex/hooks.json",
+      "scope": "repo",
+      "format": "json",
+      "purpose": "PreToolUse hook guarding held_out_tests/ and obligations.mars on Bash and apply_patch/Write/Edit.",
+      "auto_discovered": true
+    },
+    {
+      "path": "adapters/codex/profiles/selune-audit.config.toml",
+      "scope": "profile",
+      "format": "toml",
+      "purpose": "Codex 0.134+ top-level read-only audit profile (`codex -p selune-audit`).",
+      "auto_discovered": false
+    },
+    {
+      "path": "adapters/codex/profiles/selune-impl.config.toml",
+      "scope": "profile",
+      "format": "toml",
+      "purpose": "Codex 0.134+ top-level offline workspace-write implementation profile (`codex -p selune-impl`).",
+      "auto_discovered": false
+    },
+    {
+      "path": "adapters/codex/profiles/selune-quick.config.toml",
+      "scope": "profile",
+      "format": "toml",
+      "purpose": "Codex 0.134+ top-level low-effort fast check profile (`codex -p selune-quick`).",
+      "auto_discovered": false
+    },
+    {
+      "path": "scripts/selune-guard-held-out.sh",
+      "scope": "script",
+      "format": "shell",
+      "purpose": "Shared PreToolUse guard blocking held_out_tests/ mutations and obligations.mars tampering.",
+      "auto_discovered": false
+    },
+    {
+      "path": "adapters/codex/install.sh",
+      "scope": "script",
+      "format": "shell",
+      "purpose": "Idempotent installer supporting --target, --dry-run, and --check.",
+      "auto_discovered": false
+    }
+  ],
+  "mcp_wiring": {
+    "server_name": "selune",
+    "transports": ["stdio", "streamable_http"],
+    "command": "node",
+    "args": ["libs/mcp/bin/agentic-mcp.mjs", "--transport", "stdio"],
+    "config_path": ".codex/config.toml",
+    "mode": "optional",
+    "protocol_version": "2026-07-28",
+    "http_endpoint_note": "Set required = false so unavailable local servers never abort runs. For Streamable HTTP, use url and http_headers with Bearer ${MCP_AUTH_TOKEN}.",
+    "cli_add_command": "codex mcp add selune -- node libs/mcp/bin/agentic-mcp.mjs --transport stdio"
+  },
+  "hooks": {
+    "supported": true,
+    "config_path": ".codex/hooks.json",
+    "events": ["PreToolUse", "PostToolUse", "PermissionRequest", "SessionStart", "Stop"],
+    "payload_casing": "snake_case",
+    "guard_script": "scripts/selune-guard-held-out.sh",
+    "execution_model": "Matches Bash and apply_patch (with Edit/Write aliases); exit 2 or hookSpecificOutput.permissionDecision=deny blocks the tool call.",
+    "trust_model": "Non-managed hooks are hashed and skipped until explicitly reviewed and trusted via /hooks (stored under [hooks.state])."
+  },
+  "rules_discovery": {
+    "files": ["AGENTS.override.md", "AGENTS.md"],
+    "precedence": "~/.codex/AGENTS.md, then repo root down to cwd (closer files win; AGENTS.override.md beats AGENTS.md per folder).",
+    "size_limit_bytes": 32768,
+    "notes": "Codex stops loading AGENTS.md chains at project_doc_max_bytes (default 32768 bytes / 32 KiB). Keep AGENTS.md concise so critical rules are never truncated."
+  },
+  "skills_discovery": {
+    "paths": [".agents/skills", "~/.agents/skills", "/etc/codex/skills"],
+    "invocation": "$selune in prompt (for .agents/skills/selune/SKILL.md)",
+    "progressive_disclosure": true,
+    "notes": "Skills under .agents/skills/<name>/SKILL.md are discovered from cwd up to the git root and invoked explicitly with $<name>."
+  },
+  "sandbox_profiles": [
+    {
+      "name": "selune-audit",
+      "mode": "read-only",
+      "filesystem": "Workspace is strictly read-only.",
+      "network": "blocked",
+      "profile_file": "adapters/codex/profiles/selune-audit.config.toml",
+      "cli_flags": ["-p", "selune-audit", "--ephemeral"],
+      "use_case": "Read-only proof audits, MARS checks, and cross-family reviews."
+    },
+    {
+      "name": "selune-impl",
+      "mode": "workspace-write",
+      "filesystem": "Writes confined to workdir, /tmp, and $TMPDIR (.git stays read-only in strict workspace-write).",
+      "network": "blocked (network_access = false)",
+      "profile_file": "adapters/codex/profiles/selune-impl.config.toml",
+      "cli_flags": ["-p", "selune-impl", "--ephemeral"],
+      "use_case": "Offline sandboxed MoonBit implementation lanes."
+    },
+    {
+      "name": "selune-quick",
+      "mode": "workspace-write",
+      "filesystem": "Writes confined to workdir, /tmp, and $TMPDIR.",
+      "network": "blocked (network_access = false)",
+      "profile_file": "adapters/codex/profiles/selune-quick.config.toml",
+      "cli_flags": ["-p", "selune-quick", "--ephemeral"],
+      "use_case": "Fast low-effort edits, formatting checks, and smoke runs."
+    }
+  ],
+  "trust_requirements": {
+    "required_for_project_config": true,
+    "mechanism": "Project directory must be trusted under [projects.\"<abs-path>\"] trust_level = \"trusted\" in ~/.codex/config.toml to load .codex/config.toml and .codex/hooks.json; each hook file also requires hash trust in /hooks.",
+    "untrusted_risks": [
+      "Avoid trusting $HOME or /tmp wholesale, which would load .codex/ configs from arbitrary cloned repos.",
+      "Stop running Codex processes before modifying a hook or plugin that ships hooks, then re-trust the new hook hash."
+    ],
+    "automation_flags": ["--ephemeral", "--skip-git-repo-check", "--dangerously-bypass-hook-trust"]
+  },
+  "privacy_defaults": {
+    "training_opt_out": "Account/organization data policy; pass --ephemeral on batch lanes to prevent multi-gigabyte local session retention.",
+    "memory_default": "off ([features] memories = false)",
+    "ephemeral_flag": "--ephemeral",
+    "env_overrides": {},
+    "notes": "Use --ephemeral for throwaway and CI lanes to avoid growing ~/.codex/sessions/ and thread history databases."
+  },
+  "install_script": "adapters/codex/install.sh",
+  "verification_command": "./adapters/codex/install.sh --target . --check"
+}

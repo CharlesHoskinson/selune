@@ -1,0 +1,121 @@
+{
+  "schema": "selune-agent-adapter/1",
+  "id": "selune-claude-code",
+  "cli": "claude",
+  "vendor": "Anthropic",
+  "display_name": "Anthropic Claude Code",
+  "version": "1.0.0",
+  "config_files": [
+    {
+      "path": "CLAUDE.md",
+      "scope": "repo",
+      "format": "markdown",
+      "purpose": "Concise Claude Code root instructions delegating canonical rules to AGENTS.md and wiring Selûne commands and invariants.",
+      "auto_discovered": true
+    },
+    {
+      "path": ".claude/settings.json",
+      "scope": "repo",
+      "format": "json",
+      "purpose": "PreToolUse held-out/MARS guard hook on Write|Edit|MultiEdit|Bash plus secret (.env*, **/*.pem) deny rules.",
+      "auto_discovered": true
+    },
+    {
+      "path": "adapters/claude-code/CLAUDE.template.md",
+      "scope": "user_template",
+      "format": "markdown",
+      "purpose": "Portable CLAUDE.md template installed into downstream forks or repositories.",
+      "auto_discovered": false
+    },
+    {
+      "path": "scripts/selune-guard-held-out.sh",
+      "scope": "script",
+      "format": "shell",
+      "purpose": "Shared PreToolUse guard blocking held_out_tests/ writes and obligations.mars tampering.",
+      "auto_discovered": false
+    },
+    {
+      "path": "adapters/claude-code/install.sh",
+      "scope": "script",
+      "format": "shell",
+      "purpose": "Idempotent installer supporting --target, --dry-run, and --check.",
+      "auto_discovered": false
+    }
+  ],
+  "mcp_wiring": {
+    "server_name": "selune",
+    "transports": ["stdio", "streamable_http"],
+    "command": "node",
+    "args": ["libs/mcp/bin/agentic-mcp.mjs", "--transport", "stdio"],
+    "config_path": ".mcp.json",
+    "mode": "default",
+    "protocol_version": "2026-07-28",
+    "http_endpoint_note": "Project-level .mcp.json wires stdio locally; Streamable HTTP servers can be declared alongside or installed through the Selûne plugin marketplace.",
+    "cli_add_command": "/plugin marketplace add CharlesHoskinson/selune && /plugin install selune@selune"
+  },
+  "hooks": {
+    "supported": true,
+    "config_path": ".claude/settings.json",
+    "events": ["PreToolUse", "PostToolUse", "SessionStart", "Stop"],
+    "payload_casing": "snake_case",
+    "guard_script": "scripts/selune-guard-held-out.sh",
+    "execution_model": "PreToolUse matches Write|Edit|MultiEdit|Bash; exit code 2 with stderr reason or hookSpecificOutput.permissionDecision=deny blocks the tool call before execution.",
+    "trust_model": "Project .claude/settings.json hooks and .mcp.json servers require workspace trust acceptance on first launch."
+  },
+  "rules_discovery": {
+    "files": ["CLAUDE.md", "CLAUDE.local.md", ".claude/rules/*.md"],
+    "precedence": "User ~/.claude/CLAUDE.md, then repo CLAUDE.md and subdirectory CLAUDE.md files loaded on demand.",
+    "size_limit_bytes": null,
+    "notes": "CLAUDE.md intentionally stays concise and points to AGENTS.md as the single source of truth to prevent rule drift and context bloat."
+  },
+  "skills_discovery": {
+    "paths": [".claude/skills", ".agents/skills", "~/.claude/skills"],
+    "invocation": "/<skill-name> or automatic model activation via plugin marketplace",
+    "progressive_disclosure": true,
+    "notes": "Install the full Selûne plugin bundle with `/plugin marketplace add CharlesHoskinson/selune` and `/plugin install selune@selune`."
+  },
+  "sandbox_profiles": [
+    {
+      "name": "default",
+      "mode": "default",
+      "filesystem": "Workspace edits and shell commands prompt for approval; .env* and **/*.pem denied by .claude/settings.json.",
+      "network": "prompted",
+      "cli_flags": ["--permission-mode", "default"],
+      "use_case": "Interactive development with per-action approval and PreToolUse safety guards."
+    },
+    {
+      "name": "plan",
+      "mode": "plan",
+      "filesystem": "Read-only exploration and planning mode; no file mutations.",
+      "network": "restricted",
+      "cli_flags": ["--permission-mode", "plan"],
+      "use_case": "Architecture audits, read-only code review, and MARS obligation analysis."
+    },
+    {
+      "name": "bypass-trusted-lane",
+      "mode": "bypassPermissions",
+      "filesystem": "Unattended writes in an isolated worktree; permissions.deny and PreToolUse hooks still enforce held_out_tests/ and secret protection.",
+      "network": "host",
+      "cli_flags": ["--permission-mode", "bypassPermissions"],
+      "use_case": "Unattended implementation coordinators in dedicated isolated worktrees."
+    }
+  ],
+  "trust_requirements": {
+    "required_for_project_config": true,
+    "mechanism": "Claude Code prompts to trust the workspace directory before enabling repo `.claude/settings.json` hooks, `.mcp.json` servers, and `.lsp.json` language servers.",
+    "untrusted_risks": [
+      "Only trust repositories whose `.claude/settings.json` hooks and `.mcp.json` commands you have reviewed.",
+      "Keep `.env*` and `**/*.pem` in `permissions.deny` to prevent accidental credential exposure."
+    ],
+    "automation_flags": ["--permission-mode", "bypassPermissions"]
+  },
+  "privacy_defaults": {
+    "training_opt_out": "Follows Anthropic account/API commercial zero-retention settings; secret paths (.env*, **/*.pem) are blocked by permissions.deny.",
+    "memory_default": "local project memory under ~/.claude/projects/",
+    "ephemeral_flag": "--no-session-persistence",
+    "env_overrides": {},
+    "notes": "Use `--no-session-persistence` on CI or throwaway verification runs so temporary transcripts are not written to disk."
+  },
+  "install_script": "adapters/claude-code/install.sh",
+  "verification_command": "./adapters/claude-code/install.sh --target . --check"
+}

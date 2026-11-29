@@ -74,24 +74,36 @@ fn compute_drwatt_statement_digest(statement : String) -> String {
 }
 
 ///| Parse a `.mars` file from disk preserving exact raw-bytes `source_sha256` (M3).
-fn parse_mars_file_or_die(path : String) -> @syntax.MarsDocument {
+fn parse_mars_file_res(path : String) -> Result[@syntax.MarsDocument, String] {
   let raw_bytes = @fs.read_file_to_bytes(path) catch {
-    _ => {
-      println("error: cannot read file '" + path + "'")
-      @env.exit(2)
-      Bytes::makei(0, fn(_) { b'\x00' })
-    }
+    _ => return Err("error: cannot read file '" + path + "'")
   }
   let raw_sha = @crypto.bytes_to_hex_string(@crypto.sha256(raw_bytes))
   let src = @fs.read_file_to_string(path) catch {
-    _ => {
-      println("error: cannot read UTF-8 file '" + path + "'")
-      @env.exit(2)
-      ""
-    }
+    _ => return Err("error: cannot read UTF-8 file '" + path + "'")
   }
   let doc = @syntax.parse_mars(path, src)
-  { ..doc, source_sha256: raw_sha }
+  Ok({ ..doc, source_sha256: raw_sha })
+}
+
+///|
+fn resolve_self_exe_path() -> String? {
+  if !host_is_native() {
+    return None
+  }
+  let argv = @env.args()
+  if argv.is_empty() {
+    return None
+  }
+  let a0 = argv[0]
+  let cand = if a0.contains("/") { host_realpath(a0) } else { host_which(a0) }
+  if cand.length() > 0 {
+    let ok = @fs.is_file(cand) catch { _ => false }
+    if ok {
+      return Some(cand)
+    }
+  }
+  None
 }
 
 ///|
@@ -700,67 +712,39 @@ fn load_gate_sidecars(
         continue
       }
     }
+    let schema_errs = @emit.validate_gate_sidecar_json(parsed)
     match parsed {
-      Object(m) => {
-        let sv_ok = match m.get("schema_version") {
-          Some(Number(n, ..)) => n == 1.0
-          _ => false
-        }
-        let mod_name = json_str_field(m, "module")
-        let row = json_str_field(m, "row")
-        let row_hash = json_str_field(m, "row_hash")
-        let mod_sha = json_str_field(m, "module_sha256")
-        let seat = json_str_field(m, "seat")
-        let family = json_str_field(m, "family")
-        let verdict = json_str_field(m, "verdict")
-        let verdict_ok = verdict == "PASS" || verdict == "FAIL" || verdict == "ABSTAIN"
-        let valid = m.length() == 8 &&
-          sv_ok &&
-          verdict_ok &&
-          trim_str(seat).length() > 0 &&
-          trim_str(family).length() > 0 &&
-          is_valid_mars_id_str(mod_name) &&
-          is_valid_mars_id_str(row) &&
-          is_hex64_str(row_hash) &&
-          is_hex64_str(mod_sha)
-        if !valid {
-          extra_diags.push(
-            make_cli_error(
-              fpath,
-              1,
-              1,
-              "gate",
-              "Malformed review record",
-              "",
-              "Gate sidecar must contain exact 8 valid fields per mars-gate-sidecar.v1.schema.json.",
-            ),
-          )
-        } else {
-          out.push({
-            schema_version: 1,
-            module_name: mod_name,
-            row,
-            row_hash,
-            module_sha256: mod_sha,
-            seat,
-            family,
-            verdict,
-            freshness: "STALE",
-          })
-        }
+      Object(m) if schema_errs.is_empty() => {
+        out.push({
+          schema_version: 1,
+          module_name: json_str_field(m, "module"),
+          row: json_str_field(m, "row"),
+          row_hash: json_str_field(m, "row_hash"),
+          module_sha256: json_str_field(m, "module_sha256"),
+          seat: json_str_field(m, "seat"),
+          family: json_str_field(m, "family"),
+          verdict: json_str_field(m, "verdict"),
+          freshness: "STALE",
+        })
       }
-      _ =>
+      _ => {
+        let detail = if schema_errs.is_empty() {
+          "Malformed review record"
+        } else {
+          "Malformed review record: " + schema_errs[0]
+        }
         extra_diags.push(
           make_cli_error(
             fpath,
             1,
             1,
             "gate",
-            "Malformed review record",
+            detail,
             "",
-            "Gate sidecar must be a JSON object.",
+            "Gate sidecar must conform to mars-gate-sidecar.v1.schema.json.",
           ),
         )
+      }
     }
   }
 }
@@ -1117,30 +1101,21 @@ fn write_json_str_array(buf : StringBuilder, xs : Array[String]) -> Unit {
   buf.write_char(']')
 }
 
-///| Output text to stdout or `-o <path>`.
-fn emit_output(content : String, out_path : String?) -> Unit {
-  match out_path {
-    Some(p) => {
-      @fs.write_string_to_file(p, content + "\n") catch {
-        _ => {
-          println("error: cannot write output file '" + p + "'")
-          @env.exit(2)
-        }
-      }
-    }
-    None => println(content)
-  }
-}
-
-///| Print diagnostics in human-readable compiler format (`file:line:col: severity[code]: msg`).
-fn print_diagnostics_human(diags : Array[@syntax.Diagnostic]) -> Unit {
+///| Format diagnostics in human-readable compiler format (`file:line:col: severity[code]: msg`).
+fn format_diagnostics_human(diags : Array[@syntax.Diagnostic]) -> String {
+  let sb = StringBuilder()
+  let mut first = true
   for d in diags {
+    if !first {
+      sb.write_char('\n')
+    }
+    first = false
     let blk = if d.block_id.length() > 0 {
       " (" + d.block_id + ")"
     } else {
       ""
     }
-    println(
+    sb.write_string(
       d.span.file +
       ":" +
       d.span.line.to_string() +
@@ -1156,8 +1131,22 @@ fn print_diagnostics_human(diags : Array[@syntax.Diagnostic]) -> Unit {
       d.message,
     )
     if d.hint.length() > 0 {
-      println("  hint: " + d.hint)
+      sb.write_string("\n  hint: " + d.hint)
     }
+  }
+  sb.to_string()
+}
+
+///| Write output to `-o <path>` or return it directly.
+fn emit_output_res(content : String, out_path : String?) -> (Int, String) {
+  match out_path {
+    Some(p) => {
+      @fs.write_string_to_file(p, content + "\n") catch {
+        _ => return (2, "error: cannot write output file '" + p + "'")
+      }
+      (0, "")
+    }
+    None => (0, content)
   }
 }
 
@@ -1313,14 +1302,14 @@ priv struct ParsedCli {
 }
 
 ///| Strict CLI argument parser that rejects unsupported switches with exit 2 (M1).
-fn parse_cli_args(
+fn parse_cli_args_res(
   cmd : String,
   args : Array[String],
   allow_audit : Bool,
   allow_exercise : Bool,
   allow_output : Bool,
   allow_gates : Bool,
-) -> ParsedCli {
+) -> Result[ParsedCli, String] {
   let pos : Array[String] = []
   let mut fresh = false
   let mut json_mode = false
@@ -1340,8 +1329,7 @@ fn parse_cli_args(
       i = i + 1
     } else if a == "--format" {
       if i + 1 >= args.length() {
-        println("error: --format requires 'json' or 'text'")
-        @env.exit(2)
+        return Err("error: --format requires 'json' or 'text'")
       }
       let fmt = args[i + 1]
       if fmt == "json" {
@@ -1349,8 +1337,7 @@ fn parse_cli_args(
       } else if fmt == "text" {
         json_mode = false
       } else {
-        println("error: unsupported --format value '" + fmt + "'")
-        @env.exit(2)
+        return Err("error: unsupported --format value '" + fmt + "'")
       }
       i = i + 2
     } else if a == "--audit" && allow_audit {
@@ -1361,51 +1348,55 @@ fn parse_cli_args(
       i = i + 1
     } else if a == "--adapter" && allow_exercise {
       if i + 1 >= args.length() {
-        println("error: --adapter requires NAME=PATH")
-        @env.exit(2)
+        return Err("error: --adapter requires NAME=PATH")
       }
       adapters.push(args[i + 1])
       i = i + 2
     } else if a == "--gates" && allow_gates {
       if i + 1 >= args.length() {
-        println("error: --gates requires a directory path")
-        @env.exit(2)
+        return Err("error: --gates requires a directory path")
       }
       gates = Some(args[i + 1])
       i = i + 2
     } else if (a == "-o" || a == "--output") && allow_output {
       if i + 1 >= args.length() {
-        println("error: " + a + " requires a file path")
-        @env.exit(2)
+        return Err("error: " + a + " requires a file path")
       }
       output = Some(args[i + 1])
       i = i + 2
     } else if a.has_prefix("-") {
-      println("error: unsupported option '" + a + "' for subcommand '" + cmd + "'")
-      @env.exit(2)
+      return Err(
+        "error: unsupported option '" + a + "' for subcommand '" + cmd + "'",
+      )
     } else {
       pos.push(a)
       i = i + 1
     }
   }
-  { pos, fresh, json_mode, audit, exercise, gates, output, adapters }
+  Ok({ pos, fresh, json_mode, audit, exercise, gates, output, adapters })
 }
 
 ///| Shared verification pipeline: parse -> check -> live Quint -> Lean/Veil audit.
-fn execute_checked_pipeline(
+fn execute_checked_pipeline_res(
   file : String,
   fresh : Bool,
   full_audit : Bool,
   ordinary_audit : Bool,
   gates : String?,
   allow_stale_continue : Bool,
-) -> (
-  @checker.CheckResult,
-  Map[String, String],
-  Array[@syntax.Diagnostic],
+) -> Result[
+  (
+    @checker.CheckResult,
+    Map[String, String],
+    Array[@syntax.Diagnostic],
+    String,
+  ),
   String,
-) {
-  let doc = parse_mars_file_or_die(file)
+] {
+  let doc = match parse_mars_file_res(file) {
+    Ok(d) => d
+    Err(e) => return Err(e)
+  }
   let (ctx, mod_dirs) = build_check_context_full(file, doc, fresh, gates)
   let mut res = @checker.check_document(doc, ctx)
 
@@ -1418,7 +1409,7 @@ fn execute_checked_pipeline(
     }
   }
   if hard_err {
-    return (res, mod_dirs, all_diags, "")
+    return Ok((res, mod_dirs, all_diags, ""))
   }
 
   // M5: Verify all Quint blocks live via `quint compile` (version, IR hash, predicates, conjunctions)
@@ -1427,7 +1418,7 @@ fn execute_checked_pipeline(
     for d in q_diags {
       all_diags.push(d)
     }
-    return ({ ..res, diagnostics: all_diags, ok: false }, mod_dirs, all_diags, "")
+    return Ok(({ ..res, diagnostics: all_diags, ok: false }, mod_dirs, all_diags, ""))
   }
 
   // M1: Execute Lean 4.35.0 elaboration (+ ordinary audit on `--fresh` + full Lean/Veil audit on `audit`/`--audit`)
@@ -1443,43 +1434,50 @@ fn execute_checked_pipeline(
         "Inspect the failing Lean/Veil proof or generated obligation.",
       )
       all_diags.push(d)
-      return ({ ..res, diagnostics: all_diags, ok: false }, mod_dirs, all_diags, "")
+      Ok(({ ..res, diagnostics: all_diags, ok: false }, mod_dirs, all_diags, ""))
     }
     Ok((audited_ids, audit_log)) => {
       if full_audit && !audited_ids.is_empty() {
         let audited_ctx : @checker.CheckContext = { ..ctx, audited_rows: audited_ids }
         res = @checker.check_document(doc, audited_ctx)
       }
-      (res, mod_dirs, res.diagnostics, audit_log)
+      Ok((res, mod_dirs, res.diagnostics, audit_log))
     }
   }
 }
 
 ///|
-fn cmd_check(args : Array[String]) -> Unit {
-  let cli = parse_cli_args("check", args, false, true, false, true)
+fn exec_check(args : Array[String]) -> (Int, String) {
+  let cli = match parse_cli_args_res("check", args, false, true, false, true) {
+    Ok(c) => c
+    Err(e) => return (2, e)
+  }
   if cli.pos.length() != 1 {
-    println("Usage: mars1 check <file> [--fresh] [--exercise] [--adapter NAME=PATH] [--gates DIR] [--format json]")
-    @env.exit(2)
+    return (
+      2,
+      "Usage: mars1 check <file> [--fresh] [--exercise] [--adapter NAME=PATH] [--gates DIR] [--format json]",
+    )
   }
   let file = cli.pos[0]
-  let (res, mod_dirs, diags, _) = execute_checked_pipeline(
-    file, cli.fresh, false, cli.fresh, cli.gates, false,
-  )
+  let (res, mod_dirs, diags, _) = match
+    execute_checked_pipeline_res(
+      file, cli.fresh, false, cli.fresh, cli.gates, false,
+    ) {
+    Ok(x) => x
+    Err(e) => return (2, e)
+  }
   let ok = res.ok && !has_error_diag(diags)
   if !ok {
-    if cli.json_mode || cli.exercise {
-      println(@emit.emit_diagnostics_json(diags))
+    let out = if cli.json_mode || cli.exercise {
+      @emit.emit_diagnostics_json(diags)
     } else {
-      print_diagnostics_human(diags)
+      format_diagnostics_human(diags)
     }
-    @env.exit(1)
+    return (1, out)
   }
   if cli.exercise {
     match run_quint_exercise(mod_dirs, res, cli.adapters) {
-      Ok(ex_frag) => {
-        println("{\"ok\":true,\"diagnostics\":[]," + ex_frag + "}")
-      }
+      Ok(ex_frag) => (0, "{\"ok\":true,\"diagnostics\":[]," + ex_frag + "}")
       Err(msg) => {
         let d = [
           make_cli_error(
@@ -1492,50 +1490,60 @@ fn cmd_check(args : Array[String]) -> Unit {
             "Ensure Quint/Veil and all mutant/ITF artifacts are available and match expectations.",
           ),
         ]
-        if cli.json_mode || cli.exercise {
-          println(@emit.emit_diagnostics_json(d))
+        let out = if cli.json_mode || cli.exercise {
+          @emit.emit_diagnostics_json(d)
         } else {
-          print_diagnostics_human(d)
+          format_diagnostics_human(d)
         }
-        @env.exit(1)
+        (1, out)
       }
     }
   } else if cli.json_mode {
-    println(@emit.emit_diagnostics_json(diags))
+    (0, @emit.emit_diagnostics_json(diags))
   } else {
-    print_diagnostics_human(diags)
-    println(
-      "OK module=" +
+    let h = format_diagnostics_human(diags)
+    let summary = "OK module=" +
       res.doc.name +
       " rows=" +
       res.rows.length().to_string() +
       " diagnostics=" +
       diags.length().to_string() +
       " stale_sources=" +
-      res.stale_sources.length().to_string(),
-    )
+      res.stale_sources.length().to_string()
+    if h.length() > 0 {
+      (0, h + "\n" + summary)
+    } else {
+      (0, summary)
+    }
   }
 }
 
 ///|
-fn cmd_audit(args : Array[String]) -> Unit {
-  let cli = parse_cli_args("audit", args, false, false, false, true)
+fn exec_audit(args : Array[String]) -> (Int, String) {
+  let cli = match parse_cli_args_res("audit", args, false, false, false, true) {
+    Ok(c) => c
+    Err(e) => return (2, e)
+  }
   if cli.pos.length() != 1 {
-    println("Usage: mars1 audit <file> [--fresh] [--gates DIR] [--format json]")
-    @env.exit(2)
+    return (
+      2,
+      "Usage: mars1 audit <file> [--fresh] [--gates DIR] [--format json]",
+    )
   }
   let file = cli.pos[0]
-  let (res, _, diags, audit_log) = execute_checked_pipeline(
-    file, true, true, true, cli.gates, false,
-  )
+  let (res, _, diags, audit_log) = match
+    execute_checked_pipeline_res(file, true, true, true, cli.gates, false) {
+    Ok(x) => x
+    Err(e) => return (2, e)
+  }
   let ok = res.ok && !has_error_diag(diags)
   if !ok {
-    if cli.json_mode {
-      println(@emit.emit_diagnostics_json(diags))
+    let out = if cli.json_mode {
+      @emit.emit_diagnostics_json(diags)
     } else {
-      print_diagnostics_human(diags)
+      format_diagnostics_human(diags)
     }
-    @env.exit(1)
+    return (1, out)
   }
   if cli.json_mode {
     let sb = StringBuilder()
@@ -1546,27 +1554,40 @@ fn cmd_audit(args : Array[String]) -> Unit {
     sb.write_string(",\"log\":")
     write_json_str(sb, audit_log)
     sb.write_char('}')
-    println(sb.to_string())
+    (0, sb.to_string())
+  } else if audit_log.length() > 0 {
+    (0, audit_log)
   } else {
-    if audit_log.length() > 0 {
-      println(audit_log)
-    } else {
-      println("OK " + res.doc.name)
-    }
+    (0, "OK " + res.doc.name)
   }
 }
 
 ///|
-fn cmd_coverage(args : Array[String]) -> Unit {
-  let cli = parse_cli_args("coverage", args, true, false, false, true)
+fn exec_coverage(args : Array[String]) -> (Int, String) {
+  let cli = match
+    parse_cli_args_res("coverage", args, true, false, false, true) {
+    Ok(c) => c
+    Err(e) => return (2, e)
+  }
   if cli.pos.length() != 1 {
-    println("Usage: mars1 coverage <file> [--fresh] [--audit] [--gates DIR] [--json]")
-    @env.exit(2)
+    return (
+      2,
+      "Usage: mars1 coverage <file> [--fresh] [--audit] [--gates DIR] [--json]",
+    )
   }
   let file = cli.pos[0]
-  let (res, _, diags, _) = execute_checked_pipeline(
-    file, true, cli.audit, cli.fresh || cli.audit, cli.gates, true,
-  )
+  let (res, _, diags, _) = match
+    execute_checked_pipeline_res(
+      file,
+      true,
+      cli.audit,
+      cli.fresh || cli.audit,
+      cli.gates,
+      true,
+    ) {
+    Ok(x) => x
+    Err(e) => return (2, e)
+  }
   // M7: Total sources counts BOTH DrWatt AND resolved Markdown sources across root + imports!
   let total_sources = res.resolved_sources.length()
   let covered_count = if total_sources >= res.uncovered_sources.length() {
@@ -1577,7 +1598,7 @@ fn cmd_coverage(args : Array[String]) -> Unit {
   let cov_ok = res.uncovered_sources.length() == 0 &&
     res.stale_sources.length() == 0 &&
     !has_error_diag(diags)
-  if cli.json_mode {
+  let out = if cli.json_mode {
     // If there is a hard (non-stale-source) error, emit diagnostic JSON cleanly.
     let mut hard_err = false
     for d in diags {
@@ -1586,8 +1607,7 @@ fn cmd_coverage(args : Array[String]) -> Unit {
       }
     }
     if hard_err {
-      println(@emit.emit_diagnostics_json(diags))
-      @env.exit(1)
+      return (1, @emit.emit_diagnostics_json(diags))
     }
     let buf = StringBuilder()
     buf.write_string("{\"ok\":")
@@ -1635,12 +1655,13 @@ fn cmd_coverage(args : Array[String]) -> Unit {
       buf.write_char('}')
     }
     buf.write_string("]}")
-    println(buf.to_string())
+    buf.to_string()
   } else {
+    let lines : Array[String] = []
     if has_error_diag(diags) {
-      print_diagnostics_human(diags)
+      lines.push(format_diagnostics_human(diags))
     }
-    println(
+    lines.push(
       "coverage module=" +
       res.doc.name +
       " covered=" +
@@ -1653,28 +1674,41 @@ fn cmd_coverage(args : Array[String]) -> Unit {
       res.stale_sources.length().to_string(),
     )
     for u in res.uncovered_sources {
-      println("  uncovered: " + u)
+      lines.push("  uncovered: " + u)
     }
     for s in res.stale_sources {
-      println("  stale: " + s)
+      lines.push("  stale: " + s)
     }
+    join_sep(lines, "\n")
   }
-  if !cov_ok {
-    @env.exit(1)
-  }
+  (if cov_ok { 0 } else { 1 }, out)
 }
 
 ///|
-fn cmd_status(args : Array[String]) -> Unit {
-  let cli = parse_cli_args("status", args, true, false, false, true)
+fn exec_status(args : Array[String]) -> (Int, String) {
+  let cli = match parse_cli_args_res("status", args, true, false, false, true) {
+    Ok(c) => c
+    Err(e) => return (2, e)
+  }
   if cli.pos.length() != 1 {
-    println("Usage: mars1 status <file> [--fresh] [--audit] [--gates DIR] [--json]")
-    @env.exit(2)
+    return (
+      2,
+      "Usage: mars1 status <file> [--fresh] [--audit] [--gates DIR] [--json]",
+    )
   }
   let file = cli.pos[0]
-  let (res, _, diags, _) = execute_checked_pipeline(
-    file, true, cli.audit, cli.fresh || cli.audit, cli.gates, true,
-  )
+  let (res, _, diags, _) = match
+    execute_checked_pipeline_res(
+      file,
+      true,
+      cli.audit,
+      cli.fresh || cli.audit,
+      cli.gates,
+      true,
+    ) {
+    Ok(x) => x
+    Err(e) => return (2, e)
+  }
   let mut hard_err = false
   for d in diags {
     if d.severity == "error" && d.code != "MARS-E053" {
@@ -1682,17 +1716,18 @@ fn cmd_status(args : Array[String]) -> Unit {
     }
   }
   if hard_err {
-    if cli.json_mode {
-      println(@emit.emit_diagnostics_json(diags))
+    let out = if cli.json_mode {
+      @emit.emit_diagnostics_json(diags)
     } else {
-      print_diagnostics_human(diags)
+      format_diagnostics_human(diags)
     }
-    @env.exit(1)
+    return (1, out)
   }
-  if cli.json_mode {
-    println(@emit.emit_status_json(res))
+  let out = if cli.json_mode {
+    @emit.emit_status_json(res)
   } else {
-    println(
+    let lines : Array[String] = []
+    lines.push(
       "status module=" +
       res.doc.name +
       " ok=" +
@@ -1703,7 +1738,7 @@ fn cmd_status(args : Array[String]) -> Unit {
       res.gates.length().to_string(),
     )
     for r in res.rows {
-      println(
+      lines.push(
         "  " +
         r.id +
         " [" +
@@ -1718,23 +1753,38 @@ fn cmd_status(args : Array[String]) -> Unit {
         r.closure,
       )
     }
+    join_sep(lines, "\n")
   }
-  if !res.ok || res.stale_sources.length() > 0 {
-    @env.exit(1)
-  }
+  let code = if !res.ok || res.stale_sources.length() > 0 { 1 } else { 0 }
+  (code, out)
 }
 
 ///|
-fn cmd_emit_graph(args : Array[String]) -> Unit {
-  let cli = parse_cli_args("emit-graph", args, true, false, true, true)
+fn exec_emit_graph(args : Array[String]) -> (Int, String) {
+  let cli = match
+    parse_cli_args_res("emit-graph", args, true, false, true, true) {
+    Ok(c) => c
+    Err(e) => return (2, e)
+  }
   if cli.pos.length() != 1 {
-    println("Usage: mars1 emit-graph <file> [--fresh] [--audit] [--gates DIR] [-o <out>]")
-    @env.exit(2)
+    return (
+      2,
+      "Usage: mars1 emit-graph <file> [--fresh] [--audit] [--gates DIR] [-o <out>]",
+    )
   }
   let file = cli.pos[0]
-  let (res, _, diags, _) = execute_checked_pipeline(
-    file, true, cli.audit, cli.fresh || cli.audit, cli.gates, true,
-  )
+  let (res, _, diags, _) = match
+    execute_checked_pipeline_res(
+      file,
+      true,
+      cli.audit,
+      cli.fresh || cli.audit,
+      cli.gates,
+      true,
+    ) {
+    Ok(x) => x
+    Err(e) => return (2, e)
+  }
   let mut hard_err = false
   for d in diags {
     if d.severity == "error" && d.code != "MARS-E053" {
@@ -1742,72 +1792,93 @@ fn cmd_emit_graph(args : Array[String]) -> Unit {
     }
   }
   if hard_err {
-    if cli.json_mode {
-      println(@emit.emit_diagnostics_json(diags))
+    let out = if cli.json_mode {
+      @emit.emit_diagnostics_json(diags)
     } else {
-      print_diagnostics_human(diags)
+      format_diagnostics_human(diags)
     }
-    @env.exit(1)
+    return (1, out)
   }
-  emit_output(@emit.emit_graph_json(res), cli.output)
-  if !res.ok || res.stale_sources.length() > 0 {
-    @env.exit(1)
+  let (wcode, wout) = emit_output_res(@emit.emit_graph_json(res), cli.output)
+  if wcode != 0 {
+    return (wcode, wout)
   }
+  let code = if !res.ok || res.stale_sources.length() > 0 { 1 } else { 0 }
+  (code, wout)
 }
 
 ///|
-fn cmd_emit_lean(args : Array[String]) -> Unit {
-  let cli = parse_cli_args("emit-lean", args, false, false, true, true)
+fn exec_emit_lean(args : Array[String]) -> (Int, String) {
+  let cli = match
+    parse_cli_args_res("emit-lean", args, false, false, true, true) {
+    Ok(c) => c
+    Err(e) => return (2, e)
+  }
   if cli.pos.length() != 1 {
-    println("Usage: mars1 emit-lean <file> [--fresh] [-o <out>]")
-    @env.exit(2)
+    return (2, "Usage: mars1 emit-lean <file> [--fresh] [-o <out>]")
   }
   let file = cli.pos[0]
-  let doc = parse_mars_file_or_die(file)
+  let doc = match parse_mars_file_res(file) {
+    Ok(d) => d
+    Err(e) => return (2, e)
+  }
   let (ctx, _) = build_check_context_full(file, doc, cli.fresh, cli.gates)
   let res = @checker.check_document(doc, ctx)
   if !res.ok {
-    print_diagnostics_human(res.diagnostics)
-    @env.exit(1)
+    return (1, format_diagnostics_human(res.diagnostics))
   }
-  emit_output(@emit.emit_lean_scaffold(res), cli.output)
+  emit_output_res(@emit.emit_lean_scaffold(res), cli.output)
 }
 
 ///|
-fn cmd_diff(args : Array[String]) -> Unit {
-  let cli = parse_cli_args("diff", args, false, false, true, true)
-  if cli.pos.length() != 2 {
-    println("Usage: mars1 diff <base> <revised> [--fresh] [-o <out>]")
-    @env.exit(2)
+fn exec_diff(args : Array[String]) -> (Int, String) {
+  let cli = match parse_cli_args_res("diff", args, false, false, true, true) {
+    Ok(c) => c
+    Err(e) => return (2, e)
   }
-  let base_doc = parse_mars_file_or_die(cli.pos[0])
-  let rev_doc = parse_mars_file_or_die(cli.pos[1])
+  if cli.pos.length() != 2 {
+    return (2, "Usage: mars1 diff <base> <revised> [--fresh] [-o <out>]")
+  }
+  let base_doc = match parse_mars_file_res(cli.pos[0]) {
+    Ok(d) => d
+    Err(e) => return (2, e)
+  }
+  let rev_doc = match parse_mars_file_res(cli.pos[1]) {
+    Ok(d) => d
+    Err(e) => return (2, e)
+  }
   let lines = @checker.diff_documents(base_doc, rev_doc)
   if lines.length() == 0 {
-    emit_output("no differences", cli.output)
+    emit_output_res("no differences", cli.output)
   } else {
-    emit_output(join_sep(lines, "\n"), cli.output)
+    emit_output_res(join_sep(lines, "\n"), cli.output)
   }
 }
 
 ///|
-fn cmd_apply(args : Array[String]) -> Unit {
-  let cli = parse_cli_args("apply", args, false, false, true, true)
+fn exec_apply(args : Array[String]) -> (Int, String) {
+  let cli = match parse_cli_args_res("apply", args, false, false, true, true) {
+    Ok(c) => c
+    Err(e) => return (2, e)
+  }
   if cli.pos.length() != 2 {
-    println("Usage: mars1 apply <base> <delta> [--fresh] [-o <out>]")
-    @env.exit(2)
+    return (2, "Usage: mars1 apply <base> <delta> [--fresh] [-o <out>]")
   }
   let base_path = cli.pos[0]
   let delta_path = cli.pos[1]
-  let base_doc = parse_mars_file_or_die(base_path)
-  let delta_doc = parse_mars_file_or_die(delta_path)
+  let base_doc = match parse_mars_file_res(base_path) {
+    Ok(d) => d
+    Err(e) => return (2, e)
+  }
+  let delta_doc = match parse_mars_file_res(delta_path) {
+    Ok(d) => d
+    Err(e) => return (2, e)
+  }
   if has_error_diag(base_doc.diagnostics) {
-    print_diagnostics_human(base_doc.diagnostics)
-    @env.exit(1)
+    return (1, format_diagnostics_human(base_doc.diagnostics))
   }
   if has_error_diag(delta_doc.diagnostics) {
-    print_diagnostics_human(delta_doc.diagnostics)
-    @env.exit(1)
+    return (1, format_diagnostics_human(delta_doc.diagnostics))
   }
   // M10: Hash base rulings & artifacts on disk with `check_fresh: true` BEFORE authorizing any THE change!
   let (base_ctx, _) = build_check_context_full(base_path, base_doc, true, cli.gates)
@@ -1815,12 +1886,12 @@ fn cmd_apply(args : Array[String]) -> Unit {
     base_doc, delta_doc, base_ctx,
   )
   if has_error_diag(delta_diags) {
-    if cli.json_mode {
-      println(@emit.emit_diagnostics_json(delta_diags))
+    let out = if cli.json_mode {
+      @emit.emit_diagnostics_json(delta_diags)
     } else {
-      print_diagnostics_human(delta_diags)
+      format_diagnostics_human(delta_diags)
     }
-    @env.exit(1)
+    return (1, out)
   }
 
   // M9: Serialize candidate with exact lexical tokens, then RE-PARSE and RE-CHECK before printing!
@@ -1831,27 +1902,29 @@ fn cmd_apply(args : Array[String]) -> Unit {
     source_sha256: @crypto.bytes_to_hex_string(@crypto.sha256(@utf8.encode(rendered))),
   }
   if has_error_diag(reparsed.diagnostics) {
-    if cli.json_mode {
-      println(@emit.emit_diagnostics_json(reparsed.diagnostics))
+    let out = if cli.json_mode {
+      @emit.emit_diagnostics_json(reparsed.diagnostics)
     } else {
-      print_diagnostics_human(reparsed.diagnostics)
+      format_diagnostics_human(reparsed.diagnostics)
     }
-    @env.exit(1)
+    return (1, out)
   }
   // Verify exact block-ID & canonical row-hash parity between candidate and reparsed document
   if reparsed.blocks.length() != candidate.blocks.length() {
-    println("error: serialized delta candidate failed block count round-trip check")
-    @env.exit(1)
+    return (
+      1,
+      "error: serialized delta candidate failed block count round-trip check",
+    )
   }
   for i = 0; i < candidate.blocks.length(); i = i + 1 {
     if reparsed.blocks[i].id != candidate.blocks[i].id ||
        reparsed.blocks[i].row_hash != candidate.blocks[i].row_hash {
-      println(
+      return (
+        1,
         "error: serialized delta candidate row hash mismatch on '" +
         candidate.blocks[i].id +
         "'",
       )
-      @env.exit(1)
     }
   }
   let (cand_ctx, cand_mod_dirs) = build_check_context_full(
@@ -1859,21 +1932,21 @@ fn cmd_apply(args : Array[String]) -> Unit {
   )
   let cand_res = @checker.check_document(reparsed, cand_ctx)
   if !cand_res.ok {
-    if cli.json_mode {
-      println(@emit.emit_diagnostics_json(cand_res.diagnostics))
+    let out = if cli.json_mode {
+      @emit.emit_diagnostics_json(cand_res.diagnostics)
     } else {
-      print_diagnostics_human(cand_res.diagnostics)
+      format_diagnostics_human(cand_res.diagnostics)
     }
-    @env.exit(1)
+    return (1, out)
   }
   let q_diags = verify_all_quint_blocks(base_path, cand_mod_dirs, cand_res)
   if !q_diags.is_empty() {
-    if cli.json_mode {
-      println(@emit.emit_diagnostics_json(q_diags))
+    let out = if cli.json_mode {
+      @emit.emit_diagnostics_json(q_diags)
     } else {
-      print_diagnostics_human(q_diags)
+      format_diagnostics_human(q_diags)
     }
-    @env.exit(1)
+    return (1, out)
   }
   match run_lean_and_veil_audit(base_path, cand_mod_dirs, cand_res, false, false) {
     Err(msg) => {
@@ -1888,16 +1961,34 @@ fn cmd_apply(args : Array[String]) -> Unit {
           "Fix the resulting module so Lean elaboration passes.",
         ),
       ]
-      if cli.json_mode {
-        println(@emit.emit_diagnostics_json(d))
+      let out = if cli.json_mode {
+        @emit.emit_diagnostics_json(d)
       } else {
-        print_diagnostics_human(d)
+        format_diagnostics_human(d)
       }
-      @env.exit(1)
+      return (1, out)
     }
     Ok(_) => ()
   }
-  emit_output(rendered, cli.output)
+  emit_output_res(rendered, cli.output)
+}
+
+///| Execute a MARS CLI subcommand in-process without exiting the host process.
+fn exec_mars_inproc(args : Array[String]) -> (Int, String) {
+  if args.length() < 2 {
+    return (2, "error: missing subcommand")
+  }
+  match args[1] {
+    "check" => exec_check(args)
+    "audit" => exec_audit(args)
+    "coverage" => exec_coverage(args)
+    "status" => exec_status(args)
+    "emit-graph" => exec_emit_graph(args)
+    "emit-lean" => exec_emit_lean(args)
+    "diff" => exec_diff(args)
+    "apply" => exec_apply(args)
+    other => (2, "error: unknown subcommand '" + other + "'")
+  }
 }
 
 ///|
@@ -1912,6 +2003,8 @@ fn print_usage() -> Unit {
   println("  mars1 emit-lean <file> [--fresh] [-o <out>]")
   println("  mars1 diff <base> <revised> [--fresh] [-o <out>]")
   println("  mars1 apply <base> <delta> [--fresh] [-o <out>]")
+  println("  mars1 self-test [--root <repo>] [--fixtures <json>] [--with-checklist]")
+  println("  mars1 verify-checklist [checklist.toml] [--report <path>] [--drwatt <exe>]")
 }
 
 ///|
@@ -1922,14 +2015,17 @@ fn main {
     @env.exit(2)
   }
   match args[1] {
-    "check" => cmd_check(args)
-    "audit" => cmd_audit(args)
-    "coverage" => cmd_coverage(args)
-    "status" => cmd_status(args)
-    "emit-graph" => cmd_emit_graph(args)
-    "emit-lean" => cmd_emit_lean(args)
-    "diff" => cmd_diff(args)
-    "apply" => cmd_apply(args)
+    "check" | "audit" | "coverage" | "status" | "emit-graph" | "emit-lean" | "diff" | "apply" => {
+      let (code, out) = exec_mars_inproc(args)
+      if out.length() > 0 {
+        println(out)
+      }
+      if code != 0 {
+        @env.exit(code)
+      }
+    }
+    "self-test" => cmd_self_test(args)
+    "verify-checklist" => cmd_verify_checklist(args)
     "--help" | "-h" | "help" => print_usage()
     other => {
       println("error: unknown subcommand '" + other + "'")

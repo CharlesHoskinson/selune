@@ -1,0 +1,12 @@
+# OpenAI Codex CLI lane profile: selune-quick (low-effort fast edits & checks)
+# Codex 0.134+ rule: copy to ~/.codex/selune-quick.config.toml and invoke with
+# `codex -p selune-quick` (top-level keys only; NEVER wrap in [profiles.*]).
+
+sandbox_mode = "workspace-write"
+approval_policy = "on-request"
+model_reasoning_effort = "low"
+project_doc_max_bytes = 32768
+project_root_markers = [".git"]
+
+[sandbox_workspace_write]
+network_access = false

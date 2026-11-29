@@ -1,17 +1,17 @@
 # `libs/mars` (`hoskinson/agentic_mars`) — Native MoonBit 1.0 RC1 MARS 1.0 Implementation Contract
 
-Authoritative specification (written by 5 Astra agents — read selectively!):
-- `/home/hoskinson/moonbit-agentic-platform/mars-next/spec/GRAMMAR.ebnf`
-- `/home/hoskinson/moonbit-agentic-platform/mars-next/spec/MARS-1.0-SPEC.md`
-- `/home/hoskinson/moonbit-agentic-platform/mars-next/spec/QUINT-VEIL-LEAN-BINDING.md`
-- `/home/hoskinson/moonbit-agentic-platform/mars-next/spec/DRWATT-OPENSPEC-INTEROP.md`
-- `/home/hoskinson/moonbit-agentic-platform/mars-next/schemas/mars-{graph,diagnostic,gate-sidecar}.v1.schema.json`
+Authoritative specification:
+- `mars-next/spec/GRAMMAR.ebnf`
+- `mars-next/spec/MARS-1.0-SPEC.md`
+- `mars-next/spec/QUINT-VEIL-LEAN-BINDING.md`
+- `mars-next/spec/DRWATT-OPENSPEC-INTEROP.md`
+- `mars-next/schemas/mars-{graph,diagnostic,gate-sidecar}.v1.schema.json`
 
-## Strict Ownership & Dependency Order
-- `runtime-queue` owns `libs/mars/src/syntax/` (`moon.pkg`, `tokens.mbt`, `lexer.mbt`, `ast.mbt`, `parser.mbt`, `syntax_wbtest.mbt`) — ZERO internal deps; pure `moonbitlang/core` + `x/crypto` (for canonical SHA-256 row digests via `@utf8.encode`).
-- `edit-replay` owns `libs/mars/src/checker/` (`moon.pkg`, `types.mbt`, `checker.mbt`, `delta.mbt`, `checker_wbtest.mbt`) — imports `hoskinson/agentic_mars/src/syntax`.
-- `facts-export` owns `libs/mars/src/emit/` (`moon.pkg`, `json_emit.mbt`, `lean_emit.mbt`, `emit_wbtest.mbt`) — imports `hoskinson/agentic_mars/src/syntax`, `hoskinson/agentic_mars/src/checker`.
-- `syntax-identity` owns `libs/mars/cmd/` (`moon.pkg` with `pkgtype(kind: "executable")`, `main.mbt`, `verify_mars_mbt.py`) — imports `syntax`, `checker`, `emit`, `moonbitlang/x/fs`, `moonbitlang/x/crypto`, `moonbitlang/core/env`.
+## Package Structure & Dependency Order
+- `libs/mars/src/syntax/` (`moon.pkg`, `tokens.mbt`, `lexer.mbt`, `ast.mbt`, `parser.mbt`, `syntax_wbtest.mbt`) — ZERO internal deps; pure `moonbitlang/core` + `x/crypto` (for canonical SHA-256 row digests via `@utf8.encode`).
+- `libs/mars/src/checker/` (`moon.pkg`, `types.mbt`, `checker.mbt`, `delta.mbt`, `checker_wbtest.mbt`) — imports `hoskinson/agentic_mars/src/syntax`.
+- `libs/mars/src/emit/` (`moon.pkg`, `json_emit.mbt`, `lean_emit.mbt`, `schema_check.mbt`, `emit_wbtest.mbt`) — imports `hoskinson/agentic_mars/src/syntax`, `hoskinson/agentic_mars/src/checker`.
+- `libs/mars/cmd/` (`moon.pkg` with `pkgtype(kind: "executable")`, `main.mbt`, `backends.mbt`, `proc_native.mbt`, `proc_nonnative.mbt`, `proc_stub.c`, `selftest.mbt`, `self_test_fixtures.json`, `verify_checklist.mbt`, `verify_native_wbtest.mbt`) — imports `syntax`, `checker`, `emit`, `moonbitlang/x/fs`, `moonbitlang/x/crypto`, `moonbitlang/core/env`.
 
 ## Core AST & Diagnostic Contract (`src/syntax`)
 - `pub(all) struct Span { file : String; line : Int; col : Int }`
@@ -45,4 +45,4 @@ Authoritative specification (written by 5 Astra agents — read selectively!):
 ## Quality Bar
 - Zero project-specific hardcodings (no `k15`, `sherlock`, or `selune` identifiers in `libs/mars/src/`!).
 - All packages must pass `moon check --frozen --deny-warn` and `moon test --frozen --deny-warn` across `native`, `wasm`, and `js` (except `cmd/` native executable)!
-- `cmd/verify_mars_mbt.py` validates live CLI output against `mars-next/examples/token_escrow/obligations.mars`, `mars-next/examples/selune_commit_queue/obligations.mars`, and Draft 2020-12 JSON schemas in `mars-next/schemas/`!
+- Pure MoonBit native verification (`mars1 self-test`, `mars1 verify-checklist`, and `cmd/verify_native_wbtest.mbt`) validates live CLI output against `mars-next/examples/token_escrow/obligations.mars`, `mars-next/examples/selune_commit_queue/obligations.mars`, and Draft 2020-12 JSON schemas in `mars-next/schemas/` via `src/emit/schema_check.mbt` with zero Python dependency.

@@ -90,6 +90,86 @@
       "id": "SC-006",
       "uid": "37602cd8-26ea-479e-9ea2-f1ad4c6da8ae",
       "statement_digest": "sha256-ears-utf8-v1:92970bde5ace62ea0da4c210b1190a3185c5c2ae4f93f91b4f45c01de7fb2644"
+    },
+    {
+      "id": "SC2-001",
+      "uid": "5d0f3c1e-8a47-4f2b-9c61-2e7b0a9d4f11",
+      "statement_digest": "sha256-ears-utf8-v1:7d0635b510750fcd926485f2d5315d234aa95d1840908b55d92f9f0f4891aaaf"
+    },
+    {
+      "id": "SC2-002",
+      "uid": "a3c94e27-1b5d-4e86-8f02-7d6a1c3b9e42",
+      "statement_digest": "sha256-ears-utf8-v1:e99f557260a69146b02564a038f4a1e23d5f1a04aa7144ac4d352731edfe9a0e"
+    },
+    {
+      "id": "SC2-003",
+      "uid": "e81b5f60-2c9a-4d37-a4e8-3f0c6b7d2a93",
+      "statement_digest": "sha256-ears-utf8-v1:3a1046337843e9441df3472eece8aadd882262e54c7f943282abd163b9c47cc6"
+    },
+    {
+      "id": "SC2-004",
+      "uid": "0f6a2d9b-7e31-4c58-b9d4-8a2e5f1c7b04",
+      "statement_digest": "sha256-ears-utf8-v1:5036554e525a337e11110658a913ec6039edddd59244668dce1f0b5dd5bd9330"
+    },
+    {
+      "id": "SC2-005",
+      "uid": "7b2e8c41-5f06-4a9d-8e17-c4d3a2b6f915",
+      "statement_digest": "sha256-ears-utf8-v1:5e6d4054b5bfd3b992aa9a50b7a7c2cfc4b3dc7f6c58c4fb5852fbfe79cd46d6"
+    },
+    {
+      "id": "SC2-006",
+      "uid": "c95d1a73-3e8b-4f20-a6c9-1b7e4d0f8a26",
+      "statement_digest": "sha256-ears-utf8-v1:f3dfd7cec860e5afbed0fccb4a3e0f0ea48cb85c4758208075883b3aa04cc418"
+    },
+    {
+      "id": "SC2-007",
+      "uid": "2e4f7b90-9c13-4d6a-b8e5-0a1f3c7d6e37",
+      "statement_digest": "sha256-ears-utf8-v1:e692ec31d7f2c3bd47aca91d93bb2c4e21ec4c86f9aeffb8b36af7b06d960882"
+    },
+    {
+      "id": "SC2-008",
+      "uid": "9a1c6e38-4b72-4f05-9d3a-6e8b2c1f0d48",
+      "statement_digest": "sha256-ears-utf8-v1:7167ef36c31f78619f9cd161f45f1c912621553446d5c17894f4934d3f4f5cdb"
+    },
+    {
+      "id": "SC2-009",
+      "uid": "4d8b2f61-0e95-4c3a-a7f6-9b1d5e2c8a59",
+      "statement_digest": "sha256-ears-utf8-v1:631090902009eb13a66f2740b0a85fb9ab445f8d06270acbdf309bdf629f13d8"
+    },
+    {
+      "id": "SC2-010",
+      "uid": "b6e3a9d2-7c48-4f1e-8b05-2d9f6a3c1e60",
+      "statement_digest": "sha256-ears-utf8-v1:0f8f866ad811c551d9b14667412d70b5b47873d20c4f8d0d36f94bf287c332ea"
+    },
+    {
+      "id": "SC2-011",
+      "uid": "1c7f4e85-6a29-4b3d-9e70-5f2a8d6b4c71",
+      "statement_digest": "sha256-ears-utf8-v1:52f6f5b262ce434a25a4ea054ef3040bd4ee89f4162fa0b0545b10fb8054fa39"
+    },
+    {
+      "id": "SC2-012",
+      "uid": "f2a8d5c4-3b61-4e97-a1d8-7c0e9b5f2d82",
+      "statement_digest": "sha256-ears-utf8-v1:df31716753cd52fc544d09870938a13a9bed707fb377df5c7791d102813f6e8a"
+    },
+    {
+      "id": "SC2-013",
+      "uid": "6e9d3b17-8f42-4a5c-b2e6-0d7c1a9f3b93",
+      "statement_digest": "sha256-ears-utf8-v1:b9d6ac470cd65d929e447be783efdeef1e84e4aaccff2fee952784cfc60c6dad"
+    },
+    {
+      "id": "SC2-014",
+      "uid": "8b4c0f29-1d75-4e3a-9f86-3a5e7d2c0b14",
+      "statement_digest": "sha256-ears-utf8-v1:892571940ae727f5666aac47c79178e1292f9288d8db9f2c39dc8651b63d3647"
+    },
+    {
+      "id": "SC2-015",
+      "uid": "d07a5e62-9c38-4b1f-a4d9-8e6b3f0c2a25",
+      "statement_digest": "sha256-ears-utf8-v1:0837893c9135b53c055ce2383092cbc883299dd718c2c2415a113d65acb017f8"
+    },
+    {
+      "id": "SC2-016",
+      "uid": "3f5b8e94-2a06-4c7d-8b31-9e4f0a6d5c36",
+      "statement_digest": "sha256-ears-utf8-v1:eeb5f1353a1189c5c0434567c74220838af8d960142b6a8a85d7a881c5db176c"
     }
   ]
 }

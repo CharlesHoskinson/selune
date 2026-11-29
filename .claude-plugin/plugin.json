@@ -1,0 +1,27 @@
+{
+  "name": "selune",
+  "version": "1.0.0",
+  "description": "Selune (MoonBit 1.0 RC1 Agentic Programming Platform) — stateless MCP 2026-07-28 semantic facts, bounded context packs, typed edit replay, pure-MoonBit MARS 1.0 formal obligations, LSP bridges, and Language & Library Plugin Adapters.",
+  "author": {
+    "name": "Charles Hoskinson",
+    "url": "https://github.com/CharlesHoskinson"
+  },
+  "homepage": "https://charleshoskinson.github.io/selune/",
+  "repository": "https://github.com/CharlesHoskinson/selune",
+  "license": "Apache-2.0",
+  "keywords": [
+    "selune",
+    "moonbit",
+    "agentic",
+    "mcp",
+    "lsp",
+    "mars",
+    "formal-verification",
+    "adapters"
+  ],
+  "mcpServers": "./.mcp.json",
+  "lspServers": "./.lsp.json",
+  "skills": [
+    "./.agents/skills/selune"
+  ]
+}

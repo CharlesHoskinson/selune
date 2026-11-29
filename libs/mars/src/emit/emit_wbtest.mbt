@@ -728,5 +728,91 @@ test "end-to-end parse_mars -> check_document -> emit json and lean scaffold" {
   assert_true(lean.contains("-- OWED OwedGap "))
   assert_true(lean.contains("#mars_owed \"OwedGap\""))
   assert_false(lean.contains("→ True"))
+  // Pure MoonBit schema validators pass on emitted graph and diagnostics
+  assert_eq(validate_graph_schema(graph_json).length(), 0)
+  assert_eq(validate_diagnostic_schema(diag_json).length(), 0)
 }
+
+///|
+test "pure MoonBit schema validator enforces mars-graph, mars-diagnostic, and mars-gate-sidecar" {
+  // 1. Valid gate sidecar / review schema passes
+  let sidecar = emit_gate_sidecar_json(
+    "DemoMod", "RowOne", sample_hash_a, sample_hash_b, "critic-a", "family-x", "PASS",
+  )
+  assert_eq(validate_gate_sidecar_schema(sidecar).length(), 0)
+  assert_eq(validate_review_schema(sidecar).length(), 0)
+
+  // 2. Reject gate sidecar with boolean schema_version, whitespace seat, extra key, or bad verdict
+  let bad_sv = "{\"schema_version\":true,\"module\":\"DemoMod\",\"row\":\"RowOne\",\"row_hash\":\"" +
+    sample_hash_a +
+    "\",\"module_sha256\":\"" +
+    sample_hash_b +
+    "\",\"seat\":\"s\",\"family\":\"f\",\"verdict\":\"PASS\"}"
+  assert_true(validate_gate_sidecar_schema(bad_sv).length() > 0)
+
+  let bad_seat = "{\"schema_version\":1,\"module\":\"DemoMod\",\"row\":\"RowOne\",\"row_hash\":\"" +
+    sample_hash_a +
+    "\",\"module_sha256\":\"" +
+    sample_hash_b +
+    "\",\"seat\":\"   \",\"family\":\"family-x\",\"verdict\":\"PASS\"}"
+  assert_true(validate_gate_sidecar_schema(bad_seat).length() > 0)
+
+  let bad_verdict = "{\"schema_version\":1,\"module\":\"DemoMod\",\"row\":\"RowOne\",\"row_hash\":\"" +
+    sample_hash_a +
+    "\",\"module_sha256\":\"" +
+    sample_hash_b +
+    "\",\"seat\":\"seat\",\"family\":\"family\",\"verdict\":\"MAYBE\"}"
+  assert_true(validate_gate_sidecar_schema(bad_verdict).length() > 0)
+
+  let extra_key = "{\"schema_version\":1,\"module\":\"DemoMod\",\"row\":\"RowOne\",\"row_hash\":\"" +
+    sample_hash_a +
+    "\",\"module_sha256\":\"" +
+    sample_hash_b +
+    "\",\"seat\":\"seat\",\"family\":\"family\",\"verdict\":\"PASS\",\"extra\":1}"
+  assert_true(validate_gate_sidecar_schema(extra_key).length() > 0)
+
+  // 3. Diagnostic schema: ok/error invariant, dependentRequired replays->exercise, exploration mode bounds
+  assert_eq(
+    validate_diagnostic_schema("{\"ok\":true,\"diagnostics\":[]}").length(),
+    0,
+  )
+  // ok:false without error diagnostic must fail
+  assert_true(
+    validate_diagnostic_schema("{\"ok\":false,\"diagnostics\":[]}").length() > 0,
+  )
+  // ok:true with error diagnostic must fail
+  let bad_ok = "{\"ok\":true,\"diagnostics\":[{\"file\":\"a.mars\",\"line\":1,\"col\":1,\"code\":\"E\",\"block\":null,\"severity\":\"error\",\"message\":\"m\",\"hint\":\"h\"}]}"
+  assert_true(validate_diagnostic_schema(bad_ok).length() > 0)
+  // replays without exercise must fail
+  let bad_rep = "{\"ok\":true,\"diagnostics\":[],\"replays\":{\"P\":[{\"states\":2,\"sha256\":\"" +
+    sample_hash_a +
+    "\"}]}}"
+  assert_true(validate_diagnostic_schema(bad_rep).length() > 0)
+  // valid exercise + replays passes
+  let good_ex = "{\"ok\":true,\"diagnostics\":[],\"exercise\":{\"Protocol\":{\"mode\":\"exhaustive\",\"bounds\":{},\"witness\":\"wit_settled\",\"constraints\":[],\"ir_hash\":\"" +
+    sample_hash_a +
+    "\",\"matrix\":[{\"mutant\":null,\"invariant\":\"inv_all\",\"outcome\":\"holds\"}]}},\"replays\":{\"Protocol\":[{\"states\":3,\"sha256\":\"" +
+    sample_hash_b +
+    "\"}]}}"
+  assert_eq(validate_diagnostic_schema(good_ex).length(), 0)
+  // exhaustive mode with max-steps violates oneOf
+  let bad_ex_bounds = "{\"ok\":true,\"diagnostics\":[],\"exercise\":{\"Protocol\":{\"mode\":\"exhaustive\",\"bounds\":{\"max-steps\":5},\"witness\":null,\"constraints\":[],\"ir_hash\":\"" +
+    sample_hash_a +
+    "\",\"matrix\":[{\"mutant\":null,\"invariant\":\"inv_all\",\"outcome\":\"holds\"}]}}}"
+  assert_true(validate_diagnostic_schema(bad_ex_bounds).length() > 0)
+
+  // 4. Graph schema: forged row hash, bad semver, extra property rejected
+  let doc = @syntax.parse_mars(
+    "t.mars",
+    "mars 1.0\nmodule ValidMod version 1.0.0\nrequirement R:\n  status open\n  intent \"Draft\"\nend\n",
+  )
+  let res = @checker.check_document(doc, @checker.CheckContext::empty())
+  let g_ok = emit_graph_json(res)
+  assert_eq(validate_graph_schema(g_ok).length(), 0)
+  let forged = g_ok.replace(old=res.rows[0].row_hash, new="forged")
+  assert_true(validate_graph_schema(forged).length() > 0)
+  let bad_ver = g_ok.replace(old="\"version\":\"1.0.0\"", new="\"version\":\"01.0.0\"")
+  assert_true(validate_graph_schema(bad_ver).length() > 0)
+}
+
 

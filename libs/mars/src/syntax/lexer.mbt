@@ -119,13 +119,58 @@ fn is_nat_lexeme(s : String) -> Bool {
 }
 
 ///|
+fn is_semver_ident_char(c : Int) -> Bool {
+  is_ascii_alpha(c) || is_ascii_digit(c) || c == 45
+}
+
+///|
+fn is_semver_prerelease_part(p : String) -> Bool {
+  if p.is_empty() {
+    return false
+  }
+  let mut all_digits = true
+  for i in 0..<p.length() {
+    let c = p.code_unit_at(i).to_int()
+    if !is_semver_ident_char(c) {
+      return false
+    }
+    if !is_ascii_digit(c) {
+      all_digits = false
+    }
+  }
+  if all_digits {
+    is_nat_lexeme(p)
+  } else {
+    true
+  }
+}
+
+///|
+fn is_semver_build_part(p : String) -> Bool {
+  if p.is_empty() {
+    return false
+  }
+  for i in 0..<p.length() {
+    if !is_semver_ident_char(p.code_unit_at(i).to_int()) {
+      return false
+    }
+  }
+  true
+}
+
+///|
 fn is_semver_lexeme(s : String) -> Bool {
-  // Strip optional +build and -prerelease after validating MAJOR.MINOR.PATCH
+  // Exact SemVer 2.0.0: MAJOR.MINOR.PATCH[-prerelease][+build]
   let plus_idx = find_substring(s, "+")
   let before_build = if plus_idx >= 0 {
     let build = s.unsafe_substring(start=plus_idx + 1, end=s.length())
-    if build.is_empty() {
+    if build.is_empty() || find_substring(build, "+") >= 0 {
       return false
+    }
+    for part in build.split(".") {
+      if !is_semver_build_part(part.to_owned()) {
+        return false
+      }
     }
     s.unsafe_substring(start=0, end=plus_idx)
   } else {
@@ -139,6 +184,11 @@ fn is_semver_lexeme(s : String) -> Bool {
     )
     if pre.is_empty() {
       return false
+    }
+    for part in pre.split(".") {
+      if !is_semver_prerelease_part(part.to_owned()) {
+        return false
+      }
     }
     before_build.unsafe_substring(start=0, end=dash_idx)
   } else {

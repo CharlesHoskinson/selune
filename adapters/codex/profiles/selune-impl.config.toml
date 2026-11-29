@@ -1,0 +1,12 @@
+# OpenAI Codex CLI lane profile: selune-impl (sandboxed workspace implementation)
+# Codex 0.134+ rule: copy to ~/.codex/selune-impl.config.toml and invoke with
+# `codex -p selune-impl` (top-level keys only; NEVER wrap in [profiles.*]).
+
+sandbox_mode = "workspace-write"
+approval_policy = "on-request"
+model_reasoning_effort = "high"
+project_doc_max_bytes = 32768
+project_root_markers = [".git"]
+
+[sandbox_workspace_write]
+network_access = false

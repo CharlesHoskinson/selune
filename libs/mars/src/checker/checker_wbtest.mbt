@@ -438,3 +438,85 @@ test "apply_delta enforces authorized-by on THE edits and diff_documents classif
   assert_true(saw_removed)
   assert_true(saw_meaning)
 }
+
+///|
+test "trust-catalog membership, GIVEN leak rejection, and weakened fidelity gating" {
+  // 1. Unadmitted assumption is rejected with MARS-E029 (trust-catalog)
+  let unadm_src =
+    #|mars 1.0
+    #|module TrustTest version 1.0.0
+    #|assumption A:
+    #|  cites "Paper" version "1" theorem "Thm1" proposition `True`
+    #|  instantiation R
+    #|end
+    #|requirement R:
+    #|  status open
+    #|  intent "Draft"
+    #|end
+    #|
+  let unadm_res = check_document(
+    @syntax.parse_mars("unadm.mars", unadm_src),
+    CheckContext::empty(),
+  )
+  assert_false(unadm_res.ok)
+  assert_true(has_code(unadm_res.diagnostics, "MARS-E029"))
+
+  // 2. GIVEN premise on parent cannot leak to child using USES without explicit GIVEN
+  let leak_src =
+    #|mars 1.0
+    #|module LeakTest version 1.0.0
+    #|statement A:
+    #|  status open
+    #|  lean `True`
+    #|end
+    #|requirement R:
+    #|  GIVEN A
+    #|  status stubbed
+    #|  subject n : `Nat`
+    #|  WHERE p : `n > 0`
+    #|  THE `r` SHALL PROVE `n - 1 < n`
+    #|  witness `W`
+    #|  drop p `D`
+    #|end
+    #|requirement C:
+    #|  USES R
+    #|  status stubbed
+    #|  subject n : `Nat`
+    #|  WHERE p : `n > 0`
+    #|  THE `r` SHALL PROVE `n - 1 < n`
+    #|  witness `W`
+    #|  drop p `D`
+    #|end
+    #|
+  let leak_res = check_document(
+    @syntax.parse_mars("leak.mars", leak_src),
+    CheckContext::empty(),
+  )
+  assert_false(leak_res.ok)
+  assert_true(has_code(leak_res.diagnostics, "MARS-E023"))
+
+  // 3. Weakened fidelity keeps MUST row as owed / blocker even when audited
+  let weak_src =
+    #|mars 1.0
+    #|module WeakTest version 1.0.0
+    #|requirement R:
+    #|  fidelity weakened "Missing direction"
+    #|  status stubbed
+    #|  priority MUST
+    #|  subject n : `Nat`
+    #|  WHERE p : `n > 0`
+    #|  THE `r` SHALL PROVE `n - 1 < n`
+    #|  proof lean `p_r`
+    #|  witness `W`
+    #|  drop p `D`
+    #|end
+    #|
+  let weak_ctx : CheckContext = { ..CheckContext::empty(), audited_rows: ["R"] }
+  let weak_res = check_document(
+    @syntax.parse_mars("weak.mars", weak_src),
+    weak_ctx,
+  )
+  assert_true(weak_res.ok)
+  assert_eq(weak_res.rows[0].closure, "owed")
+  assert_eq(release_blocker_count(weak_res), 1)
+}

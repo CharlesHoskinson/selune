@@ -262,5 +262,34 @@ test "negative syntax tests: wrong version, trailing tokens, unclosed term/block
   assert_true(
     dup.diagnostics.iter().any(d => d.code == "E_PARSE_DUPLICATE_BLOCK_ID"),
   )
+
+  // 6. Trailing token on `end` line
+  let trail_end = parse_mars(
+    "trail_end.mars",
+    "mars 1.0\nmodule M version 1.0.0\nrequirement R1:\n  status open\nend trailing\n",
+  )
+  assert_true(
+    trail_end.diagnostics.iter().any(d => d.code == "E_PARSE_TRAILING_TOKEN"),
+  )
+
+  // 7. Strict SemVer 2.0.0 rejections (leading zeros, illegal build char, empty prerelease part)
+  for bad_ver in ["01.0.0", "1.0.0-01", "1.0.0+_", "1.0.0-alpha..x"] {
+    let sv_doc = parse_mars(
+      "bad_semver.mars",
+      "mars 1.0\nmodule M version " + bad_ver + "\n",
+    )
+    assert_true(sv_doc.diagnostics.iter().any(d => d.severity == "error"))
+  }
+
+  // 8. Identifier containing double-hyphen (`A--B`), inline comment, escaped quote, multiline THE term
+  let lex_doc = parse_mars(
+    "lex_edge.mars",
+    "mars 1.0\nmodule Test version 1.0.0\nrequirement A--B \"A -- B\":\n  status open -- comment\n  THE `f` SHALL PROVE `∀ n : Nat,\n n = n`\n  note \"An escaped \\\"quote\\\"\"\nend\n",
+  )
+  assert_eq(lex_doc.diagnostics.length(), 0)
+  assert_eq(lex_doc.blocks.length(), 1)
+  assert_eq(lex_doc.blocks[0].id, "A--B")
+  assert_eq(lex_doc.blocks[0].title, "A -- B")
+
   let _ = sample_ears
 }
