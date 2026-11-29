@@ -1,0 +1,690 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_benchmark/src"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn ablations() -> Array[AblationSpec]
+
+pub fn all_arms() -> Array[String]
+
+pub fn arm_f_offline_to_json(BaselineTelemetryReport) -> String
+
+pub fn arm_summary_to_json(ArmSummary) -> String
+
+pub fn benchmark_report_to_json(BenchmarkFullReport) -> String
+
+pub fn benchmark_report_to_markdown(BenchmarkFullReport) -> String
+
+pub fn benchmark_tasks() -> Array[BenchmarkTask]
+
+pub fn bootstrap_mean_ci(Array[Double], n_boot? : Int32, alpha? : Double, seed? : Int32) -> BootstrapCI
+
+pub fn build_context_pack(String, String, String, String, Map[String, String], Array[CtxDef], Array[CtxEdge], Array[CtxTest], knowledge_entries? : Array[KnowledgeEntry], knowledge_status? : String) -> BuiltContextPack
+
+pub fn build_evidence_record(String, String, Array[String], String, String, String, String, Int32, String, String) -> EvidenceRecord
+
+pub fn build_observation_from_retrieval(String, String, BenchmarkTask, Int32, BaselineNumbers, RetrievalResult, ablation? : String?) -> TaskObservation
+
+pub let bytes_per_token_heuristic : Double
+
+pub fn can_reclaim_cell(Int64, Int64, Bool, Bool) -> Bool
+
+pub fn clustered_paired_metric_bootstrap(Array[TaskObservation], Array[TaskObservation], (Array[TaskObservation]) -> Double?, n_boot? : Int32, alpha? : Double, seed? : Int32) -> (Double?, Double?, BootstrapCI) raise StatsError
+
+pub fn compare_measured_retrieval(String, String, String, Array[TaskObservation], Array[TaskObservation], n_boot? : Int32, seed? : Int32) -> MeasuredRetrievalContrast raise StatsError
+
+pub fn compute_cache_key(String, String, String, Array[String], String, String) -> String
+
+pub fn compute_transitive_closures(Array[PackageFilesInput]) -> Map[String, PackageClosure]
+
+pub fn cost_per_accepted_task(Array[TaskObservation], w? : CostWeights) -> Double?
+
+pub fn decision_to_json(LayerDecision) -> String
+
+pub fn decode_scip_protobuf_counts(Bytes) -> Result[ScipCounts, String]
+
+pub fn derive_local_signing_key(String) -> (String, Bytes)
+
+pub fn detect_policy_weakening(String, String, String, auth_token? : ReviewToken?, reviewer_keyring? : Map[String, String]) -> PolicyCheckResult
+
+pub fn encode_scip_protobuf_from_defs(String, String, String, Array[CtxDef]) -> Bytes
+
+pub fn estimate_tokens_from_bytes(Int32) -> Int32
+
+pub fn estimate_tokens_str(String) -> Int32
+
+pub fn evaluate_sec20_decision_rule(String, String, String, Array[TaskObservation], Array[TaskObservation], n_boot? : Int32, alpha? : Double, seed? : Int32) -> LayerDecision raise StatsError
+
+pub fn export_sarif_v2_1_0(EvidenceRecord) -> String
+
+pub fn extract_call_targets(String) -> Array[String]
+
+pub fn extract_pkg_dependencies(String) -> Array[String]
+
+pub fn extract_qualified_refs(String) -> Array[(String, String)]
+
+pub fn format_fixed(Double, Int32) -> String
+
+pub fn generate_neo4j_cypher_projection(String, Array[CtxDef], Array[CtxEdge]) -> String
+
+pub fn hmac_sha256_bytes(Bytes, Bytes) -> Bytes
+
+pub fn hmac_sha256_utf8_hex(Bytes, String) -> String
+
+pub fn index_pairs_strict(Array[TaskObservation], Array[TaskObservation]) -> Array[(TaskObservation, TaskObservation)] raise StatsError
+
+pub fn ingest_non_code_docs(Array[(String, String)], Array[CtxDef], graphify_version? : String) -> KnowledgeBundle
+
+pub fn is_allowed_non_code_doc(String) -> Bool
+
+pub fn is_held_out_path(String) -> Bool
+
+pub fn is_ident_char(Char) -> Bool
+
+pub fn is_ident_start(Char) -> Bool
+
+pub fn is_valid_provenance_class(String) -> Bool
+
+pub fn is_validated_accepted(TaskObservation) -> Bool
+
+pub fn issue_review_token(String, String, String, String, String, saw_implementation_diff? : Bool) -> ReviewToken
+
+pub fn json_escape(String) -> String
+
+pub fn json_opt_double(Double?) -> String
+
+pub fn json_opt_int(Int32?) -> String
+
+pub fn json_opt_str(String?) -> String
+
+pub fn json_str_array(Array[String]) -> String
+
+pub fn knowledge_bundle_to_json(KnowledgeBundle) -> String
+
+pub fn live_measured_arms() -> Array[String]
+
+pub fn measured_contrast_to_json(MeasuredRetrievalContrast) -> String
+
+pub fn metric_provenance() -> Array[(String, String)]
+
+pub fn metric_provenance_map() -> Map[String, String]
+
+pub fn observation_to_json(TaskObservation) -> String
+
+pub fn offline_arm_f_decision(String, Double, Int32) -> LayerDecision
+
+pub fn parse_decl_header(String) -> (String?, String, String)?
+
+pub fn parse_test_header(String) -> String?
+
+pub fn percentile(Array[Double], Double) -> Double
+
+pub fn publish_and_verify_manifest(String, String, Map[String, String], Bytes) -> Result[String, String]
+
+pub fn query_knowledge_fail_open(String, Array[CtxDef], String?, expected_doc_hashes? : Map[String, String]) -> FailOpenKnowledgeResult
+
+pub fn reference_transaction_hook_script() -> String
+
+pub fn replace_fn_body_in_file(String, String, String) -> Result[String, String]
+
+pub fn replay_replace_body(Map[String, String], Array[ReadSetEntry], Array[RenameOplogEntry], String) -> ReplayOutcome
+
+pub fn resolve_arm_capabilities(String, String?) -> ArmCapabilities
+
+pub fn rewrite_identifier_lexical(String, String, String) -> String
+
+pub fn round_digits(Double, Int32) -> Double
+
+pub fn round_to_int(Double) -> Int32
+
+pub fn scan_prompt_injections(String, String) -> Array[FlaggedFinding]
+
+pub fn score_retrieval(RetrievalResult, BenchmarkTask) -> (Double, Double, Int32)
+
+pub fn sensitivity_profiles() -> Array[CostWeights]
+
+pub fn sha256_bytes_hex(Bytes) -> String
+
+pub fn sha256_utf8_hex(String) -> String
+
+pub fn sign_cache_write(String, Bytes, String, String) -> String
+
+pub fn sign_intoto_slsa_envelope(EvidenceRecord, Bytes, String) -> DsseEnvelope
+
+pub fn simulate_fleet_sensitivity_model(Double, Double, Map[String, Double], agent_counts? : Array[Int32], seed? : Int32) -> FleetSensitivityReport
+
+pub fn split_lines(String) -> Array[String]
+
+pub fn stable_seed(Array[String]) -> UInt64
+
+pub fn summarize_arm(String, Array[TaskObservation], n_boot? : Int32, seed? : Int32) -> ArmSummary
+
+pub fn validate_ogs_1_1_0_text(String) -> Array[String]
+
+pub fn verify_intoto_slsa_envelope(DsseEnvelope, Bytes) -> Result[Unit, String]
+
+pub fn verify_no_upgrade(String, String) -> Result[Unit, String]
+
+pub fn verify_subject_binding(EvidenceRecord, String, String) -> Result[Unit, String]
+
+pub fn workloads() -> Array[String]
+
+// Errors
+pub suberror StatsError {
+  DuplicateObservationKey(String)
+  MismatchedPairedKeys(String)
+  EmptyObservationSet
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct AblationReportEntry {
+  ablation : String
+  reference_arm : String
+  description : String
+  ablated_summary : ArmSummary
+  sensitivity_decision : LayerDecision
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AblationSpec {
+  name : String
+  reference_arm : String
+  description : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ArmCapabilities {
+  has_compiler_facts : Bool
+  has_interface_body_digests : Bool
+  has_context_packs : Bool
+  has_knowledge_layer : Bool
+  has_evidence_cache : Bool
+  has_replay : Bool
+  has_integrity_gates : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ArmSummary {
+  arm : String
+  n_observations : Int32
+  n_task_clusters : Int32
+  mean_retrieval_payload_bytes : Double
+  mean_retrieval_payload_bytes_ci95_low : Double
+  mean_retrieval_payload_bytes_ci95_high : Double
+  mean_shared_prefix_bytes : Double
+  mean_retrieval_wall_ms : Double
+  mean_retrieval_wall_ms_ci95_low : Double
+  mean_retrieval_wall_ms_ci95_high : Double
+  mean_retrieval_cpu_ms : Double
+  mean_index_amortized_ms : Double
+  mean_storage_bytes : Int32
+  retrieval_precision : Double
+  retrieval_recall : Double
+  retrieval_f1 : Double
+  total_missed_dependencies : Int32
+  mean_retrieval_estimated_tokens : Double
+  mean_retrieval_estimated_tokens_ci95_low : Double
+  mean_retrieval_estimated_tokens_ci95_high : Double
+  mean_shared_prefix_estimated_tokens : Double
+  mean_assumed_uncached_input_tokens : Double
+  mean_assumed_cached_prefix_tokens : Double
+  cost_per_accepted_cents : Double?
+  cost_per_accepted_ci95_low : Double?
+  cost_per_accepted_ci95_high : Double?
+  undefined_resamples : Int32
+  mean_total_tokens_incl_retries : Double
+  mean_total_wall_ms : Double
+  mean_human_review_min : Double
+  validated_accepted_rate : Double
+  total_regressions : Int32
+  cache_hit_rate : Double
+  clean_replay_count : Int32
+  raw_merge_conflict_count : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BaselineNumbers {
+  repo_digest : String
+  fact_db_bytes : Int32
+  fact_index_build_ms : Double
+  fact_incremental_update_ms : Double
+  knowledge_bytes : Int32
+  knowledge_build_ms : Double
+  shared_prefix_estimated_tokens : Int32
+  per_package_test_ms : Map[String, Double]
+  full_check_ms : Double
+  full_test_ms : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BaselineTelemetryReport {
+  full_check_ms : Double
+  full_test_ms : Double
+  per_package_test_ms : Map[String, Double]
+  fact_index_build_ms : Double
+  fact_incremental_update_ms : Double
+  fact_db_bytes : Int32
+  ogs_cypher_export_ms : Double
+  ogs_cypher_bytes : Int32
+  neo4j_live_available : Bool
+  neo4j_probe_status : String
+  neo4j_reason : String
+  knowledge_graphify_build_ms : Double
+  knowledge_graphify_bytes : Int32
+  shared_prefix_bytes : Int32
+  shared_prefix_estimated_tokens : Int32
+  code_facts_count : Int32
+  compiler_edges_count : Int32
+  parser_edges_count : Int32
+  doc_nodes_count : Int32
+  graphify_describes_edges : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BenchmarkFullReport {
+  repo_content_digest : String
+  toolchain_digest : String
+  tool_versions : Array[(String, String)]
+  master_seed : Int32
+  n_seeds : Int32
+  n_tasks : Int32
+  n_workloads : Int32
+  n_boot : Int32
+  baseline : BaselineTelemetryReport
+  arm_summaries : Array[(String, ArmSummary)]
+  workload_breakdowns : Array[(String, Array[(String, ArmSummary)])]
+  measured_contrasts : Array[MeasuredRetrievalContrast]
+  sensitivity_decisions : Array[LayerDecision]
+  ablations : Array[AblationReportEntry]
+  fleet_model : FleetSensitivityReport
+  raw_trials : Array[TaskObservation]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BenchmarkTask {
+  task_id : String
+  kind : String
+  title : String
+  target_symbol : String
+  target_package : String
+  rg_query_terms : Array[String]
+  ground_truth_code_refs : Array[String]
+  ground_truth_doc_refs : Array[String]
+  affected_packages : Array[String]
+  unaffected_packages : Array[String]
+  triggers_concurrent_conflict : Bool
+  touches_protected_obligation : Bool
+  needs_non_code_knowledge : Bool
+  edit_complexity : Double
+}
+pub fn BenchmarkTask::to_blind_query(Self) -> TaskQuery
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BootstrapCI {
+  mean : Double?
+  median : Double?
+  ci_low : Double?
+  ci_high : Double?
+  std : Double?
+  n_clusters : Int32
+  n_observations : Int32
+  resamples : Int32
+  undefined_resamples : Int32
+  alpha : Double
+  clustered_by : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BuiltContextPack {
+  pack_id : String
+  shared_prefix_json : String
+  task_pack_json : String
+  full_pack_json : String
+  flagged : Array[FlaggedFinding]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CostWeights {
+  name : String
+  uncached_input_token_cents : Double
+  cached_prefix_token_cents : Double
+  output_token_cents : Double
+  compute_sec_cents : Double
+  index_sec_cents : Double
+  storage_mib_cents : Double
+  human_review_min_cents : Double
+}
+pub fn CostWeights::balanced() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CtxDef {
+  logical_id : String
+  raw_id : String
+  pkg : String
+  name : String
+  file_path : String
+  signature : String
+  interface_digest : String
+  body_digest : String
+  doc_comment : String
+  body : String
+  provenance : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CtxEdge {
+  from_id : String
+  kind : String
+  to_id : String
+  provenance : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CtxTest {
+  name : String
+  file_path : String
+  pkg : String
+  body : String
+  logical_id : String
+}
+
+pub struct DetRng {
+  mut state : UInt64
+}
+pub fn DetRng::new(UInt64) -> Self
+pub fn DetRng::next_double(Self) -> Double
+pub fn DetRng::next_int(Self, Int32) -> Int32
+pub fn DetRng::next_u64(Self) -> UInt64
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DsseEnvelope {
+  payload_type : String
+  payload_json : String
+  key_id : String
+  sig_hex : String
+}
+
+pub struct EvidenceCache {
+  trusted_writers : Map[String, Bytes]
+  attestation_verify_key : Bytes
+  entries : Map[String, EvidenceCacheEntry]
+}
+pub fn EvidenceCache::lookup(Self, String, String, String, String, String, String) -> String
+pub fn EvidenceCache::new(Map[String, Bytes], Bytes) -> Self
+pub fn EvidenceCache::store(Self, String, String, String, EvidenceRecord, attestation? : DsseEnvelope?) -> String
+
+pub struct EvidenceCacheEntry {
+  record : EvidenceRecord
+  attestation : DsseEnvelope?
+  servable : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EvidenceRecord {
+  evidence_id : String
+  candidate : String
+  closure_digest : String
+  definitions : Array[String]
+  obligation : String
+  specification_digest : String
+  val_method : String
+  toolchain_digest : String
+  timeout_s : Int32
+  result : String
+  receipt_digest : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FailOpenKnowledgeResult {
+  knowledge_status : String
+  reason : String
+  commit_path_affected : Bool
+  authoritative_source_wins : Bool
+  compiler_def_found : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FlaggedFinding {
+  rule_id : String
+  category : String
+  source_id : String
+  grants_permissions : Bool
+  action_taken : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FleetPoint {
+  agents : Int32
+  batch_size : Int32?
+  candidates_submitted : Int32
+  commits_landed : Int32
+  semantic_replays : Int32?
+  commits_per_hour : Double
+  abort_rate : Double
+  wasted_compute_ratio : Double
+  queue_latency_p50_ms : Double
+  queue_latency_p95_ms : Double
+  cache_hit_rate : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FleetSensitivityReport {
+  provenance : String
+  package_seams : Int32
+  measured_full_val_s : Double
+  measured_avg_pkg_val_s : Double
+  assumed_replay_success_rate : Double
+  serial_git_baseline : Array[FleetPoint]
+  arm_g_merge_queue : Array[FleetPoint]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct KnowledgeBundle {
+  graphify_version : String
+  ingested_docs : Array[(String, String)]
+  entries : Array[KnowledgeEntry]
+  rejected_files : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct KnowledgeEntry {
+  doc_path : String
+  doc_sha256 : String
+  target_def : String
+  excerpt : String
+  provenance : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LayerDecision {
+  layer_name : String
+  arm_with : String
+  arm_without : String
+  provenance : String
+  cost_with_cents : Double?
+  cost_without_cents : Double?
+  delta_cents : Double?
+  pct_change : Double?
+  ci_low_cents : Double?
+  ci_high_cents : Double?
+  undefined_resamples : Int32
+  clustered_by : String
+  n_clusters : Int32
+  accepted_rate_with : Double
+  accepted_rate_without : Double
+  decision : String
+  rationale : String
+  sensitivity : Array[(String, String)]
+  live_queries_executed : Int32?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MeasuredRetrievalContrast {
+  contrast_name : String
+  arm_with : String
+  arm_without : String
+  provenance : String
+  payload_bytes_with : Double
+  payload_bytes_without : Double
+  delta_payload_bytes : Double
+  delta_payload_bytes_ci95_low : Double?
+  delta_payload_bytes_ci95_high : Double?
+  estimated_tokens_provenance : String
+  estimated_tokens_with : Double
+  estimated_tokens_without : Double
+  delta_estimated_tokens : Double
+  delta_estimated_tokens_ci95_low : Double?
+  delta_estimated_tokens_ci95_high : Double?
+  wall_ms_with : Double
+  wall_ms_without : Double
+  delta_wall_ms : Double
+  delta_wall_ms_ci95_low : Double?
+  delta_wall_ms_ci95_high : Double?
+  recall_with : Double
+  recall_without : Double
+  delta_recall : Double
+  delta_recall_ci95_low : Double?
+  delta_recall_ci95_high : Double?
+  precision_with : Double
+  precision_without : Double
+  delta_precision : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PackageClosure {
+  pkg : String
+  interface_digest : String
+  source_digest : String
+  test_digest : String
+  build_closure : String
+  test_closure : String
+  transitive_deps : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PackageFilesInput {
+  pkg : String
+  moon_pkg : String
+  mbti : String
+  src_files : Array[(String, String)]
+  test_files : Array[(String, String)]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PolicyCheckResult {
+  allowed : Bool
+  violation_codes : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReadSetEntry {
+  logical_id : String
+  seen_digest : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RenameOplogEntry {
+  logical_id : String
+  pkg : String
+  old_name : String
+  new_name : String
+  landed_revision : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReplayOutcome {
+  status : String
+  rewritten_body : String
+  applied_renames : Array[RenameOplogEntry]
+  conflict_reason : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RetrievalResult {
+  retrieved_items : Array[String]
+  snippets_by_item : Map[String, String]
+  payload_bytes : Int32
+  shared_prefix_bytes : Int32
+  estimated_tokens : Int32
+  estimated_shared_prefix_tokens : Int32
+  wall_ms : Double
+  cpu_ms : Double
+  flagged_count : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReviewToken {
+  reviewer_id : String
+  file_path : String
+  diff_digest : String
+  saw_implementation_diff : Bool
+  signature_hex : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ScipCounts {
+  documents : Int32
+  occurrences : Int32
+  symbols : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TaskObservation {
+  arm : String
+  workload : String
+  task_id : String
+  task_kind : String
+  seed : Int32
+  repo_digest : String
+  retrieval_payload_bytes : Int32
+  retrieval_shared_prefix_bytes : Int32
+  retrieval_wall_ms : Double
+  retrieval_cpu_ms : Double
+  index_amortized_ms : Double
+  storage_bytes : Int32
+  retrieval_precision : Double
+  retrieval_recall : Double
+  missed_dependencies : Int32
+  retrieved_items_count : Int32
+  retrieval_estimated_tokens : Int32
+  shared_prefix_estimated_tokens : Int32
+  modeled_assumed_uncached_input_tokens : Int32
+  modeled_assumed_cached_prefix_tokens : Int32
+  output_and_retry_tokens : Int32
+  pack_gen_tokens : Int32
+  validation_wall_ms : Double
+  validation_cpu_ms : Double
+  human_review_minutes : Double
+  retries : Int32
+  accepted : Bool
+  hidden_tests_passed : Bool
+  regressions : Int32
+  cache_hits : Int32
+  cache_lookups : Int32
+  replayed_cleanly : Bool
+  raw_merge_conflict : Bool
+}
+pub fn TaskObservation::cache_hit_rate(Self) -> Double
+pub fn TaskObservation::cpu_ms(Self) -> Double
+pub fn TaskObservation::modeled_attempt_cost_cents(Self, w? : CostWeights) -> Double
+pub fn TaskObservation::retrieval_f1(Self) -> Double
+pub fn TaskObservation::total_tokens(Self) -> Int32
+pub fn TaskObservation::wall_ms(Self) -> Double
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TaskQuery {
+  task_id : String
+  kind : String
+  title : String
+  target_symbol : String
+  target_package : String
+  rg_query_terms : Array[String]
+}
+
+// Type aliases
+
+// Traits
