@@ -1,0 +1,1004 @@
+///|
+/// SelûneCraft v2 Entity Table, Living Mobs, AI, Spawning, Melee Combat, Item Entities & Falling Blocks (`SC2-004`, `SC2-011`, `SC2-012`).
+/// Fixed capacities: `MAX_MOBS = 64`, `MAX_ITEMS = 256`, `MAX_FALLING_BLOCKS = 64`.
+/// Uses deterministic `@world.Xorshift64` RNG so `libs/sim` night replays are identical.
+
+///|
+pub const MAX_MOBS : Int = 64
+
+///|
+pub const MAX_ITEMS : Int = 256
+
+///|
+pub const MAX_FALLING_BLOCKS : Int = 64
+
+///|
+pub const ITEM_DESPAWN_MS : Int = 300000 // 5 minutes (`SC2-004`)
+
+///|
+pub const ITEM_PICKUP_RADIUS : Double = 1.5 // `SC2-005`
+
+///|
+pub const MELEE_RANGE : Double = 3.0 // `SC2-012`
+
+///|
+pub const INVULN_DURATION_MS : Int = 500 // `SC2-012`
+
+///|
+pub const KNOCKBACK_HORIZ : Double = 0.4 // `SC2-012`
+
+///|
+pub const KNOCKBACK_VERT : Double = 0.36 // `SC2-012`
+
+///|
+pub const ENTITY_INSTANCE_FLOATS : Int = 8 // `[kind, x, y, z, yaw, anim, health, flags]`
+
+///|
+#derive(Eq, Debug)
+pub(all) enum MobKind {
+  MoonWisp // kind 0: passive, floats, HP 4, drops 1 WispDust
+  GlowSheep // kind 1: passive, HP 8, drops 1-2 RawGlowMutton + 1 GlowWool
+  UmbraSlime // kind 2: hostile, hops, splits once, HP 8, atk 2, drops 1-2 UmbraGel
+  ShadowStalker // kind 3: hostile, A* pathfinder, HP 20, atk 4, drops 0-2 ShadeBone
+}
+
+///|
+pub fn MobKind::to_int(self : MobKind) -> Int {
+  match self {
+    MoonWisp => 0
+    GlowSheep => 1
+    UmbraSlime => 2
+    ShadowStalker => 3
+  }
+}
+
+///|
+pub fn MobKind::to_key(self : MobKind) -> String {
+  match self {
+    MoonWisp => "moon_wisp"
+    GlowSheep => "glow_sheep"
+    UmbraSlime => "umbra_slime"
+    ShadowStalker => "shadow_stalker"
+  }
+}
+
+///|
+pub fn MobKind::from_key(s : String) -> MobKind? {
+  match s {
+    "moon_wisp" => Some(MoonWisp)
+    "glow_sheep" => Some(GlowSheep)
+    "umbra_slime" => Some(UmbraSlime)
+    "shadow_stalker" => Some(ShadowStalker)
+    _ => None
+  }
+}
+
+///|
+pub fn MobKind::is_hostile(self : MobKind) -> Bool {
+  match self {
+    UmbraSlime | ShadowStalker => true
+    MoonWisp | GlowSheep => false
+  }
+}
+
+///|
+pub fn MobKind::max_health(self : MobKind) -> Int {
+  match self {
+    MoonWisp => 4
+    GlowSheep => 8
+    UmbraSlime => 8
+    ShadowStalker => 20
+  }
+}
+
+///|
+pub fn MobKind::attack_damage(self : MobKind, is_small : Bool) -> Int {
+  match self {
+    UmbraSlime => if is_small { 1 } else { 2 }
+    ShadowStalker => 4
+    _ => 0
+  }
+}
+
+///|
+pub fn MobKind::half_width(self : MobKind, is_small : Bool) -> Double {
+  match self {
+    MoonWisp => 0.3
+    GlowSheep => 0.45
+    UmbraSlime => if is_small { 0.25 } else { 0.45 }
+    ShadowStalker => 0.35
+  }
+}
+
+///|
+pub fn MobKind::height(self : MobKind, is_small : Bool) -> Double {
+  match self {
+    MoonWisp => 0.6
+    GlowSheep => 1.1
+    UmbraSlime => if is_small { 0.5 } else { 0.9 }
+    ShadowStalker => 1.85
+  }
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) enum AiState {
+  Idle
+  Wander
+  Flee
+  Chase
+  Attack
+}
+
+///|
+pub(all) struct Mob {
+  kind : MobKind
+  mut x : Double
+  mut y : Double
+  mut z : Double
+  mut vx : Double
+  mut vy : Double
+  mut vz : Double
+  mut yaw : Double
+  mut health : Int
+  mut ai : AiState
+  mut invuln_ms : Int
+  mut state_timer_ms : Int
+  mut attack_cd_ms : Int
+  mut burn_timer_ms : Int
+  mut burning : Bool
+  mut is_small : Bool
+  mut anim : Double
+  mut last_astar_nodes : Int
+}
+
+///|
+pub(all) struct ItemEntity {
+  item : @survival.ItemId
+  mut count : Int
+  durability : Int
+  mut x : Double
+  mut y : Double
+  mut z : Double
+  mut vx : Double
+  mut vy : Double
+  mut vz : Double
+  mut age_ms : Int
+}
+
+///|
+pub(all) struct FallingBlock {
+  block_id : Int
+  meta : Int
+  x : Int
+  mut y : Int
+  z : Int
+  mut tick_acc_ms : Int
+}
+
+///|
+pub(all) struct AudioHint {
+  cue : String
+  x : Double
+  y : Double
+  z : Double
+}
+
+///|
+pub(all) struct EntityWorld {
+  mobs : FixedArray[Mob?]
+  items : FixedArray[ItemEntity?]
+  falling : FixedArray[FallingBlock?]
+  rng : @world.Xorshift64
+  mut mob_count : Int
+  mut item_count : Int
+  mut falling_count : Int
+  mut spawn_timer_ms : Int
+}
+
+///|
+pub fn EntityWorld::new(seed : UInt64) -> EntityWorld {
+  {
+    mobs: FixedArray::make(MAX_MOBS, None),
+    items: FixedArray::make(MAX_ITEMS, None),
+    falling: FixedArray::make(MAX_FALLING_BLOCKS, None),
+    rng: @world.Xorshift64::new(seed ^ 0xE17171E500002026UL),
+    mob_count: 0,
+    item_count: 0,
+    falling_count: 0,
+    spawn_timer_ms: 0,
+  }
+}
+
+///|
+/// Spawns a mob into the fixed 64-slot pool; returns slot index or `-1` if full (`SC2-012`).
+pub fn EntityWorld::spawn_mob(
+  self : EntityWorld,
+  kind : MobKind,
+  x : Double,
+  y : Double,
+  z : Double,
+  health? : Int = -1,
+  is_small? : Bool = false,
+) -> Int {
+  if self.mob_count >= MAX_MOBS {
+    return -1
+  }
+  for i in 0..<MAX_MOBS {
+    if self.mobs[i] is None {
+      let hp = if health > 0 {
+        health
+      } else if is_small && kind == UmbraSlime {
+        4
+      } else {
+        kind.max_health()
+      }
+      self.mobs[i] = Some({
+        kind,
+        x,
+        y,
+        z,
+        vx: 0.0,
+        vy: 0.0,
+        vz: 0.0,
+        yaw: self.rng.next_double() * 6.2831853,
+        health: hp,
+        ai: Idle,
+        invuln_ms: 0,
+        state_timer_ms: 1000 + self.rng.next_int(2500),
+        attack_cd_ms: 0,
+        burn_timer_ms: 0,
+        burning: false,
+        is_small,
+        anim: 0.0,
+        last_astar_nodes: 0,
+      })
+      self.mob_count = self.mob_count + 1
+      return i
+    }
+  }
+  -1
+}
+
+///|
+/// Spawns an item entity into the fixed 256-slot pool; returns slot index or `-1` if full (`SC2-004`, `SC2-012`).
+pub fn EntityWorld::spawn_item(
+  self : EntityWorld,
+  drop : @survival.ItemDrop,
+) -> Int {
+  if drop.count <= 0 || self.item_count >= MAX_ITEMS {
+    return -1
+  }
+  for i in 0..<MAX_ITEMS {
+    if self.items[i] is None {
+      self.items[i] = Some({
+        item: drop.item,
+        count: drop.count,
+        durability: drop.durability,
+        x: drop.x,
+        y: drop.y,
+        z: drop.z,
+        vx: (self.rng.next_double() - 0.5) * 1.2,
+        vy: 2.0,
+        vz: (self.rng.next_double() - 0.5) * 1.2,
+        age_ms: 0,
+      })
+      self.item_count = self.item_count + 1
+      return i
+    }
+  }
+  -1
+}
+
+///|
+pub fn EntityWorld::spawn_drops(
+  self : EntityWorld,
+  drops : Array[@survival.ItemDrop],
+) -> Unit {
+  for d in drops {
+    let _ = self.spawn_item(d)
+  }
+}
+
+///|
+/// Spawns a falling gravity block (`BLOCK_SAND` / `BLOCK_STARLIGHT_SAND`) into the 64-slot pool (`SC2-011`).
+/// Returns `false` if the pool is full so the caller defers the update back to the world queue.
+pub fn EntityWorld::spawn_falling_block(
+  self : EntityWorld,
+  ev : @world.FallingBlockSpawn,
+) -> Bool {
+  if self.falling_count >= MAX_FALLING_BLOCKS {
+    return false
+  }
+  for i in 0..<MAX_FALLING_BLOCKS {
+    if self.falling[i] is None {
+      self.falling[i] = Some({
+        block_id: ev.block_id,
+        meta: ev.meta,
+        x: ev.x,
+        y: ev.y,
+        z: ev.z,
+        tick_acc_ms: 0,
+      })
+      self.falling_count = self.falling_count + 1
+      return true
+    }
+  }
+  false
+}
+
+///|
+/// Total count of item `item` currently lying in the world as item entities.
+pub fn EntityWorld::world_item_count(
+  self : EntityWorld,
+  item : @survival.ItemId,
+) -> Int {
+  let mut total = 0
+  for i in 0..<MAX_ITEMS {
+    match self.items[i] {
+      Some(ent) if ent.item == item => total = total + ent.count
+      _ => ()
+    }
+  }
+  total
+}
+
+///|
+/// Checks whether a passive mob can spawn on top of surface voxel `(x, y, z)` (`SC2-012`):
+/// lit grass (`light >= 8`) with 2 blocks of air above.
+pub fn can_spawn_passive_at(
+  world : @world.World,
+  x : Int,
+  y : Int,
+  z : Int,
+) -> Bool {
+  if x < 2 || x >= @world.WORLD_W - 2 || z < 2 || z >= @world.WORLD_D - 2 {
+    return false
+  }
+  if y < 1 || y + 2 >= @world.WORLD_H {
+    return false
+  }
+  world.get_block(x, y, z) == @world.BLOCK_GRASS &&
+  world.get_block(x, y + 1, z) == @world.BLOCK_AIR &&
+  world.get_block(x, y + 2, z) == @world.BLOCK_AIR &&
+  world.get_max_light(x, y + 1, z) >= 8
+}
+
+///|
+/// Checks whether a hostile mob can spawn on top of surface voxel `(x, y, z)` (`SC2-012`):
+/// night (`is_night == true`), solid ground, 2 air blocks above, and block light strictly `< 8`.
+pub fn can_spawn_hostile_at(
+  world : @world.World,
+  x : Int,
+  y : Int,
+  z : Int,
+  is_night : Bool,
+) -> Bool {
+  if !is_night {
+    return false
+  }
+  if x < 2 || x >= @world.WORLD_W - 2 || z < 2 || z >= @world.WORLD_D - 2 {
+    return false
+  }
+  if y < 1 || y + 2 >= @world.WORLD_H {
+    return false
+  }
+  world.is_solid_at(x, y, z) &&
+  world.get_block(x, y + 1, z) == @world.BLOCK_AIR &&
+  world.get_block(x, y + 2, z) == @world.BLOCK_AIR &&
+  world.get_block_light(x, y + 1, z) < 8
+}
+
+///|
+/// Runs one deterministic seeded spawn pass (passive mobs on lit grass, hostile mobs at night in dark `< 8`).
+/// Returns the number of mobs spawned.
+pub fn EntityWorld::run_spawn_pass(
+  self : EntityWorld,
+  world : @world.World,
+  player : @physics.Player,
+  sky : @survival.SkyState,
+) -> Int {
+  if self.mob_count >= MAX_MOBS {
+    return 0
+  }
+  let mut passive_now = 0
+  let mut hostile_now = 0
+  for i in 0..<MAX_MOBS {
+    match self.mobs[i] {
+      Some(m) =>
+        if m.kind.is_hostile() {
+          hostile_now = hostile_now + 1
+        } else {
+          passive_now = passive_now + 1
+        }
+      None => ()
+    }
+  }
+  let mut spawned = 0
+  let is_night = sky.is_night()
+  let max_hostile = (16.0 * sky.spawn_mult()).to_int()
+  let cap_hostile = if max_hostile < 6 { 6 } else if max_hostile > 36 { 36 } else { max_hostile }
+  let cap_passive = 16
+
+  for _attempt in 0..<8 {
+    if self.mob_count >= MAX_MOBS {
+      break
+    }
+    let rx = self.rng.next_int(48) - 24
+    let rz = self.rng.next_int(48) - 24
+    if rx * rx + rz * rz < 64 {
+      continue // keep >= 8 blocks from player
+    }
+    let sx = @math.floor(player.x).to_int() + rx
+    let sz = @math.floor(player.z).to_int() + rz
+    if sx < 3 || sx >= @world.WORLD_W - 3 || sz < 3 || sz >= @world.WORLD_D - 3 {
+      continue
+    }
+    let sy = world.spawn_height(sx, sz) - 1
+    if is_night && hostile_now < cap_hostile {
+      if can_spawn_hostile_at(world, sx, sy, sz, true) {
+        let kind = if self.rng.next_int(2) == 0 {
+          UmbraSlime
+        } else {
+          ShadowStalker
+        }
+        if self.spawn_mob(
+            kind,
+            sx.to_double() + 0.5,
+            (sy + 1).to_double(),
+            sz.to_double() + 0.5,
+          ) >= 0 {
+          hostile_now = hostile_now + 1
+          spawned = spawned + 1
+        }
+      }
+    } else if !is_night && passive_now < cap_passive {
+      if can_spawn_passive_at(world, sx, sy, sz) {
+        let kind = if self.rng.next_int(2) == 0 { MoonWisp } else { GlowSheep }
+        let y_off = if kind == MoonWisp { 1.6 } else { 0.0 }
+        if self.spawn_mob(
+            kind,
+            sx.to_double() + 0.5,
+            (sy + 1).to_double() + y_off,
+            sz.to_double() + 0.5,
+          ) >= 0 {
+          passive_now = passive_now + 1
+          spawned = spawned + 1
+        }
+      }
+    }
+  }
+  spawned
+}
+
+///|
+/// Computes defined loot drops when mob `m` is killed (`SC2-012`).
+fn EntityWorld::mob_death_drops(
+  self : EntityWorld,
+  m : Mob,
+) -> Array[@survival.ItemDrop] {
+  let drops : Array[@survival.ItemDrop] = []
+  match m.kind {
+    MoonWisp =>
+      drops.push({ item: WispDust, count: 1, durability: 0, x: m.x, y: m.y + 0.4, z: m.z })
+    GlowSheep => {
+      let mutton = 1 + self.rng.next_int(2)
+      drops.push({ item: RawGlowMutton, count: mutton, durability: 0, x: m.x, y: m.y + 0.4, z: m.z })
+      drops.push({ item: GlowWool, count: 1, durability: 0, x: m.x, y: m.y + 0.4, z: m.z })
+    }
+    UmbraSlime => {
+      let gel = if m.is_small { 1 } else { 1 + self.rng.next_int(2) }
+      drops.push({ item: UmbraGel, count: gel, durability: 0, x: m.x, y: m.y + 0.4, z: m.z })
+    }
+    ShadowStalker => {
+      let bones = self.rng.next_int(3) // 0..2 Shade Bone
+      if bones > 0 {
+        drops.push({ item: ShadeBone, count: bones, durability: 0, x: m.x, y: m.y + 0.4, z: m.z })
+      }
+    }
+  }
+  drops
+}
+
+///|
+/// Resolves a direct hit on mob at pool index `mob_idx` with `damage` and knockback away from `(src_x, src_z)`.
+/// Enforces 500 ms invulnerability frames, knockback `(0.4 horiz, 0.36 vert)`, Umbra-Slime split-once, and loot drops (`SC2-012`).
+pub fn EntityWorld::hit_mob(
+  self : EntityWorld,
+  mob_idx : Int,
+  damage : Int,
+  src_x : Double,
+  src_z : Double,
+) -> Int {
+  if mob_idx < 0 || mob_idx >= MAX_MOBS || damage <= 0 {
+    return 0
+  }
+  match self.mobs[mob_idx] {
+    None => 0
+    Some(m) => {
+      if m.invuln_ms > 0 {
+        return 0
+      }
+      let next_hp = @kernel.apply_damage(@kernel.clamp_vital(m.health), damage)
+      m.health = next_hp
+      m.invuln_ms = INVULN_DURATION_MS
+      let dx = m.x - src_x
+      let dz = m.z - src_z
+      let dlen = (dx * dx + dz * dz).sqrt()
+      let (nx, nz) = if dlen > 0.0001 { (dx / dlen, dz / dlen) } else { (1.0, 0.0) }
+      // Immediate knockback impulse + velocity (0.4 horiz, 0.36 vert)
+      m.x = m.x + nx * KNOCKBACK_HORIZ
+      m.y = m.y + KNOCKBACK_VERT
+      m.z = m.z + nz * KNOCKBACK_HORIZ
+      m.vx = nx * 4.0
+      m.vy = 4.2
+      m.vz = nz * 4.0
+      if !m.kind.is_hostile() {
+        m.ai = Flee
+        m.state_timer_ms = 3000
+      } else {
+        m.ai = Chase
+      }
+      if m.health <= 0 {
+        let dead_mob = m
+        self.mobs[mob_idx] = None
+        self.mob_count = self.mob_count - 1
+        // Loot drops
+        let drops = self.mob_death_drops(dead_mob)
+        self.spawn_drops(drops)
+        // Umbra-Slime splits once into 2 small slimes!
+        if dead_mob.kind == UmbraSlime && !dead_mob.is_small {
+          let _ = self.spawn_mob(
+            UmbraSlime,
+            dead_mob.x + 0.4,
+            dead_mob.y + 0.2,
+            dead_mob.z,
+            health=4,
+            is_small=true,
+          )
+          let _ = self.spawn_mob(
+            UmbraSlime,
+            dead_mob.x - 0.4,
+            dead_mob.y + 0.2,
+            dead_mob.z,
+            health=4,
+            is_small=true,
+          )
+        }
+      }
+      damage
+    }
+  }
+}
+
+///|
+/// Player melee attack (`SC2-012`): finds the closest mob within 3.0 blocks in the player's
+/// forward cone (or directly adjacent) and applies sword/hand damage + knockback + invuln frames.
+/// Returns `(damage_dealt, audio_hint?)`.
+pub fn EntityWorld::player_melee_attack(
+  self : EntityWorld,
+  player : @physics.Player,
+  held : @survival.Slot,
+) -> (Int, AudioHint?) {
+  let dmg = match held {
+    @survival.Stack(it, c, _) if c > 0 => it.melee_damage()
+    _ => 1
+  }
+  let (lx, ly, lz) = @physics.look_direction(player.yaw, player.pitch)
+  let eye_y = player.y + @physics.PLAYER_EYE_HEIGHT
+  let mut best_idx = -1
+  let mut best_dist = MELEE_RANGE + 0.001
+
+  for i in 0..<MAX_MOBS {
+    match self.mobs[i] {
+      None => ()
+      Some(m) => {
+        let cy = m.y + m.kind.height(m.is_small) * 0.5
+        let dx = m.x - player.x
+        let dy = cy - eye_y
+        let dz = m.z - player.z
+        let dist = (dx * dx + dy * dy + dz * dz).sqrt()
+        if dist <= MELEE_RANGE && dist < best_dist {
+          let dot = if dist > 0.001 {
+            (dx * lx + dy * ly + dz * lz) / dist
+          } else {
+            1.0
+          }
+          if dot >= 0.45 || dist <= 1.2 {
+            best_dist = dist
+            best_idx = i
+          }
+        }
+      }
+    }
+  }
+
+  if best_idx < 0 {
+    return (0, None)
+  }
+  let (mx, my, mz, cue) = match self.mobs[best_idx] {
+    Some(m) => {
+      let c = match m.kind {
+        UmbraSlime => "mob_slime"
+        ShadowStalker => "mob_stalker"
+        _ => "hurt_impact"
+      }
+      (m.x, m.y, m.z, c)
+    }
+    None => (player.x, player.y, player.z, "hurt_impact")
+  }
+  let dealt = self.hit_mob(best_idx, dmg, player.x, player.z)
+  if dealt > 0 {
+    (dealt, Some({ cue, x: mx, y: my, z: mz }))
+  } else {
+    (0, None)
+  }
+}
+
+///|
+/// Advances all mobs (AI, A*, movement, sunrise burn, melee attacks on player),
+/// item entities (gravity, pickup within 1.5 blocks, 5-min despawn),
+/// falling blocks (1 voxel per 50 ms tick -> lands as block), and seeded mob spawning.
+/// Returns `(player_damaged_by_mob, audio_hints)`.
+pub fn EntityWorld::step(
+  self : EntityWorld,
+  world : @world.World,
+  player : @physics.Player,
+  vitals : @survival.Vitals,
+  inv : @survival.Inventory,
+  mode : @survival.GameMode,
+  sky : @survival.SkyState,
+  dt_ms : Int,
+) -> (Bool, Array[AudioHint]) {
+  let hints : Array[AudioHint] = []
+  let mut player_hurt = false
+  if dt_ms <= 0 {
+    return (false, hints)
+  }
+  let dt = dt_ms.to_double() / 1000.0
+  let is_night = sky.is_night()
+
+  // 1. Periodic deterministic mob spawn pass (every 4000 ms)
+  self.spawn_timer_ms = self.spawn_timer_ms + dt_ms
+  if self.spawn_timer_ms >= 4000 {
+    self.spawn_timer_ms = self.spawn_timer_ms - 4000
+    let _ = self.run_spawn_pass(world, player, sky)
+  }
+
+  // 2. Step all active mobs
+  let px_i = @math.floor(player.x).to_int()
+  let py_i = @math.floor(player.y).to_int()
+  let pz_i = @math.floor(player.z).to_int()
+  for i in 0..<MAX_MOBS {
+    match self.mobs[i] {
+      None => ()
+      Some(m) => {
+        m.anim = m.anim + dt
+        if m.invuln_ms > 0 {
+          m.invuln_ms = if m.invuln_ms > dt_ms { m.invuln_ms - dt_ms } else { 0 }
+        }
+        if m.attack_cd_ms > 0 {
+          m.attack_cd_ms = if m.attack_cd_ms > dt_ms {
+            m.attack_cd_ms - dt_ms
+          } else {
+            0
+          }
+        }
+        let mx_i = @math.floor(m.x).to_int()
+        let my_i = @math.floor(m.y).to_int()
+        let mz_i = @math.floor(m.z).to_int()
+
+        // Hostile sunrise burn unless shaded (`SC2-012`)
+        if m.kind.is_hostile() && !is_night {
+          let sl = world.get_sky_light(mx_i, my_i + 1, mz_i)
+          if sl >= 12 {
+            m.burning = true
+            m.burn_timer_ms = m.burn_timer_ms + dt_ms
+            if m.burn_timer_ms >= 1000 {
+              m.burn_timer_ms = m.burn_timer_ms - 1000
+              m.health = @kernel.apply_damage(@kernel.clamp_vital(m.health), 2)
+              if m.health <= 0 {
+                self.mobs[i] = None
+                self.mob_count = self.mob_count - 1
+                continue
+              }
+            }
+          } else {
+            m.burning = false
+          }
+        } else {
+          m.burning = false
+        }
+
+        // AI state selection & movement
+        let dx_p = player.x - m.x
+        let dy_p = player.y - m.y
+        let dz_p = player.z - m.z
+        let dist_p = (dx_p * dx_p + dy_p * dy_p + dz_p * dz_p).sqrt()
+        let can_target_player = !vitals.dead && @survival.mode_takes_damage(mode)
+
+        if m.kind.is_hostile() && can_target_player && dist_p <= 16.0 {
+          if dist_p <= 1.8 {
+            m.ai = Attack
+            if m.attack_cd_ms == 0 {
+              let atk = m.kind.attack_damage(m.is_small)
+              let cause = match m.kind {
+                UmbraSlime => "Slain by an Umbra-Slime"
+                _ => "Slain by a Shadow-Stalker"
+              }
+              if vitals.damage(atk, cause, mode) {
+                player_hurt = true
+                let cue = match m.kind {
+                  UmbraSlime => "mob_slime"
+                  _ => "mob_stalker"
+                }
+                hints.push({ cue, x: m.x, y: m.y, z: m.z })
+                hints.push({ cue: "hurt_impact", x: player.x, y: player.y, z: player.z })
+              }
+              m.attack_cd_ms = 1000
+            }
+          } else {
+            m.ai = Chase
+            let mut tx = player.x
+            let mut tz = player.z
+            if m.kind == ShadowStalker {
+              let ps = find_next_step(world, mx_i, my_i, mz_i, px_i, py_i, pz_i)
+              m.last_astar_nodes = ps.nodes_expanded
+              if ps.found {
+                tx = ps.next_x.to_double() + 0.5
+                tz = ps.next_z.to_double() + 0.5
+              }
+            }
+            let dtx = tx - m.x
+            let dtz = tz - m.z
+            let dlen = (dtx * dtx + dtz * dtz).sqrt()
+            if dlen > 0.05 {
+              let speed = if m.kind == ShadowStalker { 3.1 } else { 2.2 }
+              m.vx = dtx / dlen * speed
+              m.vz = dtz / dlen * speed
+              m.yaw = @math.atan2(m.vx, m.vz)
+              // Umbra-Slime hops periodically
+              if m.kind == UmbraSlime && m.state_timer_ms <= 0 {
+                m.vy = 5.4
+                m.state_timer_ms = 900
+                hints.push({ cue: "mob_slime", x: m.x, y: m.y, z: m.z })
+              }
+            }
+          }
+        } else if m.ai == Flee {
+          m.state_timer_ms = m.state_timer_ms - dt_ms
+          if m.state_timer_ms <= 0 {
+            m.ai = Idle
+            m.state_timer_ms = 1500
+          } else if dist_p > 0.05 {
+            m.vx = -dx_p / dist_p * 3.6
+            m.vz = -dz_p / dist_p * 3.6
+            m.yaw = @math.atan2(m.vx, m.vz)
+          }
+        } else {
+          m.state_timer_ms = m.state_timer_ms - dt_ms
+          if m.state_timer_ms <= 0 {
+            if m.ai == Idle {
+              m.ai = Wander
+              m.yaw = self.rng.next_double() * 6.2831853
+              m.state_timer_ms = 1500 + self.rng.next_int(2500)
+            } else {
+              m.ai = Idle
+              m.vx = 0.0
+              m.vz = 0.0
+              m.state_timer_ms = 1200 + self.rng.next_int(2000)
+            }
+          }
+          if m.ai == Wander {
+            let speed = if m.kind == MoonWisp { 1.6 } else { 1.4 }
+            m.vx = @math.sin(m.yaw) * speed
+            m.vz = @math.cos(m.yaw) * speed
+          }
+        }
+
+        // Integrate mob physics with world collision
+        let hw = m.kind.half_width(m.is_small)
+        let mh = m.kind.height(m.is_small)
+        if m.kind == MoonWisp {
+          // Floating passive wisp hovers gently 1.5 blocks above terrain
+          let gnd = world.spawn_height(mx_i, mz_i).to_double()
+          let target_y = gnd + 1.4 + @math.sin(m.anim * 2.5) * 0.35
+          m.vy = (target_y - m.y) * 2.0
+        } else {
+          m.vy = m.vy + @physics.GRAVITY * dt
+          if m.vy < -25.0 { m.vy = -25.0 }
+        }
+        let nx = m.x + m.vx * dt
+        if nx > 1.0 &&
+          nx < @world.WORLD_W.to_double() - 1.0 &&
+          !@physics.aabb_collides_world(world, nx, m.y, m.z, hw, mh) {
+          m.x = nx
+        } else if m.kind != MoonWisp &&
+          !@physics.aabb_collides_world(world, nx, m.y + 1.05, m.z, hw, mh) {
+          // 1-block mob step-up
+          m.x = nx
+          m.y = m.y + 1.02
+        } else {
+          m.vx = 0.0
+        }
+        let nz = m.z + m.vz * dt
+        if nz > 1.0 &&
+          nz < @world.WORLD_D.to_double() - 1.0 &&
+          !@physics.aabb_collides_world(world, m.x, m.y, nz, hw, mh) {
+          m.z = nz
+        } else if m.kind != MoonWisp &&
+          !@physics.aabb_collides_world(world, m.x, m.y + 1.05, nz, hw, mh) {
+          m.z = nz
+          m.y = m.y + 1.02
+        } else {
+          m.vz = 0.0
+        }
+        let ny = m.y + m.vy * dt
+        if !@physics.aabb_collides_world(world, m.x, ny, m.z, hw, mh) {
+          m.y = ny
+        } else {
+          if m.vy < 0.0 {
+            let by = @math.floor(ny + 0.0001).to_int()
+            m.y = (by + 1).to_double()
+          }
+          m.vy = 0.0
+        }
+        // Remove mob if it falls into the void
+        if m.y < -16.0 {
+          self.mobs[i] = None
+          self.mob_count = self.mob_count - 1
+        }
+      }
+    }
+  }
+
+  // 3. Step item entities: age/despawn (5 min), gravity, and player pickup within 1.5 blocks (`SC2-004`, `SC2-005`)
+  for i in 0..<MAX_ITEMS {
+    match self.items[i] {
+      None => ()
+      Some(ent) => {
+        ent.age_ms = ent.age_ms + dt_ms
+        if ent.age_ms >= ITEM_DESPAWN_MS {
+          self.items[i] = None
+          self.item_count = self.item_count - 1
+          continue
+        }
+        // Simple settling gravity
+        ent.vy = ent.vy + @physics.GRAVITY * dt
+        if ent.vy < -20.0 { ent.vy = -20.0 }
+        let nx = ent.x + ent.vx * dt
+        let nz = ent.z + ent.vz * dt
+        let ny = ent.y + ent.vy * dt
+        let bx = @math.floor(ent.x).to_int()
+        let bz = @math.floor(ent.z).to_int()
+        let by = @math.floor(ny).to_int()
+        if by >= 0 && world.is_solid_at(bx, by, bz) {
+          ent.y = (by + 1).to_double() + 0.05
+          ent.vy = 0.0
+          ent.vx = ent.vx * 0.7
+          ent.vz = ent.vz * 0.7
+        } else {
+          ent.y = ny
+          ent.x = nx
+          ent.z = nz
+        }
+        // Pickup within 1.5 blocks when player alive
+        if !vitals.dead {
+          let dx = ent.x - player.x
+          let dy = ent.y - (player.y + 0.7)
+          let dz = ent.z - player.z
+          if dx * dx + dy * dy + dz * dz <=
+            ITEM_PICKUP_RADIUS * ITEM_PICKUP_RADIUS {
+            let left = inv.add_item(
+              ent.item,
+              ent.count,
+              durability=ent.durability,
+            )
+            if left == 0 {
+              self.items[i] = None
+              self.item_count = self.item_count - 1
+            } else if left < ent.count {
+              ent.count = left
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // 4. Step falling blocks: drop 1 voxel per 50 ms tick and land as a solid block (`SC2-011`)
+  for i in 0..<MAX_FALLING_BLOCKS {
+    match self.falling[i] {
+      None => ()
+      Some(fb) => {
+        fb.tick_acc_ms = fb.tick_acc_ms + dt_ms
+        while fb.tick_acc_ms >= 50 {
+          fb.tick_acc_ms = fb.tick_acc_ms - 50
+          let below_y = fb.y - 1
+          if below_y <= 0 || world.is_solid_at(fb.x, below_y, fb.z) {
+            let _ = world.set_block_with_meta(
+              fb.x,
+              fb.y,
+              fb.z,
+              fb.block_id,
+              fb.meta,
+            )
+            self.falling[i] = None
+            self.falling_count = self.falling_count - 1
+            break
+          } else {
+            fb.y = below_y
+          }
+        }
+      }
+    }
+  }
+
+  (player_hurt, hints)
+}
+
+///|
+/// Packs all active mobs, item entities, and falling blocks into a flat stride-8 float array:
+/// `[kind, x, y, z, yaw, anim, health, flags]` (`design.md` §3).
+/// - `kind`: `0=MoonWisp, 1=GlowSheep, 2=UmbraSlime, 3=ShadowStalker, 4=ItemDrop, 5=FallingBlock`
+/// - Mob `flags`: bit 0 (`1`) = `invuln_ms > 0`, bit 1 (`2`) = `burning`, bit 2 (`4`) = `is_small`, bit 3 (`8`) = `Attack`.
+pub fn EntityWorld::pack_instances(self : EntityWorld) -> FixedArray[Float] {
+  let total = self.mob_count + self.item_count + self.falling_count
+  let out = FixedArray::make(total * ENTITY_INSTANCE_FLOATS, 0.0F)
+  let mut k = 0
+  for i in 0..<MAX_MOBS {
+    match self.mobs[i] {
+      None => ()
+      Some(m) => {
+        let mut flags = 0
+        if m.invuln_ms > 0 { flags = flags | 1 }
+        if m.burning { flags = flags | 2 }
+        if m.is_small { flags = flags | 4 }
+        if m.ai == Attack { flags = flags | 8 }
+        out[k] = Float::from_int(m.kind.to_int())
+        out[k + 1] = Float::from_double(m.x)
+        out[k + 2] = Float::from_double(m.y)
+        out[k + 3] = Float::from_double(m.z)
+        out[k + 4] = Float::from_double(m.yaw)
+        out[k + 5] = Float::from_double(m.anim)
+        out[k + 6] = Float::from_int(m.health)
+        out[k + 7] = Float::from_int(flags)
+        k = k + ENTITY_INSTANCE_FLOATS
+      }
+    }
+  }
+  for i in 0..<MAX_ITEMS {
+    match self.items[i] {
+      None => ()
+      Some(ent) => {
+        out[k] = 4.0F
+        out[k + 1] = Float::from_double(ent.x)
+        out[k + 2] = Float::from_double(ent.y)
+        out[k + 3] = Float::from_double(ent.z)
+        out[k + 4] = Float::from_double(ent.age_ms.to_double() * 0.002)
+        out[k + 5] = Float::from_double(ent.age_ms.to_double() * 0.001)
+        out[k + 6] = Float::from_int(ent.count)
+        out[k + 7] = Float::from_int(ent.item.tile_id())
+        k = k + ENTITY_INSTANCE_FLOATS
+      }
+    }
+  }
+  for i in 0..<MAX_FALLING_BLOCKS {
+    match self.falling[i] {
+      None => ()
+      Some(fb) => {
+        let tile = if fb.block_id == @world.BLOCK_STARLIGHT_SAND { 38 } else { 4 }
+        out[k] = 5.0F
+        out[k + 1] = Float::from_double(fb.x.to_double() + 0.5)
+        out[k + 2] = Float::from_double(fb.y.to_double())
+        out[k + 3] = Float::from_double(fb.z.to_double() + 0.5)
+        out[k + 4] = 0.0F
+        out[k + 5] = 0.0F
+        out[k + 6] = Float::from_int(fb.block_id)
+        out[k + 7] = Float::from_int(tile)
+        k = k + ENTITY_INSTANCE_FLOATS
+      }
+    }
+  }
+  out
+}

@@ -1,0 +1,220 @@
+///|
+/// Hold-to-break mining, 4 crack stages, tier-gated drops, and verified durability wear (`SC2-009`).
+
+///|
+pub(all) struct BreakProgress {
+  mut active : Bool
+  mut bx : Int
+  mut by : Int
+  mut bz : Int
+  mut elapsed_ms : Int
+  mut required_ms : Int
+  mut stage : Int
+}
+
+///|
+pub fn BreakProgress::new() -> BreakProgress {
+  {
+    active: false,
+    bx: 0,
+    by: 0,
+    bz: 0,
+    elapsed_ms: 0,
+    required_ms: 0,
+    stage: 0,
+  }
+}
+
+///|
+pub fn BreakProgress::reset(self : BreakProgress) -> Unit {
+  self.active = false
+  self.elapsed_ms = 0
+  self.required_ms = 0
+  self.stage = 0
+}
+
+///|
+/// Computes `(required_ms, tier_ok)` for breaking `block_id` with `held` slot (`SC2-009`).
+/// Under-tier tools take 5x as long and produce no drops.
+pub fn calc_break_time(block_id : Int, held : Slot) -> (Int, Bool) {
+  let base = @world.block_hardness_ms(block_id)
+  if base <= 0 {
+    return (0, false)
+  }
+  let min_tier = @world.block_min_tier(block_id)
+  let pref = @world.block_preferred_tool_kind(block_id)
+  let (held_tier, held_kind, held_speed) = match held {
+    Stack(it, c, _) if c > 0 => (it.tool_tier(), it.tool_kind(), it.tool_speed())
+    _ => (0, @world.TOOL_KIND_NONE, 1)
+  }
+  let matching_tool = pref != @world.TOOL_KIND_NONE && held_kind == pref
+  let tier_ok = min_tier == 0 || (matching_tool && held_tier >= min_tier)
+  if !tier_ok {
+    // Under-tier break takes 5x base time and drops nothing.
+    (base * 5, false)
+  } else {
+    let spd = if matching_tool && held_speed > 1 { held_speed } else { 1 }
+    let req = base / spd
+    (if req < 50 { 50 } else { req }, true)
+  }
+}
+
+///|
+/// Maps elapsed/required ms to crack decal stage `0..4` (25%, 50%, 75%, 100%).
+pub fn crack_stage(elapsed_ms : Int, required_ms : Int) -> Int {
+  if elapsed_ms <= 0 || required_ms <= 0 {
+    return 0
+  }
+  let pct = elapsed_ms * 100 / required_ms
+  if pct >= 100 {
+    4
+  } else if pct >= 75 {
+    3
+  } else if pct >= 50 {
+    2
+  } else if pct >= 25 {
+    1
+  } else {
+    0
+  }
+}
+
+///|
+/// Applies verified tool wear (`@kernel.wear_tool`) to `inv.slots[selected_slot]`.
+/// Removes tool when durability reaches 0 (`SC2-009`).
+pub fn wear_held_tool(inv : Inventory, selected_slot : Int) -> Unit {
+  let s = ((selected_slot % HOTBAR_SLOTS) + HOTBAR_SLOTS) % HOTBAR_SLOTS
+  match inv.slots[s] {
+    Stack(it, c, dur) if it.is_tool() && c > 0 =>
+      if dur >= 1 {
+        let next_dur = @kernel.wear_tool(dur)
+        if next_dur == 0 {
+          inv.slots[s] = Empty
+        } else {
+          inv.slots[s] = Stack(it, c, next_dur)
+        }
+      } else {
+        inv.slots[s] = Empty
+      }
+    _ => ()
+  }
+}
+
+///|
+/// Tier-gated block loot table (`SC2-009`):
+/// Stone->Cobblestone, Grass->Dirt, CoalOre->Coal, IronOre->RawIron,
+/// MoonsteelOre->RawMoonsteel, TearsCrystal->1..3 TearsShard,
+/// Leaves->5% Moonberry, Glass->none.
+pub fn block_break_drops(
+  block_id : Int,
+  tier_ok : Bool,
+  bx : Int,
+  by : Int,
+  bz : Int,
+  rng : @world.Xorshift64,
+) -> Array[ItemDrop] {
+  if !tier_ok {
+    return []
+  }
+  let x = bx.to_double() + 0.5
+  let y = by.to_double() + 0.5
+  let z = bz.to_double() + 0.5
+  match block_id {
+    1 => [{ item: Dirt, count: 1, durability: 0, x, y, z }] // Grass -> Dirt
+    3 => [{ item: Cobblestone, count: 1, durability: 0, x, y, z }] // Stone -> Cobblestone
+    7 | 25 =>
+      if rng.next_int(20) == 0 {
+        [{ item: Moonberry, count: 1, durability: 0, x, y, z }]
+      } else {
+        []
+      }
+    9 => [] // Glass -> nothing
+    11 => {
+      let n = 1 + rng.next_int(3)
+      [{ item: TearsShard, count: n, durability: 0, x, y, z }]
+    }
+    15 => [{ item: Coal, count: 1, durability: 0, x, y, z }]
+    16 => [{ item: RawIron, count: 1, durability: 0, x, y, z }]
+    17 => [{ item: RawMoonsteel, count: 1, durability: 0, x, y, z }]
+    30 => [{ item: Starroot, count: 1, durability: 0, x, y, z }]
+    _ =>
+      match item_from_block(block_id) {
+        Some(it) => [{ item: it, count: 1, durability: 0, x, y, z }]
+        None => []
+      }
+  }
+}
+
+///|
+/// Advances hold-to-break state by `dt_ms`.
+/// Returns `(completed_block_id, drops)`: `completed_block_id == 0` while still mining or idle.
+pub fn step_mining(
+  progress : BreakProgress,
+  world : @world.World,
+  inv : Inventory,
+  selected_slot : Int,
+  mode : GameMode,
+  held : Bool,
+  ray : @physics.RayHit,
+  dt_ms : Int,
+  rng : @world.Xorshift64,
+) -> (Int, Array[ItemDrop]) {
+  if !held || !ray.hit || !@world.block_is_breakable(ray.block_id) {
+    progress.reset()
+    return (0, [])
+  }
+  // Creative mode breaks instantly with zero drops (`SC2-001`)
+  if mode_instant_break(mode) {
+    progress.reset()
+    let broken = ray.block_id
+    if broken == @world.BLOCK_DOOR {
+      world.break_door_pair(ray.bx, ray.by, ray.bz)
+    } else {
+      let _ = world.set_block(ray.bx, ray.by, ray.bz, @world.BLOCK_AIR)
+    }
+    return (broken, [])
+  }
+  // Reset elapsed time when crosshair moves to a different block (`SC2-009`)
+  let s = ((selected_slot % HOTBAR_SLOTS) + HOTBAR_SLOTS) % HOTBAR_SLOTS
+  let held_slot = inv.slots[s]
+  let (req_ms, tier_ok) = calc_break_time(ray.block_id, held_slot)
+  if !progress.active ||
+    progress.bx != ray.bx ||
+    progress.by != ray.by ||
+    progress.bz != ray.bz {
+    progress.active = true
+    progress.bx = ray.bx
+    progress.by = ray.by
+    progress.bz = ray.bz
+    progress.elapsed_ms = 0
+    progress.required_ms = req_ms
+    progress.stage = 0
+  } else {
+    progress.required_ms = req_ms
+  }
+  if dt_ms > 0 {
+    progress.elapsed_ms = progress.elapsed_ms + dt_ms
+  }
+  progress.stage = crack_stage(progress.elapsed_ms, progress.required_ms)
+  if progress.elapsed_ms >= progress.required_ms {
+    let broken = ray.block_id
+    let bx = ray.bx
+    let by = ray.by
+    let bz = ray.bz
+    if broken == @world.BLOCK_DOOR {
+      world.break_door_pair(bx, by, bz)
+    } else {
+      let _ = world.set_block(bx, by, bz, @world.BLOCK_AIR)
+    }
+    wear_held_tool(inv, s)
+    let drops = if mode_drops_blocks(mode) {
+      block_break_drops(broken, tier_ok, bx, by, bz, rng)
+    } else {
+      []
+    }
+    progress.reset()
+    (broken, drops)
+  } else {
+    (0, [])
+  }
+}

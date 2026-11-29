@@ -4,17 +4,21 @@ import {
   "hoskinson/selunecraft/src/world",
   "hoskinson/selunecraft/src/mesher",
   "hoskinson/selunecraft/src/physics",
+  "hoskinson/selunecraft/src/survival",
+  "hoskinson/selunecraft/src/survival/kernel",
+  "hoskinson/selunecraft/src/entities",
   "moonbitlang/core/math",
-}
-
-import {
   "moonbitlang/core/json",
-} for "wbtest"
+}
 
 options(
   link: {
     "js": {
       "format": "esm",
     },
+  },
+  targets: {
+    "buf_js.mbt": [ "js" ],
+    "buf_other.mbt": [ "wasm", "wasm-gc", "native" ],
   },
 )

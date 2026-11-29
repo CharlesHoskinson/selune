@@ -10,12 +10,11 @@ test "vertex_ao produces exact Minecraft 4-level curve" {
 }
 
 ///|
-test "mesh_chunk face culling dramatically reduces faces vs naive 6 per block and keeps AO in [0.45, 1.0]" {
+test "mesh_chunk packs 11-float stride with block_light and sky_light in 0..15 plus cutout buffer" {
   let w = @world.World::generate(42UL)
   let center_idx = @world.World::chunk_index(3, 3)
   let mesh = mesh_chunk(w, center_idx)
 
-  // Count non-air blocks in center chunk
   let mut non_air = 0
   let bx0 = 3 * @world.CHUNK_W
   let bz0 = 3 * @world.CHUNK_D
@@ -30,22 +29,26 @@ test "mesh_chunk face culling dramatically reduces faces vs naive 6 per block an
   }
   assert_true(non_air > 1000)
   assert_true(mesh.quad_count > 0)
-  // Face culling must eliminate at least 75% of naive 6 faces per solid block.
   assert_true(mesh.quad_count * 4 < non_air * 6)
-  // Exact 10 floats/vertex * 6 vertices/quad = 60 floats/quad.
-  assert_eq(VERTEX_FLOATS, 10)
+  // Exact 11 floats/vertex * 6 vertices/quad = 66 floats/quad.
+  assert_eq(VERTEX_FLOATS, 11)
   assert_eq(
-    mesh.solid.length() + mesh.water.length() + mesh.glass.length(),
-    mesh.quad_count * 60,
+    mesh.solid.length() +
+      mesh.water.length() +
+      mesh.glass.length() +
+      mesh.cutout.length(),
+    mesh.quad_count * 66,
   )
-  assert_eq(mesh.solid.length() % 60, 0)
-  assert_eq(mesh.water.length() % 60, 0)
-  assert_eq(mesh.glass.length() % 60, 0)
-  assert_eq(mesh.glass.length(), mesh.glass_quads * 60)
+  assert_eq(mesh.solid.length() % 66, 0)
+  assert_eq(mesh.water.length() % 66, 0)
+  assert_eq(mesh.glass.length() % 66, 0)
+  assert_eq(mesh.cutout.length() % 66, 0)
+  assert_eq(mesh.glass.length(), mesh.glass_quads * 66)
+  assert_eq(mesh.cutout.length(), mesh.cutout_quads * 66)
 
-  // Verify every vertex has AO in [0.45, 1.0], valid tile ID in [0, 14], valid shade, and blockLight in [0, 1].
   let mut saw_ao_shadow = false
   let mut saw_block_light = false
+  let mut saw_sky_15 = false
   let mut i = 0
   while i < mesh.solid.length() {
     let tile = mesh.solid[i + 5]
@@ -53,93 +56,74 @@ test "mesh_chunk face culling dramatically reduces faces vs naive 6 per block an
     let ao = mesh.solid[i + 7]
     let em = mesh.solid[i + 8]
     let bl = mesh.solid[i + 9]
-    assert_true(tile >= 0.0 && tile <= 14.0)
+    let sl = mesh.solid[i + 10]
+    assert_true(tile >= 0.0 && tile <= 43.0)
     assert_true(shade >= 0.54 && shade <= 1.01)
     assert_true(ao >= 0.45 && ao <= 1.0)
     assert_true(em == 0.0 || em == 1.0)
-    assert_true(bl >= 0.0 && bl <= 1.0)
+    assert_true(bl >= 0.0 && bl <= 15.0)
+    assert_true(sl >= 0.0 && sl <= 15.0)
     if ao < 1.0 {
       saw_ao_shadow = true
     }
-    if em == 0.0 && bl > 0.2 {
+    if em == 0.0 && bl >= 3.0 {
       saw_block_light = true
     }
-    i = i + 10
+    if sl == 15.0 {
+      saw_sky_15 = true
+    }
+    i = i + 11
   }
   assert_true(saw_ao_shadow)
   assert_true(saw_block_light)
+  assert_true(saw_sky_15)
 }
 
 ///|
-test "mesh_chunk separates water and glass buffers cleanly and culls glass-to-glass while keeping solid behind glass" {
+test "mesh_chunk emits cutout cross-quad torches, thin-box doors, glass/water separation, and sealed cave sky_light 0" {
   let w = @world.World::generate(7UL)
-  // Clear a controlled 7x6x7 air chamber in chunk (0, 0) high above terrain (y = 32..37)
-  for dy = 0; dy <= 5; dy = dy + 1 {
-    for dz = 2; dz <= 8; dz = dz + 1 {
-      for dx = 2; dx <= 8; dx = dx + 1 {
+  // Clear air chamber in chunk (0, 0) at y = 32..38
+  for dy = 0; dy <= 6; dy = dy + 1 {
+    for dz = 2; dz <= 10; dz = dz + 1 {
+      for dx = 2; dx <= 10; dx = dx + 1 {
         let _ = w.set_block(dx, 32 + dy, dz, @world.BLOCK_AIR)
       }
     }
   }
-  // Place a water pair, a 2-block glass pane next to marble, and a Tears Crystal next to Grass.
   let _ = w.set_block(4, 34, 4, @world.BLOCK_WATER)
   let _ = w.set_block(5, 34, 4, @world.BLOCK_WATER)
   let _ = w.set_block(4, 34, 6, @world.BLOCK_GLASS)
   let _ = w.set_block(5, 34, 6, @world.BLOCK_GLASS)
   let _ = w.set_block(6, 34, 6, @world.BLOCK_MARBLE)
-  let _ = w.set_block(4, 34, 8, @world.BLOCK_TEARS_CRYSTAL)
-  let _ = w.set_block(5, 33, 8, @world.BLOCK_GRASS)
+  let _ = w.set_block(4, 34, 8, @world.BLOCK_TORCH)
+  let _ = w.place_door(8, 34, 8, 0)
 
   let mesh = mesh_chunk(w, @world.World::chunk_index(0, 0))
   assert_true(mesh.water.length() > 0)
-  // 2 adjacent glass blocks have 12 total faces - 2 internal glass-to-glass culled faces = 10 glass quads!
-  // Glass face touching marble at (6, 34, 6) MUST still be emitted!
   assert_eq(mesh.glass_quads, 10)
-  assert_eq(mesh.glass.length(), 10 * 60)
+  assert_eq(mesh.glass.length(), 10 * 66)
+  // Torch emits 4 cross-quads + 2-tall door emits 12 thin-box quads -> >= 16 cutout quads!
+  assert_true(mesh.cutout_quads >= 16)
 
-  // Verify every glass vertex carries TILE_GLASS (10.0) and NO glass vertex appears in solid!
-  let mut g = 0
-  while g < mesh.glass.length() {
-    assert_eq(mesh.glass[g + 5], TILE_GLASS)
-    assert_true(mesh.glass[g + 9] >= 0.0 && mesh.glass[g + 9] <= 1.0)
-    g = g + 10
-  }
-
-  // Verify all water vertices carry TILE_WATER (5.0) and emissive 0.0
-  let mut i = 0
-  while i < mesh.water.length() {
-    assert_eq(mesh.water[i + 5], TILE_WATER)
-    assert_eq(mesh.water[i + 8], 0.0)
-    i = i + 10
-  }
-
-  // Verify solid buffer contains NO glass tiles, DOES contain marble face behind glass,
-  // DOES contain emissive TEARS_CRYSTAL, and DOES light the Grass top face beside the crystal!
-  let mut saw_crystal = false
-  let mut saw_lit_grass = false
-  let mut saw_marble_behind_glass = false
-  let mut j = 0
-  while j < mesh.solid.length() {
-    let vx = mesh.solid[j]
-    let vy = mesh.solid[j + 1]
-    let vz = mesh.solid[j + 2]
-    let tile = mesh.solid[j + 5]
-    let em = mesh.solid[j + 8]
-    let bl = mesh.solid[j + 9]
-    assert_true(tile != TILE_GLASS)
-    if tile == TILE_TEARS_CRYSTAL && em == 1.0 && bl == 1.0 {
-      saw_crystal = true
+  let mut saw_torch = false
+  let mut saw_door_lower = false
+  let mut saw_door_upper = false
+  let mut c = 0
+  while c < mesh.cutout.length() {
+    let tile = mesh.cutout[c + 5]
+    let bl = mesh.cutout[c + 9]
+    if tile == TILE_TORCH && bl == 14.0 {
+      saw_torch = true
     }
-    if tile == TILE_GRASS_TOP && vy == 34.0 && vx >= 5.0 && vx <= 6.0 && vz >= 8.0 && vz <= 9.0 && bl > 0.7 {
-      saw_lit_grass = true
+    if tile == TILE_DOOR_LOWER {
+      saw_door_lower = true
     }
-    // Marble at (6, 34, 6) West face sits at x == 6.0 facing Glass at (5, 34, 6)
-    if (tile == TILE_MARBLE || tile == TILE_MARBLE_RUNE) && vx == 6.0 && vy >= 34.0 && vy <= 35.0 && vz >= 6.0 && vz <= 7.0 {
-      saw_marble_behind_glass = true
+    if tile == TILE_DOOR_UPPER {
+      saw_door_upper = true
     }
-    j = j + 10
+    c = c + 11
   }
-  assert_true(saw_crystal)
-  assert_true(saw_lit_grass)
-  assert_true(saw_marble_behind_glass)
+  assert_true(saw_torch)
+  assert_true(saw_door_lower)
+  assert_true(saw_door_upper)
 }

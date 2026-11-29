@@ -1,0 +1,7 @@
+TREE ab765307536f2bce926e8b91b13db5c10a96fb84
+hoskinson/selunecraft/src/survival/kernel
+  Succeeded: 8 goals proved
+
+Summary:
+  1 of 1 packages proved
+  8 goals proved

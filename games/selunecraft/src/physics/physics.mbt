@@ -1,5 +1,8 @@
 ///|
-/// Player AABB & movement tuning constants matching GAME-CONTRACT.md.
+/// Player AABB & movement physics (`SC2-003`, `SC2-004`, `SC2-011`).
+/// `src/physics` NEVER imports `src/survival`: it reports raw physical facts
+/// (`eye_in_water`, `fall_distance`, `last_landed_fall`, `y`) and checks
+/// metadata-aware door collisions (`world.is_solid_at`).
 pub const PLAYER_HALF_W : Double = 0.3
 
 ///|
@@ -42,24 +45,16 @@ pub const SPRINT_MULT : Double = 1.3
 pub const SNEAK_MULT : Double = 0.45
 
 ///|
-/// Input mask bit 6 (`64`) = sprint (`1.3x` ground speed).
 pub const INPUT_SPRINT : Int = 64
 
 ///|
-/// Input mask bit 7 (`128`) = sneak (`0.45x` ground speed + edge guard).
 pub const INPUT_SNEAK : Int = 128
-
-///|
-pub const ARENA_MIN : Double = 1.0
-
-///|
-pub const ARENA_MAX : Double = 111.0
 
 ///|
 const EPS : Double = 0.0001
 
 ///|
-/// Player entity state (contract-exact mutable fields + camera-eye underwater & stance flags).
+/// Player kinematics state plus v2 fall-distance tracking and landing event facts.
 pub(all) struct Player {
   mut x : Double
   mut y : Double
@@ -78,10 +73,13 @@ pub(all) struct Player {
   mut selected_slot : Int
   mut blocks_broken : Int
   mut blocks_placed : Int
+  mut highest_air_y : Double
+  mut fall_distance : Double
+  mut last_landed_fall : Double
 }
 
 ///|
-/// Hotbar slots `0..8` map to playable building blocks per GAME-CONTRACT.md.
+/// Legacy v1 hotbar block mapping (`0..8`) preserved for Creative defaults and v1 compat.
 pub fn hotbar_block(slot : Int) -> Int {
   let s = ((slot % 9) + 9) % 9
   match s {
@@ -98,7 +96,7 @@ pub fn hotbar_block(slot : Int) -> Int {
 }
 
 ///|
-/// Spawns the player safely above terrain at `(56.5, spawn_y + 0.1, 56.5)`.
+/// Spawns the player safely at the Moonstone Shrine plaza `(56.5, spawn_height(56, 56) + 0.1, 56.5)`.
 pub fn Player::spawn(world : @world.World) -> Player {
   let sx = 56
   let sz = 56
@@ -124,31 +122,60 @@ pub fn Player::spawn(world : @world.World) -> Player {
     selected_slot: 0,
     blocks_broken: 0,
     blocks_placed: 0,
+    highest_air_y: spawn_y,
+    fall_distance: 0.0,
+    last_landed_fall: 0.0,
   }
 }
 
 ///|
-/// Checks whether an AABB `[min_x, max_x] x [min_y, max_y] x [min_z, max_z]`
-/// overlaps any solid voxel in `world`.
-fn aabb_collides_solid(
+/// Resets player back to the Moonstone Shrine plaza (`SC2-004`).
+pub fn Player::reset_to_spawn(self : Player, world : @world.World) -> Unit {
+  let sy = world.spawn_height(56, 56)
+  let spawn_y = if sy < 1 { 1.1 } else { sy.to_double() + 0.1 }
+  self.x = 56.5
+  self.y = spawn_y
+  self.z = 56.5
+  self.vx = 0.0
+  self.vy = 0.0
+  self.vz = 0.0
+  self.yaw = 0.0
+  self.pitch = -0.15
+  self.on_ground = false
+  self.in_water = player_is_in_water(world, 56.5, spawn_y, 56.5)
+  self.eye_in_water = player_eye_in_water(world, 56.5, spawn_y, 56.5)
+  self.flying = false
+  self.sprinting = false
+  self.sneaking = false
+  self.highest_air_y = spawn_y
+  self.fall_distance = 0.0
+  self.last_landed_fall = 0.0
+}
+
+///|
+/// Checks whether an AABB overlaps any solid voxel (respecting open doors via `is_solid_at`).
+/// Outside `[0..WORLD_W, 0..WORLD_D]` or below `y = 0`, voxels are non-solid so the void is reachable.
+pub fn aabb_collides_world(
   world : @world.World,
   x : Double,
   y : Double,
   z : Double,
+  half_w : Double,
+  height : Double,
 ) -> Bool {
-  let min_bx = @math.floor(x - PLAYER_HALF_W + EPS).to_int()
-  let max_bx = @math.floor(x + PLAYER_HALF_W - EPS).to_int()
+  let min_bx = @math.floor(x - half_w + EPS).to_int()
+  let max_bx = @math.floor(x + half_w - EPS).to_int()
   let min_by = @math.floor(y + EPS).to_int()
-  let max_by = @math.floor(y + PLAYER_HEIGHT - EPS).to_int()
-  let min_bz = @math.floor(z - PLAYER_HALF_W + EPS).to_int()
-  let max_bz = @math.floor(z + PLAYER_HALF_W - EPS).to_int()
+  let max_by = @math.floor(y + height - EPS).to_int()
+  let min_bz = @math.floor(z - half_w + EPS).to_int()
+  let max_bz = @math.floor(z + half_w - EPS).to_int()
   for by = min_by; by <= max_by; by = by + 1 {
-    if by < 0 {
-      return true
+    if by < 0 || by >= @world.WORLD_H {
+      continue
     }
     for bz = min_bz; bz <= max_bz; bz = bz + 1 {
       for bx = min_bx; bx <= max_bx; bx = bx + 1 {
-        if @world.block_is_solid(world.get_block(bx, by, bz)) {
+        if world.is_solid_at(bx, by, bz) {
           return true
         }
       }
@@ -158,15 +185,24 @@ fn aabb_collides_solid(
 }
 
 ///|
-/// Checks whether the player's horizontal footprint has any solid support block at voxel layer `by`.
+fn aabb_collides_solid(
+  world : @world.World,
+  x : Double,
+  y : Double,
+  z : Double,
+) -> Bool {
+  aabb_collides_world(world, x, y, z, PLAYER_HALF_W, PLAYER_HEIGHT)
+}
+
+///|
 fn feet_has_solid_at_layer(
   world : @world.World,
   x : Double,
   by : Int,
   z : Double,
 ) -> Bool {
-  if by < 0 {
-    return true
+  if by < 0 || by >= @world.WORLD_H {
+    return false
   }
   let min_bx = @math.floor(x - PLAYER_HALF_W + EPS).to_int()
   let max_bx = @math.floor(x + PLAYER_HALF_W - EPS).to_int()
@@ -174,7 +210,7 @@ fn feet_has_solid_at_layer(
   let max_bz = @math.floor(z + PLAYER_HALF_W - EPS).to_int()
   for bz = min_bz; bz <= max_bz; bz = bz + 1 {
     for bx = min_bx; bx <= max_bx; bx = bx + 1 {
-      if @world.block_is_solid(world.get_block(bx, by, bz)) {
+      if world.is_solid_at(bx, by, bz) {
         return true
       }
     }
@@ -183,8 +219,6 @@ fn feet_has_solid_at_layer(
 }
 
 ///|
-/// Sneak edge-guard support check: returns `true` if solid ground exists at the current floor
-/// level OR 1 block below (preventing walking off drops deeper than 1 block while sneaking).
 fn has_safe_drop_support(
   world : @world.World,
   x : Double,
@@ -198,7 +232,6 @@ fn has_safe_drop_support(
 }
 
 ///|
-/// Checks whether player body (feet/chest) is immersed in water for swimming physics.
 fn player_is_in_water(
   world : @world.World,
   x : Double,
@@ -214,8 +247,7 @@ fn player_is_in_water(
 }
 
 ///|
-/// Checks whether the camera eye (`py + PLAYER_EYE_HEIGHT`) is strictly below the lowered
-/// water top surface (`wy + 0.88`, or submerged beneath another water block above).
+/// Checks whether the camera eye (`py + PLAYER_EYE_HEIGHT`) is submerged in water (`SC2-003`).
 pub fn player_eye_in_water(
   world : @world.World,
   x : Double,
@@ -232,7 +264,10 @@ pub fn player_eye_in_water(
   if world.get_block(bx, wy + 1, bz) == @world.BLOCK_WATER {
     return true
   }
-  eye_y < wy.to_double() + 0.88
+  let lv = world.get_meta(bx, wy, bz) & 7
+  let top = 0.88 - lv.to_double() * 0.10
+  let surf = if top < 0.15 { 0.15 } else { top }
+  eye_y < wy.to_double() + surf
 }
 
 ///|
@@ -247,7 +282,6 @@ fn clamp_double(v : Double, lo : Double, hi : Double) -> Double {
 }
 
 ///|
-/// Sweeps along X resolving solid voxel collisions, grounded 1-block auto-step, and sneak edge guard.
 fn move_axis_x(
   world : @world.World,
   player : Player,
@@ -258,12 +292,11 @@ fn move_axis_x(
   if dx == 0.0 {
     return
   }
-  let target_x = clamp_double(player.x + dx, ARENA_MIN, ARENA_MAX)
+  let target_x = player.x + dx
   if !aabb_collides_solid(world, target_x, player.y, player.z) {
     if sneak_guard &&
       has_safe_drop_support(world, player.x, player.y, player.z) &&
       !has_safe_drop_support(world, target_x, player.y, player.z) {
-      // Slide cleanly up to the exact safe brink without stepping off a drop > 1 block.
       let mut lo = player.x
       let mut hi = target_x
       for _i = 0; _i < 5; _i = _i + 1 {
@@ -282,7 +315,6 @@ fn move_axis_x(
     player.x = target_x
     return
   }
-  // Grounded 1-block auto-step: step up when moving into a single-block ledge with >=2 blocks headroom.
   if allow_step {
     let step_y = (@math.floor(player.y + EPS).to_int() + 1).to_double()
     if step_y - player.y <= 1.02 &&
@@ -297,16 +329,15 @@ fn move_axis_x(
   }
   if dx > 0.0 {
     let bx = @math.floor(target_x + PLAYER_HALF_W - EPS).to_int()
-    player.x = clamp_double(bx.to_double() - PLAYER_HALF_W - EPS, ARENA_MIN, ARENA_MAX)
+    player.x = bx.to_double() - PLAYER_HALF_W - EPS
   } else {
     let bx = @math.floor(target_x - PLAYER_HALF_W + EPS).to_int()
-    player.x = clamp_double((bx + 1).to_double() + PLAYER_HALF_W + EPS, ARENA_MIN, ARENA_MAX)
+    player.x = (bx + 1).to_double() + PLAYER_HALF_W + EPS
   }
   player.vx = 0.0
 }
 
 ///|
-/// Sweeps along Z resolving solid voxel collisions, grounded 1-block auto-step, and sneak edge guard.
 fn move_axis_z(
   world : @world.World,
   player : Player,
@@ -317,7 +348,7 @@ fn move_axis_z(
   if dz == 0.0 {
     return
   }
-  let target_z = clamp_double(player.z + dz, ARENA_MIN, ARENA_MAX)
+  let target_z = player.z + dz
   if !aabb_collides_solid(world, player.x, player.y, target_z) {
     if sneak_guard &&
       has_safe_drop_support(world, player.x, player.y, player.z) &&
@@ -354,24 +385,23 @@ fn move_axis_z(
   }
   if dz > 0.0 {
     let bz = @math.floor(target_z + PLAYER_HALF_W - EPS).to_int()
-    player.z = clamp_double(bz.to_double() - PLAYER_HALF_W - EPS, ARENA_MIN, ARENA_MAX)
+    player.z = bz.to_double() - PLAYER_HALF_W - EPS
   } else {
     let bz = @math.floor(target_z - PLAYER_HALF_W + EPS).to_int()
-    player.z = clamp_double((bz + 1).to_double() + PLAYER_HALF_W + EPS, ARENA_MIN, ARENA_MAX)
+    player.z = (bz + 1).to_double() + PLAYER_HALF_W + EPS
   }
   player.vz = 0.0
 }
 
 ///|
-/// Sweeps along Y resolving floor/ceiling collisions cleanly.
 fn move_axis_y(world : @world.World, player : Player, dy : Double) -> Unit {
   if dy == 0.0 {
-    // Re-check ground contact when stationary
     player.on_ground = aabb_collides_solid(world, player.x, player.y - 0.02, player.z)
     return
   }
-  let max_y = @world.WORLD_H.to_double() - PLAYER_HEIGHT - 0.1
-  let target_y = clamp_double(player.y + dy, 0.0, max_y)
+  let max_y = @world.WORLD_H.to_double() + 16.0
+  let raw_y = player.y + dy
+  let target_y = if raw_y > max_y { max_y } else { raw_y }
   if !aabb_collides_solid(world, player.x, target_y, player.z) {
     player.y = target_y
     player.on_ground = false
@@ -379,19 +409,17 @@ fn move_axis_y(world : @world.World, player : Player, dy : Double) -> Unit {
   }
   if dy < 0.0 {
     let by = @math.floor(target_y + EPS).to_int()
-    let landed_y = if by < 0 { 1.0 } else { (by + 1).to_double() }
-    player.y = landed_y
+    player.y = (by + 1).to_double()
     player.vy = 0.0
     player.on_ground = true
   } else {
     let by = @math.floor(target_y + PLAYER_HEIGHT - EPS).to_int()
-    player.y = clamp_double(by.to_double() - PLAYER_HEIGHT - EPS, 1.0, max_y)
+    player.y = by.to_double() - PLAYER_HEIGHT - EPS
     player.vy = 0.0
   }
 }
 
 ///|
-/// Accelerates horizontal velocity `(vx, vz)` smoothly toward `(target_vx, target_vz)` capped by `accel * dt`.
 fn accelerate_horiz(
   player : Player,
   target_vx : Double,
@@ -414,7 +442,6 @@ fn accelerate_horiz(
 }
 
 ///|
-/// Applies horizontal exponential friction damping so releasing movement keys glides smoothly.
 fn damp_horiz(player : Player, friction : Double, dt : Double) -> Unit {
   let damp = clamp_double(1.0 - friction * dt, 0.0, 1.0)
   player.vx = player.vx * damp
@@ -426,9 +453,8 @@ fn damp_horiz(player : Player, friction : Double, dt : Double) -> Unit {
 }
 
 ///|
-/// Steps player kinematics and per-axis swept AABB collision for timestep `dt`.
-/// Supports smooth acceleration/friction, grounded 1-block auto-step, and `input_mask`
-/// bit 6 (`64`) = sprint (`1.3x`), bit 7 (`128`) = sneak (`0.45x` + drop > 1 block edge guard).
+/// Steps player kinematics, swept AABB collision, fall-distance tracking, and landing events.
+/// No `1.0..111.0` arena clamp: walking past the world edge drops into the void (`SC2-004`).
 pub fn step_player(
   world : @world.World,
   player : Player,
@@ -439,8 +465,14 @@ pub fn step_player(
   jump : Bool,
   input_mask? : Int = 0,
 ) -> Unit {
+  player.last_landed_fall = 0.0
+  let was_on_ground = player.on_ground
   player.in_water = player_is_in_water(world, player.x, player.y, player.z)
   player.eye_in_water = player_eye_in_water(world, player.x, player.y, player.z)
+  if player.in_water || player.flying {
+    player.highest_air_y = player.y
+    player.fall_distance = 0.0
+  }
   let clamped_dt = clamp_double(dt, 0.0, 0.05)
   if clamped_dt <= 0.0 {
     return
@@ -521,7 +553,6 @@ pub fn step_player(
     } else if vertical < 0.0 {
       player.vy = -3.6
     } else {
-      // Gentle buoyancy damping in water
       player.vy = clamp_double(player.vy * 0.88 - 5.5 * clamped_dt, -4.5, 4.5)
     }
     player.on_ground = false
@@ -533,7 +564,6 @@ pub fn step_player(
     player.vy = clamp_double(player.vy + GRAVITY * clamped_dt, -40.0, 40.0)
   }
 
-  // Sub-step large displacements so fast falls never tunnel through 1-block floors.
   let total_dx = player.vx * clamped_dt
   let total_dy = player.vy * clamped_dt
   let total_dz = player.vz * clamped_dt
@@ -563,16 +593,28 @@ pub fn step_player(
     move_axis_y(world, player, step_dy)
   }
 
-  // Arena bounds & bedrock floor invariant safety clamp.
-  player.x = clamp_double(player.x, ARENA_MIN, ARENA_MAX)
-  player.z = clamp_double(player.z, ARENA_MIN, ARENA_MAX)
-  if player.y < 1.0 {
-    player.y = 1.0
-    if player.vy < 0.0 {
-      player.vy = 0.0
-    }
-    player.on_ground = true
-  }
   player.in_water = player_is_in_water(world, player.x, player.y, player.z)
   player.eye_in_water = player_eye_in_water(world, player.x, player.y, player.z)
+
+  // Fall-distance tracking & landing event (`SC2-003`)
+  if player.in_water || player.flying {
+    player.highest_air_y = player.y
+    player.fall_distance = 0.0
+    player.last_landed_fall = 0.0
+  } else if player.on_ground {
+    if !was_on_ground {
+      let drop = player.highest_air_y - player.y
+      if drop > 0.0 {
+        player.last_landed_fall = drop
+      }
+    }
+    player.highest_air_y = player.y
+    player.fall_distance = 0.0
+  } else {
+    if player.y > player.highest_air_y {
+      player.highest_air_y = player.y
+    }
+    let cur_drop = player.highest_air_y - player.y
+    player.fall_distance = if cur_drop > 0.0 { cur_drop } else { 0.0 }
+  }
 }

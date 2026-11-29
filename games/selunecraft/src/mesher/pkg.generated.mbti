@@ -8,13 +8,47 @@ import {
 // Values
 pub const TILE_BEDROCK : Double = 13.0
 
+pub const TILE_CACTUS_SIDE : Double = 39.0
+
+pub const TILE_CACTUS_TOP : Double = 40.0
+
+pub const TILE_CHEST_FRONT : Double = 26.0
+
+pub const TILE_CHEST_SIDE : Double = 27.0
+
+pub const TILE_CHEST_TOP : Double = 28.0
+
+pub const TILE_COAL_ORE : Double = 17.0
+
+pub const TILE_COBBLESTONE : Double = 15.0
+
+pub const TILE_CRAFT_SIDE : Double = 21.0
+
+pub const TILE_CRAFT_TOP : Double = 20.0
+
 pub const TILE_DIRT : Double = 2.0
 
+pub const TILE_DOOR_LOWER : Double = 30.0
+
+pub const TILE_DOOR_UPPER : Double = 31.0
+
+pub const TILE_FURNACE_IDLE : Double = 22.0
+
+pub const TILE_FURNACE_LIT : Double = 23.0
+
+pub const TILE_FURNACE_SIDE : Double = 24.0
+
+pub const TILE_FURNACE_TOP : Double = 25.0
+
 pub const TILE_GLASS : Double = 10.0
+
+pub const TILE_GLOW_WOOL : Double = 43.0
 
 pub const TILE_GRASS_SIDE : Double = 1.0
 
 pub const TILE_GRASS_TOP : Double = 0.0
+
+pub const TILE_IRON_ORE : Double = 18.0
 
 pub const TILE_LANTERN : Double = 11.0
 
@@ -24,11 +58,35 @@ pub const TILE_MARBLE : Double = 9.0
 
 pub const TILE_MARBLE_RUNE : Double = 14.0
 
+pub const TILE_MOONFLOWER : Double = 41.0
+
+pub const TILE_MOONSTEEL_ORE : Double = 19.0
+
+pub const TILE_PLANKS : Double = 16.0
+
 pub const TILE_SAND : Double = 4.0
+
+pub const TILE_SANDSTONE_SIDE : Double = 37.0
+
+pub const TILE_SANDSTONE_TOP : Double = 36.0
+
+pub const TILE_SILVERPINE_LEAVES : Double = 35.0
+
+pub const TILE_SILVERPINE_SIDE : Double = 33.0
+
+pub const TILE_SILVERPINE_TOP : Double = 34.0
+
+pub const TILE_SNOW : Double = 32.0
+
+pub const TILE_STARLIGHT_SAND : Double = 38.0
+
+pub const TILE_STARROOT : Double = 42.0
 
 pub const TILE_STONE : Double = 3.0
 
 pub const TILE_TEARS_CRYSTAL : Double = 12.0
+
+pub const TILE_TORCH : Double = 29.0
 
 pub const TILE_WATER : Double = 5.0
 
@@ -36,7 +94,7 @@ pub const TILE_WOOD_SIDE : Double = 6.0
 
 pub const TILE_WOOD_TOP : Double = 7.0
 
-pub const VERTEX_FLOATS : Int32 = 10
+pub const VERTEX_FLOATS : Int32 = 11
 
 pub fn block_face_tile(@world.World, Int32, Int32, Int32, Int32, Int32) -> Double
 
@@ -53,7 +111,9 @@ pub(all) struct ChunkMesh {
   solid : Array[Double]
   water : Array[Double]
   glass : Array[Double]
+  cutout : Array[Double]
   glass_quads : Int32
+  cutout_quads : Int32
   quad_count : Int32
 }
 

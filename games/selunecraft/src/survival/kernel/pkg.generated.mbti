@@ -1,0 +1,27 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/selunecraft/src/survival/kernel"
+
+// Values
+pub fn apply_damage(Int32, Int32) -> Int32
+
+pub fn apply_food(Int32, Int32) -> Int32
+
+pub fn clamp_vital(Int32) -> Int32
+
+pub fn furnace_tick(Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> (Int32, Int32, Int32, Int32, Int32, Int32)
+
+pub fn merge_stacks(Int32, Int32, Int32) -> (Int32, Int32)
+
+pub fn split_stack(Int32) -> (Int32, Int32)
+
+pub fn transfer(Int32, Int32, Int32, Int32) -> (Int32, Int32)
+
+pub fn wear_tool(Int32) -> Int32
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits
