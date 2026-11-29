@@ -4,8 +4,7 @@
     "amb_cave_depths": {
       "bytes": 240788,
       "category": "ambience",
-      "duration_s": 20.0,
-      "engine": "v1/sound-generation:eleven_text_to_sound_v3",
+      "duration_s": 20,
       "filename": "amb_cave_depths.mp3",
       "id": "amb_cave_depths",
       "kind": "sfx",
@@ -14,13 +13,12 @@
       "sha256": "f15bfffaacb0093032a9047cad7e4f4366d15c14062935340622baf494591744",
       "spatial": false,
       "status": "generated",
-      "target_lufs": -24.0
+      "target_lufs": -24
     },
     "amb_shrine_hum": {
       "bytes": 240788,
       "category": "ambience",
-      "duration_s": 20.0,
-      "engine": "v1/sound-generation:eleven_text_to_sound_v3",
+      "duration_s": 20,
       "filename": "amb_shrine_hum.mp3",
       "id": "amb_shrine_hum",
       "kind": "sfx",
@@ -29,13 +27,12 @@
       "sha256": "9e2185147397c042d1840596f1d1183726ca73393c6e80cc93732a87855b7edb",
       "spatial": true,
       "status": "generated",
-      "target_lufs": -24.0
+      "target_lufs": -24
     },
     "amb_wind_meadow": {
       "bytes": 240788,
       "category": "ambience",
-      "duration_s": 20.0,
-      "engine": "v1/sound-generation:eleven_text_to_sound_v3",
+      "duration_s": 20,
       "filename": "amb_wind_meadow.mp3",
       "id": "amb_wind_meadow",
       "kind": "sfx",
@@ -44,13 +41,12 @@
       "sha256": "7c00cf562cd5160fae15ba351deaf1e2b7523792b319a1c9635006d4ac9712b3",
       "spatial": false,
       "status": "generated",
-      "target_lufs": -24.0
+      "target_lufs": -24
     },
     "chest_open": {
       "bytes": 13940,
       "category": "container",
       "duration_s": 0.934,
-      "engine": "v1/sound-generation:eleven_text_to_sound_v3",
       "filename": "chest_open.mp3",
       "id": "chest_open",
       "kind": "sfx",
@@ -59,13 +55,12 @@
       "sha256": "e519d2d45965e5bf09fcd6b1bd0ac49ba0c7e46d19ca9fb20516ff36b868687f",
       "spatial": true,
       "status": "generated",
-      "target_lufs": -16.0
+      "target_lufs": -16
     },
     "craft_anvil": {
       "bytes": 15037,
       "category": "crafting",
-      "duration_s": 1.0,
-      "engine": "v1/sound-generation:eleven_text_to_sound_v3",
+      "duration_s": 1,
       "filename": "craft_anvil.mp3",
       "id": "craft_anvil",
       "kind": "sfx",
@@ -74,13 +69,12 @@
       "sha256": "ba74faf1a3925b403ae0bc1f2bda7f104992ec6f5baaa8ebaba4ce3eda9865d0",
       "spatial": false,
       "status": "generated",
-      "target_lufs": -15.0
+      "target_lufs": -15
     },
     "eat_food": {
       "bytes": 16866,
       "category": "survival",
       "duration_s": 1.148,
-      "engine": "v1/sound-generation:eleven_text_to_sound_v3",
       "filename": "eat_food.mp3",
       "id": "eat_food",
       "kind": "sfx",
@@ -89,13 +83,12 @@
       "sha256": "0019c607588365f79bcbcc14a53044b655354ce2981fe24178c2a669fb3ba7fc",
       "spatial": false,
       "status": "generated",
-      "target_lufs": -16.0
+      "target_lufs": -16
     },
     "hurt_impact": {
       "bytes": 7723,
       "category": "combat",
       "duration_s": 0.48,
-      "engine": "v1/sound-generation:eleven_text_to_sound_v3",
       "filename": "hurt_impact.mp3",
       "id": "hurt_impact",
       "kind": "sfx",
@@ -104,13 +97,12 @@
       "sha256": "d9e8f908dfc3ea7fc656b9e2e7e4c68ad0d368a62a28e37ff02e5fcc04a2f46b",
       "spatial": false,
       "status": "generated",
-      "target_lufs": -14.0
+      "target_lufs": -14
     },
     "mine_crystal": {
       "bytes": 13209,
       "category": "mining",
       "duration_s": 0.873,
-      "engine": "v1/sound-generation:eleven_text_to_sound_v3",
       "filename": "mine_crystal.mp3",
       "id": "mine_crystal",
       "kind": "sfx",
@@ -119,13 +111,12 @@
       "sha256": "7068df65f3ca48c1e1d424582c6f56875721a43c3ca35baad3c6b6d6fb50b377",
       "spatial": true,
       "status": "generated",
-      "target_lufs": -15.0
+      "target_lufs": -15
     },
     "mine_stone": {
       "bytes": 9186,
       "category": "mining",
       "duration_s": 0.6,
-      "engine": "v1/sound-generation:eleven_text_to_sound_v3",
       "filename": "mine_stone.mp3",
       "id": "mine_stone",
       "kind": "sfx",
@@ -134,13 +125,12 @@
       "sha256": "ef5b50966ae6e7308eff809c105679b51b49a3d886624f4659bf46c1d978db3e",
       "spatial": true,
       "status": "generated",
-      "target_lufs": -15.0
+      "target_lufs": -15
     },
     "mine_wood": {
       "bytes": 9186,
       "category": "mining",
       "duration_s": 0.6,
-      "engine": "v1/sound-generation:eleven_text_to_sound_v3",
       "filename": "mine_wood.mp3",
       "id": "mine_wood",
       "kind": "sfx",
@@ -149,13 +139,12 @@
       "sha256": "be14ecb6974fba55f971eefbc3b262264becc999ed33037b706f9a044abe8f85",
       "spatial": true,
       "status": "generated",
-      "target_lufs": -15.0
+      "target_lufs": -15
     },
     "mob_slime": {
       "bytes": 12112,
       "category": "mob",
       "duration_s": 0.8,
-      "engine": "v1/sound-generation:eleven_text_to_sound_v3",
       "filename": "mob_slime.mp3",
       "id": "mob_slime",
       "kind": "sfx",
@@ -164,13 +153,12 @@
       "sha256": "def50b15fa042fbfed40d6c4036b12db0620ef5b93b3773d9e701bc911408b0d",
       "spatial": true,
       "status": "generated",
-      "target_lufs": -16.0
+      "target_lufs": -16
     },
     "mob_stalker": {
       "bytes": 17963,
       "category": "mob",
       "duration_s": 1.219,
-      "engine": "v1/sound-generation:eleven_text_to_sound_v3",
       "filename": "mob_stalker.mp3",
       "id": "mob_stalker",
       "kind": "sfx",
@@ -179,13 +167,12 @@
       "sha256": "6467c6b5546bb502eb85f415570b2bb5a910ff90f2193383eb16ae77f930f0d6",
       "spatial": true,
       "status": "generated",
-      "target_lufs": -15.0
+      "target_lufs": -15
     },
     "music_astral_midnight": {
       "bytes": 361160,
       "category": "music",
       "duration_s": 30.041,
-      "engine": "v1/music:music_v2_5",
       "filename": "music_astral_midnight.mp3",
       "id": "music_astral_midnight",
       "kind": "music",
@@ -194,13 +181,12 @@
       "sha256": "360de48ec2d5f06cca1379bd2bb8cc09e0959ac563ccb1b400a5a7eb1af75434",
       "spatial": false,
       "status": "generated",
-      "target_lufs": -22.0
+      "target_lufs": -22
     },
     "music_day_meadow": {
       "bytes": 361160,
       "category": "music",
       "duration_s": 30.041,
-      "engine": "v1/music:music_v2_5",
       "filename": "music_day_meadow.mp3",
       "id": "music_day_meadow",
       "kind": "music",
@@ -209,13 +195,12 @@
       "sha256": "284c43112117988d0281e4056fb592b25817451b4feb7b1b0e7897f0fced5b8f",
       "spatial": false,
       "status": "generated",
-      "target_lufs": -22.0
+      "target_lufs": -22
     },
     "place_block": {
       "bytes": 5894,
       "category": "building",
       "duration_s": 0.363,
-      "engine": "v1/sound-generation:eleven_text_to_sound_v3",
       "filename": "place_block.mp3",
       "id": "place_block",
       "kind": "sfx",
@@ -224,13 +209,12 @@
       "sha256": "ae8f26037c3c561ead091dbc7cff7b8f60acde543c55fcdc75fd04d623d111c9",
       "spatial": true,
       "status": "generated",
-      "target_lufs": -16.0
+      "target_lufs": -16
     },
     "shrine_chime": {
       "bytes": 35152,
       "category": "world",
       "duration_s": 2.447,
-      "engine": "v1/sound-generation:eleven_text_to_sound_v3",
       "filename": "shrine_chime.mp3",
       "id": "shrine_chime",
       "kind": "sfx",
@@ -239,13 +223,12 @@
       "sha256": "69395f2b83337d7f777c99d26cce54d64e50b44329c0db64d84603ef22f904e5",
       "spatial": true,
       "status": "generated",
-      "target_lufs": -16.0
+      "target_lufs": -16
     },
     "smelt_fire": {
       "bytes": 21620,
       "category": "crafting",
       "duration_s": 1.48,
-      "engine": "v1/sound-generation:eleven_text_to_sound_v3",
       "filename": "smelt_fire.mp3",
       "id": "smelt_fire",
       "kind": "sfx",
@@ -254,13 +237,12 @@
       "sha256": "d70704885c31a9d6fbec2b839ac608ccf37d611599b08ba30d49a4518195714a",
       "spatial": true,
       "status": "generated",
-      "target_lufs": -16.0
+      "target_lufs": -16
     },
     "splash_water": {
       "bytes": 17597,
       "category": "movement",
       "duration_s": 1.2,
-      "engine": "v1/sound-generation:eleven_text_to_sound_v3",
       "filename": "splash_water.mp3",
       "id": "splash_water",
       "kind": "sfx",
@@ -269,13 +251,12 @@
       "sha256": "698b572d9aa4e12d4098bb4985788ddeaeb8d785cc25e448cd8c84d0b3c0686a",
       "spatial": true,
       "status": "generated",
-      "target_lufs": -15.0
+      "target_lufs": -15
     },
     "step_grass": {
       "bytes": 6260,
       "category": "footstep",
       "duration_s": 0.382,
-      "engine": "v1/sound-generation:eleven_text_to_sound_v3",
       "filename": "step_grass.mp3",
       "id": "step_grass",
       "kind": "sfx",
@@ -284,13 +265,12 @@
       "sha256": "a6a24474d7b6ceeaf3223110e991a8280fd529492472afe1fdd19f919c4da6f1",
       "spatial": false,
       "status": "generated",
-      "target_lufs": -20.0
+      "target_lufs": -20
     },
     "step_sand": {
       "bytes": 7723,
       "category": "footstep",
       "duration_s": 0.48,
-      "engine": "v1/sound-generation:eleven_text_to_sound_v3",
       "filename": "step_sand.mp3",
       "id": "step_sand",
       "kind": "sfx",
@@ -299,13 +279,12 @@
       "sha256": "182d9950f5afe2eeef8cf7546f19821f1f625eddf46026b3aace688568906958",
       "spatial": false,
       "status": "generated",
-      "target_lufs": -20.0
+      "target_lufs": -20
     },
     "step_stone": {
       "bytes": 6626,
       "category": "footstep",
       "duration_s": 0.411,
-      "engine": "v1/sound-generation:eleven_text_to_sound_v3",
       "filename": "step_stone.mp3",
       "id": "step_stone",
       "kind": "sfx",
@@ -314,13 +293,12 @@
       "sha256": "4f2a62596695aff110157d01b2b090d73796b8d9daed4bcfbd0740d2faea32b0",
       "spatial": false,
       "status": "generated",
-      "target_lufs": -20.0
+      "target_lufs": -20
     },
     "step_water": {
       "bytes": 8089,
       "category": "footstep",
       "duration_s": 0.52,
-      "engine": "v1/sound-generation:eleven_text_to_sound_v3",
       "filename": "step_water.mp3",
       "id": "step_water",
       "kind": "sfx",
@@ -329,13 +307,12 @@
       "sha256": "539d3e2144af6b6d3746d6158fd14cf2a8f75ca0b307be78881e60474e6ba0c9",
       "spatial": false,
       "status": "generated",
-      "target_lufs": -20.0
+      "target_lufs": -20
     },
     "ui_click": {
       "bytes": 7723,
       "category": "ui",
       "duration_s": 0.48,
-      "engine": "v1/sound-generation:eleven_text_to_sound_v3",
       "filename": "ui_click.mp3",
       "id": "ui_click",
       "kind": "sfx",
@@ -344,7 +321,7 @@
       "sha256": "21cee91a59184cae03dd50c94cbcb49fe4ee71c8cda1a3473c842360dea38010",
       "spatial": false,
       "status": "generated",
-      "target_lufs": -18.0
+      "target_lufs": -18
     }
   },
   "provider": "SelûneCraft Original Audio",
