@@ -575,7 +575,8 @@ fn master_with_ffmpeg(
   let is_loop = cue_bool(cue, "loop", false)
   let default_lufs = if is_loop || kind == "music" { -22.0 } else { -15.0 }
   let target_lufs = cue_double(cue, "target_lufs", default_lufs)
-  let bitrate = if is_loop || kind == "music" { "96k" } else { "112k" }
+  let default_bitrate = if is_loop || kind == "music" { "96k" } else { "112k" }
+  let bitrate = cue_str(cue, "bitrate", default_bitrate)
   let channels = if is_loop || kind == "music" { "2" } else { "1" }
 
   let ffmpeg_exe = match host_which("ffmpeg") {

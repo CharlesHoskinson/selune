@@ -1235,6 +1235,96 @@ body {
   text-align: right;
 }
 
+/* 10-Track Soundtrack Album Player ("The Silk of Seven Stars") */
+.ost-player {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(16, 26, 48, 0.84), rgba(10, 15, 30, 0.88));
+  border: 1px solid rgba(56, 232, 198, 0.28);
+  text-align: left;
+}
+
+.ost-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ost-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ost-kicker {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  color: var(--selune-silverfire);
+}
+
+.ost-now-playing {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--selune-silver);
+}
+
+.ost-badge {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(56, 232, 198, 0.12);
+  border: 1px solid rgba(56, 232, 198, 0.36);
+  color: var(--selune-moonglow);
+  white-space: nowrap;
+}
+
+.ost-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ost-mode-btn {
+  flex: 0 0 auto;
+}
+
+.ost-step-btn {
+  padding: 6px 10px;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.ost-select {
+  flex: 1 1 220px;
+  min-width: 0;
+  padding: 6px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--selune-border-strong);
+  background: var(--selune-bg-canvas);
+  color: var(--selune-text-primary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.ost-chapter-note {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--selune-text-secondary);
+  font-style: italic;
+}
+
 .controls-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);

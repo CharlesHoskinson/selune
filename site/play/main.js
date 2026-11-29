@@ -215,6 +215,13 @@ const els = {
   optVolAmbienceVal: document.getElementById("opt-vol-ambience-val"),
   optVolSfx: document.getElementById("opt-vol-sfx"),
   optVolSfxVal: document.getElementById("opt-vol-sfx-val"),
+  ostModeBtn: document.getElementById("ost-mode-btn"),
+  ostPrevBtn: document.getElementById("ost-prev-btn"),
+  ostNextBtn: document.getElementById("ost-next-btn"),
+  ostTrackSelect: document.getElementById("ost-track-select"),
+  ostNowPlaying: document.getElementById("ost-now-playing"),
+  ostStatusBadge: document.getElementById("ost-status-badge"),
+  ostChapterNote: document.getElementById("ost-chapter-note"),
   hudFps: document.getElementById("hud-fps"),
   hudPos: document.getElementById("hud-pos"),
   hudChunks: document.getElementById("hud-chunks"),
@@ -252,6 +259,7 @@ let currentDifficulty = "moonmeadow"; // "moonmeadow" | "astral"
 let state = null;
 let skyState = null;
 let miningState = null;
+let lastEntitiesRaw = null;
 let yaw = 0.0;
 let pitch = -0.15;
 let targetYaw = 0.0;
@@ -301,6 +309,38 @@ function syncAudioButtonLabel() {
     els.btnMuteLabel.textContent = "Audio · Click";
   } else {
     els.btnMuteLabel.textContent = "Audio";
+  }
+}
+
+let lastOstUiKey = "";
+function syncOstPanel() {
+  if (!els.ostNowPlaying && !els.ostTrackSelect) return;
+  const info = audio.getOstInfo();
+  const key = `${info.mode}|${info.currentTrackId}|${info.renderedCount}|${info.usingAlbumAudio}`;
+  if (key === lastOstUiKey) return;
+  lastOstUiKey = key;
+
+  const numStr = String(info.currentTrackNumber || 1).padStart(2, "0");
+  if (els.ostNowPlaying) {
+    const modeTag = info.currentKeyMode ? ` · ${info.currentKeyMode}` : "";
+    els.ostNowPlaying.textContent = `${numStr} · ${info.currentTrackTitle}${modeTag}`;
+  }
+  if (els.ostStatusBadge) {
+    els.ostStatusBadge.textContent =
+      info.renderedCount >= 10
+        ? "10/10 ElevenLabs OST Active"
+        : info.renderedCount > 0
+        ? `${info.renderedCount}/10 OST Rendered`
+        : "2/2 Core Beds · 10-Track Spec";
+  }
+  if (els.ostModeBtn) {
+    els.ostModeBtn.textContent = info.mode === "album" ? "Mode: Album" : "Mode: Adaptive";
+  }
+  if (els.ostTrackSelect && info.currentTrackId) {
+    els.ostTrackSelect.value = info.currentTrackId;
+  }
+  if (els.ostChapterNote && info.currentChapter) {
+    els.ostChapterNote.textContent = info.currentChapter;
   }
 }
 
@@ -1050,6 +1090,35 @@ function updateTelemetryPanel(force = false) {
     els.hudCounts.textContent = `B:${state.broken} P:${state.placed}`;
 
     const distToShrine = Math.hypot(state.x - SHRINE_X, state.y - SHRINE_Y, state.z - SHRINE_Z);
+    const groundBid =
+      typeof mbt.mc_block_at === "function"
+        ? mbt.mc_block_at(Math.floor(state.x), Math.floor(state.y - 0.15), Math.floor(state.z))
+        : state.hitBlock || 1;
+    let inferredBiome = "Moonmeadow";
+    if (groundBid === 26 || groundBid === 27) {
+      inferredBiome = "Starlight Canyon";
+    } else if (groundBid === 24 || groundBid === 25 || groundBid === 28 || state.y >= 28) {
+      inferredBiome = "Silverpine Highlands";
+    }
+    let nearbyHostile = false;
+    if (isNight && lastEntitiesRaw) {
+      try {
+        const parsedEnt = typeof lastEntitiesRaw === "string" ? JSON.parse(lastEntitiesRaw) : lastEntitiesRaw;
+        const mobs = parsedEnt && Array.isArray(parsedEnt.mobs) ? parsedEnt.mobs : [];
+        for (const m of mobs) {
+          if (!m) continue;
+          const kind = String(m.kind || m.type || "").toLowerCase();
+          if (kind.includes("stalker") || kind.includes("slime")) {
+            const d = Math.hypot((m.x || 0) - state.x, (m.y || 0) - state.y, (m.z || 0) - state.z);
+            if (d < 18.0) {
+              nearbyHostile = true;
+              break;
+            }
+          }
+        }
+      } catch {}
+    }
+    const nearWorldEdge = state.x < 10 || state.x > 102 || state.z < 10 || state.z > 102;
     audio.updateAmbient({
       distToShrine,
       isNight,
@@ -1057,9 +1126,14 @@ function updateTelemetryPanel(force = false) {
       eyeInWater: eyeSubmerged,
       playerY: state.y,
       skyLight: state.y < 18 ? 4 : 15,
+      biome: inferredBiome,
+      openScreen: ui?.activeScreen || state.openScreen || "",
+      nearbyHostile,
+      nearWorldEdge,
       active: playing,
     });
     syncAudioButtonLabel();
+    syncOstPanel();
     syncLookHint();
   }
 
@@ -1295,6 +1369,33 @@ function bindEvents() {
   els.btnMicroBench.addEventListener("click", (e) => {
     e.stopPropagation();
     runMoonBitMicroBench(12000, 5);
+  });
+
+  // 10-Track OST Album Bar controls ("The Silk of Seven Stars")
+  els.ostModeBtn?.addEventListener("click", () => {
+    audio.unlock();
+    audio.playUiClick();
+    const cur = audio.getOstInfo().mode;
+    audio.setOstMode(cur === "adaptive" ? "album" : "adaptive");
+    syncOstPanel();
+  });
+  els.ostPrevBtn?.addEventListener("click", () => {
+    audio.unlock();
+    audio.playUiClick();
+    audio.stepOstTrack(-1, { preview: !playing });
+    syncOstPanel();
+  });
+  els.ostNextBtn?.addEventListener("click", () => {
+    audio.unlock();
+    audio.playUiClick();
+    audio.stepOstTrack(1, { preview: !playing });
+    syncOstPanel();
+  });
+  els.ostTrackSelect?.addEventListener("change", () => {
+    audio.unlock();
+    audio.playUiClick();
+    audio.selectOstTrack(els.ostTrackSelect.value, { preview: !playing });
+    syncOstPanel();
   });
 
   // Settings sliders & checkboxes
@@ -1673,6 +1774,7 @@ function tick(now) {
   if (renderer && state) {
     renderer.stepParticles(dtSec);
     const entities = typeof mbt.mc_entities === "function" ? mbt.mc_entities() : null;
+    lastEntitiesRaw = entities;
     const bobX = Math.cos(bobPhase) * 0.022 * bobBlend;
     const bobY = Math.sin(bobPhase * 2.0) * 0.042 * bobBlend;
     lastRenderStats = renderer.render(state, now * 0.001, {
@@ -1774,6 +1876,17 @@ function bootstrap() {
       getRenderStats: () => lastRenderStats,
       getLastMicroBench: () => lastMicroBench,
       getAudioDebug: () => audio.getDebugInfo(),
+      getOstInfo: () => audio.getOstInfo(),
+      setOstMode: (mode) => {
+        const res = audio.setOstMode(mode);
+        syncOstPanel();
+        return res;
+      },
+      selectOstTrack: (idOrIndex, opts) => {
+        const res = audio.selectOstTrack(idOrIndex, opts);
+        syncOstPanel();
+        return res;
+      },
       initAudioGraph: () => audio.initGraph(),
       toggleBench: toggleBenchDrawer,
       toggleTime: toggleDayNight,

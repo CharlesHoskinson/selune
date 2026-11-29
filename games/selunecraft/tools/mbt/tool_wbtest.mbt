@@ -360,3 +360,18 @@ test "master_with_ffmpeg runs loudnorm, silenceremove, afade, ffprobe, and sha25
     host_rm_rf(td)
   }
 }
+
+///|
+test "check_album_sheet validates live 10-track OST and rejects lore/vocal leaks" {
+  assert_true(has_forbidden_lore("Echoes of Toril and Shar"))
+  assert_true(has_forbidden_lore("History of Forgotten Realms"))
+  assert_false(has_forbidden_lore("A living dream of Selune's imagination in silver mist"))
+  let album_path = "../../ost-album-sheet.json"
+  if host_is_file(album_path) {
+    let raw = host_read_string(album_path).unwrap()
+    let doc = @json.parse(raw)
+    assert_eq(sheet_cue_count(doc), 10)
+    let errs = check_album_sheet(doc)
+    assert_eq(errs.length(), 0)
+  }
+}
