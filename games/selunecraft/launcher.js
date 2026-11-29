@@ -167,7 +167,8 @@
     for (const btn of presetButtons) {
       btn.addEventListener("click", () => {
         const val = btn.getAttribute("data-seed-preset") || "42";
-        if (seedInput) seedInput.value = val;
+        const nextSeed = val === "random" ? String(100 + Math.floor(Math.random() * 999899)) : val;
+        if (seedInput) seedInput.value = nextSeed;
         syncLaunchTargets();
       });
     }

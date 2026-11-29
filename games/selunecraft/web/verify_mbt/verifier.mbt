@@ -439,6 +439,10 @@ extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #|           "web/selunecraft_mbt.mjs", "web/selunecraft_wasm_gc.wasm",
   #|           "web/audio/manifest.json",
   #|           "assets/selunecraft-logo.png", "assets/selunecraft-icon.png",
+  #|           "assets/selunecraft-v2-keyart.png",
+  #|           "assets/biome-moonmeadow.png",
+  #|           "assets/biome-silverpine.png",
+  #|           "assets/biome-starlight-canyon.png",
   #|         ];
   #|         for (const rel of staticAssets) {
   #|           const resp = await fetch(baseUrl + "/" + rel);
@@ -516,15 +520,21 @@ extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #|         await pGame.waitFor("(() => { const d = window.__selunecraftAudioDebug?.(); return d && d.manifestLoaded && (d.loadedCues + d.failedDecodeIds.length) >= 23; })()", 15000);
   #|         const audioDebug = await pGame.evalJs("window.__selunecraftAudioDebug()");
   #|
-  #|         // Verify World Creation controls & enter world
-  #|         const prePlay = await pGame.evalJs(\`(() => ({
-  #|           btnEnabled: !document.getElementById("btn-play").disabled,
-  #|           backLink: document.getElementById("back-docs-link").getAttribute("href"),
-  #|           presetCount: document.querySelectorAll("[data-seed-preset]").length,
-  #|           hasSurvivalBtn: Boolean(document.getElementById("mode-survival-btn")),
-  #|           hasCreativeBtn: Boolean(document.getElementById("mode-creative-btn")),
-  #|           hasSettingsSliders: Boolean(document.getElementById("opt-fov") && document.getElementById("opt-render-dist") && document.getElementById("opt-vol-master") && document.getElementById("opt-vol-music") && document.getElementById("opt-vol-ambience") && document.getElementById("opt-vol-sfx")),
-  #|         }))()\`);
+  #|         // Verify World Creation controls, 4 biome/keyart thumbnails & enter world
+  #|         const prePlay = await pGame.evalJs(\`(() => {
+  #|           const imgs = Array.from(document.querySelectorAll("#title-overlay img"));
+  #|           const brokenImgs = imgs.filter((i) => !i.complete || i.naturalWidth === 0).map((i) => i.getAttribute("src"));
+  #|           return {
+  #|             btnEnabled: !document.getElementById("btn-play").disabled,
+  #|             backLink: document.getElementById("back-docs-link").getAttribute("href"),
+  #|             presetCount: document.querySelectorAll("[data-seed-preset]").length,
+  #|             artImgCount: imgs.length,
+  #|             brokenArtImgs: brokenImgs,
+  #|             hasSurvivalBtn: Boolean(document.getElementById("mode-survival-btn")),
+  #|             hasCreativeBtn: Boolean(document.getElementById("mode-creative-btn")),
+  #|             hasSettingsSliders: Boolean(document.getElementById("opt-fov") && document.getElementById("opt-render-dist") && document.getElementById("opt-vol-master") && document.getElementById("opt-vol-music") && document.getElementById("opt-vol-ambience") && document.getElementById("opt-vol-sfx")),
+  #|           };
+  #|         })()\`);
   #|
   #|         await pGame.evalJs("document.getElementById('btn-play').click()");
   #|         await sleep(180);
@@ -881,8 +891,8 @@ pub fn verify_http_and_chromium(dir : String) -> CheckResult {
           match launcher {
             None => return { ok: false, summary: "[FAIL] Missing launcher results", detail: raw }
             Some(lm) => {
-              if get_num(lm, "imgCount").to_int() < 2 || get_arr_len(lm, "brokenImgs") != 0 {
-                return { ok: false, summary: "[FAIL] Launcher artwork broken", detail: raw }
+              if get_num(lm, "imgCount").to_int() < 6 || get_arr_len(lm, "brokenImgs") != 0 {
+                return { ok: false, summary: "[FAIL] Launcher artwork broken (expected >=6 loaded images incl. 4 v2 keyart/biome PNGs)", detail: raw }
               }
               if get_bool(lm, "deskOverflow") || get_bool(lm, "mobOverflow") {
                 return { ok: false, summary: "[FAIL] Launcher horizontal overflow detected", detail: raw }
@@ -966,6 +976,13 @@ pub fn verify_http_and_chromium(dir : String) -> CheckResult {
               }
               if get_str(gm, "saveSchema") != "selunecraft-save/2" || !get_bool(gm, "saveStored") {
                 return { ok: false, summary: "[FAIL] Save format selunecraft-save/2 check failed", detail: raw }
+              }
+              match gm.get("prePlay") {
+                Some(Object(pp)) =>
+                  if get_num(pp, "artImgCount").to_int() < 5 || get_arr_len(pp, "brokenArtImgs") != 0 {
+                    return { ok: false, summary: "[FAIL] In-game title/preset artwork broken", detail: raw }
+                  }
+                _ => return { ok: false, summary: "[FAIL] Missing prePlay", detail: raw }
               }
               match gm.get("invCheck") {
                 Some(Object(ic)) =>

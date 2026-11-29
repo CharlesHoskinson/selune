@@ -937,7 +937,9 @@ body {
 .title-overlay {
   position: fixed;
   inset: 0;
-  background: radial-gradient(circle at 50% 30%, rgba(20, 34, 61, 0.74), rgba(7, 11, 22, 0.92));
+  background:
+    radial-gradient(circle at 50% 30%, rgba(20, 34, 61, 0.70), rgba(7, 11, 22, 0.92)),
+    url("../assets/selunecraft-v2-keyart.png") center / cover no-repeat;
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   display: flex;
@@ -1008,9 +1010,10 @@ body {
   appearance: none;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  padding: 6px 6px;
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
   border-radius: 8px;
   border: 1px solid var(--selune-border-strong);
   background: var(--selune-bg-elevated);
@@ -1019,7 +1022,24 @@ body {
   font-size: 11px;
   font-weight: 600;
   cursor: pointer;
-  transition: border-color 120ms ease, background 120ms ease;
+  transition: border-color 120ms ease, background 120ms ease, transform 120ms ease;
+}
+
+.preset-pill .preset-thumb {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  border-bottom: 1px solid var(--selune-border-subtle);
+}
+
+.preset-pill .preset-caption {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 5px 4px;
 }
 
 .preset-pill small {
