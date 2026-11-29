@@ -113,7 +113,7 @@ function syncOstPanel() {
   const num = String(info.currentTrackNumber || 1).padStart(2, "0");
   if (els.ostCoverThumb) { els.ostCoverThumb.src = `./audio/ost/art/${num}.jpg`; els.ostCoverThumb.alt = `${info.currentTrackTitle} artwork`; }
   if (els.ostNowPlaying) els.ostNowPlaying.textContent = `${num} · ${info.currentTrackTitle}${info.currentKeyMode ? ` · ${info.currentKeyMode}` : ""}`;
-  if (els.ostStatusBadge) els.ostStatusBadge.textContent = info.renderedCount >= 10 ? "10/10 ElevenLabs OST Active" : info.renderedCount > 0 ? `${info.renderedCount}/10 OST Rendered` : "2/2 Core Beds · 10-Track Spec";
+  if (els.ostStatusBadge) els.ostStatusBadge.textContent = info.renderedCount >= 10 ? "10/10 Original OST Active" : info.renderedCount > 0 ? `${info.renderedCount}/10 OST Rendered` : "2/2 Core Beds · 10-Track Spec";
   if (els.ostModeBtn) els.ostModeBtn.textContent = info.mode === "album" ? "Mode: Album" : "Mode: Adaptive";
   if (els.ostTrackSelect && info.currentTrackId) els.ostTrackSelect.value = info.currentTrackId;
   if (els.ostChapterNote && info.currentChapter) els.ostChapterNote.textContent = info.currentChapter;
@@ -630,7 +630,7 @@ function bootstrap() {
     initialized = true;
     if (els.btnPlay) { els.btnPlay.disabled = false; els.btnPlay.removeAttribute("aria-disabled"); els.btnPlay.textContent = "Enter World"; }
     els.errorRecovery?.classList.add("hidden");
-    els.statusBanner.textContent = "Ready · 602,112 voxels · 9-Pass WebGL2 · 23-Cue ElevenLabs Studio Audio";
+    els.statusBanner.textContent = "Ready · 602,112 voxels · 9-Pass WebGL2 · 23-Cue Studio Audio";
     if (launch.openBench) toggleBenchDrawer(true);
     if (launch.autostart) enterWorld(false);
 

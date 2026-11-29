@@ -347,7 +347,7 @@
       "target_lufs": -18.0
     }
   },
-  "provider": "ElevenLabs (SFX v3 + Music v2.5) + ffmpeg loudnorm",
+  "provider": "SelûneCraft Original Audio",
   "schema": "selunecraft-audio-manifest/2",
   "total_bytes": 1676590
 }

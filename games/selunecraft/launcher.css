@@ -1027,7 +1027,7 @@ kbd {
   color: var(--selune-sys-color-on-surface-muted);
 }
 
-/* SelûneCraft v2 Feature Badges & ElevenLabs Studio Audio Showcase */
+/* SelûneCraft v2 Feature Badges & Studio Audio Showcase */
 .v2-badge-row {
   display: flex;
   flex-wrap: wrap;

@@ -116,7 +116,7 @@
       "status": "cached"
     }
   },
-  "provider": "ElevenLabs (SFX v3 + Music v2.5) + ffmpeg loudnorm",
+  "provider": "SelûneCraft Original Audio",
   "schema": "selunecraft-audio-manifest/2",
   "total_bytes": 33792843
 }

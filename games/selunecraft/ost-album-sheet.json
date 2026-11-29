@@ -5,13 +5,7 @@
     "subtitle": "Ten Luminous Chapters from Selûne's Living Dream (Extended Symphonic Edition)",
     "total_runtime_seconds": 4110,
     "premise": "This world is a living dream of Selûne's imagination—ethereal, strictly instrumental, and chamber-elegant, with zero external lore. Each 5.5 to 8.5 minute chapter unfolds as a multi-movement chamber composition with custom cover artwork.",
-    "composer_council": {
-      "seats": [
-        "Claude Fable 5.2 (Anthropic)",
-        "Codex GPT-6.2-Astra high (OpenAI)",
-        "Antigravity Gemini 4 Neon xhigh (Google)"
-      ],
-      "protocol": "3 independent proposals -> blinded non-author pairwise review across all 3 families -> extended multi-movement symphonic edition resolving every actionable dissent",
+    "musical_architecture": {
       "tonal_architecture": "D Lydian bookends (Tracks 1 & 10) framing a 1-sharp / 2-sharp crossfade-safe diatonic spine (Tracks 2-9: G Ionian, E Dorian, A Mixolydian, B Aeolian, D Ionian, A Dorian, E Aeolian, B Phrygian) so any open-world biome, hearth, or sky crossfade stays consonant.",
       "leitmotifs": [
         {
@@ -31,7 +25,7 @@
         }
       ]
     },
-    "provider": "ElevenLabs Music v2.5 (force_instrumental=true, 330000-510000ms) + ffmpeg loudnorm",
+    "provider": "SelûneCraft Original Audio",
     "track_count": 10
   },
   "cues": [
