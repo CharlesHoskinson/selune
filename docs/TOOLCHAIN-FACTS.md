@@ -253,3 +253,11 @@ All `moon ide` commands also accept `--no-check` (skip re-running `moon check`) 
 
 9. **Quint + Lean announcement publication date**:
    - Confirmed from `quint.sh/posts/quint-and-lean`: **November 27, 2026** (author: Gabriela Moreira), introducing Quint embedded in Lean via Veil (`quint_module "..."`, `quint verify --backend veil`).
+
+10. **MoonBit 1.0 RC1 self-hosting findings (2026-11-28 dogfood pass)**:
+   - **`String::compare` is shortlex (length-first), NOT lexicographical**: confirmed independently across `llm-wiki/tools/mbt/`, `libs/facts/`, `libs/export/`, and `libs/cells/cmd/`. Any canonical JSON key sorting, shard ordering, `SIM.md` table ordering, or SCIP/Cypher export must use an explicit byte/code-unit lexicographical comparator (`lex_compare`) to preserve byte-identical SHA-256 digests.
+   - **`supported_targets = "native"` placement in `moon.pkg`**: must be a top-level statement in `moon.pkg` (not nested inside `options(...)`).
+   - **Reserved keywords**: `readonly` and `sealed` are reserved keywords in MoonBit 1.0 RC1.
+   - **`*_test.mbt` in executable packages**: files named `*_test.mbt` inside `pkgtype(kind: "executable")` compile only during `moon test` (blackbox test inputs), not into `moon build` executables.
+   - **`moon prove` invocation**: takes a package directory path (e.g. `moon prove proofs`), not `--package`; helper postconditions must expose exact canonical equivalence for Z3 to discharge caller theorems without timeout.
+   - **JS backend lowering of `FixedArray[Float]`**: `src/web` exports returning `Float32Array` directly over JS FFI (`mc_mesh_buffer`, `mc_entities`) avoid `JSON.parse` overhead on the render hot path.

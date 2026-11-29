@@ -8,7 +8,7 @@
       "check": [
         "bash",
         "-lc",
-        "export PATH=\"$HOME/.moon/bin:$PATH\" LC_ALL=C TZ=UTC; python3 libs/toolchain/runner/test_runner.py"
+        "export PATH=\"$HOME/.moon/bin:$PATH\" LC_ALL=C TZ=UTC; cd libs/toolchain && moon run --target native cmd -- self-test"
       ],
       "timeout": 120
     },
@@ -72,9 +72,9 @@
       "statement": "If a candidate weakens tests, snapshots, QuickCheck counts, proof contracts, or operator implementations without a valid spec-only reviewer token, then the Selune integrity gate shall block 100 percent of seeded weakening attacks and report exact violation codes.",
       "specification": "specifications/selune-platform.md#sel-007-integrity-gates-and-weakening-detection",
       "check": [
-        "python3",
-        "libs/policy/bridge/policy_engine.py",
-        "verify-m5"
+        "bash",
+        "-lc",
+        "export PATH=\"$HOME/.moon/bin:$PATH\" LC_ALL=C TZ=UTC; cd libs/policy && moon run --target native cmd -- verify-m5"
       ],
       "timeout": 60
     },
@@ -94,9 +94,9 @@
       "statement": "When assembling a moonbit-context-pack/1 bundle, the Selune context builder shall flag 100 percent of prompt-injection canaries, redact 100 percent of secret canaries with 0 false positives on platform SHA-256 digests, and emit byte-identical pack and manifest digests across 3 repeated rebuilds.",
       "specification": "specifications/selune-platform.md#sel-009-context-packs-and-canary-scanning",
       "check": [
-        "python3",
-        "libs/context/bridge/context_engine.py",
-        "verify-m6"
+        "bash",
+        "-lc",
+        "export PATH=\"$HOME/.moon/bin:$PATH\" LC_ALL=C TZ=UTC; cd libs/context && moon run --target native cmd -- verify-m6"
       ],
       "timeout": 60
     },
@@ -105,9 +105,9 @@
       "statement": "If the optional Graphify knowledge layer is unavailable, stale, or corrupt, then the Selune knowledge adapter shall fail open to compiler-resolved facts without affecting commit correctness and reject all MoonBit source files from non-code extraction.",
       "specification": "specifications/selune-platform.md#sel-010-fail-open-non-code-knowledge-layer",
       "check": [
-        "python3",
-        "libs/knowledge/bridge/graphify_adapter.py",
-        "self-test"
+        "bash",
+        "-lc",
+        "export PATH=\"$HOME/.moon/bin:$PATH\" LC_ALL=C TZ=UTC; cd libs/knowledge && moon run --target native graphify_cmd -- self-test"
       ],
       "timeout": 60
     },
@@ -116,8 +116,9 @@
       "statement": "When storing or exporting compiler-resolved facts, the Selune fact store shall enforce all 13 entity types, 12 relation types, and 8 non-merged provenance classes while sharing unchanged package shards across revisions.",
       "specification": "specifications/selune-platform.md#sel-011-typed-fact-store-and-graph-export",
       "check": [
-        "python3",
-        "libs/facts/tools/test_fact_store.py"
+        "bash",
+        "-lc",
+        "export PATH=\"$HOME/.moon/bin:$PATH\" LC_ALL=C TZ=UTC; cd libs/facts && moon run --target native cmd -- self-test"
       ],
       "timeout": 60
     },
@@ -181,9 +182,9 @@
       "statement": "When the operator toggles the B benchmark hotkey or button, the SeluneCraft benchmark HUD shall display 10 Hz rolling 120-frame FPS, p50/p95/p99 frame time sparkline, MoonBit step and mesh timings, quad counts, culling ratio, draw calls, and verified Selune telemetry.",
       "specification": "specifications/selunecraft-e2e.md#sc-005-collapsible-real-time-benchmark-drawer",
       "check": [
-        "python3",
-        "-c",
-        "from pathlib import Path; s = Path('games/selunecraft/src/web/bridge.mbt').read_text(); assert 'mc_bench_tick' in s and 'mc_pop_chunk_mesh' in s"
+        "bash",
+        "-lc",
+        "grep -q 'mc_bench_tick' games/selunecraft/src/web/bridge.mbt && grep -q 'mc_pop_chunk_mesh' games/selunecraft/src/web/bridge.mbt"
       ],
       "timeout": 30
     },
@@ -389,7 +390,7 @@
       "check": [
         "bash",
         "-lc",
-        "export PATH=\"$HOME/.moon/bin:$HOME/.elan/bin:$PATH\" LC_ALL=C TZ=UTC; python3 -I games/selunecraft/tools/validate_cue_sheet.py games/selunecraft/audio-cue-sheet.json --manifest games/selunecraft/web/audio/manifest.json"
+        "export PATH=\"$HOME/.moon/bin:$HOME/.elan/bin:$PATH\" LC_ALL=C TZ=UTC; cd games/selunecraft/tools/mbt && moon run --target native . -- validate ../../audio-cue-sheet.json --manifest ../../web/audio/manifest.json"
       ],
       "timeout": 60
     },
@@ -402,7 +403,7 @@
       "check": [
         "bash",
         "-lc",
-        "export PATH=\"$HOME/.moon/bin:$HOME/.elan/bin:$PATH\" LC_ALL=C TZ=UTC; cd games/selunecraft && quint typecheck spec/survival_crafting.qnt && python3 -B ../../mars-next/tools/mars1/mars1.py check obligations.mars && ../../libs/mars/_build/native/release/build/cmd/cmd.exe check obligations.mars && moon prove src/survival/kernel"
+        "export PATH=\"$HOME/.moon/bin:$HOME/.elan/bin:$PATH\" LC_ALL=C TZ=UTC; cd games/selunecraft && quint typecheck spec/survival_crafting.qnt && ../../bin/selune mars check obligations.mars && moon prove src/survival/kernel"
       ],
       "timeout": 300
     }

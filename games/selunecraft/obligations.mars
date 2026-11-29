@@ -9,7 +9,7 @@ constants SpecPins:
   note "Raw SHA-256 pins of the v2 narrative specification and the DrWatt manifest. Each extraction reads one natural literal at the named line."
   extract ChestSlots from "../../specifications/selunecraft-v2.md:78" sha256 "560faff71c1ce77b1bac374ddf94c7a15c4e50a972b34c846a4ed1f7c668ce84"
   extract CreativeHunger from "../../specifications/selunecraft-v2.md:27" sha256 "560faff71c1ce77b1bac374ddf94c7a15c4e50a972b34c846a4ed1f7c668ce84"
-  extract ManifestVersion from "../../requirements.json:2" sha256 "a59dfce36c6e24eacc56c363c5afe004172d8cd18d1fd3055ba59ab90e0042f2"
+  extract ManifestVersion from "../../requirements.json:2" sha256 "8ada070484a3ca4f6455399444072c410637b3f75849a44449264511ccf79749"
   math 0, 1, 20, 64
 end
 

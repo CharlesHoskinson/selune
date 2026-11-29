@@ -6,8 +6,8 @@ source "selune-platform.md" ids SEL-001..SEL-012
 source "selunecraft-e2e.md" ids SC-001..SC-006
 
 -- Selune MoonBit Agentic Platform & SeluneCraft E2E obligation ledger (MARS v0.3).
--- Check:    python3 -I /home/hoskinson/wt/mars-v0.4/interleaving/mars/marsc.py check spec/SELUNE.mars
--- Coverage: python3 -I /home/hoskinson/wt/mars-v0.4/interleaving/mars/marsc.py coverage --docs specifications spec/SELUNE.mars
+-- Check:    ./bin/selune mars check spec/SELUNE.mars
+-- Coverage: ./bin/selune mars coverage --docs specifications spec/SELUNE.mars
 
 -- ============================================================================
 -- Trust base (Section 22 of MoonBit_Agentic_Platform_Architecture.pdf)

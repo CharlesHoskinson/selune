@@ -12,7 +12,7 @@ Clone the repository and verify your local environment using the unified CLI:
 export PATH="$HOME/.moon/bin:$HOME/.local/bin:$PATH"
 export LC_ALL=C TZ=UTC
 
-# 1. Inspect required & optional tools (moon, node, python3, bwrap, z3/cvc5, lean, quint)
+# 1. Inspect required & optional tools (moon, git, node, sqlite3, bwrap, z3/cvc5, lean, quint)
 ./bin/selune doctor
 
 # 2. Fetch or verify pinned vendor dependencies (tree-sitter-moonbit, parser, agent-guide)
@@ -37,20 +37,21 @@ You can invoke every workflow through `./bin/selune`, `make <target>` (`make hel
 | `design/` | Selûne Design Language v2 tokens (`tokens.json`, `tokens.css`), visual art plates, and architecture diagrams |
 | `docs/` | Verified MoonBit 1.0 RC1 toolchain facts ([`TOOLCHAIN-FACTS.md`](docs/TOOLCHAIN-FACTS.md)), onboarding ([`DEVEX-ONBOARDING.md`](docs/DEVEX-ONBOARDING.md)), architecture ([`ARCHITECTURE-INFRASTRUCTURE.md`](docs/ARCHITECTURE-INFRASTRUCTURE.md)), MARS guide, and [`WIKI-LLM-WORKFLOW.md`](docs/WIKI-LLM-WORKFLOW.md) |
 | `examples/` | Self-contained developer starters, beginning with the 60-second `examples/hello-selune/` bounded escrow example |
-| `games/selunecraft/` | SelûneCraft HTML Website & Launcher (`index.html`, [`play.sh`](games/selunecraft/play.sh), `assets/selunecraft-{logo,icon}.png`, `verify_launcher.py`) wrapping the MoonBit 1.0 RC1 Wasm-GC / WebGL2 voxel engine |
-| `libs/` | 21 core Selûne libraries (`toolchain`, `syntax`, `identity`, `facts`, `export`, `edit`, `evidence`, `cache`, `validate`, `runtime`, `queue`, `cells`, `sim`, `policy`, `context`, `knowledge` incl. `wiki.mbt`, `cli`, `mcp` incl. `agentic_wiki_*`, `telemetry`, `crypto_ffi`, `mars`) |
-| `llm-wiki/` | Optional, fail-open Karpathy-style compiled knowledge base (`CLAUDE.md`, `raw/SOURCES.tsv`, `wiki/`, `sim/`, [`SIM.md`](llm-wiki/SIM.md), self-contained `tools/{lint,sim}.py`) |
+| `adapters/` | Native custom adapters for **Grok**, **Codex**, **Claude Code**, **Muse CLI**, and **Antigravity (`agy`)** with installers and shared `scripts/selune-guard-held-out.sh` hook |
+| `games/selunecraft/` | SelûneCraft v2 HTML Website & Launcher (`index.html`, [`play.sh`](games/selunecraft/play.sh), GPT-6.2-Sol artworks, 23 ElevenLabs audio cues, pure-MoonBit `web/verify_mbt/`, `tools/mbt/`, `held_out_tests/`) |
+| `libs/` | 22 core pure-MoonBit libraries (`toolchain`, `syntax`, `identity`, `facts`, `export`, `edit`, `evidence`, `cache`, `validate`, `runtime`, `queue`, `cells`, `sim`, `policy`, `context`, `knowledge` incl. `wiki.mbt`, `adapter`, `cli`, `mcp` incl. `agentic_wiki_*`, `telemetry`, `crypto_ffi`, `mars`) |
+| `llm-wiki/` | Optional, fail-open Karpathy-style compiled knowledge base (`CLAUDE.md`, `raw/SOURCES.tsv`, `wiki/`, `sim/`, [`SIM.md`](llm-wiki/SIM.md), pure-MoonBit `tools/wiki-tool` / `tools/mbt/`) |
 | `mars-next/` | MARS 1.0 specification, Draft 2020-12 schemas, Lean 4 auditor (`MarsAudit.lean`), and worked examples (native MoonBit compiler lives in `libs/mars/`) |
-| `mars-site/` | Interactive Three.js **Celestial Proof Orrery** ([`index.html`](mars-site/index.html), `js/`, `data/`, `verify_mars_site.py`) visualizing MARS 1.0 obligation graphs offline |
+| `mars-site/` | Interactive Three.js **Celestial Proof Orrery** ([`index.html`](mars-site/index.html), `js/`, `data/`, pure-MoonBit JS verifier `verify_mbt/`) visualizing MARS 1.0 obligation graphs offline |
 | `openspec/` | OpenSpec change proposals and EARS requirement deltas (`openspec/changes/*/specs/*/spec.md`) |
-| `plugins/` | Agent skill (`moonbit-agentic-skill`), MCP client manifests (`mcp-plugin`), VS Code / LSP + SARIF plugin (`editor-ide-plugin`), and Wasm WIT component (`wasm-component-guest`) |
-| `schemas/` | Canonical JSON Schema Draft 2020-12 definitions (`moonbit-source-facts.v1`, `moonbit-graph-manifest.v1`, `moonbit-context-pack.v1`, `moonbit-evidence.v1`, etc.) |
-| `scripts/` | Environment health check (`doctor.sh`) and reproducible vendor checkout (`fetch-vendor.sh`) |
-| `site/` | Dedicated static documentation website (`index.html`, `tools.html`, `architecture.html`, `verification.html`, `selunecraft.html`, playable `/play/`, headless Chromium verifier `verify_site.py`) |
-| `spec/` | Quint 0.35.0 formal models (`commit_queue.qnt`, `cell_lifecycle.qnt`), Veil 2.0 / Lean 4.35.0 proofs (`*_proofs.lean`), and `SELUNE.mars` |
+| `plugins/` | Language Plugin Adapters (`language-adapters/`), Library Plugin Adapters (`library-adapters/`), Agent skill, MCP manifests, VS Code/LSP + pure-MoonBit SARIF plugin (`editor-ide-plugin/sarif_mbt/`), and Wasm WIT component |
+| `schemas/` | Canonical JSON Schema Draft 2020-12 definitions and pure-MoonBit validator/OGS generator (`schemas/mbt/`) |
+| `scripts/` | Environment health check (`doctor.sh`), fork bootstrapper (`selune-init.sh`), held-out guard hook (`selune-guard-held-out.sh`), and vendor checkout (`fetch-vendor.sh`) |
+| `site/` | Dedicated static documentation website (`index.html`, `tools.html`, `architecture.html`, `verification.html`, `selunecraft-launcher.html`, playable `/play/`, pure-MoonBit JS verifier `verify_mbt/`) |
+| `spec/` | Quint 0.35.0 formal models (`commit_queue.qnt`, `cell_lifecycle.qnt`), Veil 2.0 / Lean 4.35.0 proofs (`*_proofs.lean`, `lakefile.toml`), and `SELUNE.mars` |
 | `specifications/` | Normative human-readable specifications linked to `requirements.json` and `spec/SELUNE.mars` |
 | `beta-app/` | Multi-package MoonBit beta-test application (`beta-app/ledgerflow`: 7 packages, external immutable `held_out_tests/`, design docs) |
-| `benchmark/` | End-to-end beta verifier (`e2e_beta_verify.py`) and blinded paired A–G benchmark harness (`tasks.py`, `arms.py`, `stats.py`, `runner.py`) |
+| `benchmark/` | Pure-MoonBit 5-stage E2E verifier and blinded paired A–G benchmark harness (`benchmark/mbt/`) |
 
 ---
 
@@ -75,8 +76,8 @@ You can invoke every workflow through `./bin/selune`, `make <target>` (`make hel
 
 ### Adding a Semantic Edit or Test
 - Prefer whitebox tests (`*_wbtest.mbt`) for internal invariants and blackbox tests (`*_test.mbt`) for public API contracts.
-- Keep `beta-app/ledgerflow/held_out_tests/` strictly outside context packs and fact indexes (verified automatically by `benchmark/e2e_beta_verify.py`).
-- Test structured edits and concurrent semantic replay through `libs/edit/tools/edit_engine.py` rather than ad-hoc text patching.
+- Keep `beta-app/ledgerflow/held_out_tests/` and `games/selunecraft/held_out_tests/` strictly outside context packs and fact indexes (verified automatically by `./bin/selune e2e`).
+- Test structured edits and concurrent semantic replay through pure-MoonBit `libs/edit/cmd/` (`./bin/selune agentic propose`) rather than ad-hoc text patching.
 
 ### Adding a MARS 1.0 Obligation
 1. Declare typed obligations in valid `mars 1.0` syntax (see `examples/hello-selune/obligations.mars` for a minimal template, or `mars-next/examples/` for Quint + Lean proof bindings).
@@ -100,9 +101,9 @@ Selûne ships an optional, fail-open Karpathy-style `llm-wiki/` and Self-Improve
 2. Add new libraries, CLI commands, MCP tools, or plugins to `site/data/catalog.js` so instant search and category filters stay accurate.
 3. Maintain honest provenance badges: explicitly distinguish **`Measured Live`**, **`Sensitivity Model`**, and **`Not Measured Offline`** — never present modeled or offline estimates as measured production outcomes.
 4. Launch and verify interactive surfaces offline:
-   - Documentation site + playable `/play/`: `make verify-site` (`python3 site/verify_site.py`).
-   - SelûneCraft HTML Website & Launcher: `./games/selunecraft/play.sh` (or `python3 games/selunecraft/verify_launcher.py`).
-   - Interactive Three.js MARS 1.0 **Celestial Proof Orrery**: serve [`mars-site/index.html`](mars-site/index.html) locally or run `python3 mars-site/verify_mars_site.py`.
+   - Documentation site + playable `/play/`: `./bin/selune verify-site` (`make verify-site`).
+   - SelûneCraft v2 HTML Website & Launcher: `./bin/selune play` (verify via `cd games/selunecraft/web/verify_mbt && moon run --target js .`).
+   - Interactive Three.js MARS 1.0 **Celestial Proof Orrery**: serve [`mars-site/index.html`](mars-site/index.html) locally or run `./bin/selune verify-mars-site`.
 
 ---
 
@@ -117,23 +118,27 @@ make test
 # Starter project (moon test + moon prove)
 ./bin/selune hello
 
-# Formal MoonBit SMT proofs (queue kernel + ledgerflow kernel)
-./bin/selune prove
+# Formal MoonBit SMT proofs across all proof kernels
+./bin/selune prove all
 
-# End-to-end beta verification (5 stages, 8 fault injections, CLI, MCP, edit_engine, cells)
+# End-to-end beta verification (5 stages, 8 fault injections, CLI, MCP, edit, cells)
 ./bin/selune e2e
 
-# Benchmark statistical unit tests
-python3 -m unittest -v benchmark/test_benchmark.py
+# Pure-MoonBit benchmark statistical unit tests
+(cd benchmark/mbt && moon test --deny-warn --target native)
 
 # Compiled llm-wiki + Self-Improvement Memory (0 failures, 0 orphans)
 ./bin/selune wiki lint      # or: make wiki-lint
-./bin/selune wiki sim
+./bin/selune wiki sim lint
 
-# Documentation site + SelûneCraft launcher + MARS orrery headless Chromium checks
-make verify-site
-python3 games/selunecraft/verify_launcher.py
-python3 mars-site/verify_mars_site.py
+# Documentation site + SelûneCraft v2 launcher + MARS orrery headless Chromium checks
+./bin/selune verify-site
+(cd games/selunecraft/web/verify_mbt && moon run --target js .)
+./bin/selune verify-mars-site
+
+# Language & library adapter checks
+./bin/selune adapter validate-dir plugins/language-adapters
+./bin/selune adapter validate-dir plugins/library-adapters
 
 # MARS 1.0 checks (pure MoonBit libs/mars compiler)
 ./bin/selune mars check examples/hello-selune/obligations.mars --fresh

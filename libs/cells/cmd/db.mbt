@@ -211,7 +211,17 @@ fn CellRegistryDB::connect(self : CellRegistryDB) -> Result[SqlConn, HostError] 
   if !path_exists(self.db_path) {
     return Err(RegistryUnreachable("registry db missing: " + self.db_path))
   }
-  SqlConn::open(self.db_path, read_only=false)
+  let conn = match SqlConn::open(self.db_path, read_only=false) {
+    Ok(c) => c
+    Err(e) => return Err(e)
+  }
+  match ensure_cell_columns(conn) {
+    Ok(_) => Ok(conn)
+    Err(e) => {
+      conn.close()
+      Err(e)
+    }
+  }
 }
 
 ///|
@@ -333,6 +343,9 @@ fn ensure_cell_columns(conn : SqlConn) -> Result[Unit, HostError] {
     }
   }
   stmt.finalize()
+  if cols.is_empty() {
+    return Ok(())
+  }
   if !(cols.get("collector_lease_expires_ms") is Some(true)) {
     match conn.exec("ALTER TABLE cells ADD COLUMN collector_lease_expires_ms INTEGER NOT NULL DEFAULT 0") {
       Err(e) => return Err(e)

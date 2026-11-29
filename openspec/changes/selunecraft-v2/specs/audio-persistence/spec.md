@@ -44,7 +44,7 @@ The SeluneCraft v2 audio mixer SHALL play the 23 cues of `audio-cue-sheet.json` 
 
 #### Scenario: The cue sheet holds 23 cues in 3 groups
 - **GIVEN** `games/selunecraft/audio-cue-sheet.json`
-- **WHEN** `games/selunecraft/tools/validate_cue_sheet.py` reads it
+- **WHEN** `games/selunecraft/tools/mbt` (`moon run --target native . -- validate`) reads it
 - **THEN** it finds 2 music beds for `music_v2_5`, 3 looping ambience beds and 18 one-shot effects for `eleven_text_to_sound_v3`
 
 #### Scenario: Music beds crossfade over 4 seconds at dusk

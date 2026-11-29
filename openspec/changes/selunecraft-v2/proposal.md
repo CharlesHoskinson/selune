@@ -33,7 +33,7 @@ SeluneCraft v1 (`SC-001` to `SC-006`) is a creative sandbox: the player flies, t
 | SC2-012 | Mobs and melee combat | world-mobs | `held_out_tests/entities` |
 | SC2-013 | Day and night cycle, lunar phases, light | world-mobs | `held_out_tests/sky` |
 | SC2-014 | Save, load and settings | audio-persistence | `held_out_tests/persistence` |
-| SC2-015 | Audio cue sheet and mixer | audio-persistence | `tools/validate_cue_sheet.py`, `web/smoke_test.py` |
+| SC2-015 | Audio cue sheet and mixer | audio-persistence | `tools/mbt` (`validate`), `web/verify_mbt` |
 | SC2-016 | Verified kernel and framework coverage | formal-selune (3 requirements, all tagged SC2-016) | Quint, MARS, `moon prove` gates |
 
 - Formal artifacts: `games/selunecraft/spec/survival_crafting.qnt` (Level 1 Quint simulation, witness `wit_crafted_and_smelted`), `games/selunecraft/spec/mutants/unclamped_damage.qnt` and `duplicating_chest.qnt`, the compiled IR `games/selunecraft/spec/survival_crafting.ir.json` (Level 2 input, open in v2.0), and `games/selunecraft/obligations.mars` (Level 3 `moon prove` obligations at status open).

@@ -52,15 +52,35 @@ test *args:
 prove *args:
     {{selune}} prove {{args}}
 
-# Run end-to-end beta verification suite (benchmark/e2e_beta_verify.py)
+# Run pure-MoonBit end-to-end beta verification suite (benchmark/mbt)
 [group('verification')]
 e2e *args:
     {{selune}} e2e {{args}}
 
-# Verify site/ in headless Chromium (site/verify_site.py)
+# Run pure-MoonBit 810-trial paired A-G benchmark (benchmark/mbt)
+[group('verification')]
+bench *args:
+    {{selune}} bench {{args}}
+
+# Verify site/ in headless Chromium via pure-MoonBit JS verifier (site/verify_mbt)
 [group('verification')]
 verify-site *args:
     {{selune}} verify-site {{args}}
+
+# Verify mars-site/ WebGL2 Orrery via pure-MoonBit JS verifier (mars-site/verify_mbt)
+[group('verification')]
+verify-mars-site *args:
+    {{selune}} verify-mars-site {{args}}
+
+# Bootstrap fork/repo agent & adapter config (scripts/selune-init.sh)
+[group('getting-started')]
+init *args:
+    {{selune}} init {{args}}
+
+# Validate/list/resolve Language & Library adapters (pure MoonBit libs/adapter)
+[group('tools')]
+adapter *args:
+    {{selune}} adapter {{args}}
 
 # --- Platform & Agent Tools ---
 
@@ -74,7 +94,7 @@ agentic *args:
 mcp *args:
     {{selune}} mcp {{args}}
 
-# Invoke worktree cells controller (libs/cells/runner/cells_ctl.py)
+# Invoke pure-MoonBit worktree cells controller (libs/cells/cmd)
 [group('tools')]
 cells *args:
     {{selune}} cells {{args}}

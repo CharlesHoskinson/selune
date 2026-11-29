@@ -262,6 +262,20 @@ fn parse_cli_argv(raw_args : Array[String]) -> Result[ParsedCli, String] {
 
 ///|
 pub fn dispatch_cli(raw_args : Array[String]) -> (Int, String) {
+  for a in raw_args {
+    if a == "--help" || a == "-h" {
+      return (
+        0,
+        "usage: agentic [--repo PATH] [--module REL] [--traceparent HDR] <lock|publish|find|deps|dependents|impact|evidence|context build|context expand|propose|validate|status|commit|revert|export-ogs|export-scip|metrics|self-test> [options]\n",
+      )
+    }
+  }
+  if raw_args.length() == 1 && raw_args[0] == "help" {
+    return (
+      0,
+      "usage: agentic [--repo PATH] [--module REL] [--traceparent HDR] <lock|publish|find|deps|dependents|impact|evidence|context build|context expand|propose|validate|status|commit|revert|export-ogs|export-scip|metrics|self-test> [options]\n",
+    )
+  }
   let parsed = match parse_cli_argv(raw_args) {
     Ok(p) => p
     Err(e) => {

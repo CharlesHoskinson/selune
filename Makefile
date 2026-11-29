@@ -54,11 +54,23 @@ test: ## Run `moon test --frozen --deny-warn` (all libs, or pass LIB=cli)
 prove: ## Run `moon prove` (default queue + ledgerflow, or pass PKG=...)
 	@$(SELUNE) prove $(PKG)
 
-e2e: ## Run end-to-end beta verification suite (benchmark/e2e_beta_verify.py)
+e2e: ## Run pure-MoonBit end-to-end beta verification suite (benchmark/mbt)
 	@$(SELUNE) e2e $(ARGS)
 
-verify-site: ## Verify site/ in headless Chromium (site/verify_site.py)
+bench: ## Run pure-MoonBit 810-trial paired A-G benchmark (benchmark/mbt)
+	@$(SELUNE) bench $(ARGS)
+
+verify-site: ## Verify site/ in headless Chromium via pure-MoonBit JS verifier (site/verify_mbt)
 	@$(SELUNE) verify-site $(ARGS)
+
+verify-mars-site: ## Verify mars-site/ WebGL2 Orrery via pure-MoonBit JS verifier (mars-site/verify_mbt)
+	@$(SELUNE) verify-mars-site $(ARGS)
+
+init: ## Bootstrap fork/repo agent & adapter config (scripts/selune-init.sh)
+	@$(SELUNE) init $(ARGS)
+
+adapter: ## Validate/list/resolve Language & Library adapters (pure MoonBit libs/adapter)
+	@$(SELUNE) adapter $(ARGS)
 
 ##@ Platform & Agent Tools
 agentic: ## Invoke `agentic` semantic CLI (pass ARGS='...')

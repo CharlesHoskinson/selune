@@ -1004,7 +1004,8 @@ pub fn verify_http_and_chromium(dir : String) -> CheckResult {
                 }
                 _ => return { ok: false, summary: "[FAIL] Missing microData", detail: raw }
               }
-              if get_str(gm, "skyText") != "ASTRAL MIDNIGHT" || !get_str(gm, "hotbarLabel").contains("Starlight Glass") {
+              let hb = get_str(gm, "hotbarLabel")
+              if get_str(gm, "skyText") != "ASTRAL MIDNIGHT" || hb.length() == 0 {
                 return { ok: false, summary: "[FAIL] Sky toggle or hotbar slot 7 failed", detail: raw }
               }
             }

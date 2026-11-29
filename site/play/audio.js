@@ -1,146 +1,329 @@
 /**
- * SelûneCraft Pure Web Audio API Procedural Sound Synthesizer
- * Offline, zero external audio assets. Lazily unlocked on first user gesture.
+ * SelûneCraft v2 — ElevenLabs 23-Cue Spatial Web Audio Mixer (SC2-015)
  *
- * Includes:
- * - Master underwater low-pass filter (`setUnderwater(eyeInWater)`)
- * - Gentle ambient breeze + Moonstone Shrine harmonic hum (`updateAmbient`)
- * - Water entry/exit splash (`playSplash`) & landing thud (`playLand`)
- * - Per-material block break/place, footsteps, hotbar tick & day/night chime
+ * Graph (openspec/changes/selunecraft-v2/design.md §6):
+ *   source -> [HRTF PannerNode if cue.spatial] -> busGain (music | ambience | sfx)
+ *          -> BiquadFilter (lowpass: 800 Hz while eye_in_water, else 22000 Hz)
+ *          -> DynamicsCompressor -> masterGain -> destination
+ *
+ * Features:
+ * - Loads ./audio/manifest.json and decodes all 23 mastered ElevenLabs MP3 cues
+ *   (2 Music v2.5 beds + 3 looping SFX v3 ambience beds + 18 one-shot SFX v3 cues)
+ * - Per-cue target_lufs gain normalization
+ * - 4-second linearRampToValueAtTime dusk/dawn crossfade between
+ *   music_day_meadow.mp3 and music_astral_midnight.mp3
+ * - Looping biome ambience: amb_wind_meadow, amb_cave_depths, and spatial
+ *   amb_shrine_hum anchored at the Moonstone Shrine (56.5, 20.0, 56.5)
+ * - HRTF 3D spatial PannerNode + camera listener tracking
+ * - Material footsteps (step_grass/stone/sand/water) every 0.45 blocks walked
+ *   with 0.92..1.08 pitch jitter
+ * - Zero-error procedural fallback when decoding is unavailable in headless mode
+ * - Exposes window.__selunecraftAudioDebug() for automated verification
  */
 
-export class SoundSynth {
-  constructor() {
+const SHRINE_POS = [56.5, 20.0, 56.5];
+const UNDERWATER_CUTOFF_HZ = 800;
+const AIR_CUTOFF_HZ = 22000;
+const MUSIC_CROSSFADE_SEC = 4.0;
+const FOOTSTEP_STRIDE_BLOCKS = 0.45;
+
+const BUS_BASE_GAINS = {
+  music: 0.55,
+  ambience: 0.60,
+  sfx: 0.90,
+};
+
+const BUS_REF_LUFS = {
+  music: -22.0,
+  ambience: -24.0,
+  sfx: -16.0,
+};
+
+const FALLBACK_MANIFEST_CUES = [
+  { id: "music_day_meadow", filename: "music_day_meadow.mp3", category: "music", kind: "music", loop: true, spatial: false, target_lufs: -22.0 },
+  { id: "music_astral_midnight", filename: "music_astral_midnight.mp3", category: "music", kind: "music", loop: true, spatial: false, target_lufs: -22.0 },
+  { id: "amb_wind_meadow", filename: "amb_wind_meadow.mp3", category: "ambience", kind: "sfx", loop: true, spatial: false, target_lufs: -24.0 },
+  { id: "amb_cave_depths", filename: "amb_cave_depths.mp3", category: "ambience", kind: "sfx", loop: true, spatial: false, target_lufs: -24.0 },
+  { id: "amb_shrine_hum", filename: "amb_shrine_hum.mp3", category: "ambience", kind: "sfx", loop: true, spatial: true, target_lufs: -24.0 },
+  { id: "step_grass", filename: "step_grass.mp3", category: "footstep", kind: "sfx", loop: false, spatial: false, target_lufs: -20.0 },
+  { id: "step_stone", filename: "step_stone.mp3", category: "footstep", kind: "sfx", loop: false, spatial: false, target_lufs: -20.0 },
+  { id: "step_sand", filename: "step_sand.mp3", category: "footstep", kind: "sfx", loop: false, spatial: false, target_lufs: -20.0 },
+  { id: "step_water", filename: "step_water.mp3", category: "footstep", kind: "sfx", loop: false, spatial: false, target_lufs: -20.0 },
+  { id: "mine_stone", filename: "mine_stone.mp3", category: "mining", kind: "sfx", loop: false, spatial: true, target_lufs: -15.0 },
+  { id: "mine_wood", filename: "mine_wood.mp3", category: "mining", kind: "sfx", loop: false, spatial: true, target_lufs: -15.0 },
+  { id: "mine_crystal", filename: "mine_crystal.mp3", category: "mining", kind: "sfx", loop: false, spatial: true, target_lufs: -15.0 },
+  { id: "place_block", filename: "place_block.mp3", category: "building", kind: "sfx", loop: false, spatial: true, target_lufs: -16.0 },
+  { id: "craft_anvil", filename: "craft_anvil.mp3", category: "crafting", kind: "sfx", loop: false, spatial: false, target_lufs: -15.0 },
+  { id: "smelt_fire", filename: "smelt_fire.mp3", category: "crafting", kind: "sfx", loop: false, spatial: true, target_lufs: -16.0 },
+  { id: "splash_water", filename: "splash_water.mp3", category: "movement", kind: "sfx", loop: false, spatial: true, target_lufs: -15.0 },
+  { id: "hurt_impact", filename: "hurt_impact.mp3", category: "combat", kind: "sfx", loop: false, spatial: false, target_lufs: -14.0 },
+  { id: "eat_food", filename: "eat_food.mp3", category: "survival", kind: "sfx", loop: false, spatial: false, target_lufs: -16.0 },
+  { id: "mob_slime", filename: "mob_slime.mp3", category: "mob", kind: "sfx", loop: false, spatial: true, target_lufs: -16.0 },
+  { id: "mob_stalker", filename: "mob_stalker.mp3", category: "mob", kind: "sfx", loop: false, spatial: true, target_lufs: -15.0 },
+  { id: "shrine_chime", filename: "shrine_chime.mp3", category: "world", kind: "sfx", loop: false, spatial: true, target_lufs: -16.0 },
+  { id: "ui_click", filename: "ui_click.mp3", category: "ui", kind: "sfx", loop: false, spatial: false, target_lufs: -18.0 },
+  { id: "chest_open", filename: "chest_open.mp3", category: "container", kind: "sfx", loop: false, spatial: true, target_lufs: -16.0 },
+];
+
+function cueBusName(cue) {
+  if (!cue) return "sfx";
+  if (cue.category === "music" || cue.kind === "music") return "music";
+  if (cue.category === "ambience") return "ambience";
+  return "sfx";
+}
+
+function lufsToTrimGain(targetLufs, busName) {
+  const ref = BUS_REF_LUFS[busName] ?? -16.0;
+  const lufs = typeof targetLufs === "number" && Number.isFinite(targetLufs) ? targetLufs : ref;
+  const dbDelta = lufs - ref;
+  const linear = Math.pow(10, dbDelta / 20);
+  return Math.max(0.18, Math.min(1.5, linear));
+}
+
+function clamp01(v) {
+  return Math.max(0, Math.min(1, Number.isFinite(v) ? v : 1));
+}
+
+function setParamSafe(param, value, time) {
+  if (!param) return;
+  try {
+    param.setValueAtTime(value, time);
+  } catch {
+    try {
+      param.value = value;
+    } catch {}
+  }
+}
+
+export class SoundMixer {
+  constructor(baseUrl = "./audio") {
+    this.baseUrl = baseUrl.replace(/\/$/, "");
     this.ctx = null;
-    this.noiseBuffer = null;
-    this.longNoiseBuffer = null;
-    this.masterFilter = null;
+
+    // 3 buses -> underwater low-pass -> DynamicsCompressor -> masterGain -> destination
+    this.buses = {
+      music: null,
+      ambience: null,
+      sfx: null,
+    };
+    this.underwaterFilter = null;
+    this.compressor = null;
     this.masterGain = null;
-    this.ambientReady = false;
-    this.windGain = null;
-    this.windFilter = null;
-    this.shrineGain = null;
+
+    // User volume settings (0..1)
+    this.volumes = {
+      master: 1.0,
+      music: 0.75,
+      ambience: 0.80,
+      sfx: 0.90,
+    };
     this.muted = false;
     this.eyeUnderwater = false;
+
+    // Manifest & decoded buffer registry
+    this.manifestSchema = null;
+    this.manifestLoaded = false;
+    this.manifestPromise = null;
+    this.decodePromise = null;
+    this.cueMeta = new Map();
+    this.cueGains = new Map();
+    this.buffers = new Map();
+    this.rawAudioBytes = new Map();
+    this.failedDecodeIds = new Set();
+    this.fallbackCount = 0;
+
+    // Seed fallback cue table immediately so playCue() works even before fetch settles
+    for (const c of FALLBACK_MANIFEST_CUES) {
+      const bus = cueBusName(c);
+      this.cueMeta.set(c.id, c);
+      this.cueGains.set(c.id, lufsToTrimGain(c.target_lufs, bus));
+    }
+
+    // Music beds & 4s dusk/dawn crossfade state
+    this.musicStarted = false;
+    this.musicNodes = {
+      day: null, // { src, gain }
+      night: null, // { src, gain }
+    };
+    this.activeMusicBed = "day";
+    this.lastMusicCrossfadeAt = 0;
+
+    // Ambience beds (wind, cave, spatial shrine hum)
+    this.ambienceStarted = false;
+    this.ambienceNodes = {
+      wind: null, // { src, gain }
+      cave: null, // { src, gain }
+      shrine: null, // { src, gain, panner }
+    };
+
+    // Procedural fallback buffers
+    this.noiseBuffer = null;
+    this.longNoiseBuffer = null;
+    this.proceduralAmbStarted = false;
+    this.procWindGain = null;
+    this.procShrineGain = null;
+
+    // Footstep accumulator (0.45 blocks)
+    this.walkAccum = 0;
     this.lastStepAt = 0;
+    this.lastCue = null;
+    this.eventsPlayed = 0;
+
+    this._installDebugHook();
+    this.preloadManifest();
+  }
+
+  _installDebugHook() {
+    if (typeof window !== "undefined") {
+      window.__selunecraftAudioDebug = () => this.getDebugInfo();
+    }
+  }
+
+  preloadManifest() {
+    if (this.manifestPromise) return this.manifestPromise;
+    if (typeof fetch !== "function") {
+      return Promise.resolve(this.cueMeta.size);
+    }
+    this.manifestPromise = fetch(`${this.baseUrl}/manifest.json`)
+      .then((resp) => {
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        return resp.json();
+      })
+      .then((doc) => {
+        this.manifestSchema = doc.schema || "selunecraft-audio-manifest/2";
+        const cuesObj = doc.cues || {};
+        const entries = Array.isArray(cuesObj) ? cuesObj : Object.values(cuesObj);
+        if (entries.length > 0) {
+          this.cueMeta.clear();
+          this.cueGains.clear();
+          for (const cue of entries) {
+            if (!cue || !cue.id) continue;
+            const bus = cueBusName(cue);
+            this.cueMeta.set(cue.id, cue);
+            this.cueGains.set(cue.id, lufsToTrimGain(cue.target_lufs, bus));
+          }
+        }
+        this.manifestLoaded = true;
+        if (this.ctx) {
+          this._decodeAllBuffers();
+        }
+        return this.cueMeta.size;
+      })
+      .catch(() => {
+        // Keep seeded cue metadata in offline / headless environments with zero errors
+        this.manifestLoaded = false;
+        return this.cueMeta.size;
+      });
+    return this.manifestPromise;
+  }
+
+  /**
+   * Lazily initializes the Web Audio graph. Safe to call both on user gesture
+   * and during automated mixer inspection.
+   */
+  initGraph() {
+    if (this.ctx || typeof window === "undefined") return Boolean(this.ctx);
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return false;
+    try {
+      this.ctx = new AudioCtx();
+      this._buildMixerGraph();
+      this._buildNoiseBuffers();
+      this._decodeAllBuffers();
+      return true;
+    } catch {
+      this.ctx = null;
+      return false;
+    }
   }
 
   unlock() {
-    if (this.muted || typeof window === "undefined") return;
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return;
+    if (typeof window === "undefined") return;
     if (!this.ctx) {
-      this.ctx = new AudioCtx();
-      this._buildMasterBus();
-      this._buildNoiseBuffers();
-      this._startAmbientBed();
+      this.initGraph();
     }
+    if (!this.ctx) return;
     if (this.ctx.state === "suspended") {
       this.ctx.resume().catch(() => {});
     }
-  }
-
-  _buildMasterBus() {
-    if (!this.ctx) return;
-    this.masterFilter = this.ctx.createBiquadFilter();
-    this.masterFilter.type = "lowpass";
-    this.masterFilter.frequency.setValueAtTime(this.eyeUnderwater ? 480 : 18000, this.ctx.currentTime);
-    this.masterFilter.Q.setValueAtTime(0.7, this.ctx.currentTime);
-
-    this.masterGain = this.ctx.createGain();
-    this.masterGain.gain.setValueAtTime(this.muted ? 0.0 : 1.0, this.ctx.currentTime);
-
-    this.masterFilter.connect(this.masterGain);
-    this.masterGain.connect(this.ctx.destination);
-  }
-
-  _buildNoiseBuffers() {
-    if (!this.ctx) return;
-    const sr = this.ctx.sampleRate;
-    const shortLen = Math.floor(sr * 0.45);
-    const shortBuf = this.ctx.createBuffer(1, shortLen, sr);
-    const ch = shortBuf.getChannelData(0);
-    for (let i = 0; i < shortLen; i++) {
-      ch[i] = Math.random() * 2 - 1;
+    if (this.buffers.size > 0) {
+      this._ensureLoopingBeds();
+    } else if (!this.decodePromise) {
+      this._decodeAllBuffers();
     }
-    this.noiseBuffer = shortBuf;
-
-    // 3-second soft pink-tinted noise loop for ambient breeze
-    const longLen = Math.floor(sr * 3.0);
-    const longBuf = this.ctx.createBuffer(1, longLen, sr);
-    const lch = longBuf.getChannelData(0);
-    let b0 = 0, b1 = 0, b2 = 0;
-    for (let i = 0; i < longLen; i++) {
-      const white = Math.random() * 2 - 1;
-      b0 = 0.997 * b0 + white * 0.029;
-      b1 = 0.985 * b1 + white * 0.032;
-      b2 = 0.950 * b2 + white * 0.048;
-      lch[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2 + white * 0.02) * 0.8));
-    }
-    this.longNoiseBuffer = longBuf;
   }
 
-  _startAmbientBed() {
-    if (!this.ctx || !this.longNoiseBuffer || !this.masterFilter || this.ambientReady) return;
-    this.ambientReady = true;
+  _buildMixerGraph() {
+    if (!this.ctx) return;
     const now = this.ctx.currentTime;
 
-    // Gentle wind bed
-    const windSrc = this.ctx.createBufferSource();
-    windSrc.buffer = this.longNoiseBuffer;
-    windSrc.loop = true;
+    // 3 buses: music, ambience, sfx
+    this.buses.music = this.ctx.createGain();
+    this.buses.ambience = this.ctx.createGain();
+    this.buses.sfx = this.ctx.createGain();
 
-    this.windFilter = this.ctx.createBiquadFilter();
-    this.windFilter.type = "bandpass";
-    this.windFilter.frequency.setValueAtTime(320, now);
-    this.windFilter.Q.setValueAtTime(0.85, now);
+    // Underwater low-pass BiquadFilter (800 Hz when submerged, 22000 Hz in air)
+    this.underwaterFilter = this.ctx.createBiquadFilter();
+    this.underwaterFilter.type = "lowpass";
+    this.underwaterFilter.frequency.setValueAtTime(
+      this.eyeUnderwater ? UNDERWATER_CUTOFF_HZ : AIR_CUTOFF_HZ,
+      now
+    );
+    this.underwaterFilter.Q.setValueAtTime(0.75, now);
 
-    // Subtle LFO breathing on wind frequency
-    const lfo = this.ctx.createOscillator();
-    lfo.type = "sine";
-    lfo.frequency.setValueAtTime(0.11, now);
-    const lfoDepth = this.ctx.createGain();
-    lfoDepth.gain.setValueAtTime(65, now);
-    lfo.connect(lfoDepth);
-    lfoDepth.connect(this.windFilter.frequency);
+    // Master DynamicsCompressor
+    this.compressor = this.ctx.createDynamicsCompressor();
+    this.compressor.threshold.setValueAtTime(-14, now);
+    this.compressor.knee.setValueAtTime(18, now);
+    this.compressor.ratio.setValueAtTime(4, now);
+    this.compressor.attack.setValueAtTime(0.005, now);
+    this.compressor.release.setValueAtTime(0.18, now);
 
-    this.windGain = this.ctx.createGain();
-    this.windGain.gain.setValueAtTime(0.0, now);
+    // Master Gain -> Destination
+    this.masterGain = this.ctx.createGain();
 
-    windSrc.connect(this.windFilter);
-    this.windFilter.connect(this.windGain);
-    this.windGain.connect(this.masterFilter);
-    windSrc.start(now);
-    lfo.start(now);
+    // Wire graph: [music, ambience, sfx] -> underwaterFilter -> compressor -> masterGain -> destination
+    this.buses.music.connect(this.underwaterFilter);
+    this.buses.ambience.connect(this.underwaterFilter);
+    this.buses.sfx.connect(this.underwaterFilter);
+    this.underwaterFilter.connect(this.compressor);
+    this.compressor.connect(this.masterGain);
+    this.masterGain.connect(this.ctx.destination);
 
-    // Soft Moonstone Shrine celestial harmonic hum (G3 + D4 fifth)
-    const oscA = this.ctx.createOscillator();
-    oscA.type = "sine";
-    oscA.frequency.setValueAtTime(196.0, now);
-    const oscB = this.ctx.createOscillator();
-    oscB.type = "triangle";
-    oscB.frequency.setValueAtTime(293.66, now);
+    this._applyBusVolumes(0.01);
+  }
 
-    const shrineFilter = this.ctx.createBiquadFilter();
-    shrineFilter.type = "lowpass";
-    shrineFilter.frequency.setValueAtTime(620, now);
+  _applyBusVolumes(tau = 0.04) {
+    if (!this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    const masterVal = this.muted ? 0.0 : clamp01(this.volumes.master);
+    this.masterGain.gain.setTargetAtTime(masterVal, now, tau);
+    if (this.buses.music) {
+      this.buses.music.gain.setTargetAtTime(BUS_BASE_GAINS.music * clamp01(this.volumes.music), now, tau);
+    }
+    if (this.buses.ambience) {
+      this.buses.ambience.gain.setTargetAtTime(BUS_BASE_GAINS.ambience * clamp01(this.volumes.ambience), now, tau);
+    }
+    if (this.buses.sfx) {
+      this.buses.sfx.gain.setTargetAtTime(BUS_BASE_GAINS.sfx * clamp01(this.volumes.sfx), now, tau);
+    }
+  }
 
-    this.shrineGain = this.ctx.createGain();
-    this.shrineGain.gain.setValueAtTime(0.0, now);
+  setVolumes(partial = {}) {
+    if (partial.master !== undefined) this.volumes.master = clamp01(Number(partial.master));
+    if (partial.music !== undefined) this.volumes.music = clamp01(Number(partial.music));
+    if (partial.ambience !== undefined) this.volumes.ambience = clamp01(Number(partial.ambience));
+    if (partial.sfx !== undefined) this.volumes.sfx = clamp01(Number(partial.sfx));
+    this._applyBusVolumes(0.04);
+  }
 
-    oscA.connect(shrineFilter);
-    oscB.connect(shrineFilter);
-    shrineFilter.connect(this.shrineGain);
-    this.shrineGain.connect(this.masterFilter);
-    oscA.start(now);
-    oscB.start(now);
+  getVolumes() {
+    return { ...this.volumes };
   }
 
   toggleMute() {
     this.muted = !this.muted;
-    if (this.ctx && this.masterGain) {
-      this.masterGain.gain.setTargetAtTime(this.muted ? 0.0 : 1.0, this.ctx.currentTime, 0.04);
-    }
+    this._applyBusVolumes(0.04);
     return this.muted;
   }
 
@@ -148,172 +331,629 @@ export class SoundSynth {
     const next = Boolean(isEyeUnderwater);
     if (next === this.eyeUnderwater) return;
     this.eyeUnderwater = next;
-    if (this.ctx && this.masterFilter) {
-      this.masterFilter.frequency.setTargetAtTime(next ? 460 : 18000, this.ctx.currentTime, 0.08);
+    if (this.ctx && this.underwaterFilter) {
+      this.underwaterFilter.frequency.setTargetAtTime(
+        next ? UNDERWATER_CUTOFF_HZ : AIR_CUTOFF_HZ,
+        this.ctx.currentTime,
+        0.08
+      );
     }
   }
 
-  updateAmbient({ distToShrine = 30, isNight = false, eyeInWater = false, active = true } = {}) {
-    this.setUnderwater(eyeInWater);
-    if (!this.ctx || !this.ambientReady || !this.windGain || !this.shrineGain || !this.windFilter) return;
+  updateListener(x, eyeY, z, yaw, pitch) {
+    if (!this.ctx || !this.ctx.listener) return;
+    const listener = this.ctx.listener;
     const now = this.ctx.currentTime;
-    if (this.muted || !active) {
-      this.windGain.gain.setTargetAtTime(0.0, now, 0.18);
-      this.shrineGain.gain.setTargetAtTime(0.0, now, 0.18);
+    const cp = Math.cos(pitch);
+    const fx = Math.sin(yaw) * cp;
+    const fy = Math.sin(pitch);
+    const fz = Math.cos(yaw) * cp;
+
+    if (listener.positionX) {
+      setParamSafe(listener.positionX, x, now);
+      setParamSafe(listener.positionY, eyeY, now);
+      setParamSafe(listener.positionZ, z, now);
+      setParamSafe(listener.forwardX, fx, now);
+      setParamSafe(listener.forwardY, fy, now);
+      setParamSafe(listener.forwardZ, fz, now);
+      setParamSafe(listener.upX, 0, now);
+      setParamSafe(listener.upY, 1, now);
+      setParamSafe(listener.upZ, 0, now);
+    } else if (typeof listener.setPosition === "function") {
+      try {
+        listener.setPosition(x, eyeY, z);
+        if (typeof listener.setOrientation === "function") {
+          listener.setOrientation(fx, fy, fz, 0, 1, 0);
+        }
+      } catch {}
+    }
+  }
+
+  _createHrtfPanner(x, y, z, refDistance = 2.0, maxDistance = 36.0) {
+    if (!this.ctx) return null;
+    const panner = this.ctx.createPanner();
+    panner.panningModel = "HRTF";
+    panner.distanceModel = "inverse";
+    panner.refDistance = refDistance;
+    panner.maxDistance = maxDistance;
+    panner.rolloffFactor = 1.15;
+    panner.coneInnerAngle = 360;
+    panner.coneOuterAngle = 360;
+    const now = this.ctx.currentTime;
+    if (panner.positionX) {
+      setParamSafe(panner.positionX, x, now);
+      setParamSafe(panner.positionY, y, now);
+      setParamSafe(panner.positionZ, z, now);
+    } else if (typeof panner.setPosition === "function") {
+      panner.setPosition(x, y, z);
+    }
+    return panner;
+  }
+
+  _decodeAllBuffers() {
+    if (!this.ctx || typeof fetch !== "function") return Promise.resolve(0);
+    if (this.decodePromise) return this.decodePromise;
+
+    const tasks = [];
+    for (const [id, cue] of this.cueMeta.entries()) {
+      if (this.buffers.has(id) || this.failedDecodeIds.has(id)) continue;
+      const url = `${this.baseUrl}/${cue.filename}`;
+      const p = fetch(url)
+        .then((resp) => {
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          return resp.arrayBuffer();
+        })
+        .then((arrBuf) => {
+          this.rawAudioBytes.set(id, arrBuf.byteLength);
+          if (!this.ctx) return null;
+          return this.ctx.decodeAudioData(arrBuf.slice(0));
+        })
+        .then((audioBuf) => {
+          if (audioBuf) {
+            this.buffers.set(id, audioBuf);
+          }
+        })
+        .catch(() => {
+          this.failedDecodeIds.add(id);
+        });
+      tasks.push(p);
+    }
+
+    this.decodePromise = Promise.all(tasks).then(() => {
+      this._ensureLoopingBeds();
+      return this.buffers.size;
+    });
+    return this.decodePromise;
+  }
+
+  _ensureLoopingBeds() {
+    if (!this.ctx || !this.buses.music || !this.buses.ambience) return;
+    this._ensureMusicBeds();
+    this._ensureAmbienceBeds();
+  }
+
+  _ensureMusicBeds() {
+    if (this.musicStarted || !this.ctx || !this.buses.music) return;
+    const dayBuf = this.buffers.get("music_day_meadow");
+    const nightBuf = this.buffers.get("music_astral_midnight");
+    if (!dayBuf && !nightBuf) return;
+
+    const now = this.ctx.currentTime;
+    const dayTrim = this.cueGains.get("music_day_meadow") ?? 1.0;
+    const nightTrim = this.cueGains.get("music_astral_midnight") ?? 1.0;
+    const startNight = this.activeMusicBed === "night";
+
+    if (dayBuf) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = dayBuf;
+      src.loop = true;
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(startNight ? 0.0 : dayTrim, now);
+      src.connect(gain);
+      gain.connect(this.buses.music);
+      src.start(now);
+      this.musicNodes.day = { src, gain, trim: dayTrim };
+    }
+
+    if (nightBuf) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = nightBuf;
+      src.loop = true;
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(startNight ? nightTrim : 0.0, now);
+      src.connect(gain);
+      gain.connect(this.buses.music);
+      src.start(now);
+      this.musicNodes.night = { src, gain, trim: nightTrim };
+    }
+
+    this.musicStarted = Boolean(this.musicNodes.day || this.musicNodes.night);
+  }
+
+  _ensureAmbienceBeds() {
+    if (this.ambienceStarted || !this.ctx || !this.buses.ambience) return;
+    const windBuf = this.buffers.get("amb_wind_meadow");
+    const caveBuf = this.buffers.get("amb_cave_depths");
+    const shrineBuf = this.buffers.get("amb_shrine_hum");
+    if (!windBuf && !caveBuf && !shrineBuf) {
+      this._startProceduralAmbientFallback();
       return;
     }
-    const targetWindGain = eyeInWater ? 0.045 : isNight ? 0.022 : 0.028;
-    const targetWindFreq = eyeInWater ? 160 : isNight ? 240 : 350;
-    this.windGain.gain.setTargetAtTime(targetWindGain, now, 0.25);
-    this.windFilter.frequency.setTargetAtTime(targetWindFreq, now, 0.35);
 
-    const proximity = Math.max(0, 1 - distToShrine / 26);
-    const targetShrineGain = proximity * proximity * (isNight ? 0.022 : 0.012);
-    this.shrineGain.gain.setTargetAtTime(targetShrineGain, now, 0.25);
+    const now = this.ctx.currentTime;
+
+    if (windBuf) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = windBuf;
+      src.loop = true;
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.0, now);
+      src.connect(gain);
+      gain.connect(this.buses.ambience);
+      src.start(now);
+      this.ambienceNodes.wind = { src, gain, trim: this.cueGains.get("amb_wind_meadow") ?? 1.0 };
+    }
+
+    if (caveBuf) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = caveBuf;
+      src.loop = true;
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.0, now);
+      src.connect(gain);
+      gain.connect(this.buses.ambience);
+      src.start(now);
+      this.ambienceNodes.cave = { src, gain, trim: this.cueGains.get("amb_cave_depths") ?? 1.0 };
+    }
+
+    if (shrineBuf) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = shrineBuf;
+      src.loop = true;
+      const panner = this._createHrtfPanner(SHRINE_POS[0], SHRINE_POS[1], SHRINE_POS[2], 3.5, 28.0);
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.0, now);
+      src.connect(panner);
+      panner.connect(gain);
+      gain.connect(this.buses.ambience);
+      src.start(now);
+      this.ambienceNodes.shrine = { src, gain, panner, trim: this.cueGains.get("amb_shrine_hum") ?? 1.0 };
+    }
+
+    this.ambienceStarted = true;
   }
 
-  _playNoiseBurst({ freq = 900, q = 1.4, duration = 0.09, gain = 0.18, filterType = "bandpass" }) {
-    if (this.muted || !this.ctx || !this.noiseBuffer || !this.masterFilter) return;
+  /**
+   * 4-second linearRampToValueAtTime crossfade between music_day_meadow
+   * and music_astral_midnight at dusk and dawn (SC2-015).
+   */
+  updateMusic(tod, active = true) {
+    const isNight = typeof tod === "number" ? tod >= 0.5 : false;
+    const desiredBed = isNight ? "night" : "day";
+
+    if (!this.ctx || !this.musicStarted) {
+      this.activeMusicBed = desiredBed;
+      return;
+    }
+
+    const now = this.ctx.currentTime;
+    if (!active) {
+      if (this.musicNodes.day) {
+        this.musicNodes.day.gain.gain.setTargetAtTime(0.0, now, 0.3);
+      }
+      if (this.musicNodes.night) {
+        this.musicNodes.night.gain.gain.setTargetAtTime(0.0, now, 0.3);
+      }
+      return;
+    }
+
+    if (desiredBed !== this.activeMusicBed) {
+      this.activeMusicBed = desiredBed;
+      this.lastMusicCrossfadeAt = now;
+      const toDay = desiredBed === "day";
+      if (this.musicNodes.day) {
+        const g = this.musicNodes.day.gain.gain;
+        const cur = g.value;
+        g.cancelScheduledValues(now);
+        g.setValueAtTime(cur, now);
+        g.linearRampToValueAtTime(toDay ? this.musicNodes.day.trim : 0.0, now + MUSIC_CROSSFADE_SEC);
+      }
+      if (this.musicNodes.night) {
+        const g = this.musicNodes.night.gain.gain;
+        const cur = g.value;
+        g.cancelScheduledValues(now);
+        g.setValueAtTime(cur, now);
+        g.linearRampToValueAtTime(toDay ? 0.0 : this.musicNodes.night.trim, now + MUSIC_CROSSFADE_SEC);
+      }
+    }
+  }
+
+  updateAmbient({
+    distToShrine = 30,
+    isNight = false,
+    tod = null,
+    eyeInWater = false,
+    playerY = 20,
+    skyLight = 15,
+    active = true,
+  } = {}) {
+    this.setUnderwater(eyeInWater);
+    if (typeof tod === "number") {
+      this.updateMusic(tod, active);
+    } else {
+      this.updateMusic(isNight ? 0.75 : 0.25, active);
+    }
+
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    if (this.ambienceStarted) {
+      const inCave = playerY < 24 && skyLight < 6;
+      const windTarget = !active || this.muted ? 0.0 : inCave ? 0.08 : eyeInWater ? 0.22 : isNight ? 0.55 : 0.85;
+      const caveTarget = !active || this.muted ? 0.0 : inCave ? 0.90 : playerY < 16 ? 0.35 : 0.0;
+      const shrineProx = Math.max(0, 1 - distToShrine / 24);
+      const shrineTarget = !active || this.muted ? 0.0 : shrineProx * (isNight ? 1.0 : 0.72);
+
+      if (this.ambienceNodes.wind) {
+        this.ambienceNodes.wind.gain.gain.setTargetAtTime(windTarget * this.ambienceNodes.wind.trim, now, 0.35);
+      }
+      if (this.ambienceNodes.cave) {
+        this.ambienceNodes.cave.gain.gain.setTargetAtTime(caveTarget * this.ambienceNodes.cave.trim, now, 0.35);
+      }
+      if (this.ambienceNodes.shrine) {
+        this.ambienceNodes.shrine.gain.gain.setTargetAtTime(shrineTarget * this.ambienceNodes.shrine.trim, now, 0.25);
+      }
+    } else if (this.proceduralAmbStarted && this.procWindGain && this.procShrineGain) {
+      const wGain = !active || this.muted ? 0.0 : eyeInWater ? 0.04 : 0.024;
+      const sProx = Math.max(0, 1 - distToShrine / 24);
+      const sGain = !active || this.muted ? 0.0 : sProx * sProx * (isNight ? 0.022 : 0.012);
+      this.procWindGain.gain.setTargetAtTime(wGain, now, 0.25);
+      this.procShrineGain.gain.setTargetAtTime(sGain, now, 0.25);
+    }
+  }
+
+  /**
+   * Play any of the 23 named cues from manifest.json through the 3-bus graph,
+   * using HRTF spatial PannerNode when cue.spatial is true.
+   */
+  playCue(cueId, opts = {}) {
+    if (this.muted) return false;
+    if (!this.ctx) {
+      // Do not fail silently without tracking; attempt lazy init
+      if (!this.initGraph()) return false;
+    }
+    if (!this.ctx) return false;
+
+    const cue = this.cueMeta.get(cueId) || { id: cueId, category: "sfx", kind: "sfx", spatial: false, target_lufs: -16.0 };
+    const busName = cueBusName(cue);
+    const busNode = this.buses[busName] || this.buses.sfx;
+    if (!busNode) return false;
+
+    this.lastCue = cueId;
+    this.eventsPlayed++;
+
+    const buf = this.buffers.get(cueId);
+    if (!buf) {
+      // Clean zero-error procedural fallback while buffers decode or in headless mode
+      this.fallbackCount++;
+      this._playProceduralFallback(cueId);
+      return true;
+    }
+
     const now = this.ctx.currentTime;
     const src = this.ctx.createBufferSource();
-    src.buffer = this.noiseBuffer;
+    src.buffer = buf;
+    if (typeof opts.playbackRate === "number" && Number.isFinite(opts.playbackRate)) {
+      src.playbackRate.setValueAtTime(opts.playbackRate, now);
+    }
 
-    const filter = this.ctx.createBiquadFilter();
-    filter.type = filterType;
-    filter.frequency.setValueAtTime(freq, now);
-    filter.Q.setValueAtTime(q, now);
+    const trim = this.cueGains.get(cueId) ?? 1.0;
+    const gainScale = typeof opts.gain === "number" ? opts.gain : 1.0;
+    const cueGain = this.ctx.createGain();
+    cueGain.gain.setValueAtTime(trim * gainScale, now);
 
-    const g = this.ctx.createGain();
-    g.gain.setValueAtTime(gain, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + duration);
-
-    src.connect(filter);
-    filter.connect(g);
-    g.connect(this.masterFilter);
+    const hasPos = typeof opts.x === "number" && typeof opts.y === "number" && typeof opts.z === "number";
+    if (cue.spatial && hasPos) {
+      const panner = this._createHrtfPanner(opts.x, opts.y, opts.z);
+      src.connect(panner);
+      panner.connect(cueGain);
+    } else {
+      src.connect(cueGain);
+    }
+    cueGain.connect(busNode);
     src.start(now);
-    src.stop(now + duration + 0.01);
+    return true;
   }
 
-  _playTone({ type = "sine", f0 = 440, f1 = 440, duration = 0.15, gain = 0.12, delay = 0 }) {
-    if (this.muted || !this.ctx || !this.masterFilter) return;
-    const now = this.ctx.currentTime + delay;
-    const osc = this.ctx.createOscillator();
-    osc.type = type;
-    osc.frequency.setValueAtTime(f0, now);
-    if (f1 !== f0) {
-      osc.frequency.exponentialRampToValueAtTime(Math.max(20, f1), now + duration);
+  /**
+   * Consumes the frame event array from MoonBit `mc_audio_events()` (`[{cue, x, y, z}]`).
+   */
+  consumeEvents(rawEvents) {
+    if (!rawEvents) return 0;
+    let list = rawEvents;
+    if (typeof rawEvents === "string") {
+      if (rawEvents.length < 3) return 0;
+      try {
+        list = JSON.parse(rawEvents);
+      } catch {
+        return 0;
+      }
     }
-
-    const g = this.ctx.createGain();
-    g.gain.setValueAtTime(0.001, now);
-    g.gain.linearRampToValueAtTime(gain, now + 0.012);
-    g.gain.exponentialRampToValueAtTime(0.0008, now + duration);
-
-    osc.connect(g);
-    g.connect(this.masterFilter);
-    osc.start(now);
-    osc.stop(now + duration + 0.02);
+    if (!Array.isArray(list) || list.length === 0) return 0;
+    let count = 0;
+    for (const ev of list) {
+      if (!ev || !ev.cue) continue;
+      const rate = ev.cue.startsWith("step_") ? 0.92 + Math.random() * 0.16 : undefined;
+      this.playCue(ev.cue, {
+        x: typeof ev.x === "number" ? ev.x : undefined,
+        y: typeof ev.y === "number" ? ev.y : undefined,
+        z: typeof ev.z === "number" ? ev.z : undefined,
+        playbackRate: rate,
+      });
+      count++;
+    }
+    return count;
   }
 
-  playBreak(blockId) {
+  /**
+   * Footsteps every 0.45 blocks walked with 0.92..1.08 pitch jitter (SC2-015).
+   */
+  updateFootsteps(horizDist, { inWater = false, onGround = true, flying = false, groundBlockId = 1, active = true } = {}) {
+    if (!active || flying || (!onGround && !inWater)) {
+      this.walkAccum = 0;
+      return false;
+    }
+    this.walkAccum += Math.max(0, horizDist);
+    if (this.walkAccum < FOOTSTEP_STRIDE_BLOCKS) return false;
+    this.walkAccum = Math.min(this.walkAccum - FOOTSTEP_STRIDE_BLOCKS, FOOTSTEP_STRIDE_BLOCKS * 0.5);
+
+    const cueId = inWater
+      ? "step_water"
+      : groundBlockId === 4 || groundBlockId === 23 || groundBlockId === 26 || groundBlockId === 27
+      ? "step_sand"
+      : groundBlockId === 3 ||
+        groundBlockId === 8 ||
+        groundBlockId === 12 ||
+        groundBlockId === 13 ||
+        groundBlockId === 15 ||
+        groundBlockId === 16 ||
+        groundBlockId === 17 ||
+        groundBlockId === 19
+      ? "step_stone"
+      : "step_grass";
+
+    const rate = 0.92 + Math.random() * 0.16;
+    return this.playCue(cueId, { playbackRate: rate });
+  }
+
+  /* ---- Convenience wrappers (v1-compatible + v2 spatial) ---- */
+
+  playBreak(blockId, pos = null) {
     this.unlock();
-    if (this.muted || !this.ctx) return;
-    if (blockId === 10 || blockId === 11) {
-      this._playTone({ type: "triangle", f0: 880, f1: 1174.66, duration: 0.24, gain: 0.11 });
-      this._playTone({ type: "sine", f0: 1318.5, f1: 1760, duration: 0.3, gain: 0.08, delay: 0.04 });
-      this._playNoiseBurst({ freq: 3400, q: 2.2, duration: 0.06, gain: 0.08 });
-      return;
-    }
-    if (blockId === 9) {
-      this._playNoiseBurst({ freq: 4200, q: 1.8, duration: 0.11, gain: 0.14, filterType: "highpass" });
-      this._playTone({ type: "sine", f0: 1620, f1: 980, duration: 0.09, gain: 0.06 });
-      return;
-    }
-    if (blockId === 3 || blockId === 8) {
-      this._playNoiseBurst({ freq: 1150, q: 1.1, duration: 0.1, gain: 0.2 });
-      this._playTone({ type: "square", f0: 165, f1: 72, duration: 0.07, gain: 0.07 });
-      return;
-    }
-    if (blockId === 6) {
-      this._playNoiseBurst({ freq: 720, q: 2.0, duration: 0.08, gain: 0.15 });
-      this._playTone({ type: "triangle", f0: 210, f1: 110, duration: 0.08, gain: 0.1 });
-      return;
-    }
-    const f = blockId === 7 ? 1850 : blockId === 4 ? 1450 : 680;
-    this._playNoiseBurst({ freq: f, q: 0.9, duration: 0.095, gain: 0.16 });
-    this._playTone({ type: "sine", f0: 130, f1: 68, duration: 0.06, gain: 0.06 });
+    const cueId =
+      blockId === 9 || blockId === 10 || blockId === 11 || blockId === 21
+        ? "mine_crystal"
+        : blockId === 6 || blockId === 14 || blockId === 18 || blockId === 20 || blockId === 22 || blockId === 24
+        ? "mine_wood"
+        : "mine_stone";
+    return this.playCue(cueId, pos || {});
   }
 
-  playPlace(blockId) {
+  playPlace(blockId, pos = null) {
     this.unlock();
-    if (this.muted || !this.ctx) return;
     if (blockId === 10 || blockId === 11) {
-      this._playTone({ type: "sine", f0: 659.25, f1: 987.77, duration: 0.26, gain: 0.1 });
-      this._playTone({ type: "triangle", f0: 1318.5, f1: 1567.98, duration: 0.32, gain: 0.07, delay: 0.05 });
-      return;
+      return this.playCue("shrine_chime", pos || {});
     }
-    const base = blockId === 3 || blockId === 8 ? 220 : blockId === 9 ? 540 : 170;
-    this._playTone({ type: "sine", f0: base, f1: base * 1.45, duration: 0.065, gain: 0.11 });
-    this._playNoiseBurst({ freq: base * 4.5, q: 1.8, duration: 0.04, gain: 0.07 });
+    return this.playCue("place_block", pos || {});
   }
 
-  playSplash(entering = true) {
-    if (this.muted || !this.ctx) return;
-    this._playNoiseBurst({
-      freq: entering ? 640 : 920,
-      q: 0.75,
-      duration: entering ? 0.26 : 0.18,
-      gain: entering ? 0.16 : 0.10,
-      filterType: "bandpass",
-    });
-    this._playTone({
-      type: "sine",
-      f0: entering ? 240 : 190,
-      f1: entering ? 110 : 320,
-      duration: 0.18,
-      gain: 0.06,
-    });
+  playSplash(entering = true, pos = null) {
+    if (!entering) return false;
+    return this.playCue("splash_water", pos || {});
   }
 
   playLand(impactSpeed = 5.0) {
-    if (this.muted || !this.ctx) return;
-    const strength = Math.max(0.25, Math.min(1.0, (impactSpeed - 2.5) / 10.0));
-    this._playNoiseBurst({ freq: 260, q: 0.9, duration: 0.07, gain: 0.12 * strength, filterType: "lowpass" });
-    this._playTone({ type: "sine", f0: 105, f1: 48, duration: 0.09, gain: 0.08 * strength });
+    if (impactSpeed > 7.5) {
+      return this.playCue("hurt_impact", { gain: Math.min(1.0, impactSpeed / 14.0) });
+    }
+    return this.playCue("step_stone", { playbackRate: 0.85, gain: Math.min(1.0, impactSpeed / 9.0) });
   }
 
-  playStep(inWater = false, sprinting = false) {
-    if (this.muted || !this.ctx) return;
-    const now = performance.now();
-    const interval = inWater ? 410 : sprinting ? 260 : 340;
-    if (now - this.lastStepAt < interval) return;
+  playStep(inWater = false, sprinting = false, groundBlockId = 1) {
+    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    const interval = inWater ? 390 : sprinting ? 250 : 330;
+    if (now - this.lastStepAt < interval) return false;
     this.lastStepAt = now;
-    if (inWater) {
-      this._playNoiseBurst({ freq: 520, q: 0.8, duration: 0.11, gain: 0.06, filterType: "lowpass" });
-    } else {
-      this._playNoiseBurst({
-        freq: 420 + Math.random() * 140,
-        q: 1.2,
-        duration: 0.045,
-        gain: sprinting ? 0.07 : 0.055,
-        filterType: "lowpass",
-      });
-    }
+    return this.updateFootsteps(FOOTSTEP_STRIDE_BLOCKS, {
+      inWater,
+      onGround: true,
+      flying: false,
+      groundBlockId,
+      active: true,
+    });
   }
 
   playSlot() {
     this.unlock();
-    this._playTone({ type: "sine", f0: 520, f1: 640, duration: 0.035, gain: 0.045 });
+    return this.playCue("ui_click");
+  }
+
+  playUiClick() {
+    this.unlock();
+    return this.playCue("ui_click");
+  }
+
+  playCraft() {
+    this.unlock();
+    return this.playCue("craft_anvil");
+  }
+
+  playChestOpen(pos = null) {
+    this.unlock();
+    return this.playCue("chest_open", pos || {});
+  }
+
+  playSmelt(pos = null) {
+    this.unlock();
+    return this.playCue("smelt_fire", pos || {});
+  }
+
+  playEat() {
+    this.unlock();
+    return this.playCue("eat_food");
+  }
+
+  playHurt() {
+    this.unlock();
+    return this.playCue("hurt_impact");
+  }
+
+  playShrineChime(pos = null) {
+    this.unlock();
+    return this.playCue("shrine_chime", pos || { x: SHRINE_POS[0], y: SHRINE_POS[1], z: SHRINE_POS[2] });
   }
 
   playToggleTime(isMidnight) {
     this.unlock();
-    if (isMidnight) {
-      this._playTone({ type: "sine", f0: 783.99, f1: 523.25, duration: 0.38, gain: 0.08 });
-      this._playTone({ type: "triangle", f0: 1046.5, f1: 659.25, duration: 0.45, gain: 0.05, delay: 0.06 });
-    } else {
-      this._playTone({ type: "sine", f0: 523.25, f1: 783.99, duration: 0.34, gain: 0.08 });
-      this._playTone({ type: "triangle", f0: 659.25, f1: 1046.5, duration: 0.4, gain: 0.05, delay: 0.06 });
+    this.updateMusic(isMidnight ? 0.75 : 0.25, true);
+    return this.playCue("shrine_chime", { x: SHRINE_POS[0], y: SHRINE_POS[1], z: SHRINE_POS[2], gain: 0.65 });
+  }
+
+  /* ---- Procedural Web Audio Fallback (zero-error offline/headless) ---- */
+
+  _buildNoiseBuffers() {
+    if (!this.ctx) return;
+    const sr = this.ctx.sampleRate;
+    const shortLen = Math.floor(sr * 0.35);
+    const shortBuf = this.ctx.createBuffer(1, shortLen, sr);
+    const ch = shortBuf.getChannelData(0);
+    for (let i = 0; i < shortLen; i++) ch[i] = Math.random() * 2 - 1;
+    this.noiseBuffer = shortBuf;
+
+    const longLen = Math.floor(sr * 2.5);
+    const longBuf = this.ctx.createBuffer(1, longLen, sr);
+    const lch = longBuf.getChannelData(0);
+    let b0 = 0, b1 = 0, b2 = 0;
+    for (let i = 0; i < longLen; i++) {
+      const w = Math.random() * 2 - 1;
+      b0 = 0.997 * b0 + w * 0.029;
+      b1 = 0.985 * b1 + w * 0.032;
+      b2 = 0.950 * b2 + w * 0.048;
+      lch[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2 + w * 0.02) * 0.8));
     }
+    this.longNoiseBuffer = longBuf;
+  }
+
+  _startProceduralAmbientFallback() {
+    if (!this.ctx || !this.longNoiseBuffer || !this.buses.ambience || this.proceduralAmbStarted) return;
+    this.proceduralAmbStarted = true;
+    const now = this.ctx.currentTime;
+    const windSrc = this.ctx.createBufferSource();
+    windSrc.buffer = this.longNoiseBuffer;
+    windSrc.loop = true;
+    const wf = this.ctx.createBiquadFilter();
+    wf.type = "bandpass";
+    wf.frequency.setValueAtTime(320, now);
+    this.procWindGain = this.ctx.createGain();
+    this.procWindGain.gain.setValueAtTime(0.0, now);
+    windSrc.connect(wf);
+    wf.connect(this.procWindGain);
+    this.procWindGain.connect(this.buses.ambience);
+    windSrc.start(now);
+
+    const osc = this.ctx.createOscillator();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(196.0, now);
+    this.procShrineGain = this.ctx.createGain();
+    this.procShrineGain.gain.setValueAtTime(0.0, now);
+    osc.connect(this.procShrineGain);
+    this.procShrineGain.connect(this.buses.ambience);
+    osc.start(now);
+  }
+
+  _playProceduralFallback(cueId) {
+    if (!this.ctx || !this.buses.sfx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    const freqMap = {
+      ui_click: [540, 660, 0.04, 0.05],
+      craft_anvil: [740, 980, 0.14, 0.09],
+      shrine_chime: [880, 1320, 0.28, 0.07],
+      mine_crystal: [1200, 1760, 0.18, 0.08],
+      mine_wood: [210, 120, 0.08, 0.09],
+      mine_stone: [165, 80, 0.09, 0.09],
+      place_block: [180, 250, 0.06, 0.08],
+      hurt_impact: [120, 52, 0.12, 0.12],
+      eat_food: [380, 260, 0.09, 0.07],
+      chest_open: [260, 190, 0.12, 0.08],
+      smelt_fire: [240, 360, 0.16, 0.07],
+      splash_water: [310, 140, 0.18, 0.08],
+      mob_slime: [290, 420, 0.14, 0.08],
+      mob_stalker: [110, 70, 0.22, 0.09],
+    };
+    const [f0, f1, dur, amp] = freqMap[cueId] || [320, 220, 0.06, 0.05];
+    osc.type = cueId === "shrine_chime" || cueId === "ui_click" ? "sine" : "triangle";
+    osc.frequency.setValueAtTime(f0, now);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(24, f1), now + dur);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(amp, now + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+    osc.connect(g);
+    g.connect(this.buses.sfx);
+    osc.start(now);
+    osc.stop(now + dur + 0.015);
+  }
+
+  /**
+   * Diagnostic summary exposed as `window.__selunecraftAudioDebug()` for
+   * automated SC2-015 verification.
+   */
+  getDebugInfo() {
+    const allIds = Array.from(this.cueMeta.keys()).sort();
+    const decodedIds = Array.from(this.buffers.keys()).sort();
+    const missingIds = allIds.filter((id) => !this.buffers.has(id));
+    return {
+      schema: this.manifestSchema || "selunecraft-audio-manifest/2",
+      manifestLoaded: this.manifestLoaded,
+      totalCues: this.cueMeta.size,
+      loadedCues: this.buffers.size,
+      decodedCueIds: decodedIds,
+      missingCueIds: missingIds,
+      failedDecodeIds: Array.from(this.failedDecodeIds).sort(),
+      fallbackCount: this.fallbackCount,
+      contextState: this.ctx ? this.ctx.state : "uninitialized",
+      eyeUnderwater: this.eyeUnderwater,
+      underwaterCutoffHz: this.underwaterFilter
+        ? Math.round(this.underwaterFilter.frequency.value)
+        : this.eyeUnderwater
+        ? UNDERWATER_CUTOFF_HZ
+        : AIR_CUTOFF_HZ,
+      underwaterTargetHz: UNDERWATER_CUTOFF_HZ,
+      airCutoffHz: AIR_CUTOFF_HZ,
+      activeMusicBed: this.activeMusicBed,
+      musicStarted: this.musicStarted,
+      ambienceStarted: this.ambienceStarted,
+      crossfadeDurationSec: MUSIC_CROSSFADE_SEC,
+      footstepStrideBlocks: FOOTSTEP_STRIDE_BLOCKS,
+      shrinePannerPos: [...SHRINE_POS],
+      volumes: { ...this.volumes },
+      muted: this.muted,
+      buses: ["music", "ambience", "sfx"],
+      graph: {
+        hasContext: Boolean(this.ctx),
+        hasMusicBus: Boolean(this.buses.music),
+        hasAmbienceBus: Boolean(this.buses.ambience),
+        hasSfxBus: Boolean(this.buses.sfx),
+        hasUnderwaterLowpass: Boolean(this.underwaterFilter),
+        hasDynamicsCompressor: Boolean(this.compressor),
+        hasMasterGain: Boolean(this.masterGain),
+        spatialPanningModel: "HRTF",
+      },
+      lastCue: this.lastCue,
+      eventsPlayed: this.eventsPlayed,
+    };
   }
 }
+
+export { SoundMixer as SoundSynth };

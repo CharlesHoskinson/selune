@@ -271,20 +271,13 @@ else
     "MoonBit compiler not found"
 fi
 
+# Zero-Python platform: python3 is no longer required (all host tools, MARS, wiki, cells, benchmarks are pure MoonBit).
 PY_BIN="$(command -v python3 2>/dev/null || true)"
 if [ -n "$PY_BIN" ]; then
   PY_VER="$(python3 --version 2>/dev/null | awk '{print $2}' || true)"
-  if [ -n "$PY_VER" ] && ver_ge "$PY_VER" "3.11"; then
-    record_check 0 "python3" "required" "ok" "$PY_VER" "$PY_BIN" "$PIN_PYTHON" "" "Python >= 3.11 (host runners, mars1, benchmarks)"
-  else
-    record_check 0 "python3" "required" "fail" "$PY_VER" "$PY_BIN" "$PIN_PYTHON" \
-      'Install Python 3.11+ (e.g. uv python install 3.14 or mise use python@3.14)' \
-      "Python 3.11+ required (found $PY_VER)"
-  fi
+  record_check 2 "python3" "optional" "ok" "$PY_VER" "$PY_BIN" "not-required" "" "Not required (Selune is 100% pure MoonBit; optional external tools only)"
 else
-  record_check 0 "python3" "required" "missing" "" "" "$PIN_PYTHON" \
-    'Install Python 3.11+ (https://www.python.org/downloads/ or mise use python@3.14)' \
-    "Python 3 not found"
+  record_check 2 "python3" "optional" "ok" "absent" "" "not-required" "" "Not required (Selune is 100% pure MoonBit)"
 fi
 
 # ============================================================================
@@ -369,7 +362,7 @@ if [ -n "$SQLITE_BIN" ]; then
   record_check 1 "sqlite3" "optional" "ok" "$SQLITE_VER" "$SQLITE_BIN" "$PIN_SQLITE" "" "SQLite CLI for inspecting fact stores"
 else
   record_check 1 "sqlite3" "optional" "warn" "" "" "$PIN_SQLITE" \
-    'Install sqlite3 CLI (optional; Python stdlib sqlite3 already powers fact_store.py)' \
+    'Install sqlite3 CLI (optional; libsqlite3 powers pure-MoonBit fact store & cells)' \
     "Optional CLI missing (Python stdlib sqlite3 is used internally)"
 fi
 
@@ -516,38 +509,20 @@ else
     "Optional knowledge-layer tool not installed"
 fi
 
-# Non-blocking optional llm-wiki/ compiled knowledge base & SIM health check
+# Non-blocking optional llm-wiki/ compiled knowledge base & SIM health check (pure MoonBit wiki-tool)
 WIKI_ROOT="$ROOT/llm-wiki"
-WIKI_LINT="$WIKI_ROOT/tools/lint.py"
-if [ -d "$WIKI_ROOT" ] && [ -f "$WIKI_LINT" ] && command -v python3 >/dev/null 2>&1; then
-  WIKI_PROBE="$(PYTHONDONTWRITEBYTECODE=1 python3 - "$WIKI_ROOT" "$WIKI_LINT" 2>/dev/null <<'PY' || echo "err|0|0|0"
-import json, os, subprocess, sys
-wiki_root, lint_py = sys.argv[1], sys.argv[2]
-wiki_dir = os.path.join(wiki_root, "wiki")
-pages = 0
-for sec in ("sources", "entities", "concepts", "syntheses"):
-    d = os.path.join(wiki_dir, sec)
-    if os.path.isdir(d):
-        pages += sum(1 for f in os.listdir(d) if f.endswith(".md"))
-proc = subprocess.run(["python3", lint_py, "--json"], capture_output=True, text=True, env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
-try:
-    rep = json.loads(proc.stdout)
-    fails = sum(len(v) for k, v in rep.items() if k != "orphans" and isinstance(v, list))
-    orphans = len(rep.get("orphans", []))
-    st = "ok" if (proc.returncode == 0 and fails == 0) else "warn"
-    print(f"{st}|{pages}|{fails}|{orphans}")
-except Exception:
-    print(f"warn|{pages}|1|0")
-PY
-)"
-  IFS='|' read -r WIKI_ST WIKI_PAGES WIKI_FAILS WIKI_ORPHANS <<< "$WIKI_PROBE"
-  if [ "$WIKI_ST" = "ok" ]; then
+WIKI_TOOL="$WIKI_ROOT/tools/wiki-tool"
+if [ -d "$WIKI_ROOT" ] && [ -x "$WIKI_TOOL" ]; then
+  WIKI_JSON="$("$WIKI_TOOL" lint --root "$WIKI_ROOT" --json 2>/dev/null || true)"
+  WIKI_RC=$?
+  WIKI_PAGES="$(find "$WIKI_ROOT/wiki/sources" "$WIKI_ROOT/wiki/entities" "$WIKI_ROOT/wiki/concepts" "$WIKI_ROOT/wiki/syntheses" -maxdepth 1 -name '*.md' 2>/dev/null | wc -l | tr -d ' ')"
+  if [ "$WIKI_RC" -eq 0 ] && [ -n "$WIKI_JSON" ]; then
     record_check 2 "llm-wiki" "optional" "ok" "${WIKI_PAGES} pages" "$WIKI_ROOT" "optional" "" \
-      "Optional compiled wiki & SIM (lint PASS, ${WIKI_ORPHANS} orphans, off commit path)"
+      "Optional compiled wiki & SIM (pure MoonBit wiki-tool lint PASS, off commit path)"
   else
     record_check 2 "llm-wiki" "optional" "warn" "${WIKI_PAGES} pages" "$WIKI_ROOT" "optional" \
       "./bin/selune wiki lint" \
-      "Optional llm-wiki/ has ${WIKI_FAILS} lint issue(s) (${WIKI_ORPHANS} orphans; non-blocking)"
+      "Optional llm-wiki/ lint reported issues (non-blocking)"
   fi
 else
   record_check 2 "llm-wiki" "optional" "warn" "" "" "optional" "" \

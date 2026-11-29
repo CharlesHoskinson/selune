@@ -101,4 +101,40 @@ if [[ "${NO_OPEN}" -eq 0 ]]; then
   fi
 fi
 
-exec python3 -m http.server "${PORT}" --bind "${HOST}" --directory "${SCRIPT_DIR}"
+if ! command -v node >/dev/null 2>&1; then
+  echo "ERROR: 'node' not found on PATH. Install Node.js 22+ to serve SelûneCraft locally." >&2
+  exit 1
+fi
+
+exec node -e '
+const http = require("node:http");
+const fs = require("node:fs");
+const path = require("node:path");
+const root = path.resolve(process.argv[1]);
+const host = process.argv[2];
+const port = Number(process.argv[3]);
+const mime = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".wasm": "application/wasm",
+  ".png": "image/png",
+  ".svg": "image/svg+xml",
+  ".mp3": "audio/mpeg",
+  ".ico": "image/x-icon",
+};
+http.createServer((req, res) => {
+  const urlPath = decodeURIComponent((req.url || "/").split("?")[0]);
+  let filePath = path.resolve(root, "." + urlPath);
+  if (!filePath.startsWith(root)) { res.writeHead(403); return res.end("Forbidden"); }
+  if (fs.existsSync(filePath) && fs.statSync(filePath).isDirectory()) filePath = path.join(filePath, "index.html");
+  if (!fs.existsSync(filePath)) { res.writeHead(404); return res.end("Not found"); }
+  const stat = fs.statSync(filePath);
+  const ext = path.extname(filePath).toLowerCase();
+  res.writeHead(200, { "Content-Type": mime[ext] || "application/octet-stream", "Content-Length": stat.size, "Cache-Control": "no-cache" });
+  if (req.method === "HEAD") return res.end();
+  fs.createReadStream(filePath).pipe(res);
+}).listen(port, host);
+' "${SCRIPT_DIR}" "${HOST}" "${PORT}"
