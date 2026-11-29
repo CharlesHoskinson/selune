@@ -14,35 +14,22 @@ The site has no build step and no external requests. Three.js and the fonts ship
 
 ## Run locally
 
-Serve the folder over HTTP. The browser does not load ES modules from `file://`.
+Serve the site over HTTP, because the browser does not load ES modules from `file://`. With rsync and Node.js 22 or later installed, copy the folder into `site/` and start the documentation server from the repository root:
 
 ```bash
-python3 -m http.server 8000 --bind 127.0.0.1 --directory mars-site
+rsync -a --delete --exclude '_verify/' --exclude 'verify_mbt/' --exclude 'README.md' --exclude 'DESIGN-DIRECTION.md' --exclude 'AUDIT-VERDICT' --exclude 'OPUS-AUDIT-REPORT.md' mars-site/ site/mars-3d/
+./bin/selune docs 8000
 ```
 
-Open `http://127.0.0.1:8000/`. You need a browser with WebGL. Without WebGL, the page shows a static drawing of the orrery, and every other section still works.
+Open `http://127.0.0.1:8000/mars-3d/`. You need a browser with WebGL. Without WebGL, the page shows a static drawing of the orrery, and every other section still works.
 
 ## Publish on GitHub Pages
 
-The Pages workflow publishes the repository's `site/` folder. Copy this folder into it:
-
-```bash
-rsync -a --delete --exclude '_verify/' mars-site/ site/mars-3d/
-```
-
-The site is then at `<pages-url>/mars-3d/`. All paths are relative, so the copy needs no edits. The footer link `../index.html` leads back to the Selûne documentation.
+The Pages workflow publishes the repository's `site/` folder, and the `rsync` line above is the copy step. It leaves out the verifier and the design and audit notes, which stay in the repository. The site is then at `<pages-url>/mars-3d/`. All paths are relative, so the copy needs no edits. The footer link `../index.html` leads back to the Selûne documentation.
 
 ## Verify
 
-`./bin/selune verify-mars-site` serves the folder on an ephemeral port. The MoonBit verifier drives Chromium with WebGL through Playwright. It fails on any of these:
-
-- a console error or a page error
-- a request with status 400 or higher, or any request to another host
-- horizontal overflow at 1280, 768 or 375 px wide
-- a blank canvas
-- a broken control or walkthrough step
-
-Run it from the repository root with MoonBit, Node.js, Playwright and Chromium installed.
+`./bin/selune verify-mars-site` serves the folder on an ephemeral port, and its MoonBit verifier drives Chromium with WebGL through Playwright. The run fails on a console or page error, on a response of 400 or higher, on any request to another host, on horizontal overflow of more than one pixel at 1280, 768 or 375 px, on a blank canvas, or on a control or walkthrough step that does not respond. Run it from the repository root with MoonBit, Node.js, Playwright and Chromium installed.
 
 ```bash
 ./bin/selune verify-mars-site
@@ -50,19 +37,31 @@ Run it from the repository root with MoonBit, Node.js, Playwright and Chromium i
 
 ## Layout
 
-| Path | Contents |
-|---|---|
-| `index.html` | The page: hero and orrery, a five-step walkthrough of one requirement, the first check, the assurance levels and trust model, the grammar workbench, the `stale-source` simulator and the two modules |
-| `data/mars-data.js` | The rows, edges, sources and mutants of both modules, and the `stale-source` demo strings |
-| `data/mars-story.js` | Walkthrough chapters and the graph nodes and sources they focus |
-| `data/source/*.graph.json` | The graphs from `./bin/selune mars emit-graph` (native MoonBit `libs/mars`). The data module is extracted from these files. |
-| `js/mars-scene.js` | The orrery: rings, bodies, filaments, camera views, the theme palette and the staleness pulse |
-| `js/mars-audit.js`, `data/source/*.audit.json` | Pinned audit outputs, row closure and release blockers |
-| `js/mars-evidence.js`, `js/mars-permalink.js` | Source traces, release gaps, graph relationships and shareable evidence selections |
-| `js/mars-ui.js` | The controls: module switch, scope filter, inspector and node list, grammar tabs, copy buttons, simulator and theme toggle |
-| `css/tokens.css` | Selûne Design Language v2 tokens: Astral Midnight (dark) and Celestial Vellum (light) |
-| `css/mars-site.css` | Layout, components and the responsive rules |
-| `DESIGN-DIRECTION.md` | The contract between the data, the scene, the page and the controls |
+The page loads its data modules first, and the scene and the controls read from them. The graphs and audits under `data/source/` are the native compiler's output, `data/mars-data.js` is extracted from the graphs and the source manifests, and the page loads the audit receipts separately.
+
+```
+mars-site/
+├── index.html            the page: hero and orrery, walkthrough, first check, assurance
+│                         levels, grammar workbench, stale-source simulator, both modules
+├── data/
+│   ├── source/
+│   │   ├── *.graph.json  ./bin/selune mars emit-graph output (libs/mars)
+│   │   └── *.audit.json  status --audit --json output for the pinned inputs
+│   ├── mars-data.js      rows, edges, sources and mutants, from the graphs and manifests
+│   └── mars-story.js     walkthrough chapters and the nodes and sources each one focuses
+├── js/
+│   ├── mars-scene.js     the orrery: rings, bodies, filaments, camera, palette, stale pulse
+│   ├── mars-audit.js     row closure and release blockers from the audit files
+│   ├── mars-evidence.js  source traces, release gaps and graph relationships
+│   ├── mars-permalink.js shareable evidence selections in the address bar
+│   └── mars-ui.js        module switch, scope filter, inspector, grammar tabs, simulator, theme
+├── css/
+│   ├── tokens.css        Selûne Design Language v2: Astral Midnight and Celestial Vellum
+│   └── mars-site.css     layout, components and responsive rules
+├── verify_mbt/           the MoonBit verifier behind ./bin/selune verify-mars-site
+└── DESIGN-DIRECTION.md   the contract between the data, the scene, the page and the controls
+```
+
 
 The `stale-source` simulator computes each statement digest in the browser with WebCrypto. The digest is `sha256-ears-utf8-v1:` followed by the lowercase hexadecimal SHA-256 of three parts: the ASCII text `drwatt:requirement-statement:v1`, one zero byte, and the UTF-8 statement. When you edit a statement, its digest changes, and every row that covers that statement becomes stale.
 

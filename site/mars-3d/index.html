@@ -124,7 +124,7 @@
                 <span id="hero-lead">MARS 1.0 gives every requirement a stable ID, a SHA-256 digest of its exact wording and a proof obligation, so editing the sentence flags every row that relied on it.</span>
                 <span class="hero-disclosure"><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>How MARS checks a requirement</span>
               </summary>
-              <p>Each obligation is a typed Lean 4 statement or a recorded open gap. The compiler links requirement manifests, Quint models, Veil proofs and implementation theorems into one graph, and it keeps bounded-search results apart from proofs. <code>mars check</code> needs only MoonBit. <code>audit</code> also needs Lean 4.35.0.</p>
+              <p>Each obligation is a typed Lean 4 statement or a recorded open gap. The compiler links requirement manifests, Quint models, Veil proofs and implementation theorems into one graph, and it keeps bounded-search results apart from proofs. <code>mars check</code> needs MoonBit and a C compiler for the native build. <code>audit</code> adds Lean 4.35.0, Quint 0.35.0 for a pinned Quint model, and the Veil workspace for Veil proof bindings.</p>
             </details>
           </div>
         </div>
@@ -495,7 +495,7 @@ end</code></pre>
         <div class="two-col">
           <div>
             <h3>Quickstart with <code>./bin/selune mars</code></h3>
-            <p class="prose">The launcher builds the native MoonBit 1.0 RC1 compiler in <code>libs/mars</code> when needed, then runs it. The compiler has no Python dependency. To run <code>audit</code>, install Lean 4.35.0 through <code>elan</code>. <code>docs/DEVEX-ONBOARDING.md</code> in the repository gives the commands for Lean, Quint and Veil. Without Lean the audit does not run and reports no proof.</p>
+            <p class="prose">The launcher builds the native MoonBit 1.0 RC1 compiler in <code>libs/mars</code> when needed, then runs it. Building the native CLI needs a C compiler beside MoonBit, because it links a small C stub. A row checked with <code>moon prove</code> also needs an SMT solver such as Z3 or CVC5. To run <code>audit</code>, install Lean 4.35.0 through <code>elan</code>, Quint 0.35.0 to audit a pinned Quint model, and the Veil workspace for Veil proof bindings. <code>docs/DEVEX-ONBOARDING.md</code> in the repository gives the commands for all three. Without Lean, the audit fails closed and reports no proof.</p>
             <div class="code-block">
               <button type="button" class="copy-btn" data-copy-target="code-cli-run">
                 <svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>
@@ -514,7 +514,7 @@ end</code></pre>
 
           <div>
             <h3>Direct native MoonBit binary</h3>
-            <p class="prose">MoonBit 1.0 RC1 also builds the compiler on its own as a native binary. The binary includes Draft 2020-12 structural schema validation and its own self-tests.</p>
+            <p class="prose"><code>moon</code> also builds the compiler on its own as a native binary, with Draft 2020-12 schema validation built in. Its self-test runs live Lean 4.35.0, Quint 0.35.0 and Veil checks on the <code>token_escrow</code> example, and the acceptance checklist runs them again, so install those first.</p>
             <div class="code-block">
               <button type="button" class="copy-btn" data-copy-target="code-mbt-run">
                 <svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>
@@ -567,7 +567,7 @@ libs/mars/_build/native/release/build/cmd/cmd.exe verify-checklist \
         <div class="level-grid">
           <article class="level-panel">
             <h3>Level 1: Bounded search</h3>
-            <p class="prose">Bounded model checking, exhaustive finite search, simulation runs, and mutant matrices produce <strong>evidence only</strong> and never discharge an obligation. In <code>TokenEscrow</code>, exhaustive search evaluates 12 matrix cells with 2 mutants. In <code>SeluneQueue</code>, seeded simulation (<code>max-steps = 4, max-samples = 100, seed = 2</code>) reaches witness <code>w_cancelled</code>.</p>
+            <p class="prose">Bounded model checking, exhaustive finite search, simulation runs, and mutant matrices produce <strong>evidence only</strong> and never discharge an obligation. In <code>TokenEscrow</code>, exhaustive search runs the baseline model and each mutant against every invariant, and each mutant must break the invariants it names. In <code>SeluneQueue</code>, a seeded simulation reaches the witness <code>w_cancelled</code>, which shows that a candidate can be cancelled.</p>
             <button type="button" class="level-select" data-level="1" aria-pressed="false">
               <svg class="icon" aria-hidden="true"><use href="#i-orbit"/></svg>
               <span>Focus Level 1</span>
@@ -576,7 +576,7 @@ libs/mars/_build/native/release/build/cmd/cmd.exe verify-checklist \
 
           <article class="level-panel">
             <h3>Level 2: Model proof</h3>
-            <p class="prose">Veil and Lean 4 prove an invariant for every reachable state of the pinned Quint model IR. The proofs trust the Quint→Veil embedding. The <code>SeluneQueue</code> model (<code>spec/commit_queue.qnt</code>) fixes three candidates, two definitions and a speculation depth of 3, so its proofs cover that instance. <code>TokenEscrow</code> audits 4 inductive model proofs and <code>SeluneQueue</code> audits 7 (five individual invariants plus <code>all_invariants</code> and <code>inv_all</code>).</p>
+            <p class="prose">Veil and Lean 4 prove an invariant for every reachable state of the pinned Quint model IR. The proofs trust the Quint→Veil embedding. The <code>SeluneQueue</code> model (<code>spec/commit_queue.qnt</code>) fixes three candidates, two definitions and a speculation depth of 3, so its proofs cover that instance. Both modules also audit a model-scope proof of the conjunction of their invariants, <code>CombinedSafety</code>.</p>
             <button type="button" class="level-select" data-level="2" aria-pressed="false">
               <svg class="icon" aria-hidden="true"><use href="#i-orbit"/></svg>
               <span>Focus Level 2</span>
@@ -585,7 +585,7 @@ libs/mars/_build/native/release/build/cmd/cmd.exe verify-checklist \
 
           <article class="level-panel">
             <h3>Level 3: Implementation refinement</h3>
-            <p class="prose">A separate Lean obligation states the property of the implementation. No row in the shipped examples yet proves that shipped code refines its model. The one discharged Level 3 row, <code>Debit</code>, proves a lemma about natural numbers (<code>amount - 1 &lt; amount</code>) with non-vacuity <code>witness</code> and <code>drop</code> certificates. The lemma names no implementation function, and its <code>fidelity exact</code> line is the author's assertion, which the kernel does not check. The three journal obligations stay typed <code>OWED</code>. <code>QueueImplementation</code>, the refinement from the merge queue's model to its MoonBit code, stays an open gap and is still a prose statement with no Lean type.</p>
+            <p class="prose">A separate Lean obligation states the property of the implementation. Neither example module proves that its shipped code refines its model. The one discharged Level 3 row, <code>Debit</code>, proves a lemma about natural numbers (<code>amount - 1 &lt; amount</code>) with non-vacuity <code>witness</code> and <code>drop</code> certificates. The lemma names no implementation function, and its <code>fidelity exact</code> line is the author's assertion, which the kernel does not check. The three journal obligations stay typed <code>OWED</code>. <code>QueueImplementation</code>, the refinement from the merge queue's model to its MoonBit code, is an open gap: a prose statement that waits for a Lean type and a proof.</p>
             <button type="button" class="level-select" data-level="3" aria-pressed="false">
               <svg class="icon" aria-hidden="true"><use href="#i-orbit"/></svg>
               <span>Focus Level 3</span>
@@ -596,115 +596,20 @@ libs/mars/_build/native/release/build/cmd/cmd.exe verify-checklist \
         <div id="trust-axioms">
           <div>
             <h3>Kernel logical axioms</h3>
-            <p class="prose">The native Veil proofs in both audited modules depend only on the three standard logical axioms of the Lean 4.35.0 kernel:</p>
-            <ul>
-              <li><code>propext</code></li>
-              <li><code>Classical.choice</code></li>
-              <li><code>Quot.sound</code></li>
-            </ul>
+            <p class="prose">The Veil proofs in both audited modules depend only on the three standard logical axioms of the Lean 4.35.0 kernel: <code>propext</code>, <code>Classical.choice</code> and <code>Quot.sound</code>. The audit rejects any other axiom unless the row's trust catalog budgets it, and it always rejects <code>sorryAx</code>.</p>
           </div>
           <div>
             <h3>Runtime compiler hooks (<code>LeanRuntime</code>)</h3>
-            <p class="prose">The flags in <code>trust LeanRuntime</code> are Lean runtime compiler hooks (<code>extern</code>, <code>implemented_by</code>, <code>unsafe</code>) inspected by the audit. They are <strong>not logical axioms</strong>. The audit reaches them because it walks every declaration a proof uses, including definitions. The only logical axioms these proofs use are the three listed above, and the Selûne commit-queue and cell proofs use no <code>native_decide</code>. You can skip the list below unless you are auditing the hook budget. <code>SeluneQueue</code> budgets 78 hooks; <code>TokenEscrow</code> budgets 77 hooks (omitting <code>extern Int.tdiv</code>).</p>
+            <p class="prose">The flags in <code>trust LeanRuntime</code> are Lean runtime compiler hooks (<code>extern</code>, <code>implemented_by</code>, <code>unsafe</code>) inspected by the audit. They are <strong>not logical axioms</strong>. The audit reaches them because it walks every declaration a proof uses, including definitions. The proofs in both modules use no <code>native_decide</code>. Each row can select <code>trust</code> catalogs, and the audit rejects any compiler hook it reaches unless the row's trust budget allows it. <code>TokenEscrow</code> keeps <code>LeanRuntime</code> for its proofs and <code>JournalRuntime</code> for its journal rows, and the queue's <code>LeanRuntime</code> adds <code>extern Int.tdiv</code> to the escrow's. Read both catalogs in <a href="https://github.com/CharlesHoskinson/selune/blob/eb405a660df37ee5163e2cb84095f4db69eb0356/mars-next/examples/token_escrow/obligations.mars" target="_blank" rel="noopener">token_escrow/obligations.mars</a> and <a href="https://github.com/CharlesHoskinson/selune/blob/eb405a660df37ee5163e2cb84095f4db69eb0356/mars-next/examples/selune_commit_queue/obligations.mars" target="_blank" rel="noopener">selune_commit_queue/obligations.mars</a>.</p>
           </div>
         </div>
-
-        <details id="hook-catalog">
-          <summary>
-            <span>Inspect all 78 <code>LeanRuntime</code> compiler hooks (<code>SeluneQueue</code>; <code>TokenEscrow</code> uses 77, omitting <code>extern Int.tdiv</code>)</span>
-            <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
-          </summary>
-          <div class="hook-catalog-body">
-            <p class="prose">64 <code>extern</code>, 6 <code>implemented_by</code>, and 8 <code>unsafe</code> runtime declarations reached during the Lean 4.35.0 audit. None is a logical axiom.</p>
-            <ul class="hook-grid">
-              <li><code>extern Array.emptyWithCapacity</code></li>
-              <li><code>extern Array.getInternal</code></li>
-              <li><code>extern Array.mk</code></li>
-              <li><code>extern Array.push</code></li>
-              <li><code>extern Array.size</code></li>
-              <li><code>extern Array.toList</code></li>
-              <li><code>extern ByteArray.emptyWithCapacity</code></li>
-              <li><code>extern ByteArray.mk</code></li>
-              <li><code>extern ByteArray.push</code></li>
-              <li><code>extern ByteArray.size</code></li>
-              <li><code>extern Char.ofNatAux</code></li>
-              <li><code>extern Int.add</code></li>
-              <li><code>extern Int.decEq</code></li>
-              <li><code>extern Int.decLe</code></li>
-              <li><code>extern Int.decLt</code></li>
-              <li><code>extern Int.decNonneg</code></li>
-              <li><code>extern Int.ediv</code></li>
-              <li><code>extern Int.emod</code></li>
-              <li><code>extern Int.mul</code></li>
-              <li><code>extern Int.natAbs</code></li>
-              <li><code>extern Int.neg</code></li>
-              <li><code>extern Int.negSucc</code></li>
-              <li><code>extern Int.ofNat</code></li>
-              <li><code>extern Int.sub</code></li>
-              <li><code>extern Int.tdiv</code> (queue only)</li>
-              <li><code>extern Nat.add</code></li>
-              <li><code>extern Nat.beq</code></li>
-              <li><code>extern Nat.ble</code></li>
-              <li><code>extern Nat.decEq</code></li>
-              <li><code>extern Nat.decLe</code></li>
-              <li><code>extern Nat.decLt</code></li>
-              <li><code>extern Nat.div</code></li>
-              <li><code>extern Nat.gcd</code></li>
-              <li><code>extern Nat.gcd._unary</code></li>
-              <li><code>extern Nat.land</code></li>
-              <li><code>extern Nat.mod</code></li>
-              <li><code>extern Nat.modCore</code></li>
-              <li><code>extern Nat.mul</code></li>
-              <li><code>extern Nat.pow</code></li>
-              <li><code>extern Nat.pred</code></li>
-              <li><code>extern Nat.shiftRight</code></li>
-              <li><code>extern Nat.sub</code></li>
-              <li><code>extern String.Internal.append</code></li>
-              <li><code>extern String.hash</code></li>
-              <li><code>extern String.ofByteArray</code></li>
-              <li><code>extern String.ofList</code></li>
-              <li><code>extern String.toByteArray</code></li>
-              <li><code>extern String.utf8ByteSize</code></li>
-              <li><code>extern System.Platform.getNumBits</code></li>
-              <li><code>extern UInt32.ofBitVec</code></li>
-              <li><code>extern UInt32.toBitVec</code></li>
-              <li><code>extern UInt32.toNat</code></li>
-              <li><code>extern UInt64.ofBitVec</code></li>
-              <li><code>extern UInt64.ofNatLT</code></li>
-              <li><code>extern UInt8.ofBitVec</code></li>
-              <li><code>extern UInt8.ofNat</code></li>
-              <li><code>extern USize.ofBitVec</code></li>
-              <li><code>extern USize.ofNat</code></li>
-              <li><code>extern USize.ofNatLT</code></li>
-              <li><code>extern USize.repr</code></li>
-              <li><code>extern USize.toBitVec</code></li>
-              <li><code>extern USize.toNat</code></li>
-              <li><code>extern mixHash</code></li>
-              <li><code>extern panicCore</code></li>
-              <li><code>implemented_by Lean.Name.anonymous</code></li>
-              <li><code>implemented_by Lean.Name.casesOn</code></li>
-              <li><code>implemented_by Lean.Name.hash</code></li>
-              <li><code>implemented_by Lean.Name.num</code></li>
-              <li><code>implemented_by Lean.Name.str</code></li>
-              <li><code>implemented_by Nat.repr</code></li>
-              <li><code>unsafe Lean.Name.anonymous._override</code></li>
-              <li><code>unsafe Lean.Name.casesOn._override</code></li>
-              <li><code>unsafe Lean.Name.hash._override</code></li>
-              <li><code>unsafe Lean.Name.num._override</code></li>
-              <li><code>unsafe Lean.Name.str._override</code></li>
-              <li><code>unsafe lcProof</code></li>
-              <li><code>unsafe unsafeCast</code></li>
-              <li><code>unsafe unsafeCast._proof_1</code></li>
-            </ul>
-          </div>
-        </details>
       </div>
     </section>
 
     <section id="grammar" class="section">
       <div class="wrap">
         <h2>Grammar and core constructs</h2>
-        <p class="prose section-lead">Every snippet below parses under <code>mars-next/spec/GRAMMAR.ebnf</code>. Excerpts check in place, inside their example modules.</p>
+        <p class="prose section-lead">Every snippet below parses under <code>mars-next/spec/GRAMMAR.ebnf</code>. The <code>Inventory</code> module, the removal delta and the trust and policy example are written for this page. The other excerpts come from the example modules at commit <a href="https://github.com/CharlesHoskinson/selune/tree/eb405a660df37ee5163e2cb84095f4db69eb0356/mars-next/examples" target="_blank" rel="noopener"><code>eb405a6</code></a>, the inputs the orrery shows, and check in place inside them.</p>
 
         <div id="grammar-tabs" role="tablist" aria-label="MARS 1.0 grammar sections">
           <button type="button" id="tab-module" class="grammar-tab is-active" role="tab" aria-selected="true" tabindex="0" aria-controls="panel-module" data-tab="module">Module</button>
@@ -839,7 +744,7 @@ end</code></pre>
         </div>
 
         <div id="panel-trust" class="grammar-panel" role="tabpanel" aria-labelledby="tab-trust" hidden>
-          <p><code>trust</code> catalogs declare allowed runtime hooks and axioms, <code>constants</code> whitelists mathematical numerals for literal checks, and <code>policy</code> blocks enforce module-wide bans on custom axioms or forbidden dependencies.</p>
+          <p><code>trust</code> catalogs declare allowed runtime hooks and axioms, <code>constants</code> whitelists mathematical numerals for literal checks, and <code>policy</code> blocks enforce module-wide bans on custom axioms or forbidden dependencies. It sets the <code>trust</code> and <code>constants</code> blocks of <code>TokenEscrow</code> beside the <code>NoCustomAxioms</code> policy from <code>spec/SELUNE.mars</code>.</p>
           <div class="code-block">
             <button type="button" class="copy-btn" data-copy-target="code-tab-trust">
               <svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>
@@ -918,7 +823,7 @@ end</code></pre>
     <section id="cases" class="section">
       <div class="wrap">
         <h2>Audited modules</h2>
-        <p class="prose section-lead">Both modules are checked from their resolved graph JSON files. Each lists its outstanding implementation work as typed <code>OWED</code> obligations or an open gap.</p>
+        <p class="prose section-lead">The compiler checked both modules from their <code>eb405a6</code> inputs. The table summarizes the pinned outputs: rows from the resolved graphs and proof states from the companion audit receipts. Each module lists its outstanding implementation work as typed <code>OWED</code> obligations or an open gap.</p>
 
         <div class="table-wrap">
           <table class="data-table">
@@ -979,68 +884,42 @@ end</code></pre>
     <section id="implementations" class="section">
       <div class="wrap">
         <h2>Native MoonBit 1.0 RC1 toolchain</h2>
-        <p class="prose section-lead">The MARS 1.0 compiler and verification toolchain in <code>libs/mars/</code> is native MoonBit 1.0 RC1 code with no Python dependency. It shares one grammar and the Draft 2020-12 JSON Schemas with the independent Lean 4.35.0 kernel auditor in <code>mars-next/lean/MarsAudit.lean</code>.</p>
+        <p class="prose section-lead">The MARS 1.0 compiler in <code>libs/mars/</code> is native MoonBit 1.0 RC1 code. It implements the MARS grammar and the Draft 2020-12 JSON Schemas, and hands an audit manifest to an independent auditor written in Lean 4.35.0, <code>libs/mars/lean/MarsAudit.lean</code>.</p>
 
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th scope="col">Component</th>
-                <th scope="col">Entry point</th>
-                <th scope="col">Runtime and targets</th>
-                <th scope="col">Verification suite</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <th scope="row">Native MoonBit compiler</th>
-                <td><code>./bin/selune mars</code> (<code>libs/mars</code> CLI <code>mars1</code>)</td>
-                <td>MoonBit 1.0 RC1; pure library packages target <code>wasm</code>, <code>native</code>, and <code>js</code>; native CLI invokes Quint 0.35.0, Veil, and Lean 4.35.0 on demand</td>
-                <td>Multi-target MoonBit tests, built-in Draft 2020-12 schema checks, <code>mars1 self-test</code> regressions, and 10/10 <code>mars1 verify-checklist</code> steps pass</td>
-              </tr>
-              <tr>
-                <th scope="row">Lean 4.35.0 kernel auditor</th>
-                <td><code>mars-next/lean/MarsAudit.lean</code> (invoked by <code>mars1 audit</code>)</td>
-                <td>Lean 4.35.0 &amp; Lake (isolated <code>loadExts := false</code> kernel elaboration)</td>
-                <td>Checks rigid universe equality, standard axioms (<code>propext</code>, <code>Classical.choice</code>, <code>Quot.sound</code>), compiler-hook trust budgets, non-vacuity, and typed <code>OWED</code> rows</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <p class="prose"><code>./bin/selune mars</code> runs the compiler's native CLI, <code>mars1</code>. Its library packages build and test on <code>wasm</code>, <code>native</code> and <code>js</code>, and the CLI's integration tests run on native. The native CLI calls Quint 0.35.0, Veil and Lean 4.35.0 only when a command needs them. <code>mars1 self-test</code> replays the regression fixtures. <code>mars1 verify-checklist</code> runs the acceptance checklist in a module's <code>checklist.toml</code>: it audits the module, confirms the expected <code>OWED</code> rows and the <code>release_ready: false</code> verdict, runs the mutation tests, and repeats <code>check --fresh</code> and coverage on a renamed copy that keeps its original Quint, Lean and DrWatt files.</p>
+
+        <p class="prose"><code>mars1 audit</code> sends every bound obligation and every typed <code>OWED</code> expectation to the Lean auditor. Lean first compiles the proof files and the expected statements that the compiler generates. The auditor imports the compiled modules with <code>loadExts := false</code> and compares each proof's type with its expected statement. It checks universe levels, the axioms each proof reaches, the compiler hooks against the row's <code>trust</code> catalogs, and the non-vacuity certificates. For a typed <code>OWED</code> row it prints an <code>OWED</code> record with the expected declaration and its type, and a prose gap stays open in the graph.</p>
       </div>
     </section>
 
     <section id="why-moonbit" class="section">
       <div class="wrap">
         <h2>Why MoonBit</h2>
-        <p class="prose section-lead">The MARS compiler and the rest of Selûne are written in MoonBit. One tool, <code>moon</code>, type-checks code, runs unit, snapshot and property tests, and runs SMT proofs. On a seven-package reference app, a full <code>moon check</code> takes 23.51 ms and a full <code>moon test</code> takes 70.08 ms on one host. The same code builds for native, Wasm and the browser. Claims about the language below come from the MoonBit team. Results come from runs in the Selûne repository.</p>
+        <p class="prose section-lead">The MARS compiler and Selûne's core libraries are written in MoonBit. One tool, <code>moon</code>, type-checks code, runs unit, snapshot and property tests, proves contracts with SMT solvers and builds for native, Wasm and JavaScript. In the repository's timing receipt, <code>reports/moon-incremental-receipt.json</code>, <code>moon check --target js</code> after a one-function edit to the SelûneCraft game took a median of 114 ms.</p>
 
         <div class="level-grid">
           <article class="level-panel">
-            <h3>Sound types and exhaustive matches</h3>
-            <p class="prose">The MoonBit team describes the type system as sound: a program that compiles has no run-time type errors. The claim does not cover the C stubs the native build links. Matches are checked for exhaustiveness: add a variant to an enum and the compiler points at every <code>match</code> that does not handle it yet. An agent gets a precise compiler error in place of a bug that surfaces later. Patterns also match strings, arrays, JSON values and bit fields, so parsing code stays short.</p>
+            <h3>A missing case is a compile error</h3>
+            <p class="prose">The MoonBit team describes the type system as sound, with no run-time type errors in MoonBit code. At an <code>extern</code> declaration to C, JavaScript or Wasm, the programmer answers for a signature that matches the foreign function. Add a variant to an enum and <code>moon check</code> reports every <code>match</code> that does not handle it and names the missing case. Selûne builds with <code>--deny-warn</code>, so that report stops the build, and an agent gets it at the edit, not as a bug later. Patterns also match strings, arrays, JSON values and bit fields, so parsing code stays short.</p>
           </article>
 
           <article class="level-panel">
             <h3>Tests and proofs in one tool</h3>
-            <p class="prose">Testing is part of <code>moon</code>. <code>moon test</code> runs inline <code>test</code> blocks and <code>moon test --update</code> refreshes <code>inspect</code> snapshots. <code>moon cram test</code> pins the stdout, stderr and exit status of a real binary. <code>quickcheck</code> with <code>derive(Arbitrary)</code> shrinks a failing property to a minimal counterexample.</p>
-            <p class="prose"><code>moon prove</code> checks the MoonBit functions themselves. Preconditions, postconditions and loop invariants live in the source, the toolchain lowers them to Why3, and SMT solvers such as Z3 discharge the obligations. In this repository it proves 8 goals in the SelûneCraft survival kernel. The MARS proofs on this page run in Lean and Veil.</p>
+            <p class="prose"><code>moon test</code> runs the <code>test</code> blocks that sit next to the code. <code>moon test --update</code> writes the value of an empty <code>inspect</code> into the source as a snapshot. <code>moon testcli</code> pins the stdout, stderr and exit status of a real binary, and <code>@quickcheck.check</code> shrinks a failing property to a smaller input that still fails.</p>
+            <p class="prose"><code>moon prove</code> checks contracts written in the MoonBit source. The toolchain lowers preconditions, postconditions and loop invariants to Why3, which sends each obligation to Z3, CVC5 or Alt-Ergo. In the SelûneCraft survival kernel it proves that, for health from 0 through 20 and damage of zero or more, <code>apply_damage</code> returns a value from zero through the old health. For a row that declares an <code>x-moonprove</code> target and status, <code>mars check --fresh</code> compares the declared status with a live <code>moon prove</code> run on the target's package. The row's proof credit still comes from the Lean or Veil audit. The MARS obligations on this page are audited in Lean, with Veil for the model proofs.</p>
           </article>
 
           <article class="level-panel">
-            <h3>Several targets, fast builds</h3>
-            <p class="prose">One source compiles to native and Wasm, both tier 1, and to JS for browsers. The native backend manages memory with the Perceus algorithm. SelûneCraft shares one engine across JS, Wasm-GC and native builds, and the same 68 tests pass on the js and native targets. The language and toolchain are designed for fast compilation, and the MoonBit team says compile speed will stay a priority after 1.0, so an agent that edits, checks and tests in a loop spends its budget on the work.</p>
+            <h3>One source for native, Wasm and the browser</h3>
+            <p class="prose">One source compiles to native and Wasm, the two tier-1 backends, and to JavaScript for browsers. On native, MoonBit counts references with the Perceus algorithm. On JavaScript and Wasm-GC it reuses the host's garbage collector. SelûneCraft builds one engine for JavaScript, Wasm-GC and native, and the same test suite passes on all three. The MARS compiler's library packages build for <code>wasm</code>, <code>native</code> and <code>js</code>.</p>
           </article>
         </div>
 
         <article class="level-panel">
-          <h3>What it costs</h3>
-          <ul class="prose">
-            <li>MoonBit is a release candidate. The 1.0 RC compiler gets bug fixes only, and the full 1.0 release with a stable core library is planned for February 18, 2027. <code>moonbitlang/core/async</code> and <code>moonbitlang/core/archive</code> may still change. This repository pins <code>1.0.0-rc1+3c0520448</code> in <code>toolchain.lock</code>.</li>
-            <li><code>moon prove</code> is experimental and needs Z3 or CVC5 installed.</li>
-            <li>The package registry, mooncakes.io, is much smaller than npm, crates.io or PyPI. Expect to write or wrap some libraries yourself.</li>
-            <li>Fewer developers know MoonBit than mainstream languages. <code>moon fix</code> applies the fixes the compiler suggests, which helps when you move a package to a new toolchain.</li>
-          </ul>
+          <h3>What a developer weighs</h3>
+          <p class="prose">MoonBit is at its 1.0 release candidate, and its compiler takes bug fixes only. The MoonBit team targets February 18, 2027 for the full release with the stable core library, when the <code>core/async</code> and <code>core/archive</code> APIs become stable. This repository pins <code>1.0.0-rc1+3c0520448</code> in <code>toolchain.lock</code>. When the pin moves, <code>moon fix</code> applies a proposed fix when it still matches the source and every backend that compiles the file proposes it.</p>
+          <p class="prose">Why3 1.7.2 ships inside the MoonBit toolchain, so <code>moon prove</code> needs only an SMT solver on the machine, and <code>toolchain.lock</code> pins Z3 and CVC5. Selûne links SQLite through its own C stub rather than the native-only community binding on Mooncakes.</p>
+
           <p class="prose">Sources from the MoonBit team: <a href="https://www.moonbitlang.com/" target="_blank" rel="noopener">MoonBit home page</a>, <a href="https://www.moonbitlang.com/blog/moonbit-1-0-rc" target="_blank" rel="noopener">The MoonBit 1.0 Compiler Is Stable</a>, <a href="https://www.moonbitlang.com/blog/moonbit-0-9-release" target="_blank" rel="noopener">MoonBit 0.9: Introducing First-Class Formal Verification</a>, <a href="https://www.moonbitlang.com/blog/building-agents-moonbit" target="_blank" rel="noopener">Building Agents, MoonBit is all you need</a> and <a href="https://www.moonbitlang.com/blog/moonbit-multiple-targets" target="_blank" rel="noopener">One Language, Multiple Targets</a>.</p>
         </article>
       </div>

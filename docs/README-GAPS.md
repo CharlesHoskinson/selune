@@ -1176,3 +1176,45 @@ B2. The benchmark reports a modeled cost next to measured numbers. The "cost per
 
 B3. No benchmark measures an agent landing a change. `./bin/selune bench` stops at retrieval, so nothing measures whether the fact store, packs or replay raise the rate of accepted changes or lower the tokens spent per landed change.
    Resolution: add a live-agent arm that runs the nine LedgerFlow tasks end to end through `agentic propose`, `validate` and `commit`, and records landed changes, tokens and wall time per approach.
+
+## Part 18: MARS site review (MS1 to MS6)
+
+MS1. The direct native build on the MARS site fails on a fresh clone.
+   Code: the page runs `(cd libs/mars && moon build --frozen --target native --release --deny-warn cmd)`. libs/mars has no tracked moon.lock and `.mooncakes/` is gitignored (.gitignore:5), so `--frozen` exits 255 ("new modules need to be installed"). bin/selune `ensure_mbt_native_bin` passes `--frozen` only when both exist.
+   Resolution: commit `libs/mars/moon.lock` so the frozen build works from a clean checkout.
+
+MS2. The site data is pinned to eb405a6 and the queue example has moved on.
+   Code: mars-site/data/mars-data.js:489 and js/mars-audit.js carry `module_sha256` c4bae9… for eb405a6. HEAD's selune_commit_queue/obligations.mars:5 pins identities sha `289e6cdb…` (changed in 105e650), and requirements.json now has 34 statements, so `emit-graph` reports 1 of 34 sources covered. obligations.mars:4 still says "all 18 original statements". The page now labels its excerpts and table as the eb405a6 inputs.
+   Resolution: re-emit `data/source/*.graph.json` and `*.audit.json` at HEAD, regenerate mars-data.js, refresh the grammar excerpts, fix the obligations.mars:4 comment, and drop the eb405a6 labels.
+
+MS3. The renamed-copy check catches only Python glue.
+   Code: libs/mars/cmd/verify_checklist.mbt:1899-1943 renames the module line and rejects `.py` files. The site says the renamed copy passes "with no project-specific glue scripts".
+   Resolution: reject any script file (`.sh`, `.js`, `.mjs`, `.py` and others) in the renamed copy, and re-run VERIFY-REPORT.md after 6a0710c.
+
+MS4. No scan backs "the core specification and compiler contain no project-specific names".
+   Code: the claim appears only in mars-next/SUMMARY.md:48. `rg` finds the `hoskinson/agentic_mars` module namespace across libs/mars, `selune_commit_queue` paths in libs/mars/cmd/self_test_fixtures.json:282-283, and a `/mars-next/` fallback path at libs/mars/cmd/backends.mbt:2184.
+   Resolution: rename the namespace and fixture paths, and commit a scan step (in verify-checklist) with a receipt.
+
+MS5. `./bin/selune docs` serves only `site/`.
+   Code: bin/selune:778-826 fixes the root to `site/`. To view mars-site/ locally, a reader first rsyncs it to site/mars-3d/ (the site README now says so).
+   Resolution: add a directory argument to `docs`, or a `./bin/selune mars-site serve` command.
+
+MS6. The README edit timing disagrees with the committed receipt.
+   Code: README.md "Check and test time after an edit" says `moon check` after a one-function edit takes about 0.2 s on SelûneCraft. reports/moon-incremental-receipt.json (scripts/measure-moon-incremental.sh, 2026-11-29) records a median of 114 ms, and its JS warm test median is 30.9 s against the README's 4.4 s Wasm-GC suite. The MARS site cites the receipt.
+   Resolution: quote the receipt in the README, or add the Wasm-GC test run to the receipt script so both numbers have a source.
+
+MS7. The NoCustomAxioms policy never reaches Veil proof files.
+   Code: libs/mars/src/emit/lean_emit.mbt:571-590 lowers `THE MODULE SHALL NOT DECLARE axioms` only onto `lean`-import modules, so spec/SELUNE.mars, whose proofs are Veil-only, emits `#mars_no_axioms_in []`. libs/mars/cmd/backends.mbt:2581 applies per-row trust budgets to Veil audits but skips the declaration scan. Two seats raised it.
+   Resolution: emit the declaration scan for the Veil proof modules a policy governs.
+
+MS8. The auditor's first import loads proof-module extensions.
+   Code: libs/mars/lean/MarsAudit.lean:287 calls `importModules` on the expected module without `loadExts := false`, so extensions load in ordinary mode before the isolated import that follows. The MARS site describes the audit as importing compiled modules with `loadExts := false`.
+   Resolution: pass `loadExts := false` on every `importModules` call in MarsAudit.lean.
+
+MS9. `./bin/selune docs` serves `.woff2` fonts with the wrong type.
+   Code: the MIME map in `cmd_docs` (bin/selune:803-824) has no `.woff2` entry, so mars-3d/vendor/fonts/*.woff2 go out as application/octet-stream.
+   Resolution: map `.woff2` to `font/woff2`.
+
+MS10. README facts that the MARS site review contradicted.
+   Code: README.md "What a developer weighs" compares "nearly 36,000 packages" on Mooncakes with crates on crates.io. docs/TOOLCHAIN-FACTS.md:50-55 counts about 4,100 published modules, the unit that matches a crate. README.md "Tests and proofs in the same language" says "You install Why3 and one solver", but TOOLCHAIN-FACTS.md:238-239 says Why3 1.7.2 ships inside ~/.moon and only a solver is external. README.md says a missing match case makes `moon check` stop with error 0011; two seats cite advanced-moonbit-build.md:88-95, where `partial_match` is a warning that becomes fatal under `--deny-warn`.
+   Resolution: verify each against moon 1.0 RC1 and correct the README; the MARS site now uses the solver-only, warning-under-deny-warn and no-count wording.
