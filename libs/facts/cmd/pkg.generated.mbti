@@ -1,0 +1,16 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_facts/cmd"
+
+// Values
+
+// Errors
+type StoreError
+
+// Types and methods
+type PkgScanInfo
+
+type SqliteFactStore
+
+// Type aliases
+
+// Traits

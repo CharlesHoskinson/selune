@@ -4,16 +4,27 @@ package "hoskinson/agentic_export"
 import {
   "hoskinson/agentic_facts",
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
 }
 
 // Values
+pub fn build_ogs_document_with_snapshot(@json.Json, String, String) -> @json.Json raise @agentic_facts.FactError
+
+pub fn decode_scip_protobuf_fields(Bytes) -> Array[PbField] raise @agentic_facts.FactError
+
 pub fn encode_scip_protobuf(ScipIndex) -> Bytes
 
 pub fn export_neo4j_cypher(String, Array[@agentic_facts.EntityRecord], Array[@agentic_facts.EdgeRecord]) -> String raise @agentic_facts.FactError
 
+pub fn export_neo4j_cypher_from_snapshot(@json.Json) -> String raise @agentic_facts.FactError
+
 pub fn export_scip_index(String, Array[@agentic_facts.EntityRecord], Array[@agentic_facts.EdgeRecord], project_root? : String, module_name? : String, version? : String) -> ScipIndex
 
+pub fn export_scip_index_from_snapshot(@json.Json, project_root? : String, module_name? : String, version? : String) -> ScipIndex raise @agentic_facts.FactError
+
 pub fn format_scip_symbol(String, String, String, module_name? : String, version? : String) -> String
+
+pub fn generate_ogs_1_1_0_json() -> @json.Json
 
 pub fn generate_ogs_1_1_0_yaml() -> String
 
@@ -29,9 +40,26 @@ pub let scip_role_read_access : Int32
 
 pub let scip_role_test : Int32
 
+pub fn strip_nulls_for_ogs_custom(@json.Json) -> @json.Json
+
+pub fn validate_ogs_document_json(@json.Json) -> Array[String]
+
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct PbField {
+  field_num : Int32
+  wire_type : Int32
+  value : PbFieldValue
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PbFieldValue {
+  Varint(Int64)
+  LengthDelimited(Bytes)
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct ScipDocument {
   language : String

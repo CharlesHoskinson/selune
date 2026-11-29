@@ -1,0 +1,33 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_facts/proofs"
+
+// Values
+pub fn accept_dag_edge(Int64, Int64) -> Bool
+
+pub fn canonical_manifest_fingerprint(Int64, Int64, Int64, Int64) -> Int64
+
+pub fn dag_rejects_self_loop(Int64) -> Bool
+
+pub fn dag_rejects_three_cycle(Int64, Int64, Int64) -> Bool
+
+pub fn dag_rejects_two_cycle(Int64, Int64) -> Bool
+
+pub fn is_single_revision_edge(Int64, Int64, Int64, Int64) -> Bool
+
+pub fn manifest_digest_is_deterministic(Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64) -> Bool
+
+pub fn manifest_digest_order_invariant(Int64, Int64, Int64, Int64) -> Bool
+
+pub fn overlay_is_live(Int64, Int64, Int64) -> Bool
+
+pub fn shard_key_fingerprint(Int64, Int64, Int64, Int64) -> Int64
+
+pub fn shard_key_is_deterministic(Int64, Int64, Int64, Int64, Int64, Int64, Int64, Int64) -> Bool
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits
