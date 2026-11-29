@@ -1,0 +1,23 @@
+pkgtype(kind: "executable")
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/math",
+  "moonbitlang/x/crypto",
+  "moonbitlang/x/fs",
+  "hoskinson/agentic_cli" @cli,
+  "hoskinson/agentic_cli/proofs" @cproofs,
+  "hoskinson/agentic_telemetry" @tel,
+  "hoskinson/agentic_runtime" @rt,
+  "hoskinson/agentic_runtime/host_proc" @hp,
+  "hoskinson/agentic_queue" @q,
+}
+
+supported_targets = "native"
+
+options(
+  "native-stub": [ "cli_stub.c" ],
+)

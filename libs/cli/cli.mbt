@@ -204,13 +204,25 @@ pub fn parse_args(args : Array[String]) -> CliInvocation raise CliParseError {
     None => "."
   }
   let traceparent = get_opt(args, "--traceparent")
-  let cmd = args[0]
+  let mut cmd_idx = 0
+  while cmd_idx < args.length() {
+    let tok = args[cmd_idx]
+    if tok == "--repo" || tok == "--traceparent" || tok == "--module" {
+      cmd_idx = cmd_idx + 2
+    } else {
+      break
+    }
+  }
+  if cmd_idx >= args.length() {
+    raise EmptyArgs
+  }
+  let cmd = args[cmd_idx]
 
   let parsed : AgenticCommand = if cmd == "context" {
-    if args.length() < 2 {
+    if cmd_idx + 1 >= args.length() {
       raise UnknownCommand("context")
     }
-    let sub = args[1]
+    let sub = args[cmd_idx + 1]
     if sub == "build" {
       let task = require_opt(args, "--task")
       let revision = match get_opt(args, "--revision") {
@@ -219,7 +231,11 @@ pub fn parse_args(args : Array[String]) -> CliInvocation raise CliParseError {
       }
       let token_budget = match get_opt(args, "--token-budget") {
         Some(v) => parse_int_strict(v)
-        None => 16000
+        None =>
+          match get_opt(args, "--budget") {
+            Some(v) => parse_int_strict(v)
+            None => 16000
+          }
       }
       ContextBuild(task~, revision~, token_budget~)
     } else if sub == "expand" {
