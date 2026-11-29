@@ -1,0 +1,18 @@
+pkgtype(kind: "executable")
+
+supported_targets = "native"
+
+import {
+  "hoskinson/agentic_cells" @cells,
+  "hoskinson/agentic_cells/proofs" @proofs,
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/x/crypto",
+  "moonbitlang/x/fs",
+}
+
+options(
+  "native-stub": [ "cells_stub.c" ],
+  "link": { "native": { "cc-link-flags": "-lsqlite3 -pthread" } },
+)

@@ -14,9 +14,13 @@ pub fn build_merge_tree_args(String, String, String) -> Array[String]
 
 pub fn build_publish_candidate_args(String, String, String) -> Array[String]
 
-pub fn build_sandbox_exec_args(HubConfig, SandboxPolicy, String, String, Array[String]) -> Array[String]
+pub fn build_sandbox_exec_args(HubConfig, SandboxPolicy, String, String, Array[String], unit_namespace? : String, use_userns? : Bool, worker_uid? : Int32, worker_gid? : Int32, use_cgroup? : Bool) -> Array[String]
 
 pub fn build_worktree_add_args(String, String, String, String) -> Array[String]
+
+pub fn can_run_prune_now(CellRegistry) -> Result[Unit, CellError]
+
+pub fn cell_cgroup_unit(String, unit_namespace? : String) -> String
 
 pub fn collect_metrics(CellRegistry, Array[ReconcileFinding], Int32, Int64, Int64, Int32, Int64, Int32, Int32, Int32) -> MetricsSnapshot
 
@@ -26,6 +30,8 @@ pub fn evaluate_ref_transaction(CellRole, String) -> RefTxDecision
 
 pub fn generate_cell_id(String, Int64) -> String
 
+pub fn is_owned_by_active_other_collector(CellRecord, String, Int64) -> Bool
+
 pub fn json_escape(String) -> String
 
 pub fn json_opt_i64(Int64?) -> String
@@ -33,6 +39,8 @@ pub fn json_opt_i64(Int64?) -> String
 pub fn json_opt_str(String?) -> String
 
 pub fn json_str(String) -> String
+
+pub fn needs_collector_takeover(CellRecord, String, Int64) -> Bool
 
 pub fn plan_eviction(CellRegistry, Array[QuarantinedDirInfo], Int64) -> Result[Array[EvictionCandidate], CellError]
 
@@ -86,6 +94,7 @@ pub(all) enum CellError {
   ValidationSlotBusy(String)
   TreeMismatch(expected~ : String, actual~ : String)
   UnmanagedWorktreeProtected(path~ : String)
+  LiveCellsActive(String)
 }
 
 #derive(Eq, @debug.Debug)
@@ -105,6 +114,9 @@ pub(all) struct CellRecord {
   lease_expires_ms : Int64
   created_ms : Int64
   updated_ms : Int64
+  started_ms : Int64?
+  cgroup_observed : Bool
+  reclaim_started_ms : Int64?
   sealed_ms : Int64?
   reclaimed_ms : Int64?
   disk_bytes : Int64
@@ -139,13 +151,14 @@ pub fn CellRegistry::has_active_hold(Self, CellRecord) -> Bool
 pub fn CellRegistry::is_healthy(Self) -> Bool
 pub fn CellRegistry::is_lease_live(Self, CellRecord) -> Bool
 pub fn CellRegistry::mark_abandoned(Self, CellRole, String, Int64, String) -> Result[CellRecord, CellError]
+pub fn CellRegistry::mark_cgroup_observed(Self, CellRole, String, Int64) -> Result[CellRecord, CellError]
 pub fn CellRegistry::mark_reclaimed(Self, CellRole, String, Int64, Int64, String) -> Result[CellRecord, CellError]
 pub fn CellRegistry::new(HubConfig, Int64, String) -> Self
 pub fn CellRegistry::renew_lease(Self, CellRole, String, Int64, Int64) -> Result[CellRecord, CellError]
 pub fn CellRegistry::seal_cell(Self, CellRole, String, Int64, Int64, CgroupObservation, String?, String) -> Result[CellRecord, CellError]
 pub fn CellRegistry::set_debug_hold(Self, CellRole, String, Int64, Int64) -> Result[CellRecord, CellError]
 pub fn CellRegistry::set_healthy(Self, Bool) -> Unit
-pub fn CellRegistry::start_running(Self, CellRole, String, Int64) -> Result[CellRecord, CellError]
+pub fn CellRegistry::start_running(Self, CellRole, String, Int64, cgroup_observed? : Bool) -> Result[CellRecord, CellError]
 pub fn CellRegistry::submit_cell(Self, CellRole, String, Int64, String) -> Result[CellRecord, CellError]
 pub fn CellRegistry::total_disk_bytes(Self) -> Int64
 
@@ -233,6 +246,7 @@ pub(all) struct HubConfig {
   golden_worktree : String?
   default_lease_ms : Int64
   renew_interval_ms : Int64
+  startup_grace_ms : Int64
   salvage_ttl_ms : Int64
   candidate_orphan_grace_ms : Int64
   gc_prune_expire : String

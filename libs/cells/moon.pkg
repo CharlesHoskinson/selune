@@ -1,4 +1,5 @@
 import {
+  "hoskinson/agentic_cells/proofs" @proofs,
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/x/crypto",
 }
