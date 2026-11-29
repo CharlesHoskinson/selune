@@ -45,6 +45,7 @@ export class SoundMixer {
     this.cueMeta = new Map(); this.cueGains = new Map();
     this.buffers = new Map(); this.bufferUrlKey = new Map();
     this.inFlightDecodes = new Set(); this.failedDecodeIds = new Set();
+    this._decodeWorkersActive = 0; this._decodeQueue = []; this._decodeQueuedIds = new Set();
     for (const c of INIT.cues) { this.cueMeta.set(c.id, c); this.cueGains.set(c.id, c.trim); }
     this.musicNodes = { day: null, night: null };
     this.ambienceNodes = { wind: null, cave: null, shrine: null };
@@ -110,9 +111,10 @@ export class SoundMixer {
   }
 
   isAudioRunning() {
-    const ctxRunning = Boolean(this.ctx && this.ctx.state === "running");
-    const deckPlaying = Boolean(this.ostActiveDeck?.slot?.el && !this.ostActiveDeck.slot.el.paused && !this.ostActiveDeck.slot.el.ended);
-    return ctxRunning || deckPlaying;
+    if (this.ctx) return this.ctx.state === "running";
+    const slot = this.ostActiveDeck?.slot;
+    const unroutedDeckPlaying = Boolean(slot && !slot.routed && slot.el && !slot.el.paused && !slot.el.ended);
+    return unroutedDeckPlaying;
   }
 
   _ensureDeckRouted(slot) {
@@ -365,13 +367,17 @@ export class SoundMixer {
       "ui_click", "hotbar_slot",
     ];
     const prioIdx = new Map(priorityOrder.map((id, i) => [id, i]));
-    const queue = [];
+    let added = false;
     for (const [id, cue] of this.cueMeta.entries()) {
-      if (this.buffers.has(id) || this.inFlightDecodes.has(id) || this.failedDecodeIds.has(id)) continue;
-      queue.push([id, cue]);
+      if (this.buffers.has(id) || this.inFlightDecodes.has(id) || this.failedDecodeIds.has(id) || this._decodeQueuedIds.has(id)) continue;
+      this._decodeQueuedIds.add(id);
+      this._decodeQueue.push([id, cue]);
+      added = true;
     }
-    if (queue.length === 0) return this.decodePromise || Promise.resolve(this.buffers.size);
-    queue.sort((a, b) => (prioIdx.get(a[0]) ?? 99) - (prioIdx.get(b[0]) ?? 99));
+    if (added) {
+      this._decodeQueue.sort((a, b) => (prioIdx.get(a[0]) ?? 99) - (prioIdx.get(b[0]) ?? 99));
+    }
+    if (this._decodeQueue.length === 0) return this.decodePromise || Promise.resolve(this.buffers.size);
 
     const runOne = ([id, cue]) => {
       this.inFlightDecodes.add(id);
@@ -384,7 +390,6 @@ export class SoundMixer {
           if (buf) {
             this.buffers.set(id, buf);
             this.bufferUrlKey.set(id, cue.filename);
-            // Start each decoded looping bed immediately without waiting for unrelated cues!
             this._startDecodedBedIfEligible(id);
           }
         })
@@ -395,19 +400,28 @@ export class SoundMixer {
         });
     };
 
-    let idx = 0;
     const workers = [];
-    const nWorkers = Math.min(MAX_DECODE_CONCURRENCY, queue.length);
-    for (let w = 0; w < nWorkers; w++) {
+    while (this._decodeWorkersActive < MAX_DECODE_CONCURRENCY && this._decodeQueue.length > 0) {
+      this._decodeWorkersActive++;
       workers.push((async () => {
-        while (idx < queue.length) {
-          const item = queue[idx++];
-          await runOne(item);
+        try {
+          while (this._decodeQueue.length > 0) {
+            const item = this._decodeQueue.shift();
+            if (!item) break;
+            this._decodeQueuedIds.delete(item[0]);
+            if (this.buffers.has(item[0]) || this.inFlightDecodes.has(item[0]) || this.failedDecodeIds.has(item[0])) continue;
+            await runOne(item);
+          }
+        } finally {
+          this._decodeWorkersActive--;
         }
       })());
     }
-    this.decodePromise = Promise.all(workers).then(() => this.buffers.size);
-    return this.decodePromise;
+    if (workers.length > 0) {
+      const prev = this.decodePromise || Promise.resolve(0);
+      this.decodePromise = Promise.all([prev, ...workers]).then(() => this.buffers.size);
+    }
+    return this.decodePromise || Promise.resolve(this.buffers.size);
   }
 
   _startLoop(buf, dest, initGain, panCfg = null) {
@@ -617,7 +631,18 @@ export class SoundMixer {
         return;
       }
       if (this.ostActiveDeck?.id === trackId) {
+        // Cancel any superseded in-flight deck load (e.g. A -> B -> A while B is still loading!)
+        const seq = ++this.ostRequestSeq;
+        if (this.ostLoadingDeck && this.ostLoadingDeck !== this.ostActiveDeck) {
+          const stale = this.ostLoadingDeck;
+          this.ostLoadingDeck = null;
+          stale.slot.el.onplaying = null;
+          stale.slot.el.onended = null;
+          stale.slot.el.onerror = null;
+          try { stale.slot.el.pause(); } catch {}
+        }
         const entry = this.ostActiveDeck;
+        entry.seq = seq;
         entry.slot.el.loop = effectiveLoop;
         entry.trim = trimGain;
         entry.looping = effectiveLoop;
@@ -626,12 +651,14 @@ export class SoundMixer {
           const p = entry.slot.el.play();
           if (p && typeof p.then === "function") {
             p.then(() => {
+              if (seq !== this.ostRequestSeq) return;
               this.pendingOstPlay = false;
               entry.started = true;
               this._fadeLegacyBeds(fadeLegacySec);
               const target = entry.slot.routed ? clamp(trimGain * OST_LOUDNESS_BOOST, 0.4, 1.35) : this._computeOstDeckDirectVolume(trimGain);
               this._fadeDeckSlot(entry.slot, 0.05, target, Math.min(0.6, crossfadeSec), trimGain);
             }).catch((err) => {
+              if (seq !== this.ostRequestSeq) return;
               this._recordError("ost_resume", err);
               this.pendingOstPlay = true;
             });
@@ -705,9 +732,18 @@ export class SoundMixer {
 
       el.onplaying = commitStart;
       el.onended = () => {
-        if (this.ostActiveDeck !== entry || seq !== this.ostRequestSeq) return;
+        if (this.ostActiveDeck !== entry) return;
         this.ostActiveDeck = null;
         mc_audio_ost_cmd("mark_stopped", entry.id, 0, false, 0);
+        if (seq !== this.ostRequestSeq) {
+          // A newer replacement track is already loading: preserve it and bridge the wait
+          // with the decoded legacy bed until the replacement fires onplaying!
+          this._ensureLoopingBeds();
+          if (this.ctx?.state === "running") {
+            this._applyMusicCmd(JSON.parse(mc_audio_ost_cmd("sync_music", "", Math.round(this.ctx.currentTime * 1000), false, 0.4)));
+          }
+          return;
+        }
         this._applyOstAction(JSON.parse(mc_audio_ost_cmd("on_ended", entry.id, 0, false, 0)).action);
       };
       el.onerror = () => {

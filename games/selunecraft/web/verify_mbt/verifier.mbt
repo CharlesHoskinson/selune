@@ -348,7 +348,6 @@ extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #|         "--enable-unsafe-swiftshader",
   #|         "--enable-webgl",
   #|         "--ignore-gpu-blocklist",
-  #|         "--autoplay-policy=no-user-gesture-required",
   #|         "about:blank",
   #|       ], { stdio: ["ignore", "pipe", "pipe"] });
   #|
@@ -430,11 +429,18 @@ extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #|         await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", code, key }, sessionId);
   #|       };
   #|
+  #|       const clickSelector = async (sel) => {
+  #|         const pt = await evalJs(\`(() => { const el = document.querySelector(\${JSON.stringify(sel)}); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()\`);
+  #|         if (!pt) throw new Error("clickSelector not found: " + sel);
+  #|         await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: pt.x, y: pt.y, button: "left", clickCount: 1 }, sessionId);
+  #|         await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: pt.x, y: pt.y, button: "left", clickCount: 1 }, sessionId);
+  #|       };
+  #|
   #|       const close = async () => {
   #|         try { await cdp.send("Target.closeTarget", { targetId }); } catch {}
   #|       };
   #|
-  #|       return { sessionId, evalJs, waitFor, goto, pressKey, close, consoleErrors, pageErrors, badResponses, failedRequests };
+  #|       return { sessionId, evalJs, waitFor, goto, pressKey, clickSelector, close, consoleErrors, pageErrors, badResponses, failedRequests };
   #|     }
   #|
   #|     async function run() {
@@ -546,22 +552,29 @@ extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #|           };
   #|         })()\`);
   #|
-  #|         // Click Enter World (starts Web Audio graph + streaming OST via user gesture)
-  #|         await pGame.evalJs("document.getElementById('btn-play').click()");
+  #|         // Real trusted CDP click on Enter World under normal Chromium autoplay enforcement!
+  #|         await pGame.clickSelector("#btn-play");
   #|         await sleep(250);
   #|         const overlayHidden = await pGame.evalJs("document.getElementById('title-overlay').classList.contains('hidden')");
-  #|         await pGame.waitFor("(() => { const d = window.__selunecraftAudioDebug?.(); return d && d.manifestLoaded && d.contextState === 'running' && d.loadedCues >= 23 && d.failedDecodeIds.length === 0; })()", 15000);
-  #|         await sleep(300);
+  #|         await pGame.waitFor("(() => { const d = window.__selunecraftAudioDebug?.(); return d && d.manifestLoaded && d.contextState === 'running' && d.loadedCues >= 23 && d.failedDecodeIds.length === 0 && d.meters && d.meters.signalPresent && d.meters.musicRms > 0.001; })()", 15000);
+  #|         await sleep(120);
   #|         const audioDebug = await pGame.evalJs("window.__selunecraftAudioDebug()");
   #|
-  #|         // Verify W + look zero-lag continuity and KeyT repeat guard (Sol Seats 3 & 5)
+  #|         // Verify W + look zero-lag continuity (both pointer-locked and unlocked drag paths) and KeyT repeat guard
   #|         const lookMoveBefore = await pGame.evalJs("({ st: window.__SELUNECRAFT__.getState(), cam: window.__SELUNECRAFT__.getCamera() })");
   #|         await pGame.evalJs(\`(() => {
   #|           const c = document.getElementById("gl-canvas");
   #|           window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyW", key: "w", bubbles: true }));
-  #|           c.dispatchEvent(new MouseEvent("mousedown", { button: 2, clientX: 600, clientY: 360, bubbles: true }));
-  #|           window.dispatchEvent(new MouseEvent("mousemove", { clientX: 640, clientY: 345, bubbles: true }));
-  #|           window.dispatchEvent(new MouseEvent("mousemove", { clientX: 680, clientY: 335, bubbles: true }));
+  #|           if (document.pointerLockElement === c) {
+  #|             // First sample clears pointer-lock acquisition grace flag; subsequent samples apply 1:1
+  #|             window.dispatchEvent(new MouseEvent("mousemove", { movementX: 0, movementY: 0, bubbles: true }));
+  #|             window.dispatchEvent(new MouseEvent("mousemove", { movementX: 45, movementY: -15, bubbles: true }));
+  #|             window.dispatchEvent(new MouseEvent("mousemove", { movementX: 45, movementY: -10, bubbles: true }));
+  #|           } else {
+  #|             c.dispatchEvent(new MouseEvent("mousedown", { button: 2, clientX: 600, clientY: 360, bubbles: true }));
+  #|             window.dispatchEvent(new MouseEvent("mousemove", { clientX: 640, clientY: 345, bubbles: true }));
+  #|             window.dispatchEvent(new MouseEvent("mousemove", { clientX: 680, clientY: 335, bubbles: true }));
+  #|           }
   #|         })()\`);
   #|         await sleep(220);
   #|         const lookMoveDuring = await pGame.evalJs("({ st: window.__SELUNECRAFT__.getState(), cam: window.__SELUNECRAFT__.getCamera() })");
@@ -1074,10 +1087,10 @@ pub fn verify_http_and_chromium(dir : String) -> CheckResult {
               }
               match ad.get("meters") {
                 Some(Object(m)) =>
-                  if !get_bool(m, "signalPresent") && !get_bool(ad, "ostDeckPlaying") {
+                  if !get_bool(m, "signalPresent") {
                     return {
                       ok: false,
-                      summary: "[FAIL] AudioContext running but zero audio signal present after Enter World",
+                      summary: "[FAIL] AudioContext running but zero measured PCM signalPresent after trusted Enter World click",
                       detail: raw,
                     }
                   }

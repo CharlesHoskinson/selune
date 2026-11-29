@@ -158,10 +158,24 @@ http.createServer((req, res) => {
     res.writeHead(404);
     return res.end("Not found");
   }
-  const stat = fs.statSync(realFile);
+  let stat;
+  try {
+    stat = fs.statSync(realFile);
+  } catch {
+    res.writeHead(404);
+    return res.end("Not found");
+  }
   if (!stat.isFile()) { res.writeHead(404); return res.end("Not found"); }
   const ext = path.extname(realFile).toLowerCase();
   const contentType = mime[ext] || "application/octet-stream";
+  const pipeSafe = (opts) => {
+    const s = fs.createReadStream(realFile, opts);
+    s.on("error", () => {
+      if (!res.headersSent) { res.writeHead(404); res.end("Not found"); }
+      else res.destroy();
+    });
+    s.pipe(res);
+  };
   const rangeHdr = req.headers.range;
   if (rangeHdr && typeof rangeHdr === "string") {
     const m = /^bytes=(\d*)-(\d*)$/.exec(rangeHdr.trim());
@@ -185,7 +199,7 @@ http.createServer((req, res) => {
       "Cache-Control": "no-cache",
     });
     if (req.method === "HEAD") return res.end();
-    return fs.createReadStream(realFile, { start, end }).pipe(res);
+    return pipeSafe({ start, end });
   }
   res.writeHead(200, {
     "Content-Type": contentType,
@@ -194,6 +208,6 @@ http.createServer((req, res) => {
     "Cache-Control": "no-cache",
   });
   if (req.method === "HEAD") return res.end();
-  fs.createReadStream(realFile).pipe(res);
+  pipeSafe();
 }).listen(port, host);
 ' "${SCRIPT_DIR}" "${HOST}" "${PORT}"

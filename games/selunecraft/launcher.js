@@ -255,6 +255,18 @@
       });
     }
 
+    if (stageIframe) {
+      stageIframe.addEventListener("load", () => {
+        if (!stageShell || stageShell.hidden) return;
+        const src = stageIframe.getAttribute("src") || "";
+        if (!src || src === "about:blank") return;
+        if (document.activeElement === stageExitBtn || document.activeElement === document.body || document.activeElement === launchEmbedBtn) {
+          try { stageIframe.focus({ preventScroll: true }); } catch {}
+          try { stageIframe.contentWindow?.focus?.(); } catch {}
+        }
+      });
+    }
+
     function openEmbeddedStage() {
       pauseOstPlayer();
       const { cfg, url } = syncLaunchTargets();
@@ -269,7 +281,7 @@
       stageIframe.setAttribute("src", url);
       stageShell.hidden = false;
       document.body.classList.add("stage-active");
-      if (stageExitBtn) stageExitBtn.focus();
+      try { stageIframe.focus({ preventScroll: true }); } catch {}
     }
 
     function closeEmbeddedStage() {

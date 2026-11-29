@@ -95,9 +95,15 @@ for file in "${mbt_files[@]}"; do
         has_clamp=1
       elif [[ "${first_arg}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
         re_bind_exact="(^|[^A-Za-z0-9_])(let[[:space:]]+(mut[[:space:]]+)?)?${first_arg}[[:space:]]*=[[:space:]]*@kernel\.clamp_vital\("
-        for prev in "${recent_lines[@]}"; do
+        re_any_assign="(^|[^A-Za-z0-9_])(let[[:space:]]+(mut[[:space:]]+)?)?${first_arg}[[:space:]]*([+*/-]?=)([^=]|$)"
+        # Scan NEWEST -> OLDEST so a reassignment after clamping fails closed (`Audit4 P1-4`)
+        for ((idx = ${#recent_lines[@]} - 1; idx >= 0; idx--)); do
+          prev="${recent_lines[${idx}]}"
           if [[ "${prev}" =~ ${re_bind_exact} ]]; then
             has_clamp=1
+            break
+          elif [[ "${prev}" =~ ${re_any_assign} ]]; then
+            has_clamp=0
             break
           fi
         done

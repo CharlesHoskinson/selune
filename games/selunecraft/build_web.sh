@@ -120,7 +120,23 @@ if [[ "${staged_magic}" != "0061736d" ]]; then
   exit 1
 fi
 
-echo "=== [4/5] Atomically installing validated bundles and audio bank into web/ and site/ ==="
+echo "=== [4/5] Installing validated audio bank and atomic bundle updates into web/ and site/ ==="
+# Mirror audio bank cleanly BEFORE replacing JS/Wasm/HTML bundles so any copy failure
+# leaves the existing code bundles untouched (`Audit4 P2-1`).
+if command -v rsync >/dev/null 2>&1; then
+  rsync -a --delete-after "${WEB_DIR}/audio/" "${SITE_PLAY_DIR}/audio/"
+else
+  AUDIO_NEXT="${SITE_PLAY_DIR}/.audio.next.$$"
+  AUDIO_OLD="${SITE_PLAY_DIR}/.audio.old.$$"
+  rm -rf "${AUDIO_NEXT:?}" "${AUDIO_OLD:?}"
+  cp -a "${WEB_DIR}/audio" "${AUDIO_NEXT}"
+  if [[ -d "${SITE_PLAY_DIR}/audio" ]]; then
+    mv "${SITE_PLAY_DIR}/audio" "${AUDIO_OLD}"
+  fi
+  mv "${AUDIO_NEXT}" "${SITE_PLAY_DIR}/audio"
+  rm -rf "${AUDIO_OLD:?}"
+fi
+
 install_atomic() {
   local src="$1" dst="$2"
   local tmp="${dst}.tmp.$$"
@@ -137,21 +153,6 @@ for f in "${MIRROR_FILES[@]}"; do
   install_atomic "${STAGE_DIR}/web/${f}" "${SITE_PLAY_DIR}/${f}"
 done
 install_atomic "${STAGE_DIR}/site/play/index.html" "${SITE_PLAY_DIR}/index.html"
-
-# Mirror audio bank cleanly into site/play/audio/ without deleting existing bank before copy succeeds
-if command -v rsync >/dev/null 2>&1; then
-  rsync -a --delete-after "${WEB_DIR}/audio/" "${SITE_PLAY_DIR}/audio/"
-else
-  AUDIO_NEXT="${SITE_PLAY_DIR}/.audio.next.$$"
-  AUDIO_OLD="${SITE_PLAY_DIR}/.audio.old.$$"
-  rm -rf "${AUDIO_NEXT:?}" "${AUDIO_OLD:?}"
-  cp -a "${WEB_DIR}/audio" "${AUDIO_NEXT}"
-  if [[ -d "${SITE_PLAY_DIR}/audio" ]]; then
-    mv "${SITE_PLAY_DIR}/audio" "${AUDIO_OLD}"
-  fi
-  mv "${AUDIO_NEXT}" "${SITE_PLAY_DIR}/audio"
-  rm -rf "${AUDIO_OLD:?}"
-fi
 
 cmp -s "${SCRIPT_DIR}/launcher_mbt.mjs" "${SITE_DIR}/launcher_mbt.mjs" || {
   echo "ERROR: launcher_mbt.mjs mismatch between games/selunecraft/ and site/" >&2

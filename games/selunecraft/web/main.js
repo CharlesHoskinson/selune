@@ -260,7 +260,11 @@ function initWorld(seed, launchOpts = null) {
   prevOnGround = Boolean(state.onGround); prevInWater = Boolean(state.inWater);
   prevHealth = state.health ?? 20; prevBrokenCount = state.broken ?? 0;
   lastHudMessageSeq = state.hudMessageSeq ?? 0;
-  if (launchOpts?.todOverride !== null && launchOpts?.todOverride !== undefined) { mbt.mc_set_time(launchOpts.todOverride); state.tod = launchOpts.todOverride; }
+  if (launchOpts?.todOverride !== null && launchOpts?.todOverride !== undefined) {
+    mbt.mc_set_time(launchOpts.todOverride);
+    state.tod = launchOpts.todOverride;
+    if (typeof mbt.mc_current_ost_track === "function") state.ostTrack = mbt.mc_current_ost_track();
+  }
   if (launchOpts?.startFlying && !state.flying) pendingToggleFly = true;
   ui?.fetchInventory(); selectSlot(state.slot || 0, true); streamDirtyChunks(8);
 }
@@ -591,6 +595,11 @@ function bindEvents() {
     }
   });
   window.addEventListener("wheel", (e) => { if (playing && state && !ui?.isModalOpen()) selectSlot((state.slot || 0) + (e.deltaY > 0 ? 1 : -1)); });
+  const GAMEPLAY_SAVE_KEYS = new Set([
+    "KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight",
+    "Space", "KeyI", "KeyJ", "KeyK", "KeyL", "KeyT", "KeyF", "KeyQ", "KeyR",
+    "Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "Digit9",
+  ]);
   window.addEventListener("keydown", (e) => {
     if (document.activeElement === els.seedInput) { if (e.key === "Enter") enterWorld(true); return; }
     const code = e.code;
@@ -598,7 +607,7 @@ function bindEvents() {
     if (code === "Escape") { if (e.repeat) return; if (ui?.activeScreen) ui.closeScreen(); else if (playing && document.pointerLockElement !== els.canvas) showPauseOverlay(false); return; }
     if (code === "KeyE" && (playing || ui?.activeScreen)) { e.preventDefault(); if (e.repeat) return; if (ui?.activeScreen) ui.closeScreen(); else if (!ui?.deathShown) { setBreakHeld(false); ui?.openScreen("inventory"); } return; }
     if (!playing || ui?.isModalOpen()) return;
-    markUserSessionActive();
+    if (GAMEPLAY_SAVE_KEYS.has(code)) markUserSessionActive();
     if (code === "KeyT") { e.preventDefault(); if (!e.repeat) toggleDayNight(); return; }
     keys.add(code);
     if (e.repeat) return;
