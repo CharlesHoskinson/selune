@@ -1,0 +1,4 @@
+syntax-identity DONE
+M1_GATE_PASS 34/34
+libs/syntax: 6/6 pass (wasm, js, native) + mbt-ts-bridge 11/11 + beta-app 26/26
+libs/identity: 11/11 pass (wasm, js, native) + live ledgerflow 4/4

@@ -1,0 +1,77 @@
+package moonbit:agentic@1.0.0;
+
+/// Core semantic types aligned with MoonBit Agentic Platform Contracts (Secs 5, 8, 16)
+interface types {
+  /// Exact 10-value Sec 8 evidence status vocabulary (no silent upgrades).
+  enum evidence-status {
+    proved,
+    passed,
+    failed,
+    disproved,
+    counterexample,
+    timeout,
+    unknown,
+    unsupported,
+    cancelled,
+    tool-error,
+  }
+
+  record symbol-ref {
+    logical-id: string,
+    interface-digest: string,
+    body-digest: string,
+    pkg: string,
+  }
+
+  record diagnostic {
+    rule-id: string,
+    severity: string,
+    message: string,
+    file-path: string,
+    line: u32,
+    column: u32,
+  }
+
+  record evidence-summary {
+    evidence-id: string,
+    closure-digest: string,
+    status: evidence-status,
+    obligation: string,
+  }
+}
+
+/// Optional opaque-handle keyed crypto capability imported from the host (Sec 16).
+interface keyed-crypto {
+  type key-handle = u64;
+
+  record crypto-status {
+    code: u32,
+    detail: u32,
+  }
+
+  hmac-sha256-key-new: func(key: list<u8>) -> result<key-handle, crypto-status>;
+  hmac-sha256: func(h: key-handle, msg: list<u8>) -> result<list<u8>, crypto-status>;
+  key-free: func(h: key-handle) -> result<_, crypto-status>;
+}
+
+/// Guest analyzer interface exported by MoonBit Wasm components.
+interface analyzer {
+  use types.{symbol-ref, diagnostic, evidence-summary, evidence-status};
+
+  /// Returns true ONLY for terminal positive evidence statuses (proved | passed).
+  is-evidence-acceptable: func(status: evidence-status) -> bool;
+
+  /// Deterministically formats a symbol reference summary for browser/IDE previews.
+  format-symbol-card: func(sym: symbol-ref) -> string;
+
+  /// Checks whether an evidence summary matches the expected closure digest and status.
+  verify-evidence-binding: func(ev: evidence-summary, expected-closure: string) -> bool;
+
+  /// Emits a compact JSON diagnostic object for SARIF/editor bridges.
+  format-diagnostic-json: func(diag: diagnostic) -> string;
+}
+
+world agentic-guest {
+  import keyed-crypto;
+  export analyzer;
+}

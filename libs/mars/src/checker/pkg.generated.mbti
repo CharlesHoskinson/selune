@@ -1,0 +1,153 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_mars/src/checker"
+
+import {
+  "hoskinson/agentic_mars/src/syntax",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn apply_delta(@syntax.MarsDocument, @syntax.MarsDocument) -> (@syntax.MarsDocument, Array[@syntax.Diagnostic])
+
+pub fn apply_delta_with_context(@syntax.MarsDocument, @syntax.MarsDocument, CheckContext) -> (@syntax.MarsDocument, Array[@syntax.Diagnostic])
+
+pub fn check_document(@syntax.MarsDocument, CheckContext) -> CheckResult
+
+pub fn diff_documents(@syntax.MarsDocument, @syntax.MarsDocument) -> Array[String]
+
+pub fn is_closed_proposition(String, Array[String], Bool) -> String?
+
+pub fn release_blocker_count(CheckResult) -> Int32
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct CheckContext {
+  file_digests : Array[ExternalFileDigest]
+  drwatt_entries : Array[DrWattEntry]
+  quint_symbols : Array[(String, String)]
+  check_fresh : Bool
+  imported_modules : Array[ImportedModule]
+  receipt_trees : Array[ReceiptTreeInfo]
+  markdown_files : Array[MarkdownSourceFile]
+  audited_rows : Array[String]
+  gates : Array[GateRecord]
+  extra_diagnostics : Array[@syntax.Diagnostic]
+}
+pub fn CheckContext::empty() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CheckResult {
+  doc : @syntax.MarsDocument
+  rows : Array[RowStatus]
+  resolved_blocks : Array[ResolvedBlock]
+  imported_modules : Array[ImportedModule]
+  resolved_sources : Array[ResolvedSource]
+  gates : Array[GateRecord]
+  audited_rows : Array[String]
+  diagnostics : Array[@syntax.Diagnostic]
+  ok : Bool
+  uncovered_sources : Array[String]
+  stale_sources : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DrWattEntry {
+  id : String
+  uid : String
+  statement_digest : String
+  manifest_digest : String
+  source_path : String
+  module_prefix : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ExternalFileDigest {
+  path : String
+  actual_sha256 : String
+  exists : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GateRecord {
+  schema_version : Int32
+  module_name : String
+  row : String
+  row_hash : String
+  module_sha256 : String
+  seat : String
+  family : String
+  verdict : String
+  freshness : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ImportedModule {
+  alias_name : String
+  prefix : String
+  module_name : String
+  declared_path : String
+  sha256 : String
+  doc : @syntax.MarsDocument
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MarkdownSourceFile {
+  path : String
+  exists : Bool
+  content : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReceiptTreeInfo {
+  path : String
+  exists : Bool
+  tree_lines : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ResolvedBlock {
+  qualified_id : String
+  local_id : String
+  prefix : String
+  module_name : String
+  module_sha256 : String
+  block : @syntax.Block
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ResolvedSource {
+  module_prefix : String
+  module_name : String
+  path : String
+  label : String
+  uid : String
+  digest : String?
+  obsolete : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RowStatus {
+  id : String
+  local_id : String
+  prefix : String
+  module_sha256 : String
+  kind : String
+  status : String
+  priority : String
+  scope : String
+  closure : String
+  row_hash : String
+  covers : Array[String]
+  uses : Array[String]
+  given : Array[String]
+  proof_kind : String
+  proof_target : String
+  stale_source : Bool
+  has_waiver : Bool
+}
+
+// Type aliases
+
+// Traits

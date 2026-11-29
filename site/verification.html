@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Formal Verification &amp; Assurance — Selûne Documentation</title>
+  <meta name="description" content="End-to-end formal verification in Selûne: moon prove (Why3 + Z3/CVC5), Quint 0.35 + Veil 2.0 + Lean 4.35 protocol model proofs, 1M-schedule DST, 10-state evidence taxonomy, and DrWatt / OpenSpec / MARS.">
+  <link rel="stylesheet" href="css/site.css">
+  <script type="module" src="js/site.js"></script>
+</head>
+<body data-page="verification">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand-link" href="index.html" aria-label="Selûne Home">
+        <span class="icon" data-icon="astrolabe"></span>
+        <span>SELÛNE</span>
+      </a>
+
+      <nav class="site-nav" aria-label="Primary">
+        <a href="index.html">Overview</a>
+        <a href="tools.html">Tools &amp; API</a>
+        <a href="architecture.html">Architecture</a>
+        <a href="verification.html" aria-current="page">Verification</a>
+        <a href="mars.html">MARS 1.0</a>
+        <a href="selunecraft.html">Examples</a>
+      </nav>
+
+      <div class="header-controls">
+        <div class="search-wrap">
+          <span class="icon" data-icon="search"></span>
+          <input id="site-search" type="search" placeholder="Search libs, CLI, MCP, MARS..." aria-label="Search Selûne documentation" autocomplete="off">
+          <span class="search-kbd" aria-hidden="true">/</span>
+          <ul id="search-results" aria-label="Search results" hidden></ul>
+        </div>
+        <button id="theme-toggle" type="button" aria-label="Toggle color theme" aria-pressed="false">
+          <span class="icon" data-icon="sun"></span><span>Vellum</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="page-shell doc-layout doc-layout--left">
+    <aside class="toc" aria-label="On this page">
+      <div class="toc-title">On this page</div>
+      <ul>
+        <li><a href="#assurance-stack">Four-Layer Assurance Stack</a></li>
+        <li><a href="#quint-veil-lean">Quint + Veil 2.0 + Lean 4.35</a></li>
+        <li><a href="#moon-prove">moon prove (Why3 + SMT)</a></li>
+        <li><a href="#dst">1M-Schedule DST &amp; ITF Replay</a></li>
+        <li><a href="#evidence-taxonomy">10-State Evidence Taxonomy</a></li>
+        <li><a href="#drwatt-mars">DrWatt, OpenSpec &amp; MARS</a></li>
+      </ul>
+    </aside>
+
+    <main id="main-content" class="doc-main">
+      <h1>Formal Verification &amp; Assurance</h1>
+      <p class="lead">
+        An agent claiming its change works carries zero weight in Selûne. Every assurance tier records exact scope, explicit trusted computing base assumptions, and non-upgradable verdicts—combining SMT verification of MoonBit kernels, Lean 4 inductive proofs of protocol models, bounded finite-instance model checking, and deterministic simulation.
+      </p>
+
+      <details class="mobile-toc">
+        <summary>On this page</summary>
+        <ul>
+          <li><a href="#assurance-stack">Four-Layer Assurance Stack</a></li>
+          <li><a href="#quint-veil-lean">Quint + Veil 2.0 + Lean 4.35</a></li>
+          <li><a href="#moon-prove">moon prove (Why3 + SMT)</a></li>
+          <li><a href="#dst">1M-Schedule DST &amp; ITF Replay</a></li>
+          <li><a href="#evidence-taxonomy">10-State Evidence Taxonomy</a></li>
+          <li><a href="#drwatt-mars">DrWatt, OpenSpec &amp; MARS</a></li>
+        </ul>
+      </details>
+
+      <section id="assurance-stack">
+        <h2>Four-Layer Assurance Stack</h2>
+        <div class="grid-2">
+          <article class="panel trust-core">
+            <h3><code>moon prove</code> — 10 / 10 live goals</h3>
+            <p>4/4 queue kernel + 6/6 Ledgerflow kernel obligations proved via Why3 + Z3/CVC5 under both default and <code>prelude_proof_machine_int</code> (0 timeouts).</p>
+            <span class="badge ev-proved">Machine-Checked</span>
+          </article>
+          <article class="panel trust-core">
+            <h3>Veil 2.0 Finite-Instance Exhaustive Search — 11,437,544 states</h3>
+            <p>Bounded finite-instance exhaustive exploration of 4,149,597 commit-queue states and 7,287,947 cell-lifecycle states under explicit finite instance bounds (0 violations; Level 1 evidence only).</p>
+            <span class="badge badge-measured">Evidence (Finite Bounds)</span>
+          </article>
+          <article class="panel trust-core">
+            <h3>Lean 4.35 Inductive Proofs — 18 / 18 protocol-model goals</h3>
+            <p><strong>Protocol models</strong> (7/7 commit-queue incl. <code>inv_all</code> + 11/11 cell-lifecycle unbounded proofs; 0 <code>sorry</code>, 0 SMT trust, 3 standard axioms; Quint&rarr;Veil embedding trusted). Code refinement remains open (<code>QueueImplementation</code>).</p>
+            <span class="badge ev-proved">Machine-Checked (Models)</span>
+          </article>
+          <article class="panel trust-core">
+            <h3>Live Host Gates (15/15) &amp; 1M DST</h3>
+            <p>15/15 live Linux worktree-cell security/GC gates plus 1,000,000 seeded DST schedules (34/34 ITF traces, 0 violations).</p>
+            <span class="badge badge-measured">Measured Live</span> <span class="badge badge-simulated">Sensitivity Model</span>
+          </article>
+        </div>
+      </section>
+
+      <section id="quint-veil-lean">
+        <h2>Quint 0.35 + Veil 2.0 + Lean 4.35 Protocol Model Proofs</h2>
+        <p>Selûne's two highest-risk distributed protocols—the speculative read-set commit queue (<code>spec/commit_queue.qnt</code>) and the 6-phase worktree cell controller (<code>spec/cell_lifecycle.qnt</code>)—are specified in <strong>Quint 0.35.0</strong>, embedded into <strong>Lean 4.35.0</strong> via Veil 2.0's <code>quint_module</code> (a trusted translation step), and audited by <code>ProofAudit</code>. These theorems verify the protocol models; code-level refinement (<code>QueueImplementation</code>) remains open.</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Protocol Specification</th>
+                <th>Bounded Finite-Instance Exhaustive Search (Veil MC)</th>
+                <th>Unbounded Lean 4.35 Model Proofs</th>
+                <th>Core Safety Properties</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>spec/commit_queue.qnt</code><br><code>spec/commit_queue_proofs.lean</code></td>
+                <td><strong>4,149,597</strong> states explored on the configured finite model instance (0 violations, 34.3 s; Level 1 evidence)</td>
+                <td><strong>7/7</strong> protocol-model proofs (5 safety invariants + <code>inv_all</code> &amp; <code>all_invariants</code>)<br>0 <code>sorry</code> · 0 SMT trust · <code>propext</code>, <code>Classical.choice</code>, <code>Quot.sound</code></td>
+                <td>No broken whole-program head, single-tip batch history soundness (failed prefix never marked passed), read-set match at commit, exact candidate-closure evidence binding, no lost accepted commit, cancelled candidate never publishes.</td>
+              </tr>
+              <tr>
+                <td><code>spec/cell_lifecycle.qnt</code><br><code>spec/cell_lifecycle_proofs.lean</code></td>
+                <td><strong>7,287,947</strong> post-hardening states explored under finite <code>mcStateBound</code> instance constants (0 violations, 39.02 s; Level 1 evidence)</td>
+                <td><strong>11/11</strong> protocol-model proofs (unbounded 5 constants)<br>0 <code>sorry</code> · 0 SMT trust · <code>propext</code>, <code>Classical.choice</code>, <code>Quot.sound</code></td>
+                <td>Private per-cell object isolation, supervisor/collector lease-version fencing, live-lease protection, 4-valued positive process-termination evidence before seal/reclaim, exclusive validation slots, CAS head monotonicity.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="code-block">
+          <pre><code class="language-bash"># Typecheck, run scenario tests (including negative bug-control witnesses), and verify Lean 4 model proofs via Veil 2.0
+quint typecheck spec/commit_queue.qnt
+quint test spec/commit_queue_test.qnt
+quint verify spec/commit_queue.qnt --backend veil --proofs spec/commit_queue_proofs.lean --invariants inv_all
+
+quint typecheck spec/cell_lifecycle.qnt
+quint test spec/cell_lifecycle_test.qnt
+quint verify spec/cell_lifecycle.qnt --backend veil --proofs spec/cell_lifecycle_proofs.lean</code></pre>
+          <button class="copy-btn" type="button" data-copy>Copy</button>
+        </div>
+      </section>
+
+      <section id="moon-prove">
+        <h2>Native <code>moon prove</code> — 10 / 10 Live Goals (Why3 1.7.2 + Z3 5.3.3 / CVC5 1.4.2)</h2>
+        <p>Pure algorithmic kernels enable <code>proof_enabled = true</code> in <code>moon.pkg</code> and discharge arithmetic and state invariants via MoonBit 1.0 RC1's bundled Why3 backend and host SMT solvers:</p>
+        <ul>
+          <li><strong>Queue kernel (<code>libs/queue/proofs/kernel.mbt</code>)</strong>: <strong>4/4</strong> formal obligations proved under both mathematical and machine-integer preludes, called directly on production paths where preconditions hold.</li>
+          <li><strong>Ledgerflow accounting kernel (<code>beta-app/ledgerflow/packages/ledger/kernel/</code>)</strong>: <strong>6/6</strong> formal obligations (conservation-of-value and checked <code>Int64</code> overflow-free balance updates) proved under BOTH default AND <code>prelude_proof_machine_int</code> with <strong>0 timeouts</strong>.</li>
+          <li><strong>Honest prover accounting</strong>: Validation workers parse explicit named proved obligations (<code>N goals proved</code> with <code>N &gt; 0</code>) rather than trusting exit code 0 alone; missing solvers or timeouts are recorded strictly as <code>unsupported</code> or <code>timeout</code>.</li>
+        </ul>
+        <div class="code-block">
+          <pre><code class="language-bash">export PATH="$HOME/.moon/bin:$HOME/.local/bin:$PATH" LC_ALL=C TZ=UTC
+(cd libs/queue &amp;&amp; moon prove proofs)
+(cd beta-app/ledgerflow &amp;&amp; moon prove packages/ledger/kernel)</code></pre>
+          <button class="copy-btn" type="button" data-copy>Copy</button>
+        </div>
+      </section>
+
+      <section id="dst">
+        <h2>1,000,000-Schedule Deterministic Simulation &amp; ITF Trace Conformance</h2>
+        <div class="grid-2">
+          <article class="panel trust-core">
+            <h3>Seeded Fault-Injection DST</h3>
+            <p>Executes <strong>1,000,000</strong> deterministic schedules (25.3M steps, 26.3M invariant checks) injecting concurrent head advances, stale read sets, speculative batch failures, cancellations, cache misses, and lease timeouts under virtual <code>TestClock</code> with 0 invariant violations.</p>
+            <span class="badge badge-simulated">Sensitivity Model</span>
+          </article>
+          <article class="panel trust-core">
+            <h3>Quint ITF Trace Conformance &amp; Host Gates</h3>
+            <p>Replays exported Quint <code>.itf.json</code> execution traces into <code>CommitQueue::step_quint</code> comparing all 14 projected state variables 1:1 (<strong>34/34</strong> traces, <strong>335/335</strong> states, incl. failed-prefix batch witness), alongside <strong>15/15</strong> live Linux worktree-cell host gates.</p>
+            <span class="badge badge-measured">Measured Live</span>
+          </article>
+        </div>
+      </section>
+
+      <section id="evidence-taxonomy">
+        <h2>Exact 10-State Evidence Taxonomy (<code>moonbit-evidence/1</code>)</h2>
+        <p>Enforced simultaneously in <code>schemas/moonbit-evidence.v1.schema.json</code>, <code>schemas/fact_store.sql</code> SQLite triggers, and MoonBit <code>libs/evidence</code> + <code>libs/facts</code>. <strong>No process may ever upgrade one status into a stronger one</strong>, and evidence records remain immutable (reverts append supersession events rather than mutating or deleting records).</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Status</th>
+                <th>Tier</th>
+                <th>Cacheable</th>
+                <th>Operational Semantics</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="badge ev-proved">proved</span></td>
+                <td>Discharged</td>
+                <td>Yes</td>
+                <td>Formal prover (<code>moon prove</code> / Veil / Lean) discharged all named obligations with 0 gaps.</td>
+              </tr>
+              <tr>
+                <td><span class="badge ev-passed">passed</span></td>
+                <td>Verified</td>
+                <td>Yes</td>
+                <td>Sandboxed compiler check, unit/property test suite, or policy gate passed completely.</td>
+              </tr>
+              <tr>
+                <td><span class="badge ev-timeout">timeout</span></td>
+                <td>Inconclusive</td>
+                <td><strong>Never</strong></td>
+                <td>Hard execution deadline hit; recorded for audit and strictly excluded from cache reuse.</td>
+              </tr>
+              <tr>
+                <td><span class="badge ev-unknown">unknown</span></td>
+                <td>Inconclusive</td>
+                <td>Policy-gated</td>
+                <td>SMT solver returned unknown; cannot satisfy an obligation requiring <code>proved</code>.</td>
+              </tr>
+              <tr>
+                <td><span class="badge ev-unsupported">unsupported</span></td>
+                <td>Inconclusive</td>
+                <td>Policy-gated</td>
+                <td>Required solver or capability absent; surfaced honestly instead of faking a pass.</td>
+              </tr>
+              <tr>
+                <td><span class="badge ev-cancelled">cancelled</span></td>
+                <td>Inconclusive</td>
+                <td><strong>Never</strong></td>
+                <td>Superseded or cancelled mid-flight; a cancelled candidate can never publish.</td>
+              </tr>
+              <tr>
+                <td><span class="badge ev-failed">failed</span></td>
+                <td>Rejected</td>
+                <td>Yes</td>
+                <td>Deterministic compilation, test assertion, or policy gate failure.</td>
+              </tr>
+              <tr>
+                <td><span class="badge ev-disproved">disproved</span></td>
+                <td>Rejected</td>
+                <td>Yes</td>
+                <td>Formal specification explicitly refuted.</td>
+              </tr>
+              <tr>
+                <td><span class="badge ev-counterexample">counterexample</span></td>
+                <td>Rejected</td>
+                <td>Yes</td>
+                <td>Concrete falsifying input or trace returned by QuickCheck, Quint, or SMT solver.</td>
+              </tr>
+              <tr>
+                <td><span class="badge ev-tool-error">tool-error</span></td>
+                <td>Rejected</td>
+                <td><strong>Never</strong></td>
+                <td>Sandbox, runner, or infrastructure failure; never conflated with a pass or a killed mutant.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="drwatt-mars">
+        <h2>IOG DrWatt EARS, OpenSpec &amp; MARS Ledgers</h2>
+        <p>Selûne maintains two distinct obligation artifacts—do not conflate their coverage counts:</p>
+
+        <div class="grid-3">
+          <article class="panel trust-core">
+            <h3>DrWatt EARS (<code>requirements.json</code>)</h3>
+            <p>18 structured EARS requirements (<code>SEL-001..SEL-012</code> for platform invariants, <code>SC-001..SC-006</code> for SelûneCraft E2E), each bound to a specification file, check command, and timeout.</p>
+          </article>
+          <article class="panel trust-core">
+            <h3>OpenSpec (<code>specifications/</code>)</h3>
+            <p>Normative behavioral specifications (<code>selune-platform.md</code> and <code>selunecraft-e2e.md</code>) defining observable invariants and failure contracts with stable section anchors.</p>
+          </article>
+          <article class="panel trust-core">
+            <h3>Pre-1.0 vs MARS 1.0 Ledgers</h3>
+            <p><code>spec/SELUNE.mars</code> is a <strong>pre-1.0 (v0.1)</strong> platform ledger listing <code>18/18</code> source IDs and explicit TCB statements (<code>MOONBIT_TCB</code>, <code>WHY3_SMT_TCB</code>, <code>LEAN_VEIL_TCB</code>); it is not MARS 1.0 syntax. The <strong>MARS 1.0</strong> module (<a href="mars.html#use-cases"><code>mars-next/examples/selune_commit_queue/obligations.mars</code></a>) currently binds <strong>1/18</strong> requirements (<code>SEL-005</code>, 7/7 model proofs, <code>QueueImplementation</code> open).</p>
+          </article>
+        </div>
+
+        <div class="code-block">
+          <pre><code class="language-bash"># Inspect the 18 EARS requirements and run the MARS 1.0 commit-queue freshness check
+python3 -c 'import json; d=json.load(open("requirements.json")); print(len(d["requirements"]), "requirements:", [r["id"] for r in d["requirements"]])'
+python3 -B mars-next/tools/mars1/mars1.py check mars-next/examples/selune_commit_queue/obligations.mars --fresh</code></pre>
+          <button class="copy-btn" type="button" data-copy>Copy</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <p><strong>Selûne</strong> — MoonBit 1.0 RC1 Agentic Programming Platform · Apache-2.0 License</p>
+      <div class="footer-links">
+        <a href="https://github.com/CharlesHoskinson/selune">GitHub Repository</a>
+        <a href="index.html">Overview</a>
+        <a href="tools.html">Tool Catalog</a>
+        <a href="architecture.html">Architecture</a>
+        <a href="mars.html">MARS 1.0</a>
+        <a href="selunecraft.html">Examples</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

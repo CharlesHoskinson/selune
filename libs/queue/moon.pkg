@@ -1,0 +1,5 @@
+import {
+  "moonbitlang/core/debug",
+  "hoskinson/agentic_runtime" @rt,
+  "hoskinson/agentic_queue/proofs" @kproofs,
+}

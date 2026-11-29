@@ -1,0 +1,36 @@
+{
+  "schema": "moonbit-agentic-editor-bridge/1",
+  "lspCompanion": {
+    "languageId": "moonbit",
+    "fileExtensions": [".mbt", ".mbti", "moon.pkg", "moon.mod"],
+    "moonIdeCommands": {
+      "definition": ["moon", "ide", "peek-def", "${symbol}", "--loc", "${file}:${line}:${col}"],
+      "references": ["moon", "ide", "find-references", "${symbol}", "--loc", "${file}:${line}:${col}"],
+      "rename": ["moon", "ide", "rename", "${symbol}", "${newName}", "--loc", "${file}:${line}:${col}"],
+      "hover": ["moon", "ide", "hover", "${symbol}", "--loc", "${file}:${line}:${col}"],
+      "outline": ["moon", "ide", "outline", "${dir}"],
+      "workspaceSymbols": ["moon", "ide", "workspace-symbols", "${query}", "--json"],
+      "codelens": ["moon", "ide", "codelens", "${file}", "--json"]
+    }
+  },
+  "agenticActions": {
+    "findByName": ["agentic", "find", "--repo", "${workspaceRoot}", "--name", "${query}"],
+    "findByType": ["agentic", "find", "--repo", "${workspaceRoot}", "--type", "${typeQuery}"],
+    "deps": ["agentic", "deps", "--repo", "${workspaceRoot}", "--def", "${logicalDefId}", "--depth", "2"],
+    "dependents": ["agentic", "dependents", "--repo", "${workspaceRoot}", "--def", "${logicalDefId}", "--depth", "2"],
+    "impact": ["agentic", "impact", "--repo", "${workspaceRoot}", "--def", "${logicalDefId}", "--depth", "3"],
+    "evidence": ["agentic", "evidence", "--repo", "${workspaceRoot}", "--subject", "${logicalDefId}"],
+    "exportScip": ["agentic", "export-scip", "--repo", "${workspaceRoot}", "--out", ".agentic/index.scip.json"],
+    "exportSarif": ["python3", "plugins/editor-ide-plugin/sarif-bridge.py", "--repo", "${workspaceRoot}", "--out", ".agentic/diagnostics.sarif.json"]
+  },
+  "provenancePolicy": {
+    "authoritativeDisplay": ["compiler_resolved", "formal_evidence", "build_metadata", "ffi_manifest"],
+    "badgeAsNonAuthoritative": ["parser_extracted", "human_asserted", "llm_inferred"]
+  },
+  "editors": {
+    "vscode": "package.json",
+    "neovim": "Invoke agenticActions via vim.system / trouble.nvim SARIF loader",
+    "helix": "Configure language-server companion + :sh agentic impact",
+    "zed": "Configure tasks.json pointing to agenticActions"
+  }
+}

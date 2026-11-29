@@ -1,0 +1,9 @@
+pkgtype(kind: "executable")
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/env",
+  "moonbitlang/core/string",
+  "moonbitlang/x/fs",
+  "hoskinson/agentic_sim" @sim,
+}

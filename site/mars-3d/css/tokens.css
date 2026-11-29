@@ -1,0 +1,274 @@
+/* Selûne Design Language v2 — Drop-in CSS Custom Properties & Browser Surface Theming
+ * Inspired by Google Material Design 3 + Impeccable Craft Floor + Forgotten Realms Selûne
+ * License: Apache-2.0
+ */
+
+/* ==========================================================================
+ * 1. Astral Midnight (Dark — Default Engineering Theme)
+ * ========================================================================== */
+:root,
+[data-theme="midnight"] {
+  color-scheme: dark;
+
+  /* M3 System Color Roles */
+  --selune-sys-color-primary: #38E8C6;
+  --selune-sys-color-on-primary: #04261F;
+  --selune-sys-color-primary-container: #0C3D35;
+  --selune-sys-color-on-primary-container: #A8F9E7;
+
+  --selune-sys-color-secondary: #38BDF8;
+  --selune-sys-color-on-secondary: #042235;
+  --selune-sys-color-secondary-container: #0C334D;
+  --selune-sys-color-on-secondary-container: #BAE6FD;
+
+  --selune-sys-color-tertiary: #B79CFF;
+  --selune-sys-color-on-tertiary: #1E0B4B;
+  --selune-sys-color-tertiary-container: #2C1F56;
+  --selune-sys-color-on-tertiary-container: #E5DBFF;
+
+  --selune-sys-color-warning: #FBBF24;
+  --selune-sys-color-on-warning: #2A1A02;
+  --selune-sys-color-warning-container: #422B05;
+  --selune-sys-color-on-warning-container: #FDE68A;
+
+  --selune-sys-color-error: #FF758F;
+  --selune-sys-color-on-error: #380410;
+  --selune-sys-color-error-container: #4C1020;
+  --selune-sys-color-on-error-container: #FFD6DE;
+
+  --selune-sys-color-silver: #DCE7F5;
+  --selune-sys-color-on-silver: #0B1324;
+  --selune-sys-color-silver-container: #182744;
+  --selune-sys-color-on-silver-container: #E6EFFA;
+
+  /* M3 5-Step Tonal Surface Container Ramp */
+  --selune-sys-color-surface-container-lowest: #050811;
+  --selune-sys-color-surface: #070B16;
+  --selune-sys-color-surface-container-low: #0B1222;
+  --selune-sys-color-surface-container: #101A30;
+  --selune-sys-color-surface-container-high: #162340;
+  --selune-sys-color-surface-container-highest: #1D2D4F;
+
+  --selune-sys-color-on-surface: #F0F5FC;
+  --selune-sys-color-on-surface-variant: #B8C8DF;
+  --selune-sys-color-on-surface-muted: #9BB0CF;
+  --selune-sys-color-outline: #748EB5;
+  --selune-sys-color-outline-variant: #2A3E63;
+
+  --selune-sys-color-inverse-surface: #E8EFF8;
+  --selune-sys-color-inverse-on-surface: #0B1324;
+  --selune-sys-color-inverse-primary: #08665E;
+
+  /* M3 Typography Stacks & Scale */
+  --selune-sys-font-display: 'Cinzel', 'Space Grotesk', system-ui, sans-serif;
+  --selune-sys-font-headline: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+  --selune-sys-font-plain: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --selune-sys-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  --selune-sys-typescale-display-size: 3.5rem;
+  --selune-sys-typescale-headline-size: 2rem;
+  --selune-sys-typescale-title-size: 1.25rem;
+  --selune-sys-typescale-body-size: 1rem;
+  --selune-sys-typescale-label-size: 0.75rem;
+  --selune-sys-typescale-mono-size: 0.875rem;
+
+  /* M3 Shape Scale */
+  --selune-sys-shape-none: 0px;
+  --selune-sys-shape-xs: 4px;
+  --selune-sys-shape-sm: 8px;
+  --selune-sys-shape-md: 12px;
+  --selune-sys-shape-lg: 16px;
+  --selune-sys-shape-xl: 28px;
+  --selune-sys-shape-full: 9999px;
+
+  /* 8pt Spacing Grid */
+  --selune-sys-space-1: 4px;
+  --selune-sys-space-2: 8px;
+  --selune-sys-space-3: 12px;
+  --selune-sys-space-4: 16px;
+  --selune-sys-space-5: 24px;
+  --selune-sys-space-6: 32px;
+  --selune-sys-space-7: 48px;
+  --selune-sys-space-8: 64px;
+
+  /* M3 Elevation Shadows (Real offset + soft blur; zero decorative neon halos) */
+  --selune-sys-elevation-0: none;
+  --selune-sys-elevation-1: none;
+  --selune-sys-elevation-2: none;
+  --selune-sys-elevation-3: 0 4px 14px -2px rgba(2, 6, 18, 0.45);
+  --selune-sys-elevation-4: 0 8px 22px -4px rgba(2, 6, 18, 0.55);
+  --selune-sys-elevation-5: 0 14px 34px -6px rgba(2, 6, 18, 0.65);
+
+  /* M3 Physics-Based Motion Tokens (Standard default; Expressive opt-in) */
+  --selune-sys-motion-spatial-fast: 200ms cubic-bezier(0.2, 0, 0, 1);
+  --selune-sys-motion-spatial-default: 300ms cubic-bezier(0.2, 0, 0, 1);
+  --selune-sys-motion-spatial-slow: 450ms cubic-bezier(0.2, 0, 0, 1);
+  --selune-sys-motion-effects-fast: 120ms cubic-bezier(0.31, 0.94, 0.34, 1);
+  --selune-sys-motion-effects-default: 200ms cubic-bezier(0.34, 0.8, 0.34, 1);
+  --selune-sys-motion-effects-slow: 300ms cubic-bezier(0.34, 0.8, 0.34, 1);
+  --selune-sys-motion-expressive-spatial-fast: 260ms cubic-bezier(0.42, 1.67, 0.21, 0.9);
+  --selune-sys-motion-expressive-spatial-default: 400ms cubic-bezier(0.38, 1.21, 0.22, 1);
+  --selune-sys-motion-expressive-spatial-slow: 550ms cubic-bezier(0.39, 1.29, 0.35, 0.98);
+
+  /* Legacy v1 Compatibility Aliases */
+  --selune-bg-canvas: var(--selune-sys-color-surface);
+  --selune-bg-surface: var(--selune-sys-color-surface-container-low);
+  --selune-bg-elevated: var(--selune-sys-color-surface-container-high);
+  --selune-border-subtle: var(--selune-sys-color-outline-variant);
+  --selune-border-strong: var(--selune-sys-color-outline);
+  --selune-text-primary: var(--selune-sys-color-on-surface);
+  --selune-text-secondary: var(--selune-sys-color-on-surface-variant);
+  --selune-text-muted: var(--selune-sys-color-on-surface-muted);
+  --selune-silver: var(--selune-sys-color-silver);
+  --selune-moonglow: var(--selune-sys-color-primary);
+  --selune-silverfire: var(--selune-sys-color-secondary);
+  --selune-amethyst: var(--selune-sys-color-tertiary);
+  --selune-waxing: var(--selune-sys-color-warning);
+  --selune-umbra: var(--selune-sys-color-error);
+  --selune-font-display: var(--selune-sys-font-display);
+  --selune-font-sans: var(--selune-sys-font-plain);
+  --selune-font-mono: var(--selune-sys-font-mono);
+  --selune-radius-sm: var(--selune-sys-shape-sm);
+  --selune-radius-md: var(--selune-sys-shape-md);
+  --selune-radius-pill: var(--selune-sys-shape-full);
+}
+
+/* ==========================================================================
+ * 2. Celestial Vellum (Light — House of the Moon White Marble)
+ * ========================================================================== */
+[data-theme="vellum"] {
+  color-scheme: light;
+
+  --selune-sys-color-primary: #08665E;
+  --selune-sys-color-on-primary: #FFFFFF;
+  --selune-sys-color-primary-container: #CCF5EC;
+  --selune-sys-color-on-primary-container: #043A35;
+
+  --selune-sys-color-secondary: #035E91;
+  --selune-sys-color-on-secondary: #FFFFFF;
+  --selune-sys-color-secondary-container: #D6F0FD;
+  --selune-sys-color-on-secondary-container: #072E4A;
+
+  --selune-sys-color-tertiary: #6324C9;
+  --selune-sys-color-on-tertiary: #FFFFFF;
+  --selune-sys-color-tertiary-container: #EAE2FF;
+  --selune-sys-color-on-tertiary-container: #2A0D5E;
+
+  --selune-sys-color-warning: #8A3B0B;
+  --selune-sys-color-on-warning: #FFFFFF;
+  --selune-sys-color-warning-container: #FEF0C7;
+  --selune-sys-color-on-warning-container: #451A03;
+
+  --selune-sys-color-error: #AD1237;
+  --selune-sys-color-on-error: #FFFFFF;
+  --selune-sys-color-error-container: #FFE0E6;
+  --selune-sys-color-on-error-container: #520518;
+
+  --selune-sys-color-silver: #1E293B;
+  --selune-sys-color-on-silver: #F7F9FC;
+  --selune-sys-color-silver-container: #DFE7F2;
+  --selune-sys-color-on-silver-container: #0F172A;
+
+  --selune-sys-color-surface-container-lowest: #FFFFFF;
+  --selune-sys-color-surface: #F7F9FC;
+  --selune-sys-color-surface-container-low: #F0F4FA;
+  --selune-sys-color-surface-container: #E7EEF7;
+  --selune-sys-color-surface-container-high: #DEE7F3;
+  --selune-sys-color-surface-container-highest: #D4E0EE;
+
+  --selune-sys-color-on-surface: #0B1324;
+  --selune-sys-color-on-surface-variant: #2E4260;
+  --selune-sys-color-on-surface-muted: #405370;
+  --selune-sys-color-outline: #556A8A;
+  --selune-sys-color-outline-variant: #B8C8DC;
+
+  --selune-sys-color-inverse-surface: #101A30;
+  --selune-sys-color-inverse-on-surface: #F0F5FC;
+  --selune-sys-color-inverse-primary: #38E8C6;
+
+  --selune-sys-elevation-3: 0 4px 12px -2px rgba(11, 19, 36, 0.10);
+  --selune-sys-elevation-4: 0 8px 20px -4px rgba(11, 19, 36, 0.14);
+  --selune-sys-elevation-5: 0 14px 30px -6px rgba(11, 19, 36, 0.18);
+}
+
+/* ==========================================================================
+ * 3. Impeccable Browser Surface Theming & Typography Hygiene
+ * ========================================================================== */
+html {
+  background-color: var(--selune-sys-color-surface);
+  color: var(--selune-sys-color-on-surface);
+  font-family: var(--selune-sys-font-plain);
+  caret-color: var(--selune-sys-color-primary);
+  scrollbar-color: var(--selune-sys-color-outline-variant) var(--selune-sys-color-surface-container-lowest);
+  scrollbar-width: thin;
+}
+
+::selection {
+  background-color: var(--selune-sys-color-primary-container);
+  color: var(--selune-sys-color-on-primary-container);
+}
+
+:focus-visible {
+  outline: 2px solid var(--selune-sys-color-secondary);
+  outline-offset: 2px;
+}
+
+a {
+  text-underline-offset: 0.2em;
+  text-decoration-thickness: 1px;
+}
+
+h1, h2, h3 {
+  text-wrap: balance;
+}
+
+code, pre, kbd, samp,
+.selune-mono,
+.selune-tabular {
+  font-family: var(--selune-sys-font-mono);
+  font-variant-numeric: tabular-nums slashed-zero;
+}
+
+table td,
+table th,
+.selune-metric {
+  font-variant-numeric: tabular-nums;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--selune-sys-color-surface-container-lowest);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--selune-sys-color-outline-variant);
+  border-radius: var(--selune-sys-shape-xs);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--selune-sys-color-outline);
+}
+
+/* ==========================================================================
+ * 4. Reduced Motion Policy
+ * ========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  :root,
+  [data-theme="midnight"],
+  [data-theme="vellum"] {
+    --selune-sys-motion-spatial-fast: 0ms linear;
+    --selune-sys-motion-spatial-default: 0ms linear;
+    --selune-sys-motion-spatial-slow: 0ms linear;
+    --selune-sys-motion-expressive-spatial-fast: 0ms linear;
+    --selune-sys-motion-expressive-spatial-default: 0ms linear;
+    --selune-sys-motion-expressive-spatial-slow: 0ms linear;
+  }
+
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,319 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_sim"
+
+import {
+  "hoskinson/agentic_queue",
+  "hoskinson/agentic_runtime",
+  "moonbitlang/core/bigint",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn build_fleet_metrics(Int32, String, Int32, Int64, UInt64, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int64, Int64, Array[Int64], Int32) -> FleetScaleMetrics
+
+pub fn compute_toolchain_digest_from_lock(String) -> Result[String, String]
+
+pub fn decode_commit_queue_snapshot(@json.Json) -> Result[CommitQueueSnapshot, String]
+
+pub fn decode_itf_bigint(@json.Json) -> Result[@bigint.BigInt, String]
+
+pub fn decode_itf_bool(@json.Json) -> Result[Bool, String]
+
+pub fn decode_itf_int(@json.Json) -> Result[Int32, String]
+
+pub fn decode_itf_int_list(@json.Json) -> Result[Array[Int32], String]
+
+pub fn decode_itf_int_set(@json.Json) -> Result[Array[Int32], String]
+
+pub fn decode_itf_map_entries(@json.Json) -> Result[Array[(@json.Json, @json.Json)], String]
+
+pub fn decode_itf_variant_tag(@json.Json) -> Result[String, String]
+
+pub fn default_trace_config() -> TraceConfig
+
+pub fn dst_summary_to_json(DstCampaignSummary) -> @json.Json
+
+pub fn fleet_load_report_to_json(FleetLoadReport) -> @json.Json
+
+pub fn fleet_metrics_to_json(FleetScaleMetrics) -> @json.Json
+
+pub fn load_default_toolchain_digest(lock_path? : String) -> Result[String, String]
+
+pub fn optional_nondet(@json.Json, String) -> Result[@json.Json?, String]
+
+pub fn parse_itf(String) -> Result[ItfTrace, ConnectError]
+
+pub fn parse_itf_with_config(String, TraceConfig) -> Result[ItfTrace, ConnectError]
+
+pub fn percentile_i64(Array[Int64], Int32) -> Int64
+
+pub fn project_queue_to_snapshot(@agentic_queue.CommitQueue) -> CommitQueueSnapshot
+
+pub fn[D, S : Eq + @debug.Debug] replay(ItfTrace, D, (D, String, @json.Json) -> Result[D, String], (D) -> S, (@json.Json) -> Result[S, String]) -> Result[ReplaySummary, ConnectError]
+
+pub fn replay_commit_queue_suite(Array[ItfTrace], broken_cancel? : Bool) -> Result[ReplaySuiteSummary, SuiteError]
+
+pub fn[D, S : Eq + @debug.Debug] replay_suite(Array[ItfTrace], () -> D, (D, String, @json.Json) -> Result[D, String], (D) -> S, (@json.Json) -> Result[S, String]) -> Result[ReplaySuiteSummary, SuiteError]
+
+pub fn required_nondet(@json.Json, String) -> Result[@json.Json, String]
+
+pub fn resolve_repo_root() -> Result[String, String]
+
+pub fn run_dst_campaign(UInt64, Int32, FaultConfig) -> DstCampaignSummary
+
+pub fn run_effect_concurrency_dst(UInt64, Int32) -> EffectDstSummary
+
+pub fn run_fleet_scenario(Int32, Bool, UInt64, toolchain_digest? : String) -> FleetScaleMetrics
+
+pub fn run_full_m7_fleet_load(UInt64, toolchain_digest? : String, lock_path? : String) -> FleetLoadReport
+
+pub fn splitmix64_mix(UInt64) -> UInt64
+
+pub fn verify_dst_reproducibility(UInt64, Int32, FaultConfig) -> (Bool, DstCampaignSummary)
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct CandSnapshot {
+  cand_id : Int32
+  status : String
+  base_rev : Int32
+  read_d1 : Int32
+  read_d2 : Int32
+  write_defs : Array[Int32]
+  needs_lease : Array[Int32]
+  generation : Int32
+  closure_digest : Int32
+  evidence_valid : Bool
+  evidence_closure : Int32
+  alone_valid : Bool
+  is_revert : Bool
+  revert_target_rev : Int32
+}
+
+pub struct CommitQueueDriver {
+  queue : @agentic_queue.CommitQueue
+  broken_cancel : Bool
+}
+pub fn CommitQueueDriver::new(broken_cancel? : Bool) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CommitQueueSnapshot {
+  head_rev : Int32
+  history : Array[Int32]
+  prev_history_len : Int32
+  head_d1 : Int32
+  head_d2 : Int32
+  rev_wp_ok : Array[(Int32, Bool)]
+  candidates : Array[CandSnapshot]
+  queue : Array[Int32]
+  spec_1 : String
+  spec_2 : String
+  spec_3 : String
+  lease_h1 : Int32
+  accepted_commits : Array[CommitRecordSnapshot]
+  committed_set : Array[Int32]
+  committed_cand_ids : Array[Int32]
+  cancelled_cands : Array[Int32]
+  superseded_revs : Array[Int32]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CommitRecordSnapshot {
+  cand_id : Int32
+  rev : Int32
+  closure_digest : Int32
+  evidence_valid : Bool
+  evidence_closure : Int32
+  read_d1 : Int32
+  read_d2 : Int32
+  head_d1 : Int32
+  head_d2 : Int32
+  whole_program_passed : Bool
+  prefix_spec_outcome : String
+  batch_tip_passed : Bool
+  alone_valid : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ConnectError {
+  TraceDecode(String)
+  DriverRejected(Int32, String, String)
+  StateDiverged(Int32, String, String, String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DstCampaignSummary {
+  base_seed : UInt64
+  schedules_run : Int32
+  total_steps : Int64
+  total_invariant_checks : Int64
+  total_commits_landed : Int64
+  total_replays : Int64
+  total_replay_conflicts : Int64
+  total_bisections : Int64
+  total_cancellations : Int64
+  total_reverts_landed : Int64
+  total_stale_attacks_rejected : Int64
+  total_worker_crashes : Int64
+  total_test_timeouts : Int64
+  total_midflight_callers : Int64
+  total_reorders : Int64
+  total_lease_expiries : Int64
+  invariant_violations : Int32
+  first_violation_seed : UInt64
+  first_violation_detail : String
+  campaign_checksum : UInt64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EffectDstSummary {
+  schedules_run : Int32
+  cleanup_gap_checks : Int32
+  failure_overwrite_checks : Int32
+  startup_race_checks : Int32
+  wakeup_checks : Int32
+  negative_control_caught : Bool
+  violations : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FaultConfig {
+  worker_crash_bps : Int32
+  test_timeout_bps : Int32
+  reorder_bps : Int32
+  midflight_caller_bps : Int32
+  stale_evidence_attack_bps : Int32
+  cancel_bps : Int32
+  lease_expire_bps : Int32
+}
+pub fn FaultConfig::adversarial() -> Self
+pub fn FaultConfig::clean() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FleetLoadReport {
+  schema : String
+  toolchain_digest : String
+  scenarios : Array[FleetScaleMetrics]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FleetScaleMetrics {
+  agent_count : Int32
+  workload_profile : String
+  seams : Int32
+  simulated_duration_ms : Int64
+  seed : UInt64
+  proposals : Int32
+  commits_landed : Int32
+  aborts : Int32
+  retries : Int32
+  replays_succeeded : Int32
+  replays_conflicted : Int32
+  bisections : Int32
+  hotspot_contentions : Int32
+  cache_hits : Int32
+  cache_misses : Int32
+  total_validation_compute_ms : Int64
+  wasted_validation_compute_ms : Int64
+  throughput_commits_per_hr : Double
+  abort_rate : Double
+  retry_rate : Double
+  wasted_compute_ratio : Double
+  cache_hit_rate : Double
+  queue_latency_p50_ms : Int64
+  queue_latency_p95_ms : Int64
+  queue_latency_max_ms : Int64
+  invariant_violations : Int32
+}
+
+pub(all) struct ItfState {
+  index : Int32
+  action : String
+  nondet_picks : @json.Json
+  value : @json.Json
+}
+
+pub(all) struct ItfTrace {
+  states : Array[ItfState]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReplaySuiteSummary {
+  traces_checked : Int32
+  states_checked : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReplaySummary {
+  states_checked : Int32
+}
+
+pub struct SimEnv {
+  rng : SimRng
+  faults : FaultConfig
+  stats : SimFaultStats
+  toolchain_digest : String
+  clock : @agentic_runtime.ClockService
+  trace : @agentic_runtime.TraceService
+  store : @agentic_runtime.ProjectStore
+  services : @agentic_runtime.ValidationServices
+}
+pub fn SimEnv::new(UInt64, String, Map[String, String], String, FaultConfig) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SimFaultStats {
+  mut worker_crashes : Int32
+  mut test_timeouts : Int32
+  mut reorders : Int32
+  mut midflight_callers : Int32
+  mut stale_evidence_attacks : Int32
+  mut cancellations : Int32
+  mut lease_expiries : Int32
+  mut process_faults : Int32
+}
+pub fn SimFaultStats::add_from(Self, Self) -> Unit
+pub fn SimFaultStats::new() -> Self
+
+pub struct SimRng {
+  mut state : UInt64
+  seed : UInt64
+  mut draws : UInt64
+}
+pub fn SimRng::chance(Self, Int32, Int32) -> Bool
+pub fn SimRng::chance_bps(Self, Int32) -> Bool
+pub fn SimRng::draw_count(Self) -> UInt64
+pub fn SimRng::fork(Self, UInt64) -> Self
+pub fn SimRng::new(UInt64) -> Self
+pub fn SimRng::next_int(Self, Int32) -> Int32
+pub fn SimRng::next_int_range(Self, Int32, Int32) -> Int32
+pub fn SimRng::next_u64(Self) -> UInt64
+pub fn SimRng::original_seed(Self) -> UInt64
+pub fn[T] SimRng::shuffle(Self, Array[T]) -> Unit
+
+pub struct SimScheduler[T] {
+  ready : Array[T]
+  mut dispatched : Int32
+}
+pub fn[T] SimScheduler::enqueue(Self[T], T) -> Unit
+pub fn[T] SimScheduler::is_empty(Self[T]) -> Bool
+pub fn[T] SimScheduler::len(Self[T]) -> Int32
+pub fn[T] SimScheduler::new() -> Self[T]
+pub fn[T] SimScheduler::next_event(Self[T], SimRng, Int32, SimFaultStats) -> T?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SuiteError {
+  EmptySuite
+  TraceFailed(Int32, ConnectError)
+}
+
+pub(all) struct TraceConfig {
+  state_path : Array[String]
+  nondet_path : Array[String]
+}
+
+// Type aliases
+
+// Traits

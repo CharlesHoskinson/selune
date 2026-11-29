@@ -1,0 +1,133 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_knowledge"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn compute_object_store_key(String, String, String) -> String
+
+pub let describes_relation : String
+
+pub fn extract_wikilinks(String) -> Array[String]
+
+pub fn fail_open_wiki_query(String, WikiState, max_hits? : Int32) -> WikiContextBundle
+
+pub fn is_allowed_non_code_path(String) -> (Bool, String)
+
+pub let knowledge_provenance : String
+
+pub fn link_non_code_document(String, String, String, String, Array[CompilerDefRef]) -> Array[DescribesEdge]
+
+pub fn parse_wiki_frontmatter(String) -> (WikiPageMeta?, String)
+
+pub fn parse_wiki_index(String) -> Array[WikiIndexEntry]
+
+pub fn parse_wiki_log_tail(String, Int32) -> Array[WikiLogEntry]
+
+pub fn query_fail_open(String, String, KnowledgeState) -> FailOpenQueryResult
+
+pub fn score_wiki_query(String, Array[WikiIndexEntry], Map[String, String], max_hits? : Int32) -> Array[WikiHit]
+
+pub fn wiki_bundle_to_json(WikiContextBundle) -> String
+
+pub let wiki_provenance : String
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct CompilerDefRef {
+  logical_id : String
+  qualified_name : String
+  signature : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DescribesEdge {
+  concept_id : String
+  concept_label : String
+  relation : String
+  target_def : String
+  provenance : String
+  doc_path : String
+  mention : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FailOpenQueryResult {
+  target_def : String
+  compiler_signature : String
+  compiler_provenance : String
+  knowledge_status : String
+  knowledge_reason : String
+  describes : Array[DescribesEdge]
+  commit_path_affected : Bool
+  source_wins : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum KnowledgeState {
+  Available(Array[DescribesEdge])
+  Unavailable(String)
+  Stale(String)
+  Corrupt(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WikiContextBundle {
+  provenance : String
+  status : String
+  reason : String
+  commit_path_affected : Bool
+  source_wins : Bool
+  hits : Array[WikiHit]
+  sim_warnings : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WikiHit {
+  rel_path : String
+  title : String
+  score : Int32
+  snippet : String
+  wikilinks : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WikiIndexEntry {
+  title : String
+  rel_path : String
+  summary : String
+  section : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WikiLogEntry {
+  timestamp : String
+  op : String
+  title : String
+  bullets : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WikiPageMeta {
+  title : String
+  page_type : String
+  tags : Array[String]
+  sources : Array[String]
+  last_updated : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WikiState {
+  WikiAvailable(Array[WikiIndexEntry], Map[String, String], Array[String])
+  WikiUnavailable(String)
+  WikiStale(String)
+  WikiCorrupt(String)
+}
+
+// Type aliases
+
+// Traits

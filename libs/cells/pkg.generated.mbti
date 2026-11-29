@@ -1,0 +1,452 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_cells"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn build_cas_land_args(String, String, String) -> Array[String]
+
+pub fn build_cow_seed_args(String, String) -> Array[String]
+
+pub fn build_merge_tree_args(String, String, String) -> Array[String]
+
+pub fn build_publish_candidate_args(String, String, String) -> Array[String]
+
+pub fn build_sandbox_exec_args(HubConfig, SandboxPolicy, String, String, Array[String]) -> Array[String]
+
+pub fn build_worktree_add_args(String, String, String, String) -> Array[String]
+
+pub fn collect_metrics(CellRegistry, Array[ReconcileFinding], Int32, Int64, Int64, Int32, Int64, Int32, Int32, Int32) -> MetricsSnapshot
+
+pub fn compute_roots(CellRegistry, Array[String]) -> Result[LiveRoots, CellError]
+
+pub fn evaluate_ref_transaction(CellRole, String) -> RefTxDecision
+
+pub fn generate_cell_id(String, Int64) -> String
+
+pub fn json_escape(String) -> String
+
+pub fn json_opt_i64(Int64?) -> String
+
+pub fn json_opt_str(String?) -> String
+
+pub fn json_str(String) -> String
+
+pub fn plan_eviction(CellRegistry, Array[QuarantinedDirInfo], Int64) -> Result[Array[EvictionCandidate], CellError]
+
+pub fn plan_reclaim(CellRegistry, CellRole, String, Bool, Bool, Bool, Bool, Bool, Bool, Bool, String) -> Result[Array[PlannedReclaimAction], CellError]
+
+pub fn reconcile(CellRegistry, CellRole, HostInventory, Bool) -> Result[Array[ReconcileFinding], CellError]
+
+pub fn reference_transaction_hook_script() -> String
+
+pub fn validate_cell_path(String, String, String, Bool) -> Result[Unit, CellError]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct AuditEntry {
+  timestamp_ms : Int64
+  cell : String
+  role : CellRole
+  action : String
+  reason : String
+  dry_run : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BatchConvergenceResult {
+  new_head : String
+  landed : Array[String]
+  textual_conflicts : Array[String]
+  validation_rejected : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CellError {
+  CellNotFound(String)
+  CellAlreadyExists(String)
+  CasVersionMismatch(cell~ : String, expected~ : Int64, actual~ : Int64)
+  UnauthorizedRole(role~ : CellRole, action~ : String)
+  InvalidTransition(cell~ : String, from~ : CellState, to~ : CellState)
+  InvalidPath(String)
+  InvalidRef(String)
+  RegistryUnreachable(String)
+  AdmissionRejected(reason~ : String)
+  LeaseExpired(cell~ : String, expired_at~ : Int64, now_ms~ : Int64)
+  StaleHeadCas(expected~ : String, actual~ : String)
+  MergeConflict(candidate~ : String, files~ : Array[String])
+  ProcessesStillAlive(cell~ : String)
+  ProcessObservationError(cell~ : String, detail~ : String)
+  CollectorFenceMismatch(cell~ : String, expected~ : Int64, actual~ : Int64)
+  ValidationRequired(String)
+  ValidationSlotBusy(String)
+  TreeMismatch(expected~ : String, actual~ : String)
+  UnmanagedWorktreeProtected(path~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CellRecord {
+  cell : String
+  task : String
+  host : String
+  path : String
+  cgroup : String
+  base : String
+  state : CellState
+  candidate : String?
+  candidate_ref : String?
+  salvage_ref : String?
+  salvage_expires_ms : Int64?
+  hold_expires_ms : Int64?
+  lease_expires_ms : Int64
+  created_ms : Int64
+  updated_ms : Int64
+  sealed_ms : Int64?
+  reclaimed_ms : Int64?
+  disk_bytes : Int64
+  collector_owner : String?
+  collector_fence : Int64
+  collector_lease_expires_ms : Int64
+  version : Int64
+}
+pub fn CellRecord::to_json(Self) -> String
+
+pub struct CellRegistry {
+  config : HubConfig
+  mut now_ms : Int64
+  mut healthy : Bool
+  mut next_seq : Int64
+  entropy_seed : String
+  records : Map[String, CellRecord]
+  ever_issued_ids : Map[String, Bool]
+  audit_log : Array[AuditEntry]
+  reclaim_latencies_ms : Array[Int64]
+}
+pub fn CellRegistry::active_worktree_count(Self) -> Int32
+pub fn CellRegistry::advance_clock(Self, Int64) -> Int64
+pub fn CellRegistry::all_records(Self) -> Array[CellRecord]
+pub fn CellRegistry::check_admission(Self, Int64) -> Result[Unit, CellError]
+pub fn CellRegistry::claim_for_reclaim(Self, CellRole, String, Int64, String, String, collector_lease_ms? : Int64, takeover? : Bool) -> Result[CellRecord, CellError]
+pub fn CellRegistry::clock_ms(Self) -> Int64
+pub fn CellRegistry::create_cell(Self, CellRole, String, String, String, Int64, Bool) -> Result[CellRecord, CellError]
+pub fn CellRegistry::expire_leases(Self, CellRole) -> Result[Array[String], CellError]
+pub fn CellRegistry::get(Self, String) -> CellRecord?
+pub fn CellRegistry::has_active_hold(Self, CellRecord) -> Bool
+pub fn CellRegistry::is_healthy(Self) -> Bool
+pub fn CellRegistry::is_lease_live(Self, CellRecord) -> Bool
+pub fn CellRegistry::mark_abandoned(Self, CellRole, String, Int64, String) -> Result[CellRecord, CellError]
+pub fn CellRegistry::mark_reclaimed(Self, CellRole, String, Int64, Int64, String) -> Result[CellRecord, CellError]
+pub fn CellRegistry::new(HubConfig, Int64, String) -> Self
+pub fn CellRegistry::renew_lease(Self, CellRole, String, Int64, Int64) -> Result[CellRecord, CellError]
+pub fn CellRegistry::seal_cell(Self, CellRole, String, Int64, Int64, CgroupObservation, String?, String) -> Result[CellRecord, CellError]
+pub fn CellRegistry::set_debug_hold(Self, CellRole, String, Int64, Int64) -> Result[CellRecord, CellError]
+pub fn CellRegistry::set_healthy(Self, Bool) -> Unit
+pub fn CellRegistry::start_running(Self, CellRole, String, Int64) -> Result[CellRecord, CellError]
+pub fn CellRegistry::submit_cell(Self, CellRole, String, Int64, String) -> Result[CellRecord, CellError]
+pub fn CellRegistry::total_disk_bytes(Self) -> Int64
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CellRole {
+  Agent
+  Supervisor
+  Queue
+  Collector
+}
+pub fn CellRole::as_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CellState {
+  Created
+  Running
+  Submitted
+  Abandoned
+  Sealed
+  Reclaimed
+}
+pub fn CellState::as_wire_string(Self) -> String
+pub fn CellState::from_wire_string(String) -> Self?
+pub fn CellState::is_terminal(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CgroupObservation {
+  ConfirmedAbsent
+  ConfirmedEmpty
+  Populated(Int32)
+  ObservationError(String)
+}
+pub fn CgroupObservation::is_confirmed_dead(Self) -> Bool
+
+pub struct ConvergenceQueue {
+  mut main_head : String
+  history : Array[String]
+  pending : Array[QueuedCandidate]
+  validation_pool : Array[ValidationSlot]
+  mut next_lease_seq : Int64
+  mut clean_merges : Int32
+  mut textual_conflicts : Int32
+  mut validation_failures : Int32
+}
+pub fn ConvergenceQueue::acquire_validation_slot(Self, String, Int64, Int64, String) -> ValidationSlot?
+pub fn ConvergenceQueue::cas_land(Self, CellRole, String, String, String, ValidationReceipt) -> Result[String, CellError]
+pub fn ConvergenceQueue::converge_batch(Self, CellRole, Array[QueuedCandidate], (String, QueuedCandidate) -> MergeTreeOutcome, (String, String, Array[String]) -> String, (String, Array[String]) -> ValidationOutcome) -> Result[BatchConvergenceResult, CellError]
+pub fn ConvergenceQueue::enqueue(Self, QueuedCandidate) -> Unit
+pub fn ConvergenceQueue::head(Self) -> String
+pub fn ConvergenceQueue::invalidate_validation_slot(Self, String) -> ValidationSlot?
+pub fn ConvergenceQueue::new(String, Int32, String) -> Self
+pub fn ConvergenceQueue::release_validation_slot(Self, String, String) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EvictionCandidate {
+  tier : EvictionTier
+  target : String
+  created_ms : Int64
+  disk_bytes : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EvictionTier {
+  QuarantinedDir
+  SealedCell
+  AbandonedCell
+  DebugHold
+}
+pub fn EvictionTier::priority(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HostInventory {
+  worktrees : Array[ObservedWorktree]
+  cell_dirs_without_metadata : Array[String]
+  cgroups : Array[ObservedCgroup]
+  candidate_refs : Array[ObservedCandidateRef]
+  quarantined_dirs : Array[QuarantinedDirInfo]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HubConfig {
+  hub_path : String
+  cells_root : String
+  trash_root : String
+  golden_worktree : String?
+  default_lease_ms : Int64
+  renew_interval_ms : Int64
+  salvage_ttl_ms : Int64
+  candidate_orphan_grace_ms : Int64
+  gc_prune_expire : String
+  high_water_bytes : Int64
+  max_cells : Int32
+  per_cell_max_bytes : Int64
+  max_salvage_bytes : Int64
+  salvage_exclude_dirs : Array[String]
+}
+pub fn HubConfig::default(String, String, String) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LiveRoots {
+  live_lease_cells : Map[String, Bool]
+  queued_candidate_refs : Map[String, Bool]
+  held_cells : Map[String, Bool]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MergeTreeOutcome {
+  CleanTree(tree_oid~ : String)
+  TextualConflict(files~ : Array[String])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MetricsSnapshot {
+  timestamp_ms : Int64
+  created_count : Int32
+  running_count : Int32
+  submitted_count : Int32
+  abandoned_count : Int32
+  sealed_count : Int32
+  reclaimed_count : Int32
+  oldest_created_age_ms : Int64
+  oldest_running_age_ms : Int64
+  oldest_submitted_age_ms : Int64
+  oldest_abandoned_age_ms : Int64
+  oldest_sealed_age_ms : Int64
+  orphans_worktree_marked : Int32
+  orphans_unmanaged_reported : Int32
+  orphans_cell_dir : Int32
+  orphans_worktree_meta : Int32
+  orphans_cgroup : Int32
+  orphans_candidate_ref : Int32
+  orphans_stale_running : Int32
+  reclaim_count : Int32
+  reclaim_latency_max_ms : Int64
+  reclaim_latency_avg_ms : Int64
+  total_disk_bytes : Int64
+  high_water_bytes : Int64
+  salvage_count : Int32
+  salvage_bytes : Int64
+  hub_size_bytes : Int64
+  unreachable_objects : Int32
+  maintenance_duration_ms : Int64
+  worktree_count : Int32
+  tasks_in_progress : Int32
+  queue_clean_merges : Int32
+  queue_textual_conflicts : Int32
+  queue_validation_failures : Int32
+}
+pub fn MetricsSnapshot::to_json(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ObservedCandidateRef {
+  cell_id : String
+  ref_name : String
+  in_queue : Bool
+  age_ms : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ObservedCgroup {
+  cell_id : String
+  observation : CgroupObservation
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ObservedWorktree {
+  path : String
+  cell_id : String?
+  has_cell_marker : Bool
+  locked : Bool
+  dir_exists : Bool
+  metadata_exists : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PlannedReclaimAction {
+  cell : String
+  step : ReclaimStep
+  reason : String
+  dry_run : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct QuarantinedDirInfo {
+  name : String
+  disk_bytes : Int64
+  age_ms : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct QueuedCandidate {
+  cell_id : String
+  candidate_ref : String
+  commit_oid : String
+  base_oid : String
+  enqueued_ms : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReclaimStep {
+  KillCgroup
+  Salvage
+  Unlock
+  Quarantine
+  PruneMetadata
+  DeleteTrash
+  DropRefs
+  MarkReclaimed
+}
+pub fn ReclaimStep::as_wire_string(Self) -> String
+pub fn ReclaimStep::order_index(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReconcileFinding {
+  kind : ReconcileKind
+  target : String
+  recommended_action : String
+  destructive : Bool
+  dry_run : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReconcileKind {
+  OrphanWorktreeMarked
+  UnmanagedWorktreeUntouched
+  OrphanCellDir
+  OrphanWorktreeMeta
+  OrphanCgroup
+  OrphanCandidateRef
+  StaleRunningLease
+}
+pub fn ReconcileKind::as_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RefTxDecision {
+  Allow
+  Veto(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SandboxPolicy {
+  unshare_pid : Bool
+  unshare_net : Bool
+  memory_max_mb : Int32
+  memory_swap_max_mb : Int32
+  tasks_max : Int32
+  cpu_quota_pct : Int32
+  readonly_refs : Bool
+  hide_sibling_cells : Bool
+  moon_home : String?
+  extra_ro_binds : Array[String]
+}
+pub fn SandboxPolicy::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SupervisorHandle {
+  cell_id : String
+  pid : Int32
+  cgroup_unit : String
+  started_ms : Int64
+  active : Bool
+}
+
+pub struct SupervisorMap {
+  entries : Map[String, SupervisorHandle]
+}
+pub fn SupervisorMap::active_count(Self) -> Int32
+pub fn SupervisorMap::attach(Self, SupervisorHandle) -> Result[Unit, CellError]
+pub fn SupervisorMap::detach(Self, String) -> SupervisorHandle?
+pub fn SupervisorMap::new() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ValidationOutcome {
+  ValidationPassed(receipt~ : ValidationReceipt)
+  ValidationFailed(diagnostic~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ValidationReceipt {
+  commit_oid : String
+  tree_oid : String
+  member_cells : Array[String]
+  sandboxed : Bool
+  passed : Bool
+  slot_id : String
+  lease_token : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ValidationSlot {
+  slot_id : String
+  path : String
+  busy : Bool
+  tainted : Bool
+  generation : Int32
+  holder : String?
+  lease_token : String?
+  lease_expires_ms : Int64
+  checked_out_tree : String?
+}
+
+// Type aliases
+
+// Traits

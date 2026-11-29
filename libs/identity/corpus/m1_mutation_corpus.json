@@ -1,0 +1,342 @@
+{
+  "schema": "m1-mutation-corpus/1",
+  "description": "M1 Acceptance Gate mutation corpus verifying InterfaceDigest and BodyDigest invariants (Architecture Sec 5 & Sec 21 M1).",
+  "baseline": {
+    "package": "ledgerflow/auth",
+    "logical_id": "def:ledgerflow/auth/fn/verify_token",
+    "build_target": "native",
+    "feature_flags": ["strict_expiry"],
+    "imported_versions": {
+      "@clock.now_ms": "body:sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "@codec.parse_claims": "body:sha256:2222222222222222222222222222222222222222222222222222222222222222"
+    },
+    "foreign_names": [],
+    "external_keys": ["sub", "exp"],
+    "expanded_derives": "",
+    "trait_coherence_set": [
+      "pub impl Eq for Token",
+      "pub impl Show for Claims"
+    ],
+    "mbti_entry": "pub fn verify_token(String, Int64) -> Bool",
+    "source": "pub fn verify_token(token : String, now : Int64) -> Bool {\n  let parsed = parse_claims(token)\n  let limit = parsed.exp\n  if limit > now {\n    let tag = \"sub\"\n    check_tag(parsed, tag)\n  } else {\n    false\n  }\n}"
+  },
+  "cases": [
+    {
+      "id": "body_01_whitespace_reformat",
+      "category": "body_cosmetic",
+      "description": "Reformat indentation, spacing, and line breaks inside body",
+      "mbti_entry": "pub fn verify_token(String, Int64) -> Bool",
+      "source": "pub fn verify_token( token : String ,   now : Int64 ) -> Bool {\n\n    let parsed=parse_claims(token)\n    let   limit   =   parsed.exp\n    if limit>now {\n      let tag=\"sub\"\n      check_tag( parsed , tag )\n    } else { false }\n\n}",
+      "expect_interface_changed": false,
+      "expect_body_changed": false
+    },
+    {
+      "id": "body_02_line_comments",
+      "category": "body_cosmetic",
+      "description": "Add line comments and doc-style comments",
+      "mbti_entry": "pub fn verify_token(String, Int64) -> Bool",
+      "source": "///| Verify a signed token against current timestamp\npub fn verify_token(token : String, now : Int64) -> Bool {\n  // Parse incoming token payload\n  let parsed = parse_claims(token) // decode claims\n  let limit = parsed.exp\n  if limit > now {\n    // verify subject key\n    let tag = \"sub\"\n    check_tag(parsed, tag)\n  } else {\n    false // expired\n  }\n}",
+      "expect_interface_changed": false,
+      "expect_body_changed": false
+    },
+    {
+      "id": "body_03_block_comments",
+      "category": "body_cosmetic",
+      "description": "Add block comments inside expressions and statements",
+      "mbti_entry": "pub fn verify_token(String, Int64) -> Bool",
+      "source": "pub fn verify_token(/* input */ token : String, now : Int64) -> Bool {\n  let parsed = /* parser */ parse_claims(token)\n  let limit = parsed.exp\n  if limit > now {\n    let tag = \"sub\"\n    check_tag(parsed, tag)\n  } else {\n    /* rejected */ false\n  }\n}",
+      "expect_interface_changed": false,
+      "expect_body_changed": false
+    },
+    {
+      "id": "body_04_positional_param_alpha_rename",
+      "category": "body_alpha_rename",
+      "description": "Alpha-rename positional parameters token->raw_tok, now->ts_ms",
+      "mbti_entry": "pub fn verify_token(String, Int64) -> Bool",
+      "source": "pub fn verify_token(raw_tok : String, ts_ms : Int64) -> Bool {\n  let parsed = parse_claims(raw_tok)\n  let limit = parsed.exp\n  if limit > ts_ms {\n    let tag = \"sub\"\n    check_tag(parsed, tag)\n  } else {\n    false\n  }\n}",
+      "expect_interface_changed": false,
+      "expect_body_changed": false
+    },
+    {
+      "id": "body_05_local_var_alpha_rename",
+      "category": "body_alpha_rename",
+      "description": "Alpha-rename local let variables parsed->claims, limit->deadline, tag->field_key",
+      "mbti_entry": "pub fn verify_token(String, Int64) -> Bool",
+      "source": "pub fn verify_token(token : String, now : Int64) -> Bool {\n  let claims = parse_claims(token)\n  let deadline = claims.exp\n  if deadline > now {\n    let field_key = \"sub\"\n    check_tag(claims, field_key)\n  } else {\n    false\n  }\n}",
+      "expect_interface_changed": false,
+      "expect_body_changed": false
+    },
+    {
+      "id": "body_06_combined_ws_comments_alpha",
+      "category": "body_alpha_rename",
+      "description": "Combined reformatting + comments + parameter and local alpha-renaming",
+      "mbti_entry": "pub fn verify_token(String, Int64) -> Bool",
+      "source": "// Token check\npub fn verify_token(t : String, clock_ms : Int64) -> Bool {\n  /* step 1 */ let c = parse_claims(t)\n  let e = c.exp\n  if e > clock_ms { let k = \"sub\"\n    check_tag(c, k) } else { false }\n}",
+      "expect_interface_changed": false,
+      "expect_body_changed": false
+    },
+    {
+      "id": "body_07_logic_comparison_change",
+      "category": "body_logic",
+      "description": "Body logic edit: > changed to >=",
+      "mbti_entry": "pub fn verify_token(String, Int64) -> Bool",
+      "source": "pub fn verify_token(token : String, now : Int64) -> Bool {\n  let parsed = parse_claims(token)\n  let limit = parsed.exp\n  if limit >= now {\n    let tag = \"sub\"\n    check_tag(parsed, tag)\n  } else {\n    false\n  }\n}",
+      "expect_interface_changed": false,
+      "expect_body_changed": true
+    },
+    {
+      "id": "body_08_helper_statement_added",
+      "category": "body_logic",
+      "description": "Body logic edit: add helper statement / guard check",
+      "mbti_entry": "pub fn verify_token(String, Int64) -> Bool",
+      "source": "pub fn verify_token(token : String, now : Int64) -> Bool {\n  if token.length() == 0 {\n    return false\n  }\n  let parsed = parse_claims(token)\n  let limit = parsed.exp\n  if limit > now {\n    let tag = \"sub\"\n    check_tag(parsed, tag)\n  } else {\n    false\n  }\n}",
+      "expect_interface_changed": false,
+      "expect_body_changed": true
+    },
+    {
+      "id": "body_09_call_target_changed",
+      "category": "body_logic",
+      "description": "Body logic edit: call different unbound package function",
+      "mbti_entry": "pub fn verify_token(String, Int64) -> Bool",
+      "source": "pub fn verify_token(token : String, now : Int64) -> Bool {\n  let parsed = parse_claims_strict(token)\n  let limit = parsed.exp\n  if limit > now {\n    let tag = \"sub\"\n    check_tag(parsed, tag)\n  } else {\n    false\n  }\n}",
+      "expect_interface_changed": false,
+      "expect_body_changed": true
+    },
+    {
+      "id": "body_10_struct_field_changed",
+      "category": "body_nominal_field",
+      "description": "Body edit: access .iat instead of .exp (nominal member preserved)",
+      "mbti_entry": "pub fn verify_token(String, Int64) -> Bool",
+      "source": "pub fn verify_token(token : String, now : Int64) -> Bool {\n  let parsed = parse_claims(token)\n  let limit = parsed.iat\n  if limit > now {\n    let tag = \"sub\"\n    check_tag(parsed, tag)\n  } else {\n    false\n  }\n}",
+      "expect_interface_changed": false,
+      "expect_body_changed": true
+    },
+    {
+      "id": "body_11_json_key_string_changed",
+      "category": "body_external_key",
+      "description": "Body edit: external JSON/protocol key literal changed from sub to subject",
+      "mbti_entry": "pub fn verify_token(String, Int64) -> Bool",
+      "source": "pub fn verify_token(token : String, now : Int64) -> Bool {\n  let parsed = parse_claims(token)\n  let limit = parsed.exp\n  if limit > now {\n    let tag = \"subject\"\n    check_tag(parsed, tag)\n  } else {\n    false\n  }\n}",
+      "expect_interface_changed": false,
+      "expect_body_changed": true
+    },
+    {
+      "id": "body_12_nominal_type_changed",
+      "category": "body_nominal_type",
+      "description": "Body edit: nominal type annotation changed in body",
+      "mbti_entry": "pub fn verify_token(String, Int64) -> Bool",
+      "source": "pub fn verify_token(token : String, now : Int64) -> Bool {\n  let parsed : LegacyClaims = parse_claims(token)\n  let limit = parsed.exp\n  if limit > now {\n    let tag = \"sub\"\n    check_tag(parsed, tag)\n  } else {\n    false\n  }\n}",
+      "expect_interface_changed": false,
+      "expect_body_changed": true
+    },
+    {
+      "id": "body_13_imported_def_version_changed",
+      "category": "body_env_import",
+      "description": "Same source, imported @clock.now_ms definition digest changed",
+      "imported_versions": {
+        "@clock.now_ms": "body:sha256:9999999999999999999999999999999999999999999999999999999999999999",
+        "@codec.parse_claims": "body:sha256:2222222222222222222222222222222222222222222222222222222222222222"
+      },
+      "expect_interface_changed": false,
+      "expect_body_changed": true
+    },
+    {
+      "id": "body_14_foreign_name_changed",
+      "category": "body_env_foreign",
+      "description": "Same source, foreign export/linkage name changed",
+      "foreign_names": ["ledgerflow_verify_v2"],
+      "expect_interface_changed": false,
+      "expect_body_changed": true
+    },
+    {
+      "id": "body_15_build_target_changed",
+      "category": "body_env_target",
+      "description": "Same source, build target changed from native to wasm-gc",
+      "build_target": "wasm-gc",
+      "expect_interface_changed": false,
+      "expect_body_changed": true
+    },
+    {
+      "id": "body_16_feature_flag_changed",
+      "category": "body_env_flags",
+      "description": "Same source, feature flags changed",
+      "feature_flags": ["strict_expiry", "audit_log"],
+      "expect_interface_changed": false,
+      "expect_body_changed": true
+    },
+    {
+      "id": "body_17_external_protocol_key_changed",
+      "category": "body_env_protocol",
+      "description": "Same source, external JSON/protocol key set changed",
+      "external_keys": ["sub", "exp", "aud"],
+      "expect_interface_changed": false,
+      "expect_body_changed": true
+    },
+    {
+      "id": "body_18_expanded_derive_changed",
+      "category": "body_env_derive",
+      "description": "Same source, post-expansion derive/macro representation changed",
+      "expanded_derives": "impl Show for Claims { fn output(...) { ... } }",
+      "expect_interface_changed": false,
+      "expect_body_changed": true
+    },
+    {
+      "id": "body_19_interpolation_alpha_rename",
+      "category": "body_alpha_rename",
+      "description": "P1-07/C14: Alpha-rename parameter & local used inside MoonBit string interpolation \\{...}",
+      "base_source_override": "pub fn render_claim(token : String, now : Int64) -> String {\n  let tag = \"sub\"\n  \"claim:\\{tag}:\\{token}@\\{now}\"\n}",
+      "source": "pub fn render_claim(raw_tok : String, ts_ms : Int64) -> String {\n  let key = \"sub\"\n  \"claim:\\{key}:\\{raw_tok}@\\{ts_ms}\"\n}",
+      "expect_interface_changed": false,
+      "expect_body_changed": false
+    },
+    {
+      "id": "body_20_interpolation_literal_changed",
+      "category": "body_external_key",
+      "description": "P1-07/C14: Literal fragment surrounding \\{...} interpolation changed",
+      "base_source_override": "pub fn render_claim(token : String, now : Int64) -> String {\n  let tag = \"sub\"\n  \"claim:\\{tag}:\\{token}@\\{now}\"\n}",
+      "source": "pub fn render_claim(token : String, now : Int64) -> String {\n  let tag = \"sub\"\n  \"token:\\{tag}:\\{token}@\\{now}\"\n}",
+      "expect_interface_changed": false,
+      "expect_body_changed": true
+    },
+    {
+      "id": "if_01_sig_param_type_changed",
+      "category": "interface_signature",
+      "description": "Signature edit: first parameter String -> Bytes",
+      "mbti_entry": "pub fn verify_token(Bytes, Int64) -> Bool",
+      "expect_interface_changed": true,
+      "expect_body_changed": false
+    },
+    {
+      "id": "if_02_sig_param_added",
+      "category": "interface_signature",
+      "description": "Signature edit: add Clock parameter (Worked Example A)",
+      "mbti_entry": "pub fn verify_token(String, Int64, @clock.Clock) -> Bool",
+      "expect_interface_changed": true,
+      "expect_body_changed": false
+    },
+    {
+      "id": "if_03_sig_return_type_changed",
+      "category": "interface_signature",
+      "description": "Signature edit: return type Bool -> Claims",
+      "mbti_entry": "pub fn verify_token(String, Int64) -> Claims",
+      "expect_interface_changed": true,
+      "expect_body_changed": false
+    },
+    {
+      "id": "if_04_sig_error_type_added",
+      "category": "interface_signature",
+      "description": "Signature edit: add checked error raise AuthError",
+      "mbti_entry": "pub fn verify_token(String, Int64) -> Bool raise AuthError",
+      "expect_interface_changed": true,
+      "expect_body_changed": false
+    },
+    {
+      "id": "if_05_sig_async_added",
+      "category": "interface_signature",
+      "description": "Signature edit: mark function async",
+      "mbti_entry": "pub async fn verify_token(String, Int64) -> Bool",
+      "expect_interface_changed": true,
+      "expect_body_changed": false
+    },
+    {
+      "id": "if_06_sig_labeled_param_added",
+      "category": "interface_signature",
+      "description": "Signature edit: add labeled parameter leeway~",
+      "mbti_entry": "pub fn verify_token(String, Int64, leeway~ : Int64) -> Bool",
+      "expect_interface_changed": true,
+      "expect_body_changed": false
+    },
+    {
+      "id": "if_07_sig_type_param_constraint",
+      "category": "interface_signature",
+      "description": "Signature edit: add generic type parameter constraint",
+      "mbti_entry": "pub fn[C : Clock] verify_token(String, Int64) -> Bool",
+      "expect_interface_changed": true,
+      "expect_body_changed": false
+    },
+    {
+      "id": "if_08_vis_pub_to_priv",
+      "category": "interface_visibility",
+      "description": "Visibility edit: pub -> priv",
+      "mbti_entry": "priv fn verify_token(String, Int64) -> Bool",
+      "expect_interface_changed": true,
+      "expect_body_changed": false
+    },
+    {
+      "id": "if_09_vis_pub_to_pub_all_type",
+      "category": "interface_visibility",
+      "description": "Visibility edit on type: pub struct -> pub(all) struct",
+      "base_mbti_override": "pub struct Token { raw : String }",
+      "mbti_entry": "pub(all) struct Token { raw : String }",
+      "expect_interface_changed": true,
+      "expect_body_changed": false
+    },
+    {
+      "id": "if_10_vis_pub_all_to_pub_readonly",
+      "category": "interface_visibility",
+      "description": "Visibility edit on type: pub(all) struct -> pub(readonly) struct",
+      "base_mbti_override": "pub(all) struct Token { raw : String }",
+      "mbti_entry": "pub(readonly) struct Token { raw : String }",
+      "expect_interface_changed": true,
+      "expect_body_changed": false
+    },
+    {
+      "id": "if_11_vis_trait_pub_to_pub_open",
+      "category": "interface_visibility",
+      "description": "Visibility edit on trait: pub trait -> pub(open) trait",
+      "base_mbti_override": "pub trait Clock { now_ms(Self) -> Int64 }",
+      "mbti_entry": "pub(open) trait Clock { now_ms(Self) -> Int64 }",
+      "expect_interface_changed": true,
+      "expect_body_changed": false
+    },
+    {
+      "id": "if_12_trait_impl_added",
+      "category": "interface_trait_impl",
+      "description": "Trait coherence edit: add pub impl Hash for Token to package coherence set",
+      "trait_coherence_set": [
+        "pub impl Eq for Token",
+        "pub impl Hash for Token",
+        "pub impl Show for Claims"
+      ],
+      "expect_interface_changed": true,
+      "expect_body_changed": false
+    },
+    {
+      "id": "if_13_trait_impl_removed",
+      "category": "interface_trait_impl",
+      "description": "Trait coherence edit: remove pub impl Eq for Token from package coherence set",
+      "trait_coherence_set": [
+        "pub impl Show for Claims"
+      ],
+      "expect_interface_changed": true,
+      "expect_body_changed": false
+    },
+    {
+      "id": "if_14_struct_field_added",
+      "category": "interface_type_surface",
+      "description": "Type surface edit: add field to pub(all) struct",
+      "base_mbti_override": "pub(all) struct Claims { sub : String; exp : Int64 }",
+      "mbti_entry": "pub(all) struct Claims { sub : String; exp : Int64; iss : String }",
+      "expect_interface_changed": true,
+      "expect_body_changed": false
+    },
+    {
+      "id": "if_15_enum_variant_added",
+      "category": "interface_type_surface",
+      "description": "Type surface edit: add variant to pub(all) enum",
+      "base_mbti_override": "pub(all) enum AuthError { Expired; BadSig }",
+      "mbti_entry": "pub(all) enum AuthError { Expired; BadSig; Revoked }",
+      "expect_interface_changed": true,
+      "expect_body_changed": false
+    },
+    {
+      "id": "if_16_derive_added",
+      "category": "interface_derive",
+      "description": "Derive edit: add derive(Eq) to public type",
+      "base_mbti_override": "pub(all) struct Token { raw : String }",
+      "mbti_entry": "pub(all) struct Token { raw : String } derive(Eq)",
+      "expect_interface_changed": true,
+      "expect_body_changed": false
+    }
+  ]
+}

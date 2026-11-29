@@ -1,0 +1,119 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_telemetry"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn derive_span_id(String) -> String
+
+pub fn derive_trace_id(String) -> String
+
+pub fn json_escape(String) -> String
+
+pub fn make_span(TraceContext, String?, String, String, Int64, Int64, SpanStatus, Array[(String, String)]) -> Span
+
+pub fn parse_traceparent(String) -> TraceContext?
+
+pub fn percentile_i64(Array[Int64], Int32) -> Int64
+
+pub fn root_context(String) -> TraceContext
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum CandidateOutcomeKind {
+  Landed
+  Aborted
+  Retried
+  Reverted
+}
+
+pub struct FleetMetricsCollector {
+  window_seconds : Double
+  mut total_submissions : Int32
+  mut accepted_commits : Int32
+  mut aborted_candidates : Int32
+  mut retried_candidates : Int32
+  mut reverted_commits : Int32
+  mut total_validation_compute_ms : Int64
+  mut wasted_validation_compute_ms : Int64
+  queue_latencies_ms : Array[Int64]
+  mut cache_hits : Int32
+  mut cache_misses : Int32
+  mut total_review_minutes : Double
+}
+pub fn FleetMetricsCollector::new(Double) -> Self
+pub fn FleetMetricsCollector::record_cache_lookup(Self, Bool) -> Unit
+pub fn FleetMetricsCollector::record_candidate(Self, CandidateOutcomeKind, Int64, Int64, Double) -> Unit
+pub fn FleetMetricsCollector::snapshot(Self) -> FleetMetricsSnapshot
+
+#derive(Eq, @debug.Debug)
+pub struct FleetMetricsSnapshot {
+  window_seconds : Double
+  total_submissions : Int32
+  accepted_commits : Int32
+  aborted_candidates : Int32
+  retried_candidates : Int32
+  reverted_commits : Int32
+  commits_per_hour : Double
+  abort_rate : Double
+  retry_rate : Double
+  total_validation_compute_ms : Int64
+  wasted_validation_compute_ms : Int64
+  wasted_compute_ratio : Double
+  queue_latency_p50_ms : Int64
+  queue_latency_p95_ms : Int64
+  cache_hits : Int32
+  cache_misses : Int32
+  evidence_cache_hit_rate : Double
+  total_review_minutes : Double
+  human_review_minutes_per_accepted : Double
+}
+pub fn FleetMetricsSnapshot::to_json(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct Span {
+  trace_id : String
+  span_id : String
+  parent_span_id : String?
+  trace_flags : String
+  name : String
+  kind : String
+  start_time_ms : Int64
+  end_time_ms : Int64
+  status : SpanStatus
+  attributes : Array[(String, String)]
+}
+pub fn Span::duration_ms(Self) -> Int64
+pub fn Span::to_jsonl(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SpanStatus {
+  Unset
+  Ok
+  Error(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub struct TraceContext {
+  version : String
+  trace_id : String
+  span_id : String
+  trace_flags : String
+}
+pub fn TraceContext::child(Self, String) -> Self
+pub fn TraceContext::to_header(Self) -> String
+
+pub struct TraceRecorder {
+  spans : Array[Span]
+}
+pub fn TraceRecorder::export_jsonl(Self) -> String
+pub fn TraceRecorder::new() -> Self
+pub fn TraceRecorder::record(Self, Span) -> Unit
+
+// Type aliases
+
+// Traits

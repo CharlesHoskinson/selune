@@ -1,0 +1,68 @@
+{
+  "$schema": "https://modelcontextprotocol.io/schemas/2026-07-28/server-manifest.json",
+  "name": "moonbit-agentic-platform",
+  "version": "1.0.0",
+  "description": "Thin stateless MCP 2026-07-28 server exposing MoonBit Agentic Platform semantic facts, context packs, typed edit replay, evidence validation, and read-set commits.",
+  "protocolVersion": "2026-07-28",
+  "stateless": true,
+  "transports": {
+    "streamableHttp": {
+      "endpoint": "/mcp",
+      "method": "POST",
+      "requiredHeaders": [
+        "MCP-Protocol-Version",
+        "Mcp-Method"
+      ],
+      "optionalRoutingHeaders": [
+        "Mcp-Name",
+        "traceparent"
+      ],
+      "sessionHeaderRetired": true,
+      "loadBalancerCompatible": true
+    },
+    "stdio": {
+      "command": "node",
+      "args": [
+        "libs/mcp/bin/agentic-mcp.mjs",
+        "--transport",
+        "stdio"
+      ]
+    }
+  },
+  "capabilities": {
+    "tools": {
+      "listCache": {
+        "ttlMs": 300000,
+        "cacheScope": "global",
+        "deterministicOrder": true
+      }
+    },
+    "extensions": {
+      "io.modelcontextprotocol/tasks": {
+        "supported": true,
+        "methods": [
+          "tasks/get",
+          "tasks/update"
+        ]
+      }
+    }
+  },
+  "tools": [
+    "agentic_context_build",
+    "agentic_context_expand",
+    "agentic_find",
+    "agentic_deps",
+    "agentic_dependents",
+    "agentic_impact",
+    "agentic_evidence",
+    "agentic_propose",
+    "agentic_validate",
+    "agentic_status",
+    "agentic_commit",
+    "agentic_revert",
+    "agentic_publish",
+    "agentic_lock",
+    "agentic_export_ogs",
+    "agentic_export_scip"
+  ]
+}

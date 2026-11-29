@@ -1,0 +1,63 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_cli"
+
+import {
+  "hoskinson/agentic_telemetry",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn derive_candidate_id(String, String) -> String
+
+pub fn derive_revert_candidate_id(String) -> String
+
+pub fn derive_validation_handle(String, String, String) -> String
+
+pub fn parse_args(Array[String]) -> CliInvocation raise CliParseError
+
+pub fn wrap_json_envelope(String, Bool, @agentic_telemetry.TraceContext, String) -> String
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub suberror CliParseError {
+  EmptyArgs
+  UnknownCommand(String)
+  MissingOption(String)
+  InvalidInt(String)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum AgenticCommand {
+  ContextBuild(task~ : String, revision~ : String, token_budget~ : Int32)
+  ContextExpand(pack_id~ : String, handles~ : Array[String])
+  Find(name~ : String?, type_query~ : String?)
+  Deps(def_id~ : String, depth~ : Int32)
+  Dependents(def_id~ : String, depth~ : Int32)
+  Impact(def_id~ : String, depth~ : Int32)
+  Evidence(subject~ : String)
+  Propose(base~ : String, plan_path~ : String)
+  Validate(candidate_id~ : String, timeout_s~ : Int32)
+  Status(handle~ : String)
+  Commit(candidate_id~ : String)
+  Revert(revision~ : String)
+  Publish(revision~ : String?)
+  Lock
+  ExportOgs(out_path~ : String?)
+  ExportScip(out_path~ : String?)
+  Metrics
+}
+pub fn AgenticCommand::command_name(Self) -> String
+pub fn AgenticCommand::mcp_tool_name(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct CliInvocation {
+  repo : String
+  traceparent : String?
+  command : AgenticCommand
+}
+pub fn CliInvocation::start_trace(Self, String) -> (@agentic_telemetry.TraceContext, String?)
+
+// Type aliases
+
+// Traits

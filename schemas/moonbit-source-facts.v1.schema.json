@@ -1,0 +1,626 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://moonbit-agentic-platform.local/schemas/moonbit-source-facts.v1.schema.json",
+  "title": "MoonBitSourceFactsV1",
+  "description": "Authoritative typed fact schema (moonbit-source-facts/1) for the MoonBit Agentic Programming Platform. Defines 13 entities, 12 relationships (explicitly NO unqualified 'proves' edge), and 8 distinct provenance classes that are never merged.",
+  "type": "object",
+  "required": [
+    "schema",
+    "revision",
+    "toolchain_digest",
+    "package",
+    "entities",
+    "edges"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "moonbit-source-facts/1",
+      "description": "Exact fact schema version identifier. Unknown versions must be rejected."
+    },
+    "revision": {
+      "$ref": "#/$defs/RevisionId"
+    },
+    "toolchain_digest": {
+      "$ref": "#/$defs/ToolchainDigest"
+    },
+    "package": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "MoonBit package path owned by this shard, or '*' for a whole-snapshot export."
+    },
+    "shard_key": {
+      "$ref": "#/$defs/ShardKey",
+      "description": "Deterministic shard key inputs per Architecture Sec 11."
+    },
+    "entities": {
+      "type": "array",
+      "description": "Typed entities present in this revision shard, deterministically sorted by entity_id.",
+      "items": {
+        "$ref": "#/$defs/EntityRecord"
+      }
+    },
+    "edges": {
+      "type": "array",
+      "description": "Typed single-revision edges with non-merged provenance, deterministically sorted by edge_id.",
+      "items": {
+        "$ref": "#/$defs/EdgeRecord"
+      }
+    }
+  },
+  "$defs": {
+    "Sha256Hex": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "Sha256Digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "RevisionId": {
+      "type": "string",
+      "pattern": "^rev:[0-9a-f]{7,64}$",
+      "description": "Git commit revision identifier ('rev:<git-sha>')."
+    },
+    "ToolchainDigest": {
+      "type": "string",
+      "pattern": "^tc:sha256:[0-9a-f]{64}$",
+      "description": "SHA-256 digest of canonicalized toolchain.lock ('tc:sha256:<hex>')."
+    },
+    "LogicalDefId": {
+      "type": "string",
+      "pattern": "^def:[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)+/[A-Za-z0-9_.:@$-]+$",
+      "description": "Stable cross-revision logical definition identifier ('def:<pkg>/<kind>/<stable-id>')."
+    },
+    "InterfaceDigest": {
+      "type": "string",
+      "pattern": "^if:sha256:[0-9a-f]{64}$",
+      "description": "Digest of .mbti signature, visibility, and package trait coherence set."
+    },
+    "BodyDigest": {
+      "type": "string",
+      "pattern": "^body:sha256:[0-9a-f]{64}$",
+      "description": "Digest of canonicalized definition body."
+    },
+    "ClosureDigest": {
+      "type": "string",
+      "pattern": "^cl:sha256:[0-9a-f]{64}$",
+      "description": "Digest of sorted transitive dependency digests."
+    },
+    "EvidenceId": {
+      "type": "string",
+      "pattern": "^ev:sha256:[0-9a-f]{64}$"
+    },
+    "ContextPackId": {
+      "type": "string",
+      "pattern": "^ctx:sha256:[0-9a-f]{64}$"
+    },
+    "ManifestDigest": {
+      "type": "string",
+      "pattern": "^man:sha256:[0-9a-f]{64}$"
+    },
+    "CandidateId": {
+      "type": "string",
+      "pattern": "^cand:[A-Za-z0-9_.:-]+$"
+    },
+    "RepositoryId": {
+      "type": "string",
+      "pattern": "^repo:[A-Za-z0-9_.:/-]+$"
+    },
+    "ServiceId": {
+      "type": "string",
+      "pattern": "^svc:[A-Za-z0-9_.:/-]+$"
+    },
+    "SpecificationDigest": {
+      "type": "string",
+      "pattern": "^(spec:)?sha256:[0-9a-f]{64}$"
+    },
+    "ObligationId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:/@-]+$",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "ForeignSymbolId": {
+      "type": "string",
+      "pattern": "^ffi:[A-Za-z0-9_.:/@-]+$"
+    },
+    "BuildArtifactDigest": {
+      "type": "string",
+      "pattern": "^(art:)?sha256:[0-9a-f]{64}$"
+    },
+    "DocumentHash": {
+      "type": "string",
+      "pattern": "^(doc:)?sha256:[0-9a-f]{64}$"
+    },
+    "EntityType": {
+      "type": "string",
+      "description": "Exact 13 authoritative entity types of moonbit-source-facts/1.",
+      "enum": [
+        "Repository",
+        "Snapshot",
+        "LogicalDefinition",
+        "DefinitionVersion",
+        "Service",
+        "Specification",
+        "ProofObligation",
+        "Evidence",
+        "EditCandidate",
+        "ContextPack",
+        "ForeignSymbol",
+        "BuildArtifact",
+        "Document"
+      ]
+    },
+    "RelationshipType": {
+      "type": "string",
+      "description": "Exact 12 authoritative relationship types of moonbit-source-facts/1. Explicitly excludes any unqualified PROVES/proves edge.",
+      "enum": [
+        "CONTAINS",
+        "VERSION_OF",
+        "DEPENDS_ON",
+        "CALLS",
+        "REQUIRES_SERVICE",
+        "SPECIFIED_BY",
+        "CREATES_OBLIGATION",
+        "CHECKED_BY",
+        "DERIVED_FROM",
+        "CONTEXT_FOR",
+        "BINDS_FOREIGN_SYMBOL",
+        "DESCRIBES"
+      ],
+      "not": {
+        "enum": [
+          "PROVES",
+          "proves",
+          "Proves",
+          "VERIFIES",
+          "verifies"
+        ]
+      }
+    },
+    "ProvenanceClass": {
+      "type": "string",
+      "description": "Exact 8 distinct provenance classes. Must NEVER be merged into a single confidence score.",
+      "enum": [
+        "compiler_resolved",
+        "parser_extracted",
+        "build_metadata",
+        "ffi_manifest",
+        "runtime_observed",
+        "formal_evidence",
+        "human_asserted",
+        "llm_inferred"
+      ]
+    },
+    "EvidenceStatus": {
+      "type": "string",
+      "description": "Exact 10-value evidence status vocabulary (no upgrades ever).",
+      "enum": [
+        "proved",
+        "passed",
+        "failed",
+        "disproved",
+        "counterexample",
+        "timeout",
+        "unknown",
+        "unsupported",
+        "cancelled",
+        "tool-error"
+      ]
+    },
+    "ProvenanceMetadata": {
+      "type": "object",
+      "description": "Optional non-merged provenance attribution details. Never contains a merged confidence score.",
+      "additionalProperties": false,
+      "properties": {
+        "extractor": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "source_document_hash": {
+          "$ref": "#/$defs/DocumentHash"
+        },
+        "model_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "prompt_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "recorded_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      }
+    },
+    "SourceSpan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file_path", "start_line", "start_col", "end_line", "end_col"],
+      "properties": {
+        "file_path": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "start_line": { "type": "integer", "minimum": 0 },
+        "start_col": { "type": "integer", "minimum": 0 },
+        "end_line": { "type": "integer", "minimum": 0 },
+        "end_col": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "ShardKey": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "package_source_digest",
+        "dependency_interface_digests",
+        "toolchain_digest",
+        "schema_version"
+      ],
+      "properties": {
+        "package_source_digest": { "$ref": "#/$defs/Sha256Digest" },
+        "dependency_interface_digests": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/InterfaceDigest" }
+        },
+        "toolchain_digest": { "$ref": "#/$defs/ToolchainDigest" },
+        "schema_version": { "const": "moonbit-source-facts/1" }
+      }
+    },
+    "RepositoryProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository_id", "name"],
+      "properties": {
+        "repository_id": { "$ref": "#/$defs/RepositoryId" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "default_branch": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "root_uri": { "type": "string", "maxLength": 1024 }
+      }
+    },
+    "SnapshotProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision", "repository_id", "toolchain_digest"],
+      "properties": {
+        "revision": { "$ref": "#/$defs/RevisionId" },
+        "repository_id": { "$ref": "#/$defs/RepositoryId" },
+        "toolchain_digest": { "$ref": "#/$defs/ToolchainDigest" },
+        "parent_revision": { "$ref": "#/$defs/RevisionId" },
+        "manifest_digest": { "$ref": "#/$defs/ManifestDigest" },
+        "is_candidate": { "type": "boolean" }
+      }
+    },
+    "LogicalDefinitionProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["logical_id", "package", "kind", "name", "visibility"],
+      "properties": {
+        "logical_id": { "$ref": "#/$defs/LogicalDefId" },
+        "package": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "fn",
+            "method",
+            "struct",
+            "enum",
+            "type",
+            "trait",
+            "trait_impl",
+            "const",
+            "let",
+            "error",
+            "typealias",
+            "test",
+            "package"
+          ]
+        },
+        "name": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "visibility": {
+          "type": "string",
+          "enum": ["pub", "pub_readonly", "pub_all", "pub_open", "priv"]
+        },
+        "span": { "$ref": "#/$defs/SourceSpan" }
+      }
+    },
+    "DefinitionVersionProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "logical_id",
+        "interface_digest",
+        "body_digest",
+        "closure_digest",
+        "package",
+        "signature"
+      ],
+      "properties": {
+        "logical_id": { "$ref": "#/$defs/LogicalDefId" },
+        "interface_digest": { "$ref": "#/$defs/InterfaceDigest" },
+        "body_digest": { "$ref": "#/$defs/BodyDigest" },
+        "closure_digest": { "$ref": "#/$defs/ClosureDigest" },
+        "package": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "signature": { "type": "string", "minLength": 1, "maxLength": 8192 },
+        "doc_comment": { "type": "string", "maxLength": 16384 },
+        "span": { "$ref": "#/$defs/SourceSpan" },
+        "target": { "type": "string", "maxLength": 64 },
+        "feature_flags": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 128 }
+        }
+      }
+    },
+    "ServiceProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["service_id", "name", "deterministic"],
+      "properties": {
+        "service_id": { "$ref": "#/$defs/ServiceId" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "trait_logical_id": { "$ref": "#/$defs/LogicalDefId" },
+        "description": { "type": "string", "maxLength": 1024 },
+        "deterministic": { "type": "boolean" }
+      }
+    },
+    "SpecificationProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["specification_digest", "kind", "protected"],
+      "properties": {
+        "specification_digest": { "$ref": "#/$defs/SpecificationDigest" },
+        "spec_id": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "mbtp_predicate",
+            "proof_contract",
+            "quint_spec",
+            "test_suite",
+            "held_out_test",
+            "policy_rule"
+          ]
+        },
+        "file_path": { "type": "string", "maxLength": 1024 },
+        "protected": { "type": "boolean" }
+      }
+    },
+    "ProofObligationProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["obligation_id", "kind", "specification_digest", "protected"],
+      "properties": {
+        "obligation_id": { "$ref": "#/$defs/ObligationId" },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "compile",
+            "test",
+            "property_test",
+            "proof",
+            "quint_invariant",
+            "policy_gate",
+            "mutation_gate"
+          ]
+        },
+        "specification_digest": { "$ref": "#/$defs/SpecificationDigest" },
+        "target_logical_id": { "$ref": "#/$defs/LogicalDefId" },
+        "required_statuses": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/EvidenceStatus" }
+        },
+        "protected": { "type": "boolean" }
+      }
+    },
+    "EvidenceProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "evidence_id",
+        "candidate_id",
+        "closure_digest",
+        "obligation_id",
+        "specification_digest",
+        "method",
+        "toolchain_digest",
+        "result",
+        "receipt_digest"
+      ],
+      "properties": {
+        "evidence_id": { "$ref": "#/$defs/EvidenceId" },
+        "candidate_id": { "$ref": "#/$defs/CandidateId" },
+        "closure_digest": { "$ref": "#/$defs/ClosureDigest" },
+        "obligation_id": { "$ref": "#/$defs/ObligationId" },
+        "specification_digest": { "$ref": "#/$defs/SpecificationDigest" },
+        "method": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "toolchain_digest": { "$ref": "#/$defs/ToolchainDigest" },
+        "result": { "$ref": "#/$defs/EvidenceStatus" },
+        "receipt_digest": { "$ref": "#/$defs/Sha256Digest" },
+        "superseded": { "type": "boolean" }
+      }
+    },
+    "EditCandidateProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["candidate_id", "base_revision", "toolchain_digest", "status"],
+      "properties": {
+        "candidate_id": { "$ref": "#/$defs/CandidateId" },
+        "base_revision": { "$ref": "#/$defs/RevisionId" },
+        "toolchain_digest": { "$ref": "#/$defs/ToolchainDigest" },
+        "status": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "validating",
+            "admitted",
+            "committed",
+            "rejected",
+            "cancelled",
+            "expired"
+          ]
+        },
+        "read_set_digest": { "$ref": "#/$defs/Sha256Digest" },
+        "overlay_manifest_digest": { "$ref": "#/$defs/ManifestDigest" }
+      }
+    },
+    "ContextPackProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pack_id", "revision", "toolchain_digest", "task_kind"],
+      "properties": {
+        "pack_id": { "$ref": "#/$defs/ContextPackId" },
+        "revision": { "$ref": "#/$defs/RevisionId" },
+        "toolchain_digest": { "$ref": "#/$defs/ToolchainDigest" },
+        "task_kind": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "task_target": { "type": "string", "maxLength": 256 },
+        "token_budget": { "type": "integer", "minimum": 1 },
+        "max_depth": { "type": "integer", "minimum": 0 },
+        "max_entities": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "ForeignSymbolProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["foreign_symbol_id", "abi", "extern_name"],
+      "properties": {
+        "foreign_symbol_id": { "$ref": "#/$defs/ForeignSymbolId" },
+        "abi": { "type": "string", "enum": ["c", "wasm", "js", "wit"] },
+        "extern_name": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "library": { "type": "string", "maxLength": 256 },
+        "safety_contract_digest": { "$ref": "#/$defs/Sha256Digest" }
+      }
+    },
+    "BuildArtifactProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["artifact_digest", "kind", "package", "target", "toolchain_digest"],
+      "properties": {
+        "artifact_digest": { "$ref": "#/$defs/BuildArtifactDigest" },
+        "kind": {
+          "type": "string",
+          "enum": ["mbti", "core", "wasm", "native_bin", "js", "scip", "ogs", "sarif", "attestation"]
+        },
+        "package": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "target": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "toolchain_digest": { "$ref": "#/$defs/ToolchainDigest" },
+        "relative_path": { "type": "string", "maxLength": 1024 }
+      }
+    },
+    "DocumentProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["content_hash", "path", "media_type", "untrusted"],
+      "properties": {
+        "content_hash": { "$ref": "#/$defs/DocumentHash" },
+        "path": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "media_type": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 256 },
+        "untrusted": { "type": "boolean" },
+        "prompt_injection_flagged": { "type": "boolean" }
+      }
+    },
+    "EntityRecord": {
+      "type": "object",
+      "required": ["entity_id", "entity_type", "revision", "provenance", "properties"],
+      "additionalProperties": false,
+      "properties": {
+        "entity_id": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "entity_type": { "$ref": "#/$defs/EntityType" },
+        "revision": { "$ref": "#/$defs/RevisionId" },
+        "provenance": { "$ref": "#/$defs/ProvenanceClass" },
+        "provenance_meta": { "$ref": "#/$defs/ProvenanceMetadata" },
+        "properties": { "type": "object" }
+      },
+      "allOf": [
+        { "if": { "properties": { "entity_type": { "const": "Repository" } } }, "then": { "properties": { "properties": { "$ref": "#/$defs/RepositoryProps" } } } },
+        { "if": { "properties": { "entity_type": { "const": "Snapshot" } } }, "then": { "properties": { "properties": { "$ref": "#/$defs/SnapshotProps" } } } },
+        { "if": { "properties": { "entity_type": { "const": "LogicalDefinition" } } }, "then": { "properties": { "properties": { "$ref": "#/$defs/LogicalDefinitionProps" } } } },
+        { "if": { "properties": { "entity_type": { "const": "DefinitionVersion" } } }, "then": { "properties": { "properties": { "$ref": "#/$defs/DefinitionVersionProps" } } } },
+        { "if": { "properties": { "entity_type": { "const": "Service" } } }, "then": { "properties": { "properties": { "$ref": "#/$defs/ServiceProps" } } } },
+        { "if": { "properties": { "entity_type": { "const": "Specification" } } }, "then": { "properties": { "properties": { "$ref": "#/$defs/SpecificationProps" } } } },
+        { "if": { "properties": { "entity_type": { "const": "ProofObligation" } } }, "then": { "properties": { "properties": { "$ref": "#/$defs/ProofObligationProps" } } } },
+        { "if": { "properties": { "entity_type": { "const": "Evidence" } } }, "then": { "properties": { "properties": { "$ref": "#/$defs/EvidenceProps" } } } },
+        { "if": { "properties": { "entity_type": { "const": "EditCandidate" } } }, "then": { "properties": { "properties": { "$ref": "#/$defs/EditCandidateProps" } } } },
+        { "if": { "properties": { "entity_type": { "const": "ContextPack" } } }, "then": { "properties": { "properties": { "$ref": "#/$defs/ContextPackProps" } } } },
+        { "if": { "properties": { "entity_type": { "const": "ForeignSymbol" } } }, "then": { "properties": { "properties": { "$ref": "#/$defs/ForeignSymbolProps" } } } },
+        { "if": { "properties": { "entity_type": { "const": "BuildArtifact" } } }, "then": { "properties": { "properties": { "$ref": "#/$defs/BuildArtifactProps" } } } },
+        { "if": { "properties": { "entity_type": { "const": "Document" } } }, "then": { "properties": { "properties": { "$ref": "#/$defs/DocumentProps" } } } }
+      ]
+    },
+    "EdgeRecord": {
+      "type": "object",
+      "required": [
+        "edge_id",
+        "rel_type",
+        "revision",
+        "from_revision",
+        "from_id",
+        "to_revision",
+        "to_id",
+        "provenance"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "edge_id": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "rel_type": { "$ref": "#/$defs/RelationshipType" },
+        "revision": { "$ref": "#/$defs/RevisionId" },
+        "from_revision": { "$ref": "#/$defs/RevisionId" },
+        "from_id": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "to_revision": { "$ref": "#/$defs/RevisionId" },
+        "to_id": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "provenance": { "$ref": "#/$defs/ProvenanceClass" },
+        "provenance_meta": { "$ref": "#/$defs/ProvenanceMetadata" },
+        "properties": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "role": { "type": "string", "maxLength": 128 },
+            "call_site_file": { "type": "string", "maxLength": 1024 },
+            "call_site_line": { "type": "integer", "minimum": 0 },
+            "call_site_col": { "type": "integer", "minimum": 0 },
+            "is_direct": { "type": "boolean" },
+            "section": { "type": "string", "maxLength": 256 }
+          }
+        }
+      }
+    }
+  },
+  "x-ontology-spec": {
+    "id": "moonbit-agentic-source-facts",
+    "name": "MoonBit Agentic Source Facts Ontology",
+    "model_version": "1.0.0",
+    "ogs_schema_uri": "https://neo4j.com/docs/ontology-graph-spec/1.1.0/schema.json",
+    "provenance_schema": "moonbit-provenance/1",
+    "forbidden_relationships": ["PROVES", "proves"],
+    "provenance_classes": [
+      "compiler_resolved",
+      "parser_extracted",
+      "build_metadata",
+      "ffi_manifest",
+      "runtime_observed",
+      "formal_evidence",
+      "human_asserted",
+      "llm_inferred"
+    ],
+    "relationship_bindings": [
+      { "id": "repo-contains-snapshot", "type": "CONTAINS", "from": "repository", "to": "snapshot", "description": "Repository contains a revision snapshot." },
+      { "id": "snapshot-contains-def-version", "type": "CONTAINS", "from": "snapshot", "to": "definition-version", "description": "Revision snapshot contains a concrete definition version." },
+      { "id": "version-of", "type": "VERSION_OF", "from": "definition-version", "to": "logical-definition", "description": "Links a revision-scoped definition version to its cross-revision logical identity." },
+      { "id": "depends-on", "type": "DEPENDS_ON", "from": "definition-version", "to": "definition-version", "description": "Semantic dependency edge between definition versions within the same revision." },
+      { "id": "calls", "type": "CALLS", "from": "definition-version", "to": "definition-version", "description": "Call graph edge between definition versions within the same revision." },
+      { "id": "requires-service", "type": "REQUIRES_SERVICE", "from": "definition-version", "to": "service", "description": "Operational capability or service required by a definition version." },
+      { "id": "specified-by", "type": "SPECIFIED_BY", "from": "definition-version", "to": "specification", "description": "Links a definition version to its governing specification or contract." },
+      { "id": "creates-obligation", "type": "CREATES_OBLIGATION", "from": "specification", "to": "proof-obligation", "description": "Specification generates a verifiable check or proof obligation." },
+      { "id": "checked-by", "type": "CHECKED_BY", "from": "proof-obligation", "to": "evidence", "description": "Links an obligation to a scoped immutable evidence record (never an unqualified proves edge)." },
+      { "id": "derived-from", "type": "DERIVED_FROM", "from": "build-artifact", "to": "definition-version", "description": "Content-addressed build artifact derived from a definition version." },
+      { "id": "candidate-derived-from-snapshot", "type": "DERIVED_FROM", "from": "edit-candidate", "to": "snapshot", "description": "Edit candidate derived from its base snapshot." },
+      { "id": "context-for", "type": "CONTEXT_FOR", "from": "context-pack", "to": "edit-candidate", "description": "Immutable context pack assembled for an edit candidate." },
+      { "id": "binds-foreign-symbol", "type": "BINDS_FOREIGN_SYMBOL", "from": "definition-version", "to": "foreign-symbol", "description": "Foreign function or ABI symbol bound by a definition version." },
+      { "id": "describes", "type": "DESCRIBES", "from": "document", "to": "logical-definition", "description": "Non-code document describing a logical definition (non-authoritative)." }
+    ]
+  }
+}

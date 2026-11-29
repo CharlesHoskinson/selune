@@ -1,0 +1,9 @@
+_build/
+.mooncakes/
+.agentic/
+held_out_tests/_build/
+held_out_tests/.mooncakes/
+symbols.jsonl
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal

@@ -1,0 +1,59 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/ledgerflow/packages/auth"
+
+import {
+  "hoskinson/ledgerflow/packages/clock",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn extract_principal(String) -> String
+
+pub fn has_scope(Claims, String) -> Bool
+
+pub fn issue_token(SigningKey, String, Array[String], Int64, Int64) -> Result[Token, AuthError]
+
+pub fn normalize_subject(String) -> String
+
+pub fn sign_payload(SigningKey, String) -> String
+
+pub fn[C : @clock.Clock] verify(SigningKey, Token, C) -> Result[Claims, AuthError]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum AuthError {
+  MalformedToken
+  DuplicateClaimField(String)
+  NumericOverflow(String)
+  InvalidSignature
+  ExpiredToken(Int64, Int64)
+  EmptySubject
+  InvalidTtl(Int64)
+  WeakSigningKey
+  MissingScope(String)
+}
+
+pub struct Claims {
+  subject : String
+  scopes : Array[String]
+  issued_at_ms : Int64
+  expires_at_ms : Int64
+  signature : String
+}
+
+pub struct SigningKey {
+  // private fields
+}
+pub fn SigningKey::from_string(String) -> Result[Self, AuthError]
+
+pub struct Token {
+  raw : String
+}
+pub fn Token::as_string(Self) -> String
+pub fn Token::new(String) -> Self
+
+// Type aliases
+
+// Traits

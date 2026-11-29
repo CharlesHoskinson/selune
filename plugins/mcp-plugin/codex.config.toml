@@ -1,0 +1,25 @@
+# OpenAI Codex CLI MCP configuration snippet for Selûne (MoonBit Agentic Platform)
+# Merge into ~/.codex/config.toml or project .codex/config.toml.
+# Replace ${SELUNE_ROOT} with your local checkout path (e.g. "$(pwd)").
+
+[mcp_servers.moonbit_agentic]
+command = "node"
+args = [
+  "${SELUNE_ROOT}/libs/mcp/bin/agentic-mcp.mjs",
+  "--transport",
+  "stdio",
+  "--allow-repo",
+  "${SELUNE_ROOT}",
+]
+
+[mcp_servers.moonbit_agentic.env]
+MCP_PROTOCOL_VERSION = "2026-07-28"
+AGENTIC_TELEMETRY_MODE = "jsonl"
+
+# Optional stateless HTTP endpoint behind a round-robin load balancer:
+# Start server with:
+#   MCP_AUTH_TOKEN="<secret>" node "${SELUNE_ROOT}/libs/mcp/bin/agentic-mcp.mjs" \
+#     --transport http --host 127.0.0.1 --port 8787 --allow-repo "${SELUNE_ROOT}"
+# [mcp_servers.moonbit_agentic_http]
+# url = "http://127.0.0.1:8787/mcp"
+# http_headers = { "MCP-Protocol-Version" = "2026-07-28", "Authorization" = "Bearer ${MCP_AUTH_TOKEN}" }

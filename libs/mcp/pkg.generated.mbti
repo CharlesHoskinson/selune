@@ -1,0 +1,106 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_mcp"
+
+import {
+  "hoskinson/agentic_telemetry",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const MCP_ERR_HEADER_VALIDATION : Int32 = -32020
+
+pub const MCP_ERR_INVALID_PARAMS : Int32 = -32602
+
+pub const MCP_PROTOCOL_VERSION : String = "2026-07-28"
+
+pub const MCP_TASKS_EXTENSION : String = "io.modelcontextprotocol/tasks"
+
+pub const MCP_TOOLS_CACHE_SCOPE : String = "global"
+
+pub const MCP_TOOLS_LIST_TTL_MS : Int32 = 300000
+
+pub fn authorize_principal(McpPrincipal, String, String, String?, Bool) -> Result[McpRole, String]
+
+pub fn derive_mcp_task_handle(String, String, String) -> String
+
+pub fn find_tool(String) -> McpToolSpec?
+
+pub fn is_catalog_sorted() -> Bool
+
+pub fn required_role_for_method(String, String?, Bool) -> McpRole
+
+pub fn required_role_for_tool(String, Bool) -> McpRole
+
+pub fn role_for_repo(McpPrincipal, String) -> McpRole?
+
+pub fn server_discover_json() -> String
+
+pub fn tool_catalog() -> Array[McpToolSpec]
+
+pub fn trace_for_mcp_request(String, String?, String?, String) -> (@agentic_telemetry.TraceContext, String?)
+
+pub fn validate_arg_value(String, McpArgValue, McpArgType) -> Result[Unit, String]
+
+pub fn validate_http_headers(McpHttpHeaders, String, String?) -> Result[Unit, String]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum McpArgType {
+  ArgString
+  ArgInt
+  ArgBool
+  ArgStringArray
+  ArgObject
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum McpArgValue {
+  ValString(String)
+  ValInt(Int32)
+  ValFloat(Double)
+  ValBool(Bool)
+  ValArray(Array[McpArgValue])
+  ValObject
+  ValNull
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct McpHttpHeaders {
+  protocol_version : String
+  mcp_method : String
+  mcp_name : String?
+  traceparent : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct McpPrincipal {
+  id : String
+  grants : Array[McpRepoGrant]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct McpRepoGrant {
+  repo : String
+  role : McpRole
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum McpRole {
+  ReadOnly
+  Publisher
+}
+
+#derive(Eq, @debug.Debug)
+pub struct McpToolSpec {
+  name : String
+  cli_command : String
+  description : String
+  returns_poll_handle : Bool
+  idempotent : Bool
+}
+
+// Type aliases
+
+// Traits

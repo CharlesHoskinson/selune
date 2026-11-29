@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mars:gate-sidecar:v1",
+  "title": "MARS 1.0 review of one resolved row",
+  "type": "object",
+  "required": ["schema_version", "module", "row", "row_hash", "module_sha256", "seat", "family", "verdict"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": 1},
+    "module": {"$ref": "#/$defs/id"},
+    "row": {"$ref": "#/$defs/id"},
+    "row_hash": {"$ref": "#/$defs/hash"},
+    "module_sha256": {"$ref": "#/$defs/hash"},
+    "seat": {"type": "string", "pattern": "\\S"},
+    "family": {"type": "string", "pattern": "\\S"},
+    "verdict": {"enum": ["PASS", "FAIL", "ABSTAIN"]}
+  },
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"},
+    "hash": {"type": "string", "pattern": "^[0-9a-f]{64}$", "minLength": 64, "maxLength": 64}
+  }
+}

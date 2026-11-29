@@ -1,0 +1,90 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_export"
+
+import {
+  "hoskinson/agentic_facts",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn encode_scip_protobuf(ScipIndex) -> Bytes
+
+pub fn export_neo4j_cypher(String, Array[@agentic_facts.EntityRecord], Array[@agentic_facts.EdgeRecord]) -> String raise @agentic_facts.FactError
+
+pub fn export_scip_index(String, Array[@agentic_facts.EntityRecord], Array[@agentic_facts.EdgeRecord], project_root? : String, module_name? : String, version? : String) -> ScipIndex
+
+pub fn format_scip_symbol(String, String, String, module_name? : String, version? : String) -> String
+
+pub fn generate_ogs_1_1_0_yaml() -> String
+
+pub let ogs_schema_1_1_0 : String
+
+pub fn scip_kind_code(String) -> Int32
+
+pub let scip_role_definition : Int32
+
+pub let scip_role_import : Int32
+
+pub let scip_role_read_access : Int32
+
+pub let scip_role_test : Int32
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct ScipDocument {
+  language : String
+  relative_path : String
+  position_encoding : Int32
+  symbols : Array[ScipSymbolInfo]
+  occurrences : Array[ScipOccurrence]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ScipIndex {
+  metadata : ScipMetadata
+  documents : Array[ScipDocument]
+}
+pub fn ScipIndex::to_json_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ScipMetadata {
+  version : Int32
+  tool_info : ScipToolInfo
+  project_root : String
+  text_document_encoding : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ScipOccurrence {
+  symbol : String
+  symbol_roles : Int32
+  range : Array[Int32]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ScipSignature {
+  language : String
+  text : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ScipSymbolInfo {
+  symbol : String
+  documentation : Array[String]
+  kind : Int32
+  display_name : String
+  signature_documentation : ScipSignature?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ScipToolInfo {
+  name : String
+  version : String
+  arguments : Array[String]
+}
+
+// Type aliases
+
+// Traits

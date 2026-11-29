@@ -1,0 +1,104 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_runtime/async_rt"
+
+import {
+  "hoskinson/agentic_runtime",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/cond_var",
+}
+
+// Values
+pub async fn[R, A, E] bracket_protected(String, Int32, async () -> @agentic_runtime.Outcome[R, E], async (R) -> Result[Unit, String], async (R) -> @agentic_runtime.Outcome[A, E]) -> @agentic_runtime.Outcome[A, E] noraise
+
+pub async fn[A, E] run_fail_fast_outcomes(Array[(String, async () -> @agentic_runtime.Outcome[A, E])]) -> @agentic_runtime.Outcome[Array[A], E] noraise
+
+pub async fn run_host_process(@agentic_runtime.ProcessRequest) -> @agentic_runtime.Outcome[@agentic_runtime.ProcessOutput, @agentic_runtime.ProcessError] noraise
+
+pub async fn[A, E] run_speculative_wave(Array[async () -> @agentic_runtime.Outcome[A, E]]) -> Array[@agentic_runtime.Outcome[A, E]] noraise
+
+pub async fn[A, E] with_async_scope(Bool, Int32, async (AsyncScope) -> @agentic_runtime.Outcome[A, E]) -> (@agentic_runtime.Outcome[A, E], @agentic_runtime.Cause[E]) noraise
+
+// Errors
+
+// Types and methods
+pub struct AsyncFinalizer {
+  resource : String
+  release : async (@agentic_runtime.ExitStatus) -> Result[Unit, String]
+}
+
+pub struct AsyncScope {
+  finalizers : Array[AsyncFinalizer]
+  mut closed : Bool
+  // private fields
+}
+pub fn AsyncScope::add_finalizer(Self, String, async (@agentic_runtime.ExitStatus) -> Result[Unit, String]) -> Result[Unit, String]
+pub async fn AsyncScope::add_finalizer_or_run(Self, String, async (@agentic_runtime.ExitStatus) -> Result[Unit, String], cleanup_timeout_ms? : Int32) -> Result[Unit, @agentic_runtime.CleanupFailure] noraise
+pub async fn AsyncScope::close_parallel(Self, @agentic_runtime.ExitStatus, Int32) -> Array[@agentic_runtime.CleanupFailure] noraise
+pub async fn AsyncScope::close_sequential(Self, @agentic_runtime.ExitStatus, Int32) -> Array[@agentic_runtime.CleanupFailure] noraise
+pub fn AsyncScope::is_closed(Self) -> Bool
+pub fn AsyncScope::late_cleanup_failures(Self) -> Array[@agentic_runtime.CleanupFailure]
+pub fn AsyncScope::new() -> Self
+
+pub struct Deferred[A, E] {
+  mut state : @agentic_runtime.Exit[A, E]?
+  cond : @cond_var.Cond
+}
+pub fn[A, E] Deferred::complete(Self[A, E], @agentic_runtime.Exit[A, E]) -> Bool
+pub fn[A, E] Deferred::fail(Self[A, E], E) -> Bool
+pub fn[A, E] Deferred::fail_cause(Self[A, E], @agentic_runtime.Cause[E]) -> Bool
+pub fn[A, E] Deferred::interrupt(Self[A, E], @agentic_runtime.CancelReason) -> Bool
+pub fn[A, E] Deferred::is_done(Self[A, E]) -> Bool
+pub fn[A, E] Deferred::new() -> Self[A, E]
+pub fn[A, E] Deferred::poll(Self[A, E]) -> @agentic_runtime.Exit[A, E]?
+pub fn[A, E] Deferred::succeed(Self[A, E], A) -> Bool
+pub async fn[A, E] Deferred::wait(Self[A, E]) -> @agentic_runtime.Exit[A, E] noraise
+
+pub struct FiberHandle[A, E] {
+  mut current_task : @async.Task[@agentic_runtime.Outcome[A, E]]?
+  mut generation : UInt64
+}
+pub fn[A, E] FiberHandle::cancel(Self[A, E]) -> Bool
+pub fn[A, E] FiberHandle::is_active(Self[A, E]) -> Bool
+pub fn[A, E] FiberHandle::new() -> Self[A, E]
+pub fn[A, E] FiberHandle::run(Self[A, E], @async.TaskGroup, async () -> @agentic_runtime.Outcome[A, E]) -> @async.Task[@agentic_runtime.Outcome[A, E]]
+
+pub struct FiberMap[A, E] {
+  tasks : Map[String, (@async.Task[@agentic_runtime.Outcome[A, E]], UInt64)]
+  mut next_gen : UInt64
+  empty_cond : @cond_var.Cond
+}
+pub async fn[A, E] FiberMap::await_empty(Self[A, E]) -> Bool noraise
+pub fn[A, E] FiberMap::clear(Self[A, E]) -> Int32
+pub fn[A, E] FiberMap::contains(Self[A, E], String) -> Bool
+pub fn[A, E] FiberMap::new() -> Self[A, E]
+pub fn[A, E] FiberMap::remove(Self[A, E], String) -> Bool
+pub fn[A, E] FiberMap::run(Self[A, E], @async.TaskGroup, String, async () -> @agentic_runtime.Outcome[A, E]) -> @async.Task[@agentic_runtime.Outcome[A, E]]
+pub fn[A, E] FiberMap::size(Self[A, E]) -> Int32
+
+pub struct Latch {
+  mut opened : Bool
+  cond : @cond_var.Cond
+}
+pub fn Latch::close(Self) -> Bool
+pub fn Latch::is_open(Self) -> Bool
+pub fn Latch::new(initial_open? : Bool) -> Self
+pub fn Latch::open(Self) -> Bool
+pub fn Latch::release(Self) -> Unit
+pub async fn Latch::when_open(Self) -> Bool noraise
+
+pub struct MultiSemaphore {
+  mut max_permits : Int32
+  mut available : Int32
+  cond : @cond_var.Cond
+}
+pub async fn MultiSemaphore::acquire(Self, Int32) -> Bool noraise
+pub fn MultiSemaphore::available_permits(Self) -> Int32
+pub fn MultiSemaphore::new(Int32) -> Self
+pub fn MultiSemaphore::release(Self, Int32) -> Unit
+pub fn MultiSemaphore::resize(Self, Int32) -> Unit
+pub fn MultiSemaphore::try_acquire(Self, Int32) -> Bool
+pub async fn[A, E] MultiSemaphore::with_permits(Self, Int32, async () -> @agentic_runtime.Outcome[A, E]) -> @agentic_runtime.Outcome[A, E] noraise
+
+// Type aliases
+
+// Traits

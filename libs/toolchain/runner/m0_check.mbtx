@@ -1,0 +1,34 @@
+----
+import {
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+/// Standalone MoonBit 1.0 RC1 script mode (`.mbtx`) runner for deterministic
+/// `moon check --output-json` checks via `moonx`.
+fn main {
+  let args = @env.args()
+  let target_dir = if args.length() > 1 { args[1] } else { "." }
+  let env_map = Map([("LC_ALL", "C"), ("TZ", "UTC"), ("NO_COLOR", "1")])
+  let res = @process.run(
+    "moon",
+    ["check", "--output-json"],
+    cwd=target_dir,
+    extra_env=env_map,
+    stdout=Collect,
+    stderr=Collect,
+    accepted_exit_code=_ => true,
+  )
+  let out_str = res.stdout_text()
+  let err_str = res.stderr_text()
+  if res.exit_code != 0 {
+    println("FAIL exit=\{res.exit_code}")
+    println(out_str)
+    println(err_str)
+    abort("moon check failed")
+  }
+  println("OK exit=0 dir=\{target_dir}")
+  println(out_str.trim())
+}

@@ -1,0 +1,64 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_wasm_guest/gen/interface/moonbit/agentic/analyzer"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn format_diagnostic_json(Diagnostic) -> String
+
+pub fn format_symbol_card(SymbolRef) -> String
+
+pub fn is_evidence_acceptable(EvidenceStatus) -> Bool
+
+pub fn json_escape_string(String) -> String
+
+pub fn verify_evidence_binding(EvidenceSummary, String) -> Bool
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct Diagnostic {
+  rule_id : String
+  severity : String
+  message : String
+  file_path : String
+  line : UInt32
+  column : UInt32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EvidenceStatus {
+  Proved
+  Passed
+  Failed
+  Disproved
+  Counterexample
+  Timeout
+  Unknown
+  Unsupported
+  Cancelled
+  ToolError
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EvidenceSummary {
+  evidence_id : String
+  closure_digest : String
+  status : EvidenceStatus
+  obligation : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SymbolRef {
+  logical_id : String
+  interface_digest : String
+  body_digest : String
+  pkg : String
+}
+
+// Type aliases
+
+// Traits

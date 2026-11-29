@@ -1,0 +1,43 @@
+# Selune Wiki Rolling Log
+
+Append-only chronological log of Selune milestones, audits, decisions, and wiki ingests.
+
+## [2026-11-28 11:30] build | Pin MoonBit 1.0 RC1 toolchain and verify M0 gate
+
+- Installed MoonBit 1.0 RC1 (`moonc v1.0.0-rc1+3c0520448`, `moon 0.1.20261126`) on Linux `aarch64` and verified 3-run byte-identical `moon check` and `.mbti` reproducibility (`LC_ALL=C TZ=UTC`).
+- Documented verified `.mod`/`.pkg` DSL rules, `moon.work` path dependencies, `moon ide` golden tests, and `moon prove` findings in `toolchain-facts` and `toolchain-lock`.
+
+## [2026-11-28 15:40] audit | Complete Iteration 2 Wave A license, solver pin, and vendor hardening
+
+- Replaced root `LICENSE` verbatim with canonical Apache-2.0 (`11,358` bytes) and removed 233 redistributed third-party study files (~4.0 MiB), recorded in `third-party-notices`.
+- Aligned `toolchain.lock` with live Quint `0.35.0`, Lean `4.35.0`, Veil `2.0`, Z3 `5.3.3`, cvc5 `1.4.2`, Node `26.13.1`, and Python `3.14.8` (`ToolchainDigest` `87efd655...`) and verified 16/16 live `libs/toolchain` runner checks.
+
+## [2026-11-28 16:05] audit | Record Round-1 Astra audit closure and bounded Veil MC proof handoff
+
+- Recorded `round1-astra-audit` in `llm-wiki/sim/AUDITS.tsv` after independent Veil MC verification explored 15,939,310 cell states in 48.613s (`mcStateBound`) and 4,059,693 queue states with 0 violations alongside 14 Lean 4 kernel proofs.
+- Captured core wire schemas, 21-library architecture, and MARS 1.0 obligation compiler summaries from `contracts`, `architecture-infrastructure`, `mars-guide`, `mars-next-summary`, and `mars-1-0-spec`.
+
+## [2026-11-28 16:35] build | Ship Design Language v2, Tiered DevEx onboarding, and SeluneCraft playtest
+
+- Verified 162/162 WCAG AA/AAA color pairs and 10/10 evidence states in `design-system` (`docs/brand/tokens.json`), plus 0-error headless Chromium verification across all doc pages and `play/index.html`.
+- Published Tier 0/1/2 onboarding (`scripts/doctor.sh` READY on `muninn`) in `devex-onboarding` and recorded SeluneCraft playtest metrics (49 chunks in 1.0 to 1.5s, 60 FPS vsync cap, 0 errors) in `selunecraft-playtest-report`.
+
+## [2026-11-28 17:20] ingest | Scaffold Selune llm-wiki knowledge base and Self-Improvement Memory
+
+- Authored `docs/WIKI-LLM-WORKFLOW.md` (`wiki-llm-workflow`), repo-portable `llm-wiki/tools/{lint.py,sim.py}`, and stdlib collector `llm-wiki/tools/sim_collectors/selune_metrics.py`.
+- Compiled 12 canonical source pages, 7 entity pages, 7 concept pages, 3 synthesis pages, `wiki/overview.md`, and 4 SIM root-cause entries under `llm-wiki/sim/` with `SIM.md` and `wiki/index.md` generated cleanly.
+
+## [2026-11-28 17:25] build | Complete SeluneCraft polish, brand artwork, and HTML launcher
+
+- Completed MoonBit and WebGL2 polish for [[SeluneCraft]] (20/20 MoonBit tests across `js`, `wasm`, and `wasm-gc`, alpha-blended translucent glass, `eye_in_water` underwater tint and fog, BFS emissive block lighting, and independent 5x median micro-bench).
+- Installed custom landscape title logo and square emblem icon (`games/selunecraft/assets/selunecraft-logo.png`, `games/selunecraft/assets/selunecraft-icon.png`) and shipped the HTML Website and Launcher (`games/selunecraft/index.html`, `site/selunecraft-launcher.html`, `games/selunecraft/play.sh`) verified with 0 errors in headless Chromium.
+
+## [2026-11-28 17:38] audit | Close Round-2 platform remediation across core libraries, MARS, and benchmarks
+
+- Closed Round-2 audit findings across `libs/cli`, `libs/validate`, `libs/context`, `libs/export`, `libs/cells` (15/15 gates plus 108 live stepwise Quint projections), `libs/mcp` (per-principal RBAC, JSON Schema argument validation, and read-only `agentic_wiki_*` tools), and `libs/queue` (exact Why3 named obligation binding).
+- Achieved 19/19 x 3 (57/57) multi-target tests and exact 12/12 `token_escrow` plus 10/10 `selune_commit_queue` canonical hash parity in native `libs/mars`, closed benchmark provenance and Stage 1 production-edit verification in `benchmark/`, and verified 0 broken relative links across `design/*.md`.
+
+## [2026-11-28 17:46] qa | Approve MARS 1.0 Celestial Proof Orrery website (`mars-site/`)
+
+- Built the offline Three.js Celestial Proof Orrery (`mars-site/`, mirrored to `site/mars-3d/`) to `mars-site/DESIGN-DIRECTION.md` with Astral Midnight and Celestial Vellum themes and live SHA-256 staleness verification.
+- Passed independent multi-seat re-audit with P0=0, P1=0, P2=0 (VERDICT=APPROVE), hardware GPU WebGL pass, and 0 console, page, HTTP, or external network errors across desktop, tablet, and mobile viewports.

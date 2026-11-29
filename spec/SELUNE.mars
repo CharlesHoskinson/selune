@@ -1,0 +1,657 @@
+module Selune version 0.1.0
+toolchain "leanprover/lean4:v4.35.0"
+mathlib none
+imports `Selune`
+source "selune-platform.md" ids SEL-001..SEL-012
+source "selunecraft-e2e.md" ids SC-001..SC-006
+
+-- Selune MoonBit Agentic Platform & SeluneCraft E2E obligation ledger (MARS v0.3).
+-- Check:    python3 -I /home/hoskinson/wt/mars-v0.4/interleaving/mars/marsc.py check spec/SELUNE.mars
+-- Coverage: python3 -I /home/hoskinson/wt/mars-v0.4/interleaving/mars/marsc.py coverage --docs specifications spec/SELUNE.mars
+
+-- ============================================================================
+-- Trust base (Section 22 of MoonBit_Agentic_Platform_Architecture.pdf)
+-- ============================================================================
+
+statement MOONBIT_TCB "Soundness of the pinned MoonBit 1.0 RC1 compiler and moon ide analyzer":
+  status assumed
+  trace "toolchain.lock; docs/TOOLCHAIN-FACTS.md section 1"
+  note "Pinned moon 0.1.20261126, moonc v1.0.0-rc1+3c0520448, core 1.0.0-rc1+3c0520448, moonbitlang/x@0.5.9."
+end
+
+statement WHY3_SMT_TCB "Soundness of bundled Why3 1.7.2 and host SMT solvers z3 5.3.3 and cvc5 1.4.2":
+  status assumed
+  trace "toolchain.lock; libs/queue/proofs/kernel.mbt; beta-app/ledgerflow/packages/ledger/kernel"
+  note "Applies to moon prove obligations discharged by Why3 + z3/cvc5 with zero proof_axiomatized declarations."
+end
+
+statement LEAN_VEIL_TCB "Soundness of Lean 4.35.0 kernel and Veil 2.0 Quint embedding":
+  status assumed
+  trace "spec/commit_queue_proofs.lean; spec/cell_lifecycle_proofs.lean"
+  note "All 18 Lean 4.35.0 theorems (7 commit-queue + 11 worktree-cell) use #gen_steps induction with zero SMT trust, zero sorry, and standard axioms [propext, Classical.choice, Quot.sound]."
+end
+
+statement OS_GIT_BWRAP_TCB "Atomicity of Git ref CAS, Bubblewrap namespace isolation, and Linux cgroup kill-all":
+  status assumed
+  trace "libs/validate/runner/sandbox_runner.py; libs/cells/runner/cells_ctl.py"
+  note "Git update-ref compare-and-swap, bwrap --unshare-all --unshare-net, and systemd-run cgroup isolation form the OS trust boundary."
+end
+
+statement SHA256_CR "Collision resistance of SHA-256 and unforgeability of HMAC-SHA256":
+  status assumed
+  error negligible
+  trace "libs/identity/pkg.generated.mbti; libs/crypto_ffi/pkg.generated.mbti"
+  note "Content-addressed IDs (if:sha256, body:sha256, cl:sha256, ctx:sha256, man:sha256, ev:sha256) and spec-only review tokens assume SHA-256 security."
+end
+
+-- ============================================================================
+-- Module-wide proof policies
+-- ============================================================================
+
+policy P1:
+  THE MODULE SHALL NOT USE `sorry`
+end
+
+policy P2:
+  THE MODULE SHALL NOT DECLARE axioms
+end
+
+policy P3:
+  THE MODULE SHALL NOT USE `native_decide`
+end
+
+-- ============================================================================
+-- Pinned Formal Model 1: Commit Queue (spec/commit_queue.qnt & commit_queue_proofs.lean)
+-- ============================================================================
+
+requirement CQ_SIG "Commit queue formal transition signature":
+  grade NEW-ROUTINE
+  status stubbed
+  trace "spec/commit_queue.qnt; spec/SCHEMA-CONTRACT.md"
+  note "Abstract interface matching Veil 2.0 Quint model commit_queue_param (single batch-tip CAS advance, per-member prefixSpecOutcome)."
+  THE `CommitQueueSig` SHALL DEFINE STRUCTURE
+  FIELD `State` : `Type`
+  FIELD `init` : `State → Prop`
+  FIELD `step` : `State → State → Prop`
+  FIELD `invNoBadAcceptedRevision` : `State → Prop`
+  FIELD `invReadSetMatchedAtCommit` : `State → Prop`
+  FIELD `invEvidenceMatchesClosure` : `State → Prop`
+  FIELD `invNoAcceptedCommitLost` : `State → Prop`
+  FIELD `invCancelledNeverPublishes` : `State → Prop`
+  FIELD `allInvariants` : `State → Prop`
+  FIELD `invAll` : `State → Prop`
+end
+
+requirement CQ_MODEL "Concrete commit queue model instance":
+  grade NEW-ROUTINE
+  status stubbed
+  trace "spec/commit_queue_proofs.lean lines 1-436"
+  USES CQ_SIG
+  THE `commitQueueModel` SHALL DEFINE : `CommitQueueSig`
+end
+
+requirement SEL_005_1 "Global invariant 1: no accepted revision fails whole-program check":
+  grade NEW-ROUTINE
+  status stubbed
+  trace "specifications/selune-platform.md SEL-005; spec/commit_queue_proofs.lean:988"
+  covers SEL-005
+  fidelity exact
+  proof `CommitQueue.inv_no_bad_accepted_revision_holds`
+  USES CQ_MODEL
+  FOR ALL (n : Nat) (r : Nat → commitQueueModel.State)
+  WHERE `commitQueueModel.init (r 0)`, `∀ i, i < n → commitQueueModel.step (r i) (r (i + 1))`
+  THE `cq_inv_no_bad_accepted_revision` SHALL PROVE `commitQueueModel.invNoBadAcceptedRevision (r n)`
+end
+
+requirement SEL_005_2 "Global invariant 2: every committed candidate read set matched head at commit":
+  grade NEW-ROUTINE
+  status stubbed
+  trace "specifications/selune-platform.md SEL-005; spec/commit_queue_proofs.lean:1021"
+  covers SEL-005
+  fidelity exact
+  proof `CommitQueue.inv_read_set_matched_at_commit_holds`
+  USES CQ_MODEL
+  FOR ALL (n : Nat) (r : Nat → commitQueueModel.State)
+  WHERE `commitQueueModel.init (r 0)`, `∀ i, i < n → commitQueueModel.step (r i) (r (i + 1))`
+  THE `cq_inv_read_set_matched_at_commit` SHALL PROVE `commitQueueModel.invReadSetMatchedAtCommit (r n)`
+end
+
+requirement SEL_005_3 "Global invariant 3: evidence used for a commit matches its exact closure":
+  grade NEW-ROUTINE
+  status stubbed
+  trace "specifications/selune-platform.md SEL-005; spec/commit_queue_proofs.lean:1037"
+  covers SEL-005
+  fidelity exact
+  proof `CommitQueue.inv_evidence_matches_closure_holds`
+  USES CQ_MODEL
+  FOR ALL (n : Nat) (r : Nat → commitQueueModel.State)
+  WHERE `commitQueueModel.init (r 0)`, `∀ i, i < n → commitQueueModel.step (r i) (r (i + 1))`
+  THE `cq_inv_evidence_matches_closure` SHALL PROVE `commitQueueModel.invEvidenceMatchesClosure (r n)`
+end
+
+requirement SEL_005_4 "Global invariant 4: no accepted commit is lost":
+  grade NEW-ROUTINE
+  status stubbed
+  trace "specifications/selune-platform.md SEL-005; spec/commit_queue_proofs.lean:1063"
+  covers SEL-005
+  fidelity exact
+  proof `CommitQueue.inv_no_accepted_commit_lost_holds`
+  USES CQ_MODEL
+  FOR ALL (n : Nat) (r : Nat → commitQueueModel.State)
+  WHERE `commitQueueModel.init (r 0)`, `∀ i, i < n → commitQueueModel.step (r i) (r (i + 1))`
+  THE `cq_inv_no_accepted_commit_lost` SHALL PROVE `commitQueueModel.invNoAcceptedCommitLost (r n)`
+end
+
+requirement SEL_005_5 "Global invariant 5: a cancelled candidate never publishes":
+  grade NEW-ROUTINE
+  status stubbed
+  trace "specifications/selune-platform.md SEL-005; spec/commit_queue_proofs.lean:1088"
+  covers SEL-005
+  fidelity exact
+  proof `CommitQueue.inv_cancelled_never_publishes_holds`
+  USES CQ_MODEL
+  FOR ALL (n : Nat) (r : Nat → commitQueueModel.State)
+  WHERE `commitQueueModel.init (r 0)`, `∀ i, i < n → commitQueueModel.step (r i) (r (i + 1))`
+  THE `cq_inv_cancelled_never_publishes` SHALL PROVE `commitQueueModel.invCancelledNeverPublishes (r n)`
+end
+
+requirement SEL_005_6 "Global invariant 6: conjunction all_invariants across all five commit queue safety properties":
+  grade NEW-ROUTINE
+  status stubbed
+  trace "specifications/selune-platform.md SEL-005; spec/commit_queue_proofs.lean:1107"
+  covers SEL-005
+  fidelity exact
+  proof `CommitQueue.all_invariants_holds`
+  USES CQ_MODEL, SEL_005_1, SEL_005_2, SEL_005_3, SEL_005_4, SEL_005_5
+  FOR ALL (n : Nat) (r : Nat → commitQueueModel.State)
+  WHERE `commitQueueModel.init (r 0)`, `∀ i, i < n → commitQueueModel.step (r i) (r (i + 1))`
+  THE `cq_all_invariants` SHALL PROVE `commitQueueModel.allInvariants (r n)`
+end
+
+requirement SEL_005_7 "Global invariant 7: single-flag inv_all top-level safety conjunction":
+  grade NEW-ROUTINE
+  status stubbed
+  trace "specifications/selune-platform.md SEL-005; spec/commit_queue_proofs.lean:1115"
+  covers SEL-005
+  fidelity exact
+  proof `CommitQueue.inv_all_holds`
+  USES CQ_MODEL, SEL_005_6
+  FOR ALL (n : Nat) (r : Nat → commitQueueModel.State)
+  WHERE `commitQueueModel.init (r 0)`, `∀ i, i < n → commitQueueModel.step (r i) (r (i + 1))`
+  THE `cq_inv_all` SHALL PROVE `commitQueueModel.invAll (r n)`
+end
+
+-- ============================================================================
+-- Pinned Formal Model 2: Worktree Cells (spec/cell_lifecycle.qnt & cell_lifecycle_proofs.lean)
+-- ============================================================================
+
+requirement CELL_SIG "Worktree cell lifecycle transition signature":
+  grade NEW-ROUTINE
+  status stubbed
+  trace "spec/cell_lifecycle.qnt; spec/cell_lifecycle_proofs.lean"
+  note "Abstract interface matching Veil 2.0 Quint model cell_lifecycle_param (6-state lifecycle, exclusive validation slots, fenced CAS leases, collector GC)."
+  THE `CellLifecycleSig` SHALL DEFINE STRUCTURE
+  FIELD `State` : `Type`
+  FIELD `init` : `State → Prop`
+  FIELD `step` : `State → State → Prop`
+  FIELD `invNeverDeleteLiveLease` : `State → Prop`
+  FIELD `invNoDeleteBeforeSeal` : `State → Prop`
+  FIELD `invProcsDeadOnceSealed` : `State → Prop`
+  FIELD `invReclaimedClean` : `State → Prop`
+  FIELD `invUnmanagedUntouched` : `State → Prop`
+  FIELD `invSubmittedNeverLost` : `State → Prop`
+  FIELD `invMonotonicMainCas` : `State → Prop`
+  FIELD `invSubmittedHasCommit` : `State → Prop`
+  FIELD `invExclusiveValSlot` : `State → Prop`
+  FIELD `invFencedExcludesLiveLease` : `State → Prop`
+  FIELD `invAllSafety` : `State → Prop`
+end
+
+requirement CELL_MODEL "Concrete worktree cell lifecycle model instance":
+  grade NEW-ROUTINE
+  status stubbed
+  trace "spec/cell_lifecycle_proofs.lean lines 92-460"
+  USES CELL_SIG
+  THE `cellLifecycleModel` SHALL DEFINE : `CellLifecycleSig`
+end
+
+requirement SEL_006_1 "Cell safety 1: collector never deletes a live leased cell":
+  grade NEW-ROUTINE
+  status stubbed
+  trace "specifications/selune-platform.md SEL-006; spec/cell_lifecycle_proofs.lean:467"
+  covers SEL-006
+  fidelity exact
+  proof `CellLifecycle.invNeverDeleteLiveLease_holds`
+  USES CELL_MODEL
+  FOR ALL (n : Nat) (r : Nat → cellLifecycleModel.State)
+  WHERE `cellLifecycleModel.init (r 0)`, `∀ i, i < n → cellLifecycleModel.step (r i) (r (i + 1))`
+  THE `cell_inv_never_delete_live_lease` SHALL PROVE `cellLifecycleModel.invNeverDeleteLiveLease (r n)`
+end
+
+requirement SEL_006_2 "Cell safety 2: no worktree deletion before Sealed state":
+  grade NEW-ROUTINE
+  status stubbed
+  trace "specifications/selune-platform.md SEL-006; spec/cell_lifecycle_proofs.lean:473"
+  covers SEL-006
+  fidelity exact
+  proof `CellLifecycle.invNoDeleteBeforeSeal_holds`
+  USES CELL_MODEL
+  FOR ALL (n : Nat) (r : Nat → cellLifecycleModel.State)
+  WHERE `cellLifecycleModel.init (r 0)`, `∀ i, i < n → cellLifecycleModel.step (r i) (r (i + 1))`
+  THE `cell_inv_no_delete_before_seal` SHALL PROVE `cellLifecycleModel.invNoDeleteBeforeSeal (r n)`
+end
+
+requirement SEL_006_3 "Cell safety 3: all cell processes dead once Sealed":
+  grade NEW-ROUTINE
+  status stubbed
+  trace "specifications/selune-platform.md SEL-006; spec/cell_lifecycle_proofs.lean:479"
+  covers SEL-006
+  fidelity exact
+  proof `CellLifecycle.invProcsDeadOnceSealed_holds`
+  USES CELL_MODEL
+  FOR ALL (n : Nat) (r : Nat → cellLifecycleModel.State)
+  WHERE `cellLifecycleModel.init (r 0)`, `∀ i, i < n → cellLifecycleModel.step (r i) (r (i + 1))`
+  THE `cell_inv_procs_dead_once_sealed` SHALL PROVE `cellLifecycleModel.invProcsDeadOnceSealed (r n)`
+end
+
+requirement SEL_006_4 "Cell safety 4: reclaimed cells leave zero dirs, locks, or processes":
+  grade NEW-ROUTINE
+  status stubbed
+  trace "specifications/selune-platform.md SEL-006; spec/cell_lifecycle_proofs.lean:485"
+  covers SEL-006
+  fidelity exact
+  proof `CellLifecycle.invReclaimedClean_holds`
+  USES CELL_MODEL
+  FOR ALL (n : Nat) (r : Nat → cellLifecycleModel.State)
+  WHERE `cellLifecycleModel.init (r 0)`, `∀ i, i < n → cellLifecycleModel.step (r i) (r (i + 1))`
+  THE `cell_inv_reclaimed_clean` SHALL PROVE `cellLifecycleModel.invReclaimedClean (r n)`
+end
+
+requirement SEL_006_5 "Cell safety 5: unmanaged hand-made worktrees remain untouched":
+  grade NEW-ROUTINE
+  status stubbed
+  trace "specifications/selune-platform.md SEL-006; spec/cell_lifecycle_proofs.lean:491"
+  covers SEL-006
+  fidelity exact
+  proof `CellLifecycle.invUnmanagedUntouched_holds`
+  USES CELL_MODEL
+  FOR ALL (n : Nat) (r : Nat → cellLifecycleModel.State)
+  WHERE `cellLifecycleModel.init (r 0)`, `∀ i, i < n → cellLifecycleModel.step (r i) (r (i + 1))`
+  THE `cell_inv_unmanaged_untouched` SHALL PROVE `cellLifecycleModel.invUnmanagedUntouched (r n)`
+end
+
+requirement SEL_006_6 "Cell safety 6: submitted candidate commits are never lost":
+  grade NEW-ROUTINE
+  status stubbed
+  trace "specifications/selune-platform.md SEL-006; spec/cell_lifecycle_proofs.lean:497"
+  covers SEL-006
+  fidelity exact
+  proof `CellLifecycle.invSubmittedNeverLost_holds`
+  USES CELL_MODEL
+  FOR ALL (n : Nat) (r : Nat → cellLifecycleModel.State)
+  WHERE `cellLifecycleModel.init (r 0)`, `∀ i, i < n → cellLifecycleModel.step (r i) (r (i + 1))`
+  THE `cell_inv_submitted_never_lost` SHALL PROVE `cellLifecycleModel.invSubmittedNeverLost (r n)`
+end
+
+requirement SEL_006_7 "Cell safety 7: main ref advances monotonically via CAS":
+  grade NEW-ROUTINE
+  status stubbed
+  trace "specifications/selune-platform.md SEL-006; spec/cell_lifecycle_proofs.lean:503"
+  covers SEL-006
+  fidelity exact
+  proof `CellLifecycle.invMonotonicMainCas_holds`
+  USES CELL_MODEL
+  FOR ALL (n : Nat) (r : Nat → cellLifecycleModel.State)
+  WHERE `cellLifecycleModel.init (r 0)`, `∀ i, i < n → cellLifecycleModel.step (r i) (r (i + 1))`
+  THE `cell_inv_monotonic_main_cas` SHALL PROVE `cellLifecycleModel.invMonotonicMainCas (r n)`
+end
+
+requirement SEL_006_8 "Cell safety 8: every Submitted cell owns a recorded commit OID":
+  grade NEW-ROUTINE
+  status stubbed
+  trace "specifications/selune-platform.md SEL-006; spec/cell_lifecycle_proofs.lean:509"
+  covers SEL-006
+  fidelity exact
+  proof `CellLifecycle.invSubmittedHasCommit_holds`
+  USES CELL_MODEL
+  FOR ALL (n : Nat) (r : Nat → cellLifecycleModel.State)
+  WHERE `cellLifecycleModel.init (r 0)`, `∀ i, i < n → cellLifecycleModel.step (r i) (r (i + 1))`
+  THE `cell_inv_submitted_has_commit` SHALL PROVE `cellLifecycleModel.invSubmittedHasCommit (r n)`
+end
+
+requirement SEL_006_9 "Cell safety 9: validation slots are exclusively leased per candidate":
+  grade NEW-ROUTINE
+  status stubbed
+  trace "specifications/selune-platform.md SEL-006; spec/cell_lifecycle_proofs.lean:515"
+  covers SEL-006
+  fidelity exact
+  proof `CellLifecycle.invExclusiveValSlot_holds`
+  USES CELL_MODEL
+  FOR ALL (n : Nat) (r : Nat → cellLifecycleModel.State)
+  WHERE `cellLifecycleModel.init (r 0)`, `∀ i, i < n → cellLifecycleModel.step (r i) (r (i + 1))`
+  THE `cell_inv_exclusive_val_slot` SHALL PROVE `cellLifecycleModel.invExclusiveValSlot (r n)`
+end
+
+requirement SEL_006_10 "Cell safety 10: fenced reclaim lease excludes concurrent live leases":
+  grade NEW-ROUTINE
+  status stubbed
+  trace "specifications/selune-platform.md SEL-006; spec/cell_lifecycle_proofs.lean:521"
+  covers SEL-006
+  fidelity exact
+  proof `CellLifecycle.invFencedExcludesLiveLease_holds`
+  USES CELL_MODEL
+  FOR ALL (n : Nat) (r : Nat → cellLifecycleModel.State)
+  WHERE `cellLifecycleModel.init (r 0)`, `∀ i, i < n → cellLifecycleModel.step (r i) (r (i + 1))`
+  THE `cell_inv_fenced_excludes_live_lease` SHALL PROVE `cellLifecycleModel.invFencedExcludesLiveLease (r n)`
+end
+
+requirement SEL_006_11 "Cell safety 11: conjunction of all 10 worktree cell invariants":
+  grade NEW-ROUTINE
+  status stubbed
+  trace "specifications/selune-platform.md SEL-006; spec/cell_lifecycle_proofs.lean:527"
+  covers SEL-006
+  fidelity exact
+  proof `CellLifecycle.invAllSafety_holds`
+  USES CELL_MODEL, SEL_006_1, SEL_006_2, SEL_006_3, SEL_006_4, SEL_006_5, SEL_006_6, SEL_006_7, SEL_006_8, SEL_006_9, SEL_006_10
+  FOR ALL (n : Nat) (r : Nat → cellLifecycleModel.State)
+  WHERE `cellLifecycleModel.init (r 0)`, `∀ i, i < n → cellLifecycleModel.step (r i) (r (i + 1))`
+  THE `cell_inv_all_safety` SHALL PROVE `cellLifecycleModel.invAllSafety (r n)`
+end
+
+-- ============================================================================
+-- Platform Engineering & Gate Requirements (SEL-001..004, SEL-007..012)
+-- ============================================================================
+
+requirement SEL_001 "Reproducible pinned MoonBit toolchain and byte-identical checks":
+  grade NEW-ROUTINE
+  status open
+  trace "specifications/selune-platform.md SEL-001; toolchain.lock; shards/env-toolchain/SHARD-REPORT.md"
+  covers SEL-001
+  GIVEN MOONBIT_TCB
+  THE `reproducible_toolchain_m0` SHALL PROVE 3 consecutive clean moon check and moon info runs under LC_ALL=C and TZ=UTC emit byte-identical diagnostics and mbti outputs
+end
+
+requirement SEL_002 "Content-addressed InterfaceDigest and alpha-normalized BodyDigest":
+  grade NEW-ROUTINE
+  status open
+  trace "specifications/selune-platform.md SEL-002; libs/identity/pkg.generated.mbti; shards/syntax-identity/SHARD-REPORT.md"
+  covers SEL-002
+  GIVEN MOONBIT_TCB, SHA256_CR
+  THE `identity_digest_invariance_m1` SHALL PROVE body-only edits preserve InterfaceDigest while signature, visibility, and trait-coherence edits change InterfaceDigest
+end
+
+requirement SEL_003 "Structured semantic edit replay on moved head":
+  grade NEW-ROUTINE
+  status open
+  trace "specifications/selune-platform.md SEL-003; libs/edit/pkg.generated.mbti; shards/edit-replay/SHARD-REPORT.md"
+  covers SEL-003
+  GIVEN MOONBIT_TCB
+  THE `semantic_edit_replay_m2` SHALL PROVE concurrent rename and caller body replacement replay cleanly without silent semantic drift while incompatible clashes fail closed with exact LogicalDefIds
+end
+
+requirement SEL_004 "Sandboxed validation and non-upgraded 10-value evidence cache":
+  grade NEW-ROUTINE
+  status open
+  trace "specifications/selune-platform.md SEL-004; libs/validate/runner/sandbox_runner.py; shards/evidence-sandbox/SHARD-REPORT.md"
+  covers SEL-004
+  GIVEN MOONBIT_TCB, OS_GIT_BWRAP_TCB, SHA256_CR
+  THE `sandbox_evidence_cache_m3` SHALL PROVE Bubblewrap blocks all 10 escape probes and evidence status never upgrades timeout, failed, cancelled, unsupported, or tool-error verdicts
+end
+
+requirement SEL_007 "Integrity gates block 100 percent of seeded weakening attacks":
+  grade NEW-ROUTINE
+  status open
+  trace "specifications/selune-platform.md SEL-007; libs/policy/policy_engine.mbt; shards/policy-context/SHARD-REPORT.md"
+  covers SEL-007
+  GIVEN SHA256_CR
+  THE `integrity_weakening_gate_m5` SHALL PROVE all 17 seeded weakening attacks are blocked and protected edits require a valid spec-only HMAC-SHA256 review token
+end
+
+requirement SEL_008 "Held-out acceptance tests isolated from packs and candidate edits":
+  grade NEW-ROUTINE
+  status open
+  trace "specifications/selune-platform.md SEL-008; libs/policy/policy_engine.mbt; libs/context/pack.mbt"
+  covers SEL-008
+  THE `held_out_isolation` SHALL PROVE no path under held_out_tests enters any context pack or passes candidate edit admission
+end
+
+requirement SEL_009 "Deterministic context packs with 100 percent injection and secret canary detection":
+  grade NEW-ROUTINE
+  status open
+  trace "specifications/selune-platform.md SEL-009; libs/context/pack.mbt; schemas/moonbit-context-pack.v1.schema.json"
+  covers SEL-009
+  GIVEN SHA256_CR
+  THE `context_pack_canaries_m6` SHALL PROVE 10 of 10 prompt injections are flagged with grants_permissions=false, 12 of 12 secret canaries are redacted with 0 false positives on SHA-256 digests, and pack and manifest digests are byte-identical across 3 rebuilds
+end
+
+requirement SEL_010 "Fail-open optional Graphify non-code knowledge layer":
+  grade NEW-ROUTINE
+  status open
+  trace "specifications/selune-platform.md SEL-010; libs/knowledge/knowledge.mbt; libs/knowledge/bridge/graphify_adapter.py"
+  covers SEL-010
+  THE `knowledge_fail_open_sec22` SHALL PROVE Graphify rejects all MoonBit source and spec files, tags every DESCRIBES edge llm_inferred, and degrades cleanly to compiler facts when unavailable, stale, or corrupt
+end
+
+requirement SEL_011 "Typed fact store with structural shard sharing and OGS 1.1.0 export":
+  grade NEW-ROUTINE
+  status open
+  trace "specifications/selune-platform.md SEL-011; schemas/fact_store.sql; schemas/moonbit-agentic.ogs.yaml"
+  covers SEL-011
+  GIVEN SHA256_CR
+  THE `fact_store_ogs_export` SHALL PROVE SQLite fact storage preserves 13 entity types, 12 relation types, and 8 non-merged provenance classes while reusing unchanged package shards
+end
+
+requirement SEL_012 "Audited C crypto FFI, stateless MCP 2026-07-28, and end-to-end beta verification":
+  grade NEW-ROUTINE
+  status open
+  trace "specifications/selune-platform.md SEL-012; libs/crypto_ffi; libs/mcp; reports/BENCHMARK-REPORT.md"
+  covers SEL-012
+  GIVEN MOONBIT_TCB, WHY3_SMT_TCB, SHA256_CR
+  THE `cli_mcp_crypto_beta_m8` SHALL PROVE pure C libmbcrypto volatile-zeroized bindings, stateless MCP and CLI operations, live moon prove on ledgerflow kernel, and paired benchmark evaluation pass cleanly
+end
+
+-- ============================================================================
+-- SeluneCraft End-to-End Validation Target Requirements (SC-001..SC-006)
+-- ============================================================================
+
+requirement SC_001 "Deterministic 49-chunk SeluneCraft voxel world generation":
+  grade NEW-ROUTINE
+  status open
+  trace "specifications/selunecraft-e2e.md SC-001; games/selunecraft/src/world/world.mbt"
+  covers SC-001
+  GIVEN MOONBIT_TCB
+  THE `selunecraft_world_gen` SHALL PROVE World::generate builds 49 deterministic chunks totaling 602112 voxels across 13 block types and propagates dirty flags across chunk boundaries
+end
+
+requirement SC_002 "Face-culled SeluneCraft chunk mesher with smooth 4-corner AO":
+  grade NEW-ROUTINE
+  status open
+  trace "specifications/selunecraft-e2e.md SC-002; games/selunecraft/src/mesher/mesher.mbt"
+  covers SC-002
+  GIVEN MOONBIT_TCB
+  THE `selunecraft_chunk_mesher` SHALL PROVE mesh_chunk emits 9-float packed vertices into separate solid and water buffers with opaque face culling and AO-aware diagonal flip
+end
+
+requirement SC_003 "Swept AABB player physics and 3D DDA voxel raycasting":
+  grade NEW-ROUTINE
+  status open
+  trace "specifications/selunecraft-e2e.md SC-003; games/selunecraft/src/physics/physics.mbt"
+  covers SC-003
+  GIVEN MOONBIT_TCB
+  THE `selunecraft_physics_raycast` SHALL PROVE per-axis swept AABB collision, 7.0-block Amanatides-Woo DDA raycasting, unbreakable bedrock block 12, and refusal of self-intersecting block placement
+end
+
+requirement SC_004 "MoonBit-to-JavaScript ESM engine bridge exports":
+  grade NEW-ROUTINE
+  status open
+  trace "specifications/selunecraft-e2e.md SC-004; games/selunecraft/src/web/bridge.mbt"
+  covers SC-004
+  GIVEN MOONBIT_TCB
+  THE `selunecraft_web_bridge` SHALL PROVE the JavaScript ESM bundle exports all 9 engine functions returning well-formed HUD, chunk mesh, and benchmark JSON
+end
+
+requirement SC_005 "Collapsible real-time WebGL2 benchmark drawer":
+  grade NEW-ROUTINE
+  status open
+  trace "specifications/selunecraft-e2e.md SC-005; openspec/changes/selunecraft-e2e/specs/realtime-bench-hud/spec.md"
+  covers SC-005
+  THE `selunecraft_bench_hud` SHALL PROVE the B hotkey and button toggle a 10 Hz 120-frame telemetry drawer with sparkline, MoonBit timings, culling ratio, draw calls, and verified Selune platform telemetry
+end
+
+requirement SC_006 "Interactive MoonBit micro-benchmark kernel mc_bench_tick":
+  grade NEW-ROUTINE
+  status open
+  trace "specifications/selunecraft-e2e.md SC-006; games/selunecraft/src/web/bridge.mbt"
+  covers SC-006
+  GIVEN MOONBIT_TCB
+  THE `selunecraft_micro_bench` SHALL PROVE mc_bench_tick runs deterministic raycasts, physics steps, and chunk remeshes and reports exact operation and quad counts as JSON
+end
+
+-- ============================================================================
+-- Measured Evidence Records (never discharge a Lean proof; audited separately)
+-- ============================================================================
+
+evidence EV_VEIL_COMMIT_QUEUE "Veil 2.0 exhaustive explicit-state model check of commit_queue.qnt":
+  kind model-check
+  label measured
+  backs SEL_005_1, SEL_005_2, SEL_005_3, SEL_005_4, SEL_005_5, SEL_005_6, SEL_005_7
+  trace "shards/dst-quint/SHARD-REPORT.md; spec/commit_queue.qnt"
+  bound "4,149,597 reachable concrete states explored in 34.3 s; 0 invariant violations (single batch-tip CAS advance, 7/7 Lean 4.35.0 proofs incl. inv_all & all_invariants)"
+  mutant "skip whole-program check on batch head or mark failed prefix passed" expect "inv_no_bad_accepted_revision fails"
+  mutant "publish cancelled candidate" expect "inv_cancelled_never_publishes fails"
+end
+
+evidence EV_VEIL_CELL_LIFECYCLE "Veil 2.0 exhaustive explicit-state model check of cell_lifecycle.qnt":
+  kind model-check
+  label measured
+  backs SEL_006_1, SEL_006_2, SEL_006_3, SEL_006_4, SEL_006_5, SEL_006_6, SEL_006_7, SEL_006_8, SEL_006_9, SEL_006_10, SEL_006_11
+  trace "shards/worktree-cells/SHARD-REPORT.md; spec/cell_lifecycle.qnt"
+  bound "7,287,947 post-hardening reachable states explored in 39.02 s (<8 GiB); 0 invariant violations (11/11 Lean 4.35.0 proofs)"
+  mutant "delete cell while lease active" expect "invNeverDeleteLiveLease fails"
+  mutant "reclaim unmanaged worktree" expect "invUnmanagedUntouched fails"
+end
+
+evidence EV_DST_1M "M4 1,000,000-schedule deterministic simulation and Quint ITF conformance":
+  kind simulation
+  label measured
+  backs SEL_005_1, SEL_005_2, SEL_005_3, SEL_005_4, SEL_005_5, SEL_005_6, SEL_005_7
+  trace "shards/dst-quint/SHARD-REPORT.md; libs/sim/dst_runner.mbt; spec/traces"
+  bound "1,000,000 seeded schedules, 25.3M steps, 26.3M invariant checks, 34/34 ITF traces (335 states, incl. witness_w_failed_prefix_batch_published); 0 violations"
+  mutant "inject drift in QueueStateProjection" expect "ITF conformance negative control fails"
+end
+
+evidence EV_MOON_PROVE_QUEUE "Live moon prove SMT discharge of libs/queue pure kernels":
+  kind test
+  label measured
+  backs SEL_005_1, SEL_005_2, SEL_005_3
+  trace "shards/runtime-queue/SHARD-REPORT.md; libs/queue/proofs/kernel.mbt"
+  note "1 of 1 packages proved, 4/4 goals proved via Why3 1.7.2 + z3 5.3.3 / cvc5 1.4.2; 0 proof_axiomatized (10/10 total live moon prove goals with Ledgerflow)."
+end
+
+evidence EV_MOON_PROVE_LEDGERFLOW "Live moon prove SMT discharge of beta-app/ledgerflow kernel":
+  kind test
+  label measured
+  backs SEL_012
+  trace "shards/beta-bench-verify/SHARD-REPORT.md; beta-app/ledgerflow/packages/ledger/kernel"
+  note "1 of 1 packages proved, 6/6 goals proved under both default and prelude_proof_machine_int (0 timeouts; 10/10 total live moon prove goals with libs/queue)."
+end
+
+evidence EV_M0_REPRO "M0 reproducible 3-run toolchain and .mbti byte-identity gate":
+  kind test
+  label measured
+  backs SEL_001
+  trace "shards/env-toolchain/SHARD-REPORT.md; libs/toolchain/runner/test_runner.py"
+  note "14/14 live runner checks and 3/3 byte-identical clean runs across libs/toolchain and beta-app/ledgerflow."
+end
+
+evidence EV_M1_IDENTITY "M1 34-case identity mutation corpus and live beta-app .mbti tests":
+  kind test
+  label measured
+  backs SEL_002
+  trace "shards/syntax-identity/SHARD-REPORT.md; libs/syntax/bridge/verify_m1_e2e.py"
+  note "34/34 corpus cases PASS (18/18 body edits preserve InterfaceDigest; 16/16 sig/vis/impl edits change InterfaceDigest)."
+end
+
+evidence EV_M2_REPLAY "M2 9-scenario semantic replay corpus and Worked Example B live E2E":
+  kind test
+  label measured
+  backs SEL_003
+  trace "shards/edit-replay/SHARD-REPORT.md; libs/edit/tools/run_m2_gate.py"
+  note "9/9 seeded M2 scenarios PASS (S1-S5 beat git merge-file; S6-S9 genuine conflicts fail closed); 14/14 Worked Example B pass."
+end
+
+evidence EV_M3_SANDBOX "M3 Bubblewrap escape probe suite and supervisor-trusted cache verification":
+  kind test
+  label measured
+  backs SEL_004
+  trace "shards/evidence-sandbox/SHARD-REPORT.md; libs/validate/runner/test_sandbox_escape.py"
+  mutant "return stale cached pass after source edit" expect "CacheDriftError fails closed"
+  note "14/14 sandbox escape and trust-config probes PASS; Draft 2020-12 0 errors; 144/144 MoonBit backend tests pass."
+end
+
+evidence EV_CELLS_GATES "Live 15-gate worktree cell isolation, btrfs CoW, and GC verification":
+  kind test
+  label measured
+  backs SEL_006_1, SEL_006_2, SEL_006_3, SEL_006_4, SEL_006_5, SEL_006_6, SEL_006_7, SEL_006_8, SEL_006_9, SEL_006_10, SEL_006_11
+  trace "shards/worktree-cells/SHARD-REPORT.md; libs/cells/runner/verify_gates.py"
+  note "15/15 live host gates (30.78s): private per-cell GIT_OBJECT_DIRECTORY, exclusive validation slots, 4-valued cgroup observation, collector lease fencing, zero orphans."
+end
+
+evidence EV_M5_INTEGRITY "M5 17-attack weakening corpus, supervisor keyring, compiler inventory, and bwrap mutation testing":
+  kind test
+  label measured
+  backs SEL_007, SEL_008
+  trace "shards/policy-context/SHARD-REPORT.md; libs/policy/bridge/policy_engine.py"
+  mutant "weaken allow_rate boundary check cost > 0 to cost > 1" expect "bwrap-sandboxed scoped mutation engine detects survivor or strong test kills 13/13 mutants"
+  note "17/17 attacks blocked (100%); fail-closed supervisor keyring; 2/2 bwrap moon test --outline inventory; 13/13 live bwrap mutants killed (0 tool_errors)."
+end
+
+evidence EV_M6_CONTEXT "M6 injection/secret canary corpus, body quarantine, strict budget, and Draft 2020-12 schema check":
+  kind test
+  label measured
+  backs SEL_008, SEL_009
+  trace "shards/policy-context/SHARD-REPORT.md; libs/context/bridge/context_engine.py"
+  mutant "embed AKIAIOSFODNN7EXAMPLE in function body" expect "redacted to <REDACTED:aws_access_key_id> before pack assembly"
+  note "10/10 injections, 12/12 secrets, 8/8 benign (0% FP), target body quarantined, pack-bound handles, strict total budget (616 <= 650), 3x byte-identical digests, Draft 2020-12 PASS."
+end
+
+evidence EV_KNOWLEDGE_FAILOPEN "Graphify 0.9.121 non-code ingestion and missing/stale/corrupt fail-open tests":
+  kind test
+  label measured
+  backs SEL_010
+  trace "shards/policy-context/SHARD-REPORT.md; libs/knowledge/bridge/graphify_adapter.py"
+  mutant "supply trap_code.mbt in docs corpus" expect "rejected with forbidden_moonbit_or_spec_code"
+  note "15/15 fixture and 18/18 beta-app/ledgerflow/docs DESCRIBES edges strictly llm_inferred; symlink-safe held_out rejection; fail-open PASS."
+end
+
+evidence EV_FACTS_EXPORT "Typed SQLite fact store, OGS 1.1.0, Neo4j Cypher, and SCIP export verification":
+  kind test
+  label measured
+  backs SEL_011
+  trace "shards/facts-export/SHARD-REPORT.md; libs/facts/tools/test_fact_store.py"
+  note "18 Draft 2020-12 schema checks, 5 OGS 1.1.0 checks, and 9 SQLite DDL checks PASS; 0 new shards on rebuild."
+end
+
+evidence EV_CLI_MCP_CRYPTO "Pure C libmbcrypto (2,145 tests), CLI E2E (10/10), stateless MCP (7/7), and 810-trial paired benchmark":
+  kind test
+  label measured
+  backs SEL_012
+  trace "shards/cli-mcp-plugins/SHARD-REPORT.md; reports/BENCHMARK-REPORT.md"
+  note "2,145 C tests (clang/gcc/ASan+UBSan), CLI E2E 10/10 PASS (atomic Git CAS + bwrap + Draft 2020-12), MCP 7/7 PASS, 67/67 MoonBit tests, 810-trial benchmark with explicit Measured Live vs Sensitivity Model vs Not Measured Offline provenance."
+end
+
+evidence EV_SELUNECRAFT_ENGINE "SeluneCraft pure-MoonBit world, mesher, physics, and ESM bridge unit tests":
+  kind test
+  label measured
+  backs SC_001, SC_002, SC_003, SC_004
+  trace "games/selunecraft/GAME-CONTRACT.md; games/selunecraft/src/web/bridge_wbtest.mbt"
+  note "Pure-MoonBit voxel engine packages verified via moon check and moon test."
+end
+
+evidence EV_SELUNECRAFT_BENCH "SeluneCraft collapsible benchmark HUD and mc_bench_tick micro-benchmark":
+  kind test
+  label measured
+  backs SC_005, SC_006
+  trace "games/selunecraft/src/web/bridge.mbt; openspec/changes/selunecraft-e2e/specs/realtime-bench-hud/spec.md"
+  note "10 Hz 120-frame ring buffer telemetry drawer and mc_bench_tick(2000) interactive micro-benchmark."
+end

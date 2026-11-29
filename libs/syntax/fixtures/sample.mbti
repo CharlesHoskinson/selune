@@ -1,0 +1,37 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/ledgerflow/auth"
+
+import {
+  "moonbitlang/core/builtin",
+  "hoskinson/ledgerflow/clock",
+}
+
+// Values
+pub const MAX_SKEW_MS : Int64 = 5000L
+
+pub let default_issuer : String
+
+pub fn native_hash_len(Int) -> Int
+
+pub fn verify(Token, Int64) -> Bool raise AuthError
+
+// Errors
+pub(all) suberror AuthError {
+  Expired
+  InvalidSignature(String)
+}
+pub impl Show for AuthError
+
+// Types and methods
+pub(all) struct Token {
+  raw : String
+  issued_at : Int64
+}
+pub fn Token::is_fresh(Self, Int64) -> Bool
+pub impl Eq for Token
+pub impl Show for Token
+
+// Traits
+pub(open) trait Clock {
+  now_ms(Self) -> Int64
+}

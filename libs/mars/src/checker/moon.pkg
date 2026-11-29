@@ -1,0 +1,4 @@
+import {
+  "hoskinson/agentic_mars/src/syntax",
+  "moonbitlang/core/debug",
+}

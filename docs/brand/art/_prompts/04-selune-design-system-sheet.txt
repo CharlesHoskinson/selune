@@ -1,0 +1,32 @@
+Follow tokenoptimizer. Use $imagegen to generate one crisp, editorial brand design-system specimen poster in landscape 3:2 (1536x1024) and save it directly to `/home/hoskinson/moonbit-agentic-platform/docs/brand/art/04-selune-design-system-sheet.png`. Do not resize the output image.
+
+Visual brief — "SELÛNE DESIGN LANGUAGE SPECIMEN SHEET" (showing dual-theme dark + light identity, color tokens, typography, lunar glyphs, connector grammar, and evidence badges):
+- Split-theme editorial layout divided cleanly by a vertical silver hairline at 58% width:
+  - LEFT SIDE (58%): **ASTRAL MIDNIGHT** dark theme (#070B16 canvas, #0D1528 cards, #F0F5FC ink).
+  - RIGHT SIDE (42%): **CELESTIAL VELLUM** light theme (#F6F8FC white-marble canvas inspired by the House of the Moon, #FFFFFF cards, #0B1324 ink).
+- TOP ROW:
+  - Left dark header: Small crisp silver Astrolabe-of-Seven-Stars + crescent emblem beside bold wordmark `SELÛNE` (with circumflex `Û`) and tag `ASTRAL MIDNIGHT (DARK)`.
+  - Right light header: Matching slate-silver emblem beside dark midnight wordmark `SELÛNE` and tag `CELESTIAL VELLUM (LIGHT)`.
+- MIDDLE LEFT (Dark Side — `COLOR TOKENS`):
+  - Two neat 4-chip rows of crisp rounded swatch cards with exact hex codes underneath:
+    - Row 1 (Surfaces): `#070B16` Nightgloom · `#0D1528` Indigo Nave · `#14223D` Sea-Blue · `#DCE7F5` Argentum
+    - Row 2 (Semantic Accents): `#38E8C6` Moonglow · `#38BDF8` Silverfire · `#A78BFA` Amethyst · `#FBBF24` Waxing · `#F43F5E` Umbra
+    (Show 4 chips on row 1 and 5 neat slightly narrower chips on row 2, cleanly aligned.)
+- MIDDLE RIGHT (Light Side — `TYPOGRAPHY & CODE`):
+  - Clean stacked specimen card on white marble:
+    - Display heading sample: `Aa Bb  SELÛNE` (serif engraved)
+    - UI Sans sample: `Inter — Clear semantic navigation`
+    - Monospace sample inside a subtle `#EBF1F8` code block:
+      `def:auth/fn/verify`
+      `sha256:ca6cc35d`
+      `moon prove: 4/4 proved`
+- BOTTOM LEFT (Dark Side — `LUNAR CELL PHASES & CONNECTORS`):
+  - Compact horizontal row of 6 clean geometric lunar-phase icons labeled `Created`, `Running`, `Submitted`, `Abandoned`, `Sealed`, `Reclaimed`.
+  - Below them, 3 clean labeled line-style samples: Solid Silver (`Authoritative Core`), Dotted Amethyst (`Optional Overlay`), Crimson T-Bar (`Policy Veto`).
+- BOTTOM RIGHT (Light Side — `EVIDENCE STATUS BADGES`):
+  - Crisp pill badges on white marble:
+    - Aquamarine pill: `PROVED`
+    - Cyan pill: `CACHE HIT`
+    - Amber pill: `STALE / TIMEOUT`
+    - Crimson pill: `BLOCKED / DRIFT`
+- Style: Ultra-clean modern brand guidelines poster (like Linear / Stripe / Swiss monograph precision) infused with restrained celestial silver-and-marble elegance. Every single hex code and word must be spelled accurately and crisply readable.

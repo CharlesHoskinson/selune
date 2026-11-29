@@ -1,0 +1,33 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/ledgerflow/packages/clock"
+
+// Values
+pub fn is_expired(Int64, Int64) -> Bool
+
+pub fn window_start(Int64, Int64) -> Int64
+
+// Errors
+
+// Types and methods
+pub struct FakeClock {
+  mut current_ms : Int64
+}
+pub fn FakeClock::advance(Self, Int64) -> Unit
+pub fn FakeClock::new(Int64) -> Self
+pub fn FakeClock::now_ms(Self) -> Int64
+pub fn FakeClock::set_ms(Self, Int64) -> Unit
+pub impl Clock for FakeClock
+
+pub struct FixedEpochClock {
+  epoch_ms : Int64
+}
+pub fn FixedEpochClock::new(Int64) -> Self
+pub fn FixedEpochClock::now_ms(Self) -> Int64
+pub impl Clock for FixedEpochClock
+
+// Type aliases
+
+// Traits
+pub(open) trait Clock {
+  fn now_ms(Self) -> Int64
+}

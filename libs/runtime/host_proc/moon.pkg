@@ -1,0 +1,8 @@
+import {
+  "moonbitlang/core/encoding/utf8",
+  "hoskinson/agentic_runtime" @rt,
+}
+
+options(
+  "native-stub": [ "proc_stub.c" ],
+)

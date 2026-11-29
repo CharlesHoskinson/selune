@@ -1,0 +1,5 @@
+pkgtype(kind: "executable")
+
+import {
+  "hoskinson/agentic_export" @exp,
+}

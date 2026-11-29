@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://moonbit-agentic-platform.local/schemas/moonbit-graph-manifest.v1.schema.json",
+  "title": "MoonBitGraphManifestV1",
+  "description": "Content-addressed graph manifest (moonbit-graph-manifest/1) mapping a revision and toolchain digest to immutable per-package fact shard digests.",
+  "type": "object",
+  "required": [
+    "schema",
+    "revision",
+    "toolchain_digest",
+    "fact_schema",
+    "shards",
+    "knowledge_layer"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "moonbit-graph-manifest/1",
+      "description": "Exact graph manifest schema version."
+    },
+    "revision": {
+      "type": "string",
+      "pattern": "^rev:[0-9a-f]{7,64}$",
+      "description": "Git commit revision identifier ('rev:<git-sha>')."
+    },
+    "toolchain_digest": {
+      "type": "string",
+      "pattern": "^tc:sha256:[0-9a-f]{64}$",
+      "description": "Canonical toolchain lock digest ('tc:sha256:<hex>')."
+    },
+    "fact_schema": {
+      "const": "moonbit-source-facts/1",
+      "description": "Fact schema version of all referenced shards."
+    },
+    "shards": {
+      "type": "object",
+      "description": "Map of package path to content-addressed shard digest ('sha256:<hex>').",
+      "propertyNames": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256
+      },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^sha256:[0-9a-f]{64}$"
+      }
+    },
+    "knowledge_layer": {
+      "oneOf": [
+        {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Optional content-addressed non-code knowledge layer artifact digest, or null."
+    },
+    "manifest_digest": {
+      "type": "string",
+      "pattern": "^man:sha256:[0-9a-f]{64}$",
+      "description": "Optional self-describing canonical manifest digest computed over canonical core fields."
+    },
+    "parent_revision": {
+      "oneOf": [
+        {
+          "type": "string",
+          "pattern": "^rev:[0-9a-f]{7,64}$"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Optional parent accepted revision for audit lineage."
+    },
+    "signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["algorithm", "key_id", "signature_hex"],
+      "properties": {
+        "algorithm": {
+          "type": "string",
+          "enum": ["hmac-sha256", "ed25519"]
+        },
+        "key_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "signature_hex": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64,128}$"
+        }
+      }
+    },
+    "overlay": {
+      "type": "object",
+      "description": "Present only for ephemeral candidate overlays layered on top of an accepted base manifest.",
+      "additionalProperties": false,
+      "required": ["candidate_id", "base_manifest_digest", "expires_at_unix_s"],
+      "properties": {
+        "candidate_id": {
+          "type": "string",
+          "pattern": "^cand:[A-Za-z0-9_.:-]+$"
+        },
+        "base_manifest_digest": {
+          "type": "string",
+          "pattern": "^man:sha256:[0-9a-f]{64}$"
+        },
+        "expires_at_unix_s": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}

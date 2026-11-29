@@ -1,0 +1,20 @@
+import {
+  "hoskinson/ledgerflow/clock" @clk,
+  "moonbitlang/x/crypto",
+}
+
+import {
+  "moonbitlang/core/quickcheck",
+} for "test"
+
+options(
+  "is-main": false,
+  link: {
+    "js": {
+      "exports": ["verify", "is_fresh"],
+    },
+    "wasm-gc": {
+      "exports": ["verify"],
+    },
+  },
+)

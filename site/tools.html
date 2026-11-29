@@ -1,0 +1,1624 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tools, Libraries, CLI &amp; MCP Reference — Selûne Documentation</title>
+  <meta name="description" content="Complete interactive reference for all 20 Selûne MoonBit libraries, 17 agentic CLI commands, 20 stateless MCP 2026-07-28 tools (including 3 read-only agentic_wiki_* tools), 4 plugins, and 9 formal verification, MARS 1.0, llm-wiki/SIM &amp; spec tools.">
+  <link rel="stylesheet" href="css/site.css">
+  <script type="module" src="js/site.js"></script>
+</head>
+<body data-page="tools">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand-link" href="index.html" aria-label="Selûne Home">
+        <span class="icon" data-icon="astrolabe"></span>
+        <span>SELÛNE</span>
+      </a>
+
+      <nav class="site-nav" aria-label="Primary">
+        <a href="index.html">Overview</a>
+        <a href="tools.html" aria-current="page">Tools &amp; API</a>
+        <a href="architecture.html">Architecture</a>
+        <a href="verification.html">Verification</a>
+        <a href="mars.html">MARS 1.0</a>
+        <a href="selunecraft.html">Examples</a>
+      </nav>
+
+      <div class="header-controls">
+        <div class="search-wrap">
+          <span class="icon" data-icon="search"></span>
+          <input id="site-search" type="search" placeholder="Filter 70 tools, libs, CLI, MCP, wiki..." aria-label="Search Selûne tools" autocomplete="off">
+          <span class="search-kbd" aria-hidden="true">/</span>
+          <ul id="search-results" aria-label="Search results" hidden></ul>
+        </div>
+        <button id="theme-toggle" type="button" aria-label="Toggle color theme" aria-pressed="false">
+          <span class="icon" data-icon="sun"></span><span>Vellum</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="page-shell">
+    <main id="main-content" class="doc-main">
+      <h1>Complete Tools, Libraries &amp; API Reference</h1>
+      <p class="lead">
+        Every Selûne surface in one filterable index: all <strong>20 MoonBit 1.0 RC1 libraries</strong>, all <strong>17 <code>agentic</code> CLI commands</strong>, all <strong>20 Stateless MCP 2026-07-28 tools</strong> (including 3 read-only <code>agentic_wiki_*</code> tools), <strong>4 agent/IDE/Wasm plugins</strong>, and <strong>9 formal, MARS 1.0, <code>llm-wiki/</code> &amp; governance tools</strong>. Press <kbd>/</kbd> to search across names, problems, and commands.
+      </p>
+
+      <div class="filter-bar" role="toolbar" aria-label="Filter tool catalog by category">
+        <button class="chip active" type="button" data-filter="all" aria-pressed="true">All Surfaces</button>
+        <button class="chip" type="button" data-filter="library" aria-pressed="false">20 Core Libraries</button>
+        <button class="chip" type="button" data-filter="cli" aria-pressed="false">agentic CLI (17)</button>
+        <button class="chip" type="button" data-filter="mcp" aria-pressed="false">Stateless MCP (20)</button>
+        <button class="chip" type="button" data-filter="plugin" aria-pressed="false">Plugins &amp; Guests (4)</button>
+        <button class="chip" type="button" data-filter="spec" aria-pressed="false">Formal &amp; Spec Tools (9)</button>
+        <span id="tool-count" class="badge" aria-live="polite" aria-atomic="true">70 of 70</span>
+      </div>
+
+      <div id="tools-empty" class="panel hidden-by-filter">
+        <h3>No matching entries</h3>
+        <p>Clear your search query or select <strong>All Surfaces</strong> to view all 70 Selûne tools and libraries.</p>
+      </div>
+
+      <div class="tool-list" id="catalog-grid">
+        <article class="tool-entry trust-core" id="lib-toolchain" data-category="library">
+          <div class="tool-header">
+            <h3><code>libs/toolchain</code></h3>
+            <div class="tool-meta">
+              <span class="badge">Tier 1 Core</span>
+              <span class="badge">hoskinson/agentic_toolchain</span>
+              <span class="badge badge-commit">Commit Path</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/toolchain" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Pinned MoonBit 1.0 RC1 lockfile parser, reproducible SHA-256 ToolchainDigest, and golden output parsers for moon check/test/info/prove and all 9 moon ide subcommands.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Unpinned compilers, locale drift, and brittle text scraping make agent verification non-reproducible across machines.</dd>
+            <dt>How It Works</dt>
+            <dd>Hashes canonical toolchain.lock into tc:sha256:&lt;hex&gt;, forces LC_ALL=C TZ=UTC NO_COLOR=1 and --frozen offline execution, and parses compiler/IDE JSON outputs behind golden regression tests.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>cd libs/toolchain &amp;&amp; moon check --frozen --deny-warn &amp;&amp; moon test --frozen &amp;&amp; python3 runner/moon_runner.py --cwd . m0-repro --runs 3</code>
+            <button class="copy-btn" type="button" data-copy="cd libs/toolchain &amp;&amp; moon check --frozen --deny-warn &amp;&amp; moon test --frozen &amp;&amp; python3 runner/moon_runner.py --cwd . m0-repro --runs 3"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="lib-syntax" data-category="library">
+          <div class="tool-header">
+            <h3><code>libs/syntax</code></h3>
+            <div class="tool-meta">
+              <span class="badge">Tier 1 Core</span>
+              <span class="badge">hoskinson/agentic_syntax</span>
+              <span class="badge badge-commit">Commit Path</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/syntax" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Pinned Tree-sitter MoonBit C bridge (mbt-ts-bridge) and pure MoonBit syntax extractor for .mbt, .mbti, moon.pkg, and .mbtp predicate files.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Regex text surgery corrupts comments, string literals, and nested scopes, while upstream grammar drift breaks unpinned parsers.</dd>
+            <dt>How It Works</dt>
+            <dd>Wraps pinned tree-sitter-moonbit behind a bounded C bridge returning moonbit-syntax-extract/1 JSON with structural Decl/Name/Signature/Body anchors and protected obligation discovery.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>cd libs/syntax &amp;&amp; moon test --frozen &amp;&amp; ./bridge/mbt-ts-bridge beta-app/ledgerflow/packages/auth/auth.mbt</code>
+            <button class="copy-btn" type="button" data-copy="cd libs/syntax &amp;&amp; moon test --frozen &amp;&amp; ./bridge/mbt-ts-bridge beta-app/ledgerflow/packages/auth/auth.mbt"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="lib-identity" data-category="library">
+          <div class="tool-header">
+            <h3><code>libs/identity</code></h3>
+            <div class="tool-meta">
+              <span class="badge">Tier 1 Core</span>
+              <span class="badge">hoskinson/agentic_identity</span>
+              <span class="badge badge-commit">Commit Path</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/identity" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Unison-inspired content-addressed identity: LogicalDefId, InterfaceDigest, alpha-normalized BodyDigest, ClosureDigest, and change invalidation planner.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>File-level hashing forces full transitive rebuilds and re-testing on every comment, formatting tweak, or private body edit.</dd>
+            <dt>How It Works</dt>
+            <dd>Hashes .mbti signatures and package trait coherence sets into InterfaceDigest, canonicalizes function bodies (ignoring whitespace, comments, and local alpha-renaming) into BodyDigest, and computes minimal invalidation plans.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>cd libs/identity &amp;&amp; moon test --frozen &amp;&amp; moon run cli -- pkg-interface-digest ../../beta-app/ledgerflow/packages/auth/pkg.generated.mbti</code>
+            <button class="copy-btn" type="button" data-copy="cd libs/identity &amp;&amp; moon test --frozen &amp;&amp; moon run cli -- pkg-interface-digest ../../beta-app/ledgerflow/packages/auth/pkg.generated.mbti"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="lib-facts" data-category="library">
+          <div class="tool-header">
+            <h3><code>libs/facts</code></h3>
+            <div class="tool-meta">
+              <span class="badge">Tier 1 Core</span>
+              <span class="badge">hoskinson/agentic_facts</span>
+              <span class="badge badge-commit">Commit Path</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/facts" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Authoritative moonbit-source-facts/1 ontology (13 entities, 12 relationships, 8 non-merged provenance classes), concurrency-safe SQLite fact store, sharded object store, and Draft 2020-12 codecs.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Ad-hoc tool vocabularies, cross-revision edges, merged confidence scores, and Git-committed graph churn break multi-agent code intelligence.</dd>
+            <dt>How It Works</dt>
+            <dd>Stores immutable per-package shards in shards/&lt;sha256&gt;.json via atomic private-tempfile fsync+replace and BEGIN IMMEDIATE SQLite transactions, reusing untouched package shards across revisions and expiring abandoned candidate overlays.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>cd libs/facts &amp;&amp; moon test --frozen &amp;&amp; python3 tools/index_workspace.py --repo ../../beta-app/ledgerflow --store /tmp/selune-store</code>
+            <button class="copy-btn" type="button" data-copy="cd libs/facts &amp;&amp; moon test --frozen &amp;&amp; python3 tools/index_workspace.py --repo ../../beta-app/ledgerflow --store /tmp/selune-store"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-optional" id="lib-export" data-category="library">
+          <div class="tool-header">
+            <h3><code>libs/export</code></h3>
+            <div class="tool-meta">
+              <span class="badge">Tier 2 Optional</span>
+              <span class="badge">hoskinson/agentic_export</span>
+              <span class="badge badge-optional">Optional Overlay</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/export" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Generated OGS 1.1.0 YAML ontology validator, disposable Neo4j Cypher projection generator, and SCIP JSON + pure MoonBit Proto3 .scip binary exporter.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>External IDE and graph tools expect OGS 1.1.0 or SCIP standards, yet coupling the commit path to a live graph database adds latency and failure modes.</dd>
+            <dt>How It Works</dt>
+            <dd>Generates OGS 1.1.0 YAML directly from authoritative moonbit-source-facts/1 types (0 schema errors against official Neo4j OGS 1.1.0 JSON Schema), emits disposable Cypher MERGE projections, and encodes scip.proto indexes filtering out llm_inferred edges.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>cd libs/export &amp;&amp; moon test --frozen &amp;&amp; moon run cmd/emit_ogs &gt; /tmp/moonbit-agentic.ogs.yaml</code>
+            <button class="copy-btn" type="button" data-copy="cd libs/export &amp;&amp; moon test --frozen &amp;&amp; moon run cmd/emit_ogs &gt; /tmp/moonbit-agentic.ogs.yaml"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="lib-edit" data-category="library">
+          <div class="tool-header">
+            <h3><code>libs/edit</code></h3>
+            <div class="tool-meta">
+              <span class="badge">Tier 1 Core</span>
+              <span class="badge">hoskinson/agentic_edit</span>
+              <span class="badge badge-commit">Commit Path</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/edit" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Typed 7-variant EditOp plans, ReadEntry read sets, OperationLog with transitive rename composition, and deterministic semantic ReplayEngine.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Raw git unified diffs conflict across concurrent agent PRs whenever nearby lines shift or symbols are renamed.</dd>
+            <dt>How It Works</dt>
+            <dd>Records semantic intent (Rename, ReplaceBody, ChangeSignature, ExtractFunction, Add/RemoveDependency, ReplaceFileRegion) against LogicalDefId read sets; replays stale plans onto moved heads via compiler-resolved moon ide rename and scoped anchors.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>cd libs/edit &amp;&amp; moon test --frozen &amp;&amp; python3 tools/run_m2_gate.py</code>
+            <button class="copy-btn" type="button" data-copy="cd libs/edit &amp;&amp; moon test --frozen &amp;&amp; python3 tools/run_m2_gate.py"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="lib-evidence" data-category="library">
+          <div class="tool-header">
+            <h3><code>libs/evidence</code></h3>
+            <div class="tool-meta">
+              <span class="badge">Tier 1 Core</span>
+              <span class="badge">hoskinson/agentic_evidence</span>
+              <span class="badge badge-commit">Commit Path</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/evidence" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Immutable moonbit-evidence/1 records, exact 10-state non-upgradable verdict vocabulary, DSSE in-toto/SLSA HMAC-SHA256 envelopes, and SARIF 2.1.0 emitters.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Unscoped pass claims let timeouts masquerade as passes, allow stale verdicts to bless mutated candidates, and lack cryptographic provenance.</dd>
+            <dt>How It Works</dt>
+            <dd>Binds every content-addressed EvidenceId to candidate, closure_digest, obligation, specification_digest, method, and toolchain_digest, prohibiting all status upgrades and marking reverted evidence superseded without deletion.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>cd libs/evidence &amp;&amp; moon check --frozen --deny-warn &amp;&amp; moon test --frozen</code>
+            <button class="copy-btn" type="button" data-copy="cd libs/evidence &amp;&amp; moon check --frozen --deny-warn &amp;&amp; moon test --frozen"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="lib-cache" data-category="library">
+          <div class="tool-header">
+            <h3><code>libs/cache</code></h3>
+            <div class="tool-meta">
+              <span class="badge">Tier 2 Core</span>
+              <span class="badge">hoskinson/agentic_cache</span>
+              <span class="badge badge-commit">Commit Path</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/cache" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Content-addressed evidence cache keyed by (obligation, method, specification_digest, closure_digest, toolchain_digest, policy) with &gt;=1% seeded drift verification.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Re-running identical checks across thousands of agents wastes compute, while a poisoned or drifted cache causes silent false acceptance.</dd>
+            <dt>How It Works</dt>
+            <dd>Never serves timeout, tool-error, cancelled, or quarantined flaky entries; re-executes at least 1% of cache hits deterministically and fails closed with CacheDriftError on any verdict discrepancy.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>cd libs/cache &amp;&amp; moon check --frozen --deny-warn &amp;&amp; moon test --frozen</code>
+            <button class="copy-btn" type="button" data-copy="cd libs/cache &amp;&amp; moon check --frozen --deny-warn &amp;&amp; moon test --frozen"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="lib-validate" data-category="library">
+          <div class="tool-header">
+            <h3><code>libs/validate</code></h3>
+            <div class="tool-meta">
+              <span class="badge">Tier 2 Core</span>
+              <span class="badge">hoskinson/agentic_validate</span>
+              <span class="badge badge-commit">Commit Path</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/validate" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Hermetic Bubblewrap (bwrap --unshare-all --unshare-net) validation worker executing moon check, moon test, and moon prove with strict memory/time caps.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Agent-authored tests and build scripts are untrusted code that can exfiltrate host credentials, reach the network, or mutate host files.</dd>
+            <dt>How It Works</dt>
+            <dd>Runs every candidate inside isolated PID/mount/network namespaces with read-only toolchain mounts, cleared env, hard cgroup/timeout limits, and supervisor-provisioned attestation signing.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>cd libs/validate &amp;&amp; moon test --frozen &amp;&amp; python3 runner/test_sandbox_escape.py</code>
+            <button class="copy-btn" type="button" data-copy="cd libs/validate &amp;&amp; moon test --frozen &amp;&amp; python3 runner/test_sandbox_escape.py"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="lib-runtime" data-category="library">
+          <div class="tool-header">
+            <h3><code>libs/runtime</code></h3>
+            <div class="tool-meta">
+              <span class="badge">Tier 1 Core</span>
+              <span class="badge">hoskinson/agentic_runtime</span>
+              <span class="badge badge-commit">Commit Path</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/runtime" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Effect v4-inspired structured concurrency runtime: Outcome[A, E], flat multi-reason Cause[E], exit-aware Scope, TxRef STM, TestClock, Schedule, Pool, and isolated async_rt.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>MoonBit core/async TaskGroup::add_defer overwrites prior errors during cleanup and E4188 prohibits combining raise? with async.</dd>
+            <dt>How It Works</dt>
+            <dd>Keeps Layer 1 pure and synchronous (preserving error polymorphism and deterministic 1M-schedule testing), accumulates every failure and cleanup defect in flat Cause[E], and isolates core/async into async_rt with cancellation-shielded LIFO/parallel finalizers.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>cd libs/runtime &amp;&amp; moon check --frozen --deny-warn &amp;&amp; moon test --frozen --target native</code>
+            <button class="copy-btn" type="button" data-copy="cd libs/runtime &amp;&amp; moon check --frozen --deny-warn &amp;&amp; moon test --frozen --target native"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="lib-queue" data-category="library">
+          <div class="tool-header">
+            <h3><code>libs/queue</code></h3>
+            <div class="tool-meta">
+              <span class="badge">Tier 2 Core</span>
+              <span class="badge">hoskinson/agentic_queue</span>
+              <span class="badge badge-commit">Commit Path</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/queue" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Read-set merge queue with speculative batching (A / A+B / A+B+C), binary bisection, hotspot leases, seam-aware scheduling, Why3/Z3 proved kernel helpers, and Git CAS convergence.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Naive serial CI stalls at high agent concurrency, while uncoordinated parallel merges break main or silently lose accepted commits.</dd>
+            <dt>How It Works</dt>
+            <dd>Checks candidate read sets against HEAD, replays stale edits, batches compatible candidates via object-store git merge-tree --write-tree, bisects failing batches, and advances HEAD via atomic CAS git update-ref only on verified trees.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>cd libs/queue &amp;&amp; moon test --frozen --target native &amp;&amp; moon prove proofs</code>
+            <button class="copy-btn" type="button" data-copy="cd libs/queue &amp;&amp; moon test --frozen --target native &amp;&amp; moon prove proofs"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="lib-cells" data-category="library">
+          <div class="tool-header">
+            <h3><code>libs/cells</code></h3>
+            <div class="tool-meta">
+              <span class="badge">Tier 2 Core</span>
+              <span class="badge">hoskinson/agentic_cells</span>
+              <span class="badge badge-commit">Commit Path</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/cells" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Isolated agent worktree cells: bare hub, locked detached worktrees, private GIT_OBJECT_DIRECTORY, btrfs CoW _build seeding, CAS lease registry, and 6-phase lunar mark-and-sweep GC.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Thousands of ad-hoc worktrees leak disk space, corrupt shared branches, or let rogue agents mutate accepted Git objects and refs.</dd>
+            <dt>How It Works</dt>
+            <dd>Enforces a 6-state lunar lifecycle (Created -&gt; Running -&gt; Submitted|Abandoned -&gt; Sealed -&gt; Reclaimed), fences single-collector reclamation against supervisor lease renewals, salvages unsubmitted edits, and lands candidates with zero live worktrees.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>cd libs/cells &amp;&amp; moon test --frozen &amp;&amp; python3 runner/verify_gates.py</code>
+            <button class="copy-btn" type="button" data-copy="cd libs/cells &amp;&amp; moon test --frozen &amp;&amp; python3 runner/verify_gates.py"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-optional" id="lib-sim" data-category="library">
+          <div class="tool-header">
+            <h3><code>libs/sim</code></h3>
+            <div class="tool-meta">
+              <span class="badge">Tier 2 Experimental</span>
+              <span class="badge">hoskinson/agentic_sim</span>
+              <span class="badge badge-experimental">Experimental</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/sim" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Deterministic simulation testing (DST) harness driving 1,000,000 seeded commit-queue schedules, Quint ITF trace conformance replay, and virtual-clock fleet load scenarios.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Rare races across speculative batching, cancellation, cache misses, and lease timeouts cannot be caught by unit tests alone.</dd>
+            <dt>How It Works</dt>
+            <dd>Drives libs/queue directly under deterministic PRNG seeds and TestClock with injected faults, verifying all 5 global commit invariants on 1M schedules and checking 1:1 state projections against Quint ITF traces.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>cd libs/sim &amp;&amp; moon test --frozen --target native &amp;&amp; moon run --target native cmd -- dst --schedules 100000</code>
+            <button class="copy-btn" type="button" data-copy="cd libs/sim &amp;&amp; moon test --frozen --target native &amp;&amp; moon run --target native cmd -- dst --schedules 100000"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="lib-policy" data-category="library">
+          <div class="tool-header">
+            <h3><code>libs/policy</code></h3>
+            <div class="tool-meta">
+              <span class="badge">Tier 2 Core</span>
+              <span class="badge">hoskinson/agentic_policy</span>
+              <span class="badge badge-commit">Commit Path</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/policy" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Anti-cheat integrity gates: protected obligation inventory, test/spec weakening blocker, sandboxed mutation gate, and supervisor-provisioned independent reviewer tokens.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Coding agents can pass CI trivially by deleting failing tests, weakening QuickCheck counts, loosening proof predicates, or editing held-out suites.</dd>
+            <dt>How It Works</dt>
+            <dd>Binds execution to an approved compiler-resolved test inventory, blocks weakening diffs with 100% recall on seeded attack corpora, runs scoped mutation testing inside bwrap (classifying tool-error separately from killed), and requires independent reviewer approval for protected changes.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>cd libs/policy &amp;&amp; moon test --frozen &amp;&amp; python3 bridge/policy_engine.py --help</code>
+            <button class="copy-btn" type="button" data-copy="cd libs/policy &amp;&amp; moon test --frozen &amp;&amp; python3 bridge/policy_engine.py --help"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="lib-context" data-category="library">
+          <div class="tool-header">
+            <h3><code>libs/context</code></h3>
+            <div class="tool-meta">
+              <span class="badge">Tier 2 Core</span>
+              <span class="badge">hoskinson/agentic_context</span>
+              <span class="badge badge-commit">Commit Path</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/context" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Deterministic, cache-aware moonbit-context-pack/1 builder with staged retrieval, unified total token budget, held-out isolation, and prompt-injection/secret quarantine.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Dumping raw files wastes fleet tokens and exposes agents to prompt-injection instructions or leaked secrets inside comments and docs.</dd>
+            <dt>How It Works</dt>
+            <dd>Places stable fleet-shared toolchain and interface prefixes first for prompt-cache reuse, excludes held_out_tests, quarantines injection/secret canaries with grants_permissions=false, and emits deterministic expansion handles for honest gaps.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>cd libs/context &amp;&amp; moon test --frozen &amp;&amp; python3 bridge/context_engine.py --help</code>
+            <button class="copy-btn" type="button" data-copy="cd libs/context &amp;&amp; moon test --frozen &amp;&amp; python3 bridge/context_engine.py --help"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-optional" id="lib-knowledge" data-category="library">
+          <div class="tool-header">
+            <h3><code>libs/knowledge</code></h3>
+            <div class="tool-meta">
+              <span class="badge">Tier 2 Optional</span>
+              <span class="badge">hoskinson/agentic_knowledge</span>
+              <span class="badge badge-optional">Optional Overlay</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/knowledge" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Opt-in fail-open knowledge overlays: Graphify 0.9.121 non-code doc/ADR links (llm_inferred) plus wiki.mbt compiled llm-wiki/ + SIM reader (provenance=llm_wiki_compiled, source_wins=true, commit_path_affected=false).</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Design rationales and recurring root-cause audits live outside source code, yet letting derived knowledge override compiler facts or block commits compromises soundness.</dd>
+            <dt>How It Works</dt>
+            <dd>Rejects .mbt files from Graphify extraction, parses llm-wiki/ frontmatter/[[wikilink]] graphs and SIM entries with deterministic BM25-style ranking in wiki.mbt, and fails open whenever overlays are unavailable, stale, or corrupt.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>cd libs/knowledge &amp;&amp; moon test --frozen &amp;&amp; ./bin/selune wiki status</code>
+            <button class="copy-btn" type="button" data-copy="cd libs/knowledge &amp;&amp; moon test --frozen &amp;&amp; ./bin/selune wiki status"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-optional" id="lib-telemetry" data-category="library">
+          <div class="tool-header">
+            <h3><code>libs/telemetry</code></h3>
+            <div class="tool-meta">
+              <span class="badge">Tier 2 Optional</span>
+              <span class="badge">hoskinson/agentic_telemetry</span>
+              <span class="badge badge-optional">Optional Overlay</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/telemetry" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>W3C traceparent OpenTelemetry span propagator, JSONL trace exporter, and fleet metrics collector (commits/hr, abort/retry rates, wasted compute, queue p50/p95, cache hit rate).</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Without unified end-to-end tracing across CLI, MCP, sandbox workers, and queue landings, fleet waste and latency bottlenecks stay invisible.</dd>
+            <dt>How It Works</dt>
+            <dd>Propagates a single traceparent ID from agent request through validation and CAS landing, aggregating immutable JSONL span metrics.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>cd libs/telemetry &amp;&amp; moon check --frozen --deny-warn &amp;&amp; moon test --frozen</code>
+            <button class="copy-btn" type="button" data-copy="cd libs/telemetry &amp;&amp; moon check --frozen --deny-warn &amp;&amp; moon test --frozen"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="lib-cli" data-category="library">
+          <div class="tool-header">
+            <h3><code>libs/cli</code></h3>
+            <div class="tool-meta">
+              <span class="badge">Tier 3 Gateway</span>
+              <span class="badge">hoskinson/agentic_cli</span>
+              <span class="badge badge-commit">Commit Path</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/cli" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Executable agentic CLI (libs/cli/bin/agentic) and MoonBit command core exposing all 16 deterministic JSON operations from Architecture Sec 17.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Agents need a single deterministic, idempotent, schema-validated command surface instead of stitching ad-hoc git and shell scripts.</dd>
+            <dt>How It Works</dt>
+            <dd>Orchestrates lock, publish, find, deps/dependents/impact, context build/expand, propose, sandboxed validate, status, CAS commit/revert, export-ogs/scip, and metrics with Draft 2020-12 JSON output.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>./libs/cli/bin/agentic --repo beta-app/ledgerflow find --name verify</code>
+            <button class="copy-btn" type="button" data-copy="./libs/cli/bin/agentic --repo beta-app/ledgerflow find --name verify"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="lib-mcp" data-category="library">
+          <div class="tool-header">
+            <h3><code>libs/mcp</code></h3>
+            <div class="tool-meta">
+              <span class="badge">Tier 3 Gateway</span>
+              <span class="badge">hoskinson/agentic_mcp</span>
+              <span class="badge badge-commit">Commit Path</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/mcp" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Thin stateless MCP 2026-07-28 server (libs/mcp/bin/agentic-mcp.mjs) over stdio and Streamable HTTP with zero session affinity, Origin validation, bearer auth, async polling tasks, and 20 sorted tools (including 3 read-only agentic_wiki_* tools).</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Stateful MCP servers break under horizontal scaling and retry storms when thousands of agents share load-balanced replicas.</dd>
+            <dt>How It Works</dt>
+            <dd>Holds zero in-memory session state between requests, persists task handles in the backing store so any replica can poll or cancel, enforces strict Origin/MCP-Protocol-Version/repo-root allowlists, and exposes all 20 agentic tools.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>node libs/mcp/bin/agentic-mcp.mjs --transport http --port 8787 --allow-repo ./beta-app/ledgerflow</code>
+            <button class="copy-btn" type="button" data-copy="node libs/mcp/bin/agentic-mcp.mjs --transport http --port 8787 --allow-repo ./beta-app/ledgerflow"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-optional" id="lib-crypto-ffi" data-category="library">
+          <div class="tool-header">
+            <h3><code>libs/crypto_ffi</code></h3>
+            <div class="tool-meta">
+              <span class="badge">Tier 1 Optional</span>
+              <span class="badge">hoskinson/agentic_crypto_ffi</span>
+              <span class="badge badge-optional">Optional Overlay</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/crypto_ffi" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Optional C-ABI v1 keyed HMAC-SHA256 library (mbcrypto.h/c) with generation-counted opaque handles, volatile zeroize, cancellation-safe refcounting, and MoonBit native FFI binding.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Passing raw secret key bytes through GC-managed memory risks lingering key copies, use-after-free races, or unwind crashes across FFI.</dd>
+            <dt>How It Works</dt>
+            <dd>Encapsulates keys behind 32-bit slot + 32-bit generation handles verified against 2,145 C assertions and 368 RFC 4231 / OpenSSL differential vectors, explicitly zeroizing key buffers on release and rejecting stale handles.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>make -B -C libs/crypto_ffi/csrc test CC=clang &amp;&amp; (cd libs/crypto_ffi &amp;&amp; moon test --frozen --target native)</code>
+            <button class="copy-btn" type="button" data-copy="make -B -C libs/crypto_ffi/csrc test CC=clang &amp;&amp; (cd libs/crypto_ffi &amp;&amp; moon test --frozen --target native)"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="cli-lock" data-category="cli">
+          <div class="tool-header">
+            <h3><code>agentic lock</code></h3>
+            <div class="tool-meta">
+              <span class="badge">CLI Command</span>
+              
+              <span class="badge badge-commit">Commit Path</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/cli/bin/agentic" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Verify or emit canonical toolchain.lock and compute its SHA-256 ToolchainDigest.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Prevents silent compiler, solver, or grammar drift between agent workspaces and validation workers.</dd>
+            <dt>How It Works</dt>
+            <dd>Reads pinned versions from toolchain.lock, hashes the canonical lock representation, and returns deterministic JSON with tc:sha256:&lt;hex&gt;.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>./libs/cli/bin/agentic --repo &lt;repo&gt; lock</code>
+            <button class="copy-btn" type="button" data-copy="./libs/cli/bin/agentic --repo &lt;repo&gt; lock"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="cli-publish" data-category="cli">
+          <div class="tool-header">
+            <h3><code>agentic publish</code></h3>
+            <div class="tool-meta">
+              <span class="badge">CLI Command</span>
+              
+              <span class="badge badge-commit">Commit Path</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/cli/bin/agentic" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Index an immutable Git revision into content-addressed moonbit-source-facts/1 shards and publish a signed moonbit-graph-manifest/1.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Agents querying live dirty worktrees see inconsistent symbols from wrong revisions.</dd>
+            <dt>How It Works</dt>
+            <dd>Materializes the exact requested Git commit tree, refreshes compiler facts, writes per-package shards with structural sharing, and indexes (revision, toolchain_digest) -&gt; manifest_digest.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>./libs/cli/bin/agentic --repo &lt;repo&gt; publish --revision HEAD</code>
+            <button class="copy-btn" type="button" data-copy="./libs/cli/bin/agentic --repo &lt;repo&gt; publish --revision HEAD"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="cli-context-build" data-category="cli">
+          <div class="tool-header">
+            <h3><code>agentic context build</code></h3>
+            <div class="tool-meta">
+              <span class="badge">CLI Command</span>
+              
+              <span class="badge badge-commit">Commit Path</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/cli/bin/agentic" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Assemble a bounded, cache-aware, injection-hardened moonbit-context-pack/1 for a task and revision.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Unbounded file reads blow up context budgets and expose agents to untrusted comments and held-out tests.</dd>
+            <dt>How It Works</dt>
+            <dd>Runs staged compiler-fact retrieval within max_depth, max_entities, and token_budget, redacts/quarantines secrets and injections, and returns deterministic expansion handles.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>./libs/cli/bin/agentic --repo &lt;repo&gt; context build --task &quot;Add clock parameter to auth.verify&quot; --revision HEAD</code>
+            <button class="copy-btn" type="button" data-copy="./libs/cli/bin/agentic --repo &lt;repo&gt; context build --task &quot;Add clock parameter to auth.verify&quot; --revision HEAD"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="cli-context-expand" data-category="cli">
+          <div class="tool-header">
+            <h3><code>agentic context expand</code></h3>
+            <div class="tool-meta">
+              <span class="badge">CLI Command</span>
+              
+              <span class="badge badge-commit">Commit Path</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/cli/bin/agentic" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Expand specific opaque handles from an existing context pack under the same redaction and budget rules.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Agents need progressive disclosure of omitted bodies or callers without re-fetching an entire repository.</dd>
+            <dt>How It Works</dt>
+            <dd>Resolves pack-bound expansion handles against the immutable revision store, enforcing held-out exclusion and unified redaction on every returned payload.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>./libs/cli/bin/agentic --repo &lt;repo&gt; context expand --pack ctx:sha256:&lt;hex&gt; --handles exp:body:verify</code>
+            <button class="copy-btn" type="button" data-copy="./libs/cli/bin/agentic --repo &lt;repo&gt; context expand --pack ctx:sha256:&lt;hex&gt; --handles exp:body:verify"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="cli-find" data-category="cli">
+          <div class="tool-header">
+            <h3><code>agentic find</code></h3>
+            <div class="tool-meta">
+              <span class="badge">CLI Command</span>
+              
+              <span class="badge badge-commit">Commit Path</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/cli/bin/agentic" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Search compiler-resolved definitions in a revision by symbol name or type signature.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Text grep conflates comments, string literals, and identically named functions across packages.</dd>
+            <dt>How It Works</dt>
+            <dd>Queries the revision-scoped SQLite fact store for LogicalDefinition and DefinitionVersion records matching --name or --type.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>./libs/cli/bin/agentic --repo &lt;repo&gt; find --name verify --revision HEAD</code>
+            <button class="copy-btn" type="button" data-copy="./libs/cli/bin/agentic --repo &lt;repo&gt; find --name verify --revision HEAD"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="cli-deps" data-category="cli">
+          <div class="tool-header">
+            <h3><code>agentic deps</code></h3>
+            <div class="tool-meta">
+              <span class="badge">CLI Command</span>
+              
+              <span class="badge badge-commit">Commit Path</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/cli/bin/agentic" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>List bounded outbound dependencies of a definition within one revision.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Understanding what a function relies on without pulling unrelated transitive packages.</dd>
+            <dt>How It Works</dt>
+            <dd>Performs bounded BFS over single-revision DEPENDS_ON and CALLS edges while keeping provenance classes strictly distinct.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>./libs/cli/bin/agentic --repo &lt;repo&gt; deps --def def:packages/api/fn/handle --depth 2</code>
+            <button class="copy-btn" type="button" data-copy="./libs/cli/bin/agentic --repo &lt;repo&gt; deps --def def:packages/api/fn/handle --depth 2"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="cli-dependents" data-category="cli">
+          <div class="tool-header">
+            <h3><code>agentic dependents</code></h3>
+            <div class="tool-meta">
+              <span class="badge">CLI Command</span>
+              
+              <span class="badge badge-commit">Commit Path</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/cli/bin/agentic" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>List bounded inbound callers and dependents of a definition within one revision.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Signature changes break callers silently if any cross-package dependent is missed.</dd>
+            <dt>How It Works</dt>
+            <dd>Traverses incoming single-revision CALLS and DEPENDS_ON edges up to --depth from the target LogicalDefId.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>./libs/cli/bin/agentic --repo &lt;repo&gt; dependents --def def:packages/auth/fn/verify --depth 3</code>
+            <button class="copy-btn" type="button" data-copy="./libs/cli/bin/agentic --repo &lt;repo&gt; dependents --def def:packages/auth/fn/verify --depth 3"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="cli-impact" data-category="cli">
+          <div class="tool-header">
+            <h3><code>agentic impact</code></h3>
+            <div class="tool-meta">
+              <span class="badge">CLI Command</span>
+              
+              <span class="badge badge-commit">Commit Path</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/cli/bin/agentic" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Compute blast radius and required revalidation obligations for editing a definition.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Agents need to know which packages, tests, and proofs an interface vs body edit invalidates.</dd>
+            <dt>How It Works</dt>
+            <dd>Combines inbound dependent closures with protected ProofObligation records to list exact affected definitions and obligations.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>./libs/cli/bin/agentic --repo &lt;repo&gt; impact --def def:packages/auth/fn/verify --depth 3</code>
+            <button class="copy-btn" type="button" data-copy="./libs/cli/bin/agentic --repo &lt;repo&gt; impact --def def:packages/auth/fn/verify --depth 3"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="cli-evidence" data-category="cli">
+          <div class="tool-header">
+            <h3><code>agentic evidence</code></h3>
+            <div class="tool-meta">
+              <span class="badge">CLI Command</span>
+              
+              <span class="badge badge-commit">Commit Path</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/cli/bin/agentic" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Inspect immutable moonbit-evidence/1 verification verdicts bound to a candidate or definition subject.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Auditors and agents need exact proof of what ran, under which toolchain, and whether it was superseded.</dd>
+            <dt>How It Works</dt>
+            <dd>Queries immutable evidence records and supersession events filtered by --subject, preserving the exact 10-value verdict status.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>./libs/cli/bin/agentic --repo &lt;repo&gt; evidence --subject cand:&lt;id&gt;</code>
+            <button class="copy-btn" type="button" data-copy="./libs/cli/bin/agentic --repo &lt;repo&gt; evidence --subject cand:&lt;id&gt;"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="cli-propose" data-category="cli">
+          <div class="tool-header">
+            <h3><code>agentic propose</code></h3>
+            <div class="tool-meta">
+              <span class="badge">CLI Command</span>
+              
+              <span class="badge badge-commit">Commit Path</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/cli/bin/agentic" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Create an isolated edit candidate from a base revision and a typed EditPlan JSON file.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Direct edits in a shared working directory collide across concurrent agents.</dd>
+            <dt>How It Works</dt>
+            <dd>Materializes an isolated candidate worktree from --base, applies typed EditOps (via scoped AST/compiler rename), captures the read set, and returns a deterministic candidate_id.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>./libs/cli/bin/agentic --repo &lt;repo&gt; propose --base rev:&lt;sha&gt; --plan edit_plan.json</code>
+            <button class="copy-btn" type="button" data-copy="./libs/cli/bin/agentic --repo &lt;repo&gt; propose --base rev:&lt;sha&gt; --plan edit_plan.json"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="cli-validate" data-category="cli">
+          <div class="tool-header">
+            <h3><code>agentic validate</code></h3>
+            <div class="tool-meta">
+              <span class="badge">CLI Command</span>
+              
+              <span class="badge badge-commit">Commit Path</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/cli/bin/agentic" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Execute hermetic Bubblewrap integrity gates, moon check, moon test, and moon prove against a candidate.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Unverified or host-executed candidate code compromises security and soundness.</dd>
+            <dt>How It Works</dt>
+            <dd>Runs the candidate tree in bwrap --unshare-all --unshare-net with evidence cache lookup, emits immutable Draft 2020-12 evidence records, and returns an idempotent polling handle.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>./libs/cli/bin/agentic --repo &lt;repo&gt; validate --candidate cand:&lt;id&gt;</code>
+            <button class="copy-btn" type="button" data-copy="./libs/cli/bin/agentic --repo &lt;repo&gt; validate --candidate cand:&lt;id&gt;"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="cli-status" data-category="cli">
+          <div class="tool-header">
+            <h3><code>agentic status</code></h3>
+            <div class="tool-meta">
+              <span class="badge">CLI Command</span>
+              
+              <span class="badge badge-commit">Commit Path</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/cli/bin/agentic" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Poll deterministic state of an asynchronous validation, publish, or queue handle.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Long-running proofs and builds require stateless polling across retries and MCP replicas.</dd>
+            <dt>How It Works</dt>
+            <dd>Reads immutable status metadata keyed by --handle without requiring server-side session state.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>./libs/cli/bin/agentic --repo &lt;repo&gt; status --handle hnd:val:&lt;hex&gt;</code>
+            <button class="copy-btn" type="button" data-copy="./libs/cli/bin/agentic --repo &lt;repo&gt; status --handle hnd:val:&lt;hex&gt;"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="cli-commit" data-category="cli">
+          <div class="tool-header">
+            <h3><code>agentic commit</code></h3>
+            <div class="tool-meta">
+              <span class="badge">CLI Command</span>
+              
+              <span class="badge badge-commit">Commit Path</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/cli/bin/agentic" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Land a verified candidate atomically via read-set check, semantic replay on moved head, and Git CAS update-ref.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Landing stale or partially validated changes breaks main or silently drops concurrent edits.</dd>
+            <dt>How It Works</dt>
+            <dd>Verifies complete active evidence for the exact candidate tree, replays stale EditPlans onto moved HEAD when needed, and publishes the verified tree via git commit-tree + atomic CAS git update-ref.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>./libs/cli/bin/agentic --repo &lt;repo&gt; commit --candidate cand:&lt;id&gt;</code>
+            <button class="copy-btn" type="button" data-copy="./libs/cli/bin/agentic --repo &lt;repo&gt; commit --candidate cand:&lt;id&gt;"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="cli-revert" data-category="cli">
+          <div class="tool-header">
+            <h3><code>agentic revert</code></h3>
+            <div class="tool-meta">
+              <span class="badge">CLI Command</span>
+              
+              <span class="badge badge-commit">Commit Path</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/cli/bin/agentic" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Propose a validated inverse commit through the normal merge queue and mark reverted evidence superseded after landing.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Ad-hoc git reset --hard destroys audit history and can reintroduce broken code.</dd>
+            <dt>How It Works</dt>
+            <dd>Materializes the inverse tree before validation, routes it through normal validate + commit gates, and appends an immutable supersession event only after CAS landing succeeds.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>./libs/cli/bin/agentic --repo &lt;repo&gt; revert --revision rev:&lt;sha&gt;</code>
+            <button class="copy-btn" type="button" data-copy="./libs/cli/bin/agentic --repo &lt;repo&gt; revert --revision rev:&lt;sha&gt;"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-optional" id="cli-export-ogs" data-category="cli">
+          <div class="tool-header">
+            <h3><code>agentic export-ogs</code></h3>
+            <div class="tool-meta">
+              <span class="badge">CLI Command</span>
+              
+              <span class="badge badge-optional">Optional Overlay</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/cli/bin/agentic" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Export the validated OGS 1.1.0 YAML ontology and optional disposable Neo4j Cypher projection.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Teams using Neo4j need a schema-valid ontology synchronized with moonbit-source-facts/1 without drifting by hand.</dd>
+            <dt>How It Works</dt>
+            <dd>Delegates to schemas/moonbit-agentic.ogs.yaml and libs/export/tools/exporters.py to emit OGS 1.1.0 YAML and single-revision Cypher scripts.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>./libs/cli/bin/agentic --repo &lt;repo&gt; export-ogs --revision HEAD --output /tmp/out.cypher</code>
+            <button class="copy-btn" type="button" data-copy="./libs/cli/bin/agentic --repo &lt;repo&gt; export-ogs --revision HEAD --output /tmp/out.cypher"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-optional" id="cli-export-scip" data-category="cli">
+          <div class="tool-header">
+            <h3><code>agentic export-scip</code></h3>
+            <div class="tool-meta">
+              <span class="badge">CLI Command</span>
+              
+              <span class="badge badge-optional">Optional Overlay</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/cli/bin/agentic" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Export a scip.proto-compliant SCIP code intelligence index (JSON + Proto3 binary .scip).</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Code navigation platforms like Sourcegraph and LSP bridges consume SCIP rather than custom SQLite schemas.</dd>
+            <dt>How It Works</dt>
+            <dd>Projects authoritative compiler/parser facts (excluding llm_inferred guesses) into SCIP symbols, occurrences, ranges, and streaming Proto3 wire bytes.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>./libs/cli/bin/agentic --repo &lt;repo&gt; export-scip --revision HEAD --output /tmp/index.scip</code>
+            <button class="copy-btn" type="button" data-copy="./libs/cli/bin/agentic --repo &lt;repo&gt; export-scip --revision HEAD --output /tmp/index.scip"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-optional" id="cli-metrics" data-category="cli">
+          <div class="tool-header">
+            <h3><code>agentic metrics</code></h3>
+            <div class="tool-meta">
+              <span class="badge">CLI Command</span>
+              
+              <span class="badge badge-optional">Optional Overlay</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/cli/bin/agentic" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Emit OpenTelemetry fleet metrics (commits/hr, abort/retry rates, cache hit rate, queue latency p50/p95).</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Operating an agent fleet without quantitative telemetry hides retry storms and cache regressions.</dd>
+            <dt>How It Works</dt>
+            <dd>Aggregates recorded trace spans from libs/telemetry into deterministic JSON summary statistics.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>./libs/cli/bin/agentic --repo &lt;repo&gt; metrics</code>
+            <button class="copy-btn" type="button" data-copy="./libs/cli/bin/agentic --repo &lt;repo&gt; metrics"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="mcp-lock" data-category="mcp">
+          <div class="tool-header">
+            <h3><code>agentic_lock</code></h3>
+            <div class="tool-meta">
+              <span class="badge">MCP Tool</span>
+              
+              <span class="badge badge-commit">Commit Path</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/mcp/bin/agentic-mcp.mjs" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Stateless MCP tool returning pinned toolchain.lock contents and canonical ToolchainDigest.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Remote coding agents need deterministic compiler identity before generating edits.</dd>
+            <dt>How It Works</dt>
+            <dd>Dispatches to agentic lock over stdio or authenticated Streamable HTTP with zero sticky state.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:1,&quot;method&quot;:&quot;tools/call&quot;,&quot;params&quot;:{&quot;name&quot;:&quot;agentic_lock&quot;,&quot;arguments&quot;:{&quot;repo&quot;:&quot;./beta-app/ledgerflow&quot;}}}</code>
+            <button class="copy-btn" type="button" data-copy="{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:1,&quot;method&quot;:&quot;tools/call&quot;,&quot;params&quot;:{&quot;name&quot;:&quot;agentic_lock&quot;,&quot;arguments&quot;:{&quot;repo&quot;:&quot;./beta-app/ledgerflow&quot;}}}"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="mcp-publish" data-category="mcp">
+          <div class="tool-header">
+            <h3><code>agentic_publish</code></h3>
+            <div class="tool-meta">
+              <span class="badge">MCP Tool</span>
+              
+              <span class="badge badge-commit">Commit Path</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/mcp/bin/agentic-mcp.mjs" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Stateless MCP tool indexing a Git revision into sharded facts and a signed graph manifest.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Allows CI or remote agents to warm the content-addressed fact store for an exact commit.</dd>
+            <dt>How It Works</dt>
+            <dd>Validates repo allowlist and Origin header, then executes immutable revision publishing.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:2,&quot;method&quot;:&quot;tools/call&quot;,&quot;params&quot;:{&quot;name&quot;:&quot;agentic_publish&quot;,&quot;arguments&quot;:{&quot;repo&quot;:&quot;./beta-app/ledgerflow&quot;,&quot;revision&quot;:&quot;HEAD&quot;}}}</code>
+            <button class="copy-btn" type="button" data-copy="{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:2,&quot;method&quot;:&quot;tools/call&quot;,&quot;params&quot;:{&quot;name&quot;:&quot;agentic_publish&quot;,&quot;arguments&quot;:{&quot;repo&quot;:&quot;./beta-app/ledgerflow&quot;,&quot;revision&quot;:&quot;HEAD&quot;}}}"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="mcp-context-build" data-category="mcp">
+          <div class="tool-header">
+            <h3><code>agentic_context_build</code></h3>
+            <div class="tool-meta">
+              <span class="badge">MCP Tool</span>
+              
+              <span class="badge badge-commit">Commit Path</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/mcp/bin/agentic-mcp.mjs" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Stateless MCP tool assembling a budget-bounded, injection-quarantined moonbit-context-pack/1.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Replaces unbounded repo file crawling with deterministic compiler-backed context packs over MCP.</dd>
+            <dt>How It Works</dt>
+            <dd>Returns a content-addressed pack_id, authoritative signatures, and expansion handles validated against Draft 2020-12.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:3,&quot;method&quot;:&quot;tools/call&quot;,&quot;params&quot;:{&quot;name&quot;:&quot;agentic_context_build&quot;,&quot;arguments&quot;:{&quot;repo&quot;:&quot;./beta-app/ledgerflow&quot;,&quot;task&quot;:&quot;Migrate auth.verify&quot;,&quot;revision&quot;:&quot;HEAD&quot;}}}</code>
+            <button class="copy-btn" type="button" data-copy="{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:3,&quot;method&quot;:&quot;tools/call&quot;,&quot;params&quot;:{&quot;name&quot;:&quot;agentic_context_build&quot;,&quot;arguments&quot;:{&quot;repo&quot;:&quot;./beta-app/ledgerflow&quot;,&quot;task&quot;:&quot;Migrate auth.verify&quot;,&quot;revision&quot;:&quot;HEAD&quot;}}}"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="mcp-context-expand" data-category="mcp">
+          <div class="tool-header">
+            <h3><code>agentic_context_expand</code></h3>
+            <div class="tool-meta">
+              <span class="badge">MCP Tool</span>
+              
+              <span class="badge badge-commit">Commit Path</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/mcp/bin/agentic-mcp.mjs" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Stateless MCP tool expanding specific handles from a previously built context pack on any replica.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Multi-replica HTTP deployments must serve follow-up pack expansions without sticky routing.</dd>
+            <dt>How It Works</dt>
+            <dd>Looks up the persisted pack by pack_id and applies unified redaction and total-budget bounds.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:4,&quot;method&quot;:&quot;tools/call&quot;,&quot;params&quot;:{&quot;name&quot;:&quot;agentic_context_expand&quot;,&quot;arguments&quot;:{&quot;repo&quot;:&quot;./beta-app/ledgerflow&quot;,&quot;pack&quot;:&quot;ctx:sha256:...&quot;,&quot;handles&quot;:[&quot;exp:body:verify&quot;]}}}</code>
+            <button class="copy-btn" type="button" data-copy="{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:4,&quot;method&quot;:&quot;tools/call&quot;,&quot;params&quot;:{&quot;name&quot;:&quot;agentic_context_expand&quot;,&quot;arguments&quot;:{&quot;repo&quot;:&quot;./beta-app/ledgerflow&quot;,&quot;pack&quot;:&quot;ctx:sha256:...&quot;,&quot;handles&quot;:[&quot;exp:body:verify&quot;]}}}"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="mcp-find" data-category="mcp">
+          <div class="tool-header">
+            <h3><code>agentic_find</code></h3>
+            <div class="tool-meta">
+              <span class="badge">MCP Tool</span>
+              
+              <span class="badge badge-commit">Commit Path</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/mcp/bin/agentic-mcp.mjs" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Stateless MCP tool querying compiler-resolved symbol definitions by name or type.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Gives IDE and remote agents accurate LogicalDefId resolution without local compiler setup.</dd>
+            <dt>How It Works</dt>
+            <dd>Queries the revision-scoped SQLite fact store and returns typed definition records.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:5,&quot;method&quot;:&quot;tools/call&quot;,&quot;params&quot;:{&quot;name&quot;:&quot;agentic_find&quot;,&quot;arguments&quot;:{&quot;repo&quot;:&quot;./beta-app/ledgerflow&quot;,&quot;name&quot;:&quot;verify&quot;}}}</code>
+            <button class="copy-btn" type="button" data-copy="{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:5,&quot;method&quot;:&quot;tools/call&quot;,&quot;params&quot;:{&quot;name&quot;:&quot;agentic_find&quot;,&quot;arguments&quot;:{&quot;repo&quot;:&quot;./beta-app/ledgerflow&quot;,&quot;name&quot;:&quot;verify&quot;}}}"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="mcp-deps" data-category="mcp">
+          <div class="tool-header">
+            <h3><code>agentic_deps</code></h3>
+            <div class="tool-meta">
+              <span class="badge">MCP Tool</span>
+              
+              <span class="badge badge-commit">Commit Path</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/mcp/bin/agentic-mcp.mjs" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Stateless MCP tool traversing bounded outbound dependencies of a LogicalDefId.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Lets agents inspect exact dependency closures without loading entire files.</dd>
+            <dt>How It Works</dt>
+            <dd>Returns single-revision outbound CALLS and DEPENDS_ON edges with explicit provenance tags.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:6,&quot;method&quot;:&quot;tools/call&quot;,&quot;params&quot;:{&quot;name&quot;:&quot;agentic_deps&quot;,&quot;arguments&quot;:{&quot;repo&quot;:&quot;./beta-app/ledgerflow&quot;,&quot;def&quot;:&quot;def:packages/api/fn/handle&quot;,&quot;depth&quot;:2}}}</code>
+            <button class="copy-btn" type="button" data-copy="{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:6,&quot;method&quot;:&quot;tools/call&quot;,&quot;params&quot;:{&quot;name&quot;:&quot;agentic_deps&quot;,&quot;arguments&quot;:{&quot;repo&quot;:&quot;./beta-app/ledgerflow&quot;,&quot;def&quot;:&quot;def:packages/api/fn/handle&quot;,&quot;depth&quot;:2}}}"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="mcp-dependents" data-category="mcp">
+          <div class="tool-header">
+            <h3><code>agentic_dependents</code></h3>
+            <div class="tool-meta">
+              <span class="badge">MCP Tool</span>
+              
+              <span class="badge badge-commit">Commit Path</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/mcp/bin/agentic-mcp.mjs" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Stateless MCP tool traversing bounded inbound callers/dependents of a LogicalDefId.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Surfaces all callers impacted by a signature refactor across packages.</dd>
+            <dt>How It Works</dt>
+            <dd>Runs bounded inbound BFS in the revision fact store and returns structured caller edges.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:7,&quot;method&quot;:&quot;tools/call&quot;,&quot;params&quot;:{&quot;name&quot;:&quot;agentic_dependents&quot;,&quot;arguments&quot;:{&quot;repo&quot;:&quot;./beta-app/ledgerflow&quot;,&quot;def&quot;:&quot;def:packages/auth/fn/verify&quot;,&quot;depth&quot;:3}}}</code>
+            <button class="copy-btn" type="button" data-copy="{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:7,&quot;method&quot;:&quot;tools/call&quot;,&quot;params&quot;:{&quot;name&quot;:&quot;agentic_dependents&quot;,&quot;arguments&quot;:{&quot;repo&quot;:&quot;./beta-app/ledgerflow&quot;,&quot;def&quot;:&quot;def:packages/auth/fn/verify&quot;,&quot;depth&quot;:3}}}"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="mcp-impact" data-category="mcp">
+          <div class="tool-header">
+            <h3><code>agentic_impact</code></h3>
+            <div class="tool-meta">
+              <span class="badge">MCP Tool</span>
+              
+              <span class="badge badge-commit">Commit Path</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/mcp/bin/agentic-mcp.mjs" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Stateless MCP tool reporting affected definitions, tests, and proof obligations for a target change.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Helps agents plan minimal edits and estimate validation scope up front.</dd>
+            <dt>How It Works</dt>
+            <dd>Joins inbound dependent closures with protected obligations in the revision snapshot.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:8,&quot;method&quot;:&quot;tools/call&quot;,&quot;params&quot;:{&quot;name&quot;:&quot;agentic_impact&quot;,&quot;arguments&quot;:{&quot;repo&quot;:&quot;./beta-app/ledgerflow&quot;,&quot;def&quot;:&quot;def:packages/auth/fn/verify&quot;,&quot;depth&quot;:3}}}</code>
+            <button class="copy-btn" type="button" data-copy="{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:8,&quot;method&quot;:&quot;tools/call&quot;,&quot;params&quot;:{&quot;name&quot;:&quot;agentic_impact&quot;,&quot;arguments&quot;:{&quot;repo&quot;:&quot;./beta-app/ledgerflow&quot;,&quot;def&quot;:&quot;def:packages/auth/fn/verify&quot;,&quot;depth&quot;:3}}}"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="mcp-evidence" data-category="mcp">
+          <div class="tool-header">
+            <h3><code>agentic_evidence</code></h3>
+            <div class="tool-meta">
+              <span class="badge">MCP Tool</span>
+              
+              <span class="badge badge-commit">Commit Path</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/mcp/bin/agentic-mcp.mjs" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Stateless MCP tool retrieving immutable moonbit-evidence/1 records for any subject.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Enables independent audit agents to inspect cryptographic validation receipts remotely.</dd>
+            <dt>How It Works</dt>
+            <dd>Returns verified Draft 2020-12 evidence JSON along with supersession state.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:9,&quot;method&quot;:&quot;tools/call&quot;,&quot;params&quot;:{&quot;name&quot;:&quot;agentic_evidence&quot;,&quot;arguments&quot;:{&quot;repo&quot;:&quot;./beta-app/ledgerflow&quot;,&quot;subject&quot;:&quot;cand:...&quot;}}}</code>
+            <button class="copy-btn" type="button" data-copy="{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:9,&quot;method&quot;:&quot;tools/call&quot;,&quot;params&quot;:{&quot;name&quot;:&quot;agentic_evidence&quot;,&quot;arguments&quot;:{&quot;repo&quot;:&quot;./beta-app/ledgerflow&quot;,&quot;subject&quot;:&quot;cand:...&quot;}}}"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="mcp-propose" data-category="mcp">
+          <div class="tool-header">
+            <h3><code>agentic_propose</code></h3>
+            <div class="tool-meta">
+              <span class="badge">MCP Tool</span>
+              
+              <span class="badge badge-commit">Commit Path</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/mcp/bin/agentic-mcp.mjs" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Stateless MCP tool proposing a structured EditPlan against a base revision.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Allows remote agents to submit typed semantic refactors cleanly without shell access.</dd>
+            <dt>How It Works</dt>
+            <dd>Writes inline plan JSON into a private writable temp directory and creates an isolated candidate worktree.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:10,&quot;method&quot;:&quot;tools/call&quot;,&quot;params&quot;:{&quot;name&quot;:&quot;agentic_propose&quot;,&quot;arguments&quot;:{&quot;repo&quot;:&quot;./beta-app/ledgerflow&quot;,&quot;base&quot;:&quot;rev:&lt;sha&gt;&quot;,&quot;plan&quot;:{...}}}}</code>
+            <button class="copy-btn" type="button" data-copy="{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:10,&quot;method&quot;:&quot;tools/call&quot;,&quot;params&quot;:{&quot;name&quot;:&quot;agentic_propose&quot;,&quot;arguments&quot;:{&quot;repo&quot;:&quot;./beta-app/ledgerflow&quot;,&quot;base&quot;:&quot;rev:&lt;sha&gt;&quot;,&quot;plan&quot;:{...}}}}"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="mcp-validate" data-category="mcp">
+          <div class="tool-header">
+            <h3><code>agentic_validate</code></h3>
+            <div class="tool-meta">
+              <span class="badge">MCP Tool</span>
+              
+              <span class="badge badge-commit">Commit Path</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/mcp/bin/agentic-mcp.mjs" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Stateless MCP tool launching hermetic sandbox validation with MCP 2026-07-28 async task handles.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Validation exceeds single HTTP timeouts and must survive replica restarts and polling across nodes.</dd>
+            <dt>How It Works</dt>
+            <dd>Returns a deterministic task handle pollable via tasks/get and cancellable via tasks/update on any replica.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:11,&quot;method&quot;:&quot;tools/call&quot;,&quot;params&quot;:{&quot;name&quot;:&quot;agentic_validate&quot;,&quot;arguments&quot;:{&quot;repo&quot;:&quot;./beta-app/ledgerflow&quot;,&quot;candidate&quot;:&quot;cand:...&quot;}}}</code>
+            <button class="copy-btn" type="button" data-copy="{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:11,&quot;method&quot;:&quot;tools/call&quot;,&quot;params&quot;:{&quot;name&quot;:&quot;agentic_validate&quot;,&quot;arguments&quot;:{&quot;repo&quot;:&quot;./beta-app/ledgerflow&quot;,&quot;candidate&quot;:&quot;cand:...&quot;}}}"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="mcp-status" data-category="mcp">
+          <div class="tool-header">
+            <h3><code>agentic_status</code></h3>
+            <div class="tool-meta">
+              <span class="badge">MCP Tool</span>
+              
+              <span class="badge badge-commit">Commit Path</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/mcp/bin/agentic-mcp.mjs" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Stateless MCP tool polling handle status across horizontally scaled replicas.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Clients retrying after transient network drops need idempotent status retrieval from any server instance.</dd>
+            <dt>How It Works</dt>
+            <dd>Reads persisted task and validation state directly from the shared store.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:12,&quot;method&quot;:&quot;tools/call&quot;,&quot;params&quot;:{&quot;name&quot;:&quot;agentic_status&quot;,&quot;arguments&quot;:{&quot;repo&quot;:&quot;./beta-app/ledgerflow&quot;,&quot;handle&quot;:&quot;hnd:val:...&quot;}}}</code>
+            <button class="copy-btn" type="button" data-copy="{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:12,&quot;method&quot;:&quot;tools/call&quot;,&quot;params&quot;:{&quot;name&quot;:&quot;agentic_status&quot;,&quot;arguments&quot;:{&quot;repo&quot;:&quot;./beta-app/ledgerflow&quot;,&quot;handle&quot;:&quot;hnd:val:...&quot;}}}"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="mcp-commit" data-category="mcp">
+          <div class="tool-header">
+            <h3><code>agentic_commit</code></h3>
+            <div class="tool-meta">
+              <span class="badge">MCP Tool</span>
+              
+              <span class="badge badge-commit">Commit Path</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/mcp/bin/agentic-mcp.mjs" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Stateless MCP tool landing a validated candidate through semantic replay and atomic Git CAS.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Prevents concurrent MCP clients from racing on refs/heads/master or skipping evidence checks.</dd>
+            <dt>How It Works</dt>
+            <dd>Requires active valid evidence for the exact tree and executes single-writer CAS publication.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:13,&quot;method&quot;:&quot;tools/call&quot;,&quot;params&quot;:{&quot;name&quot;:&quot;agentic_commit&quot;,&quot;arguments&quot;:{&quot;repo&quot;:&quot;./beta-app/ledgerflow&quot;,&quot;candidate&quot;:&quot;cand:...&quot;}}}</code>
+            <button class="copy-btn" type="button" data-copy="{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:13,&quot;method&quot;:&quot;tools/call&quot;,&quot;params&quot;:{&quot;name&quot;:&quot;agentic_commit&quot;,&quot;arguments&quot;:{&quot;repo&quot;:&quot;./beta-app/ledgerflow&quot;,&quot;candidate&quot;:&quot;cand:...&quot;}}}"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="mcp-revert" data-category="mcp">
+          <div class="tool-header">
+            <h3><code>agentic_revert</code></h3>
+            <div class="tool-meta">
+              <span class="badge">MCP Tool</span>
+              
+              <span class="badge badge-commit">Commit Path</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/mcp/bin/agentic-mcp.mjs" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Stateless MCP tool queuing a validated rollback commit and post-landing evidence supersession.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Provides safe, auditable recovery from an accepted regression over MCP.</dd>
+            <dt>How It Works</dt>
+            <dd>Proposes the inverse change, validates the inverse tree, and marks prior evidence superseded after landing.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:14,&quot;method&quot;:&quot;tools/call&quot;,&quot;params&quot;:{&quot;name&quot;:&quot;agentic_revert&quot;,&quot;arguments&quot;:{&quot;repo&quot;:&quot;./beta-app/ledgerflow&quot;,&quot;revision&quot;:&quot;rev:&lt;sha&gt;&quot;}}}</code>
+            <button class="copy-btn" type="button" data-copy="{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:14,&quot;method&quot;:&quot;tools/call&quot;,&quot;params&quot;:{&quot;name&quot;:&quot;agentic_revert&quot;,&quot;arguments&quot;:{&quot;repo&quot;:&quot;./beta-app/ledgerflow&quot;,&quot;revision&quot;:&quot;rev:&lt;sha&gt;&quot;}}}"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-optional" id="mcp-export-ogs" data-category="mcp">
+          <div class="tool-header">
+            <h3><code>agentic_export_ogs</code></h3>
+            <div class="tool-meta">
+              <span class="badge">MCP Tool</span>
+              
+              <span class="badge badge-optional">Optional Overlay</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/mcp/bin/agentic-mcp.mjs" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Stateless MCP tool exporting validated OGS 1.1.0 YAML and optional Neo4j Cypher projections.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Lets external graph consumers fetch disposable ontology projections on demand.</dd>
+            <dt>How It Works</dt>
+            <dd>Generates OGS 1.1.0 and single-revision Cypher outside the commit path.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:15,&quot;method&quot;:&quot;tools/call&quot;,&quot;params&quot;:{&quot;name&quot;:&quot;agentic_export_ogs&quot;,&quot;arguments&quot;:{&quot;repo&quot;:&quot;./beta-app/ledgerflow&quot;,&quot;revision&quot;:&quot;HEAD&quot;}}}</code>
+            <button class="copy-btn" type="button" data-copy="{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:15,&quot;method&quot;:&quot;tools/call&quot;,&quot;params&quot;:{&quot;name&quot;:&quot;agentic_export_ogs&quot;,&quot;arguments&quot;:{&quot;repo&quot;:&quot;./beta-app/ledgerflow&quot;,&quot;revision&quot;:&quot;HEAD&quot;}}}"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-optional" id="mcp-export-scip" data-category="mcp">
+          <div class="tool-header">
+            <h3><code>agentic_export_scip</code></h3>
+            <div class="tool-meta">
+              <span class="badge">MCP Tool</span>
+              
+              <span class="badge badge-optional">Optional Overlay</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/mcp/bin/agentic-mcp.mjs" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Stateless MCP tool exporting SCIP JSON and binary .scip indexes for code intelligence platforms.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Integrates Selûne's compiler facts with SCIP-compatible search and IDE hosts.</dd>
+            <dt>How It Works</dt>
+            <dd>Streams authoritative symbols and occurrences conforming to scip.proto.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:16,&quot;method&quot;:&quot;tools/call&quot;,&quot;params&quot;:{&quot;name&quot;:&quot;agentic_export_scip&quot;,&quot;arguments&quot;:{&quot;repo&quot;:&quot;./beta-app/ledgerflow&quot;,&quot;revision&quot;:&quot;HEAD&quot;}}}</code>
+            <button class="copy-btn" type="button" data-copy="{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:16,&quot;method&quot;:&quot;tools/call&quot;,&quot;params&quot;:{&quot;name&quot;:&quot;agentic_export_scip&quot;,&quot;arguments&quot;:{&quot;repo&quot;:&quot;./beta-app/ledgerflow&quot;,&quot;revision&quot;:&quot;HEAD&quot;}}}"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-optional" id="mcp-metrics" data-category="mcp">
+          <div class="tool-header">
+            <h3><code>agentic_metrics</code></h3>
+            <div class="tool-meta">
+              <span class="badge">MCP Tool</span>
+              
+              <span class="badge badge-optional">Optional Overlay</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/mcp/bin/agentic-mcp.mjs" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Stateless MCP tool returning fleet OpenTelemetry counters, cache hit rates, and latency percentiles.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Exposes fleet health metrics to monitoring agents and dashboards over MCP.</dd>
+            <dt>How It Works</dt>
+            <dd>Summarizes persisted telemetry spans into structured JSON.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:17,&quot;method&quot;:&quot;tools/call&quot;,&quot;params&quot;:{&quot;name&quot;:&quot;agentic_metrics&quot;,&quot;arguments&quot;:{&quot;repo&quot;:&quot;./beta-app/ledgerflow&quot;}}}</code>
+            <button class="copy-btn" type="button" data-copy="{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:17,&quot;method&quot;:&quot;tools/call&quot;,&quot;params&quot;:{&quot;name&quot;:&quot;agentic_metrics&quot;,&quot;arguments&quot;:{&quot;repo&quot;:&quot;./beta-app/ledgerflow&quot;}}}"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-optional" id="mcp-wiki-index" data-category="mcp">
+          <div class="tool-header">
+            <h3><code>agentic_wiki_index</code></h3>
+            <div class="tool-meta">
+              <span class="badge">MCP Tool</span>
+              <span class="badge badge-optional">Optional Overlay</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/mcp/bin/agentic-mcp.mjs" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Read-only fail-open MCP tool returning the compiled llm-wiki/ index (29 compiled pages across 12 sources, 7 entities, 7 concepts, 3 syntheses), recent log entries, and 4 SIM root-cause entries.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Agents need fast orientation across architectural summaries and past workflow root causes without crawling raw docs or risking commit-path coupling.</dd>
+            <dt>How It Works</dt>
+            <dd>Reads repo-confined llm-wiki/ metadata strictly outside the commit path (commit_path_affected=false, source_wins=true) and fails open if absent.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:18,&quot;method&quot;:&quot;tools/call&quot;,&quot;params&quot;:{&quot;name&quot;:&quot;agentic_wiki_index&quot;,&quot;arguments&quot;:{&quot;repo&quot;:&quot;.&quot;}}}</code>
+            <button class="copy-btn" type="button" data-copy="{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:18,&quot;method&quot;:&quot;tools/call&quot;,&quot;params&quot;:{&quot;name&quot;:&quot;agentic_wiki_index&quot;,&quot;arguments&quot;:{&quot;repo&quot;:&quot;.&quot;}}}"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-optional" id="mcp-wiki-lint" data-category="mcp">
+          <div class="tool-header">
+            <h3><code>agentic_wiki_lint</code></h3>
+            <div class="tool-meta">
+              <span class="badge">MCP Tool</span>
+              <span class="badge badge-optional">Optional Overlay</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/mcp/bin/agentic-mcp.mjs" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Read-only fail-open MCP tool auditing llm-wiki/ links, orphan pages, frontmatter, and SIM schema integrity without mutating the repository.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Derived knowledge bases silently accumulate broken wikilinks or orphaned pages unless continuously linted.</dd>
+            <dt>How It Works</dt>
+            <dd>Invokes repo-confined read-only lint checks matching llm-wiki/tools/lint.py (0 failures, 0 orphans) while remaining strictly off the commit path.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:19,&quot;method&quot;:&quot;tools/call&quot;,&quot;params&quot;:{&quot;name&quot;:&quot;agentic_wiki_lint&quot;,&quot;arguments&quot;:{&quot;repo&quot;:&quot;.&quot;}}}</code>
+            <button class="copy-btn" type="button" data-copy="{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:19,&quot;method&quot;:&quot;tools/call&quot;,&quot;params&quot;:{&quot;name&quot;:&quot;agentic_wiki_lint&quot;,&quot;arguments&quot;:{&quot;repo&quot;:&quot;.&quot;}}}"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-optional" id="mcp-wiki-query" data-category="mcp">
+          <div class="tool-header">
+            <h3><code>agentic_wiki_query</code></h3>
+            <div class="tool-meta">
+              <span class="badge">MCP Tool</span>
+              <span class="badge badge-optional">Optional Overlay</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/mcp/bin/agentic-mcp.mjs" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Read-only fail-open MCP tool running deterministic BM25-style search over llm-wiki/ compiled pages, [[wikilink]] neighborhoods, and SIM root-cause records.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Agents need relevant design synthesis and past failure-mode lessons before editing workflows without relying on ad-hoc grep.</dd>
+            <dt>How It Works</dt>
+            <dd>Scores repo-confined llm-wiki/ pages and SIM entries deterministically with provenance=llm_wiki_compiled, returning fail-open empty results if the wiki is unavailable.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:20,&quot;method&quot;:&quot;tools/call&quot;,&quot;params&quot;:{&quot;name&quot;:&quot;agentic_wiki_query&quot;,&quot;arguments&quot;:{&quot;repo&quot;:&quot;.&quot;,&quot;query&quot;:&quot;MARS&quot;}}}</code>
+            <button class="copy-btn" type="button" data-copy="{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:20,&quot;method&quot;:&quot;tools/call&quot;,&quot;params&quot;:{&quot;name&quot;:&quot;agentic_wiki_query&quot;,&quot;arguments&quot;:{&quot;repo&quot;:&quot;.&quot;,&quot;query&quot;:&quot;MARS&quot;}}}"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-optional" id="plugin-agent-skill" data-category="plugin">
+          <div class="tool-header">
+            <h3><code>moonbit-agentic-skill</code></h3>
+            <div class="tool-meta">
+              <span class="badge">Agent Skill</span>
+              
+              <span class="badge badge-optional">Optional Overlay</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/plugins/moonbit-agentic-skill" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Production SKILL.md teaching Claude, Antigravity, Codex, and Grok agents the full Selûne workflow.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>General-purpose coding agents default to raw text diffs and bypass context packs and integrity gates.</dd>
+            <dt>How It Works</dt>
+            <dd>Encodes the canonical context build -&gt; find/impact -&gt; propose -&gt; validate -&gt; status -&gt; commit/revert loop alongside MoonBit 1.0 RC1 moon ide best practices.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>cat plugins/moonbit-agentic-skill/SKILL.md</code>
+            <button class="copy-btn" type="button" data-copy="cat plugins/moonbit-agentic-skill/SKILL.md"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-optional" id="plugin-mcp-config" data-category="plugin">
+          <div class="tool-header">
+            <h3><code>mcp-plugin</code></h3>
+            <div class="tool-meta">
+              <span class="badge">MCP Integration</span>
+              
+              <span class="badge badge-optional">Optional Overlay</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/plugins/mcp-plugin" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Portable stateless MCP server manifests for Antigravity, Claude Code, Codex, and VS Code.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Hardcoded absolute host paths break plugin installs across workstations and CI.</dd>
+            <dt>How It Works</dt>
+            <dd>Provides portable ${SELUNE_ROOT}-parameterized stdio and HTTP MCP configs wired to libs/mcp/bin/agentic-mcp.mjs.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>ls plugins/mcp-plugin/</code>
+            <button class="copy-btn" type="button" data-copy="ls plugins/mcp-plugin/"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-optional" id="plugin-wasm-guest" data-category="plugin">
+          <div class="tool-header">
+            <h3><code>wasm-component-guest</code></h3>
+            <div class="tool-meta">
+              <span class="badge">Wasm WIT Guest</span>
+              
+              <span class="badge badge-experimental">Experimental</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/plugins/wasm-component-guest" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>wit-bindgen MoonBit Wasm Component Model guest template (world.wit + analyzer bindings + JSON escaping).</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Embedding custom MoonBit analyzers inside polyglot hosts requires a typed, sandboxed component ABI.</dd>
+            <dt>How It Works</dt>
+            <dd>Defines a clean WIT world for semantic analysis and diagnostic emission compiled to Wasm with properly escaped JSON payloads.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>cd plugins/wasm-component-guest &amp;&amp; ls -la</code>
+            <button class="copy-btn" type="button" data-copy="cd plugins/wasm-component-guest &amp;&amp; ls -la"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-optional" id="plugin-editor-ide" data-category="plugin">
+          <div class="tool-header">
+            <h3><code>editor-ide-plugin</code></h3>
+            <div class="tool-meta">
+              <span class="badge">IDE Extension</span>
+              
+              <span class="badge badge-optional">Optional Overlay</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/plugins/editor-ide-plugin" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>VS Code / LSP thin bridge surfacing Selûne semantic facts, SCIP export, and SARIF 2.1.0 diagnostics.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Human reviewers need IDE-native visibility into candidate blast radius, evidence status, and SARIF findings.</dd>
+            <dt>How It Works</dt>
+            <dd>Activates commands backed by agentic CLI JSON and SARIF outputs with zero duplicated compiler logic.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>ls plugins/editor-ide-plugin/</code>
+            <button class="copy-btn" type="button" data-copy="ls plugins/editor-ide-plugin/"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="spec-moon-prove" data-category="spec">
+          <div class="tool-header">
+            <h3><code>moon prove (Why3 + Z3/CVC5)</code></h3>
+            <div class="tool-meta">
+              <span class="badge">Formal Prover</span>
+              
+              <span class="badge badge-commit">Commit Path</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/queue/proofs" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Native MoonBit 1.0 RC1 formal verification for pure kernels via .mbtp predicates, proof_ensure clauses, Why3 1.7.2, Z3 5.3.3, and CVC5 1.4.2.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Unit tests sample finite cases and cannot exhaustively guarantee invariants like double-entry conservation or overflow safety.</dd>
+            <dt>How It Works</dt>
+            <dd>Compiles proof_enabled packages to Why3 verification conditions discharged automatically by Z3/CVC5, recording exact named goal counts without upgrading missing-solver errors.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>cd libs/queue &amp;&amp; moon prove proofs</code>
+            <button class="copy-btn" type="button" data-copy="cd libs/queue &amp;&amp; moon prove proofs"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="spec-quint-veil-lean" data-category="spec">
+          <div class="tool-header">
+            <h3><code>Quint 0.35 + Veil 2.0 + Lean 4.35</code></h3>
+            <div class="tool-meta">
+              <span class="badge">Formal Model &amp; Proof</span>
+              
+              <span class="badge badge-governance">Governance</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/spec" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Executable protocol models (commit_queue.qnt, cell_lifecycle.qnt) checked across 11,437,544 bounded finite-instance Veil 2.0 states (0 violations; Level 1 evidence) and 18/18 Lean 4.35.0 protocol-model proofs (0 sorry; code refinement open in QueueImplementation).</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Distributed protocol races in commit queues and worktree reclamation resist manual review and bounded testing.</dd>
+            <dt>How It Works</dt>
+            <dd>Embeds Quint specs into Lean 4 via quint_module (trusted translation), proves unbounded parametric inductive model invariants (0 sorry, 3 standard axioms), and runs bounded finite-instance Veil MC and ITF conformance traces.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>quint verify spec/commit_queue.qnt --backend veil --proofs spec/commit_queue_proofs.lean</code>
+            <button class="copy-btn" type="button" data-copy="quint verify spec/commit_queue.qnt --backend veil --proofs spec/commit_queue_proofs.lean"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="spec-drwatt" data-category="spec">
+          <div class="tool-header">
+            <h3><code>IOG DrWatt EARS (requirements.json)</code></h3>
+            <div class="tool-meta">
+              <span class="badge">Requirements Harness</span>
+              
+              <span class="badge badge-governance">Governance</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/requirements.json" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>External IOG requirements harness binding 18 structured EARS behavioral requirements (SEL-001..SEL-012 + SC-001..SC-006) to executable checks.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Natural-language PRDs drift from implementation and hide untested claims.</dd>
+            <dt>How It Works</dt>
+            <dd>Expresses every requirement in EARS syntax (When/While/If/Where ... shall) linked directly to a specification file and executable verification command, hashed by MARS 1.0.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>python3 -c 'import json; d=json.load(open(&quot;requirements.json&quot;)); print(len(d[&quot;requirements&quot;]), &quot;EARS requirements&quot;)'</code>
+            <button class="copy-btn" type="button" data-copy="python3 -c 'import json; d=json.load(open(&quot;requirements.json&quot;)); print(len(d[&quot;requirements&quot;]), &quot;EARS requirements&quot;)'"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="spec-openspec" data-category="spec">
+          <div class="tool-header">
+            <h3><code>OpenSpec (specifications/)</code></h3>
+            <div class="tool-meta">
+              <span class="badge">Behavioral Specs</span>
+              
+              <span class="badge badge-governance">Governance</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/specifications" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Structured Markdown specifications (selune-platform.md, selunecraft-e2e.md) and change deltas traced to DrWatt requirements and MARS obligations.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Architectural intent scattered across chat logs and issues cannot be audited mechanically.</dd>
+            <dt>How It Works</dt>
+            <dd>Assigns stable requirement IDs (SEL-001..012, SC-001..006) cross-referenced by requirements.json and MARS ledgers.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>ls -la specifications/</code>
+            <button class="copy-btn" type="button" data-copy="ls -la specifications/"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="spec-mars" data-category="spec">
+          <div class="tool-header">
+            <h3><code>Pre-1.0 Platform Ledger (spec/SELUNE.mars)</code></h3>
+            <div class="tool-meta">
+              <span class="badge">Assurance Ledger (Pre-1.0)</span>
+              
+              <span class="badge badge-governance">Governance</span>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/spec/SELUNE.mars" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Pre-1.0 (v0.1) platform obligation ledger listing 18/18 platform IDs and TCB statements; distinct from the MARS 1.0 commit-queue module (1/18 coverage in mars-next/examples/selune_commit_queue/).</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Formal claims lose credibility when trusted computing base assumptions or unproved gaps are left implicit.</dd>
+            <dt>How It Works</dt>
+            <dd>Declares assumed trust boundaries alongside pre-1.0 obligation entries; new projects and strict CI freshness checks use MARS 1.0 (mars-next/).</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>head -n 45 spec/SELUNE.mars</code>
+            <button class="copy-btn" type="button" data-copy="head -n 45 spec/SELUNE.mars"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="mars-1-spec" data-category="spec">
+          <div class="tool-header">
+            <h3><code>MARS 1.0 Language &amp; Reference Compiler (mars-next/)</code></h3>
+            <div class="tool-meta">
+              <span class="badge">Formal Specification</span>
+              <span class="badge badge-governance">Governance</span>
+              <a class="badge" href="mars.html">Docs</a>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/mars-next" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Standalone, project-agnostic MARS 1.0 grammar (8 block kinds + OpenSpec deltas), Draft 2020-12 schemas, 3-level Quint/Veil/Lean separation, and stdlib Python 3.11+ compiler (mars1.py).</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Natural-language EARS requirements, finite model checks, and unbounded Lean proofs silently drift unless bound in one content-addressed graph.</dd>
+            <dt>How It Works</dt>
+            <dd>Enforces typed USES/subject composition, non-vacuity witness/drop checks, hash-pinned DrWatt EARS digests, and OpenSpec ruling-authorized deltas across token_escrow (10/10 checklist) and selune_commit_queue (1/18 requirement slice, 7/7 model proofs).</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>python3 -B mars-next/tools/mars1/mars1.py check mars-next/examples/token_escrow/obligations.mars --fresh</code>
+            <button class="copy-btn" type="button" data-copy="python3 -B mars-next/tools/mars1/mars1.py check mars-next/examples/token_escrow/obligations.mars --fresh"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-optional" id="mars-mbt-compiler" data-category="spec">
+          <div class="tool-header">
+            <h3><code>libs/mars — Native MoonBit 1.0 RC1 MARS Compiler</code></h3>
+            <div class="tool-meta">
+              <span class="badge">MoonBit Compiler</span>
+              <span class="badge">hoskinson/agentic_mars</span>
+              <span class="badge badge-experimental">Experimental</span>
+              <a class="badge" href="mars.html#use-cases">Docs</a>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/mars" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Experimental pure MoonBit 1.0 RC1 implementation of MARS 1.0: stateful lexer/parser, canonical UTF-8 SHA-256 row hashing, semantic/delta checker, and Draft 2020-12 JSON &amp; Lean scaffold emitters.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Provides a zero-Python, multi-target (wasm, native, js) MARS 1.0 toolchain embeddable directly inside Selûne libraries and agent sandboxes.</dd>
+            <dt>How It Works</dt>
+            <dd>Splits syntax, checker, emit, and cmd packages cleanly against MARS-MBT-CONTRACT.md (51/51 tests + Draft 2020-12 schema checks); Lean kernel audit execution runs through mars1.py.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>cd libs/mars &amp;&amp; moon check --frozen --deny-warn &amp;&amp; moon test --frozen --deny-warn</code>
+            <button class="copy-btn" type="button" data-copy="cd libs/mars &amp;&amp; moon check --frozen --deny-warn &amp;&amp; moon test --frozen --deny-warn"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-core" id="mars-audit-lean" data-category="spec">
+          <div class="tool-header">
+            <h3><code>MarsAudit.lean — Independent Lean 4.35 Proof Auditor</code></h3>
+            <div class="tool-meta">
+              <span class="badge">Kernel Auditor</span>
+              <span class="badge badge-governance">Governance</span>
+              <a class="badge" href="mars.html#design-rules">Docs</a>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/mars-next/lean/MarsAudit.lean" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Independent Lean 4.35.0 proof and trust-budget auditor verifying rigid universe equality, transitive axioms, compiler-hook attributes, non-vacuity, and typed OWED obligations.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Proof authors can accidentally introduce sorryAx, custom axioms, native_decide boundaries, or tautological True codomains that defeat assurance claims.</dd>
+            <dt>How It Works</dt>
+            <dd>Imports candidate proofs against independently generated expectations with loadExts=false, audits extern/implemented_by/unsafe/partial hooks against trust catalogs, and enforces #mars_depends, #mars_signature, and #mars_literals.</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>python3 -B mars-next/tools/mars1/mars1.py audit mars-next/examples/token_escrow/obligations.mars</code>
+            <button class="copy-btn" type="button" data-copy="python3 -B mars-next/tools/mars1/mars1.py audit mars-next/examples/token_escrow/obligations.mars"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+        <article class="tool-entry trust-optional" id="spec-wiki-llm" data-category="spec">
+          <div class="tool-header">
+            <h3><code>llm-wiki/ &amp; SIM — Knowledge Base &amp; Self-Improvement Memory</code></h3>
+            <div class="tool-meta">
+              <span class="badge">Knowledge &amp; SIM</span>
+              <span class="badge badge-governance">Governance</span>
+              <span class="badge badge-optional">Optional Overlay</span>
+              <a class="badge" href="architecture.html#knowledge-sim">Docs</a>
+              <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/llm-wiki" target="_blank" rel="noopener">Source <span class="icon" data-icon="external"></span></a>
+            </div>
+          </div>
+          <p>Fail-open repo-local LLM knowledge base (29 compiled pages across 12 sources, 7 entities, 7 concepts, 3 syntheses) + 4 typed SIM root-cause entries, audited by llm-wiki/tools/{lint,sim}.py and accessible via ./bin/selune wiki and agentic_wiki_* MCP tools.</p>
+          <dl class="tool-details">
+            <dt>Problem Solved</dt>
+            <dd>Repeated workflow regressions (manifest syntax, state explosion, contrast drift, stale metrics) recur across agent sessions unless root causes and verified fixes live in a linted, queryable ledger.</dd>
+            <dt>How It Works</dt>
+            <dd>Compiles pointers from raw/SOURCES.tsv into cross-linked wiki pages, tracks root-cause edits and observed outcomes in llm-wiki/SIM.md, and stays strictly off the commit path (source_wins=true, commit_path_affected=false).</dd>
+          </dl>
+          <div class="cmd-row">
+            <code>./bin/selune wiki lint &amp;&amp; ./bin/selune wiki sim &amp;&amp; ./bin/selune wiki query &quot;MARS&quot;</code>
+            <button class="copy-btn" type="button" data-copy="./bin/selune wiki lint &amp;&amp; ./bin/selune wiki sim &amp;&amp; ./bin/selune wiki query &quot;MARS&quot;"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
+          </div>
+        </article>
+      </div>
+    </main>
+  </div>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <p><strong>Selûne</strong> — MoonBit 1.0 RC1 Agentic Programming Platform · Apache-2.0 License</p>
+      <div class="footer-links">
+        <a href="https://github.com/CharlesHoskinson/selune">GitHub Repository</a>
+        <a href="index.html">Overview</a>
+        <a href="architecture.html">Architecture</a>
+        <a href="verification.html">Verification</a>
+        <a href="mars.html">MARS 1.0</a>
+        <a href="selunecraft.html">Examples</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

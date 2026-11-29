@@ -1,0 +1,1843 @@
+/* ==========================================================================
+ * MARS 1.0 — The Celestial Proof Orrery
+ * Precision formal-verification workbench built on Selûne Design Language v2
+ * (css/tokens.css: Astral Midnight dark default + Celestial Vellum light).
+ * ========================================================================== */
+
+/* --------------------------------------------------------------------------
+ * 1. Self-Hosted Typography (Zero external network requests)
+ * -------------------------------------------------------------------------- */
+@font-face {
+  font-family: 'Cinzel';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('../vendor/fonts/cinzel-latin-500-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Cinzel';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('../vendor/fonts/cinzel-latin-600-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../vendor/fonts/inter-latin-400-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('../vendor/fonts/inter-latin-500-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('../vendor/fonts/inter-latin-600-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../vendor/fonts/jetbrains-mono-latin-400-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('../vendor/fonts/jetbrains-mono-latin-500-normal.woff2') format('woff2');
+}
+
+/* --------------------------------------------------------------------------
+ * 2. Local Semantic Custom Properties & Base Reset
+ * -------------------------------------------------------------------------- */
+:root,
+[data-theme="midnight"] {
+  --mars-font-display: 'Cinzel', Georgia, serif;
+  --mars-font-text: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --mars-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --mars-header-h: 64px;
+  --mars-gutter: 24px;
+  --mars-max-w: 1200px;
+
+  --mars-stage-bg-inner: #0D1528;
+  --mars-stage-bg-outer: #070B16;
+
+  /* Single-source state tokens derived from Selûne system roles */
+  --mars-state-discharged: var(--selune-sys-color-primary);
+  --mars-state-owed: var(--selune-sys-color-warning);
+  --mars-state-open: var(--selune-sys-color-warning);
+  --mars-state-evidence: var(--selune-sys-color-secondary);
+  --mars-state-recorded: var(--selune-sys-color-silver);
+  --mars-state-stale: var(--selune-sys-color-error);
+}
+
+[data-theme="vellum"] {
+  --mars-stage-bg-inner: #FFFFFF;
+  --mars-stage-bg-outer: #F6F8FC;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  font-size: 16px;
+  line-height: 1.6;
+  scroll-behavior: smooth;
+  scroll-padding-top: calc(var(--mars-header-h) + 20px);
+  background-color: var(--selune-sys-color-surface);
+  color: var(--selune-sys-color-on-surface);
+  font-family: var(--mars-font-text);
+  caret-color: var(--selune-sys-color-primary);
+  scrollbar-color: var(--selune-sys-color-outline) var(--selune-sys-color-surface-container-lowest);
+  scrollbar-width: thin;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background-color: var(--selune-sys-color-surface);
+  color: var(--selune-sys-color-on-surface);
+  font-family: var(--mars-font-text);
+  font-size: 1rem;
+  line-height: 1.62;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Browser Surface Theming */
+::selection {
+  background-color: var(--selune-sys-color-primary-container);
+  color: var(--selune-sys-color-on-primary-container);
+}
+
+:focus-visible {
+  outline: 2px solid var(--selune-sys-color-secondary);
+  outline-offset: 2px;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--selune-sys-color-surface-container-lowest);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--selune-sys-color-outline);
+  border-radius: var(--selune-sys-shape-xs);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--selune-sys-color-on-surface-variant);
+}
+
+/* Media & Hidden Defaults */
+img,
+svg,
+canvas {
+  max-width: 100%;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* Skip Link & Screen-Reader Utility */
+.visually-hidden {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  clip-path: inset(50%) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
+.skip-link {
+  position: absolute;
+  top: -100px;
+  left: 16px;
+  z-index: 100;
+  padding: 10px 16px;
+  background-color: var(--selune-sys-color-primary);
+  color: var(--selune-sys-color-on-primary);
+  font-weight: 600;
+  border-radius: var(--selune-sys-shape-sm);
+  text-decoration: none;
+}
+
+.skip-link:focus-visible {
+  top: 12px;
+}
+
+/* --------------------------------------------------------------------------
+ * 3. Typography & Layout Containers
+ * -------------------------------------------------------------------------- */
+.wrap {
+  width: 100%;
+  max-width: var(--mars-max-w);
+  margin-inline: auto;
+  padding-inline: var(--mars-gutter);
+}
+
+.prose {
+  max-width: 70ch;
+}
+
+.prose > * + * {
+  margin-top: 1rem;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  margin: 0;
+  color: var(--selune-sys-color-on-surface);
+  text-wrap: balance;
+}
+
+h1 {
+  font-family: var(--mars-font-display);
+  font-weight: 600;
+  font-size: clamp(2rem, 3.4vw, 3rem);
+  line-height: 1.14;
+  letter-spacing: -0.015em;
+}
+
+h2 {
+  font-family: var(--mars-font-display);
+  font-weight: 600;
+  font-size: clamp(1.375rem, 2.2vw, 1.875rem);
+  line-height: 1.22;
+  letter-spacing: -0.01em;
+  margin-bottom: 1rem;
+}
+
+h3 {
+  font-family: var(--mars-font-display);
+  font-weight: 500;
+  font-size: clamp(1.0625rem, 1.4vw, 1.25rem);
+  line-height: 1.3;
+  letter-spacing: 0.005em;
+  margin-top: 1.75rem;
+  margin-bottom: 0.625rem;
+}
+
+h4 {
+  font-family: var(--mars-font-text);
+  font-weight: 600;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  margin-top: 1.25rem;
+  margin-bottom: 0.5rem;
+}
+
+p {
+  margin: 0;
+  color: var(--selune-sys-color-on-surface-variant);
+}
+
+p + p {
+  margin-top: 0.875rem;
+}
+
+strong {
+  color: var(--selune-sys-color-on-surface);
+  font-weight: 600;
+}
+
+a {
+  color: var(--selune-sys-color-secondary);
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+  text-decoration-thickness: 1px;
+  transition: color var(--selune-sys-motion-effects-fast);
+}
+
+a:hover {
+  color: var(--selune-sys-color-primary);
+}
+
+ul,
+ol {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+li {
+  color: var(--selune-sys-color-on-surface-variant);
+}
+
+code,
+pre,
+kbd,
+samp {
+  font-family: var(--mars-font-mono);
+  font-variant-numeric: tabular-nums slashed-zero;
+}
+
+:not(pre) > code {
+  font-size: 0.875em;
+  padding: 0.12em 0.38em;
+  border-radius: var(--selune-sys-shape-xs);
+  background-color: var(--selune-sys-color-surface-container);
+  color: var(--selune-sys-color-on-surface);
+  overflow-wrap: anywhere;
+}
+
+/* JetBrains Mono loads 400 and 500 only: avoid synthesized faux bold inside 600-weight text */
+h1 code,
+h2 code,
+h3 code,
+h4 code,
+strong code,
+.data-table thead th code,
+details#hook-catalog summary code,
+.sim-digests dt code {
+  font-weight: 500;
+}
+
+/* Section Rhythm */
+.section {
+  padding-block: clamp(44px, 5.5vw, 76px);
+  border-top: 1px solid var(--selune-sys-color-outline-variant);
+}
+
+.section-lead {
+  max-width: 70ch;
+  font-size: 1.0625rem;
+  line-height: 1.62;
+  color: var(--selune-sys-color-on-surface-variant);
+  margin-bottom: 1.75rem;
+}
+
+/* --------------------------------------------------------------------------
+ * 4. SVG Sprite Iconography (16x16, 1.5px stroke, currentColor)
+ * -------------------------------------------------------------------------- */
+.icon {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: currentColor;
+  vertical-align: -0.18em;
+  pointer-events: none;
+}
+
+/* --------------------------------------------------------------------------
+ * 5. Sticky Opaque Header (No blur, single bottom hairline)
+ * -------------------------------------------------------------------------- */
+#site-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  min-height: var(--mars-header-h);
+  background-color: var(--selune-sys-color-surface);
+  border-bottom: 1px solid var(--selune-sys-color-outline-variant);
+}
+
+#site-header .wrap,
+.header-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: var(--mars-header-h);
+  padding-block: 10px;
+}
+
+.site-brand,
+#site-header .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--mars-font-display);
+  font-weight: 600;
+  font-size: 1.0625rem;
+  letter-spacing: 0.04em;
+  color: var(--selune-sys-color-on-surface);
+  text-decoration: none;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.site-brand:hover,
+#site-header .brand:hover {
+  color: var(--selune-sys-color-primary);
+}
+
+#site-nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  min-width: 0;
+}
+
+#site-nav ul {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+#site-nav a {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 2px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--selune-sys-color-on-surface-variant);
+  text-decoration: none;
+  white-space: nowrap;
+  border-bottom: 2px solid transparent;
+  transition: color var(--selune-sys-motion-effects-fast),
+    border-color var(--selune-sys-motion-effects-fast);
+}
+
+#site-nav a:hover,
+#site-nav a[aria-current="page"],
+#site-nav a.is-active {
+  color: var(--selune-sys-color-on-surface);
+  border-bottom-color: var(--selune-sys-color-primary);
+}
+
+#theme-toggle {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* --------------------------------------------------------------------------
+ * 6. Buttons & Segmented Controls (Single elevation, >=3:1 borders)
+ * -------------------------------------------------------------------------- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 16px;
+  border-radius: var(--selune-sys-shape-sm);
+  border: 1px solid var(--selune-sys-color-outline);
+  background-color: var(--selune-sys-color-surface-container-low);
+  color: var(--selune-sys-color-on-surface);
+  font-family: var(--mars-font-text);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--selune-sys-motion-effects-fast),
+    border-color var(--selune-sys-motion-effects-fast),
+    color var(--selune-sys-motion-effects-fast);
+}
+
+.btn:hover:not(:disabled) {
+  background-color: var(--selune-sys-color-surface-container-high);
+  border-color: var(--selune-sys-color-on-surface-variant);
+  color: var(--selune-sys-color-on-surface);
+}
+
+.btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background-color: var(--selune-sys-color-primary);
+  border-color: var(--selune-sys-color-primary);
+  color: var(--selune-sys-color-on-primary);
+  font-weight: 600;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background-color: var(--selune-sys-color-on-primary-container);
+  border-color: var(--selune-sys-color-on-primary-container);
+  color: var(--selune-sys-color-on-primary);
+}
+
+.btn-ghost {
+  background-color: transparent;
+  border-color: var(--selune-sys-color-outline);
+  color: var(--selune-sys-color-on-surface);
+}
+
+.btn-ghost:hover:not(:disabled) {
+  background-color: var(--selune-sys-color-surface-container);
+  border-color: var(--selune-sys-color-on-surface-variant);
+  color: var(--selune-sys-color-on-surface);
+}
+
+.btn.is-stale,
+#btn-stale-sim.is-active {
+  background-color: var(--selune-sys-color-error-container);
+  border-color: var(--selune-sys-color-error);
+  color: var(--selune-sys-color-on-error-container);
+}
+
+/* Segmented Controls */
+.seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--selune-sys-shape-sm);
+  border: 1px solid var(--selune-sys-color-outline);
+  background-color: var(--selune-sys-color-surface-container-lowest);
+  max-width: 100%;
+}
+
+.seg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background-color: transparent;
+  color: var(--selune-sys-color-on-surface-variant);
+  font-family: var(--mars-font-text);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.2;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--selune-sys-motion-effects-fast),
+    color var(--selune-sys-motion-effects-fast),
+    border-color var(--selune-sys-motion-effects-fast);
+}
+
+.seg-btn:hover {
+  color: var(--selune-sys-color-on-surface);
+  background-color: var(--selune-sys-color-surface-container);
+}
+
+.seg-btn[aria-pressed="true"],
+.seg-btn[aria-checked="true"],
+.seg-btn.is-active {
+  background-color: var(--selune-sys-color-primary-container);
+  border-color: var(--selune-sys-color-primary);
+  color: var(--selune-sys-color-on-primary-container);
+  font-weight: 600;
+}
+
+/* --------------------------------------------------------------------------
+ * 7. Semantic State Dots & Badges (Data-Driven Light Only)
+ * -------------------------------------------------------------------------- */
+@keyframes mars-owed-breathe {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.state-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: var(--selune-sys-shape-full);
+  flex-shrink: 0;
+  background-color: var(--mars-state-recorded);
+}
+
+.state-dot.state-discharged {
+  background-color: var(--mars-state-discharged);
+}
+
+.state-dot.state-owed {
+  background-color: var(--mars-state-owed);
+  animation: mars-owed-breathe 2.4s ease-in-out infinite;
+}
+
+.state-dot.state-open {
+  background-color: transparent;
+  border: 2px solid var(--mars-state-open);
+  animation: mars-owed-breathe 2.4s ease-in-out infinite;
+}
+
+.state-dot.state-evidence {
+  background-color: var(--mars-state-evidence);
+}
+
+.state-dot.state-recorded {
+  background-color: var(--mars-state-recorded);
+}
+
+/* Stale overrides every other state visually */
+.state-dot.state-stale,
+.is-stale .state-dot {
+  background-color: var(--mars-state-stale);
+  border-color: var(--mars-state-stale);
+  animation: none;
+}
+
+/* Text / inline state labels */
+.state-label,
+.state-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--mars-font-text);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.state-discharged:not(.state-dot) {
+  color: var(--mars-state-discharged);
+}
+
+.state-owed:not(.state-dot),
+.state-open:not(.state-dot) {
+  color: var(--mars-state-owed);
+}
+
+.state-evidence:not(.state-dot) {
+  color: var(--mars-state-evidence);
+}
+
+.state-recorded:not(.state-dot) {
+  color: var(--mars-state-recorded);
+}
+
+.state-stale:not(.state-dot) {
+  color: var(--mars-state-stale);
+}
+
+/* --------------------------------------------------------------------------
+ * 8. Hero & Celestial Proof Orrery Workbench
+ * -------------------------------------------------------------------------- */
+#hero {
+  border-top: 0;
+  padding-block: clamp(28px, 4vw, 52px) clamp(36px, 4.5vw, 56px);
+}
+
+/* Supports either side-by-side hero+orrery inside .hero-grid or stacked #hero + #orrery */
+.hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: clamp(24px, 3vw, 40px);
+  align-items: center;
+}
+
+.hero-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+#hero-title {
+  margin: 0;
+}
+
+#hero-lead {
+  max-width: 60ch;
+  font-size: clamp(1rem, 1.25vw, 1.125rem);
+  line-height: 1.62;
+  color: var(--selune-sys-color-on-surface-variant);
+}
+
+.hero-actions,
+.cta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.hero-actions .btn {
+  padding: 8px 14px;
+}
+
+/* Orrery Section & Workbench */
+#orrery {
+  padding-block: clamp(28px, 4vw, 48px) clamp(44px, 5vw, 68px);
+}
+
+#hero #orrery {
+  border-top: 0;
+  padding-block: 0;
+}
+
+.orrery-toolbar,
+.orrery-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  row-gap: 12px;
+  column-gap: 32px;
+  margin-top: 32px;
+  margin-bottom: 16px;
+}
+
+.orrery-toolbar > .orrery-control-group:last-child,
+.orrery-controls > .orrery-control-group:last-child {
+  margin-left: auto;
+}
+
+.orrery-control-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.control-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--selune-sys-color-on-surface-muted);
+}
+
+.orrery-workbench {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(300px, 0.95fr);
+  gap: 24px;
+  align-items: start;
+}
+
+/* 3D Canvas Stage (Single elevation: 1px border, radial astronomical backdrop) */
+#orrery-stage {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  min-height: 460px;
+  aspect-ratio: 16 / 10;
+  border-radius: var(--selune-sys-shape-md);
+  border: 1px solid var(--selune-sys-color-outline-variant);
+  background: radial-gradient(
+    circle at 50% 48%,
+    var(--mars-stage-bg-inner) 0%,
+    var(--mars-stage-bg-outer) 74%
+  );
+  overflow: hidden;
+  transition: border-color var(--selune-sys-motion-effects-default);
+}
+
+#orrery-stage.is-stale {
+  border-color: var(--mars-state-stale);
+}
+
+#orrery-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+}
+
+#orrery-canvas:active {
+  cursor: grabbing;
+}
+
+/* WebGL Fallback Panel */
+#orrery-fallback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  width: 100%;
+  height: 100%;
+  min-height: 360px;
+  padding: 24px;
+  text-align: center;
+  color: var(--selune-sys-color-on-surface-variant);
+}
+
+#orrery-fallback svg {
+  width: min(320px, 85%);
+  height: auto;
+}
+
+#orrery-status {
+  margin-top: 10px;
+  font-family: var(--mars-font-text);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.875rem;
+  color: var(--selune-sys-color-on-surface-muted);
+  min-height: 1.4em;
+}
+
+/* Dataset Summary Definition List (Flat hairline strip, tabular numerals) */
+#dataset-summary {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px 16px;
+  margin: 16px 0 0;
+  padding: 14px 18px;
+  border-radius: var(--selune-sys-shape-md);
+  border: 1px solid var(--selune-sys-color-outline-variant);
+  background-color: var(--selune-sys-color-surface-container-low);
+}
+
+#dataset-summary > div,
+#dataset-summary .stat-cell {
+  min-width: 0;
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 2px;
+}
+
+#dataset-summary dt {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--selune-sys-color-on-surface-muted);
+  line-height: 1.3;
+}
+
+#dataset-summary dd {
+  margin: 0;
+  font-family: var(--mars-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.0625rem;
+  font-weight: 500;
+  color: var(--selune-sys-color-on-surface);
+  line-height: 1.25;
+}
+
+/* Orrery Legend (Balanced 3x2 instrument key) */
+.orrery-legend {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 12px;
+  font-size: 0.8125rem;
+  color: var(--selune-sys-color-on-surface-variant);
+}
+
+.orrery-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* Inspector Panel (Single elevation border) */
+#inspector {
+  min-width: 0;
+  padding: 18px 20px;
+  background-color: var(--selune-sys-color-surface-container-low);
+}
+
+#orrery > #inspector,
+.orrery-workbench > #inspector {
+  border-radius: var(--selune-sys-shape-md);
+  border: 1px solid var(--selune-sys-color-outline-variant);
+}
+
+#inspector h3 {
+  margin-top: 0;
+  margin-bottom: 12px;
+  font-size: 1rem;
+}
+
+#insp-empty {
+  font-size: 0.875rem;
+  color: var(--selune-sys-color-on-surface-muted);
+  line-height: 1.55;
+}
+
+#insp-body {
+  display: grid;
+  grid-template-columns: minmax(82px, auto) minmax(0, 1fr);
+  gap: 8px 12px;
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+#insp-body dt {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--selune-sys-color-on-surface-muted);
+  padding-top: 2px;
+}
+
+#insp-body dd {
+  margin: 0;
+  min-width: 0;
+  color: var(--selune-sys-color-on-surface);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+#insp-id {
+  font-family: var(--mars-font-mono);
+  font-weight: 500;
+}
+
+#insp-proof,
+#insp-covers,
+#insp-hash {
+  font-family: var(--mars-font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+#insp-hash {
+  color: var(--selune-sys-color-on-surface-muted);
+}
+
+#inspector.is-stale #insp-state {
+  color: var(--selune-sys-color-error);
+  font-weight: 600;
+}
+
+/* Keyboard / Screen-Reader Node List (Hairline-separated inside sidebar or standalone) */
+.node-list-wrap {
+  padding: 16px 20px 18px;
+  border-top: 1px solid var(--selune-sys-color-outline-variant);
+}
+
+.node-list-wrap h3 {
+  margin-top: 0;
+  margin-bottom: 10px;
+  font-size: 0.9375rem;
+}
+
+#node-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+#node-list li {
+  min-width: 0;
+}
+
+button.node-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: var(--selune-sys-shape-sm);
+  border: 1px solid var(--selune-sys-color-outline);
+  background-color: var(--selune-sys-color-surface-container-lowest);
+  color: var(--selune-sys-color-on-surface-variant);
+  font-family: var(--mars-font-mono);
+  font-size: 0.78125rem;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  transition: background-color var(--selune-sys-motion-effects-fast),
+    border-color var(--selune-sys-motion-effects-fast),
+    color var(--selune-sys-motion-effects-fast);
+}
+
+button.node-item span:last-child,
+button.node-item .node-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+button.node-item:hover {
+  background-color: var(--selune-sys-color-surface-container);
+  border-color: var(--selune-sys-color-on-surface-variant);
+  color: var(--selune-sys-color-on-surface);
+}
+
+button.node-item.is-active,
+button.node-item[aria-pressed="true"],
+button.node-item[aria-current="true"] {
+  background-color: var(--selune-sys-color-secondary-container);
+  border-color: var(--selune-sys-color-secondary);
+  color: var(--selune-sys-color-on-secondary-container);
+  font-weight: 500;
+}
+
+button.node-item.is-stale {
+  background-color: var(--selune-sys-color-error-container);
+  border-color: var(--selune-sys-color-error);
+  color: var(--selune-sys-color-on-error-container);
+}
+
+/* --------------------------------------------------------------------------
+ * 9. Code Blocks & Copy Controls
+ * -------------------------------------------------------------------------- */
+.code-block {
+  position: relative;
+  margin-block: 1rem;
+  border-radius: var(--selune-sys-shape-md);
+  border: 1px solid var(--selune-sys-color-outline-variant);
+  background-color: var(--selune-sys-color-surface-container-lowest);
+  overflow: hidden;
+}
+
+.code-block pre {
+  margin: 0;
+  padding: 16px 96px 16px 18px;
+  overflow-x: auto;
+  font-family: var(--mars-font-mono);
+  font-size: 0.84375rem;
+  line-height: 1.58;
+  color: var(--selune-sys-color-on-surface);
+  tab-size: 2;
+}
+
+.code-block pre code {
+  display: block;
+  padding: 0;
+  background: transparent;
+  font-size: inherit;
+  color: inherit;
+  white-space: pre;
+}
+
+.copy-btn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: var(--selune-sys-shape-xs);
+  border: 1px solid var(--selune-sys-color-outline);
+  background-color: var(--selune-sys-color-surface-container);
+  color: var(--selune-sys-color-on-surface);
+  font-family: var(--mars-font-text);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color var(--selune-sys-motion-effects-fast),
+    border-color var(--selune-sys-motion-effects-fast),
+    color var(--selune-sys-motion-effects-fast);
+}
+
+.copy-btn:hover {
+  background-color: var(--selune-sys-color-surface-container-high);
+  border-color: var(--selune-sys-color-on-surface-variant);
+}
+
+.copy-btn.is-copied {
+  background-color: var(--selune-sys-color-primary-container);
+  border-color: var(--selune-sys-color-primary);
+  color: var(--selune-sys-color-on-primary-container);
+}
+
+/* --------------------------------------------------------------------------
+ * 10. Five-Step Requirement Walkthrough (.steps)
+ * -------------------------------------------------------------------------- */
+.steps {
+  list-style: none;
+  counter-reset: mars-step;
+  margin: 24px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  border-top: 1px solid var(--selune-sys-color-outline-variant);
+}
+
+.steps > li {
+  counter-increment: mars-step;
+  position: relative;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 16px;
+  padding-block: 24px;
+  border-bottom: 1px solid var(--selune-sys-color-outline-variant);
+}
+
+.steps > li::before {
+  content: counter(mars-step);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--selune-sys-shape-full);
+  border: 1px solid var(--selune-sys-color-outline);
+  background-color: var(--selune-sys-color-surface-container);
+  color: var(--selune-sys-color-on-surface);
+  font-family: var(--mars-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.875rem;
+  font-weight: 500;
+  margin-top: 2px;
+}
+
+.steps > li > div,
+.steps .step-body {
+  min-width: 0;
+}
+
+.steps h3 {
+  margin-top: 0;
+  margin-bottom: 0.5rem;
+}
+
+.steps p {
+  max-width: 70ch;
+}
+
+/* --------------------------------------------------------------------------
+ * 11. First Check & Standalone Usage (#first-check, #standalone)
+ * -------------------------------------------------------------------------- */
+.two-col,
+.split-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  align-items: start;
+}
+
+#standalone {
+  margin-top: 28px;
+  padding-top: 24px;
+  border-top: 1px solid var(--selune-sys-color-outline-variant);
+}
+
+/* --------------------------------------------------------------------------
+ * 12. Three-Level Scope & Trust Model (#scope, .level-select, #hook-catalog)
+ * -------------------------------------------------------------------------- */
+.level-grid,
+.scope-levels {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-block: 20px 28px;
+}
+
+.level-panel,
+.scope-tier {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+  border-radius: var(--selune-sys-shape-md);
+  border: 1px solid var(--selune-sys-color-outline-variant);
+  background-color: var(--selune-sys-color-surface-container-low);
+}
+
+.level-panel h3,
+.scope-tier h3 {
+  margin: 0;
+}
+
+.level-select {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  align-self: flex-start;
+  min-height: 36px;
+  padding: 6px 12px;
+  margin-top: auto;
+  border-radius: var(--selune-sys-shape-sm);
+  border: 1px solid var(--selune-sys-color-outline);
+  background-color: var(--selune-sys-color-surface-container);
+  color: var(--selune-sys-color-on-surface);
+  font-family: var(--mars-font-text);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--selune-sys-motion-effects-fast),
+    border-color var(--selune-sys-motion-effects-fast),
+    color var(--selune-sys-motion-effects-fast);
+}
+
+.level-select:hover {
+  background-color: var(--selune-sys-color-surface-container-high);
+  border-color: var(--selune-sys-color-secondary);
+}
+
+.level-select.is-active,
+.level-select[aria-pressed="true"] {
+  background-color: var(--selune-sys-color-secondary-container);
+  border-color: var(--selune-sys-color-secondary);
+  color: var(--selune-sys-color-on-secondary-container);
+  font-weight: 600;
+}
+
+#trust-axioms {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  margin-block: 24px;
+  padding: 20px 22px;
+  border-radius: var(--selune-sys-shape-md);
+  border: 1px solid var(--selune-sys-color-outline-variant);
+  background-color: var(--selune-sys-color-surface-container-low);
+}
+
+#trust-axioms > div {
+  min-width: 0;
+}
+
+#trust-axioms h3 {
+  margin-top: 0;
+}
+
+/* Collapsible 78-entry LeanRuntime Hook Catalog */
+details#hook-catalog {
+  margin-top: 20px;
+  border-radius: var(--selune-sys-shape-md);
+  border: 1px solid var(--selune-sys-color-outline-variant);
+  background-color: var(--selune-sys-color-surface-container-low);
+}
+
+details#hook-catalog summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  font-weight: 600;
+  font-size: 0.9375rem;
+  color: var(--selune-sys-color-on-surface);
+  cursor: pointer;
+  list-style: none;
+}
+
+details#hook-catalog summary::-webkit-details-marker {
+  display: none;
+}
+
+details#hook-catalog summary .icon {
+  color: var(--selune-sys-color-on-surface-muted);
+  transition: transform var(--selune-sys-motion-effects-fast);
+}
+
+details#hook-catalog[open] summary {
+  border-bottom: 1px solid var(--selune-sys-color-outline-variant);
+}
+
+details#hook-catalog[open] summary .icon {
+  transform: rotate(180deg);
+}
+
+.hook-catalog-body,
+details#hook-catalog > div,
+details#hook-catalog > ul,
+details#hook-catalog > ol {
+  padding: 16px 18px;
+}
+
+.hook-grid,
+details#hook-catalog ul,
+details#hook-catalog ol {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 6px 14px;
+  list-style: none;
+  margin: 0;
+  font-family: var(--mars-font-mono);
+  font-size: 0.78125rem;
+  color: var(--selune-sys-color-on-surface-variant);
+}
+
+.hook-grid li,
+details#hook-catalog li {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* --------------------------------------------------------------------------
+ * 13. Grammar Workbench Tabs (#grammar, #grammar-tabs, .grammar-panel)
+ * -------------------------------------------------------------------------- */
+#grammar-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 16px;
+  border-radius: var(--selune-sys-shape-sm);
+  border: 1px solid var(--selune-sys-color-outline);
+  background-color: var(--selune-sys-color-surface-container-lowest);
+}
+
+button.grammar-tab {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background-color: transparent;
+  color: var(--selune-sys-color-on-surface-variant);
+  font-family: var(--mars-font-text);
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--selune-sys-motion-effects-fast),
+    color var(--selune-sys-motion-effects-fast),
+    border-color var(--selune-sys-motion-effects-fast);
+}
+
+button.grammar-tab:hover {
+  background-color: var(--selune-sys-color-surface-container);
+  color: var(--selune-sys-color-on-surface);
+}
+
+button.grammar-tab[aria-selected="true"],
+button.grammar-tab.is-active {
+  background-color: var(--selune-sys-color-primary-container);
+  border-color: var(--selune-sys-color-primary);
+  color: var(--selune-sys-color-on-primary-container);
+  font-weight: 600;
+}
+
+div.grammar-panel {
+  min-width: 0;
+}
+
+div.grammar-panel p {
+  max-width: 70ch;
+}
+
+/* --------------------------------------------------------------------------
+ * 14. Live SHA-256 Stale-Source Simulator (#simulator, .diagnostic)
+ * -------------------------------------------------------------------------- */
+.sim-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.sim-pane {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+#sim-dataset {
+  font-family: var(--mars-font-text);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--selune-sys-color-tertiary);
+}
+
+label[for="sim-statement"] {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--selune-sys-color-on-surface);
+}
+
+textarea#sim-statement {
+  display: block;
+  width: 100%;
+  min-height: 112px;
+  padding: 12px 14px;
+  border-radius: var(--selune-sys-shape-sm);
+  border: 1px solid var(--selune-sys-color-outline);
+  background-color: var(--selune-sys-color-surface-container-lowest);
+  color: var(--selune-sys-color-on-surface);
+  font-family: var(--mars-font-mono);
+  font-size: 0.875rem;
+  line-height: 1.55;
+  resize: vertical;
+  transition: border-color var(--selune-sys-motion-effects-fast);
+}
+
+textarea#sim-statement:hover {
+  border-color: var(--selune-sys-color-on-surface-variant);
+}
+
+textarea#sim-statement:focus-visible {
+  border-color: var(--selune-sys-color-secondary);
+}
+
+textarea#sim-statement.is-stale {
+  border-color: var(--selune-sys-color-error);
+}
+
+.sim-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.sim-digests {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: var(--selune-sys-shape-sm);
+  border: 1px solid var(--selune-sys-color-outline-variant);
+  background-color: var(--selune-sys-color-surface-container-low);
+}
+
+.sim-digests dt {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--selune-sys-color-on-surface-muted);
+}
+
+.sim-digests dd {
+  margin: 2px 0 0;
+  font-family: var(--mars-font-mono);
+  font-variant-numeric: tabular-nums slashed-zero;
+  font-size: 0.78125rem;
+  color: var(--selune-sys-color-on-surface);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+#sim-digest-current.is-stale {
+  color: var(--selune-sys-color-error);
+  font-weight: 500;
+}
+
+#sim-status {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--selune-sys-color-primary);
+  min-height: 1.5em;
+}
+
+#sim-status.is-stale,
+#sim-status.is-error {
+  color: var(--selune-sys-color-error);
+}
+
+/* Diagnostic JSON Output Block */
+.diagnostic {
+  margin: 0;
+  padding: 16px 18px;
+  border-radius: var(--selune-sys-shape-md);
+  border: 1px solid var(--selune-sys-color-outline-variant);
+  background-color: var(--selune-sys-color-surface-container-lowest);
+  color: var(--selune-sys-color-on-surface);
+  font-family: var(--mars-font-mono);
+  font-variant-numeric: tabular-nums slashed-zero;
+  font-size: 0.8125rem;
+  line-height: 1.58;
+  overflow-x: auto;
+  transition: background-color var(--selune-sys-motion-effects-fast),
+    border-color var(--selune-sys-motion-effects-fast),
+    color var(--selune-sys-motion-effects-fast);
+}
+
+.diagnostic code {
+  display: block;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
+  white-space: pre;
+}
+
+.diagnostic.is-error,
+.diagnostic.is-stale {
+  border-color: var(--selune-sys-color-error);
+  background-color: var(--selune-sys-color-error-container);
+  color: var(--selune-sys-color-on-error-container);
+}
+
+/* --------------------------------------------------------------------------
+ * 15. Data Tables (.data-table — Tabular Numerals, Responsive Overflow)
+ * -------------------------------------------------------------------------- */
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  margin-block: 1.25rem;
+  border-radius: var(--selune-sys-shape-md);
+  border: 1px solid var(--selune-sys-color-outline-variant);
+  background-color: var(--selune-sys-color-surface-container-low);
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+
+/* Standalone .data-table without .table-wrap keeps crisp framing */
+:not(.table-wrap) > .data-table {
+  margin-block: 1.25rem;
+  border: 1px solid var(--selune-sys-color-outline-variant);
+  background-color: var(--selune-sys-color-surface-container-low);
+}
+
+.data-table thead th {
+  padding: 12px 14px;
+  background-color: var(--selune-sys-color-surface-container);
+  color: var(--selune-sys-color-on-surface);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  border-bottom: 1px solid var(--selune-sys-color-outline-variant);
+  white-space: nowrap;
+}
+
+.data-table tbody th,
+.data-table tbody td {
+  padding: 11px 14px;
+  vertical-align: top;
+  color: var(--selune-sys-color-on-surface-variant);
+  border-top: 1px solid var(--selune-sys-color-outline-variant);
+}
+
+.data-table tbody th {
+  color: var(--selune-sys-color-on-surface);
+  font-weight: 500;
+}
+
+.data-table tbody tr:first-child th,
+.data-table tbody tr:first-child td {
+  border-top: 0;
+}
+
+.data-table .num,
+.data-table td[data-num] {
+  font-family: var(--mars-font-mono);
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* --------------------------------------------------------------------------
+ * 16. Cases & Implementations (#cases, #implementations)
+ * -------------------------------------------------------------------------- */
+#implementations:not(.section) {
+  margin-top: 32px;
+  padding-top: 28px;
+  border-top: 1px solid var(--selune-sys-color-outline-variant);
+}
+
+.case-grid,
+.impl-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  margin-top: 18px;
+}
+
+.case-panel,
+.impl-panel {
+  min-width: 0;
+  padding: 20px 22px;
+  border-radius: var(--selune-sys-shape-md);
+  border: 1px solid var(--selune-sys-color-outline-variant);
+  background-color: var(--selune-sys-color-surface-container-low);
+}
+
+.case-panel h3,
+.impl-panel h3 {
+  margin-top: 0;
+}
+
+/* --------------------------------------------------------------------------
+ * 17. Footer (#site-footer)
+ * -------------------------------------------------------------------------- */
+#site-footer {
+  padding-block: 36px 48px;
+  border-top: 1px solid var(--selune-sys-color-outline-variant);
+  background-color: var(--selune-sys-color-surface-container-lowest);
+  font-size: 0.875rem;
+  color: var(--selune-sys-color-on-surface-muted);
+}
+
+#site-footer .wrap,
+.footer-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+}
+
+.footer-links,
+#site-footer ul {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 20px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+#site-footer a {
+  color: var(--selune-sys-color-on-surface-variant);
+  text-decoration: none;
+}
+
+#site-footer a:hover {
+  color: var(--selune-sys-color-primary);
+  text-decoration: underline;
+}
+
+/* --------------------------------------------------------------------------
+ * 18. Responsive Breakpoints (1280px, 768px, 375px — Zero Horizontal Overflow)
+ * -------------------------------------------------------------------------- */
+@media (max-width: 1280px) {
+  .hero-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: clamp(20px, 2.5vw, 32px);
+  }
+
+  .hero-actions,
+  .cta-row {
+    gap: 10px;
+  }
+
+  .hero-actions .btn {
+    padding: 8px 13px;
+  }
+}
+
+@media (max-width: 1024px) {
+  .hero-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+
+  .orrery-workbench {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .level-grid,
+  .scope-levels {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #dataset-summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  :root {
+    --mars-header-h: 58px;
+  }
+
+  #site-header .wrap,
+  .header-inner {
+    flex-wrap: wrap;
+    row-gap: 4px;
+    min-height: auto;
+    padding-block: 6px;
+  }
+
+  #site-nav {
+    order: 3;
+    width: 100%;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    padding-bottom: 2px;
+    padding-right: 24px;
+    scroll-padding-inline: 16px;
+    -webkit-mask-image: linear-gradient(to right, #000 85%, transparent);
+    mask-image: linear-gradient(to right, #000 85%, transparent);
+    scrollbar-width: none;
+  }
+
+  #site-nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  #site-nav ul {
+    flex-wrap: nowrap;
+  }
+
+  .orrery-toolbar > .orrery-control-group:last-child,
+  .orrery-controls > .orrery-control-group:last-child {
+    margin-left: 0;
+  }
+
+  /* Section 6 requirement: under 768px stage stacks at aspect-ratio: 4 / 3 */
+  #orrery-stage {
+    min-height: 280px;
+    aspect-ratio: 4 / 3;
+  }
+
+  .sim-grid,
+  .two-col,
+  .split-grid,
+  .case-grid,
+  .impl-grid,
+  #trust-axioms {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #dataset-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .steps > li {
+    grid-template-columns: 34px minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .steps > li::before {
+    width: 30px;
+    height: 30px;
+    font-size: 0.8125rem;
+  }
+
+  .code-block pre {
+    padding: 46px 14px 14px;
+    font-size: 0.8125rem;
+  }
+
+  .copy-btn {
+    top: 8px;
+    right: 8px;
+  }
+
+  /* Standalone responsive table overflow guard without .table-wrap */
+  :not(.table-wrap) > .data-table {
+    display: block;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+@media (max-width: 480px) {
+  .wrap {
+    padding-inline: 16px;
+  }
+
+  h1 {
+    font-size: 1.75rem;
+  }
+
+  h2 {
+    font-size: 1.375rem;
+  }
+
+  .btn {
+    min-height: 44px;
+    padding: 10px 14px;
+  }
+
+  .seg {
+    width: 100%;
+  }
+
+  .seg-btn {
+    flex: 1 1 auto;
+    min-height: 38px;
+    padding: 6px 10px;
+  }
+
+  .orrery-legend {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  #orrery-stage {
+    min-height: 250px;
+    aspect-ratio: 4 / 3;
+  }
+
+  #node-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #insp-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+
+  #insp-body dt {
+    margin-top: 8px;
+  }
+
+  #insp-body dt:first-child {
+    margin-top: 0;
+  }
+
+  .hook-grid,
+  details#hook-catalog ul,
+  details#hook-catalog ol {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 375px) {
+  .wrap {
+    padding-inline: 12px;
+  }
+
+  .seg-btn {
+    padding: 6px 8px;
+    font-size: 0.75rem;
+  }
+
+  h1 {
+    font-size: 1.625rem;
+  }
+}
+
+/* --------------------------------------------------------------------------
+ * 19. Reduced Motion Policy (Respects prefers-reduced-motion: reduce)
+ * -------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+
+  .state-dot.state-owed,
+  .state-dot.state-open {
+    animation: none !important;
+    opacity: 1 !important;
+  }
+}

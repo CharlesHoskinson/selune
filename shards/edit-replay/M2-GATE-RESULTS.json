@@ -1,0 +1,174 @@
+{
+  "gate": "M2",
+  "total_scenarios": 10,
+  "passed": 10,
+  "failed": 0,
+  "elapsed_seconds": 12.17,
+  "all_passed": true,
+  "scenarios": [
+    {
+      "id": "S1",
+      "name": "Worked Example B: Concurrent Helper Rename (moon ide rename) + Caller ReplaceBody",
+      "expected": "text_merge_fails_semantic_replay_succeeds",
+      "passed": true,
+      "text_merge_failed": true,
+      "text_merge_reason": "git_merge_file_conflict",
+      "replay_status": "replayed",
+      "applied_renames": [
+        {
+          "logical": "def:root/fn/normalize_subject",
+          "pkg": "root",
+          "old_name": "normalize_subject",
+          "new_name": "canonicalize_subject",
+          "landed_revision": "rev:fc5019632b0a81d49908ccddce94d12a23d30331"
+        }
+      ],
+      "moon_ide_rename_used": true,
+      "moon_check_ok": true,
+      "moon_test_ok": true
+    },
+    {
+      "id": "S2",
+      "name": "Adjacent-Line Body Edits in Same File (git merge-file conflict vs clean replay)",
+      "expected": "text_merge_fails_semantic_replay_succeeds",
+      "passed": true,
+      "text_merge_failed": true,
+      "text_merge_reason": "git_merge_file_conflict",
+      "replay_status": "replayed",
+      "moon_check_ok": true,
+      "moon_test_ok": true
+    },
+    {
+      "id": "S3",
+      "name": "Transitive Chained Cross-Package Renames (compute->evaluate->score) + Literal/Comment Preservation",
+      "expected": "text_merge_fails_semantic_replay_succeeds",
+      "passed": true,
+      "text_merge_failed": true,
+      "text_merge_reason": "git_merge_file_conflict",
+      "replay_status": "replayed",
+      "applied_renames": [
+        {
+          "logical": "def:packages/helper/fn/compute",
+          "pkg": "packages/helper",
+          "old_name": "compute",
+          "new_name": "score",
+          "landed_revision": "rev:57f254ef3be94fbd384f85f596b817298ad96ef6"
+        }
+      ],
+      "moon_check_ok": true,
+      "moon_test_ok": true
+    },
+    {
+      "id": "S4",
+      "name": "Signature Migration (ChangeSignature) + Unrelated Adjacent Body Edit",
+      "expected": "text_merge_fails_semantic_replay_succeeds",
+      "passed": true,
+      "text_merge_failed": true,
+      "text_merge_reason": "git_merge_file_conflict",
+      "replay_status": "replayed",
+      "moon_check_ok": true,
+      "moon_test_ok": true
+    },
+    {
+      "id": "S5",
+      "name": "ExtractFunction + Concurrent Helper Rename (tax_rate -> vat_rate)",
+      "expected": "text_merge_fails_semantic_replay_succeeds",
+      "passed": true,
+      "text_merge_failed": true,
+      "text_merge_reason": "git_merge_file_conflict",
+      "replay_status": "replayed",
+      "moon_check_ok": true,
+      "moon_test_ok": true
+    },
+    {
+      "id": "S6",
+      "name": "True Conflict: Concurrent Body Edit on Same Function (MUST REJECT)",
+      "expected": "fail_closed_conflict",
+      "passed": true,
+      "replay_status": "conflict",
+      "changed_definitions": [
+        {
+          "logical": "def:root/fn/compute_fee",
+          "kind": "concurrent_body_edit",
+          "seen_digest": "",
+          "head_digest": "body:sha256:82f8c6a069d9ccf762282f44a0c739b571065416cd4fb7c9ad28a4840db18163",
+          "landed_revision": "rev:022ca9d1b0a877ac9a3ee299754401240f92415e",
+          "detail": "concurrent body edit on same definition 'def:root/fn/compute_fee'"
+        },
+        {
+          "logical": "def:root/fn/compute_fee",
+          "kind": "stale_body_read",
+          "seen_digest": "body:sha256:66f20ec6e93471ce5e520e0b5f8de71d190760804be83fd05909ca87910665b6",
+          "head_digest": "body:sha256:82f8c6a069d9ccf762282f44a0c739b571065416cd4fb7c9ad28a4840db18163",
+          "landed_revision": "rev:022ca9d1b0a877ac9a3ee299754401240f92415e",
+          "detail": "body of 'def:root/fn/compute_fee' changed since it was read"
+        }
+      ]
+    },
+    {
+      "id": "S7",
+      "name": "True Conflict: Incompatible ChangeSignature on Read-Set Callee (MUST REJECT)",
+      "expected": "fail_closed_conflict",
+      "passed": true,
+      "replay_status": "conflict",
+      "changed_definitions": [
+        {
+          "logical": "def:root/fn/verify",
+          "kind": "incompatible_signature_change",
+          "seen_digest": "if:sha256:ccaff67997026f18b4b28ef81eb8ce315a1ad531fc52c0e6bd6e6f042397b043",
+          "head_digest": "if:sha256:4227936ba64e5a254482814ec2d2564934024f739288f7040d63966abf4b9135",
+          "landed_revision": "rev:22770bbea733e1acfb21c1801f3436c43fc9ce5b",
+          "detail": "signature of 'def:root/fn/verify' changed incompatibly; caller migration required"
+        }
+      ]
+    },
+    {
+      "id": "S8",
+      "name": "True Conflict: Variable Capture / Local Shadowing After Rename (Zero Silent Semantic Change)",
+      "expected": "fail_closed_conflict",
+      "passed": true,
+      "replay_status": "conflict",
+      "changed_definitions": [
+        {
+          "logical": "def:root/fn/fmt_id",
+          "kind": "shadowing_conflict",
+          "seen_digest": "",
+          "head_digest": "if:sha256:aa2337a6ffa7dbd46bf7eab097259b7b2cd4ea2e7807a4b3a1389be99b1c5afa",
+          "landed_revision": "rev:513ac5b076bd871e9f0e46eed2626e701479705f",
+          "detail": "shadowing conflict: renaming 'fmt_id' to 'tag' would be captured by local binding 'tag'"
+        }
+      ]
+    },
+    {
+      "id": "S9",
+      "name": "Divergent Rename Rejection + Add/RemoveDependency + ReplaceFileRegion Fallback Tracking",
+      "expected": "all_checks_pass",
+      "passed": true,
+      "add_dep_ok": true,
+      "remove_dep_ok": true,
+      "fallback_ratio": 1,
+      "fallback_requires_full_revalidation": true,
+      "divergent_rename_status": "conflict",
+      "changed_definitions": [
+        {
+          "logical": "def:root/fn/helper",
+          "kind": "divergent_rename",
+          "seen_digest": "",
+          "head_digest": "if:sha256:6c9cdf6518c78acbbd0c88c2513518c990276b4783edf3e112732a7aa194bba9",
+          "landed_revision": "rev:f722fa4da45b6f3643bebf54d38bd560370c97fa",
+          "detail": "concurrent divergent rename: landed 'helper_alpha' vs in-flight 'helper_beta'"
+        }
+      ]
+    },
+    {
+      "id": "S10",
+      "name": "P1-01 Two-Package Same-Spelling Compiler-Resolved Rename & Replay (left.measure vs right.measure)",
+      "expected": "left_renamed_right_and_literals_untouched",
+      "passed": true,
+      "replay_status": "replayed",
+      "right_untouched": true,
+      "moon_check_ok": true,
+      "moon_test_ok": true
+    }
+  ]
+}

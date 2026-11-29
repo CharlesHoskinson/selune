@@ -1,0 +1,7 @@
+name = "hoskinson/agentic_identity"
+version = "0.1.0"
+preferred_target = "wasm"
+
+import {
+  "moonbitlang/x@0.5.9",
+}

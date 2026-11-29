@@ -1,0 +1,32 @@
+# Inputs for the portable checklist runner. All edits apply to scratch copies.
+manifest = "requirements.json"
+module = "obligations.mars"
+changed_requirement = "ESC-001"
+new_statement = "The escrow model shall conserve two tokens across the sender, escrow and recipient accounts."
+owed = ["JournalMonotone", "JournalReplay", "JournalReorder"]
+
+[remove_premise]
+file = "EscrowFacts.lean"
+before = "theorem withdraw (amount : Nat) (funded : 0 < amount)"
+after = "theorem withdraw (amount : Nat)"
+lean_failure = "omega"
+
+[drop_certificate]
+file = "EscrowFacts.lean"
+before = """(¬ (0 < amount)) ∧ (¬ (amount - 1 < amount)) :=
+  ⟨0, by decide, by decide⟩"""
+after = """(¬ (0 < amount)) :=
+  ⟨0, by decide⟩"""
+name = "fundedDrop"
+
+[closed_prop]
+file = "obligations.mars"
+before = "THE `withdraw` SHALL PROVE `amount - 1 < amount`"
+after = "THE `withdraw` SHALL PROVE `True`"
+row = "Debit"
+
+[weaken_where]
+file = "obligations.mars"
+before = "WHERE funded : `0 < amount`"
+after = "WHERE funded : `0 ≤ amount`"
+row = "Debit"

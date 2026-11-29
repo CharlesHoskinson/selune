@@ -1,0 +1,744 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Selûne Environment & Toolchain Doctor (Tier 0 / Tier 1 / Tier 2)
+# Probes required and optional dependencies without crashing when optional tools
+# are missing, verifies toolchain.lock SHA-256 and tools/vendor/ pins, and
+# prints exact actionable fix commands.
+#
+# Usage:
+#   scripts/doctor.sh [--json] [--strict-tier 0|1|2] [--lock <path>]
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+LOCK_FILE="$ROOT/toolchain.lock"
+JSON_MODE=0
+STRICT_TIER=0
+
+usage() {
+  cat <<'EOF'
+Usage: scripts/doctor.sh [OPTIONS]
+
+Options:
+  --json                 Emit machine-readable JSON report to stdout.
+  --strict-tier <0|1|2>  Exit non-zero if required tools for Tier <= N are missing or mismatch toolchain.lock (default: 0).
+  --lock <path>          Path to toolchain.lock (default: <repo>/toolchain.lock).
+  -h, --help             Show this help message.
+EOF
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --json)
+      JSON_MODE=1
+      shift
+      ;;
+    --strict-tier)
+      if [ $# -lt 2 ]; then
+        echo "[doctor] ERROR: --strict-tier requires 0, 1, or 2" >&2
+        exit 2
+      fi
+      STRICT_TIER="$2"
+      shift 2
+      ;;
+    --lock)
+      if [ $# -lt 2 ]; then
+        echo "[doctor] ERROR: --lock requires a path argument" >&2
+        exit 2
+      fi
+      LOCK_FILE="$2"
+      shift 2
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "[doctor] ERROR: unknown argument: $1" >&2
+      usage >&2
+      exit 2
+      ;;
+  esac
+done
+
+case "$STRICT_TIER" in
+  0|1|2) ;;
+  *)
+    echo "[doctor] ERROR: --strict-tier must be 0, 1, or 2 (got '$STRICT_TIER')" >&2
+    exit 2
+    ;;
+esac
+
+# Capture caller PATH before augmenting with standard user tool bins.
+ORIG_PATH="${PATH:-}"
+PATH_HINTS=()
+
+prepend_if_dir_missing() {
+  local dir="$1"
+  local label="$2"
+  if [ -d "$dir" ]; then
+    case ":$PATH:" in
+      *":$dir:"*) ;;
+      *)
+        PATH="$dir:$PATH"
+        PATH_HINTS+=("Add $dir to PATH ($label): export PATH=\"$dir:\$PATH\"")
+        ;;
+    esac
+  fi
+}
+
+prepend_if_dir_missing "$HOME/.moon/bin" "MoonBit"
+prepend_if_dir_missing "$HOME/.local/bin" "Z3/CVC5/Quint/Graphify"
+prepend_if_dir_missing "$HOME/.elan/bin" "Lean 4"
+prepend_if_dir_missing "$HOME/.cargo/bin" "Cargo/DrWatt"
+export PATH
+
+# Platform detection
+OS_NAME="$(uname -s 2>/dev/null || echo unknown)"
+ARCH_NAME="$(uname -m 2>/dev/null || echo unknown)"
+IS_WSL="false"
+if [ "$OS_NAME" = "Linux" ] && [ -r /proc/version ] && grep -qiE "microsoft|wsl" /proc/version 2>/dev/null; then
+  IS_WSL="true"
+fi
+
+FS_TYPE="unknown"
+if command -v stat >/dev/null 2>&1; then
+  if [ "$OS_NAME" = "Linux" ]; then
+    FS_TYPE="$(stat -f -c '%T' "$ROOT" 2>/dev/null || echo unknown)"
+  elif [ "$OS_NAME" = "Darwin" ]; then
+    FS_TYPE="$(stat -f '%T' "$ROOT" 2>/dev/null || echo apfs)"
+  fi
+fi
+
+# Colors (disabled when non-TTY, --json, or NO_COLOR set)
+C_RESET="" C_BOLD="" C_GREEN="" C_YELLOW="" C_RED="" C_CYAN="" C_DIM=""
+if [ "$JSON_MODE" -eq 0 ] && [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
+  C_RESET=$'\033[0m'
+  C_BOLD=$'\033[1m'
+  C_GREEN=$'\033[32m'
+  C_YELLOW=$'\033[33m'
+  C_RED=$'\033[31m'
+  C_CYAN=$'\033[36m'
+  C_DIM=$'\033[2m'
+fi
+
+json_escape() {
+  local s="$1"
+  s="${s//\\/\\\\}"
+  s="${s//\"/\\\"}"
+  s="${s//$'\n'/\\n}"
+  s="${s//$'\r'/}"
+  s="${s//$'\t'/\\t}"
+  printf '%s' "$s"
+}
+
+read_lock_val() {
+  local section="$1"
+  local key="$2"
+  if [ ! -f "$LOCK_FILE" ]; then
+    return 0
+  fi
+  awk -v sec="[$section]" -v target="$key" '
+    /^\[/ { in_sec = ($0 == sec); next }
+    in_sec && $0 ~ "^[[:space:]]*" target "[[:space:]]*=" {
+      sub(/^[^=]*=[[:space:]]*/, "", $0)
+      gsub(/^"|"[[:space:]]*$/, "", $0)
+      print $0
+      exit
+    }
+  ' "$LOCK_FILE"
+}
+
+compute_sha256() {
+  local file="$1"
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$file" | awk '{print $1}'
+  elif command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$file" | awk '{print $1}'
+  elif command -v openssl >/dev/null 2>&1; then
+    openssl dgst -sha256 "$file" | awk '{print $NF}'
+  else
+    printf 'unavailable'
+  fi
+}
+
+# Version comparison: returns 0 if actual >= min_ver (major.minor)
+ver_ge() {
+  local actual="$1"
+  local required="$2"
+  local a_maj a_min r_maj r_min
+  a_maj="$(printf '%s' "$actual" | awk -F. '{print ($1+0)}')"
+  a_min="$(printf '%s' "$actual" | awk -F. '{print ($2+0)}')"
+  r_maj="$(printf '%s' "$required" | awk -F. '{print ($1+0)}')"
+  r_min="$(printf '%s' "$required" | awk -F. '{print ($2+0)}')"
+  if [ "$a_maj" -gt "$r_maj" ]; then return 0; fi
+  if [ "$a_maj" -eq "$r_maj" ] && [ "$a_min" -ge "$r_min" ]; then return 0; fi
+  return 1
+}
+
+# Accumulators for JSON and tier readiness
+TIER0_JSON=()
+TIER1_JSON=()
+TIER2_JSON=()
+TIER0_MISSING_REQ=0
+TIER1_MISSING_REQ=0
+TIER2_MISSING_REQ=0
+FIX_COMMANDS=()
+
+add_fix() {
+  local cmd="$1"
+  local existing
+  for existing in "${FIX_COMMANDS[@]:-}"; do
+    if [ "$existing" = "$cmd" ]; then
+      return 0
+    fi
+  done
+  FIX_COMMANDS+=("$cmd")
+}
+
+record_check() {
+  local tier="$1"
+  local name="$2"
+  local required="$3"   # required | optional
+  local status="$4"     # ok | warn | fail | missing | skipped
+  local version="$5"
+  local path_val="$6"
+  local pinned="$7"
+  local fix="$8"
+  local detail="$9"
+
+  local entry
+  entry="{\"name\":\"$(json_escape "$name")\",\"required\":$([ "$required" = "required" ] && echo true || echo false),\"status\":\"$(json_escape "$status")\",\"version\":\"$(json_escape "$version")\",\"path\":\"$(json_escape "$path_val")\",\"pinned\":\"$(json_escape "$pinned")\",\"detail\":\"$(json_escape "$detail")\",\"fix\":\"$(json_escape "$fix")\"}"
+
+  case "$tier" in
+    0)
+      TIER0_JSON+=("$entry")
+      if [ "$required" = "required" ] && { [ "$status" = "missing" ] || [ "$status" = "fail" ]; }; then
+        TIER0_MISSING_REQ=$((TIER0_MISSING_REQ + 1))
+      fi
+      ;;
+    1)
+      TIER1_JSON+=("$entry")
+      if [ "$required" = "required" ] && { [ "$status" = "missing" ] || [ "$status" = "fail" ]; }; then
+        TIER1_MISSING_REQ=$((TIER1_MISSING_REQ + 1))
+      fi
+      ;;
+    2)
+      TIER2_JSON+=("$entry")
+      if [ "$required" = "required" ] && { [ "$status" = "missing" ] || [ "$status" = "fail" ]; }; then
+        TIER2_MISSING_REQ=$((TIER2_MISSING_REQ + 1))
+      fi
+      ;;
+  esac
+
+  if [ -n "$fix" ] && [ "$status" != "ok" ]; then
+    add_fix "$fix"
+  fi
+}
+
+# ============================================================================
+# Probe Tier 0 — 2-Minute Core (MoonBit 1.0 RC1 + Python 3.11+)
+# ============================================================================
+PIN_MOONC="$(read_lock_val moonbit toolchain)"
+PIN_PYTHON="$(read_lock_val platform python)"
+
+MOON_BIN="$(command -v moon 2>/dev/null || true)"
+if [ -n "$MOON_BIN" ]; then
+  MOON_VER="$(moon version 2>/dev/null | head -n 1 || true)"
+  record_check 0 "moon" "required" "ok" "$MOON_VER" "$MOON_BIN" "$(read_lock_val moonbit moon)" "" "MoonBit build system"
+else
+  record_check 0 "moon" "required" "missing" "" "" "$(read_lock_val moonbit moon)" \
+    'curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash && export PATH="$HOME/.moon/bin:$PATH"' \
+    "MoonBit build system not found"
+fi
+
+MOONC_BIN="$(command -v moonc 2>/dev/null || true)"
+if [ -n "$MOONC_BIN" ]; then
+  MOONC_VER="$(moonc -v 2>/dev/null | head -n 1 || true)"
+  if [ -n "$PIN_MOONC" ] && printf '%s' "$MOONC_VER" | grep -Fq "$PIN_MOONC"; then
+    record_check 0 "moonc" "required" "ok" "$MOONC_VER" "$MOONC_BIN" "$PIN_MOONC" "" "Matches toolchain.lock pin"
+  elif [ "$STRICT_TIER" -ge 1 ]; then
+    record_check 0 "moonc" "required" "fail" "$MOONC_VER" "$MOONC_BIN" "$PIN_MOONC" \
+      'moon upgrade' \
+      "Compiler version differs from toolchain.lock ($PIN_MOONC) under --strict-tier $STRICT_TIER"
+  else
+    record_check 0 "moonc" "required" "warn" "$MOONC_VER" "$MOONC_BIN" "$PIN_MOONC" \
+      'moon upgrade' \
+      "Compiler version differs from toolchain.lock ($PIN_MOONC)"
+  fi
+else
+  record_check 0 "moonc" "required" "missing" "" "" "$PIN_MOONC" \
+    'curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash' \
+    "MoonBit compiler not found"
+fi
+
+PY_BIN="$(command -v python3 2>/dev/null || true)"
+if [ -n "$PY_BIN" ]; then
+  PY_VER="$(python3 --version 2>/dev/null | awk '{print $2}' || true)"
+  if [ -n "$PY_VER" ] && ver_ge "$PY_VER" "3.11"; then
+    record_check 0 "python3" "required" "ok" "$PY_VER" "$PY_BIN" "$PIN_PYTHON" "" "Python >= 3.11 (host runners, mars1, benchmarks)"
+  else
+    record_check 0 "python3" "required" "fail" "$PY_VER" "$PY_BIN" "$PIN_PYTHON" \
+      'Install Python 3.11+ (e.g. uv python install 3.14 or mise use python@3.14)' \
+      "Python 3.11+ required (found $PY_VER)"
+  fi
+else
+  record_check 0 "python3" "required" "missing" "" "" "$PIN_PYTHON" \
+    'Install Python 3.11+ (https://www.python.org/downloads/ or mise use python@3.14)' \
+    "Python 3 not found"
+fi
+
+# ============================================================================
+# Probe Tier 1 — Local Agent Workflow (Git >= 2.38, Node >= 22, bwrap, sqlite3, clang)
+# ============================================================================
+PIN_NODE="$(read_lock_val platform node)"
+PIN_SQLITE="$(read_lock_val platform sqlite3)"
+PIN_BWRAP="$(read_lock_val platform bubblewrap)"
+PIN_CLANG="$(read_lock_val platform clang)"
+PIN_TS_CLI="$(read_lock_val syntax tree_sitter_cli)"
+
+GIT_BIN="$(command -v git 2>/dev/null || true)"
+if [ -n "$GIT_BIN" ]; then
+  GIT_VER="$(git --version 2>/dev/null | awk '{print $3}' || true)"
+  if [ -n "$GIT_VER" ] && ver_ge "$GIT_VER" "2.38"; then
+    record_check 1 "git" "required" "ok" "$GIT_VER" "$GIT_BIN" ">=2.38" "" "Supports git merge-tree --write-tree"
+  else
+    record_check 1 "git" "required" "fail" "$GIT_VER" "$GIT_BIN" ">=2.38" \
+      'Upgrade Git to >= 2.38 for object-store git merge-tree --write-tree convergence' \
+      "Git < 2.38 lacks merge-tree --write-tree"
+  fi
+else
+  record_check 1 "git" "required" "missing" "" "" ">=2.38" \
+    'Install Git >= 2.38 via your OS package manager' \
+    "Git not found"
+fi
+
+NODE_BIN="$(command -v node 2>/dev/null || true)"
+if [ -n "$NODE_BIN" ]; then
+  NODE_VER="$(node --version 2>/dev/null | sed 's/^v//' || true)"
+  if [ -n "$NODE_VER" ] && ver_ge "$NODE_VER" "22.0"; then
+    if [ -n "$PIN_NODE" ] && [ "$NODE_VER" != "$PIN_NODE" ]; then
+      NODE_FIX="Ensure pinned Node $PIN_NODE precedes /usr/bin/node on PATH (e.g. export PATH=\"\$HOME/.local/share/mise/shims:\$PATH\" or mise use node@$PIN_NODE)"
+      if [ "$STRICT_TIER" -ge 1 ]; then
+        record_check 1 "node" "required" "fail" "$NODE_VER" "$NODE_BIN" "$PIN_NODE" \
+          "$NODE_FIX" \
+          "Node $NODE_VER mismatches toolchain.lock pin ($PIN_NODE) under --strict-tier $STRICT_TIER"
+      else
+        record_check 1 "node" "required" "warn" "$NODE_VER" "$NODE_BIN" "$PIN_NODE" \
+          "$NODE_FIX" \
+          "Node >= 22 works for MCP, but differs from lock pin ($PIN_NODE); fails under --strict-tier 1/2"
+      fi
+    else
+      record_check 1 "node" "required" "ok" "$NODE_VER" "$NODE_BIN" "$PIN_NODE" "" "Matches lock pin (MCP server & Quint runtime)"
+    fi
+  else
+    record_check 1 "node" "required" "fail" "$NODE_VER" "$NODE_BIN" "$PIN_NODE" \
+      "Install Node >= 22 (pinned: $PIN_NODE via mise/nvm)" \
+      "Node >= 22 required for stateless MCP server (found $NODE_VER)"
+  fi
+else
+  record_check 1 "node" "required" "missing" "" "" "$PIN_NODE" \
+    "Install Node >= 22 (pinned: $PIN_NODE via mise/nvm)" \
+    "Node.js not found"
+fi
+
+BWRAP_BIN="$(command -v bwrap 2>/dev/null || true)"
+if [ "$OS_NAME" = "Linux" ]; then
+  if [ -n "$BWRAP_BIN" ]; then
+    BWRAP_VER="$(bwrap --version 2>/dev/null | awk '{print $NF}' || true)"
+    if [ -n "$PIN_BWRAP" ] && [ "$BWRAP_VER" != "$PIN_BWRAP" ] && [ "$STRICT_TIER" -ge 1 ]; then
+      record_check 1 "bwrap" "required" "fail" "$BWRAP_VER" "$BWRAP_BIN" "$PIN_BWRAP" \
+        "Align bubblewrap with toolchain.lock pin ($PIN_BWRAP)" \
+        "bwrap $BWRAP_VER mismatches toolchain.lock pin ($PIN_BWRAP) under --strict-tier $STRICT_TIER"
+    else
+      record_check 1 "bwrap" "required" "ok" "$BWRAP_VER" "$BWRAP_BIN" "$PIN_BWRAP" "" "Hermetic Linux namespace sandbox (Wall of Moonlight)"
+    fi
+  else
+    record_check 1 "bwrap" "required" "missing" "" "" "$PIN_BWRAP" \
+      'Install bubblewrap (Arch: pacman -S bubblewrap | Debian/Ubuntu: apt install bubblewrap)' \
+      "Required on Linux for sandboxed validation & worktree cell isolation"
+  fi
+else
+  record_check 1 "bwrap" "optional" "skipped" "" "" "$PIN_BWRAP" \
+    'Linux-only namespace sandbox; use Linux/WSL2 or container for hermetic sandbox tests' \
+    "Not applicable on $OS_NAME (Linux-only; Tier 0/1 pure libs still work)"
+fi
+
+SQLITE_BIN="$(command -v sqlite3 2>/dev/null || true)"
+if [ -n "$SQLITE_BIN" ]; then
+  SQLITE_VER="$(sqlite3 --version 2>/dev/null | awk '{print $1}' || true)"
+  record_check 1 "sqlite3" "optional" "ok" "$SQLITE_VER" "$SQLITE_BIN" "$PIN_SQLITE" "" "SQLite CLI for inspecting fact stores"
+else
+  record_check 1 "sqlite3" "optional" "warn" "" "" "$PIN_SQLITE" \
+    'Install sqlite3 CLI (optional; Python stdlib sqlite3 already powers fact_store.py)' \
+    "Optional CLI missing (Python stdlib sqlite3 is used internally)"
+fi
+
+CLANG_BIN="$(command -v clang 2>/dev/null || command -v gcc 2>/dev/null || true)"
+if [ -n "$CLANG_BIN" ]; then
+  CLANG_VER="$("$CLANG_BIN" --version 2>/dev/null | head -n 1 || true)"
+  record_check 1 "c-compiler" "optional" "ok" "$CLANG_VER" "$CLANG_BIN" "clang $PIN_CLANG" "" "Builds libs/syntax C bridge and optional libs/crypto_ffi"
+else
+  record_check 1 "c-compiler" "optional" "warn" "" "" "clang $PIN_CLANG" \
+    'Install clang or gcc to build libs/syntax/bridge/mbt-ts-bridge and libs/crypto_ffi' \
+    "C compiler not found (needed only for native C bridges)"
+fi
+
+TS_BIN="$(command -v tree-sitter 2>/dev/null || true)"
+if [ -n "$TS_BIN" ]; then
+  TS_VER="$(tree-sitter --version 2>/dev/null | awk '{print $2}' || true)"
+  record_check 1 "tree-sitter" "optional" "ok" "$TS_VER" "$TS_BIN" "$PIN_TS_CLI" "" "Tree-sitter CLI for grammar checks"
+else
+  record_check 1 "tree-sitter" "optional" "warn" "" "" "$PIN_TS_CLI" \
+    'Install tree-sitter CLI (optional; libs/syntax embeds vendored parser.c)' \
+    "Optional CLI not found"
+fi
+
+if [ "$OS_NAME" = "Linux" ]; then
+  if command -v systemd-run >/dev/null 2>&1; then
+    record_check 1 "systemd-run" "optional" "ok" "available" "$(command -v systemd-run)" "cgroup-v2" "" "Memory-capped user scopes supported (fs=$FS_TYPE)"
+  else
+    record_check 1 "systemd-run" "optional" "warn" "" "" "cgroup-v2" \
+      'systemd user session unavailable; ./bin/selune falls back to plain execution' \
+      "Optional cgroup-v2 memory cap wrapper unavailable"
+  fi
+else
+  record_check 1 "systemd-run" "optional" "skipped" "" "" "cgroup-v2" "" "Linux-only (./bin/selune runs directly on $OS_NAME)"
+fi
+
+# ============================================================================
+# Probe Tier 2 — Formal Verification & Optional Knowledge Layers
+# ============================================================================
+PIN_QUINT="$(read_lock_val platform quint)"
+PIN_LEAN="$(read_lock_val verification lean)"
+PIN_VEIL_REV="$(read_lock_val verification veil_rev)"
+PIN_GRAPHIFY="$(read_lock_val platform graphify)"
+
+SOLVERS_FOUND=()
+Z3_BIN="$(command -v z3 2>/dev/null || true)"
+if [ -n "$Z3_BIN" ]; then
+  Z3_VER="$(z3 --version 2>/dev/null | awk '{print $3}' || true)"
+  SOLVERS_FOUND+=("z3 $Z3_VER")
+fi
+CVC5_BIN="$(command -v cvc5 2>/dev/null || true)"
+if [ -n "$CVC5_BIN" ]; then
+  CVC5_VER="$(cvc5 --version 2>/dev/null | head -n 1 | awk '{print $2}' || true)"
+  SOLVERS_FOUND+=("cvc5 $CVC5_VER")
+fi
+AE_BIN="$(command -v alt-ergo 2>/dev/null || true)"
+if [ -n "$AE_BIN" ]; then
+  AE_VER="$(alt-ergo --version 2>/dev/null | head -n 1 || true)"
+  SOLVERS_FOUND+=("alt-ergo $AE_VER")
+fi
+
+if [ "${#SOLVERS_FOUND[@]}" -gt 0 ]; then
+  SOLVERS_STR=""
+  for _s in "${SOLVERS_FOUND[@]}"; do
+    SOLVERS_STR="${SOLVERS_STR:+$SOLVERS_STR, }$_s"
+  done
+  record_check 2 "smt-solvers" "required" "ok" "$SOLVERS_STR" "${Z3_BIN:-${CVC5_BIN:-$AE_BIN}}" "z3 5.3.3, cvc5 1.4.2" "" "Live moon prove discharging enabled"
+else
+  record_check 2 "smt-solvers" "required" "missing" "" "" "z3 5.3.3, cvc5 1.4.2" \
+    'Install z3 or cvc5 into ~/.local/bin (https://github.com/Z3Prover/z3/releases or https://github.com/cvc5/cvc5/releases)' \
+    "No SMT solver found (moon prove reports tool-error/missing_solver until z3/cvc5/alt-ergo is installed)"
+fi
+
+QUINT_BIN="$(command -v quint 2>/dev/null || true)"
+if [ -n "$QUINT_BIN" ]; then
+  QUINT_VER="$(quint --version 2>/dev/null | head -n 1 || true)"
+  if [ -n "$QUINT_VER" ] && ver_ge "$QUINT_VER" "0.35"; then
+    if [ -n "$PIN_QUINT" ] && [ "$QUINT_VER" != "$PIN_QUINT" ] && [ "$STRICT_TIER" -ge 2 ]; then
+      record_check 2 "quint" "required" "fail" "$QUINT_VER" "$QUINT_BIN" "$PIN_QUINT" \
+        "npm install -g @informalsystems/quint@$PIN_QUINT" \
+        "Quint $QUINT_VER mismatches toolchain.lock pin ($PIN_QUINT) under --strict-tier $STRICT_TIER"
+    else
+      record_check 2 "quint" "required" "ok" "$QUINT_VER" "$QUINT_BIN" "$PIN_QUINT" "" "Supports --backend veil and --proofs"
+    fi
+  else
+    record_check 2 "quint" "required" "fail" "$QUINT_VER" "$QUINT_BIN" "$PIN_QUINT" \
+      'npm install -g @informalsystems/quint@0.35.0' \
+      "Quint >= 0.35.0 required for Veil 2.0 / Lean 4 proof backend"
+  fi
+else
+  record_check 2 "quint" "required" "missing" "" "" "$PIN_QUINT" \
+    'npm install -g @informalsystems/quint@0.35.0' \
+    "Quint CLI not found"
+fi
+
+if [ -n "$QUINT_BIN" ]; then
+  VEIL_OUT="$(quint veil status 2>&1 || true)"
+  if printf '%s' "$VEIL_OUT" | grep -q "^ready "; then
+    VEIL_WS="$(printf '%s' "$VEIL_OUT" | awk '{print $2}')"
+    record_check 2 "quint-veil" "required" "ok" "ready" "$VEIL_WS" "veil 2.0 ($PIN_VEIL_REV)" "" "Veil 2.0 Lean workspace built and ready"
+  else
+    record_check 2 "quint-veil" "required" "missing" "" "" "veil 2.0 ($PIN_VEIL_REV)" \
+      'quint veil install' \
+      "Veil 2.0 workspace not initialized (run quint veil install)"
+  fi
+else
+  record_check 2 "quint-veil" "required" "missing" "" "" "veil 2.0 ($PIN_VEIL_REV)" \
+    'npm install -g @informalsystems/quint@0.35.0 && quint veil install' \
+    "Requires Quint >= 0.35.0"
+fi
+
+LEAN_BIN="$(command -v lean 2>/dev/null || true)"
+if [ -n "$LEAN_BIN" ]; then
+  LEAN_VER="$(lean --version 2>/dev/null | sed -n 's/.*version \([0-9][0-9.]*\).*/\1/p' | head -n 1 || true)"
+  if [ -n "$PIN_LEAN" ] && [ -n "$LEAN_VER" ] && [ "$LEAN_VER" != "$PIN_LEAN" ] && [ "$STRICT_TIER" -ge 2 ]; then
+    record_check 2 "lean" "required" "fail" "$LEAN_VER" "$LEAN_BIN" "$PIN_LEAN" \
+      "elan default leanprover/lean4:v$PIN_LEAN" \
+      "Lean $LEAN_VER mismatches toolchain.lock pin ($PIN_LEAN) under --strict-tier $STRICT_TIER"
+  else
+    record_check 2 "lean" "required" "ok" "${LEAN_VER:-installed}" "$LEAN_BIN" "$PIN_LEAN" "" "Lean 4 kernel for ProofAudit and Veil proofs"
+  fi
+else
+  record_check 2 "lean" "required" "missing" "" "" "$PIN_LEAN" \
+    'curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh && elan default leanprover/lean4:v4.35.0' \
+    "Lean 4 not found (required for Veil/Lean kernel proof audit)"
+fi
+
+DRWATT_BIN="$(command -v drwatt 2>/dev/null || true)"
+if [ -n "$DRWATT_BIN" ]; then
+  DRWATT_VER="$(drwatt --version 2>/dev/null | head -n 1 || echo installed)"
+  record_check 2 "drwatt" "optional" "ok" "$DRWATT_VER" "$DRWATT_BIN" "optional" "" "EARS / requirements.json governance CLI"
+else
+  record_check 2 "drwatt" "optional" "warn" "" "" "optional" \
+    'Optional: install drwatt for live requirements.json validation (MARS 1.0 & OpenSpec still run standalone)' \
+    "Optional spec-governance CLI not installed"
+fi
+
+GRAPHIFY_BIN="$(command -v graphify 2>/dev/null || true)"
+if [ -n "$GRAPHIFY_BIN" ]; then
+  GRAPHIFY_VER="$(graphify --version 2>/dev/null | tail -n 1 | awk '{print $NF}' || true)"
+  record_check 2 "graphify" "optional" "ok" "$GRAPHIFY_VER" "$GRAPHIFY_BIN" "$PIN_GRAPHIFY" "" "Optional non-code knowledge layer (off commit path)"
+else
+  record_check 2 "graphify" "optional" "warn" "" "" "$PIN_GRAPHIFY" \
+    'Optional: uv tool install graphifyy==0.9.121 (off commit critical path)' \
+    "Optional knowledge-layer tool not installed"
+fi
+
+# Non-blocking optional llm-wiki/ compiled knowledge base & SIM health check
+WIKI_ROOT="$ROOT/llm-wiki"
+WIKI_LINT="$WIKI_ROOT/tools/lint.py"
+if [ -d "$WIKI_ROOT" ] && [ -f "$WIKI_LINT" ] && command -v python3 >/dev/null 2>&1; then
+  WIKI_PROBE="$(PYTHONDONTWRITEBYTECODE=1 python3 - "$WIKI_ROOT" "$WIKI_LINT" 2>/dev/null <<'PY' || echo "err|0|0|0"
+import json, os, subprocess, sys
+wiki_root, lint_py = sys.argv[1], sys.argv[2]
+wiki_dir = os.path.join(wiki_root, "wiki")
+pages = 0
+for sec in ("sources", "entities", "concepts", "syntheses"):
+    d = os.path.join(wiki_dir, sec)
+    if os.path.isdir(d):
+        pages += sum(1 for f in os.listdir(d) if f.endswith(".md"))
+proc = subprocess.run(["python3", lint_py, "--json"], capture_output=True, text=True, env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+try:
+    rep = json.loads(proc.stdout)
+    fails = sum(len(v) for k, v in rep.items() if k != "orphans" and isinstance(v, list))
+    orphans = len(rep.get("orphans", []))
+    st = "ok" if (proc.returncode == 0 and fails == 0) else "warn"
+    print(f"{st}|{pages}|{fails}|{orphans}")
+except Exception:
+    print(f"warn|{pages}|1|0")
+PY
+)"
+  IFS='|' read -r WIKI_ST WIKI_PAGES WIKI_FAILS WIKI_ORPHANS <<< "$WIKI_PROBE"
+  if [ "$WIKI_ST" = "ok" ]; then
+    record_check 2 "llm-wiki" "optional" "ok" "${WIKI_PAGES} pages" "$WIKI_ROOT" "optional" "" \
+      "Optional compiled wiki & SIM (lint PASS, ${WIKI_ORPHANS} orphans, off commit path)"
+  else
+    record_check 2 "llm-wiki" "optional" "warn" "${WIKI_PAGES} pages" "$WIKI_ROOT" "optional" \
+      "./bin/selune wiki lint" \
+      "Optional llm-wiki/ has ${WIKI_FAILS} lint issue(s) (${WIKI_ORPHANS} orphans; non-blocking)"
+  fi
+else
+  record_check 2 "llm-wiki" "optional" "warn" "" "" "optional" "" \
+    "Optional llm-wiki/ compiled knowledge base not present (off commit path)"
+fi
+
+# ============================================================================
+# Repository Integrity: toolchain.lock SHA-256 & tools/vendor/ pins
+# ============================================================================
+LOCK_STATUS="missing"
+LOCK_SHA=""
+LOCK_DIGEST=""
+LOCK_DOCS_MATCH="false"
+if [ -f "$LOCK_FILE" ]; then
+  LOCK_SHA="$(compute_sha256 "$LOCK_FILE")"
+  LOCK_DIGEST="tc:sha256:$LOCK_SHA"
+  LOCK_STATUS="ok"
+  if [ -f "$ROOT/docs/TOOLCHAIN-FACTS.md" ] && grep -Fq "$LOCK_DIGEST" "$ROOT/docs/TOOLCHAIN-FACTS.md"; then
+    LOCK_DOCS_MATCH="true"
+  fi
+else
+  add_fix "Restore toolchain.lock at $LOCK_FILE"
+fi
+
+VENDOR_JSON=()
+VENDOR_OK_COUNT=0
+VENDOR_TOTAL=3
+check_vendor_repo() {
+  local name="$1"
+  local lock_key="$2"
+  local expected_rev
+  expected_rev="$(read_lock_val syntax "$lock_key")"
+  local dest="$ROOT/tools/vendor/$name"
+  local st="missing"
+  local head_rev=""
+  local detail="Run ./scripts/fetch-vendor.sh (or ./bin/selune setup-vendor)"
+  if [ -d "$dest/.git" ] && command -v git >/dev/null 2>&1; then
+    head_rev="$(git -C "$dest" rev-parse HEAD 2>/dev/null || true)"
+    local dirty
+    dirty="$(git -C "$dest" status --porcelain 2>/dev/null || true)"
+    if [ -n "$dirty" ]; then
+      st="warn"
+      detail="Working tree has local modifications"
+    elif [ -n "$expected_rev" ] && [ "$head_rev" = "$expected_rev" ]; then
+      st="ok"
+      detail="Clean checkout matches toolchain.lock"
+      VENDOR_OK_COUNT=$((VENDOR_OK_COUNT + 1))
+    else
+      st="warn"
+      detail="HEAD ($head_rev) differs from toolchain.lock ($expected_rev)"
+    fi
+  fi
+  if [ "$st" != "ok" ]; then
+    add_fix "./scripts/fetch-vendor.sh"
+  fi
+  VENDOR_JSON+=("{\"name\":\"$(json_escape "$name")\",\"status\":\"$st\",\"head\":\"$(json_escape "$head_rev")\",\"expected\":\"$(json_escape "$expected_rev")\",\"detail\":\"$(json_escape "$detail")\"}")
+}
+
+check_vendor_repo "tree-sitter-moonbit" "tree_sitter_moonbit"
+check_vendor_repo "parser" "moonbit_parser"
+check_vendor_repo "moonbit-agent-guide" "moonbit_agent_guide"
+
+TIER0_READY=$([ "$TIER0_MISSING_REQ" -eq 0 ] && echo true || echo false)
+TIER1_READY=$([ "$TIER0_MISSING_REQ" -eq 0 ] && [ "$TIER1_MISSING_REQ" -eq 0 ] && echo true || echo false)
+TIER2_READY=$([ "$TIER0_MISSING_REQ" -eq 0 ] && [ "$TIER1_MISSING_REQ" -eq 0 ] && [ "$TIER2_MISSING_REQ" -eq 0 ] && echo true || echo false)
+
+EXIT_CODE=0
+if [ "$LOCK_STATUS" != "ok" ]; then EXIT_CODE=1; fi
+if [ "$STRICT_TIER" -ge 0 ] && [ "$TIER0_READY" != "true" ]; then EXIT_CODE=1; fi
+if [ "$STRICT_TIER" -ge 1 ] && [ "$TIER1_READY" != "true" ]; then EXIT_CODE=1; fi
+if [ "$STRICT_TIER" -ge 2 ] && [ "$TIER2_READY" != "true" ]; then EXIT_CODE=1; fi
+
+# ============================================================================
+# Emit Output (--json or Human)
+# ============================================================================
+join_json_array() {
+  local first=1
+  local item
+  printf '['
+  for item in "$@"; do
+    if [ "$first" -eq 0 ]; then printf ','; fi
+    first=0
+    printf '%s' "$item"
+  done
+  printf ']'
+}
+
+if [ "$JSON_MODE" -eq 1 ]; then
+  PATH_HINTS_JSON=()
+  for h in "${PATH_HINTS[@]:-}"; do
+    [ -n "$h" ] && PATH_HINTS_JSON+=("\"$(json_escape "$h")\"")
+  done
+  FIX_JSON=()
+  for f in "${FIX_COMMANDS[@]:-}"; do
+    [ -n "$f" ] && FIX_JSON+=("\"$(json_escape "$f")\"")
+  done
+  printf '{'
+  printf '"schema":"selune-doctor/1",'
+  printf '"repo_root":"%s",' "$(json_escape "$ROOT")"
+  printf '"platform":{"os":"%s","arch":"%s","wsl":%s,"fs":"%s"},' \
+    "$(json_escape "$OS_NAME")" "$(json_escape "$ARCH_NAME")" "$IS_WSL" "$(json_escape "$FS_TYPE")"
+  printf '"toolchain_lock":{"path":"%s","status":"%s","sha256":"%s","toolchain_digest":"%s","matches_docs":%s},' \
+    "$(json_escape "$LOCK_FILE")" "$LOCK_STATUS" "$(json_escape "$LOCK_SHA")" "$(json_escape "$LOCK_DIGEST")" "$LOCK_DOCS_MATCH"
+  printf '"vendor":{"verified":%d,"total":%d,"repos":%s},' \
+    "$VENDOR_OK_COUNT" "$VENDOR_TOTAL" "$(join_json_array "${VENDOR_JSON[@]}")"
+  printf '"tiers":{'
+  printf '"tier0":{"label":"2-Minute Core","ready":%s,"missing_required":%d,"checks":%s},' \
+    "$TIER0_READY" "$TIER0_MISSING_REQ" "$(join_json_array "${TIER0_JSON[@]}")"
+  printf '"tier1":{"label":"Local Agent Workflow","ready":%s,"missing_required":%d,"checks":%s},' \
+    "$TIER1_READY" "$TIER1_MISSING_REQ" "$(join_json_array "${TIER1_JSON[@]}")"
+  printf '"tier2":{"label":"Formal Verification","ready":%s,"missing_required":%d,"checks":%s}' \
+    "$TIER2_READY" "$TIER2_MISSING_REQ" "$(join_json_array "${TIER2_JSON[@]}")"
+  printf '},'
+  printf '"path_hints":%s,' "$(join_json_array "${PATH_HINTS_JSON[@]:-}")"
+  printf '"fix_commands":%s,' "$(join_json_array "${FIX_JSON[@]:-}")"
+  printf '"strict_tier":%d,' "$STRICT_TIER"
+  printf '"exit_code":%d' "$EXIT_CODE"
+  printf '}\n'
+  exit "$EXIT_CODE"
+fi
+
+# Human-readable output
+print_badge() {
+  local st="$1"
+  case "$st" in
+    ok)      printf '%s[OK]%s  ' "$C_GREEN" "$C_RESET" ;;
+    warn)    printf '%s[WARN]%s' "$C_YELLOW" "$C_RESET" ;;
+    fail)    printf '%s[FAIL]%s' "$C_RED" "$C_RESET" ;;
+    missing) printf '%s[MISS]%s' "$C_RED" "$C_RESET" ;;
+    skipped) printf '%s[SKIP]%s' "$C_DIM" "$C_RESET" ;;
+  esac
+}
+
+print_tier_human() {
+  local title="$1"
+  local ready="$2"
+  shift 2
+  local state_txt="READY"
+  local state_col="$C_GREEN"
+  if [ "$ready" != "true" ]; then
+    state_txt="NEEDS SETUP"
+    state_col="$C_YELLOW"
+  fi
+  printf '\n%s%s%s — %s%s%s\n' "$C_BOLD" "$title" "$C_RESET" "$state_col" "$state_txt" "$C_RESET"
+  local item name req st ver detail
+  for item in "$@"; do
+    name="$(printf '%s' "$item" | sed -n 's/.*"name":"\([^"]*\)".*/\1/p')"
+    st="$(printf '%s' "$item" | sed -n 's/.*"status":"\([^"]*\)".*/\1/p')"
+    ver="$(printf '%s' "$item" | sed -n 's/.*"version":"\([^"]*\)".*/\1/p')"
+    detail="$(printf '%s' "$item" | sed -n 's/.*"detail":"\([^"]*\)".*/\1/p')"
+    req="$(printf '%s' "$item" | sed -n 's/.*"required":\([a-z]*\).*/\1/p')"
+    printf '  '
+    print_badge "$st"
+    printf ' %-13s ' "$name"
+    if [ -n "$ver" ]; then
+      printf '%-26s ' "${ver:0:26}"
+    else
+      printf '%-26s ' "($( [ "$req" = "true" ] && echo required || echo optional ))"
+    fi
+    printf '%s%s%s\n' "$C_DIM" "$detail" "$C_RESET"
+  done
+}
+
+printf '%sSelûne Environment Doctor%s (%s/%s, wsl=%s, fs=%s)\n' \
+  "$C_BOLD$C_CYAN" "$C_RESET" "$OS_NAME" "$ARCH_NAME" "$IS_WSL" "$FS_TYPE"
+printf 'Repository : %s\n' "$ROOT"
+printf 'Lock file  : %s (%s)\n' "$LOCK_DIGEST" "$LOCK_STATUS"
+printf 'Vendors    : %d/%d verified against toolchain.lock\n' "$VENDOR_OK_COUNT" "$VENDOR_TOTAL"
+
+print_tier_human "Tier 0: 2-Minute Core (MoonBit libs, hello-selune, MARS, SelûneCraft)" "$TIER0_READY" "${TIER0_JSON[@]}"
+print_tier_human "Tier 1: Local Agent Workflow (agentic CLI, MCP, worktree cells, E2E)" "$TIER1_READY" "${TIER1_JSON[@]}"
+print_tier_human "Tier 2: Formal Verification (moon prove, Quint/Veil 2.0, Lean 4, DrWatt)" "$TIER2_READY" "${TIER2_JSON[@]}"
+
+if [ "${#PATH_HINTS[@]}" -gt 0 ]; then
+  printf '\n%sPATH notes (tools found outside your current shell PATH):%s\n' "$C_YELLOW" "$C_RESET"
+  for h in "${PATH_HINTS[@]}"; do
+    printf '  - %s\n' "$h"
+  done
+fi
+
+if [ "${#FIX_COMMANDS[@]}" -gt 0 ]; then
+  printf '\n%sActionable next steps:%s\n' "$C_BOLD" "$C_RESET"
+  for f in "${FIX_COMMANDS[@]}"; do
+    printf '  - %s\n' "$f"
+  done
+fi
+
+printf '\nSummary: Tier 0=%s | Tier 1=%s | Tier 2=%s | Vendors=%d/%d\n' \
+  "$([ "$TIER0_READY" = "true" ] && echo READY || echo MISSING)" \
+  "$([ "$TIER1_READY" = "true" ] && echo READY || echo PARTIAL)" \
+  "$([ "$TIER2_READY" = "true" ] && echo READY || echo OPTIONAL)" \
+  "$VENDOR_OK_COUNT" "$VENDOR_TOTAL"
+
+exit "$EXIT_CODE"

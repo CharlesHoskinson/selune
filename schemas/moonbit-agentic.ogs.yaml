@@ -1,0 +1,1784 @@
+# GENERATED FILE — DO NOT EDIT BY HAND.
+# Source of truth: schemas/moonbit-source-facts.v1.schema.json (moonbit-source-facts/1)
+# Validated against Neo4j Ontology Graph Specification 1.1.0 JSON Schema + OGS Rules.
+schema: https://neo4j.com/docs/ontology-graph-spec/1.1.0/schema.json
+version: 1.0.0
+id: moonbit-agentic-source-facts
+name: MoonBit Agentic Source Facts Ontology
+description: Generated Neo4j Ontology Graph Specification (OGS 1.1.0) projection of the authoritative
+  moonbit-source-facts/1 typed fact schema. Neo4j is strictly optional and disposable; Git source and
+  moonbit-source-facts/1 shards remain authoritative. Single-revision edges, 8 non-merged provenance classes,
+  and the prohibition on unqualified proves edges are enforced by the fact schema validator, SQLite DDL,
+  and ingestion pipeline.
+nodes:
+  repository:
+    label: Repository
+    description: A Git repository containing authoritative MoonBit source code and toolchain locks.
+    aliases:
+    - Repo
+    - Codebase
+    properties:
+      revision:
+        type: STRING
+        description: Revision scope ('rev:<git-sha>') ensuring edges never cross revisions.
+        pattern: ^rev:[0-9a-f]{7,64}$
+        must_exist: true
+      provenance:
+        type: STRING
+        description: Single non-merged provenance class from the 8 authoritative classes.
+        one_of:
+        - compiler_resolved
+        - parser_extracted
+        - build_metadata
+        - ffi_manifest
+        - runtime_observed
+        - formal_evidence
+        - human_asserted
+        - llm_inferred
+        must_exist: true
+      repository_id:
+        type: STRING
+        description: Property 'repository_id' of Repository.
+        pattern: ^repo:[A-Za-z0-9_.:/-]+$
+        must_exist: true
+      name:
+        type: STRING
+        description: Property 'name' of Repository.
+        must_exist: true
+      default_branch:
+        type: STRING
+        description: Property 'default_branch' of Repository.
+      root_uri:
+        type: STRING
+        description: Property 'root_uri' of Repository.
+    constraints:
+      repository-revision-key:
+        type: KEY
+        properties:
+        - revision
+        - repository_id
+        name: repository_revision_key
+    extensions:
+      custom:
+        moonbit-agentic:
+          entity-type: Repository
+          authoritative-schema: moonbit-source-facts/1
+          primary-key-fields:
+          - repository_id
+          revision-scoped: true
+  snapshot:
+    label: Snapshot
+    description: An immutable revision state of a repository built under a specific toolchain digest.
+    aliases:
+    - Revision
+    - CommitState
+    properties:
+      revision:
+        type: STRING
+        description: Git commit revision identifier ('rev:<git-sha>').
+        pattern: ^rev:[0-9a-f]{7,64}$
+        must_exist: true
+      provenance:
+        type: STRING
+        description: Single non-merged provenance class from the 8 authoritative classes.
+        one_of:
+        - compiler_resolved
+        - parser_extracted
+        - build_metadata
+        - ffi_manifest
+        - runtime_observed
+        - formal_evidence
+        - human_asserted
+        - llm_inferred
+        must_exist: true
+      repository_id:
+        type: STRING
+        description: Property 'repository_id' of Snapshot.
+        pattern: ^repo:[A-Za-z0-9_.:/-]+$
+        must_exist: true
+      toolchain_digest:
+        type: STRING
+        description: SHA-256 digest of canonicalized toolchain.lock ('tc:sha256:<hex>').
+        pattern: ^tc:sha256:[0-9a-f]{64}$
+        must_exist: true
+        aliases:
+        - toolchain_lock_hash
+      parent_revision:
+        type: STRING
+        description: Git commit revision identifier ('rev:<git-sha>').
+        pattern: ^rev:[0-9a-f]{7,64}$
+      manifest_digest:
+        type: STRING
+        description: Property 'manifest_digest' of Snapshot.
+        pattern: ^man:sha256:[0-9a-f]{64}$
+      is_candidate:
+        type: BOOLEAN
+        description: Property 'is_candidate' of Snapshot.
+    constraints:
+      snapshot-revision-key:
+        type: KEY
+        properties:
+        - revision
+        name: snapshot_revision_key
+    extensions:
+      custom:
+        moonbit-agentic:
+          entity-type: Snapshot
+          authoritative-schema: moonbit-source-facts/1
+          primary-key-fields:
+          - revision
+          revision-scoped: true
+      indexes:
+        snapshot-toolchain-idx:
+          type: RANGE
+          labels:
+          - Snapshot
+          properties:
+          - toolchain_digest
+          name: snapshot_toolchain_idx
+  logical-definition:
+    label: LogicalDefinition
+    description: Stable cross-revision identity of a MoonBit definition carried across recorded renames.
+    aliases:
+    - LogicalSymbol
+    - DefIdentity
+    properties:
+      revision:
+        type: STRING
+        description: Revision scope ('rev:<git-sha>') ensuring edges never cross revisions.
+        pattern: ^rev:[0-9a-f]{7,64}$
+        must_exist: true
+      provenance:
+        type: STRING
+        description: Single non-merged provenance class from the 8 authoritative classes.
+        one_of:
+        - compiler_resolved
+        - parser_extracted
+        - build_metadata
+        - ffi_manifest
+        - runtime_observed
+        - formal_evidence
+        - human_asserted
+        - llm_inferred
+        must_exist: true
+      logical_id:
+        type: STRING
+        description: Stable cross-revision logical definition identifier ('def:<pkg>/<kind>/<stable-id>').
+        pattern: ^def:[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)+/[A-Za-z0-9_.:@$-]+$
+        must_exist: true
+      package:
+        type: STRING
+        description: Property 'package' of LogicalDefinition.
+        must_exist: true
+      kind:
+        type: STRING
+        description: Property 'kind' of LogicalDefinition.
+        one_of:
+        - fn
+        - method
+        - struct
+        - enum
+        - type
+        - trait
+        - trait_impl
+        - const
+        - let
+        - error
+        - typealias
+        - test
+        - package
+        must_exist: true
+      name:
+        type: STRING
+        description: Property 'name' of LogicalDefinition.
+        must_exist: true
+      visibility:
+        type: STRING
+        description: Property 'visibility' of LogicalDefinition.
+        one_of:
+        - pub
+        - pub_readonly
+        - pub_all
+        - pub_open
+        - priv
+        must_exist: true
+      span:
+        type: STRING
+        description: Property 'span' of LogicalDefinition.
+        aliases:
+        - source_span_json
+    constraints:
+      logical-definition-revision-key:
+        type: KEY
+        properties:
+        - revision
+        - logical_id
+        name: logical-definition_revision_key
+    extensions:
+      custom:
+        moonbit-agentic:
+          entity-type: LogicalDefinition
+          authoritative-schema: moonbit-source-facts/1
+          primary-key-fields:
+          - logical_id
+          revision-scoped: true
+      indexes:
+        logical-def-pkg-name-idx:
+          type: RANGE
+          labels:
+          - LogicalDefinition
+          properties:
+          - package
+          - name
+          name: logical_def_pkg_name_idx
+  definition-version:
+    label: DefinitionVersion
+    description: Concrete revision-scoped version of a definition keyed by interface and body digests.
+    aliases:
+    - DefVersion
+    - SymbolVersion
+    properties:
+      revision:
+        type: STRING
+        description: Revision scope ('rev:<git-sha>') ensuring edges never cross revisions.
+        pattern: ^rev:[0-9a-f]{7,64}$
+        must_exist: true
+      provenance:
+        type: STRING
+        description: Single non-merged provenance class from the 8 authoritative classes.
+        one_of:
+        - compiler_resolved
+        - parser_extracted
+        - build_metadata
+        - ffi_manifest
+        - runtime_observed
+        - formal_evidence
+        - human_asserted
+        - llm_inferred
+        must_exist: true
+      logical_id:
+        type: STRING
+        description: Stable cross-revision logical definition identifier ('def:<pkg>/<kind>/<stable-id>').
+        pattern: ^def:[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)+/[A-Za-z0-9_.:@$-]+$
+        must_exist: true
+      interface_digest:
+        type: STRING
+        description: Digest of .mbti signature, visibility, and package trait coherence set.
+        pattern: ^if:sha256:[0-9a-f]{64}$
+        must_exist: true
+        aliases:
+        - mbti_digest
+      body_digest:
+        type: STRING
+        description: Digest of canonicalized definition body.
+        pattern: ^body:sha256:[0-9a-f]{64}$
+        must_exist: true
+        aliases:
+        - canonical_body_hash
+      closure_digest:
+        type: STRING
+        description: Digest of sorted transitive dependency digests.
+        pattern: ^cl:sha256:[0-9a-f]{64}$
+        must_exist: true
+        aliases:
+        - transitive_dep_digest
+      package:
+        type: STRING
+        description: Property 'package' of DefinitionVersion.
+        must_exist: true
+      signature:
+        type: STRING
+        description: Property 'signature' of DefinitionVersion.
+        must_exist: true
+      doc_comment:
+        type: STRING
+        description: Property 'doc_comment' of DefinitionVersion.
+      span:
+        type: STRING
+        description: Property 'span' of DefinitionVersion.
+        aliases:
+        - source_span_json
+      target:
+        type: STRING
+        description: Property 'target' of DefinitionVersion.
+      feature_flags:
+        type: LIST<STRING>
+        description: Property 'feature_flags' of DefinitionVersion.
+    constraints:
+      definition-version-revision-key:
+        type: KEY
+        properties:
+        - revision
+        - interface_digest
+        - body_digest
+        name: definition-version_revision_key
+    extensions:
+      custom:
+        moonbit-agentic:
+          entity-type: DefinitionVersion
+          authoritative-schema: moonbit-source-facts/1
+          primary-key-fields:
+          - interface_digest
+          - body_digest
+          revision-scoped: true
+      indexes:
+        def-ver-logical-rev-idx:
+          type: RANGE
+          labels:
+          - DefinitionVersion
+          properties:
+          - logical_id
+          - revision
+          name: def_ver_logical_rev_idx
+        def-ver-closure-idx:
+          type: RANGE
+          labels:
+          - DefinitionVersion
+          properties:
+          - closure_digest
+          name: def_ver_closure_idx
+  service:
+    label: Service
+    description: An operational dependency or capability such as a deterministic clock or process runner.
+    aliases:
+    - Capability
+    - RuntimeService
+    properties:
+      revision:
+        type: STRING
+        description: Revision scope ('rev:<git-sha>') ensuring edges never cross revisions.
+        pattern: ^rev:[0-9a-f]{7,64}$
+        must_exist: true
+      provenance:
+        type: STRING
+        description: Single non-merged provenance class from the 8 authoritative classes.
+        one_of:
+        - compiler_resolved
+        - parser_extracted
+        - build_metadata
+        - ffi_manifest
+        - runtime_observed
+        - formal_evidence
+        - human_asserted
+        - llm_inferred
+        must_exist: true
+      service_id:
+        type: STRING
+        description: Property 'service_id' of Service.
+        pattern: ^svc:[A-Za-z0-9_.:/-]+$
+        must_exist: true
+      name:
+        type: STRING
+        description: Property 'name' of Service.
+        must_exist: true
+      trait_logical_id:
+        type: STRING
+        description: Stable cross-revision logical definition identifier ('def:<pkg>/<kind>/<stable-id>').
+        pattern: ^def:[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)+/[A-Za-z0-9_.:@$-]+$
+      description:
+        type: STRING
+        description: Property 'description' of Service.
+      deterministic:
+        type: BOOLEAN
+        description: Property 'deterministic' of Service.
+        must_exist: true
+    constraints:
+      service-revision-key:
+        type: KEY
+        properties:
+        - revision
+        - service_id
+        name: service_revision_key
+    extensions:
+      custom:
+        moonbit-agentic:
+          entity-type: Service
+          authoritative-schema: moonbit-source-facts/1
+          primary-key-fields:
+          - service_id
+          revision-scoped: true
+  specification:
+    label: Specification
+    description: A governing contract, predicate file (.mbtp), test suite, or Quint specification.
+    aliases:
+    - Contract
+    - Spec
+    properties:
+      revision:
+        type: STRING
+        description: Revision scope ('rev:<git-sha>') ensuring edges never cross revisions.
+        pattern: ^rev:[0-9a-f]{7,64}$
+        must_exist: true
+      provenance:
+        type: STRING
+        description: Single non-merged provenance class from the 8 authoritative classes.
+        one_of:
+        - compiler_resolved
+        - parser_extracted
+        - build_metadata
+        - ffi_manifest
+        - runtime_observed
+        - formal_evidence
+        - human_asserted
+        - llm_inferred
+        must_exist: true
+      specification_digest:
+        type: STRING
+        description: Property 'specification_digest' of Specification.
+        pattern: ^(spec:)?sha256:[0-9a-f]{64}$
+        must_exist: true
+      spec_id:
+        type: STRING
+        description: Property 'spec_id' of Specification.
+      kind:
+        type: STRING
+        description: Property 'kind' of Specification.
+        one_of:
+        - mbtp_predicate
+        - proof_contract
+        - quint_spec
+        - test_suite
+        - held_out_test
+        - policy_rule
+        must_exist: true
+      file_path:
+        type: STRING
+        description: Property 'file_path' of Specification.
+      protected:
+        type: BOOLEAN
+        description: Property 'protected' of Specification.
+        must_exist: true
+    constraints:
+      specification-revision-key:
+        type: KEY
+        properties:
+        - revision
+        - specification_digest
+        name: specification_revision_key
+    extensions:
+      custom:
+        moonbit-agentic:
+          entity-type: Specification
+          authoritative-schema: moonbit-source-facts/1
+          primary-key-fields:
+          - specification_digest
+          revision-scoped: true
+  proof-obligation:
+    label: ProofObligation
+    description: A specific verifiable check (compile, test, proof, invariant, or gate) created by a specification.
+    aliases:
+    - Obligation
+    - VerificationGoal
+    properties:
+      revision:
+        type: STRING
+        description: Revision scope ('rev:<git-sha>') ensuring edges never cross revisions.
+        pattern: ^rev:[0-9a-f]{7,64}$
+        must_exist: true
+      provenance:
+        type: STRING
+        description: Single non-merged provenance class from the 8 authoritative classes.
+        one_of:
+        - compiler_resolved
+        - parser_extracted
+        - build_metadata
+        - ffi_manifest
+        - runtime_observed
+        - formal_evidence
+        - human_asserted
+        - llm_inferred
+        must_exist: true
+      obligation_id:
+        type: STRING
+        description: Property 'obligation_id' of ProofObligation.
+        pattern: ^[A-Za-z0-9_.:/@-]+$
+        must_exist: true
+      kind:
+        type: STRING
+        description: Property 'kind' of ProofObligation.
+        one_of:
+        - compile
+        - test
+        - property_test
+        - proof
+        - quint_invariant
+        - policy_gate
+        - mutation_gate
+        must_exist: true
+      specification_digest:
+        type: STRING
+        description: Property 'specification_digest' of ProofObligation.
+        pattern: ^(spec:)?sha256:[0-9a-f]{64}$
+        must_exist: true
+      target_logical_id:
+        type: STRING
+        description: Stable cross-revision logical definition identifier ('def:<pkg>/<kind>/<stable-id>').
+        pattern: ^def:[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)+/[A-Za-z0-9_.:@$-]+$
+      required_statuses:
+        type: LIST<STRING>
+        description: Property 'required_statuses' of ProofObligation.
+      protected:
+        type: BOOLEAN
+        description: Property 'protected' of ProofObligation.
+        must_exist: true
+    constraints:
+      proof-obligation-revision-key:
+        type: KEY
+        properties:
+        - revision
+        - obligation_id
+        name: proof-obligation_revision_key
+    extensions:
+      custom:
+        moonbit-agentic:
+          entity-type: ProofObligation
+          authoritative-schema: moonbit-source-facts/1
+          primary-key-fields:
+          - obligation_id
+          revision-scoped: true
+      indexes:
+        obligation-spec-idx:
+          type: RANGE
+          labels:
+          - ProofObligation
+          properties:
+          - specification_digest
+          name: obligation_spec_idx
+  evidence:
+    label: Evidence
+    description: An immutable, scoped verification verdict bound to candidate, closure, specification,
+      and toolchain.
+    aliases:
+    - Verdict
+    - EvidenceRecord
+    properties:
+      revision:
+        type: STRING
+        description: Revision scope ('rev:<git-sha>') ensuring edges never cross revisions.
+        pattern: ^rev:[0-9a-f]{7,64}$
+        must_exist: true
+      provenance:
+        type: STRING
+        description: Single non-merged provenance class from the 8 authoritative classes.
+        one_of:
+        - compiler_resolved
+        - parser_extracted
+        - build_metadata
+        - ffi_manifest
+        - runtime_observed
+        - formal_evidence
+        - human_asserted
+        - llm_inferred
+        must_exist: true
+      evidence_id:
+        type: STRING
+        description: Property 'evidence_id' of Evidence.
+        pattern: ^ev:sha256:[0-9a-f]{64}$
+        must_exist: true
+      candidate_id:
+        type: STRING
+        description: Property 'candidate_id' of Evidence.
+        pattern: ^cand:[A-Za-z0-9_.:-]+$
+        must_exist: true
+      closure_digest:
+        type: STRING
+        description: Digest of sorted transitive dependency digests.
+        pattern: ^cl:sha256:[0-9a-f]{64}$
+        must_exist: true
+        aliases:
+        - transitive_dep_digest
+      obligation_id:
+        type: STRING
+        description: Property 'obligation_id' of Evidence.
+        pattern: ^[A-Za-z0-9_.:/@-]+$
+        must_exist: true
+      specification_digest:
+        type: STRING
+        description: Property 'specification_digest' of Evidence.
+        pattern: ^(spec:)?sha256:[0-9a-f]{64}$
+        must_exist: true
+      method:
+        type: STRING
+        description: Property 'method' of Evidence.
+        must_exist: true
+      toolchain_digest:
+        type: STRING
+        description: SHA-256 digest of canonicalized toolchain.lock ('tc:sha256:<hex>').
+        pattern: ^tc:sha256:[0-9a-f]{64}$
+        must_exist: true
+        aliases:
+        - toolchain_lock_hash
+      result:
+        type: STRING
+        description: Exact 10-value evidence status vocabulary (no upgrades ever).
+        one_of:
+        - proved
+        - passed
+        - failed
+        - disproved
+        - counterexample
+        - timeout
+        - unknown
+        - unsupported
+        - cancelled
+        - tool-error
+        must_exist: true
+      receipt_digest:
+        type: STRING
+        description: Property 'receipt_digest' of Evidence.
+        pattern: ^sha256:[0-9a-f]{64}$
+        must_exist: true
+      superseded:
+        type: BOOLEAN
+        description: Property 'superseded' of Evidence.
+    constraints:
+      evidence-revision-key:
+        type: KEY
+        properties:
+        - revision
+        - evidence_id
+        name: evidence_revision_key
+    extensions:
+      custom:
+        moonbit-agentic:
+          entity-type: Evidence
+          authoritative-schema: moonbit-source-facts/1
+          primary-key-fields:
+          - evidence_id
+          revision-scoped: true
+      indexes:
+        evidence-candidate-closure-idx:
+          type: RANGE
+          labels:
+          - Evidence
+          properties:
+          - candidate_id
+          - closure_digest
+          name: evidence_candidate_closure_idx
+        evidence-result-idx:
+          type: RANGE
+          labels:
+          - Evidence
+          properties:
+          - result
+          name: evidence_result_idx
+  edit-candidate:
+    label: EditCandidate
+    description: A proposed structured edit plan evaluated against a base revision and read set.
+    aliases:
+    - Candidate
+    - ChangeProposal
+    properties:
+      revision:
+        type: STRING
+        description: Revision scope ('rev:<git-sha>') ensuring edges never cross revisions.
+        pattern: ^rev:[0-9a-f]{7,64}$
+        must_exist: true
+      provenance:
+        type: STRING
+        description: Single non-merged provenance class from the 8 authoritative classes.
+        one_of:
+        - compiler_resolved
+        - parser_extracted
+        - build_metadata
+        - ffi_manifest
+        - runtime_observed
+        - formal_evidence
+        - human_asserted
+        - llm_inferred
+        must_exist: true
+      candidate_id:
+        type: STRING
+        description: Property 'candidate_id' of EditCandidate.
+        pattern: ^cand:[A-Za-z0-9_.:-]+$
+        must_exist: true
+      base_revision:
+        type: STRING
+        description: Git commit revision identifier ('rev:<git-sha>').
+        pattern: ^rev:[0-9a-f]{7,64}$
+        must_exist: true
+      toolchain_digest:
+        type: STRING
+        description: SHA-256 digest of canonicalized toolchain.lock ('tc:sha256:<hex>').
+        pattern: ^tc:sha256:[0-9a-f]{64}$
+        must_exist: true
+        aliases:
+        - toolchain_lock_hash
+      status:
+        type: STRING
+        description: Property 'status' of EditCandidate.
+        one_of:
+        - pending
+        - validating
+        - admitted
+        - committed
+        - rejected
+        - cancelled
+        - expired
+        must_exist: true
+      read_set_digest:
+        type: STRING
+        description: Property 'read_set_digest' of EditCandidate.
+        pattern: ^sha256:[0-9a-f]{64}$
+      overlay_manifest_digest:
+        type: STRING
+        description: Property 'overlay_manifest_digest' of EditCandidate.
+        pattern: ^man:sha256:[0-9a-f]{64}$
+    constraints:
+      edit-candidate-revision-key:
+        type: KEY
+        properties:
+        - revision
+        - candidate_id
+        name: edit-candidate_revision_key
+    extensions:
+      custom:
+        moonbit-agentic:
+          entity-type: EditCandidate
+          authoritative-schema: moonbit-source-facts/1
+          primary-key-fields:
+          - candidate_id
+          revision-scoped: true
+      indexes:
+        candidate-base-rev-idx:
+          type: RANGE
+          labels:
+          - EditCandidate
+          properties:
+          - base_revision
+          - status
+          name: candidate_base_rev_idx
+  context-pack:
+    label: ContextPack
+    description: An immutable, content-addressed, cache-aware context bundle with honest truncation records.
+    aliases:
+    - ContextBundle
+    properties:
+      revision:
+        type: STRING
+        description: Git commit revision identifier ('rev:<git-sha>').
+        pattern: ^rev:[0-9a-f]{7,64}$
+        must_exist: true
+      provenance:
+        type: STRING
+        description: Single non-merged provenance class from the 8 authoritative classes.
+        one_of:
+        - compiler_resolved
+        - parser_extracted
+        - build_metadata
+        - ffi_manifest
+        - runtime_observed
+        - formal_evidence
+        - human_asserted
+        - llm_inferred
+        must_exist: true
+      pack_id:
+        type: STRING
+        description: Property 'pack_id' of ContextPack.
+        pattern: ^ctx:sha256:[0-9a-f]{64}$
+        must_exist: true
+      toolchain_digest:
+        type: STRING
+        description: SHA-256 digest of canonicalized toolchain.lock ('tc:sha256:<hex>').
+        pattern: ^tc:sha256:[0-9a-f]{64}$
+        must_exist: true
+        aliases:
+        - toolchain_lock_hash
+      task_kind:
+        type: STRING
+        description: Property 'task_kind' of ContextPack.
+        must_exist: true
+      task_target:
+        type: STRING
+        description: Property 'task_target' of ContextPack.
+      token_budget:
+        type: INTEGER
+        description: Property 'token_budget' of ContextPack.
+      max_depth:
+        type: INTEGER
+        description: Property 'max_depth' of ContextPack.
+      max_entities:
+        type: INTEGER
+        description: Property 'max_entities' of ContextPack.
+    constraints:
+      context-pack-revision-key:
+        type: KEY
+        properties:
+        - revision
+        - pack_id
+        name: context-pack_revision_key
+    extensions:
+      custom:
+        moonbit-agentic:
+          entity-type: ContextPack
+          authoritative-schema: moonbit-source-facts/1
+          primary-key-fields:
+          - pack_id
+          revision-scoped: true
+      indexes:
+        context-pack-rev-idx:
+          type: RANGE
+          labels:
+          - ContextPack
+          properties:
+          - revision
+          - toolchain_digest
+          name: context_pack_rev_idx
+  foreign-symbol:
+    label: ForeignSymbol
+    description: A C, Wasm, JS, or WIT foreign interface symbol bound by a MoonBit definition.
+    aliases:
+    - FFISymbol
+    - ExternSymbol
+    properties:
+      revision:
+        type: STRING
+        description: Revision scope ('rev:<git-sha>') ensuring edges never cross revisions.
+        pattern: ^rev:[0-9a-f]{7,64}$
+        must_exist: true
+      provenance:
+        type: STRING
+        description: Single non-merged provenance class from the 8 authoritative classes.
+        one_of:
+        - compiler_resolved
+        - parser_extracted
+        - build_metadata
+        - ffi_manifest
+        - runtime_observed
+        - formal_evidence
+        - human_asserted
+        - llm_inferred
+        must_exist: true
+      foreign_symbol_id:
+        type: STRING
+        description: Property 'foreign_symbol_id' of ForeignSymbol.
+        pattern: ^ffi:[A-Za-z0-9_.:/@-]+$
+        must_exist: true
+      abi:
+        type: STRING
+        description: Property 'abi' of ForeignSymbol.
+        one_of:
+        - c
+        - wasm
+        - js
+        - wit
+        must_exist: true
+      extern_name:
+        type: STRING
+        description: Property 'extern_name' of ForeignSymbol.
+        must_exist: true
+      library:
+        type: STRING
+        description: Property 'library' of ForeignSymbol.
+      safety_contract_digest:
+        type: STRING
+        description: Property 'safety_contract_digest' of ForeignSymbol.
+        pattern: ^sha256:[0-9a-f]{64}$
+    constraints:
+      foreign-symbol-revision-key:
+        type: KEY
+        properties:
+        - revision
+        - foreign_symbol_id
+        name: foreign-symbol_revision_key
+    extensions:
+      custom:
+        moonbit-agentic:
+          entity-type: ForeignSymbol
+          authoritative-schema: moonbit-source-facts/1
+          primary-key-fields:
+          - foreign_symbol_id
+          revision-scoped: true
+  build-artifact:
+    label: BuildArtifact
+    description: A content-addressed derived build output (.mbti, .core, wasm, native binary, SCIP, SARIF).
+    aliases:
+    - Artifact
+    - CompiledOutput
+    properties:
+      revision:
+        type: STRING
+        description: Revision scope ('rev:<git-sha>') ensuring edges never cross revisions.
+        pattern: ^rev:[0-9a-f]{7,64}$
+        must_exist: true
+      provenance:
+        type: STRING
+        description: Single non-merged provenance class from the 8 authoritative classes.
+        one_of:
+        - compiler_resolved
+        - parser_extracted
+        - build_metadata
+        - ffi_manifest
+        - runtime_observed
+        - formal_evidence
+        - human_asserted
+        - llm_inferred
+        must_exist: true
+      artifact_digest:
+        type: STRING
+        description: Property 'artifact_digest' of BuildArtifact.
+        pattern: ^(art:)?sha256:[0-9a-f]{64}$
+        must_exist: true
+      kind:
+        type: STRING
+        description: Property 'kind' of BuildArtifact.
+        one_of:
+        - mbti
+        - core
+        - wasm
+        - native_bin
+        - js
+        - scip
+        - ogs
+        - sarif
+        - attestation
+        must_exist: true
+      package:
+        type: STRING
+        description: Property 'package' of BuildArtifact.
+        must_exist: true
+      target:
+        type: STRING
+        description: Property 'target' of BuildArtifact.
+        must_exist: true
+      toolchain_digest:
+        type: STRING
+        description: SHA-256 digest of canonicalized toolchain.lock ('tc:sha256:<hex>').
+        pattern: ^tc:sha256:[0-9a-f]{64}$
+        must_exist: true
+        aliases:
+        - toolchain_lock_hash
+      relative_path:
+        type: STRING
+        description: Property 'relative_path' of BuildArtifact.
+    constraints:
+      build-artifact-revision-key:
+        type: KEY
+        properties:
+        - revision
+        - artifact_digest
+        name: build-artifact_revision_key
+    extensions:
+      custom:
+        moonbit-agentic:
+          entity-type: BuildArtifact
+          authoritative-schema: moonbit-source-facts/1
+          primary-key-fields:
+          - artifact_digest
+          revision-scoped: true
+      indexes:
+        artifact-pkg-kind-idx:
+          type: RANGE
+          labels:
+          - BuildArtifact
+          properties:
+          - package
+          - kind
+          name: artifact_pkg_kind_idx
+  document:
+    label: Document
+    description: A non-code source artifact such as an architecture doc or design note (always untrusted
+      data).
+    aliases:
+    - Doc
+    - NonCodeSource
+    properties:
+      revision:
+        type: STRING
+        description: Revision scope ('rev:<git-sha>') ensuring edges never cross revisions.
+        pattern: ^rev:[0-9a-f]{7,64}$
+        must_exist: true
+      provenance:
+        type: STRING
+        description: Single non-merged provenance class from the 8 authoritative classes.
+        one_of:
+        - compiler_resolved
+        - parser_extracted
+        - build_metadata
+        - ffi_manifest
+        - runtime_observed
+        - formal_evidence
+        - human_asserted
+        - llm_inferred
+        must_exist: true
+      content_hash:
+        type: STRING
+        description: Property 'content_hash' of Document.
+        pattern: ^(doc:)?sha256:[0-9a-f]{64}$
+        must_exist: true
+      path:
+        type: STRING
+        description: Property 'path' of Document.
+        must_exist: true
+      media_type:
+        type: STRING
+        description: Property 'media_type' of Document.
+        must_exist: true
+      title:
+        type: STRING
+        description: Property 'title' of Document.
+      untrusted:
+        type: BOOLEAN
+        description: Property 'untrusted' of Document.
+        must_exist: true
+      prompt_injection_flagged:
+        type: BOOLEAN
+        description: Property 'prompt_injection_flagged' of Document.
+    constraints:
+      document-revision-key:
+        type: KEY
+        properties:
+        - revision
+        - content_hash
+        name: document_revision_key
+    extensions:
+      custom:
+        moonbit-agentic:
+          entity-type: Document
+          authoritative-schema: moonbit-source-facts/1
+          primary-key-fields:
+          - content_hash
+          revision-scoped: true
+relationships:
+  repo-contains-snapshot:
+    type: CONTAINS
+    description: Repository contains a revision snapshot.
+    from:
+      node: repository
+    to:
+      node: snapshot
+    properties:
+      edge_id:
+        type: STRING
+        description: Deterministic edge identifier within a revision shard.
+        must_exist: true
+      revision:
+        type: STRING
+        description: Single revision scope shared by both endpoints (cross-revision edges forbidden).
+        pattern: ^rev:[0-9a-f]{7,64}$
+        must_exist: true
+      provenance:
+        type: STRING
+        description: Exact provenance class of this edge; never merged across classes.
+        one_of:
+        - compiler_resolved
+        - parser_extracted
+        - build_metadata
+        - ffi_manifest
+        - runtime_observed
+        - formal_evidence
+        - human_asserted
+        - llm_inferred
+        must_exist: true
+    constraints:
+      repo-contains-snapshot-edge-id-exists:
+        type: EXISTS
+        properties:
+        - edge_id
+      repo-contains-snapshot-provenance-exists:
+        type: EXISTS
+        properties:
+        - provenance
+    extensions:
+      indexes:
+        repo-contains-snapshot-rev-prov-idx:
+          type: RANGE
+          properties:
+          - revision
+          - provenance
+      custom:
+        moonbit-agentic:
+          single-revision-only: true
+          provenance-non-merged: true
+  snapshot-contains-def-version:
+    type: CONTAINS
+    description: Revision snapshot contains a concrete definition version.
+    from:
+      node: snapshot
+    to:
+      node: definition-version
+    properties:
+      edge_id:
+        type: STRING
+        description: Deterministic edge identifier within a revision shard.
+        must_exist: true
+      revision:
+        type: STRING
+        description: Single revision scope shared by both endpoints (cross-revision edges forbidden).
+        pattern: ^rev:[0-9a-f]{7,64}$
+        must_exist: true
+      provenance:
+        type: STRING
+        description: Exact provenance class of this edge; never merged across classes.
+        one_of:
+        - compiler_resolved
+        - parser_extracted
+        - build_metadata
+        - ffi_manifest
+        - runtime_observed
+        - formal_evidence
+        - human_asserted
+        - llm_inferred
+        must_exist: true
+    constraints:
+      snapshot-contains-def-version-edge-id-exists:
+        type: EXISTS
+        properties:
+        - edge_id
+      snapshot-contains-def-version-provenance-exists:
+        type: EXISTS
+        properties:
+        - provenance
+    extensions:
+      indexes:
+        snapshot-contains-def-version-rev-prov-idx:
+          type: RANGE
+          properties:
+          - revision
+          - provenance
+      custom:
+        moonbit-agentic:
+          single-revision-only: true
+          provenance-non-merged: true
+  version-of:
+    type: VERSION_OF
+    description: Links a revision-scoped definition version to its cross-revision logical identity.
+    from:
+      node: definition-version
+    to:
+      node: logical-definition
+    properties:
+      edge_id:
+        type: STRING
+        description: Deterministic edge identifier within a revision shard.
+        must_exist: true
+      revision:
+        type: STRING
+        description: Single revision scope shared by both endpoints (cross-revision edges forbidden).
+        pattern: ^rev:[0-9a-f]{7,64}$
+        must_exist: true
+      provenance:
+        type: STRING
+        description: Exact provenance class of this edge; never merged across classes.
+        one_of:
+        - compiler_resolved
+        - parser_extracted
+        - build_metadata
+        - ffi_manifest
+        - runtime_observed
+        - formal_evidence
+        - human_asserted
+        - llm_inferred
+        must_exist: true
+    constraints:
+      version-of-edge-id-exists:
+        type: EXISTS
+        properties:
+        - edge_id
+      version-of-provenance-exists:
+        type: EXISTS
+        properties:
+        - provenance
+    extensions:
+      indexes:
+        version-of-rev-prov-idx:
+          type: RANGE
+          properties:
+          - revision
+          - provenance
+      custom:
+        moonbit-agentic:
+          single-revision-only: true
+          provenance-non-merged: true
+  depends-on:
+    type: DEPENDS_ON
+    description: Semantic dependency edge between definition versions within the same revision.
+    from:
+      node: definition-version
+    to:
+      node: definition-version
+    properties:
+      edge_id:
+        type: STRING
+        description: Deterministic edge identifier within a revision shard.
+        must_exist: true
+      revision:
+        type: STRING
+        description: Single revision scope shared by both endpoints (cross-revision edges forbidden).
+        pattern: ^rev:[0-9a-f]{7,64}$
+        must_exist: true
+      provenance:
+        type: STRING
+        description: Exact provenance class of this edge; never merged across classes.
+        one_of:
+        - compiler_resolved
+        - parser_extracted
+        - build_metadata
+        - ffi_manifest
+        - runtime_observed
+        - formal_evidence
+        - human_asserted
+        - llm_inferred
+        must_exist: true
+      is_direct:
+        type: BOOLEAN
+        description: True when the dependency is direct rather than transitive.
+    constraints:
+      depends-on-edge-id-exists:
+        type: EXISTS
+        properties:
+        - edge_id
+      depends-on-provenance-exists:
+        type: EXISTS
+        properties:
+        - provenance
+    extensions:
+      indexes:
+        depends-on-rev-prov-idx:
+          type: RANGE
+          properties:
+          - revision
+          - provenance
+      custom:
+        moonbit-agentic:
+          single-revision-only: true
+          provenance-non-merged: true
+  calls:
+    type: CALLS
+    description: Call graph edge between definition versions within the same revision.
+    from:
+      node: definition-version
+    to:
+      node: definition-version
+    properties:
+      edge_id:
+        type: STRING
+        description: Deterministic edge identifier within a revision shard.
+        must_exist: true
+      revision:
+        type: STRING
+        description: Single revision scope shared by both endpoints (cross-revision edges forbidden).
+        pattern: ^rev:[0-9a-f]{7,64}$
+        must_exist: true
+      provenance:
+        type: STRING
+        description: Exact provenance class of this edge; never merged across classes.
+        one_of:
+        - compiler_resolved
+        - parser_extracted
+        - build_metadata
+        - ffi_manifest
+        - runtime_observed
+        - formal_evidence
+        - human_asserted
+        - llm_inferred
+        must_exist: true
+      call_site_file:
+        type: STRING
+        description: Relative file path containing the call expression.
+      call_site_line:
+        type: INTEGER
+        description: Zero-based line number of the call expression.
+      call_site_col:
+        type: INTEGER
+        description: Zero-based column offset of the call expression.
+    constraints:
+      calls-edge-id-exists:
+        type: EXISTS
+        properties:
+        - edge_id
+      calls-provenance-exists:
+        type: EXISTS
+        properties:
+        - provenance
+    extensions:
+      indexes:
+        calls-rev-prov-idx:
+          type: RANGE
+          properties:
+          - revision
+          - provenance
+      custom:
+        moonbit-agentic:
+          single-revision-only: true
+          provenance-non-merged: true
+  requires-service:
+    type: REQUIRES_SERVICE
+    description: Operational capability or service required by a definition version.
+    from:
+      node: definition-version
+    to:
+      node: service
+    properties:
+      edge_id:
+        type: STRING
+        description: Deterministic edge identifier within a revision shard.
+        must_exist: true
+      revision:
+        type: STRING
+        description: Single revision scope shared by both endpoints (cross-revision edges forbidden).
+        pattern: ^rev:[0-9a-f]{7,64}$
+        must_exist: true
+      provenance:
+        type: STRING
+        description: Exact provenance class of this edge; never merged across classes.
+        one_of:
+        - compiler_resolved
+        - parser_extracted
+        - build_metadata
+        - ffi_manifest
+        - runtime_observed
+        - formal_evidence
+        - human_asserted
+        - llm_inferred
+        must_exist: true
+    constraints:
+      requires-service-edge-id-exists:
+        type: EXISTS
+        properties:
+        - edge_id
+      requires-service-provenance-exists:
+        type: EXISTS
+        properties:
+        - provenance
+    extensions:
+      indexes:
+        requires-service-rev-prov-idx:
+          type: RANGE
+          properties:
+          - revision
+          - provenance
+      custom:
+        moonbit-agentic:
+          single-revision-only: true
+          provenance-non-merged: true
+  specified-by:
+    type: SPECIFIED_BY
+    description: Links a definition version to its governing specification or contract.
+    from:
+      node: definition-version
+    to:
+      node: specification
+    properties:
+      edge_id:
+        type: STRING
+        description: Deterministic edge identifier within a revision shard.
+        must_exist: true
+      revision:
+        type: STRING
+        description: Single revision scope shared by both endpoints (cross-revision edges forbidden).
+        pattern: ^rev:[0-9a-f]{7,64}$
+        must_exist: true
+      provenance:
+        type: STRING
+        description: Exact provenance class of this edge; never merged across classes.
+        one_of:
+        - compiler_resolved
+        - parser_extracted
+        - build_metadata
+        - ffi_manifest
+        - runtime_observed
+        - formal_evidence
+        - human_asserted
+        - llm_inferred
+        must_exist: true
+    constraints:
+      specified-by-edge-id-exists:
+        type: EXISTS
+        properties:
+        - edge_id
+      specified-by-provenance-exists:
+        type: EXISTS
+        properties:
+        - provenance
+    extensions:
+      indexes:
+        specified-by-rev-prov-idx:
+          type: RANGE
+          properties:
+          - revision
+          - provenance
+      custom:
+        moonbit-agentic:
+          single-revision-only: true
+          provenance-non-merged: true
+  creates-obligation:
+    type: CREATES_OBLIGATION
+    description: Specification generates a verifiable check or proof obligation.
+    from:
+      node: specification
+    to:
+      node: proof-obligation
+    properties:
+      edge_id:
+        type: STRING
+        description: Deterministic edge identifier within a revision shard.
+        must_exist: true
+      revision:
+        type: STRING
+        description: Single revision scope shared by both endpoints (cross-revision edges forbidden).
+        pattern: ^rev:[0-9a-f]{7,64}$
+        must_exist: true
+      provenance:
+        type: STRING
+        description: Exact provenance class of this edge; never merged across classes.
+        one_of:
+        - compiler_resolved
+        - parser_extracted
+        - build_metadata
+        - ffi_manifest
+        - runtime_observed
+        - formal_evidence
+        - human_asserted
+        - llm_inferred
+        must_exist: true
+    constraints:
+      creates-obligation-edge-id-exists:
+        type: EXISTS
+        properties:
+        - edge_id
+      creates-obligation-provenance-exists:
+        type: EXISTS
+        properties:
+        - provenance
+    extensions:
+      indexes:
+        creates-obligation-rev-prov-idx:
+          type: RANGE
+          properties:
+          - revision
+          - provenance
+      custom:
+        moonbit-agentic:
+          single-revision-only: true
+          provenance-non-merged: true
+  checked-by:
+    type: CHECKED_BY
+    description: Links an obligation to a scoped immutable evidence record (never an unqualified proves
+      edge).
+    from:
+      node: proof-obligation
+    to:
+      node: evidence
+    properties:
+      edge_id:
+        type: STRING
+        description: Deterministic edge identifier within a revision shard.
+        must_exist: true
+      revision:
+        type: STRING
+        description: Single revision scope shared by both endpoints (cross-revision edges forbidden).
+        pattern: ^rev:[0-9a-f]{7,64}$
+        must_exist: true
+      provenance:
+        type: STRING
+        description: Exact provenance class of this edge; never merged across classes.
+        one_of:
+        - compiler_resolved
+        - parser_extracted
+        - build_metadata
+        - ffi_manifest
+        - runtime_observed
+        - formal_evidence
+        - human_asserted
+        - llm_inferred
+        must_exist: true
+    constraints:
+      checked-by-edge-id-exists:
+        type: EXISTS
+        properties:
+        - edge_id
+      checked-by-provenance-exists:
+        type: EXISTS
+        properties:
+        - provenance
+    extensions:
+      indexes:
+        checked-by-rev-prov-idx:
+          type: RANGE
+          properties:
+          - revision
+          - provenance
+      custom:
+        moonbit-agentic:
+          single-revision-only: true
+          provenance-non-merged: true
+  derived-from:
+    type: DERIVED_FROM
+    description: Content-addressed build artifact derived from a definition version.
+    from:
+      node: build-artifact
+    to:
+      node: definition-version
+    properties:
+      edge_id:
+        type: STRING
+        description: Deterministic edge identifier within a revision shard.
+        must_exist: true
+      revision:
+        type: STRING
+        description: Single revision scope shared by both endpoints (cross-revision edges forbidden).
+        pattern: ^rev:[0-9a-f]{7,64}$
+        must_exist: true
+      provenance:
+        type: STRING
+        description: Exact provenance class of this edge; never merged across classes.
+        one_of:
+        - compiler_resolved
+        - parser_extracted
+        - build_metadata
+        - ffi_manifest
+        - runtime_observed
+        - formal_evidence
+        - human_asserted
+        - llm_inferred
+        must_exist: true
+    constraints:
+      derived-from-edge-id-exists:
+        type: EXISTS
+        properties:
+        - edge_id
+      derived-from-provenance-exists:
+        type: EXISTS
+        properties:
+        - provenance
+    extensions:
+      indexes:
+        derived-from-rev-prov-idx:
+          type: RANGE
+          properties:
+          - revision
+          - provenance
+      custom:
+        moonbit-agentic:
+          single-revision-only: true
+          provenance-non-merged: true
+  candidate-derived-from-snapshot:
+    type: DERIVED_FROM
+    description: Edit candidate derived from its base snapshot.
+    from:
+      node: edit-candidate
+    to:
+      node: snapshot
+    properties:
+      edge_id:
+        type: STRING
+        description: Deterministic edge identifier within a revision shard.
+        must_exist: true
+      revision:
+        type: STRING
+        description: Single revision scope shared by both endpoints (cross-revision edges forbidden).
+        pattern: ^rev:[0-9a-f]{7,64}$
+        must_exist: true
+      provenance:
+        type: STRING
+        description: Exact provenance class of this edge; never merged across classes.
+        one_of:
+        - compiler_resolved
+        - parser_extracted
+        - build_metadata
+        - ffi_manifest
+        - runtime_observed
+        - formal_evidence
+        - human_asserted
+        - llm_inferred
+        must_exist: true
+    constraints:
+      candidate-derived-from-snapshot-edge-id-exists:
+        type: EXISTS
+        properties:
+        - edge_id
+      candidate-derived-from-snapshot-provenance-exists:
+        type: EXISTS
+        properties:
+        - provenance
+    extensions:
+      indexes:
+        candidate-derived-from-snapshot-rev-prov-idx:
+          type: RANGE
+          properties:
+          - revision
+          - provenance
+      custom:
+        moonbit-agentic:
+          single-revision-only: true
+          provenance-non-merged: true
+  context-for:
+    type: CONTEXT_FOR
+    description: Immutable context pack assembled for an edit candidate.
+    from:
+      node: context-pack
+    to:
+      node: edit-candidate
+    properties:
+      edge_id:
+        type: STRING
+        description: Deterministic edge identifier within a revision shard.
+        must_exist: true
+      revision:
+        type: STRING
+        description: Single revision scope shared by both endpoints (cross-revision edges forbidden).
+        pattern: ^rev:[0-9a-f]{7,64}$
+        must_exist: true
+      provenance:
+        type: STRING
+        description: Exact provenance class of this edge; never merged across classes.
+        one_of:
+        - compiler_resolved
+        - parser_extracted
+        - build_metadata
+        - ffi_manifest
+        - runtime_observed
+        - formal_evidence
+        - human_asserted
+        - llm_inferred
+        must_exist: true
+    constraints:
+      context-for-edge-id-exists:
+        type: EXISTS
+        properties:
+        - edge_id
+      context-for-provenance-exists:
+        type: EXISTS
+        properties:
+        - provenance
+    extensions:
+      indexes:
+        context-for-rev-prov-idx:
+          type: RANGE
+          properties:
+          - revision
+          - provenance
+      custom:
+        moonbit-agentic:
+          single-revision-only: true
+          provenance-non-merged: true
+  binds-foreign-symbol:
+    type: BINDS_FOREIGN_SYMBOL
+    description: Foreign function or ABI symbol bound by a definition version.
+    from:
+      node: definition-version
+    to:
+      node: foreign-symbol
+    properties:
+      edge_id:
+        type: STRING
+        description: Deterministic edge identifier within a revision shard.
+        must_exist: true
+      revision:
+        type: STRING
+        description: Single revision scope shared by both endpoints (cross-revision edges forbidden).
+        pattern: ^rev:[0-9a-f]{7,64}$
+        must_exist: true
+      provenance:
+        type: STRING
+        description: Exact provenance class of this edge; never merged across classes.
+        one_of:
+        - compiler_resolved
+        - parser_extracted
+        - build_metadata
+        - ffi_manifest
+        - runtime_observed
+        - formal_evidence
+        - human_asserted
+        - llm_inferred
+        must_exist: true
+    constraints:
+      binds-foreign-symbol-edge-id-exists:
+        type: EXISTS
+        properties:
+        - edge_id
+      binds-foreign-symbol-provenance-exists:
+        type: EXISTS
+        properties:
+        - provenance
+    extensions:
+      indexes:
+        binds-foreign-symbol-rev-prov-idx:
+          type: RANGE
+          properties:
+          - revision
+          - provenance
+      custom:
+        moonbit-agentic:
+          single-revision-only: true
+          provenance-non-merged: true
+  describes:
+    type: DESCRIBES
+    description: Non-code document describing a logical definition (non-authoritative).
+    from:
+      node: document
+    to:
+      node: logical-definition
+    properties:
+      edge_id:
+        type: STRING
+        description: Deterministic edge identifier within a revision shard.
+        must_exist: true
+      revision:
+        type: STRING
+        description: Single revision scope shared by both endpoints (cross-revision edges forbidden).
+        pattern: ^rev:[0-9a-f]{7,64}$
+        must_exist: true
+      provenance:
+        type: STRING
+        description: Exact provenance class of this edge; never merged across classes.
+        one_of:
+        - compiler_resolved
+        - parser_extracted
+        - build_metadata
+        - ffi_manifest
+        - runtime_observed
+        - formal_evidence
+        - human_asserted
+        - llm_inferred
+        must_exist: true
+    constraints:
+      describes-edge-id-exists:
+        type: EXISTS
+        properties:
+        - edge_id
+      describes-provenance-exists:
+        type: EXISTS
+        properties:
+        - provenance
+    extensions:
+      indexes:
+        describes-rev-prov-idx:
+          type: RANGE
+          properties:
+          - revision
+          - provenance
+      custom:
+        moonbit-agentic:
+          single-revision-only: true
+          provenance-non-merged: true
+extensions:
+  custom:
+    moonbit-agentic:
+      fact-schema: moonbit-source-facts/1
+      manifest-schema: moonbit-graph-manifest/1
+      evidence-schema: moonbit-evidence/1
+      context-pack-schema: moonbit-context-pack/1
+      provenance-schema: moonbit-provenance/1
+      provenance-classes:
+      - compiler_resolved
+      - parser_extracted
+      - build_metadata
+      - ffi_manifest
+      - runtime_observed
+      - formal_evidence
+      - human_asserted
+      - llm_inferred
+      forbidden-relationships:
+      - PROVES
+      - proves
+      enforced-invariants:
+      - single-revision-edges-only
+      - provenance-classes-never-merged
+      - no-unqualified-proves-edge
+      - evidence-status-never-upgraded
+      - neo4j-projection-disposable-out-of-commit-path
+      entity-count: 13
+      relationship-type-count: 12
+      provenance-class-count: 8

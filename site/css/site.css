@@ -1,0 +1,1520 @@
+/* ==========================================================================
+   Selûne Design Language v2 — Documentation Site Stylesheet (Apache-2.0)
+   Material Design 3 Tonal Surfaces + Single-Declaration Elevation Rule
+   Dual-Theme: Astral Midnight (dark default) & Celestial Vellum (light)
+   ========================================================================== */
+
+:root,
+[data-theme="midnight"] {
+  color-scheme: dark;
+
+  /* M3 System Color Roles (verbatim from docs/brand/tokens.css — 162/162 WCAG AA/AAA) */
+  --selune-sys-color-primary: #38E8C6;
+  --selune-sys-color-on-primary: #04261F;
+  --selune-sys-color-primary-container: #0C3D35;
+  --selune-sys-color-on-primary-container: #A8F9E7;
+
+  --selune-sys-color-secondary: #38BDF8;
+  --selune-sys-color-on-secondary: #042235;
+  --selune-sys-color-secondary-container: #0C334D;
+  --selune-sys-color-on-secondary-container: #BAE6FD;
+
+  --selune-sys-color-tertiary: #B79CFF;
+  --selune-sys-color-on-tertiary: #1E0B4B;
+  --selune-sys-color-tertiary-container: #2C1F56;
+  --selune-sys-color-on-tertiary-container: #E5DBFF;
+
+  --selune-sys-color-warning: #FBBF24;
+  --selune-sys-color-on-warning: #2A1A02;
+  --selune-sys-color-warning-container: #422B05;
+  --selune-sys-color-on-warning-container: #FDE68A;
+
+  --selune-sys-color-error: #FF758F;
+  --selune-sys-color-on-error: #380410;
+  --selune-sys-color-error-container: #4C1020;
+  --selune-sys-color-on-error-container: #FFD6DE;
+
+  --selune-sys-color-silver: #DCE7F5;
+  --selune-sys-color-on-silver: #0B1324;
+  --selune-sys-color-silver-container: #182744;
+  --selune-sys-color-on-silver-container: #E6EFFA;
+
+  /* M3 5-Step Tonal Surface Container Ramp */
+  --selune-sys-color-surface-container-lowest: #050811;
+  --selune-sys-color-surface: #070B16;
+  --selune-sys-color-surface-container-low: #0B1222;
+  --selune-sys-color-surface-container: #101A30;
+  --selune-sys-color-surface-container-high: #162340;
+  --selune-sys-color-surface-container-highest: #1D2D4F;
+
+  --selune-sys-color-on-surface: #F0F5FC;
+  --selune-sys-color-on-surface-variant: #B8C8DF;
+  --selune-sys-color-on-surface-muted: #9BB0CF;
+  --selune-sys-color-outline: #748EB5;
+  --selune-sys-color-outline-variant: #2A3E63;
+
+  --selune-sys-color-inverse-surface: #E8EFF8;
+  --selune-sys-color-inverse-on-surface: #0B1324;
+  --selune-sys-color-inverse-primary: #08665E;
+
+  /* M3 Physics-Based Motion Tokens */
+  --selune-sys-motion-spatial-fast: 200ms cubic-bezier(0.2, 0, 0, 1);
+  --selune-sys-motion-spatial-default: 300ms cubic-bezier(0.2, 0, 0, 1);
+  --selune-sys-motion-effects-fast: 120ms cubic-bezier(0.31, 0.94, 0.34, 1);
+  --selune-sys-motion-effects-default: 200ms cubic-bezier(0.34, 0.8, 0.34, 1);
+
+  /* Canonical v1/v2 Aliases */
+  --selune-bg-canvas: var(--selune-sys-color-surface);
+  --selune-bg-surface: var(--selune-sys-color-surface-container-low);
+  --selune-bg-elevated: var(--selune-sys-color-surface-container-high);
+  --selune-outline: var(--selune-sys-color-outline);
+  --selune-border-subtle: var(--selune-sys-color-outline-variant);
+  --selune-border-strong: var(--selune-sys-color-outline);
+  --selune-text-primary: var(--selune-sys-color-on-surface);
+  --selune-text-secondary: var(--selune-sys-color-on-surface-variant);
+  --selune-text-muted: var(--selune-sys-color-on-surface-muted);
+
+  --selune-surface-lowest: var(--selune-sys-color-surface-container-lowest);
+  --selune-surface-low: var(--selune-sys-color-surface-container-low);
+  --selune-surface-container-low: var(--selune-sys-color-surface-container-low);
+  --selune-surface: var(--selune-sys-color-surface-container);
+  --selune-surface-high: var(--selune-sys-color-surface-container-high);
+  --selune-surface-highest: var(--selune-sys-color-surface-container-highest);
+
+  --selune-silver: var(--selune-sys-color-silver);
+  --selune-moonglow: var(--selune-sys-color-primary);
+  --selune-silverfire: var(--selune-sys-color-secondary);
+  --selune-amethyst: var(--selune-sys-color-tertiary);
+  --selune-waxing: var(--selune-sys-color-warning);
+  --selune-umbra: var(--selune-sys-color-error);
+
+  --selune-on-accent: var(--selune-sys-color-on-primary);
+  --selune-moonglow-bg: var(--selune-sys-color-primary-container);
+  --selune-silverfire-bg: var(--selune-sys-color-secondary-container);
+  --selune-amethyst-bg: var(--selune-sys-color-tertiary-container);
+  --selune-waxing-bg: var(--selune-sys-color-warning-container);
+  --selune-umbra-bg: var(--selune-sys-color-error-container);
+  --selune-neutral-bg: var(--selune-sys-color-silver-container);
+  --selune-header-bg: var(--selune-surface-container-low);
+  --selune-code-bg: var(--selune-sys-color-surface-container-lowest);
+  --selune-selection-bg: var(--selune-sys-color-primary-container);
+  --selune-selection-fg: var(--selune-sys-color-on-primary-container);
+
+  /* Typography */
+  --selune-font-display: 'Space Grotesk', 'Cinzel', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --selune-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --selune-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Shape & Motion */
+  --selune-radius-xs: 4px;
+  --selune-radius-sm: 8px;
+  --selune-radius-md: 12px;
+  --selune-radius-lg: 16px;
+  --selune-radius-pill: 9999px;
+  --selune-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --selune-dur-fast: 120ms;
+  --selune-dur-med: 220ms;
+  --selune-header-h: 64px;
+  --selune-max-w: 1240px;
+}
+
+[data-theme="vellum"] {
+  color-scheme: light;
+
+  --selune-sys-color-primary: #08665E;
+  --selune-sys-color-on-primary: #FFFFFF;
+  --selune-sys-color-primary-container: #CCF5EC;
+  --selune-sys-color-on-primary-container: #043A35;
+
+  --selune-sys-color-secondary: #035E91;
+  --selune-sys-color-on-secondary: #FFFFFF;
+  --selune-sys-color-secondary-container: #D6F0FD;
+  --selune-sys-color-on-secondary-container: #072E4A;
+
+  --selune-sys-color-tertiary: #6324C9;
+  --selune-sys-color-on-tertiary: #FFFFFF;
+  --selune-sys-color-tertiary-container: #EAE2FF;
+  --selune-sys-color-on-tertiary-container: #2A0D5E;
+
+  --selune-sys-color-warning: #8A3B0B;
+  --selune-sys-color-on-warning: #FFFFFF;
+  --selune-sys-color-warning-container: #FEF0C7;
+  --selune-sys-color-on-warning-container: #451A03;
+
+  --selune-sys-color-error: #AD1237;
+  --selune-sys-color-on-error: #FFFFFF;
+  --selune-sys-color-error-container: #FFE0E6;
+  --selune-sys-color-on-error-container: #520518;
+
+  --selune-sys-color-silver: #1E293B;
+  --selune-sys-color-on-silver: #F7F9FC;
+  --selune-sys-color-silver-container: #DFE7F2;
+  --selune-sys-color-on-silver-container: #0F172A;
+
+  --selune-sys-color-surface-container-lowest: #FFFFFF;
+  --selune-sys-color-surface: #F7F9FC;
+  --selune-sys-color-surface-container-low: #F0F4FA;
+  --selune-sys-color-surface-container: #E7EEF7;
+  --selune-sys-color-surface-container-high: #DEE7F3;
+  --selune-sys-color-surface-container-highest: #D4E0EE;
+
+  --selune-sys-color-on-surface: #0B1324;
+  --selune-sys-color-on-surface-variant: #2E4260;
+  --selune-sys-color-on-surface-muted: #405370;
+  --selune-sys-color-outline: #556A8A;
+  --selune-sys-color-outline-variant: #B8C8DC;
+
+  --selune-sys-color-inverse-surface: #101A30;
+  --selune-sys-color-inverse-on-surface: #F0F5FC;
+  --selune-sys-color-inverse-primary: #38E8C6;
+
+  --selune-header-bg: var(--selune-surface-container-low);
+  --selune-code-bg: #EFF4FB;
+}
+
+/* ==========================================================================
+   Reset & Themed Browser Surfaces
+   ========================================================================== */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html {
+  font-size: 16px;
+  scroll-behavior: smooth;
+  scroll-padding-top: calc(var(--selune-header-h) + 20px);
+  background: var(--selune-bg-canvas);
+  color: var(--selune-text-primary);
+  -webkit-text-size-adjust: 100%;
+}
+
+/* Dynamic anchor offset driven by ResizeObserver updating --selune-header-h */
+section[id],
+article[id],
+h1[id],
+h2[id],
+h3[id],
+h4[id],
+[data-category][id] {
+  scroll-margin-top: calc(var(--selune-header-h) + 20px);
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  font-family: var(--selune-font-sans);
+  font-size: 1rem;
+  line-height: 1.62;
+  color: var(--selune-text-primary);
+  background: var(--selune-bg-canvas);
+  overflow-x: clip;
+  caret-color: var(--selune-moonglow);
+  transition: background-color var(--selune-dur-med) var(--selune-ease-standard),
+              color var(--selune-dur-med) var(--selune-ease-standard);
+}
+
+::selection {
+  background: var(--selune-selection-bg);
+  color: var(--selune-selection-fg);
+}
+
+:focus-visible {
+  outline: 2px solid var(--selune-silverfire);
+  outline-offset: 2px;
+  border-radius: var(--selune-radius-xs);
+}
+
+/* Visually hidden live status announcer */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Custom themed scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--selune-border-strong) transparent;
+}
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--selune-border-strong);
+  border-radius: var(--selune-radius-pill);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--selune-text-muted);
+}
+
+img, svg {
+  display: block;
+  max-width: 100%;
+}
+
+img {
+  height: auto;
+}
+
+a {
+  color: var(--selune-silverfire);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
+  text-decoration-color: color-mix(in srgb, var(--selune-silverfire) 45%, transparent);
+  transition: color var(--selune-dur-fast) var(--selune-ease-standard),
+              text-decoration-color var(--selune-dur-fast) var(--selune-ease-standard);
+}
+
+a:hover {
+  color: var(--selune-moonglow);
+  text-decoration-color: currentColor;
+}
+
+/* Skip link for keyboard accessibility */
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 200;
+  padding: 0.6rem 1rem;
+  background: var(--selune-silverfire);
+  color: var(--selune-on-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+.skip-link:focus {
+  left: 1rem;
+  top: 1rem;
+  border-radius: var(--selune-radius-sm);
+}
+
+/* ==========================================================================
+   Typography (65-75ch reading measure, balanced headings, tabular numerals)
+   ========================================================================== */
+h1, h2, h3, h4 {
+  font-family: var(--selune-font-display);
+  color: var(--selune-text-primary);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  margin-top: 2.5rem;
+  margin-bottom: 0.75rem;
+}
+
+h1 {
+  font-size: clamp(2rem, 3.6vw, 3.1rem);
+  letter-spacing: -0.028em;
+  line-height: 1.12;
+  margin-top: 0;
+  margin-bottom: 1rem;
+}
+
+h2 {
+  font-size: clamp(1.45rem, 2.2vw, 1.95rem);
+  padding-bottom: 0.45rem;
+  border-bottom: 1px solid var(--selune-border-subtle);
+}
+
+h3 {
+  font-size: 1.2rem;
+  margin-top: 1.75rem;
+  margin-bottom: 0.5rem;
+}
+
+h4 {
+  font-size: 1.02rem;
+  margin-top: 1.25rem;
+  margin-bottom: 0.4rem;
+}
+
+p, li {
+  max-width: 72ch;
+  color: var(--selune-text-secondary);
+}
+
+p {
+  margin-top: 0;
+  margin-bottom: 1rem;
+}
+
+strong {
+  color: var(--selune-text-primary);
+  font-weight: 600;
+}
+
+ul, ol {
+  margin: 0 0 1.15rem;
+  padding-left: 1.35rem;
+}
+
+li + li {
+  margin-top: 0.35rem;
+}
+
+code, pre, kbd, .mono, .digest, .metric-value {
+  font-family: var(--selune-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+code {
+  font-size: 0.875em;
+  padding: 0.14em 0.38em;
+  border-radius: var(--selune-radius-xs);
+  background: var(--selune-surface-high);
+  color: var(--selune-text-primary);
+  word-break: break-word;
+}
+
+kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.5em;
+  padding: 0.1em 0.4em;
+  font-size: 0.78em;
+  line-height: 1.3;
+  color: var(--selune-text-primary);
+  background: var(--selune-surface-highest);
+  border: 1px solid var(--selune-outline);
+  border-radius: var(--selune-radius-xs);
+}
+
+/* ==========================================================================
+   Sticky Navigation Header (Opaque M3 surface + 1px bottom rule, zero blur)
+   ========================================================================== */
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  min-height: var(--selune-header-h);
+  background: var(--selune-surface-container-low);
+  border-bottom: 1px solid var(--selune-border-subtle);
+}
+
+.header-inner {
+  max-width: var(--selune-max-w);
+  margin: 0 auto;
+  padding: 0.65rem 1.25rem;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.brand-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  text-decoration: none;
+  color: var(--selune-text-primary);
+  font-family: var(--selune-font-display);
+  font-weight: 700;
+  font-size: 1.08rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.brand-link:hover {
+  color: var(--selune-moonglow);
+}
+
+.site-nav {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-wrap: wrap;
+}
+
+.site-nav a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.4rem 0.72rem;
+  border-radius: var(--selune-radius-sm);
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--selune-text-secondary);
+  text-decoration: none;
+  transition: background-color var(--selune-dur-fast) var(--selune-ease-standard),
+              color var(--selune-dur-fast) var(--selune-ease-standard);
+}
+
+.site-nav a:hover {
+  background: var(--selune-surface-high);
+  color: var(--selune-text-primary);
+}
+
+/* Material 3 paired container / on-container tokens for active navigation */
+.site-nav a[aria-current="page"],
+.site-nav a.active {
+  background: var(--selune-sys-color-primary-container);
+  color: var(--selune-sys-color-on-primary-container);
+  font-weight: 600;
+}
+
+.header-controls {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  position: relative;
+}
+
+.search-wrap,
+.search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.search-wrap .icon,
+.search-box .icon {
+  position: absolute;
+  left: 0.7rem;
+  color: var(--selune-text-muted);
+  pointer-events: none;
+}
+
+/* Search input border uses --selune-outline (>= 4.7:1 in Vellum, >= 5.1:1 in Midnight) */
+#site-search {
+  width: clamp(160px, 18vw, 250px);
+  height: 36px;
+  padding: 0 2rem 0 2.15rem;
+  font-family: var(--selune-font-sans);
+  font-size: 0.875rem;
+  color: var(--selune-text-primary);
+  background: var(--selune-surface);
+  border: 1px solid var(--selune-outline);
+  border-radius: var(--selune-radius-pill);
+  transition: border-color var(--selune-dur-fast) var(--selune-ease-standard),
+              width var(--selune-dur-med) var(--selune-ease-standard);
+}
+
+#site-search::placeholder {
+  color: var(--selune-text-muted);
+}
+
+#site-search:focus {
+  border-color: var(--selune-silverfire);
+  outline: 2px solid color-mix(in srgb, var(--selune-silverfire) 35%, transparent);
+  outline-offset: 0;
+}
+
+.search-kbd {
+  position: absolute;
+  right: 0.55rem;
+  font-size: 0.72rem;
+  pointer-events: none;
+}
+
+/* Anchored to .header-controls so dropdown never clips left edge on mobile */
+#search-results {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: min(440px, calc(100vw - 2rem));
+  max-height: 70vh;
+  overflow-y: auto;
+  list-style: none;
+  margin: 0;
+  background: var(--selune-surface-container-low);
+  border: 1px solid var(--selune-outline);
+  border-radius: var(--selune-radius-md);
+  padding: 0.4rem;
+  z-index: 150;
+  display: none;
+}
+
+#search-results.open {
+  display: block;
+}
+
+.search-results-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+#search-results li,
+.search-results-list li {
+  max-width: none;
+  margin: 0;
+}
+
+.search-result-item {
+  display: block;
+  padding: 0.65rem 0.75rem;
+  border-radius: var(--selune-radius-sm);
+  text-decoration: none;
+  color: var(--selune-text-primary);
+}
+
+.search-result-item:hover,
+.search-result-item:focus-visible {
+  background: var(--selune-surface-high);
+  color: var(--selune-text-primary);
+}
+
+.search-result-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+
+.search-result-meta {
+  font-size: 0.82rem;
+  color: var(--selune-text-muted);
+  margin-top: 0.2rem;
+}
+
+.search-empty {
+  padding: 1rem;
+  text-align: center;
+  font-size: 0.88rem;
+  color: var(--selune-text-muted);
+}
+
+#theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  height: 36px;
+  padding: 0 0.8rem;
+  font-family: var(--selune-font-sans);
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: var(--selune-text-primary);
+  background: var(--selune-surface);
+  border: 1px solid var(--selune-outline);
+  border-radius: var(--selune-radius-pill);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--selune-dur-fast) var(--selune-ease-standard),
+              border-color var(--selune-dur-fast) var(--selune-ease-standard);
+}
+
+#theme-toggle:hover {
+  background: var(--selune-surface-high);
+  border-color: var(--selune-silverfire);
+}
+
+/* ==========================================================================
+   Icons (Normalized 16x16 SVG vectors with 1.5px stroke — zero emoji icons)
+   ========================================================================== */
+.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  vertical-align: -0.18em;
+}
+
+.icon svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ==========================================================================
+   Page Container, Desktop Sidebar TOC & Mobile Collapsible TOC
+   ========================================================================== */
+.container,
+.page-shell {
+  max-width: var(--selune-max-w);
+  margin: 0 auto;
+  padding: 2rem 1.25rem 4rem;
+}
+
+.doc-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 230px;
+  gap: 2.5rem;
+  align-items: start;
+}
+
+.doc-layout--left {
+  grid-template-columns: 230px minmax(0, 1fr);
+}
+
+.doc-main {
+  min-width: 0;
+}
+
+/* Single elevation cue: tonal container step (no redundant border) */
+.toc,
+.doc-toc {
+  position: sticky;
+  top: calc(var(--selune-header-h) + 1.5rem);
+  padding: 1rem 1rem 1rem 1.1rem;
+  background: var(--selune-surface-low);
+  border: 0;
+  border-radius: var(--selune-radius-md);
+  font-size: 0.85rem;
+}
+
+.toc-title {
+  font-family: var(--selune-font-display);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--selune-text-muted);
+  margin: 0 0 0.65rem;
+}
+
+.toc ul,
+.doc-toc ul,
+.mobile-toc ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.toc li,
+.doc-toc li,
+.mobile-toc li {
+  max-width: none;
+}
+
+.toc li + li,
+.doc-toc li + li,
+.mobile-toc li + li {
+  margin-top: 0.3rem;
+}
+
+.toc a,
+.doc-toc a,
+.mobile-toc a {
+  display: block;
+  padding: 0.24rem 0.5rem;
+  border-radius: var(--selune-radius-xs);
+  color: var(--selune-text-muted);
+  text-decoration: none;
+  line-height: 1.38;
+}
+
+.toc a:hover,
+.doc-toc a:hover,
+.mobile-toc a:hover {
+  color: var(--selune-text-primary);
+  background: var(--selune-surface-high);
+}
+
+/* Active scrollspy uses M3 paired container/on-container tokens + aria-current="location" */
+.toc a.active,
+.toc a[aria-current="location"],
+.doc-toc a.active,
+.doc-toc a[aria-current="location"],
+.mobile-toc a.active,
+.mobile-toc a[aria-current="location"] {
+  background: var(--selune-sys-color-primary-container);
+  color: var(--selune-sys-color-on-primary-container);
+  font-weight: 600;
+}
+
+/* Collapsible mobile TOC (hidden on desktop > 1024px, shown after intro on <= 1024px) */
+.mobile-toc {
+  display: none;
+  margin: 0 0 1.75rem;
+  background: var(--selune-surface-low);
+  border: 0;
+  border-radius: var(--selune-radius-md);
+  font-size: 0.88rem;
+}
+
+.mobile-toc > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.72rem 1rem;
+  font-family: var(--selune-font-display);
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--selune-text-primary);
+  cursor: pointer;
+}
+
+.mobile-toc > summary::-webkit-details-marker {
+  display: none;
+}
+
+.mobile-toc-chevron {
+  transition: transform var(--selune-dur-fast) var(--selune-ease-standard);
+}
+
+.mobile-toc[open] .mobile-toc-chevron {
+  transform: rotate(180deg);
+}
+
+.mobile-toc ul {
+  padding: 0 0.75rem 0.85rem;
+  border-top: 1px solid var(--selune-border-subtle);
+  padding-top: 0.65rem;
+}
+
+section + section {
+  margin-top: 3rem;
+}
+
+/* ==========================================================================
+   Hero Layout (Single tonal surface, zero nested cards, flat evidence row)
+   ========================================================================== */
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(240px, 0.9fr);
+  gap: 2.25rem;
+  align-items: center;
+  padding: 2rem;
+  background: var(--selune-surface-low);
+  border: 0;
+  border-radius: var(--selune-radius-lg);
+}
+
+.hero-lead,
+.lead {
+  font-size: 1.1rem;
+  line-height: 1.58;
+  color: var(--selune-text-secondary);
+  max-width: 64ch;
+  margin-bottom: 1.35rem;
+}
+
+.hero-scope {
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--selune-text-muted);
+  margin-top: -0.5rem;
+  margin-bottom: 1.15rem;
+}
+
+/* No nested card border around hero artwork */
+.hero-media {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--selune-radius-md);
+  overflow: hidden;
+  background: transparent;
+}
+
+.hero-media img {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: var(--selune-radius-md);
+}
+
+.hero-actions,
+.cta-row,
+.btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  margin-top: 1.25rem;
+}
+
+/* Flattened evidence row: zero card-in-card inside hero or scorecard */
+.evidence-row,
+.hero .grid-auto {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 1.15rem 1.5rem;
+  margin-top: 1.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--selune-border-subtle);
+}
+
+.evidence-item,
+.evidence-row > *,
+.hero .plate,
+.hero .panel,
+.callout .plate,
+.callout .panel {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+}
+
+.evidence-item strong,
+.hero .plate strong {
+  display: block;
+  font-family: var(--selune-font-display);
+  font-size: 0.96rem;
+  color: var(--selune-text-primary);
+  margin-bottom: 0.25rem;
+}
+
+.evidence-item p,
+.hero .plate p {
+  font-size: 0.88rem;
+  margin-bottom: 0;
+}
+
+/* ==========================================================================
+   Buttons & Chips (High-contrast outlines, crisp hover/focus states)
+   ========================================================================== */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 40px;
+  padding: 0.55rem 1.1rem;
+  font-family: var(--selune-font-sans);
+  font-size: 0.92rem;
+  font-weight: 600;
+  border-radius: var(--selune-radius-sm);
+  border: 1px solid var(--selune-outline);
+  background: var(--selune-surface-high);
+  color: var(--selune-text-primary);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color var(--selune-dur-fast) var(--selune-ease-standard),
+              border-color var(--selune-dur-fast) var(--selune-ease-standard),
+              transform var(--selune-dur-fast) var(--selune-ease-standard);
+}
+
+.btn:hover {
+  background: var(--selune-surface-highest);
+  color: var(--selune-text-primary);
+  text-decoration: none;
+}
+
+.btn:active {
+  transform: translateY(1px);
+}
+
+.btn-primary {
+  background: var(--selune-moonglow);
+  border-color: var(--selune-moonglow);
+  color: var(--selune-on-accent);
+}
+
+.btn-primary:hover {
+  background: color-mix(in srgb, var(--selune-moonglow) 88%, white);
+  border-color: color-mix(in srgb, var(--selune-moonglow) 88%, white);
+  color: var(--selune-on-accent);
+}
+
+.btn-secondary {
+  background: var(--selune-surface);
+  border-color: var(--selune-outline);
+  color: var(--selune-text-primary);
+}
+
+.btn-accent {
+  background: var(--selune-silverfire);
+  border-color: var(--selune-silverfire);
+  color: var(--selune-on-accent);
+}
+.btn-accent:hover {
+  background: color-mix(in srgb, var(--selune-silverfire) 88%, white);
+  color: var(--selune-on-accent);
+}
+
+/* Filter chips on tools.html */
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  align-items: center;
+  margin: 1.25rem 0 1.5rem;
+}
+
+.chip,
+[data-filter] {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.38rem 0.82rem;
+  font-family: var(--selune-font-sans);
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: var(--selune-text-secondary);
+  background: var(--selune-surface);
+  border: 1px solid var(--selune-outline);
+  border-radius: var(--selune-radius-pill);
+  cursor: pointer;
+  transition: background-color var(--selune-dur-fast) var(--selune-ease-standard),
+              color var(--selune-dur-fast) var(--selune-ease-standard),
+              border-color var(--selune-dur-fast) var(--selune-ease-standard);
+}
+
+.chip:hover,
+[data-filter]:hover {
+  background: var(--selune-surface-high);
+  color: var(--selune-text-primary);
+  border-color: var(--selune-silverfire);
+}
+
+.chip.active,
+[data-filter].active,
+[data-filter][aria-pressed="true"] {
+  background: var(--selune-sys-color-primary-container);
+  border-color: var(--selune-moonglow);
+  color: var(--selune-sys-color-on-primary-container);
+  font-weight: 600;
+}
+
+/* ==========================================================================
+   Grids, Panels & Tool Entries (Single-Declaration Elevation Rule!)
+   ========================================================================== */
+.grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+
+.grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+
+.grid-auto {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 1.15rem;
+}
+
+/* Standard containers declare elevation ONCE: tonal surface step, zero border */
+.panel,
+.plate,
+.tool-entry,
+.tool-card,
+.callout {
+  background: var(--selune-surface);
+  border: 0;
+  border-radius: var(--selune-radius-md);
+  padding: 1.25rem 1.35rem;
+}
+
+a.panel {
+  display: block;
+  text-decoration: none;
+  transition: background-color var(--selune-dur-fast) var(--selune-ease-standard);
+}
+
+a.panel:hover {
+  background: var(--selune-surface-high);
+}
+
+.panel h3,
+.plate h3,
+.tool-entry h3,
+.tool-card h3 {
+  margin-top: 0;
+}
+
+/* Trust Boundary Visual Grammar (DESIGN.md Sec 2.4): single cue per panel */
+.trust-core {
+  background: var(--selune-surface);
+  border: 0;
+}
+
+/* Optional overlays use dashed boundary cue on canvas (no tonal fill step) */
+.trust-optional {
+  background: transparent;
+  border: 1px dashed var(--selune-amethyst);
+}
+
+.tool-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.tool-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-bottom: 0.65rem;
+}
+
+.tool-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.tool-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem 1.5rem;
+  margin: 0.75rem 0;
+}
+
+.tool-details dt {
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--selune-text-muted);
+  margin-bottom: 0.2rem;
+}
+
+.tool-details dd {
+  margin: 0;
+  font-size: 0.92rem;
+  color: var(--selune-text-secondary);
+}
+
+.hidden-by-filter {
+  display: none !important;
+}
+
+/* Brief highlight when revealing a search target row */
+.search-target-flash {
+  outline: 2px solid var(--selune-moonglow);
+  outline-offset: 2px;
+}
+
+/* ==========================================================================
+   Badges: M3 Paired Container/On-Container Tokens + 10-State Evidence Roles
+   ========================================================================== */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.16rem 0.56rem;
+  font-family: var(--selune-font-mono);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.4;
+  border-radius: var(--selune-radius-pill);
+  border: 0;
+  background: var(--selune-sys-color-silver-container);
+  color: var(--selune-sys-color-on-silver-container);
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+a.badge:hover {
+  background: var(--selune-surface-highest);
+  color: var(--selune-text-primary);
+}
+
+/* Provenance & Tier classes */
+.badge-measured,
+.provenance-measured {
+  background: var(--selune-sys-color-primary-container);
+  color: var(--selune-sys-color-on-primary-container);
+}
+
+.badge-simulated,
+.provenance-simulated,
+.badge-governance {
+  background: var(--selune-sys-color-tertiary-container);
+  color: var(--selune-sys-color-on-tertiary-container);
+}
+
+.badge-core,
+.badge-commit {
+  background: var(--selune-sys-color-secondary-container);
+  color: var(--selune-sys-color-on-secondary-container);
+}
+
+.badge-optional {
+  background: transparent;
+  color: var(--selune-amethyst);
+  border: 1px dashed var(--selune-amethyst);
+}
+
+.badge-experimental {
+  background: var(--selune-sys-color-warning-container);
+  color: var(--selune-sys-color-on-warning-container);
+}
+
+/* Exact 10-value moonbit-evidence/1 status tokens */
+.ev-proved {
+  background: var(--selune-sys-color-primary-container);
+  color: var(--selune-sys-color-on-primary-container);
+}
+.ev-passed {
+  background: var(--selune-sys-color-secondary-container);
+  color: var(--selune-sys-color-on-secondary-container);
+}
+.ev-failed,
+.ev-disproved,
+.ev-counterexample,
+.ev-tool-error {
+  background: var(--selune-sys-color-error-container);
+  color: var(--selune-sys-color-on-error-container);
+}
+.ev-timeout,
+.ev-unknown,
+.ev-unsupported {
+  background: var(--selune-sys-color-warning-container);
+  color: var(--selune-sys-color-on-warning-container);
+}
+.ev-cancelled {
+  background: var(--selune-sys-color-silver-container);
+  color: var(--selune-sys-color-on-silver-container);
+}
+
+/* ==========================================================================
+   Code Blocks, Diagrams & Pinned Copy Button (Only <pre>/<code> scrolls!)
+   ========================================================================== */
+.code-block {
+  position: relative;
+  margin: 0.9rem 0 1.25rem;
+  border-radius: var(--selune-radius-md);
+  background: var(--selune-code-bg);
+  border: 0;
+  overflow: hidden;
+}
+
+pre {
+  position: relative;
+  margin: 0.9rem 0 1.25rem;
+  padding: 1rem 5rem 1rem 1.15rem;
+  overflow-x: auto;
+  border-radius: var(--selune-radius-md);
+  background: var(--selune-code-bg);
+  border: 0;
+  font-size: 0.855rem;
+  line-height: 1.55;
+  color: var(--selune-text-primary);
+}
+
+.code-block > pre {
+  margin: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+pre code {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: inherit;
+  word-break: normal;
+  white-space: pre;
+}
+
+.diagram-ascii {
+  font-size: 0.78rem;
+  line-height: 1.42;
+  padding: 1.15rem;
+}
+
+.copy-btn {
+  position: absolute;
+  top: 0.55rem;
+  right: 0.55rem;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.28rem 0.62rem;
+  font-family: var(--selune-font-mono);
+  font-size: 0.74rem;
+  color: var(--selune-text-primary);
+  background: var(--selune-surface-high);
+  border: 1px solid var(--selune-outline);
+  border-radius: var(--selune-radius-xs);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--selune-dur-fast) var(--selune-ease-standard),
+              color var(--selune-dur-fast) var(--selune-ease-standard),
+              border-color var(--selune-dur-fast) var(--selune-ease-standard);
+}
+
+.copy-btn:hover {
+  background: var(--selune-surface-highest);
+  border-color: var(--selune-silverfire);
+}
+
+.copy-btn.copied {
+  background: var(--selune-sys-color-primary-container);
+  color: var(--selune-sys-color-on-primary-container);
+  border-color: var(--selune-moonglow);
+}
+
+.copy-btn.copy-failed {
+  background: var(--selune-sys-color-error-container);
+  color: var(--selune-sys-color-on-error-container);
+  border-color: var(--selune-umbra);
+}
+
+/* Inline command row inside tool entries: ONLY <code> scrolls, Copy stays pinned! */
+.cmd-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  margin-top: 0.65rem;
+  background: var(--selune-code-bg);
+  border: 0;
+  border-radius: var(--selune-radius-sm);
+  overflow: hidden;
+}
+
+.cmd-row code {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  background: transparent;
+  border: 0;
+  padding: 0.15rem 0;
+  white-space: nowrap;
+  font-size: 0.83rem;
+}
+
+.cmd-row .copy-btn {
+  position: static;
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   Tables (Tabular numerals, horizontal scroll wrapper, tonal container)
+   ========================================================================== */
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  margin: 1rem 0 1.5rem;
+  border: 0;
+  border-radius: var(--selune-radius-md);
+  background: var(--selune-surface);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+thead th {
+  text-align: left;
+  padding: 0.7rem 0.9rem;
+  font-family: var(--selune-font-display);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--selune-text-muted);
+  background: var(--selune-surface-high);
+  border-bottom: 1px solid var(--selune-border-subtle);
+}
+
+tbody td {
+  padding: 0.68rem 0.9rem;
+  color: var(--selune-text-secondary);
+  border-bottom: 1px solid var(--selune-border-subtle);
+  vertical-align: top;
+}
+
+tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+tbody tr:hover td {
+  background: color-mix(in srgb, var(--selune-surface-high) 55%, transparent);
+}
+
+/* ==========================================================================
+   Figures, Art Gallery & Interactive Design Token Swatches
+   ========================================================================== */
+figure {
+  margin: 1.25rem 0 1.75rem;
+  padding: 0.85rem;
+  background: var(--selune-surface-low);
+  border: 0;
+  border-radius: var(--selune-radius-md);
+}
+
+figure img {
+  width: 100%;
+  border-radius: var(--selune-radius-sm);
+}
+
+figcaption {
+  margin-top: 0.65rem;
+  font-size: 0.86rem;
+  color: var(--selune-text-muted);
+  line-height: 1.48;
+}
+
+.swatch-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 0.85rem;
+  margin: 1rem 0 1.5rem;
+}
+
+.swatch {
+  background: var(--selune-surface);
+  border: 0;
+  border-radius: var(--selune-radius-sm);
+  overflow: hidden;
+}
+
+.swatch-chip {
+  display: block;
+  width: 100%;
+  height: 52px;
+  border-bottom: 1px solid var(--selune-border-subtle);
+}
+
+.swatch-info {
+  padding: 0.55rem 0.7rem;
+  font-size: 0.8rem;
+}
+
+.swatch-name {
+  display: block;
+  font-weight: 600;
+  color: var(--selune-text-primary);
+}
+
+.swatch-token {
+  display: block;
+  font-family: var(--selune-font-mono);
+  font-size: 0.74rem;
+  color: var(--selune-text-muted);
+  margin-top: 0.15rem;
+}
+
+/* ==========================================================================
+   Footer
+   ========================================================================== */
+.site-footer {
+  margin-top: 4rem;
+  border-top: 1px solid var(--selune-border-subtle);
+  background: var(--selune-surface-low);
+  padding: 2rem 1.25rem;
+  font-size: 0.88rem;
+  color: var(--selune-text-muted);
+}
+
+.footer-inner {
+  max-width: var(--selune-max-w);
+  margin: 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.footer-links a {
+  color: var(--selune-text-secondary);
+  text-decoration: none;
+}
+
+.footer-links a:hover {
+  color: var(--selune-moonglow);
+}
+
+/* ==========================================================================
+   Responsive Breakpoints (Zero horizontal overflow at 375px / 768px / 1280px)
+   ========================================================================== */
+@media (max-width: 1024px) {
+  .doc-layout,
+  .doc-layout--left {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+  }
+  aside.toc,
+  aside.doc-toc {
+    display: none;
+  }
+  .mobile-toc {
+    display: block;
+  }
+  .grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 1.35rem;
+  }
+  .grid-2,
+  .grid-3,
+  .tool-details {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .header-inner {
+    padding: 0.6rem 0.9rem;
+    gap: 0.6rem;
+  }
+  .header-controls {
+    width: 100%;
+    margin-left: 0;
+    justify-content: space-between;
+  }
+  .search-wrap,
+  .search-box {
+    flex: 1;
+    min-width: 0;
+  }
+  #site-search {
+    width: 100%;
+  }
+  /* Anchored to full .header-controls row: impossible to clip off left/right edge */
+  #search-results {
+    left: 0;
+    right: 0;
+    width: 100%;
+  }
+  .container,
+  .page-shell {
+    padding: 1.35rem 0.95rem 3rem;
+  }
+}
+
+/* ==========================================================================
+   Reduced Motion
+   ========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

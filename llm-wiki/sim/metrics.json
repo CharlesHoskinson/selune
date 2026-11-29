@@ -1,0 +1,38 @@
+{
+  "moon_manifest_syntax_errors": {
+    "collector": [
+      "python3",
+      "llm-wiki/tools/sim_collectors/selune_metrics.py",
+      "moon_manifest_syntax_errors"
+    ],
+    "unit": "count",
+    "description": "Legacy moon.mod.json or moon.pkg.json manifests found under libs/"
+  },
+  "veil_mc_unbounded_oom": {
+    "collector": [
+      "python3",
+      "llm-wiki/tools/sim_collectors/selune_metrics.py",
+      "veil_mc_unbounded_oom"
+    ],
+    "unit": "flag",
+    "description": "1 if spec/cell_lifecycle_test.qnt lacks finite mcStateBound constraint, else 0"
+  },
+  "wcag_contrast_failures": {
+    "collector": [
+      "python3",
+      "llm-wiki/tools/sim_collectors/selune_metrics.py",
+      "wcag_contrast_failures"
+    ],
+    "unit": "count",
+    "description": "Contrast pairs failing WCAG AA in docs/brand/tokens.json"
+  },
+  "stale_metric_drift_count": {
+    "collector": [
+      "python3",
+      "llm-wiki/tools/sim_collectors/selune_metrics.py",
+      "stale_metric_drift_count"
+    ],
+    "unit": "count",
+    "description": "Pre-remediation stale version or count markers detected in canonical docs and toolchain.lock"
+  }
+}

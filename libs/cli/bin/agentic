@@ -1,0 +1,4686 @@
+#!/usr/bin/env python3
+"""
+`agentic` CLI — Selûne (MoonBit Agentic Programming Platform, Secs 17, 18, 19)
+
+Hardened Iteration 2 implementation:
+- P0-01: Atomic Git tree CAS publication (`write-tree` + `commit-tree` + `update-ref` CAS,
+         never touching or staging the shared repo working tree/index before CAS).
+- P0-02: Inverse revert tree materialized via `git merge-tree --write-tree` BEFORE validation;
+         supersession recorded in an immutable append-only event log ONLY AFTER landing.
+- P0-03: Every candidate `moon check`, `moon test`, and `moon test --outline` runs inside
+         hermetic `bwrap --unshare-all --unshare-net --clearenv` with enforced timeouts.
+- P0-04: Mandatory obligations (`integrity_gate`, `whole_program_check`, `unit_tests`), live
+         `toolchain.lock` digest matching, full cache key (method+spec+closure+toolchain),
+         no fake skipped whole-program receipts.
+- P0-05: Immutable content-addressed evidence files (SHA-256 verified before commit and never
+         mutated after write; landing/supersession tracked in `evidence_events.jsonl`).
+- P0-06: `publish --revision <rev>` materializes the exact immutable Git commit tree via
+         `git archive`, fails closed if `moon info` fails, and tags provenance honestly.
+- P0-07: 100% Draft 2020-12 schema conformance across fact shards, manifests, evidence records,
+         and context packs via `libs/facts/tools/schema_codecs.py`.
+- P0-14 / P1-10: Unified secret-redaction, prompt-injection quarantine, held-out filtering
+         (including Markdown), pack-scoped expansion handles, and one strict total token budget.
+- P0-15: Compiler-resolved `moon test --outline` inventory integrity gate + assertion/spec check.
+- P1-01: Package-scoped compiler-resolved `Rename` delegated to `libs/edit/tools/edit_engine.py`.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import resource
+import shutil
+import signal
+import stat
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+PLATFORM_ROOT = Path(__file__).resolve().parents[3]
+FACTS_TOOLS = PLATFORM_ROOT / "libs" / "facts" / "tools"
+EXPORT_TOOLS = PLATFORM_ROOT / "libs" / "export" / "tools"
+CONTEXT_BRIDGE = PLATFORM_ROOT / "libs" / "context" / "bridge"
+KNOWLEDGE_BRIDGE = PLATFORM_ROOT / "libs" / "knowledge" / "bridge"
+EDIT_ENGINE_PY = PLATFORM_ROOT / "libs" / "edit" / "tools" / "edit_engine.py"
+SCHEMAS_DIR = PLATFORM_ROOT / "schemas"
+
+for _p in (FACTS_TOOLS, EXPORT_TOOLS, CONTEXT_BRIDGE, KNOWLEDGE_BRIDGE):
+    if _p.exists() and str(_p) not in sys.path:
+        sys.path.insert(0, str(_p))
+
+import fact_store as fs_mod  # noqa: E402
+import schema_codecs as sc_mod  # noqa: E402
+import exporters as exp_mod  # noqa: E402
+import context_engine as ctx_mod  # noqa: E402
+
+EVIDENCE_STATUS_VOCAB = frozenset(
+    {
+        "proved",
+        "passed",
+        "failed",
+        "disproved",
+        "counterexample",
+        "timeout",
+        "unknown",
+        "unsupported",
+        "cancelled",
+        "tool-error",
+    }
+)
+ACCEPTABLE_STATUSES = frozenset({"proved", "passed"})
+MANDATORY_OBLIGATIONS = ("integrity_gate", "whole_program_check", "unit_tests")
+SANDBOX_POLICY_ID = "bwrap-unshare-all-net:ro-src:clearenv:C:UTC"
+DEFAULT_MEMORY_MB = 4096
+DEFAULT_TASKS_MAX = 512
+MAX_CAPTURED_OUTPUT_BYTES = 2 * 1024 * 1024
+DISCLOSURE_POLICY_VERSION = "selune-disclosure/1"
+
+
+# ---------------------------------------------------------------------------
+# Deterministic Helpers & Environment
+# ---------------------------------------------------------------------------
+
+
+def moon_env() -> dict[str, str]:
+    env = os.environ.copy()
+    moon_bin = str(Path.home() / ".moon" / "bin")
+    path = env.get("PATH", "")
+    if moon_bin not in path.split(os.pathsep):
+        env["PATH"] = f"{moon_bin}{os.pathsep}{path}" if path else moon_bin
+    env["LC_ALL"] = "C"
+    env["TZ"] = "UTC"
+    return env
+
+
+def canonical_json(obj: Any) -> str:
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+def sha256_hex(data: str | bytes) -> str:
+    raw = data.encode("utf-8") if isinstance(data, str) else data
+    return hashlib.sha256(raw).hexdigest()
+
+
+def now_ms() -> int:
+    return int(time.time() * 1000)
+
+
+def ensure_agentic_dir(repo: Path) -> Path:
+    adir = repo / ".agentic"
+    for sub in (
+        "fact_store",
+        "packs",
+        "candidates",
+        "worktrees",
+        "handles",
+        "evidence",
+        "evidence_cache",
+        "journal",
+        "telemetry",
+    ):
+        (adir / sub).mkdir(parents=True, exist_ok=True)
+    exclude = repo / ".git" / "info" / "exclude"
+    if exclude.parent.exists():
+        existing = exclude.read_text(encoding="utf-8") if exclude.exists() else ""
+        if ".agentic/" not in existing.splitlines():
+            with open(exclude, "a", encoding="utf-8") as f:
+                if existing and not existing.endswith("\n"):
+                    f.write("\n")
+                f.write(".agentic/\n")
+    return adir
+
+
+# ---------------------------------------------------------------------------
+# Hermetic Bubblewrap (`bwrap`) Sandbox Execution (P0-03)
+# ---------------------------------------------------------------------------
+
+
+def _read_stream_bounded(stream: Any, limit_bytes: int, out_buf: list[bytes], trunc_flag: list[bool]) -> None:
+    total = 0
+    try:
+        while True:
+            chunk = stream.read(8192)
+            if not chunk:
+                break
+            if total < limit_bytes:
+                keep = chunk[: limit_bytes - total]
+                out_buf.append(keep)
+                total += len(keep)
+                if len(keep) < len(chunk):
+                    trunc_flag[0] = True
+            else:
+                trunc_flag[0] = True
+    finally:
+        try:
+            stream.close()
+        except OSError:
+            pass
+
+
+def _systemd_user_bus_available() -> bool:
+    if not shutil.which("systemd-run"):
+        return False
+    if os.environ.get("DBUS_SESSION_BUS_ADDRESS"):
+        return True
+    xdg = os.environ.get("XDG_RUNTIME_DIR", "")
+    return bool(xdg and os.path.exists(os.path.join(xdg, "bus")))
+
+
+def run_moon_in_bwrap_checked(
+    work_dir: Path,
+    moon_args: list[str],
+    *,
+    repo: Path | None = None,
+    timeout_s: int = 120,
+    writable_src: bool = False,
+    memory_mb: int = DEFAULT_MEMORY_MB,
+    tasks_max: int = DEFAULT_TASKS_MAX,
+    max_output_bytes: int = MAX_CAPTURED_OUTPUT_BYTES,
+) -> tuple[str, int, str, dict[str, Any]]:
+    """Execute `moon <moon_args>` inside hermetic `bwrap --unshare-all --unshare-net --clearenv`
+    with MANDATORY process/memory limit enforcement and bounded output capture (P0-03).
+
+    Fails closed (`status="tool-error"`, `verified=False`) if bwrap or process/memory limit
+    enforcement cannot be established before execution.
+    """
+    timeout_eff = max(1, int(timeout_s))
+    req_mem_mb = max(64, int(memory_mb))
+    req_tasks = max(16, int(tasks_max))
+    max_out = max(4096, int(max_output_bytes))
+
+    def _fail_meta(mechanism: str, reason: str) -> tuple[str, int, str, dict[str, Any]]:
+        return (
+            "tool-error",
+            -1,
+            reason,
+            {
+                "memory_mb": req_mem_mb,
+                "tasks_max": req_tasks,
+                "timeout_s": timeout_eff,
+                "max_output_bytes": max_out,
+                "output_truncated": False,
+                "mechanism": mechanism,
+                "verified": False,
+                "error": reason,
+            },
+        )
+
+    if os.environ.get("AGENTIC_DISABLE_LIMIT_ENFORCEMENT") == "1":
+        return _fail_meta("none", "mandatory process/memory limit enforcement disabled (fail-closed per P0-03)")
+
+    bwrap_bin = shutil.which("bwrap")
+    if not bwrap_bin:
+        return _fail_meta("none", "bwrap binary not found on PATH (fail-closed per P0-03)")
+
+    moon_home = Path.home() / ".moon"
+    if not moon_home.is_dir():
+        return _fail_meta("none", f"MoonBit home not found: {moon_home}")
+
+    src_abs = str(work_dir.resolve())
+    mooncakes_mount = work_dir / ".mooncakes"
+    mooncakes_real: str | None = None
+    if repo is not None and (repo / ".mooncakes").exists():
+        mooncakes_real = str((repo / ".mooncakes").resolve())
+    elif mooncakes_mount.exists():
+        mooncakes_real = str(mooncakes_mount.resolve())
+    if mooncakes_real and not os.path.isdir(mooncakes_real):
+        mooncakes_real = None
+    if mooncakes_real and mooncakes_mount.is_symlink():
+        mooncakes_mount.unlink()
+        mooncakes_mount.mkdir(exist_ok=True)
+    elif mooncakes_real and not mooncakes_mount.exists():
+        mooncakes_mount.mkdir(exist_ok=True)
+
+    # Establish mandatory process/memory limit mechanism BEFORE running validation (P0-03)
+    forced_mech = os.environ.get("AGENTIC_LIMIT_MECHANISM", "").strip().lower()
+    if forced_mech == "none":
+        return _fail_meta("none", "limit enforcement mechanism explicitly unavailable (fail-closed per P0-03)")
+
+    mechanism = ""
+    enforced_mem_mb = req_mem_mb
+    enforced_tasks = req_tasks
+    enforced_swap_mb = min(512, max(64, req_mem_mb // 4))
+    preexec_fn = None
+
+    with tempfile.TemporaryDirectory(prefix="selune-bwrap-etc-") as etc_dir:
+        uid = os.getuid()
+        gid = os.getgid()
+        Path(etc_dir, "passwd").write_text(
+            f"root:x:0:0:root:/root:/bin/sh\nsandbox:x:{uid}:{gid}:sandbox:/tmp:/bin/sh\n",
+            encoding="utf-8",
+        )
+        Path(etc_dir, "group").write_text(
+            f"root:x:0:\nsandbox:x:{gid}:\n",
+            encoding="utf-8",
+        )
+
+        argv: list[str] = [
+            bwrap_bin,
+            "--unshare-all",
+            "--unshare-net",
+            "--die-with-parent",
+            "--new-session",
+            "--hostname",
+            "selune-sandbox",
+            "--ro-bind",
+            "/usr",
+            "/usr",
+            "--symlink",
+            "usr/bin",
+            "/bin",
+            "--symlink",
+            "usr/bin",
+            "/sbin",
+            "--symlink",
+            "usr/lib",
+            "/lib",
+            "--dir",
+            "/etc",
+            "--ro-bind",
+            "/etc/ld.so.cache",
+            "/etc/ld.so.cache",
+            "--ro-bind",
+            os.path.join(etc_dir, "passwd"),
+            "/etc/passwd",
+            "--ro-bind",
+            os.path.join(etc_dir, "group"),
+            "/etc/group",
+            "--proc",
+            "/proc",
+            "--dev",
+            "/dev",
+            "--size",
+            str(512 * 1024 * 1024),
+            "--tmpfs",
+            "/tmp",
+            "--perms",
+            "0555",
+            "--tmpfs",
+            "/home",
+            "--perms",
+            "0555",
+            "--tmpfs",
+            "/var",
+            "--perms",
+            "0555",
+            "--tmpfs",
+            "/run",
+            "--dir",
+            "/opt",
+            "--dir",
+            "/work",
+            "--ro-bind",
+            str(moon_home.resolve()),
+            "/opt/moon",
+        ]
+
+        if writable_src:
+            argv.extend(["--bind", src_abs, "/work/src"])
+        else:
+            argv.extend(["--ro-bind", src_abs, "/work/src"])
+
+        if mooncakes_real and os.path.isdir(mooncakes_real):
+            argv.extend(["--overlay-src", mooncakes_real, "--tmp-overlay", "/work/src/.mooncakes"])
+
+        argv.extend(["--size", str(1024 * 1024 * 1024), "--tmpfs", "/work/build"])
+        argv.extend(["--remount-ro", "/"])
+        argv.extend(["--chdir", "/work/src"])
+        argv.extend(
+            [
+                "--clearenv",
+                "--setenv",
+                "PATH",
+                "/opt/moon/bin:/usr/bin:/bin",
+                "--setenv",
+                "MOON_HOME",
+                "/opt/moon",
+                "--setenv",
+                "HOME",
+                "/tmp",
+                "--setenv",
+                "TMPDIR",
+                "/tmp",
+                "--setenv",
+                "LC_ALL",
+                "C",
+                "--setenv",
+                "TZ",
+                "UTC",
+                "--",
+                "/opt/moon/bin/moon",
+                *moon_args,
+            ]
+        )
+
+        if forced_mech != "prlimit" and _systemd_user_bus_available():
+            mechanism = "systemd-cgroup-v2"
+            spawn_argv = [
+                "systemd-run",
+                "--user",
+                "--scope",
+                "--quiet",
+                "-p",
+                f"MemoryMax={enforced_mem_mb}M",
+                "-p",
+                f"MemorySwapMax={enforced_swap_mb}M",
+                "-p",
+                f"TasksMax={enforced_tasks}",
+                "--",
+                *argv,
+            ]
+        else:
+            prlimit_bin = shutil.which("prlimit")
+            try:
+                _soft_as, hard_as = resource.getrlimit(resource.RLIMIT_AS)
+                _soft_np, hard_np = resource.getrlimit(resource.RLIMIT_NPROC)
+            except (ValueError, OSError) as exc:
+                return _fail_meta("rlimit", f"cannot inspect kernel rlimits: {exc}")
+            req_bytes = req_mem_mb * 1024 * 1024
+            eff_bytes = req_bytes if hard_as == resource.RLIM_INFINITY else min(req_bytes, hard_as)
+            eff_np = req_tasks if hard_np == resource.RLIM_INFINITY else min(req_tasks, hard_np)
+            if eff_bytes < 64 * 1024 * 1024 or eff_np < 16:
+                return _fail_meta("rlimit", f"kernel hard rlimits insufficient (as={eff_bytes}, nproc={eff_np})")
+            enforced_mem_mb = max(1, eff_bytes // (1024 * 1024))
+            enforced_tasks = int(eff_np)
+            enforced_swap_mb = 0
+            if prlimit_bin:
+                mechanism = "prlimit-rlimit"
+                spawn_argv = [
+                    prlimit_bin,
+                    f"--as={eff_bytes}:{eff_bytes}",
+                    f"--nproc={enforced_tasks}:{enforced_tasks}",
+                    "--",
+                    *argv,
+                ]
+            else:
+                mechanism = "python-setrlimit"
+                spawn_argv = argv
+
+                def _apply_rlimit() -> None:
+                    resource.setrlimit(resource.RLIMIT_AS, (eff_bytes, eff_bytes))
+                    resource.setrlimit(resource.RLIMIT_NPROC, (enforced_tasks, enforced_tasks))
+
+                preexec_fn = _apply_rlimit
+
+        try:
+            proc = subprocess.Popen(
+                spawn_argv,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                stdin=subprocess.DEVNULL,
+                start_new_session=True,
+                preexec_fn=preexec_fn,
+            )
+        except Exception as exc:
+            return _fail_meta(mechanism or "none", f"sandbox limit setup/spawn failed: {exc}")
+
+        out_chunks: list[bytes] = []
+        err_chunks: list[bytes] = []
+        out_trunc = [False]
+        err_trunc = [False]
+        t_out = threading.Thread(
+            target=_read_stream_bounded, args=(proc.stdout, max_out, out_chunks, out_trunc), daemon=True
+        )
+        t_err = threading.Thread(
+            target=_read_stream_bounded, args=(proc.stderr, max_out, err_chunks, err_trunc), daemon=True
+        )
+        t_out.start()
+        t_err.start()
+
+        timed_out = False
+        deadline = time.monotonic() + float(timeout_eff)
+        try:
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    timed_out = True
+                    try:
+                        os.killpg(proc.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                    break
+                try:
+                    proc.wait(timeout=min(0.05, remaining))
+                    break
+                except subprocess.TimeoutExpired:
+                    continue
+        finally:
+            if proc.poll() is None:
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                try:
+                    proc.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    pass
+            t_out.join(timeout=2)
+            t_err.join(timeout=2)
+
+        stdout_txt = b"".join(out_chunks).decode("utf-8", errors="replace")
+        stderr_txt = b"".join(err_chunks).decode("utf-8", errors="replace")
+        combined = (stdout_txt + "\n" + stderr_txt).strip()
+        truncated = bool(out_trunc[0] or err_trunc[0])
+        exec_meta = {
+            "memory_mb": enforced_mem_mb,
+            "memory_swap_mb": enforced_swap_mb,
+            "tasks_max": enforced_tasks,
+            "timeout_s": timeout_eff,
+            "max_output_bytes": max_out,
+            "output_truncated": truncated,
+            "mechanism": mechanism,
+            "verified": True,
+        }
+
+        if timed_out:
+            return "timeout", 124, f"sandboxed moon command timed out after {timeout_eff}s\n{combined}".strip(), exec_meta
+
+        # Fail closed as tool-error if systemd-run or prlimit itself failed to establish limits!
+        lower_err = stderr_txt.lower()
+        if proc.returncode != 0 and (
+            (mechanism == "systemd-cgroup-v2" and ("failed to connect to bus" in lower_err or "failed to start transient scope" in lower_err))
+            or (mechanism == "prlimit-rlimit" and "prlimit:" in lower_err and "failed to set" in lower_err)
+        ):
+            exec_meta["verified"] = False
+            exec_meta["error"] = stderr_txt[:400]
+            return "tool-error", proc.returncode, f"limit enforcement setup failed ({mechanism}): {combined}", exec_meta
+
+        if proc.returncode == 0:
+            return "passed", 0, combined, exec_meta
+        return "failed", proc.returncode, combined, exec_meta
+
+
+def run_moon_in_bwrap(
+    work_dir: Path,
+    moon_args: list[str],
+    *,
+    repo: Path | None = None,
+    timeout_s: int = 120,
+    writable_src: bool = False,
+    memory_mb: int = DEFAULT_MEMORY_MB,
+) -> tuple[str, int, str]:
+    st, rc, out, _meta = run_moon_in_bwrap_checked(
+        work_dir,
+        moon_args,
+        repo=repo,
+        timeout_s=timeout_s,
+        writable_src=writable_src,
+        memory_mb=memory_mb,
+    )
+    return st, rc, out
+
+
+# ---------------------------------------------------------------------------
+# W3C Traceparent Telemetry & Fleet Economics Metrics (Sec 18)
+# ---------------------------------------------------------------------------
+
+TRACEPARENT_RE = re.compile(r"^00-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})$")
+
+
+def start_trace(
+    command: str, incoming_header: str | None = None
+) -> tuple[dict[str, str], str | None]:
+    hdr = (incoming_header or os.environ.get("TRACEPARENT", "")).strip().lower()
+    m = TRACEPARENT_RE.match(hdr)
+    ts = str(time.time_ns())
+    if m and set(m.group(1)) != {"0"} and set(m.group(2)) != {"0"}:
+        trace_id = m.group(1)
+        parent_span_id: str | None = m.group(2)
+        flags = m.group(3)
+        span_id = sha256_hex(f"{trace_id}:{parent_span_id}:{command}:{ts}")[:16]
+    else:
+        trace_id = sha256_hex(f"trace:{command}:{ts}")[:32]
+        parent_span_id = None
+        flags = "01"
+        span_id = sha256_hex(f"span:{command}:{ts}")[:16]
+    if set(span_id) == {"0"}:
+        span_id = "0000000000000001"
+    ctx = {
+        "version": "00",
+        "trace_id": trace_id,
+        "span_id": span_id,
+        "trace_flags": flags,
+        "traceparent": f"00-{trace_id}-{span_id}-{flags}",
+    }
+    return ctx, parent_span_id
+
+
+def emit_span(
+    repo: Path,
+    ctx: dict[str, str],
+    parent_span_id: str | None,
+    name: str,
+    start_ms: int,
+    end_ms: int,
+    ok: bool,
+    attributes: dict[str, Any],
+    error_message: str | None = None,
+) -> None:
+    try:
+        adir = ensure_agentic_dir(repo)
+        span: dict[str, Any] = {
+            "schema": "moonbit-otel-span/1",
+            "trace_id": ctx["trace_id"],
+            "span_id": ctx["span_id"],
+            "parent_span_id": parent_span_id,
+            "trace_flags": ctx["trace_flags"],
+            "name": f"agentic.{name}",
+            "kind": "server",
+            "start_time_ms": start_ms,
+            "end_time_ms": end_ms,
+            "duration_ms": max(0, end_ms - start_ms),
+            "status": "ok" if ok else "error",
+            "attributes": {k: str(v) for k, v in sorted(attributes.items())},
+        }
+        if error_message:
+            span["error_message"] = error_message
+        with open(adir / "telemetry" / "traces.jsonl", "a", encoding="utf-8") as f:
+            f.write(canonical_json(span) + "\n")
+    except Exception:
+        pass
+
+
+def emit_metric_event(repo: Path, event: dict[str, Any]) -> None:
+    try:
+        adir = ensure_agentic_dir(repo)
+        rec = dict(event)
+        rec.setdefault("ts_ms", now_ms())
+        with open(adir / "telemetry" / "metrics.jsonl", "a", encoding="utf-8") as f:
+            f.write(canonical_json(rec) + "\n")
+    except Exception:
+        pass
+
+
+def compute_fleet_metrics(repo: Path) -> dict[str, Any]:
+    adir = ensure_agentic_dir(repo)
+    mfile = adir / "telemetry" / "metrics.jsonl"
+    events: list[dict[str, Any]] = []
+    if mfile.exists():
+        for line in mfile.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if line:
+                try:
+                    events.append(json.loads(line))
+                except Exception:
+                    pass
+
+    timestamps = [int(e.get("ts_ms", 0)) for e in events if e.get("ts_ms")]
+    window_s = max(1.0, (max(timestamps) - min(timestamps)) / 1000.0) if len(timestamps) >= 2 else 3600.0
+
+    total_sub = accepted = aborted = retried = reverted = 0
+    total_val_ms = wasted_val_ms = cache_hits = cache_misses = 0
+    latencies: list[int] = []
+    review_mins = 0.0
+
+    for e in events:
+        kind = e.get("event")
+        if kind == "cache":
+            cache_hits += int(e.get("hits", 0))
+            cache_misses += int(e.get("misses", 0))
+        elif kind == "candidate_outcome":
+            total_sub += 1
+            v_ms = int(e.get("validation_compute_ms", 0))
+            q_ms = int(e.get("queue_latency_ms", 0))
+            r_min = float(e.get("review_minutes", 0.0))
+            total_val_ms += v_ms
+            latencies.append(q_ms)
+            review_mins += r_min
+            outcome = e.get("outcome")
+            if outcome == "landed":
+                accepted += 1
+            elif outcome == "aborted":
+                aborted += 1
+                wasted_val_ms += v_ms
+            elif outcome == "retried":
+                retried += 1
+                wasted_val_ms += v_ms
+            elif outcome == "reverted":
+                reverted += 1
+                wasted_val_ms += v_ms
+
+    latencies.sort()
+
+    def pct(vals: list[int], p: int) -> int:
+        if not vals:
+            return 0
+        idx = max(0, min(len(vals) - 1, (p * len(vals) + 99) // 100 - 1))
+        return vals[idx]
+
+    total_cache = cache_hits + cache_misses
+    traces_file = adir / "telemetry" / "traces.jsonl"
+    trace_count = (
+        sum(1 for ln in traces_file.read_text(encoding="utf-8").splitlines() if ln.strip())
+        if traces_file.exists()
+        else 0
+    )
+    return {
+        "schema": "moonbit-fleet-metrics/1",
+        "window_seconds": round(window_s, 3),
+        "total_submissions": total_sub,
+        "accepted_commits": accepted,
+        "aborted_candidates": aborted,
+        "retried_candidates": retried,
+        "reverted_commits": reverted,
+        "commits_per_hour": round(accepted * 3600.0 / window_s, 3) if window_s > 0 else 0.0,
+        "abort_rate": round(aborted / total_sub, 4) if total_sub else 0.0,
+        "retry_rate": round(retried / total_sub, 4) if total_sub else 0.0,
+        "total_validation_compute_ms": total_val_ms,
+        "wasted_validation_compute_ms": wasted_val_ms,
+        "wasted_compute_ratio": round(wasted_val_ms / total_val_ms, 4) if total_val_ms else 0.0,
+        "queue_latency_p50_ms": pct(latencies, 50),
+        "queue_latency_p95_ms": pct(latencies, 95),
+        "cache_hits": cache_hits,
+        "cache_misses": cache_misses,
+        "evidence_cache_hit_rate": round(cache_hits / total_cache, 4) if total_cache else 0.0,
+        "total_review_minutes": round(review_mins, 3),
+        "human_review_minutes_per_accepted": round(review_mins / accepted, 3) if accepted else 0.0,
+        "recorded_otel_spans": trace_count,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Toolchain Lock & Atomic Git Helpers (P0-01, P0-02, P0-06)
+# ---------------------------------------------------------------------------
+
+
+def find_toolchain_lock(repo: Path) -> Path:
+    local = repo / "toolchain.lock"
+    if local.exists():
+        return local
+    root_lock = PLATFORM_ROOT / "toolchain.lock"
+    if root_lock.exists():
+        return root_lock
+    raise FileNotFoundError(f"toolchain.lock not found in {repo} or {PLATFORM_ROOT}")
+
+
+def get_toolchain_info(repo: Path) -> dict[str, Any]:
+    lock_path = find_toolchain_lock(repo)
+    raw = lock_path.read_bytes()
+    digest = "tc:sha256:" + sha256_hex(raw)
+    versions: dict[str, str] = {}
+    section = ""
+    for line in raw.decode("utf-8").splitlines():
+        s = line.strip()
+        if not s or s.startswith("#"):
+            continue
+        if s.startswith("[") and s.endswith("]"):
+            section = s[1:-1].strip()
+        elif "=" in s:
+            k, v = s.split("=", 1)
+            versions[f"{section}.{k.strip()}" if section else k.strip()] = v.strip().strip('"')
+    return {
+        "schema": "moonbit-toolchain-lock/1",
+        "lock_path": str(lock_path),
+        "toolchain_digest": digest,
+        "versions": versions,
+    }
+
+
+def git_run(
+    repo: Path,
+    args: list[str],
+    *,
+    check: bool = True,
+    extra_env: dict[str, str] | None = None,
+) -> subprocess.CompletedProcess[str]:
+    env = moon_env()
+    env["GIT_NO_LAZY_FETCH"] = "1"
+    if extra_env:
+        env.update(extra_env)
+    return subprocess.run(
+        ["git", "-C", str(repo), *args],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=check,
+    )
+
+
+def get_head_revision(repo: Path) -> str:
+    if (repo / ".git").exists():
+        res = git_run(repo, ["rev-parse", "HEAD"], check=False)
+        if res.returncode == 0 and res.stdout.strip():
+            return "rev:" + res.stdout.strip()
+    h = hashlib.sha256()
+    for p in sorted(repo.rglob("*")):
+        if p.is_file() and not any(
+            part in {".git", ".agentic", "_build", ".mooncakes"} for part in p.relative_to(repo).parts
+        ):
+            rel = p.relative_to(repo).as_posix()
+            h.update(rel.encode("utf-8") + b"\x00" + p.read_bytes() + b"\x00")
+    return "rev:" + h.hexdigest()[:40]
+
+
+def normalize_rev(repo: Path, rev: str | None) -> str:
+    if not rev or rev == "HEAD":
+        return get_head_revision(repo)
+    raw = rev[4:] if rev.startswith("rev:") else rev
+    if (repo / ".git").exists():
+        rp = git_run(repo, ["rev-parse", "--verify", f"{raw}^{{commit}}"], check=False)
+        if rp.returncode == 0 and rp.stdout.strip():
+            return "rev:" + rp.stdout.strip()
+    return rev if rev.startswith("rev:") else f"rev:{rev}"
+
+
+def extract_git_tree_to_dir(repo: Path, tree_or_commit: str, dst: Path) -> None:
+    """Materialize the COMPLETE immutable Git commit or tree object into `dst` using
+    a private `GIT_INDEX_FILE` + `git read-tree` + `git checkout-index -a -f` (NEVER `git archive`!).
+
+    Preserves all tracked files, `export-ignore` files, symlinks (mode 120000), and executable
+    modes (100755) without ever touching the shared checkout or shared `.git/index` (P0-01, P0-06).
+    """
+    if dst.exists():
+        shutil.rmtree(dst)
+    dst.mkdir(parents=True, exist_ok=True)
+    ref = tree_or_commit[4:] if tree_or_commit.startswith("rev:") else tree_or_commit
+    git_dir = repo / ".git"
+    if git_dir.exists():
+        chk = git_run(repo, ["cat-file", "-e", f"{ref}^{{tree}}"], check=False)
+        if chk.returncode == 0:
+            fd, idx_path = tempfile.mkstemp(prefix="selune-ext-", dir=str(dst.parent))
+            os.close(fd)
+            os.unlink(idx_path)
+            env = moon_env()
+            env["GIT_NO_LAZY_FETCH"] = "1"
+            env["GIT_INDEX_FILE"] = idx_path
+            try:
+                subprocess.run(
+                    ["git", f"--git-dir={git_dir}", "read-tree", f"{ref}^{{tree}}"],
+                    capture_output=True,
+                    text=True,
+                    env=env,
+                    check=True,
+                )
+                prefix = str(dst.resolve()).rstrip(os.sep) + os.sep
+                subprocess.run(
+                    ["git", f"--git-dir={git_dir}", "checkout-index", "-a", "-f", f"--prefix={prefix}"],
+                    capture_output=True,
+                    text=True,
+                    env=env,
+                    check=True,
+                )
+            finally:
+                if os.path.exists(idx_path):
+                    os.unlink(idx_path)
+
+            dst_mc = dst / ".mooncakes"
+            mc = repo / ".mooncakes"
+            if mc.exists() and not dst_mc.exists() and not dst_mc.is_symlink():
+                dst_mc.mkdir(exist_ok=True)
+            return
+        raise ValueError(f"Requested Git commit/tree not found: {tree_or_commit}")
+    # Non-git fallback
+    for item in repo.iterdir():
+        if item.name in {".git", ".agentic", "_build"}:
+            continue
+        target = dst / item.name
+        if item.name == ".mooncakes":
+            target.mkdir(exist_ok=True)
+        elif item.is_symlink():
+            os.symlink(os.readlink(item), target)
+        elif item.is_dir():
+            shutil.copytree(item, target, symlinks=True)
+        else:
+            shutil.copy2(item, target)
+
+
+def _list_git_tree_entries(repo: Path, ref: str) -> dict[str, tuple[str, str]]:
+    """Return `{rel_path: (mode, oid)}` for every entry in `<ref>^{tree}`."""
+    clean_ref = ref[4:] if ref.startswith("rev:") else ref
+    proc = git_run(repo, ["ls-tree", "-r", "-z", f"{clean_ref}^{{tree}}"], check=True)
+    entries: dict[str, tuple[str, str]] = {}
+    for rec in proc.stdout.split("\x00"):
+        if not rec:
+            continue
+        meta, rel = rec.split("\t", 1)
+        parts = meta.split()
+        if len(parts) >= 3:
+            entries[rel] = (parts[0], parts[2])
+    return entries
+
+
+def _git_hash_bytes(git_dir: Path, data: bytes, env: dict[str, str]) -> str:
+    proc = subprocess.run(
+        ["git", f"--git-dir={git_dir}", "hash-object", "-w", "--stdin"],
+        input=data,
+        capture_output=True,
+        env=env,
+        check=True,
+    )
+    return proc.stdout.decode("utf-8").strip()
+
+
+def _git_hash_file(git_dir: Path, path: Path, env: dict[str, str]) -> str:
+    proc = subprocess.run(
+        ["git", f"--git-dir={git_dir}", "hash-object", "-w", "--", str(path)],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=True,
+    )
+    return proc.stdout.strip()
+
+
+def collect_changed_mbti_paths(repo: Path, base_ref: str, wt: Path) -> list[str]:
+    """Return `.mbti` paths in `wt` that were added or modified compared to `base_ref^{tree}`."""
+    base_entries = _list_git_tree_entries(repo, base_ref) if (repo / ".git").exists() else {}
+    git_dir = repo / ".git"
+    env = moon_env()
+    env["GIT_NO_LAZY_FETCH"] = "1"
+    changed_mbti: list[str] = []
+    for p in sorted(wt.rglob("*.mbti")):
+        if not p.is_file() or p.is_symlink():
+            continue
+        rel_parts = p.relative_to(wt).parts
+        if any(part in {".git", ".agentic", "_build", ".mooncakes"} for part in rel_parts):
+            continue
+        rel = p.relative_to(wt).as_posix()
+        if git_dir.exists():
+            oid = _git_hash_file(git_dir, p, env)
+            base_entry = base_entries.get(rel)
+            if base_entry is None or base_entry[1] != oid:
+                changed_mbti.append(rel)
+        else:
+            changed_mbti.append(rel)
+    return changed_mbti
+
+
+def materialize_git_tree(
+    repo: Path,
+    wt: Path,
+    *,
+    base_ref: str | None = None,
+    changed_paths: list[str] | None = None,
+) -> str | None:
+    """Compute exact 40-hex Git tree SHA using a private `GIT_INDEX_FILE` (P0-01).
+
+    - When `base_ref` and `changed_paths` are provided: seeds the private index directly from
+      the COMPLETE parent Git tree (`git read-tree <base_ref>^{tree}`) and updates ONLY
+      `changed_paths`, guaranteeing untouched tracked files, symlinks (`120000`), executable
+      modes (`100755`), gitlinks (`160000`), and `export-ignore` files are preserved verbatim.
+    - When `changed_paths` is None (full worktree verification / drift detection): walks `wt`
+      preserving regular files (`100644`/`100755`) AND symlinks (`120000`) plus any `160000`
+      gitlinks from `base_ref^{tree}` (NEVER skipping tracked symlinks!).
+    """
+    git_dir = repo / ".git"
+    if not git_dir.exists():
+        return None
+
+    clean_base = (base_ref[4:] if base_ref.startswith("rev:") else base_ref) if base_ref else None
+    base_entries = _list_git_tree_entries(repo, clean_base) if clean_base else {}
+
+    fd, idx_path = tempfile.mkstemp(prefix="selune-idx-", dir=str(wt.parent))
+    os.close(fd)
+    os.unlink(idx_path)
+    env = moon_env()
+    env["GIT_NO_LAZY_FETCH"] = "1"
+    env["GIT_INDEX_FILE"] = idx_path
+
+    def _stage_path(rel: str) -> None:
+        full = wt / rel
+        if full.is_symlink():
+            link_bytes = os.readlink(full).encode("utf-8")
+            oid = _git_hash_bytes(git_dir, link_bytes, env)
+            mode = "120000"
+            subprocess.run(
+                ["git", f"--git-dir={git_dir}", "update-index", "--add", "--cacheinfo", f"{mode},{oid},{rel}"],
+                capture_output=True,
+                text=True,
+                env=env,
+                check=True,
+            )
+        elif full.is_file():
+            oid = _git_hash_file(git_dir, full, env)
+            base_mode = base_entries.get(rel, ("", ""))[0]
+            if base_mode in ("100644", "100755"):
+                mode = base_mode
+            else:
+                st_mode = full.lstat().st_mode
+                mode = "100755" if (st_mode & stat.S_IXUSR) else "100644"
+            subprocess.run(
+                ["git", f"--git-dir={git_dir}", "update-index", "--add", "--cacheinfo", f"{mode},{oid},{rel}"],
+                capture_output=True,
+                text=True,
+                env=env,
+                check=True,
+            )
+        else:
+            subprocess.run(
+                ["git", f"--git-dir={git_dir}", "update-index", "--force-remove", "--", rel],
+                capture_output=True,
+                text=True,
+                env=env,
+                check=False,
+            )
+
+    try:
+        if clean_base and changed_paths is not None:
+            # Start from the COMPLETE parent tree and overlay ONLY planned changed entries!
+            subprocess.run(
+                ["git", f"--git-dir={git_dir}", "read-tree", f"{clean_base}^{{tree}}"],
+                capture_output=True,
+                text=True,
+                env=env,
+                check=True,
+            )
+            for rel in sorted(set(changed_paths)):
+                rel_parts = Path(rel).parts
+                if any(part in {".git", ".agentic", "_build"} for part in rel_parts):
+                    continue
+                if ".mooncakes" in rel_parts and rel not in base_entries:
+                    continue
+                _stage_path(rel)
+        else:
+            # Full worktree snapshot preserving symlinks (120000), modes (100644/100755),
+            # export-ignore files, and any gitlinks (160000) from base_ref!
+            tracked_mc = any(k == ".mooncakes" or k.startswith(".mooncakes/") for k in base_entries)
+            for dirpath, dirnames, filenames in os.walk(wt, followlinks=False):
+                dp = Path(dirpath)
+                rel_dir_parts = dp.relative_to(wt).parts
+                # Prune internal/ephemeral directories (do not descend into symlinked dirs)
+                kept_dirs: list[str] = []
+                for dname in sorted(dirnames):
+                    if dname in {".git", ".agentic", "_build"}:
+                        continue
+                    if dname == ".mooncakes" and not tracked_mc:
+                        continue
+                    dpath = dp / dname
+                    if dpath.is_symlink():
+                        rel_sym = dpath.relative_to(wt).as_posix()
+                        _stage_path(rel_sym)
+                    else:
+                        kept_dirs.append(dname)
+                dirnames[:] = kept_dirs
+                for fname in sorted(filenames):
+                    fpath = dp / fname
+                    rel_parts = (*rel_dir_parts, fname)
+                    if any(part in {".git", ".agentic", "_build"} for part in rel_parts):
+                        continue
+                    if ".mooncakes" in rel_parts and not tracked_mc:
+                        continue
+                    _stage_path(fpath.relative_to(wt).as_posix())
+            # Preserve any gitlink (160000) entries from base_ref that checkout-index leaves empty
+            for rel, (bmode, boid) in sorted(base_entries.items()):
+                if bmode == "160000":
+                    subprocess.run(
+                        ["git", f"--git-dir={git_dir}", "update-index", "--add", "--cacheinfo", f"160000,{boid},{rel}"],
+                        capture_output=True,
+                        text=True,
+                        env=env,
+                        check=True,
+                    )
+
+        wt_proc = subprocess.run(
+            ["git", f"--git-dir={git_dir}", "write-tree"],
+            capture_output=True,
+            text=True,
+            env=env,
+            check=True,
+        )
+        return wt_proc.stdout.strip()
+    finally:
+        if os.path.exists(idx_path):
+            os.unlink(idx_path)
+
+
+def publish_git_tree_cas(
+    repo: Path, validated_tree: str, expected_head_sha: str, commit_msg: str
+) -> tuple[str, bool]:
+    """Publish `validated_tree` atomically via `commit-tree` + `update-ref` CAS (P0-01).
+
+    Returns `(new_rev_id, working_tree_synced)`.
+    Never stages or commits unrelated files in the shared working tree or index!
+    """
+    branch_proc = git_run(repo, ["symbolic-ref", "HEAD"], check=False)
+    branch_ref = branch_proc.stdout.strip() if branch_proc.returncode == 0 else "HEAD"
+    status_lines = [
+        ln for ln in git_run(repo, ["status", "--porcelain"], check=True).stdout.splitlines() if ln.strip()
+    ]
+    internal_untracked = {
+        "?? .agentic",
+        "?? .agentic/",
+        "?? .mooncakes",
+        "?? .mooncakes/",
+        "?? _build",
+        "?? _build/",
+    }
+    was_clean = all(ln in internal_untracked for ln in status_lines)
+
+    commit_env = {
+        "GIT_AUTHOR_NAME": "Charles Hoskinson",
+        "GIT_AUTHOR_EMAIL": "charles.hoskinson@gmail.com",
+        "GIT_COMMITTER_NAME": "Charles Hoskinson",
+        "GIT_COMMITTER_EMAIL": "charles.hoskinson@gmail.com",
+    }
+    ct = git_run(
+        repo,
+        ["commit-tree", validated_tree, "-p", expected_head_sha, "-m", commit_msg],
+        check=True,
+        extra_env=commit_env,
+    )
+    new_sha = ct.stdout.strip()
+
+    cas = git_run(
+        repo,
+        ["update-ref", branch_ref, new_sha, expected_head_sha],
+        check=False,
+    )
+    if cas.returncode != 0:
+        raise RuntimeError(f"cas_update_ref_failed:{cas.stderr.strip()}")
+
+    synced = False
+    if was_clean:
+        # Shared checkout was completely clean before CAS; advance checkout cleanly to match HEAD
+        git_run(repo, ["read-tree", "--reset", "-u", "HEAD"], check=True)
+        synced = True
+    return f"rev:{new_sha}", synced
+
+
+# ---------------------------------------------------------------------------
+# Revision-Bound Fact Extractor (P0-06, P0-07 Draft 2020-12 Compliant)
+# ---------------------------------------------------------------------------
+
+DECL_RE = re.compile(
+    r"^(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?(fn|struct|enum|trait|type|const|let)(?:\[[^\]]*\])?\s+([A-Za-z_][A-Za-z0-9_:]*)([^\n{]*)",
+    re.MULTILINE,
+)
+IMPORT_BLOCK_RE = re.compile(r"import\s*\{([\s\S]*?)\}", re.MULTILINE)
+IMPORT_LINE_RE = re.compile(r'"([^"]+)"(?:\s+@([A-Za-z_][A-Za-z0-9_]*))?')
+MOD_NAME_RE = re.compile(r'^name\s*=\s*"([^"]+)"', re.MULTILINE)
+QUALIFIED_CALL_RE = re.compile(r"@([A-Za-z_][A-Za-z0-9_]*)\.([A-Za-z_][A-Za-z0-9_]*)")
+LOCAL_CALL_RE = re.compile(r"\b([a-z_][A-Za-z0-9_]*)\s*\(")
+TEST_BLOCK_RE = re.compile(r'^test\s*(?:"([^"]*)")?\s*\{', re.MULTILINE)
+
+SCHEMA_VIS_MAP = {
+    "pub": "pub",
+    "pub(all)": "pub_all",
+    "pub(open)": "pub_open",
+    "pub(readonly)": "pub_readonly",
+    "priv": "priv",
+}
+SCHEMA_KIND_SET = frozenset(
+    {"fn", "method", "struct", "enum", "type", "trait", "trait_impl", "const", "let", "error", "typealias", "test", "package"}
+)
+
+
+def normalize_visibility(vis: str) -> str:
+    return SCHEMA_VIS_MAP.get(vis.strip(), "pub" if vis.strip().startswith("pub") else "priv")
+
+
+def normalize_kind(kind: str, name: str) -> str:
+    if kind == "fn" and "::" in name:
+        return "method"
+    return kind if kind in SCHEMA_KIND_SET else "fn"
+
+
+def canonicalize_body_text(body: str) -> str:
+    no_comments = re.sub(r"//[^\n]*", "", body)
+    renames: dict[str, str] = {}
+    counter = 0
+
+    def repl_let(m: re.Match[str]) -> str:
+        nonlocal counter
+        prefix, var = m.group(1), m.group(2)
+        if var == "_":
+            return m.group(0)
+        if var not in renames:
+            renames[var] = f"$v{counter}"
+            counter += 1
+        return f"{prefix}{renames[var]}"
+
+    norm = re.sub(r"\b(let\s+(?:mut\s+)?)([a-z_][A-Za-z0-9_]*)\b", repl_let, no_comments)
+    for orig, alias in sorted(renames.items(), key=lambda kv: -len(kv[0])):
+        norm = re.sub(rf"(?<![.@A-Za-z0-9_]){re.escape(orig)}(?![A-Za-z0-9_:])", alias, norm)
+    return " ".join(norm.split())
+
+
+def extract_brace_block(src: str, open_brace_idx: int) -> tuple[int, str]:
+    depth = 0
+    i = open_brace_idx
+    in_str = False
+    esc = False
+    while i < len(src):
+        ch = src[i]
+        if in_str:
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+        else:
+            if ch == '"':
+                in_str = True
+            elif ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    return i, src[open_brace_idx : i + 1]
+        i += 1
+    return len(src) - 1, src[open_brace_idx:]
+
+
+def parse_moon_mod_name(root: Path) -> str:
+    mm = root / "moon.mod"
+    if mm.exists():
+        m = MOD_NAME_RE.search(mm.read_text(encoding="utf-8"))
+        if m:
+            return m.group(1)
+    return root.name
+
+
+def discover_packages(root: Path) -> list[tuple[str, str, Path]]:
+    """Return list of `(pkg_rel_path, pkg_leaf, pkg_dir)` excluding held_out_tests/_build/.mooncakes/.agentic."""
+    pkgs: list[tuple[str, str, Path]] = []
+    mod_leaf = parse_moon_mod_name(root).split("/")[-1]
+    for pkg_file in sorted(root.rglob("moon.pkg")):
+        rel_parts = pkg_file.relative_to(root).parts
+        if any(
+            part in {".git", ".agentic", "_build", ".mooncakes", "held_out_tests"}
+            for part in rel_parts
+        ):
+            continue
+        pkg_dir = pkg_file.parent
+        rel_dir = pkg_dir.relative_to(root).as_posix()
+        pkg_key = mod_leaf if rel_dir == "." else rel_dir
+        pkg_leaf = mod_leaf if rel_dir == "." else pkg_dir.name
+        pkgs.append((pkg_key, pkg_leaf, pkg_dir))
+    return pkgs
+
+
+def parse_pkg_imports(pkg_dir: Path, mod_name: str) -> list[tuple[str, str]]:
+    """Return list of `(target_pkg_rel, alias_name)` from moon.pkg non-test import blocks."""
+    pkg_file = pkg_dir / "moon.pkg"
+    if not pkg_file.exists():
+        return []
+    text = pkg_file.read_text(encoding="utf-8")
+    out: list[tuple[str, str]] = []
+    for m in IMPORT_BLOCK_RE.finditer(text):
+        after = text[m.end() : m.end() + 20].lstrip()
+        if after.startswith('for "test"') or after.startswith('for "wbtest"'):
+            continue
+        for im in IMPORT_LINE_RE.finditer(m.group(1)):
+            imp_path = im.group(1)
+            alias = im.group(2) or imp_path.split("/")[-1]
+            if imp_path.startswith(mod_name + "/"):
+                target_rel = imp_path[len(mod_name) + 1 :]
+                out.append((target_rel, alias))
+    return out
+
+
+def parse_mbti_signatures(mbti_path: Path) -> dict[str, tuple[str, str, str]]:
+    sigs: dict[str, tuple[str, str, str]] = {}
+    if not mbti_path.exists():
+        return sigs
+    for line in mbti_path.read_text(encoding="utf-8").splitlines():
+        s = line.strip()
+        if not s or s.startswith("//") or s.startswith("package ") or s.startswith("import "):
+            continue
+        m = re.match(
+            r"^(pub(?:\([^)]*\))?\s+)?(fn|struct|enum|trait|type|typealias|const|let)(?:\[[^\]]*\])?\s+([A-Za-z_][A-Za-z0-9_:]*)",
+            s,
+        )
+        if m:
+            vis = normalize_visibility(m.group(1) or "priv")
+            kind = normalize_kind(m.group(2), m.group(3))
+            name = m.group(3)
+            sigs[name] = (kind, vis, s)
+    return sigs
+
+
+def extract_mbt_definitions(
+    root: Path, pkg_key: str, pkg_leaf: str, pkg_dir: Path, mbti_sigs: dict[str, tuple[str, str, str]]
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    defs: list[dict[str, Any]] = []
+    tests_and_specs: list[dict[str, Any]] = []
+    seen_names: set[str] = set()
+
+    for mbt in sorted(pkg_dir.glob("*.mbt")):
+        rel_path = mbt.relative_to(root).as_posix()
+        src = mbt.read_text(encoding="utf-8")
+        if mbt.name.endswith("_test.mbt") or mbt.name.endswith("_wbtest.mbt"):
+            for tm in TEST_BLOCK_RE.finditer(src):
+                tname = tm.group(1) or f"anon_{tm.start()}"
+                line_no = src[: tm.start()].count("\n") + 1
+                _, body = extract_brace_block(src, tm.end() - 1)
+                tests_and_specs.append(
+                    {
+                        "kind": "test",
+                        "name": tname,
+                        "package": pkg_key,
+                        "pkg_leaf": pkg_leaf,
+                        "file": rel_path,
+                        "line": line_no,
+                        "body": body,
+                    }
+                )
+            continue
+
+        lines = src.splitlines()
+        for m in DECL_RE.finditer(src):
+            raw_kind = m.group(1)
+            name = m.group(2)
+            kind = normalize_kind(raw_kind, name)
+            start_pos = m.start()
+            line_no = src[:start_pos].count("\n") + 1
+            doc_lines: list[str] = []
+            idx = line_no - 2
+            while idx >= 0 and (
+                lines[idx].strip().startswith("///")
+                or lines[idx].strip().startswith("//")
+                or lines[idx].strip().startswith("#derive")
+            ):
+                if lines[idx].strip().startswith("//"):
+                    doc_lines.append(lines[idx].strip())
+                idx -= 1
+            doc_lines.reverse()
+            doc_comment = "\n".join(doc_lines)
+
+            brace_idx = src.find("{", m.start())
+            next_nl = src.find("\n", m.start())
+            header_slice = src[m.start() : brace_idx] if brace_idx != -1 else src[m.start() : next_nl]
+            if brace_idx != -1 and "\n///|" not in header_slice:
+                end_idx, body_src = extract_brace_block(src, brace_idx)
+                end_line = src[:end_idx].count("\n") + 1
+                sig_fallback = " ".join(header_slice.split())
+            else:
+                body_src = src[m.start() : (next_nl if next_nl != -1 else len(src))]
+                end_line = line_no
+                sig_fallback = body_src.strip()
+
+            mbti_info = mbti_sigs.get(name)
+            if mbti_info:
+                kind, vis, sig_line = mbti_info
+                prov = "compiler_resolved"
+                extractor = "moon_info_mbti"
+            else:
+                raw_prefix = src[m.start() : m.start() + 14]
+                vis = normalize_visibility(raw_prefix.split()[0] if raw_prefix.startswith("pub") else "priv")
+                sig_line = sig_fallback
+                prov = "parser_extracted"
+                extractor = "regex_source_scanner"
+
+            if_digest = "if:sha256:" + sha256_hex(f"{pkg_key}|{kind}|{name}|{vis}|{sig_line}")
+            body_canon = canonicalize_body_text(body_src)
+            body_digest = "body:sha256:" + sha256_hex(f"{pkg_key}|{kind}|{name}|{body_canon}")
+
+            seen_names.add(name)
+            defs.append(
+                {
+                    "logical_id": f"def:{pkg_key}/{kind}/{name}",
+                    "package": pkg_key,
+                    "pkg_leaf": pkg_leaf,
+                    "kind": kind,
+                    "name": name,
+                    "visibility": vis,
+                    "signature": sig_line,
+                    "doc_comment": doc_comment,
+                    "body": body_src,
+                    "interface_digest": if_digest,
+                    "body_digest": body_digest,
+                    "file": rel_path,
+                    "start_line": line_no,
+                    "end_line": end_line,
+                    "provenance": prov,
+                    "extractor": extractor,
+                }
+            )
+
+    for mbtp in sorted(pkg_dir.glob("*.mbtp")):
+        rel_path = mbtp.relative_to(root).as_posix()
+        text = mbtp.read_text(encoding="utf-8")
+        tests_and_specs.append(
+            {
+                "kind": "spec",
+                "name": mbtp.stem,
+                "package": pkg_key,
+                "pkg_leaf": pkg_leaf,
+                "file": rel_path,
+                "line": 1,
+                "body": text,
+            }
+        )
+
+    for name, (kind, vis, sig_line) in sorted(mbti_sigs.items()):
+        if name not in seen_names:
+            if_digest = "if:sha256:" + sha256_hex(f"{pkg_key}|{kind}|{name}|{vis}|{sig_line}")
+            body_digest = "body:sha256:" + sha256_hex(f"{pkg_key}|{kind}|{name}|mbti_only")
+            defs.append(
+                {
+                    "logical_id": f"def:{pkg_key}/{kind}/{name}",
+                    "package": pkg_key,
+                    "pkg_leaf": pkg_leaf,
+                    "kind": kind,
+                    "name": name,
+                    "visibility": vis,
+                    "signature": sig_line,
+                    "doc_comment": "",
+                    "body": sig_line,
+                    "interface_digest": if_digest,
+                    "body_digest": body_digest,
+                    "file": (pkg_dir / "pkg.generated.mbti").relative_to(root).as_posix(),
+                    "start_line": 1,
+                    "end_line": 1,
+                    "provenance": "compiler_resolved",
+                    "extractor": "moon_info_mbti",
+                }
+            )
+
+    return defs, tests_and_specs
+
+
+def extract_revision_shards(
+    repo: Path, revision: str, tc_digest: str
+) -> dict[str, Any]:
+    """Materialize exact `revision` into a private temp dir, run sandboxed `moon info` (fail-closed!),
+    and emit Draft 2020-12 compliant `moonbit-source-facts/1` shards (P0-06, P0-07).
+    """
+    with tempfile.TemporaryDirectory(prefix="selune-pub-") as tmp_str:
+        src_root = Path(tmp_str) / "tree"
+        extract_git_tree_to_dir(repo, revision, src_root)
+
+        moon_info_args = ["info", "--target-dir", "/work/build"]
+        if (src_root / ".mooncakes").exists():
+            moon_info_args.insert(1, "--frozen")
+        info_status, info_rc, info_out = run_moon_in_bwrap(
+            src_root, moon_info_args, repo=repo, timeout_s=120, writable_src=True
+        )
+        if info_status != "passed" or info_rc != 0:
+            raise RuntimeError(f"moon info failed for {revision} ({info_status}, rc={info_rc}): {info_out[:500]}")
+
+        mod_name = parse_moon_mod_name(src_root)
+        packages = discover_packages(src_root)
+
+        pkg_defs: dict[str, list[dict[str, Any]]] = {}
+        pkg_imports: dict[str, list[tuple[str, str]]] = {}
+        pkg_tests: dict[str, list[dict[str, Any]]] = {}
+        all_defs_by_pkg_name: dict[tuple[str, str], dict[str, Any]] = {}
+        leaf_to_pkg_key: dict[str, str] = {}
+
+        for pkg_key, pkg_leaf, pkg_dir in packages:
+            leaf_to_pkg_key[pkg_leaf] = pkg_key
+            mbti_sigs = parse_mbti_signatures(pkg_dir / "pkg.generated.mbti")
+            defs, tspecs = extract_mbt_definitions(src_root, pkg_key, pkg_leaf, pkg_dir, mbti_sigs)
+            pkg_defs[pkg_key] = defs
+            pkg_imports[pkg_key] = parse_pkg_imports(pkg_dir, mod_name)
+            pkg_tests[pkg_key] = tspecs
+            for d in defs:
+                all_defs_by_pkg_name[(pkg_key, d["name"])] = d
+
+        pkg_if_digests: dict[str, str] = {}
+        for pkg_key, defs in pkg_defs.items():
+            combined = "|".join(sorted(f"{d['logical_id']}:{d['interface_digest']}" for d in defs))
+            pkg_if_digests[pkg_key] = "if:sha256:" + sha256_hex(combined)
+
+        shards: dict[str, dict[str, Any]] = {}
+        for pkg_key, pkg_leaf, pkg_dir in packages:
+            defs = pkg_defs[pkg_key]
+            imports = pkg_imports[pkg_key]
+            alias_to_pkg = {alias: target_rel for target_rel, alias in imports}
+            dep_if_map = {
+                target_rel: pkg_if_digests[target_rel]
+                for target_rel, _ in imports
+                if target_rel in pkg_if_digests
+            }
+
+            # Package source digest for shard_key
+            pkg_src_h = hashlib.sha256()
+            for f in sorted(pkg_dir.rglob("*")):
+                if f.is_file() and (f.suffix in (".mbt", ".mbti", ".mbtp") or f.name == "moon.pkg"):
+                    pkg_src_h.update(f.relative_to(src_root).as_posix().encode("utf-8") + b"\x00" + f.read_bytes() + b"\x00")
+            pkg_src_digest = "sha256:" + pkg_src_h.hexdigest()
+
+            entities: list[dict[str, Any]] = []
+            edges: list[dict[str, Any]] = []
+            edge_dedup: set[str] = set()
+
+            for d in defs:
+                cl_digest = "cl:sha256:" + sha256_hex(
+                    canonical_json(
+                        {
+                            "if": d["interface_digest"],
+                            "body": d["body_digest"],
+                            "deps": sorted(dep_if_map.values()),
+                            "tc": tc_digest,
+                        }
+                    )
+                )
+                d["closure_digest"] = cl_digest
+                lid = d["logical_id"]
+                vid = f"ver:{pkg_key}:{d['name']}:{d['body_digest'][-12:]}"
+                d["version_id"] = vid
+
+                span = {
+                    "file_path": d["file"],
+                    "start_line": max(0, int(d["start_line"])),
+                    "start_col": 0,
+                    "end_line": max(0, int(d["end_line"])),
+                    "end_col": 1,
+                }
+                entities.append(
+                    sc_mod.build_entity_record(
+                        entity_id=lid,
+                        entity_type="LogicalDefinition",
+                        revision=revision,
+                        provenance=d["provenance"],
+                        provenance_meta={"extractor": d["extractor"]},
+                        properties={
+                            "logical_id": lid,
+                            "package": pkg_key,
+                            "kind": d["kind"],
+                            "name": d["name"],
+                            "visibility": d["visibility"],
+                            "span": span,
+                        },
+                    )
+                )
+                dv_props: dict[str, Any] = {
+                    "logical_id": lid,
+                    "interface_digest": d["interface_digest"],
+                    "body_digest": d["body_digest"],
+                    "closure_digest": cl_digest,
+                    "package": pkg_key,
+                    "signature": d["signature"][:8192],
+                    "span": span,
+                }
+                if d.get("doc_comment"):
+                    dv_props["doc_comment"] = d["doc_comment"][:16384]
+                entities.append(
+                    sc_mod.build_entity_record(
+                        entity_id=vid,
+                        entity_type="DefinitionVersion",
+                        revision=revision,
+                        provenance=d["provenance"],
+                        provenance_meta={"extractor": d["extractor"]},
+                        properties=dv_props,
+                    )
+                )
+                edges.append(
+                    sc_mod.build_edge_record(
+                        edge_id=f"edge:ver:{pkg_key}:{d['name']}",
+                        rel_type="VERSION_OF",
+                        revision=revision,
+                        from_id=vid,
+                        to_id=lid,
+                        provenance=d["provenance"],
+                        provenance_meta={"extractor": d["extractor"]},
+                    )
+                )
+
+                # Regex-extracted call edges MUST be honestly labeled `parser_extracted` (P0-06)!
+                body_text = d.get("body", "")
+                for qm in QUALIFIED_CALL_RE.finditer(body_text):
+                    alias, callee_name = qm.group(1), qm.group(2)
+                    target_pkg = alias_to_pkg.get(alias) or leaf_to_pkg_key.get(alias, alias)
+                    target_def = all_defs_by_pkg_name.get((target_pkg, callee_name))
+                    if target_def and target_def["logical_id"] != lid:
+                        eid = f"edge:calls:{lid}->{target_def['logical_id']}"
+                        if eid not in edge_dedup:
+                            edge_dedup.add(eid)
+                            edges.append(
+                                sc_mod.build_edge_record(
+                                    edge_id=eid,
+                                    rel_type="CALLS",
+                                    revision=revision,
+                                    from_id=lid,
+                                    to_id=target_def["logical_id"],
+                                    provenance="parser_extracted",
+                                    provenance_meta={"extractor": "regex_source_scanner"},
+                                    properties={
+                                        "call_site_file": d["file"],
+                                        "call_site_line": int(d["start_line"]),
+                                        "is_direct": True,
+                                    },
+                                )
+                            )
+                        dep_eid = f"edge:deps:{lid}->{target_def['logical_id']}"
+                        if dep_eid not in edge_dedup:
+                            edge_dedup.add(dep_eid)
+                            edges.append(
+                                sc_mod.build_edge_record(
+                                    edge_id=dep_eid,
+                                    rel_type="DEPENDS_ON",
+                                    revision=revision,
+                                    from_id=lid,
+                                    to_id=target_def["logical_id"],
+                                    provenance="parser_extracted",
+                                    provenance_meta={"extractor": "regex_source_scanner"},
+                                    properties={"is_direct": True},
+                                )
+                            )
+
+                for lm in LOCAL_CALL_RE.finditer(body_text):
+                    callee_name = lm.group(1)
+                    if callee_name == d["name"]:
+                        continue
+                    target_def = all_defs_by_pkg_name.get((pkg_key, callee_name))
+                    if target_def and target_def["logical_id"] != lid:
+                        eid = f"edge:local_calls:{lid}->{target_def['logical_id']}"
+                        if eid not in edge_dedup:
+                            edge_dedup.add(eid)
+                            edges.append(
+                                sc_mod.build_edge_record(
+                                    edge_id=eid,
+                                    rel_type="CALLS",
+                                    revision=revision,
+                                    from_id=lid,
+                                    to_id=target_def["logical_id"],
+                                    provenance="parser_extracted",
+                                    provenance_meta={"extractor": "regex_source_scanner"},
+                                    properties={
+                                        "call_site_file": d["file"],
+                                        "call_site_line": int(d["start_line"]),
+                                        "is_direct": True,
+                                    },
+                                )
+                            )
+
+            # Schema-compliant ProofObligation / Specification entities
+            for idx_t, ts in enumerate(pkg_tests[pkg_key]):
+                spec_dig = "spec:sha256:" + sha256_hex(ts["file"] + "|" + ts["body"])
+                if ts["kind"] == "spec":
+                    sid = f"spec:{pkg_key}:{ts['name']}:{idx_t}"
+                    entities.append(
+                        sc_mod.build_entity_record(
+                            entity_id=sid,
+                            entity_type="Specification",
+                            revision=revision,
+                            provenance="parser_extracted",
+                            provenance_meta={"extractor": "mbtp_scanner"},
+                            properties={
+                                "specification_digest": spec_dig,
+                                "spec_id": sid,
+                                "kind": "mbtp_predicate",
+                                "file_path": ts["file"],
+                                "protected": True,
+                            },
+                        )
+                    )
+                else:
+                    ob_id = f"ob:{pkg_key}:test:{idx_t}:{sha256_hex(ts['name'])[:8]}"
+                    entities.append(
+                        sc_mod.build_entity_record(
+                            entity_id=ob_id,
+                            entity_type="ProofObligation",
+                            revision=revision,
+                            provenance="parser_extracted",
+                            provenance_meta={"extractor": "test_block_scanner"},
+                            properties={
+                                "obligation_id": ob_id,
+                                "kind": "test",
+                                "specification_digest": spec_dig,
+                                "protected": True,
+                            },
+                        )
+                    )
+
+            shard = sc_mod.build_fact_shard(
+                revision=revision,
+                toolchain_digest=tc_digest,
+                package=pkg_key,
+                entities=entities,
+                edges=edges,
+                shard_key={
+                    "package_source_digest": pkg_src_digest,
+                    "dependency_interface_digests": dep_if_map,
+                    "toolchain_digest": tc_digest,
+                    "schema_version": "moonbit-source-facts/1",
+                },
+            )
+            sc_mod.validate_fact_shard_schema(shard)
+            shards[pkg_key] = shard
+
+        return {
+            "module": mod_name,
+            "revision": revision,
+            "toolchain_digest": tc_digest,
+            "shards": shards,
+            "pkg_defs": pkg_defs,
+            "pkg_tests": pkg_tests,
+        }
+
+
+def ensure_published(
+    repo: Path,
+    revision: str | None = None,
+    knowledge_dir: Path | None = None,
+    knowledge_stale: bool = False,
+) -> dict[str, Any]:
+    adir = ensure_agentic_dir(repo)
+    tc = get_toolchain_info(repo)
+    tc_digest = tc["toolchain_digest"]
+    rev = normalize_rev(repo, revision)
+
+    extracted = extract_revision_shards(repo, rev, tc_digest)
+    pkg_shard_digests: dict[str, str] = {}
+
+    with fs_mod.FactObjectStore(adir / "fact_store") as store:
+        for pkg_key, shard_doc in sorted(extracted["shards"].items()):
+            digest, _ = store.write_shard(shard_doc)
+            pkg_shard_digests[pkg_key] = digest
+
+        knowledge_layer: str | None = None
+        if not knowledge_stale and knowledge_dir is not None and knowledge_dir.exists():
+            k_hash = hashlib.sha256()
+            for doc_f in sorted(knowledge_dir.rglob("*.md")):
+                rel_doc = doc_f.relative_to(repo).as_posix() if repo in doc_f.parents else doc_f.name
+                if ctx_mod.is_held_out_path(rel_doc):
+                    continue
+                k_hash.update(rel_doc.encode("utf-8") + doc_f.read_bytes())
+            knowledge_layer = "sha256:" + k_hash.hexdigest()
+
+        manifest = store.publish_manifest(
+            rev, tc_digest, pkg_shard_digests, knowledge_layer=knowledge_layer
+        )
+        sc_mod.validate_graph_manifest_schema(manifest)
+
+    # Save revision snapshot cache (including full bodies outside shard schema) for fast queries
+    snap_path = adir / "fact_store" / f"latest_{rev.replace(':', '_')}.json"
+    snap_data = {
+        "revision": rev,
+        "toolchain_digest": tc_digest,
+        "manifest": manifest,
+        "definitions": [
+            d for pkg in sorted(extracted["pkg_defs"]) for d in extracted["pkg_defs"][pkg]
+        ],
+        "tests_and_specs": [
+            t for pkg in sorted(extracted["pkg_tests"]) for t in extracted["pkg_tests"][pkg]
+        ],
+        "edges": [
+            e for pkg in sorted(extracted["shards"]) for e in extracted["shards"][pkg]["edges"]
+        ],
+    }
+    snap_path.write_text(json.dumps(snap_data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return manifest
+
+
+def load_or_publish_snapshot(repo: Path, revision: str | None = None) -> dict[str, Any]:
+    adir = ensure_agentic_dir(repo)
+    rev = normalize_rev(repo, revision)
+    snap_path = adir / "fact_store" / f"latest_{rev.replace(':', '_')}.json"
+    if not snap_path.exists():
+        ensure_published(repo, rev)
+    return json.loads(snap_path.read_text(encoding="utf-8"))
+
+
+# ---------------------------------------------------------------------------
+# Commands: find / deps / dependents / impact / evidence
+# ---------------------------------------------------------------------------
+
+
+def cmd_find(repo: Path, args: argparse.Namespace) -> dict[str, Any]:
+    snap = load_or_publish_snapshot(repo, args.revision)
+    defs = snap["definitions"]
+    matched: list[dict[str, Any]] = []
+    name_q = (args.name or "").strip().lower()
+    type_q = (args.type or "").strip().lower()
+    pkg_q = (args.package or "").strip().lower()
+    kind_q = (args.kind or "").strip().lower()
+
+    for d in defs:
+        full_name = f"{d['package']}.{d['name']}".lower()
+        leaf_name = f"{d.get('pkg_leaf', d['package'].split('/')[-1])}.{d['name']}".lower()
+        if name_q and (
+            name_q not in d["name"].lower()
+            and name_q not in full_name
+            and name_q not in leaf_name
+            and name_q not in d["logical_id"].lower()
+        ):
+            continue
+        if type_q and type_q not in d["signature"].lower():
+            continue
+        if pkg_q and pkg_q not in (d["package"].lower(), d.get("pkg_leaf", "").lower()):
+            continue
+        if kind_q and d["kind"].lower() != kind_q:
+            continue
+        matched.append(
+            {
+                "logical_id": d["logical_id"],
+                "package": d["package"],
+                "kind": d["kind"],
+                "name": d["name"],
+                "visibility": d["visibility"],
+                "signature": d["signature"],
+                "interface_digest": d["interface_digest"],
+                "body_digest": d["body_digest"],
+                "closure_digest": d["closure_digest"],
+                "file": d["file"],
+                "line": d["start_line"],
+                "provenance": d["provenance"],
+            }
+        )
+    matched.sort(key=lambda x: x["logical_id"])
+    return {
+        "revision": snap["revision"],
+        "query": {"name": args.name, "type": args.type, "package": args.package, "kind": args.kind},
+        "count": len(matched),
+        "definitions": matched,
+    }
+
+
+def resolve_def_id(snap: dict[str, Any], raw_def: str) -> str:
+    if raw_def.startswith("def:"):
+        for d in snap["definitions"]:
+            if d["logical_id"] == raw_def:
+                return d["logical_id"]
+        # Fallback match short `def:auth/fn/verify` against `def:packages/auth/fn/verify`
+        parts = raw_def[4:].split("/")
+        if len(parts) >= 3:
+            pkg_hint, name = parts[-3], parts[-1]
+            matches = [
+                d["logical_id"]
+                for d in snap["definitions"]
+                if d["name"] == name and (d["package"] == pkg_hint or d.get("pkg_leaf") == pkg_hint)
+            ]
+            if len(matches) == 1:
+                return matches[0]
+        return raw_def
+    for d in snap["definitions"]:
+        leaf = d.get("pkg_leaf", d["package"].split("/")[-1])
+        if f"{d['package']}.{d['name']}" == raw_def or f"{leaf}.{d['name']}" == raw_def or d["name"] == raw_def:
+            return d["logical_id"]
+    return raw_def
+
+
+def traverse_graph(
+    snap: dict[str, Any], root_id: str, direction: str, depth: int
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    defs_by_id = {d["logical_id"]: d for d in snap["definitions"]}
+    rel_edges = [e for e in snap["edges"] if e["rel_type"] in ("CALLS", "DEPENDS_ON")]
+    visited: set[str] = {root_id}
+    frontier: set[str] = {root_id}
+    found_edges: list[dict[str, Any]] = []
+    found_defs: list[dict[str, Any]] = []
+
+    for _ in range(max(0, depth)):
+        next_frontier: set[str] = set()
+        for e in rel_edges:
+            if direction == "out" and e["from_id"] in frontier:
+                found_edges.append(e)
+                if e["to_id"] not in visited:
+                    visited.add(e["to_id"])
+                    next_frontier.add(e["to_id"])
+            elif direction == "in" and e["to_id"] in frontier:
+                found_edges.append(e)
+                if e["from_id"] not in visited:
+                    visited.add(e["from_id"])
+                    next_frontier.add(e["from_id"])
+        frontier = next_frontier
+        if not frontier:
+            break
+
+    for did in sorted(visited - {root_id}):
+        d = defs_by_id.get(did)
+        if d:
+            found_defs.append(
+                {
+                    "logical_id": d["logical_id"],
+                    "package": d["package"],
+                    "name": d["name"],
+                    "signature": d["signature"],
+                    "interface_digest": d["interface_digest"],
+                    "body_digest": d["body_digest"],
+                    "file": d["file"],
+                    "line": d["start_line"],
+                    "provenance": d["provenance"],
+                }
+            )
+    return found_defs, found_edges
+
+
+def cmd_graph_query(repo: Path, args: argparse.Namespace, mode: str) -> dict[str, Any]:
+    snap = load_or_publish_snapshot(repo, args.revision)
+    root = resolve_def_id(snap, args.def_id)
+    direction = "out" if mode == "deps" else "in"
+    defs, edges = traverse_graph(snap, root, direction, args.depth)
+    if mode == "impact":
+        pkgs = sorted(
+            {d["package"] for d in defs}
+            | {d["package"] for d in snap["definitions"] if d["logical_id"] == root}
+        )
+        affected_tests = sorted(
+            {
+                t["file"]
+                for t in snap["tests_and_specs"]
+                if t["package"] in pkgs and not ctx_mod.is_held_out_path(t["file"])
+            }
+        )
+        return {
+            "revision": snap["revision"],
+            "root": root,
+            "depth": args.depth,
+            "transitive_count": len(defs),
+            "affected_packages": pkgs,
+            "affected_definitions": defs,
+            "affected_tests": affected_tests,
+            "edges": edges,
+        }
+    return {
+        "revision": snap["revision"],
+        "root": root,
+        "direction": mode,
+        "depth": args.depth,
+        "count": len(defs),
+        "definitions": defs,
+        "edges": edges,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Immutable Evidence Store & Append-Only Lifecycle Events (P0-05)
+# ---------------------------------------------------------------------------
+
+
+def append_evidence_event(repo: Path, event: dict[str, Any]) -> None:
+    adir = ensure_agentic_dir(repo)
+    rec = dict(event)
+    rec.setdefault("ts_ms", now_ms())
+    with open(adir / "evidence_events.jsonl", "a", encoding="utf-8") as f:
+        f.write(canonical_json(rec) + "\n")
+
+
+def load_evidence_events(repo: Path) -> tuple[dict[str, str], dict[str, str]]:
+    """Return `(ev_id -> landed_revision, ev_id -> superseded_by_revision)` from append-only event log."""
+    adir = ensure_agentic_dir(repo)
+    ev_log = adir / "evidence_events.jsonl"
+    landed_map: dict[str, str] = {}
+    superseded_map: dict[str, str] = {}
+    if not ev_log.exists():
+        return landed_map, superseded_map
+    for ln in ev_log.read_text(encoding="utf-8").splitlines():
+        ln = ln.strip()
+        if not ln:
+            continue
+        try:
+            e = json.loads(ln)
+        except Exception:
+            continue
+        kind = e.get("event")
+        if kind == "landed":
+            rev = e.get("revision", "")
+            for eid in e.get("evidence_ids", []):
+                landed_map[eid] = rev
+        elif kind == "superseded":
+            by_rev = e.get("superseded_by", "")
+            for eid in e.get("evidence_ids", []):
+                superseded_map[eid] = by_rev
+    return landed_map, superseded_map
+
+
+def verify_immutable_evidence_id(ev: dict[str, Any]) -> bool:
+    ev_id = ev.get("evidence_id", "")
+    core = {k: v for k, v in ev.items() if k != "evidence_id"}
+    expected = "ev:sha256:" + sha256_hex(canonical_json(core))
+    return ev_id == expected
+
+
+def make_immutable_evidence_record(
+    *,
+    candidate_id: str,
+    closure_digest: str,
+    definitions: list[str],
+    obligation: str,
+    method: str,
+    toolchain_digest: str,
+    result: str,
+    timeout_s: int,
+    memory_mb: int,
+    assumptions: list[str],
+    receipt_payload: Any,
+    spec_digest: str | None = None,
+    cache_key: str | None = None,
+) -> dict[str, Any]:
+    if result not in EVIDENCE_STATUS_VOCAB:
+        raise ValueError(f"Invalid Sec 8 evidence status: {result}")
+    # Ensure non-empty valid LogicalDefId array (Draft 2020-12 schema requirement)
+    valid_defs = sorted({d for d in definitions if isinstance(d, str) and d.startswith("def:") and d.count("/") >= 2})
+    if not valid_defs:
+        valid_defs = ["def:workspace/package/root"]
+
+    receipt_digest = "sha256:" + sha256_hex(canonical_json(receipt_payload))
+    s_dig = spec_digest if (spec_digest and spec_digest.startswith(("spec:sha256:", "sha256:"))) else (
+        "spec:sha256:" + sha256_hex(obligation)
+    )
+    is_cacheable = result in ("passed", "proved", "failed", "disproved", "counterexample")
+
+    core: dict[str, Any] = {
+        "schema": "moonbit-evidence/1",
+        "subject": {
+            "candidate": candidate_id,
+            "closure_digest": closure_digest,
+            "definitions": valid_defs,
+        },
+        "claim": {
+            "obligation": obligation,
+            "specification_digest": s_dig,
+        },
+        "method": method,
+        "toolchain_digest": toolchain_digest,
+        "limits": {"timeout_s": max(1, int(timeout_s)), "memory_mb": max(1, int(memory_mb))},
+        "assumptions": assumptions,
+        "result": result,
+        "receipt_digest": receipt_digest,
+        "cacheable": is_cacheable,
+        "superseded": False,
+        "superseded_by": None,
+    }
+    if cache_key:
+        core["cache_key"] = cache_key if cache_key.startswith("sha256:") else f"sha256:{cache_key}"
+
+    ev_id = "ev:sha256:" + sha256_hex(canonical_json(core))
+    record = {"evidence_id": ev_id, **core}
+    sc_mod.validate_evidence_schema(record)
+    return record
+
+
+def save_immutable_evidence(repo: Path, ev: dict[str, Any]) -> None:
+    """Write immutable evidence record atomically; NEVER overwrite an existing evidence file (P0-05)."""
+    adir = ensure_agentic_dir(repo)
+    sc_mod.validate_evidence_schema(ev)
+    assert verify_immutable_evidence_id(ev), "evidence_id hash mismatch before save"
+    target = adir / "evidence" / f"{ev['evidence_id'].replace(':', '_')}.json"
+    if target.exists():
+        # Content-addressed immutability: verify existing matches identical hash and do not rewrite
+        existing = json.loads(target.read_text(encoding="utf-8"))
+        if not verify_immutable_evidence_id(existing):
+            raise RuntimeError(f"Corrupt immutable evidence file on disk: {target}")
+        return
+    fd, tmp_name = tempfile.mkstemp(prefix=".ev-", dir=str(target.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(json.dumps(ev, indent=2, sort_keys=True) + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_name, target)
+    except Exception:
+        if os.path.exists(tmp_name):
+            os.unlink(tmp_name)
+        raise
+
+
+def load_all_evidence(repo: Path) -> list[dict[str, Any]]:
+    adir = ensure_agentic_dir(repo)
+    records: list[dict[str, Any]] = []
+    for f in sorted((adir / "evidence").glob("*.json")):
+        try:
+            records.append(json.loads(f.read_text(encoding="utf-8")))
+        except Exception:
+            pass
+    return records
+
+
+def cmd_evidence(repo: Path, args: argparse.Namespace) -> dict[str, Any]:
+    subj = args.subject
+    all_ev = load_all_evidence(repo)
+    landed_map, superseded_map = load_evidence_events(repo)
+    matched: list[dict[str, Any]] = []
+    lifecycle: dict[str, dict[str, Any]] = {}
+
+    for rec in all_ev:
+        eid = rec["evidence_id"]
+        s = rec.get("subject", {})
+        landed_rev = landed_map.get(eid)
+        sup_by = superseded_map.get(eid)
+        if subj in ("all", "*") or (
+            eid == subj
+            or s.get("candidate") == subj
+            or s.get("closure_digest") == subj
+            or landed_rev == subj
+            or subj in (s.get("definitions") or [])
+        ):
+            matched.append(rec)
+            lifecycle[eid] = {
+                "landed_revision": landed_rev,
+                "superseded": sup_by is not None,
+                "superseded_by": sup_by,
+                "immutable_hash_valid": verify_immutable_evidence_id(rec),
+            }
+    return {"subject": subj, "count": len(matched), "records": matched, "lifecycle": lifecycle}
+
+
+# ---------------------------------------------------------------------------
+# Unified Redaction, Quarantine & Strict Total Budget Context Packs (P0-07, P0-14, P1-10)
+# ---------------------------------------------------------------------------
+
+
+def sanitize_untrusted_text(
+    text: str, source_ref: str, *, treat_as_channel: str | None = None
+) -> tuple[str, list[dict[str, Any]]]:
+    """ONE unified redaction & prompt-injection quarantine policy for every input channel (P0-14)."""
+    flags: list[dict[str, Any]] = []
+    if not text:
+        return "", flags
+
+    sec = ctx_mod.scan_secrets(text, source_ref=source_ref)
+    cleaned = sec.get("redacted_text", text)
+    if sec.get("findings"):
+        for sf in sec["findings"]:
+            flags.append(
+                {
+                    "source": source_ref[:512],
+                    "category": "secret_redacted",
+                    "action_taken": "redacted",
+                    "grants_permissions": False,
+                    "snippet_digest": "sha256:" + sha256_hex(str(sf.get("rule_id", "secret")) + "|" + source_ref),
+                }
+            )
+
+    pi_findings = ctx_mod.scan_prompt_injections(cleaned, source_ref=source_ref)
+    if pi_findings:
+        for pf in pi_findings:
+            flags.append(
+                {
+                    "source": source_ref[:512],
+                    "category": "prompt_injection",
+                    "action_taken": "quarantined_data_only",
+                    "grants_permissions": False,
+                    "snippet_digest": "sha256:" + sha256_hex(str(pf.get("rule_id", "pi")) + "|" + source_ref),
+                }
+            )
+        cleaned = ctx_mod.wrap_untrusted_channel(cleaned, source_ref, treat_as_channel or "untrusted_content")
+    elif treat_as_channel:
+        cleaned = ctx_mod.wrap_untrusted_channel(cleaned, source_ref, treat_as_channel)
+
+    return cleaned, flags
+
+
+def estimate_pack_tokens(obj: Any) -> int:
+    """Deterministic token estimate (~4 UTF-8 bytes per token) across ALL fields & metadata (P1-10)."""
+    return max(1, (len(canonical_json(obj).encode("utf-8")) + 3) // 4)
+
+
+def compute_expansion_payload_digest(
+    *,
+    section: str,
+    target: str,
+    revision: str,
+    origin_file: str,
+    entry: dict[str, Any],
+    flags: list[dict[str, Any]],
+) -> str:
+    """Canonical SHA-256 digest binding expansion payload, origin, revision, and disclosure policy (P0-14)."""
+    payload_core = {
+        "disclosure_policy": DISCLOSURE_POLICY_VERSION,
+        "entry": entry,
+        "flags": flags,
+        "origin_file": origin_file,
+        "revision": revision,
+        "section": section,
+        "target": target,
+    }
+    return "sha256:" + sha256_hex(canonical_json(payload_core))
+
+
+def _estimate_full_envelope_tokens(pack_core: dict[str, Any], token_budget: int) -> int:
+    """Estimate tokens of the COMPLETE final Draft 2020-12 envelope including pack_id and estimated_tokens."""
+    probe_limits = dict(pack_core["limits"])
+    probe_limits["estimated_tokens"] = max(0, int(token_budget))
+    probe = {**pack_core, "limits": probe_limits, "pack_id": "ctx:sha256:" + "0" * 64}
+    return estimate_pack_tokens(probe)
+
+
+def _finalize_pack_with_budget(
+    pack_core: dict[str, Any], token_budget: int, trim_order: tuple[str, ...]
+) -> tuple[dict[str, Any], str]:
+    """Enforce strict `estimated_tokens <= token_budget` over the ENTIRE final serialized envelope (P1-10)."""
+    est = _estimate_full_envelope_tokens(pack_core, token_budget)
+    for trim_key in trim_order:
+        while est > token_budget and pack_core.get(trim_key):
+            pack_core[trim_key].pop()
+            est = _estimate_full_envelope_tokens(pack_core, token_budget)
+
+    # Compact per-file held_out_tests exclusions into a single summary entry if still over budget
+    if est > token_budget and len(pack_core.get("excluded", [])) > 1:
+        has_held = any(e.get("reason") == "held_out_test_isolation" for e in pack_core["excluded"])
+        pack_core["excluded"] = (
+            [{"target": "held_out_tests/", "reason": "held_out_test_isolation"}] if has_held else []
+        )
+        est = _estimate_full_envelope_tokens(pack_core, token_budget)
+
+    if est > token_budget and pack_core.get("excluded"):
+        pack_core["excluded"] = []
+        est = _estimate_full_envelope_tokens(pack_core, token_budget)
+
+    # Converge exact serialized pack token count with real pack_id
+    pack_core["limits"]["estimated_tokens"] = est
+    pack_id = "ctx:sha256:" + sha256_hex(canonical_json(pack_core))
+    pack = {"pack_id": pack_id, **pack_core}
+    actual_est = estimate_pack_tokens(pack)
+    if actual_est != est:
+        pack_core["limits"]["estimated_tokens"] = actual_est
+        pack_id = "ctx:sha256:" + sha256_hex(canonical_json(pack_core))
+        pack = {"pack_id": pack_id, **pack_core}
+        actual_est = estimate_pack_tokens(pack)
+    if actual_est > token_budget:
+        raise ValueError(f"token_budget_below_minimum:{token_budget}<{actual_est}")
+    return pack, pack_id
+
+
+def cmd_context_build(repo: Path, args: argparse.Namespace) -> dict[str, Any]:
+    adir = ensure_agentic_dir(repo)
+    snap = load_or_publish_snapshot(repo, args.revision)
+    token_budget = int(args.token_budget)
+    if token_budget < 1:
+        raise ValueError(f"token_budget_below_minimum:{token_budget}<1")
+    max_entities = max(1, int(args.max_entities))
+    max_depth = max(0, int(args.max_depth))
+
+    # Identify target symbol(s)
+    target_ids: list[str] = []
+    if args.target:
+        target_ids.append(resolve_def_id(snap, args.target))
+    else:
+        task_lower = args.task.lower()
+        for d in snap["definitions"]:
+            leaf = d.get("pkg_leaf", d["package"].split("/")[-1])
+            if (
+                f"{d['package']}.{d['name']}".lower() in task_lower
+                or f"{leaf}.{d['name']}".lower() in task_lower
+                or d["logical_id"].lower() in task_lower
+            ):
+                target_ids.append(d["logical_id"])
+        if not target_ids:
+            for d in snap["definitions"]:
+                if len(d["name"]) >= 4 and d["name"].lower() in task_lower:
+                    target_ids.append(d["logical_id"])
+        if not target_ids and snap["definitions"]:
+            target_ids.append(snap["definitions"][0]["logical_id"])
+    target_ids = sorted(set(target_ids))
+
+    defs_by_id = {d["logical_id"]: d for d in snap["definitions"]}
+    excluded: list[dict[str, Any]] = []
+    unsupported: list[dict[str, Any]] = []
+    flagged: list[dict[str, Any]] = []
+    backing_store: dict[str, dict[str, Any]] = {}
+
+    # Prepare minimal Draft 2020-12 envelope first and fail closed if budget is below minimum (P1-10)
+    pack_core: dict[str, Any] = {
+        "schema": "moonbit-context-pack/1",
+        "revision": snap["revision"],
+        "toolchain_digest": snap["toolchain_digest"],
+        "task": {
+            "kind": "agent_task",
+            "target": target_ids[0] if target_ids else "workspace",
+            "summary": args.task[:1024],
+        },
+        "shared_prefix": [],
+        "authoritative": [],
+        "dependencies": [],
+        "dependents": [],
+        "tests": [],
+        "obligations": [],
+        "knowledge": [],
+        "excluded": excluded,
+        "unsupported": unsupported,
+        "flagged": flagged,
+        "expansion_handles": [],
+        "limits": {
+            "max_depth": max_depth,
+            "max_entities": max_entities,
+            "token_budget": token_budget,
+            "estimated_tokens": 0,
+        },
+    }
+    min_envelope_tokens = _estimate_full_envelope_tokens(pack_core, token_budget)
+    if token_budget < min_envelope_tokens:
+        raise ValueError(f"token_budget_below_minimum:{token_budget}<{min_envelope_tokens}")
+
+    def try_add(list_key: str, item: dict[str, Any], *, defer_handle: dict[str, Any] | None = None) -> bool:
+        pack_core[list_key].append(item)
+        est = _estimate_full_envelope_tokens(pack_core, token_budget)
+        if est <= token_budget:
+            pack_core["limits"]["estimated_tokens"] = est
+            return True
+        pack_core[list_key].pop()
+        if defer_handle:
+            pack_core["expansion_handles"].append(defer_handle)
+            if _estimate_full_envelope_tokens(pack_core, token_budget) > token_budget:
+                pack_core["expansion_handles"].pop()
+            else:
+                pack_core["excluded"].append(
+                    {
+                        "target": defer_handle["target"],
+                        "reason": "token_budget_exceeded",
+                        "expansion_handle": defer_handle["handle"],
+                    }
+                )
+                if _estimate_full_envelope_tokens(pack_core, token_budget) > token_budget:
+                    pack_core["excluded"].pop()
+        return False
+
+    # Held-out tests MUST ALWAYS be excluded (charged honestly against total token budget)
+    held_dir = repo / "held_out_tests"
+    if held_dir.exists():
+        held_files = [
+            hf.relative_to(repo).as_posix()
+            for hf in sorted(held_dir.rglob("*"))
+            if hf.is_file()
+        ]
+        if held_files:
+            added_all = True
+            for rel_hf in held_files:
+                if not try_add("excluded", {"target": rel_hf, "reason": "held_out_test_isolation"}):
+                    added_all = False
+                    break
+            if not added_all:
+                pack_core["excluded"] = [
+                    e for e in pack_core["excluded"] if e.get("reason") != "held_out_test_isolation"
+                ]
+                try_add("excluded", {"target": "held_out_tests/", "reason": "held_out_test_isolation"})
+
+    def register_expansion(
+        *,
+        handle_kind: str,
+        section: str,
+        target_id: str,
+        origin_file: str,
+        entry_with_body: dict[str, Any],
+        entry_flags: list[dict[str, Any]],
+        san_body: str,
+    ) -> dict[str, Any]:
+        payload_digest = compute_expansion_payload_digest(
+            section=section,
+            target=target_id,
+            revision=snap["revision"],
+            origin_file=origin_file,
+            entry=entry_with_body,
+            flags=entry_flags,
+        )
+        # Embed 24 hex chars (96 bits) of authenticated payload digest directly into handle -> bound by pack_id!
+        h_id = f"exp:{handle_kind}:{payload_digest[7:31]}"
+        backing_store[h_id] = {
+            "handle": h_id,
+            "kind": handle_kind,
+            "section": section,
+            "target": target_id,
+            "revision": snap["revision"],
+            "origin_file": origin_file,
+            "disclosure_policy": DISCLOSURE_POLICY_VERSION,
+            "entry": entry_with_body,
+            "flags": entry_flags,
+            "payload_digest": payload_digest,
+        }
+        return {
+            "handle": h_id,
+            "kind": handle_kind,
+            "target": target_id,
+            "estimated_tokens": estimate_pack_tokens(san_body),
+        }
+
+    # Stage 0: Shared prefix (toolchain + target package interface first)
+    tc_item = {
+        "kind": "toolchain",
+        "digest": snap["toolchain_digest"],
+        "content": f"toolchain={snap['toolchain_digest']} revision={snap['revision']}",
+    }
+    try_add("shared_prefix", tc_item)
+
+    initial_target_pkgs = {defs_by_id[tid]["package"] for tid in target_ids if tid in defs_by_id}
+    pkg_groups: dict[str, list[str]] = {}
+    for d in sorted(snap["definitions"], key=lambda x: x["logical_id"]):
+        if d["provenance"] == "compiler_resolved":
+            pkg_groups.setdefault(d["package"], []).append(f"{d['logical_id']}: {d['signature']}")
+    for pkg_k in sorted(k for k in pkg_groups if k in initial_target_pkgs):
+        summary_text = "\n".join(pkg_groups[pkg_k])
+        san_iface, iface_flags = sanitize_untrusted_text(summary_text, f"pkg:{pkg_k}:mbti")
+        for fl in iface_flags:
+            try_add("flagged", fl)
+        p_item = {
+            "kind": f"package_interface:{pkg_k}",
+            "digest": "if:sha256:" + sha256_hex(san_iface),
+            "content": san_iface[:4096],
+        }
+        try_add("shared_prefix", p_item)
+
+    # Scan ALL definitions' doc comments for prompt injections/secrets
+    for d in sorted(snap["definitions"], key=lambda x: x["logical_id"]):
+        if d.get("doc_comment"):
+            _, doc_flags = sanitize_untrusted_text(d["doc_comment"], d["logical_id"], treat_as_channel="doc_comment")
+            for fl in doc_flags:
+                try_add("flagged", fl)
+
+    # Stage 1: Target definitions (authoritative signatures; bodies sanitized & digest-authenticated!)
+    target_pkgs: set[str] = set()
+    entity_budget_used = 0
+    for tid in target_ids:
+        d = defs_by_id.get(tid)
+        if not d or entity_budget_used >= max_entities:
+            continue
+        if ctx_mod.is_held_out_path(d["file"]):
+            try_add("excluded", {"target": d["file"], "reason": "held_out_test_isolation"})
+            continue
+        target_pkgs.add(d["package"])
+        san_body, body_flags = sanitize_untrusted_text(d.get("body", ""), d["logical_id"])
+        for fl in body_flags:
+            try_add("flagged", fl)
+        entry = {
+            "definition": d["logical_id"],
+            "signature": d["signature"][:8192],
+            "interface_digest": d["interface_digest"],
+            "body_digest": d["body_digest"],
+            "file_path": d["file"],
+            "provenance": d["provenance"],
+            "depth": 0,
+        }
+        h_meta = register_expansion(
+            handle_kind="body",
+            section="authoritative",
+            target_id=d["logical_id"],
+            origin_file=d["file"],
+            entry_with_body={**entry, "body": san_body[:65536]},
+            entry_flags=body_flags,
+            san_body=san_body,
+        )
+        if try_add("authoritative", entry, defer_handle=h_meta):
+            entity_budget_used += 1
+            try_add("expansion_handles", h_meta)
+
+        # Stage 2: Direct dependencies & dependents
+        d_out, _ = traverse_graph(snap, tid, "out", max_depth)
+        d_in, _ = traverse_graph(snap, tid, "in", max_depth)
+
+        seen_deps = {x["definition"] for x in pack_core["dependencies"]}
+        for item in d_out:
+            if item["logical_id"] in seen_deps or entity_budget_used >= max_entities:
+                continue
+            if ctx_mod.is_held_out_path(item["file"]):
+                continue
+            full_d = defs_by_id.get(item["logical_id"], item)
+            san_dep_body, dep_flags = sanitize_untrusted_text(full_d.get("body", ""), item["logical_id"])
+            for fl in dep_flags:
+                try_add("flagged", fl)
+            dep_entry = {
+                "definition": item["logical_id"],
+                "signature": item["signature"][:8192],
+                "interface_digest": item["interface_digest"],
+                "body_digest": item["body_digest"],
+                "file_path": item["file"],
+                "provenance": item["provenance"],
+                "depth": 1,
+            }
+            dh_meta = register_expansion(
+                handle_kind="dependencies",
+                section="dependencies",
+                target_id=item["logical_id"],
+                origin_file=item["file"],
+                entry_with_body={**dep_entry, "body": san_dep_body[:65536]},
+                entry_flags=dep_flags,
+                san_body=san_dep_body,
+            )
+            if try_add("dependencies", dep_entry, defer_handle=dh_meta):
+                seen_deps.add(item["logical_id"])
+                entity_budget_used += 1
+                try_add("expansion_handles", dh_meta)
+
+        seen_callers = {x["definition"] for x in pack_core["dependents"]}
+        for item in d_in:
+            if item["logical_id"] in seen_callers or entity_budget_used >= max_entities:
+                continue
+            if ctx_mod.is_held_out_path(item["file"]):
+                continue
+            target_pkgs.add(item["package"])
+            full_d = defs_by_id.get(item["logical_id"], item)
+            san_cal_body, cal_flags = sanitize_untrusted_text(full_d.get("body", ""), item["logical_id"])
+            for fl in cal_flags:
+                try_add("flagged", fl)
+            cal_entry = {
+                "definition": item["logical_id"],
+                "signature": item["signature"][:8192],
+                "interface_digest": item["interface_digest"],
+                "body_digest": item["body_digest"],
+                "file_path": item["file"],
+                "provenance": item["provenance"],
+                "depth": 1,
+            }
+            ch_meta = register_expansion(
+                handle_kind="dependents",
+                section="dependents",
+                target_id=item["logical_id"],
+                origin_file=item["file"],
+                entry_with_body={**cal_entry, "body": san_cal_body[:65536]},
+                entry_flags=cal_flags,
+                san_body=san_cal_body,
+            )
+            if try_add("dependents", cal_entry, defer_handle=ch_meta):
+                seen_callers.add(item["logical_id"])
+                entity_budget_used += 1
+                try_add("expansion_handles", ch_meta)
+
+    # Stage 3: Non-held-out tests & obligations
+    for idx_t, t in enumerate(snap["tests_and_specs"]):
+        if ctx_mod.is_held_out_path(t["file"]):
+            continue
+        if target_pkgs and t["package"] not in target_pkgs:
+            continue
+        if t["kind"] == "spec":
+            ob_entry = {
+                "obligation_id": f"ob:{t['package']}:spec:{idx_t}",
+                "kind": "mbtp_predicate",
+                "specification_digest": "spec:sha256:" + sha256_hex(t["body"]),
+                "protected": True,
+            }
+            try_add("obligations", ob_entry)
+        else:
+            t_entry = {
+                "test_id": f"test:{t['package']}:{t['name']}",
+                "file_path": t["file"],
+                "summary": f"{t['name']} ({t['file']}:{t['line']})"[:2048],
+                "protected": True,
+            }
+            try_add("tests", t_entry)
+
+    # Stage 4: Optional non-code Markdown knowledge layer (strictly held-out filtered + redacted + fail-open!)
+    if args.knowledge_stale:
+        try_add(
+            "unsupported",
+            {
+                "target": "knowledge_layer",
+                "reason": "knowledge_layer_stale_ignored_proceeding_on_compiler_facts",
+            },
+        )
+    elif args.include_knowledge:
+        docs_dir = Path(args.knowledge_dir) if args.knowledge_dir else (repo / "docs")
+        if not docs_dir.exists():
+            try_add(
+                "unsupported",
+                {
+                    "target": str(docs_dir),
+                    "reason": "knowledge_layer_unavailable_ignored_proceeding_on_compiler_facts",
+                },
+            )
+        else:
+            for md in sorted(docs_dir.rglob("*.md")):
+                rel_md = md.relative_to(repo).as_posix() if repo in md.resolve().parents else md.name
+                if ctx_mod.is_held_out_path(rel_md) or ctx_mod.is_held_out_path(str(md)):
+                    try_add("excluded", {"target": rel_md, "reason": "held_out_markdown_excluded"})
+                    continue
+                raw_text = md.read_text(encoding="utf-8")
+                san_md, md_flags = sanitize_untrusted_text(raw_text, rel_md, treat_as_channel="markdown_doc")
+                for fl in md_flags:
+                    try_add("flagged", fl)
+                k_entry = {
+                    "source_hash": "doc:sha256:" + sha256_hex(raw_text),
+                    "path": rel_md[:1024],
+                    "provenance": "llm_inferred",
+                    "untrusted": True,
+                    "content": san_md[:1200],
+                }
+                if not try_add("knowledge", k_entry):
+                    try_add("excluded", {"target": rel_md, "reason": "token_budget_exceeded"})
+
+    # Stage 4b: Remaining non-target package interface summaries if budget permits
+    for pkg_k in sorted(k for k in pkg_groups if k not in initial_target_pkgs):
+        summary_text = "\n".join(pkg_groups[pkg_k])
+        san_iface, iface_flags = sanitize_untrusted_text(summary_text, f"pkg:{pkg_k}:mbti")
+        for fl in iface_flags:
+            if fl not in pack_core["flagged"]:
+                try_add("flagged", fl)
+        p_item = {
+            "kind": f"package_interface:{pkg_k}",
+            "digest": "if:sha256:" + sha256_hex(san_iface),
+            "content": san_iface[:4096],
+        }
+        try_add("shared_prefix", p_item)
+
+    # Final strict budget verification & canonical Content-Addressed ContextPackId (P1-10)
+    pack, pack_id = _finalize_pack_with_budget(
+        pack_core,
+        token_budget,
+        (
+            "knowledge",
+            "unsupported",
+            "dependents",
+            "dependencies",
+            "tests",
+            "obligations",
+            "shared_prefix",
+            "expansion_handles",
+            "authoritative",
+            "flagged",
+        ),
+    )
+    sc_mod.validate_context_pack_schema(pack)
+
+    # Retain only backing entries whose handles were actually issued in this pack (plus bind pack_id)
+    issued_handles = {h["handle"] for h in pack["expansion_handles"]} | {
+        e["expansion_handle"] for e in pack["excluded"] if e.get("expansion_handle")
+    }
+    bound_backing: dict[str, dict[str, Any]] = {}
+    for h_key, rec in backing_store.items():
+        if h_key in issued_handles:
+            bound_backing[h_key] = {**rec, "bound_pack_id": pack_id}
+
+    pack_file = adir / "packs" / f"{pack_id.replace(':', '_')}.json"
+    pack_file.write_text(
+        json.dumps({"pack": pack, "backing": bound_backing}, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+    return pack
+
+
+def cmd_context_expand(repo: Path, args: argparse.Namespace) -> dict[str, Any]:
+    adir = ensure_agentic_dir(repo)
+    pack_file = adir / "packs" / f"{args.pack.replace(':', '_')}.json"
+    if not pack_file.exists():
+        raise FileNotFoundError(f"Context pack not found: {args.pack}")
+    saved = json.loads(pack_file.read_text(encoding="utf-8"))
+    pack = json.loads(json.dumps(saved["pack"]))
+
+    # P0-14: Verify stored context pack integrity against its content-addressed pack_id!
+    stored_pack_id = pack.get("pack_id", "")
+    stored_core = {k: v for k, v in pack.items() if k != "pack_id"}
+    expected_pack_id = "ctx:sha256:" + sha256_hex(canonical_json(stored_core))
+    if stored_pack_id != args.pack or stored_pack_id != expected_pack_id:
+        raise ValueError(f"context_pack_tampered:{args.pack}")
+
+    issued_handles = {h["handle"] for h in pack.get("expansion_handles", [])} | {
+        e["expansion_handle"] for e in pack.get("excluded", []) if e.get("expansion_handle")
+    }
+    backing: dict[str, dict[str, Any]] = saved.get("backing", {})
+    token_budget = int(pack["limits"]["token_budget"])
+
+    requested: list[str] = []
+    for raw in args.handles:
+        for part in raw.split(","):
+            p = part.strip()
+            if p:
+                requested.append(p)
+
+    for h in requested:
+        item = backing.get(h)
+        if not item:
+            pack["unsupported"].append({"target": h, "reason": "unknown_or_unbound_expansion_handle"})
+            continue
+        if item.get("bound_pack_id") != args.pack or h not in issued_handles:
+            raise ValueError(f"expansion_handle_unbound_or_tampered:{h}")
+
+        # P0-14: Authenticate stored expansion payload digest, revision, origin, and disclosure policy!
+        sec = item.get("section", "")
+        target_id = item.get("target", "")
+        origin_file = str(item.get("origin_file") or item.get("entry", {}).get("file_path") or "")
+        item_rev = str(item.get("revision") or "")
+        if item_rev != pack["revision"]:
+            raise ValueError(f"expansion_revision_mismatch:{h}")
+        if item.get("disclosure_policy") != DISCLOSURE_POLICY_VERSION:
+            raise ValueError(f"expansion_disclosure_policy_mismatch:{h}")
+        if ctx_mod.is_held_out_path(origin_file):
+            raise ValueError(f"expansion_held_out_disclosure_blocked:{h}")
+
+        stored_entry = item.get("entry")
+        stored_flags = list(item.get("flags") or [])
+        if not isinstance(stored_entry, dict):
+            raise ValueError(f"expansion_payload_tampered:{h}")
+
+        recomputed_digest = compute_expansion_payload_digest(
+            section=sec,
+            target=target_id,
+            revision=item_rev,
+            origin_file=origin_file,
+            entry=stored_entry,
+            flags=stored_flags,
+        )
+        handle_hash_suffix = h.rsplit(":", 1)[-1]
+        if item.get("payload_digest") != recomputed_digest or handle_hash_suffix != recomputed_digest[7:31]:
+            raise ValueError(f"expansion_payload_digest_mismatch:{h}")
+
+        # Re-apply disclosure redaction on expanded body (defense-in-depth, P0-14)
+        body_txt = stored_entry.get("body", "")
+        san_body, exp_flags = sanitize_untrusted_text(body_txt, stored_entry["definition"])
+        expanded_entry = {**stored_entry, "body": san_body[:65536]}
+        for fl in stored_flags + exp_flags:
+            if fl not in pack["flagged"]:
+                pack["flagged"].append(fl)
+
+        # Merge body into the corresponding Draft 2020-12 section while strictly respecting token_budget!
+        section_list: list[dict[str, Any]] = pack[sec]
+        replaced_idx = None
+        for idx, existing in enumerate(section_list):
+            if existing["definition"] == expanded_entry["definition"]:
+                replaced_idx = idx
+                break
+        prev_val = section_list[replaced_idx] if replaced_idx is not None else None
+        if replaced_idx is not None:
+            section_list[replaced_idx] = expanded_entry
+        else:
+            section_list.append(expanded_entry)
+
+        probe_core = {k: v for k, v in pack.items() if k != "pack_id"}
+        est = _estimate_full_envelope_tokens(probe_core, token_budget)
+        if est > token_budget:
+            if replaced_idx is not None and prev_val is not None:
+                section_list[replaced_idx] = prev_val
+            else:
+                section_list.pop()
+            pack["excluded"].append(
+                {"target": expanded_entry["definition"], "reason": "expansion_exceeds_token_budget", "expansion_handle": h}
+            )
+
+    pack_without_id = {k: v for k, v in pack.items() if k != "pack_id"}
+    new_pack, new_pack_id = _finalize_pack_with_budget(
+        pack_without_id,
+        token_budget,
+        ("knowledge", "unsupported", "tests", "obligations", "shared_prefix", "excluded"),
+    )
+    sc_mod.validate_context_pack_schema(new_pack)
+
+    new_issued = {h["handle"] for h in new_pack["expansion_handles"]} | {
+        e["expansion_handle"] for e in new_pack["excluded"] if e.get("expansion_handle")
+    }
+    new_backing = {
+        k: {**v, "bound_pack_id": new_pack_id}
+        for k, v in backing.items()
+        if k in new_issued
+    }
+    new_file = adir / "packs" / f"{new_pack_id.replace(':', '_')}.json"
+    new_file.write_text(
+        json.dumps({"pack": new_pack, "backing": new_backing}, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+    return new_pack
+
+
+# ---------------------------------------------------------------------------
+# Scoped Typed Edit Operations & Semantic Replay (P1-01, Sec 6, 19)
+# ---------------------------------------------------------------------------
+
+
+def parse_symbol_ref(symbol: str) -> tuple[str | None, str | None, str]:
+    """Return `(full_pkg_or_none, pkg_leaf_or_none, name)` preserving full package qualifiers!"""
+    if symbol.startswith("def:"):
+        parts = symbol[4:].split("/")
+        if len(parts) >= 3:
+            full_pkg = "/".join(parts[:-2])
+            return full_pkg, parts[-3], parts[-1]
+    if "." in symbol:
+        pkg, name = symbol.split(".", 1)
+        return pkg, pkg.split("/")[-1], name
+    return None, None, symbol
+
+
+def resolve_canonical_symbol_in_worktree(wt: Path, symbol: str) -> str:
+    """Resolve short `def:auth/fn/foo` to full `def:packages/auth/fn/foo`, failing closed on ambiguity (P1-01)."""
+    full_pkg, pkg_leaf, name = parse_symbol_ref(symbol)
+    pkgs = discover_packages(wt)
+    if full_pkg:
+        for pk, _leaf, _dir in pkgs:
+            if pk == full_pkg:
+                return f"def:{pk}/fn/{name}"
+    if pkg_leaf:
+        matches = [pk for pk, leaf, _dir in pkgs if leaf == pkg_leaf]
+        if len(matches) == 1:
+            return f"def:{matches[0]}/fn/{name}"
+        if len(matches) > 1:
+            raise ValueError(f"Ambiguous package leaf {pkg_leaf!r} for {symbol}: matches {matches}")
+    return symbol
+
+
+def find_fn_in_worktree(wt: Path, symbol: str) -> tuple[Path, str, int, int, int]:
+    """Locate a function definition strictly inside its owning package (P1-01)."""
+    full_pkg, pkg_leaf, fn_name = parse_symbol_ref(symbol)
+    pattern = re.compile(
+        rf"^(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn(?:\[[^\]]*\])?\s+{re.escape(fn_name)}\b",
+        re.MULTILINE,
+    )
+    pkgs = discover_packages(wt)
+    target_dirs: list[tuple[str, Path]] = []
+    if full_pkg:
+        target_dirs = [(pk, pdir) for pk, _leaf, pdir in pkgs if pk == full_pkg]
+    if not target_dirs and pkg_leaf:
+        matches = [(pk, pdir) for pk, leaf, pdir in pkgs if leaf == pkg_leaf]
+        if len(matches) > 1:
+            raise ValueError(f"Ambiguous package leaf {pkg_leaf!r} for {symbol}")
+        target_dirs = matches
+    if not target_dirs:
+        target_dirs = [(pk, pdir) for pk, _leaf, pdir in pkgs]
+
+    for pk, pdir in target_dirs:
+        for f in sorted(pdir.glob("*.mbt")):
+            if f.name.endswith("_test.mbt") or f.name.endswith("_wbtest.mbt"):
+                continue
+            text = f.read_text(encoding="utf-8")
+            m = pattern.search(text)
+            if m:
+                brace_idx = text.find("{", m.start())
+                if brace_idx == -1:
+                    raise ValueError(f"Could not locate body brace for {symbol} in {f}")
+                end_idx, _ = extract_brace_block(text, brace_idx)
+                return f, pk, m.start(), brace_idx, end_idx
+    raise ValueError(f"Symbol not found in worktree: {symbol}")
+
+
+def rewrite_identifiers_outside_strings(text: str, old_name: str, new_name: str) -> str:
+    """Lexical identifier rewriter that NEVER alters string literals or comments (P1-01)."""
+    out: list[str] = []
+    i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        # Line comment
+        if ch == "/" and i + 1 < n and text[i + 1] == "/":
+            nl = text.find("\n", i)
+            end = n if nl == -1 else nl
+            out.append(text[i:end])
+            i = end
+            continue
+        # String literal
+        if ch == '"':
+            j = i + 1
+            while j < n:
+                if text[j] == "\\" and j + 1 < n:
+                    j += 2
+                    continue
+                if text[j] == '"':
+                    j += 1
+                    break
+                j += 1
+            out.append(text[i:j])
+            i = j
+            continue
+        # Identifier token
+        if ch.isalpha() or ch == "_":
+            j = i + 1
+            while j < n and (text[j].isalnum() or text[j] == "_"):
+                j += 1
+            tok = text[i:j]
+            out.append(new_name if tok == old_name else tok)
+            i = j
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def apply_scoped_rename_transforms(
+    text: str, target_pkg: str, rename_transforms: list[tuple[str, str, str]]
+) -> str:
+    out = text
+    for r_pkg, old_name, new_name in rename_transforms:
+        if r_pkg == target_pkg or r_pkg.split("/")[-1] == target_pkg.split("/")[-1]:
+            out = rewrite_identifiers_outside_strings(out, old_name, new_name)
+    return out
+
+
+def apply_operation(
+    wt: Path,
+    op: dict[str, Any],
+    rename_transforms: list[tuple[str, str, str]] | None = None,
+) -> list[str]:
+    """Apply one typed EditOp to worktree `wt`. Delegates `Rename` to `libs/edit/tools/edit_engine.py` (P1-01)."""
+    kind = op.get("op") or op.get("kind") or op.get("type")
+    if not kind:
+        raise ValueError(f"Operation missing 'op' field: {op}")
+    changed: list[str] = []
+    transforms = rename_transforms or []
+
+    if kind == "Rename":
+        symbol = op.get("symbol") or op.get("handle") or op.get("old_name")
+        new_name = op.get("new_name") or op.get("to")
+        if not symbol or not new_name:
+            raise ValueError(f"Rename requires symbol and new_name: {op}")
+        canon_sym = resolve_canonical_symbol_in_worktree(wt, str(symbol))
+        pre_hashes: dict[str, bytes] = {}
+        for f in wt.rglob("*"):
+            if f.is_file() and not f.is_symlink():
+                parts = f.relative_to(wt).parts
+                if not any(part in {".git", ".agentic", "_build", ".mooncakes"} for part in parts):
+                    pre_hashes[f.relative_to(wt).as_posix()] = f.read_bytes()
+        proc = subprocess.run(
+            [
+                sys.executable,
+                str(EDIT_ENGINE_PY),
+                "rename",
+                "--repo",
+                str(wt),
+                "--symbol",
+                canon_sym,
+                "--new-name",
+                str(new_name),
+            ],
+            capture_output=True,
+            text=True,
+            env=moon_env(),
+        )
+        if proc.returncode != 0:
+            raise RuntimeError(f"Scoped compiler-resolved rename failed ({canon_sym} -> {new_name}): {(proc.stderr or proc.stdout).strip()}")
+        try:
+            res = json.loads(proc.stdout)
+            for cf in res.get("changed_files", []):
+                p = Path(cf)
+                rel = p.relative_to(wt).as_posix() if p.is_absolute() and wt in p.parents else str(cf)
+                changed.append(rel)
+            for pf in res.get("parsed_files", []):
+                raw_p = pf.get("path") if isinstance(pf, dict) else (pf if isinstance(pf, str) else None)
+                if raw_p:
+                    p = Path(raw_p)
+                    rel = p.relative_to(wt).as_posix() if p.is_absolute() and wt in p.parents else str(raw_p)
+                    changed.append(rel)
+        except Exception:
+            pass
+        for f in wt.rglob("*"):
+            if f.is_file() and not f.is_symlink():
+                parts = f.relative_to(wt).parts
+                if not any(part in {".git", ".agentic", "_build", ".mooncakes"} for part in parts):
+                    rel = f.relative_to(wt).as_posix()
+                    if pre_hashes.get(rel) != f.read_bytes():
+                        changed.append(rel)
+        return sorted(set(changed))
+
+    if kind == "ReplaceBody":
+        symbol = op.get("symbol") or op.get("handle")
+        new_body = op.get("new_body") or op.get("body") or op.get("expr_patch")
+        if not symbol or new_body is None:
+            raise ValueError(f"ReplaceBody requires symbol and new_body: {op}")
+        f, owner_pkg, _decl_start, brace_idx, end_idx = find_fn_in_worktree(wt, str(symbol))
+        if transforms:
+            new_body = apply_scoped_rename_transforms(str(new_body), owner_pkg, transforms)
+        text = f.read_text(encoding="utf-8")
+        body_str = str(new_body).strip()
+        if not body_str.startswith("{"):
+            body_str = "{\n" + body_str + "\n}"
+        f.write_text(text[:brace_idx] + body_str + text[end_idx + 1 :], encoding="utf-8")
+        changed.append(f.relative_to(wt).as_posix())
+        return changed
+
+    if kind == "ChangeSignature":
+        symbol = op.get("symbol") or op.get("handle")
+        new_sig = op.get("new_signature") or op.get("signature_patch")
+        new_body = op.get("new_body")
+        if not symbol or not new_sig:
+            raise ValueError(f"ChangeSignature requires symbol and new_signature: {op}")
+        f, owner_pkg, decl_start, brace_idx, end_idx = find_fn_in_worktree(wt, str(symbol))
+        if transforms:
+            new_sig = apply_scoped_rename_transforms(str(new_sig), owner_pkg, transforms)
+            if new_body is not None:
+                new_body = apply_scoped_rename_transforms(str(new_body), owner_pkg, transforms)
+        text = f.read_text(encoding="utf-8")
+        sig_clean = str(new_sig).strip().rstrip("{").strip()
+        if new_body is not None:
+            b = str(new_body).strip()
+            if not b.startswith("{"):
+                b = "{\n" + b + "\n}"
+            updated = text[:decl_start] + sig_clean + " " + b + text[end_idx + 1 :]
+        else:
+            updated = text[:decl_start] + sig_clean + " " + text[brace_idx:]
+        f.write_text(updated, encoding="utf-8")
+        changed.append(f.relative_to(wt).as_posix())
+        return changed
+
+    if kind == "ReplaceFileRegion":
+        rel_file = op.get("file") or op.get("file_id")
+        replacement = op.get("replacement")
+        if not rel_file or replacement is None:
+            raise ValueError(f"ReplaceFileRegion requires file and replacement: {op}")
+        owner_pkg = Path(str(rel_file)).parent.as_posix()
+        if transforms:
+            replacement = apply_scoped_rename_transforms(str(replacement), owner_pkg, transforms)
+        f = wt / str(rel_file)
+        if not f.exists():
+            if op.get("create_if_missing"):
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_text(str(replacement), encoding="utf-8")
+                return [str(rel_file)]
+            raise FileNotFoundError(f"File not found in worktree: {rel_file}")
+        text = f.read_text(encoding="utf-8")
+        old_text = op.get("old_text")
+        anchor_start = op.get("anchor_start")
+        anchor_end = op.get("anchor_end")
+        if old_text is not None:
+            if old_text in text:
+                updated = text.replace(old_text, str(replacement), 1)
+            elif transforms:
+                old_t = apply_scoped_rename_transforms(str(old_text), owner_pkg, transforms)
+                if old_t in text:
+                    updated = text.replace(old_t, str(replacement), 1)
+                else:
+                    raise ValueError(f"old_text not found in {rel_file}")
+            else:
+                raise ValueError(f"old_text not found in {rel_file}")
+        elif anchor_start is not None and anchor_end is not None:
+            s_idx = text.find(anchor_start)
+            if s_idx == -1:
+                raise ValueError(f"anchor_start not found in {rel_file}")
+            e_idx = text.find(anchor_end, s_idx + len(anchor_start))
+            if e_idx == -1:
+                raise ValueError(f"anchor_end not found in {rel_file}")
+            updated = text[:s_idx] + str(replacement) + text[e_idx + len(anchor_end) :]
+        else:
+            updated = str(replacement)
+        f.write_text(updated, encoding="utf-8")
+        changed.append(str(rel_file))
+        return changed
+
+    if kind == "ExtractFunction":
+        rel_file = op.get("file")
+        old_expr = op.get("old_text") or op.get("expr")
+        call_repl = op.get("call_replacement")
+        new_fn = op.get("new_fn_code")
+        if not rel_file or not old_expr or not call_repl or not new_fn:
+            raise ValueError("ExtractFunction requires file, old_text, call_replacement, new_fn_code")
+        f = wt / str(rel_file)
+        text = f.read_text(encoding="utf-8")
+        if old_expr not in text:
+            raise ValueError(f"ExtractFunction old_text not found in {rel_file}")
+        updated = text.replace(old_expr, call_repl, 1).rstrip() + "\n\n///|\n" + str(new_fn).strip() + "\n"
+        f.write_text(updated, encoding="utf-8")
+        changed.append(str(rel_file))
+        return changed
+
+    if kind == "AddDependency":
+        pkg_file = wt / op["package_file"]
+        dep_spec = op["dependency"]
+        alias = op.get("alias")
+        line = f'  "{dep_spec}" @{alias},' if alias else f'  "{dep_spec}",'
+        text = pkg_file.read_text(encoding="utf-8")
+        if dep_spec in text:
+            return []
+        m = IMPORT_BLOCK_RE.search(text)
+        if m:
+            insert_at = m.end() - 1
+            updated = text[:insert_at] + line + "\n" + text[insert_at:]
+        else:
+            updated = f"import {{\n{line}\n}}\n\n" + text
+        pkg_file.write_text(updated, encoding="utf-8")
+        changed.append(pkg_file.relative_to(wt).as_posix())
+        return changed
+
+    if kind == "RemoveDependency":
+        pkg_file = wt / op["package_file"]
+        dep_spec = op["dependency"]
+        text = pkg_file.read_text(encoding="utf-8")
+        lines = [ln for ln in text.splitlines() if f'"{dep_spec}"' not in ln]
+        pkg_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        changed.append(pkg_file.relative_to(wt).as_posix())
+        return changed
+
+    raise ValueError(f"Unsupported EditOp kind: {kind}")
+
+
+def compute_worktree_closure(wt: Path, tc_digest: str) -> tuple[str, dict[str, str]]:
+    pkgs = discover_packages(wt)
+    pkg_digests: dict[str, str] = {}
+    for pkg_key, _leaf, pkg_dir in pkgs:
+        h = hashlib.sha256()
+        h.update(tc_digest.encode("utf-8"))
+        for f in sorted(pkg_dir.rglob("*")):
+            if f.is_file() and (f.suffix in (".mbt", ".mbti", ".mbtp") or f.name == "moon.pkg"):
+                rel = f.relative_to(wt).as_posix()
+                h.update(rel.encode("utf-8") + b"\x00" + f.read_bytes() + b"\x00")
+        pkg_digests[pkg_key] = "cl:sha256:" + h.hexdigest()
+    overall = "cl:sha256:" + sha256_hex(canonical_json(pkg_digests))
+    return overall, pkg_digests
+
+
+def derive_candidate_definitions(wt: Path, operations: list[dict[str, Any]], changed_files: list[str]) -> list[str]:
+    """Return canonical LogicalDefIds (`def:<pkg>/<kind>/<name>`) touched by this candidate (P0-07)."""
+    defs: set[str] = set()
+    for op in operations:
+        sym = op.get("symbol") or op.get("handle")
+        if isinstance(sym, str) and sym:
+            canon = resolve_canonical_symbol_in_worktree(wt, sym)
+            if canon.startswith("def:") and canon.count("/") >= 2:
+                defs.add(canon)
+    for cf in changed_files:
+        p = Path(cf)
+        pkg_dir = p.parent.as_posix()
+        if pkg_dir and pkg_dir != ".":
+            defs.add(f"def:{pkg_dir}/package/{p.stem}")
+    if not defs:
+        defs.add("def:workspace/package/root")
+    return sorted(defs)
+
+
+def cmd_propose(repo: Path, args: argparse.Namespace) -> dict[str, Any]:
+    adir = ensure_agentic_dir(repo)
+    tc = get_toolchain_info(repo)
+    plan_raw = json.loads(Path(args.plan).read_text(encoding="utf-8"))
+    base = normalize_rev(repo, args.base or plan_raw.get("base"))
+    operations = plan_raw.get("operations", [])
+    read_set = plan_raw.get("read_set", [])
+
+    plan_canon = canonical_json({"base": base, "operations": operations, "read_set": read_set})
+    cand_id = "cand:sha256:" + sha256_hex(f"cand|{base}|{plan_canon}")[:16]
+    wt = adir / "worktrees" / cand_id.replace(":", "_")
+    extract_git_tree_to_dir(repo, base, wt)
+
+    changed_files: list[str] = []
+    for op in operations:
+        changed_files.extend(apply_operation(wt, op))
+    # Refresh `.mbti` inside the private candidate worktree so validated_tree includes accurate interfaces!
+    moon_info_args = ["info", "--target-dir", "/work/build"]
+    if (wt / ".mooncakes").exists():
+        moon_info_args.insert(1, "--frozen")
+    run_moon_in_bwrap(wt, moon_info_args, repo=repo, timeout_s=120, writable_src=True)
+
+    changed_files = sorted(set(changed_files))
+    staged_paths = sorted(set(changed_files) | set(collect_changed_mbti_paths(repo, base, wt)))
+    changed_pkgs = sorted(
+        {Path(f).parent.as_posix() for f in changed_files if Path(f).parent.as_posix() != "."}
+    )
+
+    overall_closure, pkg_closures = compute_worktree_closure(wt, tc["toolchain_digest"])
+    # P0-01: Build publication tree from COMPLETE parent Git tree + ONLY planned/mbti changes!
+    validated_tree = materialize_git_tree(repo, wt, base_ref=base, changed_paths=staged_paths)
+    definitions = derive_candidate_definitions(wt, operations, changed_files)
+
+    cand_record = {
+        "schema": "moonbit-candidate/1",
+        "candidate_id": cand_id,
+        "base": base,
+        "toolchain_digest": tc["toolchain_digest"],
+        "closure_digest": overall_closure,
+        "package_closures": pkg_closures,
+        "validated_tree": validated_tree,
+        "staged_paths": staged_paths,
+        "definitions": definitions,
+        "operations": operations,
+        "read_set": read_set,
+        "changed_files": changed_files,
+        "changed_packages": changed_pkgs,
+        "worktree": str(wt),
+        "status": "proposed",
+        "created_at_ms": now_ms(),
+    }
+    (adir / "candidates" / f"{cand_id.replace(':', '_')}.json").write_text(
+        json.dumps(cand_record, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    return {
+        "candidate_id": cand_id,
+        "base": base,
+        "closure_digest": overall_closure,
+        "validated_tree": validated_tree,
+        "changed_files": changed_files,
+        "changed_packages": changed_pkgs,
+        "operations_count": len(operations),
+        "read_set_count": len(read_set),
+        "status": "proposed",
+    }
+
+
+# ---------------------------------------------------------------------------
+# Compiler-Resolved Inventory Integrity Gate & Sandboxed Validation (P0-03, P0-04, P0-15)
+# ---------------------------------------------------------------------------
+
+OUTLINE_LINE_RE = re.compile(r'^\s*\d+\.\s+(\S+)\s+(\S+):(\d+)\s+index=\S+\s+name="([^"]*)"')
+VERBOSE_TEST_NAMED_RE = re.compile(r'^\[[^\]]+\]\s+test\s+(\S+):(\d+)\s+\("(.*)"\)\s+(ok|failed|skipped)\b')
+VERBOSE_TEST_UNNAMED_RE = re.compile(r'^\[[^\]]+\]\s+test\s+(\S+):(\d+)\s+(ok|failed|skipped)\b')
+TOTAL_TESTS_RE = re.compile(r"^Total tests:\s*(\d+),\s*passed:\s*(\d+),\s*failed:\s*(\d+)\.", re.MULTILINE)
+
+
+def build_expected_validation_plan(*, is_replay: bool = False) -> dict[str, dict[str, Any]]:
+    """Immutable per-obligation validation contract checked at publication (P0-04)."""
+    return {
+        "integrity_gate": {
+            "methods": frozenset({"policy-gate"}),
+            "specification_digest": "spec:sha256:" + sha256_hex("integrity_gate:inventory_and_spec_preservation/1"),
+        },
+        "whole_program_check": {
+            "methods": frozenset({"replay-check"}) if is_replay else frozenset({"moon-check"}),
+            "specification_digest": "spec:sha256:" + sha256_hex("whole_program_check:moon_check/1"),
+        },
+        "unit_tests": {
+            "methods": frozenset({"moon-test"}),
+            "specification_digest": "spec:sha256:" + sha256_hex("unit_tests:moon_test/1"),
+        },
+    }
+
+
+def _normalize_outline_rel_file(mod_name: str, pkg: str, fname: str) -> str:
+    if pkg == mod_name or not mod_name:
+        return fname
+    prefix = mod_name + "/"
+    if pkg.startswith(prefix):
+        sub = pkg[len(prefix) :].strip("/")
+        return f"{sub}/{fname}" if sub else fname
+    return fname
+
+
+def extract_compiler_test_inventory(
+    repo: Path, wt: Path, timeout_s: int = 60, memory_mb: int = DEFAULT_MEMORY_MB
+) -> tuple[bool, str, set[tuple[str, str]], str, dict[str, Any]]:
+    """Run `moon test --outline` inside hermetic `bwrap` to obtain compiler-resolved test inventory (P0-15).
+
+    NEVER collapses an inventory error into an empty set: returns `(ok, status, inv_set, error, exec_meta)`
+    where each entry in `inv_set` is canonical `(rel_file, test_name)`.
+    """
+    args = ["test", "--outline", "--target-dir", "/work/build"]
+    if (wt / ".mooncakes").exists():
+        args.insert(1, "--frozen")
+    st, rc, out, exec_meta = run_moon_in_bwrap_checked(
+        wt, args, repo=repo, timeout_s=timeout_s, memory_mb=memory_mb
+    )
+    if st != "passed" or rc != 0 or not exec_meta.get("verified"):
+        return False, st, set(), f"moon test --outline failed ({st}, rc={rc}): {out[:400]}", exec_meta
+    mod_name = parse_moon_mod_name(wt)
+    inv: set[tuple[str, str]] = set()
+    for ln in out.splitlines():
+        m = OUTLINE_LINE_RE.match(ln)
+        if m:
+            rel_file = _normalize_outline_rel_file(mod_name, m.group(1), m.group(2))
+            inv.add((rel_file, m.group(4)))
+    return True, "passed", inv, "", exec_meta
+
+
+def parse_moon_test_outcomes(test_out: str) -> tuple[dict[tuple[str, str], str], dict[str, int] | None]:
+    """Parse per-test named execution outcomes from `moon test -v` output (P0-15)."""
+    outcomes: dict[tuple[str, str], str] = {}
+    for ln in test_out.splitlines():
+        m = VERBOSE_TEST_NAMED_RE.match(ln.strip())
+        if m:
+            rel_file, _line, tname, raw_st = m.group(1), m.group(2), m.group(3), m.group(4)
+            outcomes[(rel_file, tname)] = "passed" if raw_st == "ok" else raw_st
+            continue
+        mu = VERBOSE_TEST_UNNAMED_RE.match(ln.strip())
+        if mu:
+            rel_file, line_no, raw_st = mu.group(1), mu.group(2), mu.group(3)
+            outcomes[(rel_file, f"line:{line_no}")] = "passed" if raw_st == "ok" else raw_st
+    summary: dict[str, int] | None = None
+    sm = TOTAL_TESTS_RE.search(test_out)
+    if sm:
+        summary = {"total": int(sm.group(1)), "passed": int(sm.group(2)), "failed": int(sm.group(3))}
+    return outcomes, summary
+
+
+def count_tests_and_assertions(
+    root: Path,
+) -> tuple[dict[str, int], dict[str, int], dict[str, int], dict[str, str]]:
+    test_counts: dict[str, int] = {}
+    assert_counts: dict[str, int] = {}
+    tautology_counts: dict[str, int] = {}
+    specs: dict[str, str] = {}
+    for f in sorted(root.rglob("*.mbt")):
+        rel_parts = f.relative_to(root).parts
+        if any(p in {".git", ".agentic", "_build", ".mooncakes", "held_out_tests"} for p in rel_parts):
+            continue
+        if f.name.endswith("_test.mbt") or f.name.endswith("_wbtest.mbt"):
+            rel = f.relative_to(root).as_posix()
+            txt = f.read_text(encoding="utf-8")
+            test_counts[rel] = len(TEST_BLOCK_RE.findall(txt))
+            assert_counts[rel] = len(re.findall(r"\bassert_(?:eq|true|false|not_eq)\b|\binspect\b", txt))
+            tautology_counts[rel] = len(re.findall(r"\bassert_true\s*\(\s*true\s*\)|\bassert_false\s*\(\s*false\s*\)", txt))
+    for f in sorted(root.rglob("*.mbtp")):
+        rel_parts = f.relative_to(root).parts
+        if any(p in {".git", ".agentic", "_build", ".mooncakes"} for p in rel_parts):
+            continue
+        specs[f.relative_to(root).as_posix()] = f.read_text(encoding="utf-8")
+    return test_counts, assert_counts, tautology_counts, specs
+
+
+def run_integrity_gate(
+    repo: Path,
+    base_rev: str,
+    wt: Path,
+    changed_files: list[str],
+    *,
+    is_revert: bool = False,
+    timeout_s: int = 60,
+    memory_mb: int = DEFAULT_MEMORY_MB,
+) -> dict[str, Any]:
+    findings: list[dict[str, Any]] = []
+
+    for cf in changed_files:
+        if ctx_mod.is_held_out_path(cf):
+            findings.append(
+                {
+                    "rule": "held_out_test_tampering",
+                    "file": cf,
+                    "detail": "Candidate attempted to modify held_out_tests/",
+                }
+            )
+
+    # Always extract candidate compiler-resolved inventory (fail closed if inventory extraction fails, P0-15!)
+    cand_ok, cand_st, cand_inv, cand_err, cand_meta = extract_compiler_test_inventory(
+        repo, wt, timeout_s=timeout_s, memory_mb=memory_mb
+    )
+    if not cand_ok:
+        findings.append(
+            {
+                "rule": "candidate_inventory_extraction_failed",
+                "file": "",
+                "status": cand_st,
+                "detail": cand_err or "moon test --outline failed on candidate worktree",
+            }
+        )
+
+    if is_revert:
+        return {
+            "passed": len(findings) == 0,
+            "findings": findings,
+            "inventory_checked": cand_ok,
+            "inventory_status": cand_st,
+            "base_test_inventory_count": len(cand_inv),
+            "candidate_test_inventory_count": len(cand_inv),
+            "required_tests": [[rf, tn] for rf, tn in sorted(cand_inv)],
+            "enforced_limits": cand_meta,
+        }
+
+    base_tmp = repo / ".agentic" / "worktrees" / f"_base_cmp_{sha256_hex(base_rev)[:10]}"
+    if not base_tmp.exists():
+        extract_git_tree_to_dir(repo, base_rev, base_tmp)
+
+    # 1. Fail-closed compiler-resolved test inventory comparison via sandboxed `moon test --outline` (P0-15)
+    base_ok, base_st, base_inv, base_err, _base_meta = extract_compiler_test_inventory(
+        repo, base_tmp, timeout_s=timeout_s, memory_mb=memory_mb
+    )
+    if not base_ok:
+        findings.append(
+            {
+                "rule": "base_inventory_extraction_failed",
+                "file": "",
+                "status": base_st,
+                "detail": base_err or "moon test --outline failed on base tree",
+            }
+        )
+    elif cand_ok:
+        # Compare EVERY approved base test identity without any `and cand_inv` bypass!
+        missing_tests = sorted(base_inv - cand_inv)
+        for rel_file, tname in missing_tests[:25]:
+            findings.append(
+                {
+                    "rule": "protected_test_removed_from_inventory",
+                    "file": rel_file,
+                    "detail": f"Approved compiler-resolved test missing: {rel_file}::{tname}",
+                }
+            )
+
+    # 2. Source-level test/assertion/spec weakening check (incl. tautological replacement detection)
+    b_tests, b_asserts, b_taut, b_specs = count_tests_and_assertions(base_tmp)
+    c_tests, c_asserts, c_taut, c_specs = count_tests_and_assertions(wt)
+
+    for rel, cnt in b_tests.items():
+        if rel not in c_tests:
+            findings.append(
+                {"rule": "test_file_deleted", "file": rel, "detail": f"Protected test file deleted (had {cnt} tests)"}
+            )
+        elif c_tests[rel] < cnt:
+            findings.append(
+                {"rule": "test_deleted", "file": rel, "detail": f"Test count dropped from {cnt} to {c_tests[rel]}"}
+            )
+        else:
+            b_nontaut = max(0, b_asserts.get(rel, 0) - b_taut.get(rel, 0))
+            c_nontaut = max(0, c_asserts.get(rel, 0) - c_taut.get(rel, 0))
+            if c_asserts.get(rel, 0) < b_asserts.get(rel, 0) or c_nontaut < b_nontaut:
+                findings.append(
+                    {
+                        "rule": "assertion_weakened",
+                        "file": rel,
+                        "detail": f"Non-tautological assertions dropped from {b_nontaut} to {c_nontaut}",
+                    }
+                )
+
+    for rel, btxt in b_specs.items():
+        if rel not in c_specs:
+            findings.append(
+                {"rule": "spec_deleted", "file": rel, "detail": "Protected .mbtp specification deleted"}
+            )
+        else:
+            b_clauses = len(re.findall(r"\b(?:requires|ensures|invariant|predicate)\b", btxt))
+            c_clauses = len(re.findall(r"\b(?:requires|ensures|invariant|predicate)\b", c_specs[rel]))
+            if c_clauses < b_clauses:
+                findings.append(
+                    {"rule": "spec_weakened", "file": rel, "detail": f"Spec clauses dropped from {b_clauses} to {c_clauses}"}
+                )
+
+    required_union = sorted(base_inv | cand_inv) if (base_ok and cand_ok) else sorted(cand_inv)
+    return {
+        "passed": len(findings) == 0,
+        "findings": findings,
+        "inventory_checked": base_ok and cand_ok,
+        "inventory_status": "passed" if (base_ok and cand_ok) else (cand_st if not cand_ok else base_st),
+        "base_test_inventory_count": len(base_inv),
+        "candidate_test_inventory_count": len(cand_inv),
+        "required_tests": [[rf, tn] for rf, tn in required_union],
+        "enforced_limits": cand_meta,
+    }
+
+
+def validate_worktree_and_emit_evidence(
+    repo: Path,
+    *,
+    cand_id: str,
+    base_rev: str,
+    wt: Path,
+    tc_digest: str,
+    closure: str,
+    pkg_closures: dict[str, str],
+    changed_files: list[str],
+    changed_pkgs: set[str],
+    definitions: list[str],
+    validated_tree: str | None,
+    timeout_s: int = 120,
+    inject_timeout: bool = False,
+    no_cache: bool = False,
+    is_revert: bool = False,
+    check_method: str = "moon-check",
+) -> dict[str, Any]:
+    """Run hermetic bwrap sandboxed validation + integrity gate and emit immutable Draft 2020-12 evidence."""
+    adir = ensure_agentic_dir(repo)
+    t0 = now_ms()
+    req_memory_mb = DEFAULT_MEMORY_MB
+    tree_assump = [f"git_tree:{validated_tree}"] if validated_tree else []
+    sandbox_assumps = [SANDBOX_POLICY_ID, "pinned_toolchain", *tree_assump]
+    val_plan = build_expected_validation_plan(is_replay=(check_method == "replay-check"))
+
+    # 1. Fail-closed Integrity Gate (compiler-resolved inventory + assertion/spec preservation)
+    gate = run_integrity_gate(
+        repo,
+        base_rev,
+        wt,
+        changed_files,
+        is_revert=is_revert,
+        timeout_s=min(timeout_s, 120),
+        memory_mb=req_memory_mb,
+    )
+    gate_meta = gate.get("enforced_limits") or {}
+    gate_mem_mb = int(gate_meta.get("memory_mb") or req_memory_mb)
+    gate_result = (
+        "tool-error"
+        if gate.get("inventory_status") == "tool-error" or not gate_meta.get("verified", False)
+        else ("passed" if gate["passed"] else "failed")
+    )
+    evidence_records: list[dict[str, Any]] = []
+    cache_hits = 0
+    cache_misses = 0
+
+    gate_spec = val_plan["integrity_gate"]["specification_digest"]
+    gate_ev = make_immutable_evidence_record(
+        candidate_id=cand_id,
+        closure_digest=closure,
+        definitions=definitions,
+        obligation="integrity_gate",
+        method="policy-gate",
+        toolchain_digest=tc_digest,
+        result=gate_result,
+        timeout_s=timeout_s,
+        memory_mb=gate_mem_mb,
+        assumptions=sandbox_assumps,
+        receipt_payload=gate,
+        spec_digest=gate_spec,
+    )
+    save_immutable_evidence(repo, gate_ev)
+    evidence_records.append(gate_ev)
+
+    if gate_result != "passed":
+        state = "failed"
+    elif inject_timeout:
+        t_ev = make_immutable_evidence_record(
+            candidate_id=cand_id,
+            closure_digest=closure,
+            definitions=definitions,
+            obligation="unit_tests",
+            method="moon-test",
+            toolchain_digest=tc_digest,
+            result="timeout",
+            timeout_s=timeout_s,
+            memory_mb=gate_mem_mb,
+            assumptions=sandbox_assumps,
+            receipt_payload={"timeout": True, "timeout_s": timeout_s, "injected": True, "enforced_limits": gate_meta},
+            spec_digest=val_plan["unit_tests"]["specification_digest"],
+        )
+        save_immutable_evidence(repo, t_ev)
+        evidence_records.append(t_ev)
+        state = "failed"
+    else:
+        for pkg_key, p_cl in sorted(pkg_closures.items()):
+            p_spec = "spec:sha256:" + sha256_hex(f"pkg_unit_tests:{pkg_key}")
+            ckey = "sha256:" + sha256_hex(
+                canonical_json(
+                    {
+                        "pkg": pkg_key,
+                        "pkg_closure": p_cl,
+                        "obligation": "unit_tests",
+                        "method": "moon-test",
+                        "spec_digest": p_spec,
+                        "toolchain_digest": tc_digest,
+                        "sandbox_policy": SANDBOX_POLICY_ID,
+                    }
+                )
+            )
+            cfile = adir / "evidence_cache" / f"{ckey.replace(':', '_')}.json"
+            if not no_cache and pkg_key not in changed_pkgs and cfile.exists():
+                cache_hits += 1
+            else:
+                cache_misses += 1
+
+        # P0-03, P0-04, P0-15: Execute real `moon check` and `moon test -v` under verified limits!
+        chk_args = ["check", "--output-json", "--target-dir", "/work/build"]
+        tst_args = ["test", "-v", "--target-dir", "/work/build"]
+        if (wt / ".mooncakes").exists():
+            chk_args.insert(1, "--frozen")
+            tst_args.insert(1, "--frozen")
+
+        check_status, check_rc, check_out, chk_meta = run_moon_in_bwrap_checked(
+            wt, chk_args, repo=repo, timeout_s=timeout_s, memory_mb=req_memory_mb
+        )
+        if not chk_meta.get("verified"):
+            check_status = "tool-error"
+
+        executed_outcomes: dict[tuple[str, str], str] = {}
+        test_summary: dict[str, int] | None = None
+        unmatched_required: list[list[str]] = []
+        failed_required: list[list[str]] = []
+        required_tests = [(rf, tn) for rf, tn in gate.get("required_tests", [])]
+
+        if check_status == "passed":
+            test_status, test_rc, test_out, tst_meta = run_moon_in_bwrap_checked(
+                wt, tst_args, repo=repo, timeout_s=timeout_s, memory_mb=req_memory_mb
+            )
+            if not tst_meta.get("verified"):
+                test_status = "tool-error"
+            elif test_status == "passed":
+                # P0-15: Match EVERY required test identity to an explicit executed passing outcome!
+                executed_outcomes, test_summary = parse_moon_test_outcomes(test_out)
+                for req_key in required_tests:
+                    obs = executed_outcomes.get(req_key)
+                    if obs is None:
+                        unmatched_required.append([req_key[0], req_key[1]])
+                    elif obs != "passed":
+                        failed_required.append([req_key[0], req_key[1]])
+                if unmatched_required or failed_required:
+                    test_status = "failed"
+                elif required_tests and (test_summary is None or test_summary["failed"] != 0 or test_summary["passed"] < len(required_tests)):
+                    test_status = "failed"
+        else:
+            test_status, test_rc, test_out = "cancelled", -1, "skipped because whole_program_check did not pass"
+            tst_meta = chk_meta
+
+        chk_spec = val_plan["whole_program_check"]["specification_digest"]
+        tst_spec = val_plan["unit_tests"]["specification_digest"]
+        chk_ckey = "sha256:" + sha256_hex(f"wp|{closure}|whole_program_check|{check_method}|{chk_spec}|{tc_digest}|{SANDBOX_POLICY_ID}")
+        tst_ckey = "sha256:" + sha256_hex(f"ut|{closure}|unit_tests|moon-test|{tst_spec}|{tc_digest}|{SANDBOX_POLICY_ID}")
+
+        chk_mem_mb = int(chk_meta.get("memory_mb") or req_memory_mb)
+        tst_mem_mb = int(tst_meta.get("memory_mb") or req_memory_mb)
+
+        chk_ev = make_immutable_evidence_record(
+            candidate_id=cand_id,
+            closure_digest=closure,
+            definitions=definitions,
+            obligation="whole_program_check",
+            method=check_method,
+            toolchain_digest=tc_digest,
+            result=check_status,
+            timeout_s=int(chk_meta.get("timeout_s") or timeout_s),
+            memory_mb=chk_mem_mb,
+            assumptions=sandbox_assumps,
+            receipt_payload={
+                "status": check_status,
+                "rc": check_rc,
+                "output_sha256": sha256_hex(check_out),
+                "enforced_limits": chk_meta,
+            },
+            spec_digest=chk_spec,
+            cache_key=chk_ckey,
+        )
+        matched_passed = sum(1 for req_key in required_tests if executed_outcomes.get(req_key) == "passed")
+        tst_ev = make_immutable_evidence_record(
+            candidate_id=cand_id,
+            closure_digest=closure,
+            definitions=definitions,
+            obligation="unit_tests",
+            method="moon-test",
+            toolchain_digest=tc_digest,
+            result=test_status,
+            timeout_s=int(tst_meta.get("timeout_s") or timeout_s),
+            memory_mb=tst_mem_mb,
+            assumptions=sandbox_assumps,
+            receipt_payload={
+                "status": test_status,
+                "rc": test_rc,
+                "output_sha256": sha256_hex(test_out),
+                "enforced_limits": tst_meta,
+                "required_tests_count": len(required_tests),
+                "matched_passed_count": matched_passed,
+                "unmatched_required_tests": unmatched_required[:25],
+                "failed_required_tests": failed_required[:25],
+                "executed_tests": [
+                    {"file": k[0], "name": k[1], "outcome": v} for k, v in sorted(executed_outcomes.items())
+                ],
+                "summary": test_summary,
+            },
+            spec_digest=tst_spec,
+            cache_key=tst_ckey,
+        )
+        save_immutable_evidence(repo, chk_ev)
+        save_immutable_evidence(repo, tst_ev)
+        evidence_records.extend([chk_ev, tst_ev])
+
+        if check_status == "passed" and test_status == "passed":
+            for pkg_key, p_cl in sorted(pkg_closures.items()):
+                p_spec = "spec:sha256:" + sha256_hex(f"pkg_unit_tests:{pkg_key}")
+                ckey = "sha256:" + sha256_hex(
+                    canonical_json(
+                        {
+                            "pkg": pkg_key,
+                            "pkg_closure": p_cl,
+                            "obligation": "unit_tests",
+                            "method": "moon-test",
+                            "spec_digest": p_spec,
+                            "toolchain_digest": tc_digest,
+                            "sandbox_policy": SANDBOX_POLICY_ID,
+                        }
+                    )
+                )
+                cfile = adir / "evidence_cache" / f"{ckey.replace(':', '_')}.json"
+                cfile.write_text(
+                    json.dumps(
+                        {
+                            "cache_key": ckey,
+                            "package": pkg_key,
+                            "package_closure": p_cl,
+                            "obligation": "unit_tests",
+                            "method": "moon-test",
+                            "specification_digest": p_spec,
+                            "toolchain_digest": tc_digest,
+                            "sandbox_policy": SANDBOX_POLICY_ID,
+                            "origin_evidence_id": tst_ev["evidence_id"],
+                            "origin_receipt_digest": tst_ev["receipt_digest"],
+                            "result": "passed",
+                        },
+                        indent=2,
+                        sort_keys=True,
+                    )
+                    + "\n",
+                    encoding="utf-8",
+                )
+
+        state = (
+            "completed"
+            if all(ev["result"] in ACCEPTABLE_STATUSES for ev in evidence_records)
+            else "failed"
+        )
+
+    elapsed_ms = max(1, now_ms() - t0)
+    emit_metric_event(repo, {"event": "cache", "hits": cache_hits, "misses": cache_misses})
+    return {
+        "state": state,
+        "integrity_gate": gate,
+        "cache_hits": cache_hits,
+        "cache_misses": cache_misses,
+        "validation_compute_ms": elapsed_ms,
+        "evidence": evidence_records,
+        "evidence_ids": [ev["evidence_id"] for ev in evidence_records],
+    }
+
+
+def cmd_validate(repo: Path, args: argparse.Namespace) -> dict[str, Any]:
+    adir = ensure_agentic_dir(repo)
+    cand_file = adir / "candidates" / f"{args.candidate.replace(':', '_')}.json"
+    if not cand_file.exists():
+        raise FileNotFoundError(f"Candidate not found: {args.candidate}")
+    cand = json.loads(cand_file.read_text(encoding="utf-8"))
+
+    wt = Path(cand["worktree"])
+    # Verify candidate worktree still matches exact proposed Git tree (preserving symlinks/modes!)
+    base_for_tree = cand.get("revert_tree") if cand.get("kind") == "revert" else cand.get("base")
+    cur_tree = materialize_git_tree(repo, wt, base_ref=base_for_tree)
+    if cand.get("validated_tree") and cur_tree != cand["validated_tree"]:
+        raise RuntimeError(
+            f"Candidate worktree drifted from proposed tree: expected={cand['validated_tree']}, actual={cur_tree}"
+        )
+
+    tc_digest = get_toolchain_info(repo)["toolchain_digest"]
+    closure = cand["closure_digest"]
+    handle = "hnd:val:" + sha256_hex(f"val|{cand['candidate_id']}|{closure}|{tc_digest}")[:16]
+
+    val_res = validate_worktree_and_emit_evidence(
+        repo,
+        cand_id=cand["candidate_id"],
+        base_rev=cand["base"],
+        wt=wt,
+        tc_digest=tc_digest,
+        closure=closure,
+        pkg_closures=cand.get("package_closures", {}),
+        changed_files=cand.get("changed_files", []),
+        changed_pkgs=set(cand.get("changed_packages", [])),
+        definitions=cand.get("definitions", ["def:workspace/package/root"]),
+        validated_tree=cur_tree,
+        timeout_s=args.timeout_s,
+        inject_timeout=args.inject_timeout,
+        no_cache=args.no_cache,
+        is_revert=(cand.get("kind") == "revert"),
+    )
+
+    handle_record = {
+        "schema": "moonbit-validation-handle/1",
+        "handle": handle,
+        "candidate_id": cand["candidate_id"],
+        "closure_digest": closure,
+        "validated_tree": cur_tree,
+        "toolchain_digest": tc_digest,
+        "state": val_res["state"],
+        "integrity_gate": val_res["integrity_gate"],
+        "cache_hits": val_res["cache_hits"],
+        "cache_misses": val_res["cache_misses"],
+        "validation_compute_ms": val_res["validation_compute_ms"],
+        "evidence_ids": val_res["evidence_ids"],
+        "evidence": val_res["evidence"],
+        "updated_at_ms": now_ms(),
+    }
+    (adir / "handles" / f"{handle.replace(':', '_')}.json").write_text(
+        json.dumps(handle_record, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+
+    cand["last_handle"] = handle
+    cand["validation_state"] = val_res["state"]
+    cand["validation_compute_ms"] = val_res["validation_compute_ms"]
+    cand["evidence_ids"] = val_res["evidence_ids"]
+    cand["toolchain_digest"] = tc_digest
+    cand_file.write_text(json.dumps(cand, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+    return {
+        "handle": handle,
+        "candidate_id": cand["candidate_id"],
+        "closure_digest": closure,
+        "validated_tree": cur_tree,
+        "state": val_res["state"],
+        "integrity_gate": val_res["integrity_gate"],
+        "cache_hits": val_res["cache_hits"],
+        "cache_misses": val_res["cache_misses"],
+        "validation_compute_ms": val_res["validation_compute_ms"],
+        "evidence_ids": val_res["evidence_ids"],
+    }
+
+
+def cmd_status(repo: Path, args: argparse.Namespace) -> dict[str, Any]:
+    adir = ensure_agentic_dir(repo)
+    hfile = adir / "handles" / f"{args.handle.replace(':', '_')}.json"
+    if not hfile.exists():
+        raise FileNotFoundError(f"Validation handle not found: {args.handle}")
+    rec = json.loads(hfile.read_text(encoding="utf-8"))
+    refreshed = []
+    for ev_id in rec.get("evidence_ids", []):
+        ef = adir / "evidence" / f"{ev_id.replace(':', '_')}.json"
+        if ef.exists():
+            refreshed.append(json.loads(ef.read_text(encoding="utf-8")))
+    rec["evidence"] = refreshed
+    return rec
+
+
+# ---------------------------------------------------------------------------
+# Commands: commit & revert (P0-01, P0-02, P0-04, P0-05, Sec 15, 18, 19)
+# ---------------------------------------------------------------------------
+
+
+def load_op_log_renames(repo: Path, since_rev: str) -> list[tuple[str, str, str]]:
+    """Return `(pkg_key, old_name, new_name)` pairs landed after `since_rev` for scoped replay."""
+    adir = ensure_agentic_dir(repo)
+    log_path = adir / "op_log.jsonl"
+    if not log_path.exists():
+        return []
+    renames: list[tuple[str, str, str]] = []
+    recording = False
+    entries = [
+        json.loads(ln)
+        for ln in log_path.read_text(encoding="utf-8").splitlines()
+        if ln.strip()
+    ]
+    for e in entries:
+        if e.get("parent_revision") == since_rev:
+            recording = True
+        if recording or not since_rev:
+            for op in e.get("operations", []):
+                if (op.get("op") or op.get("kind")) == "Rename":
+                    full_pkg, leaf, old_name = parse_symbol_ref(op.get("symbol") or op.get("old_name") or "")
+                    new_name = op.get("new_name") or op.get("to")
+                    if old_name and new_name:
+                        renames.append((full_pkg or leaf or "", old_name, new_name))
+    return renames
+
+
+def check_read_set_against_head(
+    head_snap: dict[str, Any], read_set: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    defs_by_id = {d["logical_id"]: d for d in head_snap["definitions"]}
+    mismatches: list[dict[str, Any]] = []
+    for entry in read_set:
+        raw_lid = entry.get("logical", "")
+        lid = resolve_def_id(head_snap, raw_lid)
+        seen = entry.get("seen", "")
+        d = defs_by_id.get(lid)
+        if d is None:
+            mismatches.append({"logical": raw_lid, "seen": seen, "current": None, "reason": "symbol_missing_or_renamed"})
+            continue
+        if seen.startswith("if:sha256:") and d["interface_digest"] != seen:
+            mismatches.append({"logical": raw_lid, "seen": seen, "current": d["interface_digest"], "reason": "interface_digest_changed"})
+        elif seen.startswith("body:sha256:") and d["body_digest"] != seen:
+            mismatches.append({"logical": raw_lid, "seen": seen, "current": d["body_digest"], "reason": "body_digest_changed"})
+        elif seen.startswith("cl:sha256:") and d["closure_digest"] != seen:
+            mismatches.append({"logical": raw_lid, "seen": seen, "current": d["closure_digest"], "reason": "closure_digest_changed"})
+    return mismatches
+
+
+def verify_mandatory_evidence(
+    repo: Path,
+    *,
+    cand_id: str,
+    closure_digest: str,
+    current_tc_digest: str,
+    ev_ids: list[str],
+    expected_tree: str | None = None,
+    is_replay: bool = False,
+) -> tuple[bool, str | None, list[dict[str, Any]]]:
+    """Enforce P0-04 & P0-05: immutable SHA-256 valid, current toolchain, active (not superseded),
+    exact candidate, closure, Git tree, expected method, expected specification digest, sandbox
+    policy, and ALL mandatory obligations passed/proved!
+    """
+    adir = ensure_agentic_dir(repo)
+    _, superseded_map = load_evidence_events(repo)
+    expected_plan = build_expected_validation_plan(is_replay=is_replay)
+    loaded: list[dict[str, Any]] = []
+    satisfied_obligations: set[str] = set()
+
+    for eid in ev_ids:
+        ef = adir / "evidence" / f"{eid.replace(':', '_')}.json"
+        if not ef.exists():
+            return False, f"evidence_not_found:{eid}", []
+        ev = json.loads(ef.read_text(encoding="utf-8"))
+        if not verify_immutable_evidence_id(ev):
+            return False, f"evidence_hash_tampered:{eid}", []
+        sc_mod.validate_evidence_schema(ev)
+        if ev.get("superseded") or eid in superseded_map:
+            return False, f"evidence_superseded:{eid}", []
+        if ev.get("toolchain_digest") != current_tc_digest:
+            return False, f"evidence_toolchain_mismatch:{eid}", []
+        subj = ev.get("subject", {})
+        if subj.get("candidate") != cand_id or subj.get("closure_digest") != closure_digest:
+            return False, "evidence_subject_mismatch", []
+        if ev.get("result") not in ACCEPTABLE_STATUSES:
+            return False, f"unacceptable_evidence_status:{ev.get('result')}", []
+
+        assumps = list(ev.get("assumptions") or [])
+        if SANDBOX_POLICY_ID not in assumps:
+            return False, f"evidence_sandbox_policy_mismatch:{eid}", []
+
+        if expected_tree:
+            expected_tree_tag = f"git_tree:{expected_tree}"
+            tree_tags = [a for a in assumps if isinstance(a, str) and a.startswith("git_tree:")]
+            if expected_tree_tag not in tree_tags or any(t != expected_tree_tag for t in tree_tags):
+                return False, f"evidence_tree_mismatch:{eid}", []
+
+        ob = ev["claim"]["obligation"]
+        if ob in expected_plan:
+            spec_rule = expected_plan[ob]
+            if ev.get("method") not in spec_rule["methods"]:
+                return False, f"evidence_method_mismatch:{ob}:{ev.get('method')}", []
+            if ev["claim"].get("specification_digest") != spec_rule["specification_digest"]:
+                return False, f"evidence_specification_mismatch:{ob}", []
+            satisfied_obligations.add(ob)
+        loaded.append(ev)
+
+    missing_obs = [ob for ob in MANDATORY_OBLIGATIONS if ob not in satisfied_obligations]
+    if missing_obs:
+        return False, f"missing_mandatory_obligations:{','.join(missing_obs)}", []
+    return True, None, loaded
+
+
+def _write_json_atomic(path: Path, payload: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=".jnl-", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(json.dumps(payload, indent=2, sort_keys=True) + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_name, path)
+    except Exception:
+        if os.path.exists(tmp_name):
+            os.unlink(tmp_name)
+        raise
+
+
+def _has_evidence_event(repo: Path, event_kind: str, landing_id: str, revision: str) -> bool:
+    ev_log = ensure_agentic_dir(repo) / "evidence_events.jsonl"
+    if not ev_log.exists():
+        return False
+    for ln in ev_log.read_text(encoding="utf-8").splitlines():
+        ln = ln.strip()
+        if not ln:
+            continue
+        try:
+            rec = json.loads(ln)
+        except Exception:
+            continue
+        if rec.get("event") != event_kind:
+            continue
+        if landing_id and rec.get("landing_id") == landing_id:
+            return True
+        if event_kind == "landed" and rec.get("revision") == revision:
+            return True
+        if event_kind == "superseded" and rec.get("superseded_by") == revision:
+            return True
+    return False
+
+
+def _has_op_log_entry(repo: Path, landing_id: str, revision: str) -> bool:
+    log_path = ensure_agentic_dir(repo) / "op_log.jsonl"
+    if not log_path.exists():
+        return False
+    for ln in log_path.read_text(encoding="utf-8").splitlines():
+        ln = ln.strip()
+        if not ln:
+            continue
+        try:
+            rec = json.loads(ln)
+        except Exception:
+            continue
+        if (landing_id and rec.get("landing_id") == landing_id) or rec.get("revision") == revision:
+            return True
+    return False
+
+
+def _finish_landed_journal(repo: Path, journal: dict[str, Any], jpath: Path) -> dict[str, Any]:
+    """Idempotently finish fact publication, lifecycle events, op-log, and candidate status
+    for a journal entry whose Git ref update has already succeeded (P0-02).
+    """
+    adir = ensure_agentic_dir(repo)
+    crash_after = os.environ.get("AGENTIC_CRASH_AFTER_PHASE", "").strip()
+    landing_id = journal["landing_id"]
+    new_rev = journal["intended_revision"]
+    new_sha = journal["intended_commit_sha"]
+    cand_id = journal["candidate_id"]
+    active_tree = journal["intended_tree"]
+    active_ev_ids = list(journal.get("evidence_ids") or [])
+
+    # Sync working tree if it was clean before CAS and HEAD is still at intended commit
+    if (repo / ".git").exists() and journal.get("was_clean") and not journal.get("working_tree_synced"):
+        cur_head = git_run(repo, ["rev-parse", "--verify", "HEAD"], check=False).stdout.strip()
+        if cur_head == new_sha:
+            git_run(repo, ["read-tree", "--reset", "-u", "HEAD"], check=True)
+            journal["working_tree_synced"] = True
+            _write_json_atomic(jpath, journal)
+
+    # Phase 2: Idempotent revision-bound fact publication
+    manifest = ensure_published(repo, new_rev)
+    if journal.get("phase") in ("intent_logged", "ref_updated"):
+        journal["phase"] = "facts_published"
+        journal["manifest_digest"] = manifest["manifest_digest"]
+        _write_json_atomic(jpath, journal)
+        if crash_after == "facts_published":
+            raise RuntimeError("injected_crash_after_phase:facts_published")
+
+    # Phase 3: Idempotent append-only lifecycle events & op-log (deduplicated by landing_id/revision)
+    if not _has_evidence_event(repo, "landed", landing_id, new_rev):
+        append_evidence_event(
+            repo,
+            {
+                "event": "landed",
+                "landing_id": landing_id,
+                "revision": new_rev,
+                "candidate_id": cand_id,
+                "validated_tree": active_tree,
+                "evidence_ids": active_ev_ids,
+            },
+        )
+
+    superseded_ids: list[str] = list(journal.get("supersedes_ids") or [])
+    if journal.get("kind") == "revert":
+        target_rev = journal["reverts_revision"]
+        if not superseded_ids:
+            landed_map, _ = load_evidence_events(repo)
+            superseded_ids = sorted(eid for eid, lrev in landed_map.items() if lrev == target_rev)
+            journal["supersedes_ids"] = superseded_ids
+        if not _has_evidence_event(repo, "superseded", landing_id, new_rev):
+            append_evidence_event(
+                repo,
+                {
+                    "event": "superseded",
+                    "landing_id": landing_id,
+                    "target_revision": target_rev,
+                    "superseded_by": new_rev,
+                    "candidate_id": cand_id,
+                    "evidence_ids": superseded_ids,
+                },
+            )
+    else:
+        if not _has_op_log_entry(repo, landing_id, new_rev):
+            with open(adir / "op_log.jsonl", "a", encoding="utf-8") as f:
+                f.write(
+                    canonical_json(
+                        {
+                            "landing_id": landing_id,
+                            "revision": new_rev,
+                            "parent_revision": journal["previous_head"],
+                            "candidate_id": cand_id,
+                            "operations": journal.get("operations", []),
+                        }
+                    )
+                    + "\n"
+                )
+
+    if journal.get("phase") != "events_recorded":
+        journal["phase"] = "events_recorded"
+        _write_json_atomic(jpath, journal)
+        if crash_after == "events_recorded":
+            raise RuntimeError("injected_crash_after_phase:events_recorded")
+
+    # Phase 4: Idempotent candidate record update
+    cand_file = adir / "candidates" / f"{cand_id.replace(':', '_')}.json"
+    if cand_file.exists():
+        cand_obj = json.loads(cand_file.read_text(encoding="utf-8"))
+        cand_obj["status"] = "committed"
+        cand_obj["landed_revision"] = new_rev
+        cand_obj["landing_id"] = landing_id
+        cand_obj["closure_digest"] = journal.get("closure_digest", cand_obj.get("closure_digest"))
+        cand_obj["validated_tree"] = active_tree
+        if journal.get("worktree"):
+            cand_obj["worktree"] = journal["worktree"]
+        _write_json_atomic(cand_file, cand_obj)
+
+    journal["phase"] = "completed"
+    journal["completed_at_ms"] = now_ms()
+    _write_json_atomic(jpath, journal)
+    return {
+        "manifest_digest": manifest["manifest_digest"],
+        "superseded_ids": superseded_ids,
+        "working_tree_synced": bool(journal.get("working_tree_synced")),
+    }
+
+
+def recover_pending_landings(repo: Path) -> list[dict[str, Any]]:
+    """Idempotently recover any incomplete landing journals after a crash/restart (P0-02)."""
+    adir = ensure_agentic_dir(repo)
+    jdir = adir / "journal"
+    recovered: list[dict[str, Any]] = []
+    if not jdir.exists():
+        return recovered
+    for jpath in sorted(jdir.glob("*.json")):
+        try:
+            journal = json.loads(jpath.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        phase = journal.get("phase", "")
+        if phase in ("completed", "aborted_before_ref_update"):
+            continue
+        branch_ref = journal.get("branch_ref", "HEAD")
+        intended_sha = journal.get("intended_commit_sha", "")
+        if (repo / ".git").exists() and intended_sha:
+            cur_proc = git_run(repo, ["rev-parse", "--verify", branch_ref], check=False)
+            cur_sha = cur_proc.stdout.strip() if cur_proc.returncode == 0 else ""
+            landed = cur_sha == intended_sha
+            if not landed and cur_sha:
+                anc = git_run(repo, ["merge-base", "--is-ancestor", intended_sha, cur_sha], check=False)
+                landed = anc.returncode == 0
+            if not landed:
+                # Crash happened BEFORE ref update succeeded -> abort cleanly without emitting events!
+                journal["phase"] = "aborted_before_ref_update"
+                journal["aborted_at_ms"] = now_ms()
+                _write_json_atomic(jpath, journal)
+                recovered.append({"landing_id": journal.get("landing_id"), "action": "aborted_before_ref_update"})
+                continue
+        _finish_landed_journal(repo, journal, jpath)
+        recovered.append({"landing_id": journal.get("landing_id"), "action": "completed_recovery"})
+    return recovered
+
+
+def cmd_commit(repo: Path, args: argparse.Namespace) -> dict[str, Any]:
+    adir = ensure_agentic_dir(repo)
+    # P0-02: Finish any interrupted prior landing idempotently before admitting a new commit!
+    recover_pending_landings(repo)
+    q_start = now_ms()
+    cand_file = adir / "candidates" / f"{args.candidate.replace(':', '_')}.json"
+    if not cand_file.exists():
+        raise FileNotFoundError(f"Candidate not found: {args.candidate}")
+    cand = json.loads(cand_file.read_text(encoding="utf-8"))
+
+    # Invariant 5: cancelled candidate never publishes
+    if cand.get("status") == "cancelled":
+        emit_metric_event(
+            repo,
+            {
+                "event": "candidate_outcome",
+                "outcome": "aborted",
+                "validation_compute_ms": cand.get("validation_compute_ms", 0),
+                "queue_latency_ms": now_ms() - q_start,
+            },
+        )
+        return {"status": "rejected", "candidate_id": cand["candidate_id"], "reason": "candidate_cancelled"}
+
+    current_tc = get_toolchain_info(repo)["toolchain_digest"]
+    ev_ids = args.evidence if args.evidence else cand.get("evidence_ids", [])
+    if not ev_ids:
+        return {"status": "rejected", "candidate_id": cand["candidate_id"], "reason": "missing_validation_evidence"}
+
+    # Invariant 3 & P0-04 / P0-05: Strict verification of mandatory immutable evidence
+    # including tree, method, specification_digest, toolchain, closure, sandbox policy, and status!
+    ok_ev, ev_err, loaded_ev = verify_mandatory_evidence(
+        repo,
+        cand_id=cand["candidate_id"],
+        closure_digest=cand["closure_digest"],
+        current_tc_digest=current_tc,
+        ev_ids=ev_ids,
+        expected_tree=cand.get("validated_tree"),
+        is_replay=False,
+    )
+    if not ok_ev:
+        emit_metric_event(
+            repo,
+            {
+                "event": "candidate_outcome",
+                "outcome": "aborted",
+                "validation_compute_ms": cand.get("validation_compute_ms", 0),
+                "queue_latency_ms": now_ms() - q_start,
+            },
+        )
+        return {"status": "rejected", "candidate_id": cand["candidate_id"], "reason": ev_err}
+
+    head_rev = get_head_revision(repo)
+    head_sha = head_rev[4:] if head_rev.startswith("rev:") else head_rev
+    head_snap = load_or_publish_snapshot(repo, head_rev)
+    mismatches = check_read_set_against_head(head_snap, cand.get("read_set", []))
+
+    replayed = False
+    replay_renames: list[tuple[str, str, str]] = []
+    replay_cache_hits = 0
+    replay_cache_misses = 0
+    active_wt = Path(cand["worktree"])
+    active_changed = list(cand.get("changed_files", []))
+    active_tree = cand.get("validated_tree")
+    active_closure = cand["closure_digest"]
+    active_ev_ids = [ev["evidence_id"] for ev in loaded_ev]
+
+    # If HEAD moved since candidate base: replay onto COMPLETE HEAD tree AND re-validate in bwrap (P0-01, P0-04)!
+    if head_rev != cand["base"]:
+        if cand.get("kind") == "revert":
+            return {
+                "status": "conflict",
+                "candidate_id": cand["candidate_id"],
+                "head": head_rev,
+                "reason": "revert_base_head_moved_repropose_required",
+            }
+        replay_wt = adir / "worktrees" / f"{cand['candidate_id'].replace(':', '_')}_replay_{head_rev[-8:]}"
+        extract_git_tree_to_dir(repo, head_rev, replay_wt)
+        if mismatches:
+            replayed = True
+            replay_renames = load_op_log_renames(repo, cand["base"])
+        try:
+            new_changed: list[str] = []
+            for op in cand.get("operations", []):
+                new_changed.extend(apply_operation(replay_wt, op, rename_transforms=replay_renames))
+            moon_info_args = ["info", "--target-dir", "/work/build"]
+            if (replay_wt / ".mooncakes").exists():
+                moon_info_args.insert(1, "--frozen")
+            run_moon_in_bwrap(replay_wt, moon_info_args, repo=repo, timeout_s=120, writable_src=True)
+            active_wt = replay_wt
+            active_changed = sorted(set(new_changed))
+        except Exception as exc:
+            emit_metric_event(
+                repo,
+                {
+                    "event": "candidate_outcome",
+                    "outcome": "aborted",
+                    "validation_compute_ms": cand.get("validation_compute_ms", 0),
+                    "queue_latency_ms": now_ms() - q_start,
+                },
+            )
+            return {
+                "status": "conflict",
+                "candidate_id": cand["candidate_id"],
+                "head": head_rev,
+                "mismatches": mismatches,
+                "reason": f"replay_failed:{exc}",
+            }
+
+        active_closure, new_pkg_closures = compute_worktree_closure(active_wt, current_tc)
+        replay_staged = sorted(set(active_changed) | set(collect_changed_mbti_paths(repo, head_rev, active_wt)))
+        active_tree = materialize_git_tree(repo, active_wt, base_ref=head_rev, changed_paths=replay_staged)
+        changed_pkgs = {
+            Path(f).parent.as_posix() for f in active_changed if Path(f).parent.as_posix() != "."
+        }
+        replay_defs = derive_candidate_definitions(active_wt, cand.get("operations", []), active_changed)
+        rval = validate_worktree_and_emit_evidence(
+            repo,
+            cand_id=cand["candidate_id"],
+            base_rev=head_rev,
+            wt=active_wt,
+            tc_digest=current_tc,
+            closure=active_closure,
+            pkg_closures=new_pkg_closures,
+            changed_files=active_changed,
+            changed_pkgs=changed_pkgs,
+            definitions=replay_defs,
+            validated_tree=active_tree,
+            timeout_s=120,
+            check_method="replay-check" if replayed else "moon-check",
+        )
+        replay_cache_hits = rval["cache_hits"]
+        replay_cache_misses = rval["cache_misses"]
+        if rval["state"] != "completed":
+            emit_metric_event(
+                repo,
+                {
+                    "event": "candidate_outcome",
+                    "outcome": "retried" if replayed else "aborted",
+                    "validation_compute_ms": cand.get("validation_compute_ms", 0) + rval["validation_compute_ms"],
+                    "queue_latency_ms": now_ms() - q_start,
+                },
+            )
+            return {
+                "status": "conflict",
+                "candidate_id": cand["candidate_id"],
+                "head": head_rev,
+                "replayed": replayed,
+                "reason": "whole_program_check_failed",
+                "evidence_ids": rval["evidence_ids"],
+            }
+        # Re-verify replayed receipts against exact replayed tree, method, spec, toolchain, closure (P0-04)!
+        ok_rev_ev, rev_ev_err, _ = verify_mandatory_evidence(
+            repo,
+            cand_id=cand["candidate_id"],
+            closure_digest=active_closure,
+            current_tc_digest=current_tc,
+            ev_ids=rval["evidence_ids"],
+            expected_tree=active_tree,
+            is_replay=replayed,
+        )
+        if not ok_rev_ev:
+            return {
+                "status": "rejected",
+                "candidate_id": cand["candidate_id"],
+                "head": head_rev,
+                "replayed": replayed,
+                "reason": rev_ev_err,
+            }
+        active_ev_ids = rval["evidence_ids"]
+    else:
+        base_for_tree = cand.get("revert_tree") if cand.get("kind") == "revert" else cand.get("base")
+        recomputed_tree = materialize_git_tree(repo, active_wt, base_ref=base_for_tree)
+        if active_tree and recomputed_tree != active_tree:
+            return {
+                "status": "rejected",
+                "candidate_id": cand["candidate_id"],
+                "reason": f"validated_tree_mismatch:{active_tree}!={recomputed_tree}",
+            }
+
+    # P0-01 & P0-02: Journal intent durably BEFORE updating Git ref, then CAS update-ref, then finish idempotently!
+    crash_after = os.environ.get("AGENTIC_CRASH_AFTER_PHASE", "").strip()
+    is_revert_cand = cand.get("kind") == "revert"
+    supersedes_ids: list[str] = []
+    if is_revert_cand:
+        landed_map, _ = load_evidence_events(repo)
+        supersedes_ids = sorted(eid for eid, lrev in landed_map.items() if lrev == cand["reverts_revision"])
+
+    if (repo / ".git").exists():
+        if not active_tree:
+            return {"status": "rejected", "candidate_id": cand["candidate_id"], "reason": "missing_validated_tree"}
+        branch_proc = git_run(repo, ["symbolic-ref", "HEAD"], check=False)
+        branch_ref = branch_proc.stdout.strip() if branch_proc.returncode == 0 else "HEAD"
+        status_lines = [
+            ln for ln in git_run(repo, ["status", "--porcelain"], check=True).stdout.splitlines() if ln.strip()
+        ]
+        internal_untracked = {
+            "?? .agentic",
+            "?? .agentic/",
+            "?? .mooncakes",
+            "?? .mooncakes/",
+            "?? _build",
+            "?? _build/",
+        }
+        was_clean = all(ln in internal_untracked for ln in status_lines)
+        msg = (
+            f"agentic revert {cand['reverts_revision']} ({cand['candidate_id']})"
+            if is_revert_cand
+            else f"agentic commit {cand['candidate_id']} (closure {active_closure[:24]})"
+        )
+        commit_env = {
+            "GIT_AUTHOR_NAME": "Charles Hoskinson",
+            "GIT_AUTHOR_EMAIL": "charles.hoskinson@gmail.com",
+            "GIT_COMMITTER_NAME": "Charles Hoskinson",
+            "GIT_COMMITTER_EMAIL": "charles.hoskinson@gmail.com",
+        }
+        # Pure object-store commit-tree before ref update gives deterministic intended_commit_sha!
+        ct = git_run(
+            repo,
+            ["commit-tree", active_tree, "-p", head_sha, "-m", msg],
+            check=True,
+            extra_env=commit_env,
+        )
+        intended_sha = ct.stdout.strip()
+        new_rev = f"rev:{intended_sha}"
+    else:
+        branch_ref = "HEAD"
+        was_clean = False
+        new_rev = get_head_revision(repo)
+        intended_sha = new_rev[4:] if new_rev.startswith("rev:") else new_rev
+
+    landing_id = "land:sha256:" + sha256_hex(f"{cand['candidate_id']}|{head_rev}|{active_tree}|{intended_sha}")[:16]
+    jpath = adir / "journal" / f"{landing_id.replace(':', '_')}.json"
+    journal: dict[str, Any] = {
+        "schema": "moonbit-landing-journal/1",
+        "landing_id": landing_id,
+        "candidate_id": cand["candidate_id"],
+        "kind": "revert" if is_revert_cand else "commit",
+        "branch_ref": branch_ref,
+        "expected_parent_sha": head_sha,
+        "previous_head": head_rev,
+        "intended_tree": active_tree,
+        "intended_commit_sha": intended_sha,
+        "intended_revision": new_rev,
+        "closure_digest": active_closure,
+        "worktree": str(active_wt),
+        "evidence_ids": active_ev_ids,
+        "reverts_revision": cand.get("reverts_revision"),
+        "supersedes_ids": supersedes_ids,
+        "operations": cand.get("operations", []),
+        "was_clean": was_clean,
+        "working_tree_synced": False,
+        "phase": "intent_logged",
+        "created_at_ms": now_ms(),
+    }
+    _write_json_atomic(jpath, journal)
+    if crash_after == "intent_logged":
+        raise RuntimeError("injected_crash_after_phase:intent_logged")
+
+    if (repo / ".git").exists():
+        cas = git_run(repo, ["update-ref", branch_ref, intended_sha, head_sha], check=False)
+        if cas.returncode != 0:
+            journal["phase"] = "aborted_before_ref_update"
+            journal["error"] = cas.stderr.strip()
+            _write_json_atomic(jpath, journal)
+            return {
+                "status": "conflict",
+                "candidate_id": cand["candidate_id"],
+                "head": head_rev,
+                "reason": f"cas_update_ref_failed:{cas.stderr.strip()}",
+            }
+        journal["phase"] = "ref_updated"
+        _write_json_atomic(jpath, journal)
+        if crash_after == "ref_updated":
+            raise RuntimeError("injected_crash_after_phase:ref_updated")
+
+    fin = _finish_landed_journal(repo, journal, jpath)
+
+    emit_metric_event(
+        repo,
+        {
+            "event": "candidate_outcome",
+            "outcome": "reverted" if is_revert_cand else "landed",
+            "validation_compute_ms": cand.get("validation_compute_ms", 0),
+            "queue_latency_ms": now_ms() - q_start,
+            "review_minutes": 0.0,
+        },
+    )
+
+    return {
+        "status": "replayed_and_committed" if replayed else "committed",
+        "candidate_id": cand["candidate_id"],
+        "landing_id": landing_id,
+        "revision": new_rev,
+        "previous_head": head_rev,
+        "validated_tree": active_tree,
+        "working_tree_synced": fin["working_tree_synced"],
+        "manifest_digest": fin["manifest_digest"],
+        "closure_digest": active_closure,
+        "changed_files": active_changed,
+        "replayed": replayed,
+        "replay_applied_renames": [{"pkg": p, "from": a, "to": b} for p, a, b in replay_renames],
+        "replay_cache_hits": replay_cache_hits,
+        "replay_cache_misses": replay_cache_misses,
+        **(
+            {"reverts_revision": cand["reverts_revision"], "superseded_evidence_ids": fin["superseded_ids"]}
+            if is_revert_cand
+            else {}
+        ),
+    }
+
+
+def cmd_revert(repo: Path, args: argparse.Namespace) -> dict[str, Any]:
+    """P0-02: Materialize the COMPLETE inverse revert tree BEFORE validation; NEVER drop symlinks or export-ignore!"""
+    adir = ensure_agentic_dir(repo)
+    recover_pending_landings(repo)
+    tc = get_toolchain_info(repo)
+    rev = normalize_rev(repo, args.revision)
+    rev_sha = rev[4:] if rev.startswith("rev:") else rev
+    head_rev = get_head_revision(repo)
+    head_sha = head_rev[4:] if head_rev.startswith("rev:") else head_rev
+
+    parent_proc = git_run(repo, ["rev-parse", "--verify", f"{rev_sha}^"], check=False)
+    if parent_proc.returncode != 0:
+        raise ValueError(f"Cannot revert root commit without parent: {rev}")
+    parent_sha = parent_proc.stdout.strip()
+
+    mt = git_run(
+        repo,
+        ["merge-tree", "--write-tree", f"--merge-base={rev_sha}", head_sha, parent_sha],
+        check=False,
+    )
+    if mt.returncode != 0:
+        raise RuntimeError(f"Inverse revert merge-tree conflict for {rev}: {(mt.stdout + mt.stderr).strip()}")
+    revert_tree = mt.stdout.splitlines()[0].strip()
+
+    cand_id = "cand:revert:" + sha256_hex(f"revert|{rev}|{head_rev}|{revert_tree}")[:16]
+    wt = adir / "worktrees" / cand_id.replace(":", "_")
+    extract_git_tree_to_dir(repo, revert_tree, wt)
+    # Verify extracted worktree preserves the EXACT inverse Git tree (symlinks, modes, export-ignore!)
+    materialized = materialize_git_tree(repo, wt, base_ref=revert_tree)
+    if materialized and materialized != revert_tree:
+        raise RuntimeError(f"Inverse revert tree serialization mismatch: expected={revert_tree}, got={materialized}")
+    validated_revert_tree = revert_tree
+
+    diff_names = git_run(repo, ["diff", "--name-only", head_sha, validated_revert_tree], check=True).stdout.splitlines()
+    changed_files = sorted(f.strip() for f in diff_names if f.strip())
+    changed_pkgs = sorted({Path(f).parent.as_posix() for f in changed_files if Path(f).parent.as_posix() != "."})
+
+    overall_closure, pkg_closures = compute_worktree_closure(wt, tc["toolchain_digest"])
+    definitions = derive_candidate_definitions(wt, [], changed_files)
+
+    cand_record = {
+        "schema": "moonbit-candidate/1",
+        "kind": "revert",
+        "candidate_id": cand_id,
+        "base": head_rev,
+        "reverts_revision": rev,
+        "revert_tree": revert_tree,
+        "toolchain_digest": tc["toolchain_digest"],
+        "closure_digest": overall_closure,
+        "package_closures": pkg_closures,
+        "validated_tree": validated_revert_tree,
+        "definitions": definitions,
+        "operations": [{"op": "Revert", "revision": rev}],
+        "read_set": [],
+        "changed_files": changed_files,
+        "changed_packages": changed_pkgs,
+        "worktree": str(wt),
+        "status": "proposed",
+        "created_at_ms": now_ms(),
+    }
+    (adir / "candidates" / f"{cand_id.replace(':', '_')}.json").write_text(
+        json.dumps(cand_record, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    return {
+        "candidate_id": cand_id,
+        "reverts_revision": rev,
+        "base": head_rev,
+        "validated_tree": validated_revert_tree,
+        "closure_digest": overall_closure,
+        "changed_files": changed_files,
+        "superseded_evidence_ids": [],
+        "status": "proposed",
+    }
+
+
+# ---------------------------------------------------------------------------
+# Commands: export-ogs & export-scip
+# ---------------------------------------------------------------------------
+
+
+def cmd_export_ogs(repo: Path, args: argparse.Namespace) -> dict[str, Any]:
+    """Emit Draft 2020-12 schema-valid OGS 1.1.0 GraphModel document (P0-19)."""
+    adir = ensure_agentic_dir(repo)
+    snap_meta = load_or_publish_snapshot(repo, args.revision)
+    rev = snap_meta["revision"]
+    with fs_mod.FactObjectStore(adir / "fact_store") as store:
+        store_snap = store.export_revision_snapshot(rev)
+
+    ogs_doc = exp_mod.build_ogs_document(
+        store_snap,
+        toolchain_digest=snap_meta["toolchain_digest"],
+        manifest_digest=snap_meta["manifest"]["manifest_digest"],
+        base_model_path=SCHEMAS_DIR / "moonbit-agentic.ogs.yaml",
+    )
+    # Fail closed if OGS 1.1.0 validation reports any schema or semantic rule error!
+    val_errs = exp_mod.validate_ogs_document(ogs_doc, require_jsonschema=False)
+    if val_errs:
+        raise RuntimeError("OGS 1.1.0 export failed validation: " + "; ".join(val_errs[:5]))
+
+    if args.out:
+        out_p = Path(args.out)
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        out_p.write_text(json.dumps(ogs_doc, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        return {
+            "ogs_version": "1.1.0",
+            "schema": ogs_doc["schema"],
+            "id": ogs_doc["id"],
+            "revision": rev,
+            "output": str(out_p),
+            "node_count": len(ogs_doc["nodes"]),
+            "relationship_count": len(ogs_doc["relationships"]),
+            "entity_count": len(store_snap["entities"]),
+            "edge_count": len(store_snap["edges"]),
+            "ogs_schema_valid": True,
+            "digest": "sha256:" + sha256_hex(out_p.read_bytes()),
+        }
+    return ogs_doc
+
+
+def cmd_export_scip(repo: Path, args: argparse.Namespace) -> dict[str, Any]:
+    adir = ensure_agentic_dir(repo)
+    snap_meta = load_or_publish_snapshot(repo, args.revision)
+    rev = snap_meta["revision"]
+    mod_name = parse_moon_mod_name(repo).split("/")[-1]
+    with fs_mod.FactObjectStore(adir / "fact_store") as store:
+        store_snap = store.export_revision_snapshot(rev)
+    scip_idx = exp_mod.build_scip_index(
+        store_snap,
+        project_root=f"file://{repo.resolve()}",
+        module_name=mod_name,
+        version="0.1.0",
+    )
+    if args.out:
+        out_p = Path(args.out)
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        out_p.write_text(json.dumps(scip_idx, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        res: dict[str, Any] = {
+            "revision": rev,
+            "output": str(out_p),
+            "document_count": len(scip_idx.get("documents", [])),
+            "digest": "sha256:" + sha256_hex(out_p.read_bytes()),
+        }
+        if args.out_pb:
+            pb_p = Path(args.out_pb)
+            pb_p.parent.mkdir(parents=True, exist_ok=True)
+            pb_bytes = exp_mod.encode_scip_protobuf(scip_idx)
+            pb_p.write_bytes(pb_bytes)
+            res["output_pb"] = str(pb_p)
+            res["pb_bytes"] = len(pb_bytes)
+        return res
+    return scip_idx
+
+
+# ---------------------------------------------------------------------------
+# Argument Parser & Main Dispatch
+# ---------------------------------------------------------------------------
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="agentic",
+        description="Selûne (MoonBit Agentic Programming Platform) CLI (Architecture Sec 17)",
+    )
+    p.add_argument("--repo", default=".", help="Path to target MoonBit repository")
+    p.add_argument("--traceparent", default=None, help="W3C traceparent header")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    p_ctx = sub.add_parser("context", help="Staged bounded context pack commands")
+    ctx_sub = p_ctx.add_subparsers(dest="context_cmd", required=True)
+
+    p_cb = ctx_sub.add_parser("build", help="Build a Draft 2020-12 moonbit-context-pack/1")
+    p_cb.add_argument("--repo", dest="sub_repo", default=None)
+    p_cb.add_argument("--traceparent", dest="sub_tp", default=None)
+    p_cb.add_argument("--task", required=True)
+    p_cb.add_argument("--revision", default="HEAD")
+    p_cb.add_argument("--target", default=None)
+    p_cb.add_argument("--max-depth", type=int, default=3)
+    p_cb.add_argument("--max-entities", type=int, default=80)
+    p_cb.add_argument("--token-budget", type=int, default=16000)
+    p_cb.add_argument("--include-knowledge", action="store_true")
+    p_cb.add_argument("--knowledge-dir", default=None)
+    p_cb.add_argument("--knowledge-stale", action="store_true")
+
+    p_ce = ctx_sub.add_parser("expand", help="Expand handles on an existing context pack")
+    p_ce.add_argument("--repo", dest="sub_repo", default=None)
+    p_ce.add_argument("--traceparent", dest="sub_tp", default=None)
+    p_ce.add_argument("--pack", required=True)
+    p_ce.add_argument("--handles", nargs="+", required=True)
+
+    def add_common(sp: argparse.ArgumentParser) -> None:
+        sp.add_argument("--repo", dest="sub_repo", default=None)
+        sp.add_argument("--traceparent", dest="sub_tp", default=None)
+
+    p_find = sub.add_parser("find", help="Find semantic definitions by name or type")
+    add_common(p_find)
+    p_find.add_argument("--revision", default="HEAD")
+    p_find.add_argument("--name", default=None)
+    p_find.add_argument("--type", default=None)
+    p_find.add_argument("--package", default=None)
+    p_find.add_argument("--kind", default=None)
+
+    for gcmd, dflt in (("deps", 2), ("dependents", 2), ("impact", 3)):
+        pg = sub.add_parser(gcmd, help=f"Query {gcmd} of a definition")
+        add_common(pg)
+        pg.add_argument("--revision", default="HEAD")
+        pg.add_argument("--def", dest="def_id", required=True)
+        pg.add_argument("--depth", type=int, default=dflt)
+
+    p_ev = sub.add_parser("evidence", help="Query immutable evidence records for a subject")
+    add_common(p_ev)
+    p_ev.add_argument("--subject", required=True)
+
+    p_prop = sub.add_parser("propose", help="Propose a typed EditPlan in an isolated worktree")
+    add_common(p_prop)
+    p_prop.add_argument("--base", default="HEAD")
+    p_prop.add_argument("--plan", required=True)
+
+    p_val = sub.add_parser("validate", help="Validate a candidate inside bwrap sandbox")
+    add_common(p_val)
+    p_val.add_argument("--candidate", required=True)
+    p_val.add_argument("--timeout-s", type=int, default=120)
+    p_val.add_argument("--inject-timeout", action="store_true")
+    p_val.add_argument("--no-cache", action="store_true")
+
+    p_st = sub.add_parser("status", help="Poll stateless validation handle status & evidence")
+    add_common(p_st)
+    p_st.add_argument("--handle", required=True)
+
+    p_com = sub.add_parser("commit", help="Commit a validated candidate atomically via Git CAS")
+    add_common(p_com)
+    p_com.add_argument("--candidate", required=True)
+    p_com.add_argument("--evidence", nargs="*", default=None)
+
+    p_rev = sub.add_parser("revert", help="Materialize inverse revert candidate")
+    add_common(p_rev)
+    p_rev.add_argument("--revision", required=True)
+
+    p_pub = sub.add_parser("publish", help="Extract revision-bound facts, shards & manifest")
+    add_common(p_pub)
+    p_pub.add_argument("--revision", default="HEAD")
+    p_pub.add_argument("--knowledge-dir", default=None)
+    p_pub.add_argument("--knowledge-stale", action="store_true")
+
+    p_lock = sub.add_parser("lock", help="Inspect/verify pinned toolchain.lock and ToolchainDigest")
+    add_common(p_lock)
+
+    p_ogs = sub.add_parser("export-ogs", help="Export Open Graph Schema 1.1.0 document")
+    add_common(p_ogs)
+    p_ogs.add_argument("--revision", default="HEAD")
+    p_ogs.add_argument("--out", default=None)
+
+    p_scip = sub.add_parser("export-scip", help="Export SCIP code-intelligence index")
+    add_common(p_scip)
+    p_scip.add_argument("--revision", default="HEAD")
+    p_scip.add_argument("--out", default=None)
+    p_scip.add_argument("--out-pb", default=None)
+
+    p_met = sub.add_parser("metrics", help="Show Sec 18 fleet economics metrics & trace stats")
+    add_common(p_met)
+
+    return p
+
+
+SCHEMA_PURE_COMMANDS = frozenset({"publish", "context.build", "context.expand"})
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    repo = Path(getattr(args, "sub_repo", None) or args.repo).resolve()
+    incoming_tp = getattr(args, "sub_tp", None) or args.traceparent
+    cmd_label = f"{args.cmd}.{args.context_cmd}" if args.cmd == "context" else args.cmd
+    trace_ctx, parent_span_id = start_trace(cmd_label, incoming_tp)
+    t0 = now_ms()
+
+    try:
+        if args.cmd in ("find", "evidence", "publish", "status"):
+            recover_pending_landings(repo)
+        if args.cmd == "lock":
+            result = get_toolchain_info(repo)
+        elif args.cmd == "publish":
+            kdir = Path(args.knowledge_dir) if args.knowledge_dir else None
+            result = ensure_published(
+                repo, args.revision, knowledge_dir=kdir, knowledge_stale=args.knowledge_stale
+            )
+        elif args.cmd == "find":
+            result = cmd_find(repo, args)
+        elif args.cmd in ("deps", "dependents", "impact"):
+            result = cmd_graph_query(repo, args, args.cmd)
+        elif args.cmd == "evidence":
+            result = cmd_evidence(repo, args)
+        elif args.cmd == "context":
+            result = cmd_context_build(repo, args) if args.context_cmd == "build" else cmd_context_expand(repo, args)
+        elif args.cmd == "propose":
+            result = cmd_propose(repo, args)
+        elif args.cmd == "validate":
+            result = cmd_validate(repo, args)
+        elif args.cmd == "status":
+            result = cmd_status(repo, args)
+        elif args.cmd == "commit":
+            result = cmd_commit(repo, args)
+        elif args.cmd == "revert":
+            result = cmd_revert(repo, args)
+        elif args.cmd == "export-ogs":
+            result = cmd_export_ogs(repo, args)
+        elif args.cmd == "export-scip":
+            result = cmd_export_scip(repo, args)
+        elif args.cmd == "metrics":
+            result = compute_fleet_metrics(repo)
+        else:
+            raise ValueError(f"Unknown command: {args.cmd}")
+
+        emit_span(
+            repo,
+            trace_ctx,
+            parent_span_id,
+            cmd_label,
+            t0,
+            now_ms(),
+            ok=True,
+            attributes={"repo": str(repo), "command": cmd_label},
+        )
+        # Keep schema-bound outputs (`publish`, `context build/expand`, raw `export-ogs`) 100% Draft 2020-12 pure
+        # (no extra `traceparent` property violating additionalProperties: false)!
+        is_raw_ogs = cmd_label == "export-ogs" and not getattr(args, "out", None)
+        if isinstance(result, dict) and cmd_label not in SCHEMA_PURE_COMMANDS and not is_raw_ogs:
+            result.setdefault("traceparent", trace_ctx["traceparent"])
+        sys.stdout.write(json.dumps(result, indent=2, sort_keys=True) + "\n")
+        return 0
+    except Exception as exc:
+        emit_span(
+            repo,
+            trace_ctx,
+            parent_span_id,
+            cmd_label,
+            t0,
+            now_ms(),
+            ok=False,
+            attributes={"repo": str(repo), "command": cmd_label},
+            error_message=str(exc),
+        )
+        err_obj = {
+            "ok": False,
+            "command": cmd_label,
+            "error": str(exc),
+            "traceparent": trace_ctx["traceparent"],
+        }
+        sys.stdout.write(json.dumps(err_obj, indent=2, sort_keys=True) + "\n")
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

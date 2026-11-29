@@ -1,0 +1,78 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/ledgerflow/packages/ledger"
+
+import {
+  "moonbitlang/core/bigint",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn balanced_delta(Int64) -> Result[(Int64, Int64), LedgerError]
+
+// Errors
+
+// Types and methods
+pub struct Account {
+  id : String
+  name : String
+  kind : AccountKind
+  mut balance : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AccountKind {
+  Asset
+  Liability
+  Equity
+  Revenue
+  Expense
+}
+
+#derive(Eq, @debug.Debug)
+pub struct Entry {
+  tx_id : String
+  memo : String
+  timestamp_ms : Int64
+  // private fields
+}
+pub fn Entry::new(String, String, Int64, Array[Posting]) -> Self
+pub fn Entry::postings_copy(Self) -> Array[Posting]
+
+pub struct Ledger {
+  // private fields
+}
+pub fn Ledger::balance(Self, String) -> Result[Int64, LedgerError]
+pub fn Ledger::create_account(Self, String, String, AccountKind) -> Result[Unit, LedgerError]
+pub fn Ledger::entries_snapshot(Self) -> Array[Entry]
+pub fn Ledger::entry_count(Self) -> Int32
+pub fn Ledger::new() -> Self
+pub fn Ledger::post(Self, Entry) -> Result[Entry, LedgerError]
+pub fn Ledger::transfer(Self, String, String, String, Int64, String, Int64) -> Result[Entry, LedgerError]
+pub fn Ledger::trial_balance(Self) -> Int64
+pub fn Ledger::trial_balance_checked(Self) -> Result[Int64, LedgerError]
+pub fn Ledger::trial_balance_exact(Self) -> @bigint.BigInt
+pub fn Ledger::verify_conservation(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LedgerError {
+  UnbalancedEntry(String)
+  TooFewPostings
+  ZeroPosting(String)
+  UnknownAccount(String)
+  DuplicateAccount(String)
+  DuplicateTransaction(String)
+  EmptyTxId
+  InvalidTransferAmount(Int64)
+  ArithmeticOverflow(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub struct Posting {
+  account_id : String
+  amount : Int64
+}
+pub fn Posting::new(String, Int64) -> Self
+
+// Type aliases
+
+// Traits

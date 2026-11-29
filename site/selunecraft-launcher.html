@@ -1,0 +1,1616 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SelûneCraft — MoonBit 1.0 RC1 WebGL2 Voxel Sandbox Launcher</title>
+  <meta name="description" content="Launch SelûneCraft, a zero-dependency WebGL2 voxel sandbox with world generation, smooth AO chunk meshing, swept AABB physics, and 3D DDA raycasting written in pure MoonBit 1.0 RC1.">
+  <link rel="icon" type="image/png" href="assets/selunecraft-icon.png">
+  <style>
+/* SelûneCraft Website & Launcher Stylesheet
+ * Built directly on Selûne Design Language v2 (design/tokens.css)
+ * Themes: Astral Midnight (default) & Celestial Vellum
+ * Zero external CDN requests, single-mechanism elevation, zero nested cards.
+ */
+
+:root,
+[data-theme="midnight"] {
+  color-scheme: dark;
+
+  --selune-sys-color-primary: #38E8C6;
+  --selune-sys-color-on-primary: #04261F;
+  --selune-sys-color-primary-container: #0C3D35;
+  --selune-sys-color-on-primary-container: #A8F9E7;
+
+  --selune-sys-color-secondary: #38BDF8;
+  --selune-sys-color-on-secondary: #042235;
+  --selune-sys-color-secondary-container: #0C334D;
+  --selune-sys-color-on-secondary-container: #BAE6FD;
+
+  --selune-sys-color-tertiary: #B79CFF;
+  --selune-sys-color-on-tertiary: #1E0B4B;
+  --selune-sys-color-tertiary-container: #2C1F56;
+  --selune-sys-color-on-tertiary-container: #E5DBFF;
+
+  --selune-sys-color-warning: #FBBF24;
+  --selune-sys-color-on-warning: #2A1A02;
+  --selune-sys-color-warning-container: #422B05;
+  --selune-sys-color-on-warning-container: #FDE68A;
+
+  --selune-sys-color-silver: #DCE7F5;
+  --selune-sys-color-on-silver: #0B1324;
+  --selune-sys-color-silver-container: #182744;
+  --selune-sys-color-on-silver-container: #E6EFFA;
+
+  --selune-sys-color-surface-container-lowest: #050811;
+  --selune-sys-color-surface: #070B16;
+  --selune-sys-color-surface-container-low: #0B1222;
+  --selune-sys-color-surface-container: #101A30;
+  --selune-sys-color-surface-container-high: #162340;
+  --selune-sys-color-surface-container-highest: #1D2D4F;
+
+  --selune-sys-color-on-surface: #F0F5FC;
+  --selune-sys-color-on-surface-variant: #B8C8DF;
+  --selune-sys-color-on-surface-muted: #9BB0CF;
+  --selune-sys-color-outline: #748EB5;
+  --selune-sys-color-outline-variant: #2A3E63;
+
+  --selune-sys-font-display: 'Cinzel', 'Space Grotesk', system-ui, -apple-system, sans-serif;
+  --selune-sys-font-headline: 'Space Grotesk', 'Inter', system-ui, -apple-system, sans-serif;
+  --selune-sys-font-plain: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --selune-sys-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --selune-sys-shape-xs: 4px;
+  --selune-sys-shape-sm: 8px;
+  --selune-sys-shape-md: 12px;
+  --selune-sys-shape-lg: 16px;
+  --selune-sys-shape-full: 9999px;
+
+  --selune-sys-elevation-3: 0 4px 14px -2px rgba(2, 6, 18, 0.45);
+  --selune-sys-elevation-5: 0 14px 34px -6px rgba(2, 6, 18, 0.65);
+
+  --selune-sys-motion-fast: 160ms cubic-bezier(0.2, 0, 0, 1);
+  --selune-sys-motion-default: 260ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+[data-theme="vellum"] {
+  color-scheme: light;
+
+  --selune-sys-color-primary: #08665E;
+  --selune-sys-color-on-primary: #FFFFFF;
+  --selune-sys-color-primary-container: #CCF5EC;
+  --selune-sys-color-on-primary-container: #043A35;
+
+  --selune-sys-color-secondary: #035E91;
+  --selune-sys-color-on-secondary: #FFFFFF;
+  --selune-sys-color-secondary-container: #D6F0FD;
+  --selune-sys-color-on-secondary-container: #072E4A;
+
+  --selune-sys-color-tertiary: #6324C9;
+  --selune-sys-color-on-tertiary: #FFFFFF;
+  --selune-sys-color-tertiary-container: #EAE2FF;
+  --selune-sys-color-on-tertiary-container: #2A0D5E;
+
+  --selune-sys-color-warning: #8A3B0B;
+  --selune-sys-color-on-warning: #FFFFFF;
+  --selune-sys-color-warning-container: #FEF0C7;
+  --selune-sys-color-on-warning-container: #451A03;
+
+  --selune-sys-color-silver: #1E293B;
+  --selune-sys-color-on-silver: #F7F9FC;
+  --selune-sys-color-silver-container: #DFE7F2;
+  --selune-sys-color-on-silver-container: #0F172A;
+
+  --selune-sys-color-surface-container-lowest: #FFFFFF;
+  --selune-sys-color-surface: #F7F9FC;
+  --selune-sys-color-surface-container-low: #F0F4FA;
+  --selune-sys-color-surface-container: #E7EEF7;
+  --selune-sys-color-surface-container-high: #DEE7F3;
+  --selune-sys-color-surface-container-highest: #D4E0EE;
+
+  --selune-sys-color-on-surface: #0B1324;
+  --selune-sys-color-on-surface-variant: #2E4260;
+  --selune-sys-color-on-surface-muted: #405370;
+  --selune-sys-color-outline: #556A8A;
+  --selune-sys-color-outline-variant: #B8C8DC;
+
+  --selune-sys-elevation-3: 0 4px 12px -2px rgba(11, 19, 36, 0.10);
+  --selune-sys-elevation-5: 0 14px 30px -6px rgba(11, 19, 36, 0.18);
+}
+
+/* Browser Surface Theming */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html {
+  background-color: var(--selune-sys-color-surface);
+  color: var(--selune-sys-color-on-surface);
+  font-family: var(--selune-sys-font-plain);
+  font-size: 16px;
+  line-height: 1.55;
+  caret-color: var(--selune-sys-color-primary);
+  scrollbar-color: var(--selune-sys-color-outline-variant) var(--selune-sys-color-surface-container-lowest);
+  scrollbar-width: thin;
+  overflow-x: clip;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background-color: var(--selune-sys-color-surface);
+  color: var(--selune-sys-color-on-surface);
+  overflow-x: clip;
+}
+
+body.stage-active {
+  overflow: hidden;
+}
+
+::selection {
+  background-color: var(--selune-sys-color-primary-container);
+  color: var(--selune-sys-color-on-primary-container);
+}
+
+:focus-visible {
+  outline: 2px solid var(--selune-sys-color-secondary);
+  outline-offset: 2px;
+}
+
+a {
+  color: var(--selune-sys-color-secondary);
+  text-underline-offset: 0.2em;
+  text-decoration-thickness: 1px;
+}
+
+a:hover {
+  color: var(--selune-sys-color-primary);
+}
+
+h1, h2, h3 {
+  margin: 0;
+  font-family: var(--selune-sys-font-headline);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  color: var(--selune-sys-color-on-surface);
+}
+
+code, pre, kbd, .mono {
+  font-family: var(--selune-sys-font-mono);
+  font-variant-numeric: tabular-nums slashed-zero;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--selune-sys-color-surface-container-lowest);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--selune-sys-color-outline-variant);
+  border-radius: var(--selune-sys-shape-xs);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--selune-sys-color-outline);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.skip-link {
+  position: absolute;
+  top: -48px;
+  left: 16px;
+  z-index: 200;
+  padding: 8px 14px;
+  border-radius: var(--selune-sys-shape-sm);
+  background: var(--selune-sys-color-primary);
+  color: var(--selune-sys-color-on-primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.skip-link:focus {
+  top: 12px;
+}
+
+.icon {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+/* Header */
+.launcher-header {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background-color: var(--selune-sys-color-surface-container-low);
+  border-bottom: 1px solid var(--selune-sys-color-outline-variant);
+}
+
+.header-inner {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 12px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.brand-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.brand-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--selune-sys-color-on-surface);
+  font-family: var(--selune-sys-font-display);
+  font-weight: 700;
+  font-size: 0.95rem;
+  letter-spacing: 0.06em;
+  text-decoration: none;
+}
+
+.brand-link:hover {
+  color: var(--selune-sys-color-primary);
+}
+
+.brand-divider {
+  color: var(--selune-sys-color-outline);
+  user-select: none;
+}
+
+.brand-app {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--selune-sys-font-headline);
+  font-weight: 600;
+  font-size: 0.95rem;
+  color: var(--selune-sys-color-on-surface-variant);
+}
+
+.brand-emblem {
+  display: block;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: var(--selune-sys-shape-sm);
+  color: var(--selune-sys-color-on-surface-variant);
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background-color var(--selune-sys-motion-fast), color var(--selune-sys-motion-fast);
+}
+
+.nav-link:hover {
+  background-color: var(--selune-sys-color-surface-container-high);
+  color: var(--selune-sys-color-on-surface);
+}
+
+.btn-theme {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: var(--selune-sys-shape-full);
+  border: 1px solid var(--selune-sys-color-outline);
+  background-color: var(--selune-sys-color-surface-container);
+  color: var(--selune-sys-color-on-surface);
+  font-family: var(--selune-sys-font-plain);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--selune-sys-motion-fast), border-color var(--selune-sys-motion-fast);
+}
+
+.btn-theme:hover {
+  background-color: var(--selune-sys-color-surface-container-high);
+  border-color: var(--selune-sys-color-primary);
+}
+
+/* Main Layout */
+.launcher-main {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 36px 24px 64px;
+}
+
+.hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  gap: 32px;
+  align-items: start;
+}
+
+.hero-copy {
+  min-width: 0;
+}
+
+.hero-art {
+  margin: 0 0 18px;
+  border-radius: var(--selune-sys-shape-lg);
+  border: 1px solid var(--selune-sys-color-outline-variant);
+  background-color: #040712;
+  overflow: hidden;
+}
+
+.hero-art img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+}
+
+.hero-title {
+  font-family: var(--selune-sys-font-headline);
+  font-size: clamp(1.35rem, 2.2vw, 1.7rem);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.hero-lead {
+  margin: 12px 0 0;
+  max-width: 62ch;
+  font-size: 0.98rem;
+  line-height: 1.58;
+  color: var(--selune-sys-color-on-surface-variant);
+}
+
+/* Flat Evidence Strip (no nested cards) */
+.fact-strip {
+  margin: 24px 0 0;
+  padding: 16px 0;
+  border-top: 1px solid var(--selune-sys-color-outline-variant);
+  border-bottom: 1px solid var(--selune-sys-color-outline-variant);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.fact-item dt {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--selune-sys-color-on-surface-muted);
+  margin: 0 0 4px;
+}
+
+.fact-item dd {
+  margin: 0;
+  font-family: var(--selune-sys-font-mono);
+  font-size: 0.92rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--selune-sys-color-on-surface);
+}
+
+/* Local Command Box */
+.local-cmd-section {
+  margin-top: 24px;
+}
+
+.local-cmd-heading {
+  font-size: 0.95rem;
+  font-weight: 600;
+  margin-bottom: 10px;
+  color: var(--selune-sys-color-on-surface);
+}
+
+.code-block {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  background-color: var(--selune-sys-color-surface-container-lowest);
+  border: 1px solid var(--selune-sys-color-outline-variant);
+  border-radius: var(--selune-sys-shape-md);
+  overflow: hidden;
+}
+
+.code-block pre {
+  margin: 0;
+  padding: 12px 14px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: var(--selune-sys-color-on-surface);
+}
+
+.copy-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  border: 0;
+  border-left: 1px solid var(--selune-sys-color-outline-variant);
+  background-color: var(--selune-sys-color-surface-container-low);
+  color: var(--selune-sys-color-on-surface-variant);
+  font-family: var(--selune-sys-font-plain);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--selune-sys-motion-fast), color var(--selune-sys-motion-fast);
+}
+
+.copy-btn:hover {
+  background-color: var(--selune-sys-color-surface-container-high);
+  color: var(--selune-sys-color-on-surface);
+}
+
+.copy-feedback {
+  margin: 6px 0 0;
+  min-height: 1.2em;
+  font-size: 0.78rem;
+  color: var(--selune-sys-color-primary);
+}
+
+.browser-note {
+  margin: 12px 0 0;
+  font-size: 0.84rem;
+  color: var(--selune-sys-color-on-surface-muted);
+}
+
+/* Interactive Launch Console (single elevation: tonal container + 1px border) */
+.console-panel {
+  min-width: 0;
+  background-color: var(--selune-sys-color-surface-container-low);
+  border: 1px solid var(--selune-sys-color-outline-variant);
+  border-radius: var(--selune-sys-shape-lg);
+  padding: 24px;
+}
+
+.console-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.console-title {
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.console-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: var(--selune-sys-shape-full);
+  background-color: var(--selune-sys-color-primary-container);
+  color: var(--selune-sys-color-on-primary-container);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.control-group {
+  margin-bottom: 18px;
+}
+
+.control-label {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--selune-sys-color-on-surface);
+  margin-bottom: 8px;
+}
+
+.seed-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.seed-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 9px 12px;
+  border-radius: var(--selune-sys-shape-sm);
+  border: 1px solid var(--selune-sys-color-outline);
+  background-color: var(--selune-sys-color-surface-container-lowest);
+  color: var(--selune-sys-color-on-surface);
+  font-family: var(--selune-sys-font-mono);
+  font-size: 0.92rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.btn-secondary-sm {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: var(--selune-sys-shape-sm);
+  border: 1px solid var(--selune-sys-color-outline);
+  background-color: var(--selune-sys-color-surface-container);
+  color: var(--selune-sys-color-on-surface);
+  font-family: var(--selune-sys-font-plain);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--selune-sys-motion-fast), border-color var(--selune-sys-motion-fast);
+}
+
+.btn-secondary-sm:hover {
+  background-color: var(--selune-sys-color-surface-container-high);
+  border-color: var(--selune-sys-color-primary);
+}
+
+.preset-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.preset-chip {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: var(--selune-sys-shape-sm);
+  border: 1px solid var(--selune-sys-color-outline-variant);
+  background-color: var(--selune-sys-color-surface-container);
+  color: var(--selune-sys-color-on-surface-variant);
+  font-family: var(--selune-sys-font-plain);
+  font-size: 0.78rem;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color var(--selune-sys-motion-fast), border-color var(--selune-sys-motion-fast), color var(--selune-sys-motion-fast);
+}
+
+.preset-chip .preset-num {
+  font-family: var(--selune-sys-font-mono);
+  font-weight: 700;
+  color: var(--selune-sys-color-on-surface);
+}
+
+.preset-chip:hover {
+  border-color: var(--selune-sys-color-outline);
+  color: var(--selune-sys-color-on-surface);
+}
+
+.preset-chip[aria-pressed="true"] {
+  background-color: var(--selune-sys-color-secondary-container);
+  border-color: var(--selune-sys-color-secondary);
+  color: var(--selune-sys-color-on-secondary-container);
+}
+
+.preset-chip[aria-pressed="true"] .preset-num {
+  color: var(--selune-sys-color-on-secondary-container);
+}
+
+/* Radio Segmented Groups */
+fieldset.control-fieldset {
+  border: 0;
+  margin: 0 0 18px;
+  padding: 0;
+}
+
+fieldset.control-fieldset legend {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--selune-sys-color-on-surface);
+  margin-bottom: 8px;
+  padding: 0;
+}
+
+.radio-row {
+  display: grid;
+  gap: 8px;
+}
+
+.radio-row--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.radio-row--2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.radio-option {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 10px;
+  border-radius: var(--selune-sys-shape-sm);
+  border: 1px solid var(--selune-sys-color-outline-variant);
+  background-color: var(--selune-sys-color-surface-container);
+  cursor: pointer;
+  transition: background-color var(--selune-sys-motion-fast), border-color var(--selune-sys-motion-fast);
+}
+
+.radio-option:hover {
+  border-color: var(--selune-sys-color-outline);
+}
+
+.radio-option input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.radio-option:has(input:focus-visible) {
+  outline: 2px solid var(--selune-sys-color-secondary);
+  outline-offset: 2px;
+}
+
+.radio-option:has(input:checked) {
+  background-color: var(--selune-sys-color-primary-container);
+  border-color: var(--selune-sys-color-primary);
+}
+
+.radio-title {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--selune-sys-color-on-surface);
+}
+
+.radio-sub {
+  font-size: 0.72rem;
+  color: var(--selune-sys-color-on-surface-muted);
+}
+
+.radio-option:has(input:checked) .radio-title,
+.radio-option:has(input:checked) .radio-sub {
+  color: var(--selune-sys-color-on-primary-container);
+}
+
+/* Telemetry Checkbox */
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--selune-sys-shape-sm);
+  background-color: var(--selune-sys-color-surface-container);
+  border: 1px solid var(--selune-sys-color-outline-variant);
+  cursor: pointer;
+  margin-bottom: 18px;
+}
+
+.checkbox-row input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--selune-sys-color-primary);
+  margin: 0;
+  cursor: pointer;
+}
+
+.checkbox-row span {
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: var(--selune-sys-color-on-surface);
+}
+
+/* Launch URL Preview */
+.url-preview-box {
+  margin-bottom: 18px;
+  padding: 10px 12px;
+  border-radius: var(--selune-sys-shape-sm);
+  background-color: var(--selune-sys-color-surface-container-lowest);
+  border: 1px solid var(--selune-sys-color-outline-variant);
+}
+
+.url-preview-label {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--selune-sys-color-on-surface-muted);
+  margin-bottom: 4px;
+}
+
+.url-preview-code {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--selune-sys-color-primary);
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+/* Launch CTA Row */
+.cta-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.85fr);
+  gap: 10px;
+}
+
+.btn-launch-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-radius: var(--selune-sys-shape-sm);
+  border: 1px solid transparent;
+  background-color: var(--selune-sys-color-primary);
+  color: var(--selune-sys-color-on-primary);
+  font-family: var(--selune-sys-font-headline);
+  font-size: 0.94rem;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: none;
+  transition: filter var(--selune-sys-motion-fast), transform var(--selune-sys-motion-fast);
+}
+
+.btn-launch-primary:hover {
+  filter: brightness(1.06);
+}
+
+.btn-launch-primary:active {
+  transform: translateY(1px);
+}
+
+.btn-launch-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--selune-sys-shape-sm);
+  border: 1px solid var(--selune-sys-color-outline);
+  background-color: var(--selune-sys-color-surface-container);
+  color: var(--selune-sys-color-on-surface);
+  font-family: var(--selune-sys-font-headline);
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color var(--selune-sys-motion-fast), border-color var(--selune-sys-motion-fast);
+}
+
+.btn-launch-secondary:hover {
+  background-color: var(--selune-sys-color-surface-container-high);
+  border-color: var(--selune-sys-color-secondary);
+  color: var(--selune-sys-color-on-surface);
+}
+
+/* Reference Section (2-Column: Controls & Architecture) */
+.ref-section {
+  margin-top: 52px;
+  padding-top: 32px;
+  border-top: 1px solid var(--selune-sys-color-outline-variant);
+}
+
+.ref-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+  gap: 32px;
+  align-items: start;
+}
+
+.section-heading {
+  font-size: 1.4rem;
+  font-weight: 700;
+  margin-bottom: 14px;
+}
+
+.section-desc {
+  margin: 0 0 18px;
+  font-size: 0.92rem;
+  color: var(--selune-sys-color-on-surface-variant);
+  max-width: 65ch;
+}
+
+/* Controls Table */
+.controls-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--selune-sys-color-outline-variant);
+  border-radius: var(--selune-sys-shape-md);
+  background-color: var(--selune-sys-color-surface-container-low);
+}
+
+.controls-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.controls-table th,
+.controls-table td {
+  padding: 10px 14px;
+  text-align: left;
+  border-bottom: 1px solid var(--selune-sys-color-outline-variant);
+}
+
+.controls-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.controls-table th {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--selune-sys-color-on-surface-muted);
+  background-color: var(--selune-sys-color-surface-container);
+}
+
+.controls-table td:first-child {
+  white-space: nowrap;
+}
+
+kbd {
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: var(--selune-sys-shape-xs);
+  border: 1px solid var(--selune-sys-color-outline);
+  background-color: var(--selune-sys-color-surface-container-highest);
+  color: var(--selune-sys-color-on-surface);
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+/* Architecture Flat List (no nested cards) */
+.arch-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.arch-item {
+  padding: 14px 16px;
+  border-radius: var(--selune-sys-shape-md);
+  background-color: var(--selune-sys-color-surface-container-low);
+  border: 1px solid var(--selune-sys-color-outline-variant);
+}
+
+.arch-item-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.arch-item-head h3 {
+  font-size: 0.98rem;
+  font-weight: 700;
+}
+
+.arch-path {
+  font-size: 0.78rem;
+  color: var(--selune-sys-color-secondary);
+}
+
+.arch-item p {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--selune-sys-color-on-surface-variant);
+}
+
+.spec-links {
+  margin-top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  font-size: 0.84rem;
+}
+
+/* Embedded Full-Viewport Interactive Stage */
+.stage-shell {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--selune-sys-color-surface-container-lowest);
+}
+
+.stage-shell[hidden] {
+  display: none;
+}
+
+.stage-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 16px;
+  background-color: var(--selune-sys-color-surface-container-low);
+  border-bottom: 1px solid var(--selune-sys-color-outline-variant);
+  flex-wrap: wrap;
+}
+
+.stage-bar-left,
+.stage-bar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.stage-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--selune-sys-shape-full);
+  background-color: var(--selune-sys-color-secondary-container);
+  color: var(--selune-sys-color-on-secondary-container);
+  font-family: var(--selune-sys-font-mono);
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.stage-iframe {
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background-color: #050811;
+}
+
+/* Footer */
+.launcher-footer {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 24px 24px 40px;
+  border-top: 1px solid var(--selune-sys-color-outline-variant);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 0.82rem;
+  color: var(--selune-sys-color-on-surface-muted);
+}
+
+/* Responsive Breakpoints */
+@media (max-width: 960px) {
+  .hero-grid,
+  .ref-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .header-inner {
+    padding: 10px 14px;
+  }
+
+  .launcher-main {
+    padding: 24px 14px 48px;
+  }
+
+  .console-panel {
+    padding: 16px;
+  }
+
+  .fact-strip {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .preset-grid,
+  .radio-row--3,
+  .radio-row--2,
+  .cta-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .controls-table td:first-child {
+    white-space: normal;
+  }
+
+  .launcher-footer {
+    padding: 20px 14px 32px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0ms !important;
+    animation-duration: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+  </style>
+  <script>
+/* SelûneCraft Website & Launcher Controller
+ * - Theme persistence (Astral Midnight <-> Celestial Vellum) in localStorage["selunecraft-launcher-theme"]
+ * - Live URL query-param builder (?seed=&tod=&mode=&bench=&autostart=)
+ * - Embedded full-viewport iframe stage + direct fullscreen launch
+ * - Accessible copy buttons with verified fallback
+ */
+(() => {
+  const THEME_KEY = "selunecraft-launcher-theme";
+  const TOD_LABELS = {
+    night: "Astral Midnight",
+    day: "Lunar Noon",
+    twilight: "Twilight",
+  };
+  const MODE_LABELS = {
+    walk: "Walk",
+    fly: "Fly",
+  };
+
+  function getStoredTheme() {
+    try {
+      const v = window.localStorage.getItem(THEME_KEY);
+      return v === "vellum" ? "vellum" : "midnight";
+    } catch {
+      return "midnight";
+    }
+  }
+
+  function applyTheme(theme) {
+    const next = theme === "vellum" ? "vellum" : "midnight";
+    document.documentElement.setAttribute("data-theme", next);
+    try {
+      window.localStorage.setItem(THEME_KEY, next);
+    } catch {
+      // ignore storage errors in restricted contexts
+    }
+    const btn = document.getElementById("theme-toggle");
+    if (btn) {
+      const isVellum = next === "vellum";
+      btn.setAttribute("aria-pressed", String(isVellum));
+      const lbl = btn.querySelector("[data-theme-label]");
+      if (lbl) lbl.textContent = isVellum ? "Midnight" : "Vellum";
+      const sunIcon = btn.querySelector("[data-icon-sun]");
+      const moonIcon = btn.querySelector("[data-icon-moon]");
+      if (sunIcon) sunIcon.style.display = isVellum ? "none" : "inline-block";
+      if (moonIcon) moonIcon.style.display = isVellum ? "inline-block" : "none";
+    }
+  }
+
+  function sanitizeSeed(raw) {
+    const cleaned = String(raw ?? "").replace(/[^\d-]/g, "");
+    const parsed = Number.parseInt(cleaned, 10);
+    if (!Number.isFinite(parsed)) return 42;
+    return Math.max(0, Math.min(2147483647, Math.abs(parsed)));
+  }
+
+  function initLauncher() {
+    applyTheme(getStoredTheme());
+
+    const gameBaseUrl = document.body.getAttribute("data-game-url") || "web/index.html";
+    const seedInput = document.getElementById("seed-input");
+    const presetButtons = Array.from(document.querySelectorAll("[data-seed-preset]"));
+    const randomBtn = document.getElementById("btn-random-seed");
+    const todInputs = Array.from(document.querySelectorAll('input[name="tod"]'));
+    const modeInputs = Array.from(document.querySelectorAll('input[name="mode"]'));
+    const benchCheckbox = document.getElementById("opt-bench");
+    const previewCode = document.getElementById("launch-url-preview");
+    const launchEmbedBtn = document.getElementById("btn-launch-embed");
+    const launchTabLink = document.getElementById("btn-launch-tab");
+    const themeToggle = document.getElementById("theme-toggle");
+
+    const stageShell = document.getElementById("stage-shell");
+    const stageIframe = document.getElementById("game-iframe");
+    const stageExitBtn = document.getElementById("btn-stage-exit");
+    const stageOpenTab = document.getElementById("stage-open-tab");
+    const stageBadge = document.getElementById("stage-seed-badge");
+    const copyFeedback = document.getElementById("copy-status");
+
+    function readConfig() {
+      const seed = sanitizeSeed(seedInput ? seedInput.value : 42);
+      const todRadio = todInputs.find((r) => r.checked);
+      const tod = todRadio ? todRadio.value : "night";
+      const modeRadio = modeInputs.find((r) => r.checked);
+      const mode = modeRadio ? modeRadio.value : "walk";
+      const bench = Boolean(benchCheckbox && benchCheckbox.checked);
+      return { seed, tod, mode, bench };
+    }
+
+    function buildLaunchUrl(cfg) {
+      const params = new URLSearchParams();
+      params.set("seed", String(cfg.seed));
+      params.set("tod", cfg.tod);
+      params.set("mode", cfg.mode);
+      if (cfg.bench) params.set("bench", "1");
+      params.set("autostart", "1");
+      return `${gameBaseUrl}?${params.toString()}`;
+    }
+
+    function syncPresetHighlights(seed) {
+      const seedStr = String(seed);
+      for (const btn of presetButtons) {
+        const active = btn.getAttribute("data-seed-preset") === seedStr;
+        btn.setAttribute("aria-pressed", String(active));
+      }
+    }
+
+    function syncLaunchTargets() {
+      const cfg = readConfig();
+      const url = buildLaunchUrl(cfg);
+      syncPresetHighlights(cfg.seed);
+      if (previewCode) previewCode.textContent = url;
+      if (launchTabLink) launchTabLink.setAttribute("href", url);
+      return { cfg, url };
+    }
+
+    function openEmbeddedStage() {
+      const { cfg, url } = syncLaunchTargets();
+      if (!stageShell || !stageIframe) {
+        window.location.href = url;
+        return;
+      }
+      if (stageBadge) {
+        const todTxt = TOD_LABELS[cfg.tod] || cfg.tod;
+        const modeTxt = MODE_LABELS[cfg.mode] || cfg.mode;
+        stageBadge.textContent = `Seed ${cfg.seed} · ${todTxt} · ${modeTxt}${cfg.bench ? " · Bench" : ""}`;
+      }
+      if (stageOpenTab) stageOpenTab.setAttribute("href", url);
+      stageIframe.setAttribute("src", url);
+      stageShell.hidden = false;
+      document.body.classList.add("stage-active");
+      if (stageExitBtn) stageExitBtn.focus();
+    }
+
+    function closeEmbeddedStage() {
+      if (!stageShell || stageShell.hidden) return;
+      stageShell.hidden = true;
+      document.body.classList.remove("stage-active");
+      if (stageIframe) stageIframe.setAttribute("src", "about:blank");
+      if (launchEmbedBtn) launchEmbedBtn.focus();
+    }
+
+    if (themeToggle) {
+      themeToggle.addEventListener("click", () => {
+        const cur = document.documentElement.getAttribute("data-theme") || "midnight";
+        applyTheme(cur === "midnight" ? "vellum" : "midnight");
+      });
+    }
+
+    if (seedInput) {
+      seedInput.addEventListener("input", () => syncLaunchTargets());
+      seedInput.addEventListener("blur", () => {
+        seedInput.value = String(sanitizeSeed(seedInput.value));
+        syncLaunchTargets();
+      });
+    }
+
+    for (const btn of presetButtons) {
+      btn.addEventListener("click", () => {
+        const val = btn.getAttribute("data-seed-preset") || "42";
+        if (seedInput) seedInput.value = val;
+        syncLaunchTargets();
+      });
+    }
+
+    if (randomBtn) {
+      randomBtn.addEventListener("click", () => {
+        const nextSeed = 100 + Math.floor(Math.random() * 999899);
+        if (seedInput) seedInput.value = String(nextSeed);
+        syncLaunchTargets();
+      });
+    }
+
+    for (const r of [...todInputs, ...modeInputs]) {
+      r.addEventListener("change", () => syncLaunchTargets());
+    }
+
+    if (benchCheckbox) {
+      benchCheckbox.addEventListener("change", () => syncLaunchTargets());
+    }
+
+    if (launchEmbedBtn) {
+      launchEmbedBtn.addEventListener("click", () => openEmbeddedStage());
+    }
+
+    if (stageExitBtn) {
+      stageExitBtn.addEventListener("click", () => closeEmbeddedStage());
+    }
+
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape" && stageShell && !stageShell.hidden) {
+        closeEmbeddedStage();
+      }
+    });
+
+    // Copy buttons with verified clipboard fallback
+    const copyBtns = Array.from(document.querySelectorAll(".copy-btn[data-copy]"));
+    for (const btn of copyBtns) {
+      btn.addEventListener("click", async () => {
+        const text = btn.getAttribute("data-copy") || "";
+        let ok = false;
+        if (navigator.clipboard && window.isSecureContext) {
+          try {
+            await navigator.clipboard.writeText(text);
+            ok = true;
+          } catch {
+            ok = false;
+          }
+        }
+        if (!ok) {
+          try {
+            const ta = document.createElement("textarea");
+            ta.value = text;
+            ta.setAttribute("readonly", "");
+            ta.style.position = "fixed";
+            ta.style.opacity = "0";
+            document.body.appendChild(ta);
+            ta.select();
+            ok = document.execCommand("copy");
+            document.body.removeChild(ta);
+          } catch {
+            ok = false;
+          }
+        }
+        const labelEl = btn.querySelector("[data-copy-label]");
+        if (labelEl) {
+          labelEl.textContent = ok ? "Copied" : "Copy failed";
+          window.setTimeout(() => {
+            labelEl.textContent = "Copy";
+          }, 1800);
+        }
+        if (copyFeedback) {
+          copyFeedback.textContent = ok
+            ? `Copied command: ${text}`
+            : "Clipboard access blocked; select the command manually.";
+        }
+      });
+    }
+
+    syncLaunchTargets();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initLauncher);
+  } else {
+    initLauncher();
+  }
+})();
+  </script>
+</head>
+<body data-game-url="play/index.html">
+  <a class="skip-link" href="#main-content">Skip to launcher</a>
+
+  <header class="launcher-header">
+    <div class="header-inner">
+      <div class="brand-group">
+        <a class="brand-link" href="index.html" aria-label="Selûne Documentation Home">
+          <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="8" cy="8" r="6"></circle>
+            <path d="M9.8 3.2A4.8 4.8 0 1 0 12.8 10 3.8 3.8 0 0 1 9.8 3.2Z"></path>
+          </svg>
+          <span>SELÛNE</span>
+        </a>
+        <span class="brand-divider" aria-hidden="true">/</span>
+        <span class="brand-app">
+          <img class="brand-emblem" src="assets/selunecraft-icon.png" alt="" width="24" height="24">
+          <span>SelûneCraft Launcher</span>
+        </span>
+      </div>
+
+      <div class="header-actions">
+        <a class="nav-link" href="index.html">Selûne Docs</a>
+        <a class="nav-link" href="selunecraft.html">Examples &amp; Specs</a>
+        <a class="nav-link" href="https://github.com/CharlesHoskinson/selune/tree/master/games/selunecraft" target="_blank" rel="noopener">
+          <span>Source</span>
+          <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 3h7v7"></path>
+            <path d="M13 3L6.5 9.5"></path>
+            <path d="M11 10v3H3V5h3"></path>
+          </svg>
+        </a>
+        <button id="theme-toggle" class="btn-theme" type="button" aria-label="Toggle color theme" aria-pressed="false">
+          <svg class="icon" data-icon-sun viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+            <circle cx="8" cy="8" r="3"></circle>
+            <path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1"></path>
+          </svg>
+          <svg class="icon" data-icon-moon style="display:none" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12.8 10.4A5.5 5.5 0 0 1 5.6 3.2a5.5 5.5 0 1 0 7.2 7.2Z"></path>
+          </svg>
+          <span data-theme-label>Vellum</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" class="launcher-main">
+    <section class="hero-grid" aria-label="SelûneCraft overview and launch console">
+      <div class="hero-copy">
+        <figure class="hero-art">
+          <img src="assets/selunecraft-logo.png" alt="SelûneCraft — voxel Moonstone Shrine beneath Selûne's crescent moon and Seven Silver Stars" width="1536" height="1024" decoding="async">
+        </figure>
+        <h1 class="hero-title">MoonBit 1.0 RC1 WebGL2 Voxel Sandbox</h1>
+        <p class="hero-lead">
+          A zero-dependency 3D voxel sandbox written in pure MoonBit 1.0 RC1. World generation, neighbor face culling, 4-corner smooth ambient occlusion, swept AABB collision, and 3D DDA raycasting compile straight to JS ESM and Wasm-GC, paired with a raw WebGL2 and Web Audio browser host.
+        </p>
+
+        <dl class="fact-strip" aria-label="Measured engine architecture">
+          <div class="fact-item">
+            <dt>Voxel Grid</dt>
+            <dd>49 chunks · 602,112 voxels</dd>
+          </div>
+          <div class="fact-item">
+            <dt>MoonBit Engine</dt>
+            <dd>4 pure packages · 0 deps</dd>
+          </div>
+          <div class="fact-item">
+            <dt>Renderer &amp; Audio</dt>
+            <dd>WebGL2 GLSL 3.00 · Web Audio</dd>
+          </div>
+        </dl>
+
+        <div class="local-cmd-section">
+          <h2 class="local-cmd-heading">Run locally from the repository root</h2>
+          <div class="code-block">
+            <pre><code>./games/selunecraft/play.sh</code></pre>
+            <button class="copy-btn" type="button" data-copy="./games/selunecraft/play.sh" aria-label="Copy local play.sh command">
+              <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="5" y="5" width="8" height="8" rx="1.5"></rect>
+                <path d="M3 11V3.5A1.5 1.5 0 0 1 4.5 2H11"></path>
+              </svg>
+              <span data-copy-label>Copy</span>
+            </button>
+          </div>
+          <div class="code-block" style="margin-top:8px">
+            <pre><code>./bin/selune play</code></pre>
+            <button class="copy-btn" type="button" data-copy="./bin/selune play" aria-label="Copy selune play command">
+              <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="5" y="5" width="8" height="8" rx="1.5"></rect>
+                <path d="M3 11V3.5A1.5 1.5 0 0 1 4.5 2H11"></path>
+              </svg>
+              <span data-copy-label>Copy</span>
+            </button>
+          </div>
+          <p id="copy-status" class="copy-feedback" role="status" aria-live="polite"></p>
+          <p class="browser-note">Requires a desktop browser with WebGL2 plus keyboard and mouse (pointer lock or click-drag look).</p>
+        </div>
+      </div>
+
+      <section class="console-panel" aria-labelledby="console-heading">
+        <div class="console-header">
+          <h2 id="console-heading" class="console-title">Launch Console</h2>
+          <span class="console-badge">WebGL2 Ready</span>
+        </div>
+
+        <div class="control-group">
+          <label class="control-label" for="seed-input">World Seed</label>
+          <div class="seed-row">
+            <input id="seed-input" class="seed-input" type="text" inputmode="numeric" value="42" autocomplete="off" aria-describedby="seed-presets-label">
+            <button id="btn-random-seed" class="btn-secondary-sm" type="button">
+              <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M2 5h2.5l5 6H14"></path>
+                <path d="M11.5 8.5L14 11l-2.5 2.5"></path>
+                <path d="M2 11h2.5l1.6-2"></path>
+                <path d="M9.5 5H14"></path>
+                <path d="M11.5 2.5L14 5l-2.5 2.5"></path>
+              </svg>
+              <span>Random Seed</span>
+            </button>
+          </div>
+          <span id="seed-presets-label" class="sr-only">Curated world seed presets</span>
+          <div class="preset-grid" role="group" aria-label="Curated seed presets">
+            <button class="preset-chip" type="button" data-seed-preset="42" aria-pressed="true">
+              <span class="preset-num">42</span>
+              <span>Moonstone Shrine</span>
+            </button>
+            <button class="preset-chip" type="button" data-seed-preset="1337" aria-pressed="false">
+              <span class="preset-num">1337</span>
+              <span>Silverfire Ridge</span>
+            </button>
+            <button class="preset-chip" type="button" data-seed-preset="777" aria-pressed="false">
+              <span class="preset-num">777</span>
+              <span>Astral Basin</span>
+            </button>
+            <button class="preset-chip" type="button" data-seed-preset="2026" aria-pressed="false">
+              <span class="preset-num">2026</span>
+              <span>Crescent Valley</span>
+            </button>
+          </div>
+        </div>
+
+        <fieldset class="control-fieldset">
+          <legend>Sky &amp; Lighting Preset</legend>
+          <div class="radio-row radio-row--3">
+            <label class="radio-option">
+              <input type="radio" name="tod" value="night" checked>
+              <span class="radio-title">Astral Midnight</span>
+              <span class="radio-sub">Crystals &amp; crescent moon</span>
+            </label>
+            <label class="radio-option">
+              <input type="radio" name="tod" value="day">
+              <span class="radio-title">Lunar Noon</span>
+              <span class="radio-sub">High sun &amp; clear sky</span>
+            </label>
+            <label class="radio-option">
+              <input type="radio" name="tod" value="twilight">
+              <span class="radio-title">Twilight</span>
+              <span class="radio-sub">Low horizon glow</span>
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset class="control-fieldset">
+          <legend>Spawn Mode</legend>
+          <div class="radio-row radio-row--2">
+            <label class="radio-option">
+              <input type="radio" name="mode" value="walk" checked>
+              <span class="radio-title">Walk (Ground &amp; Shrine)</span>
+              <span class="radio-sub">Swept AABB gravity &amp; jump</span>
+            </label>
+            <label class="radio-option">
+              <input type="radio" name="mode" value="fly">
+              <span class="radio-title">Fly (Aerial Tour)</span>
+              <span class="radio-sub">Free 3D creative flight</span>
+            </label>
+          </div>
+        </fieldset>
+
+        <label class="checkbox-row">
+          <input id="opt-bench" type="checkbox">
+          <span>Open Benchmark Drawer <kbd>B</kbd> on launch</span>
+        </label>
+
+        <div class="url-preview-box">
+          <span class="url-preview-label">Configured launch target</span>
+          <code id="launch-url-preview" class="url-preview-code">play/index.html?seed=42&amp;tod=night&amp;mode=walk&amp;autostart=1</code>
+        </div>
+
+        <div class="cta-row">
+          <button id="btn-launch-embed" class="btn-launch-primary" type="button">
+            <svg class="icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+              <path d="M4.5 3.2v9.6L12.8 8 4.5 3.2Z"></path>
+            </svg>
+            <span>Launch SelûneCraft Here</span>
+          </button>
+          <a id="btn-launch-tab" class="btn-launch-secondary" href="play/index.html?seed=42&amp;tod=night&amp;mode=walk&amp;autostart=1">
+            <span>Open Fullscreen</span>
+            <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M6 3h7v7"></path>
+              <path d="M13 3L6.5 9.5"></path>
+              <path d="M11 10v3H3V5h3"></path>
+            </svg>
+          </a>
+        </div>
+      </section>
+    </section>
+
+    <section class="ref-section" aria-label="Controls and MoonBit architecture">
+      <div class="ref-grid">
+        <div>
+          <h2 class="section-heading">Controls Reference</h2>
+          <p class="section-desc">Standard keyboard and mouse bindings active once the sandbox canvas captures input.</p>
+          <div class="controls-table-wrap">
+            <table class="controls-table">
+              <thead>
+                <tr>
+                  <th scope="col">Input</th>
+                  <th scope="col">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></td><td>Move horizontally</td></tr>
+                <tr><td><kbd>Space</kbd></td><td>Jump, swim up, or ascend while flying</td></tr>
+                <tr><td><kbd>Shift</kbd> / <kbd>Ctrl</kbd></td><td>Descend while flying or crouch</td></tr>
+                <tr><td><kbd>F</kbd></td><td>Toggle creative flight mode</td></tr>
+                <tr><td><kbd>T</kbd></td><td>Cycle Astral Midnight / Lunar Noon / Twilight</td></tr>
+                <tr><td><kbd>LClick</kbd> / <kbd>RClick</kbd> or <kbd>E</kbd></td><td>Break targeted block / place hotbar block</td></tr>
+                <tr><td><kbd>1</kbd>–<kbd>9</kbd> or Wheel</td><td>Select hotbar block (Grass through Tears Crystal)</td></tr>
+                <tr><td><kbd>B</kbd></td><td>Toggle real-time MoonBit benchmark drawer</td></tr>
+                <tr><td><kbd>M</kbd> / <kbd>R</kbd></td><td>Mute Web Audio synth / re-roll world seed</td></tr>
+                <tr><td><kbd>Esc</kbd></td><td>Release pointer lock and open pause overlay</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div>
+          <h2 class="section-heading">MoonBit 1.0 RC1 Architecture</h2>
+          <p class="section-desc">Core simulation runs inside four dependency-free MoonBit packages checked against DrWatt EARS and OpenSpec requirements.</p>
+          <div class="arch-list">
+            <article class="arch-item">
+              <div class="arch-item-head">
+                <h3>Voxel World &amp; BFS Light</h3>
+                <code class="arch-path">src/world</code>
+              </div>
+              <p>Generates 7×7 chunks (112×48×112 voxels) deterministically from the world seed, carving lakes, caverns, trees, the House of the Moon shrine, glowing crystals, and skylight/blocklight BFS propagation.</p>
+            </article>
+            <article class="arch-item">
+              <div class="arch-item-head">
+                <h3>Culled Smooth AO Mesher</h3>
+                <code class="arch-path">src/mesher</code>
+              </div>
+              <p>Eliminates hidden neighbor faces, computes 4-corner smooth ambient occlusion with anisotropy flip, separates solid and translucent water passes, and packs compact interleaved vertex buffers.</p>
+            </article>
+            <article class="arch-item">
+              <div class="arch-item-head">
+                <h3>Physics &amp; 3D DDA Raycast</h3>
+                <code class="arch-path">src/physics</code>
+              </div>
+              <p>Runs per-axis swept AABB collision, gravity, swimming buoyancy, creative flight, and Amanatides–Woo 3D DDA voxel raycasting with player-AABB overlap protection on block placement.</p>
+            </article>
+            <article class="arch-item">
+              <div class="arch-item-head">
+                <h3>WebGL2 &amp; Web Audio Host</h3>
+                <code class="arch-path">web/</code>
+              </div>
+              <p>Generates a crisp 64×64 pixel-art atlas, renders GLSL ES 3.00 terrain and sky dome with Selûne's crescent moon and Seven Silver Stars, synthesizes sound via Web Audio, and streams live MoonBit benchmark metrics.</p>
+            </article>
+          </div>
+          <div class="spec-links">
+            <a href="https://github.com/CharlesHoskinson/selune/blob/master/specifications/selunecraft-e2e.md" target="_blank" rel="noopener">EARS Spec (SC-001..SC-006)</a>
+            <a href="https://github.com/CharlesHoskinson/selune/blob/master/openspec/changes/selunecraft-e2e/proposal.md" target="_blank" rel="noopener">OpenSpec Proposal</a>
+            <a href="https://github.com/CharlesHoskinson/selune/blob/master/spec/SELUNE.mars" target="_blank" rel="noopener">MARS Platform Ledger</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="launcher-footer">
+    <span>SelûneCraft · MoonBit 1.0 RC1 Browser Voxel Sandbox</span>
+    <span>Apache-2.0 · Part of CharlesHoskinson/selune</span>
+  </footer>
+
+  <!-- Embedded Full-Viewport Interactive Stage -->
+  <div id="stage-shell" class="stage-shell" role="dialog" aria-modal="true" aria-label="SelûneCraft live sandbox stage" hidden>
+    <div class="stage-bar">
+      <div class="stage-bar-left">
+        <button id="btn-stage-exit" class="btn-secondary-sm" type="button">
+          <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M10 3L5 8l5 5"></path>
+          </svg>
+          <span>Exit to Launcher</span>
+        </button>
+        <span id="stage-seed-badge" class="stage-badge">Seed 42 · Astral Midnight · Walk</span>
+      </div>
+      <div class="stage-bar-right">
+        <a id="stage-open-tab" class="btn-secondary-sm" href="play/index.html?seed=42&amp;tod=night&amp;mode=walk&amp;autostart=1" target="_blank" rel="noopener">
+          <span>Open Fullscreen Tab</span>
+          <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 3h7v7"></path>
+            <path d="M13 3L6.5 9.5"></path>
+            <path d="M11 10v3H3V5h3"></path>
+          </svg>
+        </a>
+      </div>
+    </div>
+    <iframe id="game-iframe" class="stage-iframe" title="SelûneCraft WebGL2 Voxel Sandbox" src="about:blank" allow="fullscreen; autoplay"></iframe>
+  </div>
+</body>
+</html>

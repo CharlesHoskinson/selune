@@ -1,0 +1,15 @@
+Follow tokenoptimizer. Use your image generation tool ($imagegen / image_gen) to create exactly one high-resolution editorial cover illustration and save it in the current directory as 03-assurance-and-identity-prism.png. Format: landscape 3:2. Do not resize.
+
+Visual design: Sophisticated Quanta Magazine / Stripe Press technical editorial art. Rich dark obsidian-navy architectural background (#0B1220) with refined glowing geometric precision, isometric crystalline prism and brushed brass/glass engineering instruments, clean minimalist glowing typography labels.
+
+Central focal sculpture: A luminous turquoise-and-silver crescent-faceted crystal labeled "MOONBIT" resting solidly on a dark engraved stone foundation slab labeled "GIT SOURCE AUTHORITY".
+
+Four distinct glowing orbital instruments intersecting the central MoonBit crystal:
+1. Upper-left: A luminous sapphire geometric hash lattice labeled "UNISON" splitting a beam of light into two crisp rays labeled "InterfaceDigest" and "BodyDigest", projecting immutable crystal shards.
+2. Lower-left: Translucent amber-gold precision fluidic valves and structured conduits labeled "EFFECT (DISTILLED)" showing clean error routing, service injection, and protected cleanup rings wrapping the MoonBit core without encasing it in a heavy box.
+3. Upper-right: Interlocking emerald-green state-machine gears and branching speculative tracks (A, A+B, A+B+C) with deterministic golden dice/seeds labeled "QUINT + DST".
+4. High above, floating like an astronomical brass-and-violet astrolabe observatory connected by a fine dotted laser beam (clearly optional/elevated above the critical path): "LEAN (VEIL)".
+
+Clean subtle title in top-left corner: "MOONBIT AGENTIC ARCHITECTURE" and thin subtitle "Identity · Structured Runtime · Protocol Verification · Formal Proof".
+
+Ultra-clean, museum-grade technical art, legible minimal labels, no messy text artifacts. When done, reply with the saved file name only.

@@ -1,0 +1,1 @@
+// Pure synchronous core runtime package (zero `moonbitlang/core/async` imports).

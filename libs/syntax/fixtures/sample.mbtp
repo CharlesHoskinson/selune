@@ -1,0 +1,12 @@
+pub predicate is_non_negative(x : Int) {
+  x >= 0
+}
+
+pub fn balance_sum(a : Int, b : Int) -> Int {
+  a + b
+}
+
+pub lemma balance_non_neg(a : Int, b : Int) where { witness: a + b } {
+  proof_assert a >= 0 → balance_sum(a, b) >= b;
+  ()
+}

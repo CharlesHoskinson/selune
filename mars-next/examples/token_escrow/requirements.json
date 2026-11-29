@@ -1,0 +1,179 @@
+{
+  "version": 1,
+  "requirements": [
+    {
+      "id": "ESC-001",
+      "uid": "96e708c6-1190-4f00-b2f9-90f1dcf85f96",
+      "statement": "The escrow model shall conserve one token across the sender, escrow and recipient accounts.",
+      "statement_digest": "sha256-ears-utf8-v1:a51aa484d29771291ffc32d175fc77ee086401e95f761b2f2b5fe2c608f02053",
+      "specification": "protocol.md#esc-001",
+      "check": [
+        "quint",
+        "verify",
+        "token_escrow.qnt",
+        "--backend",
+        "veil",
+        "--main",
+        "token_escrow",
+        "--invariants",
+        "inv_conserved"
+      ],
+      "timeout": 150
+    },
+    {
+      "id": "ESC-002",
+      "uid": "d5ce0655-692c-4c1f-a255-61bd0312e4e2",
+      "statement": "The escrow model shall maintain a nonnegative balance in every account.",
+      "statement_digest": "sha256-ears-utf8-v1:7e8bb841e0dbfdac969e7af3b00abd4fd65f7c22dff21e0880261bd58af6235b",
+      "specification": "protocol.md#esc-002",
+      "check": [
+        "quint",
+        "verify",
+        "token_escrow.qnt",
+        "--backend",
+        "veil",
+        "--main",
+        "token_escrow",
+        "--invariants",
+        "inv_nonnegative"
+      ],
+      "timeout": 150
+    },
+    {
+      "id": "ESC-003",
+      "uid": "f699dbee-ff94-4bbc-a91f-7d753c8ede20",
+      "statement": "When the recipient holds a token, the escrow model shall retain a settlement receipt.",
+      "statement_digest": "sha256-ears-utf8-v1:2502fb9bb7adc84317afd7cb92e579c13b952cff0acaee7eb210e4bbb380cf9d",
+      "specification": "protocol.md#esc-003",
+      "check": [
+        "quint",
+        "verify",
+        "token_escrow.qnt",
+        "--backend",
+        "veil",
+        "--main",
+        "token_escrow",
+        "--invariants",
+        "inv_receipted"
+      ],
+      "timeout": 150
+    },
+    {
+      "id": "ESC-004",
+      "uid": "deb039ae-2c92-43f1-8f43-e03ae7ec0c41",
+      "statement": "The escrow model shall preserve conservation, nonnegative balances and receipted delivery in every reachable state.",
+      "statement_digest": "sha256-ears-utf8-v1:8d97805747e18559dbbc7ba0365defd5f354c7a686fb49f618cba4f034e3907f",
+      "specification": "protocol.md#esc-004",
+      "check": [
+        "quint",
+        "verify",
+        "token_escrow.qnt",
+        "--backend",
+        "veil",
+        "--main",
+        "token_escrow",
+        "--invariants",
+        "inv_all"
+      ],
+      "timeout": 150
+    },
+    {
+      "id": "ESC-005",
+      "uid": "ddf5c076-b4ec-46f4-8caa-659763e00abe",
+      "statement": "When an account holds a positive balance, the debit operation shall reduce that balance by subtracting one token.",
+      "statement_digest": "sha256-ears-utf8-v1:13bebbf8f378159baf4556d69aff02b8507f3c51e379d004d02565985bfbfaa8",
+      "specification": "protocol.md#esc-005",
+      "check": [
+        "bash",
+        "-o",
+        "pipefail",
+        "-c",
+        "(cat EscrowFacts.lean && printf '\\n%s\\n' 'example : \u2200 n : Nat, 0 < n \u2192 n - 1 < n := Escrow.withdraw') | lean +leanprover/lean4:v4.35.0 --stdin"
+      ],
+      "timeout": 150
+    },
+    {
+      "id": "ESC-006",
+      "uid": "97493ae6-eddb-44eb-a0ae-95a3230589d2",
+      "statement": "When the sender cancels a locked transfer, the escrow model shall conserve the total token balance.",
+      "statement_digest": "sha256-ears-utf8-v1:ee62d638bde380c79cbfc24024da7536be3af992118ba929d5bc764d5424917b",
+      "specification": "protocol.md#esc-006",
+      "check": [
+        "quint",
+        "verify",
+        "token_escrow.qnt",
+        "--backend",
+        "veil",
+        "--main",
+        "token_escrow",
+        "--invariants",
+        "inv_conserved"
+      ],
+      "timeout": 150
+    },
+    {
+      "id": "ESC-007",
+      "uid": "06e62b38-9336-4e8f-bb29-01874574c24b",
+      "statement": "The escrow model shall keep the recipient balance greater than or equal to zero.",
+      "statement_digest": "sha256-ears-utf8-v1:6bf6943efecd3abd407c15b966705bfe2260a69cf8245954af871b11cd603060",
+      "specification": "protocol.md#esc-007",
+      "check": [
+        "quint",
+        "verify",
+        "token_escrow.qnt",
+        "--backend",
+        "veil",
+        "--main",
+        "token_escrow",
+        "--invariants",
+        "inv_nonnegative"
+      ],
+      "timeout": 150
+    },
+    {
+      "id": "ESC-008",
+      "uid": "63e66275-4a4e-428e-9842-7cdbc48884fd",
+      "statement": "When the journal receives a settlement sequence number, the journal shall preserve or increase its acknowledged sequence number.",
+      "statement_digest": "sha256-ears-utf8-v1:8e9b131ae6f0f50ab03a34e4612c4790f45512c3aa7a8bd82c6d438456b8ee3f",
+      "specification": "protocol.md#esc-008",
+      "check": [
+        "bash",
+        "-o",
+        "pipefail",
+        "-c",
+        "(cat EscrowFacts.lean && printf '\\n%s\\n' 'example : \u2200 p i : Nat, p \u2264 Escrow.record p i := Escrow.journalMonotone') | lean +leanprover/lean4:v4.35.0 --stdin"
+      ],
+      "timeout": 150
+    },
+    {
+      "id": "ESC-009",
+      "uid": "60e1e6dc-052c-44db-81ed-d1b65f352a70",
+      "statement": "When the journal receives a settlement sequence number twice, the journal shall produce the same acknowledged sequence number as after the first delivery.",
+      "statement_digest": "sha256-ears-utf8-v1:22ba8a7e7b2e9c657fb92a0e025e9297214a25077fda97d4077b1b799be7f3eb",
+      "specification": "protocol.md#esc-009",
+      "check": [
+        "bash",
+        "-o",
+        "pipefail",
+        "-c",
+        "(cat EscrowFacts.lean && printf '\\n%s\\n' 'example : \u2200 p i : Nat, Escrow.record (Escrow.record p i) i = Escrow.record p i := Escrow.journalReplay') | lean +leanprover/lean4:v4.35.0 --stdin"
+      ],
+      "timeout": 150
+    },
+    {
+      "id": "ESC-010",
+      "uid": "00cbb7b4-e37b-4eee-bd7c-7558b660df7b",
+      "statement": "When the journal receives two settlement sequence numbers, the journal shall produce the same acknowledged sequence number in either delivery order.",
+      "statement_digest": "sha256-ears-utf8-v1:b7d20eb2fb18623103f469455ad813c7b3e68a33d02e8f3e304d0714c1d41a67",
+      "specification": "protocol.md#esc-010",
+      "check": [
+        "bash",
+        "-o",
+        "pipefail",
+        "-c",
+        "(cat EscrowFacts.lean && printf '\\n%s\\n' 'example : \u2200 p i j : Nat, Escrow.record (Escrow.record p i) j = Escrow.record (Escrow.record p j) i := Escrow.journalReorder') | lean +leanprover/lean4:v4.35.0 --stdin"
+      ],
+      "timeout": 150
+    }
+  ]
+}

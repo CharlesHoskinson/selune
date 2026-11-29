@@ -1,0 +1,496 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_queue"
+
+import {
+  "hoskinson/agentic_runtime",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn build_real_git_moon_services(GitMoonConfig, @agentic_runtime.ProcessService, @agentic_runtime.ClockService, @agentic_runtime.TraceService, Map[String, String], Map[String, String]) -> Result[@agentic_runtime.ValidationServices, String]
+
+pub fn compute_quint_closure_digest(Int32, Int32, Int32, Map[Int32, Int32], Array[Int32]) -> Int32
+
+pub fn encode_why3_pkg_theory(String) -> String
+
+pub fn git_cas_publish_ref(@agentic_runtime.ProcessService, GitMoonConfig, String, String) -> Result[String, String]
+
+pub fn git_head_sha(@agentic_runtime.ProcessService, GitMoonConfig) -> Result[String, String]
+
+pub fn git_merge_tree_check(@agentic_runtime.ProcessService, GitMoonConfig, String, String) -> Result[String, String]
+
+pub fn parse_moon_prove_goals(String, String) -> (Int32, Bool)
+
+pub fn parse_moon_prove_packages(String, String) -> (Array[PackageProofSummary], Bool)
+
+pub fn parse_proof_json_summary(String) -> ProofJsonSummary?
+
+pub fn parse_required_proof_identity(String) -> RequiredProofIdentity?
+
+pub fn parse_why3_session_goals(String) -> Array[ProvedGoalRecord]
+
+pub fn quint_cand_key(Int32) -> String
+
+pub fn quint_def_key(Int32) -> String
+
+pub fn quint_hotspot_key(Int32) -> String
+
+pub fn quint_rev_key(Int32) -> String
+
+pub fn quint_shape_read_defs(Int32) -> Array[Int32]
+
+pub fn quint_shape_write_defs(Int32) -> Array[Int32]
+
+pub fn run_git(@agentic_runtime.ProcessService, String, Array[String], Int64) -> Result[@agentic_runtime.ProcessOutput, String]
+
+pub fn run_real_moon_check(@agentic_runtime.ProcessService, GitMoonConfig, String, String, String) -> @agentic_runtime.CheckResult
+
+pub fn run_real_moon_prove(@agentic_runtime.ProcessService, GitMoonConfig, String, @agentic_runtime.ObligationSpec) -> @agentic_runtime.EvidenceVerdict
+
+pub fn run_real_moon_test(@agentic_runtime.ProcessService, GitMoonConfig, String, @agentic_runtime.ObligationSpec) -> @agentic_runtime.EvidenceVerdict
+
+pub fn seams_disjoint(Array[String], Array[String]) -> Bool
+
+pub fn select_disjoint_seam_wave(Array[SeamTask], Int32) -> Array[SeamTask]
+
+pub fn verify_evidence_binding(@agentic_runtime.EvidenceVerdict, String, String, String) -> Result[Unit, QueueError]
+
+pub fn verify_moon_prove_artifacts(@agentic_runtime.ObligationSpec, Int32, String, String, String, String) -> (@agentic_runtime.EvidenceStatus, String)
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum CandStatus {
+  Idle
+  Proposed
+  Validated
+  Queued
+  Committed
+  Failed
+  Cancelled
+  Expired
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CandidateSpec {
+  id : String
+  quint_id : Int32?
+  base_rev : String
+  base_seq : Int32
+  read_set : Array[ReadEntry]
+  write_defs : Array[String]
+  write_def_ids : Array[Int32]
+  write_digests : Map[String, String]
+  touched_seams : Array[String]
+  needs_leases : Array[String]
+  obligations : Array[@agentic_runtime.ObligationSpec]
+  fallback_ratio : Double
+  is_large_change : Bool
+  is_revert : Bool
+  revert_target_rev : String?
+  revert_target_seq : Int32
+  alone_valid : Bool
+  closure_digest : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CandidateState {
+  id : String
+  quint_id : Int32
+  mut status : CandStatus
+  mut base_rev : String
+  mut base_seq : Int32
+  mut read_set : Array[ReadEntry]
+  write_defs : Array[String]
+  write_def_ids : Array[Int32]
+  write_digests : Map[String, String]
+  touched_seams : Array[String]
+  needs_leases : Array[String]
+  mut obligations : Array[@agentic_runtime.ObligationSpec]
+  fallback_ratio : Double
+  is_large_change : Bool
+  is_revert : Bool
+  revert_target_rev : String?
+  revert_target_seq : Int32
+  mut generation : Int32
+  mut closure_digest : String
+  mut quint_closure_digest : Int32
+  mut evidence_valid : Bool
+  mut evidence_closure : String
+  mut quint_evidence_closure : Int32
+  mut evidence_ids : Array[String]
+  alone_valid : Bool
+  mut replay_count : Int32
+  created_at_ms : Int64
+  mut terminated_at_ms : Int64?
+  mut worktree_active : Bool
+  mut conflict_report : ConflictReport?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CommitAuditRecord {
+  cand_id : String
+  quint_cand_id : Int32
+  rev : String
+  rev_seq : Int32
+  closure_digest : String
+  quint_closure_digest : Int32
+  evidence_valid : Bool
+  evidence_closure : String
+  quint_evidence_closure : Int32
+  evidence_ids : Array[String]
+  read_set : Array[ReadEntry]
+  head_digests_at_commit : Map[String, String]
+  head_versions_at_commit : Map[Int32, Int32]
+  prefix_spec_outcome : SpecOutcome
+  whole_program_passed : Bool
+  batch_tip_passed : Bool
+  alone_valid : Bool
+  mut superseded : Bool
+  mut superseded_by : String?
+}
+
+pub struct CommitQueue {
+  config : QueueConfig
+  services : @agentic_runtime.ValidationServices
+  replay_adapter : ReplayAdapter
+  cache : EvidenceCacheAdapter
+  leases : LeaseManager
+  mut head_rev_seq : Int32
+  mut head_rev_id : String
+  history_seqs : Array[Int32]
+  history_revs : Array[String]
+  mut prev_history_len : Int32
+  head_versions : Map[Int32, Int32]
+  head_digests : Map[String, String]
+  rev_whole_program_ok : Map[Int32, Bool]
+  candidates : Map[String, CandidateState]
+  mut queue : Array[String]
+  spec_results : Map[Int32, SpecOutcome]
+  accepted_commits : Array[CommitAuditRecord]
+  committed_rev_seqs : Array[Int32]
+  committed_cand_ids : Array[String]
+  committed_quint_cand_ids : Array[Int32]
+  cancelled_cand_ids : Array[String]
+  cancelled_quint_cand_ids : Array[Int32]
+  superseded_rev_seqs : Array[Int32]
+  evidence_ledger : Map[String, StoredEvidence]
+  metrics : QueueMetrics
+}
+pub fn CommitQueue::acquire_lease(Self, String, String, ttl_ms? : Int64) -> Result[Lease, QueueError]
+pub fn CommitQueue::bisect_batch(Self, Int32) -> Result[Array[String], QueueError]
+pub fn CommitQueue::cancel_candidate(Self, String, @agentic_runtime.CancelReason) -> Result[Unit, QueueError]
+pub fn CommitQueue::check_invariants(Self) -> Array[InvariantViolation]
+pub fn CommitQueue::check_read_set_against(Self, Array[ReadEntry], Map[String, String], Map[Int32, Int32]) -> Array[String]
+pub fn CommitQueue::enqueue_candidate(Self, String) -> Result[Unit, QueueError]
+pub fn CommitQueue::enqueue_revert(Self, String, String) -> Result[String, QueueError]
+pub fn CommitQueue::eval_spec_batch(Self, Int32, whole_program_override? : Bool?) -> Result[SpecOutcome, QueueError]
+pub fn CommitQueue::new(QueueConfig, @agentic_runtime.ValidationServices, replay_adapter? : ReplayAdapter, cache? : EvidenceCacheAdapter) -> Self
+pub fn CommitQueue::new_quint_domain(@agentic_runtime.ValidationServices, toolchain_digest? : String, replay_adapter? : ReplayAdapter, cache? : EvidenceCacheAdapter) -> Self
+pub fn CommitQueue::prefix_admissible(Self, Int32) -> Bool
+pub fn CommitQueue::process_speculative_wave(Self) -> Array[CommitAuditRecord]
+pub fn CommitQueue::project_state(Self) -> QueueStateProjection
+pub fn CommitQueue::propose(Self, CandidateSpec) -> Result[String, QueueError]
+pub fn CommitQueue::publish_batch(Self, Int32) -> Result[Array[CommitAuditRecord], QueueError]
+pub fn CommitQueue::read_set_matches_head(Self, CandidateState) -> Bool
+pub fn CommitQueue::release_lease(Self, String, String) -> Result[Unit, QueueError]
+pub fn CommitQueue::replay_candidate(Self, String, force_outcome? : Bool?) -> Result[CandidateState, QueueError]
+pub fn CommitQueue::run_retention_gc(Self, RetentionPolicy) -> GcReport
+pub fn CommitQueue::step_quint(Self, QueueAction) -> Result[Unit, QueueError]
+pub fn CommitQueue::validate_candidate(Self, String, external_verdicts? : Array[@agentic_runtime.EvidenceVerdict]) -> Result[CandidateState, QueueError]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ConflictReport {
+  candidate_id : String
+  base_rev : String
+  head_rev : String
+  changed_defs : Array[String]
+  reason : String
+}
+
+pub(all) struct EvidenceCacheAdapter {
+  lookup : (EvidenceCacheKey) -> Result[@agentic_runtime.EvidenceVerdict?, String]
+  put : (EvidenceCacheKey, @agentic_runtime.EvidenceVerdict) -> Result[Unit, String]
+  mark_superseded_by_closure : (String) -> Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EvidenceCacheKey {
+  closure_digest : String
+  obligation_id : String
+  verification_method : String
+  toolchain_digest : String
+}
+pub fn EvidenceCacheKey::canonical_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GcReport {
+  expired_candidates : Array[String]
+  expired_evidence : Array[String]
+  preserved_accepted_evidence : Int32
+  preserved_superseded_evidence : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GitMoonConfig {
+  repo_path : String
+  worktree_root : String
+  branch : String
+  moon_bin : String
+  toolchain_digest : String
+  command_timeout_ms : Int64
+}
+pub fn GitMoonConfig::new(String, String, String, branch? : String, moon_bin? : String, command_timeout_ms? : Int64) -> Self
+
+pub struct InMemoryEvidenceCache {
+  entries : Map[String, @agentic_runtime.EvidenceVerdict]
+  mut unavailable : Bool
+}
+pub fn InMemoryEvidenceCache::as_adapter(Self) -> EvidenceCacheAdapter
+pub fn InMemoryEvidenceCache::new() -> Self
+pub fn InMemoryEvidenceCache::set_unavailable(Self, Bool) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) struct InvariantViolation {
+  invariant_id : Int32
+  name : String
+  detail : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Lease {
+  resource_id : String
+  holder : String
+  acquired_at_ms : Int64
+  expires_at_ms : Int64
+  fencing_token : UInt64
+}
+
+pub struct LeaseManager {
+  active : Map[String, Lease]
+  mut next_token : UInt64
+}
+pub fn LeaseManager::acquire(Self, String, String, Int64, Int64) -> Result[Lease, Lease]
+pub fn LeaseManager::holder_of(Self, String, Int64) -> String?
+pub fn LeaseManager::holds_all(Self, String, Array[String], Int64) -> Bool
+pub fn LeaseManager::new() -> Self
+pub fn LeaseManager::reap_expired(Self, Int64) -> Array[Lease]
+pub fn LeaseManager::release(Self, String, String) -> Bool
+pub fn LeaseManager::release_all_for(Self, String) -> Int32
+pub fn LeaseManager::renew(Self, String, String, UInt64, Int64, Int64) -> Result[Lease, String]
+pub fn LeaseManager::validate_token(Self, String, String, UInt64, Int64) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PackageProofSummary {
+  package_name : String
+  succeeded : Bool
+  goals_proved : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProofJsonSummary {
+  result_ok : Bool
+  valid_count : Int32
+  invalid_count : Int32
+  timeout_count : Int32
+  oom_count : Int32
+  step_limit_count : Int32
+  unknown_count : Int32
+  failure_count : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProvedGoalRecord {
+  theory_name : String
+  goal_name : String
+  base_name : String
+  valid : Bool
+  status : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum QueueAction {
+  StepPropose(Int32, Int32, Bool, Bool)
+  StepProposeRevert(Int32, Int32, Int32)
+  StepAcquireLease(Int32, Int32)
+  StepReleaseLease(Int32, Int32)
+  StepValidate(Int32)
+  StepEnqueue(Int32)
+  StepReplay(Int32, Bool)
+  StepEvalSpecBatch(Int32, Bool)
+  StepPublishBatch(Int32)
+  StepBisectBatch(Int32)
+  StepCancel(Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct QueueConfig {
+  max_speculation_depth : Int32
+  max_replay_attempts : Int32
+  default_lease_ttl_ms : Int64
+  cleanup_timeout_ms : Int64
+  toolchain_digest : String
+  quint_cands : Array[Int32]
+  quint_defs : Array[Int32]
+  quint_hotspots : Array[Int32]
+}
+pub fn QueueConfig::default(String) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum QueueError {
+  UnknownCandidate(String)
+  CandidateAlreadyExists(String)
+  InvalidStateTransition(String, String)
+  ReadSetStale(String, Array[String])
+  WrongCandidateEvidence(String, String)
+  EvidenceClosureMismatch(String, String, String)
+  EvidenceToolchainMismatch(String, String)
+  EvidenceSuperseded(String)
+  EvidenceNotAcceptable(String, @agentic_runtime.EvidenceStatus)
+  LeaseConflict(String, String)
+  LeaseNotHeld(String, String)
+  QueueFull(Int32)
+  InvalidPrefixLen(Int32)
+  SpecBatchNotPending(Int32)
+  SpecBatchNotPassed(Int32)
+  SpecBatchNotFailed(Int32)
+  PrefixNotAdmissible(Int32, String)
+  WholeProgramCheckFailed(Array[String], String)
+  CandidateCancelled(String)
+  CasPublishConflict(String, String)
+  ReplayNotNeeded(String)
+  ReplayLimitExceeded(String, Int32)
+  InvalidRevertTarget(String)
+  StoreFailure(String)
+  CleanupFault(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct QueueMetrics {
+  mut proposals : Int32
+  mut commits : Int32
+  mut failures : Int32
+  mut replays : Int32
+  mut replay_conflicts : Int32
+  mut bisections : Int32
+  mut cancellations : Int32
+  mut reverts_landed : Int32
+  mut cache_hits : Int32
+  mut cache_misses : Int32
+  mut fresh_fallbacks : Int32
+  mut wasted_validations : Int32
+  mut gc_expired_candidates : Int32
+  mut gc_expired_evidence : Int32
+}
+pub fn QueueMetrics::new() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct QueueStateProjection {
+  head_rev : Int32
+  history : Array[Int32]
+  prev_history_len : Int32
+  head_versions : Map[Int32, Int32]
+  rev_whole_program_ok : Map[Int32, Bool]
+  candidates : Map[Int32, QuintCandidateProjection]
+  queue : Array[Int32]
+  spec_results : Map[Int32, SpecOutcome]
+  leases : Map[Int32, Int32]
+  accepted_commits : Array[QuintCommitRecordProjection]
+  committed_set : Array[Int32]
+  committed_cand_ids : Array[Int32]
+  cancelled_cands : Array[Int32]
+  superseded_revs : Array[Int32]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct QuintCandidateProjection {
+  status : CandStatus
+  base_rev : Int32
+  read_set : Map[Int32, Int32]
+  write_defs : Array[Int32]
+  needs_lease : Array[Int32]
+  generation : Int32
+  closure_digest : Int32
+  evidence_valid : Bool
+  evidence_closure : Int32
+  alone_valid : Bool
+  is_revert : Bool
+  revert_target_rev : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct QuintCommitRecordProjection {
+  cand_id : Int32
+  rev : Int32
+  closure_digest : Int32
+  evidence_valid : Bool
+  evidence_closure : Int32
+  read_set : Map[Int32, Int32]
+  head_versions_at_commit : Map[Int32, Int32]
+  prefix_spec_outcome : SpecOutcome
+  whole_program_passed : Bool
+  batch_tip_passed : Bool
+  alone_valid : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReadEntry {
+  logical_id : String
+  seen_digest : String
+  seen_version : Int32
+}
+
+pub(all) struct ReplayAdapter {
+  replay : (CandidateState, String, Int32, Map[String, String], Map[Int32, Int32]) -> ReplayOutcome
+}
+pub fn ReplayAdapter::default_deterministic() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReplayOutcome {
+  Replayed(Array[ReadEntry], String, Array[String])
+  ReplayConflict(ConflictReport)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RequiredProofIdentity {
+  pkg_qualifier : String?
+  theory_qualifier : String?
+  goal_name : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RetentionPolicy {
+  abandoned_ttl_ms : Int64
+  unreferenced_evidence_ttl_ms : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SeamTask {
+  task_id : String
+  candidate_id : String
+  dependency_closure : Array[String]
+  estimated_build_ms : Int64
+  is_large_change : Bool
+  hotspots : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SpecOutcome {
+  SpecPending
+  SpecPass
+  SpecFail
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StoredEvidence {
+  verdict : @agentic_runtime.EvidenceVerdict
+  created_at_ms : Int64
+  mut referenced_by_rev : String?
+  mut superseded : Bool
+  mut superseded_by : String?
+}
+
+// Type aliases
+
+// Traits

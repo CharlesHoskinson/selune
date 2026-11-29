@@ -1,0 +1,139 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_validate"
+
+import {
+  "hoskinson/agentic_cache",
+  "hoskinson/agentic_evidence",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn build_bwrap_argv(SandboxSpec, ValidationMethod, Array[String], etc_passwd_path? : String, etc_group_path? : String) -> Result[Array[String], SandboxPolicyError]
+
+pub fn classify_execution(ValidationMethod, RawExecutionResult) -> (@agentic_evidence.EvidenceStatus, Array[String])
+
+pub fn compute_receipt_digest(ValidationMethod, Array[String], RawExecutionResult) -> String
+
+pub fn parse_moon_diagnostics(String, ValidationMethod) -> Array[@agentic_evidence.Diagnostic]
+
+pub fn parse_moon_prove_summary(String) -> ProveSummary
+
+pub fn verify_bwrap_argv_hermetic(Array[String]) -> Result[Unit, SandboxPolicyError]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum CandidateMountMode {
+  StrictReadOnly
+  EphemeralOverlay
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProveSummary {
+  packages_proved : Int32
+  packages_total : Int32
+  total_goals_proved : Int32
+  failed_goals : Int32
+  timeout_goals : Int32
+  proved_obligations : Array[ProvedObligation]
+  parsed_summary : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProvedObligation {
+  package_name : String
+  goals_proved : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RawExecutionResult {
+  exit_code : Int32?
+  stdout : String
+  stderr : String
+  timed_out : Bool
+  cancelled : Bool
+  duration_ms : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SandboxPolicyError {
+  InvalidTimeout(Int32)
+  InvalidMemoryLimit(Int32)
+  EmptyCandidateDir
+  UnsafeMountPath(String)
+  ForbiddenEnvVar(String)
+  MissingSandboxFlag(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SandboxSpec {
+  candidate_dir : String
+  moon_home : String
+  scratch_dir : String?
+  mount_mode : CandidateMountMode
+  timeout_s : Int32
+  memory_mb : Int32
+  tmp_size_bytes : Int32
+  build_size_bytes : Int32
+  hostname : String
+  solver_bins : Array[String]
+  extra_ro_binds : Array[(String, String)]
+  extra_env : Array[(String, String)]
+}
+pub fn SandboxSpec::default(candidate_dir~ : String, moon_home? : String, timeout_s? : Int32, memory_mb? : Int32, mount_mode? : CandidateMountMode, solver_bins? : Array[String]) -> Self
+pub fn SandboxSpec::execution_policy(Self) -> String
+pub fn SandboxSpec::validate_security(Self) -> Result[Unit, SandboxPolicyError]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ValidationBundle {
+  record : @agentic_evidence.EvidenceRecord
+  attestation : @agentic_evidence.DsseEnvelope
+  sarif_json : String
+  cache_outcome : @agentic_cache.LookupOutcome
+  cache_key : String
+  bwrap_argv : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ValidationError {
+  SandboxPolicy(SandboxPolicyError)
+  CacheFailure(@agentic_cache.CacheError)
+  EvidenceFailure(@agentic_evidence.EvidenceError)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ValidationMethod {
+  MoonCheck
+  MoonTest
+  MoonProve
+}
+pub fn ValidationMethod::as_str(Self) -> String
+pub fn ValidationMethod::moon_subcommand(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ValidationRequest {
+  candidate : String
+  candidate_dir : String
+  closure_digest : String
+  definitions : Array[String]
+  obligation : String
+  specification_digest : String
+  method_kind : ValidationMethod
+  toolchain_digest : String
+  flags : Array[String]
+  timeout_s : Int32
+  memory_mb : Int32?
+  mount_mode : CandidateMountMode
+  solver_bins : Array[String]
+}
+
+pub struct ValidationWorker {
+  // private fields
+}
+pub fn ValidationWorker::new(worker_id~ : String, writer_secret~ : Bytes, attestation_keyid~ : String, attestation_key~ : Bytes, moon_home~ : String, cache~ : @agentic_cache.EvidenceCache, ledger~ : @agentic_evidence.EvidenceLedger) -> Self
+pub fn ValidationWorker::validate(Self, ValidationRequest, (Array[String], Int32) -> RawExecutionResult) -> Result[ValidationBundle, ValidationError]
+
+// Type aliases
+
+// Traits

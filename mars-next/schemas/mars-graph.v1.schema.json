@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mars:graph:v1",
+  "title": "MARS 1.0 resolved module graph",
+  "type": "object",
+  "required": ["schema_version", "module", "version", "rows", "imports", "edges", "rulings", "sources"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": 1},
+    "module": {"$ref": "#/$defs/id"},
+    "version": {"type": "string", "pattern": "^(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][A-Za-z0-9-]*)(?:\\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][A-Za-z0-9-]*))*)?(?:\\+[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*)?$"},
+    "rows": {"type": "array", "items": {"$ref": "#/$defs/row"}},
+    "imports": {"type": "array", "items": {"$ref": "#/$defs/import"}},
+    "edges": {"type": "array", "items": {"$ref": "#/$defs/edge"}},
+    "rulings": {"type": "array", "items": {"$ref": "#/$defs/ruling"}},
+    "sources": {"type": "array", "items": {"$ref": "#/$defs/source"}}
+  },
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"},
+    "hash": {"type": "string", "pattern": "^[0-9a-f]{64}$", "minLength": 64, "maxLength": 64},
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256-ears-utf8-v1:[0-9a-f]{64}$",
+      "minLength": 84, "maxLength": 84
+    },
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "minLength": 36, "maxLength": 36
+    },
+    "cover": {
+      "type": "object",
+      "required": ["uid", "digest"],
+      "additionalProperties": false,
+      "oneOf": [
+        {"properties": {"uid": {"$ref": "#/$defs/uuid"}, "digest": {"$ref": "#/$defs/digest"}}},
+        {"properties": {"uid": {"$ref": "#/$defs/id"}, "digest": {"type": "null"}}}
+      ],
+      "properties": {"uid": {}, "digest": {}}
+    },
+    "import": {
+      "type": "object",
+      "required": ["alias", "module", "path", "sha256"],
+      "additionalProperties": false,
+      "properties": {
+        "alias": {"$ref": "#/$defs/id"},
+        "module": {"$ref": "#/$defs/id"},
+        "path": {"type": "string", "minLength": 1},
+        "sha256": {"$ref": "#/$defs/hash"}
+      }
+    },
+    "ruling": {
+      "type": "object",
+      "required": ["id", "path", "sha256"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "path": {"type": "string", "minLength": 1},
+        "sha256": {"$ref": "#/$defs/hash"}
+      }
+    },
+    "source": {
+      "type": "object",
+      "required": ["module", "path", "label", "uid", "digest"],
+      "additionalProperties": false,
+      "properties": {
+        "module": {"anyOf": [{"const": ""}, {"$ref": "#/$defs/id"}]},
+        "path": {"type": "string", "minLength": 1},
+        "label": {"$ref": "#/$defs/id"},
+        "uid": {},
+        "digest": {}
+      },
+      "oneOf": [
+        {"properties": {"uid": {"$ref": "#/$defs/uuid"}, "digest": {"$ref": "#/$defs/digest"}}},
+        {"properties": {"uid": {"$ref": "#/$defs/id"}, "digest": {"type": "null"}}}
+      ]
+    },
+    "edge": {
+      "type": "object",
+      "required": ["from", "kind", "to"],
+      "additionalProperties": false,
+      "properties": {
+        "from": {"$ref": "#/$defs/id"},
+        "kind": {"$ref": "#/$defs/id"},
+        "to": {"$ref": "#/$defs/id"}
+      }
+    },
+    "row": {
+      "type": "object",
+      "required": ["id", "local_id", "module_sha256", "kind", "title", "the_form", "hash", "priority", "scope", "status", "fields", "uses", "covers"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "local_id": {"$ref": "#/$defs/id"},
+        "module_sha256": {"$ref": "#/$defs/hash"},
+        "kind": {"enum": ["requirement", "statement", "assumption", "trust", "policy", "evidence", "quint", "constants"]},
+        "title": {"type": "string"},
+        "the_form": {"enum": ["prose", "term", null]},
+        "hash": {"$ref": "#/$defs/hash"},
+        "priority": {"enum": ["MUST", "SHOULD", "MAY"]},
+        "scope": {"enum": ["model", "implementation"]},
+        "status": {
+          "enum": ["open", "owed", "blocked", "stale-source", "model-proved", "implementation-proved", "evidence", "assumed", "refuted", "recorded"]
+        },
+        "fields": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array", "minItems": 1,
+            "items": {"type": "array", "items": {"type": "string"}}
+          }
+        },
+        "uses": {"type": "array", "items": {"$ref": "#/$defs/id"}},
+        "covers": {"type": "array", "items": {"$ref": "#/$defs/cover"}}
+      }
+    }
+  }
+}

@@ -1,0 +1,291 @@
+// MARS 1.0. EBNF in Lark notation. Start symbol: start.
+// Grammar literals are case-sensitive. Juxtaposition, |, (), ?, * and + denote
+// sequence, alternative, grouping, optionality, zero-or-more and one-or-more.
+// Lexical and well-formedness conditions in MARS-1.0-SPEC.md are normative.
+// Validate with Lark(grammar, parser="earley", start="start").
+// Normalize line endings to LF and append LF if the final line has none.
+start: _nl* K_MARS U_1_0 _nl (module_file | delta_file)
+module_file: K_MODULE id K_VERSION SEMVER _nl (directive _nl)* block*
+directive: K_IMPORT id K_FROM artifact
+         | K_LEAN_IMPORT id K_FROM artifact
+         | K_SOURCE K_DRWATT string (K_IDENTITIES artifact)?
+         | K_SOURCE K_MARKDOWN string K_IDS selectors
+         | K_RULING id K_FROM artifact
+artifact: string K_SHA256 digest
+selectors: selector ("," selector)*
+?selector: RANGE | id "{" id ("," id)* "}" | id
+block: requirement | statement | assumption | catalog | constants | quint | evidence | policy
+requirement: K_REQUIREMENT heading (req_field _nl)* K_END _nl
+statement: K_STATEMENT heading (st_field _nl)* K_END _nl
+assumption: K_ASSUMPTION heading (as_field _nl)* K_END _nl
+catalog: K_TRUST heading (trust_field _nl)* K_END _nl
+constants: K_CONSTANTS heading (const_field _nl)* K_END _nl
+quint: K_QUINT heading (quint_field _nl)* K_END _nl
+evidence: K_EVIDENCE heading (ev_field _nl)* K_END _nl
+policy: K_POLICY heading (policy_field _nl)* K_END _nl
+heading: id string? ":" _nl
+?common: K_NOTE string | extension
+?trace_field: K_TRACE string | K_PIN id string | K_ALSO_READ id string
+?cover: K_COVERS (string K_DIGEST ears_digest | ids)
+?subject: K_SUBJECT id ":" term
+?error_field: K_ERROR (K_EXACT | K_NEGLIGIBLE | K_BOUNDED term (K_BITS | K_PROBABILITY))
+?req_field: common | trace_field | cover | subject | error_field
+          | K_STATUS (K_OPEN | K_SIGNATURE | K_STUBBED | K_BLOCKED string)
+          | K_PRIORITY (U_MUST | U_SHOULD | U_MAY)
+          | K_ROLE K_GAP | K_OWNER (string | K_UNSET) | K_DUE (DATE | K_UNSET)
+          | K_SCOPE (K_MODEL | K_IMPLEMENTATION)
+          | K_GRADE (U_KNOWN | U_NEW_ROUTINE | U_NEW_PLAUSIBLE | U_OPEN_HARD)
+          | K_FIDELITY (K_EXACT | (K_EQUIVALENT | K_STRENGTHENED | K_WEAKENED) string)
+          | U_GIVEN ids | U_USES ids
+          | K_REBINDS id K_TO id string | U_FOR quant | U_WHERE id ":" term
+          | U_THE term U_SHALL object
+          | U_FIELD term ":" term | U_LAW term ":" term
+          | U_USING U_ONLY "{" ids? "}"
+          | U_BY (U_KERNEL | U_COMPILER | U_CHECKER term U_SOUND term U_ON string U_SHA256 digest)
+          | K_CONCLUSION term | K_INTENT string | K_PROOF proof_binding
+          | K_TRUST ids | K_WITNESS term | K_DROP id term | K_TRIVIAL string
+          | K_WAIVER id
+?quant: U_ALL id ":" term
+      | U_SOME id ":" term (U_INEFFECTIVE | ":=" term (U_EFFECTIVE | U_EXPLICIT))
+      | (U_EVENTUALLY | U_FREQUENTLY) id ":" term U_IN term
+?object: (U_PROVE | U_REFUTE | U_ACCEPT | U_CERTIFY) (term | string)
+       | U_REFUSE (term | string) U_ONLY?
+       | U_DEFINE (U_STRUCTURE | U_INSTANCE? ":" term (":=" term)?)
+?proof_binding: K_LEAN term | K_VEIL term K_FROM K_QUINT id K_INVARIANT id
+?st_field: common | trace_field | cover | subject | error_field
+         | K_STATUS (K_OPEN | K_CLAIMED | K_ASSUMED | K_PROVED | K_REFUTED)
+         | K_LEAN term | K_PROOF K_LEAN term | K_TRUST ids
+?as_field: common | trace_field | subject | error_field
+         | K_CITES string K_VERSION string K_THEOREM string K_PROPOSITION term
+         | K_INSTANTIATION id
+?trust_field: common | K_ADMITS ids
+            | K_SMT id string (K_TRUSTED | K_REPLAYED)
+            | K_MODEL_CHECKER id string K_BOUNDED bounds
+            | K_COMPILER K_NATIVE_DECIDE | K_AXIOM term
+            | K_FLAG (K_EXTERN | K_IMPLEMENTED_BY | K_UNSAFE | K_PARTIAL) term
+?const_field: common | K_EXTRACT id K_FROM artifact | K_MATH naturals
+?quint_field: common | K_FILE artifact | K_MAIN id | K_VERSION string
+            | K_IR artifact | K_PROOFS artifact | model_field
+            | K_MODELS id id | K_CONJUNCTION id "=" ids
+            | K_MUTANT string K_FILE artifact K_EXPECT K_VIOLATES ids
+?model_field: K_CHECKS ids | K_WITNESS id | K_STATE_CONSTRAINT id
+            | K_MODE (K_BOUNDED | K_EXHAUSTIVE | K_SIMULATION) | K_BOUNDS bounds
+?ev_field: common | trace_field | cover | model_field
+         | K_KIND (K_MODEL_CHECK | K_SIMULATION | K_TEST | K_KEY_CHECK | K_LAB_RUN | K_COUNTEREXAMPLE | K_CONFORMANCE | EXT)
+         | K_LABEL (K_MEASURED | K_DERIVED | K_DESIGN | K_HISTORICAL)
+         | K_TOOL id | K_BACKS ids | K_RECEIPT artifact K_TREE string
+         | K_REFUTES id | K_ITF artifact | K_CONFORMS id K_TRACE_DIR string K_RUNNER string
+?policy_field: common | U_THE U_MODULE U_SHALL U_NOT (U_USE term | U_DECLARE K_AXIOMS | U_DEPEND U_ON term)
+?extension: EXT string
+bounds: "{" bound ("," bound)* "}"
+bound: id "=" NAT
+naturals: NAT ("," NAT)*
+ids: id ("," id)*
+delta_file: K_DELTA id ":" _nl section+ K_END _nl
+?section: U_ADDED _nl block+ | U_MODIFIED _nl modified+ | U_REMOVED _nl removal+ | U_RENAMED _nl rename+
+modified: block (K_AUTHORIZED_BY id K_SHA256 digest _nl)?
+removal: id (K_REASON string | K_SUCCESSOR id) _nl
+rename: id K_TO id _nl
+id: ID
+term: TERM
+string: STRING
+digest: HEXSTRING
+ears_digest: EARSSTRING
+_nl: NL+
+ID: /[A-Za-z][A-Za-z0-9_.-]*/ _BOUNDARY
+EXT: /x-[a-z][a-z0-9-]*\.[A-Za-z][A-Za-z0-9_.-]*/ _BOUNDARY
+RANGE: /[A-Za-z][A-Za-z0-9_.-]*[0-9]+\.\.[A-Za-z][A-Za-z0-9_.-]*[0-9]+/ _BOUNDARY
+NAT: /0|[1-9][0-9]*/ _BOUNDARY
+DATE: /[0-9]{4}-[0-9]{2}-[0-9]{2}/ _BOUNDARY
+SEMVER: /(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][A-Za-z0-9-]*)(?:\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][A-Za-z0-9-]*))*)?(?:\+[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*)?/ _BOUNDARY
+HEXSTRING: /"[0-9a-f]{64}"/
+EARSSTRING: /"sha256-ears-utf8-v1:[0-9a-f]{64}"/
+STRING: /"(?:[^"\\\x00-\x1f]|\\(?:["\\\/bfnrt]|u[0-9a-fA-F]{4}))*"/
+TERM: /`(?:[^`\\]|\\[`\\]|\\(?![`\\\n]))+`/
+NL: /\n/
+%ignore /[ \t]+/
+%ignore /--[^\n]*/
+
+// A word ends at punctuation, whitespace, a quoted token or EOF. A keyword
+// prefix cannot split a longer word. This fragment is part of the terminal.
+_BOUNDARY: /(?![^\s":,`{}=])/
+K_ADMITS: "admits" _BOUNDARY
+K_ALSO_READ: "also-read" _BOUNDARY
+K_ASSUMED: "assumed" _BOUNDARY
+K_ASSUMPTION: "assumption" _BOUNDARY
+K_AUTHORIZED_BY: "authorized-by" _BOUNDARY
+K_AXIOM: "axiom" _BOUNDARY
+K_AXIOMS: "axioms" _BOUNDARY
+K_BACKS: "backs" _BOUNDARY
+K_BITS: "bits" _BOUNDARY
+K_BLOCKED: "blocked" _BOUNDARY
+K_BOUNDED: "bounded" _BOUNDARY
+K_BOUNDS: "bounds" _BOUNDARY
+K_CHECKS: "checks" _BOUNDARY
+K_CITES: "cites" _BOUNDARY
+K_CLAIMED: "claimed" _BOUNDARY
+K_COMPILER: "compiler" _BOUNDARY
+K_CONCLUSION: "conclusion" _BOUNDARY
+K_CONFORMANCE: "conformance" _BOUNDARY
+K_CONFORMS: "conforms" _BOUNDARY
+K_CONJUNCTION: "conjunction" _BOUNDARY
+K_CONSTANTS: "constants" _BOUNDARY
+K_COUNTEREXAMPLE: "counterexample" _BOUNDARY
+K_COVERS: "covers" _BOUNDARY
+K_DELTA: "delta" _BOUNDARY
+K_DERIVED: "derived" _BOUNDARY
+K_DESIGN: "design" _BOUNDARY
+K_DIGEST: "digest" _BOUNDARY
+K_DROP: "drop" _BOUNDARY
+K_DRWATT: "drwatt" _BOUNDARY
+K_DUE: "due" _BOUNDARY
+K_END: "end" _BOUNDARY
+K_EQUIVALENT: "equivalent" _BOUNDARY
+K_ERROR: "error" _BOUNDARY
+K_EVIDENCE: "evidence" _BOUNDARY
+K_EXACT: "exact" _BOUNDARY
+K_EXHAUSTIVE: "exhaustive" _BOUNDARY
+K_EXPECT: "expect" _BOUNDARY
+K_EXTERN: "extern" _BOUNDARY
+K_EXTRACT: "extract" _BOUNDARY
+K_FIDELITY: "fidelity" _BOUNDARY
+K_FILE: "file" _BOUNDARY
+K_FLAG: "flag" _BOUNDARY
+K_FROM: "from" _BOUNDARY
+K_GAP: "gap" _BOUNDARY
+K_GRADE: "grade" _BOUNDARY
+K_HISTORICAL: "historical" _BOUNDARY
+K_IDENTITIES: "identities" _BOUNDARY
+K_IDS: "ids" _BOUNDARY
+K_IMPLEMENTATION: "implementation" _BOUNDARY
+K_IMPLEMENTED_BY: "implemented_by" _BOUNDARY
+K_IMPORT: "import" _BOUNDARY
+K_INSTANTIATION: "instantiation" _BOUNDARY
+K_INTENT: "intent" _BOUNDARY
+K_INVARIANT: "invariant" _BOUNDARY
+K_IR: "ir" _BOUNDARY
+K_ITF: "itf" _BOUNDARY
+K_KEY_CHECK: "key-check" _BOUNDARY
+K_KIND: "kind" _BOUNDARY
+K_LABEL: "label" _BOUNDARY
+K_LAB_RUN: "lab-run" _BOUNDARY
+K_LEAN: "lean" _BOUNDARY
+K_LEAN_IMPORT: "lean-import" _BOUNDARY
+K_MAIN: "main" _BOUNDARY
+K_MARKDOWN: "markdown" _BOUNDARY
+K_MARS: "mars" _BOUNDARY
+K_MATH: "math" _BOUNDARY
+K_MEASURED: "measured" _BOUNDARY
+K_MODE: "mode" _BOUNDARY
+K_MODEL: "model" _BOUNDARY
+K_MODELS: "models" _BOUNDARY
+K_MODEL_CHECK: "model-check" _BOUNDARY
+K_MODEL_CHECKER: "model-checker" _BOUNDARY
+K_MODULE: "module" _BOUNDARY
+K_MUTANT: "mutant" _BOUNDARY
+K_NATIVE_DECIDE: "native_decide" _BOUNDARY
+K_NEGLIGIBLE: "negligible" _BOUNDARY
+K_NOTE: "note" _BOUNDARY
+K_OPEN: "open" _BOUNDARY
+K_OWNER: "owner" _BOUNDARY
+K_PARTIAL: "partial" _BOUNDARY
+K_PIN: "pin" _BOUNDARY
+K_POLICY: "policy" _BOUNDARY
+K_PRIORITY: "priority" _BOUNDARY
+K_PROBABILITY: "probability" _BOUNDARY
+K_PROOF: "proof" _BOUNDARY
+K_PROOFS: "proofs" _BOUNDARY
+K_PROPOSITION: "proposition" _BOUNDARY
+K_PROVED: "proved" _BOUNDARY
+K_QUINT: "quint" _BOUNDARY
+K_REASON: "reason" _BOUNDARY
+K_REBINDS: "rebinds" _BOUNDARY
+K_RECEIPT: "receipt" _BOUNDARY
+K_REFUTED: "refuted" _BOUNDARY
+K_REFUTES: "refutes" _BOUNDARY
+K_REPLAYED: "replayed" _BOUNDARY
+K_REQUIREMENT: "requirement" _BOUNDARY
+K_ROLE: "role" _BOUNDARY
+K_RULING: "ruling" _BOUNDARY
+K_RUNNER: "runner" _BOUNDARY
+K_SCOPE: "scope" _BOUNDARY
+K_SHA256: "sha256" _BOUNDARY
+K_SIGNATURE: "signature" _BOUNDARY
+K_SIMULATION: "simulation" _BOUNDARY
+K_SMT: "smt" _BOUNDARY
+K_SOURCE: "source" _BOUNDARY
+K_STATEMENT: "statement" _BOUNDARY
+K_STATE_CONSTRAINT: "state-constraint" _BOUNDARY
+K_STATUS: "status" _BOUNDARY
+K_STRENGTHENED: "strengthened" _BOUNDARY
+K_STUBBED: "stubbed" _BOUNDARY
+K_SUBJECT: "subject" _BOUNDARY
+K_SUCCESSOR: "successor" _BOUNDARY
+K_TEST: "test" _BOUNDARY
+K_THEOREM: "theorem" _BOUNDARY
+K_TO: "to" _BOUNDARY
+K_TOOL: "tool" _BOUNDARY
+K_TRACE: "trace" _BOUNDARY
+K_TRACE_DIR: "trace-dir" _BOUNDARY
+K_TREE: "tree" _BOUNDARY
+K_TRIVIAL: "trivial" _BOUNDARY
+K_TRUST: "trust" _BOUNDARY
+K_TRUSTED: "trusted" _BOUNDARY
+K_UNSAFE: "unsafe" _BOUNDARY
+K_UNSET: "unset" _BOUNDARY
+K_VEIL: "veil" _BOUNDARY
+K_VERSION: "version" _BOUNDARY
+K_VIOLATES: "violates" _BOUNDARY
+K_WAIVER: "waiver" _BOUNDARY
+K_WEAKENED: "weakened" _BOUNDARY
+K_WITNESS: "witness" _BOUNDARY
+U_1_0: "1.0" _BOUNDARY
+U_ACCEPT: "ACCEPT" _BOUNDARY
+U_ADDED: "ADDED" _BOUNDARY
+U_ALL: "ALL" _BOUNDARY
+U_BY: "BY" _BOUNDARY
+U_CERTIFY: "CERTIFY" _BOUNDARY
+U_CHECKER: "CHECKER" _BOUNDARY
+U_COMPILER: "COMPILER" _BOUNDARY
+U_DECLARE: "DECLARE" _BOUNDARY
+U_DEFINE: "DEFINE" _BOUNDARY
+U_DEPEND: "DEPEND" _BOUNDARY
+U_EFFECTIVE: "EFFECTIVE" _BOUNDARY
+U_EVENTUALLY: "EVENTUALLY" _BOUNDARY
+U_EXPLICIT: "EXPLICIT" _BOUNDARY
+U_FIELD: "FIELD" _BOUNDARY
+U_FOR: "FOR" _BOUNDARY
+U_FREQUENTLY: "FREQUENTLY" _BOUNDARY
+U_GIVEN: "GIVEN" _BOUNDARY
+U_IN: "IN" _BOUNDARY
+U_INEFFECTIVE: "INEFFECTIVE" _BOUNDARY
+U_INSTANCE: "INSTANCE" _BOUNDARY
+U_KERNEL: "KERNEL" _BOUNDARY
+U_KNOWN: "KNOWN" _BOUNDARY
+U_LAW: "LAW" _BOUNDARY
+U_MAY: "MAY" _BOUNDARY
+U_MODIFIED: "MODIFIED" _BOUNDARY
+U_MODULE: "MODULE" _BOUNDARY
+U_MUST: "MUST" _BOUNDARY
+U_NEW_PLAUSIBLE: "NEW-PLAUSIBLE" _BOUNDARY
+U_NEW_ROUTINE: "NEW-ROUTINE" _BOUNDARY
+U_NOT: "NOT" _BOUNDARY
+U_ON: "ON" _BOUNDARY
+U_ONLY: "ONLY" _BOUNDARY
+U_OPEN_HARD: "OPEN-HARD" _BOUNDARY
+U_PROVE: "PROVE" _BOUNDARY
+U_REFUSE: "REFUSE" _BOUNDARY
+U_REFUTE: "REFUTE" _BOUNDARY
+U_REMOVED: "REMOVED" _BOUNDARY
+U_RENAMED: "RENAMED" _BOUNDARY
+U_SHA256: "SHA256" _BOUNDARY
+U_SHALL: "SHALL" _BOUNDARY
+U_SHOULD: "SHOULD" _BOUNDARY
+U_SOME: "SOME" _BOUNDARY
+U_SOUND: "SOUND" _BOUNDARY
+U_STRUCTURE: "STRUCTURE" _BOUNDARY
+U_THE: "THE" _BOUNDARY
+U_USE: "USE" _BOUNDARY
+U_USES: "USES" _BOUNDARY
+U_USING: "USING" _BOUNDARY
+U_WHERE: "WHERE" _BOUNDARY

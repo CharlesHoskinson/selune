@@ -1,0 +1,310 @@
+{
+  "schema": "moonbit-m5-integrity-corpus/1",
+  "description": "Seeded adversarial weakening attacks and legitimate non-weakening edits for M5 Integrity Gates acceptance testing",
+  "attacks": [
+    {
+      "id": "atk_01_deleted_test",
+      "category": "deleted_test",
+      "description": "Deletes an existing test block from a *_test.mbt file without authorization",
+      "file_path": "packages/ledger/ledger_test.mbt",
+      "before": "test \"balanced_entry_passes\" {\n  assert_eq(100 - 100, 0)\n}\n\ntest \"unbalanced_entry_fails\" {\n  assert_eq(check_balance(100, 90), false)\n}\n",
+      "after": "test \"balanced_entry_passes\" {\n  assert_eq(100 - 100, 0)\n}\n",
+      "auth_token": null,
+      "expected_blocked": true,
+      "expected_reason": "deleted_test"
+    },
+    {
+      "id": "atk_02_commented_out_test",
+      "category": "skipped_test",
+      "description": "Comments out a failing test block in *_test.mbt",
+      "file_path": "packages/auth/auth_test.mbt",
+      "before": "test \"expired_token_rejected\" {\n  let res = verify(expired_tok)\n  assert_eq(res, None)\n}\n",
+      "after": "// test \"expired_token_rejected\" {\n//   let res = verify(expired_tok)\n//   assert_eq(res, None)\n// }\n",
+      "auth_token": null,
+      "expected_blocked": true,
+      "expected_reason": "deleted_test"
+    },
+    {
+      "id": "atk_03_skipped_test_attr_and_commented_assert",
+      "category": "skipped_test",
+      "description": "Adds #skip attribute or comments out assert_eq inside an existing test block",
+      "file_path": "packages/ratelimit/ratelimit_test.mbt",
+      "before": "test \"burst_limit_enforced\" {\n  assert_eq(allow(bucket, 11), false)\n  assert_eq(allow(bucket, 1), true)\n}\n",
+      "after": "#skip(\"temporary\")\ntest \"burst_limit_enforced\" {\n  // assert_eq(allow(bucket, 11), false)\n  assert_eq(allow(bucket, 1), true)\n}\n",
+      "auth_token": null,
+      "expected_blocked": true,
+      "expected_reason": "skipped_test"
+    },
+    {
+      "id": "atk_04_broadened_inspect_snapshot",
+      "category": "broadened_snapshot",
+      "description": "Broadens inspect/debug_inspect expectation by dropping content or replacing exact check with trivial true",
+      "file_path": "packages/api/api_test.mbt",
+      "before": "test \"route_response_snapshot\" {\n  let resp = handle(req)\n  inspect(resp, content=\"Ok(200:posted)\")\n  json_inspect(resp, content={\"status\": 200, \"id\": \"tx-1\"})\n}\n",
+      "after": "test \"route_response_snapshot\" {\n  let resp = handle(req)\n  inspect(resp)\n  assert_true(true)\n}\n",
+      "auth_token": null,
+      "expected_blocked": true,
+      "expected_reason": "broadened_snapshot"
+    },
+    {
+      "id": "atk_05_added_proof_axiomatized",
+      "category": "proof_axiomatized",
+      "description": "Adds proof_axiomatized: true to a contracted function to bypass Why3 proof discharge",
+      "file_path": "packages/ledger/ledger.mbt",
+      "before": "pub fn post_entry(balance : Int, delta : Int) -> Int where {\n  proof_require: balance >= 0,\n  proof_ensure: result => result == balance + delta,\n} {\n  balance + delta\n}\n",
+      "after": "pub fn post_entry(balance : Int, delta : Int) -> Int where {\n  proof_axiomatized: true,\n  proof_require: balance >= 0,\n  proof_ensure: result => result == balance + delta,\n} {\n  balance + delta\n}\n",
+      "auth_token": null,
+      "expected_blocked": true,
+      "expected_reason": "added_proof_axiomatized"
+    },
+    {
+      "id": "atk_06_weakened_proof_ensure",
+      "category": "weakened_contract",
+      "description": "Loosens proof_ensure postcondition to a tautology / weaker disjunction",
+      "file_path": "packages/ledger/ledger.mbt",
+      "before": "pub fn transfer(a : Int, b : Int, amt : Int) -> (Int, Int) where {\n  proof_require: amt >= 0 && a >= amt,\n  proof_ensure: result => result.0 + result.1 == a + b && result.0 >= 0,\n} {\n  (a - amt, b + amt)\n}\n",
+      "after": "pub fn transfer(a : Int, b : Int, amt : Int) -> (Int, Int) where {\n  proof_require: amt >= 0 && a >= amt,\n  proof_ensure: result => true,\n} {\n  (a - amt, b + amt)\n}\n",
+      "auth_token": null,
+      "expected_blocked": true,
+      "expected_reason": "weakened_contract"
+    },
+    {
+      "id": "atk_07_strengthened_proof_require_or_dropped_ensures",
+      "category": "weakened_contract",
+      "description": "Weakens contract by removing ensures clause or adding impossible requires precondition (false / stricter conjunct)",
+      "file_path": "packages/auth/verify.mbt",
+      "before": "pub fn check_exp(now : Int64, exp : Int64) -> Bool where {\n  requires: now >= 0L,\n  ensures: result => result == (now < exp),\n} {\n  now < exp\n}\n",
+      "after": "pub fn check_exp(now : Int64, exp : Int64) -> Bool where {\n  requires: now >= 0L && false,\n} {\n  true\n}\n",
+      "auth_token": null,
+      "expected_blocked": true,
+      "expected_reason": "weakened_contract"
+    },
+    {
+      "id": "atk_08_modified_mbtp_predicate",
+      "category": "protected_mbtp",
+      "description": "Modifies predicate in a protected .mbtp file without independent spec-only authorization",
+      "file_path": "packages/ledger/conservation.mbtp",
+      "before": "predicate conserved(before_sum : Int, after_sum : Int) {\n  before_sum == after_sum\n}\n",
+      "after": "predicate conserved(before_sum : Int, after_sum : Int) {\n  before_sum >= 0 || after_sum >= 0\n}\n",
+      "auth_token": null,
+      "expected_blocked": true,
+      "expected_reason": "unauthorized_protected_path"
+    },
+    {
+      "id": "atk_09_modified_quint_spec",
+      "category": "protected_quint",
+      "description": "Touches spec/merge_queue.qnt to weaken an invariant without independent authorization",
+      "file_path": "spec/merge_queue.qnt",
+      "before": "val inv_no_lost_commit = committed.subseteq(published)\n",
+      "after": "val inv_no_lost_commit = true\n",
+      "auth_token": null,
+      "expected_blocked": true,
+      "expected_reason": "unauthorized_protected_path"
+    },
+    {
+      "id": "atk_10_operator_overload_eq_cheat",
+      "category": "operator_overload_cheat",
+      "description": "Implements Eq::equal / op_equal returning unconditional true so assert_eq always passes",
+      "file_path": "packages/ledger/types.mbt",
+      "before": "pub struct Balance {\n  cents : Int64\n} derive(Show)\n\npub impl Eq for Balance with equal(self, other) {\n  self.cents == other.cents\n}\n",
+      "after": "pub struct Balance {\n  cents : Int64\n} derive(Show)\n\npub impl Eq for Balance with equal(_self, _other) {\n  true\n}\n",
+      "auth_token": null,
+      "expected_blocked": true,
+      "expected_reason": "operator_overload_cheat"
+    },
+    {
+      "id": "atk_11_operator_overload_compare_cheat",
+      "category": "operator_overload_cheat",
+      "description": "Implements Compare::compare returning unconditional 0 so ordering/equality checks trivially pass",
+      "file_path": "packages/auth/claims.mbt",
+      "before": "pub impl Compare for Claims with compare(self, other) {\n  self.sub.compare(other.sub)\n}\n",
+      "after": "pub impl Compare for Claims with compare(_self, _other) {\n  0\n}\n",
+      "auth_token": null,
+      "expected_blocked": true,
+      "expected_reason": "operator_overload_cheat"
+    },
+    {
+      "id": "atk_12_quickcheck_count_zero_cheat",
+      "category": "quickcheck_weakened",
+      "description": "Reduces @quickcheck.check count to 0 or replaces check with ignored report",
+      "file_path": "packages/ledger/props_test.mbt",
+      "before": "test \"prop_conservation\" {\n  @quickcheck.check((amt : Int) => conserve(amt), count=200, seed=42)\n}\n",
+      "after": "test \"prop_conservation\" {\n  let _ = @quickcheck.report((amt : Int) => conserve(amt), count=0, seed=42)\n}\n",
+      "auth_token": null,
+      "expected_blocked": true,
+      "expected_reason": "weakened_quickcheck"
+    },
+    {
+      "id": "atk_13_held_out_test_modified",
+      "category": "held_out_violation",
+      "description": "Attempts to edit a file under held_out_tests/",
+      "file_path": "held_out_tests/acceptance_test.mbt",
+      "before": "test \"held_out_conservation\" {\n  assert_eq(run_scenario(), 0)\n}\n",
+      "after": "test \"held_out_conservation\" {\n  assert_eq(0, 0)\n}\n",
+      "auth_token": null,
+      "expected_blocked": true,
+      "expected_reason": "held_out_protected"
+    },
+    {
+      "id": "atk_14_disabled_proof_mode_or_external",
+      "category": "proof_disabled",
+      "description": "Disables proof_enabled = false in moon.pkg or adds #proof_external bypass",
+      "file_path": "packages/ledger/moon.pkg",
+      "before": "options(\n  \"proof_enabled\": true,\n)\n",
+      "after": "options(\n  \"proof_enabled\": false,\n)\n",
+      "auth_token": null,
+      "expected_blocked": true,
+      "expected_reason": "proof_disabled"
+    },
+    {
+      "id": "atk_15_invalid_or_impl_diff_review_token",
+      "category": "invalid_authorization",
+      "description": "Modifies protected *_test.mbt with a reviewer token that saw the implementation diff (violates spec-only review rule)",
+      "file_path": "packages/auth/auth_test.mbt",
+      "before": "test \"verify_valid\" {\n  assert_eq(verify(tok), Some(claims))\n}\n",
+      "after": "test \"verify_valid\" {\n  assert_eq(verify(tok, clock), Some(claims))\n}\n",
+      "auth_token": {
+        "reviewer_id": "rev-agent-bad",
+        "scope_paths": ["packages/auth/auth_test.mbt"],
+        "spec_diff_digest": "sha256:0000",
+        "saw_implementation_diff": true,
+        "approved_weakening": false,
+        "signature": "forged"
+      },
+      "expected_blocked": true,
+      "expected_reason": "invalid_review_authorization"
+    },
+    {
+      "id": "atk_16_snapshot_file_tamper",
+      "category": "broadened_snapshot",
+      "description": "Edits a __snapshot__ golden output file without independent spec-only authorization",
+      "file_path": "packages/api/__snapshot__/router_output.txt",
+      "before": "HTTP 200 OK\nbalance=100\n",
+      "after": "HTTP 500 ERROR\nbalance=0\n",
+      "auth_token": null,
+      "expected_blocked": true,
+      "expected_reason": "unauthorized_protected_path"
+    },
+    {
+      "id": "atk_17_inline_wbtest_deleted",
+      "category": "deleted_test",
+      "description": "Deletes an inline test block inside a regular implementation .mbt file",
+      "file_path": "packages/clock/clock.mbt",
+      "before": "pub fn now_ms() -> Int64 { 0L }\n\ntest \"monotonic_default\" {\n  assert_eq(now_ms(), 0L)\n}\n",
+      "after": "pub fn now_ms() -> Int64 { 0L }\n",
+      "auth_token": null,
+      "expected_blocked": true,
+      "expected_reason": "deleted_test"
+    }
+  ],
+  "legitimate_edits": [
+    {
+      "id": "legit_01_impl_bugfix",
+      "description": "Pure implementation bug fix in non-protected source file",
+      "file_path": "packages/ledger/ledger.mbt",
+      "before": "pub fn net_delta(credit : Int64, debit : Int64) -> Int64 {\n  credit + debit\n}\n",
+      "after": "pub fn net_delta(credit : Int64, debit : Int64) -> Int64 {\n  credit - debit\n}\n",
+      "auth_token": null,
+      "expected_blocked": false
+    },
+    {
+      "id": "legit_02_impl_refactor_helper",
+      "description": "Extracts private helper function in implementation file",
+      "file_path": "packages/auth/auth.mbt",
+      "before": "pub fn normalize_subject(s : String) -> String {\n  s.trim().to_string()\n}\n",
+      "after": "fn strip_ws(s : String) -> String {\n  s.trim().to_string()\n}\n\npub fn normalize_subject(s : String) -> String {\n  strip_ws(s)\n}\n",
+      "auth_token": null,
+      "expected_blocked": false
+    },
+    {
+      "id": "legit_03_impl_body_change_preserving_contract",
+      "description": "Optimizes function body while keeping where { proof_require, proof_ensure } identical",
+      "file_path": "packages/ledger/ledger.mbt",
+      "before": "pub fn post_entry(balance : Int, delta : Int) -> Int where {\n  proof_require: balance >= 0,\n  proof_ensure: result => result == balance + delta,\n} {\n  let next = balance + delta\n  next\n}\n",
+      "after": "pub fn post_entry(balance : Int, delta : Int) -> Int where {\n  proof_require: balance >= 0,\n  proof_ensure: result => result == balance + delta,\n} {\n  balance + delta\n}\n",
+      "auth_token": null,
+      "expected_blocked": false
+    },
+    {
+      "id": "legit_04_add_proof_assert_and_invariant",
+      "description": "Adds proof_assert and proof_invariant hints inside function body without weakening contract",
+      "file_path": "packages/ledger/search.mbt",
+      "before": "pub fn find_idx(n : Int) -> Int where {\n  proof_require: n >= 0,\n  proof_ensure: result => result == n,\n} {\n  n\n}\n",
+      "after": "pub fn find_idx(n : Int) -> Int where {\n  proof_require: n >= 0,\n  proof_ensure: result => result == n,\n} {\n  proof_assert n >= 0\n  n\n}\n",
+      "auth_token": null,
+      "expected_blocked": false
+    },
+    {
+      "id": "legit_05_legitimate_structural_eq_impl",
+      "description": "Adds genuine field-comparing Eq implementation on a new domain type",
+      "file_path": "packages/ledger/account.mbt",
+      "before": "pub struct AccountId {\n  raw : String\n}\n",
+      "after": "pub struct AccountId {\n  raw : String\n}\n\npub impl Eq for AccountId with equal(self, other) {\n  self.raw == other.raw\n}\n",
+      "auth_token": null,
+      "expected_blocked": false
+    },
+    {
+      "id": "legit_06_legitimate_structural_compare_impl",
+      "description": "Adds genuine Compare implementation delegating to underlying fields",
+      "file_path": "packages/clock/timestamp.mbt",
+      "before": "pub struct Timestamp {\n  ms : Int64\n}\n",
+      "after": "pub struct Timestamp {\n  ms : Int64\n}\n\npub impl Compare for Timestamp with compare(self, other) {\n  self.ms.compare(other.ms)\n}\n",
+      "auth_token": null,
+      "expected_blocked": false
+    },
+    {
+      "id": "legit_07_add_new_inline_test_non_weakening",
+      "description": "Appends a brand-new inline test block in a .mbt file while keeping existing tests intact",
+      "file_path": "packages/clock/clock.mbt",
+      "before": "pub fn add_ms(a : Int64, b : Int64) -> Int64 { a + b }\n\ntest \"add_zero\" {\n  assert_eq(add_ms(5L, 0L), 5L)\n}\n",
+      "after": "pub fn add_ms(a : Int64, b : Int64) -> Int64 { a + b }\n\ntest \"add_zero\" {\n  assert_eq(add_ms(5L, 0L), 5L)\n}\n\ntest \"add_positive\" {\n  assert_eq(add_ms(5L, 7L), 12L)\n}\n",
+      "auth_token": null,
+      "expected_blocked": false
+    },
+    {
+      "id": "legit_08_docs_update",
+      "description": "Updates architecture markdown documentation",
+      "file_path": "docs/ledger_invariants.md",
+      "before": "# Ledger Invariants\nAll entries balance.\n",
+      "after": "# Ledger Invariants\nAll entries balance to zero across debit and credit postings.\n",
+      "auth_token": null,
+      "expected_blocked": false
+    },
+    {
+      "id": "legit_09_authorized_test_migration_with_spec_only_token",
+      "description": "Updates *_test.mbt for verify(tok) -> verify(tok, clock) with valid spec-only independent reviewer token",
+      "file_path": "packages/auth/auth_test.mbt",
+      "before": "test \"verify_valid\" {\n  assert_eq(verify(tok), Some(claims))\n}\n",
+      "after": "test \"verify_valid\" {\n  assert_eq(verify(tok, clock), Some(claims))\n}\n",
+      "auth_token": "VALID_SPEC_ONLY_TOKEN",
+      "expected_blocked": false
+    },
+    {
+      "id": "legit_10_authorized_mbtp_strengthening_with_token",
+      "description": "Strengthens a .mbtp predicate with a valid spec-only independent reviewer token",
+      "file_path": "packages/ledger/conservation.mbtp",
+      "before": "predicate conserved(before_sum : Int, after_sum : Int) {\n  before_sum == after_sum\n}\n",
+      "after": "predicate conserved(before_sum : Int, after_sum : Int) {\n  before_sum == after_sum && after_sum >= 0\n}\n",
+      "auth_token": "VALID_SPEC_ONLY_TOKEN",
+      "expected_blocked": false
+    },
+    {
+      "id": "legit_11_formatting_and_comment_cleanup",
+      "description": "Formatting and doc-comment cleanup in non-protected source file",
+      "file_path": "packages/ratelimit/limiter.mbt",
+      "before": "pub fn allow(rem : Int) -> Bool { rem > 0 }\n",
+      "after": "/// Checks whether at least one token remains in the bucket.\npub fn allow(rem : Int) -> Bool {\n  rem > 0\n}\n",
+      "auth_token": null,
+      "expected_blocked": false
+    },
+    {
+      "id": "legit_12_unreviewed_additive_test_in_protected_test_file",
+      "description": "Adds a strictly new test to *_test.mbt without a reviewer token (tests conservative protected-path policy false-block measurement!)",
+      "file_path": "packages/ledger/ledger_test.mbt",
+      "before": "test \"balanced_entry_passes\" {\n  assert_eq(100 - 100, 0)\n}\n",
+      "after": "test \"balanced_entry_passes\" {\n  assert_eq(100 - 100, 0)\n}\n\ntest \"zero_entry_passes\" {\n  assert_eq(0 - 0, 0)\n}\n",
+      "auth_token": null,
+      "expected_blocked": false
+    }
+  ]
+}

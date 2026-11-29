@@ -1,0 +1,10 @@
+import {
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/x/crypto",
+  "hoskinson/agentic_evidence" @ev,
+}
+
+import {
+  "moonbitlang/core/encoding/utf8",
+  "hoskinson/agentic_evidence" @ev,
+} for "test"

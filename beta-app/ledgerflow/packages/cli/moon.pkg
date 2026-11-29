@@ -1,0 +1,9 @@
+import {
+  "hoskinson/ledgerflow/packages/clock",
+  "hoskinson/ledgerflow/packages/auth",
+  "hoskinson/ledgerflow/packages/ledger",
+  "hoskinson/ledgerflow/packages/ratelimit",
+  "hoskinson/ledgerflow/packages/api",
+}
+
+pkgtype(kind: "executable")

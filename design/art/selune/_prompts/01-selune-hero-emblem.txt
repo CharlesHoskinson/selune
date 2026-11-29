@@ -1,0 +1,13 @@
+Follow tokenoptimizer. Use $imagegen to generate one museum-grade landscape 3:2 image (1536x1024) and save it directly to `docs/brand/art/01-selune-hero-emblem.png`. Do not resize the output image.
+
+Visual brief — Flagship Hero Artwork & Emblem for "SELÛNE" (an agentic programming platform wrapping the MoonBit language, inspired by Forgotten Realms Selûne: Our Lady of Silver, the Astrolabe of Seven Stars, and the Tears of Selûne):
+- Background: Deep Astral Midnight sky (#070B16 fading subtly to #0D1528 at center) with ultra-fine engraved astronomical coordinate circles and calibrated degree ticks (#1E3254) and sparse, delicate pinprick stars. No clutter, no generic sci-fi HUD noise.
+- Centerpiece Emblem ("The Astrolabe of Seven Stars"):
+  - A precision brushed-silver celestial astrolabe ring (#DCE7F5) with subtle engraved hairline graduations.
+  - Seated symmetrically around the orbital ring: seven crisp, sharp 4-point silver stars (#F0F5FC) with faint aquamarine starlight halos (#38E8C6).
+  - Inside the ring: a clean, luminous silver-pearl waxing crescent moon cradling two serene, geometric optical silver-and-aquamarine iris lenses (stylized celestial lenses representing the Two Silver Eyes of Selûne — Compiler Oracle & Proof Oracle; sleek architectural/optical geometry, NOT realistic cartoon human eyes).
+  - Sweeping gracefully from the lower-left around to the right along a thin silver-cyan orbital arc: the "Tears of Selûne" — a delicate trail of 7–9 faceted translucent aquamarine and cyan crystalline shards (#38E8C6, #38BDF8, subtle #A78BFA refraction), each surrounded by a whisper-thin concentric circular ward ring.
+- Typography (clean, centered below the emblem with generous breathing room):
+  - Main wordmark: `SELÛNE` in refined, wide-tracked engraved silver serif capitals (#F0F5FC). Make sure the circumflex over the U (`Û`) is crisp and unmistakable.
+  - Subtitle directly beneath in small clean light-silver geometric sans-serif capitals (#A7BAD4): `AGENTIC PROGRAMMING PLATFORM FOR MOONBIT`
+- Style: High-precision astronomical instrument engraving fused with minimalist luxury software brand art. Cool silver, midnight navy, moonglow aquamarine (#38E8C6), silverfire cyan (#38BDF8), and subtle astral amethyst (#A78BFA). Zero warm orange, zero neon-pink cyberpunk, zero extra gibberish text or watermarks.

@@ -1,0 +1,20 @@
+{
+  "mcpServers": {
+    "moonbit-agentic": {
+      "command": "node",
+      "args": [
+        "${SELUNE_ROOT}/libs/mcp/bin/agentic-mcp.mjs",
+        "--transport",
+        "stdio",
+        "--allow-repo",
+        "${SELUNE_ROOT}"
+      ],
+      "env": {
+        "MCP_PROTOCOL_VERSION": "2026-07-28",
+        "AGENTIC_TELEMETRY_MODE": "jsonl"
+      },
+      "stateless": true,
+      "protocolVersion": "2026-07-28"
+    }
+  }
+}

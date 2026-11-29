@@ -1,0 +1,18 @@
+---
+id: moon-mod-manifest-syntax
+root_cause: MoonBit 1.0 RC1 rejects legacy moon.mod.json, moon.pkg.json, and inline deps = [...] syntax
+opened: 2026-11-28
+aliases: 
+---
+# moon-mod-manifest-syntax
+
+Early module scaffolds copied pre-RC1 JSON manifests and inline path dependencies, causing immediate moon check failures across workers. MoonBit 1.0 RC1 mandates moon.mod (`import { ... }`), moon.pkg DSL files, and per-module moon.work for local path deps.
+
+## A1 | date=2026-11-28 | audit=wave1-m0 | lane=env-toolchain | model=gemini-4-neon-xhigh | state=deployed | recorded=2026-11-28T11:30 | deployed_at=2026-11-28T11:30
+- edit: Documented verified MoonBit 1.0 RC1 moon.mod import block, moon.pkg DSL, and moon.work path rules in docs/TOOLCHAIN-FACTS.md and migrated all libs/ modules away from JSON manifests
+- why: Broadcasting exact measured RC1 manifest syntax prevents every worker from emitting rejected moon.mod.json or deps = [...] files
+- predict: moon_manifest_syntax_errors == 0
+- observed: 2026-11-28T16:10 | met | moon_manifest_syntax_errors=0 | All 21 libs/ roots use moon.mod/moon.pkg DSL with 0 legacy JSON manifests | src audit/round1/SUMMARY.md
+- recheck: 2026-11-28T17:15 | met | moon_manifest_syntax_errors=0 | window 2026-11-28T16:10..2026-11-28T17:15 | streak=2 | src llm-wiki/tools/sim_collectors/selune_metrics.py
+- window: 24h
+- evidence: path:docs/TOOLCHAIN-FACTS.md@dc7b3683347264791671b2712d8993beef728c7abb5c0125515550e5c67c3f46

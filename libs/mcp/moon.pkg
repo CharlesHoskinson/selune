@@ -1,0 +1,4 @@
+import {
+  "hoskinson/agentic_telemetry" @tel,
+  "hoskinson/agentic_cli" @cli,
+}

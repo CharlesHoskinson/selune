@@ -1,0 +1,20 @@
+pkgtype(kind: "foreign_library")
+
+import {
+  "hoskinson/selunecraft/src/world",
+  "hoskinson/selunecraft/src/mesher",
+  "hoskinson/selunecraft/src/physics",
+  "moonbitlang/core/math",
+}
+
+import {
+  "moonbitlang/core/json",
+} for "wbtest"
+
+options(
+  link: {
+    "js": {
+      "format": "esm",
+    },
+  },
+)

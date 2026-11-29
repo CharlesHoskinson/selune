@@ -1,0 +1,399 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_runtime"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn[R, A, E] bracket_protected_sync(String, CancelToken, ClockService, Int64, () -> Outcome[R, E], (R) -> Result[Unit, String], (R, CancelToken) -> Outcome[A, E]) -> Outcome[A, E]
+
+pub fn[A, E] run_fail_fast_sync(Array[(String, (CancelToken) -> Outcome[A, E])], CancelToken) -> Outcome[Array[A], E]
+
+pub fn[A] run_tx((TxJournal) -> A) -> TxStatus[A]
+
+pub fn[A, E] with_scope_sync(CancelToken, ClockService, Int64, (Scope, CancelToken) -> Outcome[A, E]) -> (Outcome[A, E], Cause[E])
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum CancelReason {
+  UserRequested(String)
+  SiblingFailed(String)
+  TimedOut(Int64)
+  Superseded(String)
+  Shutdown(String)
+}
+
+pub struct CancelToken {
+  mut cancelled : CancelReason?
+  mut shielded_depth : Int32
+}
+pub fn CancelToken::cancel(Self, CancelReason) -> Unit
+pub fn CancelToken::is_cancelled(Self) -> Bool
+pub fn CancelToken::is_effectively_cancelled(Self) -> Bool
+pub fn CancelToken::new() -> Self
+pub fn[T] CancelToken::protect_from_cancel(Self, () -> T) -> T
+pub fn CancelToken::reason(Self) -> CancelReason?
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Cause[E] {
+  reasons : Array[Reason[E]]
+}
+pub fn[E] Cause::all_cleanup_failures(Self[E]) -> Array[CleanupFailure]
+pub fn[E] Cause::all_defects(Self[E]) -> Array[Defect]
+pub fn[E] Cause::all_failures(Self[E]) -> Array[E]
+pub fn[E] Cause::all_interrupts(Self[E]) -> Array[CancelReason]
+pub fn[E] Cause::append_reason(Self[E], Reason[E]) -> Self[E]
+pub fn[E] Cause::cleanup(CleanupFailure) -> Self[E]
+pub fn[E] Cause::combine(Self[E], Self[E]) -> Self[E]
+pub fn[E] Cause::die(Defect) -> Self[E]
+pub fn[E] Cause::empty() -> Self[E]
+pub fn[E] Cause::fail(E) -> Self[E]
+pub fn[E] Cause::first_failure(Self[E]) -> E?
+pub fn[E] Cause::has_interrupt(Self[E]) -> Bool
+pub fn[E] Cause::interrupt(CancelReason) -> Self[E]
+pub fn[E] Cause::is_empty(Self[E]) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CheckResult {
+  status : EvidenceStatus
+  subject_candidate : String
+  closure_digest : String
+  toolchain_digest : String
+  receipt_digest : String
+  diagnostics : Array[String]
+  duration_ms : Int64
+}
+
+pub struct CleanupEntry {
+  resource : String
+  release : () -> Result[Unit, String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CleanupFailure {
+  resource : String
+  message : String
+  timed_out : Bool
+}
+
+pub(all) struct ClockService {
+  now_ms : () -> Int64
+  advance_ms : (Int64) -> Unit
+}
+pub fn ClockService::fake(Int64) -> Self
+
+pub(all) struct CompilerService {
+  check_package : (WorktreeHandle, String, String, String) -> CheckResult
+  check_whole_program : (WorktreeHandle, Array[String], String) -> CheckResult
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Defect {
+  message : String
+  location : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EvidenceStatus {
+  Proved
+  Passed
+  Failed
+  Disproved
+  Counterexample
+  Timeout
+  Unknown
+  Unsupported
+  Cancelled
+  ToolError
+}
+pub fn EvidenceStatus::as_wire_string(Self) -> String
+pub fn EvidenceStatus::from_wire_string(String) -> Self?
+pub fn EvidenceStatus::is_acceptable_terminal(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EvidenceVerdict {
+  evidence_id : String
+  subject_candidate : String
+  closure_digest : String
+  obligation_id : String
+  status : EvidenceStatus
+  verification_method : String
+  toolchain_digest : String
+  receipt_digest : String
+  duration_ms : Int64
+  superseded : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Exit[A, E] {
+  ExitSuccess(A)
+  ExitFailure(Cause[E])
+}
+pub fn[A, E] Exit::from_outcome(Outcome[A, E]) -> Self[A, E]
+pub fn[A, E] Exit::is_success(Self[A, E]) -> Bool
+pub fn[A, E] Exit::to_outcome(Self[A, E]) -> Outcome[A, E]
+
+pub struct ExitFinalizer {
+  resource : String
+  release : (ExitStatus) -> Result[Unit, String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ExitStatus {
+  ExitSucceeded
+  ExitFailed(String)
+  ExitInterrupted(CancelReason)
+  ExitDefected(Defect)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FinalizerStrategy {
+  Sequential
+  Parallel
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ObligationKind {
+  TypeCheck
+  UnitTest
+  PropertyTest
+  ProofContract
+  WholeProgramCheck
+  IntegrityGate
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ObligationSpec {
+  id : String
+  kind : ObligationKind
+  subject_candidate : String
+  closure_digest : String
+  target_pkg : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Outcome[A, E] {
+  Success(A)
+  Failure(E)
+  Interrupted(CancelReason)
+  Defect(Defect)
+  FailureWithCleanup(E, Array[CleanupFailure])
+}
+pub fn[A, E] Outcome::attach_cleanup_failures(Self[A, E], Array[CleanupFailure], location? : String) -> Self[A, E]
+pub fn[A, E] Outcome::cleanup_failures(Self[A, E]) -> Array[CleanupFailure]
+pub fn[A, E] Outcome::exit_status(Self[A, E]) -> ExitStatus
+pub fn[A, E] Outcome::exit_status_with(Self[A, E], (E) -> String) -> ExitStatus
+pub fn[A, E] Outcome::from_cause(Cause[E], location? : String) -> Self[A, E]
+pub fn[A, E] Outcome::has_cleanup_failures(Self[A, E]) -> Bool
+pub fn[A, E] Outcome::is_defect(Self[A, E]) -> Bool
+pub fn[A, E] Outcome::is_failure(Self[A, E]) -> Bool
+pub fn[A, E] Outcome::is_interrupted(Self[A, E]) -> Bool
+pub fn[A, E] Outcome::is_success(Self[A, E]) -> Bool
+pub fn[A, B, E] Outcome::map(Self[A, E], (A) -> B) -> Self[B, E]
+pub fn[A, E, F] Outcome::map_err(Self[A, E], (E) -> F) -> Self[A, F]
+pub fn[A, E] Outcome::primary_error(Self[A, E]) -> E?
+pub fn[A, E] Outcome::to_cause(Self[A, E]) -> Cause[E]
+
+pub struct Pool[A] {
+  capacity : Int32
+  idle : Array[A]
+  mut total_created : Int32
+  mut in_use : Int32
+  create : () -> Result[A, String]
+  destroy : (A) -> Unit
+}
+pub fn[A] Pool::acquire(Self[A]) -> Result[A, String]
+pub fn[A] Pool::drain_idle(Self[A]) -> Int32
+pub fn[A] Pool::new(Int32, () -> Result[A, String], (A) -> Unit) -> Self[A]
+pub fn[A] Pool::release(Self[A], A, healthy? : Bool) -> Unit
+pub fn[A] Pool::stats(Self[A]) -> (Int32, Int32, Int32)
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProcessError {
+  message : String
+  timed_out : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProcessOutput {
+  exit_code : Int32
+  stdout : String
+  stderr : String
+  duration_ms : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProcessRequest {
+  program : String
+  args : Array[String]
+  cwd : String?
+  env : Map[String, String]
+  timeout_ms : Int64
+}
+
+pub(all) struct ProcessService {
+  exec : (ProcessRequest) -> Outcome[ProcessOutput, ProcessError]
+}
+
+pub(all) struct ProjectStore {
+  head_revision : () -> String
+  digest_at : (String, String) -> String?
+  head_digests : () -> Map[String, String]
+  create_worktree : (String, String) -> Result[WorktreeHandle, StoreError]
+  remove_worktree : (WorktreeHandle) -> Result[Unit, StoreError]
+  publish_atomic : (String, String, Array[String], Map[String, String]) -> Result[String, StoreError]
+  accepted_history : () -> Array[String]
+  expire_overlay : (String) -> Result[Unit, StoreError]
+}
+pub fn ProjectStore::in_memory(String, Map[String, String]) -> Self
+
+pub(all) struct ProofService {
+  run_proof : (WorktreeHandle, ObligationSpec) -> EvidenceVerdict
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Reason[E] {
+  Fail(E)
+  Die(Defect)
+  Interrupt(CancelReason)
+  Cleanup(CleanupFailure)
+}
+
+pub struct ResourceScope {
+  entries : Array[CleanupEntry]
+  mut closed : Bool
+}
+pub fn[R, E] ResourceScope::acquire(Self, String, () -> Result[R, E], (R) -> Result[Unit, String]) -> Result[R, E]
+pub fn ResourceScope::close_protected(Self, CancelToken, ClockService, Int64) -> Array[CleanupFailure]
+pub fn ResourceScope::new() -> Self
+
+pub(all) enum Schedule {
+  Recurs(Int32)
+  Spaced(Int64)
+  Exponential(Int64, Double, Int64)
+  Jittered(Schedule, Double)
+  Union(Schedule, Schedule)
+  Intersect(Schedule, Schedule)
+  AndThen(Schedule, Schedule)
+}
+pub fn Schedule::and_then(Self, Self) -> Self
+pub fn Schedule::delay_for(Self, Int32, rng_unit? : Double) -> Int64?
+pub fn Schedule::exponential(Int64, Double, Int64) -> Self
+pub fn Schedule::intersect(Self, Self) -> Self
+pub fn Schedule::jittered(Self, Double) -> Self
+pub fn Schedule::recurs(Int32) -> Self
+pub fn Schedule::spaced(Int64) -> Self
+pub fn Schedule::union(Self, Self) -> Self
+
+pub struct ScheduledWaiter {
+  waiter_id : UInt64
+  wake_at_ms : Int64
+  callback : () -> Unit
+}
+
+pub struct Scope {
+  finalizers : Array[ExitFinalizer]
+  mut closed : Bool
+  // private fields
+}
+pub fn[R, E] Scope::acquire_release(Self, String, () -> Result[R, E], (R, ExitStatus) -> Result[Unit, String]) -> Result[R, E]
+pub fn Scope::add_finalizer(Self, String, (ExitStatus) -> Result[Unit, String]) -> Unit
+pub fn Scope::add_finalizer_checked(Self, String, (ExitStatus) -> Result[Unit, String]) -> Result[Unit, CleanupFailure]
+pub fn Scope::close_sequential(Self, ExitStatus, CancelToken, ClockService, Int64) -> Array[CleanupFailure]
+pub fn Scope::is_closed(Self) -> Bool
+pub fn Scope::late_cleanup_failures(Self) -> Array[CleanupFailure]
+pub fn Scope::new() -> Self
+pub fn[R, E] Scope::try_acquire_release(Self, String, () -> Result[R, E], (R, ExitStatus) -> Result[Unit, String]) -> Outcome[R, E]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StoreError {
+  code : String
+  message : String
+}
+
+pub struct TestClock {
+  mut current_ms : Int64
+  mut next_waiter_id : UInt64
+  waiters : Array[ScheduledWaiter]
+}
+pub fn TestClock::adjust(Self, Int64) -> Int32
+pub fn TestClock::as_clock_service(Self) -> ClockService
+pub fn TestClock::cancel_waiter(Self, UInt64) -> Bool
+pub fn TestClock::new(start_ms? : Int64) -> Self
+pub fn TestClock::now_ms(Self) -> Int64
+pub fn TestClock::pending_count(Self) -> Int32
+pub fn TestClock::schedule_after(Self, Int64, () -> Unit) -> UInt64
+pub fn TestClock::set_time(Self, Int64) -> Int32
+
+pub(all) struct TestService {
+  run_obligation : (WorktreeHandle, ObligationSpec) -> EvidenceVerdict
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TraceEvent {
+  timestamp_ms : Int64
+  span : String
+  kind : String
+  candidate_id : String?
+  detail : String
+}
+
+pub(all) struct TraceService {
+  emit : (TraceEvent) -> Unit
+  events : () -> Array[TraceEvent]
+}
+pub fn TraceService::in_memory() -> Self
+
+pub struct TxJournal {
+  tx_id : UInt64
+  staged_ids : Array[UInt64]
+  mut aborted : Bool
+  // private fields
+}
+pub fn TxJournal::abort_tx(Self) -> Unit
+pub fn[T] TxJournal::get(Self, TxRef[T]) -> T
+pub fn TxJournal::new() -> Self
+pub fn[T] TxJournal::set(Self, TxRef[T], T) -> Unit
+
+pub struct TxRef[T] {
+  id : UInt64
+  mut value : T
+  mut version : UInt64
+  // private fields
+}
+pub fn[T] TxRef::new(T) -> Self[T]
+pub fn[T] TxRef::unsafe_get(Self[T]) -> T
+pub fn[T] TxRef::version(Self[T]) -> UInt64
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TxStatus[A] {
+  TxCommitted(A)
+  TxConflict
+  TxAborted
+}
+
+pub(all) struct ValidationServices {
+  store : ProjectStore
+  compiler : CompilerService
+  tests : TestService
+  proofs : ProofService
+  processes : ProcessService
+  clock : ClockService
+  trace : TraceService
+}
+pub fn ValidationServices::deterministic_mock(String, Map[String, String], String) -> Self
+pub fn ValidationServices::record_trace(Self, String, String, String?, String) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorktreeHandle {
+  id : String
+  path : String
+  base_rev : String
+}
+
+// Type aliases
+
+// Traits

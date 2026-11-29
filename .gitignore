@@ -1,0 +1,66 @@
+# Build & package caches
+_build/
+target/
+.mooncakes/
+node_modules/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.ruff_cache/
+
+# Native compiled artifacts (rebuilt from source via scripts/build)
+*.o
+*.a
+*.so
+*.dylib
+*.dll
+*.wasm
+!games/selunecraft/web/selunecraft_wasm_gc.wasm
+!site/play/selunecraft_wasm_gc.wasm
+!plugins/**/wit/*.wit
+libs/syntax/bridge/mbt-ts-bridge
+libs/crypto_ffi/build/
+
+# Vendor repositories (reconstructed reproducibly via scripts/fetch-vendor.sh)
+tools/vendor/
+
+# Databases, temp scratch, logs, and raw web scrapes
+*.sqlite
+*.sqlite3
+*.sqlite-shm
+*.sqlite-wal
+*.db
+*.log
+docs/brand/art/_logs/
+docs/brand/art/job*/
+docs/art/_logs/
+docs/art/job*/
+docs/brand/raw/
+docs/brand/inspiration/
+docs/effect-concurrency-study/raw/
+docs/quint-veil-study/raw/
+docs/smt-solvers-study/raw/
+
+# Internal workflow briefs, local playtest scratch, and private reference notes
+SHARD-COMMON.md
+audit/
+docs/WIKI-LLM-BRIEF.md
+games/selunecraft/*BRIEF.md
+games/selunecraft/playtest/
+mars-next/MASTER-MARS-NOTES.md
+mars-next/MASTER-NOTES-REQUEST.md
+mars-next/MASTER-NOTES-DONE
+mars-next/MARS-1.0-5ASTRA-BRIEF.md
+mars-next/DONE
+mars-site/*BRIEF.md
+mars-site/AUDIT-VERDICT
+mars-site/OPUS-AUDIT-REPORT.md
+mars-site/_verify/
+
+# Local test/cell scratch & OS files
+.DS_Store
+*.swp
+*.tmp
+.env
+.env.*

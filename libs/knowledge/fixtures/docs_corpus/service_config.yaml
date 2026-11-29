@@ -1,0 +1,10 @@
+service: ledgerflow
+auth:
+  verifier: auth.verify
+  clock_source: clock.now_ms
+ledger:
+  entry_handler: ledger.post
+  strict_conservation: true
+ratelimit:
+  checker: ratelimit.allow
+  burst_capacity: 100

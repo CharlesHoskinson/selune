@@ -1,0 +1,62 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/selunecraft/src/mesher"
+
+import {
+  "hoskinson/selunecraft/src/world",
+}
+
+// Values
+pub const TILE_BEDROCK : Double = 13.0
+
+pub const TILE_DIRT : Double = 2.0
+
+pub const TILE_GLASS : Double = 10.0
+
+pub const TILE_GRASS_SIDE : Double = 1.0
+
+pub const TILE_GRASS_TOP : Double = 0.0
+
+pub const TILE_LANTERN : Double = 11.0
+
+pub const TILE_LEAVES : Double = 8.0
+
+pub const TILE_MARBLE : Double = 9.0
+
+pub const TILE_MARBLE_RUNE : Double = 14.0
+
+pub const TILE_SAND : Double = 4.0
+
+pub const TILE_STONE : Double = 3.0
+
+pub const TILE_TEARS_CRYSTAL : Double = 12.0
+
+pub const TILE_WATER : Double = 5.0
+
+pub const TILE_WOOD_SIDE : Double = 6.0
+
+pub const TILE_WOOD_TOP : Double = 7.0
+
+pub const VERTEX_FLOATS : Int32 = 10
+
+pub fn block_face_tile(@world.World, Int32, Int32, Int32, Int32, Int32) -> Double
+
+pub fn mesh_chunk(@world.World, Int32) -> ChunkMesh
+
+pub fn vertex_ao(Bool, Bool, Bool) -> Double
+
+// Errors
+
+// Types and methods
+pub(all) struct ChunkMesh {
+  cx : Int32
+  cz : Int32
+  solid : Array[Double]
+  water : Array[Double]
+  glass : Array[Double]
+  glass_quads : Int32
+  quad_count : Int32
+}
+
+// Type aliases
+
+// Traits

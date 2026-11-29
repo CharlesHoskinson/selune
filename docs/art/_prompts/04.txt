@@ -1,0 +1,41 @@
+Follow tokenoptimizer. Use your image generation tool ($imagegen / image_gen) to create exactly one high-resolution architectural comparison chart and save it in the current directory as 04-trust-boundary-matrix.png. Format: landscape 3:2. Do not resize.
+
+Visual design: Crisp modern technical poster / decision matrix on light parchment-white background (#FDFDFB) with dark slate headers, subtle grid lines, clean color accents per column, crystal-clear legible sans-serif text.
+
+Title: "DESIGN DECISIONS & TRUST BOUNDARIES — MOONBIT AGENTIC VARIANT"
+Subtitle: "What each language ecosystem contributes, what is intentionally excluded, and where trust sits"
+
+Five vertical columns with distinct header accent stripes:
+Column 1 (Teal): "MOONBIT 1.0 RC"
+- Adopted: "Git source authority, moon ide, .mbti, native async, moon prove, x/crypto"
+- Excluded: "No custom VCS; moon prove not yet a merge gate"
+- Artifact: "libs/toolchain, libs/syntax, beta-app"
+- Trust Role: "CORE TRUSTED BASE"
+
+Column 2 (Cobalt Blue): "UNISON"
+- Adopted: "Content-addressed InterfaceDigest, BodyDigest, ClosureDigest, immutable shards"
+- Excluded: "Codebase-as-DB replacing Git; no cross-compiler hash promise"
+- Artifact: "libs/identity, libs/facts, libs/cache"
+- Trust Role: "CORE TRUSTED BASE (HASHING)"
+
+Column 3 (Amber): "TYPESCRIPT EFFECT"
+- Adopted: "Explicit ValidationServices DI, Outcome[A,E], bounded protected cleanup"
+- Excluded: "No Effect<A,E,R> monad wrapper (duplicates MoonBit async & errors)"
+- Artifact: "libs/runtime"
+- Trust Role: "CORE RUNTIME PATTERN"
+
+Column 4 (Emerald): "QUINT"
+- Adopted: "Commit & speculative merge-queue spec, Apalache check, trace conformance"
+- Excluded: "Does not prove implementation alone (paired with 1M-seed DST)"
+- Artifact: "spec/commit_queue.qnt, libs/sim"
+- Trust Role: "DESIGN & CONFORMANCE ASSURANCE"
+
+Column 5 (Violet): "LEAN (VIA VEIL)"
+- Adopted: "Machine-checked proof of one high-value commit invariant"
+- Excluded: "Not in commit critical path; heavy 5GB stack; missing Lean degrades cleanly"
+- Artifact: "Veil Invariant Pilot (M9)"
+- Trust Role: "OPTIONAL / OFF CRITICAL PATH"
+
+Bottom summary strip: "Core Principle: Nothing optional sits in the commit path. Evidence is scoped and never upgraded."
+
+Ensure clean spacing, sharp crisp lettering, zero typos. When done, reply with the saved file name only.

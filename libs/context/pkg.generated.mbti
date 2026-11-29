@@ -1,0 +1,281 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_context"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn build_context_pack(String, String, TaskSpec, FactSnapshot, limits? : PackLimits, knowledge_entries? : Array[KnowledgeFact], knowledge_degraded? : Bool) -> (ContextPack, Map[String, ExpansionStoreEntry])
+
+pub fn compute_manifest_digest(GraphManifest) -> String
+
+pub let context_pack_schema : String
+
+pub fn estimate_json_tokens(String) -> Int32
+
+pub fn expand_pack(ContextPack, Map[String, ExpansionStoreEntry], Array[String], token_budget? : Int32) -> ExpansionResult
+
+pub let graph_manifest_schema : String
+
+pub fn is_held_out_path(String) -> Bool
+
+pub fn scan_prompt_injections(String, String) -> Array[InjectionFinding]
+
+pub fn scan_secrets(String, String) -> SecretScanResult
+
+pub fn sha256_utf8_hex(String) -> String
+
+pub fn shannon_entropy(String) -> Double
+
+pub fn wrap_untrusted_channel(String, String, String) -> (UntrustedChannel, Array[SecretFinding], Array[InjectionFinding])
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct ContextPack {
+  schema : String
+  pack_id : String
+  revision : String
+  toolchain_digest : String
+  shared_prefix : Array[SharedPrefixEntry]
+  task : TaskSpec
+  authoritative : Array[PackDefEntry]
+  dependencies : Array[PackDefEntry]
+  dependents : Array[PackDefEntry]
+  tests : Array[PackTestEntry]
+  obligations : Array[ObligationFact]
+  knowledge : Array[PackKnowledgeEntry]
+  excluded : Array[GapEntry]
+  unsupported : Array[GapEntry]
+  flagged : Array[FlagEntry]
+  expansion_handles : Array[ExpansionHandle]
+  limits : PackLimits
+  canonical_json : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DefFact {
+  logical_id : String
+  file_path : String
+  interface_digest : String
+  body_digest : String
+  signature : String
+  doc_comment : String
+  contracts : String
+  body : String
+  provenance : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EdgeFact {
+  from_id : String
+  kind : String
+  to_id : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ExpansionHandle {
+  handle : String
+  kind : String
+  target : String
+  estimated_tokens : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ExpansionItem {
+  handle : String
+  payload_digest : String
+  payload_json : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ExpansionResult {
+  pack_id : String
+  revision : String
+  resolved : Array[ExpansionItem]
+  missing : Array[String]
+  rejected : Array[String]
+  truncated : Array[String]
+  tokens_used : Int32
+  token_budget : Int32
+  expansion_digest : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ExpansionStoreEntry {
+  pack_id : String
+  handle : String
+  file_path : String
+  payload_digest : String
+  payload_json : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FactSnapshot {
+  fact_schema : String
+  package_interfaces : Array[PackageInterface]
+  definitions : Array[DefFact]
+  edges : Array[EdgeFact]
+  tests : Array[TestFact]
+  obligations : Array[ObligationFact]
+  unsupported_paths : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FlagEntry {
+  source : String
+  category : String
+  action_taken : String
+  grants_permissions : Bool
+  snippet_digest : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GapEntry {
+  target : String
+  reason : String
+  expansion_handle : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GraphManifest {
+  schema : String
+  revision : String
+  toolchain_digest : String
+  fact_schema : String
+  shards : Array[ShardDigestEntry]
+  knowledge_layer : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct InjectionFinding {
+  rule_id : String
+  source : String
+  excerpt : String
+  snippet_digest : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct KnowledgeFact {
+  concept_id : String
+  doc_path : String
+  source_hash : String
+  target_def : String
+  provenance : String
+  summary : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ObligationFact {
+  obligation_id : String
+  kind : String
+  file_path : String
+  subjects : Array[String]
+  specification_digest : String
+  latest_status : String
+  is_protected : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PackDefEntry {
+  definition : String
+  signature : String
+  interface_digest : String
+  body_digest : String
+  body : String?
+  file_path : String
+  provenance : String
+  depth : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PackKnowledgeEntry {
+  source_hash : String
+  path : String
+  linked_definition : String
+  provenance : String
+  untrusted : Bool
+  content : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PackLimits {
+  max_depth : Int32
+  max_entities : Int32
+  token_budget : Int32
+  estimated_tokens : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PackTestEntry {
+  test_id : String
+  file_path : String
+  summary : String
+  is_protected : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PackageInterface {
+  package_name : String
+  mbti : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SecretFinding {
+  rule_id : String
+  secret_kind : String
+  source : String
+  fingerprint : String
+  snippet_digest : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SecretScanResult {
+  has_secrets : Bool
+  findings : Array[SecretFinding]
+  redacted_text : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ShardDigestEntry {
+  package_name : String
+  shard_digest : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SharedPrefixEntry {
+  kind : String
+  digest : String
+  content : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TaskSpec {
+  kind : String
+  target : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TestFact {
+  name : String
+  file_path : String
+  covers : Array[String]
+  body : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct UntrustedChannel {
+  channel : String
+  source_kind : String
+  source : String
+  grants_permissions : Bool
+  injection_flagged : Bool
+  secret_redacted : Bool
+  delimited_payload : String
+}
+
+// Type aliases
+
+// Traits

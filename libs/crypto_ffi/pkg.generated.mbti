@@ -1,0 +1,60 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_crypto_ffi"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const MBCRYPTO_ERR_CAPACITY : UInt32 = 4
+
+pub const MBCRYPTO_ERR_INTERNAL : UInt32 = 6
+
+pub const MBCRYPTO_ERR_INVALID_HANDLE : UInt32 = 2
+
+pub const MBCRYPTO_ERR_INVALID_LEN : UInt32 = 5
+
+pub const MBCRYPTO_ERR_NULL_ARG : UInt32 = 1
+
+pub const MBCRYPTO_ERR_PANIC_CONTAINED : UInt32 = 7
+
+pub const MBCRYPTO_ERR_STALE_HANDLE : UInt32 = 3
+
+pub const MBCRYPTO_OK : UInt32 = 0
+
+pub fn abi_version() -> UInt32
+
+pub fn active_slots_count() -> UInt32
+
+pub fn bytes_to_hex(FixedArray[Byte]) -> String
+
+pub fn ct_equal32(FixedArray[Byte], FixedArray[Byte]) -> Bool
+
+pub fn hmac_key_new(Bytes) -> HmacKeyHandle raise CryptoError
+
+pub fn hmac_key_new_utf8(String) -> HmacKeyHandle raise CryptoError
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub suberror CryptoError {
+  StatusError(code~ : UInt32, detail~ : UInt32)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub struct CryptoStatus {
+  code : UInt32
+  detail : UInt32
+}
+
+#derive(Eq, @debug.Debug)
+pub struct HmacKeyHandle {
+  raw : UInt64
+}
+pub fn HmacKeyHandle::free(Self) -> CryptoStatus raise CryptoError
+pub fn HmacKeyHandle::hmac_sha256(Self, Bytes) -> FixedArray[Byte] raise CryptoError
+pub fn HmacKeyHandle::hmac_sha256_hex(Self, Bytes) -> String raise CryptoError
+
+// Type aliases
+
+// Traits

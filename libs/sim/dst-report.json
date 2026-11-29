@@ -1,0 +1,31 @@
+{
+  "schema": "moonbit-dst-report/1",
+  "m4_campaign": {
+    "base_seed": "539365672",
+    "schedules_run": 1000000,
+    "total_steps": 25313986,
+    "total_invariant_checks": 26313986,
+    "total_commits_landed": 672276,
+    "total_replays": 133499,
+    "total_replay_conflicts": 33690,
+    "total_bisections": 172825,
+    "total_cancellations": 184567,
+    "total_reverts_landed": 58874,
+    "total_stale_attacks_rejected": 435872,
+    "total_worker_crashes": 120532,
+    "total_test_timeouts": 101953,
+    "total_midflight_callers": 6655,
+    "total_reorders": 6076332,
+    "total_lease_expiries": 44028,
+    "invariant_violations": 0,
+    "first_violation_seed": "0",
+    "first_violation_detail": "",
+    "campaign_checksum": "5911101907843523256"
+  },
+  "seed_reproducibility_verified": true,
+  "seed_reproducibility_schedules": 5000,
+  "seed_reproducibility_checksum": "6488085773263571421",
+  "effect_v4_dst_schedules": 10000,
+  "effect_v4_dst_violations": 0,
+  "effect_v4_negative_control_caught": true
+}

@@ -1,0 +1,124 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_cache"
+
+import {
+  "hoskinson/agentic_evidence",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const FULL_SAMPLE_RATE_BPS : Int32 = 10000
+
+pub const MIN_SAMPLE_RATE_BPS : Int32 = 100
+
+pub const MIN_WRITER_KEY_BYTES : Int32 = 32
+
+pub const SCHEMA_CACHE_KEY_V2 : String = "moonbit-cache-key/2"
+
+pub fn compute_cache_key(CacheKeyInput) -> String
+
+pub fn should_sample_hit(Int64, Int32, String, Int32) -> Bool
+
+pub fn sign_cache_write(String, Bytes, String, String) -> String
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum AuditEventKind {
+  Stored
+  AuditOnlyNonServable
+  AuditOnlyQuarantined
+  RejectedUntrustedWriter
+  RejectedInvalidSignature
+  RejectedMetadataMismatch
+  Quarantined
+  Unquarantined
+  LookupBypassedQuarantined
+  LookupRefusedNonServable
+  SampledHitVerifiedEvent
+  CacheDriftDetected
+  CacheUnavailableFallback
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CacheAuditEvent {
+  kind : AuditEventKind
+  cache_key : String
+  obligation : String
+  writer_id : String
+  detail : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CacheError {
+  InvalidSampleRateBps(Int32)
+  EmptyTrustedWriters
+  WeakWriterKey(writer_id~ : String, length~ : Int32)
+  UntrustedWriter(String)
+  InvalidWriterSignature(String)
+  EvidenceIntegrityError(@agentic_evidence.EvidenceError)
+  CacheDriftError(cache_key~ : String, obligation~ : String, cached_status~ : @agentic_evidence.EvidenceStatus, fresh_status~ : @agentic_evidence.EvidenceStatus)
+  CacheUnavailable(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CacheKeyInput {
+  obligation : String
+  method_name : String
+  specification_digest : String
+  closure_digest : String
+  toolchain_digest : String
+  flags : Array[String]
+  execution_policy : String
+}
+
+type CachedEntry
+
+pub struct EvidenceCache {
+  // private fields
+}
+pub fn EvidenceCache::audit_log(Self) -> Array[CacheAuditEvent]
+pub fn EvidenceCache::cached_count(Self) -> Int32
+pub fn EvidenceCache::drift_count(Self) -> Int32
+pub fn EvidenceCache::hits(Self) -> Int32
+pub fn EvidenceCache::is_quarantined(Self, String) -> Bool
+pub fn EvidenceCache::lookup(Self, key_input~ : CacheKeyInput, rerun_fresh~ : () -> @agentic_evidence.EvidenceRecord) -> Result[LookupOutcome, CacheError]
+pub fn EvidenceCache::lookup_or_run(Self, writer_id~ : String, writer_secret~ : Bytes, key_input~ : CacheKeyInput, candidate~ : String, definitions~ : Array[String], run_fresh~ : () -> @agentic_evidence.EvidenceRecord) -> Result[(LookupOutcome, @agentic_evidence.EvidenceRecord), CacheError]
+pub fn EvidenceCache::misses(Self) -> Int32
+pub fn EvidenceCache::new(writers~ : TrustedWriterRegistry, sample_rate_bps? : Int32, seed? : Int64) -> Result[Self, CacheError]
+pub fn EvidenceCache::quarantine(Self, String, String) -> Unit
+pub fn EvidenceCache::sampled_reruns(Self) -> Int32
+pub fn EvidenceCache::set_unavailable(Self, Bool) -> Unit
+pub fn EvidenceCache::store(Self, writer_id~ : String, writer_sig~ : String, cache_key~ : String, record~ : @agentic_evidence.EvidenceRecord) -> Result[StoreOutcome, CacheError]
+pub fn EvidenceCache::unquarantine(Self, String) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LookupOutcome {
+  Hit(@agentic_evidence.EvidenceRecord)
+  SampledHitVerified(cached~ : @agentic_evidence.EvidenceRecord, fresh~ : @agentic_evidence.EvidenceRecord)
+  Miss
+  BypassedQuarantined(String)
+  BypassedNonServable(@agentic_evidence.EvidenceStatus)
+  FreshDueToCacheUnavailable(@agentic_evidence.EvidenceRecord)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StoreOutcome {
+  Cached(String)
+  RecordedAuditOnlyNonServable(cache_key~ : String, status~ : @agentic_evidence.EvidenceStatus)
+  RecordedAuditOnlyQuarantined(cache_key~ : String, obligation~ : String)
+}
+
+pub struct TrustedWriterRegistry {
+  // private fields
+}
+pub fn TrustedWriterRegistry::count(Self) -> Int32
+pub fn TrustedWriterRegistry::is_trusted(Self, String) -> Bool
+pub fn TrustedWriterRegistry::new() -> Self
+pub fn TrustedWriterRegistry::register_checked(Self, String, Bytes) -> Result[Unit, CacheError]
+pub fn TrustedWriterRegistry::revoke(Self, String) -> Unit
+
+// Type aliases
+
+// Traits

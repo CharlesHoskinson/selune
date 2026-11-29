@@ -1,0 +1,34 @@
+///|
+/// Formal predicates for the 60-second Selûne bounded escrow counter starter.
+/// Verified by `moon prove` under both default `prelude_proof` and `prelude_proof_machine_int`.
+predicate add_in_range(a : Int64, b : Int64) {
+  (b >= 0L && a <= 9223372036854775807L - b) ||
+  (b < 0L && a >= (-9223372036854775807L - 1L) - b)
+}
+
+///|
+predicate valid_bounds(balance : Int64, cap : Int64) {
+  0L <= balance && balance <= cap
+}
+
+///|
+predicate can_deposit(balance : Int64, amount : Int64, cap : Int64) {
+  valid_bounds(balance, cap) && amount > 0L && amount <= cap - balance
+}
+
+///|
+predicate can_withdraw(balance : Int64, amount : Int64, cap : Int64) {
+  valid_bounds(balance, cap) && amount > 0L && amount <= balance
+}
+
+///|
+predicate conserves_total(
+  before_from : Int64,
+  before_to : Int64,
+  after_from : Int64,
+  after_to : Int64,
+) {
+  add_in_range(before_from, before_to) &&
+  add_in_range(after_from, after_to) &&
+  before_from + before_to == after_from + after_to
+}

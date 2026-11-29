@@ -1,0 +1,23 @@
+Follow tokenoptimizer. Use $imagegen to generate one crisp, publication-grade technical architecture diagram in landscape 3:2 (1536x1024) and save it directly to `docs/brand/art/03-selune-lunar-cell-lifecycle.png`. Do not resize the output image.
+
+Visual brief — "TEARS OF SELÛNE: WORKTREE CELLS & LUNAR-PHASE LIFECYCLE" (Engineering diagram uniting isolated agent worktree cells, object-store convergence, and 6-phase lunar GC):
+- Aesthetic: Clean modern technical systems blueprint with celestial precision on Astral Midnight (#070B16 background, #0D1528 containers, #14223D nodes, fine silver/aquamarine/cyan vector paths).
+- Header: `SELÛNE — WORKTREE CELLS, CONVERGENCE & LUNAR-PHASE GC` (sharp silver capitals, circumflex on `Û`).
+- Layout organized cleanly into three well-spaced bands / zones:
+  1. LEFT ZONE — `TEARS OF SELÛNE (ISOLATED AGENT CELLS)`:
+     - Three stacked translucent aquamarine-rimmed pods (`CELL 1`, `CELL 2`, `CELL N`), each drawn like a clean orbital capsule wrapped in a glowing double aquamarine ring labeled `WALL OF MOONLIGHT (bwrap + lock + refs/cells/*)`.
+     - Below them, a red/crimson umbra barrier icon (#F43F5E T-bar) labeled `DIRECT PUSH TO MASTER BLOCKED (HOOK VETO)`.
+  2. CENTER ZONE — `THE SILVER PATH (OBJECT-STORE CONVERGENCE)`:
+     - Solid silver-cyan arrows converging from all three cells into a vertical three-stage verification pipeline:
+       - Stage A (Cyan #38BDF8): `COMMIT QUEUE` / `git merge-tree --write-tree`
+       - Stage B (Aquamarine #38E8C6): `SEMANTIC REPLAY & EVIDENCE` / `moon check · test · prove · policy`
+       - Stage C (Silver #DCE7F5 + Aquamarine glow): `ATOMIC CAS UPDATE-REF` / `refs/heads/master`
+  3. RIGHT ZONE — `LUNAR-PHASE LIFECYCLE & SINGLE-COLLECTOR GC`:
+     - A crisp circular lunar orbital diagram displaying six engraved moon-phase medallions in sequence with clean directional arrows:
+       - `1. CREATED` (dark hollow New Moon ring, muted slate)
+       - `2. RUNNING` (Waxing Crescent, cyan #38BDF8)
+       - `3. SUBMITTED` (Full Moon, aquamarine #38E8C6)
+       - `4. SEALED` (Waning Crescent, amethyst #A78BFA)
+       - `6. RECLAIMED` (Dashed Dark Moon, silver-slate — center caption `SINGLE-COLLECTOR GC`)
+       - Branching from `RUNNING` / `SUBMITTED` via a crimson umbra arrow (#F43F5E) to `5. ABANDONED` (occluded Lunar Eclipse crimson ring), then feeding cleanly into `6. RECLAIMED`.
+- Strict typography discipline: Every single label spelled exactly as specified above, generously spaced, sharp high-contrast vector legibility, zero overlapping lines, zero extra fine-print prose.

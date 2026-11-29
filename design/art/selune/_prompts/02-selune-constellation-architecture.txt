@@ -1,0 +1,28 @@
+Follow tokenoptimizer. Use $imagegen to generate one crisp, publication-grade technical architecture diagram in landscape 3:2 (1536x1024) and save it directly to `docs/brand/art/02-selune-constellation-architecture.png`. Do not resize the output image.
+
+Visual brief — "SELÛNE — CONSTELLATION ARCHITECTURE" (Celestial star-chart engineering diagram mapping the 7 Silver Stars of Selûne around MoonBit 1.0 RC1 + Git):
+- Aesthetic: Crisp Swiss-precision technical systems diagram rendered as a dark celestial astrolabe chart on Astral Midnight (#070B16 canvas, #0D1528 inner plate, #1E3254 hairline orbital rings).
+- Top Title Bar: Left-aligned crisp silver title `SELÛNE` (with circumflex `Û`) followed by thin divider and `SEVEN-STAR CONSTELLATION ARCHITECTURE`. Top right pill badge in aquamarine: `MOONBIT 1.0 RC1 · APACHE-2.0`.
+- Central Core (Center of the circular star-chart):
+  - Luminous brushed-silver & moonglow aquamarine crescent emblem housing a clean circular core medallion labeled:
+    `MOONBIT 1.0 RC1 + GIT HUB`
+    `Single Source of Truth · .mbti`
+- Inner Orbital Ring (Solid Silver #DCE7F5 & Aquamarine #38E8C6 circle — labeled subtly `TRUSTED COMMIT CORE`):
+  - Seven evenly spaced, dark sea-blue rounded cards (#14223D with crisp 1.5px borders), each anchored by a bright 4-point silver star node on the orbital ring, with exact, concise, completely legible labels (no tiny paragraphs):
+    1. `1. SYNTAX & IDENTITY` / `Tree-sitter · Unison SHA-256` (amethyst accent star)
+    2. `2. FACT STORE` / `Sharded SQLite · SCIP` (silver accent star)
+    3. `3. EDIT & REPLAY` / `7 Semantic Ops · AST Merge` (cyan accent star)
+    4. `4. EVIDENCE & CACHE` / `bwrap Sandbox · DSSE/SLSA` (aquamarine accent star)
+    5. `5. WORKTREE CELLS` / `Isolation · 6-Phase GC` (aquamarine accent star)
+    6. `6. EFFECT RUNTIME` / `Fibers · Scopes · Queue` (cyan accent star)
+    7. `7. FORMAL ASSURANCE` / `moon prove · Quint · Veil · Lean 4` (amethyst accent star)
+- Outer Dashed Orbital Ring (Dotted Astral Amethyst #A78BFA dashed circle — labeled `OPTIONAL NON-AUTHORITATIVE OVERLAYS`):
+  - Left outer node (dotted amethyst border): `GRAPHIFY (OPT-IN)` / `Doc & ADR Context`
+  - Right outer node (dotted amethyst border): `OGS 1.1 / CYPHER` / `External Graph Export`
+  - Top-right outer gateway node (solid silver-cyan frame): `GATES OF THE MOON` / `CLI + Stateless MCP (1,000+ Agents)`
+- Clean Bottom Legend Bar (single horizontal strip):
+  - Solid Silver line = `Git & Compiler Core`
+  - Solid Aquamarine (#38E8C6) line = `Verified Evidence & Wards`
+  - Solid Cyan (#38BDF8) line = `Effect Concurrency & Replay`
+  - Dotted Amethyst (#A78BFA) line = `Optional / Derived Layer`
+- Typography: Crisp sans-serif headings + monospace sub-labels, high contrast (#F0F5FC and #A7BAD4), spacious margins, zero overlapping text, zero typos, zero filler paragraphs.

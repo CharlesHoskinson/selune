@@ -1,0 +1,146 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_syntax"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn apply_anchor_replacement(String, EditAnchor, String) -> String?
+
+pub fn detect_file_kind(String) -> FileKind
+
+pub fn extract_protected_obligations(SyntaxExtract) -> Array[DeclInfo]
+
+pub fn extract_source(String, path? : String, kind? : FileKind?) -> SyntaxExtract
+
+pub fn extract_trait_coherence_set(SyntaxExtract) -> Array[String]
+
+pub fn find_declaration(SyntaxExtract, String) -> DeclInfo?
+
+pub fn find_declarations_by_kind(SyntaxExtract, String) -> Array[DeclInfo]
+
+pub fn find_edit_anchor(SyntaxExtract, String, AnchorTarget) -> EditAnchor?
+
+pub fn parse_bridge_json(String) -> SyntaxExtract raise SyntaxJsonError
+
+pub fn to_json_string(SyntaxExtract) -> String
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub suberror SyntaxJsonError {
+  InvalidJson(String)
+  MissingField(String)
+  InvalidFieldType(String)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum AnchorTarget {
+  DeclAnchor
+  NameAnchor
+  SignatureAnchor
+  BodyAnchor
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DeclAnchors {
+  decl : EditAnchor
+  name : EditAnchor?
+  signature : EditAnchor?
+  body : EditAnchor?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DeclInfo {
+  kind : String
+  name : String
+  receiver : String?
+  trait_name : String?
+  target_type : String?
+  visibility : String
+  is_async : Bool
+  is_extern : Bool
+  extern_linkage : String?
+  extern_source : String?
+  attributes : Array[String]
+  derives : Array[String]
+  has_body : Bool
+  span : Span
+  name_span : Span?
+  signature_span : Span?
+  body_span : Span?
+  signature_text : String
+  body_text : String?
+  anchors : DeclAnchors
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EditAnchor {
+  start_byte : Int32
+  end_byte : Int32
+  start_line : Int32
+  end_line : Int32
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum FileKind {
+  Mbt
+  Mbti
+  MoonPkg
+  Mbtp
+}
+pub fn FileKind::from_string(String) -> Self?
+pub fn FileKind::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ForeignExport {
+  kind : String
+  name : String
+  target : String
+  symbol : String
+  span : Span
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ImportEntry {
+  pkg : String
+  alias_ : String?
+  for_kind : String
+  span : Span
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Span {
+  start_byte : Int32
+  end_byte : Int32
+  start_row : Int32
+  start_col : Int32
+  end_row : Int32
+  end_col : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SyntaxError {
+  kind : String
+  span : Span
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SyntaxExtract {
+  schema : String
+  grammar : String
+  file_kind : FileKind
+  path : String
+  has_error : Bool
+  error_count : Int32
+  errors : Array[SyntaxError]
+  package_name : String?
+  imports : Array[ImportEntry]
+  foreign_exports : Array[ForeignExport]
+  declarations : Array[DeclInfo]
+}
+
+// Type aliases
+
+// Traits

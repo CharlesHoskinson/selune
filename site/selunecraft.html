@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Examples: Ledgerflow &amp; SelûneCraft — Selûne Documentation</title>
+  <meta name="description" content="Explore Selûne's two end-to-end MoonBit 1.0 RC1 examples: 7-package beta-app/ledgerflow (double-entry accounting + Worked Examples A &amp; B) and SelûneCraft (WebGL2 browser E2E fixture checked against SC-001..SC-006).">
+  <link rel="stylesheet" href="css/site.css">
+  <script type="module" src="js/site.js"></script>
+</head>
+<body data-page="selunecraft">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand-link" href="index.html" aria-label="Selûne Home">
+        <span class="icon" data-icon="astrolabe"></span>
+        <span>SELÛNE</span>
+      </a>
+
+      <nav class="site-nav" aria-label="Primary">
+        <a href="index.html">Overview</a>
+        <a href="tools.html">Tools &amp; API</a>
+        <a href="architecture.html">Architecture</a>
+        <a href="verification.html">Verification</a>
+        <a href="mars.html">MARS 1.0</a>
+        <a href="selunecraft.html" aria-current="page">Examples</a>
+      </nav>
+
+      <div class="header-controls">
+        <div class="search-wrap">
+          <span class="icon" data-icon="search"></span>
+          <input id="site-search" type="search" placeholder="Search libs, CLI, MCP, MARS..." aria-label="Search Selûne documentation" autocomplete="off">
+          <span class="search-kbd" aria-hidden="true">/</span>
+          <ul id="search-results" aria-label="Search results" hidden></ul>
+        </div>
+        <button id="theme-toggle" type="button" aria-label="Toggle color theme" aria-pressed="false">
+          <span class="icon" data-icon="sun"></span><span>Vellum</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="page-shell doc-layout doc-layout--left">
+    <aside class="toc" aria-label="On this page">
+      <div class="toc-title">On this page</div>
+      <ul>
+        <li><a href="#selunecraft-demo">SelûneCraft E2E Fixture</a></li>
+        <li><a href="#selunecraft-arch">SelûneCraft Architecture</a></li>
+        <li><a href="#selunecraft-controls">Controls &amp; Benchmark Drawer</a></li>
+        <li><a href="#ledgerflow">beta-app/ledgerflow</a></li>
+        <li><a href="#benchmark-provenance">Benchmark Provenance</a></li>
+        <li><a href="#worked-examples">Worked Examples A &amp; B</a></li>
+        <li><a href="#fault-injections">8 Fault Injections</a></li>
+      </ul>
+    </aside>
+
+    <main id="main-content" class="doc-main">
+      <h1>End-to-End Examples: SelûneCraft &amp; Ledgerflow</h1>
+      <p class="lead">
+        Selûne exercises its toolchain on two multi-package MoonBit 1.0 RC1 fixtures: <strong>SelûneCraft</strong> (a browser WebGL2 voxel fixture verified against DrWatt/OpenSpec requirements <a href="https://github.com/CharlesHoskinson/selune/blob/master/specifications/selunecraft-e2e.md" target="_blank" rel="noopener"><code>SC-001</code>..<code>SC-006</code></a>) and <strong>Ledgerflow</strong> (a 7-package double-entry accounting workspace exercising semantic replay, formal arithmetic proofs, and all 8 fault-injection scenarios).
+      </p>
+
+      <details class="mobile-toc">
+        <summary>On this page</summary>
+        <ul>
+          <li><a href="#selunecraft-demo">SelûneCraft E2E Fixture</a></li>
+          <li><a href="#selunecraft-arch">SelûneCraft Architecture</a></li>
+          <li><a href="#selunecraft-controls">Controls &amp; Benchmark Drawer</a></li>
+          <li><a href="#ledgerflow">beta-app/ledgerflow</a></li>
+          <li><a href="#benchmark-provenance">Benchmark Provenance</a></li>
+          <li><a href="#worked-examples">Worked Examples A &amp; B</a></li>
+          <li><a href="#fault-injections">8 Fault Injections</a></li>
+        </ul>
+      </details>
+
+      <section id="selunecraft-demo">
+        <figure class="plate" style="margin-bottom: 1.25rem;">
+          <img src="assets/selunecraft-logo.png" alt="SelûneCraft emblem showing the voxel Moonstone Shrine beneath a crescent moon and seven stars" width="1536" height="1024" loading="eager">
+          <figcaption>SelûneCraft — MoonBit 1.0 RC1 WebGL2 end-to-end voxel fixture (<code>SC-001</code>..<code>SC-006</code>).</figcaption>
+        </figure>
+
+        <div class="callout">
+          <h2>SelûneCraft — MoonBit 1.0 RC1 Browser E2E Fixture (<code>SC-001</code>..<code>SC-006</code>)</h2>
+          <p>World generation (<code>7&times;7</code> chunks = <code>602,112</code> voxels, <code>SC-001</code>), neighbor face culling and 4-corner smooth ambient occlusion (<code>SC-002</code>), swept AABB physics and Amanatides–Woo 3D DDA raycasting (<code>SC-003</code>), JS ESM bridge exports (<code>SC-004</code>), collapsible telemetry drawer (<code>SC-005</code>), and interactive micro-benchmark kernel (<code>SC-006</code>) compiled directly from MoonBit 1.0 RC1 into a zero-dependency WebGL2 + Web Audio experience.</p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="selunecraft-launcher.html"><span class="icon" data-icon="play"></span> Open SelûneCraft Launcher</a>
+            <a class="btn btn-secondary" href="play/index.html"><span class="icon" data-icon="play"></span> Play Direct</a>
+            <a class="btn btn-secondary" href="https://github.com/CharlesHoskinson/selune/tree/master/games/selunecraft" target="_blank" rel="noopener"><span class="icon" data-icon="external"></span> View Source on GitHub</a>
+            <a class="btn btn-secondary" href="https://github.com/CharlesHoskinson/selune/blob/master/specifications/selunecraft-e2e.md" target="_blank" rel="noopener">Spec <code>SC-001..SC-006</code></a>
+          </div>
+          <p class="play-requirements" style="margin-top: 0.75rem; margin-bottom: 0;"><strong>Browser note:</strong> Use the interactive HTML launcher to configure seed, time of day, movement mode, and benchmark drawer before entering the world. Playable SelûneCraft requires a desktop browser with <strong>WebGL2, a keyboard, and a mouse</strong>.</p>
+        </div>
+
+        <div class="grid-auto" style="margin-top: 1.25rem;">
+          <div class="plate">
+            <strong>35.9 KiB Wasm-GC</strong>
+            <p>Compiled MoonBit 1.0 RC1 release Wasm-GC engine bundle.</p>
+            <span class="badge badge-measured">Measured Live</span>
+          </div>
+          <div class="plate">
+            <strong>100.1 KiB JS ESM</strong>
+            <p>Zero-dependency JavaScript ESM bridge deployed directly to <code>site/play/</code>.</p>
+            <span class="badge badge-measured">Measured Live</span>
+          </div>
+          <div class="plate">
+            <strong>98.4% Face Culling</strong>
+            <p>49/49 chunks meshed into 60,576 quads with smooth 4-corner ambient occlusion.</p>
+            <span class="badge badge-measured">Measured Live</span>
+          </div>
+          <div class="plate">
+            <strong>322,581 Raycasts / s</strong>
+            <p>Measured live via <code>mc_bench_tick(2000)</code> (6.20 ms) in headless Chromium WebGL2.</p>
+            <span class="badge badge-measured">Measured Live</span>
+          </div>
+        </div>
+      </section>
+
+      <section id="selunecraft-arch">
+        <h2>SelûneCraft Package Architecture</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Package</th>
+                <th>Path</th>
+                <th>Requirement &amp; Measured Output</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>hoskinson/selunecraft/src/world</code></td>
+                <td><code>games/selunecraft/src/world/</code></td>
+                <td><code>SC-001</code> — Deterministic 64-bit seeded <code>7&times;7</code> chunk grid (<code>112&times;48&times;112</code> voxels), sandy shores, water lakes (<code>WATER_LEVEL = 14</code>), underground caverns, trees, and the House of the Moon marble shrine.</td>
+              </tr>
+              <tr>
+                <td><code>hoskinson/selunecraft/src/mesher</code></td>
+                <td><code>games/selunecraft/src/mesher/</code></td>
+                <td><code>SC-002</code> — Neighbor face culling (<strong>98.40%</strong> culled across 49 chunks / 60,576 quads), 4-corner smooth AO with diagonal anisotropy flip, separate solid &amp; translucent water buffers, packed 9-float stride <code>[x,y,z,u,v,tile,shade,ao,emissive]</code>.</td>
+              </tr>
+              <tr>
+                <td><code>hoskinson/selunecraft/src/physics</code></td>
+                <td><code>games/selunecraft/src/physics/</code></td>
+                <td><code>SC-003</code> — Per-axis swept AABB collision, gravity, swimming/buoyancy, creative flight, Amanatides–Woo 3D DDA voxel raycasting (up to 7.0 blocks), and break/place player-AABB overlap protection.</td>
+              </tr>
+              <tr>
+                <td><code>hoskinson/selunecraft/src/web</code></td>
+                <td><code>games/selunecraft/src/web/</code></td>
+                <td><code>SC-004</code>, <code>SC-006</code> — MoonBit 1.0 RC1 JS ESM + Wasm-GC bridge exporting all 9 kernel functions (<code>mc_init</code>, <code>mc_step</code>, <code>mc_set_slot</code>, <code>mc_set_time</code>, <code>mc_break</code>, <code>mc_place</code>, <code>mc_dirty_count</code>, <code>mc_pop_chunk_mesh</code>, <code>mc_bench_tick</code>).</td>
+              </tr>
+              <tr>
+                <td>WebGL2 Browser Host</td>
+                <td><code>games/selunecraft/web/</code> (deployed at <code>site/play/</code>)</td>
+                <td><code>SC-005</code> — Procedural 64&times;64 16-tile pixel-art atlas (<code>gl.NEAREST</code>), GLSL ES 3.00 chunk + sky dome shaders, Web Audio synth, and collapsible <code>[B]</code> real-time telemetry drawer.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="selunecraft-controls">
+        <h2>Controls &amp; Collapsible Benchmark Drawer (<code>[B]</code>)</h2>
+        <p>Press <kbd>B</kbd> while playing SelûneCraft to toggle the collapsible live benchmark drawer (<code>SC-005</code>): monitor a 10 Hz frame-time sparkline, MoonBit <code>mc_step</code> and mesher timings, culling ratio, and run an interactive 2,000-iteration MoonBit micro-benchmark (<code>SC-006</code>).</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Input</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> / Arrows</td>
+                <td>Move horizontally across the voxel terrain</td>
+              </tr>
+              <tr>
+                <td>Mouse (Pointer Lock / Drag)</td>
+                <td>Look around</td>
+              </tr>
+              <tr>
+                <td><kbd>Space</kbd> / <kbd>Shift</kbd></td>
+                <td>Jump, swim up, or ascend / descend in Creative Flight</td>
+              </tr>
+              <tr>
+                <td>Left Click / Right Click (<kbd>E</kbd>)</td>
+                <td>Break targeted voxel / Place active hotbar block</td>
+              </tr>
+              <tr>
+                <td><kbd>1</kbd>–<kbd>9</kbd> or Wheel</td>
+                <td>Select block (Grass, Dirt, Stone, Moon Marble, Timber, Leaves, Starlight Glass, Silverfire Lantern, Tears Crystal)</td>
+              </tr>
+              <tr>
+                <td><kbd>T</kbd> / <kbd>F</kbd> / <kbd>B</kbd> / <kbd>R</kbd> / <kbd>M</kbd></td>
+                <td>Toggle Day / Astral Midnight · Creative Flight · Benchmark Drawer · New Seed · Audio Mute</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="code-block">
+          <pre><code class="language-bash"># Run SelûneCraft locally from the repository
+cd games/selunecraft &amp;&amp; ./play.sh
+# Rebuild both JS ESM and Wasm-GC bundles from MoonBit 1.0 RC1 source
+export PATH="$HOME/.moon/bin:$PATH"
+moon test --target js --deny-warn &amp;&amp; moon build --target js --release &amp;&amp; moon build --target wasm-gc --release</code></pre>
+          <button class="copy-btn" type="button" data-copy>Copy</button>
+        </div>
+      </section>
+
+      <section id="ledgerflow">
+        <h2><code>beta-app/ledgerflow</code> — 7-Package Double-Entry Accounting Fixture</h2>
+        <p><code>beta-app/ledgerflow</code> is a 7-package MoonBit 1.0 RC1 application (<code>clock</code>, <code>auth</code>, <code>ledger</code>, <code>ledger/kernel</code>, <code>ratelimit</code>, <code>api</code>, <code>cli</code>) with an isolated held-out acceptance module (<code>held_out_tests/</code>) and non-code design documentation (<code>docs/</code>), exercising every Selûne commit-queue, identity, sandbox, and integrity gate end-to-end.</p>
+
+        <div class="grid-3">
+          <article class="panel trust-core">
+            <h3><code>packages/clock</code> &amp; <code>packages/auth</code></h3>
+            <p>Deterministic fake/wall <code>Clock</code> trait and keyed HMAC-SHA256 token verification with explicit trusted-clock expiry and subject normalization.</p>
+          </article>
+          <article class="panel trust-core">
+            <h3><code>packages/ledger</code> + <code>kernel/</code></h3>
+            <p>Double-entry accounting journal with immutable copied posting arrays, conservation-of-value invariants, QuickCheck properties, and <strong>6/6 live <code>moon prove</code></strong> checked <code>Int64</code> overflow-safe goals (both default &amp; <code>prelude_proof_machine_int</code>, 0 timeouts).</p>
+          </article>
+          <article class="panel trust-core">
+            <h3><code>packages/ratelimit</code>, <code>api</code> &amp; <code>cli</code></h3>
+            <p>Fractional-remainder token bucket rate limiter (with explicit permanent denial when <code>cost &gt; capacity</code>), authenticated request router, and runnable CLI demo verifying conservation and zero trial balance.</p>
+          </article>
+        </div>
+      </section>
+
+      <section id="benchmark-provenance">
+        <h2>Paired A–G Benchmark Provenance on Ledgerflow</h2>
+        <p>The refreshed paired benchmark suite (<code>reports/BENCHMARK-REPORT.md</code>, 810 raw trials across all 7 Ledgerflow packages + 4 design docs, task-clustered 95% CIs) separates live measurements from analytical sensitivity models and offline-omitted services:</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Benchmark Surface</th>
+                <th>Reported Finding</th>
+                <th>Provenance</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Blinded Live Retrieval (Arms A–E, G)</strong></td>
+                <td>SQLite fact store (Arm C) achieves <code>0.95 ms</code> wall &amp; <code>87.59%</code> recall vs <code>moon ide</code> (<code>319.40 ms</code>, <code>56.02%</code>) and <code>rg</code> (<code>24.79 ms</code>, <code>79.26%</code>). Context Packs split <code>2,389</code> tokens into <code>shared_prefix</code>; Graphify lifts recall to <code>95.00%</code> at <code>+2,613.6</code> tokens; Full Stack (Arm G) vs <code>rg</code> cuts <code>-2,599.9</code> tokens &amp; <code>-13.57 ms</code> live (<strong>identical retrieval to Arm D</strong>; the recall CI crosses zero).</td>
+                <td><span class="badge badge-measured">Measured Live</span></td>
+              </tr>
+              <tr>
+                <td><strong>End-to-End Cost &amp; Fleet Scaling</strong></td>
+                <td>Modeled cost-per-accepted (including Arm G vs Arm D cost gap), retry, human-review, and 10/100/1,000-agent scaling projections are analytical sensitivity outputs over transparent unit weights — never claimed as measured production defaults.</td>
+                <td><span class="badge badge-simulated">Sensitivity Model</span></td>
+              </tr>
+              <tr>
+                <td><strong>Neo4j Bolt Query (Arm F)</strong></td>
+                <td>OGS Cypher script export is measured live (<code>0.48 ms</code>, <code>61,380 B</code>); live Neo4j Bolt daemon queries are explicitly excluded offline rather than approximated.</td>
+                <td><span class="badge ev-unsupported">Not Measured Offline</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="worked-examples">
+        <h2>Worked Examples A &amp; B</h2>
+        <div class="grid-2">
+          <article class="panel trust-core">
+            <h3>Worked Example A: Cross-Package Signature Refactor</h3>
+            <p>Migrates <code>auth.verify(token)</code> to require an explicit <code>Clock</code> parameter and updates every cross-package caller across <code>ratelimit</code>, <code>api</code>, and tests using <code>agentic context build</code> &rarr; <code>impact</code> &rarr; <code>propose</code> &rarr; sandboxed <code>validate</code> &rarr; atomic CAS <code>commit</code>.</p>
+          </article>
+          <article class="panel trust-core">
+            <h3>Worked Example B: Concurrent Rename + Caller Edit Replay</h3>
+            <p>From the same base commit, Agent 1 renames <code>normalize_subject</code> to <code>canonicalize_subject</code> via compiler-resolved <code>Rename</code> while Agent 2 edits a caller body via <code>ReplaceBody</code>. Raw 3-way <code>git merge-file</code> conflicts; Selûne semantic replay lands both cleanly while reusing evidence cache hits on untouched packages.</p>
+          </article>
+        </div>
+      </section>
+
+      <section id="fault-injections">
+        <h2>All 8 Architecture Sec 19A Fault Injections &amp; Held-Out Isolation</h2>
+        <p>Verified via <code>benchmark/e2e_beta_verify.py</code> against isolated scratch copies of <code>beta-app/ledgerflow</code>:</p>
+        <ol>
+          <li><strong>Body-only unrelated edit</strong> — <code>InterfaceDigest</code> unchanged; untouched dependents remain cache hits.</li>
+          <li><strong>Interface change inside read set</strong> — Stale read set detected; candidate replays onto moved head.</li>
+          <li><strong>Mid-flight new caller</strong> — Speculative whole-program <code>moon check</code> catches missing migration and triggers bisection/replay.</li>
+          <li><strong>Wrong-candidate evidence</strong> — Commit gate rejects evidence bound to a different closure or candidate ID.</li>
+          <li><strong>Test timeout</strong> — Recorded strictly as <code>timeout</code> (non-cacheable, never upgraded to <code>passed</code>).</li>
+          <li><strong>Deleted or weakened failing test</strong> — Anti-cheat integrity gate vetoes weakening diffs without independent reviewer approval.</li>
+          <li><strong>Prompt-injection doc comment</strong> — Quarantined in context pack with <code>grants_permissions=false</code>.</li>
+          <li><strong>Stale or unavailable Graphify layer</strong> — Fails open cleanly on authoritative compiler facts while <code>held_out_tests/</code> stays strictly outside context packs.</li>
+        </ol>
+      </section>
+    </main>
+  </div>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <p><strong>Selûne</strong> — MoonBit 1.0 RC1 Agentic Programming Platform · Apache-2.0 License</p>
+      <div class="footer-links">
+        <a href="https://github.com/CharlesHoskinson/selune">GitHub Repository</a>
+        <a href="index.html">Overview</a>
+        <a href="tools.html">Tool Catalog</a>
+        <a href="architecture.html">Architecture</a>
+        <a href="verification.html">Verification</a>
+        <a href="mars.html">MARS 1.0</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

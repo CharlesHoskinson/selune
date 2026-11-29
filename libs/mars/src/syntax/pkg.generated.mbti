@@ -1,0 +1,138 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_mars/src/syntax"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn block_the_form(Block) -> String?
+
+pub fn canonical_row_hash(Block) -> String
+
+pub fn expand_selector(String) -> Array[String]
+
+pub fn field_canonical_tokens(FieldEntry) -> Array[String]
+
+pub fn lex_mars(String, String) -> (Array[Token], Array[Diagnostic])
+
+pub fn parse_mars(String, String) -> MarsDocument
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct ArtifactRef {
+  path : String
+  sha256 : String
+  span : Span
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Block {
+  kind : String
+  id : String
+  title : String
+  fields : Array[FieldEntry]
+  row_hash : String
+  span : Span
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DeltaItem {
+  section : String
+  block : Block?
+  target_id : String
+  reason : String
+  successor : String
+  rename_to : String
+  auth_id : String
+  auth_sha256 : String
+  span : Span
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Diagnostic {
+  severity : String
+  code : String
+  message : String
+  span : Span
+  block_id : String
+  hint : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Directive {
+  kind : String
+  alias_name : String
+  target_path : String
+  sha256 : String
+  identities_path : String
+  identities_sha256 : String
+  selectors : Array[String]
+  span : Span
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FieldEntry {
+  key : String
+  raw_args : Array[String]
+  raw_tokens : Array[String]
+  token_kinds : Array[String]
+  span : Span
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MarsDocument {
+  lang_version : String
+  is_delta : Bool
+  name : String
+  version : String
+  source_sha256 : String
+  directives : Array[Directive]
+  blocks : Array[Block]
+  delta_items : Array[DeltaItem]
+  diagnostics : Array[Diagnostic]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Span {
+  file : String
+  line : Int32
+  col : Int32
+}
+pub fn Span::new(String, Int32, Int32) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Token {
+  kind : TokenKind
+  lexeme : String
+  span : Span
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TokenKind {
+  Word(String)
+  Ext(String)
+  Range(String)
+  Semver(String)
+  Date(String)
+  Nat(String)
+  VersionNum(String)
+  StringLit(String)
+  HexString(String)
+  EarsString(String)
+  Term(String)
+  Colon
+  ColonEq
+  Comma
+  LBrace
+  RBrace
+  Eq
+  Newline
+  Eof
+}
+
+// Type aliases
+
+// Traits

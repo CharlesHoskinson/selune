@@ -1,0 +1,8 @@
+import {
+  "moonbitlang/core/encoding/utf8",
+}
+
+options(
+  "native-stub": [ "mbcrypto_stub.c" ],
+  "link": { "native": { "cc-link-flags": "-pthread" } },
+)

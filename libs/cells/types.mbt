@@ -1,0 +1,527 @@
+// Agent Worktree Cells — Core Types, State Enums, Config, and Metrics
+// Authoritative spec: Agent_Worktrees_Isolation_GC_Convergence (28 Nov 2026)
+
+///|
+/// Six-state cell lifecycle (Sec 7, Fig 2).
+/// Every path ends in Reclaimed:
+///   Created -> Running -> Submitted | Abandoned -> Sealed -> Reclaimed
+/// (A cell stuck in Created whose lease expires can also move to Abandoned.)
+#derive(Eq, Debug)
+pub(all) enum CellState {
+  Created
+  Running
+  Submitted
+  Abandoned
+  Sealed
+  Reclaimed
+}
+
+///|
+pub fn CellState::as_wire_string(self : CellState) -> String {
+  match self {
+    Created => "created"
+    Running => "running"
+    Submitted => "submitted"
+    Abandoned => "abandoned"
+    Sealed => "sealed"
+    Reclaimed => "reclaimed"
+  }
+}
+
+///|
+pub fn CellState::from_wire_string(s : String) -> CellState? {
+  match s {
+    "created" => Some(Created)
+    "running" => Some(Running)
+    "submitted" => Some(Submitted)
+    "abandoned" => Some(Abandoned)
+    "sealed" => Some(Sealed)
+    "reclaimed" => Some(Reclaimed)
+    _ => None
+  }
+}
+
+///|
+pub fn CellState::is_terminal(self : CellState) -> Bool {
+  match self {
+    Reclaimed => true
+    _ => false
+  }
+}
+
+///|
+/// Actors in the cell isolation model (Sec 1, 5, 7, 8, 9).
+#derive(Eq, Debug)
+pub(all) enum CellRole {
+  Agent
+  Supervisor
+  Queue
+  Collector
+}
+
+///|
+pub fn CellRole::as_wire_string(self : CellRole) -> String {
+  match self {
+    Agent => "agent"
+    Supervisor => "supervisor"
+    Queue => "queue"
+    Collector => "collector"
+  }
+}
+
+///|
+/// Positive cgroup process-termination observation (P0-12 / F03).
+/// NEVER conflates an observation/I/O error with a confirmed empty/dead cgroup.
+#derive(Eq, Debug)
+pub(all) enum CgroupObservation {
+  ConfirmedAbsent
+  ConfirmedEmpty
+  Populated(Int)
+  ObservationError(String)
+}
+
+///|
+pub fn CgroupObservation::is_confirmed_dead(self : CgroupObservation) -> Bool {
+  match self {
+    ConfirmedAbsent | ConfirmedEmpty => true
+    Populated(_) | ObservationError(_) => false
+  }
+}
+
+///|
+/// Registry record for a single cell (Sec 6).
+/// State mutations are compare-and-swap on `version`, judged on the registry host clock.
+/// `collector_owner` + `collector_fence` atomically fence collectors and renewals before destructive work.
+#derive(Eq, Debug)
+pub(all) struct CellRecord {
+  cell : String
+  task : String
+  host : String
+  path : String
+  cgroup : String
+  base : String
+  state : CellState
+  candidate : String?
+  candidate_ref : String?
+  salvage_ref : String?
+  salvage_expires_ms : Int64?
+  hold_expires_ms : Int64?
+  lease_expires_ms : Int64
+  created_ms : Int64
+  updated_ms : Int64
+  sealed_ms : Int64?
+  reclaimed_ms : Int64?
+  disk_bytes : Int64
+  collector_owner : String?
+  collector_fence : Int64
+  collector_lease_expires_ms : Int64
+  version : Int64
+}
+
+///|
+/// Hub & cell-pool policy configuration (Sec 4, 5, 6, 9).
+#derive(Eq, Debug)
+pub(all) struct HubConfig {
+  hub_path : String
+  cells_root : String
+  trash_root : String
+  golden_worktree : String?
+  default_lease_ms : Int64
+  renew_interval_ms : Int64
+  salvage_ttl_ms : Int64
+  candidate_orphan_grace_ms : Int64
+  gc_prune_expire : String
+  high_water_bytes : Int64
+  max_cells : Int
+  per_cell_max_bytes : Int64
+  max_salvage_bytes : Int64
+  salvage_exclude_dirs : Array[String]
+}
+
+///|
+pub fn HubConfig::default(
+  hub_path : String,
+  cells_root : String,
+  trash_root : String,
+) -> HubConfig {
+  {
+    hub_path,
+    cells_root,
+    trash_root,
+    golden_worktree: None,
+    default_lease_ms: 600_000L, // 10 minutes (generous lease)
+    renew_interval_ms: 60_000L, // 1 minute renewal
+    salvage_ttl_ms: 259_200_000L, // 3 days
+    candidate_orphan_grace_ms: 300_000L, // 5 minutes
+    gc_prune_expire: "3.days.ago",
+    high_water_bytes: 10_737_418_240L, // 10 GiB default cap
+    max_cells: 64,
+    per_cell_max_bytes: 2_147_483_648L, // 2 GiB per cell
+    max_salvage_bytes: 52_428_800L, // 50 MiB salvage cap
+    salvage_exclude_dirs: ["_build", "target", ".cell_tmp", ".cell_home", ".cell_objects", ".mooncakes"],
+  }
+}
+
+///|
+/// Per-cell sandbox and cgroup limits (Sec 5).
+#derive(Eq, Debug)
+pub(all) struct SandboxPolicy {
+  unshare_pid : Bool
+  unshare_net : Bool
+  memory_max_mb : Int
+  memory_swap_max_mb : Int
+  tasks_max : Int
+  cpu_quota_pct : Int
+  readonly_refs : Bool
+  hide_sibling_cells : Bool
+  moon_home : String?
+  extra_ro_binds : Array[String]
+}
+
+///|
+pub fn SandboxPolicy::default() -> SandboxPolicy {
+  {
+    unshare_pid: true,
+    unshare_net: true,
+    memory_max_mb: 4096,
+    memory_swap_max_mb: 512,
+    tasks_max: 256,
+    cpu_quota_pct: 200,
+    readonly_refs: true,
+    hide_sibling_cells: true,
+    moon_home: None,
+    extra_ro_binds: [],
+  }
+}
+
+///|
+/// Fixed 8-step idempotent reclaim order (Sec 9, p.11).
+/// Ordering invariant: Kill -> Salvage -> Unlock -> Quarantine -> Prune -> Delete -> DropRefs -> MarkReclaimed.
+#derive(Eq, Debug)
+pub(all) enum ReclaimStep {
+  KillCgroup
+  Salvage
+  Unlock
+  Quarantine
+  PruneMetadata
+  DeleteTrash
+  DropRefs
+  MarkReclaimed
+}
+
+///|
+pub fn ReclaimStep::order_index(self : ReclaimStep) -> Int {
+  match self {
+    KillCgroup => 1
+    Salvage => 2
+    Unlock => 3
+    Quarantine => 4
+    PruneMetadata => 5
+    DeleteTrash => 6
+    DropRefs => 7
+    MarkReclaimed => 8
+  }
+}
+
+///|
+pub fn ReclaimStep::as_wire_string(self : ReclaimStep) -> String {
+  match self {
+    KillCgroup => "kill_cgroup"
+    Salvage => "salvage"
+    Unlock => "unlock"
+    Quarantine => "quarantine"
+    PruneMetadata => "prune_metadata"
+    DeleteTrash => "delete_trash"
+    DropRefs => "drop_refs"
+    MarkReclaimed => "mark_reclaimed"
+  }
+}
+
+///|
+/// All 7 rows of the bidirectional reconciliation table (Sec 9, p.12).
+#derive(Eq, Debug)
+pub(all) enum ReconcileKind {
+  /// Row 1: Worktree in `git worktree list --porcelain` carrying cell marker, without live lease -> Run reclaim
+  OrphanWorktreeMarked
+  /// Row 2: Worktree with NO cell marker -> Leave alone and report
+  UnmanagedWorktreeUntouched
+  /// Row 3: Directory under cells volume without worktree metadata -> Quarantine and delete
+  OrphanCellDir
+  /// Row 4: Worktree metadata without a directory -> `git worktree prune`
+  OrphanWorktreeMeta
+  /// Row 5: Control group named for a cell without a live lease -> Kill and remove
+  OrphanCgroup
+  /// Row 6: `refs/candidates/*` without a queue entry -> Report, then delete after grace period
+  OrphanCandidateRef
+  /// Row 7: Lease in state `Running` without a control group with processes -> Mark Abandoned
+  StaleRunningLease
+}
+
+///|
+pub fn ReconcileKind::as_wire_string(self : ReconcileKind) -> String {
+  match self {
+    OrphanWorktreeMarked => "orphan_worktree_marked"
+    UnmanagedWorktreeUntouched => "unmanaged_worktree_untouched"
+    OrphanCellDir => "orphan_cell_dir"
+    OrphanWorktreeMeta => "orphan_worktree_meta"
+    OrphanCgroup => "orphan_cgroup"
+    OrphanCandidateRef => "orphan_candidate_ref"
+    StaleRunningLease => "stale_running_lease"
+  }
+}
+
+///|
+/// Disk-pressure eviction order (Sec 9, p.13).
+/// Strict priority: QuarantinedDir < SealedCell < AbandonedCell < DebugHold.
+/// Running and Created cells are NEVER evictable.
+#derive(Eq, Debug)
+pub(all) enum EvictionTier {
+  QuarantinedDir
+  SealedCell
+  AbandonedCell
+  DebugHold
+}
+
+///|
+pub fn EvictionTier::priority(self : EvictionTier) -> Int {
+  match self {
+    QuarantinedDir => 1
+    SealedCell => 2
+    AbandonedCell => 3
+    DebugHold => 4
+  }
+}
+
+///|
+/// Errors raised/returned by cell registry, collector, and convergence operations.
+#derive(Eq, Debug)
+pub(all) enum CellError {
+  CellNotFound(String)
+  CellAlreadyExists(String)
+  CasVersionMismatch(cell~ : String, expected~ : Int64, actual~ : Int64)
+  UnauthorizedRole(role~ : CellRole, action~ : String)
+  InvalidTransition(cell~ : String, from~ : CellState, to~ : CellState)
+  InvalidPath(String)
+  InvalidRef(String)
+  RegistryUnreachable(String)
+  AdmissionRejected(reason~ : String)
+  LeaseExpired(cell~ : String, expired_at~ : Int64, now_ms~ : Int64)
+  StaleHeadCas(expected~ : String, actual~ : String)
+  MergeConflict(candidate~ : String, files~ : Array[String])
+  ProcessesStillAlive(cell~ : String)
+  ProcessObservationError(cell~ : String, detail~ : String)
+  CollectorFenceMismatch(cell~ : String, expected~ : Int64, actual~ : Int64)
+  ValidationRequired(String)
+  ValidationSlotBusy(String)
+  TreeMismatch(expected~ : String, actual~ : String)
+  UnmanagedWorktreeProtected(path~ : String)
+}
+
+///|
+/// Audit log entry for every destructive or state-changing step (Sec 9 safety rule 5).
+#derive(Eq, Debug)
+pub(all) struct AuditEntry {
+  timestamp_ms : Int64
+  cell : String
+  role : CellRole
+  action : String
+  reason : String
+  dry_run : Bool
+}
+
+///|
+/// Complete Section 11 metrics snapshot.
+#derive(Eq, Debug)
+pub(all) struct MetricsSnapshot {
+  timestamp_ms : Int64
+  created_count : Int
+  running_count : Int
+  submitted_count : Int
+  abandoned_count : Int
+  sealed_count : Int
+  reclaimed_count : Int
+  oldest_created_age_ms : Int64
+  oldest_running_age_ms : Int64
+  oldest_submitted_age_ms : Int64
+  oldest_abandoned_age_ms : Int64
+  oldest_sealed_age_ms : Int64
+  orphans_worktree_marked : Int
+  orphans_unmanaged_reported : Int
+  orphans_cell_dir : Int
+  orphans_worktree_meta : Int
+  orphans_cgroup : Int
+  orphans_candidate_ref : Int
+  orphans_stale_running : Int
+  reclaim_count : Int
+  reclaim_latency_max_ms : Int64
+  reclaim_latency_avg_ms : Int64
+  total_disk_bytes : Int64
+  high_water_bytes : Int64
+  salvage_count : Int
+  salvage_bytes : Int64
+  hub_size_bytes : Int64
+  unreachable_objects : Int
+  maintenance_duration_ms : Int64
+  worktree_count : Int
+  tasks_in_progress : Int
+  queue_clean_merges : Int
+  queue_textual_conflicts : Int
+  queue_validation_failures : Int
+}
+
+///|
+pub fn json_escape(s : String) -> String {
+  let buf = StringBuilder()
+  let mut i = 0
+  while i < s.length() {
+    let ch = s[i].to_int()
+    if ch == 34 {
+      buf.write_string("\\\"")
+    } else if ch == 92 {
+      buf.write_string("\\\\")
+    } else if ch == 10 {
+      buf.write_string("\\n")
+    } else if ch == 13 {
+      buf.write_string("\\r")
+    } else if ch == 9 {
+      buf.write_string("\\t")
+    } else {
+      buf.write_char(ch.unsafe_to_char())
+    }
+    i = i + 1
+  }
+  buf.to_string()
+}
+
+///|
+pub fn json_str(s : String) -> String {
+  "\"" + json_escape(s) + "\""
+}
+
+///|
+pub fn json_opt_str(opt : String?) -> String {
+  match opt {
+    Some(s) => json_str(s)
+    None => "null"
+  }
+}
+
+///|
+pub fn json_opt_i64(opt : Int64?) -> String {
+  match opt {
+    Some(v) => v.to_string()
+    None => "null"
+  }
+}
+
+///|
+pub fn CellRecord::to_json(self : CellRecord) -> String {
+  let buf = StringBuilder()
+  buf.write_string("{\"cell\":")
+  buf.write_string(json_str(self.cell))
+  buf.write_string(",\"task\":")
+  buf.write_string(json_str(self.task))
+  buf.write_string(",\"host\":")
+  buf.write_string(json_str(self.host))
+  buf.write_string(",\"path\":")
+  buf.write_string(json_str(self.path))
+  buf.write_string(",\"cgroup\":")
+  buf.write_string(json_str(self.cgroup))
+  buf.write_string(",\"base\":")
+  buf.write_string(json_str(self.base))
+  buf.write_string(",\"state\":")
+  buf.write_string(json_str(self.state.as_wire_string()))
+  buf.write_string(",\"candidate\":")
+  buf.write_string(json_opt_str(self.candidate))
+  buf.write_string(",\"candidate_ref\":")
+  buf.write_string(json_opt_str(self.candidate_ref))
+  buf.write_string(",\"salvage_ref\":")
+  buf.write_string(json_opt_str(self.salvage_ref))
+  buf.write_string(",\"lease_expires_ms\":")
+  buf.write_string(self.lease_expires_ms.to_string())
+  buf.write_string(",\"created_ms\":")
+  buf.write_string(self.created_ms.to_string())
+  buf.write_string(",\"version\":")
+  buf.write_string(self.version.to_string())
+  buf.write_string(",\"disk_bytes\":")
+  buf.write_string(self.disk_bytes.to_string())
+  buf.write_string(",\"hold_expires_ms\":")
+  buf.write_string(json_opt_i64(self.hold_expires_ms))
+  buf.write_string("}")
+  buf.to_string()
+}
+
+///|
+pub fn MetricsSnapshot::to_json(self : MetricsSnapshot) -> String {
+  let buf = StringBuilder()
+  buf.write_string("{\"timestamp_ms\":")
+  buf.write_string(self.timestamp_ms.to_string())
+  buf.write_string(",\"cells_by_state\":{\"created\":")
+  buf.write_string(self.created_count.to_string())
+  buf.write_string(",\"running\":")
+  buf.write_string(self.running_count.to_string())
+  buf.write_string(",\"submitted\":")
+  buf.write_string(self.submitted_count.to_string())
+  buf.write_string(",\"abandoned\":")
+  buf.write_string(self.abandoned_count.to_string())
+  buf.write_string(",\"sealed\":")
+  buf.write_string(self.sealed_count.to_string())
+  buf.write_string(",\"reclaimed\":")
+  buf.write_string(self.reclaimed_count.to_string())
+  buf.write_string("},\"oldest_age_ms\":{\"created\":")
+  buf.write_string(self.oldest_created_age_ms.to_string())
+  buf.write_string(",\"running\":")
+  buf.write_string(self.oldest_running_age_ms.to_string())
+  buf.write_string(",\"submitted\":")
+  buf.write_string(self.oldest_submitted_age_ms.to_string())
+  buf.write_string(",\"abandoned\":")
+  buf.write_string(self.oldest_abandoned_age_ms.to_string())
+  buf.write_string(",\"sealed\":")
+  buf.write_string(self.oldest_sealed_age_ms.to_string())
+  buf.write_string("},\"orphans_by_kind\":{\"worktree_marked\":")
+  buf.write_string(self.orphans_worktree_marked.to_string())
+  buf.write_string(",\"unmanaged_reported\":")
+  buf.write_string(self.orphans_unmanaged_reported.to_string())
+  buf.write_string(",\"cell_dir\":")
+  buf.write_string(self.orphans_cell_dir.to_string())
+  buf.write_string(",\"worktree_meta\":")
+  buf.write_string(self.orphans_worktree_meta.to_string())
+  buf.write_string(",\"cgroup\":")
+  buf.write_string(self.orphans_cgroup.to_string())
+  buf.write_string(",\"candidate_ref\":")
+  buf.write_string(self.orphans_candidate_ref.to_string())
+  buf.write_string(",\"stale_running\":")
+  buf.write_string(self.orphans_stale_running.to_string())
+  buf.write_string("},\"reclaim\":{\"count\":")
+  buf.write_string(self.reclaim_count.to_string())
+  buf.write_string(",\"max_latency_ms\":")
+  buf.write_string(self.reclaim_latency_max_ms.to_string())
+  buf.write_string(",\"avg_latency_ms\":")
+  buf.write_string(self.reclaim_latency_avg_ms.to_string())
+  buf.write_string("},\"disk\":{\"total_bytes\":")
+  buf.write_string(self.total_disk_bytes.to_string())
+  buf.write_string(",\"high_water_bytes\":")
+  buf.write_string(self.high_water_bytes.to_string())
+  buf.write_string(",\"hub_size_bytes\":")
+  buf.write_string(self.hub_size_bytes.to_string())
+  buf.write_string(",\"unreachable_objects\":")
+  buf.write_string(self.unreachable_objects.to_string())
+  buf.write_string(",\"maintenance_duration_ms\":")
+  buf.write_string(self.maintenance_duration_ms.to_string())
+  buf.write_string("},\"salvage\":{\"count\":")
+  buf.write_string(self.salvage_count.to_string())
+  buf.write_string(",\"bytes\":")
+  buf.write_string(self.salvage_bytes.to_string())
+  buf.write_string("},\"worktree_count\":")
+  buf.write_string(self.worktree_count.to_string())
+  buf.write_string(",\"tasks_in_progress\":")
+  buf.write_string(self.tasks_in_progress.to_string())
+  buf.write_string(",\"queue\":{\"clean_merges\":")
+  buf.write_string(self.queue_clean_merges.to_string())
+  buf.write_string(",\"textual_conflicts\":")
+  buf.write_string(self.queue_textual_conflicts.to_string())
+  buf.write_string(",\"validation_failures\":")
+  buf.write_string(self.queue_validation_failures.to_string())
+  buf.write_string("}}")
+  buf.to_string()
+}

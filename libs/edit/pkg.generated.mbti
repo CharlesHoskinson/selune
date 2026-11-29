@@ -1,0 +1,376 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_edit"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn apply_plan_to_files(EditPlan, Map[String, String]) -> Result[(Map[String, String], Array[String]), EditError]
+
+pub fn apply_single_op(EditOp, Map[String, String]) -> Result[Array[String], EditError]
+
+pub fn build_moon_ide_rename_args(SymbolHandle, String, apply? : Bool, no_check? : Bool) -> Array[String]
+
+pub fn check_balanced_delimiters(String) -> Result[Unit, String]
+
+pub fn check_read_set(EditPlan, WorkspaceSnapshot) -> Array[ReadEntry]
+
+pub fn classify_digest(String) -> DigestKind
+
+pub fn clone_files(Map[String, String]) -> Map[String, String]
+
+pub fn collect_local_bindings(String, Array[String]) -> Array[String]
+
+pub fn compose_renames(Array[LandedRecord]) -> Map[String, RenameEdge]
+
+pub fn conflict_kind_to_string(ConflictKind) -> String
+
+pub fn find_all_occurrences(String, String) -> Array[Int32]
+
+pub fn find_fn_definition(String, String) -> FnSpan?
+
+pub fn infer_pkg_for_file(String) -> String
+
+pub fn is_valid_ident(String) -> Bool
+
+pub fn lex_moonbit(String) -> Array[LexToken]
+
+pub fn parse_edit_plan_json(String, base_override? : String?) -> Result[EditPlan, EditError]
+
+pub fn parse_moon_ide_patch(String) -> Result[Array[MoonIdeFilePatch], EditError]
+
+pub fn parse_operation_log_json(String) -> Result[OperationLog, EditError]
+
+pub fn parse_workspace_snapshot_json(String) -> Result[WorkspaceSnapshot, EditError]
+
+pub fn resolve_symbol_identity(SymbolHandle) -> Result[(String, String), EditError]
+
+pub fn rewrite_symbol_refs(String, String, String, String, String, Array[String]) -> Result[(String, Int32), String]
+
+pub fn rewrite_symbol_refs_scoped(String, String, String, String?, Bool, String, String, Array[String]) -> Result[(String, Int32), String]
+
+pub fn sha256_utf8_hex(String) -> String
+
+pub fn short_pkg_name(String) -> String
+
+pub fn tokens_to_string(Array[LexToken]) -> String
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct Anchor {
+  text : String
+  line_hint : Int32?
+}
+pub fn Anchor::to_json(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AppliedRename {
+  logical : String
+  pkg : String
+  old_name : String
+  new_name : String
+  landed_revision : String
+}
+pub fn AppliedRename::to_json(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CallSiteUpdate {
+  file : String
+  caller : String
+  old_call : String
+  new_call : String
+}
+pub fn CallSiteUpdate::to_json(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ChangedDefinition {
+  logical : String
+  kind : ConflictKind
+  seen_digest : String
+  head_digest : String?
+  landed_revision : String?
+  detail : String
+}
+pub fn ChangedDefinition::to_json(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ConflictKind {
+  ConcurrentBodyEdit
+  StaleBodyRead
+  IncompatibleSignatureChange
+  DivergentRename
+  ShadowingConflict
+  TargetDeleted
+  AnchorConflict
+  UntrackedMutation
+  DependencyConflict
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ConflictReport {
+  base : String
+  head : String
+  changed_definitions : Array[ChangedDefinition]
+  summary : String
+}
+pub fn ConflictReport::to_json(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DefState {
+  logical : String
+  pkg : String
+  name : String
+  file : String
+  interface_digest : String
+  body_digest : String
+  deleted : Bool
+}
+pub fn DefState::to_json(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DigestKind {
+  Interface
+  Body
+  Closure
+  Unknown
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EditError {
+  code : String
+  message : String
+  expected : String?
+  actual : String?
+  logical : String?
+}
+pub fn EditError::to_json(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EditOp {
+  Rename(SymbolHandle, String)
+  ReplaceBody(SymbolHandle, ExprPatch)
+  ChangeSignature(SymbolHandle, SignaturePatch)
+  ExtractFunction(ExprHandle, ExtractSpec)
+  AddDependency(String, String)
+  RemoveDependency(String)
+  ReplaceFileRegion(String, Anchor, Anchor, String)
+}
+pub fn EditOp::to_json(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EditPlan {
+  base : String
+  operations : Array[EditOp]
+  read_set : Array[ReadEntry]
+}
+pub fn EditPlan::candidate_id(Self) -> String
+pub fn EditPlan::fallback_count(Self) -> Int32
+pub fn EditPlan::fallback_ratio(Self) -> Double
+pub fn EditPlan::requires_full_revalidation(Self) -> Bool
+pub fn EditPlan::to_json(Self) -> @json.Json
+pub fn EditPlan::to_json_string(Self) -> String
+pub fn EditPlan::touched_definitions(Self) -> Array[String]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EditResult {
+  Applied(plan~ : EditPlan, candidate_id~ : String, modified_files~ : Array[String], applied_renames~ : Array[AppliedRename], fallback_ratio~ : Double, requires_full_revalidation~ : Bool, diagnostics~ : Array[String])
+  Conflict(ConflictReport)
+  Error(EditError)
+}
+pub fn EditResult::to_json(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ExprHandle {
+  enclosing : SymbolHandle
+  expr_text : String
+  occurrence : Int32
+}
+pub fn ExprHandle::to_json(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ExprPatch {
+  WholeBody(String)
+  ReplaceSnippet(old~ : String, new~ : String)
+}
+pub fn ExprPatch::to_json(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ExtractSpec {
+  new_fn_name : String
+  new_logical_id : String
+  visibility : String
+  params : Array[ParamSpec]
+  return_type : String
+  call_args : Array[String]
+}
+pub fn ExtractSpec::to_json(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FnSpan {
+  decl_start : Int32
+  name_start : Int32
+  name_end : Int32
+  open_brace : Int32
+  close_brace : Int32
+  param_names : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LandedRecord {
+  seq : Int32
+  base_revision : String
+  landed_revision : String
+  candidate_id : String
+  plan : EditPlan
+  renames : Array[RenameEdge]
+  rename_affected_defs : Array[String]
+  touched_bodies : Array[String]
+  touched_signatures : Array[String]
+  deleted_defs : Array[String]
+  dep_changes : Array[String]
+}
+pub fn LandedRecord::to_json(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LexKind {
+  Ident
+  PkgQual
+  StringLit
+  CharLit
+  Comment
+  MultilineStr
+  Symbol
+  Whitespace
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LexToken {
+  kind : LexKind
+  text : String
+  start : Int32
+  end : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MoonIdeFilePatch {
+  path : String
+  lines : Array[MoonIdePatchLine]
+  removed_count : Int32
+  added_count : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MoonIdePatchLine {
+  kind : Char
+  text : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OperationLog {
+  records : Array[LandedRecord]
+}
+pub fn OperationLog::new() -> Self
+pub fn OperationLog::record_landed(Self, String, String, String, EditPlan, rename_affected_defs? : Array[String], deleted_defs? : Array[String]) -> LandedRecord
+pub fn OperationLog::records_between(Self, String, String) -> Array[LandedRecord]
+pub fn OperationLog::to_json(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ParamSpec {
+  name : String
+  type_expr : String
+  default_value : String?
+}
+pub fn ParamSpec::to_json(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReadEntry {
+  logical : String
+  seen : String
+}
+pub fn ReadEntry::to_json(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RenameEdge {
+  logical : String
+  pkg : String
+  old_name : String
+  new_name : String
+  revision : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReplayEngine {
+  oplog : OperationLog
+}
+pub fn ReplayEngine::new(OperationLog) -> Self
+pub fn ReplayEngine::propose(Self, EditPlan, WorkspaceSnapshot) -> EditResult
+pub fn ReplayEngine::replay(Self, EditPlan, WorkspaceSnapshot) -> ReplayOutcome
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReplayOutcome {
+  NoReplayNeeded(plan~ : EditPlan, modified_files~ : Map[String, String], modified_paths~ : Array[String], fallback_ratio~ : Double, requires_full_revalidation~ : Bool)
+  Replayed(original_base~ : String, new_head~ : String, lifted_plan~ : EditPlan, applied_renames~ : Array[AppliedRename], modified_files~ : Map[String, String], modified_paths~ : Array[String], fallback_ratio~ : Double, requires_full_revalidation~ : Bool)
+  Conflict(ConflictReport)
+  Error(EditError)
+}
+pub fn ReplayOutcome::to_json(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SignaturePatch {
+  new_name : String?
+  params : Array[ParamSpec]
+  return_type : String
+  raise_clause : String?
+  visibility : String?
+  is_async : Bool
+  call_site_updates : Array[CallSiteUpdate]
+}
+pub fn SignaturePatch::to_json(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SourceLocRef {
+  file : String
+  line : Int32
+  col : Int32
+}
+pub fn SourceLocRef::to_json(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SymbolHandle {
+  logical : String
+  pkg : String
+  name : String
+  kind : String
+  file : String
+  loc : SourceLocRef?
+  expected_digest : String?
+}
+pub fn SymbolHandle::to_json(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkspaceSnapshot {
+  revision : String
+  defs : Map[String, DefState]
+  files : Map[String, String]
+}
+pub fn WorkspaceSnapshot::digest_for_read(Self, ReadEntry) -> String?
+pub fn WorkspaceSnapshot::to_json(Self) -> @json.Json
+
+// Type aliases
+pub type Digest = String
+
+pub type FileId = String
+
+pub type LogicalDefId = String
+
+pub type PackageId = String
+
+pub type RevisionId = String
+
+pub type VersionConstraint = String
+
+// Traits

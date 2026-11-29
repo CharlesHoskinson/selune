@@ -1,0 +1,282 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_toolchain"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn canonical_toolchain_digest(String) -> String
+
+pub fn canonicalize_text_lf(String) -> String
+
+pub fn cmd_check(cwd? : String, target_dir? : String, frozen? : Bool, deny_warn? : Bool, output_json? : Bool, target? : String, path? : String) -> CommandSpec
+
+pub fn cmd_ide_analyze(package_dirs? : Array[String], cwd? : String, no_check? : Bool, target? : String) -> CommandSpec
+
+pub fn cmd_ide_codelens(String, cwd? : String, no_check? : Bool, target? : String) -> CommandSpec
+
+pub fn cmd_ide_doc(String, cwd? : String, no_registry? : Bool, no_check? : Bool, target? : String) -> CommandSpec
+
+pub fn cmd_ide_find_references(cwd? : String, symbol? : String, loc? : String, include_definition? : Bool, json? : Bool, no_check? : Bool, target? : String) -> CommandSpec
+
+pub fn cmd_ide_gen_symbols(cwd? : String, no_check? : Bool, target? : String) -> CommandSpec
+
+pub fn cmd_ide_hover(Array[String], cwd? : String, token? : String, json? : Bool, no_check? : Bool, target? : String) -> CommandSpec
+
+pub fn cmd_ide_outline(String, cwd? : String, no_check? : Bool, target? : String) -> CommandSpec
+
+pub fn cmd_ide_peek_def(cwd? : String, symbol? : String, loc? : String, json? : Bool, no_check? : Bool, target? : String) -> CommandSpec
+
+pub fn cmd_ide_rename(String, String, cwd? : String, loc? : String, apply? : Bool, no_check? : Bool, target? : String) -> CommandSpec
+
+pub fn cmd_ide_workspace_symbols(String, cwd? : String, json? : Bool, no_check? : Bool, target? : String) -> CommandSpec
+
+pub fn cmd_info(cwd? : String, target_dir? : String, frozen? : Bool, target? : String, pkg? : String, path? : String) -> CommandSpec
+
+pub fn cmd_prove(cwd? : String, target_dir? : String, frozen? : Bool, output_json? : Bool, why3_config? : String, path? : String) -> CommandSpec
+
+pub fn cmd_test(cwd? : String, target_dir? : String, frozen? : Bool, test_failure_json? : Bool, outline? : Bool, filter? : String, target? : String, path? : String) -> CommandSpec
+
+pub fn mbti_digest(String) -> String
+
+pub fn normalize_mbti(String) -> String
+
+pub fn parse_analyze_text(String) -> Array[AnalyzeItem]
+
+pub fn parse_check_json(String) -> CheckResult raise ToolchainParseError
+
+pub fn parse_codelens_json(String) -> Array[CodeLensEntry] raise ToolchainParseError
+
+pub fn parse_doc_text(String) -> DocSummary
+
+pub fn parse_find_references_json(String) -> Array[ReferenceLocation] raise ToolchainParseError
+
+pub fn parse_hover_batch_json(String) -> Array[BatchHoverEntry] raise ToolchainParseError
+
+pub fn parse_hover_json(String) -> HoverResult raise ToolchainParseError
+
+pub fn parse_mbti(String) -> MbtiSummary
+
+pub fn parse_outline_text(String, default_file? : String) -> Array[OutlineItem]
+
+pub fn parse_peek_def_json(String) -> Array[DefLocation] raise ToolchainParseError
+
+pub fn parse_prove_output(Int32, String) -> ProveResult raise ToolchainParseError
+
+pub fn parse_range(String) -> SourceRange raise ToolchainParseError
+
+pub fn parse_rename_patch(String) -> Array[RenameFilePatch]
+
+pub fn parse_test_output(String) -> TestResult raise ToolchainParseError
+
+pub fn parse_toolchain_lock(String) -> ToolchainLock raise ToolchainParseError
+
+pub fn parse_workspace_symbols_json(String) -> Array[WorkspaceSymbol] raise ToolchainParseError
+
+pub let pinned_toolchain_digest : String
+
+pub fn reproducible_env(moon_bin_path? : String) -> Array[(String, String)]
+
+pub fn sha256_utf8_hex(String) -> String
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror ToolchainParseError {
+  InvalidLock(msg~ : String)
+  InvalidRange(input~ : String)
+  InvalidJson(msg~ : String)
+  InvalidFormat(msg~ : String)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct AnalyzeItem {
+  pkg : String
+  signature : String
+  total_usages : Int32?
+  test_usages : Int32?
+  note : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BatchHoverEntry {
+  loc : String
+  result : HoverResult?
+  error : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CheckResult {
+  diagnostics : Array[Diagnostic]
+  warning_count : Int32
+  error_count : Int32
+  up_to_date : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CodeLensEntry {
+  range : SourceRange
+  title : String
+  command : String
+  target_path : String?
+  target_pos : SourceRange?
+  locations : Array[ReferenceLocation]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CommandSpec {
+  program : String
+  args : Array[String]
+  cwd : String?
+  env : Array[(String, String)]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DefLocation {
+  path : String
+  range : SourceRange
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Diagnostic {
+  level : String
+  error_code : Int32
+  path : String
+  range : SourceRange?
+  message : String
+  context : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DocSummary {
+  pkg : String
+  module_version : String?
+  signatures : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HoverResult {
+  range : SourceRange
+  contents : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MbtiSummary {
+  pkg : String
+  imports : Array[String]
+  values : Array[String]
+  errors : Array[String]
+  types : Array[String]
+  aliases : Array[String]
+  traits : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OutlineItem {
+  file : String
+  line : Int32
+  signature : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProveResult {
+  status : ProveStatus
+  diagnostics : Array[Diagnostic]
+  raw_error : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProveStatus {
+  Proved
+  Failed
+  MissingSolver(String)
+  ToolError(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReferenceLocation {
+  path : String
+  range : SourceRange
+  is_test : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RenameFilePatch {
+  path : String
+  hunks : Array[RenameHunk]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RenameHunk {
+  removed : Array[String]
+  added : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SourcePos {
+  line : Int32
+  col : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SourceRange {
+  start : SourcePos
+  end : SourcePos
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TestFailure {
+  pkg : String
+  filename : String
+  index : String
+  test_name : String
+  message : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TestResult {
+  total : Int32
+  passed : Int32
+  failed : Int32
+  failures : Array[TestFailure]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ToolchainLock {
+  arch : String
+  toolchain : String
+  core : String
+  moon : String
+  moonc : String
+  moonrun : String
+  x : String
+  x_checksum : String
+  why3 : String
+  solvers : Array[String]
+  tree_sitter_moonbit : String
+  moonbit_parser : String
+  moonbit_agent_guide : String
+  tree_sitter_cli : String
+  fact_extractor : String
+  fact_schema : String
+  quint : String
+  graphify : String
+  sqlite3 : String
+  bubblewrap : String
+  clang : String
+  node : String
+  python : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkspaceSymbol {
+  name : String
+  kind : String
+  path : String
+  range : SourceRange
+}
+
+// Type aliases
+
+// Traits

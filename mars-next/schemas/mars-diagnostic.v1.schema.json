@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mars:diagnostic:v1",
+  "title": "MARS 1.0 check result",
+  "type": "object",
+  "required": ["ok", "diagnostics"],
+  "additionalProperties": false,
+  "properties": {
+    "ok": {"type": "boolean"},
+    "diagnostics": {"type": "array", "items": {"$ref": "#/$defs/diagnostic"}},
+    "exercise": {
+      "type": "object",
+      "propertyNames": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"},
+      "additionalProperties": {"$ref": "#/$defs/exploration"}
+    },
+    "replays": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"},
+      "additionalProperties": {
+        "type": "array", "minItems": 1,
+        "items": {"$ref": "#/$defs/replay"}
+      }
+    }
+  },
+  "dependentRequired": {"replays": ["exercise"]},
+  "allOf": [
+    {
+      "if": {"properties": {"ok": {"const": true}}},
+      "then": {
+        "properties": {"diagnostics": {"not": {"contains": {"$ref": "#/$defs/error"}}}}
+      },
+      "else": {
+        "properties": {"diagnostics": {"contains": {"$ref": "#/$defs/error"}}}
+      }
+    }
+  ],
+  "$defs": {
+    "declaration": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z_0-9]*(?:::[A-Za-z_][A-Za-z_0-9]*)*$"},
+    "replay": {
+      "type": "object",
+      "required": ["states", "sha256"],
+      "additionalProperties": false,
+      "properties": {
+        "states": {"type": "integer", "minimum": 1},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$", "minLength": 64, "maxLength": 64}
+      }
+    },
+    "exploration": {
+      "type": "object",
+      "required": ["mode", "bounds", "witness", "constraints", "ir_hash", "matrix"],
+      "additionalProperties": false,
+      "properties": {
+        "mode": {"enum": ["bounded", "exhaustive", "simulation"]},
+        "bounds": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "max-steps": {"type": "integer", "minimum": 0},
+            "max-samples": {"type": "integer", "minimum": 1},
+            "seed": {"type": "integer", "minimum": 0}
+          },
+          "patternProperties": {
+            "^[A-Za-z_][A-Za-z_0-9]*$": {"type": "integer", "minimum": 0}
+          }
+        },
+        "witness": {"anyOf": [{"$ref": "#/$defs/declaration"}, {"type": "null"}]},
+        "constraints": {"type": "array", "items": {"$ref": "#/$defs/declaration"}},
+        "ir_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$", "minLength": 64, "maxLength": 64},
+        "matrix": {
+          "type": "array", "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["mutant", "invariant", "outcome"],
+            "additionalProperties": false,
+            "properties": {
+              "mutant": {"type": ["string", "null"]},
+              "invariant": {"$ref": "#/$defs/declaration"},
+              "outcome": {"enum": ["holds", "violated"]}
+            }
+          }
+        }
+      },
+      "oneOf": [
+        {"properties": {
+          "mode": {"const": "bounded"},
+          "bounds": {"required": ["max-steps"], "not": {"anyOf": [{"required": ["seed"]}, {"required": ["max-samples"]}]}}
+        }},
+        {"properties": {
+          "mode": {"const": "exhaustive"},
+          "bounds": {"not": {"anyOf": [{"required": ["max-steps"]}, {"required": ["max-samples"]}, {"required": ["seed"]}]}}
+        }},
+        {"properties": {"mode": {"const": "simulation"}, "bounds": {"required": ["max-steps", "max-samples", "seed"]}}}
+      ]
+    },
+    "error": {
+      "type": "object",
+      "required": ["severity"],
+      "properties": {"severity": {"const": "error"}}
+    },
+    "diagnostic": {
+      "type": "object",
+      "required": ["file", "line", "col", "code", "block", "severity", "message", "hint"],
+      "additionalProperties": false,
+      "properties": {
+        "file": {"type": "string", "minLength": 1},
+        "line": {"type": "integer", "minimum": 1},
+        "col": {"type": "integer", "minimum": 1},
+        "code": {"type": "string", "minLength": 1},
+        "block": {"type": ["string", "null"], "minLength": 1},
+        "row_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$", "minLength": 64, "maxLength": 64},
+        "severity": {"enum": ["error", "warning", "info"]},
+        "message": {"type": "string", "minLength": 1},
+        "hint": {"type": "string", "minLength": 1}
+      }
+    }
+  }
+}

@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PORT="${PORT:-8765}"
+HOST="${HOST:-127.0.0.1}"
+DIRECT=0
+NO_OPEN=0
+
+usage() {
+  cat <<'EOF'
+Usage: play.sh [OPTIONS]
+
+Serve the SelûneCraft HTML Website & Launcher locally on http://127.0.0.1:8765/.
+
+Options:
+  --port N     TCP port to listen on (default: 8765 or $PORT)
+  --host H     Bind address (default: 127.0.0.1 or $HOST)
+  --direct     Open /web/index.html directly instead of the launcher website
+  --no-open    Do not attempt to open a browser automatically
+  -h, --help   Show this help message and exit
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --port)
+      if [[ $# -lt 2 ]]; then
+        echo "ERROR: --port requires a numeric argument." >&2
+        exit 2
+      fi
+      PORT="$2"
+      shift 2
+      ;;
+    --port=*)
+      PORT="${1#*=}"
+      shift
+      ;;
+    --host)
+      if [[ $# -lt 2 ]]; then
+        echo "ERROR: --host requires an argument." >&2
+        exit 2
+      fi
+      HOST="$2"
+      shift 2
+      ;;
+    --host=*)
+      HOST="${1#*=}"
+      shift
+      ;;
+    --direct)
+      DIRECT=1
+      shift
+      ;;
+    --no-open)
+      NO_OPEN=1
+      shift
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "ERROR: Unknown option: $1" >&2
+      usage >&2
+      exit 2
+      ;;
+  esac
+done
+
+if [[ ! "${PORT}" =~ ^[0-9]+$ ]]; then
+  echo "ERROR: Invalid port '${PORT}'." >&2
+  exit 2
+fi
+
+if [[ ! -f "${SCRIPT_DIR}/web/selunecraft_mbt.mjs" ]]; then
+  echo "ERROR: ${SCRIPT_DIR}/web/selunecraft_mbt.mjs not found." >&2
+  echo "Build the MoonBit bundle first: (cd \"${SCRIPT_DIR}\" && moon build --target js --release)" >&2
+  exit 1
+fi
+
+TARGET_PATH="/"
+if [[ "${DIRECT}" -eq 1 ]]; then
+  TARGET_PATH="/web/index.html"
+fi
+URL="http://${HOST}:${PORT}${TARGET_PATH}"
+
+echo "============================================================"
+echo "  SelûneCraft — MoonBit 1.0 RC1 WebGL2 Voxel Sandbox"
+echo "  Launcher: http://${HOST}:${PORT}/"
+echo "  Direct:   http://${HOST}:${PORT}/web/index.html"
+echo "  Opening:  ${URL}"
+echo "  Press Ctrl+C to stop the local server."
+echo "============================================================"
+
+if [[ "${NO_OPEN}" -eq 0 ]]; then
+  if command -v xdg-open >/dev/null 2>&1 && [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then
+    (sleep 0.4 && xdg-open "${URL}" >/dev/null 2>&1 || true) &
+  elif command -v open >/dev/null 2>&1 && [[ "$(uname -s)" == "Darwin" ]]; then
+    (sleep 0.4 && open "${URL}" >/dev/null 2>&1 || true) &
+  fi
+fi
+
+exec python3 -m http.server "${PORT}" --bind "${HOST}" --directory "${SCRIPT_DIR}"

@@ -1,0 +1,1176 @@
+{
+  "schema_version": 1,
+  "module": "SeluneQueue",
+  "version": "1.0.0",
+  "imports": [],
+  "rows": [
+    {
+      "kind": "trust",
+      "id": "LeanRuntime",
+      "title": "",
+      "fields": {
+        "note": [
+          [
+            "Compiler hooks inspected by the Lean 4.35.0 audit of the model proof. The kernel uses standard logical axioms."
+          ]
+        ],
+        "flag": [
+          [
+            "extern",
+            "Array.emptyWithCapacity"
+          ],
+          [
+            "extern",
+            "Array.getInternal"
+          ],
+          [
+            "extern",
+            "Array.mk"
+          ],
+          [
+            "extern",
+            "Array.push"
+          ],
+          [
+            "extern",
+            "Array.size"
+          ],
+          [
+            "extern",
+            "Array.toList"
+          ],
+          [
+            "extern",
+            "ByteArray.emptyWithCapacity"
+          ],
+          [
+            "extern",
+            "ByteArray.mk"
+          ],
+          [
+            "extern",
+            "ByteArray.push"
+          ],
+          [
+            "extern",
+            "ByteArray.size"
+          ],
+          [
+            "extern",
+            "Char.ofNatAux"
+          ],
+          [
+            "extern",
+            "Int.add"
+          ],
+          [
+            "extern",
+            "Int.decEq"
+          ],
+          [
+            "extern",
+            "Int.decLe"
+          ],
+          [
+            "extern",
+            "Int.decLt"
+          ],
+          [
+            "extern",
+            "Int.decNonneg"
+          ],
+          [
+            "extern",
+            "Int.ediv"
+          ],
+          [
+            "extern",
+            "Int.emod"
+          ],
+          [
+            "extern",
+            "Int.mul"
+          ],
+          [
+            "extern",
+            "Int.natAbs"
+          ],
+          [
+            "extern",
+            "Int.neg"
+          ],
+          [
+            "extern",
+            "Int.negSucc"
+          ],
+          [
+            "extern",
+            "Int.ofNat"
+          ],
+          [
+            "extern",
+            "Int.sub"
+          ],
+          [
+            "extern",
+            "Int.tdiv"
+          ],
+          [
+            "extern",
+            "Nat.add"
+          ],
+          [
+            "extern",
+            "Nat.beq"
+          ],
+          [
+            "extern",
+            "Nat.ble"
+          ],
+          [
+            "extern",
+            "Nat.decEq"
+          ],
+          [
+            "extern",
+            "Nat.decLe"
+          ],
+          [
+            "extern",
+            "Nat.decLt"
+          ],
+          [
+            "extern",
+            "Nat.div"
+          ],
+          [
+            "extern",
+            "Nat.gcd"
+          ],
+          [
+            "extern",
+            "Nat.gcd._unary"
+          ],
+          [
+            "extern",
+            "Nat.land"
+          ],
+          [
+            "extern",
+            "Nat.mod"
+          ],
+          [
+            "extern",
+            "Nat.modCore"
+          ],
+          [
+            "extern",
+            "Nat.mul"
+          ],
+          [
+            "extern",
+            "Nat.pow"
+          ],
+          [
+            "extern",
+            "Nat.pred"
+          ],
+          [
+            "extern",
+            "Nat.shiftRight"
+          ],
+          [
+            "extern",
+            "Nat.sub"
+          ],
+          [
+            "extern",
+            "String.Internal.append"
+          ],
+          [
+            "extern",
+            "String.hash"
+          ],
+          [
+            "extern",
+            "String.ofByteArray"
+          ],
+          [
+            "extern",
+            "String.ofList"
+          ],
+          [
+            "extern",
+            "String.toByteArray"
+          ],
+          [
+            "extern",
+            "String.utf8ByteSize"
+          ],
+          [
+            "extern",
+            "System.Platform.getNumBits"
+          ],
+          [
+            "extern",
+            "UInt32.ofBitVec"
+          ],
+          [
+            "extern",
+            "UInt32.toBitVec"
+          ],
+          [
+            "extern",
+            "UInt32.toNat"
+          ],
+          [
+            "extern",
+            "UInt64.ofBitVec"
+          ],
+          [
+            "extern",
+            "UInt64.ofNatLT"
+          ],
+          [
+            "extern",
+            "UInt8.ofBitVec"
+          ],
+          [
+            "extern",
+            "UInt8.ofNat"
+          ],
+          [
+            "extern",
+            "USize.ofBitVec"
+          ],
+          [
+            "extern",
+            "USize.ofNat"
+          ],
+          [
+            "extern",
+            "USize.ofNatLT"
+          ],
+          [
+            "extern",
+            "USize.repr"
+          ],
+          [
+            "extern",
+            "USize.toBitVec"
+          ],
+          [
+            "extern",
+            "USize.toNat"
+          ],
+          [
+            "extern",
+            "mixHash"
+          ],
+          [
+            "extern",
+            "panicCore"
+          ],
+          [
+            "implemented_by",
+            "Lean.Name.anonymous"
+          ],
+          [
+            "implemented_by",
+            "Lean.Name.casesOn"
+          ],
+          [
+            "implemented_by",
+            "Lean.Name.hash"
+          ],
+          [
+            "implemented_by",
+            "Lean.Name.num"
+          ],
+          [
+            "implemented_by",
+            "Lean.Name.str"
+          ],
+          [
+            "implemented_by",
+            "Nat.repr"
+          ],
+          [
+            "unsafe",
+            "Lean.Name.anonymous._override"
+          ],
+          [
+            "unsafe",
+            "Lean.Name.casesOn._override"
+          ],
+          [
+            "unsafe",
+            "Lean.Name.hash._override"
+          ],
+          [
+            "unsafe",
+            "Lean.Name.num._override"
+          ],
+          [
+            "unsafe",
+            "Lean.Name.str._override"
+          ],
+          [
+            "unsafe",
+            "lcProof"
+          ],
+          [
+            "unsafe",
+            "unsafeCast"
+          ],
+          [
+            "unsafe",
+            "unsafeCast._proof_1"
+          ]
+        ]
+      },
+      "the_form": null,
+      "local_id": "LeanRuntime",
+      "module_sha256": "c4bae9add3919b087e7f72e31aab0fd35c0b9b35e451ffcabbd377faa549da87",
+      "hash": "7fa8c65fe3d00bf5313451a289aece379351088e4445667e6b7e8adc42e2f136",
+      "priority": "MUST",
+      "scope": "implementation",
+      "status": "recorded",
+      "uses": [],
+      "covers": []
+    },
+    {
+      "kind": "quint",
+      "id": "Queue",
+      "title": "",
+      "fields": {
+        "file": [
+          [
+            "../../../spec/commit_queue.qnt",
+            "sha256",
+            "1893b87b05e4a9f3935f5bef6dd61500c9921269c6dd65e562c32e75e32b43a2"
+          ]
+        ],
+        "main": [
+          [
+            "commit_queue"
+          ]
+        ],
+        "version": [
+          [
+            "0.35.0"
+          ]
+        ],
+        "checks": [
+          [
+            "inv_no_bad_accepted_revision",
+            ",",
+            "inv_read_set_matched_at_commit",
+            ",",
+            "inv_evidence_matches_closure",
+            ",",
+            "inv_no_accepted_commit_lost",
+            ",",
+            "inv_cancelled_never_publishes",
+            ",",
+            "all_invariants",
+            ",",
+            "inv_all"
+          ]
+        ],
+        "ir": [
+          [
+            "queue.ir.json",
+            "sha256",
+            "e9e3cefa7c4c0227a041dad2eed1e2d23f3c6f8d4fd76cf38bb3ea47776730ca"
+          ]
+        ],
+        "proofs": [
+          [
+            "../../../spec/commit_queue_proofs.lean",
+            "sha256",
+            "a942aad425cd009dee5f433d16cac0efad47cdb59e7dc17c957c8b972fe0f49b"
+          ]
+        ],
+        "witness": [
+          [
+            "w_cancelled"
+          ]
+        ],
+        "mode": [
+          [
+            "simulation"
+          ]
+        ],
+        "bounds": [
+          [
+            "{",
+            "max-steps",
+            "=",
+            "4",
+            ",",
+            "max-samples",
+            "=",
+            "100",
+            ",",
+            "seed",
+            "=",
+            "2",
+            "}"
+          ]
+        ],
+        "note": [
+          [
+            "The finite simulation reaches a cancelled candidate. The seven inductive model proofs quantify over all reachable states."
+          ]
+        ],
+        "models": [
+          [
+            "inv_no_bad_accepted_revision",
+            "SafeRevision"
+          ],
+          [
+            "inv_read_set_matched_at_commit",
+            "ReadSetAtCommit"
+          ],
+          [
+            "inv_evidence_matches_closure",
+            "ClosureEvidence"
+          ],
+          [
+            "inv_no_accepted_commit_lost",
+            "AcceptedHistory"
+          ],
+          [
+            "inv_cancelled_never_publishes",
+            "CancelledPublication"
+          ],
+          [
+            "all_invariants",
+            "FiveInvariants"
+          ],
+          [
+            "inv_all",
+            "CombinedSafety"
+          ]
+        ],
+        "conjunction": [
+          [
+            "inv_all",
+            "=",
+            "inv_no_bad_accepted_revision",
+            ",",
+            "inv_read_set_matched_at_commit",
+            ",",
+            "inv_evidence_matches_closure",
+            ",",
+            "inv_no_accepted_commit_lost",
+            ",",
+            "inv_cancelled_never_publishes"
+          ]
+        ]
+      },
+      "the_form": null,
+      "local_id": "Queue",
+      "module_sha256": "c4bae9add3919b087e7f72e31aab0fd35c0b9b35e451ffcabbd377faa549da87",
+      "hash": "47c9e15272557bc5a8eed4bc1dd4eca9b643b55d8654064dee07095eac0817dd",
+      "priority": "MUST",
+      "scope": "implementation",
+      "status": "recorded",
+      "uses": [],
+      "covers": []
+    },
+    {
+      "kind": "requirement",
+      "id": "SafeRevision",
+      "title": "",
+      "fields": {
+        "trust": [
+          [
+            "LeanRuntime"
+          ]
+        ],
+        "status": [
+          [
+            "stubbed"
+          ]
+        ],
+        "scope": [
+          [
+            "model"
+          ]
+        ],
+        "priority": [
+          [
+            "MUST"
+          ]
+        ],
+        "THE": [
+          [
+            "inv_no_bad_accepted_revision",
+            "SHALL",
+            "PROVE",
+            "holds% inv_no_bad_accepted_revision"
+          ]
+        ],
+        "proof": [
+          [
+            "veil",
+            "commit_queue.inv_no_bad_accepted_revision_holds",
+            "from",
+            "quint",
+            "Queue",
+            "invariant",
+            "inv_no_bad_accepted_revision"
+          ]
+        ]
+      },
+      "the_form": "term",
+      "local_id": "SafeRevision",
+      "module_sha256": "c4bae9add3919b087e7f72e31aab0fd35c0b9b35e451ffcabbd377faa549da87",
+      "hash": "20169ff0805f1c1f67fc5d5e01e3a809f6db05eef7e93ac2536d1137be3ac8f7",
+      "priority": "MUST",
+      "scope": "model",
+      "status": "owed",
+      "uses": [],
+      "covers": []
+    },
+    {
+      "kind": "requirement",
+      "id": "ReadSetAtCommit",
+      "title": "",
+      "fields": {
+        "trust": [
+          [
+            "LeanRuntime"
+          ]
+        ],
+        "status": [
+          [
+            "stubbed"
+          ]
+        ],
+        "scope": [
+          [
+            "model"
+          ]
+        ],
+        "priority": [
+          [
+            "MUST"
+          ]
+        ],
+        "THE": [
+          [
+            "inv_read_set_matched_at_commit",
+            "SHALL",
+            "PROVE",
+            "holds% inv_read_set_matched_at_commit"
+          ]
+        ],
+        "proof": [
+          [
+            "veil",
+            "commit_queue.inv_read_set_matched_at_commit_holds",
+            "from",
+            "quint",
+            "Queue",
+            "invariant",
+            "inv_read_set_matched_at_commit"
+          ]
+        ]
+      },
+      "the_form": "term",
+      "local_id": "ReadSetAtCommit",
+      "module_sha256": "c4bae9add3919b087e7f72e31aab0fd35c0b9b35e451ffcabbd377faa549da87",
+      "hash": "1280d835d0bd86a0adf6544eb128f9dc9c07a49e31da86c5c57582d7fde7c704",
+      "priority": "MUST",
+      "scope": "model",
+      "status": "owed",
+      "uses": [],
+      "covers": []
+    },
+    {
+      "kind": "requirement",
+      "id": "ClosureEvidence",
+      "title": "",
+      "fields": {
+        "trust": [
+          [
+            "LeanRuntime"
+          ]
+        ],
+        "status": [
+          [
+            "stubbed"
+          ]
+        ],
+        "scope": [
+          [
+            "model"
+          ]
+        ],
+        "priority": [
+          [
+            "MUST"
+          ]
+        ],
+        "THE": [
+          [
+            "inv_evidence_matches_closure",
+            "SHALL",
+            "PROVE",
+            "holds% inv_evidence_matches_closure"
+          ]
+        ],
+        "proof": [
+          [
+            "veil",
+            "commit_queue.inv_evidence_matches_closure_holds",
+            "from",
+            "quint",
+            "Queue",
+            "invariant",
+            "inv_evidence_matches_closure"
+          ]
+        ]
+      },
+      "the_form": "term",
+      "local_id": "ClosureEvidence",
+      "module_sha256": "c4bae9add3919b087e7f72e31aab0fd35c0b9b35e451ffcabbd377faa549da87",
+      "hash": "023410b1e91229f8b430052032dad8ef8ba9961b3b16f933027e4e3103f8fe44",
+      "priority": "MUST",
+      "scope": "model",
+      "status": "owed",
+      "uses": [],
+      "covers": []
+    },
+    {
+      "kind": "requirement",
+      "id": "AcceptedHistory",
+      "title": "",
+      "fields": {
+        "trust": [
+          [
+            "LeanRuntime"
+          ]
+        ],
+        "status": [
+          [
+            "stubbed"
+          ]
+        ],
+        "scope": [
+          [
+            "model"
+          ]
+        ],
+        "priority": [
+          [
+            "MUST"
+          ]
+        ],
+        "THE": [
+          [
+            "inv_no_accepted_commit_lost",
+            "SHALL",
+            "PROVE",
+            "holds% inv_no_accepted_commit_lost"
+          ]
+        ],
+        "proof": [
+          [
+            "veil",
+            "commit_queue.inv_no_accepted_commit_lost_holds",
+            "from",
+            "quint",
+            "Queue",
+            "invariant",
+            "inv_no_accepted_commit_lost"
+          ]
+        ]
+      },
+      "the_form": "term",
+      "local_id": "AcceptedHistory",
+      "module_sha256": "c4bae9add3919b087e7f72e31aab0fd35c0b9b35e451ffcabbd377faa549da87",
+      "hash": "731fe37089903760300d1c6497b217e405803bbbbce99d18429473fdb69f9932",
+      "priority": "MUST",
+      "scope": "model",
+      "status": "owed",
+      "uses": [],
+      "covers": []
+    },
+    {
+      "kind": "requirement",
+      "id": "CancelledPublication",
+      "title": "",
+      "fields": {
+        "trust": [
+          [
+            "LeanRuntime"
+          ]
+        ],
+        "status": [
+          [
+            "stubbed"
+          ]
+        ],
+        "scope": [
+          [
+            "model"
+          ]
+        ],
+        "priority": [
+          [
+            "MUST"
+          ]
+        ],
+        "THE": [
+          [
+            "inv_cancelled_never_publishes",
+            "SHALL",
+            "PROVE",
+            "holds% inv_cancelled_never_publishes"
+          ]
+        ],
+        "proof": [
+          [
+            "veil",
+            "commit_queue.inv_cancelled_never_publishes_holds",
+            "from",
+            "quint",
+            "Queue",
+            "invariant",
+            "inv_cancelled_never_publishes"
+          ]
+        ]
+      },
+      "the_form": "term",
+      "local_id": "CancelledPublication",
+      "module_sha256": "c4bae9add3919b087e7f72e31aab0fd35c0b9b35e451ffcabbd377faa549da87",
+      "hash": "af16d850aedfa1c9e429f43125e9d6d6c06deabc432d1c32cc8d7821410ae4ea",
+      "priority": "MUST",
+      "scope": "model",
+      "status": "owed",
+      "uses": [],
+      "covers": []
+    },
+    {
+      "kind": "requirement",
+      "id": "FiveInvariants",
+      "title": "",
+      "fields": {
+        "trust": [
+          [
+            "LeanRuntime"
+          ]
+        ],
+        "status": [
+          [
+            "stubbed"
+          ]
+        ],
+        "scope": [
+          [
+            "model"
+          ]
+        ],
+        "priority": [
+          [
+            "MUST"
+          ]
+        ],
+        "THE": [
+          [
+            "all_invariants",
+            "SHALL",
+            "PROVE",
+            "holds% all_invariants"
+          ]
+        ],
+        "proof": [
+          [
+            "veil",
+            "commit_queue.all_invariants_holds",
+            "from",
+            "quint",
+            "Queue",
+            "invariant",
+            "all_invariants"
+          ]
+        ]
+      },
+      "the_form": "term",
+      "local_id": "FiveInvariants",
+      "module_sha256": "c4bae9add3919b087e7f72e31aab0fd35c0b9b35e451ffcabbd377faa549da87",
+      "hash": "5c2e13951a50e9f44e1e701b08311f44c1c2c99eedc647177abd0bd7875f6df6",
+      "priority": "MUST",
+      "scope": "model",
+      "status": "owed",
+      "uses": [],
+      "covers": []
+    },
+    {
+      "kind": "requirement",
+      "id": "CombinedSafety",
+      "title": "",
+      "fields": {
+        "trust": [
+          [
+            "LeanRuntime"
+          ]
+        ],
+        "status": [
+          [
+            "stubbed"
+          ]
+        ],
+        "scope": [
+          [
+            "model"
+          ]
+        ],
+        "priority": [
+          [
+            "MUST"
+          ]
+        ],
+        "THE": [
+          [
+            "inv_all",
+            "SHALL",
+            "PROVE",
+            "holds% inv_all"
+          ]
+        ],
+        "proof": [
+          [
+            "veil",
+            "commit_queue.inv_all_holds",
+            "from",
+            "quint",
+            "Queue",
+            "invariant",
+            "inv_all"
+          ]
+        ]
+      },
+      "the_form": "term",
+      "local_id": "CombinedSafety",
+      "module_sha256": "c4bae9add3919b087e7f72e31aab0fd35c0b9b35e451ffcabbd377faa549da87",
+      "hash": "cc5a600b18e9ff2766f852cb5dbeca86215078e2d172cda43a9e360f66623608",
+      "priority": "MUST",
+      "scope": "model",
+      "status": "owed",
+      "uses": [],
+      "covers": []
+    },
+    {
+      "kind": "requirement",
+      "id": "QueueImplementation",
+      "title": "",
+      "fields": {
+        "status": [
+          [
+            "open"
+          ]
+        ],
+        "scope": [
+          [
+            "implementation"
+          ]
+        ],
+        "priority": [
+          [
+            "MUST"
+          ]
+        ],
+        "role": [
+          [
+            "gap"
+          ]
+        ],
+        "owner": [
+          [
+            "Merge queue maintainers"
+          ]
+        ],
+        "THE": [
+          [
+            "queueTransitions",
+            "SHALL",
+            "PROVE",
+            "Each implementation transition preserves the five invariants of the commit queue model."
+          ]
+        ],
+        "note": [
+          [
+            "The model-level conjunction is @row(CombinedSafety)."
+          ]
+        ],
+        "covers": [
+          [
+            "30bdfc02-3a3f-42da-bcb7-0e076d2ef267",
+            "digest",
+            "sha256-ears-utf8-v1:4de0acdf21343b3880428661d06943a6f094c6a54367ae5fa2ece910fdf6ccc7"
+          ]
+        ]
+      },
+      "the_form": "prose",
+      "local_id": "QueueImplementation",
+      "module_sha256": "c4bae9add3919b087e7f72e31aab0fd35c0b9b35e451ffcabbd377faa549da87",
+      "hash": "0ce01db3b14931a612d8af2b13d2583a0945aa3d318ada5dd49dc362c320ed2d",
+      "priority": "MUST",
+      "scope": "implementation",
+      "status": "open",
+      "uses": [],
+      "covers": [
+        {
+          "uid": "30bdfc02-3a3f-42da-bcb7-0e076d2ef267",
+          "digest": "sha256-ears-utf8-v1:4de0acdf21343b3880428661d06943a6f094c6a54367ae5fa2ece910fdf6ccc7"
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "kind": "models",
+      "to": "SafeRevision",
+      "from": "Queue"
+    },
+    {
+      "kind": "models",
+      "to": "ReadSetAtCommit",
+      "from": "Queue"
+    },
+    {
+      "kind": "models",
+      "to": "ClosureEvidence",
+      "from": "Queue"
+    },
+    {
+      "kind": "models",
+      "to": "AcceptedHistory",
+      "from": "Queue"
+    },
+    {
+      "kind": "models",
+      "to": "CancelledPublication",
+      "from": "Queue"
+    },
+    {
+      "kind": "models",
+      "to": "FiveInvariants",
+      "from": "Queue"
+    },
+    {
+      "kind": "models",
+      "to": "CombinedSafety",
+      "from": "Queue"
+    },
+    {
+      "kind": "trust",
+      "to": "LeanRuntime",
+      "from": "SafeRevision"
+    },
+    {
+      "kind": "proof",
+      "to": "Queue",
+      "from": "SafeRevision"
+    },
+    {
+      "kind": "trust",
+      "to": "LeanRuntime",
+      "from": "ReadSetAtCommit"
+    },
+    {
+      "kind": "proof",
+      "to": "Queue",
+      "from": "ReadSetAtCommit"
+    },
+    {
+      "kind": "trust",
+      "to": "LeanRuntime",
+      "from": "ClosureEvidence"
+    },
+    {
+      "kind": "proof",
+      "to": "Queue",
+      "from": "ClosureEvidence"
+    },
+    {
+      "kind": "trust",
+      "to": "LeanRuntime",
+      "from": "AcceptedHistory"
+    },
+    {
+      "kind": "proof",
+      "to": "Queue",
+      "from": "AcceptedHistory"
+    },
+    {
+      "kind": "trust",
+      "to": "LeanRuntime",
+      "from": "CancelledPublication"
+    },
+    {
+      "kind": "proof",
+      "to": "Queue",
+      "from": "CancelledPublication"
+    },
+    {
+      "kind": "trust",
+      "to": "LeanRuntime",
+      "from": "FiveInvariants"
+    },
+    {
+      "kind": "proof",
+      "to": "Queue",
+      "from": "FiveInvariants"
+    },
+    {
+      "kind": "trust",
+      "to": "LeanRuntime",
+      "from": "CombinedSafety"
+    },
+    {
+      "kind": "proof",
+      "to": "Queue",
+      "from": "CombinedSafety"
+    },
+    {
+      "kind": "row",
+      "to": "CombinedSafety",
+      "from": "QueueImplementation"
+    }
+  ],
+  "rulings": [],
+  "sources": [
+    {
+      "uid": "60f28257-e024-4520-b40b-68854f9eb6f2",
+      "label": "SEL-001",
+      "digest": "sha256-ears-utf8-v1:7024cc2d01f2f13569a95151abbb0f13be570a461f9c7c122e86af4ab769373d",
+      "module": "",
+      "path": "../../../requirements.json"
+    },
+    {
+      "uid": "4cecba7b-cbfe-4400-af5a-579068bf860a",
+      "label": "SEL-002",
+      "digest": "sha256-ears-utf8-v1:7c4091c6289cd79f35681433c01aa7fc7a2ce53e6aac53567b1c3ae08ba15d6a",
+      "module": "",
+      "path": "../../../requirements.json"
+    },
+    {
+      "uid": "33c3aa94-fa4e-47bd-8c41-0787263d33b2",
+      "label": "SEL-003",
+      "digest": "sha256-ears-utf8-v1:29ce107cb9f215a20d317a4bb8189115a1adf1a8110b2d6af033de745d6a8b9c",
+      "module": "",
+      "path": "../../../requirements.json"
+    },
+    {
+      "uid": "8f32a41c-769e-49fe-a728-a462752e0aae",
+      "label": "SEL-004",
+      "digest": "sha256-ears-utf8-v1:7d25809210683dc193e3bbd7e197efcb5378b85627ad35726210dfa50d6090d2",
+      "module": "",
+      "path": "../../../requirements.json"
+    },
+    {
+      "uid": "30bdfc02-3a3f-42da-bcb7-0e076d2ef267",
+      "label": "SEL-005",
+      "digest": "sha256-ears-utf8-v1:4de0acdf21343b3880428661d06943a6f094c6a54367ae5fa2ece910fdf6ccc7",
+      "module": "",
+      "path": "../../../requirements.json"
+    },
+    {
+      "uid": "c381eeae-8f4b-426b-aeaa-456887445624",
+      "label": "SEL-006",
+      "digest": "sha256-ears-utf8-v1:bc708221fe90281c2207f1f2776c5f8522e8a7d03fc6c2891c8d0b2562310f7f",
+      "module": "",
+      "path": "../../../requirements.json"
+    },
+    {
+      "uid": "0deef249-be8c-4328-98c2-86da211709fe",
+      "label": "SEL-007",
+      "digest": "sha256-ears-utf8-v1:03c1b304e2137b0b5d5e251ec0fc533c320b9d2e8166e99113c9134aee571485",
+      "module": "",
+      "path": "../../../requirements.json"
+    },
+    {
+      "uid": "77e00441-f0d9-4482-979c-1e577bc0a075",
+      "label": "SEL-008",
+      "digest": "sha256-ears-utf8-v1:8c3fb16bc0f478d1ed98ecf3296085db81bc649bf0de7db6fe6dbe7a7191b609",
+      "module": "",
+      "path": "../../../requirements.json"
+    },
+    {
+      "uid": "9759e849-bb81-425d-8f73-d822803dc792",
+      "label": "SEL-009",
+      "digest": "sha256-ears-utf8-v1:f60177f26f0ce4d1ed5fff85f694c379d5bebae1f493a461e217d13796896128",
+      "module": "",
+      "path": "../../../requirements.json"
+    },
+    {
+      "uid": "50598225-2748-4d6b-99e3-5f059b944a6a",
+      "label": "SEL-010",
+      "digest": "sha256-ears-utf8-v1:18bafb50dd74a21f2294360b3a1ae2713e2a0b0fec087cfad28f17ea935fb9f8",
+      "module": "",
+      "path": "../../../requirements.json"
+    },
+    {
+      "uid": "012269c7-c2ce-4321-8d40-8108f6321ba6",
+      "label": "SEL-011",
+      "digest": "sha256-ears-utf8-v1:f4cb7b3462cb173b5c5a9d5e39495e6e8b5005f6a3afc39830fe3b644dff3ba6",
+      "module": "",
+      "path": "../../../requirements.json"
+    },
+    {
+      "uid": "add8b0a5-c57e-425a-b22d-1a62ab44df0b",
+      "label": "SEL-012",
+      "digest": "sha256-ears-utf8-v1:a938af8930a23d2266d9c9f492182559ae400fc73bf04d0ade5041532e4ee0ad",
+      "module": "",
+      "path": "../../../requirements.json"
+    },
+    {
+      "uid": "1b97b3bf-bd99-4fd5-8075-1eadf92a5a19",
+      "label": "SC-001",
+      "digest": "sha256-ears-utf8-v1:f42cd35abc67ca4670c6d9438c27378d4007778ed870a7b6abc03f6126a92ebf",
+      "module": "",
+      "path": "../../../requirements.json"
+    },
+    {
+      "uid": "b36985a9-e72f-4f9e-acfd-3a9a8415fd64",
+      "label": "SC-002",
+      "digest": "sha256-ears-utf8-v1:893216e2698c545b6d22ef59143ed9f4097ba9d0d3855a7e052e2d820a1d13a7",
+      "module": "",
+      "path": "../../../requirements.json"
+    },
+    {
+      "uid": "c6f0647d-0741-4f1b-98b8-dda8a31990c5",
+      "label": "SC-003",
+      "digest": "sha256-ears-utf8-v1:2ac6162cceb4cd94251897c7247c705fd666134c55ead3a8fb3ef3db1beff1b4",
+      "module": "",
+      "path": "../../../requirements.json"
+    },
+    {
+      "uid": "39692fcc-1af4-4d6a-ae8f-e7586ffe2e18",
+      "label": "SC-004",
+      "digest": "sha256-ears-utf8-v1:d1ab4d2b8b1c4a08fcecc3fb556b946f568491c636ee614f974f928f089831c2",
+      "module": "",
+      "path": "../../../requirements.json"
+    },
+    {
+      "uid": "675f4ee3-ee11-4044-8f80-8a4ce8a6a491",
+      "label": "SC-005",
+      "digest": "sha256-ears-utf8-v1:cd497d1a803d0edfdb1d51f074960caab82e63b85a05bc0a2c7959753ce6659d",
+      "module": "",
+      "path": "../../../requirements.json"
+    },
+    {
+      "uid": "37602cd8-26ea-479e-9ea2-f1ad4c6da8ae",
+      "label": "SC-006",
+      "digest": "sha256-ears-utf8-v1:92970bde5ace62ea0da4c210b1190a3185c5c2ae4f93f91b4f45c01de7fb2644",
+      "module": "",
+      "path": "../../../requirements.json"
+    }
+  ]
+}

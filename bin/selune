@@ -1,0 +1,846 @@
+#!/usr/bin/env bash
+# Selûne — Unified Ergonomic CLI Entry Point
+# Portable bash (macOS / Linux / WSL2), runnable from any working directory.
+set -euo pipefail
+
+# Resolve repository root reliably even through symlinks or arbitrary cwd.
+resolve_script_dir() {
+  local src="${BASH_SOURCE[0]}"
+  while [ -L "$src" ]; do
+    local dir
+    dir="$(cd -P "$(dirname "$src")" && pwd)"
+    src="$(readlink "$src")"
+    [[ "$src" != /* ]] && src="$dir/$src"
+  done
+  cd -P "$(dirname "$src")" && pwd
+}
+
+SCRIPT_DIR="$(resolve_script_dir)"
+REPO_ROOT="$(cd -P "$SCRIPT_DIR/.." && pwd)"
+
+# Prepend standard user toolchain paths if present (non-destructive).
+for _p in \
+  "${MOON_HOME:-$HOME/.moon}/bin" \
+  "$HOME/.elan/bin" \
+  "$HOME/.local/bin"; do
+  if [ -d "$_p" ] && [[ ":$PATH:" != *":$_p:"* ]]; then
+    PATH="$_p:$PATH"
+  fi
+done
+export PATH
+export LC_ALL="${LC_ALL:-C}"
+export TZ="${TZ:-UTC}"
+export GIT_NO_LAZY_FETCH=1
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+die() {
+  echo "[selune] ERROR: $*" >&2
+  exit 1
+}
+
+info() {
+  echo "[selune] $*"
+}
+
+require_cmd() {
+  local cmd="$1"
+  local hint="${2:-Run './bin/selune doctor' for installation guidance.}"
+  if ! command -v "$cmd" >/dev/null 2>&1; then
+    die "'$cmd' not found on PATH. $hint"
+  fi
+}
+
+# Run heavy commands inside a memory-capped systemd user scope on Linux when
+# available; gracefully fall back to direct execution on macOS/WSL/containers.
+run_scoped() {
+  local mem_max="${SELUNE_MEMORY_MAX:-8G}"
+  local swap_max="${SELUNE_SWAP_MAX:-2G}"
+  if [ "${SELUNE_NO_SCOPE:-0}" != "1" ] \
+    && [ "$(uname -s)" = "Linux" ] \
+    && command -v systemd-run >/dev/null 2>&1 \
+    && [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
+    systemd-run --user --scope --quiet \
+      -p "MemoryMax=${mem_max}" \
+      -p "MemorySwapMax=${swap_max}" \
+      -- "$@"
+  else
+    "$@"
+  fi
+}
+
+# Prefer `uv run --offline --with jsonschema python3` when available (for Draft
+# 2020-12 schema checks), falling back cleanly to `python3`.
+run_python() {
+  require_cmd python3 "Install Python 3.11+."
+  if command -v uv >/dev/null 2>&1; then
+    if uv run --offline --with jsonschema python3 -c "import jsonschema" >/dev/null 2>&1; then
+      uv run --offline --with jsonschema python3 "$@"
+      return
+    fi
+  fi
+  python3 "$@"
+}
+
+has_smt_solver() {
+  command -v z3 >/dev/null 2>&1 || command -v cvc5 >/dev/null 2>&1
+}
+
+toolchain_lock_digest() {
+  local lock="$REPO_ROOT/toolchain.lock"
+  if [ ! -f "$lock" ]; then
+    echo "missing"
+    return
+  fi
+  if command -v sha256sum >/dev/null 2>&1; then
+    printf 'tc:sha256:%s' "$(sha256sum "$lock" | awk '{print $1}')"
+  elif command -v shasum >/dev/null 2>&1; then
+    printf 'tc:sha256:%s' "$(shasum -a 256 "$lock" | awk '{print $1}')"
+  else
+    python3 -c 'import hashlib, pathlib, sys; print("tc:sha256:" + hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest())' "$lock"
+  fi
+}
+
+# ---------------------------------------------------------------------------
+# Usage / Help
+# ---------------------------------------------------------------------------
+
+usage() {
+  cat <<'EOF'
+Selûne — MoonBit 1.0 RC1 Agentic Programming Platform CLI
+
+Usage:
+  selune <command> [args...]
+  selune --help | --version
+
+Getting Started & Environment:
+  doctor [--json]               Probe Tier 0/1/2 tools, toolchain.lock & vendor pins
+  setup-vendor [--verify-only]  Fetch or verify pinned third-party syntax vendor repos
+  hello                         Run the 60-second starter (examples/hello-selune)
+
+Testing & Formal Verification:
+  test [lib] [-- <moon args>]   Run `moon test --frozen --deny-warn` on one lib or all libs/
+  prove [pkg]                   Run `moon prove` on queue/proofs, ledgerflow/kernel, or a pkg
+  e2e [args...]                 Run end-to-end verification suite (benchmark/e2e_beta_verify.py)
+  verify-site [args...]         Run headless Chromium verification on site/
+
+Platform & Agent Tools:
+  agentic <args...>             Invoke the `agentic` semantic CLI (libs/cli/bin/agentic)
+  mcp <args...>                 Invoke the stateless MCP 2026-07-28 server (libs/mcp)
+  cells <args...>               Invoke worktree cells controller (libs/cells/runner/cells_ctl.py)
+  mars [--impl mbt|py] <args>   Invoke MARS 1.0 compiler (prefers native MoonBit libs/mars)
+  wiki <subcmd> [args...]       Query, lint, inspect SIM, or tail logs in llm-wiki/
+
+Documentation & Interactive Demos:
+  docs [port]                   Serve documentation website locally (default: 127.0.0.1:8780)
+  play [port]                   Launch SelûneCraft WebGL2 voxel sandbox (default: 127.0.0.1:8765)
+
+Examples:
+  ./bin/selune doctor
+  ./bin/selune hello
+  ./bin/selune test cli
+  ./bin/selune mars check mars-next/examples/token_escrow/obligations.mars --fresh
+  ./bin/selune mars --impl py --help
+  ./bin/selune prove libs/queue/proofs
+  ./bin/selune wiki lint
+  ./bin/selune wiki query "MARS"
+  ./bin/selune docs 8780
+EOF
+}
+
+# ---------------------------------------------------------------------------
+# Subcommand Implementations
+# ---------------------------------------------------------------------------
+
+cmd_doctor() {
+  local doctor="$REPO_ROOT/scripts/doctor.sh"
+  if [ ! -f "$doctor" ]; then
+    die "scripts/doctor.sh not found at $doctor."
+  fi
+  exec bash "$doctor" "$@"
+}
+
+cmd_setup_vendor() {
+  local fetcher="$REPO_ROOT/scripts/fetch-vendor.sh"
+  if [ ! -f "$fetcher" ]; then
+    die "scripts/fetch-vendor.sh not found at $fetcher."
+  fi
+  exec bash "$fetcher" "$@"
+}
+
+cmd_hello() {
+  local hello_dir="$REPO_ROOT/examples/hello-selune"
+  if [ ! -d "$hello_dir" ]; then
+    die "Starter directory not found: $hello_dir (check out examples/hello-selune first)."
+  fi
+  require_cmd moon "Install MoonBit 1.0 RC1: https://www.moonbitlang.com/download/"
+
+  info "Running 60-second starter in examples/hello-selune ..."
+  (
+    cd "$hello_dir"
+    local frozen_flag=()
+    [ -d ".mooncakes" ] && frozen_flag=(--frozen)
+    run_scoped moon check "${frozen_flag[@]}" --deny-warn
+    run_scoped moon test "${frozen_flag[@]}" --deny-warn
+    if has_smt_solver; then
+      info "SMT solver detected — running moon prove on examples/hello-selune ..."
+      run_scoped moon prove "${frozen_flag[@]}" --deny-warn
+    else
+      info "Skipping moon prove (Tier 2 optional: install z3 or cvc5 to discharge formal proofs; run './bin/selune doctor')."
+    fi
+  )
+
+  if [ -f "$hello_dir/obligations.mars" ]; then
+    info "Checking examples/hello-selune/obligations.mars ..."
+    (cmd_mars check "$hello_dir/obligations.mars" --fresh)
+  fi
+  info "hello-selune passed!"
+}
+
+test_single_lib() {
+  local lib_dir="$1"
+  shift
+  local lib_name
+  lib_name="$(basename "$lib_dir")"
+  if [ ! -f "$lib_dir/moon.mod" ]; then
+    die "Not a MoonBit module (missing moon.mod): $lib_dir"
+  fi
+
+  local extra_args=("$@")
+  # Detect whether caller explicitly passed --target.
+  local has_target=0
+  local a
+  for a in "${extra_args[@]}"; do
+    case "$a" in
+      --target|--target=*) has_target=1 ;;
+    esac
+  done
+
+  # Native-only / C-FFI modules need --target native when no target is supplied.
+  local target_args=()
+  if [ "$has_target" -eq 0 ]; then
+    case "$lib_name" in
+      crypto_ffi|mars|sim|queue) target_args=(--target native) ;;
+    esac
+  fi
+
+  info "Testing libs/$lib_name ..."
+  (
+    cd "$lib_dir"
+    run_scoped moon test --frozen --deny-warn "${target_args[@]}" "${extra_args[@]}"
+  )
+}
+
+cmd_test() {
+  require_cmd moon "Install MoonBit 1.0 RC1: https://www.moonbitlang.com/download/"
+
+  local target_lib=""
+  local extra_args=()
+
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -h|--help)
+        cat <<'EOF'
+Usage: selune test [lib] [-- <moon test args...>]
+
+Runs `moon test --frozen --deny-warn` on a single library under libs/ (e.g. `cli`
+or `libs/cli`) or across all MoonBit modules in libs/. Automatically wraps runs
+in a memory-capped systemd user scope on Linux when available.
+EOF
+        return 0
+        ;;
+      --)
+        shift
+        extra_args+=("$@")
+        break
+        ;;
+      -*)
+        extra_args+=("$1")
+        shift
+        ;;
+      *)
+        if [ -z "$target_lib" ]; then
+          target_lib="$1"
+          shift
+        else
+          extra_args+=("$1")
+          shift
+        fi
+        ;;
+    esac
+  done
+
+  if [ -n "$target_lib" ]; then
+    local resolved=""
+    if [ -d "$REPO_ROOT/libs/$target_lib" ]; then
+      resolved="$REPO_ROOT/libs/$target_lib"
+    elif [ -d "$REPO_ROOT/$target_lib" ]; then
+      resolved="$REPO_ROOT/$target_lib"
+    elif [ -d "$target_lib" ]; then
+      resolved="$(cd "$target_lib" && pwd)"
+    else
+      die "Unknown library '$target_lib'. Available under libs/: $(ls -1 "$REPO_ROOT/libs" | tr '\n' ' ')"
+    fi
+    test_single_lib "$resolved" "${extra_args[@]}"
+    return 0
+  fi
+
+  local passed=0
+  local failed=0
+  local failed_libs=()
+  local d
+  for d in "$REPO_ROOT"/libs/*; do
+    [ -f "$d/moon.mod" ] || continue
+    if test_single_lib "$d" "${extra_args[@]}"; then
+      passed=$((passed + 1))
+    else
+      failed=$((failed + 1))
+      failed_libs+=("$(basename "$d")")
+    fi
+  done
+
+  echo ""
+  info "Library test summary: ${passed} passed, ${failed} failed."
+  if [ "$failed" -gt 0 ]; then
+    die "Failed libraries: ${failed_libs[*]}"
+  fi
+}
+
+cmd_agentic() {
+  local bin="$REPO_ROOT/libs/cli/bin/agentic"
+  [ -f "$bin" ] || die "agentic CLI not found at $bin"
+  run_python "$bin" "$@"
+}
+
+cmd_mcp() {
+  if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
+    cat <<'EOF'
+Usage: selune mcp [options]
+
+Starts the hardened stateless MCP 2026-07-28 server (libs/mcp/bin/agentic-mcp.mjs).
+
+Options:
+  --transport stdio|http     Transport mode (default: stdio)
+  --host <addr>              HTTP bind host (default: 127.0.0.1; non-loopback requires --auth-token)
+  --port <port>              HTTP bind port (default: 8787)
+  --instance-id <id>         Stateless replica identifier
+  --repo <path>              Default target repository
+  --allow-repo <path>        Allowlisted repository root (repeatable; HTTP security boundary)
+  --allow-origin <origin>    Allowed HTTP Origin header (repeatable)
+  --auth-token <token>       Bearer token for HTTP auth (or set MCP_AUTH_TOKEN)
+  --max-body-bytes <n>       Maximum HTTP JSON-RPC request body size in bytes
+EOF
+    return 0
+  fi
+  local srv="$REPO_ROOT/libs/mcp/bin/agentic-mcp.mjs"
+  [ -f "$srv" ] || die "MCP server not found at $srv"
+  require_cmd node "Install Node.js 22+ to run the stateless MCP 2026-07-28 server."
+  exec node "$srv" "$@"
+}
+
+cmd_cells() {
+  local ctl="$REPO_ROOT/libs/cells/runner/cells_ctl.py"
+  [ -f "$ctl" ] || die "cells controller not found at $ctl"
+  require_cmd python3 "Install Python 3.11+."
+  exec python3 "$ctl" "$@"
+}
+
+cmd_mars() {
+  local impl="auto"
+  local pass_args=()
+
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --impl)
+        [ $# -ge 2 ] || die "--impl requires 'mbt' or 'py'"
+        impl="$2"
+        shift 2
+        ;;
+      --impl=*)
+        impl="${1#--impl=}"
+        shift
+        ;;
+      *)
+        pass_args+=("$1")
+        shift
+        ;;
+    esac
+  done
+
+  local mbt_release="$REPO_ROOT/libs/mars/_build/native/release/build/cmd/cmd.exe"
+  local mbt_debug="$REPO_ROOT/libs/mars/_build/native/debug/build/cmd/cmd.exe"
+  local py_mars="$REPO_ROOT/mars-next/tools/mars1/mars1.py"
+
+  local mbt_bin=""
+  if [ -x "$mbt_release" ]; then
+    mbt_bin="$mbt_release"
+  elif [ -x "$mbt_debug" ]; then
+    mbt_bin="$mbt_debug"
+  fi
+
+  case "$impl" in
+    mbt|moonbit)
+      if [ -z "$mbt_bin" ]; then
+        die "Native MoonBit libs/mars binary is not built yet. Build it with: (cd \"$REPO_ROOT/libs/mars\" && moon build --frozen --target native --release --deny-warn cmd)"
+      fi
+      exec "$mbt_bin" "${pass_args[@]}"
+      ;;
+    py|python)
+      [ -f "$py_mars" ] || die "Python MARS 1.0 CLI not found at $py_mars"
+      require_cmd python3 "Install Python 3.11+."
+      exec python3 "$py_mars" "${pass_args[@]}"
+      ;;
+    auto)
+      if [ -n "$mbt_bin" ]; then
+        exec "$mbt_bin" "${pass_args[@]}"
+      elif [ -f "$py_mars" ]; then
+        require_cmd python3 "Install Python 3.11+."
+        exec python3 "$py_mars" "${pass_args[@]}"
+      else
+        die "Neither native libs/mars binary nor mars-next/tools/mars1/mars1.py was found."
+      fi
+      ;;
+    *)
+      die "Invalid --impl '$impl' (expected 'mbt' or 'py')."
+      ;;
+  esac
+}
+
+prove_target_path() {
+  local raw_target="$1"
+  local abs_target=""
+  if [ -e "$REPO_ROOT/$raw_target" ]; then
+    abs_target="$(cd "$(dirname "$REPO_ROOT/$raw_target")" && pwd)/$(basename "$REPO_ROOT/$raw_target")"
+  elif [ -e "$raw_target" ]; then
+    abs_target="$(cd "$(dirname "$raw_target")" && pwd)/$(basename "$raw_target")"
+  else
+    die "Proof target not found: $raw_target"
+  fi
+
+  local search_dir="$abs_target"
+  [ -f "$search_dir" ] && search_dir="$(dirname "$search_dir")"
+
+  # Walk up to nearest moon.mod to determine module root.
+  local mod_root="$search_dir"
+  while [ "$mod_root" != "/" ] && [ ! -f "$mod_root/moon.mod" ]; do
+    mod_root="$(dirname "$mod_root")"
+  done
+  if [ ! -f "$mod_root/moon.mod" ]; then
+    die "Could not find moon.mod above proof target: $raw_target"
+  fi
+
+  local rel_pkg=""
+  if [ "$abs_target" != "$mod_root" ]; then
+    rel_pkg="${abs_target#"$mod_root"/}"
+  fi
+
+  local frozen_flag=()
+  [ -d "$mod_root/.mooncakes" ] && frozen_flag=(--frozen)
+
+  info "Proving ${raw_target} (module: ${mod_root#"$REPO_ROOT"/}) ..."
+  (
+    cd "$mod_root"
+    if [ -n "$rel_pkg" ]; then
+      run_scoped moon prove "${frozen_flag[@]}" --deny-warn "$rel_pkg"
+    else
+      run_scoped moon prove "${frozen_flag[@]}" --deny-warn
+    fi
+  )
+}
+
+cmd_prove() {
+  if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
+    cat <<'EOF'
+Usage: selune prove [pkg]
+
+Runs `moon prove` on:
+  - No argument: both `libs/queue/proofs` and `beta-app/ledgerflow/packages/ledger/kernel`
+  - Shorthands:  `queue`, `ledgerflow`, `hello`
+  - Any path:    relative to repo root or cwd (auto-locates enclosing moon.mod)
+EOF
+    return 0
+  fi
+
+  require_cmd moon "Install MoonBit 1.0 RC1: https://www.moonbitlang.com/download/"
+  if ! has_smt_solver; then
+    die "No SMT solver (z3 or cvc5) found on PATH. Install z3/cvc5 (Tier 2) or run './bin/selune doctor'."
+  fi
+
+  if [ $# -eq 0 ]; then
+    prove_target_path "libs/queue/proofs"
+    prove_target_path "beta-app/ledgerflow/packages/ledger/kernel"
+    info "All default moon prove targets passed!"
+    return 0
+  fi
+
+  local arg
+  for arg in "$@"; do
+    case "$arg" in
+      queue)      prove_target_path "libs/queue/proofs" ;;
+      ledgerflow) prove_target_path "beta-app/ledgerflow/packages/ledger/kernel" ;;
+      hello)      prove_target_path "examples/hello-selune" ;;
+      *)          prove_target_path "$arg" ;;
+    esac
+  done
+}
+
+cmd_docs() {
+  local port="8780"
+  local host="${HOST:-127.0.0.1}"
+  if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
+    echo "Usage: selune docs [port]   (default port: 8780, HOST env default: 127.0.0.1)"
+    return 0
+  fi
+  if [ $# -ge 1 ]; then
+    port="$1"
+  fi
+  local site_dir="$REPO_ROOT/site"
+  [ -d "$site_dir" ] || die "Documentation site directory not found: $site_dir"
+  require_cmd python3 "Install Python 3.11+."
+  echo "============================================================"
+  echo "  Selûne Documentation Site"
+  echo "  URL: http://${host}:${port}/"
+  echo "  Press Ctrl+C to stop the local server."
+  echo "============================================================"
+  exec python3 -m http.server "$port" --bind "$host" --directory "$site_dir"
+}
+
+cmd_play() {
+  if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
+    echo "Usage: selune play [port]   (default port: 8765)"
+    return 0
+  fi
+  local play_sh="$REPO_ROOT/games/selunecraft/play.sh"
+  [ -f "$play_sh" ] || die "SelûneCraft launcher not found: $play_sh"
+  if [ $# -ge 1 ]; then
+    PORT="$1" exec bash "$play_sh"
+  else
+    exec bash "$play_sh"
+  fi
+}
+
+cmd_e2e() {
+  local script="$REPO_ROOT/benchmark/e2e_beta_verify.py"
+  [ -f "$script" ] || die "E2E verifier not found: $script"
+  run_scoped run_python "$script" "$@"
+}
+
+cmd_verify_site() {
+  local script="$REPO_ROOT/site/verify_site.py"
+  [ -f "$script" ] || die "Site verifier not found: $script"
+  require_cmd python3 "Install Python 3.11+."
+  run_scoped python3 "$script" "$@"
+}
+
+cmd_wiki() {
+  local wiki_root="$REPO_ROOT/llm-wiki"
+  local lint_py="$wiki_root/tools/lint.py"
+  local sim_py="$wiki_root/tools/sim.py"
+
+  if [ $# -eq 0 ] || [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ] || [ "${1:-}" = "help" ]; then
+    cat <<'EOF'
+Usage: selune wiki <subcommand> [args...]
+
+Subcommands:
+  lint [--json|--write-index]   Run deterministic structural & SIM lint (llm-wiki/tools/lint.py)
+  index [--rebuild]             Print wiki/index.md (or rebuild it via --write-index)
+  query <text...> [--json]      Deterministic index-first + SIM search with [[wikilink]] citations
+  log [N]                       Show the last N rolling log entries (default: 10)
+  sim [args...]                 Show SIM.md & run sim.py lint, or pass args to llm-wiki/tools/sim.py
+  status                        Print concise llm-wiki page, log, SIM, and lint health summary
+EOF
+    return 0
+  fi
+
+  local sub="$1"
+  shift
+  require_cmd python3 "Install Python 3.11+."
+
+  if [ ! -d "$wiki_root" ]; then
+    info "llm-wiki/ is not present in $REPO_ROOT (optional knowledge layer; fail-open)."
+    return 0
+  fi
+
+  case "$sub" in
+    lint)
+      [ -f "$lint_py" ] || die "llm-wiki/tools/lint.py not found at $lint_py"
+      PYTHONDONTWRITEBYTECODE=1 python3 "$lint_py" "$@"
+      ;;
+    index)
+      if [ "${1:-}" = "--rebuild" ] || [ "${1:-}" = "--write-index" ]; then
+        [ -f "$lint_py" ] || die "llm-wiki/tools/lint.py not found at $lint_py"
+        PYTHONDONTWRITEBYTECODE=1 python3 "$lint_py" --write-index
+      else
+        local idx_file="$wiki_root/wiki/index.md"
+        [ -f "$idx_file" ] || die "llm-wiki/wiki/index.md not found; run './bin/selune wiki index --rebuild'."
+        cat "$idx_file"
+      fi
+      ;;
+    query)
+      PYTHONDONTWRITEBYTECODE=1 python3 - "$wiki_root" "$@" <<'PY'
+import json, os, re, sys
+
+wiki_root = os.path.realpath(sys.argv[1])
+args = sys.argv[2:]
+as_json = False
+max_hits = 8
+q_parts = []
+i = 0
+while i < len(args):
+    if args[i] == "--json":
+        as_json = True
+        i += 1
+    elif args[i] == "--max-hits" and i + 1 < len(args):
+        max_hits = max(1, min(20, int(args[i + 1])))
+        i += 2
+    else:
+        q_parts.append(args[i])
+        i += 1
+
+query = " ".join(q_parts).strip()
+if not query:
+    print("Usage: selune wiki query <text...> [--max-hits N] [--json]", file=sys.stderr)
+    sys.exit(2)
+
+index_path = os.path.join(wiki_root, "wiki", "index.md")
+if not os.path.isfile(index_path):
+    res = {"status": "unavailable", "provenance": "llm_wiki_compiled", "commit_path_affected": False, "source_wins": True, "query": query, "hits": [], "sim_matches": []}
+    print(json.dumps(res, indent=2) if as_json else "llm-wiki/wiki/index.md not found (fail-open).")
+    sys.exit(0)
+
+entries = []
+section = "overview"
+with open(index_path, encoding="utf-8") as fh:
+    for raw in fh:
+        line = raw.strip()
+        if line.startswith("## "):
+            section = re.sub(r"\s*\(\d+\)\s*$", "", line[3:].strip().lower()).strip()
+            continue
+        m = re.match(r"^- \[([^\]]+)\]\(([^)]+)\)(?::\s*(.*))?$", line)
+        if m:
+            entries.append({"title": m.group(1).strip(), "rel_path": m.group(2).strip(), "summary": (m.group(3) or "").strip(), "section": section})
+
+q_tokens = list(dict.fromkeys(t for t in re.split(r"[^a-z0-9_-]+", query.lower()) if len(t) >= 2))
+q_lower = query.lower()
+wiki_dir = os.path.realpath(os.path.join(wiki_root, "wiki"))
+
+pages = {}
+for e in entries:
+    if e["rel_path"] == "log.md":
+        continue
+    p = os.path.realpath(os.path.join(wiki_dir, e["rel_path"]))
+    if p.startswith(wiki_dir + os.sep) and os.path.isfile(p):
+        with open(p, encoding="utf-8") as fh:
+            pages[e["rel_path"]] = fh.read()
+
+doc_freq = {t: 0 for t in q_tokens}
+for e in entries:
+    comb = (e["title"] + " " + e["summary"] + " " + pages.get(e["rel_path"], "")).lower()
+    for t in q_tokens:
+        if t in comb:
+            doc_freq[t] += 1
+
+wl_re = re.compile(r"\[\[([^\]|#\n]+)(?:[|#][^\]]*)?\]\]")
+hits = []
+for e in entries:
+    raw = pages.get(e["rel_path"], "")
+    t_low, s_low, b_low = e["title"].lower(), e["summary"].lower(), raw.lower()
+    score = 0
+    if len(q_lower) >= 3 and q_lower in t_low:
+        score += 40
+    if len(q_lower) >= 3 and q_lower in s_low:
+        score += 16
+    for tok in q_tokens:
+        df = doc_freq.get(tok, 1)
+        idf = 3 if df <= 1 else (2 if df * 3 <= max(1, len(entries)) else 1)
+        if tok in t_low:
+            score += 12 * idf
+        if tok in s_low:
+            score += 6 * idf
+        tf = min(4, b_low.count(tok))
+        score += tf * 3 * idf
+    if score > 0:
+        snippet = e["summary"] or e["title"]
+        for ln in raw.splitlines():
+            t = ln.strip()
+            if len(t) < 12 or t.startswith(("#", "---")):
+                continue
+            low = t.lower()
+            if any(tok in low for tok in q_tokens):
+                snippet = t if len(t) <= 220 else t[:217] + "..."
+                break
+        links = list(dict.fromkeys(m.group(1).strip() for m in wl_re.finditer(raw) if m.group(1).strip()))[:12]
+        hits.append({"rel_path": e["rel_path"], "title": e["title"], "section": e["section"], "score": score, "snippet": snippet, "wikilinks": links})
+
+hits.sort(key=lambda h: (-h["score"], h["rel_path"]))
+hits = hits[:max_hits]
+
+sim_matches = []
+sim_path = os.path.join(wiki_root, "SIM.md")
+if os.path.isfile(sim_path):
+    with open(sim_path, encoding="utf-8") as fh:
+        for raw in fh:
+            ln = raw.strip()
+            if not ln or ln.startswith("#") or re.match(r"^\|[\s\-:|]+\|$", ln):
+                continue
+            low = ln.lower()
+            if any(tok in low for tok in q_tokens):
+                sim_matches.append(ln if len(ln) <= 220 else ln[:217] + "...")
+                if len(sim_matches) >= 6:
+                    break
+
+payload = {
+    "status": "ok",
+    "provenance": "llm_wiki_compiled",
+    "commit_path_affected": False,
+    "source_wins": True,
+    "query": query,
+    "returned_hits": len(hits),
+    "hits": hits,
+    "sim_matches": sim_matches,
+}
+if as_json:
+    print(json.dumps(payload, indent=2))
+else:
+    print(f"Wiki query: {query!r} ({len(hits)} hits, provenance=llm_wiki_compiled, source_wins=true)")
+    for h in hits:
+        cites = ", ".join(f"[[{w}]]" for w in h["wikilinks"][:5])
+        print(f"  [{h['score']:>3}] {h['title']} ({h['rel_path']})")
+        print(f"        {h['snippet']}")
+        if cites:
+            print(f"        links: {cites}")
+    if sim_matches:
+        print("SIM matches:")
+        for sm in sim_matches:
+            print(f"  - {sm}")
+PY
+      ;;
+    log)
+      local count="${1:-10}"
+      local log_file="$wiki_root/wiki/log.md"
+      [ -f "$log_file" ] || die "llm-wiki/wiki/log.md not found."
+      PYTHONDONTWRITEBYTECODE=1 python3 - "$log_file" "$count" <<'PY'
+import sys
+path, n = sys.argv[1], max(1, int(sys.argv[2]))
+with open(path, encoding="utf-8") as fh:
+    lines = fh.read().splitlines()
+starts = [i for i, l in enumerate(lines) if l.startswith("## [")]
+for idx, st in enumerate(starts[-n:]):
+    en = starts[len(starts) - min(n, len(starts)) + idx + 1] if (len(starts) - min(n, len(starts)) + idx + 1) < len(starts) else len(lines)
+    print("\n".join(lines[st:en]).rstrip())
+    print()
+PY
+      ;;
+    sim)
+      [ -f "$sim_py" ] || die "llm-wiki/tools/sim.py not found at $sim_py"
+      if [ $# -eq 0 ] || [ "${1:-}" = "status" ] || [ "${1:-}" = "show" ]; then
+        if [ -f "$wiki_root/SIM.md" ]; then
+          head -n 45 "$wiki_root/SIM.md"
+          echo ""
+        fi
+        PYTHONDONTWRITEBYTECODE=1 python3 "$sim_py" --wiki "$wiki_root" lint
+      else
+        PYTHONDONTWRITEBYTECODE=1 python3 "$sim_py" --wiki "$wiki_root" "$@"
+      fi
+      ;;
+    status)
+      [ -f "$lint_py" ] || die "llm-wiki/tools/lint.py not found at $lint_py"
+      PYTHONDONTWRITEBYTECODE=1 python3 - "$wiki_root" "$lint_py" <<'PY'
+import json, os, subprocess, sys
+wiki_root, lint_py = sys.argv[1], sys.argv[2]
+proc = subprocess.run(["python3", lint_py, "--json"], capture_output=True, text=True, env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+report = json.loads(proc.stdout) if proc.stdout.strip().startswith("{") else {}
+fails = {k: len(v) for k, v in report.items() if k != "orphans" and isinstance(v, list) and v}
+orphans = len(report.get("orphans", []))
+wiki_dir = os.path.join(wiki_root, "wiki")
+counts = {}
+for sec in ("sources", "entities", "concepts", "syntheses"):
+    d = os.path.join(wiki_dir, sec)
+    counts[sec] = sum(1 for f in os.listdir(d) if f.endswith(".md")) if os.path.isdir(d) else 0
+total_pages = sum(counts.values())
+sim_dir = os.path.join(wiki_root, "sim")
+sim_entries = sum(1 for f in os.listdir(sim_dir) if f.endswith(".md")) if os.path.isdir(sim_dir) else 0
+print(f"llm-wiki status: {'PASS' if (proc.returncode == 0 and not fails) else 'FAIL'}")
+print(f"  Pages  : {total_pages} (" + ", ".join(f"{k}={v}" for k, v in counts.items()) + ")")
+print(f"  SIM    : {sim_entries} root-cause entries")
+print(f"  Lint   : failures={sum(fails.values())}, orphans={orphans}")
+if fails:
+    print("  Failing: " + ", ".join(f"{k}({v})" for k, v in fails.items()))
+sys.exit(0 if (proc.returncode == 0 and not fails) else 1)
+PY
+      ;;
+    *)
+      die "Unknown wiki subcommand '$sub'. Run './bin/selune wiki --help'."
+      ;;
+  esac
+}
+
+# ---------------------------------------------------------------------------
+# Main Dispatch
+# ---------------------------------------------------------------------------
+
+if [ $# -eq 0 ]; then
+  usage
+  exit 0
+fi
+
+SUBCMD="$1"
+shift
+
+case "$SUBCMD" in
+  -h|--help|help)
+    usage
+    ;;
+  -v|--version|version)
+    echo "selune 0.1.0 (repo=${REPO_ROOT}, lock=$(toolchain_lock_digest))"
+    ;;
+  doctor)
+    cmd_doctor "$@"
+    ;;
+  setup-vendor)
+    cmd_setup_vendor "$@"
+    ;;
+  hello)
+    cmd_hello "$@"
+    ;;
+  test)
+    cmd_test "$@"
+    ;;
+  agentic)
+    cmd_agentic "$@"
+    ;;
+  mcp)
+    cmd_mcp "$@"
+    ;;
+  cells)
+    cmd_cells "$@"
+    ;;
+  mars)
+    cmd_mars "$@"
+    ;;
+  wiki)
+    cmd_wiki "$@"
+    ;;
+  prove)
+    cmd_prove "$@"
+    ;;
+  docs)
+    cmd_docs "$@"
+    ;;
+  play)
+    cmd_play "$@"
+    ;;
+  e2e)
+    cmd_e2e "$@"
+    ;;
+  verify-site)
+    cmd_verify_site "$@"
+    ;;
+  *)
+    echo "[selune] ERROR: unknown command '$SUBCMD'" >&2
+    echo "Run './bin/selune --help' to list available commands." >&2
+    exit 2
+    ;;
+esac

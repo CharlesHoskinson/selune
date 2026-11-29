@@ -1,0 +1,11 @@
+import {
+  "moonbitlang/core/json",
+  "moonbitlang/core/bigint",
+  "moonbitlang/core/int",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/string",
+  "moonbitlang/x/crypto",
+  "moonbitlang/x/fs",
+  "hoskinson/agentic_runtime" @rt,
+  "hoskinson/agentic_queue" @q,
+}

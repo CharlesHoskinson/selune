@@ -1,0 +1,40 @@
+Follow tokenoptimizer. Use your image generation tool ($imagegen / image_gen) to create exactly one high-resolution technical architectural diagram and save it in the current directory as 01-five-pillars-intersection.png. Format: landscape 3:2. Do not resize.
+
+Visual design: Crisp Swiss editorial technical infographic on a clean warm off-white background (#FAF9F6), deep charcoal typography (#1A232E), precise vector-style geometry, subtle architectural gridlines, no clutter, legible sharp English labels.
+
+Title at top: "THE FIVE-PILLAR INTERSECTION: MOONBIT AGENTIC PLATFORM"
+Subtitle: "How Unison, Quint, Lean, and Effect ideas converge around Git-authoritative MoonBit 1.0 RC"
+
+Center core (large luminous teal-and-navy octagon/hub):
+"MoonBit 1.0 RC (Authority)"
+Bullet lines inside hub:
+- "Source in Git = Sole Authority"
+- "moon ide Compiler Semantics & .mbti"
+- "Native Async, Task Groups & Checked Errors"
+- "Pure SHA-256 (moonbitlang/x/crypto)"
+
+Four surrounding intersecting nodes connected to the central MoonBit hub with clean labeled directional ribbons:
+1. Top-Left (Cobalt Blue): "UNISON — Borrowed Identity"
+   - "Split InterfaceDigest & BodyDigest"
+   - "ClosureDigest & LogicalDefId"
+   - "Content-Addressed Shards & Cache"
+   - Badge: "BORROWED (GIT KEPT)"
+2. Bottom-Left (Warm Amber/Gold): "TYPESCRIPT EFFECT — Distilled Runtime"
+   - "Explicit ValidationServices Records"
+   - "Outcome[A, E] + Protected Cleanup"
+   - "No Monad Port — Uses Native Async"
+   - Badge: "DISTILLED, NOT PORTED"
+3. Top-Right (Emerald Green): "QUINT — Protocol Model & Conformance"
+   - "Read-Set Commits & Speculative Queue"
+   - "Apalache Model Checking (5 Invariants)"
+   - "Trace Conformance + 1M Seeded DST"
+   - Badge: "DESIGN & CONFORMANCE"
+4. Bottom-Right (Royal Violet, connected with dashed line to show optional/off-critical-path): "LEAN (VIA VEIL) — Proof Pilot"
+   - "Machine-Checked Commit Invariant"
+   - "Scoped Trust Surface, Never Upgraded"
+   - "Off Commit Critical Path"
+   - Badge: "OPTIONAL PILOT"
+
+Bottom legend bar showing solid line = "Core Commit / Validation Path" and dashed line = "Optional / Scoped Assurance Layer".
+
+Ensure every word is spelled accurately and legibly. When done, reply with the saved file name only.

@@ -1,0 +1,226 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_identity"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn build_canonical_body_payload(String, BodyContext) -> String
+
+pub fn canonicalize_body(String) -> String
+
+pub fn canonicalize_body_with_params(Array[String], String) -> String
+
+pub fn canonicalize_interface_entry(String) -> String
+
+pub fn canonicalize_trait_coherence_set(Array[String]) -> Array[String]
+
+pub fn classify_change(SymbolHandle, SymbolHandle) -> ChangeImpact
+
+pub fn compute_body_digest(String, ctx? : BodyContext) -> BodyDigest
+
+pub fn compute_closure_digest(SymbolHandle, Array[DepDigestEntry]) -> ClosureDigest
+
+pub fn compute_context_pack_id(String) -> ContextPackId
+
+pub fn compute_evidence_id(String) -> EvidenceId
+
+pub fn compute_interface_digest(String, trait_coherence_set? : Array[String]) -> InterfaceDigest
+
+pub fn compute_invalidation_plan(Map[String, SymbolHandle], Map[String, SymbolHandle], Map[String, Array[LogicalDefId]], Array[ObligationRef]) -> InvalidationPlan
+
+pub fn compute_manifest_digest(String) -> ManifestDigest
+
+pub fn compute_package_interface_digest(String) -> InterfaceDigest
+
+pub fn compute_toolchain_digest(String) -> ToolchainDigest
+
+pub fn is_valid_sha256_hex(String) -> Bool
+
+pub fn lex_moonbit(String) -> Array[Token]
+
+pub fn sha256_bytes_hex(Bytes) -> String
+
+pub fn sha256_domain_hex(String, String) -> String
+
+pub fn sha256_utf8_hex(String) -> String
+
+pub fn sort_dedup(Array[String]) -> Array[String]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct BodyContext {
+  kind : String
+  nominal_types : Array[String]
+  imported_versions : Map[String, String]
+  foreign_names : Array[String]
+  external_keys : Array[String]
+  build_target : String
+  feature_flags : Array[String]
+  expanded_derives : String
+}
+pub fn BodyContext::default() -> Self
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct BodyDigest {
+  raw : String
+}
+pub fn BodyDigest::from_hex(String) -> Self
+pub fn BodyDigest::hex(Self) -> String
+pub fn BodyDigest::parse(String) -> Self?
+pub fn BodyDigest::to_string(Self) -> String
+pub impl Show for BodyDigest
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ChangeImpact {
+  Unchanged
+  BodyOnly
+  InterfaceChanged
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ClosureDigest {
+  raw : String
+}
+pub fn ClosureDigest::from_hex(String) -> Self
+pub fn ClosureDigest::hex(Self) -> String
+pub fn ClosureDigest::parse(String) -> Self?
+pub fn ClosureDigest::to_string(Self) -> String
+pub impl Show for ClosureDigest
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ContextPackId {
+  raw : String
+}
+pub fn ContextPackId::from_hex(String) -> Self
+pub fn ContextPackId::parse(String) -> Self?
+pub fn ContextPackId::to_string(Self) -> String
+pub impl Show for ContextPackId
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DepDigestEntry {
+  logical : LogicalDefId
+  interface : InterfaceDigest
+  body : BodyDigest
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct EvidenceId {
+  raw : String
+}
+pub fn EvidenceId::from_hex(String) -> Self
+pub fn EvidenceId::parse(String) -> Self?
+pub fn EvidenceId::to_string(Self) -> String
+pub impl Show for EvidenceId
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct InterfaceDigest {
+  raw : String
+}
+pub fn InterfaceDigest::from_hex(String) -> Self
+pub fn InterfaceDigest::hex(Self) -> String
+pub fn InterfaceDigest::parse(String) -> Self?
+pub fn InterfaceDigest::to_string(Self) -> String
+pub impl Show for InterfaceDigest
+
+#derive(Eq, @debug.Debug)
+pub(all) struct InvalidationPlan {
+  changed_interfaces : Array[LogicalDefId]
+  changed_bodies : Array[LogicalDefId]
+  recheck_dependents : Array[LogicalDefId]
+  unaffected_dependents : Array[LogicalDefId]
+  rerun_obligations : Array[String]
+  unaffected_obligations : Array[String]
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct LogicalDefId {
+  raw : String
+}
+pub fn LogicalDefId::kind(Self) -> String
+pub fn LogicalDefId::make(String, String, String) -> Self
+pub fn LogicalDefId::parse(String) -> Self?
+pub fn LogicalDefId::pkg(Self) -> String
+pub fn LogicalDefId::stable_id(Self) -> String
+pub fn LogicalDefId::to_string(Self) -> String
+pub impl Show for LogicalDefId
+
+pub struct LogicalIdRegistry {
+  by_name : Map[String, LogicalDefId]
+  mut next_seq : Int32
+}
+pub fn LogicalIdRegistry::get_or_assign(Self, String, String, String) -> LogicalDefId
+pub fn LogicalIdRegistry::new() -> Self
+pub fn LogicalIdRegistry::record_rename(Self, String, String, String, String) -> LogicalDefId?
+pub fn LogicalIdRegistry::record_unlinked_replace(Self, String, String, String, String) -> LogicalDefId
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ManifestDigest {
+  raw : String
+}
+pub fn ManifestDigest::from_hex(String) -> Self
+pub fn ManifestDigest::parse(String) -> Self?
+pub fn ManifestDigest::to_string(Self) -> String
+pub impl Show for ManifestDigest
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ObligationRef {
+  id : String
+  closure : Array[LogicalDefId]
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct RevisionId {
+  raw : String
+}
+pub fn RevisionId::from_git_sha(String) -> Self
+pub fn RevisionId::git_sha(Self) -> String
+pub fn RevisionId::parse(String) -> Self?
+pub fn RevisionId::to_string(Self) -> String
+pub impl Show for RevisionId
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SymbolHandle {
+  logical : LogicalDefId
+  interface : InterfaceDigest
+  body : BodyDigest
+}
+pub impl Show for SymbolHandle
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Token {
+  kind : TokenKind
+  text : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TokenKind {
+  Keyword
+  LowerIdent
+  UpperIdent
+  PkgIdent
+  StringLit
+  BytesLit
+  CharLit
+  NumberLit
+  Operator
+  Punct
+  AttrPrefix
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ToolchainDigest {
+  raw : String
+}
+pub fn ToolchainDigest::from_hex(String) -> Self
+pub fn ToolchainDigest::hex(Self) -> String
+pub fn ToolchainDigest::parse(String) -> Self?
+pub fn ToolchainDigest::to_string(Self) -> String
+pub impl Show for ToolchainDigest
+
+// Type aliases
+
+// Traits

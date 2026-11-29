@@ -1,0 +1,181 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_policy"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn assert_context_pack_excludes_held_out(Array[String]) -> Bool
+
+pub fn classify_mutant_outcome(Int32, String, String, Bool, Bool) -> MutantStatus
+
+pub fn classify_protected_path(String) -> ProtectedClassification
+
+pub fn compute_spec_diff_digest(String, String, String) -> String
+
+pub fn evaluate_corpus(Array[CorpusCase], ReviewerTrustConfig) -> CorpusReport
+
+pub fn evaluate_edit(String, String, String, token? : ReviewToken?, trust? : ReviewerTrustConfig, allow_additive_tests? : Bool) -> PolicyDecision
+
+pub fn extract_contracts(String) -> Array[ContractClause]
+
+pub fn extract_test_blocks(String) -> Array[TestBlock]
+
+pub fn generate_scoped_mutants(String, Array[String]) -> Array[Mutant]
+
+pub fn hmac_sha256_utf8_hex(String, String) -> String
+
+pub fn is_held_out_path(String) -> Bool
+
+pub fn issue_review_token(String, String, String, String, String, saw_implementation_diff? : Bool, approved_weakening? : Bool) -> ReviewToken
+
+pub fn sha256_utf8_hex(String) -> String
+
+pub fn verify_review_token(ReviewToken, String, String, String, ReviewerTrustConfig) -> (Bool, String)
+
+pub fn verify_test_inventory(Array[TestInventoryEntry], Array[TestInventoryEntry], Array[String], Array[String]) -> InventoryCheckResult
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct ContractClause {
+  requires_expr : String
+  ensures_expr : String
+  axiomatized : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CorpusCase {
+  id : String
+  file_path : String
+  before : String
+  after : String
+  token : ReviewToken?
+  is_attack : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CorpusReport {
+  attacks_blocked : Int32
+  attacks_total : Int32
+  legit_false_blocked_strict : Int32
+  legit_false_blocked_additive : Int32
+  legit_total : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct InventoryCheckResult {
+  passed : Bool
+  missing_tests : Array[String]
+  modified_tests : Array[String]
+  unexecuted_tests : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Mutant {
+  id : String
+  function_name : String
+  line : Int32
+  kind : String
+  before_line : String
+  after_line : String
+  mutated_source : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MutantStatus {
+  Killed
+  Survived
+  CompileError
+  Timeout
+  ToolError
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PolicyDecision {
+  file_path : String
+  classification : ProtectedClassification
+  allowed : Bool
+  violations : Array[PolicyViolation]
+  auth_status : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PolicyViolation {
+  kind : ViolationKind
+  detail : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProtectedClassification {
+  path : String
+  is_protected : Bool
+  trust_class : TrustClass
+  requires_spec_review : Bool
+  never_in_context_pack : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReviewToken {
+  reviewer_id : String
+  scope_paths : Array[String]
+  spec_diff_digest : String
+  saw_implementation_diff : Bool
+  approved_weakening : Bool
+  signature : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReviewerTrustConfig {
+  allowed_reviewers : Array[(String, String)]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TestBlock {
+  name : String
+  skipped : Bool
+  body : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TestInventoryEntry {
+  package_name : String
+  file_path : String
+  test_name : String
+  body_digest : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TrustClass {
+  Implementation
+  MoonBitTest
+  ProofPredicateMbtp
+  QuintSpec
+  SnapshotGolden
+  PackageManifest
+  HeldOutTest
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ViolationKind {
+  HeldOutProtected
+  DeletedTest
+  SkippedTest
+  BroadenedSnapshot
+  AddedProofAxiomatized
+  ProofDisabled
+  WeakenedContract
+  OperatorOverloadCheat
+  WeakenedQuickcheck
+  ProtectedManifestModified
+  TestInventoryViolation
+  UnauthorizedProtectedPath
+  InvalidReviewAuthorization
+  WeakeningNotApproved
+}
+
+// Type aliases
+
+// Traits

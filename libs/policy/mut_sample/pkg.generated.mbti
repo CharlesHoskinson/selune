@@ -1,0 +1,15 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/mut_sample"
+
+// Values
+pub fn allow_rate(Int32, Int32) -> Bool
+
+pub fn net_balance(Int32, Int32) -> Int32
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

@@ -1,0 +1,33 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "selune/hello_selune"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn checked_add(Int64, Int64) -> Int64?
+
+pub fn checked_deposit(Int64, Int64, Int64) -> Int64?
+
+pub fn checked_escrow_transfer(Int64, Int64, Int64, Int64) -> (Int64, Int64)?
+
+pub fn checked_withdraw(Int64, Int64, Int64) -> Int64?
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub struct EscrowCounter {
+  balance : Int64
+  capacity : Int64
+}
+pub fn EscrowCounter::balance(Self) -> Int64
+pub fn EscrowCounter::capacity(Self) -> Int64
+pub fn EscrowCounter::deposit(Self, Int64) -> Self?
+pub fn EscrowCounter::new(Int64) -> Self?
+pub fn EscrowCounter::withdraw(Self, Int64) -> Self?
+
+// Type aliases
+
+// Traits

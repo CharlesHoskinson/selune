@@ -1,0 +1,8 @@
+name = "hoskinson/agentic_mars"
+version = "1.0.0"
+description = "Native MoonBit 1.0 RC1 compiler, checker, and emitter for MARS 1.0 (abstract, project-agnostic, Quint + Veil + Lean 4 + DrWatt + OpenSpec)"
+license = "Apache-2.0"
+
+import {
+  "moonbitlang/x@0.5.9",
+}

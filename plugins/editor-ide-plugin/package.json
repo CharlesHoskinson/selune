@@ -1,0 +1,93 @@
+{
+  "name": "moonbit-agentic-ide-bridge",
+  "displayName": "MoonBit Agentic Platform IDE Bridge",
+  "description": "Thin editor/LSP bridge exposing agentic semantic facts, impact analysis, SCIP code-intelligence exports, and SARIF 2.1.0 validation diagnostics alongside moon ide.",
+  "version": "1.0.0",
+  "publisher": "hoskinson",
+  "main": "./extension.js",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Linters",
+    "Other"
+  ],
+  "activationEvents": [
+    "workspaceContains:moon.mod",
+    "workspaceContains:toolchain.lock",
+    "onLanguage:moonbit"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "agentic.findSymbol",
+        "title": "Agentic: Find Semantic Definition"
+      },
+      {
+        "command": "agentic.impactAnalysis",
+        "title": "Agentic: Show Impact & Dependents"
+      },
+      {
+        "command": "agentic.showEvidence",
+        "title": "Agentic: Inspect Evidence & Proof Status"
+      },
+      {
+        "command": "agentic.buildContextPack",
+        "title": "Agentic: Build Bounded Context Pack"
+      },
+      {
+        "command": "agentic.exportScip",
+        "title": "Agentic: Export SCIP Index"
+      },
+      {
+        "command": "agentic.exportSarif",
+        "title": "Agentic: Export SARIF 2.1.0 Diagnostics"
+      }
+    ],
+    "configuration": {
+      "title": "MoonBit Agentic Platform",
+      "properties": {
+        "agentic.cliPath": {
+          "type": "string",
+          "default": "libs/cli/bin/agentic",
+          "description": "Path to the agentic CLI binary."
+        },
+        "agentic.mcpUrl": {
+          "type": "string",
+          "default": "http://127.0.0.1:8787/mcp",
+          "description": "Stateless MCP 2026-07-28 HTTP endpoint."
+        },
+        "agentic.sarifOutputPath": {
+          "type": "string",
+          "default": ".agentic/diagnostics.sarif.json",
+          "description": "Output file for SARIF 2.1.0 diagnostics consumed by SARIF Viewer."
+        },
+        "agentic.scipOutputPath": {
+          "type": "string",
+          "default": ".agentic/index.scip.json",
+          "description": "Output file for SCIP code-intelligence index."
+        }
+      }
+    },
+    "problemMatchers": [
+      {
+        "name": "moonbit-agentic",
+        "owner": "moonbit-agentic",
+        "fileLocation": [
+          "relative",
+          "${workspaceFolder}"
+        ],
+        "pattern": {
+          "regexp": "^(error|warning)\\[([A-Z0-9_-]+)\\]:\\s+(.*):(\\d+):(\\d+):\\s+(.*)$",
+          "severity": 1,
+          "code": 2,
+          "file": 3,
+          "line": 4,
+          "column": 5,
+          "message": 6
+        }
+      }
+    ]
+  }
+}

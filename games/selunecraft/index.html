@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SelûneCraft — MoonBit 1.0 RC1 WebGL2 Voxel Sandbox Launcher</title>
+  <meta name="description" content="Launch SelûneCraft, a zero-dependency WebGL2 voxel sandbox with world generation, smooth AO chunk meshing, swept AABB physics, and 3D DDA raycasting written in pure MoonBit 1.0 RC1.">
+  <link rel="icon" type="image/png" href="assets/selunecraft-icon.png">
+  <link rel="stylesheet" href="launcher.css">
+  <script defer src="launcher.js"></script>
+</head>
+<body data-game-url="web/index.html">
+  <a class="skip-link" href="#main-content">Skip to launcher</a>
+
+  <header class="launcher-header">
+    <div class="header-inner">
+      <div class="brand-group">
+        <a class="brand-link" href="../../README.md" aria-label="Selûne Repository">
+          <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="8" cy="8" r="6"></circle>
+            <path d="M9.8 3.2A4.8 4.8 0 1 0 12.8 10 3.8 3.8 0 0 1 9.8 3.2Z"></path>
+          </svg>
+          <span>SELÛNE</span>
+        </a>
+        <span class="brand-divider" aria-hidden="true">/</span>
+        <span class="brand-app">
+          <img class="brand-emblem" src="assets/selunecraft-icon.png" alt="" width="24" height="24">
+          <span>SelûneCraft Launcher</span>
+        </span>
+      </div>
+
+      <div class="header-actions">
+        <a class="nav-link" href="README.md">Local README</a>
+        <a class="nav-link" href="https://github.com/CharlesHoskinson/selune/tree/master/games/selunecraft" target="_blank" rel="noopener">
+          <span>Source</span>
+          <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 3h7v7"></path>
+            <path d="M13 3L6.5 9.5"></path>
+            <path d="M11 10v3H3V5h3"></path>
+          </svg>
+        </a>
+        <button id="theme-toggle" class="btn-theme" type="button" aria-label="Toggle color theme" aria-pressed="false">
+          <svg class="icon" data-icon-sun viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+            <circle cx="8" cy="8" r="3"></circle>
+            <path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1"></path>
+          </svg>
+          <svg class="icon" data-icon-moon style="display:none" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12.8 10.4A5.5 5.5 0 0 1 5.6 3.2a5.5 5.5 0 1 0 7.2 7.2Z"></path>
+          </svg>
+          <span data-theme-label>Vellum</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" class="launcher-main">
+    <section class="hero-grid" aria-label="SelûneCraft overview and launch console">
+      <div class="hero-copy">
+        <figure class="hero-art">
+          <img src="assets/selunecraft-logo.png" alt="SelûneCraft — voxel Moonstone Shrine beneath Selûne's crescent moon and Seven Silver Stars" width="1536" height="1024" decoding="async">
+        </figure>
+        <h1 class="hero-title">MoonBit 1.0 RC1 WebGL2 Voxel Sandbox</h1>
+        <p class="hero-lead">
+          A zero-dependency 3D voxel sandbox written in pure MoonBit 1.0 RC1. World generation, neighbor face culling, 4-corner smooth ambient occlusion, swept AABB collision, and 3D DDA raycasting compile straight to JS ESM and Wasm-GC, paired with a raw WebGL2 and Web Audio browser host.
+        </p>
+
+        <dl class="fact-strip" aria-label="Measured engine architecture">
+          <div class="fact-item">
+            <dt>Voxel Grid</dt>
+            <dd>49 chunks · 602,112 voxels</dd>
+          </div>
+          <div class="fact-item">
+            <dt>MoonBit Engine</dt>
+            <dd>4 pure packages · 0 deps</dd>
+          </div>
+          <div class="fact-item">
+            <dt>Renderer &amp; Audio</dt>
+            <dd>WebGL2 GLSL 3.00 · Web Audio</dd>
+          </div>
+        </dl>
+
+        <div class="local-cmd-section">
+          <h2 class="local-cmd-heading">Run locally from the repository root</h2>
+          <div class="code-block">
+            <pre><code>./games/selunecraft/play.sh</code></pre>
+            <button class="copy-btn" type="button" data-copy="./games/selunecraft/play.sh" aria-label="Copy local play.sh command">
+              <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="5" y="5" width="8" height="8" rx="1.5"></rect>
+                <path d="M3 11V3.5A1.5 1.5 0 0 1 4.5 2H11"></path>
+              </svg>
+              <span data-copy-label>Copy</span>
+            </button>
+          </div>
+          <div class="code-block" style="margin-top:8px">
+            <pre><code>./bin/selune play</code></pre>
+            <button class="copy-btn" type="button" data-copy="./bin/selune play" aria-label="Copy selune play command">
+              <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="5" y="5" width="8" height="8" rx="1.5"></rect>
+                <path d="M3 11V3.5A1.5 1.5 0 0 1 4.5 2H11"></path>
+              </svg>
+              <span data-copy-label>Copy</span>
+            </button>
+          </div>
+          <p id="copy-status" class="copy-feedback" role="status" aria-live="polite"></p>
+          <p class="browser-note">Requires a desktop browser with WebGL2 plus keyboard and mouse (pointer lock or click-drag look).</p>
+        </div>
+      </div>
+
+      <section class="console-panel" aria-labelledby="console-heading">
+        <div class="console-header">
+          <h2 id="console-heading" class="console-title">Launch Console</h2>
+          <span class="console-badge">WebGL2 Ready</span>
+        </div>
+
+        <div class="control-group">
+          <label class="control-label" for="seed-input">World Seed</label>
+          <div class="seed-row">
+            <input id="seed-input" class="seed-input" type="text" inputmode="numeric" value="42" autocomplete="off" aria-describedby="seed-presets-label">
+            <button id="btn-random-seed" class="btn-secondary-sm" type="button">
+              <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M2 5h2.5l5 6H14"></path>
+                <path d="M11.5 8.5L14 11l-2.5 2.5"></path>
+                <path d="M2 11h2.5l1.6-2"></path>
+                <path d="M9.5 5H14"></path>
+                <path d="M11.5 2.5L14 5l-2.5 2.5"></path>
+              </svg>
+              <span>Random Seed</span>
+            </button>
+          </div>
+          <span id="seed-presets-label" class="sr-only">Curated world seed presets</span>
+          <div class="preset-grid" role="group" aria-label="Curated seed presets">
+            <button class="preset-chip" type="button" data-seed-preset="42" aria-pressed="true">
+              <span class="preset-num">42</span>
+              <span>Moonstone Shrine</span>
+            </button>
+            <button class="preset-chip" type="button" data-seed-preset="1337" aria-pressed="false">
+              <span class="preset-num">1337</span>
+              <span>Silverfire Ridge</span>
+            </button>
+            <button class="preset-chip" type="button" data-seed-preset="777" aria-pressed="false">
+              <span class="preset-num">777</span>
+              <span>Astral Basin</span>
+            </button>
+            <button class="preset-chip" type="button" data-seed-preset="2026" aria-pressed="false">
+              <span class="preset-num">2026</span>
+              <span>Crescent Valley</span>
+            </button>
+          </div>
+        </div>
+
+        <fieldset class="control-fieldset">
+          <legend>Sky &amp; Lighting Preset</legend>
+          <div class="radio-row radio-row--3">
+            <label class="radio-option">
+              <input type="radio" name="tod" value="night" checked>
+              <span class="radio-title">Astral Midnight</span>
+              <span class="radio-sub">Crystals &amp; crescent moon</span>
+            </label>
+            <label class="radio-option">
+              <input type="radio" name="tod" value="day">
+              <span class="radio-title">Lunar Noon</span>
+              <span class="radio-sub">High sun &amp; clear sky</span>
+            </label>
+            <label class="radio-option">
+              <input type="radio" name="tod" value="twilight">
+              <span class="radio-title">Twilight</span>
+              <span class="radio-sub">Low horizon glow</span>
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset class="control-fieldset">
+          <legend>Spawn Mode</legend>
+          <div class="radio-row radio-row--2">
+            <label class="radio-option">
+              <input type="radio" name="mode" value="walk" checked>
+              <span class="radio-title">Walk (Ground &amp; Shrine)</span>
+              <span class="radio-sub">Swept AABB gravity &amp; jump</span>
+            </label>
+            <label class="radio-option">
+              <input type="radio" name="mode" value="fly">
+              <span class="radio-title">Fly (Aerial Tour)</span>
+              <span class="radio-sub">Free 3D creative flight</span>
+            </label>
+          </div>
+        </fieldset>
+
+        <label class="checkbox-row">
+          <input id="opt-bench" type="checkbox">
+          <span>Open Benchmark Drawer <kbd>B</kbd> on launch</span>
+        </label>
+
+        <div class="url-preview-box">
+          <span class="url-preview-label">Configured launch target</span>
+          <code id="launch-url-preview" class="url-preview-code">web/index.html?seed=42&amp;tod=night&amp;mode=walk&amp;autostart=1</code>
+        </div>
+
+        <div class="cta-row">
+          <button id="btn-launch-embed" class="btn-launch-primary" type="button">
+            <svg class="icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+              <path d="M4.5 3.2v9.6L12.8 8 4.5 3.2Z"></path>
+            </svg>
+            <span>Launch SelûneCraft Here</span>
+          </button>
+          <a id="btn-launch-tab" class="btn-launch-secondary" href="web/index.html?seed=42&amp;tod=night&amp;mode=walk&amp;autostart=1">
+            <span>Open Fullscreen</span>
+            <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M6 3h7v7"></path>
+              <path d="M13 3L6.5 9.5"></path>
+              <path d="M11 10v3H3V5h3"></path>
+            </svg>
+          </a>
+        </div>
+      </section>
+    </section>
+
+    <section class="ref-section" aria-label="Controls and MoonBit architecture">
+      <div class="ref-grid">
+        <div>
+          <h2 class="section-heading">Controls Reference</h2>
+          <p class="section-desc">Standard keyboard and mouse bindings active once the sandbox canvas captures input.</p>
+          <div class="controls-table-wrap">
+            <table class="controls-table">
+              <thead>
+                <tr>
+                  <th scope="col">Input</th>
+                  <th scope="col">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></td><td>Move horizontally</td></tr>
+                <tr><td><kbd>Space</kbd></td><td>Jump, swim up, or ascend while flying</td></tr>
+                <tr><td><kbd>Shift</kbd> / <kbd>Ctrl</kbd></td><td>Descend while flying or crouch</td></tr>
+                <tr><td><kbd>F</kbd></td><td>Toggle creative flight mode</td></tr>
+                <tr><td><kbd>T</kbd></td><td>Cycle Astral Midnight / Lunar Noon / Twilight</td></tr>
+                <tr><td><kbd>LClick</kbd> / <kbd>RClick</kbd> or <kbd>E</kbd></td><td>Break targeted block / place hotbar block</td></tr>
+                <tr><td><kbd>1</kbd>–<kbd>9</kbd> or Wheel</td><td>Select hotbar block (Grass through Tears Crystal)</td></tr>
+                <tr><td><kbd>B</kbd></td><td>Toggle real-time MoonBit benchmark drawer</td></tr>
+                <tr><td><kbd>M</kbd> / <kbd>R</kbd></td><td>Mute Web Audio synth / re-roll world seed</td></tr>
+                <tr><td><kbd>Esc</kbd></td><td>Release pointer lock and open pause overlay</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div>
+          <h2 class="section-heading">MoonBit 1.0 RC1 Architecture</h2>
+          <p class="section-desc">Core simulation runs inside four dependency-free MoonBit packages checked against DrWatt EARS and OpenSpec requirements.</p>
+          <div class="arch-list">
+            <article class="arch-item">
+              <div class="arch-item-head">
+                <h3>Voxel World &amp; BFS Light</h3>
+                <code class="arch-path">src/world</code>
+              </div>
+              <p>Generates 7×7 chunks (112×48×112 voxels) deterministically from the world seed, carving lakes, caverns, trees, the House of the Moon shrine, glowing crystals, and skylight/blocklight BFS propagation.</p>
+            </article>
+            <article class="arch-item">
+              <div class="arch-item-head">
+                <h3>Culled Smooth AO Mesher</h3>
+                <code class="arch-path">src/mesher</code>
+              </div>
+              <p>Eliminates hidden neighbor faces, computes 4-corner smooth ambient occlusion with anisotropy flip, separates solid and translucent water passes, and packs compact interleaved vertex buffers.</p>
+            </article>
+            <article class="arch-item">
+              <div class="arch-item-head">
+                <h3>Physics &amp; 3D DDA Raycast</h3>
+                <code class="arch-path">src/physics</code>
+              </div>
+              <p>Runs per-axis swept AABB collision, gravity, swimming buoyancy, creative flight, and Amanatides–Woo 3D DDA voxel raycasting with player-AABB overlap protection on block placement.</p>
+            </article>
+            <article class="arch-item">
+              <div class="arch-item-head">
+                <h3>WebGL2 &amp; Web Audio Host</h3>
+                <code class="arch-path">web/</code>
+              </div>
+              <p>Generates a crisp 64×64 pixel-art atlas, renders GLSL ES 3.00 terrain and sky dome with Selûne's crescent moon and Seven Silver Stars, synthesizes sound via Web Audio, and streams live MoonBit benchmark metrics.</p>
+            </article>
+          </div>
+          <div class="spec-links">
+            <a href="../../specifications/selunecraft-e2e.md">EARS Spec (SC-001..SC-006)</a>
+            <a href="../../openspec/changes/selunecraft-e2e/proposal.md">OpenSpec Proposal</a>
+            <a href="../../spec/SELUNE.mars">MARS Platform Ledger</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="launcher-footer">
+    <span>SelûneCraft · MoonBit 1.0 RC1 Browser Voxel Sandbox</span>
+    <span>Apache-2.0 · Part of CharlesHoskinson/selune</span>
+  </footer>
+
+  <!-- Embedded Full-Viewport Interactive Stage -->
+  <div id="stage-shell" class="stage-shell" role="dialog" aria-modal="true" aria-label="SelûneCraft live sandbox stage" hidden>
+    <div class="stage-bar">
+      <div class="stage-bar-left">
+        <button id="btn-stage-exit" class="btn-secondary-sm" type="button">
+          <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M10 3L5 8l5 5"></path>
+          </svg>
+          <span>Exit to Launcher</span>
+        </button>
+        <span id="stage-seed-badge" class="stage-badge">Seed 42 · Astral Midnight · Walk</span>
+      </div>
+      <div class="stage-bar-right">
+        <a id="stage-open-tab" class="btn-secondary-sm" href="web/index.html?seed=42&amp;tod=night&amp;mode=walk&amp;autostart=1" target="_blank" rel="noopener">
+          <span>Open Fullscreen Tab</span>
+          <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 3h7v7"></path>
+            <path d="M13 3L6.5 9.5"></path>
+            <path d="M11 10v3H3V5h3"></path>
+          </svg>
+        </a>
+      </div>
+    </div>
+    <iframe id="game-iframe" class="stage-iframe" title="SelûneCraft WebGL2 Voxel Sandbox" src="about:blank" allow="fullscreen; autoplay"></iframe>
+  </div>
+</body>
+</html>

@@ -1,0 +1,13 @@
+path	type	date	note
+CONTRACTS.md	spec	2026-11-28	Cross-module MoonBit data contracts, v1 wire schemas, and security invariants
+toolchain.lock	pins	2026-11-28	Pinned MoonBit 1.0 RC1, Quint, Lean, Z3, cvc5, Node, Python, and vendor commits
+docs/TOOLCHAIN-FACTS.md	notes	2026-11-28	Verified MoonBit 1.0 RC1 DSL syntax, moon ide output, moon prove, and FFI facts
+docs/ARCHITECTURE-INFRASTRUCTURE.md	design	2026-11-28	Selune 21-library architecture, runtime stack, worktree cells, and MCP server
+docs/MARS.md	design	2026-11-28	MARS obligation compiler guide, workflow, and Quint/Lean proof bridge
+docs/DEVEX-ONBOARDING.md	readme	2026-11-28	Tiered onboarding guide (Tier 0, 1, 2) and doctor environment check
+design/DESIGN.md	design	2026-11-28	Selune Design Language v2 tokens, Midnight and Vellum palettes, and WCAG audit
+mars-next/SUMMARY.md	report	2026-11-28	MARS 1.0 implementation summary, coverage metrics, and regression verification
+mars-next/spec/MARS-1.0-SPEC.md	spec	2026-11-28	Normative MARS 1.0 language specification, verb semantics, and non-vacuity rules
+games/selunecraft/PLAYTEST-REPORT.md	report	2026-11-28	SeluneCraft headless Chromium playtest, FPS measurements, and ranked upgrades
+THIRD_PARTY_NOTICES.md	readme	2026-11-28	Canonical Apache-2.0 license notice and third-party attribution inventory
+docs/WIKI-LLM-WORKFLOW.md	design	2026-11-28	Karpathy llm-wiki and SIM workflow architecture and Selune integration guide

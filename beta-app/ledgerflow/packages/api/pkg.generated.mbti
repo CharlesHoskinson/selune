@@ -1,0 +1,55 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/ledgerflow/packages/api"
+
+import {
+  "hoskinson/ledgerflow/packages/auth",
+  "hoskinson/ledgerflow/packages/clock",
+  "hoskinson/ledgerflow/packages/ledger",
+  "hoskinson/ledgerflow/packages/ratelimit",
+  "moonbitlang/core/debug",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum ApiResponse {
+  OkTransfer(String, Int64)
+  OkBalance(String, Int64)
+  ErrAuth(@auth.AuthError)
+  ErrForbidden(String)
+  ErrRateLimited(Int64)
+  ErrRateLimitImpossible(Int64)
+  ErrLedger(@ledger.LedgerError)
+}
+
+pub struct BalanceRequest {
+  token : @auth.Token
+  account_id : String
+}
+pub fn BalanceRequest::new(@auth.Token, String) -> Self
+
+pub struct Gateway {
+  ledger : @ledger.Ledger
+  limiter : @ratelimit.RateLimiter
+  signing_key : @auth.SigningKey
+}
+pub fn[C : @clock.Clock] Gateway::handle_balance(Self, BalanceRequest, C) -> ApiResponse
+pub fn[C : @clock.Clock] Gateway::handle_transfer(Self, TransferRequest, C) -> ApiResponse
+pub fn Gateway::new(@ledger.Ledger, @ratelimit.RateLimiter, @auth.SigningKey) -> Self
+
+pub struct TransferRequest {
+  token : @auth.Token
+  tx_id : String
+  from_account : String
+  to_account : String
+  amount : Int64
+  memo : String
+}
+pub fn TransferRequest::new(@auth.Token, String, String, String, Int64, String) -> Self
+
+// Type aliases
+
+// Traits

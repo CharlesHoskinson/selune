@@ -1,0 +1,23 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/ledgerflow/packages/ledger/kernel"
+
+// Values
+pub fn apply_balanced_step(Int64, Int64) -> Int64
+
+pub fn apply_delta(Int64, Int64) -> Int64?
+
+pub fn apply_posting_pair(Int64, Int64, Int64) -> Int64
+
+pub fn checked_add_i64(Int64, Int64) -> Int64?
+
+pub fn checked_neg_i64(Int64) -> Int64?
+
+pub fn is_balanced_pair(Int64, Int64) -> Bool
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Architecture &amp; Design Language — Selûne Documentation</title>
+  <meta name="description" content="Verified module dependency DAG, 5-plane infrastructure topology, trust boundaries, 6-phase lunar worktree cell lifecycle, Effect v4 concurrency adoption, and Selûne Design Language v2 tokens.">
+  <link rel="stylesheet" href="css/site.css">
+  <script type="module" src="js/site.js"></script>
+</head>
+<body data-page="architecture">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand-link" href="index.html" aria-label="Selûne Home">
+        <span class="icon" data-icon="astrolabe"></span>
+        <span>SELÛNE</span>
+      </a>
+
+      <nav class="site-nav" aria-label="Primary">
+        <a href="index.html">Overview</a>
+        <a href="tools.html">Tools &amp; API</a>
+        <a href="architecture.html" aria-current="page">Architecture</a>
+        <a href="verification.html">Verification</a>
+        <a href="mars.html">MARS 1.0</a>
+        <a href="selunecraft.html">Examples</a>
+      </nav>
+
+      <div class="header-controls">
+        <div class="search-wrap">
+          <span class="icon" data-icon="search"></span>
+          <input id="site-search" type="search" placeholder="Search libs, CLI, MCP, MARS..." aria-label="Search Selûne documentation" autocomplete="off">
+          <span class="search-kbd" aria-hidden="true">/</span>
+          <ul id="search-results" aria-label="Search results" hidden></ul>
+        </div>
+        <button id="theme-toggle" type="button" aria-label="Toggle color theme" aria-pressed="false">
+          <span class="icon" data-icon="sun"></span><span>Vellum</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="page-shell doc-layout doc-layout--left">
+    <aside class="toc" aria-label="On this page">
+      <div class="toc-title">On this page</div>
+      <ul>
+        <li><a href="#constellation">Constellation Overview</a></li>
+        <li><a href="#dependency-dag">Module Dependency DAG</a></li>
+        <li><a href="#infrastructure-topology">Infrastructure Topology</a></li>
+        <li><a href="#trust-boundaries">Trust Boundary Matrix</a></li>
+        <li><a href="#knowledge-sim">Knowledge &amp; SIM Layer</a></li>
+        <li><a href="#lunar-cells">Worktree Cell Lifecycle</a></li>
+        <li><a href="#effect-concurrency">Effect v4 Concurrency</a></li>
+        <li><a href="#five-pillars">Five-Pillar Synthesis</a></li>
+        <li><a href="#design-system">Design Language v2 Tokens</a></li>
+      </ul>
+    </aside>
+
+    <main id="main-content" class="doc-main">
+      <h1>System Architecture &amp; Design Language</h1>
+      <p class="lead">
+        Selûne keeps Git and MoonBit 1.0 RC1 source code as the single source of truth. Every derived fact shard, context pack, evidence attestation, and optional export flows through explicit trust boundaries verified directly against <code>moon.mod</code>, <code>moon.work</code>, and host bridges.
+      </p>
+
+      <details class="mobile-toc">
+        <summary>On this page</summary>
+        <ul>
+          <li><a href="#constellation">Constellation Overview</a></li>
+          <li><a href="#dependency-dag">Module Dependency DAG</a></li>
+          <li><a href="#infrastructure-topology">Infrastructure Topology</a></li>
+          <li><a href="#trust-boundaries">Trust Boundary Matrix</a></li>
+          <li><a href="#knowledge-sim">Knowledge &amp; SIM Layer</a></li>
+          <li><a href="#lunar-cells">Worktree Cell Lifecycle</a></li>
+          <li><a href="#effect-concurrency">Effect v4 Concurrency</a></li>
+          <li><a href="#five-pillars">Five-Pillar Synthesis</a></li>
+          <li><a href="#design-system">Design Language v2 Tokens</a></li>
+        </ul>
+      </details>
+
+      <section id="constellation">
+        <h2>Constellation Architecture</h2>
+        <p>Five disciplined planes separate stateless agent access, compiler-backed reading, hermetic worktree cell execution, atomic object-store convergence, and offline formal verification.</p>
+        <figure class="plate">
+          <img src="assets/02-selune-constellation-architecture.png" alt="Selûne Constellation Architecture star chart showing the five planes from stateless gateway to authoritative Git hub" width="1536" height="1024" loading="eager">
+          <figcaption>Selûne Constellation Architecture: solid silver and aquamarine paths form the Trusted Commit Core; dotted amethyst paths denote optional fail-open overlays.</figcaption>
+        </figure>
+      </section>
+
+      <section id="dependency-dag">
+        <h2>Verified MoonBit Module &amp; Bridge Dependency DAG</h2>
+        <p>Each library under <code>libs/&lt;name&gt;/</code> is an independent MoonBit 1.0 RC1 module using <code>moon.mod</code> and module-local <code>moon.work</code> files so parallel workers never contend on a shared <code>_build/</code> lock.</p>
+        <pre class="diagram-ascii"><code>+=========================================================================================+
+|                         SELÛNE — MODULE &amp; BRIDGE DEPENDENCY GRAPH                       |
+|                  (Exact DAG verified from moon.mod / moon.work / bridges)               |
++=========================================================================================+
+
+  [EXTERNAL TOOLCHAIN &amp; SYSTEM LAYER — pinned in toolchain.lock]
+  +---------------------+  +----------------------+  +------------------+  +--------------+
+  | MoonBit 1.0 RC1     |  | Git (Authoritative)  |  | Bubblewrap 0.13  |  | SQLite 3.54  |
+  | moonc/moon/moon ide |  | worktree/merge-tree  |  | --unshare-all    |  | WAL + Shards |
+  | moon prove + Why3   |  | CAS update-ref/hooks |  | --unshare-net    |  | Evidence DB  |
+  +----------+----------+  +----------+-----------+  +--------+---------+  +------+-------+
+             |                        |                       |                   |
+  +----------+----------+  +----------+-----------+  +--------+---------+  +------+-------+
+  | Z3 5.3.3 / CVC5 1.4 |  | Quint 0.35 + Veil 2  |  | Clang 23.1.3 +   |  | Node 26.13 + |
+  | SMT Backends        |  | + Lean 4.35.0 Kernel |  | Tree-sitter 0.26 |  | Python 3.14  |
+  +---------------------+  +----------------------+  +------------------+  +--------------+
+                                          |
+  [FOUNDATION LAYER — MoonBit 1.0 RC1 Standard Packages]
+                  moonbitlang/core (1.0.0-rc1)    moonbitlang/x@0.5.9
+                                    \                /
+  -----------------------------------\--------------/--------------------------------------
+  [TIER 1: ZERO-INTERNAL-DEP CORE LIBRARIES]
+  -----------------------------------------------------------------------------------------
+  +------------------+  +------------------+  +------------------+  +---------------------+
+  | libs/toolchain   |  | libs/syntax      |  | libs/identity    |  | libs/crypto_ffi     |
+  | agentic_toolchain|  | agentic_syntax   |  | agentic_identity |  | agentic_crypto_ffi  |
+  | + moon_runner.py |  | + mbt_ts_bridge.c|  | + cli/ (SHA-256) |  | + csrc/mbcrypto.c   |
+  +------------------+  |   -&gt; vendor/ts   |  +------------------+  |   (native C FFI)    |
+                        +------------------+                        +---------------------+
+
+  +------------------+  +------------------+  +------------------+  +---------------------+
+  | libs/facts       |  | libs/edit        |  | libs/evidence    |  | libs/runtime        |
+  | agentic_facts    |  | agentic_edit     |  | agentic_evidence |  | agentic_runtime     |
+  | + fact_store.py  |  | + cmd/           |  | (DSSE/SLSA/10st) |  | (Outcome/Cause/Exit |
+  | + index_ws.py    |  | + edit_engine.py |  +--------+---------+  |  Scope/STM/Clock)   |
+  +--------+---------+  +------------------+           |            | +- host_proc (C)    |
+           |                                           |            | +- async_rt (exp)   |
+           |                                           |            +----------+----------+
+           v                                           v                       |
+  -----------------------------------------------------|-----------------------|-----------
+  [TIER 2: COMPOSED CORE LIBRARIES (moon.work local deps)]                     |
+  -----------------------------------------------------|-----------------------|-----------
+  +------------------+                        +--------+---------+             |
+  | libs/export      |                        | libs/cache       |             v
+  | agentic_export   |                        | agentic_cache    |  +---------------------+
+  | + cmd/emit_ogs   |                        | (Drift-Failing   |  | libs/queue          |
+  | + exporters.py   |                        |  Evidence Cache) |  | agentic_queue       |
+  | (OGS/Cypher/SCIP)|                        +--------+---------+  | +- proofs/ (Why3)   |
+  +------------------+                                 |            | +- git_e2e/ (CAS)   |
+                                                       v            +----------+----------+
+  +------------------+  +------------------+  +--------+---------+             |
+  | libs/cells       |  | libs/policy      |  | libs/validate    |             v
+  | agentic_cells    |  | agentic_policy   |  | agentic_validate |  +---------------------+
+  | + cells_ctl.py   |  | + policy_engine  |  | (deps: evidence, |  | libs/sim            |
+  | + verify_gates   |  | + mut_sample/    |  |  cache + bwrap)  |  | agentic_sim + cmd/  |
+  | (6-Phase GC/Lock)|  +------------------+  +------------------+  | (deps: runtime,     |
+  +------------------+                                              |  queue; 1M DST)     |
+                                                                    +---------------------+
+
+  +------------------+  +------------------+  +------------------+
+  | libs/context     |  | libs/knowledge   |  | libs/telemetry   |
+  | agentic_context  |  | agentic_knowledge|  | agentic_telemetry|
+  | + context_engine |  | + graphify_adapt |  +--------+---------+
+  | (Packs/Canaries) |  | + wiki.mbt -&gt;    |           |
+  +------------------+  |   llm-wiki/ + SIM|           v
+                        | (OPT-IN/FAIL-OPEN)| +--------+---------+
+                        +------------------+  |                  |
+  --------------------------------------------|------------------|-------------------------
+  [TIER 3: GATEWAY, PLUGINS &amp; FORMAL VERIFICATION]               |
+  ---------------------------------------------------------------|-------------------------
+  +-------------------------------------+     +------------------+---+  +-----------------+
+  | libs/cli (agentic_cli + bin/agentic)|&lt;----| libs/mcp             |  | plugins/        |
+  | (depends on libs/telemetry)         |     | agentic_mcp          |  | - agent-skill   |
+  +------------------+------------------+     | + agentic-mcp.mjs    |  | - mcp-plugin    |
+                     |                        | (20 tools incl.      |  | - wasm-guest    |
+                     |  orchestrates via      |  agentic_wiki_*)     |  | - editor-ide    |
+                     |  typed JSON schemas    +----------------------+  +-----------------+
+                     v
+  +---------------------------------------------------------------------------------------+
+  | schemas/  (Draft 2020-12 v1 + fact_store.sql + OGS 1.1.0 YAML)                        |
+  | spec/     (commit_queue.qnt + commit_queue_proofs.lean; cell_lifecycle.qnt + .lean)   |
+  | llm-wiki/ (29 compiled wiki pages + 4 SIM root-cause entries; tools/{lint,sim}.py)    |
+  | benchmark/(Paired A-G Runner + Bootstrap CI + e2e_beta_verify.py -&gt; reports/)         |
+  +---------------------------------------------------------------------------------------+</code></pre>
+      </section>
+
+      <section id="infrastructure-topology">
+        <h2>Five-Plane Infrastructure Topology</h2>
+        <pre class="diagram-ascii"><code>+=========================================================================================+
+|                  SELÛNE — INFRASTRUCTURE &amp; TRUST-BOUNDARY ARCHITECTURE                  |
++=========================================================================================+
+
+  [CONCURRENT CODING AGENTS (Claude / Codex / Gemini / IDE)]
+      |                     |                      |                       |
+      v                     v                      v                       v
+  +-------------------------------------------------------------------------------------+
+  |  LAYER 0: STATELESS ACCESS PLANE ("Gates of the Moon")                              |
+  |  Stateless MCP Replicas (libs/mcp/bin/agentic-mcp.mjs, HTTP Streamable + Stdio)     |
+  |  agentic CLI (libs/cli/bin/agentic) · Editor/Wasm Plugins · OTel Traceparent        |
+  +-----------------------------------------+-------------------------------------------+
+                                            |
+                                            v
+  +=====================================================================================+
+  |  LAYER 1: DETERMINISTIC READ &amp; CONTEXT PLANE ("Eye of Selûne")                      |
+  |  Compiler Core (.mbti / moon ide / Tree-sitter) -&gt; Content-Addressed SQLite Shards  |
+  |  -&gt; Context Pack Engine (Held-Out Isolation + Prompt-Injection &amp; Secret Quarantine) |
+  | - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - |
+  |  OPTIONAL OVERLAYS (Dotted = Fail-Open, Never Blocks Commits):                      |
+  |  [Graphify 0.9.121 (doc/ADR edges)] [llm-wiki/ (29 pages) + SIM (4 entries)]        |
+  |  [OGS 1.1.0 / Cypher / SCIP Exporters] [MCP: agentic_wiki_{index,lint,query}]       |
+  +=====================================================================================+
+                                            |
+                                            v
+  +=====================================================================================+
+  |  LAYER 2: ISOLATED EXECUTION PLANE ("Tears of Selûne" — Worktree Cells)             |
+  |  Locked detached git worktree + private GIT_OBJECT_DIRECTORY + bwrap --unshare-all  |
+  |  --unshare-net + 6-Phase Lunar Single-Collector GC + Direct main push VETO          |
+  +-----------------------------------------+-------------------------------------------+
+                                            | Submit(CandidateTree + OpLog + ReadSet)
+                                            v
+  +=====================================================================================+
+  |  LAYER 3: CONVERGENCE, VERIFICATION &amp; COMMIT PLANE ("The Silver Path")              |
+  |  Effect-Inspired Runtime + Speculative Commit Queue (git merge-tree --write-tree)   |
+  |  -&gt; Hermetic Sandbox (moon check/test/prove) + Anti-Cheat Policy + Drift Cache      |
+  |  -&gt; Single-Writer Authoritative Git Hub (Atomic CAS git update-ref refs/heads/...)  |
+  +=====================================================================================+
+                                            ^
+                                            | Offline / CI Formal Verification Loop
+  +=========================================+===========================================+
+  |  LAYER 4: FORMAL ASSURANCE &amp; DST PLANE ("Silver Fire")                              |
+  |  libs/sim (1M DST + ITF Replay) · Quint 0.35 · Veil 2.0 MC · Lean 4.35 ProofAudit   |
+  +=====================================================================================+</code></pre>
+      </section>
+
+      <section id="trust-boundaries">
+        <h2>Trust Boundary Matrix</h2>
+        <p>Solid silver and aquamarine paths belong to the fail-closed <strong>Trusted Commit Core</strong>; dotted amethyst paths belong to fail-open <strong>Optional Overlays</strong>.</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Plane</th>
+                <th>Components</th>
+                <th>Boundary</th>
+                <th>Failure &amp; Security Posture</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Access Plane</strong></td>
+                <td><code>libs/mcp</code>, <code>libs/cli</code>, <code>plugins/*</code></td>
+                <td><span class="badge badge-core">Trusted Core</span></td>
+                <td>Strictly stateless (N &gt;= 2 replicas); validates <code>Origin</code>, bearer auth, <code>MCP-Protocol-Version</code>, and explicit repo allowlists before dispatch.</td>
+              </tr>
+              <tr>
+                <td><strong>Read &amp; Context Plane</strong></td>
+                <td><code>libs/toolchain</code>, <code>libs/syntax</code>, <code>libs/identity</code>, <code>libs/facts</code>, <code>libs/context</code></td>
+                <td><span class="badge badge-core">Trusted Core</span></td>
+                <td>Atomic private-tempfile shards, <code>BEGIN IMMEDIATE</code> SQLite WAL, HMAC-signed manifests, unified secret/injection quarantine (<code>grants_permissions=false</code>), and <code>held_out_tests/</code> module isolation.</td>
+              </tr>
+              <tr>
+                <td><strong>Execution Plane</strong></td>
+                <td><code>libs/cells</code>, <code>libs/edit</code>, <code>bwrap</code></td>
+                <td><span class="badge badge-core">Trusted Core</span></td>
+                <td>Private <code>GIT_OBJECT_DIRECTORY</code> per cell with read-only hub alternate; <code>bwrap --unshare-all --unshare-net</code>; supervisor-owned import; collector lease-version fencing + positive empty-cgroup confirmation.</td>
+              </tr>
+              <tr>
+                <td><strong>Convergence Plane</strong></td>
+                <td><code>libs/runtime</code>, <code>libs/queue</code>, <code>libs/validate</code>, <code>libs/evidence</code>, <code>libs/cache</code>, <code>libs/policy</code></td>
+                <td><span class="badge badge-core">Trusted Core</span></td>
+                <td>Fail-closed on policy weakening, cache drift (<code>CacheDriftError</code>), sandbox escape, timeout (non-servable), or mismatched validated tree OID at atomic CAS <code>git update-ref</code>.</td>
+              </tr>
+              <tr>
+                <td><strong>Optional Overlays</strong></td>
+                <td><code>libs/knowledge</code> (Graphify + <code>wiki.mbt</code> / <code>llm-wiki/</code> + SIM), <code>libs/export</code> (OGS 1.1.0, Cypher, SCIP), <code>libs/crypto_ffi</code></td>
+                <td><span class="badge badge-optional">Optional Overlay</span></td>
+                <td><strong>Fail-open</strong> — missing, stale, or corrupt Graphify, <code>llm-wiki/</code>, SIM, or Neo4j projections never block commits (<code>commit_path_affected=false</code>); compiler-resolved facts always win (<code>source_wins=true</code>).</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="knowledge-sim">
+        <h2>Knowledge &amp; Self-Improvement Memory (<code>llm-wiki/</code> + SIM)</h2>
+        <p>Selûne maintains a persistent, repo-local Karpathy-style LLM knowledge base under <code>llm-wiki/</code> paired with a typed Self-Improvement Memory (<code>SIM.md</code>). Like Graphify, it is <strong>strictly optional and fail-open with zero commit-path dependency</strong>: compiler-resolved facts and Git remain sole authorities (<code>source_wins=true</code>, <code>commit_path_affected=false</code>).</p>
+
+        <div class="grid-2">
+          <article class="panel trust-optional">
+            <h3>Compiled Wiki &amp; SIM Ledger (<code>llm-wiki/</code>)</h3>
+            <p><strong>29 compiled pages</strong> across <strong>12 sources</strong>, <strong>7 entities</strong>, <strong>7 concepts</strong>, and <strong>3 syntheses</strong> backed by canonical repo-relative pointers in <code>raw/SOURCES.tsv</code>, an append-only <code>wiki/log.md</code>, and <strong>4 SIM root-cause entries</strong> (<code>moon-mod-manifest-syntax</code>, <code>veil-mc-state-explosion</code>, <code>wcag-contrast-drift</code>, <code>stale-metric-drift</code>) audited via <code>llm-wiki/tools/lint.py</code> (0 failures, 0 orphans) and <code>llm-wiki/tools/sim.py</code>.</p>
+            <span class="badge badge-governance">Governance · Off Commit Path</span>
+          </article>
+
+          <article class="panel trust-optional">
+            <h3>MoonBit Runtime, CLI &amp; Stateless MCP Integration</h3>
+            <p><code>libs/knowledge/wiki.mbt</code> parses frontmatter, <code>[[wikilink]]</code> graphs, and logs with deterministic BM25-style ranking and fail-open fallback (<code>provenance="llm_wiki_compiled"</code>). Accessible via <code>./bin/selune wiki {status,lint,query,log,sim}</code> and 3 read-only, repo-confined stateless MCP tools: <code>agentic_wiki_index</code>, <code>agentic_wiki_lint</code>, and <code>agentic_wiki_query</code>.</p>
+            <span class="badge badge-optional">Optional Overlay</span>
+          </article>
+        </div>
+
+        <div class="code-block" style="margin-top: 1rem;">
+          <pre><code class="language-bash">./bin/selune wiki status
+./bin/selune wiki lint &amp;&amp; ./bin/selune wiki sim
+./bin/selune wiki query "MARS"</code></pre>
+          <button class="copy-btn" type="button" data-copy>Copy</button>
+        </div>
+      </section>
+
+      <section id="lunar-cells">
+        <h2>Six-Phase Lunar Worktree Cell Lifecycle</h2>
+        <p>Every agent cell progresses monotonically through six CAS-versioned lifecycle states formally verified in <code>spec/cell_lifecycle.qnt</code> and <code>spec/cell_lifecycle_proofs.lean</code>.</p>
+
+        <figure class="plate">
+          <img src="assets/03-selune-lunar-cell-lifecycle.png" alt="Selûne 6-phase lunar worktree cell lifecycle from Created through Reclaimed with single-collector GC fencing" width="1536" height="1024" loading="eager">
+          <figcaption>Six-phase lunar cell lifecycle: only the supervisor may transition to Submitted; only the fenced single collector may seal and reclaim.</figcaption>
+        </figure>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>State</th>
+                <th>Lunar Phase</th>
+                <th>Glyph</th>
+                <th>Authority &amp; Invariant</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>Created</code></td>
+                <td>New Moon</td>
+                <td><span class="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg></span></td>
+                <td>Supervisor leases CAS row, locks detached worktree, seeds CoW <code>_build/</code> on btrfs, mounts private object store.</td>
+              </tr>
+              <tr>
+                <td><code>Running</code></td>
+                <td>Waxing Crescent</td>
+                <td><span class="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" stroke-opacity="0.35"/><path d="M12 4a8 8 0 0 1 0 16 5.2 5.2 0 0 0 0-16Z" fill="currentColor"/></svg></span></td>
+                <td>Agent executes inside <code>bwrap --unshare-all --unshare-net</code>; live-lease cells cannot be reclaimed.</td>
+              </tr>
+              <tr>
+                <td><code>Submitted</code></td>
+                <td>Full Moon</td>
+                <td><span class="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="currentColor"/></svg></span></td>
+                <td>Supervisor imports candidate commit into hub <code>refs/candidates/&lt;cell&gt;</code>; convergence lands with zero live worktrees.</td>
+              </tr>
+              <tr>
+                <td><code>Abandoned</code></td>
+                <td>Lunar Eclipse</td>
+                <td><span class="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4" fill="currentColor"/></svg></span></td>
+                <td>Lease expired or policy vetoed; collector claims and fences lease version in SQLite before terminating processes.</td>
+              </tr>
+              <tr>
+                <td><code>Sealed</code></td>
+                <td>Waning Crescent</td>
+                <td><span class="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" stroke-opacity="0.35"/><path d="M12 4a8 8 0 0 0 0 16 5.2 5.2 0 0 1 0-16Z" fill="currentColor"/></svg></span></td>
+                <td>Positive empty-cgroup termination confirmed; unsubmitted changes salvaged to <code>refs/salvage/&lt;cell&gt;</code>; worktree unlocked and quarantined.</td>
+              </tr>
+              <tr>
+                <td><code>Reclaimed</code></td>
+                <td>Dark of the Moon</td>
+                <td><span class="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" stroke-dasharray="3 3"/></svg></span></td>
+                <td>Quarantine trash deleted, ephemeral refs dropped, disk freed, idempotent on repeat; hand-made non-cell worktrees untouched.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="effect-concurrency">
+        <h2>Effect v4-Inspired Concurrency in MoonBit 1.0 RC1</h2>
+        <p>Auditing MoonBit's <code>core/async/task_group.mbt</code> exposed two constraints: <code>TaskGroup::add_defer</code> overwrites prior errors during cleanup, and diagnostic <code>E4188</code> disallows combining <code>raise?</code> with <code>async</code>. <code>libs/runtime</code> resolves both:</p>
+        <div class="grid-3">
+          <article class="panel trust-core">
+            <h3>Flat Multi-Reason <code>Cause[E]</code></h3>
+            <p>Preserves every <code>Fail</code>, <code>Die</code>, <code>Interrupt</code>, and <code>CleanupFailure</code> inside <code>Exit[A, E]</code> and <code>Outcome[A, E]</code> without losing earlier errors during teardown.</p>
+          </article>
+          <article class="panel trust-core">
+            <h3>Pure Sync Layer 1</h3>
+            <p>Keeps <code>ValidationServices</code>, <code>Scope</code>, <code>TxRef</code> STM, <code>TestClock</code>, <code>Schedule</code>, and <code>Pool</code> pure and synchronous so <code>libs/sim</code> runs 1M schedules natively without <code>E4188</code>.</p>
+          </article>
+          <article class="panel trust-core">
+            <h3>Shielded <code>async_rt</code></h3>
+            <p>Isolates <code>core/async</code> in <code>libs/runtime/async_rt</code> with <code>bracket_protected</code>, LIFO/parallel exit-aware finalizers, <code>Deferred</code>, <code>Latch</code>, <code>MultiSemaphore</code>, and <code>FiberMap</code>.</p>
+          </article>
+        </div>
+      </section>
+
+      <section id="five-pillars">
+        <h2>Five-Pillar Technical Synthesis</h2>
+        <div class="grid-2">
+          <figure class="plate">
+            <img src="assets/five-pillars-01-five-pillars-intersection.png" alt="Five pillars intersection: Unison identity, Quint/Lean proofs, Effect concurrency, bwrap isolation, and MoonBit 1.0 RC1" width="1536" height="1024" loading="eager">
+            <figcaption>Five-pillar architectural convergence anchoring Selûne.</figcaption>
+          </figure>
+          <figure class="plate">
+            <img src="assets/five-pillars-02-change-lifecycle-architecture.png" alt="End-to-end change lifecycle from context pack and structured edit plan through speculative validation to CAS commit" width="1536" height="1024" loading="eager">
+            <figcaption>End-to-end change lifecycle from context pack to atomic CAS commit.</figcaption>
+          </figure>
+          <figure class="plate">
+            <img src="assets/five-pillars-03-assurance-and-identity-prism.png" alt="Content-addressed identity prism separating InterfaceDigest, BodyDigest, and ClosureDigest alongside formal verification" width="1536" height="1024" loading="eager">
+            <figcaption>Identity &amp; assurance prism: separating interface, body, and closure invalidation.</figcaption>
+          </figure>
+          <figure class="plate">
+            <img src="assets/five-pillars-04-trust-boundary-matrix.png" alt="Trust boundary matrix separating solid authoritative commit core from dotted optional overlays" width="1536" height="1024" loading="eager">
+            <figcaption>Trust boundary matrix: fail-closed commit core vs fail-open optional overlays.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section id="design-system">
+        <h2>Selûne Design Language v2 Tokens</h2>
+        <p>Use the theme toggle in the header to switch live between <strong>Astral Midnight</strong> (dark default) and <strong>Celestial Vellum</strong> (House of the Moon white marble light mode). All 162 token color pairs pass WCAG AA/AAA contrast audits.</p>
+
+        <figure class="plate">
+          <img src="assets/04-selune-design-system-sheet.png" alt="Selûne Design System specimen sheet illustrating Astral Midnight and Celestial Vellum surfaces, semantic accents, and optical geometry" width="1536" height="1024" loading="eager">
+          <figcaption>Selûne Design Language v2 specimen sheet: Astrolabe geometry, dual themes, and semantic verification accents.</figcaption>
+        </figure>
+
+        <div class="swatch-grid" aria-label="Live theme color tokens">
+          <div class="swatch">
+            <span class="swatch-chip" style="background: var(--selune-bg-canvas)"></span>
+            <div class="swatch-info">
+              <span class="swatch-name">Canvas</span>
+              <span class="swatch-token">--selune-bg-canvas</span>
+            </div>
+          </div>
+          <div class="swatch">
+            <span class="swatch-chip" style="background: var(--selune-bg-surface)"></span>
+            <div class="swatch-info">
+              <span class="swatch-name">Surface</span>
+              <span class="swatch-token">--selune-bg-surface</span>
+            </div>
+          </div>
+          <div class="swatch">
+            <span class="swatch-chip" style="background: var(--selune-bg-elevated)"></span>
+            <div class="swatch-info">
+              <span class="swatch-name">Elevated</span>
+              <span class="swatch-token">--selune-bg-elevated</span>
+            </div>
+          </div>
+          <div class="swatch">
+            <span class="swatch-chip" style="background: var(--selune-silver)"></span>
+            <div class="swatch-info">
+              <span class="swatch-name">Argentum Silver</span>
+              <span class="swatch-token">--selune-silver</span>
+            </div>
+          </div>
+          <div class="swatch">
+            <span class="swatch-chip" style="background: var(--selune-moonglow)"></span>
+            <div class="swatch-info">
+              <span class="swatch-name">Moonglow (Proved / Sandbox)</span>
+              <span class="swatch-token">--selune-moonglow</span>
+            </div>
+          </div>
+          <div class="swatch">
+            <span class="swatch-chip" style="background: var(--selune-silverfire)"></span>
+            <div class="swatch-info">
+              <span class="swatch-name">Silverfire (Passed / Replay)</span>
+              <span class="swatch-token">--selune-silverfire</span>
+            </div>
+          </div>
+          <div class="swatch">
+            <span class="swatch-chip" style="background: var(--selune-amethyst)"></span>
+            <div class="swatch-info">
+              <span class="swatch-name">Amethyst (Formal / Optional)</span>
+              <span class="swatch-token">--selune-amethyst</span>
+            </div>
+          </div>
+          <div class="swatch">
+            <span class="swatch-chip" style="background: var(--selune-waxing)"></span>
+            <div class="swatch-info">
+              <span class="swatch-name">Waxing Amber (Inconclusive)</span>
+              <span class="swatch-token">--selune-waxing</span>
+            </div>
+          </div>
+          <div class="swatch">
+            <span class="swatch-chip" style="background: var(--selune-umbra)"></span>
+            <div class="swatch-info">
+              <span class="swatch-name">Shar's Umbra (Hard Veto)</span>
+              <span class="swatch-token">--selune-umbra</span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <p><strong>Selûne</strong> — MoonBit 1.0 RC1 Agentic Programming Platform · Apache-2.0 License</p>
+      <div class="footer-links">
+        <a href="https://github.com/CharlesHoskinson/selune">GitHub Repository</a>
+        <a href="index.html">Overview</a>
+        <a href="tools.html">Tool Catalog</a>
+        <a href="verification.html">Verification</a>
+        <a href="play/index.html">Play SelûneCraft</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

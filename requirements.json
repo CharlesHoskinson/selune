@@ -1,0 +1,202 @@
+{
+  "version": 1,
+  "requirements": [
+    {
+      "id": "SEL-001",
+      "statement": "When the verification suite checks toolchain reproducibility under fixed locale and UTC timezone, the Selune toolchain adapter shall produce byte-identical check diagnostics and interface digests across 3 consecutive clean runs pinned to toolchain.lock.",
+      "specification": "specifications/selune-platform.md#sel-001-reproducible-toolchain",
+      "check": [
+        "bash",
+        "-lc",
+        "export PATH=\"$HOME/.moon/bin:$PATH\" LC_ALL=C TZ=UTC; python3 libs/toolchain/runner/test_runner.py"
+      ],
+      "timeout": 120
+    },
+    {
+      "id": "SEL-002",
+      "statement": "When a source candidate modifies only function bodies without changing public signatures or trait coherence, the Selune identity engine shall preserve the package InterfaceDigest while updating the definition BodyDigest.",
+      "specification": "specifications/selune-platform.md#sel-002-content-addressed-identity",
+      "check": [
+        "bash",
+        "-lc",
+        "export PATH=\"$HOME/.moon/bin:$PATH\" LC_ALL=C TZ=UTC; cd libs/identity && moon test --frozen"
+      ],
+      "timeout": 60
+    },
+    {
+      "id": "SEL-003",
+      "statement": "When an edit plan conflicts textually with a concurrent symbol rename on a moved head, the Selune edit replay engine shall replay the typed operations semantically and reject incompatible semantic conflicts with explicit LogicalDefId diagnostics.",
+      "specification": "specifications/selune-platform.md#sel-003-structured-semantic-edit-replay",
+      "check": [
+        "bash",
+        "-lc",
+        "export PATH=\"$HOME/.moon/bin:$PATH\" LC_ALL=C TZ=UTC; cd libs/edit && moon test --frozen"
+      ],
+      "timeout": 90
+    },
+    {
+      "id": "SEL-004",
+      "statement": "When candidate validation executes in the Bubblewrap sandbox, the Selune evidence cache shall record each outcome strictly within the 10-value status vocabulary without upgrading timeout, failed, cancelled, unsupported, or tool-error results to passed or proved.",
+      "specification": "specifications/selune-platform.md#sel-004-sandboxed-validation-and-non-upgraded-evidence",
+      "check": [
+        "bash",
+        "-lc",
+        "export PATH=\"$HOME/.moon/bin:$PATH\" LC_ALL=C TZ=UTC; cd libs/evidence && moon test --frozen && cd ../cache && moon test --frozen"
+      ],
+      "timeout": 90
+    },
+    {
+      "id": "SEL-005",
+      "statement": "The Selune merge queue shall uphold all 5 global commit invariants across speculative batches, bisections, read-set replays, cancellations, and reverts with zero accepted bad revisions and zero lost commits.",
+      "specification": "specifications/selune-platform.md#sel-005-global-commit-queue-safety-invariants",
+      "check": [
+        "bash",
+        "-lc",
+        "export PATH=\"$HOME/.moon/bin:$PATH\" LC_ALL=C TZ=UTC; cd libs/queue && moon test --target native"
+      ],
+      "timeout": 120
+    },
+    {
+      "id": "SEL-006",
+      "statement": "While managing detached worktree cells under CAS leases, the Selune worktree cell controller shall reclaim abandoned and sealed cells idempotently without deleting live leased cells, losing submitted refs, or modifying unmanaged hand-made worktrees.",
+      "specification": "specifications/selune-platform.md#sel-006-worktree-cell-isolation-and-gc-convergence",
+      "check": [
+        "bash",
+        "-lc",
+        "export PATH=\"$HOME/.moon/bin:$PATH\" LC_ALL=C TZ=UTC; cd libs/cells && moon test --frozen"
+      ],
+      "timeout": 120
+    },
+    {
+      "id": "SEL-007",
+      "statement": "If a candidate weakens tests, snapshots, QuickCheck counts, proof contracts, or operator implementations without a valid spec-only reviewer token, then the Selune integrity gate shall block 100 percent of seeded weakening attacks and report exact violation codes.",
+      "specification": "specifications/selune-platform.md#sel-007-integrity-gates-and-weakening-detection",
+      "check": [
+        "python3",
+        "libs/policy/bridge/policy_engine.py",
+        "verify-m5"
+      ],
+      "timeout": 60
+    },
+    {
+      "id": "SEL-008",
+      "statement": "If a candidate edit or context query references any path under held_out_tests, then the Selune policy guard shall block the edit and exclude the held-out content from every context pack.",
+      "specification": "specifications/selune-platform.md#sel-008-held-out-test-isolation",
+      "check": [
+        "bash",
+        "-lc",
+        "export PATH=\"$HOME/.moon/bin:$PATH\" LC_ALL=C TZ=UTC; cd libs/policy && moon test --frozen"
+      ],
+      "timeout": 60
+    },
+    {
+      "id": "SEL-009",
+      "statement": "When assembling a moonbit-context-pack/1 bundle, the Selune context builder shall flag 100 percent of prompt-injection canaries, redact 100 percent of secret canaries with 0 false positives on platform SHA-256 digests, and emit byte-identical pack and manifest digests across 3 repeated rebuilds.",
+      "specification": "specifications/selune-platform.md#sel-009-context-packs-and-canary-scanning",
+      "check": [
+        "python3",
+        "libs/context/bridge/context_engine.py",
+        "verify-m6"
+      ],
+      "timeout": 60
+    },
+    {
+      "id": "SEL-010",
+      "statement": "If the optional Graphify knowledge layer is unavailable, stale, or corrupt, then the Selune knowledge adapter shall fail open to compiler-resolved facts without affecting commit correctness and reject all MoonBit source files from non-code extraction.",
+      "specification": "specifications/selune-platform.md#sel-010-fail-open-non-code-knowledge-layer",
+      "check": [
+        "python3",
+        "libs/knowledge/bridge/graphify_adapter.py",
+        "self-test"
+      ],
+      "timeout": 60
+    },
+    {
+      "id": "SEL-011",
+      "statement": "When storing or exporting compiler-resolved facts, the Selune fact store shall enforce all 13 entity types, 12 relation types, and 8 non-merged provenance classes while sharing unchanged package shards across revisions.",
+      "specification": "specifications/selune-platform.md#sel-011-typed-fact-store-and-graph-export",
+      "check": [
+        "python3",
+        "libs/facts/tools/test_fact_store.py"
+      ],
+      "timeout": 60
+    },
+    {
+      "id": "SEL-012",
+      "statement": "When serving agent queries over CLI or stateless MCP transport, the Selune agent interface shall expose deterministic context, impact, validation, commit, and revert operations backed by volatile-zeroized C crypto FFI.",
+      "specification": "specifications/selune-platform.md#sel-012-audited-crypto-ffi-and-stateless-agent-interface",
+      "check": [
+        "bash",
+        "-lc",
+        "export PATH=\"$HOME/.moon/bin:$PATH\" LC_ALL=C TZ=UTC; cd libs/mcp && moon test --frozen && cd ../cli && moon test --frozen"
+      ],
+      "timeout": 90
+    },
+    {
+      "id": "SC-001",
+      "statement": "When initialized with a 64-bit seed, the SeluneCraft world generator shall construct 49 deterministic chunks totaling 602112 voxels across 13 block types and mark adjacent chunks dirty for every boundary block edit.",
+      "specification": "specifications/selunecraft-e2e.md#sc-001-deterministic-voxel-world-generation",
+      "check": [
+        "bash",
+        "-lc",
+        "export PATH=\"$HOME/.moon/bin:$PATH\" LC_ALL=C TZ=UTC; cd games/selunecraft && moon test src/world"
+      ],
+      "timeout": 60
+    },
+    {
+      "id": "SC-002",
+      "statement": "When meshing a dirty chunk, the SeluneCraft chunk mesher shall emit 9-float vertices into separate solid and water buffers, cull internal opaque neighbor faces, and compute 4-corner smooth ambient occlusion with diagonal flip.",
+      "specification": "specifications/selunecraft-e2e.md#sc-002-face-culled-chunk-mesher-with-smooth-ao",
+      "check": [
+        "bash",
+        "-lc",
+        "export PATH=\"$HOME/.moon/bin:$PATH\" LC_ALL=C TZ=UTC; cd games/selunecraft && moon test src/mesher"
+      ],
+      "timeout": 60
+    },
+    {
+      "id": "SC-003",
+      "statement": "When stepping player movement or raycasting up to 7.0 blocks, the SeluneCraft physics engine shall resolve per-axis swept AABB collisions, reject breaking bedrock block 12, and reject placing a block overlapping the player bounding box.",
+      "specification": "specifications/selunecraft-e2e.md#sc-003-swept-aabb-physics-and-3d-dda-raycasting",
+      "check": [
+        "bash",
+        "-lc",
+        "export PATH=\"$HOME/.moon/bin:$PATH\" LC_ALL=C TZ=UTC; cd games/selunecraft && moon test src/physics"
+      ],
+      "timeout": 60
+    },
+    {
+      "id": "SC-004",
+      "statement": "When compiled for the browser JavaScript target, the SeluneCraft web bridge shall export all 9 engine functions returning JSON HUD state, chunk mesh payloads, and benchmark metrics.",
+      "specification": "specifications/selunecraft-e2e.md#sc-004-moonbit-to-javascript-esm-engine-bridge",
+      "check": [
+        "bash",
+        "-lc",
+        "export PATH=\"$HOME/.moon/bin:$PATH\" LC_ALL=C TZ=UTC; cd games/selunecraft && moon test src/web"
+      ],
+      "timeout": 60
+    },
+    {
+      "id": "SC-005",
+      "statement": "When the operator toggles the B benchmark hotkey or button, the SeluneCraft benchmark HUD shall display 10 Hz rolling 120-frame FPS, p50/p95/p99 frame time sparkline, MoonBit step and mesh timings, quad counts, culling ratio, draw calls, and verified Selune telemetry.",
+      "specification": "specifications/selunecraft-e2e.md#sc-005-collapsible-real-time-benchmark-drawer",
+      "check": [
+        "python3",
+        "-c",
+        "from pathlib import Path; s = Path('games/selunecraft/src/web/bridge.mbt').read_text(); assert 'mc_bench_tick' in s and 'mc_pop_chunk_mesh' in s"
+      ],
+      "timeout": 30
+    },
+    {
+      "id": "SC-006",
+      "statement": "When invoked with a positive iteration count, the SeluneCraft micro-benchmark kernel shall execute deterministic raycasts, physics steps, and chunk remeshes in MoonBit and return exact operation and quad counts as JSON.",
+      "specification": "specifications/selunecraft-e2e.md#sc-006-interactive-moonbit-micro-benchmark-kernel",
+      "check": [
+        "bash",
+        "-lc",
+        "export PATH=\"$HOME/.moon/bin:$PATH\" LC_ALL=C TZ=UTC; cd games/selunecraft && moon check src/web"
+      ],
+      "timeout": 60
+    }
+  ]
+}

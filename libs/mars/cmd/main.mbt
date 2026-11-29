@@ -1,0 +1,1940 @@
+///| Native MoonBit 1.0 RC1 `mars1` executable CLI (`hoskinson/agentic_mars/cmd`).
+/// Project-agnostic MARS 1.0 compiler, semantic checker, live Quint/Veil/Lean 4.35.0
+/// auditor, coverage & gate evaluator, JSON/Lean emitter, and OpenSpec delta engine.
+///
+/// Subcommands:
+///   mars1 check <file> [--fresh] [--exercise] [--adapter NAME=PATH] [--gates DIR] [--format json | --json]
+///   mars1 audit <file> [--fresh] [--gates DIR] [--format json | --json]
+///   mars1 coverage <file> [--fresh] [--audit] [--gates DIR] [--format json | --json]
+///   mars1 status <file> [--fresh] [--audit] [--gates DIR] [--format json | --json]
+///   mars1 emit-graph <file> [--fresh] [--audit] [--gates DIR] [-o <out>]
+///   mars1 emit-lean <file> [--fresh] [-o <out>]
+///   mars1 diff <base> <revised> [--fresh] [-o <out>]
+///   mars1 apply <base> <delta> [--fresh] [-o <out>]
+
+///| Return directory portion of a POSIX path (or `"."` if bare filename).
+fn path_dirname(p : String) -> String {
+  let mut last_slash = -1
+  for i = 0; i < p.length(); i = i + 1 {
+    if p[i].to_int() == 47 {
+      last_slash = i
+    }
+  }
+  if last_slash < 0 {
+    "."
+  } else if last_slash == 0 {
+    "/"
+  } else {
+    p[0:last_slash].to_owned()
+  }
+}
+
+///| Resolve `rel` relative to `base_dir`, preserving absolute paths.
+fn resolve_rel_path(base_dir : String, rel : String) -> String {
+  if rel.length() == 0 {
+    return base_dir
+  }
+  if rel.has_prefix("/") {
+    return rel
+  }
+  if base_dir == "." || base_dir.length() == 0 {
+    rel
+  } else if base_dir.has_suffix("/") {
+    base_dir + rel
+  } else {
+    base_dir + "/" + rel
+  }
+}
+
+///| Compute exact raw-byte lowercase hex SHA-256 of a file, or `(false, "")` if unreadable.
+fn hash_file_on_disk(full_path : String) -> (Bool, String) {
+  let bytes = @fs.read_file_to_bytes(full_path) catch {
+    _ => return (false, "")
+  }
+  (true, @crypto.bytes_to_hex_string(@crypto.sha256(bytes)))
+}
+
+///| Compute canonical DrWatt EARS statement digest:
+/// `sha256("drwatt:requirement-statement:v1\0" || utf8(statement))`
+/// prefixed with `"sha256-ears-utf8-v1:"`.
+fn compute_drwatt_statement_digest(statement : String) -> String {
+  let prefix = @utf8.encode("drwatt:requirement-statement:v1")
+  let stmt_bytes = @utf8.encode(statement)
+  let total = prefix.length() + 1 + stmt_bytes.length()
+  let buf = FixedArray::make(total, b'\x00')
+  for i = 0; i < prefix.length(); i = i + 1 {
+    buf[i] = prefix[i]
+  }
+  buf[prefix.length()] = b'\x00'
+  let off = prefix.length() + 1
+  for i = 0; i < stmt_bytes.length(); i = i + 1 {
+    buf[off + i] = stmt_bytes[i]
+  }
+  "sha256-ears-utf8-v1:" + @crypto.bytes_to_hex_string(@crypto.sha256(buf))
+}
+
+///| Parse a `.mars` file from disk preserving exact raw-bytes `source_sha256` (M3).
+fn parse_mars_file_or_die(path : String) -> @syntax.MarsDocument {
+  let raw_bytes = @fs.read_file_to_bytes(path) catch {
+    _ => {
+      println("error: cannot read file '" + path + "'")
+      @env.exit(2)
+      Bytes::makei(0, fn(_) { b'\x00' })
+    }
+  }
+  let raw_sha = @crypto.bytes_to_hex_string(@crypto.sha256(raw_bytes))
+  let src = @fs.read_file_to_string(path) catch {
+    _ => {
+      println("error: cannot read UTF-8 file '" + path + "'")
+      @env.exit(2)
+      ""
+    }
+  }
+  let doc = @syntax.parse_mars(path, src)
+  { ..doc, source_sha256: raw_sha }
+}
+
+///|
+fn json_str_field(m : Map[String, Json], key : String) -> String {
+  match m.get(key) {
+    Some(String(s)) => s
+    _ => ""
+  }
+}
+
+///|
+fn is_hex64_str(s : String) -> Bool {
+  if s.length() != 64 {
+    return false
+  }
+  for ch in s {
+    let cp = ch.to_int()
+    if !((cp >= 48 && cp <= 57) || (cp >= 97 && cp <= 102)) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn is_valid_mars_id_str(s : String) -> Bool {
+  if s.length() == 0 {
+    return false
+  }
+  let c0 = s[0].to_int()
+  if !((c0 >= 65 && c0 <= 90) || (c0 >= 97 && c0 <= 122)) {
+    return false
+  }
+  for i = 1; i < s.length(); i = i + 1 {
+    let cp = s[i].to_int()
+    if !(
+      (cp >= 65 && cp <= 90) ||
+      (cp >= 97 && cp <= 122) ||
+      (cp >= 48 && cp <= 57) ||
+      cp == 95 ||
+      cp == 46 ||
+      cp == 45
+    ) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn is_valid_ears_digest_str(s : String) -> Bool {
+  let pref = "sha256-ears-utf8-v1:"
+  s.length() == pref.length() + 64 &&
+  s.has_prefix(pref) &&
+  is_hex64_str(s[pref.length():].to_owned())
+}
+
+///|
+fn make_cli_error(
+  file : String,
+  line : Int,
+  col : Int,
+  code : String,
+  message : String,
+  block_id : String,
+  hint : String,
+) -> @syntax.Diagnostic {
+  {
+    severity: "error",
+    code,
+    message,
+    span: { file, line, col },
+    block_id,
+    hint,
+  }
+}
+
+///| Extract `(id, uid, live_digest, manifest_digest)` records from a DrWatt manifest
+/// + optional pinned `identities.json` overlay, validating both strictly (M8).
+fn load_drwatt_manifest(
+  manifest_path : String,
+  declared_path : String,
+  identities_path : String,
+  identities_sha : String,
+  module_prefix : String,
+  span : @syntax.Span,
+  out : Array[@checker.DrWattEntry],
+  extra_diags : Array[@syntax.Diagnostic],
+) -> Unit {
+  let raw = @fs.read_file_to_string(manifest_path) catch {
+    _ => {
+      extra_diags.push(
+        make_cli_error(
+          span.file,
+          span.line,
+          span.col,
+          "source",
+          "Cannot read DrWatt manifest '" + declared_path + "'",
+          "",
+          "Ensure the declared `source drwatt` JSON file exists.",
+        ),
+      )
+      return
+    }
+  }
+  let parsed = @json.parse(raw) catch {
+    _ => {
+      extra_diags.push(
+        make_cli_error(
+          span.file,
+          span.line,
+          span.col,
+          "source",
+          "Malformed DrWatt JSON manifest '" + declared_path + "'",
+          "",
+          "Fix the JSON syntax in the DrWatt manifest.",
+        ),
+      )
+      return
+    }
+  }
+  let reqs = match parsed {
+    Object(root) => {
+      match root.get("version") {
+        Some(Number(v, ..)) if v == 1.0 => ()
+        _ => {
+          extra_diags.push(
+            make_cli_error(
+              span.file,
+              span.line,
+              span.col,
+              "source",
+              "Unsupported DrWatt manifest version",
+              "",
+              "DrWatt manifest version must be integer 1.",
+            ),
+          )
+          return
+        }
+      }
+      match root.get("requirements") {
+        Some(Array(xs)) => xs
+        _ => {
+          extra_diags.push(
+            make_cli_error(
+              span.file,
+              span.line,
+              span.col,
+              "source",
+              "DrWatt requirements must be an array",
+              "",
+              "Provide a JSON array under `requirements`.",
+            ),
+          )
+          return
+        }
+      }
+    }
+    _ => {
+      extra_diags.push(
+        make_cli_error(
+          span.file,
+          span.line,
+          span.col,
+          "source",
+          "DrWatt manifest must be a JSON object",
+          "",
+          "Fix the DrWatt manifest structure.",
+        ),
+      )
+      return
+    }
+  }
+
+  // Optional pinned companion identities.json overlay
+  let has_overlay = identities_path.length() > 0
+  let id_to_uid : Map[String, String] = Map([])
+  let id_to_comp_digest : Map[String, String] = Map([])
+  if has_overlay {
+    let (iexists, isha) = hash_file_on_disk(identities_path)
+    if !iexists || (identities_sha.length() > 0 && isha != identities_sha) {
+      extra_diags.push(
+        make_cli_error(
+          span.file,
+          span.line,
+          span.col,
+          "source",
+          "Stale identity overlay hash",
+          "",
+          "Update the pinned sha256 on `identities`.",
+        ),
+      )
+      return
+    }
+    let comp_raw = @fs.read_file_to_string(identities_path) catch { _ => "" }
+    let comp_json = @json.parse(comp_raw) catch {
+      _ => {
+        extra_diags.push(
+          make_cli_error(
+            span.file,
+            span.line,
+            span.col,
+            "source",
+            "Malformed identity overlay JSON",
+            "",
+            "Fix JSON syntax in identities overlay.",
+          ),
+        )
+        return
+      }
+    }
+    match comp_json {
+      Object(croot) => {
+        let ver_ok = match croot.get("version") {
+          Some(Number(v, ..)) => v == 1.0
+          _ => false
+        }
+        if croot.length() != 2 || !ver_ok {
+          extra_diags.push(
+            make_cli_error(
+              span.file,
+              span.line,
+              span.col,
+              "source",
+              "Unsupported identities version",
+              "",
+              "Identity overlay must contain exact keys {version: 1, requirements: [...]}.",
+            ),
+          )
+          return
+        }
+        match croot.get("requirements") {
+          Some(Array(cxs)) =>
+            for item in cxs {
+              match item {
+                Object(cm) => {
+                  let cid = json_str_field(cm, "id")
+                  let cuid = json_str_field(cm, "uid")
+                  let cdig = json_str_field(cm, "statement_digest")
+                  if cm.length() != 3 ||
+                     cid.length() == 0 ||
+                     cuid.length() == 0 ||
+                     cdig.length() == 0 ||
+                     id_to_uid.contains(cid) {
+                    extra_diags.push(
+                      make_cli_error(
+                        span.file,
+                        span.line,
+                        span.col,
+                        "source",
+                        "Malformed or duplicate identity overlay record",
+                        "",
+                        "Each overlay item needs exact keys {id, uid, statement_digest}.",
+                      ),
+                    )
+                    return
+                  }
+                  id_to_uid[cid] = cuid
+                  id_to_comp_digest[cid] = cdig
+                }
+                _ => {
+                  extra_diags.push(
+                    make_cli_error(
+                      span.file,
+                      span.line,
+                      span.col,
+                      "source",
+                      "Malformed identity overlay record",
+                      "",
+                      "Each overlay entry must be a JSON object.",
+                    ),
+                  )
+                  return
+                }
+              }
+            }
+          _ => {
+            extra_diags.push(
+              make_cli_error(
+                span.file,
+                span.line,
+                span.col,
+                "source",
+                "Unsupported identities version",
+                "",
+                "Overlay requirements must be an array.",
+              ),
+            )
+            return
+          }
+        }
+      }
+      _ => {
+        extra_diags.push(
+          make_cli_error(
+            span.file,
+            span.line,
+            span.col,
+            "source",
+            "Malformed identity overlay JSON",
+            "",
+            "Overlay must be a JSON object.",
+          ),
+        )
+        return
+      }
+    }
+  }
+
+  let seen_ids : Map[String, Bool] = Map([])
+  let seen_uids : Map[String, Bool] = Map([])
+  for item in reqs {
+    match item {
+      Object(rm) => {
+        let rid = json_str_field(rm, "id")
+        let native_uid = json_str_field(rm, "uid")
+        let stmt = json_str_field(rm, "statement")
+        let native_digest = json_str_field(rm, "statement_digest")
+        if has_overlay {
+          match id_to_uid.get(rid) {
+            None => {
+              extra_diags.push(
+                make_cli_error(
+                  span.file,
+                  span.line,
+                  span.col,
+                  "source",
+                  "Identity overlay must name every source label exactly once",
+                  "",
+                  "Ensure every manifest id appears in the identities overlay.",
+                ),
+              )
+              return
+            }
+            Some(ov_uid) => {
+              let ov_dig = id_to_comp_digest.get(rid).unwrap_or("")
+              if (native_uid.length() > 0 && native_uid != ov_uid) ||
+                 (native_digest.length() > 0 && native_digest != ov_dig) {
+                extra_diags.push(
+                  make_cli_error(
+                    span.file,
+                    span.line,
+                    span.col,
+                    "source",
+                    "Identity overlay disagrees with native identity",
+                    "",
+                    "Align overlay uid/statement_digest with native fields.",
+                  ),
+                )
+                return
+              }
+            }
+          }
+        }
+        let uid = if has_overlay {
+          id_to_uid.get(rid).unwrap_or(native_uid)
+        } else {
+          native_uid
+        }
+        let manifest_digest = if has_overlay {
+          id_to_comp_digest.get(rid).unwrap_or(native_digest)
+        } else {
+          native_digest
+        }
+        if rid.length() == 0 || !is_valid_mars_id_str(rid) || stmt.length() == 0 {
+          extra_diags.push(
+            make_cli_error(
+              span.file,
+              span.line,
+              span.col,
+              "source",
+              "DrWatt requires nonempty id and string statement",
+              "",
+              "Check requirement id and statement fields.",
+            ),
+          )
+          return
+        }
+        if seen_ids.contains(rid) || seen_uids.contains(uid) {
+          extra_diags.push(
+            make_cli_error(
+              span.file,
+              span.line,
+              span.col,
+              "source",
+              "Duplicate source identity " + rid,
+              "",
+              "Give each source requirement a unique id and uid.",
+            ),
+          )
+          return
+        }
+        seen_ids[rid] = true
+        seen_uids[uid] = true
+        if manifest_digest.length() > 0 && !is_valid_ears_digest_str(manifest_digest) {
+          extra_diags.push(
+            make_cli_error(
+              span.file,
+              span.line,
+              span.col,
+              "source",
+              "Malformed statement_digest for " + rid,
+              "",
+              "Use sha256-ears-utf8-v1:<64 lowercase hex>.",
+            ),
+          )
+          return
+        }
+        let live_digest = compute_drwatt_statement_digest(stmt)
+        out.push({
+          id: rid,
+          uid,
+          statement_digest: live_digest,
+          manifest_digest,
+          source_path: declared_path,
+          module_prefix,
+        })
+      }
+      _ => ()
+    }
+  }
+  if has_overlay && seen_ids.length() != id_to_uid.length() {
+    extra_diags.push(
+      make_cli_error(
+        span.file,
+        span.line,
+        span.col,
+        "source",
+        "Identity overlay must name every source label exactly once",
+        "",
+        "Remove extra labels from the identities overlay.",
+      ),
+    )
+  }
+}
+
+///| Extract `(module_name, decl_name)` pairs from a Quint IR JSON file.
+fn load_quint_ir_symbols(
+  ir_path : String,
+  out : Array[(String, String)],
+) -> Unit {
+  let raw = @fs.read_file_to_string(ir_path) catch { _ => return }
+  let parsed = @json.parse(raw) catch { _ => return }
+  match parsed {
+    Object(root) =>
+      match root.get("modules") {
+        Some(Array(mods)) =>
+          for m in mods {
+            match m {
+              Object(mm) => {
+                let mname = json_str_field(mm, "name")
+                match mm.get("declarations") {
+                  Some(Array(decls)) =>
+                    for d in decls {
+                      match d {
+                        Object(dm) => {
+                          let dname = json_str_field(dm, "name")
+                          if mname.length() > 0 && dname.length() > 0 {
+                            out.push((mname, dname))
+                          }
+                        }
+                        _ => ()
+                      }
+                    }
+                  _ => ()
+                }
+              }
+              _ => ()
+            }
+          }
+        _ => ()
+      }
+    _ => ()
+  }
+}
+
+///| Record an external artifact file digest once per distinct prefixed path key.
+fn record_file_digest_prefixed(
+  base_dir : String,
+  prefix : String,
+  raw_path : String,
+  seen : Map[String, Bool],
+  out : Array[@checker.ExternalFileDigest],
+) -> Unit {
+  if raw_path.length() == 0 {
+    return
+  }
+  let key = prefix + raw_path
+  match seen.get(key) {
+    Some(true) => return
+    _ => ()
+  }
+  seen[key] = true
+  let resolved = resolve_rel_path(base_dir, raw_path)
+  let (exists, sha) = hash_file_on_disk(resolved)
+  out.push({ path: key, actual_sha256: sha, exists })
+}
+
+///| Read receipt file and extract all `TREE <oid>` lines (M6).
+fn record_receipt_trees(
+  base_dir : String,
+  prefix : String,
+  raw_path : String,
+  seen : Map[String, Bool],
+  out : Array[@checker.ReceiptTreeInfo],
+) -> Unit {
+  if raw_path.length() == 0 {
+    return
+  }
+  let key = prefix + raw_path
+  if seen.contains(key) {
+    return
+  }
+  seen[key] = true
+  let resolved = resolve_rel_path(base_dir, raw_path)
+  let text = @fs.read_file_to_string(resolved) catch {
+    _ => {
+      out.push({ path: key, exists: false, tree_lines: [] })
+      return
+    }
+  }
+  let tree_lines : Array[String] = []
+  for line in split_lines_lf(text) {
+    if line.has_prefix("TREE ") {
+      tree_lines.push(line)
+    }
+  }
+  out.push({ path: key, exists: true, tree_lines })
+}
+
+///| Read a `source markdown` file into `markdown_files` for M7 label verification.
+fn record_markdown_file(
+  base_dir : String,
+  prefix : String,
+  raw_path : String,
+  seen : Map[String, Bool],
+  out : Array[@checker.MarkdownSourceFile],
+) -> Unit {
+  if raw_path.length() == 0 {
+    return
+  }
+  let key = prefix + raw_path
+  if seen.contains(key) {
+    return
+  }
+  seen[key] = true
+  let resolved = resolve_rel_path(base_dir, raw_path)
+  let text = @fs.read_file_to_string(resolved) catch {
+    _ => {
+      out.push({ path: key, exists: false, content: "" })
+      return
+    }
+  }
+  out.push({ path: key, exists: true, content: text })
+}
+
+///| Load and strictly validate review gate sidecars from `--gates DIR` or `<mars_dir>/gates` (M4).
+fn load_gate_sidecars(
+  gates_dir : String,
+  out : Array[@checker.GateRecord],
+  extra_diags : Array[@syntax.Diagnostic],
+) -> Unit {
+  let is_d = @fs.is_dir(gates_dir) catch { _ => false }
+  if !is_d {
+    return
+  }
+  let entries = @fs.read_dir(gates_dir) catch { _ => return }
+  let files : Array[String] = []
+  for ent in entries {
+    if ent.has_suffix(".json") {
+      files.push(ent)
+    }
+  }
+  files.sort()
+  for fname in files {
+    let fpath = resolve_rel_path(gates_dir, fname)
+    let raw = @fs.read_file_to_string(fpath) catch {
+      _ => {
+        extra_diags.push(
+          make_cli_error(
+            fpath,
+            1,
+            1,
+            "gate",
+            "Cannot read gate sidecar file",
+            "",
+            "Ensure gate sidecar JSON file is readable UTF-8.",
+          ),
+        )
+        continue
+      }
+    }
+    let parsed = @json.parse(raw) catch {
+      _ => {
+        extra_diags.push(
+          make_cli_error(
+            fpath,
+            1,
+            1,
+            "gate",
+            "Malformed review record JSON",
+            "",
+            "Ensure gate sidecar conforms to mars-gate-sidecar.v1.schema.json.",
+          ),
+        )
+        continue
+      }
+    }
+    match parsed {
+      Object(m) => {
+        let sv_ok = match m.get("schema_version") {
+          Some(Number(n, ..)) => n == 1.0
+          _ => false
+        }
+        let mod_name = json_str_field(m, "module")
+        let row = json_str_field(m, "row")
+        let row_hash = json_str_field(m, "row_hash")
+        let mod_sha = json_str_field(m, "module_sha256")
+        let seat = json_str_field(m, "seat")
+        let family = json_str_field(m, "family")
+        let verdict = json_str_field(m, "verdict")
+        let verdict_ok = verdict == "PASS" || verdict == "FAIL" || verdict == "ABSTAIN"
+        let valid = m.length() == 8 &&
+          sv_ok &&
+          verdict_ok &&
+          trim_str(seat).length() > 0 &&
+          trim_str(family).length() > 0 &&
+          is_valid_mars_id_str(mod_name) &&
+          is_valid_mars_id_str(row) &&
+          is_hex64_str(row_hash) &&
+          is_hex64_str(mod_sha)
+        if !valid {
+          extra_diags.push(
+            make_cli_error(
+              fpath,
+              1,
+              1,
+              "gate",
+              "Malformed review record",
+              "",
+              "Gate sidecar must contain exact 8 valid fields per mars-gate-sidecar.v1.schema.json.",
+            ),
+          )
+        } else {
+          out.push({
+            schema_version: 1,
+            module_name: mod_name,
+            row,
+            row_hash,
+            module_sha256: mod_sha,
+            seat,
+            family,
+            verdict,
+            freshness: "STALE",
+          })
+        }
+      }
+      _ =>
+        extra_diags.push(
+          make_cli_error(
+            fpath,
+            1,
+            1,
+            "gate",
+            "Malformed review record",
+            "",
+            "Gate sidecar must be a JSON object.",
+          ),
+        )
+    }
+  }
+}
+
+///| Scan one module's directives, blocks, and recursive pinned `import`s (M2, M6, M7, M8).
+fn collect_module_artifacts(
+  mars_file : String,
+  doc : @syntax.MarsDocument,
+  prefix : String,
+  chain_realpaths : Array[String],
+  mod_dirs : Map[String, String],
+  imported_modules : Array[@checker.ImportedModule],
+  file_digests : Array[@checker.ExternalFileDigest],
+  seen_paths : Map[String, Bool],
+  drwatt_entries : Array[@checker.DrWattEntry],
+  quint_symbols : Array[(String, String)],
+  receipt_trees : Array[@checker.ReceiptTreeInfo],
+  seen_receipts : Map[String, Bool],
+  markdown_files : Array[@checker.MarkdownSourceFile],
+  seen_markdown : Map[String, Bool],
+  extra_diags : Array[@syntax.Diagnostic],
+) -> Unit {
+  let base_dir = path_dirname(mars_file)
+  mod_dirs[prefix] = base_dir
+
+  for dir in doc.directives {
+    if dir.target_path.length() > 0 {
+      record_file_digest_prefixed(base_dir, prefix, dir.target_path, seen_paths, file_digests)
+    }
+    if dir.identities_path.length() > 0 {
+      record_file_digest_prefixed(
+        base_dir, prefix, dir.identities_path, seen_paths, file_digests,
+      )
+    }
+    if dir.kind == "import" {
+      let child_path = resolve_rel_path(base_dir, dir.target_path)
+      let child_real = host_realpath(child_path)
+      let mut is_cycle = false
+      for p in chain_realpaths {
+        if p == child_real {
+          is_cycle = true
+          break
+        }
+      }
+      if is_cycle {
+        extra_diags.push(
+          make_cli_error(
+            mars_file,
+            dir.span.line,
+            dir.span.col,
+            "import-cycle",
+            "Cyclic MARS import at '" + dir.target_path + "'",
+            "",
+            "Break the import cycle between MARS modules.",
+          ),
+        )
+        continue
+      }
+      let (cexists, csha) = hash_file_on_disk(child_path)
+      if !cexists {
+        extra_diags.push(
+          make_cli_error(
+            mars_file,
+            dir.span.line,
+            dir.span.col,
+            "stale-import",
+            "Imported module not found: '" + dir.target_path + "'",
+            "",
+            "Ensure the imported MARS file exists relative to this module.",
+          ),
+        )
+        continue
+      }
+      if csha != dir.sha256 {
+        extra_diags.push(
+          make_cli_error(
+            mars_file,
+            dir.span.line,
+            dir.span.col,
+            "stale-import",
+            "Stale file hash for imported module '" + dir.target_path + "'",
+            "",
+            "Review changes in the imported module and update its pinned sha256.",
+          ),
+        )
+        continue
+      }
+      let child_src = @fs.read_file_to_string(child_path) catch {
+        _ => {
+          extra_diags.push(
+            make_cli_error(
+              mars_file,
+              dir.span.line,
+              dir.span.col,
+              "stale-import",
+              "Cannot read imported UTF-8 module '" + dir.target_path + "'",
+              "",
+              "Check file permissions and UTF-8 encoding.",
+            ),
+          )
+          continue
+        }
+      }
+      let child_parsed = @syntax.parse_mars(child_path, child_src)
+      let child_doc : @syntax.MarsDocument = { ..child_parsed, source_sha256: csha }
+      let next_alias = prefix + dir.alias_name
+      let next_prefix = next_alias + "."
+      let next_chain = chain_realpaths.copy()
+      next_chain.push(child_real)
+      // Load recursively before appending (matches checker.py order)
+      collect_module_artifacts(
+        child_path,
+        child_doc,
+        next_prefix,
+        next_chain,
+        mod_dirs,
+        imported_modules,
+        file_digests,
+        seen_paths,
+        drwatt_entries,
+        quint_symbols,
+        receipt_trees,
+        seen_receipts,
+        markdown_files,
+        seen_markdown,
+        extra_diags,
+      )
+      imported_modules.push({
+        alias_name: next_alias,
+        prefix: next_prefix,
+        module_name: child_doc.name,
+        declared_path: dir.target_path,
+        sha256: dir.sha256,
+        doc: child_doc,
+      })
+    } else if dir.kind == "source-drwatt" ||
+              dir.kind == "source drwatt" ||
+              dir.kind == "drwatt" ||
+              (dir.kind == "source" && dir.target_path.has_suffix(".json")) {
+      if dir.target_path.length() > 0 {
+        let mpath = resolve_rel_path(base_dir, dir.target_path)
+        let ipath = if dir.identities_path.length() > 0 {
+          resolve_rel_path(base_dir, dir.identities_path)
+        } else {
+          ""
+        }
+        load_drwatt_manifest(
+          mpath,
+          dir.target_path,
+          ipath,
+          dir.identities_sha256,
+          prefix,
+          dir.span,
+          drwatt_entries,
+          extra_diags,
+        )
+      }
+    } else if dir.kind == "source-markdown" ||
+              dir.kind == "source markdown" ||
+              dir.kind == "markdown" {
+      if dir.target_path.length() > 0 {
+        record_markdown_file(
+          base_dir, prefix, dir.target_path, seen_markdown, markdown_files,
+        )
+      }
+    }
+  }
+
+  for blk in doc.blocks {
+    for f in blk.fields {
+      if f.key == "file" || f.key == "ir" || f.key == "proofs" || f.key == "itf" {
+        if f.raw_args.length() > 0 {
+          let p = f.raw_args[0]
+          record_file_digest_prefixed(base_dir, prefix, p, seen_paths, file_digests)
+          if f.key == "ir" {
+            load_quint_ir_symbols(resolve_rel_path(base_dir, p), quint_symbols)
+          }
+        }
+      } else if f.key == "mutant" {
+        if f.raw_args.length() >= 2 {
+          record_file_digest_prefixed(
+            base_dir, prefix, f.raw_args[1], seen_paths, file_digests,
+          )
+        }
+      } else if f.key == "extract" {
+        if f.raw_args.length() >= 2 {
+          let p = match f.raw_args[1].split_once(":") {
+            Some((b, _)) => b.to_owned()
+            None => f.raw_args[1]
+          }
+          record_file_digest_prefixed(base_dir, prefix, p, seen_paths, file_digests)
+        }
+      } else if f.key == "receipt" {
+        if f.raw_args.length() > 0 {
+          let rp = f.raw_args[0]
+          record_file_digest_prefixed(base_dir, prefix, rp, seen_paths, file_digests)
+          record_receipt_trees(base_dir, prefix, rp, seen_receipts, receipt_trees)
+        }
+      } else if f.key == "BY" {
+        // BY CHECKER <t> SOUND <t> ON "<path>" SHA256 "<hex>"
+        if f.raw_args.length() >= 8 && f.raw_args[0] == "CHECKER" {
+          record_file_digest_prefixed(
+            base_dir, prefix, f.raw_args[5], seen_paths, file_digests,
+          )
+        }
+      }
+    }
+  }
+}
+
+///| Inspect parsed `MarsDocument` and build complete `CheckContext` + `mod_dirs`.
+fn build_check_context_full(
+  mars_file : String,
+  doc : @syntax.MarsDocument,
+  check_fresh : Bool,
+  gates_dir_opt : String?,
+) -> (@checker.CheckContext, Map[String, String]) {
+  let mod_dirs : Map[String, String] = Map([])
+  let imported_modules : Array[@checker.ImportedModule] = []
+  let file_digests : Array[@checker.ExternalFileDigest] = []
+  let seen_paths : Map[String, Bool] = Map([])
+  let drwatt_entries : Array[@checker.DrWattEntry] = []
+  let quint_symbols : Array[(String, String)] = []
+  let receipt_trees : Array[@checker.ReceiptTreeInfo] = []
+  let seen_receipts : Map[String, Bool] = Map([])
+  let markdown_files : Array[@checker.MarkdownSourceFile] = []
+  let seen_markdown : Map[String, Bool] = Map([])
+  let gates : Array[@checker.GateRecord] = []
+  let extra_diagnostics : Array[@syntax.Diagnostic] = []
+
+  let root_real = host_realpath(mars_file)
+  collect_module_artifacts(
+    mars_file,
+    doc,
+    "",
+    [root_real],
+    mod_dirs,
+    imported_modules,
+    file_digests,
+    seen_paths,
+    drwatt_entries,
+    quint_symbols,
+    receipt_trees,
+    seen_receipts,
+    markdown_files,
+    seen_markdown,
+    extra_diagnostics,
+  )
+
+  let gates_dir = match gates_dir_opt {
+    Some(d) => d
+    None => resolve_rel_path(path_dirname(mars_file), "gates")
+  }
+  load_gate_sidecars(gates_dir, gates, extra_diagnostics)
+
+  let ctx : @checker.CheckContext = {
+    file_digests,
+    drwatt_entries,
+    quint_symbols,
+    check_fresh,
+    imported_modules,
+    receipt_trees,
+    markdown_files,
+    audited_rows: [],
+    gates,
+    extra_diagnostics,
+  }
+  (ctx, mod_dirs)
+}
+
+///| Run live Quint compiler verification on every Quint block in the resolved graph (M5).
+fn verify_all_quint_blocks(
+  mars_file : String,
+  mod_dirs : Map[String, String],
+  res : @checker.CheckResult,
+) -> Array[@syntax.Diagnostic] {
+  let errs : Array[@syntax.Diagnostic] = []
+  for rb in res.resolved_blocks {
+    if rb.block.kind != "quint" {
+      continue
+    }
+    let mdir = mod_dirs.get(rb.prefix).unwrap_or(path_dirname(mars_file))
+    match verify_quint_live(mdir, rb.block, None) {
+      Ok(_) => ()
+      Err(msg) =>
+        errs.push(
+          make_cli_error(
+            rb.block.span.file,
+            rb.block.span.line,
+            rb.block.span.col,
+            "quint",
+            msg,
+            rb.qualified_id,
+            "Recompile the Quint model with the pinned version and update the IR pin if intended.",
+          ),
+        )
+    }
+  }
+  errs
+}
+
+///| Write RFC 8259 escaped JSON string to `buf`.
+fn write_json_str(buf : StringBuilder, s : String) -> Unit {
+  buf.write_char('"')
+  for ch in s {
+    let cp = ch.to_int()
+    match cp {
+      0x22 => buf.write_string("\\\"")
+      0x5c => buf.write_string("\\\\")
+      0x08 => buf.write_string("\\b")
+      0x0c => buf.write_string("\\f")
+      0x0a => buf.write_string("\\n")
+      0x0d => buf.write_string("\\r")
+      0x09 => buf.write_string("\\t")
+      _ =>
+        if cp < 0x20 {
+          buf.write_string("\\u00")
+          let hi = (cp >> 4) & 0x0f
+          let lo = cp & 0x0f
+          buf.write_char(if hi < 10 { (48 + hi).unsafe_to_char() } else { (87 + hi).unsafe_to_char() })
+          buf.write_char(if lo < 10 { (48 + lo).unsafe_to_char() } else { (87 + lo).unsafe_to_char() })
+        } else {
+          buf.write_char(ch)
+        }
+    }
+  }
+  buf.write_char('"')
+}
+
+///| Write a backtick-quoted MARS term literal escaping `\` and `` ` `` (M9).
+fn write_mars_term(buf : StringBuilder, s : String) -> Unit {
+  buf.write_char('`')
+  for ch in s {
+    if ch == '\\' {
+      buf.write_string("\\\\")
+    } else if ch == '`' {
+      buf.write_string("\\`")
+    } else {
+      buf.write_char(ch)
+    }
+  }
+  buf.write_char('`')
+}
+
+///| Write JSON array of strings to `buf`.
+fn write_json_str_array(buf : StringBuilder, xs : Array[String]) -> Unit {
+  buf.write_char('[')
+  for i = 0; i < xs.length(); i = i + 1 {
+    if i > 0 {
+      buf.write_char(',')
+    }
+    write_json_str(buf, xs[i])
+  }
+  buf.write_char(']')
+}
+
+///| Output text to stdout or `-o <path>`.
+fn emit_output(content : String, out_path : String?) -> Unit {
+  match out_path {
+    Some(p) => {
+      @fs.write_string_to_file(p, content + "\n") catch {
+        _ => {
+          println("error: cannot write output file '" + p + "'")
+          @env.exit(2)
+        }
+      }
+    }
+    None => println(content)
+  }
+}
+
+///| Print diagnostics in human-readable compiler format (`file:line:col: severity[code]: msg`).
+fn print_diagnostics_human(diags : Array[@syntax.Diagnostic]) -> Unit {
+  for d in diags {
+    let blk = if d.block_id.length() > 0 {
+      " (" + d.block_id + ")"
+    } else {
+      ""
+    }
+    println(
+      d.span.file +
+      ":" +
+      d.span.line.to_string() +
+      ":" +
+      d.span.col.to_string() +
+      ": " +
+      d.severity +
+      "[" +
+      d.code +
+      "]" +
+      blk +
+      ": " +
+      d.message,
+    )
+    if d.hint.length() > 0 {
+      println("  hint: " + d.hint)
+    }
+  }
+}
+
+///| Render a `MarsDocument` back to valid canonical MARS 1.0 text (M9).
+/// Preserves JSON strings, backtick terms, directive `from` keywords, and omits internal tags.
+fn render_mars_document(doc : @syntax.MarsDocument) -> String {
+  let buf = StringBuilder()
+  let lang_ver = if doc.lang_version.length() > 0 {
+    doc.lang_version
+  } else {
+    "1.0"
+  }
+  buf.write_string("mars ")
+  buf.write_string(lang_ver)
+  buf.write_string("\nmodule ")
+  buf.write_string(doc.name)
+  buf.write_string(" version ")
+  buf.write_string(if doc.version.length() > 0 { doc.version } else { "1.0.0" })
+  buf.write_char('\n')
+  for dir in doc.directives {
+    if dir.kind == "source-drwatt" || dir.kind == "source drwatt" || dir.kind == "drwatt" {
+      buf.write_string("source drwatt ")
+      write_json_str(buf, dir.target_path)
+      if dir.identities_path.length() > 0 {
+        buf.write_string(" identities ")
+        write_json_str(buf, dir.identities_path)
+        if dir.identities_sha256.length() > 0 {
+          buf.write_string(" sha256 ")
+          write_json_str(buf, dir.identities_sha256)
+        }
+      }
+      buf.write_char('\n')
+    } else if dir.kind == "source-markdown" || dir.kind == "source markdown" || dir.kind == "markdown" {
+      buf.write_string("source markdown ")
+      write_json_str(buf, dir.target_path)
+      if dir.selectors.length() > 0 {
+        buf.write_string(" ids ")
+        for i = 0; i < dir.selectors.length(); i = i + 1 {
+          if i > 0 {
+            buf.write_string(", ")
+          }
+          buf.write_string(dir.selectors[i])
+        }
+      }
+      buf.write_char('\n')
+    } else if dir.kind == "lean-import" {
+      buf.write_string("lean-import ")
+      buf.write_string(dir.alias_name)
+      buf.write_string(" from ")
+      write_json_str(buf, dir.target_path)
+      if dir.sha256.length() > 0 {
+        buf.write_string(" sha256 ")
+        write_json_str(buf, dir.sha256)
+      }
+      buf.write_char('\n')
+    } else if dir.kind == "import" {
+      buf.write_string("import ")
+      buf.write_string(dir.alias_name)
+      buf.write_string(" from ")
+      write_json_str(buf, dir.target_path)
+      if dir.sha256.length() > 0 {
+        buf.write_string(" sha256 ")
+        write_json_str(buf, dir.sha256)
+      }
+      buf.write_char('\n')
+    } else if dir.kind == "ruling" {
+      buf.write_string("ruling ")
+      buf.write_string(dir.alias_name)
+      buf.write_string(" from ")
+      write_json_str(buf, dir.target_path)
+      if dir.sha256.length() > 0 {
+        buf.write_string(" sha256 ")
+        write_json_str(buf, dir.sha256)
+      }
+      buf.write_char('\n')
+    }
+  }
+  for blk in doc.blocks {
+    buf.write_char('\n')
+    buf.write_string(blk.kind)
+    buf.write_char(' ')
+    buf.write_string(blk.id)
+    if blk.title.length() > 0 {
+      buf.write_char(' ')
+      write_json_str(buf, blk.title)
+    }
+    buf.write_string(":\n")
+    for f in blk.fields {
+      buf.write_string("  ")
+      buf.write_string(f.key)
+      let ntoks = f.raw_tokens.length()
+      if ntoks > 0 && f.token_kinds.length() == ntoks {
+        let mut ti = 0
+        while ti < ntoks {
+          let tok = f.raw_tokens[ti]
+          let kind = f.token_kinds[ti]
+          if kind == "punct" &&
+             tok == ":" &&
+             ti + 1 < ntoks &&
+             f.token_kinds[ti + 1] == "punct" &&
+             f.raw_tokens[ti + 1] == "=" {
+            buf.write_string(" :=")
+            ti = ti + 2
+            continue
+          }
+          if kind == "punct" && tok == "," {
+            buf.write_char(',')
+          } else {
+            buf.write_char(' ')
+            if kind == "string" {
+              write_json_str(buf, tok)
+            } else if kind == "term" {
+              write_mars_term(buf, tok)
+            } else {
+              buf.write_string(tok)
+            }
+          }
+          ti = ti + 1
+        }
+      } else {
+        for a in @syntax.field_canonical_tokens(f) {
+          buf.write_char(' ')
+          buf.write_string(a)
+        }
+      }
+      buf.write_char('\n')
+    }
+    buf.write_string("end\n")
+  }
+  buf.to_string()
+}
+
+///|
+fn has_error_diag(diags : Array[@syntax.Diagnostic]) -> Bool {
+  for d in diags {
+    if d.severity == "error" {
+      return true
+    }
+  }
+  false
+}
+
+///|
+priv struct ParsedCli {
+  pos : Array[String]
+  fresh : Bool
+  json_mode : Bool
+  audit : Bool
+  exercise : Bool
+  gates : String?
+  output : String?
+  adapters : Array[String]
+}
+
+///| Strict CLI argument parser that rejects unsupported switches with exit 2 (M1).
+fn parse_cli_args(
+  cmd : String,
+  args : Array[String],
+  allow_audit : Bool,
+  allow_exercise : Bool,
+  allow_output : Bool,
+  allow_gates : Bool,
+) -> ParsedCli {
+  let pos : Array[String] = []
+  let mut fresh = false
+  let mut json_mode = false
+  let mut audit = false
+  let mut exercise = false
+  let mut gates : String? = None
+  let mut output : String? = None
+  let adapters : Array[String] = []
+  let mut i = 2
+  while i < args.length() {
+    let a = args[i]
+    if a == "--fresh" {
+      fresh = true
+      i = i + 1
+    } else if a == "--json" {
+      json_mode = true
+      i = i + 1
+    } else if a == "--format" {
+      if i + 1 >= args.length() {
+        println("error: --format requires 'json' or 'text'")
+        @env.exit(2)
+      }
+      let fmt = args[i + 1]
+      if fmt == "json" {
+        json_mode = true
+      } else if fmt == "text" {
+        json_mode = false
+      } else {
+        println("error: unsupported --format value '" + fmt + "'")
+        @env.exit(2)
+      }
+      i = i + 2
+    } else if a == "--audit" && allow_audit {
+      audit = true
+      i = i + 1
+    } else if a == "--exercise" && allow_exercise {
+      exercise = true
+      i = i + 1
+    } else if a == "--adapter" && allow_exercise {
+      if i + 1 >= args.length() {
+        println("error: --adapter requires NAME=PATH")
+        @env.exit(2)
+      }
+      adapters.push(args[i + 1])
+      i = i + 2
+    } else if a == "--gates" && allow_gates {
+      if i + 1 >= args.length() {
+        println("error: --gates requires a directory path")
+        @env.exit(2)
+      }
+      gates = Some(args[i + 1])
+      i = i + 2
+    } else if (a == "-o" || a == "--output") && allow_output {
+      if i + 1 >= args.length() {
+        println("error: " + a + " requires a file path")
+        @env.exit(2)
+      }
+      output = Some(args[i + 1])
+      i = i + 2
+    } else if a.has_prefix("-") {
+      println("error: unsupported option '" + a + "' for subcommand '" + cmd + "'")
+      @env.exit(2)
+    } else {
+      pos.push(a)
+      i = i + 1
+    }
+  }
+  { pos, fresh, json_mode, audit, exercise, gates, output, adapters }
+}
+
+///| Shared verification pipeline: parse -> check -> live Quint -> Lean/Veil audit.
+fn execute_checked_pipeline(
+  file : String,
+  fresh : Bool,
+  full_audit : Bool,
+  ordinary_audit : Bool,
+  gates : String?,
+  allow_stale_continue : Bool,
+) -> (
+  @checker.CheckResult,
+  Map[String, String],
+  Array[@syntax.Diagnostic],
+  String,
+) {
+  let doc = parse_mars_file_or_die(file)
+  let (ctx, mod_dirs) = build_check_context_full(file, doc, fresh, gates)
+  let mut res = @checker.check_document(doc, ctx)
+
+  let all_diags = res.diagnostics.copy()
+  // Separate stale-source diagnostics from hard structural errors when allow_stale_continue is set
+  let mut hard_err = false
+  for d in res.diagnostics {
+    if d.severity == "error" && (!allow_stale_continue || d.code != "MARS-E053") {
+      hard_err = true
+    }
+  }
+  if hard_err {
+    return (res, mod_dirs, all_diags, "")
+  }
+
+  // M5: Verify all Quint blocks live via `quint compile` (version, IR hash, predicates, conjunctions)
+  let q_diags = verify_all_quint_blocks(file, mod_dirs, res)
+  if !q_diags.is_empty() {
+    for d in q_diags {
+      all_diags.push(d)
+    }
+    return ({ ..res, diagnostics: all_diags, ok: false }, mod_dirs, all_diags, "")
+  }
+
+  // M1: Execute Lean 4.35.0 elaboration (+ ordinary audit on `--fresh` + full Lean/Veil audit on `audit`/`--audit`)
+  match run_lean_and_veil_audit(file, mod_dirs, res, full_audit, ordinary_audit) {
+    Err(msg) => {
+      let d = make_cli_error(
+        file,
+        1,
+        1,
+        "verification",
+        msg,
+        "",
+        "Inspect the failing Lean/Veil proof or generated obligation.",
+      )
+      all_diags.push(d)
+      return ({ ..res, diagnostics: all_diags, ok: false }, mod_dirs, all_diags, "")
+    }
+    Ok((audited_ids, audit_log)) => {
+      if full_audit && !audited_ids.is_empty() {
+        let audited_ctx : @checker.CheckContext = { ..ctx, audited_rows: audited_ids }
+        res = @checker.check_document(doc, audited_ctx)
+      }
+      (res, mod_dirs, res.diagnostics, audit_log)
+    }
+  }
+}
+
+///|
+fn cmd_check(args : Array[String]) -> Unit {
+  let cli = parse_cli_args("check", args, false, true, false, true)
+  if cli.pos.length() != 1 {
+    println("Usage: mars1 check <file> [--fresh] [--exercise] [--adapter NAME=PATH] [--gates DIR] [--format json]")
+    @env.exit(2)
+  }
+  let file = cli.pos[0]
+  let (res, mod_dirs, diags, _) = execute_checked_pipeline(
+    file, cli.fresh, false, cli.fresh, cli.gates, false,
+  )
+  let ok = res.ok && !has_error_diag(diags)
+  if !ok {
+    if cli.json_mode || cli.exercise {
+      println(@emit.emit_diagnostics_json(diags))
+    } else {
+      print_diagnostics_human(diags)
+    }
+    @env.exit(1)
+  }
+  if cli.exercise {
+    match run_quint_exercise(mod_dirs, res, cli.adapters) {
+      Ok(ex_frag) => {
+        println("{\"ok\":true,\"diagnostics\":[]," + ex_frag + "}")
+      }
+      Err(msg) => {
+        let d = [
+          make_cli_error(
+            file,
+            1,
+            1,
+            "verification",
+            msg,
+            "",
+            "Ensure Quint/Veil and all mutant/ITF artifacts are available and match expectations.",
+          ),
+        ]
+        if cli.json_mode || cli.exercise {
+          println(@emit.emit_diagnostics_json(d))
+        } else {
+          print_diagnostics_human(d)
+        }
+        @env.exit(1)
+      }
+    }
+  } else if cli.json_mode {
+    println(@emit.emit_diagnostics_json(diags))
+  } else {
+    print_diagnostics_human(diags)
+    println(
+      "OK module=" +
+      res.doc.name +
+      " rows=" +
+      res.rows.length().to_string() +
+      " diagnostics=" +
+      diags.length().to_string() +
+      " stale_sources=" +
+      res.stale_sources.length().to_string(),
+    )
+  }
+}
+
+///|
+fn cmd_audit(args : Array[String]) -> Unit {
+  let cli = parse_cli_args("audit", args, false, false, false, true)
+  if cli.pos.length() != 1 {
+    println("Usage: mars1 audit <file> [--fresh] [--gates DIR] [--format json]")
+    @env.exit(2)
+  }
+  let file = cli.pos[0]
+  let (res, _, diags, audit_log) = execute_checked_pipeline(
+    file, true, true, true, cli.gates, false,
+  )
+  let ok = res.ok && !has_error_diag(diags)
+  if !ok {
+    if cli.json_mode {
+      println(@emit.emit_diagnostics_json(diags))
+    } else {
+      print_diagnostics_human(diags)
+    }
+    @env.exit(1)
+  }
+  if cli.json_mode {
+    let sb = StringBuilder()
+    sb.write_string("{\"ok\":true,\"module\":")
+    write_json_str(sb, res.doc.name)
+    sb.write_string(",\"audited\":")
+    write_json_str_array(sb, res.audited_rows)
+    sb.write_string(",\"log\":")
+    write_json_str(sb, audit_log)
+    sb.write_char('}')
+    println(sb.to_string())
+  } else {
+    if audit_log.length() > 0 {
+      println(audit_log)
+    } else {
+      println("OK " + res.doc.name)
+    }
+  }
+}
+
+///|
+fn cmd_coverage(args : Array[String]) -> Unit {
+  let cli = parse_cli_args("coverage", args, true, false, false, true)
+  if cli.pos.length() != 1 {
+    println("Usage: mars1 coverage <file> [--fresh] [--audit] [--gates DIR] [--json]")
+    @env.exit(2)
+  }
+  let file = cli.pos[0]
+  let (res, _, diags, _) = execute_checked_pipeline(
+    file, true, cli.audit, cli.fresh || cli.audit, cli.gates, true,
+  )
+  // M7: Total sources counts BOTH DrWatt AND resolved Markdown sources across root + imports!
+  let total_sources = res.resolved_sources.length()
+  let covered_count = if total_sources >= res.uncovered_sources.length() {
+    total_sources - res.uncovered_sources.length()
+  } else {
+    0
+  }
+  let cov_ok = res.uncovered_sources.length() == 0 &&
+    res.stale_sources.length() == 0 &&
+    !has_error_diag(diags)
+  if cli.json_mode {
+    // If there is a hard (non-stale-source) error, emit diagnostic JSON cleanly.
+    let mut hard_err = false
+    for d in diags {
+      if d.severity == "error" && d.code != "MARS-E053" {
+        hard_err = true
+      }
+    }
+    if hard_err {
+      println(@emit.emit_diagnostics_json(diags))
+      @env.exit(1)
+    }
+    let buf = StringBuilder()
+    buf.write_string("{\"ok\":")
+    buf.write_string(if cov_ok { "true" } else { "false" })
+    buf.write_string(",\"module\":")
+    write_json_str(buf, res.doc.name)
+    buf.write_string(",\"total_sources\":")
+    buf.write_string(total_sources.to_string())
+    buf.write_string(",\"covered_sources\":")
+    buf.write_string(covered_count.to_string())
+    buf.write_string(",\"uncovered_sources\":")
+    write_json_str_array(buf, res.uncovered_sources)
+    buf.write_string(",\"stale_sources\":")
+    write_json_str_array(buf, res.stale_sources)
+    buf.write_string(",\"sources\":[")
+    for si = 0; si < res.resolved_sources.length(); si = si + 1 {
+      if si > 0 {
+        buf.write_char(',')
+      }
+      let s = res.resolved_sources[si]
+      let cov_rows : Array[String] = []
+      let spref = if s.module_prefix == "" { "" } else { s.module_prefix + "." }
+      for r in res.rows {
+        if r.prefix == spref {
+          for cid in r.covers {
+            if cid == s.uid {
+              cov_rows.push(r.id)
+            }
+          }
+        }
+      }
+      buf.write_string("{\"id\":")
+      write_json_str(buf, s.label)
+      buf.write_string(",\"uid\":")
+      write_json_str(buf, s.uid)
+      buf.write_string(",\"module\":")
+      write_json_str(buf, s.module_name)
+      buf.write_string(",\"digest\":")
+      match s.digest {
+        Some(dg) => write_json_str(buf, dg)
+        None => buf.write_string("null")
+      }
+      buf.write_string(",\"rows\":")
+      write_json_str_array(buf, cov_rows)
+      buf.write_char('}')
+    }
+    buf.write_string("]}")
+    println(buf.to_string())
+  } else {
+    if has_error_diag(diags) {
+      print_diagnostics_human(diags)
+    }
+    println(
+      "coverage module=" +
+      res.doc.name +
+      " covered=" +
+      covered_count.to_string() +
+      "/" +
+      total_sources.to_string() +
+      " uncovered=" +
+      res.uncovered_sources.length().to_string() +
+      " stale=" +
+      res.stale_sources.length().to_string(),
+    )
+    for u in res.uncovered_sources {
+      println("  uncovered: " + u)
+    }
+    for s in res.stale_sources {
+      println("  stale: " + s)
+    }
+  }
+  if !cov_ok {
+    @env.exit(1)
+  }
+}
+
+///|
+fn cmd_status(args : Array[String]) -> Unit {
+  let cli = parse_cli_args("status", args, true, false, false, true)
+  if cli.pos.length() != 1 {
+    println("Usage: mars1 status <file> [--fresh] [--audit] [--gates DIR] [--json]")
+    @env.exit(2)
+  }
+  let file = cli.pos[0]
+  let (res, _, diags, _) = execute_checked_pipeline(
+    file, true, cli.audit, cli.fresh || cli.audit, cli.gates, true,
+  )
+  let mut hard_err = false
+  for d in diags {
+    if d.severity == "error" && d.code != "MARS-E053" {
+      hard_err = true
+    }
+  }
+  if hard_err {
+    if cli.json_mode {
+      println(@emit.emit_diagnostics_json(diags))
+    } else {
+      print_diagnostics_human(diags)
+    }
+    @env.exit(1)
+  }
+  if cli.json_mode {
+    println(@emit.emit_status_json(res))
+  } else {
+    println(
+      "status module=" +
+      res.doc.name +
+      " ok=" +
+      res.ok.to_string() +
+      " rows=" +
+      res.rows.length().to_string() +
+      " gates=" +
+      res.gates.length().to_string(),
+    )
+    for r in res.rows {
+      println(
+        "  " +
+        r.id +
+        " [" +
+        r.kind +
+        "] priority=" +
+        r.priority +
+        " scope=" +
+        r.scope +
+        " status=" +
+        r.status +
+        " closure=" +
+        r.closure,
+      )
+    }
+  }
+  if !res.ok || res.stale_sources.length() > 0 {
+    @env.exit(1)
+  }
+}
+
+///|
+fn cmd_emit_graph(args : Array[String]) -> Unit {
+  let cli = parse_cli_args("emit-graph", args, true, false, true, true)
+  if cli.pos.length() != 1 {
+    println("Usage: mars1 emit-graph <file> [--fresh] [--audit] [--gates DIR] [-o <out>]")
+    @env.exit(2)
+  }
+  let file = cli.pos[0]
+  let (res, _, diags, _) = execute_checked_pipeline(
+    file, true, cli.audit, cli.fresh || cli.audit, cli.gates, true,
+  )
+  let mut hard_err = false
+  for d in diags {
+    if d.severity == "error" && d.code != "MARS-E053" {
+      hard_err = true
+    }
+  }
+  if hard_err {
+    if cli.json_mode {
+      println(@emit.emit_diagnostics_json(diags))
+    } else {
+      print_diagnostics_human(diags)
+    }
+    @env.exit(1)
+  }
+  emit_output(@emit.emit_graph_json(res), cli.output)
+  if !res.ok || res.stale_sources.length() > 0 {
+    @env.exit(1)
+  }
+}
+
+///|
+fn cmd_emit_lean(args : Array[String]) -> Unit {
+  let cli = parse_cli_args("emit-lean", args, false, false, true, true)
+  if cli.pos.length() != 1 {
+    println("Usage: mars1 emit-lean <file> [--fresh] [-o <out>]")
+    @env.exit(2)
+  }
+  let file = cli.pos[0]
+  let doc = parse_mars_file_or_die(file)
+  let (ctx, _) = build_check_context_full(file, doc, cli.fresh, cli.gates)
+  let res = @checker.check_document(doc, ctx)
+  if !res.ok {
+    print_diagnostics_human(res.diagnostics)
+    @env.exit(1)
+  }
+  emit_output(@emit.emit_lean_scaffold(res), cli.output)
+}
+
+///|
+fn cmd_diff(args : Array[String]) -> Unit {
+  let cli = parse_cli_args("diff", args, false, false, true, true)
+  if cli.pos.length() != 2 {
+    println("Usage: mars1 diff <base> <revised> [--fresh] [-o <out>]")
+    @env.exit(2)
+  }
+  let base_doc = parse_mars_file_or_die(cli.pos[0])
+  let rev_doc = parse_mars_file_or_die(cli.pos[1])
+  let lines = @checker.diff_documents(base_doc, rev_doc)
+  if lines.length() == 0 {
+    emit_output("no differences", cli.output)
+  } else {
+    emit_output(join_sep(lines, "\n"), cli.output)
+  }
+}
+
+///|
+fn cmd_apply(args : Array[String]) -> Unit {
+  let cli = parse_cli_args("apply", args, false, false, true, true)
+  if cli.pos.length() != 2 {
+    println("Usage: mars1 apply <base> <delta> [--fresh] [-o <out>]")
+    @env.exit(2)
+  }
+  let base_path = cli.pos[0]
+  let delta_path = cli.pos[1]
+  let base_doc = parse_mars_file_or_die(base_path)
+  let delta_doc = parse_mars_file_or_die(delta_path)
+  if has_error_diag(base_doc.diagnostics) {
+    print_diagnostics_human(base_doc.diagnostics)
+    @env.exit(1)
+  }
+  if has_error_diag(delta_doc.diagnostics) {
+    print_diagnostics_human(delta_doc.diagnostics)
+    @env.exit(1)
+  }
+  // M10: Hash base rulings & artifacts on disk with `check_fresh: true` BEFORE authorizing any THE change!
+  let (base_ctx, _) = build_check_context_full(base_path, base_doc, true, cli.gates)
+  let (candidate, delta_diags) = @checker.apply_delta_with_context(
+    base_doc, delta_doc, base_ctx,
+  )
+  if has_error_diag(delta_diags) {
+    if cli.json_mode {
+      println(@emit.emit_diagnostics_json(delta_diags))
+    } else {
+      print_diagnostics_human(delta_diags)
+    }
+    @env.exit(1)
+  }
+
+  // M9: Serialize candidate with exact lexical tokens, then RE-PARSE and RE-CHECK before printing!
+  let rendered = render_mars_document(candidate)
+  let reparsed_raw = @syntax.parse_mars(base_path, rendered)
+  let reparsed : @syntax.MarsDocument = {
+    ..reparsed_raw,
+    source_sha256: @crypto.bytes_to_hex_string(@crypto.sha256(@utf8.encode(rendered))),
+  }
+  if has_error_diag(reparsed.diagnostics) {
+    if cli.json_mode {
+      println(@emit.emit_diagnostics_json(reparsed.diagnostics))
+    } else {
+      print_diagnostics_human(reparsed.diagnostics)
+    }
+    @env.exit(1)
+  }
+  // Verify exact block-ID & canonical row-hash parity between candidate and reparsed document
+  if reparsed.blocks.length() != candidate.blocks.length() {
+    println("error: serialized delta candidate failed block count round-trip check")
+    @env.exit(1)
+  }
+  for i = 0; i < candidate.blocks.length(); i = i + 1 {
+    if reparsed.blocks[i].id != candidate.blocks[i].id ||
+       reparsed.blocks[i].row_hash != candidate.blocks[i].row_hash {
+      println(
+        "error: serialized delta candidate row hash mismatch on '" +
+        candidate.blocks[i].id +
+        "'",
+      )
+      @env.exit(1)
+    }
+  }
+  let (cand_ctx, cand_mod_dirs) = build_check_context_full(
+    base_path, reparsed, true, cli.gates,
+  )
+  let cand_res = @checker.check_document(reparsed, cand_ctx)
+  if !cand_res.ok {
+    if cli.json_mode {
+      println(@emit.emit_diagnostics_json(cand_res.diagnostics))
+    } else {
+      print_diagnostics_human(cand_res.diagnostics)
+    }
+    @env.exit(1)
+  }
+  let q_diags = verify_all_quint_blocks(base_path, cand_mod_dirs, cand_res)
+  if !q_diags.is_empty() {
+    if cli.json_mode {
+      println(@emit.emit_diagnostics_json(q_diags))
+    } else {
+      print_diagnostics_human(q_diags)
+    }
+    @env.exit(1)
+  }
+  match run_lean_and_veil_audit(base_path, cand_mod_dirs, cand_res, false, false) {
+    Err(msg) => {
+      let d = [
+        make_cli_error(
+          base_path,
+          1,
+          1,
+          "verification",
+          msg,
+          "",
+          "Fix the resulting module so Lean elaboration passes.",
+        ),
+      ]
+      if cli.json_mode {
+        println(@emit.emit_diagnostics_json(d))
+      } else {
+        print_diagnostics_human(d)
+      }
+      @env.exit(1)
+    }
+    Ok(_) => ()
+  }
+  emit_output(rendered, cli.output)
+}
+
+///|
+fn print_usage() -> Unit {
+  println("mars1 — Native MoonBit 1.0 RC1 MARS 1.0 CLI")
+  println("Usage:")
+  println("  mars1 check <file> [--fresh] [--exercise] [--adapter NAME=PATH] [--gates DIR] [--format json]")
+  println("  mars1 audit <file> [--fresh] [--gates DIR] [--format json]")
+  println("  mars1 coverage <file> [--fresh] [--audit] [--gates DIR] [--json]")
+  println("  mars1 status <file> [--fresh] [--audit] [--gates DIR] [--json]")
+  println("  mars1 emit-graph <file> [--fresh] [--audit] [--gates DIR] [-o <out>]")
+  println("  mars1 emit-lean <file> [--fresh] [-o <out>]")
+  println("  mars1 diff <base> <revised> [--fresh] [-o <out>]")
+  println("  mars1 apply <base> <delta> [--fresh] [-o <out>]")
+}
+
+///|
+fn main {
+  let args = @env.args()
+  if args.length() < 2 {
+    print_usage()
+    @env.exit(2)
+  }
+  match args[1] {
+    "check" => cmd_check(args)
+    "audit" => cmd_audit(args)
+    "coverage" => cmd_coverage(args)
+    "status" => cmd_status(args)
+    "emit-graph" => cmd_emit_graph(args)
+    "emit-lean" => cmd_emit_lean(args)
+    "diff" => cmd_diff(args)
+    "apply" => cmd_apply(args)
+    "--help" | "-h" | "help" => print_usage()
+    other => {
+      println("error: unknown subcommand '" + other + "'")
+      print_usage()
+      @env.exit(2)
+    }
+  }
+}

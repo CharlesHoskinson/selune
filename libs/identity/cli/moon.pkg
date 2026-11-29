@@ -1,0 +1,8 @@
+pkgtype(kind: "executable")
+
+import {
+  "hoskinson/agentic_identity" @id,
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/x/fs",
+}

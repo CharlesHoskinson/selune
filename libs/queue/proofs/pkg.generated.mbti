@@ -1,0 +1,19 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_queue/proofs"
+
+// Values
+pub fn bisect_midpoint(Int32) -> Int32
+
+pub fn evidence_binding_ok(Int32, Int32, Bool) -> Bool
+
+pub fn next_head_rev(Int32) -> Int32
+
+pub fn read_entry_matches(Int32, Int32) -> Bool
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

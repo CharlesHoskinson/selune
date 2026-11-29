@@ -1,0 +1,8 @@
+pkgtype(kind: "executable")
+
+import {
+  "hoskinson/agentic_edit" @edit,
+  "moonbitlang/core/debug",
+  "moonbitlang/core/env",
+  "moonbitlang/x/fs",
+}

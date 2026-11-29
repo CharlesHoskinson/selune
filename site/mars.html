@@ -1,0 +1,499 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MARS 1.0 — Trace Requirements to Proofs — Selûne Documentation</title>
+  <meta name="description" content="Trace requirements from prose to audited Lean proofs with MARS 1.0: portable quickstart, standalone adoption without Selûne, 3-level Quint/Veil/Lean separation, non-vacuity rules, CI stale-source detection, and verified case studies.">
+  <link rel="stylesheet" href="css/site.css">
+  <script type="module" src="js/site.js"></script>
+</head>
+<body data-page="mars">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand-link" href="index.html" aria-label="Selûne Home">
+        <span class="icon" data-icon="astrolabe"></span>
+        <span>SELÛNE</span>
+      </a>
+
+      <nav class="site-nav" aria-label="Primary">
+        <a href="index.html">Overview</a>
+        <a href="tools.html">Tools &amp; API</a>
+        <a href="architecture.html">Architecture</a>
+        <a href="verification.html">Verification</a>
+        <a href="mars.html" aria-current="page">MARS 1.0</a>
+        <a href="selunecraft.html">Examples</a>
+      </nav>
+
+      <div class="header-controls">
+        <div class="search-wrap">
+          <span class="icon" data-icon="search"></span>
+          <input id="site-search" type="search" placeholder="Search libs, CLI, MCP, MARS..." aria-label="Search Selûne documentation" autocomplete="off">
+          <span class="search-kbd" aria-hidden="true">/</span>
+          <ul id="search-results" aria-label="Search results" hidden></ul>
+        </div>
+        <button id="theme-toggle" type="button" aria-label="Toggle color theme" aria-pressed="false">
+          <span class="icon" data-icon="sun"></span><span>Vellum</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="page-shell doc-layout doc-layout--left">
+    <aside class="toc" aria-label="On this page">
+      <div class="toc-title">On this page</div>
+      <ul>
+        <li><a href="#five-step-story">One Requirement, Five Steps</a></li>
+        <li><a href="#first-check">Run Your First Check</a></li>
+        <li><a href="#standalone">Use MARS Without Selûne</a></li>
+        <li><a href="#design-rules">Soundness &amp; Three-Level Claims</a></li>
+        <li><a href="#grammar-blocks">Syntax &amp; 8 Block Kinds</a></li>
+        <li><a href="#ci-freshness">CI Freshness &amp; Deltas</a></li>
+        <li><a href="#use-cases">Verified Case Studies</a></li>
+      </ul>
+    </aside>
+
+    <main id="main-content" class="doc-main">
+      <h1>Trace requirements to proofs with MARS 1.0</h1>
+      <p class="lead">
+        <strong>MARS 1.0</strong> links every requirement to its formal model, empirical run records, and audited Lean proofs in one content-addressed graph—and shows exactly what is still <code>OWED</code>. Jump straight to <a href="#first-check">Run your first check</a> or <a href="#standalone">Use MARS without Selûne</a>.
+      </p>
+      <div class="hero-actions" style="margin-bottom: 1.5rem;">
+        <a class="btn btn-primary" href="mars-3d/index.html"><span class="icon" data-icon="astrolabe"></span> Explore 3D Celestial Proof Orrery</a>
+        <a class="btn btn-secondary" href="#first-check"><span class="icon" data-icon="terminal"></span> Run your first check</a>
+        <a class="btn btn-secondary" href="#standalone"><span class="icon" data-icon="layers"></span> Use without Selûne</a>
+      </div>
+
+      <details class="mobile-toc">
+        <summary>On this page</summary>
+        <ul>
+          <li><a href="#five-step-story">One Requirement, Five Steps</a></li>
+          <li><a href="#first-check">Run Your First Check</a></li>
+          <li><a href="#standalone">Use MARS Without Selûne</a></li>
+          <li><a href="#design-rules">Soundness &amp; Three-Level Claims</a></li>
+          <li><a href="#grammar-blocks">Syntax &amp; 8 Block Kinds</a></li>
+          <li><a href="#ci-freshness">CI Freshness &amp; Deltas</a></li>
+          <li><a href="#use-cases">Verified Case Studies</a></li>
+        </ul>
+      </details>
+
+      <section id="five-step-story">
+        <h2>One Requirement, Five Steps</h2>
+        <p>Follow one requirement—<strong>“A transfer must conserve tokens”</strong>—from prose to machine-checked closure:</p>
+        <ol>
+          <li><strong>Prose or DrWatt EARS:</strong> Write the requirement in Markdown (<code>spec.md</code>) or a structured DrWatt manifest (<code>requirements.json</code>).</li>
+          <li><strong>Quint state machine &amp; exploration:</strong> Model allowed transitions and <code>inv_conserved</code> in Quint, then run bounded searches and deliberate mutants to catch broken designs early.</li>
+          <li><strong>Veil embedding &amp; Lean proof:</strong> Veil translates the compiled Quint IR into a Lean transition system (<code>quint_module</code>) where Lean checks an inductive proof over all reachable model states.</li>
+          <li><strong>MARS obligation graph:</strong> One <code>.mars</code> file pins the requirement digest, Quint source/IR, empirical run receipts, and Lean proof name—flagging drift the moment any input changes.</li>
+          <li><strong>Separate code refinement:</strong> Connecting concrete implementation code to the proved model stays an explicit <code>OWED</code> obligation until a separate implementation-scope refinement proof passes audit.</li>
+        </ol>
+      </section>
+
+      <section id="first-check">
+        <h2>Run Your First Check</h2>
+        <p>The reference compiler (<code>mars-next/tools/mars1/mars1.py</code>) needs only <strong>Python 3.11+</strong> (standard library, zero <code>pip install</code>). Save this complete module as <code>inventory.mars</code> at the repository root:</p>
+
+        <div class="code-block">
+          <pre><code class="language-text">mars 1.0
+module Inventory version 1.0.0
+
+requirement NextCount:
+  status signature
+  priority MUST
+  subject count : `Nat`
+  THE `count` SHALL PROVE `Nat.succ count ≠ count`
+  conclusion `Nat.succ count ≠ count`
+end</code></pre>
+          <button class="copy-btn" type="button" data-copy>Copy</button>
+        </div>
+
+        <div class="code-block">
+          <pre><code class="language-bash">python3 -B mars-next/tools/mars1/mars1.py check inventory.mars
+python3 -B mars-next/tools/mars1/mars1.py status inventory.mars --json</code></pre>
+          <button class="copy-btn" type="button" data-copy>Copy</button>
+        </div>
+
+        <p><strong>Expected output:</strong> <code>check</code> prints <code>OK Inventory</code> (exit <code>0</code>); <code>status --json</code> reports <code>"owed": 1</code>, <code>"release_ready": false</code>, and <code>"blockers": ["NextCount"]</code> until an audited Lean proof discharges it.</p>
+      </section>
+
+      <section id="standalone">
+        <h2>Use MARS 1.0 Without Selûne</h2>
+        <p>MARS 1.0 is project-agnostic and language-agnostic. Adopt it on any codebase with Markdown specs and Lean alone—no MoonBit, Selûne cells, Quint, or DrWatt required. Copy or vendor <code>mars-next/tools/mars1/</code> and <code>mars-next/lean/MarsAudit.lean</code>:</p>
+
+        <div class="code-block">
+          <pre><code class="language-text"># spec.md:  - INV-001: The counter shall always advance to a distinct successor value.
+# standalone.mars:
+mars 1.0
+module Inventory version 1.0.0
+source markdown "spec.md" ids INV-001
+
+requirement NextCount:
+  status signature
+  priority MUST
+  subject count : `Nat`
+  THE `count` SHALL PROVE `Nat.succ count ≠ count`
+  conclusion `Nat.succ count ≠ count`
+  covers INV-001
+end</code></pre>
+          <button class="copy-btn" type="button" data-copy>Copy</button>
+        </div>
+
+        <div class="code-block">
+          <pre><code class="language-bash">python3 -B mars-next/tools/mars1/mars1.py check standalone.mars
+python3 -B mars-next/tools/mars1/mars1.py coverage standalone.mars --json
+# -> OK Inventory  |  coverage links INV-001 -> ["NextCount"] with priority ["MUST"]</code></pre>
+          <button class="copy-btn" type="button" data-copy>Copy</button>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Command</th>
+                <th>Prerequisites</th>
+                <th>What Passing Means</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>check</code>, <code>coverage</code>, <code>status</code>, <code>diff</code>, <code>apply</code>, <code>emit-graph</code>, <code>emit-lean</code></td>
+                <td>Python 3.11+ (stdlib only)</td>
+                <td>Grammar, typed <code>USES</code>/<code>subject</code>, Markdown/DrWatt pins, and deltas are consistent.</td>
+              </tr>
+              <tr>
+                <td><code>check FILE --exercise --format json</code></td>
+                <td>+ Quint 0.35.0 (Node) &amp; Veil 2.0 workspace</td>
+                <td>Baseline invariants hold under declared bounds, reachability witness is observed, every mutant violates exactly its declared invariants, and ITF replays succeed.</td>
+              </tr>
+              <tr>
+                <td><code>audit FILE</code> / <code>status FILE --audit --json</code></td>
+                <td>+ Lean 4.35.0 &amp; Lake (and Veil for <code>proof veil</code>)</td>
+                <td><code>MarsAudit.lean</code> verifies rigid universe equality, standard axioms, non-vacuity, and <code>trust</code> budgets; prints typed <code>OWED</code> rows for signatures.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p><strong>Linux resource-cap note:</strong> Plain <code>python3</code> commands work on Linux, macOS, and WSL. On shared Linux hosts, optionally cap heavy <code>--exercise</code> or <code>audit</code> runs with <code>systemd-run --user --scope -p MemoryMax=12G -p MemorySwapMax=2G -- python3 -B mars-next/tools/mars1/mars1.py ...</code>.</p>
+      </section>
+
+      <section id="design-rules">
+        <h2>Soundness Rules &amp; Three-Level Claim Separation</h2>
+
+        <div class="grid-2">
+          <article class="panel trust-core">
+            <h3><span class="icon" data-icon="shield"></span> Evidence Discharges Nothing</h3>
+            <p>Tests, simulations, ITF replays, and bounded finite-instance exhaustive model checks stay in separate <code>evidence</code> blocks. They supply observations at declared bounds and never upgrade an <code>open</code>, <code>signature</code>, or <code>stubbed</code> proof obligation.</p>
+            <span class="badge ev-proved">Soundness Core</span>
+          </article>
+
+          <article class="panel trust-core">
+            <h3><span class="icon" data-icon="layers"></span> Typed <code>USES</code> &amp; Named <code>subject</code></h3>
+            <p>Requirements bind quantified variables explicitly (<code>subject amount : `Nat`</code>). Declaring <code>USES UpstreamRow</code> instantiates the upstream theorem on shared subject names and types—or requires an explicit <code>rebinds old to new "reason"</code> clause.</p>
+            <span class="badge badge-core">Compositional</span>
+          </article>
+
+          <article class="panel trust-core">
+            <h3><span class="icon" data-icon="proof"></span> Exact Non-Vacuity Controls</h3>
+            <p><strong>Witness:</strong> applies to <em>all</em> <code>stubbed</code> propositions (<code>∃ x, A₁(x) ∧ … ∧ Aₖ(x)</code>, empty conjunction is <code>True</code>; reachability witness allowed for model invariants). <strong>Drop:</strong> each named <code>WHERE p</code> requires an existential countermodel satisfying remaining premises while falsifying both <code>p</code> and the consequence. <strong>Closed-prop:</strong> rejects subject-independent conclusions, reducible <code>True</code> / reflexive equalities, and conclusions repeating an antecedent (unless explicitly waived via <code>trivial "reason"</code>).</p>
+            <span class="badge ev-passed">Anti-Vacuity</span>
+          </article>
+
+          <article class="panel trust-core">
+            <h3><span class="icon" data-icon="git"></span> Independent <code>MarsAudit.lean</code></h3>
+            <p>Checks kernel definitional equality under rigid universe parameters (<code>loadExts := false</code>), rejects <code>sorryAx</code>, checks logical axioms separately from compiler-hook flags (<code>extern</code>, <code>implemented_by</code>, <code>unsafe</code>, <code>partial</code>, Lean 4.35 per-decision <code>native_decide</code>), enforces <code>#mars_depends</code>/<code>#mars_signature</code>/<code>#mars_literals</code>, and prints typed <code>OWED</code> entries on partial modules.</p>
+            <span class="badge badge-measured">Draft 2020-12</span>
+          </article>
+        </div>
+
+        <div class="table-wrap" style="margin-top: 1.25rem;">
+          <table>
+            <thead>
+              <tr>
+                <th>Assurance Level</th>
+                <th>MARS Binding</th>
+                <th>What a Passing Check Establishes</th>
+                <th>Graph Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>1. Model Exploration</strong></td>
+                <td><code>evidence</code> (<code>kind model-check</code>, <code>simulation</code>, <code>counterexample</code>, <code>conformance</code>)</td>
+                <td>Observed outcomes for the pinned Quint model, instance constants, state constraints, and bounds (<code>bounded</code>, finite-instance <code>exhaustive</code>, or <code>simulation</code>).</td>
+                <td><span class="badge ev-passed">evidence</span> (row stays owed)</td>
+              </tr>
+              <tr>
+                <td><strong>2. Model Proof</strong></td>
+                <td><code>proof veil `decl` from quint Q invariant inv</code></td>
+                <td>The <strong>Veil-embedded</strong> predicate holds in every reachable model state of the pinned Quint IR under its parameters and <code>trust</code> budget. <strong>Trusted step:</strong> Quint&rarr;Veil (<code>quint_module</code>) translation is trusted; the Lean kernel checks the embedded model, not Quint's runtime semantics.</td>
+                <td><span class="badge ev-proved">model-proved</span></td>
+              </tr>
+              <tr>
+                <td><strong>3. Code Refinement</strong></td>
+                <td><code>scope implementation</code> <code>PROVE</code> row with code artifact pin and typed <code>USES</code> of an audited model row</td>
+                <td>Pinned implementation code preserves the stated representation relation to the model invariant under audited hypotheses.</td>
+                <td><span class="badge ev-proved">implementation-proved</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="grammar-blocks">
+        <h2>Syntax, 8 Block Kinds &amp; Annotated Excerpts</h2>
+        <p>Every file begins with <code>mars 1.0</code>, followed by <code>module Name version SEMVER</code> or <code>delta Name:</code> (<code>mars-next/spec/GRAMMAR.ebnf</code>). Directives pin dependencies: <code>import</code>, <code>lean-import</code>, <code>source drwatt</code> (native UUIDs or pinned <code>identities</code> companion), <code>source markdown ... ids</code> (ranges <code>A-001..A-010</code>, braces <code>IL-010{A,B}</code>), and <code>ruling ... from ... sha256</code>.</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Block Kind</th>
+                <th>Role in Resolved Graph</th>
+                <th>Primary Fields</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>requirement</code></td>
+                <td>Normative formal obligation linked to source requirements</td>
+                <td><code>status</code> (<code>open|signature|stubbed|blocked "reason"</code>), <code>priority</code>, <code>scope</code>, <code>subject</code>, <code>WHERE</code>, <code>USES</code>, <code>rebinds</code>, <code>THE ... SHALL PROVE|REFUSE|ACCEPT|REFUTE|CERTIFY|DEFINE</code>, <code>conclusion</code>, <code>proof</code>, <code>witness</code>, <code>drop</code>, <code>trust</code>, <code>covers</code></td>
+              </tr>
+              <tr>
+                <td><code>statement</code></td>
+                <td>Named mathematical lemma or claim</td>
+                <td><code>status</code> (<code>open|claimed|assumed|proved|refuted</code>), <code>subject</code>, <code>lean</code>, <code>proof lean</code>, <code>trust</code>, <code>error</code></td>
+              </tr>
+              <tr>
+                <td><code>assumption</code></td>
+                <td>Cited external theorem or cryptographic premise</td>
+                <td><code>cites</code>, <code>version</code>, <code>theorem</code>, <code>proposition</code>, <code>instantiation</code>, <code>error</code></td>
+              </tr>
+              <tr>
+                <td><code>trust</code></td>
+                <td>Explicit logical-axiom and codegen-hook allowance catalog</td>
+                <td><code>admits</code>, <code>smt ... trusted|replayed</code>, <code>model-checker ... bounded</code>, <code>compiler native_decide</code>, <code>axiom</code>, <code>flag extern|implemented_by|unsafe|partial</code></td>
+              </tr>
+              <tr>
+                <td><code>constants</code></td>
+                <td>Provenance-checked numeric literals allowed in statements</td>
+                <td><code>extract NAME from "file:line" sha256 "&lt;64-hex&gt;"</code>, <code>math 0, 1</code></td>
+              </tr>
+              <tr>
+                <td><code>quint</code></td>
+                <td>Pinned Quint model, compiled IR, Veil proofs, and mutant matrix</td>
+                <td><code>file</code>, <code>main</code>, <code>version</code>, <code>checks</code>, <code>ir</code>, <code>proofs</code>, <code>witness</code>, <code>mode</code>, <code>bounds</code>, <code>models</code>, <code>conjunction</code>, <code>mutant ... expect violates</code></td>
+              </tr>
+              <tr>
+                <td><code>evidence</code></td>
+                <td>Empirical run, bounded finite-instance search, simulation, ITF refutation, or conformance replay</td>
+                <td><code>kind</code>, <code>label</code> (<code>measured|derived|design|historical</code>), <code>tool</code>, <code>backs</code>, <code>receipt ... sha256 ... tree</code>, <code>refutes</code>, <code>itf</code>, <code>conforms</code></td>
+              </tr>
+              <tr>
+                <td><code>policy</code></td>
+                <td>Module-wide prohibitions overriding any trust catalog</td>
+                <td><code>THE MODULE SHALL NOT USE `term`</code>, <code>DECLARE axioms</code>, <code>DEPEND ON `term`</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Excerpt 1: Compile Quint IR &amp; Bind a Veil Proof</h3>
+        <p><strong>Excerpt</strong> from <a href="https://github.com/CharlesHoskinson/selune/blob/master/mars-next/examples/token_escrow/obligations.mars" target="_blank" rel="noopener"><code>mars-next/examples/token_escrow/obligations.mars</code></a> (omits <code>LeanRuntime</code> and sibling rows; see the full file to run). Generate <code>escrow.ir.json</code> with <code>quint compile --target json --flatten=false --main token_escrow --init init --step step --invariant inv_conserved,inv_nonnegative,inv_receipted,inv_all token_escrow.qnt &gt; escrow.ir.json</code>, hash the raw stdout bytes with <code>sha256sum</code>, pin them below, and run <code>mars1.py audit</code> to move <code>status stubbed</code> to audited <code>model-proved</code>:</p>
+
+        <div class="code-block">
+          <pre><code class="language-text">-- Excerpt from mars-next/examples/token_escrow/obligations.mars (complete module linked above)
+quint Protocol:
+  file "token_escrow.qnt" sha256 "1d8b987afae5084f0447f09f2db3aad724626d04f1045c2bf2a3db976e4d0daf"
+  main token_escrow
+  version "0.35.0"
+  checks inv_conserved, inv_nonnegative, inv_receipted, inv_all
+  ir "escrow.ir.json" sha256 "b561d04a61758e3bb8c849ddbc5ac082b8063dcf53c299992078bf0ccb74f214"
+  proofs "token_escrow_proofs.lean" sha256 "6169483a52e7ced01cf79784ec3c45f023377c2c0e946aad6793a812d595b6ee"
+  witness wit_settled
+  mode exhaustive
+  mutant "Duplicated lock" file "mutants/duplicated.qnt" sha256 "5f500ae9379830e27403f79b60f5730c68df2e732b12bc01e592d22e943a24d3" expect violates inv_conserved, inv_all
+  models inv_conserved Conservation
+  models inv_all CombinedSafety
+  conjunction inv_all = inv_conserved, inv_nonnegative, inv_receipted
+end
+
+requirement Conservation:
+  trust LeanRuntime
+  status stubbed
+  scope model
+  priority MUST
+  THE `inv_conserved` SHALL PROVE `holds% inv_conserved`
+  proof veil `token_escrow.inv_conserved_holds` from quint Protocol invariant inv_conserved
+  covers "96e708c6-1190-4f00-b2f9-90f1dcf85f96" digest "sha256-ears-utf8-v1:a51aa484d29771291ffc32d175fc77ee086401e95f761b2f2b5fe2c608f02053"
+end</code></pre>
+          <button class="copy-btn" type="button" data-copy>Copy</button>
+        </div>
+
+        <h3>Excerpt 2: 78-Entry <code>LeanRuntime</code> Compiler-Hook Catalog &amp; Standalone Arithmetic Lemma</h3>
+        <p><strong>Excerpt</strong> from <a href="https://github.com/CharlesHoskinson/selune/blob/master/mars-next/examples/token_escrow/obligations.mars" target="_blank" rel="noopener"><code>token_escrow/obligations.mars</code></a>. The default MARS trust budget allows standard logical axioms alone; every audited proof in both shipped examples runs under an explicit 78-entry <code>LeanRuntime</code> catalog enumerating Lean 4.35.0 <strong>compiler-hook flags</strong> (<code>extern</code>, <code>implemented_by</code>, <code>unsafe</code> including <code>lcProof</code> and <code>unsafeCast</code>)—not kernel axioms. Note that <code>Debit</code> is a <strong>standalone arithmetic lemma at implementation scope</strong> (no model <code>USES</code>, no code pin—not a full Level 3 refinement proof). The <code>policy</code> block shown beneath it is illustrative syntax (not in the shipped escrow module).</p>
+
+        <div class="code-block">
+          <pre><code class="language-text">-- Excerpt of the actual 78-entry LeanRuntime catalog (compiler hooks, not kernel axioms)
+trust LeanRuntime:
+  note "Compiler hooks inspected by the Lean 4.35.0 audit of the model proof. The kernel uses standard logical axioms."
+  flag extern `Nat.add`
+  flag extern `Nat.sub`
+  -- ... 72 additional Lean 4.35.0 stdlib extern/implemented_by/unsafe hooks (see full fixture)
+  flag implemented_by `Nat.repr`
+  flag unsafe `lcProof`
+  flag unsafe `unsafeCast`
+  flag unsafe `unsafeCast._proof_1`
+end
+
+-- Standalone arithmetic lemma at implementation scope (no USES, no code pin; not Level 3 refinement)
+requirement Debit:
+  trust LeanRuntime
+  status stubbed
+  scope implementation
+  priority MUST
+  subject amount : `Nat`
+  WHERE funded : `0 &lt; amount`
+  THE `withdraw` SHALL PROVE `amount - 1 &lt; amount`
+  proof lean `Escrow.withdraw`
+  witness `Escrow.fundedWitness`
+  drop funded `Escrow.fundedDrop`
+  fidelity exact
+  covers "ddf5c076-b4ec-46f4-8caa-659763e00abe" digest "sha256-ears-utf8-v1:13bebbf8f378159baf4556d69aff02b8507f3c51e379d004d02565985bfbfaa8"
+end
+
+-- Illustrative module-wide policy (not present in token_escrow/obligations.mars)
+policy StandardLogicOnly:
+  THE MODULE SHALL NOT USE `sorryAx`
+  THE MODULE SHALL NOT DECLARE axioms
+end</code></pre>
+          <button class="copy-btn" type="button" data-copy>Copy</button>
+        </div>
+      </section>
+
+      <section id="ci-freshness">
+        <h2>CI Freshness Failure &amp; OpenSpec Governance Deltas</h2>
+        <p>When a requirement sentence changes in <code>requirements.json</code> without reconciling its formal obligation, <code>check --fresh</code> fails immediately with exit code <code>1</code> and marks the covering row <code>stale-source</code>:</p>
+
+        <div class="code-block">
+          <pre><code class="language-bash"># Baseline passes (exit 0 -> OK TokenEscrow)
+python3 -B mars-next/tools/mars1/mars1.py check mars-next/examples/token_escrow/obligations.mars --fresh
+
+# After editing ESC-001 in a disposable copy of requirements.json (exit 1):
+python3 -B mars-next/tools/mars1/mars1.py check /tmp/escrow-copy/obligations.mars --fresh
+# /tmp/escrow-copy/obligations.mars:123:3 stale-source [Conservation] Changed requirement ESC-001.
+#   Review the revised statement and bind its current statement_digest.</code></pre>
+          <button class="copy-btn" type="button" data-copy>Copy</button>
+        </div>
+
+        <p>To govern changes to a requirement's <code>THE</code> clause, pair an OpenSpec Markdown delta with an <code>obligations.delta.mars</code> file referencing a SHA-256-pinned <code>ruling</code> from the base module (illustrative syntax; replace <code>&lt;64-hex&gt;</code> with your ruling file's digest):</p>
+
+        <div class="code-block">
+          <pre><code class="language-text">mars 1.0
+delta Catalog:
+ADDED
+requirement RateLimit:
+  status open
+  priority SHOULD
+  subject count : `Nat`
+  THE `limiter` SHALL REFUSE "bursts exceeding configured quota"
+end
+MODIFIED
+requirement MissingKey:
+  status open
+  subject key : `Option Nat`
+  WHERE missing : `key = none`
+  THE `catalog` SHALL REFUSE "a sample with a missing primary key"
+  covers "18018f72-7194-4af9-b585-0756d8eb3e2c" digest "sha256-ears-utf8-v1:e4c241bde322a6534762d775ff12c88d23c10d85b446099c1bf65a40b37feddb"
+end
+authorized-by D1 sha256 "&lt;64-hex&gt;"
+REMOVED
+LegacyCheck reason "Superseded by typed schema validation in v1.1"
+RENAMED
+OldKeyCheck to PrimaryKeyCheck
+end</code></pre>
+          <button class="copy-btn" type="button" data-copy>Copy</button>
+        </div>
+      </section>
+
+      <section id="use-cases">
+        <h2>Verified Case Studies &amp; Implementations</h2>
+        <p><strong>Token Escrow</strong> shows greenfield MARS 1.0 adoption: duplicating a lock violates <code>inv_conserved</code>, omitting a receipt violates <code>inv_receipted</code>, and even after proving 4 model invariants + 1 arithmetic lemma, 3 journal obligations stay visibly <code>OWED</code> (<strong>10/10</strong> checklist steps + <strong>29/29</strong> regression tests PASS). <strong>Selûne Commit Queue</strong> shows incremental MARS 1.0 adoption on an existing repository: binding <strong>1/18</strong> requirements (<code>SEL-005</code> via pinned <code>identities.json</code>) and <strong>7/7</strong> audited model proofs while keeping code refinement (<code>QueueImplementation</code>) explicitly open.</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Audited Metric</th>
+                <th>Token Escrow (<code>mars-next/examples/token_escrow/</code>)</th>
+                <th>Selûne Commit Queue (<code>mars-next/examples/selune_commit_queue/</code>)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Source requirements covered / present</td>
+                <td><strong>10 / 10</strong> (native DrWatt UUIDs + EARS digests)</td>
+                <td><strong>1 / 18</strong> (<code>SEL-005</code> via pinned <code>identities.json</code>; distinct from the pre-1.0 v0.1 <code>spec/SELUNE.mars</code> 18/18 platform ledger)</td>
+              </tr>
+              <tr>
+                <td>Resolved graph rows</td>
+                <td><strong>12</strong> rows</td>
+                <td><strong>10</strong> rows</td>
+              </tr>
+              <tr>
+                <td>Audited Veil + Lean 4.35 model proofs</td>
+                <td><strong>4 / 4</strong> (<code>inv_conserved</code>, <code>inv_nonnegative</code>, <code>inv_receipted</code>, <code>inv_all</code>)</td>
+                <td><strong>7 / 7</strong> (5 safety invariants + <code>all_invariants</code> + <code>inv_all</code>)</td>
+              </tr>
+              <tr>
+                <td>Code refinement proofs</td>
+                <td><strong>0</strong> refinement proofs; <strong>1</strong> standalone arithmetic lemma at implementation scope (<code>Debit</code>, no <code>USES</code>, no code pin; refinement exercised separately per <code>SUMMARY.md:13,46</code>)</td>
+                <td><strong>0</strong> refinement proofs (<code>QueueImplementation</code> tracked open as <code>role gap</code>)</td>
+              </tr>
+              <tr>
+                <td>Outstanding release obligations</td>
+                <td><strong>3</strong> typed <code>OWED</code> journal rows (<code>JournalMonotone</code>, <code>JournalReplay</code>, <code>JournalReorder</code>)</td>
+                <td><strong>1</strong> open refinement gap (<code>QueueImplementation</code>)</td>
+              </tr>
+              <tr>
+                <td>Exploration bound in MARS module</td>
+                <td>Finite-instance <code>mode exhaustive</code> (12-cell mutant matrix + <code>wit_settled</code>)</td>
+                <td><code>mode simulation</code> (<code>bounds { max-steps = 4, max-samples = 100, seed = 2 }</code>, <code>w_cancelled</code> witness)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="grid-2" style="margin-top: 1.25rem;">
+          <article class="panel trust-core">
+            <h3>Reference Compiler &amp; Lean Auditor (<code>mars-next/</code>)</h3>
+            <p>Zero-dependency Python 3.11+ CLI (<code>mars-next/tools/mars1/mars1.py</code>), independent Lean 4.35.0 kernel auditor (<code>mars-next/lean/MarsAudit.lean</code>), and three Draft 2020-12 schemas (<code>mars-{graph,diagnostic,gate-sidecar}.v1.schema.json</code>). <span class="badge badge-measured">Beta · Standalone</span></p>
+            <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/mars-next" target="_blank" rel="noopener">mars-next/ <span class="icon" data-icon="external"></span></a>
+          </article>
+
+          <article class="panel trust-optional">
+            <h3>Native MoonBit 1.0 RC1 Compiler (<code>libs/mars/</code>)</h3>
+            <p>Pure MoonBit implementation (<code>hoskinson/agentic_mars</code>: <code>src/syntax</code>, <code>src/checker</code>, <code>src/emit</code>, <code>cmd</code>) passing 51/51 tests and Draft 2020-12 cross-validation. Lean kernel audit execution (<code>MarsAudit.lean</code>) runs via <code>mars1.py</code>. <span class="badge badge-experimental">Experimental</span></p>
+            <a class="badge" href="https://github.com/CharlesHoskinson/selune/tree/master/libs/mars" target="_blank" rel="noopener">libs/mars/ <span class="icon" data-icon="external"></span></a>
+          </article>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <p><strong>Selûne</strong> — MoonBit 1.0 RC1 Agentic Programming Platform · Apache-2.0 License</p>
+      <div class="footer-links">
+        <a href="https://github.com/CharlesHoskinson/selune">GitHub Repository</a>
+        <a href="index.html">Overview</a>
+        <a href="tools.html">Tool Catalog</a>
+        <a href="architecture.html">Architecture</a>
+        <a href="verification.html">Verification</a>
+        <a href="selunecraft.html">Examples</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

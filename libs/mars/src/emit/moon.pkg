@@ -1,0 +1,10 @@
+import {
+  "hoskinson/agentic_mars/src/syntax" @syntax,
+  "hoskinson/agentic_mars/src/checker" @checker,
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/x/crypto",
+}
+
+import {
+  "moonbitlang/core/json",
+} for "wbtest"

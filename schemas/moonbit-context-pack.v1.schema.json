@@ -1,0 +1,253 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://moonbit-agentic-platform.local/schemas/moonbit-context-pack.v1.schema.json",
+  "title": "MoonBitContextPackV1",
+  "description": "Immutable, content-addressed, cache-aware context pack (moonbit-context-pack/1) with delimited untrusted content channels and honest truncation gaps.",
+  "type": "object",
+  "required": [
+    "schema",
+    "pack_id",
+    "revision",
+    "toolchain_digest",
+    "task",
+    "shared_prefix",
+    "authoritative",
+    "dependencies",
+    "dependents",
+    "tests",
+    "obligations",
+    "knowledge",
+    "excluded",
+    "unsupported",
+    "flagged",
+    "expansion_handles",
+    "limits"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "moonbit-context-pack/1",
+      "description": "Exact context pack schema version."
+    },
+    "pack_id": {
+      "type": "string",
+      "pattern": "^ctx:sha256:[0-9a-f]{64}$",
+      "description": "Content-addressed hash of this context pack."
+    },
+    "revision": {
+      "type": "string",
+      "pattern": "^rev:[0-9a-f]{7,64}$"
+    },
+    "toolchain_digest": {
+      "type": "string",
+      "pattern": "^tc:sha256:[0-9a-f]{64}$"
+    },
+    "task": {
+      "type": "object",
+      "required": ["kind", "target"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "target": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "summary": { "type": "string", "maxLength": 1024 }
+      }
+    },
+    "shared_prefix": {
+      "type": "array",
+      "description": "Stable fleet-shared material placed first to maximize prompt-cache hit rates.",
+      "items": {
+        "oneOf": [
+          { "type": "string", "maxLength": 8192 },
+          { "$ref": "#/$defs/PrefixItem" }
+        ]
+      }
+    },
+    "authoritative": {
+      "type": "array",
+      "description": "Compiler-resolved target definitions, signatures, and digests.",
+      "items": { "$ref": "#/$defs/AuthoritativeEntry" }
+    },
+    "dependencies": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/AuthoritativeEntry" }
+    },
+    "dependents": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/AuthoritativeEntry" }
+    },
+    "tests": {
+      "type": "array",
+      "description": "Visible non-held-out tests relevant to the task.",
+      "items": { "$ref": "#/$defs/TestEntry" }
+    },
+    "obligations": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/ObligationEntry" }
+    },
+    "knowledge": {
+      "type": "array",
+      "description": "Optional non-code knowledge entries (always marked untrusted data, never authoritative over source).",
+      "items": { "$ref": "#/$defs/KnowledgeEntry" }
+    },
+    "excluded": {
+      "type": "array",
+      "description": "Honest record of items omitted due to budget, depth, or held-out policy.",
+      "items": { "$ref": "#/$defs/GapEntry" }
+    },
+    "unsupported": {
+      "type": "array",
+      "description": "Honest record of language/tool features not supported during extraction.",
+      "items": { "$ref": "#/$defs/GapEntry" }
+    },
+    "flagged": {
+      "type": "array",
+      "description": "Untrusted content flagged for prompt-injection or secret redaction; never grants tool permissions.",
+      "items": { "$ref": "#/$defs/FlaggedEntry" }
+    },
+    "expansion_handles": {
+      "type": "array",
+      "description": "Deterministic handles for bounded on-demand expansion via 'agentic context expand'.",
+      "items": { "$ref": "#/$defs/ExpansionHandle" }
+    },
+    "limits": {
+      "type": "object",
+      "required": ["max_depth", "max_entities", "token_budget"],
+      "additionalProperties": false,
+      "properties": {
+        "max_depth": { "type": "integer", "minimum": 0 },
+        "max_entities": { "type": "integer", "minimum": 1 },
+        "token_budget": { "type": "integer", "minimum": 1 },
+        "estimated_tokens": { "type": "integer", "minimum": 0 }
+      }
+    }
+  },
+  "$defs": {
+    "ProvenanceClass": {
+      "type": "string",
+      "enum": [
+        "compiler_resolved",
+        "parser_extracted",
+        "build_metadata",
+        "ffi_manifest",
+        "runtime_observed",
+        "formal_evidence",
+        "human_asserted",
+        "llm_inferred"
+      ]
+    },
+    "PrefixItem": {
+      "type": "object",
+      "required": ["kind", "digest", "content"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "digest": { "type": "string", "pattern": "^(tc:|if:|man:)?sha256:[0-9a-f]{64}$" },
+        "content": { "type": "string", "maxLength": 65536 }
+      }
+    },
+    "AuthoritativeEntry": {
+      "type": "object",
+      "required": ["definition", "signature"],
+      "additionalProperties": false,
+      "properties": {
+        "definition": {
+          "type": "string",
+          "pattern": "^def:[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)+/[A-Za-z0-9_.:@$-]+$"
+        },
+        "signature": { "type": "string", "minLength": 1, "maxLength": 8192 },
+        "interface_digest": { "type": "string", "pattern": "^if:sha256:[0-9a-f]{64}$" },
+        "body_digest": { "type": "string", "pattern": "^body:sha256:[0-9a-f]{64}$" },
+        "body": { "type": "string", "maxLength": 65536 },
+        "file_path": { "type": "string", "maxLength": 1024 },
+        "provenance": { "$ref": "#/$defs/ProvenanceClass" },
+        "depth": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "TestEntry": {
+      "type": "object",
+      "required": ["test_id", "file_path"],
+      "additionalProperties": false,
+      "properties": {
+        "test_id": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "file_path": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "summary": { "type": "string", "maxLength": 2048 },
+        "protected": { "type": "boolean" }
+      }
+    },
+    "ObligationEntry": {
+      "type": "object",
+      "required": ["obligation_id", "kind", "protected"],
+      "additionalProperties": false,
+      "properties": {
+        "obligation_id": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "kind": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "specification_digest": { "type": "string", "pattern": "^(spec:)?sha256:[0-9a-f]{64}$" },
+        "protected": { "type": "boolean" },
+        "latest_status": {
+          "type": "string",
+          "enum": [
+            "proved",
+            "passed",
+            "failed",
+            "disproved",
+            "counterexample",
+            "timeout",
+            "unknown",
+            "unsupported",
+            "cancelled",
+            "tool-error"
+          ]
+        }
+      }
+    },
+    "KnowledgeEntry": {
+      "type": "object",
+      "required": ["source_hash", "provenance", "untrusted", "content"],
+      "additionalProperties": false,
+      "properties": {
+        "source_hash": { "type": "string", "pattern": "^(doc:)?sha256:[0-9a-f]{64}$" },
+        "path": { "type": "string", "maxLength": 1024 },
+        "linked_definition": {
+          "type": "string",
+          "pattern": "^def:[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)+/[A-Za-z0-9_.:@$-]+$"
+        },
+        "provenance": { "enum": ["human_asserted", "llm_inferred"] },
+        "untrusted": { "const": true },
+        "content": { "type": "string", "maxLength": 16384 }
+      }
+    },
+    "GapEntry": {
+      "type": "object",
+      "required": ["target", "reason"],
+      "additionalProperties": false,
+      "properties": {
+        "target": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "expansion_handle": { "type": "string", "maxLength": 256 }
+      }
+    },
+    "FlaggedEntry": {
+      "type": "object",
+      "required": ["source", "category", "action_taken", "grants_permissions"],
+      "additionalProperties": false,
+      "properties": {
+        "source": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "category": { "type": "string", "enum": ["prompt_injection", "secret_redacted", "untrusted_directive"] },
+        "action_taken": { "type": "string", "enum": ["quarantined_data_only", "redacted", "dropped"] },
+        "grants_permissions": { "const": false },
+        "snippet_digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" }
+      }
+    },
+    "ExpansionHandle": {
+      "type": "object",
+      "required": ["handle", "kind", "target"],
+      "additionalProperties": false,
+      "properties": {
+        "handle": { "type": "string", "pattern": "^exp:[A-Za-z0-9_.:-]+$" },
+        "kind": { "type": "string", "enum": ["body", "dependencies", "dependents", "tests", "obligations", "neighborhood"] },
+        "target": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "estimated_tokens": { "type": "integer", "minimum": 0 }
+      }
+    }
+  }
+}

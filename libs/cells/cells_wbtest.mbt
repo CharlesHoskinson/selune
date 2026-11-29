@@ -1,0 +1,409 @@
+// Agent Worktree Cells — Comprehensive MoonBit Test Suite (incl. Round-1 Audit Hardening)
+
+///|
+fn make_test_registry() -> CellRegistry {
+  let cfg = HubConfig::default("/lab/hub.git", "/lab/cells", "/lab/cells/.trash")
+  CellRegistry::new(cfg, 1_000_000L, "test-seed-2026")
+}
+
+///|
+test "cell_id_generation_is_unique_and_opaque" {
+  let id1 = generate_cell_id("seed", 1L)
+  let id2 = generate_cell_id("seed", 2L)
+  assert_true(id1 != id2)
+  assert_true(id1.length() == 14) // "c-" + 12 hex
+  assert_true(id2.length() == 14)
+}
+
+///|
+test "path_validation_rejects_relative_traversal_symlinks_and_inside_hub" {
+  assert_true(validate_cell_path("/lab/cells/c-1234", "/lab/cells", "/lab/hub.git", false) is Ok(_))
+  assert_true(validate_cell_path("cells/c-1234", "/lab/cells", "/lab/hub.git", false) is Err(InvalidPath(_)))
+  assert_true(validate_cell_path("/lab/cells/../evil", "/lab/cells", "/lab/hub.git", false) is Err(InvalidPath(_)))
+  assert_true(validate_cell_path("/lab/cells/c-1234", "/lab/cells", "/lab/hub.git", true) is Err(InvalidPath(_)))
+  assert_true(validate_cell_path("/lab/hub.git/c-1234", "/lab/cells", "/lab/hub.git", false) is Err(InvalidPath(_)))
+}
+
+///|
+test "six_state_lifecycle_cas_collector_fencing_and_positive_observation" {
+  let reg = make_test_registry()
+  assert_true(reg.create_cell(Agent, "t1", "muninn", "abc123", 1024L, false) is Err(UnauthorizedRole(..)))
+
+  let rec1 = reg.create_cell(Supervisor, "t1", "muninn", "abc123", 1024L, false).unwrap()
+  assert_eq(rec1.state, Created)
+  assert_eq(rec1.version, 1L)
+
+  // Collector cannot claim or seal a live Created cell
+  assert_true(reg.claim_for_reclaim(Collector, rec1.cell, 1L, "col-1", "premature") is Err(InvalidTransition(..)))
+
+  let rec2 = reg.start_running(Supervisor, rec1.cell, 1L).unwrap()
+  assert_eq(rec2.state, Running)
+  assert_eq(rec2.version, 2L)
+
+  // Stale CAS version fails
+  assert_true(reg.renew_lease(Supervisor, rec1.cell, 1L, 2048L) is Err(CasVersionMismatch(..)))
+
+  let _ = reg.advance_clock(60_000L)
+  let rec3 = reg.renew_lease(Supervisor, rec1.cell, 2L, 2048L).unwrap()
+  assert_eq(rec3.version, 3L)
+
+  // Agent & Collector cannot submit
+  assert_true(reg.submit_cell(Agent, rec1.cell, 3L, "deadbeef") is Err(UnauthorizedRole(..)))
+  assert_true(reg.submit_cell(Collector, rec1.cell, 3L, "deadbeef") is Err(UnauthorizedRole(..)))
+
+  let rec4 = reg.submit_cell(Supervisor, rec1.cell, 3L, "deadbeef").unwrap()
+  assert_eq(rec4.state, Submitted)
+  assert_eq(rec4.version, 4L)
+  let rec4_again = reg.submit_cell(Supervisor, rec1.cell, 4L, "deadbeef").unwrap()
+  assert_eq(rec4_again.version, 4L)
+
+  // Collector MUST claim fence before sealing!
+  assert_true(
+    reg.seal_cell(Collector, rec1.cell, 4L, 0L, ConfirmedEmpty, None, "unfenced")
+    is Err(CollectorFenceMismatch(..)),
+  )
+
+  let claimed = reg.claim_for_reclaim(Collector, rec1.cell, 4L, "col-1", "reclaim_submitted").unwrap()
+  assert_eq(claimed.collector_fence, 1L)
+  assert_eq(claimed.version, 5L)
+
+  // Competing collector with stale version fails CAS!
+  assert_true(
+    reg.claim_for_reclaim(Collector, rec1.cell, 4L, "col-2", "race")
+    is Err(CasVersionMismatch(..)),
+  )
+
+  // P1-02: Competing collector EVEN WITH CURRENT VERSION cannot displace active non-expired col-1!
+  assert_true(
+    reg.claim_for_reclaim(Collector, rec1.cell, 5L, "col-2", "steal_active")
+    is Err(CollectorFenceMismatch(..)),
+  )
+  assert_true(
+    reg.claim_for_reclaim(Collector, rec1.cell, 5L, "col-2", "steal_even_with_takeover", takeover=true)
+    is Err(CollectorFenceMismatch(..)),
+  )
+
+  // Seal fails on Populated AND on ObservationError (P0-12 / F03)!
+  assert_true(
+    reg.seal_cell(Collector, rec1.cell, 5L, 1L, Populated(2), None, "alive")
+    is Err(ProcessesStillAlive(..)),
+  )
+  assert_true(
+    reg.seal_cell(Collector, rec1.cell, 5L, 1L, ObservationError("EACCES"), None, "io_err")
+    is Err(ProcessObservationError(..)),
+  )
+
+  // Wrong fence fails!
+  assert_true(
+    reg.seal_cell(Collector, rec1.cell, 5L, 99L, ConfirmedEmpty, None, "wrong_fence")
+    is Err(CollectorFenceMismatch(..)),
+  )
+
+  // Seal succeeds with positive ConfirmedEmpty + matching fence
+  let rec5 = reg.seal_cell(Collector, rec1.cell, 5L, 1L, ConfirmedEmpty, None, "submitted_disposable").unwrap()
+  assert_eq(rec5.state, Sealed)
+  assert_eq(rec5.version, 6L)
+
+  // Reclaim succeeds with matching fence
+  let rec6 = reg.mark_reclaimed(Collector, rec1.cell, 6L, 1L, "quarantined_and_pruned").unwrap()
+  assert_eq(rec6.state, Reclaimed)
+  assert_eq(rec6.disk_bytes, 0L)
+  assert_eq(rec6.version, 7L)
+  let rec6_again = reg.mark_reclaimed(Collector, rec1.cell, 7L, 1L, "repeat").unwrap()
+  assert_eq(rec6_again.version, 7L)
+}
+
+///|
+test "lease_expiry_and_collector_claim_fences_late_supervisor" {
+  let reg = make_test_registry()
+  let r1 = reg.create_cell(Supervisor, "t-hang", "muninn", "base0", 4096L, false).unwrap()
+  let r2 = reg.start_running(Supervisor, r1.cell, r1.version).unwrap()
+
+  let _ = reg.advance_clock(600_001L)
+
+  // Collector claims fence atomically on expired running cell!
+  let claimed = reg.claim_for_reclaim(Collector, r2.cell, r2.version, "col-1", "expired").unwrap()
+  assert_eq(claimed.state, Abandoned)
+  assert_eq(claimed.collector_fence, 1L)
+
+  // Late supervisor renewal & submission fail with CAS mismatch or expired/fenced
+  assert_true(reg.renew_lease(Supervisor, r2.cell, r2.version, 4096L) is Err(CasVersionMismatch(..)))
+  assert_true(reg.submit_cell(Supervisor, r2.cell, claimed.version, "latecommit") is Err(InvalidTransition(..)))
+
+  let r4 = reg.seal_cell(Collector, claimed.cell, claimed.version, claimed.collector_fence, ConfirmedAbsent, Some("refs/salvage/" + claimed.cell), "abandoned_salvage").unwrap()
+  assert_eq(r4.state, Sealed)
+  assert_eq(r4.salvage_ref, Some("refs/salvage/" + claimed.cell))
+  let r5 = reg.mark_reclaimed(Collector, r4.cell, r4.version, r4.collector_fence, "done").unwrap()
+  assert_eq(r5.state, Reclaimed)
+}
+
+///|
+test "reclaim_plan_strict_8_step_order_and_fail_closed_registry" {
+  let reg = make_test_registry()
+  let r1 = reg.create_cell(Supervisor, "t-crash", "muninn", "base0", 4096L, false).unwrap()
+  let r2 = reg.start_running(Supervisor, r1.cell, r1.version).unwrap()
+  let _ = reg.advance_clock(700_000L)
+  let _ = reg.expire_leases(Collector).unwrap()
+
+  let steps = plan_reclaim(
+    reg, Collector, r2.cell, true, true, true, true, true, true, true, "lease_expired",
+  ).unwrap()
+  assert_eq(steps.length(), 8)
+  let mut idx = 0
+  while idx < steps.length() {
+    assert_eq(steps[idx].step.order_index(), idx + 1)
+    assert_true(steps[idx].dry_run)
+    idx = idx + 1
+  }
+
+  reg.set_healthy(false)
+  assert_true(compute_roots(reg, []) is Err(RegistryUnreachable(_)))
+  assert_true(
+    plan_reclaim(reg, Collector, r2.cell, false, false, true, true, true, false, false, "test")
+    is Err(RegistryUnreachable(_)),
+  )
+}
+
+///|
+test "reconciliation_covers_all_7_rows_respects_obs_errors_and_leaves_handmade_untouched" {
+  let reg = make_test_registry()
+  let live = reg.create_cell(Supervisor, "t-live", "muninn", "base0", 1000L, false).unwrap()
+  let live_r = reg.start_running(Supervisor, live.cell, live.version).unwrap()
+
+  // Second running cell whose cgroup observation returns an I/O error -> MUST NOT be marked StaleRunningLease!
+  let ioerr = reg.create_cell(Supervisor, "t-ioerr", "muninn", "base0", 1000L, false).unwrap()
+  let ioerr_r = reg.start_running(Supervisor, ioerr.cell, ioerr.version).unwrap()
+
+  let dead = reg.create_cell(Supervisor, "t-dead", "muninn", "base0", 1000L, false).unwrap()
+  let _ = reg.mark_abandoned(Supervisor, dead.cell, dead.version, "crashed").unwrap()
+
+  let inv : HostInventory = {
+    worktrees: [
+      { path: dead.path, cell_id: Some(dead.cell), has_cell_marker: true, locked: true, dir_exists: true, metadata_exists: true },
+      { path: "/home/hoskinson/my-manual-wt", cell_id: None, has_cell_marker: false, locked: false, dir_exists: true, metadata_exists: true },
+      { path: "/lab/cells/c-missing-dir", cell_id: Some("c-missing-dir"), has_cell_marker: true, locked: false, dir_exists: false, metadata_exists: true },
+    ],
+    cell_dirs_without_metadata: ["/lab/cells/c-stray-dir"],
+    cgroups: [
+      { cell_id: "c-orphan-cg", observation: Populated(1) },
+      { cell_id: ioerr_r.cell, observation: ObservationError("EIO reading cgroup.procs") },
+    ],
+    candidate_refs: [{ cell_id: "c-old-cand", ref_name: "refs/candidates/c-old-cand", in_queue: false, age_ms: 400_000L }],
+    quarantined_dirs: [],
+  }
+
+  let findings = reconcile(reg, Collector, inv, false).unwrap()
+  assert_eq(findings.length(), 7)
+
+  let mut saw_r1 = false
+  let mut saw_r2_safe = false
+  let mut saw_r3 = false
+  let mut saw_r4 = false
+  let mut saw_r5 = false
+  let mut saw_r6 = false
+  let mut saw_r7 = false
+  let mut i = 0
+  while i < findings.length() {
+    let f = findings[i]
+    match f.kind {
+      OrphanWorktreeMarked => saw_r1 = true
+      UnmanagedWorktreeUntouched => {
+        assert_eq(f.destructive, false)
+        assert_eq(f.recommended_action, "leave_alone_and_report")
+        saw_r2_safe = true
+      }
+      OrphanCellDir => saw_r3 = true
+      OrphanWorktreeMeta => saw_r4 = true
+      OrphanCgroup => saw_r5 = true
+      OrphanCandidateRef => saw_r6 = true
+      StaleRunningLease => {
+        assert_eq(f.target, live_r.cell) // ioerr_r MUST NOT appear here!
+        saw_r7 = true
+      }
+    }
+    i = i + 1
+  }
+  assert_true(saw_r1 && saw_r2_safe && saw_r3 && saw_r4 && saw_r5 && saw_r6 && saw_r7)
+}
+
+///|
+test "admission_control_and_eviction_order_never_evict_running" {
+  let cfg : HubConfig = {
+    ..HubConfig::default("/lab/hub.git", "/lab/cells", "/lab/cells/.trash"),
+    high_water_bytes: 1000L,
+    max_cells: 10,
+  }
+  let reg = CellRegistry::new(cfg, 1000L, "evict-seed")
+
+  let run_c = reg.create_cell(Supervisor, "t-run", "muninn", "b0", 300L, false).unwrap()
+  let _ = reg.start_running(Supervisor, run_c.cell, run_c.version).unwrap()
+
+  let ab_old = reg.create_cell(Supervisor, "t-ab-old", "muninn", "b0", 200L, false).unwrap()
+  let _ = reg.mark_abandoned(Supervisor, ab_old.cell, ab_old.version, "dead").unwrap()
+
+  let _ = reg.advance_clock(1000L)
+  let ab_hold = reg.create_cell(Supervisor, "t-ab-hold", "muninn", "b0", 200L, false).unwrap()
+  let ab_hold2 = reg.mark_abandoned(Supervisor, ab_hold.cell, ab_hold.version, "debug").unwrap()
+  let _ = reg.set_debug_hold(Collector, ab_hold2.cell, ab_hold2.version, 60_000L).unwrap()
+
+  let _ = reg.advance_clock(1000L)
+  let sealed_c = reg.create_cell(Supervisor, "t-sealed", "muninn", "b0", 200L, false).unwrap()
+  let sealed_c2 = reg.mark_abandoned(Supervisor, sealed_c.cell, sealed_c.version, "done").unwrap()
+  let sealed_cl = reg.claim_for_reclaim(Collector, sealed_c2.cell, sealed_c2.version, "col-1", "seal").unwrap()
+  let _ = reg.seal_cell(Collector, sealed_cl.cell, sealed_cl.version, sealed_cl.collector_fence, ConfirmedEmpty, None, "sealed").unwrap()
+
+  assert_true(reg.create_cell(Supervisor, "t-over", "muninn", "b0", 200L, false) is Err(AdmissionRejected(..)))
+
+  let evictions = plan_eviction(
+    reg,
+    [{ name: "q-trash-1", disk_bytes: 200L, age_ms: 500L }],
+    1600L,
+  ).unwrap()
+  assert_eq(evictions.length(), 4)
+  assert_eq(evictions[0].tier, QuarantinedDir)
+  assert_eq(evictions[1].tier, SealedCell)
+  assert_eq(evictions[2].tier, AbandonedCell)
+  assert_eq(evictions[3].tier, DebugHold)
+
+  let mut i = 0
+  while i < evictions.length() {
+    assert_true(evictions[i].target != run_c.cell)
+    i = i + 1
+  }
+}
+
+///|
+test "convergence_mandatory_sandbox_receipt_exclusive_slot_bisection_and_cas" {
+  assert_eq(evaluate_ref_transaction(Agent, "refs/heads/main"), Veto("role=agent cannot modify refs/heads/main"))
+  assert_eq(evaluate_ref_transaction(Queue, "refs/heads/main"), Allow)
+
+  let q = ConvergenceQueue::new("head0", 2, "/lab/val")
+  let s1 = q.acquire_validation_slot("worker-1", 1000L, 60_000L, "tree1").unwrap()
+  let s2 = q.acquire_validation_slot("worker-2", 1000L, 60_000L, "tree2").unwrap()
+  assert_true(q.acquire_validation_slot("worker-3", 1000L, 60_000L, "tree3") is None)
+  // Wrong lease token cannot release slot!
+  assert_eq(q.release_validation_slot(s1.slot_id, "wrong-token"), false)
+  assert_eq(q.release_validation_slot(s1.slot_id, s1.lease_token.unwrap()), true)
+  let s1_fresh = q.invalidate_validation_slot(s1.slot_id).unwrap()
+  assert_eq(s1_fresh.generation, 2)
+  assert_true(q.acquire_validation_slot("worker-3", 1000L, 60_000L, "tree3") is Some(_))
+  let _ = q.release_validation_slot(s2.slot_id, s2.lease_token.unwrap())
+
+  // Unsandboxed receipt MUST be refused!
+  let bad_unsandboxed : ValidationReceipt = {
+    commit_oid: "new1", tree_oid: "t1", member_cells: ["c1"],
+    sandboxed: false, passed: true, slot_id: "val-slot-0", lease_token: "vlease-1",
+  }
+  assert_true(q.cas_land(Queue, "head0", "new1", "t1", bad_unsandboxed) is Err(ValidationRequired(_)))
+
+  // Tree mismatch MUST be refused!
+  let good_rcpt : ValidationReceipt = {
+    commit_oid: "new1", tree_oid: "t1", member_cells: ["c1"],
+    sandboxed: true, passed: true, slot_id: "val-slot-0", lease_token: "vlease-1",
+  }
+  assert_true(q.cas_land(Queue, "head0", "new1", "t-DIFFERENT", good_rcpt) is Err(TreeMismatch(..)))
+
+  // Stale CAS head MUST be refused!
+  assert_true(q.cas_land(Queue, "wrong-head", "new1", "t1", good_rcpt) is Err(StaleHeadCas(..)))
+
+  // Batch bisection with mandatory sandboxed receipts
+  let batch : Array[QueuedCandidate] = [
+    { cell_id: "c1", candidate_ref: "refs/candidates/c1", commit_oid: "o1", base_oid: "head0", enqueued_ms: 1L },
+    { cell_id: "c2", candidate_ref: "refs/candidates/c2", commit_oid: "o2", base_oid: "head0", enqueued_ms: 2L },
+    { cell_id: "c3", candidate_ref: "refs/candidates/c3", commit_oid: "o3", base_oid: "head0", enqueued_ms: 3L },
+    { cell_id: "c4", candidate_ref: "refs/candidates/c4", commit_oid: "o4", base_oid: "head0", enqueued_ms: 4L },
+  ]
+  let res = q.converge_batch(
+    Queue,
+    batch,
+    fn(head, c) {
+      if c.cell_id == "c3" {
+        TextualConflict(files=["lib.mbt"])
+      } else {
+        CleanTree(tree_oid=head + "+" + c.cell_id)
+      }
+    },
+    fn(tree, _parent, ids) { "commit(" + tree + ":" + ids.length().to_string() + ")" },
+    fn(tree, ids) {
+      let mut has_c2 = false
+      let mut i = 0
+      while i < ids.length() {
+        if ids[i] == "c2" { has_c2 = true }
+        i = i + 1
+      }
+      if has_c2 {
+        ValidationFailed(diagnostic="type mismatch in c2")
+      } else {
+        ValidationPassed(receipt={
+          commit_oid: "c", tree_oid: tree, member_cells: ids,
+          sandboxed: true, passed: true, slot_id: "val-slot-0", lease_token: "vlease-1",
+        })
+      }
+    },
+  ).unwrap()
+  assert_eq(res.landed, ["c1", "c4"])
+  assert_eq(res.textual_conflicts, ["c3"])
+  assert_eq(res.validation_rejected, ["c2"])
+}
+
+///|
+test "command_builders_enforce_private_object_dir_and_ro_hub_objects" {
+  let cfg = HubConfig::default("/lab/hub.git", "/lab/cells", "/lab/cells/.trash")
+  let sb_args = build_sandbox_exec_args(
+    cfg,
+    SandboxPolicy::default(),
+    "c-abc",
+    "/lab/cells/c-abc",
+    ["git", "status"],
+  )
+  assert_true(sb_args.contains("GIT_OBJECT_DIRECTORY"))
+  assert_true(sb_args.contains("/lab/cells/c-abc/.cell_objects"))
+  assert_true(sb_args.contains("GIT_ALTERNATE_OBJECT_DIRECTORIES"))
+  // Verify hub.git/objects is NOT writable-bound via --bind!
+  let mut i = 0
+  while i + 1 < sb_args.length() {
+    if sb_args[i] == "--bind" {
+      assert_true(sb_args[i + 1] != "/lab/hub.git/objects")
+    }
+    i = i + 1
+  }
+}
+
+///|
+test "p1_02_collector_lease_expiry_and_explicit_monotonic_takeover" {
+  let reg = make_test_registry()
+  let r1 = reg.create_cell(Supervisor, "t-own", "muninn", "base0", 1024L, false).unwrap()
+  let r2 = reg.start_running(Supervisor, r1.cell, r1.version).unwrap()
+  let _ = reg.advance_clock(700_000L)
+
+  // Collector A claims exclusive ownership with 60s collector lease
+  let ca = reg.claim_for_reclaim(Collector, r2.cell, r2.version, "col-A", "expired", collector_lease_ms=60_000L).unwrap()
+  assert_eq(ca.collector_owner, Some("col-A"))
+  assert_eq(ca.collector_fence, 1L)
+
+  // While active, Collector B CANNOT take over even with current version and takeover=true
+  assert_true(
+    reg.claim_for_reclaim(Collector, ca.cell, ca.version, "col-B", "steal", takeover=true)
+    is Err(CollectorFenceMismatch(..)),
+  )
+
+  // Advance clock past collector A's collector lease
+  let _ = reg.advance_clock(60_001L)
+
+  // Still refused without explicit takeover=true!
+  assert_true(
+    reg.claim_for_reclaim(Collector, ca.cell, ca.version, "col-B", "implicit_steal")
+    is Err(CollectorFenceMismatch(..)),
+  )
+
+  // Explicit takeover=true after expiry succeeds monotonically (fence 1 -> 2)
+  let cb = reg.claim_for_reclaim(Collector, ca.cell, ca.version, "col-B", "explicit_takeover", takeover=true).unwrap()
+  assert_eq(cb.collector_owner, Some("col-B"))
+  assert_eq(cb.collector_fence, 2L)
+
+  // Stale Collector A with old fence 1 is now rejected!
+  assert_true(
+    reg.seal_cell(Collector, cb.cell, cb.version, 1L, ConfirmedEmpty, None, "stale_A")
+    is Err(CollectorFenceMismatch(..)),
+  )
+}

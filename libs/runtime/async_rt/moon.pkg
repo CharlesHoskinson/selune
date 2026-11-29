@@ -1,0 +1,8 @@
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/debug",
+  "hoskinson/agentic_runtime" @rt,
+}
+
+options("allow-experimental-packages": true)

@@ -1,0 +1,59 @@
+mars 1.0
+module HelloSelune version 1.0.0
+
+constants Bounds:
+  math 0
+end
+
+trust NatArithmetic:
+  note "Minimal Lean 4 standard library arithmetic hooks required to typecheck Nat addition and subtraction."
+  flag extern `Nat.add`
+  flag extern `Nat.pred`
+  flag extern `Nat.sub`
+end
+
+requirement DepositBounds:
+  trust NatArithmetic
+  status signature
+  scope implementation
+  priority MUST
+  subject balance : `Nat`
+  subject amount : `Nat`
+  subject cap : `Nat`
+  WHERE bounded : `balance ≤ cap`
+  WHERE positive : `0 < amount`
+  WHERE fits : `amount ≤ cap - balance`
+  THE `checked_deposit` SHALL PROVE `balance + amount ≤ cap`
+  conclusion `balance + amount ≤ cap`
+  note "Checked at implementation level by moon prove in counter.mbt::checked_deposit."
+end
+
+requirement WithdrawNoOverdraft:
+  trust NatArithmetic
+  status signature
+  scope implementation
+  priority MUST
+  subject balance : `Nat`
+  subject amount : `Nat`
+  subject cap : `Nat`
+  WHERE bounded : `balance ≤ cap`
+  WHERE positive : `0 < amount`
+  WHERE funded : `amount ≤ balance`
+  THE `checked_withdraw` SHALL PROVE `balance - amount ≤ cap`
+  conclusion `balance - amount ≤ cap`
+  note "Checked at implementation level by moon prove in counter.mbt::checked_withdraw."
+end
+
+requirement EscrowTransferConservation:
+  trust NatArithmetic
+  status signature
+  scope implementation
+  priority MUST
+  subject from_bal : `Nat`
+  subject to_bal : `Nat`
+  subject amount : `Nat`
+  WHERE funded : `amount ≤ from_bal`
+  THE `checked_escrow_transfer` SHALL PROVE `(from_bal - amount) + (to_bal + amount) = from_bal + to_bal`
+  conclusion `(from_bal - amount) + (to_bal + amount) = from_bal + to_bal`
+  note "Checked at implementation level by moon prove in counter.mbt::checked_escrow_transfer."
+end

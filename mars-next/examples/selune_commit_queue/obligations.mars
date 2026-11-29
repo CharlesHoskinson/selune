@@ -1,0 +1,182 @@
+mars 1.0
+module SeluneQueue version 1.0.0
+-- The original manifest has legacy labels only. This pinned overlay supplies UUIDs
+-- for all 18 original statements. Only SEL-005 concerns the merge queue.
+source drwatt "../../../requirements.json" identities "identities.json" sha256 "22d29a11070e0ae27611f8b0e65a3576d76e8d267659181a938115dca35c7193"
+
+trust LeanRuntime:
+  note "Compiler hooks inspected by the Lean 4.35.0 audit of the model proof. The kernel uses standard logical axioms."
+  flag extern `Array.emptyWithCapacity`
+  flag extern `Array.getInternal`
+  flag extern `Array.mk`
+  flag extern `Array.push`
+  flag extern `Array.size`
+  flag extern `Array.toList`
+  flag extern `ByteArray.emptyWithCapacity`
+  flag extern `ByteArray.mk`
+  flag extern `ByteArray.push`
+  flag extern `ByteArray.size`
+  flag extern `Char.ofNatAux`
+  flag extern `Int.add`
+  flag extern `Int.decEq`
+  flag extern `Int.decLe`
+  flag extern `Int.decLt`
+  flag extern `Int.decNonneg`
+  flag extern `Int.ediv`
+  flag extern `Int.emod`
+  flag extern `Int.mul`
+  flag extern `Int.natAbs`
+  flag extern `Int.neg`
+  flag extern `Int.negSucc`
+  flag extern `Int.ofNat`
+  flag extern `Int.sub`
+  flag extern `Int.tdiv`
+  flag extern `Nat.add`
+  flag extern `Nat.beq`
+  flag extern `Nat.ble`
+  flag extern `Nat.decEq`
+  flag extern `Nat.decLe`
+  flag extern `Nat.decLt`
+  flag extern `Nat.div`
+  flag extern `Nat.gcd`
+  flag extern `Nat.gcd._unary`
+  flag extern `Nat.land`
+  flag extern `Nat.mod`
+  flag extern `Nat.modCore`
+  flag extern `Nat.mul`
+  flag extern `Nat.pow`
+  flag extern `Nat.pred`
+  flag extern `Nat.shiftRight`
+  flag extern `Nat.sub`
+  flag extern `String.Internal.append`
+  flag extern `String.hash`
+  flag extern `String.ofByteArray`
+  flag extern `String.ofList`
+  flag extern `String.toByteArray`
+  flag extern `String.utf8ByteSize`
+  flag extern `System.Platform.getNumBits`
+  flag extern `UInt32.ofBitVec`
+  flag extern `UInt32.toBitVec`
+  flag extern `UInt32.toNat`
+  flag extern `UInt64.ofBitVec`
+  flag extern `UInt64.ofNatLT`
+  flag extern `UInt8.ofBitVec`
+  flag extern `UInt8.ofNat`
+  flag extern `USize.ofBitVec`
+  flag extern `USize.ofNat`
+  flag extern `USize.ofNatLT`
+  flag extern `USize.repr`
+  flag extern `USize.toBitVec`
+  flag extern `USize.toNat`
+  flag extern `mixHash`
+  flag extern `panicCore`
+  flag implemented_by `Lean.Name.anonymous`
+  flag implemented_by `Lean.Name.casesOn`
+  flag implemented_by `Lean.Name.hash`
+  flag implemented_by `Lean.Name.num`
+  flag implemented_by `Lean.Name.str`
+  flag implemented_by `Nat.repr`
+  flag unsafe `Lean.Name.anonymous._override`
+  flag unsafe `Lean.Name.casesOn._override`
+  flag unsafe `Lean.Name.hash._override`
+  flag unsafe `Lean.Name.num._override`
+  flag unsafe `Lean.Name.str._override`
+  flag unsafe `lcProof`
+  flag unsafe `unsafeCast`
+  flag unsafe `unsafeCast._proof_1`
+end
+
+quint Queue:
+  file "../../../spec/commit_queue.qnt" sha256 "1893b87b05e4a9f3935f5bef6dd61500c9921269c6dd65e562c32e75e32b43a2"
+  main commit_queue
+  version "0.35.0"
+  checks inv_no_bad_accepted_revision, inv_read_set_matched_at_commit, inv_evidence_matches_closure, inv_no_accepted_commit_lost, inv_cancelled_never_publishes, all_invariants, inv_all
+  ir "queue.ir.json" sha256 "e9e3cefa7c4c0227a041dad2eed1e2d23f3c6f8d4fd76cf38bb3ea47776730ca"
+  proofs "../../../spec/commit_queue_proofs.lean" sha256 "a942aad425cd009dee5f433d16cac0efad47cdb59e7dc17c957c8b972fe0f49b"
+  witness w_cancelled
+  mode simulation
+  bounds { max-steps = 4, max-samples = 100, seed = 2 }
+  note "The finite simulation reaches a cancelled candidate. The seven inductive model proofs quantify over all reachable states."
+  models inv_no_bad_accepted_revision SafeRevision
+  models inv_read_set_matched_at_commit ReadSetAtCommit
+  models inv_evidence_matches_closure ClosureEvidence
+  models inv_no_accepted_commit_lost AcceptedHistory
+  models inv_cancelled_never_publishes CancelledPublication
+  models all_invariants FiveInvariants
+  models inv_all CombinedSafety
+  conjunction inv_all = inv_no_bad_accepted_revision, inv_read_set_matched_at_commit, inv_evidence_matches_closure, inv_no_accepted_commit_lost, inv_cancelled_never_publishes
+end
+
+requirement SafeRevision:
+  trust LeanRuntime
+  status stubbed
+  scope model
+  priority MUST
+  THE `inv_no_bad_accepted_revision` SHALL PROVE `holds% inv_no_bad_accepted_revision`
+  proof veil `commit_queue.inv_no_bad_accepted_revision_holds` from quint Queue invariant inv_no_bad_accepted_revision
+end
+
+requirement ReadSetAtCommit:
+  trust LeanRuntime
+  status stubbed
+  scope model
+  priority MUST
+  THE `inv_read_set_matched_at_commit` SHALL PROVE `holds% inv_read_set_matched_at_commit`
+  proof veil `commit_queue.inv_read_set_matched_at_commit_holds` from quint Queue invariant inv_read_set_matched_at_commit
+end
+
+requirement ClosureEvidence:
+  trust LeanRuntime
+  status stubbed
+  scope model
+  priority MUST
+  THE `inv_evidence_matches_closure` SHALL PROVE `holds% inv_evidence_matches_closure`
+  proof veil `commit_queue.inv_evidence_matches_closure_holds` from quint Queue invariant inv_evidence_matches_closure
+end
+
+requirement AcceptedHistory:
+  trust LeanRuntime
+  status stubbed
+  scope model
+  priority MUST
+  THE `inv_no_accepted_commit_lost` SHALL PROVE `holds% inv_no_accepted_commit_lost`
+  proof veil `commit_queue.inv_no_accepted_commit_lost_holds` from quint Queue invariant inv_no_accepted_commit_lost
+end
+
+requirement CancelledPublication:
+  trust LeanRuntime
+  status stubbed
+  scope model
+  priority MUST
+  THE `inv_cancelled_never_publishes` SHALL PROVE `holds% inv_cancelled_never_publishes`
+  proof veil `commit_queue.inv_cancelled_never_publishes_holds` from quint Queue invariant inv_cancelled_never_publishes
+end
+
+requirement FiveInvariants:
+  trust LeanRuntime
+  status stubbed
+  scope model
+  priority MUST
+  THE `all_invariants` SHALL PROVE `holds% all_invariants`
+  proof veil `commit_queue.all_invariants_holds` from quint Queue invariant all_invariants
+end
+
+requirement CombinedSafety:
+  trust LeanRuntime
+  status stubbed
+  scope model
+  priority MUST
+  THE `inv_all` SHALL PROVE `holds% inv_all`
+  proof veil `commit_queue.inv_all_holds` from quint Queue invariant inv_all
+end
+
+requirement QueueImplementation:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Merge queue maintainers"
+  THE `queueTransitions` SHALL PROVE "Each implementation transition preserves the five invariants of the commit queue model."
+  note "The model-level conjunction is @row(CombinedSafety)."
+  covers "30bdfc02-3a3f-42da-bcb7-0e076d2ef267" digest "sha256-ears-utf8-v1:4de0acdf21343b3880428661d06943a6f094c6a54367ae5fa2ece910fdf6ccc7"
+end

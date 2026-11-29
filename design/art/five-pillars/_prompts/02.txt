@@ -1,0 +1,23 @@
+Follow tokenoptimizer. Use your image generation tool ($imagegen / image_gen) to create exactly one high-resolution systems architecture blueprint diagram and save it in the current directory as 02-change-lifecycle-architecture.png. Format: landscape 3:2. Do not resize.
+
+Visual design: Clean modern systems engineering schematic (Stripe/O'Reilly technical architecture aesthetic) on crisp white background with soft slate borders, color-coded pills tagging each component's intellectual lineage (Teal=MoonBit, Blue=Unison, Amber=Effect-distilled, Green=Quint, Violet=Lean/Veil). Sharp legible typography, clear flow arrows.
+
+Header: "AGENTIC CHANGE LIFECYCLE — 1,000+ CONCURRENT CODING AGENTS"
+Subtitle: "Deterministic pipeline from semantic read to verified atomic Git publish"
+
+Left-to-right / top-to-bottom structured flow:
+1. Top Band: "Agent Fleet (1,000+ Agents)" -> "Stateless CLI & MCP Interface"
+2. Left Column ("Understand & Plan"):
+   - "Context Packs & Fact Shards" [tag: Unison Identity] — "InterfaceDigest / BodyDigest / ClosureDigest, Secret & Injection Gates"
+   - "Semantic Workspace & Typed EditOps" [tag: MoonBit moon ide] — "Rename, ReplaceBody, ChangeSignature + Read Set"
+3. Center Column ("Validate & Isolate"):
+   - "Runtime Services & Outcome[A, E]" [tag: Effect-Distilled on MoonBit Async] — "ValidationServices DI, Bounded Protected Cleanup"
+   - "Sandboxed Workers & Evidence Cache" [tag: MoonBit + Unison] — "bwrap --unshare-net, 10-State No-Upgrade Evidence, 1% Drift Rerun"
+   - "Integrity Gates" — "Anti-Weakening, Mutation Testing, Held-Out Suite"
+4. Right Column ("Commit & Assure"):
+   - "Read-Set Check, Replay & Speculative Merge Queue" [tag: Quint Verified] — "Parallel A, A+B, A+B+C + Bisection + Whole-Program moon check"
+   - Assurance Box attached beside queue: "Quint + Apalache Model" [Green] <-> "Trace Conformance & 1M DST" [Green] -> dashed arrow to "Lean via Veil Invariant Pilot" [Violet, labeled "Off Critical Path"]
+5. Bottom Authority Band (full width, deep slate/teal solid bar):
+   "GIT: AUTHORITATIVE MOONBIT SOURCE" -> arrow left to "Publish Pipeline (Immutable Shards & Signed Manifests)".
+
+Ensure clean layout, ample whitespace, accurate spelling, zero garbled text. When done, reply with the saved file name only.

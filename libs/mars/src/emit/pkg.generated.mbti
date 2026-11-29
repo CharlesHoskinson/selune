@@ -1,0 +1,32 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_mars/src/emit"
+
+import {
+  "hoskinson/agentic_mars/src/checker",
+  "hoskinson/agentic_mars/src/syntax",
+}
+
+// Values
+pub fn emit_diagnostics_json(Array[@syntax.Diagnostic]) -> String
+
+pub fn emit_gate_sidecar_json(String, String, String, String, String, String, String) -> String
+
+pub fn emit_graph_json(@checker.CheckResult) -> String
+
+pub fn emit_lean_bundle(@checker.CheckResult, Bool) -> (String, String, Array[String])
+
+pub fn emit_lean_scaffold(@checker.CheckResult) -> String
+
+pub fn emit_status_json(@checker.CheckResult) -> String
+
+pub fn json_escape(String) -> String
+
+pub fn row_trust_budgets(@checker.CheckResult, String) -> (Array[String], Array[String])
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

@@ -1,0 +1,25 @@
+{
+  "servers": {
+    "moonbit-agentic-stdio": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "${workspaceFolder}/libs/mcp/bin/agentic-mcp.mjs",
+        "--transport",
+        "stdio",
+        "--repo",
+        "${workspaceFolder}"
+      ],
+      "env": {
+        "MCP_PROTOCOL_VERSION": "2026-07-28"
+      }
+    },
+    "moonbit-agentic-http": {
+      "type": "http",
+      "url": "http://127.0.0.1:8787/mcp",
+      "headers": {
+        "MCP-Protocol-Version": "2026-07-28"
+      }
+    }
+  }
+}

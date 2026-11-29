@@ -1,0 +1,47 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/ledgerflow/packages/ratelimit"
+
+import {
+  "hoskinson/ledgerflow/packages/auth",
+  "hoskinson/ledgerflow/packages/clock",
+  "moonbitlang/core/debug",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct BucketConfig {
+  capacity : Int64
+  refill_per_sec : Int64
+}
+pub fn BucketConfig::new(Int64, Int64) -> Self
+
+pub struct BucketState {
+  mut tokens : Int64
+  mut last_refill_ms : Int64
+  mut remainder_milli : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RateLimitDecision {
+  Allowed(Int64)
+  Throttled(Int64)
+  PermanentlyDenied(Int64)
+  Unauthorized(@auth.AuthError)
+}
+
+pub struct RateLimiter {
+  config : BucketConfig
+  signing_key : @auth.SigningKey
+  buckets : Map[String, BucketState]
+}
+pub fn[C : @clock.Clock] RateLimiter::allow(Self, @auth.Token, Int64, C) -> RateLimitDecision
+pub fn RateLimiter::allow_subject(Self, String, Int64, Int64) -> RateLimitDecision
+pub fn RateLimiter::new(BucketConfig, @auth.SigningKey) -> Self
+pub fn RateLimiter::remaining(Self, String) -> Int64
+
+// Type aliases
+
+// Traits

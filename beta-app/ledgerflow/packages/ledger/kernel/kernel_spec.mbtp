@@ -1,0 +1,27 @@
+///|
+/// Formally verified overflow-free signed 64-bit arithmetic and conservation predicates.
+/// Proved under BOTH default `prelude_proof` and `prelude_proof_machine_int`.
+predicate add_in_range(a : Int64, b : Int64) {
+  (b >= 0L && a <= 9223372036854775807L - b) ||
+  (b < 0L && a >= (-9223372036854775807L - 1L) - b)
+}
+
+///|
+predicate neg_in_range(x : Int64) {
+  x > -9223372036854775807L - 1L
+}
+
+///|
+predicate positive_transfer(amount : Int64) {
+  amount > 0L
+}
+
+///|
+predicate exact_balanced_pair(debit : Int64, credit : Int64) {
+  add_in_range(debit, credit) && debit + credit == 0L
+}
+
+///|
+predicate conservation_zero(total : Int64) {
+  total == 0L
+}
