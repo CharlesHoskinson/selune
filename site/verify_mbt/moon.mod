@@ -1,0 +1,5 @@
+name = "selune/site_verify"
+version = "0.1.0"
+preferred_target = "js"
+description = "Pure MoonBit 1.0 RC1 (--target js) headless Chromium verification suite for site/"
+license = "Apache-2.0"

@@ -1,0 +1,13 @@
+pkgtype(kind: "executable")
+
+import {
+  "selune/site_verify" @sv,
+}
+
+options(
+  link: {
+    "js": {
+      "format": "cjs",
+    },
+  },
+)
