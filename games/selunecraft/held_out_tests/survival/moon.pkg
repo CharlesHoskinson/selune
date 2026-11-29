@@ -1,0 +1,6 @@
+import {
+  "hoskinson/selunecraft/src/survival" @surv,
+  "hoskinson/selunecraft/src/survival/kernel",
+  "hoskinson/selunecraft/src/physics",
+  "hoskinson/selunecraft/src/world",
+} for "test"
