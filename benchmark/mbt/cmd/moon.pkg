@@ -1,0 +1,17 @@
+pkgtype(kind: "executable")
+
+supported_targets = "native"
+
+import {
+  "hoskinson/agentic_benchmark/src" @bench,
+  "hoskinson/agentic_benchmark/proofs" @proofs,
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/x/fs",
+}
+
+options(
+  "native-stub": [ "bench_stub.c" ],
+  "link": { "native": { "cc-link-flags": "-lsqlite3" } },
+)
