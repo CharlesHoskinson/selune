@@ -1,0 +1,19 @@
+pkgtype(kind: "executable")
+
+import {
+  "hoskinson/agentic_sarif" @sarif,
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/x/fs",
+}
+
+options(
+  "native-stub": [ "io_stub.c" ],
+  "link": { "js": { "format": "cjs" } },
+  targets: {
+    "main.mbt": [ "native", "wasm", "js" ],
+    "io_native.mbt": [ "native" ],
+    "io_js.mbt": [ "js" ],
+    "io_wasm.mbt": [ "wasm", "wasm-gc" ],
+  },
+)

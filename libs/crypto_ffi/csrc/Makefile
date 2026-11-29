@@ -20,7 +20,7 @@ test_mbcrypto: mbcrypto.c mbcrypto.h test_mbcrypto.c
 
 test: all test_mbcrypto
 	./test_mbcrypto
-	CC=$(CC) python3 test_differential.py
+	cd .. && moon test --target native --deny-warn
 
 clean:
 	rm -f mbcrypto.o libmbcrypto.a libmbcrypto.so test_mbcrypto

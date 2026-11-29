@@ -1,0 +1,19 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_toolchain/cmd"
+
+// Values
+
+// Errors
+
+// Types and methods
+type M0Report
+
+type M0Snapshot
+
+type MbtiDigestEntry
+
+type RunOutput
+
+// Type aliases
+
+// Traits
