@@ -53,3 +53,9 @@ Append-only chronological log of Selune milestones, audits, decisions, and wiki 
 - Dogfooded formal methods live across the pure-MoonBit replacements: `76` Z3 5.3.3 `moon prove` goals across `12/12` proof packages (`./bin/selune prove all`), reproducible `(cd spec && lake build)` (`1293` jobs, `0` errors, `0` sorry), Quint `cell_lifecycle_gc_hardened` (500 samples, `0` violations) plus `312` live conformance states, and all 5 Opus `01b` cell-GC race fixes plus legacy `registry.db` SQLite auto-migration.
 - Shipped Fork + Language/Library Plugin Adapters (`AGENTS.md`, `llms.txt`, `.claude-plugin/`, `.mcp.json`, `.lsp.json`, `.agents/skills/selune/SKILL.md`, pure-MoonBit `libs/adapter` `13/13 x 3`, `scripts/selune-init.sh`) and 5 custom native Agent CLI Adapters (`adapters/{grok,codex,claude-code,muse,agy}/` + shared zero-Python `scripts/selune-guard-held-out.sh` hook passing `18/18` cleared-env tests).
 - Shipped SeluneCraft v2 (`games/selunecraft/`, mirrored to `site/play/` and `site/selunecraft-launcher.html`): `8/8` Z3 `moon prove` survival kernel, 27-row MARS 1.0 ledger, `68/68` native and JS tests incl. 8 immutable `held_out_tests/` suites (`41/41`), 9-pass WebGL2 renderer, 23 mastered ElevenLabs audio cues in 3-bus HRTF mixer, 4 GPT-6.2-Sol illustrations, and pure-MoonBit JS verifiers (`0` errors in Chromium).
+
+## [2026-11-28 21:04] qa | Verify the guided MARS orrery walkthrough
+
+- Add the guided chapters and focused Three.js views for both audited modules in `mars-site/` and the Pages copy at `site/mars-3d/`.
+- The MoonBit verifier passes on the Pages copy with all 15 assets, live walkthrough navigation and digest checks, and zero browser, request and overflow errors (measured).
+- Local Chromium trials cover desktop, touch, reduced motion and the static diagram with WebGL disabled. The walkthrough and row inspector both work in fallback mode.

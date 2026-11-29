@@ -648,15 +648,18 @@ details#hook-catalog summary code,
   padding-block: clamp(28px, 4vw, 52px) clamp(36px, 4.5vw, 56px);
 }
 
-/* Supports either side-by-side hero+orrery inside .hero-grid or stacked #hero + #orrery */
 .hero-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: clamp(24px, 3vw, 40px);
-  align-items: center;
+  grid-template-areas:
+    "copy orrery"
+    "story orrery";
+  gap: 24px clamp(24px, 3vw, 40px);
+  align-items: start;
 }
 
 .hero-copy {
+  grid-area: copy;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -693,8 +696,95 @@ details#hook-catalog summary code,
 }
 
 #hero #orrery {
+  grid-area: orrery;
+  align-self: center;
   border-top: 0;
   padding-block: 0;
+}
+
+/* Walkthrough reading panel and chapter controls */
+#story-panel {
+  grid-area: story;
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: clamp(16px, 2vw, 24px);
+  border: 1px solid var(--selune-sys-color-outline-variant);
+  border-radius: var(--selune-sys-shape-md);
+  background-color: var(--selune-sys-color-surface-container-low);
+}
+
+#story-title {
+  margin-bottom: 8px;
+  font-size: clamp(1.125rem, 1.8vw, 1.375rem);
+}
+
+#story-description {
+  max-width: 70ch;
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+
+.story-actions,
+.story-chapters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.story-chapters {
+  padding: 12px 0 0;
+  border-top: 1px solid var(--selune-sys-color-outline-variant);
+  list-style: none;
+}
+
+#story-panel .btn {
+  min-height: 44px;
+  padding-inline: 10px;
+  text-align: center;
+  white-space: normal;
+}
+
+#story-panel .story-chapters .btn {
+  padding-inline: 8px;
+  font-size: 0.8125rem;
+}
+
+#story-panel:focus-visible,
+#story-panel :focus-visible {
+  outline-color: var(--selune-sys-color-on-surface);
+}
+
+#story-panel .btn:disabled {
+  opacity: 1;
+  color: var(--selune-sys-color-on-surface-muted);
+}
+
+#story-next:not(:disabled),
+.story-chapters .btn[aria-current="step"] {
+  border-color: var(--selune-sys-color-inverse-surface);
+  background-color: var(--selune-sys-color-inverse-surface);
+  color: var(--selune-sys-color-inverse-on-surface);
+  font-weight: 600;
+}
+
+#story-next:hover:not(:disabled) {
+  border-color: var(--selune-sys-color-silver);
+  background-color: var(--selune-sys-color-silver);
+  color: var(--selune-sys-color-on-silver);
+}
+
+.story-examples {
+  justify-self: start;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--selune-sys-color-on-surface-variant);
+  font-size: 0.875rem;
+}
+
+.story-examples:hover {
+  color: var(--selune-sys-color-on-surface);
 }
 
 .orrery-toolbar,
@@ -759,15 +849,17 @@ details#hook-catalog summary code,
   border-color: var(--mars-state-stale);
 }
 
+#orrery-stage:has(#orrery-fallback:not([hidden])) {
+  display: grid;
+  aspect-ratio: auto;
+}
+
 #orrery-canvas {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;
-  cursor: grab;
-}
-
-#orrery-canvas:active {
-  cursor: grabbing;
 }
 
 /* WebGL Fallback Panel */
@@ -778,7 +870,6 @@ details#hook-catalog summary code,
   justify-content: center;
   gap: 16px;
   width: 100%;
-  height: 100%;
   min-height: 360px;
   padding: 24px;
   text-align: center;
@@ -1622,8 +1713,7 @@ textarea#sim-statement.is-stale {
  * -------------------------------------------------------------------------- */
 @media (max-width: 1280px) {
   .hero-grid {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: clamp(20px, 2.5vw, 32px);
+    column-gap: clamp(20px, 2.5vw, 32px);
   }
 
   .hero-actions,
@@ -1639,6 +1729,7 @@ textarea#sim-statement.is-stale {
 @media (max-width: 1024px) {
   .hero-grid {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "copy" "orrery" "story";
     gap: 28px;
   }
 
