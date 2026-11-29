@@ -694,8 +694,7 @@ export function createOrrery({
   annotations.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
   canvas.after(annotations);
   const ink = annotations.getContext('2d');
-  const labelHits = [];
-  const textWidths = new Map();
+  const projectedBodies = [];
   const screenPoint = new THREE.Vector3();
   const previousProjection = new THREE.Matrix4();
   const viewProjection = new THREE.Matrix4();
@@ -1823,35 +1822,6 @@ export function createOrrery({
     return { x: (vec.x + 1) * hostWidth / 2, y: (1 - vec.y) * hostHeight / 2 };
   }
 
-  function measure(text) {
-    const key = ink.font + text;
-    if (!textWidths.has(key)) textWidths.set(key, ink.measureText(text).width);
-    return textWidths.get(key);
-  }
-
-  function intersects(a, b, pad) {
-    return a.x < b.x + b.w + pad && a.x + a.w + pad > b.x &&
-      a.y < b.y + b.h + pad && a.y + a.h + pad > b.y;
-  }
-
-  function placeLabel(anchor, w, h, obstacles, leader) {
-    const side = anchor.x > hostWidth / 2 ? 1 : -1;
-    // Start away from the instrument's center, then try shorter callouts on either side.
-    const above = anchor.y < hostHeight / 2 ? -1 : 1;
-    for (const length of leader ? [13, 29, 48, 68] : [4, 12]) {
-      for (const dx of [side, -side, 0]) {
-        for (const dy of [above, -above]) {
-          const box = { x: dx === 0 ? Math.max(6, Math.min(hostWidth - w - 6, anchor.x - w / 2)) : anchor.x + dx * length - (dx < 0 ? w : 0),
-            y: anchor.y + dy * length - (dy < 0 ? h : 0), w, h };
-          if (box.x < 6 || box.x + w > hostWidth - 6 || box.y < 6 || box.y + h > hostHeight - 6) continue;
-          if (obstacles.some(other => intersects(box, other, 3))) continue;
-          return box;
-        }
-      }
-    }
-    return null;
-  }
-
   function drawAnnotations() {
     if (!ink) return;
     viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
@@ -1859,30 +1829,11 @@ export function createOrrery({
     previousProjection.copy(viewProjection);
     annotationsDirty = false;
     ink.clearRect(0, 0, hostWidth, hostHeight);
-    labelHits.length = 0;
+    projectedBodies.length = 0;
     if (!activeLayer) return;
 
-    const dark = currentTheme === 'midnight';
-    const bg = dark ? '#0b1628' : '#f8f9fc';
-    const textColor = dark ? '#f0f4fb' : '#1c2b3b';
-    const secondary = dark ? '#bfcee4' : '#405269';
-    const small = hostWidth < 485;
-    const titleFont = '500 ' + (small ? 11 : 13) + 'px "JetBrains Mono", monospace';
-    const detailFont = '500 ' + (small ? 10 : 11) + 'px Inter, sans-serif';
-    const levelNames = ['Trust record', 'L1 · Bounded search', 'L2 · Model proof', 'L3 · Implementation'];
-    const states = { discharged: 'Discharged', owed: 'Typed OWED', open: 'Open', evidence: 'Search evidence', recorded: 'Recorded', unknown: 'Audit unavailable' };
-    const overview = !selectedId && !evidenceFocus && !activeLayer.storyMarks.size;
-    const firstForLevel = new Set();
-    const candidates = [];
-    const obstacles = [];
-    const panels = [];
-    const localEndpoints = new Set();
-    const localEdges = [...activeLayer.edges, ...activeLayer.staleExtraEdges].filter(edge => edge.local);
-    const relations = [];
-
-    for (const edge of localEdges) {
-      localEndpoints.add(edge.fromObj.group);
-      localEndpoints.add(edge.toObj.group);
+    for (const edge of [...activeLayer.edges, ...activeLayer.staleExtraEdges]) {
+      if (!edge.local) continue;
       // Project adjacent points on the actual curve, retaining its direction under rotation.
       const index = Math.round(FILAMENT_SEGMENTS * (edge.kind === 'proof' ? 0.61 : 0.73));
       const a = toScreen(screenPoint.fromArray(edge.positions, (index - 1) * 3));
@@ -1902,7 +1853,6 @@ export function createOrrery({
       ink.fillStyle = color;
       ink.fill();
       ink.restore();
-      relations.push({ anchor: b, edge });
     }
 
     const records = [...activeLayer.nodes, ...activeLayer.sources];
@@ -1911,97 +1861,9 @@ export function createOrrery({
       if (!point) continue;
       const isSource = Boolean(rec.source);
       const id = isSource ? rec.source.label : rec.node.id;
-      const category = isSource ? 'source' : rec.level;
       const pickable = activeScope === 'all' || rec.level === activeScope || rec.isStale ||
         activeLayer.storyMarks.has(rec.group) || evidenceFocus?.has(rec.group);
-      if (pickable) labelHits.push({ ...point, id, isSource, body: true });
-      // Keep annotation panels off the glyphs, including neighboring unlabelled records.
-      obstacles.push({ x: point.x - 5, y: point.y - 5, w: 10, h: 10 });
-      const first = !firstForLevel.has(category);
-      if (first) firstForLevel.add(category);
-      let priority = 0;
-      if (id === hoveredId) priority = 9;
-      else if (id === selectedId || rec.isStale) priority = 8;
-      else if (evidenceFocus?.has(rec.group) || activeLayer.storyMarks.has(rec.group)) priority = 7;
-      else if (localEndpoints.has(rec.group)) priority = 5;
-      else if (overview && pickable && first && category !== 0) priority = 4;
-      else if (overview && pickable && (magnification > 1.05 || activeScope !== 'all')) priority = 2;
-      if (!priority) continue;
-      let detail = isSource ? (rec.covered ? 'Covered source' : 'Uncovered source') : levelNames[rec.level];
-      if (!isSource && (priority >= 7 || !overview)) {
-        detail = (rec.level ? 'L' + rec.level + ' · ' : '') + (rec.isStale ? 'Stale source' : states[rec.node.state] || rec.node.state);
-      }
-      const hue = isSource ? palette.amethyst : getBodyColorHex(rec.node.state, palette, rec.isStale);
-      candidates.push({ point, id, isSource, detail, priority, hue });
-    }
-
-    candidates.sort((a, b) => b.priority - a.priority);
-    const limit = small ? 5 : 10;
-    let count = 0;
-    for (const item of candidates) {
-      if (count >= limit) break;
-      ink.font = titleFont;
-      const primaryW = measure(item.id);
-      ink.font = detailFont;
-      const width = Math.ceil(Math.max(primaryW, measure(item.detail))) + 15;
-      const height = small ? 31 : 36;
-      let box = placeLabel(item.point, width, height, obstacles, true);
-      if (!box && item.priority >= 4) {
-        box = placeLabel(item.point, width, height, panels, true);
-      }
-      if (!box) continue;
-      obstacles.push(box);
-      panels.push(box);
-      count++;
-      const { x, y, w, h } = box;
-      const color = '#' + item.hue.toString(16).padStart(6, '0');
-      const sideAligned = item.point.x < x || item.point.x > x + w;
-      const endX = sideAligned ? (item.point.x < x ? x : x + w) : item.point.x;
-      const endY = sideAligned ? Math.min(Math.max(item.point.y, y + 7), y + h - 7) : item.point.y < y ? y : y + h;
-      ink.strokeStyle = color;
-      ink.lineWidth = 1;
-      ink.beginPath();
-      ink.moveTo(item.point.x, item.point.y);
-      if (sideAligned) ink.lineTo(endX + (endX === x ? -5 : 5), endY);
-      ink.lineTo(endX, endY);
-      ink.stroke();
-      ink.fillStyle = bg;
-      ink.fillRect(x, y, w, h);
-      ink.fillStyle = color;
-      if (sideAligned) ink.fillRect(endX - 1, y, 2, h);
-      else ink.fillRect(endX - 6, endY - 1, 12, 2);
-      ink.textBaseline = 'top';
-      ink.font = titleFont;
-      ink.fillStyle = textColor;
-      ink.fillText(item.id, x + 7, y + 3);
-      ink.font = detailFont;
-      ink.fillStyle = secondary;
-      ink.fillText(item.detail, x + 7, y + (small ? 17 : 20));
-      labelHits.push({ ...box, id: item.id, isSource: item.isSource });
-    }
-
-    // Name each visible relation where space permits; the inspector lists all local edges.
-    ink.font = detailFont;
-    ink.textBaseline = 'top';
-    const shownKinds = new Set();
-    for (const rel of relations) {
-      const kind = rel.edge.kind;
-      if (shownKinds.has(kind)) continue;
-      const width = Math.ceil(measure(kind)) + 9;
-      let box = placeLabel(rel.anchor, width, 17, obstacles, false);
-      for (const fraction of [0.48, 0.3, 0.62]) {
-        if (box) break;
-        const offset = Math.round(fraction * FILAMENT_SEGMENTS) * 3;
-        const anchor = toScreen(screenPoint.fromArray(rel.edge.positions, offset));
-        if (anchor) box = placeLabel(anchor, width, 17, obstacles, false);
-      }
-      if (!box) continue;
-      shownKinds.add(kind);
-      obstacles.push(box);
-      ink.fillStyle = bg;
-      ink.fillRect(box.x, box.y, box.w, box.h);
-      ink.fillStyle = textColor;
-      ink.fillText(kind, box.x + 4, box.y + 2);
+      if (pickable) projectedBodies.push({ ...point, id, isSource });
     }
   }
 
@@ -2265,11 +2127,7 @@ export function createOrrery({
     const touch = event.pointerType === 'touch';
     let closest = null;
     let distance = touch ? 22 : 12;
-    for (const hit of labelHits) {
-      if (!hit.body) {
-        if (x >= hit.x && x <= hit.x + hit.w && y >= hit.y && y <= hit.y + hit.h) return hit;
-        continue;
-      }
+    for (const hit of projectedBodies) {
       const d = Math.hypot(hit.x - x, hit.y - y);
       if (d < distance) {
         closest = hit;
@@ -2298,7 +2156,7 @@ export function createOrrery({
     const id = picked?.id || null;
     if (id !== hoveredId) {
       hoveredId = id;
-      emit('hover', { id: picked?.isSource ? null : id });
+      emit('hover', { id });
       canvas.style.cursor = picked ? 'pointer' : 'grab';
       requestRender();
     }
@@ -2385,6 +2243,7 @@ export function createOrrery({
       resetOrbit();
       annotationsDirty = true;
       selectedId = null;
+      if (hoveredId !== null) emit('hover', { id: null });
       hoveredId = null;
       staleRowIds = new Set();
       staleRowList = [];
