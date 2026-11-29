@@ -483,7 +483,11 @@ export function createOrrery({
     opacity: 0,
     depthWrite: false,
   });
-  sharedResources.add(hitSphereGeom, hitSphereMat);
+  sharedResources.add(hitSphereGeom);
+  sharedResources.add(hitSphereMat);
+
+  const storyMarkGeom = new THREE.RingGeometry(0.80, 1, 40);
+  sharedResources.add(storyMarkGeom);
 
   // Root container for the entire instrument
   const orreryRoot = new THREE.Group();
@@ -775,6 +779,51 @@ export function createOrrery({
     return { pos, target, fov: preset.fov };
   }
 
+  function fitStoryMarks(goal, viewName) {
+    const marks = activeLayer?.storyMarks;
+    if (!marks?.size || viewName === 'hero' || viewName === 'top') return goal;
+
+    const back = goal.pos.clone().sub(goal.target).normalize();
+    const right = new THREE.Vector3().crossVectors(tmpUp, back).normalize();
+    const up = new THREE.Vector3().crossVectors(back, right);
+    const vertical = Math.tan((goal.fov * DEG) / 2) * 0.88;
+    const horizontal = vertical * hostWidth / hostHeight;
+    const frustumPlanes = [
+      back.clone().addScaledVector(right, 1 / horizontal),
+      back.clone().addScaledVector(right, -1 / horizontal),
+      back.clone().addScaledVector(up, 1 / vertical),
+      back.clone().addScaledVector(up, -1 / vertical),
+    ];
+    const stationary = [];
+    const rotatingLevels = new Set();
+    const staleLevel = viewName === 'stale' ? getStaleOwningLevel() : null;
+    for (const { record, isSource } of marks.values()) {
+      if (!isSource && record.level !== 0 && record.level !== staleLevel && !isReducedMotion) {
+        rotatingLevels.add(record.level);
+      } else {
+        stationary.push(record.group.getWorldPosition(new THREE.Vector3()).sub(goal.target));
+      }
+    }
+
+    // Fit the marks along the existing camera direction. Fit rotating bodies for a full orbit.
+    let distance = goal.pos.distanceTo(goal.target);
+    const localPlane = new THREE.Vector3();
+    for (const plane of frustumPlanes) {
+      const margin = 0.6 * plane.length();
+      for (const point of stationary) {
+        distance = Math.max(distance, point.dot(plane) + margin);
+      }
+      for (const level of rotatingLevels) {
+        const { spec, tiltPivot } = ringRig[level];
+        localPlane.copy(plane).applyQuaternion(tiltPivot.quaternion.clone().invert());
+        const extent = spec.radius * Math.hypot(localPlane.x, localPlane.z);
+        distance = Math.max(distance, extent - goal.target.dot(plane) + margin);
+      }
+    }
+    goal.pos.copy(goal.target).addScaledVector(back, distance);
+    return goal;
+  }
+
   function resolveCameraPreset(viewName) {
     const safeView = VALID_VIEWS.has(viewName) ? viewName : 'hero';
     if (safeView === 'stale' && activeLayer && staleRowList.length > 0) {
@@ -826,11 +875,11 @@ export function createOrrery({
           .multiplyScalar(Math.cos(elevAngle))
           .add(new THREE.Vector3(0, Math.sin(elevAngle), 0))
           .normalize();
-        return {
+        return fitStoryMarks({
           pos: target.clone().addScaledVector(dir, dFit),
           target,
           fov,
-        };
+        }, safeView);
       }
     }
     if (safeView === 'hero' && !isReducedMotion) {
@@ -846,7 +895,7 @@ export function createOrrery({
       }
       return heroGoal;
     }
-    return resolveBasePreset(safeView);
+    return fitStoryMarks(resolveBasePreset(safeView), safeView);
   }
 
   function applyCameraNow(pos, target, fov) {
@@ -930,6 +979,7 @@ export function createOrrery({
         source: new THREE.Group(),
         edges: new THREE.Group(),
         pulses: new THREE.Group(),
+        storyMarks: new THREE.Group(),
       },
       nodes: [],
       nodeById: new Map(),
@@ -940,6 +990,7 @@ export function createOrrery({
       staleExtraEdges: [],
       pulseSprites: [],
       hitMeshes: [],
+      storyMarks: new Map(),
     };
 
     hubGroup.add(layer.mounts[0]);
@@ -949,6 +1000,7 @@ export function createOrrery({
     sourceHaloGroup.add(layer.mounts.source);
     orreryRoot.add(layer.mounts.edges);
     orreryRoot.add(layer.mounts.pulses);
+    scene.add(layer.mounts.storyMarks);
 
     // 1. Group nodes by level (preserving exact dataset order)
     const nodesByLevel = { 0: [], 1: [], 2: [], 3: [] };
@@ -1248,6 +1300,20 @@ export function createOrrery({
     return layer;
   }
 
+  function markStoryFocus(layer, record, isSource) {
+    if (!record || layer.storyMarks.has(record.group)) return;
+    const material = new THREE.MeshBasicMaterial({
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+    });
+    const marker = new THREE.Mesh(storyMarkGeom, material);
+    marker.renderOrder = 48;
+    marker.raycast = () => {};
+    layer.mounts.storyMarks.add(marker);
+    layer.storyMarks.set(record.group, { record, isSource, marker });
+  }
+
   function resolveEndpointObject(layer, key) {
     const nRec = layer.nodeById.get(key);
     if (nRec) return { group: nRec.group, level: nRec.level, isSource: false };
@@ -1300,6 +1366,7 @@ export function createOrrery({
     sourceHaloGroup.remove(layer.mounts.source);
     orreryRoot.remove(layer.mounts.edges);
     orreryRoot.remove(layer.mounts.pulses);
+    scene.remove(layer.mounts.storyMarks);
     for (const key of Object.keys(layer.mounts)) {
       disposeSubtree(layer.mounts[key], sharedResources);
     }
@@ -1539,13 +1606,19 @@ export function createOrrery({
     const alpha = layer.opacity;
     const isPrimary = layer === activeLayer;
     const emScale = palette.emissiveScale;
+    const storyMarks = layer.storyMarks;
+    const storyActive = storyMarks.size > 0;
 
     // 1. Update node bodies (breathing amber, stale crimson, selection boost, scope dimming)
     for (const rec of layer.nodes) {
       const isSelected = isPrimary && selectedId === rec.node.id;
       const isHovered = isPrimary && hoveredId === rec.node.id;
+      const isFocused = storyMarks.has(rec.group);
       const stale = isPrimary && rec.isStale;
-      const levelVis = stale ? 1.0 : getLevelVisibility(rec.level);
+      let levelVis = stale || isFocused ? 1.0 : getLevelVisibility(rec.level);
+      if (storyActive && !isFocused && !stale && !isSelected && !isHovered) {
+        levelVis = Math.max(0.16, levelVis * 0.38);
+      }
       const colHex = getBodyColorHex(rec.node.state, palette, stale);
 
       rec.primaryMat.color.setHex(colHex);
@@ -1568,7 +1641,7 @@ export function createOrrery({
           (isReducedMotion ? 0.9 : 0.78 + 0.22 * (0.5 + 0.5 * Math.sin(elapsedS * 4.5))) *
           Math.max(emScale, 0.58);
       } else if (breathes) {
-        rec.primaryMat.opacity = pulseFactor * levelVis * alpha;
+        rec.primaryMat.opacity = (isFocused ? Math.max(0.9, pulseFactor) : pulseFactor) * levelVis * alpha;
         rec.primaryMat.emissiveIntensity = pulseFactor;
         if (rec.innerCoreMat) {
           rec.innerCoreMat.opacity = 0.18 * pulseFactor * levelVis * alpha;
@@ -1589,8 +1662,8 @@ export function createOrrery({
         rec.collarMat.opacity = (rec.node.state === 'recorded' ? 0.85 : 0.6) * levelVis * alpha;
       }
 
-      // Gentle scale lift on selection / hover / stale
-      const targetScale = stale ? 1.2 : isSelected ? 1.22 : isHovered ? 1.12 : 1.0;
+      // Give focused bodies the same scale lift as selected bodies.
+      const targetScale = stale ? 1.2 : isSelected || isFocused ? 1.22 : isHovered ? 1.12 : 1.0;
       rec.primaryMesh.scale.setScalar(targetScale);
 
       // Additive / normal radial glow sprite
@@ -1613,6 +1686,7 @@ export function createOrrery({
     const sourceVis = activeScope !== 'all' ? 0.15 : activeView === 'stale' ? 0.35 : 1.0;
     for (const sRec of layer.sources) {
       const stale = isPrimary && sRec.isStale;
+      const isFocused = storyMarks.has(sRec.group);
       const colHex = stale ? palette.umbra : palette.amethyst;
       sRec.dotMat.color.setHex(colHex);
       sRec.dotMat.emissive.setHex(colHex);
@@ -1626,14 +1700,29 @@ export function createOrrery({
         sRec.glowSprite.scale.set(sg, sg, 1);
       } else {
         const baseOp = sRec.covered ? 0.96 : 0.3;
-        sRec.dotMat.opacity = baseOp * sourceVis * alpha;
-        sRec.dotMat.emissiveIntensity = sRec.covered ? 0.55 : 0.1;
-        sRec.dotMesh.scale.setScalar(1.0);
+        const visibility = storyActive ? Math.max(0.24, sourceVis * 0.42) : sourceVis;
+        sRec.dotMat.opacity = (isFocused ? 1.0 : baseOp * visibility) * alpha;
+        sRec.dotMat.emissiveIntensity = isFocused || sRec.covered ? 0.55 : 0.1;
+        sRec.dotMesh.scale.setScalar(isFocused ? 1.6 : 1.0);
         sRec.glowMat.color.setHex(palette.amethyst);
-        sRec.glowMat.opacity = sRec.covered ? palette.glowOpacity * 0.5 * sourceVis * alpha : 0;
+        sRec.glowMat.opacity = palette.glowOpacity * 0.5 * (isFocused ? 1.0 : sRec.covered ? visibility : 0) * alpha;
         const sg = 0.72 * palette.glowScale;
         sRec.glowSprite.scale.set(sg, sg, 1);
       }
+    }
+
+    // Billboard the marks and keep a readable minimum diameter on narrow canvases.
+    const markSize = Math.tan(camera.fov * DEG / 2) * (hostWidth < 768 ? 18 : 14) / hostHeight;
+    for (const { record, isSource, marker } of storyMarks.values()) {
+      const stale = isPrimary && record.isStale;
+      marker.material.color.setHex(isSource
+        ? (stale ? palette.umbra : palette.amethyst)
+        : getBodyColorHex(record.node.state, palette, stale));
+      marker.material.opacity = alpha;
+      record.group.getWorldPosition(marker.position);
+      marker.quaternion.copy(camera.quaternion);
+      const minRadius = camera.position.distanceTo(marker.position) * markSize;
+      marker.scale.setScalar(Math.max(isSource ? 0.34 : 0.56, minRadius));
     }
 
     // 3. Update mutant satellites around their parent quint body
@@ -1649,7 +1738,10 @@ export function createOrrery({
       if (!isReducedMotion) {
         m.satMesh.rotation.y += 1.5 * dt;
       }
-      const mVis = getLevelVisibility(m.parentLevel);
+      const levelVis = getLevelVisibility(m.parentLevel);
+      const mVis = storyActive
+        ? (storyMarks.has(m.orbitPivot.parent) ? 1.0 : Math.max(0.16, levelVis * 0.38))
+        : levelVis;
       m.trackMat.opacity = 0.42 * mVis * alpha;
       m.satMat.opacity = 0.96 * mVis * alpha;
       m.glowMat.opacity = palette.glowOpacity * 0.55 * mVis * alpha;
@@ -1696,11 +1788,18 @@ export function createOrrery({
       e.mat.color.setHex(getEdgeColorHex(e.kind, palette, stale));
 
       let op = EDGE_BASE_OPACITY[e.kind] ?? 0.5;
+      const hasSelection = isPrimary && selectedId !== null;
+      const touchesSelection = hasSelection && (e.from === selectedId || e.to === selectedId);
       if (stale) {
         op = 1.0;
-      } else if (isPrimary && selectedId !== null) {
-        const incident = e.from === selectedId || e.to === selectedId;
-        op = incident ? 1.0 : 0.12;
+      } else if (touchesSelection) {
+        op = 1.0;
+      } else if (storyActive) {
+        const fromFocused = storyMarks.has(e.fromObj.group);
+        const toFocused = storyMarks.has(e.toObj.group);
+        op = fromFocused && toFocused ? 0.95 : fromFocused || toFocused ? op : Math.max(0.12, op * 0.32);
+      } else if (hasSelection) {
+        op = 0.12;
       } else if (activeScope !== 'all') {
         const touchesActive =
           e.fromObj.level === activeScope || e.toObj.level === activeScope;
@@ -1918,7 +2017,9 @@ export function createOrrery({
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
 
-    if (!camAnimating && (activeView === 'hero' || activeView === 'top' || activeView === 'stale')) {
+    if (camAnimating && activeLayer?.storyMarks.size) {
+      transitionCameraTo(activeView);
+    } else if (!camAnimating && (activeLayer?.storyMarks.size || activeView === 'hero' || activeView === 'top' || activeView === 'stale')) {
       const goal = resolveCameraPreset(activeView);
       camBasePos.copy(goal.pos);
       camCurrentTarget.copy(goal.target);
@@ -1980,7 +2081,15 @@ export function createOrrery({
     }
     if (isReducedMotion) {
       stopLoop();
-      requestRender();
+      if (activeLayer?.fading) {
+        activeLayer.opacity = activeLayer.fadeTo;
+        activeLayer.fading = false;
+      }
+      for (const layer of fadingOutLayers) detachAndDisposeLayer(layer);
+      fadingOutLayers = [];
+      transitionCameraTo(activeView, true);
+    } else if (activeLayer?.storyMarks.size) {
+      transitionCameraTo(activeView);
     } else {
       startLoopIfNeeded();
     }
@@ -2007,7 +2116,7 @@ export function createOrrery({
       if (!id) continue;
       const rec = activeLayer.nodeById.get(id);
       if (!rec) continue;
-      if (activeScope !== 'all' && rec.level !== activeScope && !rec.isStale) {
+      if (activeScope !== 'all' && rec.level !== activeScope && !rec.isStale && !activeLayer.storyMarks.has(rec.group)) {
         continue;
       }
       return id;
@@ -2107,6 +2216,7 @@ export function createOrrery({
     setDataset(dataset) {
       if (disposed || !dataset) return;
       const isFirst = currentDataset === null;
+      const hadStoryFocus = activeLayer?.storyMarks.size > 0;
       currentDataset = dataset;
       selectedId = null;
       hoveredId = null;
@@ -2136,6 +2246,7 @@ export function createOrrery({
         activeLayer.fadeTo = 1.0;
         activeLayer.fading = true;
       }
+      if (hadStoryFocus) transitionCameraTo(activeView);
       // Render immediately so any synchronous inspector / screenshot sees the new dataset cleanly
       renderFrame(performance.now());
       startLoopIfNeeded();
@@ -2174,6 +2285,29 @@ export function createOrrery({
       if (disposed) return;
       selectedId = typeof id === 'string' && id.length > 0 ? id : null;
       requestRender();
+    },
+
+    setStoryFocus(focus) {
+      if (disposed || !activeLayer) return;
+      const layer = activeLayer;
+      const hadStoryFocus = layer.storyMarks.size > 0;
+      for (const { marker } of layer.storyMarks.values()) {
+        layer.mounts.storyMarks.remove(marker);
+        marker.material.dispose();
+      }
+      layer.storyMarks.clear();
+
+      if (Array.isArray(focus?.nodeIds)) {
+        for (const id of focus.nodeIds) markStoryFocus(layer, layer.nodeById.get(id), false);
+      }
+      if (Array.isArray(focus?.sourceIds)) {
+        for (const id of focus.sourceIds) markStoryFocus(layer, layer.sourceByKey.get(id), true);
+      }
+      if ((hadStoryFocus || layer.storyMarks.size > 0) && activeView !== 'hero' && activeView !== 'top') {
+        transitionCameraTo(activeView);
+      } else {
+        requestRender();
+      }
     },
 
     setStale(rowIds, sourceLabel) {

@@ -9,7 +9,7 @@ import {
   DIGEST_PREFIX,
   DIGEST_DOMAIN,
 } from "../data/mars-data.js";
-import { isWebGLAvailable, createOrrery } from "./mars-scene.js";
+import { STORY_STEPS, getStoryChapter } from "../data/mars-story.js";
 
 const THEME_KEY = "mars-theme";
 const VALID_THEMES = new Set(["midnight", "vellum"]);
@@ -25,9 +25,14 @@ const state = {
   theme: "midnight",
   reducedMotion: false,
   orrery: null,
+  orreryInit: 0,
   webglUnavailable: false,
   simSeq: 0,
+  storyStep: null,
+  storyBaseline: null,
 };
+
+let storyIntro;
 
 function $(id) {
   return document.getElementById(id);
@@ -193,6 +198,7 @@ function renderNodeList() {
 
     btn.append(dot, label, srState);
     btn.addEventListener("click", () => {
+      exitStory();
       selectNode(node.id, { fromScene: false });
     });
 
@@ -460,6 +466,7 @@ function applyScope(rawScope, { scrollToOrrery = false, silent = false } = {}) {
 }
 
 function updateStaleControlsVisual() {
+  $("orrery-stage")?.classList.toggle("is-stale", state.staleActive);
   const staleBtn = $("btn-stale-sim");
   if (staleBtn) {
     staleBtn.classList.toggle("is-stale", state.staleActive);
@@ -591,8 +598,149 @@ function triggerStaleDemo({ focusStaleRow = true } = {}) {
   announce(`Simulated stale source edit on ${demo.source_label}.`);
 }
 
+function renderStory() {
+  if (!storyIntro) return;
+  const chapter = getStoryChapter(state.datasetKey, state.storyStep);
+  const index = STORY_STEPS.findIndex((step) => step.id === state.storyStep);
+  const { panel, title, description, previous, next, nextLabel, exit, steps, detailLink } = storyIntro;
+
+  panel.dataset.storyActive = String(Boolean(chapter));
+  title.textContent = chapter?.title ?? storyIntro.titleText;
+  description.textContent = chapter?.description ?? storyIntro.descriptionText;
+  previous.disabled = index <= 0;
+  next.disabled = index === STORY_STEPS.length - 1;
+  nextLabel.textContent = chapter ? "Next chapter" : storyIntro.startLabel;
+  exit.hidden = !chapter;
+  if (detailLink) {
+    detailLink.href = chapter?.selectedId ? "#inspector" : storyIntro.detailHref;
+    detailLink.textContent = chapter?.selectedId ? `Inspect ${chapter.selectedId}` : storyIntro.detailText;
+  }
+
+  for (const button of steps) {
+    if (button.dataset.storyStep === state.storyStep) {
+      button.setAttribute("aria-current", "step");
+    } else {
+      button.removeAttribute("aria-current");
+    }
+  }
+}
+
+function syncStoryFocus() {
+  const chapter = getStoryChapter(state.datasetKey, state.storyStep);
+  state.orrery?.setStoryFocus(chapter ? { nodeIds: chapter.nodeIds, sourceIds: chapter.sourceIds } : null);
+}
+
+function showStoryStep(id) {
+  const chapter = getStoryChapter(state.datasetKey, id);
+  if (!chapter || !storyIntro) return;
+
+  const textarea = $("sim-statement");
+  if (!state.storyBaseline) {
+    state.storyBaseline = {
+      scope: state.scope,
+      selectedId: state.selectedId,
+      statement: textarea?.value,
+    };
+  }
+  state.storyStep = id;
+  applyScope(chapter.scope, { silent: true });
+  selectNode(chapter.selectedId);
+  syncStoryFocus();
+  renderStory();
+
+  const demo = getStaleDemo();
+  if (textarea && demo) {
+    const nextStatement = chapter.simulateStale ? mutateStatement(demo.statement) : demo.statement;
+    if (textarea.value !== nextStatement) {
+      textarea.value = nextStatement;
+      void evaluateSimulator();
+    }
+  }
+}
+
+function exitStory({ restoreStatement = true } = {}) {
+  const baseline = state.storyBaseline;
+  if (!baseline) return;
+  state.storyStep = null;
+  state.storyBaseline = null;
+  syncStoryFocus();
+  renderStory();
+  applyScope(baseline.scope, { silent: true });
+  selectNode(baseline.selectedId);
+
+  const textarea = $("sim-statement");
+  if (restoreStatement && textarea && typeof baseline.statement === "string" && textarea.value !== baseline.statement) {
+    textarea.value = baseline.statement;
+    void evaluateSimulator();
+  }
+}
+
+function bindStory() {
+  const panel = $("story-panel");
+  if (!panel) return;
+  const title = $("story-title");
+  const description = $("story-description");
+  const previous = $("story-prev");
+  const next = $("story-next");
+  const exit = $("story-exit");
+  if (!title || !description || !previous || !next || !exit) return;
+  const nextLabel = next.querySelector("[data-story-next-label]") || next;
+  const steps = Array.from(panel.querySelectorAll("button[data-story-step]"));
+  const detailLink = $("story-detail-link");
+
+  storyIntro = {
+    panel, title, description, previous, next, nextLabel, exit, steps, detailLink,
+    titleText: title.textContent,
+    descriptionText: description.textContent,
+    startLabel: nextLabel.textContent.trim(),
+    detailHref: detailLink?.getAttribute("href") ?? "#story",
+    detailText: detailLink?.textContent ?? "",
+  };
+
+  for (const button of steps) {
+    const step = STORY_STEPS.find(({ id }) => id === button.dataset.storyStep);
+    if (!step) continue;
+    button.textContent = step.label;
+    button.addEventListener("click", () => showStoryStep(step.id));
+  }
+  previous.addEventListener("click", () => {
+    const index = STORY_STEPS.findIndex((step) => step.id === state.storyStep);
+    if (index > 0) {
+      showStoryStep(STORY_STEPS[index - 1].id);
+      if (previous.disabled) next.focus();
+    }
+  });
+  next.addEventListener("click", () => {
+    const index = STORY_STEPS.findIndex((step) => step.id === state.storyStep);
+    if (index + 1 < STORY_STEPS.length) {
+      showStoryStep(STORY_STEPS[index + 1].id);
+      if (next.disabled) exit.focus();
+    }
+  });
+  exit.addEventListener("click", () => {
+    exitStory();
+    next.focus();
+  });
+  for (const id of ["cta-walkthrough", "walkthrough-nav-link"]) {
+    $(id)?.addEventListener("click", (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      if (!state.storyStep) showStoryStep(STORY_STEPS[0].id);
+      steps.find((button) => button.dataset.storyStep === state.storyStep)?.focus({ preventScroll: true });
+      panel.scrollIntoView({
+        behavior: state.reducedMotion ? "auto" : "smooth",
+        block: "nearest",
+      });
+    });
+  }
+  renderStory();
+}
+
 function switchDataset(key, { silent = false } = {}) {
   if (!DATASETS[key]) return;
+  if (state.storyBaseline && key === state.datasetKey) return;
+  const storyStep = state.storyStep;
+  state.storyBaseline = null;
   state.datasetKey = key;
   state.selectedId = null;
   state.hoveredId = null;
@@ -645,6 +793,7 @@ function switchDataset(key, { silent = false } = {}) {
   resetSimulator({ syncOrrery: false, silent: true });
 
   setOrreryStatus(`Showing ${dataset.label}: ${dataset.summary.rows} rows, ${dataset.summary.edges} edges.`);
+  if (storyStep) showStoryStep(storyStep);
   if (!silent) {
     announce(`Loaded ${dataset.label} dataset.`);
   }
@@ -694,6 +843,7 @@ function bindScopeControls() {
   if (filterEl) {
     for (const btn of filterEl.querySelectorAll("button.seg-btn[data-scope]")) {
       btn.addEventListener("click", () => {
+        exitStory();
         applyScope(btn.dataset.scope, { scrollToOrrery: false });
       });
     }
@@ -701,6 +851,7 @@ function bindScopeControls() {
 
   for (const btn of document.querySelectorAll("button.level-select[data-level]")) {
     btn.addEventListener("click", () => {
+      exitStory();
       applyScope(btn.dataset.level, { scrollToOrrery: true });
     });
   }
@@ -710,6 +861,7 @@ function bindStaleControls() {
   const staleBtn = $("btn-stale-sim");
   if (staleBtn) {
     staleBtn.addEventListener("click", () => {
+      exitStory();
       triggerStaleDemo({ focusStaleRow: true });
     });
   }
@@ -717,6 +869,7 @@ function bindStaleControls() {
   const resetBtn = $("btn-stale-reset");
   if (resetBtn) {
     resetBtn.addEventListener("click", () => {
+      exitStory();
       resetSimulator({ syncOrrery: true });
     });
   }
@@ -724,6 +877,7 @@ function bindStaleControls() {
   const textarea = $("sim-statement");
   if (textarea) {
     textarea.addEventListener("input", () => {
+      exitStory({ restoreStatement: false });
       void evaluateSimulator({ syncOrrery: true, focusStaleRow: false });
     });
   }
@@ -731,6 +885,7 @@ function bindStaleControls() {
   const simRun = $("sim-run");
   if (simRun) {
     simRun.addEventListener("click", () => {
+      exitStory();
       triggerStaleDemo({ focusStaleRow: true });
     });
   }
@@ -738,6 +893,7 @@ function bindStaleControls() {
   const simReset = $("sim-reset");
   if (simReset) {
     simReset.addEventListener("click", () => {
+      exitStory();
       resetSimulator({ syncOrrery: true });
     });
   }
@@ -931,11 +1087,18 @@ function bindHeroScrollParallax() {
 function bindKeyboardShortcuts() {
   // U8: Escape clears node selection from #orrery, #node-list, #inspector, or document
   document.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape" || state.selectedId === null) return;
+    if (e.key !== "Escape") return;
     const target = e.target;
     if (target && (target.tagName === "TEXTAREA" || target.tagName === "INPUT")) {
       return;
     }
+    if (state.storyStep !== null) {
+      const focusWasInStory = storyIntro?.panel.contains(target);
+      exitStory();
+      if (focusWasInStory) storyIntro.next.focus();
+      return;
+    }
+    if (state.selectedId === null) return;
     selectNode(null, { fromScene: false });
     announce("Cleared selected node.");
   });
@@ -948,6 +1111,7 @@ function syncOrreryFromState() {
   state.orrery.setDataset(dataset);
   state.orrery.setScope(state.scope);
   state.orrery.selectNode(state.selectedId);
+  syncStoryFocus();
   if (state.staleActive && state.staleRows.size > 0 && state.staleSourceLabel) {
     state.orrery.setStale(Array.from(state.staleRows), state.staleSourceLabel);
     state.orrery.setView("stale");
@@ -957,37 +1121,39 @@ function syncOrreryFromState() {
   }
 }
 
-function initOrrery() {
+async function initOrrery() {
   const stage = $("orrery-stage");
   const canvas = $("orrery-canvas");
   const fallback = $("orrery-fallback");
   if (!stage || !canvas) return;
 
-  if (state.orrery) {
-    state.orrery.dispose();
-    state.orrery = null;
-  }
+  if (state.orrery) return;
 
+  const initId = ++state.orreryInit;
   let instance = null;
-  if (isWebGLAvailable()) {
-    try {
+  try {
+    const { isWebGLAvailable, createOrrery } = await import("./mars-scene.js");
+    if (initId !== state.orreryInit) return;
+    if (isWebGLAvailable()) {
       instance = createOrrery({
         canvas,
         host: stage,
         theme: state.theme,
         reducedMotion: state.reducedMotion,
       });
-    } catch {
-      instance = null;
     }
+  } catch {
+    // Keep the HTML controls usable when the optional renderer cannot load.
   }
 
+  if (initId !== state.orreryInit) return;
   state.orrery = instance;
   state.webglUnavailable = !instance;
 
   if (!instance) {
     canvas.hidden = true;
     if (fallback) fallback.hidden = false;
+    stage.dataset.renderer = "fallback";
     setOrreryStatus("WebGL unavailable; showing static orrery diagram and interactive node list.");
     return;
   }
@@ -1014,14 +1180,23 @@ function initOrrery() {
 
   instance.on("select", (detail) => {
     const id = detail && detail.id ? detail.id : null;
-    selectNode(id, { fromScene: true });
+    const wasInStory = state.storyStep !== null;
+    if (wasInStory && !id) {
+      instance.selectNode(state.selectedId);
+      return;
+    }
+    exitStory();
+    selectNode(id, { fromScene: !wasInStory });
   });
+
+  syncOrreryFromState();
 }
 
 // P1-16 (U1): register pagehide/pageshow once outside initOrrery for full bfcache resilience
 function bindLifecycleEvents() {
   window.addEventListener("pagehide", (e) => {
     if (e.persisted) return;
+    state.orreryInit += 1;
     if (state.orrery) {
       state.orrery.dispose();
       state.orrery = null;
@@ -1033,8 +1208,7 @@ function bindLifecycleEvents() {
     const stored = readStoredTheme();
     applyTheme(stored, { persist: false, silent: true });
     if (!state.orrery) {
-      initOrrery();
-      syncOrreryFromState();
+      void initOrrery();
     } else {
       state.orrery.setTheme(state.theme);
     }
@@ -1055,7 +1229,7 @@ function boot() {
   state.theme = readStoredTheme();
   applyTheme(state.theme, { persist: false, silent: true });
 
-  initOrrery();
+  bindStory();
   bindLifecycleEvents();
   bindThemeToggle();
   bindDatasetSwitcher();
@@ -1067,6 +1241,7 @@ function boot() {
   bindKeyboardShortcuts();
 
   switchDataset(state.datasetKey, { silent: true });
+  void initOrrery();
 }
 
 if (document.readyState === "loading") {

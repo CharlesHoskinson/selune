@@ -81,7 +81,7 @@
       <nav id="site-nav" aria-label="Primary">
         <ul>
           <li><a href="#orrery">Orrery</a></li>
-          <li><a href="#story">Walkthrough</a></li>
+          <li><a id="walkthrough-nav-link" href="#story">Walkthrough</a></li>
           <li><a href="#first-check">First Check</a></li>
           <li><a href="#scope">Assurance Levels</a></li>
           <li><a href="#grammar">Grammar</a></li>
@@ -160,6 +160,31 @@
             <span class="orrery-legend-item"><i class="state-dot state-recorded" aria-hidden="true"></i> Trust / constants</span>
             <span class="orrery-legend-item"><i class="state-dot state-stale" aria-hidden="true"></i> Stale source</span>
           </div>
+        </section>
+
+        <section id="story-panel" aria-labelledby="story-title" tabindex="-1">
+          <div>
+            <h2 id="story-title">Follow one requirement</h2>
+            <p id="story-description" aria-live="polite" aria-atomic="true">Trace a requirement from its source sentence through bounded search and model proof. Then inspect an implementation obligation and see how a source edit affects the audited graph.</p>
+          </div>
+          <div class="story-actions">
+            <button type="button" id="story-prev" class="btn btn-ghost" disabled>Previous chapter</button>
+            <button type="button" id="story-next" class="btn">
+              <span data-story-next-label>Start walkthrough</span>
+              <svg class="icon" aria-hidden="true"><use href="#i-arrow-right"/></svg>
+            </button>
+            <button type="button" id="story-exit" class="btn btn-ghost" hidden>Exit walkthrough</button>
+          </div>
+          <nav aria-label="Walkthrough chapters">
+            <ol class="story-chapters" role="list">
+              <li><button type="button" class="btn btn-ghost" data-story-step="source">Source</button></li>
+              <li><button type="button" class="btn btn-ghost" data-story-step="search">Bounded search</button></li>
+              <li><button type="button" class="btn btn-ghost" data-story-step="proof">Model proof</button></li>
+              <li><button type="button" class="btn btn-ghost" data-story-step="implementation">Implementation</button></li>
+              <li><button type="button" class="btn btn-ghost" data-story-step="change">Source edit</button></li>
+            </ol>
+          </nav>
+          <a id="story-detail-link" class="story-examples" href="#story">Read the Token Escrow code examples</a>
         </section>
       </div>
 

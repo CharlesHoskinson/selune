@@ -608,6 +608,33 @@ extern "js" fn run_playwright_mars_audit_ffi(
   #|         sel_mut_digest: selStale.current,
   #|       };
   #|
+  #|       // The walkthrough drives the same live graph and digest simulator.
+  #|       const chapter = (id) => page.locator(`#story-panel [data-story-step="${id}"]`);
+  #|       await page.locator('#cta-walkthrough').click();
+  #|       if ((await chapter('source').getAttribute('aria-current')) !== 'step' ||
+  #|           (await page.locator('#insp-id').innerText()) !== 'Conservation') {
+  #|         out.check_failures.push('The hero walkthrough action did not select the real source binding');
+  #|       }
+  #|       await page.locator('#story-next').click();
+  #|       if ((await chapter('search').getAttribute('aria-current')) !== 'step' ||
+  #|           (await page.locator('#scope-filter [data-scope="1"]').getAttribute('aria-pressed')) !== 'true') {
+  #|         out.check_failures.push('The walkthrough did not frame Level 1 for bounded search');
+  #|       }
+  #|       await chapter('change').click();
+  #|       await page.waitForFunction(() => document.querySelector('[data-node-id="Conservation"].is-stale'));
+  #|       await page.locator('#dataset-switch [data-dataset="selune_commit_queue"]').click();
+  #|       await page.waitForFunction(() => document.querySelector('[data-node-id="QueueImplementation"].is-stale'));
+  #|       if ((await chapter('change').getAttribute('aria-current')) !== 'step') {
+  #|         out.check_failures.push('Switching modules lost the current walkthrough chapter');
+  #|       }
+  #|       await page.locator('#story-prev').click();
+  #|       await page.waitForFunction(() => !document.querySelector('[data-node-id="QueueImplementation"].is-stale'));
+  #|       await page.locator('#story-exit').click();
+  #|       if ((await page.locator('#story-panel [aria-current="step"]').count()) !== 0 ||
+  #|           (await page.locator('#scope-filter [data-scope="all"]').getAttribute('aria-pressed')) !== 'true') {
+  #|         out.check_failures.push('Exiting the walkthrough did not restore the manual explorer');
+  #|       }
+  #|
   #|       // 7. Interactive Stage / Grammar Tabs (all 6 tabs + Home/ArrowRight keyboard nav)
   #|       for (const key of tabKeys) {
   #|         await page.locator(`#grammar-tabs button.grammar-tab[data-tab="${key}"]`).click();

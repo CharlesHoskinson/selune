@@ -2,6 +2,8 @@
 
 This folder holds a static, single-page site for MARS 1.0. Its centerpiece is the Celestial Proof Orrery: a Three.js view of two real MARS modules, `token_escrow` and `selune_commit_queue`. The three rings are the three assurance levels. Each body is a row of the resolved obligation graph, and its color shows the audited state of that row.
 
+The walkthrough follows a requirement from the source statement through bounded search, model proof and implementation refinement. Its last chapter edits the statement and shows which binding becomes stale. The walkthrough and the inspector also work when the browser uses the static diagram.
+
 The site has no build step and no external requests. Three.js and the fonts ship in `vendor/`.
 
 ## Run locally
@@ -26,18 +28,18 @@ The site is then at `<pages-url>/mars-3d/`. All paths are relative, so the copy 
 
 ## Verify
 
-`verify_mars_site.py` serves the folder on an ephemeral port and drives headless Chromium with WebGL through Playwright. It fails on any of these:
+`./bin/selune verify-mars-site` serves the folder on an ephemeral port. The MoonBit verifier drives Chromium with WebGL through Playwright. It fails on any of these:
 
 - a console error or a page error
 - a request with status 400 or higher, or any request to another host
 - horizontal overflow at 1280, 768 or 375 px wide
 - a blank canvas
-- a broken control
+- a broken control or walkthrough step
 
-It writes screenshots and `report.json` to `_verify/`. The driver needs a Python with `playwright` or `patchright` and an installed Chromium. The script uses `MARS_VERIFY_PYTHON` if it is set, then the Python that runs it. It honors `PLAYWRIGHT_BROWSERS_PATH`.
+Run it from the repository root with MoonBit, Node.js, Playwright and Chromium installed.
 
 ```bash
-python3 verify_mars_site.py
+./bin/selune verify-mars-site
 ```
 
 ## Layout
@@ -46,6 +48,7 @@ python3 verify_mars_site.py
 |---|---|
 | `index.html` | The page: hero and orrery, a five-step walkthrough of one requirement, the first check, the assurance levels and trust model, the grammar workbench, the `stale-source` simulator and the two modules |
 | `data/mars-data.js` | The rows, edges, sources and mutants of both modules, and the `stale-source` demo strings |
+| `data/mars-story.js` | Walkthrough chapters and the graph nodes and sources they focus |
 | `data/source/*.graph.json` | The graphs from `./bin/selune mars emit-graph` (native MoonBit `libs/mars`). The data module is extracted from these files. |
 | `js/mars-scene.js` | The orrery: rings, bodies, filaments, camera views, the theme palette and the staleness pulse |
 | `js/mars-ui.js` | The controls: module switch, scope filter, inspector and node list, grammar tabs, copy buttons, simulator and theme toggle |
