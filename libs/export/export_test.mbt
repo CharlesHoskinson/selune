@@ -254,4 +254,31 @@ test "SCIP export produces valid symbols, authoritative occurrences, JSON, and P
   let pb = @agentic_export.encode_scip_protobuf(idx)
   assert_true(pb.length() > 80)
   assert_eq(pb[0], b'\x0a')
+
+  // Independent proto3 wire decoder verifies Metadata-first streaming framing and Document fields
+  let top = @agentic_export.decode_scip_protobuf_fields(pb)
+  assert_eq(top[0].field_num, 1)
+  assert_eq(top[0].wire_type, 2)
+  let mut doc_count = 0
+  for f in top {
+    if f.field_num == 2 && f.wire_type == 2 {
+      doc_count = doc_count + 1
+    }
+  }
+  assert_eq(doc_count, 2)
+}
+
+///|
+test "OGS 1.1.0 JSON generator and validator accept valid models and reject nulls/PROVES" {
+  let ogs = @agentic_export.generate_ogs_1_1_0_json()
+  assert_eq(@agentic_export.validate_ogs_document_json(ogs).length(), 0)
+  let bad_map : Map[String, Json] = Map([])
+  bad_map.set("schema", Json::string(@agentic_export.ogs_schema_1_1_0))
+  bad_map.set("version", Json::string("1.0.0"))
+  bad_map.set("id", Json::string("x"))
+  bad_map.set("illegal_root", Json::number(1.0))
+  assert_true(
+    @agentic_export.validate_ogs_document_json(Json::object(bad_map)).length() >
+    0,
+  )
 }

@@ -1,0 +1,62 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_schemas"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn check_schema(@json.Json) -> Array[String]
+
+pub fn compile_regex(String) -> Result[Regex, String]
+
+pub fn generate_ogs_json(@json.Json) -> Result[String, String]
+
+pub fn generate_ogs_model(@json.Json) -> Result[@json.Json, String]
+
+pub fn generate_ogs_yaml(@json.Json) -> Result[String, String]
+
+pub fn is_json_integer(@json.Json) -> Bool
+
+pub fn json_deep_clone(@json.Json) -> @json.Json
+
+pub fn json_equal(@json.Json, @json.Json) -> Bool
+
+pub fn json_to_yaml(@json.Json) -> String
+
+pub let ogs_yaml_header : String
+
+pub fn parse_yaml(String) -> Result[@json.Json, String]
+
+pub fn pascal_to_kebab(String) -> String
+
+pub fn regex_is_match(String, String) -> Result[Bool, String]
+
+pub fn resolve_json_pointer(@json.Json, String) -> Result[@json.Json, String]
+
+pub fn unicode_char_count(String) -> Int32
+
+pub fn validate_ogs_rules(@json.Json) -> Array[String]
+
+pub fn validate_schema(@json.Json, @json.Json) -> Array[ValidationError]
+
+// Errors
+
+// Types and methods
+pub struct Regex {
+  pattern : String
+  // private fields
+}
+pub fn Regex::is_match(Self, String) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub struct ValidationError {
+  path : String
+  message : String
+}
+pub fn ValidationError::format(Self) -> String
+
+// Type aliases
+
+// Traits

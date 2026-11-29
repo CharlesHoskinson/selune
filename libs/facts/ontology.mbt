@@ -30,6 +30,31 @@ pub(all) suberror FactError {
   OverlayExpired(String)
   MissingShard(String)
   ParseError(String)
+  SchemaValidationFailed(String)
+}
+
+///|
+pub fn FactError::message(self : FactError) -> String {
+  match self {
+    UnsupportedSchemaVersion(m) => "UnsupportedSchemaVersion: " + m
+    CrossRevisionEdge(m) => "CrossRevisionEdge: " + m
+    MergedProvenanceForbidden(m) => "MergedProvenanceForbidden: " + m
+    UnqualifiedProvesForbidden(m) => "UnqualifiedProvesForbidden: " + m
+    UnknownEntityType(m) => "UnknownEntityType: " + m
+    UnknownRelationshipType(m) => "UnknownRelationshipType: " + m
+    InvalidIdentifier(m) => "InvalidIdentifier: " + m
+    ManifestDigestMismatch(m) => "ManifestDigestMismatch: " + m
+    ManifestSignatureInvalid(m) => "ManifestSignatureInvalid: " + m
+    OverlayExpired(m) => "OverlayExpired: " + m
+    MissingShard(m) => "MissingShard: " + m
+    ParseError(m) => "ParseError: " + m
+    SchemaValidationFailed(m) => "SchemaValidationFailed: " + m
+  }
+}
+
+///|
+pub impl Show for FactError with output(self, logger) {
+  logger.write_string(self.message())
 }
 
 ///|

@@ -1,0 +1,22 @@
+pkgtype(kind: "executable")
+
+import {
+  "hoskinson/agentic_facts" @facts,
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+
+options(
+  "native-stub": [ "facts_stub.c" ],
+  "link": { "native": { "cc-link-flags": "-lsqlite3" } },
+  targets: {
+    "main.mbt": [ "native", "wasm", "js" ],
+    "ddl.mbt": [ "native", "wasm", "js" ],
+    "sqlite_store.mbt": [ "native", "wasm", "js" ],
+    "workspace_indexer.mbt": [ "native", "wasm", "js" ],
+    "selftest.mbt": [ "native", "wasm", "js" ],
+    "host_native.mbt": [ "native" ],
+    "host_nonnative.mbt": [ "wasm", "js", "wasm-gc" ],
+  },
+)
