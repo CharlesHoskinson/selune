@@ -1,0 +1,13 @@
+pkgtype(kind: "executable")
+
+import {
+  "selune/mars_site_verify" @mv,
+}
+
+options(
+  link: {
+    "js": {
+      "format": "cjs",
+    },
+  },
+)

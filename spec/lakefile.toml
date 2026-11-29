@@ -1,0 +1,23 @@
+# Lake project manifest for Selûne formal verification proofs (`spec/`).
+# Closes R15.16 / F1: pins Lean 4.35.0 (`lean-toolchain`), Quint v0.35.0 Lean
+# embedding (`quint-lean`), and Veil 2.0 (`57447722e7f25f06c75cff8735d10d41697afc14`,
+# resolved transitively by `quint-lean`), matching `toolchain.lock`.
+#
+# Usage (with `quint` and `lake` on PATH):
+#   cd spec && lake build
+
+name = "selune-spec"
+version = "0.1.0"
+defaultTargets = ["commit_queue_proofs", "cell_lifecycle_proofs"]
+
+[[require]]
+name = "quint-lean"
+git = "https://github.com/quint-co/quint"
+rev = "8f5ca049111972f3cb64e7b4e5c18e71275b4dd3"
+subDir = "lean"
+
+[[lean_lib]]
+name = "commit_queue_proofs"
+
+[[lean_lib]]
+name = "cell_lifecycle_proofs"
