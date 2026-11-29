@@ -3216,7 +3216,7 @@ pub fn mc_audio_plan_cue(
 }
 
 ///|
-/// Audio kernel export 8: Footstep stride accumulator (`0.45` blocks) or rate-limited step.
+/// Audio kernel export 8: Footstep stride accumulator or rate-limited step.
 #export_name("mc_audio_footstep")
 pub fn mc_audio_footstep(
   horiz_dist : Double,
