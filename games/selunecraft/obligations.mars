@@ -1,0 +1,319 @@
+mars 1.0
+module SeluneCraftV2 version 2.0.0
+-- SeluneCraft v2 obligation ledger. Paths resolve relative to games/selunecraft/.
+-- The root DrWatt manifest gives native identities only to SC2-001..SC2-016, so
+-- this pinned overlay supplies identities for all 34 statements.
+source drwatt "../../requirements.json" identities "spec/identities.json" sha256 "289e6cdb54e2f2db89fdfcca7608a5b5173024c2f45bd31808c6525c10594c79"
+
+constants SpecPins:
+  note "Raw SHA-256 pins of the v2 narrative specification and the DrWatt manifest. Each extraction reads one natural literal at the named line."
+  extract ChestSlots from "../../specifications/selunecraft-v2.md:78" sha256 "560faff71c1ce77b1bac374ddf94c7a15c4e50a972b34c846a4ed1f7c668ce84"
+  extract CreativeHunger from "../../specifications/selunecraft-v2.md:27" sha256 "560faff71c1ce77b1bac374ddf94c7a15c4e50a972b34c846a4ed1f7c668ce84"
+  extract ManifestVersion from "../../requirements.json:2" sha256 "a59dfce36c6e24eacc56c363c5afe004172d8cd18d1fd3055ba59ab90e0042f2"
+  math 0, 1, 20, 64
+end
+
+-- Level 1: bounded Quint search, witness and mutants.
+quint Survival:
+  file "spec/survival_crafting.qnt" sha256 "3f4008fc00847832ede7ee1a7c890178546231ef0e05873195996a9901ead030"
+  main survival_crafting
+  version "0.35.0"
+  checks inv_items_conserved, inv_vitals_bounded, inv_durability_monotone, inv_chest_conserved, inv_furnace_bounded, inv_capacity, inv_all
+  ir "spec/survival_crafting.ir.json" sha256 "8b0be7c006764183bf59f0f9db731eccad1d43ef1afc8b6c578c802606ba3d8d"
+  witness wit_tool_worn
+  mode simulation
+  bounds { max-steps = 60, max-samples = 20000, seed = 7 }
+  note "Random simulation reaches wit_tool_worn. It does not reach a smelted ingot; the run craftAndSmeltTest reaches wit_crafted_and_smelted in 19 steps."
+  mutant "Duplicating chest transfer" file "spec/mutants/duplicating_chest.qnt" sha256 "8cefca4493cc2b1ddcad7a9993456a3e9160e399231f40a9fe60fbb6564c54a3" expect violates inv_items_conserved, inv_all
+  mutant "Unclamped damage" file "spec/mutants/unclamped_damage.qnt" sha256 "234031695d07d07d1ef5e188f6488ed64093c0449a770b9a9c686d9e24d66b04" expect violates inv_vitals_bounded, inv_all
+  models inv_items_conserved ItemConservation
+  models inv_vitals_bounded VitalsBounded
+  models inv_durability_monotone DurabilityMonotone
+  models inv_chest_conserved ChestConservation
+  models inv_furnace_bounded FurnaceBounded
+  models inv_capacity SlotCapacity
+  models inv_all CombinedSafety
+  conjunction inv_all = inv_items_conserved, inv_vitals_bounded, inv_durability_monotone, inv_chest_conserved, inv_furnace_bounded, inv_capacity
+end
+
+-- Level 2: Veil 2.0 and Lean 4.35.0 inductive proofs of the model invariants.
+-- No proof file exists yet, so each row is open.
+
+requirement ItemConservation:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v2 formal lane"
+  THE `inv_items_conserved` SHALL PROVE "In every reachable state of survival_crafting, the count of each item kind in the inventory, chest, world and furnace equals the minted count minus the burned count."
+  intent "Prove inv_items_conserved inductively with Veil over the pinned IR."
+  covers "7b2e8c41-5f06-4a9d-8e17-c4d3a2b6f915" digest "sha256-ears-utf8-v1:5e6d4054b5bfd3b992aa9a50b7a7c2cfc4b3dc7f6c58c4fb5852fbfe79cd46d6"
+  covers "2e4f7b90-9c13-4d6a-b8e5-0a1f3c7d6e37" digest "sha256-ears-utf8-v1:e692ec31d7f2c3bd47aca91d93bb2c4e21ec4c86f9aeffb8b36af7b06d960882"
+  covers "0f6a2d9b-7e31-4c58-b9d4-8a2e5f1c7b04" digest "sha256-ears-utf8-v1:5036554e525a337e11110658a913ec6039edddd59244668dce1f0b5dd5bd9330"
+end
+
+requirement VitalsBounded:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v2 formal lane"
+  THE `inv_vitals_bounded` SHALL PROVE "In every reachable state of survival_crafting, player health and player hunger lie in the closed range 0 to 20."
+  covers "a3c94e27-1b5d-4e86-8f02-7d6a1c3b9e42" digest "sha256-ears-utf8-v1:e99f557260a69146b02564a038f4a1e23d5f1a04aa7144ac4d352731edfe9a0e"
+end
+
+requirement DurabilityMonotone:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v2 formal lane"
+  THE `inv_durability_monotone` SHALL PROVE "In every reachable transition of survival_crafting that keeps the tool serial number, the tool durability does not increase."
+  covers "4d8b2f61-0e95-4c3a-a7f6-9b1d5e2c8a59" digest "sha256-ears-utf8-v1:631090902009eb13a66f2740b0a85fb9ab445f8d06270acbdf309bdf629f13d8"
+end
+
+requirement ChestConservation:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v2 formal lane"
+  THE `inv_chest_conserved` SHALL PROVE "In every reachable state of survival_crafting, the chest count of each item kind equals the items moved into the chest minus the items moved out."
+  covers "c95d1a73-3e8b-4f20-a6c9-1b7e4d0f8a26" digest "sha256-ears-utf8-v1:f3dfd7cec860e5afbed0fccb4a3e0f0ea48cb85c4758208075883b3aa04cc418"
+end
+
+requirement FurnaceBounded:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v2 formal lane"
+  THE `inv_furnace_bounded` SHALL PROVE "In every reachable state of survival_crafting, the furnace slots are nonnegative, the output slot holds at most 64 items and the burn and smelt timers stay in range."
+  covers "9a1c6e38-4b72-4f05-9d3a-6e8b2c1f0d48" digest "sha256-ears-utf8-v1:7167ef36c31f78619f9cd161f45f1c912621553446d5c17894f4934d3f4f5cdb"
+end
+
+requirement SlotCapacity:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v2 formal lane"
+  THE `inv_capacity` SHALL PROVE "In every reachable state of survival_crafting, every slot count is nonnegative and the inventory and chest totals stay within 36 and 27 stacks of 64 items."
+  covers "7b2e8c41-5f06-4a9d-8e17-c4d3a2b6f915" digest "sha256-ears-utf8-v1:5e6d4054b5bfd3b992aa9a50b7a7c2cfc4b3dc7f6c58c4fb5852fbfe79cd46d6"
+end
+
+requirement CombinedSafety:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v2 formal lane"
+  THE `inv_all` SHALL PROVE "In every reachable state of survival_crafting, all six survival invariants hold together."
+  covers "3f5b8e94-2a06-4c7d-8b31-9e4f0a6d5c36" digest "sha256-ears-utf8-v1:eeb5f1353a1189c5c0434567c74220838af8d960142b6a8a85d7a881c5db176c"
+end
+
+-- Level 3: moon prove obligations on games/selunecraft/src/survival/kernel/.
+-- All 8 pure-Int kernel obligations are discharged live by `moon prove` (Z3 5.3.3).
+-- MARS 1.0 reserves `status stubbed` + `proof lean`/`proof veil` for Lean/Veil proofs,
+-- so each row records `x-moonprove.status "proved"` and is backed by `EV_MOON_PROVE_KERNEL`.
+
+requirement ClampVital:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v2 survival kernel lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "src/survival/kernel/kernel.mbt::clamp_vital"
+  THE `clamp_vital` SHALL PROVE "For every integer input, the result of clamp_vital lies in the closed range 0 to 20 and equals the input when the input is already in that range."
+  covers "a3c94e27-1b5d-4e86-8f02-7d6a1c3b9e42" digest "sha256-ears-utf8-v1:e99f557260a69146b02564a038f4a1e23d5f1a04aa7144ac4d352731edfe9a0e"
+end
+
+requirement ApplyDamage:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v2 survival kernel lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "src/survival/kernel/kernel.mbt::apply_damage"
+  THE `apply_damage` SHALL PROVE "For health in 0 to 20 and a nonnegative damage amount, the result of apply_damage lies in 0 to 20 and is not greater than the input health."
+  covers "e81b5f60-2c9a-4d37-a4e8-3f0c6b7d2a93" digest "sha256-ears-utf8-v1:3a1046337843e9441df3472eece8aadd882262e54c7f943282abd163b9c47cc6"
+  covers "0f6a2d9b-7e31-4c58-b9d4-8a2e5f1c7b04" digest "sha256-ears-utf8-v1:5036554e525a337e11110658a913ec6039edddd59244668dce1f0b5dd5bd9330"
+end
+
+requirement ApplyFood:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v2 survival kernel lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "src/survival/kernel/kernel.mbt::apply_food"
+  THE `apply_food` SHALL PROVE "For hunger in 0 to 20 and a nonnegative food value, the result of apply_food lies in 0 to 20 and is not less than the input hunger."
+  covers "a3c94e27-1b5d-4e86-8f02-7d6a1c3b9e42" digest "sha256-ears-utf8-v1:e99f557260a69146b02564a038f4a1e23d5f1a04aa7144ac4d352731edfe9a0e"
+end
+
+requirement MergeStacks:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v2 survival kernel lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "src/survival/kernel/kernel.mbt::merge_stacks"
+  THE `merge_stacks` SHALL PROVE "For two nonnegative stack counts and a stack limit of 1 or 64, merge_stacks returns two nonnegative counts whose sum equals the input sum and whose first count is at most the stack limit."
+  covers "7b2e8c41-5f06-4a9d-8e17-c4d3a2b6f915" digest "sha256-ears-utf8-v1:5e6d4054b5bfd3b992aa9a50b7a7c2cfc4b3dc7f6c58c4fb5852fbfe79cd46d6"
+end
+
+requirement SplitStack:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v2 survival kernel lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "src/survival/kernel/kernel.mbt::split_stack"
+  THE `split_stack` SHALL PROVE "For a stack count from 1 to 64, split_stack returns two nonnegative counts whose sum equals the input count."
+  covers "7b2e8c41-5f06-4a9d-8e17-c4d3a2b6f915" digest "sha256-ears-utf8-v1:5e6d4054b5bfd3b992aa9a50b7a7c2cfc4b3dc7f6c58c4fb5852fbfe79cd46d6"
+end
+
+requirement ContainerTransfer:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v2 survival kernel lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "src/survival/kernel/kernel.mbt::transfer"
+  THE `transfer` SHALL PROVE "For source and target slot counts within their stack limits, transfer conserves the sum of both counts and keeps each count within its stack limit."
+  covers "c95d1a73-3e8b-4f20-a6c9-1b7e4d0f8a26" digest "sha256-ears-utf8-v1:f3dfd7cec860e5afbed0fccb4a3e0f0ea48cb85c4758208075883b3aa04cc418"
+end
+
+requirement WearTool:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v2 survival kernel lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "src/survival/kernel/kernel.mbt::wear_tool"
+  THE `wear_tool` SHALL PROVE "For a positive durability, wear_tool returns the durability minus 1, so durability never increases and never becomes negative."
+  covers "4d8b2f61-0e95-4c3a-a7f6-9b1d5e2c8a59" digest "sha256-ears-utf8-v1:631090902009eb13a66f2740b0a85fb9ab445f8d06270acbdf309bdf629f13d8"
+end
+
+requirement FurnaceTick:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v2 survival kernel lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "src/survival/kernel/kernel.mbt::furnace_tick"
+  THE `furnace_tick` SHALL PROVE "For a furnace state whose counts are nonnegative and whose output slot holds at most 64 items, furnace_tick keeps those bounds and conserves the input count plus the output count except for one recorded smelt."
+  covers "9a1c6e38-4b72-4f05-9d3a-6e8b2c1f0d48" digest "sha256-ears-utf8-v1:7167ef36c31f78619f9cd161f45f1c912621553446d5c17894f4934d3f4f5cdb"
+end
+
+-- Implementation rows outside the arithmetic kernel. They close through the
+-- held-out acceptance suite, not through moon prove.
+
+requirement CraftAtomic:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v2 survival lane"
+  THE `craft` SHALL PROVE "A confirmed craft removes exactly the recipe inputs and adds exactly the recipe output, or leaves the inventory unchanged."
+  covers "2e4f7b90-9c13-4d6a-b8e5-0a1f3c7d6e37" digest "sha256-ears-utf8-v1:e692ec31d7f2c3bd47aca91d93bb2c4e21ec4c86f9aeffb8b36af7b06d960882"
+end
+
+requirement GameModeRules:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v2 survival lane"
+  THE `GameModeRules` SHALL PROVE "The damage, hunger, drop, consumption and flight rules of the world follow the game mode chosen at world creation."
+  covers "5d0f3c1e-8a47-4f2b-9c61-2e7b0a9d4f11" digest "sha256-ears-utf8-v1:7d0635b510750fcd926485f2d5315d234aa95d1840908b55d92f9f0f4891aaaf"
+end
+
+requirement WorldGeneration:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v2 world lane"
+  THE `World.generate` SHALL PROVE "Two worlds generated from the same seed have the same world hash and contain the three v2 biomes, cave mouths and the four ore bands."
+  covers "b6e3a9d2-7c48-4f1e-8b05-2d9f6a3c1e60" digest "sha256-ears-utf8-v1:0f8f866ad811c551d9b14667412d70b5b47873d20c4f8d0d36f94bf287c332ea"
+end
+
+requirement BlockSimulation:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v2 world lane"
+  THE `block_tick` SHALL PROVE "Flowing water spreads at most 7 blocks from a source, unsupported sand falls 1 voxel per tick and doors toggle between open and closed."
+  covers "1c7f4e85-6a29-4b3d-9e70-5f2a8d6b4c71" digest "sha256-ears-utf8-v1:52f6f5b262ce434a25a4ea054ef3040bd4ee89f4162fa0b0545b10fb8054fa39"
+end
+
+requirement EntityCombat:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v2 entities lane"
+  THE `EntityCombat` SHALL PROVE "Mobs spawn under the v2 light and time rules and each melee hit applies damage, knockback, 500 ms invulnerability frames and loot drops."
+  covers "f2a8d5c4-3b61-4e97-a1d8-7c0e9b5f2d82" digest "sha256-ears-utf8-v1:df31716753cd52fc544d09870938a13a9bed707fb377df5c7791d102813f6e8a"
+end
+
+requirement SkyAndLight:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v2 world lane"
+  THE `SkyAndLight` SHALL PROVE "The day lasts 20 minutes, the lunar phase advances through 8 phases and block light falls by 1 per voxel from level 15."
+  covers "6e9d3b17-8f42-4a5c-b2e6-0d7c1a9f3b93" digest "sha256-ears-utf8-v1:b9d6ac470cd65d929e447be783efdeef1e84e4aaccff2fee952784cfc60c6dad"
+end
+
+requirement SaveDeterminism:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v2 persistence lane"
+  THE `SaveDeterminism` SHALL PROVE "Loading a saved delta onto its seed gives the same world hash as the world that was saved."
+  covers "8b4c0f29-1d75-4e3a-9f86-3a5e7d2c0b14" digest "sha256-ears-utf8-v1:892571940ae727f5666aac47c79178e1292f9288d8db9f2c39dc8651b63d3647"
+end
+
+requirement AudioMixer:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v2 audio lane"
+  THE `AudioMixer` SHALL PROVE "The mixer plays all 23 cues of the cue sheet on their buses at their target loudness, crossfades the music beds over 4 seconds and pans spatial cues."
+  covers "d07a5e62-9c38-4b1f-a4d9-8e6b3f0c2a25" digest "sha256-ears-utf8-v1:0837893c9135b53c055ce2383092cbc883299dd718c2c2415a113d65acb017f8"
+end
+
+requirement KernelRelease:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v2 formal lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "src/survival/kernel"
+  THE `KernelRelease` SHALL PROVE "Every Level 3 row of this module has a moon prove discharge on the released kernel."
+  covers "3f5b8e94-2a06-4c7d-8b31-9e4f0a6d5c36" digest "sha256-ears-utf8-v1:eeb5f1353a1189c5c0434567c74220838af8d960142b6a8a85d7a881c5db176c"
+end
+
+evidence EV_MOON_PROVE_KERNEL "Live moon prove SMT discharge of games/selunecraft/src/survival/kernel":
+  kind test
+  label measured
+  tool moon_prove
+  backs ClampVital, ApplyDamage, ApplyFood, MergeStacks, SplitStack, ContainerTransfer, WearTool, FurnaceTick, KernelRelease
+  receipt "src/survival/kernel/moon-prove.receipt.txt" sha256 "a87c1304190270c71b778f041be79a9b8faa0d57d8b77f344ba772399349d0ab" tree "ab765307536f2bce926e8b91b13db5c10a96fb84"
+  note "1 of 1 packages proved, 8/8 goals proved live via moon prove (Why3 + Z3 5.3.3) on zero-import pure-Int src/survival/kernel/kernel.mbt; 0 proof_axiomatized, 0 timeouts."
+end

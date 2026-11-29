@@ -169,7 +169,7 @@ pub fn break_target(world : @world.World, player : Player) -> Int {
 
 ///|
 /// Checks whether unit voxel `[bx, bx+1] x [by, by+1] x [bz, bz+1]` intersects player's AABB.
-fn voxel_overlaps_player(
+pub fn voxel_overlaps_player(
   player : Player,
   bx : Int,
   by : Int,

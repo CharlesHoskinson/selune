@@ -1,0 +1,152 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/selunecraft/src/entities"
+
+import {
+  "hoskinson/selunecraft/src/physics",
+  "hoskinson/selunecraft/src/survival",
+  "hoskinson/selunecraft/src/world",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const ASTAR_MAX_NODES : Int32 = 256
+
+pub const ASTAR_MAX_RADIUS : Int32 = 16
+
+pub const ENTITY_INSTANCE_FLOATS : Int32 = 8
+
+pub const INVULN_DURATION_MS : Int32 = 500
+
+pub const ITEM_DESPAWN_MS : Int32 = 300000
+
+pub const ITEM_PICKUP_RADIUS : Double = 1.5
+
+pub const KNOCKBACK_HORIZ : Double = 0.4
+
+pub const KNOCKBACK_VERT : Double = 0.36
+
+pub const MAX_FALLING_BLOCKS : Int32 = 64
+
+pub const MAX_ITEMS : Int32 = 256
+
+pub const MAX_MOBS : Int32 = 64
+
+pub const MELEE_RANGE : Double = 3.0
+
+pub fn can_spawn_hostile_at(@world.World, Int32, Int32, Int32, Bool) -> Bool
+
+pub fn can_spawn_passive_at(@world.World, Int32, Int32, Int32) -> Bool
+
+pub fn find_next_step(@world.World, Int32, Int32, Int32, Int32, Int32, Int32) -> PathStep
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum AiState {
+  Idle
+  Wander
+  Flee
+  Chase
+  Attack
+}
+
+pub(all) struct AudioHint {
+  cue : String
+  x : Double
+  y : Double
+  z : Double
+}
+
+pub(all) struct EntityWorld {
+  mobs : FixedArray[Mob?]
+  items : FixedArray[ItemEntity?]
+  falling : FixedArray[FallingBlock?]
+  rng : @world.Xorshift64
+  mut mob_count : Int32
+  mut item_count : Int32
+  mut falling_count : Int32
+  mut spawn_timer_ms : Int32
+}
+pub fn EntityWorld::hit_mob(Self, Int32, Int32, Double, Double) -> Int32
+pub fn EntityWorld::new(UInt64) -> Self
+pub fn EntityWorld::pack_instances(Self) -> FixedArray[Float]
+pub fn EntityWorld::player_melee_attack(Self, @physics.Player, @survival.Slot) -> (Int32, AudioHint?)
+pub fn EntityWorld::run_spawn_pass(Self, @world.World, @physics.Player, @survival.SkyState) -> Int32
+pub fn EntityWorld::spawn_drops(Self, Array[@survival.ItemDrop]) -> Unit
+pub fn EntityWorld::spawn_falling_block(Self, @world.FallingBlockSpawn) -> Bool
+pub fn EntityWorld::spawn_item(Self, @survival.ItemDrop) -> Int32
+pub fn EntityWorld::spawn_mob(Self, MobKind, Double, Double, Double, health? : Int32, is_small? : Bool) -> Int32
+pub fn EntityWorld::step(Self, @world.World, @physics.Player, @survival.Vitals, @survival.Inventory, @survival.GameMode, @survival.SkyState, Int32) -> (Bool, Array[AudioHint])
+pub fn EntityWorld::world_item_count(Self, @survival.ItemId) -> Int32
+
+pub(all) struct FallingBlock {
+  block_id : Int32
+  meta : Int32
+  x : Int32
+  mut y : Int32
+  z : Int32
+  mut tick_acc_ms : Int32
+}
+
+pub(all) struct ItemEntity {
+  item : @survival.ItemId
+  mut count : Int32
+  durability : Int32
+  mut x : Double
+  mut y : Double
+  mut z : Double
+  mut vx : Double
+  mut vy : Double
+  mut vz : Double
+  mut age_ms : Int32
+}
+
+pub(all) struct Mob {
+  kind : MobKind
+  mut x : Double
+  mut y : Double
+  mut z : Double
+  mut vx : Double
+  mut vy : Double
+  mut vz : Double
+  mut yaw : Double
+  mut health : Int32
+  mut ai : AiState
+  mut invuln_ms : Int32
+  mut state_timer_ms : Int32
+  mut attack_cd_ms : Int32
+  mut burn_timer_ms : Int32
+  mut burning : Bool
+  mut is_small : Bool
+  mut anim : Double
+  mut last_astar_nodes : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MobKind {
+  MoonWisp
+  GlowSheep
+  UmbraSlime
+  ShadowStalker
+}
+pub fn MobKind::attack_damage(Self, Bool) -> Int32
+pub fn MobKind::from_key(String) -> Self?
+pub fn MobKind::half_width(Self, Bool) -> Double
+pub fn MobKind::height(Self, Bool) -> Double
+pub fn MobKind::is_hostile(Self) -> Bool
+pub fn MobKind::max_health(Self) -> Int32
+pub fn MobKind::to_int(Self) -> Int32
+pub fn MobKind::to_key(Self) -> String
+
+pub(all) struct PathStep {
+  found : Bool
+  next_x : Int32
+  next_y : Int32
+  next_z : Int32
+  nodes_expanded : Int32
+}
+
+// Type aliases
+
+// Traits

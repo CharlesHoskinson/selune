@@ -10,10 +10,6 @@ pub const AIR_ACCEL : Double = 14.0
 
 pub const AIR_DRAG : Double = 1.5
 
-pub const ARENA_MAX : Double = 111.0
-
-pub const ARENA_MIN : Double = 1.0
-
 pub const FLY_SPEED : Double = 11.0
 
 pub const GRAVITY : Double = -22.0
@@ -42,6 +38,8 @@ pub const SWIM_SPEED : Double = 3.4
 
 pub const WALK_SPEED : Double = 5.4
 
+pub fn aabb_collides_world(@world.World, Double, Double, Double, Double, Double) -> Bool
+
 pub fn break_target(@world.World, Player) -> Int32
 
 pub fn hotbar_block(Int32) -> Int32
@@ -57,6 +55,8 @@ pub fn raycast_player(@world.World, Player, Double) -> RayHit
 pub fn raycast_voxel(@world.World, Double, Double, Double, Double, Double, Double, Double) -> RayHit
 
 pub fn step_player(@world.World, Player, Double, Double, Double, Double, Bool, input_mask? : Int32) -> Unit
+
+pub fn voxel_overlaps_player(Player, Int32, Int32, Int32) -> Bool
 
 // Errors
 
@@ -79,7 +79,11 @@ pub(all) struct Player {
   mut selected_slot : Int32
   mut blocks_broken : Int32
   mut blocks_placed : Int32
+  mut highest_air_y : Double
+  mut fall_distance : Double
+  mut last_landed_fall : Double
 }
+pub fn Player::reset_to_spawn(Self, @world.World) -> Unit
 pub fn Player::spawn(@world.World) -> Self
 
 pub(all) struct RayHit {

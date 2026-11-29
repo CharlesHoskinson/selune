@@ -1,0 +1,336 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/selunecraft/src/survival"
+
+import {
+  "hoskinson/selunecraft/src/physics",
+  "hoskinson/selunecraft/src/world",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const BACKPACK_SLOTS : Int32 = 27
+
+pub const CHEST_SLOTS : Int32 = 27
+
+pub const CRAFT_GRID_SLOTS : Int32 = 9
+
+pub const DAY_DURATION_S : Double = 1200.0
+
+pub const DAY_TICKS : Int32 = 24000
+
+pub const DROWN_INTERVAL_MS : Int32 = 1000
+
+pub const HOTBAR_SLOTS : Int32 = 9
+
+pub const HUNGER_DRAIN_MS : Int32 = 40000
+
+pub const INVENTORY_SLOTS : Int32 = 36
+
+pub const ITEM_TOOL_SWORD : Int32 = 4
+
+pub const LUNAR_PHASES : Int32 = 8
+
+pub const MAX_OXYGEN : Int32 = 10
+
+pub const MAX_VITAL : Int32 = 20
+
+pub const OXYGEN_DRAIN_MS : Int32 = 1000
+
+pub const OXYGEN_REFILL_MS : Int32 = 200
+
+pub const REGEN_INTERVAL_MS : Int32 = 4000
+
+pub const SMELT_TIME_MS : Int32 = 10000
+
+pub const STARVE_INTERVAL_MS : Int32 = 4000
+
+pub fn all_recipes() -> Array[Recipe]
+
+pub fn block_break_drops(Int32, Bool, Int32, Int32, Int32, @world.Xorshift64) -> Array[ItemDrop]
+
+pub fn calc_break_time(Int32, Slot) -> (Int32, Bool)
+
+pub fn crack_stage(Int32, Int32) -> Int32
+
+pub fn craft_confirm(Inventory, Int32) -> Int32
+
+pub fn craft_preview(FixedArray[Slot], Int32) -> Slot
+
+pub fn difficulty_starvation_floor(Difficulty) -> Int32
+
+pub fn item_from_block(Int32) -> ItemId?
+
+pub fn lunar_night_brightness(Int32) -> Double
+
+pub fn lunar_spawn_mult(Int32) -> Double
+
+pub fn match_recipe(FixedArray[Slot], Int32) -> Recipe?
+
+pub fn mode_allows_flight(GameMode) -> Bool
+
+pub fn mode_consumes_placed(GameMode) -> Bool
+
+pub fn mode_drains_hunger(GameMode) -> Bool
+
+pub fn mode_drops_blocks(GameMode) -> Bool
+
+pub fn mode_instant_break(GameMode) -> Bool
+
+pub fn mode_takes_damage(GameMode) -> Bool
+
+pub fn mode_void_death_y(GameMode) -> Double
+
+pub fn smelt_output_for(ItemId, Bool) -> (ItemId?, Bool)
+
+pub fn step_mining(BreakProgress, @world.World, Inventory, Int32, GameMode, Bool, @physics.RayHit, Int32, @world.Xorshift64) -> (Int32, Array[ItemDrop])
+
+pub fn wear_held_tool(Inventory, Int32) -> Unit
+
+// Errors
+
+// Types and methods
+#derive(Eq, Hash, @debug.Debug)
+pub(all) struct BlockPos {
+  x : Int32
+  y : Int32
+  z : Int32
+}
+
+pub(all) struct BreakProgress {
+  mut active : Bool
+  mut bx : Int32
+  mut by : Int32
+  mut bz : Int32
+  mut elapsed_ms : Int32
+  mut required_ms : Int32
+  mut stage : Int32
+}
+pub fn BreakProgress::new() -> Self
+pub fn BreakProgress::reset(Self) -> Unit
+
+pub(all) struct Container {
+  slots : FixedArray[Slot]
+}
+pub fn Container::add_item(Self, ItemId, Int32, durability? : Int32) -> Int32
+pub fn Container::click_slot(Self, Int32, Inventory, Int32, Bool) -> Bool
+pub fn Container::drain_as_drops(Self, Double, Double, Double) -> Array[ItemDrop]
+pub fn Container::new() -> Self
+pub fn Container::total_count(Self, ItemId) -> Int32
+
+pub(all) struct ContainerStore {
+  chests : Map[BlockPos, Container]
+}
+pub fn ContainerStore::get_or_create(Self, BlockPos) -> Container
+pub fn ContainerStore::new() -> Self
+pub fn ContainerStore::remove_and_drop(Self, BlockPos) -> Array[ItemDrop]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Difficulty {
+  Moonmeadow
+  Astral
+}
+pub fn Difficulty::from_int(Int32) -> Self
+pub fn Difficulty::from_name(String) -> Self?
+pub fn Difficulty::to_int(Self) -> Int32
+pub fn Difficulty::to_name(Self) -> String
+
+pub(all) struct Furnace {
+  mut input : Slot
+  mut fuel : Slot
+  mut output : Slot
+  mut burn_left_ms : Int32
+  mut burn_total_ms : Int32
+  mut progress_ms : Int32
+  mut state : FurnaceState
+  mut alloy_primed : Bool
+}
+pub fn Furnace::click_slot(Self, Int32, Inventory, Int32, Bool) -> Bool
+pub fn Furnace::drain_as_drops(Self, Double, Double, Double) -> Array[ItemDrop]
+pub fn Furnace::new() -> Self
+pub fn Furnace::tick(Self, Int32, Bool) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FurnaceState {
+  Idle
+  Burning
+}
+pub fn FurnaceState::to_name(Self) -> String
+
+pub(all) struct FurnaceStore {
+  furnaces : Map[BlockPos, Furnace]
+}
+pub fn FurnaceStore::get_or_create(Self, BlockPos) -> Furnace
+pub fn FurnaceStore::new() -> Self
+pub fn FurnaceStore::remove_and_drop(Self, BlockPos) -> Array[ItemDrop]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GameMode {
+  Survival
+  Creative
+}
+pub fn GameMode::from_int(Int32) -> Self
+pub fn GameMode::from_name(String) -> Self?
+pub fn GameMode::to_int(Self) -> Int32
+pub fn GameMode::to_name(Self) -> String
+
+pub(all) struct Inventory {
+  slots : FixedArray[Slot]
+  mut cursor : Slot
+  craft_grid : FixedArray[Slot]
+}
+pub fn Inventory::add_item(Self, ItemId, Int32, durability? : Int32) -> Int32
+pub fn Inventory::can_fit(Self, ItemId, Int32) -> Bool
+pub fn Inventory::click_slot(Self, Int32, Int32, Bool) -> Bool
+pub fn Inventory::consume_one(Self, Int32) -> Bool
+pub fn Inventory::drain_all_as_drops(Self, Double, Double, Double) -> Array[ItemDrop]
+pub fn Inventory::drop_selected(Self, Int32, Bool, Double, Double, Double) -> ItemDrop?
+pub fn Inventory::get_slot(Self, Int32) -> Slot
+pub fn Inventory::new() -> Self
+pub fn Inventory::new_creative() -> Self
+pub fn Inventory::return_craft_and_cursor(Self, Double, Double, Double) -> Array[ItemDrop]
+pub fn Inventory::set_slot(Self, Int32, Slot) -> Unit
+pub fn Inventory::total_count(Self, ItemId) -> Int32
+
+pub(all) struct ItemDrop {
+  item : ItemId
+  count : Int32
+  durability : Int32
+  x : Double
+  y : Double
+  z : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ItemId {
+  Grass
+  Dirt
+  Stone
+  Sand
+  Wood
+  Leaves
+  Marble
+  Glass
+  Lantern
+  TearsCrystal
+  Cobblestone
+  Planks
+  CoalOre
+  IronOre
+  MoonsteelOre
+  CraftingTable
+  Furnace
+  Chest
+  Torch
+  Door
+  Snow
+  SilverpineLog
+  SilverpineLeaves
+  CanyonSandstone
+  StarlightSand
+  GlowCactus
+  Moonflower
+  StarrootBlock
+  GlowWool
+  Stick
+  Coal
+  RawIron
+  IronIngot
+  RawMoonsteel
+  MoonsteelIngot
+  TearsShard
+  SilverfireIngot
+  WispDust
+  UmbraGel
+  ShadeBone
+  RawGlowMutton
+  GlowMutton
+  Moonberry
+  Starroot
+  BakedStarroot
+  WoodPickaxe
+  WoodAxe
+  WoodShovel
+  WoodSword
+  StonePickaxe
+  StoneAxe
+  StoneShovel
+  StoneSword
+  MoonsteelPickaxe
+  MoonsteelAxe
+  MoonsteelShovel
+  MoonsteelSword
+  SilverfirePickaxe
+  SilverfireAxe
+  SilverfireShovel
+  SilverfireSword
+}
+pub fn ItemId::display_name(Self) -> String
+pub fn ItemId::food_value(Self) -> Int32
+pub fn ItemId::from_key(String) -> Self?
+pub fn ItemId::fuel_burn_ms(Self) -> Int32
+pub fn ItemId::is_tool(Self) -> Bool
+pub fn ItemId::max_durability(Self) -> Int32
+pub fn ItemId::max_stack(Self) -> Int32
+pub fn ItemId::melee_damage(Self) -> Int32
+pub fn ItemId::placeable_block(Self) -> Int32
+pub fn ItemId::tile_id(Self) -> Int32
+pub fn ItemId::to_key(Self) -> String
+pub fn ItemId::tool_kind(Self) -> Int32
+pub fn ItemId::tool_speed(Self) -> Int32
+pub fn ItemId::tool_tier(Self) -> Int32
+
+pub(all) struct Recipe {
+  id : String
+  kind : RecipeKind
+  output : ItemId
+  output_count : Int32
+  needs_table : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RecipeKind {
+  Shaped(Int32, Int32, Array[ItemId?])
+  Shapeless(Array[ItemId])
+}
+
+pub(all) struct SkyState {
+  mut tod : Double
+  mut lunar_phase : Int32
+}
+pub fn SkyState::daylight(Self) -> Double
+pub fn SkyState::is_night(Self) -> Bool
+pub fn SkyState::new(tod? : Double, lunar_phase? : Int32) -> Self
+pub fn SkyState::night_brightness(Self) -> Double
+pub fn SkyState::phase_name(Self) -> String
+pub fn SkyState::spawn_mult(Self) -> Double
+pub fn SkyState::step(Self, Double) -> Unit
+pub fn SkyState::step_tick(Self) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Slot {
+  Empty
+  Stack(ItemId, Int32, Int32)
+}
+
+pub(all) struct Vitals {
+  mut health : Int32
+  mut hunger : Int32
+  mut oxygen : Int32
+  mut dead : Bool
+  mut death_cause : String
+  mut hunger_timer_ms : Int32
+  mut regen_timer_ms : Int32
+  mut starve_timer_ms : Int32
+  mut oxygen_drain_ms : Int32
+  mut oxygen_refill_ms : Int32
+  mut drown_timer_ms : Int32
+}
+pub fn Vitals::damage(Self, Int32, String, GameMode, bypass_creative? : Bool) -> Bool
+pub fn Vitals::eat(Self, ItemId) -> Bool
+pub fn Vitals::new() -> Self
+pub fn Vitals::respawn(Self, @physics.Player, @world.World) -> Unit
+pub fn Vitals::step(Self, Int32, GameMode, Difficulty, @physics.Player, Inventory, is_active? : Bool) -> (Bool, Array[ItemDrop])
+
+// Type aliases
+
+// Traits
