@@ -712,13 +712,85 @@ test "Audit2: chest and furnace break preflight prevents item loss at 256-slot c
 }
 
 ///|
-test "Audit2: save restore rejects hostile mobs inside Moonstone Shrine sanctuary" {
+test "Audit3 P0-3: legacy save with hostile inside shrine loads and expels hostile outside sanctuary" {
   let _ = mc_new_world(0, 42, 0, 0)
-  let bad_hostile_save = "{\"schema\":\"selunecraft-save/2\",\"seed\":\"42\",\"mode\":\"survival\",\"tod\":0.75,\"lunar_phase\":0,\"player\":{\"x\":56.5,\"y\":25.0,\"z\":56.5,\"yaw\":0.0,\"pitch\":0.0,\"health\":20,\"hunger\":20,\"oxygen\":10,\"difficulty\":\"moonmeadow\"},\"inventory\":[],\"containers\":[],\"furnaces\":[],\"entities\":[[\"shadow_stalker\",56.5,25.0,56.5,20]],\"voxel_delta\":[]}"
-  assert_eq(mc_load(bad_hostile_save), 0)
+  let legacy_hostile_save = "{\"schema\":\"selunecraft-save/2\",\"seed\":\"42\",\"mode\":\"survival\",\"tod\":0.75,\"lunar_phase\":0,\"player\":{\"x\":56.5,\"y\":25.0,\"z\":56.5,\"yaw\":0.0,\"pitch\":0.0,\"health\":20,\"hunger\":20,\"oxygen\":10,\"difficulty\":\"moonmeadow\"},\"inventory\":[],\"containers\":[],\"furnaces\":[],\"entities\":[[\"shadow_stalker\",56.5,25.0,56.5,20]],\"voxel_delta\":[]}"
+  assert_true(mc_load(legacy_hostile_save) != 0)
+  let st = get_or_init_state()
+  assert_eq(st.entities.mob_count, 1)
+  for slot in st.entities.mobs {
+    match slot {
+      Some(m) if m.kind.is_hostile() =>
+        assert_false(@entities.is_in_shrine_sanctuary(m.x, m.z))
+      _ => ()
+    }
+  }
 
   // Passive mob at shrine center + hostile mob strictly outside 18-block sanctuary loads cleanly!
   let good_save = "{\"schema\":\"selunecraft-save/2\",\"seed\":\"42\",\"mode\":\"survival\",\"tod\":0.75,\"lunar_phase\":0,\"player\":{\"x\":56.5,\"y\":25.0,\"z\":56.5,\"yaw\":0.0,\"pitch\":0.0,\"health\":20,\"hunger\":20,\"oxygen\":10,\"difficulty\":\"moonmeadow\"},\"inventory\":[],\"containers\":[],\"furnaces\":[],\"entities\":[[\"glow_sheep\",56.5,25.0,56.5,8],[\"shadow_stalker\",80.5,25.0,56.5,20]],\"voxel_delta\":[]}"
   assert_true(mc_load(good_save) != 0)
   assert_eq(get_or_init_state().entities.mob_count, 2)
+}
+
+///|
+test "Audit3 P0-4: death at 256 world + 36 inv capacity preserves cursor and crafting-grid items" {
+  let _ = mc_new_world(0, 42, 0, 0)
+  let st = get_or_init_state()
+  // Fill all 256 world item slots with distinct non-stackable swords
+  for i in 0..<@entities.MAX_ITEMS {
+    let _ = st.entities.spawn_item({
+      item: @survival.MoonsteelSword,
+      count: 1,
+      durability: 100 + i,
+      x: 10.0,
+      y: 25.0,
+      z: 10.0,
+    })
+  }
+  assert_eq(st.entities.item_count, @entities.MAX_ITEMS)
+  // Fill all 36 main inventory slots with non-stackable swords
+  for i in 0..<@survival.INVENTORY_SLOTS {
+    st.inv.slots[i] = @survival.Stack(@survival.StoneSword, 1, 50 + i)
+  }
+  // Place distinct carried items in cursor and crafting grid
+  st.inv.cursor = @survival.Stack(@survival.SilverfireSword, 1, 512)
+  st.inv.craft_grid[0] = @survival.Stack(@survival.TearsCrystal, 7, 0)
+  st.inv.craft_grid[1] = @survival.Stack(@survival.Torch, 3, 0)
+  let before_swords = st.inv.total_count(@survival.StoneSword)
+  let before_silverfire = st.inv.total_count(@survival.SilverfireSword)
+  let before_crystal = st.inv.total_count(@survival.TearsCrystal)
+  let before_torch = st.inv.total_count(@survival.Torch)
+  // Trigger survival death
+  let _ = st.vitals.damage(99, "Test fatal", @survival.Survival)
+  let drops = st.inv.drain_all_as_drops(st.player.x, st.player.y + 0.5, st.player.z)
+  let rem = emit_drops_conserving(st, drops, true)
+  assert_eq(rem.length(), 0)
+  assert_eq(st.inv.total_count(@survival.StoneSword), before_swords)
+  assert_eq(st.inv.total_count(@survival.SilverfireSword), before_silverfire)
+  assert_eq(st.inv.total_count(@survival.TearsCrystal), before_crystal)
+  assert_eq(st.inv.total_count(@survival.Torch), before_torch)
+}
+
+///|
+test "Audit3 P2-1: mc_view_proj_mat4 rejects Float32 overflow from finite 1e39 Double input" {
+  let _ = mc_new_world(0, 42, 0, 0)
+  let buf = mc_view_proj_mat4(1.0e39, 20.0, 56.5, 0.0, 0.0, 72.0, 1.5, 0.0, 0.0)
+  assert_eq(buf.length(), 35)
+  for i in 0..<35 {
+    let v = buf.get(i).to_double()
+    assert_false(v.is_nan())
+    assert_false(v.is_inf())
+  }
+}
+
+///|
+test "Sol Seat 3: mc_cam_step applies full raw mouse look immediately with zero lag" {
+  mc_cam_set_angles(0.0, 0.0)
+  mc_cam_pointer_lock(true, 1000.0)
+  // First sample after lock is grace-dropped; second sample accepted
+  let _ = mc_cam_mouse_delta(0.0, 0.0, true, 1001.0, 1.0, false)
+  assert_true(mc_cam_mouse_delta(50.0, -20.0, true, 1090.0, 1.0, false))
+  let _ = mc_cam_step(0.016, true, true, false, false, false, 4.0, 0.0, 72.0)
+  assert_eq(mc_cam_yaw(), mc_cam_target_yaw())
+  assert_eq(mc_cam_pitch(), mc_cam_target_pitch())
 }

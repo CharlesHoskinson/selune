@@ -35,7 +35,7 @@ extern "c" fn ffi_unlink(path_buf : Bytes, path_len : Int) -> Int = "sc2_unlink"
 
 ///|
 #borrow(path_buf)
-extern "c" fn ffi_mkdir_p(path_buf : Bytes, path_len : Int) -> Int = "sc2_mkdir_p"
+extern "c" fn ffi_mkdir_p_open_nofollow(path_buf : Bytes, path_len : Int) -> Int = "sc2_mkdir_p_open_nofollow"
 
 ///|
 #borrow(name_buf, out_buf)
@@ -242,9 +242,14 @@ fn host_unlink(path : String) -> Bool {
 }
 
 ///|
-fn host_mkdir_p(path : String) -> Bool {
+fn host_mkdir_p_open_nofollow(path : String) -> Int? {
   let pb = @utf8.encode(path)
-  ffi_mkdir_p(pb, pb.length()) == 0
+  let fd = ffi_mkdir_p_open_nofollow(pb, pb.length())
+  if fd < 0 {
+    None
+  } else {
+    Some(fd)
+  }
 }
 
 ///|

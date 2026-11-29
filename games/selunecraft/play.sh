@@ -128,15 +128,72 @@ const mime = {
   ".ico": "image/x-icon",
 };
 http.createServer((req, res) => {
-  const urlPath = decodeURIComponent((req.url || "/").split("?")[0]);
+  let urlPath;
+  try {
+    urlPath = decodeURIComponent((req.url || "/").split("?")[0]);
+  } catch {
+    res.writeHead(400);
+    return res.end("Bad Request");
+  }
+  if (urlPath.includes("\0")) {
+    res.writeHead(400);
+    return res.end("Bad Request");
+  }
   let filePath = path.resolve(root, "." + urlPath);
-  if (!filePath.startsWith(root)) { res.writeHead(403); return res.end("Forbidden"); }
-  if (fs.existsSync(filePath) && fs.statSync(filePath).isDirectory()) filePath = path.join(filePath, "index.html");
-  if (!fs.existsSync(filePath)) { res.writeHead(404); return res.end("Not found"); }
-  const stat = fs.statSync(filePath);
-  const ext = path.extname(filePath).toLowerCase();
-  res.writeHead(200, { "Content-Type": mime[ext] || "application/octet-stream", "Content-Length": stat.size, "Cache-Control": "no-cache" });
+  const rootPrefix = root.endsWith(path.sep) ? root : root + path.sep;
+  if (filePath !== root && !filePath.startsWith(rootPrefix)) {
+    res.writeHead(403);
+    return res.end("Forbidden");
+  }
+  let realFile;
+  try {
+    let st = fs.statSync(filePath);
+    if (st.isDirectory()) filePath = path.join(filePath, "index.html");
+    realFile = fs.realpathSync(filePath);
+    if (realFile !== root && !realFile.startsWith(rootPrefix)) {
+      res.writeHead(403);
+      return res.end("Forbidden");
+    }
+  } catch {
+    res.writeHead(404);
+    return res.end("Not found");
+  }
+  const stat = fs.statSync(realFile);
+  if (!stat.isFile()) { res.writeHead(404); return res.end("Not found"); }
+  const ext = path.extname(realFile).toLowerCase();
+  const contentType = mime[ext] || "application/octet-stream";
+  const rangeHdr = req.headers.range;
+  if (rangeHdr && typeof rangeHdr === "string") {
+    const m = /^bytes=(\d*)-(\d*)$/.exec(rangeHdr.trim());
+    if (!m || (!m[1] && !m[2])) {
+      res.writeHead(416, { "Content-Range": `bytes */${stat.size}` });
+      return res.end();
+    }
+    let start = m[1] ? Number(m[1]) : Math.max(0, stat.size - Number(m[2]));
+    let end = m[2] ? (m[1] ? Number(m[2]) : stat.size - 1) : stat.size - 1;
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start >= stat.size || end < start) {
+      res.writeHead(416, { "Content-Range": `bytes */${stat.size}` });
+      return res.end();
+    }
+    end = Math.min(end, stat.size - 1);
+    const len = end - start + 1;
+    res.writeHead(206, {
+      "Content-Type": contentType,
+      "Content-Range": `bytes ${start}-${end}/${stat.size}`,
+      "Content-Length": len,
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "no-cache",
+    });
+    if (req.method === "HEAD") return res.end();
+    return fs.createReadStream(realFile, { start, end }).pipe(res);
+  }
+  res.writeHead(200, {
+    "Content-Type": contentType,
+    "Content-Length": stat.size,
+    "Accept-Ranges": "bytes",
+    "Cache-Control": "no-cache",
+  });
   if (req.method === "HEAD") return res.end();
-  fs.createReadStream(filePath).pipe(res);
+  fs.createReadStream(realFile).pipe(res);
 }).listen(port, host);
 ' "${SCRIPT_DIR}" "${HOST}" "${PORT}"

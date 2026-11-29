@@ -1732,21 +1732,25 @@ pub fn AudioMixerKernel::plan_toggle_time(
   current_day_gain~ : Double = 1.0,
   current_night_gain~ : Double = 1.0,
 ) -> (MusicBedCommand, CueCommand?) {
-  let music_cmd = self.update_music(
-    if is_midnight {
-      0.75
-    } else {
-      0.25
-    },
-    true,
-    now_sec,
-    current_day_gain~,
-    current_night_gain~,
-  )
-  let chime = self.plan_cue(
-    "shrine_chime",
-    pos=Some(shrine_pos()),
-    gain_scale=0.65,
-  )
+  let target_tod = if is_midnight { 0.75 } else { 0.25 }
+  // When the 10-track OST owns the music bus, NEVER raise legacy beds underneath it.
+  // Otherwise (legacy-only fallback), run the 4s day/night bed crossfade as before.
+  let music_cmd = if self.ost.using_album_audio() {
+    self.active_music_bed = MusicBed::from_tod(target_tod)
+    self.hold_music_cmd()
+  } else {
+    self.update_music(
+      target_tod,
+      true,
+      now_sec,
+      current_day_gain~,
+      current_night_gain~,
+    )
+  }
+  // Non-spatial confirmation chime so Day/Night toggle is clearly audible anywhere in the world.
+  let chime = match self.plan_cue("shrine_chime", pos=None, gain_scale=0.65) {
+    Some(c) => Some({ ..c, spatial: false, panner: None })
+    None => None
+  }
   (music_cmd, chime)
 }

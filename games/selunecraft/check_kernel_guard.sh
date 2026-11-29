@@ -80,22 +80,30 @@ for file in "${mbt_files[@]}"; do
       fi
     fi
 
-    # Check 2: every @kernel.apply_damage( call site must clamp health via @kernel.clamp_vital( nearby
+    # Check 2: every @kernel.apply_damage(arg1, ...) call site must clamp the EXACT
+    # first argument via @kernel.clamp_vital( — either inline or bound to the exact
+    # variable `let <arg1> = @kernel.clamp_vital(...)` in the preceding 6 lines (`Audit3 P1-6`).
     if [[ "${code}" == *"@kernel.apply_damage("* ]]; then
       apply_damage_sites=$((apply_damage_sites + 1))
       has_clamp=0
-      if [[ "${code}" == *"@kernel.clamp_vital("* ]]; then
+      after_call="${code#*@kernel.apply_damage(}"
+      first_arg="${after_call%%,*}"
+      # Trim leading/trailing whitespace
+      first_arg="${first_arg#"${first_arg%%[![:space:]]*}"}"
+      first_arg="${first_arg%"${first_arg##*[![:space:]]}"}"
+      if [[ "${first_arg}" == "@kernel.clamp_vital("* ]]; then
         has_clamp=1
-      else
+      elif [[ "${first_arg}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+        re_bind_exact="(^|[^A-Za-z0-9_])(let[[:space:]]+(mut[[:space:]]+)?)?${first_arg}[[:space:]]*=[[:space:]]*@kernel\.clamp_vital\("
         for prev in "${recent_lines[@]}"; do
-          if [[ "${prev}" == *"@kernel.clamp_vital("* ]]; then
+          if [[ "${prev}" =~ ${re_bind_exact} ]]; then
             has_clamp=1
             break
           fi
         done
       fi
       if [[ "${has_clamp}" -eq 0 ]]; then
-        echo "VIOLATION [unclamped @kernel.apply_damage]: ${rel}:${lineno}: ${raw_line}" >&2
+        echo "VIOLATION [unclamped @kernel.apply_damage arg '${first_arg}']: ${rel}:${lineno}: ${raw_line}" >&2
         violations=$((violations + 1))
       fi
     fi

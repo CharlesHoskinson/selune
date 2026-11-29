@@ -1977,6 +1977,8 @@ kbd {
       renderOstState(false);
     }
 
+    let ostPlaySeq = 0;
+
     function renderOstState(shouldStartAudio) {
       if (!ostAudio) return;
       const st = JSON.parse(mbt.lc_ost_state_json(ostBase));
@@ -2008,10 +2010,13 @@ kbd {
         if (ostTimeDur) ostTimeDur.textContent = t.durationHint;
       }
       if (shouldStartAudio) {
+        const seq = ++ostPlaySeq;
         ostAudio.play().then(() => {
+          if (seq !== ostPlaySeq) return;
           mbt.lc_ost_set_playing(true);
           if (ostPlayBtn) ostPlayBtn.textContent = "Pause";
         }).catch(() => {
+          if (seq !== ostPlaySeq) return;
           mbt.lc_ost_set_playing(false);
           if (ostPlayBtn) ostPlayBtn.textContent = "Play";
         });
@@ -2118,6 +2123,32 @@ kbd {
           if (ostPlayBtn) ostPlayBtn.textContent = "Play";
         }
       });
+      ostAudio.addEventListener("error", () => {
+        mbt.lc_ost_set_playing(false);
+        if (ostPlayBtn) ostPlayBtn.textContent = "Play";
+      });
+      ostAudio.addEventListener("stalled", () => {
+        if (ostAudio.paused) return;
+        const seq = ostPlaySeq;
+        setTimeout(() => {
+          if (seq === ostPlaySeq && ostAudio.readyState < 3 && !ostAudio.paused) {
+            ostAudio.play().catch(() => {});
+          }
+        }, 1200);
+      });
+    }
+
+    if (stageIframe) {
+      stageIframe.addEventListener("load", () => {
+        if (!stageShell || stageShell.hidden) return;
+        const src = stageIframe.getAttribute("src") || "";
+        if (!src || src === "about:blank") return;
+        // Hand keyboard focus cleanly to the embedded game iframe so W/T/Space reach SelûneCraft immediately
+        if (document.activeElement === stageExitBtn || document.activeElement === document.body || document.activeElement === launchEmbedBtn) {
+          try { stageIframe.focus({ preventScroll: true }); } catch {}
+          try { stageIframe.contentWindow?.focus?.(); } catch {}
+        }
+      });
     }
 
     function openEmbeddedStage() {
@@ -2134,7 +2165,7 @@ kbd {
       stageIframe.setAttribute("src", url);
       stageShell.hidden = false;
       document.body.classList.add("stage-active");
-      if (stageExitBtn) stageExitBtn.focus();
+      try { stageIframe.focus({ preventScroll: true }); } catch {}
     }
 
     function closeEmbeddedStage() {

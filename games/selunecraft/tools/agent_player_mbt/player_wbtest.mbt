@@ -60,6 +60,7 @@ test "parse_cli: start default flags" {
       assert_eq(opts.url, None)
       assert_eq(opts.headed, false)
       assert_eq(opts.no_gesture_autoplay, false)
+      assert_eq(opts.unsafe_no_sandbox, false)
     }
     _ => fail("expected Ok(Start)")
   }
@@ -70,7 +71,7 @@ test "parse_cli: start full options with space and equals syntax" {
   let res = parse_cli([
     "start", "--port", "9205", "--seed=777", "--mode", "creative", "--difficulty=astral",
     "--tod", "midnight", "--autostart", "--width=1920", "--height", "1080", "--headed",
-    "--no-gesture-autoplay", "--url=http://127.0.0.1:8080/custom.html",
+    "--no-gesture-autoplay", "--unsafe-no-sandbox", "--url=http://127.0.0.1:8080/custom.html",
   ])
   assert_eq(
     res,
@@ -87,6 +88,7 @@ test "parse_cli: start full options with space and equals syntax" {
         url: Some("http://127.0.0.1:8080/custom.html"),
         headed: true,
         no_gesture_autoplay: true,
+        unsafe_no_sandbox: true,
       }),
     ),
   )
@@ -433,6 +435,7 @@ test "daemon builders: child args, target url, url encoding, launch args, and da
     url: None,
     headed: true,
     no_gesture_autoplay: true,
+    unsafe_no_sandbox: false,
   }
 
   let child = build_daemon_child_args("/app/agent-player.js", opts)
@@ -446,6 +449,7 @@ test "daemon builders: child args, target url, url encoding, launch args, and da
   assert_eq(child.contains("--autostart"), true)
   assert_eq(child.contains("--headed"), true)
   assert_eq(child.contains("--no-gesture-autoplay"), true)
+  assert_eq(child.contains("--unsafe-no-sandbox"), false)
 
   assert_eq(
     build_target_url(45123, opts),
@@ -459,19 +463,33 @@ test "daemon builders: child args, target url, url encoding, launch args, and da
   assert_eq(build_target_url(45123, custom_opts), "http://localhost:5173/play")
 
   let flags_default = build_chromium_launch_args(StartOptions::default())
-  assert_eq(flags_default.length(), 5)
+  assert_eq(flags_default.length(), 4)
   assert_eq(flags_default.contains("--enable-webgl"), true)
+  assert_eq(flags_default.contains("--no-sandbox"), false)
   assert_eq(
     flags_default.contains("--autoplay-policy=no-user-gesture-required"),
     false,
   )
 
   let flags_autoplay = build_chromium_launch_args(opts)
-  assert_eq(flags_autoplay.length(), 6)
+  assert_eq(flags_autoplay.length(), 5)
+  assert_eq(flags_autoplay.contains("--no-sandbox"), false)
   assert_eq(
     flags_autoplay.contains("--autoplay-policy=no-user-gesture-required"),
     true,
   )
+
+  let flags_opt_in_cli = build_chromium_launch_args({
+    ..StartOptions::default(),
+    unsafe_no_sandbox: true,
+  })
+  assert_eq(flags_opt_in_cli.contains("--no-sandbox"), true)
+
+  let flags_opt_in_env = build_chromium_launch_args(
+    StartOptions::default(),
+    allow_no_sandbox_env=true,
+  )
+  assert_eq(flags_opt_in_env.contains("--no-sandbox"), true)
 
   // Daemon config JSON round-trip sanity
   let cfg_json = parse_json_or_fail(serialize_daemon_config(opts))
@@ -876,6 +894,7 @@ test "route_daemon_request: enforces Bearer auth (401), readiness (503/200), dis
     height: 720,
     auth_token: tok,
     ready: false,
+    cdp_connected: false,
     console_errors: [],
     page_errors: [],
   }
@@ -906,7 +925,7 @@ test "route_daemon_request: enforces Bearer auth (401), readiness (503/200), dis
     }
   }
 
-  // /health returns 503 until browser/game ready flag is true, then 200
+  // /health returns 503 until CDP is connected AND browser/game ready flag is true, then 200
   match route_daemon_request(state, "GET", "/health", "", auth_header=auth) {
     Immediate(status~, payload~) => {
       assert_eq(status, 503)
@@ -914,7 +933,8 @@ test "route_daemon_request: enforces Bearer auth (401), readiness (503/200), dis
     }
     _ => fail("expected 503 for /health before readiness")
   }
-  state.ready = true
+  state.mark_cdp_connected()
+  state.mark_ready("ANGLE (NVIDIA)")
   match route_daemon_request(state, "GET", "/health", "", auth_header=auth) {
     Immediate(status~, payload~) => {
       assert_eq(status, 200)
@@ -1096,11 +1116,14 @@ test "route_daemon_request: enforces Bearer auth (401), readiness (503/200), dis
 test "CDP Chromium launch args and all CliError formatters" {
   let headless_args = build_cdp_chromium_launch_args(
     StartOptions::default(),
-    9222,
     "http://127.0.0.1:40000/web/index.html?seed=42",
   )
   assert_eq(headless_args.contains("--headless=new"), true)
-  assert_eq(headless_args.contains("--remote-debugging-port=9222"), true)
+  assert_eq(headless_args.contains("--remote-debugging-pipe"), true)
+  assert_eq(headless_args.contains("--no-sandbox"), false)
+  for a in headless_args {
+    assert_eq(a.has_prefix("--remote-debugging-port"), false)
+  }
   assert_eq(headless_args.contains("--window-size=1280,720"), true)
   assert_eq(
     headless_args[headless_args.length() - 1],
@@ -1109,14 +1132,29 @@ test "CDP Chromium launch args and all CliError formatters" {
 
   let headed_args = build_cdp_chromium_launch_args(
     { ..StartOptions::default(), headed: true, no_gesture_autoplay: true, },
-    9223,
     "http://127.0.0.1:40001/web/index.html",
   )
   assert_eq(headed_args.contains("--headless=new"), false)
+  assert_eq(headed_args.contains("--remote-debugging-pipe"), true)
+  assert_eq(headed_args.contains("--no-sandbox"), false)
   assert_eq(
     headed_args.contains("--autoplay-policy=no-user-gesture-required"),
     true,
   )
+
+  let unsafe_args = build_cdp_chromium_launch_args(
+    { ..StartOptions::default(), unsafe_no_sandbox: true, },
+    "http://127.0.0.1:40001/web/index.html",
+  )
+  assert_eq(unsafe_args.contains("--no-sandbox"), true)
+  assert_eq(unsafe_args.contains("--remote-debugging-pipe"), true)
+
+  let child_unsafe = build_daemon_child_args(
+    "/app/agent-player.js",
+    { ..StartOptions::default(), unsafe_no_sandbox: true, },
+  )
+  assert_eq(child_unsafe.contains("--unsafe-no-sandbox"), true)
+
   assert_eq(chromium_executable_candidates().length(), 3)
 
   assert_eq(
@@ -1226,4 +1264,220 @@ test "Audit2: bearer token mode 0600, O_NOFOLLOW screenshot write, verified game
     extract_cdp_error_event(console_err),
     Some(("console", "WebGL lost")),
   )
+}
+
+///|
+extern "js" fn test_js_cdp_pipe_disconnect_probe(
+  mode : String,
+  on_disconnect : (String) -> Unit,
+) -> Bool =
+  #| (mode, onDisconnect) => {
+  #|   const { PassThrough } = process.getBuiltinModule("node:stream");
+  #|   const rt = {};
+  #|   const pipeWrite = new PassThrough();
+  #|   const pipeRead = new PassThrough();
+  #|   globalThis.__sc2BindCdpPipeTransport(rt, pipeWrite, pipeRead, () => {}, onDisconnect);
+  #|   rt.cdpTargetId = "TARGET-1";
+  #|   rt.cdpSessionId = "SESSION-1";
+  #|   rt.cdpConnected = true;
+  #|   if (mode === "eof") {
+  #|     pipeRead.emit("end");
+  #|   } else if (mode === "write_error") {
+  #|     pipeWrite.emit("error", new Error("EPIPE"));
+  #|   } else if (mode === "detached") {
+  #|     pipeRead.write(JSON.stringify({ method: "Target.detachedFromTarget", params: { sessionId: "SESSION-1" } }) + "\0");
+  #|   } else if (mode === "destroyed") {
+  #|     pipeRead.write(JSON.stringify({ method: "Target.targetDestroyed", params: { targetId: "TARGET-1" } }) + "\0");
+  #|   }
+  #|   const disconnected = rt.cdpConnected === false && rt.cdpSessionId === null;
+  #|   try { pipeWrite.destroy(); } catch {}
+  #|   try { pipeRead.destroy(); } catch {}
+  #|   return disconnected;
+  #| }
+
+///|
+extern "js" fn test_js_close_fd(fd : Int32) -> Unit =
+  #| (fd) => {
+  #|   const fs = process.getBuiltinModule("node:fs");
+  #|   if (fd >= 0) { try { fs.closeSync(fd); } catch {} }
+  #| }
+
+///|
+extern "js" fn test_js_read_fd_utf8_and_close(fd : Int32) -> String =
+  #| (fd) => {
+  #|   const fs = process.getBuiltinModule("node:fs");
+  #|   try {
+  #|     return fs.readFileSync(fd, "utf8");
+  #|   } finally {
+  #|     try { fs.closeSync(fd); } catch {}
+  #|   }
+  #| }
+
+///|
+extern "js" fn test_js_setup_static_toctou_fixture() -> String =
+  #| () => {
+  #|   const fs = process.getBuiltinModule("node:fs");
+  #|   const os = process.getBuiltinModule("node:os");
+  #|   const path = process.getBuiltinModule("node:path");
+  #|   const base = fs.mkdtempSync(path.join(os.tmpdir(), "sc2-static-toctou-"));
+  #|   const root = path.join(base, "game");
+  #|   const outside = path.join(base, "outside");
+  #|   fs.mkdirSync(path.join(root, "web"), { recursive: true });
+  #|   fs.mkdirSync(path.join(root, "linkidx"), { recursive: true });
+  #|   fs.mkdirSync(path.join(outside, "web"), { recursive: true });
+  #|   fs.writeFileSync(path.join(root, "web", "index.html"), "INSIDE_GAME");
+  #|   fs.writeFileSync(path.join(outside, "web", "index.html"), "OUTSIDE_SECRET");
+  #|   fs.writeFileSync(path.join(outside, "secret.txt"), "TOP_SECRET");
+  #|   fs.symlinkSync(path.join(outside, "secret.txt"), path.join(root, "web", "link.txt"));
+  #|   fs.symlinkSync(outside, path.join(root, "linkdir"));
+  #|   fs.symlinkSync(path.join(outside, "secret.txt"), path.join(root, "linkidx", "index.html"));
+  #|   fs.symlinkSync(root, path.join(base, "symlink_root"));
+  #|   return JSON.stringify({ base, root, outside, symlinkRoot: path.join(base, "symlink_root") });
+  #| }
+
+///|
+extern "js" fn test_js_swap_root_to_outside(
+  base : String,
+  root : String,
+  outside : String,
+) -> Bool =
+  #| (base, root, outside) => {
+  #|   const fs = process.getBuiltinModule("node:fs");
+  #|   const path = process.getBuiltinModule("node:path");
+  #|   try {
+  #|     fs.renameSync(root, path.join(base, "game-moved"));
+  #|     fs.symlinkSync(outside, root);
+  #|     return true;
+  #|   } catch {
+  #|     return false;
+  #|   }
+  #| }
+
+///|
+test "Audit3 P1 #2: CDP pipe EOF and target close immediately flip /health from 200 to 503" {
+  js_bind_cdp_pipe_helper()
+  let tok = "111122223333444455556666777788889999aaaabbbbccccddddeeeeffff0000"
+  let auth = "Bearer " + tok
+  for mode in ["eof", "write_error", "detached", "destroyed"] {
+    let state : DaemonState = {
+      target_url: "http://127.0.0.1:41234/web/index.html?seed=42",
+      gpu_renderer: "Initializing...",
+      width: 1280,
+      height: 720,
+      auth_token: tok,
+      ready: false,
+      cdp_connected: false,
+      console_errors: [],
+      page_errors: [],
+    }
+    state.mark_cdp_connected()
+    state.mark_ready("ANGLE (NVIDIA)")
+    // Before disconnect: /health MUST return 200
+    match route_daemon_request(state, "GET", "/health", "", auth_header=auth) {
+      Immediate(status~, ..) => assert_eq(status, 200)
+      _ => fail("expected 200 before disconnect for mode=" + mode)
+    }
+    // Simulate real CDP pipe disconnect / target close via production transport binder
+    let mut disconnected_events = 0
+    let ok = test_js_cdp_pipe_disconnect_probe(mode, fn(_reason) {
+      disconnected_events = disconnected_events + 1
+      state.mark_cdp_disconnected()
+    })
+    assert_eq(ok, true)
+    assert_eq(disconnected_events > 0, true)
+    assert_eq(state.ready, false)
+    assert_eq(state.cdp_connected, false)
+    // After disconnect: /health MUST immediately return 503
+    match route_daemon_request(state, "GET", "/health", "", auth_header=auth) {
+      Immediate(status~, payload~) => {
+        assert_eq(status, 503)
+        assert_eq(payload.stringify().contains("\"ready\":false"), true)
+        assert_eq(payload.stringify().contains("\"cdpConnected\":false"), true)
+      }
+      _ => fail("expected 503 after disconnect for mode=" + mode)
+    }
+    // Stale mark_ready after disconnect MUST NOT resurrect readiness
+    state.mark_ready("ANGLE (STALE)")
+    assert_eq(state.ready, false)
+    match route_daemon_request(state, "GET", "/health", "", auth_header=auth) {
+      Immediate(status~, ..) => assert_eq(status, 503)
+      _ => fail("expected 503 after stale mark_ready for mode=" + mode)
+    }
+  }
+}
+
+///|
+test "Audit3 P1 #3: static server dirfd open rejects symlinks, .. traversal, and survives root-swap TOCTOU" {
+  let info = parse_json_or_fail(test_js_setup_static_toctou_fixture())
+  match info {
+    Object(m) => {
+      let base = json_str(m, "base", "")
+      let root = json_str(m, "root", "")
+      let outside = json_str(m, "outside", "")
+      let symlink_root = json_str(m, "symlinkRoot", "")
+
+      // Symlinked root directory MUST be refused by js_open_static_root_fd
+      assert_eq(js_open_static_root_fd(symlink_root), -1)
+
+      // Real root opens cleanly and pins a root dirfd
+      let root_fd = js_open_static_root_fd(root)
+      assert_eq(root_fd >= 0, true)
+
+      let open_req = fn(url : String) -> (Int32, Int32) {
+        let raw = js_open_static_file_from_root_fd(root_fd, url, fn(p) {
+          is_safe_relative_url_path(p)
+        })
+        match parse_json_opt(raw) {
+          Some(Object(obj)) =>
+            (json_int(obj, "status", -1), json_int(obj, "fd", -1))
+          _ => (-1, -1)
+        }
+      }
+
+      // 1. Regular file and directory index open cleanly from pinned root_fd
+      let (st_ok, fd_ok) = open_req("/web/index.html")
+      assert_eq(st_ok, 200)
+      assert_eq(test_js_read_fd_utf8_and_close(fd_ok), "INSIDE_GAME")
+
+      let (st_dir, fd_dir) = open_req("/web")
+      assert_eq(st_dir, 200)
+      assert_eq(test_js_read_fd_utf8_and_close(fd_dir), "INSIDE_GAME")
+
+      // 2. Symlink leaf file, symlink intermediate dir, and symlink directory index MUST be rejected with 403
+      let (st_sym_file, fd_sym_file) = open_req("/web/link.txt")
+      assert_eq(st_sym_file, 403)
+      assert_eq(fd_sym_file, -1)
+
+      let (st_sym_dir, fd_sym_dir) = open_req("/linkdir/secret.txt")
+      assert_eq(st_sym_dir, 403)
+      assert_eq(fd_sym_dir, -1)
+
+      let (st_sym_idx, fd_sym_idx) = open_req("/linkidx")
+      assert_eq(st_sym_idx, 403)
+      assert_eq(fd_sym_idx, -1)
+
+      // 3. '..' traversal (raw and percent-encoded) MUST be rejected with 403; malformed encoding -> 400
+      let (st_trav1, fd_trav1) = open_req("/../outside/secret.txt")
+      assert_eq(st_trav1, 403)
+      assert_eq(fd_trav1, -1)
+
+      let (st_trav2, fd_trav2) = open_req("/web/%2e%2e/%2e%2e/outside/secret.txt")
+      assert_eq(st_trav2, 403)
+      assert_eq(fd_trav2, -1)
+
+      let (st_bad_pct, fd_bad_pct) = open_req("/%ZZ")
+      assert_eq(st_bad_pct, 400)
+      assert_eq(fd_bad_pct, -1)
+
+      // 4. TOCTOU directory-replacement race: move root away and replace root path with symlink to outside!
+      assert_eq(test_js_swap_root_to_outside(base, root, outside), true)
+      let (st_after_swap, fd_after_swap) = open_req("/web/index.html")
+      assert_eq(st_after_swap, 200)
+      assert_eq(test_js_read_fd_utf8_and_close(fd_after_swap), "INSIDE_GAME")
+
+      test_js_close_fd(root_fd)
+      test_js_cleanup_dir(base)
+    }
+    _ => fail("expected static TOCTOU fixture object")
+  }
 }

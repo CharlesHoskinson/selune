@@ -71,7 +71,7 @@ pub let move_settle_ms : Int32 = 80
 pub fn usage_text() -> String {
   "Usage: agent-player <start|enter|hud|audio|look|move|press|click|screenshot|eval|stop> --port N [options]\n" +
   "Subcommands:\n" +
-  "  start       --port 9101 [--seed 42] [--mode survival|creative] [--difficulty moonmeadow|astral] [--tod NAME] [--autostart] [--width 1280] [--height 720] [--headed] [--no-gesture-autoplay] [--url URL]\n" +
+  "  start       --port 9101 [--seed 42] [--mode survival|creative] [--difficulty moonmeadow|astral] [--tod NAME] [--autostart] [--width 1280] [--height 720] [--headed] [--no-gesture-autoplay] [--unsafe-no-sandbox] [--url URL]\n" +
   "  enter       --port 9101\n" +
   "  hud         --port 9101\n" +
   "  audio       --port 9101 [--sample-ms 600]\n" +
@@ -210,6 +210,7 @@ pub(all) struct StartOptions {
   url : String?
   headed : Bool
   no_gesture_autoplay : Bool
+  unsafe_no_sandbox : Bool
 }
 
 ///|
@@ -226,6 +227,7 @@ pub fn StartOptions::default() -> StartOptions {
     url: None,
     headed: false,
     no_gesture_autoplay: false,
+    unsafe_no_sandbox: false,
   }
 }
 
@@ -507,6 +509,7 @@ fn parse_start_options(
     url: opt_string_maybe(opts, "url"),
     headed: opt_bool(opts, "headed"),
     no_gesture_autoplay: opt_bool(opts, "no-gesture-autoplay"),
+    unsafe_no_sandbox: opt_bool(opts, "unsafe-no-sandbox"),
   })
 }
 
@@ -698,6 +701,9 @@ pub fn build_daemon_child_args(
   if opts.no_gesture_autoplay {
     args.push("--no-gesture-autoplay")
   }
+  if opts.unsafe_no_sandbox {
+    args.push("--unsafe-no-sandbox")
+  }
   args
 }
 
@@ -783,11 +789,18 @@ pub fn build_target_url(static_port : Int32, opts : StartOptions) -> String {
 
 ///|
 /// Build GPU WebGL2 Chromium launch flags matching `agent-player.mjs`.
-pub fn build_chromium_launch_args(opts : StartOptions) -> Array[String] {
+/// Chromium's sandbox stays enabled by default; `--no-sandbox` is only added
+/// when explicitly requested via `--unsafe-no-sandbox` or `SELUNE_ALLOW_NO_SANDBOX=1`.
+pub fn build_chromium_launch_args(
+  opts : StartOptions,
+  allow_no_sandbox_env? : Bool = false,
+) -> Array[String] {
   let args : Array[String] = [
     "--use-angle=gl", "--enable-webgl", "--ignore-gpu-blocklist", "--disable-dev-shm-usage",
-    "--no-sandbox",
   ]
+  if opts.unsafe_no_sandbox || allow_no_sandbox_env {
+    args.push("--no-sandbox")
+  }
   if opts.no_gesture_autoplay {
     args.push("--autoplay-policy=no-user-gesture-required")
   }
@@ -1034,6 +1047,7 @@ pub fn serialize_daemon_config(opts : StartOptions) -> String {
   }
   obj.set("headed", Json::boolean(opts.headed))
   obj.set("noGestureAutoplay", Json::boolean(opts.no_gesture_autoplay))
+  obj.set("unsafeNoSandbox", Json::boolean(opts.unsafe_no_sandbox))
   let launch_json : Array[Json] = []
   for flag in build_chromium_launch_args(opts) {
     launch_json.push(Json::string(flag))
@@ -2243,17 +2257,18 @@ pub fn chromium_executable_candidates() -> Array[String] {
 }
 
 ///|
-/// Build Chromium launch arguments including CDP `--remote-debugging-port` and window size.
+/// Build Chromium launch arguments using private anonymous `--remote-debugging-pipe`
+/// (fd 3/4 inherited only by Chromium; zero listening TCP CDP port) and window size.
 pub fn build_cdp_chromium_launch_args(
   opts : StartOptions,
-  debug_port : Int32,
   target_url : String,
+  allow_no_sandbox_env? : Bool = false,
 ) -> Array[String] {
-  let args = build_chromium_launch_args(opts)
+  let args = build_chromium_launch_args(opts, allow_no_sandbox_env~)
   if !opts.headed {
     args.push("--headless=new")
   }
-  args.push("--remote-debugging-port=" + debug_port.to_string())
+  args.push("--remote-debugging-pipe")
   args.push(
     "--window-size=" + opts.width.to_string() + "," + opts.height.to_string(),
   )
@@ -2415,8 +2430,35 @@ pub(all) struct DaemonState {
   height : Int32
   auth_token : String
   mut ready : Bool
+  mut cdp_connected : Bool
   console_errors : Array[String]
   page_errors : Array[String]
+}
+
+///|
+/// Mark the CDP pipe/session connected to the target page.
+pub fn DaemonState::mark_cdp_connected(self : DaemonState) -> Unit {
+  self.cdp_connected = true
+}
+
+///|
+/// Mark the game page ready (only if the CDP transport is currently connected).
+pub fn DaemonState::mark_ready(
+  self : DaemonState,
+  gpu_renderer : String,
+) -> Unit {
+  if self.cdp_connected {
+    self.gpu_renderer = gpu_renderer
+    self.ready = true
+  }
+}
+
+///|
+/// Immediately clear readiness and CDP connection state on pipe EOF/error,
+/// target close/crash, or browser exit so `/health` immediately returns 503.
+pub fn DaemonState::mark_cdp_disconnected(self : DaemonState) -> Unit {
+  self.cdp_connected = false
+  self.ready = false
 }
 
 ///|
@@ -2464,11 +2506,17 @@ pub fn route_daemon_request(
 
   match route {
     "/health" =>
-      if !state.ready {
+      if !state.ready || !state.cdp_connected {
         let obj : Map[String, Json] = Map([])
         obj.set("ok", Json::boolean(false))
         obj.set("ready", Json::boolean(false))
-        obj.set("error", Json::string("Game page not ready yet"))
+        obj.set("cdpConnected", Json::boolean(state.cdp_connected))
+        let err_msg = if !state.cdp_connected {
+          "CDP transport disconnected"
+        } else {
+          "Game page not ready yet"
+        }
+        obj.set("error", Json::string(err_msg))
         Immediate(status=503, payload=Json::object(obj))
       } else {
         let resp : HealthResponse = {

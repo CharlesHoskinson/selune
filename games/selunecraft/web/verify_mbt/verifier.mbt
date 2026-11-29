@@ -5,7 +5,7 @@
 /// Uses Node built-ins via clean `extern "js"` FFI to verify:
 /// 1. JS syntax (`node --check`) & Wasm-GC artifact presence
 /// 2. 256×256 8×8 procedural atlas + 32 block definitions + 4 crack decals + stride-10/11 normalizer
-/// 3. ElevenLabs 23-cue `web/audio/manifest.json` & all 23 MP3 binaries on disk
+/// 3. Studio 23-cue `web/audio/manifest.json` & all 23 MP3 binaries on disk
 /// 4. `play.sh` syntax & `--help` contract
 /// 5. Live local HTTP 200 serving of all launcher, game, wasm, and 23 MP3 assets
 /// 6. Live headless Chromium WebGL2 (SwiftShader) CDP checks for BOTH `index.html` launcher
@@ -225,7 +225,7 @@ extern "js" fn js_check_node_esm_and_atlas(game_dir : String) -> String =
 /// Spin up a local Node HTTP server over `game_dir`, verify HTTP 200 OK for all web + 23 MP3 assets,
 /// and drive headless Chromium WebGL2 (SwiftShader) via CDP (or Playwright if installed) to verify:
 ///   - Launcher (`index.html`): artwork, desktop/mobile overflow, theme persistence, Survival/Creative URL builder, embedded iframe stage
-///   - Game (`web/index.html`): 49/49 chunks, 9-pass WebGL2, 23-cue ElevenLabs Audio mixer graph (`__selunecraftAudioDebug`),
+///   - Game (`web/index.html`): 49/49 chunks, 9-pass WebGL2, 23-cue Studio Audio mixer graph (`__selunecraftAudioDebug`),
 ///     Inventory (`E`), `R` 2s guard, Bench Drawer (`B`) + independent 5x micro-bench, `T` sky toggle, save payload, URL query params
 extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #| (gameDir) => {
@@ -530,12 +530,7 @@ extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #|         await pGame.goto(baseUrl + "/web/index.html");
   #|         await pGame.waitFor("document.getElementById('hud-chunks')?.textContent?.trim() === '49 / 49'", 25000);
   #|
-  #|         // Initialize Web Audio mixer graph and wait for all 23 MP3 buffers to decode
-  #|         await pGame.evalJs("window.__SELUNECRAFT__.initAudioGraph()");
-  #|         await pGame.waitFor("(() => { const d = window.__selunecraftAudioDebug?.(); return d && d.manifestLoaded && (d.loadedCues + d.failedDecodeIds.length) >= 23; })()", 15000);
-  #|         const audioDebug = await pGame.evalJs("window.__selunecraftAudioDebug()");
-  #|
-  #|         // Verify World Creation controls, 4 biome/keyart thumbnails & enter world
+  #|         // Verify World Creation controls, 4 biome/keyart thumbnails & enter world via trusted gesture
   #|         const prePlay = await pGame.evalJs(\`(() => {
   #|           const imgs = Array.from(document.querySelectorAll("#title-overlay img"));
   #|           const brokenImgs = imgs.filter((i) => !i.complete || i.naturalWidth === 0).map((i) => i.getAttribute("src"));
@@ -551,9 +546,44 @@ extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #|           };
   #|         })()\`);
   #|
+  #|         // Click Enter World (starts Web Audio graph + streaming OST via user gesture)
   #|         await pGame.evalJs("document.getElementById('btn-play').click()");
-  #|         await sleep(180);
+  #|         await sleep(250);
   #|         const overlayHidden = await pGame.evalJs("document.getElementById('title-overlay').classList.contains('hidden')");
+  #|         await pGame.waitFor("(() => { const d = window.__selunecraftAudioDebug?.(); return d && d.manifestLoaded && d.contextState === 'running' && d.loadedCues >= 23 && d.failedDecodeIds.length === 0; })()", 15000);
+  #|         await sleep(300);
+  #|         const audioDebug = await pGame.evalJs("window.__selunecraftAudioDebug()");
+  #|
+  #|         // Verify W + look zero-lag continuity and KeyT repeat guard (Sol Seats 3 & 5)
+  #|         const lookMoveBefore = await pGame.evalJs("({ st: window.__SELUNECRAFT__.getState(), cam: window.__SELUNECRAFT__.getCamera() })");
+  #|         await pGame.evalJs(\`(() => {
+  #|           const c = document.getElementById("gl-canvas");
+  #|           window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyW", key: "w", bubbles: true }));
+  #|           c.dispatchEvent(new MouseEvent("mousedown", { button: 2, clientX: 600, clientY: 360, bubbles: true }));
+  #|           window.dispatchEvent(new MouseEvent("mousemove", { clientX: 640, clientY: 345, bubbles: true }));
+  #|           window.dispatchEvent(new MouseEvent("mousemove", { clientX: 680, clientY: 335, bubbles: true }));
+  #|         })()\`);
+  #|         await sleep(220);
+  #|         const lookMoveDuring = await pGame.evalJs("({ st: window.__SELUNECRAFT__.getState(), cam: window.__SELUNECRAFT__.getCamera() })");
+  #|         // Fire 1 initial KeyT + 3 auto-repeat KeyT events: must flip sky ONCE (to ASTRAL MIDNIGHT)
+  #|         await pGame.evalJs(\`(() => {
+  #|           window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyT", key: "t", repeat: false, bubbles: true }));
+  #|           window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyT", key: "t", repeat: true, bubbles: true }));
+  #|           window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyT", key: "t", repeat: true, bubbles: true }));
+  #|           window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyT", key: "t", repeat: true, bubbles: true }));
+  #|           window.dispatchEvent(new KeyboardEvent("keyup", { code: "KeyT", key: "t", bubbles: true }));
+  #|           window.dispatchEvent(new MouseEvent("mouseup", { button: 2, bubbles: true }));
+  #|           window.dispatchEvent(new KeyboardEvent("keyup", { code: "KeyW", key: "w", bubbles: true }));
+  #|         })()\`);
+  #|         await sleep(180);
+  #|         const afterToggle = await pGame.evalJs(\`({
+  #|           sky: document.getElementById("hud-sky").textContent.trim(),
+  #|           cam: window.__SELUNECRAFT__.getCamera(),
+  #|           audio: window.__selunecraftAudioDebug(),
+  #|         })\`);
+  #|         // Flip sky back to DAY so the later explicit KeyT check below verifies DAY -> ASTRAL MIDNIGHT cleanly
+  #|         await pGame.pressKey("KeyT", "t");
+  #|         await sleep(120);
   #|
   #|         // Open Inventory (E) -> verify 2x2 craft grid + 27 backpack + 9 hotbar -> Esc close
   #|         await pGame.pressKey("KeyE", "e");
@@ -622,6 +652,7 @@ extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #|           mode: document.getElementById("hud-mode").textContent.trim(),
   #|           drawer: !document.getElementById("bench-drawer").classList.contains("collapsed"),
   #|           autostart: document.getElementById("title-overlay").classList.contains("hidden"),
+  #|           passiveAutosaveArmed: window.__SELUNECRAFT__.getWorldEnteredOrLoaded(),
   #|         }))()\`);
   #|         await pQuery.close();
   #|
@@ -655,6 +686,9 @@ extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #|             microData,
   #|             skyText,
   #|             hotbarLabel,
+  #|             lookMoveOk: Math.hypot(lookMoveDuring.st.x - lookMoveBefore.st.x, lookMoveDuring.st.z - lookMoveBefore.st.z) > 0.05 && Math.abs(lookMoveDuring.cam.yaw - lookMoveBefore.cam.yaw) > 0.05 && Math.abs(lookMoveDuring.cam.yaw - lookMoveDuring.cam.targetYaw) < 1e-6,
+  #|             repeatToggleOnce: afterToggle.sky === "ASTRAL MIDNIGHT",
+  #|             toggleNoLegacyBleed: !afterToggle.audio.ostDeckPlaying || (afterToggle.audio.musicDayGain < 0.05 && afterToggle.audio.musicNightGain < 0.05),
   #|             ...gameHud,
   #|           },
   #|           queryCheck,
@@ -896,7 +930,7 @@ pub fn verify_audio_manifest(dir : String) -> CheckResult {
                           }
                           {
                             ok: true,
-                            summary: "[PASS] ElevenLabs manifest.json (23/23 core cues, " + spatial_count.to_string() + " spatial) + OST manifest.json (10/10 tracks, bytes + SHA-256 verified)",
+                            summary: "[PASS] Audio manifest.json (23/23 core cues, " + spatial_count.to_string() + " spatial) + OST manifest.json (10/10 tracks, bytes + SHA-256 verified)",
                             detail: "",
                           }
                         }
@@ -997,7 +1031,7 @@ pub fn verify_http_and_chromium(dir : String) -> CheckResult {
                 return { ok: false, summary: "[FAIL] Launcher horizontal overflow detected", detail: raw }
               }
               if get_num(lm, "badges").to_int() < 4 || !get_bool(lm, "hasAudioShowcase") {
-                return { ok: false, summary: "[FAIL] Launcher missing v2 badges or ElevenLabs showcase", detail: raw }
+                return { ok: false, summary: "[FAIL] Launcher missing v2 badges or Audio showcase", detail: raw }
               }
               let expected_url = "web/index.html?seed=1337&mode=creative&difficulty=astral&tod=twilight&bench=1&autostart=1"
               if get_str(lm, "computedUrl") != expected_url || get_str(lm, "tabHref") != expected_url {
@@ -1013,7 +1047,7 @@ pub fn verify_http_and_chromium(dir : String) -> CheckResult {
             }
           }
 
-          // Validate ElevenLabs 23-cue Web Audio 3-bus HRTF Mixer Graph
+          // Validate 23-cue Web Audio 3-bus HRTF Mixer Graph + Post-Gesture Running & Signal
           let audio_dbg = match root.get("audioDebug") {
             Some(v) => get_obj(v)
             None => None
@@ -1024,12 +1058,30 @@ pub fn verify_http_and_chromium(dir : String) -> CheckResult {
             Some(ad) => {
               let total_cues = get_num(ad, "totalCues").to_int()
               loaded_cues = get_num(ad, "loadedCues").to_int()
-              if !get_bool(ad, "manifestLoaded") || total_cues != 23 {
+              if !get_bool(ad, "manifestLoaded") || total_cues != 23 || loaded_cues != 23 || get_arr_len(ad, "failedDecodeIds") != 0 {
                 return {
                   ok: false,
-                  summary: "[FAIL] Audio manifest not loaded or totalCues != 23 (" + total_cues.to_string() + ")",
+                  summary: "[FAIL] Audio cues incomplete (" + loaded_cues.to_string() + "/" + total_cues.to_string() + ")",
                   detail: raw,
                 }
+              }
+              if get_str(ad, "contextState") != "running" {
+                return {
+                  ok: false,
+                  summary: "[FAIL] AudioContext not running after Enter World gesture: " + get_str(ad, "contextState"),
+                  detail: raw,
+                }
+              }
+              match ad.get("meters") {
+                Some(Object(m)) =>
+                  if !get_bool(m, "signalPresent") && !get_bool(ad, "ostDeckPlaying") {
+                    return {
+                      ok: false,
+                      summary: "[FAIL] AudioContext running but zero audio signal present after Enter World",
+                      detail: raw,
+                    }
+                  }
+                _ => return { ok: false, summary: "[FAIL] Audio debug missing meters object", detail: raw }
               }
               if get_num(ad, "underwaterTargetHz").to_int() != 800 || get_num(ad, "crossfadeDurationSec").to_int() != 4 {
                 return { ok: false, summary: "[FAIL] Audio mixer cutoff/crossfade mismatch", detail: raw }
@@ -1107,6 +1159,12 @@ pub fn verify_http_and_chromium(dir : String) -> CheckResult {
               if get_str(gm, "skyText") != "ASTRAL MIDNIGHT" || hb.length() == 0 {
                 return { ok: false, summary: "[FAIL] Sky toggle or hotbar slot 7 failed", detail: raw }
               }
+              if !get_bool(gm, "lookMoveOk") {
+                return { ok: false, summary: "[FAIL] W + mouse look zero-lag continuity failed", detail: raw }
+              }
+              if !get_bool(gm, "repeatToggleOnce") || !get_bool(gm, "toggleNoLegacyBleed") {
+                return { ok: false, summary: "[FAIL] KeyT repeat guard or Day/Night OST bus ownership failed", detail: raw }
+              }
             }
           }
 
@@ -1116,8 +1174,9 @@ pub fn verify_http_and_chromium(dir : String) -> CheckResult {
                 get_str(qc, "sky") != "ASTRAL MIDNIGHT" ||
                 !get_str(qc, "mode").contains("CREATIVE") ||
                 !get_bool(qc, "drawer") ||
-                !get_bool(qc, "autostart") {
-                return { ok: false, summary: "[FAIL] URL query-param contract failed", detail: raw }
+                !get_bool(qc, "autostart") ||
+                get_bool(qc, "passiveAutosaveArmed") {
+                return { ok: false, summary: "[FAIL] URL query-param or passive-autostart save-protection contract failed", detail: raw }
               }
             _ => return { ok: false, summary: "[FAIL] Missing queryCheck", detail: raw }
           }

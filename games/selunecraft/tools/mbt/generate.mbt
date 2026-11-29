@@ -1327,11 +1327,7 @@ fn cmd_generate(args : Array[String]) -> Int {
     }
   }
 
-  if !host_mkdir_p(out_dir) {
-    println("error: cannot create output directory '" + out_dir + "'")
-    return 1
-  }
-  let out_dir_fd = match host_open_dir_nofollow(out_dir) {
+  let out_dir_fd = match host_mkdir_p_open_nofollow(out_dir) {
     Some(fd) => fd
     None => {
       println("error: refusing symlinked or invalid output directory '" + out_dir + "'")

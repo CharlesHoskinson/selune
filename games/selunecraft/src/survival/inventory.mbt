@@ -451,3 +451,74 @@ pub fn Inventory::total_count(self : Inventory, item : ItemId) -> Int {
   }
   sum
 }
+
+///|
+/// Restores an unplaced overflow stack back into player storage with 100% conservation:
+/// fills the 36 main slots first, then `cursor`, then `craft_grid[0..3]`.
+/// Used on death at world-entity capacity (`Audit3 P0-4`) so carried cursor/craft-grid items
+/// are never discarded even when all 256 world slots and 36 inventory slots are occupied.
+pub fn Inventory::restore_overflow_stack(
+  self : Inventory,
+  item : ItemId,
+  count : Int,
+  durability? : Int = 0,
+) -> Int {
+  if count <= 0 {
+    return 0
+  }
+  let mut rem = self.add_item(item, count, durability~)
+  if rem <= 0 {
+    return 0
+  }
+  let max_s = item.max_stack()
+  // Try merging/placing into cursor slot
+  match self.cursor {
+    Empty => {
+      let put = if rem > max_s { max_s } else { rem }
+      self.cursor = Stack(item, put, durability)
+      rem = rem - put
+    }
+    Stack(it, c, d) if it == item && d == durability && max_s > 1 && c < max_s => {
+      let space = max_s - c
+      let add = if rem < space { rem } else { space }
+      self.cursor = Stack(it, c + add, d)
+      rem = rem - add
+    }
+    _ => ()
+  }
+  if rem <= 0 {
+    return 0
+  }
+  // Try merging into existing compatible crafting-grid stacks
+  if max_s > 1 {
+    for i in 0..<CRAFT_GRID_SLOTS {
+      if rem <= 0 {
+        break
+      }
+      match self.craft_grid[i] {
+        Stack(it, c, d) if it == item && d == durability && c < max_s => {
+          let space = max_s - c
+          let add = if rem < space { rem } else { space }
+          self.craft_grid[i] = Stack(it, c + add, d)
+          rem = rem - add
+        }
+        _ => ()
+      }
+    }
+  }
+  // Place into empty crafting-grid slots
+  for i in 0..<CRAFT_GRID_SLOTS {
+    if rem <= 0 {
+      break
+    }
+    match self.craft_grid[i] {
+      Empty => {
+        let put = if rem > max_s { max_s } else { rem }
+        self.craft_grid[i] = Stack(item, put, durability)
+        rem = rem - put
+      }
+      _ => ()
+    }
+  }
+  rem
+}

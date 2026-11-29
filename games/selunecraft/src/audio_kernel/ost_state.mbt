@@ -394,8 +394,33 @@ pub fn OstPlaylistState::mark_track_started(
 }
 
 ///|
-pub fn OstPlaylistState::mark_track_stopped(self : OstPlaylistState) -> Unit {
-  self.active_playing_id = None
+pub fn OstPlaylistState::mark_track_stopped(
+  self : OstPlaylistState,
+  track_id~ : String = "",
+) -> Unit {
+  if track_id == "" || self.active_playing_id == Some(track_id) {
+    self.active_playing_id = None
+  }
+}
+
+///|
+/// Seeds the initial Adaptive track from the engine's first fresh recommendation
+/// at world entry before any adaptive switch has occurred.
+pub fn OstPlaylistState::seed_initial_track(
+  self : OstPlaylistState,
+  track_id : String,
+) -> Unit {
+  if self.mode == Adaptive && !self.has_switched {
+    match self.find_track(track_id) {
+      Some(_) => {
+        self.current_track_id = track_id
+        self.desired_track_id = track_id
+        self.has_switched = true
+        self.switch_pending_id = None
+      }
+      None => ()
+    }
+  }
 }
 
 ///|
@@ -626,6 +651,7 @@ pub fn OstPlaylistState::update(
           }
       }
     } else {
+      self.active_playing_id = None
       FadeOutOst(tau_sec=0.25, fade_legacy_sec=0.6)
     }
   } else if !ctx.active && self.preview_active {
@@ -720,13 +746,26 @@ pub fn OstPlaylistState::step_track(
 
 ///|
 /// Handles natural end-of-buffer (`src.onended`):
-/// - In `Album` mode (while active or previewing), advances to the next track.
+/// - Clears `active_playing_id` only when it matches `ended_track_id` (or when unspecified).
+/// - If a newer track was already selected (`ended_track_id != current_track_id`), preserves
+///   the pending selection and returns `NoChange` instead of skipping ahead.
+/// - In `Album` mode (while active or previewing), advances from the ended track to the next track.
 /// - In `Adaptive` mode (while active), hands off unlooped Track 1 / Track 10 to `ost_02_sunlit_moonmeadow`.
 pub fn OstPlaylistState::on_track_ended(
   self : OstPlaylistState,
   music_active : Bool,
+  ended_track_id~ : String = "",
 ) -> OstPlaybackAction {
-  self.active_playing_id = None
+  if ended_track_id != "" {
+    if self.active_playing_id == Some(ended_track_id) {
+      self.active_playing_id = None
+    }
+    if ended_track_id != self.current_track_id {
+      return NoChange
+    }
+  } else {
+    self.active_playing_id = None
+  }
   if self.mode == Album && (music_active || self.preview_active) {
     let (_, action) = self.step_track(delta=1, preview=self.preview_active)
     action

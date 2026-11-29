@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SelûneCraft v2 — MoonBit 1.0 RC1 Survival &amp; Creative Voxel Engine</title>
   <link rel="icon" type="image/png" href="../assets/selunecraft-icon.png" />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=20261129a" />
 </head>
 <body>
-  <canvas id="gl-canvas" aria-label="SelûneCraft v2 3D Voxel Viewport"></canvas>
+  <canvas id="gl-canvas" tabindex="-1" aria-label="SelûneCraft v2 3D Voxel Viewport"></canvas>
 
   <!-- Underwater aquamarine veil (driven strictly by camera eye_in_water) -->
   <div id="underwater-veil" class="underwater-veil hidden" aria-hidden="true"></div>
@@ -380,6 +380,9 @@
           <input id="opt-vol-sfx" type="range" min="0" max="100" step="5" value="90" />
           <span id="opt-vol-sfx-val" class="setting-val">90%</span>
         </label>
+        <div class="setting-item">
+          <button id="btn-audio-defaults" class="btn-secondary" type="button">Restore Audio Defaults</button>
+        </div>
       </div>
 
       <!-- 10-Track Original OST Bar ("The Silk of Seven Stars") -->
@@ -414,6 +417,7 @@
 
       <div class="controls-grid">
         <div><kbd>W A S D</kbd> Move &middot; <kbd>Ctrl</kbd> Sprint</div>
+        <div><kbd>Mouse</kbd> / <kbd>I J K L</kbd> Look</div>
         <div><kbd>Space</kbd> Jump / Swim / Fly Up</div>
         <div><kbd>Hold L-Click</kbd> Mine / Attack Mob</div>
         <div><kbd>R-Click</kbd> Place / Use / Eat</div>
@@ -436,6 +440,6 @@
     </div>
   </div>
 
-  <script type="module" src="./main.js"></script>
+  <script type="module" src="./main.js?v=20261129a"></script>
 </body>
 </html>

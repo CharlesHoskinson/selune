@@ -610,3 +610,88 @@ test "P0-6: cached reads and staged publication strictly reject symlinked files 
 
   host_rm_rf(root)
 }
+
+///|
+#borrow(path_buf)
+extern "c" fn test_ffi_mkdir_p(path_buf : Bytes, path_len : Int) -> Int = "sc2_mkdir_p"
+
+///|
+fn host_mkdir_p(path : String) -> Bool {
+  let pb = @utf8.encode(path)
+  test_ffi_mkdir_p(pb, pb.length()) == 0
+}
+
+///|
+test "Audit3 P1 #4: dirfd mkdir_p rejects symlinked ancestor before creating dirs, and post-swap cleanup uses dirfd" {
+  let root = host_mkdtemp("selune-audit3-p1-4-").unwrap()
+  let outside = path_join(root, "outside")
+  assert_true(host_mkdir_p(outside))
+  let outside_secret = path_join(outside, "keep_me.txt")
+  let secret_bytes = Bytes::makei(64, fn(_) { b'\x5a' })
+  assert_true(host_write_bytes(outside_secret, secret_bytes, 0o600))
+
+  // 1a. Live symlinked ancestor MUST fail BEFORE creating any child directories outside root
+  let link_anc = path_join(root, "link_ancestor")
+  assert_true(test_host_symlink(outside, link_anc))
+  let escape_path = path_join(path_join(link_anc, "created_outside"), "audio")
+  assert_false(host_mkdir_p(escape_path))
+  assert_true(host_mkdir_p_open_nofollow(escape_path) is None)
+  assert_true(host_open_dir_nofollow(path_join(outside, "created_outside")) is None)
+
+  // 1b. Dangling symlinked ancestor MUST also fail without creating target outside root
+  let dangling_target = path_join(outside, "dangling_target")
+  let dangling_link = path_join(root, "dangling_ancestor")
+  assert_true(test_host_symlink(dangling_target, dangling_link))
+  assert_false(host_mkdir_p(path_join(dangling_link, "sub")))
+  assert_true(host_mkdir_p_open_nofollow(path_join(dangling_link, "sub")) is None)
+  assert_true(host_open_dir_nofollow(dangling_target) is None)
+
+  // 1c. Legitimate nested path creates and returns an open verified dirfd
+  let nested_ok = path_join(path_join(root, "real_tree"), "nested_audio")
+  match host_mkdir_p_open_nofollow(nested_ok) {
+    Some(fd) => {
+      assert_true(host_write_at_nofollow(fd, "ok.txt", secret_bytes, 0o644))
+      assert_eq(host_stat_at_nofollow(fd, "ok.txt"), 64L)
+      host_close_fd(fd)
+    }
+    None => {
+      host_rm_rf(root)
+      abort("expected legitimate nested path to succeed in host_mkdir_p_open_nofollow")
+    }
+  }
+
+  // 1d. host_rm_rf MUST refuse deletion through a symlinked ancestor
+  let victim_dir = path_join(outside, "victim")
+  assert_true(host_mkdir_p(victim_dir))
+  let victim_file = path_join(victim_dir, "intact.txt")
+  assert_true(host_write_bytes(victim_file, secret_bytes, 0o600))
+  host_rm_rf(path_join(link_anc, "victim"))
+  assert_true(host_is_file(victim_file))
+
+  // 2. Post-swap staging cleanup removes old bank & staging entry via dirfd without following symlinks
+  let bank_dir = path_join(root, "bank")
+  let old_sub = path_join(bank_dir, "old_sub")
+  assert_true(host_mkdir_p(old_sub))
+  let old_file = path_join(old_sub, "stale.mp3")
+  assert_true(host_write_bytes(old_file, secret_bytes, 0o644))
+  // Plant a symlink inside old bank pointing to outside_secret; dirfd cleanup must unlink the link itself and NOT touch outside_secret
+  let old_link = path_join(old_sub, "ext_link.txt")
+  assert_true(test_host_symlink(outside_secret, old_link))
+
+  let stage_dir = host_mkstage_sibling(bank_dir).unwrap()
+  let stage_fd = host_open_dir_nofollow(stage_dir).unwrap()
+  let new_bytes = Bytes::makei(128, fn(_) { b'\x42' })
+  assert_true(host_write_at_nofollow(stage_fd, "fresh.mp3", new_bytes, 0o644))
+  host_close_fd(stage_fd)
+
+  assert_true(host_atomic_swap_dir(stage_dir, bank_dir))
+  // New bank is live, old bank & staging dir are completely removed
+  assert_true(host_is_file(path_join(bank_dir, "fresh.mp3")))
+  assert_false(host_is_file(path_join(bank_dir, "old_sub/stale.mp3")))
+  assert_true(host_open_dir_nofollow(stage_dir) is None)
+  // External symlink target MUST remain untouched
+  assert_true(host_is_file(outside_secret))
+  assert_eq(host_read_bytes(outside_secret).unwrap(), secret_bytes)
+
+  host_rm_rf(root)
+}

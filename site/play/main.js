@@ -75,6 +75,7 @@ const EL_IDS = {
   optRenderDist: "opt-render-dist", optRenderDistVal: "opt-render-dist-val", optInvertY: "opt-invert-y",
   optVolMaster: "opt-vol-master", optVolMasterVal: "opt-vol-master-val", optVolMusic: "opt-vol-music", optVolMusicVal: "opt-vol-music-val",
   optVolAmbience: "opt-vol-ambience", optVolAmbienceVal: "opt-vol-ambience-val", optVolSfx: "opt-vol-sfx", optVolSfxVal: "opt-vol-sfx-val",
+  btnAudioDefaults: "btn-audio-defaults",
   ostModeBtn: "ost-mode-btn", ostPrevBtn: "ost-prev-btn", ostNextBtn: "ost-next-btn", ostTrackSelect: "ost-track-select",
   ostNowPlaying: "ost-now-playing", ostStatusBadge: "ost-status-badge", ostChapterNote: "ost-chapter-note", ostCoverThumb: "ost-cover-thumb",
   hudFps: "hud-fps", hudPos: "hud-pos", hudChunks: "hud-chunks", hudQuads: "hud-quads", hudMode: "hud-mode",
@@ -98,11 +99,47 @@ let prevOnGround = true, prevInWater = false, prevX = SHRINE_X, prevY = SHRINE_Y
 let lastRenderStats = { drawCalls: 0, loadedChunks: 0, renderedQuads: 0, renderedTris: 0, glassQuads: 0, cutoutQuads: 0, solidBlocks: 0, activeParticles: 0, renderedMobs: 0, renderedItems: 0, lunarPhase: 1, passCount: 9 };
 
 const syncLookHint = () => els.lookHint?.classList.toggle("hidden", !(playing && document.pointerLockElement !== els.canvas && !ui?.isModalOpen()));
+const markUserSessionActive = () => { if (initialized && playing) worldEnteredOrLoaded = true; };
 
 function syncAudioButtonLabel() {
-  const needs = playing && !audio.muted && (!audio.ctx || audio.ctx.state !== "running");
+  const needs = playing && !audio.muted && !audio.isAudioRunning();
   els.audioUnlockBanner?.classList.toggle("hidden", !needs);
-  if (els.btnMuteLabel) els.btnMuteLabel.textContent = audio.muted ? "Muted" : needs ? "Audio · Click" : "Audio";
+  if (!els.btnMuteLabel) return;
+  if (audio.muted) els.btnMuteLabel.textContent = "Muted";
+  else if (settings.volMaster <= 0) els.btnMuteLabel.textContent = "Master 0%";
+  else if (settings.volMusic <= 0) els.btnMuteLabel.textContent = "Music 0%";
+  else els.btnMuteLabel.textContent = needs ? "Audio · Click" : "Audio";
+}
+
+function toggleAudioMute() {
+  if (!audio.muted && !audio.isAudioRunning()) {
+    audio.unlock(true);
+    audio.playUiClick();
+    syncAudioButtonLabel();
+    return audio.muted;
+  }
+  const muted = audio.toggleMute();
+  if (!muted) {
+    audio.unlock(true);
+    audio.playUiClick();
+  }
+  syncAudioButtonLabel();
+  return muted;
+}
+
+function restoreAudioDefaults() {
+  settings.volMaster = 100;
+  settings.volMusic = 75;
+  settings.volAmbience = 80;
+  settings.volSfx = 90;
+  persistSettings(settings);
+  syncSettingsControls();
+  applySettingsToEngine();
+  if (audio.muted) audio.toggleMute();
+  audio.unlock(true);
+  audio.playUiClick();
+  syncAudioButtonLabel();
+  showToast("Audio levels restored (100/75/80/90%)", 1800);
 }
 
 function syncOstPanel() {
@@ -281,9 +318,19 @@ function doPlace() {
 }
 
 function toggleDayNight() {
+  markUserSessionActive();
   const isDay = (state?.tod ?? 0.25) < 0.5, nextTod = isDay ? 0.75 : 0.25;
-  mbt.mc_set_time(nextTod); if (state) state.tod = nextTod;
-  audio.playToggleTime(isDay); updateTelemetryPanel(true);
+  mbt.mc_set_time(nextTod);
+  if (state) {
+    state.tod = nextTod;
+    if (typeof mbt.mc_current_ost_track === "function") state.ostTrack = mbt.mc_current_ost_track();
+  }
+  const isNight = nextTod >= 0.5;
+  if (els.hudSky) {
+    els.hudSky.textContent = isNight ? "ASTRAL MIDNIGHT" : "DAY";
+    els.hudSky.className = "val " + (isNight ? "val-amethyst" : "");
+  }
+  audio.playToggleTime(isDay);
 }
 
 function requestWorldRegenerate(fromKey = false) {
@@ -408,22 +455,29 @@ function updateTelemetryPanel(force = false) {
 
 function requestCanvasPointerLock() {
   if (!els.canvas?.requestPointerLock) return;
-  const fb = () => { try { els.canvas.requestPointerLock()?.catch?.(() => {}); } catch {} };
-  try { els.canvas.requestPointerLock({ unadjustedMovement: true })?.catch?.(fb); } catch { fb(); }
+  try {
+    const p = els.canvas.requestPointerLock();
+    if (p && typeof p.catch === "function") p.catch(() => syncLookHint());
+  } catch { syncLookHint(); }
 }
 
 function enterWorld(shouldRequestLock = true, opts = null) {
   if (!initialized) return;
+  const passiveAutostart = Boolean(opts?.passiveAutostart);
   const skipSeedRegen = Boolean(opts?.skipSeedRegen) || loadedFromSave;
   if (!hasEnteredOnce && !skipSeedRegen && els.seedInput) {
     const reqStr = normalizeSeedString(els.seedInput.value, "");
     if (reqStr && reqStr !== currentSeed) initWorld(reqStr);
   }
-  playing = hasEnteredOnce = worldEnteredOrLoaded = true;
+  playing = hasEnteredOnce = true;
+  if (!passiveAutostart) worldEnteredOrLoaded = true;
   els.overlay.classList.add("hidden");
-  audio.startPlaying(state?.tod ?? 0.25);
+  audio.startPlaying(state?.tod ?? 0.25, !passiveAutostart, typeof state?.ostTrack === "string" ? state.ostTrack : "");
   syncAudioButtonLabel(); syncOstPanel(); syncLookHint();
-  if (shouldRequestLock) requestCanvasPointerLock();
+  if (shouldRequestLock) {
+    try { els.canvas?.focus?.({ preventScroll: true }); } catch {}
+    requestCanvasPointerLock();
+  }
 }
 
 function showPauseOverlay(asTitle = false) {
@@ -446,18 +500,28 @@ function bindEvents() {
   onClick(els.btnQuitTitle, () => { audio.playUiClick(); saveWorldToLocalStorage(true); showPauseOverlay(true); });
   onClick(els.btnInv, () => { if (ui?.activeScreen) ui.closeScreen(); else { setBreakHeld(false); ui?.openScreen("inventory"); } }, true);
   onClick(els.btnBench, () => toggleBenchDrawer(), true);
-  onClick(els.btnTime, () => toggleDayNight(), true);
-  onClick(els.btnFly, () => { if (currentGameMode === "survival") showToast("Flight is Creative-only (SC2-001)", 1600); else pendingToggleFly = true; }, true);
-  onClick(els.btnSeed, () => requestWorldRegenerate(false), true);
-  onClick(els.btnMicroBench, () => runMoonBitMicroBench(12000, 5), true);
-  onClick(els.btnMute, () => {
-    if (!audio.muted && (!audio.ctx || audio.ctx.state !== "running")) { audio.unlock(); audio.playUiClick(); syncAudioButtonLabel(); return; }
-    audio.toggleMute(); if (!audio.muted) { audio.unlock(); audio.playUiClick(); } syncAudioButtonLabel();
+  const focusCanvasAndLock = (btn) => {
+    btn?.blur?.();
+    if (playing && !ui?.isModalOpen()) {
+      try { els.canvas?.focus?.({ preventScroll: true }); } catch {}
+      if (document.pointerLockElement !== els.canvas) requestCanvasPointerLock();
+    }
+  };
+  onClick(els.btnTime, (e) => { toggleDayNight(); focusCanvasAndLock(e.currentTarget); }, true);
+  onClick(els.btnFly, (e) => {
+    markUserSessionActive();
+    if (currentGameMode === "survival") showToast("Flight is Creative-only (SC2-001)", 1600);
+    else pendingToggleFly = true;
+    focusCanvasAndLock(e.currentTarget);
   }, true);
-  onClick(els.ostModeBtn, () => { audio.unlock(); audio.playUiClick(); audio.setOstMode(audio.getOstInfo().mode === "adaptive" ? "album" : "adaptive"); syncOstPanel(); });
-  onClick(els.ostPrevBtn, () => { audio.unlock(); audio.playUiClick(); audio.stepOstTrack(-1, { preview: !playing }); syncOstPanel(); });
-  onClick(els.ostNextBtn, () => { audio.unlock(); audio.playUiClick(); audio.stepOstTrack(1, { preview: !playing }); syncOstPanel(); });
-  els.ostTrackSelect?.addEventListener("change", () => { audio.unlock(); audio.playUiClick(); audio.selectOstTrack(els.ostTrackSelect.value, { preview: !playing }); syncOstPanel(); });
+  onClick(els.btnSeed, (e) => { requestWorldRegenerate(false); e.currentTarget?.blur?.(); }, true);
+  onClick(els.btnMicroBench, () => runMoonBitMicroBench(12000, 5), true);
+  onClick(els.btnMute, (e) => { toggleAudioMute(); focusCanvasAndLock(e.currentTarget); }, true);
+  onClick(els.btnAudioDefaults, () => restoreAudioDefaults(), true);
+  onClick(els.ostModeBtn, () => { audio.unlock(true); audio.playUiClick(); audio.setOstMode(audio.getOstInfo().mode === "adaptive" ? "album" : "adaptive"); syncOstPanel(); });
+  onClick(els.ostPrevBtn, () => { audio.unlock(true); audio.playUiClick(); audio.stepOstTrack(-1, { preview: !playing }); syncOstPanel(); });
+  onClick(els.ostNextBtn, () => { audio.unlock(true); audio.playUiClick(); audio.stepOstTrack(1, { preview: !playing }); syncOstPanel(); });
+  els.ostTrackSelect?.addEventListener("change", () => { audio.unlock(true); audio.playUiClick(); audio.selectOstTrack(els.ostTrackSelect.value, { preview: !playing }); syncOstPanel(); });
   els.importSaveFile?.addEventListener("change", async (e) => {
     const file = e.target.files?.[0]; if (!file) return;
     try { if (loadWorldFromJson(await file.text())) { saveWorldToLocalStorage(true); enterWorld(false, { skipSeedRegen: true }); } }
@@ -469,13 +533,26 @@ function bindEvents() {
   document.querySelectorAll("[data-difficulty]").forEach((b) => b.addEventListener("click", () => { audio.playUiClick(); const n = b.getAttribute("data-difficulty") === "astral" ? "astral" : "moonmeadow"; if (n !== currentDifficulty) { currentDifficulty = n; initWorld(currentSeed); } }));
 
   for (const [el, key] of [[els.optSensitivity, "sensitivity"], [els.optFov, "fov"], [els.optRenderDist, "renderDistance"], [els.optVolMaster, "volMaster"], [els.optVolMusic, "volMusic"], [els.optVolAmbience, "volAmbience"], [els.optVolSfx, "volSfx"]]) {
-    el?.addEventListener("input", () => { settings[key] = Number(el.value); persistSettings(settings); syncSettingsControls(); applySettingsToEngine(); });
+    el?.addEventListener("input", () => { settings[key] = Number(el.value); persistSettings(settings); syncSettingsControls(); applySettingsToEngine(); syncAudioButtonLabel(); });
   }
   els.optInvertY?.addEventListener("change", () => { settings.invertY = Boolean(els.optInvertY.checked); persistSettings(settings); });
 
-  const unlockGesture = () => { if (!audio.muted && (!audio.ctx || audio.ctx.state !== "running")) { if (playing) audio.startPlaying(state?.tod ?? 0.25); else audio.unlock(); syncAudioButtonLabel(); } };
-  onClick(els.audioUnlockBanner, () => { audio.startPlaying(state?.tod ?? 0.25); audio.playUiClick(); syncAudioButtonLabel(); requestCanvasPointerLock(); }, true);
-  for (const ev of ["pointerdown", "keydown", "touchstart", "wheel"]) window.addEventListener(ev, unlockGesture, { capture: true, passive: true });
+  const unlockGesture = (e) => {
+    if (e?.repeat) return;
+    if (!audio.muted && !audio.isAudioRunning()) {
+      if (playing) audio.startPlaying(state?.tod ?? 0.25, true, typeof state?.ostTrack === "string" ? state.ostTrack : "");
+      else audio.unlock(true);
+      syncAudioButtonLabel();
+    }
+  };
+  onClick(els.audioUnlockBanner, () => {
+    audio.startPlaying(state?.tod ?? 0.25, true, typeof state?.ostTrack === "string" ? state.ostTrack : "");
+    audio.playUiClick();
+    syncAudioButtonLabel();
+    try { els.canvas?.focus?.({ preventScroll: true }); } catch {}
+    requestCanvasPointerLock();
+  }, true);
+  for (const ev of ["pointerdown", "pointerup", "keydown", "touchend"]) window.addEventListener(ev, unlockGesture, { capture: true, passive: true });
 
   document.addEventListener("pointerlockchange", () => {
     const locked = document.pointerLockElement === els.canvas;
@@ -483,6 +560,7 @@ function bindEvents() {
     if (locked) { dragging = dragWasUnlocked = false; dragButton = -1; } else setBreakHeld(false);
     syncLookHint();
   });
+  document.addEventListener("pointerlockerror", () => syncLookHint());
   const autosaveIfActive = () => { if (worldEnteredOrLoaded) saveWorldToLocalStorage(true); };
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") { setBreakHeld(false); autosaveIfActive(); } });
   window.addEventListener("pagehide", () => { setBreakHeld(false); autosaveIfActive(); });
@@ -492,7 +570,9 @@ function bindEvents() {
   els.canvas.addEventListener("contextmenu", (e) => e.preventDefault());
   els.canvas.addEventListener("mousedown", (e) => {
     if (!playing || ui?.isModalOpen()) return;
-    audio.unlock();
+    markUserSessionActive();
+    audio.unlock(true);
+    try { els.canvas.focus({ preventScroll: true }); } catch {}
     if (document.pointerLockElement === els.canvas) { if (e.button === 0) doLeftClickDown(); else if (e.button === 2) doUseOrPlace(); }
     else if (e.button === 0 || e.button === 2) { dragging = dragWasUnlocked = true; dragButton = e.button; dragTotalDist = 0; lastDragX = e.clientX; lastDragY = e.clientY; if (e.button === 0) requestCanvasPointerLock(); }
   });
@@ -514,16 +594,18 @@ function bindEvents() {
   window.addEventListener("keydown", (e) => {
     if (document.activeElement === els.seedInput) { if (e.key === "Enter") enterWorld(true); return; }
     const code = e.code;
-    if (code === "KeyB" && !ui?.isModalOpen()) { e.preventDefault(); toggleBenchDrawer(); return; }
-    if (code === "Escape") { if (ui?.activeScreen) ui.closeScreen(); else if (playing && document.pointerLockElement !== els.canvas) showPauseOverlay(false); return; }
-    if (code === "KeyE" && (playing || ui?.activeScreen)) { e.preventDefault(); if (ui?.activeScreen) ui.closeScreen(); else if (!ui?.deathShown) { setBreakHeld(false); ui?.openScreen("inventory"); } return; }
+    if (code === "KeyB" && !ui?.isModalOpen()) { e.preventDefault(); if (!e.repeat) toggleBenchDrawer(); return; }
+    if (code === "Escape") { if (e.repeat) return; if (ui?.activeScreen) ui.closeScreen(); else if (playing && document.pointerLockElement !== els.canvas) showPauseOverlay(false); return; }
+    if (code === "KeyE" && (playing || ui?.activeScreen)) { e.preventDefault(); if (e.repeat) return; if (ui?.activeScreen) ui.closeScreen(); else if (!ui?.deathShown) { setBreakHeld(false); ui?.openScreen("inventory"); } return; }
     if (!playing || ui?.isModalOpen()) return;
+    markUserSessionActive();
+    if (code === "KeyT") { e.preventDefault(); if (!e.repeat) toggleDayNight(); return; }
     keys.add(code);
+    if (e.repeat) return;
     if (code === "KeyF") { if (currentGameMode === "survival") showToast("Flight is disabled in Survival mode", 1500); else pendingToggleFly = true; }
-    else if (code === "KeyT") toggleDayNight();
     else if (code === "KeyQ") { e.preventDefault(); if (mbt.mc_drop_selected(Boolean(e.ctrlKey)) > 0) { audio.playUiClick(); ui?.fetchInventory(); ui?.renderHotbar(null, state?.slot || 0, currentGameMode); } }
     else if (code === "KeyR") requestWorldRegenerate(true);
-    else if (code === "KeyM") { const m = audio.toggleMute(); if (els.btnMuteLabel) els.btnMuteLabel.textContent = m ? "Muted" : "Audio"; }
+    else if (code === "KeyM") { e.preventDefault(); toggleAudioMute(); }
     else if (code.startsWith("Digit")) { const n = Number(code.slice(5)); if (n >= 1 && n <= 9) selectSlot(n - 1); }
   });
   window.addEventListener("keyup", (e) => keys.delete(e.code));
@@ -541,6 +623,13 @@ function stepSimulation(dtSec) {
     if (keys.has("ShiftLeft") || keys.has("ShiftRight")) { if (isFlying) vert -= 1; else extra |= INPUT_SNEAK; }
     if (keys.has("KeyC") && !isFlying) extra |= INPUT_SNEAK;
     if ((keys.has("ControlLeft") || keys.has("ControlRight")) && !isFlying) extra |= INPUT_SPRINT;
+    // Smooth held keyboard-look fallback (I/J/K/L) so players can look while holding W
+    // even on laptops where OS palm rejection suppresses touchpad motion while typing.
+    const keyYaw = (keys.has("KeyL") ? 1 : 0) - (keys.has("KeyJ") ? 1 : 0);
+    const keyPitch = (keys.has("KeyK") ? 1 : 0) - (keys.has("KeyI") ? 1 : 0);
+    if (keyYaw !== 0 || keyPitch !== 0) {
+      mbt.mc_cam_mouse_delta(keyYaw * dtSec * 840.0, keyPitch * dtSec * 660.0, false, performance.now(), settings.sensitivity, Boolean(settings.invertY));
+    }
   }
   const invDt = dtSec > 0.0001 ? 1 / dtSec : 60, prevHoriz = state ? Math.hypot(state.x - prevX, state.z - prevZ) : 0, prevVy = state ? (state.y - prevY) * invDt : 0;
   const sprintingNow = canMove && !isFlying && Boolean(state?.sprinting || (extra & INPUT_SPRINT)) && prevHoriz * invDt > 1.0;
@@ -632,7 +721,7 @@ function bootstrap() {
     els.errorRecovery?.classList.add("hidden");
     els.statusBanner.textContent = "Ready · 602,112 voxels · 9-Pass WebGL2 · 23-Cue Studio Audio";
     if (launch.openBench) toggleBenchDrawer(true);
-    if (launch.autostart) enterWorld(false);
+    if (launch.autostart) enterWorld(false, { passiveAutostart: true });
 
     window.__SELUNECRAFT__ = {
       ready: true, version: "2.0",

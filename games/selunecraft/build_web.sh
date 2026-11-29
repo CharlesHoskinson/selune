@@ -52,15 +52,17 @@ for built in "${BUILT_WEB_JS}" "${BUILT_WEB_WASM}" "${BUILT_LAUNCHER_JS}"; do
   fi
 done
 
-echo "=== [2/5] Installing compiled bundles into web/, games/selunecraft/, and site/ ==="
+echo "=== [2/5] Staging & validating outputs before installing release tree (Audit3 P2-2) ==="
 mkdir -p "${WEB_DIR}" "${SITE_DIR}" "${SITE_PLAY_DIR}"
+STAGE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/selunecraft-build-web.XXXXXX")"
+trap 'rm -rf "${STAGE_DIR:?}"' EXIT
 
-cp -f "${BUILT_WEB_JS}" "${WEB_DIR}/selunecraft_mbt.mjs"
-cp -f "${BUILT_WEB_WASM}" "${WEB_DIR}/selunecraft_wasm_gc.wasm"
-cp -f "${BUILT_LAUNCHER_JS}" "${SCRIPT_DIR}/launcher_mbt.mjs"
-cp -f "${BUILT_LAUNCHER_JS}" "${SITE_DIR}/launcher_mbt.mjs"
+mkdir -p "${STAGE_DIR}/web" "${STAGE_DIR}/site/play"
 
-echo "=== [3/5] Mirroring web/ bundles & assets into site/play/ ==="
+cp -f "${BUILT_WEB_JS}" "${STAGE_DIR}/web/selunecraft_mbt.mjs"
+cp -f "${BUILT_WEB_WASM}" "${STAGE_DIR}/web/selunecraft_wasm_gc.wasm"
+cp -f "${BUILT_LAUNCHER_JS}" "${STAGE_DIR}/launcher_mbt.mjs"
+
 MIRROR_FILES=(
   selunecraft_mbt.mjs
   selunecraft_wasm_gc.wasm
@@ -72,67 +74,84 @@ MIRROR_FILES=(
   styles.css
 )
 
-for f in "${MIRROR_FILES[@]}"; do
+for f in atlas.js audio.js webgl.js ui.js main.js styles.css; do
   if [[ ! -s "${WEB_DIR}/${f}" ]]; then
     echo "ERROR: missing required web asset: ${WEB_DIR}/${f}" >&2
     exit 1
   fi
-  cp -f "${WEB_DIR}/${f}" "${SITE_PLAY_DIR}/${f}"
+  cp -f "${WEB_DIR}/${f}" "${STAGE_DIR}/web/${f}"
 done
 
-# Mirror web/index.html -> site/play/index.html while keeping the published-site docs back-link
+# Mirror web/index.html -> staged site/play/index.html while keeping the published-site docs back-link
 # required by site/verify_mbt (`../selunecraft.html` / "Back to SelûneCraft docs").
 sed \
   -e 's|href="\.\./index\.html">Back to SelûneCraft launcher</a>|href="../selunecraft.html">Back to SelûneCraft docs</a>|g' \
-  "${WEB_DIR}/index.html" > "${SITE_PLAY_DIR}/index.html"
+  "${WEB_DIR}/index.html" > "${STAGE_DIR}/site/play/index.html"
 
-if ! grep -q 'href="../selunecraft.html">Back to SelûneCraft docs</a>' "${SITE_PLAY_DIR}/index.html"; then
-  echo "ERROR: site/play/index.html is missing the published docs back-link" >&2
+if ! grep -q 'href="../selunecraft.html">Back to SelûneCraft docs</a>' "${STAGE_DIR}/site/play/index.html"; then
+  echo "ERROR: staged site/play/index.html is missing the published docs back-link" >&2
   exit 1
 fi
 
-# Mirror audio bank cleanly into site/play/audio/
 if [[ ! -d "${WEB_DIR}/audio" ]]; then
   echo "ERROR: missing required audio directory: ${WEB_DIR}/audio" >&2
   exit 1
 fi
-if command -v rsync >/dev/null 2>&1; then
-  rsync -a --delete "${WEB_DIR}/audio/" "${SITE_PLAY_DIR}/audio/"
-else
-  rm -rf "${SITE_PLAY_DIR:?}/audio"
-  cp -a "${WEB_DIR}/audio" "${SITE_PLAY_DIR}/audio"
-fi
 
-echo "=== [4/5] Verifying JS syntax (node --check), Wasm header, and mirror parity ==="
-NODE_CHECK_FILES=(
-  "${SCRIPT_DIR}/launcher_mbt.mjs"
+# Validate ALL staged JS modules and Wasm magic header BEFORE mutating any release destination!
+echo "=== [3/5] Verifying staged JS syntax (node --check) and Wasm header ==="
+STAGED_NODE_CHECK=(
+  "${STAGE_DIR}/launcher_mbt.mjs"
   "${SCRIPT_DIR}/launcher.js"
-  "${WEB_DIR}/selunecraft_mbt.mjs"
-  "${WEB_DIR}/atlas.js"
-  "${WEB_DIR}/audio.js"
-  "${WEB_DIR}/webgl.js"
-  "${WEB_DIR}/ui.js"
-  "${WEB_DIR}/main.js"
-  "${SITE_DIR}/launcher_mbt.mjs"
-  "${SITE_PLAY_DIR}/selunecraft_mbt.mjs"
-  "${SITE_PLAY_DIR}/atlas.js"
-  "${SITE_PLAY_DIR}/audio.js"
-  "${SITE_PLAY_DIR}/webgl.js"
-  "${SITE_PLAY_DIR}/ui.js"
-  "${SITE_PLAY_DIR}/main.js"
+  "${STAGE_DIR}/web/selunecraft_mbt.mjs"
+  "${STAGE_DIR}/web/atlas.js"
+  "${STAGE_DIR}/web/audio.js"
+  "${STAGE_DIR}/web/webgl.js"
+  "${STAGE_DIR}/web/ui.js"
+  "${STAGE_DIR}/web/main.js"
 )
-
-for mod in "${NODE_CHECK_FILES[@]}"; do
+for mod in "${STAGED_NODE_CHECK[@]}"; do
   node --check "${mod}"
 done
 
-for wasm in "${WEB_DIR}/selunecraft_wasm_gc.wasm" "${SITE_PLAY_DIR}/selunecraft_wasm_gc.wasm"; do
-  magic="$(head -c 4 "${wasm}" | od -An -tx1 | tr -d ' \n')"
-  if [[ "${magic}" != "0061736d" ]]; then
-    echo "ERROR: invalid Wasm magic header (${magic}) in ${wasm}" >&2
-    exit 1
-  fi
+staged_magic="$(head -c 4 "${STAGE_DIR}/web/selunecraft_wasm_gc.wasm" | od -An -tx1 | tr -d ' \n')"
+if [[ "${staged_magic}" != "0061736d" ]]; then
+  echo "ERROR: invalid Wasm magic header (${staged_magic}) in staged wasm" >&2
+  exit 1
+fi
+
+echo "=== [4/5] Atomically installing validated bundles and audio bank into web/ and site/ ==="
+install_atomic() {
+  local src="$1" dst="$2"
+  local tmp="${dst}.tmp.$$"
+  cp -f "${src}" "${tmp}"
+  mv -f "${tmp}" "${dst}"
+}
+
+install_atomic "${STAGE_DIR}/web/selunecraft_mbt.mjs" "${WEB_DIR}/selunecraft_mbt.mjs"
+install_atomic "${STAGE_DIR}/web/selunecraft_wasm_gc.wasm" "${WEB_DIR}/selunecraft_wasm_gc.wasm"
+install_atomic "${STAGE_DIR}/launcher_mbt.mjs" "${SCRIPT_DIR}/launcher_mbt.mjs"
+install_atomic "${STAGE_DIR}/launcher_mbt.mjs" "${SITE_DIR}/launcher_mbt.mjs"
+
+for f in "${MIRROR_FILES[@]}"; do
+  install_atomic "${STAGE_DIR}/web/${f}" "${SITE_PLAY_DIR}/${f}"
 done
+install_atomic "${STAGE_DIR}/site/play/index.html" "${SITE_PLAY_DIR}/index.html"
+
+# Mirror audio bank cleanly into site/play/audio/ without deleting existing bank before copy succeeds
+if command -v rsync >/dev/null 2>&1; then
+  rsync -a --delete-after "${WEB_DIR}/audio/" "${SITE_PLAY_DIR}/audio/"
+else
+  AUDIO_NEXT="${SITE_PLAY_DIR}/.audio.next.$$"
+  AUDIO_OLD="${SITE_PLAY_DIR}/.audio.old.$$"
+  rm -rf "${AUDIO_NEXT:?}" "${AUDIO_OLD:?}"
+  cp -a "${WEB_DIR}/audio" "${AUDIO_NEXT}"
+  if [[ -d "${SITE_PLAY_DIR}/audio" ]]; then
+    mv "${SITE_PLAY_DIR}/audio" "${AUDIO_OLD}"
+  fi
+  mv "${AUDIO_NEXT}" "${SITE_PLAY_DIR}/audio"
+  rm -rf "${AUDIO_OLD:?}"
+fi
 
 cmp -s "${SCRIPT_DIR}/launcher_mbt.mjs" "${SITE_DIR}/launcher_mbt.mjs" || {
   echo "ERROR: launcher_mbt.mjs mismatch between games/selunecraft/ and site/" >&2

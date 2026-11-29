@@ -922,3 +922,72 @@ test "P1-Album: natural advancement through all 10 tracks with loop=false on eve
     }
   }
 }
+
+///|
+test "Audit3 P1-1 & Sol Seat 2: stale on_track_ended preserves newly selected pending track" {
+  let ost = OstPlaylistState::new()
+  ost.mark_all_tracks_rendered()
+  let (_, _) = ost.select_track_by_index(0, preview=false)
+  ost.mark_track_started("ost_01_awakening_in_the_dream")
+  // User selects Track 2 while Track 1 is still finishing
+  let (_, sel2) = ost.select_track_by_index(1, preview=false)
+  match sel2 {
+    PlayOstTrack(track_id~, ..) =>
+      assert_eq(track_id, "ost_02_sunlit_moonmeadow")
+    _ => abort("expected PlayOstTrack for track 2")
+  }
+  // Track 1 ends late -> MUST NOT skip track 2 to track 3!
+  let late_end = ost.on_track_ended(
+    true,
+    ended_track_id="ost_01_awakening_in_the_dream",
+  )
+  assert_eq(late_end, NoChange)
+  assert_eq(ost.info().current_track_id, "ost_02_sunlit_moonmeadow")
+  assert_eq(ost.info().current_track_number, 2)
+}
+
+///|
+test "Sol Seat 2: inactive fade_out clears active_playing_id so returning to active restarts OST" {
+  let ost = OstPlaylistState::new()
+  ost.mark_all_tracks_rendered()
+  ost.mark_track_started("ost_02_sunlit_moonmeadow")
+  let inactive_ctx : OstAdaptiveContext = {
+    dist_to_shrine: 30.0,
+    biome: "Moonmeadow",
+    is_night: false,
+    tod: Some(0.25),
+    player_y: 22.0,
+    sky_light: 15,
+    open_screen: "",
+    nearby_hostile: false,
+    near_world_edge: false,
+    moonbit_ost_track: Some("ost_02_sunlit_moonmeadow"),
+    active: false,
+  }
+  match ost.update(inactive_ctx, 1000.0) {
+    FadeOutOst(..) => ()
+    _ => abort("expected FadeOutOst when inactive")
+  }
+  assert_eq(ost.active_playing_id, None)
+  let active_ctx = { ..inactive_ctx, active: true }
+  match ost.update(active_ctx, 2000.0) {
+    PlayOstTrack(track_id~, ..) =>
+      assert_eq(track_id, "ost_02_sunlit_moonmeadow")
+    _ => abort("expected fresh PlayOstTrack on return to active")
+  }
+}
+
+///|
+test "Sol Seats 1/2/5: plan_toggle_time holds legacy beds when OST owns bus and emits non-spatial chime" {
+  let k = AudioMixerKernel::new()
+  k.mark_music_started(true)
+  k.ost.mark_all_tracks_rendered()
+  k.ost.mark_track_started("ost_02_sunlit_moonmeadow")
+  let (mcmd, chime) = k.plan_toggle_time(true, 12.0)
+  assert_false(mcmd.changed)
+  assert_eq(mcmd.ramp, Hold)
+  let c = chime.unwrap()
+  assert_eq(c.cue_id, "shrine_chime")
+  assert_false(c.spatial)
+  assert_eq(c.panner, None)
+}

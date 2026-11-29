@@ -31,15 +31,13 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Ensure launcher_mbt.mjs is built and verify shipped site modules
+      - name: Rebuild launcher_mbt.mjs from source and verify shipped site modules
         run: |
           set -euo pipefail
-          if [[ ! -s site/launcher_mbt.mjs ]]; then
-            curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
-            export PATH="${HOME}/.moon/bin:${PATH}"
-            (cd games/selunecraft && moon build --target js --release --deny-warn src/launcher)
-            cp games/selunecraft/_build/js/release/build/src/launcher/launcher.js site/launcher_mbt.mjs
-          fi
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          export PATH="${HOME}/.moon/bin:${PATH}"
+          (cd games/selunecraft && moon build --target js --release --deny-warn src/launcher)
+          cp -f games/selunecraft/_build/js/release/build/src/launcher/launcher.js site/launcher_mbt.mjs
           for req in \
             site/launcher_mbt.mjs \
             site/selunecraft-launcher.html \

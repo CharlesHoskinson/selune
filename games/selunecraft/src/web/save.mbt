@@ -884,9 +884,47 @@ pub fn mc_load(save : String) -> Int {
                     if !is_valid_save_coord(mx, my, mz) {
                       return 0
                     }
-                    // Enforce Moonstone Shrine sanctuary exclusion on save restore (`P0-5`)
+                    // Enforce Moonstone Shrine sanctuary exclusion on save restore (`Audit3 P0-3`):
+                    // instead of rejecting legacy saves containing a hostile inside the shrine,
+                    // safely expel the hostile to the outer sanctuary perimeter on valid terrain.
+                    let mut final_mx = mx
+                    let mut final_my = my
+                    let mut final_mz = mz
                     if kind.is_hostile() && @entities.is_in_shrine_sanctuary(mx, mz) {
-                      return 0
+                      let dx = mx - @entities.SHRINE_CENTER_X
+                      let dz = mz - @entities.SHRINE_CENTER_Z
+                      let dist = (dx * dx + dz * dz).sqrt()
+                      let (ux, uz) = if dist > 0.001 {
+                        (dx / dist, dz / dist)
+                      } else {
+                        (1.0, 0.0)
+                      }
+                      let expel_r = @entities.SHRINE_SANCTUARY_RADIUS + 2.5
+                      let raw_rx = @entities.SHRINE_CENTER_X + ux * expel_r
+                      let raw_rz = @entities.SHRINE_CENTER_Z + uz * expel_r
+                      let max_w = (@world.WORLD_W - 2).to_double()
+                      let max_d = (@world.WORLD_D - 2).to_double()
+                      final_mx = if raw_rx < 2.0 {
+                        2.0
+                      } else if raw_rx > max_w {
+                        max_w
+                      } else {
+                        raw_rx
+                      }
+                      final_mz = if raw_rz < 2.0 {
+                        2.0
+                      } else if raw_rz > max_d {
+                        max_d
+                      } else {
+                        raw_rz
+                      }
+                      if @entities.is_in_shrine_sanctuary(final_mx, final_mz) {
+                        final_mx = @entities.SHRINE_CENTER_X + expel_r
+                        final_mz = @entities.SHRINE_CENTER_Z
+                      }
+                      let gx = @math.floor(final_mx).to_int()
+                      let gz = @math.floor(final_mz).to_int()
+                      final_my = st.world.spawn_height(gx, gz).to_double() + 1.0
                     }
                     let hp = match json_exact_int(arr[4]) {
                       Some(h) if h >= 1 && h <= kind.max_health() => h
@@ -896,9 +934,9 @@ pub fn mc_load(save : String) -> Int {
                       (match arr[5] { True => true; _ => false })
                     let _ = st.entities.spawn_mob(
                       kind,
-                      mx,
-                      my,
-                      mz,
+                      final_mx,
+                      final_my,
+                      final_mz,
                       health=hp,
                       is_small=small,
                     )

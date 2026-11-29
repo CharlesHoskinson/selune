@@ -26,6 +26,10 @@ extern "js" fn js_env(name : String) -> String =
   #| (name) => process.env[name] || ""
 
 ///|
+extern "js" fn js_env_allow_no_sandbox() -> Bool =
+  #| () => process.env.SELUNE_ALLOW_NO_SANDBOX === "1"
+
+///|
 extern "js" fn js_exit(code : Int32) -> Unit =
   #| (code) => { process.exit(code); }
 
@@ -238,7 +242,8 @@ extern "js" fn js_spawn_detached(
 
 ///|
 /// Spawn an owned Chromium child process (non-detached, isolated user-data-dir)
-/// tracked in `globalThis.__sc2DaemonRuntime` so `/stop` and signals terminate it cleanly.
+/// with private anonymous `--remote-debugging-pipe` fds 3 (write) and 4 (read)
+/// inherited ONLY by the Chromium child (zero listening TCP CDP port).
 extern "js" fn js_spawn_owned_chromium(
   exe : String,
   args : FixedArray[String],
@@ -253,16 +258,20 @@ extern "js" fn js_spawn_owned_chromium(
   #|   const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), "selunecraft-cdp-"));
   #|   rt.profileDir = profileDir;
   #|   const fullArgs = ["--user-data-dir=" + profileDir, ...args];
-  #|   const child = cp.spawn(exe, fullArgs, { detached: false, stdio: "ignore" });
+  #|   const child = cp.spawn(exe, fullArgs, {
+  #|     detached: false,
+  #|     stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"],
+  #|   });
   #|   rt.browserChild = child;
-  #|   child.on("exit", (code) => {
+  #|   rt.cdpPipeWrite = child.stdio[3] || null;
+  #|   rt.cdpPipeRead = child.stdio[4] || null;
+  #|   const handleExit = (code) => {
   #|     if (rt.browserChild === child) rt.browserChild = null;
+  #|     try { rt.markCdpDisconnected?.("Chromium process exited"); } catch {}
   #|     onExit(code === null ? -1 : code);
-  #|   });
-  #|   child.on("error", () => {
-  #|     if (rt.browserChild === child) rt.browserChild = null;
-  #|     onExit(-1);
-  #|   });
+  #|   };
+  #|   child.on("exit", handleExit);
+  #|   child.on("error", () => handleExit(-1));
   #|   return child.pid || 0;
   #| }
 
@@ -271,7 +280,9 @@ extern "js" fn js_register_signal_cleanup(port : Int32) -> Unit =
   #| (port) => {
   #|   const cleanup = () => {
   #|     const rt = globalThis.__sc2DaemonRuntime || {};
-  #|     try { rt.cdpWs?.close(); } catch {}
+  #|     rt.shuttingDown = true;
+  #|     try { rt.cdpPipeWrite?.destroy(); } catch {}
+  #|     try { rt.cdpPipeRead?.destroy(); } catch {}
   #|     try { rt.controlServer?.close(); } catch {}
   #|     try { rt.staticServer?.close(); } catch {}
   #|     if (rt.browserChild && !rt.browserChild.killed) {
@@ -295,16 +306,17 @@ extern "js" fn js_register_signal_cleanup(port : Int32) -> Unit =
   #| }
 
 ///|
-/// Cleanly shut down owned Chromium child, CDP WebSocket, HTTP servers, temp profile, and token file.
+/// Cleanly shut down owned Chromium child, CDP pipe, HTTP servers, temp profile, and token file.
 extern "js" fn js_shutdown_daemon(port : Int32) -> Unit =
   #| (port) => {
   #|   const rt = globalThis.__sc2DaemonRuntime || {};
   #|   rt.shuttingDown = true;
   #|   try {
-  #|     if (rt.cdpWs && rt.cdpWs.readyState === 1) {
-  #|       try { rt.cdpWs.send(JSON.stringify({ id: 999999, method: "Browser.close", params: {} })); } catch {}
-  #|       rt.cdpWs.close();
+  #|     if (rt.cdpPipeWrite && !rt.cdpPipeWrite.destroyed && !rt.cdpPipeWrite.writableEnded) {
+  #|       try { rt.cdpPipeWrite.write(JSON.stringify({ id: 999999, method: "Browser.close", params: {} }) + "\0"); } catch {}
+  #|       try { rt.cdpPipeWrite.end(); } catch {}
   #|     }
+  #|     try { rt.cdpPipeRead?.destroy(); } catch {}
   #|   } catch {}
   #|   try { rt.controlServer?.close(); } catch {}
   #|   try { rt.staticServer?.close(); } catch {}
@@ -380,104 +392,187 @@ extern "js" fn js_http_request(
   #| }
 
 ///|
-/// Hardened static HTTP server strictly anchored to verified `root_dir`:
-/// - Returns 400 on malformed URL percent-encoding (never crashes daemon)
-/// - Walks every path component via `lstatSync` rejecting symlinks with 403
-/// - Verifies `realpathSync` remains strictly inside `rootReal`
-/// - Opens regular files via `O_RDONLY | O_NOFOLLOW` + `fstatSync`
-/// - Attaches `error` handlers on request, response, and file read stream
-extern "js" fn js_start_static_server(
-  root_dir : String,
-  mime_lookup : (String) -> String,
-  safe_path : (String) -> Bool,
-  on_listening : (Int32) -> Unit,
-) -> Unit =
-  #| (rootDir, mimeLookup, safePath, onListening) => {
-  #|   const http = process.getBuiltinModule("node:http");
+/// Open a directory root strictly component-by-component with
+/// `O_RDONLY | O_DIRECTORY | O_NOFOLLOW` (libuv sets `O_CLOEXEC`) via
+/// `/proc/self/fd/<dirfd>/<seg>` so no symlink component can be traversed.
+/// Returns the pinned root directory fd (>= 0), or -1 on error / symlink.
+extern "js" fn js_open_static_root_fd(root_dir : String) -> Int32 =
+  #| (rootDir) => {
   #|   const fs = process.getBuiltinModule("node:fs");
   #|   const path = process.getBuiltinModule("node:path");
-  #|   const rootReal = fs.realpathSync(rootDir);
+  #|   if (!rootDir || rootDir.includes("\0")) return -1;
+  #|   const O_DIR = fs.constants.O_RDONLY | (fs.constants.O_DIRECTORY || 0) | (fs.constants.O_NOFOLLOW || 0);
+  #|   const resolved = path.resolve(rootDir);
+  #|   const segs = resolved.split("/").filter(Boolean);
+  #|   let curFd = -1;
+  #|   try {
+  #|     curFd = fs.openSync("/", O_DIR);
+  #|     for (const seg of segs) {
+  #|       if (seg === "." || seg === ".." || seg.includes("/") || seg.includes("\0")) {
+  #|         fs.closeSync(curFd);
+  #|         return -1;
+  #|       }
+  #|       const nextFd = fs.openSync(`/proc/self/fd/${curFd}/${seg}`, O_DIR);
+  #|       fs.closeSync(curFd);
+  #|       curFd = nextFd;
+  #|     }
+  #|     const st = fs.fstatSync(curFd);
+  #|     if (!st.isDirectory()) {
+  #|       fs.closeSync(curFd);
+  #|       return -1;
+  #|     }
+  #|     // Verify /proc/self/fd dirfd traversal works on this host (fail closed otherwise)
+  #|     fs.statSync(`/proc/self/fd/${curFd}`);
+  #|     return curFd;
+  #|   } catch {
+  #|     if (curFd >= 0) { try { fs.closeSync(curFd); } catch {} }
+  #|     return -1;
+  #|   }
+  #| }
+
+///|
+/// Open a static file relative to a pinned `root_fd` step-by-step via
+/// `/proc/self/fd/<dirfd>/<component>` with `O_RDONLY | O_NOFOLLOW` (+ `O_DIRECTORY`
+/// for intermediate components) and `fstatSync(fd)` verifying `S_ISREG`.
+/// Eliminates path-by-name TOCTOU directory-replacement races completely.
+/// Returns JSON `{ ok, status, servedName, size, fd }` (caller closes `fd` if >= 0).
+extern "js" fn js_open_static_file_from_root_fd(
+  root_fd : Int32,
+  raw_url : String,
+  safe_path : (String) -> Bool,
+) -> String =
+  #| (rootFd, rawUrl, safePath) => {
+  #|   const fs = process.getBuiltinModule("node:fs");
+  #|   const O_DIR = fs.constants.O_RDONLY | (fs.constants.O_DIRECTORY || 0) | (fs.constants.O_NOFOLLOW || 0);
+  #|   const O_FILE = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0);
+  #|   if (rootFd < 0) return JSON.stringify({ ok: false, status: 500, fd: -1, error: "Internal Server Error" });
+  #|   let urlPath = "";
+  #|   try {
+  #|     urlPath = decodeURIComponent((rawUrl || "/").split("?")[0]);
+  #|   } catch {
+  #|     return JSON.stringify({ ok: false, status: 400, fd: -1, error: "Bad Request" });
+  #|   }
+  #|   if (!safePath(urlPath)) {
+  #|     return JSON.stringify({ ok: false, status: 403, fd: -1, error: "Forbidden" });
+  #|   }
+  #|   const rel = urlPath === "/" ? "index.html" : urlPath.replace(/^\/+/, "");
+  #|   const rawSegs = rel.split("/").filter(Boolean);
+  #|   const segs = rawSegs.length === 0 ? ["index.html"] : rawSegs;
+  #|   for (const seg of segs) {
+  #|     if (seg === "." || seg === ".." || seg.includes("/") || seg.includes("\\") || seg.includes("\0")) {
+  #|       return JSON.stringify({ ok: false, status: 403, fd: -1, error: "Forbidden" });
+  #|     }
+  #|   }
+  #|   let curFd = rootFd;
+  #|   let fileFd = -1;
+  #|   try {
+  #|     for (let i = 0; i < segs.length - 1; i++) {
+  #|       const seg = segs[i];
+  #|       let nextFd = -1;
+  #|       try {
+  #|         nextFd = fs.openSync(`/proc/self/fd/${curFd}/${seg}`, O_DIR);
+  #|       } catch (e) {
+  #|         if (e && e.code === "ENOTDIR") {
+  #|           try {
+  #|             if (fs.lstatSync(`/proc/self/fd/${curFd}/${seg}`).isSymbolicLink()) {
+  #|               e.code = "ELOOP";
+  #|             }
+  #|           } catch {}
+  #|         }
+  #|         throw e;
+  #|       }
+  #|       if (curFd !== rootFd) fs.closeSync(curFd);
+  #|       curFd = nextFd;
+  #|     }
+  #|     const leaf = segs[segs.length - 1];
+  #|     fileFd = fs.openSync(`/proc/self/fd/${curFd}/${leaf}`, O_FILE);
+  #|     let st = fs.fstatSync(fileFd);
+  #|     let servedName = leaf;
+  #|     if (st.isDirectory()) {
+  #|       const idxFd = fs.openSync(`/proc/self/fd/${fileFd}/index.html`, O_FILE);
+  #|       fs.closeSync(fileFd);
+  #|       fileFd = idxFd;
+  #|       st = fs.fstatSync(fileFd);
+  #|       servedName = "index.html";
+  #|     }
+  #|     if (!st.isFile()) {
+  #|       fs.closeSync(fileFd);
+  #|       fileFd = -1;
+  #|       return JSON.stringify({ ok: false, status: 403, fd: -1, error: "Forbidden" });
+  #|     }
+  #|     const outFd = fileFd;
+  #|     fileFd = -1;
+  #|     return JSON.stringify({ ok: true, status: 200, fd: outFd, size: st.size, servedName });
+  #|   } catch (e) {
+  #|     if (fileFd >= 0) { try { fs.closeSync(fileFd); } catch {} }
+  #|     if (e && (e.code === "ELOOP" || e.code === "EACCES" || e.code === "EPERM")) {
+  #|       return JSON.stringify({ ok: false, status: 403, fd: -1, error: "Forbidden" });
+  #|     }
+  #|     if (e && (e.code === "ENOENT" || e.code === "ENOTDIR")) {
+  #|       return JSON.stringify({ ok: false, status: 404, fd: -1, error: "Not found" });
+  #|     }
+  #|     return JSON.stringify({ ok: false, status: 500, fd: -1, error: "Internal Server Error" });
+  #|   } finally {
+  #|     if (curFd !== rootFd && curFd >= 0) {
+  #|       try { fs.closeSync(curFd); } catch {}
+  #|     }
+  #|   }
+  #| }
+
+///|
+/// Hardened static HTTP server strictly anchored to a pinned root dirfd:
+/// - Opens `root_dir` once at startup via component-wise `O_NOFOLLOW | O_DIRECTORY`
+/// - Walks every request segment strictly via `/proc/self/fd/<dirfd>/<seg>` with `O_NOFOLLOW`
+/// - Verifies `fstat(fd)` is `S_ISREG` (`st.isFile()`) before streaming from `fd`
+/// - Eliminates path-by-name TOCTOU directory-replacement races completely
+extern "js" fn js_start_static_server(
+  root_fd : Int32,
+  open_from_root : (Int32, String) -> String,
+  mime_lookup : (String) -> String,
+  on_listening : (Int32) -> Unit,
+) -> Unit =
+  #| (rootFd, openFromRoot, mimeLookup, onListening) => {
+  #|   const http = process.getBuiltinModule("node:http");
+  #|   const fs = process.getBuiltinModule("node:fs");
+  #|   let pinnedRootFd = rootFd;
   #|   const srv = http.createServer((req, res) => {
   #|     req.on("error", () => {});
   #|     res.on("error", () => {});
-  #|     let urlPath = "";
+  #|     let opened = null;
   #|     try {
-  #|       urlPath = decodeURIComponent((req.url || "/").split("?")[0]);
+  #|       opened = JSON.parse(openFromRoot(pinnedRootFd, req.url || "/"));
   #|     } catch {
-  #|       res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" });
-  #|       return res.end("Bad Request");
-  #|     }
-  #|     if (!safePath(urlPath)) {
-  #|       res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
-  #|       return res.end("Forbidden");
-  #|     }
-  #|     const rel = urlPath === "/" ? "index.html" : urlPath.replace(/^\/+/, "");
-  #|     const segs = rel.split("/").filter(Boolean);
-  #|     let cur = rootReal;
-  #|     try {
-  #|       for (const seg of segs) {
-  #|         if (seg === "." || seg === "..") {
-  #|           res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
-  #|           return res.end("Forbidden");
-  #|         }
-  #|         cur = path.join(cur, seg);
-  #|         const lst = fs.lstatSync(cur);
-  #|         if (lst.isSymbolicLink()) {
-  #|           res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
-  #|           return res.end("Forbidden");
-  #|         }
-  #|       }
-  #|       let lst = fs.lstatSync(cur);
-  #|       if (lst.isDirectory()) {
-  #|         cur = path.join(cur, "index.html");
-  #|         lst = fs.lstatSync(cur);
-  #|         if (lst.isSymbolicLink()) {
-  #|           res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
-  #|           return res.end("Forbidden");
-  #|         }
-  #|       }
-  #|       if (!lst.isFile()) {
-  #|         res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
-  #|         return res.end("Not found");
-  #|       }
-  #|       const realFile = fs.realpathSync(cur);
-  #|       if (realFile !== rootReal && !realFile.startsWith(rootReal + path.sep)) {
-  #|         res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
-  #|         return res.end("Forbidden");
-  #|       }
-  #|       const fd = fs.openSync(cur, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
-  #|       const st = fs.fstatSync(fd);
-  #|       if (!st.isFile()) {
-  #|         fs.closeSync(fd);
-  #|         res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
-  #|         return res.end("Forbidden");
-  #|       }
-  #|       res.writeHead(200, {
-  #|         "Content-Type": mimeLookup(cur),
-  #|         "Content-Length": st.size,
-  #|         "Cache-Control": "no-cache",
-  #|       });
-  #|       if (req.method === "HEAD") {
-  #|         fs.closeSync(fd);
-  #|         return res.end();
-  #|       }
-  #|       const stream = fs.createReadStream(null, { fd, autoClose: true });
-  #|       stream.on("error", () => {
-  #|         try { if (!res.headersSent) res.writeHead(500); res.end(); } catch {}
-  #|       });
-  #|       res.on("close", () => { try { stream.destroy(); } catch {} });
-  #|       stream.pipe(res);
-  #|     } catch (e) {
-  #|       if (e && (e.code === "ENOENT" || e.code === "ENOTDIR")) {
-  #|         res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
-  #|         return res.end("Not found");
-  #|       }
-  #|       if (e && (e.code === "ELOOP" || e.code === "EACCES")) {
-  #|         res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
-  #|         return res.end("Forbidden");
-  #|       }
   #|       res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
   #|       return res.end("Internal Server Error");
+  #|     }
+  #|     if (!opened || !opened.ok || typeof opened.fd !== "number" || opened.fd < 0) {
+  #|       const status = (opened && opened.status) || 500;
+  #|       const msg = (opened && opened.error) || "Internal Server Error";
+  #|       res.writeHead(status, { "Content-Type": "text/plain; charset=utf-8" });
+  #|       return res.end(msg);
+  #|     }
+  #|     const fd = opened.fd;
+  #|     res.writeHead(200, {
+  #|       "Content-Type": mimeLookup(opened.servedName || ""),
+  #|       "Content-Length": opened.size,
+  #|       "Cache-Control": "no-cache",
+  #|     });
+  #|     if (req.method === "HEAD") {
+  #|       try { fs.closeSync(fd); } catch {}
+  #|       return res.end();
+  #|     }
+  #|     const stream = fs.createReadStream(null, { fd, autoClose: true });
+  #|     stream.on("error", () => {
+  #|       try { if (!res.headersSent) res.writeHead(500); res.end(); } catch {}
+  #|     });
+  #|     res.on("close", () => { try { stream.destroy(); } catch {} });
+  #|     stream.pipe(res);
+  #|   });
+  #|   srv.on("close", () => {
+  #|     if (pinnedRootFd >= 0) {
+  #|       const fd = pinnedRootFd;
+  #|       pinnedRootFd = -1;
+  #|       try { fs.closeSync(fd); } catch {}
   #|     }
   #|   });
   #|   const rt = (globalThis.__sc2DaemonRuntime = globalThis.__sc2DaemonRuntime || {});
@@ -532,49 +627,140 @@ extern "js" fn js_start_control_server(
   #| }
 
 ///|
-/// Connect a persistent CDP session to our owned Chromium page target, enable
-/// Runtime + Log + Page domains to collect `Runtime.exceptionThrown` and
-/// `Log.entryAdded` errors, and wait for actual `window.__SELUNECRAFT__.ready === true`.
+/// Bind NUL-delimited CDP JSON framing over a pair of anonymous pipes (fd 3 write, fd 4 read).
+/// Shared between live Chromium daemon monitoring and whitebox disconnect unit tests.
+extern "js" fn js_bind_cdp_pipe_helper() -> Unit =
+  #| () => {
+  #|   if (typeof globalThis.__sc2BindCdpPipeTransport === "function") return;
+  #|   globalThis.__sc2BindCdpPipeTransport = (rt, pipeWrite, pipeRead, onCdpEvent, onDisconnect) => {
+  #|     rt.cdpNextId = 1000;
+  #|     rt.cdpPending = new Map();
+  #|     rt.cdpConnected = false;
+  #|     rt.cdpTransportClosed = false;
+  #|     rt.cdpSessionId = null;
+  #|     rt.cdpTargetId = null;
+  #|     let recvBuf = Buffer.alloc(0);
+  #|
+  #|     const markDisconnected = (reason) => {
+  #|       const msg = String(reason || "CDP transport disconnected");
+  #|       rt.cdpConnected = false;
+  #|       rt.cdpTransportClosed = true;
+  #|       rt.cdpSessionId = null;
+  #|       rt.cdpTargetId = null;
+  #|       for (const [, p] of rt.cdpPending) {
+  #|         try { p.bad(new Error(msg)); } catch {}
+  #|       }
+  #|       rt.cdpPending.clear();
+  #|       onDisconnect(msg);
+  #|     };
+  #|     rt.markCdpDisconnected = markDisconnected;
+  #|
+  #|     const writeFrame = (payload) => new Promise((ok, bad) => {
+  #|       if (rt.cdpTransportClosed || !pipeWrite || pipeWrite.destroyed || pipeWrite.writableEnded) {
+  #|         return bad(new Error("CDP pipe closed"));
+  #|       }
+  #|       const id = ++rt.cdpNextId;
+  #|       rt.cdpPending.set(id, { ok, bad });
+  #|       try {
+  #|         const frame = JSON.stringify({ id, ...payload }) + "\0";
+  #|         pipeWrite.write(frame, "utf8", (err) => {
+  #|           if (err && rt.cdpPending.has(id)) {
+  #|             rt.cdpPending.delete(id);
+  #|             bad(err);
+  #|           }
+  #|         });
+  #|       } catch (e) {
+  #|         rt.cdpPending.delete(id);
+  #|         bad(e);
+  #|       }
+  #|     });
+  #|
+  #|     rt.sendBrowserRpc = (method, params = {}) => writeFrame({ method, params });
+  #|     rt.sendPageRpc = (method, params = {}) => {
+  #|       if (!rt.cdpConnected || !rt.cdpSessionId) {
+  #|         return Promise.reject(new Error("CDP page session disconnected"));
+  #|       }
+  #|       return writeFrame({ sessionId: rt.cdpSessionId, method, params });
+  #|     };
+  #|
+  #|     pipeRead.on("data", (chunk) => {
+  #|       const part = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+  #|       recvBuf = recvBuf.length === 0 ? part : Buffer.concat([recvBuf, part]);
+  #|       let nulIdx;
+  #|       while ((nulIdx = recvBuf.indexOf(0)) !== -1) {
+  #|         const txt = recvBuf.subarray(0, nulIdx).toString("utf8");
+  #|         recvBuf = recvBuf.subarray(nulIdx + 1);
+  #|         if (!txt) continue;
+  #|         let msg = null;
+  #|         try { msg = JSON.parse(txt); } catch { continue; }
+  #|         if (typeof msg.id === "number" && rt.cdpPending.has(msg.id)) {
+  #|           const p = rt.cdpPending.get(msg.id);
+  #|           rt.cdpPending.delete(msg.id);
+  #|           if (msg.error) p.bad(new Error(msg.error.message || "CDP error"));
+  #|           else p.ok(msg.result || {});
+  #|         } else if (typeof msg.method === "string") {
+  #|           if (
+  #|             (msg.method === "Target.detachedFromTarget" &&
+  #|               (!rt.cdpSessionId || msg.params?.sessionId === rt.cdpSessionId)) ||
+  #|             (msg.method === "Target.targetDestroyed" &&
+  #|               rt.cdpTargetId && msg.params?.targetId === rt.cdpTargetId) ||
+  #|             (msg.method === "Target.targetCrashed" &&
+  #|               rt.cdpTargetId && msg.params?.targetId === rt.cdpTargetId) ||
+  #|             ((msg.method === "Inspector.detached" || msg.method === "Inspector.targetCrashed") &&
+  #|               (!msg.sessionId || msg.sessionId === rt.cdpSessionId))
+  #|           ) {
+  #|             markDisconnected("CDP target closed or crashed: " + msg.method);
+  #|           }
+  #|           onCdpEvent(txt);
+  #|         }
+  #|       }
+  #|     });
+  #|
+  #|     pipeRead.on("end", () => markDisconnected("CDP pipe EOF"));
+  #|     pipeRead.on("close", () => markDisconnected("CDP pipe closed"));
+  #|     pipeRead.on("error", (e) => markDisconnected("CDP pipe read error: " + String(e?.message || e)));
+  #|     pipeWrite.on("close", () => markDisconnected("CDP write pipe closed"));
+  #|     pipeWrite.on("error", (e) => markDisconnected("CDP pipe write error: " + String(e?.message || e)));
+  #|   };
+  #| }
+
+///|
+/// Connect a persistent CDP pipe session to our owned Chromium page target over
+/// private anonymous fds 3/4 (`--remote-debugging-pipe`), enable Runtime + Log + Page
+/// domains, wait for actual `window.__SELUNECRAFT__.ready === true`, and immediately
+/// clear readiness on pipe EOF/error or target close/crash.
 extern "js" fn js_cdp_connect_and_monitor(
-  debug_port : Int32,
   target_url : String,
+  on_connected : () -> Unit,
   on_ready : (String) -> Unit,
   on_cdp_event : (String) -> Unit,
+  on_disconnect : (String) -> Unit,
   on_fatal : (String) -> Unit,
 ) -> Unit =
-  #| (debugPort, targetUrl, onReady, onCdpEvent, onFatal) => {
-  #|   const http = process.getBuiltinModule("node:http");
+  #| (targetUrl, onConnected, onReady, onCdpEvent, onDisconnect, onFatal) => {
   #|   const rt = (globalThis.__sc2DaemonRuntime = globalThis.__sc2DaemonRuntime || {});
-  #|   rt.cdpNextId = 1000;
-  #|   rt.cdpPending = new Map();
+  #|   if (!rt.cdpPipeWrite || !rt.cdpPipeRead) {
+  #|     onDisconnect("Chromium CDP pipe missing");
+  #|     onFatal("Chromium CDP pipe missing");
+  #|     return;
+  #|   }
   #|   let readySignaled = false;
-  #|   const deadline = Date.now() + 25000;
+  #|   const startMs = Date.now();
+  #|   const deadline = startMs + 25000;
   #|   const originPrefix = targetUrl.split("?")[0];
+  #|   globalThis.__sc2BindCdpPipeTransport(rt, rt.cdpPipeWrite, rt.cdpPipeRead, onCdpEvent, onDisconnect);
   #|
-  #|   const sendRpc = (ws, method, params = {}) => new Promise((ok, bad) => {
-  #|     if (!ws || ws.readyState !== 1) return bad(new Error("CDP socket closed"));
-  #|     const id = ++rt.cdpNextId;
-  #|     rt.cdpPending.set(id, { ok, bad });
-  #|     try {
-  #|       ws.send(JSON.stringify({ id, method, params }));
-  #|     } catch (e) {
-  #|       rt.cdpPending.delete(id);
-  #|       bad(e);
-  #|     }
-  #|   });
-  #|   rt.sendRpc = sendRpc;
-  #|
-  #|   const pollGameReady = async (ws) => {
-  #|     while (!rt.shuttingDown && Date.now() < deadline) {
+  #|   const pollGameReady = async () => {
+  #|     while (!rt.shuttingDown && rt.cdpConnected && !rt.cdpTransportClosed && Date.now() < deadline) {
   #|       try {
-  #|         const r = await sendRpc(ws, "Runtime.evaluate", {
+  #|         const r = await rt.sendPageRpc("Runtime.evaluate", {
   #|           expression: "(() => { const s = window.__SELUNECRAFT__; if (!s || !s.ready) return null; let gpu = 'CDP WebGL2'; try { const c = document.getElementById('gl-canvas'); const gl = c && c.getContext('webgl2'); const ext = gl && gl.getExtension('WEBGL_debug_renderer_info'); if (ext) gpu = gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || gpu; } catch {} return { ready: true, gpu }; })()",
   #|           returnByValue: true,
   #|           awaitPromise: false,
   #|         });
   #|         const val = r?.result?.value;
   #|         if (val && val.ready === true) {
-  #|           if (!readySignaled) {
+  #|           if (!readySignaled && rt.cdpConnected && !rt.cdpTransportClosed && !rt.shuttingDown) {
   #|             readySignaled = true;
   #|             onReady(String(val.gpu || "CDP WebGL2"));
   #|           }
@@ -588,128 +774,74 @@ extern "js" fn js_cdp_connect_and_monitor(
   #|     }
   #|   };
   #|
-  #|   const tryConnect = () => {
-  #|     if (rt.shuttingDown) return;
-  #|     if (Date.now() >= deadline) {
-  #|       if (!readySignaled) onFatal("Timed out connecting to Chromium CDP target");
-  #|       return;
-  #|     }
-  #|     const req = http.get(`http://127.0.0.1:${debugPort}/json/list`, (res) => {
-  #|       let raw = "";
-  #|       res.setEncoding("utf8");
-  #|       res.on("data", (d) => { raw += d; });
-  #|       res.on("end", () => {
-  #|         try {
-  #|           const targets = JSON.parse(raw);
-  #|           const page =
-  #|             targets.find((t) => t.type === "page" && t.webSocketDebuggerUrl && String(t.url || "").startsWith(originPrefix)) ||
-  #|             targets.find((t) => t.type === "page" && t.webSocketDebuggerUrl);
-  #|           if (!page) { setTimeout(tryConnect, 120); return; }
-  #|           const ws = new WebSocket(page.webSocketDebuggerUrl);
-  #|           rt.cdpWs = ws;
-  #|           ws.addEventListener("message", (ev) => {
-  #|             const txt = String(ev.data);
-  #|             let msg = null;
-  #|             try { msg = JSON.parse(txt); } catch { return; }
-  #|             if (typeof msg.id === "number" && rt.cdpPending.has(msg.id)) {
-  #|               const p = rt.cdpPending.get(msg.id);
-  #|               rt.cdpPending.delete(msg.id);
-  #|               if (msg.error) p.bad(new Error(msg.error.message || "CDP error"));
-  #|               else p.ok(msg.result || {});
-  #|             } else if (typeof msg.method === "string") {
-  #|               onCdpEvent(txt);
-  #|             }
+  #|   const attachAndRun = async () => {
+  #|     try {
+  #|       await rt.sendBrowserRpc("Target.setDiscoverTargets", { discover: true });
+  #|     } catch {}
+  #|     while (!rt.shuttingDown && !rt.cdpTransportClosed && Date.now() < deadline) {
+  #|       try {
+  #|         const res = await rt.sendBrowserRpc("Target.getTargets", {});
+  #|         const targets = Array.isArray(res?.targetInfos) ? res.targetInfos : [];
+  #|         const elapsed = Date.now() - startMs;
+  #|         const page =
+  #|           targets.find((t) => t.type === "page" && String(t.url || "").startsWith(originPrefix)) ||
+  #|           (elapsed >= 1500 ? targets.find((t) => t.type === "page") : null);
+  #|         if (page && page.targetId) {
+  #|           const attached = await rt.sendBrowserRpc("Target.attachToTarget", {
+  #|             targetId: page.targetId,
+  #|             flatten: true,
   #|           });
-  #|           ws.addEventListener("open", async () => {
-  #|             try {
-  #|               await sendRpc(ws, "Runtime.enable", {});
-  #|               await sendRpc(ws, "Log.enable", {});
-  #|               await sendRpc(ws, "Page.enable", {});
-  #|               pollGameReady(ws);
-  #|             } catch (e) {
-  #|               if (!readySignaled && !rt.shuttingDown) onFatal(String(e?.message || e));
-  #|             }
-  #|           });
-  #|           ws.addEventListener("error", () => {
-  #|             if (!readySignaled && !rt.shuttingDown) setTimeout(tryConnect, 180);
-  #|           });
-  #|           ws.addEventListener("close", () => {
-  #|             for (const [, p] of rt.cdpPending) p.bad(new Error("CDP WebSocket closed"));
-  #|             rt.cdpPending.clear();
-  #|           });
-  #|         } catch {
-  #|           setTimeout(tryConnect, 120);
+  #|           if (!attached || !attached.sessionId) {
+  #|             await new Promise((r) => setTimeout(r, 120));
+  #|             continue;
+  #|           }
+  #|           if (rt.cdpTransportClosed || rt.shuttingDown) return;
+  #|           rt.cdpTargetId = page.targetId;
+  #|           rt.cdpSessionId = attached.sessionId;
+  #|           rt.cdpConnected = true;
+  #|           onConnected();
+  #|           await rt.sendPageRpc("Runtime.enable", {});
+  #|           await rt.sendPageRpc("Log.enable", {});
+  #|           await rt.sendPageRpc("Page.enable", {});
+  #|           await pollGameReady();
+  #|           return;
   #|         }
-  #|       });
-  #|     });
-  #|     req.on("error", () => setTimeout(tryConnect, 120));
+  #|       } catch {
+  #|         if (rt.cdpTransportClosed || rt.shuttingDown) break;
+  #|       }
+  #|       await new Promise((r) => setTimeout(r, 120));
+  #|     }
+  #|     if (!readySignaled && !rt.shuttingDown) {
+  #|       onFatal("Timed out connecting to Chromium CDP target over pipe");
+  #|     }
   #|   };
-  #|   tryConnect();
+  #|   attachAndRun();
   #| }
 
 ///|
 extern "js" fn js_cdp_send_batch(
-  debug_port : Int32,
   commands_json : FixedArray[String],
   hold_ms : Int32,
   on_done : (Bool, String) -> Unit,
 ) -> Unit =
-  #| (debugPort, commandsJson, holdMs, onDone) => {
+  #| (commandsJson, holdMs, onDone) => {
   #|   const rt = globalThis.__sc2DaemonRuntime || {};
-  #|   const runOnPersistent = async () => {
+  #|   if (!rt.cdpConnected || rt.cdpTransportClosed || !rt.cdpSessionId || typeof rt.sendPageRpc !== "function") {
+  #|     onDone(false, "CDP pipe disconnected");
+  #|     return;
+  #|   }
+  #|   const runOnPipe = async () => {
   #|     let lastResult = null;
   #|     for (let i = 0; i < commandsJson.length; i++) {
   #|       const parsed = JSON.parse(commandsJson[i]);
-  #|       lastResult = await rt.sendRpc(rt.cdpWs, parsed.method, parsed.params || {});
+  #|       lastResult = await rt.sendPageRpc(parsed.method, parsed.params || {});
   #|       if (holdMs > 0 && i === Math.floor(commandsJson.length / 2) - 1) {
   #|         await new Promise((r) => setTimeout(r, holdMs));
   #|       }
   #|     }
   #|     onDone(true, JSON.stringify(lastResult || {}));
   #|   };
-  #|   if (rt.cdpWs && rt.cdpWs.readyState === 1 && typeof rt.sendRpc === "function") {
-  #|     runOnPersistent().catch((e) => onDone(false, String(e?.message || e)));
-  #|     return;
-  #|   }
-  #|   const http = process.getBuiltinModule("node:http");
-  #|   http.get(`http://127.0.0.1:${debugPort}/json/list`, (res) => {
-  #|     let raw = "";
-  #|     res.setEncoding("utf8");
-  #|     res.on("data", (d) => { raw += d; });
-  #|     res.on("end", async () => {
-  #|       try {
-  #|         const targets = JSON.parse(raw);
-  #|         const page = targets.find((t) => t.type === "page" && t.webSocketDebuggerUrl);
-  #|         if (!page) return onDone(false, "No CDP page target available");
-  #|         const ws = new WebSocket(page.webSocketDebuggerUrl);
-  #|         await new Promise((ok, bad) => { ws.onopen = ok; ws.onerror = bad; });
-  #|         let lastResult = null;
-  #|         const sendOne = (cmdStr) => new Promise((ok, bad) => {
-  #|           const parsed = JSON.parse(cmdStr);
-  #|           const handler = (ev) => {
-  #|             const msg = JSON.parse(String(ev.data));
-  #|             if (msg.id === parsed.id) {
-  #|               ws.removeEventListener("message", handler);
-  #|               if (msg.error) bad(new Error(msg.error.message || "CDP error"));
-  #|               else ok(msg.result || {});
-  #|             }
-  #|           };
-  #|           ws.addEventListener("message", handler);
-  #|           ws.send(cmdStr);
-  #|         });
-  #|         for (let i = 0; i < commandsJson.length; i++) {
-  #|           lastResult = await sendOne(commandsJson[i]);
-  #|           if (holdMs > 0 && i === Math.floor(commandsJson.length / 2) - 1) {
-  #|             await new Promise((r) => setTimeout(r, holdMs));
-  #|           }
-  #|         }
-  #|         ws.close();
-  #|         onDone(true, JSON.stringify(lastResult || {}));
-  #|       } catch (e) {
-  #|         onDone(false, String(e?.message || e));
-  #|       }
-  #|     });
-  #|   }).on("error", (e) => onDone(false, String(e?.message || e)));
+  #|   runOnPipe().catch((e) => onDone(false, String(e?.message || e)));
   #| }
 
 ///|
@@ -914,11 +1046,23 @@ fn run_daemon_mode(opts : StartOptions) -> Unit {
     return
   }
   js_register_signal_cleanup(opts.port)
-  let debug_port = opts.port + 100
+  let root_fd = js_open_static_root_fd(game_dir)
+  if root_fd < 0 {
+    js_eprintln(
+      error_response_json("Refusing to start daemon: could not pin verified non-symlink game root dirfd").stringify(),
+    )
+    js_exit(1)
+    return
+  }
+  js_bind_cdp_pipe_helper()
   js_start_static_server(
-    game_dir,
+    root_fd,
+    fn(rfd, url) {
+      js_open_static_file_from_root_fd(rfd, url, fn(p) {
+        is_safe_relative_url_path(p)
+      })
+    },
     fn(p) { mime_type_for_path(p) },
-    fn(p) { is_safe_relative_url_path(p) },
     fn(static_port) {
       let target_url = build_target_url(static_port, opts)
       let state : DaemonState = {
@@ -928,26 +1072,26 @@ fn run_daemon_mode(opts : StartOptions) -> Unit {
         height: opts.height,
         auth_token,
         ready: false,
+        cdp_connected: false,
         console_errors: [],
         page_errors: [],
       }
       let launch_args = build_cdp_chromium_launch_args(
-        opts, debug_port, target_url,
+        opts,
+        target_url,
+        allow_no_sandbox_env=js_env_allow_no_sandbox(),
       )
       let _ = js_spawn_owned_chromium(
         exe,
         FixedArray::from_array(launch_args),
         fn(_code) {
-          state.ready = false
+          state.mark_cdp_disconnected()
         },
       )
       js_cdp_connect_and_monitor(
-        debug_port,
         target_url,
-        fn(gpu) {
-          state.gpu_renderer = gpu
-          state.ready = true
-        },
+        fn() { state.mark_cdp_connected() },
+        fn(gpu) { state.mark_ready(gpu) },
         fn(raw_event) {
           match extract_cdp_error_event(raw_event) {
             Some(("page", msg)) => state.page_errors.push(msg)
@@ -955,9 +1099,10 @@ fn run_daemon_mode(opts : StartOptions) -> Unit {
             _ => ()
           }
         },
+        fn(_reason) { state.mark_cdp_disconnected() },
         fn(fatal_err) {
           state.page_errors.push(fatal_err)
-          state.ready = false
+          state.mark_cdp_disconnected()
         },
       )
       js_start_control_server(
@@ -979,10 +1124,15 @@ fn run_daemon_mode(opts : StartOptions) -> Unit {
             }
             CaptureScreenshot(command~) => {
               let batch = FixedArray::from_array([command.to_json().stringify()])
-              js_cdp_send_batch(debug_port, batch, 0, fn(ok, res_json) {
+              js_cdp_send_batch(batch, 0, fn(ok, res_json) {
                 if !ok {
+                  let err_status : Int32 = if !state.cdp_connected {
+                    503
+                  } else {
+                    500
+                  }
                   respond(
-                    500,
+                    err_status,
                     error_response_json(res_json).stringify(indent=2),
                   )
                   return
@@ -1021,13 +1171,17 @@ fn run_daemon_mode(opts : StartOptions) -> Unit {
                 encoded.push(c.to_json().stringify())
               }
               js_cdp_send_batch(
-                debug_port,
                 FixedArray::from_array(encoded),
                 hold_ms,
                 fn(ok, res_json) {
                   if !ok {
+                    let err_status : Int32 = if !state.cdp_connected {
+                      503
+                    } else {
+                      500
+                    }
                     respond(
-                      500,
+                      err_status,
                       error_response_json(res_json).stringify(indent=2),
                     )
                   } else {

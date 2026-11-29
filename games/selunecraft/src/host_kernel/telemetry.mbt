@@ -175,11 +175,22 @@ pub fn RingStats::clear(self : RingStats) -> Unit {
 
 ///|
 /// Push one sample into the ring buffer, sanitizing non-finite values to `0.0`.
+/// Delegates canonical 120-sample index wrap and count monotonicity to Z3-proved
+/// `@formal_kernels.ring_push_state` (`Audit3 P1-5`).
 pub fn RingStats::push(self : RingStats, val : Double) -> Unit {
   self.buf[self.head] = finite_or_zero(val)
-  self.head = (self.head + 1) % self.cap
-  if self.count < self.cap {
-    self.count = self.count + 1
+  if self.cap == 120 {
+    let (next_head, next_count) = @formal_kernels.ring_push_state(
+      self.head,
+      self.count,
+    )
+    self.head = next_head
+    self.count = next_count
+  } else {
+    self.head = (self.head + 1) % self.cap
+    if self.count < self.cap {
+      self.count = self.count + 1
+    }
   }
 }
 
@@ -189,7 +200,11 @@ pub fn RingStats::last(self : RingStats) -> Double {
   if self.count == 0 {
     return 0.0
   }
-  let last_idx = (self.head - 1 + self.cap) % self.cap
+  let last_idx = if self.cap == 120 {
+    @formal_kernels.ring_last_index(self.head)
+  } else {
+    (self.head - 1 + self.cap) % self.cap
+  }
   self.buf[last_idx]
 }
 
@@ -198,6 +213,9 @@ pub fn RingStats::last(self : RingStats) -> Double {
 pub fn RingStats::ordered_at(self : RingStats, index : Int32) -> Double {
   if index < 0 || index >= self.count {
     return 0.0
+  }
+  if self.cap == 120 {
+    return self.buf[@formal_kernels.ring_ordered_slot(self.head, self.count, index)]
   }
   let start = if self.count < self.cap { 0 } else { self.head }
   self.buf[(start + index) % self.cap]
@@ -211,6 +229,12 @@ pub fn RingStats::ordered_into(
   out : FixedArray[Double],
 ) -> Int32 {
   let n = if self.count < out.length() { self.count } else { out.length() }
+  if self.cap == 120 {
+    for i = 0; i < n; i = i + 1 {
+      out[i] = self.buf[@formal_kernels.ring_ordered_slot(self.head, self.count, i)]
+    }
+    return n
+  }
   let start = if self.count < self.cap { 0 } else { self.head }
   for i = 0; i < n; i = i + 1 {
     out[i] = self.buf[(start + i) % self.cap]
@@ -222,6 +246,12 @@ pub fn RingStats::ordered_into(
 /// Return samples in chronological order (oldest -> newest).
 pub fn RingStats::ordered(self : RingStats) -> Array[Double] {
   let out : Array[Double] = Array(capacity=self.count)
+  if self.cap == 120 {
+    for i = 0; i < self.count; i = i + 1 {
+      out.push(self.buf[@formal_kernels.ring_ordered_slot(self.head, self.count, i)])
+    }
+    return out
+  }
   let start = if self.count < self.cap { 0 } else { self.head }
   for i = 0; i < self.count; i = i + 1 {
     out.push(self.buf[(start + i) % self.cap])
@@ -231,6 +261,9 @@ pub fn RingStats::ordered(self : RingStats) -> Array[Double] {
 
 ///|
 fn percentile_index(p : Int32, n : Int32) -> Int32 {
+  if n >= 1 && n <= 120 && p >= 0 && p <= 100 {
+    return @formal_kernels.percentile_rank_index(n, p)
+  }
   let idx = p * n / 100
   if idx >= n {
     n - 1
@@ -256,9 +289,14 @@ pub fn RingStats::percentiles(self : RingStats) -> RingSummary {
     sum = sum + v
   }
   sort_prefix_in_place(self.scratch, n)
-  let p50 = self.scratch[percentile_index(50, n)]
-  let p95 = self.scratch[percentile_index(95, n)]
-  let p99 = self.scratch[percentile_index(99, n)]
+  let (i50, i95, i99) = if n <= 120 {
+    @formal_kernels.percentile_rank_triple(n)
+  } else {
+    (percentile_index(50, n), percentile_index(95, n), percentile_index(99, n))
+  }
+  let p50 = self.scratch[i50]
+  let p95 = self.scratch[i95]
+  let p99 = self.scratch[i99]
   let avg = sum / n.to_double()
   {
     p50,

@@ -592,7 +592,11 @@ fn emit_drops_conserving(
   }
   let still_unplaced : Array[@survival.ItemDrop] = []
   for d in unplaced {
-    let rem = st.inv.add_item(d.item, d.count, durability=d.durability)
+    let rem = st.inv.restore_overflow_stack(
+      d.item,
+      d.count,
+      durability=d.durability,
+    )
     if rem > 0 {
       still_unplaced.push({
         item: d.item,
@@ -1215,6 +1219,16 @@ pub fn mc_set_slot(slot : Int) -> Int {
 pub fn mc_set_time(tod : Double) -> Unit {
   let st = get_or_init_state()
   st.sky.tod = wrap_tod(tod)
+}
+
+///|
+/// Lightweight O(1) query returning the engine's current recommended OST chapter ID
+/// after a time/position change, avoiding a full telemetry snapshot in key handlers.
+#export_name("mc_current_ost_track")
+pub fn mc_current_ost_track() -> String {
+  let st = get_or_init_state()
+  let (_, ost_track) = compute_ost_track(st)
+  ost_track
 }
 
 ///|
@@ -2346,9 +2360,21 @@ fn mat4_all_finite(m : @render_math.Mat4) -> Bool {
 }
 
 ///|
+fn f32_all_finite(buf : FixedArray[Float]) -> Bool {
+  for i in 0..<buf.length() {
+    let v = buf[i].to_double()
+    if v.is_nan() || v.is_inf() {
+      return false
+    }
+  }
+  true
+}
+
+///|
 /// Render-math export 1: Computes `[viewProj(16), invViewProj(16), eye(3)]`
 /// (35 floats total) and updates cached frustum + viewProj for culling & overlays.
-/// Validates all inputs for finiteness so non-finite args never emit NaN/Inf (`P2`).
+/// Validates all inputs and packed Float32 outputs for finiteness so even `1e39`
+/// Double inputs that overflow IEEE-754 Float32 never emit NaN/Inf (`Audit3 P2-1`).
 #export_name("mc_view_proj_mat4")
 pub fn mc_view_proj_mat4(
   px : Double,
@@ -2397,10 +2423,20 @@ pub fn mc_view_proj_mat4(
   let view = @render_math.Mat4::look_at_fps(ex, ey, ez, s_yaw, s_pitch)
   let raw_vp = proj.mul(view)
   let raw_inv = raw_vp.invert()
-  let (vp, inv_vp, final_ex, final_ey, final_ez) = if mat4_all_finite(raw_vp) &&
-    mat4_all_finite(raw_inv) {
-    (raw_vp, raw_inv, ex, ey, ez)
-  } else {
+  let out = FixedArray::make(35, 0.0F)
+  let mut vp = raw_vp
+  let mut valid = mat4_all_finite(raw_vp) && mat4_all_finite(raw_inv)
+  if valid {
+    raw_vp.pack_f32_into(out, 0)
+    raw_inv.pack_f32_into(out, 16)
+    out[32] = Float::from_double(ex)
+    out[33] = Float::from_double(ey)
+    out[34] = Float::from_double(ez)
+    if !f32_all_finite(out) {
+      valid = false
+    }
+  }
+  if !valid {
     let fb_proj = @render_math.Mat4::perspective(
       @render_math.deg_to_rad(72.0),
       1.0,
@@ -2409,16 +2445,16 @@ pub fn mc_view_proj_mat4(
     )
     let fb_view = @render_math.Mat4::look_at_fps(0.0, 0.0, 0.0, 0.0, 0.0)
     let fb_vp = fb_proj.mul(fb_view)
-    (fb_vp, fb_vp.invert(), 0.0, 0.0, 0.0)
+    let fb_inv = fb_vp.invert()
+    vp = fb_vp
+    fb_vp.pack_f32_into(out, 0)
+    fb_inv.pack_f32_into(out, 16)
+    out[32] = 0.0F
+    out[33] = 0.0F
+    out[34] = 0.0F
   }
   last_view_proj.val = vp
   last_frustum.val = Some(@render_math.Frustum::from_view_proj(vp))
-  let out = FixedArray::make(35, 0.0F)
-  vp.pack_f32_into(out, 0)
-  inv_vp.pack_f32_into(out, 16)
-  out[32] = Float::from_double(final_ex)
-  out[33] = Float::from_double(final_ey)
-  out[34] = Float::from_double(final_ez)
   float32_buf_from_fixed(out)
 }
 
@@ -2433,12 +2469,17 @@ pub fn mc_model_mvp_mat4(tx : Double, ty : Double, tz : Double) -> Float32Buf {
       safe_finite(tz),
     ),
   )
-  let safe_mvp = if mat4_all_finite(mvp) {
-    mvp
+  let packed = if mat4_all_finite(mvp) {
+    let p = mvp.pack_f32()
+    if f32_all_finite(p) {
+      p
+    } else {
+      @render_math.Mat4::identity().pack_f32()
+    }
   } else {
-    @render_math.Mat4::identity()
+    @render_math.Mat4::identity().pack_f32()
   }
-  float32_buf_from_fixed(safe_mvp.pack_f32())
+  float32_buf_from_fixed(packed)
 }
 
 ///|
@@ -2482,8 +2523,17 @@ pub fn mc_viewmodel_mvp_mat4(
     0.38,
   )
   let vm = vm_proj.mul(vm_model)
-  let safe_vm = if mat4_all_finite(vm) { vm } else { @render_math.Mat4::identity() }
-  float32_buf_from_fixed(safe_vm.pack_f32())
+  let packed = if mat4_all_finite(vm) {
+    let p = vm.pack_f32()
+    if f32_all_finite(p) {
+      p
+    } else {
+      @render_math.Mat4::identity().pack_f32()
+    }
+  } else {
+    @render_math.Mat4::identity().pack_f32()
+  }
+  float32_buf_from_fixed(packed)
 }
 
 ///|
@@ -2538,9 +2588,9 @@ pub fn mc_cam_mouse_delta(
 }
 
 ///|
-/// Camera controller export 4: Advance look smoothing, head-bob, landing dip, and sprint FOV.
-/// Returns `[current_fov_deg, bob_x, bob_y, landing_dip]` (4 floats); use `mc_cam_yaw/pitch`
-/// for unquantized 64-bit IEEE float camera angles.
+/// Camera controller export 4: Apply immediate 1:1 raw look angles (zero smoothing lag
+/// for simultaneous W+mouse/touchpad Minecraft navigation) and advance head-bob,
+/// landing dip, and sprint FOV. Returns `[current_fov_deg, bob_x, bob_y, landing_dip]`.
 #export_name("mc_cam_step")
 pub fn mc_cam_step(
   dt_sec : Double,
@@ -2555,7 +2605,17 @@ pub fn mc_cam_step(
 ) -> Float32Buf {
   let c = cam_ctrl.val
   c.set_base_fov(base_fov_deg)
-  c.step(dt_sec, can_move, on_ground, flying, in_water, sprinting, h_speed, est_vy)
+  c.set_angles(c.target_yaw, c.target_pitch)
+  c.step_motion(
+    dt_sec,
+    can_move,
+    on_ground,
+    flying,
+    in_water,
+    sprinting,
+    h_speed,
+    est_vy,
+  )
   let out = FixedArray::make(4, 0.0F)
   out[0] = Float::from_double(c.current_fov_deg)
   out[1] = Float::from_double(c.bob_x)
@@ -3160,7 +3220,11 @@ pub fn mc_audio_ost_cmd(
       write_ost_info_json(buf, m)
     }
     "mark_stopped" => {
-      m.ost.mark_track_stopped()
+      m.ost.mark_track_stopped(track_id=arg_str)
+      write_ost_info_json(buf, m)
+    }
+    "seed_track" => {
+      m.ost.seed_initial_track(arg_str)
       write_ost_info_json(buf, m)
     }
     "mark_music_started" => {
@@ -3204,7 +3268,7 @@ pub fn mc_audio_ost_cmd(
       buf.write_char('}')
     }
     "on_ended" => {
-      let act = m.ost.on_track_ended(m.music_active)
+      let act = m.ost.on_track_ended(m.music_active, ended_track_id=arg_str)
       buf.write_string("{\"action\":")
       write_ost_action_json(buf, act)
       buf.write_string(",\"info\":")
