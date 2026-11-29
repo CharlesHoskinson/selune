@@ -1669,14 +1669,21 @@ pub fn synthesize_item_sprite_rgba(item_id : String) -> FixedArray[Byte] {
     set_sprite_px(buf, 3, 12, handle)
     set_sprite_px(buf, 2, 13, c2)
   } else if ascii_lower_eq(item_id, "stick") {
-    for i in 0..<10 {
-      set_sprite_px(
-        buf,
-        3 + i,
-        12 - i,
-        if i % 2 == 0 { (168, 121, 74) } else { (126, 86, 48) },
-      )
-    }
+    // A split length of wood with a pale cut tip and a knot in the grain.
+    paint_item_shape(buf, [
+      "..........33",
+      ".........321",
+      ".........21.",
+      "........21..",
+      "......221...",
+      ".....321....",
+      "....321.....",
+      "....21......",
+      "...21.......",
+      "..321.......",
+      ".321........",
+      ".21.........",
+    ], [(106, 67, 43), (177, 124, 72), (229, 180, 112)])
   } else if ascii_lower_contains(item_id, "ingot") {
     let (light, face) = if ascii_lower_contains(item_id, "silverfire") {
       ((158, 249, 255), (56, 232, 198))
