@@ -1,13 +1,13 @@
-# MoonBit Wasm Component Model Guest Template (`wit-bindgen`)
+# MoonBit Wasm Component Model guest template (`wit-bindgen`)
 
 Template for compiling MoonBit Agentic Platform analyzers and plugins into standard WebAssembly Component Model binaries for browsers, edge sandboxes, and Wasmtime/JCO hosts (Architecture Sec 16).
 
 ## Layout
 
-- `wit/world.wit` — Component Model WIT definition (`moonbit:agentic@1.0.0`, world `agentic-guest`) importing opaque-handle `keyed-crypto` and exporting `analyzer`.
-- `gen/interface/moonbit/agentic/analyzer/stub.mbt` — Guest implementation stub aligned with `wit-bindgen moonbit`.
+- `wit/world.wit`: Component Model WIT definition (`moonbit:agentic@1.0.0`, world `agentic-guest`) that imports opaque-handle `keyed-crypto` and exports `analyzer`.
+- `gen/interface/moonbit/agentic/analyzer/stub.mbt`: guest implementation stub aligned with `wit-bindgen moonbit`.
 
-## Build & Componentize Workflow
+## Build and componentize workflow
 
 Verified against `bytecodealliance/wit-bindgen` MoonBit guest documentation:
 
@@ -29,9 +29,9 @@ wasm-tools component embed wit target/wasm/release/build/gen/gen.wasm -o target/
 wasm-tools component new target/gen.wasm -o target/gen.component.wasm
 ```
 
-## MoonBit ABI Compatibility Note
+## MoonBit ABI compatibility note
 
 Per upstream `bytecodealliance/wit-bindgen`:
 - `wit-bindgen moonbit` emits inline Wasm helpers for strings, bytes, and arrays (`#export_name` annotations in the `gen` export package).
-- MoonBit removed the legacy 8-byte data pointer offset for strings/bytes/arrays; always regenerate bindings with a `wit-bindgen` version matching the pinned MoonBit toolchain in `toolchain.lock` so components never hit runtime string/byte corruption.
+- MoonBit removed the legacy 8-byte data pointer offset for strings, bytes, and arrays. Always regenerate bindings with a `wit-bindgen` version that matches the pinned MoonBit toolchain in `toolchain.lock`, so components never hit runtime string or byte corruption.
 - Browser JavaScript hosts without WASI can pair this component (via `jco transpile`) with asynchronous WebCrypto for host `keyed-crypto` imports.

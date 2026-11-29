@@ -1,13 +1,13 @@
-# `hello-selune` — 60-Second Guided Starter
+# `hello-selune`: 60-second guided starter
 
-A self-contained MoonBit 1.0 RC1 starter demonstrating Selûne's core workflow in under 60 seconds:
+A self-contained MoonBit 1.0 RC1 starter that runs Selûne's core workflow in under 60 seconds:
 
-- **Checked MoonBit implementation** (`counter.mbt`) — bounded escrow counter and atomic transfer step with overflow-free 64-bit arithmetic and zero external dependencies.
-- **Formal `moon prove` contracts** (`counter_spec.mbtp` + `moon.pkg` `proof_enabled = true`) — SMT-verified bounds and conservation invariants under both default `prelude_proof` and `prelude_proof_machine_int`.
-- **Multi-target whitebox tests** (`counter_wbtest.mbt`) — passes cleanly across `wasm`, `native`, and `js` with `--deny-warn`.
-- **Typed MARS 1.0 obligations** (`obligations.mars`) — machine-checked obligation signatures validated by the native MoonBit MARS 1.0 compiler (`./bin/selune mars`).
+- Checked MoonBit implementation (`counter.mbt`): a bounded escrow counter and an atomic transfer step with overflow-free 64-bit arithmetic and no external dependencies.
+- Formal `moon prove` contracts (`counter_spec.mbtp` + `moon.pkg` `proof_enabled = true`): SMT-verified bounds and conservation invariants under both the default `prelude_proof` and `prelude_proof_machine_int`.
+- Multi-target whitebox tests (`counter_wbtest.mbt`): pass on `wasm`, `native`, and `js` with `--deny-warn`.
+- Typed MARS 1.0 obligations (`obligations.mars`): machine-checked obligation signatures validated by the native MoonBit MARS 1.0 compiler (`./bin/selune mars`).
 
-## Run in 60 Seconds
+## Run in 60 seconds
 
 From the repository root (or using `./bin/selune hello`):
 

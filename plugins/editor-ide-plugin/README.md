@@ -1,12 +1,12 @@
-# MoonBit Agentic Platform — Thin Editor / LSP Bridge Plugin
+# MoonBit Agentic Platform: thin editor and LSP bridge plugin
 
-Provides thin editor integration exposing `agentic` semantic facts, `moon ide` companion navigation, SCIP code-intelligence export, and SARIF 2.1.0 validation diagnostics across VS Code, Neovim, Helix, and Zed.
+Thin editor integration for VS Code, Neovim, Helix, and Zed. It exposes `agentic` semantic facts, `moon ide` companion navigation, SCIP code-intelligence export, and SARIF 2.1.0 validation diagnostics.
 
 ## Components
 
-- `package.json` — VS Code / OpenVSX thin extension manifest wiring semantic commands (`find`, `impact`, `evidence`, `context build`, `export-scip`, `export-sarif`) and a `moonbit-agentic` problem matcher.
-- `lsp-bridge.json` — Editor-agnostic command mapping bridging `moon ide` (`peek-def`, `find-references`, `rename`, `hover`, `outline`, `workspace-symbols`, `codelens`) with `agentic` fact-store queries and provenance badge rules.
-- `sarif_mbt/` — Pure MoonBit 1.0 RC1 (`hoskinson/agentic_sarif`) executable converter transforming `moonbit-evidence/1` records and compiler diagnostics into valid SARIF 2.1.0 JSON while preserving the strict 10-value Sec 8 status vocabulary (never upgrading `timeout`, `unknown`, `unsupported`, or `cancelled` to pass).
+- `package.json` & `extension.js`: VS Code / OpenVSX extension manifest and live runtime. Wires the semantic commands (`find`, `impact`, `evidence`, `context build`, `export-scip`, `export-sarif`, `selune.openScipDefinition`, `selune.inspectScipIndex`), a `moonbit-agentic` problem matcher, and live `DefinitionProvider`, `ReferenceProvider`, `HoverProvider`, and `WorkspaceSymbolProvider` backed by `.agentic/index.scip.json` (and binary Proto3 `.agentic/index.scip` fallback).
+- `lsp-bridge.json`: editor-agnostic command mapping that bridges `moon ide` (`peek-def`, `find-references`, `rename`, `hover`, `outline`, `workspace-symbols`, `codelens`) with `agentic` fact-store queries, offline export consumers (`scip-query`, `ogs-check`, `cypher-query`), and provenance badge rules.
+- `sarif_mbt/`: pure MoonBit 1.0 RC1 (`hoskinson/agentic_sarif`) executable converter. It turns `moonbit-evidence/1` records and compiler diagnostics into valid SARIF 2.1.0 JSON and keeps the strict 10-value Sec 8 status vocabulary: it never upgrades `timeout`, `unknown`, `unsupported`, or `cancelled` to pass.
 
 ## Usage
 

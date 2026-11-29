@@ -1,8 +1,8 @@
-# Selune Specifications
+# Selune specifications
 
-This directory holds the narrative specifications for the **Selune** MoonBit Agentic Programming Platform and the **SeluneCraft** browser voxel sandbox end-to-end validation target.
+This directory holds the narrative specifications for the Selune MoonBit Agentic Programming Platform and for SeluneCraft, the browser voxel sandbox that serves as the end-to-end validation target.
 
-## Authority & Traceability
+## Authority and traceability
 
 - Authoritative requirement statements live in [`requirements.json`](../requirements.json) (DrWatt version 1 manifest, strict EARS syntax).
 - Narrative design context and rationale live in:
@@ -11,7 +11,7 @@ This directory holds the narrative specifications for the **Selune** MoonBit Age
 - Change-level OpenSpec delta specifications for SeluneCraft live in [`../openspec/changes/selunecraft-e2e/`](../openspec/changes/selunecraft-e2e/).
 - Formal Lean 4.35.0, Veil 2.0, `moon prove`, and empirical evidence obligations are tracked in [`../spec/SELUNE.mars`](../spec/SELUNE.mars).
 
-## Validation Commands
+## Validation commands
 
 ```bash
 # DrWatt manifest, anchor link, and strict EARS grammar validation

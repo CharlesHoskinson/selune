@@ -1,21 +1,21 @@
-# Selûne Adapter for Meta Muse Code CLI (`muse`)
+# Selûne adapter for Meta Muse Code CLI (`muse`)
 
-Native repository hooks, hardened user settings template, and custom permission profile for **Meta Muse Code CLI**.
+Repository hooks, a hardened user settings template, and a custom permission profile for Meta Muse Code CLI.
 
-## What Gets Installed
+## What gets installed
 
 | Path | Role |
 |---|---|
-| `.muse/hooks.json` | Project `PreToolUse` hook calling `./scripts/selune-guard-held-out.sh` (runs outside the OS sandbox with a cleared allowlisted environment). |
-| `adapters/muse/settings.json` | User settings template (`~/.config/muse/settings.json`) with `"schema_version": 1`, `"contributor_mode_enabled": false`, and optional stdio `selune` MCP wiring. |
-| `adapters/muse/permission-profile.json` | Permission profile extending `:ask-me` that denies `**/*.pem`, `.env*`, and writes to `held_out_tests/**`. |
-| `scripts/selune-guard-held-out.sh` | Zero-Python portable `PreToolUse` guard designed for Muse's cleared-environment hook runner. |
+| `.muse/hooks.json` | Project `PreToolUse` hook that calls `./scripts/selune-guard-held-out.sh` (runs outside the OS sandbox with a cleared allowlisted environment). |
+| `.muse/settings.json` | Active Muse settings (`"schema_version": 1`, `"contributor_mode_enabled": false`, and optional stdio `selune` MCP wiring with `--principal-role publisher`; preserves unrelated user keys on merge; `.muse/settings.template.json` is also written for reference). |
+| `.muse/permission-profile.json` | Permission profile extending `:ask-me` that denies `**/*.pem`, `.env*`, and writes to `held_out_tests/**`. |
+| `scripts/selune-guard-held-out.sh` | Zero-Python portable `PreToolUse` guard built for Muse's cleared-environment hook runner. |
 
-## Security Note: Why `.agents/memory/MEMORY.md` Is Intentionally Omitted
+## Security note: why `.agents/memory/MEMORY.md` is omitted
 
-Muse Code loads `<repo>/.agents/memory/MEMORY.md` **even in untrusted workspaces**, whereas `AGENTS.md`, project skills, and `.muse/hooks.json` wait for workspace trust. Committing `.agents/memory/MEMORY.md` into a public repository creates an untrusted-checkout prompt-injection surface. Selûne intentionally **does not** create `.agents/memory/MEMORY.md`, and `adapters/muse/install.sh --check` fails if that file is present.
+Muse Code loads `<repo>/.agents/memory/MEMORY.md` even in untrusted workspaces, while `AGENTS.md`, project skills, and `.muse/hooks.json` wait for workspace trust. A `.agents/memory/MEMORY.md` committed to a public repository is a prompt-injection surface for every untrusted checkout. Selûne does not create `.agents/memory/MEMORY.md`, and `adapters/muse/install.sh --check` fails if that file is present.
 
-## Install & Verify
+## Install and verify
 
 ```bash
 # Install into a target repository or fork
@@ -28,19 +28,19 @@ Muse Code loads `<repo>/.agents/memory/MEMORY.md` **even in untrusted workspaces
 ./adapters/muse/install.sh --target /path/to/repo --check
 ```
 
-## Required User Settings (`schema_version: 1` & `mode: "optional"`)
+## Required user settings (`schema_version: 1` and `mode: "optional"`)
 
 Merge `adapters/muse/settings.json` into `~/.config/muse/settings.json`:
 
-- **`"schema_version": 1`** is mandatory — omitting it causes every `muse` command to fail with `malformed settings file`.
-- **`"contributor_mode_enabled": false`** opts out of Contributor mode (which otherwise routes traffic to `-contributor` models that permit training on prompts and repository code). Always reinforce with `--contributor-mode off` or `MUSE_CONTRIBUTOR_MODE=0`.
-- **`"mode": "optional"`** on `mcp_servers.selune` prevents a missing Node runtime or offline environment from aborting the entire run (Muse's default MCP mode is `required`). Note that MCP tools run outside the OS sandbox.
+- `"schema_version": 1` is mandatory. Without it, every `muse` command fails with `malformed settings file`.
+- `"contributor_mode_enabled": false` opts out of Contributor mode, which otherwise routes traffic to `-contributor` models that permit training on prompts and repository code. Always add `--contributor-mode off` or `MUSE_CONTRIBUTOR_MODE=0` as well.
+- `"mode": "optional"` on `mcp_servers.selune` stops a missing Node runtime or an offline environment from aborting the entire run (Muse's default MCP mode is `required`). MCP tools run outside the OS sandbox.
 
-## Trust, Sandbox Network & Lane Invocation
+## Trust, sandbox network and lane invocation
 
-- **Single-run trust (`--trust-workspace`) vs persistent `~/.config/muse/trust.json`**: Muse trust is exact-root only (trusting a parent directory does not trust child repositories). Prefer `--trust-workspace` per lane rather than adding broad paths to `trust.json`, and never pass `--trust-workspace` on an unreviewed third-party PR or fork.
-- **Offline sandbox (`--sandbox-network restricted`)**: Blocks child-process egress inside bubblewrap (Linux) or Seatbelt (macOS). Inside the workspace sandbox, `.git`, `.muse`, and `.agents` stay read-only.
-- **Cleared-env outside-sandbox hooks**: `.muse/hooks.json` executes outside the sandbox with a stripped environment. `scripts/selune-guard-held-out.sh` relies only on POSIX bash and `/usr/bin/jq`, never makes network calls, and never reads `$HOME`.
+- Muse trust is exact-root only: trusting a parent directory does not trust its child repositories. Use single-run trust (`--trust-workspace`) per lane instead of adding broad paths to the persistent `~/.config/muse/trust.json`, and never pass `--trust-workspace` on an unreviewed third-party PR or fork.
+- The offline sandbox (`--sandbox-network restricted`) blocks child-process egress inside bubblewrap (Linux) or Seatbelt (macOS). Inside the workspace sandbox, `.git`, `.muse`, and `.agents` stay read-only.
+- `.muse/hooks.json` runs outside the sandbox with a cleared, stripped environment. `scripts/selune-guard-held-out.sh` relies only on POSIX bash and `/usr/bin/jq`, never makes network calls, and never reads `$HOME`.
 
 ```bash
 # Safe interactive session
@@ -55,7 +55,7 @@ MUSE_NO_AUTO_UPDATE=1 muse exec --json \
   --prompt "Run ./bin/selune mars self-test and report exact 10-value evidence statuses." < /dev/null
 ```
 
-## Inspecting Skills & Validating Plugins
+## Inspecting skills and validating plugins
 
 ```bash
 muse skills list              # Confirm discovered skills (32 KiB combined catalog budget)

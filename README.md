@@ -5,7 +5,7 @@
 <h1 align="center">Selûne</h1>
 
 <p align="center">
-  A pure MoonBit 1.0 RC1 platform for concurrent coding agents: content-addressed identity, typed ontologies, structured edits, isolated Git worktree cells, formal obligations (MARS 1.0), and native CLI adapters.
+  Selûne lets several coding agents change one MoonBit repository at the same time. Each agent works in its own sandboxed Git worktree cell, and <code>agentic commit</code> lands a change only after <code>moon check</code>, <code>moon test</code> and the integrity gate that protects the tests have each recorded a passing verdict for the exact tree that lands.
 </p>
 
 <p align="center">
@@ -17,346 +17,974 @@
 
 <p align="center">
   <a href="https://charleshoskinson.github.io/selune/"><strong>Documentation</strong></a> ·
-  <a href="https://charleshoskinson.github.io/selune/mars-3d/"><strong>MARS Proof Orrery (3D)</strong></a> ·
-  <a href="https://charleshoskinson.github.io/selune/selunecraft-launcher.html"><strong>SelûneCraft v2</strong></a> ·
-  <a href="https://charleshoskinson.github.io/selune/play/"><strong>Play in Browser</strong></a> ·
-  <a href="#fork--agent-adapters"><strong>Fork &amp; Adapters</strong></a> ·
   <a href="#quickstart"><strong>Quickstart</strong></a> ·
+  <a href="#fork--agent-adapters"><strong>Fork &amp; Adapters</strong></a> ·
+  <a href="#why-build-on-moonbit"><strong>Why MoonBit</strong></a> ·
+  <a href="#intellectual-lineage"><strong>Lineage</strong></a> ·
   <a href="#technology-stack-deep-dive"><strong>Stack Deep Dive</strong></a> ·
+  <a href="#self-improvement-memory"><strong>SIM</strong></a> ·
+  <a href="#verification-status"><strong>Verification</strong></a> ·
+  <a href="https://charleshoskinson.github.io/selune/mars-3d/"><strong>MARS Proof Orrery (3D)</strong></a> ·
+  <a href="https://charleshoskinson.github.io/selune/selunecraft-launcher.html"><strong>SelûneCraft demo</strong></a> ·
+  <a href="https://charleshoskinson.github.io/selune/play/"><strong>Play the demo</strong></a> ·
   <a href="CONTRIBUTING.md"><strong>Contributing</strong></a>
 </p>
 
-With coding-agent fleets, generating edits is cheap. The scarce resources are validation compute, human review attention, trustworthy evidence, and context tokens. Selûne lets concurrent coding agents work on one **MoonBit 1.0 RC1** repository while keeping ordinary Git source files as the sole human-reviewable authority.
 
-Every artifact derived from source — compiler fact shards, ontology graphs, context packs, validation evidence, and caches — is an immutable, content-addressed build output. Nothing derived is edited by hand, and nothing optional sits in the path that decides whether a change lands. The entire codebase (22 core libraries, `agentic` CLI, Worktree Cells controller, `bwrap` sandbox runner, MARS 1.0 compiler, schema/OGS/SCIP toolchain, `llm-wiki` + SIM tools, paired benchmark harness, and site/game verifiers) is written in **pure MoonBit 1.0 RC1** with **zero Python code**.
+Selûne is a set of MoonBit 1.0 RC1 command-line tools. An agent works in a cell, a locked, detached Git worktree with a private object store. The agent's commands there run inside Bubblewrap (`bwrap`), the Linux sandbox. Agents change code through typed edit operations such as `Rename` and `ReplaceBody`, and `./bin/selune agentic` checks each change before it lands on the target branch. Git holds the authoritative source. Selûne builds compiler facts from each Git revision into a [SQLite fact store](#storage-sqlite-with-a-graph-adapter-on-top), which also holds the evidence of every validation run. The install scripts in `adapters/` give each supported agent CLI its configuration and the held-out test guard.
 
----
+Say two agents start from the same commit and work in one package. Agent 1 renames a helper function. Agent 2 rewrites the body of a function that calls the helper by its old name. Each agent writes a plan with its operations and its read set: the definitions it looked at and the digest it saw for each. Selûne publishes the digests as facts for a revision. An interface digest hashes a definition's signature, which `moon info` supplies for exported definitions and Selûne reads from source for the rest. A body digest hashes the source.
+
+`agentic propose` builds a candidate tree from the base commit and applies the operations. `agentic validate` then runs three checks. The integrity gate compares the candidate with its base. It rejects any change to `held_out_tests/` and any hand edit to a verdict in an `obligations.mars` ledger. A deleted test or a weakened assertion passes only with a token from a spec-only reviewer, a reviewer who approved the change without seeing the implementation diff. `moon check` and `moon test` then run inside `bwrap`, and each check that runs writes an evidence record.
+
+Agent 1 commits first, and the branch moves. The rename changed the helper's interface digest, so Agent 2's read set no longer matches the head. That mismatch triggers typed replay: `agentic commit` applies Agent 2's `ReplaceBody` again on the new head. It rewrites the call to the helper's new name, taken from the operation log of landed changes. Selûne then validates the replayed tree, rechecking the definitions that depend on the changed interface and rerunning only the tests whose dependencies changed.
+
+`agentic commit` moves the branch with a compare-and-swap update, which fails if the branch moved again. It reports the status `replayed_and_committed`. When the edit does not apply or a check fails, the status is `conflict` or `rejected` and the branch stays where it was. `./bin/selune agentic self-test` runs this sequence as its E2E 07 case, and the [deep dive](#4-structured-edits-read-set-replay-and-the-commit-queue-libsclicmd-libsqueue) follows it through the code.
+
+<p align="center">
+  <img src="design/art/readme/01-staged-change-workflow.png" alt="Staged change workflow. Five coding agents feed context build, then find, deps and impact queries on the MoonBit compiler facts, then propose and validate, where a shield marks the held-out tests. Commit writes the change to Git, drawn along the bottom as the only authority, and a dashed arrow leads from commit to revert." width="720">
+</p>
+
+Each evidence record carries one verdict from a fixed set of ten words, such as `passed`, `failed`, `timeout` and `unknown`. A record is named by the SHA-256 hash of its content. `agentic commit` needs one record for each of the three checks and recomputes every hash. It refuses the change when a record was altered or names another candidate or tree. It also refuses any verdict on those three records other than `passed` or `proved`. A `moon prove` record outside the three blocks the change when it reports a refutation or a tool error. A `timeout`, `unknown` or `unsupported` proof verdict is recorded and lands as advisory evidence, and with `--strict-proof-gate` only `proved` lands.
+
+A finished cell can also land through `./bin/selune cells land`. That command merges the cell's commit onto the branch with `git merge-tree` and runs the caller's validator command in a separate validation sandbox. It moves the branch only when that validator passed on the exact tree that lands.
+
+MARS 1.0 is Selûne's obligation language. An obligation module, such as `examples/hello-selune/obligations.mars`, states requirements and policies and records the evidence for each one. `./bin/selune mars check` checks a module with the native compiler in `libs/mars`.
+
+Typed edits, impact queries and replay run on the MoonBit toolchain. For Rust, TypeScript, Python and Go, a manifest in `plugins/language-adapters/` names the language server and the check and test commands. It also maps their results onto the ten verdicts. `./bin/selune init --target DIR --lang rust` validates the Rust manifest and writes a `.lsp.json` that points the agent at `rust-analyzer`. Every setup needs MoonBit `1.0.0-rc1+3c0520448`, pinned in `toolchain.lock`. The Quickstart installs it right after the clone.
 
 ## Quickstart
 
-Clone the repository and verify the pinned MoonBit 1.0 RC1 toolchain, adapter validator, and native MARS 1.0 compiler on Linux, macOS, or WSL2.
+This walkthrough takes you from a fresh clone to a landed change. You rename a function in the bundled LedgerFlow application through the staged workflow, and the queue builds, validates and commits the change. The commands run on Linux and WSL2.
+
+### Install the pinned toolchain
+
+The file [toolchain.lock](toolchain.lock) pins the platform's tools. Fact manifests and evidence records carry its digest: `tc:sha256:` followed by the SHA-256 of the lock file. The doctor checks the installed compiler against the MoonBit pin `1.0.0-rc1+3c0520448`, so install that exact release. The MoonBit installer takes the version as an argument.
 
 ```bash
 git clone https://github.com/CharlesHoskinson/selune.git
 cd selune
-
-# Install MoonBit (pin to 1.0.0-rc1+3c0520448 per toolchain.lock; see Containerfile for a sealed image)
-curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s -- 1.0.0-rc1+3c0520448
 export PATH="$HOME/.moon/bin:$PATH"
-moonc --version
-# Expected: moonc v1.0.0-rc1+3c0520448 (2026-11-26)
-
-# Check local toolchain readiness (Tier 0 exits 0 once moon/moonc/git are present)
-./bin/selune doctor
-
-# Run the guided starter: check, test, prove (when Z3/CVC5 is installed), and MARS check
-./bin/selune hello
-
-# Check a worked MARS 1.0 obligation module with the native MoonBit compiler
-./bin/selune mars check mars-next/examples/token_escrow/obligations.mars
+moonc -v
 ```
 
-Expected output from the final command:
+The installer ends with `moonbit was installed successfully`, and `moonc -v` prints `v1.0.0-rc1+3c0520448 (2026-11-26)`. Add the `export` line to your shell profile, so that later shells find `moon` and `moonc`.
+
+The agent workflow needs Git 2.38 or later, Node.js 26.13.1, bubblewrap 0.13.1, a C compiler, the SQLite library with its headers, and `jq`. Install them, then run the doctor in strict mode.
+
+```bash
+./bin/selune doctor --strict-tier 1
+```
+
+The doctor prints the lock digest and one line per tool, grouped in tiers. Tier 0 is the MoonBit toolchain, Tier 1 adds the agent workflow tools, and Tier 2 adds the formal proof tools. The strict check fails when a required Tier 0 or Tier 1 tool is missing. It also fails when `moonc`, Node.js or bubblewrap differs from its pin.
+
+For each failure the doctor prints the fix under `Actionable next steps`. When your distribution's `/usr/bin/node` is older than the pin, the fix puts the pinned Node.js first on `PATH`, for example with `mise use node@26.13.1`. A ready machine ends with a line such as `Summary: Tier 0=READY | Tier 1=READY | Tier 2=OPTIONAL | Vendors=0/3`. The vendor count covers optional grammar repositories and does not change the result.
+
+### Run the tests
+
+The starter in `examples/hello-selune` type-checks a small escrow counter and runs its tests. It proves the counter's bounds with `moon prove` when Z3 or CVC5 is present, and it checks its MARS obligations. The full run then tests every library under `libs/`.
+
+```bash
+./bin/selune hello
+./bin/selune test
+```
+
+`hello` builds the native MARS compiler on its first run and ends with `hello-selune passed!`. With a solver installed it also prints `4 goals proved`. Without one it prints `Skipping moon prove`, which means that the proof step did not run and nothing was proved. `test` runs `moon test --deny-warn --target native` in each library module and ends with `Library test summary: 22 passed, 0 failed.` The full run takes several minutes.
+
+### Land a staged change
+
+The agentic CLI works on a Git repository through compiler-resolved facts. You give it a typed edit plan. It builds the candidate in an isolated worktree, validates it and lands it with a compare-and-swap on the branch head. Facts, candidates and evidence live in the repository's SQLite fact store, whose tables are in [schemas/fact_store.sql](schemas/fact_store.sql).
+
+The bundled [beta-app/ledgerflow](beta-app/ledgerflow/README.md) is a MoonBit application with held-out acceptance tests. Copy it into its own repository next to your clone, so that the change lands there and your clone stays clean. Pick a `$DEMO` path that does not exist yet. The copy of `toolchain.lock` gives the demo repository the same toolchain digest. The baseline commit uses your Git identity, so set `user.name` and `user.email` first if `git config user.email` prints nothing.
+
+```bash
+DEMO="$PWD/../ledgerflow-demo"
+cp -R beta-app/ledgerflow "$DEMO"
+cp toolchain.lock "$DEMO/"
+git -C "$DEMO" init -q
+git -C "$DEMO" add -A
+git -C "$DEMO" commit -qm "baseline ledgerflow"
+```
+
+The task is to rename `normalize_subject` in the `auth` package to `canonicalize_subject`. Start with a context pack for the task.
+
+```bash
+./bin/selune agentic --repo "$DEMO" context build --task "rename normalize_subject to canonicalize_subject"
+```
+
+The first call builds the native `agentic` binary. The pack holds a `pack_id`, the revision, the target definition, its dependents and the tests that cover them, within a 16,000 token budget. `extract_principal` calls the target directly, and `Gateway::handle_balance` reaches it through the rate limiter. Each entry names its provenance: `compiler_resolved` for facts from the compiler and `parser_extracted` for the entry point that the parser found.
+
+Next, look up the definition and write the edit plan. `find` returns the definition's file, line 61, its signature `pub fn normalize_subject(String) -> String`, its logical id and its body, interface and closure digests. The plan names its base revision, a typed `Rename` of that logical id and a read set with the interface digest that you saw. At commit time the queue compares the base with the branch head, and the recorded digest with the definition's interface at the head. That is how it detects a change that another agent landed in the meantime.
+
+```bash
+BASE="rev:$(git -C "$DEMO" rev-parse HEAD)"
+FOUND="$(./bin/selune agentic --repo "$DEMO" find --name normalize_subject)"
+echo "$FOUND"
+SYM="$(echo "$FOUND" | jq -r '.definitions[0].logical_id')"
+SEEN="$(echo "$FOUND" | jq -r '.definitions[0].interface_digest')"
+PLAN="$PWD/../rename-plan.json"
+cat > "$PLAN" <<EOF
+{
+  "base": "$BASE",
+  "operations": [
+    { "op": "Rename", "symbol": "$SYM", "new_name": "canonicalize_subject" }
+  ],
+  "read_set": [
+    { "logical": "$SYM", "seen": "$SEEN" }
+  ]
+}
+EOF
+PROPOSAL="$(./bin/selune agentic --repo "$DEMO" propose --base "$BASE" --plan "$PLAN")"
+echo "$PROPOSAL"
+CAND="$(echo "$PROPOSAL" | jq -r .candidate_id)"
+```
+
+`propose` applies the rename to the definition and every call site in a candidate tree. It prints `"status": "proposed"`, a `cand:sha256:` candidate id and the changed packages `packages/auth` and `packages/ratelimit`. Nothing changes on the branch yet. Validate the candidate, then commit it.
+
+```bash
+./bin/selune agentic --repo "$DEMO" validate --candidate "$CAND"
+./bin/selune agentic --repo "$DEMO" commit --candidate "$CAND"
+git -C "$DEMO" log --oneline
+```
+
+`validate` runs the integrity gate, `moon check` and `moon test` on the candidate under memory, task, output and time limits. It returns `"state": "completed"`, the evidence ids and an integrity gate result with `"passed": true`. The integrity gate compares the test inventories of the base and the candidate, so a candidate that deletes or weakens a test passes only with a spec-only reviewer's token. `commit` accepts the three records only with the verdict `passed` or `proved`, bound to this candidate's closure digest. It lands the tree and returns `"status": "committed"`, the new revision and `"commit_queue_verified": true`. The log shows `agentic commit cand:sha256:...` above the baseline.
+
+### Attach an agent CLI
+
+Each directory under [adapters/](adapters/README.md) holds an installer for one agent CLI. An installer writes the CLI's project configuration into a target repository. It wires the Selûne MCP server, registers the shared `PreToolUse` guard for `held_out_tests/` and `obligations.mars`, and installs the agent rules. Install the Claude Code adapter into the demo repository and verify it.
+
+```bash
+./adapters/claude-code/install.sh --target "$DEMO"
+./adapters/claude-code/install.sh --target "$DEMO" --check
+```
+
+The installer prints an `[installed]` line for each file that it writes. The `.mcp.json` file starts the Selûne MCP server, and `scripts/selune-guard-held-out.sh` is the guard. The check prints an `[OK]` line per item and ends with `Claude Code adapter check PASSED`.
+
+With Claude Code installed, start `claude` in `$DEMO` and trust the folder when it asks. Claude Code runs project hooks and MCP servers only in a trusted workspace. The agent then reaches the staged workflow through the Selûne MCP tools. The guard denies agent edits to protected paths, and `commit` refuses a candidate whose integrity gate record shows a change to the held-out tests. The other installers take the same `--target`, `--dry-run` and `--check` flags. [docs/AGENT-CLI-ADAPTERS.md](docs/AGENT-CLI-ADAPTERS.md) describes the hook payloads and trust boundaries of each CLI.
+
+### Check a MARS module
+
+MARS 1.0, Selûne's obligation language, ties each requirement to its MoonBit code, tests and Lean proofs. The native compiler in `libs/mars` parses and type-checks an obligation module. With `--fresh` it also recomputes the digests of every source and Lean artifact that the module binds, so an edited source shows up as stale. Run it from your clone.
+
+```bash
+./bin/selune mars check mars-next/examples/token_escrow/obligations.mars --fresh
+```
+
+The check ends with this line:
 
 ```text
 OK module=TokenEscrow rows=12 diagnostics=0 stale_sources=0
 ```
 
-> **Runtime footprint:** All platform logic, runners, tests, MARS 1.0, benchmarks, and wiki/SIM tools are **pure MoonBit 1.0 RC1** (`0` Python files in the repository; native host binaries link `libsqlite3` and minimal POSIX C stubs documented in [docs/TRUSTED-BASE.md](docs/TRUSTED-BASE.md)). Node.js 22+ is used only for the stateless MCP 2026-07-28 server (`libs/mcp/bin/agentic-mcp.mjs`), Playwright browser verifiers compiled from MoonBit `--target js`, and local static HTTP dev servers.
+Each row is one top-level block of the module: a requirement, or a trust, constants or Quint block that the requirements use. [docs/MARS.md](docs/MARS.md) covers the language, the audit that grants proof credit and the other subcommands. [docs/DEVEX-ONBOARDING.md](docs/DEVEX-ONBOARDING.md) has the longer onboarding paths, and `./bin/selune --help` shows the other commands.
 
-<details>
-<summary><strong>Tier 1: Local agent workflow, worktree cells, and stateless MCP (Linux or WSL2 recommended)</strong></summary>
+## Fork & agent adapters
 
-Requires Git 2.38+ (`git merge-tree --write-tree`), Node.js 22+ (pinned `26.13.1` in [toolchain.lock](toolchain.lock)), SQLite3 (`libsqlite3`), and `bwrap` on Linux for hermetic sandboxing.
+Selûne attaches to a Git repository through the coding-agent CLI you already use, and [adapters/README.md](adapters/README.md) lists the CLIs it supports. Every CLI talks to the same `selune` MCP server, runs the same held-out guard and reads the same rules in [AGENTS.md](AGENTS.md). What differs is how each CLI trusts project configuration. [docs/FORK-AND-PLUGIN-ADAPTERS.md](docs/FORK-AND-PLUGIN-ADAPTERS.md) and [docs/AGENT-CLI-ADAPTERS.md](docs/AGENT-CLI-ADAPTERS.md) are the full references.
 
-```bash
-./bin/selune setup-vendor
-./bin/selune setup-vendor --verify-only
-./bin/selune doctor --strict-tier 1
-./bin/selune e2e
-./bin/selune agentic --help
-./bin/selune cells --help
-./bin/selune mcp --help
-```
+### Working in a fork
 
-</details>
-
-<details>
-<summary><strong>Tier 2: Formal verification stack (optional)</strong></summary>
-
-Requires Z3 5.3.3 or CVC5 1.4.2 for `moon prove`, Quint 0.35.0, Veil 2.0, and Lean 4.35.0 via `elan`.
+A fork of `CharlesHoskinson/selune` carries every discovery file at its root and needs no `init` step. Clone it, check the toolchain, then open the checkout in your CLI and trust the workspace.
 
 ```bash
-./bin/selune doctor --strict-tier 2
-./bin/selune prove all
-quint typecheck spec/commit_queue.qnt spec/cell_lifecycle.qnt
-quint test spec/commit_queue_test.qnt spec/cell_lifecycle_test.qnt
-(cd spec && lake build)
+git clone https://github.com/<you>/selune.git
+cd selune
+./bin/selune doctor
 ```
 
-</details>
+### Attaching your own repository
 
-Run `make help` or `./bin/selune --help` for every command, and see [docs/DEVEX-ONBOARDING.md](docs/DEVEX-ONBOARDING.md) for the Linux, WSL2, and macOS portability matrix or [Containerfile](Containerfile) for a pinned sealed container image.
-
----
-
-## Fork & Agent Adapters
-
-Fork `CharlesHoskinson/selune` (or attach Selûne to any existing repository) and use it out of the box across five coding-agent CLIs, five programming languages, and external documentation libraries — without putting untrusted library docs in the commit path.
-
-### 1. Instant fork bootstrap (`./bin/selune init`)
-
-Root discovery files already ship in this repository so agents recognize Selûne on first open: [AGENTS.md](AGENTS.md) (Linux Foundation Agentic AI Foundation standard), [CLAUDE.md](CLAUDE.md), [GEMINI.md](GEMINI.md), [llms.txt](llms.txt), [.mcp.json](.mcp.json), [.lsp.json](.lsp.json), [.claude-plugin/](.claude-plugin/), [.agents/skills/selune/SKILL.md](.agents/skills/selune/SKILL.md), and [.agents/plugins/selune/](.agents/plugins/selune/).
-
-To bootstrap a fork or external repository in one command:
+Run `init` from your Selûne checkout, with `jq` on your PATH, and point `--target` at your repository. `--lang` names its primary language. `--agent` takes your CLI's short name or `all`. The short name for Claude Code is `claude`, and its installer is in `adapters/claude-code/`.
 
 ```bash
-# Configure a target repo for any supported language and all 5 agent CLIs
-./bin/selune init --target /path/to/repo --lang rust --agent all
-
-# Verify installed fork configuration without modifying files
-./bin/selune init --target /path/to/repo --lang rust --agent all --check
-
-# Validate or inspect language and library plugin manifests (pure MoonBit libs/adapter)
-./bin/selune adapter list plugins
-./bin/selune adapter validate-dir plugins/language-adapters
-./bin/selune adapter validate-dir plugins/library-adapters
+./bin/selune init --target ../my-service --lang rust --agent claude --dry-run
+./bin/selune init --target ../my-service --lang rust --agent claude
+./bin/selune init --target ../my-service --lang rust --agent claude --check
 ```
 
-### 2. Custom Agent CLI Adapters (`adapters/`)
+`init` checks the language and library manifests with the MoonBit validator in `libs/adapter`. It writes the shared rules, skill, MCP config and LSP config, and records each manifest's digest in `.selune/adapter-config.json`. Then it runs your CLI's install script for the files that only that CLI reads. Without `--libs`, you get the language's default library manifests, such as `context7-mcp` for Rust. `--libs` takes a comma-separated list of manifest names, or `none`.
 
-Full reference: [docs/AGENT-CLI-ADAPTERS.md](docs/AGENT-CLI-ADAPTERS.md) · Index: [adapters/README.md](adapters/README.md) · Schema: [schemas/selune-agent-adapter.v1.schema.json](schemas/selune-agent-adapter.v1.schema.json)
+`init` and the install scripts replace files of the same name without a backup. `--dry-run` prints every file that both would write, so run it first and commit what you want to keep. `--check` verifies the generated files and trust settings. Neither mode changes the target.
 
-Every CLI adapter wires Selûne's stateless 20-tool MCP server (`node libs/mcp/bin/agentic-mcp.mjs --transport stdio`), skill/rule auto-discovery, sandbox and privacy defaults, and the shared zero-Python defense-in-depth guard ([scripts/selune-guard-held-out.sh](scripts/selune-guard-held-out.sh)) that blocks direct edits and common mutating shell/git commands targeting `held_out_tests/` or `obligations.mars` across both snake_case and camelCase (`toolCall.args`) hook payloads (registered as a native `PreToolUse` hook on Claude Code, Codex, Muse, and `agy`, and bundled for workflow/verification checks on Grok CLI).
+The generated MCP config starts the server through `.selune/mcp-stdio.sh` with `--repo` set to your repository. The launcher finds Selûne through `SELUNE_ROOT` or a sibling `../selune` checkout. Keep the two checkouts side by side, or export `SELUNE_ROOT` before you start the CLI from your repository root. Once you trust the workspace, your CLI's MCP listing shows `selune` as connected. To confirm it opened your repository and not Selûne's, have the agent publish the current revision with `agentic_publish` and look up a function you know with `agentic_find`. The result names files in your repository.
 
-| Agent CLI | Repo auto-discovery | Adapter bundle & features | One-command install to any repo |
-|---|---|---|---|
-| **xAI Grok CLI (`grok`)** | [.grok/config.toml](.grok/config.toml), `.grok/personas/`, `.grok/workflows/selune_verify.rhai` | Project-allowlisted MCP & permission config, builder/auditor personas, `/workflow selune_verify` Rhai verification workflow (installs `scripts/selune-guard-held-out.sh` for manual/workflow invocation; Grok CLI has no native `PreToolUse` config key), `GROK_MEMORY=0` lane hygiene | `./adapters/grok/install.sh --target <repo>` |
-| **OpenAI Codex CLI (`codex`)** | [.codex/config.toml](.codex/config.toml), [.codex/hooks.json](.codex/hooks.json), [AGENTS.md](AGENTS.md) | `required = false` MCP server, `network_access = false` workspace-write sandbox, Codex 0.134+ top-level lane profiles (`selune-{audit,impl,quick}.config.toml`), `$selune` skill | `./adapters/codex/install.sh --target <repo>` |
-| **Anthropic Claude Code (`claude`)** | [CLAUDE.md](CLAUDE.md), [.claude/settings.json](.claude/settings.json), [.claude-plugin/](.claude-plugin/), [.mcp.json](.mcp.json), [.lsp.json](.lsp.json) | Forkable `/plugin marketplace add CharlesHoskinson/selune`, `PreToolUse` held-out guard, `.env*`/`**/*.pem` deny rules | `./adapters/claude-code/install.sh --target <repo>` |
-| **Meta Muse Code CLI (`muse`)** | [.muse/hooks.json](.muse/hooks.json), [AGENTS.md](AGENTS.md), [.agents/skills/selune/SKILL.md](.agents/skills/selune/SKILL.md) | `schema_version: 1` settings template, `contributor_mode_enabled: false` privacy default, `mode: "optional"` MCP, `:ask-me` deny profile, `.agents/memory/MEMORY.md` kept absent | `./adapters/muse/install.sh --target <repo>` |
-| **Google Antigravity CLI (`agy`)** | [GEMINI.md](GEMINI.md), [.agents/plugins/selune/](.agents/plugins/selune/) | Native plugin bundle (`plugin.json`, `mcp_config.json`, root `hooks.json` with camelCase guard, `rules/AGENTS.md`, `skills/selune/SKILL.md`) | `./adapters/agy/install.sh --target <repo>` |
+### What every CLI shares
 
-### 3. Language & Library Plugin Adapters (`plugins/`, `libs/adapter/`)
+The server gives an agent Selûne's staged workflow as `agentic_` tools. The agent publishes the compiler-resolved facts of a revision and queries them from the SQLite fact store. It builds a context pack for its task with `agentic_context_build` and opens it handle by handle with `agentic_context_expand`. It then proposes, validates and commits a typed edit plan. `agentic_revert` builds the inverse of a landed revision as a new candidate, which lands through the same validate and commit steps.
 
-Full reference: [docs/FORK-AND-PLUGIN-ADAPTERS.md](docs/FORK-AND-PLUGIN-ADAPTERS.md)
+Queries need only the `read_only` role. Proposing, validating, landing, reverting, publishing and any export that writes a file need `publisher`. The MCP config that `init` and the install scripts write passes `--principal-role publisher`. To limit an agent to queries, set `--principal-role read_only` in that CLI's MCP config. The server then refuses every operation that role does not allow.
 
-- **Language Plugin Adapters ([plugins/language-adapters/](plugins/language-adapters/)):** Draft 2020-12 manifests ([schemas/selune-language-adapter.v1.schema.json](schemas/selune-language-adapter.v1.schema.json)) for **MoonBit** (Tier-0 native reference), **Rust**, **TypeScript**, **Python**, and **Go**, mapping Tree-sitter grammars, LSP servers, SCIP indexers, check/test/prove commands, and how each language maps onto `LogicalDefId`, `InterfaceDigest`, and `BodyDigest`.
-- **Library Plugin Adapters ([plugins/library-adapters/](plugins/library-adapters/)):** Draft 2020-12 manifests ([schemas/selune-library-adapter.v1.schema.json](schemas/selune-library-adapter.v1.schema.json)) for `moonbit-core`, `moonbitlang-x`, `threejs-r170`, and `context7-mcp` (`llms.txt`, Context7 MCP, SCIP, and `.mbti`/`.d.ts`/`.pyi` stubs).
-- **Enforced Trust Boundary (`libs/adapter/`):** The pure-MoonBit validator rejects any library adapter attempting `authoritative_commit_gate: true` or `prompt_injection_filter: false`. Library docs feed only `llm-wiki/` and `libs/knowledge/` as advisory context; compiler facts and Git source always win. Wasm Component extensibility contracts live in [plugins/wasm-component-guest/wit/world.wit](plugins/wasm-component-guest/wit/world.wit).
+Each install script registers [scripts/selune-guard-held-out.sh](scripts/selune-guard-held-out.sh) as a `PreToolUse` hook. The guard is a pattern check on the client: before the CLI runs a tool call, the hook reads the call and matches its paths and shell command against the protected locations. The guard refuses any write, patch, deletion or mutating shell command under `held_out_tests/`. In `obligations.mars` it permits ordinary edits and refuses deletion, moves, shell mutation and changes to a status, verdict or evidence field. It needs only bash, with `jq` or a `grep` fallback, and reads nothing under `$HOME`. It therefore also runs in the cleared environment of Muse hooks. The integrity gate, whose passing record `agentic commit` requires, stays the binding check.
 
----
+### What differs between CLIs
 
-## Intellectual lineage: what Selûne borrows and what it keeps
+Each install script writes its CLI's own config format and hook names, so the difference you act on is trust. Most CLIs load the project's hooks and MCP server only after you trust the workspace. Claude Code asks for that approval the first time you open the folder, and Grok records it when you run `/hooks-trust` in the TUI or pass `--trust`. Antigravity (`agy`) is the exception. It enables the plugin in `.agents/plugins/selune/` as soon as it finds it. Before you open a repository you do not trust, run `agy plugin disable selune`, read the plugin's `hooks.json` and `mcp_config.json`, and enable it again only if they are what you expect.
 
-| Inspiration | What Selûne adopts | What Selûne intentionally leaves behind |
-|---|---|---|
-| **Unison** ([The Big Idea](https://www.unison-lang.org/docs/the-big-idea/)) | Content-addressed semantic identity (`InterfaceDigest`, `BodyDigest`, `ClosureDigest`), alpha-normalized body hashes, persistent `LogicalDefId` across recorded renames, and immutable derived stores | Replacing Git files with a binary codebase database; ordinary `.mbt` files in Git stay the sole compiler input |
-| **Zerolang** (typed structural edit lineage) | Typed `EditOp` plans (`Rename`, `ReplaceBody`, `ChangeSignature`, `ExtractFunction`, `AddDependency`, `RemoveDependency`, `ReplaceFileRegion`), operation log, and read-set replay | Making a semantic graph the primary compiler input |
-| **Effect (TypeScript v4)** ([design study](docs/effect-concurrency-study/EFFECT-CONCURRENCY-FOR-MOONBIT.md)) | Structured concurrency contracts (`Outcome[A, E]` with cleanup errors, flat chronological `Cause`, `Scope::acquire_release`, `TxRef`/`run_tx` STM) implemented idiomatically in [libs/runtime/](libs/runtime/) | Porting Effect's computation monad or TypeScript fiber runtime wholesale |
-| **Neo4j OGS 1.1.0 & SCIP** | One canonical typed ontology vocabulary projected from compiler facts into Draft 2020-12 OGS 1.1.0 documents and binary `.scip` Proto3 indexes ([libs/facts/](libs/facts/), [libs/export/](libs/export/)) | Putting a live graph database server on the critical commit path; embedded SQLite + immutable shards serve all critical queries |
-| **Karpathy LLM Wiki & SIM** | Compiled, interlinked Markdown repository wiki (`llm-wiki/`) with immutable raw pointers, chronological rolling log, zero-LLM pure-MoonBit linter, and Self-Improvement Memory (`SIM.md`) | Query-time RAG re-deriving architecture context on every session; wiki stays optional and off the commit path |
+Some setup lives outside the repository. Launch Muse from the repository root with `--trust-workspace` and `--contributor-mode off`. Muse reads the server entry from your user settings, so merge the `.muse/settings.json` that the install script writes into your repository, which already points at your repository's launcher, into `~/.config/muse/settings.json`. Codex skips a hook until you approve its hash in `/hooks`, so approve the guard again after it changes.
 
----
+Claude Code can also take Selûne as a plugin (`/plugin marketplace add CharlesHoskinson/selune`, then `/plugin install selune@selune`). The plugin brings the MCP server, LSP config and skill. The guard hook comes from the `.claude/settings.json` that a fork carries and the install script writes.
+
+### Languages and libraries
+
+A language manifest in [plugins/language-adapters/](plugins/language-adapters/) follows [schemas/selune-language-adapter.v1.schema.json](schemas/selune-language-adapter.v1.schema.json). It says how Selûne extracts facts and maps symbols onto `LogicalDefId`, `InterfaceDigest` and `BodyDigest`. It names the check and test commands and maps their results onto the evidence verdicts with no silent upgrade. To add a language, save its manifest as `plugins/language-adapters/<language>.adapter.json`, run `./bin/selune adapter validate-dir plugins/language-adapters`, and pass its name to `init --lang`.
+
+MoonBit is the tier A reference, with facts from the compiler's own interface files. At tier B, the manifest's indexer builds a SCIP index, such as `rust-analyzer scip`. The language's own check and test commands are the landing checks there. A tier C manifest extracts syntax with Tree-sitter, and the validator rejects one that claims compiler-resolved facts.
+
+A library manifest in [plugins/library-adapters/](plugins/library-adapters/) follows [schemas/selune-library-adapter.v1.schema.json](schemas/selune-library-adapter.v1.schema.json). It pins a library's documentation at one version, or per query as `context7-mcp` does. Choose the pin that matches what you install. The documentation is advisory context only. The validator rejects a manifest that sets `authoritative_commit_gate: true` or `prompt_injection_filter: false`, and compiler facts and the Git source win any conflict.
+
+## Why build on MoonBit
+
+A coding agent works in a loop. It edits code, asks the toolchain whether the edit holds, reads the answer and edits again. MoonBit puts the type checker, the test runner, the prover and the build for native, Wasm and JavaScript behind one command, `moon`. Selûne treats MoonBit as its first-party language. It reads exported signatures from `.mbti` files, and the MoonBit adapter also supports `moon ide` queries and contract checks with `moon prove`. Rust, TypeScript, Python and Go repositories connect through compiler-backed language servers and SCIP indexers, without proofs ([language adapters](docs/FORK-AND-PLUGIN-ADAPTERS.md)).
+
+<p align="center">
+  <img src="design/art/readme/03-why-moonbit.png" alt="One source, checked at every level: code passes through a funnel of type checker, tests and snapshots, property tests and moon prove, and one MoonBit source then builds for native, Wasm and JS" width="720">
+</p>
+
+### A missing case is a compile error
+
+The MoonBit team describes the type system as [sound, with no run-time type errors](https://www.moonbitlang.com/blog/moonbit-1-0-rc). That guarantee covers MoonBit code. At an `extern` declaration to C, JavaScript or Wasm, the [FFI documentation](https://docs.moonbitlang.com/en/latest/language/ffi.html#declare-foreign-function) makes the programmer responsible for a signature that matches the foreign function.
+
+`libs/evidence` represents the evidence vocabulary with the `EvidenceStatus` enum. Add an eleventh variant and `moon check` stops with error 0011 at every `match` that lists its cases, and names the missing variant. Rust refuses the same match with [E0004](https://doc.rust-lang.org/book/ch06-02-match.html), which also names the pattern. OCaml reports it as warning 8, and the compiler's default `-warn-error -a` keeps every warning [non-fatal](https://ocaml.org/manual/5.2/comp.html).
+
+The compiler also writes down what it resolved. `moon info` emits a `pkg.generated.mbti` file for each package with every public signature. The survival kernel's file holds `pub fn apply_damage(Int32, Int32) -> Int32`, because MoonBit's `Int` is an [alias of `Int32`](https://docs.moonbitlang.com/en/latest/language/fundamentals.html). Selûne tags these signatures `compiler_resolved`. Call and dependency edges come from a token scan of the source and carry `parser_extracted`. Selûne never merges the two classes, so an agent sees which kind of fact it got.
+
+### Tests and proofs in the same language
+
+A `test` block sits next to the code it checks, and `moon test` runs it with no framework. An agent that does not know what a function returns writes `inspect(value)` with no expected content. Then `moon test --update` writes the value into the source, and a person reads it once ([tests](https://docs.moonbitlang.com/en/latest/language/tests.html)). `@quickcheck.check` generates random inputs and, on a failure, tries simpler inputs that still fail.
+
+These tests are MoonBit code, so `agentic validate` compares each changed file with its base. Its integrity gate rejects an edit that deletes or skips a test, empties a snapshot, or weakens a property or a contract such as `proof_ensure: res => true`.
+
+Tests exercise individual cases. `moon prove` checks whether the postcondition holds for every input that meets the precondition ([verification](https://docs.moonbitlang.com/en/latest/language/verification.html)). A package opts in with `proof_enabled = true` in `moon.pkg`. The toolchain lowers it to Why3, and Why3 sends each obligation to Z3, CVC5 or Alt-Ergo. You install Why3 and one solver. `toolchain.lock` pins Why3 1.7.2 with Z3 and CVC5.
+
+The SelûneCraft survival kernel in `games/selunecraft/src/survival/kernel` proves this function:
+
+```moonbit
+pub fn apply_damage(health : Int, dmg : Int) -> Int where {
+  proof_require: 0 <= health && health <= 20 && dmg >= 0,
+  proof_ensure: res => 0 <= res &&
+    res <= 20 &&
+    res <= health &&
+    (if dmg >= health { res == 0 } else { res == health - dmg }),
+} {
+  if dmg >= health {
+    0
+  } else {
+    clamp_vital(health - dmg)
+  }
+}
+```
+
+For every health and damage value that meets `proof_require`, the result stays between 0 and the old health. Mob and player damage in the game call this function. A `proved` result trusts the lowering, Why3, the proof prelude and the solver. It also assumes every item marked `proof_axiomatized`, and it trusts that each `#proof_external` or `#proof_import` declaration describes the Why3 types and operations it stands for. `moon prove` with a package path assumes that package's dependencies and does not prove them again. The default prelude reads `Int` as an unbounded integer. With `MOON_PROVE_PRELUDE_OVERRIDE` set to `~/.moon/lib/prelude_proof_machine_int`, the kernel proves all its goals under machine integers as well.
+
+On Selûne's merge queue, a `failed`, `disproved` or `counterexample` result blocks the change, and so does a `cancelled` or `tool-error` run. A `timeout`, `unknown` or `unsupported` result is recorded, and blocks only under `--strict-proof-gate`.
+
+### Check and test time after an edit
+
+An agent checks after every edit, so it pays the compile time on every turn. On the SelûneCraft game, `moon check` after a one-function edit finishes in about 0.2 s, and the full Wasm-GC test suite runs in about 4.4 s.
+
+In the [MoonBit team's July 2024 benchmark](https://www.moonbitlang.com/blog/build-system-opensource), `moon check` took 1.4 s and `cargo check` took 16.2 s on a generated build matrix of 1,297 packages, on a MacBook Pro with an Apple M3 Max and 128 GB of RAM.
+
+### One source for the server and the browser
+
+SelûneCraft builds one source for JavaScript, Wasm-GC and native. The game's world, physics, survival and entities packages compile to `selunecraft_mbt.mjs`, the module the browser runs, and to `selunecraft_wasm_gc.wasm`, shipped beside it. The same test suite passes on the JavaScript, Wasm-GC and native targets. A package can limit its targets, and a file can belong to one target only. SelûneCraft's `src/web` package uses `buf_js.mbt` on JavaScript and `buf_other.mbt` everywhere else. The MoonBit team ranks native and Wasm as tier-1 backends and tunes the JavaScript backend for browsers.
+
+On JavaScript and Wasm-GC, MoonBit reuses the host runtime's garbage collector. On native and on linear Wasm it counts references ([lifetime management](https://docs.moonbitlang.com/en/latest/language/ffi.html#lifetime-management)). The native backend uses Perceus reference counting, which the MoonBit team uses to [avoid garbage-collection pauses](https://www.moonbitlang.com/blog/moonbit-multiple-targets).
+
+Selûne itself runs on native. `moonbitlang/core/async` gives files, HTTP, sockets and processes on native. On JavaScript it has task groups and timeouts but no I/O. On Wasm1, the `wasm` target, its I/O runs only under `moonrun` ([async](https://docs.moonbitlang.com/en/latest/language/async-experimental.html)). A package that imports it adds `options("allow-experimental-packages": true)` to its `moon.pkg` to silence the package warning, as the async documentation directs. Selûne confines it to `libs/runtime/async_rt`. SQLite, process control, the sandbox and the Tree-sitter parser go through C stubs. [TRUSTED-BASE.md](docs/TRUSTED-BASE.md) places all of that C code in the memory-safety trusted base.
+
+### Bounds on what agent code can do
+
+MoonBit runs macros in WebAssembly, so the toolchain can limit what a dependency's macro can access. In `core/async`, a task starts only inside a group made by `@async.with_task_group`, and the group returns after every child ends. By default a failing child cancels its siblings and waits for their cleanup, so no orphan task outlives its group.
+
+Selûne adds an operating-system boundary on Linux. It runs `moon check`, `moon test` and `moon prove` for a candidate inside `bwrap --unshare-all --unshare-net`, and validation never writes to the underlying candidate tree. Build output goes to a throwaway `tmpfs`.
+
+### What a developer weighs
+
+MoonBit is at its [1.0 release candidate](https://www.moonbitlang.com/blog/moonbit-1-0-rc), and its compiler takes bug fixes only. The MoonBit team targets February 18, 2027 for the full release with the stable core library. The RC announcement names `core/async` and `core/archive` as the two core packages whose APIs become stable in the 1.0 release.
+
+The team lists multithreading for CPU-heavy tasks as a priority after 1.0. This repository pins `1.0.0-rc1+3c0520448` in `toolchain.lock`. When the pin moves, `moon fix` applies the fixes the compiler proposes. It checks whether each fix still applies to the current file, and it applies a fix only when the backends that compile that file all propose it.
+
+The MoonBit documentation now calls `moon.pkg.json` a legacy format and uses `moon.pkg`. Selûne records the RC1 syntax rules in `docs/TOOLCHAIN-FACTS.md`.
+
+The Mooncakes registry hosts nearly 36,000 packages, against about 390,000 crates on [crates.io](https://crates.io/). A package can declare the targets it supports. The community binding `moonbit-community/sqlite3` builds for native only, and Selûne links SQLite through its own C stub.
+
+## Intellectual lineage
+
+Several agents editing one repository at once break the tools people use in specific ways. An agent reads a function, and by the time it writes, another agent has changed what that function calls. A validation run fails, its cleanup also fails, and the second error hides the first. A test passes against code that no longer exists at head. Each of these problems has been met before, in programming languages, databases, effect libraries, code indexers and model checkers, and the sections below say where.
+
+An edit starts from a base revision and lands on head, the latest landed revision of the repository, which moves each time another agent's edit lands. The opening follows one edit along that path. Each subsection below names the outside idea behind one step and links to the part of the [deep dive](#technology-stack-deep-dive) or the [verification record](#verification-status) that covers it in Selûne.
+
+### Identity from content: Unison
+
+[Unison](https://github.com/unisonweb/unison) is a programming language from [Unison Computing](https://www.unison-lang.org/unison-computing/) that reached version 1.0.0 in November 2025. Its [problems page](https://www.unison-lang.org/docs/what-problems-does-unison-solve/) starts with merge conflicts caused by formatting, import order or definition order, and the [Big Idea page](https://www.unison-lang.org/docs/the-big-idea/) traces every fix to one change of starting assumption.
+
+Unison identifies each definition by a hash of its syntax tree. Before hashing, it replaces argument names with positionally numbered references and replaces each dependency with that dependency's own hash. The [language reference](https://www.unison-lang.org/docs/language-reference/hashes/) calls the result, a 512-bit SHA3 digest that excludes all names, the definition's true name, and names become separate metadata. That is why Unison can cache a typecheck result forever and skip a deterministic test whose dependencies have not moved.
+
+The Big Idea page shows the transformation on a two-line function:
+
+```
+increment : Nat -> Nat
+increment n = n + 1
+```
+
+Unison hashes the normalized body, which the page writes as `(#arg1 -> #a8s6df921a8 #arg1 1)`, and stores `increment` separately as a name that points at that hash. Renaming `n` or `increment` leaves the hash alone. Changing `+ 1` to `+ 2` produces a new one.
+
+Selûne applies the same normalization to MoonBit in `libs/identity` and splits the single hash into an interface digest for the public surface, a body digest for the implementation with local names stripped, and a closure digest that pins a definition's dependencies as in Unison. A body-only change then leaves callers unaffected, and a changed signature marks them for recheck. A `LogicalDefId` stands in for Unison's name metadata, and a rename recorded through `LogicalIdRegistry` keeps it. Selûne keeps code in ordinary `.mbt` files in Git, which are the only compiler input, hashes with SHA-256 and canonicalizes lexer tokens, so equal digests mean equal canonical text. [Content-addressed identity](#1-content-addressed-identity-libsidentity-libssyntax-libstoolchain) in the deep dive gives the digest rules.
+
+### Edits that check their own premises: Zerolang
+
+[Zerolang](https://github.com/vercel-labs/zerolang) is a Vercel Labs language from May 2026 that calls itself "The Programming Language for Agents". Its architecture notes (`docs/articles/concepts/graph-architecture.md`) state the problem: most languages "make text the primary program database. That works for humans, but it is a poor interface for agents." An agent infers structure from text, makes a text edit and learns afterward whether it was valid, and the companion note on text edits lists "using stale file contents after another edit" among the failures.
+
+Zerolang stores the program as a graph in `zero.graph`, which the compiler reads, and treats `.0` text files as views for people. Agents change the program with `zero patch`, which takes typed operations (replace this body, set this field, rename this node) in place of line diffs. A patch can also carry guards that state what the agent believes the program looks like: a graph hash, node hashes, the old value of a field. The compiler checks the guards before it writes anything.
+
+In the architecture note's example, the agent runs `zero query --fn main` and sees the literal `"hello from zero\n"` and `graphHash graph:a7f7e6899a73f3b4`. It then submits `zero patch --expect-graph-hash graph:a7f7e6899a73f3b4` with an operation that sets the literal to `"hello graph\n"` and names the old value it expects. If another agent had changed the program in between, the hashes would differ, and the patch would fail with `GPH002`, "graph hash precondition failed", reporting the expected and the actual hash before any operation touches the store.
+
+Every `EditPlan` in `libs/edit` carries the same kind of guard, per definition: a base revision and a read set that pairs each definition the agent read with the interface, body or closure digest it saw. `check_read_set` in `libs/edit/replay.mbt` returns every entry that differs at head. Edits are typed `EditOp` values such as `Rename` and `ReplaceBody`. Inside a body, `ExprPatch::ReplaceSnippet` follows Zerolang's checked text replacement: the old text must occur exactly once, and otherwise the edit fails with `EDIT004` and the actual count. Failures carry a code, the expected value and the actual value, a design that a comment in `libs/edit/types.mbt` credits to Zerolang.
+
+Zerolang answers a moved graph by rejecting the patch. Selûne's commit replays the plan on the new head when every read that no longer matches moved only through a landed rename, and any other stale read returns a conflict. Zerolang also rejects a patch that would leave the graph in an invalid shape. Selûne runs the integrity gate, `moon check` and `moon test` on the replayed candidate. [Structured edits, read-set replay, and the commit queue](#4-structured-edits-read-set-replay-and-the-commit-queue-libsclicmd-libsqueue) follows the replay through the code.
+
+### Failures that keep their cause: Effect, after ZIO
+
+[Effect](https://github.com/Effect-TS/effect) is a TypeScript library from Effectful Technologies. The [Why Effect page](https://effect.website/docs/v3/getting-started/why-effect/) starts from a plain complaint about TypeScript: "Based on the types, we have no idea that this function can throw an exception." Its closest ancestor is the Scala library [ZIO](https://github.com/zio/zio).
+
+Effect treats a program as a value of type `Effect<A, E, R>`. A is what it returns, E is the [expected errors](https://effect.website/docs/v4/getting-started/the-effect-type/) a caller can handle or pass on, and R is the services it needs, so a test can swap in a fake service. When a program fails, Effect records a `Cause`, which can also hold reasons the type does not show: `Fail` for an expected error, `Die` for a defect and `Interrupt` for cancellation. Resources live in a `Scope`. A sequential scope runs its finalizers in reverse order and a parallel scope runs them concurrently. The [v4 Cause page](https://effect.website/docs/v4/data-types/cause/) stores the reasons in one flat array, where v3 nested them under `Sequential` and `Parallel` causes, and shows the case that matters here, a failure followed by a failure during cleanup. `Cause.combine(Cause.fail("Oh no!"), Cause.die("Boom!"))` yields reasons `["Fail", "Die"]`, in order, with nothing lost. In MoonBit's own core library (`core/async/task_group.mbt`), each failing deferred cleanup sets the group's state to its own error, so a cleanup error replaces the failure that caused it.
+
+Selûne ports the failure model into `libs/runtime`, a synchronous package, and leaves out the `Effect` value and the fiber runtime, because MoonBit has checked errors and structured task groups in the language and in `core/async` (`docs/effect-concurrency-study/`). Its `Outcome` keeps the primary error and adds the cleanup errors after it, as Effect's `Cause.combine` does. `Cause[E]` follows the v4 flat list, and `Scope` runs finalizers last in, first out. Effect's R becomes a plain record of injected services, `ValidationServices`. [Structured concurrency runtime](#3-structured-concurrency-runtime-libsruntime) shows the bracket that the queue runs each validation in.
+
+### Facts other tools can read: SCIP and the Neo4j ontology spec
+
+Agents in Selûne look up definitions in a SQLite fact store. Each fact carries a provenance class that records who asserted it, from `compiler_resolved` down to `llm_inferred`, and the schema puts provenance in the uniqueness key, so a compiler fact and a model's guess about the same edge never merge ([Graphs, ontologies, and code fact stores](#2-graphs-ontologies-and-code-fact-stores-libsfacts-libsexport-libsknowledge-schemas)).
+
+Two outside formats shape how those facts leave Selûne. Sourcegraph [announced SCIP](https://sourcegraph.com/blog/announcing-scip) in June 2022 after running LSIF, an earlier index format, across more than 45,000 repositories and finding it had no machine-readable schema and payloads full of opaque integer ids. [SCIP](https://github.com/scip-code/scip) replaces LSIF's graph with a Protobuf schema built on readable string symbols. Neo4j's [Ontology Graph Specification](https://github.com/neo4j/ontology-graph-spec) (OGS) answers a different gap. Neo4j does not require a schema, so a graph's model "often lives only in people's heads, import scripts or diagrams." An OGS document declares the node and relationship kinds a graph allows, with typed properties and keys. Its JSON Schema checks the shape and further rules check references, because "a document can pass a JSON Schema validator and still be invalid". In the upstream example, change an `ACTED_IN` relationship to point at a `Film` node that was never declared and the file passes the schema. Selûne's validator reports `unknown node 'Film'`.
+
+Selûne writes three exports: a SCIP index, the format that code browsers and code hosts read for go-to-definition, an OGS model, and a Cypher script (Cypher is Neo4j's query language) that loads the facts into a Neo4j graph. These are views for outside tools. Selûne runs no Neo4j server and answers its own graph queries in SQLite. The end-to-end test validates the OGS output, and the exporter self-test reads a SCIP binary back and decodes it. `docs/TRUSTED-BASE.md` lists all three exports as fail-open overlays with no dependency on the commit path, so a missing or stale export cannot block or change a commit.
+### Proof about the design: TLA+, Quint, Veil and Lean
+
+[TLA+](https://lamport.azurewebsites.net/tla/tla.html) is Leslie Lamport's language for modeling programs and systems, especially concurrent and distributed ones. [Quint](https://github.com/quint-co/quint) keeps the TLA logic under a syntax closer to ordinary programming, and [Apalache](https://github.com/apalache-mc/apalache) is a symbolic model checker for both. [Veil](https://github.com/verse-lab/veil), from the National University of Singapore and Technion and published at CAV 2025, starts from a gap its [paper](https://verse-lab.org/papers/veil-cav25.pdf) describes. Interactive proofs are foundational, meaning machine checked from well-accepted axioms, but "large systems take months-to-years of effort to verify". Automated tools such as Ivy, UPVerifier and mypyvy remove the manual effort and "are not foundational". Veil is a library inside [Lean](https://lean-lang.org), a proof assistant with a small trusted kernel, and the paper grounds its foundational claim in a verification-condition generator proven sound against the semantics of Veil's specification language. Results from Veil's SMT mode trust the solver unless Lean replays the solver's proofs. On 27 November 2026 Gabriela Moreira [announced](https://quint.sh/posts/quint-and-lean) a Lean command that reads Quint files directly through Veil.
+
+You describe the system as a state machine: variables, an initial condition, and actions that relate one state to the next, where `x'` means the value of `x` in the next state. Then you state invariants that must hold in every reachable state. Simulation runs random executions, which Quint says "is not considered formal verification". An exhaustive model checker explores every reachable state of one finite instance, and a bounded checker searches for violations up to a step limit. A proof by induction shows the invariant holds at the start and that every step preserves it, so it holds after any number of steps of the model as written, with whatever constants the model fixes.
+
+The [Quint docs](https://quint-lang.org/docs/model-checkers) show why a bounded answer has a bound. Take `x' = 0` as the start, `x' = x + 1` as the step and `x != 2` as the invariant. Apalache unrolls two steps into constraints, adds the negated invariant `x2 = 2`, and the solver returns a counterexample. With `--max-steps=1`, no violation would be found.
+
+Selûne models its merge queue in `spec/commit_queue.qnt` and its worktree cells in `spec/cell_lifecycle.qnt`, with safety invariants such as that a cancelled candidate never publishes. `spec/commit_queue_proofs.lean` names the spec with `quint_module`, which reads the Quint model when Lean checks the file and turns it into a Veil transition system, so no generated Lean file sits between the spec and the proof. The proofs contain no `sorry`, Lean's placeholder for an unfinished proof, and call no SMT solver, so the Lean kernel checks every step against the embedded transition system. The file names its trusted base: the Quint parser and typechecker, the `quint_module` translation and Veil's transition semantics. The proofs cover the models and not the MoonBit code, and they run with the MARS audit as a release gate, off the interactive landing path (`docs/TRUSTED-BASE.md`). [Protocol models and Lean proofs](#protocol-models-and-lean-proofs) gives the instance each proof covers.
+
+MARS records how strong each result is. Exploration counts only as evidence, which never discharges an obligation. A Lean proof about the model counts as model-proved once an audit finds the expected statement and no unapproved axiom, and implementation-proved requires a proof that pinned implementation code preserves the model invariant ([Formal assurance ladder and MARS 1.0](#7-formal-assurance-ladder-and-mars-10-libsmars-mars-next-spec-libssim)). Selûne writes its models in Quint and its proofs in core Lean, Veil and `grind`, Lean's built-in automation tactic, without Mathlib, Lean's community mathematics library.
+
+### Reproducing rare orderings: deterministic simulation
+
+FoundationDB's team built its [simulation testing](https://apple.github.io/foundationdb/testing.html) on Flow, its own C++ coroutine runtime, which runs either for real or in a deterministic simulated mode. [Antithesis](https://antithesis.com/docs/resources/deterministic_simulation_testing/) built its product on the FoundationDB framework, and TigerBeetle's simulator, the [VOPR](https://github.com/tigerbeetle/tigerbeetle/blob/main/docs/internals/vopr.md), credits both.
+
+Concurrency bugs hide in rare orderings: a late message, a crash between two steps, a timer at the wrong moment. Ordinary tests seldom hit them. Deterministic simulation puts every source of nondeterminism (clock, network, disk, scheduling, random numbers) under the harness. FoundationDB runs the whole system in one thread driven by one random generator from one seed, and the VOPR replays a failure from its seed and Git commit. Simulated time does not wait for real time, so millions of runs with harsh fault rates are affordable. FoundationDB makes every nondeterministic part pluggable, and Antithesis runs unmodified software on a deterministic hypervisor. FoundationDB's favorite fault is swizzle-clogging: stop the network links of a random subset of nodes one by one, then restore them in random order.
+
+Selûne takes the pluggable route. `ValidationServices` bundles every outside service, and `ClockService::fake` moves only when code advances it. `SimRng` in `libs/sim/prng.mbt` draws no ambient entropy, and `SimEnv::new` makes the seed the only source of nondeterminism, so the same code, configuration and seed reproduce a run. `run_dst_campaign` drives the real `CommitQueue`, in one thread, through propose, validate, enqueue, bisect (split a failing batch to find the bad edit), cancel and revert steps, and calls `check_invariants` after each one. Selûne also replays the Quint traces from the formal model against the real queue, with a negative control in which the harness deliberately drops the cancel action, a divergence the replay must catch. [Deterministic simulation of the commit queue](#deterministic-simulation-of-the-commit-queue) gives the campaign's results.
+
+### Memory between sessions: Karpathy's LLM wiki and SIM
+
+Andrej Karpathy published the [LLM Wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f) in April 2026 as an "idea file" for a coding agent. The problem is retrieval at question time: "the LLM is rediscovering knowledge from scratch on every question. There's no accumulation." People abandon wikis because "the maintenance burden grows faster than the value", and a model can carry that burden.
+
+The pattern moves the work from question time to arrival time. When a source arrives, the model writes a summary page, updates the pages the source affects and records where it contradicts earlier claims. Three layers hold this: raw sources that never change, a Markdown wiki the model owns, and a schema file telling the model how to maintain it. An `index.md` catalog and an append-only `log.md` timeline make navigation work without a vector database, and the model lints the wiki from time to time for contradictions, stale claims and orphan pages. Self-Improvement Memory (SIM) applies the same accumulation to process: each entry is one recurring problem with its attempts in order, and each attempt pairs a prediction written before evaluation with the observed result.
+
+Selûne keeps the three layers and changes the raw one. `llm-wiki/raw/SOURCES.tsv` holds pointers to live files such as `CONTRACTS.md`, and the schema in `llm-wiki/CLAUDE.md` says the primary file wins when it disagrees with a page. The lint is a deterministic MoonBit program ([Repository LLM wiki and Self-Improvement Memory](#8-repository-llm-wiki-and-self-improvement-memory-llm-wiki-llm-wikitoolsmbt)). It checks each page's frontmatter (the metadata block at its top), its `[[wikilinks]]`, index coverage and stale paths, and it checks that log entries have the fixed header and come in time order, with `note` entries exempt from the order. From SIM, Selûne takes the entry shape, one file per root cause under `llm-wiki/sim/`, and adds a time rule for when an entry counts as fixed. The [Self-Improvement Memory](#self-improvement-memory) section gives the paper, the rule and a worked entry.
+
+The wiki is advisory and off the commit path: delete `llm-wiki/` and builds, tests, proofs and landings work as before.
 
 ## Technology stack deep dive
 
+The [Intellectual lineage](#intellectual-lineage) says where each idea comes from, and this section says what the code does with it. [design/ARCHITECTURE-INFRASTRUCTURE.md](design/ARCHITECTURE-INFRASTRUCTURE.md) draws the full dependency graphs.
+
 ```text
 +-----------------------------------------------------------------------------------+
-| 5. INTERFACE, ADAPTERS & KNOWLEDGE PLANE (off commit path, fail-open)             |
-|    libs/cli · libs/mcp (Stateless MCP 2026-07-28) · libs/adapter · adapters/*     |
-|    llm-wiki/ + SIM (pure MoonBit wiki-tool) · optional Graphify (libs/knowledge)  |
+| 5. INTERFACE, ADAPTERS & KNOWLEDGE PLANE                                          |
+|    libs/cli (agentic CLI, entry point; its landing commands are in plane 3)       |
+|    advisory, off commit path: libs/mcp (native MCP server) · libs/adapter         |
+|    adapters/* · llm-wiki/ + SIM (MoonBit wiki-tool) · libs/knowledge (graphify)   |
 +-----------------------------------------------------------------------------------+
 | 4. FORMAL ASSURANCE PLANE                                                         |
-|    libs/mars (Pure MoonBit MARS 1.0) · Quint 0.35 · Veil/Lean 4.35 · moon prove   |
+|    libs/mars (MoonBit MARS 1.0) · Quint 0.35 · Veil/Lean 4.35 · moon prove        |
 +-----------------------------------------------------------------------------------+
 | 3. SWARM EXECUTION, CONCURRENCY & LANDING PLANE                                   |
-|    libs/runtime (Outcome/Scope/TxRef) · libs/cells (Worktrees + Merge-Tree + GC)  |
-|    libs/edit (Typed EditOps & Replay) · libs/queue (Speculative Batch Merge)      |
+|    libs/runtime (Outcome/bracket/host_proc) · libs/cells (Worktrees + GC)         |
+|    libs/cli/cmd (propose/validate/commit) · libs/queue (CommitQueue)              |
 +-----------------------------------------------------------------------------------+
 | 2. VERIFICATION, POLICY, CONTEXT & OPERATIONS PLANE                               |
-|    libs/evidence (10-Verdict Lattice) · libs/cache · libs/validate (bwrap)        |
-|    libs/policy · libs/context (Redacted Packs) · libs/telemetry · crypto_ffi      |
+|    libs/cli/cmd evidence records · integrity gate · context packs (redacted)      |
+|    libs/telemetry (traceparent) · bwrap sandbox runner                            |
 +-----------------------------------------------------------------------------------+
-| 1. UNISON-INSPIRED IDENTITY, COMPILER FACT STORE & ONTOLOGY GRAPH PLANE           |
-|    libs/toolchain · libs/syntax · libs/identity · libs/facts · libs/export        |
-|    (MoonBit 1.0 RC1 .mbti + tree-sitter + SQLite Shards + OGS 1.1.0 + SCIP)       |
+| 1. IDENTITY, COMPILER FACT STORE & ONTOLOGY GRAPH PLANE                           |
+|    libs/identity · libs/syntax · libs/toolchain · libs/facts · libs/export        |
+|    (.mbti facts, SQLite fact store + graph adapter, OGS 1.1.0, SCIP)              |
 +-----------------------------------------------------------------------------------+
 ```
 
-Full ASCII dependency DAGs across the platform live in [design/ARCHITECTURE-INFRASTRUCTURE.md](design/ARCHITECTURE-INFRASTRUCTURE.md).
+### 1. Content-addressed identity (`libs/identity`, `libs/syntax`, `libs/toolchain`)
 
-### 1. Unison-inspired content-addressed identity (`libs/toolchain`, `libs/syntax`, `libs/identity`)
+Several agents land edits in one repository, and each landing has to decide which checks the other agents must run again. With one hash per definition, a one-line change inside a function body changes the hash, so every caller, test and proof that touches the function runs again, although callers see only the signature. Selûne keeps separate digests for the public surface, the body, the dependencies and the toolchain, so an agent can tell a change that callers see from a change inside a body.
 
-Hashing an entire definition with one digest forces every caller to recheck and retest whenever a single implementation line changes. Selûne separates six content-addressed identifiers:
+`agentic publish` computes the digests that the fact store holds, in `libs/cli/cmd/facts.mbt`, through the `libs/identity` functions described below. It runs `moon info` in a bwrap sandbox on the extracted revision and reads each package's signatures and trait implementations from `pkg.generated.mbti`. A `LogicalIdRegistry` gives each definition a logical id of the form `def:<pkg>/<kind>/<name>#<n>` the first time it sees the package, kind and name, and a landed `Rename` carries that id to the new name. The `if:sha256:` interface digest comes from `compute_interface_digest` over the definition's `.mbti` entry, with the package's trait implementations as its coherence set. The `body:sha256:` digest comes from `compute_body_digest`, and a function's body digest leaves out its name and binds its parameters and locals. For the closure digest, the publisher collects each definition's references to definitions in its own package and its qualified calls into imported packages, follows them transitively, and passes the resulting triples to `compute_closure_digest` for the `cl:sha256:` closure digest. The `tc:sha256:` toolchain digest is the SHA-256 of `toolchain.lock` with CRLF line endings normalized to LF.
 
-| Identifier | Question it answers | Built from |
-|---|---|---|
-| `LogicalDefId` | Is this the same definition across revisions? | Assigned once; preserved across compiler-resolved `Rename` operations (raw text edits allocate a fresh ID) |
-| `InterfaceDigest` | Did what callers can observe change? | Canonical UTF-8 SHA-256 of the definition's compiler `.mbti` entry, visibility, and trait implementations |
-| `BodyDigest` | Did the implementation change? | Canonical UTF-8 SHA-256 of the alpha-normalized AST (invariant to whitespace, comments, and local names; equal digests mean equal canonical text, not semantic equivalence) |
-| `ClosureDigest` | Did anything in this subject's dependency closure change? | Sorted, deduplicated SHA-256 over `logical\|interface\|body` triples in [libs/identity/closure.mbt](libs/identity/closure.mbt) (separate interface-only build vs. transitive-body test closures are tracked in the benchmark/E2E cache model) |
-| `ToolchainDigest` | Was this produced by the exact same compiler and tools? | SHA-256 of pinned [toolchain.lock](toolchain.lock) |
-| `RevisionId` | Which accepted or candidate Git tree is this? | Git commit / tree OID |
+`libs/identity` also has its own command line. The interface, body and closure digests are SHA-256 over `"<domain>\n<payload>"`, so two domains never produce the same digest for one payload. The toolchain digest has no domain prefix: it is the plain SHA-256 of the LF-normalized lock. `compute_interface_digest` lexes a `.mbti` entry, drops comments, whitespace and positional parameter names, sorts attributes and derives, appends the sorted trait impls that the caller passes, and hashes under `mbt-interface/1`. `compute_body_digest` binds the parameters, then each local binding in scope order, to `$v0`, `$v1` and so on, and hashes the canonical tokens together with the body's context (kind, build target, feature flags) under `mbt-body/1`. `compute_closure_digest` hashes the subject's `logical|interface|body` triple with the sorted, deduplicated triples of its transitive dependencies under `mbt-closure/1`, so a reordered or duplicated dependency list gives the same digest. The library's mutation corpus (`m1_corpus_test.mbt`) checks the split: six cosmetic and alpha-rename edits keep both digests, twelve body-only edits keep the interface digest and change the body digest, and sixteen signature, visibility, derive and impl edits change the interface digest. The same `ids.mbt` defines `rev:` revision ids (7 to 64 hex characters) and the `EvidenceId`, `ContextPackId` and `ManifestDigest` types.
 
-Syntax parsing runs behind a pinned adapter combining `tree-sitter-moonbit` (`libs/syntax/bridge/mbt_ts_bridge.c`) and all **10** `moon ide` semantic commands (`libs/toolchain`).
+`compute_invalidation_plan` in `libs/identity/closure.mbt` turns the split into a plan. An interface change marks the definition's dependents for recheck, a body-only change lists them as unaffected, and a test or proof reruns when any digest in its closure changes. An edited comment leaves every digest unchanged. Tests in `libs/identity/identity_test.mbt` check that renamed locals keep a digest, that the closure digest changes with a transitive body edit, and that a body-only change is classified apart from an interface change.
+
+The two neighboring packages are standalone tools. `libs/toolchain` builds argv for ten `moon ide` subcommands (peek-def, find-references, rename, hover, outline, analyze, doc, workspace-symbols, codelens, gen-symbols) and parses their output. `libs/syntax` holds a pure-MoonBit extractor and a C bridge to tree-sitter-moonbit that emits `moonbit-syntax-extract/1` JSON.
+
+Take three files. `a.mbt` holds `pub fn add(x : Int, y : Int) -> Int { let s = x + y // sum` and returns `s`. `b.mbt` holds the same function with parameters `a, b` and a local `total`. `c.mbt` is `b.mbt` with `a - b`. The library binds `x, y` and `a, b` to `$v0 $v1` and both locals to `$v2`, and the lexer drops the comment and the layout. Files a and b both give `body:sha256:6033af9b...6c01b5`, and c gives `body:sha256:5e8963c4...71af7`. Renames, comments and layout leave the digest alone, and the operator change moves it. The toolchain digest of the repository lock is `tc:sha256:87efd655...313a41`, the same hex that `sha256sum toolchain.lock` prints.
+
+```bash
+cd libs/identity
+moon run cli -- body-digest <source_file>
+moon run cli -- pkg-interface-digest <pkg.generated.mbti>
+moon run cli -- toolchain-digest ../../toolchain.lock
+./bin/selune agentic publish [--revision REV]   # from the repository root
+```
 
 ### 2. Graphs, ontologies, and code fact stores (`libs/facts`, `libs/export`, `libs/knowledge`, `schemas/`)
 
-Selûne separates compiler-resolved source graphs from LLM-inferred documentation graphs:
+Agents that share a repository each need to know where a definition lives, what calls it and what an edit to it touches. When each agent greps for itself, one name matches unrelated symbols, one agent reads a stale checkout, and nobody can tell a fact the compiler resolved from a guess a model made from a design document. Selûne builds one set of facts per Git revision from the compiler's interface files, names each piece by the SHA-256 of its content, and tags each fact with the class of whoever asserted it.
 
-1. **Content-addressed Fact Store (`moonbit-source-facts/1`):** `libs/facts` compiles each Git revision into immutable per-package JSON shards (`shards/<sha256>.json`, keyed with dependency interface digests for structural sharing across revisions), a revision manifest, expiring candidate overlays, and an embedded SQLite index (`schemas/fact_store.sql` via `libsqlite3`). Cold historical commits open through private-index `git read-tree` / `checkout-index` (never `git archive`), preserving `export-ignore` paths and isolating parent snapshots.
-2. **Typed Ontology Graphs (OGS 1.1.0) & SCIP Proto3 Export:** `libs/export` and `schemas/mbt` project compiler facts into Draft 2020-12 schema-validated **Neo4j OGS 1.1.0** documents (`13` entity types, `12` relationship types, `8` provenance classes; no unqualified `PROVES`), Cypher statements, and **both JSON and binary Proto3 `.scip`** indexes. External Neo4j servers remain optional exploration projections off the commit path.
-3. **Optional Non-Code Knowledge Layer (`libs/knowledge`):** Covers design docs, ADRs, and schemas outside `.mbt` code. Graphify outputs are keyed by `(doc_hash, model, prompt_version)` and emit `DESCRIBES` edges tagged `llm_inferred` behind a path gate that forbids `.mbt` files and `held_out_tests/`. If stale or missing, tasks proceed on compiler facts.
+`libs/facts/ontology.mbt` fixes the vocabulary: the schema name `moonbit-source-facts/1`, 13 entity types, 12 relationship types and 8 provenance classes from `CompilerResolved` to `LlmInferred`. Parsing the relationship names `proves` or `verifies` raises `UnqualifiedProvesForbidden`.
+
+#### Storage: SQLite with a graph adapter on top
+
+Selûne keeps its structured state in embedded SQLite 3 through `libsqlite3`, opened with WAL journaling and foreign keys on, and runs no database server. The fact database is `index.sqlite` in the store directory. Its tables come from `schemas/fact_store.sql`, which `libs/facts/cmd/ddl.mbt` mirrors and `SqliteFactStore::init_db` applies. The `agentic` CLI keeps its facts, logical ids, op log, candidates, evidence and evidence cache there through `SqliteFactStore`. Facts are rows in `entities` and `edges`, and `shards`, `manifests`, `manifest_shards` and `revision_index` record which shards make up the snapshot of each revision and toolchain digest. `candidate_overlays` and `candidate_overlay_shards` hold each candidate as a set of package shards over a base manifest. `evidence_records` holds the evidence, and its `cache_key` column, indexed with `cacheable` and `superseded`, is the evidence cache. The cell manager in `libs/cells` keeps a second database, `registry.db` in the hub, with the tables `cells`, `queue_entries`, `validation_slots`, `journal_ops`, `audit_log` and `metrics_counters`, created by `CellRegistryDB::init_db`.
+
+CHECK constraints admit only the ontology's entity types, relationship types and provenance classes. An entity row is keyed by `(revision, entity_id, provenance)` and an edge row by `(revision, rel_type, from_id, to_id, provenance)`, so a compiler edge and a model's edge between the same two nodes stay two rows. Triggers keep each edge inside one revision and stop an entity from changing its provenance class. For evidence they refuse any change to a recorded result, any return from superseded and any delete. `evidence_records.result` accepts only the ten statuses, and a `timeout`, `tool-error` or `cancelled` row cannot be cacheable. Candidate overlays carry a TTL, and `gc-overlays` marks expired overlays and deletes shards that no manifest and no live overlay references.
+
+Some state stays in files. Shard and manifest blobs are written once to `shards/<sha256>.json` and `manifests/<sha256>.json`, named by the SHA-256 of their text, so each file is its own integrity check and never changes; the `shards` and `manifests` rows point at them through `blob_path`. The HMAC keys in `.agentic/keys/` stay files so that no query over the database can read them. Context packs in `.agentic/packs/` and their signed expansion handles in `.agentic/handles/` are documents that an agent receives whole. The extraction directories under `.agentic/worktrees/` are short-lived checkouts that `moon` runs on. The wiki and the SIM stay Git-tracked Markdown, so Git history shows every change to them.
+
+The graph adapter (`selune-sqlite-graph-adapter/1`, in `libs/facts/cmd/graph_adapter.mbt`) is pure MoonBit and works inside the same database. `store_ogs_ontology` validates an OGS 1.1.0 document and stores it in `ogs_ontology_meta`. `project_ogs_graph` copies one revision's `entities` and `edges` into `ogs_graph_nodes` and `ogs_graph_edges`, an indexed projection that keeps each row's label, provenance and properties, and the edge table refuses `PROVES`. `graph_traverse_cte` walks the projection with a `WITH RECURSIVE` query capped at 32 hops. Each row carries the path walked so far, and the query skips any node already on that path (`instr(path, ...) = 0`), so a cycle ends the branch. A walk can filter by relationship type, and each hit reports its hop count, the relationship it arrived by and its provenance. `graph_match_pattern` takes a Cypher-subset pattern `(a:SrcLabel)-[r:RelType]->(b:DstLabel)`, where any of the three can be left open, and compiles it to indexed joins of `ogs_graph_nodes` and `ogs_graph_edges`. `facts-cli` exposes these as `graph-ingest-ogs`, `graph-traverse` and `graph-match`.
+
+The Graphify knowledge graph has its own tables, `knowledge_graph_snapshots`, `knowledge_graph_nodes` and `knowledge_graph_edges`, either in the fact database or in `.agentic/knowledge_graph.sqlite`. Each snapshot is tied to a revision and a `manifest_digest`, and its rows carry `doc_extracted`, `parser_extracted` or `llm_inferred` provenance, so they never merge with `compiler_resolved` facts. When the manifest changes, the snapshot is stale and lookups fall back to the compiler facts. `query_knowledge_graph` walks it with the same cycle-safe `WITH RECURSIVE` query, capped at 16 hops, and deleting a snapshot deletes its nodes and edges.
+
+No Neo4j server takes part. The Cypher script and the OGS document that `libs/export` writes are views for outside tools, and `export_sqlite_graph_sql` and `export_ogs_sqlite_adapter_sql` write the same graph as `INSERT OR REPLACE` batches for the adapter tables.
+
+`ensure_published` copies the requested commit into a temporary directory through a private `GIT_INDEX_FILE`, `git read-tree` and `git checkout-index -a -f`, so the agent's worktree and index stay untouched and `export-ignore` paths stay in the tree. It runs `moon info` inside bwrap, and a failure stops the publish. For each package it writes one canonical JSON shard blob to `shards/<sha256>.json`, named by the SHA-256 of the shard text and never rewritten once it exists, and loads the shard's entities and edges into the database. Each shard records its revision, the toolchain digest, entities, edges and a `shard_key` with the package source digest and the interface digests of the imported packages. A manifest lists the shards and gets a `man:sha256:` digest, and a `revision_index` row maps the revision and toolchain digest to it. `find`, `deps` and `impact` read the snapshot that row names. Because the toolchain digest is part of the key, a `toolchain.lock` change finds no row and never reuses an old snapshot.
+
+`libs/export` reads the fact store and writes a Cypher script, a SCIP index as JSON and Protobuf, and an OGS document. The `agentic export-scip` command (`libs/cli/cmd/exporters.mbt`) turns a MoonBit function into a symbol such as `moonbit moon ledgerflow 0.1.0 packages/api/transfer().` and emits definition and reference occurrences as JSON, and with `--out-pb` it also writes a Protobuf index through its own encoder. It takes its references from `CALLS` and `DEPENDS_ON` edges whose provenance is the compiler, parser, build or FFI, each spanning the target's name at the recorded call site, and excludes model and human edges. `schemas/mbt/ogs_gen.mbt` generates the committed OGS model, `schemas/moonbit-agentic.ogs.yaml`, from the fact JSON Schema. Its `validate-all` checks that file against the vendored [OGS 1.1.0 JSON Schema](https://neo4j.com/docs/ontology-graph-spec/1.1.0/schema.json) and the upstream rules, requires the ontology's node and relationship types and no `PROVES`, and confirms that a fresh generation reproduces the file byte for byte.
+
+`libs/knowledge` refuses `.mbt`, `.mbti`, `.mbtp`, `.qnt` and `held_out_tests/` paths. Its `graphify_cmd` emits a `DESCRIBES` edge, labeled `llm_inferred`, for each compiler definition whose qualified name appears in a Markdown document, and keys stored outputs by `(doc_hash, model, prompt_version)`. On the CLI side, `context build --include-knowledge` inlines sanitized Markdown excerpts tagged `llm_inferred`, and `--knowledge-stale` leaves them out.
+
+From the repository root, run `./bin/selune agentic --module beta-app/ledgerflow find --name transfer` at a HEAD with no snapshot. `load_or_publish_snapshot` finds no `revision_index` row in `index.sqlite` for that revision and toolchain digest and calls `ensure_published`. The extractor resolves `<rev>^{tree}`, reads it into a temporary index, checks out the files, and runs `moon info --target-dir /work/build` in bwrap. The shard for `packages/api` is serialized with `canonical_json`, hashed, and written to `shards/<hex>.json`, and its entities and edges go into `entities` and `edges`. The manifest goes to `manifests/<man_hex>.json` with rows in `manifests`, `manifest_shards` and `revision_index`, and `cmd_find` answers from the new snapshot through `SqliteFactStore::find_definitions`. A later `agentic export-ogs` reads the shards back, adds them under `extensions.custom.moonbit-agentic-snapshot` of the committed OGS model and refuses `PROVES`.
+
+```bash
+./bin/selune agentic find --name N
+./bin/selune agentic impact --def D            # deps|dependents --def D also work
+./bin/selune agentic export-ogs
+./bin/selune agentic export-scip
+cd schemas/mbt && moon run --target native cmd -- validate-all
+```
 
 ### 3. Structured concurrency runtime (`libs/runtime`)
 
-**Design study:** [docs/effect-concurrency-study/EFFECT-CONCURRENCY-FOR-MOONBIT.md](docs/effect-concurrency-study/EFFECT-CONCURRENCY-FOR-MOONBIT.md)
+Design study: [docs/effect-concurrency-study/EFFECT-CONCURRENCY-FOR-MOONBIT.md](docs/effect-concurrency-study/EFFECT-CONCURRENCY-FOR-MOONBIT.md)
 
-`libs/runtime` adopts Effect v4's structured-concurrency contracts idiomatically in MoonBit without porting the Effect computation monad:
+At landing, the commit queue checks each candidate again in a temporary Git worktree, after `agentic validate` has checked it once, and removes the worktree afterwards. Two failures can arrive together: the validation fails, then the removal fails. If the cleanup error replaces the first one, the operator reads "worktree busy" and never learns that the compile failed. MoonBit's `TaskGroup::add_defer` behaves that way. The queue also calls Git, the compiler and the test runner, and a deterministic simulator needs one place to swap those calls for seeded fakes.
 
-- `Outcome[A, E]` distinguishes `Success(A)`, `Failure(E)`, `FailureWithCleanup(E, Array[CleanupFailure])`, `Interrupted(CancelReason)` (including `Interrupted(TimedOut)`), and `Defect`, paired with a flat chronological `Cause` list so primary failures and cleanup failures are never lost.
-- `ResourceScope` / `Scope::acquire_release` and `bracket_protected` register finalizers at acquisition time, shield cleanup from cancellation with bounded deadlines, and supervise external OS process groups (`libs/runtime/host_proc/`).
-- `TxRef` and `run_tx` provide composable software transactional memory for shared state transitions, while explicit `ValidationServices` parameter records let `libs/sim` swap in deterministic simulated clocks, traces, and fault injectors.
+`Outcome[A, E]` has six cases: `Success`, `Failure`, `Interrupted(CancelReason)`, `InterruptedWithCleanup(CancelReason, Array[CleanupFailure])`, `Defect` and `FailureWithCleanup(E, Array[CleanupFailure])`. `InterruptedWithCleanup` carries the cancellation reason together with the cleanup failures, so an interruption never hides a failed release. `CancelReason` names why work stopped (`UserRequested`, `SiblingFailed`, `TimedOut`, `Superseded`, `Shutdown`). `Outcome::primary_error` returns the domain error from both failure cases. `attach_cleanup_failures` turns `Failure(e)` into `FailureWithCleanup(e, fs)`, turns `Interrupted(r)` into `InterruptedWithCleanup(r, fs)`, extends an existing list, and turns `Success` into a `Defect` that summarizes the cleanup errors.
 
-### 4. Structured edits, read-set concurrency, and the speculative merge queue (`libs/edit`, `libs/queue`, `libs/cli`)
+`bracket_protected_sync` is the path the queue runs. It returns `Interrupted` when its `CancelToken` is already cancelled. Otherwise it acquires the resource, registers the release in a `ResourceScope`, runs the body, closes the scope and attaches the cleanup failures to the body's outcome. `ResourceScope::close_protected` runs every release in LIFO order, including the releases after a failed one. It times each release with the injected `ClockService` and records `timed_out: true` on a release whose measured time exceeds the bound.
 
-- **Typed `EditOp` plans (`libs/edit`):** Candidates submit structured operations (`Rename`, `ReplaceBody`, `ChangeSignature`, `ExtractFunction`, `AddDependency`, `RemoveDependency`, `ReplaceFileRegion`) paired with their `read_set` (`InterfaceDigest` / `BodyDigest` values observed while authoring the change). Landed operations persist in an operation log.
-- **Worked example — two agents, one package:** Agent 1 renames a helper with `moon ide rename`. Agent 2, starting from the same base commit, replaces the body of a caller referencing the old name. Text patching conflicts; Selûne detects the changed `InterfaceDigest`, replays Agent 2's `ReplaceBody` onto the new head, applies the logged `Rename` inside Agent 2's body, re-runs only affected tests, and lands both cleanly.
-- **Speculative batching & `O(log N)` bisection (`libs/queue`):** Compatible candidates validate together once and bisect on failure. Production `libs/cli/cmd/` (`agentic commit`) routes directly through the verified MoonBit `CommitQueue`, supports multi-module monorepos (`--module` and child `moon.mod` auto-discovery), builds full-tree Git commits (`read-tree` + `update-index` + `write-tree` preserving symlinks and `export-ignore`), and writes atomic WAL journals before `update-ref` for idempotent crash recovery and revert.
+`host_proc::exec_sync` is the real process runner behind `@hp.real_process_service()`. A C stub forks the child into its own process group, caps stdout and stderr at 262,144 bytes each, and on timeout sends SIGTERM and then SIGKILL to the whole group, so a grandchild that closed its pipes dies with its parent.
 
-### 5. Worktree cells, object-store convergence, and 8-step Mark-and-Sweep GC (`libs/cells`, `libs/validate`)
+`ValidationServices` is a record of seven closure groups: store, compiler, tests, proofs, processes, clock and trace. `CommitQueue` takes the record as a parameter. The CLI fills it with Git, `host_proc` and the wall clock, and `SimEnv::new(seed, ...)` in `libs/sim` fills it with seeded closures that inject the faults named in `FaultConfig`.
 
-**Formal spec:** [spec/cell_lifecycle.qnt](spec/cell_lifecycle.qnt) & [spec/cell_lifecycle_proofs.lean](spec/cell_lifecycle_proofs.lean) · **Integration guide:** [docs/WORKTREE-CELLS-INTEGRATION.md](docs/WORKTREE-CELLS-INTEGRATION.md)
+`CommitQueue::validate_candidate` in `libs/queue/engine.mbt` shows the pattern:
 
-Git's default pruning timers (three months for missing worktree metadata, two weeks for unreachable objects) cause disk exhaustion under parallel agent work, while branch-per-agent workflows create hundreds of stale branches. Selûne isolates every agent in a locked detached **Worktree Cell** managed by pure-MoonBit `libs/cells/cmd/` (wired directly to `libs/cells/*.mbt`):
+```
+@rt.bracket_protected_sync(
+  "worktree:\{cand_id}", token, self.services.clock, self.config.cleanup_timeout_ms,
+  () => match (self.services.store.create_worktree)(cand.id, cand.base_rev) { Ok(wt) => Success(wt); Err(se) => Failure(StoreFailure(se.message)) },
+  wt => match (self.services.store.remove_worktree)(wt) { Ok(_) => Ok(()); Err(se) => Err("leaked worktree=\{wt.id} path=\{wt.path}: \{se.message}") },
+  (wt, tok) => { ... },
+)
+```
+
+The runtime test runs the same bracket on a resource named `wt-42`. Its body returns `Failure("primary validation failure")` and its release returns `Err("worktree busy")` after 10 ms against a 50 ms bound. `close_protected` records `{resource: "wt-42", message: "worktree busy", timed_out: false}`, `attach_cleanup_failures` produces `FailureWithCleanup(e, [cf])`, and `primary_error()` returns `Some("primary validation failure")`. The caller receives both errors, the validation failure first, and the test, "bracket_protected_sync runs cleanup even when cancelled and preserves first failure", asserts this result. In the queue the operator sees both errors in the same order.
+
+```bash
+cd libs/runtime && moon test --target native
+```
+
+### 4. Structured edits, read-set replay, and the commit queue (`libs/cli/cmd`, `libs/queue`)
+
+When several agents start from one base commit, the first to land moves the head, and the rest hold patches against code that has changed. A text patch then fails to apply, or applies cleanly and is wrong, as when a caller uses a helper's old name after another agent renamed it. Agents also report "tests passed" with nothing to back the claim. Running several agents safely takes a record of what each agent read, a way to carry a stale edit onto the new head, a gate that accepts only bound passing evidence, and a ref update that two agents cannot both win.
+
+```text
+ agentic context build --task T     -> bounded pack: authoritative,
+       |                               flagged, unsupported + handles
+       |  agentic context expand --pack P --handles H...  (lazy detail)
+       v
+ +--------------------------------------------------------------------+
+ | read-only compiler facts                                           |
+ |   find --name N    deps|dependents --def D    impact --def D       |
+ |   evidence --subject S      (default depth: deps 2, impact 3)      |
+ +--------------------------------------------------------------------+
+       |
+       v
+ agentic propose --base B --plan P  -> candidate_id (JSON operations
+       |                               + read_set of digests)
+       v
+ agentic validate --candidate C     -> validation handle + evidence
+       |                               (one of the 10 verdict words)
+       v
+ agentic status --handle H
+       |
+       v
+ agentic commit --candidate C
+       |   every mandatory evidence record must say `passed` or
+       |   `proved`; any other verdict (failed, timeout, unknown,
+       |   unsupported, cancelled, tool-error, ...) is refused
+       |   head moved -> replay operations onto head, validate again
+       v
+ WAL journal (phase intent_logged)
+       |
+       v
+ CommitQueue: propose -> validate_candidate -> enqueue_candidate
+       |      -> eval_spec_batch(1) -> publish_batch(1) -> check_invariants
+       |   publish_atomic: git update-ref <branch> <new> <old> (CAS);
+       |   WAL phase -> ref_updated
+       v
+ landed
+
+ agentic revert --revision R  -> new candidate (kind revert); run
+                                 validate and commit on it as usual
+```
+
+`agentic propose --plan P` reads a JSON plan with `base`, `operations` and `read_set`. The candidate id is `cand:sha256:` plus 16 hex characters of SHA-256 over the base and the canonical plan. The command extracts the base tree into `.agentic/worktrees/<id>` through a private index and applies each operation by its `op` field. `Rename` calls `moon ide rename`. `ReplaceBody` and `ChangeSignature` splice text at the function's brace span. `ReplaceFileRegion`, `ExtractFunction`, `AddDependency` and `RemoveDependency` are string and line edits. The Git tree comes from `read-tree`, `update-index --cacheinfo` (mode 120000 for symlinks, 100644 or 100755 for files) and `write-tree`.
+
+`agentic validate` runs `moon check` and `moon test` in bwrap under the sandbox policy `bwrap-unshare-all-net:ro-src:clearenv:C:UTC` and writes immutable evidence for the three mandatory obligations, `integrity_gate`, `whole_program_check` and `unit_tests`. `agentic commit` first recovers unfinished journals, then calls `verify_mandatory_evidence`, which refuses a record with a tampered hash, a superseded flag, a different toolchain, candidate, closure, sandbox policy or tree, or a result other than `passed` or `proved`. It compares each `if:`, `body:` and `cl:` digest in the read set with the head snapshot. When the head has moved, it extracts the head into a replay worktree, and `ReplayEngine::replay` inspects the operations that the op log in `index.sqlite` records as landed between the base and head, composes their renames and classifies each stale read-set entry, rejecting a deleted target, an incompatible signature change or a stale body read and accepting an entry that moved only through a landed `Rename`. The command then applies the operations again, rewrites references to each renamed definition in its own package and, through the `moon.pkg` import alias, in every package that imports it, and validates again. Each commit builds a one-candidate `CommitQueue` with the defaults from `QueueConfig::default` (speculation depth 3, cleanup timeout 5,000 ms). `publish_atomic` runs `git update-ref` as a compare-and-swap. `finish_landed_journal` appends the op-log entry and moves the journal through `facts_published`, `events_recorded` and `completed`. `agentic revert` builds the inverse tree with `git merge-tree --write-tree` and submits it as a candidate of kind `revert`.
+
+The self-test scenario "E2E 07" runs this on a copy of `beta-app/ledgerflow`. Agent 1 renames `auth.normalize_subject` to `canonicalize_subject`. Agent 2 replaces the body of `extract_principal` with one that calls `normalize_subject(stripped)`. Both read sets hold the same `if:sha256:` digest. Agent 1 commits and the Rename enters the op log. When Agent 2 commits, the head differs from its base, so the replay engine inspects the operations landed since that base and finds Agent 1's Rename. Agent 2's read-set entry moved only through that Rename, so the engine reports no conflict, the rename `(auth, normalize_subject, canonicalize_subject)` joins the renames that `load_op_log_renames` reads, and the replayed body calls `canonicalize_subject`. The command runs `moon check` and `moon test` again with method `replay-check` and returns `"status":"replayed_and_committed","replayed":true`.
+
+```bash
+./bin/selune agentic propose --base B --plan plan.json
+./bin/selune agentic validate --candidate C
+./bin/selune agentic commit --candidate C [--strict-proof-gate]
+./bin/selune agentic self-test
+```
+
+### 5. Worktree cells, object-store convergence, and garbage collection (`libs/cells`, `libs/cells/cmd`)
+
+Formal spec: [spec/cell_lifecycle.qnt](spec/cell_lifecycle.qnt) & [spec/cell_lifecycle_proofs.lean](spec/cell_lifecycle_proofs.lean) · Integration guide: [docs/WORKTREE-CELLS-INTEGRATION.md](docs/WORKTREE-CELLS-INTEGRATION.md)
+
+Each agent in a shared repository needs its own checkout. A branch and a worktree per agent leave hundreds of stale branches, and Git keeps leftovers for a long time: three months for missing worktree metadata and two weeks for unreachable objects. Under parallel agent work the worktrees, build directories and loose objects fill the disk. A crashed agent leaves processes, a locked worktree and edits nobody submitted. `cells_ctl` gives each agent a detached worktree with no branch and its own object directory, lets only the queue move `main`, and deletes dead cells in a fixed order that a crashed collector can resume.
 
 ```text
                        +---------------------------------------+
                        |  Trusted Supervisor & Bare Hub        |
                        |  hub.git (protected refs/heads/main)  |
-                       |  SQLite lease & monotonic fence table |
+                       |  SQLite registry, leases, fences      |
                        +----------+-----------------+----------+
                                   |                 |
        RO object alternate        |                 |        RO object alternate
-       + btrfs CoW _build/.mooncakes                v        + btrfs CoW _build/.mooncakes
+       (+ CoW _build/.mooncakes with --golden-build) v
                   +-----------------------+   +-----------------------+
                   |  Cell A (detached)    |   |  Cell B (detached)    |
                   |  private .cell_objects|   |  private .cell_objects|
-                  |  bwrap (--unshare-all)|   |  bwrap (--unshare-all)|
+                  |  bwrap --unshare-pid  |   |  bwrap --unshare-pid  |
+                  |        --unshare-net  |   |        --unshare-net  |
                   +-----------+-----------+   +-----------+-----------+
                               |  submit -> refs/candidates/<cell>
                               +-----------> + <-----------+
                                             |
-              Zero-checkout convergence: git merge-tree --write-tree in hub.git
-              -> freeze ordered (candidate_id, commit_sha) batch receipt
-              -> checkout ONLY into queue-owned validation_slots pool (bwrap)
-              -> recheck frozen SHAs -> atomic git update-ref refs/heads/main
+              land --cell: freeze candidate OID
+              -> git merge-tree --write-tree + commit-tree in hub.git
+              -> checkout into a leased validation slot, validator in bwrap
+              -> recheck tree, parents, frozen SHAs
+              -> git update-ref refs/heads/main NEW OLD
 ```
 
-- **Isolation, lifecycle, and zero branch sprawl:** Every cell uses `git worktree add --detach --lock` (zero branches per cell), a private `GIT_OBJECT_DIRECTORY` (`<cell>/.cell_objects`) with a read-only shared alternate into `hub.git`, and btrfs CoW reflink seeding for `_build/` and `.mooncakes/`. Cells move through explicit CAS-versioned states (`created` -> `running` -> `submitted` | `abandoned` -> `sealed` -> `reclaimed`). Only the supervisor renews leases (`renew-lease`); work submits by create-only ref (`refs/candidates/<cell>`). Unresolvable merge conflicts return as fresh cells rather than mutating active ones. (Jujutsu `jj` workspaces are a documented alternative in the worktree architecture paper for teams not standardized on Git.)
-- **Sandboxing & convergence:** Untrusted cell runs and queue-owned `validation_slots` run inside network-disabled Linux `bwrap --unshare-all` namespaces with cgroup/rlimit caps (`libs/validate/cmd/`). `git merge-tree --write-tree` merges candidates inside `hub.git`'s object store with zero checkout; before atomic `update-ref refs/heads/main`, the supervisor rechecks every frozen `(candidate_id, commit_sha)` pair.
-- **8-step idempotent Mark-and-Sweep GC:** GC retains cells covered by active leases, `main` history, waiting candidates, or retention holds. Reclaimable cells run: (1) `cgroup.kill` + fail-closed `populated 0` check (starting cells stay protected until cgroup observation succeeds), (2) salvage dirty/untracked files to `refs/salvage/<cell>` (recovering existing salvage refs across crashes), (3) monotonic-fenced `git worktree unlock` with crashed-collector lease takeover, (4) atomic same-volume `mv` into `.trash/<cell>.<pid>`, (5) `git worktree prune`, (6) delete `.trash/<cell>.<pid>` (reclaiming private `<cell>/.cell_objects` immediately without `git gc --prune=now` while live cells exist), (7) delete landed/rejected candidate and expired salvage refs, (8) mark `reclaimed` in SQLite and run two-way reconciliation with SQLite re-check that never touches unmanaged human worktrees.
+<p align="center">
+  <img src="design/art/readme/04-worktree-cell-lifecycle.png" alt="Worktree cell lifecycle: created, running, submitted, sealed, reclaimed. A running cell can instead be abandoned and then sealed. Submitted cells enter the merge queue, which lands on the protected main of hub.git" width="720">
+</p>
 
-### 6. Non-upgradable evidence, integrity policy, context packs, crypto FFI, and telemetry
+`init-hub` creates a bare `hub.git` with branch `main`, sets `gc.auto=0` and `gc.pruneExpire=3.days.ago`, and installs a `reference-transaction` hook that lets only `CELL_ROLE=queue` touch `refs/heads/main` and only `collector` touch `refs/salvage/*`. Cell state lives in `ROOT/registry.db`, whose `cells` table holds the state, a version, the lease expiry and the collector fence.
 
-- **10-verdict evidence lattice (`libs/evidence`, `libs/cache`):** Every check records `proved`, `passed`, `failed`, `disproved`, `counterexample`, `timeout`, `unknown`, `unsupported`, `cancelled`, or `tool-error`. Timeouts, missing solvers, and sandbox failures never upgrade to pass/proved; at least 1% of cache hits are re-run for drift detection.
-- **Integrity policy & immutable `held_out_tests/` (`libs/policy`):** Blocks deleted/skipped tests, weakened contracts, and edits to held-out suites, supports an independent reviewer who never sees the implementation diff (`saw_implementation_diff: false`), and runs scoped `bwrap` mutation testing.
-- **Bounded context packs (`libs/context`):** Enforces hard total token budgets (`actual_tokens <= token_budget`), unified secret redaction, delimited untrusted-text injection fencing, and SHA-256-authenticated expansion handles.
-- **Cryptography & telemetry (`libs/crypto_ffi`, `libs/telemetry`):** Pure MoonBit SHA-256 (`moonbitlang/x/crypto`) runs on every target; optional keyed HMAC FFI (`libs/crypto_ffi`) is implemented as a C-ABI library with generation-counted handles and zeroize-on-free (note: the original architecture spec proposed binding an audited Rust/C library such as `libcrux` or `aws-lc`). `libs/telemetry` writes OTel-compatible JSONL trace spans and metric snapshots (not live OTLP push).
+`create` allocates an id `c-<12 hex>` and runs `git worktree add --detach --lock --reason cell=<id>` with hooks, fsmonitor, symlinks and LFS filters off. It writes `cell.marker.json` and a private `.cell_objects` directory whose `info/alternates` points at `hub.git/objects`. With `--golden-build` it seeds `_build/` and `.mooncakes/` by `cp --reflink=auto -a`. `run` wraps the command in `systemd-run --user --scope` (defaults: MemoryMax 1,024 MiB, MemorySwapMax 256 MiB, TasksMax 128, CPUQuota 200 %) and inside it runs `bwrap --unshare-pid --unshare-net --clearenv` with `hub.git` read-only and only the cell and its `worktrees/<id>` writable. The supervisor renews the lease (600,000 ms by default) and abandons a cell whose directory grows past 2 GiB on disk, with reason `per_cell_disk_limit`. On submit it copies the new objects into the hub with `pack-objects` and `unpack-objects --strict` and creates `refs/candidates/<cell>` with an empty old value.
 
-### 7. Formal assurance ladder and pure-MoonBit MARS 1.0 (`libs/mars`, `mars-next/`, `spec/`, `libs/sim`)
+`land` takes one cell. It freezes the candidate OID, merges with `git merge-tree --write-tree` and `commit-tree` in the hub, checks the result out in a validation slot leased in SQLite, runs the validator in bwrap, rechecks tree, parents and frozen SHAs, and runs `update-ref refs/heads/main NEW OLD`. A conflict returns status `conflict`. `reclaim` takes the collector fence with a CAS `UPDATE`, writes `cgroup.kill` and requires `populated 0`, salvages unsubmitted edits to `refs/salvage/<cell>`, seals the cell, unlocks the worktree, renames it to `cells/.trash/<cell>.<pid>.<ns>`, runs `git worktree prune`, deletes the trash and marks the cell `reclaimed`. `reconcile` compares Git, SQLite and the filesystem, reclaims marked worktrees with no live lease and no hold, and leaves unmarked human worktrees alone.
 
-**Interactive 3D Orrery:** **[Open MARS Proof Orrery (3D)](https://charleshoskinson.github.io/selune/mars-3d/)** ([source](mars-site/)) · **Guide:** [docs/MARS.md](docs/MARS.md)
+Conformance scenario 5 runs one cell end to end. It creates a cell, runs a shell command that commits `mono.mbt`, and reaches `submitted`. A fresh manager lands it with validator `test -f README.md` and gets `landed`. The test then fakes a collector crash mid-reclaim, leaving `.trash/<cell>.crashed.1`. `reconcile()` finds the orphan, `reclaim_cell` removes the leftovers, and the state reads `Reclaimed`. `gc --prune-now` passes its guard because no cell is `created` or `running`. After every step the test re-reads Git, SQLite, the filesystem and the cgroups and checks the ten safety invariants of the Quint model.
 
-1. **Deterministic Simulation Testing (`libs/sim`):** 1,000,000 fault-injected schedules plus 34 Quint ITF traces (335 states) replayed deterministically against `CommitQueue`.
-2. **MARS Level 1 — Bounded Search (Quint 0.35.0):** Simulation, reachability witnesses, and deliberate mutant matrices (each mutant must violate *exactly* its declared invariants). Never discharges a proof obligation.
-3. **MARS Level 2 — Inductive Model Proofs (Veil 2.0 + Lean 4.35.0):** Reproducible via `(cd spec && lake build)` (`1293` jobs, `0 sorry`, standard axioms `[propext, Classical.choice, Quot.sound]`).
-4. **MARS Level 3 — Implementation Refinement & Live `moon prove` (Why3 + Z3 5.3.3 / CVC5 1.4.2):** Verifies pure-MoonBit kernels by exact named obligation identity; `moon prove` stays advisory by default on merge queues (`strict_proof_gate` opt-in). Unproved obligations stay explicitly typed as `OWED` or `open`.
+```bash
+./bin/selune cells --root ROOT init-hub
+./bin/selune cells --root ROOT create --task T
+./bin/selune cells --root ROOT run --cell ID -- <cmd...>
+./bin/selune cells --root ROOT land --cell ID --validator <cmd...>
+./bin/selune cells --root ROOT reconcile
+./bin/selune cells --root ROOT test-conformance
+```
 
-MARS 1.0 (`libs/mars/`, `./bin/selune mars`) is 100% pure MoonBit with zero Selûne-specific identifiers, pins `sha256-ears-utf8-v1:` digests on DrWatt EARS requirements, and emits deterministic `stale-source` diagnostics on any requirement edit.
+### 6. Evidence records, the integrity gate, context packs, and telemetry (`libs/cli/cmd`, `libs/telemetry`)
 
-### 8. Repository LLM wiki and Self-Improvement Memory (`llm-wiki/`, `libs/knowledge/wiki.mbt`)
+Each agent reports its own work as "tests pass", and nothing ties the claim to the tree that was checked. A timeout or a sandbox crash reads as a pass. An agent turns a red suite green by deleting a test, skipping it, dropping assertions or editing the held-out suite. Raw source dumps overflow the token budget, leak secrets and carry comments that try to instruct the agent. When something breaks across many commands, there is no trace to follow.
 
-**Guide:** [docs/WIKI-LLM-WORKFLOW.md](docs/WIKI-LLM-WORKFLOW.md) · **Wiki:** [llm-wiki/wiki/index.md](llm-wiki/wiki/index.md) · **SIM:** [llm-wiki/SIM.md](llm-wiki/SIM.md)
+The `agentic` CLI writes each check as a `moonbit-evidence/1` record through `make_immutable_evidence_record`, which rejects any result outside the ten statuses and sets the id to `ev:sha256:` plus the SHA-256 of the canonical body. `save_immutable_evidence` hashes the record again before it inserts it into `evidence_records`, and the table never replaces, changes or deletes a stored result. A sandbox timeout becomes `timeout`, a failed limit setup becomes `tool-error`, and a failed `moon check` records `unit_tests` as `cancelled`. Only `passed`, `proved`, `failed`, `disproved` and `counterexample` records are cacheable.
 
-`llm-wiki/` maintains compiled, interlinked Markdown pages backed by immutable raw source pointers (`raw/SOURCES.tsv`), an append-only chronological `wiki/log.md`, and Self-Improvement Memory (`SIM.md`) tracking root causes, edits, quantitative predictions, and live metric collectors. All linting, indexing, querying, and SIM collection run offline with zero LLM calls and zero Python via pure MoonBit [llm-wiki/tools/wiki-tool](llm-wiki/tools/wiki-tool) (`./bin/selune wiki`), exposed read-only over MCP (`agentic_wiki_{index,lint,query}`). Git source always overrides wiki prose.
+`run_integrity_gate` compares the candidate worktree with its base. It reports any changed path with a `held_out_tests` segment, any base test from `moon test --outline` missing in the candidate, a deleted `_test.mbt` file or a lower test count, fewer assertion calls or fewer non-trivial assertions (it discounts `assert_true(true)` and `assert_false(false)`), and a deleted `.mbtp` file or fewer `requires`, `ensures`, `invariant` or `predicate` keywords in one. It joins base and candidate test names into `required_tests`, and `unit_tests` fails when any required test is missing, fails or is skipped. At landing, `verify_mandatory_evidence` re-hashes every record and accepts only `proved` or `passed`, bound to the same toolchain, candidate, closure, sandbox policy and tree.
 
-### 9. Stateless MCP 2026-07-28 gateway and controlled A–G benchmark (`libs/mcp`, `benchmark/`)
+`agentic context build` passes every text through `sanitize_untrusted_text`, which redacts PEM blocks, known token prefixes, bearer tokens and high-entropy assignments. Doc comments and Markdown are always wrapped in `<<<UNTRUSTED_DATA ... permissions=NONE>>>`, and code is wrapped when it matches a prompt-injection rule. `finalize_pack_with_budget` trims sections until the estimate (UTF-8 bytes / 4, default budget 16,000 tokens) fits, and returns `token_budget_below_minimum` when it cannot. `context expand` recomputes each payload's SHA-256 content digest and refuses a changed payload, a changed revision or a held-out origin.
 
-- **Stateless MCP 2026-07-28 (`libs/mcp/bin/agentic-mcp.mjs`):** Zero in-memory session state, strict HTTP `Origin` validation, canonicalized repo-root allowlists, recursive JSON Schema validation before dispatch, and per-principal `read_only` versus `publisher` bearer-token RBAC across 20 deterministic tools (verified by pure-MoonBit `libs/mcp/cmd/test_stateless/` across `10/10` groups, `117/117` assertions).
-- **Controlled Paired A–G Benchmark (`benchmark/mbt/`, `reports/`):** Pure MoonBit native harness running **6 live arms (`A` ripgrep, `B` +`moon ide`, `C` SQLite fact store, `D` +context packs, `E` +Graphify, `G` full stack) × 9 task kinds × 3 workloads (`cold`, `warm`, `churn`) × 5 independent seeds = 810 deterministic paired trials**. Arm `F` (Neo4j OGS) is explicitly labeled `NOT_MEASURED_OFFLINE`, multi-agent fleet scale (`10/100/1,000`) is modeled analytically rather than run live, and task acceptance uses a seeded recall-threshold sensitivity model (`MEASURED_LIVE`, `ESTIMATED_FROM_BYTES`, `SENSITIVITY_MODEL`, `NOT_MEASURED_OFFLINE`). Under the decision rule, Graphify raised retrieval recall (~95%) while staying opt-in on cost.
+Every command appends one `moonbit-otel-span/1` span to `.agentic/telemetry/traces.jsonl`, parented on `TRACEPARENT` when it is set through `libs/telemetry`'s `parse_traceparent`, and metric events go to `metrics.jsonl`.
 
----
+The self-test drives a timeout with `agentic validate --candidate <cid> --inject-timeout`. The integrity gate passes and saves its record with method `policy-gate`. The injected branch writes a `unit_tests` record with result `timeout` and receipt `{"injected":true,"timeout":true,...}`, marks it non-cacheable and sets `state = "failed"`. `agentic status` lists the record with `result == "timeout"`. A following `agentic commit` stops at `unacceptable_evidence_status:timeout`, and the timeout never lands as a pass.
 
-## Limits and trust boundary
+```bash
+./bin/selune agentic context build --task T --target D --token-budget 16000
+./bin/selune agentic validate --candidate C [--inject-timeout]
+./bin/selune agentic evidence --subject C
+./bin/selune agentic metrics
+```
 
-Full inventory: [docs/TRUSTED-BASE.md](docs/TRUSTED-BASE.md) · Engineering log: [docs/SELUNE-IMPROVEMENTS-LOG.md](docs/SELUNE-IMPROVEMENTS-LOG.md)
+### 7. Formal assurance ladder and MARS 1.0 (`libs/mars`, `mars-next/`, `spec/`, `libs/sim`)
 
-- **Open formal scope:** Level 2 Lean/Veil proofs verify the formal Quint state machines (`commit_queue.qnt`, `cell_lifecycle.qnt`); full MoonBit implementation refinement (`QueueImplementation`) remains an explicit Level 3 open obligation, and SelûneCraft v2 Level 2 Veil/Lean proofs stay open.
-- **Trusted translation & tooling:** Inductive model proofs trust the Quint-to-Veil translation, Lean 4.35.0 kernel, MoonBit 1.0 RC1 compiler, Linux `bwrap`/cgroups, `git`, `libsqlite3`, and minimal POSIX C FFI stubs (`proc_stub.c` / `cells_stub.c`).
-- **`moon prove` maturity:** `moon prove` is experimental, defaults to advisory evidence (not a hard merge gate), and reasons over mathematical integers unless the machine-int prelude override is run.
-- **Cryptography & signing keys:** `libs/crypto_ffi` uses a hand-written C-ABI HMAC/SHA-256 implementation rather than an audited library (`libcrux`/`aws-lc`), and local attestations/manifests currently use symmetric HMAC. Production multi-tenant deployments require asymmetric signing keys behind an HSM or foreign-interface boundary.
-- **Held-out guard vs. server-side enforcement:** `scripts/selune-guard-held-out.sh` is a client-side, pattern-based defense-in-depth guardrail (evadable by adversarial shell obfuscation), and the active worktree cell `bwrap` sandbox mounts the working tree writable so agents can edit code. Authoritative enforcement of `held_out_tests/` immutability and test/proof anti-weakening lives in the server-side `libs/policy` diff/integrity gate evaluated before any landing onto `main`.
-- **Measurement scope:** All benchmarks, cell gates, and verification runs were measured on a single Linux host (`btrfs`, `bwrap`, `z3`). Fleet concurrency scale and live multi-model LLM agent costs are modeled rather than benchmarked across live LLM APIs.
+Interactive 3D orrery: [Open MARS Proof Orrery (3D)](https://charleshoskinson.github.io/selune/mars-3d/) ([source](mars-site/)) · Guide: [docs/MARS.md](docs/MARS.md)
 
----
+Every agent says its change is "verified". Without a ledger, nothing records which requirement sentence a proof is about, which kind of check produced it, or whether the sentence changed afterwards. A bounded Quint search, a Lean theorem about a model and a `moon prove` run on code all get the same word, and an edited requirement keeps the old proof's credit. MARS gives every requirement row a digest of its sentence, a scope (model or implementation) and a closure state, and grants proof credit only after a Lean kernel audit.
+
+```text
+ requirement sentence (DrWatt EARS, sha256-ears-utf8-v1 digest)
+       |   rows bind it with: covers "<uuid>" digest "..."
+       |   edit one character -> every covering row is stale-source
+       v
+ +-- Level 1: bounded search ----------------------------------------+
+ | checks : Quint model (.qnt): pinned version and IR hash,          |
+ |          mutant matrix, reachability witnesses                    |
+ | result : `evidence` block only; never discharges a requirement    |
+ +-------------------------------------------------------------------+
+ +-- Level 2: model proof -------------------------------------------+
+ | checks : Veil + Lean 4 theorem over the pinned Quint IR           |
+ | result : `scope model` row -> model-proved after kernel audit     |
+ | trusts : the Quint -> Veil translation                            |
+ +-------------------------------------------------------------------+
+       |   USES (typed hypothesis on shared subjects)
+       v
+ +-- Level 3: implementation -----------------------------------------+
+ | Lean   : `scope implementation` row                                |
+ |          -> implementation-proved after audit, else owed           |
+ | moon   : `moon prove` (Why3 + Z3/CVC5) on MoonBit functions;       |
+ | prove    an `evidence` block pins the receipt's SHA-256            |
+ +--------------------------------------------------------------------+
+ On the merge queue a refuted or tool-error proof blocks the change;
+ --strict-proof-gate lands only `proved`.
+```
+
+<p align="center">
+  <img src="design/art/readme/02-assurance-ladder.png" alt="Formal assurance ladder: simulation testing with fault-injected schedules, then Level 1 Quint bounded search and mutants, Level 2 Veil and Lean inductive model proofs, and Level 3 implementation refinement plus moon prove, beside a MARS 1.0 ledger card listing proved, open and timeout" width="720">
+</p>
+
+`./bin/selune mars` builds and runs the native MoonBit binary with the subcommands `check`, `audit`, `coverage`, `status`, `emit-graph`, `emit-lean`, `diff` and `apply`. A row line `covers "<uuid>" digest "sha256-ears-utf8-v1:<hex>"` names one requirement, and MARS computes the live digest as sha256(`"drwatt:requirement-statement:v1\0"` followed by the UTF-8 sentence). When the live digest differs from the row's pin or from the manifest's `statement_digest`, the checker emits MARS-E053, and the row's closure becomes `stale-source` before any other rule runs.
+
+`check --exercise` runs Level 1. It requires `quint --version` to equal the pinned version, compiles the model, compares the IR's SHA-256 with the pin, and model-checks each declared mutant against every listed invariant. The run fails with "mutant matrix mismatch" unless each mutant violates exactly its declared set. A requirement that names an evidence block in USES fails with MARS-E020. A `proof veil` row must have `scope model`, and MARS-E047 rejects one at implementation scope.
+
+`audit` (or `--audit`) elaborates the generated Lean with `lean +leanprover/lean4:v4.35.0 -DwarningAsError=true`, checks the SHA-256 pin of every imported Lean file, and runs `MarsAudit.lean`, which rejects `sorryAx` and any axiom outside `[propext, Classical.choice, Quot.sound]` and the row's trust budget. The binary finds `MarsAudit.lean` through `MARS_AUDIT` or by walking up to ten parent directories for `mars-next/lean/MarsAudit.lean`. A `stubbed` row becomes `model-proved` or `implementation-proved` only when it is audited, error-free, fresh and not `fidelity weakened`, and drops back to `owed` while any USES or GIVEN dependency is unproved.
+
+`libs/sim` runs `run_dst_campaign`, N SplitMix64-seeded schedules against the real `CommitQueue`, and replays the Quint ITF traces in `spec/traces` step by step through `QueueStateProjection`.
+
+On a copy of `mars-next/examples/token_escrow`, `check --fresh` prints `OK module=TokenEscrow rows=12 diagnostics=0 stale_sources=0`. Change ESC-001 in `requirements.json` from "conserve one token" to "conserve two tokens". The checker reports `error[MARS-E053] (Conservation): stale-source: DrWatt digest mismatch ... row pins sha256-ears-utf8-v1:a51aa484... but source has sha256-ears-utf8-v1:b7105a27...`, and `check` exits 1.
+
+```bash
+./bin/selune mars check mars-next/examples/token_escrow/obligations.mars --fresh
+./bin/selune mars check <file> --exercise --format json
+./bin/selune mars audit <file>
+./bin/selune prove all
+(cd spec && lake build)
+(cd libs/sim && moon test --target native)
+```
+
+### 8. Repository LLM wiki and Self-Improvement Memory (`llm-wiki/`, `llm-wiki/tools/mbt`)
+
+Guide: [docs/WIKI-LLM-WORKFLOW.md](docs/WIKI-LLM-WORKFLOW.md) · Wiki: [llm-wiki/wiki/index.md](llm-wiki/wiki/index.md) · SIM: [llm-wiki/SIM.md](llm-wiki/SIM.md)
+
+Each agent session starts with an empty context. Several agents on one repository each reread `CONTRACTS.md`, `toolchain.lock` and the architecture docs for the same facts, and each repeats fixes an earlier session already tried and measured. `llm-wiki/` gives them one Markdown knowledge base with a catalog (`wiki/index.md`) and a timeline (`wiki/log.md`) to read before they search the tree, plus one file per recurring root cause under `llm-wiki/sim/`, where each attempt carries its edit, its reason, a numeric prediction and the observed result. A MoonBit linter keeps the pages, links, index and log in one shape.
+
+`./bin/selune wiki <sub>` execs `llm-wiki/tools/wiki-tool`, a POSIX shell wrapper that builds the native binary from `llm-wiki/tools/mbt` on first use and runs it with `--root llm-wiki`.
+
+`compute_wiki_lint` walks four sections: sources, entities, concepts and syntheses. Each page must carry the five frontmatter keys (source pages also `date`, `source_file` and `source_url`), a body of at least 80 characters, an existing `source_file`, an entry in `index.md`, resolving `[[wikilinks]]` and relative links, no em or en dashes, no email addresses and no `/home/<user>/` or `/mnt/c/` paths, and each source page must appear in the log. Each `raw/SOURCES.tsv` row needs an existing path, one of 20 types and a YYYY-MM-DD date. `check_log` requires the header `## [YYYY-MM-DD HH:MM] <op> | <title>`, one of 15 ops, one to four bullets and non-decreasing times, with `note` entries exempt from the order. `WorkstreamStatus` and `overview` must have a `last_updated` no older than the newest log entry. Lint exits 1 when any category, orphans included, has items, and `--write-index` regenerates `index.md` first.
+
+`query` scores pages with integer arithmetic. The whole query string scores 40 in a title and 16 in a summary. Each token scores 12 in the title, 6 in the summary and 3 per body hit up to four hits, each multiplied by an idf weight of 3, 2 or 1. The result holds at most 20 pages and six matching SIM.md lines.
+
+`sim lint`, `sim collect`, `sim recheck` and `sim index` maintain the SIM files. `judge_predictions` evaluates `<metric> <op> <value>` against the observed values and returns met, missed or unknown. `sim observe-due` measures, when it is invoked, the attempts whose window has ended and skips the others. The [Self-Improvement Memory](#self-improvement-memory) section gives the status rule and the kernel that `moon prove proofs` proves in `llm-wiki/tools/mbt/proofs/kernel.mbt`.
+
+Over MCP, the wiki tools run the same wiki-tool binary from inside the gateway, confined to the repository's `llm-wiki/`.
+
+`./bin/selune wiki query wiki lint` reads `index.md`, loads the body of each indexed page inside `wiki/` except `log.md`, which stays an index entry, tokenizes the query and counts each token's document frequency across the 31 entries that `index.md` lists. It prints a header with the hit count, `provenance=llm_wiki_compiled` and `source_wins=true`, and ranks Wiki Upkeep and Deterministic Lint (`concepts/WikiUpkeep.md`) first with 78, the Selune LLM Wiki and SIM Workflow Guide (`sources/wiki-llm-workflow.md`) second with 42, and Compiled Wiki vs Query-Time RAG (`concepts/CompiledWikiVsRag.md`) third with 36.
+
+```bash
+./bin/selune wiki lint [--json|--write-index]
+./bin/selune wiki query <text...> [--json]
+./bin/selune wiki sim [lint|collect|show|list]
+cd llm-wiki/tools/mbt && moon prove proofs
+```
+
+### 9. MCP gateway and the A to G benchmark (`libs/mcp`, `benchmark/`)
+
+Claude Code, Codex, agy, Grok and Muse speak MCP, and none of them speaks Selûne's `agentic` CLI. Without a gateway each agent shells out with its own conventions, nothing stops a client from pointing `repo`, `plan_path` or `out` outside the project, and nothing stops a read-only reviewer from calling `commit`. Replicas also need to poll or cancel a validation another replica started. The benchmark asks, on one fixture, whether compiler facts queried from SQLite retrieve more of the right facts, faster, than ripgrep or `moon ide`.
+
+The gateway is a native MoonBit server in `libs/mcp/cmd/server`, started by `./bin/selune mcp`. `libs/mcp/bin/agentic-mcp.mjs` is the launcher that the generated MCP configs name: it builds the server on first use and runs it. The repo allowlist defaults to `--repo`, and `safe_realpath` canonicalizes every root. The default principal takes `MCP_PRINCIPAL_ROLE` and falls back to `read_only`, and the generated configs pass `--principal-role publisher`. The stdio transport reads one JSON-RPC message per line and runs every call as the default principal. The HTTP transport binds `127.0.0.1:8787` by default and refuses a non-loopback host without a token or policy. It serves `GET /healthz` and `POST /mcp`, and for each POST checks `Origin` (a request without one passes, a browser Origin must be loopback or on `--allow-origin`), the Bearer token, `Accept`, `MCP-Protocol-Version` and a body bounded at 1,048,576 bytes, then requires `Mcp-Method` and `Mcp-Name` to match the body. Tokens are compared by SHA-256 digest with `timing_safe_eq`.
+
+`tools/list` returns the tools sorted by name with a 300,000 ms TTL. `required_role_for_tool` in `libs/mcp/mcp.mbt` lets `read_only` run the query, context, status, lock, metrics and wiki tools, requires `publisher` for an exporter only when `out` or `out_pb` is set, and requires `publisher` for propose, validate, commit, revert and publish. `execute_tool_call` checks the tool name, authorizes the principal against the longest matching repo grant and its `allow_tools` and `deny_tools`, validates the arguments against the tool's `inputSchema` (type, required, properties, additionalProperties, length, string enum, numeric bounds, items), confines path arguments to the allowlist, and runs `agentic` as a child process with a 120,000 ms timeout. Task state lives on disk: `tasks/get` runs `agentic status --handle`, and `tasks/update` runs `agentic cancel --handle`, which marks the validation cancelled in `.agentic/handles/` and in the candidate's row in `index.sqlite`.
+
+Suppose principal `reviewer` holds `read_only` and sends `tools/call` for `agentic_commit` over HTTP. The token digest matches `reviewer`, the header checks pass, `authorize_principal_operation` resolves the repo grant to `read_only`, and `required_role_for_method` returns `publisher` for `agentic_commit`. The server answers HTTP 403 with `{"code":-32020,"message":"Forbidden: principal 'reviewer' with role 'read_only' cannot execute mutating operation 'agentic_commit'"}`, and `agentic` never runs.
+
+The benchmark harness in `benchmark/mbt/cmd` runs on `beta-app/ledgerflow`. Arm A is ripgrep, B is `moon ide`, C is a SQLite fact query over a two-table schema that the harness fills from `moon ide` references and a syntax scan, D and G use the context-pack builder, and E adds the name-matched documentation layer. Retrieval takes only the query and the base, so each of the nine tasks gets one retrieval per arm, repeated for live timing, and the workloads and seeds change only the modeled cache, amortization and acceptance values. `score_retrieval` scores each retrieval against ground truth that the retrieval code never sees, and [End-to-end run and the paired benchmark](#end-to-end-run-and-the-paired-benchmark) gives the measured results.
+
+```bash
+./bin/selune mcp --transport stdio
+./bin/selune mcp --transport http --host 127.0.0.1 --port 8787 --repo <path> --auth-policy <json|file>
+./bin/selune bench --out-dir <dir>
+```
+
+## Self-Improvement Memory
+
+An agent harness is the code around a model: the prompts, tools and execution flow that turn a model into a working agent. Recursive self-improvement tunes that harness automatically. Each round proposes edits and screens them, evaluates the candidates that pass screening, and continues with the candidate the selector accepts or with the previous harness when it accepts none. When the model or the benchmark changes, the evolved harness carries its edits forward and leaves their history behind: why each edit exists, what it was meant to fix and what happened when it was tested. In one coding run from the paper, the optimizer inherits a completion gate without its history, edits that gate four times, twice to repair completion deadlocks, and credits the inherited gate to its own first round. In the paper's workspace experiment, a harness evolved for Claude Opus starts at 68.41 on Gemini, below the 73.89 of the unevolved seed.
+
+[Self-Improvement Memory](https://arxiv.org/abs/2611.18856) (SIM), by Xin Yu, Fei Xia, Jiaqi Pan and colleagues at Google Cloud AI, Google DeepMind, Google Cloud AI Research and The Pennsylvania State University, keeps that history next to the harness. Each entry is one root-cause hypothesis. Under it sit the attempts in order, and each attempt stores the edit and its rationale, the predicted and observed outcomes, and the provenance: domain, benchmark, policy model and round. Only the edit the selector chose is recorded, and its measured outcome is kept even when the edit regresses or fails to fix a task it targeted. Every round, the proposer reads the complete memory in its system prompt and the selector reads the same record, with no retrieval step and no truncation. Each proposal cites an existing root cause or names a new one.
+
+The prediction is the core of the record. The paper states that "Predictions of which tasks an edit will fix are recorded before evaluation and checked afterward." In the stored record, `predicted` lists the tasks an edit is expected to fix, and `fixed` and `missed` sort those tasks once the evaluation has run. A prediction written after the result describes the result. A prediction written before it is a test the edit can fail. One entry in the paper, a solution-quality problem on Terminal-Bench 4, holds two accepted attempts that each predicted two task fixes and fixed neither. Later edits changed the blocking check that the second attempt added, and its record stays in memory, so later rounds see which remedies were tried and what they fixed.
+
+Continuing from the same evolved harness, the full memory finishes above harness-only continuation in all six cross-dataset settings and all four Opus-to-Gemini settings. On the workspace tasks it reaches 84.75 against 73.42. In the six cross-dataset settings, a memory of root causes alone ranges from 1.82 points below harness-only continuation to 2.40 above it, and the full memory finishes 0.20 to 6.06 points above that root-cause memory. Across ten independent coding source runs, the memory wins 9 of 10 paired continuations by a mean of 2.36 points (p = 0.003).
+
+Selûne applies SIM to its own engineering process. A root cause is a recurring fault in how agents build the repository, and each one is a Markdown file under `llm-wiki/sim/`. Each attempt carries its date, audit, lane, model, state and the time its prediction was recorded. A prediction has the form `metric op value`, and the metric must appear in `llm-wiki/sim/metrics.json`. Each of the four registered metrics has a MoonBit collector that measures it from the repository. Selûne adds a time rule that the paper lacks: observations count in windows, 24 hours by default. The first met observation opens the first window with a streak of 1, and a later met observation raises the streak only when a full window has passed since the last counted one. A missed observation sets the streak to 0. An entry is `fixed` when its latest decided attempt ends on a met observation with a streak of at least 2, `regressed` when that attempt ends on a miss after an earlier met, and `open` otherwise. The rule lives in `SimAttempt::evaluate_windows` and `SimEntry::status` in `llm-wiki/tools/mbt/src/core/sim_core.mbt`, on top of the kernel functions `sim_next_streak_windowed` and `sim_can_be_fixed` in `llm-wiki/tools/mbt/proofs/kernel.mbt`. `moon prove proofs` proves the contracts of that file, 11 goals in all.
+
+The entry `veil-mc-state-explosion` shows how a record reads. Explicit-state Veil model checking of the cell lifecycle model ran out of memory because stale compare-and-swap refusals and cell versions grew without bound. Attempt A1, recorded at 15:50 on 28 November 2026, adds the constraint `mcStateBound`, which allows at most one stale refusal and cell versions up to 6. It states the rationale and predicts `veil_mc_unbounded_oom == 0`. Its observation, stamped 16:05, is met: in a separate audit run, Veil explored 15,939,310 states in 48.613 seconds with no violations. That observation opens the first window with a streak of 1. A met observation stamped before 16:05 on 29 November leaves the streak at 1, one stamped at or after that time makes the entry `fixed`, and a miss makes it `regressed`.
+
+Two commands check the record without changing it:
+
+```sh
+./bin/selune wiki sim lint
+./bin/selune wiki sim collect
+```
+
+The lint fails an attempt with no prediction, a prediction outside the `metric op value` form or a metric missing from the registry. It also fails an empty provenance field or rationale, missing evidence on a deployed attempt and a deployed attempt left unobserved after a later audit closes. A file reference takes the form `path:<file>@<sha256>`, and a file that changed since deploy raises a warning. An entry over 60 lines and a stale `SIM.md` fail too. `collect` prints the live value of every registered metric. For this entry the collector checks that `mcStateBound` bounds both counters inside `cell_lifecycle_mc` and that the Lean proofs contain no `sorry`. It then runs `quint typecheck` within 30 seconds and 4 GiB, and a bounded Veil verification, `quint verify --backend veil --main cell_lifecycle_mc --state-constraints mcStateBound --invariants invAllSafety`, within 90 seconds and 6 GiB, each in a `systemd-run` scope when a user systemd session is available. An out-of-memory kill, a timeout, an invariant violation or any nonzero exit sets the metric to 1, and a clean pass sets it to 0.
+
+Two commands write to the record:
+
+```sh
+./bin/selune wiki sim recheck veil-mc-state-explosion
+./bin/selune wiki sim index
+```
+
+`recheck` measures the attempt with its collector and adds the windowed result to the entry. `index` regenerates `llm-wiki/SIM.md`, the table and full record that `llm-wiki/CLAUDE.md` tells every agent to read before it changes a workflow rule, a proof bound or a design token.
 
 ## Verification status
 
-Reproducible locally (Linux with `bwrap` and `btrfs` required for sandbox/CoW checks; `z3` or `cvc5` required for `moon prove`):
+The fresh runs below used commit `975e0a4` on one `linux-aarch64` host, the platform that `toolchain.lock` pins. The Lean proofs and the million-schedule simulation were not rerun, and their sections cite the checked-in reports. At `975e0a4` the only GitHub workflow, `.github/workflows/pages.yml`, deploys the website, so no CI job reruns these checks.
 
-| Area | Measured result | Reproduce command |
-|---|---|---|
-| Zero-Python codebase | `0` `.py` files and `0` Python shebangs across the repository (all pure MoonBit 1.0 RC1) | `find . -name '*.py' -not -path './.git/*' -not -path '*/_build/*' -not -path './tools/vendor/*' -not -path '*/node_modules/*'` |
-| Core MoonBit libraries | 22 libraries (`libs/`) passing `--deny-warn` across `native` (plus `wasm` and `js` for portable packages) | `./bin/selune test` |
-| Live `moon prove` (Z3 5.3.3) | `76` Z3 goals proved (`12/12` packages) across `libs/{queue,cells,toolchain,facts,policy,context,cli}/proofs`, `llm-wiki`, `benchmark`, `site`, `ledgerflow`, and `selunecraft` (`8/8` survival kernel) | `./bin/selune prove all` |
-| Protocol models & Lean 4.35.0 | `18/18` Lean proofs (`0 sorry`, `cd spec && lake build`: `1293` jobs), `11.44M` Veil states, `1M` DST schedules, Quint `cell_lifecycle_gc_hardened` (500 samples, `0` violations) | `(cd spec && lake build)` and `quint test spec/*.qnt` |
-| Pure-MoonBit Worktree Cells & Sandbox | `16/16` host gates (incl. 1,000 concurrent cells & all 5 Opus GC race regressions), `312` live Quint conformance states, `14/14` live `bwrap` escape tests | `./bin/selune cells verify-gates` |
-| Pure-MoonBit MARS 1.0 | `23/23` native tests, `self-test` PASS, `10/10` checklist steps PASS (verified with zero Python on `PATH`) | `./bin/selune mars self-test` |
-| Fork & 5 Agent CLI Adapters | `libs/adapter` `13/13 × 3`, `5/5` schema & installer checks, `18/18` cleared-env `PreToolUse` hook tests, `117/117` pure-MoonBit stateless MCP assertions | `./bin/selune adapter list plugins` |
-| Paired A–G Benchmark & E2E | `810` deterministic trials (`6 × 9 × 3 × 5`, Arm F offline) and `5/5` LedgerFlow E2E stages (`--inject-failure` exits nonzero) | `./bin/selune e2e` and `./bin/selune bench` |
-| Wiki, SIM, Websites & SelûneCraft v2 | `29` wiki pages / `4` SIM entries (`0` failures, `0` orphans); `0` console/page/HTTP/overflow errors across docs, 3D orrery, launcher, and SelûneCraft v2 (23/23 ElevenLabs MP3 cues decoded) | `./bin/selune wiki lint`, `./bin/selune verify-site`, `./bin/selune verify-mars-site` |
+Every command needs the MoonBit toolchain that `toolchain.lock` pins. Each section names any other tool it needs.
 
----
+### No Python in the tree
 
-## Showcase: SelûneCraft v2
+A search outside `.git`, build output, vendored tools and `node_modules` finds no `.py` file. A search of the tracked files finds no Python shebang. These scans cover file names and first lines, and they say nothing about the tools you install beside Selûne.
+
+```bash
+find . -name '*.py' -not -path './.git/*' -not -path '*/_build/*' \
+  -not -path './tools/vendor/*' -not -path '*/node_modules/*'
+git grep -lE '^#!.*python'
+```
+
+### Library tests
+
+`./bin/selune test` runs `moon test --deny-warn` on the native target for each library directly under `libs/`, and all 22 passed. A compiler warning fails the run.
+
+The default run covers native only. `libs/adapter` also passed on the wasm and js targets with the explicit commands below.
+
+```bash
+./bin/selune test
+./bin/selune test adapter -- --target wasm
+./bin/selune test adapter -- --target js
+```
+
+### Solver proofs with moon prove
+
+`moon prove` turns the contracts in a proof package into Why3 goals and sends them to a configured SMT solver. The wrapper needs `z3` or `cvc5` on `PATH`. In this run Z3 5.3.3 proved all 76 goals in the twelve configured proof packages.
+
+A proved goal is a solver verdict. No proof kernel checks a certificate, so the result trusts Z3, Why3 and the MoonBit translation to Why3. It covers the contracts in the proof packages and not the rest of each library.
+
+With no argument the command runs three default packages. With `all` it runs the configured targets, which leave out the starter in `examples/hello-selune`.
+
+```bash
+./bin/selune prove all
+```
+
+### Protocol models and Lean proofs
+
+The commit queue and the worktree cell lifecycle each have a Quint model in `spec/`. The checked-in reports `shards/dst-quint/SHARD-REPORT.md` and `shards/worktree-cells/SHARD-REPORT.md`, both from commit `eb405a6`, record that Lean 4.35.0 with Veil proved the safety invariants of `commit_queue` and `cell_lifecycle_param` for all reachable states. The proofs use no `sorry`, no SMT trust and only Lean's three standard axioms.
+
+The cell proof holds for every value of the parameters of `cell_lifecycle_param`. The commit queue proof covers a fixed domain of three candidates, two definitions, one shared hotspot and a speculation depth of at most three. The queue report also records a Veil model check of that domain that explored 4,149,597 states and found no violation.
+
+`eb405a6` is the last commit that changed `spec/commit_queue_proofs.lean` and `spec/cell_lifecycle_proofs.lean`. A later commit appends the `cell_lifecycle_gc_hardened` module to `spec/cell_lifecycle.qnt`, and that module is outside the Lean proofs. The rebuild needs Lean through elan, Lake and Quint 0.35.0.
+
+```bash
+(cd spec && lake build)
+```
+
+The proofs cover the models, not the MoonBit code. The code meets the models only in tests. `libs/sim` replays the commit queue traces in `spec/traces` and compares the projected queue state with the model. The cell lifecycle has its own conformance command, `./bin/selune cells test-conformance`, in the section on worktree cells.
+
+```bash
+(cd libs/sim && moon run --target native cmd -- conformance)
+```
+
+The Quint scenario tests passed, 6 for the cell lifecycle and 14 for the commit queue. A `quint run` of `cell_lifecycle_gc_hardened` over 500 random samples found no violation of `invAllGcHardened`. Tests and simulation search for failures and prove nothing. These commands need Quint 0.35.0.
+
+```bash
+(cd spec && quint test cell_lifecycle_test.qnt && quint test commit_queue_test.qnt)
+(cd spec && quint run cell_lifecycle.qnt --main=cell_lifecycle_gc_hardened \
+  --invariant=invAllGcHardened --max-samples=500)
+```
+
+### Deterministic simulation of the commit queue
+
+The checked-in report `libs/sim/dst-report.json`, from commit `eb405a6`, records one million seeded schedules of the commit queue with worker crashes, test timeouts, stale attacks, lease expiries and reorders. The queue invariants held after every step, with no violation. The result covers the schedules the campaign drew. `eb405a6` is the last commit that changed `libs/sim`.
+
+The same report records two separate controls. A rerun of 5,000 schedules from the same seed gave the same checksum. A separate Effect v4 concurrency campaign of 10,000 schedules caught its planted bug.
+
+The `dst` mode runs only these campaigns. With no mode the command also replays the queue traces and runs a fleet load simulation. Either way it overwrites the report.
+
+```bash
+(cd libs/sim && moon run --target native cmd -- dst)
+```
+
+### Worktree cells and the sandbox
+
+`./bin/selune cells verify-gates` creates real worktree cells on the host and checks leases, reclaim, salvage, eviction, sandbox isolation and landing, with a gate for 1,000 concurrent cells. On a btrfs host at commit `975e0a4`, all 16 gates passed, including the 1,000-cell gate and the garbage-collection race regressions, and the whole suite took under two minutes. `./bin/selune cells test-conformance` then replays traces recorded from the live controller against `spec/cell_lifecycle.qnt`, checks that the model rejects three injected violations, and passed. The gates test the controller on the cases they build, on one host. The logs of this run are `logs/verify-gates.log` and `logs/conformance.log`.
+
+Both commands need Linux with `bwrap` and a btrfs filesystem.
+
+```bash
+./bin/selune cells verify-gates
+./bin/selune cells test-conformance
+```
+
+### MARS compiler
+
+`./bin/selune mars self-test` builds the native MARS compiler when its binary is missing or older than its sources. The output for both golden obligation modules matched the golden row hashes and the graph schema.
+
+Regression cases check that the compiler rejects forged proof credit, stale imports, edited Quint IR, a receipt whose tree does not match, and an unauthorized edit. They also check that a well-formed gate sidecar with an out-of-date row hash is accepted and marked `STALE`, and that a malformed sidecar is rejected. Every case passed.
+
+The self-test covers the compiler. `./bin/selune mars check <file> --fresh` checks the obligations of your own project.
+
+```bash
+./bin/selune mars self-test
+```
+
+### Agent adapters, the guard hook and MCP
+
+Each of the five adapter installers passed its `--check` mode. The check confirms that the adapter files exist with the right permissions and that the shared guard script is in place and executable. It also runs checks specific to each adapter on its configuration.
+
+The guard script, run with a cleared environment, behaved as documented in all five cases in section 4.1 of `docs/AGENT-CLI-ADAPTERS.md`. It blocks or denies a write into `held_out_tests/` and a status edit in an `obligations.mars` file, and it allows an ordinary edit. The command below runs the first case.
+
+The stateless MCP integration suite passed. It starts the server and tests origin checks, bearer tokens, per-principal read and publish rights, path traversal and strict schema checks on arguments. No agent CLI runs in these checks, so they do not show that a given CLI calls the hook.
+
+```bash
+for cli in grok codex claude-code muse agy; do
+  "./adapters/${cli}/install.sh" --target . --check
+done
+printf '{"tool_name":"Write","tool_input":{"file_path":"held_out_tests/foo.mbt","content":"test"}}' \
+  | env -i bash ./scripts/selune-guard-held-out.sh; echo "exit=$?"   # exit=2
+(cd libs/mcp && moon run --target native cmd/test_stateless)
+```
+
+### End-to-end run and the paired benchmark
+
+`./bin/selune e2e` runs integration stages against `beta-app/ledgerflow`: index and export, two worked examples and eight injected faults. A last stage parses the plugin descriptors, drives the CLI and MCP server, and builds a cell fixture with Git. All required stages passed in 21 seconds.
+
+`--inject-failure` forces the index stage to fail. In this run that stage failed and the command exited 1.
+
+`./bin/selune bench` records 810 observations across 135 matched trial sets over nine LedgerFlow tasks. Each set runs the six measured arms on the same task, workload and seed. Payload bytes and retrieval time are means measured on the host. Precision and recall score each arm against the fixture's labels of the code and documents a task depends on.
+
+Token counts come from bytes at 3.7 bytes per token. Cost per accepted change comes from a sensitivity model with assumed prompt-cache hits, acceptance rates and review behavior, so it is a model output. The Neo4j arm was `NOT_CONFIGURED`, so the harness made no live query and the arm has no result.
+
+| Arm | Mean payload (bytes) | Mean retrieval (ms) | Precision | Recall | Modeled cost per accepted change |
+|---|---:|---:|---:|---:|---:|
+| A: ripgrep and matched files | 37,903 | 33.7 | 0.22 | 0.79 | 220c |
+| B: `moon ide` with 25-line windows, ripgrep fallback | 5,824 | 284.8 | 0.68 | 0.56 | 228c |
+| C: SQLite fact query, 2-hop | 26,480 | 1.8 | 0.21 | 0.88 | 144c |
+| D: C plus context packs | 50,939 | 1.2 | 0.21 | 0.88 | 150c |
+| E: D plus document retrieval | 96,623 | 1.4 | 0.16 | 0.95 | 139c |
+| G: D retrieval with modeled cache, replay and review | 50,939 | 0.9 | 0.21 | 0.88 | 74c |
+
+In this run the SQLite fact query recalled more of the dependencies than `moon ide`, and its mean retrieval time was about 158 times shorter, at the price of more bytes. `moon ide` is the most precise arm and the slowest.
+
+G sends the same bytes as D and more than ripgrep. Its lower cost comes from the model's assumptions about cache, replay and review. The table comes from this run, and the checked-in report holds an earlier run with different payloads. Each run rewrites `reports/BENCHMARK-REPORT.md` and `reports/benchmark-results.json`.
+
+```bash
+./bin/selune e2e
+./bin/selune e2e --inject-failure   # exits 1
+./bin/selune bench
+```
+
+### Wiki and websites
+
+`./bin/selune wiki lint` passed. It finds no page missing from the index, no broken link, no bad front matter, no stale path or status and no orphan page in `llm-wiki/`.
+
+`verify-site` probes its required list of site and play assets over HTTP. It renders the documentation pages and the SelûneCraft launcher in headless Chromium at desktop, tablet and phone widths, and it checks game startup and WebGL2 recovery. `verify-mars-site` probes the assets of the WebGL2 orrery and renders it. Both passed with zero recorded console errors, page errors, failed requests, external requests and overflows. The recovery case filters the console error it expects.
+
+The verifiers do not play the game, and they do not decode or play the audio files. They need Node.js and Playwright Chromium.
+
+```bash
+./bin/selune wiki lint
+./bin/selune verify-site
+./bin/selune verify-mars-site
+```
+
+## SelûneCraft v2
 
 <p align="center">
   <a href="https://charleshoskinson.github.io/selune/selunecraft-launcher.html">
-    <img src="games/selunecraft/assets/selunecraft-v2-keyart.png" alt="SelûneCraft v2 panoramic key art — Moonstone Shrine overlooking Moonmeadow, Silverpine Highlands, and Starlight Canyon" width="680">
+    <img src="games/selunecraft/assets/selunecraft-v2-keyart.png" alt="SelûneCraft v2 key art: the Moonstone Shrine overlooking Moonmeadow, Silverpine Highlands, and Starlight Canyon" width="680">
   </a>
 </p>
 
-**SelûneCraft v2** ([games/selunecraft/](games/selunecraft/)) is a playable Survival and Creative voxel game built in pure MoonBit 1.0 RC1 as a full-stack dogfood test of Selûne itself (authored from DrWatt EARS `SC2-001..SC2-016`, OpenSpec, Quint + 2 mutants, and a 27-row MARS 1.0 ledger):
+SelûneCraft v2 ([games/selunecraft/](games/selunecraft/)) is a Survival and Creative voxel game written in MoonBit. It lives in this repository because it puts the platform under load. One MoonBit engine runs the whole game, from world generation to the save format. That engine compiles to JavaScript and Wasm-GC for the browser and to a native binary for its test suite.
 
-- **Verified Survival Kernel & Gameplay:** Pure-`Int` `src/survival/kernel/` (`8/8` `moon prove` Z3 goals) powering Survival/Creative modes, health/hunger/oxygen/fall damage/respawn, 36-slot inventory, 27-slot Moonstone Chests, 2×2 & 3×3 crafting (24+ recipes, 4 tool tiers), Silverfire Furnace smelting, hold-to-break 4-stage mining, 32 blocks across 3 biomes (Moonmeadow, Silverpine Highlands, Starlight Canyon) with caves, 4 ore bands, flowing water, gravity sand, torches, doors, 4 living mobs with A* pathfinding & combat, 8 Selûne lunar phases, and `selunecraft-save/2` delta saves (`470` bytes fresh).
-- **WebGL2, ElevenLabs Studio Audio & GPT Artwork:** 9-pass WebGL2 renderer (stride-11 sky + block lighting, 256×256 8×8 atlas, cutout pass, instanced mobs/items, crack decals), 23 mastered ElevenLabs audio cues (`music_v2_5` + `eleven_text_to_sound_v3`) in a 3-bus HRTF spatial Web Audio mixer with 4s dusk/dawn crossfade and 800 Hz underwater low-pass, and GPT-6.2-Sol key art & biome preset cards.
-- **Play online:** [Open the SelûneCraft v2 Launcher](https://charleshoskinson.github.io/selune/selunecraft-launcher.html) · [Play Straight in Your Browser](https://charleshoskinson.github.io/selune/play/) · [Live GPU Playtest Report](games/selunecraft/V2-PLAYTEST-REPORT.md)
-- **Launch locally:** `./bin/selune play` (or `./games/selunecraft/play.sh`; see [games/selunecraft/README.md](games/selunecraft/README.md))
+`moon prove` proves the integer rules that keep vitals and inventory stacks in range, in the survival kernel at [games/selunecraft/src/survival/kernel/](games/selunecraft/src/survival/kernel/). The game carries its own requirements, Quint model and MARS obligation module ([games/selunecraft/obligations.mars](games/selunecraft/obligations.mars)).
 
----
+The browser client draws the world with WebGL2 and mixes the soundtrack and sound cues through Web Audio. You can play it online from the [launcher](https://charleshoskinson.github.io/selune/selunecraft-launcher.html) or go [straight into the game](https://charleshoskinson.github.io/selune/play/). To play locally, run `./bin/selune play` from the repository root and open http://127.0.0.1:8765/. Give a port as the argument to serve on another one. [games/selunecraft/README.md](games/selunecraft/README.md) lists the controls and the rebuild commands, and [V2-PLAYTEST-REPORT.md](games/selunecraft/V2-PLAYTEST-REPORT.md) is the live GPU playtest.
 
 ## Repository map
 
-| Entry point | Purpose |
-|---|---|
-| [bin/selune](bin/selune), [Makefile](Makefile), [justfile](justfile), [Containerfile](Containerfile) | Unified zero-Python CLI entry point, task recipes, and sealed OCI image |
-| [adapters/](adapters/), [plugins/](plugins/), [AGENTS.md](AGENTS.md), [llms.txt](llms.txt) | Custom native adapters for Grok, Codex, Claude Code, Muse, and `agy`; Language & Library plugin manifests; universal fork discovery |
-| [scripts/doctor.sh](scripts/doctor.sh), [scripts/selune-init.sh](scripts/selune-init.sh), [scripts/selune-guard-held-out.sh](scripts/selune-guard-held-out.sh) | Tiered environment diagnostics, instant fork bootstrapper, and shared `PreToolUse` held-out test guard |
-| [libs/](libs/) | 22 pure-MoonBit libraries (`toolchain`, `syntax`, `identity`, `facts`, `export`, `edit`, `evidence`, `cache`, `validate`, `runtime`, `queue`, `cells`, `sim`, `policy`, `context`, `knowledge`, `mars`, `adapter`, `cli`, `mcp`, `telemetry`, optional C-ABI `crypto_ffi`) |
-| [mars-next/](mars-next/) & [mars-site/](mars-site/) | MARS 1.0 specification, EBNF grammar, schemas, Lean auditor, worked examples, and 3D Celestial Proof Orrery ([live](https://charleshoskinson.github.io/selune/mars-3d/)) |
-| [beta-app/ledgerflow/](beta-app/ledgerflow/) & [examples/hello-selune/](examples/hello-selune/) | Seven-package reference application with `held_out_tests/` and 60-second onboarding starter |
-| [spec/](spec/), [specifications/](specifications/), [openspec/](openspec/) | Quint/Veil/Lean 4 models (`spec/lakefile.toml`), DrWatt EARS requirements, and OpenSpec packages |
-| [llm-wiki/](llm-wiki/) | Compiled repository LLM wiki, rolling log, pure-MoonBit `tools/wiki-tool`, and `SIM.md` |
-| [design/](design/) & [site/](site/) | Design Language v2, Material 3 tokens, brand artwork, ASCII architecture diagrams, and GitHub Pages portal ([live](https://charleshoskinson.github.io/selune/)) |
-| [games/selunecraft/](games/selunecraft/) | Standalone pure-MoonBit SelûneCraft v2 WebGL2 game, verified kernel, `held_out_tests/`, ElevenLabs audio, launcher, and artwork |
-| [benchmark/](benchmark/), [reports/](reports/), [schemas/](schemas/), [docs/](docs/) | Pure-MoonBit paired A–G benchmark & E2E verifier, Draft 2020-12 schemas & native validator (`schemas/mbt/`), [TRUSTED-BASE.md](docs/TRUSTED-BASE.md), and [SELUNE-IMPROVEMENTS-LOG.md](docs/SELUNE-IMPROVEMENTS-LOG.md) |
+```text
+ ATTACH AGENTS         LANDING PATH                          DEMOS AND SITES
++--------------+     +-----------------------------------+     +--------------------+
+| adapters/    |     | bin/selune                        |     | beta-app/ledgerflow|
+| plugins/     |     |     |                             |     | examples/          |
+|     |        |     |     v                             |     |   hello-selune     |
+|     v        |     | libs/cli  (agentic)               |     | games/selunecraft  |
+| libs/mcp ----+---->|     |                             |     | mars-site          |
++--------------+     |     +------+---------+--------+   |     | site               |
+                     |     v      v         v        v   |     +--------------------+
+                     |   edit  identity   queue    cells |
+                     |     |      |         |        |   |
+                     |     v      v         v        v   |
+                     | libs/facts: SQLite fact store     |
+                     |   schemas/fact_store.sql          |
+                     |   + graph adapter                 |
+                     +-----------------------------------+
+                                       ^
+                                       | models and obligations
+                     +-----------------------------------+
+                     | SPECS AND PROOFS                  |
+                     | spec/       Quint models, Lean    |
+                     | libs/mars   MARS 1.0 compiler     |
+                     | spec/SELUNE.mars                  |
+                     +-----------------------------------+
+```
 
----
+To change how an edit lands, start in [libs/cli](libs/cli/), the `agentic` command behind [bin/selune](bin/selune), and follow its calls into [libs/edit](libs/edit/), [libs/identity](libs/identity/), [libs/queue](libs/queue/) and [libs/cells](libs/cells/). The fact store schema is [schemas/fact_store.sql](schemas/fact_store.sql), and the graph adapter that walks the code graph inside SQLite is [libs/facts/cmd/graph_adapter.mbt](libs/facts/cmd/graph_adapter.mbt).
+
+To check a claim against its proof, open the Quint models and Lean proofs in [spec/](spec/) and the platform obligations in [spec/SELUNE.mars](spec/SELUNE.mars). [mars-next/](mars-next/) defines the MARS language. The obligations trace to the narrative specs in [specifications/](specifications/) and the requirement statements in [requirements.json](requirements.json), and [openspec/](openspec/) holds the change proposals.
+
+To attach an agent, run the install script in its folder under [adapters/](adapters/). It registers the [libs/mcp](libs/mcp/) server, and [plugins/](plugins/) holds the language and library manifests and the client manifests for other editors. Agents take the repository rules from [AGENTS.md](AGENTS.md), and forks find the docs through [llms.txt](llms.txt).
+
+To see the platform at work, start with [examples/hello-selune/](examples/hello-selune/), then the reference application [beta-app/ledgerflow/](beta-app/ledgerflow/), which [benchmark/](benchmark/) measures. The [Celestial Proof Orrery](https://charleshoskinson.github.io/selune/mars-3d/) from [mars-site/](mars-site/) and the game from [games/selunecraft/](games/selunecraft/) both ship on the [GitHub Pages portal](https://charleshoskinson.github.io/selune/) built from [site/](site/).
+
+The reasoning behind all of this is written down. [docs/TRUSTED-BASE.md](docs/TRUSTED-BASE.md) draws the trust boundary, [design/](design/) holds the architecture diagrams and design language, and [llm-wiki/](llm-wiki/) is the knowledge base agents read, with the Self-Improvement Memory in [llm-wiki/SIM.md](llm-wiki/SIM.md).
 
 ## Contributing, security, and license
 
-Start with `./bin/selune hello`, pick a module under [libs/](libs/) or an open obligation in [mars-next/examples/](mars-next/examples/), and verify changes with `./bin/selune test <lib>`, `./bin/selune mars self-test`, `./bin/selune prove all`, and `./bin/selune wiki lint`. Read [CONTRIBUTING.md](CONTRIBUTING.md) for pull-request standards and [SECURITY.md](SECURITY.md) for vulnerability reporting and security boundaries.
+Start with `./bin/selune hello`. Then pick a library under [libs/](libs/) or an open obligation in [mars-next/examples/](mars-next/examples/). Before you open a pull request, run `./bin/selune test <lib>`, `./bin/selune mars self-test`, `./bin/selune prove all` and `./bin/selune wiki lint`. [CONTRIBUTING.md](CONTRIBUTING.md) sets the pull-request standards. [SECURITY.md](SECURITY.md) tells you how to report a vulnerability and where the security boundaries are.
 
-Selûne is released under the [Apache License 2.0](LICENSE). Third-party notices for vendored libraries, fonts, and schemas appear in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Selûne is licensed under the [Apache License, Version 2.0](LICENSE). [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) holds the notices for the vendored libraries, fonts and schemas.
+

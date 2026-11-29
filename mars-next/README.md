@@ -4,9 +4,9 @@ MARS gives each requirement a stable identifier and an explicit proof obligation
 
 ## Run the escrow example
 
-MARS 1.0 ships as a pure native **MoonBit 1.0 RC1** toolchain in [`libs/mars/`](../libs/mars/README.md) with zero Python dependency. Build the native binary with `(cd libs/mars && moon build --frozen --target native --release --deny-warn cmd)` or invoke it directly via `./bin/selune mars` (which builds the release binary automatically on first use). For the escrow example, install MoonBit 1.0 RC1, Quint 0.35.0 with its Node runtime, a ready Veil workspace, Lake and Lean 4.35.0. The full checklist also uses DrWatt. Set `DRWATT` to the executable if it is outside the default search paths.
+MARS 1.0 ships as a pure native MoonBit 1.0 RC1 toolchain in [`libs/mars/`](../libs/mars/README.md) with no Python dependency. Build the native binary with `(cd libs/mars && moon build --frozen --target native --release --deny-warn cmd)` or invoke it directly via `./bin/selune mars` (which builds the release binary automatically on first use). For the escrow example, install MoonBit 1.0 RC1, Quint 0.35.0 with its Node runtime, a ready Veil workspace, Lake and Lean 4.35.0. The full checklist also uses DrWatt. Set `DRWATT` to the executable if it is outside the default search paths.
 
-Run these commands from the repository root (on shared Linux hosts, wrap heavy `--exercise` or `audit` runs in a memory-capped `systemd-run --user --scope` if desired):
+Run these commands from the repository root. On shared Linux hosts, you can wrap heavy `--exercise` or `audit` runs in a memory-capped `systemd-run --user --scope`.
 
 ```bash
 # Build native MoonBit release binary once (or let ./bin/selune mars build on demand)
