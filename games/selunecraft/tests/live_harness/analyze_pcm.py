@@ -873,8 +873,11 @@ def detect_clipping(samples: array.array, left: array.array, right: array.array)
                         clipped_count += 1
 
     # Always run the exact shared 4x Catmull-Rom interpolator on both peak neighborhoods so live
-    # analyzer and replay verifier agree to 0.001 dB, plus scan all hot blocks >= 24000 and record
-    # the exact 17-sample neighborhood around the global Catmull-Rom true peak (`SOL-R1-13`, `Fable F-5`).
+    # analyzer and replay verifier agree to 0.001 dB, plus exact branch-and-bound scan of ALL blocks
+    # that could mathematically beat `reconstructed_peak` (`SOL-R1-13`, `SOL-R6-03`, `Fable F-5`).
+    # Mathematical bound: max L1 norm of 4-point Catmull-Rom weights at t in {0.25, 0.5, 0.75} is
+    # |-1/16| + |9/16| + |9/16| + |-1/16| = 1.25. Thus no 4-sample stencil whose max |sample| is
+    # < reconstructed_peak / 1.25 (0.80 * reconstructed_peak) can exceed reconstructed_peak.
     peak_l_isp = _catmull_rom_4x_peak(peak_nb_l, float(peak_abs))
     peak_r_isp = _catmull_rom_4x_peak(peak_nb_r, float(peak_abs))
     if peak_r_isp > peak_l_isp:
@@ -884,30 +887,39 @@ def detect_clipping(samples: array.array, left: array.array, right: array.array)
         reconstructed_peak = peak_l_isp
         true_peak_nb = list(peak_nb_l)
 
-    isp_scan_thresh = 24000
     best_isp_ch: array.array | None = None
     best_isp_idx = -1
-    if peak_abs >= isp_scan_thresh:
+    if peak_abs > 0:
+        isp_scan_thresh = max(1, int(reconstructed_peak * 0.79))
         for ch in (left, right):
             n = len(ch)
             step = 4096
             for base in range(0, n, step):
                 blk = ch[base : base + step]
+                if not blk:
+                    continue
                 if max(blk) < isp_scan_thresh and min(blk) > -isp_scan_thresh:
                     continue
                 end = min(n - 2, base + step)
                 start = max(1, base)
                 for idx in range(start, end):
-                    if abs(ch[idx]) < isp_scan_thresh and abs(ch[idx + 1]) < isp_scan_thresh:
+                    v0 = int(ch[idx - 1])
+                    v1 = int(ch[idx])
+                    v2 = int(ch[idx + 1])
+                    v3 = int(ch[idx + 2])
+                    if (
+                        abs(v0) < isp_scan_thresh
+                        and abs(v1) < isp_scan_thresh
+                        and abs(v2) < isp_scan_thresh
+                        and abs(v3) < isp_scan_thresh
+                    ):
                         continue
-                    cand = _catmull_rom_4x_peak(
-                        [int(ch[idx - 1]), int(ch[idx]), int(ch[idx + 1]), int(ch[idx + 2])],
-                        reconstructed_peak,
-                    )
+                    cand = _catmull_rom_4x_peak([v0, v1, v2, v3], reconstructed_peak)
                     if cand > reconstructed_peak:
                         reconstructed_peak = cand
                         best_isp_ch = ch
                         best_isp_idx = idx
+                        isp_scan_thresh = max(1, int(reconstructed_peak * 0.79))
     if best_isp_ch is not None and best_isp_idx >= 0:
         lo = max(0, best_isp_idx - 8)
         hi = min(len(best_isp_ch), best_isp_idx + 9)
@@ -1731,27 +1743,33 @@ def _is_real_num(v: Any) -> bool:
 def verify_pcm_replay_artifact(
     replay_data: dict[str, Any],
     expected_profile: str = "host_virtual_sink",
+    allow_single_pass: bool = False,
 ) -> dict[str, Any]:
-    """Fail-closed independent recomputation of host release thresholds from a tracked PCM replay JSON (`SOL-R1-13`, `Fable F-4`, `R5-2`)."""
-    is_bundle = isinstance(replay_data.get("passes"), dict) or str(replay_data.get("schema_version", "")).startswith(
-        "selunecraft.live_harness.pcm_replay_bundle"
+    """Fail-closed independent recomputation of host release thresholds from a tracked PCM replay JSON (`SOL-R1-13`, `SOL-R6-01..03`, `Fable F-4/R5-2/R6-3/R6-5`)."""
+    schema_ver = str(replay_data.get("schema_version", ""))
+    is_bundle = (
+        schema_ver == "selunecraft.live_harness.pcm_replay_bundle.v3"
+        and isinstance(replay_data.get("passes"), dict)
     )
     passes: dict[str, Any] = {}
-    if isinstance(replay_data.get("passes"), dict):
-        passes = replay_data["passes"]
-    elif str(replay_data.get("schema", "")).startswith("selunecraft.live_harness.pcm_replay"):
-        passes = {"single": replay_data}
-
     errors: list[str] = []
     pass_reports: dict[str, Any] = {}
+
+    if is_bundle:
+        passes = replay_data["passes"]
+    elif allow_single_pass and str(replay_data.get("schema", "")).startswith("selunecraft.live_harness.pcm_replay"):
+        passes = {"single": replay_data}
+    else:
+        errors.append(
+            f"replay artifact must be a v3 bundle (schema_version='{schema_ver}', passes_dict={isinstance(replay_data.get('passes'), dict)}; single-pass downgrade rejected fail-closed)"
+        )
 
     if not passes:
         errors.append("no passes found in replay artifact (fail-closed)")
 
     # Enforce mandatory host bundle schema, profile, clean-tree status, dual quanta, and scope limits
-    # NEVER trust the artifact's own profile field to downgrade required checks (`SOL-R1-13`, `Fable R5-2`).
-    required_scope_keys = (
-        "raw_wav_archived",
+    # NEVER trust the artifact's own profile field or single-pass shape to downgrade required checks.
+    required_scope_str_keys = (
         "continuity_and_crossfade_source",
         "true_peak_source",
         "cue_windows_source",
@@ -1759,6 +1777,7 @@ def verify_pcm_replay_artifact(
         "wav_provenance",
     )
     scope_limits = replay_data.get("replay_scope_limits")
+    required_slot_quanta: dict[str, int] = {"quantum_1024": 1024, "quantum_2048": 2048}
     if is_bundle:
         if replay_data.get("profile") != expected_profile:
             errors.append(
@@ -1766,32 +1785,62 @@ def verify_pcm_replay_artifact(
             )
         if replay_data.get("git_dirty") is not False:
             errors.append(f"replay bundle git_dirty={replay_data.get('git_dirty')} (require false)")
-        if not isinstance(scope_limits, dict) or not all(k in scope_limits and scope_limits[k] is not None for k in required_scope_keys):
-            errors.append("replay bundle missing required replay_scope_limits keys (fail-closed)")
-        for req_pass in ("quantum_1024", "quantum_2048"):
+        scope_ok = (
+            isinstance(scope_limits, dict)
+            and scope_limits.get("raw_wav_archived") is False
+            and all(
+                isinstance(scope_limits.get(k), str) and len(str(scope_limits.get(k)).strip()) > 0
+                for k in required_scope_str_keys
+            )
+        )
+        if not scope_ok:
+            errors.append("replay bundle missing or invalid replay_scope_limits (require raw_wav_archived=false and non-empty scope strings)")
+        for req_pass in required_slot_quanta:
             if req_pass not in passes:
                 errors.append(f"host replay bundle missing required pass '{req_pass}' (fail-closed)")
 
+    seen_wav_digests: dict[str, str] = {}
     for pname, pdata in passes.items():
         if not isinstance(pdata, dict):
             errors.append(f"{pname}: non-dict pass entry")
             continue
 
-        # 0. Verify pass stored verdict, wav_metadata, and sync_pulses (`SOL-R1-13`, `Fable R5-2`)
+        # 0. Verify pass stored verdict, required slot quantum, strict hex wav_sha256, and sync_pulses (`SOL-R6-01`, `Fable R5-2`)
         stored_pass_ok = pdata.get("passed") is True
         if not stored_pass_ok:
             errors.append(f"{pname}: pass stored passed={pdata.get('passed')} (require true)")
 
+        req_slot_q = required_slot_quanta.get(pname)
+        pass_exp_q = pdata.get("expected_quantum")
+        slot_q_ok = True
+        if req_slot_q is not None:
+            slot_q_ok = (
+                isinstance(pass_exp_q, int)
+                and not isinstance(pass_exp_q, bool)
+                and pass_exp_q == req_slot_q
+            )
+            if not slot_q_ok:
+                errors.append(f"{pname}: expected_quantum={pass_exp_q} != required slot quantum {req_slot_q} (fail-closed)")
+
         wmeta = pdata.get("wav_metadata")
+        wsha_raw = wmeta.get("wav_sha256") if isinstance(wmeta, dict) else None
+        wsha_hex_ok = isinstance(wsha_raw, str) and bool(re.fullmatch(r"[0-9a-f]{64}", wsha_raw))
         wmeta_ok = (
             isinstance(wmeta, dict)
             and int(wmeta.get("sample_rate_hz", 0) or 0) == 48000
             and int(wmeta.get("frames", 0) or 0) > 0
-            and isinstance(wmeta.get("wav_sha256"), str)
-            and len(str(wmeta.get("wav_sha256"))) == 64
+            and wsha_hex_ok
         )
         if not wmeta_ok:
-            errors.append(f"{pname}: invalid or missing wav_metadata / 64-hex wav_sha256 (fail-closed)")
+            errors.append(f"{pname}: invalid or missing wav_metadata / lowercase 64-hex wav_sha256 (fail-closed)")
+        elif isinstance(wsha_raw, str):
+            if wsha_raw in seen_wav_digests:
+                wmeta_ok = False
+                errors.append(
+                    f"{pname}: duplicate wav_sha256 matching '{seen_wav_digests[wsha_raw]}' (cannot reuse one capture across multiple quantum slots)"
+                )
+            else:
+                seen_wav_digests[wsha_raw] = pname
 
         sync = pdata.get("sync_pulses")
         sync_ok = False
@@ -1800,31 +1849,35 @@ def verify_pcm_replay_artifact(
         else:
             det_pulses = sync.get("detected_pulses_wav_ms")
             exp_sp1 = sync.get("expected_spacing_ms")
+            exp_sp2 = sync.get("expected_spacing2_ms")
+            decl_pulse_cnt = sync.get("pulse_count")
             if (
                 isinstance(det_pulses, list)
-                and len(det_pulses) >= 2
+                and len(det_pulses) == 3
+                and isinstance(decl_pulse_cnt, int)
+                and not isinstance(decl_pulse_cnt, bool)
+                and decl_pulse_cnt == len(det_pulses)
                 and all(_is_real_num(x) for x in det_pulses)
+                and float(det_pulses[0]) < float(det_pulses[1]) < float(det_pulses[2])
                 and _is_real_num(exp_sp1)
+                and _is_real_num(exp_sp2)
             ):
                 sp1_recomp = float(det_pulses[1]) - float(det_pulses[0])
                 sp1_err = abs(sp1_recomp - float(exp_sp1))
-                sp2_ok = True
-                if len(det_pulses) >= 3:
-                    exp_sp2 = sync.get("expected_spacing2_ms")
-                    if not _is_real_num(exp_sp2):
-                        sp2_ok = False
-                    else:
-                        sp2_err = abs((float(det_pulses[2]) - float(det_pulses[1])) - float(exp_sp2))
-                        sp2_ok = sp2_err <= 25.0
+                sp2_recomp = float(det_pulses[2]) - float(det_pulses[1])
+                sp2_err = abs(sp2_recomp - float(exp_sp2))
+                sp2_ok = sp2_err <= 25.0 and abs(sp2_recomp - 750.0) <= 25.0
                 align_err = sync.get("alignment_error_ms")
                 align_ok = _is_real_num(align_err) and float(align_err) < 10.0
                 sync_ok = sp1_err <= 25.0 and abs(sp1_recomp - 500.0) <= 25.0 and sp2_ok and align_ok
                 if not sync_ok:
                     errors.append(
-                        f"{pname}: recomputed sync_pulses FAIL (sp1_err={sp1_err:.2f}ms, sp2_ok={sp2_ok}, align_err={align_err})"
+                        f"{pname}: recomputed sync_pulses FAIL (sp1_err={sp1_err:.2f}ms, sp2_err={sp2_err:.2f}ms, align_err={align_err})"
                     )
             else:
-                errors.append(f"{pname}: sync_pulses missing detected_pulses_wav_ms or expected_spacing_ms (fail-closed)")
+                errors.append(
+                    f"{pname}: sync_pulses requires pulse_count==3 matching 3 strictly increasing detected_pulses_wav_ms and expected spacings (fail-closed)"
+                )
 
         nat = pdata.get("native_10ms_windows")
         if not isinstance(nat, dict):
@@ -1934,13 +1987,13 @@ def verify_pcm_replay_artifact(
             nb_tp = clip.get("true_peak_neighborhood")
             nb_valid = (
                 isinstance(nb_l, list)
-                and len(nb_l) >= 4
+                and len(nb_l) >= 9
                 and all(isinstance(v, int) and not isinstance(v, bool) for v in nb_l)
                 and isinstance(nb_r, list)
-                and len(nb_r) >= 4
+                and len(nb_r) >= 9
                 and all(isinstance(v, int) and not isinstance(v, bool) for v in nb_r)
                 and isinstance(nb_tp, list)
-                and len(nb_tp) >= 4
+                and len(nb_tp) >= 9
                 and all(isinstance(v, int) and not isinstance(v, bool) for v in nb_tp)
             )
             if not nb_valid or nb_l is None or nb_r is None or nb_tp is None:
@@ -2127,17 +2180,66 @@ def verify_pcm_replay_artifact(
         else:
             sb_sid = sb_s.get("sink_pw_node_id")
             sb_cids = sb_s.get("chromium_pw_node_ids_in_launched_tree")
+            pw_exp_q = pw_s.get("expected_quantum")
+            req_q_eff = req_slot_q if req_slot_q is not None else (
+                pass_exp_q if isinstance(pass_exp_q, int) and not isinstance(pass_exp_q, bool) and pass_exp_q > 0 else None
+            )
             pw_ok_flag = (
                 pw_s.get("passed") is True
                 and pw_s.get("bound_node_id_join_enforced") is True
                 and pw_s.get("selected_sink_rate_ok") is True
                 and pw_s.get("selected_sink_quantum_ok") is True
-                and int(pw_s.get("chromium_err_delta", 1) or 0) == 0
-                and int(pw_s.get("selected_sink_err_delta", 1) or 0) == 0
+                and isinstance(pw_s.get("chromium_err_delta"), int)
+                and not isinstance(pw_s.get("chromium_err_delta"), bool)
+                and int(pw_s.get("chromium_err_delta")) == 0
+                and isinstance(pw_s.get("selected_sink_err_delta"), int)
+                and not isinstance(pw_s.get("selected_sink_err_delta"), bool)
+                and int(pw_s.get("selected_sink_err_delta")) == 0
+                and (
+                    req_q_eff is None
+                    or (isinstance(pw_exp_q, int) and not isinstance(pw_exp_q, bool) and pw_exp_q == req_q_eff)
+                )
             )
             s_nodes = pw_s.get("selected_sink_nodes", [])
             c_nodes = pw_s.get("chromium_nodes", [])
             obs_cids = {r.get("id") for r in c_nodes if isinstance(r, dict)} if isinstance(c_nodes, list) else set()
+
+            def _node_counter_row_ok(row: Any, expected_id: int | None, check_sink_rq: bool) -> bool:
+                if not isinstance(row, dict):
+                    return False
+                rid = row.get("id")
+                if not isinstance(rid, int) or isinstance(rid, bool):
+                    return False
+                if expected_id is not None and rid != expected_id:
+                    return False
+                fe = row.get("first_err")
+                le = row.get("last_err")
+                ed = row.get("err_delta")
+                if not all(isinstance(v, int) and not isinstance(v, bool) for v in (fe, le, ed)):
+                    return False
+                if int(le) - int(fe) != int(ed) or int(ed) != 0:
+                    return False
+                if check_sink_rq:
+                    rates = row.get("rates")
+                    quanta = row.get("quanta")
+                    if not (isinstance(rates, list) and len(rates) > 0 and all(isinstance(x, int) and not isinstance(x, bool) and x == 48000 for x in rates)):
+                        return False
+                    if not (isinstance(quanta, list) and len(quanta) > 0 and all(isinstance(x, int) and not isinstance(x, bool) and (req_q_eff is None or x == req_q_eff) for x in quanta)):
+                        return False
+                return True
+
+            s_rows_ok = (
+                isinstance(s_nodes, list)
+                and len(s_nodes) > 0
+                and isinstance(sb_sid, int)
+                and not isinstance(sb_sid, bool)
+                and all(_node_counter_row_ok(r, sb_sid, check_sink_rq=True) for r in s_nodes)
+            )
+            c_rows_ok = (
+                isinstance(c_nodes, list)
+                and len(c_nodes) > 0
+                and all(_node_counter_row_ok(r, None, check_sink_rq=False) for r in c_nodes)
+            )
             bind_ok = (
                 pw_ok_flag
                 and sb_s.get("passed") is True
@@ -2147,20 +2249,17 @@ def verify_pcm_replay_artifact(
                 and isinstance(sb_cids, list)
                 and len(sb_cids) > 0
                 and all(isinstance(x, int) and not isinstance(x, bool) for x in sb_cids)
-                and isinstance(s_nodes, list)
-                and len(s_nodes) > 0
-                and all(isinstance(r, dict) and r.get("id") == sb_sid for r in s_nodes)
-                and isinstance(c_nodes, list)
-                and len(c_nodes) > 0
+                and s_rows_ok
+                and c_rows_ok
                 and obs_cids == set(sb_cids)
             )
             if not bind_ok:
                 errors.append(
-                    f"{pname}: strict PipeWire bound node-ID join or full counter coverage failed in replay (obs_cids={sorted(x for x in obs_cids if isinstance(x, int))}, bound_cids={sb_cids})"
+                    f"{pname}: strict PipeWire bound node-ID join, full counter coverage, or recomputed rate/quantum/xrun rows failed (req_q={req_q_eff}, s_rows_ok={s_rows_ok}, c_rows_ok={c_rows_ok}, obs_cids={sorted(x for x in obs_cids if isinstance(x, int))}, bound_cids={sb_cids})"
                 )
 
         pass_reports[pname] = {
-            "passed": stored_pass_ok and wmeta_ok and sync_ok and cont_ok and xf_ok and clip_ok and iso_ok and mix_ok and zf_ok and bind_ok,
+            "passed": stored_pass_ok and slot_q_ok and wmeta_ok and sync_ok and cont_ok and xf_ok and clip_ok and iso_ok and mix_ok and zf_ok and bind_ok,
             "sync_pulses_recomputed_ok": sync_ok,
             "recomputed_dropouts_over_40ms": dropouts_over_40ms,
             "recomputed_mean_active_dbfs": round(mean_db, 2),
@@ -2172,7 +2271,7 @@ def verify_pcm_replay_artifact(
             "native_windows_count": len(smax),
         }
 
-    # 7. Fail-closed derivation of frame pacing + DOM + autosave slice budgets from per-frame/per-slice samples (`SOL-R1-13`, `Fable R5-2`)
+    # 7. Fail-closed derivation of frame pacing + DOM + autosave slice budgets from per-frame/per-slice samples (`SOL-R1-13`, `SOL-R6-02`, `Fable R5-2`)
     fb = replay_data.get("frame_budget_trace")
     fb_ok = False
     derived_fb: dict[str, Any] = {}
@@ -2182,7 +2281,9 @@ def verify_pcm_replay_artifact(
         summary_keys = ("p95Ms", "p99Ms", "maxMs", "maxFrameDomMs", "maxCombinedSaveDomMs", "pacingWindowStartPerfMs")
         nonneg_summaries = all(_is_real_num(fb.get(k)) and float(fb[k]) >= 0.0 for k in summary_keys)
         slice_cnt_raw = fb.get("autosaveSliceCount")
+        commit_cnt_raw = fb.get("autosaveCommitCount")
         slice_cnt_valid = isinstance(slice_cnt_raw, int) and not isinstance(slice_cnt_raw, bool) and slice_cnt_raw >= 1
+        commit_cnt_valid = isinstance(commit_cnt_raw, int) and not isinstance(commit_cnt_raw, bool) and commit_cnt_raw >= 1
         wall_arr = fb.get("frame_wall_ms_tenths")
         dom_arr = fb.get("frame_dom_ms_hundredths")
         sl_arr = fb.get("autosave_slice_trace")
@@ -2200,7 +2301,9 @@ def verify_pcm_replay_artifact(
             isinstance(sl_arr, list)
             and len(sl_arr) > 0
             and slice_cnt_valid
+            and commit_cnt_valid
             and len(sl_arr) >= int(slice_cnt_raw)
+            and int(slice_cnt_raw) >= int(commit_cnt_raw)
             and all(
                 isinstance(r, list)
                 and len(r) == 5
@@ -2210,16 +2313,24 @@ def verify_pcm_replay_artifact(
         )
         if not (nonneg_summaries and wall_ok and dom_ok and sl_ok):
             errors.append(
-                f"frame_budget_trace incomplete, truncated, or negative (nonneg={nonneg_summaries}, wall={wall_ok}, dom={dom_ok}, slices={sl_ok}, slice_cnt={slice_cnt_raw}, trace_len={len(sl_arr) if isinstance(sl_arr, list) else None})"
+                f"frame_budget_trace incomplete, truncated, or negative (nonneg={nonneg_summaries}, wall={wall_ok}, dom={dom_ok}, slices={sl_ok}, slice_cnt={slice_cnt_raw}, commit_cnt={commit_cnt_raw}, trace_len={len(sl_arr) if isinstance(sl_arr, list) else None})"
             )
         else:
-            # Verify EVERY slice row's stored combined field matches dom + save, and derive maxCombined from dom + save!
+            pacing_start = float(fb["pacingWindowStartPerfMs"])
+            window_dur_ms = sum(int(v) for v in wall_arr) / 10.0
+            # Verify EVERY slice row's stored combined field matches dom + save, lies inside the
+            # measured pacing window (>= pacingWindowStartPerfMs), and is monotonically ordered!
             row_sum_consistent = True
+            row_window_valid = True
             derived_row_combineds: list[float] = []
+            prev_fseq = -1.0
+            prev_pms = -1.0
             for r in sl_arr:
+                r_fseq = float(r[0])
                 r_dom = float(r[1])
                 r_save = float(r[2])
                 r_comb = float(r[3])
+                r_pms = float(r[4])
                 r_recomp = r_dom + r_save
                 derived_row_combineds.append(r_recomp)
                 if abs(r_recomp - r_comb) > 0.05:
@@ -2228,6 +2339,36 @@ def verify_pcm_replay_artifact(
                         f"frame_budget_trace slice row frame={r[0]} contradictory: dom({r_dom}) + save({r_save}) = {r_recomp:.3f} != combined({r_comb})"
                     )
                     break
+                if r_pms < pacing_start - 0.5 or r_pms > pacing_start + window_dur_ms + 15000.0:
+                    row_window_valid = False
+                    errors.append(
+                        f"frame_budget_trace slice row frame={r[0]} perf_ms={r_pms} outside pacing window [{pacing_start}, {pacing_start + window_dur_ms + 15000.0:.1f}]"
+                    )
+                    break
+                if r_fseq < prev_fseq or r_pms < prev_pms - 0.5:
+                    row_window_valid = False
+                    errors.append(
+                        f"frame_budget_trace slice row frame={r[0]} non-monotonic (fseq={r_fseq}<{prev_fseq} or pms={r_pms}<{prev_pms})"
+                    )
+                    break
+                prev_fseq = r_fseq
+                prev_pms = r_pms
+
+            # For real >= 30s endurance windows, enforce multi-autosave span + DOM sample coverage
+            # so truncating the trace to 1 slice AND forging counts down to 1 still fails closed (`SOL-R6-02`).
+            window_completeness_ok = True
+            if window_dur_ms >= 30000.0:
+                slice_span_ms = float(sl_arr[-1][4]) - float(sl_arr[0][4])
+                if (
+                    int(slice_cnt_raw) < 2
+                    or int(commit_cnt_raw) < 2
+                    or len(dom_arr) < int(0.8 * len(wall_arr))
+                    or slice_span_ms < 15000.0
+                ):
+                    window_completeness_ok = False
+                    errors.append(
+                        f"frame_budget_trace endurance window completeness FAIL (dur={window_dur_ms:.1f}ms, slices={slice_cnt_raw}, commits={commit_cnt_raw}, dom_n={len(dom_arr)}/{len(wall_arr)}, slice_span={slice_span_ms:.1f}ms)"
+                    )
 
             sorted_wall = sorted(int(v) for v in wall_arr)
             nw = len(sorted_wall)
@@ -2243,6 +2384,7 @@ def verify_pcm_replay_artifact(
                 "dom_sample_count": len(dom_arr),
                 "slice_trace_count": len(sl_arr),
                 "reported_autosave_slice_count": int(slice_cnt_raw),
+                "reported_autosave_commit_count": int(commit_cnt_raw),
                 "derived_p95_ms": round(d_p95, 3),
                 "derived_p99_ms": round(d_p99, 3),
                 "derived_max_ms": round(d_max, 3),
@@ -2258,6 +2400,8 @@ def verify_pcm_replay_artifact(
             rep_max = float(fb["maxMs"])
             thresholds_ok = (
                 row_sum_consistent
+                and row_window_valid
+                and window_completeness_ok
                 and 0.0 < d_max_dom <= 8.0
                 and 0.0 <= d_max_slice <= 8.0
                 and 0.0 < d_max_comb <= 8.0

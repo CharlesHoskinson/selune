@@ -308,10 +308,10 @@ pub fn WorldGenStepper::step_unit(self : WorldGenStepper) -> Bool {
   }
   match self.stage {
     0 => {
-      // Stage 0: Precompute biomes and blended surface heights (16 columns of 1 z row per unit, ~0.2 ms)
+      // Stage 0: Precompute biomes and blended surface heights (8 columns of 1 z row per unit, ~0.07 ms)
       let z = self.cursor_z
-      let x_end = if self.cursor_x + 16 < WORLD_W {
-        self.cursor_x + 16
+      let x_end = if self.cursor_x + 8 < WORLD_W {
+        self.cursor_x + 8
       } else {
         WORLD_W
       }
@@ -339,10 +339,10 @@ pub fn WorldGenStepper::step_unit(self : WorldGenStepper) -> Bool {
     }
     1 => {
       // Stage 1: Fill biome-specific strata + bedrock + 3D noise worm caves + water
-      // Bounded to 8 columns of one z row per unit (~0.3–0.5 ms).
+      // Bounded to 4 columns of one z row per unit (~0.13 ms warm).
       let z = self.cursor_z
-      let x_end = if self.cursor_x + 8 < WORLD_W {
-        self.cursor_x + 8
+      let x_end = if self.cursor_x + 4 < WORLD_W {
+        self.cursor_x + 4
       } else {
         WORLD_W
       }
@@ -426,18 +426,31 @@ pub fn WorldGenStepper::step_unit(self : WorldGenStepper) -> Bool {
       }
     }
     2 => {
-      // Stage 2: Carve 3 deterministic hillside cave mouths that visibly break the surface
-      self.world.carve_surface_caves(self.heights, self.lake_cx, self.lake_cz)
-      self.cursor_sub = 0
-      self.stage = 3
+      // Stage 2: Carve 3 deterministic hillside cave mouths (1 sector per micro-unit, ~0.2 ms)
+      self.world.carve_surface_cave_sector(
+        self.heights,
+        self.lake_cx,
+        self.lake_cz,
+        self.cursor_sub,
+      )
+      self.cursor_sub = self.cursor_sub + 1
+      if self.cursor_sub >= 4 {
+        self.cursor_sub = 0
+        self.stage = 3
+      }
     }
     3 => {
-      // Stage 3: Populate 4 deterministic ore bands (1 band per unit, identical RNG sequence)
-      self.world.generate_ores_band(self.ore_rng, self.cursor_sub)
-      if self.cursor_sub >= 3 {
+      // Stage 3: Populate 4 deterministic ore bands in 17 micro-slices (<= 32 veins/unit, ~0.12 ms)
+      let more_ores = self.world.generate_ores_slice(
+        self.ore_rng,
+        self.cursor_sub,
+      )
+      if !more_ores {
+        self.cursor_sub = 0
         self.stage = 4
+      } else {
+        self.cursor_sub = self.cursor_sub + 1
       }
-      self.cursor_sub = self.cursor_sub + 1
     }
     4 => {
       // Stage 4: Build scenic Selûne Moonstone Shrine & walkways near spawn
@@ -446,10 +459,10 @@ pub fn WorldGenStepper::step_unit(self : WorldGenStepper) -> Bool {
       self.stage = 5
     }
     5 => {
-      // Stage 5: Biome-aware flora trees & cacti (128 Poisson-disc attempts per unit)
+      // Stage 5: Biome-aware flora trees & cacti (48 Poisson-disc attempts per unit, ~0.1 ms)
       let min_dist_sq = 36
-      let end_att = if self.cursor_sub + 128 < 860 {
-        self.cursor_sub + 128
+      let end_att = if self.cursor_sub + 48 < 860 {
+        self.cursor_sub + 48
       } else {
         860
       }

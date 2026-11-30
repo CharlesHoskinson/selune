@@ -708,10 +708,24 @@ def run_self_tests() -> int:
         # (m) SOL-R1-13 & Fable F-5: Native 10 ms replay bundle with per-frame/per-slice samples
         #     supports independent recomputation, matches live Catmull-Rom margin exactly, and detects 60 ms dropout
         replay_data = json.loads(replay_clean.read_text(encoding="utf-8"))
+        sp_det = list(replay_data["sync_pulses"].get("detected_pulses_wav_ms") or [200.0, 700.0])
+        if len(sp_det) == 2:
+            sp_det.append(float(sp_det[1]) + 750.0)
+            replay_data["sync_pulses"]["detected_pulses_wav_ms"] = sp_det
+            replay_data["sync_pulses"]["pulse_count"] = 3
+            replay_data["sync_pulses"]["expected_spacing2_ms"] = 750.0
+            replay_data["sync_pulses"]["spacing2_ms"] = 750.0
+            replay_data["sync_pulses"]["spacing2_error_ms"] = 0.0
+        replay_data_2048 = json.loads(json.dumps(replay_data))
+        replay_data_2048["expected_quantum"] = 2048
+        replay_data_2048["wav_metadata"]["wav_sha256"] = ("b" if replay_data["wav_metadata"]["wav_sha256"][0] != "b" else "a") + replay_data["wav_metadata"]["wav_sha256"][1:]
+        replay_data_2048["pw_top_summary"]["expected_quantum"] = 2048
+        for srow in replay_data_2048["pw_top_summary"]["selected_sink_nodes"]:
+            srow["quanta"] = [2048]
         # Construct deterministic per-frame wall times (200 samples: p95=10.4, p99=11.0, max=50.3, over33=0.5%) & DOM/slice samples
         wall_tenths_200 = [100] * 188 + [104] * 9 + [110] * 2 + [503]
-        dom_hundredths = [120] * 99 + [460]
-        slice_trace = [[10, 1.2, 0.8, 2.0, 1000.0], [50, 4.6, 2.9, 7.5, 5000.0]]
+        dom_hundredths = [120] * 199 + [460]
+        slice_trace = [[10, 1.2, 0.8, 2.0, 1100.0], [50, 4.6, 2.9, 7.5, 2500.0]]
         replay_bundle_ok = {
             "schema_version": "selunecraft.live_harness.pcm_replay_bundle.v3",
             "profile": "host_virtual_sink",
@@ -741,7 +755,7 @@ def run_self_tests() -> int:
             },
             "passes": {
                 "quantum_1024": replay_data,
-                "quantum_2048": json.loads(json.dumps(replay_data)),
+                "quantum_2048": replay_data_2048,
             },
         }
         vrecomp_ok = analyze_pcm.verify_pcm_replay_artifact(replay_bundle_ok)
@@ -952,6 +966,70 @@ def run_self_tests() -> int:
         b_remote_isp["passes"]["quantum_1024"]["clipping"] = live_isp_clip
         r_remote_isp = analyze_pcm.verify_pcm_replay_artifact(b_remote_isp)
 
+        # Round 6 Sol (SOL-R6-01/02/03 + schema) & Fable (R6-3/R6-5) negative controls:
+        # 1. SOL-R6-01: Clone 1024 pass into 2048 slot -> MUST FAIL!
+        b_clone_q = clone_ok()
+        b_clone_q["passes"]["quantum_2048"] = json.loads(json.dumps(b_clone_q["passes"]["quantum_1024"]))
+        r_clone_q = analyze_pcm.verify_pcm_replay_artifact(b_clone_q)
+        # 2. SOL-R6-01: Tamper sink counter row to 44.1 kHz / quantum 512 while keeping summary flags true -> MUST FAIL!
+        b_bad_sink_rq = clone_ok()
+        b_bad_sink_rq["passes"]["quantum_1024"]["pw_top_summary"]["selected_sink_nodes"][0]["rates"] = [44100]
+        b_bad_sink_rq["passes"]["quantum_1024"]["pw_top_summary"]["selected_sink_nodes"][0]["quanta"] = [512]
+        r_bad_sink_rq = analyze_pcm.verify_pcm_replay_artifact(b_bad_sink_rq)
+        # 3. SOL-R6-01: Positive err_delta in bound Chromium row while keeping summary chromium_err_delta=0 -> MUST FAIL!
+        b_bad_chrom_err = clone_ok()
+        b_bad_chrom_err["passes"]["quantum_1024"]["pw_top_summary"]["chromium_nodes"][0]["last_err"] = 2
+        b_bad_chrom_err["passes"]["quantum_1024"]["pw_top_summary"]["chromium_nodes"][0]["err_delta"] = 2
+        r_bad_chrom_err = analyze_pcm.verify_pcm_replay_artifact(b_bad_chrom_err)
+        # 4. SOL-R6-02: Move slice timestamps BEFORE pacingWindowStartPerfMs (100 ms < 1000 ms) -> MUST FAIL!
+        b_pre_win = clone_ok()
+        b_pre_win["frame_budget_trace"]["autosave_slice_trace"][0][4] = 100.0
+        b_pre_win["frame_budget_trace"]["autosave_slice_trace"][1][4] = 130.0
+        r_pre_win = analyze_pcm.verify_pcm_replay_artifact(b_pre_win)
+        # 5. SOL-R6-02: Truncate 60s endurance trace to 1 slice AND forge both counts down to 1 -> MUST FAIL!
+        b_endur_trunc = clone_ok()
+        b_endur_trunc["frame_budget_trace"]["frame_wall_ms_tenths"] = [100] * 3500  # 35 s endurance window
+        b_endur_trunc["frame_budget_trace"]["frame_dom_ms_hundredths"] = [120] * 3499 + [460]
+        b_endur_trunc["frame_budget_trace"]["p95Ms"] = 10.0
+        b_endur_trunc["frame_budget_trace"]["p99Ms"] = 10.0
+        b_endur_trunc["frame_budget_trace"]["maxMs"] = 10.0
+        b_endur_trunc["frame_budget_trace"]["autosave_slice_trace"] = [[10, 4.6, 2.9, 7.5, 1500.0]]
+        b_endur_trunc["frame_budget_trace"]["autosaveSliceCount"] = 1
+        b_endur_trunc["frame_budget_trace"]["autosaveCommitCount"] = 1
+        r_endur_trunc = analyze_pcm.verify_pcm_replay_artifact(b_endur_trunc)
+        # 6. SOL-R6-03: Isolated 23,999 sample peak + remote [-23900, 23900, 23900, -23900] -> exact 29,875 (0.803 dB < 1.0 dB) FAIL in BOTH live and replay!
+        c63_l = array.array("h", [0] * 1000)
+        c63_r = array.array("h", [0] * 1000)
+        c63_l[16] = 23999
+        c63_r[16] = 23999
+        for arr_c in (c63_l, c63_r):
+            arr_c[62] = -23900
+            arr_c[63] = 23900
+            arr_c[64] = 23900
+            arr_c[65] = -23900
+        c63_inter = array.array("h", [0] * 2000)
+        for i in range(1000):
+            c63_inter[2 * i] = c63_l[i]
+            c63_inter[2 * i + 1] = c63_r[i]
+        live_c63 = analyze_pcm.detect_clipping(c63_inter, c63_l, c63_r)
+        b_c63 = clone_ok()
+        b_c63["passes"]["quantum_1024"]["clipping"] = live_c63
+        r_c63 = analyze_pcm.verify_pcm_replay_artifact(b_c63)
+        # 7. Additional schema checks + Fable R6-3 & R6-5:
+        b_pulse_cnt = clone_ok()
+        b_pulse_cnt["passes"]["quantum_1024"]["sync_pulses"]["detected_pulses_wav_ms"] = b_pulse_cnt["passes"]["quantum_1024"]["sync_pulses"]["detected_pulses_wav_ms"][:2]
+        r_pulse_cnt = analyze_pcm.verify_pcm_replay_artifact(b_pulse_cnt)
+        b_nonhex_sha = clone_ok()
+        b_nonhex_sha["passes"]["quantum_1024"]["wav_metadata"]["wav_sha256"] = "z" * 64
+        r_nonhex_sha = analyze_pcm.verify_pcm_replay_artifact(b_nonhex_sha)
+        b_raw_true = clone_ok()
+        b_raw_true["replay_scope_limits"]["raw_wav_archived"] = True
+        r_raw_true = analyze_pcm.verify_pcm_replay_artifact(b_raw_true)
+        r_single_pass = analyze_pcm.verify_pcm_replay_artifact(json.loads(json.dumps(replay_data)))  # Fable R6-3!
+        b_short_tp = clone_ok()
+        b_short_tp["passes"]["quantum_1024"]["clipping"]["true_peak_neighborhood"] = b_short_tp["passes"]["quantum_1024"]["clipping"]["true_peak_neighborhood"][:4]
+        r_short_tp = analyze_pcm.verify_pcm_replay_artifact(b_short_tp)  # Fable R6-5!
+
         ok_o = (
             r_no_fb["passed"] is False
             and r_neg_comb["passed"] is False
@@ -973,15 +1051,30 @@ def run_self_tests() -> int:
             and live_isp_clip["passed"] is False
             and r_remote_isp["passed"] is False
             and r_remote_isp["passes"]["quantum_1024"]["recomputed_headroom_margin_db"] < 0.0
+            and r_clone_q["passed"] is False
+            and r_bad_sink_rq["passed"] is False
+            and r_bad_chrom_err["passed"] is False
+            and r_pre_win["passed"] is False
+            and r_endur_trunc["passed"] is False
+            and live_c63["passed"] is False
+            and abs(live_c63["headroom_margin_db"] - 0.803) <= 0.01
+            and r_c63["passed"] is False
+            and abs(r_c63["passes"]["quantum_1024"]["recomputed_headroom_margin_db"] - 0.803) <= 0.01
+            and r_pulse_cnt["passed"] is False
+            and r_nonhex_sha["passed"] is False
+            and r_raw_true["passed"] is False
+            and r_single_pass["passed"] is False
+            and r_short_tp["passed"] is False
         )
         results.append(
             (
                 "fault_o_sol_r1_13_fail_closed_incomplete_negative_and_tampered_replay",
                 ok_o,
-                f"base8_reject=True, ci_downgrade={not r_ci_downgrade['passed']}, no_bind={not r_no_bind['passed']}, "
-                f"no_sync={not r_no_sync['passed']}, contra_slice={not r_contra_slice['passed']}, trunc_slice={not r_trunc_slice['passed']}, "
-                f"no_combat={not r_no_combat['passed']}, no_scope={not r_no_scope['passed']}, dirty={not r_dirty['passed']}, "
-                f"remote_isp_live_margin={live_isp_clip['headroom_margin_db']}, replay_margin={r_remote_isp['passes']['quantum_1024']['recomputed_headroom_margin_db']}",
+                f"base16_reject=True, clone_q={not r_clone_q['passed']}, sink_rq={not r_bad_sink_rq['passed']}, "
+                f"chrom_err={not r_bad_chrom_err['passed']}, pre_win={not r_pre_win['passed']}, endur_trunc={not r_endur_trunc['passed']}, "
+                f"c63_live={live_c63['headroom_margin_db']}, c63_replay={r_c63['passes']['quantum_1024']['recomputed_headroom_margin_db']}, "
+                f"single_pass={not r_single_pass['passed']}, short_tp={not r_short_tp['passed']}, pulse_cnt={not r_pulse_cnt['passed']}, "
+                f"nonhex={not r_nonhex_sha['passed']}, raw_true={not r_raw_true['passed']}",
             )
         )
     finally:

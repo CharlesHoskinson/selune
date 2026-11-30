@@ -56,17 +56,31 @@ fn World::place_ore_vein(
 }
 
 ///|
-/// Populate one deterministic ore band (`0=Coal, 1=Iron, 2=Moonsteel, 3=Tears Crystal`)
-/// from `rng` so `WorldGenStepper` can execute each band as a bounded work unit.
-fn World::generate_ores_band(
+/// Populate one micro-slice (`slice_idx in 0..16`) across the 4 deterministic ore bands
+/// (Coal: 220 = 6*32+28, Iron: 150 = 4*32+22, Moonsteel: 90 = 2*32+26, Tears: 48 = 32+16)
+/// calling `rng` in the exact same order so `WorldGenStepper` stays bit-for-bit identical
+/// while keeping every ore unit <= 0.2 ms (`R6-1`).
+fn World::generate_ores_slice(
   self : World,
   rng : Xorshift64,
-  band : Int,
-) -> Unit {
-  match band {
-    0 => self.place_ore_vein(rng, BLOCK_COAL_ORE, 5, 40, 4, 8, 220)
-    1 => self.place_ore_vein(rng, BLOCK_IRON_ORE, 4, 28, 3, 6, 150)
-    2 => self.place_ore_vein(rng, BLOCK_MOONSTEEL_ORE, 2, 14, 2, 5, 90)
-    _ => self.place_ore_vein(rng, BLOCK_TEARS_CRYSTAL, 1, 10, 1, 4, 48)
+  slice_idx : Int,
+) -> Bool {
+  if slice_idx < 6 {
+    self.place_ore_vein(rng, BLOCK_COAL_ORE, 5, 40, 4, 8, 32)
+  } else if slice_idx == 6 {
+    self.place_ore_vein(rng, BLOCK_COAL_ORE, 5, 40, 4, 8, 28)
+  } else if slice_idx < 11 {
+    self.place_ore_vein(rng, BLOCK_IRON_ORE, 4, 28, 3, 6, 32)
+  } else if slice_idx == 11 {
+    self.place_ore_vein(rng, BLOCK_IRON_ORE, 4, 28, 3, 6, 22)
+  } else if slice_idx < 14 {
+    self.place_ore_vein(rng, BLOCK_MOONSTEEL_ORE, 2, 14, 2, 5, 32)
+  } else if slice_idx == 14 {
+    self.place_ore_vein(rng, BLOCK_MOONSTEEL_ORE, 2, 14, 2, 5, 26)
+  } else if slice_idx == 15 {
+    self.place_ore_vein(rng, BLOCK_TEARS_CRYSTAL, 1, 10, 1, 4, 32)
+  } else {
+    self.place_ore_vein(rng, BLOCK_TEARS_CRYSTAL, 1, 10, 1, 4, 16)
   }
+  slice_idx < 16
 }

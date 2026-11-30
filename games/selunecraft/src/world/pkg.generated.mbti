@@ -266,6 +266,7 @@ pub fn World::apply_saved_voxel(Self, Int32, Int32, Int32) -> Bool
 pub fn World::attached_torches(Self, Int32, Int32, Int32) -> Array[(Int32, Int32, Int32)]
 pub fn World::break_door_pair(Self, Int32, Int32, Int32) -> Unit
 pub fn World::chunk_hash(Chunk) -> UInt64
+pub fn World::chunk_hash_step(UInt64, Chunk, Int32, Int32) -> UInt64
 pub fn World::chunk_index(Int32, Int32) -> Int32
 pub fn World::clone_clean(Self) -> Self
 pub fn World::defer_falling_block(Self, FallingBlockSpawn) -> Unit

@@ -1598,7 +1598,7 @@ async function runEnduranceBot(opts) {
 
     const dragYaw0 = getYaw(await sampleDebugSnapshot(page));
     await page.keyDown("KeyW");
-    for (let d = 0; d < 7; d++) {
+    for (let d = 0; d < 12; d++) {
       await page.drag(canvasCenter.x - 190, canvasCenter.y, canvasCenter.x + 190, canvasCenter.y, {
         steps: 10,
         durationMs: Math.max(160, Math.round(scaledMs(0.45))),

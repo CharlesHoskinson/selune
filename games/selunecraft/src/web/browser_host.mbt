@@ -2414,9 +2414,13 @@ fn prepare_world_save_request_budgeted(
   }
   let base_opt_ref : Ref[@world.World?] = { val: None }
   let base_stepper_ref : Ref[@world.WorldGenStepper?] = { val: None }
-  let est_gen_unit_us : Ref[Int] = { val: 2200 }
+  let est_init_us : Ref[Int] = { val: 700 }
+  let est_gen_unit_us : Ref[Int] = { val: 650 }
   let changed_chunks : Array[WorldChunkRecord] = []
   let work_idx : Ref[Int32] = { val: 0 }
+  let work_voxel_idx : Ref[Int] = { val: 0 }
+  let cur_chunk_hash : Ref[UInt64] = { val: 14695981039346656037UL }
+  let cur_chunk_edits : Ref[Int] = { val: 0 }
   let voxel_edits_ref : Ref[Int32] = {
     val: if is_incremental { committed_voxel_edits_count.val } else { 0 },
   }
@@ -2424,10 +2428,12 @@ fn prepare_world_save_request_budgeted(
   let setup_ms = setup_end_ms - prep_start_ms
   charge_frame_save_setup(setup_ms, setup_end_ms)
   let total_work_ms : Ref[Double] = { val: setup_ms }
-  let est_chunk_us : Ref[Int] = { val: 1200 }
-  let est_finish_us : Ref[Int] = { val: 2200 }
+  let est_chunk_us : Ref[Int] = { val: 550 }
+  let est_finish_us : Ref[Int] = { val: 900 }
+  let consecutive_denials : Ref[Int32] = { val: 0 }
   let yield_from_frame_seq : Ref[Int32] = { val: -1 }
   let vc = @world.CHUNK_VOXEL_COUNT
+  let voxel_slice_len = 1024
   let dirty_scanned_count = work_chunks.length()
   let clean_skipped_count = 49 - dirty_scanned_count
 
@@ -2567,10 +2573,10 @@ fn prepare_world_save_request_budgeted(
     let base_used_us_raw = ((frame_dom_ms + frame_prior_save_ms) * 1000.0).to_int()
     let mut used_us = clamp_budget_us(base_used_us_raw)
     let mut done_in_slice = 0
-    // Resumable cold-cache non-incremental baseline generation (`SOL-R1-04`, `SC2-NAV-013`):
-    // O(1) warm hit when resident; on a cold cache, steps `WorldGenStepper` in tiny bounded units
-    // strictly admitted through `@formal_kernels.budgeted_slice_admit` using real measured timing.
-    // NEVER calls synchronous whole-world `get_base_world_readonly` on the foreground save path.
+    // Resumable cold-cache non-incremental baseline generation (`SOL-R1-04`, `SC2-NAV-013`, `Fable R6-1/R6-2`):
+    // O(1) warm hit when resident; on a cold cache, steps `WorldGenStepper` in tiny micro-units (~0.1-0.25 ms)
+    // strictly admitted through `@formal_kernels.budgeted_slice_admit` with denial-decay starvation protection
+    // so foreground saves both stay <= 8.0 ms AND always complete under sustained DOM load.
     if !is_incremental && base_opt_ref.val is None {
       match get_cached_base_blocks_fast(cur.world.seed) {
         Some(cached_w) => base_opt_ref.val = Some(cached_w)
@@ -2580,10 +2586,13 @@ fn prepare_world_save_request_budgeted(
             None => {
               let (admitted_init, init_ok) = @formal_kernels.budgeted_slice_admit(
                 used_us,
-                1500,
+                est_init_us.val,
                 AUTOSAVE_SLICE_BUDGET_US,
               )
-              if allow_yield && !init_ok && used_us > 0 {
+              if allow_yield && !init_ok && used_us > 0 && consecutive_denials.val < 4 {
+                consecutive_denials.val = consecutive_denials.val + 1
+                let next_est = est_init_us.val * 3 / 4
+                est_init_us.val = if next_est < 250 { 250 } else { next_est }
                 let now_yield = @browser.now_ms()
                 let slice_ms = now_yield - slice_start_ms
                 total_work_ms.val = total_work_ms.val + slice_ms
@@ -2592,11 +2601,14 @@ fn prepare_world_save_request_budgeted(
                 schedule_autosave_yield(step_slice)
                 return
               }
+              let forced_init = allow_yield && !init_ok
+              consecutive_denials.val = 0
               let s = @world.WorldGenStepper::new(
                 cur.world.seed,
                 compute_light=false,
               )
               base_stepper_ref.val = Some(s)
+              done_in_slice = done_in_slice + 1
               let elapsed_init = base_used_us_raw +
                 ((@browser.now_ms() - slice_start_ms) * 1000.0).to_int()
               used_us = clamp_budget_us(
@@ -2606,16 +2618,41 @@ fn prepare_world_save_request_budgeted(
                   admitted_init
                 },
               )
+              if forced_init {
+                let now_yield = @browser.now_ms()
+                let slice_ms = now_yield - slice_start_ms
+                total_work_ms.val = total_work_ms.val + slice_ms
+                record_autosave_slice_timing(slice_ms, frame_dom_ms, now_yield)
+                yield_from_frame_seq.val = current_frame_seq.val
+                schedule_autosave_yield(step_slice)
+                return
+              }
               s
             }
           }
           while !stepper.is_done() {
+            let gen_cap_us = if done_in_slice > 0 {
+              AUTOSAVE_SLICE_BUDGET_US - 1200
+            } else {
+              AUTOSAVE_SLICE_BUDGET_US - 300
+            }
             let (admitted_u, unit_ok) = @formal_kernels.budgeted_slice_admit(
               used_us,
               est_gen_unit_us.val,
-              AUTOSAVE_SLICE_BUDGET_US,
+              gen_cap_us,
             )
-            if allow_yield && !unit_ok && (done_in_slice > 0 || used_us > 0) {
+            let force_one_unit = allow_yield &&
+              !unit_ok &&
+              done_in_slice == 0 &&
+              consecutive_denials.val >= 4
+            if allow_yield && !unit_ok && !force_one_unit && (done_in_slice > 0 || used_us > 0) {
+              if done_in_slice == 0 {
+                consecutive_denials.val = consecutive_denials.val + 1
+                let next_est = est_gen_unit_us.val * 3 / 4
+                est_gen_unit_us.val = if next_est < 200 { 200 } else { next_est }
+              } else {
+                consecutive_denials.val = 0
+              }
               let now_yield = @browser.now_ms()
               let slice_ms = now_yield - slice_start_ms
               total_work_ms.val = total_work_ms.val + slice_ms
@@ -2624,14 +2661,15 @@ fn prepare_world_save_request_budgeted(
               schedule_autosave_yield(step_slice)
               return
             }
+            consecutive_denials.val = 0
             let unit_t0 = @browser.now_ms()
             let _ = stepper.step_unit()
             done_in_slice = done_in_slice + 1
             let unit_dt_us = ((@browser.now_ms() - unit_t0) * 1000.0).to_int()
-            let clamped_u = if unit_dt_us < 1200 {
-              1200
-            } else if unit_dt_us > 4500 {
-              4500
+            let clamped_u = if unit_dt_us < 250 {
+              250
+            } else if unit_dt_us > 1800 {
+              1800
             } else {
               unit_dt_us
             }
@@ -2645,6 +2683,15 @@ fn prepare_world_save_request_budgeted(
             used_us = clamp_budget_us(
               if elapsed_u > admitted_u { elapsed_u } else { admitted_u },
             )
+            if force_one_unit {
+              let now_yield = @browser.now_ms()
+              let slice_ms = now_yield - slice_start_ms
+              total_work_ms.val = total_work_ms.val + slice_ms
+              record_autosave_slice_timing(slice_ms, frame_dom_ms, now_yield)
+              yield_from_frame_seq.val = current_frame_seq.val
+              schedule_autosave_yield(step_slice)
+              return
+            }
           }
           let bw = stepper.into_world()
           store_cached_base_blocks(cur.world.seed, bw)
@@ -2654,12 +2701,28 @@ fn prepare_world_save_request_budgeted(
       }
     }
     while work_idx.val < work_chunks.length() {
+      let chunk_cap_us = if done_in_slice > 0 {
+        AUTOSAVE_SLICE_BUDGET_US - 1200
+      } else {
+        AUTOSAVE_SLICE_BUDGET_US - 300
+      }
       let (admitted_used, admitted) = @formal_kernels.budgeted_slice_admit(
         used_us,
         est_chunk_us.val,
-        AUTOSAVE_SLICE_BUDGET_US,
+        chunk_cap_us,
       )
-      if allow_yield && !admitted && (done_in_slice > 0 || used_us > 0) {
+      let force_one_chunk = allow_yield &&
+        !admitted &&
+        done_in_slice == 0 &&
+        consecutive_denials.val >= 4
+      if allow_yield && !admitted && !force_one_chunk && (done_in_slice > 0 || used_us > 0) {
+        if done_in_slice == 0 {
+          consecutive_denials.val = consecutive_denials.val + 1
+          let next_est = est_chunk_us.val * 3 / 4
+          est_chunk_us.val = if next_est < 200 { 200 } else { next_est }
+        } else {
+          consecutive_denials.val = 0
+        }
         let now_yield = @browser.now_ms()
         let slice_ms = now_yield - slice_start_ms
         total_work_ms.val = total_work_ms.val + slice_ms
@@ -2668,49 +2731,73 @@ fn prepare_world_save_request_budgeted(
         schedule_autosave_yield(step_slice)
         return
       }
+      consecutive_denials.val = 0
       let c = work_chunks[work_idx.val]
       let ch = cur.world.chunks[c]
       let chunk_t0 = @browser.now_ms()
-      let ch_hash = @world.World::chunk_hash(ch)
-      next_chunk_hashes[c] = ch_hash
-      if is_incremental {
-        if ch_hash != committed_chunk_hashes[c] {
-          changed_chunks.push({
-            cx: ch.cx,
-            cz: ch.cz,
-            bytes: encode_chunk_binary(ch),
-          })
-        }
+      if work_voxel_idx.val == 0 {
+        cur_chunk_hash.val = 14695981039346656037UL
+        cur_chunk_edits.val = 0
+      }
+      let v_start = work_voxel_idx.val
+      let v_end = if v_start + voxel_slice_len < vc {
+        v_start + voxel_slice_len
       } else {
+        vc
+      }
+      cur_chunk_hash.val = @world.World::chunk_hash_step(
+        cur_chunk_hash.val,
+        ch,
+        v_start,
+        v_end,
+      )
+      if !is_incremental {
         match base_opt_ref.val {
           Some(base) => {
             let base_ch = base.chunks[c]
-            let mut ch_edits = 0
-            for i = 0; i < vc; i = i + 1 {
+            let mut slice_edits = 0
+            for i = v_start; i < v_end; i = i + 1 {
               if ch.blocks[i] != base_ch.blocks[i] ||
                 ch.meta[i] != base_ch.meta[i] {
-                ch_edits = ch_edits + 1
+                slice_edits = slice_edits + 1
               }
             }
-            voxel_edits_ref.val = voxel_edits_ref.val + ch_edits
-            if ch_edits > 0 {
-              changed_chunks.push({
-                cx: ch.cx,
-                cz: ch.cz,
-                bytes: encode_chunk_binary(ch),
-              })
-            }
+            cur_chunk_edits.val = cur_chunk_edits.val + slice_edits
           }
           None => ()
         }
       }
-      work_idx.val = work_idx.val + 1
+      work_voxel_idx.val = v_end
+      if work_voxel_idx.val >= vc {
+        let ch_hash = cur_chunk_hash.val
+        next_chunk_hashes[c] = ch_hash
+        if is_incremental {
+          if ch_hash != committed_chunk_hashes[c] {
+            changed_chunks.push({
+              cx: ch.cx,
+              cz: ch.cz,
+              bytes: encode_chunk_binary(ch),
+            })
+          }
+        } else {
+          voxel_edits_ref.val = voxel_edits_ref.val + cur_chunk_edits.val
+          if cur_chunk_edits.val > 0 {
+            changed_chunks.push({
+              cx: ch.cx,
+              cz: ch.cz,
+              bytes: encode_chunk_binary(ch),
+            })
+          }
+        }
+        work_voxel_idx.val = 0
+        work_idx.val = work_idx.val + 1
+      }
       done_in_slice = done_in_slice + 1
       let chunk_dt_us = ((@browser.now_ms() - chunk_t0) * 1000.0).to_int()
-      let clamped_dt = if chunk_dt_us < 800 {
-        800
-      } else if chunk_dt_us > 4000 {
-        4000
+      let clamped_dt = if chunk_dt_us < 250 {
+        250
+      } else if chunk_dt_us > 1800 {
+        1800
       } else {
         chunk_dt_us
       }
@@ -2721,14 +2808,17 @@ fn prepare_world_save_request_budgeted(
       }
       let elapsed_us = base_used_us_raw +
         ((@browser.now_ms() - slice_start_ms) * 1000.0).to_int()
-      used_us = if elapsed_us > admitted_used {
-        if elapsed_us > AUTOSAVE_SLICE_BUDGET_US {
-          AUTOSAVE_SLICE_BUDGET_US
-        } else {
-          elapsed_us
-        }
-      } else {
-        admitted_used
+      used_us = clamp_budget_us(
+        if elapsed_us > admitted_used { elapsed_us } else { admitted_used },
+      )
+      if force_one_chunk {
+        let now_yield = @browser.now_ms()
+        let slice_ms = now_yield - slice_start_ms
+        total_work_ms.val = total_work_ms.val + slice_ms
+        record_autosave_slice_timing(slice_ms, frame_dom_ms, now_yield)
+        yield_from_frame_seq.val = current_frame_seq.val
+        schedule_autosave_yield(step_slice)
+        return
       }
     }
     let now_fin_check = @browser.now_ms()
@@ -2736,12 +2826,27 @@ fn prepare_world_save_request_budgeted(
     // Finalization (hash fold + JSON snapshot) ALWAYS passes through `@formal_kernels.budgeted_slice_admit`
     // sharing the same frame_seq 8000 us foreground budget with DOM & prior save slices!
     if allow_yield && (done_in_slice > 0 || used_us > 0) {
+      let fin_cap_us = if done_in_slice > 0 {
+        AUTOSAVE_SLICE_BUDGET_US - 1200
+      } else {
+        AUTOSAVE_SLICE_BUDGET_US - 300
+      }
       let (_, fin_admitted) = @formal_kernels.budgeted_slice_admit(
         used_us,
         est_finish_us.val,
-        AUTOSAVE_SLICE_BUDGET_US,
+        fin_cap_us,
       )
-      if !fin_admitted {
+      let force_finish = !fin_admitted &&
+        done_in_slice == 0 &&
+        consecutive_denials.val >= 4
+      if !fin_admitted && !force_finish {
+        if done_in_slice == 0 {
+          consecutive_denials.val = consecutive_denials.val + 1
+          let next_est = est_finish_us.val * 3 / 4
+          est_finish_us.val = if next_est < 250 { 250 } else { next_est }
+        } else {
+          consecutive_denials.val = 0
+        }
         total_work_ms.val = total_work_ms.val + slice_ms
         record_autosave_slice_timing(slice_ms, frame_dom_ms, now_fin_check)
         yield_from_frame_seq.val = current_frame_seq.val
@@ -2749,6 +2854,7 @@ fn prepare_world_save_request_budgeted(
         return
       }
     }
+    consecutive_denials.val = 0
     total_work_ms.val = total_work_ms.val + slice_ms
     finish_prep(cur, frame_dom_ms, slice_ms)
   }

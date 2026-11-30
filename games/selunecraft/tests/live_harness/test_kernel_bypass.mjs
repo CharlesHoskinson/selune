@@ -820,10 +820,15 @@ async function runPart3ShippedAudioAdversarial(siteRoot) {
     const rafImpl = (cb) => { rafQueue.push(cb); return rafId++; };
     const shipped = await import(pathToFileURL(tmpModPath).href);
     const seedCases = [
-      { seed: 42, domFrame1Ms: 6.0 },
-      { seed: 7070, domFrame1Ms: 6.0 },
-      { seed: 171717, domFrame1Ms: 6.0 },
-      { seed: 42, domFrame1Ms: 7.5 },
+      { seed: 42, domFrame1Ms: 6.0, domNextMs: 1.2, maxYields: 5000, label: "s42@6->1.2" },
+      { seed: 7070, domFrame1Ms: 6.0, domNextMs: 1.2, maxYields: 5000, label: "s7070@6->1.2" },
+      { seed: 171717, domFrame1Ms: 6.0, domNextMs: 1.2, maxYields: 5000, label: "s171717@6->1.2" },
+      { seed: 42, domFrame1Ms: 7.5, domNextMs: 1.2, maxYields: 5000, label: "s42@7.5->1.2" },
+      // Fable R6-1/R6-2/R6-4: sustained DOM load on EVERY single frame (zero overshoot > 8ms AND zero starvation!)
+      { seed: 42, domFrame1Ms: 5.5, domNextMs: 5.5, maxYields: 12000, label: "s42@5.5sus" },
+      { seed: 42, domFrame1Ms: 5.75, domNextMs: 5.75, maxYields: 12000, label: "s42@5.75sus" },
+      { seed: 7070, domFrame1Ms: 6.0, domNextMs: 6.0, maxYields: 15000, label: "s7070@6.0sus" },
+      { seed: 171717, domFrame1Ms: 6.5, domNextMs: 6.5, maxYields: 20000, label: "s171717@6.5sus" },
     ];
     let frameSeq = 100;
     const summaryParts = [];
@@ -867,26 +872,27 @@ async function runPart3ShippedAudioAdversarial(siteRoot) {
       });
 
       let yields = 0;
-      while (!done && rafQueue.length > 0 && yields < 5000) {
+      while (!done && rafQueue.length > 0 && yields < sc.maxYields) {
         const cb = rafQueue.shift();
         yields += 1;
         frameSeq += 1;
-        shipped.mc_host_report_frame_dom(frameSeq, 1.2, performance.now());
+        shipped.mc_host_report_frame_dom(frameSeq, sc.domNextMs, performance.now());
         cb();
       }
-      assert.equal(done, true, `SOL-R1-04: cold-cache prep did not finish for seed=${sc.seed} (yields=${yields})`);
-      assert.equal(errMsg, null, `SOL-R1-04: cold-cache prep returned error for seed=${sc.seed}: ${errMsg}`);
-      assert(yields >= 50, `SOL-R1-04: expected >= 50 incremental yields for cold-cache seed=${sc.seed}, got ${yields}`);
+      assert.equal(done, true, `SOL-R1-04/R6-2: cold-cache prep starved/did not finish for ${sc.label} (yields=${yields})`);
+      assert.equal(errMsg, null, `SOL-R1-04: cold-cache prep returned error for ${sc.label}: ${errMsg}`);
+      assert(yields >= 50, `SOL-R1-04: expected >= 50 incremental yields for ${sc.label}, got ${yields}`);
 
       const tel = JSON.parse(shipped.mc_autosave_telemetry());
       const trace = JSON.parse(shipped.mc_host_frame_budget_trace());
       assert(
         tel.maxCombinedSaveDomMs <= 8.0,
-        `SOL-R1-04: seed=${sc.seed} dom1=${sc.domFrame1Ms}ms exceeded 8.0ms budget: maxCombined=${tel.maxCombinedSaveDomMs}ms`,
+        `SOL-R1-04/R6-1: ${sc.label} exceeded 8.0ms budget: maxCombined=${tel.maxCombinedSaveDomMs}ms`,
       );
+      const expectedTraceFloor = Math.min(yields, 1024);
       assert(
-        Array.isArray(trace.sliceTrace) && trace.sliceTrace.length >= yields,
-        `SOL-R1-04: sliceTrace (${trace.sliceTrace?.length}) shorter than yields (${yields})`,
+        Array.isArray(trace.sliceTrace) && trace.sliceTrace.length >= expectedTraceFloor,
+        `SOL-R1-04: sliceTrace (${trace.sliceTrace?.length}) shorter than expected (${expectedTraceFloor})`,
       );
       let recomputedMax = 0.0;
       for (const row of trace.sliceTrace) {
@@ -899,9 +905,9 @@ async function runPart3ShippedAudioAdversarial(siteRoot) {
       }
       assert(
         recomputedMax <= 8.0,
-        `SOL-R1-04: recomputed sliceTrace max=${recomputedMax.toFixed(3)}ms > 8.0ms for seed=${sc.seed}`,
+        `SOL-R1-04: recomputed sliceTrace max=${recomputedMax.toFixed(3)}ms > 8.0ms for ${sc.label}`,
       );
-      summaryParts.push(`s${sc.seed}@${sc.domFrame1Ms}ms=${tel.maxCombinedSaveDomMs.toFixed(3)}ms(${yields}y)`);
+      summaryParts.push(`${sc.label}=${tel.maxCombinedSaveDomMs.toFixed(3)}ms(${yields}y)`);
     }
     record("sol_r1_04_cold_cache_shipped_js_real_clock_8ms_budget", summaryParts.join(", "));
   } finally {

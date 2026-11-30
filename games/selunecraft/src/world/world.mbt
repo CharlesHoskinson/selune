@@ -542,18 +542,32 @@ pub fn World::clone_clean(self : World) -> World {
 }
 
 ///|
-/// Deterministic FNV-1a 64-bit digest over a single chunk's 12,288 block IDs and
-/// 12,288 metadata bytes (`SC2-NAV-013`).
-pub fn World::chunk_hash(ch : Chunk) -> UInt64 {
-  let mut h : UInt64 = 14695981039346656037UL
+/// Incremental FNV-1a 64-bit step over a bounded voxel slice `[start_i, end_i)` of a
+/// single chunk (`R6-1`). Folding `[0, CHUNK_VOXEL_COUNT)` from `14695981039346656037UL`
+/// produces the exact bit-for-bit `World::chunk_hash`.
+pub fn World::chunk_hash_step(
+  h_init : UInt64,
+  ch : Chunk,
+  start_i : Int,
+  end_i : Int,
+) -> UInt64 {
+  let mut h : UInt64 = h_init
   let prime : UInt64 = 1099511628211UL
   let blocks = ch.blocks
   let meta = ch.meta
-  for i in 0..<CHUNK_VOXEL_COUNT {
+  let hi = if end_i > CHUNK_VOXEL_COUNT { CHUNK_VOXEL_COUNT } else { end_i }
+  for i in start_i..<hi {
     h = (h ^ blocks[i].to_int().to_uint64()) * prime
     h = (h ^ meta[i].to_int().to_uint64()) * prime
   }
   h
+}
+
+///|
+/// Deterministic FNV-1a 64-bit digest over a single chunk's 12,288 block IDs and
+/// 12,288 metadata bytes (`SC2-NAV-013`).
+pub fn World::chunk_hash(ch : Chunk) -> UInt64 {
+  World::chunk_hash_step(14695981039346656037UL, ch, 0, CHUNK_VOXEL_COUNT)
 }
 
 ///|
