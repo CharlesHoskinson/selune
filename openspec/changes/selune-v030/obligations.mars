@@ -1946,23 +1946,23 @@ end
 evidence V030MultiTargetTests:
   kind test
   label measured
-  receipt "verification/receipts/v030-multitarget-tests.receipt.txt" sha256 "438b15f383571e149e522043311a2efc850d645f5dfc5ca272ffc07c609f2bd2" tree "30891a0e5226e0c35aea14fe30765e36ac2a4ced"
+  receipt "verification/receipts/v030-multitarget-tests.receipt.txt" sha256 "17a6ee55434f37101601f7cd8cc454ed6aef4ae7c339b5fd3483b58906a425fa" tree "e44e433c4841b46a1e6d869ac4e63f017c9e7994"
   backs SecretHandles, TargetTimingEvidence, ExactLimbArithmetic, ConsensusCapabilityClosure, DeterministicTransition, MeteredStateTransition, DeterministicReplay, FaultSafetyAndBackpressure, ScopedForeignByteAccess, CanonicalCodec, AuthenticatedCommittedState, KeyProviderPolicy, ReleaseProvenance, ProofGoalReceipts, OrderedOutcomeSelection, TypedExecutionStages, PinnedPublicPrechecks, CompleteSnapshotDependencies, OrderedValidationFallback, OrderedGasAccounting, BoundedPhysicalReservations, CompletionIdentityFence, AtomicIdempotentBlockPublication, ScheduleIndependentObservables, SpeculationAdmissionGate, IsolatedSecretProviderWork, IndependentProviderJobs, DistributedSessionIsolation, OrderedLedgerProfiles, Dmt001, Dmt002, Dmt003, Dmt004, Dmt005, Dmt006, Dmt007, Dmt008, Dmt009, Dmt010, Dmt011, Dmt012, Dmt013, Dmt014, Dmt015, Dmt016, Dmt017, Dmt018, Dmt019, Dmt020, Dmt021, Dmt022, Dmt023, Dmt024, Dmt025, Dmt026, Dmt027, Dmt028, Dmt029, Dmt030, Dmt031, Alg001, Alg002, Alg003, Alg004, Alg005, Alg006, Alg007, Alg008, Alg009, Alg010, SealAdmit, SealReserve, SignBind, SignRecover
-  note "Clean-tree commit 3b25e8b5f05eb8ea75c5178f858db8c0acbeff2f (GIT_DIRTY=false): libs/ramdisk 362/362 incl. v030_integration Tasks 6.1/6.2, all 11 portable crypto/vocab/proof modules across native/wasm/wasm-gc/js, libs/crypto_ffi 11/11 + 3218/3218 C -O2 and ASan/UBSan, libs/sim 71/71, libs/mars/src 8/8 x 4 targets. Tests provide measured implementation evidence and do not discharge Lean kernel proofs."
+  note "Clean-tree commit c4d5bf5ba84b73b22159a7bf0e137132277302d8 (GIT_DIRTY=false, all 34 R1 blockers SOL-V030-01..04 + RB-01..RB-30 remediated): libs/ramdisk 405/405 incl. cmd + v030_integration, all 11 portable crypto/vocab/proof modules across native/wasm/wasm-gc/js, libs/crypto_ffi 11/11 + 3218/3218 C -O2 and ASan/UBSan, libs/sim 103/103, libs/mars/src 10/10 x 4 targets + 41/41 native incl. Lean/ProofReceipt CLI tests, plus 12/12 live multi-process ./bin/selune dreamscape CLI checks (ca init/status, tenant bootstrap, enroll, seat issue-batch, renew, transfer, daemon serve AF_UNIX, migrate cutover). Tests provide measured implementation evidence and do not discharge Lean kernel proofs."
 end
 
 evidence V030MoonProveDualPrelude:
   kind test
   label measured
-  receipt "verification/receipts/v030-moon-prove.receipt.txt" sha256 "18bb9558e87fac67bda5eea567eeea2cc12ec68ee90699cf81d9d6324b17692f" tree "30891a0e5226e0c35aea14fe30765e36ac2a4ced"
+  receipt "verification/receipts/v030-moon-prove.receipt.txt" sha256 "9d77a8e5e5e83788b44b06c8880f57328356887e6ba34341ac3d333ac69fb7c4" tree "e44e433c4841b46a1e6d869ac4e63f017c9e7994"
   backs ProofGoalReceipts, Dmt004Model, Dmt005Model, Dmt009Model, Dmt011Model, Dmt014Model, Dmt016Model, Dmt017Model, Dmt023Model, Dmt024Model, Dmt025Model, Dmt027Model, Dmt031Model
-  note "Clean-tree commit 3b25e8b5f05eb8ea75c5178f858db8c0acbeff2f: live Why3/Z3 moon prove discharged 33/33 default and 63/63 machine-int goals in libs/ramdisk/proofs plus 15/15 default and 15/15 machine-int goals in proofs/crypto with zero warnings or timeouts."
+  note "Clean-tree commit c4d5bf5ba84b73b22159a7bf0e137132277302d8: live ./bin/selune prove --emit-receipt --policy-out generated and verified 4 cryptographic per-goal JSON ProofReceipt + ProofGatePolicy artifacts via ./bin/selune mars verify-proof-receipt (libs/ramdisk/proofs 33/33 VCs default + machine-int; proofs/crypto 15/15 VCs default + machine-int; negative control confirmed default receipt rejected under machine-int policy)."
 end
 
 evidence V030QuintExercise:
   kind model-check
   label measured
-  receipt "verification/receipts/v030-quint-mars-exercise.receipt.txt" sha256 "d8606b7f4374b439819a1916f95b50bd266602f8c5f2f2ebb75be9ba821ff709" tree "30891a0e5226e0c35aea14fe30765e36ac2a4ced"
+  receipt "verification/receipts/v030-quint-mars-exercise.receipt.txt" sha256 "bd16d5b2488592c939460be22dedb4c05cdaef9ea62659450570061abeb062df" tree "e44e433c4841b46a1e6d869ac4e63f017c9e7994"
   backs Dmt009Model, Dmt011Model, Dmt014Model, Dmt017Model, Dmt024Model, Dmt025Model, Dmt027Model, OrderedOutcomeSelectionModel, AtomicIdempotentBlockPublicationModel, OrderedGasAccountingModel, BoundedPhysicalReservationsModel, PilotReserveModel, PilotBindModel, PilotFinishModel
-  note "Clean-tree commit 3b25e8b5f05eb8ea75c5178f858db8c0acbeff2f: verify-mars.sh --exercise passed with ok=true, 0 diagnostics, 79/79 source coverage, 3/3 Quint witnesses reached (BoundedLedger, BoundedSigning, DreamscapeMultitenant), 9/9 negative mutants violated expected invariants, and 6/6 deterministic Dreamscape Quint scenario tests passed."
+  note "Clean-tree commit c4d5bf5ba84b73b22159a7bf0e137132277302d8: verify-mars.sh --exercise (using repo libs/mars binary) passed with ok=true, 0 diagnostics, 79/79 source coverage, 3/3 Quint witnesses reached (BoundedLedger, BoundedSigning, DreamscapeMultitenant), 9/9 negative mutants violated expected invariants, and 6/6 deterministic Dreamscape Quint scenario tests passed."
 end
