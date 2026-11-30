@@ -99,7 +99,7 @@ ensure_mbt_native_bin() {
   local need_build=0
   if [ ! -x "$bin_path" ] || [ "$rebuild_env" = "1" ]; then
     need_build=1
-  elif [ -n "$(find "$mod_dir" -maxdepth 4 -not -path '*/_build/*' -not -path '*/.mooncakes/*' -type f \( -name '*.mbt' -o -name '*.c' -o -name 'moon.pkg' -o -name 'moon.mod' \) -newer "$bin_path" 2>/dev/null)" ]; then
+  elif [ -n "$(find "$mod_dir" -maxdepth 4 -not -path '*/_build/*' -not -path '*/.mooncakes/*' -type f \( -name '*.mbt' -o -name '*.c' -o -name 'moon.pkg' -o -name 'moon.mod' -o -name 'moon.work' \) -newer "$bin_path" 2>/dev/null)" ]; then
     need_build=1
   fi
   if [ "$need_build" -eq 1 ]; then
@@ -652,8 +652,11 @@ cmd_cells() {
 
 cmd_dreamscape() {
   local mod_dir="$REPO_ROOT/libs/ramdisk"
-  local bin="$mod_dir/_build/native/release/build/cmd/cmd.exe"
-  ensure_mbt_native_bin "$mod_dir" "$bin" "--package hoskinson/agentic_ramdisk/cmd" "${SELUNE_REBUILD_DREAMSCAPE:-${SELUNE_REBUILD_RAMDISK:-0}}"
+  local bin="$mod_dir/_build/native/release/build/hoskinson/agentic_ramdisk/cmd/cmd.exe"
+  if [ ! -f "$mod_dir/moon.work" ] && [ -x "$mod_dir/_build/native/release/build/cmd/cmd.exe" ]; then
+    bin="$mod_dir/_build/native/release/build/cmd/cmd.exe"
+  fi
+  ensure_mbt_native_bin "$mod_dir" "$bin" "cmd" "${SELUNE_REBUILD_DREAMSCAPE:-${SELUNE_REBUILD_RAMDISK:-0}}"
   exec "$bin" "$@"
 }
 

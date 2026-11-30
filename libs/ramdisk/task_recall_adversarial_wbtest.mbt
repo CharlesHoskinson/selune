@@ -1649,16 +1649,19 @@ fn tr_native_cli(root : String) -> String raise {
     Ok(Some(verified_bin)) => return verified_bin
     Ok(None) => ()
   }
-  let relative = "native/release/build/cmd/cmd.exe"
+  let relative_ws = "native/release/build/hoskinson/agentic_ramdisk/cmd/cmd.exe"
+  let relative_single = "native/release/build/cmd/cmd.exe"
   let build = path_join(root, "build")
   let result = run_argv([
-    "moon", "build", "--deny-warn", "--target", "native", "--release", "--package",
-    "hoskinson/agentic_ramdisk/cmd", "--target-dir", build,
+    "moon", "build", "--deny-warn", "--target", "native", "--release",
+    "--target-dir", build, "cmd",
   ]).unwrap()
   assert_eq(result.returncode, 0, msg=result.stdout + result.stderr)
-  let runnable = path_join(build, relative)
+  let runnable_ws = path_join(build, relative_ws)
+  let runnable_single = path_join(build, relative_single)
+  let runnable = if is_file(runnable_ws) { runnable_ws } else { runnable_single }
   if !is_file(runnable) {
-    fail("freshly built cmd.exe not found at: " + runnable)
+    fail("freshly built cmd.exe not found at: " + runnable_ws + " or " + runnable_single)
   }
   runnable
 }

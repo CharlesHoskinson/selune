@@ -9345,10 +9345,19 @@ fn handle_help(topic : String) -> CliOutput {
         "  context       recall --workspace ID [--budget N] [--query TEXT] [--issue-lease --session SID] [--json]\n" +
         "  context       fence --workspace ID --session SID --event {pre_compact,post_compact,disconnect,close} [--checkpoint-path FILE --checkpoint-digest SHA] [--json]\n" +
         "  context       handoff --workspace ID [--input FILE] [--ruling-cursor N] [--page-budget N] [--json]\n" +
-        "  kg            ingest --workspace ID --input FILE [--json]\n" +
+        "  kg            ingest --workspace ID --input FILE [--hydrate] [--json]\n" +
         "  kg            query --workspace ID --kind {neighborhood,path,class,entities} [--deadline-ms N] ...\n" +
         "  kg            settled --workspace ID --tree-sha SHA --event-head ID [--json]\n" +
         "  k15           migrate --workspace ID --input FILE [--json]\n" +
+        "  ca            init [--state-dir DIR] [--instance-id HEX32] [--vault-locked] [--owner-principal ID] [--json]\n" +
+        "  ca            status [--state-dir DIR] [--json]\n" +
+        "  tenant        bootstrap [--state-dir DIR] --tenant ID --workspace ID (--mount PATH | --ssd-only) [--json]\n" +
+        "  enroll        [--state-dir DIR] --tenant ID --workspace ID --session SID --role {reader,writer} [--json]\n" +
+        "  seat          issue-batch [--state-dir DIR] --tenant ID --workspace ID --seats N [--json]\n" +
+        "  renew         [--state-dir DIR] --tenant ID --workspace ID --session SID [--json]\n" +
+        "  transfer      [--state-dir DIR] --tenant ID --workspace ID --from SID --to SID [--json]\n" +
+        "  migrate       cutover [--state-dir DIR] [--owner-principal ID] [--instance-id HEX32] [--workspace ID]... [--json]\n" +
+        "  daemon        serve --socket PATH [--state-dir DIR] [--max-requests N] [--accept-timeout-ms N] [--io-timeout-ms N] [--json]\n" +
         "  bench         [--chunks N] [--queries N] [--mount PATH] [--json]\n" +
         "  help          [COMMAND]\n\n" +
         "Exit codes:\n" +
