@@ -1288,10 +1288,10 @@ async function runEnduranceBot(opts) {
       }
       // Climb completely back out of burrow to yStart using mined blocks in Digit6..Digit9
       await setPitchTarget(page, -1.48, 2200);
-      const climbSlots = ["Digit6", "Digit7", "Digit8", "Digit9"];
+      const climbSlots = ["Digit6", "Digit7", "Digit8", "Digit9", "Digit5", "Digit4"];
       let slotPtr = 0;
       await page.keyPress(climbSlots[slotPtr], { holdMs: 40 });
-      for (let stepUp = 0; stepUp < 10; stepUp++) {
+      for (let stepUp = 0; stepUp < 14; stepUp++) {
         const beforeClimbY = getPos(await sampleDebugSnapshot(page)).y;
         if (Number.isFinite(yStart) && Number.isFinite(beforeClimbY) && beforeClimbY >= yStart - 0.35) break;
         await page.keyDown("Space");
@@ -1305,11 +1305,24 @@ async function runEnduranceBot(opts) {
           await page.keyPress(climbSlots[slotPtr], { holdMs: 40 });
         }
       }
+      // If still below surface, carve a 2-block-tall exit step forward so Phase 5 is never trapped in the shaft
+      const postClimbY = getPos(await sampleDebugSnapshot(page)).y;
+      if (Number.isFinite(yStart) && Number.isFinite(postClimbY) && postClimbY < yStart - 0.5) {
+        await page.keyPress("Digit2", { holdMs: 40 });
+        await setPitchTarget(page, 0.15, 700);
+        await page.mouseDown(canvasCenter.x, canvasCenter.y, { button: "left", buttons: 1 });
+        await sleep(1100);
+        await page.mouseUp(canvasCenter.x, canvasCenter.y, { button: "left", buttons: 0 });
+        await setPitchTarget(page, -0.35, 500);
+        await page.mouseDown(canvasCenter.x, canvasCenter.y, { button: "left", buttons: 1 });
+        await sleep(1100);
+        await page.mouseUp(canvasCenter.x, canvasCenter.y, { button: "left", buttons: 0 });
+      }
       await page.keyPress("Digit1", { holdMs: 40 });
       await setPitchTarget(page, -0.1, 1800);
       await page.keyDown("Space");
       await page.keyDown("KeyW");
-      await sleep(850);
+      await sleep(950);
       await page.keyUp("KeyW");
       await page.keyUp("Space");
     }
@@ -1378,19 +1391,30 @@ async function runEnduranceBot(opts) {
     await setPitchTarget(page, 0.55, 600);
     await sleep(700);
 
-    // Mixed footstep: try KeyW, falling back to KeyS / KeyD if facing a wall so a real step_* fires
+    // Mixed footstep: try all 4 cardinal directions (with a jump-clear retry if blocked on a ledge)
+    // so a real step_* cue fires cleanly after a 700 ms quiet OST baseline.
     let mixStepSnap = null;
-    for (const moveKey of ["KeyW", "KeyS", "KeyD"]) {
-      const preMixStep = await sampleDebugSnapshot(page);
-      const evPreMixStep = preMixStep?.audio?.eventsPlayed ?? 0;
-      await page.keyDown(moveKey);
-      const mixStepPoll = await pollForAudioEvent(page, evPreMixStep, { timeoutMs: 850, cuePrefix: "step_" });
-      await page.keyUp(moveKey);
-      if (mixStepPoll.matched) {
-        mixStepSnap = mixStepPoll.snap;
-        break;
+    for (let attempt = 0; attempt < 2 && !mixStepSnap; attempt++) {
+      if (attempt === 1) {
+        await page.keyDown("Space");
+        await page.keyDown("KeyW");
+        await sleep(480);
+        await page.keyUp("KeyW");
+        await page.keyUp("Space");
+        await sleep(720);
       }
-      await sleep(700);
+      for (const moveKey of ["KeyW", "KeyS", "KeyD", "KeyA"]) {
+        const preMixStep = await sampleDebugSnapshot(page);
+        const evPreMixStep = preMixStep?.audio?.eventsPlayed ?? 0;
+        await page.keyDown(moveKey);
+        const mixStepPoll = await pollForAudioEvent(page, evPreMixStep, { timeoutMs: 1100, cuePrefix: "step_" });
+        await page.keyUp(moveKey);
+        if (mixStepPoll.matched) {
+          mixStepSnap = mixStepPoll.snap;
+          break;
+        }
+        await sleep(720);
+      }
     }
     if (!mixStepSnap) mixStepSnap = await sampleDebugSnapshot(page);
     await sleep(35);
