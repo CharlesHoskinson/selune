@@ -1396,6 +1396,24 @@ evidence EV_MOON_PROVE_FORMAL_KERNELS "Live moon prove SMT discharge of games/se
   label measured
   tool moon_prove
   backs ProveClampPitchMrad, ProveClampDelta, ProveApplyPitchStepMrad, ProveClampFovDeg, ProveEffectiveFovDeg, ProveNavLockPolicy, ProveNavZeroSampleStep, ProveNavFrameHeading, ProveNavResetEpoch, ProveBudgetedSliceAdmit, ProveWaterExitClearance, ProveClampVolumePct, ProveEffectiveVolumePct, ProveUnderwaterCutoffHz, ProveStepFootstepStride, ProveWrapOstTrackIndex, ProveStepOstTrackIndex, ProveAudioReduceEvent, ProveAudioProbeStep, ProveAudioNextAction, ProveAudioPromptVisible, ProveOstSwitchAllowed, ProveBiomeHysteresisStep, ProveOstSingleFlight, ProveEqualPowerMixEnvelope, ProveLufsTrimDelta, ProveHeadroomPlan, ProveStepFootstepWithGrace, ProveValidatePannerCoordsMm, ProveListenerSyncValid, ProveSfxQueueStep, ProveCombinedMixHeadroomOk
-  receipt "src/formal_kernels/moon-prove.receipt.txt" sha256 "daac7445b36fe15169581e189cf0c3e4c120f672bab6924ac482e1edb7c9429b" tree "1c4602d1daba338b4473a0e479b82d8ffb40cb87"
-  note "52/52 goals proved live via moon prove (Z3 5.3.3) under BOTH default prelude and prelude_proof_machine_int with 0 warnings, 0 timeouts, 0 proof_axiomatized."
+  receipt "src/formal_kernels/moon-prove.receipt.txt" sha256 "b57e23706aef797af1e8e186b86173af2bac65d2f51d6334eb6e341c78f8c7b2" tree "7776a731d7ea5a65ea4c193048f2461c15548c28"
+  note "53/53 goals proved live via moon prove (Z3 5.3.3) under BOTH default prelude and prelude_proof_machine_int on clean tree 7776a731d7ea5a65ea4c193048f2461c15548c28 (commit 83e18f0) with 0 warnings, 0 timeouts, 0 proof_axiomatized."
+end
+
+evidence EV_VERIFY_MBT_E2E "Pure-MoonBit headless Chromium WebGL2, Audio, IndexedDB, and Jenevelle E2E verifier":
+  kind test
+  label measured
+  tool verify_mbt
+  backs NavModalRouting, NavSaveBudget, NavRenderWork, SfxRegistry, SfxHeadroom, SfxListener, SfxQueue
+  receipt "spec/receipts/verify-mbt-e2e-r2.txt" sha256 "70c57a3179bee32bb37e5e014e648d756fc7992ad8a66d5d0086b1c98b1e72e0" tree "7776a731d7ea5a65ea4c193048f2461c15548c28"
+  note "Pure-MoonBit verify_mbt E2E passed on clean tree 7776a731d7ea5a65ea4c193048f2461c15548c28: 49/49 chunks, 9 WebGL2 passes, 26/26 48 kHz SFX + 10/10 48 kHz OST verified, strict CSP 0 violations, fault hooks absent on default production launch, IndexedDB CAS/backup and Jenevelle UI checks."
+end
+
+evidence EV_LIVE_HOST_PLAYTEST "Tier-3 Live Host Virtual-Sink PipeWire PCM (1024 & 2048), Headed Wayland GPU Endurance, and F1-F9 Fault Matrix":
+  kind test
+  label measured
+  tool playtest_live
+  backs NavFrame, NavLock, NavDrag, NavKeyboard, NavStall, NavFocus, NavCamera, NavZombie, NavRawBudget, NavWarpZero, NavSaveBudget, NavModalRouting, NavCombatPress, NavWaterExit, NavRenderWork, AudPassive, AudTwoGates, AudIntent, AudEnable, AudAttempt, AudWatchdog, AudHud, AudProgress, OstCave, OstBiome, OstTiming, OstChurn, OstSingleflight, OstContinuity, OstTransport, OstOverride, SfxFootstep, SfxCombat, SfxMining, SfxRegistry, SfxQueue, SfxListener, SfxSpatial, SfxHeadroom, SfxPresence
+  receipt "spec/receipts/live-playtest-host-r2.receipt.txt" sha256 "1d948b487c9661b3197ecd80aa6cb5fc5167c3cf31306f5115a71b95247c7774" tree "7776a731d7ea5a65ea4c193048f2461c15548c28"
+  note "Clean-tree (git_dirty=false) host virtual-sink 1024+2048 + CI receipts PASS (exit=0): 0 clipped samples (+2.37 to +2.40 dB headroom margin at -1.5 dB / 12:1), Chromium-to-sink PipeWire stream binding verified, 3-pulse sync 0.0 ms error, 4.0 s adaptive OST crossfade 0 dropouts, live budgeted autosave 6.8 ms max across 25 slices, all 3 360-deg yaw sweeps >= 2*pi, F1-F9 9/9 PASS. Honest open scope: physical_host_input and host_pipewire_pcm.speaker_monitor remain OPEN_HOST_REQUIRED."
 end

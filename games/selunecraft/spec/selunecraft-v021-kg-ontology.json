@@ -1,8 +1,8 @@
 {
-  "ontology_version": 2,
+  "ontology_version": 3,
   "ranking_profile": "default",
   "source_id": "selunecraft://v0.2.1/sol-spec",
-  "source_rev": "2aa69a7+post-land-live-r1",
+  "source_rev": "83e18f0+clean-receipts-r2",
   "classes": [
     {
       "id": "Artifact"
@@ -163,8 +163,28 @@
       "range": "Requirement"
     },
     {
-      "rel": "verifies_evidence",
+      "name": "verifies_evidence",
       "domain": "VerificationReceipt",
+      "range": "EvidenceClass"
+    },
+    {
+      "name": "governs_cell",
+      "domain": "SpecDocument",
+      "range": "WorktreeCell"
+    },
+    {
+      "name": "verifies_formal",
+      "domain": "VerificationReceipt",
+      "range": "FormalArtifact"
+    },
+    {
+      "name": "verifies_spec",
+      "domain": "VerificationReceipt",
+      "range": "SpecDocument"
+    },
+    {
+      "name": "tracks_evidence",
+      "domain": "SpecDocument",
       "range": "EvidenceClass"
     }
   ],
@@ -900,27 +920,58 @@
     {
       "id": "ev:reducer_injection",
       "class_id": "EvidenceClass",
-      "label": "reducer_injection"
+      "label": "reducer_injection",
+      "props": {
+        "status": "PASS",
+        "scope": "cdp_fault_matrix_f1_f9",
+        "faults_passed": 9
+      }
     },
     {
       "id": "ev:trusted_chromium_input",
       "class_id": "EvidenceClass",
-      "label": "trusted_chromium_input"
+      "label": "trusted_chromium_input",
+      "props": {
+        "status": "PASS",
+        "scope": "headed_wayland_gpu_60s",
+        "gpu_p95_ms": 10.4,
+        "max_save_dom_ms": 6.8,
+        "autosave_slices": 25
+      }
     },
     {
       "id": "ev:physical_host_input",
       "class_id": "EvidenceClass",
-      "label": "physical_host_input"
+      "label": "physical_host_input",
+      "props": {
+        "status": "OPEN_HOST_REQUIRED",
+        "scope": "physical_host_not_requested",
+        "reason": "Requires live user --physical-check on headed device"
+      }
     },
     {
       "id": "ev:in_page_audio_meter",
       "class_id": "EvidenceClass",
-      "label": "in_page_audio_meter"
+      "label": "in_page_audio_meter",
+      "props": {
+        "status": "PASS",
+        "scope": "headed_60s_plus_f1_f6_in_page_audio",
+        "ost_switches": 1
+      }
     },
     {
       "id": "ev:host_pipewire_pcm",
       "class_id": "EvidenceClass",
-      "label": "host_pipewire_pcm"
+      "label": "host_pipewire_pcm",
+      "props": {
+        "status": "PASS",
+        "scope": "virtual_sink_1024_2048",
+        "speaker_monitor": "OPEN_HOST_REQUIRED",
+        "pcm_1024_clip": 0,
+        "pcm_2048_clip": 0,
+        "headroom_margin_db": 2.397,
+        "stream_binding": true
+      }
     },
     {
       "id": "fault:F1",
@@ -1088,48 +1139,82 @@
       }
     },
     {
-      "id": "rcpt:live-host-r1",
-      "class_id": "VerificationReceipt",
-      "label": "Tier-3 Live Host Playtest Receipt r1 (PASS exit=0, 1024+2048 PipeWire + RTX GPU + F1-F9)",
+      "id": "mp:combined_mix_headroom_ok",
+      "class_id": "MoonProveContract",
+      "label": "ost_sfx_prove.mbt::combined_mix_headroom_ok",
       "props": {
-        "artifact_path": "games/selunecraft/audit/live-playtest-host-receipt-r1.json",
-        "sha256": "f5f6dbfd9f7c478882086dc792a260eaa8822a59d8848e2aec097ecbbe29c00b",
-        "overall_verdict": "PASS",
-        "gpu_p95_ms": 10.4,
-        "gpu_p99_ms": 11.0,
-        "gpu_max_ms": 48.4,
-        "pcm_1024_clip": 0,
-        "pcm_2048_clip": 0,
-        "pcm_1024_dropouts": 0,
-        "pcm_2048_dropouts": 0,
-        "pcm_sync_err_ms": 0.0,
-        "faults_passed": 9,
-        "assets_verified": 36,
-        "physical_host_input": "OPEN_HOST_REQUIRED"
+        "file": "games/selunecraft/src/formal_kernels/ost_sfx_prove.mbt",
+        "proved_default": true,
+        "proved_machine_int": true
       }
     },
     {
-      "id": "rcpt:moon-prove-52x2",
+      "id": "rcpt:moon-prove-53x2",
       "class_id": "VerificationReceipt",
-      "label": "moon prove formal_kernels Receipt (52/52 default + 52/52 machine-int)",
+      "label": "moon prove formal_kernels Receipt (53/53 default + 53/53 machine-int, clean tree)",
       "props": {
         "artifact_path": "games/selunecraft/src/formal_kernels/moon-prove.receipt.txt",
-        "sha256": "daac7445b36fe15169581e189cf0c3e4c120f672bab6924ac482e1edb7c9429b",
-        "default_goals": 52,
-        "machine_int_goals": 52,
+        "sha256": "b57e23706aef797af1e8e186b86173af2bac65d2f51d6334eb6e341c78f8c7b2",
+        "commit": "83e18f0cfc2158a3ab6bd2a57a73a00ef56f5481",
+        "default_goals": 53,
+        "machine_int_goals": 53,
         "warnings": 0
       }
     },
     {
-      "id": "rcpt:mars-110-rows",
+      "id": "rcpt:mars-113-rows",
       "class_id": "VerificationReceipt",
-      "label": "MARS 1.0 Ledger SeluneCraftV2 (110 rows, 62 verified x-code-pin bindings, 0 diagnostics)",
+      "label": "MARS 1.0 Ledger SeluneCraftV2 (113 rows, 69 native code_pin directives, 0 diagnostics)",
       "props": {
         "artifact_path": "games/selunecraft/obligations.mars",
-        "sha256": "5a40e0c13f63aacf86982d1e17d0ade853c1b452afc7f3e93a5c16bd535c4c4b",
-        "rows": 110,
-        "code_pins_verified": 62,
-        "diagnostics": 0
+        "sha256": "560ebdca202dd62d96a15425f764c98e383f207b3e2c51415e21923d64747c6e",
+        "rows": 113,
+        "native_code_pins": 69,
+        "diagnostics": 0,
+        "negative_controls": "MARS-E052+MARS-E056"
+      }
+    },
+    {
+      "id": "rcpt:verify-mbt-r2",
+      "class_id": "VerificationReceipt",
+      "label": "Pure-MoonBit verify_mbt E2E Receipt r2 (clean tree, fault hooks absent in prod)",
+      "props": {
+        "artifact_path": "games/selunecraft/spec/receipts/verify-mbt-e2e-r2.txt",
+        "sha256": "70c57a3179bee32bb37e5e014e648d756fc7992ad8a66d5d0086b1c98b1e72e0",
+        "commit": "83e18f0cfc2158a3ab6bd2a57a73a00ef56f5481",
+        "overall_verdict": "PASS"
+      }
+    },
+    {
+      "id": "rcpt:live-host-r2",
+      "class_id": "VerificationReceipt",
+      "label": "Tier-3 Live Host Playtest Receipt r2 (clean tree, exit=0, 1024+2048 PipeWire + RTX GPU + F1-F9)",
+      "props": {
+        "artifact_path": "games/selunecraft/spec/receipts/live-playtest-host-receipt-r2.json",
+        "sha256": "1b5bc53c9ae4931d8fda5fdda37baf18fcf1927d38b9faf9d6802b881d4f4fe7",
+        "summary_receipt_path": "games/selunecraft/spec/receipts/live-playtest-host-r2.receipt.txt",
+        "ci_receipt_path": "games/selunecraft/spec/receipts/live-playtest-ci-receipt-r2.json",
+        "commit": "83e18f0cfc2158a3ab6bd2a57a73a00ef56f5481",
+        "git_dirty": false,
+        "overall_verdict": "PASS",
+        "gpu_p95_ms": 10.4,
+        "gpu_p99_ms": 11.1,
+        "gpu_max_ms": 66.4,
+        "max_combined_save_dom_ms": 6.8,
+        "autosave_slices": 25,
+        "pcm_1024_clip": 0,
+        "pcm_2048_clip": 0,
+        "pcm_1024_headroom_margin_db": 2.397,
+        "pcm_2048_headroom_margin_db": 2.365,
+        "pcm_1024_stream_linked": true,
+        "pcm_2048_stream_linked": true,
+        "pcm_sync_pulses": 3,
+        "pcm_sync_err_ms": 0.0,
+        "adaptive_ost_switches": 1,
+        "faults_passed": 9,
+        "assets_verified": 36,
+        "physical_host_input": "OPEN_HOST_REQUIRED",
+        "speaker_monitor": "OPEN_HOST_REQUIRED"
       }
     }
   ],
@@ -1628,11 +1713,6 @@
       "src": "mp:effective_fov_deg",
       "dst": "req:SC2-NAV-009",
       "rel": "proves_req"
-    },
-    {
-      "src": "mp:nav_lock_policy",
-      "dst": "mod:browser_host",
-      "rel": "called_by"
     },
     {
       "src": "mp:nav_lock_policy",
@@ -2365,24 +2445,389 @@
       "rel": "owns_formal"
     },
     {
-      "src": "rcpt:live-host-r1",
-      "rel": "verifies_evidence",
-      "dst": "ev:reducer_injection"
+      "src": "mp:nav_lock_policy",
+      "dst": "mod:bridge",
+      "rel": "called_by"
     },
     {
-      "src": "rcpt:live-host-r1",
-      "rel": "verifies_evidence",
-      "dst": "ev:trusted_chromium_input"
+      "src": "mp:nav_lock_policy",
+      "dst": "mod:web_main",
+      "rel": "called_by"
     },
     {
-      "src": "rcpt:live-host-r1",
-      "rel": "verifies_evidence",
-      "dst": "ev:in_page_audio_meter"
+      "src": "mp:audio_reduce_event",
+      "dst": "mod:bridge",
+      "rel": "called_by"
     },
     {
-      "src": "rcpt:live-host-r1",
-      "rel": "verifies_evidence",
-      "dst": "ev:host_pipewire_pcm"
+      "src": "mp:audio_probe_step",
+      "dst": "mod:bridge",
+      "rel": "called_by"
+    },
+    {
+      "src": "mp:audio_next_action",
+      "dst": "mod:bridge",
+      "rel": "called_by"
+    },
+    {
+      "src": "mp:audio_prompt_visible",
+      "dst": "mod:bridge",
+      "rel": "called_by"
+    },
+    {
+      "src": "mp:audio_prompt_visible",
+      "dst": "mod:web_main",
+      "rel": "called_by"
+    },
+    {
+      "src": "mp:combined_mix_headroom_ok",
+      "dst": "mod:mixer",
+      "rel": "called_by"
+    },
+    {
+      "src": "mp:combined_mix_headroom_ok",
+      "dst": "req:SC2-SFX-006",
+      "rel": "proves_req"
+    },
+    {
+      "src": "mp:combined_mix_headroom_ok",
+      "dst": "req:SC2-SFX-007",
+      "rel": "proves_req"
+    },
+    {
+      "src": "cell:02",
+      "dst": "mp:combined_mix_headroom_ok",
+      "rel": "owns_formal"
+    },
+    {
+      "src": "spec:cell15-contracts",
+      "dst": "cell:01",
+      "rel": "governs_cell"
+    },
+    {
+      "src": "spec:cell15-contracts",
+      "dst": "cell:02",
+      "rel": "governs_cell"
+    },
+    {
+      "src": "spec:cell15-contracts",
+      "dst": "cell:03",
+      "rel": "governs_cell"
+    },
+    {
+      "src": "spec:cell15-contracts",
+      "dst": "cell:04",
+      "rel": "governs_cell"
+    },
+    {
+      "src": "spec:cell15-contracts",
+      "dst": "cell:05",
+      "rel": "governs_cell"
+    },
+    {
+      "src": "spec:cell15-contracts",
+      "dst": "cell:06",
+      "rel": "governs_cell"
+    },
+    {
+      "src": "spec:cell15-contracts",
+      "dst": "cell:07",
+      "rel": "governs_cell"
+    },
+    {
+      "src": "spec:cell15-contracts",
+      "dst": "cell:08",
+      "rel": "governs_cell"
+    },
+    {
+      "src": "spec:cell15-contracts",
+      "dst": "cell:09",
+      "rel": "governs_cell"
+    },
+    {
+      "src": "spec:cell15-contracts",
+      "dst": "cell:10",
+      "rel": "governs_cell"
+    },
+    {
+      "src": "spec:cell15-contracts",
+      "dst": "cell:11",
+      "rel": "governs_cell"
+    },
+    {
+      "src": "spec:cell15-contracts",
+      "dst": "cell:12",
+      "rel": "governs_cell"
+    },
+    {
+      "src": "spec:cell15-contracts",
+      "dst": "cell:13",
+      "rel": "governs_cell"
+    },
+    {
+      "src": "spec:cell15-contracts",
+      "dst": "cell:14",
+      "rel": "governs_cell"
+    },
+    {
+      "src": "spec:cell15-contracts",
+      "dst": "cell:15",
+      "rel": "governs_cell"
+    },
+    {
+      "src": "spec:sol-v021",
+      "dst": "ev:reducer_injection",
+      "rel": "tracks_evidence"
+    },
+    {
+      "src": "spec:sol-v021",
+      "dst": "ev:trusted_chromium_input",
+      "rel": "tracks_evidence"
+    },
+    {
+      "src": "spec:sol-v021",
+      "dst": "ev:in_page_audio_meter",
+      "rel": "tracks_evidence"
+    },
+    {
+      "src": "spec:sol-v021",
+      "dst": "ev:host_pipewire_pcm",
+      "rel": "tracks_evidence"
+    },
+    {
+      "src": "spec:sol-v021",
+      "dst": "ev:physical_host_input",
+      "rel": "tracks_evidence"
+    },
+    {
+      "src": "rcpt:moon-prove-53x2",
+      "dst": "mp:clamp_pitch_mrad",
+      "rel": "verifies_formal"
+    },
+    {
+      "src": "rcpt:moon-prove-53x2",
+      "dst": "mp:clamp_delta",
+      "rel": "verifies_formal"
+    },
+    {
+      "src": "rcpt:moon-prove-53x2",
+      "dst": "mp:apply_pitch_step_mrad",
+      "rel": "verifies_formal"
+    },
+    {
+      "src": "rcpt:moon-prove-53x2",
+      "dst": "mp:clamp_fov_deg",
+      "rel": "verifies_formal"
+    },
+    {
+      "src": "rcpt:moon-prove-53x2",
+      "dst": "mp:effective_fov_deg",
+      "rel": "verifies_formal"
+    },
+    {
+      "src": "rcpt:moon-prove-53x2",
+      "dst": "mp:nav_lock_policy",
+      "rel": "verifies_formal"
+    },
+    {
+      "src": "rcpt:moon-prove-53x2",
+      "dst": "mp:nav_zero_sample_step",
+      "rel": "verifies_formal"
+    },
+    {
+      "src": "rcpt:moon-prove-53x2",
+      "dst": "mp:nav_frame_heading",
+      "rel": "verifies_formal"
+    },
+    {
+      "src": "rcpt:moon-prove-53x2",
+      "dst": "mp:nav_reset_epoch",
+      "rel": "verifies_formal"
+    },
+    {
+      "src": "rcpt:moon-prove-53x2",
+      "dst": "mp:budgeted_slice_admit",
+      "rel": "verifies_formal"
+    },
+    {
+      "src": "rcpt:moon-prove-53x2",
+      "dst": "mp:water_exit_clearance",
+      "rel": "verifies_formal"
+    },
+    {
+      "src": "rcpt:moon-prove-53x2",
+      "dst": "mp:clamp_volume_pct",
+      "rel": "verifies_formal"
+    },
+    {
+      "src": "rcpt:moon-prove-53x2",
+      "dst": "mp:effective_volume_pct",
+      "rel": "verifies_formal"
+    },
+    {
+      "src": "rcpt:moon-prove-53x2",
+      "dst": "mp:underwater_cutoff_hz",
+      "rel": "verifies_formal"
+    },
+    {
+      "src": "rcpt:moon-prove-53x2",
+      "dst": "mp:step_footstep_stride",
+      "rel": "verifies_formal"
+    },
+    {
+      "src": "rcpt:moon-prove-53x2",
+      "dst": "mp:wrap_ost_track_index",
+      "rel": "verifies_formal"
+    },
+    {
+      "src": "rcpt:moon-prove-53x2",
+      "dst": "mp:step_ost_track_index",
+      "rel": "verifies_formal"
+    },
+    {
+      "src": "rcpt:moon-prove-53x2",
+      "dst": "mp:audio_reduce_event",
+      "rel": "verifies_formal"
+    },
+    {
+      "src": "rcpt:moon-prove-53x2",
+      "dst": "mp:audio_probe_step",
+      "rel": "verifies_formal"
+    },
+    {
+      "src": "rcpt:moon-prove-53x2",
+      "dst": "mp:audio_next_action",
+      "rel": "verifies_formal"
+    },
+    {
+      "src": "rcpt:moon-prove-53x2",
+      "dst": "mp:audio_prompt_visible",
+      "rel": "verifies_formal"
+    },
+    {
+      "src": "rcpt:moon-prove-53x2",
+      "dst": "mp:ost_switch_allowed",
+      "rel": "verifies_formal"
+    },
+    {
+      "src": "rcpt:moon-prove-53x2",
+      "dst": "mp:biome_hysteresis_step",
+      "rel": "verifies_formal"
+    },
+    {
+      "src": "rcpt:moon-prove-53x2",
+      "dst": "mp:ost_single_flight",
+      "rel": "verifies_formal"
+    },
+    {
+      "src": "rcpt:moon-prove-53x2",
+      "dst": "mp:equal_power_mix_envelope",
+      "rel": "verifies_formal"
+    },
+    {
+      "src": "rcpt:moon-prove-53x2",
+      "dst": "mp:lufs_trim_delta",
+      "rel": "verifies_formal"
+    },
+    {
+      "src": "rcpt:moon-prove-53x2",
+      "dst": "mp:headroom_plan",
+      "rel": "verifies_formal"
+    },
+    {
+      "src": "rcpt:moon-prove-53x2",
+      "dst": "mp:step_footstep_with_grace",
+      "rel": "verifies_formal"
+    },
+    {
+      "src": "rcpt:moon-prove-53x2",
+      "dst": "mp:validate_panner_coords_mm",
+      "rel": "verifies_formal"
+    },
+    {
+      "src": "rcpt:moon-prove-53x2",
+      "dst": "mp:listener_sync_valid",
+      "rel": "verifies_formal"
+    },
+    {
+      "src": "rcpt:moon-prove-53x2",
+      "dst": "mp:sfx_queue_step",
+      "rel": "verifies_formal"
+    },
+    {
+      "src": "rcpt:moon-prove-53x2",
+      "dst": "mp:combined_mix_headroom_ok",
+      "rel": "verifies_formal"
+    },
+    {
+      "src": "rcpt:mars-113-rows",
+      "dst": "qnt:navigation_and_input",
+      "rel": "verifies_formal"
+    },
+    {
+      "src": "rcpt:mars-113-rows",
+      "dst": "qnt:audio_autoplay_liveness",
+      "rel": "verifies_formal"
+    },
+    {
+      "src": "rcpt:mars-113-rows",
+      "dst": "qnt:ost_antichurn_and_transport",
+      "rel": "verifies_formal"
+    },
+    {
+      "src": "rcpt:mars-113-rows",
+      "dst": "qnt:sfx_gain_and_liveness",
+      "rel": "verifies_formal"
+    },
+    {
+      "src": "rcpt:mars-113-rows",
+      "dst": "spec:sol-v021",
+      "rel": "verifies_spec"
+    },
+    {
+      "src": "rcpt:verify-mbt-r2",
+      "dst": "spec:sol-v021",
+      "rel": "verifies_spec"
+    },
+    {
+      "src": "rcpt:verify-mbt-r2",
+      "dst": "ev:trusted_chromium_input",
+      "rel": "verifies_evidence"
+    },
+    {
+      "src": "rcpt:verify-mbt-r2",
+      "dst": "ev:in_page_audio_meter",
+      "rel": "verifies_evidence"
+    },
+    {
+      "src": "rcpt:live-host-r2",
+      "dst": "spec:sol-v021",
+      "rel": "verifies_spec"
+    },
+    {
+      "src": "rcpt:live-host-r2",
+      "dst": "ev:reducer_injection",
+      "rel": "verifies_evidence"
+    },
+    {
+      "src": "rcpt:live-host-r2",
+      "dst": "ev:trusted_chromium_input",
+      "rel": "verifies_evidence"
+    },
+    {
+      "src": "rcpt:live-host-r2",
+      "dst": "ev:in_page_audio_meter",
+      "rel": "verifies_evidence"
+    },
+    {
+      "src": "rcpt:live-host-r2",
+      "dst": "ev:host_pipewire_pcm",
+      "rel": "verifies_evidence"
+    },
+    {
+      "src": "rcpt:live-host-r2",
+      "dst": "ev:physical_host_input",
+      "rel": "verifies_evidence"
     }
   ]
 }

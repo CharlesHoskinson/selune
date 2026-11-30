@@ -1,0 +1,25 @@
+SUITE playtest_live_host_and_ci
+REPO moonbit-agentic-platform
+COMMIT 83e18f0cfc2158a3ab6bd2a57a73a00ef56f5481
+TREE 7776a731d7ea5a65ea4c193048f2461c15548c28
+GIT_DIRTY false
+TIMESTAMP_UTC 2026-11-30T11:19:03Z
+HOST_RECEIPT_JSON spec/receipts/live-playtest-host-receipt-r2.json
+HOST_RECEIPT_JSON_SHA256 1b5bc53c9ae4931d8fda5fdda37baf18fcf1927d38b9faf9d6802b881d4f4fe7
+CI_RECEIPT_JSON spec/receipts/live-playtest-ci-receipt-r2.json
+CI_RECEIPT_JSON_SHA256 f4578ad97bb1b90b4c7dd8447f7a1555bee5cd385a4f8bf7e6efdd950c21b58b
+
+EVIDENCE_CLASS reducer_injection=PASS scope=cdp_fault_matrix_f1_f9
+EVIDENCE_CLASS trusted_chromium_input=PASS scope=headed_wayland_gpu_60s
+EVIDENCE_CLASS in_page_audio_meter=PASS scope=headed_60s_plus_f1_f6_in_page_audio
+EVIDENCE_CLASS host_pipewire_pcm=PASS scope=virtual_sink_1024_2048 speaker_monitor=OPEN_HOST_REQUIRED
+EVIDENCE_CLASS physical_host_input=OPEN_HOST_REQUIRED scope=physical_host_not_requested
+
+PCM_1024 clipped=0 peak_db=-2.397 margin_db=2.397 mean_db=-26.49 dropouts=0 sync_err_ms=0.0 stream_linked=True
+PCM_2048 clipped=0 peak_db=-2.365 margin_db=2.365 mean_db=-26.2 dropouts=0 sync_err_ms=0.0 stream_linked=True
+GPU_ENDURANCE p95_ms=10.4 p99_ms=11.1 max_ms=66.4 max_save_dom_ms=6.8 autosave_slices=25
+SWEEPS locked_rad=-6.48 drag_rad=-7.296 kb_rad=6.5646
+ADAPTIVE_OST switches=1 tracks=ost_02_sunlit_moonmeadow,ost_09_ripples_at_the_edge_of_sleep seam_switches=0
+CI_VERDICT PASS faults_passed=9/9
+
+PASS playtest_live_host_virtual_sink_1024_2048_and_ci (host_claim_closed=false: physical_host_input and speaker_monitor remain OPEN_HOST_REQUIRED)
