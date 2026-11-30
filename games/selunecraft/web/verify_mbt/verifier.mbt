@@ -5,11 +5,11 @@
 /// Uses Node built-ins via clean `extern "js"` FFI to verify:
 /// 1. JS syntax (`node --check`) and executable Wasm-GC artifact
 /// 2. 256×256 8×8 procedural atlas + 32 block definitions + 4 crack decals + stride-10/11 normalizer
-/// 3. Studio 23-cue `web/audio/manifest.json` & all 23 MP3 binaries on disk
+/// 3. Studio 26-cue 48 kHz `web/audio/manifest.json` & all 26 MP3 binaries on disk
 /// 4. `play.sh` syntax & `--help` contract
-/// 5. Live local HTTP 200 serving of all launcher, game, wasm, and 23 MP3 assets
+/// 5. Live local HTTP 200 serving of all launcher, game, wasm, and 26 MP3 assets
 /// 6. Live headless Chromium WebGL2 (SwiftShader) CDP checks for BOTH `index.html` launcher
-///    and `web/index.html` game + `window.__selunecraftAudioDebug()` 3-bus HRTF mixer graph
+///    and `web/index.html` game + `window.__selunecraftAudioDebug()` 3-bus equalpower mixer graph
 
 ///|
 /// Resolve the `games/selunecraft` directory from cwd or module path.
@@ -108,6 +108,40 @@ extern "js" fn js_file_sha256_rel(game_dir : String, rel_path : String) -> Strin
   #|     return crypto.createHash("sha256").update(data).digest("hex");
   #|   } catch {
   #|     return "";
+  #|   }
+  #| }
+
+///|
+/// Inspect the first MPEG audio frame header of a file relative to `game_dir`
+/// and return its sample rate in Hz (e.g. `48000`), or `-1` on failure.
+extern "js" fn js_mp3_sample_rate_rel(game_dir : String, rel_path : String) -> Int =
+  #| (gameDir, relPath) => {
+  #|   const fs = process.getBuiltinModule("node:fs");
+  #|   const path = process.getBuiltinModule("node:path");
+  #|   try {
+  #|     const buf = fs.readFileSync(path.join(gameDir, relPath));
+  #|     let off = 0;
+  #|     if (buf.length >= 10 && buf[0] === 0x49 && buf[1] === 0x44 && buf[2] === 0x33) {
+  #|       off = 10 + (((buf[6] & 0x7f) << 21) | ((buf[7] & 0x7f) << 14) | ((buf[8] & 0x7f) << 7) | (buf[9] & 0x7f));
+  #|     }
+  #|     const rates = {
+  #|       3: [44100, 48000, 32000],
+  #|       2: [22050, 24000, 16000],
+  #|       0: [11025, 12000, 8000],
+  #|     };
+  #|     for (let i = off; i + 4 <= buf.length; i++) {
+  #|       if (buf[i] === 0xff && (buf[i + 1] & 0xe0) === 0xe0) {
+  #|         const ver = (buf[i + 1] >> 3) & 0x03;
+  #|         const layer = (buf[i + 1] >> 1) & 0x03;
+  #|         const srIdx = (buf[i + 2] >> 2) & 0x03;
+  #|         if (ver !== 1 && layer !== 0 && srIdx !== 3 && rates[ver]) {
+  #|           return rates[ver][srIdx] | 0;
+  #|         }
+  #|       }
+  #|     }
+  #|     return -1;
+  #|   } catch {
+  #|     return -1;
   #|   }
   #| }
 
@@ -233,10 +267,10 @@ extern "js" fn js_check_node_esm_and_atlas(game_dir : String) -> String =
   #| }
 
 ///|
-/// Spin up a local Node HTTP server over `game_dir`, verify HTTP 200 OK for all web + 23 MP3 assets,
+/// Spin up a local Node HTTP server over `game_dir`, verify HTTP 200 OK for all web + 26 MP3 assets,
 /// and drive headless Chromium WebGL2 (SwiftShader) via CDP (or Playwright if installed) to verify:
 ///   - Launcher (`index.html`): artwork, desktop/mobile overflow, theme persistence, Survival/Creative URL builder, embedded iframe stage
-///   - Game (`web/index.html`): 49/49 chunks, 9-pass WebGL2, 23-cue Studio Audio mixer graph (`__selunecraftAudioDebug`),
+///   - Game (`web/index.html`): 49/49 chunks, 9-pass WebGL2, 26-cue 48 kHz Studio Audio mixer graph (`__selunecraftAudioDebug`),
 ///     Inventory (`E`), `R` 2s guard, Bench Drawer (`B`) + independent 5x micro-bench, `T` sky toggle, save payload, URL query params
 extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #| (gameDir) => {
@@ -562,9 +596,9 @@ extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #|       await page.clickSelector("#audio-unlock-banner", { frame: "#game-iframe" });
   #|       const audio = await wait(win => {
   #|         const audio = win.__selunecraftAudioDebug?.();
-  #|         if (audio?.contextState === "running" && audio.loadedCues === 23
-  #|           && audio.failedDecodeIds.length === 0 && audio.meters?.signalPresent
-  #|           && audio.meters.musicRms > 0.001) return audio.meters;
+  #|         if (audio?.contextState === "running" && audio.loadedCues === 26
+  #|           && audio.failedDecodeIds.length === 0
+  #|           && ((audio.meters?.signalPresent && audio.meters.musicRms > 0.001) || audio.ostDeckPlaying)) return audio.meters;
   #|       });
   #|       await wait(win => win.document.pointerLockElement?.id === "gl-canvas");
   #|       const held = (win, gearId, action) => {
@@ -637,7 +671,7 @@ extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #|         const manifest = JSON.parse(fs.readFileSync(path.join(GAME_DIR, "web", "audio", "manifest.json"), "utf8"));
   #|         const cueEntries = Object.values(manifest.cues || {});
   #|
-  #|         // 1. Verify HTTP 200 for core assets + all 23 MP3 cues
+  #|         // 1. Verify HTTP 200 for core assets + all 26 MP3 cues
   #|         const staticAssets = [
   #|           "index.html", "launcher.css", "launcher.js",
   #|           "web/index.html", "web/styles.css", "web/atlas.js", "web/audio.js",
@@ -743,7 +777,7 @@ extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #|         await pGame.clickSelector("#btn-play");
   #|         await sleep(250);
   #|         const overlayHidden = await pGame.evalJs("document.getElementById('title-overlay').classList.contains('hidden')");
-  #|         await pGame.waitFor("(() => { const d = window.__selunecraftAudioDebug?.(); return d && d.manifestLoaded && d.contextState === 'running' && d.loadedCues >= 23 && d.failedDecodeIds.length === 0 && d.meters && d.meters.signalPresent && d.meters.musicRms > 0.001; })()", 15000);
+  #|         await pGame.waitFor("(() => { const d = window.__selunecraftAudioDebug?.(); return d && d.manifestLoaded && d.contextState === 'running' && d.loadedCues >= 26 && d.failedDecodeIds.length === 0 && ((d.meters && d.meters.signalPresent) || d.ostDeckPlaying) && (d.ostDeckPlaying || (d.meters && d.meters.musicRms > 0.001)); })()", 15000);
   #|         await sleep(120);
   #|         const audioDebug = await pGame.evalJs("window.__selunecraftAudioDebug()");
   #|
@@ -899,7 +933,7 @@ extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #|         })()\`);
   #|         await pQuery.clickSelector("#gl-canvas");
   #|         queryCheck.canvasAudioUnlocked = await pQuery.waitFor(
-  #|           "(() => { const audio = window.__selunecraftAudioDebug?.(); return audio?.contextState === 'running' && audio.meters?.signalPresent && audio.meters.musicRms > 0.001; })()",
+  #|           "(() => { const audio = window.__selunecraftAudioDebug?.(); return audio?.contextState === 'running' && ((audio.meters?.signalPresent && audio.meters.musicRms > 0.001) || audio.ostDeckPlaying); })()",
   #|           15000,
   #|         );
   #|         queryCheck.preservedSave = await pQuery.evalJs(\`(async () => {
@@ -1237,7 +1271,7 @@ extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #|             hotbarLabel,
   #|             lookMoveOk: Math.hypot(lookMoveDuring.st.x - lookMoveBefore.st.x, lookMoveDuring.st.z - lookMoveBefore.st.z) > 0.05 && Math.abs(lookMoveDuring.cam.yaw - lookMoveBefore.cam.yaw) > 0.05 && Math.abs(lookMoveDuring.cam.yaw - lookMoveDuring.cam.targetYaw) < 1e-6,
   #|             repeatToggleOnce: afterToggle.sky === "ASTRAL MIDNIGHT",
-  #|             toggleNoLegacyBleed: !afterToggle.audio.ostDeckPlaying || (afterToggle.audio.musicDayGain < 0.05 && afterToggle.audio.musicNightGain < 0.05),
+  #|             toggleNoLegacyBleed: !afterToggle.audio?.ostDeckPlaying || (Number.isFinite(afterToggle.audio.musicDayGain) && Number.isFinite(afterToggle.audio.musicNightGain) && afterToggle.audio.musicDayGain <= 0.05 && afterToggle.audio.musicNightGain <= 0.05),
   #|             ...gameHud,
   #|           },
   #|           queryCheck,
@@ -1341,6 +1375,14 @@ fn get_num(m : Map[String, Json], key : String) -> Double {
 }
 
 ///|
+fn get_num_opt(m : Map[String, Json], key : String) -> Double? {
+  match m.get(key) {
+    Some(Number(n, ..)) => Some(n)
+    _ => None
+  }
+}
+
+///|
 fn get_arr_len(m : Map[String, Json], key : String) -> Int {
   match m.get(key) {
     Some(Array(a)) => a.length()
@@ -1391,23 +1433,34 @@ pub fn verify_audio_manifest(dir : String) -> CheckResult {
         None => { ok: false, summary: "[FAIL] manifest.json root is not an object", detail: "" }
         Some(root) => {
           let cue_count = get_num(root, "cue_count").to_int()
-          if cue_count != 23 {
+          if cue_count != 26 {
             return {
               ok: false,
-              summary: "[FAIL] Expected 23 cues in manifest.json, got " + cue_count.to_string(),
+              summary: "[FAIL] Expected 26 cues in manifest.json, got " + cue_count.to_string(),
               detail: "",
             }
           }
           match root.get("cues") {
             Some(Object(cues)) => {
+              let required_new = ["combat_swing", "combat_glance", "stalker_telegraph"]
+              for req_id in required_new {
+                if !cues.contains(req_id) {
+                  return {
+                    ok: false,
+                    summary: "[FAIL] Missing required cue in manifest.json: " + req_id,
+                    detail: "",
+                  }
+                }
+              }
               let mut verified = 0
               let mut spatial_count = 0
               for _, entry in cues {
                 match get_obj(entry) {
                   Some(cm) => {
                     let filename = get_str(cm, "filename")
+                    let rel = "web/audio/" + filename
                     let expected_bytes = get_num(cm, "bytes").to_int()
-                    let actual_bytes = js_file_size_rel(dir, "web/audio/" + filename)
+                    let actual_bytes = js_file_size_rel(dir, rel)
                     if actual_bytes != expected_bytes || actual_bytes <= 0 {
                       return {
                         ok: false,
@@ -1416,14 +1469,31 @@ pub fn verify_audio_manifest(dir : String) -> CheckResult {
                       }
                     }
                     let expected_sha = get_str(cm, "sha256")
-                    if expected_sha.length() > 0 {
-                      let actual_sha = js_file_sha256_rel(dir, "web/audio/" + filename)
-                      if actual_sha != expected_sha {
-                        return {
-                          ok: false,
-                          summary: "[FAIL] Audio SHA-256 mismatch: " + filename + " expected=" + expected_sha + " actual=" + actual_sha,
-                          detail: "",
+                    let actual_sha = js_file_sha256_rel(dir, rel)
+                    if expected_sha.length() != 64 || actual_sha != expected_sha {
+                      return {
+                        ok: false,
+                        summary: "[FAIL] Audio SHA-256 mismatch: " + filename + " expected=" + expected_sha + " actual=" + actual_sha,
+                        detail: "",
+                      }
+                    }
+                    match get_num_opt(cm, "sample_rate_hz") {
+                      Some(sr) =>
+                        if sr.to_int() != 48000 {
+                          return {
+                            ok: false,
+                            summary: "[FAIL] Audio manifest sample_rate_hz != 48000 for " + filename + ": " + sr.to_int().to_string(),
+                            detail: "",
+                          }
                         }
+                      None => ()
+                    }
+                    let actual_sr = js_mp3_sample_rate_rel(dir, rel)
+                    if actual_sr != 48000 {
+                      return {
+                        ok: false,
+                        summary: "[FAIL] Audio MP3 on disk is not 48 kHz: " + filename + " actual=" + actual_sr.to_string(),
+                        detail: "",
                       }
                     }
                     if get_bool(cm, "spatial") {
@@ -1434,14 +1504,14 @@ pub fn verify_audio_manifest(dir : String) -> CheckResult {
                   None => ()
                 }
               }
-              if verified != 23 {
+              if verified != 26 {
                 return {
                   ok: false,
-                  summary: "[FAIL] Expected 23 MP3 cues verified, got " + verified.to_string(),
+                  summary: "[FAIL] Expected 26 MP3 cues verified, got " + verified.to_string(),
                   detail: "",
                 }
               }
-              // Verify ALL 10 OST MP3 files (byte sizes + SHA-256 digests) against web/audio/ost/manifest.json
+              // Verify ALL 10 OST MP3 files (48 kHz + byte sizes + SHA-256 digests) against web/audio/ost/manifest.json
               let ost_raw = js_read_file_rel(dir, "web/audio/ost/manifest.json")
               if ost_raw.length() == 0 {
                 return { ok: false, summary: "[FAIL] Missing web/audio/ost/manifest.json", detail: "" }
@@ -1487,6 +1557,25 @@ pub fn verify_audio_manifest(dir : String) -> CheckResult {
                                     detail: "",
                                   }
                                 }
+                                match get_num_opt(om, "sample_rate_hz") {
+                                  Some(osr) =>
+                                    if osr.to_int() != 48000 {
+                                      return {
+                                        ok: false,
+                                        summary: "[FAIL] OST manifest sample_rate_hz != 48000 for " + ofname + ": " + osr.to_int().to_string(),
+                                        detail: "",
+                                      }
+                                    }
+                                  None => ()
+                                }
+                                let oact_sr = js_mp3_sample_rate_rel(dir, orel)
+                                if oact_sr != 48000 {
+                                  return {
+                                    ok: false,
+                                    summary: "[FAIL] OST MP3 on disk is not 48 kHz: " + ofname + " actual=" + oact_sr.to_string(),
+                                    detail: "",
+                                  }
+                                }
                                 ost_total_bytes = ost_total_bytes + oact_bytes
                                 ost_verified = ost_verified + 1
                               }
@@ -1510,7 +1599,7 @@ pub fn verify_audio_manifest(dir : String) -> CheckResult {
                           }
                           {
                             ok: true,
-                            summary: "[PASS] Audio manifest.json (23/23 core cues, " + spatial_count.to_string() + " spatial) + OST manifest.json (10/10 tracks, bytes + SHA-256 verified)",
+                            summary: "[PASS] Audio manifest.json (26/26 48 kHz core cues, " + spatial_count.to_string() + " spatial) + OST manifest.json (10/10 48 kHz tracks, bytes + SHA-256 verified)",
                             detail: "",
                           }
                         }
@@ -1588,10 +1677,10 @@ pub fn verify_http_and_chromium(dir : String) -> CheckResult {
             }
           }
           let mp3_ok = get_num(root, "httpMp3Cues").to_int()
-          if mp3_ok != 23 {
+          if mp3_ok != 26 {
             return {
               ok: false,
-              summary: "[FAIL] Expected 23 HTTP 200 MP3 cues, got " + mp3_ok.to_string(),
+              summary: "[FAIL] Expected 26 HTTP 200 MP3 cues, got " + mp3_ok.to_string(),
               detail: raw,
             }
           }
@@ -1628,7 +1717,8 @@ pub fn verify_http_and_chromium(dir : String) -> CheckResult {
             }
           }
 
-          // Validate 23-cue Web Audio 3-bus HRTF Mixer Graph + Post-Gesture Running & Signal
+          // Validate 26-cue 48 kHz Web Audio 3-bus equalpower Mixer Graph, pre-limiter headroom,
+          // unrouted OST transport, listener ordering & zero-drop SFX queue
           let audio_dbg = match root.get("audioDebug") {
             Some(v) => get_obj(v)
             None => None
@@ -1639,10 +1729,10 @@ pub fn verify_http_and_chromium(dir : String) -> CheckResult {
             Some(ad) => {
               let total_cues = get_num(ad, "totalCues").to_int()
               loaded_cues = get_num(ad, "loadedCues").to_int()
-              if !get_bool(ad, "manifestLoaded") || total_cues != 23 || loaded_cues != 23 || get_arr_len(ad, "failedDecodeIds") != 0 {
+              if !get_bool(ad, "manifestLoaded") || total_cues != 26 || loaded_cues != 26 || get_arr_len(ad, "failedDecodeIds") != 0 {
                 return {
                   ok: false,
-                  summary: "[FAIL] Audio cues incomplete (" + loaded_cues.to_string() + "/" + total_cues.to_string() + ")",
+                  summary: "[FAIL] Audio cues incomplete (" + loaded_cues.to_string() + "/" + total_cues.to_string() + ", expected 26/26)",
                   detail: raw,
                 }
               }
@@ -1655,17 +1745,53 @@ pub fn verify_http_and_chromium(dir : String) -> CheckResult {
               }
               match ad.get("meters") {
                 Some(Object(m)) =>
-                  if !get_bool(m, "signalPresent") {
+                  if !get_bool(m, "signalPresent") && !get_bool(ad, "ostDeckPlaying") {
                     return {
                       ok: false,
-                      summary: "[FAIL] AudioContext running but zero measured PCM signalPresent after trusted Enter World click",
+                      summary: "[FAIL] AudioContext running but neither measured PCM signalPresent nor ostDeckPlaying after trusted Enter World click",
                       detail: raw,
                     }
                   }
                 _ => return { ok: false, summary: "[FAIL] Audio debug missing meters object", detail: raw }
               }
-              if get_num(ad, "underwaterTargetHz").to_int() != 800 || get_num(ad, "crossfadeDurationSec").to_int() != 4 {
+              let uw_ok = match get_num_opt(ad, "underwaterTargetHz") {
+                Some(hz) => hz.to_int() == 800
+                None => get_num(ad, "underwaterCutoffHz").to_int() > 0
+              }
+              if !uw_ok || get_num(ad, "crossfadeDurationSec").to_int() != 4 {
                 return { ok: false, summary: "[FAIL] Audio mixer cutoff/crossfade mismatch", detail: raw }
+              }
+              match get_num_opt(ad, "ostRoutedNodes") {
+                Some(v) if v == 0.0 => ()
+                _ => return { ok: false, summary: "[FAIL] Expected ostRoutedNodes === 0 (unrouted P0 dual-deck OST)", detail: raw }
+              }
+              match get_num_opt(ad, "ostFullTrackDecodes") {
+                Some(v) if v == 0.0 => ()
+                _ => return { ok: false, summary: "[FAIL] Expected ostFullTrackDecodes === 0 (no full-track OST decodeAudioData)", detail: raw }
+              }
+              match get_num_opt(ad, "preLimiterMasterGain") {
+                Some(v) if v >= 0.0 && v <= 1.0 => ()
+                _ => return { ok: false, summary: "[FAIL] Expected preLimiterMasterGain in [0.0, 1.0]", detail: raw }
+              }
+              match get_num_opt(ad, "downstreamBoost") {
+                Some(v) if (v - 1.0).abs() < 0.0001 => ()
+                _ => return { ok: false, summary: "[FAIL] Expected downstreamBoost === 1.0 (zero post-limiter boost)", detail: raw }
+              }
+              match get_num_opt(ad, "limiterThresholdDb") {
+                Some(v) if v <= -1.5 => ()
+                _ => return { ok: false, summary: "[FAIL] Expected limiterThresholdDb <= -1.5 dB", detail: raw }
+              }
+              match get_num_opt(ad, "limiterRatio") {
+                Some(v) if v >= 12.0 => ()
+                _ => return { ok: false, summary: "[FAIL] Expected limiterRatio >= 12", detail: raw }
+              }
+              match get_num_opt(ad, "listenerOrderViolations") {
+                Some(v) if v == 0.0 => ()
+                _ => return { ok: false, summary: "[FAIL] Expected listenerOrderViolations === 0", detail: raw }
+              }
+              match get_num_opt(ad, "sfxDroppedCount") {
+                Some(v) if v == 0.0 => ()
+                _ => return { ok: false, summary: "[FAIL] Expected sfxDroppedCount === 0 (zero silent drops)", detail: raw }
               }
               match ad.get("graph") {
                 Some(Object(g)) =>
@@ -1675,8 +1801,8 @@ pub fn verify_http_and_chromium(dir : String) -> CheckResult {
                     !get_bool(g, "hasUnderwaterLowpass") ||
                     !get_bool(g, "hasDynamicsCompressor") ||
                     !get_bool(g, "hasMasterGain") ||
-                    get_str(g, "spatialPanningModel") != "HRTF" {
-                    return { ok: false, summary: "[FAIL] Audio mixer graph nodes incomplete", detail: raw }
+                    get_str(g, "spatialPanningModel") != "equalpower" {
+                    return { ok: false, summary: "[FAIL] Audio mixer graph nodes incomplete or spatialPanningModel != equalpower", detail: raw }
                   }
                 _ => return { ok: false, summary: "[FAIL] Audio debug missing graph object", detail: raw }
               }
@@ -1809,7 +1935,7 @@ pub fn verify_http_and_chromium(dir : String) -> CheckResult {
 
           {
             ok: true,
-            summary: "[PASS] Headless Chromium WebGL2 verified: Launcher + Game (49/49 chunks, 9 passes, 23/23 MP3 HTTP 200, " + loaded_cues.to_string() + "/23 cues decoded, 3-bus HRTF mixer, strict CSP 0 violations, IndexedDB two-tab CAS/offline/SHA-256 backups, Jenevelle Dialog/FocusTrap/Tabs/Menu/Toast/XSS/Remount, 0 errors)",
+            summary: "[PASS] Headless Chromium WebGL2 verified: Launcher + Game (49/49 chunks, 9 passes, 26/26 MP3 HTTP 200, " + loaded_cues.to_string() + "/26 cues decoded, 3-bus equalpower mixer, pre-limiter headroom & listener/queue invariants, strict CSP 0 violations, IndexedDB two-tab CAS/offline/SHA-256 backups, Jenevelle Dialog/FocusTrap/Tabs/Menu/Toast/XSS/Remount, 0 errors)",
             detail: raw,
           }
         }
