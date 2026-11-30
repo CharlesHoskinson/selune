@@ -1,0 +1,75 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/selunecraft/src/formal_kernels"
+
+// Values
+pub fn apply_pitch_step_mrad(Int32, Int32, Int32, Bool) -> Int32
+
+pub fn clamp_delta(Int32) -> Int32
+
+pub fn clamp_fov_deg(Int32) -> Int32
+
+pub fn clamp_pitch_mrad(Int32) -> Int32
+
+pub fn clamp_volume_pct(Int32) -> Int32
+
+pub fn combat_mining_dispatch(Int32, Int32, Int32, Int32) -> (Int32, Int32, Int32)
+
+pub fn discovery_claim_step(Int32, Int32) -> (Int32, Int32, Int32)
+
+pub fn door_floor_removed_drops(Int32, Int32) -> Int32
+
+pub fn door_placement_valid(Int32, Int32, Int32, Int32, Int32) -> Int32
+
+pub fn effective_fov_deg(Int32, Bool) -> Int32
+
+pub fn effective_volume_pct(Int32, Bool) -> Int32
+
+pub fn hostile_spawn_allowed(Int32, Int32, Int32, Int32, Bool, Int32, Int32) -> Bool
+
+pub fn in_shrine_sanctuary(Int32, Int32) -> Bool
+
+pub fn loot_pool_drain_step(Int32, Int32) -> (Int32, Int32)
+
+pub fn loot_pool_queue_step(Int32, Int32, Int32) -> (Int32, Int32)
+
+pub fn percentile_rank_index(Int32, Int32) -> Int32
+
+pub fn percentile_rank_triple(Int32) -> (Int32, Int32, Int32)
+
+pub fn ring_last_index(Int32) -> Int32
+
+pub fn ring_next_head(Int32) -> Int32
+
+pub fn ring_ordered_slot(Int32, Int32, Int32) -> Int32
+
+pub fn ring_push_state(Int32, Int32) -> (Int32, Int32)
+
+pub fn sanctuary_allows_hostile_offset(Int32, Int32) -> Bool
+
+pub fn shrine_repair_step(Int32, Int32, Int32, Int32, Int32, Int32) -> (Int32, Int32, Int32)
+
+pub fn slot_ab_commit_step(Int32, Int32, Int32, Int32, Int32) -> (Int32, Int32, Int32)
+
+pub fn starroot_moonrise_step(Int32, Int32, Int32) -> Int32
+
+pub fn step_footstep_stride(Int32, Int32, Bool, Bool, Bool, Bool) -> (Int32, Bool)
+
+pub fn step_ost_track_index(Int32, Int32) -> Int32
+
+pub fn step_spawn_grace(Int32, Int32) -> Int32
+
+pub fn step_spawn_grace_protection(Int32, Int32) -> (Int32, Bool)
+
+pub fn torch_support_index(Int32, Int32, Int32) -> Int32
+
+pub fn underwater_cutoff_hz(Bool) -> Int32
+
+pub fn wrap_ost_track_index(Int32) -> Int32
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

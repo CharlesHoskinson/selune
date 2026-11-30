@@ -64,7 +64,7 @@ export function renderItemIconDataUrl(_atlasPixels, slot) {
   const blockId = typeof slot.blockId === "number" ? slot.blockId | 0 : 0;
   const tile = typeof slot.tile === "number" && slot.tile >= 0 ? slot.tile | 0 : -1;
   const id = String(slot.id || slot.name || "item");
-  const key = blockId > 0 ? `block:${blockId}:${tile}` : `item:${id}`;
+  const key = blockId > 0 ? `block:${blockId}:${tile}:${id}` : `item:${id}`;
   if (itemUrlCache.has(key)) return itemUrlCache.get(key);
   const url = rgba16ToDataUrl(mc_atlas_slot_rgba(blockId, tile, id));
   itemUrlCache.set(key, url);

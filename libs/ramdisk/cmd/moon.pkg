@@ -1,0 +1,14 @@
+pkgtype(kind: "executable")
+
+supported_targets = "native"
+
+import {
+  "hoskinson/agentic_ramdisk" @ramdisk,
+  "hoskinson/agentic_ramdisk/proofs" @proofs,
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+
+options(
+  "link": { "native": { "cc-link-flags": "-lsqlite3 -pthread" } },
+)

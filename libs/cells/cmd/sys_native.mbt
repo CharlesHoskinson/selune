@@ -255,6 +255,7 @@ pub(all) enum HostError {
   MemberCommitMismatch(String)
   LiveCellsActive(String)
   SubprocessFailed(String)
+  UsageError(String)
 }
 
 ///|
@@ -282,6 +283,7 @@ fn cell_err_to_string(e : @cells.CellError) -> String {
     @cells.TreeMismatch(expected~, actual~) => "TreeMismatch(" + expected + " != " + actual + ")"
     @cells.UnmanagedWorktreeProtected(path~) => "UnmanagedWorktreeProtected(" + path + ")"
     @cells.LiveCellsActive(s) => "LiveCellsActive(" + s + ")"
+    @cells.UsageError(s) => "UsageError(" + s + ")"
   }
 }
 
@@ -307,6 +309,7 @@ fn HostError::tag(self : HostError) -> String {
     MemberCommitMismatch(_) => "MemberCommitMismatch"
     LiveCellsActive(_) => "LiveCellsActive"
     SubprocessFailed(_) => "SubprocessFailed"
+    UsageError(_) => "UsageError"
   }
 }
 
@@ -331,7 +334,8 @@ fn HostError::message(self : HostError) -> String {
     | SupervisorBoundaryError(m)
     | MemberCommitMismatch(m)
     | LiveCellsActive(m)
-    | SubprocessFailed(m) => m
+    | SubprocessFailed(m)
+    | UsageError(m) => m
   }
 }
 

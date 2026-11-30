@@ -1,0 +1,37 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/jenevelle/bench"
+
+// Values
+pub fn bench_hydrate_replay(Int32) -> String
+
+pub fn bench_replay_log(Int32) -> String
+
+pub fn bench_router_match(Int32) -> String
+
+pub fn bench_safety_validate(Int32) -> String
+
+pub fn bench_ssr_render(Int32) -> String
+
+pub fn bench_storage_cas(Int32) -> String
+
+pub fn bench_vdom_keyed_reorder(Int32) -> String
+
+pub fn bench_virtual_list(Int32) -> String
+
+pub fn live_dom_cache_lookup(String, Int32) -> String
+
+pub fn live_dom_raw_lookup(String, Int32) -> String
+
+pub fn live_hydrate_run(String, Int32) -> String
+
+pub fn live_keyed_reorder(String, Int32) -> String
+
+pub fn live_ssr_build_html(Int32) -> String
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

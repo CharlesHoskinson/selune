@@ -1,0 +1,5119 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_ramdisk"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub const AUTHORITY_SCHEMA_VERSION : Int32 = 1
+
+pub const CANONICAL_RECALL_COMMAND : String = "selune context recall"
+
+pub const CONSERVATIVE_FRAMING_TOKEN_LIMIT : Int32 = 1024
+
+pub const DEFAULT_BROKER_POLICY_VERSION : String = "dreamscape-anti-rot-v1"
+
+pub const DEFAULT_CHECKPOINT_INTERVAL_MIN : Int32 = 15
+
+pub const DEFAULT_CHECKPOINT_INTERVAL_SEC : Int64 = 900
+
+pub const DEFAULT_CHECKPOINT_KEEP_COUNT : Int32 = 3
+
+pub const DEFAULT_CONTEXT_RAM_CAP_BYTES : Int64 = 536_870_912
+
+pub const DEFAULT_FRAMING_TOKEN_LIMIT : Int32 = 512
+
+pub const DEFAULT_HOT_GRAPH_MAX_EDGES : Int64 = 512
+
+pub const DEFAULT_HOT_GRAPH_MAX_HOPS : Int64 = 4
+
+pub const DEFAULT_HOT_GRAPH_MAX_RESULTS : Int32 = 64
+
+pub const DEFAULT_HOT_GRAPH_MAX_SCAN_ROWS : Int64 = 2048
+
+pub const DEFAULT_HOT_GRAPH_MAX_VISITED : Int64 = 128
+
+pub const DEFAULT_LEASE_MAX_AGE_MS : Int64 = 1_800_000
+
+pub const DEFAULT_LEASE_MAX_TOKENS : Int64 = 64_000
+
+pub const DEFAULT_LEASE_MAX_TURNS : Int64 = 30
+
+pub const DEFAULT_MAX_CHECKPOINT_RETRIES : Int32 = 1
+
+pub const DEFAULT_MAX_COMPACTION_EPOCH : Int64 = 1_000_000_000
+
+pub const DEFAULT_MOUNT_MAX_BYTES : Int64 = 34_359_738_368
+
+pub const DEFAULT_PACKET_TOKEN_LIMIT : Int32 = 8192
+
+pub const DEFAULT_TELEMETRY_MAX_AGE_MS : Int64 = 30_000
+
+pub const DEFAULT_TIER0_TOKEN_LIMIT : Int32 = 4096
+
+pub const DEFAULT_TIER1_TOKEN_LIMIT : Int32 = 1536
+
+pub const DEFAULT_TIER2_TOKEN_LIMIT : Int32 = 1024
+
+pub const DEFAULT_TIER3_MAX_BYTES : Int32 = 4_194_304
+
+pub const DEFAULT_TIER3_MAX_CHUNKS : Int32 = 1024
+
+pub const DEFAULT_TIER3_TOKEN_LIMIT : Int32 = 1024
+
+pub const DEFAULT_WORKSPACE_RAM_CAP_BYTES : Int64 = 67_108_864
+
+pub const GIB : Int64 = 1_073_741_824
+
+pub const GPU_TEMP_CRIT_C : Int32 = 92
+
+pub const GPU_TEMP_WARN_C : Int32 = 85
+
+pub const K15_CLI_CONTRACT_SCHEMA_VERSION : String = "k15-cli-contract/1"
+
+pub const K15_DEFAULT_ONTOLOGY_VERSION : String = "2.6.0"
+
+pub const K15_GRAPH_DEFAULT_PAGE_SIZE : Int32 = 64
+
+pub const K15_GRAPH_HOT_BYTES_PER_EDGE_EST : Int64 = 256
+
+pub const K15_GRAPH_HOT_BYTES_PER_NODE_EST : Int64 = 1024
+
+pub const K15_GRAPH_MAX_PAGE_SIZE : Int32 = 2048
+
+pub const K15_HEARTBEAT_MAX_MS : Int64 = 300_000
+
+pub const K15_MAX_ONTOLOGY_CYCLE_WORK : Int32 = 200_000
+
+pub const K15_MAX_ONTOLOGY_YAML_BYTES : Int32 = 2_097_152
+
+pub const K15_MAX_ONTOLOGY_YAML_INDENT : Int32 = 32
+
+pub const K15_MAX_ONTOLOGY_YAML_LINES : Int32 = 32_768
+
+pub const K15_MAX_PARKED_WORKERS : Int32 = 2
+
+pub const K15_WORKER_HUNG_MS : Int64 = 1_800_000
+
+pub const KG_ADVISORY_LINK_REL : String = "AdvisoryLink"
+
+pub const KG_DEFAULT_VALIDATION_BUDGET : Int32 = 200_000
+
+pub const KG_MAX_LABEL_LEN : Int32 = 256
+
+pub const KG_SCHEMA_VERSION : Int32 = 1
+
+pub const LEASE_HMAC_DOMAIN : String = "selune.dreamscape.freshness-lease.v1"
+
+pub const LEGACY_UNKNOWN_AUTHORITY_VIEW_REV : Int64 = -1
+
+pub const MANAGED_HOOK_BEGIN : String = "# BEGIN SELUNE-DREAMSCAPE MANAGED BLOCK"
+
+pub const MANAGED_HOOK_END : String = "# END SELUNE-DREAMSCAPE MANAGED BLOCK"
+
+pub const MAX_COMPACTION_CYCLES_PER_WORKSPACE : Int32 = 16
+
+pub const MEM_AVAILABLE_CRIT_BYTES : Int64 = 17_179_869_184
+
+pub const MEM_AVAILABLE_WARN_BYTES : Int64 = 25_769_803_776
+
+pub const MIB : Int64 = 1_048_576
+
+pub const MIN_SQLITE_VERSION_NUM : Int32 = 3035000
+
+pub const PSI_FULL_AVG10_CRIT_HUNDREDTHS : Int32 = 1000
+
+pub const PSI_FULL_AVG10_WARN_HUNDREDTHS : Int32 = 100
+
+pub const PSI_SOME_AVG10_CRIT_HUNDREDTHS : Int32 = 1500
+
+pub const PSI_SOME_AVG10_WARN_HUNDREDTHS : Int32 = 500
+
+pub const RAG_DEFAULT_CORPUS_VERSION : String = "dreamscape-rag-corpus-v1"
+
+pub const RAG_DEFAULT_EMBEDDING_DIMS : Int32 = 64
+
+pub const RAG_DEFAULT_EMBEDDING_MODEL : String = "dreamscape-int8-64d-v1"
+
+pub const RAG_DEFAULT_PROFILE_ID : String = "hybrid-fts5-int8-hamming-1hop-rrf60-v1"
+
+pub const RAG_DEFAULT_QUANT_VERSION : Int32 = 1
+
+pub const RAG_MAX_BRANCH_RESULTS : Int32 = 64
+
+pub const RAG_MAX_GRAPH_VISITED : Int32 = 128
+
+pub const RAG_MAX_VECTOR_COMPARISONS : Int32 = 1024
+
+pub const RAG_RRF_K : Int32 = 60
+
+pub const RAG_RRF_SCALE : Int32 = 1_000_000
+
+pub const SCRATCH_BYTES_CRIT_PCT : Int64 = 90
+
+pub const SCRATCH_BYTES_WARN_PCT : Int64 = 75
+
+pub const SCRATCH_INODES_CRIT_PCT : Int64 = 90
+
+pub const SQLITE_DONE : Int32 = 101
+
+pub const SQLITE_INTERRUPT : Int32 = 9
+
+pub const SQLITE_NULL : Int32 = 5
+
+pub const SQLITE_OK : Int32 = 0
+
+pub const SQLITE_ROW : Int32 = 100
+
+pub const TMPFS_MAGIC : Int64 = 0x01021994
+
+pub fn admit_holder_dispatch(K15EventLog, String, Int64, K15HandoffThresholdDecision) -> Result[Unit, DreamscapeError]
+
+pub fn admit_k15_graph_tree(SqlDb, String, K15GraphProvenance, String, ram_cap_bytes? : Int64, admitted_at_ms? : Int64) -> Result[K15GraphTreeRecord, DreamscapeError]
+
+pub fn admit_signing_path(Array[RegisteredAuditedSubmitter], SigningPathRequest) -> SigningAdmissionDecision
+
+pub fn admit_verified_receipt(ReceiptGateContext, ReceiptGateState, VerifiedReceiptInput) -> ReceiptAdmissionResult
+
+pub fn antigravity_cli_capabilities(with_compensating_broker_boundary? : Bool, trusted_launch? : Bool) -> AdapterCapabilities
+
+pub fn append_event_cas(K15EventLog, Int64, String, String, Int64, K15EventKind) -> Result[(K15AppendOutcome, K15MaterializedViews), DreamscapeError]
+
+pub fn append_event_cas_raw(K15EventLog, Int64, String, String, Int64, K15EventKind) -> Result[K15AppendOutcome, DreamscapeError]
+
+pub fn append_event_cas_raw_in_memory(K15EventLog, Int64, String, String, Int64, K15EventKind) -> Result[K15AppendReceipt, DreamscapeError]
+
+pub fn append_event_cas_raw_with_sink(K15EventLog, Int64, String, String, Int64, K15EventKind, (K15LogEvent) -> Result[String, DreamscapeError]) -> Result[K15AppendReceipt, DreamscapeError]
+
+pub fn append_event_cas_with_sink(K15EventLog, Int64, String, String, Int64, K15EventKind, (K15LogEvent) -> Result[String, DreamscapeError]) -> Result[(K15AppendReceipt, K15MaterializedViews), DreamscapeError]
+
+pub fn apply_herdr_reconciliation(LeaseBroker, HerdrSessionBinding, String, HerdrReconciliationAction, AdapterCapabilities) -> Result[String, RecallDenial]
+
+pub fn apply_normalized_event(LeaseBroker, NormalizedLifecycleEvent, checkpoint_receipt? : DurableCheckpointReceipt?, checkpoint_commit? : (() -> Result[DurableCheckpointReceipt, DreamscapeError])?, persist_transition? : ((LifecycleFenceTransition) -> Result[Unit, DreamscapeError])?, observed_token_delta? : Int64?, reconnect_caps? : AdapterCapabilities?, lease? : FreshnessLease?, prompt_scope? : String?, tool_name? : String, dispatch_id? : String, op_digest? : String, current_boottime_ms? : Int64?, current_turns? : Int64?, current_tokens? : Int64?, current_authority_rev? : Int64?, expected_generation_seq? : Int64?) -> Result[LifecycleDispatchResult, RecallDenial]
+
+pub fn apply_normalized_event_tracked(LeaseBroker, NormalizedLifecycleEvent, checkpoint_receipt? : DurableCheckpointReceipt?, checkpoint_commit? : (() -> Result[DurableCheckpointReceipt, DreamscapeError])?, persist_transition? : ((LifecycleFenceTransition) -> Result[Unit, DreamscapeError])?, observed_token_delta? : Int64?, reconnect_caps? : AdapterCapabilities?, lease? : FreshnessLease?, prompt_scope? : String?, tool_name? : String, dispatch_id? : String, op_digest? : String, current_boottime_ms? : Int64?, current_turns? : Int64?, current_tokens? : Int64?, current_authority_rev? : Int64?, expected_generation_seq? : Int64?) -> Result[LifecycleDispatchTracked, (RecallDenial, LifecycleFenceTransition?)]
+
+pub fn argv_worktree_add(String, String, String, create_branch? : Bool, start_point? : String) -> Array[String]
+
+pub fn argv_worktree_commit(String, String, author_name? : String, author_email? : String) -> Array[String]
+
+pub fn argv_worktree_common_dir(String) -> Array[String]
+
+pub fn argv_worktree_is_merged(String, String, String) -> Array[String]
+
+pub fn argv_worktree_list(String) -> Array[String]
+
+pub fn argv_worktree_prune(String, dry_run? : Bool) -> Array[String]
+
+pub fn argv_worktree_remove(String, String, force? : Bool) -> Array[String]
+
+pub fn argv_worktree_rev_parse_head(String) -> Array[String]
+
+pub fn argv_worktree_stage_all(String) -> Array[String]
+
+pub fn argv_worktree_status(String) -> Array[String]
+
+pub fn assert_no_lazy_unmount(Array[String]) -> Result[Unit, DreamscapeError]
+
+pub fn atomic_rename(String, String) -> Result[Unit, DreamscapeError]
+
+pub fn audit_check_result(AcceptanceCheckInput) -> CheckAuditReport
+
+pub fn bind_delegation_brief(K15DelegationBriefSpec, K15FactStore) -> Result[K15BoundDispatch, DreamscapeError]
+
+pub fn bind_herdr_session(String, String, String, String, String, String, AdapterKind, String) -> Result[HerdrSessionBinding, DreamscapeError]
+
+pub fn broker_read_os_csprng_hex(num_bytes? : Int32, device_path? : String) -> Result[String, DreamscapeError]
+
+pub fn build_host_telemetry(Int64, Int64, Int64, String, String, Bool, MemInfo, TelemetryObservation[MemoryPsi], TelemetryObservation[MountStat], GpuObservation) -> HostTelemetry
+
+pub fn build_k15_handoff_snapshot(K15EventLog, Int64, Int64, Int32, String) -> Result[K15HandoffSnapshot, DreamscapeError]
+
+pub fn build_k15_migration_preview(String, K15LegacySourceInput, ontology_hmac_key? : String) -> Result[K15MigrationPreviewManifest, DreamscapeError]
+
+pub fn build_privilege_preview_plan(PrivilegedRequest) -> PrivilegePreviewPlan
+
+pub fn build_recall_packet(TieredContextStore, RecallBudget, TokenCounter, RecallRequest) -> Result[RecallPacket, DreamscapeError]
+
+pub fn build_tier3_graph_slice(Array[KgCitedNode], Int32, workspace_generation? : Int64, tier0_used_tokens? : Int32, packet_cap? : Int32) -> KgTier3RecallSlice
+
+pub fn bytes_to_hex(Bytes) -> String
+
+pub fn calculate_measured_eta(Array[Int64], Array[Int64], Int32, Int32, min_samples? : Int32) -> MeasuredEtaResult
+
+pub fn can_admit_volatile_write(MountStat?, Int64) -> Bool
+
+pub fn canonical_owner_ack_payload(PrivilegedAction, String, Int64, SwapPolicy, String, Int64) -> String
+
+pub fn canonicalize_existing_or_parent_path(String) -> Result[String, DreamscapeError]
+
+pub fn canonicalize_path(String) -> Result[String, DreamscapeError]
+
+pub fn check_git_disk_admission(GitDiskPolicy, HostDiskSnapshot, ResourceAdmissionRequest) -> ResourceAdmissionResult
+
+pub fn check_managed_workspace_launch(WorkspaceLaunchPolicy, WorkspaceLaunchRequest) -> WorkspaceLaunchDecision
+
+pub fn check_no_secrets(String, String) -> Result[Unit, DreamscapeError]
+
+pub fn check_swarm_health(SwarmSnapshot) -> SwarmHealthReport
+
+pub fn check_teardown_safety(Array[String], Array[Int32], Bool, mount_point? : String) -> TeardownSafetyReport
+
+pub fn checkpoint_staged_workspace(String, String, String, keep_count? : Int32) -> Result[CheckpointResult, DreamscapeError]
+
+pub fn chmod(String, Int32) -> Result[Unit, DreamscapeError]
+
+pub fn chmod_fsync_confined(String, String, Int32) -> Result[Unit, DreamscapeError]
+
+pub fn classify_checkpoint_for_restore(CompactionCycle, Int64) -> Result[RestoredCheckpoint, DreamscapeError]
+
+pub fn classify_cli_launch_refusal(String, Int32) -> WorkspaceLaunchDecision
+
+pub fn classify_telemetry_severity(MemInfo, TelemetryObservation[MemoryPsi], TelemetryObservation[MountStat], GpuObservation, Bool) -> (Severity, Array[String])
+
+pub fn claude_code_capabilities(trusted_launch? : Bool) -> AdapterCapabilities
+
+pub fn clock_boottime_ms() -> Int64
+
+pub fn clock_monotonic_ms() -> Int64
+
+pub fn clock_monotonic_ns() -> Int64
+
+pub fn clock_realtime_ms() -> Int64
+
+pub fn codex_cli_capabilities(broker_covers_hosted_tools? : Bool, trusted_launch? : Bool) -> AdapterCapabilities
+
+pub fn codex_sol_high_profile(String) -> AuthorizedModelProfile
+
+pub fn collect_host_telemetry(String, String, Int64, meminfo_path? : String, psi_path? : String, probe_gpu? : Bool) -> Result[HostTelemetry, DreamscapeError]
+
+pub fn compute_default_mount_bytes(Int64) -> Result[Int64, DreamscapeError]
+
+pub fn compute_delta_payload_digest(KgDeltaBatch) -> String
+
+pub fn compute_graph_digest(SqlDb, String) -> Result[String, DreamscapeError]
+
+pub fn compute_graph_digest_v1_legacy(SqlDb, String) -> Result[String, DreamscapeError]
+
+pub fn compute_handoff_relay_fingerprint(String, String, String, K15HandoffSnapshot) -> String
+
+pub fn compute_import_source_digest(KgSnapshotImport) -> String
+
+pub fn conservative_token_upper_bound(String) -> Int32
+
+pub fn constant_time_eq_str(String, String) -> Bool
+
+pub fn default_admission_policy() -> AdmissionPolicy
+
+pub fn default_k15_council_policy(String, strictness? : StrictnessDirection, two_zero_exception? : StandingTwoZeroException?) -> CouncilPolicy
+
+pub fn default_muninn_git_disk_policy(String) -> GitDiskPolicy
+
+pub fn default_setup_artifact_config(Int64, mount_path? : String, owner_uid? : Int32, owner_gid? : Int32, selune_bin_path? : String) -> Result[SetupArtifactConfig, DreamscapeError]
+
+pub fn derive_context_memory_caps(Int64, Int64) -> DerivedMemoryCaps
+
+pub fn derived_context_ram_cap_bytes(Int64, Int64) -> Int64
+
+pub fn diff_legacy_vs_dreamscape_handoff(Array[K15HandoffItem], Array[K15HandoffItem], Array[String]) -> K15HandoffParityDiff
+
+pub fn diff_managed_staged_workspace(String, String, DirectoryManifest) -> Result[StagedDiff, DreamscapeError]
+
+pub fn diff_staged_workspace(String, String, DirectoryManifest) -> Result[StagedDiff, DreamscapeError]
+
+pub fn enforce_kg_tier3_trust(TrustClass, Bool) -> TrustClass
+
+pub fn evaluate_admission(HostTelemetry, AdmissionPolicy, Array[GpuJobReservation], AdmissionRequest, Int64) -> AdmissionDecision
+
+pub fn evaluate_artifact_purge(Array[ArtifactPurgeCandidate], Array[String]) -> PurgePlanResult
+
+pub fn evaluate_blind_review_cycle(Array[BlindReviewSubmission], FixConfirmation?, min_families? : Int32) -> ReviewCycleEvaluation
+
+pub fn evaluate_council_votes(CouncilPolicy, Array[CouncilSeatSubmission]) -> CouncilEvaluation
+
+pub fn evaluate_enforcement_mode(AdapterCapabilities) -> EnforcementMode
+
+pub fn evaluate_graph_relocation(GraphRelocationProposal) -> GraphRelocationDecision
+
+pub fn evaluate_handoff_threshold_schedule(K15EventLog, Int64, Bool, String) -> Result[K15HandoffThresholdDecision, DreamscapeError]
+
+pub fn evaluate_k15_cli_request(K15CliRequest) -> Result[K15CliResponse, DreamscapeError]
+
+pub fn evaluate_loop_escalation(EscalationPolicy, String, String, Int32, String) -> EscalationDecision
+
+pub fn evaluate_quota_recovery(QuotaState, String, String, Bool) -> QuotaRecoveryAction
+
+pub fn evaluate_receipt_gate_passes(ReceiptGateState) -> Bool
+
+pub fn evaluate_standing_gates(Array[StandingGateSpec], Array[StandingGateObservation], Array[String], String, Int64, Int64) -> StandingGateEvaluation
+
+pub fn execute_scoped_cache_purge(ScopedCachePurgePlan, String) -> Result[Array[String], DreamscapeError]
+
+pub fn export_k15_offhost_bundle(K15EventLog, String, String, String, Array[K15OffhostArtifactRef], Array[(String, String)]) -> Result[K15OffhostBundle, DreamscapeError]
+
+pub fn file_mode(String) -> Result[Int32, DreamscapeError]
+
+pub fn file_mtime_ns(String) -> Int64
+
+pub fn file_size(String) -> Int64
+
+pub fn fixed_bytes_to_string(FixedArray[Byte], Int32) -> String
+
+pub fn flock_acquire(String) -> Result[Int32, DreamscapeError]
+
+pub fn flock_release(Int32) -> Result[Unit, DreamscapeError]
+
+pub fn flush_staged_managed(String, String, DirectoryManifest, owner_delete_manifest_digest? : String) -> Result[ManagedFlushResult, DreamscapeError]
+
+pub fn flush_staged_managed_at_barrier(String, String, DirectoryManifest, PublicationBarrier, owner_delete_manifest_digest? : String) -> Result[ManagedFlushResult, DreamscapeError]
+
+pub fn format_admission_decision_json(AdmissionDecision) -> String
+
+pub fn format_hundredths_pct(Int32) -> String
+
+pub fn format_telemetry_json(HostTelemetry) -> String
+
+pub fn format_telemetry_text(HostTelemetry) -> String
+
+pub fn fs_magic_name(Int64) -> String
+
+pub fn fsync_path(String) -> Result[Unit, DreamscapeError]
+
+pub fn geteuid() -> Int32
+
+pub fn getpid() -> Int32
+
+pub fn getuid() -> Int32
+
+pub fn graphify_artifact_to_snapshot(GraphifyArtifact) -> KgSnapshotImport
+
+pub fn herdr_supervised_capabilities(AdapterCapabilities, Bool, compensating_broker_boundary? : Bool) -> AdapterCapabilities
+
+pub fn hmac_sha256_bytes(Bytes, Bytes) -> Bytes
+
+pub fn hmac_sha256_hex(String, String) -> String
+
+pub fn ingest_k15_fact(K15FactStore, K15FactInput) -> Result[K15Fact, DreamscapeError]
+
+pub fn init_managed_origin(String, String) -> Result[ManagedRecoveryReport, DreamscapeError]
+
+pub fn install_user_hooks_reversible(String, RenderedSetupBundle, String) -> Result[HookInstallReceipt, DreamscapeError]
+
+pub fn int8_cosine_fp(PreparedQueryVector, PreparedQueryVector) -> Int64
+
+pub fn is_dir(String) -> Bool
+
+pub fn is_executable_file(String) -> Bool
+
+pub fn is_file(String) -> Bool
+
+pub fn is_mount_over_cutover(Int64, Int64) -> Bool
+
+pub fn is_safe_relative_path(String) -> Bool
+
+pub fn is_stage_copy_over_ceiling(Int64, Int64) -> Bool
+
+pub fn is_symlink(String) -> Bool
+
+pub fn is_verified_persistent_fs_magic(Int64) -> Bool
+
+pub fn json_kv_obj(Array[(String, String)]) -> String
+
+pub fn json_quote(String) -> String
+
+pub fn json_str_array(Array[String]) -> String
+
+pub fn k15_graph_init_schema(SqlDb) -> Result[Unit, DreamscapeError]
+
+pub fn k15_ledger_event_receipt_signing_input(K15LedgerEvent) -> String
+
+pub fn k15_ontology_init_schema(SqlDb) -> Result[Unit, DreamscapeError]
+
+pub fn k15_sign_ledger_event_receipt(String, K15LedgerEvent) -> String
+
+pub fn k15_sign_ontology_manifest(String, K15OntologySourceManifest, String) -> String
+
+pub fn kg_apply_delta(SqlDb, KgDeltaBatch, validation_work_budget? : Int32) -> Result[KgMeta, DreamscapeError]
+
+pub fn kg_bootstrap_ram_from_ssd(SqlDb, String, String, workspace_ram_cap? : Int64, expected_dev_id? : Int64?, mount_stat_override? : MountStat?) -> Result[KgProjectionOpenResult, DreamscapeError]
+
+pub fn kg_end_snapshot(SqlDb) -> Unit
+
+pub fn kg_export_portable_snapshot(SqlDb, String) -> Result[Unit, DreamscapeError]
+
+pub fn kg_import_snapshot(SqlDb, KgSnapshotImport, validation_work_budget? : Int32) -> Result[KgMeta, DreamscapeError]
+
+pub fn kg_init_schema(SqlDb, mode? : KgStorageMode) -> Result[Unit, DreamscapeError]
+
+pub fn kg_open_projection(String, String?, String?, estimated_bytes? : Int64, workspace_ram_cap? : Int64, expected_dev_id? : Int64?, mount_stat_override? : MountStat?) -> Result[KgProjectionOpenResult, DreamscapeError]
+
+pub fn kg_read_meta(SqlDb, String) -> Result[KgMeta?, DreamscapeError]
+
+pub fn kg_sync_deltas_ordered(SqlDb, String, Array[KgDeltaBatch], validation_work_budget? : Int32) -> Result[KgDeltaSyncReport, DreamscapeError]
+
+pub fn kg_upgrade_legacy_v1_digest_in_tx(SqlDb, String) -> Result[(Bool, String), DreamscapeError]
+
+pub fn kg_verify_and_begin_snapshot(SqlDb, String, Int64, String) -> Result[Unit, DreamscapeError]
+
+pub fn kg_verify_projection(SqlDb, SqlDb, workspace_id? : String) -> Result[Bool, DreamscapeError]
+
+pub fn kg_verify_ram_projection_against_meta(SqlDb, KgMeta) -> Result[Bool, DreamscapeError]
+
+pub fn kg_verify_schema(SqlDb) -> Result[Unit, DreamscapeError]
+
+pub fn kg_verify_snapshot_parity(SqlDb, SqlDb, String) -> Result[KgParityReport, DreamscapeError]
+
+pub fn lint_against_dead_facts(String, Array[String], K15FactStore) -> K15DeadFactLintResult
+
+pub fn lint_against_dead_facts_with_log(String, Array[String], K15FactStore, K15EventLog) -> Result[K15DeadFactLintResult, DreamscapeError]
+
+pub fn list_dir(String) -> Result[Array[String], DreamscapeError]
+
+pub fn list_dir_confined(String, rel_dir? : String) -> Result[Array[String], DreamscapeError]
+
+pub fn list_k15_graph_trees(SqlDb, String) -> Result[Array[K15GraphTreeRecord], DreamscapeError]
+
+pub fn list_verified_checkpoints(String, String) -> Result[CheckpointInventory, DreamscapeError]
+
+pub fn load_k15_ontology_for_tree(SqlDb, String, String) -> Result[K15OntologySummary, DreamscapeError]
+
+pub fn load_staged_registration(String) -> Result[StagedRegistration, DreamscapeError]
+
+pub fn lock_existing_file_stat(String) -> Result[LockedFileFingerprint, DreamscapeError]
+
+pub fn managed_origin_active_dir(String) -> Result[String, DreamscapeError]
+
+pub fn mark_pending_newer_run(ReceiptGateState) -> ReceiptGateState
+
+pub fn materialize_k15_views(K15EventLog, String) -> Result[K15MaterializedViews, DreamscapeError]
+
+pub fn migration_preview_to_handoff_items(K15MigrationPreviewManifest) -> Array[K15HandoffItem]
+
+pub fn mkdir_confined(String, String, mode? : Int32) -> Result[Unit, DreamscapeError]
+
+pub fn mkdir_p(String, mode? : Int32) -> Result[Unit, DreamscapeError]
+
+pub fn observed_gpu_process_bytes(TelemetryObservation[Array[GpuProcessEntry]]) -> Int64?
+
+pub fn open_mount_dirfd(String, expected_dev_id? : Int64, expected_mnt_id? : Int64, require_tmpfs? : Bool) -> Result[PinnedMountDir, DreamscapeError]
+
+pub fn os_random_hex(Int32) -> Result[String, DreamscapeError]
+
+pub fn parent_dir(String) -> String
+
+pub fn parse_adapter_event(AdapterKind, String, String, String, String, String, String, event_seq? : Int64, start_reason? : String, cycle_id? : String, tool_name? : String, scope? : String, detail? : String) -> Result[NormalizedLifecycleEvent, DreamscapeError]
+
+pub fn parse_adapter_event_json(AdapterKind, String) -> Result[NormalizedLifecycleEvent, DreamscapeError]
+
+pub fn parse_and_validate_k15_ontology_yaml(String, K15OntologySourceManifest, required_version? : String, hmac_signing_key? : String, allow_unverified_preview? : Bool, max_lines? : Int32, max_indent? : Int32, cycle_work_budget? : Int32) -> Result[K15ParsedOntology, DreamscapeError]
+
+pub fn parse_antigravity_cli_event(String, String, String, String, String, String, event_seq? : Int64, start_reason? : String, cycle_id? : String, tool_name? : String, scope? : String, detail? : String) -> Result[NormalizedLifecycleEvent, DreamscapeError]
+
+pub fn parse_claude_code_event(String, String, String, String, String, String, event_seq? : Int64, start_reason? : String, cycle_id? : String, tool_name? : String, scope? : String, detail? : String) -> Result[NormalizedLifecycleEvent, DreamscapeError]
+
+pub fn parse_codex_cli_event(String, String, String, String, String, String, event_seq? : Int64, start_reason? : String, cycle_id? : String, tool_name? : String, scope? : String, detail? : String) -> Result[NormalizedLifecycleEvent, DreamscapeError]
+
+pub fn parse_herdr_event(String, String, String, String, String, String, event_seq? : Int64, start_reason? : String, detail? : String) -> Result[NormalizedLifecycleEvent, DreamscapeError]
+
+pub fn parse_k15_goals_tsv(String, String, String) -> Result[Array[K15ImportedGoal], DreamscapeError]
+
+pub fn parse_k15_graph_provenance(String) -> Result[K15GraphProvenance, DreamscapeError]
+
+pub fn parse_k15_rulings_md(String, String, String) -> Result[Array[K15ImportedRuling], DreamscapeError]
+
+pub fn parse_k15_workstreams_tsv(String, String, String) -> Result[Array[K15ImportedWorkstream], DreamscapeError]
+
+pub fn parse_nvidia_smi_compute_apps(String) -> TelemetryObservation[Array[GpuProcessEntry]]
+
+pub fn parse_nvidia_smi_gpu_query(String) -> (TelemetryObservation[GpuAggregateMemory], TelemetryObservation[Int32])
+
+pub fn parse_proc_meminfo(String) -> Result[MemInfo, DreamscapeError]
+
+pub fn parse_proc_memory_psi(String) -> Result[MemoryPsi, DreamscapeError]
+
+pub fn parse_worktree_list_porcelain(String) -> Array[WorktreeEntry]
+
+pub fn parse_worktree_status_porcelain(String, String, Bool, String) -> WorktreeStatus
+
+pub fn path_exists(String) -> Bool
+
+pub fn path_join(String, String) -> String
+
+pub fn path_kind(String) -> Int32
+
+pub fn plan_automatic_eviction(Array[EvictionCandidate], Int32) -> EvictionPlan
+
+pub fn plan_k15_graph_ram_partition(String, K15GraphProvenance, ram_cap_bytes? : Int64, bytes_per_node_est? : Int64, bytes_per_edge_est? : Int64, page_size_nodes? : Int32) -> Result[K15GraphPartitionPlan, DreamscapeError]
+
+pub fn plan_k15_migration_activation(Bool, Bool, Bool, unresolved_conflicts? : Int32, owner_approval_ref? : String, volatile_edits_pending? : Bool) -> K15CutoverActivationPlan
+
+pub fn plan_scoped_cache_purge(String, Array[String], Array[String], String, expected_dev_id? : Int64) -> Result[ScopedCachePurgePlan, DreamscapeError]
+
+pub fn plan_tmpfs_resize(MountStat, Int64, Int64, Bool, Int64, mount_path? : String, requested_inodes? : Int64?, current_swap_policy? : SwapPolicy, requested_swap_policy? : SwapPolicy) -> Result[TmpfsResizePlan, DreamscapeError]
+
+pub fn plan_tmpfs_setup(String, Int64, requested_bytes? : Int64?, swap_policy? : SwapPolicy, owner_approved_swap? : Bool, approved_size_override? : Bool, max_inodes? : Int64, owner_uid? : Int32, owner_gid? : Int32, mode_octal? : String) -> Result[TmpfsSetupPlan, DreamscapeError]
+
+pub fn prepare_query_vector(FixedArray[Int32]) -> PreparedQueryVector
+
+pub fn propose_supersede_existing_fact(K15FactStore, String, String, K15FactAuthority, Int64) -> Result[K15SupersessionEdge, DreamscapeError]
+
+pub fn prune_checkpoints(String, String, keep_count? : Int32) -> Result[CheckpointRetentionReport, DreamscapeError]
+
+pub fn publish_k15_ontology_from_yaml(SqlDb, String, String, K15OntologySourceManifest, required_version? : String, hmac_signing_key? : String, published_at_ms? : Int64) -> Result[K15OntologySummary, DreamscapeError]
+
+pub fn publish_portable_ssd_backup(AuthorityDb, String, allow_overwrite_managed? : Bool) -> Result[BackupManifest, DreamscapeError]
+
+pub fn publish_portable_ssd_backup_from_staged(String, String, String, allow_overwrite_managed? : Bool) -> Result[BackupManifest, DreamscapeError]
+
+pub fn quantize_f32_to_int8(Array[Double]) -> FixedArray[Int32]
+
+pub fn query_accepted_fact_state(K15FactStore, String) -> K15AcceptedFactState
+
+pub fn query_class_expansion(SqlDb, String, Int64, String, include_entities? : Bool, max_results? : Int32, max_visited? : Int64, max_scan_rows? : Int64, max_time_us? : Int64, storage_origin? : StorageOrigin, reuse_active_tx? : Bool) -> Result[KgClassExpansionResult, DreamscapeError]
+
+pub fn query_historical_facts(K15FactStore) -> Array[K15Fact]
+
+pub fn query_k15_graph_tree(SqlDb, String, String) -> Result[K15GraphTreeRecord, DreamscapeError]
+
+pub fn query_k15_graph_tree_page(SqlDb, String, String, Int32, page_size? : Int32, hot_only? : Bool, legacy_cache_tree_sha? : String?) -> Result[K15GraphPageResult, DreamscapeError]
+
+pub fn query_live_facts(K15FactStore) -> Array[K15Fact]
+
+pub fn query_neighborhood(SqlDb, String, Int64, String, direction? : KgTraversalDirection, rel_filter? : Array[String], class_filter? : String?, max_hops? : Int64, max_visited? : Int64, max_edges? : Int64, max_results? : Int32, max_time_us? : Int64, storage_origin? : StorageOrigin, reuse_active_tx? : Bool) -> Result[KgNeighborhoodResult, DreamscapeError]
+
+pub fn query_settled_programs(SqlDb, String, String, String) -> Result[K15SettledProgramsReport, DreamscapeError]
+
+pub fn query_shortest_path(SqlDb, String, Int64, String, String, rel_filter? : Array[String], max_hops? : Int64, max_visited? : Int64, max_edges? : Int64, max_time_us? : Int64, storage_origin? : StorageOrigin, reuse_active_tx? : Bool) -> Result[KgShortestPathResult, DreamscapeError]
+
+pub fn query_typed_entities(SqlDb, String, Int64, String, community_id? : String?, min_god_rank? : Double?, include_subclasses? : Bool, max_results? : Int32, max_visited? : Int64, max_scan_rows? : Int64, max_time_us? : Int64, storage_origin? : StorageOrigin, reuse_active_tx? : Bool) -> Result[KgTypedEntitiesResult, DreamscapeError]
+
+pub fn ratio_ge_percent(Int64, Int64, Int64) -> Bool
+
+pub fn read_and_fsync_checkpoint(String, max_bytes? : Int32) -> Result[Bytes, String]
+
+pub fn read_file_confined(String, String, max_bytes? : Int32) -> Result[Bytes, DreamscapeError]
+
+pub fn read_file_text(String, max_bytes? : Int32) -> Result[String, DreamscapeError]
+
+pub fn reconcile_batch_start(String, Array[BatchTargetRequest], Array[BatchTargetObservation], Bool, Bool) -> BatchReconciliationReport
+
+pub fn reconcile_herdr_continuity(HerdrSessionBinding, String, Int64, Bool) -> (HerdrSessionBinding, HerdrReconciliationAction)
+
+pub fn recover_managed_origin(String) -> Result[ManagedRecoveryReport, DreamscapeError]
+
+pub fn recover_workspace_from_ssd(TieredContextStore, Bool) -> Result[DurableRecoveryView, DreamscapeError]
+
+pub fn remove_file(String) -> Result[Unit, DreamscapeError]
+
+pub fn remove_managed_block(String) -> Result[String, DreamscapeError]
+
+pub fn rename_confined(String, String, String) -> Result[Unit, DreamscapeError]
+
+pub fn rename_confined_checked(String, String, String, LockedFileFingerprint) -> Result[Unit, DreamscapeError]
+
+pub fn rename_path_checked(String, String, String, LockedFileFingerprint) -> Result[Unit, DreamscapeError]
+
+pub fn render_setup_artifacts(SetupArtifactConfig) -> Result[RenderedSetupBundle, DreamscapeError]
+
+pub fn render_tier1_item_block(Tier1Record) -> String
+
+pub fn render_tier2_item_block(RestoredCheckpoint) -> String
+
+pub fn render_tier3_item_block(Tier3Chunk) -> String
+
+pub fn replay_k15_views(Array[K15LogEvent], String) -> Result[K15MaterializedViews, DreamscapeError]
+
+pub fn require_teardown_safe(Array[String], Array[Int32], Bool, mount_point? : String) -> Result[TeardownSafetyReport, DreamscapeError]
+
+pub fn require_verified_restore(K15RestoreOutcome) -> Result[K15MaterializedViews, DreamscapeError]
+
+pub fn resolve_disputed_fact(K15FactStore, String, K15FactInput, K15FactAuthority, Int64) -> Result[K15Fact, DreamscapeError]
+
+pub fn resolve_trusted_executable(Array[String]) -> Result[String, DreamscapeError]
+
+pub fn resolve_trusted_git() -> Result[String, DreamscapeError]
+
+pub fn restore_latest_checkpoint(String, String, String, post_checkpoint_manifest? : DirectoryManifest) -> Result[CheckpointRestoreReport, DreamscapeError]
+
+pub fn restore_user_hooks_from_backup(String, String) -> Result[HookUnlinkReceipt, DreamscapeError]
+
+pub fn retire_worktrees(String, base_ref? : String, busy_worktree_pids? : Array[(String, Int32)], require_merged? : Bool) -> Result[WorktreeRetireReport, DreamscapeError]
+
+pub fn rrf_contribution(Int32) -> Int32
+
+pub fn run_argv(Array[String], cwd? : String, timeout_ms? : Int32) -> Result[ProcResult, DreamscapeError]
+
+pub fn run_argv_absolute(Array[String], cwd? : String, timeout_ms? : Int32) -> Result[ProcResult, DreamscapeError]
+
+pub fn run_hot_kg_benchmark(SqlDb, workspace_id? : String, node_count? : Int32, edge_count? : Int32, query_count? : Int32, warmup_count? : Int32, storage_origin? : StorageOrigin) -> Result[KgBenchmarkReport, DreamscapeError]
+
+pub fn run_hot_rag_benchmark(String, String, num_chunks? : Int32, num_queries? : Int32, require_verified_filesystems? : Bool, source_identity? : String) -> Result[HotRagBenchmarkReport, DreamscapeError]
+
+pub fn sanitize_evidence_text(String) -> String
+
+pub fn sanitize_framing_field(String) -> String
+
+pub fn sanitize_ingested_chunk(String, TrustClass) -> SanitizedChunk
+
+pub fn sanitize_kg_label(String) -> SanitizedLabel
+
+pub fn save_staged_registration(String, StagedRegistration) -> Result[Unit, DreamscapeError]
+
+pub fn scan_directory_manifest(String) -> Result[DirectoryManifest, DreamscapeError]
+
+pub fn scan_directory_manifest_with_dev_probe(String, (String) -> Result[Int64, DreamscapeError]) -> Result[DirectoryManifest, DreamscapeError]
+
+pub fn screen_evidence_text(String) -> EvidenceScreenResult
+
+pub fn scrub_and_reject_secrets(Array[(String, String)]) -> Result[Array[(String, String)], DreamscapeError]
+
+pub fn seed_hot_kg_fixture(SqlDb, workspace_id? : String, node_count? : Int32, edge_count? : Int32) -> Result[KgMeta, DreamscapeError]
+
+pub fn select_next_drwatt_item(Array[DrWattPlanItem], Array[String]) -> DrWattNextResult
+
+pub fn select_read_origin(MountStat?, Int64, Int64?, Int64) -> ReadOriginDecision
+
+pub fn self_binary_sha256_hex() -> Result[String, DreamscapeError]
+
+pub fn sha256_bytes(Bytes) -> Bytes
+
+pub fn sha256_file_hex(String) -> Result[String, DreamscapeError]
+
+pub fn sha256_hex(String) -> String
+
+pub fn sign_owner_ack(String, PrivilegedAction, String, Int64, SwapPolicy, String, Int64) -> Result[OwnerAck, DreamscapeError]
+
+pub fn sign_owner_caller(String, PinOwnerAuth, String, String, AuthorityRecordInput) -> Result[AuthorityMutationCaller, DreamscapeError]
+
+pub fn sql_has_fts5() -> Bool
+
+pub fn sql_libversion_num() -> Int32
+
+pub fn sql_open(String, read_only? : Bool) -> Result[SqlDb, DreamscapeError]
+
+pub fn sql_open_readonly_at_dirfd(PinnedMountDir, String, expected_dev_id? : Int64, expected_mnt_id? : Int64, require_tmpfs? : Bool, busy_timeout_ms? : Int32) -> Result[SqlDb, DreamscapeError]
+
+pub fn sql_open_with_timeout(String, Int32, read_only? : Bool) -> Result[SqlDb, DreamscapeError]
+
+pub fn stage_copy_ceiling_bytes(Int64) -> Int64
+
+pub fn stage_directory(String, String, String) -> Result[StagedRegistration, DreamscapeError]
+
+pub fn stage_managed_origin(String, String, String) -> Result[StagedRegistration, DreamscapeError]
+
+pub fn stat_confined(String, String) -> Result[ConfinedStat, DreamscapeError]
+
+pub fn stat_mount(String) -> Result[MountStat, DreamscapeError]
+
+pub fn stat_mount_id(String) -> Result[Int64, DreamscapeError]
+
+pub fn stat_path_owner_mode(String) -> Result[(Int32, Int32, Int64), DreamscapeError]
+
+pub fn str_to_utf8(String) -> Bytes
+
+pub fn supersede_k15_fact(K15FactStore, String, K15FactInput, K15FactAuthority, Int64) -> Result[K15Fact, DreamscapeError]
+
+pub fn systemd_escape_mount_unit_name(String) -> Result[String, DreamscapeError]
+
+pub fn tier_has_framing_break_chars(String) -> Bool
+
+pub fn unknown_client_profile_capabilities(adapter_kind? : AdapterKind) -> AdapterCapabilities
+
+pub fn unlink_confined(String, String, ignore_missing? : Bool) -> Result[Unit, DreamscapeError]
+
+pub fn unlink_user_hooks(String, String) -> Result[HookUnlinkReceipt, DreamscapeError]
+
+pub fn upsert_k15_graph_tree_nodes(SqlDb, String, String, Array[K15GraphTreeNode]) -> Result[Int32, DreamscapeError]
+
+pub fn upsert_managed_block(String, String) -> Result[String, DreamscapeError]
+
+pub fn validate_kg_citation(String, String) -> Result[Unit, DreamscapeError]
+
+pub fn validate_managed_output(K15ManagedOutputKind, String, Array[String], K15FactStore) -> Result[K15ProseIngressOutcome, DreamscapeError]
+
+pub fn validate_synthetic_fixture_profile(String, Bool, Bool, Bool) -> Result[Unit, DreamscapeError]
+
+pub fn verify_and_recover_authority(String, backup_path? : String?) -> Result[RecoveryReport, DreamscapeError]
+
+pub fn verify_and_restore_offhost_bundle(K15OffhostBundle, String, Array[K15LogEvent], Bool) -> K15RestoreOutcome
+
+pub fn verify_authority_db_or_fence(AuthorityDb, backup_path? : String?) -> Result[RecoveryReport, DreamscapeError]
+
+pub fn verify_backup_integrity(String, expected_workspace_id? : String) -> Result[BackupManifest, DreamscapeError]
+
+pub fn verify_delegation_completion(K15BoundDispatch, String, K15CompletionSubmission) -> K15CompletionCheckResult
+
+pub fn verify_drwatt_item_completion(DrWattPlanItem, String) -> Result[Unit, DreamscapeError]
+
+pub fn verify_durable_checkpoint_receipt(DurableCheckpointReceipt, String, String, Int64, Int64) -> Result[String, String]
+
+pub fn verify_handoff_pages_manifest(K15HandoffSnapshot) -> Result[Int32, DreamscapeError]
+
+pub fn verify_handoff_parity_and_transfer(K15EventLog, K15TransferRequest, String) -> Result[K15EpochTransferResult, DreamscapeError]
+
+pub fn verify_k15_scratch_restart_survival(String, String, String, String, String, String, Array[K15HandoffItem]) -> K15ScratchRestartSurvivalReport
+
+pub fn verify_live_mount_identity(String, Int64) -> Result[MountStat, DreamscapeError]
+
+pub fn verify_mount_noswap(String) -> Result[Bool, DreamscapeError]
+
+pub fn verify_oracle_pins(OraclePinVerificationInput) -> OracleCutReport
+
+pub fn verify_owner_ack_signature(String, OwnerAck) -> Bool
+
+pub fn verify_pane_model_profile(AuthorizedModelProfile, SessionTransitionEvent, ObservedFooter?) -> ModelProfileVerdict
+
+pub fn worktree_add(String, String, String, create_branch? : Bool, start_point? : String) -> Result[WorktreeEntry, DreamscapeError]
+
+pub fn worktree_commit(String, String, stage_all? : Bool, author_name? : String, author_email? : String) -> Result[String, DreamscapeError]
+
+pub fn worktree_list(String) -> Result[Array[WorktreeEntry], DreamscapeError]
+
+pub fn worktree_prune(String, dry_run? : Bool) -> Result[String, DreamscapeError]
+
+pub fn worktree_remove(String, String, force? : Bool) -> Result[Unit, DreamscapeError]
+
+pub fn worktree_status(String) -> Result[WorktreeStatus, DreamscapeError]
+
+pub fn write_file_atomic(String, String, mode? : Int32) -> Result[Unit, DreamscapeError]
+
+pub fn write_file_bytes_sync(String, Bytes, mode? : Int32) -> Result[Unit, DreamscapeError]
+
+pub fn write_file_confined(String, String, Bytes, mode? : Int32) -> Result[Unit, DreamscapeError]
+
+pub fn write_render_preview_dir(String, RenderedSetupBundle) -> Result[Array[String], DreamscapeError]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct AcceptanceCheckInput {
+  check_id : String
+  claimed_pass : Bool
+  required_refs : Array[String]
+  resolved_refs : Array[String]
+  required_files : Array[String]
+  present_files : Array[String]
+  presence_only_check : Bool
+  executed_assertion_count : Int32
+  required_scan_roots : Array[String]
+  actual_scanned_roots : Array[String]
+  table_rows : Array[CheckTableRow]
+  reported_settled_count : Int32?
+  is_synthetic_golden_fixture : Bool
+  requests_live_authorization : Bool
+  has_real_world_effect : Bool
+  uses_live_credentials : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ActorRole {
+  Owner
+  Agent
+}
+pub fn ActorRole::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AdapterCapabilities {
+  adapter_kind : AdapterKind
+  adapter_name : String
+  governs_prompt_dispatch : Bool
+  governs_tool_dispatch : Bool
+  has_unmanaged_tool_surface : Bool
+  observes_session_start : Bool
+  has_pre_compact_boundary : Bool
+  pre_compact_can_veto : Bool
+  observes_post_compact : Bool
+  observes_stop : Bool
+  observes_session_close : Bool
+  has_compensating_broker_boundary : Bool
+  trusted_launch_identity : Bool
+  supported_native_events : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AdapterKind {
+  ClaudeCode
+  CodexCli
+  AntigravityCli
+  Herdr
+}
+pub fn AdapterKind::from_str(String) -> Self?
+pub fn AdapterKind::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AdmissionDecision {
+  admitted : Bool
+  limiting_observation : String
+  reason : String
+  next_used_bytes : Int64
+  effective_reserve_bytes : Int64
+  effective_quota_bytes : Int64
+  gpu_incremental_reserve_bytes : Int64
+  available_after_reserve_bytes : Int64
+}
+pub fn AdmissionDecision::to_result(Self) -> Result[Int64, DreamscapeError]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AdmissionPolicy {
+  cpu_headroom_bytes : Int64
+  min_mem_available_bytes : Int64
+  max_psi_some_avg10_hundredths : Int32
+  max_psi_full_avg10_hundredths : Int32
+  max_gpu_temp_c : Int32
+  max_sample_age_ms : Int64
+  require_tmpfs : Bool
+  require_psi : Bool
+  context_ram_cap_bytes : Int64
+  workspace_ram_cap_bytes : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AdmissionRequest {
+  WorktreeGrowth(requested_bytes~ : Int64, requested_inodes~ : Int64)
+  ContextIndexGrowth(requested_bytes~ : Int64, requested_inodes~ : Int64, current_context_used_bytes~ : Int64, current_workspace_used_bytes~ : Int64)
+  StageCopy(requested_bytes~ : Int64, requested_inodes~ : Int64)
+  GenericGrowth(requested_bytes~ : Int64, requested_inodes~ : Int64, quota_bytes~ : Int64, used_bytes~ : Int64)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ArtifactPurgeCandidate {
+  id : String
+  kind : ArtifactRetentionKind
+  cargo_pinned : Bool
+  private_unrecovered_ref : Bool
+  active_cell_lease : Bool
+  external_job_refs : Array[String]
+  reference_inventory_known : Bool
+  merged_into_integration : Bool
+  remote_provenance_verified : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ArtifactRetentionKind {
+  RetentionGitBranch
+  RetentionGitWorktree
+  RetentionBoundFile
+  RetentionGraphSnapshot
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AuthorityConflictRecord {
+  conflict_id : String
+  workspace_id : String
+  pin_id_a : String
+  pin_rev_a : Int64
+  pin_id_b : String
+  pin_rev_b : Int64
+  reason : String
+  resolved : Bool
+  winning_pin_id : String
+  resolved_by : String
+  resolution_note : String
+}
+
+pub struct AuthorityDb {
+  workspace_id : String
+  trusted_scope : String
+  db_path : String
+  db : SqlDb
+  owner_verifier_key : String
+  owner_key_fingerprint : String
+  mut fenced : Bool
+  mut fence_reason : String
+}
+pub fn AuthorityDb::check_integrity(Self) -> Result[Unit, DreamscapeError]
+pub fn AuthorityDb::close(Self) -> Unit
+pub fn AuthorityDb::commit_authority_mutation(Self, String, String, Int64, AuthorityRecordInput, caller? : AuthorityMutationCaller) -> Result[CommitReceipt, DreamscapeError]
+pub fn AuthorityDb::current_generation(Self, String) -> Result[Int64, DreamscapeError]
+pub fn AuthorityDb::db_path(Self) -> String
+pub fn AuthorityDb::fence(Self, String) -> Unit
+pub fn AuthorityDb::fence_reason(Self) -> String
+pub fn AuthorityDb::foreign_keys_enabled(Self) -> Result[Bool, DreamscapeError]
+pub fn AuthorityDb::get_receipt(Self, String, String) -> Result[CommitReceipt?, DreamscapeError]
+pub fn AuthorityDb::is_fenced(Self) -> Bool
+pub fn AuthorityDb::journal_mode(Self) -> Result[String, DreamscapeError]
+pub fn AuthorityDb::list_records(Self, String, tier_filter? : ContextTier?) -> Result[Array[AuthorityRecord], DreamscapeError]
+pub fn AuthorityDb::open(String, String, String, owner_verifier_key? : String) -> Result[Self, DreamscapeError]
+pub fn AuthorityDb::read_meta(Self, String) -> Result[WorkspaceMeta, DreamscapeError]
+pub fn AuthorityDb::read_snapshot(Self, String) -> Result[AuthoritySnapshot, DreamscapeError]
+pub fn AuthorityDb::synchronous_mode(Self) -> Result[Int64, DreamscapeError]
+pub fn AuthorityDb::workspace_id(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AuthorityMutationCaller {
+  UnauthenticatedCaller
+  SystemWorkflowCaller(String)
+  OwnerAuthenticatedCaller(PinOwnerAuth, String)
+}
+pub fn AuthorityMutationCaller::verify_owner_proof(Self, String, String, String, AuthorityRecordInput) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AuthorityRecord {
+  workspace_id : String
+  record_id : String
+  tier : ContextTier
+  revision : Int64
+  superseded_by : String?
+  trust_class : TrustClass
+  title : String
+  body : String
+  content_digest : String
+  created_ms : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AuthorityRecordInput {
+  record_id : String
+  tier : ContextTier
+  revision : Int64
+  superseded_by : String?
+  trust_class : TrustClass
+  title : String
+  body : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AuthoritySnapshot {
+  workspace_id : String
+  generation : Int64
+  authority_view_rev : Int64
+  schema_version : Int32
+  records : Array[AuthorityRecord]
+  origin : StorageOrigin
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AuthorizedDispatch {
+  action : PrivilegedAction
+  mount_path : String
+  size_bytes : Int64
+  swap_policy : SwapPolicy
+  nonce : String
+  verified_at_boottime_ms : Int64
+  ack_digest_hex : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AuthorizedModelProfile {
+  lane_id : String
+  expected_model : String
+  expected_effort : String
+  banned_models : Array[String]
+  require_footer_after_transition : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BackupManifest {
+  workspace_id : String
+  backup_path : String
+  generation : Int64
+  authority_view_rev : Int64
+  schema_version : Int32
+  record_count : Int32
+  receipt_count : Int32
+  file_bytes : Int64
+  integrity_ok : Bool
+  published_ms : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BatchDisposition {
+  BatchFullyApplied
+  BatchPartiallyApplied
+  BatchCleanlyRejected
+  BatchNeedsReconciliation
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BatchReconciliationReport {
+  batch_id : String
+  batch_rejected_or_interrupted : Bool
+  halt_further_starts : Bool
+  disposition : BatchDisposition
+  targets : Array[ReconciledTargetState]
+  started_targets : Array[String]
+  dialog_blocked_targets : Array[String]
+  unknown_to_reconcile : Array[String]
+  retry_eligible_op_ids : Array[String]
+  duplicate_op_ids : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BatchTargetObservation {
+  op_id : String
+  target_pane_id : String
+  outcome : ObservedTargetOutcome
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BatchTargetRequest {
+  op_id : String
+  target_pane_id : String
+  agent_label : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BlindReviewSubmission {
+  reviewer_id : String
+  family : ModelFamily
+  isolated_from_peers : Bool
+  finding_ids : Array[String]
+  primary_evidence_refs : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BlockerStatus {
+  Open
+  Resolved(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BrokerConfig {
+  max_age_ms : Int64
+  max_turns : Int64
+  max_tokens : Int64
+  max_compaction_epoch : Int64
+  max_checkpoint_retries : Int32
+  policy_version : String
+  require_os_authority : Bool
+}
+pub fn BrokerConfig::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CachePurgeSkipped {
+  path : String
+  reason : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CheckAuditReport {
+  valid_pass : Bool
+  execution_refused : Bool
+  missing_refs : Array[String]
+  missing_files : Array[String]
+  missing_scan_roots : Array[String]
+  verified_settled_count : Int32
+  failed_row_count : Int32
+  unknown_row_count : Int32
+  violations : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CheckRowStatus {
+  CheckRowPass(verified_eligible~ : Bool)
+  CheckRowFail(reason~ : String)
+  CheckRowUnknown(reason~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CheckTableRow {
+  row_id : String
+  status : CheckRowStatus
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CheckpointFreshness {
+  CurrentAuthority
+  HistoricalEvidence(Int64, Int64)
+}
+pub fn CheckpointFreshness::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CheckpointInfo {
+  checkpoint_id : String
+  workspace_id : String
+  generation : Int64
+  checkpoint_dir : String
+  tree_dir : String
+  manifest_digest : String
+  entry_count : Int32
+  created_at_ms : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CheckpointInventory {
+  workspace_id : String
+  verified : Array[CheckpointInfo]
+  incomplete : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CheckpointPhase {
+  PreCompaction
+  PostCompaction
+  ObservedRecovery
+}
+pub fn CheckpointPhase::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CheckpointRestoreReport {
+  restored_checkpoint : CheckpointInfo
+  restore_dir : String
+  restored_manifest : DirectoryManifest
+  ignored_incomplete : Array[String]
+  unsaved_changes_after_checkpoint : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CheckpointResult {
+  created : CheckpointInfo
+  retention : CheckpointRetentionReport
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CheckpointRetentionReport {
+  workspace_id : String
+  retained : Array[CheckpointInfo]
+  retired : Array[String]
+  ignored_incomplete : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CheckpointStatus {
+  NoCheckpointYet
+  Committed(Int64)
+  MissingPreCompact(Int64, String)
+  IncompleteStop(String, Int32)
+}
+pub fn CheckpointStatus::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ChunkInput {
+  workspace_id : String
+  chunk_id : String
+  source_id : String
+  source_revision : String
+  trust_class : TrustClass
+  body : String
+  embedding_model : String
+  embedding_dims : Int32
+  quant_version : Int32
+  int8_vector : FixedArray[Int32]?
+  generation : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ChunkRecord {
+  seq : Int64
+  workspace_id : String
+  chunk_id : String
+  source_id : String
+  source_revision : String
+  trust_class : TrustClass
+  sanitized_body : String
+  quarantined : Bool
+  redacted_secret_count : Int32
+  embedding_model : String
+  embedding_dims : Int32
+  quant_version : Int32
+  generation : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CommitReceipt {
+  workspace_id : String
+  op_id : String
+  payload_digest : String
+  result_generation : Int64
+  authority_view_rev : Int64
+  committed_ms : Int64
+  replayed : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CompactionCheckpoint {
+  op_id : String
+  workspace_id : String
+  phase : CheckpointPhase
+  authority_generation : Int64
+  scope : String
+  open_goals : Array[String]
+  resume_cursor : String
+  summary : String
+  recorded_at_ms : Int64
+  provenance : TierProvenance
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CompactionCycle {
+  op_id : String
+  workspace_id : String
+  pre : CompactionCheckpoint
+  post_state : PostCompactionState
+  cycle_seq : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ConfinedStat {
+  kind : Int32
+  mode : Int32
+  size_bytes : Int64
+  mtime_ns : Int64
+  dev_id : Int64
+  base_dev_id : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ConflictKind {
+  OriginAdded
+  OriginAddedBothPresent
+  OriginModified
+  BothModified
+  OriginModifiedStagedDeleted
+  OriginDeleted
+  OriginDeletedStagedModified
+  BothDeleted
+}
+pub fn ConflictKind::label(Self) -> String
+
+pub struct ContextMemoryBudgetManager {
+  mem_total : Int64
+  mount_cap : Int64
+  derived_aggregate_ceiling : Int64
+  mut aggregate_cap : Int64
+  mut per_workspace_cap : Int64
+  mut total_reserved : Int64
+  workspace_reserved : Map[String, Int64]
+  reservations : Map[String, MemoryReservation]
+  reservation_order : Array[String]
+}
+pub fn ContextMemoryBudgetManager::aggregate_cap(Self) -> Int64
+pub fn ContextMemoryBudgetManager::contract_pressure(Self, Int64) -> Result[ContractionReport, DreamscapeError]
+pub fn ContextMemoryBudgetManager::get_reservation(Self, String) -> MemoryReservation?
+pub fn ContextMemoryBudgetManager::list_reservations(Self, workspace_id? : String) -> Array[MemoryReservation]
+pub fn ContextMemoryBudgetManager::new(Int64, Int64) -> Self
+pub fn ContextMemoryBudgetManager::per_workspace_cap(Self) -> Int64
+pub fn ContextMemoryBudgetManager::release(Self, String) -> Result[Int64, DreamscapeError]
+pub fn ContextMemoryBudgetManager::reservation_count(Self) -> Int32
+pub fn ContextMemoryBudgetManager::reserve(Self, String, String, MemoryReservationKind, Int64, Int64, Int64, tier? : ContextTier, pinned_ssd_backed? : Bool, generation? : Int64) -> Result[MemoryReservation, DreamscapeError]
+pub fn ContextMemoryBudgetManager::reserved_bytes_by_kind(Self, MemoryReservationKind, workspace_id? : String) -> Int64
+pub fn ContextMemoryBudgetManager::total_reserved(Self) -> Int64
+pub fn ContextMemoryBudgetManager::workspace_reserved_bytes(Self, String) -> Int64
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ContextTier {
+  Tier0Authority
+  Tier1Workflow
+  Tier2Compaction
+  Tier3Evidence
+}
+pub fn ContextTier::to_int(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ContractionReport {
+  previous_aggregate_cap : Int64
+  new_aggregate_cap : Int64
+  new_per_workspace_cap : Int64
+  bytes_freed : Int64
+  remaining_reserved : Int64
+  dropped_reservation_ids : Array[String]
+  dropped_tier3_bytes : Int64
+  ssd_authority_intact : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CouncilEvaluation {
+  verdict : CouncilVerdict
+  prompt_digest : String
+  agreeing_seats : Array[String]
+  dissenting_seats : Array[String]
+  abstained_seats : Array[String]
+  distinct_agreeing_families : Int32
+  excluded_infra_failures : Array[String]
+  retryable_seats : Array[String]
+  missing_seats : Array[String]
+  rejected_submissions : Array[String]
+  selected_numeric_value : Int64?
+  reversible_only : Bool
+  followup_required : Bool
+  reasons : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CouncilPolicy {
+  expected_prompt_digest : String
+  min_agreeing_seats : Int32
+  min_distinct_families : Int32
+  strictness : StrictnessDirection
+  two_zero_exception : StandingTwoZeroException?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CouncilSeatStatus {
+  SeatCompleted(choice~ : CouncilVoteChoice, numeric_value~ : Int64?, safety_min~ : Int64?, safety_max~ : Int64?, rationale_digest~ : String)
+  SeatInfraFailure(reason~ : String, retryable~ : Bool)
+  SeatMissing(reason~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CouncilSeatSubmission {
+  seat_id : String
+  family : ModelFamily
+  prompt_digest : String
+  isolated_before_submit : Bool
+  status : CouncilSeatStatus
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CouncilVerdict {
+  CouncilBindingFinal(CouncilVoteChoice)
+  CouncilProvisionalReversible(choice~ : CouncilVoteChoice, rule_id~ : String)
+  CouncilNoQuorum(String)
+  CouncilRejectedInvalid(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CouncilVoteChoice {
+  VoteApprove
+  VoteReject
+  VoteAbstain
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DerivedMemoryCaps {
+  aggregate_cap : Int64
+  per_workspace_cap : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DiffConflict {
+  rel_path : String
+  kind : ConflictKind
+  baseline_sha256 : String
+  origin_sha256 : String
+  staged_sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DirectoryManifest {
+  root_path : String
+  dev_id : Int64
+  root_mode : Int32
+  entries : Array[ManifestEntry]
+  directories : Array[ManifestEntry]
+  manifest_digest : String
+  registration_path : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DisconnectOutcome {
+  session_id : String
+  event_id : String
+  deduplicated : Bool
+  compaction_epoch : Int64
+  generation_seq : Int64
+  fenced : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DispatchAuthorization {
+  dispatch_id : String
+  op_digest : String
+  tool_name : String
+  session_id : String
+  workspace_id : String
+  authenticated_scope : String
+  compaction_epoch : Int64
+  authority_view_rev : Int64
+  generation_seq : Int64
+  broker_instance_id : String
+  auth_fingerprint : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DrWattNextResult {
+  DrWattNextEligible(String)
+  DrWattBlockedByDeps(item_id~ : String, unmet~ : Array[String])
+  DrWattAllCompleted
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DrWattPlanItem {
+  item_id : String
+  named_set : String
+  ears_uid : String
+  ears_digest : String
+  depends_on : Array[String]
+  pre_change_check_failed : Bool
+  trace_links : Array[String]
+  final_check_tree : String
+  final_check_passed : Bool
+  final_verify_tree : String
+  final_verify_passed : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DreamscapeError {
+  InvalidInput(String)
+  OwnerActionRequired(String)
+  AuthorizationDenied(String)
+  AdmissionDenied(String)
+  CapacityExceeded(String)
+  MountInvalid(String)
+  WorkspaceScopeError(String)
+  StaleGeneration(String)
+  ReceiptConflict(String)
+  AuthorityConflict(String)
+  PinnedBudgetOverflow(String)
+  LeaseExpired(String)
+  LeaseTampered(String)
+  OntologyValidationFailed(String)
+  CycleDetected(String)
+  CorruptStorage(String)
+  StorageError(String)
+  HostCommandError(String)
+  UnsupportedOperation(String)
+}
+pub fn DreamscapeError::cli_diagnostic_json(Self) -> String
+pub fn DreamscapeError::cli_exit_code(Self) -> Int32
+pub fn DreamscapeError::code(Self) -> String
+pub fn DreamscapeError::message(Self) -> String
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct DurableCheckpointReceipt {
+  workspace_id : String
+  session_id : String
+  compaction_epoch : Int64
+  authority_generation : Int64
+  checkpoint_digest : String
+  durable_path : String
+  fsynced : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DurableRecoveryView {
+  workspace_id : String
+  authority_generation : Int64
+  storage_origin : StorageOrigin
+  ram_mount_present : Bool
+  requires_new_recall : Bool
+  active_pins : Array[Tier0Pin]
+  latest_checkpoint : RestoredCheckpoint?
+  has_authority_conflict : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EnforcementMode {
+  Enforced
+  Advisory(Array[String])
+}
+pub fn EnforcementMode::is_enforced(Self) -> Bool
+pub fn EnforcementMode::label(Self) -> String
+pub fn EnforcementMode::missing_guarantees(Self) -> Array[String]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EscalationDecision {
+  escalated : Bool
+  new_dispatch_id : String
+  approved_model : String
+  required_auditor : String
+  dissent_retained : Bool
+  independent_audit_required : Bool
+  reason : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EscalationPolicy {
+  policy_id : String
+  stalled_model_pattern : String
+  max_nonprogress_cycles : Int32
+  authorized_takeover_model : String
+  required_auditor : String
+  authorized : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EvictionCandidate {
+  record_id : String
+  workspace_id : String
+  tier : ContextTier
+  is_protected : Bool
+  outside_retention : Bool
+  sequence : Int64
+  byte_cost : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EvictionPlan {
+  evict_ids : Array[String]
+  retained_ids : Array[String]
+  freed_bytes : Int32
+  protected_skipped : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EvidenceKind {
+  Symbol
+  Document
+  TranscriptFragment
+  GraphArtifact
+}
+pub fn EvidenceKind::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EvidenceScreenResult {
+  sanitized : String
+  quarantined : Bool
+  reasons : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FallbackReason {
+  ScratchAbsent
+  ScratchNotTmpfs
+  MountIdentityChanged
+  ScratchBytesAtCutover
+  ScratchInodesAtCutover
+  RamProjectionAbsent
+  RamGenerationMismatch
+  InvalidGeneration
+}
+pub fn FallbackReason::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FinalSessionRecord {
+  session_id : String
+  launch_id : String
+  workspace_id : String
+  cell_id : String
+  final_scope : String
+  final_epoch : Int64
+  final_authority_rev : Int64
+  total_completed_turns : Int64
+  total_observed_tokens : Int64
+  checkpoint_status : CheckpointStatus
+  closed : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FixConfirmation {
+  fix_id : String
+  author_seat_id : String
+  author_family : ModelFamily
+  confirmer_seat_id : String
+  confirmer_family : ModelFamily
+  confirmed : Bool
+  evidence_digest : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FlushStatus {
+  Committed
+  UncertainPostSwitch(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FreshnessCheckOk {
+  session_id : String
+  workspace_id : String
+  authenticated_scope : String
+  compaction_epoch : Int64
+  authority_view_rev : Int64
+  generation_seq : Int64
+  remaining_age_ms : Int64
+  remaining_turns : Int64
+  remaining_tokens : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FreshnessLease {
+  payload : LeasePayload
+  signature_hex : String
+}
+pub fn FreshnessLease::redacted_summary(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GenerationHealth {
+  CommittedCurrent
+  CompletePrior
+  CompleteProposed
+  IncompletePartial
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GenerationStatus {
+  name : String
+  gen_number : Int64
+  path : String
+  health : GenerationHealth
+  manifest_digest : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GitDiskPolicy {
+  min_free_gib : Int64
+  min_unalloc_gib : Int64
+  max_meta_pct_when_low_unalloc : Int32
+  low_unalloc_meta_guard_gib : Int64
+  max_worktrees_per_repo : Int32
+  shared_cargo_target_dir : String
+  max_git_memory_gib : Int64
+  max_git_tasks : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GpuAggregateMemory {
+  total_bytes : Int64
+  used_bytes : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GpuBudget {
+  KnownIncrementalBytes(Int64)
+  UnknownBudget(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GpuJobReservation {
+  job_id : String
+  high_memory : Bool
+  incremental_budget : GpuBudget
+  current_allocated_bytes : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GpuObservation {
+  aggregate_memory : TelemetryObservation[GpuAggregateMemory]
+  processes : TelemetryObservation[Array[GpuProcessEntry]]
+  temperature_c : TelemetryObservation[Int32]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GpuProcessEntry {
+  pid : Int32
+  process_name : String
+  used_memory_bytes : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GraphEdgeInput {
+  workspace_id : String
+  src_chunk_id : String
+  dst_chunk_id : String
+  relation : String
+  weight_fp : Int32
+  generation : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GraphRelocationDecision {
+  admitted : Bool
+  atomic_publish_allowed : Bool
+  preserved_identity : String
+  preserved_digest : String
+  block_code : String
+  reason : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GraphRelocationProposal {
+  snapshot_id : String
+  prior_path : String
+  new_path : String
+  prior_digest : String
+  new_digest : String
+  referenced_by_cut : Bool
+  stop_or_transfer_fence_active : Bool
+  audit_approved : Bool
+  audit_record_id : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GraphifyArtifact {
+  workspace_id : String
+  schema_version : Int32
+  ontology_version : Int64
+  ranking_profile : String
+  nodes : Array[GraphifyNodeRecord]
+  edges : Array[GraphifyEdgeRecord]
+  classes : Array[OntClassInput]
+  disjoint : Array[OntDisjointInput]
+  relations : Array[OntRelationInput]
+  properties : Array[OntPropertyInput]
+  entity_props : Array[OntEntityPropInput]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GraphifyEdgeRecord {
+  source : String
+  relation : String
+  target : String
+  source_file : String
+  source_line : Int32
+  source_rev : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GraphifyNodeRecord {
+  id : String
+  kind : String
+  label : String
+  community : String?
+  god_rank : Double?
+  source_file : String
+  source_line : Int32
+  source_rev : String
+  classes : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum HerdrReconciliationAction {
+  NoDrift
+  FenceDisconnected(String)
+  FenceAndRequireRecallOnRestore(String)
+  RejectLaunchIdentityMismatch(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HerdrSessionBinding {
+  herdr_session_id : String
+  pane_id : String
+  launch_id : String
+  workspace_id : String
+  cell_id : String
+  broker_session_id : String
+  wrapped_adapter : AdapterKind
+  socket_path : String
+  connected : Bool
+  last_observed_seq : Int64
+  restore_count : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HookInstallReceipt {
+  backup_manifest_path : String
+  backed_up_files : Array[String]
+  modified_files : Array[String]
+  created_files : Array[String]
+  skipped_system_units : Array[String]
+  backup_digest_hex : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HookUnlinkReceipt {
+  cleaned_files : Array[String]
+  removed_files : Array[String]
+  restored_files : Array[String]
+  backup_manifest_path : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HostDiskSnapshot {
+  stop_flag_present : Bool
+  free_gib : Int64
+  unalloc_gib : Int64
+  btrfs_meta_pct : Int32
+  global_reserve_used_bytes : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HostTelemetry {
+  sample_boottime_ms : Int64
+  sample_realtime_ms : Int64
+  max_sample_age_ms : Int64
+  mount_path : String
+  disk_governor_stop_path : String
+  disk_governor_stop : Bool
+  meminfo : MemInfo
+  psi : TelemetryObservation[MemoryPsi]
+  scratch : TelemetryObservation[MountStat]
+  gpu : GpuObservation
+  severity : Severity
+  findings : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HotRagBenchmarkReport {
+  corpus_version : String
+  profile_id : String
+  embedding_model : String
+  embedding_dims : Int32
+  quant_version : Int32
+  num_chunks : Int32
+  num_queries : Int32
+  warmup_queries : Int32
+  tmpfs_verified : Bool
+  ssd_verified : Bool
+  tmpfs_fs_name : String
+  ssd_fs_name : String
+  source_identity : String
+  hot_p50_us : Int64
+  hot_p95_us : Int64
+  hot_p99_us : Int64
+  hot_min_us : Int64
+  hot_max_us : Int64
+  hot_failures : Int32
+  hot_total_results : Int32
+  hot_lexical_hits : Int32
+  hot_vector_hits : Int32
+  hot_graph_hits : Int32
+  warm_ssd_p50_us : Int64
+  warm_ssd_p95_us : Int64
+  warm_ssd_p99_us : Int64
+  warm_ssd_failures : Int32
+  cold_open_tmpfs_us : Int64
+  cold_open_ssd_us : Int64
+  durable_write_commit_us : Int64
+  corpus_build_ms : Int64
+  estimated_cache_bytes : Int64
+  ssd_tmpfs_parity_ok : Bool
+}
+pub fn HotRagBenchmarkReport::summary_line(Self) -> String
+pub fn HotRagBenchmarkReport::to_json(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HybridHit {
+  workspace_id : String
+  chunk_id : String
+  source_id : String
+  source_revision : String
+  trust_class : TrustClass
+  sanitized_body : String
+  quarantined : Bool
+  embedding_model : String
+  embedding_dims : Int32
+  quant_version : Int32
+  generation : Int64
+  rrf_score : Int32
+  branches : Array[String]
+  lexical_rank : Int32
+  vector_rank : Int32
+  graph_rank : Int32
+}
+
+pub struct HybridIndex {
+  db : SqlDb
+  db_path : String
+  read_only : Bool
+  workspace_id : String
+  mut profile : VectorProfile
+  mut corpus_version : String
+  mut profile_id : String
+  mut snapshot_generation : Int64
+  mut vector_generation : Int64
+  mut graph_generation : Int64
+  mut single_workspace : Bool
+  mut seq_matches_id_order : Bool
+  mut meta_stmt : SqlStmt?
+  mut fts_stmt_fast : SqlStmt?
+  mut fts_stmt_ws : SqlStmt?
+  mut cache_loaded : Bool
+  mut cache_generation : Int64
+  mut cache_vector_generation : Int64
+  mut cache_graph_generation : Int64
+  mut chunks : Array[ChunkRecord]
+  mut seq_to_idx_dense : FixedArray[Int32]
+  mut seq_to_idx_map : Map[Int64, Int32]
+  mut id_to_idx : Map[String, Int32]
+  mut vec_compatible : FixedArray[Bool]
+  mut all_vectors_compatible : Bool
+  mut vec_dims : Int32
+  mut sign_words_per_vec : Int32
+  mut sign_sketches : FixedArray[UInt64]
+  mut vec_ints : FixedArray[Int32]
+  mut vec_norm_x100 : FixedArray[Int64]
+  mut adj_offsets : FixedArray[Int32]
+  mut adj_targets : FixedArray[Int32]
+  mut adj_weights : FixedArray[Int32]
+  mut rebuild_queue : Array[VectorRebuildTask]
+  mut scratch_hamming : FixedArray[Int32]
+  mut scratch_hist : FixedArray[Int32]
+  scratch_shortlist : FixedArray[Int32]
+  mut scratch_stamp_counter : Int32
+  mut scratch_visited_stamp : FixedArray[Int32]
+  mut scratch_graph_score : FixedArray[Int64]
+  mut scratch_rrf_stamp : FixedArray[Int32]
+  mut scratch_rrf_score : FixedArray[Int32]
+  mut scratch_rrf_lex_rank : FixedArray[Int32]
+  mut scratch_rrf_vec_rank : FixedArray[Int32]
+  mut scratch_rrf_graph_rank : FixedArray[Int32]
+  scratch_rrf_touched : FixedArray[Int32]
+  scratch_top_idx : FixedArray[Int32]
+  scratch_top_score : FixedArray[Int64]
+}
+pub fn HybridIndex::chunk_count(Self) -> Int32
+pub fn HybridIndex::close(Self) -> Unit
+pub fn HybridIndex::drain_vector_rebuilds(Self, Int32) -> Array[VectorRebuildTask]
+pub fn HybridIndex::estimated_cache_bytes(Self) -> Int64
+pub fn HybridIndex::export_projection(Self, String) -> Result[Unit, DreamscapeError]
+pub fn HybridIndex::graph_gen(Self) -> Int64
+pub fn HybridIndex::ingest_batch(Self, Array[ChunkInput], Array[GraphEdgeInput], Int64) -> Result[Int32, DreamscapeError]
+pub fn HybridIndex::ingest_chunk(Self, ChunkInput, edges? : Array[GraphEdgeInput], advance_vector_gen? : Bool, advance_graph_gen? : Bool) -> Result[SanitizedChunk, DreamscapeError]
+pub fn HybridIndex::open(String, String, profile? : VectorProfile, read_only? : Bool, corpus_version? : String, profile_id? : String) -> Result[Self, DreamscapeError]
+pub fn HybridIndex::pending_vector_rebuilds(Self) -> Array[VectorRebuildTask]
+pub fn HybridIndex::refresh_cache(Self) -> Result[Unit, DreamscapeError]
+pub fn HybridIndex::search(Self, HybridQuery) -> Result[HybridSearchResult, DreamscapeError]
+pub fn HybridIndex::set_active_vector_profile(Self, VectorProfile) -> Result[Unit, DreamscapeError]
+pub fn HybridIndex::set_branch_generations(Self, Int64, Int64, Int64) -> Result[Unit, DreamscapeError]
+pub fn HybridIndex::snapshot_gen(Self) -> Int64
+pub fn HybridIndex::vector_gen(Self) -> Int64
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HybridQuery {
+  workspace_id : String
+  expected_generation : Int64
+  lexical_query : String
+  query_vector : PreparedQueryVector?
+  seed_chunk_ids : Array[String]
+  enable_lexical : Bool
+  enable_vector : Bool
+  enable_graph : Bool
+  top_k : Int32
+  max_lexical_results : Int32
+  max_vector_comparisons : Int32
+  max_vector_results : Int32
+  max_graph_visited : Int32
+  max_graph_results : Int32
+}
+pub fn HybridQuery::make(String, String, expected_generation? : Int64, query_vector? : PreparedQueryVector?, seed_chunk_ids? : Array[String], enable_lexical? : Bool, enable_vector? : Bool, enable_graph? : Bool, top_k? : Int32, max_lexical_results? : Int32, max_vector_comparisons? : Int32, max_vector_results? : Int32, max_graph_visited? : Int32, max_graph_results? : Int32) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HybridSearchResult {
+  workspace_id : String
+  snapshot_generation : Int64
+  vector_generation : Int64
+  graph_generation : Int64
+  hits : Array[HybridHit]
+  degraded_branches : Array[String]
+  incompatible_vector_count : Int32
+  lexical_candidates : Int32
+  vector_shortlist_count : Int32
+  vector_comparisons : Int32
+  vector_candidates : Int32
+  graph_visited_nodes : Int32
+  graph_candidates : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15AcceptedFactState {
+  declared_evidence_set_id : String
+  accepted_facts : Array[K15Fact]
+  advisory_facts : Array[K15Fact]
+  unresolved_disputes : Array[K15DisputeRecord]
+  unknown_metrics : Array[String]
+  program_counts : Map[String, String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum K15AppendOutcome {
+  Appended(K15LogEvent)
+  IdempotentReplay(K15LogEvent)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15AppendReceipt {
+  outcome : K15AppendOutcome
+  persisted : Bool
+  storage_anchor : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15BoundDispatch {
+  dispatch_id : String
+  brief_version : Int64
+  lane_or_seat : String
+  mode : K15DelegationMode
+  brief_path : String
+  brief_digest : String
+  pinned_inputs : Array[K15PinnedInput]
+  hard_rules : Array[String]
+  declared_output_paths : Array[String]
+  declared_done_path : String
+  dispatch_reference_only : String
+  ruling_epoch : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum K15CliFamily {
+  Claude
+  Codex
+  Agy
+  Grok
+  Muse
+}
+pub fn K15CliFamily::from_str(String) -> Self?
+pub fn K15CliFamily::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15CliRequest {
+  client : K15CliFamily
+  workspace_id : String
+  action : String
+  tree_sha : String
+  event_head : String
+  params : Array[(String, String)]
+  caller_authority : TrustClass
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15CliResponse {
+  schema_version : String
+  status : String
+  action : String
+  workspace_id : String
+  tree_sha : String
+  event_head : String
+  authorized : Bool
+  canonical_payload_digest : String
+  diagnostic : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15CompletionCheckResult {
+  completed : Bool
+  withheld_reason : String
+  requested_dispatch_id : String
+  requested_brief_digest : String
+  verdict : String
+  verified_outputs : Array[K15VerifiedOutput]
+  handback_lines : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15CompletionSubmission {
+  dispatch_id : String
+  brief_digest : String
+  done_marker_path : String
+  done_marker_dispatch_id : String
+  done_marker_brief_digest : String
+  artifacts : Array[K15SubmittedArtifact]
+  verdict : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15CutoverActivationPlan {
+  approved_for_cutover : Bool
+  owner_approved : Bool
+  parity_ok : Bool
+  scratch_recovery_policy_explicit : Bool
+  unresolved_conflicts : Int32
+  volatile_edits_pending : Bool
+  owner_approval_ref : String
+  blocking_reasons : Array[String]
+  cutover_steps : Array[String]
+  restart_survival_guarantees : Array[String]
+  plan_digest : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15DeadFactLintResult {
+  passed : Bool
+  violations : Array[K15LintViolation]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15DelegationBriefSpec {
+  dispatch_id : String
+  brief_version : Int64
+  lane_or_seat : String
+  authorized_lanes : Array[String]
+  mode : K15DelegationMode
+  brief_path : String
+  brief_text : String
+  cited_fact_ids : Array[String]
+  pinned_inputs : Array[K15PinnedInput]
+  hard_rules : Array[String]
+  declared_output_paths : Array[String]
+  declared_done_path : String
+  ruling_epoch : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum K15DelegationMode {
+  ReadOnly
+  WriteScoped
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15DisputeRecord {
+  subject_key : String
+  fact_ids : Array[String]
+  reason : String
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct K15EpochTransferRecord {
+  from_holder : String
+  to_holder : String
+  prev_epoch : Int64
+  next_epoch : Int64
+  verified_head : Int64
+  snapshot_digest : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15EpochTransferResult {
+  previous_holder : String
+  new_holder : String
+  previous_epoch : Int64
+  new_epoch : Int64
+  verified_head : Int64
+  transfer_event_seq : Int64
+  snapshot_digest : String
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum K15EventKind {
+  OrderEvent(K15OrderPayload)
+  RulingEvent(K15RulingPayload)
+  GoalUpsertEvent(K15GoalRecord)
+  GoalCloseEvent(String, String)
+  WorkstreamUpsertEvent(K15WorkstreamRecord)
+  OwnerQuestionUpsertEvent(K15OwnerQuestion)
+  OwnerQuestionCloseEvent(String, String)
+  PaneObservationEvent(K15PaneObservation)
+  HandoffEpochTransferEvent(K15EpochTransferRecord)
+  FactSupersedeEvent(String, String, Int64, Int64)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15EventLog {
+  mut head_seq : Int64
+  mut head_hash : String
+  events : Array[K15LogEvent]
+  op_index : Map[String, Int32]
+  mut holder : String
+  mut holder_epoch : Int64
+  mut materialized_seq : Int64
+  mut last_views : K15MaterializedViews?
+  mut last_persisted_seq : Int64
+  mut last_persisted_anchor : String
+}
+pub fn K15EventLog::is_head_persisted(Self) -> Bool
+pub fn K15EventLog::new(String) -> Self
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct K15ExcludedProgramEntry {
+  program_id : String
+  reason : String
+  latest_verdict : String
+  latest_receipt_id : String
+  latest_seq : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15Fact {
+  fact_id : String
+  sequence : Int64
+  kind : K15FactKind
+  authority : K15FactAuthority
+  subject_key : String
+  claim_value : String
+  claim_text : String
+  measured : Bool
+  source : K15FactSource
+  status : K15FactStatus
+  superseded_by : String
+  historical_only : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum K15FactAuthority {
+  OwnerRuling
+  VerifiedEvidence
+  AdvisoryNote
+  UnboundClaim
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15FactInput {
+  fact_id : String
+  kind : K15FactKind
+  subject_key : String
+  claim_value : String
+  claim_text : String
+  measured : Bool
+  source : K15FactSource
+  raw_payload : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum K15FactKind {
+  OrderDirective
+  RulingPolicy
+  ExecutionReceipt
+  CommitProvenance
+  ProgramCountClaim
+  AuditFinding
+  BuilderAvailability
+  CostMetric
+  WorkspaceNote
+  OperationalAssertion
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15FactSource {
+  source_kind : K15SourceKind
+  source_id : String
+  revision : String
+  digest : String
+  authenticated : Bool
+  evidence_set_id : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum K15FactStatus {
+  Active
+  AdvisoryOnly
+  DisputedUnresolved
+  Superseded(String, Int64)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15FactStore {
+  mut next_seq : Int64
+  mut generation : Int64
+  facts : Map[String, K15Fact]
+  fact_order : Array[String]
+  dead_fact_ids : Map[String, String]
+  suppressed_claims : Map[String, (String, String)]
+  supersession_edges : Array[K15SupersessionEdge]
+  predecessor_of : Map[String, String]
+}
+pub fn K15FactStore::new() -> Self
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct K15GoalRecord {
+  goal_id : String
+  title : String
+  value : String
+  lane : String
+  next_step : String
+  status : String
+  disposition : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15GraphPageResult {
+  workspace_id : String
+  tree_sha : String
+  rev : String
+  page_index : Int32
+  page_size : Int32
+  total_nodes : Int64
+  total_pages : Int32
+  estimated_page_bytes : Int64
+  within_ram_cap : Bool
+  storage_origin : StorageOrigin
+  stale_legacy_rejected : Bool
+  provenance_sha256 : String
+  nodes : Array[K15GraphTreeNode]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15GraphPartitionPlan {
+  workspace_id : String
+  tree_sha : String
+  ram_cap_bytes : Int64
+  estimated_full_bytes : Int64
+  hot_subset_bytes : Int64
+  hot_node_budget : Int64
+  hot_edge_budget : Int64
+  requires_ssd_backing : Bool
+  page_size_nodes : Int32
+  total_pages : Int32
+  storage_origin : StorageOrigin
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15GraphProvenance {
+  schema : String
+  repo : String
+  rev : String
+  tree_sha : String
+  label : String
+  include_globs : Array[String]
+  exclude_globs : Array[String]
+  tool_version : String
+  tool_digests : Array[(String, String)]
+  node_count : Int64
+  edge_count : Int64
+  community_count : Int64
+  selected_files : Int64
+  selected_files_sha256 : String
+  graph_json_sha256 : String
+  provenance_sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15GraphTreeNode {
+  tree_sha : String
+  node_id : String
+  kind : String
+  label : String
+  community_id : String
+  source_file : String
+  god_rank : Double
+  hot_cached : Bool
+  trust_class : TrustClass
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15GraphTreeRecord {
+  workspace_id : String
+  provenance : K15GraphProvenance
+  ssd_backing_path : String
+  ram_cap_bytes : Int64
+  estimated_full_bytes : Int64
+  hot_subset_bytes : Int64
+  hot_node_budget : Int64
+  hot_edge_budget : Int64
+  requires_ssd_backing : Bool
+  storage_origin : StorageOrigin
+  context_tier : ContextTier
+  trust_class : TrustClass
+  admitted_at_ms : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15HandoffItem {
+  item_id : String
+  category : String
+  summary : String
+  state : String
+  source_ref : String
+  is_volatile_scratch : Bool
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct K15HandoffManifest {
+  pinned_head : Int64
+  head_hash : String
+  holder : String
+  holder_epoch : Int64
+  ruling_cursor : Int64
+  newest_ruling_id : Int64
+  total_rows : Int32
+  total_pages : Int32
+  page_digests : Array[String]
+  snapshot_digest : String
+  completeness_digest : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15HandoffPage {
+  page_index : Int32
+  total_pages : Int32
+  used_tokens : Int32
+  token_budget : Int32
+  oversized_single_row : Bool
+  rows : Array[K15HandoffRow]
+  page_digest : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15HandoffParityDiff {
+  dropped : Array[String]
+  stale_prose : Array[String]
+  mismatched : Array[String]
+  extra_in_dreamscape : Array[String]
+  volatile_scratch_rejected : Array[String]
+  matched_count : Int32
+  parity_ok : Bool
+  diff_digest : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15HandoffRow {
+  row_id : String
+  section : String
+  canonical_json : String
+  estimated_tokens : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15HandoffSnapshot {
+  pinned_head : Int64
+  ruling_cursor : Int64
+  open_goals : Array[K15GoalRecord]
+  workstreams : Array[K15WorkstreamRecord]
+  open_questions : Array[K15OwnerQuestion]
+  rulings_since_cursor : Array[K15RulingPayload]
+  pane_roster : Array[K15PaneObservation]
+  superseded_facts : Map[String, String]
+  advisory_note_digest : String
+  pages : Array[K15HandoffPage]
+  manifest : K15HandoffManifest
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15HandoffThresholdDecision {
+  ruling_id : Int64
+  policy_unit : String
+  prepare_threshold : Int64
+  stop_threshold : Int64
+  observed_tokens : Int64
+  stage : K15ThresholdStage
+  prepare_handoff : Bool
+  fence_old_holder : Bool
+  allow_old_holder_dispatch : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15ImportedGoal {
+  goal_id : String
+  goal_text : String
+  source_ref : String
+  metric : String
+  value : String
+  target : String
+  blocked_on : String
+  next_step : String
+  lane : String
+  retired : Bool
+  source_path : String
+  line_number : Int32
+  row_sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15ImportedRuling {
+  ruling_id : String
+  rule_text : String
+  source_ref : String
+  supersedes_ids : Array[String]
+  source_path : String
+  line_number : Int32
+  row_sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15ImportedWorkstream {
+  workstream_id : String
+  owner : String
+  goal_id : String
+  channels : String
+  per_tick_check : String
+  last_activity_source : String
+  state : String
+  source_path : String
+  line_number : Int32
+  row_sha256 : String
+}
+
+pub struct K15InstanceStore {
+  db : SqlDb
+  workspace_id : String
+  verifier_hmac_key : String
+}
+pub fn K15InstanceStore::ingest_batch(Self, Array[K15LedgerEvent]) -> Result[Int32, DreamscapeError]
+pub fn K15InstanceStore::ingest_event(Self, K15LedgerEvent, receipt_signature? : String, verifier_id? : String) -> Result[Unit, DreamscapeError]
+pub fn K15InstanceStore::init_schema(SqlDb) -> Result[Unit, DreamscapeError]
+pub fn K15InstanceStore::new(SqlDb, String, verifier_hmac_key? : String) -> Result[Self, DreamscapeError]
+pub fn K15InstanceStore::new_verified(SqlDb, String, String) -> Result[Self, DreamscapeError]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15LedgerEvent {
+  event_id : String
+  event_seq : Int64
+  workspace_id : String
+  tree_sha : String
+  event_head : String
+  receipt_id : String
+  receipt_digest : String
+  source_trust : TrustClass
+  hand_edited : Bool
+  kind : K15LedgerEventKind
+  program_id : String
+  key_id : String
+  manifest_id : String
+  contract_instance : String
+  tx_hash : String
+  proof_artifact_id : String
+  verdict : String
+  goal_id : String
+  oracle_modules_green : Int32
+  oracle_modules_total : Int32
+  recorded_at_ms : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum K15LedgerEventKind {
+  ProgramSettled
+  KeyBound
+  ContractDeployed
+  TxRecorded
+  ReadbackVerified
+  OracleVerdict
+  GoalLinked
+}
+pub fn K15LedgerEventKind::label(Self) -> String
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct K15LegacySourceInput {
+  goals_tsv_path : String
+  goals_tsv_content : String
+  workstreams_tsv_path : String
+  workstreams_tsv_content : String
+  rulings_md_path : String
+  rulings_md_content : String
+  provenance_json_path : String
+  provenance_json_content : String
+  ontology_yaml_path : String
+  ontology_yaml_content : String
+  ontology_manifest : K15OntologySourceManifest
+  source_rev : String
+  tree_sha : String
+  superseded_rulings : Array[(String, String)]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum K15LintViolation {
+  DeadFactCitation(String, String)
+  InlineDeadFactId(String, String)
+  SuppressedClaimText(String, String, String)
+  SupersededSubjectValueClaim(String, String, String, String)
+  ParaphrasedSuppressedClaim(String, String, String)
+  UncitedSubjectForSupersededFact(String, String, String)
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct K15LogEvent {
+  seq : Int64
+  op_id : String
+  prev_hash : String
+  payload_digest : String
+  event_hash : String
+  timestamp_ms : Int64
+  actor : String
+  kind : K15EventKind
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum K15ManagedOutputKind {
+  ManagedHandoff
+  ManagedBrief
+  ManagedPrompt
+  OperationalInstruction
+  NonOperationalProse
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15MaterializedViews {
+  head_seq : Int64
+  head_hash : String
+  holder : String
+  holder_epoch : Int64
+  newest_ruling_id : Int64
+  counts : K15ViewCounts
+  superseded_facts : Map[String, String]
+  state_canonical : String
+  goals_canonical : String
+  workstreams_canonical : String
+  handoff_canonical : String
+  state_digest : String
+  goals_digest : String
+  workstreams_digest : String
+  handoff_digest : String
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct K15MigrationConflict {
+  item_id : String
+  source_path : String
+  reason : String
+  blocking : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15MigrationPreviewManifest {
+  workspace_id : String
+  tree_sha : String
+  source_rev : String
+  preview_only : Bool
+  signature_verified : Bool
+  source_bindings : Array[K15MigrationSourceBinding]
+  staged_events : Array[K15StagedMigrationEvent]
+  conflicts : Array[K15MigrationConflict]
+  superseded_ids : Array[String]
+  provenance : K15GraphProvenance
+  ontology_version : String
+  ontology_digest : String
+  blocking_conflict_count : Int32
+  manifest_digest : String
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct K15MigrationSourceBinding {
+  source_kind : String
+  source_path : String
+  source_rev : String
+  content_sha256 : String
+  record_count : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15OffhostArtifactRef {
+  artifact_id : String
+  relative_path : String
+  sha256_digest : String
+  required : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15OffhostBundle {
+  bundle_version : String
+  workspace_id : String
+  initial_holder : String
+  event_head : Int64
+  head_hash : String
+  holder : String
+  holder_epoch : Int64
+  state_digest : String
+  goals_digest : String
+  workstreams_digest : String
+  handoff_digest : String
+  event_ids : Array[(Int64, String, String)]
+  artifact_refs : Array[K15OffhostArtifactRef]
+  metadata_fields : Array[(String, String)]
+  envelope_digest : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15OntologyClassDef {
+  class_key : String
+  label : String
+  description : String
+  aliases : Array[String]
+  sub_class_of : Array[String]
+  part_of : Array[String]
+  properties : Array[K15OntologyPropertyDef]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15OntologyDisjointPair {
+  class_a : String
+  class_b : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15OntologyPropertyDef {
+  owner_kind : String
+  owner_id : String
+  prop_name : String
+  value_type : String
+  is_key : Bool
+  is_unique : Bool
+  must_exist : Bool
+  one_of : Array[String]
+  description : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15OntologyRelationDef {
+  rel_key : String
+  rel_type : String
+  description : String
+  from_class : String
+  to_class : String
+  properties : Array[K15OntologyPropertyDef]
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct K15OntologySourceManifest {
+  source_path : String
+  source_rev : String
+  tree_sha : String
+  expected_sha256 : String
+  verified_signature_digest : String
+  signer_id : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15OntologySummary {
+  workspace_id : String
+  tree_sha : String
+  version : String
+  ontology_id : String
+  source_sha256 : String
+  canonical_digest : String
+  class_count : Int32
+  relation_count : Int32
+  property_count : Int32
+  disjoint_count : Int32
+  context_tier : ContextTier
+  trust_class : TrustClass
+  published_at_ms : Int64
+  signature_verified : Bool
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct K15OrderPayload {
+  order_id : String
+  title : String
+  source_path : String
+  source_digest : String
+  ruling_epoch : Int64
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct K15OwnerQuestion {
+  question_id : String
+  prompt : String
+  owner : String
+  status : String
+  resolution : String
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct K15PaneObservation {
+  pane_id : String
+  pane_alias : String
+  model : String
+  effort : String
+  pending_input : Bool
+  pending_summary : String
+  observed_at_ms : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15ParsedOntology {
+  schema : String
+  version : String
+  ontology_id : String
+  name : String
+  description : String
+  classes : Array[K15OntologyClassDef]
+  relations : Array[K15OntologyRelationDef]
+  global_properties : Array[K15OntologyPropertyDef]
+  disjoint_pairs : Array[K15OntologyDisjointPair]
+  source_sha256 : String
+  canonical_digest : String
+  context_tier : ContextTier
+  trust_class : TrustClass
+  preview_only : Bool
+  signature_verified : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15PinnedInput {
+  input_id : String
+  path : String
+  digest : String
+}
+
+#derive(Eq, @debug.Debug)
+type K15ProjectionState
+
+#derive(Eq, @debug.Debug)
+pub(all) enum K15ProseIngressOutcome {
+  ManagedOutputAccepted
+  AdvisoryRetained(K15DeadFactLintResult)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15RestoreOutcome {
+  verified : Bool
+  protected_use_allowed : Bool
+  scratch_rebuilt : Bool
+  restored_head : Int64
+  restored_views : K15MaterializedViews?
+  failure_reasons : Array[String]
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct K15RulingPayload {
+  ruling_id : Int64
+  title : String
+  summary : String
+  source_path : String
+  source_digest : String
+  supersedes_ruling_id : Int64
+  token_prepare_threshold : Int64
+  token_stop_threshold : Int64
+  token_unit : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15ScratchRestartSurvivalReport {
+  durable_commits_intact : Bool
+  durable_events_intact : Bool
+  verified_checkpoints_intact : Bool
+  volatile_ram_items : Array[String]
+  scratch_only_rejected_for_parity : Bool
+  recovery_ok : Bool
+  report_digest : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15SecretViolation {
+  field_name : String
+  rule_code : String
+  summary : String
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct K15SettledProgramEntry {
+  program_id : String
+  key_ids : Array[String]
+  manifest_id : String
+  contract_instance : String
+  tx_hash : String
+  proof_artifact_id : String
+  readback_receipt_id : String
+  settlement_receipt_id : String
+  oracle_verdict : String
+  oracle_receipt_id : String
+  linked_goals : Array[String]
+  tree_sha : String
+  event_head : String
+  settled_at_seq : Int64
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct K15SettledProgramsReport {
+  workspace_id : String
+  tree_sha : String
+  event_head : String
+  event_seq : Int64
+  settled_count : Int32
+  settled_programs : Array[K15SettledProgramEntry]
+  excluded_programs : Array[K15ExcludedProgramEntry]
+  oracle_verdict : String
+  oracle_receipt_id : String
+  oracle_modules_green : Int32
+  oracle_modules_total : Int32
+  projection_fresh : Bool
+  report_digest : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum K15SourceKind {
+  OrderFile
+  RulingRecord
+  ReceiptRecord
+  CommitRecord
+  WorkspaceNoteFile
+  UnboundExternal
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct K15StagedMigrationEvent {
+  event_id : String
+  kind : String
+  item_id : String
+  summary : String
+  state : String
+  source_path : String
+  source_rev : String
+  source_sha256 : String
+  payload_sha256 : String
+  superseded_by : String?
+  active : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15SubmittedArtifact {
+  relative_path : String
+  claimed_digest : String
+  record_count : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15SupersessionEdge {
+  predecessor_id : String
+  replacement_id : String
+  predecessor_seq : Int64
+  replacement_seq : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum K15ThresholdStage {
+  BelowThreshold
+  PrepareScheduled
+  FencedStopPoint
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15TransferRequest {
+  outgoing_holder : String
+  successor_holder : String
+  expected_head : Int64
+  expected_holder_epoch : Int64
+  outgoing_snapshot : K15HandoffSnapshot
+  successor_snapshot : K15HandoffSnapshot
+  relay_fingerprint : String
+  supported_max_ruling_id : Int64
+  transfer_op_id : String
+  timestamp_ms : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15VerifiedOutput {
+  relative_path : String
+  sha256_digest : String
+  record_count : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15ViewCounts {
+  open_goals : Int32
+  closed_goals : Int32
+  active_workstreams : Int32
+  paused_workstreams : Int32
+  standing_gates : Int32
+  open_questions : Int32
+  total_rulings : Int32
+  total_orders : Int32
+  total_panes : Int32
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct K15WorkstreamRecord {
+  workstream_id : String
+  name : String
+  owner : String
+  status : String
+  pause_reason : String
+  per_tick_check : String
+  next_action : String
+  standing_gate : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct KgBenchmarkReport {
+  node_count : Int32
+  edge_count : Int32
+  total_queries : Int32
+  p50_us : Int64
+  p95_us : Int64
+  p99_us : Int64
+  max_us : Int64
+  total_limit_hits : Int32
+  total_errors : Int32
+  storage_origin : StorageOrigin
+  per_kind : Array[KgQueryKindStats]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct KgCitedEdge {
+  src_id : String
+  rel : String
+  dst_id : String
+  source_id : String
+  source_rev : String
+  trust_class : TrustClass
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct KgCitedNode {
+  node_id : String
+  kind : String
+  label : String
+  hop : Int64
+  community_id : String?
+  god_rank : Double?
+  source_id : String
+  source_rev : String
+  trust_class : TrustClass
+  classes : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct KgClassExpansionResult {
+  workspace_id : String
+  generation : Int64
+  storage_origin : StorageOrigin
+  outcome : KgQueryOutcome
+  root_class_id : String
+  subclasses : Array[String]
+  entities : Array[KgCitedNode]
+}
+
+pub struct KgCoherentBranchRouter {
+  workspace_id : String
+  ram_session : KgQuerySession?
+  ssd_session : KgQuerySession?
+  required : Bool
+}
+pub fn KgCoherentBranchRouter::new(String, KgQuerySession?, KgQuerySession?, required? : Bool) -> Self
+pub fn KgCoherentBranchRouter::query_class_expansion(Self, String, Int64, include_entities? : Bool, max_results? : Int32, max_visited? : Int64, max_scan_rows? : Int64, max_time_us? : Int64) -> Result[KgClassExpansionResult, DreamscapeError]
+pub fn KgCoherentBranchRouter::query_neighborhood(Self, String, Int64, direction? : KgTraversalDirection, rel_filter? : Array[String], class_filter? : String?, max_hops? : Int64, max_visited? : Int64, max_edges? : Int64, max_results? : Int32, max_time_us? : Int64) -> Result[KgNeighborhoodResult, DreamscapeError]
+pub fn KgCoherentBranchRouter::query_shortest_path(Self, String, String, Int64, rel_filter? : Array[String], max_hops? : Int64, max_visited? : Int64, max_edges? : Int64, max_time_us? : Int64) -> Result[KgShortestPathResult, DreamscapeError]
+pub fn KgCoherentBranchRouter::query_typed_entities(Self, String, Int64, community_id? : String?, min_god_rank? : Double?, include_subclasses? : Bool, max_results? : Int32, max_visited? : Int64, max_scan_rows? : Int64, max_time_us? : Int64) -> Result[KgTypedEntitiesResult, DreamscapeError]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct KgDeltaBatch {
+  workspace_id : String
+  delta_id : String
+  expected_base_generation : Int64
+  new_ontology_version : Int64?
+  ranking_profile : String?
+  delete_nodes : Array[String]
+  delete_edges : Array[(String, String, String)]
+  delete_classes : Array[String]
+  delete_subclass_edges : Array[(String, String)]
+  delete_disjoint : Array[(String, String)]
+  delete_relations : Array[String]
+  delete_properties : Array[(String, String)]
+  delete_entity_types : Array[(String, String)]
+  delete_entity_props : Array[(String, String, String)]
+  upsert_nodes : Array[KgNodeInput]
+  upsert_edges : Array[KgEdgeInput]
+  upsert_classes : Array[OntClassInput]
+  upsert_subclass_edges : Array[(String, String)]
+  upsert_disjoint : Array[OntDisjointInput]
+  upsert_relations : Array[OntRelationInput]
+  upsert_properties : Array[OntPropertyInput]
+  upsert_entity_types : Array[OntEntityTypeInput]
+  upsert_entity_props : Array[OntEntityPropInput]
+}
+pub fn KgDeltaBatch::empty(String, String, Int64) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct KgDeltaSyncReport {
+  applied_count : Int32
+  skipped_replays : Int32
+  final_generation : Int64
+  graph_digest : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct KgEdgeInput {
+  src_id : String
+  rel : String
+  dst_id : String
+  source_id : String
+  source_rev : String
+  trust_class : TrustClass
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct KgMeta {
+  workspace_id : String
+  generation : Int64
+  graph_digest : String
+  ontology_version : Int64
+  ranking_profile : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct KgNeighborhoodResult {
+  workspace_id : String
+  generation : Int64
+  storage_origin : StorageOrigin
+  outcome : KgQueryOutcome
+  nodes : Array[KgCitedNode]
+  edges : Array[KgCitedEdge]
+  visited_count : Int64
+  examined_edges : Int64
+  max_hop_reached : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct KgNodeInput {
+  node_id : String
+  kind : String
+  label : String
+  community_id : String?
+  god_rank : Double?
+  source_id : String
+  source_rev : String
+  trust_class : TrustClass
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct KgParityReport {
+  workspace_id : String
+  equal : Bool
+  generation_a : Int64
+  generation_b : Int64
+  digest_a : String
+  digest_b : String
+  node_count_a : Int64
+  node_count_b : Int64
+  edge_count_a : Int64
+  edge_count_b : Int64
+}
+
+pub struct KgProjectionOpenResult {
+  db : SqlDb
+  storage_origin : StorageOrigin
+  fallback_reason : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct KgQueryKindStats {
+  kind : String
+  count : Int32
+  p50_us : Int64
+  p95_us : Int64
+  p99_us : Int64
+  max_us : Int64
+  limit_hits : Int32
+  errors : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum KgQueryOutcome {
+  Completed
+  CompletedNotFound
+  LimitHopsReached
+  LimitVisitedReached
+  LimitEdgesReached
+  LimitResultsReached
+  LimitTimeBudget
+  DegradedLagging(String)
+}
+pub fn KgQueryOutcome::is_limit(Self) -> Bool
+
+pub struct KgQuerySession {
+  db : SqlDb
+  workspace_id : String
+  storage_origin : StorageOrigin
+  mut pinned_read_tx : Bool
+  external_read_tx : Bool
+  mut sql_interrupted : Bool
+  st_begin : SqlStmt
+  st_commit : SqlStmt
+  st_rollback : SqlStmt
+  st_meta_gen : SqlStmt
+  st_meta_full : SqlStmt
+  st_node : SqlStmt
+  st_node_batch16 : SqlStmt
+  st_out_adj_stream : SqlStmt
+  st_out_adj_rel : SqlStmt
+  st_out_edges_batch8 : SqlStmt
+  st_out_edges_batch8_rel : SqlStmt
+  st_in_edges_batch8 : SqlStmt
+  st_in_edges_batch8_rel : SqlStmt
+  st_out_edges_one : SqlStmt
+  st_out_edges_one_rel : SqlStmt
+  st_in_edges_one : SqlStmt
+  st_in_edges_one_rel : SqlStmt
+  st_edge_packed : SqlStmt
+  st_class_exists : SqlStmt
+  st_subclasses : SqlStmt
+  st_subclasses_count : SqlStmt
+  st_class_has_many : SqlStmt
+  st_typed_small : SqlStmt
+  st_typed_by_rank_first : SqlStmt
+  st_typed_by_rank_next : SqlStmt
+  st_typed_by_rank_null : SqlStmt
+  st_typed_by_comm_rank_first : SqlStmt
+  st_typed_by_comm_rank_next : SqlStmt
+  st_typed_by_comm_rank_null : SqlStmt
+  st_typed_exact_has_many : SqlStmt
+  st_typed_exact_small : SqlStmt
+  st_typed_exact_by_rank_first : SqlStmt
+  st_typed_exact_by_rank_next : SqlStmt
+  st_typed_exact_by_rank_null : SqlStmt
+  st_typed_exact_by_comm_rank_first : SqlStmt
+  st_typed_exact_by_comm_rank_next : SqlStmt
+  st_typed_exact_by_comm_rank_null : SqlStmt
+}
+pub fn KgQuerySession::close(Self) -> Unit
+pub fn KgQuerySession::open(SqlDb, String, storage_origin? : StorageOrigin, reuse_active_tx? : Bool) -> Result[Self, DreamscapeError]
+pub fn KgQuerySession::pin_read_view(Self, Int64) -> Result[KgMeta, DreamscapeError]
+pub fn KgQuerySession::query_class_expansion(Self, String, Int64, include_entities? : Bool, max_results? : Int32, max_visited? : Int64, max_scan_rows? : Int64, max_time_us? : Int64) -> Result[KgClassExpansionResult, DreamscapeError]
+pub fn KgQuerySession::query_neighborhood(Self, String, Int64, direction? : KgTraversalDirection, rel_filter? : Array[String], class_filter? : String?, max_hops? : Int64, max_visited? : Int64, max_edges? : Int64, max_results? : Int32, max_time_us? : Int64) -> Result[KgNeighborhoodResult, DreamscapeError]
+pub fn KgQuerySession::query_shortest_path(Self, String, String, Int64, rel_filter? : Array[String], max_hops? : Int64, max_visited? : Int64, max_edges? : Int64, max_time_us? : Int64) -> Result[KgShortestPathResult, DreamscapeError]
+pub fn KgQuerySession::query_typed_entities(Self, String, Int64, community_id? : String?, min_god_rank? : Double?, include_subclasses? : Bool, max_results? : Int32, max_visited? : Int64, max_scan_rows? : Int64, max_time_us? : Int64) -> Result[KgTypedEntitiesResult, DreamscapeError]
+pub fn KgQuerySession::unpin_read_view(Self) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) struct KgShortestPathResult {
+  workspace_id : String
+  generation : Int64
+  storage_origin : StorageOrigin
+  outcome : KgQueryOutcome
+  found : Bool
+  search_complete_within_hops : Bool
+  hops : Int64
+  nodes : Array[KgCitedNode]
+  edges : Array[KgCitedEdge]
+  visited_count : Int64
+  examined_edges : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct KgSnapshotImport {
+  workspace_id : String
+  schema_version : Int32
+  expected_source_digest : String?
+  ontology_version : Int64
+  ranking_profile : String
+  nodes : Array[KgNodeInput]
+  edges : Array[KgEdgeInput]
+  classes : Array[OntClassInput]
+  disjoint : Array[OntDisjointInput]
+  relations : Array[OntRelationInput]
+  properties : Array[OntPropertyInput]
+  entity_types : Array[OntEntityTypeInput]
+  entity_props : Array[OntEntityPropInput]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum KgStorageMode {
+  SsdAuthoritative
+  RamTmpfs
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct KgTier3RecallSlice {
+  tier : ContextTier
+  workspace_generation : Int64
+  content : String
+  admitted_count : Int32
+  omitted_count : Int32
+  quarantined_count : Int32
+  used_tokens : Int32
+  token_budget : Int32
+  truncated : Bool
+  tier0_intact : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum KgTraversalDirection {
+  Outgoing
+  Incoming
+  Both
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct KgTypedEntitiesResult {
+  workspace_id : String
+  generation : Int64
+  storage_origin : StorageOrigin
+  outcome : KgQueryOutcome
+  class_id : String
+  community_id : String?
+  min_god_rank : Double?
+  entities : Array[KgCitedNode]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LaunchMode {
+  LaunchInteractiveHerdrPane
+  LaunchHeadlessOneShotSeat
+}
+
+pub struct LeaseBroker {
+  broker_instance_id : String
+  config : BrokerConfig
+  // private fields
+}
+pub fn LeaseBroker::admit_protected_tool_dispatch(Self, String, String, String, String, FreshnessLease?, Int64?, Int64?, Int64?, String?, Int64?, expected_generation_seq? : Int64?) -> ToolDispatchAdmission
+pub fn LeaseBroker::admit_recovery_operation(Self, String, String) -> RecoveryDecision
+pub fn LeaseBroker::admit_user_prompt(Self, String, FreshnessLease?, String?, Int64?, Int64?, Int64?) -> PromptAdmission
+pub fn LeaseBroker::advance_authority_rev(Self, String, new_pin_digest? : String, new_pin_summary? : String) -> Result[Int64, DreamscapeError]
+pub fn LeaseBroker::begin_recall_delivery(Self, String, String, Int64, Int64, String, String) -> Result[RecallDeliveryRecord, RecallDenial]
+pub fn LeaseBroker::broker_instance_id(Self) -> String
+pub fn LeaseBroker::complete_recall_and_issue_lease(Self, String, String, Int64, String, String, Int64, Int64, Int64, delivery_id? : String?, expected_epoch? : Int64?, current_scope? : String?) -> Result[FreshnessLease, RecallDenial]
+pub fn LeaseBroker::complete_recall_delivery_and_issue_lease(Self, String, Int64, Int64, Int64, current_scope? : String?) -> Result[FreshnessLease, RecallDenial]
+pub fn LeaseBroker::config(Self) -> BrokerConfig
+pub fn LeaseBroker::current_authority_rev(Self, String) -> Int64
+pub fn LeaseBroker::final_session_record(Self, String) -> FinalSessionRecord?
+pub fn LeaseBroker::handle_adapter_disconnect(Self, String, String, reason? : String) -> Result[DisconnectOutcome, RecallDenial]
+pub fn LeaseBroker::handle_adapter_reconnect(Self, String, String, AdapterCapabilities) -> Result[ReconnectOutcome, RecallDenial]
+pub fn LeaseBroker::handle_post_compact(Self, String, String, cycle_id? : String, event_seq? : Int64) -> Result[PostCompactOutcome, RecallDenial]
+pub fn LeaseBroker::handle_pre_compact(Self, String, String, Bool, cycle_id? : String, event_seq? : Int64, checkpoint_error? : String, checkpoint_commit? : (() -> Result[Unit, DreamscapeError])?) -> Result[PreCompactOutcome, RecallDenial]
+pub fn LeaseBroker::handle_session_close(Self, String, String, Bool, checkpoint_error? : String) -> Result[SessionCloseOutcome, RecallDenial]
+pub fn LeaseBroker::handle_session_start(Self, String, String, SessionStartReason, cycle_id? : String, event_seq? : Int64) -> Result[SessionStartOutcome, RecallDenial]
+pub fn LeaseBroker::handle_stop(Self, String, String, Bool, observed_token_delta? : Int64, checkpoint_error? : String) -> Result[StopOutcome, RecallDenial]
+pub fn LeaseBroker::last_lifecycle_transition(Self, String) -> LifecycleFenceTransition?
+pub fn LeaseBroker::new(config? : BrokerConfig, entropy_seed? : String) -> Self
+pub fn LeaseBroker::observe_boot_clock_ms(Self) -> Int64?
+pub fn LeaseBroker::recall_delivery_record(Self, String) -> RecallDeliveryRecord?
+pub fn LeaseBroker::recorded_lifecycle_transitions(Self) -> Array[LifecycleFenceTransition]
+pub fn LeaseBroker::register_fork_session(Self, String, String, String, String, AdapterCapabilities, fork_scope? : String, os_uid? : Int32) -> Result[SessionStartOutcome, RecallDenial]
+pub fn LeaseBroker::register_session(Self, String, String, String, String, String, AdapterCapabilities, os_uid? : Int32) -> Result[SessionState, DreamscapeError]
+pub fn LeaseBroker::restart(Self, entropy_seed? : String) -> Self
+pub fn LeaseBroker::session_state(Self, String) -> SessionState?
+pub fn LeaseBroker::session_status_json(Self, String) -> Result[String, RecallDenial]
+pub fn LeaseBroker::set_workspace_authority(Self, String, Int64, String, pin_summary? : String) -> Result[Int64, DreamscapeError]
+pub fn LeaseBroker::status_json(Self) -> String
+pub fn LeaseBroker::try_new(config? : BrokerConfig, entropy_seed? : String, entropy_device? : String) -> Result[Self, DreamscapeError]
+pub fn LeaseBroker::try_restart(Self, entropy_seed? : String, entropy_device? : String) -> Result[Self, DreamscapeError]
+pub fn LeaseBroker::verify_freshness(Self, FreshnessLease, Int64?, Int64?, Int64?, String?, Int64?) -> Result[FreshnessCheckOk, RecallDenial]
+pub fn LeaseBroker::verify_staged_publication(Self, DispatchAuthorization, String, FreshnessLease, Int64?, Int64?, Int64?, String?, Int64?) -> ToolDispatchAdmission
+pub fn LeaseBroker::workspace_authority_rev(Self, String) -> Int64?
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LeasePayload {
+  broker_instance_id : String
+  launch_id : String
+  workspace_id : String
+  cell_id : String
+  session_id : String
+  authenticated_scope : String
+  compaction_epoch : Int64
+  authority_view_rev : Int64
+  pin_digest : String
+  packet_digest : String
+  policy_version : String
+  issued_boottime_ms : Int64
+  issued_turns : Int64
+  issued_tokens : Int64
+}
+pub fn LeasePayload::canonical_tuple(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LifecycleDispatchResult {
+  PreCompactHandled(PreCompactOutcome)
+  PostCompactHandled(PostCompactOutcome)
+  SessionStartHandled(SessionStartOutcome)
+  StopHandled(StopOutcome)
+  SessionCloseHandled(SessionCloseOutcome)
+  DisconnectHandled(DisconnectOutcome)
+  RestoreHandled(ReconnectOutcome)
+  PromptGateAdmitted(FreshnessCheckOk)
+  ToolGateAdmitted(DispatchAuthorization)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LifecycleDispatchTracked {
+  result : LifecycleDispatchResult
+  transition : LifecycleFenceTransition
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct LifecycleFenceTransition {
+  session_id : String
+  launch_id : String
+  workspace_id : String
+  cell_id : String
+  event_id : String
+  event_kind : String
+  prev_compaction_epoch : Int64
+  next_compaction_epoch : Int64
+  prev_generation_seq : Int64
+  next_generation_seq : Int64
+  authority_view_rev : Int64
+  current_turns : Int64
+  current_tokens : Int64
+  lease_revoked : Bool
+  session_fenced : Bool
+  fence_reason_code : String
+  session_closed : Bool
+  session_disconnected : Bool
+  enforced_mode : Bool
+  checkpoint_acknowledged : Bool
+  checkpoint_digest : String
+  outcome_admitted : Bool
+}
+
+pub(all) struct LockedFileFingerprint {
+  exists : Bool
+  fd : Int32
+  dev_id : Int64
+  ino : Int64
+  size : Int64
+  mtime_ns : Int64
+  ctime_ns : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ManagedFlushResult {
+  managed_root : String
+  previous_generation : String
+  new_generation : String
+  new_gen_number : Int64
+  new_generation_dir : String
+  new_manifest : DirectoryManifest
+  diff : StagedDiff
+  status : FlushStatus
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ManagedRecoveryReport {
+  managed_root : String
+  committed_generation : String
+  committed_gen_number : Int64
+  committed_digest : String
+  committed_dir : String
+  prior_complete_generations : Array[GenerationStatus]
+  proposed_complete_generations : Array[GenerationStatus]
+  incomplete_generations : Array[GenerationStatus]
+  all_generations : Array[GenerationStatus]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ManifestEntry {
+  rel_path : String
+  kind : String
+  mode : Int32
+  size_bytes : Int64
+  mtime_ns : Int64
+  sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MeasuredEtaResult {
+  EtaMeasured(estimated_remaining_ms~ : Int64, mean_work_ms~ : Int64, mean_review_ms~ : Int64, sample_count~ : Int32)
+  EtaInsufficientData(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MemInfo {
+  mem_total_bytes : Int64
+  mem_available_bytes : Int64
+  swap_total_bytes : Int64
+  swap_free_bytes : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MemoryPsi {
+  some : PsiAverages
+  full : PsiAverages
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MemoryReservation {
+  reservation_id : String
+  workspace_id : String
+  kind : MemoryReservationKind
+  tier : ContextTier
+  bytes : Int64
+  pinned_ssd_backed : Bool
+  generation : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MemoryReservationKind {
+  DbFile
+  WalFile
+  ShmFile
+  CandidateMirrorBuild
+  ActiveReader
+  TransientBuffer
+  DerivedTier3Cache
+  DerivedTier2Cache
+}
+pub fn MemoryReservationKind::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ModelFamily {
+  FamilyClaude
+  FamilyCodexSol
+  FamilyGeminiNeon
+  FamilyGrok
+  FamilyMuse
+  FamilyOther(String)
+}
+pub fn ModelFamily::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ModelProfileVerdict {
+  dispatch_allowed : Bool
+  output_acceptable : Bool
+  drift_detected : Bool
+  banned_model_detected : Bool
+  block_code : String
+  reason : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MountStat {
+  total_bytes : Int64
+  free_bytes : Int64
+  used_bytes : Int64
+  total_inodes : Int64
+  free_inodes : Int64
+  used_inodes : Int64
+  fs_magic : Int64
+  dev_id : Int64
+  is_tmpfs : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum NormalizedEventKind {
+  SessionStart(SessionStartReason)
+  PreCompact
+  PostCompact
+  UserPromptSubmit
+  PreToolUse
+  Stop
+  SessionClose
+  AdapterDisconnect
+  AdapterRestore
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct NormalizedLifecycleEvent {
+  adapter_kind : AdapterKind
+  native_event_name : String
+  kind : NormalizedEventKind
+  event_id : String
+  event_seq : Int64
+  launch_id : String
+  session_id : String
+  workspace_id : String
+  cell_id : String
+  cycle_id : String?
+  tool_name : String?
+  scope : String?
+  detail : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ObservedFooter {
+  model : String
+  effort : String
+  observed_after_transition : Bool
+  observed_at_ms : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ObservedTargetOutcome {
+  BatchTargetStarted(incarnation~ : Int64)
+  BatchTargetBlockedOnDialog(dialog_label~ : String)
+  BatchTargetNotStarted
+  BatchTargetFailed(reason~ : String)
+  BatchTargetUnknown
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OntClassInput {
+  class_id : String
+  parent_class_id : String?
+  extra_parents : Array[String]
+  rank_cert : Int64?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OntDisjointInput {
+  class_a : String
+  class_b : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OntEntityPropInput {
+  entity_id : String
+  prop_name : String
+  prop_value : String
+  value_type : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OntEntityTypeInput {
+  entity_id : String
+  class_id : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OntPropertyInput {
+  class_id : String
+  prop_name : String
+  value_type : String
+  min_card : Int32
+  max_card : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OntRelationInput {
+  rel_name : String
+  domain_class : String
+  range_class : String
+  min_card : Int32
+  max_card : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OracleCutReport {
+  gate_green : Bool
+  receipt_ready : Bool
+  cut_tree_sha : String
+  ruling_epoch : Int64
+  expected_module_count : Int32
+  compared_module_count : Int32
+  unresolved_pins : Array[String]
+  untested_modules : Array[String]
+  drifted_modules : Array[String]
+  tested_modules : Array[String]
+  comparison_digest : String
+  reasons : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OracleModuleComparison {
+  module_name : String
+  compared : Bool
+  drifted : Bool
+  expected_digest : String
+  observed_digest : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OraclePinEntry {
+  repo_name : String
+  pinned_commit : String
+  commit_exists_in_repo : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OraclePinVerificationInput {
+  cut_tree_sha : String
+  ruling_epoch : Int64
+  pins : Array[OraclePinEntry]
+  expected_modules : Array[String]
+  comparisons : Array[OracleModuleComparison]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OwnerAck {
+  action : PrivilegedAction
+  mount_path : String
+  size_bytes : Int64
+  swap_policy : SwapPolicy
+  nonce : String
+  expires_boottime_ms : Int64
+  signature_hex : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PaneAdmissionDecision {
+  admitted : Bool
+  pane_id : String
+  block_code : String
+  reason : String
+  buffer_untouched : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PaneDispatchKind {
+  DispatchAgentPrompt
+  DispatchLeadTokenPass
+  DispatchSwarmControl
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PaneInputState {
+  PaneInputEmpty
+  PaneOwnerTextPresent(preview_len~ : Int32)
+  PaneOpenDialog(dialog_label~ : String)
+  PaneInputUnknown
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PaneObservation {
+  pane_id : String
+  session_incarnation : Int64
+  observed_alias : String?
+  input_state : PaneInputState
+  stale_board_visible : Bool
+  screen_digest : String
+  observed_at_ms : Int64
+  current_typed_observation : Bool
+}
+
+pub struct PaneRegistry {
+  panes_by_id : Map[String, RegisteredPane]
+  alias_to_id : Map[String, String]
+  max_observation_age_ms : Int64
+}
+pub fn PaneRegistry::admit_dispatch(Self, String, PaneDispatchKind, Int64, Int64) -> PaneAdmissionDecision
+pub fn PaneRegistry::new(max_observation_age_ms? : Int64) -> Self
+pub fn PaneRegistry::rebind_verified_pane(Self, String, String, Int64, Int64) -> Result[RegisteredPane, DreamscapeError]
+pub fn PaneRegistry::record_observation(Self, PaneObservation) -> Result[RegisteredPane, DreamscapeError]
+pub fn PaneRegistry::register_pane(Self, String, String, Int64, String, String, Int64) -> Result[Unit, DreamscapeError]
+pub fn PaneRegistry::roster_snapshot(Self) -> Array[RegisteredPane]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PinKind {
+  Masterplan
+  ActiveGoal
+  OwnerRuling
+  Constraint
+}
+pub fn PinKind::label(Self) -> String
+pub fn PinKind::sort_rank(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PinOwnerAuth {
+  owner_id : String
+  authenticated : Bool
+  auth_method : String
+}
+pub fn PinOwnerAuth::is_valid(Self) -> Bool
+
+pub struct PinnedMountDir {
+  fd : Int32
+  mount_path : String
+  dev_id : Int64
+  mnt_id : Int64
+  fs_magic : Int64
+}
+pub fn PinnedMountDir::chmod_fsync(Self, String, Int32) -> Result[Unit, DreamscapeError]
+pub fn PinnedMountDir::close(Self) -> Unit
+pub fn PinnedMountDir::mkdir(Self, String, mode? : Int32) -> Result[Unit, DreamscapeError]
+pub fn PinnedMountDir::rename(Self, String, String) -> Result[Unit, DreamscapeError]
+pub fn PinnedMountDir::stat(Self, String) -> Result[ConfinedStat, DreamscapeError]
+pub fn PinnedMountDir::unlink(Self, String, ignore_missing? : Bool) -> Result[Unit, DreamscapeError]
+pub fn PinnedMountDir::write_file(Self, String, Bytes, mode? : Int32) -> Result[Unit, DreamscapeError]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PostCompactOutcome {
+  session_id : String
+  event_id : String
+  deduplicated : Bool
+  correlated_with_pre_compact : Bool
+  compaction_epoch : Int64
+  fence_retained : Bool
+  generation_seq : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PostCompactionState {
+  PendingPostEvent
+  ObservedPostEvent(CompactionCheckpoint)
+  AbsentPostWithObservedRecovery(CompactionCheckpoint)
+}
+pub fn PostCompactionState::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PreCompactOutcome {
+  session_id : String
+  event_id : String
+  deduplicated : Bool
+  ignored_late_event : Bool
+  lease_revoked_first : Bool
+  compaction_epoch : Int64
+  epoch_saturated : Bool
+  checkpoint_acknowledged : Bool
+  checkpoint_status : CheckpointStatus
+  fence_retained : Bool
+  generation_seq : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PreparedQueryVector {
+  dims : Int32
+  values : FixedArray[Int32]
+  sign_words : FixedArray[UInt64]
+  norm_x100 : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PreviewAdmissionDecision {
+  admitted : Bool
+  reservation_id : String
+  attempts_used : Int64
+  attempt_cap : Int64
+  reserved_dust : Int64
+  spend_cap_dust : Int64
+  block_code : String
+  reason : String
+}
+
+pub struct PreviewBudgetLedger {
+  clearance : TrustedPreviewClearance
+  mut attempts_used : Int64
+  mut reserved_dust : Int64
+  reservations : Map[String, PreviewReservation]
+  mut seq : Int64
+}
+pub fn PreviewBudgetLedger::has_uncertain_reservations(Self) -> Bool
+pub fn PreviewBudgetLedger::mark_uncertain(Self, String, String) -> Result[PreviewReservation, DreamscapeError]
+pub fn PreviewBudgetLedger::new(TrustedPreviewClearance) -> Result[Self, DreamscapeError]
+pub fn PreviewBudgetLedger::reconcile_confirmed_unused(Self, String, String) -> Result[PreviewReservation, DreamscapeError]
+pub fn PreviewBudgetLedger::reconcile_settled(Self, String, Int64, String) -> Result[PreviewReservation, DreamscapeError]
+pub fn PreviewBudgetLedger::remaining_attempts(Self) -> Int64
+pub fn PreviewBudgetLedger::remaining_spend_dust(Self) -> Int64
+pub fn PreviewBudgetLedger::reserve(Self, PreviewReservationRequest) -> PreviewAdmissionDecision
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PreviewReservation {
+  reservation_id : String
+  op_id : String
+  reserved_dust : Int64
+  status : ReservationStatus
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PreviewReservationRequest {
+  op_id : String
+  requested_dust : Int64
+  caller_claimed_attempt_cap : Int64?
+  caller_claimed_spend_cap : Int64?
+}
+
+pub struct PrivilegeDispatcher {
+  // private fields
+}
+pub fn PrivilegeDispatcher::authorize_and_consume(Self, PrivilegedRequest, OwnerAck?, Int64) -> Result[AuthorizedDispatch, DreamscapeError]
+pub fn PrivilegeDispatcher::authorize_now(Self, PrivilegedRequest, OwnerAck?) -> Result[AuthorizedDispatch, DreamscapeError]
+pub fn PrivilegeDispatcher::consumed_nonce_count(Self) -> Int32
+pub fn[T] PrivilegeDispatcher::dispatch(Self, PrivilegedRequest, OwnerAck?, Int64, (AuthorizedDispatch) -> Result[T, DreamscapeError]) -> Result[T, DreamscapeError]
+pub fn PrivilegeDispatcher::is_nonce_consumed(Self, String) -> Bool
+pub fn PrivilegeDispatcher::issue_owner_ack(Self, PrivilegedAction, String, Int64, SwapPolicy, String, Int64) -> Result[OwnerAck, DreamscapeError]
+pub fn PrivilegeDispatcher::new(String) -> Result[Self, DreamscapeError]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PrivilegePreviewPlan {
+  action : PrivilegedAction
+  mount_path : String
+  size_bytes : Int64
+  swap_policy : SwapPolicy
+  reason : String
+  requires_owner_ack : Bool
+  suggested_owner_command : String
+  host_effect_executed : Bool
+}
+pub fn PrivilegePreviewPlan::to_json(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PrivilegedAction {
+  SetupMount
+  ResizeMount
+  TeardownMount
+  ForceFlush
+  OverrideSwap
+}
+pub fn PrivilegedAction::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PrivilegedRequest {
+  actor : ActorRole
+  action : PrivilegedAction
+  mount_path : String
+  size_bytes : Int64
+  swap_policy : SwapPolicy
+  reason : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProcResult {
+  returncode : Int32
+  stdout : String
+  stderr : String
+}
+
+pub struct ProjectionCoordinator {
+  workspace_id : String
+  expected_schema_version : Int32
+  mut ssd_generation : Int64
+  mut ssd_authority_view_rev : Int64
+  mut published : PublishedProjection?
+  mut next_projection_seq : Int64
+  active_readers : Map[String, Int64]
+}
+pub fn ProjectionCoordinator::active_reader_count(Self) -> Int32
+pub fn ProjectionCoordinator::begin_candidate_build(Self, AuthorityDb, String) -> Result[RamProjectionCandidate, DreamscapeError]
+pub fn ProjectionCoordinator::invalidate_ram_mirror(Self) -> Unit
+pub fn ProjectionCoordinator::new(String, initial_ssd_generation? : Int64, initial_view_rev? : Int64, expected_schema_version? : Int32) -> Self
+pub fn ProjectionCoordinator::pin_reader(Self, String, Int64) -> Unit
+pub fn ProjectionCoordinator::publish_candidate(Self, AuthorityDb, RamProjectionCandidate) -> Result[PublishedProjection, DreamscapeError]
+pub fn ProjectionCoordinator::publish_ram_generation(Self, RamProjectionCandidate) -> Result[PublishedProjection, DreamscapeError]
+pub fn ProjectionCoordinator::published_generation(Self) -> Int64?
+pub fn ProjectionCoordinator::published_projection(Self) -> PublishedProjection?
+pub fn ProjectionCoordinator::record_ssd_commit(Self, String, Int64, Int64) -> Result[Unit, DreamscapeError]
+pub fn ProjectionCoordinator::serve_recall(Self, AuthorityDb, String, MountStat?, Int64) -> Result[RecallReadResult, DreamscapeError]
+pub fn ProjectionCoordinator::ssd_authority_view_rev(Self) -> Int64
+pub fn ProjectionCoordinator::ssd_generation(Self) -> Int64
+pub fn ProjectionCoordinator::stale_reader_ids(Self) -> Array[String]
+pub fn ProjectionCoordinator::sync_from_authority(Self, AuthorityDb) -> Result[WorkspaceMeta, DreamscapeError]
+pub fn ProjectionCoordinator::unpin_reader(Self, String) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PromptAdmission {
+  Admitted(FreshnessCheckOk)
+  Denied(RecallDenial)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PsiAverages {
+  avg10_hundredths : Int32
+  avg60_hundredths : Int32
+  avg300_hundredths : Int32
+  total_us : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PublicationBarrier {
+  NoFault
+  CrashDuringTreeCopy
+  CrashAfterTreeBeforeMark
+  CrashAfterMarkBeforeSwap
+  CrashAfterSwapBeforeDirSync
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PublishedProjection {
+  workspace_id : String
+  generation : Int64
+  authority_view_rev : Int64
+  schema_version : Int32
+  projection_seq : Int64
+  ram_db_path : String
+  records : Array[AuthorityRecord]
+  published_ms : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PurgeEvaluationItem {
+  id : String
+  kind : ArtifactRetentionKind
+  eligible_to_retire : Bool
+  protected_reasons : Array[String]
+  dependencies : Array[String]
+  local_outcome : String
+  remote_outcome : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PurgePlanResult {
+  retained : Array[PurgeEvaluationItem]
+  eligible_retirements : Array[PurgeEvaluationItem]
+  refused_unknown_refs : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum QuotaRecoveryAction {
+  QuotaProceedAfterFooterCheck
+  QuotaWaitOrSwitchSameModelAccount(required_model~ : String, reason~ : String)
+  QuotaRejectModelSwap(attempted_model~ : String, expected_model~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct QuotaState {
+  lane_id : String
+  model : String
+  account_id : String
+  exhausted : Bool
+  authenticated_reset_confirmed : Bool
+  raw_usage_display_only : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RamProjectionCandidate {
+  workspace_id : String
+  generation : Int64
+  authority_view_rev : Int64
+  schema_version : Int32
+  projection_seq : Int64
+  ram_db_path : String
+  records : Array[AuthorityRecord]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReadOriginDecision {
+  origin : StorageOrigin
+  target_generation : Int64
+  suspend_volatile_growth : Bool
+  fallback_reason : FallbackReason?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RecallBudget {
+  model_input_budget : Int32
+  response_reserve : Int32
+  tool_reserve : Int32
+  total_limit : Int32
+  framing_limit : Int32
+  tier0_limit : Int32
+  tier1_limit : Int32
+  tier2_limit : Int32
+  tier3_limit : Int32
+}
+pub fn RecallBudget::custom(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[Self, DreamscapeError]
+pub fn RecallBudget::default() -> Self
+pub fn RecallBudget::from_model_reserves(Int32, Int32, Int32) -> Result[Self, DreamscapeError]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RecallDeliveryRecord {
+  delivery_id : String
+  broker_instance_id : String
+  session_id : String
+  workspace_id : String
+  authenticated_scope : String
+  session_scope_at_begin : String
+  compaction_epoch : Int64
+  authority_view_rev : Int64
+  pin_digest : String
+  packet_digest : String
+  created_generation_seq : Int64
+  consumed : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RecallDenial {
+  reason : RecallReason
+  message : String
+  recall_command : String
+  recovery_available : Bool
+  missing_guarantees : Array[String]
+}
+pub fn RecallDenial::to_json(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RecallPacket {
+  workspace_id : String
+  authority_generation : Int64
+  packet_version : Int32
+  canonical_prefix : String
+  dynamic_suffix : String
+  rendered_packet : String
+  pin_digest : String
+  prefix_digest : String
+  packet_digest : String
+  accounting : TokenAccounting
+  counting_mode : TokenCountingMode
+  used_conservative_fallback : Bool
+  freshness_grant_eligible : Bool
+  included_tier0_ids : Array[String]
+  included_tier1_ids : Array[String]
+  omitted_tier1_ids : Array[String]
+  included_tier2_op_ids : Array[String]
+  omitted_tier2_op_ids : Array[String]
+  historical_checkpoint_op_ids : Array[String]
+  included_tier3_ids : Array[String]
+  omitted_tier3_ids : Array[String]
+  quarantined_tier3_ids : Array[String]
+  untrusted_evidence_section : String
+  storage_origin : StorageOrigin
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RecallReadResult {
+  snapshot : AuthoritySnapshot
+  origin : StorageOrigin
+  used_ram_mirror : Bool
+  suspend_volatile_growth : Bool
+  fallback_reason : FallbackReason?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RecallReason {
+  NoActiveLease
+  PreCompactFenced
+  SessionStartFenced(SessionStartReason)
+  SessionClosed
+  AdapterDisconnected
+  BrokerRestarted
+  LeaseSignatureInvalid
+  LeaseFieldMismatch(String)
+  CompactionEpochStale
+  CompactionEpochSaturated
+  AuthorityRevisionChanged
+  AgeLimitReached
+  TurnLimitReached
+  TokenLimitReached
+  CounterUnknown(String)
+  CounterRegression(String)
+  ScopeChanged
+  ScopeUnknown
+  DispatchReplayed
+  DispatchStaleGeneration
+  AdvisoryModeOnly(Array[String])
+  CheckpointIncomplete(String)
+  CompoundOrUnsafeRecoveryCommand
+  SessionNotRegistered
+}
+pub fn RecallReason::code(Self) -> String
+pub fn RecallReason::to_error(Self, String) -> DreamscapeError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RecallRequest {
+  session_id : String
+  recall_reason : String
+  compaction_epoch : Int64
+  generated_at_ms : Int64
+  packet_version : Int32
+  storage_origin : StorageOrigin
+  enforced : Bool
+  allow_conservative_fallback_on_unknown : Bool
+  include_quarantined_evidence : Bool
+  protocol_rules : String
+  stable_tool_schema_digest : String
+}
+pub fn RecallRequest::new(String, String, Int64, Int64, packet_version? : Int32, storage_origin? : StorageOrigin, enforced? : Bool, allow_conservative_fallback_on_unknown? : Bool, include_quarantined_evidence? : Bool, protocol_rules? : String, stable_tool_schema_digest? : String) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReceiptAdmissionResult {
+  admitted : Bool
+  gate_passes : Bool
+  superseded_previous : Bool
+  historical_only : Bool
+  block_code : String
+  reason : String
+  next_state : ReceiptGateState
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReceiptGateContext {
+  gate_scope : String
+  expected_tree_sha : String
+  expected_ruling_epoch : Int64
+  window_start_ms : Int64
+  window_end_ms : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReceiptGateState {
+  gate_scope : String
+  has_current : Bool
+  current_position : Int64
+  current_verdict : ReceiptVerdict
+  current_receipt_id : String
+  current_evidence_digest : String
+  pending_newer_run : Bool
+  conflict_at_current_position : Bool
+}
+pub fn ReceiptGateState::empty(String) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReceiptVerdict {
+  VerdictGreen
+  VerdictRed
+  VerdictPending
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReceiptVerification {
+  Verified(String)
+  UnverifiedClaim(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReconciledTargetState {
+  op_id : String
+  target_pane_id : String
+  outcome : ObservedTargetOutcome
+  retry_eligible : Bool
+  needs_probe : Bool
+  dialog_blocked : Bool
+  duplicate_request_ignored : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReconnectOutcome {
+  session_id : String
+  event_id : String
+  deduplicated : Bool
+  enforcement_mode : EnforcementMode
+  requires_recall : Bool
+  generation_seq : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RecoveryDecision {
+  Allowed(RecoveryHandler, Array[String])
+  Denied(RecallDenial)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RecoveryHandler {
+  FixedContextRecall
+  ScopedReadOnlyStatus
+}
+pub fn RecoveryHandler::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RecoveryReport {
+  status : RecoveryStatus
+  ssd_path : String
+  workspace_id : String
+  generation : Int64
+  authority_view_rev : Int64
+  schema_version : Int32
+  record_count : Int32
+  receipt_count : Int32
+  backup_verified : Bool
+  backup_generation : Int64?
+  protected_ops_fenced : Bool
+  needs_ram_rebuild : Bool
+  legacy_schema_migration_needed : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RecoveryStatus {
+  VerifiedPrimary
+  FencedCorruptPrimary
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RegisteredAuditedSubmitter {
+  submitter_id : String
+  executable_path : String
+  executable_digest : String
+  bound_tree_sha : String
+  bound_ruling_epoch : Int64
+  active_permit_id : String
+  audit_record_id : String
+  active : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RegisteredPane {
+  pane_id : String
+  registered_alias : String
+  session_incarnation : Int64
+  model_label : String
+  effort_label : String
+  last_input_state : PaneInputState
+  last_observed_at_ms : Int64
+  last_screen_digest : String
+  stale_board_visible : Bool
+  alias_drifted : Bool
+  incarnation_changed : Bool
+  observation_current : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RenderedArtifact {
+  relative_path : String
+  kind : String
+  content : String
+  sha256 : String
+  mode_octal : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RenderedSetupBundle {
+  mount_unit_name : String
+  artifacts : Array[RenderedArtifact]
+  shell_hook_snippet : String
+  shell_rc_filename : String
+  bundle_digest_hex : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReservationStatus {
+  PreviewReservedActive
+  PreviewUncertainHeld(String)
+  PreviewSettled(actual_dust~ : Int64, receipt_digest~ : String)
+  PreviewAuthoritativelyCancelled(proof_digest~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ResourceAdmissionRequest {
+  is_heavy_operation : Bool
+  adding_worktree : Bool
+  current_worktree_count : Int32
+  cargo_target_dir : String?
+  is_git_job : Bool
+  git_args : Array[String]
+  git_no_lazy_fetch_env : Bool
+  wrapped_in_systemd_scope : Bool
+  scope_memory_max_gib : Int64
+  scope_tasks_max : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ResourceAdmissionResult {
+  admitted : Bool
+  worktree_count_reported : Int32
+  worktree_over_limit : Bool
+  violations : Array[String]
+  effective_cargo_target_dir : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RestoredCheckpoint {
+  cycle : CompactionCycle
+  latest_checkpoint : CompactionCheckpoint
+  freshness : CheckpointFreshness
+  freshness_label : String
+  post_event_observed : Bool
+  recovery_observed : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReviewCycleEvaluation {
+  admitted : Bool
+  isolated_ok : Bool
+  evidence_grounded : Bool
+  independent_fix_confirmed : Bool
+  merged_finding_ids : Array[String]
+  distinct_families : Int32
+  reasons : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SanitizedChunk {
+  sanitized_body : String
+  effective_trust_class : TrustClass
+  quarantined : Bool
+  redacted_secret_count : Int32
+  fake_ruling_detected : Bool
+  authority_demoted : Bool
+  taint_reasons : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SanitizedLabel {
+  label : String
+  trust_class : TrustClass
+  quarantined : Bool
+  reason : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ScopedCachePurgePlan {
+  scratch_root : String
+  expected_dev_id : Int64
+  eligible_paths : Array[String]
+  protected_paths : Array[String]
+  skipped : Array[CachePurgeSkipped]
+  plan_digest : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SessionCloseOutcome {
+  session_id : String
+  event_id : String
+  deduplicated : Bool
+  lease_invalidated : Bool
+  final_record : FinalSessionRecord
+  recursive_retry_triggered : Bool
+  grants_authority : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SessionLifecycleState {
+  AwaitingRecall
+  Fresh
+  Fenced(RecallReason)
+  Closed
+}
+pub fn SessionLifecycleState::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SessionStartOutcome {
+  session_id : String
+  event_id : String
+  reason : SessionStartReason
+  deduplicated : Bool
+  ignored_late_event : Bool
+  old_lease_fenced : Bool
+  lease_granted : Bool
+  compaction_epoch : Int64
+  authority_view_rev : Int64
+  deterministic_preview : String
+  recall_command : String
+  generation_seq : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SessionStartReason {
+  Startup
+  Resume
+  Clear
+  Compact
+  Fork
+}
+pub fn SessionStartReason::from_str(String) -> Self?
+pub fn SessionStartReason::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SessionState {
+  session_id : String
+  launch_id : String
+  workspace_id : String
+  cell_id : String
+  adapter_kind : AdapterKind
+  enforcement_mode : EnforcementMode
+  os_uid : Int32
+  authenticated_scope : String
+  compaction_epoch : Int64
+  authority_view_rev : Int64
+  lifecycle_state : SessionLifecycleState
+  has_active_lease : Bool
+  current_turns : Int64
+  current_tokens : Int64
+  last_boottime_ms : Int64
+  generation_seq : Int64
+  last_event_seq : Int64
+  checkpoint_status : CheckpointStatus
+  checkpoint_failure_count : Int32
+  disconnected : Bool
+  closed : Bool
+  active_compaction_cycle_id : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SessionTransitionEvent {
+  TransitionStart
+  TransitionResume
+  TransitionReset
+  TransitionAccountSwitch
+  TransitionSteady
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SetupArtifactConfig {
+  mount_path : String
+  size_bytes : Int64
+  max_inodes : Int64
+  swap_policy : SwapPolicy
+  owner_approved_swap : Bool
+  owner_uid : Int32
+  owner_gid : Int32
+  mode_octal : String
+  checkpoint_interval_minutes : Int32
+  selune_bin_path : String
+  enable_mount_unit : Bool
+  enable_checkpoint_timer : Bool
+  enable_agent_env_hook : Bool
+  enable_shell_rc_hook : Bool
+  shell_rc_filename : String
+  disk_fallback_dir : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Severity {
+  Healthy
+  Warning
+  Critical
+}
+pub fn Severity::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SigningAdmissionDecision {
+  admitted : Bool
+  signing_material_isolated : Bool
+  matched_submitter_id : String
+  block_code : String
+  reason : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SigningPathRequest {
+  caller_id : String
+  executable_path : String
+  executable_digest : String
+  git_ref : String
+  tree_sha : String
+  ruling_epoch : Int64
+  permit_id : String
+  claims_authority_via_graph_edge : Bool
+  contains_raw_seed_material : Bool
+}
+
+pub struct SqlDb {
+  handle : Int64
+  path : String
+  read_only : Bool
+}
+pub fn SqlDb::backup_to_file(Self, String) -> Result[Unit, DreamscapeError]
+pub fn SqlDb::changes(Self) -> Int32
+pub fn SqlDb::clear_deadline(Self) -> Unit
+pub fn SqlDb::close(Self) -> Unit
+pub fn SqlDb::db_filename(Self) -> String
+pub fn SqlDb::errmsg(Self) -> String
+pub fn SqlDb::exec(Self, String) -> Result[Unit, DreamscapeError]
+pub fn SqlDb::file_dev_id(Self) -> Result[Int64, DreamscapeError]
+pub fn SqlDb::file_mnt_id(Self) -> Result[Int64, DreamscapeError]
+pub fn SqlDb::in_transaction(Self) -> Bool
+pub fn SqlDb::prepare(Self, String) -> Result[SqlStmt, DreamscapeError]
+pub fn SqlDb::set_busy_timeout(Self, Int32) -> Unit
+pub fn SqlDb::set_deadline_ms(Self, Int64) -> Unit
+
+pub struct SqlStmt {
+  handle : Int64
+  db_handle : Int64
+}
+pub fn SqlStmt::bind_blob(Self, Int32, Bytes) -> Result[Unit, DreamscapeError]
+pub fn SqlStmt::bind_double(Self, Int32, Double) -> Result[Unit, DreamscapeError]
+pub fn SqlStmt::bind_int64(Self, Int32, Int64) -> Result[Unit, DreamscapeError]
+pub fn SqlStmt::bind_null(Self, Int32) -> Result[Unit, DreamscapeError]
+pub fn SqlStmt::bind_text(Self, Int32, String) -> Result[Unit, DreamscapeError]
+pub fn SqlStmt::col_blob(Self, Int32) -> Bytes
+pub fn SqlStmt::col_double(Self, Int32) -> Double
+pub fn SqlStmt::col_int64(Self, Int32) -> Int64
+pub fn SqlStmt::col_is_null(Self, Int32) -> Bool
+pub fn SqlStmt::col_text(Self, Int32) -> String
+pub fn SqlStmt::finalize(Self) -> Unit
+pub fn SqlStmt::reset(Self) -> Unit
+pub fn SqlStmt::step(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StagedDiff {
+  added : Array[String]
+  modified : Array[String]
+  deleted : Array[String]
+  conflicts : Array[DiffConflict]
+  origin_manifest : DirectoryManifest
+  staged_manifest : DirectoryManifest
+  plan_digest : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StagedRegistration {
+  origin_dir : String
+  staged_dir : String
+  origin_dev_id : Int64
+  staged_dev_id : Int64
+  staged_at_ms : Int64
+  baseline : DirectoryManifest
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StandingGateEvaluation {
+  admitted : Bool
+  blocked : Bool
+  tree_sha : String
+  ruling_epoch : Int64
+  passed_gates : Array[String]
+  missing_gates : Array[String]
+  stale_gates : Array[String]
+  failing_gates : Array[String]
+  omitted_in_checklist : Array[String]
+  reasons : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StandingGateKind {
+  GateDrWatt
+  GateOracle
+  GatePreview
+  GateSoundness
+  GateWorkstream(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StandingGateObservation {
+  gate_id : String
+  required_set : String
+  tree_sha : String
+  ruling_epoch : Int64
+  observed_at_ms : Int64
+  status : StandingGateStatus
+  evidence_digest : String
+  check_passed : Bool
+  verify_passed : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StandingGateSpec {
+  gate_id : String
+  kind : StandingGateKind
+  required_set : String
+  required_for_cut : Bool
+  max_age_ms : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StandingGateStatus {
+  GatePassed
+  GateFailed(String)
+  GatePending
+  GateUnknown
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StandingTwoZeroException {
+  rule_id : String
+  source_digest : String
+  authorized : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StopOutcome {
+  session_id : String
+  event_id : String
+  deduplicated : Bool
+  turn_counted : Bool
+  completed_turns : Int64
+  session_closed : Bool
+  lease_revoked_on_drift : Bool
+  checkpoint_status : CheckpointStatus
+  checkpoint_incomplete : Bool
+  attempts : Int32
+  max_retries : Int32
+  retry_budget_exhausted : Bool
+  recursive_retry_triggered : Bool
+  grants_authority : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StorageOrigin {
+  RamTmpfsProjection
+  SsdAuthoritativeFallback
+  SsdDirect
+}
+pub fn StorageOrigin::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StrictnessDirection {
+  LowerIsStricter
+  HigherIsStricter
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SwapPolicy {
+  NoSwap
+  OwnerApprovedSwap
+}
+pub fn SwapPolicy::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SwarmHealthAction {
+  SwarmNoAction
+  SwarmReassignParked(Int32)
+  SwarmRedispatchHung(Array[String])
+  SwarmForceHeartbeatCheck
+  SwarmKeepOpenWorkersRunning
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SwarmHealthReport {
+  complete : Bool
+  stalled : Bool
+  parked_count : Int32
+  parked_threshold_violated : Bool
+  hung_workers : Array[String]
+  heartbeat_missed : Bool
+  stale_done_workers : Array[String]
+  unverified_output_workers : Array[String]
+  running_workers : Array[String]
+  actions : Array[SwarmHealthAction]
+  reasons : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SwarmSnapshot {
+  swarm_id : String
+  current_dispatch_id : String
+  coordinator_idle : Bool
+  last_heartbeat_ms : Int64
+  now_ms : Int64
+  unblocked_work_count : Int32
+  workers : Array[SwarmWorkerStatus]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SwarmWorkerStatus {
+  worker_id : String
+  state : WorkerRunState
+  last_activity_ms : Int64
+  done_file_present : Bool
+  done_dispatch_id : String
+  declared_outputs_verified : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TeardownSafetyReport {
+  verdict : TeardownVerdict
+  is_safe_to_unmount : Bool
+  dirty_workspaces : Array[String]
+  active_pids : Array[Int32]
+  owner_accepted_loss : Bool
+  allow_lazy_unmount : Bool
+  required_actions : Array[String]
+  unmount_argv : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TeardownVerdict {
+  Allowed
+  AllowedWithOwnerAcceptedLoss
+  BlockedBusyOrDirty
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TelemetryObservation[T] {
+  Available(T)
+  Unavailable(String)
+}
+
+pub(all) struct Tier0AuthorityStore {
+  workspace_id : String
+  mut authority_generation : Int64
+  tier0_token_cap : Int32
+  active : Map[String, Tier0Pin]
+  history : Array[Tier0Pin]
+  conflicts : Array[AuthorityConflictRecord]
+  mut next_conflict_seq : Int64
+}
+pub fn Tier0AuthorityStore::active_pins(Self) -> Array[Tier0Pin]
+pub fn Tier0AuthorityStore::add_or_supersede_pin(Self, PinOwnerAuth, String, PinKind, String, String, Int64, conflict_key? : String) -> Result[Tier0Pin, DreamscapeError]
+pub fn Tier0AuthorityStore::all_history(Self) -> Array[Tier0Pin]
+pub fn Tier0AuthorityStore::get_active_pin(Self, String) -> Tier0Pin?
+pub fn Tier0AuthorityStore::get_pin_history(Self, String) -> Array[Tier0Pin]
+pub fn Tier0AuthorityStore::has_unresolved_authority_conflict(Self) -> Bool
+pub fn Tier0AuthorityStore::hydrate_readonly_verified_pin(Self, AuthorityRecord, kind? : PinKind, authority_generation? : Int64, owner_label? : String) -> Result[Tier0Pin, DreamscapeError]
+pub fn Tier0AuthorityStore::new(String, tier0_token_cap? : Int32) -> Result[Self, DreamscapeError]
+pub fn Tier0AuthorityStore::pin_digest(Self) -> String
+pub fn Tier0AuthorityStore::record_authority_conflict(Self, String, String, String) -> Result[AuthorityConflictRecord, DreamscapeError]
+pub fn Tier0AuthorityStore::require_no_authority_conflict(Self) -> Result[Unit, DreamscapeError]
+pub fn Tier0AuthorityStore::resolve_authority_conflict(Self, PinOwnerAuth, String, String, String) -> Result[AuthorityConflictRecord, DreamscapeError]
+pub fn Tier0AuthorityStore::unresolved_conflicts(Self) -> Array[AuthorityConflictRecord]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Tier0Pin {
+  pin_id : String
+  workspace_id : String
+  kind : PinKind
+  title : String
+  body : String
+  revision : Int64
+  authority_generation : Int64
+  conflict_key : String
+  active : Bool
+  superseded_by : Int64?
+  provenance : TierProvenance
+  content_digest : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Tier1Kind {
+  Decision(String)
+  Blocker(BlockerStatus)
+  Receipt(ReceiptVerification)
+}
+pub fn Tier1Kind::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Tier1Record {
+  record_id : String
+  workspace_id : String
+  topic : String
+  kind : Tier1Kind
+  summary : String
+  authority_generation : Int64
+  provenance : TierProvenance
+  is_active : Bool
+  sequence : Int64
+}
+
+pub(all) struct Tier1WorkflowStore {
+  workspace_id : String
+  records : Array[Tier1Record]
+  evicted_record_ids : Array[String]
+  mut next_seq : Int64
+}
+pub fn Tier1WorkflowStore::active_records(Self) -> Array[Tier1Record]
+pub fn Tier1WorkflowStore::all_records(Self) -> Array[Tier1Record]
+pub fn Tier1WorkflowStore::archived_records(Self) -> Array[Tier1Record]
+pub fn Tier1WorkflowStore::ingest_receipt(Self, String, String, String, String?, Int64, TierProvenance) -> Result[Tier1Record, DreamscapeError]
+pub fn Tier1WorkflowStore::new(String) -> Result[Self, DreamscapeError]
+pub fn Tier1WorkflowStore::prune_archived(Self, Int32) -> Array[String]
+pub fn Tier1WorkflowStore::record_blocker(Self, String, String, String, BlockerStatus, Int64, TierProvenance) -> Result[Tier1Record, DreamscapeError]
+pub fn Tier1WorkflowStore::record_decision(Self, String, String, String, String, Int64, TierProvenance) -> Result[Tier1Record, DreamscapeError]
+pub fn Tier1WorkflowStore::record_unverified_claim(Self, String, String, String, String, Int64, TierProvenance) -> Result[Tier1Record, DreamscapeError]
+pub fn Tier1WorkflowStore::record_verified_receipt(Self, String, String, String, String, Int64, TierProvenance) -> Result[Tier1Record, DreamscapeError]
+pub fn Tier1WorkflowStore::resolve_blocker(Self, String, String) -> Result[Tier1Record, DreamscapeError]
+
+pub(all) struct Tier2CheckpointStore {
+  workspace_id : String
+  max_complete_cycles : Int32
+  cycles : Array[CompactionCycle]
+  evicted_op_ids : Array[String]
+  mut next_cycle_seq : Int64
+}
+pub fn Tier2CheckpointStore::all_cycles(Self) -> Array[CompactionCycle]
+pub fn Tier2CheckpointStore::complete_cycle_count(Self) -> Int32
+pub fn Tier2CheckpointStore::get_cycle(Self, String) -> CompactionCycle?
+pub fn Tier2CheckpointStore::latest_cycle(Self) -> CompactionCycle?
+pub fn Tier2CheckpointStore::new(String, max_complete_cycles? : Int32) -> Result[Self, DreamscapeError]
+pub fn Tier2CheckpointStore::record_observed_recovery(Self, String, Int64, String, Array[String], String, String, Int64, TierProvenance) -> Result[CompactionCycle, DreamscapeError]
+pub fn Tier2CheckpointStore::record_post_compaction(Self, String, Int64, String, Array[String], String, String, Int64, TierProvenance) -> Result[CompactionCycle, DreamscapeError]
+pub fn Tier2CheckpointStore::record_pre_compaction(Self, String, Int64, String, Array[String], String, String, Int64, TierProvenance) -> Result[CompactionCycle, DreamscapeError]
+pub fn Tier2CheckpointStore::restored_checkpoints(Self, Int64) -> Result[Array[RestoredCheckpoint], DreamscapeError]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Tier3Chunk {
+  chunk_id : String
+  workspace_id : String
+  kind : EvidenceKind
+  source_id : String
+  source_revision : String
+  raw_body : String
+  sanitized_body : String
+  provenance : TierProvenance
+  quarantined : Bool
+  quarantine_reasons : Array[String]
+  invalidated : Bool
+  inserted_seq : Int64
+  byte_size : Int32
+}
+
+pub(all) struct Tier3EvidenceStore {
+  workspace_id : String
+  max_chunks : Int32
+  max_bytes : Int32
+  chunks : Array[Tier3Chunk]
+  evicted_chunk_ids : Array[String]
+  mut next_seq : Int64
+}
+pub fn Tier3EvidenceStore::add_chunk(Self, String, String, EvidenceKind, String, String, String, TierProvenance) -> Result[Tier3Chunk, DreamscapeError]
+pub fn Tier3EvidenceStore::eligible_chunks(Self, include_quarantined? : Bool) -> Array[Tier3Chunk]
+pub fn Tier3EvidenceStore::enforce_capacity(Self) -> Array[String]
+pub fn Tier3EvidenceStore::invalidate_source(Self, String) -> Int32
+pub fn Tier3EvidenceStore::invalidate_source_revision(Self, String, String) -> Int32
+pub fn Tier3EvidenceStore::live_bytes(Self) -> Int32
+pub fn Tier3EvidenceStore::live_chunk_count(Self) -> Int32
+pub fn Tier3EvidenceStore::new(String, max_chunks? : Int32, max_bytes? : Int32) -> Result[Self, DreamscapeError]
+pub fn Tier3EvidenceStore::quarantined_chunks(Self) -> Array[Tier3Chunk]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TierProvenance {
+  source_role : String
+  source_id : String
+  source_revision : String
+  trust_class : TrustClass
+  authority_generation : Int64
+}
+
+pub(all) struct TieredContextStore {
+  workspace_id : String
+  tier0 : Tier0AuthorityStore
+  tier1 : Tier1WorkflowStore
+  tier2 : Tier2CheckpointStore
+  tier3 : Tier3EvidenceStore
+}
+pub fn TieredContextStore::new(String, tier0_token_cap? : Int32, max_complete_cycles? : Int32, tier3_max_chunks? : Int32, tier3_max_bytes? : Int32) -> Result[Self, DreamscapeError]
+pub fn TieredContextStore::run_retention_policy(Self, Int32) -> EvictionPlan
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TmpfsResizePlan {
+  mount_path : String
+  expected_dev_id : Int64
+  previous_bytes : Int64
+  requested_bytes : Int64
+  used_bytes : Int64
+  byte_ceiling : Int64
+  previous_inodes : Int64
+  requested_inodes : Int64
+  used_inodes : Int64
+  inode_ceiling : Int64
+  swap_policy : SwapPolicy
+  approved_override : Bool
+  remount_options : String
+  remount_argv : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TmpfsSetupPlan {
+  mount_path : String
+  size_bytes : Int64
+  max_inodes : Int64
+  swap_policy : SwapPolicy
+  mount_options : String
+  mount_argv : Array[String]
+  owner_uid : Int32
+  owner_gid : Int32
+  mode_octal : String
+  default_ceiling_bytes : Int64
+  uses_override : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TokenAccounting {
+  model_input_budget : Int32
+  response_reserve : Int32
+  tool_reserve : Int32
+  packet_budget_limit : Int32
+  framing_tokens : Int32
+  tier0_tokens : Int32
+  tier1_tokens : Int32
+  tier2_tokens : Int32
+  tier3_tokens : Int32
+  total_packet_tokens : Int32
+  remaining_packet_tokens : Int32
+  total_with_reserves : Int32
+}
+
+pub(all) enum TokenCounter {
+  ProviderExact((String) -> Int32)
+  ConservativeUpperBound
+  UnknownCounter
+}
+pub fn TokenCounter::count(Self, String) -> Result[Int32, DreamscapeError]
+pub fn TokenCounter::mode(Self) -> TokenCountingMode
+pub impl TokenCountStrategy for TokenCounter
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TokenCountingMode {
+  ExactProvider
+  ConservativeBound
+  Unknown
+}
+pub fn TokenCountingMode::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ToolDispatchAdmission {
+  Admitted(DispatchAuthorization)
+  Denied(RecallDenial)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TrustClass {
+  OwnerAuthenticated
+  VerifiedReceipt
+  SystemCheckpoint
+  UntrustedEvidence
+  Quarantined
+}
+pub fn TrustClass::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TrustedPreviewClearance {
+  clearance_id : String
+  bound_tree_sha : String
+  ruling_epoch : Int64
+  attempt_cap : Int64
+  spend_cap_dust : Int64
+  issuer_digest : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VectorProfile {
+  model_id : String
+  dims : Int32
+  quant_version : Int32
+}
+pub fn VectorProfile::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VectorRebuildTask {
+  workspace_id : String
+  chunk_id : String
+  stored_model : String
+  stored_dims : Int32
+  stored_quant_version : Int32
+  expected_model : String
+  expected_dims : Int32
+  expected_quant_version : Int32
+  reason : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VerifiedReceiptInput {
+  receipt_id : String
+  gate_scope : String
+  job_id : String
+  job_exit_code : Int32
+  tree_sha : String
+  ruling_epoch : Int64
+  run_position : Int64
+  observed_at_ms : Int64
+  verdict : ReceiptVerdict
+  runner_observed : Bool
+  runner_log_digest : String
+  synthesized_dev_stamp : Bool
+  evidence_digest : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkerRunState {
+  SwarmWorkerRunning
+  SwarmWorkerParked
+  SwarmWorkerCompleted
+  SwarmWorkerFailed
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkspaceLaunchDecision {
+  admitted : Bool
+  infra_failure_retryable : Bool
+  counts_as_vote : Bool
+  block_code : String
+  reason : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkspaceLaunchPolicy {
+  protected_main_checkouts : Array[String]
+  approved_isolated_roots : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkspaceLaunchRequest {
+  seat_id : String
+  read_only : Bool
+  requested_path : String
+  resolved_real_path : String
+  mode : LaunchMode
+  trusted_workspace_registered : Bool
+  has_cwd_sensitive_stop_hook : Bool
+  skip_git_repo_check_allowed : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkspaceMeta {
+  workspace_id : String
+  generation : Int64
+  authority_view_rev : Int64
+  schema_version : Int32
+  updated_ms : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkspaceRegistration {
+  workspace_id : String
+  trusted_scope : String
+  ssd_db_path : String
+  ram_mirror_dir : String
+  backup_dir : String
+  registered_ms : Int64
+  active : Bool
+}
+
+pub struct WorkspaceRegistry {
+  entries : Map[String, WorkspaceRegistration]
+}
+pub fn WorkspaceRegistry::authorized_commit(Self, AuthorityDb, String, String, String, Int64, AuthorityRecordInput, caller? : AuthorityMutationCaller) -> Result[CommitReceipt, DreamscapeError]
+pub fn WorkspaceRegistry::authorized_read_snapshot(Self, AuthorityDb, String, String) -> Result[AuthoritySnapshot, DreamscapeError]
+pub fn WorkspaceRegistry::count(Self) -> Int32
+pub fn WorkspaceRegistry::deactivate(Self, String) -> Result[Unit, DreamscapeError]
+pub fn WorkspaceRegistry::get(Self, String) -> WorkspaceRegistration?
+pub fn WorkspaceRegistry::new() -> Self
+pub fn WorkspaceRegistry::open_authority_db(Self, String, String, owner_verifier_key? : String) -> Result[AuthorityDb, DreamscapeError]
+pub fn WorkspaceRegistry::register(Self, WorkspaceRegistration) -> Result[Unit, DreamscapeError]
+pub fn WorkspaceRegistry::resolve(Self, String, String) -> Result[WorkspaceRegistration, DreamscapeError]
+pub fn WorkspaceRegistry::verify_access(Self, String, String, expected_db_path? : String) -> Result[WorkspaceRegistration, DreamscapeError]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorktreeCleanliness {
+  Clean
+  Dirty
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorktreeEntry {
+  path : String
+  head_oid : String
+  branch : String
+  is_bare : Bool
+  is_detached : Bool
+  is_locked : Bool
+  is_prunable : Bool
+  lock_reason : String
+  prunable_reason : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorktreeIneligibleEntry {
+  path : String
+  reason : WorktreeIneligibleReason
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorktreeIneligibleReason {
+  DirtyWorktree(Int32)
+  BusyWorktree(Array[Int32])
+  LockedWorktree(String)
+  UnmergedBranch(String)
+  MissingRepoBinding
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorktreeRetireReport {
+  retired : Array[String]
+  pruned : Array[String]
+  ineligible : Array[WorktreeIneligibleEntry]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorktreeStatus {
+  worktree_path : String
+  cleanliness : WorktreeCleanliness
+  changed_files : Array[String]
+  untracked_files : Array[String]
+  is_linked : Bool
+  common_git_dir : String
+}
+
+// Type aliases
+
+// Traits
+pub(open) trait TokenCountStrategy {
+  fn count_text(Self, String) -> Result[Int32, DreamscapeError]
+  fn counting_mode(Self) -> TokenCountingMode
+}

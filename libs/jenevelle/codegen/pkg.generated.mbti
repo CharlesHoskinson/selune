@@ -1,0 +1,233 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/jenevelle/codegen"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn acquire_publish_lock(String) -> Result[String, IoError]
+
+pub fn cli_args() -> Array[String]
+
+pub fn compute_abi_manifest_digest(IdlManifest) -> String
+
+pub fn disk_io_supported() -> Bool
+
+pub fn emit_manifest_to_disk(String, String, String) -> Result[GeneratedTargets, IdlError]
+
+pub fn emit_wasm_gc_bridge_to_disk(String, String, String, String) -> Result[GeneratedWasmGcBridge, IdlError]
+
+pub fn exit_process(Int32) -> Unit
+
+pub fn generate_from_source(String, String) -> Result[GeneratedTargets, IdlError]
+
+pub fn generate_targets(IdlManifest) -> GeneratedTargets
+
+pub fn[S : OutputSink] generate_to_sink(String, String, String, String, S) -> Result[GeneratedTargets, IdlError]
+
+pub fn generate_wasm_gc_bridge(IdlManifest) -> Result[GeneratedWasmGcBridge, IdlError]
+
+pub fn generate_wasm_gc_bridge_from_source(String, String) -> Result[GeneratedWasmGcBridge, IdlError]
+
+pub fn[S : OutputSink] generate_wasm_gc_bridge_to_sink(String, String, String, String, String, S) -> Result[GeneratedWasmGcBridge, IdlError]
+
+pub fn lexical_compare(String, String) -> Int32
+
+pub fn parse_idl(String, String) -> Result[IdlManifest, IdlError]
+
+pub fn read_text_file(String) -> Result[String?, IoError]
+
+pub fn regenerate_default() -> Bool
+
+pub fn regenerate_wasm_gc_bridge_default() -> Bool
+
+pub fn release_publish_lock(String, String) -> Result[Unit, IoError]
+
+pub fn remove_text_file(String) -> Result[Unit, IoError]
+
+pub fn rename_text_file(String, String) -> Result[Unit, IoError]
+
+pub fn run_with_cleanup(() -> Unit, () -> Unit) -> Unit
+
+pub fn staging_nonce() -> String
+
+pub let wasm_gc_abi_module : String
+
+pub let wasm_gc_abi_version : Int32
+
+pub let wasm_gc_abi_version_string : String
+
+pub fn[S : OutputSink] write_generated_atomic(String, String, GeneratedTargets, S) -> Result[Unit, IoError]
+
+pub fn write_text_file(String, String) -> Result[Unit, IoError]
+
+pub fn[S : OutputSink] write_wasm_gc_bridge_atomic(String, String, String, GeneratedWasmGcBridge, S) -> Result[Unit, IoError]
+
+// Errors
+
+// Types and methods
+pub struct DiskOutputSink {
+  // private fields
+}
+pub fn DiskOutputSink::new() -> Self
+pub impl OutputSink for DiskOutputSink
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GeneratedTargets {
+  js_source : String
+  other_source : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GeneratedWasmGcBridge {
+  mbt_source : String
+  abi_manifest_json : String
+  js_glue_source : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct IdlError {
+  kind : IdlErrorKind
+  path : String
+  line : Int32
+  decl_name : String
+  message : String
+}
+pub fn IdlError::format(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum IdlErrorKind {
+  SyntaxError
+  UnsupportedConstruct
+  UnsupportedType
+  MissingAnnotation
+  DuplicateOperation
+  InvalidSignature
+  IoError
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct IdlInterface {
+  name : String
+  ops : Array[IdlOp]
+  line : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct IdlManifest {
+  path : String
+  interfaces : Array[IdlInterface]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct IdlOp {
+  name : String
+  params : Array[IdlParam]
+  ret : IdlType
+  js_expr : String
+  default_expr : String?
+  line : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct IdlParam {
+  name : String
+  ty : IdlType
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum IdlType {
+  TBool
+  TInt
+  TDouble
+  TString
+  TStringOpt
+  TDomEl
+  TDomElOpt
+  TAudioContext
+  TAudioContextOpt
+  TOscillatorNode
+  TOscillatorNodeOpt
+  TGainNode
+  TGainNodeOpt
+  TStereoPannerNode
+  TStereoPannerNodeOpt
+  TAudioDestinationNode
+  TAudioDestinationNodeOpt
+  TUnit
+  TAbortHandle
+  TVoidCallback
+  TFrameCallback
+  TEventCallback
+  TTargetEventCallback
+  TStringCallback
+  TBoolCallback
+  TStorageEventCallback
+  TAsyncUnitCallback
+  TAsyncStringCallback
+}
+pub fn IdlType::is_async_callback(Self) -> Bool
+pub fn IdlType::is_callback(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct IoError {
+  path : String
+  message : String
+}
+pub fn IoError::format(Self) -> String
+
+pub struct MockOutputSink {
+  files : Map[String, String]
+  locks : Map[String, String]
+  mut lock_seq : Int32
+  mut lock_acquire_count : Int32
+  mut lock_release_count : Int32
+  mut write_count : Int32
+  mut rename_count : Int32
+  mut fail_write_at : Int32
+  mut fail_rename_at : Int32
+  mut fail_rename_from : Int32
+  mut fail_read_path : String?
+  mut on_after_rename : ((Int32, String, String) -> Unit)?
+  written_paths : Array[String]
+}
+pub fn MockOutputSink::active_lock_count(Self) -> Int32
+pub fn MockOutputSink::file_count(Self) -> Int32
+pub fn MockOutputSink::get(Self, String) -> String?
+pub fn MockOutputSink::lock_acquire_count(Self) -> Int32
+pub fn MockOutputSink::lock_release_count(Self) -> Int32
+pub fn MockOutputSink::new() -> Self
+pub fn MockOutputSink::rename_count(Self) -> Int32
+pub fn MockOutputSink::seed(Self, String, String) -> Unit
+pub fn MockOutputSink::set_fail_read_path(Self, String?) -> Unit
+pub fn MockOutputSink::set_fail_rename_at(Self, Int32) -> Unit
+pub fn MockOutputSink::set_fail_rename_from(Self, Int32) -> Unit
+pub fn MockOutputSink::set_fail_write_at(Self, Int32) -> Unit
+pub fn MockOutputSink::set_on_after_rename(Self, ((Int32, String, String) -> Unit)?) -> Unit
+pub fn MockOutputSink::write_count(Self) -> Int32
+pub fn MockOutputSink::written_paths(Self) -> Array[String]
+pub impl OutputSink for MockOutputSink
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WasmAbiImportEntry {
+  module_name : String
+  field_name : String
+  iface_name : String
+  wasm_signature : String
+  string_mode : String
+  ownership : String
+  callback_semantics : String
+}
+
+// Type aliases
+
+// Traits
+pub(open) trait OutputSink {
+  fn write_file(Self, String, String) -> Result[Unit, IoError]
+  fn read_file(Self, String) -> Result[String?, IoError]
+  fn remove_file(Self, String) -> Result[Unit, IoError]
+  fn rename_file(Self, String, String) -> Result[Unit, IoError]
+  fn acquire_publish_lock(Self, String) -> Result[String, IoError]
+  fn release_publish_lock(Self, String, String) -> Result[Unit, IoError]
+}

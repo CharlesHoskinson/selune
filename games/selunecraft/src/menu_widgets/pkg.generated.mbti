@@ -1,0 +1,412 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/selunecraft/src/menu_widgets"
+
+import {
+  "hoskinson/jenevelle/kit",
+  "hoskinson/jenevelle/src",
+  "hoskinson/selunecraft/src/host_kernel",
+  "hoskinson/selunecraft/src/survival",
+  "hoskinson/selunecraft/src/ui_vm",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const DEFAULT_FALLBACK_FOCUS_ID : String = "sc-focus-fallback"
+
+pub const DEFAULT_TOAST_DURATION_MS : Int32 = 4000
+
+pub const DEFAULT_TOAST_MAX_VISIBLE : Int32 = 4
+
+pub const INVENTORY_SLOT_FALLBACK_ID : String = "sc-inv-slot-0"
+
+pub fn adjust_host_setting(@host_kernel.HostSettings, SettingControlKind, Int32) -> @host_kernel.HostSettings
+
+pub fn build_recipe_snapshot(@survival.Inventory, @survival.Furnace) -> RecipeJournalSnapshot
+
+pub fn default_recipe_tabs(initial_section? : RecipeTabSection) -> @kit.TabsState
+
+pub fn effect_to_command(MenuEffect, (MenuEffect) -> Unit) -> @src.Command[MenuMsg]
+
+pub fn format_bytes_label(Int64) -> String
+
+pub fn menu_subscriptions(MenuModel) -> Array[@src.SubSpec[MenuMsg]]
+
+pub fn recipe_section_for_screen(@ui_vm.ActiveScreen) -> RecipeTabSection
+
+pub fn replay_menu_sequence(MenuModel, Array[MenuMsg]) -> (MenuModel, Array[MenuEffect])
+
+pub fn resolve_inventory_focus_fallback(MenuModel, String?) -> String
+
+pub fn resolve_restoration_focus(MenuModel, String?, String?, deleted_world_index? : Int32) -> FocusCommand
+
+pub fn route_menu_key(MenuModel, @src.KeyPayload, active_element_id? : String?, is_text_input? : Bool) -> KeyRouteDecision
+
+pub fn update_menu_pure(MenuModel, MenuMsg) -> (MenuModel, Array[MenuEffect])
+
+pub fn update_menu_tea(MenuModel, MenuMsg) -> (MenuModel, Array[@src.Command[MenuMsg]])
+
+pub fn view_dialog_modal(MenuModel, DialogStackEntry, Bool) -> @src.VNode[MenuMsg]
+
+pub fn view_menu_root(MenuModel) -> @src.VNode[MenuMsg]
+
+pub fn view_recipe_journal(MenuModel, handle_keys? : Bool) -> @src.VNode[MenuMsg]
+
+pub fn view_toast_region(MenuModel) -> @src.VNode[MenuMsg]
+
+pub fn world_menu_id(String) -> String
+
+pub fn world_menu_item_id(String, WorldSlotAction) -> String
+
+pub fn world_menu_trigger_id(String) -> String
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum AsyncStorageOutcome {
+  SaveSucceeded(rev~ : Int32)
+  SaveConflict(expected_rev~ : Int32, actual_rev~ : Int32)
+  SaveQuotaExceeded(detail~ : String)
+  SaveFailed(detail~ : String)
+  LoadSucceeded(rev~ : Int32)
+  LoadFailed(detail~ : String)
+  ExportSucceeded(filename~ : String)
+  ExportFailed(detail~ : String)
+  RenameSucceeded(new_name~ : String)
+  RenameFailed(detail~ : String)
+  DeleteSucceeded
+  DeleteFailed(detail~ : String)
+  PersistenceResult(PersistenceStatus)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DialogStackEntry {
+  kind : ModalKind
+  dialog : @kit.DialogState
+  focus_trap : @kit.FocusTrapState
+  dismissible : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FocusCommand {
+  NoFocus
+  FocusElement(String)
+  RestoreFocus(preferred~ : String?, fallback~ : String)
+}
+pub fn FocusCommand::target_id(Self) -> String?
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FurnaceGuideRow {
+  input_name : String
+  output_name : String
+  note : String
+  active : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FurnaceGuideView {
+  primed : Bool
+  active_title : String
+  next_input_name : String
+  expected_output_name : String
+  hint : String
+  entries : Array[FurnaceGuideRow]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HeldGameplayKeys {
+  held_codes : Array[String]
+  suppressed_until_release : Array[String]
+}
+pub fn HeldGameplayKeys::clear_on_modal_open(Self) -> Self
+pub fn HeldGameplayKeys::is_held(Self, String) -> Bool
+pub fn HeldGameplayKeys::new() -> Self
+pub fn HeldGameplayKeys::on_key_down(Self, String, Bool) -> (Self, Bool)
+pub fn HeldGameplayKeys::on_key_up(Self, String) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum KeyRouteDecision {
+  PassToGameplay
+  ConsumeInScope(scope~ : KeyRouteScope, msg~ : MenuMsg?, prevent_default~ : Bool)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum KeyRouteScope {
+  GameplayScope
+  ModalDialogScope(ModalKind)
+  WorldMenuScope(String)
+  RecipeTabsScope
+  SettingsInputScope(String)
+  InventorySlotScope
+}
+
+pub struct MenuController[H] {
+  runtime : @src.Runtime[MenuModel, MenuMsg, H]
+  pending_effects : Array[MenuEffect]
+  recorded_effects : Array[MenuEffect]
+}
+pub fn[H : @src.Host] MenuController::dispatch(Self[H], MenuMsg) -> Unit
+pub fn[H] MenuController::drain_effects(Self[H]) -> Array[MenuEffect]
+pub fn[H : @src.Host] MenuController::flush(Self[H]) -> Result[Int32, @src.HostError]
+pub fn[H] MenuController::is_mounted(Self[H]) -> Bool
+pub fn[H] MenuController::model(Self[H]) -> MenuModel
+pub fn[H : @src.Host] MenuController::mount(H, @src.NodeId, initial? : MenuModel, on_effect? : (MenuEffect) -> Unit, auto_flush? : Bool) -> Result[Self[H], @src.HostError]
+pub fn[H] MenuController::recorded_effects(Self[H]) -> Array[MenuEffect]
+pub fn[H] MenuController::runtime(Self[H]) -> @src.Runtime[MenuModel, MenuMsg, H]
+pub fn[H : @src.Host] MenuController::settle(Self[H], max_steps? : Int32) -> Result[Int32, @src.HostError]
+pub fn[H : @src.Host] MenuController::unmount(Self[H]) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MenuEffect {
+  ClearHeldGameplayInput
+  SetBackgroundInert(Bool)
+  ApplyFocus(FocusCommand)
+  RequestSaveWorld(world_id~ : String, request_id~ : Int32)
+  RequestLoadWorld(world_id~ : String, request_id~ : Int32)
+  RequestExportWorld(world_id~ : String, in_memory~ : Bool, request_id~ : Int32)
+  RequestRenameWorld(world_id~ : String, new_name~ : String, request_id~ : Int32)
+  RequestDeleteWorld(world_id~ : String, request_id~ : Int32)
+  RequestStoragePersistence
+  RequestRefreshWorldSlots
+  RequestQuitToTitle(discard_unsaved~ : Bool)
+  ApplyHostSettings(@host_kernel.HostSettings)
+  ResumeGameplay
+  CloseInventoryOverlay
+  ActivateInventorySlot(shift~ : Bool)
+  AnnounceToast(id~ : String, message~ : String, level~ : ToastLevel, assertive~ : Bool)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MenuModel {
+  modal_stack : Array[DialogStackEntry]
+  background_inert : Bool
+  active_focus_id : String?
+  world_slots : Array[WorldSlotRow]
+  active_world_id : String
+  open_world_menu : WorldActionMenuState?
+  renaming_world_id : String?
+  rename_draft : String
+  storage_quota : StorageQuotaView
+  settings : @host_kernel.HostSettings
+  recipe_tabs : @kit.TabsState
+  recipe_snapshot : RecipeJournalSnapshot
+  selected_recipe_id : String
+  toasts : Array[ToastNotice]
+  toast_max_visible : Int32
+  next_toast_seq : Int32
+  focused_settings_input : String?
+  inventory_overlay_open : Bool
+  inventory_focused_slot_id : String?
+  next_request_id : Int32
+  inflight_save_request_id : Int32?
+  inflight_load_request_id : Int32?
+  inflight_export_request_id : Int32?
+  inflight_delete_request_id : Int32?
+  inflight_rename_request_id : Int32?
+  save_conflict : SaveConflictNotice?
+  stale_completions_ignored : Int32
+  transition_count : Int32
+  last_effects : Array[MenuEffect]
+}
+pub fn MenuModel::focused_recipe_section(Self) -> RecipeTabSection
+pub fn MenuModel::has_open_modal(Self) -> Bool
+pub fn MenuModel::is_modal_open(Self, ModalKind) -> Bool
+pub fn MenuModel::new(world_slots? : Array[WorldSlotRow], active_world_id? : String, storage_quota? : StorageQuotaView, settings? : @host_kernel.HostSettings, recipe_snapshot? : RecipeJournalSnapshot, toast_max_visible? : Int32) -> Self
+pub fn MenuModel::selected_recipe_section(Self) -> RecipeTabSection
+pub fn MenuModel::top_modal(Self) -> DialogStackEntry?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MenuMsg {
+  OpenModal(kind~ : ModalKind, opener_ref~ : String?, fallback_ref~ : String?)
+  CloseTopModal
+  CloseAllModals
+  ModalKeyDown(@src.KeyPayload, active_element_id~ : String?)
+  SetActiveFocus(String?)
+  OpenWorldMenu(world_id~ : String, trigger_id~ : String)
+  CloseWorldMenu
+  WorldMenuKeyDown(@src.KeyPayload, now_ms~ : Double)
+  ActivateWorldMenuItem(world_id~ : String, action~ : WorldSlotAction)
+  ExportQuotaBackupClicked(world_id~ : String)
+  SelectRecipeTab(Int32)
+  RecipeTabsKeyDown(@src.KeyPayload)
+  SelectRecipeEntry(String)
+  SyncWorldSlots(slots~ : Array[WorldSlotRow], active_world_id~ : String)
+  WorldRowDeleted(world_id~ : String)
+  BeginRenameWorld(world_id~ : String, draft_name~ : String)
+  UpdateRenameDraft(String)
+  SubmitRenameWorld
+  CancelRenameWorld
+  SetStorageQuota(StorageQuotaView)
+  RequestPersistenceClicked
+  EnqueueToast(message~ : String, level~ : ToastLevel, duration_ms~ : Int32, dedupe_key~ : String?)
+  DismissToast(String)
+  PauseToast(String)
+  ResumeToast(String)
+  TickToasts(Int32)
+  SyncRecipeSnapshot(RecipeJournalSnapshot)
+  SettingsFocusChanged(input_id~ : String?)
+  AdjustSetting(kind~ : SettingControlKind, step_dir~ : Int32)
+  SyncSettings(@host_kernel.HostSettings)
+  InventoryOverlayStateChanged(open~ : Bool, focused_slot_id~ : String?)
+  BeginSaveWorld(world_id~ : String)
+  RequestQuitClicked(has_unsaved_edits~ : Bool)
+  ConfirmDiscardQuit
+  AsyncStorageCompleted(request_id~ : Int32, world_id~ : String, outcome~ : AsyncStorageOutcome)
+  NoOp
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ModalKind {
+  Pause
+  Settings
+  WorldSlots
+  RecipeJournal
+  ConfirmDiscard
+  ConfirmDeleteWorld(String)
+}
+pub fn ModalKind::close_btn_id(Self) -> String
+pub fn ModalKind::desc_id(Self) -> String
+pub fn ModalKind::dialog_id(Self) -> String
+pub fn ModalKind::kind_slug(Self) -> String
+pub fn ModalKind::title_id(Self) -> String
+pub fn ModalKind::title_text(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PersistenceStatus {
+  PersistenceUnknown
+  PersistenceGranted
+  PersistenceDenied
+  PersistenceUnavailable(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RecipeEntryView {
+  id : String
+  output_name : String
+  output_count : Int32
+  needs_table : Bool
+  craftable : Bool
+  shapeless : Bool
+  width : Int32
+  height : Int32
+  pattern_labels : Array[String]
+  missing_labels : Array[String]
+  category_note : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RecipeJournalSnapshot {
+  inventory_recipes : Array[RecipeEntryView]
+  table_recipes : Array[RecipeEntryView]
+  furnace_guide : FurnaceGuideView
+  survival_entries : Array[RecipeEntryView]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RecipeTabSection {
+  InventorySection
+  CraftingTableSection
+  FurnaceSection
+  SurvivalGuideSection
+}
+pub fn RecipeTabSection::from_index(Int32) -> Self
+pub fn RecipeTabSection::index(Self) -> Int32
+pub fn RecipeTabSection::label(Self) -> String
+pub fn RecipeTabSection::panel_id(Self) -> String
+pub fn RecipeTabSection::tab_id(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SaveConflictNotice {
+  world_id : String
+  expected_rev : Int32
+  actual_rev : Int32
+  message : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SettingControlKind {
+  Sensitivity
+  Fov
+  RenderDistance
+  InvertY
+  VolMaster
+  VolMusic
+  VolAmbience
+  VolSfx
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StorageQuotaView {
+  usage_bytes : Int64
+  quota_bytes : Int64
+  available_bytes : Int64
+  estimate_available : Bool
+  persistence : PersistenceStatus
+  warning_message : String?
+  failed_save_world_id : String?
+}
+pub fn StorageQuotaView::from_estimate(Int64, Int64, persistence? : PersistenceStatus, warning_message? : String?, failed_save_world_id? : String?) -> Self
+pub fn StorageQuotaView::unknown() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ToastLevel {
+  ToastInfo
+  ToastSuccess
+  ToastWarning
+  ToastError
+}
+pub fn ToastLevel::css_modifier(Self) -> String
+pub fn ToastLevel::is_assertive(Self) -> Bool
+pub fn ToastLevel::to_kit_severity(Self) -> @kit.ToastSeverity
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ToastNotice {
+  id : String
+  message : String
+  level : ToastLevel
+  duration_ms : Int32
+  remaining_ms : Int32
+  paused : Bool
+  dedupe_key : String?
+}
+pub fn ToastNotice::attrs(Self) -> Array[(String, String)]
+pub fn ToastNotice::to_kit_item(Self) -> @kit.ToastItem
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorldActionMenuState {
+  world_id : String
+  trigger_id : String
+  menu : @kit.MenuState
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorldSlotAction {
+  LoadWorld
+  ExportWorld
+  RenameWorld
+  DeleteWorld
+}
+pub fn WorldSlotAction::slug(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorldSlotRow {
+  id : String
+  name : String
+  seed : String
+  mode : String
+  difficulty : String
+  rev : Int32
+  voxel_edits : Int32
+  inv_items : Int32
+  is_active : Bool
+  has_unsaved_edits : Bool
+  can_load : Bool
+  can_export : Bool
+  can_rename : Bool
+  can_delete : Bool
+}
+pub fn WorldSlotRow::new(String, String, seed? : String, mode? : String, difficulty? : String, rev? : Int32, voxel_edits? : Int32, inv_items? : Int32, is_active? : Bool, has_unsaved_edits? : Bool, can_load? : Bool, can_export? : Bool, can_rename? : Bool, can_delete? : Bool) -> Self
+
+// Type aliases
+
+// Traits

@@ -429,18 +429,21 @@ test "P1-9, P1-15 & P1-16: door upper/close overlap checks, respawn requires dea
 test "each inventory item resolves to a distinct icon through the slot bridge" {
   let items : Array[@survival.ItemId] = [
     Grass, Dirt, Stone, Sand, Wood, Leaves, Marble, Glass, Lantern, TearsCrystal,
-    Cobblestone, Planks, CoalOre, IronOre, MoonsteelOre, CraftingTable, Furnace,
-    Chest, Torch, Door, Snow, SilverpineLog, SilverpineLeaves, CanyonSandstone,
-    StarlightSand, GlowCactus, Moonflower, StarrootBlock, GlowWool,
-    Stick, Coal, RawIron, IronIngot, RawMoonsteel, MoonsteelIngot, TearsShard,
-    SilverfireIngot, WispDust, UmbraGel, ShadeBone, RawGlowMutton, GlowMutton,
-    Moonberry, Starroot, BakedStarroot, WoodPickaxe, WoodAxe, WoodShovel, WoodSword,
-    StonePickaxe, StoneAxe, StoneShovel, StoneSword, MoonsteelPickaxe, MoonsteelAxe,
-    MoonsteelShovel, MoonsteelSword, SilverfirePickaxe, SilverfireAxe,
-    SilverfireShovel, SilverfireSword,
+    Cobblestone, Planks, MoonwoodSlab, CoalOre, IronOre, MoonsteelOre,
+    CraftingTable, Furnace, Chest, Torch, Door, Snow, SilverpineLog,
+    SilverpineLeaves, CanyonSandstone, StarlightSand, GlowCactus, Moonflower,
+    StarrootBlock, GlowWool, Stick, Coal, RawIron, IronIngot, RawMoonsteel,
+    MoonsteelIngot, TearsShard, SilverfireIngot, WispDust, UmbraGel, ShadeBone,
+    RawGlowMutton, GlowMutton, Moonberry, Starroot, StarrootCutting,
+    BakedStarroot, WoodPickaxe, WoodAxe, WoodShovel, WoodSword, StonePickaxe,
+    StoneAxe, StoneShovel, StoneSword, IronPickaxe, MoonsteelPickaxe,
+    MoonsteelAxe, MoonsteelShovel, MoonsteelSword, SilverfirePickaxe,
+    SilverfireAxe, SilverfireShovel, SilverfireSword,
   ]
-  let fallback = @atlas.atlas_checksum(@atlas.synthesize_item_sprite_rgba("unknown"))
-  let seen : Map[UInt, String] = Map([])
+  let fallback = @atlas.atlas_checksum(
+    @atlas.synthesize_item_sprite_rgba("unknown"),
+  )
+  let seen : Map[UInt32, String] = Map([])
   for item in items {
     let key = item.to_key()
     let icon = mc_atlas_slot_rgba(item.placeable_block(), item.tile_id(), key)

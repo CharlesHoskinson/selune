@@ -1,0 +1,45 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_ramdisk/proofs"
+
+// Values
+pub fn admit_graph_expansion(Int64, Int64, Int64, Int64, Int64) -> (Bool, Int64, Int64)
+
+pub fn admit_memory_growth(Int64, Int64, Int64, Int64, Int64) -> (Bool, Int64)
+
+pub fn admit_packet_item(Int32, Int32, Int32) -> (Bool, Int32)
+
+pub fn admit_preview_budget(Int64, Int64, Int64, Int64, Int64) -> (Bool, Int64, Int64)
+
+pub fn admit_resize_usage(Int64, Int64, Int64, Int32) -> Bool
+
+pub fn admit_taxonomy_rank_step(Int64, Int64, Int64) -> Bool
+
+pub fn advance_compaction_epoch(Int64, Int64) -> (Int64, Bool)
+
+pub fn automatic_eviction_eligible(Int32, Int32, Int32) -> Bool
+
+pub fn freshness_window(Int64, Int64, Int64) -> Bool
+
+pub fn latest_receipt_supersedes(Int64, Int64) -> (Bool, Int64)
+
+pub fn next_generation_if_current(Int64, Int64) -> (Bool, Int64)
+
+pub fn scratch_cutover(Int64, Int64) -> Bool
+
+pub fn supersede_chain_path_strict(FixedArray[Int64]) -> Bool
+
+pub fn supersede_chain_step(Int64, Int64) -> Bool
+
+pub fn supersede_chain_strict(Int64, Int64, Int64) -> Bool
+
+pub fn taxonomy_rank_chain_strict(Int64, Int64, Int64, Int64) -> Bool
+
+pub fn taxonomy_rank_path_strict(FixedArray[Int64], Int64) -> Bool
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

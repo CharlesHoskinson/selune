@@ -42,6 +42,8 @@ pub fn aabb_collides_world(@world.World, Double, Double, Double, Double, Double)
 
 pub fn break_target(@world.World, Player) -> Int32
 
+pub fn has_solid_line_of_sight(@world.World, Double, Double, Double, Double, Double, Double) -> Bool
+
 pub fn hotbar_block(Int32) -> Int32
 
 pub fn look_direction(Double, Double) -> (Double, Double, Double)
@@ -56,7 +58,11 @@ pub fn raycast_voxel(@world.World, Double, Double, Double, Double, Double, Doubl
 
 pub fn step_player(@world.World, Player, Double, Double, Double, Double, Bool, input_mask? : Int32) -> Unit
 
+pub fn voxel_half_overlaps_player(Player, Int32, Int32, Int32, Bool) -> Bool
+
 pub fn voxel_overlaps_player(Player, Int32, Int32, Int32) -> Bool
+
+pub fn voxel_solid_y_bounds(@world.World, Int32, Int32, Int32) -> (Double, Double)?
 
 // Errors
 

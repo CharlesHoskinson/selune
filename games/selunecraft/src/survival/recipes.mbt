@@ -6,7 +6,7 @@
 ///|
 #derive(Eq, Debug)
 pub(all) enum RecipeKind {
-  Shaped(Int, Int, Array[ItemId?]) // (width, height, row-major pattern)
+  Shaped(Int32, Int32, Array[ItemId?]) // (width, height, row-major pattern)
   Shapeless(Array[ItemId])
 }
 
@@ -15,7 +15,7 @@ pub(all) struct Recipe {
   id : String
   kind : RecipeKind
   output : ItemId
-  output_count : Int
+  output_count : Int32
   needs_table : Bool
 }
 
@@ -24,9 +24,15 @@ fn pickaxe_recipe(id : String, mat : ItemId, out : ItemId) -> Recipe {
   {
     id,
     kind: Shaped(3, 3, [
-      Some(mat), Some(mat), Some(mat),
-      None, Some(Stick), None,
-      None, Some(Stick), None,
+      Some(mat),
+      Some(mat),
+      Some(mat),
+      None,
+      Some(Stick),
+      None,
+      None,
+      Some(Stick),
+      None,
     ]),
     output: out,
     output_count: 1,
@@ -39,9 +45,12 @@ fn axe_recipe(id : String, mat : ItemId, out : ItemId) -> Recipe {
   {
     id,
     kind: Shaped(2, 3, [
-      Some(mat), Some(mat),
-      Some(mat), Some(Stick),
-      None, Some(Stick),
+      Some(mat),
+      Some(mat),
+      Some(mat),
+      Some(Stick),
+      None,
+      Some(Stick),
     ]),
     output: out,
     output_count: 1,
@@ -101,7 +110,12 @@ pub fn all_recipes() -> Array[Recipe] {
     // 4: Moonstone Crafting Table (2x2 shaped)
     {
       id: "crafting_table",
-      kind: Shaped(2, 2, [Some(Planks), Some(Planks), Some(Planks), Some(Planks)]),
+      kind: Shaped(2, 2, [
+        Some(Planks),
+        Some(Planks),
+        Some(Planks),
+        Some(Planks),
+      ]),
       output: CraftingTable,
       output_count: 1,
       needs_table: false,
@@ -118,9 +132,15 @@ pub fn all_recipes() -> Array[Recipe] {
     {
       id: "furnace",
       kind: Shaped(3, 3, [
-        Some(Cobblestone), Some(Cobblestone), Some(Cobblestone),
-        Some(Cobblestone), None, Some(Cobblestone),
-        Some(Cobblestone), Some(Cobblestone), Some(Cobblestone),
+        Some(Cobblestone),
+        Some(Cobblestone),
+        Some(Cobblestone),
+        Some(Cobblestone),
+        None,
+        Some(Cobblestone),
+        Some(Cobblestone),
+        Some(Cobblestone),
+        Some(Cobblestone),
       ]),
       output: Furnace,
       output_count: 1,
@@ -130,21 +150,38 @@ pub fn all_recipes() -> Array[Recipe] {
     {
       id: "chest",
       kind: Shaped(3, 3, [
-        Some(Planks), Some(Planks), Some(Planks),
-        Some(Planks), None, Some(Planks),
-        Some(Planks), Some(Planks), Some(Planks),
+        Some(Planks),
+        Some(Planks),
+        Some(Planks),
+        Some(Planks),
+        None,
+        Some(Planks),
+        Some(Planks),
+        Some(Planks),
+        Some(Planks),
       ]),
       output: Chest,
       output_count: 1,
+      needs_table: true,
+    },
+    // Moonwood Half Block (`SCG-019`: 3x1 planks -> 6 half blocks)
+    {
+      id: "moonwood_slab",
+      kind: Shaped(3, 1, [Some(Planks), Some(Planks), Some(Planks)]),
+      output: MoonwoodSlab,
+      output_count: 6,
       needs_table: true,
     },
     // 8: Moonwood Door (2x3 planks -> 3 doors)
     {
       id: "door",
       kind: Shaped(2, 3, [
-        Some(Planks), Some(Planks),
-        Some(Planks), Some(Planks),
-        Some(Planks), Some(Planks),
+        Some(Planks),
+        Some(Planks),
+        Some(Planks),
+        Some(Planks),
+        Some(Planks),
+        Some(Planks),
       ]),
       output: Door,
       output_count: 3,
@@ -154,9 +191,15 @@ pub fn all_recipes() -> Array[Recipe] {
     {
       id: "lantern",
       kind: Shaped(3, 3, [
-        None, Some(IronIngot), None,
-        Some(Glass), Some(Torch), Some(Glass),
-        None, Some(IronIngot), None,
+        None,
+        Some(IronIngot),
+        None,
+        Some(Glass),
+        Some(Torch),
+        Some(Glass),
+        None,
+        Some(IronIngot),
+        None,
       ]),
       output: Lantern,
       output_count: 1,
@@ -174,8 +217,10 @@ pub fn all_recipes() -> Array[Recipe] {
     {
       id: "tears_crystal_block",
       kind: Shaped(2, 2, [
-        Some(TearsShard), Some(TearsShard),
-        Some(TearsShard), Some(TearsShard),
+        Some(TearsShard),
+        Some(TearsShard),
+        Some(TearsShard),
+        Some(TearsShard),
       ]),
       output: TearsCrystal,
       output_count: 1,
@@ -199,6 +244,8 @@ pub fn all_recipes() -> Array[Recipe] {
     axe_recipe("stone_axe", Cobblestone, StoneAxe),
     shovel_recipe("stone_shovel", Cobblestone, StoneShovel),
     sword_recipe("stone_sword", Cobblestone, StoneSword),
+    // Iron-fitted recovery pickaxe (`SCG-002`: mines Moonsteel ore without camp supplies)
+    pickaxe_recipe("iron_pickaxe", IronIngot, IronPickaxe),
     // 21..24: Tier 3 Moonsteel tools (speed 6, dur 251)
     pickaxe_recipe("moonsteel_pickaxe", MoonsteelIngot, MoonsteelPickaxe),
     axe_recipe("moonsteel_axe", MoonsteelIngot, MoonsteelAxe),

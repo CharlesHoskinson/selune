@@ -47,8 +47,8 @@
         if (lbl) lbl.textContent = mbt.lc_theme_label(next);
         const sunIcon = themeToggle.querySelector("[data-icon-sun]");
         const moonIcon = themeToggle.querySelector("[data-icon-moon]");
-        if (sunIcon) sunIcon.style.display = isVellum ? "none" : "inline-block";
-        if (moonIcon) moonIcon.style.display = isVellum ? "inline-block" : "none";
+        if (sunIcon) sunIcon.classList.toggle("is-hidden", isVellum);
+        if (moonIcon) moonIcon.classList.toggle("is-hidden", !isVellum);
       }
     }
 

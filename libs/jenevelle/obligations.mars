@@ -1,0 +1,398 @@
+mars 1.0
+module Jenevelle version 0.1.0
+-- Jenevelle (libs/jenevelle, formerly Selûne Web / libs/web) obligation ledger (SWB-001..SWB-028).
+-- Arithmetic formal kernels (`x-moonprove`) are strictly separated from behavioral/integration
+-- obligations so no pure-Int kernel claims coverage over a wider behavioral EARS requirement.
+source drwatt "../../openspec/changes/selune-web/requirements.json"
+
+constants WebBounds:
+  note "All numeric bounds pinned across the 9 Selûne Web pure-Int formal kernels."
+  math 0, 1, 2, 32, 1024, 4096, 100000, 1000000, 1000000000
+end
+
+-- Section 1: Pure-Int formal arithmetic kernels discharged live by `moon prove` in libs/jenevelle/proofs/web_prove.mbt.
+-- These rows carry `x-moonprove` evidence only and intentionally do NOT claim `covers` on wider behavioral EARS statements.
+
+requirement KernelKeyedDiffConservation:
+  status open
+  scope implementation
+  priority MUST
+  owner "Selune Web formal proofs lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "proofs/web_prove.mbt::keyed_diff_conserved"
+  THE `keyed_diff_conserved` SHALL PROVE "Arithmetic sub-invariant for SWB-005: for 0 <= prev_len, next_len <= 100000 and 0 <= kept <= min(prev_len, next_len), returns (inserted, removed) with inserted == next_len - kept, removed == prev_len - kept, kept + inserted == next_len, and kept + removed == prev_len."
+  intent "Pure-Int arithmetic kernel only; node identity retention, DOM order, and duplicate-key rejection are tracked separately in KeyedVdomReconciliation and CompleteHostHandleSafety."
+end
+
+requirement KernelCommandGenStep:
+  status open
+  scope implementation
+  priority MUST
+  owner "Selune Web formal proofs lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "proofs/web_prove.mbt::command_gen_step"
+  THE `command_gen_step` SHALL PROVE "Arithmetic sub-invariant for SWB-006: advances (active_epoch, active_gen) in [0, 1000000]^2 by incrementing gen, wrapping gen to 1 with epoch + 1 at 1000000, or setting exhausted == 1 at (1000000, 1000000) without silently saturating."
+  intent "Pure-Int arithmetic kernel only; abort-handle cancellation and per-component ownership are tracked separately in LatestCommandSwitchAndAbort."
+end
+
+requirement KernelCommandSwitchLatest:
+  status open
+  scope implementation
+  priority MUST
+  owner "Selune Web formal proofs lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "proofs/web_prove.mbt::command_switch_latest"
+  THE `command_switch_latest` SHALL PROVE "Arithmetic sub-invariant for SWB-006/SWB-024: accepts a completion (returns 1) iff mounted == 1, active_gen > 0, completed_epoch == active_epoch, and completed_gen == active_gen; rejects unissued, unmounted, and stale completions."
+  intent "Pure-Int arithmetic kernel only; async cancellation and unmount teardown are tracked separately in LatestCommandSwitchAndAbort and CommandModesAndSubscriptions."
+end
+
+requirement KernelDelegatedEventPrevent:
+  status open
+  scope implementation
+  priority MUST
+  owner "Selune Web formal proofs lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "proofs/web_prove.mbt::event_dispatch_prevent"
+  THE `event_dispatch_prevent` SHALL PROVE "Arithmetic sub-invariant for SWB-008/SWB-025: returns (prevent, stop) with stop == 0 always, prevent == 0 whenever opt_passive == 1, and prevent == 1 iff opt_passive == 0, has_msg == 1, and opt_prevent == 1."
+  intent "Pure-Int arithmetic kernel only; real browser capture/bubble phasing and re-entrant queueing are tracked separately in DelegatedCaptureEventDispatch and EventPhasingAndReentrancy."
+end
+
+requirement KernelControlledCaretClamp:
+  status open
+  scope implementation
+  priority MUST
+  owner "Selune Web formal proofs lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "proofs/web_prove.mbt::controlled_caret_clamp"
+  THE `controlled_caret_clamp` SHALL PROVE "Arithmetic sub-invariant for SWB-009: for inputs in [0, 1000000000], suppresses writes when composing == 1 and returns exact clamped endpoints cs == min(sel_start, next_len), ce == min(sel_end, next_len), and reversed == (sel_start > sel_end ? 1 : 0)."
+  intent "Pure-Int arithmetic kernel only; IME blur/unmount abort, surrogate safety, unsupported input types, and checked/select properties are tracked separately in ControlledInputImeAndCaret."
+end
+
+requirement KernelModalStackStep:
+  status open
+  scope implementation
+  priority MUST
+  owner "Selune Web formal proofs lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "proofs/web_prove.mbt::modal_stack_step"
+  THE `modal_stack_step` SHALL PROVE "Arithmetic sub-invariant for SWB-010: for depth in [0, 32] and op in {0=pop top, 1=push, 2=remove non-top}, keeps next_depth in [0, 32], sets restore_focus == 1 iff top popped, and rejects overflow/underflow/invalid non-top removal with ok == 0."
+  intent "Pure-Int arithmetic kernel only; opener/fallback DOM focus, native Escape/close sync, and popover top-layer ordering are tracked separately in ModalStackAndPopoverOrder."
+end
+
+requirement KernelStorageCasCommit:
+  status open
+  scope implementation
+  priority MUST
+  owner "Selune Web formal proofs lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "proofs/web_prove.mbt::storage_cas_commit"
+  THE `storage_cas_commit` SHALL PROVE "Arithmetic sub-invariant for SWB-012/SWB-019: keeps next_rev closed in [0, 1000000], sets exhausted == 1 iff active_rev == 1000000, and commits (flipping active_buf and incrementing rev) iff expected_rev == active_rev, active_rev < 1000000, stage_ok == 1, index_ok == 1, lock_held == 1, and raced == 0."
+  intent "Pure-Int arithmetic kernel only; unique per-write keys, Web Locks/IndexedDB two-tab isolation, and crash recovery are tracked separately in AtomicStorageRollback and ConcurrentCrossTabStorage."
+end
+
+requirement KernelMessageLogRingStep:
+  status open
+  scope implementation
+  priority MUST
+  owner "Selune Web formal proofs lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "proofs/web_prove.mbt::messagelog_ring_step"
+  THE `messagelog_ring_step` SHALL PROVE "Arithmetic sub-invariant for SWB-017/SWB-027: for 1 <= capacity <= 1024 and 0 <= head < capacity, returns exact next_count == min(count + append, capacity), evicted == (append == 1 && count == capacity ? 1 : 0), wrapped next_head in [0, capacity - 1], and next_cursor == min(req_cursor, next_count)."
+  intent "Pure-Int arithmetic kernel only; eviction-boundary model snapshots, effect-suppressed replay, and MCP security are tracked separately in TestHostReplayAndMcp and MessageLogEvictionAndMcpSecurity."
+end
+
+requirement KernelVirtualWindowBounds:
+  status open
+  scope implementation
+  priority MUST
+  owner "Selune Web formal proofs lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "proofs/web_prove.mbt::virtual_window_bounds"
+  THE `virtual_window_bounds` SHALL PROVE "Arithmetic sub-invariant for SWB-018: for 0 <= first_visible <= total <= 1000000000, visible_cap <= 4096, and overscan <= 1024, proves exact start_idx == max(0, first_visible - overscan), exact end_idx == min(total, first_visible + visible_cap + overscan), width <= visible_cap + 2 * overscan, and start_idx <= first_visible < end_idx when first_visible < total and visible_cap > 0."
+  intent "Pure-Int arithmetic kernel only; ARIA attributes and 8-widget keyboard/focus behaviors are tracked separately in AccessibleHeadlessKit and HeadlessKitKeyboardFocusAria."
+end
+
+-- Section 2: Behavioral, security, and integration obligations mapping all 28 EARS requirements (SWB-001..SWB-028).
+-- These 28 behavioral rows intentionally remain `status open` / `role gap` in the formal SMT proof ledger
+-- because behavioral and live-browser acceptance invariants are verified by multi-target unit/integration tests
+-- and live strict-CSP Chromium E2E rather than pure-Int `moon prove` kernels (Section 1).
+
+requirement WebIdlTripleTargetParity:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune Web WebIDL lane"
+  THE `libs/jenevelle` SHALL PROVE "Target-split WebIDL bindings compile with --frozen --deny-warn across native, js, and wasm-gc with identical per-target .mbti interfaces including opaque DomEl and nullable DomEl? lookups, live browser DOM on js, and typed unsupported headless outcomes on native and wasm-gc."
+  covers "72f7821a-d651-4a33-bfea-6d940f2f2068" digest "sha256-ears-utf8-v1:35c29ae89dc26ef9b6f4c96edb4781cae3b814164784c5f5a9e5d5fccbe7bf26"
+end
+
+requirement WebIdlCodegenParity:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune Web WebIDL lane"
+  THE `webidl_codegen` SHALL PROVE "Curated WebIDL subset generation is idempotent and emits matching js FFI bindings and non-js stubs with zero signature drift."
+  covers "f145d23c-2c30-4b56-bece-fea0bb6739fa" digest "sha256-ears-utf8-v1:ac2712be6cfae40a815a480dd7fb732e5fd30946a903093b8519f8364b601dc5"
+end
+
+requirement NormalizedEventPayloads:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune Web WebIDL lane"
+  THE `event_payload_normalizer` SHALL PROVE "DOM events deliver plain immutable MoonBit payload structs without exposing raw host event handles to application update logic."
+  covers "9744c194-9430-469c-9db7-1ec3fde98c09" digest "sha256-ears-utf8-v1:cd14b7daea9af51ba07beceb3414f130f92ca4efcf9817d7fd81885cda2da171"
+end
+
+requirement HostAgnosticBoundary:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune Web runtime lane"
+  THE `Host` SHALL PROVE "All renderer DOM mutations and event lookups execute exclusively through the Host trait so BrowserHost and TestHost are interchangeable."
+  covers "95be91d9-c99e-4d9e-b8f2-f58137eb68a6" digest "sha256-ears-utf8-v1:8dc64b967583e6db0ed55106371b6662a056e185316707884b54e6540c9e7041"
+end
+
+requirement KeyedVdomReconciliation:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune Web runtime lane"
+  THE `keyed_reconciler` SHALL PROVE "Dirty components flush parent-before-child and keyed child reconciliation moves surviving handles in requested order without duplicating or dropping nodes."
+  covers "514fc36b-8425-4bdc-b773-03564a3c49ce" digest "sha256-ears-utf8-v1:646268afcd9f56b43870ea792cec92f5145e380e5861fa8160b40d421b67e9da"
+end
+
+requirement LatestCommandSwitchAndAbort:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune Web runtime lane"
+  THE `command_runtime` SHALL PROVE "Latest-mode keyed commands scoped by (owner, key) invoke the superseded command's abort handle, discard stale completions separately, and advance a wrapping epoch or reject exhaustion without saturating."
+  covers "b678f36c-9e8c-4d2d-8dfc-369122d96faf" digest "sha256-ears-utf8-v1:8a68f0b937e6e525f29b4212bc119781c9c2bf5cc71adc45f2d7cf98cb616b8d"
+end
+
+requirement PostCommitRefCommandsAndFocus:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune Web runtime lane"
+  THE `dom_ref_commands` SHALL PROVE "Non-replacing renders preserve focus and Focus, Blur, ScrollIntoView, Measure, and Select ref commands execute synchronously after commit on BrowserHost and TestHost while safely ignoring stale refs."
+  covers "2db08dda-5d31-447e-9e2b-f6fd238433f0" digest "sha256-ears-utf8-v1:0d1f4a83097bda2d52f8f8ddd67f3c1d31fc918c2f51d3ad54fa9f156661b810"
+end
+
+requirement DelegatedCaptureEventDispatch:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune Web browser host lane"
+  THE `browser_host_events` SHALL PROVE "Capture-delegated element handlers with prevent_default enabled call preventDefault synchronously only when producing a message and never call stopPropagation on document capture listeners."
+  covers "a7574bc3-6b6d-4d92-b952-bc5ad45f91c6" digest "sha256-ears-utf8-v1:c367ee389e7b54a76021c521bd97e22d6750ca5565ef7f4811aaa63a8581f255"
+end
+
+requirement ControlledInputImeAndCaret:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune Web browser host lane"
+  THE `controlled_inputs` SHALL PROVE "Controlled inputs defer DOM value writes during IME composition until compositionend or blur/unmount abort, skip matching writes, preserve UTF-16 endpoints and selection direction, bypass unsupported input types, and reconcile checked/select via DOM properties."
+  covers "98622fa2-b06c-4be0-accc-932f975d0c65" digest "sha256-ears-utf8-v1:3c5e8d742f1dd3955814197581ef9d5a0986b1eeaf5f22b7243a207541e87ac6"
+end
+
+requirement ModalStackAndPopoverOrder:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune Web browser host lane"
+  THE `modal_popover_lifecycle` SHALL PROVE "BrowserHost opens modal dialogs in document order before popovers, records opener focus with fallback on disconnected openers, syncs native Escape/close events, supports non-top modal removal, and rejects depth overflow."
+  covers "7a749f23-05ce-4f37-9e26-c3b493d7071d" digest "sha256-ears-utf8-v1:9e70418744bbe7a14fb039c9d95548eeb3e48a78e912170ae49c2fd29d5efe23"
+end
+
+requirement ModalAwareGlobalShortcuts:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune Web browser host lane"
+  THE `global_shortcuts` SHALL PROVE "While any modal dialog or explicit modal_hold token is active, shortcuts without while_modal enabled do not fire and re-enable immediately once all modals and holds release."
+  covers "70649c37-2288-404c-b614-87b509b66686" digest "sha256-ears-utf8-v1:71298e73c3ba16db0315e131b2af5985f33f8b6101a26670f4e7d967c71fa675"
+end
+
+requirement AtomicStorageRollback:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune Web ports lane"
+  THE `storage_port` SHALL PROVE "StoragePort stages into unique per-write keys with expected_rev CAS and preserves the previously committed buffer and revision on quota, security denial, index write, corruption, conflict, or revision exhaustion failures."
+  covers "e77b90eb-2f5b-407e-83ba-6a12ef1eb533" digest "sha256-ears-utf8-v1:e8c9df51c0eb20bac5716429fa0fad9afee2a39ab43635dc68504a10d2c56768"
+end
+
+requirement DeterministicBrowserPorts:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune Web ports lane"
+  THE `mock_ports` SHALL PROVE "Deterministic mock clock, animation frame, media query, and file ports deliver bit-equal timestamps, FIFO same-time ordering, cancellation, media transitions, and typed file errors identically across native, js, and wasm-gc."
+  covers "8437d837-463f-4add-9062-ac79bc9cd084" digest "sha256-ears-utf8-v1:43b8632e5da40824dda252f80044a1fd1ab8b9d43d13fb0d93117ab085f59031"
+end
+
+requirement AutoplaySafeAudioPort:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune Web ports lane"
+  THE `audio_port` SHALL PROVE "Structured directional audio cue events reach live caption subscribers while muted or before gesture unlock without starting Web Audio playback, and unlock rejection reports a typed error safely."
+  covers "52878040-c5be-4a77-b182-28bf1c23ddc1" digest "sha256-ears-utf8-v1:73d3653c47ad8b69d3580808e2a2d77c98f0bc2efdf020f537f24dd7f7919adf"
+end
+
+requirement SafeSsrAndHydrationAdoption:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune Web ssr lane"
+  THE `html_ssr_and_hydrate` SHALL PROVE "HtmlServer renders under the shared safe HTML/URL policy and HtmlHydrate replays pre-hydration user or autofill edits through control handlers before reconciling."
+  covers "904d99c7-e4eb-4a3b-923a-9a8f924ef451" digest "sha256-ears-utf8-v1:ccc94bcc016e18b6f837ea7a5b0047e32b12b1ccd897797cb792024cee275aff"
+end
+
+requirement TypedRouterLinkInterception:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune Web router lane"
+  THE `browser_router` SHALL PROVE "Unmodified same-origin matching links navigate via History API pushState without full page reload unless click handling was cancelled."
+  covers "3c407435-0577-4a2c-8f61-655b6ed7c4be" digest "sha256-ears-utf8-v1:d3d1af92c9e01ad0b25ee4f9284c6d7c19205fc73f65f96aa6b7dc8dfbdebe32"
+end
+
+requirement TestHostReplayAndMcp:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune Web testing and devtools lane"
+  THE `test_host_and_mcp` SHALL PROVE "TestHost with MessageLog settles renders, commands, and subscriptions deterministically and exposes replay and inspection snapshots conforming to libs/mcp schemas."
+  covers "90ae31b0-4e23-4403-8a50-5a8a264e0e79" digest "sha256-ears-utf8-v1:28e3012e3c96b998583f3f95978d2a330599f0420de70f0876f18c5156a5deb3"
+end
+
+requirement AccessibleHeadlessKit:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune Web headless kit lane"
+  THE `web_kit` SHALL PROVE "All eight reconciled web/kit headless state machines (Dialog, Popover, Menu, Tabs, Toast, Form, VirtualList, FocusTrap) maintain bounded indices and emit WAI-ARIA attributes without browser styling or JS runtime dependencies."
+  covers "798438a0-2a1c-40e3-ae62-2df964cf2389" digest "sha256-ears-utf8-v1:44394b89903dee0ef143c31539ecc4e94b2e301f4c140de3d97096fb4d843601"
+end
+
+requirement ConcurrentCrossTabStorage:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune Web ports lane"
+  THE `storage_cross_tab` SHALL PROVE "Concurrent two-tab StoragePort writes use unique per-write staging keys under Web Locks or a transactional backend so at most one commit wins per expected_rev, readers see complete pairs, mid-stage crashes preserve prior commits, and missing concurrency primitives fail closed."
+  covers "80308cd7-65cd-4054-9d83-41f63c78bc6d" digest "sha256-ears-utf8-v1:4519ff1166e84906528010e09c18a8dcbb658a350f97abebc68de4bce9e67a98"
+end
+
+requirement StorageCapabilityAndSingleRead:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune Web ports lane"
+  THE `storage_read_integrity` SHALL PROVE "StoragePort executes one tagged read distinguishing absent, empty string, security denial, quota, unsupported concurrency, and read corruption, validates checksums, and falls back to the intact backup slot while reporting corruption."
+  covers "da131b60-1f5e-48de-a1fb-7b797c7a4e30" digest "sha256-ears-utf8-v1:ef9f847aa420025853ce79350c6ea83795621c6002f70482c819b4ef67a64cf1"
+end
+
+requirement SafeHtmlAttributeUrlCspPolicy:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune Web ssr lane"
+  THE `html_safety_policy` SHALL PROVE "HtmlServer and BrowserHost enforce one shared policy validating tag/attribute grammars, void elements, raw-text script/style refusal or escaping, rejecting string on* attributes and unsafe URL schemes, and supporting CSP nonce breakout-safe hydration scripts."
+  covers "b7a060ac-9bb6-4008-826b-9529a3ba64aa" digest "sha256-ears-utf8-v1:655fd6bda2f4b0005119f1ae3d7cce740483dd5ffe5d389f3df7c54f45b722f1"
+end
+
+requirement WebIdlDiagnosticsAndTargetContract:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune Web WebIDL lane"
+  THE `webidl_codegen_contract` SHALL PROVE "Unsupported WebIDL fails generation atomically with declaration diagnostics without touching prior outputs, non-browser targets return explicit typed unsupported outcomes, and async bindings follow one callback plus AbortHandle convention."
+  covers "7ae87c89-d7ca-4e4b-b2cf-6a186f0114cc" digest "sha256-ears-utf8-v1:19f3339557c9cd09c205e4c0bcbe1cd8e0bf8bffec780673cc3f44ef9ae803eb"
+end
+
+requirement CompleteHostHandleSafety:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune Web runtime lane"
+  THE `host_handle_arena` SHALL PROVE "Host exposes complete mutation, move, remove, attribute/property, listener, selection, measure, and scroll operations over opaque host-scoped generation-tagged NodeId handles, preserving keyed identities and rejecting foreign, freed, duplicate-key, and cyclic operations before mutation."
+  covers "445bd704-4e55-4cec-97a7-b337238e247d" digest "sha256-ears-utf8-v1:bf38e5bfa8d06c873f3fd89acd75522e8ba88e6019d1283f37227ffd9d18461e"
+end
+
+requirement CommandModesAndSubscriptions:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune Web runtime lane"
+  THE `tea_lifecycle` SHALL PROVE "Runtime enforces Queue FIFO and Concurrent overlap semantics, tears down removed subscriptions before starting added ones, executes deterministic flush scheduling, and cancels and discards all post-unmount completions."
+  covers "e70ffb05-8c9c-482a-b569-1ac562fe59f3" digest "sha256-ears-utf8-v1:1d0ca58d34f3aba87c1100cc02449a03db846e0200a9ffa81324dc664fcaba6d"
+end
+
+requirement EventPhasingAndReentrancy:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune Web browser host lane"
+  THE `event_phasing_queue` SHALL PROVE "BrowserHost rejects passive with prevent_default, coordinates capture delegation with bubble-phase routing, orders nested handlers deterministically, and queues re-entrant DOM events fired during commit or ref commands until after the active flush."
+  covers "499e25e6-cfee-4ca3-af46-b8c6d569906b" digest "sha256-ears-utf8-v1:d25163861203feb0026ebfa560c1d5acb93f5af6968b251aed0cc027db74d341"
+end
+
+requirement HydrationReplayAndRouterGuards:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune Web ssr and router lane"
+  THE `hydrate_router_guards` SHALL PROVE "HtmlHydrate replays text, checked, selected, and composing edits once with idempotence and subtree mismatch recovery, and BrowserRouter enforces bubble-phase primary-button, modifier, target/download, normalized same-origin http(s), once-only popstate, fallback, and focus/scroll guards."
+  covers "d1d68f61-79e3-4473-a0d2-62eb381cb0a2" digest "sha256-ears-utf8-v1:464026b49e6a7ee54d20d64f686c361ea478e8216b5af75539eb75580997affb"
+end
+
+requirement MessageLogEvictionAndMcpSecurity:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune Web testing and devtools lane"
+  THE `replay_and_mcp_security` SHALL PROVE "MessageLog snapshots base models at eviction boundaries for effect-suppressed replay under bounded settle limits, and the libs/mcp bridge is disabled by default while validating all inbound payloads as untrusted data."
+  covers "f38fd74f-1ebd-4e7c-8de1-8f554765f6ce" digest "sha256-ears-utf8-v1:8df010e30df82048c0d2505907830a2cc14514999e6e03dbe91711aa6632da74"
+end
+
+requirement HeadlessKitKeyboardFocusAria:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune Web headless kit lane"
+  THE `web_kit_acceptance` SHALL PROVE "Dialog, Popover, Menu, Tabs, Toast, Form, VirtualList, and FocusTrap satisfy their keyboard navigation, focus containment/restoration, dismissal, and WAI-ARIA acceptance criteria across TestHost and BrowserHost."
+  covers "321a8f62-8686-45c1-8d04-3d2ec84eb6aa" digest "sha256-ears-utf8-v1:1ad31c2442bd7743c890c7d975fb694b7c252a8bc92b9aa48e6e26e27476eddc"
+end

@@ -4,12 +4,12 @@
 ///|
 pub(all) struct BreakProgress {
   mut active : Bool
-  mut bx : Int
-  mut by : Int
-  mut bz : Int
-  mut elapsed_ms : Int
-  mut required_ms : Int
-  mut stage : Int
+  mut bx : Int32
+  mut by : Int32
+  mut bz : Int32
+  mut elapsed_ms : Int32
+  mut required_ms : Int32
+  mut stage : Int32
 }
 
 ///|
@@ -36,7 +36,7 @@ pub fn BreakProgress::reset(self : BreakProgress) -> Unit {
 ///|
 /// Computes `(required_ms, tier_ok)` for breaking `block_id` with `held` slot (`SC2-009`).
 /// Under-tier tools take 5x as long and produce no drops.
-pub fn calc_break_time(block_id : Int, held : Slot) -> (Int, Bool) {
+pub fn calc_break_time(block_id : Int32, held : Slot) -> (Int32, Bool) {
   let base = @world.block_hardness_ms(block_id)
   if base <= 0 {
     return (0, false)
@@ -44,7 +44,8 @@ pub fn calc_break_time(block_id : Int, held : Slot) -> (Int, Bool) {
   let min_tier = @world.block_min_tier(block_id)
   let pref = @world.block_preferred_tool_kind(block_id)
   let (held_tier, held_kind, held_speed) = match held {
-    Stack(it, c, _) if c > 0 => (it.tool_tier(), it.tool_kind(), it.tool_speed())
+    Stack(it, c, _) if c > 0 =>
+      (it.tool_tier(), it.tool_kind(), it.tool_speed())
     _ => (0, @world.TOOL_KIND_NONE, 1)
   }
   let matching_tool = pref != @world.TOOL_KIND_NONE && held_kind == pref
@@ -61,7 +62,7 @@ pub fn calc_break_time(block_id : Int, held : Slot) -> (Int, Bool) {
 
 ///|
 /// Maps elapsed/required ms to crack decal stage `0..4` (25%, 50%, 75%, 100%).
-pub fn crack_stage(elapsed_ms : Int, required_ms : Int) -> Int {
+pub fn crack_stage(elapsed_ms : Int32, required_ms : Int32) -> Int32 {
   if elapsed_ms <= 0 || required_ms <= 0 {
     return 0
   }
@@ -82,8 +83,8 @@ pub fn crack_stage(elapsed_ms : Int, required_ms : Int) -> Int {
 ///|
 /// Applies verified tool wear (`@kernel.wear_tool`) to `inv.slots[selected_slot]`.
 /// Removes tool when durability reaches 0 (`SC2-009`).
-pub fn wear_held_tool(inv : Inventory, selected_slot : Int) -> Unit {
-  let s = ((selected_slot % HOTBAR_SLOTS) + HOTBAR_SLOTS) % HOTBAR_SLOTS
+pub fn wear_held_tool(inv : Inventory, selected_slot : Int32) -> Unit {
+  let s = (selected_slot % HOTBAR_SLOTS + HOTBAR_SLOTS) % HOTBAR_SLOTS
   match inv.slots[s] {
     Stack(it, c, dur) if it.is_tool() && c > 0 =>
       if dur >= 1 {
@@ -106,11 +107,11 @@ pub fn wear_held_tool(inv : Inventory, selected_slot : Int) -> Unit {
 /// MoonsteelOre->RawMoonsteel, TearsCrystal->1..3 TearsShard,
 /// Leaves->5% Moonberry, Glass->none.
 pub fn block_break_drops(
-  block_id : Int,
+  block_id : Int32,
   tier_ok : Bool,
-  bx : Int,
-  by : Int,
-  bz : Int,
+  bx : Int32,
+  by : Int32,
+  bz : Int32,
   rng : @world.Xorshift64,
 ) -> Array[ItemDrop] {
   if !tier_ok {
@@ -120,26 +121,26 @@ pub fn block_break_drops(
   let y = by.to_double() + 0.5
   let z = bz.to_double() + 0.5
   match block_id {
-    1 => [{ item: Dirt, count: 1, durability: 0, x, y, z }] // Grass -> Dirt
-    3 => [{ item: Cobblestone, count: 1, durability: 0, x, y, z }] // Stone -> Cobblestone
+    1 => [{ item: Dirt, count: 1, durability: 0, x, y, z, }] // Grass -> Dirt
+    3 => [{ item: Cobblestone, count: 1, durability: 0, x, y, z, }] // Stone -> Cobblestone
     7 | 25 =>
       if rng.next_int(20) == 0 {
-        [{ item: Moonberry, count: 1, durability: 0, x, y, z }]
+        [{ item: Moonberry, count: 1, durability: 0, x, y, z, }]
       } else {
         []
       }
     9 => [] // Glass -> nothing
     11 => {
       let n = 1 + rng.next_int(3)
-      [{ item: TearsShard, count: n, durability: 0, x, y, z }]
+      [{ item: TearsShard, count: n, durability: 0, x, y, z, }]
     }
-    15 => [{ item: Coal, count: 1, durability: 0, x, y, z }]
-    16 => [{ item: RawIron, count: 1, durability: 0, x, y, z }]
-    17 => [{ item: RawMoonsteel, count: 1, durability: 0, x, y, z }]
-    30 => [{ item: Starroot, count: 1, durability: 0, x, y, z }]
+    15 => [{ item: Coal, count: 1, durability: 0, x, y, z, }]
+    16 => [{ item: RawIron, count: 1, durability: 0, x, y, z, }]
+    17 => [{ item: RawMoonsteel, count: 1, durability: 0, x, y, z, }]
+    30 => [{ item: Starroot, count: 1, durability: 0, x, y, z, }]
     _ =>
       match item_from_block(block_id) {
-        Some(it) => [{ item: it, count: 1, durability: 0, x, y, z }]
+        Some(it) => [{ item: it, count: 1, durability: 0, x, y, z, }]
         None => []
       }
   }
@@ -149,11 +150,13 @@ pub fn block_break_drops(
 /// Collect the drops for every torch that will detach when this support breaks.
 pub fn attached_torch_drops(
   world : @world.World,
-  x : Int,
-  y : Int,
-  z : Int,
+  x : Int32,
+  y : Int32,
+  z : Int32,
 ) -> Array[ItemDrop] {
-  world.attached_torches(x, y, z).map(fn(coords) {
+  world
+  .attached_torches(x, y, z)
+  .map(fn(coords) {
     let (tx, ty, tz) = coords
     {
       item: Torch,
@@ -167,18 +170,46 @@ pub fn attached_torch_drops(
 }
 
 ///|
+/// Collect the door drop (at most 1) when breaking the supporting floor beneath a door (`SCG-017`).
+pub fn attached_door_drops(
+  world : @world.World,
+  x : Int32,
+  y : Int32,
+  z : Int32,
+  drops_blocks : Bool,
+) -> Array[ItemDrop] {
+  let has_door = if world.supported_door_above(x, y, z) { 1 } else { 0 }
+  let drop_flag = if drops_blocks { 1 } else { 0 }
+  let count = @formal_kernels.door_floor_removed_drops(has_door, drop_flag)
+  if count == 1 {
+    [
+      {
+        item: Door,
+        count: 1,
+        durability: 0,
+        x: x.to_double() + 0.5,
+        y: (y + 1).to_double() + 0.5,
+        z: z.to_double() + 0.5,
+      },
+    ]
+  } else {
+    []
+  }
+}
+
+///|
 /// Initializes hold-to-break tracking for `ray` without advancing elapsed time or breaking a block (`P1-6`).
 pub fn begin_mining(
   progress : BreakProgress,
   inv : Inventory,
-  selected_slot : Int,
+  selected_slot : Int32,
   ray : @physics.RayHit,
 ) -> Unit {
   if !ray.hit || !@world.block_is_breakable(ray.block_id) {
     progress.reset()
     return
   }
-  let s = ((selected_slot % HOTBAR_SLOTS) + HOTBAR_SLOTS) % HOTBAR_SLOTS
+  let s = (selected_slot % HOTBAR_SLOTS + HOTBAR_SLOTS) % HOTBAR_SLOTS
   let held_slot = inv.slots[s]
   let (req_ms, _) = calc_break_time(ray.block_id, held_slot)
   if !progress.active ||
@@ -203,30 +234,34 @@ pub fn step_mining(
   progress : BreakProgress,
   world : @world.World,
   inv : Inventory,
-  selected_slot : Int,
+  selected_slot : Int32,
   mode : GameMode,
   held : Bool,
   ray : @physics.RayHit,
-  dt_ms : Int,
+  dt_ms : Int32,
   rng : @world.Xorshift64,
-) -> (Int, Array[ItemDrop]) {
+) -> (Int32, Array[ItemDrop]) {
   if !held || !ray.hit || !@world.block_is_breakable(ray.block_id) {
     progress.reset()
     return (0, [])
   }
-  // Creative mode breaks instantly with zero drops (`SC2-001`)
+  // Creative mode breaks instantly with zero drops (`SC2-001`, `SCG-017`)
   if mode_instant_break(mode) {
     progress.reset()
     let broken = ray.block_id
+    let had_door_above = world.supported_door_above(ray.bx, ray.by, ray.bz)
     if broken == @world.BLOCK_DOOR {
       world.break_door_pair(ray.bx, ray.by, ray.bz)
     } else {
       let _ = world.set_block(ray.bx, ray.by, ray.bz, @world.BLOCK_AIR)
+      if had_door_above {
+        world.break_door_pair(ray.bx, ray.by + 1, ray.bz)
+      }
     }
     return (broken, [])
   }
   // Reset elapsed time when crosshair moves to a different block or tool speed changes (`SC2-009`, `P1-6`)
-  let s = ((selected_slot % HOTBAR_SLOTS) + HOTBAR_SLOTS) % HOTBAR_SLOTS
+  let s = (selected_slot % HOTBAR_SLOTS + HOTBAR_SLOTS) % HOTBAR_SLOTS
   let held_slot = inv.slots[s]
   let (req_ms, tier_ok) = calc_break_time(ray.block_id, held_slot)
   if !progress.active ||
@@ -250,26 +285,68 @@ pub fn step_mining(
   progress.stage = crack_stage(progress.elapsed_ms, progress.required_ms)
   if progress.elapsed_ms >= progress.required_ms {
     let broken = ray.block_id
+    let broken_meta = world.get_meta(ray.bx, ray.by, ray.bz)
     let bx = ray.bx
     let by = ray.by
     let bz = ray.bz
-    let detached_drops = if mode_drops_blocks(mode) {
+    let drops_enabled = mode_drops_blocks(mode)
+    let detached_drops = if drops_enabled {
       attached_torch_drops(world, bx, by, bz)
     } else {
       []
     }
+    let had_door_above = world.supported_door_above(bx, by, bz)
+    let door_drops = attached_door_drops(world, bx, by, bz, drops_enabled)
     if broken == @world.BLOCK_DOOR {
       world.break_door_pair(bx, by, bz)
     } else {
       let _ = world.set_block(bx, by, bz, @world.BLOCK_AIR)
+      if had_door_above {
+        world.break_door_pair(bx, by + 1, bz)
+      }
     }
     wear_held_tool(inv, s)
-    let drops = if mode_drops_blocks(mode) {
-      block_break_drops(broken, tier_ok, bx, by, bz, rng)
+    let drops = if drops_enabled {
+      if tier_ok && @world.is_half_block(broken, broken_meta) {
+        [
+          {
+            item: MoonwoodSlab,
+            count: 1,
+            durability: 0,
+            x: bx.to_double() + 0.5,
+            y: by.to_double() + 0.5,
+            z: bz.to_double() + 0.5,
+          },
+        ]
+      } else if broken == @world.BLOCK_STARROOT {
+        let sx = bx.to_double() + 0.5
+        let sy = by.to_double() + 0.5
+        let sz = bz.to_double() + 0.5
+        if @world.starroot_is_mature(broken_meta) {
+          [
+            { item: Starroot, count: 1, durability: 0, x: sx, y: sy, z: sz },
+            {
+              item: StarrootCutting,
+              count: 1,
+              durability: 0,
+              x: sx,
+              y: sy,
+              z: sz,
+            },
+          ]
+        } else {
+          [{ item: StarrootCutting, count: 1, durability: 0, x: sx, y: sy, z: sz }]
+        }
+      } else {
+        block_break_drops(broken, tier_ok, bx, by, bz, rng)
+      }
     } else {
       []
     }
     for drop in detached_drops {
+      drops.push(drop)
+    }
+    for drop in door_drops {
       drops.push(drop)
     }
     progress.reset()

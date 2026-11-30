@@ -1,0 +1,18 @@
+import {
+  "hoskinson/jenevelle/src" @web,
+}
+
+pkgtype(kind: "foreign_library")
+
+options(
+  targets: {
+    "main_wasm_gc.mbt": [ "wasm-gc" ],
+    "main_other.mbt": [ "native", "js", "wasm" ],
+  },
+  link: {
+    "wasm-gc": {
+      "use-js-builtin-string": true,
+      "imported-string-constants": "_",
+    },
+  },
+)

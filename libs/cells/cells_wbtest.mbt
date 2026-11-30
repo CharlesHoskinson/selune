@@ -656,3 +656,150 @@ test "gap_n4_l5_sandbox_policy_defaults_and_hide_held_out_tests" {
   assert_true(!val_argv.contains("/lab/validation/slot-0/held_out_tests"))
   assert_true(verify_sandbox_argv_hermetic(val_argv) is Ok(_))
 }
+
+///|
+test "dogfood_sandbox_moon_home_ro_bind_and_path_prepend" {
+  let cfg = HubConfig::default("/lab/hub.git", "/lab/cells", "/lab/cells/.trash")
+  let pol : SandboxPolicy = {
+    ..SandboxPolicy::default(),
+    moon_home: Some("/home/tester/.moon/"),
+  }
+  let cell_argv = build_sandbox_exec_args(cfg, pol, "c-mh", "/lab/cells/c-mh", ["moon", "test"])
+  assert_true(cell_argv.contains("/home/tester/.moon"))
+  assert_true(cell_argv.contains("MOON_HOME"))
+  assert_true(cell_argv.contains("/home/tester/.moon/bin:/usr/bin:/bin"))
+  assert_true(verify_sandbox_argv_hermetic(cell_argv) is Ok(_))
+
+  let val_argv = build_validation_sandbox_args(
+    "/lab/hub.git",
+    "/lab/validation/slot-0",
+    "val-mh-0",
+    ["moon", "test"],
+    policy=pol,
+  )
+  assert_true(val_argv.contains("/home/tester/.moon"))
+  assert_true(val_argv.contains("MOON_HOME"))
+  assert_true(val_argv.contains("/home/tester/.moon/bin:/usr/bin:/bin"))
+  assert_true(verify_sandbox_argv_hermetic(val_argv) is Ok(_))
+
+  // Empty moon_home string degrades cleanly to /usr/bin:/bin without broken --ro-bind
+  let empty_pol : SandboxPolicy = { ..SandboxPolicy::default(), moon_home: Some("") }
+  let empty_argv = build_sandbox_exec_args(cfg, empty_pol, "c-mh2", "/lab/cells/c-mh2", ["true"])
+  assert_true(!empty_argv.contains("MOON_HOME"))
+  assert_true(empty_argv.contains("/usr/bin:/bin"))
+  assert_true(verify_sandbox_argv_hermetic(empty_argv) is Ok(_))
+}
+
+///|
+test "cp1_validation_policy_timeout_and_tasks_max_bounds_and_argv" {
+  let def_vp = ValidationPolicy::default()
+  assert_eq(def_vp.timeout_ms, 120_000)
+  assert_eq(def_vp.tasks_max, 256)
+
+  // Strict positive integer bounds for --timeout-ms [1000, 1800000]
+  assert_eq(parse_timeout_ms("1000"), Ok(1_000))
+  assert_eq(parse_timeout_ms("120000"), Ok(120_000))
+  assert_eq(parse_timeout_ms("1800000"), Ok(1_800_000))
+  assert_true(parse_timeout_ms("") is Err(UsageError(_)))
+  assert_true(parse_timeout_ms("0") is Err(UsageError(_)))
+  assert_true(parse_timeout_ms("-1000") is Err(UsageError(_)))
+  assert_true(parse_timeout_ms("999") is Err(UsageError(_)))
+  assert_true(parse_timeout_ms("1800001") is Err(UsageError(_)))
+  assert_true(parse_timeout_ms("abc") is Err(UsageError(_)))
+  assert_true(parse_timeout_ms("120000ms") is Err(UsageError(_)))
+  assert_true(parse_timeout_ms(" 120000 ") is Err(UsageError(_)))
+  assert_true(parse_timeout_ms("99999999999999999999") is Err(UsageError(_)))
+
+  // Strict positive integer bounds for --tasks-max [64, 2048]
+  assert_eq(parse_tasks_max("64"), Ok(64))
+  assert_eq(parse_tasks_max("256"), Ok(256))
+  assert_eq(parse_tasks_max("512"), Ok(512))
+  assert_eq(parse_tasks_max("2048"), Ok(2048))
+  assert_true(parse_tasks_max("") is Err(UsageError(_)))
+  assert_true(parse_tasks_max("0") is Err(UsageError(_)))
+  assert_true(parse_tasks_max("-64") is Err(UsageError(_)))
+  assert_true(parse_tasks_max("63") is Err(UsageError(_)))
+  assert_true(parse_tasks_max("2049") is Err(UsageError(_)))
+  assert_true(parse_tasks_max("xyz") is Err(UsageError(_)))
+  assert_true(parse_tasks_max("256.0") is Err(UsageError(_)))
+  assert_true(parse_tasks_max("99999999999999999999") is Err(UsageError(_)))
+
+  // ValidationPolicy::new enforces both bounds and plumbs TasksMax=<N> into systemd-run argv
+  assert_true(ValidationPolicy::new(timeout_ms=999) is Err(UsageError(_)))
+  assert_true(ValidationPolicy::new(timeout_ms=1_800_001) is Err(UsageError(_)))
+  assert_true(ValidationPolicy::new(tasks_max=63) is Err(UsageError(_)))
+  assert_true(ValidationPolicy::new(tasks_max=2049) is Err(UsageError(_)))
+
+  let vp = ValidationPolicy::new(timeout_ms=300_000, tasks_max=1024).unwrap()
+  let sb = vp.apply_to_sandbox()
+  assert_eq(sb.tasks_max, 1024)
+
+  let val_argv = build_validation_sandbox_args(
+    "/lab/hub.git",
+    "/lab/validation/slot-0",
+    "val-cp1-0",
+    ["moon", "test"],
+    policy=sb,
+  )
+  assert_true(val_argv.contains("TasksMax=1024"))
+  assert_true(verify_sandbox_argv_hermetic(val_argv) is Ok(_))
+
+  let cfg = HubConfig::default("/lab/hub.git", "/lab/cells", "/lab/cells/.trash")
+  let cell_argv = build_sandbox_exec_args(cfg, sb, "c-cp1", "/lab/cells/c-cp1", ["true"])
+  assert_true(cell_argv.contains("TasksMax=1024"))
+  assert_true(verify_sandbox_argv_hermetic(cell_argv) is Ok(_))
+}
+
+///|
+test "cp1_resubmit_cas_args_idempotency_and_fail_closed_transitions" {
+  // Initial publish creates ref only when absent (empty expected_old_oid)
+  assert_eq(
+    build_publish_candidate_args("/lab/hub.git", "c-1", "oid-v1"),
+    ["git", "-C", "/lab/hub.git", "update-ref", "refs/candidates/c-1", "oid-v1", ""],
+  )
+  // Re-submit publish uses atomic git CAS with expected_old_oid (never force-overwrites!)
+  assert_eq(
+    build_publish_candidate_args("/lab/hub.git", "c-1", "oid-v2", expected_old_oid="oid-v1"),
+    ["git", "-C", "/lab/hub.git", "update-ref", "refs/candidates/c-1", "oid-v2", "oid-v1"],
+  )
+
+  let reg = make_test_registry()
+  let r1 = reg.create_cell(Supervisor, "t-resub", "muninn", "base0", 1024L, false).unwrap()
+  // Created cannot jump straight to submit_cell
+  assert_true(reg.submit_cell(Supervisor, r1.cell, r1.version, "oid-v1") is Err(InvalidTransition(..)))
+
+  let r2 = reg.start_running(Supervisor, r1.cell, r1.version).unwrap()
+  let r3 = reg.submit_cell(Supervisor, r2.cell, r2.version, "oid-v1").unwrap()
+  assert_eq(r3.state, Submitted)
+  assert_eq(r3.candidate, Some("oid-v1"))
+  assert_eq(r3.version, 3L)
+
+  // Double-submit on unchanged OID is idempotent (same version & candidate)
+  let r3_idem = reg.submit_cell(Supervisor, r3.cell, r3.version, "oid-v1").unwrap()
+  assert_eq(r3_idem.version, 3L)
+  assert_eq(r3_idem.candidate, Some("oid-v1"))
+
+  // Advancing clock (lease still valid) and re-submitting a new OID atomically advances candidate & version
+  let _ = reg.advance_clock(10_000L)
+  let r4 = reg.submit_cell(Supervisor, r3.cell, r3.version, "oid-v2").unwrap()
+  assert_eq(r4.state, Submitted)
+  assert_eq(r4.candidate, Some("oid-v2"))
+  assert_eq(r4.version, 4L)
+  assert_eq(r4.updated_ms, reg.clock_ms())
+
+  // Stale CAS version on re-submit fails closed
+  assert_true(reg.submit_cell(Supervisor, r4.cell, r3.version, "oid-v3") is Err(CasVersionMismatch(..)))
+
+  // Expired lease on a Submitted cell fails closed for BOTH new and unchanged OIDs
+  let _ = reg.advance_clock(600_000L)
+  assert_true(reg.submit_cell(Supervisor, r4.cell, r4.version, "oid-v3") is Err(LeaseExpired(..)))
+  assert_true(reg.submit_cell(Supervisor, r4.cell, r4.version, "oid-v2") is Err(LeaseExpired(..)))
+
+  // Collector-fenced -> Sealed -> Reclaimed all fail closed
+  let claimed = reg.claim_for_reclaim(Collector, r4.cell, r4.version, "col-1", "reclaim").unwrap()
+  assert_true(reg.submit_cell(Supervisor, claimed.cell, claimed.version, "oid-v3") is Err(CollectorFenceMismatch(..)))
+  let sealed_rec = reg.seal_cell(Collector, claimed.cell, claimed.version, claimed.collector_fence, ConfirmedEmpty, None, "seal").unwrap()
+  assert_true(reg.submit_cell(Supervisor, sealed_rec.cell, sealed_rec.version, "oid-v3") is Err(InvalidTransition(..)))
+  let reclaimed = reg.mark_reclaimed(Collector, sealed_rec.cell, sealed_rec.version, sealed_rec.collector_fence, "done").unwrap()
+  assert_true(reg.submit_cell(Supervisor, reclaimed.cell, reclaimed.version, "oid-v3") is Err(InvalidTransition(..)))
+}

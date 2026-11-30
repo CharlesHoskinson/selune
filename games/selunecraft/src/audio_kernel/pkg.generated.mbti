@@ -1,0 +1,538 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/selunecraft/src/audio_kernel"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const AIR_CUTOFF_HZ : Double = 22000.0
+
+pub const AMBIENCE_CAVE_TAU_SEC : Double = 0.35
+
+pub const AMBIENCE_PROC_TAU_SEC : Double = 0.25
+
+pub const AMBIENCE_SHRINE_TAU_SEC : Double = 0.25
+
+pub const AMBIENCE_WIND_TAU_SEC : Double = 0.35
+
+pub const AUDIBLE_RMS_THRESHOLD : Double = 0.001
+
+pub const BUS_BASE_GAIN_AMBIENCE : Double = 1.35
+
+pub const BUS_BASE_GAIN_MUSIC : Double = 1.45
+
+pub const BUS_BASE_GAIN_SFX : Double = 1.65
+
+pub const BUS_REF_LUFS_AMBIENCE : Double = -24.0
+
+pub const BUS_REF_LUFS_MUSIC : Double = -22.0
+
+pub const BUS_REF_LUFS_SFX : Double = -16.0
+
+pub const CAVE_MAX_PLAYER_Y : Double = 24.0
+
+pub const CAVE_MAX_SKY_LIGHT : Int32 = 6
+
+pub const COMPRESSOR_ATTACK_SEC : Double = 0.003
+
+pub const COMPRESSOR_KNEE_DB : Double = 12.0
+
+pub const COMPRESSOR_RATIO : Double = 6.0
+
+pub const COMPRESSOR_RELEASE_SEC : Double = 0.15
+
+pub const COMPRESSOR_THRESHOLD_DB : Double = -6.0
+
+pub const DEEP_CAVE_PLAYER_Y : Double = 16.0
+
+pub const DEFAULT_BUS_VOL_TAU_SEC : Double = 0.04
+
+pub const DEFAULT_PANNER_MAX_DIST : Double = 48.0
+
+pub const DEFAULT_PANNER_REF_DIST : Double = 4.5
+
+pub const DEFAULT_VOL_AMBIENCE : Double = 0.80
+
+pub const DEFAULT_VOL_MASTER : Double = 1.0
+
+pub const DEFAULT_VOL_MUSIC : Double = 0.75
+
+pub const DEFAULT_VOL_SFX : Double = 0.90
+
+pub const FOOTSTEP_GAIN : Double = 0.32
+
+pub const FOOTSTEP_PITCH_MIN : Double = 0.92
+
+pub const FOOTSTEP_PITCH_SPAN : Double = 0.16
+
+pub const FOOTSTEP_STRIDE_BLOCKS : Double = 1.65
+
+pub const LUFS_TRIM_MAX : Double = 1.5
+
+pub const LUFS_TRIM_MIN : Double = 0.18
+
+pub const MIN_DB_FLOOR : Double = -120.0
+
+pub const MUSIC_CROSSFADE_SEC : Double = 4.0
+
+pub const OST_ALBUM_SELECT_CROSSFADE_SEC : Double = 1.6
+
+pub const OST_ALBUM_SUBTITLE : String = "Ten Luminous Chapters from Selûne's Living Dream"
+
+pub const OST_ALBUM_TITLE : String = "The Silk of Seven Stars"
+
+pub const OST_DEFAULT_CROSSFADE_SEC : Double = 4.0
+
+pub const OST_DEFAULT_LUFS : Double = -18.5
+
+pub const OST_DEFAULT_TRACK_ID : String = "ost_02_sunlit_moonmeadow"
+
+pub const OST_HANDOFF_CROSSFADE_SEC : Double = 4.0
+
+pub const OST_HYSTERESIS_NORMAL_MS : Double = 3000.0
+
+pub const OST_HYSTERESIS_URGENT_MS : Double = 1200.0
+
+pub const OST_MIN_CROSSFADE_SEC : Double = 0.35
+
+pub const OST_TRACK_COUNT : Int32 = 10
+
+pub const OST_TRIM_MAX : Double = 1.15
+
+pub const OST_TRIM_MIN : Double = 0.35
+
+pub const OST_TRIM_REF_LUFS : Double = -21.0
+
+pub const OST_TRIM_SCALE : Double = 0.92
+
+pub const OST_URGENT_CROSSFADE_SEC : Double = 2.4
+
+pub const OST_URGENT_TRACK_ID : String = "ost_09_ripples_at_the_edge_of_sleep"
+
+pub const PANNER_ROLLOFF_FACTOR : Double = 0.85
+
+pub const SHRINE_PANNER_MAX_DIST : Double = 28.0
+
+pub const SHRINE_PANNER_REF_DIST : Double = 3.5
+
+pub const SHRINE_POS_X : Double = 56.5
+
+pub const SHRINE_POS_Y : Double = 20.0
+
+pub const SHRINE_POS_Z : Double = 56.5
+
+pub const SHRINE_PROXIMITY_RADIUS : Double = 24.0
+
+pub const STEP_INTERVAL_SPRINT_MS : Double = 250.0
+
+pub const STEP_INTERVAL_WALK_MS : Double = 330.0
+
+pub const STEP_INTERVAL_WATER_MS : Double = 390.0
+
+pub const UNDERWATER_CUTOFF_HZ : Double = 800.0
+
+pub const UNDERWATER_FILTER_Q : Double = 0.75
+
+pub const UNDERWATER_RAMP_TAU_SEC : Double = 0.08
+
+pub fn break_cue_for_block(Int32) -> String
+
+pub fn build_gameplay_caption(String, Double, Double, Double, Double, Double) -> GameplayCaption?
+
+pub fn bus_base_gain(AudioBus) -> Double
+
+pub fn bus_base_gains() -> BusScalarTable
+
+pub fn bus_ref_lufs(AudioBus) -> Double
+
+pub fn bus_ref_lufs_table() -> BusScalarTable
+
+pub fn caption_relative_direction(Double, Double, Double, Double, Double) -> (String, String)
+
+pub fn clamp01(Double) -> Double
+
+pub fn compute_ambience_targets(AmbienceInput, Bool, wind_trim? : Double, cave_trim? : Double, shrine_trim? : Double) -> AmbienceGainTargets
+
+pub fn compute_listener_pose(Double, Double, Double, Double, Double) -> ListenerPose
+
+pub fn cue_bus_from_meta(String, String) -> AudioBus
+
+pub fn default_ost_tracks() -> Array[OstTrackMeta]
+
+pub fn default_panner_config(Vec3) -> SpatialPannerConfig
+
+pub fn distance_to_shrine(Vec3) -> Double
+
+pub fn fallback_manifest_cues() -> Array[CueMeta]
+
+pub fn footstep_cue_for_block(Int32, Bool) -> String
+
+pub fn footstep_pitch_rate(Double) -> Double
+
+pub fn is_rms_audible(Double) -> Bool
+
+pub fn land_cue_params(Double) -> (String, Double, Double)
+
+pub fn lufs_to_trim_gain(Double, AudioBus) -> Double
+
+pub fn ost_lufs_to_trim_gain(Double) -> Double
+
+pub fn place_cue_for_block(Int32) -> String
+
+pub fn procedural_fallback_tone(String) -> ProceduralToneSpec
+
+pub fn rms_to_db(Double) -> Double
+
+pub fn shrine_panner_config() -> SpatialPannerConfig
+
+pub fn shrine_pos() -> Vec3
+
+pub fn step_interval_ms(Bool, Bool) -> Double
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct AmbienceGainTargets {
+  in_cave : Bool
+  shrine_proximity : Double
+  wind_raw : Double
+  cave_raw : Double
+  shrine_raw : Double
+  wind_gain : Double
+  cave_gain : Double
+  shrine_gain : Double
+  proc_wind_gain : Double
+  proc_shrine_gain : Double
+  wind_tau_sec : Double
+  cave_tau_sec : Double
+  shrine_tau_sec : Double
+  proc_tau_sec : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AmbienceInput {
+  dist_to_shrine : Double
+  is_night : Bool
+  eye_in_water : Bool
+  player_y : Double
+  sky_light : Int32
+  active : Bool
+}
+pub fn AmbienceInput::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AudioBus {
+  Music
+  Ambience
+  Sfx
+}
+pub fn AudioBus::from_name(String) -> Self
+pub fn AudioBus::name(Self) -> String
+
+pub(all) struct AudioMixerKernel {
+  volumes : VolumeSettings
+  mut muted : Bool
+  mut eye_underwater : Bool
+  cue_meta : Map[String, CueMeta]
+  mut music_started : Bool
+  mut music_active : Bool
+  mut active_music_bed : MusicBed
+  mut last_music_crossfade_at : Double
+  mut music_crossfading_until : Double
+  mut ambience_started : Bool
+  mut walk_accum : Double
+  mut last_step_at_ms : Double
+  mut last_cue : String?
+  mut events_played : Int32
+  mut fallback_count : Int32
+  mut rng_state : UInt64
+  ost : OstPlaylistState
+}
+pub fn AudioMixerKernel::bus_gain_targets(Self, tau_sec? : Double) -> BusGainTargets
+pub fn AudioMixerKernel::cue_count(Self) -> Int32
+pub fn AudioMixerKernel::cue_trim_gain(Self, String) -> Double
+pub fn AudioMixerKernel::current_filter_target(Self) -> FilterTarget
+pub fn AudioMixerKernel::fade_out_legacy_beds(Self, fade_sec? : Double) -> MusicBedCommand
+pub fn AudioMixerKernel::mark_ambience_started(Self, Bool) -> Unit
+pub fn AudioMixerKernel::mark_music_started(Self, Bool) -> Unit
+pub fn AudioMixerKernel::new() -> Self
+pub fn AudioMixerKernel::next_unit_jitter(Self) -> Double
+pub fn AudioMixerKernel::pause(Self, Double) -> (MusicBedCommand, OstPlaybackAction, AmbienceGainTargets)
+pub fn AudioMixerKernel::plan_break(Self, Int32, pos? : Vec3?, gain_scale? : Double) -> CueCommand?
+pub fn AudioMixerKernel::plan_chest_open(Self, pos? : Vec3?) -> CueCommand?
+pub fn AudioMixerKernel::plan_craft(Self) -> CueCommand?
+pub fn AudioMixerKernel::plan_cue(Self, String, gain_scale? : Double, playback_rate? : Double, pos? : Vec3?) -> CueCommand?
+pub fn AudioMixerKernel::plan_eat(Self) -> CueCommand?
+pub fn AudioMixerKernel::plan_frame_event(Self, String, pos? : Vec3?, unit_jitter? : Double?) -> CueCommand?
+pub fn AudioMixerKernel::plan_hurt(Self) -> CueCommand?
+pub fn AudioMixerKernel::plan_land(Self, impact_speed? : Double) -> CueCommand?
+pub fn AudioMixerKernel::plan_place(Self, Int32, pos? : Vec3?) -> CueCommand?
+pub fn AudioMixerKernel::plan_shrine_chime(Self, pos? : Vec3?) -> CueCommand?
+pub fn AudioMixerKernel::plan_slot(Self) -> CueCommand?
+pub fn AudioMixerKernel::plan_smelt(Self, pos? : Vec3?) -> CueCommand?
+pub fn AudioMixerKernel::plan_splash(Self, entering? : Bool, pos? : Vec3?) -> CueCommand?
+pub fn AudioMixerKernel::plan_toggle_time(Self, Bool, Double, current_day_gain? : Double, current_night_gain? : Double) -> (MusicBedCommand, CueCommand?)
+pub fn AudioMixerKernel::plan_ui_click(Self) -> CueCommand?
+pub fn AudioMixerKernel::play_step(Self, Double, in_water? : Bool, sprinting? : Bool, ground_block_id? : Int32, unit_jitter? : Double?) -> CueCommand?
+pub fn AudioMixerKernel::record_fallback(Self) -> Unit
+pub fn AudioMixerKernel::register_cue(Self, String, String, String, String, Bool, Bool, Double) -> CueMeta
+pub fn AudioMixerKernel::resume_playback(Self, Double, Double, ambience_input? : AmbienceInput) -> (MusicBedCommand, OstPlaybackAction, AmbienceGainTargets)
+pub fn AudioMixerKernel::set_muted(Self, Bool, tau_sec? : Double) -> BusGainTargets
+pub fn AudioMixerKernel::set_underwater(Self, Bool) -> FilterTarget
+pub fn AudioMixerKernel::set_volumes(Self, master? : Double?, music? : Double?, ambience? : Double?, sfx? : Double?, tau_sec? : Double) -> BusGainTargets
+pub fn AudioMixerKernel::start_playing(Self, Double, Double) -> (MusicBedCommand, OstPlaybackAction)
+pub fn AudioMixerKernel::sync_music_gains(Self, Double, fade_sec? : Double) -> MusicBedCommand
+pub fn AudioMixerKernel::toggle_mute(Self, tau_sec? : Double) -> BusGainTargets
+pub fn AudioMixerKernel::update_ambient(Self, AmbienceInput, OstAdaptiveContext, Double, Double, current_day_gain? : Double, current_night_gain? : Double) -> FrameAudioCommands
+pub fn AudioMixerKernel::update_footsteps(Self, Double, in_water? : Bool, on_ground? : Bool, flying? : Bool, ground_block_id? : Int32, active? : Bool, unit_jitter? : Double?) -> CueCommand?
+pub fn AudioMixerKernel::update_music(Self, Double, Bool, Double, current_day_gain? : Double, current_night_gain? : Double) -> MusicBedCommand
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BusGainTargets {
+  master : Double
+  music : Double
+  ambience : Double
+  sfx : Double
+  tau_sec : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BusScalarTable {
+  music : Double
+  ambience : Double
+  sfx : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CueCommand {
+  cue_id : String
+  bus : AudioBus
+  gain : Double
+  playback_rate : Double
+  spatial : Bool
+  panner : SpatialPannerConfig?
+  fallback_tone : ProceduralToneSpec
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CueMeta {
+  id : String
+  filename : String
+  category : String
+  kind : String
+  looping : Bool
+  spatial : Bool
+  target_lufs : Double
+  bus : AudioBus
+  trim_gain : Double
+}
+pub fn CueMeta::new(String, String, String, String, Bool, Bool, Double) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FilterTarget {
+  eye_underwater : Bool
+  cutoff_hz : Double
+  q : Double
+  tau_sec : Double
+  changed : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FrameAudioCommands {
+  filter : FilterTarget
+  music : MusicBedCommand
+  ambience : AmbienceGainTargets
+  ost_action : OstPlaybackAction
+}
+
+pub(all) struct GameplayCaption {
+  cue : String
+  label : String
+  direction : String
+  arrow : String
+  text : String
+  mut ttl_ms : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ListenerPose {
+  x : Double
+  y : Double
+  z : Double
+  forward_x : Double
+  forward_y : Double
+  forward_z : Double
+  up_x : Double
+  up_y : Double
+  up_z : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MusicBed {
+  Day
+  Night
+}
+pub fn MusicBed::from_tod(Double) -> Self
+pub fn MusicBed::name(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MusicBedCommand {
+  active_bed : MusicBed
+  music_active : Bool
+  day_target : Double
+  night_target : Double
+  ramp : RampKind
+  crossfading_until : Double
+  crossfade_started : Bool
+  changed : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OstAdaptiveContext {
+  dist_to_shrine : Double
+  is_night : Bool
+  tod : Double?
+  player_y : Double
+  sky_light : Int32
+  biome : String
+  open_screen : String
+  nearby_hostile : Bool
+  near_world_edge : Bool
+  moonbit_ost_track : String?
+  active : Bool
+}
+pub fn OstAdaptiveContext::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OstInfoSnapshot {
+  title : String
+  subtitle : String
+  track_count : Int32
+  rendered_count : Int32
+  mode : OstMode
+  using_album_audio : Bool
+  current_track_id : String
+  current_track_number : Int32
+  current_track_title : String
+  current_key_mode : String
+  should_loop : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum OstMode {
+  Adaptive
+  Album
+}
+pub fn OstMode::from_name(String) -> Self
+pub fn OstMode::name(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum OstPlaybackAction {
+  NoChange
+  PlayOstTrack(track_id~ : String, crossfade_sec~ : Double, trim_gain~ : Double, looping~ : Bool, fade_legacy_sec~ : Double)
+  FadeOutOst(tau_sec~ : Double, fade_legacy_sec~ : Double)
+  FallbackToLegacyBed(bed~ : MusicBed, fade_sec~ : Double)
+}
+
+pub(all) struct OstPlaylistState {
+  tracks : Array[OstTrackMeta]
+  rendered_tracks : Map[String, Double]
+  mut mode : OstMode
+  mut current_track_id : String
+  mut desired_track_id : String
+  mut preview_active : Bool
+  mut has_seen_night : Bool
+  mut has_switched : Bool
+  mut last_switch_at_ms : Double
+  mut switch_pending_id : String?
+  mut switch_pending_since_ms : Double
+  mut active_playing_id : String?
+}
+pub fn OstPlaylistState::build_play_action(Self, String, Double) -> OstPlaybackAction
+pub fn OstPlaylistState::current_track_meta(Self) -> OstTrackMeta?
+pub fn OstPlaylistState::find_track(Self, String) -> OstTrackMeta?
+pub fn OstPlaylistState::find_track_index(Self, String) -> Int32?
+pub fn OstPlaylistState::has_rendered_ost(Self, String) -> Bool
+pub fn OstPlaylistState::info(Self) -> OstInfoSnapshot
+pub fn OstPlaylistState::mark_all_tracks_rendered(Self) -> Unit
+pub fn OstPlaylistState::mark_track_rendered(Self, String, target_lufs? : Double?) -> Unit
+pub fn OstPlaylistState::mark_track_started(Self, String) -> Unit
+pub fn OstPlaylistState::mark_track_stopped(Self, track_id? : String) -> Unit
+pub fn OstPlaylistState::new() -> Self
+pub fn OstPlaylistState::on_track_ended(Self, Bool, ended_track_id? : String) -> OstPlaybackAction
+pub fn OstPlaylistState::seed_initial_track(Self, String) -> Unit
+pub fn OstPlaylistState::select_adaptive_track(Self, OstAdaptiveContext) -> OstSelection
+pub fn OstPlaylistState::select_track_by_id(Self, String, preview? : Bool) -> (OstTrackMeta?, OstPlaybackAction)
+pub fn OstPlaylistState::select_track_by_index(Self, Int32, preview? : Bool) -> (OstTrackMeta?, OstPlaybackAction)
+pub fn OstPlaylistState::set_mode(Self, OstMode) -> OstMode
+pub fn OstPlaylistState::should_loop_track(Self, String) -> Bool
+pub fn OstPlaylistState::step_track(Self, delta? : Int32, preview? : Bool) -> (OstTrackMeta?, OstPlaybackAction)
+pub fn OstPlaylistState::track_trim_gain(Self, String) -> Double
+pub fn OstPlaylistState::update(Self, OstAdaptiveContext, Double) -> OstPlaybackAction
+pub fn OstPlaylistState::using_album_audio(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OstSelection {
+  track_id : String
+  crossfade_sec : Double
+  urgent : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OstTrackMeta {
+  track_number : Int32
+  id : String
+  title : String
+  key_mode : String
+  looping : Bool
+  target_lufs : Double
+  fallback_bed : MusicBed
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProceduralToneSpec {
+  start_hz : Double
+  end_hz : Double
+  duration_sec : Double
+  amplitude : Double
+  waveform : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RampKind {
+  Hold
+  ExponentialTarget(Double)
+  LinearRamp(Double)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SpatialPannerConfig {
+  x : Double
+  y : Double
+  z : Double
+  ref_distance : Double
+  max_distance : Double
+  rolloff_factor : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Vec3 {
+  x : Double
+  y : Double
+  z : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VolumeSettings {
+  mut master : Double
+  mut music : Double
+  mut ambience : Double
+  mut sfx : Double
+}
+pub fn VolumeSettings::default() -> Self
+
+// Type aliases
+
+// Traits

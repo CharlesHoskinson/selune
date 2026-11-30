@@ -14,8 +14,16 @@ import { GameUI } from "./ui.js";
 
 const TOTAL_CHUNKS = 49, WORLD_CHUNKS_X = 7, RING_SIZE = 120, TIME_SPEED = 1.0 / 1200.0;
 const SHRINE_X = 56.5, SHRINE_Y = 20.0, SHRINE_Z = 56.5;
-const SAVE_STORAGE_KEY = "selunecraft-save-v2", SETTINGS_STORAGE_KEY = "selunecraft-settings-v2";
-const AUTOSAVE_INTERVAL_MS = 60000, INPUT_SPRINT = 64, INPUT_SNEAK = 128;
+const SETTINGS_STORAGE_KEY = "selunecraft-settings-v2";
+const INPUT_SPRINT = 64, INPUT_SNEAK = 128;
+
+const mbtHost = () => window.__SELUNECRAFT_MBT__ || null;
+const isMenuModalOpen = () => mbtHost()?.isMenuModalOpen?.() === "true";
+const isEditableElement = (el) => {
+  if (!el) return false;
+  const tag = (el.tagName || "").toUpperCase();
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || Boolean(el.isContentEditable);
+};
 
 const safeJson = (raw, fb = null) => { if (!raw || typeof raw !== "string") return fb; try { return JSON.parse(raw); } catch { return fb; } };
 const MAX_U64_SEED = 18446744073709551615n;
@@ -97,12 +105,14 @@ let pendingToggleFly = false, benchOpen = false, initialized = false, hasEntered
 let dragging = false, dragButton = -1, dragWasUnlocked = false, lastDragX = 0, lastDragY = 0, dragTotalDist = 0;
 let breakHeld = false, lastBreakStage = 0, prevBrokenCount = 0, hurtFlashUntil = 0, prevHealth = 20, lastHudMessageSeq = 0;
 let camMotion = new Float32Array([settings.fov, 0, 0, 0]), swingTimer = 0, slotPopTimer = 0;
-let actionKind = "mine", browserSaveSource = null;
+let actionKind = "mine", hasSavedBrowserWorld = false;
 let prevOnGround = true, prevInWater = false, prevX = SHRINE_X, prevY = SHRINE_Y, prevZ = SHRINE_Z, lastFrameTs = performance.now();
 let lastRenderStats = { drawCalls: 0, loadedChunks: 0, renderedQuads: 0, renderedTris: 0, glassQuads: 0, cutoutQuads: 0, solidBlocks: 0, activeParticles: 0, renderedMobs: 0, renderedItems: 0, lunarPhase: 1, passCount: 9 };
 
-const syncLookHint = () => els.lookHint?.classList.toggle("hidden", !(playing && document.pointerLockElement !== els.canvas && !ui?.isModalOpen()));
+const syncLookHint = () => els.lookHint?.classList.toggle("hidden", !(playing && document.pointerLockElement !== els.canvas && !ui?.isModalOpen() && !isMenuModalOpen()));
 const markUserSessionActive = () => { if (initialized && playing) worldEnteredOrLoaded = true; };
+const clearHeldKeys = () => { setBreakHeld(false); dragging = dragWasUnlocked = false; dragButton = -1; keys.clear(); };
+const unlockAudioForGesture = () => { audio.unlock(true); audio.playUiClick(); syncAudioButtonLabel(); };
 
 function syncAudioButtonLabel() {
   const enabled = playing && !audio.muted && settings.volMaster > 0;
@@ -170,46 +180,48 @@ function syncOstPanel() {
   if (els.ostChapterNote && info.currentChapter) els.ostChapterNote.textContent = info.currentChapter;
 }
 
-function showToast(msg, durationMs = 2000) {
+function showToast(msg, durationMs = 2000, level = "info", dedupeKey = "") {
+  if (!msg) return;
+  const host = mbtHost();
+  if (host?.enqueueMenuToast) {
+    host.enqueueMenuToast(JSON.stringify({
+      message: String(msg),
+      level,
+      durationMs: durationMs | 0,
+      dedupeKey: dedupeKey || "",
+    }));
+    return;
+  }
   if (!els.toast) return;
   els.toast.textContent = msg; els.toast.classList.remove("hidden");
   if (toastTimer) clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { els.toast.classList.add("hidden"); toastTimer = null; }, durationMs);
 }
 
-function readBrowserSave() {
-  return window.localStorage.getItem(SAVE_STORAGE_KEY);
-}
-
-function syncResumeSaveButton() {
-  let canResume = false;
-  try {
-    const stored = readBrowserSave();
-    canResume = Boolean(stored?.includes("selunecraft-save/2") && (!hasEnteredOnce || stored !== browserSaveSource));
-  } catch {}
-  els.btnResumeSave?.classList.toggle("hidden", !canResume);
+function syncResumeSaveButton(hasSaved = null) {
+  if (hasSaved !== null) hasSavedBrowserWorld = Boolean(hasSaved);
+  els.btnResumeSave?.classList.toggle("hidden", !hasSavedBrowserWorld);
 }
 
 const buildSavePayload = () => mbt.mc_save();
 
-function saveWorldToLocalStorage(silent = false, { force = false, confirmReplace = false } = {}) {
-  if (!initialized || (!worldEnteredOrLoaded && !force)) return false;
-  try {
-    const stored = readBrowserSave();
-    if (stored !== null && stored !== browserSaveSource) {
-      if (!confirmReplace || !window.confirm("Replace the saved browser world with this world?")) return false;
-      if (readBrowserSave() !== stored) {
-        showToast("The browser save changed. Review it before replacing it.", 2400);
-        return false;
-      }
-    }
-    const json = buildSavePayload();
-    window.localStorage.setItem(SAVE_STORAGE_KEY, json);
-    browserSaveSource = json;
-    syncResumeSaveButton();
-    if (!silent) showToast(`World saved (${(json.length / 1024).toFixed(1)} KiB)`, 1800);
-    return true;
-  } catch { if (!silent) showToast("Could not write the browser save. Export this world to a file.", 2400); return false; }
+function syncLoadedWorld({ seed, mode, difficulty, yaw, pitch, worldHashHex } = {}) {
+  if (seed) currentSeed = normalizeSeedString(seed, currentSeed);
+  if (mode) currentGameMode = mode === "creative" ? "creative" : "survival";
+  if (difficulty) currentDifficulty = difficulty === "astral" ? "astral" : "moonmeadow";
+  if (typeof yaw === "number") mbt.mc_cam_set_angles(yaw, typeof pitch === "number" ? pitch : -0.15);
+  loadedFromSave = true;
+  worldEnteredOrLoaded = true;
+  syncWorldCreationControls();
+  renderer?.clearChunks();
+  streamDirtyChunks(16);
+  stepSimulation(0.001);
+  if (state?.seed) { currentSeed = normalizeSeedString(state.seed, currentSeed); syncWorldCreationControls(); }
+  ui?.fetchInventory();
+  selectSlot(state?.slot || 0, true);
+  if (worldHashHex) {
+    lastHudMessageSeq = state?.hudMessageSeq ?? lastHudMessageSeq;
+  }
 }
 
 function loadWorldFromJson(jsonText) {
@@ -217,26 +229,16 @@ function loadWorldFromJson(jsonText) {
   if (!parsed || parsed.schema !== "selunecraft-save/2") { showToast("Invalid save file (expected schema selunecraft-save/2)", 2400); return false; }
   const hash = mbt.mc_load(jsonText);
   if (!hash) { showToast("Save file rejected by engine", 2400); return false; }
-  currentSeed = normalizeSeedString(parsed.seed, currentSeed);
-  currentGameMode = parsed.mode === "creative" ? "creative" : "survival";
-  if (parsed.player?.difficulty) currentDifficulty = parsed.player.difficulty === "astral" ? "astral" : "moonmeadow";
-  if (typeof parsed.player?.yaw === "number") mbt.mc_cam_set_angles(parsed.player.yaw, parsed.player.pitch ?? -0.15);
-  loadedFromSave = true;
-  worldEnteredOrLoaded = true;
-  browserSaveSource = null;
-  try { if (readBrowserSave() === jsonText) browserSaveSource = jsonText; } catch {}
-  syncWorldCreationControls(); renderer?.clearChunks(); streamDirtyChunks(16); stepSimulation(0.001);
-  if (state?.seed) { currentSeed = normalizeSeedString(state.seed, currentSeed); syncWorldCreationControls(); }
+  syncLoadedWorld({
+    seed: parsed.seed,
+    mode: parsed.mode,
+    difficulty: parsed.player?.difficulty,
+    yaw: parsed.player?.yaw,
+    pitch: parsed.player?.pitch,
+    worldHashHex: (hash >>> 0).toString(16),
+  });
   showToast(`Loaded world (seed ${currentSeed}, hash 0x${(hash >>> 0).toString(16)})`, 2200);
   return true;
-}
-
-function exportSaveFile() {
-  const url = URL.createObjectURL(new Blob([buildSavePayload()], { type: "application/json" }));
-  const a = Object.assign(document.createElement("a"), { href: url, download: `selunecraft-seed-${currentSeed}.selunecraft.json` });
-  document.body.appendChild(a); a.click(); document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-  showToast(`Exported selunecraft-seed-${currentSeed}.selunecraft.json`, 2000);
 }
 
 function applySettingsToEngine() {
@@ -283,7 +285,6 @@ function getSelectedBlockId() {
 function initWorld(seed, launchOpts = null) {
   const { str, hi, lo } = splitSeedU64(seed);
   currentSeed = str;
-  browserSaveSource = null;
   loadedFromSave = false;
   if (launchOpts?.gameMode) currentGameMode = launchOpts.gameMode;
   if (launchOpts?.difficulty) currentDifficulty = launchOpts.difficulty;
@@ -406,11 +407,17 @@ function runMoonBitMicroBench(iterations = 12000, runs = 5) {
   }
   lastMicroBench = JSON.parse(mbt.mc_telemetry_microbench(iterations, JSON.stringify(ray), JSON.stringify(step), JSON.stringify(mesh), quads | 0, 0));
   els.microBenchOut.dataset.json = JSON.stringify(lastMicroBench);
-  els.microBenchOut.innerHTML =
-    `Median of ${runs}&times; (${iterations} iters):<br/>` +
-    `Raycast: <strong>${lastMicroBench.raycasts_per_sec.toLocaleString()}/s</strong> (${lastMicroBench.rayMs.toFixed(2)} ms)<br/>` +
-    `Physics: <strong>${lastMicroBench.steps_per_sec.toLocaleString()}/s</strong> (${lastMicroBench.stepMs.toFixed(2)} ms)<br/>` +
-    `Mesh(3,3): <strong>${lastMicroBench.chunks_per_sec} ch/s</strong> (${lastMicroBench.meshMs.toFixed(2)} ms · ${lastMicroBench.quads} quads)`;
+  els.microBenchOut.replaceChildren();
+  const appendLine = (prefix, bold, suffix, br = true) => {
+    if (prefix) els.microBenchOut.appendChild(document.createTextNode(prefix));
+    if (bold) { const stEl = document.createElement("strong"); stEl.textContent = bold; els.microBenchOut.appendChild(stEl); }
+    if (suffix) els.microBenchOut.appendChild(document.createTextNode(suffix));
+    if (br) els.microBenchOut.appendChild(document.createElement("br"));
+  };
+  appendLine(`Median of ${runs}\u00d7 (${iterations} iters):`, "", "");
+  appendLine("Raycast: ", `${lastMicroBench.raycasts_per_sec.toLocaleString()}/s`, ` (${lastMicroBench.rayMs.toFixed(2)} ms)`);
+  appendLine("Physics: ", `${lastMicroBench.steps_per_sec.toLocaleString()}/s`, ` (${lastMicroBench.stepMs.toFixed(2)} ms)`);
+  appendLine("Mesh(3,3): ", `${lastMicroBench.chunks_per_sec} ch/s`, ` (${lastMicroBench.meshMs.toFixed(2)} ms · ${lastMicroBench.quads} quads)`, false);
   return lastMicroBench;
 }
 
@@ -465,7 +472,7 @@ function updateTelemetryPanel(force = false) {
       ui.updateMiningBar(miningState, state.breakStage || 0);
       ui.updateDeathScreen(Boolean(state.dead), state.deathCause || "");
       ui.renderHotbar(null, state.slot || 0, state.mode ?? currentGameMode);
-      if (ui.activeScreen === "furnace") ui.refreshActiveScreen();
+      if (ui.activeScreen === "furnace") ui.refreshActiveScreen(true);
     }
     els.underwater.classList.toggle("hidden", !eyeSub);
     els.hurtVeil?.classList.toggle("hidden", now > hurtFlashUntil);
@@ -523,7 +530,7 @@ function enterWorld(shouldRequestLock = true, opts = null) {
   syncAudioButtonLabel(); syncOstPanel(); syncLookHint();
   if (shouldRequestLock) {
     try { els.canvas?.focus?.({ preventScroll: true }); } catch {}
-    requestCanvasPointerLock();
+    if (document.pointerLockElement !== els.canvas) requestCanvasPointerLock();
   }
 }
 
@@ -540,12 +547,23 @@ function showPauseOverlay(asTitle = false) {
 function bindEvents() {
   const onClick = (el, fn, stop = false) => el?.addEventListener("click", (e) => { if (stop) e.stopPropagation(); fn(e); });
   onClick(els.btnPlay, () => enterWorld(true));
-  onClick(els.btnResumeSave, () => { try { const r = window.localStorage.getItem(SAVE_STORAGE_KEY); if (r && loadWorldFromJson(r)) enterWorld(true, { skipSeedRegen: true }); } catch {} });
-  onClick(els.btnSaveWorld, () => { audio.playUiClick(); saveWorldToLocalStorage(false, { force: true, confirmReplace: true }); });
-  onClick(els.btnExportSave, () => { audio.playUiClick(); exportSaveFile(); });
-  onClick(els.btnImportSave, () => { audio.playUiClick(); els.importSaveFile?.click(); });
-  onClick(els.btnQuitTitle, () => { audio.playUiClick(); saveWorldToLocalStorage(true); showPauseOverlay(true); });
-  onClick(els.btnInv, () => { if (ui?.activeScreen) ui.closeScreen(); else { setBreakHeld(false); ui?.openScreen("inventory"); } }, true);
+  // Preserve trusted user gesture for AudioContext unlock AND pointer lock BEFORE awaiting IndexedDB (`SCJ-010`)
+  onClick(els.btnResumeSave, () => {
+    unlockAudioForGesture();
+    try { els.canvas?.focus?.({ preventScroll: true }); } catch {}
+    window.__SC_RESUME_GESTURE_LOCK_REQUESTED__ = true;
+    requestCanvasPointerLock();
+    mbtHost()?.resumeActiveWorldAsync?.();
+  });
+  onClick(els.btnSaveWorld, () => { unlockAudioForGesture(); mbtHost()?.saveWorldAsync?.("manual"); });
+  onClick(els.btnExportSave, () => { audio.playUiClick(); mbtHost()?.exportWorldAsync?.("in_memory"); });
+  onClick(els.btnImportSave, () => {
+    audio.playUiClick();
+    if (els.importSaveFile) els.importSaveFile.accept = ".slnbk,.json,.selunecraft.json";
+    els.importSaveFile?.click();
+  });
+  onClick(els.btnQuitTitle, () => { audio.playUiClick(); mbtHost()?.requestQuitAsync?.(); });
+  onClick(els.btnInv, () => { if (ui?.activeScreen) ui.closeScreen(); else if (!isMenuModalOpen()) { setBreakHeld(false); ui?.openScreen("inventory"); } }, true);
   onClick(els.btnBench, () => toggleBenchDrawer(), true);
   const focusCanvasAndLock = (btn) => {
     btn?.blur?.();
@@ -571,8 +589,13 @@ function bindEvents() {
   els.ostTrackSelect?.addEventListener("change", () => { audio.unlock(true); audio.playUiClick(); audio.selectOstTrack(els.ostTrackSelect.value, { preview: !playing }); syncOstPanel(); });
   els.importSaveFile?.addEventListener("change", async (e) => {
     const file = e.target.files?.[0]; if (!file) return;
-    try { if (loadWorldFromJson(await file.text())) { saveWorldToLocalStorage(true); enterWorld(false, { skipSeedRegen: true }); } }
-    catch { showToast("Failed to read save file", 2200); } finally { e.target.value = ""; }
+    try {
+      const buf = new Uint8Array(await file.arrayBuffer());
+      const raw = await mbtHost()?.importWorldBackupAsync?.(buf, JSON.stringify({ loadAfter: true }));
+      const res = safeJson(raw, null);
+      if (res?.ok) enterWorld(false, { skipSeedRegen: true });
+      else if (!res) showToast("Failed to import save file", 2600, "error");
+    } catch { showToast("Failed to read save file", 2200, "error"); } finally { e.target.value = ""; }
   });
 
   document.querySelectorAll("[data-seed-preset]").forEach((b) => b.addEventListener("click", () => { audio.playUiClick(); const v = b.getAttribute("data-seed-preset"); initWorld(v === "random" ? String(Math.floor(Math.random() * 900000) + 1000) : v || "42"); }));
@@ -580,9 +603,9 @@ function bindEvents() {
   document.querySelectorAll("[data-difficulty]").forEach((b) => b.addEventListener("click", () => { audio.playUiClick(); const n = b.getAttribute("data-difficulty") === "astral" ? "astral" : "moonmeadow"; if (n !== currentDifficulty) { currentDifficulty = n; initWorld(currentSeed); } }));
 
   for (const [el, key] of [[els.optSensitivity, "sensitivity"], [els.optFov, "fov"], [els.optRenderDist, "renderDistance"], [els.optVolMaster, "volMaster"], [els.optVolMusic, "volMusic"], [els.optVolAmbience, "volAmbience"], [els.optVolSfx, "volSfx"]]) {
-    el?.addEventListener("input", () => { settings[key] = Number(el.value); persistSettings(settings); syncSettingsControls(); applySettingsToEngine(); syncAudioButtonLabel(); });
+    el?.addEventListener("input", () => { settings[key] = Number(el.value); persistSettings(settings); syncSettingsControls(); applySettingsToEngine(); syncAudioButtonLabel(); mbtHost()?.syncMenuSettings?.(JSON.stringify(settings)); });
   }
-  els.optInvertY?.addEventListener("change", () => { settings.invertY = Boolean(els.optInvertY.checked); persistSettings(settings); });
+  els.optInvertY?.addEventListener("change", () => { settings.invertY = Boolean(els.optInvertY.checked); persistSettings(settings); mbtHost()?.syncMenuSettings?.(JSON.stringify(settings)); });
 
   const unlockGesture = (e) => {
     if (e.repeat || e.target?.closest?.("#audio-unlock-banner")) return;
@@ -612,11 +635,9 @@ function bindEvents() {
     syncLookHint();
   });
   document.addEventListener("pointerlockerror", () => syncLookHint());
-  const autosaveIfActive = () => { if (worldEnteredOrLoaded) saveWorldToLocalStorage(true); };
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") { setBreakHeld(false); autosaveIfActive(); } });
-  window.addEventListener("pagehide", () => { setBreakHeld(false); autosaveIfActive(); });
-  window.addEventListener("beforeunload", () => { autosaveIfActive(); });
-  window.addEventListener("blur", () => { setBreakHeld(false); dragging = dragWasUnlocked = false; dragButton = -1; keys.clear(); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") clearHeldKeys(); });
+  window.addEventListener("pagehide", () => { clearHeldKeys(); });
+  window.addEventListener("blur", () => { clearHeldKeys(); });
 
   els.canvas.addEventListener("contextmenu", (e) => e.preventDefault());
   els.canvas.addEventListener("mousedown", (e) => {
@@ -648,10 +669,12 @@ function bindEvents() {
     "Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "Digit9",
   ]);
   window.addEventListener("keydown", (e) => {
+    if (isMenuModalOpen()) return;
     if (document.activeElement === els.seedInput) { if (e.key === "Enter") enterWorld(true); return; }
+    if (isEditableElement(document.activeElement)) return;
     const code = e.code;
     if (code === "KeyB" && !ui?.isModalOpen()) { e.preventDefault(); if (!e.repeat) toggleBenchDrawer(); return; }
-    if (code === "Escape") { if (e.repeat) return; if (ui?.activeScreen) ui.closeScreen(); else if (playing && document.pointerLockElement !== els.canvas) showPauseOverlay(false); return; }
+    if (code === "Escape") { if (e.repeat) return; if (ui?.activeScreen) ui.closeScreen(); return; }
     if (code === "KeyE" && (playing || ui?.activeScreen)) { e.preventDefault(); if (e.repeat) return; if (ui?.activeScreen) ui.closeScreen(); else if (!ui?.deathShown) { setBreakHeld(false); ui?.openScreen("inventory"); } return; }
     if (!playing || ui?.isModalOpen()) return;
     const hasBrowserMod = Boolean(e.ctrlKey || e.metaKey || e.altKey);
@@ -677,7 +700,8 @@ function bindEvents() {
 
 function stepSimulation(dtSec) {
   let fwd = 0, strafe = 0, vert = 0, jump = false, extra = 0;
-  const isFlying = Boolean(state?.flying), canMove = playing && !ui?.isModalOpen();
+  const simActive = playing && !isMenuModalOpen();
+  const isFlying = Boolean(state?.flying), canMove = simActive && !ui?.isModalOpen();
   if (canMove) {
     if (keys.has("KeyW") || keys.has("ArrowUp")) fwd += 1;
     if (keys.has("KeyS") || keys.has("ArrowDown")) fwd -= 1;
@@ -702,7 +726,7 @@ function stepSimulation(dtSec) {
   pendingToggleFly = false;
 
   const t0 = performance.now();
-  const raw = mbt.mc_step(playing ? dtSec : 0.0, fwd, strafe, vert, yaw, pitch, jump, toggleFly, playing ? TIME_SPEED : -1.0, extra);
+  const raw = mbt.mc_step(simActive ? dtSec : 0.0, fwd, strafe, vert, yaw, pitch, jump, toggleFly, simActive ? TIME_SPEED : -1.0, extra);
   mbt.mc_telemetry_push(2, performance.now() - t0);
   state = JSON.parse(raw);
 
@@ -721,7 +745,7 @@ function stepSimulation(dtSec) {
   if (typeof state.health === "number") { if (state.health < prevHealth) hurtFlashUntil = performance.now() + 260; prevHealth = state.health; }
   if (typeof state.hudMessageSeq === "number" && state.hudMessageSeq > lastHudMessageSeq) {
     lastHudMessageSeq = state.hudMessageSeq;
-    if (state.hudMessage) showToast(state.hudMessage, 2400);
+    if (state.hudMessage) showToast(state.hudMessage, 2400, "info", `hud-msg-${state.hudMessageSeq}`);
   }
 
   audio.updateListener(state.x, state.eyeY, state.z, yaw, pitch);
@@ -802,7 +826,6 @@ function bootstrap() {
       onToast: showToast,
     });
     bindEvents(); initWorld(initialSeed, launch); probeShippedWasmGcArtifact(); syncResumeSaveButton();
-    setInterval(() => { if (playing && worldEnteredOrLoaded) saveWorldToLocalStorage(true); }, AUTOSAVE_INTERVAL_MS);
     initialized = true;
     if (els.btnPlay) { els.btnPlay.disabled = false; els.btnPlay.removeAttribute("aria-disabled"); els.btnPlay.textContent = "Enter World"; }
     els.errorRecovery?.classList.add("hidden");
@@ -820,16 +843,35 @@ function bootstrap() {
       initAudioGraph: () => audio.initGraph(), toggleBench: toggleBenchDrawer, toggleTime: toggleDayNight,
       runMicroBench: runMoonBitMicroBench, breakBlock: doBreak, placeBlock: doPlace,
       openScreen: (name, pos) => ui.openScreen(name, pos), closeScreen: () => ui.closeScreen(),
-      saveWorld: () => saveWorldToLocalStorage(true, { force: true }), buildSavePayload, loadWorldFromJson,
+      saveWorld: () => mbtHost()?.saveWorldAsync?.("force"),
+      buildSavePayload, loadWorldFromJson, syncLoadedWorld, unlockAudioForGesture, clearHeldKeys,
+      syncResumeButton: syncResumeSaveButton,
+      isPlaying: () => playing && !isMenuModalOpen(),
+      isContainerOpen: () => Boolean(ui?.activeScreen),
+      requestPointerLock: requestCanvasPointerLock,
       getWorldEnteredOrLoaded: () => worldEnteredOrLoaded,
+      setSessionActive: (v) => { worldEnteredOrLoaded = Boolean(v); },
+      getSettings: () => ({ ...settings }),
+      applyHostSettings: (rawJson) => {
+        const clamped = safeJson(mbt.mc_clamp_settings(typeof rawJson === "string" ? rawJson : JSON.stringify(rawJson || {})), null);
+        if (!clamped) return { ...settings };
+        Object.assign(settings, clamped);
+        try { window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings)); } catch {}
+        syncSettingsControls();
+        applySettingsToEngine();
+        syncAudioButtonLabel();
+        return { ...settings };
+      },
       streamAll: () => streamDirtyChunks(64), enterWorld, showPauseOverlay,
     };
+    mbtHost()?.syncMenuSettings?.(JSON.stringify(settings));
+    mbtHost()?.syncInitialHost?.();
     lastFrameTs = performance.now();
     requestAnimationFrame(tick);
   } catch (err) {
     initialized = false;
     if (els.btnPlay) { els.btnPlay.disabled = true; els.btnPlay.setAttribute("aria-disabled", "true"); els.btnPlay.textContent = "Unavailable"; }
-    if (els.statusBanner) { els.statusBanner.setAttribute("role", "alert"); els.statusBanner.textContent = `Init error: ${err?.message || String(err)}`; els.statusBanner.style.color = "#FF758F"; }
+    if (els.statusBanner) { els.statusBanner.setAttribute("role", "alert"); els.statusBanner.textContent = `Init error: ${err?.message || String(err)}`; }
     els.errorRecovery?.classList.remove("hidden");
     console.error("SelûneCraft bootstrap error:", err);
   }

@@ -250,3 +250,90 @@ test "P0-2: save/load preserves cursor, craft_grid, dropped_items, falling_block
   let _ = st2.world.step_block_updates()
   assert_eq(st2.world.get_block(75, 30, 74), @world.BLOCK_WATER)
 }
+
+///|
+test "SCJ-002 binary chunk codec validates framing and preserves full Survival Depth world_hash & state" {
+  ignore(mc_new_world(0, 20261128, 0, 1))
+  let st = get_or_init_state()
+  st.world_id = "w-binary-codec-1"
+  st.world_name = "Binary Codec Citadel"
+  st.save_rev = 7
+  st.sky.tod = 0.42
+  st.sky.lunar_phase = 5
+  st.vitals.health = 16
+  st.vitals.hunger = 13
+  st.vitals.oxygen = 9
+  st.inv.slots[0] = Stack(IronPickaxe, 1, 180)
+  st.inv.slots[2] = Stack(MoonsteelIngot, 11, 0)
+  st.inv.cursor = Stack(Torch, 4, 0)
+  st.inv.craft_grid[1] = Stack(Planks, 6, 0)
+  let _ = st.world.set_block(20, 22, 20, @world.BLOCK_MARBLE)
+  let _ = st.world.set_block(74, 29, 74, @world.BLOCK_STONE)
+  let _ = st.world.set_block(75, 29, 74, @world.BLOCK_STONE)
+  let _ = st.world.set_block(74, 30, 74, @world.BLOCK_WATER)
+  let _ = st.world.set_block(75, 30, 74, @world.BLOCK_AIR)
+  let cpos : @survival.BlockPos = { x: 40, y: 20, z: 41 }
+  st.chests.get_or_create(cpos).slots[1] = Stack(TearsShard, 7, 0)
+  let fpos : @survival.BlockPos = { x: 42, y: 20, z: 41 }
+  let furn = st.furnaces.get_or_create(fpos)
+  furn.input = Stack(RawIron, 3, 0)
+  furn.fuel = Stack(Coal, 1, 0)
+  furn.burn_left_ms = 24000
+  furn.progress_ms = 4100
+  furn.alloy_primed = true
+  furn.state = Burning
+  st.outposts.push({ name: "North Beacon", x: 30, y: 20, z: 30 })
+  st.discoveries_claimed = 5
+  st.shrine_workshop_restored = true
+  let hash_before = st.world.world_hash()
+
+  let snap = capture_active_world_snapshot(only_changed_chunks=true)
+  assert_true(snap.chunks.length() >= 2)
+  assert_eq(snap.meta.world_hash, hash_before.to_string())
+  for ch in snap.chunks {
+    assert_eq(ch.bytes.length(), WORLD_CHUNK_BINARY_BYTES)
+    assert_true(validate_chunk_binary(ch.bytes) is Ok(_))
+  }
+
+  // Corrupt chunk rejections (length, magic, version, invalid block ID > MAX_BLOCK_ID)
+  assert_true(validate_chunk_binary(Bytes::from_array([b'S', b'L'])) is Err(_))
+  let bad_magic = FixedArray::make(WORLD_CHUNK_BINARY_BYTES, b'\x00')
+  bad_magic[0] = b'X'
+  assert_true(validate_chunk_binary(Bytes::from_array(bad_magic)) is Err(_))
+  let bad_block_arr = FixedArray::make(@world.CHUNK_VOXEL_COUNT, b'\x00')
+  let empty_meta = FixedArray::make(@world.CHUNK_VOXEL_COUNT, b'\x00')
+  bad_block_arr[10] = (@world.MAX_BLOCK_ID + 1).to_byte()
+  assert_true(encode_raw_chunk_binary(bad_block_arr, empty_meta) is Err(_))
+
+  // Overwrite engine with another world, then apply binary snapshot
+  ignore(mc_new_world(0, 777, 1, 0))
+  let applied = apply_world_snapshot_to_engine(snap)
+  assert_eq(applied, Ok(hash_before))
+  let st2 = get_or_init_state()
+  assert_eq(st2.world.world_hash(), hash_before)
+  assert_eq(st2.world_id, "w-binary-codec-1")
+  assert_eq(st2.world_name, "Binary Codec Citadel")
+  assert_eq(st2.save_rev, 7)
+  assert_eq(st2.vitals.health, 16)
+  assert_eq(st2.inv.slots[0], Stack(IronPickaxe, 1, 180))
+  assert_eq(st2.inv.cursor, Stack(Torch, 4, 0))
+  assert_eq(st2.chests.get_or_create(cpos).slots[1], Stack(TearsShard, 7, 0))
+  assert_eq(st2.furnaces.get_or_create(fpos).alloy_primed, true)
+  assert_eq(st2.discoveries_claimed, 5)
+  assert_eq(st2.shrine_workshop_restored, true)
+  assert_eq(st2.outposts.length(), 1)
+  assert_eq(st2.world.get_block(20, 22, 20), @world.BLOCK_MARBLE)
+  // Water update deterministically rescheduled on binary chunk load (`P0-2`)
+  assert_true(st2.world.pending_update_count() > 0)
+  let _ = st2.world.step_block_updates()
+  assert_eq(st2.world.get_block(75, 30, 74), @world.BLOCK_WATER)
+
+  // Tampered world_hash rejected without mutating live engine state
+  let hash_after_step = st2.world.world_hash()
+  let tampered : WorldSnapshot = {
+    ..snap,
+    meta: { ..snap.meta, world_hash: "123456789" },
+  }
+  assert_true(apply_world_snapshot_to_engine(tampered) is Err(_))
+  assert_eq(get_or_init_state().world.world_hash(), hash_after_step)
+}

@@ -1,0 +1,444 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/jenevelle/idb"
+
+import {
+  "hoskinson/jenevelle/src",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub let backup_format_version : Int32
+
+pub fn canonical_json_string(@json.Json) -> String
+
+pub fn canonical_key_string(IdbKey) -> String
+
+pub fn compute_next_revision(RevisionToken, Int32, Bool) -> Result[RevisionToken, IdbError]
+
+pub fn decode_and_verify_backup(Bytes, max_bytes? : Int32, max_records? : Int32) -> Result[BackupEnvelope, IdbError]
+
+pub let default_max_backup_bytes : Int32
+
+pub let default_max_backup_records : Int32
+
+pub let default_revision_limit : Int32
+
+pub fn encode_backup_envelope(String, Int32, RevisionToken, Array[BackupStoreSnapshot]) -> BackupExportOutcome
+
+pub fn encode_backup_envelope_bounded(String, Int32, RevisionToken, Array[BackupStoreSnapshot], max_bytes? : Int32, max_records? : Int32) -> Result[BackupExportOutcome, IdbError]
+
+pub fn extract_index_keys(IdbValue, String, Bool) -> Array[IdbKey]
+
+pub fn extract_inline_key(IdbValue, String) -> IdbKey?
+
+pub fn idb_bytes_compare(Bytes, Bytes) -> Int32
+
+pub fn idb_key_compare(IdbKey, IdbKey) -> Int32
+
+pub fn idb_key_type_rank(IdbKey) -> Int32
+
+pub fn idb_lexical_compare(String, String) -> Int32
+
+pub fn idb_value_byte_len(IdbValue) -> Int32
+
+pub fn is_reserved_key_path(String) -> Bool
+
+pub fn key_in_range(IdbKey, KeyRange) -> Bool
+
+pub let meta_store_name : String
+
+pub fn range_query_digest(String, String, String?, KeyRange, CursorDirection) -> String
+
+pub fn revision_compare(RevisionToken, RevisionToken) -> Int32
+
+pub fn sha256_bytes(Bytes) -> String
+
+pub fn sha256_bytes_range(Bytes, Int32, Int32) -> String
+
+pub fn sha256_string(String) -> String
+
+pub fn sort_strings_lexical(Array[String]) -> Array[String]
+
+pub fn string_to_utf8_bytes(String) -> Bytes
+
+pub fn v4_advance_storage_revision(Int32, Int32) -> (Int32, Bool)
+
+pub fn validate_backup_for_schema(IdbSchema, BackupEnvelope) -> Result[Unit, IdbError]
+
+pub fn validate_continuation(String, RangeQuery, RevisionToken, CursorContinuation) -> Result[Unit, IdbError]
+
+pub fn validate_inline_key(StoreSpec, IdbKey, IdbValue) -> Result[Unit, IdbError]
+
+pub fn validate_key_range(KeyRange) -> Result[Unit, IdbError]
+
+pub fn validate_schema(IdbSchema) -> Result[Unit, IdbError]
+
+pub fn validate_tx_plan(IdbSchema, TxPlan) -> Result[Unit, IdbError]
+
+pub fn validate_tx_step(IdbSchema, Array[String], TxMode, TxStep) -> Result[Unit, IdbError]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct BackupEnvelope {
+  format_version : Int32
+  db_name : String
+  schema_version : Int32
+  revision : RevisionToken
+  stores : Array[BackupStoreSnapshot]
+  payload_sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BackupExportOutcome {
+  envelope : BackupEnvelope
+  encoded : Bytes
+  sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BackupRecord {
+  key : IdbKey
+  value : IdbValue
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BackupRestoreOutcome {
+  restored_stores : Int32
+  restored_records : Int32
+  previous_revision : RevisionToken
+  new_revision : RevisionToken
+  backup_sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BackupStoreSnapshot {
+  name : String
+  records : Array[BackupRecord]
+}
+
+pub struct BrowserIndexedDb {
+  // private fields
+}
+pub fn BrowserIndexedDb::client_id(Self) -> String
+pub fn BrowserIndexedDb::current_revision(Self) -> RevisionToken
+pub fn BrowserIndexedDb::is_open(Self) -> Bool
+pub fn BrowserIndexedDb::is_supported() -> Bool
+pub fn BrowserIndexedDb::new(client_id? : String, revision_limit? : Int32) -> Self
+pub impl IndexedDbPort for BrowserIndexedDb
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CursorContinuation {
+  db_name : String
+  store_name : String
+  index_name : String?
+  range_digest : String
+  direction : CursorDirection
+  revision : RevisionToken
+  last_index_key : IdbKey
+  last_primary_key : IdbKey
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CursorDirection {
+  Next
+  NextUnique
+  Prev
+  PrevUnique
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum IdbError {
+  Blocked
+  Cancelled
+  VersionDowngrade
+  MigrationFailed(String)
+  TxAborted(String)
+  CommitReadbackFailed(committed_revision~ : RevisionToken, reason~ : String)
+  QuotaExceeded(String)
+  RevisionConflict(expected~ : RevisionToken, actual~ : RevisionToken)
+  RevisionExhausted(RevisionToken)
+  InvalidContinuation(String)
+  CorruptBackup(String)
+  UnsupportedBackupVersion(Int32)
+  LockUnavailable(String)
+  StorageLost(String)
+  UnsupportedTarget(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum IdbKey {
+  IntKey(Int32)
+  StringKey(String)
+  BytesKey(Bytes)
+  CompositeKey(Array[IdbKey])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct IdbSchema {
+  db_name : String
+  version : Int32
+  stores : Array[StoreSpec]
+  migrations : Array[MigrationStep]
+}
+pub fn IdbSchema::find_store(Self, String) -> StoreSpec?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum IdbValue {
+  JsonVal(@json.Json)
+  TextVal(String)
+  BytesVal(Bytes)
+  BlobVal(mime~ : String, data~ : Bytes)
+  PendingBlobRef(handle~ : PendingBlobHandle, mime~ : String, size~ : Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct IndexSpec {
+  name : String
+  key_path : String
+  unique : Bool
+  multi_entry : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct IndexedRecord {
+  primary_key : IdbKey
+  index_key : IdbKey?
+  value : IdbValue
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum KeyRange {
+  Unbounded
+  Only(IdbKey)
+  LowerBound(IdbKey, open~ : Bool)
+  UpperBound(IdbKey, open~ : Bool)
+  Bound(IdbKey, IdbKey, lower_open~ : Bool, upper_open~ : Bool)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MigrationOp {
+  CreateStore(StoreSpec)
+  DeleteStore(String)
+  CreateIndex(store~ : String, index~ : IndexSpec)
+  DeleteIndex(store~ : String, index_name~ : String)
+  PutRecord(store~ : String, key~ : IdbKey, value~ : IdbValue)
+  DeleteRecord(store~ : String, key~ : IdbKey)
+  CopyStore(from_store~ : String, to_store~ : String)
+  SetJsonField(store~ : String, field~ : String, value~ : @json.Json)
+  FailMigration(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MigrationStep {
+  from_version : Int32
+  to_version : Int32
+  ops : Array[MigrationOp]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MockIdbFault {
+  BlockedOpen
+  CancelWhileBlocked
+  LateOpenAfterCancel
+  MigrationFault(String)
+  CommitAbortAfterWrite(String)
+  QuotaExceeded(String)
+  QuotaExceededAtCommit(String)
+  PersistenceDenied
+  PersistenceUnavailable(String)
+  EstimateUnavailable(String)
+  LockUnavailable(String)
+  DropBroadcastNotice
+  DuplicateBroadcastNotice
+  MalformedBroadcastNotice
+  UnexpectedClose(String)
+  BlobReadbackFailed(String)
+}
+
+pub struct MockIndexedDbPort {
+  // private fields
+}
+pub fn MockIndexedDbPort::canonical_transcript(Self) -> String
+pub fn MockIndexedDbPort::client_id(Self) -> String
+pub fn MockIndexedDbPort::current_revision(Self) -> RevisionToken
+pub fn MockIndexedDbPort::flush_pending_commits(Self, String) -> Int32
+pub fn MockIndexedDbPort::fork_client(Self, String) -> Self
+pub fn MockIndexedDbPort::inject_fault(Self, MockIdbFault) -> Unit
+pub fn MockIndexedDbPort::is_open(Self) -> Bool
+pub fn MockIndexedDbPort::new(client_id? : String, revision_limit? : Int32) -> Self
+pub fn MockIndexedDbPort::pending_commit_count(Self, String) -> Int32
+pub fn MockIndexedDbPort::set_defer_commits(Self, Bool) -> Unit
+pub fn MockIndexedDbPort::set_durable_revision_for_test(Self, String, RevisionToken) -> Unit
+pub fn MockIndexedDbPort::set_estimate_override(Self, StorageEstimateOutcome?) -> Unit
+pub fn MockIndexedDbPort::set_hold_on_versionchange(Self, Bool) -> Unit
+pub fn MockIndexedDbPort::set_locks_available(Self, Bool) -> Unit
+pub fn MockIndexedDbPort::set_persistence_outcome(Self, PersistenceOutcome) -> Unit
+pub fn MockIndexedDbPort::set_quota_limit_bytes(Self, Int64) -> Unit
+pub fn MockIndexedDbPort::set_revision_limit(Self, Int32) -> Unit
+pub fn MockIndexedDbPort::simulate_reload(Self, client_id? : String) -> Self
+pub fn MockIndexedDbPort::simulate_storage_loss(Self, String) -> Unit
+pub fn MockIndexedDbPort::transcript(Self) -> Array[TranscriptEvent]
+pub impl IndexedDbPort for MockIndexedDbPort
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OpenOutcome {
+  db_name : String
+  version : Int32
+  revision : RevisionToken
+  upgraded_from : Int32?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum OpenState {
+  OpenBlocked(current_version~ : Int32, requested_version~ : Int32)
+  OpenVersionChange(old_version~ : Int32, new_version~ : Int32?)
+}
+
+#derive(Eq, @debug.Debug)
+pub struct PendingBlobHandle {
+  // private fields
+}
+pub fn PendingBlobHandle::id(Self) -> Int32
+pub fn PendingBlobHandle::tx_token(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PersistenceOutcome {
+  PersistenceGranted
+  PersistenceDenied
+  PersistenceUnavailable(String)
+  PersistenceFailed(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RangePage {
+  records : Array[IndexedRecord]
+  next_continuation : CursorContinuation?
+  revision : RevisionToken
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RangeQuery {
+  store : String
+  index : String?
+  range : KeyRange
+  direction : CursorDirection
+  limit : Int32
+  continuation : CursorContinuation?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReconcileOutcome {
+  previous : RevisionToken
+  current : RevisionToken
+  changed : Bool
+  lost_storage : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RevisionNotice {
+  db_name : String
+  sender_id : String
+  revision : RevisionToken
+  affected_stores : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RevisionToken {
+  epoch : Int32
+  revision : Int32
+}
+pub fn RevisionToken::initial() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StorageEstimateOutcome {
+  EstimateAvailable(usage_bytes~ : Int64, quota_bytes~ : Int64)
+  EstimateUnavailable(String)
+  EstimateFailed(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StoreSpec {
+  name : String
+  key_path : String?
+  indexes : Array[IndexSpec]
+}
+pub fn StoreSpec::find_index(Self, String) -> IndexSpec?
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TranscriptEvent {
+  seq : Int32
+  client_id : String
+  kind : String
+  detail : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TxDurability {
+  DefaultDurability
+  StrictDurability
+  RelaxedDurability
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TxMode {
+  ReadOnly
+  ReadWrite
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TxOutcome {
+  results : Array[TxStepResult]
+  revision : RevisionToken
+  committed : Bool
+}
+
+pub(all) struct TxPlan {
+  stores : Array[String]
+  mode : TxMode
+  durability : TxDurability
+  expected_revision : RevisionToken?
+  allow_epoch_rollover : Bool
+  steps : Array[TxStep]
+}
+pub fn TxPlan::new(Array[String], TxMode, Array[TxStep], durability? : TxDurability, expected_revision? : RevisionToken?, allow_epoch_rollover? : Bool) -> Self
+
+pub(all) enum TxStep {
+  Get(store~ : String, key~ : IdbKey)
+  Put(store~ : String, key~ : IdbKey, value~ : IdbValue)
+  Add(store~ : String, key~ : IdbKey, value~ : IdbValue)
+  Delete(store~ : String, key~ : IdbKey)
+  Clear(store~ : String)
+  Count(store~ : String, index~ : String?, range~ : KeyRange)
+  ReadRange(RangeQuery)
+  ThenStep(first~ : TxStep, next~ : (TxStepResult) -> Result[Array[TxStep], IdbError])
+  Sequence(Array[TxStep])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TxStepResult {
+  ValueResult(IdbValue?)
+  UnitResult
+  CountResult(Int32)
+  RangeResult(RangePage)
+  SeqResult(Array[TxStepResult])
+}
+
+// Type aliases
+
+// Traits
+pub(open) trait IndexedDbPort {
+  fn open(Self, IdbSchema, (OpenState) -> Unit, (Result[OpenOutcome, IdbError]) -> Unit) -> @src.AbortHandle
+  fn close(Self) -> Unit
+  fn run_tx(Self, TxPlan, (Result[TxOutcome, IdbError]) -> Unit) -> @src.AbortHandle
+  fn read_range(Self, RangeQuery, (Result[RangePage, IdbError]) -> Unit) -> @src.AbortHandle
+  fn storage_estimate(Self, (StorageEstimateOutcome) -> Unit) -> @src.AbortHandle
+  fn request_persistence(Self, (PersistenceOutcome) -> Unit) -> @src.AbortHandle
+  fn with_exclusive_lock(Self, String, (() -> Unit) -> Unit, (Result[Unit, IdbError]) -> Unit) -> @src.AbortHandle
+  fn subscribe_revisions(Self, (RevisionNotice) -> Unit) -> @src.AbortHandle
+  fn reconcile_revision(Self, (Result[ReconcileOutcome, IdbError]) -> Unit) -> @src.AbortHandle
+  fn export_backup(Self, (Result[BackupExportOutcome, IdbError]) -> Unit) -> @src.AbortHandle
+  fn import_backup(Self, Bytes, RevisionToken, (Result[BackupRestoreOutcome, IdbError]) -> Unit) -> @src.AbortHandle
+}

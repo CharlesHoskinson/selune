@@ -5,8 +5,8 @@
 ///           Torches use `8..12` for the attached face.
 /// - `light`: low nibble = block light (`0..15`), high nibble = sky light (`0..15`).
 pub(all) struct Chunk {
-  cx : Int
-  cz : Int
+  cx : Int32
+  cz : Int32
   blocks : FixedArray[Byte]
   meta : FixedArray[Byte]
   light : FixedArray[Byte]
@@ -17,11 +17,11 @@ pub(all) struct Chunk {
 /// Event emitted by the block-update queue when an unsupported gravity block detaches.
 /// `src/web` routes these events to `src/entities` so `src/world` never imports `src/entities`.
 pub(all) struct FallingBlockSpawn {
-  x : Int
-  y : Int
-  z : Int
-  block_id : Int
-  meta : Int
+  x : Int32
+  y : Int32
+  z : Int32
+  block_id : Int32
+  meta : Int32
 }
 
 ///|
@@ -30,25 +30,25 @@ pub(all) struct FallingBlockSpawn {
 pub(all) struct World {
   seed : UInt64
   chunks : Array[Chunk]
-  mut dirty_list : Array[Int]
-  update_queue : Array[Int]
-  mut update_head : Int
-  update_queued : Map[Int, Bool]
+  mut dirty_list : Array[Int32]
+  update_queue : Array[Int32]
+  mut update_head : Int32
+  update_queued : Map[Int32, Bool]
 }
 
 ///|
-pub const CHUNK_VOXEL_COUNT : Int = 12288
+pub const CHUNK_VOXEL_COUNT : Int32 = 12288
 
 ///|
-pub const WORLD_VOXEL_COUNT : Int = 602112
+pub const WORLD_VOXEL_COUNT : Int32 = 602112
 
 ///|
-pub fn world_voxel_index(x : Int, y : Int, z : Int) -> Int {
+pub fn world_voxel_index(x : Int32, y : Int32, z : Int32) -> Int32 {
   (y * WORLD_D + z) * WORLD_W + x
 }
 
 ///|
-pub fn unpack_voxel_index(idx : Int) -> (Int, Int, Int) {
+pub fn unpack_voxel_index(idx : Int32) -> (Int32, Int32, Int32) {
   let x = idx % WORLD_W
   let rem = idx / WORLD_W
   let z = rem % WORLD_D
@@ -57,22 +57,22 @@ pub fn unpack_voxel_index(idx : Int) -> (Int, Int, Int) {
 }
 
 ///|
-fn pack_coord(x : Int, y : Int, z : Int) -> Int {
+fn pack_coord(x : Int32, y : Int32, z : Int32) -> Int32 {
   (y << 14) | (z << 7) | x
 }
 
 ///|
-pub fn World::chunk_index(cx : Int, cz : Int) -> Int {
+pub fn World::chunk_index(cx : Int32, cz : Int32) -> Int32 {
   cz * WORLD_CHUNKS_X + cx
 }
 
 ///|
-pub fn chunk_local_index(lx : Int, y : Int, lz : Int) -> Int {
-  (y * CHUNK_D + lz) * CHUNK_W + lx
+pub fn chunk_local_index(lx : Int32, y : Int32, lz : Int32) -> Int32 {
+  (y << 8) | (lz << 4) | lx
 }
 
 ///|
-fn World::mark_chunk_dirty(self : World, cx : Int, cz : Int) -> Unit {
+fn World::mark_chunk_dirty(self : World, cx : Int32, cz : Int32) -> Unit {
   if cx < 0 || cx >= WORLD_CHUNKS_X || cz < 0 || cz >= WORLD_CHUNKS_Z {
     return
   }
@@ -85,7 +85,7 @@ fn World::mark_chunk_dirty(self : World, cx : Int, cz : Int) -> Unit {
 }
 
 ///|
-fn World::mark_voxel_dirty(self : World, x : Int, z : Int) -> Unit {
+fn World::mark_voxel_dirty(self : World, x : Int32, z : Int32) -> Unit {
   let cx = x / CHUNK_W
   let cz = z / CHUNK_D
   let lx = x % CHUNK_W
@@ -123,55 +123,60 @@ fn World::mark_voxel_dirty(self : World, x : Int, z : Int) -> Unit {
 
 ///|
 /// Fast internal voxel setter used during world generation (no dirty-list or light churn).
-fn World::set_raw(self : World, x : Int, y : Int, z : Int, id : Int) -> Unit {
+fn World::set_raw(
+  self : World,
+  x : Int32,
+  y : Int32,
+  z : Int32,
+  id : Int32,
+) -> Unit {
   if x < 0 || x >= WORLD_W || y < 0 || y >= WORLD_H || z < 0 || z >= WORLD_D {
     return
   }
-  let cx = x / CHUNK_W
-  let cz = z / CHUNK_D
-  let lx = x % CHUNK_W
-  let lz = z % CHUNK_D
-  let ch = self.chunks[World::chunk_index(cx, cz)]
-  let lidx = chunk_local_index(lx, y, lz)
+  let ch = self.chunks[(z >> 4) * WORLD_CHUNKS_X + (x >> 4)]
+  let lidx = (y << 8) | ((z & 15) << 4) | (x & 15)
   ch.blocks[lidx] = id.to_byte()
   ch.meta[lidx] = b'\x00'
 }
 
 ///|
 /// Read block ID at world coordinates `(x, y, z)`. Returns `BLOCK_AIR` out of bounds.
-pub fn World::get_block(self : World, x : Int, y : Int, z : Int) -> Int {
+pub fn World::get_block(self : World, x : Int32, y : Int32, z : Int32) -> Int32 {
   if x < 0 || x >= WORLD_W || y < 0 || y >= WORLD_H || z < 0 || z >= WORLD_D {
     return BLOCK_AIR
   }
-  let cx = x / CHUNK_W
-  let cz = z / CHUNK_D
-  let lx = x % CHUNK_W
-  let lz = z % CHUNK_D
-  self.chunks[World::chunk_index(cx, cz)].blocks[chunk_local_index(lx, y, lz)].to_int()
+  self.chunks[(z >> 4) * WORLD_CHUNKS_X + (x >> 4)].blocks[(y << 8) |
+  ((z & 15) << 4) |
+  (x & 15)].to_int()
 }
 
 ///|
 /// Read per-voxel metadata byte (`0..255`) at world coordinates `(x, y, z)`.
-pub fn World::get_meta(self : World, x : Int, y : Int, z : Int) -> Int {
+pub fn World::get_meta(self : World, x : Int32, y : Int32, z : Int32) -> Int32 {
   if x < 0 || x >= WORLD_W || y < 0 || y >= WORLD_H || z < 0 || z >= WORLD_D {
     return 0
   }
-  let cx = x / CHUNK_W
-  let cz = z / CHUNK_D
-  let lx = x % CHUNK_W
-  let lz = z % CHUNK_D
-  self.chunks[World::chunk_index(cx, cz)].meta[chunk_local_index(lx, y, lz)].to_int()
+  self.chunks[(z >> 4) * WORLD_CHUNKS_X + (x >> 4)].meta[(y << 8) |
+  ((z & 15) << 4) |
+  (x & 15)].to_int()
 }
 
 ///|
 /// Whether the voxel at `(x, y, z)` collides with entity/player AABBs (respects open doors).
-pub fn World::is_solid_at(self : World, x : Int, y : Int, z : Int) -> Bool {
+pub fn World::is_solid_at(
+  self : World,
+  x : Int32,
+  y : Int32,
+  z : Int32,
+) -> Bool {
   if x < 0 || x >= WORLD_W || y < 0 || y >= WORLD_H || z < 0 || z >= WORLD_D {
     return false
   }
-  let id = self.get_block(x, y, z)
+  let ch = self.chunks[(z >> 4) * WORLD_CHUNKS_X + (x >> 4)]
+  let lidx = (y << 8) | ((z & 15) << 4) | (x & 15)
+  let id = ch.blocks[lidx].to_int()
   if id == BLOCK_DOOR {
-    (self.get_meta(x, y, z) & 1) == 0
+    (ch.meta[lidx].to_int() & 1) == 0
   } else {
     block_is_solid(id)
   }
@@ -182,11 +187,11 @@ pub fn World::is_solid_at(self : World, x : Int, y : Int, z : Int) -> Bool {
 /// (touched chunk + neighbors only), mark dirty chunks, and schedule block updates.
 pub fn World::set_block_with_meta(
   self : World,
-  x : Int,
-  y : Int,
-  z : Int,
-  id : Int,
-  meta : Int,
+  x : Int32,
+  y : Int32,
+  z : Int32,
+  id : Int32,
+  meta : Int32,
 ) -> Bool {
   if x < 0 ||
     x >= WORLD_W ||
@@ -232,10 +237,10 @@ pub fn World::set_block_with_meta(
 /// Write block ID at world coordinates `(x, y, z)` with metadata `0`.
 pub fn World::set_block(
   self : World,
-  x : Int,
-  y : Int,
-  z : Int,
-  id : Int,
+  x : Int32,
+  y : Int32,
+  z : Int32,
+  id : Int32,
 ) -> Bool {
   self.set_block_with_meta(x, y, z, id, 0)
 }
@@ -244,10 +249,10 @@ pub fn World::set_block(
 /// Update only the metadata byte at `(x, y, z)` (e.g., furnace lit flag or door open toggle).
 pub fn World::set_meta(
   self : World,
-  x : Int,
-  y : Int,
-  z : Int,
-  meta : Int,
+  x : Int32,
+  y : Int32,
+  z : Int32,
+  meta : Int32,
 ) -> Bool {
   if x < 0 || x >= WORLD_W || y < 0 || y >= WORLD_H || z < 0 || z >= WORLD_D {
     return false
@@ -276,9 +281,9 @@ pub fn World::set_meta(
 /// Directly apply a block + meta during save loading without scheduling cascading updates.
 pub fn World::apply_saved_voxel(
   self : World,
-  idx : Int,
-  id : Int,
-  meta : Int,
+  idx : Int32,
+  id : Int32,
+  meta : Int32,
 ) -> Bool {
   if idx < 0 || idx >= WORLD_VOXEL_COUNT || id < 0 || id > MAX_BLOCK_ID {
     return false
@@ -297,28 +302,48 @@ pub fn World::apply_saved_voxel(
 }
 
 ///|
-/// Places a 2-block-tall Moonwood Door at `(x, y, z)` and `(x, y + 1, z)`.
+/// Places a 2-block-tall Moonwood Door at `(x, y, z)` and `(x, y + 1, z)` (`SCG-017`).
+/// Validates solid floor support below `(x, y, z)` and unobstructed lower/upper cells
+/// via `@formal_kernels.door_placement_valid` before writing either cell.
 /// Meta layout: low bit 0 = open (`0=closed, 1=open`), bit 1 = upper half (`0=lower, 2=upper`),
 /// high nibble = facing (`0..3`).
 pub fn World::place_door(
   self : World,
-  x : Int,
-  y : Int,
-  z : Int,
-  facing : Int,
+  x : Int32,
+  y : Int32,
+  z : Int32,
+  facing : Int32,
 ) -> Bool {
-  if x < 0 ||
-    x >= WORLD_W ||
-    y < 1 ||
-    y + 1 >= WORLD_H ||
-    z < 0 ||
-    z >= WORLD_D {
+  if x < 0 || x >= WORLD_W || y < 1 || y + 1 >= WORLD_H || z < 0 || z >= WORLD_D {
     return false
+  }
+  let floor_id = self.get_block(x, y - 1, z)
+  let floor_meta = self.get_meta(x, y - 1, z)
+  let floor_solid = if block_supports_door(floor_id, floor_meta) {
+    1
+  } else {
+    0
   }
   let low_cur = self.get_block(x, y, z)
   let high_cur = self.get_block(x, y + 1, z)
-  if (low_cur != BLOCK_AIR && low_cur != BLOCK_WATER) ||
-    (high_cur != BLOCK_AIR && high_cur != BLOCK_WATER) {
+  let lower_open = if low_cur == BLOCK_AIR || low_cur == BLOCK_WATER {
+    1
+  } else {
+    0
+  }
+  let upper_open = if high_cur == BLOCK_AIR || high_cur == BLOCK_WATER {
+    1
+  } else {
+    0
+  }
+  if @formal_kernels.door_placement_valid(
+      floor_solid,
+      lower_open,
+      upper_open,
+      y,
+      WORLD_H,
+    ) ==
+    0 {
     return false
   }
   let f = (facing & 3) << 4
@@ -328,8 +353,64 @@ pub fn World::place_door(
 }
 
 ///|
+/// True if a lower door half rests directly on top of `(x, y, z)` (`SCG-017`).
+pub fn World::supported_door_above(
+  self : World,
+  x : Int32,
+  y : Int32,
+  z : Int32,
+) -> Bool {
+  if x < 0 || x >= WORLD_W || y < 0 || y + 1 >= WORLD_H || z < 0 || z >= WORLD_D {
+    return false
+  }
+  self.get_block(x, y + 1, z) == BLOCK_DOOR &&
+  (self.get_meta(x, y + 1, z) & 2) == 0
+}
+
+///|
+/// Finds the nearest block matching `target_id` within `radius` horizontally around `(cx, cy, cz)`.
+/// Used by `SCG-007` to guide blocked objectives to reachable iron ore veins.
+pub fn World::find_nearest_block(
+  self : World,
+  cx : Int32,
+  cy : Int32,
+  cz : Int32,
+  target_id : Int32,
+  radius : Int32,
+) -> (Int32, Int32, Int32)? {
+  let min_x = (cx - radius).max(1)
+  let max_x = (cx + radius).min(WORLD_W - 2)
+  let min_z = (cz - radius).max(1)
+  let max_z = (cz + radius).min(WORLD_D - 2)
+  let mut best : (Int32, Int32, Int32)? = None
+  let mut best_d2 = 1_000_000_000
+  for z in min_z..<=max_z {
+    for x in min_x..<=max_x {
+      for y in 1..<(WORLD_H - 1) {
+        if self.get_block(x, y, z) == target_id {
+          let dx = x - cx
+          let dy = y - cy
+          let dz = z - cz
+          let d2 = dx * dx + dy * dy + dz * dz
+          if d2 < best_d2 {
+            best_d2 = d2
+            best = Some((x, y, z))
+          }
+        }
+      }
+    }
+  }
+  best
+}
+
+///|
 /// Toggles a 2-tall Moonwood Door at `(x, y, z)` between closed and open (both halves synchronized).
-pub fn World::toggle_door(self : World, x : Int, y : Int, z : Int) -> Bool {
+pub fn World::toggle_door(
+  self : World,
+  x : Int32,
+  y : Int32,
+  z : Int32,
+) -> Bool {
   if self.get_block(x, y, z) != BLOCK_DOOR {
     return false
   }
@@ -350,7 +431,12 @@ pub fn World::toggle_door(self : World, x : Int, y : Int, z : Int) -> Bool {
 
 ///|
 /// Breaks a 2-tall door cleanly by removing both its lower and upper halves.
-pub fn World::break_door_pair(self : World, x : Int, y : Int, z : Int) -> Unit {
+pub fn World::break_door_pair(
+  self : World,
+  x : Int32,
+  y : Int32,
+  z : Int32,
+) -> Unit {
   if self.get_block(x, y, z) != BLOCK_DOOR {
     return
   }
@@ -358,28 +444,18 @@ pub fn World::break_door_pair(self : World, x : Int, y : Int, z : Int) -> Unit {
   let is_upper = (meta & 2) != 0
   let other_y = if is_upper { y - 1 } else { y + 1 }
   let _ = self.set_block(x, y, z, BLOCK_AIR)
-  if other_y >= 0 && other_y < WORLD_H && self.get_block(x, other_y, z) == BLOCK_DOOR {
+  if other_y >= 0 &&
+    other_y < WORLD_H &&
+    self.get_block(x, other_y, z) == BLOCK_DOOR {
     let _ = self.set_block(x, other_y, z, BLOCK_AIR)
   }
 }
 
 ///|
 /// Returns the highest solid block `y + 1` at `(x, z)` so entities spawn safely above ground.
-pub fn World::spawn_height(self : World, x : Int, z : Int) -> Int {
-  let clamped_x = if x < 0 {
-    0
-  } else if x >= WORLD_W {
-    WORLD_W - 1
-  } else {
-    x
-  }
-  let clamped_z = if z < 0 {
-    0
-  } else if z >= WORLD_D {
-    WORLD_D - 1
-  } else {
-    z
-  }
+pub fn World::spawn_height(self : World, x : Int32, z : Int32) -> Int32 {
+  let clamped_x = if x < 0 { 0 } else if x >= WORLD_W { WORLD_W - 1 } else { x }
+  let clamped_z = if z < 0 { 0 } else if z >= WORLD_D { WORLD_D - 1 } else { z }
   let mut y = WORLD_H - 1
   for ;; {
     if y < 0 {
@@ -395,7 +471,7 @@ pub fn World::spawn_height(self : World, x : Int, z : Int) -> Int {
 
 ///|
 /// Pop the next dirty chunk index (`0..48`), clearing its `dirty` flag, or `-1` if none.
-pub fn World::pop_dirty_chunk(self : World) -> Int {
+pub fn World::pop_dirty_chunk(self : World) -> Int32 {
   match self.dirty_list.pop() {
     Some(idx) => {
       self.chunks[idx].dirty = false
@@ -406,7 +482,7 @@ pub fn World::pop_dirty_chunk(self : World) -> Int {
 }
 
 ///|
-pub fn World::dirty_count(self : World) -> Int {
+pub fn World::dirty_count(self : World) -> Int32 {
   self.dirty_list.length()
 }
 
@@ -417,6 +493,32 @@ pub fn World::mark_all_dirty(self : World) -> Unit {
     for cx in 0..<WORLD_CHUNKS_X {
       self.mark_chunk_dirty(cx, cz)
     }
+  }
+}
+
+///|
+/// Deep-clones a freshly generated baseline `World` (copying all 49 chunks'
+/// `blocks`, `meta`, and `light` arrays and `dirty_list`) without re-running
+/// procedural terrain generation or full-world lighting BFS.
+pub fn World::clone_clean(self : World) -> World {
+  let chunks : Array[Chunk] = Array(capacity=self.chunks.length())
+  for ch in self.chunks {
+    chunks.push({
+      cx: ch.cx,
+      cz: ch.cz,
+      blocks: ch.blocks.copy(),
+      meta: ch.meta.copy(),
+      light: ch.light.copy(),
+      dirty: true,
+    })
+  }
+  {
+    seed: self.seed,
+    chunks,
+    dirty_list: self.dirty_list.copy(),
+    update_queue: [],
+    update_head: 0,
+    update_queued: {},
   }
 }
 

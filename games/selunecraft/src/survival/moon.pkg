@@ -1,5 +1,6 @@
 import {
   "hoskinson/selunecraft/src/survival/kernel",
+  "hoskinson/selunecraft/src/formal_kernels",
   "hoskinson/selunecraft/src/world",
   "hoskinson/selunecraft/src/physics",
   "moonbitlang/core/math",

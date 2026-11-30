@@ -1,0 +1,11 @@
+import {
+  "moonbitlang/core/json",
+  "hoskinson/jenevelle/src" @web,
+}
+
+options(
+  targets: {
+    "web_api_js.mbt": [ "js" ],
+    "web_api_other.mbt": [ "native", "wasm", "wasm-gc" ],
+  },
+)

@@ -1,0 +1,5 @@
+import {
+  "hoskinson/jenevelle/codegen" @codegen,
+}
+
+pkgtype(kind: "executable")

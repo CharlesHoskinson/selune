@@ -109,8 +109,12 @@ ensure_mbt_native_bin() {
     [ -d "$mod_dir/.mooncakes" ] && [ -f "$mod_dir/moon.lock" ] && frozen_flag=(--frozen)
     (
       cd "$mod_dir"
+      local pkg_args=()
       if [ -n "$pkg_arg" ]; then
-        run_scoped moon build "${frozen_flag[@]}" --target native --release --deny-warn "$pkg_arg"
+        IFS=' ' read -r -a pkg_args <<< "$pkg_arg" || true
+      fi
+      if [ "${#pkg_args[@]}" -gt 0 ]; then
+        run_scoped moon build "${frozen_flag[@]}" --target native --release --deny-warn "${pkg_args[@]}"
       else
         run_scoped moon build "${frozen_flag[@]}" --target native --release --deny-warn
       fi
@@ -155,6 +159,7 @@ Platform & Agent Tools (100% Pure MoonBit):
   identity <subcmd> [args...]   Invoke native MoonBit content-addressed digest CLI (libs/identity)
   mcp <args...>                 Invoke the stateless MCP 2026-07-28 server or `mcp test` (libs/mcp)
   cells <args...>               Invoke native MoonBit worktree cells controller (libs/cells)
+  dreamscape <subcmd> [args...] Invoke native MoonBit Dreamscape RAM disk & context engine (libs/ramdisk; aliases: ramdisk, context)
   mars <subcmd> [args...]       Invoke native MoonBit MARS 1.0 compiler (libs/mars)
   adapter <subcmd> [args...]    Validate/list/resolve Language & Library adapters (libs/adapter)
   wiki <subcmd> [args...]       Query, lint, inspect SIM, or tail logs in llm-wiki/ (wiki-tool)
@@ -169,6 +174,7 @@ Examples:
   ./bin/selune adapter list plugins
   ./bin/selune hello
   ./bin/selune test cli
+  ./bin/selune dreamscape status --mount /mnt/ai-scratch --json
   ./bin/selune mars check mars-next/examples/token_escrow/obligations.mars --fresh
   ./bin/selune mars self-test
   ./bin/selune prove all
@@ -643,6 +649,13 @@ cmd_cells() {
   exec "$bin" "$@"
 }
 
+cmd_dreamscape() {
+  local mod_dir="$REPO_ROOT/libs/ramdisk"
+  local bin="$mod_dir/_build/native/release/build/cmd/cmd.exe"
+  ensure_mbt_native_bin "$mod_dir" "$bin" "--package hoskinson/agentic_ramdisk/cmd" "${SELUNE_REBUILD_DREAMSCAPE:-${SELUNE_REBUILD_RAMDISK:-0}}"
+  exec "$bin" "$@"
+}
+
 cmd_mars() {
   if [ "${1:-}" = "--impl" ] || [[ "${1:-}" == --impl=* ]]; then
     die "The legacy --impl flag has been removed; MARS 1.0 runs purely on the native MoonBit libs/mars compiler."
@@ -708,7 +721,7 @@ Usage: selune prove [--machine-int] [pkg|all]
 Runs `moon prove` on:
   - No argument:   `libs/queue/proofs`, `beta-app/ledgerflow/packages/ledger/kernel`, and `games/selunecraft/src/survival/kernel`
   - `all`:         every proof package across libs/, beta-app/, benchmark/, llm-wiki/, site/, and games/selunecraft/
-  - Shorthands:    `queue`, `ledgerflow`, `selunecraft`, `cells`, `hello`
+  - Shorthands:    `queue`, `ledgerflow`, `selunecraft`, `cells`, `jenevelle`, `dreamscape`, `hello`
   - Any path:      relative to repo root or cwd (auto-locates enclosing moon.mod)
 
 Options:
@@ -751,6 +764,8 @@ EOF
         for p in \
           "libs/queue/proofs" \
           "libs/cells/proofs" \
+          "libs/jenevelle/proofs" \
+          "libs/ramdisk/proofs" \
           "libs/toolchain/proofs" \
           "libs/facts/proofs" \
           "libs/policy/proofs" \
@@ -767,6 +782,8 @@ EOF
         ;;
       queue)       prove_target_path "libs/queue/proofs" ;;
       cells)       prove_target_path "libs/cells/proofs" ;;
+      jenevelle)   prove_target_path "libs/jenevelle/proofs" ;;
+      dreamscape|ramdisk) prove_target_path "libs/ramdisk/proofs" ;;
       ledgerflow)  prove_target_path "beta-app/ledgerflow/packages/ledger/kernel" ;;
       selunecraft) prove_target_path "games/selunecraft/src/survival/kernel" ;;
       hello)       prove_target_path "examples/hello-selune" ;;
@@ -950,6 +967,7 @@ case "$SUBCMD" in
   spec-build)          cmd_spec_build "$@" ;;
   verify-lean)         [ -x "$REPO_ROOT/spec/verify_lean.sh" ] || die "spec/verify_lean.sh not found"; exec "$REPO_ROOT/spec/verify_lean.sh" "$@" ;;
   cells)               cmd_cells "$@" ;;
+  dreamscape|ramdisk|context) cmd_dreamscape "$@" ;;
   mars)                cmd_mars "$@" ;;
   wiki)                cmd_wiki "$@" ;;
   prove)               cmd_prove "$@" ;;

@@ -1,0 +1,201 @@
+{
+  "version": 1,
+  "requirements": [
+    {
+      "id": "SWB-001",
+      "uid": "72f7821a-d651-4a33-bfea-6d940f2f2068",
+      "statement": "When libs/web compiles on js, wasm-gc, or native with --frozen --deny-warn, Sel\u00fbne Web shall expose identical per-target .mbti public interfaces including an opaque DomEl handle type and nullable DOM lookups returning DomEl?, operating as a live browser runtime on js and as a deterministic headless runtime returning typed unsupported outcomes on native and wasm-gc unless explicit JS import glue is enabled, without external package downloads.",
+      "statement_digest": "sha256-ears-utf8-v1:35c29ae89dc26ef9b6f4c96edb4781cae3b814164784c5f5a9e5d5fccbe7bf26",
+      "specification": "specs/webidl-bindings/spec.md#requirement-swb-001-target-split-webidl-parity"
+    },
+    {
+      "id": "SWB-002",
+      "uid": "f145d23c-2c30-4b56-bece-fea0bb6739fa",
+      "statement": "When the WebIDL subset generator runs on the curated interface manifest, Sel\u00fbne Web shall emit matching JS FFI bindings and non-JS target stubs with zero signature drift.",
+      "statement_digest": "sha256-ears-utf8-v1:ac2712be6cfae40a815a480dd7fb732e5fd30946a903093b8519f8364b601dc5",
+      "specification": "specs/webidl-bindings/spec.md#requirement-swb-002-curated-webidl-codegen-parity"
+    },
+    {
+      "id": "SWB-003",
+      "uid": "9744c194-9430-469c-9db7-1ec3fde98c09",
+      "statement": "When a browser DOM event fires on a mounted element or global target, Sel\u00fbne Web shall deliver a plain immutable MoonBit payload struct rather than leaking raw host event handles into application update logic.",
+      "statement_digest": "sha256-ears-utf8-v1:cd14b7daea9af51ba07beceb3414f130f92ca4efcf9817d7fd81885cda2da171",
+      "specification": "specs/webidl-bindings/spec.md#requirement-swb-003-normalized-browser-event-payloads"
+    },
+    {
+      "id": "SWB-004",
+      "uid": "95be91d9-c99e-4d9e-b8f2-f58137eb68a6",
+      "statement": "When an application mounts a component tree onto any implementation of the Host trait, Sel\u00fbne Web shall execute all DOM mutations and event lookups exclusively through Host operations.",
+      "statement_digest": "sha256-ears-utf8-v1:8dc64b967583e6db0ed55106371b6662a056e185316707884b54e6540c9e7041",
+      "specification": "specs/host-tea-runtime/spec.md#requirement-swb-004-host-agnostic-renderer-boundary"
+    },
+    {
+      "id": "SWB-005",
+      "uid": "514fc36b-8425-4bdc-b773-03564a3c49ce",
+      "statement": "When a component updates its model, Sel\u00fbne Web shall re-render only dirty components in parent-before-child flush order and reconcile keyed children without duplicating or dropping nodes.",
+      "statement_digest": "sha256-ears-utf8-v1:646268afcd9f56b43870ea792cec92f5145e380e5861fa8160b40d421b67e9da",
+      "specification": "specs/host-tea-runtime/spec.md#requirement-swb-005-component-bounded-keyed-diff"
+    },
+    {
+      "id": "SWB-006",
+      "uid": "b678f36c-9e8c-4d2d-8dfc-369122d96faf",
+      "statement": "When an update transition emits a keyed command in Latest cancellation mode for a component-scoped key while a prior command with that same owner and key is still running, Sel\u00fbne Web shall invoke the prior command's abort handle, discard any stale completion separately from cancellation, and advance a wrapping epoch or reject generation exhaustion without silently saturating.",
+      "statement_digest": "sha256-ears-utf8-v1:8a68f0b937e6e525f29b4212bc119781c9c2bf5cc71adc45f2d7cf98cb616b8d",
+      "specification": "specs/host-tea-runtime/spec.md#requirement-swb-006-explicit-commands-with-switch-mode-cancellation"
+    },
+    {
+      "id": "SWB-007",
+      "uid": "2db08dda-5d31-447e-9e2b-f6fd238433f0",
+      "statement": "When a render commit preserves an existing focused node or an update transition emits a DOM ref command such as Focus, Blur, ScrollIntoView, Measure, or Select, Sel\u00fbne Web shall preserve focus across non-replacing updates and execute ref commands immediately after the render commit in the same browser task and synchronously after commit on TestHost, ignoring stale unmounted refs without crashing.",
+      "statement_digest": "sha256-ears-utf8-v1:0d1f4a83097bda2d52f8f8ddd67f3c1d31fc918c2f51d3ad54fa9f156661b810",
+      "specification": "specs/host-tea-runtime/spec.md#requirement-swb-007-post-commit-ref-commands-and-focus-preservation"
+    },
+    {
+      "id": "SWB-008",
+      "uid": "a7574bc3-6b6d-4d92-b952-bc5ad45f91c6",
+      "statement": "When a delegated event matches an element handler with prevent_default enabled, BrowserHost shall invoke preventDefault synchronously only if the handler produces a message, without calling stopPropagation on document capture listeners.",
+      "statement_digest": "sha256-ears-utf8-v1:c367ee389e7b54a76021c521bd97e22d6750ca5565ef7f4811aaa63a8581f255",
+      "specification": "specs/browser-host-semantics/spec.md#requirement-swb-008-delegated-document-event-dispatch-and-default-prevention"
+    },
+    {
+      "id": "SWB-009",
+      "uid": "98622fa2-b06c-4be0-accc-932f975d0c65",
+      "statement": "While an IME is composing in a controlled input or textarea, BrowserHost shall defer writing the model value to the DOM until compositionend or abort on blur or unmount; otherwise it shall skip matching writes, preserve UTF-16 caret endpoints and selection direction, bypass selection-unsupported types such as email or number, and reconcile checked and select controls via DOM properties.",
+      "statement_digest": "sha256-ears-utf8-v1:3c5e8d742f1dd3955814197581ef9d5a0986b1eeaf5f22b7243a207541e87ac6",
+      "specification": "specs/browser-host-semantics/spec.md#requirement-swb-009-controlled-inputs-with-ime-and-selection-preservation"
+    },
+    {
+      "id": "SWB-010",
+      "uid": "7a749f23-05ce-4f37-9e26-c3b493d7071d",
+      "statement": "When BrowserHost commits modal dialog elements and popovers in the same flush, BrowserHost shall open modal dialogs in document order before popovers, record each modal's opener focus target, restore focus to the opener or a declared fallback when a top modal closes via model update or native Escape or close events, support non-top modal removal without corrupting top focus, and reject depth overflow without altering active modals.",
+      "statement_digest": "sha256-ears-utf8-v1:9e70418744bbe7a14fb039c9d95548eeb3e48a78e912170ae49c2fd29d5efe23",
+      "specification": "specs/browser-host-semantics/spec.md#requirement-swb-010-modal-dialog-stack-and-popover-top-layer-order"
+    },
+    {
+      "id": "SWB-011",
+      "uid": "70649c37-2288-404c-b614-87b509b66686",
+      "statement": "While a modal dialog is open or an explicit modal_hold token is active in the document, keyboard shortcut subscriptions without while_modal enabled shall not fire for background actions, and releasing all modal dialogs and modal_hold tokens shall re-enable background shortcuts immediately.",
+      "statement_digest": "sha256-ears-utf8-v1:71298e73c3ba16db0315e131b2af5985f33f8b6101a26670f4e7d967c71fa675",
+      "specification": "specs/browser-host-semantics/spec.md#requirement-swb-011-global-subscriptions-and-modal-aware-shortcuts"
+    },
+    {
+      "id": "SWB-012",
+      "uid": "e77b90eb-2f5b-407e-83ba-6a12ef1eb533",
+      "statement": "When a StoragePort commit stages into a unique per-write buffer key with an expected_rev compare-and-swap check and fails due to quota exhaustion, security denial, index write error, read corruption, revision conflict, or revision exhaustion, Sel\u00fbne Web shall keep the previously committed buffer and revision readable without data loss.",
+      "statement_digest": "sha256-ears-utf8-v1:e8c9df51c0eb20bac5716429fa0fad9afee2a39ab43635dc68504a10d2c56768",
+      "specification": "specs/testable-browser-ports/spec.md#requirement-swb-012-atomic-double-buffered-storage-port-with-rollback"
+    },
+    {
+      "id": "SWB-013",
+      "uid": "8437d837-463f-4add-9062-ac79bc9cd084",
+      "statement": "When a test replaces browser clock, animation frame, media query, or file ports with deterministic mock implementations, Sel\u00fbne Web shall advance frames and resolve reads identically across native, js, and wasm-gc.",
+      "statement_digest": "sha256-ears-utf8-v1:43b8632e5da40824dda252f80044a1fd1ab8b9d43d13fb0d93117ab085f59031",
+      "specification": "specs/testable-browser-ports/spec.md#requirement-swb-013-deterministic-time-animation-frame-and-file-ports"
+    },
+    {
+      "id": "SWB-014",
+      "uid": "52878040-c5be-4a77-b182-28bf1c23ddc1",
+      "statement": "While browser audio is muted or before any AudioContext gesture unlock, Sel\u00fbne Web shall still dispatch structured audio cue events to caption subscribers without starting Web Audio playback.",
+      "statement_digest": "sha256-ears-utf8-v1:73d3653c47ad8b69d3580808e2a2d77c98f0bc2efdf020f537f24dd7f7919adf",
+      "specification": "specs/testable-browser-ports/spec.md#requirement-swb-014-muted-and-autoplay-safe-audio-port"
+    },
+    {
+      "id": "SWB-015",
+      "uid": "904d99c7-e4eb-4a3b-923a-9a8f924ef451",
+      "statement": "When HtmlServer renders a view tree to HTML or HtmlHydrate adopts a server-rendered control whose live value differs from both the server HTML and the initial model, Sel\u00fbne Web shall serialize strictly under the shared safe HTML and URL policy and replay pre-hydration user or autofill edits through the control's handler before reconciling.",
+      "statement_digest": "sha256-ears-utf8-v1:ccc94bcc016e18b6f837ea7a5b0047e32b12b1ccd897797cb792024cee275aff",
+      "specification": "specs/ssr-hydration-and-routing/spec.md#requirement-swb-015-safe-html-serialization-and-pre-hydration-input-adoption"
+    },
+    {
+      "id": "SWB-016",
+      "uid": "3c407435-0577-4a2c-8f61-655b6ed7c4be",
+      "statement": "When a user activates an unmodified same-origin link whose URL matches a declared route and click handling was not cancelled, BrowserRouter shall navigate via the History API without full page reload.",
+      "statement_digest": "sha256-ears-utf8-v1:d3d1af92c9e01ad0b25ee4f9284c6d7c19205fc73f65f96aa6b7dc8dfbdebe32",
+      "specification": "specs/ssr-hydration-and-routing/spec.md#requirement-swb-016-typed-url-router-with-link-interception"
+    },
+    {
+      "id": "SWB-017",
+      "uid": "90ae31b0-4e23-4403-8a50-5a8a264e0e79",
+      "statement": "When a component tree mounts on TestHost with an in-memory MessageLog, Sel\u00fbne Web shall settle queued renders, commands, and subscriptions deterministically and expose structured replay and inspection snapshots compatible with libs/mcp.",
+      "statement_digest": "sha256-ears-utf8-v1:28e3012e3c96b998583f3f95978d2a330599f0420de70f0876f18c5156a5deb3",
+      "specification": "specs/testing-devtools-and-kit/spec.md#requirement-swb-017-deterministic-testhost-messagelog-replay-and-mcp-inspection"
+    },
+    {
+      "id": "SWB-018",
+      "uid": "798438a0-2a1c-40e3-ae62-2df964cf2389",
+      "statement": "When an application uses any of the eight web/kit headless state machines (Dialog, Popover, Menu, Tabs, Toast, Form, VirtualList, FocusTrap), Sel\u00fbne Web shall maintain bounded selection and window indices and emit WAI-ARIA attributes without requiring browser styling or JS runtime dependencies.",
+      "statement_digest": "sha256-ears-utf8-v1:44394b89903dee0ef143c31539ecc4e94b2e301f4c140de3d97096fb4d843601",
+      "specification": "specs/testing-devtools-and-kit/spec.md#requirement-swb-018-accessible-headless-widget-state-machines"
+    },
+    {
+      "id": "SWB-019",
+      "uid": "80308cd7-65cd-4054-9d83-41f63c78bc6d",
+      "statement": "When two browser tabs concurrently commit different payloads to the same StoragePort record from the same expected_rev, Sel\u00fbne Web shall isolate writers via unique per-write staging keys under a shared Web Lock or transactional backend so at most one commit succeeds, readers always observe a complete committed revision and payload pair, and terminating either writer before index publication preserves the prior committed record.",
+      "statement_digest": "sha256-ears-utf8-v1:4519ff1166e84906528010e09c18a8dcbb658a350f97abebc68de4bce9e67a98",
+      "specification": "specs/testable-browser-ports/spec.md#requirement-swb-019-concurrent-cross-tab-storage-publication"
+    },
+    {
+      "id": "SWB-020",
+      "uid": "da131b60-1f5e-48de-a1fb-7b797c7a4e30",
+      "statement": "When StoragePort reads a record or probes multi-writer publication capability, Sel\u00fbne Web shall execute a single tagged storage read distinguishing absent, empty string, security denial, quota exhaustion, unsupported concurrency, and read corruption, validate payload checksums, and fall back to the intact backup slot while reporting the corruption fault.",
+      "statement_digest": "sha256-ears-utf8-v1:ef9f847aa420025853ce79350c6ea83795621c6002f70482c819b4ef67a64cf1",
+      "specification": "specs/testable-browser-ports/spec.md#requirement-swb-020-storage-capability-and-single-read-integrity"
+    },
+    {
+      "id": "SWB-021",
+      "uid": "b7a060ac-9bb6-4008-826b-9529a3ba64aa",
+      "statement": "When HtmlServer serializes HTML or BrowserHost mutates the live DOM, Sel\u00fbne Web shall enforce one shared policy validating tag and attribute grammars, emitting void elements without end tags, refusing or escaping raw-text script and style elements, rejecting string on* attributes and javascript:, data:, or protocol-relative URLs, and embedding hydration payloads with breakout escaping and CSP nonce support.",
+      "statement_digest": "sha256-ears-utf8-v1:655fd6bda2f4b0005119f1ae3d7cce740483dd5ffe5d389f3df7c54f45b722f1",
+      "specification": "specs/ssr-hydration-and-routing/spec.md#requirement-swb-021-safe-html-attribute-url-and-csp-policy"
+    },
+    {
+      "id": "SWB-022",
+      "uid": "7ae87c89-d7ca-4e4b-b2cf-6a186f0114cc",
+      "statement": "When the WebIDL subset generator encounters an unsupported WebIDL construct or a browser-only binding is invoked on a non-browser target without JS import glue, Sel\u00fbne Web shall fail generation with a declaration diagnostic without partially updating output files and shall return an explicit typed unsupported outcome at runtime.",
+      "statement_digest": "sha256-ears-utf8-v1:19f3339557c9cd09c205e4c0bcbe1cd8e0bf8bffec780673cc3f44ef9ae803eb",
+      "specification": "specs/webidl-bindings/spec.md#requirement-swb-022-webidl-generator-diagnostics-and-target-contract"
+    },
+    {
+      "id": "SWB-023",
+      "uid": "445bd704-4e55-4cec-97a7-b337238e247d",
+      "statement": "When the renderer mutates, moves, removes, sets attributes or DOM properties, registers listeners, queries selection, measures, or scrolls through the Host trait, Sel\u00fbne Web shall enforce opaque host-scoped generation-tagged NodeId handles, preserve surviving node identities on keyed reorder, and reject foreign handles, freed handles, duplicate sibling keys, and tree cycles before mutation.",
+      "statement_digest": "sha256-ears-utf8-v1:bf38e5bfa8d06c873f3fd89acd75522e8ba88e6019d1283f37227ffd9d18461e",
+      "specification": "specs/host-tea-runtime/spec.md#requirement-swb-023-complete-host-trait-boundary-and-opaque-handle-safety"
+    },
+    {
+      "id": "SWB-024",
+      "uid": "e70ffb05-8c9c-482a-b569-1ac562fe59f3",
+      "statement": "When a component runs Latest, Queue, or Concurrent commands, changes its active subscriptions, flushes dirty updates, or unmounts, Sel\u00fbne Web shall enforce FIFO ordering for Queue and per-instance delivery for Concurrent, tear down removed subscriptions before starting added ones, execute defined deterministic flush scheduling, and cancel and discard all post-unmount completions.",
+      "statement_digest": "sha256-ears-utf8-v1:1d0ca58d34f3aba87c1100cc02449a03db846e0200a9ffa81324dc664fcaba6d",
+      "specification": "specs/host-tea-runtime/spec.md#requirement-swb-024-command-modes-unmount-teardown-and-subscription-lifecycle"
+    },
+    {
+      "id": "SWB-025",
+      "uid": "499e25e6-cfee-4ca3-af46-b8c6d569906b",
+      "statement": "When BrowserHost registers listeners or receives nested or re-entrant DOM events during render commit or post-commit ref commands, Sel\u00fbne Web shall reject passive handlers configured with prevent_default, coordinate capture-phase delegation with bubble-phase router listeners, follow deterministic nested handler ordering, and queue re-entrant DOM messages to run in FIFO order after the active flush completes.",
+      "statement_digest": "sha256-ears-utf8-v1:d25163861203feb0026ebfa560c1d5acb93f5af6968b251aed0cc027db74d341",
+      "specification": "specs/browser-host-semantics/spec.md#requirement-swb-025-event-phasing-passive-guard-and-reentrant-dispatch"
+    },
+    {
+      "id": "SWB-026",
+      "uid": "d1d68f61-79e3-4473-a0d2-62eb381cb0a2",
+      "statement": "When HtmlHydrate adopts controls or BrowserRouter handles navigation, Sel\u00fbne Web shall replay live text, checked, selected, and composing edits once with subtree mismatch recovery, and shall intercept links only at bubble phase on primary unmodified clicks without target or download for normalized same-origin http(s) routes, handling popstate once, unmatched fallbacks, and focus or scroll restoration.",
+      "statement_digest": "sha256-ears-utf8-v1:464026b49e6a7ee54d20d64f686c361ea478e8216b5af75539eb75580997affb",
+      "specification": "specs/ssr-hydration-and-routing/spec.md#requirement-swb-026-pre-hydration-replay-and-router-navigation-guards"
+    },
+    {
+      "id": "SWB-027",
+      "uid": "f38fd74f-1ebd-4e7c-8de1-8f554765f6ce",
+      "statement": "When a bounded MessageLog evicts an entry or an application enables the libs/mcp inspection and dispatch bridge, Sel\u00fbne Web shall snapshot the base model at the eviction boundary so every retained cursor replays deterministically with effects suppressed under a bounded settle limit, and shall keep the MCP bridge disabled by default while validating all inbound dispatch payloads as untrusted data.",
+      "statement_digest": "sha256-ears-utf8-v1:8df010e30df82048c0d2505907830a2cc14514999e6e03dbe91711aa6632da74",
+      "specification": "specs/testing-devtools-and-kit/spec.md#requirement-swb-027-messagelog-eviction-replay-baseline-and-mcp-security"
+    },
+    {
+      "id": "SWB-028",
+      "uid": "321a8f62-8686-45c1-8d04-3d2ec84eb6aa",
+      "statement": "When a user interacts via keyboard or assistive technology with Dialog, Popover, Menu, Tabs, Toast, Form, VirtualList, or FocusTrap from web/kit, Sel\u00fbne Web shall enforce each widget's specified keyboard navigation, focus containment and restoration, dismissal behavior, and WAI-ARIA role and state attributes deterministically across TestHost and BrowserHost.",
+      "statement_digest": "sha256-ears-utf8-v1:1ad31c2442bd7743c890c7d975fb694b7c252a8bc92b9aa48e6e26e27476eddc",
+      "specification": "specs/testing-devtools-and-kit/spec.md#requirement-swb-028-headless-kit-keyboard-focus-and-aria-acceptance"
+    }
+  ]
+}

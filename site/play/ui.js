@@ -31,6 +31,8 @@ export class GameUI {
     Object.assign(this, { mbt, audio, atlasPixels, onSelectSlot, onCloseScreen, onRespawn, onToast: onToast || (() => {}) });
     this.activeScreen = this.containerPos = this.lastInventory = null;
     this.lastVitalsKey = this.lastLunarKey = this.lastHotbarKey = "";
+    this.lastFurnaceSlotSig = "";
+    this.lastFurnaceMeterSig = "";
     this.deathShown = false;
     this.dom = Object.fromEntries(Object.entries(DOM_IDS).map(([k, id]) => [k, document.getElementById(id)]));
     this._bindModalEvents();
@@ -52,7 +54,7 @@ export class GameUI {
 
   _buildInitialHotbar() {
     if (!this.dom.hotbar) return;
-    this.dom.hotbar.innerHTML = "";
+    this.dom.hotbar.replaceChildren();
     for (let i = 0; i < 9; i++) {
       const btn = document.createElement("button");
       btn.type = "button"; btn.className = "hotbar-slot" + (i === 0 ? " selected" : ""); btn.dataset.slot = String(i);
@@ -61,7 +63,11 @@ export class GameUI {
     }
   }
 
-  isModalOpen() { return this.activeScreen !== null || this.deathShown; }
+  isModalOpen() {
+    return this.activeScreen !== null ||
+      this.deathShown ||
+      window.__SELUNECRAFT_MBT__?.isMenuModalOpen?.() === "true";
+  }
   hasV2Inventory() { return typeof this.mbt.mc_inventory === "function"; }
 
   fetchInventory() {
@@ -134,7 +140,7 @@ export class GameUI {
     this.dom.hotbar.querySelectorAll(".hotbar-slot").forEach((btn, idx) => {
       const s = hb.slots[idx];
       btn.classList.toggle("selected", Boolean(s?.selected));
-      btn.innerHTML = "";
+      btn.replaceChildren();
       const num = document.createElement("span"); num.className = "slot-num"; num.textContent = s?.num || String(idx + 1);
       btn.appendChild(num); btn.title = s?.tooltip || `[${idx + 1}] Empty`;
       this._populateSlotVm(btn, s);
@@ -152,6 +158,7 @@ export class GameUI {
 
   openScreen(name, pos = null) {
     this.activeScreen = name; this.containerPos = pos;
+    this.lastFurnaceSlotSig = ""; this.lastFurnaceMeterSig = "";
     try { if (document.pointerLockElement) document.exitPointerLock?.(); } catch {}
     if (name === "furnace" && pos) this.mbt.mc_furnace_state(pos.x, pos.y, pos.z);
     if (name === "chest" && pos) this.mbt.mc_chest_open(pos.x, pos.y, pos.z);
@@ -160,14 +167,17 @@ export class GameUI {
       this.dom[k]?.classList.toggle("hidden", name !== s);
     }
     if (this.audio) { if (name === "chest") this.audio.playChestOpen(pos); else this.audio.playUiClick(); }
-    this.refreshActiveScreen();
+    this.refreshActiveScreen(false);
+    window.__SELUNECRAFT_MBT__?.onContainerScreenChanged?.(name);
   }
 
   closeScreen(notify = true) {
     if (!this.activeScreen) return;
     this.activeScreen = this.containerPos = null;
+    this.lastFurnaceSlotSig = ""; this.lastFurnaceMeterSig = "";
     for (const k of ["backdrop", "screenInventory", "screenCrafting", "screenFurnace", "screenChest", "cursorStack"]) this.dom[k]?.classList.add("hidden");
     try { this.mbt.mc_close_container(); } catch {}
+    window.__SELUNECRAFT_MBT__?.onContainerScreenChanged?.("");
     if (notify) this.onCloseScreen?.();
   }
 
@@ -180,10 +190,18 @@ export class GameUI {
     return btn;
   }
 
-  _renderSlotList(el, vms, onClick) {
+  _renderSlotList(el, vms, onClick, assignFirstFallbackId = false) {
     if (!el || !Array.isArray(vms)) return;
-    el.innerHTML = "";
-    for (const s of vms) el.appendChild(this._makeSlotButton(s, (b, sh) => onClick(s.index, b, sh)));
+    el.replaceChildren();
+    let firstAssigned = false;
+    for (const s of vms) {
+      const btn = this._makeSlotButton(s, (b, sh) => onClick(s.index, b, sh));
+      if (assignFirstFallbackId && !firstAssigned) {
+        btn.id = "sc-inv-slot-0";
+        firstAssigned = true;
+      }
+      el.appendChild(btn);
+    }
   }
 
   _invClick(slotIdx, button, shift) { this.audio?.playUiClick(); this.mbt.mc_inv_click(slotIdx, button, shift); this.refreshActiveScreen(); }
@@ -194,11 +212,54 @@ export class GameUI {
     this.refreshActiveScreen();
   }
 
-  refreshActiveScreen() {
+  _furnaceSlotSignature(vm) {
+    const f = vm.furnace;
+    const keyOf = (s) => s?.occupied ? `${s.id || ""}:${s.count || 0}:${s.durability ?? ""}:${s.tileId ?? ""}` : "_";
+    const listKey = (arr) => Array.isArray(arr) ? arr.map(keyOf).join(",") : "";
+    const cur = vm.cursor?.visible ? `1:${keyOf(vm.cursor.slot)}:${vm.cursor.countLabel || ""}` : "0";
+    return `${keyOf(f.input)}|${keyOf(f.fuel)}|${keyOf(f.output)}|${listKey(vm.inventory?.backpack)}|${listKey(vm.inventory?.hotbar)}|${cur}`;
+  }
+
+  refreshActiveScreen(fromFrameLoop = false) {
     if (!this.activeScreen) return;
     const pos = this.containerPos || { x: 0, y: 0, z: 0 };
     const vm = parseJson(this.mbt.mc_ui_frame_vm(this.activeScreen, pos.x | 0, pos.y | 0, pos.z | 0, this.deathShown, ""));
     if (!vm) return;
+
+    if (this.activeScreen === "furnace" && vm.furnace) {
+      const f = vm.furnace;
+      const slotSig = this._furnaceSlotSignature(vm);
+      const meterSig = `${f.status}|${Boolean(f.burning)}|${f.burnHeight}|${f.burnLabel}|${f.smeltWidth}|${f.smeltLabel}`;
+      if (fromFrameLoop && slotSig === this.lastFurnaceSlotSig && meterSig === this.lastFurnaceMeterSig) {
+        return;
+      }
+      if (meterSig !== this.lastFurnaceMeterSig) {
+        this.lastFurnaceMeterSig = meterSig;
+        if (this.dom.furnaceStatus) { this.dom.furnaceStatus.textContent = f.status; this.dom.furnaceStatus.classList.toggle("burning", Boolean(f.burning)); }
+        if (this.dom.furnaceFlameFill) this.dom.furnaceFlameFill.style.height = f.burnHeight;
+        if (this.dom.furnaceBurnLabel) this.dom.furnaceBurnLabel.textContent = f.burnLabel;
+        if (this.dom.furnaceProgressFill) this.dom.furnaceProgressFill.style.width = f.smeltWidth;
+        if (this.dom.furnaceProgressLabel) this.dom.furnaceProgressLabel.textContent = f.smeltLabel;
+      }
+      if (!fromFrameLoop || slotSig !== this.lastFurnaceSlotSig) {
+        this.lastFurnaceSlotSig = slotSig;
+        this.fetchInventory();
+        this._renderCursorVm(vm.cursor);
+        const onClick = (slot, b, sh) => { this.audio?.playUiClick(); this.mbt.mc_furnace_click(slot, b, sh); this.refreshActiveScreen(false); };
+        for (const [el, s, idx] of [[this.dom.furnaceInput, f.input, 0], [this.dom.furnaceFuel, f.fuel, 1], [this.dom.furnaceOutput, f.output, 2]]) {
+          if (el) {
+            el.replaceChildren();
+            const btn = this._makeSlotButton(s, (b, sh) => onClick(idx, b, sh));
+            if (idx === 0) btn.id = "sc-inv-slot-0";
+            el.appendChild(btn);
+          }
+        }
+        this._renderSlotList(this.dom.furnaceBackpack, vm.inventory.backpack, (i, b, sh) => onClick(3 + i, b, sh));
+        this._renderSlotList(this.dom.furnaceHotbar, vm.inventory.hotbar, (i, b, sh) => onClick(3 + i, b, sh));
+      }
+      return;
+    }
+
     this.fetchInventory();
     this._renderCursorVm(vm.cursor);
 
@@ -207,35 +268,20 @@ export class GameUI {
       this._renderSlotList(t ? this.dom.tableCraftGrid : this.dom.invCraftGrid, vm.inventory.craftGrid, (i, b, sh) => this._invClick(i, b, sh));
       const outEl = t ? this.dom.tableCraftOut : this.dom.invCraftOut;
       if (outEl) {
-        outEl.innerHTML = "";
+        outEl.replaceChildren();
         const btn = this._makeSlotButton(vm.inventory.craftPreview, () => this._craftConfirm(t ? 3 : 2));
         if (vm.inventory.craftReady) btn.classList.add("craft-ready");
         outEl.appendChild(btn);
       }
-      this._renderSlotList(t ? this.dom.tableBackpack : this.dom.invBackpack, vm.inventory.backpack, (i, b, sh) => this._invClick(i, b, sh));
+      this._renderSlotList(t ? this.dom.tableBackpack : this.dom.invBackpack, vm.inventory.backpack, (i, b, sh) => this._invClick(i, b, sh), true);
       this._renderSlotList(t ? this.dom.tableHotbar : this.dom.invHotbar, vm.inventory.hotbar, (i, b, sh) => this._invClick(i, b, sh));
-      return;
-    }
-
-    if (this.activeScreen === "furnace" && vm.furnace) {
-      const f = vm.furnace, onClick = (slot, b, sh) => { this.audio?.playUiClick(); this.mbt.mc_furnace_click(slot, b, sh); this.refreshActiveScreen(); };
-      for (const [el, s, idx] of [[this.dom.furnaceInput, f.input, 0], [this.dom.furnaceFuel, f.fuel, 1], [this.dom.furnaceOutput, f.output, 2]]) {
-        if (el) { el.innerHTML = ""; el.appendChild(this._makeSlotButton(s, (b, sh) => onClick(idx, b, sh))); }
-      }
-      if (this.dom.furnaceStatus) { this.dom.furnaceStatus.textContent = f.status; this.dom.furnaceStatus.classList.toggle("burning", Boolean(f.burning)); }
-      if (this.dom.furnaceFlameFill) this.dom.furnaceFlameFill.style.height = f.burnHeight;
-      if (this.dom.furnaceBurnLabel) this.dom.furnaceBurnLabel.textContent = f.burnLabel;
-      if (this.dom.furnaceProgressFill) this.dom.furnaceProgressFill.style.width = f.smeltWidth;
-      if (this.dom.furnaceProgressLabel) this.dom.furnaceProgressLabel.textContent = f.smeltLabel;
-      this._renderSlotList(this.dom.furnaceBackpack, vm.inventory.backpack, (i, b, sh) => onClick(3 + i, b, sh));
-      this._renderSlotList(this.dom.furnaceHotbar, vm.inventory.hotbar, (i, b, sh) => onClick(3 + i, b, sh));
       return;
     }
 
     if (this.activeScreen === "chest" && vm.chest) {
       const c = vm.chest, onClick = (slot, b, sh) => { this.audio?.playUiClick(); this.mbt.mc_chest_click(slot, b, sh); this.refreshActiveScreen(); };
       if (this.dom.chestPosLabel) this.dom.chestPosLabel.textContent = c.posLabel;
-      this._renderSlotList(this.dom.chestStorage, c.slots, onClick);
+      this._renderSlotList(this.dom.chestStorage, c.slots, onClick, true);
       this._renderSlotList(this.dom.chestBackpack, vm.inventory.backpack, (i, b, sh) => onClick(27 + i, b, sh));
       this._renderSlotList(this.dom.chestHotbar, vm.inventory.hotbar, (i, b, sh) => onClick(27 + i, b, sh));
     }

@@ -41,9 +41,15 @@ echo "=== [1/5] Building MoonBit release artifacts in ${SCRIPT_DIR} ==="
   moon build --target js --release --deny-warn src/launcher
 )
 
-BUILT_WEB_JS="${SCRIPT_DIR}/_build/js/release/build/src/web/web.js"
-BUILT_WEB_WASM="${SCRIPT_DIR}/_build/wasm-gc/release/build/src/web/web.wasm"
-BUILT_LAUNCHER_JS="${SCRIPT_DIR}/_build/js/release/build/src/launcher/launcher.js"
+if [[ -f "${SCRIPT_DIR}/moon.work" ]]; then
+  BUILT_WEB_JS="${SCRIPT_DIR}/_build/js/release/build/hoskinson/selunecraft/src/web/web.js"
+  BUILT_WEB_WASM="${SCRIPT_DIR}/_build/wasm-gc/release/build/hoskinson/selunecraft/src/web/web.wasm"
+  BUILT_LAUNCHER_JS="${SCRIPT_DIR}/_build/js/release/build/hoskinson/selunecraft/src/launcher/launcher.js"
+else
+  BUILT_WEB_JS="${SCRIPT_DIR}/_build/js/release/build/src/web/web.js"
+  BUILT_WEB_WASM="${SCRIPT_DIR}/_build/wasm-gc/release/build/src/web/web.wasm"
+  BUILT_LAUNCHER_JS="${SCRIPT_DIR}/_build/js/release/build/src/launcher/launcher.js"
+fi
 
 for built in "${BUILT_WEB_JS}" "${BUILT_WEB_WASM}" "${BUILT_LAUNCHER_JS}"; do
   if [[ ! -s "${built}" ]]; then

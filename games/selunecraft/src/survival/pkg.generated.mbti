@@ -46,6 +46,8 @@ pub const STARVE_INTERVAL_MS : Int32 = 4000
 
 pub fn all_recipes() -> Array[Recipe]
 
+pub fn attached_door_drops(@world.World, Int32, Int32, Int32, Bool) -> Array[ItemDrop]
+
 pub fn attached_torch_drops(@world.World, Int32, Int32, Int32) -> Array[ItemDrop]
 
 pub fn begin_mining(BreakProgress, Inventory, Int32, @physics.RayHit) -> Unit
@@ -61,6 +63,10 @@ pub fn craft_confirm(Inventory, Int32) -> Int32
 pub fn craft_preview(FixedArray[Slot], Int32) -> Slot
 
 pub fn difficulty_starvation_floor(Difficulty) -> Int32
+
+pub fn inspect_crafting_recipe(String, Inventory) -> RecipeInspection?
+
+pub fn inspect_furnace_recipes(Furnace) -> FurnaceInspection
 
 pub fn item_from_block(Int32) -> ItemId?
 
@@ -83,6 +89,8 @@ pub fn mode_instant_break(GameMode) -> Bool
 pub fn mode_takes_damage(GameMode) -> Bool
 
 pub fn mode_void_death_y(GameMode) -> Double
+
+pub fn recipes_for_station(String) -> Array[Recipe]
 
 pub fn smelt_output_for(ItemId, Bool) -> (ItemId?, Bool)
 
@@ -155,6 +163,22 @@ pub fn Furnace::drain_as_drops(Self, Double, Double, Double) -> Array[ItemDrop]
 pub fn Furnace::new() -> Self
 pub fn Furnace::tick(Self, Int32, Bool) -> Bool
 
+pub(all) struct FurnaceInspection {
+  primed : Bool
+  active_title : String
+  next_input_name : String
+  expected_output_name : String
+  hint : String
+  recipes : Array[FurnaceRecipeEntry]
+}
+
+pub(all) struct FurnaceRecipeEntry {
+  input_name : String
+  output_name : String
+  note : String
+  active : Bool
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum FurnaceState {
   Idle
@@ -222,6 +246,7 @@ pub(all) enum ItemId {
   TearsCrystal
   Cobblestone
   Planks
+  MoonwoodSlab
   CoalOre
   IronOre
   MoonsteelOre
@@ -254,6 +279,7 @@ pub(all) enum ItemId {
   GlowMutton
   Moonberry
   Starroot
+  StarrootCutting
   BakedStarroot
   WoodPickaxe
   WoodAxe
@@ -263,6 +289,7 @@ pub(all) enum ItemId {
   StoneAxe
   StoneShovel
   StoneSword
+  IronPickaxe
   MoonsteelPickaxe
   MoonsteelAxe
   MoonsteelShovel
@@ -281,6 +308,7 @@ pub fn ItemId::max_durability(Self) -> Int32
 pub fn ItemId::max_stack(Self) -> Int32
 pub fn ItemId::melee_damage(Self) -> Int32
 pub fn ItemId::placeable_block(Self) -> Int32
+pub fn ItemId::repair_material(Self) -> Self?
 pub fn ItemId::tile_id(Self) -> Int32
 pub fn ItemId::to_key(Self) -> String
 pub fn ItemId::tool_kind(Self) -> Int32
@@ -295,10 +323,30 @@ pub(all) struct Recipe {
   needs_table : Bool
 }
 
+pub(all) struct RecipeInspection {
+  id : String
+  output : ItemId
+  output_count : Int32
+  needs_table : Bool
+  width : Int32
+  height : Int32
+  pattern : Array[ItemId?]
+  shapeless : Bool
+  missing : Array[RecipeMissing]
+  craftable : Bool
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum RecipeKind {
   Shaped(Int32, Int32, Array[ItemId?])
   Shapeless(Array[ItemId])
+}
+
+pub(all) struct RecipeMissing {
+  item : ItemId
+  required : Int32
+  have : Int32
+  missing : Int32
 }
 
 pub(all) struct SkyState {

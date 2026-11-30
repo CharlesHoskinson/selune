@@ -246,6 +246,7 @@ extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #|     import fs from "node:fs";
   #|     import os from "node:os";
   #|     import path from "node:path";
+  #|     import crypto from "node:crypto";
   #|     import { spawn } from "node:child_process";
   #|
   #|     const GAME_DIR = process.argv[1];
@@ -257,12 +258,46 @@ extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #|       ".json": "application/json; charset=utf-8",
   #|       ".wasm": "application/wasm",
   #|       ".png": "image/png",
+  #|       ".jpg": "image/jpeg",
   #|       ".svg": "image/svg+xml",
   #|       ".mp3": "audio/mpeg",
   #|       ".md": "text/plain; charset=utf-8",
   #|     };
   #|
+  #|     function buildStrictWebCsp(htmlContent) {
+  #|       const openTag = '<script type="importmap">';
+  #|       const sIdx = htmlContent.indexOf(openTag);
+  #|       const eIdx = sIdx >= 0 ? htmlContent.indexOf("</script>", sIdx + openTag.length) : -1;
+  #|       const importMapBody = sIdx >= 0 && eIdx > sIdx ? htmlContent.slice(sIdx + openTag.length, eIdx) : "";
+  #|       const importMapHash = importMapBody
+  #|         ? " 'sha256-" + crypto.createHash("sha256").update(importMapBody, "utf8").digest("base64") + "'"
+  #|         : "";
+  #|       return "default-src 'self'; " +
+  #|         "script-src 'self'" + importMapHash + "; " +
+  #|         "style-src 'self'; " +
+  #|         "img-src 'self' data:; " +
+  #|         "media-src 'self' blob:; " +
+  #|         "connect-src 'self'; " +
+  #|         "object-src 'none'; " +
+  #|         "base-uri 'self'";
+  #|     }
+  #|
+  #|     function buildStrictLauncherCsp() {
+  #|       return "default-src 'self'; " +
+  #|         "script-src 'self'; " +
+  #|         "style-src 'self'; " +
+  #|         "img-src 'self' data:; " +
+  #|         "media-src 'self' blob:; " +
+  #|         "connect-src 'self'; " +
+  #|         "frame-src 'self'; " +
+  #|         "object-src 'none'; " +
+  #|         "base-uri 'self'";
+  #|     }
+  #|
   #|     function startServer(rootDir) {
+  #|       const webHtml = fs.readFileSync(path.join(rootDir, "web", "index.html"), "utf8");
+  #|       const strictWebCsp = buildStrictWebCsp(webHtml);
+  #|       const strictLauncherCsp = buildStrictLauncherCsp();
   #|       return new Promise((resolve, reject) => {
   #|         const server = http.createServer((req, res) => {
   #|           const urlPath = decodeURIComponent((req.url || "/").split("?")[0]);
@@ -276,14 +311,20 @@ extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #|           }
   #|           const ext = path.extname(abs).toLowerCase();
   #|           const stat = fs.statSync(abs);
-  #|           res.writeHead(200, { "Content-Type": MIME[ext] || "application/octet-stream", "Content-Length": stat.size });
+  #|           const headers = { "Content-Type": MIME[ext] || "application/octet-stream", "Content-Length": stat.size };
+  #|           if (rel === "web/index.html") {
+  #|             headers["Content-Security-Policy"] = strictWebCsp;
+  #|           } else if (rel === "index.html") {
+  #|             headers["Content-Security-Policy"] = strictLauncherCsp;
+  #|           }
+  #|           res.writeHead(200, headers);
   #|           if (req.method === "HEAD") { res.end(); return; }
   #|           fs.createReadStream(abs).pipe(res);
   #|         });
   #|         server.on("error", reject);
   #|         server.listen(0, "127.0.0.1", () => {
   #|           const addr = server.address();
-  #|           resolve({ server, port: addr.port });
+  #|           resolve({ server, port: addr.port, strictWebCsp, strictLauncherCsp });
   #|         });
   #|       });
   #|     }
@@ -385,6 +426,9 @@ extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #|       await cdp.send("Page.enable", {}, sessionId);
   #|       await cdp.send("Runtime.enable", {}, sessionId);
   #|       await cdp.send("Network.enable", {}, sessionId);
+  #|       await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
+  #|         source: "window.__SC_CSP_VIOLATIONS__ = []; document.addEventListener('securitypolicyviolation', (e) => { window.__SC_CSP_VIOLATIONS__.push({ directive: e.violatedDirective, effective: e.effectiveDirective, blocked: e.blockedURI, sample: e.sample || '' }); });",
+  #|       }, sessionId);
   #|       await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false }, sessionId);
   #|
   #|       const consoleErrors = [];
@@ -435,9 +479,9 @@ extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #|         await sleep(200);
   #|       };
   #|
-  #|       const pressKey = async (code, key) => {
-  #|         await cdp.send("Input.dispatchKeyEvent", { type: "rawKeyDown", code, key }, sessionId);
-  #|         await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", code, key }, sessionId);
+  #|       const pressKey = async (code, key, modifiers = 0) => {
+  #|         await cdp.send("Input.dispatchKeyEvent", { type: "rawKeyDown", code, key, modifiers }, sessionId);
+  #|         await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", code, key, modifiers }, sessionId);
   #|       };
   #|
   #|       const clickSelector = async (sel, { frame = null, shift = false } = {}) => {
@@ -584,7 +628,8 @@ extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #|     }
   #|
   #|     async function run() {
-  #|       const { server, port } = await startServer(GAME_DIR);
+  #|       const { server, port, strictWebCsp, strictLauncherCsp } = await startServer(GAME_DIR);
+  #|       const cspHasNoUnsafe = !strictWebCsp.includes("unsafe-") && !strictLauncherCsp.includes("unsafe-");
   #|       let browserProc = null;
   #|       let cdp = null;
   #|       try {
@@ -670,6 +715,7 @@ extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #|         await pLaunch.waitFor("(() => { const sh = document.getElementById('stage-shell'); const f = document.getElementById('game-iframe'); const c = f && f.contentDocument && f.contentDocument.getElementById('gl-canvas'); return sh && !sh.hidden && c && c.width > 0 && c.height > 0; })()", 20000);
   #|         await pLaunch.evalJs("document.getElementById('btn-stage-exit').click()");
   #|         const stageClosed = await pLaunch.evalJs("document.getElementById('stage-shell').hidden === true");
+  #|         const launcherCsp = await pLaunch.evalJs("(window.__SC_CSP_VIOLATIONS__ || []).slice()");
   #|         await pLaunch.close();
   #|
   #|         // --- Check B: SelûneCraft v2 Game (web/index.html) ---
@@ -747,7 +793,8 @@ extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #|         // Open Inventory (E) -> verify 2x2 craft grid + 27 backpack + 9 hotbar -> Esc close
   #|         await pGame.pressKey("KeyE", "e");
   #|         await sleep(120);
-  #|         // Sticks and planks share a world tile. Check the browser's crafting icon path.
+  #|         // Sticks and planks share a world tile. Check the browser's crafting icon path,
+  #|         // plus Survival Depth shared-block items (half blocks and starroot cuttings).
   #|         const stickIconsOk = await pGame.evalJs(\`(async () => {
   #|           const { renderItemIconDataUrl } = await import('./atlas.js');
   #|           const engine = await import('./selunecraft_mbt.mjs?stick-crafting-test');
@@ -759,9 +806,15 @@ extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #|           const preview = icon(craftPreview);
   #|           if (craftPreview.id !== 'stick' || preview === icon(craftGrid[0]) || engine.mc_craft_confirm(2) !== 4) return false;
   #|           const sticks = inventory().hotbar.find(slot => slot.id === 'stick');
-  #|           return sticks?.count === 4 && preview.startsWith('data:image/png') && icon(sticks) === preview;
+  #|           const slabUrl = icon({ blockId: 14, tile: 16, id: 'moonwood_slab' });
+  #|           const planksUrl = icon({ blockId: 14, tile: 16, id: 'planks' });
+  #|           const cuttingUrl = icon({ blockId: 30, tile: 42, id: 'starroot_cutting' });
+  #|           const starrootBlockUrl = icon({ blockId: 30, tile: 42, id: 'starroot_block' });
+  #|           return sticks?.count === 4 && preview.startsWith('data:image/png') && icon(sticks) === preview &&
+  #|             slabUrl.startsWith('data:image/png') && slabUrl !== planksUrl &&
+  #|             cuttingUrl.startsWith('data:image/png') && cuttingUrl !== starrootBlockUrl;
   #|         })()\`);
-  #|         if (!stickIconsOk) throw new Error("Crafting sticks must show a distinct stick icon in preview and inventory");
+  #|         if (!stickIconsOk) throw new Error("Crafting sticks, slabs, and cuttings must show distinct icons in preview and inventory");
   #|         const invCheck = await pGame.evalJs(\`(() => ({
   #|           open: !document.getElementById("screen-inventory").classList.contains("hidden"),
   #|           craft2x2: document.querySelectorAll("#inv-craft-grid .inv-slot").length,
@@ -772,12 +825,13 @@ extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #|         await sleep(120);
   #|         const invClosed = await pGame.evalJs("document.getElementById('screen-inventory').classList.contains('hidden')");
   #|
-  #|         // R guard toast without regenerating seed
+  #|         // R guard toast routed through unified Jenevelle kit Toast queue without regenerating seed (SCJ-015)
   #|         const seedBeforeR = await pGame.evalJs("document.getElementById('hud-seed').textContent.trim()");
   #|         await pGame.pressKey("KeyR", "r");
   #|         await sleep(120);
   #|         const seedAfterR = await pGame.evalJs("document.getElementById('hud-seed').textContent.trim()");
-  #|         const rToast = await pGame.evalJs("document.getElementById('hud-toast').textContent.trim()");
+  #|         const rToast = await pGame.evalJs("document.getElementById('sc-toast-region')?.textContent?.trim() || ''");
+  #|         const legacyHudToastHidden = await pGame.evalJs("Boolean(document.getElementById('hud-toast')?.classList.contains('hidden'))");
   #|
   #|         // Bench Drawer (B) + 5x median micro-bench
   #|         await pGame.pressKey("KeyB", "b");
@@ -795,11 +849,14 @@ extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #|         await sleep(120);
   #|         const hotbarLabel = await pGame.evalJs("document.getElementById('hotbar-label').textContent.trim()");
   #|
-  #|         // Vitals, lunar phase, WebGL2 stats, save schema
-  #|         const gameHud = await pGame.evalJs(\`(() => {
+  #|         // Vitals, lunar phase, WebGL2 stats, save schema, IndexedDB commit & strict CSP check
+  #|         const gameHud = await pGame.evalJs(\`(async () => {
   #|           const c = document.getElementById("gl-canvas");
   #|           const save = JSON.parse(window.__SELUNECRAFT__.buildSavePayload());
-  #|           window.__SELUNECRAFT__.saveWorld();
+  #|           await window.__SELUNECRAFT_MBT__.waitStoreReady();
+  #|           const saveRaw = await window.__SELUNECRAFT__.saveWorld();
+  #|           const saveRes = typeof saveRaw === "string" ? JSON.parse(saveRaw) : saveRaw;
+  #|           const listed = JSON.parse(await window.__SELUNECRAFT_MBT__.listWorldsAsync());
   #|           return {
   #|             chunks: document.getElementById("hud-chunks").textContent.trim(),
   #|             quads: document.getElementById("hud-quads").textContent.trim(),
@@ -810,39 +867,330 @@ extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #|             hungerCount: document.querySelectorAll("#vitals-hunger .vital-icon").length,
   #|             lunarName: document.getElementById("hud-lunar-name").textContent.trim(),
   #|             saveSchema: save.schema,
-  #|             saveStored: Boolean(localStorage.getItem("selunecraft-save-v2")),
+  #|             saveStored: Boolean(saveRes?.ok && saveRes?.rev >= 1 && (listed?.slots || []).some((s) => s.id === saveRes.worldId)),
+  #|             savedWorldId: saveRes?.worldId || "",
+  #|             noInjectedStyle: !document.getElementById("selunecraft-mbt-styles"),
+  #|             cspViolations: (window.__SC_CSP_VIOLATIONS__ || []).slice(),
   #|           };
   #|         })()\`);
   #|         await pGame.close();
   #|
-  #|         // --- Check C: URL Query Param Contract ---
+  #|         // --- Check C: URL Query Param Contract & Passive Autostart IndexedDB Protection ---
   #|         const pQuery = await openPage(cdp, 1280, 720);
   #|         await pQuery.goto(baseUrl + "/web/index.html?seed=77&mode=creative&tod=night&bench=1&autostart=1");
   #|         await pQuery.waitFor("document.getElementById('hud-chunks')?.textContent?.trim() === '49 / 49'", 25000);
+  #|         await pQuery.evalJs("window.__SELUNECRAFT_MBT__.waitStoreReady()");
   #|         await sleep(150);
-  #|         const queryCheck = await pQuery.evalJs(\`(() => ({
-  #|           seed: document.getElementById("hud-seed").textContent.trim(),
-  #|           sky: document.getElementById("hud-sky").textContent.trim(),
-  #|           mode: document.getElementById("hud-mode").textContent.trim(),
-  #|           drawer: !document.getElementById("bench-drawer").classList.contains("collapsed"),
-  #|           autostart: document.getElementById("title-overlay").classList.contains("hidden"),
-  #|           passiveAutosaveArmed: window.__SELUNECRAFT__.getWorldEnteredOrLoaded(),
-  #|         }))()\`);
+  #|         const queryCheck = await pQuery.evalJs(\`(async () => {
+  #|           const beforeSlots = JSON.parse(await window.__SELUNECRAFT_MBT__.listWorldsAsync()).slots || [];
+  #|           // Passive autostart must NOT write on pagehide before player interaction
+  #|           window.dispatchEvent(new PageTransitionEvent("pagehide"));
+  #|           await new Promise((r) => setTimeout(r, 120));
+  #|           const afterPassiveSlots = JSON.parse(await window.__SELUNECRAFT_MBT__.listWorldsAsync()).slots || [];
+  #|           return {
+  #|             seed: document.getElementById("hud-seed").textContent.trim(),
+  #|             sky: document.getElementById("hud-sky").textContent.trim(),
+  #|             mode: document.getElementById("hud-mode").textContent.trim(),
+  #|             drawer: !document.getElementById("bench-drawer").classList.contains("collapsed"),
+  #|             autostart: document.getElementById("title-overlay").classList.contains("hidden"),
+  #|             passiveAutosaveArmed: window.__SELUNECRAFT__.getWorldEnteredOrLoaded(),
+  #|             passiveNoWrite: afterPassiveSlots.length === beforeSlots.length && !afterPassiveSlots.some((s) => s.seed === "77"),
+  #|           };
+  #|         })()\`);
   #|         await pQuery.clickSelector("#gl-canvas");
   #|         queryCheck.canvasAudioUnlocked = await pQuery.waitFor(
   #|           "(() => { const audio = window.__selunecraftAudioDebug?.(); return audio?.contextState === 'running' && audio.meters?.signalPresent && audio.meters.musicRms > 0.001; })()",
   #|           15000,
   #|         );
-  #|         queryCheck.preservedSave = await pQuery.evalJs(\`(() => {
-  #|           const key = "selunecraft-save-v2";
-  #|           const before = localStorage.getItem(key);
-  #|           if (!before || JSON.parse(before).seed === "77" || !window.__SELUNECRAFT__.getWorldEnteredOrLoaded()) return false;
+  #|         queryCheck.preservedSave = await pQuery.evalJs(\`(async () => {
+  #|           const savedId = \${JSON.stringify(gameHud.savedWorldId)};
+  #|           const beforeList = JSON.parse(await window.__SELUNECRAFT_MBT__.listWorldsAsync()).slots || [];
+  #|           const beforeSlot = beforeList.find((s) => s.id === savedId);
+  #|           if (!beforeSlot || beforeSlot.seed === "77" || !window.__SELUNECRAFT__.getWorldEnteredOrLoaded()) return false;
   #|           window.dispatchEvent(new PageTransitionEvent("pagehide"));
+  #|           await new Promise((r) => setTimeout(r, 150));
   #|           window.__SELUNECRAFT__.showPauseOverlay();
-  #|           return localStorage.getItem(key) === before &&
+  #|           const afterList = JSON.parse(await window.__SELUNECRAFT_MBT__.listWorldsAsync()).slots || [];
+  #|           const afterSlot = afterList.find((s) => s.id === savedId);
+  #|           return Boolean(afterSlot) && afterSlot.worldHash === beforeSlot.worldHash &&
+  #|             afterSlot.rev === beforeSlot.rev &&
   #|             !document.getElementById("btn-resume-save").classList.contains("hidden");
   #|         })()\`);
+  #|         const queryCsp = await pQuery.evalJs("(window.__SC_CSP_VIOLATIONS__ || []).slice()");
   #|         await pQuery.close();
+  #|
+  #|         // --- Check D: IndexedDB Persistence, Reload, Two-Tab CAS Conflict, Offline & SHA-256 Backup ---
+  #|         const pIdbA = await openPage(cdp, 1280, 720);
+  #|         await pIdbA.goto(baseUrl + "/web/index.html");
+  #|         await pIdbA.waitFor("document.getElementById('hud-chunks')?.textContent?.trim() === '49 / 49'", 25000);
+  #|         await pIdbA.evalJs("window.__SELUNECRAFT_MBT__.waitStoreReady()");
+  #|         await pIdbA.clickSelector("#btn-play");
+  #|         await sleep(200);
+  #|         const idbSaved1 = await pIdbA.evalJs(\`(async () => {
+  #|           // Make a real gameplay edit (switch to torch slot 4, drop/modify or place) and save to IDB
+  #|           window.__SELUNECRAFT_MBT__.setWorldIdentityForTest(JSON.stringify({ worldId: "w-e2e-cas", worldName: "Shrine Keep" }));
+  #|           window.__SELUNECRAFT__.breakBlock();
+  #|           const diagBefore = JSON.parse(window.__SELUNECRAFT_MBT__.hostDiagnostics());
+  #|           const res = JSON.parse(await window.__SELUNECRAFT_MBT__.saveWorldAsync("manual"));
+  #|           const diagAfter = JSON.parse(window.__SELUNECRAFT_MBT__.hostDiagnostics());
+  #|           const storage = JSON.parse(await window.__SELUNECRAFT_MBT__.storageStatusAsync());
+  #|           return { res, diagBefore, diagAfter, storage };
+  #|         })()\`);
+  #|         // Reload Tab A and click Resume Saved World (verifying trusted gesture AudioContext unlock + full state restore!)
+  #|         await pIdbA.goto(baseUrl + "/web/index.html");
+  #|         await pIdbA.waitFor("document.getElementById('hud-chunks')?.textContent?.trim() === '49 / 49'", 25000);
+  #|         await pIdbA.evalJs("window.__SELUNECRAFT_MBT__.waitStoreReady()");
+  #|         await pIdbA.waitFor("!document.getElementById('btn-resume-save').classList.contains('hidden')", 10000);
+  #|         await pIdbA.clickSelector("#btn-resume-save");
+  #|         await pIdbA.waitFor("JSON.parse(window.__SELUNECRAFT_MBT__.hostDiagnostics()).worldId === 'w-e2e-cas' && document.getElementById('title-overlay').classList.contains('hidden')", 15000);
+  #|         await pIdbA.waitFor("window.__selunecraftAudioDebug?.()?.contextState === 'running'", 15000);
+  #|         const idbReloaded = await pIdbA.evalJs("JSON.parse(window.__SELUNECRAFT_MBT__.hostDiagnostics())");
+  #|
+  #|         // Open Tab B on same origin with a BroadcastChannel drop interceptor (SCJ-005),
+  #|         // load w-e2e-cas at current rev, drop BC notice delivery in Tab B while Tab A commits next rev,
+  #|         // verify Tab B receives 0 notices AND its stale write is rejected by IndexedDB ThenStep CAS!
+  #|         const pIdbB = await openPage(cdp, 1280, 720);
+  #|         await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
+  #|           source: "(() => { const OrigBC = window.BroadcastChannel; if (!OrigBC) return; window.__SC_DROP_BC__ = false; window.__SC_DROPPED_BC_COUNT__ = 0; window.BroadcastChannel = class extends OrigBC { addEventListener(type, listener, opts) { if (type === 'message' && typeof listener === 'function') { return super.addEventListener(type, (ev) => { if (window.__SC_DROP_BC__) { window.__SC_DROPPED_BC_COUNT__++; return; } return listener.call(this, ev); }, opts); } return super.addEventListener(type, listener, opts); } set onmessage(fn) { super.onmessage = fn ? (ev) => { if (window.__SC_DROP_BC__) { window.__SC_DROPPED_BC_COUNT__++; return; } return fn.call(this, ev); } : null; } }; })();",
+  #|         }, pIdbB.sessionId);
+  #|         await pIdbB.goto(baseUrl + "/web/index.html");
+  #|         await pIdbB.waitFor("document.getElementById('hud-chunks')?.textContent?.trim() === '49 / 49'", 25000);
+  #|         await pIdbB.evalJs("window.__SELUNECRAFT_MBT__.waitStoreReady()");
+  #|         await sleep(150);
+  #|         const tabBLoad1 = await pIdbB.evalJs(\`(async () => JSON.parse(await window.__SELUNECRAFT_MBT__.loadWorldAsync(JSON.stringify({ worldId: "w-e2e-cas", enter: false }))))()\`);
+  #|         const remoteBeforeDrop = await pIdbB.evalJs("(() => { window.__SC_DROP_BC__ = true; window.__SC_DROPPED_BC_COUNT__ = 0; return JSON.parse(window.__SELUNECRAFT_MBT__.hostDiagnostics()).remoteRevisionEvents; })()");
+  #|         const tabASave2 = await pIdbA.evalJs(\`(async () => JSON.parse(await window.__SELUNECRAFT_MBT__.saveWorldAsync("manual")))()\`);
+  #|         await sleep(220);
+  #|         const expectedStaleRev = tabBLoad1.rev | 0;
+  #|         const tabBReconcile = await pIdbB.evalJs(\`(async () => {
+  #|           const droppedNoticeCount = window.__SC_DROPPED_BC_COUNT__ || 0;
+  #|           const remoteAfterDrop = JSON.parse(window.__SELUNECRAFT_MBT__.hostDiagnostics()).remoteRevisionEvents;
+  #|           // Attempt stale write from Tab B's actual stale local saveRev BEFORE reconciling -> ThenStep CAS MUST reject!
+  #|           const staleRes = JSON.parse(await window.__SELUNECRAFT_MBT__.saveWorldAsync(JSON.stringify({ force: true, viaMenu: true })));
+  #|           window.__SELUNECRAFT_MBT__.openMenuModal("worlds");
+  #|           const conflictBanner = Boolean(document.getElementById("sc-save-conflict-banner"));
+  #|           window.__SELUNECRAFT_MBT__.closeMenuModals();
+  #|           // Re-enable BC and reconcile directory on focus -> sees Tab A's committed rev!
+  #|           window.__SC_DROP_BC__ = false;
+  #|           const rec = JSON.parse(await window.__SELUNECRAFT_MBT__.reconcileOnFocusAsync());
+  #|           const slotAfter = (rec.directory?.slots || []).find((s) => s.id === "w-e2e-cas");
+  #|           // Export in-memory SHA-256 backup, test corrupt rejection, and re-import valid backup + legacy JSON
+  #|           const exp = await window.__SELUNECRAFT_MBT__.exportWorldAsync(JSON.stringify({ worldId: "w-e2e-cas", inMemory: true, download: false }));
+  #|           const magic = String.fromCharCode(...Array.from(exp.bytes.slice(0, 5)));
+  #|           const corrupt = new Uint8Array(exp.bytes);
+  #|           corrupt[corrupt.length - 1] ^= 0xff;
+  #|           const corruptRes = JSON.parse(await window.__SELUNECRAFT_MBT__.importWorldBackupAsync(corrupt, JSON.stringify({ loadAfter: false })));
+  #|           const importRes = JSON.parse(await window.__SELUNECRAFT_MBT__.importWorldBackupAsync(exp.bytes, JSON.stringify({ loadAfter: true })));
+  #|           const afterImportDiag = JSON.parse(window.__SELUNECRAFT_MBT__.hostDiagnostics());
+  #|           const legacyJson = window.__SELUNECRAFT__.buildSavePayload();
+  #|           const legacyRes = JSON.parse(await window.__SELUNECRAFT_MBT__.importWorldBackupAsync(legacyJson, JSON.stringify({ loadAfter: false })));
+  #|           return {
+  #|             droppedNoticeOk: droppedNoticeCount >= 1 && remoteAfterDrop === \${remoteBeforeDrop},
+  #|             droppedNoticeCount,
+  #|             reconciledRev: slotAfter?.rev || 0,
+  #|             staleRes,
+  #|             conflictBanner,
+  #|             exportOk: Boolean(exp.ok && exp.sha256?.length === 64 && magic === "SLNBK" && exp.bytes.length > 64),
+  #|             corruptRejected: corruptRes.ok === false,
+  #|             importRes,
+  #|             importHashMatches: importRes.ok && afterImportDiag.worldHash === exp.worldHash && importRes.worldId !== "w-e2e-cas",
+  #|             legacyImportOk: legacyRes.ok === true && legacyRes.sourceFormat === "selunecraft-save/2",
+  #|           };
+  #|         })()\`);
+  #|
+  #|         // Offline save + real UI #btn-resume-save click on Tab A while network is disabled (SCJ-006, SCJ-010)
+  #|         await cdp.send("Network.emulateNetworkConditions", { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 }, pIdbA.sessionId);
+  #|         const expectedOfflineRev = (tabASave2.rev | 0) + 1;
+  #|         const offlineSavePrep = await pIdbA.evalJs(\`(async () => {
+  #|           const s = JSON.parse(await window.__SELUNECRAFT_MBT__.saveWorldAsync("force"));
+  #|           const diagAfterSave = JSON.parse(window.__SELUNECRAFT_MBT__.hostDiagnostics());
+  #|           window.__SELUNECRAFT__.showPauseOverlay(true);
+  #|           window.__SELUNECRAFT_MBT__.setWorldIdentityForTest(JSON.stringify({ worldId: "w-offline-temp", worldName: "Temp", saveRev: 0 }));
+  #|           window.__SC_RESUME_GESTURE_LOCK_REQUESTED__ = false;
+  #|           return { saveOk: s.ok === true && s.rev === \${expectedOfflineRev}, savedHash: diagAfterSave.worldHash, s };
+  #|         })()\`);
+  #|         await pIdbA.waitFor("!document.getElementById('btn-resume-save').classList.contains('hidden')", 8000);
+  #|         await pIdbA.clickSelector("#btn-resume-save");
+  #|         await pIdbA.waitFor("JSON.parse(window.__SELUNECRAFT_MBT__.hostDiagnostics()).worldId === 'w-e2e-cas' && document.getElementById('title-overlay').classList.contains('hidden')", 15000);
+  #|         const offlineResumeAfter = await pIdbA.evalJs("({ diag: JSON.parse(window.__SELUNECRAFT_MBT__.hostDiagnostics()), syncLockRequested: Boolean(window.__SC_RESUME_GESTURE_LOCK_REQUESTED__) })");
+  #|         const offlineCheck = {
+  #|           saveOk: offlineSavePrep.saveOk,
+  #|           loadOk: offlineResumeAfter.diag.worldId === "w-e2e-cas" && offlineResumeAfter.diag.saveRev === expectedOfflineRev && offlineResumeAfter.diag.worldHash === offlineSavePrep.savedHash && offlineResumeAfter.syncLockRequested === true,
+  #|           s: offlineSavePrep.s,
+  #|           resumeDiag: offlineResumeAfter,
+  #|         };
+  #|         await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }, pIdbA.sessionId);
+  #|         const idbCspA = await pIdbA.evalJs("(window.__SC_CSP_VIOLATIONS__ || []).slice()");
+  #|         const idbCspB = await pIdbB.evalJs("(window.__SC_CSP_VIOLATIONS__ || []).slice()");
+  #|         await pIdbB.close();
+  #|         await pIdbA.close();
+  #|
+  #|         // --- Check E: Accessible Jenevelle Dialog / FocusTrap / Tabs / Menu / Toast / Inert / XSS / Remount ---
+  #|         const pWidgets = await openPage(cdp, 1280, 720);
+  #|         await pWidgets.goto(baseUrl + "/web/index.html");
+  #|         await pWidgets.waitFor("document.getElementById('hud-chunks')?.textContent?.trim() === '49 / 49'", 25000);
+  #|         await pWidgets.evalJs("window.__SELUNECRAFT_MBT__.waitStoreReady()");
+  #|         const xssPayload = "<img src=x onerror=alert(1)> Astral Base";
+  #|         await pWidgets.evalJs(\`(async () => {
+  #|           window.__SELUNECRAFT_MBT__.setWorldIdentityForTest(JSON.stringify({ worldId: "w-xss-test", worldName: \${JSON.stringify(xssPayload)}, saveRev: 0 }));
+  #|           await window.__SELUNECRAFT_MBT__.saveWorldAsync("force");
+  #|         })()\`);
+  #|         await pWidgets.clickSelector("#btn-play");
+  #|         await sleep(200);
+  #|         await pWidgets.evalJs("if (document.pointerLockElement) document.exitPointerLock();");
+  #|         await sleep(80);
+  #|
+  #|         // Press Escape during gameplay -> opens accessible Jenevelle Pause Dialog + makes background inert
+  #|         await pWidgets.pressKey("Escape", "Escape");
+  #|         await sleep(100);
+  #|         const pauseCheck = await pWidgets.evalJs(\`(() => {
+  #|           const dlg = document.getElementById("sc-dialog-pause");
+  #|           const bgCanvas = document.getElementById("gl-canvas");
+  #|           const bgHud = document.getElementById("hud-left");
+  #|           return {
+  #|             open: Boolean(dlg),
+  #|             role: dlg?.getAttribute("role") || "",
+  #|             ariaModal: dlg?.getAttribute("aria-modal") || "",
+  #|             labelledBy: dlg?.getAttribute("aria-labelledby") || "",
+  #|             bgInert: Boolean(bgCanvas?.hasAttribute("inert") && bgHud?.hasAttribute("inert")),
+  #|             focusInDialog: Boolean(dlg && dlg.contains(document.activeElement)),
+  #|           };
+  #|         })()\`);
+  #|
+  #|         // FocusTrap Tab & Shift+Tab wrap inside Pause Dialog
+  #|         const visitedIds = [];
+  #|         for (let i = 0; i < 9; i++) {
+  #|           await pWidgets.pressKey("Tab", "Tab");
+  #|           const aid = await pWidgets.evalJs("document.activeElement?.id || ''");
+  #|           visitedIds.push(aid);
+  #|         }
+  #|         const focusTrapInside = await pWidgets.evalJs("Boolean(document.getElementById('sc-dialog-pause')?.contains(document.activeElement))");
+  #|         await pWidgets.pressKey("Tab", "Tab", 8); // Shift+Tab
+  #|         const focusTrapShiftInside = await pWidgets.evalJs("Boolean(document.getElementById('sc-dialog-pause')?.contains(document.activeElement))");
+  #|
+  #|         // Open Settings modal stacked on Pause -> activate live FOV control & assert value changes -> Escape closes ONLY Settings and restores focus
+  #|         const fovBeforeSettings = await pWidgets.evalJs("window.__SELUNECRAFT__.getSettings().fov");
+  #|         await pWidgets.clickSelector("#sc-pause-settings");
+  #|         await sleep(100);
+  #|         const settingsOpen = await pWidgets.evalJs("Boolean(document.getElementById('sc-dialog-settings')) && document.getElementById('sc-dialog-pause')?.hasAttribute('inert')");
+  #|         await pWidgets.clickSelector("#sc-settings-fov");
+  #|         await sleep(80);
+  #|         const settingsLiveMutation = await pWidgets.evalJs(\`(() => {
+  #|           const liveFov = window.__SELUNECRAFT__.getSettings().fov;
+  #|           const btnText = document.getElementById("sc-settings-fov")?.textContent || "";
+  #|           return { liveFov, changed: liveFov !== \${fovBeforeSettings}, btnTextMatches: btnText.includes(String(liveFov)) };
+  #|         })()\`);
+  #|         await pWidgets.pressKey("Escape", "Escape");
+  #|         await sleep(100);
+  #|         const settingsClosedFocus = await pWidgets.evalJs("({ settingsGone: !document.getElementById('sc-dialog-settings'), pauseStillOpen: Boolean(document.getElementById('sc-dialog-pause')), activeId: document.activeElement?.id || '' })");
+  #|
+  #|         // Open Recipe Journal Tabs -> verify ARIA tablist/tab/tabpanel + ArrowRight focus + Enter manual select
+  #|         await pWidgets.clickSelector("#sc-pause-recipes");
+  #|         await sleep(100);
+  #|         const tabsInitial = await pWidgets.evalJs(\`(() => {
+  #|           const list = document.querySelector("#sc-dialog-recipes [role='tablist']");
+  #|           const tabs = Array.from(document.querySelectorAll("#sc-dialog-recipes [role='tab']"));
+  #|           const panels = Array.from(document.querySelectorAll("#sc-dialog-recipes [role='tabpanel']"));
+  #|           document.getElementById("sc-recipe-tab-inventory")?.focus();
+  #|           return {
+  #|             hasTablist: Boolean(list),
+  #|             tabCount: tabs.length,
+  #|             panelCount: panels.length,
+  #|             linked: tabs.every((t) => Boolean(t.getAttribute("aria-controls") && document.getElementById(t.getAttribute("aria-controls")))),
+  #|           };
+  #|         })()\`);
+  #|         await pWidgets.pressKey("ArrowRight", "ArrowRight");
+  #|         await sleep(60);
+  #|         const tabMovedManual = await pWidgets.evalJs("({ activeId: document.activeElement?.id || '', tableSelectedBeforeEnter: document.getElementById('sc-recipe-tab-table')?.getAttribute('aria-selected') })");
+  #|         await pWidgets.pressKey("Enter", "Enter");
+  #|         await sleep(60);
+  #|         const tabSelectedAfterEnter = await pWidgets.evalJs("document.getElementById('sc-recipe-tab-table')?.getAttribute('aria-selected') === 'true'");
+  #|         await pWidgets.pressKey("Escape", "Escape");
+  #|         await sleep(80);
+  #|
+  #|         // Open World Slots -> verify quota bar, XSS inert text (0 <img>), labeled World Action Menu + Escape restore + Toast live region
+  #|         await pWidgets.clickSelector("#sc-pause-worlds");
+  #|         await sleep(150);
+  #|         const worldsCheck = await pWidgets.evalJs(\`(() => {
+  #|           const root = document.getElementById("sc-menu-root");
+  #|           const listText = document.getElementById("sc-world-slots-list")?.textContent || "";
+  #|           return {
+  #|             hasQuotaBar: Boolean(document.getElementById("sc-storage-quota-bar")),
+  #|             xssTextPresent: listText.includes(\${JSON.stringify(xssPayload)}),
+  #|             zeroInjectedImgs: root ? root.querySelectorAll("img").length === 0 : false,
+  #|             hasTrigger: Boolean(document.getElementById("sc-world-menu-trigger-w-xss-test")),
+  #|           };
+  #|         })()\`);
+  #|         await pWidgets.clickSelector("#sc-world-menu-trigger-w-xss-test");
+  #|         await sleep(80);
+  #|         const menuOpenCheck = await pWidgets.evalJs(\`(() => {
+  #|           const menu = document.getElementById("sc-world-menu-w-xss-test");
+  #|           const items = menu ? Array.from(menu.querySelectorAll("[role='menuitem']")) : [];
+  #|           const trig = document.getElementById("sc-world-menu-trigger-w-xss-test");
+  #|           return {
+  #|             open: Boolean(menu && menu.getAttribute("role") === "menu"),
+  #|             expanded: trig?.getAttribute("aria-expanded") === "true",
+  #|             itemCount: items.length,
+  #|           };
+  #|         })()\`);
+  #|         await pWidgets.pressKey("Escape", "Escape");
+  #|         await sleep(80);
+  #|         const menuEscCheck = await pWidgets.evalJs("({ menuClosed: !document.getElementById('sc-world-menu-w-xss-test'), worldsStillOpen: Boolean(document.getElementById('sc-dialog-worlds')), focusRestored: document.activeElement?.id === 'sc-world-menu-trigger-w-xss-test' })");
+  #|
+  #|         // Toast live regions (polite status + assertive alert) without stealing focus AND dismiss buttons non-focusable during open modal (SCJ-012, SCJ-015)
+  #|         const toastCheck = await pWidgets.evalJs(\`(() => {
+  #|           const focusBefore = document.activeElement?.id || "";
+  #|           window.__SELUNECRAFT_MBT__.enqueueMenuToast(JSON.stringify({ message: "Routine notice", level: "info", durationMs: 4000, dedupeKey: "e2e-polite" }));
+  #|           window.__SELUNECRAFT_MBT__.enqueueMenuToast(JSON.stringify({ message: "Alert notice", level: "error", durationMs: 4000, dedupeKey: "e2e-alert" }));
+  #|           const reg = document.getElementById("sc-toast-region");
+  #|           const polite = Boolean(reg?.querySelector("[role='status'][aria-live='polite']"));
+  #|           const alert = Boolean(reg?.querySelector("[role='alert'][aria-live='assertive']"));
+  #|           const dismissBtns = reg ? Array.from(reg.querySelectorAll(".sc-toast-dismiss")) : [];
+  #|           const dismissContained = dismissBtns.length >= 2 && dismissBtns.every((b) => b.getAttribute("tabindex") === "-1" && b.disabled === true);
+  #|           const focusAfter = document.activeElement?.id || "";
+  #|           return { polite, alert, dismissContained, focusUnchanged: focusBefore === focusAfter };
+  #|         })()\`);
+  #|
+  #|         // Close World Slots + Pause with Escape -> verify background inert cleared
+  #|         await pWidgets.pressKey("Escape", "Escape");
+  #|         await sleep(80);
+  #|         await pWidgets.pressKey("Escape", "Escape");
+  #|         await sleep(80);
+  #|         const allModalsClosedInertCleared = await pWidgets.evalJs("!document.getElementById('sc-dialog-pause') && !document.getElementById('gl-canvas').hasAttribute('inert')");
+  #|
+  #|         // Double remount check WITH pending async load (SCJ-018): zero duplicate listeners,
+  #|         // zero leaked intervals, exact-once transition, AND late load CANNOT overwrite active world!
+  #|         const remountCheck = await pWidgets.evalJs(\`(async () => {
+  #|           window.__SELUNECRAFT_MBT__.setWorldIdentityForTest(JSON.stringify({ worldId: "w-sentinel-live", worldName: "Sentinel World", saveRev: 7 }));
+  #|           const d0 = JSON.parse(window.__SELUNECRAFT_MBT__.hostDiagnostics());
+  #|           const pendingLoadP = window.__SELUNECRAFT_MBT__.loadWorldAsync(JSON.stringify({ worldId: "w-xss-test", enter: false }));
+  #|           window.__SELUNECRAFT_MBT__.remountHost();
+  #|           window.__SELUNECRAFT_MBT__.remountHost();
+  #|           const lateRes = JSON.parse(await pendingLoadP);
+  #|           const d2 = JSON.parse(window.__SELUNECRAFT_MBT__.hostDiagnostics());
+  #|           const tBefore = d2.transitionCount;
+  #|           const dAfterOpen = JSON.parse(window.__SELUNECRAFT_MBT__.openMenuModal("pause"));
+  #|           window.__SELUNECRAFT_MBT__.closeMenuModals();
+  #|           return {
+  #|             listenersEqual: d2.listenerCount === d0.listenerCount && d2.listenerCount > 0,
+  #|             intervalsEqual: d2.intervalCount === d0.intervalCount && d2.intervalCount > 0,
+  #|             zeroCmdErrors: dAfterOpen.commandErrorCount === 0 && !dAfterOpen.hasRuntimeError,
+  #|             exactOnceTransition: dAfterOpen.transitionCount === tBefore + 1,
+  #|             lateLoadDropped: lateRes.ok === false && lateRes.cancelled === true && d2.worldId === "w-sentinel-live" && d2.worldHash === d0.worldHash && d2.staleLoadsDropped >= d0.staleLoadsDropped + 1,
+  #|             lateRes,
+  #|           };
+  #|         })()\`);
+  #|         const widgetsCsp = await pWidgets.evalJs("(window.__SC_CSP_VIOLATIONS__ || []).slice()");
+  #|         await pWidgets.close();
+  #|
+  #|         const allCspViolations = [
+  #|           ...(launcherCsp || []).map((v) => "launcher csp: " + JSON.stringify(v)),
+  #|           ...(gameHud.cspViolations || []).map((v) => "game csp: " + JSON.stringify(v)),
+  #|           ...(queryCsp || []).map((v) => "query csp: " + JSON.stringify(v)),
+  #|           ...(idbCspA || []).map((v) => "idbA csp: " + JSON.stringify(v)),
+  #|           ...(idbCspB || []).map((v) => "idbB csp: " + JSON.stringify(v)),
+  #|           ...(widgetsCsp || []).map((v) => "widgets csp: " + JSON.stringify(v)),
+  #|         ];
   #|
   #|         const allErrors = [
   #|           ...pLaunch.consoleErrors.map((e) => "launcher console: " + e),
@@ -856,12 +1204,24 @@ extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #|           ...pQuery.consoleErrors.map((e) => "query console: " + e),
   #|           ...pQuery.pageErrors.map((e) => "query page: " + e),
   #|           ...pQuery.badResponses.map((e) => "query http: " + e),
+  #|           ...pIdbA.consoleErrors.map((e) => "idbA console: " + e),
+  #|           ...pIdbA.pageErrors.map((e) => "idbA page: " + e),
+  #|           ...pIdbA.badResponses.map((e) => "idbA http: " + e),
+  #|           ...pIdbB.consoleErrors.map((e) => "idbB console: " + e),
+  #|           ...pIdbB.pageErrors.map((e) => "idbB page: " + e),
+  #|           ...pIdbB.badResponses.map((e) => "idbB http: " + e),
+  #|           ...pWidgets.consoleErrors.map((e) => "widgets console: " + e),
+  #|           ...pWidgets.pageErrors.map((e) => "widgets page: " + e),
+  #|           ...pWidgets.badResponses.map((e) => "widgets http: " + e),
+  #|           ...allCspViolations,
   #|         ];
   #|
   #|         console.log(JSON.stringify({
-  #|           ok: allErrors.length === 0,
+  #|           ok: allErrors.length === 0 && cspHasNoUnsafe,
   #|           httpStaticAssets: staticAssets.length,
   #|           httpMp3Cues: mp3HttpOk,
+  #|           cspHasNoUnsafe,
+  #|           cspViolationCount: allCspViolations.length,
   #|           launcher: { ...launcherMetrics, mobOverflow, stageClosed },
   #|           defaultLaunch,
   #|           audioDebug,
@@ -870,7 +1230,7 @@ extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #|             overlayHidden,
   #|             invCheck,
   #|             invClosed,
-  #|             seedGuardOk: seedBeforeR === seedAfterR && rToast.includes("Press R again"),
+  #|             seedGuardOk: seedBeforeR === seedAfterR && rToast.includes("Press R again") && legacyHudToastHidden,
   #|             benchOpen,
   #|             microData,
   #|             skyText,
@@ -881,6 +1241,37 @@ extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #|             ...gameHud,
   #|           },
   #|           queryCheck,
+  #|           idbCheck: {
+  #|             saveRev1Ok: idbSaved1.res?.ok === true && idbSaved1.res?.rev === 1,
+  #|             reloadHashMatch: idbReloaded.worldId === "w-e2e-cas" && idbReloaded.saveRev === 1 && idbReloaded.worldHash === idbSaved1.diagAfter.worldHash,
+  #|             storageManagerUsable: idbSaved1.storage?.savesUsable === true,
+  #|             tabBLoadRev1: tabBLoad1.ok === true && tabBLoad1.rev >= 1,
+  #|             tabASaveRev2: tabASave2.ok === true && tabASave2.rev === expectedStaleRev + 1,
+  #|             droppedBcNoticeOk: tabBReconcile.droppedNoticeOk === true,
+  #|             reconciledRev2: tabBReconcile.reconciledRev === tabASave2.rev,
+  #|             staleCasConflictOk: tabBReconcile.staleRes?.ok === false && tabBReconcile.staleRes?.conflict === true && tabBReconcile.staleRes?.expectedRev === expectedStaleRev && tabBReconcile.staleRes?.actualRev === tabASave2.rev,
+  #|             conflictBannerShown: tabBReconcile.conflictBanner === true,
+  #|             exportOk: tabBReconcile.exportOk === true,
+  #|             corruptRejected: tabBReconcile.corruptRejected === true,
+  #|             importHashMatches: tabBReconcile.importHashMatches === true,
+  #|             legacyImportOk: tabBReconcile.legacyImportOk === true,
+  #|             offlineSaveOk: offlineCheck.saveOk === true,
+  #|             offlineLoadOk: offlineCheck.loadOk === true,
+  #|             revs: { tabBLoadRev: tabBLoad1.rev, tabASaveRev: tabASave2.rev, reconciledRev: tabBReconcile.reconciledRev, staleRes: tabBReconcile.staleRes, offlineSaveRev: offlineCheck.s?.rev },
+  #|           },
+  #|           widgetsCheck: {
+  #|             pauseOpen: pauseCheck.open && pauseCheck.role === "dialog" && pauseCheck.ariaModal === "true" && pauseCheck.labelledBy === "sc-dialog-pause-title" && pauseCheck.bgInert && pauseCheck.focusInDialog,
+  #|             focusTrapContained: focusTrapInside && focusTrapShiftInside && new Set(visitedIds.filter(Boolean)).size >= 3,
+  #|             settingsStackedOk: settingsOpen && settingsLiveMutation.changed && settingsLiveMutation.btnTextMatches && settingsClosedFocus.settingsGone && settingsClosedFocus.pauseStillOpen && settingsClosedFocus.activeId === "sc-pause-settings",
+  #|             tabsOk: tabsInitial.hasTablist && tabsInitial.tabCount === 4 && tabsInitial.panelCount === 4 && tabsInitial.linked && tabMovedManual.activeId === "sc-recipe-tab-table" && tabMovedManual.tableSelectedBeforeEnter === "false" && tabSelectedAfterEnter,
+  #|             tabsDetail: { tabsInitial, tabMovedManual, tabSelectedAfterEnter },
+  #|             worldsQuotaAndXssSafe: worldsCheck.hasQuotaBar && worldsCheck.xssTextPresent && worldsCheck.zeroInjectedImgs && worldsCheck.hasTrigger,
+  #|             worldMenuOk: menuOpenCheck.open && menuOpenCheck.expanded && menuOpenCheck.itemCount >= 4 && menuEscCheck.menuClosed && menuEscCheck.worldsStillOpen && menuEscCheck.focusRestored,
+  #|             worldMenuDetail: { menuOpenCheck, menuEscCheck },
+  #|             toastOk: toastCheck.polite && toastCheck.alert && toastCheck.dismissContained && toastCheck.focusUnchanged,
+  #|             inertClearedOnClose: allModalsClosedInertCleared,
+  #|             remountOk: remountCheck.listenersEqual && remountCheck.intervalsEqual && remountCheck.zeroCmdErrors && remountCheck.exactOnceTransition && remountCheck.lateLoadDropped,
+  #|           },
   #|           errors: allErrors,
   #|         }));
   #|       } finally {
@@ -897,7 +1288,7 @@ extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #|   try {
   #|     const out = cp.execFileSync(process.execPath, ["--input-type=module", "-e", driver, gameDir], {
   #|       encoding: "utf8",
-  #|       timeout: 90000,
+  #|       timeout: 150000,
   #|     });
   #|     return out.trim();
   #|   } catch (e) {
@@ -1315,8 +1706,8 @@ pub fn verify_http_and_chromium(dir : String) -> CheckResult {
               if get_num(gm, "heartsCount").to_int() != 10 || get_num(gm, "hungerCount").to_int() != 10 {
                 return { ok: false, summary: "[FAIL] Survival vitals hearts/hunger count != 10", detail: raw }
               }
-              if get_str(gm, "saveSchema") != "selunecraft-save/2" || !get_bool(gm, "saveStored") {
-                return { ok: false, summary: "[FAIL] Save format selunecraft-save/2 check failed", detail: raw }
+              if get_str(gm, "saveSchema") != "selunecraft-save/2" || !get_bool(gm, "saveStored") || !get_bool(gm, "noInjectedStyle") {
+                return { ok: false, summary: "[FAIL] Save format / IndexedDB commit / zero-<style>-injection check failed", detail: raw }
               }
               match gm.get("prePlay") {
                 Some(Object(pp)) =>
@@ -1367,15 +1758,58 @@ pub fn verify_http_and_chromium(dir : String) -> CheckResult {
                 !get_bool(qc, "autostart") ||
                 !get_bool(qc, "canvasAudioUnlocked") ||
                 !get_bool(qc, "preservedSave") ||
+                !get_bool(qc, "passiveNoWrite") ||
                 get_bool(qc, "passiveAutosaveArmed") {
                 return { ok: false, summary: "[FAIL] URL query-param or passive-autostart save-protection contract failed", detail: raw }
               }
             _ => return { ok: false, summary: "[FAIL] Missing queryCheck", detail: raw }
           }
 
+          if !get_bool(root, "cspHasNoUnsafe") || get_num(root, "cspViolationCount").to_int() != 0 {
+            return { ok: false, summary: "[FAIL] Strict CSP (zero unsafe-* directives) violation(s) detected", detail: raw }
+          }
+
+          match root.get("idbCheck") {
+            Some(Object(ic)) =>
+              if !get_bool(ic, "saveRev1Ok") ||
+                !get_bool(ic, "reloadHashMatch") ||
+                !get_bool(ic, "storageManagerUsable") ||
+                !get_bool(ic, "tabBLoadRev1") ||
+                !get_bool(ic, "tabASaveRev2") ||
+                !get_bool(ic, "droppedBcNoticeOk") ||
+                !get_bool(ic, "reconciledRev2") ||
+                !get_bool(ic, "staleCasConflictOk") ||
+                !get_bool(ic, "conflictBannerShown") ||
+                !get_bool(ic, "exportOk") ||
+                !get_bool(ic, "corruptRejected") ||
+                !get_bool(ic, "importHashMatches") ||
+                !get_bool(ic, "legacyImportOk") ||
+                !get_bool(ic, "offlineSaveOk") ||
+                !get_bool(ic, "offlineLoadOk") {
+                return { ok: false, summary: "[FAIL] IndexedDB persistence / two-tab CAS / offline / SHA-256 backup check failed", detail: raw }
+              }
+            _ => return { ok: false, summary: "[FAIL] Missing idbCheck", detail: raw }
+          }
+
+          match root.get("widgetsCheck") {
+            Some(Object(wc)) =>
+              if !get_bool(wc, "pauseOpen") ||
+                !get_bool(wc, "focusTrapContained") ||
+                !get_bool(wc, "settingsStackedOk") ||
+                !get_bool(wc, "tabsOk") ||
+                !get_bool(wc, "worldsQuotaAndXssSafe") ||
+                !get_bool(wc, "worldMenuOk") ||
+                !get_bool(wc, "toastOk") ||
+                !get_bool(wc, "inertClearedOnClose") ||
+                !get_bool(wc, "remountOk") {
+                return { ok: false, summary: "[FAIL] Accessible Jenevelle Dialog/FocusTrap/Tabs/Menu/Toast/XSS/Remount check failed", detail: raw }
+              }
+            _ => return { ok: false, summary: "[FAIL] Missing widgetsCheck", detail: raw }
+          }
+
           {
             ok: true,
-            summary: "[PASS] Headless Chromium WebGL2 verified: Launcher + Game (49/49 chunks, 9 passes, 23/23 MP3 HTTP 200, " + loaded_cues.to_string() + "/23 cues decoded, 3-bus HRTF mixer, 0 errors)",
+            summary: "[PASS] Headless Chromium WebGL2 verified: Launcher + Game (49/49 chunks, 9 passes, 23/23 MP3 HTTP 200, " + loaded_cues.to_string() + "/23 cues decoded, 3-bus HRTF mixer, strict CSP 0 violations, IndexedDB two-tab CAS/offline/SHA-256 backups, Jenevelle Dialog/FocusTrap/Tabs/Menu/Toast/XSS/Remount, 0 errors)",
             detail: raw,
           }
         }

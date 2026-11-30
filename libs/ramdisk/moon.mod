@@ -1,0 +1,5 @@
+name = "hoskinson/agentic_ramdisk"
+version = "0.1.0"
+license = "Apache-2.0"
+preferred_target = "native"
+description = "Dreamscape: Selune RAM Disk Controller, SQLite WAL+FTS5 Hybrid Context Engine, Knowledge Graph and Domain Ontology Projection, and Anti-Rot Enforcement Broker"

@@ -82,7 +82,15 @@ pub const CHUNK_W : Int32 = 16
 
 pub const MAX_BLOCK_ID : Int32 = 31
 
+pub const MAX_SHELTER_CELLS : Int32 = 512
+
+pub const MAX_SHELTER_RADIUS : Int32 = 10
+
 pub const MAX_UPDATES_PER_TICK : Int32 = 512
+
+pub const SHELTER_MIN_LIGHT : Int32 = 6
+
+pub const STARROOT_PLANTED_FLAG : Int32 = 16
 
 pub const TOOL_KIND_AXE : Int32 = 2
 
@@ -142,6 +150,8 @@ pub fn block_preferred_tool_kind(Int32) -> Int32
 
 pub fn block_sky_attenuation(Int32) -> Int32
 
+pub fn block_supports_door(Int32, Int32) -> Bool
+
 pub fn block_transmits_light(Int32) -> Bool
 
 pub fn chunk_local_index(Int32, Int32, Int32) -> Int32
@@ -156,15 +166,29 @@ pub fn hash2d_u64(UInt64, Int32, Int32) -> UInt64
 
 pub fn hash3d_u64(UInt64, Int32, Int32, Int32) -> UInt64
 
+pub fn is_half_block(Int32, Int32) -> Bool
+
 pub fn lake_center(UInt64) -> (Double, Double)
 
 pub fn ridged_fbm_2d(UInt64, Double, Double, Int32, persistence? : Double, lacunarity? : Double) -> Double
+
+pub fn starroot_encode_planted(Int32, Bool) -> Int32
+
+pub fn starroot_is_mature(Int32) -> Bool
+
+pub fn starroot_is_planted(Int32) -> Bool
+
+pub fn starroot_is_watered_meta(Int32) -> Bool
+
+pub fn starroot_stage(Int32) -> Int32
 
 pub fn terrain_height(UInt64, Int32, Int32, Double, Double) -> Int32
 
 pub fn torch_support_offset(Int32) -> (Int32, Int32, Int32)?
 
 pub fn unpack_voxel_index(Int32) -> (Int32, Int32, Int32)
+
+pub fn validate_shelter_room(World, Int32, Int32, Int32) -> ShelterReport
 
 pub fn value_noise_2d(UInt64, Double, Double) -> Double
 
@@ -192,12 +216,37 @@ pub(all) struct Chunk {
   mut dirty : Bool
 }
 
+pub(all) struct ExpeditionLayout {
+  observatory : ExpeditionSite
+  lightwell : ExpeditionSite
+  prospect_cave : ExpeditionSite
+}
+
+pub(all) struct ExpeditionSite {
+  kind : String
+  name : String
+  x : Int32
+  y : Int32
+  z : Int32
+  deposit_x : Int32
+  deposit_y : Int32
+  deposit_z : Int32
+}
+
 pub(all) struct FallingBlockSpawn {
   x : Int32
   y : Int32
   z : Int32
   block_id : Int32
   meta : Int32
+}
+
+pub(all) struct ShelterReport {
+  enclosed : Bool
+  lit : Bool
+  cell_count : Int32
+  max_block_light : Int32
+  status : String
 }
 
 pub(all) struct World {
@@ -208,23 +257,31 @@ pub(all) struct World {
   mut update_head : Int32
   update_queued : Map[Int32, Bool]
 }
+pub fn World::advance_starroot_moonrise(Self) -> Int32
 pub fn World::apply_saved_voxel(Self, Int32, Int32, Int32) -> Bool
 pub fn World::attached_torches(Self, Int32, Int32, Int32) -> Array[(Int32, Int32, Int32)]
 pub fn World::break_door_pair(Self, Int32, Int32, Int32) -> Unit
 pub fn World::chunk_index(Int32, Int32) -> Int32
+pub fn World::clone_clean(Self) -> Self
 pub fn World::defer_falling_block(Self, FallingBlockSpawn) -> Unit
 pub fn World::dirty_count(Self) -> Int32
+pub fn World::find_nearest_block(Self, Int32, Int32, Int32, Int32, Int32) -> (Int32, Int32, Int32)?
 pub fn World::generate(UInt64) -> Self
 pub fn World::get_block(Self, Int32, Int32, Int32) -> Int32
 pub fn World::get_block_light(Self, Int32, Int32, Int32) -> Int32
+pub fn World::get_light_byte(Self, Int32, Int32, Int32) -> Int32
 pub fn World::get_max_light(Self, Int32, Int32, Int32) -> Int32
 pub fn World::get_meta(Self, Int32, Int32, Int32) -> Int32
 pub fn World::get_sky_light(Self, Int32, Int32, Int32) -> Int32
 pub fn World::is_solid_at(Self, Int32, Int32, Int32) -> Bool
+pub fn World::is_starroot_bed_watered(Self, Int32, Int32, Int32) -> Bool
+pub fn World::is_walkable_path(Self, Int32, Int32, Int32, Int32, Int32, Int32, goal_radius? : Int32) -> Bool
 pub fn World::mark_all_dirty(Self) -> Unit
 pub fn World::pending_update_count(Self) -> Int32
 pub fn World::place_door(Self, Int32, Int32, Int32, Int32) -> Bool
+pub fn World::place_expedition_sites(Self) -> ExpeditionLayout
 pub fn World::place_torch(Self, Int32, Int32, Int32, Int32, Int32, Int32) -> Bool
+pub fn World::plant_starroot_cutting(Self, Int32, Int32, Int32) -> Bool
 pub fn World::pop_dirty_chunk(Self) -> Int32
 pub fn World::recompute_all_block_light(Self) -> Unit
 pub fn World::recompute_all_light(Self) -> Unit
@@ -236,6 +293,7 @@ pub fn World::set_block_with_meta(Self, Int32, Int32, Int32, Int32, Int32) -> Bo
 pub fn World::set_meta(Self, Int32, Int32, Int32, Int32) -> Bool
 pub fn World::spawn_height(Self, Int32, Int32) -> Int32
 pub fn World::step_block_updates(Self) -> (Int32, Array[FallingBlockSpawn])
+pub fn World::supported_door_above(Self, Int32, Int32, Int32) -> Bool
 pub fn World::toggle_door(Self, Int32, Int32, Int32) -> Bool
 pub fn World::world_hash(Self) -> UInt64
 

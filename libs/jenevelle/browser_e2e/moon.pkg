@@ -1,0 +1,18 @@
+import {
+  "hoskinson/jenevelle/src" @web,
+  "hoskinson/jenevelle/kit" @kit,
+  "hoskinson/jenevelle/net" @net,
+  "hoskinson/jenevelle/query" @query,
+  "hoskinson/jenevelle/idb" @idb,
+  "moonbitlang/core/debug",
+}
+
+pkgtype(kind: "foreign_library")
+
+options(
+  link: {
+    "js": {
+      "format": "esm",
+    },
+  },
+)

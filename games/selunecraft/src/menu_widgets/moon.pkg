@@ -1,0 +1,14 @@
+// Accessible Jenevelle kit widgets, keyed VDOM, scoped TEA runtime & ReplayLog
+// for SelûneCraft menus (SCJ-011..SCJ-019).
+
+import {
+  "hoskinson/jenevelle/src" @jweb,
+  "hoskinson/jenevelle/kit" @kit,
+  "hoskinson/selunecraft/src/host_kernel",
+  "hoskinson/selunecraft/src/survival",
+  "hoskinson/selunecraft/src/ui_vm",
+}
+
+import {
+  "hoskinson/jenevelle/idb",
+} for "wbtest"

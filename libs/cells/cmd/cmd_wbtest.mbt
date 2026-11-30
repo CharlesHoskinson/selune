@@ -562,3 +562,590 @@ test "gap_n4_unified_defaults_and_l5_live_held_out_tests_hidden_in_cell_sandbox"
 
   cleanup()
 }
+
+///|
+test "dogfood_f1_create_batch_forwards_lease_ms_and_golden_build" {
+  let lab = match host_mkdtemp(choose_scratch_parent(), "cells-df1-") {
+    Ok(d) => d
+    Err(e) => fail("mkdtemp failed: " + e.tag() + ": " + e.message())
+  }
+  fn cleanup() -> Unit {
+    ignore(host_rm_rf(lab))
+  }
+  let root = path_join(lab, "hub-root")
+  let golden = path_join(lab, "golden")
+  ignore(host_mkdir_p(path_join(golden, "_build")))
+  ignore(host_mkdir_p(path_join(golden, ".mooncakes")))
+  ignore(host_write_file_strict(path_join(path_join(golden, "_build"), "artifact.txt"), "golden-build-ok\n"))
+  ignore(host_write_file_strict(path_join(path_join(golden, ".mooncakes"), "deps.txt"), "golden-mooncakes-ok\n"))
+
+  let mgr = WorktreeCellsManager::new(root)
+  ignore(mgr.init_hub(default_lease_ms=600_000L).unwrap())
+  let base = seed_hub_files(mgr, [("lib.mbt", "pub fn ok() -> Int { 1 }\n")]).unwrap()
+
+  let rc = run_cli([
+    "cells_ctl", "--root", root, "create-batch",
+    "--base", base,
+    "--prefix", "batch-df-",
+    "--count", "2",
+    "--lease-ms", "45000",
+    "--golden-build", golden,
+  ])
+  assert_eq(rc, 0)
+
+  let rows = mgr.db.list_cells().unwrap()
+  assert_eq(rows.length(), 2)
+  for row in rows {
+    let ttl = row.lease_expires_ms - row.created_ms
+    assert_true(ttl >= 40_000L && ttl <= 50_000L)
+    assert_true(path_is_file(path_join(path_join(row.path, "_build"), "artifact.txt")))
+    assert_true(path_is_file(path_join(path_join(row.path, ".mooncakes"), "deps.txt")))
+  }
+
+  cleanup()
+}
+
+///|
+test "dogfood_f2_land_batch_preserves_failure_receipts_on_bisection" {
+  let lab = match host_mkdtemp(choose_scratch_parent(), "cells-df2-") {
+    Ok(d) => d
+    Err(e) => fail("mkdtemp failed: " + e.tag() + ": " + e.message())
+  }
+  fn cleanup() -> Unit {
+    ignore(host_rm_rf(lab))
+  }
+  let mgr = WorktreeCellsManager::new(lab)
+  ignore(mgr.init_hub().unwrap())
+  let base = seed_hub_files(mgr, [
+    ("good.mbt", "pub fn g() -> Int { 0 }\n"),
+    ("bad.mbt", "pub fn b() -> Int { 0 }\n"),
+  ]).unwrap()
+
+  let c_good = mgr.create_cell(task="df2-good", base=Some(base)).unwrap()
+  let c_bad = mgr.create_cell(task="df2-bad", base=Some(base)).unwrap()
+  ignore(cell_commit_file(mgr, c_good, "good.mbt", "pub fn g() -> Int { 42 }\n", "good").unwrap())
+  ignore(cell_commit_file(mgr, c_bad, "bad.mbt", "// FAIL_VALIDATION_MARKER\n", "bad").unwrap())
+  ignore(mgr.supervisor_publish(c_good.cell).unwrap())
+  ignore(mgr.supervisor_publish(c_bad.cell).unwrap())
+
+  let bres = mgr.converge_batch(
+    [c_good.cell, c_bad.cell],
+    validator_cmd=[
+      "bash", "-c",
+      "if grep -q FAIL_VALIDATION_MARKER bad.mbt 2>/dev/null; then echo 'DIAGNOSTIC_BROKEN_SYNTAX' >&2; exit 42; fi",
+    ],
+  ).unwrap()
+
+  assert_eq(bres.landed, [c_good.cell])
+  assert_eq(bres.validation_failed, [c_bad.cell])
+  // `receipts` stays backward-compatible (passed receipts only)
+  assert_eq(bres.receipts.length(), 1)
+  assert_true(bres.receipts[0].passed)
+  // `failure_receipts` preserves the passed=false HostValidationReceipt with diagnostic output
+  assert_eq(bres.failure_receipts.length(), 1)
+  let fr = bres.failure_receipts[0]
+  assert_true(!fr.passed)
+  assert_eq(fr.returncode, 42)
+  assert_eq(fr.member_cells, [c_bad.cell])
+  assert_eq(fr.commit_oid.length(), 40)
+  assert_eq(fr.tree_oid.length(), 40)
+  assert_true(str_index_of(fr.output, "DIAGNOSTIC_BROKEN_SYNTAX") >= 0)
+
+  let bjson = bres.to_json()
+  assert_true(str_index_of(bjson, "\"failure_receipts\":[{") >= 0)
+  assert_true(str_index_of(bjson, "DIAGNOSTIC_BROKEN_SYNTAX") >= 0)
+  assert_true(str_index_of(bjson, "\"returncode\":42") >= 0)
+
+  cleanup()
+}
+
+///|
+test "dogfood_f3_sandbox_auto_binds_moon_home_and_prepends_path" {
+  let lab = match host_mkdtemp(choose_scratch_parent(), "cells-df3-") {
+    Ok(d) => d
+    Err(e) => fail("mkdtemp failed: " + e.tag() + ": " + e.message())
+  }
+  let prev_moon_home = host_getenv("MOON_HOME")
+  fn restore_env() -> Unit {
+    match prev_moon_home {
+      Some(v) => host_setenv("MOON_HOME", v)
+      None => host_unsetenv("MOON_HOME")
+    }
+  }
+  fn cleanup() -> Unit {
+    restore_env()
+    ignore(host_rm_rf(lab))
+  }
+  let root = path_join(lab, "hub-root")
+  let mgr = WorktreeCellsManager::new(root)
+  ignore(mgr.init_hub().unwrap())
+  let base = seed_hub_files(mgr, [("lib.mbt", "pub fn m() -> Int { 1 }\n")]).unwrap()
+  let c1 = mgr.create_cell(task="df3-moon-path", base=Some(base)).unwrap()
+
+  // 1. Custom MOON_HOME env var is auto-bound RO and prepended to PATH in BOTH cell & validation sandboxes
+  let fake_mh = path_join(lab, "custom-moon")
+  ignore(host_mkdir_p(path_join(fake_mh, "bin")))
+  host_setenv("MOON_HOME", fake_mh)
+  let cell_argv_env = mgr.build_sandbox_argv(c1.cell, c1.path, ["moon", "version"])
+  assert_true(cell_argv_env.contains(fake_mh))
+  assert_true(cell_argv_env.contains("MOON_HOME"))
+  assert_true(cell_argv_env.contains(fake_mh + "/bin:/usr/bin:/bin"))
+  assert_true(@cells.verify_sandbox_argv_hermetic(cell_argv_env) is Ok(_))
+
+  let val_argv_env = mgr.build_validation_sandbox_argv(
+    path_join(mgr.validation_root, "slot-0"),
+    "val-df3-env",
+    ["moon", "version"],
+  )
+  assert_true(val_argv_env.contains(fake_mh))
+  assert_true(val_argv_env.contains("MOON_HOME"))
+  assert_true(val_argv_env.contains(fake_mh + "/bin:/usr/bin:/bin"))
+  assert_true(@cells.verify_sandbox_argv_hermetic(val_argv_env) is Ok(_))
+
+  // 2. With MOON_HOME unset, host $HOME/.moon/bin is auto-detected & works live in both sandboxes!
+  host_unsetenv("MOON_HOME")
+  let default_mh = path_norm(path_join(home_dir(), ".moon"))
+  if path_is_dir(path_join(default_mh, "bin")) {
+    let cell_argv_def = mgr.build_sandbox_argv(c1.cell, c1.path, ["moon", "version"])
+    assert_true(cell_argv_def.contains(default_mh + "/bin:/usr/bin:/bin"))
+    let val_argv_def = mgr.build_validation_sandbox_argv(
+      path_join(mgr.validation_root, "slot-0"),
+      "val-df3-def",
+      ["moon", "version"],
+    )
+    assert_true(val_argv_def.contains(default_mh + "/bin:/usr/bin:/bin"))
+
+    // Live cell sandbox execution finds `moon` on PATH without manual export
+    let run_res = mgr.run_supervised_cell(
+      c1.cell,
+      ["bash", "-c", "echo PATH=$PATH; command -v moon >/dev/null && moon version >/dev/null && echo 'pub fn m() -> Int { 2 }' > lib.mbt && git add lib.mbt && git commit -qm 'moon-ok'"],
+      auto_submit=true,
+    ).unwrap()
+    assert_eq(run_res.returncode, 0)
+    assert_true(str_index_of(run_res.stdout, default_mh + "/bin:") >= 0)
+
+    // Live validation sandbox finds `moon` on PATH without manual export
+    let lres = mgr.land_candidate(
+      c1.cell,
+      validator_cmd=["bash", "-c", "command -v moon >/dev/null && moon version >/dev/null"],
+    ).unwrap()
+    assert_eq(lres.status, "landed")
+  }
+
+  cleanup()
+}
+
+///|
+test "dogfood_f4_init_hub_seeds_author_identity_into_hub_config" {
+  let lab = match host_mkdtemp(choose_scratch_parent(), "cells-df4-") {
+    Ok(d) => d
+    Err(e) => fail("mkdtemp failed: " + e.tag() + ": " + e.message())
+  }
+  fn cleanup() -> Unit {
+    ignore(host_rm_rf(lab))
+  }
+
+  // 1. Explicit --author-name and --author-email on CLI init-hub
+  let root_explicit = path_join(lab, "explicit")
+  let rc = run_cli([
+    "cells_ctl", "--root", root_explicit, "init-hub",
+    "--author-name", "Selune Builder",
+    "--author-email", "builder@selune.local",
+  ])
+  assert_eq(rc, 0)
+  let mgr_exp = WorktreeCellsManager::new(root_explicit)
+  let got_name = str_trim(run_cmd(["git", "-C", mgr_exp.hub_path, "config", "--local", "--get", "user.name"]).stdout)
+  let got_email = str_trim(run_cmd(["git", "-C", mgr_exp.hub_path, "config", "--local", "--get", "user.email"]).stdout)
+  assert_eq(got_name, "Selune Builder")
+  assert_eq(got_email, "builder@selune.local")
+
+  // Commit in a cell worktree with empty HOME (no global .gitconfig) succeeds and inherits hub.git/config identity!
+  let base = seed_hub_files(mgr_exp, [("lib.mbt", "pub fn id() -> Int { 1 }\n")]).unwrap()
+  let c1 = mgr_exp.create_cell(task="df4-author", base=Some(base)).unwrap()
+  let empty_home = path_join(lab, "empty-home")
+  ignore(host_mkdir_p(empty_home))
+  ignore(host_write_file_strict(path_join(c1.path, "lib.mbt"), "pub fn id() -> Int { 2 }\n"))
+  let c1_env = mgr_exp.cell_object_env(c1.path)
+  c1_env.push(("HOME", empty_home))
+  let add_r = run_cmd_checked(
+    ["git", "-C", c1.path, "add", "lib.mbt"],
+    env=c1_env,
+  )
+  assert_true(add_r is Ok(_))
+  let cmt_r = run_cmd_checked(
+    ["git", "-C", c1.path, "-c", "core.hooksPath=/dev/null", "commit", "-qm", "no-env-author"],
+    env=c1_env,
+  )
+  assert_true(cmt_r is Ok(_))
+  let fmt = str_trim(run_cmd(["git", "-C", c1.path, "log", "-1", "--format=%an<%ae>"], env=c1_env).stdout)
+  assert_eq(fmt, "Selune Builder<builder@selune.local>")
+
+  // 2. Default init-hub falls back to current `git config --global user.name/user.email` when present
+  let root_def = path_join(lab, "default")
+  let mgr_def = WorktreeCellsManager::new(root_def)
+  ignore(mgr_def.init_hub().unwrap())
+  let global_name_r = run_cmd(["git", "config", "--global", "--get", "user.name"])
+  let global_email_r = run_cmd(["git", "config", "--global", "--get", "user.email"])
+  if global_name_r.returncode == 0 && str_trim(global_name_r.stdout).length() > 0 {
+    let hub_name = str_trim(run_cmd(["git", "-C", mgr_def.hub_path, "config", "--local", "--get", "user.name"]).stdout)
+    assert_eq(hub_name, str_trim(global_name_r.stdout))
+  }
+  if global_email_r.returncode == 0 && str_trim(global_email_r.stdout).length() > 0 {
+    let hub_email = str_trim(run_cmd(["git", "-C", mgr_def.hub_path, "config", "--local", "--get", "user.email"]).stdout)
+    assert_eq(hub_email, str_trim(global_email_r.stdout))
+  }
+
+  cleanup()
+}
+
+///|
+test "dogfood_f5_allow_mbti_theirs_resolves_mbti_only_conflicts_and_rejects_source_conflicts" {
+  let lab = match host_mkdtemp(choose_scratch_parent(), "cells-df5-") {
+    Ok(d) => d
+    Err(e) => fail("mkdtemp failed: " + e.tag() + ": " + e.message())
+  }
+  fn cleanup() -> Unit {
+    ignore(host_rm_rf(lab))
+  }
+  let mgr = WorktreeCellsManager::new(lab)
+  ignore(mgr.init_hub().unwrap())
+  let base = seed_hub_files(mgr, [
+    ("a.mbt", "pub fn a() -> Int { 0 }\n"),
+    ("b.mbt", "pub fn b() -> Int { 0 }\n"),
+    ("pkg.generated.mbti", "// Generated\npub fn base() -> Int\n"),
+    ("sub/pkg.generated.mbti", "// Generated\npub fn sbase() -> Int\n"),
+  ]).unwrap()
+
+  // 1. Default (allow_mbti_theirs=false): conflicting pkg.generated.mbti still reports conflict
+  let c1 = mgr.create_cell(task="df5-strict-1", base=Some(base)).unwrap()
+  let c2 = mgr.create_cell(task="df5-strict-2", base=Some(base)).unwrap()
+  ignore(cell_commit_file(mgr, c1, "pkg.generated.mbti", "// Generated\npub fn a() -> Int\npub fn base() -> Int\n", "c1-mbti").unwrap())
+  ignore(cell_commit_file(mgr, c2, "pkg.generated.mbti", "// Generated\npub fn b() -> Int\npub fn base() -> Int\n", "c2-mbti").unwrap())
+  ignore(mgr.supervisor_publish(c1.cell).unwrap())
+  ignore(mgr.supervisor_publish(c2.cell).unwrap())
+
+  let strict_res = mgr.converge_batch([c1.cell, c2.cell], validator_cmd=["true"]).unwrap()
+  assert_eq(strict_res.landed, [c1.cell])
+  assert_eq(strict_res.conflicts, [c2.cell])
+
+  // 2. With --allow-mbti-theirs via CLI land-batch: disjoint .mbt + conflicting root & nested .mbti BOTH land!
+  let base2 = mgr.head_oid().unwrap()
+  let c3 = mgr.create_cell(task="df5-theirs-1", base=Some(base2)).unwrap()
+  let c4 = mgr.create_cell(task="df5-theirs-2", base=Some(base2)).unwrap()
+  ignore(host_write_file_strict(path_join(c3.path, "a.mbt"), "pub fn a() -> Int { 101 }\n"))
+  ignore(host_write_file_strict(path_join(c3.path, "pkg.generated.mbti"), "// Generated\npub fn c3() -> Int\npub fn base() -> Int\n"))
+  ignore(host_write_file_strict(path_join(c3.path, "sub/pkg.generated.mbti"), "// Generated\npub fn sc3() -> Int\npub fn sbase() -> Int\n"))
+  let c3_env = mgr.cell_object_env(c3.path)
+  ignore(run_cmd_checked(["git", "-C", c3.path, "add", "."], env=c3_env).unwrap())
+  ignore(run_cmd_checked(["git", "-C", c3.path, "-c", "core.hooksPath=/dev/null", "commit", "-qm", "c3"], env=c3_env).unwrap())
+
+  ignore(host_write_file_strict(path_join(c4.path, "b.mbt"), "pub fn b() -> Int { 202 }\n"))
+  ignore(host_write_file_strict(path_join(c4.path, "pkg.generated.mbti"), "// Generated\npub fn c4() -> Int\npub fn base() -> Int\n"))
+  ignore(host_write_file_strict(path_join(c4.path, "sub/pkg.generated.mbti"), "// Generated\npub fn sc4() -> Int\npub fn sbase() -> Int\n"))
+  let c4_env = mgr.cell_object_env(c4.path)
+  ignore(run_cmd_checked(["git", "-C", c4.path, "add", "."], env=c4_env).unwrap())
+  ignore(run_cmd_checked(["git", "-C", c4.path, "-c", "core.hooksPath=/dev/null", "commit", "-qm", "c4"], env=c4_env).unwrap())
+
+  ignore(mgr.supervisor_publish(c3.cell).unwrap())
+  ignore(mgr.supervisor_publish(c4.cell).unwrap())
+
+  let rc = run_cli([
+    "cells_ctl", "--root", lab, "land-batch",
+    "--allow-mbti-theirs",
+    "--cells", c3.cell + "," + c4.cell,
+    "--validator", "true",
+  ])
+  assert_eq(rc, 0)
+  let main_a = run_cmd(["git", "-C", mgr.hub_path, "show", "refs/heads/main:a.mbt"]).stdout
+  let main_b = run_cmd(["git", "-C", mgr.hub_path, "show", "refs/heads/main:b.mbt"]).stdout
+  let main_mbti = run_cmd(["git", "-C", mgr.hub_path, "show", "refs/heads/main:pkg.generated.mbti"]).stdout
+  let main_sub_mbti = run_cmd(["git", "-C", mgr.hub_path, "show", "refs/heads/main:sub/pkg.generated.mbti"]).stdout
+  assert_true(str_index_of(main_a, "101") >= 0)
+  assert_true(str_index_of(main_b, "202") >= 0)
+  assert_true(str_index_of(main_mbti, "<<<<<<<") < 0 && str_index_of(main_mbti, "pub fn c4()") >= 0)
+  assert_true(str_index_of(main_sub_mbti, "<<<<<<<") < 0 && str_index_of(main_sub_mbti, "pub fn sc4()") >= 0)
+
+  // 3. Safety check: a conflict touching BOTH a.mbt AND pkg.generated.mbti is NEVER auto-resolved!
+  let c5 = mgr.create_cell(task="df5-real-conflict", base=Some(base2)).unwrap()
+  ignore(host_write_file_strict(path_join(c5.path, "a.mbt"), "pub fn a() -> Int { 999 }\n"))
+  ignore(host_write_file_strict(path_join(c5.path, "pkg.generated.mbti"), "// Generated\npub fn c5() -> Int\n"))
+  let c5_env = mgr.cell_object_env(c5.path)
+  ignore(run_cmd_checked(["git", "-C", c5.path, "add", "."], env=c5_env).unwrap())
+  ignore(run_cmd_checked(["git", "-C", c5.path, "-c", "core.hooksPath=/dev/null", "commit", "-qm", "c5-conflict"], env=c5_env).unwrap())
+  ignore(mgr.supervisor_publish(c5.cell).unwrap())
+
+  let lres = mgr.land_candidate(
+    c5.cell,
+    validator_cmd=["true"],
+    allow_mbti_theirs=true,
+  ).unwrap()
+  assert_eq(lres.status, "conflict")
+
+  cleanup()
+}
+
+///|
+test "cp1_cas_resubmit_idempotent_fix_land_batch_and_fail_closed" {
+  let lab = match host_mkdtemp(choose_scratch_parent(), "cells-cp1-resubmit-") {
+    Ok(d) => d
+    Err(e) => fail("mkdtemp failed: " + e.tag() + ": " + e.message())
+  }
+  fn cleanup() -> Unit {
+    ignore(host_rm_rf(lab))
+  }
+  let mgr = WorktreeCellsManager::new(lab)
+  ignore(mgr.init_hub().unwrap())
+  let base = seed_hub_files(mgr, [("status.txt", "INIT\n")]).unwrap()
+
+  // 1. Create cell, commit initial failing version, submit via CLI
+  let c1 = mgr.create_cell(task="cp1-fix-loop", base=Some(base)).unwrap()
+  let oid1 = cell_commit_file(mgr, c1, "status.txt", "BROKEN\n", "initial-broken").unwrap()
+  assert_eq(run_cli(["cells_ctl", "--root", lab, "submit", "--cell", c1.cell]), 0)
+
+  let sub1 = mgr.db.get_cell(c1.cell).unwrap().unwrap()
+  assert_eq(sub1.state, "submitted")
+  assert_eq(sub1.candidate, Some(oid1))
+  let ref1 = str_trim(run_cmd(["git", "-C", mgr.hub_path, "rev-parse", "refs/candidates/" + c1.cell]).stdout)
+  assert_eq(ref1, oid1)
+
+  // 2. Double-submit on unchanged HEAD is idempotent (same candidate OID & unchanged version)
+  let sub_idem = mgr.supervisor_publish(c1.cell).unwrap()
+  assert_eq(sub_idem.candidate, Some(oid1))
+  assert_eq(sub_idem.version, sub1.version)
+  assert_eq(run_cli(["cells_ctl", "--root", lab, "submit", "--cell", c1.cell]), 0)
+  let sub_idem2 = mgr.db.get_cell(c1.cell).unwrap().unwrap()
+  assert_eq(sub_idem2.candidate, Some(oid1))
+  assert_eq(sub_idem2.version, sub1.version)
+
+  // 3. First land-batch fails validation (validator requires "FIXED")
+  let bad_batch = mgr.converge_batch([c1.cell], validator_cmd=["grep", "-q", "FIXED", "status.txt"]).unwrap()
+  assert_eq(bad_batch.landed, [])
+  assert_eq(bad_batch.validation_failed, [c1.cell])
+  let qe_failed = mgr.db.get_queue_entry(c1.cell).unwrap().unwrap()
+  assert_eq(qe_failed.status, "validation_failed")
+
+  // 4. Commit fix in the already-submitted cell and re-run submit -> atomic CAS advance!
+  let oid2 = cell_commit_file(mgr, c1, "status.txt", "FIXED\n", "apply-fix").unwrap()
+  assert_true(oid2 != oid1)
+  let sub2 = mgr.supervisor_publish(c1.cell).unwrap()
+  assert_eq(sub2.state, "submitted")
+  assert_eq(sub2.candidate, Some(oid2))
+  assert_eq(sub2.version, sub1.version + 1L)
+  let ref2 = str_trim(run_cmd(["git", "-C", mgr.hub_path, "rev-parse", "refs/candidates/" + c1.cell]).stdout)
+  assert_eq(ref2, oid2)
+  let qe_resub = mgr.db.get_queue_entry(c1.cell).unwrap().unwrap()
+  assert_eq(qe_resub.commit_oid, oid2)
+  assert_eq(qe_resub.status, "pending")
+
+  // 5. Re-submitted fix lands cleanly via CLI `land-batch`!
+  let land_rc = run_cli([
+    "cells_ctl", "--root", lab, "land-batch",
+    "--cells", c1.cell,
+    "--timeout-ms", "30000",
+    "--tasks-max", "512",
+    "--validator", "grep", "-q", "FIXED", "status.txt",
+  ])
+  assert_eq(land_rc, 0)
+  let main_status = run_cmd(["git", "-C", mgr.hub_path, "show", "refs/heads/main:status.txt"]).stdout
+  assert_eq(main_status, "FIXED\n")
+  let qe_landed = mgr.db.get_queue_entry(c1.cell).unwrap().unwrap()
+  assert_eq(qe_landed.status, "landed")
+
+  // 6. Re-submitting an already-landed cell MUST fail closed with InvalidTransition!
+  assert_true(mgr.supervisor_publish(c1.cell) is Err(InvalidTransition(_)))
+  ignore(cell_commit_file(mgr, c1, "status.txt", "POST_LAND\n", "post-land").unwrap())
+  assert_true(mgr.supervisor_publish(c1.cell) is Err(InvalidTransition(_)))
+
+  // 7. Reclaim c1, then verify re-submitting a reclaimed cell STILL fails closed with InvalidTransition!
+  ignore(mgr.reclaim_cell(c1.cell, reason="post_land_gc").unwrap())
+  let rec_reclaimed = mgr.db.get_cell(c1.cell).unwrap().unwrap()
+  assert_eq(rec_reclaimed.state, "reclaimed")
+  assert_true(mgr.supervisor_publish(c1.cell) is Err(InvalidTransition(_)))
+
+  // 8. Re-submitting a submitted cell with an expired lease MUST fail closed with LeaseExpired!
+  let c_exp = mgr.create_cell(task="cp1-expired-resubmit", base=Some(base), lease_ms=Some(1000L)).unwrap()
+  ignore(cell_commit_file(mgr, c_exp, "exp.txt", "v1\n", "exp-v1").unwrap())
+  ignore(mgr.supervisor_publish(c_exp.cell).unwrap())
+  // Implicit created -> running refreshes lease to default_lease_ms (600_000ms), so advance past it!
+  ignore(mgr.db.advance_clock_ms(605_000L).unwrap())
+  assert_true(mgr.supervisor_publish(c_exp.cell) is Err(LeaseExpired(_)))
+  ignore(cell_commit_file(mgr, c_exp, "exp.txt", "v2\n", "exp-v2").unwrap())
+  assert_true(mgr.supervisor_publish(c_exp.cell) is Err(LeaseExpired(_)))
+
+  // 9. CAS safety: if candidate ref drifted out-of-band, re-submit MUST NOT force-overwrite!
+  let c_cas = mgr.create_cell(task="cp1-cas-drift", base=Some(base), lease_ms=Some(600_000L)).unwrap()
+  let cas_oid1 = cell_commit_file(mgr, c_cas, "cas.txt", "v1\n", "cas-v1").unwrap()
+  ignore(mgr.supervisor_publish(c_cas.cell).unwrap())
+  let cas_oid2 = cell_commit_file(mgr, c_cas, "cas.txt", "v2\n", "cas-v2").unwrap()
+  // Simulate external ref drift (point candidate ref at base instead of cas_oid1)
+  ignore(
+    run_cmd_checked(
+      ["git", "-C", mgr.hub_path, "update-ref", "refs/candidates/" + c_cas.cell, base, cas_oid1],
+      env=[("CELL_ROLE", "supervisor")],
+    ).unwrap(),
+  )
+  assert_true(mgr.supervisor_publish(c_cas.cell) is Err(SubprocessFailed(_)))
+  // Verify drifted ref was NOT force-overwritten to cas_oid2
+  let ref_after = str_trim(run_cmd(["git", "-C", mgr.hub_path, "rev-parse", "refs/candidates/" + c_cas.cell]).stdout)
+  assert_eq(ref_after, base)
+  assert_true(ref_after != cas_oid2)
+
+  cleanup()
+}
+
+///|
+test "cp1_timeout_ms_and_tasks_max_cli_parsing_argv_and_enforcement" {
+  // 1. Default values preserved when flags omitted
+  let l_def = parse_land_args(["--cell", "c-1", "--validator", "true"]).unwrap()
+  assert_eq(l_def.timeout_ms, 120_000)
+  assert_eq(l_def.tasks_max, 256)
+
+  let lb_def = parse_land_batch_args(["--cells", "c-1,c-2", "--validator", "true"]).unwrap()
+  assert_eq(lb_def.timeout_ms, 120_000)
+  assert_eq(lb_def.tasks_max, 256)
+
+  let r_def = parse_run_args(["--cell", "c-1", "--", "true"]).unwrap()
+  assert_eq(r_def.timeout_ms, 120_000)
+  assert_eq(r_def.tasks_max, 256)
+
+  // 2. Explicit valid values (both space-separated and = forms)
+  let l_ok = parse_land_args([
+    "--cell", "c-1", "--timeout-ms", "300000", "--tasks-max", "512", "--validator", "moon", "test",
+  ]).unwrap()
+  assert_eq(l_ok.timeout_ms, 300_000)
+  assert_eq(l_ok.tasks_max, 512)
+  assert_eq(l_ok.validator, ["moon", "test"])
+
+  let lb_ok = parse_land_batch_args([
+    "--cells", "c-1,c-2", "--timeout-ms=1800000", "--tasks-max=2048", "--validator", "echo", "--timeout-ms", "1",
+  ]).unwrap()
+  assert_eq(lb_ok.timeout_ms, 1_800_000)
+  assert_eq(lb_ok.tasks_max, 2048)
+  assert_eq(lb_ok.validator, ["echo", "--timeout-ms", "1"])
+
+  let r_ok = parse_run_args([
+    "--cell", "c-1", "--timeout-ms", "1000", "--tasks-max", "64", "--", "echo", "--tasks-max", "99999",
+  ]).unwrap()
+  assert_eq(r_ok.timeout_ms, 1_000)
+  assert_eq(r_ok.tasks_max, 64)
+  assert_eq(r_ok.inner, ["echo", "--tasks-max", "99999"])
+
+  // 3. Invalid / out-of-range / missing values rejected with UsageError on land, land-batch, and run
+  assert_true(parse_land_args(["--cell", "c-1", "--timeout-ms", "0", "--validator", "true"]) is Err(UsageError(_)))
+  assert_true(parse_land_args(["--cell", "c-1", "--timeout-ms", "999", "--validator", "true"]) is Err(UsageError(_)))
+  assert_true(parse_land_args(["--cell", "c-1", "--timeout-ms", "1800001", "--validator", "true"]) is Err(UsageError(_)))
+  assert_true(parse_land_args(["--cell", "c-1", "--timeout-ms", "abc", "--validator", "true"]) is Err(UsageError(_)))
+  assert_true(parse_land_args(["--cell", "c-1", "--timeout-ms"]) is Err(UsageError(_)))
+  assert_true(parse_land_args(["--cell", "c-1", "--tasks-max", "63", "--validator", "true"]) is Err(UsageError(_)))
+  assert_true(parse_land_args(["--cell", "c-1", "--tasks-max", "2049", "--validator", "true"]) is Err(UsageError(_)))
+  assert_true(parse_land_args(["--cell", "c-1", "--tasks-max", "-10", "--validator", "true"]) is Err(UsageError(_)))
+  assert_true(parse_land_args(["--cell", "c-1", "--tasks-max"]) is Err(UsageError(_)))
+
+  assert_true(parse_land_batch_args(["--cells", "c-1", "--timeout-ms", "500", "--validator", "true"]) is Err(UsageError(_)))
+  assert_true(parse_land_batch_args(["--cells", "c-1", "--timeout-ms=nope", "--validator", "true"]) is Err(UsageError(_)))
+  assert_true(parse_land_batch_args(["--cells", "c-1", "--tasks-max", "32", "--validator", "true"]) is Err(UsageError(_)))
+  assert_true(parse_land_batch_args(["--cells", "c-1", "--tasks-max=4096", "--validator", "true"]) is Err(UsageError(_)))
+
+  assert_true(parse_run_args(["--cell", "c-1", "--timeout-ms", "50", "--", "true"]) is Err(UsageError(_)))
+  assert_true(parse_run_args(["--cell", "c-1", "--tasks-max", "16", "--", "true"]) is Err(UsageError(_)))
+
+  // 4. Verify systemd-run argv wiring, CLI exit code 2 on UsageError, and real timeout enforcement
+  let lab = match host_mkdtemp(choose_scratch_parent(), "cells-cp1-limits-") {
+    Ok(d) => d
+    Err(e) => fail("mkdtemp failed: " + e.tag() + ": " + e.message())
+  }
+  fn cleanup() -> Unit {
+    ignore(host_rm_rf(lab))
+  }
+  let mgr = WorktreeCellsManager::new(lab)
+  ignore(mgr.init_hub().unwrap())
+  let base = seed_hub_files(mgr, [("x.txt", "0\n")]).unwrap()
+
+  let val_argv = mgr.build_validation_sandbox_argv(
+    path_join(mgr.validation_root, "slot-0"),
+    "val-cp1-tasks",
+    ["true"],
+    tasks_max=512,
+  )
+  assert_true(val_argv.contains("TasksMax=512"))
+  assert_true(@cells.verify_sandbox_argv_hermetic(val_argv) is Ok(_))
+
+  let run_argv = mgr.build_sandbox_argv(
+    "c-cp1-tasks",
+    path_join(mgr.cells_root, "c-cp1-tasks"),
+    ["true"],
+    tasks_max=1024,
+  )
+  assert_true(run_argv.contains("TasksMax=1024"))
+  assert_true(@cells.verify_sandbox_argv_hermetic(run_argv) is Ok(_))
+
+  // CLI UsageError returns exit code 2
+  assert_eq(
+    run_cli(["cells_ctl", "--root", lab, "land", "--cell", "c-1", "--timeout-ms", "100", "--validator", "true"]),
+    2,
+  )
+  assert_eq(
+    run_cli(["cells_ctl", "--root", lab, "land-batch", "--cells", "c-1", "--tasks-max", "9999", "--validator", "true"]),
+    2,
+  )
+  assert_eq(
+    run_cli(["cells_ctl", "--root", lab, "run", "--cell", "c-1", "--tasks-max", "10", "--", "true"]),
+    2,
+  )
+
+  // Real validator timeout enforcement + valid custom timeout/tasks-max landing
+  let c1 = mgr.create_cell(task="cp1-timeout-check", base=Some(base)).unwrap()
+  ignore(cell_commit_file(mgr, c1, "x.txt", "1\n", "x1").unwrap())
+  ignore(mgr.supervisor_publish(c1.cell).unwrap())
+
+  // Manager rejects out-of-range values with UsageError
+  assert_true(mgr.land_candidate(c1.cell, validator_cmd=["true"], timeout_ms=500) is Err(UsageError(_)))
+  assert_true(mgr.converge_batch([c1.cell], validator_cmd=["true"], tasks_max=16) is Err(UsageError(_)))
+
+  // 1000ms timeout kills a 5s validator cleanly
+  let timed = mgr.land_candidate(c1.cell, validator_cmd=["sleep", "5"], timeout_ms=1000, tasks_max=512).unwrap()
+  assert_eq(timed.status, "validation_failed")
+  assert_true(timed.receipt.unwrap().timed_out)
+
+  // Now land cleanly via CLI `land` with explicit --timeout-ms and --tasks-max
+  assert_eq(
+    run_cli([
+      "cells_ctl", "--root", lab, "land",
+      "--cell", c1.cell,
+      "--timeout-ms", "30000",
+      "--tasks-max", "512",
+      "--validator", "true",
+    ]),
+    0,
+  )
+
+  cleanup()
+}
+
+///|
+test "cp1_subcommand_help_flag_exits_zero_without_root" {
+  // `<subcommand> --help` and `-h` print usage and exit 0 cleanly without requiring --root
+  assert_eq(run_cli(["cells_ctl", "--help"]), 0)
+  assert_eq(run_cli(["cells_ctl", "-h"]), 0)
+  assert_eq(run_cli(["cells_ctl", "land-batch", "--help"]), 0)
+  assert_eq(run_cli(["cells_ctl", "land-batch", "-h"]), 0)
+  assert_eq(run_cli(["cells_ctl", "land", "--help"]), 0)
+  assert_eq(run_cli(["cells_ctl", "land", "-h"]), 0)
+  assert_eq(run_cli(["cells_ctl", "submit", "--help"]), 0)
+  assert_eq(run_cli(["cells_ctl", "run", "--help"]), 0)
+  assert_eq(run_cli(["cells_ctl", "init-hub", "-h"]), 0)
+  assert_eq(run_cli(["cells_ctl", "verify-gates", "--help"]), 0)
+
+  // Help flags after `--validator` or `--` belong to the inner command, not cells_ctl
+  assert_false(has_help_flag("land-batch", ["--cells", "c-1", "--validator", "echo", "--help"]))
+  assert_false(has_help_flag("land", ["--cell", "c-1", "--validator", "echo", "-h"]))
+  assert_false(has_help_flag("run", ["--cell", "c-1", "--", "echo", "--help"]))
+  assert_false(has_help_flag("run", ["--cell", "c-1", "echo", "--help"]))
+  assert_true(has_help_flag("run", ["--cell", "c-1", "--help"]))
+  assert_true(has_help_flag("land-batch", ["--cells", "c-1", "--help"]))
+
+  // Usage text documents both new flags on run, land, and land-batch
+  let u = usage_text()
+  assert_true(str_index_of(u, "--timeout-ms N") >= 0)
+  assert_true(str_index_of(u, "--tasks-max N") >= 0)
+}

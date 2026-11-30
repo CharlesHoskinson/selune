@@ -23,23 +23,65 @@ extern "js" fn js_f32_get(buf : Float32Buf, idx : Int) -> Float =
   #| (b, i) => b[i]
 
 ///|
+extern "js" fn js_f32_alloc(n : Int) -> Float32Buf =
+  #| (n) => new Float32Array(n)
+
+///|
+extern "js" fn js_f32_set_double(
+  buf : Float32Buf,
+  idx : Int,
+  val : Double,
+) -> Unit =
+  #| (b, i, v) => { b[i] = v; }
+
+///|
+extern "js" fn js_f32_set_float(
+  buf : Float32Buf,
+  idx : Int,
+  val : Float,
+) -> Unit =
+  #| (b, i, v) => { b[i] = v; }
+
+///|
+let cached_empty_f32 : Float32Buf = js_f32_empty()
+
+///|
 pub fn float32_buf_from_fixed(arr : FixedArray[Float]) -> Float32Buf {
+  if arr.length() == 0 {
+    return cached_empty_f32
+  }
   js_f32_from_fixed(arr)
+}
+
+///|
+pub fn float32_buf_from_floats(arr : Array[Float]) -> Float32Buf {
+  let n = arr.length()
+  if n == 0 {
+    return cached_empty_f32
+  }
+  let out = js_f32_alloc(n)
+  for i in 0..<n {
+    js_f32_set_float(out, i, arr[i])
+  }
+  out
 }
 
 ///|
 pub fn float32_buf_from_doubles(arr : Array[Double]) -> Float32Buf {
   let n = arr.length()
-  let out = FixedArray::make(n, 0.0F)
-  for i in 0..<n {
-    out[i] = Float::from_double(arr[i])
+  if n == 0 {
+    return cached_empty_f32
   }
-  js_f32_from_fixed(out)
+  let out = js_f32_alloc(n)
+  for i in 0..<n {
+    js_f32_set_double(out, i, arr[i])
+  }
+  out
 }
 
 ///|
 pub fn float32_buf_empty() -> Float32Buf {
-  js_f32_empty()
+  cached_empty_f32
 }
 
 ///|
@@ -55,11 +97,14 @@ pub fn Float32Buf::get(self : Float32Buf, idx : Int) -> Float {
 ///|
 pub fn float32_buf_from_fixed_doubles(arr : FixedArray[Double]) -> Float32Buf {
   let n = arr.length()
-  let out = FixedArray::make(n, 0.0F)
-  for i in 0..<n {
-    out[i] = Float::from_double(arr[i])
+  if n == 0 {
+    return cached_empty_f32
   }
-  js_f32_from_fixed(out)
+  let out = js_f32_alloc(n)
+  for i in 0..<n {
+    js_f32_set_double(out, i, arr[i])
+  }
+  out
 }
 
 ///|

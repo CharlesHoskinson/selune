@@ -380,6 +380,7 @@ pub struct BatchResult {
   conflicts : Array[String]
   validation_failed : Array[String]
   receipts : Array[HostValidationReceipt]
+  failure_receipts : Array[HostValidationReceipt]
   frozen_members : Array[(String, String)]
   recreated_cells : Array[(String, String)]
 }
@@ -389,6 +390,10 @@ fn BatchResult::to_json(self : BatchResult) -> String {
   let rs : Array[String] = []
   for r in self.receipts {
     rs.push(r.to_json())
+  }
+  let frs : Array[String] = []
+  for fr in self.failure_receipts {
+    frs.push(fr.to_json())
   }
   let fms : Array[String] = []
   for pair in self.frozen_members {
@@ -410,6 +415,7 @@ fn BatchResult::to_json(self : BatchResult) -> String {
   }
   let fields : Array[(String, String)] = [
     ("conflicts", json_str_arr(self.conflicts)),
+    ("failure_receipts", json_raw_arr(frs)),
     ("frozen_batch_receipt", json_raw_arr(fms)),
     ("head", @cells.json_str(self.head)),
     ("landed", json_str_arr(self.landed)),
@@ -1135,6 +1141,8 @@ fn WorktreeCellsManager::init_hub(
   worker_uid? : Int = -1,
   worker_gid? : Int = -1,
   allow_nonempty? : Bool = false,
+  author_name? : String? = None,
+  author_email? : String? = None,
 ) -> Result[InitHubInfo, HostError] {
   match validate_init_hub_root(self.root_dir, allow_nonempty) {
     Err(e) => return Err(e)
@@ -1157,6 +1165,39 @@ fn WorktreeCellsManager::init_hub(
   match run_cmd_checked(["git", "-C", self.hub_path, "config", "gc.pruneExpire", "3.days.ago"]) {
     Err(e) => return Err(e)
     Ok(_) => ()
+  }
+  // Pre-seed author identity once into hub.git/config so parallel cells never race on hub.git/config.lock.
+  let resolved_author_name : String? = match author_name {
+    Some(n) if str_trim(n).length() > 0 => Some(str_trim(n))
+    _ => {
+      let res = run_cmd(["git", "config", "--global", "--get", "user.name"])
+      let v = str_trim(res.stdout)
+      if res.returncode == 0 && v.length() > 0 { Some(v) } else { None }
+    }
+  }
+  let resolved_author_email : String? = match author_email {
+    Some(e) if str_trim(e).length() > 0 => Some(str_trim(e))
+    _ => {
+      let res = run_cmd(["git", "config", "--global", "--get", "user.email"])
+      let v = str_trim(res.stdout)
+      if res.returncode == 0 && v.length() > 0 { Some(v) } else { None }
+    }
+  }
+  match resolved_author_name {
+    Some(name) =>
+      match run_cmd_checked(["git", "-C", self.hub_path, "config", "user.name", name]) {
+        Err(e) => return Err(e)
+        Ok(_) => ()
+      }
+    None => ()
+  }
+  match resolved_author_email {
+    Some(email) =>
+      match run_cmd_checked(["git", "-C", self.hub_path, "config", "user.email", email]) {
+        Err(e) => return Err(e)
+        Ok(_) => ()
+      }
+    None => ()
   }
   let hooks_dir = path_join(self.hub_path, "hooks")
   ignore(host_mkdir_p(hooks_dir))
@@ -1489,8 +1530,41 @@ fn WorktreeCellsManager::create_cell(
 }
 
 ///|
+/// Resolve MoonBit toolchain home for both cell and validation sandboxes:
+/// 1. Explicit `moon_home` override (if non-empty and directory exists)
+/// 2. Host `MOON_HOME` environment variable (if non-empty and dir or `<dir>/bin` exists)
+/// 3. Host `$HOME/.moon` (if `$HOME/.moon/bin` exists)
+fn resolve_moon_home(explicit : String?) -> String? {
+  match explicit {
+    Some(m) if m.length() > 0 => {
+      let norm = path_norm(m)
+      return if path_is_dir(norm) { Some(norm) } else { None }
+    }
+    _ => ()
+  }
+  match host_getenv("MOON_HOME") {
+    Some(m) if m.length() > 0 => {
+      let norm = path_norm(m)
+      if path_is_dir(path_join(norm, "bin")) || path_is_dir(norm) {
+        return Some(norm)
+      }
+    }
+    _ => ()
+  }
+  let h = home_dir()
+  if h.length() > 0 {
+    let def_mh = path_norm(path_join(h, ".moon"))
+    if path_is_dir(path_join(def_mh, "bin")) {
+      return Some(def_mh)
+    }
+  }
+  None
+}
+
+///|
 /// Build sandbox argv directly via `@cells.build_sandbox_exec_args` (closing W1.2, N4, L5).
 /// Resource defaults derive from `@cells.SandboxPolicy::default()` (single source of truth).
+/// Automatically binds `MOON_HOME` / `$HOME/.moon` RO and prepends `<moon_home>/bin` to `PATH` when present.
 fn WorktreeCellsManager::build_sandbox_argv(
   self : WorktreeCellsManager,
   cell_id : String,
@@ -1511,10 +1585,7 @@ fn WorktreeCellsManager::build_sandbox_argv(
     )
     Err(_) => (self.worker_uid.unwrap_or(65534), self.worker_gid.unwrap_or(65534))
   }
-  let mh : String? = match moon_home {
-    Some(m) if m.length() > 0 && path_is_dir(m) => Some(m)
-    _ => None
-  }
+  let mh = resolve_moon_home(moon_home)
   let hide_ho = hide_held_out_tests && path_is_dir(path_join(cell_path, "held_out_tests"))
   let pol : @cells.SandboxPolicy = {
     ..@cells.SandboxPolicy::default(),
@@ -1540,6 +1611,64 @@ fn WorktreeCellsManager::build_sandbox_argv(
 }
 
 ///|
+/// Build validation sandbox argv directly via `@cells.build_validation_sandbox_args`.
+/// Automatically binds `MOON_HOME` / `$HOME/.moon` RO and prepends `<moon_home>/bin` to `PATH` when present.
+fn WorktreeCellsManager::build_validation_sandbox_argv(
+  self : WorktreeCellsManager,
+  slot_path : String,
+  val_unit : String,
+  validator_cmd : Array[String],
+  memory_max_mb? : Int = @cells.SandboxPolicy::default().memory_max_mb,
+  memory_swap_max_mb? : Int = @cells.SandboxPolicy::default().memory_swap_max_mb,
+  tasks_max? : Int = @cells.SandboxPolicy::default().tasks_max,
+  cpu_quota_pct? : Int = @cells.SandboxPolicy::default().cpu_quota_pct,
+  use_cgroup? : Bool = true,
+  moon_home? : String? = None,
+) -> Array[String] {
+  let (w_uid, w_gid) = match self.db.get_config() {
+    Ok(cfg) => (
+      meta_get_i64(cfg, "worker_uid", 65534L).to_int(),
+      meta_get_i64(cfg, "worker_gid", 65534L).to_int(),
+    )
+    Err(_) => (self.worker_uid.unwrap_or(65534), self.worker_gid.unwrap_or(65534))
+  }
+  let mh_opt = resolve_moon_home(moon_home)
+  let val_pol : @cells.SandboxPolicy = {
+    ..@cells.SandboxPolicy::default(),
+    hostname: "cell-validator",
+    memory_max_mb,
+    memory_swap_max_mb,
+    tasks_max,
+    cpu_quota_pct,
+    hide_held_out_tests: false,
+    moon_home: mh_opt,
+  }
+  @cells.build_validation_sandbox_args(
+    self.hub_path,
+    slot_path,
+    val_unit,
+    validator_cmd,
+    policy=val_pol,
+    use_userns=self.use_userns,
+    worker_uid=w_uid,
+    worker_gid=w_gid,
+    use_cgroup~,
+  )
+}
+
+///|
+fn validate_policy_args(
+  timeout_ms : Int,
+  tasks_max : Int,
+) -> Result[@cells.ValidationPolicy, HostError] {
+  match @cells.ValidationPolicy::new(timeout_ms~, tasks_max~) {
+    Ok(p) => Ok(p)
+    Err(@cells.UsageError(msg)) => Err(UsageError(msg))
+    Err(e) => Err(UsageError(cell_err_to_string(e)))
+  }
+}
+
+///|
 /// Supervised execution inside `systemd-run --user --scope` + `bwrap`.
 /// W7.3 / W5.2 FIX: Keeps cell in `created` until cgroup creation is positively observed
 /// (never transitioning `created -> running` before the cgroup exists, eliminating the
@@ -1551,15 +1680,19 @@ fn WorktreeCellsManager::run_supervised_cell(
   inner_cmd : Array[String],
   renew_interval_ms? : Int = 1000,
   lease_ms? : Int64? = None,
-  timeout_ms? : Int = 120_000,
+  timeout_ms? : Int = @cells.DEFAULT_TIMEOUT_MS,
   auto_submit? : Bool = true,
   moon_home? : String? = None,
   memory_max_mb? : Int = @cells.SandboxPolicy::default().memory_max_mb,
   memory_swap_max_mb? : Int = @cells.SandboxPolicy::default().memory_swap_max_mb,
-  tasks_max? : Int = @cells.SandboxPolicy::default().tasks_max,
+  tasks_max? : Int = @cells.DEFAULT_TASKS_MAX,
   cpu_quota_pct? : Int = @cells.SandboxPolicy::default().cpu_quota_pct,
   hide_held_out_tests? : Bool = @cells.SandboxPolicy::default().hide_held_out_tests,
 ) -> Result[SupervisedRunResult, HostError] {
+  match validate_policy_args(timeout_ms, tasks_max) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
   let init_rec = match self.db.get_cell(cell_id) {
     Ok(Some(r)) => r
     Ok(None) => return Err(CellErr("cell not found: " + cell_id))
@@ -1834,6 +1967,9 @@ fn WorktreeCellsManager::renew_cell_lease(
 
 ///|
 /// Dedicated supervisor publication boundary (P0-09), using `@cells.build_publish_candidate_args`.
+/// Supports initial submit (`created`/`running` -> `submitted`) as well as atomic CAS re-submit
+/// on an already-`submitted` cell with a live, unfenced lease (idempotent when HEAD is unchanged;
+/// `git update-ref refs/candidates/<cell> <new_oid> <old_oid>` + SQLite CAS advance when HEAD moved).
 fn WorktreeCellsManager::supervisor_publish(
   self : WorktreeCellsManager,
   cell_id : String,
@@ -1844,7 +1980,7 @@ fn WorktreeCellsManager::supervisor_publish(
   disk_bytes? : Int64? = None,
 ) -> Result[DbCellRow, HostError] {
   match self.verify_supervisor_boundary(
-    cell_id=Some(cell_id),
+    cell_id=None,
     expected_supervisor_uid~,
     require_distinct_worker_uid~,
   ) {
@@ -1856,10 +1992,132 @@ fn WorktreeCellsManager::supervisor_publish(
     Ok(None) => return Err(CellErr("cell not found: " + cell_id))
     Err(e) => return Err(e)
   }
+  let pre_ver = expected_version.unwrap_or(rec.version)
+  if pre_ver != rec.version {
+    return Err(
+      CasVersionMismatch(
+        "cell=" + cell_id + " expected_version=" + pre_ver.to_string() +
+        " actual=" + rec.version.to_string(),
+      ),
+    )
+  }
+  // Fail closed BEFORE touching worktree or git for terminal/non-submittable states.
+  if rec.state != "created" && rec.state != "running" && rec.state != "submitted" {
+    return Err(InvalidTransition(rec.state + " -> submitted"))
+  }
+  match self.db.get_queue_entry(cell_id) {
+    Ok(Some(qe)) if qe.status == "landed" =>
+      return Err(InvalidTransition("landed -> submitted"))
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  match rec.collector_owner {
+    Some(o) =>
+      return Err(CollectorFenceMismatch("cell=" + cell_id + " already fenced by collector=" + o))
+    None => ()
+  }
+  let now = match self.db.now_ms() {
+    Ok(t) => t
+    Err(e) => return Err(e)
+  }
+  if now >= rec.lease_expires_ms {
+    return Err(LeaseExpired("cell=" + cell_id + " lease expired before submit"))
+  }
+  // Now verify the live cell's private `.cell_objects` / path boundary before reading HEAD or importing objects.
+  match self.verify_supervisor_boundary(
+    cell_id=Some(cell_id),
+    expected_supervisor_uid~,
+    require_distinct_worker_uid~,
+  ) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+
+  let cand_ref = rec.candidate_ref.unwrap_or("refs/candidates/" + cell_id)
+
+  if rec.state == "submitted" {
+    let old_candidate_oid = match rec.candidate {
+      Some(c) if c.length() > 0 => c
+      _ => return Err(InvalidTransition("submitted cell missing candidate oid: " + cell_id))
+    }
+    let commit_oid = match run_cmd_checked(
+      ["git", "-C", rec.path, "rev-parse", "HEAD"],
+      env=self.cell_object_env(rec.path),
+    ) {
+      Ok(r) => str_trim(r.stdout)
+      Err(e) => return Err(e)
+    }
+    if commit_oid == old_candidate_oid {
+      let ref_check = run_cmd([
+        "git", "-C", self.hub_path, "rev-parse", "--verify", cand_ref + "^{commit}",
+      ])
+      if ref_check.returncode != 0 || str_trim(ref_check.stdout) != old_candidate_oid {
+        return Err(
+          MemberCommitMismatch(
+            "candidate ref " + cand_ref + " does not match recorded candidate " + old_candidate_oid,
+          ),
+        )
+      }
+      // Re-verify state/landed/fence/lease atomically inside SQLite transaction (idempotent return).
+      return self.db.transition(
+        role="supervisor",
+        cell_id~,
+        expected_version=pre_ver,
+        target_state="submitted",
+        candidate=Some(commit_oid),
+        candidate_ref=Some(cand_ref),
+        reason~,
+        disk_bytes~,
+      )
+    }
+    let op_id = "submit-" + cell_id
+    ignore(self.db.record_journal(op_id~, op_type="submit", cell=cell_id, phase="importing", target_commit=Some(commit_oid)))
+    match self.import_cell_objects_to_hub(rec.path, commit_oid, rec.base) {
+      Err(e) => return Err(e)
+      Ok(_) => ()
+    }
+    ignore(self.db.record_journal(op_id~, op_type="submit", cell=cell_id, phase="ref_publishing", target_commit=Some(commit_oid)))
+    // Atomic git CAS update: NEVER force-overwrite without expected old candidate OID!
+    let pub_cmd = @cells.build_publish_candidate_args(
+      self.hub_path,
+      cell_id,
+      commit_oid,
+      expected_old_oid=old_candidate_oid,
+    )
+    match run_cmd_checked(pub_cmd, env=[("CELL_ROLE", "supervisor")]) {
+      Err(e) => return Err(e)
+      Ok(_) => ()
+    }
+    let updated = match self.db.transition(
+      role="supervisor",
+      cell_id~,
+      expected_version=pre_ver,
+      target_state="submitted",
+      candidate=Some(commit_oid),
+      candidate_ref=Some("refs/candidates/" + cell_id),
+      reason~,
+      disk_bytes~,
+    ) {
+      Ok(r) => r
+      Err(e) => {
+        // Best-effort CAS rollback so refs/candidates/<cell> never drifts ahead of SQLite on a race.
+        let rb_cmd = @cells.build_publish_candidate_args(
+          self.hub_path,
+          cell_id,
+          old_candidate_oid,
+          expected_old_oid=commit_oid,
+        )
+        ignore(run_cmd(rb_cmd, env=[("CELL_ROLE", "supervisor")]))
+        return Err(e)
+      }
+    }
+    ignore(self.db.record_journal(op_id~, op_type="submit", cell=cell_id, phase="completed", target_commit=Some(commit_oid)))
+    return Ok(updated)
+  }
+
   let obs_ver = if rec.state == "created" {
-    let v0 = expected_version.unwrap_or(rec.version)
     rec = match self.db.transition(
-      role="supervisor", cell_id~, expected_version=v0,
+      role="supervisor", cell_id~, expected_version=pre_ver,
       target_state="running", reason="implicit_start", cgroup_observed=true,
     ) {
       Ok(r) => r
@@ -1867,7 +2125,7 @@ fn WorktreeCellsManager::supervisor_publish(
     }
     rec.version
   } else {
-    expected_version.unwrap_or(rec.version)
+    pre_ver
   }
   let commit_oid = match run_cmd_checked(
     ["git", "-C", rec.path, "rev-parse", "HEAD"],
@@ -1900,7 +2158,15 @@ fn WorktreeCellsManager::supervisor_publish(
     disk_bytes~,
   ) {
     Ok(r) => r
-    Err(e) => return Err(e)
+    Err(e) => {
+      ignore(
+        run_cmd(
+          ["git", "-C", self.hub_path, "update-ref", "-d", "refs/candidates/" + cell_id, commit_oid],
+          env=[("CELL_ROLE", "supervisor")],
+        ),
+      )
+      return Err(e)
+    }
   }
   ignore(self.db.record_journal(op_id~, op_type="submit", cell=cell_id, phase="completed", target_commit=Some(commit_oid)))
   Ok(updated)
@@ -3296,10 +3562,10 @@ fn WorktreeCellsManager::validate_commit_in_pool(
   member_cells~ : Array[String],
   member_commits? : Array[(String, String)]? = None,
   holder? : String? = None,
-  timeout_ms? : Int = 120_000,
+  timeout_ms? : Int = @cells.DEFAULT_TIMEOUT_MS,
   memory_max_mb? : Int = @cells.SandboxPolicy::default().memory_max_mb,
   memory_swap_max_mb? : Int = @cells.SandboxPolicy::default().memory_swap_max_mb,
-  tasks_max? : Int = @cells.SandboxPolicy::default().tasks_max,
+  tasks_max? : Int = @cells.DEFAULT_TASKS_MAX,
   cpu_quota_pct? : Int = @cells.SandboxPolicy::default().cpu_quota_pct,
   moon_home? : String? = None,
   use_validate_runner? : Bool = false,
@@ -3307,6 +3573,10 @@ fn WorktreeCellsManager::validate_commit_in_pool(
 ) -> Result[HostValidationReceipt, HostError] {
   if validator_cmd.length() == 0 {
     return Err(ValidationRequired("validator_cmd is mandatory; refusing validator-free landing"))
+  }
+  match validate_policy_args(timeout_ms, tasks_max) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
   }
 
   let resolved_mc : Array[(String, String)] = []
@@ -3371,22 +3641,11 @@ fn WorktreeCellsManager::validate_commit_in_pool(
             if checked_tree != tree_oid {
               Err(TreeMismatch("validation checkout tree " + checked_tree + " != expected " + tree_oid))
             } else {
-              let mh_raw = match moon_home {
-                Some(m) if m.length() > 0 => m
-                _ => path_join(home_dir(), ".moon")
-              }
-              let mh_opt : String? = if path_is_dir(mh_raw) { Some(mh_raw) } else { None }
-              let (w_uid, w_gid) = match self.db.get_config() {
-                Ok(cfg) => (
-                  meta_get_i64(cfg, "worker_uid", 65534L).to_int(),
-                  meta_get_i64(cfg, "worker_gid", 65534L).to_int(),
-                )
-                Err(_) => (65534, 65534)
-              }
+              let mh_opt = resolve_moon_home(moon_home)
               let exec_argv_res : Result[Array[String], HostError] = if use_validate_runner {
                 match resolve_validate_runner_bin(override_bin=validate_runner_bin) {
                   Some(vbin) => {
-                    let t_s = if timeout_ms >= 1000 { timeout_ms / 1000 } else { 1 }
+                    let t_s = if timeout_ms >= 1000 { (timeout_ms + 999) / 1000 } else { 1 }
                     Ok(
                       @cells.build_validate_cli_job_args(
                         vbin,
@@ -3407,26 +3666,16 @@ fn WorktreeCellsManager::validate_commit_in_pool(
                     )
                 }
               } else {
-                let val_pol : @cells.SandboxPolicy = {
-                  ..@cells.SandboxPolicy::default(),
-                  hostname: "cell-validator",
-                  memory_max_mb,
-                  memory_swap_max_mb,
-                  tasks_max,
-                  cpu_quota_pct,
-                  hide_held_out_tests: false,
-                  moon_home: mh_opt,
-                }
-                let bwrap = @cells.build_validation_sandbox_args(
-                  self.hub_path,
+                let bwrap = self.build_validation_sandbox_argv(
                   slot_path,
                   val_unit,
                   validator_cmd,
-                  policy=val_pol,
-                  use_userns=self.use_userns,
-                  worker_uid=w_uid,
-                  worker_gid=w_gid,
+                  memory_max_mb~,
+                  memory_swap_max_mb~,
+                  tasks_max~,
+                  cpu_quota_pct~,
                   use_cgroup=true,
+                  moon_home=mh_opt,
                 )
                 match @cells.verify_sandbox_argv_hermetic(bwrap) {
                   Err(e) => Err(InvalidPath(cell_err_to_string(e)))
@@ -3638,6 +3887,118 @@ fn WorktreeCellsManager::recreate_conflicted_cell(
 }
 
 ///|
+/// Return true iff `path` is a machine-generated MoonBit interface file (`pkg.generated.mbti`
+/// at repo root or any subpackage `<dir>/pkg.generated.mbti`).
+fn is_generated_mbti_path(path : String) -> Bool {
+  path == "pkg.generated.mbti" || str_ends_with(path, "/pkg.generated.mbti")
+}
+
+///|
+/// Pure object-store merge hygiene helper for `--allow-mbti-theirs`.
+/// Given stdout from a conflicted `git merge-tree --write-tree`, verify that EVERY conflicted
+/// path is a `pkg.generated.mbti` file with a stage-3 (`theirs`) blob, then patch ONLY those
+/// entries in a temporary index (`GIT_INDEX_FILE`) to produce a clean tree OID.
+/// Returns `Ok(None)` if any non-`.mbti` file conflicted or if output cannot be safely parsed.
+fn WorktreeCellsManager::try_resolve_mbti_only_conflict(
+  self : WorktreeCellsManager,
+  mt_stdout : String,
+) -> Result[String?, HostError] {
+  let lines = str_split_lines(mt_stdout)
+  if lines.length() < 2 {
+    return Ok(None)
+  }
+  let base_tree = str_trim(lines[0])
+  if base_tree.length() < 40 {
+    return Ok(None)
+  }
+  let conflicted_paths : Array[String] = []
+  let seen_path : Map[String, Bool] = Map([])
+  let theirs_entries : Map[String, (String, String)] = Map([])
+  let mut i = 1
+  while i < lines.length() {
+    let line = lines[i]
+    if line.length() == 0 {
+      break
+    }
+    let tab_idx = str_index_of(line, "\t")
+    if tab_idx < 0 {
+      return Ok(None)
+    }
+    let meta = str_trim(str_slice(line, 0, tab_idx))
+    let path = str_slice(line, tab_idx + 1, line.length())
+    if !is_generated_mbti_path(path) {
+      return Ok(None)
+    }
+    let toks = str_split_ws(meta)
+    if toks.length() != 3 {
+      return Ok(None)
+    }
+    let mode = toks[0]
+    let oid = toks[1]
+    let stage = toks[2]
+    if !(seen_path.get(path) is Some(true)) {
+      seen_path.set(path, true)
+      conflicted_paths.push(path)
+    }
+    if stage == "3" {
+      theirs_entries.set(path, (mode, oid))
+    }
+    i = i + 1
+  }
+  if conflicted_paths.length() == 0 {
+    return Ok(None)
+  }
+  // Require a stage-3 (`theirs`) blob for every conflicted .mbti path (do not auto-resolve modify/delete).
+  for p in conflicted_paths {
+    if theirs_entries.get(p) is None {
+      return Ok(None)
+    }
+  }
+  let tmp_idx = path_join(
+    choose_scratch_parent(),
+    ".cells-mbti-idx-" + ffi_getpid().to_string() + "-" + ffi_time_now_ns().to_string(),
+  )
+  let idx_env = [("GIT_INDEX_FILE", tmp_idx)]
+  let out : Result[String?, HostError] = {
+    match run_cmd_checked(["git", "-C", self.hub_path, "read-tree", base_tree], env=idx_env) {
+      Err(e) => Err(e)
+      Ok(_) => {
+        let mut patch_err : HostError? = None
+        for p in conflicted_paths {
+          match theirs_entries.get(p) {
+            Some((mode, oid)) =>
+              match run_cmd_checked(
+                ["git", "-C", self.hub_path, "update-index", "--cacheinfo", mode + "," + oid + "," + p],
+                env=idx_env,
+              ) {
+                Err(e) => {
+                  patch_err = Some(e)
+                  break
+                }
+                Ok(_) => ()
+              }
+            None => ()
+          }
+        }
+        match patch_err {
+          Some(e) => Err(e)
+          None =>
+            match run_cmd_checked(["git", "-C", self.hub_path, "write-tree"], env=idx_env) {
+              Ok(r) => {
+                let resolved = str_trim(r.stdout)
+                if resolved.length() > 0 { Ok(Some(resolved)) } else { Ok(None) }
+              }
+              Err(e) => Err(e)
+            }
+        }
+      }
+    }
+  }
+  ignore(host_unlink(tmp_idx))
+  out
+}
+
+///|
 fn WorktreeCellsManager::land_candidate(
   self : WorktreeCellsManager,
   cell_id : String,
@@ -3646,9 +4007,16 @@ fn WorktreeCellsManager::land_candidate(
   recreate_on_conflict? : Bool = false,
   use_validate_runner? : Bool = false,
   validate_runner_bin? : String? = None,
+  allow_mbti_theirs? : Bool = false,
+  timeout_ms? : Int = @cells.DEFAULT_TIMEOUT_MS,
+  tasks_max? : Int = @cells.DEFAULT_TASKS_MAX,
 ) -> Result[LandResult, HostError] {
   if validator_cmd.length() == 0 {
     return Err(ValidationRequired("land_candidate requires a non-empty sandboxed validator_cmd"))
+  }
+  match validate_policy_args(timeout_ms, tasks_max) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
   }
   let frozen = match self.freeze_member_commits([cell_id]) {
     Ok(f) => f
@@ -3665,28 +4033,42 @@ fn WorktreeCellsManager::land_candidate(
   }
   // Wired directly to `@cells.build_merge_tree_args`!
   let mt = run_cmd(@cells.build_merge_tree_args(self.hub_path, head, frozen_oid))
-  if mt.returncode != 0 {
-    ignore(self.db.inc_counter("textual_conflicts", delta=1L))
-    ignore(self.db.set_queue_status(cell_id, "conflict"))
-    let fresh_cell : String? = if recreate_on_conflict {
-      match self.recreate_conflicted_cell(cell_id, head) {
-        Ok(fid) => Some(fid)
+  let tree_oid : String = if mt.returncode == 0 {
+    let lines = str_split_lines(mt.stdout)
+    if lines.length() > 0 { str_trim(lines[0]) } else { "" }
+  } else {
+    let resolved_opt : String? = if allow_mbti_theirs {
+      match self.try_resolve_mbti_only_conflict(mt.stdout) {
+        Ok(opt) => opt
         Err(e) => return Err(e)
       }
     } else {
       None
     }
-    return Ok({
-      cell: cell_id,
-      status: "conflict",
-      head: None,
-      detail: Some(str_trim(mt.stdout)),
-      receipt: None,
-      recreate_cell: fresh_cell,
-    })
+    match resolved_opt {
+      Some(t) => t
+      None => {
+        ignore(self.db.inc_counter("textual_conflicts", delta=1L))
+        ignore(self.db.set_queue_status(cell_id, "conflict"))
+        let fresh_cell : String? = if recreate_on_conflict {
+          match self.recreate_conflicted_cell(cell_id, head) {
+            Ok(fid) => Some(fid)
+            Err(e) => return Err(e)
+          }
+        } else {
+          None
+        }
+        return Ok({
+          cell: cell_id,
+          status: "conflict",
+          head: None,
+          detail: Some(str_trim(mt.stdout)),
+          receipt: None,
+          recreate_cell: fresh_cell,
+        })
+      }
+    }
   }
-  let lines = str_split_lines(mt.stdout)
-  let tree_oid = if lines.length() > 0 { str_trim(lines[0]) } else { "" }
   ignore(self.db.inc_counter("clean_merges", delta=1L))
   let q_env = [
     ("GIT_AUTHOR_NAME", "merge-queue"),
@@ -3706,6 +4088,8 @@ fn WorktreeCellsManager::land_candidate(
     validator_cmd,
     member_cells=[cell_id],
     member_commits=Some(frozen),
+    timeout_ms~,
+    tasks_max~,
     use_validate_runner~,
     validate_runner_bin~,
   ) {
@@ -3746,9 +4130,16 @@ fn WorktreeCellsManager::converge_batch(
   recreate_on_conflict? : Bool = false,
   use_validate_runner? : Bool = false,
   validate_runner_bin? : String? = None,
+  allow_mbti_theirs? : Bool = false,
+  timeout_ms? : Int = @cells.DEFAULT_TIMEOUT_MS,
+  tasks_max? : Int = @cells.DEFAULT_TASKS_MAX,
 ) -> Result[BatchResult, HostError] {
   if validator_cmd.length() == 0 {
     return Err(ValidationRequired("converge_batch requires a non-empty sandboxed validator_cmd"))
+  }
+  match validate_policy_args(timeout_ms, tasks_max) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
   }
   let frozen_all = match self.freeze_member_commits(cell_ids) {
     Ok(f) => f
@@ -3763,6 +4154,7 @@ fn WorktreeCellsManager::converge_batch(
   let conflicts : Array[String] = []
   let val_failed : Array[String] = []
   let receipts : Array[HostValidationReceipt] = []
+  let failure_receipts : Array[HostValidationReceipt] = []
   let q_env = [
     ("GIT_AUTHOR_NAME", "merge-queue"),
     ("GIT_AUTHOR_EMAIL", "queue@local"),
@@ -3783,14 +4175,28 @@ fn WorktreeCellsManager::converge_batch(
     for cid in items {
       let cand_oid = frozen_map.get(cid).unwrap_or("")
       let mt = run_cmd(@cells.build_merge_tree_args(self.hub_path, cur_commit, cand_oid))
-      if mt.returncode != 0 {
-        conflicts.push(cid)
-        ignore(self.db.inc_counter("textual_conflicts", delta=1L))
-        ignore(self.db.set_queue_status(cid, "conflict"))
-        continue
+      let tree_oid : String = if mt.returncode == 0 {
+        let lines = str_split_lines(mt.stdout)
+        if lines.length() > 0 { str_trim(lines[0]) } else { "" }
+      } else {
+        let resolved_opt : String? = if allow_mbti_theirs {
+          match self.try_resolve_mbti_only_conflict(mt.stdout) {
+            Ok(opt) => opt
+            Err(e) => return Err(e)
+          }
+        } else {
+          None
+        }
+        match resolved_opt {
+          Some(t) => t
+          None => {
+            conflicts.push(cid)
+            ignore(self.db.inc_counter("textual_conflicts", delta=1L))
+            ignore(self.db.set_queue_status(cid, "conflict"))
+            continue
+          }
+        }
       }
-      let lines = str_split_lines(mt.stdout)
-      let tree_oid = if lines.length() > 0 { str_trim(lines[0]) } else { "" }
       ignore(self.db.inc_counter("clean_merges", delta=1L))
       cur_commit = match run_cmd_checked(
         ["git", "-C", self.hub_path, "commit-tree", tree_oid, "-p", cur_commit, "-p", cand_oid, "-m", "land " + cid],
@@ -3828,6 +4234,8 @@ fn WorktreeCellsManager::converge_batch(
       validator_cmd,
       member_cells=clean_ids,
       member_commits=Some(clean_pairs),
+      timeout_ms~,
+      tasks_max~,
       use_validate_runner~,
       validate_runner_bin~,
     ) {
@@ -3838,6 +4246,7 @@ fn WorktreeCellsManager::converge_batch(
       ignore(self.db.inc_counter("validation_failures", delta=1L))
       if clean_ids.length() == 1 {
         val_failed.push(clean_ids[0])
+        failure_receipts.push(receipt)
         ignore(self.db.set_queue_status(clean_ids[0], "validation_failed"))
         return Ok(())
       }
@@ -3891,6 +4300,7 @@ fn WorktreeCellsManager::converge_batch(
     conflicts,
     validation_failed: val_failed,
     receipts,
+    failure_receipts,
     frozen_members: frozen_all,
     recreated_cells,
   })

@@ -5,7 +5,7 @@
 /// where `block_light` and `sky_light` are in `0..15` (66 floats per quad).
 /// Emits 4 render-pass buffers: `solid`, `water`, `glass`, and `cutout`
 /// (leaves, cross-quad torches/flowers/crops, thin-box doors).
-pub const VERTEX_FLOATS : Int = 11
+pub const VERTEX_FLOATS : Int32 = 11
 
 ///|
 /// Texture atlas tile IDs (8x8 grid, `0..43`, keeping v1 `0..14` unchanged; cracks `60..63`).
@@ -141,40 +141,40 @@ pub const TILE_STARROOT : Double = 42.0
 pub const TILE_GLOW_WOOL : Double = 43.0
 
 ///|
-const FACE_TOP : Int = 0 // +Y
+const FACE_TOP : Int32 = 0 // +Y
 
 ///|
-const FACE_BOTTOM : Int = 1 // -Y
+const FACE_BOTTOM : Int32 = 1 // -Y
 
 ///|
-const FACE_EAST : Int = 2 // +X
+const FACE_EAST : Int32 = 2 // +X
 
 ///|
-const FACE_WEST : Int = 3 // -X
+const FACE_WEST : Int32 = 3 // -X
 
 ///|
-const FACE_SOUTH : Int = 4 // +Z
+const FACE_SOUTH : Int32 = 4 // +Z
 
 ///|
-const FACE_NORTH : Int = 5 // -Z
+const FACE_NORTH : Int32 = 5 // -Z
 
 ///|
 /// Packed mesh buffers for one 16x48x16 chunk (solid, water, glass, and alpha-tested cutout passes).
 pub(all) struct ChunkMesh {
-  cx : Int
-  cz : Int
+  cx : Int32
+  cz : Int32
   solid : Array[Double]
   water : Array[Double]
   glass : Array[Double]
   cutout : Array[Double]
-  glass_quads : Int
-  cutout_quads : Int
-  quad_count : Int
+  glass_quads : Int32
+  cutout_quads : Int32
+  quad_count : Int32
 }
 
 ///|
 /// Converts facing `0..3` to front face index (`0=South +Z, 1=West -X, 2=North -Z, 3=East +X`).
-fn facing_to_face(facing : Int) -> Int {
+fn facing_to_face(facing : Int32) -> Int32 {
   match facing & 3 {
     0 => FACE_SOUTH
     1 => FACE_WEST
@@ -187,11 +187,11 @@ fn facing_to_face(facing : Int) -> Int {
 /// Maps `(block_id, face_dir)` (and metadata for furnace/chest/door) to atlas tile ID (`0..43`).
 pub fn block_face_tile(
   world : @world.World,
-  x : Int,
-  y : Int,
-  z : Int,
-  block_id : Int,
-  face : Int,
+  x : Int32,
+  y : Int32,
+  z : Int32,
+  block_id : Int32,
+  face : Int32,
 ) -> Double {
   match block_id {
     1 =>
@@ -215,7 +215,9 @@ pub fn block_face_tile(
     7 => TILE_LEAVES
     8 =>
       if face != FACE_TOP && face != FACE_BOTTOM {
-        let near_emissive = @world.block_is_emissive(world.get_block(x, y + 1, z)) ||
+        let near_emissive = @world.block_is_emissive(
+            world.get_block(x, y + 1, z),
+          ) ||
           @world.block_is_emissive(world.get_block(x, y - 1, z)) ||
           @world.block_is_emissive(world.get_block(x + 1, y, z)) ||
           @world.block_is_emissive(world.get_block(x - 1, y, z)) ||
@@ -308,16 +310,6 @@ pub fn block_face_tile(
 }
 
 ///|
-fn face_shade(face : Int) -> Double {
-  match face {
-    0 => 1.0 // +Y top
-    1 => 0.55 // -Y bottom
-    2 | 3 => 0.85 // +/-X
-    _ => 0.75 // +/-Z
-  }
-}
-
-///|
 /// Minecraft 4-corner smooth ambient occlusion lookup table.
 pub fn vertex_ao(side1 : Bool, side2 : Bool, corner : Bool) -> Double {
   if side1 && side2 {
@@ -333,77 +325,6 @@ pub fn vertex_ao(side1 : Bool, side2 : Bool, corner : Bool) -> Double {
       _ => 0.45
     }
   }
-}
-
-///|
-fn is_ao_occluder(world : @world.World, x : Int, y : Int, z : Int) -> Bool {
-  @world.block_is_opaque(world.get_block(x, y, z))
-}
-
-///|
-fn sample_corner_ao(
-  world : @world.World,
-  x : Int,
-  y : Int,
-  z : Int,
-  nx : Int,
-  ny : Int,
-  nz : Int,
-  t1x : Int,
-  t1y : Int,
-  t1z : Int,
-  t2x : Int,
-  t2y : Int,
-  t2z : Int,
-  emissive : Bool,
-) -> Double {
-  if emissive {
-    return 1.0
-  }
-  let fx = x + nx
-  let fy = y + ny
-  let fz = z + nz
-  let s1 = is_ao_occluder(world, fx + t1x, fy + t1y, fz + t1z)
-  let s2 = is_ao_occluder(world, fx + t2x, fy + t2y, fz + t2z)
-  let c = is_ao_occluder(
-    world,
-    fx + t1x + t2x,
-    fy + t1y + t2y,
-    fz + t1z + t2z,
-  )
-  vertex_ao(s1, s2, c)
-}
-
-///|
-/// Samples raw block light (`0.0..15.0`) and sky light (`0.0..15.0`) for an emitted face.
-fn sample_face_lights(
-  world : @world.World,
-  wx : Int,
-  ly : Int,
-  wz : Int,
-  nx : Int,
-  ny : Int,
-  nz : Int,
-  id : Int,
-  em_level : Int,
-) -> (Double, Double) {
-  let nb_b = world.get_block_light(wx + nx, ly + ny, wz + nz)
-  let bl = if em_level > 0 {
-    em_level
-  } else if !@world.block_is_opaque(id) {
-    let self_b = world.get_block_light(wx, ly, wz)
-    if self_b > nb_b { self_b } else { nb_b }
-  } else {
-    nb_b
-  }
-  let nb_s = world.get_sky_light(wx + nx, ly + ny, wz + nz)
-  let sl = if !@world.block_is_opaque(id) {
-    let self_s = world.get_sky_light(wx, ly, wz)
-    if self_s > nb_s { self_s } else { nb_s }
-  } else {
-    nb_s
-  }
-  (bl.to_double(), sl.to_double())
 }
 
 ///|
@@ -470,19 +391,43 @@ fn emit_quad(
   sky_light : Double,
 ) -> Unit {
   if ao0 + ao2 < ao1 + ao3 {
-    push_vertex(buf, x1, y1, z1, u1, v1, tile, shade, ao1, emissive, block_light, sky_light)
-    push_vertex(buf, x2, y2, z2, u2, v2, tile, shade, ao2, emissive, block_light, sky_light)
-    push_vertex(buf, x3, y3, z3, u3, v3, tile, shade, ao3, emissive, block_light, sky_light)
-    push_vertex(buf, x1, y1, z1, u1, v1, tile, shade, ao1, emissive, block_light, sky_light)
-    push_vertex(buf, x3, y3, z3, u3, v3, tile, shade, ao3, emissive, block_light, sky_light)
-    push_vertex(buf, x0, y0, z0, u0, v0, tile, shade, ao0, emissive, block_light, sky_light)
+    push_vertex(
+      buf, x1, y1, z1, u1, v1, tile, shade, ao1, emissive, block_light, sky_light,
+    )
+    push_vertex(
+      buf, x2, y2, z2, u2, v2, tile, shade, ao2, emissive, block_light, sky_light,
+    )
+    push_vertex(
+      buf, x3, y3, z3, u3, v3, tile, shade, ao3, emissive, block_light, sky_light,
+    )
+    push_vertex(
+      buf, x1, y1, z1, u1, v1, tile, shade, ao1, emissive, block_light, sky_light,
+    )
+    push_vertex(
+      buf, x3, y3, z3, u3, v3, tile, shade, ao3, emissive, block_light, sky_light,
+    )
+    push_vertex(
+      buf, x0, y0, z0, u0, v0, tile, shade, ao0, emissive, block_light, sky_light,
+    )
   } else {
-    push_vertex(buf, x0, y0, z0, u0, v0, tile, shade, ao0, emissive, block_light, sky_light)
-    push_vertex(buf, x1, y1, z1, u1, v1, tile, shade, ao1, emissive, block_light, sky_light)
-    push_vertex(buf, x2, y2, z2, u2, v2, tile, shade, ao2, emissive, block_light, sky_light)
-    push_vertex(buf, x0, y0, z0, u0, v0, tile, shade, ao0, emissive, block_light, sky_light)
-    push_vertex(buf, x2, y2, z2, u2, v2, tile, shade, ao2, emissive, block_light, sky_light)
-    push_vertex(buf, x3, y3, z3, u3, v3, tile, shade, ao3, emissive, block_light, sky_light)
+    push_vertex(
+      buf, x0, y0, z0, u0, v0, tile, shade, ao0, emissive, block_light, sky_light,
+    )
+    push_vertex(
+      buf, x1, y1, z1, u1, v1, tile, shade, ao1, emissive, block_light, sky_light,
+    )
+    push_vertex(
+      buf, x2, y2, z2, u2, v2, tile, shade, ao2, emissive, block_light, sky_light,
+    )
+    push_vertex(
+      buf, x0, y0, z0, u0, v0, tile, shade, ao0, emissive, block_light, sky_light,
+    )
+    push_vertex(
+      buf, x2, y2, z2, u2, v2, tile, shade, ao2, emissive, block_light, sky_light,
+    )
+    push_vertex(
+      buf, x3, y3, z3, u3, v3, tile, shade, ao3, emissive, block_light, sky_light,
+    )
   }
 }
 
@@ -497,7 +442,7 @@ fn emit_cross_quad(
   em : Double,
   bl : Double,
   sl : Double,
-) -> Int {
+) -> Int32 {
   let pad = 0.15
   let x0 = fx + pad
   let x1 = fx + 1.0 - pad
@@ -506,11 +451,23 @@ fn emit_cross_quad(
   let y0 = fy
   let y1 = fy + 0.92
   // Diagonal A front + back
-  emit_quad(buf, x0, y0, z0, 0.0, 1.0, 1.0, x1, y0, z1, 1.0, 1.0, 1.0, x1, y1, z1, 1.0, 0.0, 1.0, x0, y1, z0, 0.0, 0.0, 1.0, tile, 0.95, em, bl, sl)
-  emit_quad(buf, x1, y0, z1, 0.0, 1.0, 1.0, x0, y0, z0, 1.0, 1.0, 1.0, x0, y1, z0, 1.0, 0.0, 1.0, x1, y1, z1, 0.0, 0.0, 1.0, tile, 0.95, em, bl, sl)
+  emit_quad(
+    buf, x0, y0, z0, 0.0, 1.0, 1.0, x1, y0, z1, 1.0, 1.0, 1.0, x1, y1, z1, 1.0, 0.0,
+    1.0, x0, y1, z0, 0.0, 0.0, 1.0, tile, 0.95, em, bl, sl,
+  )
+  emit_quad(
+    buf, x1, y0, z1, 0.0, 1.0, 1.0, x0, y0, z0, 1.0, 1.0, 1.0, x0, y1, z0, 1.0, 0.0,
+    1.0, x1, y1, z1, 0.0, 0.0, 1.0, tile, 0.95, em, bl, sl,
+  )
   // Diagonal B front + back
-  emit_quad(buf, x0, y0, z1, 0.0, 1.0, 1.0, x1, y0, z0, 1.0, 1.0, 1.0, x1, y1, z0, 1.0, 0.0, 1.0, x0, y1, z1, 0.0, 0.0, 1.0, tile, 0.88, em, bl, sl)
-  emit_quad(buf, x1, y0, z0, 0.0, 1.0, 1.0, x0, y0, z1, 1.0, 1.0, 1.0, x0, y1, z1, 1.0, 0.0, 1.0, x1, y1, z0, 0.0, 0.0, 1.0, tile, 0.88, em, bl, sl)
+  emit_quad(
+    buf, x0, y0, z1, 0.0, 1.0, 1.0, x1, y0, z0, 1.0, 1.0, 1.0, x1, y1, z0, 1.0, 0.0,
+    1.0, x0, y1, z1, 0.0, 0.0, 1.0, tile, 0.88, em, bl, sl,
+  )
+  emit_quad(
+    buf, x1, y0, z0, 0.0, 1.0, 1.0, x0, y0, z1, 1.0, 1.0, 1.0, x0, y1, z1, 1.0, 0.0,
+    1.0, x1, y1, z0, 0.0, 0.0, 1.0, tile, 0.88, em, bl, sl,
+  )
   4
 }
 
@@ -518,9 +475,9 @@ fn emit_cross_quad(
 /// Lean a wall torch out from its support, starting its shaft at the wall.
 fn lean_wall_torch(
   buf : Array[Double],
-  start : Int,
-  dx : Int,
-  dz : Int,
+  start : Int32,
+  dx : Int32,
+  dz : Int32,
 ) -> Unit {
   for i = start; i < buf.length(); i = i + VERTEX_FLOATS {
     let v = buf[i + 4]
@@ -539,11 +496,11 @@ fn emit_thin_box(
   fx : Double,
   fy : Double,
   fz : Double,
-  meta : Int,
+  meta : Int32,
   tile : Double,
   bl : Double,
   sl : Double,
-) -> Int {
+) -> Int32 {
   let thick = 0.1875
   let base_facing = (meta >> 4) & 3
   let is_open = (meta & 1) != 0
@@ -557,22 +514,367 @@ fn emit_thin_box(
   let y0 = fy
   let y1 = fy + 1.0
   // +Y Top
-  emit_quad(buf, x0, y1, z1, 0.0, 1.0, 1.0, x1, y1, z1, 1.0, 1.0, 1.0, x1, y1, z0, 1.0, 0.0, 1.0, x0, y1, z0, 0.0, 0.0, 1.0, tile, 1.0, 0.0, bl, sl)
+  emit_quad(
+    buf, x0, y1, z1, 0.0, 1.0, 1.0, x1, y1, z1, 1.0, 1.0, 1.0, x1, y1, z0, 1.0, 0.0,
+    1.0, x0, y1, z0, 0.0, 0.0, 1.0, tile, 1.0, 0.0, bl, sl,
+  )
   // -Y Bottom
-  emit_quad(buf, x0, y0, z0, 0.0, 0.0, 1.0, x1, y0, z0, 1.0, 0.0, 1.0, x1, y0, z1, 1.0, 1.0, 1.0, x0, y0, z1, 0.0, 1.0, 1.0, tile, 0.55, 0.0, bl, sl)
+  emit_quad(
+    buf, x0, y0, z0, 0.0, 0.0, 1.0, x1, y0, z0, 1.0, 0.0, 1.0, x1, y0, z1, 1.0, 1.0,
+    1.0, x0, y0, z1, 0.0, 1.0, 1.0, tile, 0.55, 0.0, bl, sl,
+  )
   // +X East
-  emit_quad(buf, x1, y0, z1, 0.0, 1.0, 1.0, x1, y0, z0, 1.0, 1.0, 1.0, x1, y1, z0, 1.0, 0.0, 1.0, x1, y1, z1, 0.0, 0.0, 1.0, tile, 0.85, 0.0, bl, sl)
+  emit_quad(
+    buf, x1, y0, z1, 0.0, 1.0, 1.0, x1, y0, z0, 1.0, 1.0, 1.0, x1, y1, z0, 1.0, 0.0,
+    1.0, x1, y1, z1, 0.0, 0.0, 1.0, tile, 0.85, 0.0, bl, sl,
+  )
   // -X West
-  emit_quad(buf, x0, y0, z0, 0.0, 1.0, 1.0, x0, y0, z1, 1.0, 1.0, 1.0, x0, y1, z1, 1.0, 0.0, 1.0, x0, y1, z0, 0.0, 0.0, 1.0, tile, 0.85, 0.0, bl, sl)
+  emit_quad(
+    buf, x0, y0, z0, 0.0, 1.0, 1.0, x0, y0, z1, 1.0, 1.0, 1.0, x0, y1, z1, 1.0, 0.0,
+    1.0, x0, y1, z0, 0.0, 0.0, 1.0, tile, 0.85, 0.0, bl, sl,
+  )
   // +Z South
-  emit_quad(buf, x0, y0, z1, 0.0, 1.0, 1.0, x1, y0, z1, 1.0, 1.0, 1.0, x1, y1, z1, 1.0, 0.0, 1.0, x0, y1, z1, 0.0, 0.0, 1.0, tile, 0.75, 0.0, bl, sl)
+  emit_quad(
+    buf, x0, y0, z1, 0.0, 1.0, 1.0, x1, y0, z1, 1.0, 1.0, 1.0, x1, y1, z1, 1.0, 0.0,
+    1.0, x0, y1, z1, 0.0, 0.0, 1.0, tile, 0.75, 0.0, bl, sl,
+  )
   // -Z North
-  emit_quad(buf, x1, y0, z0, 0.0, 1.0, 1.0, x0, y0, z0, 1.0, 1.0, 1.0, x0, y1, z0, 1.0, 0.0, 1.0, x1, y1, z0, 0.0, 0.0, 1.0, tile, 0.75, 0.0, bl, sl)
+  emit_quad(
+    buf, x1, y0, z0, 0.0, 1.0, 1.0, x0, y0, z0, 1.0, 1.0, 1.0, x0, y1, z0, 1.0, 0.0,
+    1.0, x1, y1, z0, 0.0, 0.0, 1.0, tile, 0.75, 0.0, bl, sl,
+  )
   6
 }
 
 ///|
-fn should_emit_face(block_id : Int, nb_id : Int) -> Bool {
+/// Emits a 6-faced half-height Moonwood slab (`SCG-019`):
+/// `meta & 3 == 2` is upper half `[fy + 0.5, fy + 1.0]`, otherwise lower half `[fy, fy + 0.5]`.
+fn emit_half_block(
+  buf : Array[Double],
+  fx : Double,
+  fy : Double,
+  fz : Double,
+  meta : Int32,
+  tile : Double,
+  bl : Double,
+  sl : Double,
+) -> Int32 {
+  let x0 = fx
+  let x1 = fx + 1.0
+  let z0 = fz
+  let z1 = fz + 1.0
+  let (y0, y1) = if (meta & 3) == 2 {
+    (fy + 0.5, fy + 1.0)
+  } else {
+    (fy, fy + 0.5)
+  }
+  emit_quad(
+    buf, x0, y1, z1, 0.0, 1.0, 1.0, x1, y1, z1, 1.0, 1.0, 1.0, x1, y1, z0, 1.0, 0.0,
+    1.0, x0, y1, z0, 0.0, 0.0, 1.0, tile, 1.0, 0.0, bl, sl,
+  )
+  emit_quad(
+    buf, x0, y0, z0, 0.0, 0.0, 1.0, x1, y0, z0, 1.0, 0.0, 1.0, x1, y0, z1, 1.0, 1.0,
+    1.0, x0, y0, z1, 0.0, 1.0, 1.0, tile, 0.55, 0.0, bl, sl,
+  )
+  emit_quad(
+    buf, x1, y0, z1, 0.0, 1.0, 1.0, x1, y0, z0, 1.0, 1.0, 1.0, x1, y1, z0, 1.0, 0.5,
+    1.0, x1, y1, z1, 0.0, 0.5, 1.0, tile, 0.85, 0.0, bl, sl,
+  )
+  emit_quad(
+    buf, x0, y0, z0, 0.0, 1.0, 1.0, x0, y0, z1, 1.0, 1.0, 1.0, x0, y1, z1, 1.0, 0.5,
+    1.0, x0, y1, z0, 0.0, 0.5, 1.0, tile, 0.85, 0.0, bl, sl,
+  )
+  emit_quad(
+    buf, x0, y0, z1, 0.0, 1.0, 1.0, x1, y0, z1, 1.0, 1.0, 1.0, x1, y1, z1, 1.0, 0.5,
+    1.0, x0, y1, z1, 0.0, 0.5, 1.0, tile, 0.75, 0.0, bl, sl,
+  )
+  emit_quad(
+    buf, x1, y0, z0, 0.0, 1.0, 1.0, x0, y0, z0, 1.0, 1.0, 1.0, x0, y1, z0, 1.0, 0.5,
+    1.0, x1, y1, z0, 0.0, 0.5, 1.0, tile, 0.75, 0.0, bl, sl,
+  )
+  6
+}
+
+///|
+fn get_block_fast(
+  world : @world.World,
+  blocks : FixedArray[Byte],
+  base_x : Int32,
+  base_z : Int32,
+  x : Int32,
+  y : Int32,
+  z : Int32,
+) -> Int32 {
+  let lx = x - base_x
+  let lz = z - base_z
+  if lx >= 0 && lx < 16 && lz >= 0 && lz < 16 && y >= 0 && y < 48 {
+    blocks[(y << 8) | (lz << 4) | lx].to_int()
+  } else {
+    world.get_block(x, y, z)
+  }
+}
+
+///|
+fn block_face_tile_fast(
+  world : @world.World,
+  blocks : FixedArray[Byte],
+  base_x : Int32,
+  base_z : Int32,
+  x : Int32,
+  y : Int32,
+  z : Int32,
+  block_id : Int32,
+  meta : Int32,
+  face : Int32,
+) -> Double {
+  match block_id {
+    1 =>
+      if face == FACE_TOP {
+        TILE_GRASS_TOP
+      } else if face == FACE_BOTTOM {
+        TILE_DIRT
+      } else {
+        TILE_GRASS_SIDE
+      }
+    2 => TILE_DIRT
+    3 => TILE_STONE
+    4 => TILE_SAND
+    5 => TILE_WATER
+    6 =>
+      if face == FACE_TOP || face == FACE_BOTTOM {
+        TILE_WOOD_TOP
+      } else {
+        TILE_WOOD_SIDE
+      }
+    7 => TILE_LEAVES
+    8 =>
+      if face != FACE_TOP && face != FACE_BOTTOM {
+        let near_emissive = @world.block_is_emissive(
+            get_block_fast(world, blocks, base_x, base_z, x, y + 1, z),
+          ) ||
+          @world.block_is_emissive(
+            get_block_fast(world, blocks, base_x, base_z, x, y - 1, z),
+          ) ||
+          @world.block_is_emissive(
+            get_block_fast(world, blocks, base_x, base_z, x + 1, y, z),
+          ) ||
+          @world.block_is_emissive(
+            get_block_fast(world, blocks, base_x, base_z, x - 1, y, z),
+          ) ||
+          @world.block_is_emissive(
+            get_block_fast(world, blocks, base_x, base_z, x, y, z + 1),
+          ) ||
+          @world.block_is_emissive(
+            get_block_fast(world, blocks, base_x, base_z, x, y, z - 1),
+          )
+        if near_emissive {
+          TILE_MARBLE_RUNE
+        } else {
+          TILE_MARBLE
+        }
+      } else {
+        TILE_MARBLE
+      }
+    9 => TILE_GLASS
+    10 => TILE_LANTERN
+    11 => TILE_TEARS_CRYSTAL
+    12 => TILE_BEDROCK
+    13 => TILE_COBBLESTONE
+    14 => TILE_PLANKS
+    15 => TILE_COAL_ORE
+    16 => TILE_IRON_ORE
+    17 => TILE_MOONSTEEL_ORE
+    18 =>
+      if face == FACE_TOP {
+        TILE_CRAFT_TOP
+      } else if face == FACE_BOTTOM {
+        TILE_PLANKS
+      } else {
+        TILE_CRAFT_SIDE
+      }
+    19 => {
+      let front = facing_to_face((meta >> 4) & 3)
+      if face == FACE_TOP || face == FACE_BOTTOM {
+        TILE_FURNACE_TOP
+      } else if face == front {
+        if (meta & 1) != 0 {
+          TILE_FURNACE_LIT
+        } else {
+          TILE_FURNACE_IDLE
+        }
+      } else {
+        TILE_FURNACE_SIDE
+      }
+    }
+    20 => {
+      let front = facing_to_face((meta >> 4) & 3)
+      if face == FACE_TOP || face == FACE_BOTTOM {
+        TILE_CHEST_TOP
+      } else if face == front {
+        TILE_CHEST_FRONT
+      } else {
+        TILE_CHEST_SIDE
+      }
+    }
+    21 => TILE_TORCH
+    22 => if (meta & 2) != 0 { TILE_DOOR_UPPER } else { TILE_DOOR_LOWER }
+    23 => TILE_SNOW
+    24 =>
+      if face == FACE_TOP || face == FACE_BOTTOM {
+        TILE_SILVERPINE_TOP
+      } else {
+        TILE_SILVERPINE_SIDE
+      }
+    25 => TILE_SILVERPINE_LEAVES
+    26 =>
+      if face == FACE_TOP || face == FACE_BOTTOM {
+        TILE_SANDSTONE_TOP
+      } else {
+        TILE_SANDSTONE_SIDE
+      }
+    27 => TILE_STARLIGHT_SAND
+    28 =>
+      if face == FACE_TOP || face == FACE_BOTTOM {
+        TILE_CACTUS_TOP
+      } else {
+        TILE_CACTUS_SIDE
+      }
+    29 => TILE_MOONFLOWER
+    30 => TILE_STARROOT
+    31 => TILE_GLOW_WOOL
+    _ => TILE_STONE
+  }
+}
+
+///|
+fn is_ao_occluder_fast(
+  world : @world.World,
+  blocks : FixedArray[Byte],
+  base_x : Int32,
+  base_z : Int32,
+  x : Int32,
+  y : Int32,
+  z : Int32,
+) -> Bool {
+  @world.block_is_opaque(get_block_fast(world, blocks, base_x, base_z, x, y, z))
+}
+
+///|
+fn eval_corner_ao(
+  s1 : Bool,
+  s2 : Bool,
+  world : @world.World,
+  blocks : FixedArray[Byte],
+  base_x : Int32,
+  base_z : Int32,
+  cx : Int32,
+  cy : Int32,
+  cz : Int32,
+) -> Double {
+  if s1 && s2 {
+    0.45
+  } else {
+    let c = is_ao_occluder_fast(world, blocks, base_x, base_z, cx, cy, cz)
+    let occ = (if s1 { 1 } else { 0 }) +
+      (if s2 { 1 } else { 0 }) +
+      (if c { 1 } else { 0 })
+    match occ {
+      0 => 1.0
+      1 => 0.82
+      2 => 0.65
+      _ => 0.45
+    }
+  }
+}
+
+///|
+fn sample_face_lights_packed(
+  world : @world.World,
+  lights : FixedArray[Byte],
+  lx : Int32,
+  ly : Int32,
+  lz : Int32,
+  wx : Int32,
+  wz : Int32,
+  nx : Int32,
+  ny : Int32,
+  nz : Int32,
+  is_opaque : Bool,
+  em_level : Int32,
+  self_light : Int32,
+) -> Int32 {
+  let nlx = lx + nx
+  let nly = ly + ny
+  let nlz = lz + nz
+  let nb_byte = if nlx >= 0 && nlx < 16 && nlz >= 0 && nlz < 16 {
+    if nly >= 0 && nly < 48 {
+      lights[(nly << 8) | (nlz << 4) | nlx].to_int()
+    } else {
+      0xF0
+    }
+  } else {
+    world.get_light_byte(wx + nx, nly, wz + nz)
+  }
+  let nb_b = nb_byte & 0x0F
+  let bl = if em_level > 0 {
+    em_level
+  } else if !is_opaque {
+    let self_b = self_light & 0x0F
+    if self_b > nb_b { self_b } else { nb_b }
+  } else {
+    nb_b
+  }
+  let nb_s = (nb_byte >> 4) & 0x0F
+  let sl = if !is_opaque {
+    let self_s = (self_light >> 4) & 0x0F
+    if self_s > nb_s { self_s } else { nb_s }
+  } else {
+    nb_s
+  }
+  (sl << 4) | bl
+}
+
+///|
+fn should_emit_face_fast(
+  world : @world.World,
+  blocks : FixedArray[Byte],
+  metas : FixedArray[Byte],
+  block_id : Int32,
+  lx : Int32,
+  ly : Int32,
+  lz : Int32,
+  wx : Int32,
+  wz : Int32,
+  dx : Int32,
+  dy : Int32,
+  dz : Int32,
+) -> Bool {
+  let nlx = lx + dx
+  let nly = ly + dy
+  let nlz = lz + dz
+  if nlx >= 0 && nlx < 16 && nlz >= 0 && nlz < 16 {
+    if nly < 0 || nly >= 48 {
+      return should_emit_face(block_id, @world.BLOCK_AIR)
+    }
+    let nidx = (nly << 8) | (nlz << 4) | nlx
+    let nb_id = blocks[nidx].to_int()
+    if nb_id == @world.BLOCK_PLANKS &&
+      @world.is_half_block(nb_id, metas[nidx].to_int()) {
+      return true
+    }
+    should_emit_face(block_id, nb_id)
+  } else {
+    let nb_id = world.get_block(wx + dx, nly, wz + dz)
+    if nb_id == @world.BLOCK_PLANKS &&
+      @world.is_half_block(nb_id, world.get_meta(wx + dx, nly, wz + dz)) {
+      return true
+    }
+    should_emit_face(block_id, nb_id)
+  }
+}
+
+///|
+fn should_emit_face(block_id : Int32, nb_id : Int32) -> Bool {
   if block_id == @world.BLOCK_WATER {
     nb_id == @world.BLOCK_AIR || @world.block_is_cross_quad(nb_id)
   } else if block_id == @world.BLOCK_GLASS {
@@ -588,7 +890,7 @@ fn should_emit_face(block_id : Int, nb_id : Int) -> Bool {
 ///|
 /// Generates packed `solid`, `water`, `glass`, and `cutout` triangle meshes
 /// (stride 11 floats/vertex = 66 floats/quad) for chunk `chunk_idx`.
-pub fn mesh_chunk(world : @world.World, chunk_idx : Int) -> ChunkMesh {
+pub fn mesh_chunk(world : @world.World, chunk_idx : Int32) -> ChunkMesh {
   if chunk_idx < 0 || chunk_idx >= world.chunks.length() {
     return {
       cx: 0,
@@ -603,44 +905,54 @@ pub fn mesh_chunk(world : @world.World, chunk_idx : Int) -> ChunkMesh {
     }
   }
   let chunk = world.chunks[chunk_idx]
+  let blocks = chunk.blocks
+  let metas = chunk.meta
+  let lights = chunk.light
   let cx = chunk.cx
   let cz = chunk.cz
-  let base_x = cx * @world.CHUNK_W
-  let base_z = cz * @world.CHUNK_D
-  let solid : Array[Double] = []
-  let water : Array[Double] = []
-  let glass : Array[Double] = []
-  let cutout : Array[Double] = []
+  let base_x = cx << 4
+  let base_z = cz << 4
+  let solid : Array[Double] = Array(capacity=32768)
+  let water : Array[Double] = Array(capacity=2048)
+  let glass : Array[Double] = Array(capacity=256)
+  let cutout : Array[Double] = Array(capacity=4096)
   let mut glass_quads = 0
   let mut cutout_quads = 0
   let mut quads = 0
 
   for ly = 0; ly < @world.CHUNK_H; ly = ly + 1 {
+    let y_off = ly << 8
+    let fy = ly.to_double()
     for lz = 0; lz < @world.CHUNK_D; lz = lz + 1 {
+      let yz_off = y_off | (lz << 4)
       let wz = base_z + lz
+      let fz = wz.to_double()
+      let fz1 = fz + 1.0
       for lx = 0; lx < @world.CHUNK_W; lx = lx + 1 {
-        let wx = base_x + lx
-        let id = world.get_block(wx, ly, wz)
+        let lidx = yz_off | lx
+        let id = blocks[lidx].to_int()
         if id == @world.BLOCK_AIR {
           continue
         }
-        let meta = world.get_meta(wx, ly, wz)
+        let wx = base_x + lx
+        let meta = metas[lidx].to_int()
+        let self_light = lights[lidx].to_int()
         let em_level = @world.block_emission_with_meta(id, meta)
         let is_em = em_level > 0
         let em = if is_em { 1.0 } else { 0.0 }
         let fx = wx.to_double()
-        let fy = ly.to_double()
-        let fz = wz.to_double()
 
         // Cross-quad cutout geometry (Torch, Moonflower, Starroot)
         if @world.block_is_cross_quad(id) {
-          let tile = block_face_tile(world, wx, ly, wz, id, FACE_SOUTH)
+          let tile = block_face_tile_fast(
+            world, blocks, base_x, base_z, wx, ly, wz, id, meta, FACE_SOUTH,
+          )
           let bl = if is_em {
             em_level.to_double()
           } else {
-            world.get_block_light(wx, ly, wz).to_double()
+            (self_light & 0x0F).to_double()
           }
-          let sl = world.get_sky_light(wx, ly, wz).to_double()
+          let sl = ((self_light >> 4) & 0x0F).to_double()
           let start = cutout.length()
           let emitted = emit_cross_quad(cutout, fx, fy, fz, tile, em, bl, sl)
           if id == @world.BLOCK_TORCH {
@@ -656,11 +968,23 @@ pub fn mesh_chunk(world : @world.World, chunk_idx : Int) -> ChunkMesh {
 
         // Thin-box cutout geometry (Moonwood Door)
         if id == @world.BLOCK_DOOR {
-          let tile = block_face_tile(world, wx, ly, wz, id, FACE_SOUTH)
-          let bl = world.get_block_light(wx, ly, wz).to_double()
-          let sl = world.get_sky_light(wx, ly, wz).to_double()
+          let tile = block_face_tile_fast(
+            world, blocks, base_x, base_z, wx, ly, wz, id, meta, FACE_SOUTH,
+          )
+          let bl = (self_light & 0x0F).to_double()
+          let sl = ((self_light >> 4) & 0x0F).to_double()
           let emitted = emit_thin_box(cutout, fx, fy, fz, meta, tile, bl, sl)
           cutout_quads = cutout_quads + emitted
+          quads = quads + emitted
+          continue
+        }
+
+        // Half-height solid geometry (Moonwood Half Block, `SCG-019`)
+        if id == @world.BLOCK_PLANKS && @world.is_half_block(id, meta) {
+          let tile = TILE_PLANKS
+          let bl = (self_light & 0x0F).to_double()
+          let sl = ((self_light >> 4) & 0x0F).to_double()
+          let emitted = emit_half_block(solid, fx, fy, fz, meta, tile, bl, sl)
           quads = quads + emitted
           continue
         }
@@ -668,6 +992,8 @@ pub fn mesh_chunk(world : @world.World, chunk_idx : Int) -> ChunkMesh {
         let is_water = id == @world.BLOCK_WATER
         let is_glass = id == @world.BLOCK_GLASS
         let is_cutout = @world.block_is_cutout(id)
+        let is_opaque = @world.block_is_opaque(id)
+        let skip_ao = is_water || is_em
         let buf = if is_water {
           water
         } else if is_glass {
@@ -678,9 +1004,10 @@ pub fn mesh_chunk(world : @world.World, chunk_idx : Int) -> ChunkMesh {
           solid
         }
         let fx1 = fx + 1.0
-        let fz1 = fz + 1.0
         // Flowing water surface height descends smoothly with flow level nibble (0..7).
-        let fy1 = if is_water && world.get_block(wx, ly + 1, wz) != @world.BLOCK_WATER {
+        let fy1 = if is_water &&
+          (ly + 1 >= @world.CHUNK_H ||
+            blocks[lidx + 256].to_int() != @world.BLOCK_WATER) {
           let lv = meta & 7
           let h = 0.88 - lv.to_double() * 0.10
           fy + (if h < 0.15 { 0.15 } else { h })
@@ -689,147 +1016,259 @@ pub fn mesh_chunk(world : @world.World, chunk_idx : Int) -> ChunkMesh {
         }
 
         // +Y Top face
-        let nb_top = world.get_block(wx, ly + 1, wz)
-        if should_emit_face(id, nb_top) {
-          let tile = block_face_tile(world, wx, ly, wz, id, FACE_TOP)
-          let sh = face_shade(FACE_TOP)
-          let (bl, sl) = sample_face_lights(world, wx, ly, wz, 0, 1, 0, id, em_level)
-          let ao0 = if is_water { 1.0 } else { sample_corner_ao(world, wx, ly, wz, 0, 1, 0, -1, 0, 0, 0, 0, 1, is_em) }
-          let ao1 = if is_water { 1.0 } else { sample_corner_ao(world, wx, ly, wz, 0, 1, 0, 1, 0, 0, 0, 0, 1, is_em) }
-          let ao2 = if is_water { 1.0 } else { sample_corner_ao(world, wx, ly, wz, 0, 1, 0, 1, 0, 0, 0, 0, -1, is_em) }
-          let ao3 = if is_water { 1.0 } else { sample_corner_ao(world, wx, ly, wz, 0, 1, 0, -1, 0, 0, 0, 0, -1, is_em) }
+        if should_emit_face_fast(
+            world, blocks, metas, id, lx, ly, lz, wx, wz, 0, 1, 0,
+          ) {
+          let tile = block_face_tile_fast(
+            world, blocks, base_x, base_z, wx, ly, wz, id, meta, FACE_TOP,
+          )
+          let lp = sample_face_lights_packed(
+            world, lights, lx, ly, lz, wx, wz, 0, 1, 0, is_opaque, em_level, self_light,
+          )
+          let bl = (lp & 0x0F).to_double()
+          let sl = ((lp >> 4) & 0x0F).to_double()
+          let mut ao0 = 1.0
+          let mut ao1 = 1.0
+          let mut ao2 = 1.0
+          let mut ao3 = 1.0
+          if !skip_ao {
+            let ay = ly + 1
+            let xm = is_ao_occluder_fast(world, blocks, base_x, base_z, wx - 1, ay, wz)
+            let xp = is_ao_occluder_fast(world, blocks, base_x, base_z, wx + 1, ay, wz)
+            let zp = is_ao_occluder_fast(world, blocks, base_x, base_z, wx, ay, wz + 1)
+            let zm = is_ao_occluder_fast(world, blocks, base_x, base_z, wx, ay, wz - 1)
+            ao0 = eval_corner_ao(xm, zp, world, blocks, base_x, base_z, wx - 1, ay, wz + 1)
+            ao1 = eval_corner_ao(xp, zp, world, blocks, base_x, base_z, wx + 1, ay, wz + 1)
+            ao2 = eval_corner_ao(xp, zm, world, blocks, base_x, base_z, wx + 1, ay, wz - 1)
+            ao3 = eval_corner_ao(xm, zm, world, blocks, base_x, base_z, wx - 1, ay, wz - 1)
+          }
           emit_quad(
-            buf,
-            fx, fy1, fz1, 0.0, 1.0, ao0,
-            fx1, fy1, fz1, 1.0, 1.0, ao1,
-            fx1, fy1, fz, 1.0, 0.0, ao2,
-            fx, fy1, fz, 0.0, 0.0, ao3,
-            tile, sh, em, bl, sl,
+            buf, fx, fy1, fz1, 0.0, 1.0, ao0, fx1, fy1, fz1, 1.0, 1.0, ao1, fx1,
+            fy1, fz, 1.0, 0.0, ao2, fx, fy1, fz, 0.0, 0.0, ao3, tile, 1.0, em, bl,
+            sl,
           )
           quads = quads + 1
-          if is_glass { glass_quads = glass_quads + 1 }
-          if is_cutout { cutout_quads = cutout_quads + 1 }
+          if is_glass {
+            glass_quads = glass_quads + 1
+          }
+          if is_cutout {
+            cutout_quads = cutout_quads + 1
+          }
         }
 
         // -Y Bottom face
-        if ly > 0 {
-          let nb_bot = world.get_block(wx, ly - 1, wz)
-          if should_emit_face(id, nb_bot) {
-            let tile = block_face_tile(world, wx, ly, wz, id, FACE_BOTTOM)
-            let sh = face_shade(FACE_BOTTOM)
-            let (bl, sl) = sample_face_lights(world, wx, ly, wz, 0, -1, 0, id, em_level)
-            let ao0 = if is_water { 1.0 } else { sample_corner_ao(world, wx, ly, wz, 0, -1, 0, -1, 0, 0, 0, 0, -1, is_em) }
-            let ao1 = if is_water { 1.0 } else { sample_corner_ao(world, wx, ly, wz, 0, -1, 0, 1, 0, 0, 0, 0, -1, is_em) }
-            let ao2 = if is_water { 1.0 } else { sample_corner_ao(world, wx, ly, wz, 0, -1, 0, 1, 0, 0, 0, 0, 1, is_em) }
-            let ao3 = if is_water { 1.0 } else { sample_corner_ao(world, wx, ly, wz, 0, -1, 0, -1, 0, 0, 0, 0, 1, is_em) }
-            emit_quad(
-              buf,
-              fx, fy, fz, 0.0, 0.0, ao0,
-              fx1, fy, fz, 1.0, 0.0, ao1,
-              fx1, fy, fz1, 1.0, 1.0, ao2,
-              fx, fy, fz1, 0.0, 1.0, ao3,
-              tile, sh, em, bl, sl,
-            )
-            quads = quads + 1
-            if is_glass { glass_quads = glass_quads + 1 }
-            if is_cutout { cutout_quads = cutout_quads + 1 }
+        if ly > 0 &&
+          should_emit_face_fast(
+            world, blocks, metas, id, lx, ly, lz, wx, wz, 0, -1, 0,
+          ) {
+          let tile = block_face_tile_fast(
+            world, blocks, base_x, base_z, wx, ly, wz, id, meta, FACE_BOTTOM,
+          )
+          let lp = sample_face_lights_packed(
+            world, lights, lx, ly, lz, wx, wz, 0, -1, 0, is_opaque, em_level, self_light,
+          )
+          let bl = (lp & 0x0F).to_double()
+          let sl = ((lp >> 4) & 0x0F).to_double()
+          let mut ao0 = 1.0
+          let mut ao1 = 1.0
+          let mut ao2 = 1.0
+          let mut ao3 = 1.0
+          if !skip_ao {
+            let ay = ly - 1
+            let xm = is_ao_occluder_fast(world, blocks, base_x, base_z, wx - 1, ay, wz)
+            let xp = is_ao_occluder_fast(world, blocks, base_x, base_z, wx + 1, ay, wz)
+            let zp = is_ao_occluder_fast(world, blocks, base_x, base_z, wx, ay, wz + 1)
+            let zm = is_ao_occluder_fast(world, blocks, base_x, base_z, wx, ay, wz - 1)
+            ao0 = eval_corner_ao(xm, zm, world, blocks, base_x, base_z, wx - 1, ay, wz - 1)
+            ao1 = eval_corner_ao(xp, zm, world, blocks, base_x, base_z, wx + 1, ay, wz - 1)
+            ao2 = eval_corner_ao(xp, zp, world, blocks, base_x, base_z, wx + 1, ay, wz + 1)
+            ao3 = eval_corner_ao(xm, zp, world, blocks, base_x, base_z, wx - 1, ay, wz + 1)
+          }
+          emit_quad(
+            buf, fx, fy, fz, 0.0, 0.0, ao0, fx1, fy, fz, 1.0, 0.0, ao1, fx1, fy,
+            fz1, 1.0, 1.0, ao2, fx, fy, fz1, 0.0, 1.0, ao3, tile, 0.55, em, bl, sl,
+          )
+          quads = quads + 1
+          if is_glass {
+            glass_quads = glass_quads + 1
+          }
+          if is_cutout {
+            cutout_quads = cutout_quads + 1
           }
         }
 
         // +X East face
-        let nb_east = world.get_block(wx + 1, ly, wz)
-        if should_emit_face(id, nb_east) {
-          let tile = block_face_tile(world, wx, ly, wz, id, FACE_EAST)
-          let sh = face_shade(FACE_EAST)
-          let (bl, sl) = sample_face_lights(world, wx, ly, wz, 1, 0, 0, id, em_level)
-          let ao0 = if is_water { 1.0 } else { sample_corner_ao(world, wx, ly, wz, 1, 0, 0, 0, -1, 0, 0, 0, 1, is_em) }
-          let ao1 = if is_water { 1.0 } else { sample_corner_ao(world, wx, ly, wz, 1, 0, 0, 0, -1, 0, 0, 0, -1, is_em) }
-          let ao2 = if is_water { 1.0 } else { sample_corner_ao(world, wx, ly, wz, 1, 0, 0, 0, 1, 0, 0, 0, -1, is_em) }
-          let ao3 = if is_water { 1.0 } else { sample_corner_ao(world, wx, ly, wz, 1, 0, 0, 0, 1, 0, 0, 0, 1, is_em) }
+        if should_emit_face_fast(
+            world, blocks, metas, id, lx, ly, lz, wx, wz, 1, 0, 0,
+          ) {
+          let tile = block_face_tile_fast(
+            world, blocks, base_x, base_z, wx, ly, wz, id, meta, FACE_EAST,
+          )
+          let lp = sample_face_lights_packed(
+            world, lights, lx, ly, lz, wx, wz, 1, 0, 0, is_opaque, em_level, self_light,
+          )
+          let bl = (lp & 0x0F).to_double()
+          let sl = ((lp >> 4) & 0x0F).to_double()
+          let mut ao0 = 1.0
+          let mut ao1 = 1.0
+          let mut ao2 = 1.0
+          let mut ao3 = 1.0
+          if !skip_ao {
+            let ax = wx + 1
+            let ym = is_ao_occluder_fast(world, blocks, base_x, base_z, ax, ly - 1, wz)
+            let yp = is_ao_occluder_fast(world, blocks, base_x, base_z, ax, ly + 1, wz)
+            let zp = is_ao_occluder_fast(world, blocks, base_x, base_z, ax, ly, wz + 1)
+            let zm = is_ao_occluder_fast(world, blocks, base_x, base_z, ax, ly, wz - 1)
+            ao0 = eval_corner_ao(ym, zp, world, blocks, base_x, base_z, ax, ly - 1, wz + 1)
+            ao1 = eval_corner_ao(ym, zm, world, blocks, base_x, base_z, ax, ly - 1, wz - 1)
+            ao2 = eval_corner_ao(yp, zm, world, blocks, base_x, base_z, ax, ly + 1, wz - 1)
+            ao3 = eval_corner_ao(yp, zp, world, blocks, base_x, base_z, ax, ly + 1, wz + 1)
+          }
           emit_quad(
-            buf,
-            fx1, fy, fz1, 0.0, 1.0, ao0,
-            fx1, fy, fz, 1.0, 1.0, ao1,
-            fx1, fy1, fz, 1.0, 0.0, ao2,
-            fx1, fy1, fz1, 0.0, 0.0, ao3,
-            tile, sh, em, bl, sl,
+            buf, fx1, fy, fz1, 0.0, 1.0, ao0, fx1, fy, fz, 1.0, 1.0, ao1, fx1, fy1,
+            fz, 1.0, 0.0, ao2, fx1, fy1, fz1, 0.0, 0.0, ao3, tile, 0.85, em, bl, sl,
           )
           quads = quads + 1
-          if is_glass { glass_quads = glass_quads + 1 }
-          if is_cutout { cutout_quads = cutout_quads + 1 }
+          if is_glass {
+            glass_quads = glass_quads + 1
+          }
+          if is_cutout {
+            cutout_quads = cutout_quads + 1
+          }
         }
 
         // -X West face
-        let nb_west = world.get_block(wx - 1, ly, wz)
-        if should_emit_face(id, nb_west) {
-          let tile = block_face_tile(world, wx, ly, wz, id, FACE_WEST)
-          let sh = face_shade(FACE_WEST)
-          let (bl, sl) = sample_face_lights(world, wx, ly, wz, -1, 0, 0, id, em_level)
-          let ao0 = if is_water { 1.0 } else { sample_corner_ao(world, wx, ly, wz, -1, 0, 0, 0, -1, 0, 0, 0, -1, is_em) }
-          let ao1 = if is_water { 1.0 } else { sample_corner_ao(world, wx, ly, wz, -1, 0, 0, 0, -1, 0, 0, 0, 1, is_em) }
-          let ao2 = if is_water { 1.0 } else { sample_corner_ao(world, wx, ly, wz, -1, 0, 0, 0, 1, 0, 0, 0, 1, is_em) }
-          let ao3 = if is_water { 1.0 } else { sample_corner_ao(world, wx, ly, wz, -1, 0, 0, 0, 1, 0, 0, 0, -1, is_em) }
+        if should_emit_face_fast(
+            world, blocks, metas, id, lx, ly, lz, wx, wz, -1, 0, 0,
+          ) {
+          let tile = block_face_tile_fast(
+            world, blocks, base_x, base_z, wx, ly, wz, id, meta, FACE_WEST,
+          )
+          let lp = sample_face_lights_packed(
+            world, lights, lx, ly, lz, wx, wz, -1, 0, 0, is_opaque, em_level, self_light,
+          )
+          let bl = (lp & 0x0F).to_double()
+          let sl = ((lp >> 4) & 0x0F).to_double()
+          let mut ao0 = 1.0
+          let mut ao1 = 1.0
+          let mut ao2 = 1.0
+          let mut ao3 = 1.0
+          if !skip_ao {
+            let ax = wx - 1
+            let ym = is_ao_occluder_fast(world, blocks, base_x, base_z, ax, ly - 1, wz)
+            let yp = is_ao_occluder_fast(world, blocks, base_x, base_z, ax, ly + 1, wz)
+            let zp = is_ao_occluder_fast(world, blocks, base_x, base_z, ax, ly, wz + 1)
+            let zm = is_ao_occluder_fast(world, blocks, base_x, base_z, ax, ly, wz - 1)
+            ao0 = eval_corner_ao(ym, zm, world, blocks, base_x, base_z, ax, ly - 1, wz - 1)
+            ao1 = eval_corner_ao(ym, zp, world, blocks, base_x, base_z, ax, ly - 1, wz + 1)
+            ao2 = eval_corner_ao(yp, zp, world, blocks, base_x, base_z, ax, ly + 1, wz + 1)
+            ao3 = eval_corner_ao(yp, zm, world, blocks, base_x, base_z, ax, ly + 1, wz - 1)
+          }
           emit_quad(
-            buf,
-            fx, fy, fz, 0.0, 1.0, ao0,
-            fx, fy, fz1, 1.0, 1.0, ao1,
-            fx, fy1, fz1, 1.0, 0.0, ao2,
-            fx, fy1, fz, 0.0, 0.0, ao3,
-            tile, sh, em, bl, sl,
+            buf, fx, fy, fz, 0.0, 1.0, ao0, fx, fy, fz1, 1.0, 1.0, ao1, fx, fy1,
+            fz1, 1.0, 0.0, ao2, fx, fy1, fz, 0.0, 0.0, ao3, tile, 0.85, em, bl, sl,
           )
           quads = quads + 1
-          if is_glass { glass_quads = glass_quads + 1 }
-          if is_cutout { cutout_quads = cutout_quads + 1 }
+          if is_glass {
+            glass_quads = glass_quads + 1
+          }
+          if is_cutout {
+            cutout_quads = cutout_quads + 1
+          }
         }
 
         // +Z South face
-        let nb_south = world.get_block(wx, ly, wz + 1)
-        if should_emit_face(id, nb_south) {
-          let tile = block_face_tile(world, wx, ly, wz, id, FACE_SOUTH)
-          let sh = face_shade(FACE_SOUTH)
-          let (bl, sl) = sample_face_lights(world, wx, ly, wz, 0, 0, 1, id, em_level)
-          let ao0 = if is_water { 1.0 } else { sample_corner_ao(world, wx, ly, wz, 0, 0, 1, -1, 0, 0, 0, -1, 0, is_em) }
-          let ao1 = if is_water { 1.0 } else { sample_corner_ao(world, wx, ly, wz, 0, 0, 1, 1, 0, 0, 0, -1, 0, is_em) }
-          let ao2 = if is_water { 1.0 } else { sample_corner_ao(world, wx, ly, wz, 0, 0, 1, 1, 0, 0, 0, 1, 0, is_em) }
-          let ao3 = if is_water { 1.0 } else { sample_corner_ao(world, wx, ly, wz, 0, 0, 1, -1, 0, 0, 0, 1, 0, is_em) }
+        if should_emit_face_fast(
+            world, blocks, metas, id, lx, ly, lz, wx, wz, 0, 0, 1,
+          ) {
+          let tile = block_face_tile_fast(
+            world, blocks, base_x, base_z, wx, ly, wz, id, meta, FACE_SOUTH,
+          )
+          let lp = sample_face_lights_packed(
+            world, lights, lx, ly, lz, wx, wz, 0, 0, 1, is_opaque, em_level, self_light,
+          )
+          let bl = (lp & 0x0F).to_double()
+          let sl = ((lp >> 4) & 0x0F).to_double()
+          let mut ao0 = 1.0
+          let mut ao1 = 1.0
+          let mut ao2 = 1.0
+          let mut ao3 = 1.0
+          if !skip_ao {
+            let az = wz + 1
+            let xm = is_ao_occluder_fast(world, blocks, base_x, base_z, wx - 1, ly, az)
+            let xp = is_ao_occluder_fast(world, blocks, base_x, base_z, wx + 1, ly, az)
+            let ym = is_ao_occluder_fast(world, blocks, base_x, base_z, wx, ly - 1, az)
+            let yp = is_ao_occluder_fast(world, blocks, base_x, base_z, wx, ly + 1, az)
+            ao0 = eval_corner_ao(xm, ym, world, blocks, base_x, base_z, wx - 1, ly - 1, az)
+            ao1 = eval_corner_ao(xp, ym, world, blocks, base_x, base_z, wx + 1, ly - 1, az)
+            ao2 = eval_corner_ao(xp, yp, world, blocks, base_x, base_z, wx + 1, ly + 1, az)
+            ao3 = eval_corner_ao(xm, yp, world, blocks, base_x, base_z, wx - 1, ly + 1, az)
+          }
           emit_quad(
-            buf,
-            fx, fy, fz1, 0.0, 1.0, ao0,
-            fx1, fy, fz1, 1.0, 1.0, ao1,
-            fx1, fy1, fz1, 1.0, 0.0, ao2,
-            fx, fy1, fz1, 0.0, 0.0, ao3,
-            tile, sh, em, bl, sl,
+            buf, fx, fy, fz1, 0.0, 1.0, ao0, fx1, fy, fz1, 1.0, 1.0, ao1, fx1, fy1,
+            fz1, 1.0, 0.0, ao2, fx, fy1, fz1, 0.0, 0.0, ao3, tile, 0.75, em, bl, sl,
           )
           quads = quads + 1
-          if is_glass { glass_quads = glass_quads + 1 }
-          if is_cutout { cutout_quads = cutout_quads + 1 }
+          if is_glass {
+            glass_quads = glass_quads + 1
+          }
+          if is_cutout {
+            cutout_quads = cutout_quads + 1
+          }
         }
 
         // -Z North face
-        let nb_north = world.get_block(wx, ly, wz - 1)
-        if should_emit_face(id, nb_north) {
-          let tile = block_face_tile(world, wx, ly, wz, id, FACE_NORTH)
-          let sh = face_shade(FACE_NORTH)
-          let (bl, sl) = sample_face_lights(world, wx, ly, wz, 0, 0, -1, id, em_level)
-          let ao0 = if is_water { 1.0 } else { sample_corner_ao(world, wx, ly, wz, 0, 0, -1, 1, 0, 0, 0, -1, 0, is_em) }
-          let ao1 = if is_water { 1.0 } else { sample_corner_ao(world, wx, ly, wz, 0, 0, -1, -1, 0, 0, 0, -1, 0, is_em) }
-          let ao2 = if is_water { 1.0 } else { sample_corner_ao(world, wx, ly, wz, 0, 0, -1, -1, 0, 0, 0, 1, 0, is_em) }
-          let ao3 = if is_water { 1.0 } else { sample_corner_ao(world, wx, ly, wz, 0, 0, -1, 1, 0, 0, 0, 1, 0, is_em) }
+        if should_emit_face_fast(
+            world, blocks, metas, id, lx, ly, lz, wx, wz, 0, 0, -1,
+          ) {
+          let tile = block_face_tile_fast(
+            world, blocks, base_x, base_z, wx, ly, wz, id, meta, FACE_NORTH,
+          )
+          let lp = sample_face_lights_packed(
+            world, lights, lx, ly, lz, wx, wz, 0, 0, -1, is_opaque, em_level, self_light,
+          )
+          let bl = (lp & 0x0F).to_double()
+          let sl = ((lp >> 4) & 0x0F).to_double()
+          let mut ao0 = 1.0
+          let mut ao1 = 1.0
+          let mut ao2 = 1.0
+          let mut ao3 = 1.0
+          if !skip_ao {
+            let az = wz - 1
+            let xm = is_ao_occluder_fast(world, blocks, base_x, base_z, wx - 1, ly, az)
+            let xp = is_ao_occluder_fast(world, blocks, base_x, base_z, wx + 1, ly, az)
+            let ym = is_ao_occluder_fast(world, blocks, base_x, base_z, wx, ly - 1, az)
+            let yp = is_ao_occluder_fast(world, blocks, base_x, base_z, wx, ly + 1, az)
+            ao0 = eval_corner_ao(xp, ym, world, blocks, base_x, base_z, wx + 1, ly - 1, az)
+            ao1 = eval_corner_ao(xm, ym, world, blocks, base_x, base_z, wx - 1, ly - 1, az)
+            ao2 = eval_corner_ao(xm, yp, world, blocks, base_x, base_z, wx - 1, ly + 1, az)
+            ao3 = eval_corner_ao(xp, yp, world, blocks, base_x, base_z, wx + 1, ly + 1, az)
+          }
           emit_quad(
-            buf,
-            fx1, fy, fz, 0.0, 1.0, ao0,
-            fx, fy, fz, 1.0, 1.0, ao1,
-            fx, fy1, fz, 1.0, 0.0, ao2,
-            fx1, fy1, fz, 0.0, 0.0, ao3,
-            tile, sh, em, bl, sl,
+            buf, fx1, fy, fz, 0.0, 1.0, ao0, fx, fy, fz, 1.0, 1.0, ao1, fx, fy1,
+            fz, 1.0, 0.0, ao2, fx1, fy1, fz, 0.0, 0.0, ao3, tile, 0.75, em, bl, sl,
           )
           quads = quads + 1
-          if is_glass { glass_quads = glass_quads + 1 }
-          if is_cutout { cutout_quads = cutout_quads + 1 }
+          if is_glass {
+            glass_quads = glass_quads + 1
+          }
+          if is_cutout {
+            cutout_quads = cutout_quads + 1
+          }
         }
       }
     }
   }
 
-  { cx, cz, solid, water, glass, cutout, glass_quads, cutout_quads, quad_count: quads }
+  {
+    cx,
+    cz,
+    solid,
+    water,
+    glass,
+    cutout,
+    glass_quads,
+    cutout_quads,
+    quad_count: quads,
+  }
 }

@@ -8,16 +8,26 @@
 /// neighbor chunks (`[cx-1..cx+1, cz-1..cz+1]`), marking only chunks whose light changed dirty.
 
 ///|
+/// Read packed light byte (`low nibble = block light`, `high nibble = sky light`) in one lookup.
+/// Out-of-bounds coordinates return `0xF0` (block_light=0, sky_light=15).
+pub fn World::get_light_byte(self : World, x : Int, y : Int, z : Int) -> Int {
+  if x < 0 || x >= WORLD_W || y < 0 || y >= WORLD_H || z < 0 || z >= WORLD_D {
+    return 0xF0
+  }
+  self.chunks[(z >> 4) * WORLD_CHUNKS_X + (x >> 4)].light[(y << 8) |
+  ((z & 15) << 4) |
+  (x & 15)].to_int()
+}
+
+///|
 /// Read propagated emissive block light (`0..15`) at world coordinates `(x, y, z)`.
 pub fn World::get_block_light(self : World, x : Int, y : Int, z : Int) -> Int {
   if x < 0 || x >= WORLD_W || y < 0 || y >= WORLD_H || z < 0 || z >= WORLD_D {
     return 0
   }
-  let cx = x / CHUNK_W
-  let cz = z / CHUNK_D
-  let lx = x % CHUNK_W
-  let lz = z % CHUNK_D
-  self.chunks[World::chunk_index(cx, cz)].light[chunk_local_index(lx, y, lz)].to_int() &
+  self.chunks[(z >> 4) * WORLD_CHUNKS_X + (x >> 4)].light[(y << 8) |
+  ((z & 15) << 4) |
+  (x & 15)].to_int() &
   0x0F
 }
 
@@ -31,11 +41,9 @@ pub fn World::get_sky_light(self : World, x : Int, y : Int, z : Int) -> Int {
   if x < 0 || x >= WORLD_W || y < 0 || z < 0 || z >= WORLD_D {
     return 15
   }
-  let cx = x / CHUNK_W
-  let cz = z / CHUNK_D
-  let lx = x % CHUNK_W
-  let lz = z % CHUNK_D
-  (self.chunks[World::chunk_index(cx, cz)].light[chunk_local_index(lx, y, lz)].to_int() >>
+  (self.chunks[(z >> 4) * WORLD_CHUNKS_X + (x >> 4)].light[(y << 8) |
+  ((z & 15) << 4) |
+  (x & 15)].to_int() >>
   4) &
   0x0F
 }
@@ -43,8 +51,9 @@ pub fn World::get_sky_light(self : World, x : Int, y : Int, z : Int) -> Int {
 ///|
 /// Combined effective light level (`max(block_light, sky_light)`) for spawning/gameplay queries.
 pub fn World::get_max_light(self : World, x : Int, y : Int, z : Int) -> Int {
-  let bl = self.get_block_light(x, y, z)
-  let sl = self.get_sky_light(x, y, z)
+  let b = self.get_light_byte(x, y, z)
+  let bl = b & 0x0F
+  let sl = (b >> 4) & 0x0F
   if bl > sl { bl } else { sl }
 }
 
@@ -56,12 +65,8 @@ fn World::set_block_light_raw(
   z : Int,
   lv : Int,
 ) -> Unit {
-  let cx = x / CHUNK_W
-  let cz = z / CHUNK_D
-  let lx = x % CHUNK_W
-  let lz = z % CHUNK_D
-  let ch = self.chunks[World::chunk_index(cx, cz)]
-  let lidx = chunk_local_index(lx, y, lz)
+  let ch = self.chunks[(z >> 4) * WORLD_CHUNKS_X + (x >> 4)]
+  let lidx = (y << 8) | ((z & 15) << 4) | (x & 15)
   let cur = ch.light[lidx].to_int()
   ch.light[lidx] = ((cur & 0xF0) | (lv & 0x0F)).to_byte()
 }
@@ -74,12 +79,8 @@ fn World::set_sky_light_raw(
   z : Int,
   lv : Int,
 ) -> Unit {
-  let cx = x / CHUNK_W
-  let cz = z / CHUNK_D
-  let lx = x % CHUNK_W
-  let lz = z % CHUNK_D
-  let ch = self.chunks[World::chunk_index(cx, cz)]
-  let lidx = chunk_local_index(lx, y, lz)
+  let ch = self.chunks[(z >> 4) * WORLD_CHUNKS_X + (x >> 4)]
+  let lidx = (y << 8) | ((z & 15) << 4) | (x & 15)
   let cur = ch.light[lidx].to_int()
   ch.light[lidx] = ((cur & 0x0F) | ((lv & 0x0F) << 4)).to_byte()
 }
@@ -87,22 +88,39 @@ fn World::set_sky_light_raw(
 ///|
 /// Full-world 6-neighbor BFS emissive block-light propagation (`0..15`).
 pub fn World::recompute_all_block_light(self : World) -> Unit {
+  let queue : Array[Int] = Array(capacity=256)
   for ch in self.chunks {
-    for i in 0..<CHUNK_VOXEL_COUNT {
-      ch.light[i] = (ch.light[i].to_int() & 0xF0).to_byte()
-    }
-  }
-  let queue : Array[Int] = []
-  for y in 0..<WORLD_H {
-    for z in 0..<WORLD_D {
-      for x in 0..<WORLD_W {
-        let em = block_emission_with_meta(
-          self.get_block(x, y, z),
-          self.get_meta(x, y, z),
-        )
-        if em > 0 {
-          self.set_block_light_raw(x, y, z, em)
-          queue.push(pack_coord(x, y, z))
+    let blocks = ch.blocks
+    let metas = ch.meta
+    let lights = ch.light
+    let base_x = ch.cx << 4
+    let base_z = ch.cz << 4
+    for y = 0; y < WORLD_H; y = y + 1 {
+      let y_off = y << 8
+      for lz = 0; lz < CHUNK_D; lz = lz + 1 {
+        let yz_off = y_off | (lz << 4)
+        let wz = base_z + lz
+        for lx = 0; lx < CHUNK_W; lx = lx + 1 {
+          let lidx = yz_off | lx
+          let id = blocks[lidx].to_int()
+          let cur_sky = lights[lidx].to_int() & 0xF0
+          if id == BLOCK_AIR {
+            lights[lidx] = cur_sky.to_byte()
+            continue
+          }
+          let em = if id == BLOCK_FURNACE {
+            if (metas[lidx].to_int() & 1) != 0 { 13 } else { 0 }
+          } else if block_is_emissive(id) {
+            block_emission(id)
+          } else {
+            0
+          }
+          if em > 0 {
+            lights[lidx] = (cur_sky | em).to_byte()
+            queue.push(pack_coord(base_x + lx, y, wz))
+          } else {
+            lights[lidx] = cur_sky.to_byte()
+          }
         }
       }
     }
@@ -113,34 +131,76 @@ pub fn World::recompute_all_block_light(self : World) -> Unit {
 ///|
 /// Full-world vertical sky-shaft + 6-neighbor BFS sky-light propagation (`0..15`).
 pub fn World::recompute_all_sky_light(self : World) -> Unit {
+  // Pass 1: direct chunk-local vertical sky-shaft fill (clears old sky nibble in-place).
   for ch in self.chunks {
-    for i in 0..<CHUNK_VOXEL_COUNT {
-      ch.light[i] = (ch.light[i].to_int() & 0x0F).to_byte()
+    let blocks = ch.blocks
+    let lights = ch.light
+    for lz = 0; lz < CHUNK_D; lz = lz + 1 {
+      let z_off = lz << 4
+      for lx = 0; lx < CHUNK_W; lx = lx + 1 {
+        let col_off = z_off | lx
+        let mut sky = 15
+        for y = WORLD_H - 1; y >= 0; y = y - 1 {
+          let lidx = (y << 8) | col_off
+          let id = blocks[lidx].to_int()
+          let cur_bl = lights[lidx].to_int() & 0x0F
+          if block_is_opaque(id) {
+            sky = 0
+            lights[lidx] = cur_bl.to_byte()
+          } else if sky > 0 {
+            let att = block_sky_attenuation(id)
+            if att > 0 {
+              sky = if sky > att { sky - att } else { 0 }
+            }
+            lights[lidx] = (cur_bl | (sky << 4)).to_byte()
+          } else {
+            lights[lidx] = cur_bl.to_byte()
+          }
+        }
+      }
     }
   }
-  let queue : Array[Int] = []
-  for z in 0..<WORLD_D {
-    for x in 0..<WORLD_W {
-      let mut sky = 15
-      let mut y = WORLD_H - 1
-      for ;; {
-        if y < 0 {
-          break
-        }
-        let id = self.get_block(x, y, z)
-        if block_is_opaque(id) {
-          sky = 0
-        } else if sky > 0 {
-          let att = block_sky_attenuation(id)
-          if att > 0 {
-            sky = if sky > att { sky - att } else { 0 }
+  // Pass 2: seed BFS queue ONLY with sky-lit cells bordering a darker light-transmitting neighbor.
+  // Open-air sky columns (where all neighbors already have sky >= next_lv) are skipped completely.
+  let queue : Array[Int] = Array(capacity=4096)
+  for ch in self.chunks {
+    let lights = ch.light
+    let base_x = ch.cx << 4
+    let base_z = ch.cz << 4
+    for y = 0; y < WORLD_H; y = y + 1 {
+      let y_off = y << 8
+      for lz = 0; lz < CHUNK_D; lz = lz + 1 {
+        let yz_off = y_off | (lz << 4)
+        let wz = base_z + lz
+        for lx = 0; lx < CHUNK_W; lx = lx + 1 {
+          let sky = (lights[yz_off | lx].to_int() >> 4) & 0x0F
+          if sky <= 1 {
+            continue
           }
-          if sky > 0 {
-            self.set_sky_light_raw(x, y, z, sky)
-            queue.push(pack_coord(x, y, z))
+          let wx = base_x + lx
+          let next_lv = sky - 1
+          let needs_prop = (wx + 1 < WORLD_W &&
+              next_lv > self.get_sky_light(wx + 1, y, wz) &&
+              block_transmits_light(self.get_block(wx + 1, y, wz))) ||
+            (wx > 0 &&
+              next_lv > self.get_sky_light(wx - 1, y, wz) &&
+              block_transmits_light(self.get_block(wx - 1, y, wz))) ||
+            (wz + 1 < WORLD_D &&
+              next_lv > self.get_sky_light(wx, y, wz + 1) &&
+              block_transmits_light(self.get_block(wx, y, wz + 1))) ||
+            (wz > 0 &&
+              next_lv > self.get_sky_light(wx, y, wz - 1) &&
+              block_transmits_light(self.get_block(wx, y, wz - 1))) ||
+            (y + 1 < WORLD_H &&
+              next_lv > self.get_sky_light(wx, y + 1, wz) &&
+              block_transmits_light(self.get_block(wx, y + 1, wz))) ||
+            (y > 0 &&
+              next_lv > self.get_sky_light(wx, y - 1, wz) &&
+              block_transmits_light(self.get_block(wx, y - 1, wz)))
+          if needs_prop {
+            queue.push(pack_coord(wx, y, wz))
           }
         }
-        y = y - 1
       }
     }
   }

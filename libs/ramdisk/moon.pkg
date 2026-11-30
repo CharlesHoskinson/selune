@@ -1,0 +1,13 @@
+pkgtype(kind: "library")
+
+supported_targets = "native"
+
+import {
+  "hoskinson/agentic_ramdisk/proofs" @proofs,
+  "moonbitlang/core/encoding/utf8",
+}
+
+options(
+  "native-stub": [ "dreamscape_stub.c" ],
+  "link": { "native": { "cc-link-flags": "-lsqlite3 -pthread" } },
+)

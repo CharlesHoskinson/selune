@@ -10,6 +10,16 @@ pub fn float32_buf_from_fixed(arr : FixedArray[Float]) -> Float32Buf {
 }
 
 ///|
+pub fn float32_buf_from_floats(arr : Array[Float]) -> Float32Buf {
+  let n = arr.length()
+  let out = FixedArray::make(n, 0.0F)
+  for i in 0..<n {
+    out[i] = arr[i]
+  }
+  { data: out }
+}
+
+///|
 pub fn float32_buf_from_doubles(arr : Array[Double]) -> Float32Buf {
   let n = arr.length()
   let out = FixedArray::make(n, 0.0F)

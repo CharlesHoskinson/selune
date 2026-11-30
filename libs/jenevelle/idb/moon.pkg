@@ -1,0 +1,18 @@
+import {
+  "hoskinson/jenevelle/proofs" @proofs,
+  "hoskinson/jenevelle/src" @web,
+  "moonbitlang/core/json",
+}
+
+options(
+  targets: {
+    "types.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "sha256.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "port.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "browser_idb.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "mock_idb.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "idb_wbtest.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "idb_js.mbt": [ "js" ],
+    "idb_other.mbt": [ "native", "wasm", "wasm-gc" ],
+  },
+)

@@ -1,0 +1,287 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/jenevelle/kit"
+
+import {
+  "hoskinson/jenevelle/src",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn[H : @src.Host] commit_top_layer_order(H, Array[@src.NodeId], Array[@src.NodeId]) -> Result[Unit, @src.HostError]
+
+pub fn toast_attrs(ToastItem) -> Array[(String, String)]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct DialogState {
+  id : String
+  labelled_by : String
+  described_by : String?
+  open : Bool
+  opener_ref : String?
+  fallback_ref : String?
+  initial_focus_ref : String?
+}
+pub fn DialogState::close_dialog(Self) -> DialogTransition
+pub fn DialogState::dialog_attrs(Self) -> Array[(String, String)]
+pub fn DialogState::handle_key(Self, @src.KeyPayload) -> DialogTransition
+pub fn DialogState::is_open(Self) -> Bool
+pub fn DialogState::new(String, String, described_by? : String?, opener_ref? : String?, fallback_ref? : String?, initial_focus_ref? : String?) -> Self
+pub fn DialogState::open_dialog(Self, opener_ref? : String?) -> DialogTransition
+pub fn[H : @src.Host] DialogState::sync_close_with_host(Self, @src.ModalStack, H) -> Result[(Self, @src.NodeId?), @src.ModalError]
+pub fn[H : @src.Host] DialogState::sync_open_with_host(Self, @src.ModalStack, H, @src.NodeId, opener? : @src.NodeId?, fallback? : @src.NodeId?, on_native_close? : (@src.NodeId?) -> Unit) -> Result[Self, @src.ModalError]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DialogTransition {
+  state : DialogState
+  focus_target : String?
+  closed_via_escape : Bool
+  changed : Bool
+}
+pub fn[Msg] DialogTransition::focus_command(Self) -> @src.Command[Msg]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FocusTrapState {
+  container_id : String
+  focusable_ids : Array[String]
+  active : Bool
+  current_focus_id : String?
+  previous_focus_id : String?
+}
+pub fn FocusTrapState::activate(Self, previous_focus_id? : String?) -> FocusTrapTransition
+pub fn FocusTrapState::container_attrs(Self) -> Array[(String, String)]
+pub fn FocusTrapState::deactivate(Self) -> FocusTrapTransition
+pub fn FocusTrapState::handle_key(Self, @src.KeyPayload, active_element_id? : String?) -> FocusTrapTransition
+pub fn FocusTrapState::is_active(Self) -> Bool
+pub fn FocusTrapState::new(String, Array[String]) -> Self
+pub fn FocusTrapState::set_focusable_ids(Self, Array[String]) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FocusTrapTransition {
+  state : FocusTrapState
+  next_focus_id : String?
+  prevent_default : Bool
+}
+pub fn[Msg] FocusTrapTransition::focus_command(Self) -> @src.Command[Msg]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FormFieldError {
+  field_name : String
+  code : String
+  message : String
+}
+pub fn FormFieldError::new(String, String, String) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FormFieldState {
+  name : String
+  input_id : String
+  error_id : String
+  mut value : String
+  initial_value : String
+  mut dirty : Bool
+  mut touched : Bool
+  mut error : FormFieldError?
+}
+
+pub struct FormState {
+  field_order : Array[String]
+  fields : Map[String, FormFieldState]
+  mut form_errors : Array[FormFieldError]
+  mut submit_count : Int32
+}
+pub fn FormState::error_attrs(Self, String) -> Array[(String, String)]
+pub fn FormState::field(Self, String) -> FormFieldState?
+pub fn FormState::field_attrs(Self, String) -> Array[(String, String)]
+pub fn FormState::form_errors(Self) -> Array[FormFieldError]
+pub fn FormState::is_dirty(Self) -> Bool
+pub fn FormState::is_touched(Self, String) -> Bool
+pub fn FormState::new() -> Self
+pub fn FormState::register_field(Self, String, initial_value? : String, input_id? : String?, error_id? : String?) -> Unit
+pub fn FormState::reset(Self) -> Unit
+pub fn FormState::set_touched(Self, String) -> Bool
+pub fn FormState::set_value(Self, String, String) -> Bool
+pub fn FormState::submit(Self, Map[String, (String) -> FormFieldError?], form_validator? : (Map[String, String]) -> Array[FormFieldError]) -> FormSubmitOutcome
+pub fn FormState::submit_count(Self) -> Int32
+pub fn FormState::validate_all(Self, Map[String, (String) -> FormFieldError?], form_validator? : (Map[String, String]) -> Array[FormFieldError]) -> FormSubmitOutcome
+pub fn FormState::validate_field(Self, String, (String) -> FormFieldError?) -> FormFieldError?
+pub fn FormState::value(Self, String) -> String
+pub fn FormState::values(Self) -> Map[String, String]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FormSubmitOutcome {
+  valid : Bool
+  errors : Array[FormFieldError]
+  first_invalid_field_id : String?
+}
+pub fn[Msg] FormSubmitOutcome::focus_command(Self) -> @src.Command[Msg]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MenuItem {
+  id : String
+  label : String
+  disabled : Bool
+}
+pub fn MenuItem::new(String, String, disabled? : Bool) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MenuOutcome {
+  NoChange
+  ActiveChanged(Int32)
+  Activated(index~ : Int32, item_id~ : String)
+  Dismissed
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MenuState {
+  id : String
+  items : Array[MenuItem]
+  active_index : Int32
+  open : Bool
+  typeahead_buffer : String
+  last_typeahead_ms : Double
+  typeahead_timeout_ms : Double
+}
+pub fn MenuState::active_descendant_id(Self) -> String?
+pub fn MenuState::active_item(Self) -> MenuItem?
+pub fn MenuState::handle_key(Self, @src.KeyPayload, now_ms? : Double) -> (Self, MenuOutcome)
+pub fn MenuState::item_attrs(Self, Int32) -> Array[(String, String)]
+pub fn MenuState::menu_attrs(Self) -> Array[(String, String)]
+pub fn MenuState::new(String, Array[MenuItem], open? : Bool, typeahead_timeout_ms? : Double) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PopoverState {
+  id : String
+  trigger_id : String
+  open : Bool
+  has_popup : String
+}
+pub fn PopoverState::close_popover(Self) -> Self
+pub fn PopoverState::content_attrs(Self) -> Array[(String, String)]
+pub fn PopoverState::handle_key(Self, @src.KeyPayload) -> PopoverTransition
+pub fn PopoverState::handle_outside_click(Self, Bool) -> PopoverTransition
+pub fn PopoverState::is_open(Self) -> Bool
+pub fn PopoverState::new(String, String, has_popup? : String) -> Self
+pub fn PopoverState::open_popover(Self) -> Self
+pub fn PopoverState::toggle(Self) -> Self
+pub fn PopoverState::trigger_attrs(Self) -> Array[(String, String)]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PopoverTransition {
+  state : PopoverState
+  focus_target : String?
+  dismissed : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TabActivationMode {
+  Automatic
+  Manual
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TabItem {
+  id : String
+  panel_id : String
+  label : String
+  disabled : Bool
+}
+pub fn TabItem::new(String, String, String, disabled? : Bool) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TabsState {
+  id : String
+  tabs : Array[TabItem]
+  selected_index : Int32
+  focused_index : Int32
+  activation : TabActivationMode
+}
+pub fn TabsState::handle_key(Self, @src.KeyPayload) -> TabsTransition
+pub fn TabsState::new(String, Array[TabItem], selected_index? : Int32, activation? : TabActivationMode) -> Self
+pub fn TabsState::panel_attrs(Self, Int32) -> Array[(String, String)]
+pub fn TabsState::select(Self, Int32) -> TabsTransition
+pub fn TabsState::tab_attrs(Self, Int32) -> Array[(String, String)]
+pub fn TabsState::tablist_attrs(Self) -> Array[(String, String)]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TabsTransition {
+  state : TabsState
+  focus_tab_id : String?
+  selection_changed : Bool
+}
+pub fn[Msg] TabsTransition::focus_command(Self) -> @src.Command[Msg]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ToastItem {
+  id : String
+  message : String
+  severity : ToastSeverity
+  duration_ms : Int32
+  mut remaining_ms : Int32
+  mut paused : Bool
+}
+
+pub struct ToastQueue {
+  max_visible : Int32
+  items : Array[ToastItem]
+  mut next_seq : Int32
+  mut next_gen : Int32
+  item_gens : Map[String, Int32]
+  timer_ids : Map[String, Int32]
+  // private fields
+}
+pub fn[C : @src.ClockPort] ToastQueue::cancel_timer(Self, C, String) -> Unit
+pub fn ToastQueue::dismiss(Self, String) -> Bool
+pub fn ToastQueue::get(Self, String) -> ToastItem?
+pub fn ToastQueue::items(Self) -> Array[ToastItem]
+pub fn ToastQueue::len(Self) -> Int32
+pub fn ToastQueue::new(max_visible? : Int32) -> Self
+pub fn ToastQueue::pause(Self, String) -> Bool
+pub fn ToastQueue::push(Self, String, severity? : ToastSeverity, duration_ms? : Int32, id? : String?) -> ToastItem
+pub fn ToastQueue::resume_toast(Self, String) -> Bool
+pub fn[C : @src.ClockPort] ToastQueue::schedule_dismiss(Self, C, String, (String) -> Unit) -> Int32?
+pub fn ToastQueue::tick(Self, Int32) -> Array[String]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ToastSeverity {
+  Info
+  Success
+  Warning
+  Error
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum VirtualListError {
+  TotalOutOfRange(Int32)
+  VisibleCapOutOfRange(Int32)
+  OverscanOutOfRange(Int32)
+  ItemHeightInvalid(Int32)
+  FirstVisibleOutOfRange(Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub struct VirtualListState {
+  // private fields
+}
+pub fn VirtualListState::first_visible(Self) -> Int32
+pub fn VirtualListState::focused_index(Self) -> Int32
+pub fn VirtualListState::handle_key(Self, @src.KeyPayload) -> Self
+pub fn VirtualListState::id(Self) -> String
+pub fn VirtualListState::item_attrs(Self, Int32) -> Array[(String, String)]
+pub fn VirtualListState::item_height(Self) -> Int32
+pub fn VirtualListState::list_attrs(Self) -> Array[(String, String)]
+pub fn VirtualListState::new(String, Int32, Int32, Int32, overscan? : Int32, first_visible? : Int32) -> Result[Self, VirtualListError]
+pub fn VirtualListState::offset_y_px(Self, Int32) -> Int64
+pub fn VirtualListState::overscan(Self) -> Int32
+pub fn VirtualListState::scroll_to_index(Self, Int32) -> Result[Self, VirtualListError]
+pub fn VirtualListState::scroll_to_offset(Self, Int32) -> Self
+pub fn VirtualListState::total(Self) -> Int32
+pub fn VirtualListState::total_height_px(Self) -> Int64
+pub fn VirtualListState::visible_cap(Self) -> Int32
+pub fn VirtualListState::window(Self) -> @src.VirtualRange
+
+// Type aliases
+
+// Traits

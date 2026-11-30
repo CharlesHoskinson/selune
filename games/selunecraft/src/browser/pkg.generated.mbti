@@ -1,0 +1,266 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/selunecraft/src/browser"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn active_dom_listener_count() -> Int32
+
+pub fn active_element_id() -> String
+
+pub fn active_element_is_editable() -> Bool
+
+pub fn active_tag_is_input() -> Bool
+
+pub fn active_win_interval_count() -> Int32
+
+pub fn browser_storage_get(String) -> String?
+
+pub fn browser_storage_keys() -> Array[String]
+
+pub fn browser_storage_remove(String) -> Bool
+
+pub fn browser_storage_set(String, String) -> Bool
+
+pub fn clear_win_interval(Int32) -> Unit
+
+pub fn dispatch_slot_mousedown(String, Int32, Bool) -> Bool
+
+pub fn doc_on_focusin_handle((String, String) -> Unit) -> Int32
+
+pub fn doc_on_visibility_change_handle((Bool) -> Unit) -> Int32
+
+pub fn doc_on_visibility_hidden(() -> Unit) -> Unit
+
+pub fn dom_body() -> DomEl
+
+pub fn dom_create(String) -> DomEl
+
+pub fn dom_get(String) -> DomEl?
+
+pub fn dom_head() -> DomEl
+
+pub fn el_append(DomEl, DomEl) -> Unit
+
+pub fn el_blur(DomEl) -> Unit
+
+pub fn el_child_at(DomEl, Int32) -> DomEl
+
+pub fn el_children_len(DomEl) -> Int32
+
+pub fn el_click(DomEl) -> Unit
+
+pub fn el_eq(DomEl, DomEl) -> Bool
+
+pub fn el_focus(DomEl) -> Unit
+
+pub fn el_get_attr(DomEl, String) -> String
+
+pub fn el_get_id(DomEl) -> String
+
+pub fn el_get_value(DomEl) -> String
+
+pub fn el_has_attr(DomEl, String) -> Bool
+
+pub fn el_has_class(DomEl, String) -> Bool
+
+pub fn el_insert_before(DomEl, DomEl, DomEl) -> Unit
+
+pub fn el_is_null(DomEl) -> Bool
+
+pub fn el_on_click_attr(DomEl, String, (String) -> Unit) -> Unit
+
+pub fn el_on_click_attr_handle(DomEl, String, (String) -> Unit) -> Int32
+
+pub fn el_on_click_capture(DomEl, Bool, () -> Bool) -> Unit
+
+pub fn el_on_click_capture_handle(DomEl, Bool, () -> Bool) -> Int32
+
+pub fn el_on_keydown_slot(DomEl, (String, String, Bool, String, Int32) -> Bool) -> Unit
+
+pub fn el_on_keydown_slot_handle(DomEl, (String, String, Bool, String, Int32) -> Bool) -> Int32
+
+pub fn el_on_mousedown_capture(DomEl, (Int32, Bool) -> Bool) -> Unit
+
+pub fn el_on_mousedown_capture_handle(DomEl, (Int32, Bool) -> Bool) -> Int32
+
+pub fn el_parent(DomEl) -> DomEl
+
+pub fn el_query_selector(DomEl, String) -> DomEl
+
+pub fn el_remove_attr(DomEl, String) -> Unit
+
+pub fn el_remove_child(DomEl, DomEl) -> Unit
+
+pub fn el_set_attr(DomEl, String, String) -> Unit
+
+pub fn el_set_class(DomEl, String) -> Unit
+
+pub fn el_set_html(DomEl, String) -> Unit
+
+pub fn el_set_id(DomEl, String) -> Unit
+
+pub fn el_set_inert(DomEl, Bool) -> Unit
+
+pub fn el_set_style(DomEl, String, String) -> Unit
+
+pub fn el_set_text(DomEl, String) -> Unit
+
+pub fn el_set_value(DomEl, String) -> Unit
+
+pub fn el_tag_name(DomEl) -> String
+
+pub fn el_toggle_class(DomEl, String, Bool) -> Unit
+
+pub fn expose_async_bridge(String, (String, (String) -> Unit) -> Unit) -> Unit
+
+pub fn expose_bridge(String, (String) -> String) -> Unit
+
+pub fn expose_bytes_bridge(String, (Bytes, String, (String) -> Unit) -> Unit) -> Unit
+
+pub fn expose_export_bridge(String, (String, (String, Bytes) -> Unit) -> Unit) -> Unit
+
+pub fn focus_slot_or_fallback(String, Int32, String) -> Bool
+
+pub fn host_apply_settings(String) -> Unit
+
+pub fn host_audio_muted() -> Bool
+
+pub fn host_clear_held_keys() -> Unit
+
+pub fn host_close_screen() -> Unit
+
+pub fn host_enter_world(Bool) -> Unit
+
+pub fn host_exit_pointer_lock() -> Unit
+
+pub fn host_is_container_open() -> Bool
+
+pub fn host_is_playing() -> Bool
+
+pub fn host_is_session_active() -> Bool
+
+pub fn host_load_world_json(String) -> Bool
+
+pub fn host_open_screen(String, Int32, Int32, Int32) -> Unit
+
+pub fn host_request_pointer_lock() -> Unit
+
+pub fn host_set_session_active(Bool) -> Unit
+
+pub fn host_show_pause_overlay(Bool) -> Unit
+
+pub fn host_stream_all() -> Unit
+
+pub fn host_sync_loaded_world(String, String, String, Double, Double, String) -> Unit
+
+pub fn host_sync_resume_button(Bool) -> Unit
+
+pub fn host_unlock_audio_gesture() -> Unit
+
+pub fn html_escape(String) -> String
+
+pub fn is_browser() -> Bool
+
+pub fn is_input_tag_name(String) -> Bool
+
+pub fn now_ms() -> Double
+
+pub fn parse_json_string_array(String) -> Array[String]
+
+pub fn pointer_locked() -> Bool
+
+pub fn random_f64() -> Double
+
+pub fn remove_dom_listener(Int32) -> Unit
+
+pub fn remove_win_storage_listener(Int32) -> Unit
+
+pub fn trigger_bytes_download(String, String, Bytes) -> Bool
+
+pub fn trigger_json_download(String, String) -> Bool
+
+pub fn win_on_beforeunload(() -> Unit) -> Unit
+
+pub fn win_on_beforeunload_handle(() -> Unit) -> Int32
+
+pub fn win_on_blur(() -> Unit) -> Unit
+
+pub fn win_on_blur_handle(() -> Unit) -> Int32
+
+pub fn win_on_click_id_capture_handle((String) -> Bool) -> Int32
+
+pub fn win_on_focus_handle(() -> Unit) -> Int32
+
+pub fn win_on_keydown(Bool, (String, String, Bool, Bool, Bool, Bool, Bool) -> Bool) -> Unit
+
+pub fn win_on_keydown_handle(Bool, (String, String, Bool, Bool, Bool, Bool, Bool, Bool) -> Int32) -> Int32
+
+pub fn win_on_keyup(Bool, (String, String) -> Unit) -> Unit
+
+pub fn win_on_keyup_handle(Bool, (String, String) -> Unit) -> Int32
+
+pub fn win_on_pagehide(() -> Unit) -> Unit
+
+pub fn win_on_pagehide_handle(() -> Unit) -> Int32
+
+pub fn win_on_storage((String) -> Unit) -> Unit
+
+pub fn win_on_storage_handle((String) -> Unit) -> Int32
+
+pub fn win_queue_microtask(() -> Unit) -> Unit
+
+pub fn win_set_interval(Int32, () -> Unit) -> Unit
+
+pub fn win_set_interval_handle(Int32, () -> Unit) -> Int32
+
+pub fn win_set_timeout(Int32, () -> Unit) -> Unit
+
+pub fn with_web_lock(String, () -> Unit) -> Unit
+
+// Errors
+
+// Types and methods
+pub struct DomEl {
+  // private fields
+}
+
+pub(all) struct MockStorage {
+  entries : Map[String, String]
+  mut fault : StorageFault
+  mut write_attempts : Int32
+  mut write_successes : Int32
+  mut quota_bytes : Int32
+  mut on_set_hook : ((MockStorage, String, String) -> Unit)?
+  mut before_set_hook : ((MockStorage, String, String) -> Unit)?
+  mut on_get_hook : ((MockStorage, String, String?) -> Unit)?
+}
+pub fn MockStorage::get_item(Self, String) -> String?
+pub fn MockStorage::keys(Self) -> Array[String]
+pub fn MockStorage::new(quota_bytes? : Int32) -> Self
+pub fn MockStorage::remove_item(Self, String) -> Bool
+pub fn MockStorage::set_item(Self, String, String) -> Bool
+pub fn MockStorage::used_bytes(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StorageFault {
+  NoFault
+  QuotaExceeded
+  FailAfterWrites(Int32)
+  FailOnKeyPrefix(String)
+}
+
+pub(all) enum StoragePort {
+  LiveBrowser
+  Mock(MockStorage)
+}
+pub fn StoragePort::get(Self, String) -> String?
+pub fn StoragePort::keys(Self) -> Array[String]
+pub fn StoragePort::remove(Self, String) -> Bool
+pub fn StoragePort::set(Self, String, String) -> Bool
+
+// Type aliases
+
+// Traits

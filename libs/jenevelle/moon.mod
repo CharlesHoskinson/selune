@@ -1,0 +1,5 @@
+name = "hoskinson/jenevelle"
+version = "0.1.0"
+license = "Apache-2.0"
+preferred_target = "js"
+description = "Jenevelle: Selûne's curated WebIDL bindings, fault-injectable browser ports, and EffectUI-inspired host-agnostic TEA web runtime in pure MoonBit"

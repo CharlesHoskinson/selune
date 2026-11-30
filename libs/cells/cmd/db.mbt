@@ -1534,21 +1534,36 @@ fn CellRegistryDB::transition(
       ignore(conn.exec("ROLLBACK")); conn.close()
       return Err(UnauthorizedRole("role=" + role + " cannot move to submitted"))
     }
+    if cur_state != "running" && cur_state != "submitted" {
+      ignore(conn.exec("ROLLBACK")); conn.close()
+      return Err(InvalidTransition(cur_state + " -> submitted"))
+    }
+    let q_st = match conn.prepare("SELECT status FROM queue_entries WHERE cell = ?") {
+      Ok(s) => s
+      Err(e) => { ignore(conn.exec("ROLLBACK")); conn.close(); return Err(e) }
+    }
+    q_st.bind_text(1, cell_id)
+    let q_status : String? = if q_st.step() == SQLITE_ROW {
+      Some(q_st.col_text(0))
+    } else {
+      None
+    }
+    q_st.finalize()
+    if q_status == Some("landed") {
+      ignore(conn.exec("ROLLBACK")); conn.close()
+      return Err(InvalidTransition("landed -> submitted"))
+    }
     if rec.collector_owner is Some(o) {
       ignore(conn.exec("ROLLBACK")); conn.close()
       return Err(CollectorFenceMismatch("cell=" + cell_id + " already fenced by collector=" + o))
     }
-    if cur_state == "submitted" && rec.candidate == candidate {
-      ignore(conn.exec("COMMIT")); conn.close()
-      return Ok(rec)
-    }
-    if cur_state != "running" {
-      ignore(conn.exec("ROLLBACK")); conn.close()
-      return Err(InvalidTransition(cur_state + " -> submitted"))
-    }
     if now >= rec.lease_expires_ms {
       ignore(conn.exec("ROLLBACK")); conn.close()
       return Err(LeaseExpired("cell=" + cell_id + " lease expired before submit"))
+    }
+    if cur_state == "submitted" && rec.candidate == candidate {
+      ignore(conn.exec("COMMIT")); conn.close()
+      return Ok(rec)
     }
     let cref = match candidate_ref {
       Some(r) => r

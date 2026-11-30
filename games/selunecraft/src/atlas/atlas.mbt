@@ -13,31 +13,31 @@
 ///          Starroot, Glow Wool)
 ///   44..59 Reserved / decorative astral tiles
 ///   60..63 4-stage block break crack decals (25%, 50%, 75%, 100%)
-pub const TILE_SIZE : Int = 16
+pub const TILE_SIZE : Int32 = 16
 
 ///|
-pub const TILE_PAD : Int = 8
+pub const TILE_PAD : Int32 = 8
 
 ///|
-pub const TILE_CELL : Int = 32
+pub const TILE_CELL : Int32 = 32
 
 ///|
-pub const TILES_PER_ROW : Int = 8
+pub const TILES_PER_ROW : Int32 = 8
 
 ///|
-pub const ATLAS_SIZE : Int = 256
+pub const ATLAS_SIZE : Int32 = 256
 
 ///|
-pub const TOTAL_TILES : Int = 64
+pub const TOTAL_TILES : Int32 = 64
 
 ///|
-pub const TILE_CRACK_BASE : Int = 60
+pub const TILE_CRACK_BASE : Int32 = 60
 
 ///|
-pub const ATLAS_BYTE_LEN : Int = 262144
+pub const ATLAS_BYTE_LEN : Int32 = 262144
 
 ///|
-pub const TILE_BYTE_LEN : Int = 1024
+pub const TILE_BYTE_LEN : Int32 = 1024
 
 ///|
 const PI : Double = 3.141592653589793
@@ -46,9 +46,9 @@ const PI : Double = 3.141592653589793
 /// Default hotbar entry metadata (9 starter slots).
 #derive(Eq, Debug)
 pub struct HotbarItem {
-  slot : Int
-  block_id : Int
-  tile_id : Int
+  slot : Int32
+  block_id : Int32
+  tile_id : Int32
   name : String
 }
 
@@ -56,9 +56,9 @@ pub struct HotbarItem {
 /// Per-block face tile mapping and render flags (synchronized with `web/atlas.js`).
 #derive(Eq, Debug)
 pub struct BlockFaceMeta {
-  top : Int
-  side : Int
-  bottom : Int
+  top : Int32
+  side : Int32
+  bottom : Int32
   emissive : Double
   translucent : Bool
   cutout : Bool
@@ -66,7 +66,7 @@ pub struct BlockFaceMeta {
 
 ///|
 /// Human-readable display name for block IDs `0..31` (matching `BLOCK_NAMES`).
-pub fn block_display_name(block_id : Int) -> String {
+pub fn block_display_name(block_id : Int32) -> String {
   match block_id {
     0 => "Air"
     1 => "Grass"
@@ -108,21 +108,21 @@ pub fn block_display_name(block_id : Int) -> String {
 /// Returns the 9 default creative/HUD hotbar entries.
 pub fn hotbar_items() -> Array[HotbarItem] {
   [
-    { slot: 0, block_id: 1, tile_id: 1, name: "Grass" },
-    { slot: 1, block_id: 2, tile_id: 2, name: "Dirt" },
-    { slot: 2, block_id: 3, tile_id: 3, name: "Stone" },
-    { slot: 3, block_id: 8, tile_id: 9, name: "Moon Marble" },
-    { slot: 4, block_id: 6, tile_id: 6, name: "Moonwood Log" },
-    { slot: 5, block_id: 7, tile_id: 8, name: "Leaves" },
-    { slot: 6, block_id: 9, tile_id: 10, name: "Starlight Glass" },
-    { slot: 7, block_id: 10, tile_id: 11, name: "Silverfire Lantern" },
-    { slot: 8, block_id: 11, tile_id: 12, name: "Tears Crystal" },
+    { slot: 0, block_id: 1, tile_id: 1, name: "Grass", },
+    { slot: 1, block_id: 2, tile_id: 2, name: "Dirt", },
+    { slot: 2, block_id: 3, tile_id: 3, name: "Stone", },
+    { slot: 3, block_id: 8, tile_id: 9, name: "Moon Marble", },
+    { slot: 4, block_id: 6, tile_id: 6, name: "Moonwood Log", },
+    { slot: 5, block_id: 7, tile_id: 8, name: "Leaves", },
+    { slot: 6, block_id: 9, tile_id: 10, name: "Starlight Glass", },
+    { slot: 7, block_id: 10, tile_id: 11, name: "Silverfire Lantern", },
+    { slot: 8, block_id: 11, tile_id: 12, name: "Tears Crystal", },
   ]
 }
 
 ///|
 /// Normalized RGB particle tint (`0.0..1.0`) for block break / footstep particles (`1..31`).
-pub fn block_particle_rgb(block_id : Int) -> (Double, Double, Double) {
+pub fn block_particle_rgb(block_id : Int32) -> (Double, Double, Double) {
   match block_id {
     1 => (0.36, 0.62, 0.28)
     2 => (0.49, 0.35, 0.23)
@@ -161,48 +161,304 @@ pub fn block_particle_rgb(block_id : Int) -> (Double, Double, Double) {
 
 ///|
 /// Per-block face tile indices and transparency/emissive flags (`1..31`).
-pub fn block_face_meta(block_id : Int) -> BlockFaceMeta {
+pub fn block_face_meta(block_id : Int32) -> BlockFaceMeta {
   match block_id {
-    1 => { top: 0, side: 1, bottom: 2, emissive: 0.0, translucent: false, cutout: false }
-    2 => { top: 2, side: 2, bottom: 2, emissive: 0.0, translucent: false, cutout: false }
-    3 => { top: 3, side: 3, bottom: 3, emissive: 0.0, translucent: false, cutout: false }
-    4 => { top: 4, side: 4, bottom: 4, emissive: 0.0, translucent: false, cutout: false }
-    5 => { top: 5, side: 5, bottom: 5, emissive: 0.0, translucent: true, cutout: false }
-    6 => { top: 7, side: 6, bottom: 7, emissive: 0.0, translucent: false, cutout: false }
-    7 => { top: 8, side: 8, bottom: 8, emissive: 0.0, translucent: false, cutout: true }
-    8 => { top: 9, side: 14, bottom: 9, emissive: 0.0, translucent: false, cutout: false }
-    9 => { top: 10, side: 10, bottom: 10, emissive: 0.0, translucent: true, cutout: false }
-    10 => { top: 11, side: 11, bottom: 11, emissive: 1.0, translucent: false, cutout: false }
-    11 => { top: 12, side: 12, bottom: 12, emissive: 1.0, translucent: false, cutout: false }
-    12 => { top: 13, side: 13, bottom: 13, emissive: 0.0, translucent: false, cutout: false }
-    13 => { top: 15, side: 15, bottom: 15, emissive: 0.0, translucent: false, cutout: false }
-    14 => { top: 16, side: 16, bottom: 16, emissive: 0.0, translucent: false, cutout: false }
-    15 => { top: 17, side: 17, bottom: 17, emissive: 0.0, translucent: false, cutout: false }
-    16 => { top: 18, side: 18, bottom: 18, emissive: 0.0, translucent: false, cutout: false }
-    17 => { top: 19, side: 19, bottom: 19, emissive: 0.35, translucent: false, cutout: false }
-    18 => { top: 20, side: 21, bottom: 16, emissive: 0.0, translucent: false, cutout: false }
-    19 => { top: 25, side: 22, bottom: 25, emissive: 0.0, translucent: false, cutout: false }
-    20 => { top: 28, side: 26, bottom: 28, emissive: 0.0, translucent: false, cutout: false }
-    21 => { top: 29, side: 29, bottom: 29, emissive: 1.0, translucent: false, cutout: true }
-    22 => { top: 30, side: 31, bottom: 30, emissive: 0.0, translucent: false, cutout: true }
-    23 => { top: 32, side: 32, bottom: 32, emissive: 0.0, translucent: false, cutout: false }
-    24 => { top: 34, side: 33, bottom: 34, emissive: 0.0, translucent: false, cutout: false }
-    25 => { top: 35, side: 35, bottom: 35, emissive: 0.0, translucent: false, cutout: true }
-    26 => { top: 36, side: 37, bottom: 36, emissive: 0.0, translucent: false, cutout: false }
-    27 => { top: 38, side: 38, bottom: 38, emissive: 0.0, translucent: false, cutout: false }
-    28 => { top: 40, side: 39, bottom: 40, emissive: 0.3, translucent: false, cutout: false }
-    29 => { top: 41, side: 41, bottom: 41, emissive: 0.6, translucent: false, cutout: true }
-    30 => { top: 42, side: 42, bottom: 42, emissive: 0.25, translucent: false, cutout: true }
-    31 => { top: 43, side: 43, bottom: 43, emissive: 0.2, translucent: false, cutout: false }
-    _ => { top: 0, side: 0, bottom: 0, emissive: 0.0, translucent: false, cutout: false }
+    1 =>
+      {
+        top: 0,
+        side: 1,
+        bottom: 2,
+        emissive: 0.0,
+        translucent: false,
+        cutout: false,
+      }
+    2 =>
+      {
+        top: 2,
+        side: 2,
+        bottom: 2,
+        emissive: 0.0,
+        translucent: false,
+        cutout: false,
+      }
+    3 =>
+      {
+        top: 3,
+        side: 3,
+        bottom: 3,
+        emissive: 0.0,
+        translucent: false,
+        cutout: false,
+      }
+    4 =>
+      {
+        top: 4,
+        side: 4,
+        bottom: 4,
+        emissive: 0.0,
+        translucent: false,
+        cutout: false,
+      }
+    5 =>
+      {
+        top: 5,
+        side: 5,
+        bottom: 5,
+        emissive: 0.0,
+        translucent: true,
+        cutout: false,
+      }
+    6 =>
+      {
+        top: 7,
+        side: 6,
+        bottom: 7,
+        emissive: 0.0,
+        translucent: false,
+        cutout: false,
+      }
+    7 =>
+      {
+        top: 8,
+        side: 8,
+        bottom: 8,
+        emissive: 0.0,
+        translucent: false,
+        cutout: true,
+      }
+    8 =>
+      {
+        top: 9,
+        side: 14,
+        bottom: 9,
+        emissive: 0.0,
+        translucent: false,
+        cutout: false,
+      }
+    9 =>
+      {
+        top: 10,
+        side: 10,
+        bottom: 10,
+        emissive: 0.0,
+        translucent: true,
+        cutout: false,
+      }
+    10 =>
+      {
+        top: 11,
+        side: 11,
+        bottom: 11,
+        emissive: 1.0,
+        translucent: false,
+        cutout: false,
+      }
+    11 =>
+      {
+        top: 12,
+        side: 12,
+        bottom: 12,
+        emissive: 1.0,
+        translucent: false,
+        cutout: false,
+      }
+    12 =>
+      {
+        top: 13,
+        side: 13,
+        bottom: 13,
+        emissive: 0.0,
+        translucent: false,
+        cutout: false,
+      }
+    13 =>
+      {
+        top: 15,
+        side: 15,
+        bottom: 15,
+        emissive: 0.0,
+        translucent: false,
+        cutout: false,
+      }
+    14 =>
+      {
+        top: 16,
+        side: 16,
+        bottom: 16,
+        emissive: 0.0,
+        translucent: false,
+        cutout: false,
+      }
+    15 =>
+      {
+        top: 17,
+        side: 17,
+        bottom: 17,
+        emissive: 0.0,
+        translucent: false,
+        cutout: false,
+      }
+    16 =>
+      {
+        top: 18,
+        side: 18,
+        bottom: 18,
+        emissive: 0.0,
+        translucent: false,
+        cutout: false,
+      }
+    17 =>
+      {
+        top: 19,
+        side: 19,
+        bottom: 19,
+        emissive: 0.35,
+        translucent: false,
+        cutout: false,
+      }
+    18 =>
+      {
+        top: 20,
+        side: 21,
+        bottom: 16,
+        emissive: 0.0,
+        translucent: false,
+        cutout: false,
+      }
+    19 =>
+      {
+        top: 25,
+        side: 22,
+        bottom: 25,
+        emissive: 0.0,
+        translucent: false,
+        cutout: false,
+      }
+    20 =>
+      {
+        top: 28,
+        side: 26,
+        bottom: 28,
+        emissive: 0.0,
+        translucent: false,
+        cutout: false,
+      }
+    21 =>
+      {
+        top: 29,
+        side: 29,
+        bottom: 29,
+        emissive: 1.0,
+        translucent: false,
+        cutout: true,
+      }
+    22 =>
+      {
+        top: 30,
+        side: 31,
+        bottom: 30,
+        emissive: 0.0,
+        translucent: false,
+        cutout: true,
+      }
+    23 =>
+      {
+        top: 32,
+        side: 32,
+        bottom: 32,
+        emissive: 0.0,
+        translucent: false,
+        cutout: false,
+      }
+    24 =>
+      {
+        top: 34,
+        side: 33,
+        bottom: 34,
+        emissive: 0.0,
+        translucent: false,
+        cutout: false,
+      }
+    25 =>
+      {
+        top: 35,
+        side: 35,
+        bottom: 35,
+        emissive: 0.0,
+        translucent: false,
+        cutout: true,
+      }
+    26 =>
+      {
+        top: 36,
+        side: 37,
+        bottom: 36,
+        emissive: 0.0,
+        translucent: false,
+        cutout: false,
+      }
+    27 =>
+      {
+        top: 38,
+        side: 38,
+        bottom: 38,
+        emissive: 0.0,
+        translucent: false,
+        cutout: false,
+      }
+    28 =>
+      {
+        top: 40,
+        side: 39,
+        bottom: 40,
+        emissive: 0.3,
+        translucent: false,
+        cutout: false,
+      }
+    29 =>
+      {
+        top: 41,
+        side: 41,
+        bottom: 41,
+        emissive: 0.6,
+        translucent: false,
+        cutout: true,
+      }
+    30 =>
+      {
+        top: 42,
+        side: 42,
+        bottom: 42,
+        emissive: 0.25,
+        translucent: false,
+        cutout: true,
+      }
+    31 =>
+      {
+        top: 43,
+        side: 43,
+        bottom: 43,
+        emissive: 0.2,
+        translucent: false,
+        cutout: false,
+      }
+    _ =>
+      {
+        top: 0,
+        side: 0,
+        bottom: 0,
+        emissive: 0.0,
+        translucent: false,
+        cutout: false,
+      }
   }
 }
 
 ///|
 /// Deterministic 2D integer hash returning a uniform double in `[0.0, 1.0]`.
 /// Bit-exact 32-bit mixing identical to `web/atlas.js::hash2d`.
-pub fn hash2d(x : Int, y : Int, seed : Int) -> Double {
-  let mut h : UInt = x.reinterpret_as_uint() * 374761393U +
+pub fn hash2d(x : Int32, y : Int32, seed : Int32) -> Double {
+  let mut h : UInt32 = x.reinterpret_as_uint() * 374761393U +
     y.reinterpret_as_uint() * 668265263U +
     seed.reinterpret_as_uint() * 1442695041U
   h = (h ^ (h >> 13)) * 1274126177U
@@ -222,7 +478,7 @@ fn clamp_byte(v : Double) -> Byte {
 }
 
 ///|
-fn clamp_byte_i(v : Int) -> Byte {
+fn clamp_byte_i(v : Int32) -> Byte {
   if v <= 0 {
     b'\x00'
   } else if v >= 255 {
@@ -233,7 +489,7 @@ fn clamp_byte_i(v : Int) -> Byte {
 }
 
 ///|
-fn clamp_int(v : Int, lo : Int, hi : Int) -> Int {
+fn clamp_int(v : Int32, lo : Int32, hi : Int32) -> Int32 {
   if v < lo {
     lo
   } else if v > hi {
@@ -244,7 +500,7 @@ fn clamp_int(v : Int, lo : Int, hi : Int) -> Int {
 }
 
 ///|
-fn tile_pixel_index(tile_id : Int, x : Int, y : Int) -> Int {
+fn tile_pixel_index(tile_id : Int32, x : Int32, y : Int32) -> Int32 {
   let tx = tile_id % TILES_PER_ROW * TILE_CELL + TILE_PAD
   let ty = tile_id / TILES_PER_ROW * TILE_CELL + TILE_PAD
   ((ty + y) * ATLAS_SIZE + (tx + x)) * 4
@@ -253,9 +509,9 @@ fn tile_pixel_index(tile_id : Int, x : Int, y : Int) -> Int {
 ///|
 fn set_px(
   data : FixedArray[Byte],
-  tile_id : Int,
-  x : Int,
-  y : Int,
+  tile_id : Int32,
+  x : Int32,
+  y : Int32,
   r : Double,
   g : Double,
   b : Double,
@@ -274,13 +530,13 @@ fn set_px(
 ///|
 fn set_px_i(
   data : FixedArray[Byte],
-  tile_id : Int,
-  x : Int,
-  y : Int,
-  r : Int,
-  g : Int,
-  b : Int,
-  a : Int,
+  tile_id : Int32,
+  x : Int32,
+  y : Int32,
+  r : Int32,
+  g : Int32,
+  b : Int32,
+  a : Int32,
 ) -> Unit {
   if x < 0 || x >= TILE_SIZE || y < 0 || y >= TILE_SIZE {
     return
@@ -318,7 +574,7 @@ fn paint_grass_top(data : FixedArray[Byte]) -> Unit {
 
 ///|
 /// Tile 2 (and grass side underlayer): Dirt
-fn paint_dirt(data : FixedArray[Byte], tile_id : Int) -> Unit {
+fn paint_dirt(data : FixedArray[Byte], tile_id : Int32) -> Unit {
   for y in 0..<16 {
     for x in 0..<16 {
       let n = hash2d(x, y, 303)
@@ -373,8 +629,8 @@ fn paint_grass_side(data : FixedArray[Byte]) -> Unit {
 /// Tile 3 (and ore base): Stone
 fn paint_stone_base(
   data : FixedArray[Byte],
-  tile_id : Int,
-  seed_offset : Int,
+  tile_id : Int32,
+  seed_offset : Int32,
 ) -> Unit {
   for y in 0..<16 {
     let band = ((y >> 2) % 2 * 6).to_double()
@@ -448,11 +704,11 @@ fn paint_water(data : FixedArray[Byte]) -> Unit {
 /// Tiles 6 & 33: Wood / Silverpine Log Side
 fn paint_wood_side(
   data : FixedArray[Byte],
-  tile_id : Int,
+  tile_id : Int32,
   base_r : Double,
   base_g : Double,
   base_b : Double,
-  seed_off : Int,
+  seed_off : Int32,
 ) -> Unit {
   for y in 0..<16 {
     for x in 0..<16 {
@@ -475,14 +731,14 @@ fn paint_wood_side(
 /// Tiles 7 & 34: Wood / Silverpine Log Top
 fn paint_wood_top(
   data : FixedArray[Byte],
-  tile_id : Int,
+  tile_id : Int32,
   bark_r : Double,
   bark_g : Double,
   bark_b : Double,
   core_r : Double,
   core_g : Double,
   core_b : Double,
-  seed_off : Int,
+  seed_off : Int32,
 ) -> Unit {
   for y in 0..<16 {
     for x in 0..<16 {
@@ -523,14 +779,14 @@ fn paint_wood_top(
 /// Tiles 8 & 35: Cutout Leaves / Silverpine Leaves (alpha=0 pores)
 fn paint_leaves(
   data : FixedArray[Byte],
-  tile_id : Int,
+  tile_id : Int32,
   base_r : Double,
   base_g : Double,
   base_b : Double,
-  pore_r : Int,
-  pore_g : Int,
-  pore_b : Int,
-  seed_off : Int,
+  pore_r : Int32,
+  pore_g : Int32,
+  pore_b : Int32,
+  seed_off : Int32,
 ) -> Unit {
   for y in 0..<16 {
     for x in 0..<16 {
@@ -563,12 +819,14 @@ fn paint_leaves(
 
 ///|
 /// Tile 9 (and rune base): Moon Marble
-fn paint_marble(data : FixedArray[Byte], tile_id : Int) -> Unit {
+fn paint_marble(data : FixedArray[Byte], tile_id : Int32) -> Unit {
   for y in 0..<16 {
     for x in 0..<16 {
       let border = x == 0 || x == 15 || y == 0 || y == 15
       let n = hash2d(x, y, 1401)
-      let vein = @math.sin(x.to_double() * 0.42 + y.to_double() * 0.31 + n * 0.6).abs()
+      let vein = @math.sin(
+        x.to_double() * 0.42 + y.to_double() * 0.31 + n * 0.6,
+      ).abs()
       let mut r = 232.0 + (n - 0.5) * 12.0
       let mut g = 238.0 + (n - 0.5) * 10.0
       let mut b = 248.0 + (n - 0.5) * 8.0
@@ -629,9 +887,21 @@ fn paint_lantern(data : FixedArray[Byte]) -> Unit {
           11,
           x,
           y,
-          if edge { 62 } else { 24 },
-          if edge { 90 } else { 38 },
-          if edge { 132 } else { 66 },
+          if edge {
+            62
+          } else {
+            24
+          },
+          if edge {
+            90
+          } else {
+            38
+          },
+          if edge {
+            132
+          } else {
+            66
+          },
           255,
         )
       } else {
@@ -702,11 +972,34 @@ fn paint_bedrock(data : FixedArray[Byte]) -> Unit {
 /// Tile 14: Moon Marble Rune
 fn paint_marble_rune(data : FixedArray[Byte]) -> Unit {
   paint_marble(data, 14)
-  let rune_coords : Array[(Int, Int)] = [
-    (5, 3), (6, 3), (7, 3), (8, 3), (4, 4), (5, 4), (3, 5), (4, 5),
-    (3, 6), (4, 6), (3, 7), (4, 7), (3, 8), (4, 8), (3, 9), (4, 9),
-    (4, 10), (5, 10), (5, 11), (6, 11), (7, 11), (8, 11),
-    (10, 6), (10, 7), (10, 8), (9, 7), (11, 7),
+  let rune_coords : Array[(Int32, Int32)] = [
+    (5, 3),
+    (6, 3),
+    (7, 3),
+    (8, 3),
+    (4, 4),
+    (5, 4),
+    (3, 5),
+    (4, 5),
+    (3, 6),
+    (4, 6),
+    (3, 7),
+    (4, 7),
+    (3, 8),
+    (4, 8),
+    (3, 9),
+    (4, 9),
+    (4, 10),
+    (5, 10),
+    (5, 11),
+    (6, 11),
+    (7, 11),
+    (8, 11),
+    (10, 6),
+    (10, 7),
+    (10, 8),
+    (9, 7),
+    (11, 7),
   ]
   for pt in rune_coords {
     set_px_i(data, 14, pt.0, pt.1, 56, 232, 198, 255)
@@ -740,7 +1033,7 @@ fn paint_cobblestone(data : FixedArray[Byte]) -> Unit {
 
 ///|
 /// Tile 16 (and crafting table base): Moonwood Planks
-fn paint_planks(data : FixedArray[Byte], tile_id : Int) -> Unit {
+fn paint_planks(data : FixedArray[Byte], tile_id : Int32) -> Unit {
   for y in 0..<16 {
     let seam_y = y % 4 == 0
     let plank = y >> 2
@@ -769,15 +1062,15 @@ fn paint_planks(data : FixedArray[Byte], tile_id : Int) -> Unit {
 /// Tiles 17..19: Coal / Iron / Moonsteel Ore on Stone
 fn paint_ore(
   data : FixedArray[Byte],
-  tile_id : Int,
-  vein_pixels : Array[(Int, Int, Int)],
-  ore_r : Int,
-  ore_g : Int,
-  ore_b : Int,
-  hi_r : Int,
-  hi_g : Int,
-  hi_b : Int,
-  seed_off : Int,
+  tile_id : Int32,
+  vein_pixels : Array[(Int32, Int32, Int32)],
+  ore_r : Int32,
+  ore_g : Int32,
+  ore_b : Int32,
+  hi_r : Int32,
+  hi_g : Int32,
+  hi_b : Int32,
+  seed_off : Int32,
 ) -> Unit {
   paint_stone_base(data, tile_id, seed_off)
   for px in vein_pixels {
@@ -868,9 +1161,21 @@ fn paint_furnace(data : FixedArray[Byte]) -> Unit {
         22,
         x,
         y,
-        if bar { 78 } else { 26 },
-        if bar { 84 } else { 30 },
-        if bar { 96 } else { 42 },
+        if bar {
+          78
+        } else {
+          26
+        },
+        if bar {
+          84
+        } else {
+          30
+        },
+        if bar {
+          96
+        } else {
+          42
+        },
         255,
       )
     }
@@ -893,9 +1198,21 @@ fn paint_furnace(data : FixedArray[Byte]) -> Unit {
         23,
         x,
         y,
-        if bar { 86 } else { 44 },
-        if bar { 96 } else { 126 },
-        if bar { 116 } else { 158 },
+        if bar {
+          86
+        } else {
+          44
+        },
+        if bar {
+          96
+        } else {
+          126
+        },
+        if bar {
+          116
+        } else {
+          158
+        },
         255,
       )
     }
@@ -967,9 +1284,21 @@ fn paint_chest(data : FixedArray[Byte]) -> Unit {
         26,
         x,
         y,
-        if inner { 56 } else { 210 },
-        if inner { 232 } else { 226 },
-        if inner { 198 } else { 244 },
+        if inner {
+          56
+        } else {
+          210
+        },
+        if inner {
+          232
+        } else {
+          226
+        },
+        if inner {
+          198
+        } else {
+          244
+        },
         255,
       )
     }
@@ -1215,9 +1544,19 @@ fn paint_moonflower(data : FixedArray[Byte]) -> Unit {
   }
   set_px_i(data, 41, 6, 11, 62, 174, 98, 255)
   set_px_i(data, 41, 9, 12, 62, 174, 98, 255)
-  let petals : Array[(Int, Int)] = [
-    (7, 3), (8, 3), (6, 4), (9, 4), (5, 5), (10, 5),
-    (5, 6), (10, 6), (6, 7), (9, 7), (7, 7), (8, 7),
+  let petals : Array[(Int32, Int32)] = [
+    (7, 3),
+    (8, 3),
+    (6, 4),
+    (9, 4),
+    (5, 5),
+    (10, 5),
+    (5, 6),
+    (10, 6),
+    (6, 7),
+    (9, 7),
+    (7, 7),
+    (8, 7),
   ]
   for pt in petals {
     set_px_i(data, 41, pt.0, pt.1, 168, 246, 255, 255)
@@ -1243,9 +1582,20 @@ fn paint_starroot(data : FixedArray[Byte]) -> Unit {
   }
   set_px_i(data, 42, 7, 11, 252, 212, 112, 255)
   set_px_i(data, 42, 8, 12, 252, 212, 112, 255)
-  let fronds : Array[(Int, Int)] = [
-    (7, 9), (8, 9), (6, 8), (9, 8), (5, 7), (10, 7),
-    (7, 7), (8, 7), (7, 6), (8, 6), (4, 6), (11, 6), (7, 5),
+  let fronds : Array[(Int32, Int32)] = [
+    (7, 9),
+    (8, 9),
+    (6, 8),
+    (9, 8),
+    (5, 7),
+    (10, 7),
+    (7, 7),
+    (8, 7),
+    (7, 6),
+    (8, 6),
+    (4, 6),
+    (11, 6),
+    (7, 5),
   ]
   for pt in fronds {
     set_px_i(data, 42, pt.0, pt.1, 74, 186, 134, 255)
@@ -1285,9 +1635,21 @@ fn paint_fallback_reserved(data : FixedArray[Byte]) -> Unit {
           tid,
           x,
           y,
-          if chk { 24 } else { 48 },
-          if chk { 38 } else { 74 },
-          if chk { 68 } else { 118 },
+          if chk {
+            24
+          } else {
+            48
+          },
+          if chk {
+            38
+          } else {
+            74
+          },
+          if chk {
+            68
+          } else {
+            118
+          },
           255,
         )
       }
@@ -1298,24 +1660,57 @@ fn paint_fallback_reserved(data : FixedArray[Byte]) -> Unit {
 ///|
 /// Tiles 60..63: 4-Stage Break Crack Overlay Decals (25%, 50%, 75%, 100%)
 fn paint_crack_decals(data : FixedArray[Byte]) -> Unit {
-  let crack_segments : Array[Array[(Int, Int)]] = [
+  let crack_segments : Array[Array[(Int32, Int32)]] = [
     [(7, 7), (8, 7), (8, 8), (7, 8), (6, 6), (9, 8), (7, 9), (9, 9)],
     [
-      (5, 5), (6, 5), (10, 8), (11, 9), (6, 10),
-      (5, 11), (8, 5), (9, 4), (4, 7), (11, 6),
+      (5, 5),
+      (6, 5),
+      (10, 8),
+      (11, 9),
+      (6, 10),
+      (5, 11),
+      (8, 5),
+      (9, 4),
+      (4, 7),
+      (11, 6),
     ],
     [
-      (4, 4), (3, 3), (12, 10), (13, 11), (4, 12),
-      (3, 13), (10, 3), (11, 2), (3, 7), (2, 8),
-      (12, 5), (13, 5), (8, 11), (8, 12), (7, 3),
+      (4, 4),
+      (3, 3),
+      (12, 10),
+      (13, 11),
+      (4, 12),
+      (3, 13),
+      (10, 3),
+      (11, 2),
+      (3, 7),
+      (2, 8),
+      (12, 5),
+      (13, 5),
+      (8, 11),
+      (8, 12),
+      (7, 3),
     ],
     [
-      (2, 2), (1, 2), (14, 12), (14, 13), (2, 14),
-      (12, 2), (13, 1), (1, 9), (14, 4), (9, 13),
-      (10, 14), (6, 2), (5, 1), (1, 5), (14, 9), (7, 14),
+      (2, 2),
+      (1, 2),
+      (14, 12),
+      (14, 13),
+      (2, 14),
+      (12, 2),
+      (13, 1),
+      (1, 9),
+      (14, 4),
+      (9, 13),
+      (10, 14),
+      (6, 2),
+      (5, 1),
+      (1, 5),
+      (14, 9),
+      (7, 14),
     ],
   ]
-  let offsets : Array[(Int, Int)] = [(-1, 0), (1, 0), (0, -1), (0, 1)]
+  let offsets : Array[(Int32, Int32)] = [(-1, 0), (1, 0), (0, -1), (0, 1)]
   for stage in 0..<4 {
     let tid = TILE_CRACK_BASE + stage
     for y in 0..<16 {
@@ -1323,7 +1718,7 @@ fn paint_crack_decals(data : FixedArray[Byte]) -> Unit {
         set_px_i(data, tid, x, y, 8, 12, 22, 0)
       }
     }
-    let active_pts : Array[(Int, Int)] = []
+    let active_pts : Array[(Int32, Int32)] = []
     for s in 0..<=stage {
       for pt in crack_segments[s] {
         active_pts.push(pt)
@@ -1373,8 +1768,9 @@ fn extrude_tile_gutters(data : FixedArray[Byte]) -> Unit {
         } else {
           clamp_int(cx - TILE_PAD, 0, TILE_SIZE - 1)
         }
-        let src = ((cell_y + TILE_PAD + sy) * ATLAS_SIZE +
-          (cell_x + TILE_PAD + sx)) *
+        let src = (
+            (cell_y + TILE_PAD + sy) * ATLAS_SIZE + (cell_x + TILE_PAD + sx)
+          ) *
           4
         let dst = ((cell_y + cy) * ATLAS_SIZE + (cell_x + cx)) * 4
         data[dst] = data[src]
@@ -1416,28 +1812,75 @@ pub fn synthesize_atlas_rgba() -> FixedArray[Byte] {
     data,
     17,
     [
-      (3, 3, 0), (4, 3, 1), (4, 4, 0), (5, 4, 0), (10, 5, 0), (11, 5, 1),
-      (11, 6, 0), (6, 10, 0), (7, 10, 1), (7, 11, 0), (8, 11, 0), (12, 12, 0),
+      (3, 3, 0),
+      (4, 3, 1),
+      (4, 4, 0),
+      (5, 4, 0),
+      (10, 5, 0),
+      (11, 5, 1),
+      (11, 6, 0),
+      (6, 10, 0),
+      (7, 10, 1),
+      (7, 11, 0),
+      (8, 11, 0),
+      (12, 12, 0),
     ],
-    28, 30, 36, 54, 58, 66, 170,
+    28,
+    30,
+    36,
+    54,
+    58,
+    66,
+    170,
   )
   paint_ore(
     data,
     18,
     [
-      (3, 4, 0), (4, 4, 1), (5, 4, 0), (4, 5, 0), (10, 3, 0), (11, 4, 1),
-      (10, 4, 0), (6, 9, 0), (7, 9, 1), (7, 10, 0), (11, 11, 1), (12, 11, 0),
+      (3, 4, 0),
+      (4, 4, 1),
+      (5, 4, 0),
+      (4, 5, 0),
+      (10, 3, 0),
+      (11, 4, 1),
+      (10, 4, 0),
+      (6, 9, 0),
+      (7, 9, 1),
+      (7, 10, 0),
+      (11, 11, 1),
+      (12, 11, 0),
     ],
-    194, 142, 112, 232, 194, 158, 180,
+    194,
+    142,
+    112,
+    232,
+    194,
+    158,
+    180,
   )
   paint_ore(
     data,
     19,
     [
-      (3, 3, 1), (4, 4, 0), (5, 4, 1), (10, 4, 1), (11, 5, 0), (10, 5, 0),
-      (5, 10, 0), (6, 10, 1), (7, 11, 0), (11, 11, 1), (12, 12, 0),
+      (3, 3, 1),
+      (4, 4, 0),
+      (5, 4, 1),
+      (10, 4, 1),
+      (11, 5, 0),
+      (10, 5, 0),
+      (5, 10, 0),
+      (6, 10, 1),
+      (7, 11, 0),
+      (11, 11, 1),
+      (12, 12, 0),
     ],
-    144, 178, 224, 220, 240, 255, 190,
+    144,
+    178,
+    224,
+    220,
+    240,
+    255,
+    190,
   )
   paint_crafting_table(data)
   paint_furnace(data)
@@ -1466,7 +1909,7 @@ pub fn synthesize_atlas_rgba() -> FixedArray[Byte] {
 ///|
 /// Extracts the raw 16x16 RGBA8 pixels (`1024` bytes) of `tile_id` (`0..63`, clamped)
 /// from the centered region inside its padded 32x32 atlas cell.
-pub fn tile_rgba(atlas : FixedArray[Byte], tile_id : Int) -> FixedArray[Byte] {
+pub fn tile_rgba(atlas : FixedArray[Byte], tile_id : Int32) -> FixedArray[Byte] {
   let out : FixedArray[Byte] = FixedArray::make(TILE_BYTE_LEN, b'\x00')
   if atlas.length() < ATLAS_BYTE_LEN {
     return out
@@ -1492,7 +1935,7 @@ pub fn tile_rgba(atlas : FixedArray[Byte], tile_id : Int) -> FixedArray[Byte] {
 /// minimum alpha to `130` for crisp UI legibility (matching `renderTileIconDataUrl`).
 pub fn tile_icon_rgba(
   atlas : FixedArray[Byte],
-  tile_id : Int,
+  tile_id : Int32,
 ) -> FixedArray[Byte] {
   let safe_id = clamp_int(tile_id, 0, TOTAL_TILES - 1)
   let out = tile_rgba(atlas, safe_id)
@@ -1508,7 +1951,7 @@ pub fn tile_icon_rgba(
 }
 
 ///|
-fn ascii_lower_code(c : Int) -> Int {
+fn ascii_lower_code(c : Int32) -> Int32 {
   if c >= 65 && c <= 90 {
     c + 32
   } else {
@@ -1559,9 +2002,9 @@ fn ascii_lower_eq(a : String, b : String) -> Bool {
 ///|
 fn set_sprite_px(
   buf : FixedArray[Byte],
-  x : Int,
-  y : Int,
-  rgb : (Int, Int, Int),
+  x : Int32,
+  y : Int32,
+  rgb : (Int32, Int32, Int32),
 ) -> Unit {
   if x < 0 || x >= TILE_SIZE || y < 0 || y >= TILE_SIZE {
     return
@@ -1577,7 +2020,7 @@ fn set_sprite_px(
 fn paint_item_shape(
   buf : FixedArray[Byte],
   rows : Array[String],
-  palette : Array[(Int, Int, Int)],
+  palette : Array[(Int32, Int32, Int32)],
 ) -> Unit {
   for y, row in rows {
     for x in 0..<row.length() {
@@ -1599,6 +2042,8 @@ pub fn synthesize_item_sprite_rgba(item_id : String) -> FixedArray[Byte] {
     ((56, 232, 198), (158, 249, 255))
   } else if ascii_lower_contains(item_id, "moonsteel") {
     ((140, 184, 242), (220, 236, 255))
+  } else if ascii_lower_contains(item_id, "iron") {
+    ((196, 204, 214), (138, 146, 158))
   } else if ascii_lower_contains(item_id, "stone") {
     ((154, 163, 178), (103, 112, 128))
   } else {
@@ -1609,52 +2054,77 @@ pub fn synthesize_item_sprite_rgba(item_id : String) -> FixedArray[Byte] {
     for i in 0..<9 {
       set_sprite_px(buf, 3 + i, 12 - i, handle)
     }
-    let head_primary : Array[(Int, Int)] = [
-      (5, 2), (6, 2), (7, 2), (8, 2), (9, 2), (10, 3),
-      (11, 3), (12, 4), (12, 5), (13, 6), (13, 7), (13, 8),
+    let head_primary : Array[(Int32, Int32)] = [
+      (5, 2),
+      (6, 2),
+      (7, 2),
+      (8, 2),
+      (9, 2),
+      (10, 3),
+      (11, 3),
+      (12, 4),
+      (12, 5),
+      (13, 6),
+      (13, 7),
+      (13, 8),
     ]
     for pt in head_primary {
       set_sprite_px(buf, pt.0, pt.1, c1)
     }
-    let head_shade : Array[(Int, Int)] = [
-      (6, 3), (7, 3), (8, 3), (9, 3), (10, 4),
-      (11, 4), (11, 5), (12, 6), (12, 7),
+    let head_shade : Array[(Int32, Int32)] = [
+      (6, 3),
+      (7, 3),
+      (8, 3),
+      (9, 3),
+      (10, 4),
+      (11, 4),
+      (11, 5),
+      (12, 6),
+      (12, 7),
     ]
     for pt in head_shade {
       set_sprite_px(buf, pt.0, pt.1, c2)
     }
   } else if ascii_lower_contains(item_id, "axe") {
     // Flared cutting edge, narrow eye, and short poll across the haft.
-    paint_item_shape(buf, [
-      ".....22.....",
-      "....2211.3..",
-      "...22111312.",
-      "...21111112.",
-      "...211133.2.",
-      "...211.34...",
-      "....2.34....",
-      ".....34.....",
-      "....34......",
-      "...34.......",
-      "..34........",
-      ".34.........",
-    ], [c1, c2, handle, (98, 67, 44)])
+    paint_item_shape(
+      buf,
+      [
+        ".....22.....",
+        "....2211.3..",
+        "...22111312.",
+        "...21111112.",
+        "...211133.2.",
+        "...211.34...",
+        "....2.34....",
+        ".....34.....",
+        "....34......",
+        "...34.......",
+        "..34........",
+        ".34.........",
+      ],
+      [c1, c2, handle, (98, 67, 44)],
+    )
   } else if ascii_lower_contains(item_id, "shovel") {
     // A pointed spade with a central ridge and a socket around the shaft.
-    paint_item_shape(buf, [
-      "...........2",
-      "........2222",
-      "......221112",
-      "......211122",
-      ".......112..",
-      "......32....",
-      ".....34.....",
-      "....34......",
-      "...34.......",
-      "..34........",
-      ".34.........",
-      ".4..........",
-    ], [c1, c2, handle, (98, 67, 44)])
+    paint_item_shape(
+      buf,
+      [
+        "...........2",
+        "........2222",
+        "......221112",
+        "......211122",
+        ".......112..",
+        "......32....",
+        ".....34.....",
+        "....34......",
+        "...34.......",
+        "..34........",
+        ".34.........",
+        ".4..........",
+      ],
+      [c1, c2, handle, (98, 67, 44)],
+    )
   } else if ascii_lower_contains(item_id, "sword") {
     for i in 0..<9 {
       set_sprite_px(buf, 6 + i, 9 - i, c1)
@@ -1670,20 +2140,24 @@ pub fn synthesize_item_sprite_rgba(item_id : String) -> FixedArray[Byte] {
     set_sprite_px(buf, 2, 13, c2)
   } else if ascii_lower_eq(item_id, "stick") {
     // A split length of wood with a pale cut tip and a knot in the grain.
-    paint_item_shape(buf, [
-      "..........33",
-      ".........321",
-      ".........21.",
-      "........21..",
-      "......221...",
-      ".....321....",
-      "....321.....",
-      "....21......",
-      "...21.......",
-      "..321.......",
-      ".321........",
-      ".21.........",
-    ], [(106, 67, 43), (177, 124, 72), (229, 180, 112)])
+    paint_item_shape(
+      buf,
+      [
+        "..........33",
+        ".........321",
+        ".........21.",
+        "........21..",
+        "......221...",
+        ".....321....",
+        "....321.....",
+        "....21......",
+        "...21.......",
+        "..321.......",
+        ".321........",
+        ".21.........",
+      ],
+      [(106, 67, 43), (177, 124, 72), (229, 180, 112)],
+    )
   } else if ascii_lower_contains(item_id, "ingot") {
     let (light, face) = if ascii_lower_contains(item_id, "silverfire") {
       ((158, 249, 255), (56, 232, 198))
@@ -1693,180 +2167,226 @@ pub fn synthesize_item_sprite_rgba(item_id : String) -> FixedArray[Byte] {
       ((216, 223, 232), (155, 166, 184))
     }
     let end = (face.0 * 2 / 3, face.1 * 2 / 3, face.2 * 2 / 3)
-    paint_item_shape(buf, [
-      "",
-      "",
-      "........111.",
-      "......111121",
-      "....11112223",
-      "..1111222233",
-      ".11122223333",
-      "12222233333.",
-      "122233333...",
-      ".333333.....",
-      "..333.......",
-    ], [light, face, end])
+    paint_item_shape(
+      buf,
+      [
+        "",
+        "",
+        "........111.",
+        "......111121",
+        "....11112223",
+        "..1111222233",
+        ".11122223333",
+        "12222233333.",
+        "122233333...",
+        ".333333.....",
+        "..333.......",
+      ],
+      [light, face, end],
+    )
   } else if ascii_lower_contains(item_id, "coal") {
-    paint_item_shape(buf, [
-      "",
-      "......333...",
-      "....332223..",
-      "...32221223.",
-      "...22121221.",
-      "..322112111.",
-      ".32211112211",
-      ".22111222111",
-      ".2111221111.",
-      "..11111111..",
-      "....1111....",
-    ], [(38, 41, 52), (59, 69, 85), (108, 123, 141)])
+    paint_item_shape(
+      buf,
+      [
+        "",
+        "......333...",
+        "....332223..",
+        "...32221223.",
+        "...22121221.",
+        "..322112111.",
+        ".32211112211",
+        ".22111222111",
+        ".2111221111.",
+        "..11111111..",
+        "....1111....",
+      ],
+      [(38, 41, 52), (59, 69, 85), (108, 123, 141)],
+    )
   } else if ascii_lower_eq(item_id, "moonberry") {
-    paint_item_shape(buf, [
-      "......1.....",
-      "....111.1...",
-      ".....111....",
-      "...2232.....",
-      "..2333224...",
-      "..23224334..",
-      "...22432334.",
-      "..422223224.",
-      ".432232444..",
-      ".433224.....",
-      "..444.......",
-    ], [(94, 184, 119), (69, 167, 197), (159, 244, 229), (34, 69, 113)])
-  } else if ascii_lower_contains(item_id, "starroot") && ascii_lower_contains(item_id, "baked") {
+    paint_item_shape(
+      buf,
+      [
+        "......1.....", "....111.1...", ".....111....", "...2232.....", "..2333224...",
+        "..23224334..", "...22432334.", "..422223224.", ".432232444..", ".433224.....",
+        "..444.......",
+      ],
+      [(94, 184, 119), (69, 167, 197), (159, 244, 229), (34, 69, 113)],
+    )
+  } else if ascii_lower_contains(item_id, "starroot") &&
+    ascii_lower_contains(item_id, "baked") {
     // Split roasted skin exposes the golden flesh of the cooked root.
-    paint_item_shape(buf, [
-      "",
-      "",
-      ".......111..",
-      ".....122231.",
-      "....1244321.",
-      "...12443421.",
-      "..124434211.",
-      ".124334211..",
-      ".12334211...",
-      ".122211.....",
-      "..111.......",
-    ], [(130, 73, 48), (187, 109, 59), (246, 170, 77), (255, 220, 142)])
+    paint_item_shape(
+      buf,
+      [
+        "",
+        "",
+        ".......111..",
+        ".....122231.",
+        "....1244321.",
+        "...12443421.",
+        "..124434211.",
+        ".124334211..",
+        ".12334211...",
+        ".122211.....",
+        "..111.......",
+      ],
+      [(130, 73, 48), (187, 109, 59), (246, 170, 77), (255, 220, 142)],
+    )
+  } else if ascii_lower_contains(item_id, "starroot") &&
+    ascii_lower_contains(item_id, "cutting") {
+    // Young green sprout with two leaves and a pale violet root bulb for planting.
+    paint_item_shape(
+      buf,
+      [
+        "",
+        "..11....23..",
+        ".1231..2321.",
+        "..12211221..",
+        "....1221....",
+        ".....12.....",
+        ".....12.....",
+        "....121.....",
+        "....444.....",
+        "...44344....",
+        "....414.....",
+        ".....4......",
+      ],
+      [(64, 138, 84), (124, 214, 128), (206, 250, 174), (196, 144, 224)],
+    )
   } else if ascii_lower_contains(item_id, "starroot") {
-    paint_item_shape(buf, [
-      ".....11..1..",
-      "......111...",
-      "....12331...",
-      "...1233224..",
-      "...2332224..",
-      "..2332224...",
-      "..232224....",
-      "..22244.....",
-      ".2244.......",
-      ".244........",
-      "44..........",
-    ], [(104, 143, 99), (190, 127, 214), (245, 195, 250), (108, 62, 148)])
+    paint_item_shape(
+      buf,
+      [
+        ".....11..1..", "......111...", "....12331...", "...1233224..", "...2332224..",
+        "..2332224...", "..232224....", "..22244.....", ".2244.......", ".244........",
+        "44..........",
+      ],
+      [(104, 143, 99), (190, 127, 214), (245, 195, 250), (108, 62, 148)],
+    )
   } else if ascii_lower_contains(item_id, "mutton") {
     let meat = if ascii_lower_contains(item_id, "raw") {
       [(119, 51, 89), (219, 110, 145), (254, 169, 188), (248, 231, 211)]
     } else {
       [(105, 53, 62), (195, 113, 61), (238, 168, 96), (248, 231, 211)]
     }
-    paint_item_shape(buf, [
-      ".....111....",
-      "...123321...",
-      "..12332221..",
-      "..122222221.",
-      ".1223212221.",
-      ".122222221..",
-      "..1122221...",
-      "...11144....",
-      "....44......",
-      "..444.......",
-      "..44........",
-    ], meat)
+    paint_item_shape(
+      buf,
+      [
+        ".....111....", "...123321...", "..12332221..", "..122222221.", ".1223212221.",
+        ".122222221..", "..1122221...", "...11144....", "....44......", "..444.......",
+        "..44........",
+      ],
+      meat,
+    )
   } else if ascii_lower_contains(item_id, "raw_") {
     if ascii_lower_contains(item_id, "moonsteel") {
-      paint_item_shape(buf, [
-        "......33....",
-        ".....3322...",
-        "...3.3222...",
-        "..3232211.3.",
-        "..3212211323",
-        "..2212113221",
-        ".31211232211",
-        ".3221122211.",
-        "..21122111..",
-        "...111111...",
-      ], [(77, 103, 149), (144, 184, 240), (219, 238, 255)])
+      paint_item_shape(
+        buf,
+        [
+          "......33....",
+          ".....3322...",
+          "...3.3222...",
+          "..3232211.3.",
+          "..3212211323",
+          "..2212113221",
+          ".31211232211",
+          ".3221122211.",
+          "..21122111..",
+          "...111111...",
+        ],
+        [(77, 103, 149), (144, 184, 240), (219, 238, 255)],
+      )
     } else {
-      paint_item_shape(buf, [
-        "",
-        "....3332....",
-        "...332221...",
-        "...322211...",
-        ".3321111332.",
-        "332223332221",
-        "322233222211",
-        ".2113222111.",
-        "..1122111...",
-        "....1111....",
-      ], [(127, 89, 76), (207, 154, 120), (246, 204, 162)])
+      paint_item_shape(
+        buf,
+        [
+          "",
+          "....3332....",
+          "...332221...",
+          "...322211...",
+          ".3321111332.",
+          "332223332221",
+          "322233222211",
+          ".2113222111.",
+          "..1122111...",
+          "....1111....",
+        ],
+        [(127, 89, 76), (207, 154, 120), (246, 204, 162)],
+      )
     }
   } else if ascii_lower_contains(item_id, "shard") {
-    paint_item_shape(buf, [
-      ".........3..",
-      "........32..",
-      ".......322..",
-      "......33221.",
-      ".....332211.",
-      "....332221..",
-      "...3322211..",
-      "..3322211...",
-      "..322211....",
-      "..22211.....",
-      "...211......",
-    ], [(36, 146, 157), (56, 232, 198), (214, 255, 248)])
+    paint_item_shape(
+      buf,
+      [
+        ".........3..",
+        "........32..",
+        ".......322..",
+        "......33221.",
+        ".....332211.",
+        "....332221..",
+        "...3322211..",
+        "..3322211...",
+        "..322211....",
+        "..22211.....",
+        "...211......",
+      ],
+      [(36, 146, 157), (56, 232, 198), (214, 255, 248)],
+    )
   } else if ascii_lower_contains(item_id, "wisp") {
-    paint_item_shape(buf, [
-      "........2...",
-      ".......232..",
-      "....3...2...",
-      "",
-      "..2......3..",
-      "......3.....",
-      "....2322....",
-      "...322123.2.",
-      ".232132212..",
-      "32212213221.",
-      ".121221211.2",
-    ], [(69, 132, 170), (110, 219, 219), (218, 255, 241)])
+    paint_item_shape(
+      buf,
+      [
+        "........2...",
+        ".......232..",
+        "....3...2...",
+        "",
+        "..2......3..",
+        "......3.....",
+        "....2322....",
+        "...322123.2.",
+        ".232132212..",
+        "32212213221.",
+        ".121221211.2",
+      ],
+      [(69, 132, 170), (110, 219, 219), (218, 255, 241)],
+    )
   } else if ascii_lower_contains(item_id, "gel") {
-    paint_item_shape(buf, [
-      ".......3....",
-      "......32....",
-      "......321...",
-      ".....3221...",
-      "....322221..",
-      "...34222221.",
-      "..344322221.",
-      "..343222221.",
-      "..322222211.",
-      ".32221121121",
-      ".1111..1111.",
-    ], [(89, 48, 155), (142, 81, 214), (195, 156, 242), (239, 220, 255)])
+    paint_item_shape(
+      buf,
+      [
+        ".......3....",
+        "......32....",
+        "......321...",
+        ".....3221...",
+        "....322221..",
+        "...34222221.",
+        "..344322221.",
+        "..343222221.",
+        "..322222211.",
+        ".32221121121",
+        ".1111..1111.",
+      ],
+      [(89, 48, 155), (142, 81, 214), (195, 156, 242), (239, 220, 255)],
+    )
   } else if ascii_lower_contains(item_id, "bone") {
-    paint_item_shape(buf, [
-      "........33..",
-      ".......332..",
-      ".......32233",
-      ".......22221",
-      "......32111.",
-      ".....321....",
-      "....321.....",
-      ".33321......",
-      "33221.......",
-      ".22221......",
-      "...321......",
-      "...11.......",
-    ], [(134, 143, 173), (208, 219, 235), (247, 242, 229)])
+    paint_item_shape(
+      buf,
+      [
+        "........33..",
+        ".......332..",
+        ".......32233",
+        ".......22221",
+        "......32111.",
+        ".....321....",
+        "....321.....",
+        ".33321......",
+        "33221.......",
+        ".22221......",
+        "...321......",
+        "...11.......",
+      ],
+      [(134, 143, 173), (208, 219, 235), (247, 242, 229)],
+    )
   } else {
     for y in 4..<=11 {
       for x in 4..<=11 {
@@ -1874,7 +2394,11 @@ pub fn synthesize_item_sprite_rgba(item_id : String) -> FixedArray[Byte] {
           buf,
           x,
           y,
-          if (x + y) % 2 == 0 { (56, 189, 248) } else { (30, 50, 84) },
+          if (x + y) % 2 == 0 {
+            (56, 189, 248)
+          } else {
+            (30, 50, 84)
+          },
         )
       }
     }
@@ -1900,7 +2424,38 @@ fn block_thumbnail(
         (face.top, u, v, 100)
       } else {
         let shade = if x < 8 { 90 } else { 70 }
-        (face.side, (x % 8) * 2, (y - side_y) * 15 / 8, shade)
+        (face.side, x % 8 * 2, (y - side_y) * 15 / 8, shade)
+      }
+      let src = tile_pixel_index(tile, u, v)
+      let dst = (y * TILE_SIZE + x) * 4
+      for c in 0..<3 {
+        icon[dst + c] = (atlas[src + c].to_int() * light / 100).to_byte()
+      }
+      icon[dst + 3] = atlas[src + 3]
+    }
+  }
+  icon
+}
+
+///|
+/// Sample the top and two half-height sides of a slab block into a 16px slot.
+fn slab_thumbnail(
+  atlas : FixedArray[Byte],
+  face : BlockFaceMeta,
+) -> FixedArray[Byte] {
+  let icon = FixedArray::make(TILE_BYTE_LEN, b'\x00')
+  for x in 0..<TILE_SIZE {
+    let inset = if x < 8 { x } else { 15 - x }
+    let side_y = 8 + inset / 2
+    for y in (4 + (7 - inset) / 2)..<(side_y + 5) {
+      let (tile, u, v, light) = if y < side_y {
+        let ty = y - 4
+        let u = clamp_int(x + 2 * ty - 6, 0, 15)
+        let v = clamp_int(8 + 2 * ty - x, 0, 15)
+        (face.top, u, v, 100)
+      } else {
+        let shade = if x < 8 { 90 } else { 70 }
+        (face.side, x % 8 * 2, 8 + (y - side_y) * 7 / 4, shade)
       }
       let src = tile_pixel_index(tile, u, v)
       let dst = (y * TILE_SIZE + x) * 4
@@ -1920,7 +2475,7 @@ fn door_thumbnail(atlas : FixedArray[Byte]) -> FixedArray[Byte] {
   for y in 0..<16 {
     let tile = if y < 8 { 31 } else { 30 }
     for x in 0..<8 {
-      let src = tile_pixel_index(tile, x * 2, (y % 8) * 2)
+      let src = tile_pixel_index(tile, x * 2, y % 8 * 2)
       let dst = (y * TILE_SIZE + x + 4) * 4
       for c in 0..<4 {
         icon[dst + c] = atlas[src + c]
@@ -1933,20 +2488,24 @@ fn door_thumbnail(atlas : FixedArray[Byte]) -> FixedArray[Byte] {
 ///|
 fn lantern_thumbnail() -> FixedArray[Byte] {
   let icon = FixedArray::make(TILE_BYTE_LEN, b'\x00')
-  paint_item_shape(icon, [
-    ".....22.....",
-    "....2..1....",
-    ".....21.....",
-    "...222111...",
-    "..22222211..",
-    "...233332...",
-    "...234432...",
-    "...244432...",
-    "...234432...",
-    "...233332...",
-    "..22222211..",
-    "...111111...",
-  ], [(50, 70, 101), (112, 148, 176), (73, 207, 241), (223, 252, 255)])
+  paint_item_shape(
+    icon,
+    [
+      ".....22.....",
+      "....2..1....",
+      ".....21.....",
+      "...222111...",
+      "..22222211..",
+      "...233332...",
+      "...234432...",
+      "...244432...",
+      "...234432...",
+      "...233332...",
+      "..22222211..",
+      "...111111...",
+    ],
+    [(50, 70, 101), (112, 148, 176), (73, 207, 241), (223, 252, 255)],
+  )
   icon
 }
 
@@ -1954,8 +2513,8 @@ fn lantern_thumbnail() -> FixedArray[Byte] {
 /// Dispatches an inventory slot to a representative block view or a loose item sprite.
 pub fn item_icon_rgba(
   atlas : FixedArray[Byte],
-  block_id : Int,
-  tile_id : Int,
+  block_id : Int32,
+  tile_id : Int32,
   _is_tool : Bool,
   _is_food : Bool,
   item_id : String,
@@ -1964,13 +2523,25 @@ pub fn item_icon_rgba(
     return synthesize_item_sprite_rgba(item_id)
   }
   let face = block_face_meta(block_id)
-  let tile = if tile_id >= 0 { tile_id } else if block_id <= 31 { face.side } else { 1 }
+  let tile = if tile_id >= 0 {
+    tile_id
+  } else if block_id <= 31 {
+    face.side
+  } else {
+    1
+  }
   if atlas.length() >= ATLAS_BYTE_LEN {
     match block_id {
       // End grain on both logs and the glowing crown on the cactus.
       6 | 24 | 28 if tile == face.side => return block_thumbnail(atlas, face)
-      18 if tile_id < 0 || tile == face.top => return block_thumbnail(atlas, face)
+      14 if ascii_lower_eq(item_id, "moonwood_slab") &&
+        (tile_id < 0 || tile == face.side) => return slab_thumbnail(atlas, face)
+      18 if tile_id < 0 || tile == face.top =>
+        return block_thumbnail(atlas, face)
       22 if tile_id < 0 || tile == face.bottom => return door_thumbnail(atlas)
+      30 if ascii_lower_eq(item_id, "starroot_cutting") &&
+        (tile_id < 0 || tile == face.side) =>
+        return synthesize_item_sprite_rgba(item_id)
       8 if tile == face.top => return tile_icon_rgba(atlas, face.side) // Moon Marble rune
       10 if tile == face.side => return lantern_thumbnail()
       _ => ()
@@ -1981,8 +2552,8 @@ pub fn item_icon_rgba(
 
 ///|
 /// Computes a deterministic 32-bit FNV-1a checksum over the RGBA buffer.
-pub fn atlas_checksum(atlas : FixedArray[Byte]) -> UInt {
-  let mut h : UInt = 2166136261U
+pub fn atlas_checksum(atlas : FixedArray[Byte]) -> UInt32 {
+  let mut h : UInt32 = 2166136261U
   for i in 0..<atlas.length() {
     h = (h ^ atlas[i].to_int().reinterpret_as_uint()) * 16777619U
   }

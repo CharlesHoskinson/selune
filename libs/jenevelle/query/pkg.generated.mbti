@@ -1,0 +1,326 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/jenevelle/query"
+
+import {
+  "hoskinson/jenevelle/src",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn canonicalize_segment(KeySegment) -> KeySegment
+
+pub fn canonicalize_tags(Array[QueryTag]) -> Array[QueryTag]
+
+pub fn[V, Msg] connectivity_sub(String, ((ConnectivityState, Int32) -> Unit) -> () -> Unit, (QueryMsg[V]) -> Msg) -> @src.SubSpec[Msg]
+
+pub fn default_key_hash(QueryKey) -> Int32
+
+pub fn[V, Msg] effects_to_command(Array[QueryEffect[V]], QueryEffectInterpreter[V, Msg]) -> @src.Command[Msg]
+
+pub fn flight_command_key(QueryKey) -> String
+
+pub fn[V, Msg] focus_sub(String, ((Int32) -> Unit) -> () -> Unit, (QueryMsg[V]) -> Msg) -> @src.SubSpec[Msg]
+
+pub fn[V, Msg] gc_tick_sub(String, ((Int32) -> Unit) -> () -> Unit, (QueryMsg[V]) -> Msg) -> @src.SubSpec[Msg]
+
+pub fn keys_canonically_equal(QueryKey, QueryKey) -> Bool
+
+pub fn mutation_command_key(MutationId) -> String
+
+pub fn notify_command_key(QueryKey) -> String
+
+pub fn page_command_key(QueryKey, String) -> String
+
+pub fn query_key_compare(QueryKey, QueryKey) -> Int32
+
+pub fn query_lexical_compare(String, String) -> Int32
+
+pub fn query_segment_compare(KeySegment, KeySegment) -> Int32
+
+pub fn query_tag_compare(QueryTag, QueryTag) -> Int32
+
+pub fn validate_segment(KeySegment, max_depth? : Int32) -> Result[KeySegment, String]
+
+pub fn[V, Msg] visibility_sub(String, ((VisibilityState, Int32) -> Unit) -> () -> Unit, (QueryMsg[V]) -> Msg) -> @src.SubSpec[Msg]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct CacheConfig {
+  max_entries : Int32
+  max_pages_per_key : Int32
+  max_charged_bytes : Int32
+  max_observers_per_entry : Int32
+  max_active_flights : Int32
+  max_pending_mutations : Int32
+  max_tags_per_entry : Int32
+  max_key_bytes : Int32
+  default_stale_time_ms : Int32
+  default_gc_time_ms : Int32
+}
+pub fn CacheConfig::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CacheStats {
+  entry_count : Int32
+  max_entries : Int32
+  used_charged_bytes : Int32
+  max_charged_bytes : Int32
+  active_flight_count : Int32
+  max_active_flights : Int32
+  pending_mutation_count : Int32
+  max_pending_mutations : Int32
+  visibility : VisibilityState
+  connectivity : ConnectivityState
+  last_now_ms : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ConnectivityState {
+  Online
+  Offline
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EntryStatus {
+  Pending
+  Success
+  Error
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FetchReason {
+  Initial
+  StaleRevalidate
+  Prefetch
+  Invalidation
+  FocusReconnect
+  DependencyReady
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FetchStatus {
+  Idle
+  Fetching
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum InvalidationTarget {
+  Exact(QueryKey)
+  Tag(QueryTag)
+  Prefix(QueryKeyPrefix)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum KeySegment {
+  NullSeg
+  BoolSeg(Bool)
+  IntSeg(Int32)
+  StrSeg(String)
+  ListSeg(Array[KeySegment])
+  MapSeg(Array[(String, KeySegment)])
+}
+pub fn KeySegment::map(Array[(String, Self)]) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MutationId {
+  id : Int32
+}
+pub fn MutationId::new(Int32) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ObserverId {
+  id : String
+}
+pub fn ObserverId::new(String) -> Self
+
+pub(all) struct OptimisticKeyPatch[V] {
+  key : QueryKey
+  apply : (V?) -> V?
+  charged_bytes : Int32
+}
+pub fn[V] OptimisticKeyPatch::map_value(QueryKey, (V) -> V, charged_bytes? : Int32) -> Self[V]
+pub fn[V] OptimisticKeyPatch::set_value(QueryKey, V, charged_bytes? : Int32) -> Self[V]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PageItem[V] {
+  cursor : String
+  next_cursor : String?
+  value : V
+  charged_bytes : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PinId {
+  id : String
+}
+pub fn PinId::new(String) -> Self
+
+pub struct QueryCache[V] {
+  // private fields
+}
+pub fn[V] QueryCache::add_waiter(Self[V], QueryKey, WaiterId, options? : QueryOptions, now_ms~ : Int32) -> Result[Array[QueryEffect[V]], QueryError]
+pub fn[V] QueryCache::apply_host_signals(Self[V], VisibilityState, ConnectivityState, now_ms~ : Int32) -> Result[Array[QueryEffect[V]], QueryError]
+pub fn[V] QueryCache::are_dependencies_resolved(Self[V], QueryKey) -> Bool
+pub fn[V] QueryCache::begin_optimistic_mutation(Self[V], Array[OptimisticKeyPatch[V]], tag? : String, now_ms~ : Int32) -> Result[(MutationId, Array[QueryEffect[V]]), QueryError]
+pub fn[V] QueryCache::cancel_prefetch(Self[V], QueryKey, PinId, now_ms~ : Int32) -> Result[Array[QueryEffect[V]], QueryError]
+pub fn[V] QueryCache::collect_garbage(Self[V], now_ms~ : Int32) -> Result[Array[QueryKey], QueryError]
+pub fn[V] QueryCache::detach_observer(Self[V], QueryKey, ObserverId, now_ms~ : Int32) -> Result[Array[QueryEffect[V]], QueryError]
+pub fn[V] QueryCache::dispatch_msg(Self[V], QueryMsg[V]) -> Result[Array[QueryEffect[V]], QueryError]
+pub fn[V] QueryCache::fetch_page(Self[V], QueryKey, String, options? : QueryOptions, now_ms~ : Int32) -> Result[Array[QueryEffect[V]], QueryError]
+pub fn[V] QueryCache::flight_failed(Self[V], QueryKey, Int32, Int32, String, now_ms~ : Int32) -> Result[Array[QueryEffect[V]], QueryError]
+pub fn[V] QueryCache::flight_succeeded(Self[V], QueryKey, Int32, Int32, V, charged_bytes? : Int32, now_ms~ : Int32) -> Result[Array[QueryEffect[V]], QueryError]
+pub fn[V] QueryCache::invalidate(Self[V], Array[InvalidationTarget], now_ms~ : Int32) -> Result[Array[QueryEffect[V]], QueryError]
+pub fn[V] QueryCache::invalidate_exact(Self[V], QueryKey, now_ms~ : Int32) -> Result[Array[QueryEffect[V]], QueryError]
+pub fn[V] QueryCache::invalidate_prefix(Self[V], QueryKeyPrefix, now_ms~ : Int32) -> Result[Array[QueryEffect[V]], QueryError]
+pub fn[V] QueryCache::invalidate_tag(Self[V], QueryTag, now_ms~ : Int32) -> Result[Array[QueryEffect[V]], QueryError]
+pub fn[V] QueryCache::new(config? : CacheConfig, visibility? : VisibilityState, connectivity? : ConnectivityState) -> Self[V]
+pub fn[V] QueryCache::next_cursor_of(Self[V], QueryKey) -> String?
+pub fn[V] QueryCache::observe(Self[V], QueryKey, ObserverId, options? : QueryOptions, now_ms~ : Int32) -> Result[(QuerySnapshot[V], Array[QueryEffect[V]]), QueryError]
+pub fn[V] QueryCache::on_focus(Self[V], now_ms~ : Int32) -> Result[Array[QueryEffect[V]], QueryError]
+pub fn[V] QueryCache::on_reconnect(Self[V], now_ms~ : Int32) -> Result[Array[QueryEffect[V]], QueryError]
+pub fn[V] QueryCache::page_flight_failed(Self[V], QueryKey, String, Int32, Int32, String, now_ms~ : Int32) -> Result[Array[QueryEffect[V]], QueryError]
+pub fn[V] QueryCache::page_flight_succeeded(Self[V], QueryKey, String, Int32, Int32, V, next_cursor? : String?, charged_bytes? : Int32, now_ms~ : Int32) -> Result[Array[QueryEffect[V]], QueryError]
+pub fn[V] QueryCache::pages_of(Self[V], QueryKey) -> Array[PageItem[V]]
+pub fn[V] QueryCache::peek(Self[V], QueryKey, now_ms? : Int32) -> QuerySnapshot[V]?
+pub fn[V] QueryCache::prefetch(Self[V], QueryKey, PinId, options? : QueryOptions, now_ms~ : Int32) -> Result[Array[QueryEffect[V]], QueryError]
+pub fn[V] QueryCache::read(Self[V], QueryKey, now_ms~ : Int32) -> Result[(QuerySnapshot[V]?, Array[QueryEffect[V]]), QueryError]
+pub fn[V] QueryCache::rebind_observer(Self[V], ObserverId, QueryKey, QueryKey, options? : QueryOptions, now_ms~ : Int32) -> Result[(QuerySnapshot[V], Array[QueryEffect[V]]), QueryError]
+pub fn[V] QueryCache::register_dependencies(Self[V], QueryKey, Array[QueryKey]) -> Result[Unit, QueryError]
+pub fn[V] QueryCache::remove_waiter(Self[V], QueryKey, WaiterId, now_ms~ : Int32) -> Result[Array[QueryEffect[V]], QueryError]
+pub fn[V] QueryCache::set_connectivity(Self[V], ConnectivityState, now_ms~ : Int32) -> Result[Array[QueryEffect[V]], QueryError]
+pub fn[V] QueryCache::set_visibility(Self[V], VisibilityState, now_ms~ : Int32) -> Result[Array[QueryEffect[V]], QueryError]
+pub fn[V] QueryCache::settle_mutation_failure(Self[V], MutationId, String, now_ms~ : Int32) -> Result[Array[QueryEffect[V]], QueryError]
+pub fn[V] QueryCache::settle_mutation_success(Self[V], MutationId, Array[(QueryKey, V, Int32)], now_ms~ : Int32) -> Result[Array[QueryEffect[V]], QueryError]
+pub fn[V] QueryCache::stats(Self[V]) -> CacheStats
+pub fn[V] QueryCache::validate_dependency_graph(Self[V], QueryKey, extra_edges? : Array[(QueryKey, Array[QueryKey])]) -> Result[Unit, QueryError]
+pub fn[V] QueryCache::with_hasher((QueryKey) -> Int32, config? : CacheConfig, visibility? : VisibilityState, connectivity? : ConnectivityState) -> Self[V]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum QueryEffect[V] {
+  StartFlight(key~ : QueryKey, entry_gen~ : Int32, flight_id~ : Int32, reason~ : FetchReason)
+  CancelFlight(key~ : QueryKey, entry_gen~ : Int32, flight_id~ : Int32)
+  StartPageFlight(key~ : QueryKey, cursor~ : String, entry_gen~ : Int32, flight_id~ : Int32)
+  CancelPageFlight(key~ : QueryKey, cursor~ : String, entry_gen~ : Int32, flight_id~ : Int32)
+  DispatchMutation(mutation_id~ : MutationId, affected_keys~ : Array[QueryKey], tag~ : String)
+  NotifyObservers(key~ : QueryKey, observer_ids~ : Array[ObserverId], value~ : V?)
+}
+
+pub(all) struct QueryEffectInterpreter[V, Msg] {
+  owner : String
+  start_flight : (QueryKey, Int32, Int32, FetchReason, (QueryMsg[V]) -> Unit) -> @src.AbortHandle
+  start_page_flight : (QueryKey, String, Int32, Int32, (QueryMsg[V]) -> Unit) -> @src.AbortHandle
+  dispatch_mutation : (MutationId, Array[QueryKey], String, (QueryMsg[V]) -> Unit) -> @src.AbortHandle
+  on_cancel_flight : (QueryKey, Int32, Int32) -> Unit
+  on_cancel_page_flight : (QueryKey, String, Int32, Int32) -> Unit
+  on_notify_observers : (QueryKey, Array[ObserverId], V?) -> Unit
+  lift : (QueryMsg[V]) -> Msg
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum QueryError {
+  InvalidKey(String)
+  CycleDetected(Array[QueryKey])
+  AdmissionBudgetExceeded(resource~ : String, requested~ : Int32, used~ : Int32, capacity~ : Int32)
+  NegativeDuration(field~ : String, value~ : Int32)
+  ClockRegression(previous_ms~ : Int32, received_ms~ : Int32)
+  UnknownMutation(MutationId)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct QueryKey {
+  partition : String
+  schema : String
+  decoder_version : Int32
+  segments : Array[KeySegment]
+}
+pub fn QueryKey::canonical_encoding(Self) -> String
+pub fn QueryKey::canonicalize(Self) -> Self
+pub fn QueryKey::new(partition~ : String, schema~ : String, decoder_version? : Int32, Array[KeySegment]) -> Self
+pub fn QueryKey::try_new(partition~ : String, schema~ : String, decoder_version? : Int32, Array[KeySegment], max_depth? : Int32) -> Result[Self, String]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct QueryKeyPrefix {
+  partition : String
+  schema : String
+  decoder_version : Int32
+  segments : Array[KeySegment]
+}
+pub fn QueryKeyPrefix::canonicalize(Self) -> Self
+pub fn QueryKeyPrefix::matches(Self, QueryKey) -> Bool
+pub fn QueryKeyPrefix::new(partition~ : String, schema~ : String, decoder_version? : Int32, Array[KeySegment]) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum QueryMsg[V] {
+  FlightSucceeded(key~ : QueryKey, entry_gen~ : Int32, flight_id~ : Int32, value~ : V, charged_bytes~ : Int32, now_ms~ : Int32)
+  FlightFailed(key~ : QueryKey, entry_gen~ : Int32, flight_id~ : Int32, error~ : String, now_ms~ : Int32)
+  PageFlightSucceeded(key~ : QueryKey, cursor~ : String, entry_gen~ : Int32, flight_id~ : Int32, value~ : V, next_cursor~ : String?, charged_bytes~ : Int32, now_ms~ : Int32)
+  PageFlightFailed(key~ : QueryKey, cursor~ : String, entry_gen~ : Int32, flight_id~ : Int32, error~ : String, now_ms~ : Int32)
+  MutationSucceeded(mutation_id~ : MutationId, confirmed~ : Array[(QueryKey, V, Int32)], now_ms~ : Int32)
+  MutationFailed(mutation_id~ : MutationId, error~ : String, now_ms~ : Int32)
+  VisibilityChanged(state~ : VisibilityState, now_ms~ : Int32)
+  ConnectivityChanged(state~ : ConnectivityState, now_ms~ : Int32)
+  HostSignalsChanged(visibility~ : VisibilityState, connectivity~ : ConnectivityState, now_ms~ : Int32)
+  FocusTriggered(now_ms~ : Int32)
+  ReconnectTriggered(now_ms~ : Int32)
+  Invalidate(targets~ : Array[InvalidationTarget], now_ms~ : Int32)
+  CollectGarbage(now_ms~ : Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct QueryOptions {
+  stale_time_ms : Int32
+  gc_time_ms : Int32
+  refetch_on_focus : Bool
+  refetch_on_reconnect : Bool
+  refetch_on_invalidate : Bool
+  tags : Array[QueryTag]
+  max_pages : Int32?
+}
+pub fn QueryOptions::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct QuerySnapshot[V] {
+  key : QueryKey
+  status : EntryStatus
+  fetch_status : FetchStatus
+  data : V?
+  confirmed_base : V?
+  is_stale : Bool
+  last_error : String?
+  updated_at_ms : Int32?
+  entry_gen : Int32
+  active_flight_id : Int32?
+  observer_count : Int32
+  waiter_count : Int32
+  pin_count : Int32
+  pending_patch_count : Int32
+  page_count : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct QueryTag {
+  partition : String
+  name : String
+  args : Array[KeySegment]
+}
+pub fn QueryTag::canonical_encoding(Self) -> String
+pub fn QueryTag::canonicalize(Self) -> Self
+pub fn QueryTag::new(partition~ : String, name~ : String, args? : Array[KeySegment]) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum VisibilityState {
+  Visible
+  Hidden
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WaiterId {
+  id : String
+}
+pub fn WaiterId::new(String) -> Self
+
+// Type aliases
+
+// Traits

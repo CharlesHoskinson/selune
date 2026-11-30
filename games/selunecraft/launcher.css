@@ -1452,3 +1452,11 @@ kbd {
     scroll-behavior: auto !important;
   }
 }
+
+.is-hidden {
+  display: none !important;
+}
+
+.code-block--spaced {
+  margin-top: 8px;
+}

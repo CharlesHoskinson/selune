@@ -45,10 +45,10 @@ pub const SPRINT_MULT : Double = 1.3
 pub const SNEAK_MULT : Double = 0.45
 
 ///|
-pub const INPUT_SPRINT : Int = 64
+pub const INPUT_SPRINT : Int32 = 64
 
 ///|
-pub const INPUT_SNEAK : Int = 128
+pub const INPUT_SNEAK : Int32 = 128
 
 ///|
 const EPS : Double = 0.0001
@@ -70,9 +70,9 @@ pub(all) struct Player {
   mut flying : Bool
   mut sprinting : Bool
   mut sneaking : Bool
-  mut selected_slot : Int
-  mut blocks_broken : Int
-  mut blocks_placed : Int
+  mut selected_slot : Int32
+  mut blocks_broken : Int32
+  mut blocks_placed : Int32
   mut highest_air_y : Double
   mut fall_distance : Double
   mut last_landed_fall : Double
@@ -80,8 +80,8 @@ pub(all) struct Player {
 
 ///|
 /// Legacy v1 hotbar block mapping (`0..8`) preserved for Creative defaults and v1 compat.
-pub fn hotbar_block(slot : Int) -> Int {
-  let s = ((slot % 9) + 9) % 9
+pub fn hotbar_block(slot : Int32) -> Int32 {
+  let s = (slot % 9 + 9) % 9
   match s {
     0 => @world.BLOCK_GRASS
     1 => @world.BLOCK_DIRT
@@ -160,7 +160,11 @@ fn is_finite_double(v : Double) -> Bool {
 ///|
 /// Intersects continuous interval `[lo_d, hi_d]` with integer voxel indices `[0, limit - 1]`
 /// in `Double` space BEFORE `.to_int()`, preventing `Int32` saturation wrap hangs (`P0-1`).
-fn clamp_voxel_range(lo_d : Double, hi_d : Double, limit : Int) -> (Int, Int)? {
+fn clamp_voxel_range(
+  lo_d : Double,
+  hi_d : Double,
+  limit : Int32,
+) -> (Int32, Int32)? {
   if !is_finite_double(lo_d) || !is_finite_double(hi_d) || limit <= 0 {
     return None
   }
@@ -180,7 +184,81 @@ fn clamp_voxel_range(lo_d : Double, hi_d : Double, limit : Int) -> (Int, Int)? {
 }
 
 ///|
-/// Checks whether an AABB overlaps any solid voxel (respecting open doors via `is_solid_at`).
+/// Returns `(lo_y, hi_y)` solid vertical interval of voxel `(bx, by, bz)`, or `None` if non-solid.
+/// Respects open doors and Moonwood half blocks (`SCG-019`: lower `[by, by+0.5]`, upper `[by+0.5, by+1.0]`).
+pub fn voxel_solid_y_bounds(
+  world : @world.World,
+  bx : Int32,
+  by : Int32,
+  bz : Int32,
+) -> (Double, Double)? {
+  if bx < 0 ||
+    bx >= @world.WORLD_W ||
+    by < 0 ||
+    by >= @world.WORLD_H ||
+    bz < 0 ||
+    bz >= @world.WORLD_D {
+    return None
+  }
+  let ch = world.chunks[(bz >> 4) * @world.WORLD_CHUNKS_X + (bx >> 4)]
+  let lidx = (by << 8) | ((bz & 15) << 4) | (bx & 15)
+  let id = ch.blocks[lidx].to_int()
+  if id == @world.BLOCK_AIR {
+    return None
+  }
+  if id == @world.BLOCK_DOOR {
+    if (ch.meta[lidx].to_int() & 1) != 0 {
+      return None
+    }
+    let fy = by.to_double()
+    return Some((fy, fy + 1.0))
+  }
+  if !@world.block_is_solid(id) {
+    return None
+  }
+  let fy = by.to_double()
+  if id == @world.BLOCK_PLANKS {
+    let m = ch.meta[lidx].to_int() & 3
+    if m == 2 {
+      return Some((fy + 0.5, fy + 1.0))
+    } else if m == 1 {
+      return Some((fy, fy + 0.5))
+    }
+  }
+  Some((fy, fy + 1.0))
+}
+
+///|
+/// Checks whether a half-height voxel at `(vx, vy, vz)` overlaps the player's AABB (`SCG-019`).
+pub fn voxel_half_overlaps_player(
+  player : Player,
+  vx : Int32,
+  vy : Int32,
+  vz : Int32,
+  upper : Bool,
+) -> Bool {
+  let p_min_x = player.x - PLAYER_HALF_W + EPS
+  let p_max_x = player.x + PLAYER_HALF_W - EPS
+  let p_min_y = player.y + EPS
+  let p_max_y = player.y + PLAYER_HEIGHT - EPS
+  let p_min_z = player.z - PLAYER_HALF_W + EPS
+  let p_max_z = player.z + PLAYER_HALF_W - EPS
+  let b_min_x = vx.to_double()
+  let b_max_x = b_min_x + 1.0
+  let b_min_y = if upper { vy.to_double() + 0.5 } else { vy.to_double() }
+  let b_max_y = b_min_y + 0.5
+  let b_min_z = vz.to_double()
+  let b_max_z = b_min_z + 1.0
+  p_min_x < b_max_x &&
+  p_max_x > b_min_x &&
+  p_min_y < b_max_y &&
+  p_max_y > b_min_y &&
+  p_min_z < b_max_z &&
+  p_max_z > b_min_z
+}
+
+///|
+/// Checks whether an AABB overlaps any solid voxel (respecting open doors and half blocks).
 /// Outside `[0..WORLD_W, 0..WORLD_D]` or below `y = 0`, voxels are non-solid so the void is reachable.
 pub fn aabb_collides_world(
   world : @world.World,
@@ -199,25 +277,84 @@ pub fn aabb_collides_world(
     height < 0.0 {
     return false
   }
-  let (min_bx, max_bx) = match
-    clamp_voxel_range(x - half_w + EPS, x + half_w - EPS, @world.WORLD_W) {
-    Some(r) => r
-    None => return false
+  let x_lo_f = @math.floor(x - half_w + EPS)
+  let x_hi_f = @math.floor(x + half_w - EPS)
+  let max_xd = (@world.WORLD_W - 1).to_double()
+  if x_hi_f < 0.0 || x_lo_f > max_xd || x_lo_f > x_hi_f {
+    return false
   }
-  let (min_by, max_by) = match
-    clamp_voxel_range(y + EPS, y + height - EPS, @world.WORLD_H) {
-    Some(r) => r
-    None => return false
+  let min_bx = if x_lo_f < 0.0 { 0 } else { x_lo_f.to_int() }
+  let max_bx = if x_hi_f > max_xd { @world.WORLD_W - 1 } else { x_hi_f.to_int() }
+  if min_bx > max_bx {
+    return false
   }
-  let (min_bz, max_bz) = match
-    clamp_voxel_range(z - half_w + EPS, z + half_w - EPS, @world.WORLD_D) {
-    Some(r) => r
-    None => return false
+
+  let a_min_y = y + EPS
+  let a_max_y = y + height - EPS
+  let y_lo_f = @math.floor(a_min_y)
+  let y_hi_f = @math.floor(a_max_y)
+  let max_yd = (@world.WORLD_H - 1).to_double()
+  if y_hi_f < 0.0 || y_lo_f > max_yd || y_lo_f > y_hi_f {
+    return false
   }
+  let min_by = if y_lo_f < 0.0 { 0 } else { y_lo_f.to_int() }
+  let max_by = if y_hi_f > max_yd { @world.WORLD_H - 1 } else { y_hi_f.to_int() }
+  if min_by > max_by {
+    return false
+  }
+
+  let z_lo_f = @math.floor(z - half_w + EPS)
+  let z_hi_f = @math.floor(z + half_w - EPS)
+  let max_zd = (@world.WORLD_D - 1).to_double()
+  if z_hi_f < 0.0 || z_lo_f > max_zd || z_lo_f > z_hi_f {
+    return false
+  }
+  let min_bz = if z_lo_f < 0.0 { 0 } else { z_lo_f.to_int() }
+  let max_bz = if z_hi_f > max_zd { @world.WORLD_D - 1 } else { z_hi_f.to_int() }
+  if min_bz > max_bz {
+    return false
+  }
+
+  let chunks = world.chunks
   for by = min_by; by <= max_by; by = by + 1 {
+    let y_off = by << 8
+    let fy = by.to_double()
     for bz = min_bz; bz <= max_bz; bz = bz + 1 {
+      let cz_row = (bz >> 4) * @world.WORLD_CHUNKS_X
+      let yz_off = y_off | ((bz & 15) << 4)
       for bx = min_bx; bx <= max_bx; bx = bx + 1 {
-        if world.is_solid_at(bx, by, bz) {
+        let ch = chunks[cz_row + (bx >> 4)]
+        let lidx = yz_off | (bx & 15)
+        let id = ch.blocks[lidx].to_int()
+        if id == @world.BLOCK_AIR {
+          continue
+        }
+        if id == @world.BLOCK_DOOR {
+          if (ch.meta[lidx].to_int() & 1) == 0 &&
+            a_max_y > fy &&
+            a_min_y < fy + 1.0 {
+            return true
+          }
+          continue
+        }
+        if !@world.block_is_solid(id) {
+          continue
+        }
+        if id == @world.BLOCK_PLANKS {
+          let m = ch.meta[lidx].to_int() & 3
+          if m == 2 {
+            if a_max_y > fy + 0.5 && a_min_y < fy + 1.0 {
+              return true
+            }
+            continue
+          } else if m == 1 {
+            if a_max_y > fy && a_min_y < fy + 0.5 {
+              return true
+            }
+            continue
+          }
+        }
+        if a_max_y > fy && a_min_y < fy + 1.0 {
           return true
         }
       }
@@ -240,7 +377,7 @@ fn aabb_collides_solid(
 fn feet_has_solid_at_layer(
   world : @world.World,
   x : Double,
-  by : Int,
+  by : Int32,
   z : Double,
 ) -> Bool {
   if by < 0 || by >= @world.WORLD_H {
@@ -414,6 +551,17 @@ fn move_axis_x(
     return
   }
   if allow_step {
+    let half_step_y = (@math.floor((player.y + EPS) * 2.0).to_int() + 1).to_double() *
+      0.5
+    if half_step_y - player.y <= 0.52 &&
+      !aabb_collides_solid(world, player.x, half_step_y, player.z) &&
+      !aabb_collides_solid(world, target_x, half_step_y, player.z) &&
+      aabb_collides_solid(world, target_x, half_step_y - 0.05, player.z) {
+      player.y = half_step_y
+      player.x = target_x
+      player.on_ground = true
+      return
+    }
     let step_y = (@math.floor(player.y + EPS).to_int() + 1).to_double()
     if step_y - player.y <= 1.02 &&
       !aabb_collides_solid(world, player.x, step_y, player.z) &&
@@ -470,6 +618,17 @@ fn move_axis_z(
     return
   }
   if allow_step {
+    let half_step_y = (@math.floor((player.y + EPS) * 2.0).to_int() + 1).to_double() *
+      0.5
+    if half_step_y - player.y <= 0.52 &&
+      !aabb_collides_solid(world, player.x, half_step_y, player.z) &&
+      !aabb_collides_solid(world, player.x, half_step_y, target_z) &&
+      aabb_collides_solid(world, player.x, half_step_y - 0.05, target_z) {
+      player.y = half_step_y
+      player.z = target_z
+      player.on_ground = true
+      return
+    }
     let step_y = (@math.floor(player.y + EPS).to_int() + 1).to_double()
     if step_y - player.y <= 1.02 &&
       !aabb_collides_solid(world, player.x, step_y, player.z) &&
@@ -494,7 +653,12 @@ fn move_axis_z(
 ///|
 fn move_axis_y(world : @world.World, player : Player, dy : Double) -> Unit {
   if dy == 0.0 {
-    player.on_ground = aabb_collides_solid(world, player.x, player.y - 0.02, player.z)
+    player.on_ground = aabb_collides_solid(
+      world,
+      player.x,
+      player.y - 0.02,
+      player.z,
+    )
     return
   }
   let max_y = @world.WORLD_H.to_double() + 16.0
@@ -507,12 +671,76 @@ fn move_axis_y(world : @world.World, player : Player, dy : Double) -> Unit {
   }
   if dy < 0.0 {
     let by = @math.floor(target_y + EPS).to_int()
-    player.y = (by + 1).to_double()
+    let mut best_top = (by + 1).to_double()
+    let mut found_top = false
+    match
+      (
+        clamp_voxel_range(
+          player.x - PLAYER_HALF_W + EPS,
+          player.x + PLAYER_HALF_W - EPS,
+          @world.WORLD_W,
+        ),
+        clamp_voxel_range(
+          player.z - PLAYER_HALF_W + EPS,
+          player.z + PLAYER_HALF_W - EPS,
+          @world.WORLD_D,
+        ),
+      ) {
+      (Some((min_bx, max_bx)), Some((min_bz, max_bz))) =>
+        for bz = min_bz; bz <= max_bz; bz = bz + 1 {
+          for bx = min_bx; bx <= max_bx; bx = bx + 1 {
+            match voxel_solid_y_bounds(world, bx, by, bz) {
+              Some((vlo, vhi)) =>
+                if target_y + EPS < vhi && target_y + PLAYER_HEIGHT - EPS > vlo {
+                  if !found_top || vhi > best_top {
+                    best_top = vhi
+                    found_top = true
+                  }
+                }
+              None => ()
+            }
+          }
+        }
+      _ => ()
+    }
+    player.y = best_top
     player.vy = 0.0
     player.on_ground = true
   } else {
     let by = @math.floor(target_y + PLAYER_HEIGHT - EPS).to_int()
-    player.y = by.to_double() - PLAYER_HEIGHT - EPS
+    let mut best_bot = by.to_double()
+    let mut found_bot = false
+    match
+      (
+        clamp_voxel_range(
+          player.x - PLAYER_HALF_W + EPS,
+          player.x + PLAYER_HALF_W - EPS,
+          @world.WORLD_W,
+        ),
+        clamp_voxel_range(
+          player.z - PLAYER_HALF_W + EPS,
+          player.z + PLAYER_HALF_W - EPS,
+          @world.WORLD_D,
+        ),
+      ) {
+      (Some((min_bx, max_bx)), Some((min_bz, max_bz))) =>
+        for bz = min_bz; bz <= max_bz; bz = bz + 1 {
+          for bx = min_bx; bx <= max_bx; bx = bx + 1 {
+            match voxel_solid_y_bounds(world, bx, by, bz) {
+              Some((vlo, vhi)) =>
+                if target_y + PLAYER_HEIGHT - EPS > vlo && target_y + EPS < vhi {
+                  if !found_bot || vlo < best_bot {
+                    best_bot = vlo
+                    found_bot = true
+                  }
+                }
+              None => ()
+            }
+          }
+        }
+      _ => ()
+    }
+    player.y = best_bot - PLAYER_HEIGHT - EPS
     player.vy = 0.0
   }
 }
@@ -561,7 +789,7 @@ pub fn step_player(
   strafe : Double,
   vertical : Double,
   jump : Bool,
-  input_mask? : Int = 0,
+  input_mask~ : Int32 = 0,
 ) -> Unit {
   player.last_landed_fall = 0.0
   let was_on_ground = player.on_ground
@@ -578,8 +806,8 @@ pub fn step_player(
 
   let fx = @math.sin(player.yaw)
   let fz = @math.cos(player.yaw)
-  let rx = -@math.cos(player.yaw)
-  let rz = @math.sin(player.yaw)
+  let rx = -fz
+  let rz = fx
   let mut mx = fx * fwd + rx * strafe
   let mut mz = fz * fwd + rz * strafe
   let mlen = (mx * mx + mz * mz).sqrt()
@@ -670,10 +898,14 @@ pub fn step_player(
     let ay = total_dy.abs()
     let az = total_dz.abs()
     let m1 = if ax > ay { ax } else { ay }
-    if m1 > az { m1 } else { az }
+    if m1 > az {
+      m1
+    } else {
+      az
+    }
   }
   let steps = if max_disp > 0.25 {
-    (@math.floor(max_disp / 0.25).to_int()) + 1
+    @math.floor(max_disp / 0.25).to_int() + 1
   } else {
     1
   }
@@ -682,8 +914,15 @@ pub fn step_player(
   let step_dy = total_dy * inv
   let step_dz = total_dz * inv
 
-  let allow_step = player.on_ground && !player.flying && !player.in_water && !jump
-  let sneak_guard = sneaking && player.on_ground && !player.flying && !player.in_water && !jump
+  let allow_step = player.on_ground &&
+    !player.flying &&
+    !player.in_water &&
+    !jump
+  let sneak_guard = sneaking &&
+    player.on_ground &&
+    !player.flying &&
+    !player.in_water &&
+    !jump
 
   for _s = 0; _s < steps; _s = _s + 1 {
     move_axis_x(world, player, step_dx, allow_step, sneak_guard)

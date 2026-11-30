@@ -1,0 +1,1102 @@
+{
+  "module": "selune.web.v2",
+  "abiVersion": 2,
+  "abiVersionString": "selune.web.v2/2",
+  "abiDigestAlgorithm": "sha256",
+  "abiDigestSha256": "ca73ea231aafd3eb8b15943ed4944a8f7fd887fb468704743d90d567252a5f2d",
+  "stringModes": ["js-string-builtins", "chunked-utf16"],
+  "importedStringConstantsNamespace": "_",
+  "cspPolicy": "script-src 'self' 'wasm-unsafe-eval'",
+  "maxGlueBrotliBytes": 16384,
+  "imports": [
+    {
+      "module": "moonbit:ffi",
+      "field": "make_closure",
+      "interface": "CompilerRuntime",
+      "wasmSignature": "(funcref, anyref) -> externref",
+      "stringMode": "none",
+      "ownership": "compiler-managed",
+      "callbackSemantics": "closure-bind"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "audio_context_create",
+      "interface": "SeluneAudioBlob",
+      "wasmSignature": "(i32) -> i32",
+      "stringMode": "none",
+      "ownership": "retained",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "audio_context_create_gain",
+      "interface": "SeluneAudioBlob",
+      "wasmSignature": "(i32, i32) -> i32",
+      "stringMode": "none",
+      "ownership": "retained",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "audio_context_create_oscillator",
+      "interface": "SeluneAudioBlob",
+      "wasmSignature": "(i32, i32) -> i32",
+      "stringMode": "none",
+      "ownership": "retained",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "audio_context_create_stereo_panner",
+      "interface": "SeluneAudioBlob",
+      "wasmSignature": "(i32, i32) -> i32",
+      "stringMode": "none",
+      "ownership": "retained",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "audio_context_current_time",
+      "interface": "SeluneAudioBlob",
+      "wasmSignature": "(i32, i32) -> f64",
+      "stringMode": "none",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "audio_context_destination",
+      "interface": "SeluneAudioBlob",
+      "wasmSignature": "(i32, i32) -> i32",
+      "stringMode": "none",
+      "ownership": "retained",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "audio_context_release",
+      "interface": "SeluneAudioBlob",
+      "wasmSignature": "(i32, i32) -> void",
+      "stringMode": "none",
+      "ownership": "release",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "audio_context_resume",
+      "interface": "SeluneAudioBlob",
+      "wasmSignature": "(i32, i32, externref, externref) -> i32",
+      "stringMode": "transfer-id",
+      "ownership": "cancelable-async",
+      "callbackSemantics": "async-cancelable"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "audio_context_state",
+      "interface": "SeluneAudioBlob",
+      "wasmSignature": "(i32, i32) -> i32",
+      "stringMode": "transfer-id",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "audio_destination_release",
+      "interface": "SeluneAudioBlob",
+      "wasmSignature": "(i32, i32) -> void",
+      "stringMode": "none",
+      "ownership": "release",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "audio_unlock_supported",
+      "interface": "SeluneAudioBlob",
+      "wasmSignature": "(i32) -> i32",
+      "stringMode": "none",
+      "ownership": "instance-scoped",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "blob_create_url",
+      "interface": "SeluneAudioBlob",
+      "wasmSignature": "(i32, i32, i32) -> i32",
+      "stringMode": "transfer-id",
+      "ownership": "instance-scoped",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "blob_revoke_url",
+      "interface": "SeluneAudioBlob",
+      "wasmSignature": "(i32, i32) -> void",
+      "stringMode": "transfer-id",
+      "ownership": "instance-scoped",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "bridge_dispose",
+      "interface": "SeluneBridgeLifecycle",
+      "wasmSignature": "(i32) -> void",
+      "stringMode": "none",
+      "ownership": "instance-scoped",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "bridge_handshake",
+      "interface": "SeluneBridgeLifecycle",
+      "wasmSignature": "(i32, i32) -> i32",
+      "stringMode": "none",
+      "ownership": "instance-scoped",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "cancel_animation_frame",
+      "interface": "SeluneEnvTime",
+      "wasmSignature": "(i32, i32) -> void",
+      "stringMode": "none",
+      "ownership": "instance-scoped",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "cancel_async",
+      "interface": "SeluneBridgeLifecycle",
+      "wasmSignature": "(i32, i32) -> void",
+      "stringMode": "none",
+      "ownership": "cancelable-async",
+      "callbackSemantics": "async-cancelable"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "canvas_create",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32, i32, i32) -> i32",
+      "stringMode": "none",
+      "ownership": "retained",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "canvas_resize",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32, i32, i32, i32) -> i32",
+      "stringMode": "none",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "clear_timeout",
+      "interface": "SeluneEnvTime",
+      "wasmSignature": "(i32, i32) -> void",
+      "stringMode": "none",
+      "ownership": "instance-scoped",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "doc_active_element",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32) -> i32",
+      "stringMode": "none",
+      "ownership": "borrowed",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "doc_add_event_listener",
+      "interface": "SeluneEventsHistory",
+      "wasmSignature": "(i32, i32, i32, i32, externref) -> i32",
+      "stringMode": "transfer-id",
+      "ownership": "instance-scoped",
+      "callbackSemantics": "sync-prevent-default"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "dom_body",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32) -> i32",
+      "stringMode": "none",
+      "ownership": "retained",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "dom_create",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32, i32) -> i32",
+      "stringMode": "transfer-id",
+      "ownership": "retained",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "dom_create_text",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32, i32) -> i32",
+      "stringMode": "transfer-id",
+      "ownership": "retained",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "dom_exists",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32, i32) -> i32",
+      "stringMode": "transfer-id",
+      "ownership": "instance-scoped",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "dom_get",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32, i32) -> i32",
+      "stringMode": "transfer-id",
+      "ownership": "retained",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "dom_head",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32) -> i32",
+      "stringMode": "none",
+      "ownership": "retained",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "dom_release",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32, i32) -> void",
+      "stringMode": "none",
+      "ownership": "release",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "el_add_event_listener",
+      "interface": "SeluneEventsHistory",
+      "wasmSignature": "(i32, i32, i32, i32, i32, externref) -> i32",
+      "stringMode": "transfer-id",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "sync-prevent-default"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "el_append_child",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32, i32, i32) -> i32",
+      "stringMode": "none",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "el_attr_names_json",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32, i32) -> i32",
+      "stringMode": "transfer-id",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "el_blur",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32, i32) -> void",
+      "stringMode": "none",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "el_canonical",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32, i32) -> i32",
+      "stringMode": "none",
+      "ownership": "retained",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "el_child_at",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32, i32, i32) -> i32",
+      "stringMode": "none",
+      "ownership": "retained",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "el_child_count",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32, i32) -> i32",
+      "stringMode": "none",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "el_click",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32, i32) -> void",
+      "stringMode": "none",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "el_close_dialog",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32, i32) -> void",
+      "stringMode": "none",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "el_focus",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32, i32) -> void",
+      "stringMode": "none",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "el_get_attr",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32, i32, i32) -> i32",
+      "stringMode": "transfer-id",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "el_get_prop_bool",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32, i32, i32) -> i32",
+      "stringMode": "transfer-id",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "el_get_prop_str",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32, i32, i32) -> i32",
+      "stringMode": "transfer-id",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "el_get_selection_direction",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32, i32) -> i32",
+      "stringMode": "transfer-id",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "el_get_selection_end",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32, i32) -> i32",
+      "stringMode": "none",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "el_get_selection_start",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32, i32) -> i32",
+      "stringMode": "none",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "el_get_text",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32, i32) -> i32",
+      "stringMode": "transfer-id",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "el_hide_popover",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32, i32) -> void",
+      "stringMode": "none",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "el_insert_before",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32, i32, i32, i32) -> i32",
+      "stringMode": "none",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "el_is_connected",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32, i32) -> i32",
+      "stringMode": "none",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "el_matches_doc_id",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32, i32, i32) -> i32",
+      "stringMode": "transfer-id",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "el_measure_rect_json",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32, i32) -> i32",
+      "stringMode": "transfer-id",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "el_node_type",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32, i32) -> i32",
+      "stringMode": "none",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "el_parent",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32, i32) -> i32",
+      "stringMode": "none",
+      "ownership": "borrowed",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "el_remove",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32, i32) -> void",
+      "stringMode": "none",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "el_remove_attr",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32, i32, i32) -> i32",
+      "stringMode": "transfer-id",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "el_remove_child",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32, i32, i32) -> i32",
+      "stringMode": "none",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "el_remove_event_listener",
+      "interface": "SeluneEventsHistory",
+      "wasmSignature": "(i32, i32) -> void",
+      "stringMode": "none",
+      "ownership": "instance-scoped",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "el_same",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32, i32, i32) -> i32",
+      "stringMode": "none",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "el_scroll_into_view",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32, i32, i32) -> void",
+      "stringMode": "none",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "el_set_attr",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32, i32, i32, i32) -> i32",
+      "stringMode": "transfer-id",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "el_set_class",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32, i32, i32) -> i32",
+      "stringMode": "transfer-id",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "el_set_prop_bool",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32, i32, i32, i32) -> i32",
+      "stringMode": "transfer-id",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "el_set_prop_str",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32, i32, i32, i32) -> i32",
+      "stringMode": "transfer-id",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "el_set_selection",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32, i32, i32, i32, i32) -> i32",
+      "stringMode": "none",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "el_set_selection_dir",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32, i32, i32, i32, i32) -> i32",
+      "stringMode": "transfer-id",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "el_set_text",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32, i32, i32) -> i32",
+      "stringMode": "transfer-id",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "el_show_modal",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32, i32) -> i32",
+      "stringMode": "none",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "el_show_popover",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32, i32) -> i32",
+      "stringMode": "none",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "el_tag_name",
+      "interface": "SeluneDom",
+      "wasmSignature": "(i32, i32) -> i32",
+      "stringMode": "transfer-id",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "file_read_text_async",
+      "interface": "SeluneAudioBlob",
+      "wasmSignature": "(i32, i32, externref, externref) -> i32",
+      "stringMode": "transfer-id",
+      "ownership": "cancelable-async",
+      "callbackSemantics": "async-cancelable"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "gain_connect_destination",
+      "interface": "SeluneAudioBlob",
+      "wasmSignature": "(i32, i32, i32) -> i32",
+      "stringMode": "none",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "gain_connect_panner",
+      "interface": "SeluneAudioBlob",
+      "wasmSignature": "(i32, i32, i32) -> i32",
+      "stringMode": "none",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "gain_release",
+      "interface": "SeluneAudioBlob",
+      "wasmSignature": "(i32, i32) -> void",
+      "stringMode": "none",
+      "ownership": "release",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "gain_set_value",
+      "interface": "SeluneAudioBlob",
+      "wasmSignature": "(i32, i32, f64) -> i32",
+      "stringMode": "none",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "handle_release",
+      "interface": "SeluneBridgeLifecycle",
+      "wasmSignature": "(i32, i32) -> void",
+      "stringMode": "none",
+      "ownership": "release",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "handle_retain",
+      "interface": "SeluneBridgeLifecycle",
+      "wasmSignature": "(i32, i32) -> i32",
+      "stringMode": "none",
+      "ownership": "retain",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "history_push_state",
+      "interface": "SeluneEventsHistory",
+      "wasmSignature": "(i32, i32) -> i32",
+      "stringMode": "transfer-id",
+      "ownership": "instance-scoped",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "history_replace_state",
+      "interface": "SeluneEventsHistory",
+      "wasmSignature": "(i32, i32) -> i32",
+      "stringMode": "transfer-id",
+      "ownership": "instance-scoped",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "is_browser",
+      "interface": "SeluneEnvTime",
+      "wasmSignature": "(i32) -> i32",
+      "stringMode": "none",
+      "ownership": "instance-scoped",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "location_href",
+      "interface": "SeluneEventsHistory",
+      "wasmSignature": "(i32) -> i32",
+      "stringMode": "transfer-id",
+      "ownership": "instance-scoped",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "location_origin",
+      "interface": "SeluneEventsHistory",
+      "wasmSignature": "(i32) -> i32",
+      "stringMode": "transfer-id",
+      "ownership": "instance-scoped",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "media_query_matches",
+      "interface": "SeluneEventsHistory",
+      "wasmSignature": "(i32, i32) -> i32",
+      "stringMode": "transfer-id",
+      "ownership": "instance-scoped",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "media_query_subscribe",
+      "interface": "SeluneEventsHistory",
+      "wasmSignature": "(i32, i32, externref) -> i32",
+      "stringMode": "transfer-id",
+      "ownership": "instance-scoped",
+      "callbackSemantics": "sync"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "media_query_unsubscribe",
+      "interface": "SeluneEventsHistory",
+      "wasmSignature": "(i32, i32) -> void",
+      "stringMode": "none",
+      "ownership": "instance-scoped",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "microtask_supported",
+      "interface": "SeluneEnvTime",
+      "wasmSignature": "(i32) -> i32",
+      "stringMode": "none",
+      "ownership": "instance-scoped",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "now_ms",
+      "interface": "SeluneEnvTime",
+      "wasmSignature": "(i32) -> f64",
+      "stringMode": "none",
+      "ownership": "instance-scoped",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "oscillator_connect_gain",
+      "interface": "SeluneAudioBlob",
+      "wasmSignature": "(i32, i32, i32) -> i32",
+      "stringMode": "none",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "oscillator_release",
+      "interface": "SeluneAudioBlob",
+      "wasmSignature": "(i32, i32) -> void",
+      "stringMode": "none",
+      "ownership": "release",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "oscillator_set_frequency",
+      "interface": "SeluneAudioBlob",
+      "wasmSignature": "(i32, i32, f64) -> i32",
+      "stringMode": "none",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "oscillator_start",
+      "interface": "SeluneAudioBlob",
+      "wasmSignature": "(i32, i32) -> i32",
+      "stringMode": "none",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "oscillator_stop_at",
+      "interface": "SeluneAudioBlob",
+      "wasmSignature": "(i32, i32, f64) -> i32",
+      "stringMode": "none",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "panner_connect_destination",
+      "interface": "SeluneAudioBlob",
+      "wasmSignature": "(i32, i32, i32) -> i32",
+      "stringMode": "none",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "queue_microtask",
+      "interface": "SeluneEnvTime",
+      "wasmSignature": "(i32, externref) -> void",
+      "stringMode": "none",
+      "ownership": "instance-scoped",
+      "callbackSemantics": "sync"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "random_hex",
+      "interface": "SeluneEnvTime",
+      "wasmSignature": "(i32) -> i32",
+      "stringMode": "transfer-id",
+      "ownership": "instance-scoped",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "request_animation_frame",
+      "interface": "SeluneEnvTime",
+      "wasmSignature": "(i32, externref) -> i32",
+      "stringMode": "none",
+      "ownership": "instance-scoped",
+      "callbackSemantics": "sync"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "set_timeout",
+      "interface": "SeluneEnvTime",
+      "wasmSignature": "(i32, externref, i32) -> i32",
+      "stringMode": "none",
+      "ownership": "instance-scoped",
+      "callbackSemantics": "sync"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "stereo_panner_release",
+      "interface": "SeluneAudioBlob",
+      "wasmSignature": "(i32, i32) -> void",
+      "stringMode": "none",
+      "ownership": "release",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "stereo_panner_set_pan",
+      "interface": "SeluneAudioBlob",
+      "wasmSignature": "(i32, i32, f64) -> i32",
+      "stringMode": "none",
+      "ownership": "borrowed-arg",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "storage_key",
+      "interface": "SeluneStorageLocks",
+      "wasmSignature": "(i32, i32) -> i32",
+      "stringMode": "transfer-id",
+      "ownership": "instance-scoped",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "storage_len",
+      "interface": "SeluneStorageLocks",
+      "wasmSignature": "(i32) -> i32",
+      "stringMode": "none",
+      "ownership": "instance-scoped",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "storage_read_tagged",
+      "interface": "SeluneStorageLocks",
+      "wasmSignature": "(i32, i32) -> i32",
+      "stringMode": "transfer-id",
+      "ownership": "instance-scoped",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "storage_remove_code",
+      "interface": "SeluneStorageLocks",
+      "wasmSignature": "(i32, i32) -> i32",
+      "stringMode": "transfer-id",
+      "ownership": "instance-scoped",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "storage_write_code",
+      "interface": "SeluneStorageLocks",
+      "wasmSignature": "(i32, i32, i32) -> i32",
+      "stringMode": "transfer-id",
+      "ownership": "instance-scoped",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "str_buf_abort_write",
+      "interface": "SeluneBridgeStrings",
+      "wasmSignature": "(i32, i32) -> void",
+      "stringMode": "chunked-utf16",
+      "ownership": "release",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "str_buf_begin_read",
+      "interface": "SeluneBridgeStrings",
+      "wasmSignature": "(i32, i32) -> i32",
+      "stringMode": "chunked-utf16",
+      "ownership": "transfer-scoped",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "str_buf_begin_write",
+      "interface": "SeluneBridgeStrings",
+      "wasmSignature": "(i32, i32) -> i32",
+      "stringMode": "chunked-utf16",
+      "ownership": "transfer-scoped",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "str_buf_finish_read",
+      "interface": "SeluneBridgeStrings",
+      "wasmSignature": "(i32, i32) -> void",
+      "stringMode": "chunked-utf16",
+      "ownership": "release",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "str_buf_finish_write",
+      "interface": "SeluneBridgeStrings",
+      "wasmSignature": "(i32, i32) -> i32",
+      "stringMode": "chunked-utf16",
+      "ownership": "transfer-scoped",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "str_buf_read_len",
+      "interface": "SeluneBridgeStrings",
+      "wasmSignature": "(i32, i32) -> i32",
+      "stringMode": "chunked-utf16",
+      "ownership": "transfer-scoped",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "str_buf_read_pack2",
+      "interface": "SeluneBridgeStrings",
+      "wasmSignature": "(i32, i32, i32) -> i32",
+      "stringMode": "chunked-utf16",
+      "ownership": "transfer-scoped",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "str_buf_write_pack2",
+      "interface": "SeluneBridgeStrings",
+      "wasmSignature": "(i32, i32, i32, i32, i32) -> i32",
+      "stringMode": "chunked-utf16",
+      "ownership": "transfer-scoped",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "str_drop",
+      "interface": "SeluneBridgeStrings",
+      "wasmSignature": "(i32, i32) -> void",
+      "stringMode": "transfer-id",
+      "ownership": "release",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "str_intern_js",
+      "interface": "SeluneBridgeStrings",
+      "wasmSignature": "(i32, externref) -> i32",
+      "stringMode": "js-builtin",
+      "ownership": "transfer-scoped",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "str_take_js",
+      "interface": "SeluneBridgeStrings",
+      "wasmSignature": "(i32, i32) -> externref",
+      "stringMode": "js-builtin",
+      "ownership": "transfer-scoped",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "web_lock_request",
+      "interface": "SeluneStorageLocks",
+      "wasmSignature": "(i32, i32, externref, externref) -> i32",
+      "stringMode": "transfer-id",
+      "ownership": "cancelable-async",
+      "callbackSemantics": "async-cancelable"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "web_lock_supported",
+      "interface": "SeluneStorageLocks",
+      "wasmSignature": "(i32) -> i32",
+      "stringMode": "none",
+      "ownership": "instance-scoped",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "window_on_popstate",
+      "interface": "SeluneEventsHistory",
+      "wasmSignature": "(i32, externref) -> i32",
+      "stringMode": "transfer-id",
+      "ownership": "instance-scoped",
+      "callbackSemantics": "sync"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "window_on_storage",
+      "interface": "SeluneEventsHistory",
+      "wasmSignature": "(i32, externref) -> i32",
+      "stringMode": "transfer-id",
+      "ownership": "instance-scoped",
+      "callbackSemantics": "sync"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "window_remove_listener",
+      "interface": "SeluneEventsHistory",
+      "wasmSignature": "(i32, i32) -> void",
+      "stringMode": "none",
+      "ownership": "instance-scoped",
+      "callbackSemantics": "none"
+    },
+    {
+      "module": "selune.web.v2",
+      "field": "window_scroll_to",
+      "interface": "SeluneEventsHistory",
+      "wasmSignature": "(i32, i32, i32) -> void",
+      "stringMode": "none",
+      "ownership": "instance-scoped",
+      "callbackSemantics": "none"
+    }
+  ]
+}

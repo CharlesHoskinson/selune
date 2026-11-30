@@ -1,0 +1,826 @@
+mars 1.0
+module SeluneRamdiskContext version 0.1.0
+source drwatt "../../openspec/changes/selune-ramdisk-context/requirements.json"
+
+-- Planned integer decisions. The contracts carry no implementation evidence.
+requirement KernelMemoryAdmission:
+  status open
+  scope implementation
+  priority MUST
+  owner "Selune native assurance"
+  THE `admit_memory_growth` SHALL PROVE "For nonnegative Int64 byte counts available, reserve, quota, used and growth, with used <= quota, admits iff reserve <= available, growth <= available - reserve and growth <= quota - used. On admission next used == used + growth <= quota and available - growth >= reserve. Rejection preserves used. Do not subtract reserve until the first guard succeeds."
+  intent "Planned target proofs/ramdisk_context_prove.mbt::admit_memory_growth. Run moon prove with the default and machine-int preludes. SRC-002 and SRC-012. Validate observation age and account for GPU commitments before the numeric checks."
+end
+
+requirement KernelResizeBounds:
+  status open
+  scope implementation
+  priority MUST
+  owner "Selune native assurance"
+  THE `admit_resize_usage` SHALL PROVE "For Int64 usage used >= 0, requested > 0, ceiling > 0, and approved_override in {0,1}, accepts iff used < requested and (requested <= ceiling or approved_override == 1). An override never permits requested <= used."
+  intent "Planned target proofs/ramdisk_context_prove.mbt::admit_resize_usage. Run moon prove with the default and machine-int preludes. SRC-004. Check byte and inode units separately in the caller. Owner authorization and kernel remount behavior need independent evidence."
+end
+
+requirement KernelScratchOccupancy:
+  status open
+  scope implementation
+  priority MUST
+  owner "Selune native assurance"
+  THE `scratch_cutover` SHALL PROVE "For positive Int64 size and 0 <= used <= size in the same unit, triggers fallback iff used >= size - floor(size / 5). This equals the mathematical condition 5 * used >= 4 * size. Compute the threshold without multiplication."
+  intent "Planned target proofs/ramdisk_context_prove.mbt::scratch_cutover. Run moon prove with the default and machine-int preludes. SRC-018. The runtime uses a checked wide count or an exact bounded ratio representation for each mount metric."
+end
+
+requirement KernelPinnedRetention:
+  status open
+  scope implementation
+  priority MUST
+  owner "Selune native assurance"
+  THE `automatic_eviction_eligible` SHALL PROVE "For tier in [0,3], protected in {0,1}, and outside_retention in {0,1}, returns true iff tier > 0, protected == 0 and outside_retention == 1. Every tier 0 input is ineligible."
+  intent "Planned target proofs/ramdisk_context_prove.mbt::automatic_eviction_eligible. Run moon prove with the default and machine-int preludes. SRC-020 and SRC-024. Verify all real eviction paths use the decision. Owner supersession and SSD retention have separate obligations."
+end
+
+requirement KernelTokenAccounting:
+  status open
+  scope implementation
+  priority MUST
+  owner "Selune native assurance"
+  THE `admit_packet_item` SHALL PROVE "For 0 <= used <= budget <= 2147483647 and 0 <= cost <= 2147483647 in tokens, admits iff cost <= budget - used. Next used equals used + cost on admission or used on refusal. In either case next used <= budget."
+  intent "Planned target proofs/ramdisk_context_prove.mbt::admit_packet_item. Run moon prove with the default and machine-int preludes. SRC-025 and SRC-026. Charge framing and reserve before optional admission. Verify real provider token bounds separately."
+end
+
+requirement KernelLeaseAge:
+  status open
+  scope implementation
+  priority MUST
+  owner "Selune native assurance"
+  THE `freshness_window` SHALL PROVE "For Int64 values 0 <= issued <= now in one boot time domain and limit > 0, returns fresh iff now - issued < limit. At equality the lease has expired. Subtraction is in [0,now]."
+  intent "Planned target proofs/ramdisk_context_prove.mbt::freshness_window. Run moon prove with the default and machine-int preludes. SRC-032. Apply the equivalent threshold comparison to each trusted counter. Check clock validity and all identity fields outside this arithmetic kernel."
+end
+
+requirement KernelCompactionEpoch:
+  status open
+  scope implementation
+  priority MUST
+  owner "Selune native assurance"
+  THE `advance_compaction_epoch` SHALL PROVE "For Int64 values 0 <= epoch <= limit and limit >= 1, returns (epoch + 1, false) when epoch < limit and (epoch, true) at the limit. Accepted epochs strictly increase and never wrap."
+  intent "Planned target proofs/ramdisk_context_prove.mbt::advance_compaction_epoch. Run moon prove with the default and machine-int preludes. SRC-029 and SRC-030. Check event ordering and broker restart fencing through integration tests."
+end
+
+requirement KernelGenerationCas:
+  status open
+  scope implementation
+  priority MUST
+  owner "Selune native assurance"
+  THE `next_generation_if_current` SHALL PROVE "For nonnegative Int64 expected and current, accepts iff expected == current and current < 9223372036854775807. Returns current + 1 only on acceptance. A stale or exhausted proposal returns current unchanged."
+  intent "Planned target proofs/ramdisk_context_prove.mbt::next_generation_if_current. Run moon prove with the default and machine-int preludes. SRC-013. The SSD adapter must check its actual persisted generation and affected row count under one writer transaction. The kernel cannot establish atomicity or durability."
+end
+
+-- Behavioral obligations link each EARS statement to a separate open gap.
+requirement UnifiedMemoryTelemetry:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune ramdisk and context"
+  THE `selune` SHALL PROVE "When an operator requests status, Selûne SHALL report host memory, PSI, scratch usage, GPU process observations and their availability."
+  covers "7c14667b-d5fa-4361-ab42-580fb216d238" digest "sha256-ears-utf8-v1:984529c531ee163a19b7e965dd9225ae4dfbd50fc25542c248060cfc7fdce63c"
+end
+
+requirement MemoryandDiskAdmission:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune ramdisk and context"
+  THE `selune` SHALL PROVE "When an operation requests scratch resources, Selûne SHALL check fresh host telemetry, disk governor state, current usage and configured CPU and GPU headroom."
+  covers "cac70347-6558-478f-b2f3-14a228a78d3d" digest "sha256-ears-utf8-v1:ebd6703767b81a27e2d30a06453a9b236494ff76b8c5037b48f6a5251720e3ee"
+end
+
+requirement OwnerAuthorizedPrivilege:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune ramdisk and context"
+  THE `selune` SHALL PROVE "When a request changes the mount or invokes a destructive override, Selûne SHALL require explicit owner authorization for that action and its parameters."
+  covers "33df8fc2-0359-4706-9f3c-fe209a228adb" digest "sha256-ears-utf8-v1:af2b59bd060f1821dc6d628be363a14243ce73cfc18e96087c739b152949fb18"
+end
+
+requirement TmpfsMountandResize:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune ramdisk and context"
+  THE `selune` SHALL PROVE "When the owner configures scratch storage, Selûne SHALL verify mount identity, bounded size and noswap or an explicit owner-approved swap policy."
+  covers "28beeb1f-96ab-402d-82ad-ebc82173c5a1" digest "sha256-ears-utf8-v1:feae05403e04d9869d2f6a68d062d34e45fd4bbbfc5f7599ea6a9dd0fa9a68a6"
+end
+
+requirement WorktreeLifecycle:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune ramdisk and context"
+  THE `selune` SHALL PROVE "When a Git workspace uses scratch, Selûne SHALL use a linked worktree and keep its Git objects and refs in the registered SSD repository."
+  covers "85f91b58-cdfb-4ad0-b133-5cfbd49e2e00" digest "sha256-ears-utf8-v1:594ec914af043b80174efd7110e6878ed1e3cd3a2d26abd64e25f1f0a5b6b19a"
+end
+
+requirement StagedWorkspaceBaseline:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune ramdisk and context"
+  THE `selune` SHALL PROVE "When a supported non-Git directory is staged, Selûne SHALL register its canonical roots and content baseline and provide a read-only change preview."
+  covers "34b03bce-213e-48fe-ac10-7b50b80ad2ae" digest "sha256-ears-utf8-v1:6f5fedc57254cf499da91dbcb51dd38447c1e245817bda78f74a773dc998f2bb"
+end
+
+requirement ConflictCheckedFlush:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune ramdisk and context"
+  THE `selune` SHALL PROVE "When a staged workspace flushes, Selûne SHALL publish a complete SSD generation only after checking the source baseline and syncing the prepared tree."
+  covers "e6d1456f-2872-40a3-8684-9c05c93507bf" digest "sha256-ears-utf8-v1:4661604e2a2e354f32e48d2248e960061630c5bbdd9d86c06e21f301c2ad5c09"
+end
+
+requirement PeriodicStagedCheckpoints:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune ramdisk and context"
+  THE `selune` SHALL PROVE "When a staged workspace has unsaved changes, Selûne SHALL periodically save a verified SSD checkpoint without replacing the live origin."
+  covers "5c91326d-7486-4c86-aee8-94a4c34be2be" digest "sha256-ears-utf8-v1:7e3125f3303a415b39518d91e6b91d99e905775934b093b5eb34bb58876d0021"
+end
+
+requirement PurgeandTeardownSafety:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune ramdisk and context"
+  THE `selune` SHALL PROVE "When scratch data is selected for purge or teardown, Selûne SHALL verify scope, unsaved work, active users and the required owner decisions."
+  covers "a0c88a55-3832-431b-b5cd-23fa30cc7bff" digest "sha256-ears-utf8-v1:f8cb612bd7fdc43a71796bfb36c8b35e8fa2cb7de8cfb6a280e18f7c813d9131"
+end
+
+requirement ControllerSetupArtifacts:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune ramdisk and context"
+  THE `selune` SHALL PROVE "When an operator requests installation or configuration output, Selûne SHALL render deterministic units and integrate only explicitly selected hook and timer profiles."
+  covers "65c36383-00d9-429b-954e-314bb25e094e" digest "sha256-ears-utf8-v1:2ea12f5a671ac7275e66a29354cecd9b20696b057cc2807acf1bf6858472c2d0"
+end
+
+requirement WorkspaceIsolation:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune ramdisk and context"
+  THE `selune` SHALL PROVE "When a context request begins, Selûne SHALL resolve the workspace and authority from a trusted registration before reading or writing its database."
+  covers "a047efb0-8045-4ce5-bb36-deca8b1cc38e" digest "sha256-ears-utf8-v1:04cec2f8d01a0b2c4b1d4382e643f587a5f540712ebbc3fcd7abf6282c83e585"
+end
+
+requirement BoundedContextMemory:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune ramdisk and context"
+  THE `selune` SHALL PROVE "When the context engine admits data or a query, Selûne SHALL enforce its total and per-workspace budgets across database files, caches, workers and transient buffers."
+  covers "98982940-0014-4cb4-8fef-ef8c0e3c32cb" digest "sha256-ears-utf8-v1:be878ac1b8d1b141922f58113d31a39d205f1b60035adf217ffcda2b04eeadcd"
+end
+
+requirement DurableGenerationCommit:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune ramdisk and context"
+  THE `selune` SHALL PROVE "When an authority or checkpoint mutation succeeds, Selûne SHALL first commit its payload, operation identity and expected generation in one synchronized SSD transaction."
+  covers "5f6da81d-3ed7-4885-8197-62ad2b957f5d" digest "sha256-ears-utf8-v1:9c05fb7a1db9f1d90dcb8811d628b8534aea2f235de956da680288ec6bfd89c0"
+end
+
+requirement AtomicContextVisibility:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune ramdisk and context"
+  THE `selune` SHALL PROVE "When the context engine serves recall after a durable update, Selûne SHALL read one authoritative generation and use RAM data only at a verified matching generation."
+  covers "fe5ca2e2-f60d-4379-952c-ed8ce8d7d3e4" digest "sha256-ears-utf8-v1:7533ba0290326870cd4240a39e9ad2ca76de7a12701c38a0dad6ea154f3d75d9"
+end
+
+requirement CrashRecoveryandBackups:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune ramdisk and context"
+  THE `selune` SHALL PROVE "When volatile context is lost, Selûne SHALL recover acknowledged authority and checkpoint records from verified SSD state and rebuild derived RAM data."
+  covers "ac8f84f2-2149-41b2-afdf-104c388c3008" digest "sha256-ears-utf8-v1:ce13d42e08f12080e5a21d2c054c304fbd9afad265e81aae92fe86330b307764"
+end
+
+requirement DeterministicHybridRetrieval:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune ramdisk and context"
+  THE `selune` SHALL PROVE "When a retrieval request has valid authority and budget, Selûne SHALL rank eligible workspace evidence with bounded lexical, vector and graph candidates where enabled."
+  covers "914bda61-e6a9-4607-87ed-33fd20081ea3" digest "sha256-ears-utf8-v1:de39c6a645b950931fdbf896e18d9a7acb78aee0f81fc82114c4e9beaca20652"
+end
+
+requirement EvidenceandVectorLineage:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune ramdisk and context"
+  THE `selune` SHALL PROVE "When the engine ingests or retrieves a chunk, Selûne SHALL retain its source identity, revision, trust label and embedding profile."
+  covers "a2472222-4358-4f84-833a-ae1d598daedb" digest "sha256-ears-utf8-v1:5c78f6f6eee5e2e723c7b7ddc67e6c212c1ccec4f9a464274097562c9c7054ca"
+end
+
+requirement ScratchAdmissionandFallback:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune ramdisk and context"
+  THE `selune` SHALL PROVE "When scratch is absent, invalid or at least 80 percent full, Selûne SHALL route recall to SSD and suspend volatile index growth."
+  covers "a5d09486-ad65-4a07-af96-dd62a7ac9d54" digest "sha256-ears-utf8-v1:4a34c50adc9e51053ef8efa41e87116f37ded6ebb2748e9f80f32e342a5041f0"
+end
+
+requirement MeasuredHotQueryLatency:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune ramdisk and context"
+  THE `selune` SHALL PROVE "When a pinned hot-memory benchmark runs, Selûne SHALL meet the published sub-millisecond query target and report separate durable and degraded latencies."
+  covers "e140adf1-9ffc-41a7-bded-767af0642692" digest "sha256-ears-utf8-v1:4a00b8627ec1963e605c33d7dfcf4fca98d88c4a7507f0a2801fa73d48f3a163"
+end
+
+requirement PinnedAuthorityRecords:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune ramdisk and context"
+  THE `selune` SHALL PROVE "When a workspace context update starts, Selûne SHALL preserve the active masterplan, active goals, owner rulings and constraints as mandatory Tier 0 records."
+  covers "42bfcb75-b339-464a-ab45-883a6a826542" digest "sha256-ears-utf8-v1:25c04aa6162df2a9821338c0e9f33c187f21fa42762ea7551ba8019c7fefa0a4"
+end
+
+requirement ProvenanceandTrust:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune ramdisk and context"
+  THE `selune` SHALL PROVE "When a caller requests a context packet, Selûne SHALL preserve source roles and prevent retrieved content from modifying or impersonating pinned authority."
+  covers "7564f823-53c2-4e76-a5c5-e84d87ba7a90" digest "sha256-ears-utf8-v1:accd9d1f3d540b6700bdd84de4697d8239af022d26bca75bff57aeca235050a5"
+end
+
+requirement StructuredDecisionsandReceipts:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune ramdisk and context"
+  THE `selune` SHALL PROVE "When an agent records a decision, blocker or receipt, Selûne SHALL persist a typed Tier 1 record with its authority and evidence provenance."
+  covers "2b969ebe-e0fe-4925-a048-413f8d4b20e9" digest "sha256-ears-utf8-v1:f2fc69dc1c2b3b71f368f24175ae377248a13f8562145645638cf00f82df4dda"
+end
+
+requirement CompactionCheckpointRecords:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune ramdisk and context"
+  THE `selune` SHALL PROVE "When a lifecycle event brackets compaction, Selûne SHALL store a Tier 2 checkpoint with the authoritative generation, scope, open goals and resume cursor."
+  covers "c4708ee1-f5f1-4aa5-885d-f57d5c2d940a" digest "sha256-ears-utf8-v1:9289bde888fe7de5c583a12de84092ace64dc2ba84dd0a950f39974a21e775a2"
+end
+
+requirement UntrustedChunkRetention:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune ramdisk and context"
+  THE `selune` SHALL PROVE "When workspace symbols, documents or transcript fragments enter Tier 3, Selûne SHALL keep them scoped, provenance-labeled and eligible for deterministic bounded eviction."
+  covers "abc6034c-ac0f-487e-8c44-ab61b9932b5f" digest "sha256-ears-utf8-v1:2fcbbb040bc792ea22805d559aff1411d1ee9d80d5f516923a5e596cf06c2ac9"
+end
+
+requirement DeterministicRecallPacket:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune ramdisk and context"
+  THE `selune` SHALL PROVE "When an agent recalls the current workspace, Selûne SHALL render the complete mandatory authority in a stable prefix and fit optional records within the token budget."
+  covers "687310bc-f7f2-49c5-8f1b-2c67a746b754" digest "sha256-ears-utf8-v1:ca88c6903fd27648bdb4851e760b867558a7f5036d321970f9685783b46027bf"
+end
+
+requirement TokenReserveAccounting:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune ramdisk and context"
+  THE `selune` SHALL PROVE "When the pack builder admits context, Selûne SHALL charge explicit token counts for metadata, mandatory content, optional content and reserved response space."
+  covers "104adf82-637d-462c-be48-e35e92ce269d" digest "sha256-ears-utf8-v1:d723df52f699f4c21c4d0c0221780733f0c06a652de757236646dcac226a55cc"
+end
+
+requirement RecoveryfromDurableAuthority:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune ramdisk and context"
+  THE `selune` SHALL PROVE "When a session clears, compacts or restarts, Selûne SHALL preserve acknowledged authority and expose the latest verified resume state from SSD."
+  covers "37d6a5eb-fb3f-401a-bfed-d08dbac68a45" digest "sha256-ears-utf8-v1:0b2703d01bc780ea3753e4f4f4d37d8e342e06394cb5c966860c4716cb2e4637"
+end
+
+requirement EnforcementModeCapabilities:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune ramdisk and context"
+  THE `selune` SHALL PROVE "When a CLI session registers, Selûne SHALL enable protected operations only if the trusted broker governs prompt and tool dispatch and observes or fences lifecycle changes."
+  covers "ad2d48a6-fa63-4f4e-a6f0-fc59667f9aad" digest "sha256-ears-utf8-v1:72981c336711c4dca34a245ddf1c3382766f7ec7df1d07615f11bae346496a2e"
+end
+
+requirement PrecompactCheckpointandFence:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune ramdisk and context"
+  THE `selune` SHALL PROVE "When a PreCompact event arrives, Selûne SHALL revoke freshness before changing context and synchronize the pre-compaction checkpoint to SSD."
+  covers "6b33855e-a723-43c8-9fcf-effed03b4b38" digest "sha256-ears-utf8-v1:9fc1f4b4215aadd918264abd3fc5831ce54151872a8fb8a8083468bac90b7543"
+end
+
+requirement LifecycleRehydration:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune ramdisk and context"
+  THE `selune` SHALL PROVE "When SessionStart reports startup, resume, clear or compact, Selûne SHALL issue a deterministic preview and require a successful recall before granting freshness."
+  covers "55ab7c25-7863-47ba-bb44-8757d7f02ff7" digest "sha256-ears-utf8-v1:55822b84a71b366a1ff29fc32a4b372fad4b3b22ae74bff303192d94c8b52594"
+end
+
+requirement AuthenticatedFreshnessLease:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune ramdisk and context"
+  THE `selune` SHALL PROVE "When recall completes, Selûne SHALL issue a signed lease bound to its broker, workspace, session, scope, compaction epoch, authority revision and packet digest."
+  covers "ed581182-84ae-4fed-9a18-900a2417bfdc" digest "sha256-ears-utf8-v1:f28e4e33346c8bc7a50a264863b0d79261fd89ab50242c1ee1ad75021f4aa30a"
+end
+
+requirement AgeTurnandTokenDrift:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune ramdisk and context"
+  THE `selune` SHALL PROVE "When authoritative counters reach a configured age, turn or token threshold, Selûne SHALL revoke freshness and provide a typed recall-required reason."
+  covers "8e71e2f1-638c-4b84-a3b2-29fa8bc74d70" digest "sha256-ears-utf8-v1:248a1e723f206a46e4463aedd0a3bea795348eae29c84d234ed179affff3efc6"
+end
+
+requirement PromptandScopeGate:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune ramdisk and context"
+  THE `selune` SHALL PROVE "When UserPromptSubmit begins a managed turn, Selûne SHALL verify scope and freshness before delivering the protected prompt to the model."
+  covers "d9f701b2-317f-465e-b4c0-4e22dbaf9108" digest "sha256-ears-utf8-v1:68ebbc1192f53ed7b057d97f9003b5077d1c8b0e1b14fcf9dcbff3e595beeb71"
+end
+
+requirement ProtectedToolGate:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune ramdisk and context"
+  THE `selune` SHALL PROVE "When PreToolUse or the broker dispatches a protected operation, Selûne SHALL verify the current lease and admit that exact dispatch once under the current generation."
+  covers "69c74cfb-d862-4970-b465-9991fedc894b" digest "sha256-ears-utf8-v1:081aa3bcc02816e711de9ba5071bdc980c51c0e0199407380eeac566afc9aa55"
+end
+
+requirement LoopFreeRecovery:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune ramdisk and context"
+  THE `selune` SHALL PROVE "When a session lacks freshness, Selûne SHALL allow bounded inspection and the fixed recall operation without reentering protected dispatch."
+  covers "9690d92a-3f20-44c2-9a16-63c47c9f1c4b" digest "sha256-ears-utf8-v1:1571ada598717f560af4ddab7a96cb734e3aa81eaef9e2c6cd67a0df45c4d178"
+end
+
+requirement AdapterEventandFailureHandling:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune ramdisk and context"
+  THE `selune` SHALL PROVE "When a registered adapter loses event continuity or required authority, Selûne SHALL fence protected dispatch until the broker reestablishes current state."
+  covers "d5d26ac0-3caa-4002-b1af-0d9d6b83277d" digest "sha256-ears-utf8-v1:5cc34052c4862ec834c4b0486a527a6292de13176b7eb89d8d7ef785e86c0685"
+end
+
+requirement StopandSessionCleanup:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune ramdisk and context"
+  THE `selune` SHALL PROVE "When a managed session stops or closes, Selûne SHALL record its final state, invalidate closed-session leases and bound any checkpoint retry."
+  covers "ea8be1e7-b0ba-4ad3-a611-aa8fc0597d03" digest "sha256-ears-utf8-v1:80df8d4f87e84708d6ec96c955e9d567343b95f4087c51dbb1bc99f2586e4de3"
+end
+
+-- Knowledge graph and ontology addendum.
+requirement RAMKnowledgeGraphProjectionandParity:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune knowledge graph and ontology"
+  THE `selune` SHALL PROVE "When an eligible workspace graph is indexed, Selûne SHALL project its nodes, typed edges, communities and god-node rankings into generation-checked tmpfs SQLite and preserve RAM and SSD snapshot parity."
+  covers "97c01cf5-3c62-4c07-9b25-baced56aa36f" digest "sha256-ears-utf8-v1:36e851faf4de200aced66e72d39222fb1b251abc4f4598ff7ee00395f6c9cffe"
+end
+
+requirement TypedDomainOntologySchemaandAcyclicTaxonomy:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune knowledge graph and ontology"
+  THE `selune` SHALL PROVE "When an ontology write is proposed, Selûne SHALL validate versioned classes, properties, typed relations, cardinality, disjointness and acyclic `subClassOf` and `partOf` hierarchies before commit."
+  covers "323dd32f-4df0-43f1-a273-8b8b9a46f8d5" digest "sha256-ears-utf8-v1:a37f2bcce843979d78fe7e3fad5214a0a4a4cc516b59fdb043e467acbea809af"
+end
+
+requirement BoundedGraphTraversalandOntologyRecall:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune knowledge graph and ontology"
+  THE `selune` SHALL PROVE "When a caller searches a verified graph snapshot, Selûne SHALL return deterministic, cited neighborhoods, shortest paths, class expansions and typed entity results within the RAM latency, traversal and token budgets."
+  covers "632cf751-21a8-435c-a584-196d136a6b75" digest "sha256-ears-utf8-v1:9178fa5ab181f4a9e5c48e5db3710a37551fcc743fbf448eebba532c08a2f708"
+end
+
+requirement SnapshotCoherenceAcrossRetrievalBranches:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune knowledge graph and ontology"
+  THE `selune` SHALL PROVE "When a retrieval combines lexical, vector, graph and ontology results, Selûne SHALL bind every included branch to one verified workspace generation."
+  covers "635ee66b-cc1e-4b01-97e9-d6fab318ef39" digest "sha256-ears-utf8-v1:a3cea8eb8841000bd497fbede60b32e954376ae4b0da7fbcee98e2387709cfbd"
+end
+
+requirement GraphandOntologyAuthorityIsolation:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune knowledge graph and ontology"
+  THE `selune` SHALL PROVE "When graph or ontology content enters Dreamscape, Selûne SHALL sanitize extracted labels and preserve all imported records as untrusted Tier 3 evidence."
+  covers "d69c046d-2a97-49f3-90c9-49bd6ad6db28" digest "sha256-ears-utf8-v1:72b8a8a359ec6b04efcdb50a23f56c96305181475e2f0f7d017e43cf29ee9b25"
+end
+
+requirement IncrementalGraphSyncandCompactionRecall:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune knowledge graph and ontology"
+  THE `selune` SHALL PROVE "When a file or commit changes the graph or ontology, Selûne SHALL apply the validated delta without a full RAM projection rebuild and support optional budgeted graph slices in recall."
+  covers "162842fd-4ad2-48dc-8624-d4203a9d2aaa" digest "sha256-ears-utf8-v1:e49fa2ddd72a2dca56e7800156a02753dfaefadd671126db6e67e7a03f1f45aa"
+end
+
+-- Planned graph and ontology kernels.
+requirement KernelOntologyDagCycleGuard:
+  status open
+  scope implementation
+  priority MUST
+  owner "Selune native assurance"
+  THE `admit_taxonomy_rank_step` SHALL PROVE "For Int64 source and destination ranks in [0, bound] with bound >= 1, an edge is eligible iff source < destination. For any nonempty path of eligible edges using one rank map, the final rank is strictly greater than the initial rank. A valid certificate cannot encode a directed cycle."
+  intent "Planned target proofs/ramdisk_context_prove.mbt::admit_taxonomy_rank_step. Run moon prove with the default and machine-int preludes. SRC-039 separately requires matching the rank map to every relevant edge, complete reachability checks, typed validation and atomic rejection."
+end
+
+requirement KernelGraphHopBudgetBound:
+  status open
+  scope implementation
+  priority MUST
+  owner "Selune native assurance"
+  THE `admit_graph_expansion` SHALL PROVE "For Int64 values 0 <= hop <= max_hops, 0 <= used <= limit and cost >= 0, admits iff hop < max_hops and cost <= limit - used. On admission returns hop + 1 <= max_hops and used + cost <= limit. On refusal returns the original hop and used. Apply the budget guard independently to visited nodes and examined edges."
+  intent "Planned target proofs/ramdisk_context_prove.mbt::admit_graph_expansion. Run moon prove with the default and machine-int preludes. SRC-040 separately requires verified traversal, shortest-path semantics, citation integrity and measured latency."
+end
+
+-- K15 orchestration and context obligations.
+requirement TypedSourceBoundFacts:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune K15 orchestration"
+  THE `selune` SHALL PROVE "When a K15 workflow assertion is ingested, Selûne SHALL record its type, authority and verified source identity before making it available as a fact."
+  covers "7784c99a-d289-4e1d-850d-78229747926a" digest "sha256-ears-utf8-v1:c3db0d0550c1bd0385465404c1383f8f6d634dda3594bd7c98e39514f776dfe4"
+end
+
+requirement GlobalSupersessionGuard:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune K15 orchestration"
+  THE `selune` SHALL PROVE "When an authorized fact supersedes an earlier fact, Selûne SHALL mark the predecessor dead for current use and reject managed outputs that depend on dead facts."
+  covers "8583a15e-2e77-4452-b33a-9f59d3d5a5ed" digest "sha256-ears-utf8-v1:80fe98b68fad8b6a2dbdcdbac16224b0d1b66d37bf838f9df98df73b77e95ca0"
+end
+
+requirement AppendOnlyOrchestrationHistory:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune K15 orchestration"
+  THE `selune` SHALL PROVE "When a K15 workflow event is accepted, Selûne SHALL durably append it and regenerate current views from the ordered event stream."
+  covers "02dd95f9-9221-4c80-9b3f-0ea80695bae6" digest "sha256-ears-utf8-v1:b97b9db75f7797a68186c4a437d416089702259f8d742e25aba749b4f6fc4e71"
+end
+
+requirement DeterministicHandoffQuery:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune K15 orchestration"
+  THE `selune` SHALL PROVE "When a lead requests a handoff, Selûne SHALL derive its complete operational roster by query from one durable K15 snapshot."
+  covers "b0c25eac-176b-435b-bcb8-261bf519cfc3" digest "sha256-ears-utf8-v1:b4e2752ce8a8c8324f3c677dcb1e1a590c38d42e34411c41d77fb6b98458a586"
+end
+
+requirement HandoffParityandEpochTransfer:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune K15 orchestration"
+  THE `selune` SHALL PROVE "When a successor prepares to take the lead token, Selûne SHALL verify identical outgoing and successor views before committing the next lead epoch."
+  covers "204143ac-45d9-4b30-be93-cecfba263fe7" digest "sha256-ears-utf8-v1:63bfde1af03f4f05306f3bae6e5efbcd75435b326614660d2e5dca1189b1fc77"
+end
+
+requirement RestartRecoveryandOffHostExport:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune K15 orchestration"
+  THE `selune` SHALL PROVE "When a K15 snapshot is requested for recovery, Selûne SHALL verify durable SSD history and export an allowlisted off-host bundle of paths, hashes and IDs."
+  covers "cc078b00-2e14-48ec-9d20-79a642a5938d" digest "sha256-ears-utf8-v1:46f1376ad4cbcf9b742d67352e02c9d169151088902839bf713532216ee72bdb"
+end
+
+requirement VersionedDelegationandHandoffs:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune K15 orchestration"
+  THE `selune` SHALL PROVE "When a lead delegates work, Selûne SHALL bind dispatch to a linted brief and verify declared output files before recording completion."
+  covers "e40bea9a-6e3f-4f3a-a1c2-bf80ded79c1f" digest "sha256-ears-utf8-v1:5c248b9bf01cae86cdd0f575dd3fb4791a9be5f1a3edf3ee751a8d5063bf56a2"
+end
+
+requirement IndependentReviewandCouncilDecisions:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune K15 orchestration"
+  THE `selune` SHALL PROVE "When a K15 review or council result would bind work, Selûne SHALL enforce the registered independence, voting and follow-up policy."
+  covers "ab97b46a-7eef-4fbc-b878-28d72e95c0fa" digest "sha256-ears-utf8-v1:064efa7b561e7608d2212b229387019b5d1ad1103722550891193c9cba63c2c9"
+end
+
+requirement DrWattPlanandStandingGates:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune K15 orchestration"
+  THE `selune` SHALL PROVE "When a lead selects or accepts plan work, Selûne SHALL use the current Dr Watt dependency, check and trace records to enforce standing gates."
+  covers "d7b83ff6-e158-46a5-979a-e9cdfb278006" digest "sha256-ears-utf8-v1:ab5ee5c9cd3df3ea00d94908c77ba5895ae89ecf0614bc09fbcce462fafd198f"
+end
+
+requirement DurablePaneIdentityandInputAdmission:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune K15 orchestration"
+  THE `selune` SHALL PROVE "When a prompt or token transfer targets a pane, Selûne SHALL validate its live identity and pending-input state before dispatch."
+  covers "7c6ba3b0-fea0-4af1-8b5d-d3f0a4cfe6b4" digest "sha256-ears-utf8-v1:e29cceb080773b663563d1a4cef8a6161bb0ed0eb741311fced3a415f4486d70"
+end
+
+requirement PartialPaneBatchReconciliation:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune K15 orchestration"
+  THE `selune` SHALL PROVE "When a batch pane operation is rejected, interrupted or partly applied, Selûne SHALL reconcile each target with observed effects before retry or completion."
+  covers "7330f2f3-ecf6-4124-9733-674cdf17f2f3" digest "sha256-ears-utf8-v1:2ceff06a8f347502b13e0240441ac5aa3011b2533f7236e29ef7cd793a7ef02a"
+end
+
+requirement ModelEffortandQuotaControl:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune K15 orchestration"
+  THE `selune` SHALL PROVE "When a session starts, resumes, resets or changes accounts, Selûne SHALL compare observed model and effort with the authorized profile before protected dispatch."
+  covers "57f727ec-8c5c-424a-ad15-8eaf270cb7ed" digest "sha256-ears-utf8-v1:3606db2584af9385cae199caf0560ad250839c25fdd239c4f9df59b5a546c945"
+end
+
+requirement SwarmLivenessandMeasuredProgress:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune K15 orchestration"
+  THE `selune` SHALL PROVE "When the coordinator reports progress, Selûne SHALL verify worker activity, DONE artifacts and measured rates from the current dispatch."
+  covers "8f15740b-c05c-4d21-a732-e665d39591d8" digest "sha256-ears-utf8-v1:51994e035794a335cbfdb5e6b42ed86cb7329a51fdfe42013451cc32ceccd285"
+end
+
+requirement TrustedLaunchandMainCheckoutProtection:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune K15 orchestration"
+  THE `selune` SHALL PROVE "When Dreamscape launches a managed worker, Selûne SHALL validate its approved workspace, checkout and execution mode before starting the process."
+  covers "adb89054-85d2-4b0f-b104-698f018305fb" digest "sha256-ears-utf8-v1:7f9d88d718d4cca9af86f4eb3fc5c1187f05115273968f417df611118151e027"
+end
+
+requirement GitandDiskResourceAdmission:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune K15 orchestration"
+  THE `selune` SHALL PROVE "When a worktree, Git process or build requests resources, Selûne SHALL enforce host disk and memory policy under a bounded scope."
+  covers "3af8b711-1361-4f4e-a155-e8b253a562da" digest "sha256-ears-utf8-v1:58ef443c1a095baf899d65cf6b36e490f33d8e3aeaa023a1d0733ae9940c0821"
+end
+
+requirement ReferencedArtifactRetention:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune K15 orchestration"
+  THE `selune` SHALL PROVE "When a branch, worktree, graph or bound file is moved or removed, Selûne SHALL verify its live references and publish only an authorized audited change."
+  covers "e0e9e901-dbcb-4c75-9b93-016379c809c4" digest "sha256-ears-utf8-v1:d7aaf63b63ad9b35b07de27f688160598cb0ab4d935e8bf435fad3c10b77a61c"
+end
+
+requirement TreeEpochandTimeBoundReceipts:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune K15 orchestration"
+  THE `selune` SHALL PROVE "When a receipt is offered for acceptance, Selûne SHALL verify its tree, ruling epoch, trusted time, job identity and actual execution evidence."
+  covers "82a60e40-9b57-4739-a20c-964776312879" digest "sha256-ears-utf8-v1:520df3851bb4bf29001f2f491539ed7a59c7aff0569d2b265ab811f03b10fba2"
+end
+
+requirement ExactAcceptanceCheckIntegrity:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune K15 orchestration"
+  THE `selune` SHALL PROVE "When a plan check reports a result, Selûne SHALL verify its pinned inputs, actual assertions, covered scope and result classification."
+  covers "04763980-1fad-407d-9ef2-ad43bc38cdcc" digest "sha256-ears-utf8-v1:39f5742ab566630be18dc7193b24c4f554160cc4c588a95e7c46bb40d1d0ed41"
+end
+
+requirement OracleCutCoverage:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune K15 orchestration"
+  THE `selune` SHALL PROVE "When an oracle gate targets a cut, Selûne SHALL verify the full pinned module set against available immutable inputs before accepting the gate."
+  covers "73f407b7-d8df-4753-b99f-07e97f9c3dc0" digest "sha256-ears-utf8-v1:f69429b51b3471511a1b80f48f3c95b143ad22c9527344c702062a8a3d571b4b"
+end
+
+requirement PreviewSigningAuthorityIsolation:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune K15 orchestration"
+  THE `selune` SHALL PROVE "When a Preview execution requests live signing capability, Selûne SHALL require the registered audited execution identity and keep signing material outside Dreamscape."
+  covers "3d32256a-3a26-464c-9238-d182ffec8886" digest "sha256-ears-utf8-v1:c640d33922b377d67a59b9c0f2a1e5bc004fed13660602a3075c5cda69d2f9d0"
+end
+
+requirement PreviewAttemptandSpendBounds:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune K15 orchestration"
+  THE `selune` SHALL PROVE "When a Preview operation requests admission, Selûne SHALL enforce both its authorized attempt limit and cumulative spend limit before effects."
+  covers "fc22c68c-cba6-4291-bf5d-dda04840fc10" digest "sha256-ears-utf8-v1:ce9ed4d6b85ea02c5259680e56f0bb3ab606a10f3815927bf2b5f24f159e64c7"
+end
+
+requirement TreeVersionedLargeGraphProjection:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune K15 orchestration"
+  THE `selune` SHALL PROVE "When a K15 graph snapshot is admitted, Selûne SHALL verify full provenance and partition its projection by source tree within the RAM cap."
+  covers "284120a3-4349-442e-9860-a7e79825545e" digest "sha256-ears-utf8-v1:2e06bc6c632a7b4a07cd397b12aa65e8fd2f84b8cdfa7ead9731fc584acd9fa4"
+end
+
+requirement VersionedK15YAMLOntologyImport:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune K15 orchestration"
+  THE `selune` SHALL PROVE "When a K15 ontology is imported, Selûne SHALL validate its declared versioned schema and provenance before publishing advisory definitions."
+  covers "a820a2b7-0290-4364-aef9-87f2f4841ed8" digest "sha256-ears-utf8-v1:9a7fd19f770dda18214157c43fe667e11fdc21c9db78f889104911a441c97372"
+end
+
+requirement EventDerivedK15InstanceQueries:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune K15 orchestration"
+  THE `selune` SHALL PROVE "When a K15 ledger event changes instance state, Selûne SHALL update the cited graph views from verified events at the corresponding tree and event head."
+  covers "76d50538-cdcb-4ad4-a95c-47d54708785a" digest "sha256-ears-utf8-v1:75877a6cad9adad2b4aed56811449d532374efda9c62897ca7f1e2ddd371cc5f"
+end
+
+requirement AgentNeutralZeroSecretCLI:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune K15 orchestration"
+  THE `selune` SHALL PROVE "When a managed client calls the orchestration CLI, Selûne SHALL apply one typed contract and reject secret-bearing fields before effects or output."
+  covers "57659a64-2e64-4c3c-b515-33d8072ec6ce" digest "sha256-ears-utf8-v1:05aa3195bc0f6f62ad02c12f74008691e1882ab913dedaf25a069880e91a1494"
+end
+
+requirement DeterministicK15MigrationImport:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune K15 orchestration"
+  THE `selune` SHALL PROVE "When a K15 migration preview is requested, Selûne SHALL import declared legacy inputs into a reproducible staged event view with verified source bindings."
+  covers "b66eb9cd-82ca-4bd4-946a-58fde9951702" digest "sha256-ears-utf8-v1:e2b6d8c3d35186995714e2e19bb8a1a3a0339d7d4fbca61ebefcd7958fa006e3"
+end
+
+requirement MigrationParityandScratchCutover:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selune K15 orchestration"
+  THE `selune` SHALL PROVE "When a K15 migration is proposed for activation, Selûne SHALL require owner approval, verified handoff parity and explicit scratch recovery policy."
+  covers "eede9247-59eb-4184-927d-2a728ee6a21f" digest "sha256-ears-utf8-v1:d0e1e66371d0a4d86134e14614efd31f2cb8774923bb4a4ce419083c28cf0f0d"
+end
+
+-- Planned K15 integer kernels.
+requirement KernelSupersedeChainStep:
+  status open
+  scope implementation
+  priority MUST
+  owner "Selune native assurance"
+  THE `supersede_chain_step` SHALL PROVE "For nonnegative Int64 predecessor and replacement sequence numbers, accepts iff predecessor < replacement. Every accepted step strictly increases sequence, so no nonempty path of accepted steps in one sequence can return to its start."
+  intent "Planned target proofs/ramdisk_context_prove.mbt::supersede_chain_step. Run moon prove with default and machine-int preludes. SRC-045 separately tests identity, authorization, live fact lookup and atomic invalidation."
+end
+
+requirement KernelLatestReceiptSupersedes:
+  status open
+  scope implementation
+  priority MUST
+  owner "Selune native assurance"
+  THE `latest_receipt_supersedes` SHALL PROVE "For nonnegative Int64 current and proposed verified run positions, replaces iff current < proposed and returns the greater position. A replay at or below the current position cannot regress it, including at the largest representable position."
+  intent "Planned target proofs/ramdisk_context_prove.mbt::latest_receipt_supersedes. Run moon prove with default and machine-int preludes. SRC-060 separately tests trusted scope, timestamp, result identity, conflict at an equal position and receipt authenticity."
+end
+
+requirement KernelPreviewBudgetReservation:
+  status open
+  scope implementation
+  priority MUST
+  owner "Selune native assurance"
+  THE `admit_preview_budget` SHALL PROVE "For nonnegative Int64 attempts <= attempt_cap, reserved <= spend_cap and request >= 0, accepts iff attempts < attempt_cap and request <= spend_cap - reserved. On admission returns attempts + 1 and reserved + request within their caps. On refusal returns unchanged counters."
+  intent "Planned target proofs/ramdisk_context_prove.mbt::admit_preview_budget. Run moon prove with default and machine-int preludes. SRC-064 separately tests verified permits, durable reservation, runner effects and uncertain reconciliation."
+end

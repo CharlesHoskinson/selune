@@ -250,13 +250,29 @@ let gear_instances : FixedArray[Float32Buf] = FixedArray::make(
 )
 
 ///|
+///|
+let gear_instances_nonempty : Ref[Bool] = { val: false, }
+
+///|
 fn pack_item_models(
   items : FixedArray[@entities.ItemEntity?],
+  item_count : Int32,
   time_sec : Double,
-  push_cube : (Double, Double, Double, Double, Double, Int32) -> Unit,
-) -> Unit {
+  cube_items : Array[Float],
+) -> Int32 {
+  if item_count <= 0 {
+    if gear_instances_nonempty.val {
+      for id in 1..<=GEAR_MOONBERRY {
+        gear_instances[id] = gear_instances[0]
+      }
+      gear_instances_nonempty.val = false
+    }
+    return 0
+  }
   let batches : Array[Array[Float]?] = Array::make(GEAR_MOONBERRY + 1, None)
   let time = safe_finite(time_sec)
+  let mut item_n = 0
+  let mut any_gear = false
   for slot in items {
     guard slot is Some(item) else { continue }
     let age = item.age_ms.to_double() * 0.001
@@ -264,34 +280,42 @@ fn pack_item_models(
     let yaw = time * 1.9 + age
     let id = gear_id(item.item)
     if id == 0 {
-      push_cube(
-        item.x,
-        item.y + 0.22 + bob,
-        item.z,
-        0.28,
-        yaw,
-        item.item.tile_id(),
-      )
+      if item_n < 384 {
+        item_n = item_n + 1
+        cube_items.push(Float::from_double(item.x))
+        cube_items.push(Float::from_double(item.y + 0.22 + bob))
+        cube_items.push(Float::from_double(item.z))
+        cube_items.push(0.28F)
+        cube_items.push(Float::from_double(yaw))
+        cube_items.push(Float::from_double(item.item.tile_id().to_double()))
+      }
     } else {
+      any_gear = true
       let instances = match batches[id] {
         Some(data) => data
         None => {
-          let data : Array[Float] = []
+          let data : Array[Float] = Array(capacity=20)
           batches[id] = Some(data)
           data
         }
       }
-      for value in [item.x, item.y + 0.38 + bob, item.z, 0.50, yaw] {
-        instances.push(Float::from_double(value))
+      instances.push(Float::from_double(item.x))
+      instances.push(Float::from_double(item.y + 0.38 + bob))
+      instances.push(Float::from_double(item.z))
+      instances.push(0.50F)
+      instances.push(Float::from_double(yaw))
+    }
+  }
+  if any_gear || gear_instances_nonempty.val {
+    for id in 1..<=GEAR_MOONBERRY {
+      gear_instances[id] = match batches[id] {
+        Some(data) => array_to_f32buf(data)
+        None => gear_instances[0]
       }
     }
+    gear_instances_nonempty.val = any_gear
   }
-  for id in 1..<=GEAR_MOONBERRY {
-    gear_instances[id] = match batches[id] {
-      Some(data) => array_to_f32buf(data)
-      None => gear_instances[0]
-    }
-  }
+  item_n
 }
 
 ///|

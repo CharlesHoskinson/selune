@@ -1,0 +1,14 @@
+import {
+  "hoskinson/jenevelle/proofs" @proofs,
+  "hoskinson/jenevelle/src" @web,
+}
+
+options(
+  targets: {
+    "key.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "types.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "cache.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "tea_wire.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "query_wbtest.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+  },
+)

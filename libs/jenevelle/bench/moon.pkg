@@ -1,0 +1,14 @@
+import {
+  "hoskinson/jenevelle/src" @web,
+  "hoskinson/jenevelle/kit" @kit,
+}
+
+pkgtype(kind: "foreign_library")
+
+options(
+  link: {
+    "js": {
+      "format": "esm",
+    },
+  },
+)

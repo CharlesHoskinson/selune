@@ -466,8 +466,9 @@ pub fn CellRegistry::renew_lease(
 }
 
 ///|
-/// Only Supervisor transitions `Running -> Submitted` after publishing `refs/candidates/<cell>`.
-/// Idempotent if already `Submitted` with the same `candidate_commit`.
+/// Only Supervisor transitions `Running -> Submitted` or atomically CAS-updates an already
+/// `Submitted` cell (with a live, unfenced lease) after publishing `refs/candidates/<cell>`.
+/// Idempotent if already `Submitted` with the same `candidate_commit` and a valid lease.
 pub fn CellRegistry::submit_cell(
   self : CellRegistry,
   role : CellRole,
@@ -482,10 +483,7 @@ pub fn CellRegistry::submit_cell(
     Err(e) => return Err(e)
     Ok(r) => r
   }
-  if rec.state == Submitted && rec.candidate == Some(candidate_commit) {
-    return Ok(rec)
-  }
-  if rec.state != Running {
+  if rec.state != Running && rec.state != Submitted {
     return Err(InvalidTransition(cell=cell_id, from=rec.state, to=Submitted))
   }
   if rec.collector_owner is Some(_) {
@@ -494,7 +492,11 @@ pub fn CellRegistry::submit_cell(
   if self.now_ms >= rec.lease_expires_ms {
     return Err(LeaseExpired(cell=cell_id, expired_at=rec.lease_expires_ms, now_ms=self.now_ms))
   }
+  if rec.state == Submitted && rec.candidate == Some(candidate_commit) {
+    return Ok(rec)
+  }
   let cand_ref = "refs/candidates/" + cell_id
+  let is_resubmit = rec.state == Submitted
   let updated : CellRecord = {
     ..rec,
     state: Submitted,
@@ -508,7 +510,7 @@ pub fn CellRegistry::submit_cell(
     timestamp_ms: self.now_ms,
     cell: cell_id,
     role,
-    action: "submit_cell",
+    action: if is_resubmit { "resubmit_cell" } else { "submit_cell" },
     reason: "candidate=" + candidate_commit + " ref=" + cand_ref,
     dry_run: false,
   })

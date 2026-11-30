@@ -1,0 +1,39 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/jenevelle/proofs"
+
+// Values
+pub fn admit_charged_bytes(Int32, Int32, Int32) -> (Bool, Int32)
+
+pub fn advance_dom_slot_generation(Int32, Int32) -> (Int32, Bool)
+
+pub fn advance_storage_revision(Int32, Int32) -> (Int32, Bool)
+
+pub fn command_gen_step(Int32, Int32) -> (Int32, Int32, Int32)
+
+pub fn command_switch_latest(Int32, Int32, Int32, Int32, Int32) -> Int32
+
+pub fn controlled_caret_clamp(Int32, Int32, Int32, Int32) -> (Int32, Int32, Int32, Int32)
+
+pub fn elapsed_for_cache(Int32, Int32, Int32) -> (Int32, Bool)
+
+pub fn event_dispatch_prevent(Int32, Int32, Int32) -> (Int32, Int32)
+
+pub fn grow_retry_delay(Int32, Int32) -> Int32
+
+pub fn keyed_diff_conserved(Int32, Int32, Int32) -> (Int32, Int32)
+
+pub fn messagelog_ring_step(Int32, Int32, Int32, Int32, Int32) -> (Int32, Int32, Int32, Int32)
+
+pub fn modal_stack_step(Int32, Int32) -> (Int32, Int32, Int32)
+
+pub fn storage_cas_commit(Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> (Int32, Int32, Int32, Int32)
+
+pub fn virtual_window_bounds(Int32, Int32, Int32, Int32) -> (Int32, Int32)
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

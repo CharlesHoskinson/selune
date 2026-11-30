@@ -230,7 +230,7 @@
           </div>
           <div class="furnace-flame-wrap" title="Fuel Burn Remaining">
             <div class="flame-track">
-              <div id="furnace-flame-fill" class="flame-fill" style="height: 0%"></div>
+              <div id="furnace-flame-fill" class="flame-fill"></div>
             </div>
             <span id="furnace-burn-label" class="furnace-meter-lbl">0s</span>
           </div>
@@ -241,7 +241,7 @@
         </div>
         <div class="furnace-progress-wrap">
           <div class="smelt-bar">
-            <div id="furnace-progress-fill" class="smelt-bar-fill" style="width: 0%"></div>
+            <div id="furnace-progress-fill" class="smelt-bar-fill"></div>
           </div>
           <span id="furnace-progress-label" class="furnace-meter-lbl">0%</span>
         </div>
@@ -448,13 +448,17 @@
       <p id="status-banner" class="status-banner" role="status" aria-live="polite">Loading MoonBit voxel engine…</p>
       <div id="play-error-recovery" class="play-recovery hidden" role="alert">
         <p>WebGL2 or MoonBit engine initialization failed. Playable SelûneCraft requires a browser with WebGL2, a keyboard, and a mouse.</p>
-        <p style="margin-top: 6px;"><a href="../index.html">Back to SelûneCraft launcher</a></p>
+        <p class="play-recovery-link"><a href="../index.html">Back to SelûneCraft launcher</a></p>
       </div>
       <p class="play-footer-links">
         Requires WebGL2, keyboard &amp; mouse &middot; <a id="back-docs-link" href="../index.html">Back to SelûneCraft launcher</a>
       </p>
     </div>
   </div>
+
+  <!-- Jenevelle Accessible Menu Widgets Mount Root & Live Toast Portal (SCJ-011..SCJ-018) -->
+  <div id="sc-menu-root" class="sc-menu-root" data-jenevelle-mount="menu-widgets"></div>
+  <div id="sc-toast-portal" class="sc-toast-portal" aria-label="Notifications" data-region="toast-portal"></div>
 
   <script type="importmap">
     {

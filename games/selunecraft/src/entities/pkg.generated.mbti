@@ -43,6 +43,8 @@ pub const SHRINE_CENTER_Z : Double = 56.5
 
 pub const SHRINE_SANCTUARY_RADIUS : Double = 18.0
 
+pub const STALKER_TELEGRAPH_MS : Int32 = 650
+
 pub fn can_spawn_hostile_at(@world.World, Int32, Int32, Int32, Bool) -> Bool
 
 pub fn can_spawn_passive_at(@world.World, Int32, Int32, Int32) -> Bool
@@ -74,24 +76,31 @@ pub(all) struct EntityWorld {
   mobs : FixedArray[Mob?]
   items : FixedArray[ItemEntity?]
   falling : FixedArray[FallingBlock?]
+  pending_loot : Array[@survival.ItemDrop]
   rng : @world.Xorshift64
   mut mob_count : Int32
   mut item_count : Int32
   mut falling_count : Int32
   mut spawn_timer_ms : Int32
 }
+pub fn EntityWorld::active_stalker_telegraph(Self) -> (Bool, Double, Double, Double, Double, Int32)
 pub fn EntityWorld::can_accept_item(Self, @survival.ItemDrop) -> Bool
 pub fn EntityWorld::clear_hostiles_near(Self, Double, Double, Double) -> Int32
+pub fn EntityWorld::drain_pending_loot(Self) -> Int32
 pub fn EntityWorld::has_nearby_hostile(Self, Double, Double, Double, Double) -> Bool
 pub fn EntityWorld::hit_mob(Self, Int32, Int32, Double, Double, enforce_shrine? : Bool) -> Int32
 pub fn EntityWorld::new(UInt64) -> Self
 pub fn EntityWorld::pack_instances(Self) -> FixedArray[Float]
+pub fn EntityWorld::pending_item_count(Self, @survival.ItemId) -> Int32
 pub fn EntityWorld::player_melee_attack(Self, @physics.Player, @survival.Slot, world? : @world.World) -> (Int32, AudioHint?)
+pub fn EntityWorld::player_melee_attack_classified(Self, @physics.Player, @survival.Slot, world? : @world.World) -> MeleeAttackOutcome
 pub fn EntityWorld::restore_falling_block(Self, Int32, Int32, Int32, Int32, Int32, Int32) -> Bool
 pub fn EntityWorld::restore_item(Self, @survival.ItemId, Int32, Int32, Double, Double, Double, Int32, pickup_delay_ms? : Int32) -> Int32
+pub fn EntityWorld::restore_pending_loot(Self, @survival.ItemDrop) -> Unit
 pub fn EntityWorld::run_spawn_pass(Self, @world.World, @physics.Player, @survival.SkyState) -> Int32
 pub fn EntityWorld::spawn_drops(Self, Array[@survival.ItemDrop]) -> Unit
 pub fn EntityWorld::spawn_drops_or_merge(Self, Array[@survival.ItemDrop]) -> Array[@survival.ItemDrop]
+pub fn EntityWorld::spawn_drops_or_queue(Self, Array[@survival.ItemDrop]) -> Int32
 pub fn EntityWorld::spawn_falling_block(Self, @world.FallingBlockSpawn) -> Bool
 pub fn EntityWorld::spawn_item(Self, @survival.ItemDrop, pickup_delay_ms? : Int32) -> Int32
 pub fn EntityWorld::spawn_item_or_merge(Self, @survival.ItemDrop, pickup_delay_ms? : Int32) -> Int32
@@ -122,6 +131,12 @@ pub(all) struct ItemEntity {
   mut pickup_delay_ms : Int32
 }
 
+pub(all) enum MeleeAttackOutcome {
+  NoTarget
+  HitDealt(Int32, AudioHint)
+  GlancedInvuln(AudioHint)
+}
+
 pub(all) struct Mob {
   kind : MobKind
   mut x : Double
@@ -141,6 +156,12 @@ pub(all) struct Mob {
   mut is_small : Bool
   mut anim : Double
   mut last_astar_nodes : Int32
+  mut telegraph_ms : Int32
+  mut strike_origin_x : Double
+  mut strike_origin_z : Double
+  mut strike_dir_x : Double
+  mut strike_dir_z : Double
+  mut strike_telegraphed : Bool
 }
 
 #derive(Eq, @debug.Debug)

@@ -1,0 +1,215 @@
+{
+  "version": 1,
+  "requirements": [
+    {
+      "id": "SWB2-001",
+      "uid": "d072b9b4-f4b0-4aab-a08f-003b6e5c5c90",
+      "statement": "When an application builds for native, js, and wasm-gc, Selûne Web SHALL expose identical public .mbti signatures for each affected package and activate the live Wasm-GC DOM host only through explicit browser bootstrap.",
+      "statement_digest": "sha256-ears-utf8-v1:02cf76d2df974ad6373bc05a7ae66f7141e34a13d4e27b16f714a563e8ae2929",
+      "specification": "specs/wasm-gc-dom-bridge/spec.md#requirement-swb2-001-live-wasm-gc-target-parity"
+    },
+    {
+      "id": "SWB2-002",
+      "uid": "bcf048e3-985b-4837-b335-9e09a96dac48",
+      "statement": "When the curated WebIDL inputs are generated, Selûne Web SHALL emit a deterministic, versioned Wasm-GC import object with only allowlisted DOM capabilities and reject mismatched ABI versions before live DOM access.",
+      "statement_digest": "sha256-ears-utf8-v1:d9a61c7d0f93738acdddc5822d1f99be2841e126aac87b1f712fa639a8763756",
+      "specification": "specs/wasm-gc-dom-bridge/spec.md#requirement-swb2-002-generated-dom-imports"
+    },
+    {
+      "id": "SWB2-003",
+      "uid": "8a03f89b-4845-46a5-8e4f-7dd23f014afc",
+      "statement": "When transferring a DOM string on Wasm-GC, Selûne Web SHALL select the JS string builtins path only after a successful compile and execution probe and use a bounded adapter when the builtins are unavailable that preserves the same UTF-16 code units.",
+      "statement_digest": "sha256-ears-utf8-v1:1a221099273fa16c70ad95f52fc142ee33794f41b404b83c23a0b3200ee2101e",
+      "specification": "specs/wasm-gc-dom-bridge/spec.md#requirement-swb2-003-exact-dom-strings"
+    },
+    {
+      "id": "SWB2-004",
+      "uid": "466bf51b-815c-49b5-af07-dfe6748cb1df",
+      "statement": "When a live DOM handle is borrowed, retained, used, or released, Selûne Web SHALL enforce instance ownership, generation and lifetime checks and deterministically revoke the instance's handles and listeners at disposal.",
+      "statement_digest": "sha256-ears-utf8-v1:40aac2f42f581458567acc00d1fa22f4530c1a70a6d46faffc4e11c4cefba547",
+      "specification": "specs/wasm-gc-dom-bridge/spec.md#requirement-swb2-004-dom-handle-ownership"
+    },
+    {
+      "id": "SWB2-005",
+      "uid": "506e4055-20bd-4a7a-865f-08e8999bdd04",
+      "statement": "When a Wasm-GC DOM subscription uses an AbortHandle, Selûne Web SHALL deliver normalized immutable event payloads through the v1 host dispatch boundary and suppress work from disposed or aborted subscriptions.",
+      "statement_digest": "sha256-ears-utf8-v1:6cabcdc76ab3e117e165f7b04489e666045e3327a3412347715c3449018e8031",
+      "specification": "specs/wasm-gc-dom-bridge/spec.md#requirement-swb2-005-dom-callback-cancellation"
+    },
+    {
+      "id": "SWB2-006",
+      "uid": "477a334f-e186-4dd6-9a68-9436987ce5b5",
+      "statement": "When a supported browser can stream a CSP-authorized Wasm-GC module, Selûne Web SHALL stream its selected artifact, support an equivalent buffered load for a documented streaming limitation, and meet the published size and startup budgets.",
+      "statement_digest": "sha256-ears-utf8-v1:39443d9c0a94235d3efdfcfc4390d653b37345b84950851765f42d13269fa5cc",
+      "specification": "specs/wasm-gc-dom-bridge/spec.md#requirement-swb2-006-csp-and-streaming-startup"
+    },
+    {
+      "id": "SWB2-007",
+      "uid": "d7721f87-9637-43b9-b412-67e74ab82ca0",
+      "statement": "When an application submits an HttpPort request, Selûne Web SHALL encode its typed method, headers and JSON, text or bytes body and decode the response with distinct status, protocol, codec and transport outcomes.",
+      "statement_digest": "sha256-ears-utf8-v1:e6e018f6ab9269a356e3c6eb5a9742e672d80a099adf7650e1b14d1dd013b323",
+      "specification": "specs/typed-networking/spec.md#requirement-swb2-007-typed-http-requests"
+    },
+    {
+      "id": "SWB2-008",
+      "uid": "2d687f61-f8db-48d1-9738-0f0b5963dd01",
+      "statement": "When an HTTP request is cancelled or reaches its deadline, Selûne Web SHALL abort its live browser attempt and body stream and deliver exactly one terminal outcome across attempts.",
+      "statement_digest": "sha256-ears-utf8-v1:3a0e365e2c74184a38355986a2015c8509982eeda3652ff536090b86ee52091a",
+      "specification": "specs/typed-networking/spec.md#requirement-swb2-008-http-cancellation-and-deadline"
+    },
+    {
+      "id": "SWB2-009",
+      "uid": "70824c24-18c1-49ca-b3f4-dd5d3b96014a",
+      "statement": "When a retryable HTTP failure occurs, Selûne Web SHALL apply a bounded backoff only to replayable requests under the configured attempt and total deadline budgets.",
+      "statement_digest": "sha256-ears-utf8-v1:d6c20f043c6395251adc1f335658272afe545eb855029a9e5f01d67385dd9eb2",
+      "specification": "specs/typed-networking/spec.md#requirement-swb2-009-http-retry-policy"
+    },
+    {
+      "id": "SWB2-010",
+      "uid": "3569c891-c9ad-47bf-9595-f371de317e8d",
+      "statement": "When an HTTP, WebSocket, or SSE request crosses the host boundary, Selûne Web SHALL enforce its configured scheme and exact-origin policy, reject invalid or adapter-owned headers, and preserve browser credential and cross-origin restrictions.",
+      "statement_digest": "sha256-ears-utf8-v1:5506db05b432a0ab37d04ab49fcf21c0414c9d17959c8838f95b81a4c92c0198",
+      "specification": "specs/typed-networking/spec.md#requirement-swb2-010-network-origin-and-header-policy"
+    },
+    {
+      "id": "SWB2-011",
+      "uid": "fb2825ed-d186-4791-84ac-a395dc6af914",
+      "statement": "When an application requests transfer progress, Selûne Web SHALL report supported per-attempt byte observations, identify unknown totals and return a typed capability outcome for unavailable upload or download measurements.",
+      "statement_digest": "sha256-ears-utf8-v1:83b0b477eacf454a86f643327fbcac89fbb86284a5089075ce25046aca0e50c2",
+      "specification": "specs/typed-networking/spec.md#requirement-swb2-011-transfer-progress-capabilities"
+    },
+    {
+      "id": "SWB2-012",
+      "uid": "8df2872b-85ac-4c55-af48-4510ae0a23a0",
+      "statement": "When a WebSocketPort session connects, sends, receives or closes, Selûne Web SHALL enforce typed message codecs and independently bounded inbound and outbound FIFO queues.",
+      "statement_digest": "sha256-ears-utf8-v1:7d03e54449b1b48ba1990c7bee78cf682e40717cf0605cfbc76d586bb49162be",
+      "specification": "specs/typed-networking/spec.md#requirement-swb2-012-websocket-session-and-queue-bounds"
+    },
+    {
+      "id": "SWB2-013",
+      "uid": "8974577f-d73b-455e-be2f-0c242988f67c",
+      "statement": "When an enabled WebSocket heartbeat expires or a retryable disconnect occurs, Selûne Web SHALL use the application's heartbeat codec and bounded reconnect policy and abort that policy on explicit close.",
+      "statement_digest": "sha256-ears-utf8-v1:856d1c37e4e96f6996d3135160a974a6856edffb9849d34ca553384e536eeadd",
+      "specification": "specs/typed-networking/spec.md#requirement-swb2-013-websocket-heartbeat-and-reconnect"
+    },
+    {
+      "id": "SWB2-014",
+      "uid": "5ff22de6-86c7-4c00-8561-b94fea8461c6",
+      "statement": "When SsePort processes a text/event-stream response or reconnects it, Selûne Web SHALL preserve event framing and event-ID semantics, resume with the last committed event ID under a bounded retry policy, and stop on HTTP 204 or cancellation.",
+      "statement_digest": "sha256-ears-utf8-v1:63a629c0aeb2d414c2d33b5bf180c7eb02b56a249390e74d360e63fba4c0ee5d",
+      "specification": "specs/typed-networking/spec.md#requirement-swb2-014-sse-framing-and-resume"
+    },
+    {
+      "id": "SWB2-015",
+      "uid": "571fa308-c3f4-46ec-98c5-6e3c21444113",
+      "statement": "When a test injects mock networking ports, Selûne Web SHALL provide MockHttpPort, MockWebSocketPort and MockSsePort with scripted faults, cancel and retry outcomes and equivalent typed traces on native, js and wasm-gc without network access.",
+      "statement_digest": "sha256-ears-utf8-v1:5c2b2797414521dce6a0dc00b2bcd325654e9ee0b34f38f6738cef45a945590a",
+      "specification": "specs/typed-networking/spec.md#requirement-swb2-015-deterministic-network-mocks"
+    },
+    {
+      "id": "SWB2-016",
+      "uid": "01cd231c-3f64-41a8-9d4c-a2249bc6e188",
+      "statement": "When an application creates a QueryCache key, Selûne Web SHALL derive a canonical structural identity scoped by query schema, decoder version and application-defined data partition.",
+      "statement_digest": "sha256-ears-utf8-v1:f35d5a0d4393746db8f268b7c2c481cf4416dcc1cca42b333e8855e780fabdaf",
+      "specification": "specs/query-cache/spec.md#requirement-swb2-016-canonical-typed-query-keys"
+    },
+    {
+      "id": "SWB2-017",
+      "uid": "62318348-5e35-4270-92a3-890e2e069976",
+      "statement": "When consumers request the same available query, Selûne Web SHALL share one current flight per canonical key and apply completions only to the matching entry generation and flight.",
+      "statement_digest": "sha256-ears-utf8-v1:037c5ec3e12b413f11cb61cf0cb8f12193e59d5c8c020705ba08278c6e90c3ba",
+      "specification": "specs/query-cache/spec.md#requirement-swb2-017-one-shared-query-flight"
+    },
+    {
+      "id": "SWB2-018",
+      "uid": "e9d32b2d-adbe-4880-93df-07ee8aee66ef",
+      "statement": "When a read or collector checks a cache entry, Selûne Web SHALL use injected monotonic time to apply staleTime and gcTime and serve stale data during one background revalidation where data exists.",
+      "statement_digest": "sha256-ears-utf8-v1:f7ce05c59716bb2629041d72cfa0019195dcfd7afdaac4e454cfc3b1149f751a",
+      "specification": "specs/query-cache/spec.md#requirement-swb2-018-query-freshness-and-collection"
+    },
+    {
+      "id": "SWB2-019",
+      "uid": "0364be6a-aa73-4861-8637-24afd8a618e5",
+      "statement": "When an application invalidates an exact key, tag or structural key prefix, Selûne Web SHALL mark only matching entries stale, reject superseded flight completions and schedule at most one replacement per active key when refetch is permitted.",
+      "statement_digest": "sha256-ears-utf8-v1:7506eca0c651b4f4641d8019772d02e1019189292d2ea48bcd65b528447d37f7",
+      "specification": "specs/query-cache/spec.md#requirement-swb2-019-query-tag-and-prefix-invalidation"
+    },
+    {
+      "id": "SWB2-020",
+      "uid": "5dbedba3-9db6-4f62-9c69-9b0d2690a0fa",
+      "statement": "When concurrent optimistic mutations affect a cached key, Selûne Web SHALL keep the confirmed base and deterministic ordered patches, serialize writes with overlapping affected keys, and reapply remaining patches over the accepted base when a mutation settles.",
+      "statement_digest": "sha256-ears-utf8-v1:283952183f1dc11c85b864c5480f9c18c7017581b689fc2a63dd723cdd886981",
+      "specification": "specs/query-cache/spec.md#requirement-swb2-020-optimistic-patch-rollback"
+    },
+    {
+      "id": "SWB2-021",
+      "uid": "f1c9aae0-a353-4d17-bac7-905fec923687",
+      "statement": "When a query depends on another query or requests a new page, Selûne Web SHALL require resolved dependency inputs, reject registered dependency cycles and scope bounded pages by base key and page or cursor identity.",
+      "statement_digest": "sha256-ears-utf8-v1:71cf40a674705e9ca8775068c84f4e872ebd3df0a327055152081831f95db3e0",
+      "specification": "specs/query-cache/spec.md#requirement-swb2-021-dependent-and-paginated-queries"
+    },
+    {
+      "id": "SWB2-022",
+      "uid": "022e7601-b859-47dd-afc1-7d295c5846c5",
+      "statement": "When the application regains focus or connectivity, Selûne Web SHALL deduplicate enabled refresh work for stale active keys under the current visibility and connectivity inputs.",
+      "statement_digest": "sha256-ears-utf8-v1:a6ffbb666159c75f18ed60acd5bddb39f08dc06616a8344fe2a1eae914bd17fd",
+      "specification": "specs/query-cache/spec.md#requirement-swb2-022-focus-and-reconnect-refresh"
+    },
+    {
+      "id": "SWB2-023",
+      "uid": "2a3a9adb-652a-4c63-881f-53b54975f830",
+      "statement": "When QueryCache processes an input or reaches a configured resource cap, Selûne Web SHALL compute state and commands in MoonBit without host promises or handles and enforce entry, page and charged-byte budgets through deterministic eviction or typed admission failure.",
+      "statement_digest": "sha256-ears-utf8-v1:723caf70578ba8c9affdd597095c0e941dd67ebf5bf48a9f12a687eae9fd0317",
+      "specification": "specs/query-cache/spec.md#requirement-swb2-023-bounded-pure-query-state"
+    },
+    {
+      "id": "SWB2-024",
+      "uid": "2543d122-8709-4eed-9713-0f67a284df7d",
+      "statement": "When IndexedDbPort opens a database at a newer supported schema version, Selûne Web SHALL run ordered typed migrations in the versionchange transaction, close superseded connections and surface blocked or cancelled opens without publishing a partial upgrade.",
+      "statement_digest": "sha256-ears-utf8-v1:48c2128eda5b6ca4005bd2304cf96d9680b7b8d7ddfbdf43c53132d8330b831a",
+      "specification": "specs/indexeddb-storage/spec.md#requirement-swb2-024-typed-indexeddb-schema-upgrades"
+    },
+    {
+      "id": "SWB2-025",
+      "uid": "6d471cea-6042-4a7c-8478-53cc1121af53",
+      "statement": "When a typed transaction spans IndexedDB stores, Selûne Web SHALL execute its closed request plan in one transaction with no foreign async waits and publish results only after the transaction completes.",
+      "statement_digest": "sha256-ears-utf8-v1:74b9f2eed97f9370c90b97d37e56b43c90c32b81db670ab27b91f87e27694525",
+      "specification": "specs/indexeddb-storage/spec.md#requirement-swb2-025-atomic-multi-store-transactions"
+    },
+    {
+      "id": "SWB2-026",
+      "uid": "6575f244-b01e-4fbe-9ee9-00c08f060491",
+      "statement": "When a caller requests a typed store or index range, Selûne Web SHALL apply its open or closed bounds and cursor direction and return a bounded ordered page with continuation scoped to its index and query.",
+      "statement_digest": "sha256-ears-utf8-v1:4213029e0f1434ccb82547e9e9c8a524923eba3d59f80b06d55905cb8fb584e7",
+      "specification": "specs/indexeddb-storage/spec.md#requirement-swb2-026-typed-indexed-range-queries"
+    },
+    {
+      "id": "SWB2-027",
+      "uid": "ad8d627e-99ce-47a8-bb9b-637b9ad6ce44",
+      "statement": "When an application stores offline binary data, Selûne Web SHALL support IndexedDB Blob and Uint8Array round trips above five megabytes, expose estimate and persistence outcomes and report quota failure without publishing partial writes.",
+      "statement_digest": "sha256-ears-utf8-v1:f6816a5b5ea23d8b16839fae9b35437ff4b5b759a8ffa403b0136a54a9609068",
+      "specification": "specs/indexeddb-storage/spec.md#requirement-swb2-027-offline-binary-storage-and-quota"
+    },
+    {
+      "id": "SWB2-028",
+      "uid": "04105616-a445-4122-9c29-49e62545f775",
+      "statement": "When a cross-tab storage change commits, Selûne Web SHALL publish a revision or epoch invalidation after completion, reconcile missed notices from durable state and use Web Locks for operations that require exclusive host-level coordination.",
+      "statement_digest": "sha256-ears-utf8-v1:eae7213a979cfe5a01e33b5c92a6ad20c347c627fa4f7e6c35ad8efc546ba580",
+      "specification": "specs/indexeddb-storage/spec.md#requirement-swb2-028-cross-tab-revisions-and-locks"
+    },
+    {
+      "id": "SWB2-029",
+      "uid": "96963ab2-d6e1-48cd-baed-8bec9ee8b4c7",
+      "statement": "When a caller imports an IndexedDB backup, Selûne Web SHALL validate the versioned canonical encoding and SHA-256 checksum before writes and replace the data through one bounded transaction that checks the expected live revision.",
+      "statement_digest": "sha256-ears-utf8-v1:764bc8dbd9b8f16dbfac44ef6df2eac463c507018acd0df3018403ef802eb86a",
+      "specification": "specs/indexeddb-storage/spec.md#requirement-swb2-029-checksummed-backup-and-atomic-restore"
+    },
+    {
+      "id": "SWB2-030",
+      "uid": "4cf6f192-8438-488f-ae82-54a9abf8513d",
+      "statement": "When a test uses MockIndexedDbPort, Selûne Web SHALL reproduce typed transaction, upgrade, quota, range and cross-tab outcomes through fault scripts and deterministic scheduling on native, js and wasm-gc.",
+      "statement_digest": "sha256-ears-utf8-v1:b11f9af70e7e2c88e7a2681aba0e4e1814a0e54a1a1b0ac92dd7a772e2145353",
+      "specification": "specs/indexeddb-storage/spec.md#requirement-swb2-030-deterministic-indexeddb-mock"
+    }
+  ]
+}

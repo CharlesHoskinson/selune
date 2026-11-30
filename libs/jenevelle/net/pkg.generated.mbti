@@ -1,0 +1,733 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/jenevelle/net"
+
+import {
+  "hoskinson/jenevelle/src",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn admit_charged_bytes_clamped(Int32, Int32, Int32) -> (Bool, Int32)
+
+pub fn authorize_credentials(CredentialsMode, ParsedUrl, OriginPolicy) -> Result[Unit, HttpError]
+
+pub fn authorize_http_url(String, OriginPolicy) -> Result[ParsedUrl, HttpError]
+
+pub fn authorize_ws_url(String, CredentialsMode, OriginPolicy) -> Result[ParsedUrl, String]
+
+pub fn canonicalize_origin(String) -> Result[String, String]
+
+pub fn[T, C : NetClock] execute_http_request(Int32, HttpRequest, ResponseDecoder[T], OriginPolicy, C, SeededJitter, NetTraceRecorder?, (RawHttpRequest, (String, TransferProgress) -> Unit, (Result[RawHttpResponse, HttpError]) -> Unit) -> @src.AbortHandle, (TransferProgress) -> Unit, (Result[HttpResponse[T], HttpError]) -> Unit) -> @src.AbortHandle
+
+pub fn grow_retry_delay_clamped(Int32, Int32) -> Int32
+
+pub fn[P : HttpPort, T] http_send(P, HttpRequest, ResponseDecoder[T], on_progress? : (TransferProgress) -> Unit, (Result[HttpResponse[T], HttpError]) -> Unit) -> @src.AbortHandle
+
+pub fn is_forbidden_request_header(String) -> Bool
+
+pub fn is_live_js_net_target() -> Bool
+
+pub fn is_request_replayable(HttpRequest) -> Bool
+
+pub fn is_valid_header_name(String) -> Bool
+
+pub fn is_valid_header_value(String) -> Bool
+
+pub fn is_valid_sse_content_type(String) -> Bool
+
+pub fn net_lexical_compare(String, String) -> Int32
+
+pub fn net_sort_headers_lexical(Array[HttpHeader]) -> Array[HttpHeader]
+
+pub fn net_sort_strings_lexical(Array[String]) -> Array[String]
+
+pub fn net_utf8_byte_len(String) -> Int32
+
+pub fn parse_absolute_url(String) -> Result[ParsedUrl, String]
+
+pub fn parse_and_resolve_url(String, String) -> Result[ParsedUrl, String]
+
+pub fn parse_retry_after_ms(Array[HttpHeader], Int32) -> Int32?
+
+pub fn resolve_redirect_policy(RedirectPolicy?, OriginPolicy) -> Result[RedirectPolicy, HttpError]
+
+pub fn[C : NetClock] run_sse_session(Int32, SseRequest, OriginPolicy, C, SeededJitter, NetTraceRecorder?, (Int32, SseAdapterKind, String, Array[HttpHeader], CredentialsMode, RedirectPolicy, String?, SseEpochCallbacks) -> SseEpochTransport, (SseSessionEvent) -> Unit) -> SseSession
+
+pub fn[C : NetClock] run_ws_session(Int32, WsConfig, OriginPolicy, C, SeededJitter, NetTraceRecorder?, (Int32, String, Array[String], WsEpochCallbacks) -> WsEpochTransport, (WsEvent) -> Unit) -> WsSession
+
+pub fn select_sse_adapter(SseRequest, OriginPolicy) -> Result[(SseAdapterKind, RedirectPolicy), SseError]
+
+pub fn validate_http_capabilities(HttpRequest, OriginPolicy, ParsedUrl) -> Result[(HttpAdapterChoice, RedirectPolicy), HttpError]
+
+pub fn validate_request_headers(Array[HttpHeader], OriginPolicy, extra_forbidden? : Array[String]) -> Result[Array[HttpHeader], HttpError]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct AttemptId {
+  value : Int32
+}
+
+pub struct BrowserHttpPort {
+  // private fields
+}
+pub fn BrowserHttpPort::new(OriginPolicy, jitter_seed? : Int32) -> Self
+pub fn[T] BrowserHttpPort::send(Self, HttpRequest, ResponseDecoder[T], on_progress? : (TransferProgress) -> Unit, (Result[HttpResponse[T], HttpError]) -> Unit) -> @src.AbortHandle
+pub impl HttpPort for BrowserHttpPort
+
+pub struct BrowserNetClock {
+  // private fields
+}
+pub fn BrowserNetClock::new() -> Self
+pub impl NetClock for BrowserNetClock
+
+pub struct BrowserSsePort {
+  // private fields
+}
+pub fn BrowserSsePort::new(OriginPolicy, jitter_seed? : Int32) -> Self
+pub fn BrowserSsePort::open(Self, SseRequest, (SseSessionEvent) -> Unit) -> SseSession
+pub impl SsePort for BrowserSsePort
+
+pub struct BrowserWebSocketPort {
+  // private fields
+}
+pub fn BrowserWebSocketPort::connect(Self, WsConfig, (WsEvent) -> Unit) -> WsSession
+pub fn BrowserWebSocketPort::new(OriginPolicy, jitter_seed? : Int32) -> Self
+pub impl WebSocketPort for BrowserWebSocketPort
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CredentialsMode {
+  SameOrigin
+  Omit
+  Include(approved_origin~ : String)
+}
+
+pub struct FakeNetClock {
+  // private fields
+}
+pub fn FakeNetClock::advance_by(Self, Int32) -> Int32
+pub fn FakeNetClock::advance_to(Self, Int32) -> Int32
+pub fn FakeNetClock::clear_timeout(Self, Int32) -> Unit
+pub fn FakeNetClock::new(start_ms? : Int32) -> Self
+pub fn FakeNetClock::next_deadline_ms(Self) -> Int32?
+pub fn FakeNetClock::now_ms(Self) -> Int32
+pub fn FakeNetClock::pending_count(Self) -> Int32
+pub fn FakeNetClock::schedule_at(Self, Int32, () -> Unit) -> Int32
+pub fn FakeNetClock::set_timeout(Self, Int32, () -> Unit) -> Int32
+pub fn FakeNetClock::step(Self, Int32) -> Int32
+pub fn FakeNetClock::step_until(Self, Int32) -> Bool
+pub impl NetClock for FakeNetClock
+
+#derive(Eq, @debug.Debug)
+pub(all) enum HttpAdapterChoice {
+  StrictFetch
+  PolicyGatedXhr
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum HttpBody {
+  Empty
+  Text(String)
+  Json(@json.Json)
+  BytesBody(Bytes)
+  NonReplayableStream(Int32)
+}
+pub fn HttpBody::default_content_type(Self) -> String?
+pub fn HttpBody::encode_bytes(Self) -> Bytes
+pub fn HttpBody::encoded_byte_len(Self) -> Int32
+pub fn HttpBody::is_replayable(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) enum HttpError {
+  HttpStatus(code~ : Int32, headers~ : Array[HttpHeader], body~ : Bytes)
+  ProtocolError(String)
+  CodecError(String)
+  TransportError(String)
+  OpaqueResponse
+  RedirectDenied(String)
+  PolicyDenied(String)
+  Timeout
+  Cancelled
+  UnsupportedCapability(String)
+  UnsupportedTarget(String)
+}
+pub fn HttpError::trace_tag(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HttpHeader {
+  name : String
+  value : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum HttpMethod {
+  Get
+  Head
+  Post
+  Put
+  Patch
+  Delete
+  Options
+}
+pub fn HttpMethod::is_safe_read(Self) -> Bool
+pub fn HttpMethod::to_wire_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HttpRequest {
+  http_method : HttpMethod
+  url : String
+  headers : Array[HttpHeader]
+  body : HttpBody
+  credentials : CredentialsMode
+  redirect_policy : RedirectPolicy?
+  deadline_ms : Int32
+  max_response_bytes : Int32
+  retry_policy : RetryPolicy
+  idempotency : IdempotencyContract?
+  progress_mode : ProgressMode
+  adapter : HttpAdapterChoice
+}
+pub fn HttpRequest::new(HttpMethod, String, headers? : Array[HttpHeader], body? : HttpBody, credentials? : CredentialsMode, redirect_policy? : RedirectPolicy?, deadline_ms? : Int32, max_response_bytes? : Int32, retry_policy? : RetryPolicy, idempotency? : IdempotencyContract?, progress_mode? : ProgressMode, adapter? : HttpAdapterChoice) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HttpResponse[T] {
+  status : Int32
+  headers : Array[HttpHeader]
+  body : T
+  attempt_id : AttemptId
+  url : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct IdempotencyContract {
+  key : String
+  header_name : String
+}
+pub fn IdempotencyContract::new(String, header_name? : String) -> Self
+
+pub struct IncrementalUtf8Decoder {
+  // private fields
+}
+pub fn IncrementalUtf8Decoder::feed(Self, Bytes) -> String
+pub fn IncrementalUtf8Decoder::finish(Self) -> String
+pub fn IncrementalUtf8Decoder::new() -> Self
+
+pub struct MockHttpPort {
+  // private fields
+}
+pub fn MockHttpPort::active_reader_count(Self) -> Int32
+pub fn MockHttpPort::browser_transport_calls(Self) -> Int32
+pub fn MockHttpPort::dispatched_requests(Self) -> Array[RawHttpRequest]
+pub fn MockHttpPort::disposed_reader_count(Self) -> Int32
+pub fn MockHttpPort::inject_stale_completion(Self, Int32, Result[RawHttpResponse, HttpError]) -> Bool
+pub fn MockHttpPort::inject_stale_progress(Self, Int32, String, TransferProgress) -> Bool
+pub fn MockHttpPort::new(OriginPolicy, FakeNetClock, jitter_seed? : Int32, trace? : NetTraceRecorder) -> Self
+pub fn MockHttpPort::push_script(Self, MockHttpScript) -> Unit
+pub fn[T] MockHttpPort::send(Self, HttpRequest, ResponseDecoder[T], on_progress? : (TransferProgress) -> Unit, (Result[HttpResponse[T], HttpError]) -> Unit) -> @src.AbortHandle
+pub fn MockHttpPort::trace_recorder(Self) -> NetTraceRecorder
+pub impl HttpPort for MockHttpPort
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MockHttpScript {
+  Respond(status~ : Int32, headers~ : Array[HttpHeader], chunks~ : Array[Bytes], initial_delay_ms~ : Int32, chunk_delay_ms~ : Int32, total_bytes~ : Int32?, upload_steps~ : Array[Int32])
+  FailTransport(delay_ms~ : Int32, message~ : String)
+  FailOpaque(delay_ms~ : Int32)
+  FailRedirect(delay_ms~ : Int32, location~ : String)
+  FailBodyMidStream(headers~ : Array[HttpHeader], initial_chunks~ : Array[Bytes], chunk_delay_ms~ : Int32, fail_delay_ms~ : Int32, message~ : String)
+  HangForever
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MockSseAttemptScript {
+  StreamChunks(status~ : Int32, content_type~ : String, chunks~ : Array[Bytes], open_delay_ms~ : Int32, chunk_delay_ms~ : Int32, end_with_eof~ : Bool)
+  Respond204(delay_ms~ : Int32)
+  FailTransport(delay_ms~ : Int32, message~ : String)
+}
+
+pub struct MockSsePort {
+  // private fields
+}
+pub fn MockSsePort::browser_transport_calls(Self) -> Int32
+pub fn MockSsePort::chunks_delivered(Self) -> Int32
+pub fn MockSsePort::new(OriginPolicy, FakeNetClock, jitter_seed? : Int32, trace? : NetTraceRecorder) -> Self
+pub fn MockSsePort::open(Self, SseRequest, (SseSessionEvent) -> Unit) -> SseSession
+pub fn MockSsePort::push_attempt_script(Self, MockSseAttemptScript) -> Unit
+pub fn MockSsePort::recorded_attempts(Self) -> Array[MockSseRecordedAttempt]
+pub fn MockSsePort::trace_recorder(Self) -> NetTraceRecorder
+pub impl SsePort for MockSsePort
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MockSseRecordedAttempt {
+  epoch : Int32
+  adapter : SseAdapterKind
+  url : String
+  headers : Array[HttpHeader]
+  last_event_id : String?
+}
+
+pub struct MockWebSocketPort {
+  // private fields
+}
+pub fn MockWebSocketPort::browser_transport_calls(Self) -> Int32
+pub fn MockWebSocketPort::connect(Self, WsConfig, (WsEvent) -> Unit) -> WsSession
+pub fn MockWebSocketPort::connect_attempts(Self, Int32) -> Int32
+pub fn MockWebSocketPort::inject_disconnect(Self, Int32, Int32, WsCloseReason, Bool) -> Bool
+pub fn MockWebSocketPort::inject_heartbeat_expiry(Self, Int32, Int32) -> Bool
+pub fn MockWebSocketPort::inject_inbound(Self, Int32, Int32, WsMessage) -> Bool
+pub fn MockWebSocketPort::new(OriginPolicy, FakeNetClock, jitter_seed? : Int32, trace? : NetTraceRecorder) -> Self
+pub fn MockWebSocketPort::push_attempt_script(Self, MockWsAttemptScript) -> Unit
+pub fn MockWebSocketPort::recorded_sent_frames(Self, Int32) -> Array[(Int32, WsMessage)]
+pub fn MockWebSocketPort::set_buffered_amount(Self, Int32, Int32) -> Unit
+pub fn MockWebSocketPort::trace_recorder(Self) -> NetTraceRecorder
+pub impl WebSocketPort for MockWebSocketPort
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MockWsAttemptScript {
+  OpenWith(delay_ms~ : Int32, subprotocol~ : String)
+  FailConnect(delay_ms~ : Int32, message~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum NetTraceEvent {
+  HttpDispatched(request_id~ : Int32, attempt_id~ : Int32, http_method~ : String, url~ : String, adapter~ : String, at_ms~ : Int32)
+  HttpProgress(request_id~ : Int32, attempt_id~ : Int32, direction~ : String, loaded_bytes~ : Int32, total_bytes~ : Int32?, at_ms~ : Int32)
+  HttpRetryScheduled(request_id~ : Int32, next_attempt~ : Int32, delay_ms~ : Int32, at_ms~ : Int32)
+  HttpRetryCancelled(request_id~ : Int32, at_ms~ : Int32)
+  HttpTerminal(request_id~ : Int32, attempt_id~ : Int32, outcome~ : String, at_ms~ : Int32)
+  HttpResourceDisposed(request_id~ : Int32, attempt_id~ : Int32, reason~ : String, at_ms~ : Int32)
+  WsConnecting(session_id~ : Int32, epoch~ : Int32, url~ : String, at_ms~ : Int32)
+  WsOpened(session_id~ : Int32, epoch~ : Int32, subprotocol~ : String, at_ms~ : Int32)
+  WsSent(session_id~ : Int32, epoch~ : Int32, bytes~ : Int32, at_ms~ : Int32)
+  WsSendRejected(session_id~ : Int32, reason~ : String, at_ms~ : Int32)
+  WsReceived(session_id~ : Int32, epoch~ : Int32, bytes~ : Int32, at_ms~ : Int32)
+  WsStaleIgnored(session_id~ : Int32, stale_epoch~ : Int32, current_epoch~ : Int32, kind~ : String, at_ms~ : Int32)
+  WsHeartbeatSent(session_id~ : Int32, epoch~ : Int32, at_ms~ : Int32)
+  WsHeartbeatExpired(session_id~ : Int32, epoch~ : Int32, at_ms~ : Int32)
+  WsReconnectScheduled(session_id~ : Int32, next_epoch~ : Int32, delay_ms~ : Int32, at_ms~ : Int32)
+  WsOldMessagesDiscarded(session_id~ : Int32, epoch~ : Int32, count~ : Int32, at_ms~ : Int32)
+  WsClosed(session_id~ : Int32, epoch~ : Int32, reason~ : String, at_ms~ : Int32)
+  SseConnecting(session_id~ : Int32, epoch~ : Int32, url~ : String, last_event_id~ : String?, adapter~ : String, at_ms~ : Int32)
+  SseOpened(session_id~ : Int32, epoch~ : Int32, content_type~ : String, at_ms~ : Int32)
+  SseEventAdmitted(session_id~ : Int32, epoch~ : Int32, event_type~ : String, id~ : String?, data_bytes~ : Int32, at_ms~ : Int32)
+  SseQueuePaused(session_id~ : Int32, epoch~ : Int32, committed_id~ : String?, at_ms~ : Int32)
+  SseReconnectScheduled(session_id~ : Int32, next_epoch~ : Int32, delay_ms~ : Int32, last_event_id~ : String?, at_ms~ : Int32)
+  SseStopped(session_id~ : Int32, epoch~ : Int32, reason~ : String, at_ms~ : Int32)
+}
+pub fn NetTraceEvent::to_canonical_line(Self) -> String
+
+pub struct NetTraceRecorder {
+  // private fields
+}
+pub fn NetTraceRecorder::clear(Self) -> Unit
+pub fn NetTraceRecorder::events(Self) -> Array[NetTraceEvent]
+pub fn NetTraceRecorder::new() -> Self
+pub fn NetTraceRecorder::record(Self, NetTraceEvent) -> Unit
+pub fn NetTraceRecorder::to_canonical_lines(Self) -> Array[String]
+pub fn NetTraceRecorder::to_canonical_transcript(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OriginPolicy {
+  base_url : String
+  allowed_origins : Array[String]
+  allowed_schemes : Array[String]
+  allow_insecure_http : Bool
+  allow_insecure_ws : Bool
+  credentialed_origins : Array[String]
+  redirect_policy : RedirectPolicy
+  allowed_duplicate_headers : Array[String]
+  allow_xhr_upload_adapter : Bool
+  connect_src_origins : Array[String]
+}
+pub fn OriginPolicy::strict(String, allowed_origins? : Array[String], credentialed_origins? : Array[String], allow_insecure_http? : Bool, allow_insecure_ws? : Bool, redirect_policy? : RedirectPolicy, allow_xhr_upload_adapter? : Bool, connect_src_origins? : Array[String]) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ParsedUrl {
+  scheme : String
+  host : String
+  port : Int32?
+  origin : String
+  path_and_query : String
+  canonical_url : String
+  redacted_url : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProgressMode {
+  NoProgress
+  DownloadOnly
+  UploadRequired
+  Bidirectional
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RawHttpRequest {
+  request_id : RequestId
+  attempt_id : AttemptId
+  http_method : HttpMethod
+  url : String
+  redacted_url : String
+  headers : Array[HttpHeader]
+  body_bytes : Bytes
+  has_body : Bool
+  credentials : CredentialsMode
+  redirect_policy : RedirectPolicy
+  max_response_bytes : Int32
+  progress_mode : ProgressMode
+  adapter : HttpAdapterChoice
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RawHttpResponse {
+  status : Int32
+  headers : Array[HttpHeader]
+  body : Bytes
+  final_url : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RedirectPolicy {
+  Deny
+  AllowBrowserManaged
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RequestId {
+  value : Int32
+}
+
+pub(all) struct ResponseDecoder[T] {
+  kind : ResponseDecoderKind
+  decode : (Bytes) -> Result[T, String]
+}
+pub fn ResponseDecoder::bytes() -> Self[Bytes]
+pub fn ResponseDecoder::json() -> Self[@json.Json]
+pub fn[T] ResponseDecoder::json_with((@json.Json) -> Result[T, String]) -> Self[T]
+pub fn ResponseDecoder::text() -> Self[String]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ResponseDecoderKind {
+  DecodeJson
+  DecodeText
+  DecodeBytes
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RetryPolicy {
+  max_attempts : Int32
+  initial_delay_ms : Int32
+  max_delay_ms : Int32
+  jitter_percent : Int32
+  retryable_statuses : Array[Int32]
+  retry_on_transport_error : Bool
+  retry_on_timeout : Bool
+  honor_retry_after : Bool
+  max_retry_after_ms : Int32
+}
+pub fn RetryPolicy::bounded(max_attempts? : Int32, initial_delay_ms? : Int32, max_delay_ms? : Int32, jitter_percent? : Int32, retryable_statuses? : Array[Int32], retry_on_transport_error? : Bool, retry_on_timeout? : Bool, honor_retry_after? : Bool, max_retry_after_ms? : Int32) -> Self
+pub fn RetryPolicy::none() -> Self
+
+pub struct SeededJitter {
+  // private fields
+}
+pub fn SeededJitter::apply_jitter(Self, Int32, Int32, Int32) -> Int32
+pub fn SeededJitter::new(Int32) -> Self
+pub fn SeededJitter::next_int_bound(Self, Int32) -> Int32
+pub fn SeededJitter::next_u32(Self) -> UInt32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SseAdapterKind {
+  FetchStream
+  EventSourceNative
+}
+pub fn SseAdapterKind::trace_name(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SseAdapterPreference {
+  AutoSelect
+  FetchStreamSse
+  NativeEventSource
+}
+
+pub(all) struct SseEpochCallbacks {
+  on_open : (Int32, String) -> Unit
+  on_chunk : (Bytes) -> Unit
+  on_native_event : (String, String, String?) -> Unit
+  on_eof : () -> Unit
+  on_error : (SseError) -> Unit
+}
+
+pub(all) struct SseEpochTransport {
+  set_paused : (Bool) -> Unit
+  abort : @src.AbortHandle
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SseError {
+  NoContent204
+  Cancelled
+  InvalidMediaType(String)
+  HttpStatus(Int32)
+  PolicyDenied(String)
+  UnsupportedCapability(String)
+  UnsupportedTarget(String)
+  TransportError(String)
+  LimitExceeded(String)
+  IdleTimeout
+  ReconnectExhausted
+}
+pub fn SseError::trace_tag(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SseEvent {
+  event_type : String
+  data : String
+  id : String?
+  retry_ms : Int32?
+}
+pub fn SseEvent::charged_bytes(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SseIdUpdate {
+  NoIdUpdate
+  SetId(String)
+  ClearId
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SseLimits {
+  max_line_bytes : Int32
+  max_event_bytes : Int32
+  max_pending_events : Int32
+  max_pending_bytes : Int32
+}
+pub fn SseLimits::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SseParsedBlock {
+  EventBlock(event~ : SseEvent, id_update~ : SseIdUpdate)
+  IdOnlyBlock(id_update~ : SseIdUpdate, retry_ms~ : Int32?)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SseRequest {
+  url : String
+  headers : Array[HttpHeader]
+  credentials : CredentialsMode
+  redirect_policy : RedirectPolicy?
+  initial_last_event_id : String?
+  preferred_adapter : SseAdapterPreference
+  allow_fetch_fallback : Bool
+  require_app_retry_control : Bool
+  retry_policy : SseRetryPolicy
+  limits : SseLimits
+  event_names : Array[String]
+}
+pub fn SseRequest::new(String, headers? : Array[HttpHeader], credentials? : CredentialsMode, redirect_policy? : RedirectPolicy?, initial_last_event_id? : String?, preferred_adapter? : SseAdapterPreference, allow_fetch_fallback? : Bool, require_app_retry_control? : Bool, retry_policy? : SseRetryPolicy, limits? : SseLimits, event_names? : Array[String]) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SseRetryPolicy {
+  max_attempts : Int32
+  initial_delay_ms : Int32
+  min_retry_ms : Int32
+  max_retry_ms : Int32
+  jitter_percent : Int32
+  idle_timeout_ms : Int32
+}
+pub fn SseRetryPolicy::bounded(max_attempts? : Int32, initial_delay_ms? : Int32, min_retry_ms? : Int32, max_retry_ms? : Int32, jitter_percent? : Int32, idle_timeout_ms? : Int32) -> Self
+
+pub struct SseSession {
+  // private fields
+}
+pub fn SseSession::abort_handle(Self) -> @src.AbortHandle
+pub fn SseSession::cancel(Self) -> Unit
+pub fn SseSession::committed_last_event_id(Self) -> String?
+pub fn SseSession::current_epoch(Self) -> StreamEpoch
+pub fn SseSession::drain_pending(Self) -> Array[SseEvent]
+pub fn SseSession::is_stopped(Self) -> Bool
+pub fn SseSession::pending_event_bytes(Self) -> Int32
+pub fn SseSession::pending_event_count(Self) -> Int32
+pub fn SseSession::selected_adapter(Self) -> SseAdapterKind?
+pub fn SseSession::session_id(Self) -> Int32
+pub fn SseSession::set_consumer_paused(Self, Bool) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SseSessionEvent {
+  SseOpenedEvent(epoch~ : StreamEpoch, adapter~ : SseAdapterKind)
+  SseMessage(epoch~ : StreamEpoch, event~ : SseEvent)
+  SseReconnecting(epoch~ : StreamEpoch, delay_ms~ : Int32, last_event_id~ : String?)
+  SseStoppedEvent(epoch~ : StreamEpoch, reason~ : SseError)
+}
+
+pub struct SseStreamParser {
+  // private fields
+}
+pub fn SseStreamParser::feed_chunk(Self, Bytes) -> Result[Array[SseParsedBlock], String]
+pub fn SseStreamParser::finish_eof(Self) -> Unit
+pub fn SseStreamParser::new(limits? : SseLimits, min_retry_ms? : Int32, max_retry_ms? : Int32) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StreamEpoch {
+  value : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TransferProgress {
+  loaded_bytes : Int32
+  total_bytes : Int32?
+  attempt_id : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WsCloseReason {
+  NormalClose(code~ : Int32, reason~ : String)
+  ExplicitClose
+  InboundQueueOverflow
+  HeartbeatTimeout
+  SubprotocolMismatch(expected~ : Array[String], actual~ : String)
+  CodecError(String)
+  PolicyDenied(String)
+  TransportError(String)
+  ReconnectExhausted
+  UnsupportedTarget(String)
+}
+pub fn WsCloseReason::trace_tag(Self) -> String
+
+pub(all) struct WsCodec[T] {
+  encode : (T) -> Result[WsMessage, String]
+  decode : (WsMessage) -> Result[T, String]
+}
+pub fn WsCodec::binary() -> Self[Bytes]
+pub fn WsCodec::json() -> Self[@json.Json]
+pub fn WsCodec::text() -> Self[String]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WsConfig {
+  url : String
+  subprotocols : Array[String]
+  credentials : CredentialsMode
+  limits : WsQueueLimits
+  heartbeat : WsHeartbeatConfig
+  reconnect : WsReconnectConfig
+}
+pub fn WsConfig::new(String, subprotocols? : Array[String], credentials? : CredentialsMode, limits? : WsQueueLimits, heartbeat? : WsHeartbeatConfig, reconnect? : WsReconnectConfig) -> Self
+
+pub(all) struct WsEpochCallbacks {
+  on_open : (String) -> Unit
+  on_message : (WsMessage) -> Unit
+  on_close : (WsCloseReason, Bool) -> Unit
+  on_heartbeat_timeout_inject : () -> Unit
+}
+
+pub(all) struct WsEpochTransport {
+  send : (WsMessage) -> Bool
+  buffered_amount : () -> Int32
+  close : (Int32, String) -> Unit
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WsEvent {
+  Opened(epoch~ : StreamEpoch, subprotocol~ : String)
+  Message(epoch~ : StreamEpoch, message~ : WsMessage)
+  Reconnecting(epoch~ : StreamEpoch, delay_ms~ : Int32)
+  Closed(epoch~ : StreamEpoch, reason~ : WsCloseReason)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WsHeartbeatConfig {
+  enabled : Bool
+  interval_ms : Int32
+  timeout_ms : Int32
+  ping_payload : WsMessage
+  expected_pong : WsMessage
+}
+pub fn WsHeartbeatConfig::app_level(interval_ms? : Int32, timeout_ms? : Int32, ping_payload? : WsMessage, expected_pong? : WsMessage) -> Self
+pub fn WsHeartbeatConfig::disabled() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WsMessage {
+  Text(String)
+  Binary(Bytes)
+}
+pub fn WsMessage::encoded_byte_len(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WsQueueLimits {
+  max_outbound_messages : Int32
+  max_outbound_bytes : Int32
+  max_inbound_messages : Int32
+  max_inbound_bytes : Int32
+  max_frame_bytes : Int32
+  outbound_high_water_bytes : Int32
+  outbound_low_water_bytes : Int32
+}
+pub fn WsQueueLimits::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WsReconnectConfig {
+  enabled : Bool
+  max_attempts : Int32
+  initial_delay_ms : Int32
+  max_delay_ms : Int32
+  jitter_percent : Int32
+}
+pub fn WsReconnectConfig::bounded(max_attempts? : Int32, initial_delay_ms? : Int32, max_delay_ms? : Int32, jitter_percent? : Int32) -> Self
+pub fn WsReconnectConfig::disabled() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WsSendResult {
+  Accepted
+  QueueFull
+  FrameTooLarge
+  NotOpen
+  CodecError(String)
+}
+
+pub struct WsSession {
+  // private fields
+}
+pub fn WsSession::abort_handle(Self) -> @src.AbortHandle
+pub fn WsSession::close(Self) -> Unit
+pub fn WsSession::current_epoch(Self) -> StreamEpoch
+pub fn WsSession::drain_inbound(Self) -> Array[WsMessage]
+pub fn WsSession::flush_outbound(Self) -> Int32
+pub fn WsSession::inbound_queue_len(Self) -> Int32
+pub fn WsSession::inbound_queued_bytes(Self) -> Int32
+pub fn WsSession::outbound_queue_len(Self) -> Int32
+pub fn WsSession::outbound_queued_bytes(Self) -> Int32
+pub fn WsSession::send(Self, WsMessage) -> WsSendResult
+pub fn[T] WsSession::send_typed(Self, WsCodec[T], T) -> WsSendResult
+pub fn WsSession::session_id(Self) -> Int32
+pub fn WsSession::set_inbound_paused(Self, Bool) -> Unit
+pub fn WsSession::state(Self) -> WsState
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WsState {
+  Connecting
+  Open
+  Closing
+  ReconnectWait
+  Closed
+}
+
+// Type aliases
+
+// Traits
+pub(open) trait HttpPort {
+  fn send_raw(Self, HttpRequest, (TransferProgress) -> Unit, (Result[HttpResponse[Bytes], HttpError]) -> Unit) -> @src.AbortHandle
+}
+
+pub(open) trait NetClock {
+  fn now_ms(Self) -> Int32
+  fn set_timeout(Self, Int32, () -> Unit) -> Int32
+  fn clear_timeout(Self, Int32) -> Unit
+}
+
+pub(open) trait SsePort {
+  fn open(Self, SseRequest, (SseSessionEvent) -> Unit) -> SseSession
+}
+
+pub(open) trait WebSocketPort {
+  fn connect(Self, WsConfig, (WsEvent) -> Unit) -> WsSession
+}

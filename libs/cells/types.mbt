@@ -168,6 +168,157 @@ pub fn HubConfig::default(
 }
 
 ///|
+pub const DEFAULT_TIMEOUT_MS : Int = 120_000
+
+///|
+pub const MIN_TIMEOUT_MS : Int = 1_000
+
+///|
+pub const MAX_TIMEOUT_MS : Int = 1_800_000
+
+///|
+pub const DEFAULT_TASKS_MAX : Int = 256
+
+///|
+pub const MIN_TASKS_MAX : Int = 64
+
+///|
+pub const MAX_TASKS_MAX : Int = 2048
+
+///|
+/// Configurable validation resource & timeout policy for `land`, `land-batch`, and `run`.
+#derive(Eq, Debug)
+pub(all) struct ValidationPolicy {
+  timeout_ms : Int
+  tasks_max : Int
+}
+
+///|
+pub fn ValidationPolicy::default() -> ValidationPolicy {
+  { timeout_ms: DEFAULT_TIMEOUT_MS, tasks_max: DEFAULT_TASKS_MAX }
+}
+
+///|
+fn parse_strict_positive_int(raw : String) -> Int? {
+  if raw.length() == 0 {
+    return None
+  }
+  let mut acc = 0L
+  let mut i = 0
+  while i < raw.length() {
+    let ch = raw[i].to_int()
+    if ch < 48 || ch > 57 {
+      return None
+    }
+    acc = acc * 10L + (ch - 48).to_int64()
+    if acc > 2_147_483_647L {
+      return None
+    }
+    i = i + 1
+  }
+  if acc <= 0L {
+    return None
+  }
+  Some(acc.to_int())
+}
+
+///|
+pub fn validate_timeout_ms(value : Int) -> Result[Int, CellError] {
+  if value < MIN_TIMEOUT_MS || value > MAX_TIMEOUT_MS {
+    return Err(
+      UsageError(
+        "--timeout-ms must be an integer in [" +
+        MIN_TIMEOUT_MS.to_string() +
+        ", " +
+        MAX_TIMEOUT_MS.to_string() +
+        "], got " +
+        value.to_string(),
+      ),
+    )
+  }
+  Ok(value)
+}
+
+///|
+pub fn validate_tasks_max(value : Int) -> Result[Int, CellError] {
+  if value < MIN_TASKS_MAX || value > MAX_TASKS_MAX {
+    return Err(
+      UsageError(
+        "--tasks-max must be an integer in [" +
+        MIN_TASKS_MAX.to_string() +
+        ", " +
+        MAX_TASKS_MAX.to_string() +
+        "], got " +
+        value.to_string(),
+      ),
+    )
+  }
+  Ok(value)
+}
+
+///|
+pub fn parse_timeout_ms(raw : String) -> Result[Int, CellError] {
+  match parse_strict_positive_int(raw) {
+    Some(v) => validate_timeout_ms(v)
+    None =>
+      Err(
+        UsageError(
+          "invalid --timeout-ms '" +
+          raw +
+          "': expected positive integer in [" +
+          MIN_TIMEOUT_MS.to_string() +
+          ", " +
+          MAX_TIMEOUT_MS.to_string() +
+          "]",
+        ),
+      )
+  }
+}
+
+///|
+pub fn parse_tasks_max(raw : String) -> Result[Int, CellError] {
+  match parse_strict_positive_int(raw) {
+    Some(v) => validate_tasks_max(v)
+    None =>
+      Err(
+        UsageError(
+          "invalid --tasks-max '" +
+          raw +
+          "': expected positive integer in [" +
+          MIN_TASKS_MAX.to_string() +
+          ", " +
+          MAX_TASKS_MAX.to_string() +
+          "]",
+        ),
+      )
+  }
+}
+
+///|
+pub fn ValidationPolicy::new(
+  timeout_ms? : Int = DEFAULT_TIMEOUT_MS,
+  tasks_max? : Int = DEFAULT_TASKS_MAX,
+) -> Result[ValidationPolicy, CellError] {
+  let valid_timeout = match validate_timeout_ms(timeout_ms) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let valid_tasks = match validate_tasks_max(tasks_max) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  Ok({ timeout_ms: valid_timeout, tasks_max: valid_tasks })
+}
+
+///|
+pub fn ValidationPolicy::apply_to_sandbox(
+  self : ValidationPolicy,
+  base? : SandboxPolicy = SandboxPolicy::default(),
+) -> SandboxPolicy {
+  { ..base, tasks_max: self.tasks_max }
+}
+
+///|
 /// Per-cell sandbox, rlimit, and cgroup limits (Sec 5, Gap 25 hardened).
 #derive(Eq, Debug)
 pub(all) struct SandboxPolicy {
@@ -199,7 +350,7 @@ pub fn SandboxPolicy::default() -> SandboxPolicy {
     hostname: "cell-sandbox",
     memory_max_mb: 4096,
     memory_swap_max_mb: 512,
-    tasks_max: 256,
+    tasks_max: DEFAULT_TASKS_MAX,
     cpu_quota_pct: 200,
     enable_rlimits: true,
     rlimit_nofile: 1024,
@@ -335,6 +486,7 @@ pub(all) enum CellError {
   TreeMismatch(expected~ : String, actual~ : String)
   UnmanagedWorktreeProtected(path~ : String)
   LiveCellsActive(String)
+  UsageError(String)
 }
 
 ///|

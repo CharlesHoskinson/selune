@@ -1,8 +1,83 @@
 // Generated using `moon info`, DON'T EDIT IT
 package "hoskinson/selunecraft/src/web"
 
+import {
+  "hoskinson/jenevelle/idb",
+  "hoskinson/jenevelle/src",
+  "hoskinson/selunecraft/src/browser",
+  "hoskinson/selunecraft/src/menu_widgets",
+  "hoskinson/selunecraft/src/world",
+  "moonbitlang/core/debug",
+}
+
 // Values
+pub const IDB_BACKUP_FORMAT : String = "selunecraft-idb-backup/1"
+
+pub const IDB_DB_NAME : String = "selunecraft-worlds-idb"
+
+pub const IDB_MIGRATION_RECORD_KEY : String = "legacy_local_storage_v1"
+
+pub const IDB_SCHEMA_VERSION : Int32 = 2
+
+pub const IDB_SCHEMA_VERSION_V1 : Int32 = 1
+
+pub const IDB_SLOT_INDEX_KEY : String = "directory"
+
+pub const IDB_STORE_MIGRATION_STATE : String = "migration_state"
+
+pub const IDB_STORE_SLOT_INDEX : String = "slot_index"
+
+pub const IDB_STORE_WORLD_CHUNKS : String = "world_chunks"
+
+pub const IDB_STORE_WORLD_META : String = "world_meta"
+
+pub const IDB_WORLD_LOCK_NAME : String = "selunecraft:worlds"
+
+pub const IDB_WORLD_RECORD_SCHEMA : String = "selunecraft-idb-world/1"
+
+pub const LEGACY_SAVE_KEY : String = "selunecraft-save-v2"
+
+pub const MAX_SLOT_REV : Int32 = 1000000
+
 pub const SAVE_SCHEMA : String = "selunecraft-save/2"
+
+pub const WORLD_CHUNK_BINARY_BYTES : Int32 = 24592
+
+pub const WORLD_CHUNK_FORMAT_VERSION : Int32 = 1
+
+pub const WORLD_CHUNK_HEADER_BYTES : Int32 = 16
+
+pub const WORLD_INDEX_KEY : String = "selunecraft-worlds-v3"
+
+pub const WORLD_MIGRATED_KEY : String = "selunecraft:slots:migrated_v2"
+
+pub const WORLD_SLOT_PREFIX : String = "selunecraft-world-"
+
+pub fn allocate_unique_world_identity(@browser.StoragePort, String, String) -> (String, String)
+
+pub fn allocate_unique_world_identity_with_tag(@browser.StoragePort, String, String, String) -> (String, String)
+
+pub fn apply_world_snapshot_to_engine(WorldSnapshot) -> Result[UInt64, String]
+
+pub fn browser_host_boot() -> Unit
+
+pub fn browser_host_remount() -> Unit
+
+pub fn browser_host_unmount() -> Unit
+
+pub fn capture_active_world_save_request(expected_rev? : Int32, only_changed_chunks? : Bool, replace_all_chunks? : Bool, set_active? : Bool) -> WorldSaveRequest
+
+pub fn capture_active_world_snapshot(only_changed_chunks? : Bool) -> WorldSnapshot
+
+pub fn classify_host_keydown(@menu_widgets.MenuModel, @src.KeyPayload, String, Bool, Bool, Bool, Bool, now_ms? : Double) -> HostKeyAction
+
+pub fn compute_chunks_sha256(Array[WorldChunkRecord]) -> String
+
+pub fn directory_to_menu_rows(WorldSlotDirectory, String, Bool) -> Array[@menu_widgets.WorldSlotRow]
+
+pub fn encode_chunk_binary(@world.Chunk) -> Bytes
+
+pub fn encode_raw_chunk_binary(FixedArray[Byte], FixedArray[Byte]) -> Result[Bytes, String]
 
 pub fn float32_buf_empty() -> Float32Buf
 
@@ -10,9 +85,55 @@ pub fn float32_buf_from_doubles(Array[Double]) -> Float32Buf
 
 pub fn float32_buf_from_fixed(FixedArray[Float]) -> Float32Buf
 
+pub fn float32_buf_from_fixed_doubles(FixedArray[Double]) -> Float32Buf
+
+pub fn float32_buf_from_floats(Array[Float]) -> Float32Buf
+
+pub fn format_stalker_direction_cue(Bool, Double, Double, Double, Double, Double) -> (Bool, String, String, String)
+
+pub fn format_world_store_error(WorldStoreError) -> String
+
+pub fn load_or_migrate_world_index(@browser.StoragePort) -> WorldIndex
+
+pub fn make_key_payload(String, String, Bool, Bool, Bool, Bool, Bool, Bool) -> @src.KeyPayload
+
+pub fn map_store_persistence_status(PersistenceStatus) -> @menu_widgets.PersistenceStatus
+
+pub fn mc_atlas_item_rgba(String) -> Uint8Buf
+
+pub fn mc_atlas_meta() -> String
+
+pub fn mc_atlas_rgba() -> Uint8Buf
+
+pub fn mc_atlas_slot_rgba(Int32, Int32, String) -> Uint8Buf
+
+pub fn mc_atlas_tile_rgba(Int32) -> Uint8Buf
+
 pub fn mc_attack() -> Int32
 
 pub fn mc_audio_events() -> String
+
+pub fn mc_audio_footstep(Double, Bool, Bool, Bool, Int32, Bool, Double, Bool, Bool) -> String
+
+pub fn mc_audio_init() -> String
+
+pub fn mc_audio_listener_pose(Double, Double, Double, Double, Double) -> Float32Buf
+
+pub fn mc_audio_ost_cmd(String, String, Int32, Bool, Double) -> String
+
+pub fn mc_audio_plan_cue(String, String, Int32, Double, Double, Bool, Double, Double, Double) -> String
+
+pub fn mc_audio_register_cue(String, String, String, String, Bool, Bool, Double) -> Double
+
+pub fn mc_audio_rms_db(Double) -> Double
+
+pub fn mc_audio_set_volumes(Double, Double, Double, Double, Double) -> Float32Buf
+
+pub fn mc_audio_toggle_mute() -> Float32Buf
+
+pub fn mc_audio_update_ambient(Double, Bool, Double, Bool, Double, Int32, String, String, Bool, Bool, String, Bool, Double, Double, Double, Double) -> String
+
+pub fn mc_autosave_world() -> String
 
 pub fn mc_bench_mesh(Int32, Int32) -> Int32
 
@@ -22,11 +143,39 @@ pub fn mc_bench_step(Int32) -> Int32
 
 pub fn mc_bench_tick(Int32) -> String
 
+pub fn mc_block_name(Int32) -> String
+
 pub fn mc_break() -> Int32
+
+pub fn mc_cam_mouse_delta(Double, Double, Bool, Double, Double, Bool) -> Bool
+
+pub fn mc_cam_pitch() -> Double
+
+pub fn mc_cam_pointer_lock(Bool, Double) -> Unit
+
+pub fn mc_cam_set_angles(Double, Double) -> Unit
+
+pub fn mc_cam_step(Double, Bool, Bool, Bool, Bool, Bool, Double, Double, Double) -> Float32Buf
+
+pub fn mc_cam_target_pitch() -> Double
+
+pub fn mc_cam_target_yaw() -> Double
+
+pub fn mc_cam_yaw() -> Double
+
+pub fn mc_cancel_held_input() -> Unit
+
+pub fn mc_captions() -> String
 
 pub fn mc_chest_click(Int32, Int32, Bool) -> Int32
 
 pub fn mc_chest_open(Int32, Int32, Int32) -> String
+
+pub fn mc_chunk_visible(Int32, Int32, Double, Double) -> Bool
+
+pub fn mc_claim_discovery(String) -> String
+
+pub fn mc_clamp_settings(String) -> String
 
 pub fn mc_close_container() -> Unit
 
@@ -34,15 +183,37 @@ pub fn mc_craft_confirm(Int32) -> Int32
 
 pub fn mc_craft_preview(Int32) -> String
 
+pub fn mc_crop_info(Int32, Int32, Int32) -> String
+
+pub fn mc_current_ost_track() -> String
+
 pub fn mc_dirty_count() -> Int32
 
 pub fn mc_drop_selected(Bool) -> Int32
 
 pub fn mc_entities() -> Float32Buf
 
+pub fn mc_entity_buf(Int32) -> Float32Buf
+
+pub fn mc_expeditions() -> String
+
 pub fn mc_furnace_click(Int32, Int32, Bool) -> Int32
 
 pub fn mc_furnace_state(Int32, Int32, Int32) -> String
+
+pub fn mc_gear_glove_id() -> Int32
+
+pub fn mc_gear_instances(Int32) -> Float32Buf
+
+pub fn mc_gear_mesh(Int32) -> Float32Buf
+
+pub fn mc_gear_model_count() -> Int32
+
+pub fn mc_gear_mvp_mat4(Int32, Double, Double, Double, Double, Double, Double, Int32) -> Float32Buf
+
+pub fn mc_gear_shader(String) -> String
+
+pub fn mc_held_gear_id() -> Int32
 
 pub fn mc_init(Int32) -> String
 
@@ -50,37 +221,165 @@ pub fn mc_inv_click(Int32, Int32, Bool) -> Int32
 
 pub fn mc_inventory() -> String
 
+pub fn mc_keyboard_mine(Bool, Bool, Bool) -> Int32
+
+pub fn mc_list_worlds() -> String
+
 pub fn mc_load(String) -> Int32
+
+pub fn mc_load_world_slot(String) -> Int32
+
+pub fn mc_lunar_phase_name(Int32) -> String
+
+pub fn mc_mark_all_chunks_dirty() -> Int32
 
 pub fn mc_mesh_buffer(Int32) -> Float32Buf
 
 pub fn mc_mining_progress() -> String
 
+pub fn mc_model_mvp_mat4(Double, Double, Double) -> Float32Buf
+
 pub fn mc_new_world(Int32, Int32, Int32, Int32) -> String
+
+pub fn mc_new_world_seed_str(String, Int32, Int32) -> String
 
 pub fn mc_new_world_with_journey(Int32, Int32, Int32, Int32) -> String
 
+pub fn mc_outpost_status() -> String
+
+pub fn mc_pack_entities(Double) -> Unit
+
+pub fn mc_parse_launch(String) -> String
+
+pub fn mc_particles_clear() -> Unit
+
+pub fn mc_particles_pack() -> Float32Buf
+
+pub fn mc_particles_spawn_break(Double, Double, Double, Int32, Int32) -> Unit
+
+pub fn mc_particles_step(Double) -> Int32
+
+pub fn mc_pending_loot_count() -> Int32
+
 pub fn mc_place() -> Int32
+
+pub fn mc_place_explicit() -> Int32
+
+pub fn mc_placement_preview() -> String
 
 pub fn mc_pop_chunk_mesh() -> String
 
 pub fn mc_pop_chunk_mesh_bin() -> Int32
 
+pub fn mc_recipe_journal(String, String, Int32, Int32, Int32) -> String
+
+pub fn mc_register_outpost(String) -> String
+
+pub fn mc_reset_guard(Double, Bool, Int32, Double) -> String
+
 pub fn mc_respawn() -> String
+
+pub fn mc_restore_shrine_workshop() -> String
 
 pub fn mc_save() -> String
 
+pub fn mc_select_journal_recipe(String) -> String
+
+pub fn mc_set_beacon_target(String) -> String
+
 pub fn mc_set_break_held(Bool) -> Int32
+
+pub fn mc_set_captions_enabled(Bool) -> Bool
 
 pub fn mc_set_slot(Int32) -> Int32
 
 pub fn mc_set_time(Double) -> Unit
 
+pub fn mc_shader_source(String) -> String
+
+pub fn mc_shrine_repair(Int32) -> String
+
 pub fn mc_sky() -> String
+
+pub fn mc_sky_uniforms(Double, Int32, Double, Bool, Double, Double) -> Float32Buf
+
+pub fn mc_static_mesh(Int32, Int32) -> Float32Buf
 
 pub fn mc_step(Double, Double, Double, Double, Double, Double, Bool, Bool, Double, Int32) -> String
 
+pub fn mc_telemetry_microbench(Int32, String, String, String, Int32, Double) -> String
+
+pub fn mc_telemetry_push(Int32, Double) -> Unit
+
+pub fn mc_telemetry_snapshot(Double, Bool, Int32, Int32, Int32) -> String
+
+pub fn mc_toggle_shrine_bearing() -> Bool
+
+pub fn mc_ui_durability_color(Double) -> String
+
+pub fn mc_ui_frame_vm(String, Int32, Int32, Int32, Bool, String) -> String
+
+pub fn mc_ui_lunar_html(Int32, String) -> String
+
+pub fn mc_ui_mining_vm(Bool, Int32, Int32, Int32) -> String
+
+pub fn mc_ui_vitals_html(Double, Double, Double, Bool, Bool) -> String
+
 pub fn mc_use() -> Int32
+
+pub fn mc_view_proj_mat4(Double, Double, Double, Double, Double, Double, Double, Double, Double) -> Float32Buf
+
+pub fn mc_viewmodel_mvp_mat4(Double, Double, Double, Double, Double) -> Float32Buf
+
+pub fn mc_world_id() -> String
+
+pub fn parse_world_chunk_key(String, String) -> (Int32, Int32)?
+
+pub fn parse_world_index_json(String) -> WorldIndex?
+
+pub fn read_world_slot_payload(@browser.StoragePort, String) -> String?
+
+pub fn read_world_slot_snapshot(@browser.StoragePort, String) -> (String, Int32)?
+
+pub fn read_world_slot_snapshot_from_index(@browser.StoragePort, WorldIndex, String) -> (String, Int32)?
+
+pub fn render_world_list_html(WorldIndex, String) -> String
+
+pub fn resolve_slot_key_action(String, String, Bool) -> SlotKeyAction
+
+pub fn save_active_world_to_port(@browser.StoragePort, expected_rev? : Int32) -> SaveSlotStatus
+
+pub fn save_active_world_with_loaded_rev(@browser.StoragePort) -> SaveSlotStatus
+
+pub fn save_world_slot_atomic(@browser.StoragePort, WorldSlotMeta, String, expected_rev? : Int32) -> SaveSlotStatus
+
+pub fn selunecraft_idb_schema(db_name? : String) -> @idb.IdbSchema
+
+pub fn selunecraft_idb_schema_v1(db_name? : String) -> @idb.IdbSchema
+
+pub fn serialize_world_index_json(WorldIndex) -> String
+
+pub fn should_arm_autosave(Bool, Bool, Bool) -> Bool
+
+pub fn slot_buf_key(String, Int32) -> String
+
+pub fn slot_commit_key(String, Int32, String) -> String
+
+pub fn slot_write_buf_key(String, Int32, String) -> String
+
+pub fn storage_status_to_quota_view(StorageStatus, warning_message? : String?, failed_save_world_id? : String?) -> @menu_widgets.StorageQuotaView
+
+pub fn uint8_buf_empty() -> Uint8Buf
+
+pub fn uint8_buf_from_fixed(FixedArray[Byte]) -> Uint8Buf
+
+pub fn validate_chunk_binary(Bytes) -> Result[Unit, String]
+
+pub fn world_chunk_at(Int32, Int32) -> @world.Chunk?
+
+pub fn world_chunk_key(String, Int32, Int32) -> String
+
+pub fn world_get_restored_block(Int32, Int32, Int32, Int32, Int32) -> (Byte, Byte)?
 
 // Errors
 
@@ -90,6 +389,268 @@ pub struct Float32Buf {
 }
 pub fn Float32Buf::get(Self, Int32) -> Float
 pub fn Float32Buf::length(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum HostKeyAction {
+  DispatchMenu(msg~ : @menu_widgets.MenuMsg, prevent_default~ : Bool, stop_prop~ : Bool)
+  SwallowInScope(prevent_default~ : Bool, stop_prop~ : Bool)
+  CloseContainerScreen
+  RouteGameplay
+}
+
+pub(all) struct KeyboardPlayState {
+  mut mine_key_held : Bool
+  mut mine_cancelled_until_release : Bool
+}
+pub fn KeyboardPlayState::cancel_held_input(Self) -> Unit
+pub fn KeyboardPlayState::new() -> Self
+pub fn KeyboardPlayState::on_mine_key_down(Self, Bool) -> Bool
+pub fn KeyboardPlayState::on_mine_key_up(Self) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LegacyMigrationReport {
+  already_completed : Bool
+  migrated_ids : Array[String]
+  skipped_existing_ids : Array[String]
+  unreadable_slots : Array[LegacyUnreadableSlot]
+  preserved_active_id : String
+  db_revision : @idb.RevisionToken
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LegacyUnreadableSlot {
+  source_key : String
+  world_id : String
+  reason : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PersistenceStatus {
+  Persisted
+  NotPersisted
+  PersistenceDenied
+  PersistenceUnavailable(String)
+}
+
+pub(all) struct PlacementPreview {
+  active : Bool
+  item_key : String
+  item_name : String
+  block_id : Int32
+  target_x : Int32
+  target_y : Int32
+  target_z : Int32
+  hit_x : Int32
+  hit_y : Int32
+  hit_z : Int32
+  face_name : String
+  torch_mount : Int32
+  half_block_meta : Int32
+  shape : String
+  valid : Bool
+  reason : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SaveSlotStatus {
+  Saved(Int32)
+  QuotaError(String)
+  RaceError(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SlotKeyAction {
+  NoSlotAction
+  ActivatePrimary(Bool)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StorageStatus {
+  estimate : @idb.StorageEstimateOutcome
+  persistence : PersistenceStatus
+  saves_usable : Bool
+}
+
+pub struct Uint8Buf {
+  data : FixedArray[Byte]
+}
+pub fn Uint8Buf::get(Self, Int32) -> Int32
+pub fn Uint8Buf::length(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorldBackupExport {
+  world_id : String
+  world_name : String
+  rev : Int32
+  world_hash : String
+  sha256 : String
+  encoded : Bytes
+  byte_len : Int32
+  chunk_count : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorldChunkRecord {
+  cx : Int32
+  cz : Int32
+  bytes : Bytes
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorldExportSource {
+  StoredWorld(String)
+  InMemorySnapshot(WorldSnapshot)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorldImportOutcome {
+  world_id : String
+  world_name : String
+  committed_rev : Int32
+  world_hash : String
+  source_format : String
+  replaced_existing : Bool
+  chunk_count : Int32
+  db_revision : @idb.RevisionToken
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorldImportTarget {
+  CreateNewSlot(preferred_name~ : String?)
+  ReplaceExistingSlot(world_id~ : String, expected_rev~ : Int32)
+}
+pub fn WorldImportTarget::new_slot(preferred_name? : String) -> Self
+pub fn WorldImportTarget::replace(String, Int32) -> Self
+
+pub(all) struct WorldIndex {
+  version : Int32
+  mut active_id : String
+  mut next_seq : Int32
+  slots : Array[WorldSlotMeta]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorldLoadOutcome {
+  snapshot : WorldSnapshot
+  db_revision : @idb.RevisionToken
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorldRecordMeta {
+  id : String
+  name : String
+  seed : String
+  mode : String
+  difficulty : String
+  rev : Int32
+  created_ms : Double
+  updated_ms : Double
+  world_hash : String
+  chunks_sha256 : String
+  voxel_edits : Int32
+  inv_items : Int32
+  chunk_count : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorldRevisionEvent {
+  db_name : String
+  sender_id : String
+  db_revision : @idb.RevisionToken
+  affected_stores : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorldSaveOutcome {
+  world_id : String
+  committed_rev : Int32
+  db_revision : @idb.RevisionToken
+  chunks_written : Int32
+  chunks_removed : Int32
+  bytes_written : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorldSaveRequest {
+  meta : WorldRecordMeta
+  state_json : String
+  changed_chunks : Array[WorldChunkRecord]
+  removed_chunks : Array[(Int32, Int32)]
+  replace_all_chunks : Bool
+  expected_rev : Int32?
+  set_active : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorldSlotDirectory {
+  schema_version : Int32
+  active_id : String
+  next_seq : Int32
+  slots : Array[WorldRecordMeta]
+}
+
+pub(all) struct WorldSlotMeta {
+  id : String
+  name : String
+  seed : String
+  mode : String
+  difficulty : String
+  mut active_buf : Int32
+  mut active_key : String
+  mut rev : Int32
+  mut updated_ms : Double
+  mut voxel_edits : Int32
+  mut inv_items : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorldSnapshot {
+  meta : WorldRecordMeta
+  state_json : String
+  chunks : Array[WorldChunkRecord]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorldStoreError {
+  StoreUnavailable(String)
+  LockUnavailable(String)
+  NotFound(String)
+  RevisionConflict(world_id~ : String, expected_rev~ : Int32, actual_rev~ : Int32)
+  QuotaExceeded(world_id~ : String, reason~ : String, offer_export~ : Bool)
+  TxAborted(String)
+  InvalidBackup(String)
+  UnsupportedBackupVersion(Int32)
+  BackupTooLarge(actual_bytes~ : Int64, max_bytes~ : Int32, reason~ : String)
+  ValidationError(String)
+  StorageLost(String)
+  Cancelled
+}
+
+pub struct WorldStoreIdb {
+  // private fields
+}
+pub fn WorldStoreIdb::allocate_slot_id(WorldSlotDirectory, String, String, instance_tag? : String) -> (String, String)
+pub fn WorldStoreIdb::client_id(Self) -> String
+pub fn WorldStoreIdb::close(Self) -> Unit
+pub fn WorldStoreIdb::current_db_revision(Self) -> @idb.RevisionToken
+pub fn WorldStoreIdb::delete_slot(Self, String, expected_rev? : Int32, (Result[WorldSlotDirectory, WorldStoreError]) -> Unit) -> @src.AbortHandle
+pub fn WorldStoreIdb::export_snapshot_bytes(WorldSnapshot, db_name? : String, schema_version? : Int32, db_revision? : @idb.RevisionToken, max_bytes? : Int32) -> Result[WorldBackupExport, WorldStoreError]
+pub fn WorldStoreIdb::export_world_backup(Self, WorldExportSource, max_bytes? : Int32, (Result[WorldBackupExport, WorldStoreError]) -> Unit) -> @src.AbortHandle
+pub fn WorldStoreIdb::import_world_backup(Self, Bytes, target? : WorldImportTarget, max_bytes? : Int32, (Result[WorldImportOutcome, WorldStoreError]) -> Unit) -> @src.AbortHandle
+pub fn WorldStoreIdb::is_open(Self) -> Bool
+pub fn WorldStoreIdb::list_slots(Self, (Result[WorldSlotDirectory, WorldStoreError]) -> Unit) -> @src.AbortHandle
+pub fn WorldStoreIdb::load_world(Self, String, (Result[WorldLoadOutcome, WorldStoreError]) -> Unit) -> @src.AbortHandle
+pub fn WorldStoreIdb::migrate_legacy_snapshots(Self, @browser.StoragePort, (Result[LegacyMigrationReport, WorldStoreError]) -> Unit) -> @src.AbortHandle
+pub fn WorldStoreIdb::open_browser(client_id? : String, db_name? : String, on_state? : (@idb.OpenState) -> Unit, (Result[Self, WorldStoreError]) -> Unit) -> @src.AbortHandle
+pub fn WorldStoreIdb::open_mock(@idb.MockIndexedDbPort, db_name? : String, schema? : @idb.IdbSchema, on_state? : (@idb.OpenState) -> Unit, (Result[Self, WorldStoreError]) -> Unit) -> @src.AbortHandle
+pub fn WorldStoreIdb::query_storage_status(Self, (StorageStatus) -> Unit) -> @src.AbortHandle
+pub fn WorldStoreIdb::reconcile_on_focus(Self, (Result[(Bool, WorldSlotDirectory), WorldStoreError]) -> Unit) -> @src.AbortHandle
+pub fn WorldStoreIdb::rename_slot(Self, String, String, expected_rev? : Int32, (Result[WorldRecordMeta, WorldStoreError]) -> Unit) -> @src.AbortHandle
+pub fn WorldStoreIdb::request_storage_persistence(Self, (StorageStatus) -> Unit) -> @src.AbortHandle
+pub fn WorldStoreIdb::save_world(Self, WorldSaveRequest, (Result[WorldSaveOutcome, WorldStoreError]) -> Unit) -> @src.AbortHandle
+pub fn WorldStoreIdb::schema_version(Self) -> Int32
+pub fn WorldStoreIdb::subscribe_revisions(Self, (WorldRevisionEvent) -> Unit) -> @src.AbortHandle
+pub fn WorldStoreIdb::upgraded_from(Self) -> Int32?
 
 // Type aliases
 

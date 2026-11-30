@@ -14,16 +14,17 @@ import {
   "hoskinson/selunecraft/src/audio_kernel",
   "hoskinson/selunecraft/src/host_kernel",
   "hoskinson/selunecraft/src/ui_vm",
+  "hoskinson/selunecraft/src/browser",
+  "hoskinson/selunecraft/src/menu_widgets",
+  "hoskinson/selunecraft/src/formal_kernels",
+  "hoskinson/jenevelle/idb",
+  "hoskinson/jenevelle/src" @jweb,
   "moonbitlang/core/math",
   "moonbitlang/core/json",
 }
 
 options(
-  link: {
-    "js": {
-      "format": "esm",
-    },
-  },
+  link: { "js": { "format": "esm" } },
   targets: {
     "buf_js.mbt": [ "js" ],
     "buf_other.mbt": [ "wasm", "wasm-gc", "native" ],

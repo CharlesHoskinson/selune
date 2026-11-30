@@ -1,0 +1,1720 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/jenevelle/src"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn active_wasm_gc_bridge() -> WasmBridgeInstance?
+
+pub fn adjust_utf16_surrogate_boundary(String, Int32) -> Int32
+
+pub fn[H : Host] apply_route_focus_and_scroll(RouteTransition, H, Map[String, NodeId]) -> Bool
+
+pub fn audio_context_create() -> AudioContext?
+
+pub fn audio_context_create_gain(AudioContext) -> GainNode?
+
+pub fn audio_context_create_oscillator(AudioContext) -> OscillatorNode?
+
+pub fn audio_context_create_stereo_panner(AudioContext) -> StereoPannerNode?
+
+pub fn audio_context_current_time(AudioContext) -> Double
+
+pub fn audio_context_destination(AudioContext) -> AudioDestinationNode?
+
+pub fn audio_context_release(AudioContext) -> Unit
+
+pub fn audio_context_resume(AudioContext, (Result[Unit, TargetError]) -> Unit) -> AbortHandle
+
+pub fn audio_context_state(AudioContext) -> String
+
+pub fn audio_destination_release(AudioDestinationNode) -> Unit
+
+pub fn audio_is_running() -> Bool
+
+pub fn audio_play_tone(Double, Int32, Double, Double) -> Bool
+
+pub fn audio_play_tone_on_context(AudioContext, Double, Int32, Double, Double) -> Bool
+
+pub fn audio_unlock_async((Result[Unit, TargetError]) -> Unit) -> AbortHandle
+
+pub fn audio_unlock_supported() -> Bool
+
+pub fn blob_create_url(String, String) -> String
+
+pub fn blob_download_json(String, String) -> Bool
+
+pub fn blob_revoke_url(String) -> Unit
+
+pub fn bootstrap_live_wasm_gc_bridge(WasmBridgeConfig, WasmStringAdapter) -> Result[WasmBridgeInstance, BridgeError]
+
+pub fn bootstrap_wasm_gc_bridge(WasmBridgeConfig, WasmStringAdapter, WasmHostTransport) -> Result[WasmBridgeInstance, BridgeError]
+
+pub fn cancel_animation_frame(Int32) -> Unit
+
+pub fn canvas_create(Int32, Int32) -> DomEl?
+
+pub fn canvas_resize(DomEl, Int32, Int32) -> Bool
+
+pub fn clear_timeout(Int32) -> Unit
+
+pub fn[H : Host] commit_top_layer(H, Array[NodeId], Array[NodeId]) -> Result[Unit, HostError]
+
+pub fn compute_keyed_diff(Array[String], Array[String]) -> Result[KeyedDiffSummary, HostError]
+
+pub fn decide_event_dispatch(Bool, EventOptions) -> DispatchDecision
+
+pub fn decode_normalized_event(String, String) -> NormalizedEvent
+
+pub fn decode_tagged_storage_read(String) -> StorageReadResult
+
+pub fn doc_active_element() -> DomEl?
+
+pub fn doc_add_event_listener(String, Bool, Bool, (DomEl?, String) -> Bool) -> Int32
+
+pub fn dom_body() -> DomEl?
+
+pub fn dom_create(String) -> DomEl?
+
+pub fn dom_create_text(String) -> DomEl?
+
+pub fn dom_exists(String) -> Bool
+
+pub fn dom_get(String) -> DomEl?
+
+pub fn dom_head() -> DomEl?
+
+pub fn dom_release(DomEl) -> Unit
+
+pub fn el_add_event_listener(DomEl, String, Bool, Bool, (String) -> Bool) -> Int32
+
+pub fn el_append_child(DomEl, DomEl) -> Bool
+
+pub fn el_attr_names_json(DomEl) -> String
+
+pub fn el_blur(DomEl) -> Unit
+
+pub fn el_canonical(DomEl) -> DomEl?
+
+pub fn el_child_at(DomEl, Int32) -> DomEl?
+
+pub fn el_child_count(DomEl) -> Int32
+
+pub fn el_click(DomEl) -> Unit
+
+pub fn el_close_dialog(DomEl) -> Unit
+
+pub fn el_focus(DomEl) -> Unit
+
+pub fn el_get_attr(DomEl, String) -> String?
+
+pub fn el_get_prop_bool(DomEl, String) -> Bool
+
+pub fn el_get_prop_str(DomEl, String) -> String
+
+pub fn el_get_selection_direction(DomEl) -> String
+
+pub fn el_get_selection_end(DomEl) -> Int32
+
+pub fn el_get_selection_start(DomEl) -> Int32
+
+pub fn el_get_text(DomEl) -> String
+
+pub fn el_hide_popover(DomEl) -> Unit
+
+pub fn el_insert_before(DomEl, DomEl, DomEl?) -> Bool
+
+pub fn el_is_connected(DomEl) -> Bool
+
+pub fn el_matches_doc_id(DomEl, String) -> Bool
+
+pub fn el_measure_rect_json(DomEl) -> String
+
+pub fn el_node_type(DomEl) -> Int32
+
+pub fn el_parent(DomEl) -> DomEl?
+
+pub fn el_remove(DomEl) -> Unit
+
+pub fn el_remove_attr(DomEl, String) -> Bool
+
+pub fn el_remove_child(DomEl, DomEl) -> Bool
+
+pub fn el_remove_event_listener(Int32) -> Unit
+
+pub fn el_same(DomEl, DomEl) -> Bool
+
+pub fn el_scroll_into_view(DomEl, Bool) -> Unit
+
+pub fn el_set_attr(DomEl, String, String) -> Bool
+
+pub fn el_set_class(DomEl, String) -> Bool
+
+pub fn el_set_prop_bool(DomEl, String, Bool) -> Bool
+
+pub fn el_set_prop_str(DomEl, String, String) -> Bool
+
+pub fn el_set_selection(DomEl, Int32, Int32, Bool) -> Bool
+
+pub fn el_set_selection_dir(DomEl, Int32, Int32, String) -> Bool
+
+pub fn el_set_text(DomEl, String) -> Bool
+
+pub fn el_show_modal(DomEl) -> Bool
+
+pub fn el_show_popover(DomEl) -> Bool
+
+pub fn el_tag_name(DomEl) -> String
+
+pub fn envelope_decode(String) -> String?
+
+pub fn envelope_encode(String) -> String
+
+pub fn escape_html(String) -> String
+
+pub fn escape_html_attr(String) -> String
+
+pub fn escape_html_text(String) -> String
+
+pub fn escape_script_json(String) -> String
+
+pub fn[Route] evaluate_link_click(LinkClickEvent, RouteTable[Route], String, base_path? : String) -> LinkGuardDecision[Route]
+
+pub fn file_read_text_async(String, (Result[String, TargetError]) -> Unit) -> AbortHandle
+
+pub fn[Msg] flatten_vnodes(Array[VNode[Msg]]) -> Array[VNode[Msg]]
+
+pub fn fnv1a_32(String) -> UInt32
+
+pub fn fnv1a_hex8(String) -> String
+
+pub fn gain_connect_destination(GainNode, AudioDestinationNode) -> Bool
+
+pub fn gain_connect_panner(GainNode, StereoPannerNode) -> Bool
+
+pub fn gain_release(GainNode) -> Unit
+
+pub fn gain_set_value(GainNode, Double) -> Bool
+
+pub fn history_push_state(String) -> Bool
+
+pub fn history_replace_state(String) -> Bool
+
+pub fn is_browser() -> Bool
+
+pub fn is_disallowed_document_sink(String) -> Bool
+
+pub fn is_element_url_sink(String, String) -> Bool
+
+pub fn is_event_handler_attr(String) -> Bool
+
+pub fn is_raw_text_tag(String) -> Bool
+
+pub fn is_safe_srcset(String) -> Bool
+
+pub fn is_safe_url(String) -> Bool
+
+pub fn is_safe_url_list(String) -> Bool
+
+pub fn is_url_sink_attr(String) -> Bool
+
+pub fn is_valid_attr_name(String) -> Bool
+
+pub fn is_valid_attr_syntax(String) -> Bool
+
+pub fn is_valid_tag_name(String) -> Bool
+
+pub fn is_valid_tag_syntax(String) -> Bool
+
+pub fn is_void_element(String) -> Bool
+
+pub fn is_wasm_gc_bridge_active() -> Bool
+
+pub fn live_wasm_gc_host_transport() -> Result[WasmHostTransport, BridgeError]
+
+pub fn location_href() -> String
+
+pub fn location_origin() -> String
+
+pub fn make_chunked_utf16_string_adapter(max_units? : Int32, chunk_units? : Int32, (Int32) -> Int32, (Int32, Int32, Int32, Int32) -> Int32, (Int32) -> Int32, (Int32) -> Unit, (Int32) -> Int32, (Int32) -> Int32, (Int32, Int32) -> Int32, (Int32) -> Unit) -> WasmStringAdapter
+
+pub fn make_js_builtin_string_adapter(max_units? : Int32, (String) -> Int32, (Int32) -> String) -> WasmStringAdapter
+
+pub fn media_query_matches(String) -> Bool
+
+pub fn media_query_subscribe(String, (Bool) -> Unit) -> Int32
+
+pub fn media_query_unsubscribe(Int32) -> Unit
+
+pub fn microtask_supported() -> Bool
+
+pub fn[H : Host, Msg] mount_vnode(H, VNode[Msg]) -> Result[NodeId, HostError]
+
+pub fn normalize_selection_direction(String) -> String
+
+pub fn normalize_url_path(String) -> String
+
+pub fn normalize_usv_string(String) -> String
+
+pub fn now_ms() -> Double
+
+pub fn[Msg] on_event(String, (NormalizedEvent) -> Msg?, prevent_default? : Bool, passive? : Bool) -> EventHandler[Msg]
+
+pub fn oscillator_connect_gain(OscillatorNode, GainNode) -> Bool
+
+pub fn oscillator_release(OscillatorNode) -> Unit
+
+pub fn oscillator_set_frequency(OscillatorNode, Double) -> Bool
+
+pub fn oscillator_start(OscillatorNode) -> Bool
+
+pub fn oscillator_stop_at(OscillatorNode, Double) -> Bool
+
+pub fn panner_connect_destination(StereoPannerNode, AudioDestinationNode) -> Bool
+
+pub fn parse_dom_rect_json(String) -> DomRect?
+
+pub fn queue_microtask(() -> Unit) -> Unit
+
+pub fn random_hex() -> String
+
+pub fn[H : Host, Msg] reconcile_children(H, NodeId, Array[MountedNode[Msg]], Array[VNode[Msg]], ReconcileContext[Msg]) -> Result[(Array[MountedNode[Msg]], KeyedDiffSummary), HostError]
+
+pub fn reconcile_controlled_input(Bool, String, Int32, Int32) -> CaretReconcile
+
+pub fn[H : Host, Msg] reconcile_dom_props(H, NodeId, String, Array[(String, String)], Array[DomProp], ReconcileContext[Msg]) -> Result[Unit, HostError]
+
+pub fn render_hydration_payload(String, nonce? : String, id? : String) -> Result[String, SafetyError]
+
+pub fn render_hydration_script(String, String, nonce? : String?) -> Result[String, SafetyError]
+
+pub fn[Msg] render_vnode_to_html(VNode[Msg]) -> Result[String, SafetyError]
+
+pub fn request_animation_frame((Double) -> Unit) -> Int32
+
+pub fn[H : Host] resolve_modal_focus_target(ModalEntry, H) -> NodeId?
+
+pub fn resolve_url(String, String, String) -> Result[ParsedUrl, UrlRejectReason]
+
+pub fn set_timeout(() -> Unit, Int32) -> Int32
+
+pub fn slot_index_key(String, String) -> String
+
+pub fn slot_lock_name(String, String) -> String
+
+pub fn stereo_panner_release(StereoPannerNode) -> Unit
+
+pub fn stereo_panner_set_pan(StereoPannerNode, Double) -> Bool
+
+pub fn storage_get(String) -> String?
+
+pub fn storage_key(Int32) -> String?
+
+pub fn storage_len() -> Int32
+
+pub fn storage_read_tagged(String) -> String
+
+pub fn storage_remove(String) -> Bool
+
+pub fn storage_remove_code(String) -> Int32
+
+pub fn storage_set(String, String) -> Bool
+
+pub fn storage_write_code(String, String) -> Int32
+
+pub fn string_from_utf16_units(Array[Int32]) -> String
+
+pub fn string_to_utf16_units(String) -> Array[Int32]
+
+pub fn[Msg] sub_custom(String, ((Msg) -> Unit) -> () -> Unit) -> SubSpec[Msg]
+
+pub fn[Msg] sub_modal_hold(String, String) -> SubSpec[Msg]
+
+pub fn[Msg] sub_shortcut(String, String, Msg, ctrl? : Bool, alt? : Bool, shift? : Bool, meta? : Bool, while_modal? : Bool) -> SubSpec[Msg]
+
+pub fn supports_selection(String, String) -> Bool
+
+pub fn teardown_wasm_gc_bridge() -> Unit
+
+pub fn[H : Host, Msg] unmount_mounted_node(H, MountedNode[Msg], ReconcileContext[Msg]) -> Unit
+
+pub fn utf8_byte_len(String) -> Int32
+
+pub fn v1_advance_dom_slot_generation(Int32, Int32) -> (Int32, Bool)
+
+pub fn validate_csp_nonce(String) -> Result[Unit, SafetyError]
+
+pub fn validate_element_attr(String, String, String) -> Result[Unit, SafetyError]
+
+pub fn validate_element_children(String, Int32) -> Result[Unit, SafetyError]
+
+pub fn validate_element_prop_bool(String, String) -> Result[Unit, SafetyError]
+
+pub fn validate_element_prop_str(String, String, String) -> Result[Unit, SafetyError]
+
+pub fn validate_event_options(EventOptions) -> Result[EventOptions, String]
+
+pub fn validate_string_units_limit(String, Int32) -> Result[Int32, BridgeError]
+
+pub fn validate_tag_name(String) -> Result[Unit, SafetyError]
+
+pub fn[Msg] validate_vnode_list(Array[VNode[Msg]]) -> Result[Unit, HostError]
+
+pub fn[Msg] vel(String, key? : String?, attrs? : Array[(String, String)], props? : Array[DomProp], handlers? : Array[EventHandler[Msg]], ref_id? : String?, children? : Array[VNode[Msg]]) -> VNode[Msg]
+
+pub fn[Msg] vfrag(Array[VNode[Msg]]) -> VNode[Msg]
+
+pub fn virtual_window(Int32, Int32, Int32, Int32) -> VirtualRange
+
+pub fn[Msg] vtext(String) -> VNode[Msg]
+
+pub let wasm_bridge_abi_digest_sha256 : String
+
+pub fn wasm_bridge_abi_digest_word(Int32) -> Int32
+
+pub let wasm_bridge_abi_version : Int32
+
+pub let wasm_bridge_abi_version_str : String
+
+pub let wasm_bridge_default_chunk_units : Int32
+
+pub let wasm_bridge_default_generation_limit : Int32
+
+pub let wasm_bridge_default_max_handles : Int32
+
+pub let wasm_bridge_default_max_string_units : Int32
+
+pub let wasm_bridge_module_name : String
+
+pub fn web_lock_request(String, (Result[Unit, TargetError]) -> Unit) -> AbortHandle
+
+pub fn web_lock_supported() -> Bool
+
+pub fn window_on_popstate((String) -> Unit) -> Int32
+
+pub fn window_on_storage((String, String) -> Unit) -> Int32
+
+pub fn window_remove_listener(Int32) -> Unit
+
+pub fn window_scroll_to(Int32, Int32) -> Unit
+
+pub fn write_escaped_html_attr(StringBuilder, String) -> Unit
+
+pub fn write_escaped_html_text(StringBuilder, String) -> Unit
+
+// Errors
+
+// Types and methods
+pub struct AbortHandle {
+  // private fields
+}
+pub fn AbortHandle::abort(Self) -> Unit
+pub fn AbortHandle::is_aborted(Self) -> Bool
+pub fn AbortHandle::new(() -> Unit) -> Self
+pub fn AbortHandle::noop() -> Self
+
+type ActiveSub[Msg]
+
+#derive(Eq, @debug.Debug)
+pub struct AudioContext {
+  // private fields
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AudioCueEvent {
+  id : String
+  caption : String
+  direction : AudioDirection
+  gain : Double
+  played : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub struct AudioDestinationNode {
+  // private fields
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AudioDirection {
+  Left
+  Right
+  Ahead
+  Behind
+  Center
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AudioError {
+  UnlockRejected(String)
+  UnsupportedTarget(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BridgeError {
+  AbiMismatch(expected~ : Int32, actual~ : Int32)
+  NotBootstrapped
+  Disposed(instance_id~ : Int32)
+  UnsupportedTarget(String)
+  StringLimitExceeded(actual_units~ : Int32, max_units~ : Int32)
+  StringTransferFailed(String)
+  InvalidHandle(reason~ : String)
+  ForeignInstanceHandle(expected_instance~ : Int32, actual_instance~ : Int32)
+  StaleHandle(slot~ : Int32, expected_gen~ : Int32, actual_gen~ : Int32)
+  HandleKindMismatch(expected~ : WasmHandleKind, actual~ : WasmHandleKind)
+  HandleCapacityExceeded(max_handles~ : Int32)
+  SlotRetired(slot~ : Int32)
+  InvalidCallback(String)
+  StartupFailure(kind~ : String, message~ : String)
+}
+pub fn BridgeError::format(Self) -> String
+
+pub struct BrowserAudioPort {
+  mut muted : Bool
+  mut unlocked : Bool
+  mut has_unlock_failed : Bool
+  mut next_sub_id : Int32
+  captions : Array[AudioCueEvent]
+  // private fields
+}
+pub fn BrowserAudioPort::captions(Self) -> Array[AudioCueEvent]
+pub fn BrowserAudioPort::new(muted? : Bool) -> Self
+pub fn BrowserAudioPort::unlock_failed(Self) -> Bool
+pub fn BrowserAudioPort::unlock_gesture_async(Self, (Result[Unit, AudioError]) -> Unit) -> AbortHandle
+pub impl AudioPort for BrowserAudioPort
+
+pub struct BrowserClock {
+  // private fields
+}
+pub fn BrowserClock::new() -> Self
+pub impl ClockPort for BrowserClock
+
+pub struct BrowserFilePort {
+  // private fields
+}
+pub fn BrowserFilePort::new() -> Self
+pub impl FilePort for BrowserFilePort
+
+pub struct BrowserHost {
+  id : Int32
+  slots : Array[BrowserSlot]
+  free_slots : Array[Int32]
+  mut focused_slot : NodeId?
+  dom_listeners : Map[Int32, Int32]
+  listener_owner : Map[Int32, Int32]
+  handle_to_slot : Map[Int32, (Int32, Int32)]
+  mut has_non_canonical_dom : Bool
+  mut next_listener_id : Int32
+  mut dom_insert_before_calls : Int32
+  mut fail_dom_insert_before_at : Int32
+  // private fields
+}
+pub fn BrowserHost::adopt_child_by_id(Self, NodeId, String, String) -> Result[NodeId, HostError]
+pub fn BrowserHost::adopt_child_dom(Self, NodeId, DomEl, String) -> Result[NodeId, HostError]
+pub fn BrowserHost::adopt_dom(Self, DomEl, String) -> Result[NodeId, HostError]
+pub fn BrowserHost::discover_dom_children(Self, NodeId) -> Result[Unit, HostError]
+pub fn BrowserHost::is_modal_open(Self, NodeId) -> Bool
+pub fn BrowserHost::is_popover_open(Self, NodeId) -> Bool
+pub fn BrowserHost::mount_by_id(Self, String, tag? : String) -> Result[NodeId, HostError]
+pub fn BrowserHost::new() -> Self
+pub fn BrowserHost::set_fail_dom_insert_before_at(Self, Int32) -> Unit
+pub fn BrowserHost::set_fail_dom_set_prop_bool_at(Self, Int32) -> Unit
+pub fn BrowserHost::set_fail_dom_set_prop_str_at(Self, Int32) -> Unit
+pub impl Host for BrowserHost
+
+pub struct BrowserMediaQuery {
+  // private fields
+}
+pub fn BrowserMediaQuery::new() -> Self
+pub impl MediaQueryPort for BrowserMediaQuery
+
+pub struct BrowserRaf {
+  // private fields
+}
+pub fn BrowserRaf::new() -> Self
+pub impl RafPort for BrowserRaf
+
+pub struct BrowserRouter[Route] {
+  base_origin : String
+  base_path : String
+  table : RouteTable[Route]
+  mut current_url : ParsedUrl
+  mut current_route : Route
+  mut current_matched : Bool
+  mut push_count : Int32
+  mut replace_count : Int32
+  mut popstate_count : Int32
+  history_log : Array[(String, String)]
+  mut scroll_y : Int32
+  saved_scrolls : Map[String, Int32]
+  mut focus_target_ref : String?
+  listeners : Array[(Route, RouteTransition) -> Unit]
+  use_browser_history : Bool
+  mut popstate_listener_id : Int32
+  mut click_listener_id : Int32
+}
+pub fn[Route] BrowserRouter::attach_browser(Self[Route]) -> Unit
+pub fn[Route] BrowserRouter::attach_browser_popstate(Self[Route]) -> Unit
+pub fn[Route] BrowserRouter::attach_clicks(Self[Route]) -> Unit
+pub fn[Route] BrowserRouter::current_route(Self[Route]) -> Route
+pub fn[Route] BrowserRouter::current_url(Self[Route]) -> ParsedUrl
+pub fn[Route] BrowserRouter::dispose(Self[Route]) -> Unit
+pub fn[Route] BrowserRouter::handle_link_click(Self[Route], LinkClickEvent) -> LinkGuardDecision[Route]
+pub fn[Route] BrowserRouter::handle_popstate(Self[Route], String) -> Result[RouteTransition, UrlRejectReason]
+pub fn[Route] BrowserRouter::history_log(Self[Route]) -> Array[(String, String)]
+pub fn[Route] BrowserRouter::is_matched(Self[Route]) -> Bool
+pub fn[Route] BrowserRouter::navigate(Self[Route], String, replace? : Bool) -> Result[RouteTransition, UrlRejectReason]
+pub fn[Route] BrowserRouter::new(RouteTable[Route], base_origin? : String, initial_href? : String, base_path? : String, focus_target_ref? : String?, use_browser_history? : Bool) -> Result[Self[Route], UrlRejectReason]
+pub fn[Route] BrowserRouter::on_change(Self[Route], (Route, RouteTransition) -> Unit) -> Unit
+pub fn[Route] BrowserRouter::popstate_count(Self[Route]) -> Int32
+pub fn[Route] BrowserRouter::push_count(Self[Route]) -> Int32
+pub fn[Route] BrowserRouter::replace_count(Self[Route]) -> Int32
+pub fn[Route] BrowserRouter::scroll_y(Self[Route]) -> Int32
+pub fn[Route] BrowserRouter::set_focus_target_ref(Self[Route], String?) -> Unit
+pub fn[Route] BrowserRouter::set_scroll_y(Self[Route], Int32) -> Unit
+
+type BrowserSlot
+
+pub struct BrowserStorage {
+  ns : String
+  writer_id : String
+  mut nonce_counter : Int32
+}
+pub fn BrowserStorage::new(ns? : String, writer_id? : String) -> Self
+pub fn BrowserStorage::read_record_consistent(Self, String, (StorageReadResult) -> Unit) -> AbortHandle
+pub fn BrowserStorage::read_versioned(Self, String) -> StorageVersionedResult
+pub fn BrowserStorage::read_versioned_consistent(Self, String, (StorageVersionedResult) -> Unit) -> AbortHandle
+pub fn BrowserStorage::write_record_async(Self, String, Int32, String, (StorageWriteOutcome) -> Unit) -> AbortHandle
+pub fn BrowserStorage::writer_id(Self) -> String
+pub impl StoragePort for BrowserStorage
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CaretReconcile {
+  write_dom : Bool
+  selection_start : Int32
+  selection_end : Int32
+  reversed : Bool
+}
+
+pub(all) enum Command[Msg] {
+  NoCmd
+  Batch(Array[Command[Msg]])
+  Perform(key~ : String, mode~ : CommandMode, run~ : ((Msg) -> Unit) -> AbortHandle)
+  PerformScoped(owner~ : String, key~ : String, mode~ : CommandMode, run~ : ((Msg) -> Unit) -> AbortHandle)
+  Focus(String)
+  Blur(String)
+  ScrollIntoView(String)
+  Measure(String, (DomRect) -> Msg)
+  Select(ref_id~ : String, start~ : Int32, end~ : Int32, direction~ : String)
+  DirtyComponent(String)
+  DirtyRoot
+}
+pub fn[Msg] Command::batch(Array[Self[Msg]]) -> Self[Msg]
+pub fn[Msg] Command::blur(String) -> Self[Msg]
+pub fn[Msg] Command::dirty_component(String) -> Self[Msg]
+pub fn[Msg] Command::dirty_root() -> Self[Msg]
+pub fn[Msg] Command::focus(String) -> Self[Msg]
+pub fn[Msg] Command::measure(String, (DomRect) -> Msg) -> Self[Msg]
+pub fn[Msg] Command::none() -> Self[Msg]
+pub fn[Msg] Command::perform(String, CommandMode, ((Msg) -> Unit) -> AbortHandle) -> Self[Msg]
+pub fn[Msg] Command::perform_scoped(String, String, CommandMode, ((Msg) -> Unit) -> AbortHandle) -> Self[Msg]
+pub fn[Msg] Command::scroll_into_view(String) -> Self[Msg]
+pub fn[Msg] Command::select(String, Int32, Int32, direction? : String) -> Self[Msg]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CommandError {
+  GenerationExhausted(owner~ : String, key~ : String)
+  Unmounted(owner~ : String, key~ : String)
+  StaleRefMiss(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CommandMode {
+  Latest
+  Queue
+  Concurrent
+}
+
+pub struct CommandSwitchGate {
+  mut active_epoch : Int32
+  mut active_gen : Int32
+  mut mounted : Bool
+  mut exhausted : Bool
+}
+pub fn CommandSwitchGate::accept(Self, Int32, Int32) -> Bool
+pub fn CommandSwitchGate::active_token(Self) -> (Int32, Int32)
+pub fn CommandSwitchGate::at_state(Int32, Int32) -> Self
+pub fn CommandSwitchGate::is_exhausted(Self) -> Bool
+pub fn CommandSwitchGate::new() -> Self
+pub fn CommandSwitchGate::next_gen(Self) -> (Int32, Int32)?
+pub fn CommandSwitchGate::unmount(Self) -> Unit
+
+type ComponentEntry
+
+pub struct ComponentScheduler {
+  entries : Array[ComponentEntry]
+  render_log : Array[String]
+}
+pub fn ComponentScheduler::flush_dirty(Self) -> Int32
+pub fn ComponentScheduler::has_dirty(Self) -> Bool
+pub fn ComponentScheduler::mark_dirty(Self, String) -> Unit
+pub fn ComponentScheduler::new() -> Self
+pub fn ComponentScheduler::register(Self, String, Int32, () -> Unit) -> Unit
+pub fn ComponentScheduler::render_log(Self) -> Array[String]
+pub fn ComponentScheduler::unmount(Self, String) -> Unit
+
+pub struct ConnectedDomCache {
+  // private fields
+}
+pub fn ConnectedDomCache::clear(Self) -> Unit
+pub fn ConnectedDomCache::evictions(Self) -> Int32
+pub fn ConnectedDomCache::get(Self, String) -> DomEl?
+pub fn ConnectedDomCache::hits(Self) -> Int32
+pub fn ConnectedDomCache::invalidate(Self, String) -> Unit
+pub fn ConnectedDomCache::len(Self) -> Int32
+pub fn ConnectedDomCache::misses(Self) -> Int32
+pub fn ConnectedDomCache::new() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CustomEventPayload {
+  event_type : String
+  detail : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DispatchDecision {
+  prevent_default : Bool
+  stop_propagation : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DispatchOutcome {
+  default_prevented : Bool
+  handlers_invoked : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub struct DomEl {
+  // private fields
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DomProp {
+  StrProp(String, String)
+  BoolProp(String, Bool)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DomRect {
+  x : Double
+  y : Double
+  width : Double
+  height : Double
+  top : Double
+  left : Double
+  right : Double
+  bottom : Double
+}
+pub fn DomRect::zero() -> Self
+
+pub(all) struct EventHandler[Msg] {
+  event_name : String
+  options : EventOptions
+  decode : (NormalizedEvent) -> Msg?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EventOptions {
+  prevent_default : Bool
+  passive : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FileError {
+  NotFound(String)
+  PermissionDenied(String)
+  InvalidData(String)
+  UnsupportedTarget(String)
+  Aborted(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub struct GainNode {
+  // private fields
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum HostError {
+  InvalidHandle
+  ForeignHostHandle
+  FreedHandle
+  CycleDetected
+  DuplicateSiblingKey(String)
+  InvalidEventOptions(String)
+  SiblingCountExceeded(count~ : Int32, max~ : Int32)
+  TagMismatch(expected~ : String, actual~ : String)
+  UnsafeMarkup(SafetyError)
+  UnsupportedOnTarget
+  NodeNotFound
+  DomMutationFailed(String)
+}
+
+type HostListener
+
+pub(all) struct HydrateReport[Msg] {
+  replayed_messages : Array[Msg]
+  diagnostics : Array[HydrationDiagnostic]
+  adopted_nodes : Int32
+  replaced_subtrees : Int32
+  deferred_composing_nodes : Array[NodeId]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum HydrationDiagnostic {
+  SubtreeTagMismatch(expected~ : String, actual~ : String)
+  SubtreeChildCountMismatch(expected~ : Int32, actual~ : Int32)
+  TextNodeMismatch
+  AlreadyHydrated
+}
+
+pub struct Hydrator {
+  hydrated_roots : Map[String, Bool]
+}
+pub fn[Model, Msg, H : Host] Hydrator::hydrate(Self, H, NodeId, Model, (Model, Msg) -> (Model, Array[Command[Msg]]), (Model) -> VNode[Msg], composing_nodes? : Array[NodeId], subscriptions? : (Model) -> Array[SubSpec[Msg]], auto_flush? : Bool) -> Result[(Runtime[Model, Msg, H], HydrateReport[Msg]), HostError]
+pub fn Hydrator::is_hydrated(Self, Int32, NodeId) -> Bool
+pub fn Hydrator::new() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct InputPayload {
+  value : String
+  selection_start : Int32
+  selection_end : Int32
+  composing : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct KeyPayload {
+  key : String
+  code : String
+  ctrl : Bool
+  alt : Bool
+  shift : Bool
+  meta : Bool
+  repeat : Bool
+  composing : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct KeyedDiffSummary {
+  kept : Int32
+  inserted : Int32
+  removed : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LinkBypassReason {
+  DefaultPrevented
+  NonPrimaryButton(Int32)
+  ModifierPressed
+  ExternalTarget(String)
+  DownloadAttribute
+  RejectedUrl(UrlRejectReason)
+  UnmatchedRoute(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LinkClickEvent {
+  href : String
+  button : Int32
+  ctrl : Bool
+  meta : Bool
+  shift : Bool
+  alt : Bool
+  target : String
+  download : Bool
+  default_prevented : Bool
+}
+pub fn LinkClickEvent::primary(String, button? : Int32, ctrl? : Bool, meta? : Bool, shift? : Bool, alt? : Bool, target? : String, download? : Bool, default_prevented? : Bool) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LinkGuardDecision[Route] {
+  Intercept(url~ : ParsedUrl, route~ : Route, matched~ : Bool)
+  Bypass(LinkBypassReason)
+}
+
+pub struct McpDevtoolsBridge {
+  mut enabled : Bool
+  max_payload_bytes : Int32
+  allow_dispatch : Bool
+  auth_token : String?
+}
+pub fn McpDevtoolsBridge::disable(Self) -> Unit
+pub fn McpDevtoolsBridge::enable(Self) -> Unit
+pub fn[Model, Msg] McpDevtoolsBridge::handle_mcp_request(Self, TestHarness[Model, Msg], String, (@json.Json) -> Result[Msg, String], (Model) -> String, max_steps? : Int32) -> Result[String, McpError]
+pub fn McpDevtoolsBridge::is_enabled(Self) -> Bool
+pub fn McpDevtoolsBridge::max_payload_bytes(Self) -> Int32
+pub fn McpDevtoolsBridge::new(enabled? : Bool, max_payload_bytes? : Int32, allow_dispatch? : Bool, auth_token? : String?) -> Self
+pub fn[Model, Msg] McpDevtoolsBridge::snapshot_json(Self, TestHarness[Model, Msg], (Model) -> String) -> Result[String, McpError]
+pub fn McpDevtoolsBridge::try_new(enabled? : Bool, max_payload_bytes? : Int32, allow_dispatch? : Bool, auth_token? : String?) -> Result[Self, McpError]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum McpError {
+  Disabled
+  InvalidConfig(String)
+  PayloadTooLarge(size~ : Int32, max_bytes~ : Int32)
+  MalformedJson(String)
+  InvalidSchema(String)
+  UnknownAction(String)
+  Unauthorized(String)
+  InvalidMessage(String)
+  InvalidCursor(String)
+  SettleFailed(String)
+}
+
+pub struct MessageLog[M] {
+  capacity : Int32
+  mut count : Int32
+  mut head : Int32
+  mut cursor : Int32
+  mut evicted_count : Int32
+  ring : Array[M?]
+}
+pub fn[M] MessageLog::at(Self[M], Int32) -> M?
+pub fn[M] MessageLog::count(Self[M]) -> Int32
+pub fn[M] MessageLog::cursor(Self[M]) -> Int32
+pub fn[M] MessageLog::evicted_count(Self[M]) -> Int32
+pub fn[M] MessageLog::head(Self[M]) -> Int32
+pub fn[M] MessageLog::new(Int32) -> Self[M]
+pub fn[M] MessageLog::record(Self[M], M) -> Unit
+pub fn[M] MessageLog::seek(Self[M], Int32) -> Int32
+
+pub struct MockAudioPort {
+  mut muted : Bool
+  mut unlocked : Bool
+  mut has_unlock_failed : Bool
+  mut fail_unlock : Bool
+  mut fail_reason : String
+  mut play_count : Int32
+  mut next_sub_id : Int32
+  captions : Array[AudioCueEvent]
+  // private fields
+}
+pub fn MockAudioPort::captions(Self) -> Array[AudioCueEvent]
+pub fn MockAudioPort::emit(Self, String, String, AudioDirection, Double) -> AudioCueEvent
+pub fn MockAudioPort::is_muted(Self) -> Bool
+pub fn MockAudioPort::is_unlocked(Self) -> Bool
+pub fn MockAudioPort::new(muted? : Bool) -> Self
+pub fn MockAudioPort::playback_count(Self) -> Int32
+pub fn MockAudioPort::set_muted(Self, Bool) -> Unit
+pub fn MockAudioPort::set_unlock_should_fail(Self, Bool, reason? : String) -> Unit
+pub fn MockAudioPort::subscribe(Self, (AudioCueEvent) -> Unit) -> Int32
+pub fn MockAudioPort::unlock_failed(Self) -> Bool
+pub fn MockAudioPort::unlock_gesture(Self) -> Result[Unit, AudioError]
+pub fn MockAudioPort::unsubscribe(Self, Int32) -> Unit
+pub impl AudioPort for MockAudioPort
+
+pub struct MockClock {
+  mut now : Double
+  mut next_id : Int32
+  // private fields
+}
+pub fn MockClock::advance_by(Self, Double) -> Int32
+pub fn MockClock::advance_to(Self, Double) -> Int32
+pub fn MockClock::new(start_ms? : Double) -> Self
+pub fn MockClock::pending_count(Self) -> Int32
+pub impl ClockPort for MockClock
+
+pub struct MockFilePort {
+  files : Map[String, String]
+  denied : Map[String, Bool]
+  exports : Array[(String, String)]
+  mut next_export_err : FileError?
+}
+pub fn MockFilePort::deny_file(Self, String) -> Unit
+pub fn MockFilePort::exported_files(Self) -> Array[(String, String)]
+pub fn MockFilePort::new() -> Self
+pub fn MockFilePort::put_file(Self, String, String) -> Unit
+pub fn MockFilePort::set_export_error(Self, FileError?) -> Unit
+pub impl FilePort for MockFilePort
+
+pub struct MockMediaQuery {
+  states : Map[String, Bool]
+  mut next_id : Int32
+  // private fields
+}
+pub fn MockMediaQuery::new() -> Self
+pub fn MockMediaQuery::set_match(Self, String, Bool) -> Unit
+pub impl MediaQueryPort for MockMediaQuery
+
+pub struct MockRaf {
+  mut now : Double
+  mut next_id : Int32
+  // private fields
+}
+pub fn MockRaf::new(start_ms? : Double) -> Self
+pub fn MockRaf::now_ms(Self) -> Double
+pub fn MockRaf::pending_count(Self) -> Int32
+pub fn MockRaf::step_frame(Self, Double) -> Int32
+pub fn MockRaf::step_frames(Self, Int32, Double) -> Int32
+pub impl RafPort for MockRaf
+
+pub struct MockStorage {
+  ns : String
+  writer_id : String
+  kv : Map[String, String]
+  mut nonce_counter : Int32
+  mut lock_supported : Bool
+  mut next_fault : StorageFault
+  mut raw_read_fault : StorageFault
+  mut on_read_hook : (() -> Unit)?
+  mut on_legacy_probe_hook : (() -> Unit)?
+}
+pub fn MockStorage::active_buf(Self) -> Int32
+pub fn MockStorage::active_rev(Self) -> Int32
+pub fn MockStorage::begin_write(Self, String, Int32, String) -> Result[StagedWrite, StorageWriteOutcome]
+pub fn MockStorage::commit_staged(Self, StagedWrite) -> StorageWriteOutcome
+pub fn MockStorage::corrupt_active_bytes(Self, String) -> Bool
+pub fn MockStorage::corrupt_index_bytes(Self, String) -> Unit
+pub fn MockStorage::fork_writer(Self, writer_id? : String, ns? : String?) -> Self
+pub fn MockStorage::get_raw(Self, String) -> String?
+pub fn MockStorage::new(ns? : String, writer_id? : String) -> Self
+pub fn MockStorage::put_raw(Self, String, String) -> Unit
+pub fn MockStorage::raw_key_count(Self) -> Int32
+pub fn MockStorage::read_active(Self) -> String?
+pub fn MockStorage::read_versioned(Self, String) -> StorageVersionedResult
+pub fn MockStorage::read_versioned_consistent(Self, String, (StorageVersionedResult) -> Unit) -> AbortHandle
+pub fn MockStorage::set_fault(Self, StorageFault) -> Unit
+pub fn MockStorage::set_lock_supported(Self, Bool) -> Unit
+pub fn MockStorage::set_on_legacy_probe_hook(Self, (() -> Unit)?) -> Unit
+pub fn MockStorage::set_on_read_hook(Self, (() -> Unit)?) -> Unit
+pub fn MockStorage::set_raw_read_fault(Self, StorageFault) -> Unit
+pub fn MockStorage::set_rev_for_test(Self, String, Int32) -> Unit
+pub fn MockStorage::write_atomic(Self, Int32, String) -> StorageWriteResult
+pub fn MockStorage::writer_id(Self) -> String
+pub impl StoragePort for MockStorage
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ModalEntry {
+  dialog_id : String
+  dialog_node : NodeId?
+  opener : NodeId?
+  fallback : NodeId?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ModalError {
+  DepthOverflow
+  NotFound(String)
+  EmptyStack
+  ShowModalFailed(String)
+}
+
+pub struct ModalStack {
+  mut depth : Int32
+  mut modal_holds : Int32
+  keyed_holds : Map[String, Bool]
+  entries : Array[ModalEntry]
+  dialog_listeners : Map[String, Array[Int32]]
+  mut next_open_gen : Int32
+  open_gens : Map[String, Int32]
+}
+pub fn ModalStack::acquire_hold(Self) -> Unit
+pub fn ModalStack::acquire_hold_key(Self, String) -> Unit
+pub fn ModalStack::clear_all_holds(Self) -> Unit
+pub fn[H : Host] ModalStack::close_and_restore(Self, String, H) -> Result[NodeId?, ModalError]
+pub fn ModalStack::close_by_id(Self, String) -> Result[(ModalEntry, Bool), ModalError]
+pub fn ModalStack::close_top(Self) -> (String?, Bool)
+pub fn ModalStack::contains(Self, String) -> Bool
+pub fn ModalStack::depth(Self) -> Int32
+pub fn ModalStack::is_active(Self) -> Bool
+pub fn ModalStack::new() -> Self
+pub fn ModalStack::open(Self, String) -> Bool
+pub fn[H : Host] ModalStack::open_dialog_with_host(Self, String, H, NodeId, opener? : NodeId?, fallback? : NodeId?, on_close? : (NodeId?) -> Unit) -> Result[Unit, ModalError]
+pub fn ModalStack::pop_top_entry(Self) -> Result[(ModalEntry, Bool), ModalError]
+pub fn ModalStack::push_modal(Self, String, dialog_node? : NodeId?, opener? : NodeId?, fallback? : NodeId?) -> Result[Unit, ModalError]
+pub fn ModalStack::release_hold(Self) -> Unit
+pub fn ModalStack::release_hold_key(Self, String) -> Unit
+pub fn ModalStack::remove_non_top(Self, String) -> Bool
+pub fn ModalStack::shortcut_allowed(Self, Bool) -> Bool
+pub fn ModalStack::top(Self) -> ModalEntry?
+
+pub struct MountedNode[Msg] {
+  node_id : NodeId
+  is_text : Bool
+  tag : String
+  key : String?
+  mut text : String
+  mut attrs : Array[(String, String)]
+  mut props : Array[DomProp]
+  mut handlers : Array[EventHandler[Msg]]
+  listener_ids : Array[Int32]
+  mut ref_id : String?
+  mut children : Array[MountedNode[Msg]]
+}
+
+type MountedSubcomponent[Model, Msg]
+
+#derive(Eq, @debug.Debug)
+pub struct NodeId {
+  // private fields
+}
+pub fn NodeId::generation(Self) -> Int32
+pub fn NodeId::host_id(Self) -> Int32
+pub fn NodeId::slot(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum NormalizedEvent {
+  Key(KeyPayload)
+  Pointer(PointerPayload)
+  Input(InputPayload)
+  Custom(CustomEventPayload)
+}
+
+#derive(Eq, @debug.Debug)
+pub struct OscillatorNode {
+  // private fields
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ParsedUrl {
+  origin : String
+  pathname : String
+  search : String
+  hash : String
+  href : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PointerPayload {
+  client_x : Double
+  client_y : Double
+  button : Int32
+  buttons : Int32
+  pointer_id : Int32
+}
+
+type QueueLane[Msg]
+
+pub struct ReconcileContext[Msg] {
+  refs : Map[String, NodeId]
+  composing_slots : Map[Int32, Bool]
+  delegated_capture : Bool
+  on_dispatch : (EventHandler[Msg], NormalizedEvent) -> Bool
+  on_composition_end : (NodeId) -> Unit
+}
+pub fn[Msg] ReconcileContext::new((EventHandler[Msg], NormalizedEvent) -> Bool, on_composition_end? : (NodeId) -> Unit, delegated_capture? : Bool) -> Self[Msg]
+pub fn[Msg] ReconcileContext::noop() -> Self[Msg]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReplayError {
+  OutOfRange(String)
+  HistoricalCursorReadOnly(cursor~ : Int32, count~ : Int32)
+  SettleLimitExceeded(max_steps~ : Int32)
+  HostFailure(HostError)
+}
+
+pub struct ReplayLog[Model, Msg] {
+  capacity : Int32
+  mut base_model : Model
+  mut count : Int32
+  mut head : Int32
+  mut cursor : Int32
+  mut evicted_count : Int32
+  ring : Array[Msg?]
+  // private fields
+}
+pub fn[Model, Msg] ReplayLog::at(Self[Model, Msg], Int32) -> Msg?
+pub fn[Model, Msg] ReplayLog::base_model(Self[Model, Msg]) -> Model
+pub fn[Model, Msg] ReplayLog::capacity(Self[Model, Msg]) -> Int32
+pub fn[Model, Msg] ReplayLog::count(Self[Model, Msg]) -> Int32
+pub fn[Model, Msg] ReplayLog::cursor(Self[Model, Msg]) -> Int32
+pub fn[Model, Msg] ReplayLog::evicted_count(Self[Model, Msg]) -> Int32
+pub fn[Model, Msg] ReplayLog::head(Self[Model, Msg]) -> Int32
+pub fn[Model, Msg] ReplayLog::is_at_historical_cursor(Self[Model, Msg]) -> Bool
+pub fn[Model, Msg] ReplayLog::new(Model, capacity? : Int32) -> Result[Self[Model, Msg], ReplayError]
+pub fn[Model, Msg] ReplayLog::reconstruct_at(Self[Model, Msg], Int32, (Model, Msg) -> Model) -> Result[Model, ReplayError]
+pub fn[Model, Msg] ReplayLog::record(Self[Model, Msg], Msg, (Model, Msg) -> Model) -> Bool
+pub fn[Model, Msg] ReplayLog::retained_messages(Self[Model, Msg]) -> Array[Msg]
+pub fn[Model, Msg] ReplayLog::seek(Self[Model, Msg], Int32) -> Result[Int32, ReplayError]
+pub fn[Model, Msg] ReplayLog::truncate_to_cursor(Self[Model, Msg]) -> Int32
+pub fn[Model, Msg] ReplayLog::try_record(Self[Model, Msg], Msg, (Model, Msg) -> Model) -> Result[Bool, ReplayError]
+
+type RouteEntry[Route]
+
+pub struct RouteTable[Route] {
+  base_path : String
+  entries : Array[RouteEntry[Route]]
+  fallback : (String) -> Route
+}
+pub fn[Route] RouteTable::add(Self[Route], String, (Map[String, String], String, String) -> Route?) -> Unit
+pub fn[Route] RouteTable::base_path(Self[Route]) -> String
+pub fn[Route] RouteTable::match_path(Self[Route], String, query? : String, hash? : String) -> (Route, Bool)
+pub fn[Route] RouteTable::new((String) -> Route, base_path? : String) -> Self[Route]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RouteTransition {
+  url : ParsedUrl
+  is_popstate : Bool
+  scroll_y : Int32
+  focus_ref : String?
+  matched : Bool
+}
+
+pub struct Runtime[Model, Msg, H] {
+  host : H
+  root_node : NodeId
+  mut model : Model
+  update_fn : (Model, Msg) -> (Model, Array[Command[Msg]])
+  view_fn : (Model) -> VNode[Msg]
+  subs_fn : (Model) -> Array[SubSpec[Msg]]
+  mut mounted_tree : Array[MountedNode[Msg]]
+  mut mounted : Bool
+  mut flushing : Bool
+  mut dirty : Bool
+  mut tree_needs_rebuild : Bool
+  mut continuation_scheduled : Bool
+  mut continuation_sched : ((() -> Unit) -> Unit)?
+  auto_flush : Bool
+  reconcile_ctx : ReconcileContext[Msg]
+  modals : ModalStack
+  delegated_listeners : Map[String, (Int32, Bool)]
+  mut global_key_listener_id : Int32
+  scheduler : ComponentScheduler
+  subcomponents : Map[String, MountedSubcomponent[Model, Msg]]
+  latest_gates : Map[String, CommandSwitchGate]
+  latest_aborts : Map[String, AbortHandle]
+  queue_lanes : Map[String, QueueLane[Msg]]
+  concurrent_aborts : Map[Int32, AbortHandle]
+  mut next_run_id : Int32
+  active_subs : Map[String, ActiveSub[Msg]]
+  active_sub_order : Array[String]
+  sub_lifecycle_log : Array[String]
+  command_errors : Array[CommandError]
+  mut last_error : HostError?
+  mut last_diff : KeyedDiffSummary?
+  mut flush_count : Int32
+  // private fields
+}
+pub fn[Model, Msg, H] Runtime::command_errors(Self[Model, Msg, H]) -> Array[CommandError]
+pub fn[Model, Msg, H : Host] Runtime::dispatch(Self[Model, Msg, H], Msg) -> Unit
+pub fn[Model, Msg, H : Host] Runtime::dispatch_component(Self[Model, Msg, H], String, Msg) -> Unit
+pub fn[Model, Msg, H : Host] Runtime::dispatch_delegated(Self[Model, Msg, H], NodeId, String, NormalizedEvent) -> Result[DispatchOutcome, HostError]
+pub fn[Model, Msg, H : Host] Runtime::dispatch_global_key(Self[Model, Msg, H], KeyPayload) -> Bool
+pub fn[Model, Msg, H : Host] Runtime::drain_continuations(Self[Model, Msg, H], max_continuations? : Int32) -> Result[Int32, HostError]
+pub fn[Model, Msg, H : Host] Runtime::flush(Self[Model, Msg, H]) -> Result[Int32, HostError]
+pub fn[Model, Msg, H] Runtime::flush_count(Self[Model, Msg, H]) -> Int32
+pub fn[Model, Msg, H : Host] Runtime::handle_dom_event(Self[Model, Msg, H], EventHandler[Msg], NormalizedEvent) -> Bool
+pub fn[Model, Msg, H] Runtime::has_pending_work(Self[Model, Msg, H]) -> Bool
+pub fn[Model, Msg, H] Runtime::has_scheduled_continuation(Self[Model, Msg, H]) -> Bool
+pub fn[Model, Msg, H] Runtime::is_flushing(Self[Model, Msg, H]) -> Bool
+pub fn[Model, Msg, H] Runtime::is_mounted(Self[Model, Msg, H]) -> Bool
+pub fn[Model, Msg, H] Runtime::is_node_composing(Self[Model, Msg, H], NodeId) -> Bool
+pub fn[Model, Msg, H] Runtime::last_diff(Self[Model, Msg, H]) -> KeyedDiffSummary?
+pub fn[Model, Msg, H] Runtime::last_error(Self[Model, Msg, H]) -> HostError?
+pub fn[Model, Msg, H : Host] Runtime::mark_component_dirty(Self[Model, Msg, H], String) -> Unit
+pub fn[Model, Msg, H] Runtime::modals(Self[Model, Msg, H]) -> ModalStack
+pub fn[Model, Msg, H] Runtime::model(Self[Model, Msg, H]) -> Model
+pub fn[Model, Msg, H : Host] Runtime::mount(H, NodeId, Model, (Model, Msg) -> (Model, Array[Command[Msg]]), (Model) -> VNode[Msg], init_cmds? : Array[Command[Msg]], subscriptions? : (Model) -> Array[SubSpec[Msg]], auto_flush? : Bool) -> Result[Self[Model, Msg, H], HostError]
+pub fn[Model, Msg, H : Host] Runtime::mount_component(Self[Model, Msg, H], String, String, Int32, (Model) -> VNode[Msg]) -> Result[Unit, HostError]
+pub fn[Model, Msg, H] Runtime::mounted_roots(Self[Model, Msg, H]) -> Array[MountedNode[Msg]]
+pub fn[Model, Msg, H] Runtime::pending_messages(Self[Model, Msg, H]) -> Int32
+pub fn[Model, Msg, H] Runtime::ref_node(Self[Model, Msg, H], String) -> NodeId?
+pub fn[Model, Msg, H] Runtime::refs(Self[Model, Msg, H]) -> Map[String, NodeId]
+pub fn[Model, Msg, H] Runtime::scheduler(Self[Model, Msg, H]) -> ComponentScheduler
+pub fn[Model, Msg, H] Runtime::set_continuation_scheduler(Self[Model, Msg, H], ((() -> Unit) -> Unit)?) -> Unit
+pub fn[Model, Msg, H] Runtime::set_latest_gate(Self[Model, Msg, H], String, String, CommandSwitchGate) -> Unit
+pub fn[Model, Msg, H] Runtime::set_node_composing(Self[Model, Msg, H], NodeId, Bool) -> Unit
+pub fn[Model, Msg, H : Host] Runtime::settle(Self[Model, Msg, H], Int32) -> Result[Int32, HostError]
+pub fn[Model, Msg, H] Runtime::sub_lifecycle_log(Self[Model, Msg, H]) -> Array[String]
+pub fn[Model, Msg, H : Host] Runtime::unmount(Self[Model, Msg, H]) -> Unit
+pub fn[Model, Msg, H : Host] Runtime::unmount_component(Self[Model, Msg, H], String) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SafetyError {
+  InvalidTagName(String)
+  DisallowedRawTextTag(String)
+  InvalidAttrName(String)
+  EventHandlerAttrForbidden(String)
+  UnsafeUrl(attr~ : String, url~ : String)
+  VoidElementCannotHaveChildren(String)
+  InvalidNonce(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StagedWrite {
+  slot : String
+  expected_rev : Int32
+  staged_key : String
+  nonce : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub struct StereoPannerNode {
+  // private fields
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StorageFault {
+  NoFault
+  QuotaExceeded
+  SecurityDenied
+  ReadCorrupt
+  RaceConflict
+  LockUnavailable
+  RevisionExhausted
+  IndexWriteFailed
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StorageReadResult {
+  Found(String)
+  Absent
+  Denied
+  Corrupt(fallback~ : String?)
+  Contended
+  MigrationConflict
+  Unsupported
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StorageVersionedResult {
+  VersionedFound(rev~ : Int32, payload~ : String)
+  VersionedAbsent
+  VersionedDenied
+  VersionedCorrupt(rev~ : Int32, fallback~ : String?)
+  VersionedContended
+  VersionedMigrationConflict
+  VersionedUnsupported
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StorageWriteOutcome {
+  Committed(rev~ : Int32, key~ : String)
+  Conflict(current_rev~ : Int32)
+  CorruptIndex
+  MigrationConflict
+  QuotaExceeded
+  SecurityDenied
+  RevisionExhausted
+  LockUnavailable
+  Unsupported
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StorageWriteResult {
+  committed : Bool
+  active_buf : Int32
+  rev : Int32
+  exhausted : Bool
+  fault : StorageFault
+}
+
+pub(all) enum SubKind[Msg] {
+  Custom(start~ : ((Msg) -> Unit) -> () -> Unit)
+  KeyboardShortcut(key~ : String, ctrl~ : Bool, alt~ : Bool, shift~ : Bool, meta~ : Bool, while_modal~ : Bool, msg~ : Msg)
+  ModalHold(hold_key~ : String)
+}
+
+pub(all) struct SubSpec[Msg] {
+  key : String
+  kind : SubKind[Msg]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TargetError {
+  UnsupportedTarget(String)
+  Aborted(String)
+  HostError(String)
+}
+
+pub struct TestHarness[Model, Msg] {
+  host : TestHost
+  root_node : NodeId
+  runtime : Runtime[Model, Msg, TestHost]
+  replay_log : ReplayLog[Model, Msg]
+  clock : MockClock
+  raf : MockRaf
+  storage : MockStorage
+  audio : MockAudioPort
+  // private fields
+}
+pub fn[Model, Msg] TestHarness::audio(Self[Model, Msg]) -> MockAudioPort
+pub fn[Model, Msg] TestHarness::click(Self[Model, Msg], NodeId, button? : Int32, max_steps? : Int32) -> Result[DispatchOutcome, String]
+pub fn[Model, Msg] TestHarness::clock(Self[Model, Msg]) -> MockClock
+pub fn[Model, Msg] TestHarness::dispatch_and_settle(Self[Model, Msg], Msg, max_steps? : Int32) -> Result[Int32, String]
+pub fn[Model, Msg] TestHarness::focused_id(Self[Model, Msg]) -> String?
+pub fn[Model, Msg] TestHarness::host(Self[Model, Msg]) -> TestHost
+pub fn[Model, Msg] TestHarness::input(Self[Model, Msg], NodeId, String, sel_start? : Int32, sel_end? : Int32, composing? : Bool, max_steps? : Int32) -> Result[DispatchOutcome, String]
+pub fn[Model, Msg] TestHarness::keydown(Self[Model, Msg], NodeId, String, code? : String, ctrl? : Bool, alt? : Bool, shift? : Bool, meta? : Bool, repeat? : Bool, composing? : Bool, max_steps? : Int32) -> Result[DispatchOutcome, String]
+pub fn[Model, Msg] TestHarness::model(Self[Model, Msg]) -> Model
+pub fn[Model, Msg] TestHarness::mount(Model, (Model, Msg) -> (Model, Array[Command[Msg]]), (Model) -> VNode[Msg], init_cmds? : Array[Command[Msg]], subscriptions? : (Model) -> Array[SubSpec[Msg]], log_capacity? : Int32, root_tag? : String) -> Result[Self[Model, Msg], ReplayError]
+pub fn[Model, Msg] TestHarness::query_by_attr(Self[Model, Msg], String, String) -> Array[NodeId]
+pub fn[Model, Msg] TestHarness::query_by_id(Self[Model, Msg], String) -> NodeId?
+pub fn[Model, Msg] TestHarness::raf(Self[Model, Msg]) -> MockRaf
+pub fn[Model, Msg] TestHarness::render_html(Self[Model, Msg]) -> String
+pub fn[Model, Msg] TestHarness::replay_log(Self[Model, Msg]) -> ReplayLog[Model, Msg]
+pub fn[Model, Msg] TestHarness::root_node(Self[Model, Msg]) -> NodeId
+pub fn[Model, Msg] TestHarness::runtime(Self[Model, Msg]) -> Runtime[Model, Msg, TestHost]
+pub fn[Model, Msg] TestHarness::seek_time_travel(Self[Model, Msg], Int32) -> Result[Model, ReplayError]
+pub fn[Model, Msg] TestHarness::settle(Self[Model, Msg], max_steps? : Int32) -> Result[Int32, ReplayError]
+pub fn[Model, Msg] TestHarness::storage(Self[Model, Msg]) -> MockStorage
+pub fn[Model, Msg] TestHarness::truncate_to_cursor(Self[Model, Msg]) -> Int32
+
+pub struct TestHost {
+  id : Int32
+  slots : Array[TestSlot]
+  free_slots : Array[Int32]
+  mut focused_slot : NodeId?
+  listeners : Array[HostListener]
+  mut next_listener_id : Int32
+  scroll_log : Array[NodeId]
+  top_layer_log : Array[String]
+  mut focus_hook : ((NodeId?, NodeId?) -> Unit)?
+  mut insert_before_calls : Int32
+  mut fail_insert_before_at : Int32
+}
+pub fn TestHost::attr(Self, NodeId, String) -> String?
+pub fn TestHost::dispatch_event(Self, NodeId, String, NormalizedEvent) -> Result[DispatchOutcome, HostError]
+pub fn TestHost::dispatch_global_event(Self, String, NormalizedEvent) -> DispatchOutcome
+pub fn TestHost::focused(Self) -> NodeId?
+pub fn TestHost::is_modal_open(Self, NodeId) -> Bool
+pub fn TestHost::is_popover_open(Self, NodeId) -> Bool
+pub fn TestHost::new() -> Self
+pub fn TestHost::render_html(Self, NodeId) -> String
+pub fn TestHost::scroll_log(Self) -> Array[NodeId]
+pub fn TestHost::selection_write_count(Self, NodeId) -> Int32
+pub fn TestHost::set_fail_insert_before_at(Self, Int32) -> Unit
+pub fn TestHost::set_focus_hook(Self, ((NodeId?, NodeId?) -> Unit)?) -> Unit
+pub fn TestHost::set_rect(Self, NodeId, DomRect) -> Result[Unit, HostError]
+pub fn TestHost::simulate_user_checked(Self, NodeId, Bool) -> Result[Unit, HostError]
+pub fn TestHost::simulate_user_value(Self, NodeId, String, sel_start? : Int32, sel_end? : Int32, direction? : String) -> Result[Unit, HostError]
+pub fn TestHost::top_layer_log(Self) -> Array[String]
+pub fn TestHost::value_write_count(Self, NodeId) -> Int32
+pub impl Host for TestHost
+
+type TestSlot
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UrlRejectReason {
+  EmptyHref
+  ControlCharacter
+  UnsafeScheme(String)
+  ProtocolRelative
+  BackslashUrl
+  HashOnlyLink
+  CrossOrigin(expected~ : String, actual~ : String)
+  InvalidBaseOrigin
+}
+
+pub(all) enum VNode[Msg] {
+  Text(String)
+  Element(tag~ : String, key~ : String?, attrs~ : Array[(String, String)], props~ : Array[DomProp], handlers~ : Array[EventHandler[Msg]], ref_id~ : String?, children~ : Array[VNode[Msg]])
+  Fragment(Array[VNode[Msg]])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VirtualRange {
+  start_idx : Int32
+  end_idx : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WasmBridgeConfig {
+  expected_abi_version : Int32
+  max_string_units : Int32
+  chunk_units : Int32
+  max_handles : Int32
+  generation_limit : Int32
+}
+pub fn WasmBridgeConfig::default() -> Self
+
+pub struct WasmBridgeInstance {
+  // private fields
+}
+pub fn WasmBridgeInstance::abi_version(Self) -> Int32
+pub fn WasmBridgeInstance::alloc_handle(Self, WasmHandleKind, WasmHandleLifetime, Int32) -> Result[WasmHandleToken, BridgeError]
+pub fn WasmBridgeInstance::alloc_public_handle(Self, WasmHandleKind, WasmHandleLifetime, Int32) -> Int32
+pub fn WasmBridgeInstance::bind_async_host_id(Self, Int32, Int32) -> Unit
+pub fn WasmBridgeInstance::bind_listener_host_id(Self, Int32, Int32) -> Int32
+pub fn WasmBridgeInstance::cancel_async_op(Self, Int32) -> Unit
+pub fn WasmBridgeInstance::clear_last_error(Self) -> Unit
+pub fn WasmBridgeInstance::complete_async_op(Self, Int32) -> Bool
+pub fn WasmBridgeInstance::create(WasmBridgeConfig, WasmStringAdapter, WasmHostTransport) -> Result[Self, BridgeError]
+pub fn WasmBridgeInstance::decode_string(Self, Int32) -> Result[String, BridgeError]
+pub fn WasmBridgeInstance::dispatch_fifo(Self, Int32, () -> Unit) -> Unit
+pub fn WasmBridgeInstance::dispose(Self) -> Unit
+pub fn WasmBridgeInstance::drop_string(Self, Int32) -> Unit
+pub fn WasmBridgeInstance::encode_string(Self, String) -> Result[Int32, BridgeError]
+pub fn WasmBridgeInstance::handle_lifetime(Self, WasmHandleToken) -> Result[WasmHandleLifetime, BridgeError]
+pub fn WasmBridgeInstance::host_instance_id(Self) -> Int32
+pub fn WasmBridgeInstance::instance_id(Self) -> Int32
+pub fn WasmBridgeInstance::is_disposed(Self) -> Bool
+pub fn WasmBridgeInstance::is_listener_active(Self, Int32) -> Bool
+pub fn WasmBridgeInstance::is_slot_retired(Self, Int32) -> Bool
+pub fn WasmBridgeInstance::last_error(Self) -> BridgeError?
+pub fn WasmBridgeInstance::live_async_count(Self) -> Int32
+pub fn WasmBridgeInstance::live_handle_count(Self) -> Int32
+pub fn WasmBridgeInstance::live_listener_count(Self) -> Int32
+pub fn WasmBridgeInstance::public_handle_for_canonical(Self, Int32) -> Int32
+pub fn WasmBridgeInstance::record_error(Self, BridgeError) -> Unit
+pub fn WasmBridgeInstance::register_async_op(Self) -> Int32
+pub fn WasmBridgeInstance::register_listener(Self, Int32) -> Int32
+pub fn WasmBridgeInstance::release_handle(Self, WasmHandleToken) -> Result[Bool, BridgeError]
+pub fn WasmBridgeInstance::release_public_handle(Self, Int32, WasmHandleKind) -> Unit
+pub fn WasmBridgeInstance::remove_listener(Self, Int32) -> Unit
+pub fn WasmBridgeInstance::resolve_handle(Self, WasmHandleToken, WasmHandleKind) -> Result[Int32, BridgeError]
+pub fn WasmBridgeInstance::resolve_public_handle(Self, Int32, WasmHandleKind) -> Int32
+pub fn WasmBridgeInstance::retain_handle(Self, WasmHandleToken) -> Result[WasmHandleToken, BridgeError]
+pub fn WasmBridgeInstance::retain_public_handle(Self, Int32, WasmHandleKind) -> Result[WasmHandleToken, BridgeError]
+pub fn WasmBridgeInstance::retired_slot_count(Self) -> Int32
+pub fn WasmBridgeInstance::string_mode(Self) -> WasmStringMode
+pub fn WasmBridgeInstance::subscribe_dom_event(Self, WasmHandleToken, String, Bool, EventOptions, (NormalizedEvent) -> Bool) -> Result[AbortHandle, BridgeError]
+pub fn[Msg] WasmBridgeInstance::subscribe_dom_handler(Self, WasmHandleToken, Bool, EventHandler[Msg], (Msg) -> Unit) -> Result[AbortHandle, BridgeError]
+pub fn WasmBridgeInstance::token_for_public_handle(Self, Int32) -> WasmHandleToken?
+pub fn WasmBridgeInstance::transport(Self) -> WasmHostTransport
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WasmHandleKind {
+  DomElKind
+  AudioContextKind
+  OscillatorNodeKind
+  GainNodeKind
+  StereoPannerNodeKind
+  AudioDestinationNodeKind
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WasmHandleLifetime {
+  Borrowed
+  Retained
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WasmHandleToken {
+  instance_id : Int32
+  kind : WasmHandleKind
+  slot : Int32
+  generation : Int32
+  lifetime : WasmHandleLifetime
+}
+
+pub(all) struct WasmHostTransport {
+  bridge_handshake : (Int32, Int32) -> Int32
+  bridge_dispose : (Int32) -> Unit
+  handle_release : (Int32, Int32) -> Unit
+  handle_retain : (Int32, Int32) -> Int32
+  cancel_async : (Int32, Int32) -> Unit
+  str_drop : (Int32, Int32) -> Unit
+  is_browser : (Int32) -> Bool
+  now_ms : (Int32) -> Double
+  set_timeout : (Int32, () -> Unit, Int32) -> Int32
+  clear_timeout : (Int32, Int32) -> Unit
+  request_animation_frame : (Int32, (Double) -> Unit) -> Int32
+  cancel_animation_frame : (Int32, Int32) -> Unit
+  queue_microtask : (Int32, () -> Unit) -> Unit
+  microtask_supported : (Int32) -> Bool
+  random_hex : (Int32) -> Int32
+  storage_read_tagged : (Int32, Int32) -> Int32
+  storage_write_code : (Int32, Int32, Int32) -> Int32
+  storage_remove_code : (Int32, Int32) -> Int32
+  storage_len : (Int32) -> Int32
+  storage_key : (Int32, Int32) -> Int32
+  web_lock_supported : (Int32) -> Bool
+  web_lock_request : (Int32, Int32, () -> Unit, (Int32, Int32) -> Unit) -> Int32
+  dom_head : (Int32) -> Int32
+  dom_body : (Int32) -> Int32
+  dom_get : (Int32, Int32) -> Int32
+  dom_exists : (Int32, Int32) -> Bool
+  dom_create : (Int32, Int32) -> Int32
+  dom_create_text : (Int32, Int32) -> Int32
+  dom_release : (Int32, Int32) -> Unit
+  el_set_text : (Int32, Int32, Int32) -> Bool
+  el_get_text : (Int32, Int32) -> Int32
+  el_set_class : (Int32, Int32, Int32) -> Bool
+  el_set_attr : (Int32, Int32, Int32, Int32) -> Bool
+  el_remove_attr : (Int32, Int32, Int32) -> Bool
+  el_get_attr : (Int32, Int32, Int32) -> Int32
+  el_set_prop_str : (Int32, Int32, Int32, Int32) -> Bool
+  el_get_prop_str : (Int32, Int32, Int32) -> Int32
+  el_set_prop_bool : (Int32, Int32, Int32, Bool) -> Bool
+  el_get_prop_bool : (Int32, Int32, Int32) -> Bool
+  el_append_child : (Int32, Int32, Int32) -> Bool
+  el_insert_before : (Int32, Int32, Int32, Int32) -> Bool
+  el_remove_child : (Int32, Int32, Int32) -> Bool
+  el_parent : (Int32, Int32) -> Int32
+  el_child_count : (Int32, Int32) -> Int32
+  el_child_at : (Int32, Int32, Int32) -> Int32
+  el_node_type : (Int32, Int32) -> Int32
+  el_tag_name : (Int32, Int32) -> Int32
+  el_is_connected : (Int32, Int32) -> Bool
+  el_matches_doc_id : (Int32, Int32, Int32) -> Bool
+  el_attr_names_json : (Int32, Int32) -> Int32
+  el_same : (Int32, Int32, Int32) -> Bool
+  el_canonical : (Int32, Int32) -> Int32
+  el_remove : (Int32, Int32) -> Unit
+  el_click : (Int32, Int32) -> Unit
+  el_focus : (Int32, Int32) -> Unit
+  el_blur : (Int32, Int32) -> Unit
+  el_set_selection : (Int32, Int32, Int32, Int32, Bool) -> Bool
+  el_set_selection_dir : (Int32, Int32, Int32, Int32, Int32) -> Bool
+  el_get_selection_start : (Int32, Int32) -> Int32
+  el_get_selection_end : (Int32, Int32) -> Int32
+  el_get_selection_direction : (Int32, Int32) -> Int32
+  el_scroll_into_view : (Int32, Int32, Bool) -> Unit
+  el_measure_rect_json : (Int32, Int32) -> Int32
+  el_show_modal : (Int32, Int32) -> Bool
+  el_close_dialog : (Int32, Int32) -> Unit
+  el_show_popover : (Int32, Int32) -> Bool
+  el_hide_popover : (Int32, Int32) -> Unit
+  doc_active_element : (Int32) -> Int32
+  canvas_create : (Int32, Int32, Int32) -> Int32
+  canvas_resize : (Int32, Int32, Int32, Int32) -> Bool
+  el_add_event_listener : (Int32, Int32, Int32, Bool, Bool, (Int32) -> Bool) -> Int32
+  doc_add_event_listener : (Int32, Int32, Bool, Bool, (Int32, Int32) -> Bool) -> Int32
+  el_remove_event_listener : (Int32, Int32) -> Unit
+  window_scroll_to : (Int32, Int32, Int32) -> Unit
+  history_push_state : (Int32, Int32) -> Bool
+  history_replace_state : (Int32, Int32) -> Bool
+  location_href : (Int32) -> Int32
+  location_origin : (Int32) -> Int32
+  window_on_popstate : (Int32, (Int32) -> Unit) -> Int32
+  window_on_storage : (Int32, (Int32, Int32) -> Unit) -> Int32
+  window_remove_listener : (Int32, Int32) -> Unit
+  media_query_matches : (Int32, Int32) -> Bool
+  media_query_subscribe : (Int32, Int32, (Bool) -> Unit) -> Int32
+  media_query_unsubscribe : (Int32, Int32) -> Unit
+  audio_unlock_supported : (Int32) -> Bool
+  audio_context_create : (Int32) -> Int32
+  audio_context_state : (Int32, Int32) -> Int32
+  audio_context_current_time : (Int32, Int32) -> Double
+  audio_context_destination : (Int32, Int32) -> Int32
+  audio_context_resume : (Int32, Int32, () -> Unit, (Int32, Int32) -> Unit) -> Int32
+  audio_context_create_oscillator : (Int32, Int32) -> Int32
+  audio_context_create_gain : (Int32, Int32) -> Int32
+  audio_context_create_stereo_panner : (Int32, Int32) -> Int32
+  oscillator_set_frequency : (Int32, Int32, Double) -> Bool
+  gain_set_value : (Int32, Int32, Double) -> Bool
+  stereo_panner_set_pan : (Int32, Int32, Double) -> Bool
+  oscillator_connect_gain : (Int32, Int32, Int32) -> Bool
+  gain_connect_panner : (Int32, Int32, Int32) -> Bool
+  gain_connect_destination : (Int32, Int32, Int32) -> Bool
+  panner_connect_destination : (Int32, Int32, Int32) -> Bool
+  oscillator_start : (Int32, Int32) -> Bool
+  oscillator_stop_at : (Int32, Int32, Double) -> Bool
+  audio_context_release : (Int32, Int32) -> Unit
+  oscillator_release : (Int32, Int32) -> Unit
+  gain_release : (Int32, Int32) -> Unit
+  stereo_panner_release : (Int32, Int32) -> Unit
+  audio_destination_release : (Int32, Int32) -> Unit
+  blob_create_url : (Int32, Int32, Int32) -> Int32
+  blob_revoke_url : (Int32, Int32) -> Unit
+  file_read_text_async : (Int32, Int32, (Int32) -> Unit, (Int32, Int32) -> Unit) -> Int32
+}
+pub fn WasmHostTransport::noop() -> Self
+
+pub(all) struct WasmStringAdapter {
+  mode : WasmStringMode
+  max_units : Int32
+  chunk_units : Int32
+  to_host : (String) -> Result[Int32, BridgeError]
+  from_host : (Int32) -> Result[String, BridgeError]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WasmStringMode {
+  JsBuiltinStrings
+  ChunkedUtf16
+}
+pub fn WasmStringMode::code(Self) -> Int32
+pub fn WasmStringMode::label(Self) -> String
+
+// Type aliases
+
+// Traits
+pub(open) trait AudioPort {
+  fn is_muted(Self) -> Bool
+  fn set_muted(Self, Bool) -> Unit
+  fn is_unlocked(Self) -> Bool
+  fn unlock_gesture(Self) -> Result[Unit, AudioError]
+  fn subscribe(Self, (AudioCueEvent) -> Unit) -> Int32
+  fn unsubscribe(Self, Int32) -> Unit
+  fn emit(Self, String, String, AudioDirection, Double) -> AudioCueEvent
+}
+
+pub(open) trait ClockPort {
+  fn now_ms(Self) -> Double
+  fn set_timeout(Self, Int32, () -> Unit) -> Int32
+  fn clear_timeout(Self, Int32) -> Unit
+}
+
+pub(open) trait FilePort {
+  fn read_text(Self, String) -> Result[String, FileError]
+  fn export_json(Self, String, String) -> Result[Unit, FileError]
+  fn read_text_async(Self, String, (Result[String, FileError]) -> Unit) -> AbortHandle
+}
+
+pub(open) trait Host {
+  fn host_id(Self) -> Int32
+  fn create_element(Self, String) -> Result[NodeId, HostError]
+  fn create_text(Self, String) -> NodeId
+  fn set_text(Self, NodeId, String) -> Result[Unit, HostError]
+  fn set_attr(Self, NodeId, String, String) -> Result[Unit, HostError]
+  fn remove_attr(Self, NodeId, String) -> Result[Unit, HostError]
+  fn set_property_str(Self, NodeId, String, String) -> Result[Unit, HostError]
+  fn set_property_bool(Self, NodeId, String, Bool) -> Result[Unit, HostError]
+  fn append_child(Self, NodeId, NodeId) -> Result[Unit, HostError]
+  fn insert_before(Self, NodeId, NodeId, NodeId?) -> Result[Unit, HostError]
+  fn remove_child(Self, NodeId, NodeId) -> Result[Unit, HostError]
+  fn release_node(Self, NodeId) -> Result[Unit, HostError]
+  fn focus(Self, NodeId) -> Result[Unit, HostError]
+  fn blur(Self, NodeId) -> Result[Unit, HostError]
+  fn set_selection(Self, NodeId, Int32, Int32, String) -> Result[Unit, HostError]
+  fn scroll_into_view(Self, NodeId) -> Result[Unit, HostError]
+  fn measure(Self, NodeId) -> Result[DomRect, HostError]
+  fn show_modal(Self, NodeId) -> Result[Unit, HostError]
+  fn close_dialog(Self, NodeId) -> Result[Unit, HostError]
+  fn show_popover(Self, NodeId) -> Result[Unit, HostError]
+  fn hide_popover(Self, NodeId) -> Result[Unit, HostError]
+  fn get_text(Self, NodeId) -> Result[String, HostError]
+  fn get_attr(Self, NodeId, String) -> Result[String?, HostError]
+  fn attr_names(Self, NodeId) -> Result[Array[String], HostError]
+  fn get_property_str(Self, NodeId, String) -> Result[String, HostError]
+  fn get_property_bool(Self, NodeId, String) -> Result[Bool, HostError]
+  fn get_selection(Self, NodeId) -> Result[(Int32, Int32, String), HostError]
+  fn node_tag(Self, NodeId) -> Result[String, HostError]
+  fn children_of(Self, NodeId) -> Result[Array[NodeId], HostError]
+  fn parent_of(Self, NodeId) -> Result[NodeId?, HostError]
+  fn is_connected(Self, NodeId) -> Bool
+  fn focused_node(Self) -> NodeId?
+  fn mark_root(Self, NodeId) -> Result[Unit, HostError]
+  fn discover_children(Self, NodeId) -> Result[Unit, HostError]
+  fn add_listener(Self, NodeId, String, Bool, Bool, (NormalizedEvent) -> Bool) -> Result[Int32, HostError]
+  fn add_delegated_listener(Self, NodeId, String, Bool, (NodeId, NormalizedEvent) -> Bool) -> Result[Int32, HostError]
+  fn add_global_listener(Self, String, Bool, Bool, (NormalizedEvent) -> Bool) -> Result[Int32, HostError]
+  fn remove_listener(Self, Int32) -> Unit
+}
+
+pub(open) trait MediaQueryPort {
+  fn matches(Self, String) -> Bool
+  fn subscribe(Self, String, (Bool) -> Unit) -> Int32
+  fn unsubscribe(Self, Int32) -> Unit
+}
+
+pub(open) trait RafPort {
+  fn request_frame(Self, (Double) -> Unit) -> Int32
+  fn cancel_frame(Self, Int32) -> Unit
+}
+
+pub(open) trait StoragePort {
+  fn read_raw(Self, String) -> StorageReadResult
+  fn read_record(Self, String) -> StorageReadResult
+  fn read_record_consistent(Self, String, (StorageReadResult) -> Unit) -> AbortHandle
+  fn read_versioned(Self, String) -> StorageVersionedResult
+  fn read_versioned_consistent(Self, String, (StorageVersionedResult) -> Unit) -> AbortHandle
+  fn current_rev(Self, String) -> Result[Int32, StorageWriteOutcome]
+  fn write_record(Self, String, Int32, String) -> StorageWriteOutcome
+  fn write_record_async(Self, String, Int32, String, (StorageWriteOutcome) -> Unit) -> AbortHandle
+  fn can_write_concurrent(Self) -> Bool
+}

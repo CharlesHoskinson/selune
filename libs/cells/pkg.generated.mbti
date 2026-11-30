@@ -6,13 +6,25 @@ import {
 }
 
 // Values
+pub const DEFAULT_TASKS_MAX : Int32 = 256
+
+pub const DEFAULT_TIMEOUT_MS : Int32 = 120_000
+
+pub const MAX_TASKS_MAX : Int32 = 2048
+
+pub const MAX_TIMEOUT_MS : Int32 = 1_800_000
+
+pub const MIN_TASKS_MAX : Int32 = 64
+
+pub const MIN_TIMEOUT_MS : Int32 = 1_000
+
 pub fn build_cas_land_args(String, String, String) -> Array[String]
 
 pub fn build_cow_seed_args(String, String) -> Array[String]
 
 pub fn build_merge_tree_args(String, String, String) -> Array[String]
 
-pub fn build_publish_candidate_args(String, String, String) -> Array[String]
+pub fn build_publish_candidate_args(String, String, String, expected_old_oid? : String) -> Array[String]
 
 pub fn build_sandbox_exec_args(HubConfig, SandboxPolicy, String, String, Array[String], unit_namespace? : String, use_userns? : Bool, worker_uid? : Int32, worker_gid? : Int32, use_cgroup? : Bool) -> Array[String]
 
@@ -46,6 +58,10 @@ pub fn json_str(String) -> String
 
 pub fn needs_collector_takeover(CellRecord, String, Int64) -> Bool
 
+pub fn parse_tasks_max(String) -> Result[Int32, CellError]
+
+pub fn parse_timeout_ms(String) -> Result[Int32, CellError]
+
 pub fn plan_eviction(CellRegistry, Array[QuarantinedDirInfo], Int64) -> Result[Array[EvictionCandidate], CellError]
 
 pub fn plan_reclaim(CellRegistry, CellRole, String, Bool, Bool, Bool, Bool, Bool, Bool, Bool, String) -> Result[Array[PlannedReclaimAction], CellError]
@@ -55,6 +71,10 @@ pub fn reconcile(CellRegistry, CellRole, HostInventory, Bool) -> Result[Array[Re
 pub fn reference_transaction_hook_script() -> String
 
 pub fn validate_cell_path(String, String, String, Bool) -> Result[Unit, CellError]
+
+pub fn validate_tasks_max(Int32) -> Result[Int32, CellError]
+
+pub fn validate_timeout_ms(Int32) -> Result[Int32, CellError]
 
 pub fn verify_sandbox_argv_hermetic(Array[String]) -> Result[Unit, CellError]
 
@@ -101,6 +121,7 @@ pub(all) enum CellError {
   TreeMismatch(expected~ : String, actual~ : String)
   UnmanagedWorktreeProtected(path~ : String)
   LiveCellsActive(String)
+  UsageError(String)
 }
 
 #derive(Eq, @debug.Debug)
@@ -452,6 +473,15 @@ pub(all) enum ValidationOutcome {
   ValidationPassed(receipt~ : ValidationReceipt)
   ValidationFailed(diagnostic~ : String)
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ValidationPolicy {
+  timeout_ms : Int32
+  tasks_max : Int32
+}
+pub fn ValidationPolicy::apply_to_sandbox(Self, base? : SandboxPolicy) -> SandboxPolicy
+pub fn ValidationPolicy::default() -> Self
+pub fn ValidationPolicy::new(timeout_ms? : Int32, tasks_max? : Int32) -> Result[Self, CellError]
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ValidationReceipt {

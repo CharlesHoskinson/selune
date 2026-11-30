@@ -1,0 +1,117 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/jenevelle/browser_e2e"
+
+// Values
+pub fn boot_demo() -> String
+
+pub fn get_demo_telemetry() -> String
+
+pub fn get_menu_state() -> String
+
+pub fn get_router_state() -> String
+
+pub fn get_tabs_state() -> String
+
+pub fn poll_storage_result() -> String
+
+pub fn run_audit_hardening_check() -> String
+
+pub fn run_hydrate_demo() -> String
+
+pub fn run_ssr_safety_check() -> String
+
+pub fn run_storage_check((String) -> Unit) -> Unit
+
+pub fn start_storage_check() -> Unit
+
+pub fn tab_storage_init(String) -> String
+
+pub fn tab_storage_poll() -> String
+
+pub fn tab_storage_read_start(String) -> Unit
+
+pub fn tab_storage_status(String) -> String
+
+pub fn tab_storage_write_start(String, Int32, String) -> Unit
+
+pub fn trigger_focus_trap_activate() -> String
+
+pub fn trigger_focus_trap_deactivate() -> String
+
+pub fn trigger_focus_trap_tab(Bool) -> String
+
+pub fn trigger_ime_model_update(String) -> String
+
+pub fn trigger_open_dialog() -> String
+
+pub fn v2_idb_binary_verify_8mib(String, String, String, (String) -> Unit) -> Unit
+
+pub fn v2_idb_binary_write_8mib(String, (String) -> Unit) -> Unit
+
+pub fn v2_idb_core_suite(String, (String) -> Unit) -> Unit
+
+pub fn v2_idb_open_blocked_and_cancel(String, Int32, (String) -> Unit) -> Unit
+
+pub fn v2_idb_tab_close() -> Unit
+
+pub fn v2_idb_tab_lock_is_held() -> Bool
+
+pub fn v2_idb_tab_lock_release() -> Bool
+
+pub fn v2_idb_tab_open(String, Int32, String, (String) -> Unit) -> Unit
+
+pub fn v2_idb_tab_poll_state() -> String
+
+pub fn v2_idb_tab_reconcile((String) -> Unit) -> Unit
+
+pub fn v2_idb_tab_subscribe() -> Bool
+
+pub fn v2_idb_tab_unsubscribe() -> Unit
+
+pub fn v2_idb_tab_with_lock(String, (() -> Unit) -> Unit, (String) -> Unit) -> Unit
+
+pub fn v2_idb_tab_write(String, String, (String) -> Unit) -> Unit
+
+pub fn v2_poll_result(String) -> String
+
+pub fn v2_run_http_suite(String, String, (String) -> Unit) -> Unit
+
+pub fn v2_run_query_suite(String, (String) -> Unit) -> Unit
+
+pub fn v2_run_sse_suite(String, String, (String) -> Unit) -> Unit
+
+pub fn v2_run_ws_suite(String, String, (String) -> Unit) -> Unit
+
+pub fn v2_start_http_suite(String, String, String) -> Unit
+
+pub fn v2_start_idb_binary_verify_8mib(String, String, String, String) -> Unit
+
+pub fn v2_start_idb_binary_write_8mib(String, String) -> Unit
+
+pub fn v2_start_idb_core_suite(String, String) -> Unit
+
+pub fn v2_start_idb_open_blocked_and_cancel(String, String, Int32) -> Unit
+
+pub fn v2_start_idb_tab_lock(String, String) -> Unit
+
+pub fn v2_start_idb_tab_open(String, String, Int32, String) -> Unit
+
+pub fn v2_start_idb_tab_reconcile(String) -> Unit
+
+pub fn v2_start_idb_tab_write(String, String, String) -> Unit
+
+pub fn v2_start_query_suite(String, String) -> Unit
+
+pub fn v2_start_sse_suite(String, String, String) -> Unit
+
+pub fn v2_start_ws_suite(String, String, String) -> Unit
+
+pub fn v2_wasm_bridge_contract_check() -> String
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

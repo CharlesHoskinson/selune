@@ -38,18 +38,21 @@ pub fn build_cow_seed_args(
 }
 
 ///|
-/// Build `git update-ref` CAS argv for supervisor candidate ref publication (empty old_oid = create only if absent).
+/// Build `git update-ref` CAS argv for supervisor candidate ref publication.
+/// Empty `expected_old_oid` creates only if absent; non-empty `expected_old_oid` atomically
+/// CAS-advances an already-submitted candidate ref without force-overwriting.
 pub fn build_publish_candidate_args(
   hub_path : String,
   cell_id : String,
   commit_oid : String,
+  expected_old_oid? : String = "",
 ) -> Array[String] {
   [
     "git", "-C", hub_path,
     "update-ref",
     "refs/candidates/" + cell_id,
     commit_oid,
-    "",
+    expected_old_oid,
   ]
 }
 
@@ -158,6 +161,25 @@ fn append_prlimit_wrapped_cmd(
 }
 
 ///|
+fn trim_trailing_slash(s : String) -> String {
+  let mut end = s.length()
+  while end > 1 && s[end - 1].to_int() == 47 {
+    end = end - 1
+  }
+  if end == s.length() {
+    s
+  } else {
+    let buf = StringBuilder()
+    let mut i = 0
+    while i < end {
+      buf.write_char(s[i].to_int().unsafe_to_char())
+      i = i + 1
+    }
+    buf.to_string()
+  }
+}
+
+///|
 /// Build `systemd-run --user --scope` + `bwrap --unshare-all` + `prlimit` narrow hub mount command
 /// (Sec 5 p.6, P0-09 / C04, Gap 25 hardened).
 /// Mounts:
@@ -230,16 +252,17 @@ pub fn build_sandbox_exec_args(
     bwrap_args.push("--tmpfs"); bwrap_args.push(cell_path + "/held_out_tests")
   }
 
+  let mut path_env = "/usr/bin:/bin"
   match policy.moon_home {
-    Some(mh) => {
-      bwrap_args.push("--ro-bind"); bwrap_args.push(mh); bwrap_args.push(mh)
-      bwrap_args.push("--setenv"); bwrap_args.push("MOON_HOME"); bwrap_args.push(mh)
-      bwrap_args.push("--setenv"); bwrap_args.push("PATH"); bwrap_args.push(mh + "/bin:/usr/bin:/bin")
+    Some(mh) if mh.length() > 0 => {
+      let clean_mh = trim_trailing_slash(mh)
+      bwrap_args.push("--ro-bind"); bwrap_args.push(clean_mh); bwrap_args.push(clean_mh)
+      bwrap_args.push("--setenv"); bwrap_args.push("MOON_HOME"); bwrap_args.push(clean_mh)
+      path_env = clean_mh + "/bin:" + path_env
     }
-    None => {
-      bwrap_args.push("--setenv"); bwrap_args.push("PATH"); bwrap_args.push("/usr/bin:/bin")
-    }
+    _ => ()
   }
+  bwrap_args.push("--setenv"); bwrap_args.push("PATH"); bwrap_args.push(path_env)
 
   let mut bi = 0
   while bi < policy.extra_ro_binds.length() {
@@ -339,9 +362,10 @@ pub fn build_validation_sandbox_args(
   let mut path_env = "/usr/bin:/bin"
   match eff_policy.moon_home {
     Some(mh) if mh.length() > 0 => {
-      bwrap_args.push("--ro-bind"); bwrap_args.push(mh); bwrap_args.push(mh)
-      bwrap_args.push("--setenv"); bwrap_args.push("MOON_HOME"); bwrap_args.push(mh)
-      path_env = mh + "/bin:" + path_env
+      let clean_mh = trim_trailing_slash(mh)
+      bwrap_args.push("--ro-bind"); bwrap_args.push(clean_mh); bwrap_args.push(clean_mh)
+      bwrap_args.push("--setenv"); bwrap_args.push("MOON_HOME"); bwrap_args.push(clean_mh)
+      path_env = clean_mh + "/bin:" + path_env
     }
     _ => ()
   }

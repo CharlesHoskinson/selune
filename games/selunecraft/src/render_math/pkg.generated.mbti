@@ -46,9 +46,13 @@ pub const LOOK_SMOOTH_RATE : Double = 48.0
 
 pub const LOOK_SNAP_EPS : Double = 1.0e-5
 
+pub const MAX_FOV_DEG : Double = 100.0
+
 pub const MAX_LOCKED_DELTA_PX : Double = 450.0
 
 pub const MAX_PITCH : Double = 1.54
+
+pub const MIN_FOV_DEG : Double = 60.0
 
 pub const POINTER_LOCK_GRACE_MS : Double = 80.0
 

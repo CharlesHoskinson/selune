@@ -1,0 +1,29 @@
+import {
+  "hoskinson/jenevelle/proofs" @proofs,
+  "moonbitlang/core/json",
+}
+
+options(
+  targets: {
+    "types.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "safety.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "ports.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "host.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "vdom.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "runtime.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "ssr.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "router.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "devtools.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "wasm_bridge.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "web_wbtest.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "safety_wbtest.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "ports_wbtest.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "vdom_wbtest.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "ssr_router_wbtest.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "devtools_wbtest.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "wasm_bridge_wbtest.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "web_api_js.mbt": [ "js" ],
+    "web_api_other.mbt": [ "native", "wasm" ],
+    "web_api_wasm_gc.mbt": [ "wasm-gc" ],
+  },
+)

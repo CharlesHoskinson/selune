@@ -1,0 +1,89 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_ramdisk/cmd"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+#derive(@json.FromJson, @json.ToJson)
+type CliAdapterCapabilitiesJson
+
+#derive(@json.FromJson, @json.ToJson)
+type CliBrokerKeyFile
+
+#derive(@json.FromJson, @json.ToJson)
+type CliBrokerSessionRec
+
+#derive(@json.FromJson, @json.ToJson)
+type CliBrokerStateFile
+
+#derive(@json.FromJson, @json.ToJson)
+type CliBrokerWorkspaceRec
+
+#derive(Eq, @debug.Debug)
+type CliCommand
+
+#derive(@json.FromJson, @json.ToJson)
+type CliLeaseWire
+
+#derive(Eq, @debug.Debug)
+type CliOutput
+
+#derive(@json.FromJson, @json.ToJson)
+type CliOwnerAckWire
+
+#derive(@json.FromJson, @json.ToJson)
+type CliPendingDeliveryRec
+
+type CliRecallBeginSnapshot
+
+#derive(@json.FromJson, @json.ToJson)
+type ConsumedNonceEntry
+
+#derive(@json.FromJson, @json.ToJson)
+type ConsumedNoncesFile
+
+#derive(Eq, @debug.Debug)
+type ContextFenceEvent
+
+#derive(@json.FromJson, @json.ToJson)
+type K15DurableEventStore
+
+#derive(@json.FromJson, @json.ToJson)
+type K15HandoffInput
+
+type K15InputSchema
+
+#derive(Eq, @debug.Debug)
+type KgQueryKind
+
+#derive(@json.FromJson, @json.ToJson)
+type MountRegistryEntry
+
+#derive(@json.FromJson, @json.ToJson)
+type MountRegistryFile
+
+#derive(@json.FromJson, @json.ToJson)
+type WorkspaceRegistryEntryJson
+
+#derive(@json.FromJson, @json.ToJson)
+type WorkspaceRegistryFile
+
+#derive(Eq, @debug.Debug)
+type WorktreeCmd
+
+#derive(@json.FromJson, @json.ToJson)
+type WorktreeRegistryEntry
+
+#derive(@json.FromJson, @json.ToJson)
+type WorktreeRegistryFile
+
+// Type aliases
+
+// Traits

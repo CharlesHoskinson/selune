@@ -1,0 +1,4 @@
+import {
+  "hoskinson/jenevelle/src" @web,
+  "hoskinson/jenevelle/proofs" @proofs,
+}

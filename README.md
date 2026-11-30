@@ -22,6 +22,8 @@
   <a href="#why-build-on-moonbit"><strong>Why MoonBit</strong></a> ·
   <a href="#intellectual-lineage"><strong>Lineage</strong></a> ·
   <a href="#technology-stack-deep-dive"><strong>Stack Deep Dive</strong></a> ·
+  <a href="#10-dreamscape-context-engine-libsramdisk"><strong>Dreamscape</strong></a> ·
+  <a href="#11-jenevelle-web-runtime-libsjenevelle"><strong>Jenevelle</strong></a> ·
   <a href="#self-improvement-memory"><strong>SIM</strong></a> ·
   <a href="#verification-status"><strong>Verification</strong></a> ·
   <a href="https://charleshoskinson.github.io/selune/mars-3d/"><strong>MARS Proof Orrery (3D)</strong></a> ·
@@ -90,7 +92,7 @@ The starter in `examples/hello-selune` type-checks a small escrow counter and ru
 ./bin/selune test
 ```
 
-`hello` builds the native MARS compiler on its first run and ends with `hello-selune passed!`. With a solver installed it also prints `4 goals proved`. Without one it prints `Skipping moon prove`, which means that the proof step did not run and nothing was proved. `test` runs `moon test --deny-warn --target native` in each library module and ends with `Library test summary: 22 passed, 0 failed.` The full run takes several minutes.
+`hello` builds the native MARS compiler on its first run and ends with `hello-selune passed!`. With a solver installed it also prints `4 goals proved`. Without one it prints `Skipping moon prove`, which means that the proof step did not run and nothing was proved. `test` runs `moon test --deny-warn --target native` in each library module and ends with `Library test summary: 24 passed, 0 failed.` The full run takes several minutes.
 
 ### Land a staged change
 
@@ -399,6 +401,7 @@ The [Intellectual lineage](#intellectual-lineage) says where each idea comes fro
 |    libs/cli (agentic CLI, entry point; its landing commands are in plane 3)       |
 |    advisory, off commit path: libs/mcp (native MCP server) · libs/adapter         |
 |    adapters/* · llm-wiki/ + SIM (MoonBit wiki-tool) · libs/knowledge (graphify)   |
+|    libs/jenevelle (Jenevelle web runtime for the browser surfaces)                |
 +-----------------------------------------------------------------------------------+
 | 4. FORMAL ASSURANCE PLANE                                                         |
 |    libs/mars (MoonBit MARS 1.0) · Quint 0.35 · Veil/Lean 4.35 · moon prove        |
@@ -410,6 +413,7 @@ The [Intellectual lineage](#intellectual-lineage) says where each idea comes fro
 | 2. VERIFICATION, POLICY, CONTEXT & OPERATIONS PLANE                               |
 |    libs/cli/cmd evidence records · integrity gate · context packs (redacted)      |
 |    libs/telemetry (traceparent) · bwrap sandbox runner                            |
+|    libs/ramdisk (Dreamscape: tmpfs scratch, tiered recall, knowledge graph)       |
 +-----------------------------------------------------------------------------------+
 | 1. IDENTITY, COMPILER FACT STORE & ONTOLOGY GRAPH PLANE                           |
 |    libs/identity · libs/syntax · libs/toolchain · libs/facts · libs/export        |
@@ -607,11 +611,15 @@ Each agent in a shared repository needs its own checkout. A branch and a worktre
 
 Conformance scenario 5 runs one cell end to end. It creates a cell, runs a shell command that commits `mono.mbt`, and reaches `submitted`. A fresh manager lands it with validator `test -f README.md` and gets `landed`. The test then fakes a collector crash mid-reclaim, leaving `.trash/<cell>.crashed.1`. `reconcile()` finds the orphan, `reclaim_cell` removes the leftovers, and the state reads `Reclaimed`. `gc --prune-now` passes its guard because no cell is `created` or `running`. After every step the test re-reads Git, SQLite, the filesystem and the cgroups and checks the ten safety invariants of the Quint model.
 
+A swarm starts and lands its cells as a batch. `create-batch --base REF --prefix P --count N` creates N cells from one base, and `--lease-ms` and `--golden-build` apply to each one. `land-batch` freezes the commit of every member, then merges and validates them together. When the combined tree fails its validator, `land-batch` splits the batch in half and tries each half again. One bad cell is isolated, and the other cells land. The result lists the landed cells, the conflicts and the validation failures, and its `failure_receipts` hold the validator receipt for each failure. `--allow-mbti-theirs` resolves a merge whose only conflicts are `pkg.generated.mbti` files. It takes the incoming blob for each one in a temporary index inside the object store, and it refuses the merge when any other file conflicts. `run` binds the MoonBit toolchain read-only into the sandbox and puts its `bin/` on `PATH`. It takes the toolchain from `--moon-home`, `MOON_HOME` or `$HOME/.moon`, in that order. `init-hub --author-name --author-email` sets the identity of the commits in the hub.
+
 ```bash
-./bin/selune cells --root ROOT init-hub
+./bin/selune cells --root ROOT init-hub [--author-name NAME --author-email EMAIL]
 ./bin/selune cells --root ROOT create --task T
+./bin/selune cells --root ROOT create-batch --base REF --prefix P --count N [--golden-build DIR]
 ./bin/selune cells --root ROOT run --cell ID -- <cmd...>
 ./bin/selune cells --root ROOT land --cell ID --validator <cmd...>
+./bin/selune cells --root ROOT land-batch --cells ID1,ID2 [--allow-mbti-theirs] --validator <cmd...>
 ./bin/selune cells --root ROOT reconcile
 ./bin/selune cells --root ROOT test-conformance
 ```
@@ -736,6 +744,81 @@ The benchmark harness in `benchmark/mbt/cmd` compares ways an agent can look up 
 ./bin/selune bench --out-dir <dir>
 ```
 
+### 10. Dreamscape context engine (`libs/ramdisk`)
+
+<p align="center">
+  <img src="design/art/dreamscape/01-dreamscape-hero-emblem.png" alt="Dreamscape emblem: a dreamcatcher orrery around a memory prism, in brushed silver" width="360">
+</p>
+
+Component guide: [libs/ramdisk/README.md](libs/ramdisk/README.md) · Spec: [openspec/changes/selune-ramdisk-context/](openspec/changes/selune-ramdisk-context/) · Ledger: [libs/ramdisk/obligations.mars](libs/ramdisk/obligations.mars)
+
+An agent loses its working memory at every compaction and every restart. The rules it was given, the receipts it collected and the blockers it found stay in a transcript that the next turn does not see. On a host where the CPU and the GPU share one pool of memory, a scratch disk with no cap also takes RAM from the models. Dreamscape keeps the authoritative record of each workspace on the local SSD, projects a read-only copy into a tmpfs scratch disk, and rebuilds an agent's context from the SSD record in a fixed order.
+
+Each workspace has an authority database: a SQLite file on the SSD in WAL mode with `synchronous = FULL`. `context hydrate` copies it, and the workspace's knowledge graph database, into `<mount>/context/<ws>/` as read-only files with mode `0444`, `journal_mode=DELETE` and no sidecar files. Before a read uses the tmpfs copy, Dreamscape checks the workspace registration and the `dev_id` of the registered mount. It also checks that block and inode use stay below 80 percent, and that the generation and the snapshot digest match the SSD. When one check fails, the read goes to the SSD. One workspace takes at most 64 MiB of context RAM. The cap for all workspaces is the least of 512 MiB, 1/128 of `MemTotal` and 1/32 of the mount size.
+
+Dreamscape never mounts or unmounts a filesystem. `setup`, `resize` and `teardown` read `/proc/meminfo`, the memory pressure counters, the dirty workspaces and the processes that hold the mount. They return a plan for the owner with exit code 3, or a capacity denial with exit code 4. The owner mounts a `noswap` tmpfs, and `setup --register-mount` records the verified mount with a single-use HMAC owner token. A Tier 0 pin, a destructive flush and a cache purge each need the same kind of token, bound to the digest of the plan that the owner reviewed.
+
+`context recall` builds an agent's context from the SSD authority and never from tmpfs. It fills a budget of 8,192 tokens in tier order. Tier 0 holds the owner's pinned rules, which recall never evicts or trims, in up to 4,096 tokens. Tier 1 holds workflow state such as receipts and blockers, Tier 2 holds compaction checkpoints, and Tier 3 holds derived evidence in quarantine. The prefix is canonical, so the same state gives the same bytes and a model's KV cache can reuse them. With `--issue-lease`, recall also issues an HMAC-SHA-256 freshness lease. The lease expires after 30 completed turns, 64,000 consumed tokens or 30 minutes of `CLOCK_BOOTTIME`. `flush`, `worktree commit` and `purge` need a live lease. Without one they exit 5 and change nothing.
+
+`kg ingest` loads a knowledge graph against a closed-world ontology: every class, relation and property must be declared, and a `subClassOf` or `partOf` edge that makes a cycle is rejected. `kg query` answers neighborhood, path, class and entity queries within four hops, 128 visited nodes, 512 examined edges and 64 results. `context handoff` builds a hand-off for the next agent from the workspace's keyed-MAC event store and rejects input that does not match the stored head. `kg settled` reads the programs settled at an exact tree SHA and event head.
+
+Retrieval fuses three rankings with reciprocal rank fusion at k = 60: SQLite FTS5 BM25, a 64-dimension int8 embedding compared by Hamming distance, and one hop of the graph. The release build measured 500 retrieval queries over 10,000 chunks and 10,000 graph queries over 10,000 nodes and 40,000 edges on tmpfs and btrfs, with zero errors.
+
+| Query | p50 | p95 |
+|---|---:|---:|
+| Hybrid retrieval, tmpfs projection | 129 µs | 479 µs |
+| Hybrid retrieval, warm SSD copy | 130 µs | 479 µs |
+| Graph: all query kinds | 268 µs | 508 µs |
+| Graph: neighborhood | 485 µs | 544 µs |
+| Graph: shortest path | 36 µs | 253 µs |
+| Graph: class expansion | 462 µs | 475 µs |
+| Graph: typed entities | 244 µs | 273 µs |
+
+A cold open takes 21 ms. The retrieval corpus takes 4.67 MiB of cache.
+
+```bash
+./bin/selune dreamscape status --mount /mnt/ai-scratch --json
+./bin/selune dreamscape context recall --workspace W --issue-lease --session S --json
+./bin/selune dreamscape kg query --workspace W --kind neighborhood --node N --hops 2 --json
+./bin/selune dreamscape bench --chunks 10000 --queries 500 --mount /mnt/ai-scratch --json
+```
+
+`./bin/selune ramdisk` and `./bin/selune context` are aliases of `./bin/selune dreamscape`.
+
+### 11. Jenevelle web runtime (`libs/jenevelle`)
+
+<p align="center">
+  <img src="design/art/jenevelle/01-jenevelle-hero-emblem.png" alt="Jenevelle emblem: a braided silver circlet around a night orchid crescent" width="360">
+</p>
+
+Component guide: [libs/jenevelle/README.md](libs/jenevelle/README.md) · Specs: [openspec/changes/selune-web/](openspec/changes/selune-web/) and [openspec/changes/selune-web-v2/](openspec/changes/selune-web-v2/) · Ledgers: [obligations.mars](libs/jenevelle/obligations.mars) and [obligations_v2.mars](libs/jenevelle/obligations_v2.mars)
+
+The game, the orrery and the documentation pages all talk to the browser. When each application writes its own `extern "js"` bindings, each copy has its own escaping, its own handle lifetimes and its own CSP rules. Jenevelle is one MoonBit web runtime for all of them, with no dependency outside the repository. Its public interface is byte-identical on `native`, `js` and `wasm-gc`, so the same application code runs headless under `moon test` and live in the browser. Jenevelle reimplements the core patterns of [Effect UI](https://github.com/Effect-TS/ui) (`Effect-TS/ui`, MIT license) in MoonBit, with attribution.
+
+The bindings come from `idl/jenevelle.webidl`, a curated WebIDL subset. A WebIDL parser written in MoonBit, in `codegen/`, generates one binding file per target under an exclusive publish lock. Application code never holds a raw DOM object. It holds a `NodeId` from a generation-tagged arena that belongs to one host, and a retired handle fails closed. One safety policy in `src/safety.mbt` covers server rendering and the live DOM. It checks the tag and attribute grammar, rejects `srcdoc` and `on*` attributes, allows only listed URL schemes in URL sinks, handles void and raw-text elements, and keeps hydration payloads safe under a nonce CSP.
+
+The runtime follows the Elm Architecture. A keyed virtual DOM reconciles children with a longest increasing subsequence, so it moves only the nodes outside that subsequence. When a list of 1,000 keyed items shifts by one place, the reconciler makes one move. In live Chromium the same shift of 500 items calls `insertBefore` once. The server renderer and the hydrator adopt the server's nodes in place. The router normalizes dot segments, default ports and trailing slashes. `ReplayLog` keeps messages in a ring buffer with constant-time eviction, and `TestHarness` and the opt-in `McpDevtoolsBridge` replay and inspect a session. The `kit/` package adds headless, keyboard-accessible state machines with WAI-ARIA attributes for dialogs, popovers, menus, tabs, toasts, forms, virtual lists and focus traps.
+
+The second version adds a direct Wasm-GC bridge and offline data. `app_fast` uses the `wasm:js-string` builtins and `app_baseline` uses chunked UTF-16, under one ABI. The glue module checks `ABI_VERSION = 2` before any DOM access and compresses to 8,876 bytes with Brotli, under its 16 KiB cap. Over 30 cold loads, streaming instantiation starts in 83.6 percent of the buffered time at the median. `HttpPort`, `WebSocketPort` and `SsePort` give typed networking with cancellation, bounded retries and queues, and `Last-Event-ID` resume, and each port has a deterministic mock for tests. `QueryCache` is a pure reducer with single-flight deduplication, stale-while-revalidate, tag and prefix invalidation, and rollback of optimistic updates. The IndexedDB port runs every dependent step inside the native `onsuccess` callback, so no foreign `await` falls inside an `IDBTransaction`. An 8 MiB `Blob` and an 8 MiB `Uint8Array` survive an offline page reload with equal SHA-256 digests.
+
+Median times from the release build on Node.js:
+
+| Benchmark | Median |
+|---|---:|
+| `bench_vdom_keyed_reorder(1000)` | 7.70 ms |
+| `bench_ssr_render(1000)` | 0.55 ms |
+| `bench_safety_validate(10000)` | 4.07 ms |
+| `bench_router_match(10000)` | 5.25 ms |
+| `bench_replay_log(2048)` | 0.041 ms |
+
+```bash
+cd libs/jenevelle
+moon test --frozen --deny-warn --target wasm-gc
+moon prove --frozen --deny-warn proofs
+moon build --frozen --deny-warn --target js --release browser_e2e
+node browser_e2e/run_v2_e2e.mjs
+```
+
 ## Self-Improvement Memory
 
 An agent harness is the code around a model: the prompts, tools and execution flow that turn a model into a working agent. Recursive self-improvement tunes that harness automatically. Each round proposes edits and screens them, evaluates the candidates that pass screening, and continues with the candidate the selector accepts or with the previous harness when it accepts none. When the model or the benchmark changes, the evolved harness carries its edits forward and leaves their history behind: why each edit exists, what it was meant to fix and what happened when it was tested. In one coding run from the paper, the optimizer inherits a completion gate without its history, edits that gate four times, twice to repair completion deadlocks, and credits the inherited gate to its own first round. In the paper's workspace experiment, a harness evolved for Claude Opus starts at 68.41 on Gemini, below the 73.89 of the unevolved seed.
@@ -786,7 +869,7 @@ git grep -lE '^#!.*python'
 
 ### Library tests
 
-`./bin/selune test` runs `moon test --deny-warn` on the native target for each library directly under `libs/`, and all 22 passed. A compiler warning fails the run.
+`./bin/selune test` runs `moon test --deny-warn` on the native target for each library directly under `libs/`, and all 24 passed. A compiler warning fails the run.
 
 The default run covers native only. `libs/adapter` also passed on the wasm and js targets with the explicit commands below.
 
@@ -798,7 +881,7 @@ The default run covers native only. `libs/adapter` also passed on the wasm and j
 
 ### Solver proofs with moon prove
 
-`moon prove` turns the contracts in a proof package into Why3 goals and sends them to a configured SMT solver. The wrapper needs `z3` or `cvc5` on `PATH`. In this run Z3 5.3.3 proved all 76 goals in the twelve configured proof packages.
+`moon prove` turns the contracts in a proof package into Why3 goals and sends them to a configured SMT solver. The wrapper needs `z3` or `cvc5` on `PATH`. In this run Z3 proved all 142 goals across the fifteen configured proof packages.
 
 A proved goal is a solver verdict. No proof kernel checks a certificate, so the result trusts Z3, Why3 and the MoonBit translation to Why3. It covers the contracts in the proof packages and not the rest of each library.
 
@@ -855,6 +938,42 @@ Both commands need Linux with `bwrap` and a btrfs filesystem.
 ```bash
 ./bin/selune cells verify-gates
 ./bin/selune cells test-conformance
+```
+
+The cells hub that holds the Dreamscape work, on the same host, records 34 clean merges, no textual conflict and 5 failed validation runs in `cells metrics`. The collector reclaimed all 16 cells in 234 ms on average and 641 ms at most. It left no worktree and no salvage.
+
+### Dreamscape
+
+`./bin/selune mars check libs/ramdisk/obligations.mars --fresh` passed with 83 rows, zero diagnostics and no stale source, and `mars coverage` covers all 70 EARS requirements (`70/70`). `moon prove` proves all 17 goals of `libs/ramdisk/proofs` under the default prelude and all 47 goals under the `machine-int` prelude. All 304 tests pass in both debug and release builds on native.
+
+The adversarial task-recall suite in `task_recall_adversarial_wbtest.mbt` attacks recall in 16 scenarios. One scenario kills the writer with `SIGKILL` and recovers the WAL. Another compiles `cmd.exe` fresh and checks that it keeps the Tier 0 wire format, rejects secrets and denies an expired lease with exit code 5. `cmd/cmd_wbtest.mbt` poisons a tmpfs database of the same generation and checks that Tier 0 recall still reads the SSD. It also checks the fallback to the SSD when the mount's `dev_id` changes, and that `teardown` stops while a process holds the mount.
+
+```bash
+./bin/selune mars check libs/ramdisk/obligations.mars --fresh
+./bin/selune mars coverage libs/ramdisk/obligations.mars
+(cd libs/ramdisk && moon prove --deny-warn proofs)
+(cd libs/ramdisk && MOON_PROVE_PRELUDE_OVERRIDE="$HOME/.moon/lib/prelude_proof_machine_int" moon prove --deny-warn proofs)
+(cd libs/ramdisk && moon test --deny-warn --target native --release)
+```
+
+### Jenevelle
+
+`moon prove` proved all 14 goals of `libs/jenevelle/proofs` under both the default and `machine-int` preludes, covering the pure integer kernels for slot generations, retry delays, byte budgets, cache ages and storage revisions. All 188 tests pass on each of `native`, `js` and `wasm-gc`. Both MARS ledgers (`obligations.mars` with 38 rows and `obligations_v2.mars` with 35 rows) passed `mars check --fresh` with no diagnostics, and every requirement of both specs has a covering row.
+
+The browser suites run under a strict CSP with no `eval`, no inline script and no `new Function`. On BrowserStack Automate, the v1 suite checks server rendering and safety, hydration, storage, hardening and a two-tab compare-and-swap through Web Locks. The v2 suite checks Wasm-GC startup, HTTP with the query cache, an 8 MiB `Blob` and `Uint8Array` IndexedDB reload, and the v1 regressions. All four desktop browsers pass both suites with zero console, page or CSP errors.
+
+| Browser | v1 suite | v2 suite |
+|---|---|---|
+| Chrome on Windows 11 | passed | passed |
+| Edge on Windows 11 | passed | passed |
+| Firefox on macOS | passed | passed |
+| Safari (WebKit) on macOS | passed | passed |
+
+```bash
+cd libs/jenevelle
+moon prove --frozen --deny-warn proofs
+MOON_PROVE_PRELUDE_OVERRIDE="$HOME/.moon/lib/prelude_proof_machine_int" moon prove --frozen --deny-warn proofs
+for t in native js wasm-gc; do moon test --frozen --deny-warn --target "$t"; done
 ```
 
 ### MARS compiler
@@ -938,6 +1057,23 @@ SelûneCraft v2 ([games/selunecraft/](games/selunecraft/)) is a Survival and Cre
 
 `moon prove` proves the integer rules that keep vitals and inventory stacks in range, in the survival kernel at [games/selunecraft/src/survival/kernel/](games/selunecraft/src/survival/kernel/). The game carries its own requirements, Quint model and MARS obligation module ([games/selunecraft/obligations.mars](games/selunecraft/obligations.mars)).
 
+Survival gives the player a first route and a reason to go further. A compass leads from the Moonstone Shrine to a prospector's camp, where a supply chest holds the parts of a first Moonsteel pickaxe. The recipe journal at each fixture shows what the fixture can make. When the tracked objective loses a prerequisite, the journal shows a step that the player can still take. Each new world also places a highland observatory and a canyon lightwell, both reachable on foot, and a claimed reward stays claimed after a reload. A lit and enclosed room becomes a named outpost, and the shrine bearing points home. Starroot beds grow one stage at each moonrise, and the restored shrine workshop repairs tools within their tier limit. The game records each drop that does not fit in the item pool, so a full pool loses no loot.
+
+Every world saves into IndexedDB through Jenevelle's transactional storage port. Atomic single-transaction commits handle worlds over 8 MiB (399 binary chunks, 9.8 MiB) with versioned SHA-256 backup export and import. A save takes a browser Web Lock, notifies peer tabs over `BroadcastChannel`, and checks the slot revision, so two tabs that open the same seed get two worlds and a stale save is rejected. The game plays without pointer lock, with keyboard controls for aiming, attacking, mining, fixtures and inventory transfers. A placement preview shows the target face and whether the placement is valid. A door needs a solid floor, and a Moonwood half block collides at half height. A Shadow-Stalker shows the direction of its strike before impact, and captions show the game's sounds as text while audio is muted. The 16×16 inventory icons are drawn procedurally, and pull request #6 from `colll78` redrew 27 of them so that each Survival item is legible at slot size.
+
+The browser bridge in `games/selunecraft/src/browser/` gets its DOM, IndexedDB storage, HTML escaping and accessible dialogs, menus, tabs, toasts and focus traps from `libs/jenevelle`. Both the launcher and the game run under a strict CSP with no `unsafe-*` and no `wasm-unsafe-eval` directives and zero CSP violations in live Chromium. All 465 tests pass on each of `native`, `js` and `wasm-gc`, and `moon prove` proves all 40 kernel goals under both the default and `machine-int` preludes with zero kernel guard violations.
+
+Median times of the JavaScript release build, measured in Node.js and in a live Chromium session at 120 frames:
+
+| Operation | Median |
+|---|---:|
+| Save the whole world (`mc_save`) | 2.74 ms |
+| Load the whole world (`mc_load`) | 38.3 ms |
+| Mesh 49 chunks with binary transfer (`mc_pop_chunk_mesh_bin_49`) | 54.4 ms |
+| Pack 200 entities (`mc_pack_entities_x200`) | 0.25 ms |
+| Live Chromium HUD sync and serialize (120 calls) | 2.4 ms |
+| Live Chromium 49-chunk binary mesh | 54.5 ms |
+
 The browser client draws the world with WebGL2 and mixes the soundtrack and sound cues through Web Audio. You can play it online from the [launcher](https://charleshoskinson.github.io/selune/selunecraft-launcher.html) or go [straight into the game](https://charleshoskinson.github.io/selune/play/). To play locally, run `./bin/selune play` from the repository root and open http://127.0.0.1:8765/. Give a port as the argument to serve on another one. [games/selunecraft/README.md](games/selunecraft/README.md) lists the controls and the rebuild commands, and [V2-PLAYTEST-REPORT.md](games/selunecraft/V2-PLAYTEST-REPORT.md) is the live GPU playtest.
 
 ## Repository map
@@ -950,9 +1086,9 @@ The browser client draws the world with WebGL2 and mixes the soundtrack and soun
 |     |        |     |     v                             |     |   hello-selune     |
 |     v        |     | libs/cli  (agentic)               |     | games/selunecraft  |
 | libs/mcp ----+---->|     |                             |     | mars-site          |
-+--------------+     |     +------+---------+--------+   |     | site               |
-                     |     v      v         v        v   |     +--------------------+
-                     |   edit  identity   queue    cells |
+| libs/ramdisk |     |     +------+---------+--------+   |     | site               |
++--------------+     |     v      v         v        v   |     | libs/jenevelle     |
+                     |   edit  identity   queue    cells |     +--------------------+
                      |     |      |         |        |   |
                      |     v      v         v        v   |
                      | libs/facts: SQLite fact store     |
@@ -972,6 +1108,8 @@ The browser client draws the world with WebGL2 and mixes the soundtrack and soun
 To change how an edit lands, start in [libs/cli](libs/cli/), the `agentic` command behind [bin/selune](bin/selune), and follow its calls into [libs/edit](libs/edit/), [libs/identity](libs/identity/), [libs/queue](libs/queue/) and [libs/cells](libs/cells/). The fact store schema is [schemas/fact_store.sql](schemas/fact_store.sql), and the graph adapter that walks the code graph inside SQLite is [libs/facts/cmd/graph_adapter.mbt](libs/facts/cmd/graph_adapter.mbt).
 
 To check a claim against its proof, open the Quint models and Lean proofs in [spec/](spec/) and the platform obligations in [spec/SELUNE.mars](spec/SELUNE.mars). [mars-next/](mars-next/) defines the MARS language. The obligations trace to the narrative specs in [specifications/](specifications/) and the requirement statements in [requirements.json](requirements.json), and [openspec/](openspec/) holds the change proposals.
+
+To give an agent memory that survives compaction, start with [libs/ramdisk/](libs/ramdisk/), the Dreamscape context engine behind `./bin/selune dreamscape`. To build a browser surface, start with [libs/jenevelle/](libs/jenevelle/), the web runtime that the game uses.
 
 To attach an agent, run the install script in its folder under [adapters/](adapters/). It registers the [libs/mcp](libs/mcp/) server, and [plugins/](plugins/) holds the language and library manifests and the client manifests for other editors. Agents take the repository rules from [AGENTS.md](AGENTS.md), and forks find the docs through [llms.txt](llms.txt).
 

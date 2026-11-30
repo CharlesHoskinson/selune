@@ -31,7 +31,7 @@ const MAX_PITCH : Double = 1.55
 const DEFAULT_TOD : Double = 0.25
 
 ///|
-const TOTAL_WORLD_VOXELS : Int = 602112
+const TOTAL_WORLD_VOXELS : Int32 = 602112
 
 ///|
 priv struct AudioEvent {
@@ -39,6 +39,14 @@ priv struct AudioEvent {
   x : Double
   y : Double
   z : Double
+}
+
+///|
+priv struct OutpostRecord {
+  name : String
+  x : Int32
+  y : Int32
+  z : Int32
 }
 
 ///|
@@ -58,13 +66,30 @@ priv struct EngineState {
   mut break_held : Bool
   mut open_screen : String
   mut open_pos : @survival.BlockPos?
-  mut tick_acc_ms : Int
-  mut spawn_grace_ms : Int
+  mut tick_acc_ms : Int32
+  mut spawn_grace_ms : Int32
   mut has_seen_night : Bool
   mut hud_message : String
-  mut hud_message_seq : Int
-  mut hud_message_ms : Int
+  mut hud_message_seq : Int32
+  mut hud_message_ms : Int32
   mut prospector_journey : ProspectorJourney?
+  mut world_id : String
+  mut world_name : String
+  mut save_rev : Int32
+  mut shrine_bearing_enabled : Bool
+  mut active_beacon_target : String
+  outposts : Array[OutpostRecord]
+  mut captions_enabled : Bool
+  captions : Array[@audio_kernel.GameplayCaption]
+  mut selected_journal_recipe : String
+  kbd : KeyboardPlayState
+  mut combat_press_locked : Bool
+  mut last_attack_outcome : String
+  mut expeditions : @world.ExpeditionLayout?
+  mut discoveries_claimed : Int32
+  mut discoveries_visited : Int32
+  mut shrine_workshop_restored : Bool
+  saved_region_chunks : Map[(Int32, Int32), @world.Chunk]
   audio_queue : Array[AudioEvent]
   mut last_bin_solid : Float32Buf
   mut last_bin_water : Float32Buf
@@ -73,7 +98,7 @@ priv struct EngineState {
 }
 
 ///|
-let engine_state : Ref[EngineState?] = { val: None }
+let engine_state : Ref[EngineState?] = { val: None, }
 
 ///|
 fn safe_finite(v : Double) -> Double {
@@ -110,7 +135,7 @@ fn wrap_tod(t : Double) -> Double {
 }
 
 ///|
-fn normalize_slot(slot : Int) -> Int {
+fn normalize_slot(slot : Int32) -> Int32 {
   let r = slot % 9
   if r < 0 {
     r + 9
@@ -120,9 +145,104 @@ fn normalize_slot(slot : Int) -> Int {
 }
 
 ///|
+fn write_nonneg_int(buf : StringBuilder, n : Int32) -> Unit {
+  if n < 10 {
+    buf.write_char((48 + n).unsafe_to_char())
+    return
+  }
+  if n < 100 {
+    buf.write_char((48 + n / 10).unsafe_to_char())
+    buf.write_char((48 + n % 10).unsafe_to_char())
+    return
+  }
+  if n < 1000 {
+    let q = n / 10
+    buf.write_char((48 + q / 10).unsafe_to_char())
+    buf.write_char((48 + q % 10).unsafe_to_char())
+    buf.write_char((48 + n % 10).unsafe_to_char())
+    return
+  }
+  // General positive Int32 without heap String allocation
+  let digits : FixedArray[Int32] = FixedArray::make(10, 0)
+  let mut v = n
+  let mut k = 0
+  while v > 0 {
+    let q = v / 10
+    digits[k] = v - q * 10
+    v = q
+    k = k + 1
+  }
+  for i = k - 1; i >= 0; i = i - 1 {
+    buf.write_char((48 + digits[i]).unsafe_to_char())
+  }
+}
+
+///|
+fn write_int(buf : StringBuilder, n : Int32) -> Unit {
+  if n >= 0 {
+    write_nonneg_int(buf, n)
+  } else if n == -2147483648 {
+    buf.write_string("-2147483648")
+  } else {
+    buf.write_char('-')
+    write_nonneg_int(buf, -n)
+  }
+}
+
+///|
+let cached_seed_str_val : Ref[UInt64] = { val: 0UL, }
+
+///|
+let cached_seed_str_text : Ref[String] = { val: "0", }
+
+///|
+fn seed_to_string_cached(seed : UInt64) -> String {
+  if seed == cached_seed_str_val.val {
+    cached_seed_str_text.val
+  } else {
+    let s = seed.to_string()
+    cached_seed_str_val.val = seed
+    cached_seed_str_text.val = s
+    s
+  }
+}
+
+///|
 fn write_json_num3(buf : StringBuilder, raw : Double) -> Unit {
   let v = safe_finite(raw)
   let scaled_d = @math.round(v * 1000.0)
+  if scaled_d >= -2000000000.0 && scaled_d <= 2000000000.0 {
+    let scaled = scaled_d.to_int()
+    if scaled == 0 {
+      buf.write_char('0')
+      return
+    }
+    let abs_val = if scaled < 0 {
+      buf.write_char('-')
+      -scaled
+    } else {
+      scaled
+    }
+    let int_part = abs_val / 1000
+    let frac_part = abs_val - int_part * 1000
+    write_nonneg_int(buf, int_part)
+    if frac_part == 0 {
+      return
+    }
+    buf.write_char('.')
+    let d1 = frac_part / 100
+    let rem = frac_part - d1 * 100
+    let d2 = rem / 10
+    let d3 = rem - d2 * 10
+    buf.write_char((48 + d1).unsafe_to_char())
+    if d2 != 0 || d3 != 0 {
+      buf.write_char((48 + d2).unsafe_to_char())
+    }
+    if d3 != 0 {
+      buf.write_char((48 + d3).unsafe_to_char())
+    }
+    return
+  }
   if scaled_d > 9.0e15 || scaled_d < -9.0e15 {
     buf.write_string("0")
     return
@@ -145,7 +265,7 @@ fn write_json_num3(buf : StringBuilder, raw : Double) -> Unit {
   }
   buf.write_char('.')
   let d1 = frac_part / 100
-  let d2 = (frac_part / 10) % 10
+  let d2 = frac_part / 10 % 10
   let d3 = frac_part % 10
   buf.write_char((48 + d1).unsafe_to_char())
   if d2 != 0 || d3 != 0 {
@@ -158,16 +278,38 @@ fn write_json_num3(buf : StringBuilder, raw : Double) -> Unit {
 
 ///|
 fn write_json_str(buf : StringBuilder, s : String) -> Unit {
-  buf.write_char('"')
-  for i = 0; i < s.length(); i = i + 1 {
+  let n = s.length()
+  let mut needs_escape = false
+  for i = 0; i < n; i = i + 1 {
     let c = s[i].to_int()
-    match c {
-      34 => buf.write_string("\\\"")
-      92 => buf.write_string("\\\\")
-      10 => buf.write_string("\\n")
-      13 => buf.write_string("\\r")
-      9 => buf.write_string("\\t")
-      _ => buf.write_string(s[i:i + 1].to_owned())
+    if c == 34 || c == 92 || c == 10 || c == 13 || c == 9 {
+      needs_escape = true
+      break
+    }
+  }
+  buf.write_char('"')
+  if !needs_escape {
+    buf.write_string(s)
+  } else {
+    let mut chunk_start = 0
+    for i = 0; i < n; i = i + 1 {
+      let c = s[i].to_int()
+      if c == 34 || c == 92 || c == 10 || c == 13 || c == 9 {
+        if i > chunk_start {
+          buf.write_string(s[chunk_start:i].to_owned())
+        }
+        match c {
+          34 => buf.write_string("\\\"")
+          92 => buf.write_string("\\\\")
+          10 => buf.write_string("\\n")
+          13 => buf.write_string("\\r")
+          _ => buf.write_string("\\t")
+        }
+        chunk_start = i + 1
+      }
+    }
+    if chunk_start < n {
+      buf.write_string(s[chunk_start:n].to_owned())
     }
   }
   buf.write_char('"')
@@ -222,7 +364,38 @@ fn EngineState::push_audio(
   z : Double,
 ) -> Unit {
   if self.audio_queue.length() < 64 {
-    self.audio_queue.push({ cue, x, y, z })
+    self.audio_queue.push({ cue, x, y, z, })
+  }
+  if self.captions_enabled {
+    match
+      @audio_kernel.build_gameplay_caption(
+        cue,
+        self.player.x,
+        self.player.z,
+        self.player.yaw,
+        x,
+        z,
+      ) {
+      Some(cap) => {
+        // Deduplicate rapid identical cues by refreshing TTL
+        let mut updated = false
+        for i in 0..<self.captions.length() {
+          if self.captions[i].cue == cap.cue &&
+            self.captions[i].direction == cap.direction {
+            self.captions[i] = cap
+            updated = true
+            break
+          }
+        }
+        if !updated {
+          self.captions.push(cap)
+          while self.captions.length() > 6 {
+            let _ = self.captions.remove(0)
+          }
+        }
+      }
+      None => ()
+    }
   }
 }
 
@@ -234,11 +407,32 @@ fn EngineState::set_hud_message(self : EngineState, msg : String) -> Unit {
 }
 
 ///|
-fn mine_cue_for_block(block_id : Int) -> String {
+fn mine_cue_for_block(block_id : Int32) -> String {
   match block_id {
     6 | 7 | 14 | 18 | 20 | 22 | 24 | 25 => "mine_wood"
     10 | 11 | 9 | 21 => "mine_crystal"
     _ => "mine_stone"
+  }
+}
+
+///|
+let cached_base_world_seed : Ref[UInt64] = { val: 0UL, }
+
+///|
+let cached_base_world : Ref[@world.World?] = { val: None, }
+
+///|
+/// Returns an immutable cached baseline `World::generate(seed)` for the active seed.
+/// NEVER mutate the returned world; callers wanting a mutable world call `.clone_clean()`.
+fn get_base_world_readonly(seed : UInt64) -> @world.World {
+  match cached_base_world.val {
+    Some(w) if cached_base_world_seed.val == seed => w
+    _ => {
+      let w = @world.World::generate(seed)
+      cached_base_world_seed.val = seed
+      cached_base_world.val = Some(w)
+      w
+    }
   }
 }
 
@@ -248,7 +442,7 @@ fn create_engine_state(
   mode : @survival.GameMode,
   difficulty : @survival.Difficulty,
 ) -> EngineState {
-  let w = @world.World::generate(seed)
+  let w = get_base_world_readonly(seed).clone_clean()
   let p = @physics.Player::spawn(w)
   let inv = match mode {
     Creative => @survival.Inventory::new_creative()
@@ -258,6 +452,11 @@ fn create_engine_state(
   let sky = @survival.SkyState::new(tod=DEFAULT_TOD, lunar_phase=0)
   // Seed a few initial scenic passive mobs in Moonmeadow around spawn
   let _ = entities.run_spawn_pass(w, p, sky)
+  let (world_id, world_name) = allocate_unique_world_identity(
+    LiveBrowser,
+    seed.to_string(),
+    mode.to_name(),
+  )
   {
     world: w,
     player: p,
@@ -281,6 +480,23 @@ fn create_engine_state(
     hud_message_seq: 0,
     hud_message_ms: 0,
     prospector_journey: None,
+    world_id,
+    world_name,
+    save_rev: 0,
+    shrine_bearing_enabled: true,
+    active_beacon_target: "shrine",
+    outposts: [],
+    captions_enabled: true,
+    captions: [],
+    selected_journal_recipe: "moonsteel_pickaxe",
+    kbd: KeyboardPlayState::new(),
+    combat_press_locked: false,
+    last_attack_outcome: "",
+    expeditions: None,
+    discoveries_claimed: 0,
+    discoveries_visited: 0,
+    shrine_workshop_restored: false,
+    saved_region_chunks: Map([]),
     audio_queue: [],
     last_bin_solid: float32_buf_empty(),
     last_bin_water: float32_buf_empty(),
@@ -307,12 +523,16 @@ fn look_dir(yaw : Double, pitch : Double) -> (Double, Double, Double) {
 }
 
 ///|
-fn player_facing(yaw : Double) -> Int {
+fn player_facing(yaw : Double) -> Int32 {
   // 0=South(+Z), 1=West(-X), 2=North(-Z), 3=East(+X)
   let sx = @math.sin(yaw)
   let cz = @math.cos(yaw)
   if sx.abs() > cz.abs() {
-    if sx > 0.0 { 3 } else { 1 }
+    if sx > 0.0 {
+      3
+    } else {
+      1
+    }
   } else if cz >= 0.0 {
     0
   } else {
@@ -321,7 +541,7 @@ fn player_facing(yaw : Double) -> Int {
 }
 
 ///|
-fn count_chunk_solid_blocks(w : @world.World, idx : Int) -> Int {
+fn count_chunk_solid_blocks(w : @world.World, idx : Int32) -> Int32 {
   if idx < 0 || idx >= w.chunks.length() {
     return 0
   }
@@ -336,7 +556,9 @@ fn count_chunk_solid_blocks(w : @world.World, idx : Int) -> Int {
 }
 
 ///|
-fn selected_slot_info(st : EngineState) -> (Int, String, String, Int, Int, Int) {
+fn selected_slot_info(
+  st : EngineState,
+) -> (Int32, String, String, Int32, Int32, Int32) {
   let slot = normalize_slot(st.player.selected_slot)
   match st.inv.slots[slot] {
     Stack(it, c, dur) =>
@@ -379,8 +601,13 @@ fn compute_ost_track(st : EngineState) -> (String, String) {
   } else if p.y < 18.0 {
     "ost_05_caverns_of_liquid_starlight"
   } else if is_night &&
-    (st.entities.has_nearby_hostile(p.x, p.y, p.z, 18.0) ||
-    p.x < 10.0 || p.x > 102.0 || p.z < 10.0 || p.z > 102.0) {
+    (
+      st.entities.has_nearby_hostile(p.x, p.y, p.z, 18.0) ||
+      p.x < 10.0 ||
+      p.x > 102.0 ||
+      p.z < 10.0 ||
+      p.z > 102.0
+    ) {
     "ost_09_ripples_at_the_edge_of_sleep"
   } else if tod >= 0.44 && tod < 0.58 {
     "ost_07_turning_of_the_eight_moons"
@@ -388,8 +615,10 @@ fn compute_ost_track(st : EngineState) -> (String, String) {
     "ost_08_astral_midnight"
   } else if tod >= 0.0 &&
     tod < 0.12 &&
-    (st.has_seen_night ||
-    (p.x - 56.5) * (p.x - 56.5) + (p.z - 56.5) * (p.z - 56.5) < 484.0) {
+    (
+      st.has_seen_night ||
+      (p.x - 56.5) * (p.x - 56.5) + (p.z - 56.5) * (p.z - 56.5) < 484.0
+    ) {
     "ost_10_silver_dawn"
   } else if biome_name == "Starlight Canyon" {
     "ost_04_starlight_canyon"
@@ -404,7 +633,7 @@ fn compute_ost_track(st : EngineState) -> (String, String) {
 ///|
 /// Samples the supporting voxel's block ID directly beneath the player's feet (`P2-groundBlock`),
 /// checking the center point first and then the 4 foot AABB corners when overhanging an edge.
-fn supporting_ground_block(w : @world.World, p : @physics.Player) -> Int {
+fn supporting_ground_block(w : @world.World, p : @physics.Player) -> Int32 {
   let gy = @math.floor(p.y - 0.05).to_int()
   if gy < 0 || gy >= @world.WORLD_H {
     return @world.BLOCK_AIR
@@ -420,7 +649,10 @@ fn supporting_ground_block(w : @world.World, p : @physics.Player) -> Int {
     for off in offsets {
       let cx = @math.floor(p.x + off.0).to_int()
       let cz = @math.floor(p.z + off.1).to_int()
-      if cx >= 0 && cx < @world.WORLD_W && cz >= 0 && cz < @world.WORLD_D &&
+      if cx >= 0 &&
+        cx < @world.WORLD_W &&
+        cz >= 0 &&
+        cz < @world.WORLD_D &&
         w.is_solid_at(cx, gy, cz) {
         return w.get_block(cx, gy, cz)
       }
@@ -435,13 +667,28 @@ fn supporting_ground_block(w : @world.World, p : @physics.Player) -> Int {
 fn serialize_hud(st : EngineState) -> String {
   let p = st.player
   let w = st.world
-  let v = st.vitals
   let eye_y = p.y + EYE_HEIGHT
   let (dx, dy, dz) = look_dir(p.yaw, p.pitch)
   let ray = @physics.raycast_voxel(w, p.x, eye_y, p.z, dx, dy, dz, RAY_MAX_DIST)
+  let pv = compute_placement_preview_with_ray(st, ray)
+  serialize_hud_with_ray(st, ray, pv)
+}
+
+///|
+fn serialize_hud_with_ray(
+  st : EngineState,
+  ray : @physics.RayHit,
+  pv : PlacementPreview,
+) -> String {
+  let p = st.player
+  let w = st.world
+  let v = st.vitals
+  let eye_y = p.y + EYE_HEIGHT
   let slot = normalize_slot(p.selected_slot)
-  let (block_id, block_name, sel_key, sel_count, sel_dur, sel_max_dur) = selected_slot_info(st)
-  let buf = StringBuilder(capacity=420)
+  let (block_id, block_name, sel_key, sel_count, sel_dur, sel_max_dur) = selected_slot_info(
+    st,
+  )
+  let buf = StringBuilder(capacity=2400)
   buf.write_string("{\"x\":")
   write_json_num3(buf, p.x)
   buf.write_string(",\"y\":")
@@ -467,42 +714,42 @@ fn serialize_hud(st : EngineState) -> String {
   buf.write_string(",\"sneaking\":")
   buf.write_string(if p.sneaking { "true" } else { "false" })
   buf.write_string(",\"slot\":")
-  buf.write_string(slot.to_string())
+  write_int(buf, slot)
   buf.write_string(",\"blockId\":")
-  buf.write_string(block_id.to_string())
+  write_int(buf, block_id)
   buf.write_string(",\"blockName\":")
   write_json_str(buf, block_name)
   buf.write_string(",\"broken\":")
-  buf.write_string(p.blocks_broken.to_string())
+  write_int(buf, p.blocks_broken)
   buf.write_string(",\"placed\":")
-  buf.write_string(p.blocks_placed.to_string())
+  write_int(buf, p.blocks_placed)
   buf.write_string(",\"dirty\":")
-  buf.write_string(w.dirty_count().to_string())
+  write_int(buf, w.dirty_count())
   buf.write_string(",\"tod\":")
   write_json_num3(buf, st.sky.tod)
   buf.write_string(",\"hit\":")
   buf.write_string(if ray.hit { "true" } else { "false" })
   buf.write_string(",\"bx\":")
-  buf.write_string(ray.bx.to_string())
+  write_int(buf, ray.bx)
   buf.write_string(",\"by\":")
-  buf.write_string(ray.by.to_string())
+  write_int(buf, ray.by)
   buf.write_string(",\"bz\":")
-  buf.write_string(ray.bz.to_string())
+  write_int(buf, ray.bz)
   buf.write_string(",\"px\":")
-  buf.write_string(ray.px.to_string())
+  write_int(buf, ray.px)
   buf.write_string(",\"py\":")
-  buf.write_string(ray.py.to_string())
+  write_int(buf, ray.py)
   buf.write_string(",\"pz\":")
-  buf.write_string(ray.pz.to_string())
+  write_int(buf, ray.pz)
   buf.write_string(",\"hitBlock\":")
-  buf.write_string(ray.block_id.to_string())
+  write_int(buf, ray.block_id)
   // v2 HUD fields (`design.md` §3)
   buf.write_string(",\"health\":")
-  buf.write_string(v.health.to_string())
+  write_int(buf, v.health)
   buf.write_string(",\"hunger\":")
-  buf.write_string(v.hunger.to_string())
+  write_int(buf, v.hunger)
   buf.write_string(",\"oxygen\":")
-  buf.write_string(v.oxygen.to_string())
+  write_int(buf, v.oxygen)
   buf.write_string(",\"mode\":")
   write_json_str(buf, st.mode.to_name())
   buf.write_string(",\"difficulty\":")
@@ -512,17 +759,17 @@ fn serialize_hud(st : EngineState) -> String {
   buf.write_string(",\"deathCause\":")
   write_json_str(buf, v.death_cause)
   buf.write_string(",\"lunarPhase\":")
-  buf.write_string(st.sky.lunar_phase.to_string())
+  write_int(buf, st.sky.lunar_phase)
   buf.write_string(",\"breakStage\":")
-  buf.write_string(st.mining.stage.to_string())
+  write_int(buf, st.mining.stage)
   buf.write_string(",\"selectedItem\":")
   write_json_str(buf, sel_key)
   buf.write_string(",\"selectedCount\":")
-  buf.write_string(sel_count.to_string())
+  write_int(buf, sel_count)
   buf.write_string(",\"selectedDurability\":")
-  buf.write_string(sel_dur.to_string())
+  write_int(buf, sel_dur)
   buf.write_string(",\"selectedMaxDurability\":")
-  buf.write_string(sel_max_dur.to_string())
+  write_int(buf, sel_max_dur)
   buf.write_string(",\"openScreen\":")
   write_json_str(buf, st.open_screen)
   let (biome_name, ost_track) = compute_ost_track(st)
@@ -532,13 +779,72 @@ fn serialize_hud(st : EngineState) -> String {
   buf.write_string(",\"ostTrack\":")
   write_json_str(buf, ost_track)
   buf.write_string(",\"groundBlock\":")
-  buf.write_string(ground_block.to_string())
+  write_int(buf, ground_block)
   buf.write_string(",\"seed\":")
-  write_json_str(buf, w.seed.to_string())
+  write_json_str(buf, seed_to_string_cached(w.seed))
+  buf.write_string(",\"worldId\":")
+  write_json_str(buf, st.world_id)
+  buf.write_string(",\"worldName\":")
+  write_json_str(buf, st.world_name)
+  buf.write_string(",\"pendingLoot\":")
+  write_int(buf, st.entities.pending_loot.length())
   buf.write_string(",\"hudMessage\":")
   write_json_str(buf, st.hud_message)
   buf.write_string(",\"hudMessageSeq\":")
-  buf.write_string(st.hud_message_seq.to_string())
+  write_int(buf, st.hud_message_seq)
+  buf.write_string(",\"placePreview\":")
+  write_placement_preview_json(buf, pv)
+  buf.write_string(",\"shrineBearing\":")
+  buf.write_string(if st.shrine_bearing_enabled { "true" } else { "false" })
+  buf.write_string(",\"shrineTarget\":")
+  write_shrine_target_json(buf, st)
+  buf.write_string(",\"beaconTarget\":")
+  write_json_str(buf, st.active_beacon_target)
+  buf.write_string(",\"outpostCount\":")
+  write_int(buf, st.outposts.length())
+  buf.write_string(",\"captionsEnabled\":")
+  buf.write_string(if st.captions_enabled { "true" } else { "false" })
+  buf.write_string(",\"captions\":")
+  write_captions_json(buf, st.captions)
+  buf.write_string(",\"lastAttackOutcome\":")
+  write_json_str(buf, st.last_attack_outcome)
+  buf.write_string(",\"combatLocked\":")
+  buf.write_string(if st.combat_press_locked { "true" } else { "false" })
+  buf.write_string(",\"discoveriesClaimed\":")
+  write_int(buf, st.discoveries_claimed)
+  buf.write_string(",\"shrineWorkshopRestored\":")
+  buf.write_string(if st.shrine_workshop_restored { "true" } else { "false" })
+  buf.write_string(",\"atShrineWorkshop\":")
+  buf.write_string(if player_at_shrine_workshop(st) { "true" } else { "false" })
+  let (st_active, st_ox, st_oz, st_dx, st_dz, st_rem) = st.entities.active_stalker_telegraph()
+  let (st_dir_label, st_arrow) = if st_active {
+    @audio_kernel.caption_relative_direction(
+      p.x,
+      p.z,
+      p.yaw,
+      st_ox,
+      st_oz,
+    )
+  } else {
+    ("none", "")
+  }
+  buf.write_string(",\"stalkerStrike\":{\"active\":")
+  buf.write_string(if st_active { "true" } else { "false" })
+  buf.write_string(",\"originX\":")
+  write_json_num3(buf, st_ox)
+  buf.write_string(",\"originZ\":")
+  write_json_num3(buf, st_oz)
+  buf.write_string(",\"dirX\":")
+  write_json_num3(buf, st_dx)
+  buf.write_string(",\"dirZ\":")
+  write_json_num3(buf, st_dz)
+  buf.write_string(",\"direction\":")
+  write_json_str(buf, st_dir_label)
+  buf.write_string(",\"arrow\":")
+  write_json_str(buf, st_arrow)
+  buf.write_string(",\"remainingMs\":")
+  write_int(buf, st_rem)
+  buf.write_char('}')
   write_prospector_hud(buf, st)
   buf.write_char('}')
   buf.to_string()
@@ -548,7 +854,7 @@ fn serialize_hud(st : EngineState) -> String {
 fn has_valid_block_at(
   st : EngineState,
   pos : @survival.BlockPos,
-  expected_block : Int,
+  expected_block : Int32,
 ) -> Bool {
   pos.x >= 0 &&
   pos.x < @world.WORLD_W &&
@@ -645,17 +951,189 @@ fn emit_drops_inv_first(
 }
 
 ///|
+const MAX_PENDING_LOOT_QUEUE : Int32 = 1024
+
+///|
+/// Pure non-mutating capacity pre-check for atomic discovery reward delivery (`SCG-013`, `SCG-014`).
+/// Returns `true` iff at least one reward item can be delivered immediately into inventory or the
+/// world item pool (rejecting when BOTH 36 inventory slots and 256 world item slots are completely
+/// full with incompatible stacks) AND every remaining overflow stack fits within the durable
+/// `pending_loot` queue capacity (`<= 1024`), guaranteeing zero discarded reward items.
+fn can_deliver_discovery_rewards(
+  st : EngineState,
+  drops : Array[@survival.ItemDrop],
+) -> Bool {
+  let mut inv_empty = 0
+  let slot_room : FixedArray[Int32] = FixedArray::make(
+    @survival.INVENTORY_SLOTS,
+    0,
+  )
+  let slot_item : FixedArray[@survival.ItemId?] = FixedArray::make(
+    @survival.INVENTORY_SLOTS,
+    None,
+  )
+  for i in 0..<@survival.INVENTORY_SLOTS {
+    match st.inv.slots[i] {
+      Empty => inv_empty = inv_empty + 1
+      Stack(it, cnt, _) => {
+        let max_s = it.max_stack()
+        if max_s > 1 && cnt < max_s {
+          slot_item[i] = Some(it)
+          slot_room[i] = max_s - cnt
+        }
+      }
+    }
+  }
+  let mut inv_absorbed = 0
+  let overflow : Array[@survival.ItemDrop] = []
+  for d in drops {
+    if d.count <= 0 {
+      continue
+    }
+    let max_s = d.item.max_stack().max(1)
+    let mut rem = d.count
+    if max_s > 1 {
+      for i in 0..<@survival.INVENTORY_SLOTS {
+        if rem <= 0 {
+          break
+        }
+        match slot_item[i] {
+          Some(it) if it == d.item && slot_room[i] > 0 => {
+            let take = if rem < slot_room[i] { rem } else { slot_room[i] }
+            slot_room[i] = slot_room[i] - take
+            rem = rem - take
+            inv_absorbed = inv_absorbed + take
+          }
+          _ => ()
+        }
+      }
+    }
+    while rem > 0 && inv_empty > 0 {
+      let take = if rem > max_s { max_s } else { rem }
+      inv_empty = inv_empty - 1
+      rem = rem - take
+      inv_absorbed = inv_absorbed + take
+    }
+    while rem > 0 {
+      let put = if rem > max_s { max_s } else { rem }
+      overflow.push({
+        item: d.item,
+        count: put,
+        durability: d.durability,
+        x: d.x,
+        y: d.y,
+        z: d.z,
+      })
+      rem = rem - put
+    }
+  }
+  if overflow.is_empty() {
+    return true
+  }
+  let mut pool_free = (@entities.MAX_ITEMS - st.entities.item_count).max(0)
+  let ent_room : FixedArray[Int32] = FixedArray::make(@entities.MAX_ITEMS, 0)
+  for i in 0..<@entities.MAX_ITEMS {
+    match st.entities.items[i] {
+      Some(ent) => {
+        let max_s = ent.item.max_stack()
+        if max_s > 1 && ent.count < max_s {
+          ent_room[i] = max_s - ent.count
+        }
+      }
+      None => ()
+    }
+  }
+  let r2 = @entities.ITEM_MERGE_RADIUS * @entities.ITEM_MERGE_RADIUS
+  let mut pool_absorbed = 0
+  let mut need_pending = 0
+  for od in overflow {
+    let mut rem = od.count
+    let max_s = od.item.max_stack()
+    if max_s > 1 {
+      for i in 0..<@entities.MAX_ITEMS {
+        if rem <= 0 {
+          break
+        }
+        if ent_room[i] <= 0 {
+          continue
+        }
+        match st.entities.items[i] {
+          Some(ent) if ent.item == od.item && ent.durability == od.durability => {
+            let dx = ent.x - od.x
+            let dy = ent.y - od.y
+            let dz = ent.z - od.z
+            if dx * dx + dy * dy + dz * dz <= r2 {
+              let take = if rem < ent_room[i] { rem } else { ent_room[i] }
+              ent_room[i] = ent_room[i] - take
+              rem = rem - take
+              pool_absorbed = pool_absorbed + take
+            }
+          }
+          _ => ()
+        }
+      }
+    }
+    if rem > 0 {
+      if pool_free > 0 {
+        pool_free = pool_free - 1
+        pool_absorbed = pool_absorbed + rem
+      } else {
+        need_pending = need_pending + 1
+      }
+    }
+  }
+  if inv_absorbed == 0 && pool_absorbed == 0 {
+    return false
+  }
+  st.entities.pending_loot.length() + need_pending <= MAX_PENDING_LOOT_QUEUE
+}
+
+///|
+/// Delivers `drops` into inventory first, then spawns or durably queues any remaining stacks
+/// into `st.entities.pending_loot` via `@formal_kernels.loot_pool_queue_step` (zero discarded items).
+fn emit_drops_inv_or_queue(
+  st : EngineState,
+  drops : Array[@survival.ItemDrop],
+) -> (Int32, Int32) {
+  let mut inv_added = 0
+  let overflow : Array[@survival.ItemDrop] = []
+  for d in drops {
+    if d.count <= 0 {
+      continue
+    }
+    let rem = st.inv.add_item(d.item, d.count, durability=d.durability)
+    inv_added = inv_added + (d.count - rem)
+    if rem > 0 {
+      overflow.push({
+        item: d.item,
+        count: rem,
+        durability: d.durability,
+        x: d.x,
+        y: d.y,
+        z: d.z,
+      })
+    }
+  }
+  let queued = if overflow.is_empty() {
+    0
+  } else {
+    st.entities.spawn_drops_or_queue(overflow)
+  }
+  (inv_added, queued)
+}
+
+///|
 /// Collects all item drops that breaking a chest or furnace at `(bx, by, bz)` would produce,
 /// without mutating the container or world (`P0-3`/`P0-4`).
 fn collect_container_break_drops(
   st : EngineState,
-  block_id : Int,
-  bx : Int,
-  by : Int,
-  bz : Int,
+  block_id : Int32,
+  bx : Int32,
+  by : Int32,
+  bz : Int32,
   include_block_drop : Bool,
 ) -> Array[@survival.ItemDrop] {
-  let pos : @survival.BlockPos = { x: bx, y: by, z: bz }
+  let pos : @survival.BlockPos = { x: bx, y: by, z: bz, }
   let x = bx.to_double() + 0.5
   let y = by.to_double() + 0.5
   let z = bz.to_double() + 0.5
@@ -666,41 +1144,48 @@ fn collect_container_break_drops(
         for i in 0..<@survival.CHEST_SLOTS {
           match c.slots[i] {
             Stack(it, cnt, dur) if cnt > 0 =>
-              drops.push({ item: it, count: cnt, durability: dur, x, y, z })
+              drops.push({ item: it, count: cnt, durability: dur, x, y, z, })
             _ => ()
           }
         }
       None => ()
     }
     if include_block_drop {
-      drops.push({ item: @survival.Chest, count: 1, durability: 0, x, y, z })
+      drops.push({ item: @survival.Chest, count: 1, durability: 0, x, y, z, })
     }
   } else if block_id == @world.BLOCK_FURNACE {
     match st.furnaces.furnaces.get(pos) {
       Some(f) => {
         match f.input {
           Stack(it, cnt, dur) if cnt > 0 =>
-            drops.push({ item: it, count: cnt, durability: dur, x, y, z })
+            drops.push({ item: it, count: cnt, durability: dur, x, y, z, })
           _ => ()
         }
         match f.fuel {
           Stack(it, cnt, dur) if cnt > 0 =>
-            drops.push({ item: it, count: cnt, durability: dur, x, y, z })
+            drops.push({ item: it, count: cnt, durability: dur, x, y, z, })
           _ => ()
         }
         match f.output {
           Stack(it, cnt, dur) if cnt > 0 =>
-            drops.push({ item: it, count: cnt, durability: dur, x, y, z })
+            drops.push({ item: it, count: cnt, durability: dur, x, y, z, })
           _ => ()
         }
         if f.alloy_primed {
-          drops.push({ item: @survival.IronIngot, count: 1, durability: 0, x, y, z })
+          drops.push({
+            item: @survival.IronIngot,
+            count: 1,
+            durability: 0,
+            x,
+            y,
+            z,
+          })
         }
       }
       None => ()
     }
     if include_block_drop {
-      drops.push({ item: @survival.Furnace, count: 1, durability: 0, x, y, z })
+      drops.push({ item: @survival.Furnace, count: 1, durability: 0, x, y, z, })
     }
   }
   drops
@@ -717,12 +1202,15 @@ fn can_fit_drops_in_inv_and_world(
     return true
   }
   // 1. Virtual copy of player inventory slots (36 slots)
-  let v_inv : Array[@survival.Slot] = Array::make(@survival.INVENTORY_SLOTS, Empty)
+  let v_inv : Array[@survival.Slot] = Array::make(
+    @survival.INVENTORY_SLOTS,
+    Empty,
+  )
   for i in 0..<@survival.INVENTORY_SLOTS {
     v_inv[i] = st.inv.slots[i]
   }
   // 2. Virtual remaining merge capacity of existing world item slots (256 slots)
-  let w_rem_space : Array[Int] = Array::make(@entities.MAX_ITEMS, 0)
+  let w_rem_space : Array[Int32] = Array::make(@entities.MAX_ITEMS, 0)
   for i in 0..<@entities.MAX_ITEMS {
     match st.entities.items[i] {
       Some(ent) => {
@@ -739,7 +1227,9 @@ fn can_fit_drops_in_inv_and_world(
     free_world_slots = 0
   }
   // Track virtual newly-allocated world slots: (item, dur, x, y, z, rem_space)
-  let new_world : Array[(@survival.ItemId, Int, Double, Double, Double, Int)] = []
+  let new_world : Array[
+    (@survival.ItemId, Int32, Double, Double, Double, Int32),
+  ] = []
   let r2 = @entities.ITEM_MERGE_RADIUS * @entities.ITEM_MERGE_RADIUS
 
   for d in drops {
@@ -793,7 +1283,11 @@ fn can_fit_drops_in_inv_and_world(
               let dy = ent.y - d.y
               let dz = ent.z - d.z
               if dx * dx + dy * dy + dz * dz <= r2 {
-                let add = if rem < w_rem_space[i] { rem } else { w_rem_space[i] }
+                let add = if rem < w_rem_space[i] {
+                  rem
+                } else {
+                  w_rem_space[i]
+                }
                 w_rem_space[i] = w_rem_space[i] - add
                 rem = rem - add
               }
@@ -838,10 +1332,10 @@ fn can_fit_drops_in_inv_and_world(
 /// Preflights breaking a chest or furnace so container contents are never deleted at capacity (`P0-3`/`P0-4`).
 fn can_break_container_safely(
   st : EngineState,
-  block_id : Int,
-  bx : Int,
-  by : Int,
-  bz : Int,
+  block_id : Int32,
+  bx : Int32,
+  by : Int32,
+  bz : Int32,
 ) -> Bool {
   if block_id != @world.BLOCK_CHEST && block_id != @world.BLOCK_FURNACE {
     return true
@@ -865,7 +1359,7 @@ fn can_break_container_safely(
 }
 
 ///|
-fn refuse_full_container_break(st : EngineState, block_id : Int) -> Unit {
+fn refuse_full_container_break(st : EngineState, block_id : Int32) -> Unit {
   let label = if block_id == @world.BLOCK_FURNACE { "furnace" } else { "chest" }
   st.set_hud_message(
     "Cannot break " + label + ": inventory and world item pool are full",
@@ -877,13 +1371,13 @@ fn refuse_full_container_break(st : EngineState, block_id : Int) -> Unit {
 ///|
 fn handle_broken_container_drops(
   st : EngineState,
-  broken_id : Int,
-  bx : Int,
-  by : Int,
-  bz : Int,
+  broken_id : Int32,
+  bx : Int32,
+  by : Int32,
+  bz : Int32,
 ) -> Unit {
   if broken_id == @world.BLOCK_CHEST {
-    let pos : @survival.BlockPos = { x: bx, y: by, z: bz }
+    let pos : @survival.BlockPos = { x: bx, y: by, z: bz, }
     let _ = emit_drops_inv_first(st, st.chests.remove_and_drop(pos))
     match st.open_pos {
       Some(op) if op == pos => {
@@ -893,7 +1387,7 @@ fn handle_broken_container_drops(
       _ => ()
     }
   } else if broken_id == @world.BLOCK_FURNACE {
-    let pos : @survival.BlockPos = { x: bx, y: by, z: bz }
+    let pos : @survival.BlockPos = { x: bx, y: by, z: bz, }
     let _ = emit_drops_inv_first(st, st.furnaces.remove_and_drop(pos))
     match st.open_pos {
       Some(op) if op == pos => {
@@ -903,7 +1397,7 @@ fn handle_broken_container_drops(
       _ => ()
     }
   } else if broken_id == @world.BLOCK_CRAFTING_TABLE {
-    let pos : @survival.BlockPos = { x: bx, y: by, z: bz }
+    let pos : @survival.BlockPos = { x: bx, y: by, z: bz, }
     match st.open_pos {
       Some(op) if op == pos => {
         st.open_screen = ""
@@ -919,10 +1413,10 @@ fn handle_broken_container_drops(
 /// spawns block loot with merge/conservation, and emits the mining audio cue.
 fn complete_block_break(
   st : EngineState,
-  broken : Int,
-  bx : Int,
-  by : Int,
-  bz : Int,
+  broken : Int32,
+  bx : Int32,
+  by : Int32,
+  bz : Int32,
   drops : Array[@survival.ItemDrop],
 ) -> Unit {
   st.player.blocks_broken = st.player.blocks_broken + 1
@@ -946,10 +1440,12 @@ fn complete_block_break(
 ///|
 /// v1 export 1: Initialize Creative world from 32-bit `seed` and return HUD JSON.
 #export_name("mc_init")
-pub fn mc_init(seed : Int) -> String {
+pub fn mc_init(seed : Int32) -> String {
   let s64 = seed.to_int64().reinterpret_as_uint64()
   let st = create_engine_state(s64, Creative, Moonmeadow)
   engine_state.val = Some(st)
+  browser_host_boot()
+  refresh_browser_world_list(false)
   serialize_hud(st)
 }
 
@@ -957,10 +1453,10 @@ pub fn mc_init(seed : Int) -> String {
 /// v2 export 1: Create a new Survival (`mode=0`) or Creative (`mode=1`) world with full 64-bit seed (`SC2-001`, `SC2-010`).
 #export_name("mc_new_world")
 pub fn mc_new_world(
-  seed_hi : Int,
-  seed_lo : Int,
-  mode : Int,
-  difficulty : Int,
+  seed_hi : Int32,
+  seed_lo : Int32,
+  mode : Int32,
+  difficulty : Int32,
 ) -> String {
   initialize_world(seed_hi, seed_lo, mode, difficulty, false)
 }
@@ -969,20 +1465,20 @@ pub fn mc_new_world(
 /// Start a new world from the play menu, with the Prospector's Camp in Survival.
 #export_name("mc_new_world_with_journey")
 pub fn mc_new_world_with_journey(
-  seed_hi : Int,
-  seed_lo : Int,
-  mode : Int,
-  difficulty : Int,
+  seed_hi : Int32,
+  seed_lo : Int32,
+  mode : Int32,
+  difficulty : Int32,
 ) -> String {
   initialize_world(seed_hi, seed_lo, mode, difficulty, true)
 }
 
 ///|
 fn initialize_world(
-  seed_hi : Int,
-  seed_lo : Int,
-  mode : Int,
-  difficulty : Int,
+  seed_hi : Int32,
+  seed_lo : Int32,
+  mode : Int32,
+  difficulty : Int32,
   with_journey : Bool,
 ) -> String {
   let hi = seed_hi.reinterpret_as_uint().to_uint64()
@@ -993,8 +1489,11 @@ fn initialize_world(
   let st = create_engine_state(s64, m, d)
   if with_journey && m == Survival {
     st.place_prospector_camp()
+    st.expeditions = Some(st.world.place_expedition_sites())
   }
   engine_state.val = Some(st)
+  browser_host_boot()
+  refresh_browser_world_list(false)
   serialize_hud(st)
 }
 
@@ -1003,8 +1502,8 @@ fn initialize_world(
 #export_name("mc_new_world_seed_str")
 pub fn mc_new_world_seed_str(
   seed_str : String,
-  mode : Int,
-  difficulty : Int,
+  mode : Int32,
+  difficulty : Int32,
 ) -> String {
   let trimmed = seed_str.trim().to_owned()
   let s64 = match parse_u64_decimal(trimmed) {
@@ -1015,14 +1514,1065 @@ pub fn mc_new_world_seed_str(
   let d = @survival.Difficulty::from_int(difficulty)
   let st = create_engine_state(s64, m, d)
   engine_state.val = Some(st)
+  browser_host_boot()
+  refresh_browser_world_list(false)
   serialize_hud(st)
+}
+
+///|
+/// `SCG-001` export: Returns the active world's unique slot ID.
+#export_name("mc_world_id")
+pub fn mc_world_id() -> String {
+  get_or_init_state().world_id
+}
+
+///|
+/// `SCG-001` export: Saves the active world atomically to its own browser storage slot.
+/// Returns JSON `{"ok":bool,"worldId":"...","rev":N,"error":"..."}`.
+#export_name("mc_autosave_world")
+pub fn mc_autosave_world() -> String {
+  let st = get_or_init_state()
+  let buf = StringBuilder(capacity=160)
+  match save_active_world_to_port(LiveBrowser) {
+    Saved(rev) => {
+      buf.write_string("{\"ok\":true,\"worldId\":")
+      write_json_str(buf, st.world_id)
+      buf.write_string(",\"rev\":")
+      buf.write_string(rev.to_string())
+      buf.write_string(",\"error\":\"\"}")
+    }
+    QuotaError(msg) | RaceError(msg) => {
+      buf.write_string("{\"ok\":false,\"worldId\":")
+      write_json_str(buf, st.world_id)
+      buf.write_string(",\"rev\":")
+      buf.write_string(st.save_rev.to_string())
+      buf.write_string(",\"error\":")
+      write_json_str(buf, msg)
+      buf.write_char('}')
+    }
+  }
+  buf.to_string()
+}
+
+///|
+/// `SCG-001` export: Lists all saved worlds in browser storage (migrating legacy v2 save if present).
+#export_name("mc_list_worlds")
+pub fn mc_list_worlds() -> String {
+  let idx = load_or_migrate_world_index(LiveBrowser)
+  serialize_world_index_json(idx)
+}
+
+///|
+/// `SCG-001` export: Loads a saved world slot by its unique `world_id` from browser storage,
+/// binding `world_id` and `save_rev` directly from that single snapshot without re-reading the index.
+#export_name("mc_load_world_slot")
+pub fn mc_load_world_slot(world_id : String) -> Int32 {
+  match read_world_slot_snapshot(LiveBrowser, world_id) {
+    Some((payload, snapshot_rev)) => {
+      let loaded = mc_load(payload)
+      if loaded != 0 {
+        bind_loaded_slot_identity(world_id, snapshot_rev)
+      }
+      loaded
+    }
+    None => 0
+  }
+}
+
+///|
+/// `SCG-003` export: Returns the current number of queued undelivered mob loot entries.
+#export_name("mc_pending_loot_count")
+pub fn mc_pending_loot_count() -> Int32 {
+  get_or_init_state().entities.pending_loot.length()
+}
+
+///|
+fn write_captions_json(
+  buf : StringBuilder,
+  captions : Array[@audio_kernel.GameplayCaption],
+) -> Unit {
+  buf.write_char('[')
+  for i in 0..<captions.length() {
+    if i > 0 {
+      buf.write_char(',')
+    }
+    let c = captions[i]
+    buf.write_string("{\"cue\":")
+    write_json_str(buf, c.cue)
+    buf.write_string(",\"label\":")
+    write_json_str(buf, c.label)
+    buf.write_string(",\"direction\":")
+    write_json_str(buf, c.direction)
+    buf.write_string(",\"arrow\":")
+    write_json_str(buf, c.arrow)
+    buf.write_string(",\"text\":")
+    write_json_str(buf, c.text)
+    buf.write_string(",\"ttlMs\":")
+    buf.write_string(c.ttl_ms.to_string())
+    buf.write_char('}')
+  }
+  buf.write_char(']')
+}
+
+///|
+/// `SCG-010` export: Returns the live unified placement preview JSON.
+#export_name("mc_placement_preview")
+pub fn mc_placement_preview() -> String {
+  let st = get_or_init_state()
+  let buf = StringBuilder(capacity=256)
+  write_placement_preview_json(buf, compute_placement_preview(st))
+  buf.to_string()
+}
+
+///|
+/// `SCG-006` export: Read-only recipe journal & primed furnace inspection JSON.
+/// Never mutates inventory or furnace state.
+#export_name("mc_recipe_journal")
+pub fn mc_recipe_journal(
+  station : String,
+  selected_id : String,
+  fx : Int32,
+  fy : Int32,
+  fz : Int32,
+) -> String {
+  let st = get_or_init_state()
+  let buf = StringBuilder(capacity=1024)
+  if station == "furnace" {
+    let pos : @survival.BlockPos = { x: fx, y: fy, z: fz, }
+    let furn = match st.furnaces.furnaces.get(pos) {
+      Some(f) => f
+      None =>
+        match st.open_pos {
+          Some(op) =>
+            match st.furnaces.furnaces.get(op) {
+              Some(f2) => f2
+              None => @survival.Furnace::new()
+            }
+          None => @survival.Furnace::new()
+        }
+    }
+    let info = @survival.inspect_furnace_recipes(furn)
+    buf.write_string("{\"station\":\"furnace\",\"primed\":")
+    buf.write_string(if info.primed { "true" } else { "false" })
+    buf.write_string(",\"title\":")
+    write_json_str(buf, info.active_title)
+    buf.write_string(",\"nextInput\":")
+    write_json_str(buf, info.next_input_name)
+    buf.write_string(",\"expectedOutput\":")
+    write_json_str(buf, info.expected_output_name)
+    buf.write_string(",\"hint\":")
+    write_json_str(buf, info.hint)
+    buf.write_string(",\"recipes\":[")
+    for i in 0..<info.recipes.length() {
+      if i > 0 {
+        buf.write_char(',')
+      }
+      let r = info.recipes[i]
+      buf.write_string("{\"input\":")
+      write_json_str(buf, r.input_name)
+      buf.write_string(",\"output\":")
+      write_json_str(buf, r.output_name)
+      buf.write_string(",\"note\":")
+      write_json_str(buf, r.note)
+      buf.write_string(",\"active\":")
+      buf.write_string(if r.active { "true" } else { "false" })
+      buf.write_char('}')
+    }
+    buf.write_string("]}")
+    return buf.to_string()
+  }
+  let list = @survival.recipes_for_station(station)
+  let eff_sel = if selected_id.length() > 0 {
+    selected_id
+  } else if st.selected_journal_recipe.length() > 0 {
+    st.selected_journal_recipe
+  } else if !list.is_empty() {
+    list[0].id
+  } else {
+    ""
+  }
+  buf.write_string("{\"station\":")
+  write_json_str(buf, station)
+  buf.write_string(",\"recipes\":[")
+  for i in 0..<list.length() {
+    if i > 0 {
+      buf.write_char(',')
+    }
+    let r = list[i]
+    let craftable = match @survival.inspect_crafting_recipe(r.id, st.inv) {
+      Some(ins) => ins.craftable
+      None => false
+    }
+    buf.write_string("{\"id\":")
+    write_json_str(buf, r.id)
+    buf.write_string(",\"output\":")
+    write_json_str(buf, r.output.display_name())
+    buf.write_string(",\"outputKey\":")
+    write_json_str(buf, r.output.to_key())
+    buf.write_string(",\"count\":")
+    buf.write_string(r.output_count.to_string())
+    buf.write_string(",\"needsTable\":")
+    buf.write_string(if r.needs_table { "true" } else { "false" })
+    buf.write_string(",\"craftable\":")
+    buf.write_string(if craftable { "true" } else { "false" })
+    buf.write_char('}')
+  }
+  buf.write_string("],\"selected\":")
+  match @survival.inspect_crafting_recipe(eff_sel, st.inv) {
+    Some(ins) => {
+      buf.write_string("{\"id\":")
+      write_json_str(buf, ins.id)
+      buf.write_string(",\"output\":")
+      write_json_str(buf, ins.output.display_name())
+      buf.write_string(",\"outputKey\":")
+      write_json_str(buf, ins.output.to_key())
+      buf.write_string(",\"count\":")
+      buf.write_string(ins.output_count.to_string())
+      buf.write_string(",\"needsTable\":")
+      buf.write_string(if ins.needs_table { "true" } else { "false" })
+      buf.write_string(",\"width\":")
+      buf.write_string(ins.width.to_string())
+      buf.write_string(",\"height\":")
+      buf.write_string(ins.height.to_string())
+      buf.write_string(",\"shapeless\":")
+      buf.write_string(if ins.shapeless { "true" } else { "false" })
+      buf.write_string(",\"craftable\":")
+      buf.write_string(if ins.craftable { "true" } else { "false" })
+      buf.write_string(",\"pattern\":[")
+      for i in 0..<ins.pattern.length() {
+        if i > 0 {
+          buf.write_char(',')
+        }
+        match ins.pattern[i] {
+          Some(it) => write_json_str(buf, it.display_name())
+          None => buf.write_string("null")
+        }
+      }
+      buf.write_string("],\"missing\":[")
+      for i in 0..<ins.missing.length() {
+        if i > 0 {
+          buf.write_char(',')
+        }
+        let m = ins.missing[i]
+        buf.write_string("{\"item\":")
+        write_json_str(buf, m.item.display_name())
+        buf.write_string(",\"key\":")
+        write_json_str(buf, m.item.to_key())
+        buf.write_string(",\"required\":")
+        buf.write_string(m.required.to_string())
+        buf.write_string(",\"have\":")
+        buf.write_string(m.have.to_string())
+        buf.write_string(",\"missing\":")
+        buf.write_string(m.missing.to_string())
+        buf.write_char('}')
+      }
+      buf.write_string("]}")
+    }
+    None => buf.write_string("null")
+  }
+  buf.write_char('}')
+  buf.to_string()
+}
+
+///|
+/// `SCG-006` export: Select a recipe in the journal without mutating inventory.
+#export_name("mc_select_journal_recipe")
+pub fn mc_select_journal_recipe(recipe_id : String) -> String {
+  let st = get_or_init_state()
+  st.selected_journal_recipe = recipe_id
+  let station = if st.open_screen == "inventory" {
+    "inventory"
+  } else {
+    "crafting"
+  }
+  let res = mc_recipe_journal(station, recipe_id, 0, 0, 0)
+  browser_sync_recipe_journal(st, st.open_screen, 0, 0, 0)
+  res
+}
+
+///|
+/// `SCG-008` export: Toggle persistent Moonstone Shrine / Outpost return bearing.
+#export_name("mc_toggle_shrine_bearing")
+pub fn mc_toggle_shrine_bearing() -> Bool {
+  let st = get_or_init_state()
+  st.shrine_bearing_enabled = !st.shrine_bearing_enabled
+  st.shrine_bearing_enabled
+}
+
+///|
+/// `SCG-008`/`SCG-009` export: Point the active return beacon to `"shrine"` or a named outpost.
+#export_name("mc_set_beacon_target")
+pub fn mc_set_beacon_target(target : String) -> String {
+  let st = get_or_init_state()
+  let trimmed = target.trim().to_owned()
+  if trimmed == "" || trimmed == "shrine" {
+    st.active_beacon_target = "shrine"
+  } else {
+    for out in st.outposts {
+      if out.name == trimmed {
+        st.active_beacon_target = trimmed
+        st.shrine_bearing_enabled = true
+        return st.active_beacon_target
+      }
+    }
+  }
+  st.active_beacon_target
+}
+
+///|
+/// `SCG-009` export: Register or update a named outpost at the player's current room if enclosed & lit.
+#export_name("mc_register_outpost")
+pub fn mc_register_outpost(name : String) -> String {
+  let st = get_or_init_state()
+  let px = @math.floor(st.player.x).to_int()
+  let py = @math.floor(st.player.y).to_int()
+  let pz = @math.floor(st.player.z).to_int()
+  let rep = @world.validate_shelter_room(st.world, px, py, pz)
+  let clean_name = {
+    let t = name.trim().to_owned()
+    if t.length() > 0 {
+      t
+    } else {
+      "Outpost " + (st.outposts.length() + 1).to_string()
+    }
+  }
+  let buf = StringBuilder(capacity=256)
+  if rep.status != "enclosed" {
+    buf.write_string("{\"ok\":false,\"status\":")
+    write_json_str(buf, rep.status)
+    buf.write_string(",\"enclosed\":")
+    buf.write_string(if rep.enclosed { "true" } else { "false" })
+    buf.write_string(",\"lit\":")
+    buf.write_string(if rep.lit { "true" } else { "false" })
+    buf.write_string(",\"reason\":")
+    write_json_str(
+      buf,
+      if !rep.enclosed {
+        "Shelter is exposed (enclose walls, roof, and close door)."
+      } else {
+        "Shelter is unlit (place a torch or lantern inside)."
+      },
+    )
+    buf.write_char('}')
+    return buf.to_string()
+  }
+  let mut replaced = false
+  for i in 0..<st.outposts.length() {
+    if st.outposts[i].name == clean_name {
+      st.outposts[i] = { name: clean_name, x: px, y: py, z: pz, }
+      replaced = true
+      break
+    }
+  }
+  if !replaced {
+    st.outposts.push({ name: clean_name, x: px, y: py, z: pz, })
+  }
+  st.active_beacon_target = clean_name
+  st.shrine_bearing_enabled = true
+  st.set_hud_message("Outpost registered: " + clean_name)
+  buf.write_string("{\"ok\":true,\"name\":")
+  write_json_str(buf, clean_name)
+  buf.write_string(",\"x\":")
+  buf.write_string(px.to_string())
+  buf.write_string(",\"y\":")
+  buf.write_string(py.to_string())
+  buf.write_string(",\"z\":")
+  buf.write_string(pz.to_string())
+  buf.write_string(",\"status\":\"enclosed\",\"enclosed\":true,\"lit\":true}")
+  buf.to_string()
+}
+
+///|
+/// `SCG-009` export: Inspect current player shelter status AND live enclosure state of all saved outposts.
+#export_name("mc_outpost_status")
+pub fn mc_outpost_status() -> String {
+  let st = get_or_init_state()
+  let px = @math.floor(st.player.x).to_int()
+  let py = @math.floor(st.player.y).to_int()
+  let pz = @math.floor(st.player.z).to_int()
+  let here = @world.validate_shelter_room(st.world, px, py, pz)
+  let buf = StringBuilder(capacity=512)
+  buf.write_string("{\"here\":{\"status\":")
+  write_json_str(buf, here.status)
+  buf.write_string(",\"enclosed\":")
+  buf.write_string(if here.enclosed { "true" } else { "false" })
+  buf.write_string(",\"lit\":")
+  buf.write_string(if here.lit { "true" } else { "false" })
+  buf.write_string(",\"cells\":")
+  buf.write_string(here.cell_count.to_string())
+  buf.write_string("},\"activeBeacon\":")
+  write_json_str(buf, st.active_beacon_target)
+  buf.write_string(",\"outposts\":[")
+  for i in 0..<st.outposts.length() {
+    if i > 0 {
+      buf.write_char(',')
+    }
+    let o = st.outposts[i]
+    let rep = @world.validate_shelter_room(st.world, o.x, o.y, o.z)
+    let dx = o.x.to_double() + 0.5 - st.player.x
+    let dz = o.z.to_double() + 0.5 - st.player.z
+    buf.write_string("{\"name\":")
+    write_json_str(buf, o.name)
+    buf.write_string(",\"x\":")
+    buf.write_string(o.x.to_string())
+    buf.write_string(",\"y\":")
+    buf.write_string(o.y.to_string())
+    buf.write_string(",\"z\":")
+    buf.write_string(o.z.to_string())
+    buf.write_string(",\"status\":")
+    write_json_str(buf, rep.status)
+    buf.write_string(",\"enclosed\":")
+    buf.write_string(if rep.enclosed { "true" } else { "false" })
+    buf.write_string(",\"lit\":")
+    buf.write_string(if rep.lit { "true" } else { "false" })
+    buf.write_string(",\"distance\":")
+    write_json_num3(buf, (dx * dx + dz * dz).sqrt())
+    buf.write_string(",\"markerAvailable\":true}")
+  }
+  buf.write_string("]}")
+  buf.to_string()
+}
+
+///|
+/// `SCG-015` export: Toggle gameplay cue captions (independent of audio mute state).
+#export_name("mc_set_captions_enabled")
+pub fn mc_set_captions_enabled(enabled : Bool) -> Bool {
+  let st = get_or_init_state()
+  st.captions_enabled = enabled
+  if !enabled {
+    st.captions.clear()
+  }
+  browser_sync_hud_overlays(st)
+  st.captions_enabled
+}
+
+///|
+/// `SCG-015` export: Return active gameplay cue captions JSON without mutating or starting Web Audio.
+#export_name("mc_captions")
+pub fn mc_captions() -> String {
+  let st = get_or_init_state()
+  let buf = StringBuilder(capacity=256)
+  buf.write_string("{\"enabled\":")
+  buf.write_string(if st.captions_enabled { "true" } else { "false" })
+  buf.write_string(",\"captions\":")
+  write_captions_json(buf, st.captions)
+  buf.write_char('}')
+  buf.to_string()
+}
+
+///|
+/// Applies the formally proved `@formal_kernels.combat_mining_dispatch` transition directly to
+/// `EngineState` so `combat_press_locked`, `break_held`, `mining`, and glance outcomes are driven
+/// exclusively by proved contract outputs (`SCG-012`).
+fn apply_combat_mining_dispatch(
+  st : EngineState,
+  press_active : Int32,
+  prev_lock : Int32,
+  mob_in_arc : Int32,
+  mob_invuln : Int32,
+) -> (Int32, Int32, Int32) {
+  let (next_lock, mining_ok, glance) = @formal_kernels.combat_mining_dispatch(
+    press_active, prev_lock, mob_in_arc, mob_invuln,
+  )
+  st.combat_press_locked = next_lock != 0
+  if mining_ok == 0 {
+    st.break_held = false
+    st.mining.reset()
+  }
+  (next_lock, mining_ok, glance)
+}
+
+///|
+/// `SCG-004` export: Keyboard-only attack / hold-to-mine action (no pointer lock required).
+/// Returns `2` if melee hit or glanced a mob, `1` if mining started, `0` otherwise.
+#export_name("mc_keyboard_mine")
+pub fn mc_keyboard_mine(
+  pressed : Bool,
+  repeat : Bool,
+  modal_open : Bool,
+) -> Int32 {
+  let st = get_or_init_state()
+  let prev_lock = if st.combat_press_locked { 1 } else { 0 }
+  if !pressed {
+    st.kbd.on_mine_key_up()
+    let _ = apply_combat_mining_dispatch(st, 0, prev_lock, 0, 0)
+    return 0
+  }
+  if modal_open || st.vitals.dead {
+    st.kbd.cancel_held_input()
+    let _ = apply_combat_mining_dispatch(st, 0, prev_lock, 0, 0)
+    return 0
+  }
+  if !st.kbd.on_mine_key_down(repeat) {
+    return 0
+  }
+  let _ = mc_attack()
+  let (_, mining_ok, _) = apply_combat_mining_dispatch(
+    st,
+    1,
+    if st.combat_press_locked { 1 } else { 0 },
+    0,
+    0,
+  )
+  if mining_ok == 0 {
+    return 2
+  }
+  if @survival.mode_instant_break(st.mode) {
+    let broken = mc_break()
+    if broken > 0 {
+      1
+    } else {
+      0
+    }
+  } else {
+    st.break_held = true
+    let ray = @physics.raycast_player(st.world, st.player, RAY_MAX_DIST)
+    if ray.hit && @world.block_is_breakable(ray.block_id) {
+      @survival.begin_mining(st.mining, st.inv, st.player.selected_slot, ray)
+      1
+    } else {
+      0
+    }
+  }
+}
+
+///|
+/// `SCG-004` export: Cancels held keyboard/mouse mining when a modal opens or focus blurs.
+#export_name("mc_cancel_held_input")
+pub fn mc_cancel_held_input() -> Unit {
+  let st = get_or_init_state()
+  st.kbd.cancel_held_input()
+  let _ = apply_combat_mining_dispatch(
+    st,
+    0,
+    if st.combat_press_locked { 1 } else { 0 },
+    0,
+    0,
+  )
+}
+
+///|
+fn count_claimed_bits(mask : Int32) -> Int32 {
+  let mut n = 0
+  if (mask & 1) != 0 {
+    n = n + 1
+  }
+  if (mask & 2) != 0 {
+    n = n + 1
+  }
+  if (mask & 4) != 0 {
+    n = n + 1
+  }
+  n
+}
+
+///|
+fn consume_inventory_material(
+  inv : @survival.Inventory,
+  item : @survival.ItemId,
+  amount : Int32,
+) -> Bool {
+  if amount <= 0 {
+    return true
+  }
+  if inv.total_count(item) < amount {
+    return false
+  }
+  let mut rem = amount
+  for i in 0..<@survival.INVENTORY_SLOTS {
+    if rem <= 0 {
+      break
+    }
+    match inv.slots[i] {
+      Stack(it, cnt, dur) if it == item && cnt > 0 =>
+        if cnt <= rem {
+          inv.slots[i] = Empty
+          rem = rem - cnt
+        } else {
+          inv.slots[i] = Stack(it, cnt - rem, dur)
+          rem = 0
+        }
+      _ => ()
+    }
+  }
+  rem == 0
+}
+
+///|
+/// `SCG-011` export: Inspect a Starroot crop voxel's cultivation state.
+#export_name("mc_crop_info")
+pub fn mc_crop_info(x : Int32, y : Int32, z : Int32) -> String {
+  let st = get_or_init_state()
+  let blk = st.world.get_block(x, y, z)
+  let meta = st.world.get_meta(x, y, z)
+  let is_sr = blk == @world.BLOCK_STARROOT
+  let planted = is_sr && @world.starroot_is_planted(meta)
+  let stage = if is_sr { @world.starroot_stage(meta) } else { -1 }
+  let watered = is_sr && st.world.is_starroot_bed_watered(x, y, z)
+  let mature = is_sr && @world.starroot_is_mature(meta)
+  let buf = StringBuilder(capacity=160)
+  buf.write_string("{\"isStarroot\":")
+  buf.write_string(if is_sr { "true" } else { "false" })
+  buf.write_string(",\"planted\":")
+  buf.write_string(if planted { "true" } else { "false" })
+  buf.write_string(",\"stage\":")
+  buf.write_string(stage.to_string())
+  buf.write_string(",\"watered\":")
+  buf.write_string(if watered { "true" } else { "false" })
+  buf.write_string(",\"mature\":")
+  buf.write_string(if mature { "true" } else { "false" })
+  buf.write_char('}')
+  buf.to_string()
+}
+
+///|
+const EXPEDITION_ARRIVAL_RADIUS_H : Double = 8.0
+
+///|
+const EXPEDITION_ARRIVAL_RADIUS_V : Double = 6.0
+
+///|
+const SHRINE_WORKSHOP_X : Int32 = 56
+
+///|
+const SHRINE_WORKSHOP_Z : Int32 = 67
+
+///|
+const SHRINE_WORKSHOP_RANGE_H : Double = 6.0
+
+///|
+const SHRINE_WORKSHOP_RANGE_V : Double = 4.0
+
+///|
+fn player_within_point(
+  p : @physics.Player,
+  tx : Int32,
+  ty : Int32,
+  tz : Int32,
+  max_h : Double,
+  max_v : Double,
+) -> Bool {
+  let dx = tx.to_double() + 0.5 - p.x
+  let dz = tz.to_double() + 0.5 - p.z
+  let dy = ty.to_double() - p.y
+  dx * dx + dz * dz <= max_h * max_h && dy.abs() <= max_v
+}
+
+///|
+/// True iff the player is physically within arrival/interaction range of `site` (`SCG-013`, `SCG-014`).
+fn player_at_expedition_site(
+  p : @physics.Player,
+  site : @world.ExpeditionSite,
+) -> Bool {
+  if player_within_point(
+      p,
+      site.x,
+      site.y,
+      site.z,
+      EXPEDITION_ARRIVAL_RADIUS_H,
+      EXPEDITION_ARRIVAL_RADIUS_V,
+    ) {
+    return true
+  }
+  if site.kind == "prospect_cave" {
+    return player_within_point(
+      p,
+      site.deposit_x,
+      site.deposit_y,
+      site.deposit_z,
+      EXPEDITION_ARRIVAL_RADIUS_H,
+      EXPEDITION_ARRIVAL_RADIUS_V,
+    )
+  }
+  false
+}
+
+///|
+/// Tracks expedition arrival when the player walks into a site's beacon/entry radius (`SCG-013`).
+fn observe_expedition_arrival(st : EngineState) -> Unit {
+  if st.expeditions is Some(ex) {
+    for pair in [
+      (ex.observatory, 1),
+      (ex.lightwell, 2),
+      (ex.prospect_cave, 4),
+    ] {
+      let (site, bit) = pair
+      if (st.discoveries_visited & bit) == 0 &&
+        player_at_expedition_site(st.player, site) {
+        st.discoveries_visited = st.discoveries_visited | bit
+        if (st.discoveries_claimed & bit) == 0 {
+          st.set_hud_message(
+            "Reached " + site.name + " — claim discovery reward!",
+          )
+        }
+      }
+    }
+  }
+}
+
+///|
+/// Locates the intact Moonstone Shrine workshop altar pedestal at `(56, *, 67)` (`SCG-016`).
+fn find_shrine_workshop_fixture(w : @world.World) -> (Int32, Int32, Int32)? {
+  let fx = SHRINE_WORKSHOP_X
+  let fz = SHRINE_WORKSHOP_Z
+  // Primary check: intact marble altar pedestal with Tears Crystal above.
+  for y in 2..<(@world.WORLD_H - 3) {
+    if w.get_block(fx, y, fz) == @world.BLOCK_MARBLE &&
+      w.get_block(fx, y - 1, fz) == @world.BLOCK_MARBLE &&
+      w.get_block(fx, y + 1, fz) == @world.BLOCK_TEARS_CRYSTAL {
+      return Some((fx, y, fz))
+    }
+  }
+  // Secondary check: intact cross-shaped marble dais even if top crystal was harvested.
+  let mut y = @world.WORLD_H - 4
+  while y >= 2 {
+    if w.get_block(fx, y, fz) == @world.BLOCK_MARBLE &&
+      w.get_block(fx, y - 1, fz) == @world.BLOCK_MARBLE &&
+      w.get_block(fx - 1, y, fz) == @world.BLOCK_MARBLE &&
+      w.get_block(fx + 1, y, fz) == @world.BLOCK_MARBLE &&
+      w.get_block(fx, y, fz - 1) == @world.BLOCK_MARBLE &&
+      w.get_block(fx, y, fz + 1) == @world.BLOCK_MARBLE &&
+      !w.is_solid_at(fx, y + 1, fz) {
+      return Some((fx, y, fz))
+    }
+    y = y - 1
+  }
+  None
+}
+
+///|
+/// True iff the Moonstone Shrine workshop altar fixture is intact and the player is within
+/// reachable interaction range (`<= 6.0` blocks horizontally, `<= 4.0` vertically, unobstructed) (`SCG-016`).
+fn player_at_shrine_workshop(st : EngineState) -> Bool {
+  match find_shrine_workshop_fixture(st.world) {
+    None => false
+    Some((fx, fy, fz)) => {
+      let p = st.player
+      if !player_within_point(
+          p,
+          fx,
+          fy,
+          fz,
+          SHRINE_WORKSHOP_RANGE_H,
+          SHRINE_WORKSHOP_RANGE_V,
+        ) {
+        return false
+      }
+      let eye_y = p.y + EYE_HEIGHT
+      // Check unobstructed line of sight to any open air cell directly bordering the altar crystal
+      let altar_air_points : Array[(Double, Double, Double)] = [
+        (fx.to_double() + 0.5, fy.to_double() + 1.5, fz.to_double() - 0.5),
+        (fx.to_double() + 0.5, fy.to_double() + 1.5, fz.to_double() + 1.5),
+        (fx.to_double() - 0.5, fy.to_double() + 1.5, fz.to_double() + 0.5),
+        (fx.to_double() + 1.5, fy.to_double() + 1.5, fz.to_double() + 0.5),
+      ]
+      for pt in altar_air_points {
+        if @physics.has_solid_line_of_sight(
+            st.world,
+            p.x,
+            eye_y,
+            p.z,
+            pt.0,
+            pt.1,
+            pt.2,
+          ) {
+          return true
+        }
+      }
+      let px_i = @math.floor(p.x).to_int()
+      let py_i = @math.floor(p.y).to_int()
+      let pz_i = @math.floor(p.z).to_int()
+      let on_shrine_marble = (
+          py_i >= 1 &&
+          st.world.get_block(px_i, py_i - 1, pz_i) == @world.BLOCK_MARBLE
+        ) ||
+        (
+          py_i >= 2 &&
+          st.world.get_block(px_i, py_i - 2, pz_i) == @world.BLOCK_MARBLE
+        )
+      on_shrine_marble &&
+      st.world.is_walkable_path(px_i, py_i, pz_i, fx, fy, fz - 3, goal_radius=2)
+    }
+  }
+}
+
+///|
+/// `SCG-013`/`SCG-014` export: Return expedition destination coordinates, journal entries, and claim states.
+#export_name("mc_expeditions")
+pub fn mc_expeditions() -> String {
+  let st = get_or_init_state()
+  let buf = StringBuilder(capacity=512)
+  buf.write_string("{\"claimedMask\":")
+  buf.write_string(st.discoveries_claimed.to_string())
+  buf.write_string(",\"sites\":[")
+  match st.expeditions {
+    Some(ex) => {
+      let entries : Array[(@world.ExpeditionSite, Int32, String)] = [
+        (
+          ex.observatory,
+          1,
+          "Silverfire Ingot + 2 Tears Shards + 2 Starroot Cuttings",
+        ),
+        (ex.lightwell, 2, "3 Moonsteel Ingots + 2 Lanterns + 4 Baked Starroot"),
+        (ex.prospect_cave, 4, "2 Torches + 2 Coal + Underground Ore Seam"),
+      ]
+      for i in 0..<entries.length() {
+        if i > 0 {
+          buf.write_char(',')
+        }
+        let (site, bit, reward_desc) = entries[i]
+        let claimed = (st.discoveries_claimed & bit) != 0
+        let at_site = player_at_expedition_site(st.player, site)
+        let discovered = claimed ||
+          at_site ||
+          (st.discoveries_visited & bit) != 0
+        let reward_available = !claimed && at_site
+        let dx = site.x.to_double() + 0.5 - st.player.x
+        let dz = site.z.to_double() + 0.5 - st.player.z
+        buf.write_string("{\"kind\":")
+        write_json_str(buf, site.kind)
+        buf.write_string(",\"name\":")
+        write_json_str(buf, site.name)
+        buf.write_string(",\"x\":")
+        buf.write_string(site.x.to_string())
+        buf.write_string(",\"y\":")
+        buf.write_string(site.y.to_string())
+        buf.write_string(",\"z\":")
+        buf.write_string(site.z.to_string())
+        buf.write_string(",\"depositX\":")
+        buf.write_string(site.deposit_x.to_string())
+        buf.write_string(",\"depositY\":")
+        buf.write_string(site.deposit_y.to_string())
+        buf.write_string(",\"depositZ\":")
+        buf.write_string(site.deposit_z.to_string())
+        buf.write_string(",\"claimed\":")
+        buf.write_string(if claimed { "true" } else { "false" })
+        buf.write_string(",\"discovered\":")
+        buf.write_string(if discovered { "true" } else { "false" })
+        buf.write_string(",\"rewardAvailable\":")
+        buf.write_string(if reward_available { "true" } else { "false" })
+        buf.write_string(",\"atSite\":")
+        buf.write_string(if at_site { "true" } else { "false" })
+        buf.write_string(",\"rewardDesc\":")
+        write_json_str(buf, reward_desc)
+        buf.write_string(",\"distance\":")
+        write_json_num3(buf, (dx * dx + dz * dz).sqrt())
+        buf.write_char('}')
+      }
+    }
+    None => ()
+  }
+  buf.write_string("]}")
+  buf.to_string()
+}
+
+///|
+/// `SCG-013`/`SCG-014` export: Claim a destination discovery reward once at the site
+/// (verified by `@formal_kernels.discovery_claim_step`), committing the claim only when every
+/// reward item can be atomically delivered to inventory or durably queued with zero loss.
+#export_name("mc_claim_discovery")
+pub fn mc_claim_discovery(kind : String) -> String {
+  let st = get_or_init_state()
+  let ex = match st.expeditions {
+    Some(e) => e
+    None => return "{\"ok\":false,\"granted\":false,\"reason\":\"no_expeditions\"}"
+  }
+  let (bit, title, site) = match kind {
+    "observatory" => (1, "Highland Observatory", ex.observatory)
+    "lightwell" => (2, "Canyon Lightwell", ex.lightwell)
+    "prospect_cave" => (4, "Marked Prospect Cave", ex.prospect_cave)
+    _ => return "{\"ok\":false,\"granted\":false,\"reason\":\"unknown_site\"}"
+  }
+  let buf = StringBuilder(capacity=220)
+  let already = if (st.discoveries_claimed & bit) != 0 { 1 } else { 0 }
+  let total_before = count_claimed_bits(st.discoveries_claimed)
+  if already == 1 {
+    let (_granted, _next_claimed, _next_total) = @formal_kernels.discovery_claim_step(
+      1, total_before,
+    )
+    buf.write_string(
+      "{\"ok\":false,\"granted\":false,\"alreadyClaimed\":true,\"discovered\":true,\"reason\":\"already_claimed\",\"site\":",
+    )
+    write_json_str(buf, title)
+    buf.write_char('}')
+    return buf.to_string()
+  }
+  if !player_at_expedition_site(st.player, site) {
+    st.set_hud_message("Reach " + title + " to claim its discovery reward.")
+    buf.write_string(
+      "{\"ok\":false,\"granted\":false,\"alreadyClaimed\":false,\"discovered\":",
+    )
+    buf.write_string(
+      if (st.discoveries_visited & bit) != 0 { "true" } else { "false" },
+    )
+    buf.write_string(",\"reason\":\"not_at_site\",\"site\":")
+    write_json_str(buf, title)
+    buf.write_char('}')
+    return buf.to_string()
+  }
+  st.discoveries_visited = st.discoveries_visited | bit
+  let px = st.player.x
+  let py = st.player.y + 0.5
+  let pz = st.player.z
+  let drops : Array[@survival.ItemDrop] = match kind {
+    "observatory" =>
+      [
+        { item: SilverfireIngot, count: 1, durability: 0, x: px, y: py, z: pz },
+        { item: TearsShard, count: 2, durability: 0, x: px, y: py, z: pz },
+        { item: StarrootCutting, count: 2, durability: 0, x: px, y: py, z: pz },
+      ]
+    "lightwell" =>
+      [
+        { item: MoonsteelIngot, count: 3, durability: 0, x: px, y: py, z: pz },
+        { item: Lantern, count: 2, durability: 0, x: px, y: py, z: pz },
+        { item: BakedStarroot, count: 4, durability: 0, x: px, y: py, z: pz },
+      ]
+    _ =>
+      [
+        { item: Torch, count: 2, durability: 0, x: px, y: py, z: pz },
+        { item: Coal, count: 2, durability: 0, x: px, y: py, z: pz },
+      ]
+  }
+  if !can_deliver_discovery_rewards(st, drops) {
+    st.set_hud_message(
+      "Inventory and item pool full — free space to claim " + title + " reward.",
+    )
+    buf.write_string(
+      "{\"ok\":false,\"granted\":false,\"alreadyClaimed\":false,\"discovered\":true,\"reason\":\"inventory_and_pool_full\",\"site\":",
+    )
+    write_json_str(buf, title)
+    buf.write_char('}')
+    return buf.to_string()
+  }
+  let (granted, next_claimed, _next_total) = @formal_kernels.discovery_claim_step(
+    already, total_before,
+  )
+  if granted == 0 {
+    buf.write_string(
+      "{\"ok\":false,\"granted\":false,\"alreadyClaimed\":true,\"discovered\":true,\"reason\":\"already_claimed\",\"site\":",
+    )
+    write_json_str(buf, title)
+    buf.write_char('}')
+    return buf.to_string()
+  }
+  let (_inv_added, queued_entries) = emit_drops_inv_or_queue(st, drops)
+  if next_claimed == 1 {
+    st.discoveries_claimed = st.discoveries_claimed | bit
+  }
+  st.push_audio("shrine_chime", px, py, pz)
+  st.set_hud_message("Discovered " + title + " — reward claimed!")
+  buf.write_string(
+    "{\"ok\":true,\"granted\":true,\"alreadyClaimed\":false,\"discovered\":true,\"site\":",
+  )
+  write_json_str(buf, title)
+  buf.write_string(",\"claimedMask\":")
+  buf.write_string(st.discoveries_claimed.to_string())
+  buf.write_string(",\"queuedOverflow\":")
+  buf.write_string(queued_entries.to_string())
+  buf.write_char('}')
+  buf.to_string()
+}
+
+///|
+/// `SCG-016` export: Restores the Moonstone Shrine Workshop so worn equipment can be repaired.
+/// Requires the player to be within interaction range of the intact Moonstone Shrine altar.
+#export_name("mc_restore_shrine_workshop")
+pub fn mc_restore_shrine_workshop() -> String {
+  let st = get_or_init_state()
+  if !player_at_shrine_workshop(st) {
+    st.set_hud_message(
+      "Stand at the Moonstone Shrine altar to restore the workshop.",
+    )
+    return "{\"ok\":false,\"restored\":false,\"reason\":\"not_at_shrine\"}"
+  }
+  if st.shrine_workshop_restored {
+    return "{\"ok\":true,\"restored\":true,\"alreadyRestored\":true}"
+  }
+  st.shrine_workshop_restored = true
+  st.push_audio("shrine_chime", st.player.x, st.player.y, st.player.z)
+  st.set_hud_message("Moonstone Shrine Workshop restored.")
+  "{\"ok\":true,\"restored\":true,\"alreadyRestored\":false}"
+}
+
+///|
+/// `SCG-016` export: Repairs the tool in `slot_idx` at the restored shrine workshop,
+/// verified by `@formal_kernels.shrine_repair_step`. Requires the player to be within range
+/// of the intact Moonstone Shrine altar. Consumes 1 matching tier material once and clamps
+/// durability strictly within `[cur_dur, max_dur]`. Invalid repairs mutate nothing.
+#export_name("mc_shrine_repair")
+pub fn mc_shrine_repair(slot_idx : Int32) -> String {
+  let st = get_or_init_state()
+  if !player_at_shrine_workshop(st) {
+    st.set_hud_message(
+      "Stand at the Moonstone Shrine altar to repair equipment.",
+    )
+    return "{\"ok\":false,\"reason\":\"not_at_shrine\"}"
+  }
+  if !st.shrine_workshop_restored {
+    return "{\"ok\":false,\"reason\":\"workshop_unrestored\"}"
+  }
+  if slot_idx < 0 || slot_idx >= @survival.INVENTORY_SLOTS {
+    return "{\"ok\":false,\"reason\":\"invalid_slot\"}"
+  }
+  match st.inv.slots[slot_idx] {
+    Stack(it, cnt, cur_dur) if cnt > 0 && it.is_tool() => {
+      let max_dur = it.max_durability()
+      let mat = match it.repair_material() {
+        Some(m) => m
+        None => return "{\"ok\":false,\"reason\":\"not_repairable\"}"
+      }
+      let mat_avail = st.inv.total_count(mat).min(640)
+      let mat_cost = 1
+      let restore_amt = (max_dur / 3).max(25)
+      let (ok_flag, next_dur, next_mat) = @formal_kernels.shrine_repair_step(
+        1, cur_dur, max_dur, restore_amt, mat_avail, mat_cost,
+      )
+      if ok_flag == 0 || next_dur == cur_dur || next_mat == mat_avail {
+        let reason = if cur_dur >= max_dur {
+          "already_full"
+        } else {
+          "insufficient_material"
+        }
+        return "{\"ok\":false,\"reason\":\"" + reason + "\"}"
+      }
+      // Atomic consume + update
+      if !consume_inventory_material(st.inv, mat, mat_cost) {
+        return "{\"ok\":false,\"reason\":\"insufficient_material\"}"
+      }
+      st.inv.slots[slot_idx] = Stack(it, cnt, next_dur)
+      st.push_audio("craft_anvil", st.player.x, st.player.y, st.player.z)
+      st.set_hud_message(
+        "Repaired " +
+        it.display_name() +
+        " (" +
+        next_dur.to_string() +
+        "/" +
+        max_dur.to_string() +
+        ")",
+      )
+      let buf = StringBuilder(capacity=200)
+      buf.write_string("{\"ok\":true,\"item\":")
+      write_json_str(buf, it.display_name())
+      buf.write_string(",\"material\":")
+      write_json_str(buf, mat.display_name())
+      buf.write_string(",\"before\":")
+      buf.write_string(cur_dur.to_string())
+      buf.write_string(",\"after\":")
+      buf.write_string(next_dur.to_string())
+      buf.write_string(",\"max\":")
+      buf.write_string(max_dur.to_string())
+      buf.write_char('}')
+      buf.to_string()
+    }
+    _ => "{\"ok\":false,\"reason\":\"not_a_tool\"}"
+  }
 }
 
 ///|
 /// Marks every world chunk dirty for full GPU VBO re-upload (e.g. WebGL context restoration)
 /// without resetting world time, blocks, entities, or inventory.
 #export_name("mc_mark_all_chunks_dirty")
-pub fn mc_mark_all_chunks_dirty() -> Int {
+pub fn mc_mark_all_chunks_dirty() -> Int32 {
   let st = get_or_init_state()
   st.world.mark_all_dirty()
   st.world.dirty_count()
@@ -1041,7 +2591,7 @@ pub fn mc_step(
   jump : Bool,
   toggle_fly : Bool,
   time_speed : Double,
-  input_mask : Int,
+  input_mask : Int32,
 ) -> String {
   let st = get_or_init_state()
   let p = st.player
@@ -1095,7 +2645,11 @@ pub fn mc_step(
           c_fwd,
           c_strafe,
           c_vert,
-          if first_sub { jump } else { false },
+          if first_sub {
+            jump
+          } else {
+            false
+          },
           input_mask=mask,
         )
         first_sub = false
@@ -1109,20 +2663,45 @@ pub fn mc_step(
       }
     }
 
+    let prev_tod = st.sky.tod
     if ts > 0.0 {
       st.sky.step(clamped_dt * ts * @survival.DAY_DURATION_S)
     } else {
       st.sky.step(clamped_dt)
     }
+    // Starroot moonrise growth step on day -> night crossing (`SCG-011`)
+    if prev_tod < 0.5 && st.sky.tod >= 0.5 {
+      let _ = w.advance_starroot_moonrise()
+    }
 
-    // Hold-to-break mining (`SC2-009`, `P1-6`, `P0-3`/`P0-4` container preflight)
-    if st.break_held && !st.vitals.dead {
+    // Track physical arrival at expedition sites (`SCG-013`, `SCG-014`)
+    observe_expedition_arrival(st)
+
+    // Hold-to-break mining (`SC2-009`, `P1-6`, `P0-3`/`P0-4` container preflight, `SCG-012` combat lock)
+    let (_, step_mining_ok, _) = @formal_kernels.combat_mining_dispatch(
+      if st.break_held && !st.vitals.dead { 1 } else { 0 },
+      if st.combat_press_locked { 1 } else { 0 },
+      0,
+      0,
+    )
+    if step_mining_ok != 0 {
       let eye_y = p.y + EYE_HEIGHT
       let (dx, dy, dz) = look_dir(p.yaw, p.pitch)
-      let ray = @physics.raycast_voxel(w, p.x, eye_y, p.z, dx, dy, dz, RAY_MAX_DIST)
+      let ray = @physics.raycast_voxel(
+        w,
+        p.x,
+        eye_y,
+        p.z,
+        dx,
+        dy,
+        dz,
+        RAY_MAX_DIST,
+      )
       if ray.hit &&
-        (ray.block_id == @world.BLOCK_CHEST ||
-        ray.block_id == @world.BLOCK_FURNACE) &&
+        (
+          ray.block_id == @world.BLOCK_CHEST ||
+          ray.block_id == @world.BLOCK_FURNACE
+        ) &&
         !can_break_container_safely(st, ray.block_id, ray.bx, ray.by, ray.bz) {
         refuse_full_container_break(st, ray.block_id)
       } else {
@@ -1233,15 +2812,30 @@ pub fn mc_step(
       st.push_audio(h.cue, h.x, h.y, h.z)
     }
     st.observe_prospector_inventory()
+    // Decay and expire gameplay cue captions (`SCG-015`)
+    let mut ci = 0
+    while ci < st.captions.length() {
+      st.captions[ci].ttl_ms = st.captions[ci].ttl_ms - dt_ms
+      if st.captions[ci].ttl_ms <= 0 {
+        let _ = st.captions.remove(ci)
+      } else {
+        ci = ci + 1
+      }
+    }
   }
 
-  serialize_hud(st)
+  let eye_y = p.y + EYE_HEIGHT
+  let (ldx, ldy, ldz) = look_dir(p.yaw, p.pitch)
+  let ray = @physics.raycast_voxel(w, p.x, eye_y, p.z, ldx, ldy, ldz, RAY_MAX_DIST)
+  let pv = compute_placement_preview_with_ray(st, ray)
+  browser_sync_hud_overlays_with_preview(st, pv)
+  serialize_hud_with_ray(st, ray, pv)
 }
 
 ///|
 /// v1 export 3: Select hotbar slot `0..8` and return placeable block ID (or 0 for tool/hand).
 #export_name("mc_set_slot")
-pub fn mc_set_slot(slot : Int) -> Int {
+pub fn mc_set_slot(slot : Int32) -> Int32 {
   let st = get_or_init_state()
   let s = normalize_slot(slot)
   st.player.selected_slot = s
@@ -1272,9 +2866,18 @@ pub fn mc_current_ost_track() -> String {
 /// In Creative, breaks instantly and returns broken block ID.
 /// In Survival, starts hold-to-break progress instead of instant breaking and returns target block ID.
 #export_name("mc_break")
-pub fn mc_break() -> Int {
+pub fn mc_break() -> Int32 {
   let st = get_or_init_state()
   if st.vitals.dead {
+    return 0
+  }
+  let (_, break_mining_ok, _) = @formal_kernels.combat_mining_dispatch(
+    1,
+    if st.combat_press_locked { 1 } else { 0 },
+    0,
+    0,
+  )
+  if break_mining_ok == 0 {
     return 0
   }
   let p = st.player
@@ -1283,18 +2886,23 @@ pub fn mc_break() -> Int {
   if !ray.hit || !@world.block_is_breakable(ray.block_id) {
     return 0
   }
-  if (ray.block_id == @world.BLOCK_CHEST ||
-    ray.block_id == @world.BLOCK_FURNACE) &&
+  if (
+      ray.block_id == @world.BLOCK_CHEST || ray.block_id == @world.BLOCK_FURNACE
+    ) &&
     !can_break_container_safely(st, ray.block_id, ray.bx, ray.by, ray.bz) {
     refuse_full_container_break(st, ray.block_id)
     return 0
   }
   if @survival.mode_instant_break(st.mode) {
     let broken = ray.block_id
+    let had_door_above = w.supported_door_above(ray.bx, ray.by, ray.bz)
     if broken == @world.BLOCK_DOOR {
       w.break_door_pair(ray.bx, ray.by, ray.bz)
     } else {
       let _ = w.set_block(ray.bx, ray.by, ray.bz, @world.BLOCK_AIR)
+      if had_door_above {
+        w.break_door_pair(ray.bx, ray.by + 1, ray.bz)
+      }
     }
     complete_block_break(st, broken, ray.bx, ray.by, ray.bz, [])
     broken
@@ -1306,66 +2914,52 @@ pub fn mc_break() -> Int {
 }
 
 ///|
-/// v1 export 6 (v2 survival consumption & functional block metadata):
-/// Places the selected hotbar block; consumes 1 item in Survival, unlimited in Creative (`SC2-001`).
+/// v1 export 6 (v2 survival consumption, functional block metadata, half blocks, unified preview):
+/// Places the selected hotbar block using `compute_placement_preview(st)` as its single source of truth
+/// (`SC2-001`, `SCG-010`, `SCG-017`, `SCG-018`, `SCG-019`).
 #export_name("mc_place")
-pub fn mc_place() -> Int {
+pub fn mc_place() -> Int32 {
   let st = get_or_init_state()
-  if st.vitals.dead {
+  let pv = compute_placement_preview(st)
+  if !pv.active || !pv.valid {
     return 0
   }
   let p = st.player
   let w = st.world
-  let ray = @physics.raycast_player(w, p, RAY_MAX_DIST)
-  if !ray.hit {
-    return 0
-  }
-  if ray.px == ray.bx && ray.py == ray.by && ray.pz == ray.bz {
-    return 0
-  }
-  if ray.px < 0 ||
-    ray.px >= @world.WORLD_W ||
-    ray.py < 1 ||
-    ray.py >= @world.WORLD_H ||
-    ray.pz < 0 ||
-    ray.pz >= @world.WORLD_D {
-    return 0
-  }
-  let existing = w.get_block(ray.px, ray.py, ray.pz)
-  if existing != @world.BLOCK_AIR && existing != @world.BLOCK_WATER {
-    return 0
-  }
   let slot = normalize_slot(p.selected_slot)
-  let bid = match st.inv.slots[slot] {
-    Stack(it, c, _) if c > 0 => it.placeable_block()
-    _ =>
-      if !@survival.mode_consumes_placed(st.mode) {
-        @physics.hotbar_block(slot)
-      } else {
-        0
-      }
-  }
-  if bid <= 0 {
-    return 0
-  }
-  if @world.block_is_solid(bid) &&
-    @physics.voxel_overlaps_player(p, ray.px, ray.py, ray.pz) {
-    return 0
-  }
-  // Check upper door half against player AABB as well (`P1-9`)
-  if bid == @world.BLOCK_DOOR &&
-    @physics.voxel_overlaps_player(p, ray.px, ray.py + 1, ray.pz) {
-    return 0
-  }
+  let bid = pv.block_id
   let facing = player_facing(p.yaw)
-  let placed_ok = if bid == @world.BLOCK_DOOR {
-    w.place_door(ray.px, ray.py, ray.pz, facing)
+  let placed_ok = if pv.shape == "starroot_cutting" {
+    w.plant_starroot_cutting(pv.target_x, pv.target_y, pv.target_z)
+  } else if bid == @world.BLOCK_DOOR {
+    w.place_door(pv.target_x, pv.target_y, pv.target_z, facing)
   } else if bid == @world.BLOCK_TORCH {
-    w.place_torch(ray.px, ray.py, ray.pz, ray.bx, ray.by, ray.bz)
+    w.place_torch(
+      pv.target_x,
+      pv.target_y,
+      pv.target_z,
+      pv.hit_x,
+      pv.hit_y,
+      pv.hit_z,
+    )
+  } else if pv.half_block_meta == 1 || pv.half_block_meta == 2 {
+    w.set_block_with_meta(
+      pv.target_x,
+      pv.target_y,
+      pv.target_z,
+      bid,
+      pv.half_block_meta,
+    )
   } else if bid == @world.BLOCK_CHEST || bid == @world.BLOCK_FURNACE {
-    w.set_block_with_meta(ray.px, ray.py, ray.pz, bid, (facing & 3) << 4)
+    w.set_block_with_meta(
+      pv.target_x,
+      pv.target_y,
+      pv.target_z,
+      bid,
+      (facing & 3) << 4,
+    )
   } else {
-    w.set_block(ray.px, ray.py, ray.pz, bid)
+    w.set_block(pv.target_x, pv.target_y, pv.target_z, bid)
   }
   if !placed_ok {
     return 0
@@ -1376,17 +2970,25 @@ pub fn mc_place() -> Int {
   p.blocks_placed = p.blocks_placed + 1
   st.push_audio(
     "place_block",
-    ray.px.to_double() + 0.5,
-    ray.py.to_double() + 0.5,
-    ray.pz.to_double() + 0.5,
+    pv.target_x.to_double() + 0.5,
+    pv.target_y.to_double() + 0.5,
+    pv.target_z.to_double() + 0.5,
   )
   bid
 }
 
 ///|
+/// `SCG-018` export: Explicit placement against any block (including chests, furnaces, crafting tables,
+/// and doors) without opening or toggling the target block.
+#export_name("mc_place_explicit")
+pub fn mc_place_explicit() -> Int32 {
+  mc_place()
+}
+
+///|
 /// v1 export 7: Return count of dirty chunks awaiting remeshing.
 #export_name("mc_dirty_count")
-pub fn mc_dirty_count() -> Int {
+pub fn mc_dirty_count() -> Int32 {
   get_or_init_state().world.dirty_count()
 }
 
@@ -1403,7 +3005,12 @@ pub fn mc_pop_chunk_mesh() -> String {
   let mesh = @mesher.mesh_chunk(w, idx)
   let solid_blocks = count_chunk_solid_blocks(w, idx)
   let est_bytes = 220 +
-    (mesh.solid.length() + mesh.water.length() + mesh.glass.length() + mesh.cutout.length()) *
+    (
+      mesh.solid.length() +
+      mesh.water.length() +
+      mesh.glass.length() +
+      mesh.cutout.length()
+    ) *
     6
   let buf = StringBuilder(capacity=est_bytes)
   buf.write_string("{\"idx\":")
@@ -1440,7 +3047,7 @@ pub fn mc_pop_chunk_mesh() -> String {
 /// v2 export 22: Pop next dirty chunk into binary `Float32Array` buffers (`mc_mesh_buffer`).
 /// Returns chunk index (`0..48`) or `-1` when no dirty chunk remains.
 #export_name("mc_pop_chunk_mesh_bin")
-pub fn mc_pop_chunk_mesh_bin() -> Int {
+pub fn mc_pop_chunk_mesh_bin() -> Int32 {
   let st = get_or_init_state()
   let w = st.world
   let idx = w.pop_dirty_chunk()
@@ -1458,7 +3065,7 @@ pub fn mc_pop_chunk_mesh_bin() -> Int {
 ///|
 /// v2 export 23: Return the `Float32Array` buffer for the last popped chunk (`kind`: 0=solid, 1=water, 2=glass, 3=cutout).
 #export_name("mc_mesh_buffer")
-pub fn mc_mesh_buffer(kind : Int) -> Float32Buf {
+pub fn mc_mesh_buffer(kind : Int32) -> Float32Buf {
   let st = get_or_init_state()
   match kind {
     0 => st.last_bin_solid
@@ -1470,13 +3077,22 @@ pub fn mc_mesh_buffer(kind : Int) -> Float32Buf {
 }
 
 ///|
-/// v2 export 2: Set hold-to-break input state and return current crack stage (`0..4`, `SC2-009`).
+/// v2 export 2: Set hold-to-break input state and return current crack stage (`0..4`, `SC2-009`, `SCG-012`).
+/// When `combat_press_locked` is active (e.g. after glancing off an invulnerable mob),
+/// holding the button stays in combat and refuses to mine until the press is released.
 #export_name("mc_set_break_held")
-pub fn mc_set_break_held(held : Bool) -> Int {
+pub fn mc_set_break_held(held : Bool) -> Int32 {
   let st = get_or_init_state()
-  st.break_held = held
-  if !held {
-    st.mining.reset()
+  let (_, mining_ok, _) = apply_combat_mining_dispatch(
+    st,
+    if held { 1 } else { 0 },
+    if st.combat_press_locked { 1 } else { 0 },
+    0,
+    0,
+  )
+  st.break_held = mining_ok != 0
+  if mining_ok == 0 {
+    return 0
   }
   st.mining.stage
 }
@@ -1510,7 +3126,7 @@ pub fn mc_mining_progress() -> String {
 /// v2 export 4: Interact with targeted block (Door toggle, Chest, Crafting Table, Furnace) or eat held food (`100`).
 /// Returns block ID used (`18/19/20/22`), `100` if food eaten, `0` if refused, or `-1` if no target.
 #export_name("mc_use")
-pub fn mc_use() -> Int {
+pub fn mc_use() -> Int32 {
   let st = get_or_init_state()
   if st.vitals.dead {
     return 0
@@ -1545,7 +3161,7 @@ pub fn mc_use() -> Int {
       return 0
     }
     if bid == @world.BLOCK_CHEST {
-      let pos : @survival.BlockPos = { x: ray.bx, y: ray.by, z: ray.bz }
+      let pos : @survival.BlockPos = { x: ray.bx, y: ray.by, z: ray.bz, }
       let _ = st.chests.get_or_create(pos)
       st.open_screen = "chest"
       st.open_pos = Some(pos)
@@ -1559,7 +3175,7 @@ pub fn mc_use() -> Int {
     }
     if bid == @world.BLOCK_CRAFTING_TABLE {
       st.open_screen = "crafting"
-      st.open_pos = Some({ x: ray.bx, y: ray.by, z: ray.bz })
+      st.open_pos = Some({ x: ray.bx, y: ray.by, z: ray.bz, })
       st.push_audio(
         "ui_click",
         ray.bx.to_double() + 0.5,
@@ -1569,7 +3185,7 @@ pub fn mc_use() -> Int {
       return bid
     }
     if bid == @world.BLOCK_FURNACE {
-      let pos : @survival.BlockPos = { x: ray.bx, y: ray.by, z: ray.bz }
+      let pos : @survival.BlockPos = { x: ray.bx, y: ray.by, z: ray.bz, }
       let _ = st.furnaces.get_or_create(pos)
       st.open_screen = "furnace"
       st.open_pos = Some(pos)
@@ -1597,29 +3213,51 @@ pub fn mc_use() -> Int {
       }
     _ => ()
   }
-  if ray.hit { 0 } else { -1 }
+  if ray.hit {
+    0
+  } else {
+    -1
+  }
 }
 
 ///|
-/// v2 export 5: Melee attack against the closest mob within 3 blocks (`SC2-012`); returns damage dealt.
+/// v2 export 5: Melee attack against the closest mob within 3 blocks (`SC2-012`, `SCG-012`);
+/// classifies HitDealt vs GlancedInvuln vs NoTarget via `@formal_kernels.combat_mining_dispatch`
+/// so hitting an invulnerable mob locks the press in combat with zero mining progress on blocks behind it.
 #export_name("mc_attack")
-pub fn mc_attack() -> Int {
+pub fn mc_attack() -> Int32 {
   let st = get_or_init_state()
   if st.vitals.dead {
     return 0
   }
   let slot = normalize_slot(st.player.selected_slot)
   let held = st.inv.slots[slot]
-  let (dmg, hint_opt) = st.entities.player_melee_attack(
-    st.player,
-    held,
-    world=st.world,
-  )
-  match hint_opt {
-    Some(h) => st.push_audio(h.cue, h.x, h.y, h.z)
-    None => ()
+  let (mob_in_arc, mob_invuln, dealt_dmg, audio_hint) = match
+    st.entities.player_melee_attack_classified(st.player, held, world=st.world) {
+    HitDealt(dmg, h) => (1, 0, dmg, Some(h))
+    GlancedInvuln(h) => (1, 1, 0, Some(h))
+    NoTarget => (0, 0, 0, None)
   }
-  dmg
+  let (next_lock, mining_ok, glance) = apply_combat_mining_dispatch(
+    st, 1, 0, mob_in_arc, mob_invuln,
+  )
+  if glance != 0 {
+    st.last_attack_outcome = "glance"
+    st.set_hud_message("Glancing blow")
+    if audio_hint is Some(h) {
+      st.push_audio(h.cue, h.x, h.y, h.z)
+    }
+    0
+  } else if next_lock != 0 && mining_ok == 0 {
+    st.last_attack_outcome = "hit"
+    if audio_hint is Some(h) {
+      st.push_audio(h.cue, h.x, h.y, h.z)
+    }
+    dealt_dmg
+  } else {
+    st.last_attack_outcome = "none"
+    0
+  }
 }
 
 ///|
@@ -1630,14 +3268,18 @@ pub fn mc_inventory() -> String {
   let buf = StringBuilder(capacity=1024)
   buf.write_string("{\"slots\":[")
   for i in 0..<@survival.INVENTORY_SLOTS {
-    if i > 0 { buf.write_char(',') }
+    if i > 0 {
+      buf.write_char(',')
+    }
     write_slot_json(buf, st.inv.slots[i])
   }
   buf.write_string("],\"cursor\":")
   write_slot_json(buf, st.inv.cursor)
   buf.write_string(",\"craftGrid\":[")
   for i in 0..<@survival.CRAFT_GRID_SLOTS {
-    if i > 0 { buf.write_char(',') }
+    if i > 0 {
+      buf.write_char(',')
+    }
     write_slot_json(buf, st.inv.craft_grid[i])
   }
   buf.write_string("],\"selected\":")
@@ -1648,9 +3290,9 @@ pub fn mc_inventory() -> String {
 
 ///|
 fn serialize_chest_json(
-  x : Int,
-  y : Int,
-  z : Int,
+  x : Int32,
+  y : Int32,
+  z : Int32,
   chest : @survival.Container,
 ) -> String {
   let buf = StringBuilder(capacity=512)
@@ -1662,7 +3304,9 @@ fn serialize_chest_json(
   buf.write_string(z.to_string())
   buf.write_string("],\"slots\":[")
   for i in 0..<@survival.CHEST_SLOTS {
-    if i > 0 { buf.write_char(',') }
+    if i > 0 {
+      buf.write_char(',')
+    }
     write_slot_json(buf, chest.slots[i])
   }
   buf.write_string("]}")
@@ -1671,9 +3315,9 @@ fn serialize_chest_json(
 
 ///|
 fn serialize_furnace_json(
-  x : Int,
-  y : Int,
-  z : Int,
+  x : Int32,
+  y : Int32,
+  z : Int32,
   furn : @survival.Furnace,
 ) -> String {
   let buf = StringBuilder(capacity=256)
@@ -1707,7 +3351,7 @@ fn serialize_furnace_json(
 /// v2 export 7: Click inventory slot `0..35` or craft grid `36..44` (`button`: 0=left, 1=right; `shift`).
 /// Enforces 2x2 hand crafting slots (`36..39`) unless backed by an active nearby Crafting Table (`P1-3`).
 #export_name("mc_inv_click")
-pub fn mc_inv_click(slot : Int, button : Int, shift : Bool) -> Int {
+pub fn mc_inv_click(slot : Int32, button : Int32, shift : Bool) -> Int32 {
   let st = get_or_init_state()
   if st.vitals.dead {
     return 0
@@ -1717,7 +3361,10 @@ pub fn mc_inv_click(slot : Int, button : Int, shift : Bool) -> Int {
     return 0
   }
   // If a chest is open and shift-clicking an inventory slot, transfer directly into chest!
-  if shift && slot >= 0 && slot < @survival.INVENTORY_SLOTS && st.open_screen == "chest" {
+  if shift &&
+    slot >= 0 &&
+    slot < @survival.INVENTORY_SLOTS &&
+    st.open_screen == "chest" {
     match st.open_pos {
       Some(pos) if has_valid_block_at(st, pos, @world.BLOCK_CHEST) &&
         is_within_reach(st.player, pos) => {
@@ -1743,7 +3390,7 @@ pub fn mc_inv_click(slot : Int, button : Int, shift : Bool) -> Int {
 /// v2 export 8: Drop 1 (`Q`) or whole stack (`Ctrl+Q`) from selected hotbar slot; returns dropped item count.
 /// Checks merge/pool capacity before consuming from inventory so a full item pool never destroys items (`P0-3`).
 #export_name("mc_drop_selected")
-pub fn mc_drop_selected(whole_stack : Bool) -> Int {
+pub fn mc_drop_selected(whole_stack : Bool) -> Int32 {
   let st = get_or_init_state()
   if st.vitals.dead {
     return 0
@@ -1760,12 +3407,12 @@ pub fn mc_drop_selected(whole_stack : Bool) -> Int {
     let z = p.z + dz * distance
     let bx = @math.floor(x).to_int()
     let bz = @math.floor(z).to_int()
-    if bx >= 0 && bx < @world.WORLD_W &&
-      bz >= 0 && bz < @world.WORLD_D &&
+    if bx >= 0 &&
+      bx < @world.WORLD_W &&
+      bz >= 0 &&
+      bz < @world.WORLD_D &&
       !st.world.is_solid_at(bx, block_y, bz) &&
-      @physics.has_solid_line_of_sight(
-        st.world, p.x, drop_y, p.z, x, drop_y, z,
-      ) {
+      @physics.has_solid_line_of_sight(st.world, p.x, drop_y, p.z, x, drop_y, z) {
       drop_x = x
       drop_z = z
       break
@@ -1789,7 +3436,8 @@ pub fn mc_drop_selected(whole_stack : Bool) -> Int {
       match st.inv.drop_selected(s, whole_stack, drop_x, drop_y, drop_z) {
         Some(drop) => {
           let accepted = st.entities.spawn_item_or_merge(
-            drop, pickup_delay_ms=@entities.MANUAL_DROP_PICKUP_DELAY_MS,
+            drop,
+            pickup_delay_ms=@entities.MANUAL_DROP_PICKUP_DELAY_MS,
           )
           if accepted < drop.count {
             let _ = st.inv.add_item(
@@ -1810,13 +3458,17 @@ pub fn mc_drop_selected(whole_stack : Bool) -> Int {
 /// v2 export 9: Preview crafting output for 2x2 (`grid_size=2`) or 3x3 (`grid_size=3`) grid, or `""` if none.
 /// Refuses 3x3 preview unless backed by an active nearby Crafting Table session (`P1-3`).
 #export_name("mc_craft_preview")
-pub fn mc_craft_preview(grid_size : Int) -> String {
+pub fn mc_craft_preview(grid_size : Int32) -> String {
   let st = get_or_init_state()
   if st.vitals.dead {
     return ""
   }
   let eff_size = if grid_size == 3 {
-    if has_active_crafting_table(st) { 3 } else { return "" }
+    if has_active_crafting_table(st) {
+      3
+    } else {
+      return ""
+    }
   } else {
     2
   }
@@ -1834,13 +3486,17 @@ pub fn mc_craft_preview(grid_size : Int) -> String {
 /// v2 export 10: Atomically confirm crafting recipe (`SC2-007`); returns output item count added or `0`.
 /// Refuses 3x3 crafting unless backed by an active nearby Crafting Table session (`P1-3`).
 #export_name("mc_craft_confirm")
-pub fn mc_craft_confirm(grid_size : Int) -> Int {
+pub fn mc_craft_confirm(grid_size : Int32) -> Int32 {
   let st = get_or_init_state()
   if st.vitals.dead {
     return 0
   }
   let eff_size = if grid_size == 3 {
-    if has_active_crafting_table(st) { 3 } else { return 0 }
+    if has_active_crafting_table(st) {
+      3
+    } else {
+      return 0
+    }
   } else {
     2
   }
@@ -1856,9 +3512,9 @@ pub fn mc_craft_confirm(grid_size : Int) -> Int {
 /// v2 export 11: Open/query Moonstone Chest at `(x, y, z)` and return 27-slot JSON (`SC2-006`).
 /// Only creates a store and opens a mutating session for a real reachable `BLOCK_CHEST` (`P1-2`).
 #export_name("mc_chest_open")
-pub fn mc_chest_open(x : Int, y : Int, z : Int) -> String {
+pub fn mc_chest_open(x : Int32, y : Int32, z : Int32) -> String {
   let st = get_or_init_state()
-  let pos : @survival.BlockPos = { x, y, z }
+  let pos : @survival.BlockPos = { x, y, z, }
   if has_valid_block_at(st, pos, @world.BLOCK_CHEST) {
     if !st.vitals.dead && is_within_reach(st.player, pos) {
       let chest = st.chests.get_or_create(pos)
@@ -1882,7 +3538,7 @@ pub fn mc_chest_open(x : Int, y : Int, z : Int) -> String {
 /// v2 export 12: Click slot inside currently open Moonstone Chest (`0..26` chest, `27..62` player inv).
 /// Requires an active `"chest"` session backed by a real reachable `BLOCK_CHEST` (`P1-2`).
 #export_name("mc_chest_click")
-pub fn mc_chest_click(slot : Int, button : Int, shift : Bool) -> Int {
+pub fn mc_chest_click(slot : Int32, button : Int32, shift : Bool) -> Int32 {
   let st = get_or_init_state()
   if st.vitals.dead || st.open_screen != "chest" {
     return 0
@@ -1907,9 +3563,9 @@ pub fn mc_chest_click(slot : Int, button : Int, shift : Bool) -> Int {
 /// v2 export 13: Open/query Silverfire Furnace at `(x, y, z)` and return state JSON (`SC2-008`).
 /// Only creates a store and opens a mutating session for a real reachable `BLOCK_FURNACE` (`P1-2`).
 #export_name("mc_furnace_state")
-pub fn mc_furnace_state(x : Int, y : Int, z : Int) -> String {
+pub fn mc_furnace_state(x : Int32, y : Int32, z : Int32) -> String {
   let st = get_or_init_state()
-  let pos : @survival.BlockPos = { x, y, z }
+  let pos : @survival.BlockPos = { x, y, z, }
   if has_valid_block_at(st, pos, @world.BLOCK_FURNACE) {
     if !st.vitals.dead && is_within_reach(st.player, pos) {
       let furn = st.furnaces.get_or_create(pos)
@@ -1933,7 +3589,7 @@ pub fn mc_furnace_state(x : Int, y : Int, z : Int) -> String {
 /// v2 export 14: Click slot in currently open Silverfire Furnace (`0=in, 1=fuel, 2=out, 3..38=inv`).
 /// Requires an active `"furnace"` session backed by a real reachable `BLOCK_FURNACE` (`P1-2`).
 #export_name("mc_furnace_click")
-pub fn mc_furnace_click(slot : Int, button : Int, shift : Bool) -> Int {
+pub fn mc_furnace_click(slot : Int32, button : Int32, shift : Bool) -> Int32 {
   let st = get_or_init_state()
   if st.vitals.dead || st.open_screen != "furnace" {
     return 0
@@ -2020,7 +3676,9 @@ pub fn mc_audio_events() -> String {
   let buf = StringBuilder(capacity=128)
   buf.write_char('[')
   for i in 0..<st.audio_queue.length() {
-    if i > 0 { buf.write_char(',') }
+    if i > 0 {
+      buf.write_char(',')
+    }
     let ev = st.audio_queue[i]
     buf.write_string("{\"cue\":")
     write_json_str(buf, ev.cue)
@@ -2070,7 +3728,7 @@ pub fn mc_respawn() -> String {
 }
 
 ///|
-fn clamp_bench_n(iterations : Int) -> Int {
+fn clamp_bench_n(iterations : Int32) -> Int32 {
   if iterations < 1 {
     1
   } else if iterations > 100000 {
@@ -2083,7 +3741,7 @@ fn clamp_bench_n(iterations : Int) -> Int {
 ///|
 /// v1 export 9: Micro-bench DDA raycasts.
 #export_name("mc_bench_raycast")
-pub fn mc_bench_raycast(n : Int) -> Int {
+pub fn mc_bench_raycast(n : Int32) -> Int32 {
   let st = get_or_init_state()
   let w = st.world
   let count = clamp_bench_n(n)
@@ -2095,7 +3753,16 @@ pub fn mc_bench_raycast(n : Int) -> Int {
     let angle = i.to_double() * 0.017453292519943295
     let pitch = -0.35 + (i % 7).to_double() * 0.1
     let (dx, dy, dz) = look_dir(angle, pitch)
-    let r = @physics.raycast_voxel(w, eye_x, eye_y, eye_z, dx, dy, dz, RAY_MAX_DIST)
+    let r = @physics.raycast_voxel(
+      w,
+      eye_x,
+      eye_y,
+      eye_z,
+      dx,
+      dy,
+      dz,
+      RAY_MAX_DIST,
+    )
     if r.hit {
       hits = hits + 1
     }
@@ -2106,7 +3773,7 @@ pub fn mc_bench_raycast(n : Int) -> Int {
 ///|
 /// v1 export 10: Micro-bench swept-AABB physics steps on a cloned player.
 #export_name("mc_bench_step")
-pub fn mc_bench_step(n : Int) -> Int {
+pub fn mc_bench_step(n : Int32) -> Int32 {
   let st = get_or_init_state()
   let w = st.world
   let count = clamp_bench_n(n)
@@ -2134,19 +3801,26 @@ pub fn mc_bench_step(n : Int) -> Int {
   }
   let mut acc = 0.0
   for i = 0; i < count; i = i + 1 {
-    let fwd = if (i / 32) % 2 == 0 { 0.5 } else { -0.5 }
+    let fwd = if i / 32 % 2 == 0 { 0.5 } else { -0.5 }
     @physics.step_player(w, sim_p, 0.016, fwd, 0.0, 0.0, i % 60 == 0)
     acc = acc + sim_p.x
   }
-  if acc.is_nan() { 0 } else { count }
+  if acc.is_nan() {
+    0
+  } else {
+    count
+  }
 }
 
 ///|
 /// v1 export 11: Micro-bench chunk meshing for chunk `(cx, cz)`.
 #export_name("mc_bench_mesh")
-pub fn mc_bench_mesh(cx : Int, cz : Int) -> Int {
+pub fn mc_bench_mesh(cx : Int32, cz : Int32) -> Int32 {
   let st = get_or_init_state()
-  if cx < 0 || cx >= @world.WORLD_CHUNKS_X || cz < 0 || cz >= @world.WORLD_CHUNKS_Z {
+  if cx < 0 ||
+    cx >= @world.WORLD_CHUNKS_X ||
+    cz < 0 ||
+    cz >= @world.WORLD_CHUNKS_Z {
     return 0
   }
   let idx = @world.World::chunk_index(cx, cz)
@@ -2156,7 +3830,7 @@ pub fn mc_bench_mesh(cx : Int, cz : Int) -> Int {
 ///|
 /// v1 export 12: Combined MoonBit micro-benchmark without mutating live player state.
 #export_name("mc_bench_tick")
-pub fn mc_bench_tick(iterations : Int) -> String {
+pub fn mc_bench_tick(iterations : Int32) -> String {
   let st = get_or_init_state()
   let w = st.world
   let n = clamp_bench_n(iterations)
@@ -2200,7 +3874,7 @@ pub fn mc_bench_tick(iterations : Int) -> String {
 // ============================================================================
 
 ///|
-let atlas_rgba_cache : Ref[FixedArray[Byte]?] = { val: None }
+let atlas_rgba_cache : Ref[FixedArray[Byte]?] = { val: None, }
 
 ///|
 let cam_ctrl : Ref[@render_math.CameraController] = {
@@ -2213,7 +3887,7 @@ let last_view_proj : Ref[@render_math.Mat4] = {
 }
 
 ///|
-let last_frustum : Ref[@render_math.Frustum?] = { val: None }
+let last_frustum : Ref[@render_math.Frustum?] = { val: None, }
 
 ///|
 let particle_pool : Ref[@render_particles.ParticlePool] = {
@@ -2241,9 +3915,7 @@ let reset_guard : Ref[@host_kernel.ResetGuard] = {
 }
 
 ///|
-let ui_vm_engine : Ref[@ui_vm.UiVmEngine] = {
-  val: @ui_vm.UiVmEngine::new(),
-}
+let ui_vm_engine : Ref[@ui_vm.UiVmEngine] = { val: @ui_vm.UiVmEngine::new(), }
 
 ///|
 fn get_atlas_bytes() -> FixedArray[Byte] {
@@ -2267,7 +3939,7 @@ pub fn mc_atlas_rgba() -> Uint8Buf {
 ///|
 /// Atlas export 2: 16x16 tile icon RGBA8 (`1,024` bytes, glass alpha boosted).
 #export_name("mc_atlas_tile_rgba")
-pub fn mc_atlas_tile_rgba(tile_id : Int) -> Uint8Buf {
+pub fn mc_atlas_tile_rgba(tile_id : Int32) -> Uint8Buf {
   uint8_buf_from_fixed(@atlas.tile_icon_rgba(get_atlas_bytes(), tile_id))
 }
 
@@ -2282,18 +3954,25 @@ pub fn mc_atlas_item_rgba(item_id : String) -> Uint8Buf {
 /// Render an inventory slot using the atlas tile hint and the canonical item ID.
 #export_name("mc_atlas_slot_rgba")
 pub fn mc_atlas_slot_rgba(
-  block_id : Int,
-  tile_id : Int,
+  block_id : Int32,
+  tile_id : Int32,
   item_id : String,
 ) -> Uint8Buf {
-  let icon = @atlas.item_icon_rgba(get_atlas_bytes(), block_id, tile_id, false, false, item_id)
+  let icon = @atlas.item_icon_rgba(
+    get_atlas_bytes(),
+    block_id,
+    tile_id,
+    false,
+    false,
+    item_id,
+  )
   uint8_buf_from_fixed(icon)
 }
 
 ///|
 /// Atlas export 4: Human-readable display name for block ID `0..31`.
 #export_name("mc_block_name")
-pub fn mc_block_name(block_id : Int) -> String {
+pub fn mc_block_name(block_id : Int32) -> String {
   @atlas.block_display_name(block_id)
 }
 
@@ -2305,7 +3984,9 @@ pub fn mc_atlas_meta() -> String {
   let buf = StringBuilder(capacity=4096)
   buf.write_string("{\"blockNames\":{")
   for id in 0..<=31 {
-    if id > 0 { buf.write_char(',') }
+    if id > 0 {
+      buf.write_char(',')
+    }
     buf.write_char('"')
     buf.write_string(id.to_string())
     buf.write_string("\":")
@@ -2314,7 +3995,9 @@ pub fn mc_atlas_meta() -> String {
   buf.write_string("},\"hotbarItems\":[")
   let items = @atlas.hotbar_items()
   for i in 0..<items.length() {
-    if i > 0 { buf.write_char(',') }
+    if i > 0 {
+      buf.write_char(',')
+    }
     let it = items[i]
     buf.write_string("{\"slot\":")
     buf.write_string(it.slot.to_string())
@@ -2328,7 +4011,9 @@ pub fn mc_atlas_meta() -> String {
   }
   buf.write_string("],\"particleColors\":{")
   for id in 1..<=31 {
-    if id > 1 { buf.write_char(',') }
+    if id > 1 {
+      buf.write_char(',')
+    }
     let (r, g, b) = @atlas.block_particle_rgb(id)
     buf.write_char('"')
     buf.write_string(id.to_string())
@@ -2342,7 +4027,9 @@ pub fn mc_atlas_meta() -> String {
   }
   buf.write_string("},\"faceTiles\":{")
   for id in 1..<=31 {
-    if id > 1 { buf.write_char(',') }
+    if id > 1 {
+      buf.write_char(',')
+    }
     let f = @atlas.block_face_meta(id)
     buf.write_char('"')
     buf.write_string(id.to_string())
@@ -2380,13 +4067,15 @@ pub fn mc_shader_source(name : String) -> String {
     "glass_vs" => @render_sky.glass_vertex_shader()
     "glass_fs" => @render_sky.glass_fragment_shader()
     "crack_vs" | "crack_overlay_vs" => @render_sky.crack_overlay_vertex_shader()
-    "crack_fs" | "crack_overlay_fs" => @render_sky.crack_overlay_fragment_shader()
+    "crack_fs" | "crack_overlay_fs" =>
+      @render_sky.crack_overlay_fragment_shader()
     "viewmodel_vs" => @render_sky.viewmodel_vertex_shader()
     "viewmodel_fs" => @render_sky.viewmodel_fragment_shader()
     "mob_vs" | "entities_mob_vs" => @render_sky.entities_mob_vertex_shader()
     "mob_fs" | "entities_mob_fs" => @render_sky.entities_mob_fragment_shader()
     "item_vs" | "entities_item_vs" => @render_sky.entities_item_vertex_shader()
-    "item_fs" | "entities_item_fs" => @render_sky.entities_item_fragment_shader()
+    "item_fs" | "entities_item_fs" =>
+      @render_sky.entities_item_fragment_shader()
     "wireframe_vs" | "solid_vs" => @render_sky.wireframe_vertex_shader()
     "wireframe_fs" | "solid_fs" => @render_sky.wireframe_fragment_shader()
     "particle_vs" => @render_sky.particle_vertex_shader()
@@ -2400,7 +4089,7 @@ pub fn mc_shader_source(name : String) -> String {
 #export_name("mc_sky_uniforms")
 pub fn mc_sky_uniforms(
   tod : Double,
-  lunar_phase : Int,
+  lunar_phase : Int32,
   night_brightness : Double,
   eye_in_water : Bool,
   render_dist : Double,
@@ -2415,10 +4104,11 @@ pub fn mc_sky_uniforms(
 ///|
 /// Render-sky export 3: Human-readable Selûne lunar phase name (`0..7`).
 #export_name("mc_lunar_phase_name")
-pub fn mc_lunar_phase_name(phase : Int) -> String {
+pub fn mc_lunar_phase_name(phase : Int32) -> String {
   @render_sky.lunar_phase_name(phase)
 }
 
+///|
 fn mat4_all_finite(m : @render_math.Mat4) -> Bool {
   for i in 0..<16 {
     let v = m.m[i]
@@ -2610,8 +4300,8 @@ pub fn mc_viewmodel_mvp_mat4(
 /// Render-math export 4: Frustum AABB visibility test for chunk `(cx, cz)`.
 #export_name("mc_chunk_visible")
 pub fn mc_chunk_visible(
-  cx : Int,
-  cz : Int,
+  cx : Int32,
+  cz : Int32,
   min_y : Double,
   max_y : Double,
 ) -> Bool {
@@ -2677,14 +4367,7 @@ pub fn mc_cam_step(
   c.set_base_fov(base_fov_deg)
   c.set_angles(c.target_yaw, c.target_pitch)
   c.step_motion(
-    dt_sec,
-    can_move,
-    on_ground,
-    flying,
-    in_water,
-    sprinting,
-    h_speed,
-    est_vy,
+    dt_sec, can_move, on_ground, flying, in_water, sprinting, h_speed, est_vy,
   )
   let out = FixedArray::make(4, 0.0F)
   out[0] = Float::from_double(c.current_fov_deg)
@@ -2726,8 +4409,8 @@ pub fn mc_particles_spawn_break(
   bx : Double,
   by : Double,
   bz : Double,
-  block_id : Int,
-  count : Int,
+  block_id : Int32,
+  count : Int32,
 ) -> Unit {
   particle_pool.val.spawn_break_burst(bx, by, bz, block_id, count)
 }
@@ -2735,7 +4418,7 @@ pub fn mc_particles_spawn_break(
 ///|
 /// Particle pool export 2: Step active particles and return live count.
 #export_name("mc_particles_step")
-pub fn mc_particles_step(dt_sec : Double) -> Int {
+pub fn mc_particles_step(dt_sec : Double) -> Int32 {
   particle_pool.val.step(dt_sec)
   particle_pool.val.active_count()
 }
@@ -2794,7 +4477,13 @@ fn write_ost_action_json(
 ) -> Unit {
   match act {
     NoChange => buf.write_string("{\"kind\":\"none\"}")
-    PlayOstTrack(track_id~, crossfade_sec~, trim_gain~, looping~, fade_legacy_sec~) => {
+    PlayOstTrack(
+      track_id~,
+      crossfade_sec~,
+      trim_gain~,
+      looping~,
+      fade_legacy_sec~,
+    ) => {
       buf.write_string("{\"kind\":\"play\",\"trackId\":")
       write_json_str(buf, track_id)
       buf.write_string(",\"crossfadeSec\":")
@@ -2825,7 +4514,10 @@ fn write_ost_action_json(
 }
 
 ///|
-fn write_cue_cmd_json(buf : StringBuilder, cmd : @audio_kernel.CueCommand) -> Unit {
+fn write_cue_cmd_json(
+  buf : StringBuilder,
+  cmd : @audio_kernel.CueCommand,
+) -> Unit {
   buf.write_string("{\"cueId\":")
   write_json_str(buf, cmd.cue_id)
   buf.write_string(",\"bus\":")
@@ -2869,7 +4561,10 @@ fn write_cue_cmd_json(buf : StringBuilder, cmd : @audio_kernel.CueCommand) -> Un
 }
 
 ///|
-fn write_ost_info_json(buf : StringBuilder, m : @audio_kernel.AudioMixerKernel) -> Unit {
+fn write_ost_info_json(
+  buf : StringBuilder,
+  m : @audio_kernel.AudioMixerKernel,
+) -> Unit {
   let info = m.ost.info()
   buf.write_string("{\"title\":")
   write_json_str(buf, info.title)
@@ -2960,7 +4655,9 @@ pub fn mc_audio_init() -> String {
   write_json_num3(buf, @audio_kernel.COMPRESSOR_RELEASE_SEC)
   buf.write_string("},\"cues\":[")
   for i in 0..<cues.length() {
-    if i > 0 { buf.write_char(',') }
+    if i > 0 {
+      buf.write_char(',')
+    }
     let c = cues[i]
     buf.write_string("{\"id\":")
     write_json_str(buf, c.id)
@@ -3019,7 +4716,11 @@ pub fn mc_audio_set_volumes(
     music=if music >= 0.0 { Some(music) } else { None },
     ambience=if ambience >= 0.0 { Some(ambience) } else { None },
     sfx=if sfx >= 0.0 { Some(sfx) } else { None },
-    tau_sec=if tau_sec > 0.0 { tau_sec } else { @audio_kernel.DEFAULT_BUS_VOL_TAU_SEC },
+    tau_sec=if tau_sec > 0.0 {
+      tau_sec
+    } else {
+      @audio_kernel.DEFAULT_BUS_VOL_TAU_SEC
+    },
   )
   let out = FixedArray::make(5, 0.0F)
   out[0] = Float::from_double(t.master)
@@ -3080,7 +4781,7 @@ pub fn mc_audio_update_ambient(
   tod : Double,
   eye_in_water : Bool,
   player_y : Double,
-  sky_light : Int,
+  sky_light : Int32,
   biome : String,
   open_screen : String,
   nearby_hostile : Bool,
@@ -3103,7 +4804,11 @@ pub fn mc_audio_update_ambient(
   let ost_ctx : @audio_kernel.OstAdaptiveContext = {
     dist_to_shrine,
     is_night,
-    tod: if tod >= 0.0 { Some(tod) } else { None },
+    tod: if tod >= 0.0 {
+      Some(tod)
+    } else {
+      None
+    },
     player_y,
     sky_light,
     biome,
@@ -3164,7 +4869,7 @@ pub fn mc_audio_update_ambient(
 pub fn mc_audio_plan_cue(
   kind : String,
   arg_str : String,
-  arg_int : Int,
+  arg_int : Int32,
   gain_scale : Double,
   playback_rate : Double,
   has_pos : Bool,
@@ -3173,7 +4878,11 @@ pub fn mc_audio_plan_cue(
   z : Double,
 ) -> String {
   let m = audio_mixer.val
-  let pos : @audio_kernel.Vec3? = if has_pos { Some({ x, y, z }) } else { None }
+  let pos : @audio_kernel.Vec3? = if has_pos {
+    Some({ x, y, z, })
+  } else {
+    None
+  }
   let g = if gain_scale > 0.0 { gain_scale } else { 1.0 }
   let r = if playback_rate > 0.0 { playback_rate } else { 1.0 }
   if kind == "toggle_time" {
@@ -3197,7 +4906,7 @@ pub fn mc_audio_plan_cue(
       match base {
         Some(c) =>
           if playback_rate > 0.0 {
-            Some({ ..c, playback_rate: r })
+            Some({ ..c, playback_rate: r, })
           } else {
             Some(c)
           }
@@ -3235,7 +4944,7 @@ pub fn mc_audio_footstep(
   in_water : Bool,
   on_ground : Bool,
   flying : Bool,
-  ground_block_id : Int,
+  ground_block_id : Int32,
   active : Bool,
   now_ms : Double,
   rate_limited : Bool,
@@ -3273,7 +4982,7 @@ pub fn mc_audio_footstep(
 pub fn mc_audio_ost_cmd(
   cmd : String,
   arg_str : String,
-  arg_int : Int,
+  arg_int : Int32,
   arg_bool : Bool,
   arg_num : Double,
 ) -> String {
@@ -3395,7 +5104,7 @@ pub fn mc_clamp_settings(raw_json : String) -> String {
 ///|
 /// Host kernel export 3: Push sample to telemetry ring (`0=raf, 1=cpu, 2=step, 3=mesh_mbt, 4=mesh_parse`).
 #export_name("mc_telemetry_push")
-pub fn mc_telemetry_push(ring_id : Int, val : Double) -> Unit {
+pub fn mc_telemetry_push(ring_id : Int32, val : Double) -> Unit {
   let t = telemetry_host.val
   match ring_id {
     0 => t.raf.push(val)
@@ -3408,7 +5117,10 @@ pub fn mc_telemetry_push(ring_id : Int, val : Double) -> Unit {
 }
 
 ///|
-fn write_ring_summary_json(buf : StringBuilder, s : @host_kernel.RingSummary) -> Unit {
+fn write_ring_summary_json(
+  buf : StringBuilder,
+  s : @host_kernel.RingSummary,
+) -> Unit {
   buf.write_string("{\"p50\":")
   write_json_num3(buf, s.p50)
   buf.write_string(",\"p95\":")
@@ -3431,9 +5143,9 @@ fn write_ring_summary_json(buf : StringBuilder, s : @host_kernel.RingSummary) ->
 pub fn mc_telemetry_snapshot(
   now_ms : Double,
   force : Bool,
-  loaded_chunks : Int,
-  rendered_quads : Int,
-  solid_blocks : Int,
+  loaded_chunks : Int32,
+  rendered_quads : Int32,
+  solid_blocks : Int32,
 ) -> String {
   let t = telemetry_host.val
   if !t.should_refresh_ui(now_ms, force) {
@@ -3474,9 +5186,7 @@ pub fn mc_telemetry_snapshot(
 ///|
 fn parse_json_num_array(raw : String) -> Array[Double] {
   let out : Array[Double] = []
-  let parsed = try Some(@json.parse(raw)) catch {
-    _ => None
-  }
+  let parsed = Some(@json.parse(raw)) catch { _ => None }
   match parsed {
     Some(Array(items)) =>
       for item in items {
@@ -3494,11 +5204,11 @@ fn parse_json_num_array(raw : String) -> Array[Double] {
 /// Host kernel export 5: Compute median-of-N micro-benchmark summary JSON & cache cull ratio.
 #export_name("mc_telemetry_microbench")
 pub fn mc_telemetry_microbench(
-  iterations : Int,
+  iterations : Int32,
   ray_json : String,
   step_json : String,
   mesh_json : String,
-  quads : Int,
+  quads : Int32,
   cull_ratio : Double,
 ) -> String {
   if cull_ratio > 0.0 {
@@ -3539,7 +5249,7 @@ pub fn mc_telemetry_microbench(
 pub fn mc_reset_guard(
   now_ms : Double,
   from_key : Bool,
-  current_seed : Int,
+  current_seed : Int32,
   unit_rand : Double,
 ) -> String {
   let decision = reset_guard.val.request(now_ms, from_key)
@@ -3590,7 +5300,9 @@ pub fn mc_ui_vitals_html(
   is_creative : Bool,
 ) -> String {
   let vm = @ui_vm.compute_vitals(
-    @ui_vm.VitalsInput::from_doubles(health, hunger, oxygen, eye_in_water, is_creative),
+    @ui_vm.VitalsInput::from_doubles(
+      health, hunger, oxygen, eye_in_water, is_creative,
+    ),
   )
   let hearts_sb = StringBuilder(capacity=1600)
   for f in vm.hearts {
@@ -3630,7 +5342,7 @@ pub fn mc_ui_vitals_html(
 ///|
 /// UI-VM export 2: Lunar phase name + SVG disc (`0..7`).
 #export_name("mc_ui_lunar_html")
-pub fn mc_ui_lunar_html(phase : Int, name_override : String) -> String {
+pub fn mc_ui_lunar_html(phase : Int32, name_override : String) -> String {
   let vm = @ui_vm.compute_lunar_phase(phase, name_override~)
   let buf = StringBuilder(capacity=512)
   buf.write_string("{\"index\":")
@@ -3648,9 +5360,9 @@ pub fn mc_ui_lunar_html(phase : Int, name_override : String) -> String {
 #export_name("mc_ui_mining_vm")
 pub fn mc_ui_mining_vm(
   active : Bool,
-  elapsed_ms : Int,
-  required_ms : Int,
-  break_stage : Int,
+  elapsed_ms : Int32,
+  required_ms : Int32,
+  break_stage : Int32,
 ) -> String {
   @ui_vm.compute_mining_bar(
     @ui_vm.MiningInput::new(active~, elapsed_ms~, required_ms~, break_stage~),
@@ -3663,9 +5375,9 @@ pub fn mc_ui_mining_vm(
 #export_name("mc_ui_frame_vm")
 pub fn mc_ui_frame_vm(
   active_screen : String,
-  cx : Int,
-  cy : Int,
-  cz : Int,
+  cx : Int32,
+  cy : Int32,
+  cz : Int32,
   dead : Bool,
   death_cause : String,
 ) -> String {
@@ -3690,7 +5402,7 @@ pub fn mc_ui_frame_vm(
       survival_slot_to_ui(@survival.craft_preview(st.inv.craft_grid, 2))
     _ => None
   }
-  let pos : @survival.BlockPos = { x: cx, y: cy, z: cz }
+  let pos : @survival.BlockPos = { x: cx, y: cy, z: cz, }
   let furnace : @ui_vm.FurnaceInput? = match screen {
     Furnace =>
       match st.furnaces.furnaces.get(pos) {
@@ -3725,7 +5437,7 @@ pub fn mc_ui_frame_vm(
           for i in 0..<@survival.CHEST_SLOTS {
             cslots.push(survival_slot_to_ui(c.slots[i]))
           }
-          Some({ pos_x: cx, pos_y: cy, pos_z: cz, slots: cslots })
+          Some({ pos_x: cx, pos_y: cy, pos_z: cz, slots: cslots, })
         }
         None => Some(@ui_vm.ChestInput::empty(pos_x=cx, pos_y=cy, pos_z=cz))
       }
@@ -3759,6 +5471,7 @@ pub fn mc_ui_frame_vm(
     death_cause,
   }
   let patch = ui_vm_engine.val.update(input)
+  browser_sync_recipe_journal(st, active_screen, cx, cy, cz)
   patch.vm.to_json()
 }
 
@@ -3770,10 +5483,10 @@ pub fn mc_ui_durability_color(ratio : Double) -> String {
 }
 
 ///|
-let last_mob_inst_buf : Ref[Float32Buf] = { val: float32_buf_empty() }
+let last_mob_inst_buf : Ref[Float32Buf] = { val: float32_buf_empty(), }
 
 ///|
-let last_item_inst_buf : Ref[Float32Buf] = { val: float32_buf_empty() }
+let last_item_inst_buf : Ref[Float32Buf] = { val: float32_buf_empty(), }
 
 ///|
 fn push_box_tris(
@@ -3804,25 +5517,85 @@ fn push_box_tris(
 
 ///|
 fn array_to_f32buf(arr : Array[Float]) -> Float32Buf {
-  let n = arr.length()
-  let out = FixedArray::make(n, 0.0F)
-  for i in 0..<n {
-    out[i] = arr[i]
-  }
-  float32_buf_from_fixed(out)
+  float32_buf_from_floats(arr)
 }
 
 ///|
 fn cube_face_specs() -> Array[
-  ((Double, Double, Double), Double, Int, Array[(Double, Double, Double, Double, Double)]),
+  (
+    (Double, Double, Double),
+    Double,
+    Int32,
+    Array[(Double, Double, Double, Double, Double)],
+  ),
 ] {
   [
-    ((0.0, 1.0, 0.0), 1.0, 0, [(-0.5, 0.5, -0.5, 0.0, 0.0), (0.5, 0.5, -0.5, 1.0, 0.0), (0.5, 0.5, 0.5, 1.0, 1.0), (-0.5, 0.5, 0.5, 0.0, 1.0)]),
-    ((0.0, -1.0, 0.0), 0.62, 2, [(-0.5, -0.5, 0.5, 0.0, 0.0), (0.5, -0.5, 0.5, 1.0, 0.0), (0.5, -0.5, -0.5, 1.0, 1.0), (-0.5, -0.5, -0.5, 0.0, 1.0)]),
-    ((1.0, 0.0, 0.0), 0.86, 1, [(0.5, 0.5, -0.5, 0.0, 0.0), (0.5, 0.5, 0.5, 1.0, 0.0), (0.5, -0.5, 0.5, 1.0, 1.0), (0.5, -0.5, -0.5, 0.0, 1.0)]),
-    ((-1.0, 0.0, 0.0), 0.78, 1, [(-0.5, 0.5, 0.5, 0.0, 0.0), (-0.5, 0.5, -0.5, 1.0, 0.0), (-0.5, -0.5, -0.5, 1.0, 1.0), (-0.5, -0.5, 0.5, 0.0, 1.0)]),
-    ((0.0, 0.0, 1.0), 0.92, 1, [(-0.5, 0.5, 0.5, 0.0, 0.0), (0.5, 0.5, 0.5, 1.0, 0.0), (0.5, -0.5, 0.5, 1.0, 1.0), (-0.5, -0.5, 0.5, 0.0, 1.0)]),
-    ((0.0, 0.0, -1.0), 0.74, 1, [(0.5, 0.5, -0.5, 0.0, 0.0), (-0.5, 0.5, -0.5, 1.0, 0.0), (-0.5, -0.5, -0.5, 1.0, 1.0), (0.5, -0.5, -0.5, 0.0, 1.0)]),
+    (
+      (0.0, 1.0, 0.0),
+      1.0,
+      0,
+      [
+        (-0.5, 0.5, -0.5, 0.0, 0.0),
+        (0.5, 0.5, -0.5, 1.0, 0.0),
+        (0.5, 0.5, 0.5, 1.0, 1.0),
+        (-0.5, 0.5, 0.5, 0.0, 1.0),
+      ],
+    ),
+    (
+      (0.0, -1.0, 0.0),
+      0.62,
+      2,
+      [
+        (-0.5, -0.5, 0.5, 0.0, 0.0),
+        (0.5, -0.5, 0.5, 1.0, 0.0),
+        (0.5, -0.5, -0.5, 1.0, 1.0),
+        (-0.5, -0.5, -0.5, 0.0, 1.0),
+      ],
+    ),
+    (
+      (1.0, 0.0, 0.0),
+      0.86,
+      1,
+      [
+        (0.5, 0.5, -0.5, 0.0, 0.0),
+        (0.5, 0.5, 0.5, 1.0, 0.0),
+        (0.5, -0.5, 0.5, 1.0, 1.0),
+        (0.5, -0.5, -0.5, 0.0, 1.0),
+      ],
+    ),
+    (
+      (-1.0, 0.0, 0.0),
+      0.78,
+      1,
+      [
+        (-0.5, 0.5, 0.5, 0.0, 0.0),
+        (-0.5, 0.5, -0.5, 1.0, 0.0),
+        (-0.5, -0.5, -0.5, 1.0, 1.0),
+        (-0.5, -0.5, 0.5, 0.0, 1.0),
+      ],
+    ),
+    (
+      (0.0, 0.0, 1.0),
+      0.92,
+      1,
+      [
+        (-0.5, 0.5, 0.5, 0.0, 0.0),
+        (0.5, 0.5, 0.5, 1.0, 0.0),
+        (0.5, -0.5, 0.5, 1.0, 1.0),
+        (-0.5, -0.5, 0.5, 0.0, 1.0),
+      ],
+    ),
+    (
+      (0.0, 0.0, -1.0),
+      0.74,
+      1,
+      [
+        (0.5, 0.5, -0.5, 0.0, 0.0),
+        (-0.5, 0.5, -0.5, 1.0, 0.0),
+        (-0.5, -0.5, -0.5, 1.0, 1.0),
+        (0.5, -0.5, -0.5, 0.0, 1.0),
+      ],
+    ),
   ]
 }
 
@@ -3832,10 +5605,10 @@ fn cube_face_specs() -> Array[
 /// `3`=selection inner bars, `4`=highlight faces, `5`=crack decal (`arg=tile`),
 /// `6`=viewmodel cube (`arg=block_id`).
 #export_name("mc_static_mesh")
-pub fn mc_static_mesh(kind : Int, arg : Int) -> Float32Buf {
+pub fn mc_static_mesh(kind : Int32, arg : Int32) -> Float32Buf {
   let out : Array[Float] = []
   match kind {
-    0 => {
+    0 =>
       for spec in cube_face_specs() {
         let (n, _, _, v) = spec
         for pt in [v[0], v[1], v[2], v[0], v[2], v[3]] {
@@ -3847,8 +5620,7 @@ pub fn mc_static_mesh(kind : Int, arg : Int) -> Float32Buf {
           out.push(Float::from_double(n.2))
         }
       }
-    }
-    1 => {
+    1 =>
       for spec in cube_face_specs() {
         let (_, sh, _, v) = spec
         for pt in [v[0], v[1], v[2], v[0], v[2], v[3]] {
@@ -3860,7 +5632,6 @@ pub fn mc_static_mesh(kind : Int, arg : Int) -> Float32Buf {
           out.push(Float::from_double(sh))
         }
       }
-    }
     2 | 3 => {
       let thick = if kind == 2 { 0.024 } else { 0.012 }
       let exp = if kind == 2 { 0.005 } else { 0.0065 }
@@ -3907,12 +5678,42 @@ pub fn mc_static_mesh(kind : Int, arg : Int) -> Float32Buf {
       let hi = 1.0025
       let tid = Float::from_double(arg.to_double())
       let faces : Array[Array[(Double, Double, Double, Double, Double)]] = [
-        [(lo, hi, hi, 0.0, 1.0), (hi, hi, hi, 1.0, 1.0), (hi, hi, lo, 1.0, 0.0), (lo, hi, lo, 0.0, 0.0)],
-        [(lo, lo, lo, 0.0, 0.0), (hi, lo, lo, 1.0, 0.0), (hi, lo, hi, 1.0, 1.0), (lo, lo, hi, 0.0, 1.0)],
-        [(hi, lo, hi, 0.0, 1.0), (hi, lo, lo, 1.0, 1.0), (hi, hi, lo, 1.0, 0.0), (hi, hi, hi, 0.0, 0.0)],
-        [(lo, lo, lo, 0.0, 1.0), (lo, lo, hi, 1.0, 1.0), (lo, hi, hi, 1.0, 0.0), (lo, hi, lo, 0.0, 0.0)],
-        [(lo, lo, hi, 0.0, 1.0), (hi, lo, hi, 1.0, 1.0), (hi, hi, hi, 1.0, 0.0), (lo, hi, hi, 0.0, 0.0)],
-        [(hi, lo, lo, 0.0, 1.0), (lo, lo, lo, 1.0, 1.0), (lo, hi, lo, 1.0, 0.0), (hi, hi, lo, 0.0, 0.0)],
+        [
+          (lo, hi, hi, 0.0, 1.0),
+          (hi, hi, hi, 1.0, 1.0),
+          (hi, hi, lo, 1.0, 0.0),
+          (lo, hi, lo, 0.0, 0.0),
+        ],
+        [
+          (lo, lo, lo, 0.0, 0.0),
+          (hi, lo, lo, 1.0, 0.0),
+          (hi, lo, hi, 1.0, 1.0),
+          (lo, lo, hi, 0.0, 1.0),
+        ],
+        [
+          (hi, lo, hi, 0.0, 1.0),
+          (hi, lo, lo, 1.0, 1.0),
+          (hi, hi, lo, 1.0, 0.0),
+          (hi, hi, hi, 0.0, 0.0),
+        ],
+        [
+          (lo, lo, lo, 0.0, 1.0),
+          (lo, lo, hi, 1.0, 1.0),
+          (lo, hi, hi, 1.0, 0.0),
+          (lo, hi, lo, 0.0, 0.0),
+        ],
+        [
+          (lo, lo, hi, 0.0, 1.0),
+          (hi, lo, hi, 1.0, 1.0),
+          (hi, hi, hi, 1.0, 0.0),
+          (lo, hi, hi, 0.0, 0.0),
+        ],
+        [
+          (hi, lo, lo, 0.0, 1.0),
+          (lo, lo, lo, 1.0, 1.0),
+          (lo, hi, lo, 1.0, 0.0),
+          (hi, hi, lo, 0.0, 0.0),
+        ],
       ]
       for f in faces {
         for pt in [f[0], f[1], f[2], f[0], f[2], f[3]] {
@@ -3960,106 +5761,171 @@ pub fn mc_static_mesh(kind : Int, arg : Int) -> Float32Buf {
 }
 
 ///|
+let mob_pack_scratch : Array[Float] = Array(capacity=512)
+
+///|
+let item_pack_scratch : Array[Float] = Array(capacity=256)
+
+///|
+fn push_mob_part(
+  mobs : Array[Float],
+  mob_n : Int32,
+  px : Double,
+  py : Double,
+  pz : Double,
+  sx : Double,
+  sy : Double,
+  sz : Double,
+  yaw : Double,
+  r : Double,
+  g : Double,
+  b : Double,
+  invuln : Bool,
+  burning : Bool,
+) -> Int32 {
+  if mob_n >= 256 {
+    return mob_n
+  }
+  let mut tr = r
+  let mut tg = g
+  let mut tb = b
+  if invuln {
+    tr = clamp_d(r * 0.45 + 0.72, 0.0, 1.0)
+    tg = g * 0.25
+    tb = b * 0.25
+  } else if burning {
+    tr = clamp_d(r * 0.6 + 0.55, 0.0, 1.0)
+    tg = clamp_d(g * 0.5 + 0.28, 0.0, 1.0)
+    tb = b * 0.2
+  }
+  mobs.push(Float::from_double(px))
+  mobs.push(Float::from_double(py))
+  mobs.push(Float::from_double(pz))
+  mobs.push(Float::from_double(sx))
+  mobs.push(Float::from_double(sy))
+  mobs.push(Float::from_double(sz))
+  mobs.push(Float::from_double(yaw))
+  mobs.push(Float::from_double(tr))
+  mobs.push(Float::from_double(tg))
+  mobs.push(Float::from_double(tb))
+  mobs.push(1.0F)
+  mob_n + 1
+}
+
+///|
 /// Packs active mobs and item drops into the buffers for their GPU meshes.
 /// Read cube instances via `mc_entity_buf(0|1)` and gear via `mc_gear_instances(id)`.
 #export_name("mc_pack_entities")
 pub fn mc_pack_entities(time_sec : Double) -> Unit {
   let st = get_or_init_state()
-  let raw = st.entities.pack_instances()
-  let count = raw.length() / 8
-  let mobs : Array[Float] = []
-  let items : Array[Float] = []
+  let ents = st.entities
+  let mobs = mob_pack_scratch
+  let items = item_pack_scratch
+  mobs.clear()
+  items.clear()
   let mut mob_n = 0
-  let mut item_n = 0
-  let push_mob = fn(
-    px : Double, py : Double, pz : Double,
-    sx : Double, sy : Double, sz : Double,
-    yaw : Double, r : Double, g : Double, b : Double,
-  ) {
-    if mob_n >= 256 { return }
-    mob_n = mob_n + 1
-    mobs.push(Float::from_double(px))
-    mobs.push(Float::from_double(py))
-    mobs.push(Float::from_double(pz))
-    mobs.push(Float::from_double(sx))
-    mobs.push(Float::from_double(sy))
-    mobs.push(Float::from_double(sz))
-    mobs.push(Float::from_double(yaw))
-    mobs.push(Float::from_double(r))
-    mobs.push(Float::from_double(g))
-    mobs.push(Float::from_double(b))
-    mobs.push(1.0F)
-  }
-  let push_item = fn(px : Double, py : Double, pz : Double, sc : Double, yaw : Double, tile : Int) {
-    if item_n >= 384 { return }
-    item_n = item_n + 1
-    items.push(Float::from_double(px))
-    items.push(Float::from_double(py))
-    items.push(Float::from_double(pz))
-    items.push(Float::from_double(sc))
-    items.push(Float::from_double(yaw))
-    items.push(Float::from_double(tile.to_double()))
-  }
-  pack_item_models(st.entities.items, time_sec, push_item)
-  for i in 0..<count {
-    let o = i * 8
-    let kind = @math.round(raw[o].to_double()).to_int()
-    let x = raw[o + 1].to_double()
-    let y = raw[o + 2].to_double()
-    let z = raw[o + 3].to_double()
-    let yaw = raw[o + 4].to_double()
-    let anim = raw[o + 5].to_double()
-    let flags = @math.round(raw[o + 7].to_double()).to_int()
-    if kind == 4 { continue }
-    if kind == 5 {
-      let t0 = if flags == 0 { 4 } else { flags }
-      let tile = if t0 < 0 { 0 } else if t0 > 59 { 59 } else { t0 }
-      push_item(x + 0.5, y + 0.5, z + 0.5, 1.0, 0.0, tile)
-      continue
-    }
-    let invuln = (flags & 1) != 0
-    let burning = (flags & 2) != 0
-    let tint = fn(r : Double, g : Double, b : Double) -> (Double, Double, Double) {
-      if invuln {
-        (clamp_d(r * 0.45 + 0.72, 0.0, 1.0), g * 0.25, b * 0.25)
-      } else if burning {
-        (clamp_d(r * 0.6 + 0.55, 0.0, 1.0), clamp_d(g * 0.5 + 0.28, 0.0, 1.0), b * 0.2)
-      } else {
-        (r, g, b)
+  let mut item_n = pack_item_models(
+    ents.items,
+    ents.item_count,
+    time_sec,
+    items,
+  )
+  if ents.mob_count > 0 {
+    for i in 0..<@entities.MAX_MOBS {
+      match ents.mobs[i] {
+        None => ()
+        Some(m) => {
+          let kind = m.kind.to_int()
+          let x = m.x
+          let y = m.y
+          let z = m.z
+          let yaw = m.yaw
+          let anim = m.anim
+          let invuln = m.invuln_ms > 0
+          let burning = m.burning
+          if kind == 0 {
+            let hover = @math.sin(time_sec * 4.0 + anim) * 0.14
+            mob_n = push_mob_part(
+              mobs, mob_n, x, y + 0.65 + hover, z, 0.42, 0.42, 0.42, yaw, 0.32, 0.94,
+              0.86, invuln, burning,
+            )
+            mob_n = push_mob_part(
+              mobs, mob_n, x, y + 0.72 + hover, z, 0.78, 0.14, 0.16, yaw, 0.84, 0.96,
+              1.0, invuln, burning,
+            )
+          } else if kind == 1 {
+            let sy = @math.sin(yaw)
+            let cy = @math.cos(yaw)
+            mob_n = push_mob_part(
+              mobs, mob_n, x, y + 0.58, z, 0.72, 0.62, 1.05, yaw, 0.82, 0.95, 0.92,
+              invuln, burning,
+            )
+            mob_n = push_mob_part(
+              mobs, mob_n, x + sy * 0.56, y + 0.82, z + cy * 0.56, 0.42, 0.42, 0.44,
+              yaw, 0.66, 0.76, 0.84, invuln, burning,
+            )
+          } else if kind == 2 {
+            let s = if m.is_small { 0.46 } else { 0.82 }
+            let sq = 1.0 + @math.sin(time_sec * 6.0 + anim) * 0.08
+            let inv_sq = s / sq
+            let h_sq = s * sq
+            mob_n = push_mob_part(
+              mobs, mob_n, x, y + h_sq * 0.5, z, inv_sq, h_sq, inv_sq, yaw, 0.46,
+              0.24, 0.76, invuln, burning,
+            )
+          } else if kind == 3 {
+            let sy = @math.sin(yaw)
+            let cy = @math.cos(yaw)
+            mob_n = push_mob_part(
+              mobs, mob_n, x, y + 0.92, z, 0.58, 1.38, 0.42, yaw, 0.14, 0.12, 0.24,
+              invuln, burning,
+            )
+            mob_n = push_mob_part(
+              mobs, mob_n, x, y + 1.82, z, 0.48, 0.46, 0.48, yaw, 0.20, 0.16, 0.34,
+              invuln, burning,
+            )
+            mob_n = push_mob_part(
+              mobs, mob_n, x + sy * 0.22, y + 1.84, z + cy * 0.22, 0.34, 0.10, 0.08,
+              yaw, 0.98, 0.36, 0.54, invuln, burning,
+            )
+          }
+        }
       }
     }
-    if kind == 0 {
-      let hover = @math.sin(time_sec * 4.0 + anim) * 0.14
-      let (r, g, b) = tint(0.32, 0.94, 0.86)
-      push_mob(x, y + 0.65 + hover, z, 0.42, 0.42, 0.42, yaw, r, g, b)
-      let (wr, wg, wb) = tint(0.84, 0.96, 1.0)
-      push_mob(x, y + 0.72 + hover, z, 0.78, 0.14, 0.16, yaw, wr, wg, wb)
-    } else if kind == 1 {
-      let (r, g, b) = tint(0.82, 0.95, 0.92)
-      push_mob(x, y + 0.58, z, 0.72, 0.62, 1.05, yaw, r, g, b)
-      let (hr, hg, hb) = tint(0.66, 0.76, 0.84)
-      push_mob(x + @math.sin(yaw) * 0.56, y + 0.82, z + @math.cos(yaw) * 0.56, 0.42, 0.42, 0.44, yaw, hr, hg, hb)
-    } else if kind == 2 {
-      let s = if (flags & 4) != 0 { 0.46 } else { 0.82 }
-      let sq = 1.0 + @math.sin(time_sec * 6.0 + anim) * 0.08
-      let (r, g, b) = tint(0.46, 0.24, 0.76)
-      push_mob(x, y + s * sq * 0.5, z, s / sq, s * sq, s / sq, yaw, r, g, b)
-    } else if kind == 3 {
-      let (r, g, b) = tint(0.14, 0.12, 0.24)
-      push_mob(x, y + 0.92, z, 0.58, 1.38, 0.42, yaw, r, g, b)
-      let (hr, hg, hb) = tint(0.20, 0.16, 0.34)
-      push_mob(x, y + 1.82, z, 0.48, 0.46, 0.48, yaw, hr, hg, hb)
-      let (er, eg, eb) = tint(0.98, 0.36, 0.54)
-      push_mob(x + @math.sin(yaw) * 0.22, y + 1.84, z + @math.cos(yaw) * 0.22, 0.34, 0.10, 0.08, yaw, er, eg, eb)
+  }
+  if ents.falling_count > 0 {
+    for i in 0..<@entities.MAX_FALLING_BLOCKS {
+      match ents.falling[i] {
+        None => ()
+        Some(fb) =>
+          if item_n < 384 {
+            let tile = if fb.block_id == @world.BLOCK_STARLIGHT_SAND {
+              38
+            } else {
+              4
+            }
+            item_n = item_n + 1
+            items.push(Float::from_double(fb.x.to_double() + 1.0))
+            items.push(Float::from_double(fb.y.to_double() + 0.5))
+            items.push(Float::from_double(fb.z.to_double() + 1.0))
+            items.push(1.0F)
+            items.push(0.0F)
+            items.push(Float::from_double(tile.to_double()))
+          }
+      }
     }
   }
-  last_mob_inst_buf.val = array_to_f32buf(mobs)
-  last_item_inst_buf.val = array_to_f32buf(items)
+  last_mob_inst_buf.val = float32_buf_from_floats(mobs)
+  last_item_inst_buf.val = float32_buf_from_floats(items)
 }
 
 ///|
 /// Returns packed GPU instance buffer from last `mc_pack_entities`: `0`=mobs, `1`=items.
 #export_name("mc_entity_buf")
-pub fn mc_entity_buf(kind : Int) -> Float32Buf {
-  if kind == 0 { last_mob_inst_buf.val } else { last_item_inst_buf.val }
+pub fn mc_entity_buf(kind : Int32) -> Float32Buf {
+  if kind == 0 {
+    last_mob_inst_buf.val
+  } else {
+    last_item_inst_buf.val
+  }
 }

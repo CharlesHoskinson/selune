@@ -4,22 +4,22 @@
 /// Uses deterministic `@world.Xorshift64` RNG so `libs/sim` night replays are identical.
 
 ///|
-pub const MAX_MOBS : Int = 64
+pub const MAX_MOBS : Int32 = 64
 
 ///|
-pub const MAX_ITEMS : Int = 256
+pub const MAX_ITEMS : Int32 = 256
 
 ///|
-pub const MAX_FALLING_BLOCKS : Int = 64
+pub const MAX_FALLING_BLOCKS : Int32 = 64
 
 ///|
-pub const ITEM_DESPAWN_MS : Int = 300000 // 5 minutes (`SC2-004`)
+pub const ITEM_DESPAWN_MS : Int32 = 300000 // 5 minutes (`SC2-004`)
 
 ///|
 pub const ITEM_PICKUP_RADIUS : Double = 1.5 // `SC2-005`
 
 ///|
-pub const MANUAL_DROP_PICKUP_DELAY_MS : Int = 1200
+pub const MANUAL_DROP_PICKUP_DELAY_MS : Int32 = 1200
 
 ///|
 pub const ITEM_MERGE_RADIUS : Double = 3.0 // `P0-3`
@@ -51,7 +51,7 @@ pub fn is_in_shrine_sanctuary(x : Double, z : Double) -> Bool {
 pub const MELEE_RANGE : Double = 3.0 // `SC2-012`
 
 ///|
-pub const INVULN_DURATION_MS : Int = 500 // `SC2-012`
+pub const INVULN_DURATION_MS : Int32 = 500 // `SC2-012`
 
 ///|
 pub const KNOCKBACK_HORIZ : Double = 0.4 // `SC2-012`
@@ -60,7 +60,7 @@ pub const KNOCKBACK_HORIZ : Double = 0.4 // `SC2-012`
 pub const KNOCKBACK_VERT : Double = 0.36 // `SC2-012`
 
 ///|
-pub const ENTITY_INSTANCE_FLOATS : Int = 8 // `[kind, x, y, z, yaw, anim, health, flags]`
+pub const ENTITY_INSTANCE_FLOATS : Int32 = 8 // `[kind, x, y, z, yaw, anim, health, flags]`
 
 ///|
 #derive(Eq, Debug)
@@ -72,7 +72,7 @@ pub(all) enum MobKind {
 }
 
 ///|
-pub fn MobKind::to_int(self : MobKind) -> Int {
+pub fn MobKind::to_int(self : MobKind) -> Int32 {
   match self {
     MoonWisp => 0
     GlowSheep => 1
@@ -111,7 +111,7 @@ pub fn MobKind::is_hostile(self : MobKind) -> Bool {
 }
 
 ///|
-pub fn MobKind::max_health(self : MobKind) -> Int {
+pub fn MobKind::max_health(self : MobKind) -> Int32 {
   match self {
     MoonWisp => 4
     GlowSheep => 8
@@ -121,7 +121,7 @@ pub fn MobKind::max_health(self : MobKind) -> Int {
 }
 
 ///|
-pub fn MobKind::attack_damage(self : MobKind, is_small : Bool) -> Int {
+pub fn MobKind::attack_damage(self : MobKind, is_small : Bool) -> Int32 {
   match self {
     UmbraSlime => if is_small { 1 } else { 2 }
     ShadowStalker => 4
@@ -160,6 +160,16 @@ pub(all) enum AiState {
 }
 
 ///|
+pub const STALKER_TELEGRAPH_MS : Int32 = 650 // readable pre-impact strike telegraph (`SCG-020`)
+
+///|
+pub(all) enum MeleeAttackOutcome {
+  NoTarget
+  HitDealt(Int32, AudioHint)
+  GlancedInvuln(AudioHint)
+}
+
+///|
 pub(all) struct Mob {
   kind : MobKind
   mut x : Double
@@ -169,41 +179,47 @@ pub(all) struct Mob {
   mut vy : Double
   mut vz : Double
   mut yaw : Double
-  mut health : Int
+  mut health : Int32
   mut ai : AiState
-  mut invuln_ms : Int
-  mut state_timer_ms : Int
-  mut attack_cd_ms : Int
-  mut burn_timer_ms : Int
+  mut invuln_ms : Int32
+  mut state_timer_ms : Int32
+  mut attack_cd_ms : Int32
+  mut burn_timer_ms : Int32
   mut burning : Bool
   mut is_small : Bool
   mut anim : Double
-  mut last_astar_nodes : Int
+  mut last_astar_nodes : Int32
+  mut telegraph_ms : Int32
+  mut strike_origin_x : Double
+  mut strike_origin_z : Double
+  mut strike_dir_x : Double
+  mut strike_dir_z : Double
+  mut strike_telegraphed : Bool
 }
 
 ///|
 pub(all) struct ItemEntity {
   item : @survival.ItemId
-  mut count : Int
-  durability : Int
+  mut count : Int32
+  durability : Int32
   mut x : Double
   mut y : Double
   mut z : Double
   mut vx : Double
   mut vy : Double
   mut vz : Double
-  mut age_ms : Int
-  mut pickup_delay_ms : Int
+  mut age_ms : Int32
+  mut pickup_delay_ms : Int32
 }
 
 ///|
 pub(all) struct FallingBlock {
-  block_id : Int
-  meta : Int
-  x : Int
-  mut y : Int
-  z : Int
-  mut tick_acc_ms : Int
+  block_id : Int32
+  meta : Int32
+  x : Int32
+  mut y : Int32
+  z : Int32
+  mut tick_acc_ms : Int32
 }
 
 ///|
@@ -219,11 +235,12 @@ pub(all) struct EntityWorld {
   mobs : FixedArray[Mob?]
   items : FixedArray[ItemEntity?]
   falling : FixedArray[FallingBlock?]
+  pending_loot : Array[@survival.ItemDrop]
   rng : @world.Xorshift64
-  mut mob_count : Int
-  mut item_count : Int
-  mut falling_count : Int
-  mut spawn_timer_ms : Int
+  mut mob_count : Int32
+  mut item_count : Int32
+  mut falling_count : Int32
+  mut spawn_timer_ms : Int32
 }
 
 ///|
@@ -232,6 +249,7 @@ pub fn EntityWorld::new(seed : UInt64) -> EntityWorld {
     mobs: FixedArray::make(MAX_MOBS, None),
     items: FixedArray::make(MAX_ITEMS, None),
     falling: FixedArray::make(MAX_FALLING_BLOCKS, None),
+    pending_loot: [],
     rng: @world.Xorshift64::new(seed ^ 0xE17171E500002026UL),
     mob_count: 0,
     item_count: 0,
@@ -248,9 +266,9 @@ pub fn EntityWorld::spawn_mob(
   x : Double,
   y : Double,
   z : Double,
-  health? : Int = -1,
-  is_small? : Bool = false,
-) -> Int {
+  health~ : Int32 = -1,
+  is_small~ : Bool = false,
+) -> Int32 {
   if self.mob_count >= MAX_MOBS {
     return -1
   }
@@ -288,6 +306,12 @@ pub fn EntityWorld::spawn_mob(
         is_small,
         anim: 0.0,
         last_astar_nodes: 0,
+        telegraph_ms: 0,
+        strike_origin_x: x,
+        strike_origin_z: z,
+        strike_dir_x: 0.0,
+        strike_dir_z: 1.0,
+        strike_telegraphed: false,
       })
       self.mob_count = self.mob_count + 1
       return i
@@ -301,8 +325,8 @@ pub fn EntityWorld::spawn_mob(
 pub fn EntityWorld::spawn_item(
   self : EntityWorld,
   drop : @survival.ItemDrop,
-  pickup_delay_ms? : Int = 0,
-) -> Int {
+  pickup_delay_ms~ : Int32 = 0,
+) -> Int32 {
   if drop.count <= 0 || self.item_count >= MAX_ITEMS {
     return -1
   }
@@ -319,7 +343,10 @@ pub fn EntityWorld::spawn_item(
         vy: 2.0,
         vz: (self.rng.next_double() - 0.5) * 1.2,
         age_ms: 0,
-        pickup_delay_ms: pickup_delay_ms.clamp(min=0, max=MANUAL_DROP_PICKUP_DELAY_MS),
+        pickup_delay_ms: pickup_delay_ms.clamp(
+          min=0,
+          max=MANUAL_DROP_PICKUP_DELAY_MS,
+        ),
       })
       self.item_count = self.item_count + 1
       return i
@@ -333,14 +360,14 @@ pub fn EntityWorld::spawn_item(
 pub fn EntityWorld::restore_item(
   self : EntityWorld,
   item : @survival.ItemId,
-  count : Int,
-  durability : Int,
+  count : Int32,
+  durability : Int32,
   x : Double,
   y : Double,
   z : Double,
-  age_ms : Int,
-  pickup_delay_ms? : Int = 0,
-) -> Int {
+  age_ms : Int32,
+  pickup_delay_ms~ : Int32 = 0,
+) -> Int32 {
   if count <= 0 || self.item_count >= MAX_ITEMS {
     return -1
   }
@@ -357,7 +384,10 @@ pub fn EntityWorld::restore_item(
         vy: 0.0,
         vz: 0.0,
         age_ms,
-        pickup_delay_ms: pickup_delay_ms.clamp(min=0, max=MANUAL_DROP_PICKUP_DELAY_MS),
+        pickup_delay_ms: pickup_delay_ms.clamp(
+          min=0,
+          max=MANUAL_DROP_PICKUP_DELAY_MS,
+        ),
       })
       self.item_count = self.item_count + 1
       return i
@@ -408,55 +438,105 @@ pub fn EntityWorld::can_accept_item(
 }
 
 ///|
-/// Merges `drop` into compatible nearby item stacks first, then spawns into free slots (`P0-3`).
-/// Returns the total item count accepted into the world (`0..drop.count`).
-pub fn EntityWorld::spawn_item_or_merge(
-  self : EntityWorld,
+/// Splits a non-empty drop into single-stack chunks (`1..=item.max_stack()`), so each
+/// unmerged entry requires exactly one world item-pool slot.
+fn split_drop_into_stacks(
   drop : @survival.ItemDrop,
-  pickup_delay_ms? : Int = 0,
-) -> Int {
+  out : Array[@survival.ItemDrop],
+) -> Unit {
   if drop.count <= 0 {
-    return 0
+    return
   }
-  let delay = pickup_delay_ms.clamp(min=0, max=MANUAL_DROP_PICKUP_DELAY_MS)
-  let max_s = drop.item.max_stack()
+  let max_s = drop.item.max_stack().max(1)
   let mut rem = drop.count
-  if max_s > 1 {
-    let r2 = ITEM_MERGE_RADIUS * ITEM_MERGE_RADIUS
-    for i in 0..<MAX_ITEMS {
-      if rem <= 0 {
-        break
-      }
-      match self.items[i] {
-        Some(ent) if ent.item == drop.item &&
-          ent.durability == drop.durability &&
-          ent.count < max_s => {
-          let dx = ent.x - drop.x
-          let dy = ent.y - drop.y
-          let dz = ent.z - drop.z
-          if dx * dx + dy * dy + dz * dz <= r2 {
-            let space = max_s - ent.count
-            let add = if rem < space { rem } else { space }
-            ent.count = ent.count + add
-            ent.age_ms = 0
-            if delay > ent.pickup_delay_ms { ent.pickup_delay_ms = delay }
-            rem = rem - add
-          }
-        }
-        _ => ()
-      }
-    }
-  }
-  while rem > 0 && self.item_count < MAX_ITEMS {
+  while rem > 0 {
     let put = if rem > max_s { max_s } else { rem }
-    let idx = self.spawn_item({
+    out.push({
       item: drop.item,
       count: put,
       durability: drop.durability,
       x: drop.x,
       y: drop.y,
       z: drop.z,
-    }, pickup_delay_ms=delay)
+    })
+    rem = rem - put
+  }
+}
+
+///|
+/// Merges `drop` into compatible nearby world item stacks without allocating any new pool slots.
+/// Returns the item count absorbed into existing stacks (`0..=drop.count`).
+fn EntityWorld::merge_into_existing_items(
+  self : EntityWorld,
+  drop : @survival.ItemDrop,
+  pickup_delay_ms~ : Int32 = 0,
+) -> Int32 {
+  if drop.count <= 0 {
+    return 0
+  }
+  let delay = pickup_delay_ms.clamp(min=0, max=MANUAL_DROP_PICKUP_DELAY_MS)
+  let max_s = drop.item.max_stack()
+  if max_s <= 1 {
+    return 0
+  }
+  let mut rem = drop.count
+  let r2 = ITEM_MERGE_RADIUS * ITEM_MERGE_RADIUS
+  for i in 0..<MAX_ITEMS {
+    if rem <= 0 {
+      break
+    }
+    match self.items[i] {
+      Some(ent) if ent.item == drop.item &&
+        ent.durability == drop.durability &&
+        ent.count < max_s => {
+        let dx = ent.x - drop.x
+        let dy = ent.y - drop.y
+        let dz = ent.z - drop.z
+        if dx * dx + dy * dy + dz * dz <= r2 {
+          let space = max_s - ent.count
+          let add = if rem < space { rem } else { space }
+          ent.count = ent.count + add
+          ent.age_ms = 0
+          if delay > ent.pickup_delay_ms {
+            ent.pickup_delay_ms = delay
+          }
+          rem = rem - add
+        }
+      }
+      _ => ()
+    }
+  }
+  drop.count - rem
+}
+
+///|
+/// Merges `drop` into compatible nearby item stacks first, then spawns into free slots (`P0-3`).
+/// Returns the total item count accepted into the world (`0..drop.count`).
+pub fn EntityWorld::spawn_item_or_merge(
+  self : EntityWorld,
+  drop : @survival.ItemDrop,
+  pickup_delay_ms~ : Int32 = 0,
+) -> Int32 {
+  if drop.count <= 0 {
+    return 0
+  }
+  let delay = pickup_delay_ms.clamp(min=0, max=MANUAL_DROP_PICKUP_DELAY_MS)
+  let max_s = drop.item.max_stack()
+  let merged = self.merge_into_existing_items(drop, pickup_delay_ms=delay)
+  let mut rem = drop.count - merged
+  while rem > 0 && self.item_count < MAX_ITEMS {
+    let put = if rem > max_s { max_s } else { rem }
+    let idx = self.spawn_item(
+      {
+        item: drop.item,
+        count: put,
+        durability: drop.durability,
+        x: drop.x,
+        y: drop.y,
+        z: drop.z,
+      },
+      pickup_delay_ms=delay,
+    )
     if idx < 0 {
       break
     }
@@ -492,39 +572,180 @@ pub fn EntityWorld::spawn_drops_or_merge(
 }
 
 ///|
+/// Spawns `drops` into the world item pool or queues any undelivered remainder into
+/// `self.pending_loot` so lethal hits and rewards never lose loot when the pool is full (`SCG-003`).
+/// Pool slot allocation and queue partitioning are driven directly by the proved
+/// `@formal_kernels.loot_pool_queue_step` contract outputs.
+/// Returns the number of queued overflow drops recorded in `pending_loot`.
+pub fn EntityWorld::spawn_drops_or_queue(
+  self : EntityWorld,
+  drops : Array[@survival.ItemDrop],
+) -> Int32 {
+  // 1. Merge into existing nearby stacks first (consumes 0 new pool slots).
+  let unmerged : Array[@survival.ItemDrop] = []
+  for d in drops {
+    if d.count <= 0 {
+      continue
+    }
+    let merged = self.merge_into_existing_items(d)
+    if merged < d.count {
+      split_drop_into_stacks(
+        {
+          item: d.item,
+          count: d.count - merged,
+          durability: d.durability,
+          x: d.x,
+          y: d.y,
+          z: d.z,
+        },
+        unmerged,
+      )
+    }
+  }
+  if unmerged.is_empty() {
+    return 0
+  }
+  // 2. Partition single-stack entries strictly via proved `loot_pool_queue_step` outputs.
+  let mut queued_total = 0
+  let mut offset = 0
+  while offset < unmerged.length() {
+    let batch_len = (unmerged.length() - offset).min(64)
+    let free_before = (MAX_ITEMS - self.item_count).max(0).min(256)
+    let pending_before = self.pending_loot.length().min(1024)
+    let (slot_budget, expected_pending) = @formal_kernels.loot_pool_queue_step(
+      batch_len, free_before, pending_before,
+    )
+    let queue_budget = expected_pending - pending_before
+    for i in 0..<slot_budget {
+      let entry = unmerged[offset + i]
+      if self.spawn_item(entry) < 0 {
+        self.pending_loot.push(entry)
+        queued_total = queued_total + 1
+      }
+    }
+    for j in 0..<queue_budget {
+      self.pending_loot.push(unmerged[offset + slot_budget + j])
+      queued_total = queued_total + 1
+    }
+    offset = offset + batch_len
+  }
+  queued_total
+}
+
+///|
+/// Drains queued `pending_loot` drops in FIFO order as item-pool capacity returns (`SCG-003`).
+/// Each queued drop enters the world at most once and is removed from `pending_loot` on delivery.
+/// Pool slot draining and remainder retention are driven directly by the proved
+/// `@formal_kernels.loot_pool_drain_step` contract outputs.
+pub fn EntityWorld::drain_pending_loot(self : EntityWorld) -> Int32 {
+  if self.pending_loot.is_empty() {
+    return 0
+  }
+  // 1. Merge into existing nearby compatible stacks first (consumes 0 new pool slots).
+  let unmerged : Array[@survival.ItemDrop] = []
+  let mut delivered_entries = 0
+  for d in self.pending_loot {
+    if d.count <= 0 {
+      continue
+    }
+    let merged = self.merge_into_existing_items(d)
+    if merged >= d.count {
+      delivered_entries = delivered_entries + 1
+    } else {
+      split_drop_into_stacks(
+        {
+          item: d.item,
+          count: d.count - merged,
+          durability: d.durability,
+          x: d.x,
+          y: d.y,
+          z: d.z,
+        },
+        unmerged,
+      )
+    }
+  }
+  if unmerged.is_empty() {
+    self.pending_loot.clear()
+    return delivered_entries
+  }
+  // 2. Drain single-stack entries in FIFO order strictly via proved `loot_pool_drain_step`.
+  let free_slots = (MAX_ITEMS - self.item_count).max(0).min(256)
+  let window_n = unmerged.length().min(1024)
+  let (drain_budget, expected_rem) = @formal_kernels.loot_pool_drain_step(
+    window_n, free_slots,
+  )
+  let remaining : Array[@survival.ItemDrop] = []
+  for i in 0..<drain_budget {
+    let entry = unmerged[i]
+    if self.spawn_item(entry) >= 0 {
+      delivered_entries = delivered_entries + 1
+    } else {
+      remaining.push(entry)
+    }
+  }
+  for j in 0..<expected_rem {
+    remaining.push(unmerged[drain_budget + j])
+  }
+  for k in window_n..<unmerged.length() {
+    remaining.push(unmerged[k])
+  }
+  self.pending_loot.clear()
+  for r in remaining {
+    self.pending_loot.push(r)
+  }
+  delivered_entries
+}
+
+///|
+/// Restores one validated pending mob loot drop during save loading (`SCG-003`).
+pub fn EntityWorld::restore_pending_loot(
+  self : EntityWorld,
+  drop : @survival.ItemDrop,
+) -> Unit {
+  split_drop_into_stacks(drop, self.pending_loot)
+}
+
+///|
+/// Returns total pending item count across `self.pending_loot` for a specific `ItemId`.
+pub fn EntityWorld::pending_item_count(
+  self : EntityWorld,
+  item : @survival.ItemId,
+) -> Int32 {
+  let mut total = 0
+  for d in self.pending_loot {
+    if d.item == item {
+      total = total + d.count
+    }
+  }
+  total
+}
+
+///|
 pub fn EntityWorld::spawn_drops(
   self : EntityWorld,
   drops : Array[@survival.ItemDrop],
 ) -> Unit {
-  for d in drops {
-    let _ = self.spawn_item_or_merge(d)
-  }
+  let _ = self.spawn_drops_or_queue(drops)
 }
 
 ///|
 /// Restores a falling block directly from a save payload with preserved tick accumulator (`P0-2`).
 pub fn EntityWorld::restore_falling_block(
   self : EntityWorld,
-  block_id : Int,
-  meta : Int,
-  x : Int,
-  y : Int,
-  z : Int,
-  tick_acc_ms : Int,
+  block_id : Int32,
+  meta : Int32,
+  x : Int32,
+  y : Int32,
+  z : Int32,
+  tick_acc_ms : Int32,
 ) -> Bool {
   if self.falling_count >= MAX_FALLING_BLOCKS {
     return false
   }
   for i in 0..<MAX_FALLING_BLOCKS {
     if self.falling[i] is None {
-      self.falling[i] = Some({
-        block_id,
-        meta,
-        x,
-        y,
-        z,
-        tick_acc_ms,
-      })
+      self.falling[i] = Some({ block_id, meta, x, y, z, tick_acc_ms, })
       self.falling_count = self.falling_count + 1
       return true
     }
@@ -564,7 +785,7 @@ pub fn EntityWorld::spawn_falling_block(
 pub fn EntityWorld::world_item_count(
   self : EntityWorld,
   item : @survival.ItemId,
-) -> Int {
+) -> Int32 {
   let mut total = 0
   for i in 0..<MAX_ITEMS {
     match self.items[i] {
@@ -580,9 +801,9 @@ pub fn EntityWorld::world_item_count(
 /// lit grass (`light >= 8`) with 2 blocks of air above.
 pub fn can_spawn_passive_at(
   world : @world.World,
-  x : Int,
-  y : Int,
-  z : Int,
+  x : Int32,
+  y : Int32,
+  z : Int32,
 ) -> Bool {
   if x < 2 || x >= @world.WORLD_W - 2 || z < 2 || z >= @world.WORLD_D - 2 {
     return false
@@ -601,9 +822,9 @@ pub fn can_spawn_passive_at(
 /// night (`is_night == true`), solid ground, 2 air blocks above, and block light strictly `< 8`.
 pub fn can_spawn_hostile_at(
   world : @world.World,
-  x : Int,
-  y : Int,
-  z : Int,
+  x : Int32,
+  y : Int32,
+  z : Int32,
   is_night : Bool,
 ) -> Bool {
   if !is_night {
@@ -629,7 +850,7 @@ pub fn EntityWorld::run_spawn_pass(
   world : @world.World,
   player : @physics.Player,
   sky : @survival.SkyState,
-) -> Int {
+) -> Int32 {
   if self.mob_count >= MAX_MOBS {
     return 0
   }
@@ -649,7 +870,13 @@ pub fn EntityWorld::run_spawn_pass(
   let mut spawned = 0
   let is_night = sky.is_night()
   let max_hostile = (16.0 * sky.spawn_mult()).to_int()
-  let cap_hostile = if max_hostile < 6 { 6 } else if max_hostile > 36 { 36 } else { max_hostile }
+  let cap_hostile = if max_hostile < 6 {
+    6
+  } else if max_hostile > 36 {
+    36
+  } else {
+    max_hostile
+  }
   let cap_passive = 16
 
   for _attempt in 0..<8 {
@@ -684,7 +911,8 @@ pub fn EntityWorld::run_spawn_pass(
             sx.to_double() + 0.5,
             (sy + 1).to_double(),
             sz.to_double() + 0.5,
-          ) >= 0 {
+          ) >=
+          0 {
           hostile_now = hostile_now + 1
           spawned = spawned + 1
         }
@@ -698,7 +926,8 @@ pub fn EntityWorld::run_spawn_pass(
             sx.to_double() + 0.5,
             (sy + 1).to_double() + y_off,
             sz.to_double() + 0.5,
-          ) >= 0 {
+          ) >=
+          0 {
           passive_now = passive_now + 1
           spawned = spawned + 1
         }
@@ -742,7 +971,7 @@ pub fn EntityWorld::clear_hostiles_near(
   cx : Double,
   cz : Double,
   radius : Double,
-) -> Int {
+) -> Int32 {
   let r2 = radius * radius
   let mut removed = 0
   for i in 0..<MAX_MOBS {
@@ -771,20 +1000,55 @@ fn EntityWorld::mob_death_drops(
   let drops : Array[@survival.ItemDrop] = []
   match m.kind {
     MoonWisp =>
-      drops.push({ item: WispDust, count: 1, durability: 0, x: m.x, y: m.y + 0.4, z: m.z })
+      drops.push({
+        item: WispDust,
+        count: 1,
+        durability: 0,
+        x: m.x,
+        y: m.y + 0.4,
+        z: m.z,
+      })
     GlowSheep => {
       let mutton = 1 + self.rng.next_int(2)
-      drops.push({ item: RawGlowMutton, count: mutton, durability: 0, x: m.x, y: m.y + 0.4, z: m.z })
-      drops.push({ item: GlowWool, count: 1, durability: 0, x: m.x, y: m.y + 0.4, z: m.z })
+      drops.push({
+        item: RawGlowMutton,
+        count: mutton,
+        durability: 0,
+        x: m.x,
+        y: m.y + 0.4,
+        z: m.z,
+      })
+      drops.push({
+        item: GlowWool,
+        count: 1,
+        durability: 0,
+        x: m.x,
+        y: m.y + 0.4,
+        z: m.z,
+      })
     }
     UmbraSlime => {
       let gel = if m.is_small { 1 } else { 1 + self.rng.next_int(2) }
-      drops.push({ item: UmbraGel, count: gel, durability: 0, x: m.x, y: m.y + 0.4, z: m.z })
+      drops.push({
+        item: UmbraGel,
+        count: gel,
+        durability: 0,
+        x: m.x,
+        y: m.y + 0.4,
+        z: m.z,
+      })
     }
     ShadowStalker => {
       let bones = self.rng.next_int(3) // 0..2 Shade Bone
       if bones > 0 {
-        drops.push({ item: ShadeBone, count: bones, durability: 0, x: m.x, y: m.y + 0.4, z: m.z })
+        drops.push({
+          item: ShadeBone,
+          count: bones,
+          durability: 0,
+          x: m.x,
+          y: m.y + 0.4,
+          z: m.z,
+        })
       }
     }
   }
@@ -797,12 +1061,12 @@ fn EntityWorld::mob_death_drops(
 /// (respecting the 18-block Moonstone Shrine sanctuary when `enforce_shrine` is true, `P0-5`), and loot drops (`SC2-012`).
 pub fn EntityWorld::hit_mob(
   self : EntityWorld,
-  mob_idx : Int,
-  damage : Int,
+  mob_idx : Int32,
+  damage : Int32,
   src_x : Double,
   src_z : Double,
-  enforce_shrine? : Bool = false,
-) -> Int {
+  enforce_shrine~ : Bool = false,
+) -> Int32 {
   if mob_idx < 0 || mob_idx >= MAX_MOBS || damage <= 0 {
     return 0
   }
@@ -821,7 +1085,11 @@ pub fn EntityWorld::hit_mob(
       let dx = m.x - src_x
       let dz = m.z - src_z
       let dlen = (dx * dx + dz * dz).sqrt()
-      let (nx, nz) = if dlen > 0.0001 { (dx / dlen, dz / dlen) } else { (1.0, 0.0) }
+      let (nx, nz) = if dlen > 0.0001 {
+        (dx / dlen, dz / dlen)
+      } else {
+        (1.0, 0.0)
+      }
       // Immediate knockback impulse + velocity (0.4 horiz, 0.36 vert), never pushing hostiles into sanctuary (`P0-5`)
       let kb_x = m.x + nx * KNOCKBACK_HORIZ
       let kb_z = m.z + nz * KNOCKBACK_HORIZ
@@ -849,9 +1117,9 @@ pub fn EntityWorld::hit_mob(
         let dead_mob = m
         self.mobs[mob_idx] = None
         self.mob_count = self.mob_count - 1
-        // Loot drops
+        // Loot drops (queued in pending_loot if item pool is full, `SCG-003`)
         let drops = self.mob_death_drops(dead_mob)
-        self.spawn_drops(drops)
+        let _ = self.spawn_drops_or_queue(drops)
         // Umbra-Slime splits once into 2 small slimes, respecting Moonstone Shrine sanctuary (`P0-5`)
         if dead_mob.kind == UmbraSlime && !dead_mob.is_small {
           let sx1 = dead_mob.x + 0.4
@@ -884,17 +1152,15 @@ pub fn EntityWorld::hit_mob(
 }
 
 ///|
-/// Player melee attack (`SC2-012`): finds the closest mob within 3.0 blocks in the player's
-/// forward cone (or directly adjacent) and applies sword/hand damage + knockback + invuln frames.
-/// When `world` is provided, rejects hits obstructed by solid walls (`P1-7`).
-/// Enforces the 18-block Moonstone Shrine sanctuary exclusion on slime splits (`P0-5`).
-/// Returns `(damage_dealt, audio_hint?)`.
-pub fn EntityWorld::player_melee_attack(
+/// Classified player melee attack (`SC2-012`, `SCG-012`): distinguishes hitting a target (`HitDealt`),
+/// glancing off an invulnerable target in the attack arc (`GlancedInvuln` — keeps input in combat
+/// rather than falling through to mining!), and swinging at empty air (`NoTarget`).
+pub fn EntityWorld::player_melee_attack_classified(
   self : EntityWorld,
   player : @physics.Player,
   held : @survival.Slot,
   world? : @world.World,
-) -> (Int, AudioHint?) {
+) -> MeleeAttackOutcome {
   let dmg = match held {
     @survival.Stack(it, c, _) if c > 0 => it.melee_damage()
     _ => 1
@@ -955,18 +1221,21 @@ pub fn EntityWorld::player_melee_attack(
   }
 
   if best_idx < 0 {
-    return (0, None)
+    return NoTarget
   }
-  let (mx, my, mz, cue) = match self.mobs[best_idx] {
+  let (mx, my, mz, cue, is_invuln) = match self.mobs[best_idx] {
     Some(m) => {
       let c = match m.kind {
         UmbraSlime => "mob_slime"
         ShadowStalker => "mob_stalker"
         _ => "hurt_impact"
       }
-      (m.x, m.y, m.z, c)
+      (m.x, m.y, m.z, c, m.invuln_ms > 0)
     }
-    None => (player.x, player.y, player.z, "hurt_impact")
+    None => return NoTarget
+  }
+  if is_invuln {
+    return GlancedInvuln({ cue: "combat_glance", x: mx, y: my, z: mz })
   }
   let dealt = self.hit_mob(
     best_idx,
@@ -976,10 +1245,46 @@ pub fn EntityWorld::player_melee_attack(
     enforce_shrine=true,
   )
   if dealt > 0 {
-    (dealt, Some({ cue, x: mx, y: my, z: mz }))
+    HitDealt(dealt, { cue, x: mx, y: my, z: mz, })
   } else {
-    (0, None)
+    GlancedInvuln({ cue: "combat_glance", x: mx, y: my, z: mz })
   }
+}
+
+///|
+/// Player melee attack (`SC2-012`): backwards-compatible wrapper returning `(damage_dealt, audio_hint?)`.
+pub fn EntityWorld::player_melee_attack(
+  self : EntityWorld,
+  player : @physics.Player,
+  held : @survival.Slot,
+  world? : @world.World,
+) -> (Int32, AudioHint?) {
+  match self.player_melee_attack_classified(player, held, world?) {
+    HitDealt(dmg, h) => (dmg, Some(h))
+    GlancedInvuln(_) | NoTarget => (0, None)
+  }
+}
+
+///|
+/// Returns the first active Shadow-Stalker strike telegraph `(active, ox, oz, dir_x, dir_z, remaining_ms)` (`SCG-020`).
+pub fn EntityWorld::active_stalker_telegraph(
+  self : EntityWorld,
+) -> (Bool, Double, Double, Double, Double, Int32) {
+  for i in 0..<MAX_MOBS {
+    match self.mobs[i] {
+      Some(m) if m.kind == ShadowStalker && m.strike_telegraphed && m.telegraph_ms > 0 =>
+        return (
+          true,
+          m.strike_origin_x,
+          m.strike_origin_z,
+          m.strike_dir_x,
+          m.strike_dir_z,
+          m.telegraph_ms,
+        )
+      _ => ()
+    }
+  }
+  (false, 0.0, 0.0, 0.0, 0.0, 0)
 }
 
 ///|
@@ -995,7 +1300,7 @@ pub fn EntityWorld::step(
   inv : @survival.Inventory,
   mode : @survival.GameMode,
   sky : @survival.SkyState,
-  dt_ms : Int,
+  dt_ms : Int32,
 ) -> (Bool, Array[AudioHint]) {
   let hints : Array[AudioHint] = []
   let mut player_hurt = false
@@ -1022,7 +1327,11 @@ pub fn EntityWorld::step(
       Some(m) => {
         m.anim = m.anim + dt
         if m.invuln_ms > 0 {
-          m.invuln_ms = if m.invuln_ms > dt_ms { m.invuln_ms - dt_ms } else { 0 }
+          m.invuln_ms = if m.invuln_ms > dt_ms {
+            m.invuln_ms - dt_ms
+          } else {
+            0
+          }
         }
         if m.attack_cd_ms > 0 {
           m.attack_cd_ms = if m.attack_cd_ms > dt_ms {
@@ -1072,41 +1381,111 @@ pub fn EntityWorld::step(
 
         if m.kind.is_hostile() && can_target_player && dist_p <= 16.0 {
           let mob_eye_y = m.y + m.kind.height(m.is_small) * 0.75
-          let attack_los = dist_p <= 1.8 &&
-            (@physics.has_solid_line_of_sight(
-              world,
-              m.x,
-              mob_eye_y,
-              m.z,
-              player.x,
-              player.y + 0.9,
-              player.z,
-            ) ||
-            @physics.has_solid_line_of_sight(
-              world,
-              m.x,
-              mob_eye_y,
-              m.z,
-              player.x,
-              player.y + @physics.PLAYER_EYE_HEIGHT,
-              player.z,
-            ))
-          if dist_p <= 1.8 && attack_los && !player_in_sanctuary {
+          let strike_range = if m.kind == ShadowStalker { 2.4 } else { 1.8 }
+          let attack_los = dist_p <= strike_range &&
+            (
+              @physics.has_solid_line_of_sight(
+                world,
+                m.x,
+                mob_eye_y,
+                m.z,
+                player.x,
+                player.y + 0.9,
+                player.z,
+              ) ||
+              @physics.has_solid_line_of_sight(
+                world,
+                m.x,
+                mob_eye_y,
+                m.z,
+                player.x,
+                player.y + @physics.PLAYER_EYE_HEIGHT,
+                player.z,
+              )
+            )
+          if m.kind == ShadowStalker && m.strike_telegraphed {
+            // Committed Stalker strike windup: hold direction without re-tracking player (`SCG-020`)
+            m.ai = Attack
+            m.vx = 0.0
+            m.vz = 0.0
+            m.telegraph_ms = m.telegraph_ms - dt_ms
+            if m.telegraph_ms <= 0 {
+              m.telegraph_ms = 0
+              m.strike_telegraphed = false
+              m.attack_cd_ms = 1000
+              // Resolve impact strictly against the committed attack lane so sidestepping evades cleanly!
+              let rx = player.x - m.strike_origin_x
+              let rz = player.z - m.strike_origin_z
+              let along = rx * m.strike_dir_x + rz * m.strike_dir_z
+              let lateral = (rx * m.strike_dir_z - rz * m.strike_dir_x).abs()
+              let dy_abs = (player.y - m.y).abs()
+              let in_strike_lane = along >= -0.3 &&
+                along <= 2.3 &&
+                lateral <= 0.75 &&
+                dy_abs <= 1.6 &&
+                !player_in_sanctuary &&
+                @physics.has_solid_line_of_sight(
+                  world,
+                  m.x,
+                  mob_eye_y,
+                  m.z,
+                  player.x,
+                  player.y + 0.9,
+                  player.z,
+                )
+              if in_strike_lane {
+                let atk = m.kind.attack_damage(m.is_small)
+                if vitals.damage(atk, "Slain by a Shadow-Stalker", mode) {
+                  player_hurt = true
+                  hints.push({ cue: "mob_stalker", x: m.x, y: m.y, z: m.z, })
+                  hints.push({
+                    cue: "hurt_impact",
+                    x: player.x,
+                    y: player.y,
+                    z: player.z,
+                  })
+                }
+              }
+            }
+          } else if m.kind == ShadowStalker &&
+            dist_p <= strike_range &&
+            attack_los &&
+            !player_in_sanctuary &&
+            m.attack_cd_ms == 0 {
+            // Begin readable pre-impact strike telegraph (`SCG-020`)
+            let hlen = (dx_p * dx_p + dz_p * dz_p).sqrt()
+            let (sdx, sdz) = if hlen > 0.001 {
+              (dx_p / hlen, dz_p / hlen)
+            } else {
+              (0.0, 1.0)
+            }
+            m.ai = Attack
+            m.vx = 0.0
+            m.vz = 0.0
+            m.yaw = @math.atan2(sdx, sdz)
+            m.strike_origin_x = m.x
+            m.strike_origin_z = m.z
+            m.strike_dir_x = sdx
+            m.strike_dir_z = sdz
+            m.telegraph_ms = STALKER_TELEGRAPH_MS
+            m.strike_telegraphed = true
+            hints.push({ cue: "stalker_telegraph", x: m.x, y: m.y, z: m.z, })
+          } else if m.kind != ShadowStalker &&
+            dist_p <= 1.8 &&
+            attack_los &&
+            !player_in_sanctuary {
             m.ai = Attack
             if m.attack_cd_ms == 0 {
               let atk = m.kind.attack_damage(m.is_small)
-              let cause = match m.kind {
-                UmbraSlime => "Slain by an Umbra-Slime"
-                _ => "Slain by a Shadow-Stalker"
-              }
-              if vitals.damage(atk, cause, mode) {
+              if vitals.damage(atk, "Slain by an Umbra-Slime", mode) {
                 player_hurt = true
-                let cue = match m.kind {
-                  UmbraSlime => "mob_slime"
-                  _ => "mob_stalker"
-                }
-                hints.push({ cue, x: m.x, y: m.y, z: m.z })
-                hints.push({ cue: "hurt_impact", x: player.x, y: player.y, z: player.z })
+                hints.push({ cue: "mob_slime", x: m.x, y: m.y, z: m.z, })
+                hints.push({
+                  cue: "hurt_impact",
+                  x: player.x,
+                  y: player.y,
+                  z: player.z,
+                })
               }
               m.attack_cd_ms = 1000
             }
@@ -1138,7 +1517,7 @@ pub fn EntityWorld::step(
               if m.kind == UmbraSlime && m.state_timer_ms <= 0 {
                 m.vy = 5.4
                 m.state_timer_ms = 900
-                hints.push({ cue: "mob_slime", x: m.x, y: m.y, z: m.z })
+                hints.push({ cue: "mob_slime", x: m.x, y: m.y, z: m.z, })
               }
             }
           }
@@ -1183,7 +1562,9 @@ pub fn EntityWorld::step(
           m.vy = (target_y - m.y) * 2.0
         } else {
           m.vy = m.vy + @physics.GRAVITY * dt
-          if m.vy < -25.0 { m.vy = -25.0 }
+          if m.vy < -25.0 {
+            m.vy = -25.0
+          }
         }
         // Enforce 18-block Moonstone Shrine sanctuary boundary on hostile movement (`P0-5`):
         // steer away if approaching perimeter, block crossing inward, and repel if inside.
@@ -1260,11 +1641,15 @@ pub fn EntityWorld::step(
           let safe_r = SHRINE_SANCTUARY_RADIUS + 1.5
           let mut clamp_x = SHRINE_CENTER_X + out_x * safe_r
           let mut clamp_z = SHRINE_CENTER_Z + out_z * safe_r
-          if clamp_x < 2.0 { clamp_x = 2.0 }
+          if clamp_x < 2.0 {
+            clamp_x = 2.0
+          }
           if clamp_x > @world.WORLD_W.to_double() - 2.0 {
             clamp_x = @world.WORLD_W.to_double() - 2.0
           }
-          if clamp_z < 2.0 { clamp_z = 2.0 }
+          if clamp_z < 2.0 {
+            clamp_z = 2.0
+          }
           if clamp_z > @world.WORLD_D.to_double() - 2.0 {
             clamp_z = @world.WORLD_D.to_double() - 2.0
           }
@@ -1303,7 +1688,8 @@ pub fn EntityWorld::step(
         ent.age_ms = ent.age_ms + dt_ms
         if ent.pickup_delay_ms > 0 {
           ent.pickup_delay_ms = (ent.pickup_delay_ms - dt_ms).clamp(
-            min=0, max=MANUAL_DROP_PICKUP_DELAY_MS,
+            min=0,
+            max=MANUAL_DROP_PICKUP_DELAY_MS,
           )
         }
         if ent.age_ms >= ITEM_DESPAWN_MS {
@@ -1313,7 +1699,9 @@ pub fn EntityWorld::step(
         }
         // Simple settling gravity
         ent.vy = ent.vy + @physics.GRAVITY * dt
-        if ent.vy < -20.0 { ent.vy = -20.0 }
+        if ent.vy < -20.0 {
+          ent.vy = -20.0
+        }
         let nx = ent.x + ent.vx * dt
         let nz = ent.z + ent.vz * dt
         let ny = ent.y + ent.vy * dt
@@ -1432,6 +1820,9 @@ pub fn EntityWorld::step(
     }
   }
 
+  // 5. Drain any pending mob loot as item pool slots become available (`SCG-003`)
+  let _ = self.drain_pending_loot()
+
   (player_hurt, hints)
 }
 
@@ -1449,10 +1840,21 @@ pub fn EntityWorld::pack_instances(self : EntityWorld) -> FixedArray[Float] {
       None => ()
       Some(m) => {
         let mut flags = 0
-        if m.invuln_ms > 0 { flags = flags | 1 }
-        if m.burning { flags = flags | 2 }
-        if m.is_small { flags = flags | 4 }
-        if m.ai == Attack { flags = flags | 8 }
+        if m.invuln_ms > 0 {
+          flags = flags | 1
+        }
+        if m.burning {
+          flags = flags | 2
+        }
+        if m.is_small {
+          flags = flags | 4
+        }
+        if m.ai == Attack {
+          flags = flags | 8
+        }
+        if m.strike_telegraphed {
+          flags = flags | 16
+        }
         out[k] = Float::from_int(m.kind.to_int())
         out[k + 1] = Float::from_double(m.x)
         out[k + 2] = Float::from_double(m.y)
@@ -1485,7 +1887,11 @@ pub fn EntityWorld::pack_instances(self : EntityWorld) -> FixedArray[Float] {
     match self.falling[i] {
       None => ()
       Some(fb) => {
-        let tile = if fb.block_id == @world.BLOCK_STARLIGHT_SAND { 38 } else { 4 }
+        let tile = if fb.block_id == @world.BLOCK_STARLIGHT_SAND {
+          38
+        } else {
+          4
+        }
         out[k] = 5.0F
         out[k + 1] = Float::from_double(fb.x.to_double() + 0.5)
         out[k + 2] = Float::from_double(fb.y.to_double())

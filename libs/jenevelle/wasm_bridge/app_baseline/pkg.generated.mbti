@@ -1,0 +1,33 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/jenevelle/wasm_bridge/app_baseline"
+
+// Values
+pub fn selune_abi_digest_word(Int32) -> Int32
+
+pub fn selune_abi_version() -> Int32
+
+pub fn selune_bootstrap_status() -> Int32
+
+pub fn selune_click_count() -> Int32
+
+pub fn selune_dispose() -> Unit
+
+pub fn selune_live_handles() -> Int32
+
+pub fn selune_live_listeners() -> Int32
+
+pub fn selune_mount_demo() -> Int32
+
+pub fn selune_roundtrip_text(Int32, Int32) -> Int32
+
+pub fn selune_start() -> Int32
+
+pub fn selune_string_mode() -> Int32
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

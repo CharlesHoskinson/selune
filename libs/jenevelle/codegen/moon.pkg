@@ -1,0 +1,15 @@
+import {
+  "moonbitlang/core/env",
+}
+
+options(
+  targets: {
+    "idl_parser.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "generator.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "wasm_gc_gen.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "codegen_wbtest.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "wasm_gc_gen_wbtest.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "io_js.mbt": [ "js" ],
+    "io_other.mbt": [ "native", "wasm", "wasm-gc" ],
+  },
+)

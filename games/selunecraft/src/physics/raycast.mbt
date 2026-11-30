@@ -48,17 +48,26 @@ pub fn raycast_voxel(
   dz : Double,
   max_dist : Double,
 ) -> RayHit {
-  let len = (dx * dx + dy * dy + dz * dz).sqrt()
-  if len < 1.0e-12 || max_dist <= 0.0 {
+  let len_sq = dx * dx + dy * dy + dz * dz
+  if len_sq < 1.0e-24 || max_dist <= 0.0 {
     return ray_miss()
   }
-  let ndx = dx / len
-  let ndy = dy / len
-  let ndz = dz / len
+  let mut ndx = dx
+  let mut ndy = dy
+  let mut ndz = dz
+  if (len_sq - 1.0).abs() >= 1.0e-9 {
+    let inv_len = 1.0 / len_sq.sqrt()
+    ndx = dx * inv_len
+    ndy = dy * inv_len
+    ndz = dz * inv_len
+  }
 
-  let mut ix = @math.floor(ox).to_int()
-  let mut iy = @math.floor(oy).to_int()
-  let mut iz = @math.floor(oz).to_int()
+  let fox = @math.floor(ox)
+  let foy = @math.floor(oy)
+  let foz = @math.floor(oz)
+  let mut ix = fox.to_int()
+  let mut iy = foy.to_int()
+  let mut iz = foz.to_int()
   let mut prev_x = ix
   let mut prev_y = iy
   let mut prev_z = iz
@@ -73,31 +82,48 @@ pub fn raycast_voxel(
   let t_delta_z = if ndz == 0.0 { inf } else { (1.0 / ndz).abs() }
 
   let mut t_max_x = if ndx > 0.0 {
-    (@math.floor(ox) + 1.0 - ox) * t_delta_x
+    (fox + 1.0 - ox) * t_delta_x
   } else if ndx < 0.0 {
-    (ox - @math.floor(ox)) * t_delta_x
+    (ox - fox) * t_delta_x
   } else {
     inf
   }
   let mut t_max_y = if ndy > 0.0 {
-    (@math.floor(oy) + 1.0 - oy) * t_delta_y
+    (foy + 1.0 - oy) * t_delta_y
   } else if ndy < 0.0 {
-    (oy - @math.floor(oy)) * t_delta_y
+    (oy - foy) * t_delta_y
   } else {
     inf
   }
   let mut t_max_z = if ndz > 0.0 {
-    (@math.floor(oz) + 1.0 - oz) * t_delta_z
+    (foz + 1.0 - oz) * t_delta_z
   } else if ndz < 0.0 {
-    (oz - @math.floor(oz)) * t_delta_z
+    (oz - foz) * t_delta_z
   } else {
     inf
   }
 
+  let chunks = world.chunks
+  let mut cur_cidx = -1
+  let mut cur_blocks = chunks[0].blocks
   let mut t = 0.0
   let mut iter = 0
   while t <= max_dist && iter < 256 {
-    let blk = world.get_block(ix, iy, iz)
+    let blk = if ix >= 0 &&
+      ix < @world.WORLD_W &&
+      iy >= 0 &&
+      iy < @world.WORLD_H &&
+      iz >= 0 &&
+      iz < @world.WORLD_D {
+      let cidx = (iz >> 4) * @world.WORLD_CHUNKS_X + (ix >> 4)
+      if cidx != cur_cidx {
+        cur_cidx = cidx
+        cur_blocks = chunks[cidx].blocks
+      }
+      cur_blocks[(iy << 8) | ((iz & 15) << 4) | (ix & 15)].to_int()
+    } else {
+      @world.BLOCK_AIR
+    }
     if blk != @world.BLOCK_AIR && blk != @world.BLOCK_WATER {
       return {
         hit: true,

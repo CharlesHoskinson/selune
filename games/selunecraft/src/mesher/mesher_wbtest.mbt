@@ -34,9 +34,9 @@ test "mesh_chunk packs 11-float stride with block_light and sky_light in 0..15 p
   assert_eq(VERTEX_FLOATS, 11)
   assert_eq(
     mesh.solid.length() +
-      mesh.water.length() +
-      mesh.glass.length() +
-      mesh.cutout.length(),
+    mesh.water.length() +
+    mesh.glass.length() +
+    mesh.cutout.length(),
     mesh.quad_count * 66,
   )
   assert_eq(mesh.solid.length() % 66, 0)
@@ -96,7 +96,8 @@ test "mesh_chunk emits cutout cross-quad torches, thin-box doors, glass/water se
   let _ = w.set_block(5, 34, 6, @world.BLOCK_GLASS)
   let _ = w.set_block(6, 34, 6, @world.BLOCK_MARBLE)
   let _ = w.set_block(4, 34, 8, @world.BLOCK_TORCH)
-  let _ = w.place_door(8, 34, 8, 0)
+  let _ = w.set_block(8, 33, 8, @world.BLOCK_STONE)
+  assert_true(w.place_door(8, 34, 8, 0))
 
   let mesh = mesh_chunk(w, @world.World::chunk_index(0, 0))
   assert_true(mesh.water.length() > 0)

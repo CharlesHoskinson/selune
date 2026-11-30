@@ -17,6 +17,7 @@ pub(all) enum ItemId {
   TearsCrystal
   Cobblestone
   Planks
+  MoonwoodSlab
   CoalOre
   IronOre
   MoonsteelOre
@@ -51,6 +52,7 @@ pub(all) enum ItemId {
   GlowMutton
   Moonberry
   Starroot
+  StarrootCutting
   BakedStarroot
   // 4 tiers x 4 tool kinds = 16 tools
   WoodPickaxe
@@ -61,6 +63,7 @@ pub(all) enum ItemId {
   StoneAxe
   StoneShovel
   StoneSword
+  IronPickaxe
   MoonsteelPickaxe
   MoonsteelAxe
   MoonsteelShovel
@@ -72,7 +75,7 @@ pub(all) enum ItemId {
 }
 
 ///|
-pub const ITEM_TOOL_SWORD : Int = 4
+pub const ITEM_TOOL_SWORD : Int32 = 4
 
 ///|
 pub fn ItemId::to_key(self : ItemId) -> String {
@@ -89,6 +92,7 @@ pub fn ItemId::to_key(self : ItemId) -> String {
     TearsCrystal => "tears_crystal"
     Cobblestone => "cobblestone"
     Planks => "planks"
+    MoonwoodSlab => "moonwood_slab"
     CoalOre => "coal_ore"
     IronOre => "iron_ore"
     MoonsteelOre => "moonsteel_ore"
@@ -121,6 +125,7 @@ pub fn ItemId::to_key(self : ItemId) -> String {
     GlowMutton => "glow_mutton"
     Moonberry => "moonberry"
     Starroot => "starroot"
+    StarrootCutting => "starroot_cutting"
     BakedStarroot => "baked_starroot"
     WoodPickaxe => "wood_pickaxe"
     WoodAxe => "wood_axe"
@@ -130,6 +135,7 @@ pub fn ItemId::to_key(self : ItemId) -> String {
     StoneAxe => "stone_axe"
     StoneShovel => "stone_shovel"
     StoneSword => "stone_sword"
+    IronPickaxe => "iron_pickaxe"
     MoonsteelPickaxe => "moonsteel_pickaxe"
     MoonsteelAxe => "moonsteel_axe"
     MoonsteelShovel => "moonsteel_shovel"
@@ -156,6 +162,7 @@ pub fn ItemId::from_key(s : String) -> ItemId? {
     "tears_crystal" => Some(TearsCrystal)
     "cobblestone" => Some(Cobblestone)
     "planks" => Some(Planks)
+    "moonwood_slab" => Some(MoonwoodSlab)
     "coal_ore" => Some(CoalOre)
     "iron_ore" => Some(IronOre)
     "moonsteel_ore" => Some(MoonsteelOre)
@@ -188,6 +195,7 @@ pub fn ItemId::from_key(s : String) -> ItemId? {
     "glow_mutton" => Some(GlowMutton)
     "moonberry" => Some(Moonberry)
     "starroot" => Some(Starroot)
+    "starroot_cutting" => Some(StarrootCutting)
     "baked_starroot" => Some(BakedStarroot)
     "wood_pickaxe" => Some(WoodPickaxe)
     "wood_axe" => Some(WoodAxe)
@@ -197,6 +205,7 @@ pub fn ItemId::from_key(s : String) -> ItemId? {
     "stone_axe" => Some(StoneAxe)
     "stone_shovel" => Some(StoneShovel)
     "stone_sword" => Some(StoneSword)
+    "iron_pickaxe" => Some(IronPickaxe)
     "moonsteel_pickaxe" => Some(MoonsteelPickaxe)
     "moonsteel_axe" => Some(MoonsteelAxe)
     "moonsteel_shovel" => Some(MoonsteelShovel)
@@ -224,6 +233,7 @@ pub fn ItemId::display_name(self : ItemId) -> String {
     TearsCrystal => "Tears Crystal"
     Cobblestone => "Cobblestone"
     Planks => "Moonwood Planks"
+    MoonwoodSlab => "Moonwood Half Block"
     CoalOre => "Coal Ore"
     IronOre => "Iron Ore"
     MoonsteelOre => "Moonsteel Ore"
@@ -256,6 +266,7 @@ pub fn ItemId::display_name(self : ItemId) -> String {
     GlowMutton => "Glow-Mutton"
     Moonberry => "Moonberry"
     Starroot => "Starroot"
+    StarrootCutting => "Starroot Cutting"
     BakedStarroot => "Baked Starroot"
     WoodPickaxe => "Wood Pickaxe"
     WoodAxe => "Wood Axe"
@@ -265,6 +276,7 @@ pub fn ItemId::display_name(self : ItemId) -> String {
     StoneAxe => "Stone Axe"
     StoneShovel => "Stone Shovel"
     StoneSword => "Stone Sword"
+    IronPickaxe => "Iron Pickaxe"
     MoonsteelPickaxe => "Moonsteel Pickaxe"
     MoonsteelAxe => "Moonsteel Axe"
     MoonsteelShovel => "Moonsteel Shovel"
@@ -277,10 +289,11 @@ pub fn ItemId::display_name(self : ItemId) -> String {
 }
 
 ///|
-pub fn ItemId::tool_tier(self : ItemId) -> Int {
+pub fn ItemId::tool_tier(self : ItemId) -> Int32 {
   match self {
     WoodPickaxe | WoodAxe | WoodShovel | WoodSword => 1
     StonePickaxe | StoneAxe | StoneShovel | StoneSword => 2
+    IronPickaxe => 3
     MoonsteelPickaxe | MoonsteelAxe | MoonsteelShovel | MoonsteelSword => 3
     SilverfirePickaxe | SilverfireAxe | SilverfireShovel | SilverfireSword => 4
     _ => 0
@@ -294,40 +307,55 @@ pub fn ItemId::is_tool(self : ItemId) -> Bool {
 
 ///|
 /// Stack cap: 1 for tools, 64 for blocks, materials and food (`SC2-005`).
-pub fn ItemId::max_stack(self : ItemId) -> Int {
-  if self.is_tool() { 1 } else { 64 }
-}
-
-///|
-/// Tool mining speed by tier (`SC2-007`): Wood=2, Stone=4, Moonsteel=6, Silverfire=9.
-pub fn ItemId::tool_speed(self : ItemId) -> Int {
-  match self.tool_tier() {
-    1 => 2
-    2 => 4
-    3 => 6
-    4 => 9
-    _ => 1
+pub fn ItemId::max_stack(self : ItemId) -> Int32 {
+  if self.is_tool() {
+    1
+  } else {
+    64
   }
 }
 
 ///|
-/// Tool durability by tier (`SC2-007`): Wood=60, Stone=132, Moonsteel=251, Silverfire=1562.
-pub fn ItemId::max_durability(self : ItemId) -> Int {
-  match self.tool_tier() {
-    1 => 60
-    2 => 132
-    3 => 251
-    4 => 1562
-    _ => 0
+/// Tool mining speed by tier (`SC2-007`, `SCG-002`): Wood=2, Stone=4, Iron=5, Moonsteel=6, Silverfire=9.
+pub fn ItemId::tool_speed(self : ItemId) -> Int32 {
+  match self {
+    IronPickaxe => 5
+    _ =>
+      match self.tool_tier() {
+        1 => 2
+        2 => 4
+        3 => 6
+        4 => 9
+        _ => 1
+      }
+  }
+}
+
+///|
+/// Tool durability by tier (`SC2-007`, `SCG-002`): Wood=60, Stone=132, Iron=190, Moonsteel=251, Silverfire=1562.
+pub fn ItemId::max_durability(self : ItemId) -> Int32 {
+  match self {
+    IronPickaxe => 190
+    _ =>
+      match self.tool_tier() {
+        1 => 60
+        2 => 132
+        3 => 251
+        4 => 1562
+        _ => 0
+      }
   }
 }
 
 ///|
 /// Tool kind matching `@world.TOOL_KIND_*` plus `ITEM_TOOL_SWORD = 4`.
-pub fn ItemId::tool_kind(self : ItemId) -> Int {
+pub fn ItemId::tool_kind(self : ItemId) -> Int32 {
   match self {
-    WoodPickaxe | StonePickaxe | MoonsteelPickaxe | SilverfirePickaxe =>
-      @world.TOOL_KIND_PICKAXE
+    WoodPickaxe
+    | StonePickaxe
+    | IronPickaxe
+    | MoonsteelPickaxe
+    | SilverfirePickaxe => @world.TOOL_KIND_PICKAXE
     WoodAxe | StoneAxe | MoonsteelAxe | SilverfireAxe => @world.TOOL_KIND_AXE
     WoodShovel | StoneShovel | MoonsteelShovel | SilverfireShovel =>
       @world.TOOL_KIND_SHOVEL
@@ -338,7 +366,7 @@ pub fn ItemId::tool_kind(self : ItemId) -> Int {
 
 ///|
 /// Melee damage (`SC2-012`): hand/non-sword = 1, plus 2 per sword tier (3, 5, 7, 9).
-pub fn ItemId::melee_damage(self : ItemId) -> Int {
+pub fn ItemId::melee_damage(self : ItemId) -> Int32 {
   if self.tool_kind() == ITEM_TOOL_SWORD {
     1 + 2 * self.tool_tier()
   } else {
@@ -348,7 +376,7 @@ pub fn ItemId::melee_damage(self : ItemId) -> Int {
 
 ///|
 /// Food hunger restoration (`SC2-002`): Glow-Mutton 6, Moonberry 2, Baked Starroot 5.
-pub fn ItemId::food_value(self : ItemId) -> Int {
+pub fn ItemId::food_value(self : ItemId) -> Int32 {
   match self {
     GlowMutton => 6
     Moonberry => 2
@@ -362,7 +390,7 @@ pub fn ItemId::food_value(self : ItemId) -> Int {
 ///|
 /// Furnace fuel burn duration in milliseconds (`SC2-008`):
 /// Wood/Silverpine log 15 s, Planks 15 s, Stick 5 s, Coal 80 s.
-pub fn ItemId::fuel_burn_ms(self : ItemId) -> Int {
+pub fn ItemId::fuel_burn_ms(self : ItemId) -> Int32 {
   match self {
     Wood | SilverpineLog => 15000
     Planks => 15000
@@ -374,7 +402,7 @@ pub fn ItemId::fuel_burn_ms(self : ItemId) -> Int {
 
 ///|
 /// Placeable block ID (`1..31`) or `0` if not placeable.
-pub fn ItemId::placeable_block(self : ItemId) -> Int {
+pub fn ItemId::placeable_block(self : ItemId) -> Int32 {
   match self {
     Grass => @world.BLOCK_GRASS
     Dirt => @world.BLOCK_DIRT
@@ -387,7 +415,7 @@ pub fn ItemId::placeable_block(self : ItemId) -> Int {
     Lantern => @world.BLOCK_LANTERN
     TearsCrystal => @world.BLOCK_TEARS_CRYSTAL
     Cobblestone => @world.BLOCK_COBBLESTONE
-    Planks => @world.BLOCK_PLANKS
+    Planks | MoonwoodSlab => @world.BLOCK_PLANKS
     CoalOre => @world.BLOCK_COAL_ORE
     IronOre => @world.BLOCK_IRON_ORE
     MoonsteelOre => @world.BLOCK_MOONSTEEL_ORE
@@ -403,7 +431,7 @@ pub fn ItemId::placeable_block(self : ItemId) -> Int {
     StarlightSand => @world.BLOCK_STARLIGHT_SAND
     GlowCactus => @world.BLOCK_GLOW_CACTUS
     Moonflower => @world.BLOCK_MOONFLOWER
-    StarrootBlock => @world.BLOCK_STARROOT
+    StarrootBlock | StarrootCutting => @world.BLOCK_STARROOT
     GlowWool => @world.BLOCK_GLOW_WOOL
     _ => 0
   }
@@ -411,7 +439,7 @@ pub fn ItemId::placeable_block(self : ItemId) -> Int {
 
 ///|
 /// Maps a block ID (`1..31`) to its direct item form.
-pub fn item_from_block(block_id : Int) -> ItemId? {
+pub fn item_from_block(block_id : Int32) -> ItemId? {
   match block_id {
     1 => Some(Grass)
     2 => Some(Dirt)
@@ -448,7 +476,7 @@ pub fn item_from_block(block_id : Int) -> ItemId? {
 
 ///|
 /// Atlas tile ID hint (`0..43`) for HUD icons and bobbing item entity cubes.
-pub fn ItemId::tile_id(self : ItemId) -> Int {
+pub fn ItemId::tile_id(self : ItemId) -> Int32 {
   match self {
     Grass => 1
     Dirt => 2
@@ -461,7 +489,7 @@ pub fn ItemId::tile_id(self : ItemId) -> Int {
     Lantern => 11
     TearsCrystal | TearsShard => 12
     Cobblestone => 15
-    Planks | Stick => 16
+    Planks | MoonwoodSlab | Stick => 16
     CoalOre | Coal => 17
     IronOre | RawIron | IronIngot => 18
     MoonsteelOre | RawMoonsteel | MoonsteelIngot => 19
@@ -477,13 +505,29 @@ pub fn ItemId::tile_id(self : ItemId) -> Int {
     StarlightSand => 38
     GlowCactus => 39
     Moonflower | Moonberry => 41
-    StarrootBlock | Starroot | BakedStarroot => 42
+    StarrootBlock | Starroot | StarrootCutting | BakedStarroot => 42
     GlowWool | RawGlowMutton | GlowMutton => 43
     SilverfireIngot | WispDust => 11
     UmbraGel | ShadeBone => 13
     WoodPickaxe | WoodAxe | WoodShovel | WoodSword => 16
     StonePickaxe | StoneAxe | StoneShovel | StoneSword => 15
+    IronPickaxe => 18
     MoonsteelPickaxe | MoonsteelAxe | MoonsteelShovel | MoonsteelSword => 19
     SilverfirePickaxe | SilverfireAxe | SilverfireShovel | SilverfireSword => 11
+  }
+}
+
+///|
+/// Matching shrine workshop repair material for each repairable tool tier (`SCG-016`).
+pub fn ItemId::repair_material(self : ItemId) -> ItemId? {
+  match self {
+    WoodPickaxe | WoodAxe | WoodShovel | WoodSword => Some(Planks)
+    StonePickaxe | StoneAxe | StoneShovel | StoneSword => Some(Cobblestone)
+    IronPickaxe => Some(IronIngot)
+    MoonsteelPickaxe | MoonsteelAxe | MoonsteelShovel | MoonsteelSword =>
+      Some(MoonsteelIngot)
+    SilverfirePickaxe | SilverfireAxe | SilverfireShovel | SilverfireSword =>
+      Some(SilverfireIngot)
+    _ => None
   }
 }

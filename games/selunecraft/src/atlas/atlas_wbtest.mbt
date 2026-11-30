@@ -235,10 +235,11 @@ test "procedural tool and item sprites produce deterministic non-empty 16x16 RGB
     "wood_axe", "stone_axe", "moonsteel_axe", "silverfire_axe",
     "wood_shovel", "stone_shovel", "moonsteel_shovel", "silverfire_shovel",
     "wood_sword", "stone_sword", "moonsteel_sword", "silverfire_sword",
+    "iron_pickaxe",
     "stick", "iron_ingot", "moonsteel_ingot", "silverfire_ingot",
     "coal", "raw_iron", "raw_moonsteel", "tears_shard", "wisp_essence",
-    "raw_glow_mutton", "glow_mutton", "moonberry", "baked_starroot",
-    "slime_gel", "bone", "mystery_rune",
+    "raw_glow_mutton", "glow_mutton", "moonberry", "starroot_cutting",
+    "baked_starroot", "slime_gel", "bone", "mystery_rune",
   ]
   for id in tool_ids {
     let s1 = synthesize_item_sprite_rgba(id)
@@ -285,7 +286,7 @@ test "procedural tool and item sprites produce deterministic non-empty 16x16 RGB
 }
 
 ///|
-test "door inventory icon shows both panels and preserves explicit tile overrides" {
+test "door, slab, and cutting inventory icons stay distinct and preserve explicit tile overrides" {
   let atlas = synthesize_atlas_rgba()
   let door = item_icon_rgba(atlas, 22, 30, false, false, "door")
   // At the same X, see through the upper window but not the lower panel.
@@ -299,6 +300,38 @@ test "door inventory icon shows both panels and preserves explicit tile override
   assert_eq(
     atlas_checksum(item_icon_rgba(atlas, 22, 31, false, false, "door")),
     atlas_checksum(tile_icon_rgba(atlas, 31)),
+  )
+
+  // Moonwood half block renders a half-height isometric slab distinct from full planks.
+  let slab = item_icon_rgba(atlas, 14, 16, false, false, "moonwood_slab")
+  let planks = item_icon_rgba(atlas, 14, 16, false, false, "planks")
+  assert_eq(slab[(1 * 16 + 8) * 4 + 3], b'\x00')
+  assert_eq(slab[(10 * 16 + 8) * 4 + 3], b'\xFF')
+  assert_true(atlas_checksum(slab) != atlas_checksum(planks))
+  assert_eq(
+    atlas_checksum(item_icon_rgba(atlas, 14, -1, false, false, "moonwood_slab")),
+    atlas_checksum(slab),
+  )
+  assert_eq(
+    atlas_checksum(item_icon_rgba(atlas, 14, 3, false, false, "moonwood_slab")),
+    atlas_checksum(tile_icon_rgba(atlas, 3)),
+  )
+
+  // Starroot cutting renders a plantable sprout distinct from the mature block, raw root, and baked root.
+  let cutting = item_icon_rgba(atlas, 30, 42, false, false, "starroot_cutting")
+  let block_sr = item_icon_rgba(atlas, 30, 42, false, false, "starroot_block")
+  assert_true(atlas_checksum(cutting) != atlas_checksum(block_sr))
+  assert_true(
+    atlas_checksum(cutting) !=
+    atlas_checksum(synthesize_item_sprite_rgba("starroot")),
+  )
+  assert_true(
+    atlas_checksum(cutting) !=
+    atlas_checksum(synthesize_item_sprite_rgba("baked_starroot")),
+  )
+  assert_eq(
+    atlas_checksum(item_icon_rgba(atlas, 30, 3, false, false, "starroot_cutting")),
+    atlas_checksum(tile_icon_rgba(atlas, 3)),
   )
 }
 
