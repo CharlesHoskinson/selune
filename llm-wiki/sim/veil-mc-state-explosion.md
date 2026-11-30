@@ -23,6 +23,7 @@ Running explicit-state Veil BFS without bounding stale-CAS refusals and monotoni
 - observed: 2026-11-28T16:05 | met | veil_mc_unbounded_oom=0 | Veil explored 15,939,310 states in 48.613s with 0 violations and prior unbounded finding was withdrawn | src audit/round1/SUMMARY.md
 - recheck: 2026-11-28T17:15 | met | veil_mc_unbounded_oom=0 | window 2026-11-28T16:05..2026-11-28T17:15 | streak=2 | src llm-wiki/tools/sim_collectors/selune_metrics.py
 - recheck: 2026-11-29T06:50 | met | veil_mc_unbounded_oom=0 | window 2026-11-28T16:05..2026-11-29T06:50 (same-window <24h) | streak=1 | written_at=2026-11-29T06:50 | src llm-wiki/sim/observations/2026-11-29-collect.txt
+- recheck: 2026-11-30T19:58 | met | veil_mc_unbounded_oom=0 | window 2026-11-28T16:05..2026-11-29T16:05 | streak=2 | written_at=2026-11-30T19:58 | src llm-wiki/sim/observations/2026-11-30-collect.txt
 - window: 24h
 - evidence: path:spec/cell_lifecycle_test.qnt@de42d591844ffc25746828261b8405ca8a5d49c4129bde082e963b1d8b3e10be
 - correction: 2026-11-28T16:05 2026-11-28T17:15 | historical 17:15 recheck streak=2 was same-window (<24h, true valid_streak=1) and cited deleted selune_metrics.py; 16:05 SUMMARY.md citation lacked metric key; preserved append-only and superseded by live bounded Veil BFS collector log

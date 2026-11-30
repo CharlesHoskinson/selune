@@ -15,6 +15,7 @@ Early module scaffolds copied pre-RC1 JSON manifests and inline path dependencie
 - observed: 2026-11-28T16:10 | met | moon_manifest_syntax_errors=0 | All 21 libs/ roots use moon.mod/moon.pkg DSL with 0 legacy JSON manifests | src audit/round1/SUMMARY.md
 - recheck: 2026-11-28T17:15 | met | moon_manifest_syntax_errors=0 | window 2026-11-28T16:10..2026-11-28T17:15 | streak=2 | src llm-wiki/tools/sim_collectors/selune_metrics.py
 - recheck: 2026-11-29T06:50 | met | moon_manifest_syntax_errors=0 | window 2026-11-28T16:10..2026-11-29T06:50 (same-window <24h) | streak=1 | written_at=2026-11-29T06:50 | src llm-wiki/sim/observations/2026-11-29-collect.txt
+- recheck: 2026-11-30T19:58 | met | moon_manifest_syntax_errors=0 | window 2026-11-28T16:10..2026-11-29T16:10 | streak=2 | written_at=2026-11-30T19:58 | src llm-wiki/sim/observations/2026-11-30-collect.txt
 - window: 24h
 - evidence: path:docs/TOOLCHAIN-FACTS.md@dc7b3683347264791671b2712d8993beef728c7abb5c0125515550e5c67c3f46
 - correction: 2026-11-28T16:10 2026-11-28T17:15 | historical 17:15 recheck streak=2 was same-window (<24h, true valid_streak=1) and cited deleted selune_metrics.py; 16:10 SUMMARY.md citation lacked metric key; preserved append-only and superseded by live full-repo MoonBit manifest collector log
