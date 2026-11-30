@@ -1021,6 +1021,40 @@ kbd {
   background-color: #050811;
 }
 
+.stage-exit-prompt {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  background-color: var(--selune-sys-color-warning-container);
+  color: var(--selune-sys-color-on-warning-container);
+  border-bottom: 1px solid var(--selune-sys-color-warning);
+  flex-wrap: wrap;
+}
+
+.stage-exit-prompt[hidden] {
+  display: none;
+}
+
+.stage-exit-msg {
+  font-size: 0.86rem;
+  font-weight: 500;
+}
+
+.stage-exit-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.btn-stage-danger {
+  border-color: var(--selune-sys-color-warning);
+  color: var(--selune-sys-color-on-warning-container);
+}
+
 /* Footer */
 .launcher-footer {
   max-width: 1200px;
@@ -1838,7 +1872,7 @@ kbd {
   </footer>
 
   <!-- Embedded Full-Viewport Interactive Stage -->
-  <div id="stage-shell" class="stage-shell" role="dialog" aria-modal="true" aria-label="SelûneCraft live sandbox stage" hidden>
+  <div id="stage-shell" class="stage-shell" role="dialog" aria-modal="true" aria-label="SelûneCraft live sandbox stage" data-exit-ack-timeout-ms="2000" hidden>
     <div class="stage-bar">
       <div class="stage-bar-left">
         <button id="btn-stage-exit" class="btn-secondary-sm" type="button">
@@ -1858,6 +1892,15 @@ kbd {
             <path d="M11 10v3H3V5h3"></path>
           </svg>
         </a>
+      </div>
+    </div>
+    <div id="stage-exit-prompt" class="stage-exit-prompt" role="alertdialog" aria-modal="false" aria-labelledby="stage-exit-prompt-msg" hidden>
+      <span id="stage-exit-prompt-msg" class="stage-exit-msg">Saving world before closing…</span>
+      <div class="stage-exit-actions">
+        <button id="btn-stage-exit-stay" class="btn-secondary-sm" type="button">Keep Playing</button>
+        <button id="btn-stage-exit-confirm" class="btn-secondary-sm" type="button" hidden>Save &amp; Exit</button>
+        <button id="btn-stage-exit-retry" class="btn-secondary-sm" type="button" hidden>Retry Save &amp; Exit</button>
+        <button id="btn-stage-exit-discard" class="btn-secondary-sm btn-stage-danger" type="button" hidden>Discard &amp; Exit</button>
       </div>
     </div>
     <iframe id="game-iframe" class="stage-iframe" title="SelûneCraft v2 WebGL2 Voxel Game" src="about:blank" allow="fullscreen; autoplay"></iframe>
@@ -1893,6 +1936,13 @@ kbd {
     const stageShell = document.getElementById("stage-shell");
     const stageIframe = document.getElementById("game-iframe");
     const stageExitBtn = document.getElementById("btn-stage-exit");
+    const stageExitBtnLabel = stageExitBtn?.querySelector("span");
+    const stageExitPrompt = document.getElementById("stage-exit-prompt");
+    const stageExitPromptMsg = document.getElementById("stage-exit-prompt-msg");
+    const stageExitStayBtn = document.getElementById("btn-stage-exit-stay");
+    const stageExitConfirmBtn = document.getElementById("btn-stage-exit-confirm");
+    const stageExitRetryBtn = document.getElementById("btn-stage-exit-retry");
+    const stageExitDiscardBtn = document.getElementById("btn-stage-exit-discard");
     const stageOpenTab = document.getElementById("stage-open-tab");
     const stageBadge = document.getElementById("stage-seed-badge");
     const copyFeedback = document.getElementById("copy-status");
@@ -2158,11 +2208,214 @@ kbd {
       if (ostPlayBtn) ostPlayBtn.disabled = false;
     }
 
+    // --- Acknowledged Safe Iframe Close State Machine (SC2-NAV-013) ---
+    const EXIT_ACK_TIMEOUT_MS = 2000;
+    const ESCAPE_LOCK_GUARD_MS = 250;
+    let iframeLoaded = false;
+    let iframePointerLocked = false;
+    let iframePlaying = false;
+    let lastLockReleaseMs = -1e9;
+    let stageExitState = "none"; // none | confirm | requested | saved | failed | user-discard | closed
+    let exitRequestId = 0;
+    let exitAckTimer = null;
+
+    function getPostMessageOrigin() {
+      return window.location.origin && window.location.origin !== "null"
+        ? window.location.origin
+        : "*";
+    }
+
+    function clearExitAckTimer() {
+      if (exitAckTimer !== null) {
+        window.clearTimeout(exitAckTimer);
+        exitAckTimer = null;
+      }
+    }
+
+    function setExitButtonPending(pending) {
+      if (stageExitBtn) stageExitBtn.setAttribute("aria-busy", String(Boolean(pending)));
+      if (stageExitBtnLabel) stageExitBtnLabel.textContent = pending ? "Saving…" : "Exit to Launcher";
+    }
+
+    function hideExitPrompt() {
+      if (stageExitPrompt) stageExitPrompt.hidden = true;
+      if (stageExitConfirmBtn) stageExitConfirmBtn.hidden = true;
+      if (stageExitRetryBtn) stageExitRetryBtn.hidden = true;
+      if (stageExitDiscardBtn) stageExitDiscardBtn.hidden = true;
+    }
+
+    function showExitPrompt({ message, showConfirm = false, showRetry = false, showDiscard = false, focusBtn = null }) {
+      if (stageExitPromptMsg) stageExitPromptMsg.textContent = message;
+      if (stageExitConfirmBtn) stageExitConfirmBtn.hidden = !showConfirm;
+      if (stageExitRetryBtn) stageExitRetryBtn.hidden = !showRetry;
+      if (stageExitDiscardBtn) stageExitDiscardBtn.hidden = !showDiscard;
+      if (stageExitPrompt) stageExitPrompt.hidden = false;
+      if (focusBtn && !focusBtn.hidden) {
+        try { focusBtn.focus({ preventScroll: true }); } catch {}
+      }
+    }
+
+    function isIframePointerLocked() {
+      if (document.pointerLockElement) return true;
+      if (iframePointerLocked) return true;
+      try {
+        const doc = stageIframe?.contentDocument;
+        if (doc && doc.pointerLockElement) return true;
+        const dbg = stageIframe?.contentWindow?.__selunecraftInputDebug?.();
+        if (dbg && (dbg.domLocked || dbg.effectiveLocked)) return true;
+      } catch {
+        // ignore cross-origin access errors
+      }
+      return false;
+    }
+
+    function isIframeGameplayActive() {
+      if (isIframePointerLocked() || iframePlaying) return true;
+      try {
+        const doc = stageIframe?.contentDocument;
+        if (!doc) return iframeLoaded;
+        const title = doc.getElementById("title-overlay");
+        if (title) return title.classList.contains("hidden");
+      } catch {
+        return iframeLoaded;
+      }
+      return iframeLoaded;
+    }
+
+    function cancelStageExit() {
+      clearExitAckTimer();
+      exitRequestId += 1;
+      stageExitState = "none";
+      if (stageShell) stageShell.dataset.exitState = "none";
+      setExitButtonPending(false);
+      hideExitPrompt();
+      try { stageIframe?.focus({ preventScroll: true }); } catch {}
+      try { stageIframe?.contentWindow?.focus?.(); } catch {}
+    }
+
+    function enterExitFailureState(message) {
+      clearExitAckTimer();
+      stageExitState = "failed";
+      if (stageShell) stageShell.dataset.exitState = "failed";
+      setExitButtonPending(false);
+      showExitPrompt({
+        message,
+        showConfirm: false,
+        showRetry: true,
+        showDiscard: true,
+        focusBtn: stageExitRetryBtn || stageExitStayBtn,
+      });
+    }
+
+    function showExitConfirmPrompt() {
+      clearExitAckTimer();
+      stageExitState = "confirm";
+      if (stageShell) stageShell.dataset.exitState = "confirm";
+      setExitButtonPending(false);
+      showExitPrompt({
+        message: "Leave SelûneCraft and return to the launcher? Your world will be saved before closing.",
+        showConfirm: true,
+        showRetry: false,
+        showDiscard: false,
+        focusBtn: stageExitStayBtn,
+      });
+    }
+
+    function finalizeCloseEmbeddedStage(reason = "closed") {
+      clearExitAckTimer();
+      exitRequestId += 1;
+      setExitButtonPending(false);
+      hideExitPrompt();
+      if (!stageShell || stageShell.hidden) return;
+      stageExitState = reason;
+      stageShell.dataset.exitState = reason;
+      stageShell.hidden = true;
+      document.body.classList.remove("stage-active");
+      iframeLoaded = false;
+      iframePointerLocked = false;
+      iframePlaying = false;
+      if (stageIframe) stageIframe.setAttribute("src", "about:blank");
+      if (launchEmbedBtn) launchEmbedBtn.focus();
+    }
+
+    function requestCloseEmbeddedStage() {
+      if (!stageShell || stageShell.hidden) return;
+      if (stageExitState === "requested") return;
+      const src = stageIframe?.getAttribute("src") || "";
+      const childWin = stageIframe?.contentWindow;
+      if (!stageIframe || !childWin || !src || src === "about:blank" || !iframeLoaded) {
+        finalizeCloseEmbeddedStage("closed");
+        return;
+      }
+      clearExitAckTimer();
+      const reqId = ++exitRequestId;
+      stageExitState = "requested";
+      stageShell.dataset.exitState = "requested";
+      setExitButtonPending(true);
+      showExitPrompt({
+        message: "Saving world before exiting…",
+        showConfirm: false,
+        showRetry: false,
+        showDiscard: false,
+      });
+      try {
+        childWin.postMessage({ type: "selunecraft:request-exit", requestId: reqId }, getPostMessageOrigin());
+      } catch {
+        enterExitFailureState("Unable to contact the live game to confirm save. Keep playing, retry, or discard unsaved changes.");
+        return;
+      }
+      exitAckTimer = window.setTimeout(() => {
+        if (stageExitState !== "requested" || exitRequestId !== reqId) return;
+        enterExitFailureState("World save did not confirm within 2 seconds. Keep playing, retry saving, or discard unsaved changes to exit.");
+      }, EXIT_ACK_TIMEOUT_MS);
+    }
+
+    document.addEventListener("pointerlockchange", () => {
+      if (!document.pointerLockElement) lastLockReleaseMs = performance.now();
+    });
+
+    window.addEventListener("message", (ev) => {
+      if (!stageIframe || ev.source !== stageIframe.contentWindow) return;
+      if (window.location.origin && window.location.origin !== "null" && ev.origin !== window.location.origin) return;
+      const data = ev.data;
+      if (!data || typeof data !== "object") return;
+      if (data.type === "selunecraft:pointer-lock") {
+        const wasLocked = iframePointerLocked;
+        iframePointerLocked = Boolean(data.locked);
+        if (wasLocked && !iframePointerLocked) lastLockReleaseMs = performance.now();
+        return;
+      }
+      if (data.type === "selunecraft:gameplay-state") {
+        if (typeof data.playing === "boolean") iframePlaying = data.playing;
+        if (typeof data.locked === "boolean") {
+          const wasLocked = iframePointerLocked;
+          iframePointerLocked = data.locked;
+          if (wasLocked && !iframePointerLocked) lastLockReleaseMs = performance.now();
+        }
+        return;
+      }
+      if (data.type === "selunecraft:exit-ready") {
+        if (stageExitState !== "requested") return;
+        if (data.requestId !== undefined && data.requestId !== exitRequestId) return;
+        clearExitAckTimer();
+        const saveFailed = data.ok === false || data.saved === false || Boolean(data.error);
+        if (saveFailed) {
+          const reason = typeof data.error === "string" && data.error.trim()
+            ? `World save failed: ${data.error.trim()}. Keep playing, retry saving, or discard unsaved changes.`
+            : "World save failed before closing. Keep playing, retry saving, or discard unsaved changes to exit.";
+          enterExitFailureState(reason);
+          return;
+        }
+        finalizeCloseEmbeddedStage("saved");
+      }
+    });
+
     if (stageIframe) {
       stageIframe.addEventListener("load", () => {
         if (!stageShell || stageShell.hidden) return;
         const src = stageIframe.getAttribute("src") || "";
         if (!src || src === "about:blank") return;
+        iframeLoaded = true;
         // Hand keyboard focus cleanly to the embedded game iframe so W/T/Space reach SelûneCraft immediately
         if (document.activeElement === stageExitBtn || document.activeElement === document.body || document.activeElement === launchEmbedBtn) {
           try { stageIframe.focus({ preventScroll: true }); } catch {}
@@ -2178,6 +2431,15 @@ kbd {
         window.location.href = url;
         return;
       }
+      clearExitAckTimer();
+      exitRequestId += 1;
+      stageExitState = "none";
+      iframeLoaded = false;
+      iframePointerLocked = false;
+      iframePlaying = false;
+      setExitButtonPending(false);
+      hideExitPrompt();
+      stageShell.dataset.exitState = "none";
       if (stageBadge) {
         stageBadge.textContent = mbt.lc_stage_badge(cfg.seed, cfg.mode, cfg.difficulty, cfg.tod, cfg.bench);
       }
@@ -2186,14 +2448,6 @@ kbd {
       stageShell.hidden = false;
       document.body.classList.add("stage-active");
       try { stageIframe.focus({ preventScroll: true }); } catch {}
-    }
-
-    function closeEmbeddedStage() {
-      if (!stageShell || stageShell.hidden) return;
-      stageShell.hidden = true;
-      document.body.classList.remove("stage-active");
-      if (stageIframe) stageIframe.setAttribute("src", "about:blank");
-      if (launchEmbedBtn) launchEmbedBtn.focus();
     }
 
     if (themeToggle) {
@@ -2228,9 +2482,27 @@ kbd {
     if (benchCheckbox) benchCheckbox.addEventListener("change", () => syncLaunchTargets());
     if (launchEmbedBtn) launchEmbedBtn.addEventListener("click", () => openEmbeddedStage());
     if (launchTabLink) launchTabLink.addEventListener("click", () => pauseOstPlayer());
-    if (stageExitBtn) stageExitBtn.addEventListener("click", () => closeEmbeddedStage());
+    if (stageExitBtn) stageExitBtn.addEventListener("click", () => requestCloseEmbeddedStage());
+    if (stageExitStayBtn) stageExitStayBtn.addEventListener("click", () => cancelStageExit());
+    if (stageExitConfirmBtn) stageExitConfirmBtn.addEventListener("click", () => requestCloseEmbeddedStage());
+    if (stageExitRetryBtn) stageExitRetryBtn.addEventListener("click", () => requestCloseEmbeddedStage());
+    if (stageExitDiscardBtn) stageExitDiscardBtn.addEventListener("click", () => finalizeCloseEmbeddedStage("user-discard"));
     document.addEventListener("keydown", (ev) => {
-      if (ev.key === "Escape" && stageShell && !stageShell.hidden) closeEmbeddedStage();
+      if (ev.key !== "Escape" || ev.repeat || !stageShell || stageShell.hidden) return;
+      if (isIframePointerLocked() || performance.now() - lastLockReleaseMs < ESCAPE_LOCK_GUARD_MS) return;
+      if (stageExitState === "confirm" || stageExitState === "failed") {
+        ev.preventDefault();
+        cancelStageExit();
+        return;
+      }
+      if (stageExitState === "requested") return;
+      if (isIframeGameplayActive()) {
+        ev.preventDefault();
+        showExitConfirmPrompt();
+        return;
+      }
+      ev.preventDefault();
+      requestCloseEmbeddedStage();
     });
 
     for (const btn of Array.from(document.querySelectorAll(".copy-btn[data-copy]"))) {
