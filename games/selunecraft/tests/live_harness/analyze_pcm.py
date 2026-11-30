@@ -1,0 +1,1388 @@
+#!/usr/bin/env python3
+"""Pure Python 3 stdlib PipeWire PCM & DSP analyzer for SeluneCraft live harness.
+
+Implements Layer 1 DSP gates from SOL-NAV-AUDIO-MODELING-SPEC.md Section 6:
+  1. Two-pulse UI sync detector (500 ms spacing within 25 ms, alignment <10 ms).
+  2. 20 ms window / 10 ms hop stereo (L & R) and mono RMS music continuity
+     (zero unexpected active dropouts >40 ms below -55 dBFS checking BOTH L & R,
+     mean active RMS >= -32 dBFS, p05 >= -46 dBFS).
+  3. Bounded zero-sample run detector (zero runs >= 64 consecutive zero frames
+     bounded by active PCM).
+  4. Clipping detector (samples >= 32766 or <= -32767 or reconstructed peak >= 0 dBFS).
+  5. Isolated SFX gate (baseline < -65 dBFS; >=4 footsteps > -32, air swing > -30,
+     mob hit > -28, mining contact + >=2 stages + break > -30 within 150 ms windows).
+  6. Mixed SFX 1.5-8 kHz biquad bandpass transient crest (>= +3.0 dB steps/mining,
+     >= +3.5 dB combat vs local 500 ms pre-cue OST baseline).
+  7. pw-top 1 Hz snapshot parser checking Chromium & selected sink error deltas == 0.
+"""
+
+from __future__ import annotations
+
+import argparse
+import array
+import json
+import math
+import operator
+import re
+import struct
+import sys
+import wave
+from pathlib import Path
+from typing import Any
+
+EPS_POWER = 1e-12
+FULL_SCALE = 32768.0
+FULL_SCALE_SQ = FULL_SCALE * FULL_SCALE
+
+
+def power_to_dbfs(mean_sq: float) -> float:
+    ratio = mean_sq / FULL_SCALE_SQ
+    if ratio <= EPS_POWER:
+        return -120.0
+    return 10.0 * math.log10(ratio)
+
+
+def amp_to_dbfs(amp: float) -> float:
+    ratio = abs(amp) / FULL_SCALE
+    if ratio <= 1e-6:
+        return -120.0
+    return 20.0 * math.log10(ratio)
+
+
+def percentile(sorted_vals: list[float], p: float) -> float:
+    if not sorted_vals:
+        return -120.0
+    if len(sorted_vals) == 1:
+        return sorted_vals[0]
+    idx = (p / 100.0) * (len(sorted_vals) - 1)
+    lo = int(math.floor(idx))
+    hi = min(len(sorted_vals) - 1, lo + 1)
+    frac = idx - lo
+    return sorted_vals[lo] * (1.0 - frac) + sorted_vals[hi] * frac
+
+
+def read_wav_s16(path: str | Path) -> dict[str, Any]:
+    with wave.open(str(path), "rb") as wf:
+        nchannels = wf.getnchannels()
+        sampwidth = wf.getsampwidth()
+        framerate = wf.getframerate()
+        nframes = wf.getnframes()
+        raw_bytes = wf.readframes(nframes)
+
+    if sampwidth != 2:
+        raise ValueError(f"Expected 16-bit PCM (sampwidth=2), got sampwidth={sampwidth}")
+    if nchannels not in (1, 2):
+        raise ValueError(f"Expected mono or stereo WAV, got nchannels={nchannels}")
+
+    samples = array.array("h")
+    samples.frombytes(raw_bytes)
+    if sys.byteorder != "little":
+        samples.byteswap()
+
+    if nchannels == 2:
+        left = samples[0::2]
+        right = samples[1::2]
+    else:
+        left = samples
+        right = samples
+
+    actual_frames = len(left)
+    return {
+        "path": str(path),
+        "nchannels": nchannels,
+        "sampwidth": sampwidth,
+        "framerate": framerate,
+        "nframes": actual_frames,
+        "duration_ms": (actual_frames / float(framerate)) * 1000.0 if framerate > 0 else 0.0,
+        "raw_bytes": raw_bytes,
+        "samples": samples,
+        "left": left,
+        "right": right,
+    }
+
+
+def make_biquad_butterworth(kind: str, fc_hz: float, fs_hz: float) -> tuple[float, float, float, float, float]:
+    """Return normalized RBJ Butterworth biquad coefficients (b0, b1, b2, a1, a2)."""
+    w0 = 2.0 * math.pi * fc_hz / fs_hz
+    cos_w0 = math.cos(w0)
+    sin_w0 = math.sin(w0)
+    q = 1.0 / math.sqrt(2.0)
+    alpha = sin_w0 / (2.0 * q)
+
+    if kind == "hpf":
+        b0 = (1.0 + cos_w0) * 0.5
+        b1 = -(1.0 + cos_w0)
+        b2 = (1.0 + cos_w0) * 0.5
+    elif kind == "lpf":
+        b0 = (1.0 - cos_w0) * 0.5
+        b1 = 1.0 - cos_w0
+        b2 = (1.0 - cos_w0) * 0.5
+    else:
+        raise ValueError(f"Unsupported biquad kind: {kind}")
+
+    a0 = 1.0 + alpha
+    a1 = -2.0 * cos_w0
+    a2 = 1.0 - alpha
+    return (b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0)
+
+
+def apply_biquad(signal: array.array | list[float], coeffs: tuple[float, float, float, float, float]) -> list[float]:
+    """Direct Form II Transposed biquad filter."""
+    b0, b1, b2, a1, a2 = coeffs
+    z1 = 0.0
+    z2 = 0.0
+    out = [0.0] * len(signal)
+    for i, x in enumerate(signal):
+        xf = float(x)
+        y = b0 * xf + z1
+        z1 = b1 * xf - a1 * y + z2
+        z2 = b2 * xf - a2 * y
+        out[i] = y
+    return out
+
+
+def bandpass_1500_8000(signal: array.array | list[float], fs_hz: float) -> list[float]:
+    hpf = make_biquad_butterworth("hpf", 1500.0, fs_hz)
+    lpf = make_biquad_butterworth("lpf", 8000.0, fs_hz)
+    return apply_biquad(apply_biquad(signal, hpf), lpf)
+
+
+def detect_sync_pulses(
+    left: array.array,
+    right: array.array,
+    fs: int,
+    timeline: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Detect two sync pulses ~500 ms apart and align game clock to WAV clock."""
+    t_pulses = (timeline or {}).get("sync_pulses_ms")
+    if isinstance(t_pulses, list) and len(t_pulses) >= 2:
+        t0_game = float(t_pulses[0])
+        t1_game = float(t_pulses[1])
+        expected_spacing = t1_game - t0_game
+    else:
+        t0_game = None
+        t1_game = None
+        expected_spacing = 500.0
+
+    nframes = len(left)
+    duration_ms = (nframes / float(fs)) * 1000.0
+    search_win = (timeline or {}).get("sync_search_window_ms")
+    if isinstance(search_win, list) and len(search_win) == 2:
+        search_start_ms = max(0.0, float(search_win[0]))
+        search_end_ms = min(duration_ms, float(search_win[1]))
+    else:
+        search_start_ms = 0.0
+        search_end_ms = min(duration_ms, 15000.0)
+
+    hop_frames = max(1, int(round(fs * 0.001)))  # 1 ms hop (48 frames at 48 kHz)
+    win_hops = 5  # 5 ms sliding RMS window
+    start_f = int(round(search_start_ms * fs / 1000.0))
+    end_f = min(nframes, int(round(search_end_ms * fs / 1000.0)))
+    n_hops = max(0, (end_f - start_f) // hop_frames)
+
+    if n_hops < win_hops + 10:
+        return {
+            "checked": True,
+            "passed": False,
+            "reason": "audio too short for sync pulse detection",
+            "expected_spacing_ms": expected_spacing,
+            "detected_pulses_wav_ms": [],
+            "offset_ms": 0.0,
+            "spacing_ms": None,
+            "spacing_error_ms": None,
+            "alignment_error_ms": None,
+        }
+
+    # Compute 1 ms chunk sum-of-squares for L and R
+    mul = operator.mul
+    ss_l = [0.0] * n_hops
+    ss_r = [0.0] * n_hops
+    for h in range(n_hops):
+        a = start_f + h * hop_frames
+        b = a + hop_frames
+        lc = left[a:b]
+        rc = right[a:b]
+        ss_l[h] = float(sum(map(mul, lc, lc)))
+        ss_r[h] = float(sum(map(mul, rc, rc)))
+
+    # 5 ms sliding RMS (stereo max of L and R)
+    win_frames = win_hops * hop_frames
+    env_db: list[float] = []
+    acc_l = sum(ss_l[:win_hops])
+    acc_r = sum(ss_r[:win_hops])
+    for h in range(n_hops - win_hops + 1):
+        if h > 0:
+            acc_l += ss_l[h + win_hops - 1] - ss_l[h - 1]
+            acc_r += ss_r[h + win_hops - 1] - ss_r[h - 1]
+        db_l = power_to_dbfs(acc_l / win_frames)
+        db_r = power_to_dbfs(acc_r / win_frames)
+        env_db.append(db_l if db_l >= db_r else db_r)
+
+    # Identify discrete short bursts (5 ms .. 220 ms) rising sharply above local pre-burst floor
+    sorted_env = sorted(env_db)
+    floor_db = percentile(sorted_env, 25.0)
+    thresh_db = max(floor_db + 12.0, -40.0)
+
+    bursts: list[dict[str, float]] = []
+    i = 0
+    n_env = len(env_db)
+    while i < n_env:
+        if env_db[i] >= thresh_db:
+            j = i
+            peak_db = env_db[i]
+            while j < n_env and env_db[j] >= thresh_db - 4.0:
+                if env_db[j] > peak_db:
+                    peak_db = env_db[j]
+                j += 1
+            burst_len_ms = j - i
+            # Short pulse burst check: 5..250 ms and sharp rise over preceding 40 ms
+            pre_start = max(0, i - 45)
+            pre_end = max(0, i - 5)
+            pre_floor = (
+                percentile(sorted(env_db[pre_start:pre_end]), 50.0)
+                if pre_end > pre_start
+                else floor_db
+            )
+            if 5 <= burst_len_ms <= 250 and (peak_db - pre_floor) >= 10.0:
+                # Find rising-edge onset crossing (peak_db - 6 dB)
+                onset_idx = i
+                edge_thresh = max(thresh_db, peak_db - 6.0)
+                for k in range(i, min(j, i + 30)):
+                    if env_db[k] >= edge_thresh:
+                        onset_idx = k
+                        break
+                # Add +2.5 ms? No: 5 ms window centered at onset_idx + 2.5 ms first crosses -6 dB
+                # right when ~25% of the window overlaps the pulse, i.e., onset is near onset_idx + 2 ms.
+                # Even better: refine onset to exact 1 ms sub-chunk crossing -6 dB of burst peak!
+                chunk_peak = max(
+                    max(ss_l[i : min(j + win_hops, n_hops)]),
+                    max(ss_r[i : min(j + win_hops, n_hops)]),
+                )
+                chunk_edge = chunk_peak * 0.25  # -6 dB power
+                exact_hop = onset_idx
+                for k in range(max(0, i - 2), min(n_hops, j + win_hops)):
+                    if max(ss_l[k], ss_r[k]) >= chunk_edge:
+                        exact_hop = k
+                        break
+                onset_ms = search_start_ms + (exact_hop * hop_frames / float(fs)) * 1000.0
+                bursts.append(
+                    {
+                        "onset_ms": round(onset_ms, 2),
+                        "duration_ms": float(burst_len_ms),
+                        "peak_dbfs": round(peak_db, 2),
+                    }
+                )
+            i = j + 1
+        else:
+            i += 1
+
+    if len(bursts) < 2:
+        return {
+            "checked": True,
+            "passed": False,
+            "reason": f"expected 2 sync pulses, detected {len(bursts)}",
+            "expected_spacing_ms": expected_spacing,
+            "detected_pulses_wav_ms": [b["onset_ms"] for b in bursts],
+            "candidate_bursts": bursts,
+            "offset_ms": 0.0,
+            "spacing_ms": None,
+            "spacing_error_ms": None,
+            "alignment_error_ms": None,
+        }
+
+    # Find pair closest to expected_spacing (~500 ms) with minimum separation >= 200 ms
+    best_pair: tuple[dict[str, float], dict[str, float]] | None = None
+    best_err = float("inf")
+    for idx_a in range(len(bursts)):
+        for idx_b in range(idx_a + 1, len(bursts)):
+            sp = bursts[idx_b]["onset_ms"] - bursts[idx_a]["onset_ms"]
+            if sp < 150.0:
+                continue
+            err = abs(sp - expected_spacing)
+            if err < best_err:
+                best_err = err
+                best_pair = (bursts[idx_a], bursts[idx_b])
+
+    if best_pair is None:
+        return {
+            "checked": True,
+            "passed": False,
+            "reason": "no valid sync pulse pair separated by >=150 ms",
+            "expected_spacing_ms": expected_spacing,
+            "detected_pulses_wav_ms": [b["onset_ms"] for b in bursts],
+            "offset_ms": 0.0,
+            "spacing_ms": None,
+            "spacing_error_ms": None,
+            "alignment_error_ms": None,
+        }
+
+    p0 = best_pair[0]["onset_ms"]
+    p1 = best_pair[1]["onset_ms"]
+    spacing_ms = p1 - p0
+    spacing_err = abs(spacing_ms - expected_spacing)
+    spacing_nominal_err = abs(spacing_ms - 500.0)
+
+    if t0_game is not None and t1_game is not None:
+        offset_ms = 0.5 * ((p0 - t0_game) + (p1 - t1_game))
+        align_err = max(abs((p0 - offset_ms) - t0_game), abs((p1 - offset_ms) - t1_game))
+    else:
+        offset_ms = 0.0
+        align_err = spacing_err * 0.5
+
+    # If timeline also specifies an expected WAV pulse pair (for calibration tests), verify it too
+    exp_wav = (timeline or {}).get("expected_wav_pulses_ms")
+    if isinstance(exp_wav, list) and len(exp_wav) >= 2:
+        wav_err = max(abs(p0 - float(exp_wav[0])), abs(p1 - float(exp_wav[1])))
+        align_err = max(align_err, wav_err)
+
+    passed = spacing_err <= 25.0 and spacing_nominal_err <= 25.0 and align_err < 10.0
+    reason = (
+        "sync pulse spacing and alignment within spec"
+        if passed
+        else f"spacing_err={spacing_err:.2f}ms (max 25), align_err={align_err:.2f}ms (max <10)"
+    )
+
+    return {
+        "checked": True,
+        "passed": passed,
+        "reason": reason,
+        "expected_spacing_ms": expected_spacing,
+        "detected_pulses_wav_ms": [round(p0, 2), round(p1, 2)],
+        "spacing_ms": round(spacing_ms, 2),
+        "spacing_error_ms": round(spacing_err, 2),
+        "offset_ms": round(offset_ms, 2),
+        "alignment_error_ms": round(align_err, 2),
+        "candidate_burst_count": len(bursts),
+    }
+
+
+def compute_rms_windows(
+    left: array.array, right: array.array, fs: int
+) -> list[dict[str, float]]:
+    """Compute 20 ms window / 10 ms hop L, R, mono, and stereo RMS in dBFS."""
+    hop_frames = int(round(fs * 0.010))  # 480 frames at 48 kHz
+    win_frames = hop_frames * 2  # 960 frames (20 ms)
+    nframes = len(left)
+    n_hops = nframes // hop_frames
+    if n_hops < 2:
+        return []
+
+    mul = operator.mul
+    ss_l = [0.0] * n_hops
+    ss_r = [0.0] * n_hops
+    ss_m = [0.0] * n_hops
+
+    for h in range(n_hops):
+        a = h * hop_frames
+        b = a + hop_frames
+        lc = left[a:b]
+        rc = right[a:b]
+        sl = float(sum(map(mul, lc, lc)))
+        sr = float(sum(map(mul, rc, rc)))
+        slr = float(sum(map(mul, lc, rc)))
+        ss_l[h] = sl
+        ss_r[h] = sr
+        # mono = 0.5 * (L + R) => mono^2 = 0.25 * (L^2 + R^2 + 2*L*R)
+        ss_m[h] = max(0.0, 0.25 * (sl + sr + 2.0 * slr))
+
+    windows: list[dict[str, float]] = []
+    inv_win = 1.0 / float(win_frames)
+    for w in range(n_hops - 1):
+        pl = (ss_l[w] + ss_l[w + 1]) * inv_win
+        pr = (ss_r[w] + ss_r[w + 1]) * inv_win
+        pm = (ss_m[w] + ss_m[w + 1]) * inv_win
+        p_stereo = 0.5 * (pl + pr)
+
+        db_l = power_to_dbfs(pl)
+        db_r = power_to_dbfs(pr)
+        db_m = power_to_dbfs(pm)
+        db_max = db_l if db_l >= db_r else db_r
+        db_stereo = power_to_dbfs(p_stereo)
+
+        start_ms = w * 10.0
+        windows.append(
+            {
+                "start_ms": start_ms,
+                "end_ms": start_ms + 20.0,
+                "mid_ms": start_ms + 10.0,
+                "rms_l_db": db_l,
+                "rms_r_db": db_r,
+                "rms_mono_db": db_m,
+                "stereo_max_db": db_max,
+                "stereo_power_db": db_stereo,
+                "stereo_power": p_stereo,
+            }
+        )
+    return windows
+
+
+def _interval_contains(intervals: list[tuple[float, float]], t_ms: float) -> bool:
+    for a, b in intervals:
+        if a <= t_ms <= b:
+            return True
+    return False
+
+
+def _intervals_overlap(a0: float, a1: float, b0: float, b1: float) -> bool:
+    return a0 < b1 and b0 < a1
+
+
+def resolve_intervals(
+    raw_list: list[Any] | None, offset_ms: float, already_wav_clock: bool
+) -> list[tuple[float, float]]:
+    shift = 0.0 if already_wav_clock else offset_ms
+    out: list[tuple[float, float]] = []
+    if not isinstance(raw_list, list):
+        return out
+    for item in raw_list:
+        if isinstance(item, dict) and "start_ms" in item and "end_ms" in item:
+            out.append((float(item["start_ms"]) + shift, float(item["end_ms"]) + shift))
+        elif isinstance(item, list) and len(item) == 2:
+            out.append((float(item[0]) + shift, float(item[1]) + shift))
+    return out
+
+
+def analyze_music_continuity(
+    windows: list[dict[str, float]],
+    active_intervals: list[tuple[float, float]],
+    excluded_intervals: list[tuple[float, float]],
+    sync_end_ms: float,
+) -> dict[str, Any]:
+    if not windows:
+        return {
+            "passed": False,
+            "reason": "no 20 ms RMS windows computed",
+            "active_window_count": 0,
+            "unexpected_dropouts_over_40ms": [],
+            "downmix_cancellation_windows": 0,
+            "mean_active_rms_dbfs": -120.0,
+            "p05_active_rms_dbfs": -120.0,
+        }
+
+    # If no explicit active intervals were supplied, auto-detect from active span after sync pulses
+    effective_active = list(active_intervals)
+    auto_detected = False
+    if not effective_active:
+        auto_detected = True
+        loud_indices = [
+            idx
+            for idx, w in enumerate(windows)
+            if w["mid_ms"] >= sync_end_ms
+            and not _interval_contains(excluded_intervals, w["mid_ms"])
+            and w["stereo_max_db"] >= -55.0
+        ]
+        if loud_indices:
+            effective_active = [
+                (windows[loud_indices[0]]["start_ms"], windows[loud_indices[-1]]["end_ms"])
+            ]
+
+    active_windows: list[dict[str, float]] = []
+    dropouts: list[dict[str, Any]] = []
+    downmix_cancel_count = 0
+
+    for iv_start, iv_end in effective_active:
+        iv_wins = [
+            w
+            for w in windows
+            if w["start_ms"] >= iv_start - 1e-6
+            and w["end_ms"] <= iv_end + 1e-6
+            and not _interval_contains(excluded_intervals, w["mid_ms"])
+        ]
+        if not iv_wins:
+            continue
+        active_windows.extend(iv_wins)
+
+        run_start: int | None = None
+        for idx, w in enumerate(iv_wins):
+            # Check BOTH L and R before flagging dropout!
+            if w["rms_mono_db"] < -55.0 and w["stereo_max_db"] >= -55.0:
+                downmix_cancel_count += 1
+            is_drop = w["rms_l_db"] < -55.0 and w["rms_r_db"] < -55.0
+            if is_drop:
+                if run_start is None:
+                    run_start = idx
+            else:
+                if run_start is not None:
+                    run_len = idx - run_start
+                    dur_ms = (run_len - 1) * 10.0 + 20.0
+                    if dur_ms > 40.0:
+                        seg = iv_wins[run_start:idx]
+                        dropouts.append(
+                            {
+                                "start_ms": round(seg[0]["start_ms"], 1),
+                                "end_ms": round(seg[-1]["end_ms"], 1),
+                                "duration_ms": round(dur_ms, 1),
+                                "min_stereo_max_dbfs": round(
+                                    min(x["stereo_max_db"] for x in seg), 2
+                                ),
+                            }
+                        )
+                    run_start = None
+        if run_start is not None:
+            run_len = len(iv_wins) - run_start
+            dur_ms = (run_len - 1) * 10.0 + 20.0
+            if dur_ms > 40.0:
+                seg = iv_wins[run_start:]
+                dropouts.append(
+                    {
+                        "start_ms": round(seg[0]["start_ms"], 1),
+                        "end_ms": round(seg[-1]["end_ms"], 1),
+                        "duration_ms": round(dur_ms, 1),
+                        "min_stereo_max_dbfs": round(
+                            min(x["stereo_max_db"] for x in seg), 2
+                        ),
+                    }
+                )
+
+    if not active_windows:
+        return {
+            "passed": False,
+            "reason": "no active windows found in audio",
+            "auto_detected_active_intervals": auto_detected,
+            "active_window_count": 0,
+            "unexpected_dropouts_over_40ms": [],
+            "downmix_cancellation_windows": downmix_cancel_count,
+            "mean_active_rms_dbfs": -120.0,
+            "p05_active_rms_dbfs": -120.0,
+        }
+
+    mean_power = sum(w["stereo_power"] for w in active_windows) / float(len(active_windows))
+    mean_rms_db = power_to_dbfs(mean_power)
+    sorted_db = sorted(w["stereo_power_db"] for w in active_windows)
+    p05_db = percentile(sorted_db, 5.0)
+    min_db = sorted_db[0]
+
+    passed = (
+        len(dropouts) == 0
+        and mean_rms_db >= -32.0
+        and p05_db >= -46.0
+    )
+    failures: list[str] = []
+    if dropouts:
+        failures.append(f"{len(dropouts)} dropout(s) >40ms below -55 dBFS")
+    if mean_rms_db < -32.0:
+        failures.append(f"mean active RMS {mean_rms_db:.2f} dBFS < -32.0 dBFS")
+    if p05_db < -46.0:
+        failures.append(f"p05 active RMS {p05_db:.2f} dBFS < -46.0 dBFS")
+
+    return {
+        "passed": passed,
+        "reason": "music continuity within thresholds" if passed else "; ".join(failures),
+        "auto_detected_active_intervals": auto_detected,
+        "active_window_count": len(active_windows),
+        "unexpected_dropouts_over_40ms": dropouts,
+        "dropout_count_over_40ms": len(dropouts),
+        "downmix_cancellation_windows": downmix_cancel_count,
+        "mean_active_rms_dbfs": round(mean_rms_db, 2),
+        "p05_active_rms_dbfs": round(p05_db, 2),
+        "min_active_rms_dbfs": round(min_db, 2),
+    }
+
+
+def detect_bounded_zero_runs(
+    raw_bytes: bytes,
+    left: array.array,
+    right: array.array,
+    nchannels: int,
+    fs: int,
+    active_intervals: list[tuple[float, float]],
+    excluded_intervals: list[tuple[float, float]],
+    min_run_frames: int = 64,
+) -> dict[str, Any]:
+    """Detect runs of >= 64 consecutive zero frames bounded by active PCM."""
+    frame_bytes = nchannels * 2
+    nframes = len(left)
+    zero_frame = b"\x00" * frame_bytes
+    needle = zero_frame * min_run_frames
+    active_sample_thresh = 58  # ~ -55 dBFS peak
+
+    bounded_runs: list[dict[str, Any]] = []
+    search_pos = 0
+    total_bytes = nframes * frame_bytes
+
+    while search_pos < total_bytes:
+        hit = raw_bytes.find(needle, search_pos)
+        if hit == -1:
+            break
+
+        # Align hit upward to frame boundary
+        rem = hit % frame_bytes
+        start_f = (hit + (frame_bytes - rem if rem else 0)) // frame_bytes
+        # Verify start_f is actually a zero frame and expand backward
+        while start_f > 0 and left[start_f - 1] == 0 and right[start_f - 1] == 0:
+            start_f -= 1
+        end_f = start_f
+        while end_f < nframes and left[end_f] == 0 and right[end_f] == 0:
+            end_f += 1
+
+        run_len = end_f - start_f
+        search_pos = max(hit + frame_bytes, end_f * frame_bytes)
+
+        if run_len < min_run_frames:
+            continue
+
+        start_ms = (start_f / float(fs)) * 1000.0
+        end_ms = (end_f / float(fs)) * 1000.0
+
+        # Skip runs inside excluded intervals (intentional mute / stop / isolated-SFX quiet bed)
+        if any(_intervals_overlap(start_ms, end_ms, ex0, ex1) for ex0, ex1 in excluded_intervals):
+            continue
+
+        # If explicit active intervals exist, check whether run falls inside an active interval
+        if active_intervals and not any(
+            _intervals_overlap(start_ms, end_ms, a0, a1) for a0, a1 in active_intervals
+        ):
+            continue
+
+        # Check bounded by active PCM both before start_f and after end_f
+        look = fs * 5  # up to 5 seconds on each side
+        pre_lo = max(0, start_f - look)
+        post_hi = min(nframes, end_f + look)
+        pre_l = left[pre_lo:start_f]
+        pre_r = right[pre_lo:start_f]
+        post_l = left[end_f:post_hi]
+        post_r = right[end_f:post_hi]
+
+        has_pre = bool(pre_l) and (
+            max(abs(max(pre_l)), abs(min(pre_l)), abs(max(pre_r)), abs(min(pre_r)))
+            >= active_sample_thresh
+        )
+        has_post = bool(post_l) and (
+            max(abs(max(post_l)), abs(min(post_l)), abs(max(post_r)), abs(min(post_r)))
+            >= active_sample_thresh
+        )
+
+        if has_pre and has_post:
+            bounded_runs.append(
+                {
+                    "start_frame": start_f,
+                    "end_frame": end_f,
+                    "length_frames": run_len,
+                    "start_ms": round(start_ms, 2),
+                    "end_ms": round(end_ms, 2),
+                    "duration_ms": round((run_len / float(fs)) * 1000.0, 2),
+                }
+            )
+
+    passed = len(bounded_runs) == 0
+    return {
+        "passed": passed,
+        "min_run_threshold_frames": min_run_frames,
+        "bounded_zero_runs_count": len(bounded_runs),
+        "bounded_zero_runs": bounded_runs[:50],
+        "reason": (
+            "zero bounded >=64-sample zero-fill runs"
+            if passed
+            else f"detected {len(bounded_runs)} bounded zero-fill run(s) >= {min_run_frames} frames"
+        ),
+    }
+
+
+def detect_clipping(samples: array.array, left: array.array, right: array.array) -> dict[str, Any]:
+    """Detect s16le sample clipping (>=32766 or <=-32767) and reconstructed >=0 dBFS peak."""
+    if not samples:
+        return {
+            "passed": True,
+            "clipped_sample_count": 0,
+            "max_sample": 0,
+            "min_sample": 0,
+            "sample_peak_dbfs": -120.0,
+            "reconstructed_peak_dbfs": -120.0,
+            "reconstructed_clip_detected": False,
+        }
+
+    max_s = max(samples)
+    min_s = min(samples)
+    peak_abs = max(abs(max_s), abs(min_s))
+    sample_peak_db = amp_to_dbfs(float(peak_abs))
+
+    clipped_count = 0
+    if max_s >= 32766 or min_s <= -32767:
+        # Fast block scan in 4096-sample chunks so we only iterate hot blocks
+        n = len(samples)
+        step = 4096
+        for i in range(0, n, step):
+            blk = samples[i : i + step]
+            if max(blk) >= 32766 or min(blk) <= -32767:
+                for v in blk:
+                    if v >= 32766 or v <= -32767:
+                        clipped_count += 1
+
+    # Reconstructed inter-sample true peak check via Catmull-Rom 4x oversampling around |s| >= 30000
+    reconstructed_peak = float(peak_abs)
+    if peak_abs >= 30000:
+        for ch in (left, right):
+            n = len(ch)
+            step = 4096
+            for base in range(0, n, step):
+                blk = ch[base : base + step]
+                if max(blk) < 30000 and min(blk) > -30000:
+                    continue
+                end = min(n - 2, base + step)
+                start = max(1, base)
+                for idx in range(start, end):
+                    if abs(ch[idx]) < 30000 and abs(ch[idx + 1]) < 30000:
+                        continue
+                    y0 = float(ch[idx - 1])
+                    y1 = float(ch[idx])
+                    y2 = float(ch[idx + 1])
+                    y3 = float(ch[idx + 2])
+                    for t in (0.25, 0.5, 0.75):
+                        t2 = t * t
+                        t3 = t2 * t
+                        val = 0.5 * (
+                            (2.0 * y1)
+                            + (-y0 + y2) * t
+                            + (2.0 * y0 - 5.0 * y1 + 4.0 * y2 - y3) * t2
+                            + (-y0 + 3.0 * y1 - 3.0 * y2 + y3) * t3
+                        )
+                        av = abs(val)
+                        if av > reconstructed_peak:
+                            reconstructed_peak = av
+
+    reconstructed_db = amp_to_dbfs(reconstructed_peak)
+    reconstructed_clip = reconstructed_peak >= FULL_SCALE
+
+    passed = clipped_count == 0 and not reconstructed_clip
+    return {
+        "passed": passed,
+        "clipped_sample_count": clipped_count,
+        "max_sample": max_s,
+        "min_sample": min_s,
+        "sample_peak_dbfs": round(sample_peak_db, 3),
+        "reconstructed_peak_dbfs": round(reconstructed_db, 3),
+        "reconstructed_clip_detected": reconstructed_clip,
+        "reason": (
+            "zero clipped samples and reconstructed peak < 0 dBFS"
+            if passed
+            else f"clipped_samples={clipped_count}, reconstructed_peak={reconstructed_db:.3f} dBFS"
+        ),
+    }
+
+
+def _peak_window_rms_in_range(
+    left: array.array,
+    right: array.array,
+    fs: int,
+    start_ms: float,
+    end_ms: float,
+    win_ms: float = 20.0,
+    hop_ms: float = 5.0,
+) -> float:
+    nframes = len(left)
+    win_f = max(1, int(round(fs * win_ms / 1000.0)))
+    hop_f = max(1, int(round(fs * hop_ms / 1000.0)))
+    a = max(0, int(round(start_ms * fs / 1000.0)))
+    b = min(nframes, int(round(end_ms * fs / 1000.0)))
+    if b - a < win_f:
+        if b <= a:
+            return -120.0
+        lc = left[a:b]
+        rc = right[a:b]
+        mul = operator.mul
+        pl = sum(map(mul, lc, lc)) / float(b - a)
+        pr = sum(map(mul, rc, rc)) / float(b - a)
+        return max(power_to_dbfs(pl), power_to_dbfs(pr))
+
+    mul = operator.mul
+    best_db = -120.0
+    pos = a
+    while pos + win_f <= b:
+        lc = left[pos : pos + win_f]
+        rc = right[pos : pos + win_f]
+        pl = sum(map(mul, lc, lc)) / float(win_f)
+        pr = sum(map(mul, rc, rc)) / float(win_f)
+        db = max(power_to_dbfs(pl), power_to_dbfs(pr))
+        if db > best_db:
+            best_db = db
+        pos += hop_f
+    return best_db
+
+
+def analyze_isolated_sfx(
+    left: array.array,
+    right: array.array,
+    fs: int,
+    iso_cfg: dict[str, Any],
+    offset_ms: float,
+    already_wav_clock: bool,
+) -> dict[str, Any]:
+    shift = 0.0 if already_wav_clock else offset_ms
+    cues_raw = iso_cfg.get("cues", [])
+    cues_wav: list[dict[str, Any]] = []
+    for c in cues_raw:
+        if not isinstance(c, dict) or "time_ms" not in c:
+            continue
+        t_wav = float(c["time_ms"]) + shift
+        cues_wav.append({**c, "wav_ms": t_wav})
+
+    # Compute baseline RMS (music=0, ambience=0, SFX=100)
+    mul = operator.mul
+    baseline_windows = resolve_intervals(
+        iso_cfg.get("baseline_windows_ms"), offset_ms, already_wav_clock
+    )
+    baseline_powers: list[float] = []
+    nframes = len(left)
+
+    if baseline_windows:
+        for b0, b1 in baseline_windows:
+            fa = max(0, int(round(b0 * fs / 1000.0)))
+            fb = min(nframes, int(round(b1 * fs / 1000.0)))
+            if fb > fa:
+                lc = left[fa:fb]
+                rc = right[fa:fb]
+                pl = sum(map(mul, lc, lc)) / float(fb - fa)
+                pr = sum(map(mul, rc, rc)) / float(fb - fa)
+                baseline_powers.append(max(pl, pr))
+    elif isinstance(iso_cfg.get("window_ms"), list) and len(iso_cfg["window_ms"]) == 2:
+        w0 = float(iso_cfg["window_ms"][0]) + shift
+        w1 = float(iso_cfg["window_ms"][1]) + shift
+        t = w0
+        while t + 50.0 <= w1:
+            if all(abs((t + 25.0) - c["wav_ms"]) > 220.0 for c in cues_wav):
+                fa = max(0, int(round(t * fs / 1000.0)))
+                fb = min(nframes, int(round((t + 50.0) * fs / 1000.0)))
+                if fb > fa:
+                    lc = left[fa:fb]
+                    rc = right[fa:fb]
+                    pl = sum(map(mul, lc, lc)) / float(fb - fa)
+                    pr = sum(map(mul, rc, rc)) / float(fb - fa)
+                    baseline_powers.append(max(pl, pr))
+            t += 50.0
+
+    baseline_db = (
+        power_to_dbfs(sum(baseline_powers) / len(baseline_powers))
+        if baseline_powers
+        else -120.0
+    )
+    baseline_ok = bool(baseline_powers) and baseline_db < -65.0
+
+    # Measure each cue within <= 150 ms association window: [wav_ms - 10, wav_ms + 140]
+    results: list[dict[str, Any]] = []
+    counts = {
+        "footstep_pass": 0,
+        "air_swing_pass": 0,
+        "mob_hit_pass": 0,
+        "mining_contact_pass": 0,
+        "mining_stage_pass": 0,
+        "mining_break_pass": 0,
+    }
+    thresholds_by_cat = {
+        "footstep": -32.0,
+        "air_swing": -30.0,
+        "combat_swing": -30.0,
+        "mob_hit": -28.0,
+        "mob_impact": -28.0,
+        "hurt_impact": -28.0,
+        "mining_contact": max(baseline_db + 10.0, -45.0),
+        "mining_stage": -30.0,
+        "mining_break": -30.0,
+    }
+
+    for c in cues_wav:
+        cat = str(c.get("category", "")).lower()
+        t_wav = c["wav_ms"]
+        peak_db = _peak_window_rms_in_range(left, right, fs, t_wav - 10.0, t_wav + 140.0)
+        thresh = thresholds_by_cat.get(cat, -32.0)
+        ok = peak_db > thresh
+        results.append(
+            {
+                "category": cat,
+                "cue_id": c.get("cue_id"),
+                "wav_ms": round(t_wav, 2),
+                "peak_rms_dbfs": round(peak_db, 2),
+                "threshold_dbfs": round(thresh, 2),
+                "passed": ok,
+            }
+        )
+        if not ok:
+            continue
+        if cat == "footstep":
+            counts["footstep_pass"] += 1
+        elif cat in ("air_swing", "combat_swing"):
+            counts["air_swing_pass"] += 1
+        elif cat in ("mob_hit", "mob_impact", "hurt_impact"):
+            counts["mob_hit_pass"] += 1
+        elif cat == "mining_contact":
+            counts["mining_contact_pass"] += 1
+        elif cat == "mining_stage":
+            counts["mining_stage_pass"] += 1
+        elif cat == "mining_break":
+            counts["mining_break_pass"] += 1
+
+    failures: list[str] = []
+    if not baseline_ok:
+        failures.append(f"isolated baseline {baseline_db:.2f} dBFS (require < -65.0 dBFS)")
+    if counts["footstep_pass"] < 4:
+        failures.append(f"footsteps > -32 dBFS: {counts['footstep_pass']}/4")
+    if counts["air_swing_pass"] < 1:
+        failures.append(f"air swing > -30 dBFS: {counts['air_swing_pass']}/1")
+    if counts["mob_hit_pass"] < 1:
+        failures.append(f"mob hit > -28 dBFS: {counts['mob_hit_pass']}/1")
+    if counts["mining_contact_pass"] < 1:
+        failures.append(f"mining contact evidence: {counts['mining_contact_pass']}/1")
+    if counts["mining_stage_pass"] < 2:
+        failures.append(f"mining stages > -30 dBFS: {counts['mining_stage_pass']}/2")
+    if counts["mining_break_pass"] < 1:
+        failures.append(f"mining break > -30 dBFS: {counts['mining_break_pass']}/1")
+
+    passed = len(failures) == 0
+    return {
+        "checked": True,
+        "passed": passed,
+        "reason": "isolated SFX meets all thresholds" if passed else "; ".join(failures),
+        "baseline_rms_dbfs": round(baseline_db, 2),
+        "baseline_passed": baseline_ok,
+        "counts": counts,
+        "cues": results,
+    }
+
+
+def analyze_mixed_sfx(
+    left: array.array,
+    right: array.array,
+    fs: int,
+    mixed_cfg: dict[str, Any],
+    offset_ms: float,
+    already_wav_clock: bool,
+) -> dict[str, Any]:
+    """Evaluate 1.5-8 kHz biquad bandpass transient crest over local 500 ms OST baseline."""
+    shift = 0.0 if already_wav_clock else offset_ms
+    cues_raw = mixed_cfg.get("cues", [])
+    nframes = len(left)
+    mul = operator.mul
+
+    results: list[dict[str, Any]] = []
+    failures: list[str] = []
+
+    for c in cues_raw:
+        if not isinstance(c, dict) or "time_ms" not in c:
+            continue
+        cat = str(c.get("category", "footstep")).lower()
+        t_wav = float(c["time_ms"]) + shift
+
+        # Extract slice [t_wav - 620ms, t_wav + 200ms] (100 ms filter settle + 500 ms baseline + 150 ms cue)
+        slice_start_ms = max(0.0, t_wav - 620.0)
+        slice_end_ms = min((nframes / float(fs)) * 1000.0, t_wav + 200.0)
+        fa = int(round(slice_start_ms * fs / 1000.0))
+        fb = int(round(slice_end_ms * fs / 1000.0))
+        if fb - fa < int(fs * 0.25):
+            failures.append(f"mixed cue {cat}@{t_wav:.1f}ms out of WAV bounds")
+            results.append({"category": cat, "wav_ms": round(t_wav, 2), "passed": False, "reason": "out of bounds"})
+            continue
+
+        bp_l = bandpass_1500_8000(left[fa:fb], float(fs))
+        bp_r = bandpass_1500_8000(right[fa:fb], float(fs))
+
+        # Baseline: 500 ms pre-cue window [t_wav - 520, t_wav - 20]
+        base_a = max(0, int(round((t_wav - 520.0 - slice_start_ms) * fs / 1000.0)))
+        base_b = max(base_a + 1, min(len(bp_l), int(round((t_wav - 20.0 - slice_start_ms) * fs / 1000.0))))
+        bl = bp_l[base_a:base_b]
+        br = bp_r[base_a:base_b]
+        base_p = 0.5 * (sum(map(mul, bl, bl)) + sum(map(mul, br, br))) / float(len(bl))
+        base_db = power_to_dbfs(base_p)
+
+        # Peak 20 ms window (5 ms hop) inside 150 ms cue window [t_wav - 10, t_wav + 140]
+        cue_a = max(0, int(round((t_wav - 10.0 - slice_start_ms) * fs / 1000.0)))
+        cue_b = min(len(bp_l), int(round((t_wav + 140.0 - slice_start_ms) * fs / 1000.0)))
+        win_f = int(round(fs * 0.020))
+        hop_f = int(round(fs * 0.005))
+        peak_db = -120.0
+        pos = cue_a
+        while pos + win_f <= cue_b:
+            wl = bp_l[pos : pos + win_f]
+            wr = bp_r[pos : pos + win_f]
+            wp = 0.5 * (sum(map(mul, wl, wl)) + sum(map(mul, wr, wr))) / float(win_f)
+            db = power_to_dbfs(wp)
+            if db > peak_db:
+                peak_db = db
+            pos += hop_f
+
+        crest_db = peak_db - base_db
+        is_combat = cat in ("combat", "combat_swing", "combat_glance", "mob_hit", "mob_impact", "hurt_impact")
+        thresh_db = 3.5 if is_combat else 3.0
+        ok = crest_db >= thresh_db
+        if not ok:
+            failures.append(
+                f"{cat}@{t_wav:.1f}ms crest {crest_db:.2f} dB < +{thresh_db:.1f} dB"
+            )
+
+        results.append(
+            {
+                "category": cat,
+                "cue_id": c.get("cue_id"),
+                "engine_event": c.get("engine_event"),
+                "duck_db": c.get("duck_db"),
+                "wav_ms": round(t_wav, 2),
+                "baseline_500ms_bp_dbfs": round(base_db, 2),
+                "peak_bp_dbfs": round(peak_db, 2),
+                "crest_db": round(crest_db, 2),
+                "threshold_db": thresh_db,
+                "passed": ok,
+            }
+        )
+
+    if not results:
+        return {
+            "checked": True,
+            "passed": False,
+            "reason": "mixed_sfx configured with zero cues",
+            "cues": [],
+        }
+
+    passed = len(failures) == 0
+    return {
+        "checked": True,
+        "passed": passed,
+        "reason": "all mixed SFX cues meet bandpass crest thresholds" if passed else "; ".join(failures),
+        "cues": results,
+    }
+
+
+def parse_pw_top_log(
+    log_path: str | Path,
+    sink_name: str | None,
+    audio_mode: str,
+) -> dict[str, Any]:
+    """Parse 1 Hz pw-top -b -n 1 snapshot log and verify zero xrun/error deltas."""
+    text = Path(log_path).read_text(encoding="utf-8", errors="replace")
+    fmt_re = re.compile(
+        r"^(F32LE|F32P|F32BE|S16LE|S16BE|S24LE|S32LE|S24_32LE|U8|S8|IEC958)\s+\d+\s+\d+\s+(.*)$"
+    )
+
+    snapshots = 0
+    nodes: dict[str, dict[str, Any]] = {}
+    quanta_seen: set[int] = set()
+    rates_seen: set[int] = set()
+
+    for raw_line in text.splitlines():
+        s = raw_line.strip()
+        if not s:
+            continue
+        if s.startswith("### SNAPSHOT"):
+            snapshots += 1
+            continue
+        if s.startswith("S ") and "QUANT" in s and "NAME" in s:
+            if snapshots == 0:
+                snapshots = 1
+            continue
+        parts = s.split(None, 9)
+        if len(parts) < 9:
+            continue
+        state, id_s, quant_s, rate_s, _wait, _busy, _wq, _bq, err_s = parts[:9]
+        if not id_s.isdigit():
+            continue
+        tail = parts[9].strip() if len(parts) > 9 else ""
+        name = tail
+        m_fmt = fmt_re.match(tail)
+        if m_fmt:
+            name = m_fmt.group(2).strip()
+        try:
+            err_val = int(err_s)
+        except ValueError:
+            err_val = 0
+        quant_val = int(quant_s) if quant_s.isdigit() else 0
+        rate_val = int(rate_s) if rate_s.isdigit() else 0
+
+        key = f"{id_s}:{name}"
+        if key not in nodes:
+            nodes[key] = {
+                "id": int(id_s),
+                "name": name,
+                "first_err": err_val,
+                "last_err": err_val,
+                "max_err": err_val,
+                "min_err": err_val,
+                "err_delta": 0,
+                "quanta": set(),
+                "rates": set(),
+                "states": set(),
+            }
+        rec = nodes[key]
+        rec["last_err"] = err_val
+        if err_val > rec["max_err"]:
+            rec["max_err"] = err_val
+        if err_val < rec["min_err"]:
+            rec["min_err"] = err_val
+        rec["err_delta"] = rec["max_err"] - rec["first_err"]
+        rec["states"].add(state)
+        if quant_val > 0:
+            rec["quanta"].add(quant_val)
+        if rate_val > 0:
+            rec["rates"].add(rate_val)
+
+    def matches_chromium(n: str) -> bool:
+        low = n.lower()
+        return "chromium" in low or "chrome" in low
+
+    def matches_sink(n: str) -> bool:
+        if sink_name and (n == sink_name or sink_name in n):
+            return True
+        return "selune_live_sink" in n
+
+    def matches_speaker_graph(n: str) -> bool:
+        low = n.lower()
+        return (
+            "omarchy_speaker_tuning" in low
+            or "p14_xover" in low
+            or "p14_all_speakers" in low
+            or ("mtk_sdw" in low and "speaker" in low)
+        )
+
+    tracked_chromium: list[dict[str, Any]] = []
+    tracked_sink: list[dict[str, Any]] = []
+    tracked_speaker: list[dict[str, Any]] = []
+
+    for rec in nodes.values():
+        summary = {
+            "id": rec["id"],
+            "name": rec["name"],
+            "first_err": rec["first_err"],
+            "last_err": rec["last_err"],
+            "err_delta": rec["err_delta"],
+            "quanta": sorted(rec["quanta"]),
+            "rates": sorted(rec["rates"]),
+        }
+        is_c = matches_chromium(rec["name"])
+        is_s = matches_sink(rec["name"])
+        is_sp = matches_speaker_graph(rec["name"])
+        if is_c:
+            tracked_chromium.append(summary)
+            quanta_seen.update(rec["quanta"])
+            rates_seen.update(rec["rates"])
+        if is_s:
+            tracked_sink.append(summary)
+            quanta_seen.update(rec["quanta"])
+            rates_seen.update(rec["rates"])
+        if is_sp:
+            tracked_speaker.append(summary)
+            if audio_mode == "live-speaker-monitor":
+                quanta_seen.update(rec["quanta"])
+                rates_seen.update(rec["rates"])
+
+    chromium_err_delta = sum(x["err_delta"] for x in tracked_chromium)
+    sink_err_delta = sum(x["err_delta"] for x in tracked_sink)
+    speaker_err_delta = sum(x["err_delta"] for x in tracked_speaker)
+
+    failures: list[str] = []
+    if chromium_err_delta > 0:
+        failures.append(f"Chromium pw-top err delta={chromium_err_delta} (require 0)")
+    if sink_err_delta > 0:
+        failures.append(f"selected sink pw-top err delta={sink_err_delta} (require 0)")
+    if audio_mode == "live-speaker-monitor" and speaker_err_delta > 0:
+        failures.append(f"speaker graph pw-top err delta={speaker_err_delta} (require 0)")
+
+    passed = len(failures) == 0
+    return {
+        "checked": True,
+        "passed": passed,
+        "reason": "zero pw-top error deltas on monitored nodes" if passed else "; ".join(failures),
+        "snapshots_parsed": snapshots,
+        "chromium_nodes": tracked_chromium,
+        "selected_sink_nodes": tracked_sink,
+        "speaker_graph_nodes": tracked_speaker,
+        "chromium_err_delta": chromium_err_delta,
+        "selected_sink_err_delta": sink_err_delta,
+        "speaker_graph_err_delta": speaker_err_delta,
+        "observed_quanta": sorted(quanta_seen),
+        "observed_rates": sorted(rates_seen),
+        "quantum_changed": len(quanta_seen) > 1,
+    }
+
+
+def analyze_all(
+    wav_path: str | Path,
+    timeline: dict[str, Any] | None = None,
+    pw_top_log: str | Path | None = None,
+    sink_name: str | None = None,
+    audio_mode: str = "virtual-sink",
+    require_sync: bool = False,
+) -> dict[str, Any]:
+    wav = read_wav_s16(wav_path)
+    fs = wav["framerate"]
+    format_ok = fs == 48000 and wav["sampwidth"] == 2 and wav["nchannels"] in (1, 2)
+
+    # 1. Sync pulse alignment
+    should_check_sync = require_sync or bool(timeline and "sync_pulses_ms" in timeline)
+    if should_check_sync:
+        sync_res = detect_sync_pulses(wav["left"], wav["right"], fs, timeline)
+    else:
+        sync_res = {
+            "checked": False,
+            "passed": True,
+            "reason": "sync pulses not requested",
+            "offset_ms": 0.0,
+        }
+
+    offset_ms = float(sync_res.get("offset_ms", 0.0))
+    already_wav = bool((timeline or {}).get("timeline_clock") == "wav")
+
+    # 2. Intervals
+    active_ivs = resolve_intervals(
+        (timeline or {}).get("active_intervals_ms"), offset_ms, already_wav
+    )
+    excluded_ivs = resolve_intervals(
+        (timeline or {}).get("excluded_intervals_ms"), offset_ms, already_wav
+    )
+    # Exclude isolated SFX quiet phase from music continuity & zero-fill checks
+    iso_cfg = (timeline or {}).get("isolated_sfx")
+    zero_excluded_ivs = list(excluded_ivs)
+    if isinstance(iso_cfg, dict) and isinstance(iso_cfg.get("window_ms"), list) and len(iso_cfg["window_ms"]) == 2:
+        shift = 0.0 if already_wav else offset_ms
+        zero_excluded_ivs.append(
+            (float(iso_cfg["window_ms"][0]) + shift, float(iso_cfg["window_ms"][1]) + shift)
+        )
+
+    sync_end_ms = 0.0
+    if sync_res.get("checked") and sync_res.get("detected_pulses_wav_ms"):
+        sync_end_ms = max(sync_res["detected_pulses_wav_ms"]) + 200.0
+
+    # 3. 20ms / 10ms RMS & music continuity
+    windows = compute_rms_windows(wav["left"], wav["right"], fs)
+    continuity_res = analyze_music_continuity(windows, active_ivs, excluded_ivs, sync_end_ms)
+
+    # 4. Bounded zero-fill runs >= 64 frames
+    zero_res = detect_bounded_zero_runs(
+        wav["raw_bytes"],
+        wav["left"],
+        wav["right"],
+        wav["nchannels"],
+        fs,
+        active_ivs,
+        zero_excluded_ivs,
+        min_run_frames=64,
+    )
+
+    # 5. Clipping
+    clip_res = detect_clipping(wav["samples"], wav["left"], wav["right"])
+
+    # 6. Isolated SFX (if present)
+    if isinstance(iso_cfg, dict):
+        iso_res = analyze_isolated_sfx(wav["left"], wav["right"], fs, iso_cfg, offset_ms, already_wav)
+    else:
+        iso_res = {"checked": False, "passed": True, "reason": "not configured in timeline"}
+
+    # 7. Mixed SFX 1.5-8 kHz bandpass crest (if present)
+    mixed_cfg = (timeline or {}).get("mixed_sfx")
+    if isinstance(mixed_cfg, dict):
+        mixed_res = analyze_mixed_sfx(wav["left"], wav["right"], fs, mixed_cfg, offset_ms, already_wav)
+    else:
+        mixed_res = {"checked": False, "passed": True, "reason": "not configured in timeline"}
+
+    # 8. pw-top xrun log (if provided)
+    if pw_top_log and Path(pw_top_log).is_file():
+        pw_res = parse_pw_top_log(pw_top_log, sink_name, audio_mode)
+    else:
+        pw_res = {"checked": False, "passed": True, "reason": "no pw-top log provided"}
+
+    # 9. Legacy bed leakage (optional telemetry check from timeline)
+    legacy_max = (timeline or {}).get("max_legacy_bed_gain_after_ost_commit")
+    if legacy_max is not None:
+        legacy_ok = float(legacy_max) <= 0.05
+        legacy_res = {
+            "checked": True,
+            "passed": legacy_ok,
+            "max_legacy_bed_gain": float(legacy_max),
+            "threshold": 0.05,
+        }
+    else:
+        legacy_res = {"checked": False, "passed": True, "reason": "not supplied"}
+
+    zero_fill_and_xruns_passed = zero_res["passed"] and pw_res["passed"]
+
+    gate_map = {
+        "wav_format_48k": format_ok,
+        "sync_pulses": sync_res["passed"],
+        "music_continuity": continuity_res["passed"],
+        "zero_fill_runs": zero_res["passed"],
+        "pw_top_xruns": pw_res["passed"],
+        "zero_fill_and_xruns": zero_fill_and_xruns_passed,
+        "clipping": clip_res["passed"],
+        "isolated_sfx": iso_res["passed"],
+        "mixed_sfx": mixed_res["passed"],
+        "legacy_bed_leakage": legacy_res["passed"],
+    }
+    failing = [k for k, ok in gate_map.items() if not ok]
+    overall_passed = len(failing) == 0
+
+    return {
+        "schema": "selunecraft.live_harness.pcm_analysis.v1",
+        "passed": overall_passed,
+        "failing_gates": failing,
+        "audio_mode": audio_mode,
+        "sink_name": sink_name,
+        "wav_metadata": {
+            "path": wav["path"],
+            "sample_rate_hz": fs,
+            "channels": wav["nchannels"],
+            "sample_width_bytes": wav["sampwidth"],
+            "frames": wav["nframes"],
+            "duration_ms": round(wav["duration_ms"], 2),
+            "format_48k_ok": format_ok,
+        },
+        "gates": {
+            "sync_pulses": sync_res,
+            "music_continuity": continuity_res,
+            "zero_fill_runs": zero_res,
+            "pw_top_xruns": pw_res,
+            "zero_fill_and_xruns": {
+                "passed": zero_fill_and_xruns_passed,
+                "zero_fill_passed": zero_res["passed"],
+                "pw_top_passed": pw_res["passed"],
+            },
+            "clipping": clip_res,
+            "isolated_sfx": iso_res,
+            "mixed_sfx": mixed_res,
+            "legacy_bed_leakage": legacy_res,
+        },
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Pure-stdlib PipeWire PCM & DSP analyzer for SeluneCraft live harness."
+    )
+    parser.add_argument("--wav", required=True, help="Path to 48 kHz s16le WAV file")
+    parser.add_argument("--timeline", default=None, help="Optional game timeline JSON file")
+    parser.add_argument("--pw-top-log", default=None, help="Optional 1 Hz pw-top snapshot log")
+    parser.add_argument("--sink-name", default=None, help="Selected PipeWire sink name")
+    parser.add_argument(
+        "--audio-mode",
+        choices=["virtual-sink", "live-speaker-monitor"],
+        default="virtual-sink",
+        help="Capture mode for pw-top monitored node selection",
+    )
+    parser.add_argument(
+        "--require-sync",
+        action="store_true",
+        help="Require two 500 ms sync pulses even if timeline omits sync_pulses_ms",
+    )
+    parser.add_argument("--out", default=None, help="Optional JSON output path")
+    parser.add_argument("--quiet", action="store_true", help="Do not print JSON to stdout")
+    args = parser.parse_args(argv)
+
+    timeline_data: dict[str, Any] | None = None
+    if args.timeline and Path(args.timeline).is_file():
+        timeline_data = json.loads(Path(args.timeline).read_text(encoding="utf-8"))
+
+    report = analyze_all(
+        wav_path=args.wav,
+        timeline=timeline_data,
+        pw_top_log=args.pw_top_log,
+        sink_name=args.sink_name,
+        audio_mode=args.audio_mode,
+        require_sync=args.require_sync,
+    )
+
+    encoded = json.dumps(report, indent=2)
+    if args.out:
+        out_path = Path(args.out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(encoded + "\n", encoding="utf-8")
+    if not args.quiet:
+        sys.stdout.write(encoded + "\n")
+    return 0 if report["passed"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

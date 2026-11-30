@@ -1,0 +1,444 @@
+#!/usr/bin/env python3
+"""Self-test suite for analyze_pcm.py using synthetic 48 kHz stereo WAVs.
+
+Proves analyze_pcm.py PASSES clean audio (including out-of-phase stereo that
+cancels on mono downmix!) and FAILS injected defects:
+  (a) 60 ms dropout below -55 dBFS
+  (b) 80-sample zero-fill burst bounded by active PCM
+  (c) clipping (>= 32766 / <= -32767)
+  (d) masked mixed SFX below +3.0 dB / +3.5 dB 1.5-8 kHz bandpass crest
+  (e) pw-top xrun delta > 0
+  (f) sync pulse spacing error > 25 ms
+  (g) isolated SFX missing/below threshold
+"""
+
+from __future__ import annotations
+
+import array
+import math
+import os
+import random
+import shutil
+import sys
+import tempfile
+import wave
+from pathlib import Path
+from typing import Any
+
+# Import sibling analyze_pcm directly
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+import analyze_pcm  # noqa: E402
+
+FS = 48000
+FULL_SCALE = 32768.0
+
+
+def db_to_amp(db: float) -> float:
+    return FULL_SCALE * (10.0 ** (db / 20.0))
+
+
+def write_stereo_wav(path: Path, left: list[float], right: list[float]) -> None:
+    n = min(len(left), len(right))
+    interleaved = array.array("h", [0] * (n * 2))
+    for i in range(n):
+        lv = int(round(max(-32768.0, min(32767.0, left[i]))))
+        rv = int(round(max(-32768.0, min(32767.0, right[i]))))
+        interleaved[2 * i] = lv
+        interleaved[2 * i + 1] = rv
+    if sys.byteorder != "little":
+        interleaved.byteswap()
+    with wave.open(str(path), "wb") as wf:
+        wf.setnchannels(2)
+        wf.setsampwidth(2)
+        wf.setframerate(FS)
+        wf.writeframes(interleaved.tobytes())
+
+
+def add_burst(
+    left: list[float],
+    right: list[float],
+    start_ms: float,
+    dur_ms: float,
+    freqs_hz: list[float],
+    rms_dbfs: float,
+    pan: float = 0.0,
+    noise_mix: float = 0.0,
+    rng: random.Random | None = None,
+) -> None:
+    """Add a windowed tone/noise burst calibrated approximately to rms_dbfs."""
+    a = int(round(start_ms * FS / 1000.0))
+    n = int(round(dur_ms * FS / 1000.0))
+    b = min(len(left), a + n)
+    if b <= a:
+        return
+    target_rms = db_to_amp(rms_dbfs)
+    # Build raw unit-RMS waveform
+    raw = [0.0] * (b - a)
+    inv_f = 1.0 / max(1, len(freqs_hz))
+    for i in range(b - a):
+        t = i / float(FS)
+        # Fast raised-cosine 3 ms fade-in/out to prevent clicks
+        fade = 1.0
+        fade_n = min(int(FS * 0.003), (b - a) // 4)
+        if fade_n > 0:
+            if i < fade_n:
+                fade = 0.5 * (1.0 - math.cos(math.pi * i / fade_n))
+            elif i >= (b - a) - fade_n:
+                fade = 0.5 * (1.0 - math.cos(math.pi * ((b - a) - 1 - i) / fade_n))
+        s = 0.0
+        for f in freqs_hz:
+            s += math.sin(2.0 * math.pi * f * t) * inv_f
+        if noise_mix > 0.0 and rng is not None:
+            s = s * (1.0 - noise_mix) + (rng.uniform(-1.0, 1.0) * noise_mix)
+        raw[i] = s * fade
+    rms = math.sqrt(sum(x * x for x in raw) / float(len(raw))) or 1.0
+    scale = target_rms / rms
+    gl = math.sqrt(0.5 * (1.0 - pan)) * math.sqrt(2.0)
+    gr = math.sqrt(0.5 * (1.0 + pan)) * math.sqrt(2.0)
+    for i in range(b - a):
+        left[a + i] += raw[i] * scale * gl
+        right[a + i] += raw[i] * scale * gr
+
+
+def build_clean_fixture(
+    sync_spacing_ms: float = 500.0,
+    mask_mixed_sfx: bool = False,
+    weak_isolated_sfx: bool = False,
+) -> tuple[list[float], list[float], dict[str, Any]]:
+    """Build a 12.0 s 48 kHz stereo fixture exercising every analyze_pcm gate."""
+    total_ms = 12000.0
+    nframes = int(total_ms * FS / 1000.0)
+    left = [0.0] * nframes
+    right = [0.0] * nframes
+    rng = random.Random(42)
+
+    # Game clock offset = +250 ms relative to WAV (game t=250ms -> WAV t=500ms)
+    game_to_wav_offset = 250.0
+    p0_wav = 500.0
+    p1_wav = p0_wav + sync_spacing_ms
+
+    # 1. Two UI sync pulses (30 ms bursts at 2200 Hz, -14 dBFS)
+    add_burst(left, right, p0_wav, 30.0, [2200.0], -14.0)
+    add_burst(left, right, p1_wav, 30.0, [2200.0], -14.0)
+
+    # 2. Isolated SFX phase: WAV 1500 ms .. 5800 ms (baseline silent < -80 dBFS)
+    iso_cues_wav = [
+        ("footstep", "step_grass", 2000.0, -24.0, [1800.0, 3200.0]),
+        ("footstep", "step_grass", 2350.0, -23.0, [1900.0, 3400.0]),
+        ("footstep", "step_stone", 2700.0, -22.0, [2100.0, 3800.0]),
+        ("footstep", "step_sand", 3050.0, -24.0, [1700.0, 3000.0]),
+        ("air_swing", "combat_swing", 3450.0, -22.0, [2400.0, 4200.0]),
+        ("mob_hit", "hurt_impact", 3850.0, -19.0, [1600.0, 3500.0, 5200.0]),
+        ("mining_contact", "mine_stone", 4250.0, -25.0, [2000.0, 4100.0]),
+        ("mining_stage", "mine_stone", 4600.0, -22.0, [2200.0, 4400.0]),
+        ("mining_stage", "mine_stone", 4950.0, -21.0, [2300.0, 4600.0]),
+        ("mining_break", "mine_crystal", 5300.0, -19.0, [2600.0, 5100.0]),
+    ]
+    for cat, _cid, t_wav, level_db, freqs in iso_cues_wav:
+        lvl = level_db - 22.0 if (weak_isolated_sfx and cat == "mob_hit") else level_db
+        add_burst(left, right, t_wav + 15.0, 65.0, freqs, lvl, noise_mix=0.25, rng=rng)
+
+    # 3. Active OST music bed: WAV 6000 ms .. 11800 ms (~ -18 dBFS stereo)
+    ost_start = int(6000.0 * FS / 1000.0)
+    ost_end = int(11800.0 * FS / 1000.0)
+    ost_amp = db_to_amp(-18.0)
+    # Include mild 2-5 kHz harmonic in OST; raise it if testing masked mixed SFX
+    hi_bed_gain = 0.45 if mask_mixed_sfx else 0.08
+    for i in range(ost_start, ost_end):
+        t = i / float(FS)
+        # Warm stereo chord (220/277.2/329.6/440 Hz) + mild 3 kHz shimmer
+        base_l = (
+            0.40 * math.sin(2.0 * math.pi * 220.0 * t)
+            + 0.30 * math.sin(2.0 * math.pi * 329.6 * t)
+            + 0.22 * math.sin(2.0 * math.pi * 440.0 * t)
+            + hi_bed_gain * math.sin(2.0 * math.pi * 3100.0 * t)
+        )
+        base_r = (
+            0.40 * math.sin(2.0 * math.pi * 220.0 * t + 0.4)
+            + 0.30 * math.sin(2.0 * math.pi * 277.2 * t)
+            + 0.22 * math.sin(2.0 * math.pi * 440.0 * t + 0.7)
+            + hi_bed_gain * math.sin(2.0 * math.pi * 3600.0 * t)
+        )
+        # Out-of-phase stereo test in WAV 6600..6720 ms (120 ms): R = -L so mono cancels to 0,
+        # while both L and R remain at full -18 dBFS! Must NOT trigger false dropout.
+        ms = (i / float(FS)) * 1000.0
+        if 6600.0 <= ms <= 6720.0:
+            base_r = -base_l
+        left[i] += base_l * ost_amp
+        right[i] += base_r * ost_amp
+
+    # 4. Mixed SFX over active OST (WAV 7500 ms, 8800 ms, 10200 ms)
+    mixed_cues_wav = [
+        ("footstep", "step_stone", 7500.0, [2600.0, 4800.0], -16.0 if not mask_mixed_sfx else -34.0),
+        ("mining", "mine_stone", 8800.0, [2900.0, 5400.0], -15.0 if not mask_mixed_sfx else -34.0),
+        ("combat", "hurt_impact", 10200.0, [2400.0, 4500.0, 6200.0], -14.0 if not mask_mixed_sfx else -34.0),
+    ]
+    for _cat, _cid, t_wav, freqs, lvl in mixed_cues_wav:
+        add_burst(left, right, t_wav + 15.0, 60.0, freqs, lvl, noise_mix=0.35, rng=rng)
+
+    timeline = {
+        "timeline_clock": "game",
+        "sync_pulses_ms": [p0_wav - game_to_wav_offset, p0_wav + 500.0 - game_to_wav_offset],
+        "active_intervals_ms": [
+            {
+                "start_ms": 6050.0 - game_to_wav_offset,
+                "end_ms": 11750.0 - game_to_wav_offset,
+                "label": "ost_and_mixed_sfx",
+            }
+        ],
+        "excluded_intervals_ms": [],
+        "isolated_sfx": {
+            "window_ms": [1500.0 - game_to_wav_offset, 5800.0 - game_to_wav_offset],
+            "baseline_windows_ms": [[1550.0 - game_to_wav_offset, 1900.0 - game_to_wav_offset]],
+            "cues": [
+                {
+                    "category": cat,
+                    "cue_id": cid,
+                    "time_ms": t_wav - game_to_wav_offset,
+                }
+                for cat, cid, t_wav, _, _ in iso_cues_wav
+            ],
+        },
+        "mixed_sfx": {
+            "cues": [
+                {
+                    "category": cat,
+                    "cue_id": cid,
+                    "engine_event": f"event_{cat}",
+                    "duck_db": -2.5,
+                    "time_ms": t_wav - game_to_wav_offset,
+                }
+                for cat, cid, t_wav, _, _ in mixed_cues_wav
+            ]
+        },
+        "max_legacy_bed_gain_after_ost_commit": 0.0,
+    }
+    return left, right, timeline
+
+
+def write_pw_top_log(path: Path, chromium_err_end: int = 0, sink_err_end: int = 0) -> None:
+    text = f"""### SNAPSHOT 1700000000000 2026-11-30T00:00:00Z
+S   ID  QUANT   RATE    WAIT    BUSY   W/Q   B/Q  ERR FORMAT           NAME
+R   91   1024  48000   41.2us  12.1us  0.00  0.00    0    F32LE 2 48000 Chromium
+R   92   1024  48000   18.0us   4.3us  0.00  0.00    0    S16LE 2 48000 selune_live_sink_test
+### SNAPSHOT 1700000001000 2026-11-30T00:00:01Z
+S   ID  QUANT   RATE    WAIT    BUSY   W/Q   B/Q  ERR FORMAT           NAME
+R   91   1024  48000   43.0us  14.2us  0.00  0.00    {chromium_err_end}    F32LE 2 48000 Chromium
+R   92   1024  48000   19.1us   5.1us  0.00  0.00    {sink_err_end}    S16LE 2 48000 selune_live_sink_test
+"""
+    path.write_text(text, encoding="utf-8")
+
+
+def pick_scratch_parent() -> Path:
+    ramdisk = Path("/mnt/ai-scratch")
+    if ramdisk.is_dir() and os.access(ramdisk, os.W_OK):
+        try:
+            st = os.statvfs(ramdisk)
+            total = st.f_blocks * st.f_frsize
+            avail = st.f_bavail * st.f_frsize
+            if total > 0 and (avail / total) > 0.25 and avail > 256 * 1024 * 1024:
+                return ramdisk
+        except OSError:
+            pass
+    return Path(tempfile.gettempdir())
+
+
+def run_self_tests() -> int:
+    scratch_parent = pick_scratch_parent()
+    tmp_dir = Path(tempfile.mkdtemp(prefix="selune-pcm-selftest-", dir=str(scratch_parent)))
+    results: list[tuple[str, bool, str]] = []
+
+    try:
+        clean_pw = tmp_dir / "pw_clean.log"
+        write_pw_top_log(clean_pw, chromium_err_end=0, sink_err_end=0)
+
+        # 0. Clean baseline (with out-of-phase stereo downmix-cancellation check!) -> MUST PASS
+        l_clean, r_clean, tl_clean = build_clean_fixture()
+        wav_clean = tmp_dir / "clean.wav"
+        write_stereo_wav(wav_clean, l_clean, r_clean)
+        rep_clean = analyze_pcm.analyze_all(
+            wav_clean,
+            timeline=tl_clean,
+            pw_top_log=clean_pw,
+            sink_name="selune_live_sink_test",
+            require_sync=True,
+        )
+        ok_clean = (
+            rep_clean["passed"]
+            and rep_clean["gates"]["music_continuity"]["downmix_cancellation_windows"] > 0
+            and rep_clean["gates"]["music_continuity"]["dropout_count_over_40ms"] == 0
+        )
+        results.append(
+            (
+                "clean_baseline_plus_stereo_phase_check",
+                ok_clean,
+                f"passed={rep_clean['passed']}, failing={rep_clean['failing_gates']}, "
+                f"downmix_cancel_wins={rep_clean['gates']['music_continuity']['downmix_cancellation_windows']}",
+            )
+        )
+
+        # (a) Injected 60 ms dropout below -55 dBFS (use low -75 dBFS dither so it tests RMS dropout!)
+        l_drop = list(l_clean)
+        r_drop = list(r_clean)
+        rng_d = random.Random(7)
+        d0 = int(8000.0 * FS / 1000.0)
+        d1 = int(8060.0 * FS / 1000.0)
+        for i in range(d0, d1):
+            l_drop[i] = rng_d.choice([-3.0, 3.0])  # ~ -81 dBFS non-zero floor
+            r_drop[i] = rng_d.choice([-3.0, 3.0])
+        wav_drop = tmp_dir / "fault_dropout_60ms.wav"
+        write_stereo_wav(wav_drop, l_drop, r_drop)
+        rep_drop = analyze_pcm.analyze_all(
+            wav_drop, timeline=tl_clean, pw_top_log=clean_pw, sink_name="selune_live_sink_test"
+        )
+        ok_a = (
+            not rep_drop["passed"]
+            and not rep_drop["gates"]["music_continuity"]["passed"]
+            and rep_drop["gates"]["music_continuity"]["dropout_count_over_40ms"] >= 1
+        )
+        results.append(
+            (
+                "fault_a_60ms_dropout",
+                ok_a,
+                f"detected_fail={not rep_drop['passed']}, dropouts={rep_drop['gates']['music_continuity']['dropout_count_over_40ms']}",
+            )
+        )
+
+        # (b) Injected 80-sample zero-fill burst (1.67 ms -> must trip zero_fill_runs without tripping 40 ms dropout!)
+        l_zero = list(l_clean)
+        r_zero = list(r_clean)
+        z0 = int(9300.0 * FS / 1000.0)
+        for i in range(z0, z0 + 80):
+            l_zero[i] = 0.0
+            r_zero[i] = 0.0
+        wav_zero = tmp_dir / "fault_zero_80samples.wav"
+        write_stereo_wav(wav_zero, l_zero, r_zero)
+        rep_zero = analyze_pcm.analyze_all(
+            wav_zero, timeline=tl_clean, pw_top_log=clean_pw, sink_name="selune_live_sink_test"
+        )
+        ok_b = (
+            not rep_zero["passed"]
+            and not rep_zero["gates"]["zero_fill_runs"]["passed"]
+            and rep_zero["gates"]["zero_fill_runs"]["bounded_zero_runs_count"] >= 1
+            and rep_zero["gates"]["music_continuity"]["passed"]
+        )
+        results.append(
+            (
+                "fault_b_80sample_zero_fill_burst",
+                ok_b,
+                f"detected_fail={not rep_zero['passed']}, zero_runs={rep_zero['gates']['zero_fill_runs']['bounded_zero_runs_count']}, continuity_ok={rep_zero['gates']['music_continuity']['passed']}",
+            )
+        )
+
+        # (c) Injected clipping (>= 32766 / <= -32767)
+        l_clip = list(l_clean)
+        r_clip = list(r_clean)
+        c0 = int(9500.0 * FS / 1000.0)
+        for i in range(c0, c0 + 12):
+            l_clip[i] = 32767.0 if (i % 2 == 0) else -32768.0
+        wav_clip = tmp_dir / "fault_clipping.wav"
+        write_stereo_wav(wav_clip, l_clip, r_clip)
+        rep_clip = analyze_pcm.analyze_all(
+            wav_clip, timeline=tl_clean, pw_top_log=clean_pw, sink_name="selune_live_sink_test"
+        )
+        ok_c = (
+            not rep_clip["passed"]
+            and not rep_clip["gates"]["clipping"]["passed"]
+            and rep_clip["gates"]["clipping"]["clipped_sample_count"] >= 12
+        )
+        results.append(
+            (
+                "fault_c_clipping",
+                ok_c,
+                f"detected_fail={not rep_clip['passed']}, clipped_samples={rep_clip['gates']['clipping']['clipped_sample_count']}",
+            )
+        )
+
+        # (d) Injected masked SFX below +3 dB crest
+        l_mask, r_mask, tl_mask = build_clean_fixture(mask_mixed_sfx=True)
+        wav_mask = tmp_dir / "fault_masked_sfx.wav"
+        write_stereo_wav(wav_mask, l_mask, r_mask)
+        rep_mask = analyze_pcm.analyze_all(
+            wav_mask, timeline=tl_mask, pw_top_log=clean_pw, sink_name="selune_live_sink_test"
+        )
+        ok_d = (
+            not rep_mask["passed"]
+            and not rep_mask["gates"]["mixed_sfx"]["passed"]
+        )
+        crests = [c.get("crest_db") for c in rep_mask["gates"]["mixed_sfx"]["cues"]]
+        results.append(
+            (
+                "fault_d_masked_sfx_below_3db_crest",
+                ok_d,
+                f"detected_fail={not rep_mask['passed']}, crests_db={crests}",
+            )
+        )
+
+        # (e) Injected pw-top xrun delta > 0
+        bad_pw = tmp_dir / "pw_xrun.log"
+        write_pw_top_log(bad_pw, chromium_err_end=2, sink_err_end=1)
+        rep_xrun = analyze_pcm.analyze_all(
+            wav_clean, timeline=tl_clean, pw_top_log=bad_pw, sink_name="selune_live_sink_test"
+        )
+        ok_e = (
+            not rep_xrun["passed"]
+            and not rep_xrun["gates"]["pw_top_xruns"]["passed"]
+            and rep_xrun["gates"]["pw_top_xruns"]["chromium_err_delta"] == 2
+            and rep_xrun["gates"]["pw_top_xruns"]["selected_sink_err_delta"] == 1
+        )
+        results.append(
+            (
+                "fault_e_pw_top_xrun_delta",
+                ok_e,
+                f"detected_fail={not rep_xrun['passed']}, chrom_delta={rep_xrun['gates']['pw_top_xruns']['chromium_err_delta']}, sink_delta={rep_xrun['gates']['pw_top_xruns']['selected_sink_err_delta']}",
+            )
+        )
+
+        # (f) Bonus: sync pulse spacing error > 25 ms (545 ms vs 500 ms)
+        l_sync, r_sync, tl_sync = build_clean_fixture(sync_spacing_ms=545.0)
+        wav_sync = tmp_dir / "fault_sync_spacing.wav"
+        write_stereo_wav(wav_sync, l_sync, r_sync)
+        rep_sync = analyze_pcm.analyze_all(
+            wav_sync, timeline=tl_sync, pw_top_log=clean_pw, sink_name="selune_live_sink_test"
+        )
+        ok_f = not rep_sync["passed"] and not rep_sync["gates"]["sync_pulses"]["passed"]
+        results.append(
+            (
+                "fault_f_sync_pulse_spacing_error",
+                ok_f,
+                f"detected_fail={not rep_sync['passed']}, spacing_err={rep_sync['gates']['sync_pulses'].get('spacing_error_ms')}ms",
+            )
+        )
+
+        # (g) Bonus: isolated SFX mob_hit below -28 dBFS
+        l_iso, r_iso, tl_iso = build_clean_fixture(weak_isolated_sfx=True)
+        wav_iso = tmp_dir / "fault_weak_isolated_sfx.wav"
+        write_stereo_wav(wav_iso, l_iso, r_iso)
+        rep_iso = analyze_pcm.analyze_all(
+            wav_iso, timeline=tl_iso, pw_top_log=clean_pw, sink_name="selune_live_sink_test"
+        )
+        ok_g = not rep_iso["passed"] and not rep_iso["gates"]["isolated_sfx"]["passed"]
+        results.append(
+            (
+                "fault_g_isolated_sfx_below_threshold",
+                ok_g,
+                f"detected_fail={not rep_iso['passed']}, reason={rep_iso['gates']['isolated_sfx'].get('reason')}",
+            )
+        )
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
+    passed_n = sum(1 for _, ok, _ in results if ok)
+    total_n = len(results)
+    for name, ok, detail in results:
+        tag = "PASS" if ok else "FAIL"
+        print(f"[{tag}] {name}: {detail}")
+    print(f"SUMMARY: {passed_n}/{total_n} self-tests passed")
+    return 0 if passed_n == total_n else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(run_self_tests())
