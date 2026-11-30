@@ -1,0 +1,28 @@
+SUITE playtest_live_host_and_ci
+REPO moonbit-agentic-platform
+COMMIT 75bb7adfd291b511476c3e6739ac48bef9aadc4d
+TREE e192ded17c52b59869384b87254bcfeef26c39e8
+GIT_DIRTY false
+TIMESTAMP_UTC 2026-11-30T19:54:17Z
+HOST_RECEIPT_JSON spec/receipts/live-playtest-host-receipt-r8.json
+HOST_RECEIPT_JSON_SHA256 04360845cfb75b6f3e16b5722c4ede73e71247f95703d437bfdd7f298d14c433
+PCM_REPLAY_JSON spec/receipts/live-playtest-pcm-replay-r8.json
+PCM_REPLAY_JSON_SHA256 f4c7b5c425713b4a0b47e49b9922a2aba93b07021f71a123b3174981ef19556f
+CI_RECEIPT_JSON spec/receipts/live-playtest-ci-receipt-r8.json
+CI_RECEIPT_JSON_SHA256 e731764cfb8b9aa657496e60417466e2968347ed6a2a509f726ab280d4edfa11
+
+EVIDENCE_CLASS reducer_injection=PASS scope=cdp_fault_matrix_f1_f9
+EVIDENCE_CLASS trusted_chromium_input=PASS scope=headed_wayland_gpu_60s
+EVIDENCE_CLASS in_page_audio_meter=PASS scope=headed_60s_plus_f1_f6_in_page_audio
+EVIDENCE_CLASS host_pipewire_pcm=PASS scope=virtual_sink_1024_2048 speaker_monitor=OPEN_HOST_REQUIRED
+EVIDENCE_CLASS physical_host_input=OPEN_HOST_REQUIRED scope=physical_host_not_requested
+
+PCM_1024 clipped=0 peak_db=-6.846 margin_db=6.846 mean_db=-27.3 dropouts=0 sync_err_ms=0.0 stream_linked=True pid_in_tree=True sink_pw_node_id=133 chrom_pw_node_ids=[93, 94] bound_join=True bound_cov=True missing_chrom_ids=[] sink_quanta=[1024]
+PCM_2048 clipped=0 peak_db=-7.21 margin_db=7.21 mean_db=-27.21 dropouts=0 sync_err_ms=0.0 stream_linked=True pid_in_tree=True sink_pw_node_id=133 chrom_pw_node_ids=[93, 94] bound_join=True bound_cov=True missing_chrom_ids=[] sink_quanta=[2048]
+GPU_ENDURANCE p95_ms=10.7 p99_ms=11.4 max_ms=49.5 max_frame_dom_ms=2.6 max_combined_save_dom_ms=4.6 pacing_window_start_perf_ms=2519.1 autosave_slices=71 autosave_commits=44 frame_samples=9933 dom_samples=10117 slice_trace=71
+SWEEPS locked_rad=-6.48 drag_rad=-7.296 kb_rad=6.549
+ADAPTIVE_OST switches=1 tracks=ost_02_sunlit_moonmeadow,ost_09_ripples_at_the_edge_of_sleep seam_switches=0
+F8C_EXACT_RELOAD world_id=w-42-2-b429340072x199148463 save_rev=1 broken_indices=[219576] exact_persisted=True load_ok=True
+CI_VERDICT PASS faults_passed=9/9
+
+PASS playtest_live_host_and_ci

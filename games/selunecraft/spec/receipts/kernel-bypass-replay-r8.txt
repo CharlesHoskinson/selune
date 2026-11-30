@@ -1,0 +1,38 @@
+SUITE kernel_bypass_replay
+REPO moonbit-agentic-platform
+COMMIT 75bb7adfd291b511476c3e6739ac48bef9aadc4d
+TREE e192ded17c52b59869384b87254bcfeef26c39e8
+GIT_DIRTY false
+TIMESTAMP_UTC 2026-11-30T19:28:13Z
+
+SeluneCraft Kernel Adapter Replay & Live Browser Bypass-Negative Verification
+timestamp_utc=2026-11-30T19:29:14.195Z
+mjs_sha256=9b1c39c97420673c9f01d3ecf9933ee21f3a1f01d2fc61120be6e85db485a923
+wasm_gc_sha256=d8dd98544ce68323feb349249d264bbdbb77e4ac64ab2ef2bb837a76f3fdee2d
+--- Part 1: Compiled JS ESM + Wasm-GC Adapter Boundary Replay (10/10 PASS) ---
+[PASS] export_parity_js_wasm_gc: 17/17 kernel exports match
+[PASS] mc_nav_lock_policy_js_wasm_replay: 8/8 vectors identical
+[PASS] mc_audio_reduce_event_js_wasm_replay: 6/6 vectors identical
+[PASS] mc_audio_probe_step_js_wasm_replay: 7/7 vectors identical
+[PASS] mc_audio_next_action_js_wasm_replay: 5/5 vectors identical
+[PASS] mc_audio_prompt_visible_js_wasm_exhaustive: 56/56 truth-table points identical
+[PASS] mc_audio_headroom_plan_two_deck_polyphony: directOstTwoDeckPeak=0.329, webaudioWorstCase=0.547, combined=0.876, valid=true
+[PASS] mc_audio_ost_cmd_strict_attempt_ownership: attemptId=1, zeroRejected=true, wrongRejected=true, curAccepted=true
+[PASS] mc_audio_sfx_single_queue_cap_and_drain: cap=16 enforced, 17th=OverflowDropped, drained=16 Played
+[PASS] mc_host_report_frame_dom_shared_seq: sameFrameSum=3.75ms, nextFramePeak=3.75ms, domTraceSamples=2
+--- Part 2: Live Chromium CDP Bypass-Negative Probes & Unmutated Control (6/6 PASS) ---
+[PASS] control_0_unmutated_audio_ready (intercepted=1): sfxReady=true, ostDeckPlaying=true, contextState=running
+[PASS] bypass_neg_1_audio_reduce_event (intercepted=1): sfxReady=false, ostDeckPlaying=false (raw contextState=running)
+[PASS] bypass_neg_2_audio_prompt_visible (intercepted=1): pvCalls=34, bannerHidden=true, ostRouteStatus=NeedsGesture
+[PASS] bypass_neg_3_nav_lock_policy (intercepted=1): navPolicyCalls=2, requestPointerLockCalls=0
+[PASS] bypass_neg_4_sfx_single_queue_admit (intercepted=1): admitCalls=1, sfxBufferStarts=0, sfxQueueLen=0, sfxDroppedCount=1
+[PASS] bypass_neg_5_ost_strict_attempt_reject (intercepted=1): markStartedRejected=1, ostDeckPlaying=false, ostActiveId=, ostRouteStatus=NeedsGesture
+--- Part 3: Live Shipped audio.js Adversarial Controls (5/5 PASS) ---
+[PASS] sol_r3_01_fallback_voice_pool_cap: 8 fallback + 1 decoded capped strictly at 4 voices, oldest choked, normG=0.25, retired cleanly to 0
+[PASS] sol_r3_02_immutable_decode_deadline: origId=50010 held at +250ms (no ID refresh), expired cleanly at +500ms (0 plays)
+[PASS] sol_r3_03_standby_failure_preserves_active_deck: A stayed playing across B NotAllowedError, timeout & supersede; C committed cleanly
+[PASS] sol_r1_04_cold_cache_shipped_js_real_clock_8ms_budget: s42@6->1.2=net:6.965ms/gross:6.487ms(245y,gc=0), s7070@6->1.2=net:6.217ms/gross:6.204ms(244y,gc=0), s171717@6->1.2=net:6.365ms/gross:6.507ms(244y,gc=0), s42@7.5->1.2=net:7.553ms/gross:7.540ms(244y,gc=0), s42@5.5sus=net:6.399ms/gross:6.442ms(1071y,gc=0), s42@5.75sus=net:6.472ms/gross:6.507ms(1342y,gc=0), s7070@6.0sus=net:6.535ms/gross:6.654ms(1790y,gc=0), s171717@6.5sus=net:6.739ms/gross:6.815ms(5336y,gc=0)
+[PASS] sol_r7_02_shipped_js_mid_chunk_slice_prefix_edit_reload_integrity: rev1 hash=2897876744422372934 reloaded cleanly with (1,2,1)=1 after 590 yields (zero follow-up save)
+OVERALL: PASS (21/21)
+
+PASS kernel_bypass_replay

@@ -1,13 +1,11 @@
 SUITE moon_prove_formal_kernels
 REPO moonbit-agentic-platform
-COMMIT 7a879a8a2376f0402325e0bb464a7191ac6c7a35
-TREE 51e7796adcfd1aa2a7f2de1d09287dc15c6878e2
+COMMIT 75bb7adfd291b511476c3e6739ac48bef9aadc4d
+TREE e192ded17c52b59869384b87254bcfeef26c39e8
 GIT_DIRTY false
-TIMESTAMP_UTC 2026-11-30T18:25:09Z
-TOOL_MOON moon 0.1.20261126 (ccd306a 2026-11-26)
-TOOL_Z3 Z3 version 5.3.3 - 64 bit - build hashcode 430d19e697e2ec9bad79ff210d41b4a7a5fcfa3e
+TIMESTAMP_UTC 2026-11-30T19:27:53Z
 
---- DEFAULT PRELUDE ---
+--- default prelude ---
 [selune] Proving games/selunecraft/src/survival/kernel (module: games/selunecraft) ...
 hoskinson/selunecraft/src/survival/kernel
   Succeeded: 8 goals proved
@@ -23,7 +21,7 @@ Summary:
   1 of 1 packages proved
   53 goals proved
 
---- MACHINE-INT PRELUDE ---
+--- prelude_proof_machine_int ---
 [selune] Using machine-int proof prelude: /home/hoskinson/.moon/lib/prelude_proof_machine_int
 [selune] Proving games/selunecraft/src/survival/kernel (module: games/selunecraft) ...
 hoskinson/selunecraft/src/survival/kernel
@@ -32,7 +30,6 @@ hoskinson/selunecraft/src/survival/kernel
 Summary:
   1 of 1 packages proved
   8 goals proved
-[selune] Using machine-int proof prelude: /home/hoskinson/.moon/lib/prelude_proof_machine_int
 [selune] Proving games/selunecraft/src/formal_kernels (module: games/selunecraft) ...
 hoskinson/selunecraft/src/formal_kernels
   Succeeded: 53 goals proved
