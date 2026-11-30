@@ -582,3 +582,32 @@ pub fn World::world_hash(self : World) -> UInt64 {
   }
   h
 }
+
+///|
+/// Legacy v0.2.0 single-pass FNV-1a 64-bit digest over world seed, all 602,112 block IDs,
+/// and all 602,112 meta bytes (exact `2aa69a7` format) retained for validating existing
+/// IndexedDB world slots and backup files before transparent migration (`SOL-R2-01`).
+pub fn World::legacy_world_hash(self : World) -> UInt64 {
+  let mut h : UInt64 = 14695981039346656037UL ^ self.seed
+  let prime : UInt64 = 1099511628211UL
+  for ch in self.chunks {
+    let blocks = ch.blocks
+    let meta = ch.meta
+    for i in 0..<CHUNK_VOXEL_COUNT {
+      h = (h ^ blocks[i].to_int().to_uint64()) * prime
+      h = (h ^ meta[i].to_int().to_uint64()) * prime
+    }
+  }
+  h
+}
+
+///|
+/// Returns `true` iff `stored` matches either the current per-chunk-folded `world_hash`
+/// or the legacy v0.2.0 single-pass `legacy_world_hash`.
+pub fn World::matches_saved_world_hash(self : World, stored : String) -> Bool {
+  if stored.length() == 0 {
+    return true
+  }
+  stored == self.world_hash().to_string() ||
+  stored == self.legacy_world_hash().to_string()
+}

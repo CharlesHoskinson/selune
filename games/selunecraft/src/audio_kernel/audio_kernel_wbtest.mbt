@@ -7,11 +7,11 @@ fn approx_eq(a : Double, b : Double, eps~ : Double = 1.0e-6) -> Bool {
 test "bus constants, LUFS trim clamping [0.18, 1.5], OST trim clamping [0.35, 1.15], and dB floor" {
   let base = bus_base_gains()
   assert_eq(base.music, 0.72)
-  assert_eq(base.ambience, 0.65)
-  assert_eq(base.sfx, 0.52)
+  assert_eq(base.ambience, 0.36)
+  assert_eq(base.sfx, 0.44)
   assert_eq(bus_base_gain(Music), 0.72)
-  assert_eq(bus_base_gain(Ambience), 0.65)
-  assert_eq(bus_base_gain(Sfx), 0.52)
+  assert_eq(bus_base_gain(Ambience), 0.36)
+  assert_eq(bus_base_gain(Sfx), 0.44)
 
   let refs = bus_ref_lufs_table()
   assert_eq(refs.music, -23.0)

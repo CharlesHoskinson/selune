@@ -232,13 +232,28 @@ let last_autosave_clean_chunks_skipped : Ref[Int32] = { val: 0, }
 let last_autosave_edited_during_prep : Ref[Bool] = { val: false, }
 
 ///|
+let current_frame_seq : Ref[Int32] = { val: 0, }
+
+///|
 let last_frame_dom_ms : Ref[Double] = { val: 0.0, }
+
+///|
+let current_frame_save_ms : Ref[Double] = { val: 0.0, }
 
 ///|
 let max_frame_dom_ms : Ref[Double] = { val: 0.0, }
 
 ///|
+let max_frame_dom_perf_ms : Ref[Double] = { val: 0.0, }
+
+///|
+let max_autosave_slice_perf_ms : Ref[Double] = { val: 0.0, }
+
+///|
 let max_combined_save_dom_ms : Ref[Double] = { val: 0.0, }
+
+///|
+let max_combined_save_dom_perf_ms : Ref[Double] = { val: 0.0, }
 
 ///|
 let last_world_list_sig : Ref[String] = { val: "", }
@@ -423,25 +438,67 @@ fn fnv_mix_num3(h : UInt64, raw : Double) -> UInt64 {
 const AUTOSAVE_SLICE_BUDGET_US : Int = 8000
 
 ///|
-fn record_autosave_slice_timing(slice_ms : Double, dom_ms : Double) -> Unit {
-  let safe_slice = if slice_ms.is_nan() || slice_ms.is_inf() || slice_ms < 0.0 {
-    0.0
+fn safe_nonneg_ms(v : Double) -> Double {
+  if v.is_nan() || v.is_inf() || v < 0.0 { 0.0 } else { v }
+}
+
+///|
+fn record_frame_dom_timing(
+  frame_seq : Int32,
+  dom_ms : Double,
+  perf_now_ms : Double,
+) -> Unit {
+  let safe_dom = safe_nonneg_ms(dom_ms)
+  let safe_ts = safe_nonneg_ms(perf_now_ms)
+  if frame_seq != current_frame_seq.val {
+    current_frame_seq.val = frame_seq
+    last_frame_dom_ms.val = safe_dom
+    current_frame_save_ms.val = 0.0
   } else {
-    slice_ms
+    last_frame_dom_ms.val = last_frame_dom_ms.val + safe_dom
   }
-  let safe_dom = if dom_ms.is_nan() || dom_ms.is_inf() || dom_ms < 0.0 {
-    0.0
-  } else {
-    dom_ms
+  let frame_dom = last_frame_dom_ms.val
+  if frame_dom > max_frame_dom_ms.val {
+    max_frame_dom_ms.val = frame_dom
+    max_frame_dom_perf_ms.val = safe_ts
   }
-  let combined = safe_slice + safe_dom
+  let combined = frame_dom + current_frame_save_ms.val
+  if combined > max_combined_save_dom_ms.val {
+    max_combined_save_dom_ms.val = combined
+    max_combined_save_dom_perf_ms.val = safe_ts
+  }
+}
+
+///|
+fn reset_frame_pacing_peaks() -> Unit {
+  max_frame_dom_ms.val = 0.0
+  max_frame_dom_perf_ms.val = 0.0
+  max_autosave_slice_ms.val = 0.0
+  max_autosave_slice_perf_ms.val = 0.0
+  max_combined_save_dom_ms.val = 0.0
+  max_combined_save_dom_perf_ms.val = 0.0
+}
+
+///|
+fn record_autosave_slice_timing(
+  slice_ms : Double,
+  dom_ms : Double,
+  perf_now_ms : Double,
+) -> Unit {
+  let safe_slice = safe_nonneg_ms(slice_ms)
+  let safe_dom = safe_nonneg_ms(dom_ms)
+  let safe_ts = safe_nonneg_ms(perf_now_ms)
+  current_frame_save_ms.val = current_frame_save_ms.val + safe_slice
+  let combined = current_frame_save_ms.val + safe_dom
   last_autosave_slice_ms.val = safe_slice
   autosave_slice_count.val = autosave_slice_count.val + 1
   if safe_slice > max_autosave_slice_ms.val {
     max_autosave_slice_ms.val = safe_slice
+    max_autosave_slice_perf_ms.val = safe_ts
   }
   if combined > max_combined_save_dom_ms.val {
     max_combined_save_dom_ms.val = combined
+    max_combined_save_dom_perf_ms.val = safe_ts
   }
 }
 
@@ -478,9 +535,14 @@ fn reset_voxel_hash_tracking() -> Unit {
   last_autosave_changed_chunks.val = 0
   last_autosave_clean_chunks_skipped.val = 0
   last_autosave_edited_during_prep.val = false
+  current_frame_seq.val = 0
   last_frame_dom_ms.val = 0.0
+  current_frame_save_ms.val = 0.0
   max_frame_dom_ms.val = 0.0
+  max_frame_dom_perf_ms.val = 0.0
+  max_autosave_slice_perf_ms.val = 0.0
   max_combined_save_dom_ms.val = 0.0
+  max_combined_save_dom_perf_ms.val = 0.0
   for i = 0; i < 49; i = i + 1 {
     dirty_chunk_gen[i] = 0
     committed_chunk_gen[i] = 0
@@ -2135,14 +2197,15 @@ fn prepare_world_save_request_budgeted(
       expected_rev: Some(expected_rev),
       set_active: true,
     }
-    let slice_ms = @browser.now_ms() - prep_start_ms
+    let now_end = @browser.now_ms()
+    let slice_ms = now_end - prep_start_ms
     let dom_ms = last_frame_dom_ms.val
     last_autosave_work_ms.val = slice_ms
     last_autosave_dirty_chunks.val = 0
     last_autosave_changed_chunks.val = 0
     last_autosave_clean_chunks_skipped.val = 49
     last_autosave_edited_during_prep.val = false
-    record_autosave_slice_timing(slice_ms, dom_ms)
+    record_autosave_slice_timing(slice_ms, dom_ms, now_end)
     on_ready(
       Ok({
         req,
@@ -2197,6 +2260,7 @@ fn prepare_world_save_request_budgeted(
   let total_work_ms : Ref[Double] = { val: @browser.now_ms() - prep_start_ms }
   let est_chunk_us : Ref[Int] = { val: 350 }
   let est_finish_us : Ref[Int] = { val: 1200 }
+  let yield_from_frame_seq : Ref[Int32] = { val: -1 }
   let vc = @world.CHUNK_VOXEL_COUNT
   let dirty_scanned_count = work_chunks.length()
   let clean_skipped_count = 49 - dirty_scanned_count
@@ -2280,14 +2344,15 @@ fn prepare_world_save_request_budgeted(
       expected_rev: Some(expected_rev),
       set_active: true,
     }
-    let fin_ms = @browser.now_ms() - fin_start
+    let fin_end = @browser.now_ms()
+    let fin_ms = fin_end - fin_start
     total_work_ms.val = total_work_ms.val + fin_ms
     last_autosave_work_ms.val = total_work_ms.val
     last_autosave_dirty_chunks.val = dirty_scanned_count
     last_autosave_changed_chunks.val = changed_chunks.length()
     last_autosave_clean_chunks_skipped.val = clean_skipped_count
     last_autosave_edited_during_prep.val = edited_during_prep
-    record_autosave_slice_timing(slice_prior_ms + fin_ms, slice_dom_ms)
+    record_autosave_slice_timing(slice_prior_ms + fin_ms, slice_dom_ms, fin_end)
     on_ready(
       Ok({
         req,
@@ -2320,14 +2385,25 @@ fn prepare_world_save_request_budgeted(
     }
     let slice_start_ms = @browser.now_ms()
     let allow_yield = @browser.is_browser() && !immediate
+    if allow_yield &&
+      yield_from_frame_seq.val >= 0 &&
+      current_frame_seq.val == yield_from_frame_seq.val {
+      // Our RAF callback fired on the next vsync before main.js reported this frame's DOM:
+      // advance frame_seq to N+1 so main.js's upcoming DOM report on frame N+1 sums with this slice.
+      current_frame_seq.val = yield_from_frame_seq.val + 1
+      last_frame_dom_ms.val = 0.0
+      current_frame_save_ms.val = 0.0
+    }
+    yield_from_frame_seq.val = -1
     let frame_dom_ms = if allow_yield { last_frame_dom_ms.val } else { 0.0 }
-    let dom_us_raw = (frame_dom_ms * 1000.0).to_int()
-    let mut used_us = if dom_us_raw < 0 {
+    let frame_prior_save_ms = if allow_yield { current_frame_save_ms.val } else { 0.0 }
+    let base_used_us_raw = ((frame_dom_ms + frame_prior_save_ms) * 1000.0).to_int()
+    let mut used_us = if base_used_us_raw < 0 {
       0
-    } else if dom_us_raw > AUTOSAVE_SLICE_BUDGET_US {
+    } else if base_used_us_raw > AUTOSAVE_SLICE_BUDGET_US {
       AUTOSAVE_SLICE_BUDGET_US
     } else {
-      dom_us_raw
+      base_used_us_raw
     }
     let mut done_in_slice = 0
     while work_idx.val < work_chunks.length() {
@@ -2337,11 +2413,12 @@ fn prepare_world_save_request_budgeted(
         AUTOSAVE_SLICE_BUDGET_US,
       )
       if allow_yield && !admitted && (done_in_slice > 0 || used_us > 0) {
-        let slice_ms = @browser.now_ms() - slice_start_ms
+        let now_yield = @browser.now_ms()
+        let slice_ms = now_yield - slice_start_ms
         total_work_ms.val = total_work_ms.val + slice_ms
-        record_autosave_slice_timing(slice_ms, frame_dom_ms)
-        last_frame_dom_ms.val = 0.0
-        @browser.win_set_timeout(0, step_slice)
+        record_autosave_slice_timing(slice_ms, frame_dom_ms, now_yield)
+        yield_from_frame_seq.val = current_frame_seq.val
+        @browser.win_request_animation_frame(step_slice)
         return
       }
       let c = work_chunks[work_idx.val]
@@ -2391,7 +2468,7 @@ fn prepare_world_save_request_budgeted(
         chunk_dt_us
       }
       est_chunk_us.val = (est_chunk_us.val + clamped_dt) / 2
-      let elapsed_us = dom_us_raw +
+      let elapsed_us = base_used_us_raw +
         ((@browser.now_ms() - slice_start_ms) * 1000.0).to_int()
       used_us = if elapsed_us > admitted_used {
         if elapsed_us > AUTOSAVE_SLICE_BUDGET_US {
@@ -2403,9 +2480,11 @@ fn prepare_world_save_request_budgeted(
         admitted_used
       }
     }
-    let slice_ms = @browser.now_ms() - slice_start_ms
-    // Finalization (hash fold + JSON snapshot) also shares the 8000 us frame budget!
-    if allow_yield && done_in_slice > 0 {
+    let now_fin_check = @browser.now_ms()
+    let slice_ms = now_fin_check - slice_start_ms
+    // Finalization (hash fold + JSON snapshot) ALWAYS passes through `@formal_kernels.budgeted_slice_admit`
+    // sharing the same frame_seq 8000 us foreground budget with DOM & prior save slices!
+    if allow_yield && (done_in_slice > 0 || used_us > 0) {
       let (_, fin_admitted) = @formal_kernels.budgeted_slice_admit(
         used_us,
         est_finish_us.val,
@@ -2413,9 +2492,9 @@ fn prepare_world_save_request_budgeted(
       )
       if !fin_admitted {
         total_work_ms.val = total_work_ms.val + slice_ms
-        record_autosave_slice_timing(slice_ms, frame_dom_ms)
-        last_frame_dom_ms.val = 0.0
-        @browser.win_set_timeout(0, step_slice)
+        record_autosave_slice_timing(slice_ms, frame_dom_ms, now_fin_check)
+        yield_from_frame_seq.val = current_frame_seq.val
+        @browser.win_request_animation_frame(step_slice)
         return
       }
     }

@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
 import json
 import math
 import sys
@@ -43,6 +44,8 @@ SPEC_THRESHOLDS = {
     "pcm_zero_fill_max_consecutive_frames": 63,
     "pcm_pw_top_err_delta_max": 0,
     "pcm_clipping_max_samples": 0,
+    "pcm_headroom_margin_min_db": 1.0,
+    "in_page_duck_db_range": [-3.5, -2.5],
     "pcm_sync_spacing_nominal_ms": 500.0,
     "pcm_sync_spacing_tol_ms": 25.0,
     "pcm_sync_alignment_max_ms": 10.0,
@@ -286,6 +289,9 @@ def eval_trusted_chromium_input(
     p99 = frames.get("p99Ms")
     fmax = frames.get("maxMs")
     pct_over = frames.get("pctOver33_3Ms", frames.get("over33_3MsPct", frames.get("pctOver33Ms")))
+    max_frame_dom = frames.get("maxFrameDomMs")
+    max_combined_save_dom = frames.get("maxCombinedSaveDomMs")
+    max_autosave_slice = frames.get("maxAutosaveSliceMs")
     save_slice = endurance.get("maxSaveDomSliceMs", frames.get("maxSaveDomSliceMs", frames.get("maxCombinedSaveDomMs", frames.get("maxSaveDomMs"))))
     autosave_slices = int(frames.get("autosaveSliceCount", 0) or 0)
     dur_sec = float(endurance.get("durationSec", 60) or 60)
@@ -304,8 +310,16 @@ def eval_trusted_chromium_input(
     if dur_sec >= 30.0:
         if autosave_slices < 1:
             gpu_errs.append(f"autosaveSliceCount={autosave_slices} (<1; live budgeted autosave never ran)")
+        if max_frame_dom is None or float(max_frame_dom) <= 0.0:
+            gpu_errs.append(f"maxFrameDomMs={max_frame_dom}ms (missing or <=0; SOL-R1-04 / Fable N-3)")
+        if max_combined_save_dom is None or float(max_combined_save_dom) <= 0.0:
+            gpu_errs.append(f"maxCombinedSaveDomMs={max_combined_save_dom}ms (missing or <=0; SOL-R1-04 / Fable N-3)")
         if save_slice is None or float(save_slice) <= 0.0:
             gpu_errs.append(f"saveDomSlice={save_slice}ms (<=0; missing real autosave+DOM measurement)")
+    if max_frame_dom is not None and float(max_frame_dom) > 8.0:
+        gpu_errs.append(f"maxFrameDomMs={max_frame_dom}ms (>8.0)")
+    if max_combined_save_dom is not None and float(max_combined_save_dom) > 8.0:
+        gpu_errs.append(f"maxCombinedSaveDomMs={max_combined_save_dom}ms (>8.0)")
     if save_slice is not None and float(save_slice) > 8.0:
         gpu_errs.append(f"saveDomSlice={save_slice}ms (>8.0)")
 
@@ -316,7 +330,7 @@ def eval_trusted_chromium_input(
         "status": "PASS" if gpu_ok else "FAIL",
         "detail": (
             f"real GPU '{renderer}', p95={p95}ms, p99={p99}ms, max={fmax}ms, >33.3ms={pct_over}%, "
-            f"saveDomSlice={save_slice}ms (slices={autosave_slices})"
+            f"maxFrameDom={max_frame_dom}ms, maxCombinedSaveDom={max_combined_save_dom}ms (slices={autosave_slices})"
             if gpu_ok
             else "; ".join(gpu_errs)
         ),
@@ -327,6 +341,12 @@ def eval_trusted_chromium_input(
             "maxMs": fmax,
             "pctOver33_3Ms": pct_over,
             "maxSaveDomSliceMs": save_slice,
+            "maxAutosaveSliceMs": max_autosave_slice,
+            "maxAutosaveSlicePerfMs": frames.get("maxAutosaveSlicePerfMs"),
+            "maxFrameDomMs": max_frame_dom,
+            "maxFrameDomPerfMs": frames.get("maxFrameDomPerfMs"),
+            "maxCombinedSaveDomMs": max_combined_save_dom,
+            "maxCombinedSaveDomPerfMs": frames.get("maxCombinedSaveDomPerfMs"),
             "autosaveSliceCount": autosave_slices,
             "autosaveCommitCount": frames.get("autosaveCommitCount"),
         },
@@ -535,6 +555,8 @@ def eval_in_page_audio_meter(
     skip_endurance: bool,
     endurance: dict[str, Any] | None,
     faults: dict[str, Any] | None,
+    pcm_1024: dict[str, Any] | None = None,
+    pcm_2048: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     subgates: dict[str, dict[str, Any]] = {}
     all_ok = True
@@ -659,11 +681,58 @@ def eval_in_page_audio_meter(
         ),
     }
 
+    # Event-driven non-stacking OST ducking in [-3.5, -2.5] dB gated under in_page_audio_meter (Fable R-5)
+    duck_errs: list[str] = []
+    observed_ducks: list[float] = []
+    for pass_label, pcm_obj in (("1024", pcm_1024), ("2048", pcm_2048)):
+        if not isinstance(pcm_obj, dict) or "_load_error" in pcm_obj:
+            continue
+        mx = _as_dict(_as_dict(pcm_obj.get("gates")).get("mixed_sfx"))
+        if mx.get("in_page_duck_checked") is True:
+            for c in mx.get("cues", []) if isinstance(mx.get("cues"), list) else []:
+                if not isinstance(c, dict):
+                    continue
+                dv = c.get("in_page_duck_db")
+                if isinstance(dv, (int, float)) and not isinstance(dv, bool):
+                    observed_ducks.append(float(dv))
+                if c.get("in_page_duck_passed") is not True:
+                    duck_errs.append(
+                        f"pass {pass_label} {c.get('category')}@{c.get('cue_id')} in_page_duck_db={dv} outside [-3.5, -2.5] dB"
+                    )
+            if mx.get("in_page_duck_passed") is not True and not duck_errs:
+                duck_errs.append(f"pass {pass_label} mixed_sfx in_page_duck_passed=False")
+
+    p5_end = _as_dict(_as_dict(endurance.get("phases")).get("phase5_toggles_mixed"))
+    end_duck = p5_end.get("duckGainDbObserved")
+    if isinstance(end_duck, (int, float)) and not isinstance(end_duck, bool):
+        observed_ducks.append(float(end_duck))
+        if not (-3.5 <= float(end_duck) <= -2.5):
+            duck_errs.append(f"endurance phase5 duckGainDbObserved={end_duck} outside [-3.5, -2.5] dB")
+
+    if dur_sec >= 30.0 and len(observed_ducks) == 0:
+        duck_errs.append("no in-page OST ducking measurement observed during mixed SFX")
+
+    duck_ok = len(duck_errs) == 0
+    if not duck_ok:
+        all_ok = False
+    subgates["duck_envelope"] = {
+        "status": "PASS" if duck_ok else "FAIL",
+        "detail": (
+            f"in-page OST ducking observed in [-3.5, -2.5] dB ({len(observed_ducks)} samples, values={sorted(set(round(v, 2) for v in observed_ducks))})"
+            if duck_ok
+            else "; ".join(duck_errs)
+        ),
+        "metrics": {
+            "observed_duck_db": [round(v, 2) for v in observed_ducks],
+            "range_db": [-3.5, -2.5],
+        },
+    }
+
     return {
         "status": "PASS" if all_ok else "FAIL",
         "scope": "headed_60s_plus_f1_f6_in_page_audio",
         "reason": (
-            "in-page audio meters and F1-F6 state checks passed"
+            "in-page audio meters, duck envelope, and F1-F6 state checks passed"
             if all_ok
             else "one or more in-page audio checks failed"
         ),
@@ -671,7 +740,11 @@ def eval_in_page_audio_meter(
     }
 
 
-def _pcm_subgate(label: str, pcm: dict[str, Any] | None) -> dict[str, Any]:
+def _pcm_subgate(
+    label: str,
+    pcm: dict[str, Any] | None,
+    expected_quantum: int | None = None,
+) -> dict[str, Any]:
     if pcm is None:
         return {"status": "FAIL", "detail": f"{label} PCM analysis output missing"}
     if "_load_error" in pcm:
@@ -682,13 +755,16 @@ def _pcm_subgate(label: str, pcm: dict[str, Any] | None) -> dict[str, Any]:
     mc = _as_dict(gates.get("music_continuity"))
     pw = _as_dict(gates.get("pw_top_xruns"))
     sb = _as_dict(gates.get("stream_binding"))
+    clip = _as_dict(gates.get("clipping"))
 
-    # Fail closed in host mode if ANY required PCM gate was silently skipped (checked != True)
+    # Fail closed in host mode if ANY of all 10 applicable PCM gates is missing, unchecked, or failed (SOL-R1-11)
     required_checked_gates = (
         "sync_pulses",
+        "ost_crossfade_continuity",
+        "pw_top_xruns",
+        "stream_binding",
         "isolated_sfx",
         "mixed_sfx",
-        "pw_top_xruns",
         "legacy_bed_leakage",
     )
     for gname in required_checked_gates:
@@ -699,24 +775,69 @@ def _pcm_subgate(label: str, pcm: dict[str, Any] | None) -> dict[str, Any]:
             if tag not in failing:
                 failing.append(tag)
 
+    required_always_gates = (
+        "music_continuity",
+        "zero_fill_runs",
+        "clipping",
+    )
+    for gname in required_always_gates:
+        gobj = _as_dict(gates.get(gname))
+        if gobj.get("passed") is not True:
+            ok = False
+            tag = f"{gname}(missing_or_failed)"
+            if tag not in failing:
+                failing.append(tag)
+
+    if int(mc.get("active_window_count", 0) or 0) <= 0:
+        ok = False
+        if "music_continuity_zero_active_windows" not in failing:
+            failing.append("music_continuity_zero_active_windows")
+
+    if clip.get("clipped_sample_count") != 0 or clip.get("headroom_margin_ok") is not True:
+        ok = False
+        if "clipping_or_headroom_margin_lt_1db" not in failing:
+            failing.append("clipping_or_headroom_margin_lt_1db")
+
     chrom_nodes = pw.get("chromium_nodes")
     sink_nodes = pw.get("selected_sink_nodes")
     if not isinstance(chrom_nodes, list) or len(chrom_nodes) == 0:
         ok = False
-        failing.append("pw_top_missing_chromium_node")
+        if "pw_top_missing_chromium_node" not in failing:
+            failing.append("pw_top_missing_chromium_node")
     if not isinstance(sink_nodes, list) or len(sink_nodes) == 0:
         ok = False
-        failing.append("pw_top_missing_selected_sink_node")
-    if sb.get("checked") is True and sb.get("passed") is not True:
+        if "pw_top_missing_selected_sink_node" not in failing:
+            failing.append("pw_top_missing_selected_sink_node")
+    if pw.get("selected_sink_rate_ok") is not True:
         ok = False
-        failing.append("stream_binding_unverified")
+        if "pw_top_selected_sink_rate_not_48khz" not in failing:
+            failing.append("pw_top_selected_sink_rate_not_48khz")
+    if int(pw.get("chromium_err_delta", 0) or 0) != 0 or int(pw.get("selected_sink_err_delta", 0) or 0) != 0:
+        ok = False
+        if "pw_top_nonzero_err_delta" not in failing:
+            failing.append("pw_top_nonzero_err_delta")
+    if expected_quantum is not None:
+        sink_quanta = pw.get("selected_sink_quanta")
+        if pw.get("selected_sink_quantum_ok") is not True or not (
+            isinstance(sink_quanta, list) and expected_quantum in sink_quanta
+        ):
+            ok = False
+            tag = f"pw_top_missing_expected_quantum_{expected_quantum}"
+            if tag not in failing:
+                failing.append(tag)
+
+    if sb.get("pid_in_launched_tree") is not True:
+        ok = False
+        if "stream_binding_pid_not_in_launched_tree" not in failing:
+            failing.append("stream_binding_pid_not_in_launched_tree")
 
     return {
         "status": "PASS" if ok else "FAIL",
         "detail": (
             f"{label} passed (mean={mc.get('mean_active_rms_dbfs')}dBFS, "
             f"p05={mc.get('p05_active_rms_dbfs')}dBFS, dropouts={mc.get('dropout_count_over_40ms')}, "
-            f"quanta={pw.get('observed_quanta')}, stream_linked={sb.get('passed')})"
+            f"headroom={clip.get('headroom_margin_db')}dB, sink_quanta={pw.get('selected_sink_quanta')}, "
+            f"pid_in_tree={sb.get('pid_in_launched_tree')})"
             if ok
             else f"{label} failed gates: {failing}"
         ),
@@ -725,11 +846,20 @@ def _pcm_subgate(label: str, pcm: dict[str, Any] | None) -> dict[str, Any]:
             "mean_active_rms_dbfs": mc.get("mean_active_rms_dbfs"),
             "p05_active_rms_dbfs": mc.get("p05_active_rms_dbfs"),
             "dropout_count_over_40ms": mc.get("dropout_count_over_40ms"),
+            "reconstructed_peak_dbfs": clip.get("reconstructed_peak_dbfs"),
+            "headroom_margin_db": clip.get("headroom_margin_db"),
+            "headroom_margin_ok": clip.get("headroom_margin_ok"),
             "observed_quanta": pw.get("observed_quanta"),
             "observed_rates": pw.get("observed_rates"),
+            "selected_sink_quanta": pw.get("selected_sink_quanta"),
+            "selected_sink_rates": pw.get("selected_sink_rates"),
+            "selected_sink_rate_ok": pw.get("selected_sink_rate_ok"),
+            "selected_sink_quantum_ok": pw.get("selected_sink_quantum_ok"),
             "chromium_err_delta": pw.get("chromium_err_delta"),
             "selected_sink_err_delta": pw.get("selected_sink_err_delta"),
             "stream_binding_passed": sb.get("passed"),
+            "pid_in_launched_tree": sb.get("pid_in_launched_tree"),
+            "root_cmd_pid": sb.get("root_cmd_pid"),
         },
     }
 
@@ -804,15 +934,15 @@ def eval_host_pipewire_pcm(
     if not asset_ok:
         all_ok = False
 
-    sg_1024 = _pcm_subgate("virtual-sink 1024/48000", pcm_1024)
-    sg_2048 = _pcm_subgate("virtual-sink 2048/48000", pcm_2048)
+    sg_1024 = _pcm_subgate("virtual-sink 1024/48000", pcm_1024, expected_quantum=1024)
+    sg_2048 = _pcm_subgate("virtual-sink 2048/48000", pcm_2048, expected_quantum=2048)
     subgates["quantum_1024"] = sg_1024
     subgates["quantum_2048"] = sg_2048
     if sg_1024["status"] != "PASS" or sg_2048["status"] != "PASS":
         all_ok = False
 
     if audio_mode == "live-speaker-monitor":
-        sg_spk = _pcm_subgate("live-speaker-monitor", pcm_speaker)
+        sg_spk = _pcm_subgate("live-speaker-monitor", pcm_speaker, expected_quantum=None)
         subgates["speaker_monitor"] = sg_spk
         if sg_spk["status"] != "PASS":
             all_ok = False
@@ -891,6 +1021,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--pcm-1024", default=None)
     parser.add_argument("--pcm-2048", default=None)
     parser.add_argument("--pcm-speaker", default=None)
+    parser.add_argument("--pcm-replay-1024", default=None)
+    parser.add_argument("--pcm-replay-2048", default=None)
+    parser.add_argument("--pcm-replay-speaker", default=None)
+    parser.add_argument("--pcm-replay-out", default=None, help="Output combined compact PCM replay JSON file")
     parser.add_argument("--endurance", default=None)
     parser.add_argument("--faults", default=None)
     parser.add_argument("--physical", default=None)
@@ -906,6 +1040,9 @@ def main(argv: list[str] | None = None) -> int:
     pcm_1024 = load_json_opt(args.pcm_1024)
     pcm_2048 = load_json_opt(args.pcm_2048)
     pcm_speaker = load_json_opt(args.pcm_speaker)
+    pcm_replay_1024 = load_json_opt(args.pcm_replay_1024)
+    pcm_replay_2048 = load_json_opt(args.pcm_replay_2048)
+    pcm_replay_speaker = load_json_opt(args.pcm_replay_speaker)
     endurance = load_json_opt(args.endurance)
     faults = load_json_opt(args.faults)
     physical = load_json_opt(args.physical)
@@ -919,7 +1056,7 @@ def main(argv: list[str] | None = None) -> int:
             args.physical_check, physical, preflight
         ),
         "in_page_audio_meter": eval_in_page_audio_meter(
-            args.profile, args.skip_endurance, endurance, faults
+            args.profile, args.skip_endurance, endurance, faults, pcm_1024, pcm_2048
         ),
         "host_pipewire_pcm": eval_host_pipewire_pcm(
             args.profile,
@@ -1005,6 +1142,45 @@ def main(argv: list[str] | None = None) -> int:
     now_iso = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     run_id = args.run_id or f"playtest-{dt.datetime.now(dt.timezone.utc).strftime('%Y%m%dT%H%M%SZ')}"
 
+    # Emit compact combined PCM replay artifact and pin its SHA-256 in receipt digests (SOL-R1-13)
+    pcm_replay_path_str: str | None = None
+    pcm_replay_sha256: str | None = None
+    replay_passes: dict[str, Any] = {}
+    if isinstance(pcm_replay_1024, dict) and "_load_error" not in pcm_replay_1024:
+        replay_passes["quantum_1024"] = pcm_replay_1024
+    if isinstance(pcm_replay_2048, dict) and "_load_error" not in pcm_replay_2048:
+        replay_passes["quantum_2048"] = pcm_replay_2048
+    if isinstance(pcm_replay_speaker, dict) and "_load_error" not in pcm_replay_speaker:
+        replay_passes["speaker_monitor"] = pcm_replay_speaker
+    if args.pcm_replay_out and replay_passes:
+        rp_out = Path(args.pcm_replay_out)
+        rp_out.parent.mkdir(parents=True, exist_ok=True)
+        replay_bundle = {
+            "schema_version": "selunecraft.live_harness.pcm_replay_bundle.v1",
+            "run_id": run_id,
+            "timestamp_utc": now_iso,
+            "git_head": _as_dict(preflight).get("git_head"),
+            "git_dirty": _as_dict(preflight).get("git_dirty"),
+            "profile": args.profile,
+            "audio_mode": args.audio_mode,
+            "passes": replay_passes,
+        }
+        replay_bytes = (json.dumps(replay_bundle, separators=(",", ":")) + "\n").encode("utf-8")
+        rp_out.write_bytes(replay_bytes)
+        pcm_replay_path_str = str(rp_out)
+        pcm_replay_sha256 = hashlib.sha256(replay_bytes).hexdigest()
+
+    # Determine CSP scope truthfully from preflight static <meta> CSP check (Fable L-4)
+    meta_csp = _as_dict(art_pre.get("static_meta_csp"))
+    play_csp_ok = bool(_as_dict(meta_csp.get("play_index_html")).get("strict_no_unsafe_tokens"))
+    launcher_csp_ok = bool(_as_dict(meta_csp.get("launcher_html")).get("strict_no_unsafe_tokens"))
+    if play_csp_ok and launcher_csp_ok:
+        csp_scope = "static_meta_csp_on_play_and_launcher_plus_strict_http_headers"
+    elif play_csp_ok:
+        csp_scope = "static_meta_csp_on_play_plus_strict_http_headers"
+    else:
+        csp_scope = "http_response_headers_only_no_meta_csp_in_static_html"
+
     receipt: dict[str, Any] = {
         "schema_version": "selunecraft.live_harness.report.v1",
         "run_id": run_id,
@@ -1034,6 +1210,8 @@ def main(argv: list[str] | None = None) -> int:
             "chromium_stale_running_detected": bool(chrom_pre.get("stale_running_detected", False)),
             "audio_manifest_sha256": art_pre.get("audio_manifest_sha256"),
             "ost_manifest_sha256": art_pre.get("ost_manifest_sha256"),
+            "pcm_replay_artifact_path": pcm_replay_path_str,
+            "pcm_replay_artifact_sha256": pcm_replay_sha256,
             "bundle_digests": art_pre.get("bundle_digests", {}),
             "source_and_harness_digests": art_pre.get("source_and_harness_digests", {}),
             "asset_digests": art_pre.get("asset_digests", {}),
@@ -1048,7 +1226,7 @@ def main(argv: list[str] | None = None) -> int:
             "webgl_renderer": webgl_renderer,
             "fixture_seed": int(fixture_seed) if isinstance(fixture_seed, int) else None,
             "dwt_status": hypr_pre.get("dwt_verdict") or hypr_pre.get("dwt_status"),
-            "csp_scope": "http_response_headers_only_no_meta_csp_in_static_html",
+            "csp_scope": csp_scope,
             "memory_capped": bool(args.memory_capped),
             "pipewire_settings": pw_pre.get("settings", {}),
             "preflight_warnings": _as_dict(preflight).get("warnings", []),

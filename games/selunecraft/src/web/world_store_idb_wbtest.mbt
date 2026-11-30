@@ -1829,3 +1829,122 @@ test "SCJ-002/007/008: engine_world_hash preserves Confirm2 SLNEXTRA wire hash o
     Err(_) => fail("expected Confirm2-hashed backup to pass validation")
   }
 }
+
+///|
+test "SOL-R2-01 / Fable N-1: legacy v0.2.0 (2aa69a7) seed-42 & seed-7070 snapshots and backups load, migrate hash, and reject tampered hashes" {
+  // 1. Seed 42: exact v0.2.0 (2aa69a7) single-pass world_hash MUST equal 15857381855850969916
+  //    while current per-chunk-folded hash equals 17823272070858958795.
+  let _ = mc_init(42)
+  let st42 = get_or_init_state()
+  let legacy_h42 = engine_legacy_world_hash(st42).to_string()
+  let new_h42 = engine_world_hash(st42).to_string()
+  assert_eq(legacy_h42, "15857381855850969916")
+  assert_eq(new_h42, "17823272070858958795")
+  let snap42_cur = capture_active_world_snapshot(only_changed_chunks=true)
+  let snap42_legacy : WorldSnapshot = {
+    ..snap42_cur,
+    meta: { ..snap42_cur.meta, world_hash: legacy_h42 },
+  }
+  // Apply legacy-hashed snapshot directly (IDB load path)
+  match apply_world_snapshot_to_engine(snap42_legacy) {
+    Ok(h) => assert_eq(h.to_string(), new_h42)
+    Err(e) => fail("expected legacy v0.2.0 seed-42 snapshot to load: " + e)
+  }
+  // Export legacy-hashed snapshot (migrates digest to new chunk-folded hash)
+  let exp42 = match WorldStoreIdb::export_snapshot_bytes(snap42_legacy) {
+    Ok(e) => e
+    Err(_) => fail("expected legacy v0.2.0 seed-42 export to succeed")
+  }
+  assert_eq(exp42.world_hash, new_h42)
+  // Build a genuine legacy-hashed backup envelope (meta.world_hash == 15857381855850969916)
+  // with a valid IDB envelope SHA-256, and verify parse/import accepts it and migrates meta.world_hash!
+  let make_backup_with_hash = fn(h_str : String) -> Bytes {
+    let chunks_sha = compute_chunks_sha256(snap42_cur.chunks)
+    let m : WorldRecordMeta = {
+      ..snap42_cur.meta,
+      world_hash: h_str,
+      chunks_sha256: chunks_sha,
+      chunk_count: snap42_cur.chunks.length(),
+    }
+    let coords : Array[(Int32, Int32)] = []
+    let crecs : Array[@idb.BackupRecord] = []
+    for ch in snap42_cur.chunks {
+      coords.push((ch.cx, ch.cz))
+      crecs.push({
+        key: @idb.StringKey(world_chunk_key(m.id, ch.cx, ch.cz)),
+        value: @idb.BytesVal(ch.bytes),
+      })
+    }
+    let schema = selunecraft_idb_schema()
+    let mrec : @idb.BackupRecord = {
+      key: @idb.StringKey(m.id),
+      value: @idb.JsonVal(
+        encode_world_meta_record_json(
+          m,
+          snap42_cur.state_json,
+          coords,
+          schema.version,
+        ),
+      ),
+    }
+    let stores : Array[@idb.BackupStoreSnapshot] = [
+      { name: IDB_STORE_WORLD_META, records: [mrec] },
+      { name: IDB_STORE_WORLD_CHUNKS, records: crecs },
+    ]
+    match
+      @idb.encode_backup_envelope_bounded(
+        schema.db_name,
+        schema.version,
+        @idb.RevisionToken::initial(),
+        stores,
+        max_bytes=@idb.default_max_backup_bytes,
+        max_records=@idb.default_max_backup_records,
+      ) {
+      Ok(enc) => enc.encoded
+      Err(_) => abort("failed to build test backup envelope")
+    }
+  }
+  let legacy_backup_bytes = make_backup_with_hash(legacy_h42)
+  match
+    validate_import_backup_bytes(
+      selunecraft_idb_schema(),
+      legacy_backup_bytes,
+      @idb.default_max_backup_bytes,
+    ) {
+    Ok(parsed) => assert_eq(parsed.snapshot.meta.world_hash, new_h42)
+    Err(_) => fail("expected legacy v0.2.0 seed-42 backup file to pass import")
+  }
+
+  // 2. Seed 7070: verify legacy v0.2.0 snapshot load + transparent migration
+  let _ = mc_init(7070)
+  let st7070 = get_or_init_state()
+  let legacy_h7070 = engine_legacy_world_hash(st7070).to_string()
+  let new_h7070 = engine_world_hash(st7070).to_string()
+  assert_true(legacy_h7070 != new_h7070)
+  let snap7070_cur = capture_active_world_snapshot(only_changed_chunks=true)
+  let snap7070_legacy : WorldSnapshot = {
+    ..snap7070_cur,
+    meta: { ..snap7070_cur.meta, world_hash: legacy_h7070 },
+  }
+  match apply_world_snapshot_to_engine(snap7070_legacy) {
+    Ok(h) => assert_eq(h.to_string(), new_h7070)
+    Err(e) => fail("expected legacy v0.2.0 seed-7070 snapshot to load: " + e)
+  }
+
+  // 3. Negative control: tampered/corrupted hash MUST STILL BE REJECTED on load, export, AND backup import!
+  let tampered_snap : WorldSnapshot = {
+    ..snap42_cur,
+    meta: { ..snap42_cur.meta, world_hash: "9999999999999999999" },
+  }
+  assert_true(apply_world_snapshot_to_engine(tampered_snap) is Err(_))
+  assert_true(WorldStoreIdb::export_snapshot_bytes(tampered_snap) is Err(_))
+  let tampered_backup_bytes = make_backup_with_hash("9999999999999999999")
+  assert_true(
+    validate_import_backup_bytes(
+      selunecraft_idb_schema(),
+      tampered_backup_bytes,
+      @idb.default_max_backup_bytes,
+    )
+    is Err(_),
+  )
+}

@@ -2486,8 +2486,11 @@ pub fn WorldStoreIdb::export_snapshot_bytes(
     Some(st) => st
   }
   let computed_hash = engine_world_hash(validated_st).to_string()
-  if snapshot.meta.world_hash.length() > 0 &&
-    snapshot.meta.world_hash != computed_hash {
+  if !matches_engine_world_hash(
+      validated_st,
+      snapshot.meta.world_hash,
+      computed_hash,
+    ) {
     return Err(
       ValidationError("snapshot world_hash does not match voxel data"),
     )
@@ -2780,8 +2783,11 @@ fn validate_import_backup_bytes(
       Some(st) => st
     }
     let computed_hash = engine_world_hash(validated_st).to_string()
-    if parsed_meta.meta.world_hash.length() > 0 &&
-      parsed_meta.meta.world_hash != computed_hash {
+    if !matches_engine_world_hash(
+        validated_st,
+        parsed_meta.meta.world_hash,
+        computed_hash,
+      ) {
       return Err(
         InvalidBackup(
           "world backup world_hash mismatch: expected " +

@@ -586,7 +586,7 @@ extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #|       if (!launch.survival || !launch.autostart || !launch.inactiveSave)
   #|         throw new Error("Default embedded Survival did not passively enter the world: " + JSON.stringify(launch));
   #|       if (!launch.faultHooksAbsent)
-  #|         throw new Error("Production bundle MUST NOT expose window.__selunecraftFaultHooks without ?selune_harness=1!");
+  #|         throw new Error("Production bundle MUST NEVER expose window.__selunecraftFaultHooks!");
   #|       if (!launch.journeyVisible || launch.journey?.stage !== "supplies" || launch.title !== "Prospector's Camp")
   #|         throw new Error("New Survival world has no journey HUD: " + JSON.stringify(launch));
   #|

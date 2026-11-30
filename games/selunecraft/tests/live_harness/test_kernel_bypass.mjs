@@ -1,0 +1,524 @@
+#!/usr/bin/env node
+/**
+ * Compiled Kernel Adapter Boundary Replay (JS ESM + Wasm-GC) AND
+ * Live Chromium Bypass-Negative Test Suite for SeluneCraft (SOL-R1-09, Fable R-3).
+ *
+ * Part 1: Loads BOTH compiled `site/play/selunecraft_mbt.mjs` AND `site/play/selunecraft_wasm_gc.wasm`
+ *         and verifies bit-for-bit equivalence across boundary vectors for every proved kernel export,
+ *         plus single-queue SFX admission, strict OST attempt ownership, headroom bounds, and shared
+ *         frame-sequence DOM budgeting.
+ * Part 2: Launches headless Chromium against the real built SeluneCraft site and intercepts
+ *         `/play/selunecraft_mbt.mjs` via CDP Fetch.enable to mutate individual MoonBit exports,
+ *         proving `web/audio.js` and `web/main.js` genuinely depend on the proved kernel exports
+ *         with ZERO JS bypasses.
+ */
+
+import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+import { startFixtureServer } from "./lib/fixtures_server.mjs";
+import { launchChromium } from "./lib/cdp_driver.mjs";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(__dirname, "../../../..");
+const DEFAULT_SITE_ROOT = path.join(REPO_ROOT, "site");
+
+function sha256File(p) {
+  return crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");
+}
+
+function sleep(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+async function waitForExpr(page, expr, timeoutMs = 20000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const v = await page.evalJs(expr);
+      if (v) return v;
+    } catch {
+      // retry until timeout
+    }
+    await sleep(80);
+  }
+  throw new Error(`waitForExpr timed out after ${timeoutMs}ms: ${expr}`);
+}
+
+function parseArgs(argv) {
+  const opts = { siteRoot: DEFAULT_SITE_ROOT, out: null };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "--site-root" && argv[i + 1]) opts.siteRoot = path.resolve(argv[++i]);
+    else if (a.startsWith("--site-root=")) opts.siteRoot = path.resolve(a.slice(12));
+    else if (a === "--out" && argv[i + 1]) opts.out = path.resolve(argv[++i]);
+    else if (a.startsWith("--out=")) opts.out = path.resolve(a.slice(6));
+  }
+  return opts;
+}
+
+async function runPart1AdapterReplay(siteRoot) {
+  const mjsPath = path.join(siteRoot, "play", "selunecraft_mbt.mjs");
+  const wasmPath = path.join(siteRoot, "play", "selunecraft_wasm_gc.wasm");
+  assert(fs.existsSync(mjsPath), `missing compiled JS bundle: ${mjsPath}`);
+  assert(fs.existsSync(wasmPath), `missing compiled Wasm-GC bundle: ${wasmPath}`);
+
+  const mbt = await import(pathToFileURL(mjsPath).href);
+  const wasmBytes = fs.readFileSync(wasmPath);
+  const { instance } = await WebAssembly.instantiate(wasmBytes, {});
+  const w = instance.exports;
+
+  const checks = [];
+  const record = (name, detail) => checks.push({ name, passed: true, detail });
+
+  // 1. Export parity between JS ESM and Wasm-GC for all proved kernel bridges
+  const requiredExports = [
+    "mc_nav_lock_policy",
+    "mc_audio_reduce_event",
+    "mc_audio_probe_step",
+    "mc_audio_next_action",
+    "mc_audio_prompt_visible",
+    "mc_audio_headroom_plan",
+    "mc_audio_fade_weights",
+    "mc_audio_ost_cmd",
+    "mc_audio_admit_sfx",
+    "mc_audio_drain_sfx",
+    "mc_audio_begin_frame",
+    "mc_audio_advance_epoch",
+    "mc_audio_listener_pose_frame",
+    "mc_host_report_frame_dom",
+    "mc_host_reset_pacing_peaks",
+    "mc_autosave_telemetry",
+  ];
+  for (const sym of requiredExports) {
+    assert.equal(typeof mbt[sym], "function", `JS ESM missing ${sym}`);
+    assert.equal(typeof w[sym], "function", `Wasm-GC missing ${sym}`);
+  }
+  record("export_parity_js_wasm_gc", `${requiredExports.length}/${requiredExports.length} kernel exports match`);
+
+  // 2. mc_nav_lock_policy boundary replay (JS ESM === Wasm-GC)
+  const navVectors = [
+    [false, true, false, false, 0, 0, 0],
+    [true, true, false, true, 0, 0, 0],
+    [true, true, false, false, 9, 0, 0],
+    [true, true, false, false, 8, 0, 2],
+    [true, true, false, false, 0, 1, 0],
+    [true, true, false, false, 0, 0, 2],
+    [true, true, true, false, 0, 0, 1],
+    [true, false, false, false, 1, 0, 1],
+  ];
+  for (const [act, raw, unsup, pend, calls, cool, exp] of navVectors) {
+    const jv = mbt.mc_nav_lock_policy(act, raw, unsup, pend, calls, cool);
+    const wv = w.mc_nav_lock_policy(act ? 1 : 0, raw ? 1 : 0, unsup ? 1 : 0, pend ? 1 : 0, calls, cool);
+    assert.equal(jv, exp, `JS mc_nav_lock_policy mismatch for ${JSON.stringify([act, raw, unsup, pend, calls, cool])}`);
+    assert.equal(wv, exp, `Wasm mc_nav_lock_policy mismatch for ${JSON.stringify([act, raw, unsup, pend, calls, cool])}`);
+  }
+  record("mc_nav_lock_policy_js_wasm_replay", `${navVectors.length}/${navVectors.length} vectors identical`);
+
+  // 3. mc_audio_reduce_event boundary replay (JS ESM === Wasm-GC)
+  // event_kind: 1=ctx_running, 2=ctx_suspended, 3=deck_playing, 4=deck_stopped, 99=unknown
+  const reduceVectors = [
+    // [curAttempt, evAttempt, ctx, deck, evKind, expectedBitmask]
+    [3, 3, false, false, 1, 1 | 4],       // fresh ctx_running -> (true, false, applied)
+    [3, 2, false, false, 1, 0],           // stale attempt ignored
+    [3, 3, true, false, 3, 1 | 2 | 4],    // fresh deck_playing -> (true, true, applied)
+    [3, 3, true, true, 2, 2 | 4],         // ctx_suspended -> (false, true, applied)
+    [3, 3, true, true, 4, 1 | 4],         // deck_stopped -> (true, false, applied)
+    [3, 3, true, false, 99, 1],           // unknown event_kind -> state preserved, applied=false
+  ];
+  for (const [cur, ev, ctx, deck, kind, exp] of reduceVectors) {
+    const jv = mbt.mc_audio_reduce_event(cur, ev, ctx, deck, kind);
+    const wv = w.mc_audio_reduce_event(cur, ev, ctx ? 1 : 0, deck ? 1 : 0, kind);
+    assert.equal(jv, exp, `JS mc_audio_reduce_event mismatch`);
+    assert.equal(wv, exp, `Wasm mc_audio_reduce_event mismatch`);
+  }
+  record("mc_audio_reduce_event_js_wasm_replay", `${reduceVectors.length}/${reduceVectors.length} vectors identical`);
+
+  // 4. mc_audio_probe_step boundary replay (JS ESM === Wasm-GC)
+  const probeVectors = [
+    // [zeroWins, routeMatch, afterGrace, rmsPos, tried, expectedPacked]
+    [0, true, true, false, false, 1],     // 0 -> 1, no trigger
+    [1, true, true, false, false, 2],     // 1 -> 2, no trigger
+    [2, true, true, false, false, 3 | 8], // 2 -> 3, TRIGGER recovery (bit 3)
+    [2, true, true, false, true, 3],      // already tried -> no second trigger
+    [2, true, true, true, false, 0],      // positive RMS resets count to 0
+    [2, false, true, false, false, 2],    // route mismatch preserves count, no trigger
+    [2, true, false, false, false, 2],    // inside grace preserves count, no trigger
+  ];
+  for (const [zw, rm, ag, pos, tr, exp] of probeVectors) {
+    const jv = mbt.mc_audio_probe_step(zw, rm, ag, pos, tr);
+    const wv = w.mc_audio_probe_step(zw, rm ? 1 : 0, ag ? 1 : 0, pos ? 1 : 0, tr ? 1 : 0);
+    assert.equal(jv, exp, `JS mc_audio_probe_step mismatch`);
+    assert.equal(wv, exp, `Wasm mc_audio_probe_step mismatch`);
+  }
+  record("mc_audio_probe_step_js_wasm_replay", `${probeVectors.length}/${probeVectors.length} vectors identical`);
+
+  // 5. mc_audio_next_action boundary replay (JS ESM === Wasm-GC)
+  const nextVectors = [
+    [2, 100, 1500, true, 0, 2, 0],   // muted -> Off/Muted(0)
+    [2, 100, 1500, false, 0, 2, 2],  // still waiting before deadline -> unchanged
+    [2, 1600, 1500, false, 0, 2, 6], // deadline exceeded with retries -> Retry(6)
+    [2, 1600, 1500, false, 2, 2, 1], // deadline exceeded, retries exhausted -> NeedsGesture(1)
+    [5, 0, 1500, false, 0, 2, 5],    // Verified(5) before deadline -> Verified(5)
+  ];
+  for (const [ph, el, dl, mu, ru, mr, exp] of nextVectors) {
+    const jv = mbt.mc_audio_next_action(ph, el, dl, mu, ru, mr);
+    const wv = w.mc_audio_next_action(ph, el, dl, mu ? 1 : 0, ru, mr);
+    assert.equal(jv, exp, `JS mc_audio_next_action mismatch`);
+    assert.equal(wv, exp, `Wasm mc_audio_next_action mismatch`);
+  }
+  record("mc_audio_next_action_js_wasm_replay", `${nextVectors.length}/${nextVectors.length} vectors identical`);
+
+  // 6. mc_audio_prompt_visible exhaustive replay (JS ESM === Wasm-GC)
+  let promptCount = 0;
+  for (const wants of [false, true]) {
+    for (const muted of [false, true]) {
+      for (let status = 0; status <= 6; status++) {
+        for (const sig of [false, true]) {
+          const jv = Boolean(mbt.mc_audio_prompt_visible(wants, muted, status, sig));
+          const wv = Boolean(w.mc_audio_prompt_visible(wants ? 1 : 0, muted ? 1 : 0, status, sig ? 1 : 0));
+          assert.equal(jv, wv, `JS vs Wasm mc_audio_prompt_visible mismatch`);
+          promptCount++;
+        }
+      }
+    }
+  }
+  record("mc_audio_prompt_visible_js_wasm_exhaustive", `${promptCount}/${promptCount} truth-table points identical`);
+
+  // 7. mc_audio_headroom_plan mathematical headroom proof check
+  mbt.mc_audio_init();
+  const hr = JSON.parse(mbt.mc_audio_headroom_plan());
+  assert.equal(hr.valid, true, "headroom plan valid must be true");
+  assert.equal(hr.sfxMaxConcurrentVoices, 4, "sfxMaxConcurrentVoices must be 4");
+  assert(hr.directOstMaxVolume <= 0.281, `directOstMaxVolume=${hr.directOstMaxVolume} > 0.28`);
+  assert(
+    hr.directOstTwoDeckPeakLinear + hr.webaudioWorstCasePeakLinear <= 0.8801,
+    `two-deck + webaudio worst-case peak exceeded 0.880: ${hr.directOstTwoDeckPeakLinear} + ${hr.webaudioWorstCasePeakLinear}`,
+  );
+  assert(hr.combinedPeakLinear <= 0.8801, `combinedPeakLinear=${hr.combinedPeakLinear} > 0.880`);
+  assert.equal(hr.limiterThresholdDb, -1.5);
+  assert.equal(hr.limiterRatio, 12.0);
+  record(
+    "mc_audio_headroom_plan_two_deck_polyphony",
+    `directOstTwoDeckPeak=${hr.directOstTwoDeckPeakLinear}, webaudioWorstCase=${hr.webaudioWorstCasePeakLinear}, combined=${hr.combinedPeakLinear}, valid=${hr.valid}`,
+  );
+
+  // 8. mc_audio_ost_cmd strict attempt-ID ownership (SOL-R1-06)
+  mbt.mc_audio_init();
+  mbt.mc_audio_ost_cmd("mark_rendered", "ost_02_sunlit_moonmeadow", 0, false, -16.0);
+  const st0 = JSON.parse(mbt.mc_audio_ost_cmd("request_retry", "ost_02_sunlit_moonmeadow", 0, true, 2.0));
+  const att1 = st0?.action?.attemptId ?? 0;
+  assert(att1 > 0, `request_retry must issue positive attemptId, got ${JSON.stringify(st0)}`);
+  const rejZero = JSON.parse(mbt.mc_audio_ost_cmd("mark_started", "ost_02_sunlit_moonmeadow", 0, false, 1050.0));
+  assert.equal(rejZero.accepted, false, "attemptId=0 must be rejected strictly");
+  const rejWrong = JSON.parse(mbt.mc_audio_ost_cmd("mark_started", "ost_02_sunlit_moonmeadow", att1 + 99, false, 1055.0));
+  assert.equal(rejWrong.accepted, false, "mismatched attemptId must be rejected strictly");
+  const accCur = JSON.parse(mbt.mc_audio_ost_cmd("mark_started", "ost_02_sunlit_moonmeadow", att1, false, 1060.0));
+  assert.equal(accCur.accepted, true, "matching attemptId must be accepted");
+  assert.equal(accCur.currentTrackId, "ost_02_sunlit_moonmeadow");
+  record("mc_audio_ost_cmd_strict_attempt_ownership", `attemptId=${att1}, zeroRejected=true, wrongRejected=true, curAccepted=true`);
+
+  // 9. mc_audio_admit_sfx + mc_audio_drain_sfx single-queue cap & epoch expiry
+  mbt.mc_audio_init();
+  mbt.mc_audio_register_cue("step_stone", 1.0, 1.0, 0.0, 0.0, 0.0, false, 100.0);
+  mbt.mc_audio_advance_epoch(1);
+  for (let i = 1; i <= 16; i++) {
+    const r = JSON.parse(mbt.mc_audio_admit_sfx(i, "step_stone", 1000 + i, false, 1.0, 1.0, false, 0, 0, 0));
+    assert.equal(r.disposition, "Queued", `event ${i} must queue while suspended`);
+  }
+  const ov = JSON.parse(mbt.mc_audio_admit_sfx(17, "step_stone", 1017, false, 1.0, 1.0, false, 0, 0, 0));
+  assert.equal(ov.disposition, "OverflowDropped", "17th queued event must overflow-drop");
+  const drained = JSON.parse(mbt.mc_audio_drain_sfx(1020, true));
+  assert.equal(drained.length, 16, "drain on resume must emit all 16 queued items");
+  assert(drained.every((x) => x.disposition === "Played"), "all drained live-epoch items must play");
+  record("mc_audio_sfx_single_queue_cap_and_drain", "cap=16 enforced, 17th=OverflowDropped, drained=16 Played");
+
+  // 10. mc_host_report_frame_dom shared frame_seq accumulation (SOL-R1-04 / Fable N-3)
+  mbt.mc_host_reset_pacing_peaks();
+  mbt.mc_host_report_frame_dom(500, 1.5, 10000.0);
+  mbt.mc_host_report_frame_dom(500, 2.25, 10002.25);
+  const t1 = JSON.parse(mbt.mc_autosave_telemetry());
+  assert(Math.abs(t1.maxFrameDomMs - 3.75) < 0.01, `same frame_seq must sum DOM durations (got ${t1.maxFrameDomMs})`);
+  mbt.mc_host_report_frame_dom(501, 1.0, 10016.0);
+  const t2 = JSON.parse(mbt.mc_autosave_telemetry());
+  assert(Math.abs(t2.maxFrameDomMs - 3.75) < 0.01, `peak maxFrameDomMs must persist across new frame (got ${t2.maxFrameDomMs})`);
+  record("mc_host_report_frame_dom_shared_seq", `sameFrameSum=${t1.maxFrameDomMs}ms, nextFramePeak=${t2.maxFrameDomMs}ms`);
+
+  return {
+    passed: true,
+    mjsSha256: sha256File(mjsPath),
+    wasmSha256: sha256File(wasmPath),
+    checks,
+  };
+}
+
+async function runBrowserMutationProbe(baseUrl, probeName, overrideJsSource, verifyFn) {
+  const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), `selune-bypass-${probeName}-`));
+  const browser = await launchChromium({ headless: true, profileDir });
+  try {
+    const page = await browser.openPage({ installHarnessHooks: false });
+
+    // Enable CDP Fetch interception ONLY for `/play/selunecraft_mbt.mjs` (not `?orig=1`) + optional extra handler
+    let interceptedCount = 0;
+    const patterns = [{ urlPattern: "*selunecraft_mbt.mjs*", requestStage: "Request" }];
+    if (verifyFn.extraPatterns) patterns.push(...verifyFn.extraPatterns);
+    await page.enableFetchInterception(patterns);
+    page.addFetchHandler((req) => {
+      const reqUrl = req.url || "";
+      if (reqUrl.includes("selunecraft_mbt.mjs") && !reqUrl.includes("orig=1")) {
+        interceptedCount++;
+        const wrapper = [
+          'import * as __orig from "/play/selunecraft_mbt.mjs?orig=1";',
+          'export * from "/play/selunecraft_mbt.mjs?orig=1";',
+          overrideJsSource,
+        ].join("\n");
+        return {
+          action: "fulfill",
+          status: 200,
+          headers: {
+            "Content-Type": "text/javascript; charset=utf-8",
+            "Cache-Control": "no-store",
+          },
+          body: wrapper,
+        };
+      }
+      if (verifyFn.onRequest) {
+        const res = verifyFn.onRequest(req);
+        if (res) return res;
+      }
+      return { action: "continue" };
+    });
+
+    const targetUrl = `${baseUrl}/play/index.html?seed=7070&new=1`;
+    await page.navigate(targetUrl, { timeoutMs: 25000 });
+    await waitForExpr(
+      page,
+      "Boolean(window.__selunecraftAudioDebug && window.__selunecraftInputDebug && document.querySelector('#btn-play'))",
+      20000,
+    );
+
+    const detail = await verifyFn(page, () => interceptedCount);
+    assert(interceptedCount >= 1, `${probeName}: Fetch interceptor never intercepted selunecraft_mbt.mjs!`);
+    return { name: probeName, passed: true, interceptedCount, detail };
+  } finally {
+    await browser.close();
+    fs.rmSync(profileDir, { recursive: true, force: true });
+  }
+}
+
+async function runPart2LiveBypassNegative(siteRoot) {
+  const server = await startFixtureServer({ rootDir: siteRoot });
+  const probes = [];
+  try {
+    // Probe 1: Mutate mc_audio_reduce_event -> 0 (always false/false/ignored)
+    probes.push(
+      await runBrowserMutationProbe(
+        server.baseUrl,
+        "bypass_neg_1_audio_reduce_event",
+        "export function mc_audio_reduce_event() { return 0; }",
+        async (page) => {
+          const btn = await page.getElementCenter("#btn-play");
+          assert(btn, "#btn-play not found");
+          await page.click(btn.x, btn.y, { holdMs: 50 });
+          await sleep(1200);
+          const snap = await page.evalJs("window.__selunecraftAudioDebug?.()");
+          assert.equal(snap?.sfxReady, false, `Expected sfxReady=false when mc_audio_reduce_event returns 0, got ${snap?.sfxReady}`);
+          assert.equal(snap?.ostDeckPlaying, false, `Expected ostDeckPlaying=false when mc_audio_reduce_event returns 0, got ${snap?.ostDeckPlaying}`);
+          return `sfxReady=${snap.sfxReady}, ostDeckPlaying=${snap.ostDeckPlaying} (raw ctxState=${snap.ctxState})`;
+        },
+      ),
+    );
+
+    // Probe 2: Mutate mc_audio_prompt_visible -> always false during OST failure (retry state normally shows #audio-unlock-banner!)
+    const probe2Verify = async (page) => {
+      const btn = await page.getElementCenter("#btn-play");
+      assert(btn, "#btn-play not found");
+      await page.click(btn.x, btn.y, { holdMs: 50 });
+      await sleep(1600);
+      const state = await page.evalJs(`(() => {
+        const banner = document.getElementById("audio-unlock-banner");
+        const ad = window.__selunecraftAudioDebug?.();
+        return {
+          pvCalls: window.__pvCalls || 0,
+          bannerHidden: banner ? banner.classList.contains("hidden") : null,
+          ostRouteStatus: ad?.ostRouteStatus || null,
+          ostPlayback: ad?.ostPlayback || null,
+        };
+      })()`);
+      assert(state.pvCalls > 0, `Expected mc_audio_prompt_visible to be called, got pvCalls=${state.pvCalls}`);
+      assert.equal(
+        state.bannerHidden,
+        true,
+        `Expected #audio-unlock-banner hidden=true when mc_audio_prompt_visible forced false (state=${JSON.stringify(state)})`,
+      );
+      return `pvCalls=${state.pvCalls}, bannerHidden=${state.bannerHidden}, ostRouteStatus=${state.ostRouteStatus}`;
+    };
+    probe2Verify.extraPatterns = [{ urlPattern: "*/audio/ost/*.mp3*", requestStage: "Request" }];
+    probe2Verify.onRequest = (req) => {
+      if ((req.url || "").includes("/audio/ost/") && (req.url || "").endsWith(".mp3")) {
+        return { action: "fail", errorReason: "Failed" };
+      }
+      return null;
+    };
+    probes.push(
+      await runBrowserMutationProbe(
+        server.baseUrl,
+        "bypass_neg_2_audio_prompt_visible",
+        "export function mc_audio_prompt_visible() { window.__pvCalls = (window.__pvCalls || 0) + 1; return false; }",
+        probe2Verify,
+      ),
+    );
+
+    // Probe 3: Mutate mc_nav_lock_policy -> 0 (deny all lock requests)
+    probes.push(
+      await runBrowserMutationProbe(
+        server.baseUrl,
+        "bypass_neg_3_nav_lock_policy",
+        "export function mc_nav_lock_policy() { window.__navPolicyCalls = (window.__navPolicyCalls || 0) + 1; return 0; }",
+        async (page) => {
+          await page.evalJs(`(() => {
+            window.__rplCount = 0;
+            const orig = Element.prototype.requestPointerLock;
+            Element.prototype.requestPointerLock = function(...args) {
+              window.__rplCount++;
+              return orig.apply(this, args);
+            };
+          })()`);
+          const btn = await page.getElementCenter("#btn-play");
+          assert(btn, "#btn-play not found");
+          await page.click(btn.x, btn.y, { holdMs: 50 });
+          await sleep(800);
+          const lockBtn = await page.getElementCenter("#btn-lock-mouse");
+          if (lockBtn) {
+            await page.click(lockBtn.x, lockBtn.y, { holdMs: 50 });
+          } else {
+            const c = await page.getElementCenter("#gl-canvas");
+            if (c) await page.click(c.x, c.y, { holdMs: 50 });
+          }
+          await sleep(400);
+          const st = await page.evalJs("({ count: window.__rplCount, calls: window.__navPolicyCalls || 0 })");
+          assert(st.calls > 0, `Expected mc_nav_lock_policy to be called, got ${st.calls}`);
+          assert.equal(st.count, 0, `Expected 0 requestPointerLock calls when mc_nav_lock_policy returns 0, got ${st.count}`);
+          return `navPolicyCalls=${st.calls}, requestPointerLockCalls=${st.count}`;
+        },
+      ),
+    );
+
+    // Probe 4: Mutate mc_audio_admit_sfx -> always OverflowDropped (with context kept non-running so every SFX enters single MoonBit queue!)
+    probes.push(
+      await runBrowserMutationProbe(
+        server.baseUrl,
+        "bypass_neg_4_sfx_single_queue_admit",
+        [
+          "export function mc_audio_reduce_event() { return 0; }",
+          'export function mc_audio_admit_sfx(id) { window.__admitCalls = (window.__admitCalls || 0) + 1; return JSON.stringify({ id: Number(id)||1, disposition: "OverflowDropped", queueLen: 0, command: null }); }',
+        ].join("\n"),
+        async (page) => {
+          await page.evalJs(`(() => {
+            window.__sfxBufferStarts = 0;
+            const origStart = AudioBufferSourceNode.prototype.start;
+            AudioBufferSourceNode.prototype.start = function(...args) {
+              if (!this.loop) window.__sfxBufferStarts++;
+              return origStart.apply(this, args);
+            };
+          })()`);
+          const btn = await page.getElementCenter("#btn-play");
+          assert(btn, "#btn-play not found");
+          await page.click(btn.x, btn.y, { holdMs: 50 });
+          await waitForExpr(page, 'Boolean(document.getElementById("title-overlay")?.classList.contains("hidden"))', 15000);
+          await sleep(300);
+          // Trigger footsteps + combat swing in-world (all must enter _enqueueSfx -> mc_audio_admit_sfx!)
+          await page.keyDown("KeyW");
+          await sleep(800);
+          await page.keyUp("KeyW");
+          const c = await page.getElementCenter("#gl-canvas");
+          if (c) await page.click(c.x, c.y, { holdMs: 60 });
+          await sleep(350);
+          const st = await page.evalJs("({ snap: window.__selunecraftAudioDebug?.(), admitCalls: window.__admitCalls || 0, bufStarts: window.__sfxBufferStarts || 0 })");
+          assert(st.admitCalls > 0, `Expected mc_audio_admit_sfx to be called, got ${st.admitCalls}`);
+          assert.equal(st.bufStarts, 0, `Expected 0 WebAudio SFX buffer starts when mc_audio_admit_sfx returns OverflowDropped, got ${st.bufStarts}`);
+          assert.equal(st.snap?.sfxQueueLen, 0, `Expected sfxQueueLen=0 (no JS dual queue!), got ${st.snap?.sfxQueueLen}`);
+          assert((st.snap?.sfxDroppedCount ?? 0) > 0, `Expected sfxDroppedCount>0, got ${st.snap?.sfxDroppedCount}`);
+          return `admitCalls=${st.admitCalls}, sfxBufferStarts=${st.bufStarts}, sfxQueueLen=${st.snap.sfxQueueLen}, sfxDroppedCount=${st.snap.sfxDroppedCount}`;
+        },
+      ),
+    );
+
+    // Probe 5: Mutate mc_audio_ost_cmd("mark_started") -> accepted: false
+    probes.push(
+      await runBrowserMutationProbe(
+        server.baseUrl,
+        "bypass_neg_5_ost_strict_attempt_reject",
+        `export function mc_audio_ost_cmd(cmd, argStr, argInt, argBool, argNum) {
+          const raw = __orig.mc_audio_ost_cmd(cmd, argStr, argInt, argBool, argNum);
+          if (cmd === "mark_started") {
+            window.__markStartedRejected = (window.__markStartedRejected || 0) + 1;
+            const parsed = JSON.parse(raw);
+            parsed.accepted = false;
+            return JSON.stringify(parsed);
+          }
+          return raw;
+        }`,
+        async (page) => {
+          const btn = await page.getElementCenter("#btn-play");
+          assert(btn, "#btn-play not found");
+          await page.click(btn.x, btn.y, { holdMs: 50 });
+          await waitForExpr(page, 'Boolean(document.getElementById("title-overlay")?.classList.contains("hidden"))', 15000);
+          await waitForExpr(page, "(window.__markStartedRejected || 0) > 0", 10000);
+          await sleep(300);
+          const st = await page.evalJs("({ snap: window.__selunecraftAudioDebug?.(), rejected: window.__markStartedRejected || 0 })");
+          assert(st.rejected > 0, `Expected mark_started to be called and rejected, got rejected=${st.rejected}`);
+          assert.equal(
+            st.snap?.ostDeckPlaying,
+            false,
+            `Expected ostDeckPlaying=false when mark_started returns accepted=false, got ${st.snap?.ostDeckPlaying}`,
+          );
+          return `markStartedRejected=${st.rejected}, ostDeckPlaying=${st.snap.ostDeckPlaying}, ostActiveId=${st.snap.ostActiveId}, ostRouteStatus=${st.snap.ostRouteStatus}`;
+        },
+      ),
+    );
+  } finally {
+    await server.close();
+  }
+  return { passed: true, probes };
+}
+
+async function main() {
+  const opts = parseArgs(process.argv.slice(2));
+  const part1 = await runPart1AdapterReplay(opts.siteRoot);
+  const part2 = await runPart2LiveBypassNegative(opts.siteRoot);
+  const result = {
+    schema: "selunecraft.kernel_bypass_replay.v1",
+    timestampUtc: new Date().toISOString(),
+    siteRoot: opts.siteRoot,
+    passed: Boolean(part1.passed && part2.passed),
+    part1_adapter_replay: part1,
+    part2_live_browser_bypass_negative: part2,
+  };
+  const lines = [
+    `SeluneCraft Kernel Adapter Replay & Live Browser Bypass-Negative Verification`,
+    `timestamp_utc=${result.timestampUtc}`,
+    `mjs_sha256=${part1.mjsSha256}`,
+    `wasm_gc_sha256=${part1.wasmSha256}`,
+    `--- Part 1: Compiled JS ESM + Wasm-GC Adapter Boundary Replay (${part1.checks.length}/${part1.checks.length} PASS) ---`,
+    ...part1.checks.map((c) => `[PASS] ${c.name}: ${c.detail}`),
+    `--- Part 2: Live Chromium CDP Bypass-Negative Probes (${part2.probes.length}/${part2.probes.length} PASS) ---`,
+    ...part2.probes.map((p) => `[PASS] ${p.name} (intercepted=${p.interceptedCount}): ${p.detail}`),
+    `OVERALL: PASS (${part1.checks.length + part2.probes.length}/${part1.checks.length + part2.probes.length})`,
+  ];
+  const reportText = lines.join("\n") + "\n";
+  if (opts.out) {
+    fs.mkdirSync(path.dirname(opts.out), { recursive: true });
+    fs.writeFileSync(opts.out, opts.out.endsWith(".json") ? JSON.stringify(result, null, 2) + "\n" : reportText, "utf8");
+  }
+  process.stdout.write(reportText);
+}
+
+main().catch((err) => {
+  console.error(`[test_kernel_bypass] FAIL: ${err?.stack || err}`);
+  process.exit(1);
+});

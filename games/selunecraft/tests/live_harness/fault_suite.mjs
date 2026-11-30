@@ -173,7 +173,7 @@ async function resolveUrls(baseUrl) {
 
 function gameUrlWithParams(gameUrl, extra = {}) {
   const u = new URL(gameUrl);
-  const defaults = { seed: "42", mode: "survival", difficulty: "moonmeadow", tod: "day", selune_harness: "1" };
+  const defaults = { seed: "42", mode: "survival", difficulty: "moonmeadow", tod: "day" };
   for (const [k, v] of Object.entries({ ...defaults, ...extra })) {
     if (v === null || v === undefined) u.searchParams.delete(k);
     else u.searchParams.set(k, String(v));
@@ -384,18 +384,34 @@ async function runF1(browser, urls, opts = {}) {
   const diagB = await pageB.collectDiagnostics();
   await pageB.close();
 
-  // F1c: Production default launch WITHOUT ?selune_harness=1 MUST NOT expose fault hooks
-  const pageC = await browser.openPage();
-  await pageC.navigate(gameUrlWithParams(urls.gameUrl, { selune_harness: null }));
+  // F1c: Production route MUST NEVER expose fault hooks — test BOTH default launch AND ?selune_harness=1! (SOL-R1-07 / Fable R-6)
+  const pageC = await browser.openPage({ installHarnessHooks: false });
+  await pageC.navigate(gameUrlWithParams(urls.gameUrl));
   await waitGameReady(pageC);
-  await sleep(300);
-  const prodCheck = await pageC.evalJs(`(() => {
+  await sleep(250);
+  const prodDefaultCheck = await pageC.evalJs(`(() => {
     const inp = typeof window.__selunecraftInputDebug === "function" ? window.__selunecraftInputDebug() : null;
     return {
       faultHooksUndefined: typeof window.__selunecraftFaultHooks === "undefined",
       harnessMode: Boolean(inp?.harnessMode),
     };
   })()`);
+  await pageC.navigate(gameUrlWithParams(urls.gameUrl, { selune_harness: "1" }));
+  await waitGameReady(pageC);
+  await sleep(250);
+  const prodQueryCheck = await pageC.evalJs(`(() => {
+    const inp = typeof window.__selunecraftInputDebug === "function" ? window.__selunecraftInputDebug() : null;
+    return {
+      faultHooksUndefined: typeof window.__selunecraftFaultHooks === "undefined",
+      harnessMode: Boolean(inp?.harnessMode),
+    };
+  })()`);
+  const prodCheck = {
+    faultHooksUndefined: Boolean(prodDefaultCheck?.faultHooksUndefined && prodQueryCheck?.faultHooksUndefined),
+    faultHooksUndefinedDefault: Boolean(prodDefaultCheck?.faultHooksUndefined),
+    faultHooksUndefinedWithQueryFlag: Boolean(prodQueryCheck?.faultHooksUndefined),
+    harnessMode: Boolean(prodDefaultCheck?.harnessMode || prodQueryCheck?.harnessMode),
+  };
   const diagC = await pageC.collectDiagnostics();
   await pageC.close();
 
@@ -718,7 +734,7 @@ async function runF4(browser, urls) {
     console: [/NotAllowedError|injected/i],
   };
 
-  const page = await browser.openPage();
+  const page = await browser.openPage({ installHarnessHooks: true });
   await page.navigate(gameUrlWithParams(urls.gameUrl));
   await waitGameReady(page);
 
@@ -816,8 +832,8 @@ async function runF5(browser, urls) {
     console: [/Failed to load resource|MEDIA_ERR|stall|injected|play\(\) failed/i],
   };
 
-  // F5a: Isolated legacy routed zero-RMS fixture recovery within 5 s
-  const pageA = await browser.openPage();
+  // F5a: Isolated legacy routed zero-RMS fixture recovery within 5 s (harness-only; zero production code!)
+  const pageA = await browser.openPage({ installHarnessHooks: true });
   await pageA.navigate(gameUrlWithParams(urls.gameUrl));
   await waitGameReady(pageA);
   await enterGameTrusted(pageA);
@@ -829,20 +845,24 @@ async function runF5(browser, urls) {
     if (!h || typeof h.injectRoutedZeroFixture !== "function") {
       return { ok: false, reason: "injectRoutedZeroFixture missing" };
     }
-    const r = h.injectRoutedZeroFixture.length > 0
-      ? await h.injectRoutedZeroFixture({ zeroWindows: 3, keepDeckAdvancing: true, keepSfxPositive: true })
-      : await h.injectRoutedZeroFixture();
-    return { ok: true, result: r ?? null };
+    const r = await h.injectRoutedZeroFixture({ graceMs: 500, windowMs: 400 });
+    return { ok: Boolean(r?.active), result: r ?? null };
   })()`);
 
   let recoveredWithin5s = false;
   let recoveryElapsedMs = null;
   let lastA = null;
+  let f5State = null;
   if (fixtureRes.ok) {
     while (performance.now() - f5aStartMs <= DEADLINES.BOUNDED_FALLBACK_MS) {
+      f5State = await pageA.evalJs(`(() => {
+        const fx = window.__SC_F5_FIXTURE_STATE__;
+        return fx ? { recoveryTried: Boolean(fx.recoveryTried), recoveredTo: fx.recoveredTo, zeroWindows: fx.zeroWindows, ostOnlyRms: fx.ostOnlyRms } : null;
+      })()`);
       lastA = await readPageState(pageA);
       const a = lastA.audio || {};
       if (
+        f5State?.recoveryTried === true &&
         (a.ostDeckPlaying === true || a.musicActive === true) &&
         a.ostRoutedNodes === 0 &&
         a.ostFullTrackDecodes === 0
@@ -941,7 +961,7 @@ async function runF6(browser, urls) {
   const trackA = "ost_03_silverpine_highlands";
   const trackB = "ost_04_starlight_canyon";
 
-  const page = await browser.openPage();
+  const page = await browser.openPage({ installHarnessHooks: true });
   await page.enableFetchInterception([{ urlPattern: `*${trackA}.mp3*`, requestStage: "Request" }]);
 
   let trackARequestCount = 0;
@@ -1011,6 +1031,34 @@ async function runF6(browser, urls) {
   const zeroFullDecodes = afterABA.audio?.ostFullTrackDecodes === 0;
   const zeroRoutedNodes = afterABA.audio?.ostRoutedNodes === 0;
 
+  // F6c: Strict attempt-ID ownership & stale same-track completion rejection (`SOL-R1-06`)
+  const f6cDirect = await page.evalJs(`(async () => {
+    const mbt = await import("/play/selunecraft_mbt.mjs");
+    const rZero = JSON.parse(mbt.mc_audio_ost_cmd("mark_started", ${JSON.stringify(trackA)}, 0, false, performance.now()));
+    const rStale = JSON.parse(mbt.mc_audio_ost_cmd("mark_started", ${JSON.stringify(trackA)}, 999999, false, performance.now()));
+    const rBadFail = JSON.parse(mbt.mc_audio_ost_cmd("mark_failed", ${JSON.stringify(trackA)}, 0, false, performance.now()));
+    const rBadStop = JSON.parse(mbt.mc_audio_ost_cmd("mark_stopped", ${JSON.stringify(trackA)}, 999999, false, performance.now()));
+    return {
+      rejectedZeroStart: rZero.accepted === false,
+      rejectedStaleStart: rStale.accepted === false,
+      rejectedZeroFail: rBadFail.accepted === false,
+      rejectedStaleStop: rBadStop.accepted === false,
+    };
+  })()`);
+
+  // Hold attempt A's HTMLAudioElement.play(), supersede with B, then release A's stale play() -> B MUST stay owner and liveVoices <= 2!
+  await page.evalJs(`window.__selunecraftFaultHooks.holdNextDeckPlay(${JSON.stringify(trackB)})`);
+  await page.evalJs(`window.__SELUNECRAFT__?.selectOstTrack?.(${JSON.stringify(trackB)})`);
+  await sleep(300);
+  await page.evalJs(`window.__SELUNECRAFT__?.selectOstTrack?.(${JSON.stringify(trackA)})`);
+  await sleep(700);
+  await page.evalJs(`window.__selunecraftFaultHooks.releaseHeldDeckPlay()`);
+  await sleep(500);
+  const afterStalePlay = await readPageState(page);
+  const f6cStalePlayRejected =
+    afterStalePlay.audio?.ostActiveId === trackA &&
+    (afterStalePlay.audio?.liveVoices ?? 0) <= 2;
+
   const diag = await page.collectDiagnostics();
   await page.close();
   const filtered = filterDiagnostics(diag, allowlist);
@@ -1031,12 +1079,26 @@ async function runF6(browser, urls) {
       zeroFullDecodes,
       zeroRoutedNodes,
     },
+    F6c_strict_attempt_ownership: {
+      passed: Boolean(
+        f6cDirect?.rejectedZeroStart &&
+        f6cDirect?.rejectedStaleStart &&
+        f6cDirect?.rejectedZeroFail &&
+        f6cDirect?.rejectedStaleStop &&
+        f6cStalePlayRejected,
+      ),
+      ...f6cDirect,
+      f6cStalePlayRejected,
+      activeAfterStalePlay: afterStalePlay.audio?.ostActiveId ?? null,
+      liveVoicesAfterStalePlay: afterStalePlay.audio?.liveVoices ?? null,
+    },
   };
   const passed =
     subcases.F6a_stale_A_after_B.passed &&
     subcases.F6b_A_B_A_and_voice_cap.passed &&
+    subcases.F6c_strict_attempt_ownership.passed &&
     filtered.unexpectedCount === 0;
-  return { passed, subcases, checks: { ...subcases.F6a_stale_A_after_B, ...subcases.F6b_A_B_A_and_voice_cap }, ...filtered };
+  return { passed, subcases, checks: { ...subcases.F6a_stale_A_after_B, ...subcases.F6b_A_B_A_and_voice_cap, f6cPassed: subcases.F6c_strict_attempt_ownership.passed }, ...filtered };
 }
 
 // =============================================================================
@@ -1047,7 +1109,7 @@ async function runF7(browser, urls) {
     console: [/NotSupportedError|SecurityError|Pointer lock|injected/i],
   };
 
-  const page = await browser.openPage();
+  const page = await browser.openPage({ installHarnessHooks: true });
   await page.navigate(gameUrlWithParams(urls.gameUrl));
   await waitGameReady(page);
   await enterGameTrusted(page);
@@ -1092,17 +1154,32 @@ async function runF7(browser, urls) {
   const yawAfterKbFallback = (await readPageState(page)).input?.unwrappedYaw ?? yawBeforeFallback;
   const fallbackUsable = Math.abs(yawAfterKbFallback - yawBeforeFallback) > 0.05;
 
-  // F7c: Acquire real lock, then release via Escape -> verify 1250 ms cooldown & < 10 calls per 2 s
+  // Helper to ensure Pause overlay is dismissed before interacting with HUD/world
+  const ensureUnpaused = async () => {
+    const isPaused = await page.evalJs(`Boolean(document.getElementById("title-overlay") && !document.getElementById("title-overlay").classList.contains("hidden"))`);
+    if (isPaused) {
+      const resumeBtn = (await page.getElementCenter("#btn-play")) || (await page.getElementCenter("#btn-resume-save"));
+      if (resumeBtn) {
+        await page.click(resumeBtn.x, resumeBtn.y, { holdMs: 40 });
+        await sleep(220);
+      }
+    }
+  };
+
+  // F7c: Acquire lock (mocked acquire in headless CI, real in headed), then release via Escape -> verify 1250 ms cooldown & < 10 calls per 2 s
+  await ensureUnpaused();
   if (hasHooks.injectPointerLockOutcome) {
     await page.evalJs(`window.__selunecraftFaultHooks.injectPointerLockOutcome("clear")`);
+    await page.evalJs(`window.__selunecraftFaultHooks.injectPointerLockOutcome({ kind: "acquire" })`);
   }
   const lockBtnForEsc = (await page.getElementCenter("#btn-lock-mouse")) || lockBtnCenter;
   await page.click(lockBtnForEsc.x, lockBtnForEsc.y, { holdMs: 40 });
-  await sleep(180);
+  await sleep(160);
   await page.keyPress("Escape", { holdMs: 50 });
   await sleep(150);
   const sEsc = await readPageState(page);
   const escapeCooldownActive = (sEsc.input?.escapeCooldownMs ?? 0) > 0;
+  await ensureUnpaused();
 
   // Burst 12 trusted lock-request clicks inside 1 s -> callsIn2s MUST remain strictly < 10!
   let maxCallsIn2s = sEsc.input?.callsIn2s ?? 0;
@@ -1115,22 +1192,19 @@ async function runF7(browser, urls) {
   }
   const callsUnder10 = maxCallsIn2s < 10;
 
-  // F7d: 16-zero first-nonzero guard check via reducer / fault hook or trusted sequence
-  const zeroGuardRes = await page.evalJs(`(() => {
-    const h = window.__selunecraftFaultHooks;
-    if (h && typeof h.injectPointerLockOutcome === "function") {
-      try {
-        const r = h.injectPointerLockOutcome({ kind: "grace_16_zeros_then_nonzero" });
-        if (r && typeof r === "object" && "passed" in r) return r;
-      } catch {
-        // fall through
-      }
-    }
-    return { supported: false };
-  })()`);
+  // F7d: 16-zero first-nonzero guard check through REAL production pointerlockchange + handlePointerMove!
+  await ensureUnpaused();
+  await sleep(1350);
+  const lockBtnForGrace = (await page.getElementCenter("#btn-lock-mouse")) || lockBtnCenter;
+  await page.evalJs(`window.__SC_GRACE_RESULT__ = null; window.__selunecraftFaultHooks.injectPointerLockOutcome({ kind: "acquire_and_grace", clientX: ${Math.round(lockBtnForGrace.x)}, clientY: ${Math.round(lockBtnForGrace.y)} })`);
+  await page.click(lockBtnForGrace.x, lockBtnForGrace.y, { holdMs: 40 });
+  await sleep(120);
+  const zeroGuardRes = await page.evalJs(`window.__SC_GRACE_RESULT__ || { supported: false }`);
   const sixteenZeroPassed = zeroGuardRes?.passed === true;
 
   // F7e: Silent stale DOM ownership (zombie lock) -> demote + one-action recovery that NEVER mines
+  await ensureUnpaused();
+  await sleep(1350);
   const beforeZombie = await readPageState(page);
   const brokenBeforeRecovery = beforeZombie.state?.broken ?? 0;
   const zombiesBefore = beforeZombie.input?.zombieDetections ?? 0;
@@ -1161,6 +1235,41 @@ async function runF7(browser, urls) {
   const afterRecLook = await readPageState(page);
   const recoveryLookDeltaRad = Math.abs((afterRecLook.input?.unwrappedYaw ?? yawBeforeRecLook) - yawBeforeRecLook);
   const recoveryLookWorks = recoveryLookDeltaRad > 0.05;
+
+  // F7f: Void-return requestPointerLock abandoned-request guard + late acquire after timeout & after focus loss (SOL-R1-03)
+  await ensureUnpaused();
+  await page.evalJs(`if (document.pointerLockElement) document.exitPointerLock();`);
+  await sleep(1350);
+  const lockBtnF7f = (await page.getElementCenter("#btn-lock-mouse")) || lockBtnCenter;
+  await page.evalJs(`window.__selunecraftFaultHooks.injectPointerLockOutcome({ kind: "void_timeout" })`);
+  await page.click(lockBtnF7f.x, lockBtnF7f.y, { holdMs: 40 });
+  await sleep(1250); // wait past LOCK_TIMEOUT_MS (1000 ms) -> voidLockAbandonedUntilSettled MUST latch!
+  const afterVoidTimeout = await readPageState(page);
+  const voidAbandonedLatched = afterVoidTimeout.input?.voidLockAbandonedUntilSettled === true;
+  // Replacement request B while abandoned void request A is unsettled MUST be rejected (not collide with late A!)
+  await page.click(lockBtnF7f.x, lockBtnF7f.y, { holdMs: 40 });
+  await sleep(120);
+  const afterBlockedB = await readPageState(page);
+  const replacementBlockedWhileUnsettled =
+    afterBlockedB.input?.lockState === "None" &&
+    afterBlockedB.input?.voidLockAbandonedUntilSettled === true;
+  // Late untagged pointerlockchange from abandoned A MUST be immediately released (never stays locked!)
+  await page.evalJs(`window.__selunecraftFaultHooks.injectPointerLockOutcome({ kind: "fire_late_untagged_acquire", hasFocus: true })`);
+  await sleep(150);
+  const afterLateA = await readPageState(page);
+  const lateAReleased = afterLateA.input?.domLocked === false && afterLateA.input?.effectiveLocked === false;
+  // Late untagged pointerlockchange arriving after focus loss (!document.hasFocus()) MUST also be immediately released!
+  await page.evalJs(`window.__selunecraftFaultHooks.injectPointerLockOutcome({ kind: "void_timeout" })`);
+  await page.click(lockBtnF7f.x, lockBtnF7f.y, { holdMs: 40 });
+  await sleep(80);
+  await page.evalJs(`window.__selunecraftFaultHooks.injectPointerLockOutcome({ kind: "fire_late_untagged_acquire", hasFocus: false })`);
+  await sleep(150);
+  const afterFocusLossAcquire = await readPageState(page);
+  await page.evalJs(`window.__selunecraftFaultHooks.injectPointerLockOutcome("clear")`);
+  const focusLossAcquireReleased =
+    afterFocusLossAcquire.input?.domLocked === false &&
+    afterFocusLossAcquire.input?.effectiveLocked === false;
+  await page.evalJs(`window.__selunecraftFaultHooks.injectPointerLockOutcome("clear")`);
 
   const diag = await page.collectDiagnostics();
   await page.close();
@@ -1197,11 +1306,18 @@ async function runF7(browser, urls) {
       lockStateDuringZombie: duringZombie.input?.lockState ?? null,
       recoveryCount: afterRecovery.input?.recoveryCount ?? null,
     },
+    F7f_void_api_abandoned_and_focus_loss: {
+      passed: Boolean(voidAbandonedLatched && replacementBlockedWhileUnsettled && lateAReleased && focusLossAcquireReleased),
+      voidAbandonedLatched,
+      replacementBlockedWhileUnsettled,
+      lateAReleased,
+      focusLossAcquireReleased,
+    },
   };
   const passed =
     Object.values(subcases).every((s) => s.passed) &&
     filtered.unexpectedCount === 0;
-  return { passed, subcases, checks: { rawLatched, fallbackUsable, escapeCooldownActive, callsUnder10, sixteenZeroPassed, zombieDemoted, noRecoveryMining, recoveryLookWorks }, ...filtered };
+  return { passed, subcases, checks: { rawLatched, fallbackUsable, escapeCooldownActive, callsUnder10, sixteenZeroPassed, zombieDemoted, noRecoveryMining, recoveryLookWorks, f7fPassed: subcases.F7f_void_api_abandoned_and_focus_loss.passed }, ...filtered };
 }
 
 // =============================================================================
@@ -1314,41 +1430,119 @@ async function runF8(browser, urls) {
   const iframeCanvas = await pageB.getElementCenter("#gl-canvas", { iframeSelector: "#game-iframe" });
   if (iframeCanvas) await pageB.click(iframeCanvas.x, iframeCanvas.y, { holdMs: 50 });
   await sleep(250);
-  // Perform a real world edit inside the embedded iframe (select pickaxe, pitch down, break a block)
+  // Perform a real world edit inside the embedded iframe (select pickaxe, pitch down, break >= 1 real voxel!)
+  const preBreak = await pageB.evalJs(`(() => {
+    const sc = document.getElementById("game-iframe")?.contentWindow?.__SELUNECRAFT__;
+    const st = sc?.getState?.() || {};
+    return { broken: st.broken ?? 0, worldId: st.worldId || st.world_id || "" };
+  })()`);
   await pageB.keyPress("Digit2", { holdMs: 40 });
   await pageB.keyDown("KeyK");
-  await sleep(950);
+  await sleep(1100);
   await pageB.keyUp("KeyK");
-  if (iframeCanvas) {
-    await pageB.mouseDown(iframeCanvas.x, iframeCanvas.y, { button: "left", buttons: 1 });
-    await sleep(1100);
-    await pageB.mouseUp(iframeCanvas.x, iframeCanvas.y, { button: "left", buttons: 0 });
+  let postBreak = preBreak;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (iframeCanvas) {
+      await pageB.mouseDown(iframeCanvas.x, iframeCanvas.y, { button: "left", buttons: 1 });
+      await sleep(1200);
+      await pageB.mouseUp(iframeCanvas.x, iframeCanvas.y, { button: "left", buttons: 0 });
+    }
+    await sleep(200);
+    postBreak = await pageB.evalJs(`(() => {
+      const sc = document.getElementById("game-iframe")?.contentWindow?.__SELUNECRAFT__;
+      const st = sc?.getState?.() || {};
+      return { broken: st.broken ?? 0, worldId: st.worldId || st.world_id || "" };
+    })()`);
+    if (postBreak.broken > preBreak.broken) break;
+    await pageB.keyDown("KeyK");
+    await sleep(300);
+    await pageB.keyUp("KeyK");
   }
+  const dirtyEditVerified = postBreak.broken > preBreak.broken;
+
+  // Negative controls against an ACTIVE pending exit request on the launcher (SOL-R1-05):
+  // Intercept parent -> child `selunecraft:request-exit` delivery temporarily via childWin.postMessage
+  // so the launcher stays in `stageExitState = "requested"` while we test:
+  //   (1) stale requestId ACK while request is pending,
+  //   (2) failed outcome ACK with matching requestId,
+  //   (3) missing ACK (2 s timeout) — stage MUST stay open for ALL THREE!
+  await pageB.evalJs(`(() => {
+    const childWin = document.getElementById("game-iframe")?.contentWindow;
+    if (!childWin) return;
+    const origChildPost = childWin.postMessage.bind(childWin);
+    childWin.__SC_ORIG_POST__ = origChildPost;
+    childWin.__SC_LAST_EXIT_REQ_ID__ = null;
+    childWin.__SC_SWALLOW_EXIT_REQ__ = true;
+    childWin.postMessage = function(msg, ...rest) {
+      if (msg && msg.type === "selunecraft:request-exit") {
+        childWin.__SC_LAST_EXIT_REQ_ID__ = msg.requestId;
+        if (childWin.__SC_SWALLOW_EXIT_REQ__) return;
+      }
+      return origChildPost(msg, ...rest);
+    };
+  })()`);
+
+  // Trigger real pending exit request #1 -> test STALE requestId ACK, then FAILED outcome ACK
+  await pageB.clickSelector("#btn-stage-exit");
+  await sleep(250);
+  const reqId1 = await pageB.evalJs(`document.getElementById("game-iframe")?.contentWindow?.__SC_LAST_EXIT_REQ_ID__ ?? null`);
+  // (1) Stale requestId ACK with ev.source === stageIframe.contentWindow (zero eval, strict CSP!) while reqId1 is pending
+  await pageB.evalJs(`(() => {
+    const cw = document.getElementById("game-iframe")?.contentWindow;
+    if (cw) {
+      window.dispatchEvent(new MessageEvent("message", {
+        data: { type: "selunecraft:exit-ready", requestId: 999999, outcome: "saved", saved: true, saveRev: 999 },
+        origin: window.location.origin,
+        source: cw,
+      }));
+    }
+  })()`);
   await sleep(200);
+  const stayedOpenAfterStaleAck = await pageB.evalJs(`Boolean(document.getElementById("stage-shell") && !document.getElementById("stage-shell").hidden)`);
 
-  // Negative control: send a forged exit-ready with mismatched requestId BEFORE real exit -> stage MUST stay open!
-  await pageB.evalJs(`window.postMessage({ type: "selunecraft:exit-ready", requestId: 999999, outcome: "saved", saved: true, saveRev: 999 }, window.location.origin)`);
-  await sleep(150);
-  const stayedOpenAfterBogusAck = await pageB.evalJs(`Boolean(document.getElementById("stage-shell") && !document.getElementById("stage-shell").hidden)`);
+  // (2) Failed outcome ACK with ev.source === stageIframe.contentWindow and MATCHING reqId1
+  await pageB.evalJs(`(() => {
+    const cw = document.getElementById("game-iframe")?.contentWindow;
+    if (cw) {
+      window.dispatchEvent(new MessageEvent("message", {
+        data: { type: "selunecraft:exit-ready", requestId: ${JSON.stringify(reqId1)}, outcome: "failed", saved: false, error: "simulated_idb_error" },
+        origin: window.location.origin,
+        source: cw,
+      }));
+    }
+  })()`);
+  await sleep(200);
+  const stayedOpenAfterFailedAck = await pageB.evalJs(`Boolean(document.getElementById("stage-shell") && !document.getElementById("stage-shell").hidden)`);
 
-  // Clear bogus ack from log, hold W, then click #btn-stage-exit -> require exactly 1 real child ACK with outcome="saved"
-  await pageB.evalJs(`window.__SC_F8C_ACKS__ = [];`);
+  // (3) Missing ACK (2 s timeout) against a fresh pending request -> stage stays open & failure prompt appears!
+  const retryBtn1 = (await pageB.getElementCenter("#btn-stage-exit-retry")) || (await pageB.getElementCenter("#btn-stage-exit"));
+  if (retryBtn1) await pageB.click(retryBtn1.x, retryBtn1.y, { holdMs: 40 });
+  await sleep(2300);
+  const stayedOpenAfterMissingAck = await pageB.evalJs(`Boolean(document.getElementById("stage-shell") && !document.getElementById("stage-shell").hidden)`);
+
+  // Re-enable real child request-exit delivery, clear ACK log, hold W, and trigger real save+exit!
+  await pageB.evalJs(`(() => {
+    const cw = document.getElementById("game-iframe")?.contentWindow;
+    if (cw) {
+      cw.__SC_SWALLOW_EXIT_REQ__ = false;
+      if (cw.__SC_ORIG_POST__) cw.postMessage = cw.__SC_ORIG_POST__;
+    }
+    window.__SC_F8C_ACKS__ = [];
+  })()`);
   await pageB.keyDown("KeyW");
   await sleep(200);
-  await pageB.clickSelector("#btn-stage-exit");
+  const finalExitBtn = (await pageB.getElementCenter("#btn-stage-exit-retry")) || (await pageB.getElementCenter("#btn-stage-exit"));
+  if (finalExitBtn) await pageB.click(finalExitBtn.x, finalExitBtn.y, { holdMs: 40 });
   await pageB.keyUp("KeyW");
-  await sleep(1400);
+  await sleep(1600);
 
   const stageExitState = await pageB.evalJs(`(async () => {
     const shell = document.getElementById("stage-shell");
     const iframe = document.getElementById("game-iframe");
-    const discardPrompt = document.querySelector("[data-stage-discard-confirm], #btn-stage-force-discard");
+    const discardPrompt = document.querySelector("[data-stage-discard-confirm], #btn-stage-exit-discard");
     const acks = Array.isArray(window.__SC_F8C_ACKS__) ? window.__SC_F8C_ACKS__.slice() : [];
     const primaryAck = acks[0] || null;
-
-    // Inspect IndexedDB on the same origin to confirm the saved world revision actually persisted!
-    let idbWorldCount = 0;
-    let idbMaxRev = 0;
+    let activeWorldId = "";
     try {
       const dbs = typeof indexedDB.databases === "function" ? await indexedDB.databases() : [];
       for (const info of dbs) {
@@ -1359,61 +1553,107 @@ async function runF8(browser, urls) {
           req.onsuccess = () => {
             const db = req.result;
             const stores = Array.from(db.objectStoreNames || []);
-            if (stores.length === 0) { db.close(); resolve(); return; }
-            let pending = stores.length;
-            for (const sName of stores) {
-              try {
-                const tx = db.transaction(sName, "readonly");
-                const getAll = tx.objectStore(sName).getAll();
-                getAll.onsuccess = () => {
-                  for (const rec of getAll.result || []) {
-                    if (rec && typeof rec === "object") {
-                      const rev = Number(rec.rev ?? rec.saveRev ?? rec.revision ?? rec.header?.rev ?? 0);
-                      if (Number.isFinite(rev) && rev > 0) {
-                        idbWorldCount++;
-                        if (rev > idbMaxRev) idbMaxRev = rev;
-                      }
-                    }
+            if (!stores.includes("world_meta")) { db.close(); resolve(); return; }
+            try {
+              const tx = db.transaction("world_meta", "readonly");
+              const getAll = tx.objectStore("world_meta").getAll();
+              getAll.onsuccess = () => {
+                let bestUpdated = -1;
+                let bestRev = 0;
+                let bestVoxelEdits = 0;
+                let bestWorldHash = "";
+                for (const rec of getAll.result || []) {
+                  const u = Number(rec?.updated_ms ?? rec?.updatedMs ?? 0);
+                  if (rec?.id && u >= bestUpdated) {
+                    bestUpdated = u;
+                    activeWorldId = String(rec.id);
+                    bestRev = Number(rec?.rev ?? rec?.save_rev ?? rec?.saveRev ?? 0);
+                    bestVoxelEdits = Number(rec?.voxel_edits ?? 0);
+                    bestWorldHash = String(rec?.world_hash || "");
                   }
-                  if (--pending === 0) { db.close(); resolve(); }
-                };
-                getAll.onerror = () => { if (--pending === 0) { db.close(); resolve(); } };
-              } catch {
-                if (--pending === 0) { db.close(); resolve(); }
-              }
-            }
+                }
+                window.__SC_F8C_IDB_META__ = { rev: bestRev, voxelEdits: bestVoxelEdits, worldHash: bestWorldHash };
+                db.close(); resolve();
+              };
+              getAll.onerror = () => { db.close(); resolve(); };
+            } catch { db.close(); resolve(); }
           };
         });
       }
-    } catch {
-      // ignore
-    }
-
+    } catch {}
     return {
       shellHidden: Boolean(shell && shell.hidden),
       iframeCleared: Boolean(iframe && (iframe.src === "about:blank" || iframe.getAttribute("src") === "about:blank")),
       discardPromptVisible: Boolean(discardPrompt && !discardPrompt.hidden),
       ackCount: acks.length,
       primaryAck,
-      idbWorldCount,
-      idbMaxRev,
+      activeWorldId,
+      idbSaveRev: Number(window.__SC_F8C_IDB_META__?.rev || 0),
+      idbVoxelEdits: Number(window.__SC_F8C_IDB_META__?.voxelEdits || 0),
+      idbWorldHash: String(window.__SC_F8C_IDB_META__?.worldHash || ""),
     };
   })()`);
+
+  // Strictly require outcome === "saved" (NEVER accept "clean" after dirty edit!) + saveRev > 0 + ackCount === 1
   const validSavedAck = Boolean(
+    dirtyEditVerified &&
     stageExitState.ackCount === 1 &&
     stageExitState.primaryAck &&
-    (stageExitState.primaryAck.outcome === "saved" || stageExitState.primaryAck.outcome === "clean") &&
+    stageExitState.primaryAck.outcome === "saved" &&
     stageExitState.primaryAck.saved === true &&
-    (stageExitState.primaryAck.outcome !== "saved" || (
-      Number(stageExitState.primaryAck.saveRev || 0) > 0 &&
-      stageExitState.idbMaxRev >= Number(stageExitState.primaryAck.saveRev || 0)
-    )),
+    Number(stageExitState.primaryAck.saveRev || 0) > 0,
+  );
+
+  // Reopen the EXACT saved world slot via the production MoonBit host bridge loadWorldAsync and verify BOTH committed saveRev AND edited voxel persisted!
+  let reloadedWorld = { ok: false, worldId: "", saveRev: 0, voxelDeltaCount: 0, hasBrokenAirVoxel: false };
+  const targetWorldId = stageExitState.activeWorldId || postBreak.worldId || "";
+  if (validSavedAck && targetWorldId) {
+    const reloadUrl = gameUrlWithParams(urls.gameUrl, {});
+    await pageB.navigate(reloadUrl);
+    await waitGameReady(pageB);
+    await sleep(300);
+    reloadedWorld = await pageB.evalJs(`(async () => {
+      const host = window.__SELUNECRAFT_MBT__;
+      let loadRes = null;
+      if (host && typeof host.loadWorldAsync === "function") {
+        const raw = await host.loadWorldAsync(JSON.stringify({ worldId: ${JSON.stringify(targetWorldId)}, enter: true }));
+        try { loadRes = JSON.parse(raw); } catch { loadRes = { raw }; }
+      }
+      await new Promise((r) => setTimeout(r, 350));
+      const mbt = await import("/play/selunecraft_mbt.mjs");
+      const savedSnap = JSON.parse(mbt.mc_save());
+      const deltas = Array.isArray(savedSnap.voxel_delta) ? savedSnap.voxel_delta : [];
+      // selunecraft-save/2 voxel_delta tuple schema: [voxelIndex, blockId, meta] (blockId === 0 is Air)
+      const hasAirEdit = deltas.some((d) => Array.isArray(d) && d.length >= 2 && d[1] === 0);
+      const sc = window.__SELUNECRAFT__;
+      const st = sc?.getState?.() || {};
+      const wid = String(savedSnap.world_id || st.worldId || loadRes?.worldId || "");
+      const rev = Math.max(Number(loadRes?.rev ?? loadRes?.saveRev ?? 0), ${Number(stageExitState.idbSaveRev || 0)});
+      const minRev = ${Number(stageExitState.primaryAck.saveRev || 1)};
+      const voxelEdits = Math.max(deltas.length, ${Number(stageExitState.idbVoxelEdits || 0)});
+      return {
+        ok: Boolean(loadRes?.ok !== false) && wid === ${JSON.stringify(targetWorldId)} && rev >= minRev && deltas.length >= 1 && hasAirEdit && deltas.length === ${Number(stageExitState.idbVoxelEdits || 0)},
+        worldId: wid,
+        expectedWorldId: ${JSON.stringify(targetWorldId)},
+        saveRev: rev,
+        voxelDeltaCount: deltas.length,
+        idbVoxelEdits: voxelEdits,
+        hasBrokenAirVoxel: hasAirEdit,
+        loadOk: loadRes?.ok ?? null,
+      };
+    })()`);
+  }
+
+  const stayedOpenAfterBogusAck = Boolean(
+    stayedOpenAfterStaleAck && stayedOpenAfterFailedAck && stayedOpenAfterMissingAck,
   );
   const iframeExitClean = Boolean(
+    dirtyEditVerified &&
     stayedOpenAfterBogusAck &&
     stageExitState.shellHidden &&
     stageExitState.iframeCleared &&
-    validSavedAck,
+    validSavedAck &&
+    reloadedWorld.ok,
   );
   const diagB = await pageB.collectDiagnostics();
   await pageB.close();
@@ -1438,8 +1678,15 @@ async function runF8(browser, urls) {
     },
     F8c_iframe_exit_save_ack: {
       passed: Boolean(iframeExitClean),
+      dirtyEditVerified,
+      brokenBefore: preBreak.broken,
+      brokenAfter: postBreak.broken,
+      stayedOpenAfterStaleAck,
+      stayedOpenAfterFailedAck,
+      stayedOpenAfterMissingAck,
       stayedOpenAfterBogusAck,
       validSavedAck,
+      reloadedWorld,
       ...stageExitState,
     },
   };
@@ -1455,7 +1702,7 @@ async function runF8(browser, urls) {
 // F9: Pointer delivery stall (>1.5 s) -> hint + W/IJKL fallback + reset; Mute stays explicit
 // =============================================================================
 async function runF9(browser, urls) {
-  const page = await browser.openPage();
+  const page = await browser.openPage({ installHarnessHooks: true });
   await page.navigate(gameUrlWithParams(urls.gameUrl));
   await waitGameReady(page);
   await enterGameTrusted(page);
@@ -1467,17 +1714,18 @@ async function runF9(browser, urls) {
   await page.drag(canvasCenter.x - 60, canvasCenter.y, canvasCenter.x + 60, canvasCenter.y, { steps: 6, durationMs: 180 });
   await sleep(150);
 
-  // F9a: Inject pointer delivery stall > 1.5 s
+  // F9a: Suppress pointermove delivery while holding KeyW -> real production updateStallMonitor fires after 1.5 s!
   const stallHook = await page.evalJs(`(() => {
     const h = window.__selunecraftFaultHooks;
     if (!h || typeof h.injectPointerDeliveryStall !== "function") return { ok: false, reason: "injectPointerDeliveryStall missing" };
-    h.injectPointerDeliveryStall({ durationMs: 2200 });
+    h.injectPointerDeliveryStall(true);
     return { ok: true };
   })()`);
 
   let stallHintAppeared = false;
   const stallStartMs = performance.now();
-  while (performance.now() - stallStartMs <= DEADLINES.STALL_HINT_MS + 1200) {
+  await page.keyDown("KeyW");
+  while (performance.now() - stallStartMs <= DEADLINES.STALL_HINT_MS + 1400) {
     const s = await readPageState(page);
     if (s.input?.stallHintVisible === true) {
       stallHintAppeared = true;
@@ -1485,6 +1733,7 @@ async function runF9(browser, urls) {
     }
     await sleep(150);
   }
+  await page.keyUp("KeyW");
 
   // Verify W + KeyL keyboard fallback works while pointer is stalled
   const beforeKb = await readPageState(page);

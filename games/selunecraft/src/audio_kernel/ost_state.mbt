@@ -400,6 +400,7 @@ pub(all) struct OstPlaylistState {
   mut next_attempt_id : Int32
   mut pending_attempt_id : Int32
   mut issued_start_attempt_id : Int32
+  mut active_attempt_id : Int32
   mut pending_track_id : String?
   mut pending_crossfade_sec : Double
   mut pending_is_adaptive_switch : Bool
@@ -434,6 +435,7 @@ pub fn OstPlaylistState::new() -> OstPlaylistState {
     next_attempt_id: 0,
     pending_attempt_id: 0,
     issued_start_attempt_id: 0,
+    active_attempt_id: 0,
     pending_track_id: None,
     pending_crossfade_sec: 0.0,
     pending_is_adaptive_switch: false,
@@ -659,6 +661,7 @@ pub fn OstPlaylistState::mark_track_started(
     let was_urgent = self.pending_is_urgent_switch
     self.clear_pending_attempt()
     self.active_playing_id = Some(track_id)
+    self.active_attempt_id = ev_attempt
     self.last_switch_at_ms = commit_ms
     self.has_committed_start = true
     self.fade_start_ms = commit_ms
@@ -691,6 +694,7 @@ pub fn OstPlaylistState::mark_track_started(
   }
 
   self.active_playing_id = Some(track_id)
+  self.active_attempt_id = if attempt_id > 0 { attempt_id } else { 0 }
   if self.find_track(track_id) is Some(_) {
     self.current_track_id = track_id
     self.desired_track_id = track_id
@@ -699,6 +703,177 @@ pub fn OstPlaylistState::mark_track_started(
   self.has_committed_start = true
   self.fade_start_ms = commit_ms
   self.fade_end_ms = commit_ms
+}
+
+///|
+/// Strict attempt-ID-owned commit for `mc_audio_ost_cmd("mark_started")` (`SOL-R1-06`).
+/// Rejects `attempt_id <= 0`, mismatched `pending_attempt_id`, mismatched `track_id`,
+/// or completions with no pending attempt. Returns `true` iff MoonBit accepted ownership.
+pub fn OstPlaylistState::mark_track_started_strict(
+  self : OstPlaylistState,
+  track_id : String,
+  attempt_id : Int32,
+  now_ms~ : Double? = None,
+) -> Bool {
+  if attempt_id <= 0 || self.pending_attempt_id <= 0 {
+    return false
+  }
+  if attempt_id != self.pending_attempt_id ||
+    self.pending_track_id != Some(track_id) {
+    return false
+  }
+  let commit_ms = match now_ms {
+    Some(t) => if t.is_nan() || t.is_inf() { self.last_update_ms } else { t }
+    None => self.last_update_ms
+  }
+  let (next_pending, _keep_old, _issue) = @formal_kernels.ost_single_flight(
+    self.pending_attempt_id,
+    self.pending_attempt_id,
+    attempt_id,
+    self.active_playing_id is Some(_),
+    1,
+  )
+  if next_pending != 0 {
+    return false
+  }
+  let cf_sec = self.pending_crossfade_sec
+  let was_adaptive = self.pending_is_adaptive_switch
+  let was_biome = self.pending_is_biome_switch
+  let was_urgent = self.pending_is_urgent_switch
+  self.clear_pending_attempt()
+  self.active_playing_id = Some(track_id)
+  self.active_attempt_id = attempt_id
+  if self.find_track(track_id) is Some(_) {
+    self.current_track_id = track_id
+    self.desired_track_id = track_id
+  }
+  self.last_switch_at_ms = commit_ms
+  self.has_committed_start = true
+  self.fade_start_ms = commit_ms
+  self.fade_end_ms = commit_ms + cf_sec * 1000.0
+  if was_adaptive {
+    self.has_switched = true
+    self.adaptive_switch_count += 1
+    self.adaptive_switch_history.push({
+      committed_at_ms: commit_ms,
+      is_biome: was_biome,
+      urgent: was_urgent,
+    })
+    self.prune_switch_history(commit_ms)
+  }
+  true
+}
+
+///|
+/// Strict attempt-ID-owned failure handler for `mc_audio_ost_cmd("mark_failed")` (`SOL-R1-06`).
+/// Rejects `attempt_id <= 0` or stale/mismatched attempt IDs without mutating director state.
+pub fn OstPlaylistState::mark_track_failed_strict(
+  self : OstPlaylistState,
+  attempt_id : Int32,
+  track_id~ : String = "",
+) -> Bool {
+  if attempt_id <= 0 || self.pending_attempt_id <= 0 {
+    return false
+  }
+  if attempt_id != self.pending_attempt_id {
+    return false
+  }
+  if track_id != "" && self.pending_track_id != Some(track_id) {
+    return false
+  }
+  let (next_pending, keep_old_deck, _issue) = @formal_kernels.ost_single_flight(
+    self.pending_attempt_id,
+    self.pending_attempt_id,
+    attempt_id,
+    self.active_playing_id is Some(_),
+    2,
+  )
+  if next_pending != 0 {
+    return false
+  }
+  self.clear_pending_attempt()
+  if keep_old_deck {
+    match self.active_playing_id {
+      Some(old_id) => {
+        self.current_track_id = old_id
+        self.desired_track_id = old_id
+      }
+      None => ()
+    }
+  }
+  true
+}
+
+///|
+/// Strict attempt-ID-owned stop handler for `mc_audio_ost_cmd("mark_stopped")` (`SOL-R1-06`).
+/// Allows an explicit global stop (`attempt_id == 0 && track_id == ""`), or an owned
+/// stop matching `active_attempt_id` or `pending_attempt_id`; rejects stale/unowned stops.
+pub fn OstPlaylistState::mark_track_stopped_strict(
+  self : OstPlaylistState,
+  attempt_id : Int32,
+  track_id~ : String = "",
+) -> Bool {
+  if attempt_id == 0 && track_id == "" {
+    self.active_playing_id = None
+    self.active_attempt_id = 0
+    self.clear_pending_attempt()
+    self.fade_start_ms = self.last_update_ms
+    self.fade_end_ms = self.last_update_ms
+    return true
+  }
+  if attempt_id <= 0 {
+    return false
+  }
+  let mut matched = false
+  if self.active_attempt_id == attempt_id &&
+    (track_id == "" || self.active_playing_id == Some(track_id)) {
+    self.active_playing_id = None
+    self.active_attempt_id = 0
+    self.fade_start_ms = self.last_update_ms
+    self.fade_end_ms = self.last_update_ms
+    matched = true
+  }
+  if self.pending_attempt_id == attempt_id &&
+    (track_id == "" || self.pending_track_id == Some(track_id)) {
+    self.clear_pending_attempt()
+    matched = true
+  }
+  matched
+}
+
+///|
+/// Issues a fresh single-flight attempt ID for explicit start/resume/retry paths so
+/// every deck launch carries a MoonBit-owned `attempt_id > 0` (`SOL-R1-06`).
+pub fn OstPlaylistState::issue_owned_play(
+  self : OstPlaylistState,
+  track_id : String,
+  crossfade_sec : Double,
+  replace_pending~ : Bool = true,
+) -> OstPlaybackAction {
+  let target = if track_id.length() > 0 && self.find_track(track_id) is Some(_) {
+    track_id
+  } else {
+    self.current_track_id
+  }
+  if replace_pending && self.pending_attempt_id > 0 {
+    let (next_pending, _keep_old, _issue) = @formal_kernels.ost_single_flight(
+      self.pending_attempt_id,
+      self.pending_attempt_id,
+      self.pending_attempt_id,
+      self.active_playing_id is Some(_),
+      2,
+    )
+    if next_pending == 0 {
+      self.clear_pending_attempt()
+    }
+  }
+  self.begin_single_flight_play(
+    target,
+    crossfade_sec,
+    is_adaptive=false,
+    is_biome=false,
+    is_urgent=false,
+  )
 }
 
 ///|

@@ -29,6 +29,7 @@ Profiles & Options:
                                            live-speaker-monitor runs baseline virtual-sink (1024 & 2048)
                                            PLUS SoundWire speaker graph monitor (omarchy_speaker_tuning).
   --receipt OUT.json                       Write structured 5-class verification receipt JSON to OUT.json.
+  --pcm-replay-out OUT.json                Write compact replayable PCM window artifact JSON (pinned in receipt digests).
   --skip-endurance                         Skip Layer 1/2 60 s endurance & PCM capture (leaves host gates open).
   --faults-only                            Run preflight + Layer 3 F1-F9 fault suite only.
   --site-root DIR                          Serve built SeluneCraft web bundle from DIR
@@ -51,6 +52,7 @@ CI_MODE=0
 PHYSICAL_CHECK=0
 AUDIO_MODE="virtual-sink"
 RECEIPT_OUT=""
+PCM_REPLAY_OUT=""
 SKIP_ENDURANCE=0
 FAULTS_ONLY=0
 SITE_ROOT="${REPO_ROOT}/site"
@@ -83,6 +85,14 @@ while [ $# -gt 0 ]; do
       ;;
     --receipt)
       RECEIPT_OUT="${2:?--receipt requires an output file path}"
+      shift 2
+      ;;
+    --pcm-replay-out=*)
+      PCM_REPLAY_OUT="${1#--pcm-replay-out=}"
+      shift
+      ;;
+    --pcm-replay-out)
+      PCM_REPLAY_OUT="${2:?--pcm-replay-out requires an output file path}"
       shift 2
       ;;
     --skip-endurance)
@@ -194,6 +204,9 @@ PREFLIGHT_JSON="${SCRATCH_DIR}/results/preflight.json"
 PCM_1024_JSON="${SCRATCH_DIR}/results/pcm_1024.json"
 PCM_2048_JSON="${SCRATCH_DIR}/results/pcm_2048.json"
 PCM_SPEAKER_JSON="${SCRATCH_DIR}/results/pcm_speaker.json"
+PCM_REPLAY_1024_JSON="${SCRATCH_DIR}/results/pcm_replay_1024.json"
+PCM_REPLAY_2048_JSON="${SCRATCH_DIR}/results/pcm_replay_2048.json"
+PCM_REPLAY_SPEAKER_JSON="${SCRATCH_DIR}/results/pcm_replay_speaker.json"
 ENDURANCE_JSON="${SCRATCH_DIR}/results/endurance.json"
 FAULTS_JSON="${SCRATCH_DIR}/results/faults.json"
 PHYSICAL_JSON="${SCRATCH_DIR}/results/physical.json"
@@ -224,6 +237,7 @@ run_pcm_endurance_pass() {
   local tag="$3"
   local out_pcm_json="$4"
   local out_endurance_json="$5"
+  local out_replay_json="$6"
 
   local wav_path="${SCRATCH_DIR}/wav/${tag}.wav"
   local pw_log="${SCRATCH_DIR}/logs/pw_top_${tag}.log"
@@ -292,8 +306,12 @@ PY
     --audio-mode "${mode}"
     --require-sync
     --out "${out_pcm_json}"
+    --replay-out "${out_replay_json}"
     --quiet
   )
+  if [ "${mode}" = "virtual-sink" ]; then
+    analyze_args+=(--expected-quantum "${quantum}")
+  fi
   [ -n "${sink_name}" ] && analyze_args+=(--sink-name "${sink_name}")
   [ -f "${timeline_json}" ] && analyze_args+=(--timeline "${timeline_json}")
   [ -f "${meta_json}" ] && analyze_args+=(--capture-meta "${meta_json}")
@@ -320,11 +338,11 @@ PY
 
 # 5. Layer 1 + Layer 2 host passes (skipped in --ci, --faults-only, --skip-endurance)
 if [ "${CI_MODE}" -eq 0 ] && [ "${FAULTS_ONLY}" -eq 0 ] && [ "${SKIP_ENDURANCE}" -eq 0 ]; then
-  run_pcm_endurance_pass "virtual-sink" 1024 "virtual_1024" "${PCM_1024_JSON}" "${ENDURANCE_JSON}"
-  run_pcm_endurance_pass "virtual-sink" 2048 "virtual_2048" "${PCM_2048_JSON}" "${SCRATCH_DIR}/results/endurance_2048.json"
+  run_pcm_endurance_pass "virtual-sink" 1024 "virtual_1024" "${PCM_1024_JSON}" "${ENDURANCE_JSON}" "${PCM_REPLAY_1024_JSON}"
+  run_pcm_endurance_pass "virtual-sink" 2048 "virtual_2048" "${PCM_2048_JSON}" "${SCRATCH_DIR}/results/endurance_2048.json" "${PCM_REPLAY_2048_JSON}"
 
   if [ "${EFFECTIVE_AUDIO_MODE}" = "live-speaker-monitor" ]; then
-    run_pcm_endurance_pass "live-speaker-monitor" 1024 "speaker_1024" "${PCM_SPEAKER_JSON}" "${SCRATCH_DIR}/results/endurance_speaker.json"
+    run_pcm_endurance_pass "live-speaker-monitor" 1024 "speaker_1024" "${PCM_SPEAKER_JSON}" "${SCRATCH_DIR}/results/endurance_speaker.json" "${PCM_REPLAY_SPEAKER_JSON}"
   fi
 fi
 
@@ -404,6 +422,10 @@ VERDICT_ARGS=(
 [ -f "${PCM_1024_JSON}" ] && VERDICT_ARGS+=(--pcm-1024 "${PCM_1024_JSON}")
 [ -f "${PCM_2048_JSON}" ] && VERDICT_ARGS+=(--pcm-2048 "${PCM_2048_JSON}")
 [ -f "${PCM_SPEAKER_JSON}" ] && VERDICT_ARGS+=(--pcm-speaker "${PCM_SPEAKER_JSON}")
+[ -f "${PCM_REPLAY_1024_JSON}" ] && VERDICT_ARGS+=(--pcm-replay-1024 "${PCM_REPLAY_1024_JSON}")
+[ -f "${PCM_REPLAY_2048_JSON}" ] && VERDICT_ARGS+=(--pcm-replay-2048 "${PCM_REPLAY_2048_JSON}")
+[ -f "${PCM_REPLAY_SPEAKER_JSON}" ] && VERDICT_ARGS+=(--pcm-replay-speaker "${PCM_REPLAY_SPEAKER_JSON}")
+[ -n "${PCM_REPLAY_OUT}" ] && VERDICT_ARGS+=(--pcm-replay-out "${PCM_REPLAY_OUT}")
 [ -f "${ENDURANCE_JSON}" ] && VERDICT_ARGS+=(--endurance "${ENDURANCE_JSON}")
 [ -f "${PHYSICAL_JSON}" ] && VERDICT_ARGS+=(--physical "${PHYSICAL_JSON}")
 

@@ -147,6 +147,13 @@ def bandpass_1500_8000(signal: array.array | list[float], fs_hz: float) -> list[
     return apply_biquad(apply_biquad(signal, hpf), lpf)
 
 
+def bandpass_60_600(signal: array.array | list[float], fs_hz: float) -> list[float]:
+    """2nd-order Butterworth 60-600 Hz bandpass isolating OST low/mid bed energy in PCM."""
+    hpf = make_biquad_butterworth("hpf", 60.0, fs_hz)
+    lpf = make_biquad_butterworth("lpf", 600.0, fs_hz)
+    return apply_biquad(apply_biquad(signal, hpf), lpf)
+
+
 def detect_sync_pulses(
     left: array.array,
     right: array.array,
@@ -777,7 +784,7 @@ def detect_bounded_zero_runs(
 
 
 def detect_clipping(samples: array.array, left: array.array, right: array.array) -> dict[str, Any]:
-    """Detect s16le sample clipping (>=32766 or <=-32767) and reconstructed >=0 dBFS peak."""
+    """Detect s16le sample clipping (>=32766 or <=-32767) and reconstructed peak > -1.0 dBFS (Fable L-5)."""
     if not samples:
         return {
             "passed": True,
@@ -786,6 +793,8 @@ def detect_clipping(samples: array.array, left: array.array, right: array.array)
             "min_sample": 0,
             "sample_peak_dbfs": -120.0,
             "reconstructed_peak_dbfs": -120.0,
+            "headroom_margin_db": 120.0,
+            "headroom_margin_ok": True,
             "reconstructed_clip_detected": False,
         }
 
@@ -841,8 +850,10 @@ def detect_clipping(samples: array.array, left: array.array, right: array.array)
 
     reconstructed_db = amp_to_dbfs(reconstructed_peak)
     reconstructed_clip = reconstructed_peak >= FULL_SCALE
+    headroom_margin_db = -reconstructed_db
+    headroom_margin_ok = headroom_margin_db >= 1.0
 
-    passed = clipped_count == 0 and not reconstructed_clip
+    passed = clipped_count == 0 and (not reconstructed_clip) and headroom_margin_ok
     return {
         "passed": passed,
         "clipped_sample_count": clipped_count,
@@ -850,12 +861,14 @@ def detect_clipping(samples: array.array, left: array.array, right: array.array)
         "min_sample": min_s,
         "sample_peak_dbfs": round(sample_peak_db, 3),
         "reconstructed_peak_dbfs": round(reconstructed_db, 3),
-        "headroom_margin_db": round(-reconstructed_db, 3),
+        "headroom_margin_db": round(headroom_margin_db, 3),
+        "headroom_margin_ok": headroom_margin_ok,
+        "min_required_headroom_margin_db": 1.0,
         "reconstructed_clip_detected": reconstructed_clip,
         "reason": (
-            "zero clipped samples and reconstructed peak < 0 dBFS"
+            "zero clipped samples and reconstructed peak <= -1.0 dBFS (>= 1.0 dB headroom)"
             if passed
-            else f"clipped_samples={clipped_count}, reconstructed_peak={reconstructed_db:.3f} dBFS"
+            else f"clipped_samples={clipped_count}, reconstructed_peak={reconstructed_db:.3f} dBFS (margin={headroom_margin_db:.3f} dB, min 1.0 dB)"
         ),
     }
 
@@ -1073,6 +1086,9 @@ def analyze_mixed_sfx(
 
         bp_l = bandpass_1500_8000(left[fa:fb], float(fs))
         bp_r = bandpass_1500_8000(right[fa:fb], float(fs))
+        # Also measure 60-600 Hz OST low-band level directly from captured PCM (Fable R-5)
+        lo_l = bandpass_60_600(left[fa:fb], float(fs))
+        lo_r = bandpass_60_600(right[fa:fb], float(fs))
 
         # Baseline: 500 ms pre-cue window [t_wav - 520, t_wav - 20]
         base_a = max(0, int(round((t_wav - 520.0 - slice_start_ms) * fs / 1000.0)))
@@ -1081,6 +1097,11 @@ def analyze_mixed_sfx(
         br = bp_r[base_a:base_b]
         base_p = 0.5 * (sum(map(mul, bl, bl)) + sum(map(mul, br, br))) / float(len(bl))
         base_db = power_to_dbfs(base_p)
+
+        lo_bl = lo_l[base_a:base_b]
+        lo_br = lo_r[base_a:base_b]
+        lo_base_p = 0.5 * (sum(map(mul, lo_bl, lo_bl)) + sum(map(mul, lo_br, lo_br))) / float(len(lo_bl))
+        pcm_ost_band_pre_db = power_to_dbfs(lo_base_p)
 
         # Peak 20 ms window (5 ms hop) inside 150 ms cue window [t_wav - 10, t_wav + 140]
         cue_a = max(0, int(round((t_wav - 10.0 - slice_start_ms) * fs / 1000.0)))
@@ -1098,6 +1119,15 @@ def analyze_mixed_sfx(
                 peak_db = db
             pos += hop_f
 
+        # Measure 60-600 Hz PCM OST-band RMS during cue duck window [t_wav + 10, t_wav + 160]
+        lo_ca = max(0, int(round((t_wav + 10.0 - slice_start_ms) * fs / 1000.0)))
+        lo_cb = max(lo_ca + 1, min(len(lo_l), int(round((t_wav + 160.0 - slice_start_ms) * fs / 1000.0))))
+        lo_cl = lo_l[lo_ca:lo_cb]
+        lo_cr = lo_r[lo_ca:lo_cb]
+        lo_cue_p = 0.5 * (sum(map(mul, lo_cl, lo_cl)) + sum(map(mul, lo_cr, lo_cr))) / float(len(lo_cl))
+        pcm_ost_band_cue_db = power_to_dbfs(lo_cue_p)
+        pcm_ost_band_delta_db = pcm_ost_band_cue_db - pcm_ost_band_pre_db
+
         crest_db = peak_db - base_db
         is_combat = cat in ("combat", "combat_swing", "combat_glance", "mob_hit", "mob_impact", "hurt_impact")
         thresh_db = 3.5 if is_combat else 3.0
@@ -1107,32 +1137,30 @@ def analyze_mixed_sfx(
                 f"{cat}@{t_wav:.1f}ms crest {crest_db:.2f} dB < +{thresh_db:.1f} dB"
             )
 
-        # Gate event-driven non-stacking OST ducking in [-3.5, -2.5] dB (SC2-SFX-007 / Fable M-2)
+        # Record in-page JS ducking telemetry separately (gated under in_page_audio_meter in verdict.py, NOT host_pipewire_pcm! Fable R-5)
         duck_raw = c.get("duck_db")
         duck_val: float | None = None
         if isinstance(duck_raw, (int, float)) and not isinstance(duck_raw, bool):
             duck_val = float(duck_raw)
         duck_ok = duck_val is not None and (-3.5 <= duck_val <= -2.5)
-        if not duck_ok:
-            failures.append(
-                f"{cat}@{t_wav:.1f}ms duck_db={duck_val} outside [-3.5, -2.5] dB"
-            )
-        ok = crest_ok and duck_ok
 
         results.append(
             {
                 "category": cat,
                 "cue_id": c.get("cue_id"),
                 "engine_event": c.get("engine_event"),
-                "duck_db": duck_val,
-                "duck_passed": duck_ok,
+                "in_page_duck_db": duck_val,
+                "in_page_duck_passed": duck_ok,
                 "wav_ms": round(t_wav, 2),
                 "baseline_500ms_bp_dbfs": round(base_db, 2),
                 "peak_bp_dbfs": round(peak_db, 2),
                 "crest_db": round(crest_db, 2),
                 "threshold_db": thresh_db,
                 "crest_passed": crest_ok,
-                "passed": ok,
+                "pcm_ost_band_pre_dbfs": round(pcm_ost_band_pre_db, 2),
+                "pcm_ost_band_cue_dbfs": round(pcm_ost_band_cue_db, 2),
+                "pcm_ost_band_delta_db": round(pcm_ost_band_delta_db, 2),
+                "passed": crest_ok,
             }
         )
 
@@ -1140,15 +1168,23 @@ def analyze_mixed_sfx(
         return {
             "checked": True,
             "passed": False,
+            "in_page_duck_checked": True,
+            "in_page_duck_passed": False,
+            "in_page_duck_values_db": [],
             "reason": "mixed_sfx configured with zero cues",
             "cues": [],
         }
 
     passed = len(failures) == 0
+    all_duck_ok = all(bool(r.get("in_page_duck_passed")) for r in results)
+    duck_values = [r.get("in_page_duck_db") for r in results]
     return {
         "checked": True,
         "passed": passed,
-        "reason": "all mixed SFX cues meet bandpass crest and [-3.5, -2.5] dB ducking thresholds" if passed else "; ".join(failures),
+        "in_page_duck_checked": True,
+        "in_page_duck_passed": all_duck_ok,
+        "in_page_duck_values_db": duck_values,
+        "reason": "all mixed SFX cues meet captured-PCM 1.5-8 kHz bandpass crest thresholds" if passed else "; ".join(failures),
         "cues": results,
     }
 
@@ -1227,8 +1263,9 @@ def parse_pw_top_log(
     log_path: str | Path,
     sink_name: str | None,
     audio_mode: str,
+    expected_quantum: int = 0,
 ) -> dict[str, Any]:
-    """Parse 1 Hz pw-top -b -n 1 snapshot log and verify zero xrun/error deltas."""
+    """Parse 1 Hz pw-top -b snapshot log and verify zero xrun deltas + selected sink rate/quantum."""
     text = Path(log_path).read_text(encoding="utf-8", errors="replace")
     fmt_re = re.compile(
         r"^(F32LE|F32P|F32BE|S16LE|S16BE|S24LE|S32LE|S24_32LE|U8|S8|IEC958)\s+\d+\s+\d+\s+(.*)$"
@@ -1347,11 +1384,31 @@ def parse_pw_top_log(
     sink_err_delta = sum(x["err_delta"] for x in tracked_sink)
     speaker_err_delta = sum(x["err_delta"] for x in tracked_speaker)
 
+    sink_rates_seen: set[int] = set()
+    sink_quanta_seen: set[int] = set()
+    for x in tracked_sink:
+        sink_rates_seen.update(x["rates"])
+        sink_quanta_seen.update(x["quanta"])
+
+    selected_sink_rate_ok = (48000 in sink_rates_seen) and all(r == 48000 for r in sink_rates_seen)
+    selected_sink_quantum_ok = (
+        (expected_quantum in sink_quanta_seen)
+        if expected_quantum > 0
+        else (len(sink_quanta_seen) > 0)
+    )
+
     failures: list[str] = []
     if len(tracked_chromium) == 0:
         failures.append("no Chromium node observed in pw-top log (fail-closed)")
     if len(tracked_sink) == 0:
         failures.append(f"selected sink '{sink_name or 'selune_live_sink'}' not observed in pw-top log (fail-closed)")
+    else:
+        if not selected_sink_rate_ok:
+            failures.append(f"selected sink rates={sorted(sink_rates_seen)} (require 48000 Hz)")
+        if expected_quantum > 0 and not selected_sink_quantum_ok:
+            failures.append(
+                f"selected sink quanta={sorted(sink_quanta_seen)} missing expected quantum {expected_quantum}"
+            )
     if audio_mode == "live-speaker-monitor" and len(tracked_speaker) == 0:
         failures.append("speaker graph nodes not observed in pw-top log (fail-closed)")
     if chromium_err_delta > 0:
@@ -1365,17 +1422,136 @@ def parse_pw_top_log(
     return {
         "checked": True,
         "passed": passed,
-        "reason": "monitored Chromium and sink nodes observed with zero pw-top error deltas" if passed else "; ".join(failures),
+        "reason": "monitored Chromium and sink nodes observed at 48 kHz with zero pw-top error deltas" if passed else "; ".join(failures),
         "snapshots_parsed": snapshots,
+        "expected_quantum": expected_quantum if expected_quantum > 0 else None,
         "chromium_nodes": tracked_chromium,
         "selected_sink_nodes": tracked_sink,
         "speaker_graph_nodes": tracked_speaker,
         "chromium_err_delta": chromium_err_delta,
         "selected_sink_err_delta": sink_err_delta,
         "speaker_graph_err_delta": speaker_err_delta,
+        "selected_sink_rates": sorted(sink_rates_seen),
+        "selected_sink_quanta": sorted(sink_quanta_seen),
+        "selected_sink_rate_ok": selected_sink_rate_ok,
+        "selected_sink_quantum_ok": selected_sink_quantum_ok,
         "observed_quanta": sorted(quanta_seen),
         "observed_rates": sorted(rates_seen),
         "quantum_changed": len(quanta_seen) > 1,
+    }
+
+
+def build_pcm_replay_artifact(
+    wav: dict[str, Any],
+    windows: list[dict[str, float]],
+    report: dict[str, Any],
+    expected_quantum: int = 0,
+) -> dict[str, Any]:
+    """Build a compact (~20-30 KB) replayable PCM & timing window JSON artifact (SOL-R1-13)."""
+    fs = int(wav["framerate"])
+    left = wav["left"]
+    right = wav["right"]
+    nframes = len(left)
+    gates = report["gates"]
+
+    # 250 ms binned RMS/peak envelope across full capture
+    bin_ms = 250.0
+    bin_frames = max(1, int(round(fs * bin_ms / 1000.0)))
+    env_250ms: list[list[float]] = []
+    win_idx = 0
+    n_wins = len(windows)
+    n_bins = (nframes + bin_frames - 1) // bin_frames
+    for b in range(n_bins):
+        fa = b * bin_frames
+        fb = min(nframes, fa + bin_frames)
+        if fb <= fa:
+            break
+        t0_ms = (fa / float(fs)) * 1000.0
+        t1_ms = (fb / float(fs)) * 1000.0
+        lc = left[fa:fb]
+        rc = right[fa:fb]
+        peak_abs = max(abs(max(lc)), abs(min(lc)), abs(max(rc)), abs(min(rc)))
+        peak_db = round(amp_to_dbfs(float(peak_abs)), 2)
+
+        # Aggregate 20 ms windows overlapping [t0_ms, t1_ms)
+        while win_idx < n_wins and windows[win_idx]["mid_ms"] < t0_ms:
+            win_idx += 1
+        j = win_idx
+        p_sum = 0.0
+        cnt = 0
+        min_st_db = 0.0
+        while j < n_wins and windows[j]["mid_ms"] < t1_ms:
+            p_sum += windows[j]["stereo_power"]
+            sdb = windows[j]["stereo_max_db"]
+            if cnt == 0 or sdb < min_st_db:
+                min_st_db = sdb
+            cnt += 1
+            j += 1
+        mean_db = round(power_to_dbfs(p_sum / cnt), 2) if cnt > 0 else -120.0
+        min_st_round = round(min_st_db, 2) if cnt > 0 else -120.0
+        env_250ms.append([round(t0_ms, 1), mean_db, min_st_round, peak_db])
+
+    # Detailed 50 ms binned envelopes for each OST crossfade window
+    xfade_replays: list[dict[str, Any]] = []
+    xf_gate = gates.get("ost_crossfade_continuity", {})
+    for xf in xf_gate.get("crossfades", []):
+        if not isinstance(xf, dict) or "start_wav_ms" not in xf or "end_wav_ms" not in xf:
+            continue
+        x0 = float(xf["start_wav_ms"])
+        x1 = float(xf["end_wav_ms"])
+        bins_50ms: list[list[float]] = []
+        t = x0
+        while t < x1:
+            sub = [w for w in windows if t <= w["mid_ms"] < t + 50.0]
+            if sub:
+                mp = sum(w["stereo_power"] for w in sub) / float(len(sub))
+                ml = min(w["rms_l_db"] for w in sub)
+                mr = min(w["rms_r_db"] for w in sub)
+                bins_50ms.append([round(t - x0, 1), round(power_to_dbfs(mp), 2), round(ml, 2), round(mr, 2)])
+            t += 50.0
+        xfade_replays.append({
+            "from_track_id": xf.get("from_track_id"),
+            "to_track_id": xf.get("to_track_id"),
+            "start_wav_ms": xf.get("start_wav_ms"),
+            "end_wav_ms": xf.get("end_wav_ms"),
+            "duration_ms": xf.get("duration_ms"),
+            "passed": xf.get("passed"),
+            "bins_50ms_rel_mean_minL_minR_dbfs": bins_50ms,
+        })
+
+    return {
+        "schema": "selunecraft.live_harness.pcm_replay.v1",
+        "audio_mode": report.get("audio_mode"),
+        "sink_name": report.get("sink_name"),
+        "expected_quantum": expected_quantum if expected_quantum > 0 else None,
+        "passed": report.get("passed"),
+        "failing_gates": report.get("failing_gates", []),
+        "wav_metadata": {
+            "sample_rate_hz": wav["framerate"],
+            "channels": wav["nchannels"],
+            "sample_width_bytes": wav["sampwidth"],
+            "frames": wav["nframes"],
+            "duration_ms": round(wav["duration_ms"], 2),
+        },
+        "sync_pulses": gates.get("sync_pulses"),
+        "music_continuity": gates.get("music_continuity"),
+        "envelope_250ms_t_mean_minStereo_peak_dbfs": env_250ms,
+        "ost_crossfade_windows": xfade_replays,
+        "isolated_sfx_windows": gates.get("isolated_sfx"),
+        "mixed_sfx_windows": gates.get("mixed_sfx"),
+        "clipping": gates.get("clipping"),
+        "zero_fill_runs": gates.get("zero_fill_runs"),
+        "pw_top_summary": {
+            "passed": gates.get("pw_top_xruns", {}).get("passed"),
+            "expected_quantum": gates.get("pw_top_xruns", {}).get("expected_quantum"),
+            "selected_sink_nodes": gates.get("pw_top_xruns", {}).get("selected_sink_nodes", []),
+            "chromium_nodes": gates.get("pw_top_xruns", {}).get("chromium_nodes", []),
+            "selected_sink_rate_ok": gates.get("pw_top_xruns", {}).get("selected_sink_rate_ok"),
+            "selected_sink_quantum_ok": gates.get("pw_top_xruns", {}).get("selected_sink_quantum_ok"),
+            "chromium_err_delta": gates.get("pw_top_xruns", {}).get("chromium_err_delta"),
+            "selected_sink_err_delta": gates.get("pw_top_xruns", {}).get("selected_sink_err_delta"),
+        },
+        "stream_binding": gates.get("stream_binding"),
     }
 
 
@@ -1387,6 +1563,8 @@ def analyze_all(
     audio_mode: str = "virtual-sink",
     require_sync: bool = False,
     capture_meta: dict[str, Any] | None = None,
+    expected_quantum: int = 0,
+    replay_out: str | Path | None = None,
 ) -> dict[str, Any]:
     wav = read_wav_s16(wav_path)
     fs = wav["framerate"]
@@ -1469,26 +1647,34 @@ def analyze_all(
 
     # 8. pw-top xrun log (if provided)
     if pw_top_log and Path(pw_top_log).is_file():
-        pw_res = parse_pw_top_log(pw_top_log, sink_name, audio_mode)
+        pw_res = parse_pw_top_log(pw_top_log, sink_name, audio_mode, expected_quantum=expected_quantum)
     else:
         pw_res = {"checked": False, "passed": True, "reason": "no pw-top log provided"}
 
-    # 8b. PipeWire stream-to-sink binding verification from capture_meta (SOL-R1-11)
+    # 8b. PipeWire stream-to-sink binding verification from capture_meta (SOL-R1-11: launched PID tree required!)
     if isinstance(capture_meta, dict) and isinstance(capture_meta.get("stream_bindings"), dict):
         sb = capture_meta["stream_bindings"]
-        linked = bool(sb.get("chromium_linked_to_sink", False))
+        pid_in_tree = bool(sb.get("pid_in_launched_tree", False))
+        linked = bool(sb.get("chromium_linked_to_sink", False)) and pid_in_tree
         stream_bind_res = {
             "checked": True,
             "passed": linked,
             "sink_name": sb.get("sink_name"),
             "sink_id": sb.get("sink_id"),
+            "root_cmd_pid": sb.get("root_cmd_pid"),
+            "pid_in_launched_tree": pid_in_tree,
             "chromium_pids_observed": sb.get("chromium_pids_observed", []),
+            "chromium_pids_in_launched_tree": sb.get("chromium_pids_in_launched_tree", []),
             "matched_sink_input_count": len(sb.get("matched_sink_inputs", [])),
             "matched_pw_link_count": len(sb.get("matched_pw_links", [])),
             "reason": (
-                "Chromium audio stream observed linked to captured PipeWire sink"
+                "launched-tree Chromium audio stream observed linked to captured PipeWire sink"
                 if linked
-                else "Chromium audio stream NOT confirmed linked to captured PipeWire sink"
+                else (
+                    "Chromium stream PID is NOT inside launched harness process tree (stale host Chromium rejected)"
+                    if bool(sb.get("chromium_linked_to_sink", False)) and not pid_in_tree
+                    else "Chromium audio stream NOT confirmed linked to captured PipeWire sink"
+                )
             ),
         }
     else:
@@ -1526,12 +1712,13 @@ def analyze_all(
     failing = [k for k, ok in gate_map.items() if not ok]
     overall_passed = len(failing) == 0
 
-    return {
+    report = {
         "schema": "selunecraft.live_harness.pcm_analysis.v1",
         "passed": overall_passed,
         "failing_gates": failing,
         "audio_mode": audio_mode,
         "sink_name": sink_name,
+        "expected_quantum": expected_quantum if expected_quantum > 0 else None,
         "wav_metadata": {
             "path": wav["path"],
             "sample_rate_hz": fs,
@@ -1560,6 +1747,14 @@ def analyze_all(
         },
     }
 
+    if replay_out is not None:
+        replay_payload = build_pcm_replay_artifact(wav, windows, report, expected_quantum=expected_quantum)
+        rp = Path(replay_out)
+        rp.parent.mkdir(parents=True, exist_ok=True)
+        rp.write_text(json.dumps(replay_payload, separators=(",", ":")) + "\n", encoding="utf-8")
+
+    return report
+
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
@@ -1571,6 +1766,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--capture-meta", default=None, help="Optional capture_meta JSON from pw_sink_capture.sh")
     parser.add_argument("--sink-name", default=None, help="Selected PipeWire sink name")
     parser.add_argument(
+        "--expected-quantum",
+        type=int,
+        default=0,
+        help="Optional expected PipeWire quantum on the selected sink (e.g. 1024 or 2048)",
+    )
+    parser.add_argument(
         "--audio-mode",
         choices=["virtual-sink", "live-speaker-monitor"],
         default="virtual-sink",
@@ -1581,6 +1782,7 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Require sync pulse train even if timeline omits sync_pulses_ms",
     )
+    parser.add_argument("--replay-out", default=None, help="Optional compact replayable PCM window JSON output path")
     parser.add_argument("--out", default=None, help="Optional JSON output path")
     parser.add_argument("--quiet", action="store_true", help="Do not print JSON to stdout")
     args = parser.parse_args(argv)
@@ -1600,6 +1802,8 @@ def main(argv: list[str] | None = None) -> int:
         audio_mode=args.audio_mode,
         require_sync=args.require_sync,
         capture_meta=capture_meta_data,
+        expected_quantum=args.expected_quantum,
+        replay_out=args.replay_out,
     )
 
     encoded = json.dumps(report, indent=2)

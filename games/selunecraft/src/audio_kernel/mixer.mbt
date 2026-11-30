@@ -108,16 +108,36 @@ pub const STEP_INTERVAL_WALK_MS : Double = 330.0
 pub const BUS_BASE_GAIN_MUSIC : Double = 0.72
 
 ///|
-pub const BUS_BASE_GAIN_AMBIENCE : Double = 0.65
+pub const BUS_BASE_GAIN_AMBIENCE : Double = 0.36
 
 ///|
-pub const BUS_BASE_GAIN_SFX : Double = 0.52
+pub const BUS_BASE_GAIN_SFX : Double = 0.44
 
 ///|
-pub const DIRECT_OST_MAX_VOLUME : Double = 0.30
+pub const DIRECT_OST_MAX_VOLUME : Double = 0.28
 
 ///|
 pub const SFX_PEAK_CEILING_DBTP : Double = -1.5
+
+///|
+/// Max concurrent Web Audio SFX voices; active voices normalize linear gain sum <= 1.0 (`SOL-R1-02`).
+pub const SFX_MAX_CONCURRENT_VOICES : Int = 4
+
+///|
+/// Conservative upper bound on measured linear peak across all 10 OST assets (max measured -1.74 dBFS = 0.8183).
+pub const OST_ASSET_MAX_PEAK_LINEAR : Double = 0.830
+
+///|
+/// Conservative upper bound on equal-power two-deck crossfade sum `cos(pi/4)+sin(pi/4)=sqrt(2)=1.4142`.
+pub const OST_CROSSFADE_PEAK_SUM : Double = 1.415
+
+///|
+/// Conservative upper bound on per-cue post-trim peak (`-1.5 dBTP = 0.8414`, enforced in `plan_cue`).
+pub const SFX_PEAK_CEILING_LINEAR : Double = 0.842
+
+///|
+/// Conservative upper bound on simultaneous 3-bed ambience linear sum (`wind + cave + shrine`, measured peaks <= -11.36 dBTP).
+pub const AMBIENCE_MAX_SUM_PEAK_LINEAR : Double = 0.495
 
 ///|
 pub const COMBINED_MIX_CEILING_MILLI : Int = 880
@@ -397,7 +417,11 @@ pub(all) struct HeadroomPlan {
   limiter_release_sec : Double
   direct_ost_max_volume : Double
   sfx_bus_base_gain : Double
+  ambience_bus_base_gain : Double
   sfx_peak_ceiling_dbtp : Double
+  sfx_max_concurrent_voices : Int
+  direct_ost_two_deck_peak_linear : Double
+  webaudio_worst_case_peak_linear : Double
   combined_peak_linear : Double
   valid : Bool
 }
@@ -406,7 +430,8 @@ pub(all) struct HeadroomPlan {
 /// Computes and validates the pre-limiter headroom plan via `@formal_kernels.headroom_plan`
 /// AND `@formal_kernels.combined_mix_headroom_ok`, capping pre-limiter master gain at `<= 1.0`,
 /// forcing zero post-compressor boost (`1.0`), enforcing normative `-1.5 dB / 12:1 / knee 2.0 / 2 ms`,
-/// and proving the combined direct-OST + Web Audio SFX peak stays strictly below full scale.
+/// and conservatively bounding TWO overlapping equal-power direct OST decks PLUS polyphony-normalized
+/// concurrent Web Audio SFX voices PLUS simultaneous 3-bed ambience (`SOL-R1-02`).
 pub fn compute_headroom_plan(
   master_gain : Double,
   downstream_boost~ : Double = POST_COMPRESSOR_BOOST,
@@ -437,13 +462,24 @@ pub fn compute_headroom_plan(
     raw_master_milli, raw_boost_milli, thresh_milli_db, ratio_int,
   )
   let pre_master = clamped_master_milli.to_double() / 1000.0
-  // Worst-case direct OST deck peak (0.30 * -1.7 dBTP = 0.247) + Web Audio SFX peak (master * 0.52 * 0.74)
-  let direct_ost_peak_milli = @math.round(
-    DIRECT_OST_MAX_VOLUME * 0.822 * 1000.0,
+  // Conservative ceiling conversion (`ceil` -> integer milli, never rounding down):
+  // 1) Two overlapping equal-power direct OST decks: ceil(0.28 * 1.415 * 0.830 * 1000) = 329 milli
+  let direct_ost_peak_milli = @math.ceil(
+    DIRECT_OST_MAX_VOLUME *
+    OST_CROSSFADE_PEAK_SUM *
+    OST_ASSET_MAX_PEAK_LINEAR *
+    1000.0,
   ).to_int()
-  let webaudio_peak_milli = @math.round(
-    pre_master * BUS_BASE_GAIN_SFX * 0.74 * 1000.0,
+  // 2) Polyphony-normalized concurrent Web Audio SFX voices (sum of voice gains <= BUS_BASE_GAIN_SFX,
+  //    each voice capped at -1.5 dBTP = 0.842): ceil(master * 0.44 * 0.842 * 1000) = 371 milli
+  let webaudio_sfx_peak_milli = @math.ceil(
+    pre_master * BUS_BASE_GAIN_SFX * SFX_PEAK_CEILING_LINEAR * 1000.0,
   ).to_int()
+  // 3) All 3 simultaneous ambience beds at max proximity: ceil(master * 0.36 * 0.495 * 1000) = 179 milli
+  let webaudio_amb_peak_milli = @math.ceil(
+    pre_master * BUS_BASE_GAIN_AMBIENCE * AMBIENCE_MAX_SUM_PEAK_LINEAR * 1000.0,
+  ).to_int()
+  let webaudio_peak_milli = webaudio_sfx_peak_milli + webaudio_amb_peak_milli
   let (combined_milli, mix_ok) = @formal_kernels.combined_mix_headroom_ok(
     direct_ost_peak_milli,
     webaudio_peak_milli,
@@ -459,7 +495,11 @@ pub fn compute_headroom_plan(
     limiter_release_sec: COMPRESSOR_RELEASE_SEC,
     direct_ost_max_volume: DIRECT_OST_MAX_VOLUME,
     sfx_bus_base_gain: BUS_BASE_GAIN_SFX,
+    ambience_bus_base_gain: BUS_BASE_GAIN_AMBIENCE,
     sfx_peak_ceiling_dbtp: SFX_PEAK_CEILING_DBTP,
+    sfx_max_concurrent_voices: SFX_MAX_CONCURRENT_VOICES,
+    direct_ost_two_deck_peak_linear: direct_ost_peak_milli.to_double() / 1000.0,
+    webaudio_worst_case_peak_linear: webaudio_peak_milli.to_double() / 1000.0,
     combined_peak_linear: combined_milli.to_double() / 1000.0,
     valid: scalar_valid && mix_ok,
   }
@@ -1826,7 +1866,7 @@ pub fn AudioMixerKernel::start_playing(
   self.ost.preview_active = false
   self.active_music_bed = MusicBed::from_tod(tod)
   if self.ost.using_album_audio() {
-    let ost_act = self.ost.build_play_action(self.ost.current_track_id, 1.0)
+    let ost_act = self.ost.issue_owned_play(self.ost.current_track_id, 1.0)
     let music_cmd = match self.ost.active_playing_id {
       Some(_) => self.hold_music_cmd()
       None => self.sync_music_gains(now_sec, fade_sec=0.35)
@@ -1966,7 +2006,7 @@ pub fn AudioMixerKernel::resume_playback(
 ) -> (MusicBedCommand, OstPlaybackAction, AmbienceGainTargets) {
   self.ost.preview_active = false
   let ost_act : OstPlaybackAction = if self.ost.using_album_audio() {
-    self.ost.build_play_action(self.ost.current_track_id, 2.0)
+    self.ost.issue_owned_play(self.ost.current_track_id, 2.0)
   } else {
     NoChange
   }

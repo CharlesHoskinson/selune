@@ -1677,8 +1677,8 @@ pub fn world_get_restored_block(
 }
 
 ///|
-fn engine_world_hash(st : EngineState) -> UInt64 {
-  let mut h = st.world.world_hash()
+fn engine_world_hash_with_base(base_h : UInt64, st : EngineState) -> UInt64 {
+  let mut h = base_h
   if st.saved_region_chunks.is_empty() {
     return h
   }
@@ -1745,6 +1745,32 @@ fn engine_world_hash(st : EngineState) -> UInt64 {
     }
   }
   h
+}
+
+///|
+fn engine_world_hash(st : EngineState) -> UInt64 {
+  engine_world_hash_with_base(st.world.world_hash(), st)
+}
+
+///|
+fn engine_legacy_world_hash(st : EngineState) -> UInt64 {
+  engine_world_hash_with_base(st.world.legacy_world_hash(), st)
+}
+
+///|
+/// Validates a stored `world_hash` against the current per-chunk-folded digest,
+/// falling back ONLY on mismatch to the exact legacy v0.2.0 (`2aa69a7`) single-pass
+/// digest so pre-upgrade IndexedDB slots and backup files load cleanly and migrate
+/// on next save (`SOL-R2-01` / `Fable N-1`).
+fn matches_engine_world_hash(
+  st : EngineState,
+  stored : String,
+  computed_hash : String,
+) -> Bool {
+  if stored.length() == 0 || stored == computed_hash {
+    return true
+  }
+  stored == engine_legacy_world_hash(st).to_string()
 }
 
 ///|
@@ -1944,13 +1970,13 @@ pub fn apply_world_snapshot_to_engine(
     None => Err("world snapshot failed Survival Depth state or chunk validation")
     Some(st) => {
       let computed_hash = engine_world_hash(st)
-      if snapshot.meta.world_hash.length() > 0 &&
-        computed_hash.to_string() != snapshot.meta.world_hash {
+      let computed_str = computed_hash.to_string()
+      if !matches_engine_world_hash(st, snapshot.meta.world_hash, computed_str) {
         return Err(
           "world_hash mismatch: expected " +
           snapshot.meta.world_hash +
           ", computed " +
-          computed_hash.to_string(),
+          computed_str,
         )
       }
       st.world_id = snapshot.meta.id

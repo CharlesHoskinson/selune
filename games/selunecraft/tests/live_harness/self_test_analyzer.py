@@ -190,6 +190,14 @@ def build_clean_fixture(
                 "label": "ost_and_mixed_sfx",
             }
         ],
+        "ost_crossfade_windows_ms": [
+            {
+                "from_track_id": "ost_01_moonmeadow",
+                "to_track_id": "ost_08_astral_midnight",
+                "start_ms": 6200.0 - game_to_wav_offset,
+                "end_ms": 10300.0 - game_to_wav_offset,
+            }
+        ],
         "excluded_intervals_ms": [],
         "isolated_sfx": {
             "window_ms": [1500.0 - game_to_wav_offset, 5800.0 - game_to_wav_offset],
@@ -255,10 +263,24 @@ def run_self_tests() -> int:
     try:
         clean_pw = tmp_dir / "pw_clean.log"
         write_pw_top_log(clean_pw, chromium_err_end=0, sink_err_end=0)
+        clean_capture_meta = {
+            "stream_bindings": {
+                "sink_name": "selune_live_sink_test",
+                "sink_id": 92,
+                "root_cmd_pid": 50000,
+                "pid_in_launched_tree": True,
+                "chromium_linked_to_sink": True,
+                "chromium_pids_observed": [50042],
+                "chromium_pids_in_launched_tree": [50042],
+                "matched_sink_inputs": [{"sink_input_id": 1, "app_pid": 50042, "pid_in_launched_tree": True}],
+                "matched_pw_links": ["Chromium -> selune_live_sink_test"],
+            }
+        }
 
-        # 0. Clean baseline (with out-of-phase stereo downmix-cancellation check!) -> MUST PASS
+        # 0. Clean baseline (with out-of-phase stereo downmix-cancellation check + replay artifact!) -> MUST PASS
         l_clean, r_clean, tl_clean = build_clean_fixture()
         wav_clean = tmp_dir / "clean.wav"
+        replay_clean = tmp_dir / "clean_replay.json"
         write_stereo_wav(wav_clean, l_clean, r_clean)
         rep_clean = analyze_pcm.analyze_all(
             wav_clean,
@@ -266,18 +288,29 @@ def run_self_tests() -> int:
             pw_top_log=clean_pw,
             sink_name="selune_live_sink_test",
             require_sync=True,
+            capture_meta=clean_capture_meta,
+            expected_quantum=1024,
+            replay_out=replay_clean,
         )
         ok_clean = (
             rep_clean["passed"]
             and rep_clean["gates"]["music_continuity"]["downmix_cancellation_windows"] > 0
             and rep_clean["gates"]["music_continuity"]["dropout_count_over_40ms"] == 0
+            and rep_clean["gates"]["stream_binding"]["pid_in_launched_tree"] is True
+            and rep_clean["gates"]["pw_top_xruns"]["selected_sink_rate_ok"] is True
+            and rep_clean["gates"]["pw_top_xruns"]["selected_sink_quantum_ok"] is True
+            and rep_clean["gates"]["clipping"]["headroom_margin_ok"] is True
+            and replay_clean.is_file()
+            and replay_clean.stat().st_size > 200
+            and verdict._pcm_subgate("clean-1024", rep_clean, expected_quantum=1024)["status"] == "PASS"
         )
         results.append(
             (
                 "clean_baseline_plus_stereo_phase_check",
                 ok_clean,
                 f"passed={rep_clean['passed']}, failing={rep_clean['failing_gates']}, "
-                f"downmix_cancel_wins={rep_clean['gates']['music_continuity']['downmix_cancellation_windows']}",
+                f"downmix_cancel_wins={rep_clean['gates']['music_continuity']['downmix_cancellation_windows']}, "
+                f"replay_bytes={replay_clean.stat().st_size if replay_clean.is_file() else 0}",
             )
         )
 
@@ -478,7 +511,7 @@ def run_self_tests() -> int:
             )
         )
 
-        # (j) Mixed SFX duck_db outside [-3.5, -2.5] dB must fail closed (Fable M-2)
+        # (j) Fable R-5: JS duck_db is NOT misclassified as a PCM gate; verdict gates it under in_page_audio_meter
         tl_bad_duck = dict(tl_clean)
         tl_bad_duck["mixed_sfx"] = {
             "cues": [
@@ -486,30 +519,117 @@ def run_self_tests() -> int:
             ]
         }
         rep_bad_duck = analyze_pcm.analyze_all(
-            wav_clean, timeline=tl_bad_duck, pw_top_log=clean_pw, sink_name="selune_live_sink_test"
+            wav_clean, timeline=tl_bad_duck, pw_top_log=clean_pw, sink_name="selune_live_sink_test",
+            capture_meta=clean_capture_meta, expected_quantum=1024,
         )
-        ok_j = not rep_bad_duck["passed"] and not rep_bad_duck["gates"]["mixed_sfx"]["passed"]
+        fake_faults_ok = {
+            "passed": True,
+            "scenarios": {f"F{i}": {"passed": True} for i in range(1, 10)},
+        }
+        fake_endurance_ok = {
+            "durationSec": 60,
+            "audio": {
+                "strictNegativeControlPassed": True,
+                "contextState": "running",
+                "failedDecodeCount": 0,
+                "missingCueCount": 0,
+                "ostFullTrackDecodes": 0,
+                "ostRoutedNodes": 0,
+                "ostSwitchCount": 1,
+            },
+            "audioSummary": {"ostActiveIdsSeen": ["ost_01", "ost_08"], "ostSwitchCount": 1},
+            "phases": {"phase5_toggles_mixed": {"duckGainDbObserved": -3.0}},
+        }
+        ev_duck_fail = verdict.eval_in_page_audio_meter(
+            "host_virtual_sink", False, fake_endurance_ok, fake_faults_ok, rep_bad_duck, rep_clean
+        )
+        ev_duck_pass = verdict.eval_in_page_audio_meter(
+            "host_virtual_sink", False, fake_endurance_ok, fake_faults_ok, rep_clean, rep_clean
+        )
+        c0_mix = rep_bad_duck["gates"]["mixed_sfx"]["cues"][0]
+        ok_j = (
+            rep_bad_duck["gates"]["mixed_sfx"]["passed"] is True
+            and rep_bad_duck["gates"]["mixed_sfx"]["in_page_duck_passed"] is False
+            and "pcm_ost_band_delta_db" in c0_mix
+            and ev_duck_fail["status"] == "FAIL"
+            and ev_duck_fail["subgates"]["duck_envelope"]["status"] == "FAIL"
+            and ev_duck_pass["status"] == "PASS"
+            and ev_duck_pass["subgates"]["duck_envelope"]["status"] == "PASS"
+        )
         results.append(
             (
-                "fault_j_mixed_sfx_duck_out_of_range",
+                "fault_j_in_page_duck_separated_from_pcm",
                 ok_j,
-                f"detected_fail={not rep_bad_duck['passed']}, reason={rep_bad_duck['gates']['mixed_sfx'].get('reason')}",
+                f"pcm_ok={rep_bad_duck['gates']['mixed_sfx']['passed']}, in_page_duck_ok={rep_bad_duck['gates']['mixed_sfx']['in_page_duck_passed']}, "
+                f"verdict_fail={ev_duck_fail['subgates']['duck_envelope']['status']}, verdict_pass={ev_duck_pass['subgates']['duck_envelope']['status']}",
             )
         )
 
-        # (k) verdict.py fail-closed on empty asset_digests and unchecked PCM gates (SOL-R1-11)
+        # (k) verdict.py fail-closed on ALL 10 PCM gates, stale PID tree, wrong quantum, headroom < 1 dB, empty assets, and maxFrameDomMs > 8 ms
         sg_unchecked = verdict._pcm_subgate("unchecked-test", {
             "passed": True,
             "failing_gates": [],
             "gates": {
-                "music_continuity": {"passed": True},
+                "music_continuity": {"passed": True, "active_window_count": 10},
                 "sync_pulses": {"checked": False, "passed": True},
+                "ost_crossfade_continuity": {"checked": False, "passed": True},
+                "zero_fill_runs": {"passed": True},
+                "clipping": {"passed": True, "clipped_sample_count": 0, "headroom_margin_ok": True},
                 "isolated_sfx": {"checked": False, "passed": True},
                 "mixed_sfx": {"checked": False, "passed": True},
                 "pw_top_xruns": {"checked": True, "passed": True, "chromium_nodes": [], "selected_sink_nodes": []},
+                "stream_binding": {"checked": False, "passed": True},
                 "legacy_bed_leakage": {"checked": False, "passed": True},
             },
-        })
+        }, expected_quantum=1024)
+        # Missing stream_binding / ost_crossfade_continuity / wrong quantum / stale PID outside tree
+        sg_wrong_quantum = verdict._pcm_subgate("wrong-quantum", rep_clean, expected_quantum=2048)
+        stale_meta = {
+            "stream_bindings": {
+                **clean_capture_meta["stream_bindings"],
+                "pid_in_launched_tree": False,
+                "chromium_linked_to_sink": True,
+            }
+        }
+        rep_stale_pid = analyze_pcm.analyze_all(
+            wav_clean, timeline=tl_clean, pw_top_log=clean_pw, sink_name="selune_live_sink_test",
+            capture_meta=stale_meta, expected_quantum=1024,
+        )
+        # Headroom margin < 1.0 dB (-0.5 dBFS peak -> ~30934 sample, below 32766 sample clip threshold!)
+        l_hot = list(l_clean)
+        r_hot = list(r_clean)
+        h0 = int(9600.0 * FS / 1000.0)
+        for i in range(h0, h0 + 24):
+            l_hot[i] = 30950.0 * math.sin(2.0 * math.pi * 1000.0 * (i - h0) / FS)
+        wav_hot = tmp_dir / "fault_headroom_lt_1db.wav"
+        write_stereo_wav(wav_hot, l_hot, r_hot)
+        rep_hot = analyze_pcm.analyze_all(
+            wav_hot, timeline=tl_clean, pw_top_log=clean_pw, sink_name="selune_live_sink_test",
+            capture_meta=clean_capture_meta, expected_quantum=1024,
+        )
+        # maxFrameDomMs > 8.0 ms fails gpu_60hz_pacing
+        bad_dom_end = {
+            "durationSec": 60,
+            "webglRenderer": "ANGLE (NVIDIA RTX Spark)",
+            "frames": {
+                "p95Ms": 16.7, "p99Ms": 17.5, "maxMs": 22.0, "over33_3MsPct": 0.0,
+                "autosaveSliceCount": 3, "maxAutosaveSliceMs": 2.1,
+                "maxFrameDomMs": 9.4, "maxCombinedSaveDomMs": 9.4, "maxSaveDomMs": 9.4,
+            },
+            "decode": {"fullOstDecodes": 0, "decodeCorrelatedFramesOver50Ms": 0, "maxShortCueDecodeStallMs": 1.0},
+            "cameraAndInput": {
+                "lockedSweep": {"domLockedSeen": True, "effectiveLockedSeen": True, "yawDeltaRad": 6.4},
+                "unlockedDragSweep": {"yawDeltaRad": 6.4},
+                "keyboardSweep": {"yawDeltaRad": 6.4},
+                "maxYawTargetErrorRad": 0.0, "maxAbsPitchRad": 1.2,
+            },
+            "phases": {
+                "phase3_biomes_seam": {"rawBiomesSeen": ["A", "B", "C"], "seamOscillationSwitches": 0},
+                "phase4_cave_water": {"sawActualCave": True, "waterEntered": True, "waterExited": True},
+                "phase5_toggles_mixed": {"skyFlippedOnce": True},
+            },
+        }
+        ev_bad_dom = verdict.eval_trusted_chromium_input("host_virtual_sink", False, bad_dom_end, fake_faults_ok)
         ev_empty_assets = verdict.eval_host_pipewire_pcm(
             "host_virtual_sink",
             "virtual-sink",
@@ -521,14 +641,26 @@ def run_self_tests() -> int:
         )
         ok_k = (
             sg_unchecked["status"] == "FAIL"
+            and sg_wrong_quantum["status"] == "FAIL"
+            and not rep_stale_pid["passed"]
+            and not rep_stale_pid["gates"]["stream_binding"]["passed"]
+            and not rep_hot["passed"]
+            and not rep_hot["gates"]["clipping"]["passed"]
+            and rep_hot["gates"]["clipping"]["clipped_sample_count"] == 0
+            and rep_hot["gates"]["clipping"]["headroom_margin_ok"] is False
+            and ev_bad_dom["subgates"]["gpu_60hz_pacing"]["status"] == "FAIL"
             and ev_empty_assets["status"] == "FAIL"
             and ev_empty_assets["subgates"]["asset_manifest_digests"]["status"] == "FAIL"
         )
         results.append(
             (
-                "fault_k_verdict_fail_closed_unchecked_and_empty_assets",
+                "fault_k_verdict_fail_closed_all_10_gates_pid_tree_quantum_headroom_dom",
                 ok_k,
-                f"unchecked={sg_unchecked['status']}, empty_assets={ev_empty_assets['subgates']['asset_manifest_digests']['status']}",
+                f"unchecked={sg_unchecked['status']}, wrong_q={sg_wrong_quantum['status']}, "
+                f"stale_pid_ok={rep_stale_pid['gates']['stream_binding']['passed']}, "
+                f"hot_margin_db={rep_hot['gates']['clipping']['headroom_margin_db']}, "
+                f"bad_dom={ev_bad_dom['subgates']['gpu_60hz_pacing']['status']}, "
+                f"empty_assets={ev_empty_assets['subgates']['asset_manifest_digests']['status']}",
             )
         )
     finally:

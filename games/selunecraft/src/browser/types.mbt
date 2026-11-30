@@ -992,6 +992,13 @@ pub fn win_set_timeout(ms : Int32, cb : () -> Unit) -> Unit {
 }
 
 ///|
+pub fn win_request_animation_frame(cb : () -> Unit) -> Unit {
+  if @web.is_browser() {
+    let _ = @web.request_animation_frame(fn(_) { cb() })
+  }
+}
+
+///|
 pub fn win_queue_microtask(cb : () -> Unit) -> Unit {
   if @web.is_browser() {
     @web.queue_microtask(cb)

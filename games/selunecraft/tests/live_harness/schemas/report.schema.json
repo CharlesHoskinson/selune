@@ -129,6 +129,8 @@
         "chromium_stale_running_detected": { "type": "boolean" },
         "audio_manifest_sha256": { "type": ["string", "null"] },
         "ost_manifest_sha256": { "type": ["string", "null"] },
+        "pcm_replay_artifact_path": { "type": ["string", "null"] },
+        "pcm_replay_artifact_sha256": { "type": ["string", "null"] },
         "bundle_digests": {
           "type": "object",
           "additionalProperties": { "type": ["string", "null"] }

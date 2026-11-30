@@ -70,7 +70,6 @@ function normalizeUrlWithSeed(rawUrl, seed) {
   if (!u.searchParams.has("mode")) u.searchParams.set("mode", "survival");
   if (!u.searchParams.has("difficulty")) u.searchParams.set("difficulty", "moonmeadow");
   if (!u.searchParams.has("tod")) u.searchParams.set("tod", "day");
-  if (!u.searchParams.has("selune_harness")) u.searchParams.set("selune_harness", "1");
   return u.toString();
 }
 
@@ -442,7 +441,7 @@ async function runEnduranceBot(opts) {
   let intentionalUnlockWindowUntil = 0;
 
   try {
-    const page = await browser.openPage({ width: 1280, height: 720, installObservers: true });
+    const page = await browser.openPage({ width: 1280, height: 720, installObservers: true, installHarnessHooks: true });
     const webgl = await page.getWebGLInfo();
 
     // =========================================================================
@@ -1674,9 +1673,12 @@ async function runEnduranceBot(opts) {
     const autosaveSliceCount = Math.max(Number(rafStats.autosaveSliceCount || 0), Number(finalInput.autosaveSliceCount || 0));
     const autosaveCommitCount = Math.max(Number(rafStats.autosaveCommitCount || 0), Number(finalInput.autosaveCommitCount || 0));
     const maxAutosaveSliceMs = Math.max(Number(rafStats.maxAutosaveSliceMs || 0), Number(finalInput.maxAutosaveSliceMs || 0));
+    const maxAutosaveSlicePerfMs = Number(finalInput.maxAutosaveSlicePerfMs || rafStats.maxAutosaveSlicePerfMs || 0);
     const maxFrameDomMs = Math.max(Number(rafStats.maxFrameDomMs || 0), Number(finalInput.maxFrameDomMs || 0));
+    const maxFrameDomPerfMs = Number(finalInput.maxFrameDomPerfMs || rafStats.maxFrameDomPerfMs || 0);
     const maxCombinedSaveDomMs = Math.max(Number(rafStats.maxCombinedSaveDomMs || 0), Number(finalInput.maxCombinedSaveDomMs || 0));
-    const effectiveSaveDomMs = Math.max(Number(rafStats.maxSaveDomMs || 0), maxCombinedSaveDomMs, maxAutosaveSliceMs);
+    const maxCombinedSaveDomPerfMs = Number(finalInput.maxCombinedSaveDomPerfMs || rafStats.maxCombinedSaveDomPerfMs || 0);
+    const effectiveSaveDomMs = Math.max(Number(rafStats.maxSaveDomMs || 0), maxCombinedSaveDomMs, maxAutosaveSliceMs, maxFrameDomMs);
     const syntheticDomFallbackUsed = Boolean(rafStats.syntheticDomFallbackUsed || finalInput.syntheticDomFallbackUsed);
 
     const isSoftwareWebGL = Boolean(opts.headless || webgl.isSoftware);
@@ -1688,7 +1690,13 @@ async function runEnduranceBot(opts) {
       saveDomMaxMs: 8.0,
     };
     const autosaveRequired = opts.durationSec >= 30;
-    const autosaveObservedOk = !autosaveRequired || (autosaveSliceCount >= 1 && effectiveSaveDomMs > 0 && effectiveSaveDomMs <= gpuPacingThresholds.saveDomMaxMs);
+    const autosaveObservedOk = !autosaveRequired || (
+      autosaveSliceCount >= 1 &&
+      maxCombinedSaveDomMs > 0 &&
+      maxCombinedSaveDomMs <= gpuPacingThresholds.saveDomMaxMs &&
+      maxFrameDomMs > 0 &&
+      maxFrameDomMs <= gpuPacingThresholds.saveDomMaxMs
+    );
     const gpuPacingPassed =
       rafStats.count > 0 &&
       rafStats.p95Ms <= gpuPacingThresholds.p95MaxMs &&
@@ -1696,14 +1704,19 @@ async function runEnduranceBot(opts) {
       rafStats.maxMs <= gpuPacingThresholds.maxMs &&
       rafStats.over33_3MsPct < gpuPacingThresholds.over33_3PctMax &&
       effectiveSaveDomMs <= gpuPacingThresholds.saveDomMaxMs &&
+      maxFrameDomMs <= gpuPacingThresholds.saveDomMaxMs &&
+      maxCombinedSaveDomMs <= gpuPacingThresholds.saveDomMaxMs &&
       autosaveObservedOk;
 
     const framePacing = {
       ...rafStats,
       maxSaveDomMs: Number(effectiveSaveDomMs.toFixed(3)),
       maxAutosaveSliceMs: Number(maxAutosaveSliceMs.toFixed(3)),
+      maxAutosaveSlicePerfMs: Number(maxAutosaveSlicePerfMs.toFixed(1)),
       maxFrameDomMs: Number(maxFrameDomMs.toFixed(3)),
+      maxFrameDomPerfMs: Number(maxFrameDomPerfMs.toFixed(1)),
       maxCombinedSaveDomMs: Number(maxCombinedSaveDomMs.toFixed(3)),
+      maxCombinedSaveDomPerfMs: Number(maxCombinedSaveDomPerfMs.toFixed(1)),
       autosaveSliceCount,
       autosaveCommitCount,
       lastAutosaveDirtyChunks: Math.max(Number(rafStats.lastAutosaveDirtyChunks || 0), Number(finalInput.lastAutosaveDirtyChunks || 0)),

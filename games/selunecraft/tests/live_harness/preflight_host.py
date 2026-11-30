@@ -872,6 +872,29 @@ def inspect_artifacts(site_root: Path | None) -> dict[str, Any]:
                     ),
                 }
 
+    # Verify strict static <meta http-equiv="Content-Security-Policy"> on play + launcher HTML (Fable L-4)
+    static_meta_csp: dict[str, dict[str, Any]] = {}
+    for label, html_path in (
+        ("play_index_html", bundle_root / "index.html"),
+        ("launcher_html", site_root / "selunecraft-launcher.html"),
+    ):
+        if not html_path.is_file():
+            continue
+        html_text = html_path.read_text(encoding="utf-8", errors="replace")
+        m_csp = re.search(
+            r'<meta\s+http-equiv="Content-Security-Policy"\s+content="([^"]+)"',
+            html_text,
+            flags=re.IGNORECASE,
+        )
+        policy = m_csp.group(1) if m_csp else None
+        forbidden = ("'unsafe-inline'", "'unsafe-eval'", "'wasm-unsafe-eval'")
+        has_forbidden = bool(policy and any(tok in policy for tok in forbidden))
+        static_meta_csp[label] = {
+            "present": policy is not None,
+            "strict_no_unsafe_tokens": (policy is not None) and (not has_forbidden),
+            "policy": policy,
+        }
+
     # Hash production MoonBit sources, formal specs, and live harness files for receipt provenance
     game_dir = Path(__file__).resolve().parent.parent.parent
     provenance_paths = [
@@ -883,6 +906,7 @@ def inspect_artifacts(site_root: Path | None) -> dict[str, Any]:
         "src/formal_kernels/ost_sfx_prove.mbt",
         "src/audio_kernel/mixer.mbt",
         "src/audio_kernel/ost_state.mbt",
+        "src/browser/types.mbt",
         "src/render_math/camera.mbt",
         "src/physics/physics.mbt",
         "src/world/biomes.mbt",
@@ -890,14 +914,18 @@ def inspect_artifacts(site_root: Path | None) -> dict[str, Any]:
         "src/world/worldgen.mbt",
         "src/web/bridge.mbt",
         "src/web/browser_host.mbt",
+        "src/web/save.mbt",
+        "src/web/world_store_idb.mbt",
         "tests/live_harness/playtest_bot.mjs",
         "tests/live_harness/fault_suite.mjs",
+        "tests/live_harness/test_kernel_bypass.mjs",
         "tests/live_harness/analyze_pcm.py",
         "tests/live_harness/verdict.py",
         "tests/live_harness/preflight_host.py",
         "tests/live_harness/pw_sink_capture.sh",
         "tests/live_harness/run_live_playtest.sh",
         "tests/live_harness/lib/cdp_driver.mjs",
+        "tests/live_harness/lib/harness_hooks.mjs",
         "tests/live_harness/lib/sync_markers.mjs",
         "tests/live_harness/lib/fixtures_server.mjs",
     ]
@@ -915,6 +943,7 @@ def inspect_artifacts(site_root: Path | None) -> dict[str, Any]:
         "site_root": str(site_root),
         "exists": True,
         "bundle_digests": bundle_digests,
+        "static_meta_csp": static_meta_csp,
         "audio_manifest_sha256": audio_manifest_sha,
         "ost_manifest_sha256": ost_manifest_sha,
         "asset_digests": asset_digests,

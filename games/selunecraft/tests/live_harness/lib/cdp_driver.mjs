@@ -22,6 +22,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { HARNESS_HOOKS_INIT_SCRIPT } from "./harness_hooks.mjs";
 
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -226,8 +227,11 @@ const OBSERVER_INIT_SCRIPT = `(() => {
     cameraSamples: [],
     maxSaveDomMs: 0,
     maxAutosaveSliceMs: 0,
+    maxAutosaveSlicePerfMs: 0,
     maxFrameDomMs: 0,
+    maxFrameDomPerfMs: 0,
     maxCombinedSaveDomMs: 0,
+    maxCombinedSaveDomPerfMs: 0,
     autosaveSliceCount: 0,
     autosaveCommitCount: 0,
     lastAutosaveDirtyChunks: 0,
@@ -240,8 +244,11 @@ const OBSERVER_INIT_SCRIPT = `(() => {
       this.cameraSamples.length = 0;
       this.maxSaveDomMs = 0;
       this.maxAutosaveSliceMs = 0;
+      this.maxAutosaveSlicePerfMs = 0;
       this.maxFrameDomMs = 0;
+      this.maxFrameDomPerfMs = 0;
       this.maxCombinedSaveDomMs = 0;
+      this.maxCombinedSaveDomPerfMs = 0;
       this.autosaveSliceCount = 0;
       this.autosaveCommitCount = 0;
       this.lastAutosaveDirtyChunks = 0;
@@ -263,7 +270,7 @@ const OBSERVER_INIT_SCRIPT = `(() => {
         if (v > 50) over50++;
         if (v > 80) over80++;
       }
-      const effectiveSaveDomMs = Math.max(this.maxSaveDomMs, this.maxCombinedSaveDomMs, this.maxAutosaveSliceMs);
+      const effectiveSaveDomMs = Math.max(this.maxSaveDomMs, this.maxCombinedSaveDomMs, this.maxAutosaveSliceMs, this.maxFrameDomMs);
       return {
         count: n,
         p50Ms: Number(pct(50).toFixed(3)),
@@ -276,8 +283,11 @@ const OBSERVER_INIT_SCRIPT = `(() => {
         over80MsCount: over80,
         maxSaveDomMs: Number(effectiveSaveDomMs.toFixed(3)),
         maxAutosaveSliceMs: Number(this.maxAutosaveSliceMs.toFixed(3)),
+        maxAutosaveSlicePerfMs: Number(this.maxAutosaveSlicePerfMs.toFixed(1)),
         maxFrameDomMs: Number(this.maxFrameDomMs.toFixed(3)),
+        maxFrameDomPerfMs: Number(this.maxFrameDomPerfMs.toFixed(1)),
         maxCombinedSaveDomMs: Number(this.maxCombinedSaveDomMs.toFixed(3)),
+        maxCombinedSaveDomPerfMs: Number(this.maxCombinedSaveDomPerfMs.toFixed(1)),
         autosaveSliceCount: this.autosaveSliceCount,
         autosaveCommitCount: this.autosaveCommitCount,
         lastAutosaveDirtyChunks: this.lastAutosaveDirtyChunks,
@@ -302,12 +312,15 @@ const OBSERVER_INIT_SCRIPT = `(() => {
           }
           if (typeof inp.maxAutosaveSliceMs === "number" && inp.maxAutosaveSliceMs > rafState.maxAutosaveSliceMs) {
             rafState.maxAutosaveSliceMs = inp.maxAutosaveSliceMs;
+            if (typeof inp.maxAutosaveSlicePerfMs === "number") rafState.maxAutosaveSlicePerfMs = inp.maxAutosaveSlicePerfMs;
           }
           if (typeof inp.maxFrameDomMs === "number" && inp.maxFrameDomMs > rafState.maxFrameDomMs) {
             rafState.maxFrameDomMs = inp.maxFrameDomMs;
+            if (typeof inp.maxFrameDomPerfMs === "number") rafState.maxFrameDomPerfMs = inp.maxFrameDomPerfMs;
           }
           if (typeof inp.maxCombinedSaveDomMs === "number" && inp.maxCombinedSaveDomMs > rafState.maxCombinedSaveDomMs) {
             rafState.maxCombinedSaveDomMs = inp.maxCombinedSaveDomMs;
+            if (typeof inp.maxCombinedSaveDomPerfMs === "number") rafState.maxCombinedSaveDomPerfMs = inp.maxCombinedSaveDomPerfMs;
           }
           if (typeof inp.autosaveSliceCount === "number" && inp.autosaveSliceCount > rafState.autosaveSliceCount) {
             rafState.autosaveSliceCount = inp.autosaveSliceCount;
@@ -1100,7 +1113,7 @@ export class CdpBrowser {
     return this.cdp.send("Browser.getVersion", {});
   }
 
-  async openPage({ width = 1280, height = 720, installObservers = true } = {}) {
+  async openPage({ width = 1280, height = 720, installObservers = true, installHarnessHooks = false } = {}) {
     const { targetId } = await this.cdp.send("Target.createTarget", { url: "about:blank" });
     const { sessionId } = await this.cdp.send("Target.attachToTarget", { targetId, flatten: true });
 
@@ -1112,6 +1125,11 @@ export class CdpBrowser {
     if (installObservers) {
       await this.cdp.send("Page.addScriptToEvaluateOnNewDocument", {
         source: OBSERVER_INIT_SCRIPT,
+      }, sessionId);
+    }
+    if (installHarnessHooks) {
+      await this.cdp.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: HARNESS_HOOKS_INIT_SCRIPT,
       }, sessionId);
     }
 

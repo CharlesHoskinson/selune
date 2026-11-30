@@ -153,15 +153,6 @@ let prevOnGround = true, prevInWater = false, prevX = SHRINE_X, prevY = SHRINE_Y
 let lastHorizStep = 0, lastEstVy = 0, lastStepDtSec = 1 / 60;
 let lastRenderStats = { drawCalls: 0, loadedChunks: 0, renderedQuads: 0, renderedTris: 0, glassQuads: 0, cutoutQuads: 0, solidBlocks: 0, activeParticles: 0, renderedMobs: 0, renderedItems: 0, lunarPhase: 1, passCount: 9 };
 
-const HARNESS_MODE = (() => {
-  try {
-    return typeof window !== "undefined" &&
-      new URLSearchParams(window.location.search || "").get("selune_harness") === "1";
-  } catch {
-    return false;
-  }
-})();
-
 // Pointer lock, zombie detection, epoch & unlocked drag/tap/hold controller state
 let lockState = "None"; // "None" | "RawPending" | "StdPending" | "Confirmed" | "Suspect" | "Releasing"
 let rawUnsupportedLatched = IS_LINUX_PLATFORM;
@@ -169,6 +160,8 @@ let lockAttemptId = 0;
 let activeLockRequestId = 0;
 let activeLockEpoch = 0;
 let pendingBrowserLockPromise = null;
+let pendingVoidLock = false;
+let voidLockAbandonedUntilSettled = false;
 let lockTimeoutId = null;
 let lockCallTimestamps = [];
 let escapeCooldownUntilMs = 0;
@@ -182,7 +175,7 @@ let needsRecoveryGesture = false;
 let zombieDetections = 0;
 let recoveryCount = 0;
 let suppressPointerUpAction = false;
-let syntheticDomFallbackUsed = false;
+let lastAmbientAudioMs = 0;
 let frameSeq = 0;
 
 let lockConfirmedAtMs = 0;
@@ -228,14 +221,7 @@ let lastSaveMs = 0;
 let lastJourneyBearingStr = "";
 const hudCache = { fps: "", pos: "", chunks: "", quads: "", mode: "", sky: "", skyCls: "", target: "", counts: "", canvasData: "" };
 
-// Test-only fault injection state (`window.__selunecraftFaultHooks`)
-const faultPointerLockQueue = [];
-let faultInjectedZombieDomLock = false;
-let faultPointerDeliveryStall = false;
-let faultStallDemoteZombie = false;
-const fallbackSyncPulseLog = [];
-
-const isDomPointerLocked = () => Boolean(document.pointerLockElement === els.canvas || faultInjectedZombieDomLock);
+const isDomPointerLocked = () => document.pointerLockElement === els.canvas;
 const isEffectivePointerLocked = () => lockState === "Confirmed" && isDomPointerLocked() && !zombieSuspected;
 const isLockPending = () => lockState === "RawPending" || lockState === "StdPending";
 
@@ -418,12 +404,14 @@ function clearHeldKeys() {
 
 function resetInputOwnership(reason = "ownership_loss", { clearZombie = false, exitLock = false } = {}) {
   clearHeldKeys();
+  if (pendingVoidLock && isLockPending()) {
+    voidLockAbandonedUntilSettled = true;
+  }
   activeLockRequestId = 0;
   if (typeof audio?.advanceSfxEpoch === "function") {
     audio.advanceSfxEpoch(inputEpoch);
   }
   if (clearZombie) {
-    faultInjectedZombieDomLock = false;
     zombieSuspected = false;
     needsRecoveryGesture = false;
     if (lockState === "Suspect") lockState = "None";
@@ -486,7 +474,6 @@ function demoteLockToSuspect(reason = "wayland_zombie") {
 
 function performZombieRecovery(trigger = "recovery", hasActivation = true) {
   const now = performance.now();
-  faultInjectedZombieDomLock = false;
   zombieSuspected = false;
   needsRecoveryGesture = false;
   stallHintVisible = false;
@@ -551,11 +538,9 @@ function getAudioTransportStatus() {
     : routeStatus === "probing" ? 3
     : routeStatus === "loading" ? 2
     : 1;
-  const hasQualifiedSignal = Boolean(verified && (ad?.f5Fixture?.verified || (ad?.meters?.musicRms ?? 0) > 0.0005));
-  // Proved prompt-visibility decision routed directly through @formal_kernels.audio_prompt_visible
-  const promptVisible = typeof mbt.mc_audio_prompt_visible === "function"
-    ? Boolean(mbt.mc_audio_prompt_visible(true, muted, statusCode | 0, hasQualifiedSignal))
-    : !verified;
+  const hasQualifiedSignal = Boolean(verified && (ad?.meters?.musicRms ?? 0) > 0.0005);
+  // Proved prompt-visibility decision routed directly through @formal_kernels.audio_prompt_visible (no JS fallback; Fable R-3)
+  const promptVisible = Boolean(mbt.mc_audio_prompt_visible(true, muted, statusCode | 0, hasQualifiedSignal));
 
   if (routeStatus === "retry" || pb === "retry" || pb === "blocked" || pb === "failed") {
     return { kind: "retry", label: "Retry Music", banner: "Retry Music (U)", showBanner: promptVisible, promptVisible, ost, ad };
@@ -1043,6 +1028,39 @@ function getEffectiveBiome(st) {
   return typeof st?.biome === "string" && st.biome ? st.biome : "Moonmeadow";
 }
 
+function updateAmbientAudio(now, force = false) {
+  if (!state) return;
+  if (!force && now - lastAmbientAudioMs < 95) return;
+  lastAmbientAudioMs = now;
+  const eyeSub = Boolean(state.eye_in_water ?? state.eyeInWater);
+  const isNight = state.tod >= 0.5;
+  // SC2-OST-001 / SC2-OST-002: Pass real MoonBit skyLight & effectiveBiome (never infer cave from state.y).
+  const rawBiome = typeof state.biome === "string" && state.biome ? state.biome : "Moonmeadow";
+  const effectiveBiome = getEffectiveBiome(state);
+  const realSkyLight = getRealSkyLight(state);
+  const ambientPayload = {
+    distToShrine: Math.hypot(state.x - SHRINE_X, state.y - SHRINE_Y, state.z - SHRINE_Z),
+    isNight,
+    tod: state.tod,
+    eyeInWater: eyeSub,
+    playerY: state.y,
+    skyLight: realSkyLight,
+    overheadCovered: typeof state.overheadCovered === "boolean" ? state.overheadCovered : (typeof state.overhead_covered === "boolean" ? state.overhead_covered : undefined),
+    biome: rawBiome,
+    effectiveBiome,
+    openScreen: ui?.activeScreen || state.openScreen || "",
+    nearbyHostile: Boolean(state.nearbyHostile ?? state.nearby_hostile ?? false),
+    nearWorldEdge: state.x < 10 || state.x > 102 || state.z < 10 || state.z > 102,
+    moonbitOstTrack: typeof state.ostTrack === "string" ? state.ostTrack : null,
+    active: playing,
+  };
+  if (typeof audio.updateAmbientAndOst === "function") {
+    audio.updateAmbientAndOst(ambientPayload);
+  } else {
+    audio.updateAmbient(ambientPayload);
+  }
+}
+
 function updateTelemetryPanel(force = false) {
   const now = performance.now();
   const raw = mbt.mc_telemetry_snapshot(now, Boolean(force), lastRenderStats.loadedChunks | 0, lastRenderStats.renderedQuads | 0, lastRenderStats.solidBlocks | 0);
@@ -1093,32 +1111,6 @@ function updateTelemetryPanel(force = false) {
         passCount: String(lastRenderStats.passCount || 9),
       });
     }
-
-    // SC2-OST-001 / SC2-OST-002: Pass real MoonBit skyLight & effectiveBiome (never infer cave from state.y).
-    const rawBiome = typeof state.biome === "string" && state.biome ? state.biome : "Moonmeadow";
-    const effectiveBiome = getEffectiveBiome(state);
-    const realSkyLight = getRealSkyLight(state);
-    const ambientPayload = {
-      distToShrine: Math.hypot(state.x - SHRINE_X, state.y - SHRINE_Y, state.z - SHRINE_Z),
-      isNight,
-      tod: state.tod,
-      eyeInWater: eyeSub,
-      playerY: state.y,
-      skyLight: realSkyLight,
-      overheadCovered: typeof state.overheadCovered === "boolean" ? state.overheadCovered : (typeof state.overhead_covered === "boolean" ? state.overhead_covered : undefined),
-      biome: rawBiome,
-      effectiveBiome,
-      openScreen: ui?.activeScreen || state.openScreen || "",
-      nearbyHostile: Boolean(state.nearbyHostile ?? state.nearby_hostile ?? false),
-      nearWorldEdge: state.x < 10 || state.x > 102 || state.z < 10 || state.z > 102,
-      moonbitOstTrack: typeof state.ostTrack === "string" ? state.ostTrack : null,
-      active: playing,
-    };
-    if (typeof audio.updateAmbientAndOst === "function") {
-      audio.updateAmbientAndOst(ambientPayload);
-    } else {
-      audio.updateAmbient(ambientPayload);
-    }
     syncAudioButtonLabel(); syncOstPanel(); syncLookHint(); syncInputRecoveryHint();
   }
   if (!benchOpen) return;
@@ -1145,6 +1137,12 @@ function armLockTimeout(attemptId) {
     activeLockRequestId = 0;
     lockState = "None";
     timedOutLockExitPending = true;
+    // SOL-R1-03: For non-Promise void-return requestPointerLock APIs, hold the abandoned
+    // request latched until DOM pointerlockchange/pointerlockerror settles so a late acquire
+    // from A can NEVER be mistaken for a replacement request B (drag/IJKL stays usable).
+    if (pendingVoidLock) {
+      voidLockAbandonedUntilSettled = true;
+    }
     mbt.mc_cam_pointer_lock(false, performance.now());
     syncLookHint();
     syncInputRecoveryHint();
@@ -1158,9 +1156,8 @@ function requestCanvasPointerLock(opts = {}) {
   const hasAct = hasCurrentUserActivation(opts.hasActivation ?? null);
   const callsIn2s = pruneLockCalls(now);
   const escCooldownMs = Math.max(0, Math.round(getEscapeCooldownRemainingMs(now)));
-  const pendingNow = isLockPending() || Boolean(pendingBrowserLockPromise);
-  const peekInjected = HARNESS_MODE && faultPointerLockQueue.length > 0 ? faultPointerLockQueue[0] : null;
-  const wantRawRequested = Boolean(peekInjected?.kind === "raw_not_supported" || (!IS_LINUX_PLATFORM && Boolean(opts.wantRaw)));
+  const pendingNow = isLockPending() || Boolean(pendingBrowserLockPromise) || voidLockAbandonedUntilSettled;
+  const wantRawRequested = Boolean(!IS_LINUX_PLATFORM && Boolean(opts.wantRaw));
 
   // Proved pointer-lock admission policy routed directly through @formal_kernels.nav_lock_policy (SOL-R1-01 / Fable H-1)
   const policy = mbt.mc_nav_lock_policy(
@@ -1173,8 +1170,7 @@ function requestCanvasPointerLock(opts = {}) {
   );
   if (policy === 0) return false;
 
-  const injected = HARNESS_MODE && faultPointerLockQueue.length > 0 ? faultPointerLockQueue.shift() : null;
-  if (injected?.kind === "missing_api" || (!injected && !els.canvas?.requestPointerLock)) {
+  if (!els.canvas?.requestPointerLock) {
     lockState = "None";
     activeLockRequestId = 0;
     syncLookHint();
@@ -1192,67 +1188,18 @@ function requestCanvasPointerLock(opts = {}) {
   lockState = wantRaw ? "RawPending" : "StdPending";
   armLockTimeout(attemptId);
 
-  if (injected) {
-    if (injected.kind === "timeout") {
-      return true;
-    }
-    if (injected.kind === "raw_not_supported") {
-      Promise.resolve().then(() => {
-        if (attemptId !== activeLockRequestId || reqEpoch !== inputEpoch) return;
-        clearLockTimer();
-        rawUnsupportedLatched = true;
-        activeLockRequestId = 0;
-        lockState = "None";
-        const canContinue = injected.activationExpired === false && hasAsyncUserActivation();
-        if (canContinue) {
-          requestCanvasPointerLock({ hasActivation: true, wantRaw: false });
-        } else {
-          syncLookHint();
-          syncInputRecoveryHint();
-        }
-      });
-      return true;
-    }
-    if (injected.kind === "denied") {
-      Promise.resolve().then(() => {
-        if (attemptId !== activeLockRequestId || reqEpoch !== inputEpoch) return;
-        clearLockTimer();
-        activeLockRequestId = 0;
-        lockState = "None";
-        syncLookHint();
-        syncInputRecoveryHint();
-      });
-      return true;
-    }
-    if (injected.kind === "confirmed_drop") {
-      Promise.resolve().then(() => {
-        if (attemptId !== activeLockRequestId || reqEpoch !== inputEpoch) return;
-        clearLockTimer();
-        lockState = "Confirmed";
-        mbt.mc_cam_pointer_lock(true, performance.now());
-        Promise.resolve().then(() => {
-          lockAttemptId += 1;
-          activeLockRequestId = 0;
-          lockState = "None";
-          mbt.mc_cam_pointer_lock(false, performance.now());
-          resetInputOwnership("injected_lock_drop");
-        });
-      });
-      return true;
-    }
-  }
-
   try {
     const p = wantRaw
       ? els.canvas.requestPointerLock({ unadjustedMovement: true })
       : els.canvas.requestPointerLock();
     if (p && typeof p.then === "function") {
+      pendingVoidLock = false;
       pendingBrowserLockPromise = p;
       p.then(() => {
         if (pendingBrowserLockPromise === p) pendingBrowserLockPromise = null;
-        if (attemptId !== activeLockRequestId || reqEpoch !== inputEpoch || lockState === "Releasing") {
+        if (attemptId !== activeLockRequestId || reqEpoch !== inputEpoch || lockState === "Releasing" || !document.hasFocus()) {
           // Stale completion A after timeout/cancellation: NEVER exit a newer replacement lock B! (SOL-R1-03)
-          const ownedByNewer = activeLockRequestId > attemptId && activeLockEpoch === inputEpoch;
+          const ownedByNewer = activeLockRequestId > attemptId && activeLockEpoch === inputEpoch && document.hasFocus();
           if (!ownedByNewer && document.pointerLockElement === els.canvas) {
             exitCanvasPointerLock("Programmatic");
           }
@@ -1282,10 +1229,13 @@ function requestCanvasPointerLock(opts = {}) {
         syncLookHint();
         syncInputRecoveryHint();
       });
+    } else {
+      pendingVoidLock = true;
     }
     return true;
   } catch (err) {
     pendingBrowserLockPromise = null;
+    pendingVoidLock = false;
     clearLockTimer();
     const isRawErr = err?.name === "NotSupportedError" || err?.name === "TypeError";
     if (wantRaw && isRawErr) {
@@ -1319,6 +1269,9 @@ function enterWorld(shouldRequestLock = true, opts = null) {
   if (!passiveAutostart) worldEnteredOrLoaded = true;
   focusedSettingsInput = "";
   els.overlay.classList.add("hidden");
+  if (typeof mbt.mc_host_reset_pacing_peaks === "function") {
+    mbt.mc_host_reset_pacing_peaks();
+  }
   if (state) syncAudioListener(state, mbt.mc_cam_yaw(), mbt.mc_cam_pitch());
   audio.startPlaying(state?.tod ?? 0.25, !passiveAutostart, typeof state?.ostTrack === "string" ? state.ostTrack : "");
   syncAudioButtonLabel(); syncOstPanel(); syncLookHint(); syncInputRecoveryHint();
@@ -1469,10 +1422,6 @@ function handlePointerMove(e, isSyntheticMouse = false) {
   const list = samples && samples.length > 0 ? samples : [e];
 
   if (isDomPointerLocked()) {
-    if (faultPointerDeliveryStall) {
-      if (stallTimerStartMs <= 0) stallTimerStartMs = now;
-      return;
-    }
     if (!isEffectivePointerLocked()) {
       // Stale/Suspect DOM lock MUST NOT deliver locked deltas.
       return;
@@ -1516,7 +1465,7 @@ function handlePointerMove(e, isSyntheticMouse = false) {
     releaseUnlockedPointer("buttons_mismatch", { clearCombat: true });
     return;
   }
-  if (faultPointerDeliveryStall || unlockedMineStarted) return;
+  if (unlockedMineStarted) return;
 
   for (let i = 0; i < list.length; i++) {
     const ev = list[i];
@@ -1573,19 +1522,6 @@ function handlePointerUp(e, isSyntheticMouse = false) {
 }
 
 function updateStallMonitor(nowMs, movingHoriz) {
-  if (faultPointerDeliveryStall) {
-    if (stallTimerStartMs <= 0) stallTimerStartMs = nowMs;
-    if (nowMs - stallTimerStartMs >= STALL_HINT_MS) {
-      if (!stallHintVisible) {
-        stallHintVisible = true;
-        syncInputRecoveryHint();
-      }
-      if (faultStallDemoteZombie && isDomPointerLocked() && lockState === "Confirmed") {
-        demoteLockToSuspect("pointer_delivery_stall");
-      }
-    }
-    return;
-  }
   const recentLookEpisode = lastPointerLookMs > 0 && (nowMs - lastPointerLookMs) <= 6000;
   if (movingHoriz && (recentLookEpisode || stallTimerStartMs > 0)) {
     if (stallTimerStartMs <= 0) stallTimerStartMs = nowMs;
@@ -1724,27 +1660,31 @@ function bindEvents() {
     const now = performance.now();
     const realDomLocked = document.pointerLockElement === els.canvas;
     if (realDomLocked) {
-      // SOL-R1-03: Untagged DOM acquire MUST correspond to an active current-epoch authorized request;
-      // late/orphan acquire events after cancellation/timeout/focus-loss are immediately released!
+      // SOL-R1-03: Untagged DOM acquire MUST correspond to an active current-epoch authorized request
+      // with document focus and no unsettled abandoned void-return request; late/orphan acquires are released!
       const hasAuthorizedRequest = (isLockPending() || lockState === "Confirmed") &&
         activeLockRequestId > 0 &&
         activeLockRequestId === lockAttemptId &&
         activeLockEpoch === inputEpoch &&
         !timedOutLockExitPending &&
+        !voidLockAbandonedUntilSettled &&
+        document.hasFocus() &&
         !isAnyModalOpen() &&
         !zombieSuspected;
-      if (lockState === "Releasing" || timedOutLockExitPending || !hasAuthorizedRequest) {
+      if (lockState === "Releasing" || timedOutLockExitPending || voidLockAbandonedUntilSettled || !hasAuthorizedRequest) {
         timedOutLockExitPending = false;
+        pendingVoidLock = false;
+        voidLockAbandonedUntilSettled = false;
         if (lockState !== "Suspect") {
           exitCanvasPointerLock("Programmatic");
         }
         return;
       }
+      pendingVoidLock = false;
       clearLockTimer();
       lockState = "Confirmed";
       zombieSuspected = false;
       needsRecoveryGesture = false;
-      faultInjectedZombieDomLock = false;
       lockConfirmedAtMs = now;
       lockGraceUntilMs = now + LOCK_GRACE_MS;
       firstNonzeroGuardPending = true;
@@ -1756,6 +1696,8 @@ function bindEvents() {
       releaseUnlockedPointer("lock_confirmed", { clearCombat: false });
       mbt.mc_cam_pointer_lock(true, now);
     } else {
+      pendingVoidLock = false;
+      voidLockAbandonedUntilSettled = false;
       clearLockTimer();
       const hadLock = wasDomLocked || lockState === "Confirmed" || lockState === "Suspect" || lockState === "Releasing";
       wasDomLocked = false;
@@ -1792,6 +1734,8 @@ function bindEvents() {
   });
 
   document.addEventListener("pointerlockerror", () => {
+    pendingVoidLock = false;
+    voidLockAbandonedUntilSettled = false;
     clearLockTimer();
     if (!zombieSuspected) lockState = "None";
     syncLookHint();
@@ -1904,25 +1848,6 @@ function bindEvents() {
       releaseUnlockedPointer("lostpointercapture", { clearCombat: true });
     }
   });
-
-  // Harness-only synthetic MouseEvent fallback (NEVER registered in shipped production bundles; SOL-R1-07 / Fable L-1).
-  if (HARNESS_MODE) {
-    els.canvas.addEventListener("mousedown", (e) => {
-      if (e.isTrusted || Math.abs(e.timeStamp - lastPointerEventTimeStamp) < 1) return;
-      syntheticDomFallbackUsed = true;
-      handleCanvasPointerDown(e, true);
-    });
-    window.addEventListener("mousemove", (e) => {
-      if (e.isTrusted || Math.abs(e.timeStamp - lastPointerEventTimeStamp) < 1) return;
-      syntheticDomFallbackUsed = true;
-      handlePointerMove(e, true);
-    });
-    window.addEventListener("mouseup", (e) => {
-      if (e.isTrusted || Math.abs(e.timeStamp - lastPointerEventTimeStamp) < 1) return;
-      syntheticDomFallbackUsed = true;
-      handlePointerUp(e, true);
-    });
-  }
 
   window.addEventListener("wheel", (e) => { if (playing && state && !isAnyModalOpen()) selectSlot((state.slot || 0) + (e.deltaY > 0 ? 1 : -1)); });
 
@@ -2187,11 +2112,16 @@ function tick(now) {
     });
   }
   mbt.mc_telemetry_push(1, Math.max(0.05, performance.now() - cpuStart));
+  // Non-DOM ambient/OST audio scheduling runs outside DOM timing (`SOL-R1-04` / `Fable N-3`)
+  updateAmbientAudio(now);
   const domStart = performance.now();
   syncJourney();
   updateTelemetryPanel(false);
-  const domMs = performance.now() - domStart;
-  if (typeof mbt.mc_host_report_frame_dom_ms === "function") {
+  const domEnd = performance.now();
+  const domMs = domEnd - domStart;
+  if (typeof mbt.mc_host_report_frame_dom === "function") {
+    mbt.mc_host_report_frame_dom(frameSeq | 0, domMs, domEnd);
+  } else if (typeof mbt.mc_host_report_frame_dom_ms === "function") {
     mbt.mc_host_report_frame_dom_ms(domMs);
   }
   requestAnimationFrame(tick);
@@ -2207,6 +2137,7 @@ function getInputDebugInfo() {
     domLocked: isDomPointerLocked(),
     effectiveLocked: isEffectivePointerLocked(),
     rawUnsupportedLatched: Boolean(rawUnsupportedLatched),
+    voidLockAbandonedUntilSettled: Boolean(voidLockAbandonedUntilSettled),
     callsIn2s: pruneLockCalls(now),
     escapeCooldownMs: getEscapeCooldownRemainingMs(now),
     inputEpoch,
@@ -2217,8 +2148,8 @@ function getInputDebugInfo() {
     zombieDetections,
     recoveryCount,
     stallHintVisible: Boolean(stallHintVisible),
-    syntheticDomFallbackUsed: Boolean(syntheticDomFallbackUsed),
-    harnessMode: HARNESS_MODE,
+    syntheticDomFallbackUsed: false,
+    harnessMode: false,
     yaw: safeFinite(mbt.mc_cam_yaw(), 0),
     unwrappedYaw: safeFinite(unwrappedYaw, 0),
     pitch: safeFinite(mbt.mc_cam_pitch(), 0),
@@ -2232,8 +2163,12 @@ function getInputDebugInfo() {
     lastAutosaveWorkMs: autosaveTel?.lastWorkMs ?? 0,
     lastAutosaveSliceMs: autosaveTel?.lastSliceMs ?? 0,
     maxAutosaveSliceMs: autosaveTel?.maxSliceMs ?? 0,
+    maxAutosaveSlicePerfMs: autosaveTel?.maxSlicePerfMs ?? 0,
     maxFrameDomMs: autosaveTel?.maxFrameDomMs ?? 0,
+    maxFrameDomPerfMs: autosaveTel?.maxFrameDomPerfMs ?? 0,
     maxCombinedSaveDomMs: autosaveTel?.maxCombinedSaveDomMs ?? 0,
+    maxCombinedSaveDomPerfMs: autosaveTel?.maxCombinedSaveDomPerfMs ?? 0,
+    currentFrameSeq: autosaveTel?.currentFrameSeq ?? frameSeq,
     lastAutosaveDirtyChunks: autosaveTel?.lastDirtyChunks ?? 0,
     lastAutosaveChangedChunks: autosaveTel?.lastChangedChunks ?? 0,
     lastAutosaveCleanChunksSkipped: autosaveTel?.lastCleanChunksSkipped ?? 0,
@@ -2249,208 +2184,9 @@ function getInputDebugInfo() {
   };
 }
 
-function registerDebugAndFaultHooks() {
+function registerDebugReadonly() {
+  // Pure read-only telemetry snapshot; zero production fault/mutation hooks exist (`SOL-R1-07`).
   window.__selunecraftInputDebug = getInputDebugInfo;
-  if (!HARNESS_MODE) return;
-  const existing = window.__selunecraftFaultHooks || {};
-
-  const injectPointerLockOutcome = (outcome, opts = {}) => {
-    if (outcome && typeof outcome === "object") {
-      if (outcome.kind === "grace_16_zeros_then_nonzero") {
-        const savedYaw = mbt.mc_cam_yaw();
-        const savedPitch = mbt.mc_cam_pitch();
-        const savedLockState = lockState;
-        const savedGrace = lockGraceUntilMs;
-        const savedGuard = firstNonzeroGuardPending;
-        const t0 = performance.now();
-        lockState = "Confirmed";
-        lockGraceUntilMs = t0 + LOCK_GRACE_MS;
-        firstNonzeroGuardPending = true;
-        mbt.mc_cam_pointer_lock(true, t0);
-        let zerosIgnored = 0;
-        for (let i = 0; i < 16; i++) {
-          if (!applyLockedLookDelta(0, 0, t0 + 1 + i)) zerosIgnored += 1;
-        }
-        const guardSurvivedZeros = firstNonzeroGuardPending === true;
-        const firstNonzeroDropped = !applyLockedLookDelta(40, 10, t0 + 25);
-        const warpRejected = !applyLockedLookDelta(900, 0, t0 + 40);
-        const yawBefore = mbt.mc_cam_target_yaw();
-        const validAccepted = applyLockedLookDelta(48, -12, t0 + 50);
-        const yawChanged = Math.abs(mbt.mc_cam_target_yaw() - yawBefore) > 1e-4;
-        mbt.mc_cam_set_angles(savedYaw, savedPitch);
-        resetUnwrappedYaw(savedYaw);
-        lockState = savedLockState;
-        lockGraceUntilMs = savedGrace;
-        firstNonzeroGuardPending = savedGuard;
-        return {
-          supported: true,
-          passed: zerosIgnored === 16 && guardSurvivedZeros && firstNonzeroDropped && warpRejected && validAccepted && yawChanged,
-          zerosIgnored,
-          guardSurvivedZeros,
-          firstNonzeroDropped,
-          warpRejected,
-          validAccepted,
-          yawChanged,
-        };
-      }
-      opts = outcome;
-      outcome = outcome.kind ?? outcome.outcome ?? null;
-    }
-    if (outcome === null || outcome === "clear") {
-      faultPointerLockQueue.length = 0;
-      if (opts?.resetRawLatch) rawUnsupportedLatched = Boolean(opts.rawUnsupported ?? IS_LINUX_PLATFORM);
-      return { ok: true, queued: 0, rawUnsupportedLatched };
-    }
-    const norm = String(outcome || "").toLowerCase();
-    if (norm === "escape_release") {
-      const now = performance.now();
-      escapeCooldownUntilMs = now + ESCAPE_REACQUIRE_COOLDOWN_MS;
-      escapePauseGuardUntilMs = now + ESCAPE_PAUSE_GUARD_MS;
-      lastReleaseReason = "Escape";
-      lockAttemptId += 1;
-      lockState = "None";
-      resetInputOwnership("fault_escape_release");
-      return { ok: true, escapeCooldownMs: getEscapeCooldownRemainingMs(now) };
-    }
-    if (norm === "raw_not_supported" || norm === "notsupportederror") {
-      if (opts?.resetRawLatch !== false) rawUnsupportedLatched = false;
-      faultPointerLockQueue.push({ kind: "raw_not_supported", activationExpired: opts?.activationExpired !== false });
-    } else if (norm === "denied" || norm === "securityerror" || norm === "notallowederror") {
-      faultPointerLockQueue.push({ kind: "denied" });
-    } else if (norm === "missing_api") {
-      faultPointerLockQueue.push({ kind: "missing_api" });
-    } else if (norm === "timeout") {
-      faultPointerLockQueue.push({ kind: "timeout" });
-    } else if (norm === "confirmed_drop" || norm === "drop") {
-      faultPointerLockQueue.push({ kind: "confirmed_drop" });
-    } else {
-      faultPointerLockQueue.push({ kind: norm });
-    }
-    return { ok: true, queued: faultPointerLockQueue.length, rawUnsupportedLatched };
-  };
-
-  const injectZombieLock = (active = true, opts = {}) => {
-    if (!active) {
-      faultInjectedZombieDomLock = false;
-      zombieSuspected = false;
-      needsRecoveryGesture = false;
-      lockState = document.pointerLockElement === els.canvas ? "Confirmed" : "None";
-      syncLookHint();
-      syncInputRecoveryHint();
-      return getInputDebugInfo();
-    }
-    faultInjectedZombieDomLock = true;
-    if (opts?.mode === "silent_dom_lock") {
-      lockState = "Confirmed";
-      zombieSuspected = false;
-      needsRecoveryGesture = false;
-      lockConfirmedAtMs = performance.now();
-      lockGraceUntilMs = lockConfirmedAtMs + LOCK_GRACE_MS;
-      lastLockedClientX = null;
-      lastLockedClientY = null;
-      syncLookHint();
-      syncInputRecoveryHint();
-    } else {
-      demoteLockToSuspect(opts?.reason || "fault_zombie_lock");
-    }
-    return getInputDebugInfo();
-  };
-
-  const injectPointerDeliveryStall = (active = true, opts = {}) => {
-    if (active && typeof active === "object") {
-      opts = active;
-      active = !(opts.clear === true || opts.durationMs === 0 || opts.active === false);
-    }
-    if (!active) {
-      faultPointerDeliveryStall = false;
-      faultStallDemoteZombie = false;
-      if (opts?.clearHint) {
-        stallHintVisible = false;
-        stallTimerStartMs = 0;
-        syncInputRecoveryHint();
-      }
-      return getInputDebugInfo();
-    }
-    const now = performance.now();
-    faultPointerDeliveryStall = true;
-    faultStallDemoteZombie = Boolean(opts?.demoteZombie);
-    lastPointerLookMs = now - 200;
-    const backdate = Number.isFinite(opts?.backdateMs) ? opts.backdateMs : 0;
-    stallTimerStartMs = now - backdate;
-    if (backdate >= STALL_HINT_MS) {
-      stallHintVisible = true;
-      syncInputRecoveryHint();
-      if (faultStallDemoteZombie && isDomPointerLocked() && lockState === "Confirmed") {
-        demoteLockToSuspect("fault_pointer_delivery_stall");
-      }
-    }
-    return getInputDebugInfo();
-  };
-
-  const setAudioVolumes = (vols = {}) => {
-    if (!vols || typeof vols !== "object") return { ...settings };
-    const entries = [
-      ["master", "volMaster"],
-      ["music", "volMusic"],
-      ["ambience", "volAmbience"],
-      ["sfx", "volSfx"],
-    ];
-    const numericVals = entries
-      .map(([k]) => vols[k])
-      .filter((v) => typeof v === "number" && Number.isFinite(v));
-    const isNormalizedUnit = numericVals.length > 0 && numericVals.every((v) => v >= 0 && v <= 1) && numericVals.some((v) => v > 0);
-    for (const [k, sk] of entries) {
-      if (typeof vols[k] === "number" && Number.isFinite(vols[k])) {
-        const pct = isNormalizedUnit ? Math.round(vols[k] * 100) : Math.round(vols[k]);
-        settings[sk] = clampNum(pct, 0, 100);
-      }
-    }
-    persistSettings(settings);
-    syncSettingsControls();
-    applySettingsToEngine();
-    syncAudioButtonLabel();
-    syncOstPanel();
-    mbtHost()?.syncMenuSettings?.(JSON.stringify(settings));
-    return { master: settings.volMaster, music: settings.volMusic, ambience: settings.volAmbience, sfx: settings.volSfx };
-  };
-
-  const setMuted = (muted) => {
-    const target = Boolean(muted);
-    if (typeof audio.setMuted === "function") {
-      audio.setMuted(target);
-    } else if (Boolean(audio.muted) !== target) {
-      audio.toggleMute();
-    }
-    syncAudioButtonLabel();
-    syncOstPanel();
-    return Boolean(audio.muted);
-  };
-
-  const triggerEnableMusic = (opts = {}) => runInUserGesture(() => forceEnableMusicAction({ lockPointer: Boolean(opts?.lockPointer) }));
-
-  const fallbackEmitSyncPulsePair = async () => {
-    const t1 = performance.now();
-    audio.playUiClick();
-    fallbackSyncPulseLog.push({ index: fallbackSyncPulseLog.length + 1, perfMs: t1, ctxTimeSec: audio.ctx?.currentTime ?? 0 });
-    await new Promise((r) => setTimeout(r, 500));
-    const t2 = performance.now();
-    audio.playUiClick();
-    fallbackSyncPulseLog.push({ index: fallbackSyncPulseLog.length + 1, perfMs: t2, ctxTimeSec: audio.ctx?.currentTime ?? 0 });
-    return fallbackSyncPulseLog.slice(-2);
-  };
-
-  window.__selunecraftFaultHooks = Object.assign(existing, {
-    injectDeckPlayErrorOnce: existing.injectDeckPlayErrorOnce || ((...a) => audio.injectDeckPlayErrorOnce?.(...a)),
-    injectRoutedZeroFixture: existing.injectRoutedZeroFixture || ((...a) => audio.injectRoutedZeroFixture?.(...a)),
-    emitSyncPulsePair: existing.emitSyncPulsePair || ((...a) => (typeof audio.emitSyncPulsePair === "function" ? audio.emitSyncPulsePair(...a) : fallbackEmitSyncPulsePair())),
-    getSyncPulseLog: existing.getSyncPulseLog || (() => (typeof audio.getSyncPulseLog === "function" ? audio.getSyncPulseLog() : fallbackSyncPulseLog.slice())),
-    injectPointerLockOutcome,
-    injectZombieLock,
-    injectPointerDeliveryStall,
-    setAudioVolumes,
-    setMuted,
-    triggerEnableMusic,
-  });
 }
 
 function bootstrap() {
@@ -2491,7 +2227,7 @@ function bootstrap() {
       onToast: showToast,
     });
     bindEvents(); initWorld(initialSeed, launch); probeShippedWasmGcArtifact(); syncResumeSaveButton();
-    registerDebugAndFaultHooks();
+    registerDebugReadonly();
     initialized = true;
     if (els.btnPlay) { els.btnPlay.disabled = false; els.btnPlay.removeAttribute("aria-disabled"); els.btnPlay.textContent = "Enter World"; }
     els.errorRecovery?.classList.add("hidden");

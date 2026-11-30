@@ -903,4 +903,49 @@ test "SOL-R1-01/02/06/08/12: deployed formal kernel exports, headroom plan, atte
   ignore(mc_audio_advance_epoch(ep + 1))
   let drained = mc_audio_drain_sfx(1050.0, true)
   assert_true(drained.contains("\"disposition\":\"Expired\""))
+
+  // 9. Strict attempt-ID ownership (`SOL-R1-06`): unowned (0) & stale attempt IDs MUST be rejected!
+  let _ = mc_audio_ost_cmd("mark_rendered", "ost_02_sunlit_moonmeadow", 0, false, -16.3)
+  let _ = mc_audio_ost_cmd("mark_rendered", "ost_09_ripples_at_the_edge_of_sleep", 0, false, -15.1)
+  let _ = mc_audio_ost_cmd("mark_stopped", "", 0, false, 0.0)
+  let _ = mc_audio_ost_cmd("select_id", "ost_02_sunlit_moonmeadow", 0, false, 0.0)
+  let cur_att = audio_mixer.val.ost.issued_start_attempt_id
+  assert_true(cur_att > 0)
+  // Legacy attempt_id == 0 MUST be rejected!
+  let rej_zero = mc_audio_ost_cmd("mark_started", "ost_02_sunlit_moonmeadow", 0, false, 1000.0)
+  assert_true(rej_zero.contains("\"accepted\":false"))
+  // Wrong attempt_id MUST be rejected!
+  let rej_stale = mc_audio_ost_cmd("mark_started", "ost_02_sunlit_moonmeadow", cur_att + 99, false, 1000.0)
+  assert_true(rej_stale.contains("\"accepted\":false"))
+  // Wrong track_id MUST be rejected!
+  let rej_track = mc_audio_ost_cmd("mark_started", "ost_09_ripples_at_the_edge_of_sleep", cur_att, false, 1000.0)
+  assert_true(rej_track.contains("\"accepted\":false"))
+  // Exact owner attempt_id + track_id MUST be accepted!
+  let acc_ok = mc_audio_ost_cmd("mark_started", "ost_02_sunlit_moonmeadow", cur_att, false, 1000.0)
+  assert_true(acc_ok.contains("\"accepted\":true"))
+  // Late duplicate mark_started for already-committed attempt MUST be rejected!
+  let rej_dup = mc_audio_ost_cmd("mark_started", "ost_02_sunlit_moonmeadow", cur_att, false, 1100.0)
+  assert_true(rej_dup.contains("\"accepted\":false"))
+  // Stale mark_stopped with wrong attempt_id MUST be rejected!
+  let rej_stop = mc_audio_ost_cmd("mark_stopped", "ost_02_sunlit_moonmeadow", cur_att + 7, false, 0.0)
+  assert_true(rej_stop.contains("\"accepted\":false"))
+  // Owned mark_stopped MUST succeed!
+  let ok_stop = mc_audio_ost_cmd("mark_stopped", "ost_02_sunlit_moonmeadow", cur_att, false, 0.0)
+  assert_true(ok_stop.contains("\"accepted\":true"))
+
+  // 10. Conservative 2-deck + polyphony-normalized headroom plan fields (`SOL-R1-02`)
+  assert_true(hr.contains("\"sfxMaxConcurrentVoices\":4"))
+  assert_true(hr.contains("\"directOstTwoDeckPeakLinear\":0.329"))
+  assert_true(hr.contains("\"webaudioWorstCasePeakLinear\":0.55"))
+  assert_true(hr.contains("\"combinedPeakLinear\":0.879"))
+
+  // 11. Shared frame_seq DOM accumulation & timestamp tracking (`SOL-R1-04` / `Fable N-3`)
+  mc_host_reset_pacing_peaks()
+  mc_host_report_frame_dom(100, 1.25, 5000.0)
+  mc_host_report_frame_dom(100, 2.0, 5002.0)
+  mc_host_report_frame_dom(101, 0.75, 5018.0)
+  let tel = mc_autosave_telemetry()
+  assert_true(tel.contains("\"maxFrameDomMs\":3.25"))
+  assert_true(tel.contains("\"maxFrameDomPerfMs\":5002"))
+  assert_true(tel.contains("\"currentFrameSeq\":101"))
 }

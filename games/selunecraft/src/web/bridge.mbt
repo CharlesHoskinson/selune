@@ -5210,8 +5210,16 @@ fn write_headroom_plan_json(
   write_json_num3(buf, hr.direct_ost_max_volume)
   buf.write_string(",\"sfxBusBaseGain\":")
   write_json_num3(buf, hr.sfx_bus_base_gain)
+  buf.write_string(",\"ambienceBusBaseGain\":")
+  write_json_num3(buf, hr.ambience_bus_base_gain)
   buf.write_string(",\"sfxPeakCeilingDbtp\":")
   write_json_num3(buf, hr.sfx_peak_ceiling_dbtp)
+  buf.write_string(",\"sfxMaxConcurrentVoices\":")
+  buf.write_string(hr.sfx_max_concurrent_voices.to_string())
+  buf.write_string(",\"directOstTwoDeckPeakLinear\":")
+  write_json_num3(buf, hr.direct_ost_two_deck_peak_linear)
+  buf.write_string(",\"webaudioWorstCasePeakLinear\":")
+  write_json_num3(buf, hr.webaudio_worst_case_peak_linear)
   buf.write_string(",\"combinedPeakLinear\":")
   write_json_num3(buf, hr.combined_peak_linear)
   buf.write_string(",\"valid\":")
@@ -5223,6 +5231,7 @@ fn write_headroom_plan_json(
 fn write_ost_info_json(
   buf : StringBuilder,
   m : @audio_kernel.AudioMixerKernel,
+  accepted~ : Bool? = None,
 ) -> Unit {
   let info = m.ost.info()
   buf.write_string("{\"title\":")
@@ -5276,7 +5285,15 @@ fn write_ost_info_json(
   write_json_num3(buf, m.volumes.ambience)
   buf.write_string(",\"sfx\":")
   write_json_num3(buf, m.volumes.sfx)
-  buf.write_string("}}")
+  buf.write_char('}')
+  match accepted {
+    Some(ok) => {
+      buf.write_string(",\"accepted\":")
+      buf.write_string(if ok { "true" } else { "false" })
+    }
+    None => ()
+  }
+  buf.write_char('}')
 }
 
 ///|
@@ -5700,23 +5717,34 @@ pub fn mc_audio_ost_cmd(
       write_ost_info_json(buf, m)
     }
     "mark_started" => {
-      let att = if arg_int > 0 { arg_int } else { -1 }
       let ts : Double? = if arg_num >= 0.0 && !arg_num.is_nan() && !arg_num.is_inf() {
         Some(arg_num)
       } else {
         None
       }
-      m.ost.mark_track_started(arg_str, attempt_id=att, now_ms=ts)
-      write_ost_info_json(buf, m)
+      let ok = m.ost.mark_track_started_strict(arg_str, arg_int, now_ms=ts)
+      write_ost_info_json(buf, m, accepted=Some(ok))
     }
     "mark_failed" => {
-      let att = if arg_int > 0 { arg_int } else { -1 }
-      m.ost.mark_track_failed(attempt_id=att, track_id=arg_str)
-      write_ost_info_json(buf, m)
+      let ok = m.ost.mark_track_failed_strict(arg_int, track_id=arg_str)
+      write_ost_info_json(buf, m, accepted=Some(ok))
     }
     "mark_stopped" => {
-      m.ost.mark_track_stopped(track_id=arg_str)
+      let ok = m.ost.mark_track_stopped_strict(arg_int, track_id=arg_str)
+      write_ost_info_json(buf, m, accepted=Some(ok))
+    }
+    "request_retry" => {
+      let cf = if arg_num > 0.0 && !arg_num.is_nan() && !arg_num.is_inf() {
+        arg_num
+      } else {
+        2.0
+      }
+      let act = m.ost.issue_owned_play(arg_str, cf, replace_pending=arg_bool)
+      buf.write_string("{\"action\":")
+      write_ost_action_json(buf, act, attempt_id=m.ost.issued_start_attempt_id)
+      buf.write_string(",\"info\":")
       write_ost_info_json(buf, m)
+      buf.write_char('}')
     }
     "seed_track" => {
       m.ost.seed_initial_track(arg_str)
@@ -6105,36 +6133,62 @@ pub fn mc_audio_drain_sfx(now_ms : Double, ctx_running : Bool) -> String {
 }
 
 ///|
-/// Host autosave export 1: Report current-frame DOM update duration (ms) so
-/// budgeted autosave slices share the `8000 us` foreground budget with DOM work (`SC2-NAV-013`).
+/// Host autosave export 1: Report current-frame DOM update duration (ms) with shared
+/// frame sequence identity and timestamp so budgeted autosave slices share the exact
+/// `8000 us` foreground budget with DOM work (`SC2-NAV-013`, `SOL-R1-04`).
 #export_name("mc_host_report_frame_dom_ms")
 pub fn mc_host_report_frame_dom_ms(dom_ms : Double) -> Unit {
-  let safe = if dom_ms.is_nan() || dom_ms.is_inf() || dom_ms < 0.0 {
-    0.0
-  } else {
-    dom_ms
-  }
-  last_frame_dom_ms.val = safe
-  if safe > max_frame_dom_ms.val {
-    max_frame_dom_ms.val = safe
-  }
+  record_frame_dom_timing(
+    current_frame_seq.val + 1,
+    dom_ms,
+    @browser.now_ms(),
+  )
+}
+
+///|
+/// Host autosave export 1b: Report DOM duration bound to an explicit browser `frame_seq`
+/// and `perf_now_ms` timestamp so multiple DOM passes + autosave slices in the SAME frame
+/// sum against the shared 8 ms ceiling (`SOL-R1-04`, `Fable N-3`).
+#export_name("mc_host_report_frame_dom")
+pub fn mc_host_report_frame_dom(
+  frame_seq : Int32,
+  dom_ms : Double,
+  perf_now_ms : Double,
+) -> Unit {
+  record_frame_dom_timing(frame_seq, dom_ms, perf_now_ms)
+}
+
+///|
+/// Host autosave export 1c: Reset peak frame pacing counters at the start of a steady-state
+/// measurement window without disturbing autosave commit/slice totals.
+#export_name("mc_host_reset_pacing_peaks")
+pub fn mc_host_reset_pacing_peaks() -> Unit {
+  reset_frame_pacing_peaks()
 }
 
 ///|
 /// Host autosave export 2: Export real timed budgeted autosave + DOM telemetry JSON (`SC2-NAV-013`).
 #export_name("mc_autosave_telemetry")
 pub fn mc_autosave_telemetry() -> String {
-  let buf = StringBuilder(capacity=256)
+  let buf = StringBuilder(capacity=384)
   buf.write_string("{\"lastWorkMs\":")
   write_json_num3(buf, last_autosave_work_ms.val)
   buf.write_string(",\"lastSliceMs\":")
   write_json_num3(buf, last_autosave_slice_ms.val)
   buf.write_string(",\"maxSliceMs\":")
   write_json_num3(buf, max_autosave_slice_ms.val)
+  buf.write_string(",\"maxSlicePerfMs\":")
+  write_json_num3(buf, max_autosave_slice_perf_ms.val)
   buf.write_string(",\"maxFrameDomMs\":")
   write_json_num3(buf, max_frame_dom_ms.val)
+  buf.write_string(",\"maxFrameDomPerfMs\":")
+  write_json_num3(buf, max_frame_dom_perf_ms.val)
   buf.write_string(",\"maxCombinedSaveDomMs\":")
   write_json_num3(buf, max_combined_save_dom_ms.val)
+  buf.write_string(",\"maxCombinedSaveDomPerfMs\":")
+  write_json_num3(buf, max_combined_save_dom_perf_ms.val)
+  buf.write_string(",\"currentFrameSeq\":")
+  buf.write_string(current_frame_seq.val.to_string())
   buf.write_string(",\"sliceCount\":")
   buf.write_string(autosave_slice_count.val.to_string())
   buf.write_string(",\"commitCount\":")

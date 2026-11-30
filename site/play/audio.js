@@ -25,14 +25,6 @@ import {
 
 const INIT = JSON.parse(mc_audio_init());
 const INITIAL_HEADROOM = INIT.headroom || JSON.parse(mc_audio_headroom_plan());
-const isHarnessMode = () => {
-  try {
-    return typeof window !== "undefined" &&
-      new URLSearchParams(window.location.search || "").get("selune_harness") === "1";
-  } catch {
-    return false;
-  }
-};
 const setP = (p, v, t) => {
   if (!p || !Number.isFinite(v)) return;
   try { p.setValueAtTime(v, t); } catch { try { p.value = v; } catch {} }
@@ -324,8 +316,10 @@ export class SoundMixer {
     this._duckPhaseStartMs = 0;
     this._duckStartDb = 0.0;
 
-    // Independent SFX readiness, bounded sequenced queue & spatial ordering
-    this._sfxQueue = [];
+    // Independent SFX readiness, single MoonBit-owned SFX queue & polyphony-bounded voices
+    this._sfxPendingPayloads = new Map();
+    this._sfxQueueLen = 0;
+    this._activeSfxVoices = new Set();
     this._sfxSeq = 0;
     this._sfxEpoch = 1;
     this._sfxDroppedCount = 0;
@@ -355,20 +349,11 @@ export class SoundMixer {
     this.lastError = "";
     this._lastVol = { master: 1.0, music: 0.75, ambience: 0.80, sfx: 0.90 };
 
-    // Narrowly scoped test-only fault hooks & Layer 1 sync pulse log
-    this._faultDeckPlayErrorOnce = null;
-    this._faultDecodeFailureIds = new Set();
-    this._f5Fixture = null;
-    this._syncPulseLog = [];
-    this._syncPulseSeq = 0;
-
     this._seedBuiltinSfxManifest();
     this._seedBuiltinOstManifest();
     if (typeof window !== "undefined") {
+      // Read-only telemetry snapshot; zero production fault/mutation hooks exist (`SOL-R1-07`).
       window.__selunecraftAudioDebug = () => this.getDebugInfo();
-      if (isHarnessMode()) {
-        this._installWindowHooks();
-      }
     }
     this.preloadManifest();
     this.preloadOstAlbum();
@@ -502,21 +487,20 @@ export class SoundMixer {
   }
 
   _isOstDeckActivelyPlaying() {
-    return this._isDeckActivelyPlaying(this._ostActiveDeck);
+    return Boolean(this._reducedDeckPlaying && this._isDeckActivelyPlaying(this._ostActiveDeck));
   }
 
   _ostOwnsMusicBus() {
-    if (this._f5Fixture?.active) return true;
     return this._isOstDeckActivelyPlaying() || Boolean(this._ostStandbyDeck) ||
       (this._ostWantsMusic && this._ostManifestState !== "Error" && !this.ostFailedTrackId);
   }
 
   isAudioRunning() {
-    return Boolean(this.ctx && this.ctx.state === "running");
+    return Boolean(this._reducedCtxRunning && this.ctx && this.ctx.state === "running");
   }
 
   _isSfxReady() {
-    return Boolean(this.ctx && this.ctx.state === "running" && this.buses.sfx && this.compressor && this.masterGain);
+    return Boolean(this._reducedCtxRunning && this.ctx && this.ctx.state === "running" && this.buses.sfx && this.compressor && this.masterGain);
   }
 
   _isEnableReachable() {
@@ -526,8 +510,7 @@ export class SoundMixer {
     const effMuted = Boolean(i.muted || (v.master ?? 1) <= 0 || (v.music ?? 0.75) <= 0);
     const statusCode = PHASE_CODE[this._ostRouteStatus] ?? 1;
     const hasQualifiedSignal = Boolean(
-      this._ostRouteStatus === "Verified" &&
-      (this._f5Fixture?.verified || this._rms(this.analysers.music) > 0.0005),
+      this._ostRouteStatus === "Verified" && this._rms(this.analysers.music) > 0.0005,
     );
     return Boolean(mc_audio_prompt_visible(wants, effMuted, statusCode | 0, hasQualifiedSignal));
   }
@@ -541,10 +524,6 @@ export class SoundMixer {
     }
     if ((v.master ?? 1) <= 0 || (v.music ?? 0.75) <= 0 || !this._ostWantsMusic) {
       this._ostRouteStatus = "Off";
-      return this._ostRouteStatus;
-    }
-    if (this._f5Fixture?.active) {
-      this._ostRouteStatus = this._f5Fixture.verified ? "Verified" : "Probing";
       return this._ostRouteStatus;
     }
     if (this._ostManifestState === "Error" || this.ostManifestFailed) {
@@ -575,17 +554,20 @@ export class SoundMixer {
     const info = this._info();
     const muted = Boolean(info.muted);
     const duckLinear = Math.pow(10, clamp(this._duckCurrentDb, DUCK_DEPTH_DB, 0.0) / 20);
+    const maxDirect = Number.isFinite(this._headroomPlan?.directOstMaxVolume)
+      ? this._headroomPlan.directOstMaxVolume
+      : 0.28;
     for (const d of this._ostDecks) {
       if (!d.el) continue;
       if (d.state === "Empty" || d.state === "Retired") {
         d.el.volume = 0;
         continue;
       }
-      const steady = this._computeOstSteadyVolume(d.trim);
-      const maxDirect = Number.isFinite(this._headroomPlan?.directOstMaxVolume)
-        ? this._headroomPlan.directOstMaxVolume
-        : 0.34;
-      const vol = muted || steady <= 0 ? 0 : clamp(steady * clamp(d.weight, 0, 1) * duckLinear, 0, maxDirect);
+      // Steady volume is strictly <= maxDirect (0.28) BEFORE equal-power weight multiplication so
+      // two overlapping crossfade decks satisfy deckA + deckB <= maxDirect * sqrt(2) (`SOL-R1-02`).
+      const steady = clamp(this._computeOstSteadyVolume(d.trim), 0, maxDirect);
+      const w = clamp(d.weight, 0, 1);
+      const vol = muted || steady <= 0 ? 0 : clamp(steady * w * duckLinear, 0, maxDirect);
       d.el.muted = muted || steady <= 0;
       try { d.el.volume = vol; } catch {}
     }
@@ -713,7 +695,7 @@ export class SoundMixer {
   _clearDeckTimersAndListeners(deck) {
     if (!deck) return;
     if (deck.loadTimer) { clearTimeout(deck.loadTimer); deck.loadTimer = null; }
-    if (deck.stallTimer) { clearTimeout(deck.stallTimer); deck.stallTimer = null; }
+    if (deck.stallTimer) { clearInterval(deck.stallTimer); deck.stallTimer = null; }
     if (deck.cleanupListeners) {
       try { deck.cleanupListeners(); } catch {}
       deck.cleanupListeners = null;
@@ -729,6 +711,9 @@ export class SoundMixer {
     deck.weight = 0.0;
     deck.started = false;
     deck.attemptId = 0;
+    deck.directorAttemptId = 0;
+    deck.stallZeroWindows = 0;
+    deck.stallRecoveryTried = false;
     deck.trackId = "";
     deck.state = "Retired";
     if (deck.el) {
@@ -845,11 +830,22 @@ export class SoundMixer {
         }
         this._ostManifestState = "Ready";
         this.ostManifestFailed = false;
-        // If user-activated music intent arrived while manifest was pending (F2), attempt start now without dropping intent.
+        // If user-activated music intent arrived while manifest was pending (F2), preserve
+        // director attempt-ID ownership (or request a fresh owned attempt if none was issued; SOL-R1-06).
         // Never attempt playback passively before user activation (preserves F1 negative control).
         if (this._userActivationSeen && this._ostWantsMusic && this.ostDesiredTrack && !this._isOstDeckActivelyPlaying() && !this._ostStandbyDeck) {
           const d = this.ostDesiredTrack;
-          this._playOstTrack(d.trackId, d.crossfadeSec, d.trimGain, d.looping, d.fadeLegacySec, { fromGesture: false });
+          let dirId = Number.isFinite(d.directorAttemptId) && d.directorAttemptId > 0 ? (d.directorAttemptId | 0) : 0;
+          if (dirId <= 0) {
+            const retryRes = JSON.parse(mc_audio_ost_cmd("request_retry", d.trackId, 0, true, d.crossfadeSec || OST_CROSSFADE_SEC));
+            dirId = retryRes.action?.attemptId | 0;
+          }
+          if (dirId > 0) {
+            this._playOstTrack(d.trackId, d.crossfadeSec, d.trimGain, d.looping, d.fadeLegacySec, {
+              fromGesture: false,
+              directorAttemptId: dirId,
+            });
+          }
         }
         this._recomputeOstStatus();
         return this.ostManifestCues.size;
@@ -870,7 +866,6 @@ export class SoundMixer {
     this._ostAttemptSeq++;
     this._ostPendingAttemptId = 0;
     this._clearOstRetry();
-    this._teardownF5Fixture();
     this._stopOstAnimation();
     this._ostCrossfade = null;
     this._cancelStandbyDeck();
@@ -879,11 +874,17 @@ export class SoundMixer {
       this._ostFadingOutDeck = null;
     }
     if (this._ostActiveDeck) {
-      const id = this._ostActiveDeck.trackId;
-      this._retireDeck(this._ostActiveDeck);
+      const out = this._ostActiveDeck;
+      this._retireDeck(out);
       this._ostActiveDeck = null;
-      if (id) mc_audio_ost_cmd("mark_stopped", id, 0, false, 0);
     }
+    this._reduceAudioEvent(4, this._ostAttemptSeq);
+    this._reduceAudioEvent(2, this._ostAttemptSeq);
+    mc_audio_ost_cmd("mark_stopped", "", 0, false, 0);
+    for (const v of this._activeSfxVoices) {
+      try { v.stopFn(); } catch {}
+    }
+    this._activeSfxVoices.clear();
     if (this._legacyDeferTimer) {
       clearTimeout(this._legacyDeferTimer);
       this._legacyDeferTimer = null;
@@ -1225,13 +1226,6 @@ export class SoundMixer {
     const runOne = (id, cue) => {
       this.inFlightDecodes.add(id);
       const url = `${this.baseUrl}/${cue.filename}`;
-      if (this._faultDecodeFailureIds.has(id)) {
-        this.failedDecodeIds.add(id);
-        this.inFlightDecodes.delete(id);
-        this._recordError(`decode:${id}`, new Error("Injected decode failure"));
-        this._drainSfxQueueForCue(id);
-        return Promise.resolve();
-      }
       return loadAudioAsset(url, (r) => r.arrayBuffer(), OST_MANIFEST_DEADLINE_MS)
         .then((ab) => (this.ctx && this.ctx.state !== "closed" ? this.ctx.decodeAudioData(ab) : null))
         .then((buf) => {
@@ -1463,11 +1457,17 @@ export class SoundMixer {
       this.ostRetryTimer = null;
       if (this.ostDesiredTrack?.trackId === trackId && !this._isOstDeckActivelyPlaying()) {
         const d = this.ostDesiredTrack;
-        this._playOstTrack(d.trackId, d.crossfadeSec, d.trimGain, d.looping, d.fadeLegacySec, {
-          force: true,
-          fromGesture: false,
-          directorAttemptId: d.directorAttemptId || 0,
-        });
+        // Request a fresh MoonBit-owned single-flight attempt for this retry (`SOL-R1-06`).
+        const retryRes = JSON.parse(mc_audio_ost_cmd("request_retry", d.trackId, 0, true, d.crossfadeSec || OST_CROSSFADE_SEC));
+        const dirId = retryRes.action?.attemptId | 0;
+        if (dirId > 0) {
+          this._ostDirectorAttemptId = dirId;
+          this._playOstTrack(d.trackId, d.crossfadeSec, d.trimGain, d.looping, d.fadeLegacySec, {
+            force: true,
+            fromGesture: false,
+            directorAttemptId: dirId,
+          });
+        }
       }
     }, delayMs);
     this.ostRetryTimer = { trackId, handle };
@@ -1475,11 +1475,6 @@ export class SoundMixer {
   }
 
   _invokeDeckPlay(deck) {
-    if (this._faultDeckPlayErrorOnce) {
-      const err = this._faultDeckPlayErrorOnce;
-      this._faultDeckPlayErrorOnce = null;
-      return Promise.reject(err);
-    }
     if (!deck?.el || typeof deck.el.play !== "function") {
       return Promise.reject(new Error("Audio deck unavailable"));
     }
@@ -1496,8 +1491,18 @@ export class SoundMixer {
     const effectiveLoop = info.mode === "album" ? false : Boolean(looping);
     const computedTrim = this._computeOstTrackTrim(trackId, trimGain);
     const fadeSec = Number.isFinite(crossfadeSec) && crossfadeSec > 0 ? crossfadeSec : OST_CROSSFADE_SEC;
+    const incomingDirId = Number.isFinite(opts?.directorAttemptId) && opts.directorAttemptId > 0
+      ? (opts.directorAttemptId | 0)
+      : 0;
     this._ostWantsMusic = true;
-    this.ostDesiredTrack = { trackId, crossfadeSec: fadeSec, trimGain: computedTrim, looping: effectiveLoop, fadeLegacySec };
+    this.ostDesiredTrack = {
+      trackId,
+      crossfadeSec: fadeSec,
+      trimGain: computedTrim,
+      looping: effectiveLoop,
+      fadeLegacySec,
+      directorAttemptId: incomingDirId,
+    };
 
     const v = info.volumes || this._lastVol;
     if (info.muted || (v.master ?? 1) <= 0 || (v.music ?? 0.75) <= 0) {
@@ -1509,7 +1514,7 @@ export class SoundMixer {
       return;
     }
     if (this._ostManifestState === "Pending" && !opts?.fromForceEnable) {
-      // Preserve intent while manifest loads (F2); do not start prematurely before manifest resolves
+      // Preserve intent + directorAttemptId while manifest loads (F2); do not start prematurely before manifest resolves
       this._recomputeOstStatus();
       return;
     }
@@ -1555,10 +1560,20 @@ export class SoundMixer {
     this.ostFailedTrackId = null;
     this.ostBlockedTrackId = null;
 
+    // Require an explicit positive MoonBit director attemptId; never fall back to a stale global ID (`SOL-R1-06`).
+    let directorAttemptId = incomingDirId;
+    if (directorAttemptId <= 0) {
+      const retryRes = JSON.parse(mc_audio_ost_cmd("request_retry", trackId, 0, true, fadeSec));
+      directorAttemptId = retryRes.action?.attemptId | 0;
+    }
+    if (directorAttemptId <= 0) {
+      this._recomputeOstStatus();
+      return;
+    }
+    this._ostDirectorAttemptId = directorAttemptId;
+    this.ostDesiredTrack.directorAttemptId = directorAttemptId;
+
     const attemptId = ++this._ostAttemptSeq;
-    const directorAttemptId = Number.isFinite(opts?.directorAttemptId) && opts.directorAttemptId > 0
-      ? (opts.directorAttemptId | 0)
-      : (this._ostDirectorAttemptId | 0);
     this._ostPendingAttemptId = attemptId;
     this._cancelStandbyDeck();
 
@@ -1593,6 +1608,9 @@ export class SoundMixer {
     slot.state = "Preparing";
     slot.trackId = trackId;
     slot.attemptId = attemptId;
+    slot.directorAttemptId = directorAttemptId;
+    slot.stallZeroWindows = 0;
+    slot.stallRecoveryTried = false;
     slot.trim = computedTrim;
     slot.looping = effectiveLoop;
     slot.started = false;
@@ -1653,17 +1671,40 @@ export class SoundMixer {
     const armStallWatchdog = () => {
       if (slot.stallTimer || slot.attemptId !== attemptId) return;
       slot.lastObservedTime = el.currentTime || 0;
-      slot.stallTimer = setTimeout(() => {
-        slot.stallTimer = null;
-        if (this._ostActiveDeck !== slot || slot.attemptId !== attemptId) return;
+      slot.stallZeroWindows = 0;
+      const stallStartMs = nowPerfMs();
+      // Production P0 stall watchdog routed directly through proved `@formal_kernels.audio_probe_step` (`Fable R-1`).
+      slot.stallTimer = setInterval(() => {
+        if (this._ostActiveDeck !== slot || slot.attemptId !== attemptId) {
+          if (slot.stallTimer) { clearInterval(slot.stallTimer); slot.stallTimer = null; }
+          return;
+        }
         const liveInfo = this._info();
         if (liveInfo.muted || (liveInfo.volumes?.master ?? 1) <= 0 || (liveInfo.volumes?.music ?? 0.75) <= 0) return;
         if (el.paused || el.ended) return;
         const curTime = el.currentTime || 0;
-        if (Math.abs(curTime - slot.lastObservedTime) < 0.05) {
+        const progressed = Math.abs(curTime - slot.lastObservedTime) >= 0.02;
+        slot.lastObservedTime = curTime;
+        const graceElapsed = (nowPerfMs() - stallStartMs) >= 500;
+        const packed = mc_audio_probe_step(
+          slot.stallZeroWindows | 0,
+          slot.attemptId === attemptId && this._ostActiveDeck === slot,
+          graceElapsed,
+          progressed,
+          Boolean(slot.stallRecoveryTried),
+        );
+        slot.stallZeroWindows = packed & 3;
+        const triggerRecovery = Boolean(packed & 8);
+        if (progressed && slot.stallZeroWindows === 0) {
+          if (slot.stallTimer) { clearInterval(slot.stallTimer); slot.stallTimer = null; }
+          return;
+        }
+        if (triggerRecovery && !slot.stallRecoveryTried) {
+          slot.stallRecoveryTried = true;
+          if (slot.stallTimer) { clearInterval(slot.stallTimer); slot.stallTimer = null; }
           failAttempt("ost_stalled", new Error("Unrouted deck playback stalled"));
         }
-      }, OST_READY_START_DEADLINE_MS);
+      }, 500);
     };
 
     const commitStart = () => {
@@ -1677,13 +1718,31 @@ export class SoundMixer {
         }
         return;
       }
+      const commitNowMs = nowPerfMs();
+      // Require strict MoonBit director acceptance BEFORE promoting the new deck owner (`SOL-R1-06`).
+      const commitRes = JSON.parse(
+        mc_audio_ost_cmd("mark_started", trackId, directorAttemptId | 0, false, commitNowMs),
+      );
+      if (!commitRes?.accepted) {
+        this._clearDeckTimersAndListeners(slot);
+        if (this._ostStandbyDeck === slot) {
+          this._ostStandbyDeck = null;
+          this._ostPendingAttemptId = 0;
+        }
+        if (this._ostActiveDeck !== slot) {
+          this._retireDeck(slot);
+          slot.state = "Empty";
+        }
+        this._recomputeOstStatus();
+        return;
+      }
+
       committed = true;
       if (slot.loadTimer) { clearTimeout(slot.loadTimer); slot.loadTimer = null; }
       this._ostStandbyDeck = null;
       this._ostPendingAttemptId = 0;
 
       const prevTrackId = prev?.trackId || "";
-      const commitNowMs = nowPerfMs();
       slot.started = true;
       slot.state = "Playing";
       this._ostActiveDeck = slot;
@@ -1695,8 +1754,6 @@ export class SoundMixer {
 
       // Immediately suppress legacy beds so zero bleed occurs when OST owns playback
       this._fadeLegacyBeds(0.05);
-      // Round-trip MoonBit director attemptId + monotonic commit timestamp (SOL-R1-06)
-      mc_audio_ost_cmd("mark_started", trackId, directorAttemptId | 0, false, commitNowMs);
       if (prevTrackId && prevTrackId !== trackId) {
         this._recordOstSwitch();
       }
@@ -1787,7 +1844,7 @@ export class SoundMixer {
 
     const onPlaying = () => {
       if (slot.attemptId !== attemptId) return;
-      if (slot.stallTimer) { clearTimeout(slot.stallTimer); slot.stallTimer = null; }
+      if (slot.stallTimer) { clearInterval(slot.stallTimer); slot.stallTimer = null; }
       if (!committed && attemptId === this._ostAttemptSeq && this._ostStandbyDeck === slot) commitStart();
     };
 
@@ -1804,11 +1861,13 @@ export class SoundMixer {
 
     const onEnded = () => {
       if (this._ostActiveDeck !== slot || slot.attemptId !== attemptId) return;
+      const endedDirId = slot.directorAttemptId | 0;
       this._clearDeckTimersAndListeners(slot);
       this._ostActiveDeck = null;
+      this._reduceAudioEvent(4, attemptId);
       this._retireDeck(slot);
       slot.state = "Empty";
-      mc_audio_ost_cmd("mark_stopped", trackId, 0, false, 0);
+      mc_audio_ost_cmd("mark_stopped", trackId, endedDirId, false, 0);
       this._recomputeOstStatus();
       if (attemptId !== this._ostAttemptSeq) return;
       const res = JSON.parse(mc_audio_ost_cmd("on_ended", trackId, 0, false, 0));
@@ -1849,12 +1908,11 @@ export class SoundMixer {
   _applyOstAction(act, opts = null) {
     if (!act || act.kind === "none") return;
     if (act.kind === "play") {
-      if (Number.isFinite(act.attemptId) && act.attemptId > 0) {
-        this._ostDirectorAttemptId = act.attemptId | 0;
-      }
+      const dirId = Number.isFinite(act.attemptId) && act.attemptId > 0 ? (act.attemptId | 0) : 0;
+      if (dirId > 0) this._ostDirectorAttemptId = dirId;
       this._playOstTrack(act.trackId, act.crossfadeSec, act.trimGain, act.looping, act.fadeLegacySec, {
         ...(opts || {}),
-        directorAttemptId: act.attemptId || this._ostDirectorAttemptId,
+        directorAttemptId: dirId,
       });
     } else if (act.kind === "fade_out") {
       this._ostAttemptSeq++;
@@ -1866,11 +1924,13 @@ export class SoundMixer {
       this._fadeLegacyBeds(act.fadeLegacySec || 0.15);
       if (this._ostActiveDeck) {
         const out = this._ostActiveDeck;
+        const outDirId = out.directorAttemptId | 0;
         this._ostActiveDeck = null;
         this._clearDeckTimersAndListeners(out);
         out.state = "FadingOut";
         this._ostFadingOutDeck = out;
-        mc_audio_ost_cmd("mark_stopped", out.trackId, 0, false, 0);
+        this._reduceAudioEvent(4, this._ostAttemptSeq);
+        mc_audio_ost_cmd("mark_stopped", outDirId > 0 ? out.trackId : "", outDirId, false, 0);
         this._ostCrossfade = {
           startMs: nowPerfMs(),
           durationMs: Math.round(Math.max(0.25, (act.tauSec || 0.3) * 2) * 1000),
@@ -1888,11 +1948,13 @@ export class SoundMixer {
       this._cancelStandbyDeck();
       if (this._ostActiveDeck) {
         const out = this._ostActiveDeck;
-        this._ostActiveDeck = null;
+        const outDirId = out.directorAttemptId | 0;
         const id = out.trackId;
+        this._ostActiveDeck = null;
+        this._reduceAudioEvent(4, this._ostAttemptSeq);
         this._retireDeck(out);
         out.state = "Empty";
-        if (id) mc_audio_ost_cmd("mark_stopped", id, 0, false, 0);
+        mc_audio_ost_cmd("mark_stopped", outDirId > 0 ? id : "", outDirId, false, 0);
       }
       this._ensureLoopingBeds();
       if (this.ctx?.state === "running") {
@@ -1925,12 +1987,15 @@ export class SoundMixer {
     this._ostWantsMusic = true;
     const res = JSON.parse(mc_audio_ost_cmd("start_playing", "", Math.round((this.ctx?.currentTime || 0) * 1000), true, tod));
     if (res.action?.kind === "play") {
+      const dirId = Number.isFinite(res.action.attemptId) && res.action.attemptId > 0 ? (res.action.attemptId | 0) : 0;
+      if (dirId > 0) this._ostDirectorAttemptId = dirId;
       this.ostDesiredTrack = {
         trackId: res.action.trackId,
         crossfadeSec: res.action.crossfadeSec || OST_CROSSFADE_SEC,
         trimGain: this._computeOstTrackTrim(res.action.trackId, res.action.trimGain),
         looping: res.action.looping,
         fadeLegacySec: res.action.fadeLegacySec,
+        directorAttemptId: dirId,
       };
     }
 
@@ -1938,6 +2003,7 @@ export class SoundMixer {
     const hasActivation = Boolean(fromUserGesture) && (typeof navigator === "undefined" || (navigator.userActivation?.isActive ?? true));
     if (!hasActivation) {
       if (this.ctx?.state === "running") {
+        this._reduceAudioEvent(1, this._ostAttemptSeq);
         this._reconcileOnRunning();
       }
       this._recomputeOstStatus();
@@ -1950,7 +2016,7 @@ export class SoundMixer {
     if (res.action && res.action.kind !== "none" && !this._isOstDeckActivelyPlaying() && !this._ostStandbyDeck) {
       this._applyOstAction(res.action, { fromGesture: true });
     }
-    if (this.ctx?.state === "running" && !this._ostOwnsMusicBus()) {
+    if (this.isAudioRunning() && !this._ostOwnsMusicBus()) {
       this._applyMusicCmd(res.music);
     }
     this._recomputeOstStatus();
@@ -1962,7 +2028,6 @@ export class SoundMixer {
     this.ostFailedTrackId = null;
     this.ostBlockedTrackId = null;
     this.failedDecodeIds.clear();
-    this._faultDecodeFailureIds.clear();
     if (this._ostManifestState === "Error") {
       this.ostPromise = null;
       this.ostManifestFailed = false;
@@ -2009,7 +2074,6 @@ export class SoundMixer {
     this._ostWantsMusic = true;
     this._userActivationSeen = true;
     this._clearOstRetry();
-    this._teardownF5Fixture();
     this.ostRetryCounts.clear();
     this.ostFailedTrackId = null;
     this.ostBlockedTrackId = null;
@@ -2023,8 +2087,15 @@ export class SoundMixer {
       this._lastResumeAt = nowPerfMs();
       const ctx = this.ctx;
       this._resumeInFlight = ctx.resume()
-        .then(() => { if (ctx === this.ctx && ctx.state === "running") this._reconcileOnRunning(); })
+        .then(() => {
+          if (ctx === this.ctx && ctx.state === "running") {
+            this._reduceAudioEvent(1, this._ostAttemptSeq);
+            this._reconcileOnRunning();
+          }
+        })
         .catch((err) => { if (ctx === this.ctx) this._recordError("force_ctx_resume", err); });
+    } else if (this.ctx && this.ctx.state === "running") {
+      this._reduceAudioEvent(1, this._ostAttemptSeq);
     }
     this._applyBusTargets(mc_audio_set_volumes(-1, -1, -1, -1, 0.02));
     this._decodePendingCues();
@@ -2037,20 +2108,18 @@ export class SoundMixer {
       return { mode: "unrouted_dual_deck", trackId: selectedId, status: this._ostRouteStatus };
     }
 
-    // Retry currently selected track (never flipping into a hidden direct-mode toggle, SC2-OST-007)
+    // Retry currently selected track via fresh MoonBit-owned single-flight attempt (SC2-OST-007 / SOL-R1-06)
     if (!this.ostDesiredTrack && initialOstTrack) {
       mc_audio_ost_cmd("seed_track", initialOstTrack, 0, false, 0);
     }
-    const res = JSON.parse(mc_audio_ost_cmd("start_playing", "", Math.round((this.ctx?.currentTime || 0) * 1000), true, tod));
-    const act = this.ostDesiredTrack
-      ? { kind: "play", ...this.ostDesiredTrack }
-      : (res.action?.kind === "play"
-        ? res.action
-        : { kind: "play", trackId: selectedId, crossfadeSec: 0.35, trimGain: this._computeOstTrackTrim(selectedId), looping: true, fadeLegacySec: 0.15 });
+    const targetId = this.ostDesiredTrack?.trackId || selectedId;
+    const retryRes = JSON.parse(mc_audio_ost_cmd("request_retry", targetId, 0, true, OST_CROSSFADE_SEC));
+    const act = retryRes.action?.kind === "play"
+      ? retryRes.action
+      : { kind: "play", trackId: targetId, crossfadeSec: OST_CROSSFADE_SEC, trimGain: this._computeOstTrackTrim(targetId), looping: true, fadeLegacySec: 0.15, attemptId: 0 };
 
     // Gate 2: synchronously invoke unrouted deck.play() inside the user gesture BEFORE any await!
-    // Never pass quickFade when replacing a playable deck (commitStart enforces 4.0 s crossfade).
-    const directorAttemptId = act.attemptId || res.action?.attemptId || this._ostDirectorAttemptId || 0;
+    const directorAttemptId = Number.isFinite(act.attemptId) && act.attemptId > 0 ? (act.attemptId | 0) : 0;
     if (directorAttemptId > 0) this._ostDirectorAttemptId = directorAttemptId;
     this._playOstTrack(act.trackId, act.crossfadeSec || OST_CROSSFADE_SEC, act.trimGain, act.looping, 0.1, {
       force: true,
@@ -2071,8 +2140,9 @@ export class SoundMixer {
 
     const ctx = this.ctx;
     if (ctx?.state === "running") {
+      this._reduceAudioEvent(1, this._ostAttemptSeq);
       const needsReconcile =
-        this._sfxQueue.length > 0 ||
+        this._sfxPendingPayloads.size > 0 ||
         (this.buffers.size < this.cueMeta.size && this.inFlightDecodes.size === 0 && this._decodeQueue.length === 0 && this.failedDecodeIds.size === 0);
       if (needsReconcile) this._reconcileOnRunning();
     } else if (hasGesture && (ctx?.state === "suspended" || ctx?.state === "interrupted")) {
@@ -2082,7 +2152,10 @@ export class SoundMixer {
         this._lastResumeAt = now;
         const attempt = ctx.resume()
           .then(() => {
-            if (ctx === this.ctx && ctx.state === "running") this._reconcileOnRunning();
+            if (ctx === this.ctx && ctx.state === "running") {
+              this._reduceAudioEvent(1, this._ostAttemptSeq);
+              this._reconcileOnRunning();
+            }
           })
           .catch((err) => {
             if (ctx === this.ctx) this._recordError("ctx_resume", err);
@@ -2094,14 +2167,26 @@ export class SoundMixer {
       }
     }
 
-    // Independent OST gate retry on fresh user gesture (SC2-AUD-002 / F2 / F4)
+    // Independent OST gate retry on fresh user gesture (SC2-AUD-002 / F2 / F4 / SOL-R1-06)
     const info = this._info();
     const v = info.volumes || this._lastVol;
     if (hasGesture && this._ostWantsMusic && !info.muted && (v.master ?? 1) > 0 && (v.music ?? 0.75) > 0 &&
       this._ostManifestState === "Ready" && this.ostDesiredTrack && !this._isOstDeckActivelyPlaying() && !this._ostStandbyDeck) {
       this.ostBlockedTrackId = null;
       const d = this.ostDesiredTrack;
-      this._playOstTrack(d.trackId, d.crossfadeSec, d.trimGain, d.looping, d.fadeLegacySec, { fromGesture: true, force: true, quickFade: true });
+      let dirId = Number.isFinite(d.directorAttemptId) && d.directorAttemptId > 0 ? (d.directorAttemptId | 0) : 0;
+      if (dirId <= 0) {
+        const retryRes = JSON.parse(mc_audio_ost_cmd("request_retry", d.trackId, 0, true, d.crossfadeSec || OST_CROSSFADE_SEC));
+        dirId = retryRes.action?.attemptId | 0;
+      }
+      if (dirId > 0) {
+        this._playOstTrack(d.trackId, d.crossfadeSec, d.trimGain, d.looping, d.fadeLegacySec, {
+          fromGesture: true,
+          force: true,
+          quickFade: true,
+          directorAttemptId: dirId,
+        });
+      }
     }
     this._recomputeOstStatus();
   }
@@ -2125,6 +2210,10 @@ export class SoundMixer {
     }
 
     if (cmds.ostAction?.kind === "play") {
+      const dirId = Number.isFinite(cmds.ostAction.attemptId) && cmds.ostAction.attemptId > 0
+        ? (cmds.ostAction.attemptId | 0)
+        : 0;
+      if (dirId > 0) this._ostDirectorAttemptId = dirId;
       this._ostWantsMusic = true;
       this.ostDesiredTrack = {
         trackId: cmds.ostAction.trackId,
@@ -2132,17 +2221,18 @@ export class SoundMixer {
         trimGain: this._computeOstTrackTrim(cmds.ostAction.trackId, cmds.ostAction.trimGain),
         looping: cmds.ostAction.looping,
         fadeLegacySec: cmds.ostAction.fadeLegacySec,
+        directorAttemptId: dirId,
       };
     }
 
     // Only drive unrouted OST transitions once either a deck is active, AudioContext is running, or fade_out is requested
     // (preserves F1 strict passive negative control before first user activation!)
-    const canDriveOst = this._isOstDeckActivelyPlaying() || this.ctx?.state === "running" || cmds.ostAction?.kind === "fade_out";
+    const canDriveOst = this._isOstDeckActivelyPlaying() || this.isAudioRunning() || cmds.ostAction?.kind === "fade_out";
     if (canDriveOst && cmds.ostAction && cmds.ostAction.kind !== "none") {
       this._applyOstAction(cmds.ostAction);
     }
 
-    if (!this.ctx || this.ctx.state !== "running") return;
+    if (!this.isAudioRunning()) return;
     if (this._ostOwnsMusicBus()) {
       this._fadeLegacyBeds(0.05);
     } else {
@@ -2167,29 +2257,19 @@ export class SoundMixer {
   }
 
   _pruneSfxQueue(tNow = nowPerfMs()) {
-    // Drain expired and stale-epoch events through MoonBit @formal_kernels.sfx_queue_step
-    try {
-      const drained = JSON.parse(mc_audio_drain_sfx(tNow, false));
-      if (Array.isArray(drained)) {
-        for (const item of drained) {
-          if (item?.disposition === "Expired") {
-            this._sfxExpiredCount++;
-            this._recordDisposition(item.id, "", "Expired");
-          }
+    // Single authoritative SFX queue owned by MoonBit @formal_kernels.sfx_queue_step (`SOL-R1-02`).
+    const drained = JSON.parse(mc_audio_drain_sfx(tNow, false));
+    if (Array.isArray(drained)) {
+      for (const item of drained) {
+        const meta = this._sfxPendingPayloads.get(item.id);
+        this._sfxPendingPayloads.delete(item.id);
+        if (item?.disposition === "Expired") {
+          this._sfxExpiredCount++;
+          this._recordDisposition(item.id, meta?.cueId || "", "Expired");
         }
       }
-    } catch {}
-    let i = 0;
-    while (i < this._sfxQueue.length) {
-      const item = this._sfxQueue[i];
-      if (tNow > item.expiresMs || item.epoch !== this._sfxEpoch) {
-        this._sfxQueue.splice(i, 1);
-        this._sfxExpiredCount++;
-        this._recordDisposition(item.seqId, item.cueId, "Expired");
-      } else {
-        i++;
-      }
     }
+    this._sfxQueueLen = this._sfxPendingPayloads.size;
   }
 
   _enqueueSfx(cmd, forceNonSpatial = false) {
@@ -2204,14 +2284,13 @@ export class SoundMixer {
     }
     const pos = cmd.panner;
     const hasPos = Boolean(!forceNonSpatial && pos && isFiniteInBounds(pos.x) && isFiniteInBounds(pos.y) && isFiniteInBounds(pos.z));
-    let admit = null;
-    try {
-      admit = JSON.parse(mc_audio_admit_sfx(
-        seqId | 0, cmd.cueId, tNow, false,
-        1.0, cmd.playbackRate || 1.0,
-        hasPos, hasPos ? pos.x : 0, hasPos ? pos.y : 0, hasPos ? pos.z : 0,
-      ));
-    } catch {}
+    // Single authoritative queue admission via MoonBit `mc_audio_admit_sfx` -> `@formal_kernels.sfx_queue_step` (`SOL-R1-02`).
+    const admit = JSON.parse(mc_audio_admit_sfx(
+      seqId | 0, cmd.cueId, tNow, false,
+      1.0, cmd.playbackRate || 1.0,
+      hasPos, hasPos ? pos.x : 0, hasPos ? pos.y : 0, hasPos ? pos.z : 0,
+    ));
+    this._sfxQueueLen = Number.isFinite(admit?.queueLen) ? admit.queueLen : this._sfxPendingPayloads.size;
     if (admit?.disposition === "OverflowDropped") {
       this._sfxDroppedCount++;
       this._recordDisposition(seqId, cmd.cueId, "OverflowDropped");
@@ -2222,20 +2301,17 @@ export class SoundMixer {
       this._recordDisposition(seqId, cmd.cueId, "Expired");
       return false;
     }
-    if (this._sfxQueue.length >= SFX_QUEUE_MAX) {
-      const evicted = this._sfxQueue.shift();
-      this._sfxDroppedCount++;
-      this._recordDisposition(evicted.seqId, evicted.cueId, "OverflowDropped");
+    if (admit?.disposition !== "Queued") {
+      this._recordDisposition(seqId, cmd.cueId, admit?.disposition || "Rejected");
+      return false;
     }
-    this._sfxQueue.push({
+    this._sfxPendingPayloads.set(seqId, {
       seqId,
       cmd,
       cueId: cmd.cueId,
-      epoch: this._sfxEpoch,
-      createdMs: tNow,
-      expiresMs: tNow + SFX_QUEUE_TTL_MS,
       forceNonSpatial,
     });
+    this._sfxQueueLen = this._sfxPendingPayloads.size;
     this._recordDisposition(seqId, cmd.cueId, "Queued");
     return true;
   }
@@ -2243,48 +2319,61 @@ export class SoundMixer {
   _drainSfxQueue() {
     if (!this._isSfxReady()) return 0;
     const tNow = nowPerfMs();
-    try {
-      const drained = JSON.parse(mc_audio_drain_sfx(tNow, true));
-      if (Array.isArray(drained)) {
-        for (const item of drained) {
-          if (item?.disposition === "Expired") {
-            this._sfxExpiredCount++;
+    // Play EXCLUSIVELY the playable items emitted by MoonBit `mc_audio_drain_sfx` (`SOL-R1-02`).
+    const drained = JSON.parse(mc_audio_drain_sfx(tNow, true));
+    let played = 0;
+    if (Array.isArray(drained)) {
+      for (const item of drained) {
+        const meta = this._sfxPendingPayloads.get(item.id);
+        this._sfxPendingPayloads.delete(item.id);
+        if (item?.disposition === "Played") {
+          const playCmd = item.command || meta?.cmd;
+          if (playCmd && this._executeParsedCue(playCmd, Boolean(meta?.forceNonSpatial), item.id)) {
+            played++;
           }
+        } else if (item?.disposition === "Expired") {
+          this._sfxExpiredCount++;
+          this._recordDisposition(item.id, meta?.cueId || "", "Expired");
         }
       }
-    } catch {}
-    if (this._sfxQueue.length === 0) return 0;
-    const pending = this._sfxQueue.splice(0);
-    let played = 0;
-    for (const item of pending) {
-      if (tNow > item.expiresMs || item.epoch !== this._sfxEpoch) {
-        this._sfxExpiredCount++;
-        this._recordDisposition(item.seqId, item.cueId, "Expired");
-        continue;
-      }
-      if (this._executeParsedCue(item.cmd, item.forceNonSpatial, item.seqId)) played++;
     }
+    this._sfxQueueLen = this._sfxPendingPayloads.size;
     return played;
   }
 
-  _drainSfxQueueForCue(cueId) {
-    if (!this._isSfxReady() || this._sfxQueue.length === 0) return;
-    const tNow = nowPerfMs();
-    this._pruneSfxQueue(tNow);
-    const remaining = [];
-    for (const item of this._sfxQueue) {
-      if (item.cueId === cueId) {
-        if (tNow > item.expiresMs || item.epoch !== this._sfxEpoch) {
-          this._sfxExpiredCount++;
-          this._recordDisposition(item.seqId, item.cueId, "Expired");
-        } else {
-          this._executeParsedCue(item.cmd, item.forceNonSpatial, item.seqId);
-        }
-      } else {
-        remaining.push(item);
-      }
+  _drainSfxQueueForCue(_cueId) {
+    if (!this._isSfxReady() || this._sfxPendingPayloads.size === 0) return;
+    this._drainSfxQueue();
+  }
+
+  _rescaleActiveSfxVoices() {
+    const count = this._activeSfxVoices.size;
+    if (count <= 0 || !this.ctx || this.ctx.state === "closed") return;
+    const now = this.ctx.currentTime;
+    const scale = 1.0 / count;
+    for (const v of this._activeSfxVoices) {
+      setP(v.gainNode.gain, v.baseGain * scale, now);
     }
-    this._sfxQueue = remaining;
+  }
+
+  _registerActiveSfxVoice(gainNode, baseGain, stopFn) {
+    const maxVoices = Math.max(1, this._headroomPlan?.sfxMaxConcurrentVoices || 4);
+    while (this._activeSfxVoices.size >= maxVoices) {
+      const oldest = this._activeSfxVoices.values().next().value;
+      if (!oldest) break;
+      this._activeSfxVoices.delete(oldest);
+      try { oldest.stopFn(); } catch {}
+    }
+    const entry = { gainNode, baseGain, stopFn };
+    this._activeSfxVoices.add(entry);
+    this._rescaleActiveSfxVoices();
+    return entry;
+  }
+
+  _unregisterActiveSfxVoice(entry) {
+    if (!entry || !this._activeSfxVoices.has(entry)) return;
+    this._activeSfxVoices.delete(entry);
+    this._rescaleActiveSfxVoices();
   }
 
   _computeCalibratedCueGain(cmd) {
@@ -2408,14 +2497,23 @@ export class SoundMixer {
     src.buffer = buf;
     const rate = clamp(cmd.playbackRate || 1.0, 0.5, 2.0);
     if (rate !== 1) src.playbackRate.setValueAtTime(rate, now);
-    cg.gain.setValueAtTime(this._computeCalibratedCueGain(cmd), now);
+    const baseGain = this._computeCalibratedCueGain(cmd);
+    cg.gain.setValueAtTime(baseGain, now);
     let pan = null;
     if (panCfg) {
       pan = this._createPanner(panCfg);
     }
     if (pan) { src.connect(pan); pan.connect(cg); } else { src.connect(cg); }
     cg.connect(bus);
-    src.onended = () => { try { src.disconnect(); pan?.disconnect(); cg.disconnect(); } catch {} };
+    // Polyphony-normalized voice registration guarantees sum of concurrent SFX voice gains <= single-voice ceiling (`SOL-R1-02`).
+    const voiceEntry = this._registerActiveSfxVoice(cg, baseGain, () => {
+      try { src.stop(); } catch {}
+      try { src.disconnect(); pan?.disconnect(); cg.disconnect(); } catch {}
+    });
+    src.onended = () => {
+      this._unregisterActiveSfxVoice(voiceEntry);
+      try { src.disconnect(); pan?.disconnect(); cg.disconnect(); } catch {}
+    };
     src.start(now);
     this._recordDisposition(seqId, cmd.cueId, "Played");
     return true;
@@ -2431,9 +2529,9 @@ export class SoundMixer {
       if (fromGesture) this.initGraph();
       if (!this.ctx) return this._enqueueSfx(cmd, forceNonSpatial);
     }
-    if (this.ctx.state !== "running") {
+    if (!this.isAudioRunning()) {
       if (fromGesture) this.unlock(true);
-      return this._enqueueSfx(cmd, forceNonSpatial);
+      if (!this.isAudioRunning()) return this._enqueueSfx(cmd, forceNonSpatial);
     }
     return this._executeParsedCue(cmd, forceNonSpatial);
   }
@@ -2558,7 +2656,7 @@ export class SoundMixer {
     const deckEl = deck?.el;
     const deckPlaying = this._isOstDeckActivelyPlaying();
     const status = this._recomputeOstStatus();
-    const playingTrackId = deckPlaying ? deck.trackId : (this._f5Fixture?.verified ? this._f5Fixture.trackId : "");
+    const playingTrackId = deckPlaying ? deck.trackId : "";
 
     let playbackStatus = "idle";
     if (status === "Mute") playbackStatus = "muted";
@@ -2567,7 +2665,7 @@ export class SoundMixer {
     else if (status === "DirectUnverified") playbackStatus = "direct_unverified";
     else if (status === "Loading" || status === "Probing") playbackStatus = "loading";
     else if (status === "NeedsGesture") playbackStatus = "idle";
-    else if (this.ctx?.state === "running" && !this._ostOwnsMusicBus() && this._rms(this.analysers.music) > 0.0005) playbackStatus = "fallback";
+    else if (this.isAudioRunning() && !this._ostOwnsMusicBus() && this._rms(this.analysers.music) > 0.0005) playbackStatus = "fallback";
 
     return {
       title: this.ostAlbum.title || i.title,
@@ -2590,7 +2688,7 @@ export class SoundMixer {
       attemptId: this._ostAttemptSeq,
       playingTrackId,
       deckPlaying,
-      deckTimeSec: deckEl?.currentTime ?? (this._f5Fixture?.active ? this._f5Fixture.timeSec : 0),
+      deckTimeSec: deckEl?.currentTime ?? 0,
       deckRouted: false,
       deckReadyState: deckEl ? deckEl.readyState : 0,
       deckPaused: deckEl ? deckEl.paused : true,
@@ -2607,336 +2705,6 @@ export class SoundMixer {
     } catch {
       return 0;
     }
-  }
-
-  // --- Isolated Test-Only Fault Hooks (NEVER reachable in production!) ---
-
-  _teardownF5Fixture() {
-    const fx = this._f5Fixture;
-    if (!fx) return;
-    if (fx.timer) { clearInterval(fx.timer); fx.timer = null; }
-    try { fx.osc?.stop(); } catch {}
-    try { fx.osc?.disconnect(); } catch {}
-    try { fx.gain?.disconnect(); } catch {}
-    try { fx.analyser?.disconnect(); } catch {}
-    try { fx.shortSrc?.stop(); } catch {}
-    try { fx.shortSrc?.disconnect(); } catch {}
-    try { fx.shortGain?.disconnect(); } catch {}
-    fx.active = false;
-    this._f5Fixture = null;
-    this._recomputeOstStatus();
-  }
-
-  _injectRoutedZeroFixture(opts = {}) {
-    if (!isHarnessMode()) {
-      return { active: false, error: "harness_only" };
-    }
-    if (opts === false || opts?.stop) {
-      this._teardownF5Fixture();
-      return { active: false };
-    }
-    this._teardownF5Fixture();
-    if (!this.ctx || this.ctx.state === "closed") this.initGraph();
-
-    const trackId = opts?.trackId || this.ostDesiredTrack?.trackId || "ost_02_sunlit_moonmeadow";
-    const graceMs = Number.isFinite(opts?.graceMs) ? opts.graceMs : 500;
-    const windowMs = Number.isFinite(opts?.windowMs) ? opts.windowMs : 500;
-    const requiredZeroWindows = Number.isFinite(opts?.requiredZeroWindows) ? opts.requiredZeroWindows : 3;
-    const rmsThreshold = Number.isFinite(opts?.rmsThreshold) ? opts.rmsThreshold : 0.0005;
-    const recoverTo = opts?.recoverTo === "short_buffer" ? "short_buffer" : "unrouted_deck";
-    const attemptId = ++this._ostAttemptSeq;
-
-    // Pause active unrouted decks during isolated fixture test
-    this._cancelStandbyDeck();
-    if (this._ostActiveDeck) {
-      this._retireDeck(this._ostActiveDeck);
-      this._ostActiveDeck = null;
-    }
-
-    let osc = null, gain = null, analyser = null;
-    if (this.ctx && this.ctx.state !== "closed" && typeof this.ctx.createAnalyser === "function") {
-      analyser = this.ctx.createAnalyser();
-      analyser.fftSize = 512;
-      osc = this.ctx.createOscillator();
-      gain = this.ctx.createGain();
-      // Silent OST-only fixture branch: strictly 0 RMS independent of positive SFX!
-      gain.gain.setValueAtTime(0.0, this.ctx.currentTime);
-      osc.connect(gain);
-      gain.connect(analyser);
-      osc.start();
-    }
-
-    const startMs = nowPerfMs();
-    const ctxStartSec = this.ctx ? this.ctx.currentTime : 0;
-    const fx = {
-      active: true,
-      route: "RoutedFixture",
-      trackId,
-      attemptId,
-      startMs,
-      ctxStartSec,
-      graceMs,
-      windowMs,
-      requiredZeroWindows,
-      rmsThreshold,
-      recoverTo,
-      zeroWindows: 0,
-      graceElapsed: false,
-      ostOnlyRms: 0,
-      timeSec: 0,
-      recoveryTried: false,
-      recoveredTo: "",
-      verified: false,
-      osc,
-      gain,
-      analyser,
-      shortSrc: null,
-      shortGain: null,
-      timer: null,
-    };
-    this._f5Fixture = fx;
-    this._ostWantsMusic = true;
-    this.ostDesiredTrack = {
-      trackId,
-      crossfadeSec: OST_CROSSFADE_SEC,
-      trimGain: this._computeOstTrackTrim(trackId),
-      looping: true,
-      fadeLegacySec: 0.1,
-    };
-    this._ostRouteStatus = "Probing";
-
-    const tickProbe = () => {
-      if (this._f5Fixture !== fx || !fx.active || fx.attemptId !== this._ostAttemptSeq) {
-        if (fx.timer) { clearInterval(fx.timer); fx.timer = null; }
-        return;
-      }
-      // Advance transport time from actual AudioContext clock (never wall clock while suspended; SOL-R1-07)
-      const transportSec = this.ctx && this.ctx.state === "running"
-        ? Math.max(0, this.ctx.currentTime - fx.ctxStartSec)
-        : 0;
-      fx.timeSec = +transportSec.toFixed(3);
-      const elapsedMs = transportSec * 1000;
-      const graceElapsed = elapsedMs >= fx.graceMs;
-      fx.graceElapsed = graceElapsed;
-
-      // Measure ONLY OST-specific AnalyserNode (never shared master/SFX RMS and never hardcoded; SOL-R1-07)
-      const ostRms = fx.analyser && this.ctx?.state === "running" ? this._rms(fx.analyser) : 0;
-      fx.ostOnlyRms = +ostRms.toFixed(6);
-      const ostPositive = ostRms > fx.rmsThreshold;
-      const routeMatch = fx.attemptId === this._ostAttemptSeq && Boolean(fx.analyser);
-
-      // Route watchdog decision through proved @formal_kernels.audio_probe_step
-      const packed = mc_audio_probe_step(
-        fx.zeroWindows | 0,
-        routeMatch,
-        graceElapsed,
-        ostPositive,
-        fx.recoveryTried,
-      );
-      const nextZeros = packed & 3;
-      const triggerRecovery = Boolean(packed & 8);
-      fx.zeroWindows = nextZeros;
-
-      if (routeMatch && graceElapsed && ostPositive) {
-        fx.verified = true;
-        this._ostRouteStatus = "Verified";
-        return;
-      }
-
-      if (triggerRecovery && !fx.recoveryTried) {
-        fx.recoveryTried = true;
-        try { fx.osc?.stop(); fx.osc?.disconnect(); fx.gain?.disconnect(); } catch {}
-        fx.osc = null; fx.gain = null;
-
-        if (fx.recoverTo === "short_buffer" && this.ctx && this.ctx.state === "running" && fx.analyser) {
-          // Bounded 1.0 s short test buffer; stay Probing until real AnalyserNode measures positive RMS!
-          const sr = this.ctx.sampleRate || 48000;
-          const sbuf = this.ctx.createBuffer(1, sr, sr);
-          const data = sbuf.getChannelData(0);
-          for (let i = 0; i < data.length; i++) {
-            data[i] = 0.08 * Math.sin((2 * Math.PI * 220 * i) / sr);
-          }
-          const src = this.ctx.createBufferSource();
-          const sg = this.ctx.createGain();
-          src.buffer = sbuf;
-          src.loop = true;
-          sg.gain.setValueAtTime(1.0, this.ctx.currentTime);
-          src.connect(sg);
-          sg.connect(fx.analyser);
-          sg.connect(this.buses.music);
-          src.start();
-          fx.shortSrc = src;
-          fx.shortGain = sg;
-          fx.route = "ShortBufferFixture";
-          fx.recoveredTo = "short_buffer";
-          // Do NOT hardcode fx.ostOnlyRms or fx.verified=true; next probe tick verifies real AnalyserNode RMS!
-        } else {
-          if (fx.timer) { clearInterval(fx.timer); fx.timer = null; }
-          fx.recoveredTo = "unrouted_deck";
-          fx.active = false;
-          try { fx.analyser?.disconnect(); } catch {}
-          fx.analyser = null;
-          this._playOstTrack(trackId, OST_CROSSFADE_SEC, this._computeOstTrackTrim(trackId), true, 0.1, {
-            force: true,
-            fromGesture: false,
-            fromForceEnable: true,
-            quickFade: true,
-          });
-        }
-      }
-    };
-
-    fx.timer = setInterval(tickProbe, Math.max(50, windowMs));
-    return {
-      active: true,
-      route: fx.route,
-      trackId,
-      attemptId,
-      graceMs,
-      windowMs,
-      requiredZeroWindows,
-      recoverTo,
-    };
-  }
-
-  _emitSyncPulsePair(opts = {}) {
-    const freqHz = Number.isFinite(opts?.freqHz) ? opts.freqHz : 1000;
-    const durationMs = Number.isFinite(opts?.durationMs) ? opts.durationMs : 40;
-    const spacingMs = Number.isFinite(opts?.spacingMs) ? opts.spacingMs : 500;
-    const spacing2Ms = Number.isFinite(opts?.spacing2Ms) ? opts.spacing2Ms : 750;
-    const amplitude = clamp(Number.isFinite(opts?.amplitude) ? opts.amplitude : 0.28, 0.05, 0.45);
-
-    if (!this.ctx || this.ctx.state === "closed") this.initGraph();
-    if (!this.ctx || !this.compressor) {
-      return { ok: false, error: "AudioContext unavailable" };
-    }
-    if (this.ctx.state !== "running") {
-      try { this.ctx.resume?.(); } catch {}
-    }
-
-    const pairId = ++this._syncPulseSeq;
-    const leadSec = 0.02;
-    const durSec = durationMs / 1000;
-    const spacingSec = spacingMs / 1000;
-    const spacing2Sec = spacing2Ms / 1000;
-    const rampSec = Math.min(0.002, durSec * 0.15);
-    const perfNow = nowPerfMs();
-    const epochNow = Date.now();
-    const t0 = this.ctx.currentTime + leadSec;
-    const t1 = t0 + spacingSec;
-    const t2 = t1 + spacing2Sec;
-
-    const schedulePulse = (startSec) => {
-      const osc = this.ctx.createOscillator();
-      const g = this.ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(freqHz, startSec);
-      g.gain.setValueAtTime(0.0001, startSec);
-      g.gain.linearRampToValueAtTime(amplitude, startSec + rampSec);
-      g.gain.setValueAtTime(amplitude, Math.max(startSec + rampSec, startSec + durSec - rampSec));
-      g.gain.linearRampToValueAtTime(0.0001, startSec + durSec);
-      osc.connect(g);
-      g.connect(this.compressor);
-      osc.onended = () => { try { osc.disconnect(); g.disconnect(); } catch {} };
-      osc.start(startSec);
-      osc.stop(startSec + durSec + 0.005);
-    };
-
-    schedulePulse(t0);
-    schedulePulse(t1);
-    schedulePulse(t2);
-
-    const record = {
-      ok: true,
-      pairId,
-      freqHz,
-      durationMs,
-      spacingMs,
-      spacing2Ms,
-      amplitude,
-      perfStartMs: +perfNow.toFixed(2),
-      perfPulse1Ms: +(perfNow + leadSec * 1000).toFixed(2),
-      perfPulse2Ms: +(perfNow + (leadSec + spacingSec) * 1000).toFixed(2),
-      perfPulse3Ms: +(perfNow + (leadSec + spacingSec + spacing2Sec) * 1000).toFixed(2),
-      epochStartMs: epochNow,
-      ctxPulse1Sec: +t0.toFixed(6),
-      ctxPulse2Sec: +t1.toFixed(6),
-      ctxPulse3Sec: +t2.toFixed(6),
-      contextState: this.ctx.state,
-    };
-    this._syncPulseLog.push(record);
-    if (this._syncPulseLog.length > 32) this._syncPulseLog.shift();
-    return record;
-  }
-
-  _installWindowHooks() {
-    if (typeof window === "undefined" || !isHarnessMode()) return;
-    window.__selunecraftAudioDebug = () => this.getDebugInfo();
-    const normalizeVol = (val) => {
-      if (val === undefined || val === null) return undefined;
-      const n = Number(val);
-      if (!Number.isFinite(n)) return undefined;
-      return n > 1.0 ? clamp(n / 100, 0, 1) : clamp(n, 0, 1);
-    };
-    const audioHooks = {
-      injectDeckPlayErrorOnce: (errOrName = "NotAllowedError") => {
-        if (!errOrName) {
-          this._faultDeckPlayErrorOnce = null;
-          return { armed: false, errorName: "" };
-        }
-        if (errOrName instanceof Error) {
-          this._faultDeckPlayErrorOnce = errOrName;
-        } else {
-          const name = String(errOrName);
-          this._faultDeckPlayErrorOnce = typeof DOMException === "function"
-            ? new DOMException(`Injected deck play error (${name})`, name)
-            : Object.assign(new Error(`Injected deck play error (${name})`), { name });
-        }
-        return { armed: true, errorName: this._faultDeckPlayErrorOnce.name || "Error" };
-      },
-      injectDeckStallOnce: () => {
-        const deck = this._ostActiveDeck;
-        if (!deck) return { ok: false, reason: "no_active_deck" };
-        const trackId = deck.trackId;
-        this._ostActiveDeck = null;
-        this._retireDeck(deck);
-        deck.state = "Empty";
-        mc_audio_ost_cmd("mark_stopped", trackId, 0, false, 0);
-        this._recordError(`ost_stalled:${trackId}`, new Error("Injected P0 deck transport stall"));
-        this._scheduleOstRetry(trackId);
-        return { ok: true, trackId, status: this._ostRouteStatus };
-      },
-      injectRoutedZeroFixture: (opts = {}) => this._injectRoutedZeroFixture(opts),
-      injectCueDecodeFailure: (cueId) => {
-        if (!cueId) {
-          this._faultDecodeFailureIds.clear();
-          return { cleared: true };
-        }
-        this._faultDecodeFailureIds.add(String(cueId));
-        this.buffers.delete(String(cueId));
-        this.failedDecodeIds.add(String(cueId));
-        return { cueId: String(cueId), failed: true };
-      },
-      emitSyncPulsePair: (opts = {}) => this._emitSyncPulsePair(opts),
-      getSyncPulseLog: () => this._syncPulseLog.map((e) => ({ ...e })),
-      setAudioVolumes: (vols = {}) => {
-        this.setVolumes({
-          master: normalizeVol(vols.master),
-          music: normalizeVol(vols.music),
-          ambience: normalizeVol(vols.ambience),
-          sfx: normalizeVol(vols.sfx),
-        });
-        return this.getVolumes();
-      },
-      setMuted: (flag) => {
-        const target = Boolean(flag);
-        if (this.muted !== target) this.toggleMute();
-        return { muted: this.muted, ostRouteStatus: this._recomputeOstStatus() };
-      },
-      triggerEnableMusic: (opts = {}) => this.forceEnableMusic(opts?.tod ?? 0.25, opts?.trackId ?? "", opts),
-    };
-    // Merge cleanly without overwriting navigation/input hooks owned by main.js
-    window.__selunecraftFaultHooks = Object.assign(window.__selunecraftFaultHooks || {}, audioHooks);
   }
 
   getDebugInfo() {
@@ -3029,7 +2797,8 @@ export class SoundMixer {
       albumState: this._ostAlbumState,
       enableReachable: ost.enableReachable,
       sfxReady: this._isSfxReady(),
-      sfxQueueLen: this._sfxQueue.length,
+      sfxQueueLen: this._sfxPendingPayloads.size,
+      activeSfxVoices: this._activeSfxVoices.size,
       sfxDroppedCount: this._sfxDroppedCount,
       sfxExpiredCount: this._sfxExpiredCount,
       duckGainDb: Number(this._duckCurrentDb.toFixed(2)),
@@ -3051,18 +2820,6 @@ export class SoundMixer {
       lastError: this.lastError,
       resumeAttempts: this._resumeAttempts,
       ost,
-      f5Fixture: this._f5Fixture ? {
-        active: this._f5Fixture.active,
-        route: this._f5Fixture.route,
-        trackId: this._f5Fixture.trackId,
-        zeroWindows: this._f5Fixture.zeroWindows,
-        graceElapsed: this._f5Fixture.graceElapsed,
-        ostOnlyRms: this._f5Fixture.ostOnlyRms,
-        timeSec: this._f5Fixture.timeSec,
-        recoveryTried: this._f5Fixture.recoveryTried,
-        recoveredTo: this._f5Fixture.recoveredTo,
-        verified: this._f5Fixture.verified,
-      } : null,
       meters: {
         masterRms: +mR.toFixed(5),
         masterDb: +mc_audio_rms_db(mR).toFixed(1),

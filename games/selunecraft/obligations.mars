@@ -4,6 +4,7 @@ module SeluneCraftV2 version 2.0.0
 -- The root DrWatt manifest gives native identities only to SC2-001..SC2-016, so
 -- this pinned overlay supplies identities for all 34 statements.
 source drwatt "../../requirements.json" identities "spec/identities.json" sha256 "289e6cdb54e2f2db89fdfcca7608a5b5173024c2f45bd31808c6525c10594c79"
+-- spec/nav_audio_requirements.json carries native UIDs (no identities overlay); its raw file SHA-256 is pinned in SpecPins::NavAudioManifestVersion below.
 source drwatt "spec/nav_audio_requirements.json"
 
 constants SpecPins:
@@ -1016,9 +1017,9 @@ requirement ProveNavLockPolicy:
   x-moonprove.status "proved"
   x-moonprove.target "src/formal_kernels/nav_prove.mbt::nav_lock_policy"
   code_pin "src/formal_kernels/nav_prove.mbt" sha256 "bea2c5c83c30ec46e646e3f7d7bbff182f9a74a5835c3c92cac5114b8494dae3" symbol "nav_lock_policy"
-  code_pin "src/web/bridge.mbt" sha256 "0a04c4527a8ed0b0544f35bf0faac75dded67923cea0cc2092ace04470491b84" symbol "mc_nav_lock_policy"
-  code_pin "web/main.js" sha256 "5fcea25bfa3b564f997cf3bf9558c58ecf21a2ae87042e475ce143fec18178d4" symbol "requestCanvasPointerLock"
-  THE `nav_lock_policy` SHALL PROVE "Deployed production caller web/main.js::requestCanvasPointerLock routes through Z3-proved kernel src/formal_kernels/nav_prove.mbt::nav_lock_policy (default + machine-int preludes)."
+  code_pin "src/web/bridge.mbt" sha256 "18bf1ca0c8ffeb1f77255e9bf4fe74694b135591b9023bf555a7beb843e8458d" symbol "mc_nav_lock_policy"
+  code_pin "web/main.js" sha256 "560ac20bc231acb128683f073c81a60ad2c4052bf1ad50d97f3729c91d3b5889" symbol "requestCanvasPointerLock"
+  THE `nav_lock_policy` SHALL PROVE "Deployed production caller web/main.js::requestCanvasPointerLock routes through Z3-proved kernel src/formal_kernels/nav_prove.mbt::nav_lock_policy (default + machine-int preludes; verified by JS/Wasm-GC adapter replay and live browser bypass-negative probe)."
   covers "40b17c5f-ef0c-47f1-ba3d-069c8d6fb1df" digest "sha256-ears-utf8-v1:0a1bac95f46d714e4576bb7b154dd1eafa810ca3b835daf4b0b2a7890f6cbceb"
 end
 
@@ -1059,7 +1060,7 @@ requirement ProveNavResetEpoch:
   x-moonprove.status "proved"
   x-moonprove.target "src/formal_kernels/nav_prove.mbt::nav_reset_epoch"
   code_pin "src/formal_kernels/nav_prove.mbt" sha256 "bea2c5c83c30ec46e646e3f7d7bbff182f9a74a5835c3c92cac5114b8494dae3" symbol "nav_reset_epoch"
-  code_pin "src/web/browser_host.mbt" sha256 "5230cd9b1e606a3844b1ec179509353424f9df8b7b7312ef99cf0bbaa9963197" symbol "reset_nav_input_ownership"
+  code_pin "src/web/browser_host.mbt" sha256 "3a036e6b328f0232bd241cfb7d4979afab118399ddbc3b2fee1a4db2368145d3" symbol "reset_nav_input_ownership"
   THE `nav_reset_epoch` SHALL PROVE "Deployed production caller src/web/browser_host.mbt::reset_nav_input_ownership routes through Z3-proved kernel src/formal_kernels/nav_prove.mbt::nav_reset_epoch (default + machine-int preludes)."
   covers "addbe072-4c69-4cba-ac26-d0aa0d23a923" digest "sha256-ears-utf8-v1:f736ef092c070d3b6abbcc207c9da31a67ef09d8e6fb57395a6d6cd32f1e922a"
 end
@@ -1073,8 +1074,8 @@ requirement ProveBudgetedSliceAdmit:
   x-moonprove.status "proved"
   x-moonprove.target "src/formal_kernels/nav_prove.mbt::budgeted_slice_admit"
   code_pin "src/formal_kernels/nav_prove.mbt" sha256 "bea2c5c83c30ec46e646e3f7d7bbff182f9a74a5835c3c92cac5114b8494dae3" symbol "budgeted_slice_admit"
-  code_pin "src/web/browser_host.mbt" sha256 "5230cd9b1e606a3844b1ec179509353424f9df8b7b7312ef99cf0bbaa9963197" symbol "prepare_world_save_request_budgeted"
-  THE `budgeted_slice_admit` SHALL PROVE "Deployed production caller src/web/browser_host.mbt::prepare_world_save_request_budgeted routes through Z3-proved kernel src/formal_kernels/nav_prove.mbt::budgeted_slice_admit (default + machine-int preludes)."
+  code_pin "src/web/browser_host.mbt" sha256 "3a036e6b328f0232bd241cfb7d4979afab118399ddbc3b2fee1a4db2368145d3" symbol "prepare_world_save_request_budgeted"
+  THE `budgeted_slice_admit` SHALL PROVE "Deployed production caller src/web/browser_host.mbt::prepare_world_save_request_budgeted enforces shared frame_seq 8000 us autosave + DOM budget with requestAnimationFrame yield through Z3-proved kernel src/formal_kernels/nav_prove.mbt::budgeted_slice_admit (default + machine-int preludes)."
   covers "b5974ab7-d3c9-4a2b-88e5-f0d7e788ae6b" digest "sha256-ears-utf8-v1:26426de0e8b77130ae1bef4df1bffb1ee78a4689f3c045ead12356f51c01561e"
 end
 
@@ -1101,7 +1102,7 @@ requirement ProveClampVolumePct:
   x-moonprove.status "proved"
   x-moonprove.target "src/formal_kernels/audio_prove.mbt::clamp_volume_pct"
   code_pin "src/formal_kernels/audio_prove.mbt" sha256 "239c95d85f30db494c3e0292118b505dd06a6b79c0c0487d975de684e545867f" symbol "clamp_volume_pct"
-  code_pin "src/audio_kernel/mixer.mbt" sha256 "e2d99cf50d514fbb2f65b431790016f28f2126ec50f08f37051112a1cfb313f0" symbol "set_volumes"
+  code_pin "src/audio_kernel/mixer.mbt" sha256 "424b31d4b78003e4cc803fa2d1585b10a4dd6ef0e30ade9938fe4c1761c27415" symbol "set_volumes"
   THE `clamp_volume_pct` SHALL PROVE "Deployed production caller src/audio_kernel/mixer.mbt::set_volumes routes through Z3-proved kernel src/formal_kernels/audio_prove.mbt::clamp_volume_pct (default + machine-int preludes)."
   covers "ca3eba89-85a6-442f-bfdd-c74966c1762d" digest "sha256-ears-utf8-v1:b096bed00902dbaca85398a5db33a734614e61283d3ac9a5c496a4b068992361"
 end
@@ -1115,7 +1116,7 @@ requirement ProveEffectiveVolumePct:
   x-moonprove.status "proved"
   x-moonprove.target "src/formal_kernels/audio_prove.mbt::effective_volume_pct"
   code_pin "src/formal_kernels/audio_prove.mbt" sha256 "239c95d85f30db494c3e0292118b505dd06a6b79c0c0487d975de684e545867f" symbol "effective_volume_pct"
-  code_pin "src/audio_kernel/mixer.mbt" sha256 "e2d99cf50d514fbb2f65b431790016f28f2126ec50f08f37051112a1cfb313f0" symbol "effective_bus_pct"
+  code_pin "src/audio_kernel/mixer.mbt" sha256 "424b31d4b78003e4cc803fa2d1585b10a4dd6ef0e30ade9938fe4c1761c27415" symbol "effective_bus_pct"
   THE `effective_volume_pct` SHALL PROVE "Deployed production caller src/audio_kernel/mixer.mbt::effective_bus_pct routes through Z3-proved kernel src/formal_kernels/audio_prove.mbt::effective_volume_pct (default + machine-int preludes)."
   covers "ca3eba89-85a6-442f-bfdd-c74966c1762d" digest "sha256-ears-utf8-v1:b096bed00902dbaca85398a5db33a734614e61283d3ac9a5c496a4b068992361"
 end
@@ -1129,7 +1130,7 @@ requirement ProveUnderwaterCutoffHz:
   x-moonprove.status "proved"
   x-moonprove.target "src/formal_kernels/audio_prove.mbt::underwater_cutoff_hz"
   code_pin "src/formal_kernels/audio_prove.mbt" sha256 "239c95d85f30db494c3e0292118b505dd06a6b79c0c0487d975de684e545867f" symbol "underwater_cutoff_hz"
-  code_pin "src/audio_kernel/mixer.mbt" sha256 "e2d99cf50d514fbb2f65b431790016f28f2126ec50f08f37051112a1cfb313f0" symbol "current_filter_target"
+  code_pin "src/audio_kernel/mixer.mbt" sha256 "424b31d4b78003e4cc803fa2d1585b10a4dd6ef0e30ade9938fe4c1761c27415" symbol "current_filter_target"
   THE `underwater_cutoff_hz` SHALL PROVE "Deployed production caller src/audio_kernel/mixer.mbt::current_filter_target routes through Z3-proved kernel src/formal_kernels/audio_prove.mbt::underwater_cutoff_hz (default + machine-int preludes)."
   covers "ca3eba89-85a6-442f-bfdd-c74966c1762d" digest "sha256-ears-utf8-v1:b096bed00902dbaca85398a5db33a734614e61283d3ac9a5c496a4b068992361"
 end
@@ -1143,7 +1144,7 @@ requirement ProveStepFootstepStride:
   x-moonprove.status "proved"
   x-moonprove.target "src/formal_kernels/audio_prove.mbt::step_footstep_stride"
   code_pin "src/formal_kernels/audio_prove.mbt" sha256 "239c95d85f30db494c3e0292118b505dd06a6b79c0c0487d975de684e545867f" symbol "step_footstep_stride"
-  code_pin "src/audio_kernel/mixer.mbt" sha256 "e2d99cf50d514fbb2f65b431790016f28f2126ec50f08f37051112a1cfb313f0" symbol "play_step"
+  code_pin "src/audio_kernel/mixer.mbt" sha256 "424b31d4b78003e4cc803fa2d1585b10a4dd6ef0e30ade9938fe4c1761c27415" symbol "play_step"
   THE `step_footstep_stride` SHALL PROVE "Deployed production caller src/audio_kernel/mixer.mbt::play_step routes through Z3-proved kernel src/formal_kernels/audio_prove.mbt::step_footstep_stride (default + machine-int preludes)."
   covers "e0350e84-b80c-41b3-8ef8-0ccb1737eb24" digest "sha256-ears-utf8-v1:dd30ec0470ef8027a90805e6d98c27d33c47eb9537e41380d416694c2158a995"
 end
@@ -1157,7 +1158,7 @@ requirement ProveWrapOstTrackIndex:
   x-moonprove.status "proved"
   x-moonprove.target "src/formal_kernels/audio_prove.mbt::wrap_ost_track_index"
   code_pin "src/formal_kernels/audio_prove.mbt" sha256 "239c95d85f30db494c3e0292118b505dd06a6b79c0c0487d975de684e545867f" symbol "wrap_ost_track_index"
-  code_pin "src/audio_kernel/ost_state.mbt" sha256 "33afb81f28600aa64195a5d3557b60cd50a8906177b246d6b9368e1da1f0e43b" symbol "select_track_by_index"
+  code_pin "src/audio_kernel/ost_state.mbt" sha256 "458b7f1f0c42362575d82d399c98e007cea7a1807232d51a887c5aa949105ef5" symbol "select_track_by_index"
   THE `wrap_ost_track_index` SHALL PROVE "Deployed production caller src/audio_kernel/ost_state.mbt::select_track_by_index routes through Z3-proved kernel src/formal_kernels/audio_prove.mbt::wrap_ost_track_index (default + machine-int preludes)."
   covers "b52f5c1b-8140-436f-9647-d048fc9aa59c" digest "sha256-ears-utf8-v1:f2e48d1084ebb35b753449c4a7b63532890303789f33c7d4bf548decee81cafa"
 end
@@ -1171,7 +1172,7 @@ requirement ProveStepOstTrackIndex:
   x-moonprove.status "proved"
   x-moonprove.target "src/formal_kernels/audio_prove.mbt::step_ost_track_index"
   code_pin "src/formal_kernels/audio_prove.mbt" sha256 "239c95d85f30db494c3e0292118b505dd06a6b79c0c0487d975de684e545867f" symbol "step_ost_track_index"
-  code_pin "src/audio_kernel/ost_state.mbt" sha256 "33afb81f28600aa64195a5d3557b60cd50a8906177b246d6b9368e1da1f0e43b" symbol "step_track"
+  code_pin "src/audio_kernel/ost_state.mbt" sha256 "458b7f1f0c42362575d82d399c98e007cea7a1807232d51a887c5aa949105ef5" symbol "step_track"
   THE `step_ost_track_index` SHALL PROVE "Deployed production caller src/audio_kernel/ost_state.mbt::step_track routes through Z3-proved kernel src/formal_kernels/audio_prove.mbt::step_ost_track_index (default + machine-int preludes)."
   covers "b52f5c1b-8140-436f-9647-d048fc9aa59c" digest "sha256-ears-utf8-v1:f2e48d1084ebb35b753449c4a7b63532890303789f33c7d4bf548decee81cafa"
 end
@@ -1185,9 +1186,9 @@ requirement ProveAudioReduceEvent:
   x-moonprove.status "proved"
   x-moonprove.target "src/formal_kernels/ost_sfx_prove.mbt::audio_reduce_event"
   code_pin "src/formal_kernels/ost_sfx_prove.mbt" sha256 "c5d37c9222d63026e3e870b1c701aecd66a98e802763a8cab41f4dc749c91977" symbol "audio_reduce_event"
-  code_pin "src/web/bridge.mbt" sha256 "0a04c4527a8ed0b0544f35bf0faac75dded67923cea0cc2092ace04470491b84" symbol "mc_audio_reduce_event"
-  code_pin "web/audio.js" sha256 "ae8894ecefdc7f521f07630e0c9064b22ec52963972d4976e7789c3c5b4f19b0" symbol "_reduceAudioEvent"
-  THE `audio_reduce_event` SHALL PROVE "Deployed production caller web/audio.js::forceEnableMusic routes through Z3-proved kernel src/formal_kernels/ost_sfx_prove.mbt::audio_reduce_event (default + machine-int preludes)."
+  code_pin "src/web/bridge.mbt" sha256 "18bf1ca0c8ffeb1f77255e9bf4fe74694b135591b9023bf555a7beb843e8458d" symbol "mc_audio_reduce_event"
+  code_pin "web/audio.js" sha256 "cac5e5ccd17f1da28c7849c51cbe14996e3a283576458a21c0f8538782d2f009" symbol "_reduceAudioEvent"
+  THE `audio_reduce_event` SHALL PROVE "Deployed production reducer web/audio.js::_reduceAudioEvent authoritatively gates isAudioRunning, _isSfxReady, _isOstDeckActivelyPlaying and _recomputeOstStatus through Z3-proved kernel src/formal_kernels/ost_sfx_prove.mbt::audio_reduce_event (verified by JS/Wasm-GC replay and live browser bypass-negative probe)."
   covers "6e3fcea9-b919-4df1-a1d4-4e569b715db0" digest "sha256-ears-utf8-v1:b2b4d2f491b5a63a983b5ea43db2a25dc15f1090f3c505f29a7090b8bad32d82"
 end
 
@@ -1200,9 +1201,10 @@ requirement ProveAudioProbeStep:
   x-moonprove.status "proved"
   x-moonprove.target "src/formal_kernels/ost_sfx_prove.mbt::audio_probe_step"
   code_pin "src/formal_kernels/ost_sfx_prove.mbt" sha256 "c5d37c9222d63026e3e870b1c701aecd66a98e802763a8cab41f4dc749c91977" symbol "audio_probe_step"
-  code_pin "src/web/bridge.mbt" sha256 "0a04c4527a8ed0b0544f35bf0faac75dded67923cea0cc2092ace04470491b84" symbol "mc_audio_probe_step"
-  code_pin "web/audio.js" sha256 "ae8894ecefdc7f521f07630e0c9064b22ec52963972d4976e7789c3c5b4f19b0" symbol "_injectRoutedZeroFixture"
-  THE `audio_probe_step` SHALL PROVE "Deployed production caller web/audio.js::_injectRoutedZeroFixture routes through Z3-proved kernel src/formal_kernels/ost_sfx_prove.mbt::audio_probe_step (default + machine-int preludes)."
+  code_pin "src/web/bridge.mbt" sha256 "18bf1ca0c8ffeb1f77255e9bf4fe74694b135591b9023bf555a7beb843e8458d" symbol "mc_audio_probe_step"
+  code_pin "web/audio.js" sha256 "cac5e5ccd17f1da28c7849c51cbe14996e3a283576458a21c0f8538782d2f009" symbol "armStallWatchdog"
+  code_pin "tests/live_harness/lib/harness_hooks.mjs" sha256 "c4201b579f43c16fa1f7d4e13638459cbc08eaeae1f4d04b117952c700513fc9" symbol "injectRoutedZeroFixture"
+  THE `audio_probe_step` SHALL PROVE "Deployed production P0 stall watchdog web/audio.js::armStallWatchdog (and harness-only F5 routed-zero regression fixture tests/live_harness/lib/harness_hooks.mjs::injectRoutedZeroFixture) route through Z3-proved kernel src/formal_kernels/ost_sfx_prove.mbt::audio_probe_step (default + machine-int preludes)."
   covers "450d8699-d9ae-4053-b7a2-a081d4ac2463" digest "sha256-ears-utf8-v1:9c061edbbeb26f82e9cd8c7a0557d056ba635920c148e70b134f09c483f62ba8"
 end
 
@@ -1215,9 +1217,9 @@ requirement ProveAudioNextAction:
   x-moonprove.status "proved"
   x-moonprove.target "src/formal_kernels/ost_sfx_prove.mbt::audio_next_action"
   code_pin "src/formal_kernels/ost_sfx_prove.mbt" sha256 "c5d37c9222d63026e3e870b1c701aecd66a98e802763a8cab41f4dc749c91977" symbol "audio_next_action"
-  code_pin "src/web/bridge.mbt" sha256 "0a04c4527a8ed0b0544f35bf0faac75dded67923cea0cc2092ace04470491b84" symbol "mc_audio_next_action"
-  code_pin "web/audio.js" sha256 "ae8894ecefdc7f521f07630e0c9064b22ec52963972d4976e7789c3c5b4f19b0" symbol "_nextPhaseOnDeadline"
-  THE `audio_next_action` SHALL PROVE "Deployed production caller web/audio.js::_recomputeOstStatus routes through Z3-proved kernel src/formal_kernels/ost_sfx_prove.mbt::audio_next_action (default + machine-int preludes)."
+  code_pin "src/web/bridge.mbt" sha256 "18bf1ca0c8ffeb1f77255e9bf4fe74694b135591b9023bf555a7beb843e8458d" symbol "mc_audio_next_action"
+  code_pin "web/audio.js" sha256 "cac5e5ccd17f1da28c7849c51cbe14996e3a283576458a21c0f8538782d2f009" symbol "_nextPhaseOnDeadline"
+  THE `audio_next_action` SHALL PROVE "Deployed production caller web/audio.js::_scheduleOstRetry (via _nextPhaseOnDeadline) routes through Z3-proved kernel src/formal_kernels/ost_sfx_prove.mbt::audio_next_action (default + machine-int preludes)."
   covers "a0ee6780-4e00-48e5-a074-f5182a7ef826" digest "sha256-ears-utf8-v1:16898d0399787085232f025cd4860c6067a67af4fb46364190ef3b87dd0a2fd6"
 end
 
@@ -1230,9 +1232,9 @@ requirement ProveAudioPromptVisible:
   x-moonprove.status "proved"
   x-moonprove.target "src/formal_kernels/ost_sfx_prove.mbt::audio_prompt_visible"
   code_pin "src/formal_kernels/ost_sfx_prove.mbt" sha256 "c5d37c9222d63026e3e870b1c701aecd66a98e802763a8cab41f4dc749c91977" symbol "audio_prompt_visible"
-  code_pin "src/web/bridge.mbt" sha256 "0a04c4527a8ed0b0544f35bf0faac75dded67923cea0cc2092ace04470491b84" symbol "mc_audio_prompt_visible"
-  code_pin "web/main.js" sha256 "5fcea25bfa3b564f997cf3bf9558c58ecf21a2ae87042e475ce143fec18178d4" symbol "getAudioTransportStatus"
-  THE `audio_prompt_visible` SHALL PROVE "Deployed production caller web/main.js::syncAudioButtonLabel routes through Z3-proved kernel src/formal_kernels/ost_sfx_prove.mbt::audio_prompt_visible (default + machine-int preludes)."
+  code_pin "src/web/bridge.mbt" sha256 "18bf1ca0c8ffeb1f77255e9bf4fe74694b135591b9023bf555a7beb843e8458d" symbol "mc_audio_prompt_visible"
+  code_pin "web/main.js" sha256 "560ac20bc231acb128683f073c81a60ad2c4052bf1ad50d97f3729c91d3b5889" symbol "getAudioTransportStatus"
+  THE `audio_prompt_visible` SHALL PROVE "Deployed production caller web/main.js::getAudioTransportStatus (invoked by syncAudioButtonLabel with zero inline fallback) routes through Z3-proved kernel src/formal_kernels/ost_sfx_prove.mbt::audio_prompt_visible (verified by JS/Wasm-GC replay and live browser bypass-negative probe)."
   covers "740f7540-a702-4abe-82b1-cbf0a49bb55f" digest "sha256-ears-utf8-v1:a4b333df68162717ece527b1e306f9bb8b705af3f0594a360b70fe13e07aa20f"
 end
 
@@ -1245,7 +1247,7 @@ requirement ProveOstSwitchAllowed:
   x-moonprove.status "proved"
   x-moonprove.target "src/formal_kernels/ost_sfx_prove.mbt::ost_switch_allowed"
   code_pin "src/formal_kernels/ost_sfx_prove.mbt" sha256 "c5d37c9222d63026e3e870b1c701aecd66a98e802763a8cab41f4dc749c91977" symbol "ost_switch_allowed"
-  code_pin "src/audio_kernel/ost_state.mbt" sha256 "33afb81f28600aa64195a5d3557b60cd50a8906177b246d6b9368e1da1f0e43b" symbol "update"
+  code_pin "src/audio_kernel/ost_state.mbt" sha256 "458b7f1f0c42362575d82d399c98e007cea7a1807232d51a887c5aa949105ef5" symbol "update"
   THE `ost_switch_allowed` SHALL PROVE "Deployed production caller src/audio_kernel/ost_state.mbt::update routes through Z3-proved kernel src/formal_kernels/ost_sfx_prove.mbt::ost_switch_allowed (default + machine-int preludes)."
   covers "0866cdfe-df94-40cf-b4ef-94cfec2aae40" digest "sha256-ears-utf8-v1:9c8fdf22e474af389898b9f1b0eaa048a9ceed21d846c70cf52a471d7d846a22"
   covers "f1c972d5-a2c6-40ac-92f6-d22ffa623166" digest "sha256-ears-utf8-v1:ae84fc784ea242d62f43403e06e89a504348c0059a69d06769611170f9e16b02"
@@ -1274,8 +1276,9 @@ requirement ProveOstSingleFlight:
   x-moonprove.status "proved"
   x-moonprove.target "src/formal_kernels/ost_sfx_prove.mbt::ost_single_flight"
   code_pin "src/formal_kernels/ost_sfx_prove.mbt" sha256 "c5d37c9222d63026e3e870b1c701aecd66a98e802763a8cab41f4dc749c91977" symbol "ost_single_flight"
-  code_pin "src/audio_kernel/ost_state.mbt" sha256 "33afb81f28600aa64195a5d3557b60cd50a8906177b246d6b9368e1da1f0e43b" symbol "mark_track_started"
-  THE `ost_single_flight` SHALL PROVE "Deployed production caller src/audio_kernel/ost_state.mbt::mark_track_started routes through Z3-proved kernel src/formal_kernels/ost_sfx_prove.mbt::ost_single_flight (default + machine-int preludes)."
+  code_pin "src/audio_kernel/ost_state.mbt" sha256 "458b7f1f0c42362575d82d399c98e007cea7a1807232d51a887c5aa949105ef5" symbol "mark_track_started_strict"
+  code_pin "web/audio.js" sha256 "cac5e5ccd17f1da28c7849c51cbe14996e3a283576458a21c0f8538782d2f009" symbol "commitStart"
+  THE `ost_single_flight` SHALL PROVE "Deployed production callers src/audio_kernel/ost_state.mbt::mark_track_started_strict and web/audio.js::commitStart enforce strict attempt-ID ownership before promoting any OST deck through Z3-proved kernel src/formal_kernels/ost_sfx_prove.mbt::ost_single_flight (verified by F6c and live browser bypass-negative probe)."
   covers "0dca11a1-6873-4b23-9c01-a59e7c0e40ef" digest "sha256-ears-utf8-v1:6403a121ff6f48f57b8a9510aaceb3efb5fda20ff52906b771effee089ead882"
 end
 
@@ -1288,7 +1291,7 @@ requirement ProveEqualPowerMixEnvelope:
   x-moonprove.status "proved"
   x-moonprove.target "src/formal_kernels/ost_sfx_prove.mbt::equal_power_mix_envelope"
   code_pin "src/formal_kernels/ost_sfx_prove.mbt" sha256 "c5d37c9222d63026e3e870b1c701aecd66a98e802763a8cab41f4dc749c91977" symbol "equal_power_mix_envelope"
-  code_pin "src/audio_kernel/ost_state.mbt" sha256 "33afb81f28600aa64195a5d3557b60cd50a8906177b246d6b9368e1da1f0e43b" symbol "ost_equal_power_weights"
+  code_pin "src/audio_kernel/ost_state.mbt" sha256 "458b7f1f0c42362575d82d399c98e007cea7a1807232d51a887c5aa949105ef5" symbol "ost_equal_power_weights"
   THE `equal_power_mix_envelope` SHALL PROVE "Deployed production caller src/audio_kernel/ost_state.mbt::ost_equal_power_weights routes through Z3-proved kernel src/formal_kernels/ost_sfx_prove.mbt::equal_power_mix_envelope (default + machine-int preludes)."
   covers "8229a886-7722-4480-b6df-0669260eea39" digest "sha256-ears-utf8-v1:80395c886e4deb98e5b8e50bfcbbf587c12a57474204f8d582f50cbcdc462ada"
 end
@@ -1302,7 +1305,7 @@ requirement ProveLufsTrimDelta:
   x-moonprove.status "proved"
   x-moonprove.target "src/formal_kernels/ost_sfx_prove.mbt::lufs_trim_delta"
   code_pin "src/formal_kernels/ost_sfx_prove.mbt" sha256 "c5d37c9222d63026e3e870b1c701aecd66a98e802763a8cab41f4dc749c91977" symbol "lufs_trim_delta"
-  code_pin "src/audio_kernel/mixer.mbt" sha256 "e2d99cf50d514fbb2f65b431790016f28f2126ec50f08f37051112a1cfb313f0" symbol "lufs_to_trim_gain"
+  code_pin "src/audio_kernel/mixer.mbt" sha256 "424b31d4b78003e4cc803fa2d1585b10a4dd6ef0e30ade9938fe4c1761c27415" symbol "lufs_to_trim_gain"
   THE `lufs_trim_delta` SHALL PROVE "Deployed production caller src/audio_kernel/mixer.mbt::lufs_to_trim_gain routes through Z3-proved kernel src/formal_kernels/ost_sfx_prove.mbt::lufs_trim_delta (default + machine-int preludes)."
   covers "ca3eba89-85a6-442f-bfdd-c74966c1762d" digest "sha256-ears-utf8-v1:b096bed00902dbaca85398a5db33a734614e61283d3ac9a5c496a4b068992361"
 end
@@ -1316,7 +1319,7 @@ requirement ProveHeadroomPlan:
   x-moonprove.status "proved"
   x-moonprove.target "src/formal_kernels/ost_sfx_prove.mbt::headroom_plan"
   code_pin "src/formal_kernels/ost_sfx_prove.mbt" sha256 "c5d37c9222d63026e3e870b1c701aecd66a98e802763a8cab41f4dc749c91977" symbol "headroom_plan"
-  code_pin "src/audio_kernel/mixer.mbt" sha256 "e2d99cf50d514fbb2f65b431790016f28f2126ec50f08f37051112a1cfb313f0" symbol "plan_headroom"
+  code_pin "src/audio_kernel/mixer.mbt" sha256 "424b31d4b78003e4cc803fa2d1585b10a4dd6ef0e30ade9938fe4c1761c27415" symbol "plan_headroom"
   THE `headroom_plan` SHALL PROVE "Deployed production caller src/audio_kernel/mixer.mbt::plan_headroom routes through Z3-proved kernel src/formal_kernels/ost_sfx_prove.mbt::headroom_plan (default + machine-int preludes)."
   covers "ca3eba89-85a6-442f-bfdd-c74966c1762d" digest "sha256-ears-utf8-v1:b096bed00902dbaca85398a5db33a734614e61283d3ac9a5c496a4b068992361"
 end
@@ -1330,7 +1333,7 @@ requirement ProveStepFootstepWithGrace:
   x-moonprove.status "proved"
   x-moonprove.target "src/formal_kernels/ost_sfx_prove.mbt::step_footstep_with_grace"
   code_pin "src/formal_kernels/ost_sfx_prove.mbt" sha256 "c5d37c9222d63026e3e870b1c701aecd66a98e802763a8cab41f4dc749c91977" symbol "step_footstep_with_grace"
-  code_pin "src/audio_kernel/mixer.mbt" sha256 "e2d99cf50d514fbb2f65b431790016f28f2126ec50f08f37051112a1cfb313f0" symbol "update_footsteps"
+  code_pin "src/audio_kernel/mixer.mbt" sha256 "424b31d4b78003e4cc803fa2d1585b10a4dd6ef0e30ade9938fe4c1761c27415" symbol "update_footsteps"
   THE `step_footstep_with_grace` SHALL PROVE "Deployed production caller src/audio_kernel/mixer.mbt::update_footsteps routes through Z3-proved kernel src/formal_kernels/ost_sfx_prove.mbt::step_footstep_with_grace (default + machine-int preludes)."
   covers "e0350e84-b80c-41b3-8ef8-0ccb1737eb24" digest "sha256-ears-utf8-v1:dd30ec0470ef8027a90805e6d98c27d33c47eb9537e41380d416694c2158a995"
 end
@@ -1344,7 +1347,7 @@ requirement ProveValidatePannerCoordsMm:
   x-moonprove.status "proved"
   x-moonprove.target "src/formal_kernels/ost_sfx_prove.mbt::validate_panner_coords_mm"
   code_pin "src/formal_kernels/ost_sfx_prove.mbt" sha256 "c5d37c9222d63026e3e870b1c701aecd66a98e802763a8cab41f4dc749c91977" symbol "validate_panner_coords_mm"
-  code_pin "src/audio_kernel/mixer.mbt" sha256 "e2d99cf50d514fbb2f65b431790016f28f2126ec50f08f37051112a1cfb313f0" symbol "plan_cue"
+  code_pin "src/audio_kernel/mixer.mbt" sha256 "424b31d4b78003e4cc803fa2d1585b10a4dd6ef0e30ade9938fe4c1761c27415" symbol "plan_cue"
   THE `validate_panner_coords_mm` SHALL PROVE "Deployed production caller src/audio_kernel/mixer.mbt::plan_cue routes through Z3-proved kernel src/formal_kernels/ost_sfx_prove.mbt::validate_panner_coords_mm (default + machine-int preludes)."
   covers "3c12031a-be5d-494d-849d-5f3c0d0c4c2c" digest "sha256-ears-utf8-v1:bc900459fafde2b6251c001dff2ec5a08e68f7f48e1df9a56e1a8b8f0b8ff907"
 end
@@ -1358,7 +1361,7 @@ requirement ProveListenerSyncValid:
   x-moonprove.status "proved"
   x-moonprove.target "src/formal_kernels/ost_sfx_prove.mbt::listener_sync_valid"
   code_pin "src/formal_kernels/ost_sfx_prove.mbt" sha256 "c5d37c9222d63026e3e870b1c701aecd66a98e802763a8cab41f4dc749c91977" symbol "listener_sync_valid"
-  code_pin "src/audio_kernel/mixer.mbt" sha256 "e2d99cf50d514fbb2f65b431790016f28f2126ec50f08f37051112a1cfb313f0" symbol "plan_cue"
+  code_pin "src/audio_kernel/mixer.mbt" sha256 "424b31d4b78003e4cc803fa2d1585b10a4dd6ef0e30ade9938fe4c1761c27415" symbol "plan_cue"
   THE `listener_sync_valid` SHALL PROVE "Deployed production caller src/audio_kernel/mixer.mbt::plan_cue routes through Z3-proved kernel src/formal_kernels/ost_sfx_prove.mbt::listener_sync_valid (default + machine-int preludes)."
   covers "3c12031a-be5d-494d-849d-5f3c0d0c4c2c" digest "sha256-ears-utf8-v1:bc900459fafde2b6251c001dff2ec5a08e68f7f48e1df9a56e1a8b8f0b8ff907"
 end
@@ -1372,8 +1375,9 @@ requirement ProveSfxQueueStep:
   x-moonprove.status "proved"
   x-moonprove.target "src/formal_kernels/ost_sfx_prove.mbt::sfx_queue_step"
   code_pin "src/formal_kernels/ost_sfx_prove.mbt" sha256 "c5d37c9222d63026e3e870b1c701aecd66a98e802763a8cab41f4dc749c91977" symbol "sfx_queue_step"
-  code_pin "src/audio_kernel/mixer.mbt" sha256 "e2d99cf50d514fbb2f65b431790016f28f2126ec50f08f37051112a1cfb313f0" symbol "admit_sfx_event"
-  THE `sfx_queue_step` SHALL PROVE "Deployed production caller src/audio_kernel/mixer.mbt::admit_sfx_event routes through Z3-proved kernel src/formal_kernels/ost_sfx_prove.mbt::sfx_queue_step (default + machine-int preludes)."
+  code_pin "src/audio_kernel/mixer.mbt" sha256 "424b31d4b78003e4cc803fa2d1585b10a4dd6ef0e30ade9938fe4c1761c27415" symbol "admit_sfx_event"
+  code_pin "web/audio.js" sha256 "cac5e5ccd17f1da28c7849c51cbe14996e3a283576458a21c0f8538782d2f009" symbol "_enqueueSfx"
+  THE `sfx_queue_step` SHALL PROVE "Deployed production callers src/audio_kernel/mixer.mbt::admit_sfx_event and web/audio.js::_enqueueSfx/_drainSfxQueue enforce a single authoritative bounded SFX queue through Z3-proved kernel src/formal_kernels/ost_sfx_prove.mbt::sfx_queue_step (verified by JS/Wasm-GC replay and live browser bypass-negative probe)."
   covers "e77de34b-1421-4ab3-b9a0-de4f448d80f0" digest "sha256-ears-utf8-v1:a8394ddc513e4eee74762e06114bc620b775a0e29fb1b322084982849f9a13f7"
 end
 
@@ -1386,8 +1390,8 @@ requirement ProveCombinedMixHeadroomOk:
   x-moonprove.status "proved"
   x-moonprove.target "src/formal_kernels/ost_sfx_prove.mbt::combined_mix_headroom_ok"
   code_pin "src/formal_kernels/ost_sfx_prove.mbt" sha256 "c5d37c9222d63026e3e870b1c701aecd66a98e802763a8cab41f4dc749c91977" symbol "combined_mix_headroom_ok"
-  code_pin "src/audio_kernel/mixer.mbt" sha256 "e2d99cf50d514fbb2f65b431790016f28f2126ec50f08f37051112a1cfb313f0" symbol "plan_headroom"
-  THE `combined_mix_headroom_ok` SHALL PROVE "Deployed production caller src/audio_kernel/mixer.mbt::plan_headroom validates direct OST + Web Audio combined peak headroom through Z3-proved kernel src/formal_kernels/ost_sfx_prove.mbt::combined_mix_headroom_ok (default + machine-int preludes)."
+  code_pin "src/audio_kernel/mixer.mbt" sha256 "424b31d4b78003e4cc803fa2d1585b10a4dd6ef0e30ade9938fe4c1761c27415" symbol "plan_headroom"
+  THE `combined_mix_headroom_ok` SHALL PROVE "Deployed production caller src/audio_kernel/mixer.mbt::plan_headroom proves two-deck equal-power direct OST (329 milli) plus polyphony-normalized 4-voice SFX + 3-bed ambience Web Audio sum (550 milli) stays <= 880 milli through Z3-proved kernel src/formal_kernels/ost_sfx_prove.mbt::combined_mix_headroom_ok (default + machine-int preludes)."
   covers "ca3eba89-85a6-442f-bfdd-c74966c1762d" digest "sha256-ears-utf8-v1:b096bed00902dbaca85398a5db33a734614e61283d3ac9a5c496a4b068992361"
 end
 
