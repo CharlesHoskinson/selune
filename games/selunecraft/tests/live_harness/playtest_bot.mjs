@@ -1171,21 +1171,22 @@ async function runEnduranceBot(opts) {
       await page.keyUp("Space");
     }
 
-    // 4b. Walk uphill onto dry Moonmeadow ground (y >= 17.5, clear of water table!) before
-    //     verifying real covered cave (`skyLight <= 4`): dig 3-4 blocks down with Stone Pickaxe (Digit2),
-    //     aim at upper burrow wall (+0.85), place mined dirt/stone overhead from Digit6 -> skyLight = 0,
-    //     then break overhead cap and jump-place back onto dry open ground!
+    // 4b. Walk uphill onto dry Moonmeadow high ground (y >= 19.0, well above y=15 water table!) before
+    //     verifying real covered cave (`skyLight <= 4`): dig 4 blocks down with Stone Pickaxe (Digit2),
+    //     aim at upper burrow wall (+1.05), place mined dirt/stone overhead -> skyLight = 0,
+    //     then break overhead cap and climb back onto dry open ground!
+    await dismissPauseOrDeath(page);
     const preCavePos = getPos(await sampleDebugSnapshot(page));
-    if (Number.isFinite(preCavePos.x) && (preCavePos.y < 17.2 || Math.hypot(preCavePos.x - 32, preCavePos.z - 72) < 16)) {
+    if (Number.isFinite(preCavePos.x) && (preCavePos.y < 19.0 || Math.hypot(preCavePos.x - 32, preCavePos.z - 72) < 18)) {
       await steerToYaw(page, Math.atan2(54 - preCavePos.x, 54 - preCavePos.z), 800);
       await page.keyDown("ControlLeft");
       await page.keyDown("KeyW");
-      const uphillEnd = performance.now() + 2600;
+      const uphillEnd = performance.now() + 5200;
       while (performance.now() < uphillEnd) {
         await sleep(160);
         const us = await sampleDebugSnapshot(page);
         const up = getPos(us);
-        if (!us?.fallbackPos?.inWater && Number.isFinite(up.y) && up.y >= 17.5 && Math.hypot(up.x - 32, up.z - 72) >= 16) {
+        if (!us?.fallbackPos?.inWater && Number.isFinite(up.y) && up.y >= 19.0 && Math.hypot(up.x - 32, up.z - 72) >= 18) {
           break;
         }
         await page.keyPress("Space", { holdMs: 85 });
@@ -1210,7 +1211,7 @@ async function runEnduranceBot(opts) {
       await setPitchTarget(page, -1.48, 2200);
       const yStart = getPos(await sampleDebugSnapshot(page)).y;
       await page.mouseDown(canvasCenter.x, canvasCenter.y, { button: "left", buttons: 1 });
-      const digDeadline = performance.now() + 6500;
+      const digDeadline = performance.now() + 7500;
       let lastDigY = yStart;
       let staleDigTicks = 0;
       while (performance.now() < digDeadline) {
@@ -1664,7 +1665,21 @@ async function runEnduranceBot(opts) {
     timeline.endPhase(p6Rec, kbAfter?.gameNowMs ?? null, phase6_yaw_sweeps);
 
     // Close active music interval with a 250 ms margin before browser teardown silence
-    if (Number.isFinite(kbAfter?.gameNowMs)) {
+    // If a 4.0 s dual-deck OST crossfade is currently in flight, wait for it to finish cleanly
+    // before ending the active music window & closing Chromium so the PipeWire WAV captures the full fade.
+    const preEndSnap = await sampleDebugSnapshot(page);
+    const xfHist = Array.isArray(preEndSnap?.audio?.ostCrossfadeHistory) ? preEndSnap.audio.ostCrossfadeHistory : [];
+    const lastXf = xfHist.length > 0 ? xfHist[xfHist.length - 1] : null;
+    if (lastXf && Number.isFinite(lastXf.endPerfMs) && Number.isFinite(preEndSnap?.gameNowMs)) {
+      const remMs = (lastXf.endPerfMs + 450) - preEndSnap.gameNowMs;
+      if (remMs > 0 && remMs < 5500) {
+        await sleep(Math.ceil(remMs));
+      }
+    }
+    const endActiveSnap = await sampleDebugSnapshot(page);
+    if (Number.isFinite(endActiveSnap?.gameNowMs)) {
+      timeline.endActiveMusic({ reason: "endurance_complete", gameMonoMs: endActiveSnap.gameNowMs - 250 });
+    } else if (Number.isFinite(kbAfter?.gameNowMs)) {
       timeline.endActiveMusic({ reason: "endurance_complete", gameMonoMs: kbAfter.gameNowMs - 250 });
     }
 
