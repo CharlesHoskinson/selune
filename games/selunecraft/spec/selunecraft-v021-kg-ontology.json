@@ -1,8 +1,8 @@
 {
-  "ontology_version": 7,
+  "ontology_version": 8,
   "ranking_profile": "default",
   "source_id": "selunecraft://v0.2.1/sol-spec",
-  "source_rev": "c6f9427+clean-receipts-r6",
+  "source_rev": "7a879a8+clean-receipts-r7",
   "classes": [
     {
       "id": "Artifact"
@@ -981,18 +981,18 @@
         "speaker_monitor": "OPEN_HOST_REQUIRED",
         "pcm_1024_clip": 0,
         "pcm_2048_clip": 0,
-        "pcm_1024_headroom_margin_db": 7.215,
-        "pcm_2048_headroom_margin_db": 7.165,
+        "pcm_1024_headroom_margin_db": 7.307,
+        "pcm_2048_headroom_margin_db": 6.894,
         "stream_binding": true,
         "pid_in_launched_tree": true,
         "native_replay_verified": true,
-        "sink_pw_node_id": 140,
-        "bound_chromium_node_ids_1024": "[134, 159]",
-        "bound_chromium_node_ids_2048": "[134, 159]",
+        "sink_pw_node_id": 132,
+        "bound_chromium_node_ids_1024": "[134, 143]",
+        "bound_chromium_node_ids_2048": "[77, 134, 143]",
         "bound_chromium_coverage_complete": true,
         "missing_bound_chromium_node_ids": "[]",
-        "latest_receipt": "rcpt:live-host-r6",
-        "commit": "c6f9427b8a4a77eeede7595b18a11ad67b3ddda5"
+        "latest_receipt": "rcpt:live-host-r7",
+        "commit": "7a879a8a2376f0402325e0bb464a7191ac6c7a35"
       }
     },
     {
@@ -1173,12 +1173,12 @@
     {
       "id": "rcpt:moon-prove-53x2",
       "class_id": "VerificationReceipt",
-      "label": "moon prove formal_kernels Receipt (8/8 survival + 53/53 formal_kernels default + machine-int, clean tree r6)",
+      "label": "moon prove formal_kernels Receipt (8/8 survival + 53/53 formal_kernels default + machine-int, clean tree r7)",
       "props": {
         "artifact_path": "games/selunecraft/src/formal_kernels/moon-prove.receipt.txt",
-        "sha256": "cfc3dc5231fb396d72e8fd1564eb9f638857248ae0a0d39e99c7141a5c369545",
-        "commit": "c6f9427b8a4a77eeede7595b18a11ad67b3ddda5",
-        "tree": "859e1b555bd7c7d98c63da5260d53402aab733c3",
+        "sha256": "deb510c505e40faa8e043597919f0b189d5d106228470cc17ed97d946a32006f",
+        "commit": "7a879a8a2376f0402325e0bb464a7191ac6c7a35",
+        "tree": "51e7796adcfd1aa2a7f2de1d09287dc15c6878e2",
         "survival_goals": 8,
         "default_goals": 53,
         "machine_int_goals": 53,
@@ -1189,17 +1189,17 @@
     {
       "id": "rcpt:mars-114-rows",
       "class_id": "VerificationReceipt",
-      "label": "MARS 1.0 Ledger SeluneCraftV2 (114 rows, 72 native code_pin directives / 68 unique triples, 0 diagnostics, r6)",
+      "label": "MARS 1.0 Ledger SeluneCraftV2 (114 rows, 72 native code_pin directives / 68 unique triples, 0 diagnostics, r7)",
       "props": {
         "artifact_path": "games/selunecraft/obligations.mars",
-        "sha256": "a1c2c95d0b0bf1405be15d471e6f7fbe1e9e142912ffb3407e3128f6926b7d30",
+        "sha256": "f005831c63dc5ecb9470badab69f5bfb20211af286ab72ae98c066e692f70fc9",
         "rows": 114,
         "native_code_pins": 72,
         "unique_code_pin_triples": 68,
         "diagnostics": 0,
         "negative_controls": "MARS-E052+MARS-E056",
-        "commit": "c6f9427b8a4a77eeede7595b18a11ad67b3ddda5",
-        "tree": "859e1b555bd7c7d98c63da5260d53402aab733c3"
+        "commit": "7a879a8a2376f0402325e0bb464a7191ac6c7a35",
+        "tree": "51e7796adcfd1aa2a7f2de1d09287dc15c6878e2"
       }
     },
     {
@@ -1586,6 +1586,99 @@
         "faults_passed": 9,
         "passed": true,
         "faults_total": 9
+      }
+    },
+    {
+      "id": "rcpt:verify-mbt-r7",
+      "class_id": "VerificationReceipt",
+      "label": "Pure-MoonBit verify_mbt E2E Receipt r7 (clean tree, strict static CSP 0 violations, fault hooks absent)",
+      "props": {
+        "artifact_path": "games/selunecraft/spec/receipts/verify-mbt-e2e-r7.txt",
+        "sha256": "c82287dcc67ce6dd7791bed39909de757fe6a763e562460c81995c8ca8bba804",
+        "commit": "7a879a8a2376f0402325e0bb464a7191ac6c7a35",
+        "tree": "51e7796adcfd1aa2a7f2de1d09287dc15c6878e2",
+        "git_dirty": false,
+        "passed": true
+      }
+    },
+    {
+      "id": "rcpt:kernel-bypass-r7",
+      "class_id": "VerificationReceipt",
+      "label": "Kernel Adapter Replay, Browser Bypass-Negative & Shipped Adversarial Receipt r7 (20/20 PASS incl. sustained DOM 5.5-6.5 ms <= 8 ms)",
+      "props": {
+        "artifact_path": "games/selunecraft/spec/receipts/kernel-bypass-replay-r7.txt",
+        "sha256": "f5c935f676d2616c7aa29d13d904b103bf7c5ce6bd853e53b1de93a1579ed7bc",
+        "commit": "7a879a8a2376f0402325e0bb464a7191ac6c7a35",
+        "tree": "51e7796adcfd1aa2a7f2de1d09287dc15c6878e2",
+        "git_dirty": false,
+        "checks_passed": 20,
+        "checks_total": 20,
+        "cold_cache_6ms_max_combined_ms": 6.308,
+        "cold_cache_7p5ms_max_combined_ms": 7.515,
+        "cold_cache_sustained_5p75ms_max_combined_ms": 6.491,
+        "cold_cache_sustained_6p5ms_max_combined_ms": 7.17,
+        "passed": true
+      }
+    },
+    {
+      "id": "rcpt:pcm-replay-r7",
+      "class_id": "VerificationReceipt",
+      "label": "Fail-Closed Native 10 ms PipeWire 1024+2048 PCM & Per-Frame/Per-Slice Replay v3 Artifact r7 (verified via --verify-replay)",
+      "props": {
+        "artifact_path": "games/selunecraft/spec/receipts/live-playtest-pcm-replay-r7.json",
+        "sha256": "ea0ce006a437941fd7f340cf3c65917b4f2366cdb4a20a454654c814a1194ab5",
+        "commit": "7a879a8a2376f0402325e0bb464a7191ac6c7a35",
+        "tree": "51e7796adcfd1aa2a7f2de1d09287dc15c6878e2",
+        "git_dirty": false,
+        "expected_profile": "host_virtual_sink",
+        "native_windows_1024": 7836,
+        "native_windows_2048": 8127,
+        "recomputed_headroom_1024_db": 7.307,
+        "recomputed_headroom_2048_db": 6.894,
+        "frame_samples": 8670,
+        "dom_samples": 8854,
+        "slice_trace_count": 58,
+        "reported_autosave_slice_count": 58,
+        "reported_autosave_commit_count": 30,
+        "derived_max_combined_ms": 4.6,
+        "bound_chromium_coverage_complete": true,
+        "passed": true
+      }
+    },
+    {
+      "id": "rcpt:live-host-r7",
+      "class_id": "VerificationReceipt",
+      "label": "Tier-3 Live Host Playtest Receipt r7 (clean tree, exit=0, full bound PipeWire coverage + exact Catmull-Rom + RTX GPU + F1-F9)",
+      "props": {
+        "artifact_path": "games/selunecraft/spec/receipts/live-playtest-host-receipt-r7.json",
+        "sha256": "af7e47d4dfbcf939f2fd231f085c1c5e6c977f9b93d307920e7a9471f11f854c",
+        "summary_receipt_path": "games/selunecraft/spec/receipts/live-playtest-host-r7.receipt.txt",
+        "summary_receipt_sha256": "78bcdbad5ab1450e087ff555046abcec010fef1246f901e94bbb00ff3ec4802e",
+        "ci_receipt_path": "games/selunecraft/spec/receipts/live-playtest-ci-receipt-r7.json",
+        "ci_receipt_sha256": "e8e1a3eacab147b5aeb6274105765caa04c3748ce2635b433e5aecbfce7e6347",
+        "commit": "7a879a8a2376f0402325e0bb464a7191ac6c7a35",
+        "tree": "51e7796adcfd1aa2a7f2de1d09287dc15c6878e2",
+        "git_dirty": false,
+        "host_claim_closed": false,
+        "pcm_1024_headroom_margin_db": 7.307,
+        "pcm_2048_headroom_margin_db": 6.894,
+        "sink_pw_node_id": 132,
+        "bound_chromium_node_ids": "[134, 143] / [77, 134, 143]",
+        "bound_chromium_coverage_complete": true,
+        "gpu_p95_ms": 10.5,
+        "gpu_p99_ms": 11.1,
+        "gpu_max_ms": 34.6,
+        "max_frame_dom_ms": {
+          "type": "float",
+          "value": "4.0"
+        },
+        "max_combined_save_dom_ms": 4.6,
+        "pacing_window_start_perf_ms": 2545.8,
+        "autosave_slice_count": 58,
+        "slice_trace_count": 58,
+        "faults_passed": 9,
+        "faults_total": 9,
+        "passed": true
       }
     }
   ],
@@ -3642,6 +3735,111 @@
     },
     {
       "src": "rcpt:live-host-r6",
+      "dst": "ev:physical_host_input",
+      "rel": "records_open_evidence"
+    },
+    {
+      "src": "rcpt:verify-mbt-r7",
+      "dst": "spec:sol-v021",
+      "rel": "verifies_spec"
+    },
+    {
+      "src": "rcpt:verify-mbt-r7",
+      "dst": "ev:trusted_chromium_input",
+      "rel": "verifies_evidence"
+    },
+    {
+      "src": "rcpt:verify-mbt-r7",
+      "dst": "ev:in_page_audio_meter",
+      "rel": "verifies_evidence"
+    },
+    {
+      "src": "rcpt:kernel-bypass-r7",
+      "dst": "spec:sol-v021",
+      "rel": "verifies_spec"
+    },
+    {
+      "src": "rcpt:kernel-bypass-r7",
+      "dst": "mp:nav_lock_policy",
+      "rel": "verifies_formal"
+    },
+    {
+      "src": "rcpt:kernel-bypass-r7",
+      "dst": "mp:audio_reduce_event",
+      "rel": "verifies_formal"
+    },
+    {
+      "src": "rcpt:kernel-bypass-r7",
+      "dst": "mp:audio_probe_step",
+      "rel": "verifies_formal"
+    },
+    {
+      "src": "rcpt:kernel-bypass-r7",
+      "dst": "mp:audio_next_action",
+      "rel": "verifies_formal"
+    },
+    {
+      "src": "rcpt:kernel-bypass-r7",
+      "dst": "mp:audio_prompt_visible",
+      "rel": "verifies_formal"
+    },
+    {
+      "src": "rcpt:kernel-bypass-r7",
+      "dst": "mp:ost_single_flight",
+      "rel": "verifies_formal"
+    },
+    {
+      "src": "rcpt:kernel-bypass-r7",
+      "dst": "mp:sfx_queue_step",
+      "rel": "verifies_formal"
+    },
+    {
+      "src": "rcpt:kernel-bypass-r7",
+      "dst": "mp:combined_mix_headroom_ok",
+      "rel": "verifies_formal"
+    },
+    {
+      "src": "rcpt:kernel-bypass-r7",
+      "dst": "mp:budgeted_slice_admit",
+      "rel": "verifies_formal"
+    },
+    {
+      "src": "rcpt:pcm-replay-r7",
+      "dst": "spec:sol-v021",
+      "rel": "verifies_spec"
+    },
+    {
+      "src": "rcpt:pcm-replay-r7",
+      "dst": "ev:host_pipewire_pcm",
+      "rel": "verifies_evidence"
+    },
+    {
+      "src": "rcpt:live-host-r7",
+      "dst": "spec:sol-v021",
+      "rel": "verifies_spec"
+    },
+    {
+      "src": "rcpt:live-host-r7",
+      "dst": "ev:reducer_injection",
+      "rel": "verifies_evidence"
+    },
+    {
+      "src": "rcpt:live-host-r7",
+      "dst": "ev:trusted_chromium_input",
+      "rel": "verifies_evidence"
+    },
+    {
+      "src": "rcpt:live-host-r7",
+      "dst": "ev:in_page_audio_meter",
+      "rel": "verifies_evidence"
+    },
+    {
+      "src": "rcpt:live-host-r7",
+      "dst": "ev:host_pipewire_pcm",
+      "rel": "verifies_evidence"
+    },
+    {
+      "src": "rcpt:live-host-r7",
       "dst": "ev:physical_host_input",
       "rel": "records_open_evidence"
     }

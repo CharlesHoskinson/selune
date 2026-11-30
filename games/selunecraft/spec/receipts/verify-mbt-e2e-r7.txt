@@ -1,0 +1,16 @@
+SUITE verify_mbt_e2e
+REPO moonbit-agentic-platform
+COMMIT 7a879a8a2376f0402325e0bb464a7191ac6c7a35
+TREE 51e7796adcfd1aa2a7f2de1d09287dc15c6878e2
+GIT_DIRTY false
+TIMESTAMP_UTC 2026-11-30T18:26:26Z
+
+[PASS] JS syntax (7 files) + Wasm-GC artifact verified
+[PASS] Audio manifest.json (26/26 48 kHz core cues, 4 spatial) + OST manifest.json (10/10 48 kHz tracks, bytes + SHA-256 verified)
+[PASS] 256x256 8x8 atlas (32 blocks + 4 crack decals) + stride-10/11 + 49/49 chunks (75775 quads)
+[PASS] play.sh bash syntax & --help contract verified
+[PASS] Headless Chromium WebGL2 verified: Launcher + Game (49/49 chunks, 9 passes, 26/26 MP3 HTTP 200, 26/26 cues decoded, 3-bus equalpower mixer, pre-limiter headroom & listener/queue invariants, strict CSP 0 violations, IndexedDB two-tab CAS/offline/SHA-256 backups, Jenevelle Dialog/FocusTrap/Tabs/Menu/Toast/XSS/Remount, 0 errors)
+
+ALL SELUNECRAFT v2 PURE-MOONBIT WEB & LAUNCHER CHECKS PASSED!
+
+PASS verify_mbt_e2e
