@@ -14,7 +14,7 @@ test "SC2-SFX-005: sign-correct LUFS trim via lufs_trim_delta, compressor limite
   assert_eq(COMPRESSOR_RELEASE_SEC, 0.08)
   assert_eq(MASTER_MAX_GAIN, 1.0)
   assert_eq(POST_COMPRESSOR_BOOST, 1.0)
-  assert_eq(FOOTSTEP_GAIN, 0.58)
+  assert_eq(FOOTSTEP_GAIN, 0.80)
   assert_true(FOOTSTEP_GAIN >= CUE_GAIN_FLOOR)
 
   // Quiet cues receive positive trim (> 1.0); loud cues receive negative trim (< 1.0); strictly monotone

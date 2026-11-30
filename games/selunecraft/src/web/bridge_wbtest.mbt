@@ -936,8 +936,8 @@ test "SOL-R1-01/02/06/08/12: deployed formal kernel exports, headroom plan, atte
   // 10. Conservative 2-deck + polyphony-normalized headroom plan fields (`SOL-R1-02`)
   assert_true(hr.contains("\"sfxMaxConcurrentVoices\":4"))
   assert_true(hr.contains("\"directOstTwoDeckPeakLinear\":0.329"))
-  assert_true(hr.contains("\"webaudioWorstCasePeakLinear\":0.55"))
-  assert_true(hr.contains("\"combinedPeakLinear\":0.879"))
+  assert_true(hr.contains("\"webaudioWorstCasePeakLinear\":0.547"))
+  assert_true(hr.contains("\"combinedPeakLinear\":0.876"))
 
   // 11. Shared frame_seq DOM accumulation & timestamp tracking (`SOL-R1-04` / `Fable N-3`)
   mc_host_reset_pacing_peaks()

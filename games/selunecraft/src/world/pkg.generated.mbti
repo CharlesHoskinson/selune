@@ -282,7 +282,9 @@ pub fn World::get_sky_light(Self, Int32, Int32, Int32) -> Int32
 pub fn World::is_solid_at(Self, Int32, Int32, Int32) -> Bool
 pub fn World::is_starroot_bed_watered(Self, Int32, Int32, Int32) -> Bool
 pub fn World::is_walkable_path(Self, Int32, Int32, Int32, Int32, Int32, Int32, goal_radius? : Int32) -> Bool
+pub fn World::legacy_world_hash(Self) -> UInt64
 pub fn World::mark_all_dirty(Self) -> Unit
+pub fn World::matches_saved_world_hash(Self, String) -> Bool
 pub fn World::pending_update_count(Self) -> Int32
 pub fn World::place_door(Self, Int32, Int32, Int32, Int32) -> Bool
 pub fn World::place_expedition_sites(Self) -> ExpeditionLayout

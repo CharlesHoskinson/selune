@@ -10,6 +10,8 @@ pub const AIR_CUTOFF_HZ : Double = 22000.0
 
 pub const AMBIENCE_CAVE_TAU_SEC : Double = 0.35
 
+pub const AMBIENCE_MAX_SUM_PEAK_LINEAR : Double = 0.495
+
 pub const AMBIENCE_PROC_TAU_SEC : Double = 0.25
 
 pub const AMBIENCE_SHRINE_TAU_SEC : Double = 0.25
@@ -18,11 +20,11 @@ pub const AMBIENCE_WIND_TAU_SEC : Double = 0.35
 
 pub const AUDIBLE_RMS_THRESHOLD : Double = 0.001
 
-pub const BUS_BASE_GAIN_AMBIENCE : Double = 0.65
+pub const BUS_BASE_GAIN_AMBIENCE : Double = 0.15
 
 pub const BUS_BASE_GAIN_MUSIC : Double = 0.72
 
-pub const BUS_BASE_GAIN_SFX : Double = 0.80
+pub const BUS_BASE_GAIN_SFX : Double = 0.56
 
 pub const BUS_REF_LUFS_AMBIENCE : Double = -24.0
 
@@ -64,7 +66,7 @@ pub const DEFAULT_VOL_MUSIC : Double = 0.75
 
 pub const DEFAULT_VOL_SFX : Double = 0.90
 
-pub const DIRECT_OST_MAX_VOLUME : Double = 0.34
+pub const DIRECT_OST_MAX_VOLUME : Double = 0.28
 
 pub const DUCK_ATTACK_SEC : Double = 0.015
 
@@ -78,7 +80,7 @@ pub const DUCK_RELEASE_SEC : Double = 0.18
 
 pub const FOOTSTEP_AIR_GRACE_FRAMES : Int32 = 4
 
-pub const FOOTSTEP_GAIN : Double = 0.58
+pub const FOOTSTEP_GAIN : Double = 0.80
 
 pub const FOOTSTEP_PITCH_MIN : Double = 0.92
 
@@ -102,6 +104,8 @@ pub const OST_ALBUM_SUBTITLE : String = "Ten Luminous Chapters from Selûne's Li
 
 pub const OST_ALBUM_TITLE : String = "The Silk of Seven Stars"
 
+pub const OST_ASSET_MAX_PEAK_LINEAR : Double = 0.830
+
 pub const OST_CAVE_MAX_SKY_LIGHT : Int32 = 4
 
 pub const OST_CHURN_MAX_ADAPTIVE_60S : Int32 = 3
@@ -111,6 +115,8 @@ pub const OST_CHURN_MAX_BIOME_60S : Int32 = 2
 pub const OST_CHURN_WINDOW_MS : Double = 60000.0
 
 pub const OST_CONFIRM_MS : Double = 6000.0
+
+pub const OST_CROSSFADE_PEAK_SUM : Double = 1.415
 
 pub const OST_DEFAULT_CROSSFADE_SEC : Double = 4.0
 
@@ -150,7 +156,11 @@ pub const POST_COMPRESSOR_BOOST : Double = 1.0
 
 pub const SFX_EVENT_TTL_MS : Double = 350.0
 
+pub const SFX_MAX_CONCURRENT_VOICES : Int32 = 4
+
 pub const SFX_PEAK_CEILING_DBTP : Double = -1.5
+
+pub const SFX_PEAK_CEILING_LINEAR : Double = 0.842
 
 pub const SFX_QUEUE_DEFAULT_CAP : Int32 = 16
 
@@ -482,7 +492,11 @@ pub(all) struct HeadroomPlan {
   limiter_release_sec : Double
   direct_ost_max_volume : Double
   sfx_bus_base_gain : Double
+  ambience_bus_base_gain : Double
   sfx_peak_ceiling_dbtp : Double
+  sfx_max_concurrent_voices : Int32
+  direct_ost_two_deck_peak_linear : Double
+  webaudio_worst_case_peak_linear : Double
   combined_peak_linear : Double
   valid : Bool
 }
@@ -587,6 +601,7 @@ pub(all) struct OstPlaylistState {
   mut next_attempt_id : Int32
   mut pending_attempt_id : Int32
   mut issued_start_attempt_id : Int32
+  mut active_attempt_id : Int32
   mut pending_track_id : String?
   mut pending_crossfade_sec : Double
   mut pending_is_adaptive_switch : Bool
@@ -608,11 +623,15 @@ pub fn OstPlaylistState::find_track_index(Self, String) -> Int32?
 pub fn OstPlaylistState::has_rendered_ost(Self, String) -> Bool
 pub fn OstPlaylistState::info(Self) -> OstInfoSnapshot
 pub fn OstPlaylistState::is_fade_active(Self, Double) -> Bool
+pub fn OstPlaylistState::issue_owned_play(Self, String, Double, replace_pending? : Bool) -> OstPlaybackAction
 pub fn OstPlaylistState::mark_all_tracks_rendered(Self) -> Unit
 pub fn OstPlaylistState::mark_track_failed(Self, attempt_id? : Int32, track_id? : String) -> Unit
+pub fn OstPlaylistState::mark_track_failed_strict(Self, Int32, track_id? : String) -> Bool
 pub fn OstPlaylistState::mark_track_rendered(Self, String, target_lufs? : Double?) -> Unit
 pub fn OstPlaylistState::mark_track_started(Self, String, attempt_id? : Int32, now_ms? : Double?) -> Unit
+pub fn OstPlaylistState::mark_track_started_strict(Self, String, Int32, now_ms? : Double?) -> Bool
 pub fn OstPlaylistState::mark_track_stopped(Self, track_id? : String) -> Unit
+pub fn OstPlaylistState::mark_track_stopped_strict(Self, Int32, track_id? : String) -> Bool
 pub fn OstPlaylistState::new() -> Self
 pub fn OstPlaylistState::on_track_ended(Self, Bool, ended_track_id? : String) -> OstPlaybackAction
 pub fn OstPlaylistState::seed_initial_track(Self, String) -> Unit

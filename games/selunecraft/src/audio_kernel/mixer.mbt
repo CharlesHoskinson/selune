@@ -54,7 +54,7 @@ pub const MUSIC_CROSSFADE_SEC : Double = 4.0
 pub const FOOTSTEP_STRIDE_BLOCKS : Double = 1.65
 
 ///|
-pub const FOOTSTEP_GAIN : Double = 0.58
+pub const FOOTSTEP_GAIN : Double = 0.80
 
 ///|
 pub const CUE_GAIN_FLOOR : Double = 0.35
@@ -108,10 +108,10 @@ pub const STEP_INTERVAL_WALK_MS : Double = 330.0
 pub const BUS_BASE_GAIN_MUSIC : Double = 0.72
 
 ///|
-pub const BUS_BASE_GAIN_AMBIENCE : Double = 0.36
+pub const BUS_BASE_GAIN_AMBIENCE : Double = 0.15
 
 ///|
-pub const BUS_BASE_GAIN_SFX : Double = 0.44
+pub const BUS_BASE_GAIN_SFX : Double = 0.56
 
 ///|
 pub const DIRECT_OST_MAX_VOLUME : Double = 0.28
@@ -471,11 +471,11 @@ pub fn compute_headroom_plan(
     1000.0,
   ).to_int()
   // 2) Polyphony-normalized concurrent Web Audio SFX voices (sum of voice gains <= BUS_BASE_GAIN_SFX,
-  //    each voice capped at -1.5 dBTP = 0.842): ceil(master * 0.44 * 0.842 * 1000) = 371 milli
+  //    each voice capped at -1.5 dBTP = 0.842): ceil(master * 0.56 * 0.842 * 1000) = 472 milli
   let webaudio_sfx_peak_milli = @math.ceil(
     pre_master * BUS_BASE_GAIN_SFX * SFX_PEAK_CEILING_LINEAR * 1000.0,
   ).to_int()
-  // 3) All 3 simultaneous ambience beds at max proximity: ceil(master * 0.36 * 0.495 * 1000) = 179 milli
+  // 3) All 3 simultaneous ambience beds at max proximity: ceil(master * 0.15 * 0.495 * 1000) = 75 milli
   let webaudio_amb_peak_milli = @math.ceil(
     pre_master * BUS_BASE_GAIN_AMBIENCE * AMBIENCE_MAX_SUM_PEAK_LINEAR * 1000.0,
   ).to_int()
@@ -2538,7 +2538,7 @@ pub fn AudioMixerKernel::plan_frame_event(
 /// Accumulates horizontal travel distance via `@formal_kernels.step_footstep_with_grace`
 /// with a 4-frame airborne grace window (retaining stride across 1-block step-downs
 /// and resetting on sustained airborne/flying state) and emits a material footstep cue
-/// every `1.65` blocks with `[0.92, 1.08]` pitch jitter and `FOOTSTEP_GAIN = 0.58`.
+/// every `1.65` blocks with `[0.92, 1.08]` pitch jitter and `FOOTSTEP_GAIN = 0.80`.
 pub fn AudioMixerKernel::update_footsteps(
   self : AudioMixerKernel,
   horiz_dist : Double,

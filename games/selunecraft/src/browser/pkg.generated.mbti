@@ -212,6 +212,8 @@ pub fn win_on_storage_handle((String) -> Unit) -> Int32
 
 pub fn win_queue_microtask(() -> Unit) -> Unit
 
+pub fn win_request_animation_frame(() -> Unit) -> Unit
+
 pub fn win_set_interval(Int32, () -> Unit) -> Unit
 
 pub fn win_set_interval_handle(Int32, () -> Unit) -> Int32

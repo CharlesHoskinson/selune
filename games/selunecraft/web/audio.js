@@ -463,7 +463,7 @@ export class SoundMixer {
     if (m <= 0 || mu <= 0) return 0;
     const maxDirect = Number.isFinite(this._headroomPlan?.directOstMaxVolume)
       ? this._headroomPlan.directOstMaxVolume
-      : 0.34;
+      : 0.28;
     return clamp(m * mu * clamp(trim, 0.25, 0.95) * 0.72, 0, maxDirect);
   }
 
@@ -2356,7 +2356,16 @@ export class SoundMixer {
     }
   }
 
-  _registerActiveSfxVoice(gainNode, baseGain, stopFn) {
+  _registerActiveSfxVoice(cueId, gainNode, baseGain, stopFn) {
+    // Choke any active voice of the same cueId (e.g. rapid mining stages or footsteps) so repeated
+    // hits do not self-attenuate by -6 dB against their own decaying tail while strictly keeping
+    // the sum of concurrent voice gains <= single-voice ceiling (`SOL-R1-02`).
+    for (const existing of Array.from(this._activeSfxVoices)) {
+      if (existing.cueId === cueId) {
+        this._activeSfxVoices.delete(existing);
+        try { existing.stopFn(); } catch {}
+      }
+    }
     const maxVoices = Math.max(1, this._headroomPlan?.sfxMaxConcurrentVoices || 4);
     while (this._activeSfxVoices.size >= maxVoices) {
       const oldest = this._activeSfxVoices.values().next().value;
@@ -2364,7 +2373,7 @@ export class SoundMixer {
       this._activeSfxVoices.delete(oldest);
       try { oldest.stopFn(); } catch {}
     }
-    const entry = { gainNode, baseGain, stopFn };
+    const entry = { cueId, gainNode, baseGain, stopFn };
     this._activeSfxVoices.add(entry);
     this._rescaleActiveSfxVoices();
     return entry;
@@ -2506,7 +2515,7 @@ export class SoundMixer {
     if (pan) { src.connect(pan); pan.connect(cg); } else { src.connect(cg); }
     cg.connect(bus);
     // Polyphony-normalized voice registration guarantees sum of concurrent SFX voice gains <= single-voice ceiling (`SOL-R1-02`).
-    const voiceEntry = this._registerActiveSfxVoice(cg, baseGain, () => {
+    const voiceEntry = this._registerActiveSfxVoice(cmd.cueId, cg, baseGain, () => {
       try { src.stop(); } catch {}
       try { src.disconnect(); pan?.disconnect(); cg.disconnect(); } catch {}
     });

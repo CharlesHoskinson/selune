@@ -7,11 +7,11 @@ fn approx_eq(a : Double, b : Double, eps~ : Double = 1.0e-6) -> Bool {
 test "bus constants, LUFS trim clamping [0.18, 1.5], OST trim clamping [0.35, 1.15], and dB floor" {
   let base = bus_base_gains()
   assert_eq(base.music, 0.72)
-  assert_eq(base.ambience, 0.36)
-  assert_eq(base.sfx, 0.44)
+  assert_eq(base.ambience, 0.15)
+  assert_eq(base.sfx, 0.56)
   assert_eq(bus_base_gain(Music), 0.72)
-  assert_eq(bus_base_gain(Ambience), 0.36)
-  assert_eq(bus_base_gain(Sfx), 0.44)
+  assert_eq(bus_base_gain(Ambience), 0.15)
+  assert_eq(bus_base_gain(Sfx), 0.56)
 
   let refs = bus_ref_lufs_table()
   assert_eq(refs.music, -23.0)
@@ -210,7 +210,7 @@ test "footstep stride accumulation, accumulator cap, airborne reset, pitch jitte
   assert_eq(k.update_footsteps(0.84, ground_block_id=3), None)
   assert_true(approx_eq(k.walk_accum, 1.64))
 
-  // Crossing 1.65 emits step_stone with gain = trim(-20 LUFS) * FOOTSTEP_GAIN (0.58) and remainder 0.09
+  // Crossing 1.65 emits step_stone with gain = trim(-20 LUFS) * FOOTSTEP_GAIN (0.80) and remainder 0.09
   let cmd = k
     .update_footsteps(0.10, ground_block_id=3, unit_jitter=Some(0.25))
     .unwrap()

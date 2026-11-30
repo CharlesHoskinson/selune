@@ -259,7 +259,11 @@ pub fn mc_gear_shader(String) -> String
 
 pub fn mc_held_gear_id() -> Int32
 
+pub fn mc_host_report_frame_dom(Int32, Double, Double) -> Unit
+
 pub fn mc_host_report_frame_dom_ms(Double) -> Unit
+
+pub fn mc_host_reset_pacing_peaks() -> Unit
 
 pub fn mc_init(Int32) -> String
 

@@ -7908,8 +7908,8 @@ var _M0MP49hoskinson11selunecraft3src13audio__kernel16AudioMixerKernel15plan__ui
 var _M0MP49hoskinson11selunecraft3src13audio__kernel16AudioMixerKernel26plan__frame__event_2einnerN6recordS15171 = new _M0TPC16string10StringView("step_", 0, 5);
 var _M0FP49hoskinson11selunecraft3src15formal__kernels27step__footstep__with__graceN5tupleS14364 = { _0: 0, _1: 0, _2: false };
 var _M0FP49hoskinson11selunecraft3src15formal__kernels27step__footstep__with__graceN5tupleS14365 = { _0: 0, _1: 4, _2: false };
-var _M0MP49hoskinson11selunecraft3src13audio__kernel16AudioMixerKernel25update__footsteps_2einnerN6constrS15187 = new _M0DTPC16option6OptionGdE4Some(0.58);
-var _M0MP49hoskinson11selunecraft3src13audio__kernel16AudioMixerKernel18play__step_2einnerN6constrS15227 = new _M0DTPC16option6OptionGdE4Some(0.58);
+var _M0MP49hoskinson11selunecraft3src13audio__kernel16AudioMixerKernel25update__footsteps_2einnerN6constrS15187 = new _M0DTPC16option6OptionGdE4Some(0.8);
+var _M0MP49hoskinson11selunecraft3src13audio__kernel16AudioMixerKernel18play__step_2einnerN6constrS15227 = new _M0DTPC16option6OptionGdE4Some(0.8);
 var _M0FP49hoskinson11selunecraft3src12host__kernel17parse__tod__paramN6constrS19583 = new _M0DTPC16option6OptionGdE4Some(0.5);
 var _M0FP49hoskinson11selunecraft3src12host__kernel17parse__tod__paramN6constrS19584 = new _M0DTPC16option6OptionGdE4Some(0.25);
 var _M0FP49hoskinson11selunecraft3src12host__kernel17parse__tod__paramN6constrS19585 = new _M0DTPC16option6OptionGdE4Some(0.75);
@@ -38155,13 +38155,13 @@ function _M0FP49hoskinson11selunecraft3src13audio__kernel31compute__headroom__pl
   const _scalar_valid = _bind$2._2;
   const pre_master = (_clamped_master_milli + 0) / 1000;
   const direct_ost_peak_milli = _M0MPC16double6Double7to__int(_M0FPC16double4ceil(328.846));
-  const webaudio_sfx_peak_milli = _M0MPC16double6Double7to__int(_M0FPC16double4ceil(pre_master * 0.44 * 0.842 * 1000));
-  const webaudio_amb_peak_milli = _M0MPC16double6Double7to__int(_M0FPC16double4ceil(pre_master * 0.36 * 0.495 * 1000));
+  const webaudio_sfx_peak_milli = _M0MPC16double6Double7to__int(_M0FPC16double4ceil(pre_master * 0.56 * 0.842 * 1000));
+  const webaudio_amb_peak_milli = _M0MPC16double6Double7to__int(_M0FPC16double4ceil(pre_master * 0.15 * 0.495 * 1000));
   const webaudio_peak_milli = webaudio_sfx_peak_milli + webaudio_amb_peak_milli | 0;
   const _bind$3 = _M0FP49hoskinson11selunecraft3src15formal__kernels27combined__mix__headroom__ok(direct_ost_peak_milli, webaudio_peak_milli, 880);
   const _combined_milli = _bind$3._0;
   const _mix_ok = _bind$3._1;
-  return new _M0TP49hoskinson11selunecraft3src13audio__kernel12HeadroomPlan(pre_master, (_clamped_boost_milli + 0) / 1000, limiter_threshold_db, 2, limiter_ratio, 0.002, 0.08, 0.28, 0.44, 0.36, -1.5, 4, (direct_ost_peak_milli + 0) / 1000, (webaudio_peak_milli + 0) / 1000, (_combined_milli + 0) / 1000, _scalar_valid && _mix_ok);
+  return new _M0TP49hoskinson11selunecraft3src13audio__kernel12HeadroomPlan(pre_master, (_clamped_boost_milli + 0) / 1000, limiter_threshold_db, 2, limiter_ratio, 0.002, 0.08, 0.28, 0.56, 0.15, -1.5, 4, (direct_ost_peak_milli + 0) / 1000, (webaudio_peak_milli + 0) / 1000, (_combined_milli + 0) / 1000, _scalar_valid && _mix_ok);
 }
 function _M0FP49hoskinson11selunecraft3src13audio__kernel23compute__headroom__plan(master_gain, downstream_boost$46$opt, limiter_threshold_db$46$opt, limiter_ratio$46$opt) {
   let downstream_boost;
@@ -38629,7 +38629,7 @@ function _M0MP49hoskinson11selunecraft3src13audio__kernel16AudioMixerKernel26bus
   const ambience_val = ((_p$2 < 0 ? 0 : _p$2 > 100 ? 100 : _p$2) + 0) / 100;
   const _p$3 = _M0FP49hoskinson11selunecraft3src13audio__kernel15volume__to__pct(self.volumes.sfx);
   const sfx_val = ((_p$3 < 0 ? 0 : _p$3 > 100 ? 100 : _p$3) + 0) / 100;
-  return new _M0TP49hoskinson11selunecraft3src13audio__kernel14BusGainTargets(hr.pre_limiter_master, 0.72 * music_val, 0.36 * ambience_val, 0.44 * sfx_val, tau_sec);
+  return new _M0TP49hoskinson11selunecraft3src13audio__kernel14BusGainTargets(hr.pre_limiter_master, 0.72 * music_val, 0.15 * ambience_val, 0.56 * sfx_val, tau_sec);
 }
 function _M0MP49hoskinson11selunecraft3src13audio__kernel16AudioMixerKernel20set__volumes_2einner(self, master, music, ambience, sfx, tau_sec) {
   if (master.$tag === 1) {
