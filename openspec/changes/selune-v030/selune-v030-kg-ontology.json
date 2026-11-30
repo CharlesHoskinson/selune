@@ -1,7 +1,7 @@
 {
-  "ontology_version": 2,
+  "ontology_version": 3,
   "source_id": "selune://v0.3.0/unified-plan",
-  "source_rev": "phase0-frozen-contracts-gen2",
+  "source_rev": "v030-15cells-clean-receipts-gen3-3b25e8b",
   "classes": [
     {
       "class_id": "Program",
@@ -131,7 +131,10 @@
         "mars_open_model": 62,
         "mars_open_implementation": 79,
         "cells_count": 15,
-        "auditor": "GPT-6.2-Sol high (w1:p1F)"
+        "auditor": "GPT-6.2-Sol high (w1:p1F)",
+        "impl_commit": "3b25e8b5f05eb8ea75c5178f858db8c0acbeff2f",
+        "impl_tree": "30891a0e5226e0c35aea14fe30765e36ac2a4ced",
+        "auditors": "GPT-6.2-Sol high (w1:p1F) + Claude Fable 5.2 (claude-fable-5-2 high)"
       }
     },
     {
@@ -148,102 +151,122 @@
     {
       "id": "wiki:index",
       "class_id": "WikiPage",
-      "label": "llm-wiki/wiki/index.md (Shared Wiki Catalog)"
+      "label": "llm-wiki/wiki/index.md (Shared Wiki Catalog)",
+      "props": {}
     },
     {
       "id": "wiki:selune-v030-spec",
       "class_id": "WikiPage",
-      "label": "llm-wiki/wiki/sources/selune-v030-spec.md (v0.3.0 Handoff & OpenSpec Summary)"
+      "label": "llm-wiki/wiki/sources/selune-v030-spec.md (v0.3.0 Handoff & OpenSpec Summary)",
+      "props": {}
     },
     {
       "id": "wiki:WorkstreamStatus",
       "class_id": "WikiPage",
-      "label": "llm-wiki/wiki/syntheses/WorkstreamStatus.md (Program Status)"
+      "label": "llm-wiki/wiki/syntheses/WorkstreamStatus.md (Program Status)",
+      "props": {}
     },
     {
       "id": "wiki:SIM",
       "class_id": "WikiPage",
-      "label": "llm-wiki/SIM.md (Self-Improvement Memory Root Causes)"
+      "label": "llm-wiki/SIM.md (Self-Improvement Memory Root Causes)",
+      "props": {}
     },
     {
       "id": "ref:sol-multitenant-ca",
       "class_id": "ReferenceDoc",
-      "label": "SOL-MULTITENANT-CA-DESIGN.md (Dreamscape X.509 Multi-Tenant CA)"
+      "label": "SOL-MULTITENANT-CA-DESIGN.md (Dreamscape X.509 Multi-Tenant CA)",
+      "props": {}
     },
     {
       "id": "ref:field-obs-20261129",
       "class_id": "ReferenceDoc",
-      "label": "FIELD-OBSERVATIONS-20261129.md (PFM 6-seat, Crypto 10-reader, 4-workspace migration)"
+      "label": "FIELD-OBSERVATIONS-20261129.md (PFM 6-seat, Crypto 10-reader, 4-workspace migration)",
+      "props": {}
     },
     {
       "id": "ref:agda-contractdsl-leios",
       "class_id": "ReferenceDoc",
-      "label": "AGDA-CONTRACTDSL-LEIOS.md (UC Categorically, ContractDSL, Passport, Linear Leios)"
+      "label": "AGDA-CONTRACTDSL-LEIOS.md (UC Categorically, ContractDSL, Passport, Linear Leios)",
+      "props": {}
     },
     {
       "id": "ref:ws-selune-crypto",
       "class_id": "ReferenceDoc",
-      "label": "Dreamscape Research Workspace ws-selune-crypto (Gen 5, 362 nodes, 652 edges)"
+      "label": "Dreamscape Research Workspace ws-selune-crypto (Gen 5, 362 nodes, 652 edges)",
+      "props": {}
     },
     {
       "id": "ref:plan-15-cells",
       "class_id": "ReferenceDoc",
-      "label": "PLAN-15-CELLS.md & GOALS.json (Staged on Dreamscape RAM drive)"
+      "label": "PLAN-15-CELLS.md & GOALS.json (Staged on Dreamscape RAM drive)",
+      "props": {}
     },
     {
       "id": "formal:BoundedLedger",
       "class_id": "FormalArtifact",
-      "label": "Quint BoundedLedger fixture + version-mutant (TLC & simulation passed)"
+      "label": "Quint BoundedLedger fixture + version-mutant (TLC & simulation passed)",
+      "props": {}
     },
     {
       "id": "formal:BoundedSigning",
       "class_id": "FormalArtifact",
-      "label": "Quint BoundedSigning fixture + 3 negative mutants (576 TLC states passed)"
+      "label": "Quint BoundedSigning fixture + 3 negative mutants (576 TLC states passed)",
+      "props": {}
     },
     {
       "id": "formal:DreamscapeKernels",
       "class_id": "FormalArtifact",
-      "label": "7 MoonBit moon prove kernels (capability_attenuates..validate_frame_length, default + machine-int)"
+      "label": "7 MoonBit moon prove kernels (capability_attenuates..validate_frame_length, default + machine-int)",
+      "props": {}
     },
     {
       "id": "formal:DreamscapeQuint",
       "class_id": "FormalArtifact",
-      "label": "Dreamscape multi-tenant Quint transition model (issue, admit, transfer, revoke, publish, crash)"
+      "label": "Dreamscape multi-tenant Quint transition model (issue, admit, transfer, revoke, publish, crash)",
+      "props": {}
     },
     {
       "id": "formal:MarsV030",
       "class_id": "FormalArtifact",
-      "label": "openspec/changes/selune-v030/obligations.mars (146 rows, 79 impl + 62 model, 0 diagnostics)"
+      "label": "openspec/changes/selune-v030/obligations.mars (146 rows, 79 impl + 62 model, 0 diagnostics)",
+      "props": {}
     },
     {
       "id": "cap:crypto-foundation",
       "class_id": "Capability",
-      "label": "Crypto Foundation (scalar, codecs, scoped FFI, metered Wasm, SMT store, custody)"
+      "label": "Crypto Foundation (scalar, codecs, scoped FFI, metered Wasm, SMT store, custody)",
+      "props": {}
     },
     {
       "id": "cap:crypto-execution",
       "class_id": "Capability",
-      "label": "Crypto Execution (independent jobs, distributed sessions, ordered ledger coordinator)"
+      "label": "Crypto Execution (independent jobs, distributed sessions, ordered ledger coordinator)",
+      "props": {}
     },
     {
       "id": "cap:crypto-assurance",
       "class_id": "Capability",
-      "label": "Crypto Assurance (per-goal moon prove receipts, digest-bound release provenance)"
+      "label": "Crypto Assurance (per-goal moon prove receipts, digest-bound release provenance)",
+      "props": {}
     },
     {
       "id": "cap:dreamscape-certificate-authority",
       "class_id": "Capability",
-      "label": "Dreamscape X.509 Certificate Authority (Master bootstrap, DER/Ed25519, attenuation, PoP, revocation)"
+      "label": "Dreamscape X.509 Certificate Authority (Master bootstrap, DER/Ed25519, attenuation, PoP, revocation)",
+      "props": {}
     },
     {
       "id": "cap:dreamscape-tenant-runtime",
       "class_id": "Capability",
-      "label": "Dreamscape Tenant Runtime (tenant confinement, ceilings, atomic KG ingest+hydrate, holder transfer, v0.2.0 migration)"
+      "label": "Dreamscape Tenant Runtime (tenant confinement, ceilings, atomic KG ingest+hydrate, holder transfer, v0.2.0 migration)",
+      "props": {}
     },
     {
       "id": "cap:algebraic-protocol-vocabulary",
       "class_id": "Capability",
-      "label": "Algebraic Protocol Vocabulary (ALG-001..010, checked composition, role projection, trace checker, observations, replacement)"
+      "label": "Algebraic Protocol Vocabulary (ALG-001..010, checked composition, role projection, trace checker, observations, replacement)",
+      "props": {}
     },
     {
       "id": "cell:00",
@@ -251,7 +274,9 @@
       "label": "Coordinator & Phase-0 Integration",
       "props": {
         "wave": "wave-0",
-        "write_set": "openspec/changes/selune-v030/, libs/crypto_types/, llm-wiki/"
+        "write_set": "openspec/changes/selune-v030/, libs/crypto_types/, llm-wiki/",
+        "status": "done",
+        "commit": "3b25e8b5f05eb8ea75c5178f858db8c0acbeff2f"
       }
     },
     {
@@ -260,7 +285,9 @@
       "label": "Cell 01: Dreamscape PKI & Vault (ds-pki-vault)",
       "props": {
         "wave": "wave-1",
-        "write_set": "libs/ramdisk/pki/"
+        "write_set": "libs/ramdisk/pki/",
+        "status": "done",
+        "commit": "3b25e8b5f05eb8ea75c5178f858db8c0acbeff2f"
       }
     },
     {
@@ -269,7 +296,9 @@
       "label": "Cell 02: Dreamscape Tenant Store & Leases (ds-tenant-store)",
       "props": {
         "wave": "wave-2",
-        "write_set": "libs/ramdisk/tenant_store/, libs/ramdisk/lease_broker.mbt, libs/ramdisk/k15_facts_handoff.mbt"
+        "write_set": "libs/ramdisk/tenant_store/, libs/ramdisk/lease_broker.mbt, libs/ramdisk/k15_facts_handoff.mbt",
+        "status": "done",
+        "commit": "3b25e8b5f05eb8ea75c5178f858db8c0acbeff2f"
       }
     },
     {
@@ -278,7 +307,9 @@
       "label": "Cell 03: Dreamscape Service & Wire (ds-service)",
       "props": {
         "wave": "wave-2",
-        "write_set": "libs/ramdisk/service/"
+        "write_set": "libs/ramdisk/service/",
+        "status": "done",
+        "commit": "3b25e8b5f05eb8ea75c5178f858db8c0acbeff2f"
       }
     },
     {
@@ -287,7 +318,9 @@
       "label": "Cell 04: Dreamscape CLI & Migration (ds-cli-migration)",
       "props": {
         "wave": "wave-2",
-        "write_set": "libs/ramdisk/cmd/, libs/ramdisk/privilege.mbt, libs/ramdisk/README.md"
+        "write_set": "libs/ramdisk/cmd/, libs/ramdisk/privilege.mbt, libs/ramdisk/README.md",
+        "status": "done",
+        "commit": "3b25e8b5f05eb8ea75c5178f858db8c0acbeff2f"
       }
     },
     {
@@ -296,7 +329,9 @@
       "label": "Cell 05: Dreamscape Assurance (ds-assurance)",
       "props": {
         "wave": "wave-1",
-        "write_set": "libs/ramdisk/proofs/, libs/ramdisk/obligations.mars, openspec/changes/selune-v030/verification/dreamscape/"
+        "write_set": "libs/ramdisk/proofs/, libs/ramdisk/obligations.mars, openspec/changes/selune-v030/verification/dreamscape/",
+        "status": "done",
+        "commit": "3b25e8b5f05eb8ea75c5178f858db8c0acbeff2f"
       }
     },
     {
@@ -305,7 +340,9 @@
       "label": "Cell 06: Crypto Scalar Core (crypto-scalar)",
       "props": {
         "wave": "wave-1",
-        "write_set": "libs/crypto_core/"
+        "write_set": "libs/crypto_core/",
+        "status": "done",
+        "commit": "3b25e8b5f05eb8ea75c5178f858db8c0acbeff2f"
       }
     },
     {
@@ -314,7 +351,9 @@
       "label": "Cell 07: Crypto Canonical Codec (crypto-codec)",
       "props": {
         "wave": "wave-1",
-        "write_set": "libs/crypto_codec/"
+        "write_set": "libs/crypto_codec/",
+        "status": "done",
+        "commit": "3b25e8b5f05eb8ea75c5178f858db8c0acbeff2f"
       }
     },
     {
@@ -323,7 +362,9 @@
       "label": "Cell 08: Crypto Custody & Scoped FFI (crypto-custody)",
       "props": {
         "wave": "wave-1",
-        "write_set": "libs/crypto_ffi/, libs/crypto_custody/"
+        "write_set": "libs/crypto_ffi/, libs/crypto_custody/",
+        "status": "done",
+        "commit": "3b25e8b5f05eb8ea75c5178f858db8c0acbeff2f"
       }
     },
     {
@@ -332,7 +373,9 @@
       "label": "Cell 09: Crypto Independent Jobs (crypto-jobs)",
       "props": {
         "wave": "wave-2",
-        "write_set": "libs/crypto_jobs/"
+        "write_set": "libs/crypto_jobs/",
+        "status": "done",
+        "commit": "3b25e8b5f05eb8ea75c5178f858db8c0acbeff2f"
       }
     },
     {
@@ -341,7 +384,9 @@
       "label": "Cell 10: Crypto Distributed Sessions (crypto-sessions)",
       "props": {
         "wave": "wave-2",
-        "write_set": "libs/crypto_sessions/"
+        "write_set": "libs/crypto_sessions/",
+        "status": "done",
+        "commit": "3b25e8b5f05eb8ea75c5178f858db8c0acbeff2f"
       }
     },
     {
@@ -350,7 +395,9 @@
       "label": "Cell 11: Crypto Metered Wasm VM (crypto-vm)",
       "props": {
         "wave": "wave-2",
-        "write_set": "libs/crypto_vm/"
+        "write_set": "libs/crypto_vm/",
+        "status": "done",
+        "commit": "3b25e8b5f05eb8ea75c5178f858db8c0acbeff2f"
       }
     },
     {
@@ -359,7 +406,9 @@
       "label": "Cell 12: Crypto Ordered Execution (crypto-execution)",
       "props": {
         "wave": "wave-2",
-        "write_set": "libs/crypto_execution/"
+        "write_set": "libs/crypto_execution/",
+        "status": "done",
+        "commit": "3b25e8b5f05eb8ea75c5178f858db8c0acbeff2f"
       }
     },
     {
@@ -368,7 +417,9 @@
       "label": "Cell 13: Crypto Authenticated Store & DST Sim (crypto-store-sim)",
       "props": {
         "wave": "wave-2",
-        "write_set": "libs/crypto_store/, libs/sim/"
+        "write_set": "libs/crypto_store/, libs/sim/",
+        "status": "done",
+        "commit": "3b25e8b5f05eb8ea75c5178f858db8c0acbeff2f"
       }
     },
     {
@@ -377,7 +428,9 @@
       "label": "Cell 14: Algebraic Protocol Vocabulary (protocol-vocab)",
       "props": {
         "wave": "wave-1",
-        "write_set": "libs/protocol_vocab/"
+        "write_set": "libs/protocol_vocab/",
+        "status": "done",
+        "commit": "3b25e8b5f05eb8ea75c5178f858db8c0acbeff2f"
       }
     },
     {
@@ -386,7 +439,9 @@
       "label": "Cell 15: Crypto Proof Receipts & MARS (crypto-proof-mars)",
       "props": {
         "wave": "wave-1",
-        "write_set": "libs/mars/, proofs/crypto/, specs/crypto/"
+        "write_set": "libs/mars/, proofs/crypto/, specs/crypto/",
+        "status": "done",
+        "commit": "3b25e8b5f05eb8ea75c5178f858db8c0acbeff2f"
       }
     },
     {
@@ -2938,7 +2993,7 @@
       "class_id": "Goal",
       "label": "G1: Wave 1: Foundation, PKI, Vocabulary & Proof Infrastructure (7 cells)",
       "props": {
-        "status": "in_progress",
+        "status": "done",
         "owner": "wave-1"
       }
     },
@@ -2947,7 +3002,7 @@
       "class_id": "ChecklistTask",
       "label": "Task 2.1: Master bootstrap and vault signer boundary",
       "props": {
-        "status": "pending",
+        "status": "done",
         "owner": "cell-01"
       }
     },
@@ -2956,7 +3011,7 @@
       "class_id": "ChecklistTask",
       "label": "Task 2.2: Strict DER validation, chain/role checks, attenuation, per-seat enrollment",
       "props": {
-        "status": "pending",
+        "status": "done",
         "owner": "cell-01"
       }
     },
@@ -2965,7 +3020,7 @@
       "class_id": "ChecklistTask",
       "label": "Task 3.5: Dreamscape Quint model (admission, revocation, publication, fencing, recovery) & moon prove kernels",
       "props": {
-        "status": "pending",
+        "status": "done",
         "owner": "cell-05"
       }
     },
@@ -2974,7 +3029,7 @@
       "class_id": "ChecklistTask",
       "label": "Task 4.1: Portable scalar kernels, canonical codecs, bounded native views, typed providers (4-target vectors)",
       "props": {
-        "status": "pending",
+        "status": "done",
         "owner": "cell-06+cell-07+cell-08"
       }
     },
@@ -2983,7 +3038,7 @@
       "class_id": "ChecklistTask",
       "label": "Task 4.5: Deterministic fault replay and per-goal proof receipts",
       "props": {
-        "status": "pending",
+        "status": "done",
         "owner": "cell-13+cell-15"
       }
     },
@@ -2992,7 +3047,7 @@
       "class_id": "ChecklistTask",
       "label": "Task 5.1: Checked composition, explicit use policy, primitive registry, resolved effect admission",
       "props": {
-        "status": "pending",
+        "status": "done",
         "owner": "cell-14"
       }
     },
@@ -3001,7 +3056,7 @@
       "class_id": "ChecklistTask",
       "label": "Task 5.2: Bounded role projection and revision binding for EARS and Quint outputs",
       "props": {
-        "status": "pending",
+        "status": "done",
         "owner": "cell-14"
       }
     },
@@ -3010,7 +3065,7 @@
       "class_id": "ChecklistTask",
       "label": "Task 5.3: Threshold-signing fixture with journal-only recovery and 3 negative mutants",
       "props": {
-        "status": "pending",
+        "status": "done",
         "owner": "cell-10+cell-14"
       }
     },
@@ -3019,7 +3074,7 @@
       "class_id": "ChecklistTask",
       "label": "Task 5.4: Reuse checker for encrypted-envelope scenario (alias contention, restart, reimport)",
       "props": {
-        "status": "pending",
+        "status": "done",
         "owner": "cell-09+cell-14"
       }
     },
@@ -3028,7 +3083,7 @@
       "class_id": "ChecklistTask",
       "label": "Task 5.5: Operational interpretation and current-view admission checks per profile",
       "props": {
-        "status": "pending",
+        "status": "done",
         "owner": "cell-14"
       }
     },
@@ -3037,7 +3092,7 @@
       "class_id": "ChecklistTask",
       "label": "Task 5.6: Rooted trace checker with independent output checks and first-divergent-event reporting",
       "props": {
-        "status": "pending",
+        "status": "done",
         "owner": "cell-14"
       }
     },
@@ -3046,7 +3101,7 @@
       "class_id": "ChecklistTask",
       "label": "Task 5.7: Claim-scoped observation policy, correlation negative controls, contextual replacement obligations",
       "props": {
-        "status": "pending",
+        "status": "done",
         "owner": "cell-14"
       }
     },
@@ -3055,7 +3110,7 @@
       "class_id": "Goal",
       "label": "G2: Wave 2: Tenant Runtime, Execution Engines, Service & CLI Migration (8 cells)",
       "props": {
-        "status": "pending",
+        "status": "done",
         "owner": "wave-2"
       }
     },
@@ -3064,7 +3119,7 @@
       "class_id": "ChecklistTask",
       "label": "Task 2.3: PoP request binding, approval consumption, retry reconciliation",
       "props": {
-        "status": "pending",
+        "status": "done",
         "owner": "cell-03"
       }
     },
@@ -3073,7 +3128,7 @@
       "class_id": "ChecklistTask",
       "label": "Task 2.4: Monotonic revocation, issuer recovery, trust rotation",
       "props": {
-        "status": "pending",
+        "status": "done",
         "owner": "cell-03"
       }
     },
@@ -3082,7 +3137,7 @@
       "class_id": "ChecklistTask",
       "label": "Task 3.1: Tenant-scoped effects, KG generations, pinned readers, ceilings, SSD fallback",
       "props": {
-        "status": "pending",
+        "status": "done",
         "owner": "cell-02"
       }
     },
@@ -3091,7 +3146,7 @@
       "class_id": "ChecklistTask",
       "label": "Task 3.2: Leaf-bound leases, holder transfer, writer fencing, scoped audit receipts",
       "props": {
-        "status": "pending",
+        "status": "done",
         "owner": "cell-02+cell-03"
       }
     },
@@ -3100,7 +3155,7 @@
       "class_id": "ChecklistTask",
       "label": "Task 3.3: Native bootstrap, genesis, wire-version negotiation, 6-seat & 10-reader fixtures",
       "props": {
-        "status": "pending",
+        "status": "done",
         "owner": "cell-03+cell-04"
       }
     },
@@ -3109,7 +3164,7 @@
       "class_id": "ChecklistTask",
       "label": "Task 3.4: Shadow migration of 4 legacy workspace fixtures and atomic cutover",
       "props": {
-        "status": "pending",
+        "status": "done",
         "owner": "cell-04"
       }
     },
@@ -3118,7 +3173,7 @@
       "class_id": "ChecklistTask",
       "label": "Task 4.2: Metered Wasm validation and authenticated state publication",
       "props": {
-        "status": "pending",
+        "status": "done",
         "owner": "cell-11+cell-13"
       }
     },
@@ -3127,7 +3182,7 @@
       "class_id": "ChecklistTask",
       "label": "Task 4.3: Independent jobs and distributed session adapters (encrypted-artifact + two-session acceptance)",
       "props": {
-        "status": "pending",
+        "status": "done",
         "owner": "cell-09+cell-10"
       }
     },
@@ -3136,7 +3191,7 @@
       "class_id": "ChecklistTask",
       "label": "Task 4.4: Ordered execution, ticket fencing, worker budgets, UTXO + account profiles vs serial oracle",
       "props": {
-        "status": "pending",
+        "status": "done",
         "owner": "cell-12"
       }
     },
@@ -3145,7 +3200,7 @@
       "class_id": "Goal",
       "label": "G3: Codex Sol Independent Wave Audits (GPT-6.2-Sol high)",
       "props": {
-        "status": "pending",
+        "status": "in_progress",
         "owner": "audit:sol"
       }
     },
@@ -3154,7 +3209,7 @@
       "class_id": "Goal",
       "label": "G4: Integrated Acceptance, MARS Closure & Dreamscape KG Promotion",
       "props": {
-        "status": "pending",
+        "status": "in_progress",
         "owner": "cell-00"
       }
     },
@@ -3163,7 +3218,7 @@
       "class_id": "ChecklistTask",
       "label": "Task 6.1: Integrated transfer fencing with unresolved in-flight provider work",
       "props": {
-        "status": "pending",
+        "status": "done",
         "owner": "cell-00"
       }
     },
@@ -3172,7 +3227,7 @@
       "class_id": "ChecklistTask",
       "label": "Task 6.2: Integrated single graph generation under concurrent publication and mount loss",
       "props": {
-        "status": "pending",
+        "status": "done",
         "owner": "cell-00"
       }
     },
@@ -3181,7 +3236,7 @@
       "class_id": "ChecklistTask",
       "label": "Task 6.3: Native and cross-target admission checks, release evidence, open obligations audit",
       "props": {
-        "status": "pending",
+        "status": "in_progress",
         "owner": "cell-00"
       }
     },
@@ -3192,6 +3247,45 @@
       "props": {
         "status": "pending",
         "owner": "cell-00"
+      }
+    },
+    {
+      "id": "audit:fable-5-2",
+      "class_id": "AuditGate",
+      "label": "Claude Fable 5.2 Blinded Review Gate (claude-fable-5-2 high)",
+      "props": {
+        "model": "claude-fable-5-2",
+        "effort": "high",
+        "mode": "blinded-r3",
+        "status": "queued"
+      }
+    },
+    {
+      "id": "artifact:dreamscape-quint",
+      "class_id": "FormalArtifact",
+      "label": "DreamscapeMultitenant Quint Model + 5 Negative Mutants (3/3 models, 9/9 mutants PASS)",
+      "props": {
+        "path": "openspec/changes/selune-v030/verification/dreamscape/dreamscape_multitenant.qnt",
+        "status": "verified"
+      }
+    },
+    {
+      "id": "artifact:v030-integration",
+      "class_id": "FormalArtifact",
+      "label": "Cross-Capability Acceptance Suite (Tasks 6.1 & 6.2 PASS)",
+      "props": {
+        "path": "libs/ramdisk/v030_integration/integration_wbtest.mbt",
+        "status": "verified"
+      }
+    },
+    {
+      "id": "artifact:v030-receipts",
+      "class_id": "FormalArtifact",
+      "label": "Clean-Tree Measured Receipts (3b25e8b / tree 30891a0e)",
+      "props": {
+        "path": "openspec/changes/selune-v030/verification/receipts",
+        "git_dirty": false,
+        "status": "verified"
       }
     }
   ],
@@ -6255,6 +6349,66 @@
       "src": "goal:G5",
       "dst": "audit:sol",
       "rel": "audited_by"
+    },
+    {
+      "src": "goal:G3",
+      "dst": "audit:fable-5-2",
+      "rel": "audited_by"
+    },
+    {
+      "src": "goal:G5",
+      "dst": "audit:fable-5-2",
+      "rel": "audited_by"
+    },
+    {
+      "src": "cap:crypto-foundation",
+      "dst": "artifact:v030-receipts",
+      "rel": "modeled_by"
+    },
+    {
+      "src": "cap:crypto-execution",
+      "dst": "artifact:v030-receipts",
+      "rel": "modeled_by"
+    },
+    {
+      "src": "cap:crypto-assurance",
+      "dst": "artifact:v030-receipts",
+      "rel": "modeled_by"
+    },
+    {
+      "src": "cap:dreamscape-certificate-authority",
+      "dst": "artifact:v030-receipts",
+      "rel": "modeled_by"
+    },
+    {
+      "src": "cap:dreamscape-certificate-authority",
+      "dst": "artifact:dreamscape-quint",
+      "rel": "modeled_by"
+    },
+    {
+      "src": "cap:dreamscape-certificate-authority",
+      "dst": "artifact:v030-integration",
+      "rel": "modeled_by"
+    },
+    {
+      "src": "cap:dreamscape-tenant-runtime",
+      "dst": "artifact:v030-receipts",
+      "rel": "modeled_by"
+    },
+    {
+      "src": "cap:dreamscape-tenant-runtime",
+      "dst": "artifact:dreamscape-quint",
+      "rel": "modeled_by"
+    },
+    {
+      "src": "cap:dreamscape-tenant-runtime",
+      "dst": "artifact:v030-integration",
+      "rel": "modeled_by"
+    },
+    {
+      "src": "cap:algebraic-protocol-vocabulary",
+      "dst": "artifact:v030-receipts",
+      "rel": "modeled_by"
     }
   ]
 }

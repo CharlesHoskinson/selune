@@ -2,12 +2,17 @@
   "schema_version": 1,
   "program": "Selune v0.3.0",
   "spec_archive_sha256": "d338550b9836b639c6ef7cd91b687a3d77a826e1ed041a8baaf2c70a06821f8f",
+  "impl_commit": "3b25e8b5f05eb8ea75c5178f858db8c0acbeff2f",
+  "impl_tree": "30891a0e5226e0c35aea14fe30765e36ac2a4ced",
   "kg_workspace": "ws-selune-v030",
   "research_kg_workspace": "ws-selune-crypto",
   "ram_plan_stage": "/mnt/ai-scratch/workspaces/selune-v030-plan",
   "wiki_index": "llm-wiki/wiki/index.md",
   "sim_memory": "llm-wiki/SIM.md",
-  "auditor": "codex:GPT-6.2-Sol-high:w1:p1F",
+  "auditors": [
+    "codex:GPT-6.2-Sol-high:w1:p1F",
+    "claude:claude-fable-5-2:high:blinded-r3"
+  ],
   "requirements_total": 79,
   "mars_rows_total": 146,
   "mars_open_model": 62,
@@ -23,7 +28,7 @@
     {
       "id": "G1",
       "title": "Wave 1: Foundation, PKI, Vocabulary & Proof Infrastructure (7 cells)",
-      "status": "in_progress",
+      "status": "done",
       "owner": "wave-1",
       "cells": ["cell-01", "cell-05", "cell-06", "cell-07", "cell-08", "cell-14", "cell-15"],
       "checklist": ["2.1", "2.2", "3.5", "4.1", "4.5", "5.1", "5.2", "5.3", "5.4", "5.5", "5.6", "5.7"]
@@ -31,31 +36,31 @@
     {
       "id": "G2",
       "title": "Wave 2: Tenant Runtime, Execution Engines, Service & CLI Migration (8 cells)",
-      "status": "pending",
+      "status": "done",
       "owner": "wave-2",
       "cells": ["cell-02", "cell-03", "cell-04", "cell-09", "cell-10", "cell-11", "cell-12", "cell-13"],
       "checklist": ["2.3", "2.4", "3.1", "3.2", "3.3", "3.4", "4.2", "4.3", "4.4"]
     },
     {
       "id": "G3",
-      "title": "Codex Sol Independent Wave Audits (GPT-6.2-Sol high)",
-      "status": "pending",
-      "owner": "audit:sol",
-      "checklist": ["audit-wave1", "audit-wave2"]
+      "title": "Two-Family Blinded Review Gates (Codex Sol high + Claude Fable 5.2 high)",
+      "status": "in_progress",
+      "owner": "audit:sol+fable-5-2",
+      "checklist": ["audit-sol-r1", "audit-fable-r1"]
     },
     {
       "id": "G4",
-      "title": "Integrated Acceptance, MARS Closure & Dreamscape KG Promotion",
-      "status": "pending",
+      "title": "Integrated Acceptance, Measured Receipts & Dreamscape KG Gen 3",
+      "status": "in_progress",
       "owner": "cell-00",
       "checklist": ["6.1", "6.2", "6.3"]
     },
     {
       "id": "G5",
-      "title": "Final Sol Audit, Wiki/SIM Sync & v0.3.0 Release Cut",
+      "title": "Resolve Findings, Wiki/SIM Sync & v0.3.0 Release Cut",
       "status": "pending",
       "owner": "cell-00",
-      "checklist": ["audit-final", "wiki-sync", "release-v030"]
+      "checklist": ["audit-confirm", "wiki-sync", "release-v030"]
     }
   ],
   "tasks": {
@@ -63,29 +68,29 @@
     "1.2": {"title": "Assign shared manifest ownership and publish contract fixtures", "owner": "cell-00", "status": "done"},
     "1.3": {"title": "Bind Dreamscape and vocabulary clauses to OpenSpec and MARS", "owner": "cell-00", "status": "done"},
     "1.4": {"title": "Rebind crypto obligations to release source", "owner": "cell-00", "status": "done"},
-    "2.1": {"title": "Master bootstrap and vault signer boundary", "owner": "cell-01", "status": "pending"},
-    "2.2": {"title": "Strict DER validation, chain/role checks, attenuation, per-seat enrollment", "owner": "cell-01", "status": "pending"},
-    "2.3": {"title": "PoP request binding, approval consumption, retry reconciliation", "owner": "cell-03", "status": "pending"},
-    "2.4": {"title": "Monotonic revocation, issuer recovery, trust rotation", "owner": "cell-03", "status": "pending"},
-    "3.1": {"title": "Tenant-scoped effects, KG generations, pinned readers, ceilings, SSD fallback", "owner": "cell-02", "status": "pending"},
-    "3.2": {"title": "Leaf-bound leases, holder transfer, writer fencing, scoped audit receipts", "owner": "cell-02+cell-03", "status": "pending"},
-    "3.3": {"title": "Native bootstrap, genesis, wire-version negotiation, 6-seat & 10-reader fixtures", "owner": "cell-03+cell-04", "status": "pending"},
-    "3.4": {"title": "Shadow migration of 4 legacy workspace fixtures and atomic cutover", "owner": "cell-04", "status": "pending"},
-    "3.5": {"title": "Dreamscape Quint model (admission, revocation, publication, fencing, recovery) & moon prove kernels", "owner": "cell-05", "status": "pending"},
-    "4.1": {"title": "Portable scalar kernels, canonical codecs, bounded native views, typed providers (4-target vectors)", "owner": "cell-06+cell-07+cell-08", "status": "pending"},
-    "4.2": {"title": "Metered Wasm validation and authenticated state publication", "owner": "cell-11+cell-13", "status": "pending"},
-    "4.3": {"title": "Independent jobs and distributed session adapters (encrypted-artifact + two-session acceptance)", "owner": "cell-09+cell-10", "status": "pending"},
-    "4.4": {"title": "Ordered execution, ticket fencing, worker budgets, UTXO + account profiles vs serial oracle", "owner": "cell-12", "status": "pending"},
-    "4.5": {"title": "Deterministic fault replay and per-goal proof receipts", "owner": "cell-13+cell-15", "status": "pending"},
-    "5.1": {"title": "Checked composition, explicit use policy, primitive registry, resolved effect admission", "owner": "cell-14", "status": "pending"},
-    "5.2": {"title": "Bounded role projection and revision binding for EARS and Quint outputs", "owner": "cell-14", "status": "pending"},
-    "5.3": {"title": "Threshold-signing fixture with journal-only recovery and 3 negative mutants", "owner": "cell-10+cell-14", "status": "pending"},
-    "5.4": {"title": "Reuse checker for encrypted-envelope scenario (alias contention, restart, reimport)", "owner": "cell-09+cell-14", "status": "pending"},
-    "5.5": {"title": "Operational interpretation and current-view admission checks per profile", "owner": "cell-14", "status": "pending"},
-    "5.6": {"title": "Rooted trace checker with independent output checks and first-divergent-event reporting", "owner": "cell-14", "status": "pending"},
-    "5.7": {"title": "Claim-scoped observation policy, correlation negative controls, contextual replacement obligations", "owner": "cell-14", "status": "pending"},
-    "6.1": {"title": "Integrated transfer fencing with unresolved in-flight provider work", "owner": "cell-00", "status": "pending"},
-    "6.2": {"title": "Integrated single graph generation under concurrent publication and mount loss", "owner": "cell-00", "status": "pending"},
-    "6.3": {"title": "Native and cross-target admission checks, release evidence, open obligations audit", "owner": "cell-00", "status": "pending"}
+    "2.1": {"title": "Master bootstrap and vault signer boundary", "owner": "cell-01", "status": "done"},
+    "2.2": {"title": "Strict DER validation, chain/role checks, attenuation, per-seat enrollment", "owner": "cell-01", "status": "done"},
+    "2.3": {"title": "PoP request binding, approval consumption, retry reconciliation", "owner": "cell-03", "status": "done"},
+    "2.4": {"title": "Monotonic revocation, issuer recovery, trust rotation", "owner": "cell-03", "status": "done"},
+    "3.1": {"title": "Tenant-scoped effects, KG generations, pinned readers, ceilings, SSD fallback", "owner": "cell-02", "status": "done"},
+    "3.2": {"title": "Leaf-bound leases, holder transfer, writer fencing, scoped audit receipts", "owner": "cell-02+cell-03", "status": "done"},
+    "3.3": {"title": "Native bootstrap, genesis, wire-version negotiation, 6-seat & 10-reader fixtures", "owner": "cell-03+cell-04", "status": "done"},
+    "3.4": {"title": "Shadow migration of 4 legacy workspace fixtures and atomic cutover", "owner": "cell-04", "status": "done"},
+    "3.5": {"title": "Dreamscape Quint model (admission, revocation, publication, fencing, recovery) & moon prove kernels", "owner": "cell-05", "status": "done"},
+    "4.1": {"title": "Portable scalar kernels, canonical codecs, bounded native views, typed providers (4-target vectors)", "owner": "cell-06+cell-07+cell-08", "status": "done"},
+    "4.2": {"title": "Metered Wasm validation and authenticated state publication", "owner": "cell-11+cell-13", "status": "done"},
+    "4.3": {"title": "Independent jobs and distributed session adapters (encrypted-artifact + two-session acceptance)", "owner": "cell-09+cell-10", "status": "done"},
+    "4.4": {"title": "Ordered execution, ticket fencing, worker budgets, UTXO + account profiles vs serial oracle", "owner": "cell-12", "status": "done"},
+    "4.5": {"title": "Deterministic fault replay and per-goal proof receipts", "owner": "cell-13+cell-15", "status": "done"},
+    "5.1": {"title": "Checked composition, explicit use policy, primitive registry, resolved effect admission", "owner": "cell-14", "status": "done"},
+    "5.2": {"title": "Bounded role projection and revision binding for EARS and Quint outputs", "owner": "cell-14", "status": "done"},
+    "5.3": {"title": "Threshold-signing fixture with journal-only recovery and 3 negative mutants", "owner": "cell-10+cell-14", "status": "done"},
+    "5.4": {"title": "Reuse checker for encrypted-envelope scenario (alias contention, restart, reimport)", "owner": "cell-09+cell-14", "status": "done"},
+    "5.5": {"title": "Operational interpretation and current-view admission checks per profile", "owner": "cell-14", "status": "done"},
+    "5.6": {"title": "Rooted trace checker with independent output checks and first-divergent-event reporting", "owner": "cell-14", "status": "done"},
+    "5.7": {"title": "Claim-scoped observation policy, correlation negative controls, contextual replacement obligations", "owner": "cell-14", "status": "done"},
+    "6.1": {"title": "Integrated transfer fencing with unresolved in-flight provider work", "owner": "cell-00", "status": "done"},
+    "6.2": {"title": "Integrated single graph generation under concurrent publication and mount loss", "owner": "cell-00", "status": "done"},
+    "6.3": {"title": "Native and cross-target admission checks, release evidence, open obligations audit", "owner": "cell-00", "status": "in_progress"}
   }
 }

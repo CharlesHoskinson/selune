@@ -1,0 +1,68 @@
+RECEIPT selune-v0.3.0-multitarget-tests
+COMMIT 3b25e8b5f05eb8ea75c5178f858db8c0acbeff2f
+TREE 30891a0e5226e0c35aea14fe30765e36ac2a4ced
+GIT_DIRTY false
+TIMESTAMP_UTC 2026-11-30T21:26:01Z
+--- libs/ramdisk (native, all packages incl. v030_integration) ---
+  kind=shortest_path n=2500 p50_us=48 p95_us=350 p99_us=385 limits=122 errors=0
+  kind=class_expansion n=2500 p50_us=552 p95_us=569 p99_us=574 limits=2500 errors=0
+  kind=typed_entities n=2500 p50_us=329 p95_us=354 p99_us=361 limits=556 errors=0
+RAG_BENCH chunks=10000 queries=500 tmpfs=true tmpfs_fs=tmpfs ssd_verified=true ssd_fs=btrfs hot_p50_us=334 hot_p95_us=693 hot_p99_us=698 ssd_p50_us=334 ssd_p95_us=692 ssd_p99_us=696 cold_tmpfs_us=37581 cold_ssd_us=37701 durable_write_us=27367 cache_bytes=4893903 parity=true
+Total tests: 362, passed: 362, failed: 0.
+--- portable modules (native, wasm, wasm-gc, js) ---
+libs/crypto_types [native]: Total tests: 1, passed: 1, failed: 0.
+libs/crypto_types [wasm]: Total tests: 1, passed: 1, failed: 0.
+libs/crypto_types [wasm-gc]: Total tests: 1, passed: 1, failed: 0.
+libs/crypto_types [js]: Total tests: 1, passed: 1, failed: 0.
+libs/crypto_core [native]: Total tests: 10, passed: 10, failed: 0.
+libs/crypto_core [wasm]: Total tests: 10, passed: 10, failed: 0.
+libs/crypto_core [wasm-gc]: Total tests: 10, passed: 10, failed: 0.
+libs/crypto_core [js]: Total tests: 10, passed: 10, failed: 0.
+libs/crypto_codec [native]: Total tests: 17, passed: 17, failed: 0.
+libs/crypto_codec [wasm]: Total tests: 17, passed: 17, failed: 0.
+libs/crypto_codec [wasm-gc]: Total tests: 17, passed: 17, failed: 0.
+libs/crypto_codec [js]: Total tests: 17, passed: 17, failed: 0.
+libs/crypto_custody [native]: Total tests: 10, passed: 10, failed: 0.
+libs/crypto_custody [wasm]: Total tests: 10, passed: 10, failed: 0.
+libs/crypto_custody [wasm-gc]: Total tests: 10, passed: 10, failed: 0.
+libs/crypto_custody [js]: Total tests: 10, passed: 10, failed: 0.
+libs/crypto_jobs [native]: Total tests: 19, passed: 19, failed: 0.
+libs/crypto_jobs [wasm]: Total tests: 19, passed: 19, failed: 0.
+libs/crypto_jobs [wasm-gc]: Total tests: 19, passed: 19, failed: 0.
+libs/crypto_jobs [js]: Total tests: 19, passed: 19, failed: 0.
+libs/crypto_sessions [native]: Total tests: 14, passed: 14, failed: 0.
+libs/crypto_sessions [wasm]: Total tests: 14, passed: 14, failed: 0.
+libs/crypto_sessions [wasm-gc]: Total tests: 14, passed: 14, failed: 0.
+libs/crypto_sessions [js]: Total tests: 14, passed: 14, failed: 0.
+libs/crypto_vm [native]: Total tests: 15, passed: 15, failed: 0.
+libs/crypto_vm [wasm]: Total tests: 15, passed: 15, failed: 0.
+libs/crypto_vm [wasm-gc]: Total tests: 15, passed: 15, failed: 0.
+libs/crypto_vm [js]: Total tests: 15, passed: 15, failed: 0.
+libs/crypto_execution [native]: Total tests: 17, passed: 17, failed: 0.
+libs/crypto_execution [wasm]: Total tests: 17, passed: 17, failed: 0.
+libs/crypto_execution [wasm-gc]: Total tests: 17, passed: 17, failed: 0.
+libs/crypto_execution [js]: Total tests: 17, passed: 17, failed: 0.
+libs/crypto_store [native]: Total tests: 12, passed: 12, failed: 0.
+libs/crypto_store [wasm]: Total tests: 10, passed: 10, failed: 0.
+libs/crypto_store [wasm-gc]: Total tests: 10, passed: 10, failed: 0.
+libs/crypto_store [js]: Total tests: 10, passed: 10, failed: 0.
+libs/protocol_vocab [native]: Total tests: 16, passed: 16, failed: 0.
+libs/protocol_vocab [wasm]: Total tests: 16, passed: 16, failed: 0.
+libs/protocol_vocab [wasm-gc]: Total tests: 16, passed: 16, failed: 0.
+libs/protocol_vocab [js]: Total tests: 16, passed: 16, failed: 0.
+proofs/crypto [native]: Total tests: 4, passed: 4, failed: 0.
+proofs/crypto [wasm]: Total tests: 4, passed: 4, failed: 0.
+proofs/crypto [wasm-gc]: Total tests: 4, passed: 4, failed: 0.
+proofs/crypto [js]: Total tests: 4, passed: 4, failed: 0.
+--- libs/crypto_ffi (native MoonBit + C std + C ASan/UBSan) ---
+libs/crypto_ffi [native]: Total tests: 11, passed: 11, failed: 0.
+libs/crypto_ffi [C -O2]: mbcrypto C test suite: 3218 passed, 0 failed
+libs/crypto_ffi [C ASan/UBSan]: mbcrypto C test suite: 3218 passed, 0 failed
+--- libs/sim (native) ---
+libs/sim [native]: Total tests: 71, passed: 71, failed: 0.
+--- libs/mars/src (native, wasm, wasm-gc, js) ---
+libs/mars/src [native]: Total tests: 8, passed: 8, failed: 0.
+libs/mars/src [wasm]: Total tests: 8, passed: 8, failed: 0.
+libs/mars/src [wasm-gc]: Total tests: 8, passed: 8, failed: 0.
+libs/mars/src [js]: Total tests: 8, passed: 8, failed: 0.
+VERDICT PASS

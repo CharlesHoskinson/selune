@@ -83,3 +83,9 @@ Append-only chronological log of Selune milestones, audits, decisions, and wiki 
 - Built and hydrated unified Dreamscape knowledge graph `ws-selune-v030` (11 classes, 14 relations, 292 nodes, 612 edges, 0 isolated, measured on RAM tmpfs projection) covering every requirement, MARS obligation, goal, checklist task, and all 15 disjoint cells.
 - Staged and checkpointed `PLAN-15-CELLS.md` and `GOALS.json` on the Dreamscape RAM drive (`/mnt/ai-scratch/workspaces/selune-v030-plan`, `ckpt-000001`).
 - Next: freeze Phase 0 shared interfaces (`libs/crypto_types/`, `specs/crypto/`), lint all 15 `tokenoptimizer` briefs, start the 5-minute checklist/goal heartbeat loop, and launch Wave 1 cells.
+
+## [2026-11-30 14:32] qa | Selune v0.3.0 15-cell implementation, Tasks 6.1-6.2 and clean-tree receipts
+
+- Landed all 15 disjoint cells plus cross-capability `libs/ramdisk/v030_integration/` (`Tasks 6.1-6.2`) on `master` (`3b25e8b`, tree `30891a0e`, `186` files, zero Python).
+- Generated 3 clean-tree (`GIT_DIRTY=false`) measured receipts bound in `openspec/changes/selune-v030/obligations.mars`: `libs/ramdisk` `362/362`, all 11 portable modules `4/4` targets, `libs/crypto_ffi` `11/11` + `3,218/3,218` C `-O2` & ASan/UBSan, `libs/sim` `71/71`, `libs/mars/src` `8/8` x 4 targets (`37/37` native), `moon prove` `33/63` Dreamscape + `15/15` crypto goals, and `verify-mars.sh --exercise` `3/3` Quint models + `9/9` negative mutants (`79/79` source coverage).
+- Hydrated Dreamscape KG `ws-selune-v030` Gen 3 and checkpointed `/mnt/ai-scratch/workspaces/selune-v030-plan`; added Claude Fable 5.2 (`claude-fable-5-2` high) blinded review gate in parallel with Codex Sol (`GPT-6.2-Sol high`).

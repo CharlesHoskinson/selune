@@ -1,0 +1,40 @@
+RECEIPT selune-v0.3.0-moon-prove
+COMMIT 3b25e8b5f05eb8ea75c5178f858db8c0acbeff2f
+TREE 30891a0e5226e0c35aea14fe30765e36ac2a4ced
+GIT_DIRTY false
+TIMESTAMP_UTC 2026-11-30T21:26:01Z
+--- libs/ramdisk/proofs (default prelude) ---
+[selune] Proving libs/ramdisk/proofs (module: libs/ramdisk) ...
+hoskinson/agentic_ramdisk/proofs
+  Succeeded: 33 goals proved
+
+Summary:
+  1 of 1 packages proved
+  33 goals proved
+--- libs/ramdisk/proofs (machine-int prelude) ---
+[selune] Using machine-int proof prelude: /home/hoskinson/.moon/lib/prelude_proof_machine_int
+[selune] Proving libs/ramdisk/proofs (module: libs/ramdisk) ...
+hoskinson/agentic_ramdisk/proofs
+  Succeeded: 63 goals proved
+
+Summary:
+  1 of 1 packages proved
+  63 goals proved
+--- proofs/crypto (default prelude) ---
+[selune] Proving proofs/crypto (module: proofs/crypto) ...
+hoskinson/selune_crypto_proofs
+  Succeeded: 15 goals proved
+
+Summary:
+  1 of 1 packages proved
+  15 goals proved
+--- proofs/crypto (machine-int prelude) ---
+[selune] Using machine-int proof prelude: /home/hoskinson/.moon/lib/prelude_proof_machine_int
+[selune] Proving proofs/crypto (module: proofs/crypto) ...
+hoskinson/selune_crypto_proofs
+  Succeeded: 15 goals proved
+
+Summary:
+  1 of 1 packages proved
+  15 goals proved
+VERDICT PASS
