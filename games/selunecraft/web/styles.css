@@ -89,9 +89,12 @@ body {
 
 .look-hint {
   position: fixed;
-  bottom: 162px;
+  bottom: 158px;
   left: 50%;
   transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   padding: 5px 12px;
   border-radius: 999px;
   background: rgba(11, 18, 34, 0.78);
@@ -104,6 +107,26 @@ body {
   pointer-events: none;
   backdrop-filter: blur(6px);
   white-space: nowrap;
+}
+
+.look-hint-lock-btn {
+  appearance: none;
+  border: 1px solid rgba(56, 232, 198, 0.52);
+  background: rgba(17, 44, 68, 0.92);
+  color: var(--selune-moonglow);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+  pointer-events: auto;
+  white-space: nowrap;
+}
+
+.look-hint-lock-btn:hover {
+  border-color: var(--selune-moonglow);
+  background: rgba(24, 58, 88, 0.96);
 }
 
 /* Optical Crosshair + Hold-to-Break Progress Bar */
@@ -192,6 +215,7 @@ body {
 .hud-left {
   left: 12px;
   min-width: 244px;
+  pointer-events: none;
 }
 
 .hud-brand {
@@ -275,6 +299,7 @@ body {
   align-items: flex-end;
   gap: 7px;
   max-width: min(560px, calc(100vw - 276px));
+  pointer-events: none;
 }
 
 .hud-actions {
@@ -282,6 +307,16 @@ body {
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 5px;
+  pointer-events: none;
+}
+
+.hud-right .hud-pill,
+.hud-right button,
+.hud-right a,
+.hud-right input,
+.hud-right select,
+.hud-right .bench-drawer:not(.collapsed) {
+  pointer-events: auto;
 }
 
 .hud-pill {
@@ -381,6 +416,7 @@ body {
   justify-content: flex-end;
   gap: 6px;
   white-space: nowrap;
+  pointer-events: none;
 }
 
 .target-val {
@@ -549,6 +585,7 @@ body {
   align-items: center;
   gap: 6px;
   z-index: 20;
+  pointer-events: none;
 }
 
 .hotbar-label {
@@ -560,6 +597,7 @@ body {
   border: 1px solid var(--selune-border-subtle);
   padding: 2px 10px;
   border-radius: 999px;
+  pointer-events: none;
 }
 
 .survival-vitals {
@@ -573,6 +611,7 @@ body {
   border: 1px solid var(--selune-border-subtle);
   border-radius: 10px;
   backdrop-filter: blur(8px);
+  pointer-events: none;
 }
 
 .vitals-row {
@@ -609,6 +648,7 @@ body {
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   box-shadow: 0 10px 30px rgba(3, 6, 14, 0.6);
+  pointer-events: auto;
 }
 
 .hotbar-slot,
@@ -1264,26 +1304,75 @@ body {
 
 .audio-unlock-banner {
   position: fixed;
-  top: calc(50% + 56px);
-  left: 50%;
-  transform: translateX(-50%);
+  bottom: 16px;
+  right: 16px;
   z-index: 38;
   appearance: none;
-  min-height: 44px;
-  padding: 9px 20px;
-  border-radius: 10px;
+  min-height: 36px;
+  max-width: min(280px, calc(100vw - 32px));
+  padding: 7px 14px;
+  border-radius: 999px;
   border: 1px solid var(--selune-moonglow);
-  background: #112037;
+  background: rgba(17, 32, 55, 0.94);
   color: var(--selune-moonglow);
-  font: 600 0.9rem var(--font-sans);
+  font: 600 0.82rem var(--font-sans);
   white-space: nowrap;
   cursor: pointer;
-  box-shadow: 0 5px 20px rgba(2, 5, 12, 0.52);
+  pointer-events: auto;
+  box-shadow: 0 5px 18px rgba(2, 5, 12, 0.52);
+  backdrop-filter: blur(8px);
 }
 
 .audio-unlock-banner:hover {
   background: rgba(20, 34, 61, 0.98);
   border-color: var(--selune-moonglow);
+}
+
+.input-recovery-hint {
+  position: fixed;
+  bottom: 16px;
+  left: 16px;
+  z-index: 36;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(360px, calc(100vw - 32px));
+  padding: 7px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--selune-waxing);
+  background: rgba(13, 21, 40, 0.92);
+  color: var(--selune-text-primary);
+  font: 500 0.78rem/1.35 var(--font-sans);
+  box-shadow: 0 6px 20px rgba(2, 5, 12, 0.55);
+  backdrop-filter: blur(8px);
+  pointer-events: none;
+}
+
+.input-recovery-hint.is-zombie {
+  border-color: var(--selune-umbra);
+}
+
+.input-recovery-text {
+  pointer-events: none;
+}
+
+.input-recovery-btn {
+  appearance: none;
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--selune-moonglow);
+  background: rgba(17, 44, 68, 0.95);
+  color: var(--selune-moonglow);
+  font: 600 0.76rem var(--font-mono);
+  cursor: pointer;
+  pointer-events: auto;
+  white-space: nowrap;
+}
+
+.input-recovery-btn:hover {
+  background: rgba(24, 58, 88, 0.98);
+  border-color: var(--selune-silverfire);
 }
 
 /* 10-Track Soundtrack Album Player ("The Silk of Seven Stars") */
@@ -2355,7 +2444,7 @@ body {
   font-size: 12.5px;
   line-height: 1.35;
   box-shadow: 0 10px 26px rgba(2, 6, 16, 0.72);
-  pointer-events: auto;
+  pointer-events: none;
 }
 
 .sc-toast--info {
@@ -2391,6 +2480,7 @@ body {
   font-size: 13px;
   line-height: 1;
   cursor: pointer;
+  pointer-events: auto;
 }
 
 .sc-toast-dismiss:focus-visible {
