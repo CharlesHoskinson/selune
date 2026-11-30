@@ -564,6 +564,7 @@ fn reset_frame_pacing_peaks() -> Unit {
   max_autosave_slice_perf_ms.val = 0.0
   max_combined_save_dom_ms.val = 0.0
   max_combined_save_dom_perf_ms.val = 0.0
+  autosave_slice_count.val = 0
   frame_dom_samples_hundredths.clear()
   autosave_slice_trace.clear()
 }
@@ -2413,7 +2414,7 @@ fn prepare_world_save_request_budgeted(
   }
   let base_opt_ref : Ref[@world.World?] = { val: None }
   let base_stepper_ref : Ref[@world.WorldGenStepper?] = { val: None }
-  let est_gen_unit_us : Ref[Int] = { val: 800 }
+  let est_gen_unit_us : Ref[Int] = { val: 2200 }
   let changed_chunks : Array[WorldChunkRecord] = []
   let work_idx : Ref[Int32] = { val: 0 }
   let voxel_edits_ref : Ref[Int32] = {
@@ -2423,8 +2424,8 @@ fn prepare_world_save_request_budgeted(
   let setup_ms = setup_end_ms - prep_start_ms
   charge_frame_save_setup(setup_ms, setup_end_ms)
   let total_work_ms : Ref[Double] = { val: setup_ms }
-  let est_chunk_us : Ref[Int] = { val: 350 }
-  let est_finish_us : Ref[Int] = { val: 1200 }
+  let est_chunk_us : Ref[Int] = { val: 1200 }
+  let est_finish_us : Ref[Int] = { val: 2200 }
   let yield_from_frame_seq : Ref[Int32] = { val: -1 }
   let vc = @world.CHUNK_VOXEL_COUNT
   let dirty_scanned_count = work_chunks.length()
@@ -2579,7 +2580,7 @@ fn prepare_world_save_request_budgeted(
             None => {
               let (admitted_init, init_ok) = @formal_kernels.budgeted_slice_admit(
                 used_us,
-                800,
+                1500,
                 AUTOSAVE_SLICE_BUDGET_US,
               )
               if allow_yield && !init_ok && used_us > 0 {
@@ -2627,14 +2628,18 @@ fn prepare_world_save_request_budgeted(
             let _ = stepper.step_unit()
             done_in_slice = done_in_slice + 1
             let unit_dt_us = ((@browser.now_ms() - unit_t0) * 1000.0).to_int()
-            let clamped_u = if unit_dt_us < 250 {
-              250
-            } else if unit_dt_us > 4000 {
-              4000
+            let clamped_u = if unit_dt_us < 1200 {
+              1200
+            } else if unit_dt_us > 4500 {
+              4500
             } else {
               unit_dt_us
             }
-            est_gen_unit_us.val = (est_gen_unit_us.val + clamped_u) / 2
+            est_gen_unit_us.val = if clamped_u > est_gen_unit_us.val {
+              clamped_u
+            } else {
+              (est_gen_unit_us.val * 3 + clamped_u) / 4
+            }
             let elapsed_u = base_used_us_raw +
               ((@browser.now_ms() - slice_start_ms) * 1000.0).to_int()
             used_us = clamp_budget_us(
@@ -2702,14 +2707,18 @@ fn prepare_world_save_request_budgeted(
       work_idx.val = work_idx.val + 1
       done_in_slice = done_in_slice + 1
       let chunk_dt_us = ((@browser.now_ms() - chunk_t0) * 1000.0).to_int()
-      let clamped_dt = if chunk_dt_us < 200 {
-        200
+      let clamped_dt = if chunk_dt_us < 800 {
+        800
       } else if chunk_dt_us > 4000 {
         4000
       } else {
         chunk_dt_us
       }
-      est_chunk_us.val = (est_chunk_us.val + clamped_dt) / 2
+      est_chunk_us.val = if clamped_dt > est_chunk_us.val {
+        clamped_dt
+      } else {
+        (est_chunk_us.val * 3 + clamped_dt) / 4
+      }
       let elapsed_us = base_used_us_raw +
         ((@browser.now_ms() - slice_start_ms) * 1000.0).to_int()
       used_us = if elapsed_us > admitted_used {

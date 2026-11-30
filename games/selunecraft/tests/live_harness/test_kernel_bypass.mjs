@@ -790,6 +790,126 @@ async function runPart3ShippedAudioAdversarial(siteRoot) {
     globalThis.AudioContext = origAudioCtx;
     performance.now = origPerfNow;
   }
+
+  // 4. SOL-R1-04: Real-clock shipped-JS cold-cache WorldGenStepper + budgeted save under 6.0 ms & 7.5 ms DOM load
+  const mjsPath = path.join(siteRoot, "play", "selunecraft_mbt.mjs");
+  const mjsSrc = fs.readFileSync(mjsPath, "utf8");
+  const findSym = (re, label) => {
+    const m = mjsSrc.match(re);
+    assert(m && m[1], `SOL-R1-04: failed to locate ${label} in shipped selunecraft_mbt.mjs`);
+    return m[1];
+  };
+  const fnPrep = findSym(/function\s+(\w*prepare__world__save__request__budgeted)\(/, "prepare_world_save_request_budgeted");
+  const varState = findSym(/var\s+(\w*engine__state)\s*=/, "engine_state");
+  const varBaseW = findSym(/var\s+(\w*cached__base__world)\s*=/, "cached_base_world");
+  const varBaseWSeed = findSym(/var\s+(\w*cached__base__world__seed)\s*=/, "cached_base_world_seed");
+  const varBaseB = findSym(/var\s+(\w*cached__base__blocks)\s*=/, "cached_base_blocks");
+  const varBaseBSeed = findSym(/var\s+(\w*cached__base__blocks__seed)\s*=/, "cached_base_blocks_seed");
+
+  const tmpModPath = path.join(os.tmpdir(), `selune-cold-cache-r6-${process.pid}-${Date.now()}.mjs`);
+  fs.writeFileSync(
+    tmpModPath,
+    mjsSrc + `\nexport { ${fnPrep} as __prep, ${varState} as __st, ${varBaseW} as __bw, ${varBaseWSeed} as __bws, ${varBaseB} as __bb, ${varBaseBSeed} as __bbs };\n`,
+    "utf8",
+  );
+  const origDocument = globalThis.document;
+  const origRaf = globalThis.requestAnimationFrame;
+  const rafQueue = [];
+  let rafId = 1;
+  try {
+    const rafImpl = (cb) => { rafQueue.push(cb); return rafId++; };
+    const shipped = await import(pathToFileURL(tmpModPath).href);
+    const seedCases = [
+      { seed: 42, domFrame1Ms: 6.0 },
+      { seed: 7070, domFrame1Ms: 6.0 },
+      { seed: 171717, domFrame1Ms: 6.0 },
+      { seed: 42, domFrame1Ms: 7.5 },
+    ];
+    let frameSeq = 100;
+    const summaryParts = [];
+    for (const sc of seedCases) {
+      rafQueue.length = 0;
+      globalThis.window = undefined;
+      globalThis.document = undefined;
+      globalThis.requestAnimationFrame = undefined;
+      shipped.mc_init(sc.seed);
+
+      globalThis.requestAnimationFrame = rafImpl;
+      globalThis.window = {
+        requestAnimationFrame: rafImpl,
+        cancelAnimationFrame() {},
+        performance,
+        location: { href: "http://127.0.0.1/play/index.html", origin: "http://127.0.0.1" },
+        addEventListener() {},
+        removeEventListener() {},
+      };
+      globalThis.document = {
+        hidden: false,
+        visibilityState: "visible",
+      };
+      // Clear BOTH base caches so cold-cache WorldGenStepper MUST run incrementally!
+      shipped.__bw.val = undefined;
+      shipped.__bws.val = 0n;
+      shipped.__bb.val = undefined;
+      shipped.__bbs.val = 0n;
+      shipped.mc_host_reset_pacing_peaks();
+
+      frameSeq += 1;
+      shipped.mc_host_report_frame_dom(frameSeq, sc.domFrame1Ms, performance.now());
+
+      let done = false;
+      let errMsg = null;
+      const st = shipped.__st.val;
+      assert(st, `SOL-R1-04: engine_state missing after mc_init(${sc.seed})`);
+      shipped.__prep(st, 0, false, (res) => {
+        done = true;
+        if (res && res.$tag === 0) errMsg = String(res._0);
+      });
+
+      let yields = 0;
+      while (!done && rafQueue.length > 0 && yields < 5000) {
+        const cb = rafQueue.shift();
+        yields += 1;
+        frameSeq += 1;
+        shipped.mc_host_report_frame_dom(frameSeq, 1.2, performance.now());
+        cb();
+      }
+      assert.equal(done, true, `SOL-R1-04: cold-cache prep did not finish for seed=${sc.seed} (yields=${yields})`);
+      assert.equal(errMsg, null, `SOL-R1-04: cold-cache prep returned error for seed=${sc.seed}: ${errMsg}`);
+      assert(yields >= 50, `SOL-R1-04: expected >= 50 incremental yields for cold-cache seed=${sc.seed}, got ${yields}`);
+
+      const tel = JSON.parse(shipped.mc_autosave_telemetry());
+      const trace = JSON.parse(shipped.mc_host_frame_budget_trace());
+      assert(
+        tel.maxCombinedSaveDomMs <= 8.0,
+        `SOL-R1-04: seed=${sc.seed} dom1=${sc.domFrame1Ms}ms exceeded 8.0ms budget: maxCombined=${tel.maxCombinedSaveDomMs}ms`,
+      );
+      assert(
+        Array.isArray(trace.sliceTrace) && trace.sliceTrace.length >= yields,
+        `SOL-R1-04: sliceTrace (${trace.sliceTrace?.length}) shorter than yields (${yields})`,
+      );
+      let recomputedMax = 0.0;
+      for (const row of trace.sliceTrace) {
+        const [, dms, sms, cms] = row;
+        assert(
+          Math.abs((dms + sms) - cms) <= 0.05,
+          `SOL-R1-04: sliceTrace row dom+save != combined: ${JSON.stringify(row)}`,
+        );
+        if (dms + sms > recomputedMax) recomputedMax = dms + sms;
+      }
+      assert(
+        recomputedMax <= 8.0,
+        `SOL-R1-04: recomputed sliceTrace max=${recomputedMax.toFixed(3)}ms > 8.0ms for seed=${sc.seed}`,
+      );
+      summaryParts.push(`s${sc.seed}@${sc.domFrame1Ms}ms=${tel.maxCombinedSaveDomMs.toFixed(3)}ms(${yields}y)`);
+    }
+    record("sol_r1_04_cold_cache_shipped_js_real_clock_8ms_budget", summaryParts.join(", "));
+  } finally {
+    globalThis.window = origWindow;
+    globalThis.document = origDocument;
+    globalThis.requestAnimationFrame = origRaf;
+    fs.rmSync(tmpModPath, { force: true });
+  }
   return { passed: true, checks };
 }
 

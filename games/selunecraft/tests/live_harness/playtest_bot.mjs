@@ -1715,14 +1715,29 @@ async function runEnduranceBot(opts) {
       lastAutosaveCleanChunksSkipped: 0, syntheticDomFallbackUsed: false,
     };
     const finalInput = finalSnap?.input || {};
-    const autosaveSliceCount = Math.max(Number(rafStats.autosaveSliceCount || 0), Number(finalInput.autosaveSliceCount || 0));
+    const useAtomicRafWindow = Number(rafStats.count || 0) > 0;
+    const autosaveSliceCount = useAtomicRafWindow
+      ? Number(rafStats.autosaveSliceCount || 0)
+      : Number(finalInput.autosaveSliceCount || 0);
     const autosaveCommitCount = Math.max(Number(rafStats.autosaveCommitCount || 0), Number(finalInput.autosaveCommitCount || 0));
-    const maxAutosaveSliceMs = Math.max(Number(rafStats.maxAutosaveSliceMs || 0), Number(finalInput.maxAutosaveSliceMs || 0));
-    const maxAutosaveSlicePerfMs = Number(finalInput.maxAutosaveSlicePerfMs || rafStats.maxAutosaveSlicePerfMs || 0);
-    const maxFrameDomMs = Math.max(Number(rafStats.maxFrameDomMs || 0), Number(finalInput.maxFrameDomMs || 0));
-    const maxFrameDomPerfMs = Number(finalInput.maxFrameDomPerfMs || rafStats.maxFrameDomPerfMs || 0);
-    const maxCombinedSaveDomMs = Math.max(Number(rafStats.maxCombinedSaveDomMs || 0), Number(finalInput.maxCombinedSaveDomMs || 0));
-    const maxCombinedSaveDomPerfMs = Number(finalInput.maxCombinedSaveDomPerfMs || rafStats.maxCombinedSaveDomPerfMs || 0);
+    const maxAutosaveSliceMs = useAtomicRafWindow
+      ? Number(rafStats.maxAutosaveSliceMs || 0)
+      : Number(finalInput.maxAutosaveSliceMs || 0);
+    const maxAutosaveSlicePerfMs = useAtomicRafWindow
+      ? Number(rafStats.maxAutosaveSlicePerfMs || 0)
+      : Number(finalInput.maxAutosaveSlicePerfMs || 0);
+    const maxFrameDomMs = useAtomicRafWindow
+      ? Number(rafStats.maxFrameDomMs || 0)
+      : Number(finalInput.maxFrameDomMs || 0);
+    const maxFrameDomPerfMs = useAtomicRafWindow
+      ? Number(rafStats.maxFrameDomPerfMs || 0)
+      : Number(finalInput.maxFrameDomPerfMs || 0);
+    const maxCombinedSaveDomMs = useAtomicRafWindow
+      ? Number(rafStats.maxCombinedSaveDomMs || 0)
+      : Number(finalInput.maxCombinedSaveDomMs || 0);
+    const maxCombinedSaveDomPerfMs = useAtomicRafWindow
+      ? Number(rafStats.maxCombinedSaveDomPerfMs || 0)
+      : Number(finalInput.maxCombinedSaveDomPerfMs || 0);
     const effectiveSaveDomMs = Math.max(Number(rafStats.maxSaveDomMs || 0), maxCombinedSaveDomMs, maxAutosaveSliceMs, maxFrameDomMs);
     const syntheticDomFallbackUsed = Boolean(rafStats.syntheticDomFallbackUsed || finalInput.syntheticDomFallbackUsed);
 

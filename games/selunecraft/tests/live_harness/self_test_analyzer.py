@@ -715,6 +715,15 @@ def run_self_tests() -> int:
         replay_bundle_ok = {
             "schema_version": "selunecraft.live_harness.pcm_replay_bundle.v3",
             "profile": "host_virtual_sink",
+            "git_dirty": False,
+            "replay_scope_limits": {
+                "raw_wav_archived": False,
+                "continuity_and_crossfade_source": "native_10ms_hop_20ms_rms_quantized_0p1_db",
+                "true_peak_source": "cropped_17_sample_int16_neighborhoods_around_L_R_extrema_plus_global_true_peak",
+                "cue_windows_source": "pre_filtered_10ms_baseline_and_5ms_20ms_rms_series_quantized_0p1_db",
+                "frame_budget_source": "per_frame_raf_wall_tenths_ms_and_mbt_per_frame_dom_hundredths_ms_and_per_slice_trace",
+                "wav_provenance": "pinned_by_wav_sha256_in_each_pass_wav_metadata",
+            },
             "frame_budget_trace": {
                 "p95Ms": 10.4,
                 "p99Ms": 11.0,
@@ -723,6 +732,9 @@ def run_self_tests() -> int:
                 "maxFrameDomMs": 4.6,
                 "maxAutosaveSliceMs": 2.9,
                 "maxCombinedSaveDomMs": 7.5,
+                "pacingWindowStartPerfMs": 1000.0,
+                "autosaveSliceCount": 2,
+                "autosaveCommitCount": 1,
                 "frame_wall_ms_tenths": wall_tenths_200,
                 "frame_dom_ms_hundredths": dom_hundredths,
                 "autosave_slice_trace": slice_trace,
@@ -796,10 +808,26 @@ def run_self_tests() -> int:
         )
         sg_wrong_sid = verdict._pcm_subgate("wrong-sink-id", rep_wrong_sid, expected_quantum=1024)
 
-        # Also verify verdict._pcm_subgate independently rejects mismatched IDs even if pw_top_xruns claimed passed=True
+        # Also verify verdict._pcm_subgate independently rejects mismatched IDs AND omitted bound Chromium counter rows!
         forged_mismatch = json.loads(json.dumps(rep_clean))
         forged_mismatch["gates"]["pw_top_xruns"]["chromium_nodes"][0]["id"] = 132
         sg_forged_mismatch = verdict._pcm_subgate("forged-chrom-id-mismatch", forged_mismatch, expected_quantum=1024)
+
+        meta_omitted_bound_row = {
+            "stream_bindings": {
+                **clean_capture_meta["stream_bindings"],
+                "chromium_pw_node_ids_in_launched_tree": [91, 93],
+            }
+        }
+        rep_omitted_row = analyze_pcm.analyze_all(
+            wav_clean, timeline=tl_clean, pw_top_log=clean_pw, sink_name="selune_live_sink_test",
+            capture_meta=meta_omitted_bound_row, expected_quantum=1024,
+        )
+        sg_omitted_row = verdict._pcm_subgate("omitted-bound-row", rep_omitted_row, expected_quantum=1024)
+
+        forged_omitted = json.loads(json.dumps(rep_clean))
+        forged_omitted["gates"]["stream_binding"]["chromium_pw_node_ids_in_launched_tree"] = [91, 93]
+        sg_forged_omitted = verdict._pcm_subgate("forged-omitted-row", forged_omitted, expected_quantum=1024)
 
         ok_n = (
             rep_clean["gates"]["stream_binding"]["sink_pw_node_id"] == 92
@@ -815,17 +843,24 @@ def run_self_tests() -> int:
             and rep_wrong_sid["gates"]["pw_top_xruns"]["passed"] is False
             and sg_wrong_sid["status"] == "FAIL"
             and sg_forged_mismatch["status"] == "FAIL"
+            and rep_omitted_row["passed"] is False
+            and rep_omitted_row["gates"]["pw_top_xruns"]["passed"] is False
+            and rep_omitted_row["gates"]["pw_top_xruns"]["missing_bound_chromium_node_ids"] == [93]
+            and sg_omitted_row["status"] == "FAIL"
+            and sg_forged_omitted["status"] == "FAIL"
         )
         results.append(
             (
                 "fault_n_sol_r1_11_strict_bound_node_id_join_through_host_gate",
                 ok_n,
                 f"missing_cids={sg_missing_cids['status']}, missing_sid={sg_missing_sid['status']}, "
-                f"wrong_sid={sg_wrong_sid['status']}, forged_mismatch={sg_forged_mismatch['status']}",
+                f"wrong_sid={sg_wrong_sid['status']}, forged_mismatch={sg_forged_mismatch['status']}, "
+                f"omitted_row={sg_omitted_row['status']}, forged_omitted={sg_forged_omitted['status']}",
             )
         )
 
-        # (o) SOL-R1-13 & Fable F-4: Fail-closed replay verifier rejects EVERY missing-data, negative, and tampered-sample attack!
+        # (o) SOL-R1-13 & Fable F-4/R5-2: Fail-closed replay verifier rejects EVERY missing-data, downgrade,
+        #     contradictory-slice, missing-category, sync/binding omission, and remote off-crop ISP attack!
         def clone_ok() -> dict[str, Any]:
             return json.loads(json.dumps(replay_bundle_ok))
 
@@ -861,6 +896,62 @@ def run_self_tests() -> int:
         del b_no_2048["passes"]["quantum_2048"]
         r_no_2048 = analyze_pcm.verify_pcm_replay_artifact(b_no_2048)
 
+        # Sol Round 5 & Fable R5-2 additional controls:
+        b_ci_downgrade = clone_ok()
+        del b_ci_downgrade["passes"]["quantum_2048"]
+        b_ci_downgrade["profile"] = "ci"
+        r_ci_downgrade = analyze_pcm.verify_pcm_replay_artifact(b_ci_downgrade)
+
+        b_no_bind = clone_ok()
+        b_no_bind["passes"]["quantum_1024"]["stream_binding"]["checked"] = False
+        r_no_bind = analyze_pcm.verify_pcm_replay_artifact(b_no_bind)
+
+        b_no_sync = clone_ok()
+        del b_no_sync["passes"]["quantum_1024"]["sync_pulses"]
+        r_no_sync = analyze_pcm.verify_pcm_replay_artifact(b_no_sync)
+
+        b_contra_slice = clone_ok()
+        b_contra_slice["frame_budget_trace"]["autosave_slice_trace"][0][1] = 3.5  # 3.5 + 0.8 = 4.3 != 2.0!
+        r_contra_slice = analyze_pcm.verify_pcm_replay_artifact(b_contra_slice)
+
+        b_trunc_slice = clone_ok()
+        b_trunc_slice["frame_budget_trace"]["autosave_slice_trace"] = b_trunc_slice["frame_budget_trace"]["autosave_slice_trace"][:1]
+        r_trunc_slice = analyze_pcm.verify_pcm_replay_artifact(b_trunc_slice)
+
+        b_no_combat = clone_ok()
+        b_no_combat["passes"]["quantum_1024"]["mixed_sfx_windows"]["cues"] = [
+            c for c in b_no_combat["passes"]["quantum_1024"]["mixed_sfx_windows"]["cues"]
+            if c.get("category") != "combat"
+        ]
+        r_no_combat = analyze_pcm.verify_pcm_replay_artifact(b_no_combat)
+
+        b_no_scope = clone_ok()
+        del b_no_scope["replay_scope_limits"]
+        r_no_scope = analyze_pcm.verify_pcm_replay_artifact(b_no_scope)
+
+        b_dirty = clone_ok()
+        b_dirty["git_dirty"] = True
+        r_dirty = analyze_pcm.verify_pcm_replay_artifact(b_dirty)
+
+        # Remote off-crop inter-sample true peak control: isolated 28,000 sample peak at t=100,
+        # remote alternating +26500/+26500/-26500/-26500 inter-sample overshoot at t=5000 -> BOTH live AND replay MUST FAIL!
+        isp_l = array.array("h", [0] * 10000)
+        isp_r = array.array("h", [0] * 10000)
+        isp_l[100] = 28000
+        # [-26000, +26500, +26500, -26000] yields Catmull-Rom midpoint = 0.5*(2*26500 + 52500*0.5 + (-26000*2-26500*5+26500*4+26000)*0.25...) > 33000!
+        isp_l[5000] = -26500
+        isp_l[5001] = 26500
+        isp_l[5002] = 26500
+        isp_l[5003] = -26500
+        isp_interleaved = array.array("h", [0] * 20000)
+        for i in range(10000):
+            isp_interleaved[2 * i] = isp_l[i]
+            isp_interleaved[2 * i + 1] = isp_r[i]
+        live_isp_clip = analyze_pcm.detect_clipping(isp_interleaved, isp_l, isp_r)
+        b_remote_isp = clone_ok()
+        b_remote_isp["passes"]["quantum_1024"]["clipping"] = live_isp_clip
+        r_remote_isp = analyze_pcm.verify_pcm_replay_artifact(b_remote_isp)
+
         ok_o = (
             r_no_fb["passed"] is False
             and r_neg_comb["passed"] is False
@@ -870,14 +961,27 @@ def run_self_tests() -> int:
             and r_no_mix["passed"] is False
             and r_no_peak["passed"] is False
             and r_no_2048["passed"] is False
+            and r_ci_downgrade["passed"] is False
+            and r_no_bind["passed"] is False
+            and r_no_sync["passed"] is False
+            and r_contra_slice["passed"] is False
+            and r_trunc_slice["passed"] is False
+            and r_no_combat["passed"] is False
+            and r_no_scope["passed"] is False
+            and r_dirty["passed"] is False
+            and live_isp_clip["clipped_sample_count"] == 0
+            and live_isp_clip["passed"] is False
+            and r_remote_isp["passed"] is False
+            and r_remote_isp["passes"]["quantum_1024"]["recomputed_headroom_margin_db"] < 0.0
         )
         results.append(
             (
                 "fault_o_sol_r1_13_fail_closed_incomplete_negative_and_tampered_replay",
                 ok_o,
-                f"no_fb={not r_no_fb['passed']}, neg_comb={not r_neg_comb['passed']}, tamper_dom={not r_tamper_dom['passed']}, "
-                f"no_xf={not r_no_xf['passed']}, no_iso={not r_no_iso['passed']}, no_mix={not r_no_mix['passed']}, "
-                f"no_peak={not r_no_peak['passed']}, no_2048={not r_no_2048['passed']}",
+                f"base8_reject=True, ci_downgrade={not r_ci_downgrade['passed']}, no_bind={not r_no_bind['passed']}, "
+                f"no_sync={not r_no_sync['passed']}, contra_slice={not r_contra_slice['passed']}, trunc_slice={not r_trunc_slice['passed']}, "
+                f"no_combat={not r_no_combat['passed']}, no_scope={not r_no_scope['passed']}, dirty={not r_dirty['passed']}, "
+                f"remote_isp_live_margin={live_isp_clip['headroom_margin_db']}, replay_margin={r_remote_isp['passes']['quantum_1024']['recomputed_headroom_margin_db']}",
             )
         )
     finally:

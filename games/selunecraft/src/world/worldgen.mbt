@@ -308,38 +308,41 @@ pub fn WorldGenStepper::step_unit(self : WorldGenStepper) -> Bool {
   }
   match self.stage {
     0 => {
-      // Stage 0: Precompute biomes and blended surface heights (4 rows of z per unit)
-      let z_end = if self.cursor_z + 4 < WORLD_D {
-        self.cursor_z + 4
+      // Stage 0: Precompute biomes and blended surface heights (16 columns of 1 z row per unit, ~0.2 ms)
+      let z = self.cursor_z
+      let x_end = if self.cursor_x + 16 < WORLD_W {
+        self.cursor_x + 16
       } else {
-        WORLD_D
+        WORLD_W
       }
-      for z in self.cursor_z..<z_end {
-        for x in 0..<WORLD_W {
-          let col = z * WORLD_W + x
-          self.biomes[col] = biome_at(self.seed, x, z)
-          self.heights[col] = terrain_height(
-            self.seed,
-            x,
-            z,
-            self.lake_cx,
-            self.lake_cz,
-          )
-        }
+      for x in self.cursor_x..<x_end {
+        let col = z * WORLD_W + x
+        self.biomes[col] = biome_at(self.seed, x, z)
+        self.heights[col] = terrain_height(
+          self.seed,
+          x,
+          z,
+          self.lake_cx,
+          self.lake_cz,
+        )
       }
-      self.cursor_z = z_end
-      if self.cursor_z >= WORLD_D {
-        self.cursor_z = 0
+      self.cursor_x = x_end
+      if self.cursor_x >= WORLD_W {
         self.cursor_x = 0
-        self.stage = 1
+        self.cursor_z = self.cursor_z + 1
+        if self.cursor_z >= WORLD_D {
+          self.cursor_z = 0
+          self.cursor_x = 0
+          self.stage = 1
+        }
       }
     }
     1 => {
       // Stage 1: Fill biome-specific strata + bedrock + 3D noise worm caves + water
-      // Bounded to 16 columns of one z row per unit (~0.5–1.0 ms).
+      // Bounded to 8 columns of one z row per unit (~0.3–0.5 ms).
       let z = self.cursor_z
-      let x_end = if self.cursor_x + 16 < WORLD_W {
-        self.cursor_x + 16
+      let x_end = if self.cursor_x + 8 < WORLD_W {
+        self.cursor_x + 8
       } else {
         WORLD_W
       }

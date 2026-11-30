@@ -6203,8 +6203,9 @@ pub fn mc_host_report_frame_dom(
 }
 
 ///|
-/// Host autosave export 1c: Reset peak frame pacing counters at the start of a steady-state
-/// measurement window without disturbing autosave commit/slice totals.
+/// Host autosave export 1c: Reset window-scoped frame pacing peaks, slice count,
+/// and per-frame/per-slice traces together at the start of a steady-state window
+/// without disturbing cumulative autosave commit totals.
 #export_name("mc_host_reset_pacing_peaks")
 pub fn mc_host_reset_pacing_peaks() -> Unit {
   reset_frame_pacing_peaks()

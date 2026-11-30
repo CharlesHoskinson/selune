@@ -1013,6 +1013,25 @@ export class CdpPage {
       const r = window.__SC_HARNESS_RAF__;
       if (!r) return null;
       r.stop();
+      const inp = typeof window.__selunecraftInputDebug === "function" ? window.__selunecraftInputDebug() : null;
+      if (inp) {
+        if (typeof inp.maxAutosaveSliceMs === "number" && inp.maxAutosaveSliceMs > r.maxAutosaveSliceMs) {
+          r.maxAutosaveSliceMs = inp.maxAutosaveSliceMs;
+          if (typeof inp.maxAutosaveSlicePerfMs === "number") r.maxAutosaveSlicePerfMs = inp.maxAutosaveSlicePerfMs;
+        }
+        if (typeof inp.maxFrameDomMs === "number" && inp.maxFrameDomMs > r.maxFrameDomMs) {
+          r.maxFrameDomMs = inp.maxFrameDomMs;
+          if (typeof inp.maxFrameDomPerfMs === "number") r.maxFrameDomPerfMs = inp.maxFrameDomPerfMs;
+        }
+        if (typeof inp.maxCombinedSaveDomMs === "number" && inp.maxCombinedSaveDomMs > r.maxCombinedSaveDomMs) {
+          r.maxCombinedSaveDomMs = inp.maxCombinedSaveDomMs;
+          if (typeof inp.maxCombinedSaveDomPerfMs === "number") r.maxCombinedSaveDomPerfMs = inp.maxCombinedSaveDomPerfMs;
+        }
+        if (typeof inp.autosaveSliceCount === "number") r.autosaveSliceCount = inp.autosaveSliceCount;
+        if (typeof inp.autosaveCommitCount === "number" && inp.autosaveCommitCount > r.autosaveCommitCount) {
+          r.autosaveCommitCount = inp.autosaveCommitCount;
+        }
+      }
       const frameWallMsTenths = r.intervals.map((dt) => Math.max(1, Math.round(Number(dt || 0) * 10)));
       const budgetTrace = typeof window.__selunecraftFrameBudgetTrace === "function"
         ? window.__selunecraftFrameBudgetTrace()

@@ -853,10 +853,16 @@ def _pcm_subgate(
             failing.append("stream_binding_missing_chromium_pw_node_ids")
     else:
         if isinstance(chrom_nodes, list) and chrom_nodes:
-            if not all(isinstance(r, dict) and r.get("id") in set(sb_chrom_node_ids) for r in chrom_nodes):
+            obs_chrom_ids = {r.get("id") for r in chrom_nodes if isinstance(r, dict)}
+            bound_chrom_set = set(sb_chrom_node_ids)
+            if not obs_chrom_ids.issubset(bound_chrom_set):
                 ok = False
                 if "pw_top_chromium_node_id_mismatch" not in failing:
                     failing.append("pw_top_chromium_node_id_mismatch")
+            if not bound_chrom_set.issubset(obs_chrom_ids):
+                ok = False
+                if "pw_top_missing_bound_chromium_counter_row" not in failing:
+                    failing.append("pw_top_missing_bound_chromium_counter_row")
     if isinstance(sb_sink_node_id, int) and not isinstance(sb_sink_node_id, bool):
         sb_sink_name = sb.get("sink_name")
         if isinstance(sink_nodes, list) and sink_nodes:
@@ -1210,7 +1216,7 @@ def main(argv: list[str] | None = None) -> int:
             "replay_scope_limits": {
                 "raw_wav_archived": False,
                 "continuity_and_crossfade_source": "native_10ms_hop_20ms_rms_quantized_0p1_db",
-                "true_peak_source": "cropped_17_sample_int16_peak_neighborhoods_around_global_L_R_extrema",
+                "true_peak_source": "cropped_17_sample_int16_neighborhoods_around_L_R_extrema_plus_global_true_peak",
                 "cue_windows_source": "pre_filtered_10ms_baseline_and_5ms_20ms_rms_series_quantized_0p1_db",
                 "frame_budget_source": "per_frame_raf_wall_tenths_ms_and_mbt_per_frame_dom_hundredths_ms_and_per_slice_trace",
                 "wav_provenance": "pinned_by_wav_sha256_in_each_pass_wav_metadata",

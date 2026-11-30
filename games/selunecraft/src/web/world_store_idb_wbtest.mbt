@@ -1951,20 +1951,45 @@ test "SOL-R2-01 / Fable N-1: legacy v0.2.0 (2aa69a7) seed-42 & seed-7070 snapsho
 
 ///|
 test "SOL-R1-04: WorldGenStepper matches World::generate bit-for-bit across all 49 chunks" {
-  let full = @world.World::generate(42UL)
-  let stepper = @world.WorldGenStepper::new(42UL, compute_light=false)
-  let mut steps = 0
-  while stepper.step_unit() {
-    steps = steps + 1
-  }
-  assert_true(steps >= 500)
-  let stepped = stepper.into_world()
-  assert_eq(stepped.chunks.length(), 49)
-  for c = 0; c < 49; c = c + 1 {
-    assert_eq(
-      @world.World::chunk_hash(stepped.chunks[c]),
-      @world.World::chunk_hash(full.chunks[c]),
-    )
+  // Hardcoded golden hashes pinned to pre-stepper Round 4 (`0a8b714`) world generation (`Fable R5-3`).
+  let golden : Array[(UInt64, UInt64, UInt64, UInt64, UInt64)] = [
+    (
+      42UL,
+      17823272070858958795UL,
+      8893268894880746260UL,
+      2350608047263816440UL,
+      16501558243623661194UL,
+    ),
+    (
+      7070UL,
+      6218239939890473456UL,
+      3103851008463734791UL,
+      11552375802849424431UL,
+      14778673897274639151UL,
+    ),
+  ]
+  for entry in golden {
+    let (seed, exp_world_h, exp_c0, exp_c24, exp_c48) = entry
+    let full = @world.World::generate(seed)
+    assert_eq(full.world_hash(), exp_world_h)
+    assert_eq(@world.World::chunk_hash(full.chunks[0]), exp_c0)
+    assert_eq(@world.World::chunk_hash(full.chunks[24]), exp_c24)
+    assert_eq(@world.World::chunk_hash(full.chunks[48]), exp_c48)
+    let stepper = @world.WorldGenStepper::new(seed, compute_light=false)
+    let mut steps = 0
+    while stepper.step_unit() {
+      steps = steps + 1
+    }
+    assert_true(steps >= 2000)
+    let stepped = stepper.into_world()
+    assert_eq(stepped.chunks.length(), 49)
+    assert_eq(stepped.world_hash(), exp_world_h)
+    for c = 0; c < 49; c = c + 1 {
+      assert_eq(
+        @world.World::chunk_hash(stepped.chunks[c]),
+        @world.World::chunk_hash(full.chunks[c]),
+      )
+    }
   }
 }
 
