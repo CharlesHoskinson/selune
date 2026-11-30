@@ -86,6 +86,73 @@ pub fn biome_at(seed : UInt64, x : Int, z : Int) -> Biome {
 }
 
 ///|
+fn biome_to_kernel_id(b : Biome) -> Int {
+  match b {
+    Moonmeadow => 0
+    SilverpineHighlands => 1
+    StarlightCanyon => 2
+  }
+}
+
+///|
+fn biome_from_kernel_id(id : Int) -> Biome {
+  match id {
+    1 => SilverpineHighlands
+    2 => StarlightCanyon
+    _ => Moonmeadow
+  }
+}
+
+///|
+fn unit_to_milli(v : Double) -> Int {
+  let c = if v.is_nan() || v.is_inf() || v < 0.0 {
+    0.0
+  } else if v > 1.0 {
+    1.0
+  } else {
+    v
+  }
+  let m = (c * 1000.0 + 0.5).to_int()
+  if m < 0 {
+    0
+  } else if m > 1000 {
+    1000
+  } else {
+    m
+  }
+}
+
+///|
+fn effective_ost_biome_from_climate(
+  temp : Double,
+  moist : Double,
+  prev : Biome,
+) -> Biome {
+  let temp_milli = unit_to_milli(temp)
+  let moist_milli = unit_to_milli(moist)
+  let next_id = @formal_kernels.biome_hysteresis_step(
+    temp_milli,
+    moist_milli,
+    biome_to_kernel_id(prev),
+  )
+  biome_from_kernel_id(next_id)
+}
+
+///|
+/// Classifies the effective OST soundtrack biome at `(x, z)` with `±0.045` climate
+/// hysteresis via `@formal_kernels.biome_hysteresis_step` (`SC2-OST-002`).
+/// Terrain generation (`biome_at`) remains completely unchanged.
+pub fn effective_ost_biome(
+  seed : UInt64,
+  x : Int,
+  z : Int,
+  prev : Biome,
+) -> Biome {
+  let (temp, moist) = climate_at(seed, x, z)
+  effective_ost_biome_from_climate(temp, moist, prev)
+}
+
+///|
 /// Deterministic seed-varied scenic lake basin center kept clear of the N-S shrine axis (`x = 56`).
 pub fn lake_center(seed : UInt64) -> (Double, Double) {
   let h1 = hash2d_u64(seed ^ 0x4C414B455F43454EUL, 1, 2)

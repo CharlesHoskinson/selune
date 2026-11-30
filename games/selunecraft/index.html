@@ -382,7 +382,7 @@
   </footer>
 
   <!-- Embedded Full-Viewport Interactive Stage -->
-  <div id="stage-shell" class="stage-shell" role="dialog" aria-modal="true" aria-label="SelûneCraft live sandbox stage" hidden>
+  <div id="stage-shell" class="stage-shell" role="dialog" aria-modal="true" aria-label="SelûneCraft live sandbox stage" data-exit-ack-timeout-ms="2000" hidden>
     <div class="stage-bar">
       <div class="stage-bar-left">
         <button id="btn-stage-exit" class="btn-secondary-sm" type="button">
@@ -402,6 +402,15 @@
             <path d="M11 10v3H3V5h3"></path>
           </svg>
         </a>
+      </div>
+    </div>
+    <div id="stage-exit-prompt" class="stage-exit-prompt" role="alertdialog" aria-modal="false" aria-labelledby="stage-exit-prompt-msg" hidden>
+      <span id="stage-exit-prompt-msg" class="stage-exit-msg">Saving world before closing…</span>
+      <div class="stage-exit-actions">
+        <button id="btn-stage-exit-stay" class="btn-secondary-sm" type="button">Keep Playing</button>
+        <button id="btn-stage-exit-confirm" class="btn-secondary-sm" type="button" hidden>Save &amp; Exit</button>
+        <button id="btn-stage-exit-retry" class="btn-secondary-sm" type="button" hidden>Retry Save &amp; Exit</button>
+        <button id="btn-stage-exit-discard" class="btn-secondary-sm btn-stage-danger" type="button" hidden>Discard &amp; Exit</button>
       </div>
     </div>
     <iframe id="game-iframe" class="stage-iframe" title="SelûneCraft v2 WebGL2 Voxel Game" src="about:blank" allow="fullscreen; autoplay"></iframe>

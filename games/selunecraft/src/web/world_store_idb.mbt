@@ -1304,6 +1304,131 @@ pub fn WorldStoreIdb::load_world(
 // ============================================================================
 
 ///|
+///|
+/// Fast, zero-world-allocation validator for `selunecraft-save/2` JSON during
+/// `save_world` (`SC2-NAV-013`). Avoids cloning the 602k-voxel world and running
+/// full relighting on every periodic autosave while still rejecting corrupt/malformed
+/// JSON, schema mismatches, bad seeds/modes, non-finite player poses, and invalid
+/// voxel deltas before opening any IndexedDB write transaction.
+fn validate_save_state_json_fast(state_json : String) -> Bool {
+  let parsed = @json.parse(state_json) catch { _ => return false }
+  let root = match parsed {
+    Object(m) => m
+    _ => return false
+  }
+  match root.get("schema") {
+    Some(String(s)) if s == SAVE_SCHEMA => ()
+    _ => return false
+  }
+  match root.get("seed") {
+    Some(String(s)) =>
+      match parse_u64_decimal(s) {
+        Some(_) => ()
+        None => return false
+      }
+    Some(Number(n, ..)) =>
+      if n.is_nan() ||
+        n.is_inf() ||
+        @math.floor(n) != n ||
+        n < 0.0 ||
+        n > 9007199254740991.0 {
+        return false
+      }
+    _ => return false
+  }
+  match root.get("mode") {
+    Some(String(ms)) =>
+      match @survival.GameMode::from_name(ms) {
+        Some(_) => ()
+        None => return false
+      }
+    None => ()
+    _ => return false
+  }
+  match root.get("world_id") {
+    Some(String(wid)) if wid.length() > 0 => ()
+    None => ()
+    _ => return false
+  }
+  match root.get("world_name") {
+    Some(String(wname)) if wname.length() > 0 => ()
+    None => ()
+    _ => return false
+  }
+  match root.get("save_rev") {
+    Some(j) =>
+      match json_exact_int(j) {
+        Some(r) if r >= 0 => ()
+        _ => return false
+      }
+    None => ()
+  }
+  match root.get("tod") {
+    Some(j) => if json_finite_double(j) is None { return false }
+    None => ()
+  }
+  match root.get("lunar_phase") {
+    Some(j) => if json_exact_int(j) is None { return false }
+    None => ()
+  }
+  match root.get("player") {
+    Some(Object(pm)) => {
+      for key in ["x", "y", "z", "yaw", "pitch"] {
+        match pm.get(key) {
+          Some(j) => if json_finite_double(j) is None { return false }
+          None => ()
+        }
+      }
+    }
+    None => ()
+    _ => return false
+  }
+  match root.get("voxel_delta") {
+    Some(Array(deltas)) =>
+      for entry in deltas {
+        match entry {
+          Array(triple) if triple.length() >= 3 => {
+            let vidx_ok = match json_exact_int(triple[0]) {
+              Some(v) => v >= 0 && v < @world.WORLD_VOXEL_COUNT
+              None => false
+            }
+            let bid_ok = match json_exact_int(triple[1]) {
+              Some(b) => b >= 0 && b <= @world.MAX_BLOCK_ID
+              None => false
+            }
+            let meta_ok = match json_exact_int(triple[2]) {
+              Some(m) => m >= 0 && m <= 255
+              None => false
+            }
+            if !vidx_ok || !bid_ok || !meta_ok {
+              return false
+            }
+          }
+          _ => return false
+        }
+      }
+    None => ()
+    _ => return false
+  }
+  true
+}
+
+///|
+fn is_lower_hex_sha256(s : String) -> Bool {
+  if s.length() != 64 {
+    return false
+  }
+  for i = 0; i < 64; i = i + 1 {
+    let c = s[i].to_int()
+    let ok = (c >= 48 && c <= 57) || (c >= 97 && c <= 102)
+    if !ok {
+      return false
+    }
+  }
+  true
+}
+
+///|
 fn validate_save_request(req : WorldSaveRequest) -> Result[Unit, WorldStoreError] {
   if req.meta.id.length() == 0 {
     return Err(ValidationError("world_id must be non-empty"))
@@ -1354,14 +1479,12 @@ fn validate_save_request(req : WorldSaveRequest) -> Result[Unit, WorldStoreError
       )
     }
   }
-  // Strictly validate Survival Depth state + chunks BEFORE opening any write tx
-  match
-    decode_engine_state_internal(req.state_json, Some(req.changed_chunks)) {
-    None =>
-      return Err(
-        ValidationError("world state JSON or chunks failed strict validation"),
-      )
-    Some(_) => ()
+  // Strictly validate Survival Depth state JSON BEFORE opening any write tx
+  // without cloning the 602k-voxel world or running full relighting (`SC2-NAV-013`).
+  if !validate_save_state_json_fast(req.state_json) {
+    return Err(
+      ValidationError("world state JSON or chunks failed strict validation"),
+    )
   }
   Ok(())
 }
@@ -1557,8 +1680,31 @@ pub fn WorldStoreIdb::save_world(
             compare_chunk_coords(a.0, a.1, b.0, b.1)
           })
 
+          let no_chunk_delta = !req.replace_all_chunks &&
+            req.changed_chunks.is_empty() &&
+            req.removed_chunks.is_empty()
           let chunks_sha = if req.replace_all_chunks {
-            compute_chunks_sha256(req.changed_chunks)
+            let can_reuse_precomputed = is_lower_hex_sha256(
+              req.meta.chunks_sha256,
+            ) &&
+              (match existing {
+                None => true
+                Some(ex) =>
+                  req.changed_chunks.is_empty() ||
+                  req.meta.chunks_sha256 != ex.meta.chunks_sha256
+              })
+            if can_reuse_precomputed {
+              req.meta.chunks_sha256
+            } else {
+              compute_chunks_sha256(req.changed_chunks)
+            }
+          } else if no_chunk_delta {
+            // Metadata-only autosave: stored chunks are untouched, so preserve prior verified digest (`SC2-NAV-013`).
+            match existing {
+              Some(ex) if req.meta.chunks_sha256.length() == 0 =>
+                ex.meta.chunks_sha256
+              _ => req.meta.chunks_sha256
+            }
           } else {
             let mut stale_digest = false
             match existing {
@@ -1577,11 +1723,21 @@ pub fn WorldStoreIdb::save_world(
               req.meta.chunks_sha256
             }
           }
+          let preserved_voxel_edits = if no_chunk_delta &&
+            req.meta.voxel_edits == 0 {
+            match existing {
+              Some(ex) if ex.meta.voxel_edits > 0 => ex.meta.voxel_edits
+              _ => req.meta.voxel_edits
+            }
+          } else {
+            req.meta.voxel_edits
+          }
           let committed_meta : WorldRecordMeta = {
             ..req.meta,
             rev: next_rev,
             created_ms,
             chunks_sha256: chunks_sha,
+            voxel_edits: preserved_voxel_edits,
             chunk_count: final_coords.length(),
           }
           follow_steps.push(

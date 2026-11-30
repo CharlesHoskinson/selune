@@ -7,11 +7,84 @@
 import { renderTileIconDataUrl, renderItemIconDataUrl } from "./atlas.js";
 
 const parseJson = (raw, fb = null) => { if (!raw || typeof raw !== "string") return fb; try { return JSON.parse(raw); } catch { return fb; } };
+
+export const BEARING_PRECISION_RAD = 0.01;
+
+export function quantizeBearingRad(bearingRad, precision = BEARING_PRECISION_RAD) {
+  const step = Number.isFinite(precision) && precision > 0 ? precision : BEARING_PRECISION_RAD;
+  const num = Number.isFinite(bearingRad) ? bearingRad : 0;
+  const rounded = Math.round(num / step) * step;
+  const normalized = Object.is(rounded, -0) ? 0 : rounded;
+  const decimals = Math.max(0, Math.min(6, Math.ceil(-Math.log10(step))));
+  return `${normalized.toFixed(decimals)}rad`;
+}
+
+const _textCache = new WeakMap();
+const _classCache = new WeakMap();
+const _styleCache = new WeakMap();
+
+export function setTextIfChanged(el, value) {
+  if (!el) return false;
+  const next = value == null ? "" : String(value);
+  if (_textCache.get(el) === next) return false;
+  _textCache.set(el, next);
+  if (el.textContent !== next) {
+    el.textContent = next;
+    return true;
+  }
+  return false;
+}
+
+export function setClassNameIfChanged(el, className) {
+  if (!el) return false;
+  const next = className == null ? "" : String(className);
+  if (_classCache.get(el) === next) return false;
+  _classCache.set(el, next);
+  if (el.className !== next) {
+    el.className = next;
+    return true;
+  }
+  return false;
+}
+
+export function setStylePropertyIfChanged(el, prop, value, priority = "") {
+  if (!el?.style) return false;
+  const next = value == null ? "" : String(value);
+  let propMap = _styleCache.get(el);
+  if (!propMap) {
+    propMap = new Map();
+    _styleCache.set(el, propMap);
+  }
+  const cacheVal = priority ? `${next}!${priority}` : next;
+  if (propMap.get(prop) === cacheVal) return false;
+  propMap.set(prop, cacheVal);
+  el.style.setProperty(prop, next, priority);
+  return true;
+}
+
+export function setDestinationBearing(journeyEl, bearingRad, hasTarget = true, precision = BEARING_PRECISION_RAD) {
+  if (!journeyEl) return false;
+  let mutated = false;
+  const wantDest = Boolean(hasTarget);
+  if (journeyEl.classList?.contains("has-destination") !== wantDest) {
+    journeyEl.classList?.toggle("has-destination", wantDest);
+    mutated = true;
+  }
+  const quantized = quantizeBearingRad(wantDest ? bearingRad : 0, precision);
+  if (setStylePropertyIfChanged(journeyEl, "--destination-bearing", quantized)) {
+    mutated = true;
+  }
+  return mutated;
+}
+
 const DOM_IDS = {
   hotbar: "hotbar", hotbarLabel: "hotbar-label", vitalsWrap: "survival-vitals",
   hearts: "vitals-hearts", hunger: "vitals-hunger", oxygen: "vitals-oxygen",
   lunarIcon: "hud-lunar-icon", lunarName: "hud-lunar-name",
   miningBarWrap: "mining-bar-wrap", miningBarFill: "mining-bar-fill",
+  journey: "journey", journeyTitle: "journey-title", journeyHint: "journey-hint", journeyDistance: "journey-distance",
+  hudFps: "hud-fps", hudPos: "hud-pos", hudChunks: "hud-chunks", hudQuads: "hud-quads",
+  hudMode: "hud-mode", hudSky: "hud-sky", hudBiome: "hud-biome", hudTarget: "hud-target", hudCounts: "hud-counts",
   backdrop: "screen-backdrop", screenInventory: "screen-inventory",
   screenCrafting: "screen-crafting", screenFurnace: "screen-furnace",
   screenChest: "screen-chest", screenDeath: "screen-death",
@@ -31,12 +104,86 @@ export class GameUI {
     Object.assign(this, { mbt, audio, atlasPixels, onSelectSlot, onCloseScreen, onRespawn, onToast: onToast || (() => {}) });
     this.activeScreen = this.containerPos = this.lastInventory = null;
     this.lastVitalsKey = this.lastLunarKey = this.lastHotbarKey = "";
+    this.lastHotbarRaw = "";
+    this.lastHotbarSelected = -1;
+    this.lastHotbarMode = "";
+    this.lastHotbarLabel = "";
+    this.lastInventoryRaw = "";
+    this.lastMiningKey = "";
+    this.lastMiningRaw = "";
+    this.lastMiningVisible = null;
+    this.lastMiningWidth = "";
+    this.lastVitalsVisible = null;
+    this.lastHeartsHtml = "";
+    this.lastHungerHtml = "";
+    this.lastShowOxygen = null;
+    this.lastOxygenHtml = "";
+    this.lastLunarSvg = "";
+    this.lastLunarName = "";
+    this.lastScreenRaw = "";
     this.lastFurnaceSlotSig = "";
     this.lastFurnaceMeterSig = "";
+    this.lastFurnaceStatus = "";
+    this.lastFurnaceBurning = null;
+    this.lastFurnaceBurnHeight = "";
+    this.lastFurnaceBurnLabel = "";
+    this.lastFurnaceSmeltWidth = "";
+    this.lastFurnaceSmeltLabel = "";
+    this.lastCursorX = null;
+    this.lastCursorY = null;
+    this.lastBearingCss = null;
+    this.lastHasDestination = null;
+    this.lastJourneyVisible = null;
     this.deathShown = false;
     this.dom = Object.fromEntries(Object.entries(DOM_IDS).map(([k, id]) => [k, document.getElementById(id)]));
+    this._installJourneyBearingGuard();
     this._bindModalEvents();
     this._buildInitialHotbar();
+  }
+
+  _installJourneyBearingGuard() {
+    const style = this.dom.journey?.style;
+    if (!style || style.__scBearingGuarded || typeof style.setProperty !== "function") return;
+    const origSetProperty = style.setProperty.bind(style);
+    const origRemoveProperty = typeof style.removeProperty === "function" ? style.removeProperty.bind(style) : null;
+    const self = this;
+    try {
+      Object.defineProperty(style, "__scBearingGuarded", { value: true, configurable: true });
+      Object.defineProperty(style, "setProperty", {
+        configurable: true,
+        writable: true,
+        value(prop, val, priority = "") {
+          if (prop === "--destination-bearing") {
+            const raw = val == null ? "" : String(val).trim();
+            let next = raw;
+            if (raw.endsWith("rad")) {
+              const num = Number.parseFloat(raw.slice(0, -3));
+              if (Number.isFinite(num)) next = quantizeBearingRad(num, BEARING_PRECISION_RAD);
+            } else if (raw !== "") {
+              const num = Number(raw);
+              if (Number.isFinite(num)) next = quantizeBearingRad(num, BEARING_PRECISION_RAD);
+            }
+            if (next === self.lastBearingCss && priority === "") return;
+            self.lastBearingCss = next;
+            origSetProperty(prop, next, priority);
+            return;
+          }
+          origSetProperty(prop, val, priority);
+        },
+      });
+      if (origRemoveProperty) {
+        Object.defineProperty(style, "removeProperty", {
+          configurable: true,
+          writable: true,
+          value(prop) {
+            if (prop === "--destination-bearing") self.lastBearingCss = null;
+            return origRemoveProperty(prop);
+          },
+        });
+      }
+    } catch {
+      // ignore non-configurable style objects
+    }
   }
 
   _bindModalEvents() {
@@ -46,8 +193,14 @@ export class GameUI {
     this.dom.btnRespawn?.addEventListener("click", () => { this.audio?.playShrineChime(); this.onRespawn?.(); });
     window.addEventListener("mousemove", (e) => {
       if (this.activeScreen && this.dom.cursorStack && !this.dom.cursorStack.classList.contains("hidden")) {
-        this.dom.cursorStack.style.left = `${e.clientX}px`;
-        this.dom.cursorStack.style.top = `${e.clientY}px`;
+        if (e.clientX !== this.lastCursorX) {
+          this.lastCursorX = e.clientX;
+          this.dom.cursorStack.style.left = `${e.clientX}px`;
+        }
+        if (e.clientY !== this.lastCursorY) {
+          this.lastCursorY = e.clientY;
+          this.dom.cursorStack.style.top = `${e.clientY}px`;
+        }
       }
     });
   }
@@ -71,8 +224,16 @@ export class GameUI {
   hasV2Inventory() { return typeof this.mbt.mc_inventory === "function"; }
 
   fetchInventory() {
-    const parsed = parseJson(this.mbt.mc_inventory());
-    if (parsed && Array.isArray(parsed.slots)) { this.lastInventory = parsed; return parsed; }
+    const raw = this.mbt.mc_inventory();
+    if (typeof raw === "string" && raw === this.lastInventoryRaw && this.lastInventory) {
+      return this.lastInventory;
+    }
+    const parsed = parseJson(raw);
+    if (parsed && Array.isArray(parsed.slots)) {
+      this.lastInventoryRaw = typeof raw === "string" ? raw : "";
+      this.lastInventory = parsed;
+      return parsed;
+    }
     return this.lastInventory || { slots: new Array(36).fill(null), cursor: null, craftGrid: new Array(9).fill(null), selected: 0 };
   }
 
@@ -89,13 +250,33 @@ export class GameUI {
     this.lastVitalsKey = key;
     const v = parseJson(this.mbt.mc_ui_vitals_html(health, hunger, oxygen, Boolean(eyeInWater), isCreative));
     if (!v) return;
-    this.dom.vitalsWrap.classList.toggle("hidden", !v.visible);
-    if (!v.visible) return;
-    if (this.dom.hearts) { this.dom.hearts.innerHTML = v.heartsHtml; this.dom.hearts.dataset.value = String(v.health); }
-    if (this.dom.hunger) { this.dom.hunger.innerHTML = v.hungerHtml; this.dom.hunger.dataset.value = String(v.hunger); }
+    const visible = Boolean(v.visible);
+    if (visible !== this.lastVitalsVisible) {
+      this.lastVitalsVisible = visible;
+      this.dom.vitalsWrap.classList.toggle("hidden", !visible);
+    }
+    if (!visible) return;
+    if (this.dom.hearts && v.heartsHtml !== this.lastHeartsHtml) {
+      this.lastHeartsHtml = v.heartsHtml;
+      this.dom.hearts.innerHTML = v.heartsHtml;
+      this.dom.hearts.dataset.value = String(v.health);
+    }
+    if (this.dom.hunger && v.hungerHtml !== this.lastHungerHtml) {
+      this.lastHungerHtml = v.hungerHtml;
+      this.dom.hunger.innerHTML = v.hungerHtml;
+      this.dom.hunger.dataset.value = String(v.hunger);
+    }
     if (this.dom.oxygen) {
-      this.dom.oxygen.classList.toggle("hidden", !v.showOxygen);
-      if (v.showOxygen) { this.dom.oxygen.innerHTML = v.oxygenHtml; this.dom.oxygen.dataset.value = String(v.oxygen); }
+      const showOx = Boolean(v.showOxygen);
+      if (showOx !== this.lastShowOxygen) {
+        this.lastShowOxygen = showOx;
+        this.dom.oxygen.classList.toggle("hidden", !showOx);
+      }
+      if (showOx && v.oxygenHtml !== this.lastOxygenHtml) {
+        this.lastOxygenHtml = v.oxygenHtml;
+        this.dom.oxygen.innerHTML = v.oxygenHtml;
+        this.dom.oxygen.dataset.value = String(v.oxygen);
+      }
     }
   }
 
@@ -105,16 +286,39 @@ export class GameUI {
     this.lastLunarKey = key;
     const lun = parseJson(this.mbt.mc_ui_lunar_html(phaseIdx | 0, phaseName || ""));
     if (!lun) return;
-    if (this.dom.lunarIcon) this.dom.lunarIcon.innerHTML = lun.svg;
-    if (this.dom.lunarName) this.dom.lunarName.textContent = lun.name;
+    if (this.dom.lunarIcon && lun.svg !== this.lastLunarSvg) {
+      this.lastLunarSvg = lun.svg;
+      this.dom.lunarIcon.innerHTML = lun.svg;
+    }
+    if (this.dom.lunarName && lun.name !== this.lastLunarName) {
+      this.lastLunarName = lun.name;
+      this.dom.lunarName.textContent = lun.name;
+    }
   }
 
   updateMiningBar(mining, breakStage = 0) {
     if (!this.dom.miningBarWrap || !this.dom.miningBarFill) return;
-    const m = parseJson(this.mbt.mc_ui_mining_vm(Boolean(mining?.active), (mining?.elapsed_ms || 0) | 0, (mining?.required_ms || 0) | 0, breakStage | 0));
+    const active = Boolean(mining?.active);
+    const elapsed = active ? (mining?.elapsed_ms || 0) | 0 : 0;
+    const required = active ? (mining?.required_ms || 0) | 0 : 0;
+    const stage = active ? (breakStage | 0) : 0;
+    const key = `${active ? 1 : 0}|${elapsed}|${required}|${stage}`;
+    if (key === this.lastMiningKey) return;
+    this.lastMiningKey = key;
+    const raw = this.mbt.mc_ui_mining_vm(active, elapsed, required, stage);
+    if (typeof raw === "string" && raw === this.lastMiningRaw) return;
+    this.lastMiningRaw = typeof raw === "string" ? raw : "";
+    const m = parseJson(raw);
     if (!m) return;
-    this.dom.miningBarWrap.classList.toggle("hidden", !m.visible);
-    if (m.visible) this.dom.miningBarFill.style.width = m.width;
+    const visible = Boolean(m.visible);
+    if (visible !== this.lastMiningVisible) {
+      this.lastMiningVisible = visible;
+      this.dom.miningBarWrap.classList.toggle("hidden", !visible);
+    }
+    if (visible && m.width !== this.lastMiningWidth) {
+      this.lastMiningWidth = m.width;
+      this.dom.miningBarFill.style.width = m.width;
+    }
   }
 
   _populateSlotVm(el, vm) {
@@ -132,9 +336,18 @@ export class GameUI {
 
   renderHotbar(_slots, selectedIdx, mode = "survival") {
     if (!this.dom.hotbar) return;
-    const hb = parseJson(this.mbt.mc_ui_frame_vm("", 0, 0, 0, false, ""))?.hotbar;
+    const raw = this.mbt.mc_ui_frame_vm("", 0, 0, 0, false, "");
+    const sel = selectedIdx | 0;
+    const modeKey = String(mode ?? "survival");
+    if (typeof raw === "string" && raw === this.lastHotbarRaw && sel === this.lastHotbarSelected && modeKey === this.lastHotbarMode) {
+      return;
+    }
+    this.lastHotbarRaw = typeof raw === "string" ? raw : "";
+    this.lastHotbarSelected = sel;
+    this.lastHotbarMode = modeKey;
+    const hb = parseJson(raw)?.hotbar;
     if (!hb) return;
-    const sig = `${hb.selected}|${hb.creative}|${selectedIdx | 0}|${mode}|` + hb.slots.map((s) => (s.occupied ? `${s.id}:${s.count}:${s.durability || 0}` : "-")).join(",");
+    const sig = `${hb.selected}|${hb.creative}|${sel}|${modeKey}|` + hb.slots.map((s) => (s.occupied ? `${s.id}:${s.count}:${s.durability || 0}` : "-")).join(",");
     if (sig === this.lastHotbarKey) return;
     this.lastHotbarKey = sig;
     this.dom.hotbar.querySelectorAll(".hotbar-slot").forEach((btn, idx) => {
@@ -145,7 +358,77 @@ export class GameUI {
       btn.appendChild(num); btn.title = s?.tooltip || `[${idx + 1}] Empty`;
       this._populateSlotVm(btn, s);
     });
-    if (this.dom.hotbarLabel) this.dom.hotbarLabel.textContent = hb.label || "Hand";
+    const nextLabel = hb.label || "Hand";
+    if (this.dom.hotbarLabel && nextLabel !== this.lastHotbarLabel) {
+      this.lastHotbarLabel = nextLabel;
+      this.dom.hotbarLabel.textContent = nextLabel;
+    }
+  }
+
+  renderDestinationBearing(bearingRad, hasTarget = true, precision = BEARING_PRECISION_RAD) {
+    const journeyEl = this.dom.journey;
+    if (!journeyEl) return false;
+    let mutated = false;
+    const wantDest = Boolean(hasTarget);
+    if (wantDest !== this.lastHasDestination) {
+      this.lastHasDestination = wantDest;
+      journeyEl.classList.toggle("has-destination", wantDest);
+      mutated = true;
+    }
+    const nextBearing = quantizeBearingRad(wantDest ? bearingRad : 0, precision);
+    if (nextBearing !== this.lastBearingCss) {
+      journeyEl.style.setProperty("--destination-bearing", nextBearing);
+      this.lastBearingCss = nextBearing;
+      mutated = true;
+    }
+    return mutated;
+  }
+
+  renderJourney({ quest, playing = false, playerX = 0, playerZ = 0, camYaw = 0, instructions = null } = {}) {
+    const journeyEl = this.dom.journey;
+    if (!journeyEl) return false;
+    let mutated = false;
+    if (instructions) {
+      for (const instruction of instructions) {
+        const relevant = quest?.stage === instruction.dataset?.journeyStage;
+        const shouldHide = !relevant;
+        if (instruction.classList?.contains("hidden") !== shouldHide) {
+          instruction.classList.toggle("hidden", shouldHide);
+          mutated = true;
+        }
+        if (relevant && setTextIfChanged(instruction, quest.hint)) mutated = true;
+      }
+    }
+    const visible = Boolean(playing && quest && !this.isModalOpen());
+    if (visible !== this.lastJourneyVisible) {
+      this.lastJourneyVisible = visible;
+      journeyEl.classList.toggle("hidden", !visible);
+      mutated = true;
+    }
+    if (!visible) return mutated;
+    if (setTextIfChanged(this.dom.journeyTitle, quest.title)) mutated = true;
+    if (setTextIfChanged(this.dom.journeyHint, quest.hint)) mutated = true;
+    const hasTarget = Number.isFinite(quest.x) && Number.isFinite(quest.z) && Number.isFinite(quest.distance);
+    const distance = hasTarget ? `${Math.round(quest.distance)} m` : "";
+    if (setTextIfChanged(this.dom.journeyDistance, distance)) mutated = true;
+    const bearing = hasTarget ? Math.atan2(playerX - quest.x, quest.z - playerZ) + camYaw : 0;
+    if (this.renderDestinationBearing(bearing, hasTarget, BEARING_PRECISION_RAD)) mutated = true;
+    return mutated;
+  }
+
+  renderHudTelemetry({ fps, pos, chunks, quads, mode, sky, isNight, biome, target, counts } = {}) {
+    let mutated = false;
+    if (fps !== undefined && setTextIfChanged(this.dom.hudFps, fps)) mutated = true;
+    if (pos !== undefined && setTextIfChanged(this.dom.hudPos, pos)) mutated = true;
+    if (chunks !== undefined && setTextIfChanged(this.dom.hudChunks, chunks)) mutated = true;
+    if (quads !== undefined && setTextIfChanged(this.dom.hudQuads, quads)) mutated = true;
+    if (mode !== undefined && setTextIfChanged(this.dom.hudMode, mode)) mutated = true;
+    if (sky !== undefined && setTextIfChanged(this.dom.hudSky, sky)) mutated = true;
+    if (isNight !== undefined && setClassNameIfChanged(this.dom.hudSky, isNight ? "val val-amethyst" : "val")) mutated = true;
+    if (biome !== undefined && setTextIfChanged(this.dom.hudBiome, biome)) mutated = true;
+    if (target !== undefined && setTextIfChanged(this.dom.hudTarget, target)) mutated = true;
+    if (counts !== undefined && setTextIfChanged(this.dom.hudCounts, counts)) mutated = true;
+    return mutated;
   }
 
   _renderCursorVm(cursor) {
@@ -153,12 +436,16 @@ export class GameUI {
     if (!cursor?.visible || !this.activeScreen) { this.dom.cursorStack.classList.add("hidden"); return; }
     this.dom.cursorStack.classList.remove("hidden");
     if (this.dom.cursorImg) { this.dom.cursorImg.src = renderItemIconDataUrl(this.atlasPixels, cursor.slot); this.dom.cursorImg.alt = cursor.slot.name || cursor.slot.id || ""; }
-    if (this.dom.cursorCount) this.dom.cursorCount.textContent = cursor.countLabel || "";
+    if (this.dom.cursorCount) setTextIfChanged(this.dom.cursorCount, cursor.countLabel || "");
   }
 
   openScreen(name, pos = null) {
     this.activeScreen = name; this.containerPos = pos;
+    this.lastScreenRaw = "";
     this.lastFurnaceSlotSig = ""; this.lastFurnaceMeterSig = "";
+    this.lastFurnaceStatus = ""; this.lastFurnaceBurning = null;
+    this.lastFurnaceBurnHeight = ""; this.lastFurnaceBurnLabel = "";
+    this.lastFurnaceSmeltWidth = ""; this.lastFurnaceSmeltLabel = "";
     try { if (document.pointerLockElement) document.exitPointerLock?.(); } catch {}
     if (name === "furnace" && pos) this.mbt.mc_furnace_state(pos.x, pos.y, pos.z);
     if (name === "chest" && pos) this.mbt.mc_chest_open(pos.x, pos.y, pos.z);
@@ -174,7 +461,9 @@ export class GameUI {
   closeScreen(notify = true) {
     if (!this.activeScreen) return;
     this.activeScreen = this.containerPos = null;
+    this.lastScreenRaw = "";
     this.lastFurnaceSlotSig = ""; this.lastFurnaceMeterSig = "";
+    this.lastCursorX = null; this.lastCursorY = null;
     for (const k of ["backdrop", "screenInventory", "screenCrafting", "screenFurnace", "screenChest", "cursorStack"]) this.dom[k]?.classList.add("hidden");
     try { this.mbt.mc_close_container(); } catch {}
     window.__SELUNECRAFT_MBT__?.onContainerScreenChanged?.("");
@@ -223,7 +512,10 @@ export class GameUI {
   refreshActiveScreen(fromFrameLoop = false) {
     if (!this.activeScreen) return;
     const pos = this.containerPos || { x: 0, y: 0, z: 0 };
-    const vm = parseJson(this.mbt.mc_ui_frame_vm(this.activeScreen, pos.x | 0, pos.y | 0, pos.z | 0, this.deathShown, ""));
+    const raw = this.mbt.mc_ui_frame_vm(this.activeScreen, pos.x | 0, pos.y | 0, pos.z | 0, this.deathShown, "");
+    if (fromFrameLoop && typeof raw === "string" && raw === this.lastScreenRaw) return;
+    this.lastScreenRaw = typeof raw === "string" ? raw : "";
+    const vm = parseJson(raw);
     if (!vm) return;
 
     if (this.activeScreen === "furnace" && vm.furnace) {
@@ -235,11 +527,27 @@ export class GameUI {
       }
       if (meterSig !== this.lastFurnaceMeterSig) {
         this.lastFurnaceMeterSig = meterSig;
-        if (this.dom.furnaceStatus) { this.dom.furnaceStatus.textContent = f.status; this.dom.furnaceStatus.classList.toggle("burning", Boolean(f.burning)); }
-        if (this.dom.furnaceFlameFill) this.dom.furnaceFlameFill.style.height = f.burnHeight;
-        if (this.dom.furnaceBurnLabel) this.dom.furnaceBurnLabel.textContent = f.burnLabel;
-        if (this.dom.furnaceProgressFill) this.dom.furnaceProgressFill.style.width = f.smeltWidth;
-        if (this.dom.furnaceProgressLabel) this.dom.furnaceProgressLabel.textContent = f.smeltLabel;
+        if (this.dom.furnaceStatus) {
+          if (f.status !== this.lastFurnaceStatus) { this.lastFurnaceStatus = f.status; this.dom.furnaceStatus.textContent = f.status; }
+          const burning = Boolean(f.burning);
+          if (burning !== this.lastFurnaceBurning) { this.lastFurnaceBurning = burning; this.dom.furnaceStatus.classList.toggle("burning", burning); }
+        }
+        if (this.dom.furnaceFlameFill && f.burnHeight !== this.lastFurnaceBurnHeight) {
+          this.lastFurnaceBurnHeight = f.burnHeight;
+          this.dom.furnaceFlameFill.style.height = f.burnHeight;
+        }
+        if (this.dom.furnaceBurnLabel && f.burnLabel !== this.lastFurnaceBurnLabel) {
+          this.lastFurnaceBurnLabel = f.burnLabel;
+          this.dom.furnaceBurnLabel.textContent = f.burnLabel;
+        }
+        if (this.dom.furnaceProgressFill && f.smeltWidth !== this.lastFurnaceSmeltWidth) {
+          this.lastFurnaceSmeltWidth = f.smeltWidth;
+          this.dom.furnaceProgressFill.style.width = f.smeltWidth;
+        }
+        if (this.dom.furnaceProgressLabel && f.smeltLabel !== this.lastFurnaceSmeltLabel) {
+          this.lastFurnaceSmeltLabel = f.smeltLabel;
+          this.dom.furnaceProgressLabel.textContent = f.smeltLabel;
+        }
       }
       if (!fromFrameLoop || slotSig !== this.lastFurnaceSlotSig) {
         this.lastFurnaceSlotSig = slotSig;
@@ -280,7 +588,7 @@ export class GameUI {
 
     if (this.activeScreen === "chest" && vm.chest) {
       const c = vm.chest, onClick = (slot, b, sh) => { this.audio?.playUiClick(); this.mbt.mc_chest_click(slot, b, sh); this.refreshActiveScreen(); };
-      if (this.dom.chestPosLabel) this.dom.chestPosLabel.textContent = c.posLabel;
+      if (this.dom.chestPosLabel) setTextIfChanged(this.dom.chestPosLabel, c.posLabel);
       this._renderSlotList(this.dom.chestStorage, c.slots, onClick, true);
       this._renderSlotList(this.dom.chestBackpack, vm.inventory.backpack, (i, b, sh) => onClick(27 + i, b, sh));
       this._renderSlotList(this.dom.chestHotbar, vm.inventory.hotbar, (i, b, sh) => onClick(27 + i, b, sh));

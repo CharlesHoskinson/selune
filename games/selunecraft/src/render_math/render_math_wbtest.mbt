@@ -291,23 +291,23 @@ test "Frustum culling is strictly NaN-safe on corrupt AABBs, planes, and matrice
 }
 
 ///|
-test "CameraController 64-bit 48 Hz exponential look smoothing preserves sub-milliradian precision" {
+test "CameraController same-frame heading preserves sub-milliradian precision without smoothing lag" {
   let cam = CameraController::new(yaw=0.0, pitch=0.0)
   // Inject a sub-milliradian target step (0.4 mrad yaw, -0.3 mrad pitch)
   cam.add_look_radians(0.0004, -0.0003)
   assert_true(approx(cam.target_yaw, 0.0004, 1.0e-15))
   assert_true(approx(cam.target_pitch, -0.0003, 1.0e-15))
+  // Immediate same-frame publication (SC2-NAV-001/009: zero smoothing lag)
+  assert_true(approx(cam.yaw, 0.0004, 1.0e-15))
+  assert_true(approx(cam.unwrapped_yaw, 0.0004, 1.0e-15))
+  assert_true(approx(cam.pitch, -0.0003, 1.0e-15))
 
-  // After one 60 Hz frame (dt = 1/60), alpha = 1 - exp(-48 / 60) = 1 - exp(-0.8)
+  // step_look preserves exact same-frame heading regardless of frame rate
   let dt = 1.0 / 60.0
-  let expected_alpha = 1.0 - @math.exp(-LOOK_SMOOTH_RATE * dt)
   cam.step_look(dt)
-  assert_true(approx(cam.yaw, 0.0004 * expected_alpha, 1.0e-15))
-  assert_true(approx(cam.pitch, -0.0003 * expected_alpha, 1.0e-15))
-  // Strictly between 0 and target (smooth, not quantized to 1e-3 steps)
-  assert_true(cam.yaw > 0.0002 && cam.yaw < 0.0003)
+  assert_eq(cam.yaw, cam.target_yaw)
+  assert_eq(cam.pitch, cam.target_pitch)
 
-  // Verify frame-rate independence: two 120 Hz steps match one 60 Hz step
   let cam_a = CameraController::new(yaw=0.0, pitch=0.0)
   let cam_b = CameraController::new(yaw=0.0, pitch=0.0)
   cam_a.add_look_radians(0.5, 0.25)
@@ -317,41 +317,53 @@ test "CameraController 64-bit 48 Hz exponential look smoothing preserves sub-mil
   cam_b.step_look(1.0 / 120.0)
   assert_true(approx(cam_a.yaw, cam_b.yaw, 1.0e-12))
   assert_true(approx(cam_a.pitch, cam_b.pitch, 1.0e-12))
-
-  // After 10 frames (~167 ms), sub-milliradian delta converges and snaps cleanly to exact target
-  for _i in 0..<10 {
-    cam.step_look(dt)
-  }
-  assert_eq(cam.yaw, cam.target_yaw)
-  assert_eq(cam.pitch, cam.target_pitch)
+  assert_eq(cam_a.yaw, cam_a.target_yaw)
+  assert_eq(cam_a.pitch, cam_a.target_pitch)
 }
 
 ///|
-test "CameraController pointer-lock 80 ms spike guard, 450px clamp, and ±1.54 rad pitch clamp" {
+test "CameraController pointer-lock 180 ms grace cap, >600px warp reject, 450px clamp, and ±1.54 rad pitch clamp" {
   let cam = CameraController::new(yaw=0.0, pitch=0.0)
 
-  // Acquire pointer lock at t = 1000 ms
+  // Acquire pointer lock at t = 1000 ms (180 ms grace until 1180 ms)
   cam.on_pointer_lock_acquired(1000.0)
 
-  // 1. Very first locked move event is always dropped (drop_next_locked_move)
+  // 1. Very first finite nonzero locked move during grace is dropped (drop_next_locked_move)
   assert_false(cam.apply_locked_mouse_delta(12.0, -4.0, 1005.0, 1.0, false))
   assert_eq(cam.target_yaw, 0.0)
   assert_eq(cam.target_pitch, 0.0)
 
-  // 2. Inside 80 ms grace window (t = 1040 ms < 1080 ms), warp spike > 180px is rejected
-  assert_false(cam.apply_locked_mouse_delta(320.0, 0.0, 1040.0, 1.0, false))
-  assert_false(cam.apply_locked_mouse_delta(0.0, -250.0, 1079.9, 1.0, false))
+  // 2. Inside 180 ms grace window, extreme warp > 600px is rejected without affecting heading
+  assert_false(cam.apply_locked_mouse_delta(720.0, 0.0, 1040.0, 1.0, false))
+  assert_false(cam.apply_locked_mouse_delta(0.0, -650.0, 1179.9, 1.0, false))
   assert_eq(cam.target_yaw, 0.0)
   assert_eq(cam.target_pitch, 0.0)
 
-  // 3. Normal small motion inside grace window (<= 180px) is accepted smoothly
+  // 3. Normal small motion inside grace window (<= 120px) is accepted on same frame
   assert_true(cam.apply_locked_mouse_delta(50.0, 20.0, 1050.0, 1.0, false))
   assert_true(approx(cam.target_yaw, -50.0 * BASE_LOOK_SENSITIVITY, 1.0e-12))
   assert_true(approx(cam.target_pitch, -20.0 * BASE_LOOK_SENSITIVITY, 1.0e-12))
+  assert_eq(cam.yaw, cam.target_yaw)
+  assert_eq(cam.pitch, cam.target_pitch)
 
-  // 4. After 80 ms grace window (t = 1080 ms), extreme glitch > 450px is clamped to ±450px
+  // Subsequent larger eligible motion inside grace (<= 600px) caps to ±120px
+  let yaw_before_grace_cap = cam.target_yaw
+  assert_true(cam.apply_locked_mouse_delta(320.0, 0.0, 1100.0, 1.0, false))
+  assert_true(
+    approx(
+      cam.target_yaw,
+      yaw_before_grace_cap - POINTER_LOCK_GRACE_CAP_PX * BASE_LOOK_SENSITIVITY,
+      1.0e-12,
+    ),
+  )
+
+  // 4. After 180 ms grace window (t = 1180 ms), extreme warp > 600px is still rejected
   let yaw_before = cam.target_yaw
-  assert_true(cam.apply_locked_mouse_delta(1200.0, 0.0, 1080.0, 1.0, false))
+  assert_false(cam.apply_locked_mouse_delta(1200.0, 0.0, 1180.0, 1.0, false))
+  assert_eq(cam.target_yaw, yaw_before)
+
+  // Eligible fast flick in (450, 600] clamps to ±450px via proved clamp_delta
+  assert_true(cam.apply_locked_mouse_delta(550.0, 0.0, 1185.0, 1.0, false))
   assert_true(
     approx(
       cam.target_yaw,
@@ -360,9 +372,9 @@ test "CameraController pointer-lock 80 ms spike guard, 450px clamp, and ±1.54 r
     ),
   )
 
-  // Negative glitch clamps to -450px
+  // Negative fast flick in [-600, -450) clamps to -450px
   let yaw_before_neg = cam.target_yaw
-  assert_true(cam.apply_locked_mouse_delta(-999.0, 0.0, 1100.0, 1.0, false))
+  assert_true(cam.apply_locked_mouse_delta(-580.0, 0.0, 1200.0, 1.0, false))
   assert_true(
     approx(
       cam.target_yaw,
@@ -373,17 +385,15 @@ test "CameraController pointer-lock 80 ms spike guard, 450px clamp, and ±1.54 r
 
   // 5. Pitch clamping strictly holds within [-1.54, +1.54] rad regardless of sensitivity or invertY
   for _i in 0..<20 {
-    let _ = cam.apply_locked_mouse_delta(0.0, -450.0, 1200.0, 2.0, false)
+    let _ = cam.apply_locked_mouse_delta(0.0, -450.0, 1220.0, 2.0, false)
   }
   assert_eq(cam.target_pitch, MAX_PITCH)
-  cam.step_look(1.0)
-  assert_true(cam.pitch <= MAX_PITCH && cam.pitch >= -MAX_PITCH)
+  assert_eq(cam.pitch, MAX_PITCH)
 
   for _i in 0..<40 {
     let _ = cam.apply_locked_mouse_delta(0.0, 450.0, 1250.0, 2.0, false)
   }
   assert_eq(cam.target_pitch, -MAX_PITCH)
-  cam.step_look(1.0)
   assert_eq(cam.pitch, -MAX_PITCH)
 
   // invert_y flips vertical look direction

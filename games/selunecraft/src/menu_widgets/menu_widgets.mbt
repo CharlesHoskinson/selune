@@ -2233,7 +2233,11 @@ pub fn update_menu_pure(
       while cur.has_open_modal() {
         cur = close_top_modal_internal(cur, effects)
       }
-      cur
+      if cur.focused_settings_input is Some(_) {
+        { ..cur, focused_settings_input: None }
+      } else {
+        cur
+      }
     }
     ModalKeyDown(key, active_element_id~) =>
       match model.top_modal() {
@@ -2282,7 +2286,17 @@ pub fn update_menu_pure(
       } else {
         model.inventory_focused_slot_id
       }
-      { ..model, active_focus_id: fid, inventory_focused_slot_id: next_inv }
+      let next_settings_focus = match fid {
+        Some(id) if setting_kind_from_control_id(id) is Some(_) =>
+          model.focused_settings_input
+        _ => None
+      }
+      {
+        ..model,
+        active_focus_id: fid,
+        inventory_focused_slot_id: next_inv,
+        focused_settings_input: next_settings_focus,
+      }
     }
     OpenWorldMenu(world_id~, trigger_id~) =>
       match find_world_slot(model.world_slots, world_id) {
@@ -2424,8 +2438,13 @@ pub fn update_menu_pure(
         model.save_conflict,
         model.storage_quota.failed_save_world_id,
       )
+      let journal_is_top = !model.inventory_overlay_open &&
+        (match model.top_modal() {
+          Some(top) => top.kind == RecipeJournal
+          None => false
+        })
       match tr.focus_tab_id {
-        Some(tid) => {
+        Some(tid) if journal_is_top => {
           effects.push(ApplyFocus(FocusElement(tid)))
           {
             ..model,
@@ -2434,7 +2453,7 @@ pub fn update_menu_pure(
             active_focus_id: Some(tid),
           }
         }
-        None => { ..model, recipe_tabs: tr.state, modal_stack: next_stack }
+        _ => { ..model, recipe_tabs: tr.state, modal_stack: next_stack }
       }
     }
     RecipeTabsKeyDown(key) => {
@@ -2511,30 +2530,41 @@ pub fn update_menu_pure(
         renaming_world_id: next_renaming,
         modal_stack: next_stack,
       }
-      // If active focus pointed at a vanished world row, immediately relocate to valid fallback
-      match model.active_focus_id {
-        Some(af) =>
-          if !is_focus_target_available_in_stack(
-              base.modal_stack,
-              base.world_slots,
-              base.renaming_world_id,
-              base.recipe_tabs,
-              base.recipe_snapshot,
-              base.save_conflict,
-              base.storage_quota.failed_save_world_id,
-              af,
-            ) {
-            let fc = resolve_restoration_focus(
-              base,
-              None,
-              Some(WorldSlots.close_btn_id()),
-            )
-            effects.push(ApplyFocus(fc))
-            { ..base, active_focus_id: fc.target_id() }
-          } else {
-            base
-          }
-        None => base
+      // Only relocate focus when WorldSlots is the active top modal and no other
+      // overlay (such as Inventory) owns focus (`SC2-NAV-013`). Never steal focus
+      // from an open Inventory modal, other dialog, or gameplay on slot refresh!
+      let worlds_modal_is_top = !base.inventory_overlay_open &&
+        (match base.top_modal() {
+          Some(top) => top.kind == WorldSlots
+          None => false
+        })
+      if !worlds_modal_is_top {
+        base
+      } else {
+        match model.active_focus_id {
+          Some(af) =>
+            if !is_focus_target_available_in_stack(
+                base.modal_stack,
+                base.world_slots,
+                base.renaming_world_id,
+                base.recipe_tabs,
+                base.recipe_snapshot,
+                base.save_conflict,
+                base.storage_quota.failed_save_world_id,
+                af,
+              ) {
+              let fc = resolve_restoration_focus(
+                base,
+                None,
+                Some(WorldSlots.close_btn_id()),
+              )
+              effects.push(ApplyFocus(fc))
+              { ..base, active_focus_id: fc.target_id() }
+            } else {
+              base
+            }
+          None => base
+        }
       }
     }
     WorldRowDeleted(world_id~) => {
@@ -2791,8 +2821,13 @@ pub fn update_menu_pure(
       )
       { ..model, recipe_snapshot: snap, modal_stack: next_stack }
     }
-    SettingsFocusChanged(input_id~) =>
-      { ..model, focused_settings_input: input_id }
+    SettingsFocusChanged(input_id~) => {
+      let norm = match input_id {
+        Some(s) if s.length() > 0 => Some(s)
+        _ => None
+      }
+      { ..model, focused_settings_input: norm }
+    }
     AdjustSetting(kind~, step_dir~) => {
       let next_cfg = adjust_host_setting(model.settings, kind, step_dir)
       effects.push(ApplyHostSettings(next_cfg))
@@ -2812,6 +2847,7 @@ pub fn update_menu_pure(
           inventory_overlay_open: true,
           inventory_focused_slot_id: Some(target),
           active_focus_id: Some(target),
+          focused_settings_input: None,
         }
       } else {
         effects.push(CloseInventoryOverlay)
@@ -2825,6 +2861,7 @@ pub fn update_menu_pure(
           inventory_overlay_open: false,
           inventory_focused_slot_id: None,
           active_focus_id: fc.target_id(),
+          focused_settings_input: None,
         }
       }
     }
@@ -4228,7 +4265,15 @@ fn render_dialog_body(
     Settings => {
       let cfg = model.settings
       [
-        @jweb.vel("div", attrs=[("class", "sc-settings-grid")], children=[
+        @jweb.vel(
+          "div",
+          attrs=[("class", "sc-settings-grid")],
+          handlers=[
+            @jweb.on_event("focusout", fn(_) {
+              Some(SettingsFocusChanged(input_id=None))
+            }),
+          ],
+          children=[
           render_settings_focus_control(
             "sc-settings-sensitivity",
             "Mouse Sensitivity",
@@ -4386,6 +4431,9 @@ fn render_settings_focus_control(
         Some(SettingsFocusChanged(input_id=Some(id)))
       }),
       @jweb.on_event("blur", fn(_) {
+        Some(SettingsFocusChanged(input_id=None))
+      }),
+      @jweb.on_event("focusout", fn(_) {
         Some(SettingsFocusChanged(input_id=None))
       }),
     ],
@@ -4812,4 +4860,99 @@ pub fn[H : @jweb.Host] MenuController::unmount(
 ) -> Unit {
   self.runtime.unmount()
   self.pending_effects.clear()
+}
+
+///|
+test "SC2-NAV-013: SyncWorldSlots never steals focus from open Inventory or non-WorldSlots modals" {
+  let rows1 = [
+    WorldSlotRow::new("w1", "Meadow Alpha", seed="42", is_active=true),
+    WorldSlotRow::new("w2", "Canyon Beta", seed="99"),
+  ]
+  let rows2 = [WorldSlotRow::new("w2", "Canyon Beta", seed="99", is_active=true)]
+  let init = MenuModel::new(world_slots=rows1, active_world_id="w1")
+  // 1. Open Inventory overlay: SyncWorldSlots MUST emit zero ApplyFocus effects and keep slot focus!
+  let (in_inv, _) = update_menu_pure(
+    init,
+    InventoryOverlayStateChanged(open=true, focused_slot_id=Some("inv-slot-3")),
+  )
+  let (after_sync_inv, inv_effs) = update_menu_pure(
+    in_inv,
+    SyncWorldSlots(slots=rows2, active_world_id="w2"),
+  )
+  let mut stole_focus = false
+  for eff in inv_effs {
+    if eff is ApplyFocus(_) {
+      stole_focus = true
+    }
+  }
+  assert_false(stole_focus)
+  assert_eq(after_sync_inv.active_focus_id, Some("inv-slot-3"))
+  assert_eq(after_sync_inv.inventory_focused_slot_id, Some("inv-slot-3"))
+  // 2. Open Pause modal: SyncWorldSlots MUST NOT steal Pause focus!
+  let (in_pause, _) = update_menu_pure(
+    init,
+    OpenModal(kind=Pause, opener_ref=Some("sc-btn-pause"), fallback_ref=None),
+  )
+  let pause_focus = in_pause.active_focus_id
+  let (after_sync_pause, pause_effs) = update_menu_pure(
+    in_pause,
+    SyncWorldSlots(slots=rows2, active_world_id="w2"),
+  )
+  for eff in pause_effs {
+    assert_false(eff is ApplyFocus(_))
+  }
+  assert_eq(after_sync_pause.active_focus_id, pause_focus)
+  // 3. When WorldSlots IS top modal and the focused row vanishes, focus STILL relocates cleanly!
+  let (in_worlds, _) = update_menu_pure(
+    init,
+    OpenModal(
+      kind=WorldSlots,
+      opener_ref=Some("sc-btn-worlds"),
+      fallback_ref=None,
+    ),
+  )
+  let (on_w1, _) = update_menu_pure(
+    in_worlds,
+    SetActiveFocus(Some(world_menu_trigger_id("w1"))),
+  )
+  let (after_vanish, vanish_effs) = update_menu_pure(
+    on_w1,
+    SyncWorldSlots(slots=rows2, active_world_id="w2"),
+  )
+  let mut relocated = false
+  for eff in vanish_effs {
+    if eff is ApplyFocus(_) {
+      relocated = true
+    }
+  }
+  assert_true(relocated)
+  assert_eq(after_vanish.active_focus_id, Some(world_menu_trigger_id("w2")))
+}
+
+///|
+test "SC2-NAV-007/013: focusout, SetActiveFocus, CloseAllModals, and Inventory reset focused_settings_input" {
+  let base = MenuModel::new()
+  let (s1, _) = update_menu_pure(
+    base,
+    SettingsFocusChanged(input_id=Some("opt-fov")),
+  )
+  assert_eq(s1.focused_settings_input, Some("opt-fov"))
+  // Empty string normalizes to None
+  let (s_empty, _) = update_menu_pure(
+    s1,
+    SettingsFocusChanged(input_id=Some("")),
+  )
+  assert_eq(s_empty.focused_settings_input, None)
+  // Moving active focus away from settings control clears focused_settings_input
+  let (s_canvas, _) = update_menu_pure(s1, SetActiveFocus(Some("gl-canvas")))
+  assert_eq(s_canvas.focused_settings_input, None)
+  // CloseAllModals clears focused_settings_input even when modal_stack is empty
+  let (s_closed, _) = update_menu_pure(s1, CloseAllModals)
+  assert_eq(s_closed.focused_settings_input, None)
+  // Opening Inventory clears focused_settings_input
+  let (s_inv, _) = update_menu_pure(
+    s1,
+    InventoryOverlayStateChanged(open=true, focused_slot_id=None),
+  )
+  assert_eq(s_inv.focused_settings_input, None)
 }

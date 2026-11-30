@@ -427,3 +427,100 @@ test "P1-shrine: hostile movement cannot cross sanctuary perimeter and stray hos
     None => abort("repelled mob disappeared unexpectedly")
   }
 }
+
+///|
+test "SC2-SFX-002: combat distinguishes hurt_impact, combat_glance, combat_swing, and stalker_telegraph cues" {
+  let w = @world.World::generate(42UL)
+  for x in 22..<=34 {
+    for z in 22..<=34 {
+      let _ = w.set_block(x, 30, z, @world.BLOCK_STONE)
+      for y in 31..<=35 {
+        let _ = w.set_block(x, y, z, @world.BLOCK_AIR)
+      }
+    }
+  }
+  let ew = EntityWorld::new(605UL)
+  let p = @physics.Player::spawn(w)
+  p.x = 28.5
+  p.y = 31.0
+  p.z = 26.5
+  p.yaw = 0.0
+  p.pitch = 0.0
+  let sword = @survival.Stack(WoodSword, 1, 60)
+
+  // 1. Air miss (no mob in melee arc) -> NoTarget with exact `combat_swing` cue
+  let (miss_outcome, miss_hint) = ew.player_melee_attack_cue(p, sword, world=w)
+  assert_true(miss_outcome is NoTarget)
+  assert_eq(miss_outcome.cue_id(), "combat_swing")
+  assert_eq(miss_hint.cue, "combat_swing")
+  assert_eq(ew.last_combat_cue, "combat_swing")
+  let (miss_dmg, miss_legacy_hint) = ew.player_melee_attack(p, sword, world=w)
+  assert_eq(miss_dmg, 0)
+  assert_eq(miss_legacy_hint.unwrap().cue, "combat_swing")
+
+  // 2. Clean hit on ShadowStalker -> HitDealt with exact `hurt_impact` cue
+  let st_id = ew.spawn_mob(ShadowStalker, 28.5, 31.0, 28.2, health=14)
+  assert_true(st_id >= 0)
+  let (hit_outcome, hit_hint) = ew.player_melee_attack_cue(p, sword, world=w)
+  match hit_outcome {
+    HitDealt(dmg, h) => {
+      assert_eq(dmg, 3)
+      assert_eq(h.cue, "hurt_impact")
+    }
+    _ => abort("expected HitDealt on vulnerable ShadowStalker")
+  }
+  assert_eq(hit_outcome.cue_id(), "hurt_impact")
+  assert_eq(hit_hint.cue, "hurt_impact")
+  assert_eq(ew.last_combat_cue, "hurt_impact")
+
+  // 3. Immediate follow-up within 500ms invulnerability -> GlancedInvuln with `combat_glance` cue
+  let (glance_outcome, glance_hint) = ew.player_melee_attack_cue(
+    p,
+    sword,
+    world=w,
+  )
+  match glance_outcome {
+    GlancedInvuln(h) => assert_eq(h.cue, "combat_glance")
+    _ => abort("expected GlancedInvuln during 500ms invulnerability")
+  }
+  assert_eq(glance_outcome.cue_id(), "combat_glance")
+  assert_eq(glance_hint.cue, "combat_glance")
+  assert_eq(ew.last_combat_cue, "combat_glance")
+
+  // 4. Clean hit on UmbraSlime also emits `hurt_impact` (not mob_slime)
+  let ew_sl = EntityWorld::new(606UL)
+  let _ = ew_sl.spawn_mob(UmbraSlime, 28.5, 31.0, 28.0, health=10)
+  let (sl_dmg, sl_hint) = ew_sl.player_melee_attack(p, sword, world=w)
+  assert_eq(sl_dmg, 3)
+  assert_eq(sl_hint.unwrap().cue, "hurt_impact")
+
+  // 5. ShadowStalker strike wind-up emits exactly one `stalker_telegraph` cue per telegraph
+  let ew_tel = EntityWorld::new(607UL)
+  let tel_id = ew_tel.spawn_mob(ShadowStalker, 28.5, 31.0, 28.2, health=14)
+  assert_true(tel_id >= 0)
+  let v = @survival.Vitals::new()
+  let inv = @survival.Inventory::new()
+  let night = @survival.SkyState::new(tod=0.75)
+  let (_, hints1) = ew_tel.step(w, p, v, inv, Survival, night, 50)
+  let mut tel_count1 = 0
+  for h in hints1 {
+    if h.cue == "stalker_telegraph" {
+      tel_count1 = tel_count1 + 1
+    }
+  }
+  assert_eq(tel_count1, 1)
+  assert_eq(ew_tel.last_combat_cue, "stalker_telegraph")
+  let (active_tel, _, _, _, _, rem_ms) = ew_tel.active_stalker_telegraph()
+  assert_true(active_tel)
+  assert_eq(rem_ms, STALKER_TELEGRAPH_MS)
+
+  // Next tick during same wind-up MUST NOT re-emit duplicate `stalker_telegraph`
+  let (_, hints2) = ew_tel.step(w, p, v, inv, Survival, night, 100)
+  let mut tel_count2 = 0
+  for h in hints2 {
+    if h.cue == "stalker_telegraph" {
+      tel_count2 = tel_count2 + 1
+    }
+  }
+  assert_eq(tel_count2, 0)
+}

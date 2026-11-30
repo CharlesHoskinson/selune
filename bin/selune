@@ -152,6 +152,7 @@ Testing & Formal Verification:
   bench [args...]               Run pure-MoonBit paired A-E retrieval + B3 live-landing benchmark (benchmark/mbt)
   verify-site [args...]         Run pure-MoonBit JS Playwright verifier on site/
   verify-mars-site [args...]    Run pure-MoonBit JS WebGL2 verifier on mars-site/
+  playtest-live [args...]       Run Tier 3 live browser, PipeWire PCM & fault harness (SelûneCraft)
 
 Platform & Agent Tools (100% Pure MoonBit):
   agentic <args...>             Invoke native MoonBit `agentic` semantic CLI (libs/cli)
@@ -892,6 +893,12 @@ cmd_verify_mars_site() {
   (cd "$mod_dir" && run_scoped moon run --target js cmd -- "$@")
 }
 
+cmd_playtest_live() {
+  local harness="$REPO_ROOT/games/selunecraft/tests/live_harness/run_live_playtest.sh"
+  [ -x "$harness" ] || die "SelûneCraft live playtest harness not found or not executable: $harness"
+  exec "$harness" "$@"
+}
+
 cmd_wiki() {
   local wiki_root="$REPO_ROOT/llm-wiki"
   local tool="$wiki_root/tools/wiki-tool"
@@ -977,6 +984,7 @@ case "$SUBCMD" in
   bench)               cmd_bench "$@" ;;
   verify-site)         cmd_verify_site "$@" ;;
   verify-mars-site)    cmd_verify_mars_site "$@" ;;
+  playtest-live)       cmd_playtest_live "$@" ;;
   *)
     echo "[selune] ERROR: unknown command '$SUBCMD'" >&2
     echo "Run './bin/selune --help' to list available commands." >&2

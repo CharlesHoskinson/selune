@@ -217,3 +217,161 @@ test "P0-1 & P1-7: aabb_collides_world handles extreme/non-finite coords without
   assert_true(w.toggle_door(30, 31, 31))
   assert_true(has_solid_line_of_sight(w, 30.5, 32.0, 29.5, 30.5, 32.0, 32.5))
 }
+
+///|
+fn build_water_exit_fixture(
+  w : @world.World,
+  origin_x : Int,
+  origin_z : Int,
+  bank_top_block_y : Int,
+  obstruct_bank : Bool,
+  low_ceiling : Bool,
+) -> Unit {
+  // Carve a 3-wide pool (z = origin_z-1..origin_z+1) with water at x = origin_x..origin_x+1
+  // (y = 12..14 water over y = 11 stone floor) and bank at x = origin_x+2..origin_x+7.
+  for dz = -1; dz <= 1; dz = dz + 1 {
+    let z = origin_z + dz
+    for dx = 0; dx <= 7; dx = dx + 1 {
+      let x = origin_x + dx
+      for y = 11; y <= 22; y = y + 1 {
+        let _ = w.set_block(x, y, z, @world.BLOCK_AIR)
+      }
+      let _ = w.set_block(x, 11, z, @world.BLOCK_STONE)
+      if dx <= 1 {
+        for y = 12; y <= @world.WATER_LEVEL; y = y + 1 {
+          let _ = w.set_block(x, y, z, @world.BLOCK_WATER)
+        }
+      } else {
+        for y = 12; y <= bank_top_block_y; y = y + 1 {
+          let _ = w.set_block(x, y, z, @world.BLOCK_SAND)
+        }
+        if obstruct_bank && dx == 2 {
+          // Place a solid wall block atop the bank edge so no legal exit exists
+          let _ = w.set_block(x, bank_top_block_y + 1, z, @world.BLOCK_STONE)
+          let _ = w.set_block(x, bank_top_block_y + 2, z, @world.BLOCK_STONE)
+        }
+      }
+      if low_ceiling && dx <= 2 {
+        // Low overhang only 1 block above bank top (insufficient for 1.7-tall player)
+        let _ = w.set_block(x, bank_top_block_y + 2, z, @world.BLOCK_STONE)
+      }
+    }
+  }
+}
+
+///|
+test "SC2-NAV-013: continuous swim+jump exits clear h=14 and h=15 banks cleanly via water_exit_clearance" {
+  let w = @world.World::generate(42UL)
+
+  // Case 1: Clear h=14 bank (top surface at y = 15.0)
+  build_water_exit_fixture(w, 20, 20, 14, false, false)
+  let p14 = Player::spawn(w)
+  p14.x = 21.4
+  p14.y = 13.8
+  p14.z = 20.5
+  p14.yaw = @math.PI * 0.5 // +X forward (sin(pi/2)=1, cos(pi/2)=0)
+  p14.vx = 0.0
+  p14.vy = 0.0
+  p14.vz = 0.0
+  p14.on_ground = false
+  for _i = 0; _i < 90; _i = _i + 1 {
+    step_player(w, p14, 0.016, 1.0, 0.0, 0.0, true)
+    if p14.x > 22.5 {
+      break
+    }
+  }
+  // Release jump and settle on top of the h=14 bank
+  for _i = 0; _i < 60; _i = _i + 1 {
+    step_player(w, p14, 0.016, 0.0, 0.0, 0.0, false)
+  }
+  assert_true(p14.x > 22.2 && p14.x < 27.5)
+  assert_true(p14.y >= 14.99 && p14.y <= 15.05)
+  assert_true(p14.on_ground)
+  assert_false(p14.in_water)
+
+  // Case 2: Clear h=15 bank (top surface at y = 16.0), starting from pool
+  build_water_exit_fixture(w, 20, 30, 15, false, false)
+  let p15 = Player::spawn(w)
+  p15.x = 21.4
+  p15.y = 13.8
+  p15.z = 30.5
+  p15.yaw = @math.PI * 0.5 // +X forward
+  p15.vx = 0.0
+  p15.vy = 0.0
+  p15.vz = 0.0
+  p15.on_ground = false
+  for _i = 0; _i < 120; _i = _i + 1 {
+    step_player(w, p15, 0.016, 1.0, 0.0, 0.0, true)
+    if p15.x > 22.5 {
+      break
+    }
+  }
+  for _i = 0; _i < 60; _i = _i + 1 {
+    step_player(w, p15, 0.016, 0.0, 0.0, 0.0, false)
+  }
+  assert_true(p15.x > 22.2 && p15.x < 27.5)
+  assert_true(p15.y >= 15.99 && p15.y <= 16.05)
+  assert_true(p15.on_ground)
+  assert_false(p15.in_water)
+
+  // Case 3: Direct bank-trap regression starting at y=14.95 pressed against h=15 bank
+  p15.x = 21.69
+  p15.y = 14.95
+  p15.z = 30.5
+  p15.vx = 0.0
+  p15.vy = 0.0
+  p15.vz = 0.0
+  p15.on_ground = false
+  for _i = 0; _i < 90; _i = _i + 1 {
+    step_player(w, p15, 0.016, 1.0, 0.0, 0.0, true)
+    if p15.x > 22.5 {
+      break
+    }
+  }
+  for _i = 0; _i < 60; _i = _i + 1 {
+    step_player(w, p15, 0.016, 0.0, 0.0, 0.0, false)
+  }
+  assert_true(p15.x > 22.2 && p15.x < 27.5)
+  assert_true(p15.y >= 15.99 && p15.y <= 16.05)
+  assert_true(p15.on_ground)
+  assert_false(p15.in_water)
+}
+
+///|
+test "SC2-NAV-013: obstructed banks and low-headroom ceilings keep collision intact and block water exit" {
+  let w = @world.World::generate(42UL)
+
+  // Obstructed h=15 bank (wall on bank edge -> wall_blocked = true)
+  build_water_exit_fixture(w, 30, 20, 15, true, false)
+  let p_wall = Player::spawn(w)
+  p_wall.x = 31.4
+  p_wall.y = 13.8
+  p_wall.z = 20.5
+  p_wall.yaw = @math.PI * 0.5 // +X forward
+  p_wall.vx = 0.0
+  p_wall.vy = 0.0
+  p_wall.vz = 0.0
+  p_wall.on_ground = false
+  for _i = 0; _i < 120; _i = _i + 1 {
+    step_player(w, p_wall, 0.016, 1.0, 0.0, 0.0, true)
+  }
+  assert_true(p_wall.x < 32.0 - PLAYER_HALF_W + 0.01)
+  assert_true(p_wall.y < 15.5)
+
+  // Low-headroom ceiling over h=14 bank (headroom_clear = false)
+  build_water_exit_fixture(w, 30, 30, 14, false, true)
+  let p_ceil = Player::spawn(w)
+  p_ceil.x = 31.4
+  p_ceil.y = 13.8
+  p_ceil.z = 30.5
+  p_ceil.yaw = @math.PI * 0.5 // +X forward
+  p_ceil.vx = 0.0
+  p_ceil.vy = 0.0
+  p_ceil.vz = 0.0
+  p_ceil.on_ground = false
+  for _i = 0; _i < 120; _i = _i + 1 {
+    step_player(w, p_ceil, 0.016, 1.0, 0.0, 0.0, true)
+  }
+  assert_true(p_ceil.x < 32.0 - PLAYER_HALF_W + 0.01)
+  assert_true(p_ceil.y + PLAYER_HEIGHT <= 16.01)
+}

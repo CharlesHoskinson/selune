@@ -1,8 +1,10 @@
 ///|
-/// Pure-MoonBit 10-track OST adaptive & album state machine ("The Silk of Seven Stars").
-/// Encodes adaptive chapter selection, 3.0s normal / 1.2s urgent hysteresis,
-/// OST LUFS trim calibration, manual album track selection/cycling, unlooped track
-/// handoff, and legacy day/night fallback bed routing.
+/// Pure-MoonBit 10-track OST adaptive & album anti-churn director ("The Silk of Seven Stars").
+/// Wires Z3-proved `@formal_kernels` contracts for track wrapping/stepping,
+/// 20s standard / 8s urgent post-commit dwell, 6s continuous confirmation, rolling 60s
+/// churn caps (<=3 adaptive, <=2 non-urgent biome), single-flight transition attempts,
+/// sky-light cave classification (`sky_light <= 4`), equal-power crossfade weights,
+/// and signed LUFS trim calibration.
 
 ///|
 pub const OST_ALBUM_TITLE : String = "The Silk of Seven Stars"
@@ -20,10 +22,39 @@ pub const OST_URGENT_TRACK_ID : String = "ost_09_ripples_at_the_edge_of_sleep"
 pub const OST_TRACK_COUNT : Int32 = 10
 
 ///|
-pub const OST_HYSTERESIS_NORMAL_MS : Double = 3000.0
+/// Minimum post-commit dwell for standard adaptive OST replacements (20 s > 4.0 s fade).
+pub const OST_DWELL_STANDARD_MS : Double = 20000.0
 
 ///|
-pub const OST_HYSTERESIS_URGENT_MS : Double = 1200.0
+/// Minimum post-commit dwell for urgent adaptive OST replacements (8 s > 4.0 s fade).
+pub const OST_DWELL_URGENT_MS : Double = 8000.0
+
+///|
+/// Continuous candidate confirmation window before admitting an adaptive switch (6 s).
+pub const OST_CONFIRM_MS : Double = 6000.0
+
+///|
+/// Rolling churn accounting window length (60 s).
+pub const OST_CHURN_WINDOW_MS : Double = 60000.0
+
+///|
+/// Maximum committed adaptive switches allowed in any rolling 60 s window.
+pub const OST_CHURN_MAX_ADAPTIVE_60S : Int32 = 3
+
+///|
+/// Maximum committed non-urgent biome switches allowed in any rolling 60 s window.
+pub const OST_CHURN_MAX_BIOME_60S : Int32 = 2
+
+///|
+/// Maximum overhead `sky_light` level (inclusive) classifying an OST cave context.
+pub const OST_CAVE_MAX_SKY_LIGHT : Int32 = 4
+
+///|
+/// Retained aliases matching the anti-churn dwell timing for backwards compatibility.
+pub const OST_HYSTERESIS_NORMAL_MS : Double = 20000.0
+
+///|
+pub const OST_HYSTERESIS_URGENT_MS : Double = 8000.0
 
 ///|
 pub const OST_TRIM_REF_LUFS : Double = -21.0
@@ -189,16 +220,81 @@ pub fn default_ost_tracks() -> Array[OstTrackMeta] {
 }
 
 ///|
+fn round_to_int(v : Double) -> Int32 {
+  if v >= 0.0 {
+    @math.floor(v + 0.5).to_int()
+  } else {
+    -@math.floor(-v + 0.5).to_int()
+  }
+}
+
+///|
+fn to_nonneg_ms_int(ms : Double) -> Int32 {
+  if ms.is_nan() || ms <= 0.0 {
+    0
+  } else if ms >= 1000000.0 {
+    1000000
+  } else {
+    @math.floor(ms).to_int()
+  }
+}
+
+///|
+/// Classifies cave context strictly from valid overhead sky light (`0 <= sky_light <= 4`).
+/// Never infers cave status from player elevation (`player_y`) or missing light (`< 0`).
+pub fn is_ost_cave_context(sky_light : Int32) -> Bool {
+  sky_light >= 0 && sky_light <= OST_CAVE_MAX_SKY_LIGHT
+}
+
+///|
+/// Returns `true` iff `track_id` is one of the three surface biome OST chapters.
+pub fn is_biome_ost_track(track_id : String) -> Bool {
+  track_id == "ost_02_sunlit_moonmeadow" ||
+  track_id == "ost_03_silverpine_highlands" ||
+  track_id == "ost_04_starlight_canyon"
+}
+
+///|
+/// Computes equal-power crossfade `(outgoing_gain, incoming_gain)` weights in `[0.0, 1.0]`
+/// backed directly by `@formal_kernels.equal_power_mix_envelope`.
+pub fn ost_equal_power_weights(progress : Double) -> (Double, Double) {
+  let clamped = if progress.is_nan() {
+    0.0
+  } else if progress.is_inf() {
+    if progress < 0.0 {
+      0.0
+    } else {
+      1.0
+    }
+  } else {
+    clamp_range(progress, 0.0, 1.0)
+  }
+  let p_milli_raw = round_to_int(clamped * 1000.0)
+  let p_milli = if p_milli_raw < 0 {
+    0
+  } else if p_milli_raw > 1000 {
+    1000
+  } else {
+    p_milli_raw
+  }
+  let (out_milli, in_milli) = @formal_kernels.equal_power_mix_envelope(p_milli)
+  (out_milli.to_double() / 1000.0, in_milli.to_double() / 1000.0)
+}
+
+///|
 /// Calibrates OST track trim gain relative to the music bus (`-21.0 LUFS` ref, `* 0.92`),
-/// clamped to `[0.35, 1.15]`.
+/// backed directly by `@formal_kernels.lufs_trim_delta` and clamped to `[0.35, 1.15]`.
 pub fn ost_lufs_to_trim_gain(target_lufs : Double) -> Double {
   let lufs = if target_lufs.is_nan() || target_lufs.is_inf() {
     OST_DEFAULT_LUFS
   } else {
-    target_lufs
+    clamp_range(target_lufs, -60.0, 0.0)
   }
-  let linear = @math.pow(10.0, (OST_TRIM_REF_LUFS - lufs) / 20.0) *
-    OST_TRIM_SCALE
+  let ref_milli = round_to_int(OST_TRIM_REF_LUFS * 1000.0)
+  let measured_milli = round_to_int(lufs * 1000.0)
+  let delta_milli = @formal_kernels.lufs_trim_delta(ref_milli, measured_milli)
+  let delta_db = delta_milli.to_double() / 1000.0
+  let linear = @math.pow(10.0, delta_db / 20.0) * OST_TRIM_SCALE
   clamp_range(linear, OST_TRIM_MIN, OST_TRIM_MAX)
 }
 
@@ -275,7 +371,15 @@ pub(all) struct OstInfoSnapshot {
 }
 
 ///|
-/// Pure-MoonBit 10-track OST playlist & hysteresis controller.
+#derive(Eq, Debug)
+pub(all) struct OstSwitchRecord {
+  committed_at_ms : Double
+  is_biome : Bool
+  urgent : Bool
+}
+
+///|
+/// Pure-MoonBit 10-track OST playlist & anti-churn director.
 pub(all) struct OstPlaylistState {
   tracks : Array[OstTrackMeta]
   rendered_tracks : Map[String, Double]
@@ -289,6 +393,23 @@ pub(all) struct OstPlaylistState {
   mut switch_pending_id : String?
   mut switch_pending_since_ms : Double
   mut active_playing_id : String?
+  mut initial_seeded : Bool
+  mut has_committed_start : Bool
+  mut last_update_ms : Double
+  mut switch_pending_urgent : Bool
+  mut next_attempt_id : Int32
+  mut pending_attempt_id : Int32
+  mut issued_start_attempt_id : Int32
+  mut pending_track_id : String?
+  mut pending_crossfade_sec : Double
+  mut pending_is_adaptive_switch : Bool
+  mut pending_is_biome_switch : Bool
+  mut pending_is_urgent_switch : Bool
+  mut fade_start_ms : Double
+  mut fade_end_ms : Double
+  adaptive_switch_history : Array[OstSwitchRecord]
+  mut adaptive_switch_count : Int32
+  mut manual_switch_count : Int32
 }
 
 ///|
@@ -306,6 +427,23 @@ pub fn OstPlaylistState::new() -> OstPlaylistState {
     switch_pending_id: None,
     switch_pending_since_ms: 0.0,
     active_playing_id: None,
+    initial_seeded: false,
+    has_committed_start: false,
+    last_update_ms: 0.0,
+    switch_pending_urgent: false,
+    next_attempt_id: 0,
+    pending_attempt_id: 0,
+    issued_start_attempt_id: 0,
+    pending_track_id: None,
+    pending_crossfade_sec: 0.0,
+    pending_is_adaptive_switch: false,
+    pending_is_biome_switch: false,
+    pending_is_urgent_switch: false,
+    fade_start_ms: 0.0,
+    fade_end_ms: 0.0,
+    adaptive_switch_history: [],
+    adaptive_switch_count: 0,
+    manual_switch_count: 0,
   }
 }
 
@@ -386,11 +524,219 @@ pub fn OstPlaylistState::using_album_audio(self : OstPlaylistState) -> Bool {
 }
 
 ///|
+fn OstPlaylistState::clear_pending_attempt(self : OstPlaylistState) -> Unit {
+  self.pending_attempt_id = 0
+  self.pending_track_id = None
+  self.pending_crossfade_sec = 0.0
+  self.pending_is_adaptive_switch = false
+  self.pending_is_biome_switch = false
+  self.pending_is_urgent_switch = false
+}
+
+///|
+fn OstPlaylistState::prune_switch_history(
+  self : OstPlaylistState,
+  now_ms : Double,
+) -> Unit {
+  if now_ms.is_nan() || now_ms.is_inf() {
+    return
+  }
+  let mut keep = 0
+  for i in 0..<self.adaptive_switch_history.length() {
+    let rec = self.adaptive_switch_history[i]
+    if now_ms - rec.committed_at_ms < OST_CHURN_WINDOW_MS {
+      if keep != i {
+        self.adaptive_switch_history[keep] = rec
+      }
+      keep += 1
+    }
+  }
+  while self.adaptive_switch_history.length() > keep {
+    let _ = self.adaptive_switch_history.pop()
+  }
+}
+
+///|
+/// Returns the count of committed adaptive switches inside the rolling 60 s window ending at `now_ms`.
+pub fn OstPlaylistState::adaptive_switches_in_60s(
+  self : OstPlaylistState,
+  now_ms : Double,
+) -> Int32 {
+  let mut count = 0
+  for rec in self.adaptive_switch_history {
+    if now_ms - rec.committed_at_ms < OST_CHURN_WINDOW_MS {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+/// Returns the count of committed non-urgent biome switches inside the rolling 60 s window ending at `now_ms`.
+pub fn OstPlaylistState::biome_switches_in_60s(
+  self : OstPlaylistState,
+  now_ms : Double,
+) -> Int32 {
+  let mut count = 0
+  for rec in self.adaptive_switch_history {
+    if rec.is_biome &&
+      !rec.urgent &&
+      now_ms - rec.committed_at_ms < OST_CHURN_WINDOW_MS {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+/// Returns `true` while a committed crossfade envelope has not yet reached `fade_end_ms`.
+pub fn OstPlaylistState::is_fade_active(
+  self : OstPlaylistState,
+  now_ms : Double,
+) -> Bool {
+  !now_ms.is_nan() && !now_ms.is_inf() && now_ms < self.fade_end_ms
+}
+
+///|
+/// Computes equal-power `(outgoing, incoming)` weights for the active fade at `now_ms`.
+pub fn OstPlaylistState::current_fade_weights(
+  self : OstPlaylistState,
+  now_ms : Double,
+) -> (Double, Double) {
+  let span = self.fade_end_ms - self.fade_start_ms
+  if span <= 0.0 ||
+    now_ms.is_nan() ||
+    now_ms.is_inf() ||
+    now_ms >= self.fade_end_ms {
+    ost_equal_power_weights(1.0)
+  } else if now_ms <= self.fade_start_ms {
+    ost_equal_power_weights(0.0)
+  } else {
+    ost_equal_power_weights((now_ms - self.fade_start_ms) / span)
+  }
+}
+
+///|
+/// Commits a started track attempt via `@formal_kernels.ost_single_flight`.
+/// Updates `last_switch_at_ms`, `fade_end_ms`, and rolling 60 s adaptive switch history
+/// ONLY when the attempt commits (rejecting stale/mismatched `attempt_id` callbacks).
 pub fn OstPlaylistState::mark_track_started(
   self : OstPlaylistState,
   track_id : String,
+  attempt_id~ : Int32 = -1,
+  now_ms~ : Double? = None,
 ) -> Unit {
+  let commit_ms = match now_ms {
+    Some(t) => if t.is_nan() || t.is_inf() { self.last_update_ms } else { t }
+    None => self.last_update_ms
+  }
+
+  if self.pending_attempt_id > 0 {
+    let ev_attempt = if attempt_id >= 0 {
+      if self.pending_track_id is Some(expected) && expected != track_id {
+        0
+      } else {
+        attempt_id
+      }
+    } else if self.pending_track_id == Some(track_id) {
+      self.pending_attempt_id
+    } else {
+      0
+    }
+    let (next_pending, _keep_old, _issue) = @formal_kernels.ost_single_flight(
+      self.pending_attempt_id,
+      self.pending_attempt_id,
+      ev_attempt,
+      self.active_playing_id is Some(_),
+      1,
+    )
+    if next_pending != 0 {
+      return
+    }
+    let cf_sec = self.pending_crossfade_sec
+    let was_adaptive = self.pending_is_adaptive_switch
+    let was_biome = self.pending_is_biome_switch
+    let was_urgent = self.pending_is_urgent_switch
+    self.clear_pending_attempt()
+    self.active_playing_id = Some(track_id)
+    self.last_switch_at_ms = commit_ms
+    self.has_committed_start = true
+    self.fade_start_ms = commit_ms
+    self.fade_end_ms = commit_ms + cf_sec * 1000.0
+    if was_adaptive {
+      self.has_switched = true
+      self.adaptive_switch_count += 1
+      self.adaptive_switch_history.push({
+        committed_at_ms: commit_ms,
+        is_biome: was_biome,
+        urgent: was_urgent,
+      })
+      self.prune_switch_history(commit_ms)
+    }
+    return
+  }
+
+  // No pending attempt: reject any explicit positive attempt_id as a stale late callback.
+  if attempt_id > 0 {
+    let (_np, _ko, _is) = @formal_kernels.ost_single_flight(
+      self.next_attempt_id,
+      0,
+      attempt_id,
+      self.active_playing_id is Some(_),
+      1,
+    )
+    return
+  }
+
   self.active_playing_id = Some(track_id)
+  if self.find_track(track_id) is Some(_) {
+    self.current_track_id = track_id
+    self.desired_track_id = track_id
+  }
+  self.last_switch_at_ms = commit_ms
+  self.has_committed_start = true
+  self.fade_start_ms = commit_ms
+  self.fade_end_ms = commit_ms
+}
+
+///|
+/// Marks a pending transition attempt as failed or cancelled via `@formal_kernels.ost_single_flight`.
+/// Preserves the still-active outgoing deck and leaves `last_switch_at_ms` unchanged.
+pub fn OstPlaylistState::mark_track_failed(
+  self : OstPlaylistState,
+  attempt_id~ : Int32 = -1,
+  track_id~ : String = "",
+) -> Unit {
+  if self.pending_attempt_id == 0 {
+    return
+  }
+  let ev_attempt = if attempt_id >= 0 {
+    attempt_id
+  } else if track_id == "" || self.pending_track_id == Some(track_id) {
+    self.pending_attempt_id
+  } else {
+    0
+  }
+  let (next_pending, keep_old_deck, _issue) = @formal_kernels.ost_single_flight(
+    self.pending_attempt_id,
+    self.pending_attempt_id,
+    ev_attempt,
+    self.active_playing_id is Some(_),
+    2,
+  )
+  if next_pending != 0 {
+    return
+  }
+  self.clear_pending_attempt()
+  if keep_old_deck {
+    match self.active_playing_id {
+      Some(old_id) => {
+        self.current_track_id = old_id
+        self.desired_track_id = old_id
+      }
+      None => ()
+    }
+  }
 }
 
 ///|
@@ -398,25 +744,40 @@ pub fn OstPlaylistState::mark_track_stopped(
   self : OstPlaylistState,
   track_id~ : String = "",
 ) -> Unit {
-  if track_id == "" || self.active_playing_id == Some(track_id) {
+  if track_id == "" {
     self.active_playing_id = None
+    self.clear_pending_attempt()
+    self.fade_start_ms = self.last_update_ms
+    self.fade_end_ms = self.last_update_ms
+  } else {
+    if self.active_playing_id == Some(track_id) {
+      self.active_playing_id = None
+    }
+    if self.pending_track_id == Some(track_id) {
+      self.clear_pending_attempt()
+    }
   }
 }
 
 ///|
 /// Seeds the initial Adaptive track from the engine's first fresh recommendation
-/// at world entry before any adaptive switch has occurred.
+/// at world entry before any track has started. Distinct from adaptive replacement:
+/// does NOT count toward adaptive churn and does NOT bypass dwell for the first replacement.
 pub fn OstPlaylistState::seed_initial_track(
   self : OstPlaylistState,
   track_id : String,
 ) -> Unit {
-  if self.mode == Adaptive && !self.has_switched {
+  if self.mode == Adaptive &&
+    !self.initial_seeded &&
+    !self.has_committed_start &&
+    self.active_playing_id == None {
     match self.find_track(track_id) {
       Some(_) => {
         self.current_track_id = track_id
         self.desired_track_id = track_id
-        self.has_switched = true
+        self.initial_seeded = true
         self.switch_pending_id = None
+        self.switch_pending_urgent = false
       }
       None => ()
     }
@@ -489,8 +850,49 @@ pub fn OstPlaylistState::build_play_action(
 }
 
 ///|
-/// Evaluates the adaptive soundtrack chapter priority rules matching `audio.js`:
-/// crafting/furnace -> caverns -> night threat/edge (urgent) -> twilight/midnight/dawn -> biome.
+fn OstPlaylistState::begin_single_flight_play(
+  self : OstPlaylistState,
+  track_id : String,
+  crossfade_sec : Double,
+  is_adaptive~ : Bool,
+  is_biome~ : Bool,
+  is_urgent~ : Bool,
+) -> OstPlaybackAction {
+  let action = self.build_play_action(track_id, crossfade_sec)
+  match action {
+    PlayOstTrack(crossfade_sec=cf, ..) => {
+      let attempt = self.next_attempt_id + 1
+      self.next_attempt_id = attempt
+      let (next_pending, _keep_old, issue_start) = @formal_kernels.ost_single_flight(
+        attempt,
+        self.pending_attempt_id,
+        attempt,
+        self.active_playing_id is Some(_),
+        0,
+      )
+      self.pending_attempt_id = next_pending
+      if issue_start {
+        self.issued_start_attempt_id = attempt
+        self.pending_track_id = Some(track_id)
+        self.pending_crossfade_sec = cf
+        self.pending_is_adaptive_switch = is_adaptive
+        self.pending_is_biome_switch = is_biome
+        self.pending_is_urgent_switch = is_urgent
+        action
+      } else {
+        NoChange
+      }
+    }
+    _ => {
+      self.clear_pending_attempt()
+      action
+    }
+  }
+}
+
+///|
+/// Evaluates the adaptive soundtrack chapter priority rules:
+/// crafting/furnace -> caverns (`sky_light <= 4`, never `player_y`) -> night threat/edge (urgent) -> twilight/midnight/dawn -> biome.
 pub fn OstPlaylistState::select_adaptive_track(
   self : OstPlaylistState,
   ctx : OstAdaptiveContext,
@@ -510,7 +912,7 @@ pub fn OstPlaylistState::select_adaptive_track(
       urgent: false,
     }
   }
-  if ctx.player_y < CAVE_MAX_PLAYER_Y && ctx.sky_light < CAVE_MAX_SKY_LIGHT {
+  if is_ost_cave_context(ctx.sky_light) {
     return {
       track_id: "ost_05_caverns_of_liquid_starlight",
       crossfade_sec: 3.5,
@@ -582,22 +984,23 @@ pub fn OstPlaylistState::select_adaptive_track(
 }
 
 ///|
-/// Advances OST hysteresis and returns the playback command for this frame.
-/// Normal switches require `3000 ms` of continuous agreement; urgent switches
-/// (`ost_09_ripples_at_the_edge_of_sleep`) require `1200 ms`.
-pub fn OstPlaylistState::update(
+fn OstPlaylistState::resolve_adaptive_choice(
   self : OstPlaylistState,
   ctx : OstAdaptiveContext,
-  now_ms : Double,
-) -> OstPlaybackAction {
-  if ctx.active {
-    self.preview_active = false
+) -> OstSelection {
+  let tod_night_flag = match ctx.tod {
+    Some(t) => !t.is_nan() && !t.is_inf() && t >= 0.56
+    None => false
   }
-
-  let mut switched_crossfade : Double? = None
-  if self.mode == Adaptive {
-    let choice = match ctx.moonbit_ost_track {
-      Some(tid) =>
+  if ctx.is_night || tod_night_flag {
+    self.has_seen_night = true
+  }
+  match ctx.moonbit_ost_track {
+    Some(tid) =>
+      if tid == "ost_05_caverns_of_liquid_starlight" &&
+        !is_ost_cave_context(ctx.sky_light) {
+        self.select_adaptive_track(ctx)
+      } else {
         match self.find_track(tid) {
           Some(_) => {
             let urgent = tid == OST_URGENT_TRACK_ID
@@ -613,56 +1016,144 @@ pub fn OstPlaylistState::update(
           }
           None => self.select_adaptive_track(ctx)
         }
-      None => self.select_adaptive_track(ctx)
-    }
-
-    if choice.track_id != self.current_track_id {
-      let cooldown_ms = if choice.urgent {
-        OST_HYSTERESIS_URGENT_MS
-      } else {
-        OST_HYSTERESIS_NORMAL_MS
       }
-      if self.switch_pending_id != Some(choice.track_id) {
+    None => self.select_adaptive_track(ctx)
+  }
+}
+
+///|
+/// Advances the anti-churn OST director and returns the playback command for this frame.
+/// Enforces proved `@formal_kernels.ost_switch_allowed` (20 s standard / 8 s urgent dwell,
+/// 6 s continuous confirmation reset on candidate/urgency change, completed crossfade,
+/// rolling 60 s churn caps <= 3 adaptive and <= 2 non-urgent biome) and
+/// `@formal_kernels.ost_single_flight` (at most one start per attempt; 100 ms ticks while
+/// pending return `NoChange`).
+pub fn OstPlaylistState::update(
+  self : OstPlaylistState,
+  ctx : OstAdaptiveContext,
+  now_ms : Double,
+) -> OstPlaybackAction {
+  let safe_now_ms = if now_ms.is_nan() || now_ms.is_inf() {
+    self.last_update_ms
+  } else {
+    now_ms
+  }
+  self.last_update_ms = safe_now_ms
+  self.prune_switch_history(safe_now_ms)
+
+  if ctx.active {
+    self.preview_active = false
+  }
+
+  if !self.using_album_audio() {
+    if !ctx.active && self.preview_active {
+      let bed = match self.current_track_meta() {
+        Some(tr) => tr.fallback_bed
+        None => Day
+      }
+      return FallbackToLegacyBed(bed~, fade_sec=0.8)
+    }
+    return NoChange
+  }
+
+  if !ctx.active && !self.preview_active {
+    self.active_playing_id = None
+    self.clear_pending_attempt()
+    self.fade_start_ms = safe_now_ms
+    self.fade_end_ms = safe_now_ms
+    return FadeOutOst(tau_sec=0.25, fade_legacy_sec=0.6)
+  }
+
+  // Single-flight gate: while an attempt is preparing/in-flight, return NoChange on every tick.
+  if self.pending_attempt_id > 0 {
+    let (next_pending, _keep_old, issue_start) = @formal_kernels.ost_single_flight(
+      self.pending_attempt_id,
+      self.pending_attempt_id,
+      self.pending_attempt_id,
+      self.active_playing_id is Some(_),
+      0,
+    )
+    self.pending_attempt_id = next_pending
+    if !issue_start {
+      return NoChange
+    }
+  }
+
+  // Initial seed start or restart after pause: distinct from adaptive replacement.
+  if self.active_playing_id == None {
+    return self.begin_single_flight_play(
+      self.current_track_id,
+      OST_DEFAULT_CROSSFADE_SEC,
+      is_adaptive=false,
+      is_biome=false,
+      is_urgent=false,
+    )
+  }
+
+  if self.mode == Adaptive {
+    let choice = self.resolve_adaptive_choice(ctx)
+    if choice.track_id != self.current_track_id {
+      if self.switch_pending_id != Some(choice.track_id) ||
+        self.switch_pending_urgent != choice.urgent {
         self.switch_pending_id = Some(choice.track_id)
-        self.switch_pending_since_ms = now_ms
-      } else if now_ms - self.switch_pending_since_ms >= cooldown_ms ||
-        !self.has_switched {
+        self.switch_pending_urgent = choice.urgent
+        self.switch_pending_since_ms = safe_now_ms
+        return NoChange
+      }
+      let confirm_ms = to_nonneg_ms_int(
+        safe_now_ms - self.switch_pending_since_ms,
+      )
+      let elapsed_since_commit_ms = if self.has_committed_start {
+        to_nonneg_ms_int(safe_now_ms - self.last_switch_at_ms)
+      } else {
+        0
+      }
+      let fade_active = self.is_fade_active(safe_now_ms)
+      let adaptive_in_60s = self.adaptive_switches_in_60s(safe_now_ms)
+      let biome_in_60s = self.biome_switches_in_60s(safe_now_ms)
+      let is_biome_switch = !choice.urgent &&
+        is_biome_ost_track(choice.track_id)
+
+      if @formal_kernels.ost_switch_allowed(
+        elapsed_since_commit_ms,
+        confirm_ms,
+        choice.urgent,
+        fade_active,
+        adaptive_in_60s,
+        biome_in_60s,
+        is_biome_switch,
+      ) {
         self.current_track_id = choice.track_id
         self.desired_track_id = choice.track_id
-        self.has_switched = true
-        self.last_switch_at_ms = now_ms
         self.switch_pending_id = None
-        switched_crossfade = Some(choice.crossfade_sec)
+        self.switch_pending_urgent = false
+        return self.begin_single_flight_play(
+          choice.track_id,
+          choice.crossfade_sec,
+          is_adaptive=true,
+          is_biome=is_biome_switch,
+          is_urgent=choice.urgent,
+        )
       }
+      return NoChange
     } else {
       self.switch_pending_id = None
+      self.switch_pending_urgent = false
+      return NoChange
     }
   }
 
-  if self.using_album_audio() {
-    if ctx.active || self.preview_active {
-      match switched_crossfade {
-        Some(cf) => self.build_play_action(self.current_track_id, cf)
-        None =>
-          if self.active_playing_id != Some(self.current_track_id) {
-            self.build_play_action(self.current_track_id, 2.0)
-          } else {
-            NoChange
-          }
-      }
-    } else {
-      self.active_playing_id = None
-      FadeOutOst(tau_sec=0.25, fade_legacy_sec=0.6)
-    }
-  } else if !ctx.active && self.preview_active {
-    let bed = match self.current_track_meta() {
-      Some(tr) => tr.fallback_bed
-      None => Day
-    }
-    FallbackToLegacyBed(bed~, fade_sec=0.8)
-  } else {
-    NoChange
+  // Album mode: ensure active track matches current selection via single-flight if desynced.
+  if self.active_playing_id != Some(self.current_track_id) {
+    return self.begin_single_flight_play(
+      self.current_track_id,
+      OST_ALBUM_SELECT_CROSSFADE_SEC,
+      is_adaptive=false,
+      is_biome=false,
+      is_urgent=false,
+    )
   }
+  NoChange
 }
 
 ///|
@@ -683,14 +1174,31 @@ fn OstPlaylistState::commit_manual_select(
   track : OstTrackMeta,
   preview : Bool,
 ) -> (OstTrackMeta?, OstPlaybackAction) {
+  if self.pending_attempt_id > 0 {
+    let (_np, _keep_old, _issue) = @formal_kernels.ost_single_flight(
+      self.pending_attempt_id,
+      self.pending_attempt_id,
+      self.pending_attempt_id,
+      self.active_playing_id is Some(_),
+      2,
+    )
+    self.clear_pending_attempt()
+  }
   self.mode = Album
   self.current_track_id = track.id
   self.desired_track_id = track.id
   self.preview_active = preview
-  self.has_switched = true
   self.switch_pending_id = None
+  self.switch_pending_urgent = false
+  self.manual_switch_count += 1
   let action = if self.has_rendered_ost(track.id) {
-    self.build_play_action(track.id, OST_ALBUM_SELECT_CROSSFADE_SEC)
+    self.begin_single_flight_play(
+      track.id,
+      OST_ALBUM_SELECT_CROSSFADE_SEC,
+      is_adaptive=false,
+      is_biome=false,
+      is_urgent=false,
+    )
   } else {
     FallbackToLegacyBed(bed=track.fallback_bed, fade_sec=0.8)
   }
@@ -698,7 +1206,8 @@ fn OstPlaylistState::commit_manual_select(
 }
 
 ///|
-/// Selects a track by 0-based index (clamped to `[0, len - 1]`), switching into `Album` mode.
+/// Selects a track by 0-based index (clamped to `[0, len - 1]`, routed through
+/// `@formal_kernels.wrap_ost_track_index`), switching into `Album` mode.
 pub fn OstPlaylistState::select_track_by_index(
   self : OstPlaylistState,
   index : Int32,
@@ -708,7 +1217,12 @@ pub fn OstPlaylistState::select_track_by_index(
   if n == 0 {
     return (None, NoChange)
   }
-  let idx = if index < 0 { 0 } else if index >= n { n - 1 } else { index }
+  let clamped = if index < 0 { 0 } else if index >= n { n - 1 } else { index }
+  let idx = if n == 10 {
+    @formal_kernels.wrap_ost_track_index(clamped)
+  } else {
+    clamped
+  }
   self.commit_manual_select(self.tracks[idx], preview)
 }
 
@@ -726,7 +1240,8 @@ pub fn OstPlaylistState::select_track_by_id(
 }
 
 ///|
-/// Steps forward or backward across the 10-track album with clean modulo wrap-around.
+/// Steps forward or backward across the 10-track album with proved cyclic wrap-around
+/// via `@formal_kernels.wrap_ost_track_index` and `@formal_kernels.step_ost_track_index`.
 pub fn OstPlaylistState::step_track(
   self : OstPlaylistState,
   delta~ : Int32 = 1,
@@ -740,7 +1255,21 @@ pub fn OstPlaylistState::step_track(
     Some(i) => i
     None => 0
   }
-  let next_idx = ((cur_idx + delta) % n + n) % n
+  let next_idx = if n == 10 {
+    let safe_cur = @formal_kernels.wrap_ost_track_index(cur_idx)
+    if delta >= -10 && delta <= 10 {
+      @formal_kernels.step_ost_track_index(safe_cur, delta)
+    } else {
+      let reduced_delta = if delta < -100000 || delta > 100000 {
+        delta % 10
+      } else {
+        delta
+      }
+      @formal_kernels.wrap_ost_track_index(safe_cur + reduced_delta)
+    }
+  } else {
+    ((cur_idx + delta) % n + n) % n
+  }
   self.select_track_by_index(next_idx, preview~)
 }
 
@@ -770,10 +1299,27 @@ pub fn OstPlaylistState::on_track_ended(
     let (_, action) = self.step_track(delta=1, preview=self.preview_active)
     action
   } else if self.mode == Adaptive && music_active {
+    if self.pending_attempt_id > 0 {
+      let (_np, _keep_old, _issue) = @formal_kernels.ost_single_flight(
+        self.pending_attempt_id,
+        self.pending_attempt_id,
+        self.pending_attempt_id,
+        self.active_playing_id is Some(_),
+        2,
+      )
+      self.clear_pending_attempt()
+    }
     self.current_track_id = OST_DEFAULT_TRACK_ID
     self.desired_track_id = OST_DEFAULT_TRACK_ID
     self.switch_pending_id = None
-    self.build_play_action(OST_DEFAULT_TRACK_ID, OST_HANDOFF_CROSSFADE_SEC)
+    self.switch_pending_urgent = false
+    self.begin_single_flight_play(
+      OST_DEFAULT_TRACK_ID,
+      OST_HANDOFF_CROSSFADE_SEC,
+      is_adaptive=false,
+      is_biome=false,
+      is_urgent=false,
+    )
   } else {
     NoChange
   }

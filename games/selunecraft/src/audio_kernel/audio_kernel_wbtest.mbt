@@ -31,15 +31,17 @@ test "bus constants, LUFS trim clamping [0.18, 1.5], OST trim clamping [0.35, 1.
   assert_true(approx_eq(lufs_to_trim_gain(-24.0, Ambience), 1.0))
   assert_true(approx_eq(lufs_to_trim_gain(-16.0, Sfx), 1.0))
 
-  // Intermediate values: -20 LUFS on SFX (-4 dB -> 10^(-0.2) ~ 0.630957), -14 LUFS (+2 dB -> 10^0.1 ~ 1.258925)
-  assert_true(approx_eq(lufs_to_trim_gain(-20.0, Sfx), 0.630957344, eps=1.0e-5))
-  assert_true(approx_eq(lufs_to_trim_gain(-14.0, Sfx), 1.258925411, eps=1.0e-5))
+  // Sign-correct LUFS normalization (ref_lufs - measured_lufs via @formal_kernels.lufs_trim_delta):
+  // Quiet cues receive positive trim (> 1.0); loud cues receive negative trim (< 1.0).
+  assert_true(approx_eq(lufs_to_trim_gain(-18.0, Sfx), 1.258925411, eps=1.0e-5))
+  assert_eq(lufs_to_trim_gain(-20.0, Sfx), 1.5)
+  assert_true(approx_eq(lufs_to_trim_gain(-14.0, Sfx), 0.794328234, eps=1.0e-5))
 
-  // Lower clamp at 0.18 and upper clamp at 1.5
-  assert_eq(lufs_to_trim_gain(-60.0, Sfx), 0.18)
-  assert_eq(lufs_to_trim_gain(-40.0, Music), 0.18)
-  assert_eq(lufs_to_trim_gain(0.0, Sfx), 1.5)
-  assert_eq(lufs_to_trim_gain(-5.0, Ambience), 1.5)
+  // Upper clamp at 1.5 for very quiet cues and lower clamp at 0.18 for very loud cues
+  assert_eq(lufs_to_trim_gain(-60.0, Sfx), 1.5)
+  assert_eq(lufs_to_trim_gain(-40.0, Music), 1.5)
+  assert_eq(lufs_to_trim_gain(0.0, Sfx), 0.18)
+  assert_eq(lufs_to_trim_gain(-5.0, Ambience), 0.18)
 
   // Non-finite LUFS falls back to bus reference (1.0); non-finite clamp01 falls back to 1.0
   let nan = 0.0 / 0.0
@@ -70,13 +72,13 @@ test "bus constants, LUFS trim clamping [0.18, 1.5], OST trim clamping [0.35, 1.
 }
 
 ///|
-test "seeded 23-cue manifest, manifest override, spatial panner, and listener pose math" {
+test "seeded 26-cue manifest, manifest override, spatial panner, and listener pose math" {
   let k = AudioMixerKernel::new()
-  assert_eq(k.cue_count(), 23)
+  assert_eq(k.cue_count(), 26)
   assert_true(approx_eq(k.cue_trim_gain("music_day_meadow"), 1.0))
   assert_true(approx_eq(k.cue_trim_gain("amb_wind_meadow"), 1.0))
   assert_true(approx_eq(k.cue_trim_gain("place_block"), 1.0))
-  assert_true(approx_eq(k.cue_trim_gain("ui_click"), 0.7943282, eps=1.0e-5))
+  assert_true(approx_eq(k.cue_trim_gain("ui_click"), 1.2589254, eps=1.0e-5))
 
   // Manifest override updates trim gain and bus routing
   let overridden = k.register_cue(
@@ -85,9 +87,22 @@ test "seeded 23-cue manifest, manifest override, spatial panner, and listener po
   assert_true(approx_eq(overridden.trim_gain, 1.0))
   assert_true(approx_eq(k.cue_trim_gain("ui_click"), 1.0))
 
-  // Spatial cue gets HRTF panner config only when pos is supplied
-  let sp = k
+  // Player-origin mining cue stays non-spatial even when pos is supplied (`SC2-SFX-006`)
+  let mc = k
     .plan_cue("mine_crystal", pos=Some({ x: 10.0, y: 12.0, z: 14.0, }))
+    .unwrap()
+  assert_false(mc.spatial)
+  assert_eq(mc.panner, None)
+  assert_eq(mc.bus, Sfx)
+  assert_eq(mc.fallback_tone.start_hz, 1200.0)
+  assert_eq(mc.fallback_tone.waveform, "triangle")
+
+  // Remote spatial cue gets equalpower panner config once current-frame listener pose is valid
+  k.begin_frame(1)
+  let (_pose, ok) = k.update_listener(10.0, 21.6, 30.0, 0.0, 0.0)
+  assert_true(ok)
+  let sp = k
+    .plan_cue("mob_stalker", pos=Some({ x: 10.0, y: 12.0, z: 14.0, }))
     .unwrap()
   assert_true(sp.spatial)
   assert_eq(sp.bus, Sfx)
@@ -96,8 +111,7 @@ test "seeded 23-cue manifest, manifest override, spatial panner, and listener po
   assert_eq(pan.ref_distance, 4.5)
   assert_eq(pan.max_distance, 48.0)
   assert_eq(pan.rolloff_factor, 0.85)
-  assert_eq(sp.fallback_tone.start_hz, 1200.0)
-  assert_eq(sp.fallback_tone.waveform, "triangle")
+  assert_eq(pan.panning_model, "equalpower")
 
   // Non-spatial cue ignores pos for panner attachment
   let non_sp = k
@@ -196,14 +210,14 @@ test "footstep stride accumulation, accumulator cap, airborne reset, pitch jitte
   assert_eq(k.update_footsteps(0.84, ground_block_id=3), None)
   assert_true(approx_eq(k.walk_accum, 1.64))
 
-  // Crossing 1.65 emits step_stone with gain = trim(-20 LUFS) * 0.32 and remainder 0.09
+  // Crossing 1.65 emits step_stone with gain = trim(-20 LUFS) * FOOTSTEP_GAIN (0.58) and remainder 0.09
   let cmd = k
     .update_footsteps(0.10, ground_block_id=3, unit_jitter=Some(0.25))
     .unwrap()
   assert_eq(cmd.cue_id, "step_stone")
   assert_eq(cmd.bus, Sfx)
   assert_true(approx_eq(cmd.playback_rate, 0.96))
-  assert_true(approx_eq(cmd.gain, k.cue_trim_gain("step_stone") * 0.32))
+  assert_true(approx_eq(cmd.gain, k.cue_trim_gain("step_stone") * FOOTSTEP_GAIN))
   assert_true(approx_eq(k.walk_accum, 0.09))
 
   // Huge teleport step caps remainder at FOOTSTEP_STRIDE_BLOCKS * 0.5 = 0.825
@@ -214,7 +228,11 @@ test "footstep stride accumulation, accumulator cap, airborne reset, pitch jitte
   assert_true(approx_eq(big.playback_rate, 1.08))
   assert_true(approx_eq(k.walk_accum, 0.825))
 
-  // Flying or airborne resets walk_accum to 0
+  // 4-frame airborne grace retains walk_accum; 5th airborne frame resets to 0; flying resets immediately
+  for _ in 0..<4 {
+    assert_eq(k.update_footsteps(0.4, on_ground=false, in_water=false), None)
+    assert_true(approx_eq(k.walk_accum, 0.825))
+  }
   assert_eq(k.update_footsteps(0.4, on_ground=false, in_water=false), None)
   assert_eq(k.walk_accum, 0.0)
   let _ = k.update_footsteps(0.3, on_ground=true)
@@ -260,21 +278,24 @@ test "break, place, land, splash, UI, shrine chime, and frame event cue routing"
   let k = AudioMixerKernel::new()
   let brk = k.plan_break(11, pos=Some({ x: 5.0, y: 6.0, z: 7.0, })).unwrap()
   assert_eq(brk.cue_id, "mine_crystal")
-  assert_true(brk.spatial)
+  assert_false(brk.spatial)
 
   let plc = k.plan_place(10, pos=Some({ x: 5.0, y: 6.0, z: 7.0, })).unwrap()
   assert_eq(plc.cue_id, "shrine_chime")
-  assert_true(plc.spatial)
+  assert_false(plc.spatial)
 
   // Splash only plays on water entry
   assert_eq(k.plan_splash(entering=false), None)
   assert_eq(k.plan_splash(entering=true).unwrap().cue_id, "splash_water")
 
-  // Landing speed threshold (> 7.5 hurt_impact vs <= 7.5 step_stone at 0.85 pitch)
-  let soft_land = k.plan_land(impact_speed=4.5).unwrap()
-  assert_eq(soft_land.cue_id, "step_stone")
+  // Landing speed threshold (> 7.5 hurt_impact vs <= 7.5 material-matched footstep at 0.85 pitch)
+  let soft_land = k.plan_land(impact_speed=4.5, ground_block_id=2).unwrap()
+  assert_eq(soft_land.cue_id, "step_grass")
   assert_eq(soft_land.playback_rate, 0.85)
-  assert_true(approx_eq(soft_land.gain, k.cue_trim_gain("step_stone") * 0.5))
+  assert_true(approx_eq(soft_land.gain, k.cue_trim_gain("step_grass") * 0.5))
+
+  let stone_land = k.plan_land(impact_speed=4.5, ground_block_id=3).unwrap()
+  assert_eq(stone_land.cue_id, "step_stone")
 
   let hard_land = k.plan_land(impact_speed=14.0).unwrap()
   assert_eq(hard_land.cue_id, "hurt_impact")
@@ -286,10 +307,10 @@ test "break, place, land, splash, UI, shrine chime, and frame event cue routing"
   assert_eq(ui.cue_id, "ui_click")
   assert_true(approx_eq(ui.gain, k.cue_trim_gain("ui_click") * 1.45))
 
-  // Shrine chime defaults to SHRINE_POS
+  // Shrine chime is player-origin non-spatial (`SC2-SFX-006`)
   let chime = k.plan_shrine_chime().unwrap()
-  assert_true(chime.spatial)
-  assert_eq(chime.panner.unwrap().x, 56.5)
+  assert_false(chime.spatial)
+  assert_eq(chime.panner, None)
 
   // Frame event applies pitch jitter only to step_* cues
   let ev_step = k
@@ -490,7 +511,7 @@ test "ambience wind, cave, deep-pit, shrine proximity, and procedural fallback c
   assert_eq(cave.cave_raw, 0.90)
   assert_true(approx_eq(cave.cave_gain, 1.08))
 
-  // Deep sunlit canyon/pit (player_y < 16 but sky_light >= 6): cave = 0.35, not full cave
+  // Sunlit canyon below y=16 with sky_light > 4 MUST NOT trigger false cave ambience (`SC2-OST-001`)
   let deep_pit = compute_ambience_targets(
     {
       dist_to_shrine: 30.0,
@@ -503,7 +524,7 @@ test "ambience wind, cave, deep-pit, shrine proximity, and procedural fallback c
     false,
   )
   assert_false(deep_pit.in_cave)
-  assert_eq(deep_pit.cave_raw, 0.35)
+  assert_eq(deep_pit.cave_raw, 0.0)
   assert_eq(deep_pit.wind_raw, 0.85)
 }
 
@@ -845,10 +866,10 @@ test "remaining convenience cue wrappers, negative step_track wrap, and determin
   assert_eq(k.plan_hurt().unwrap().cue_id, "hurt_impact")
   let chest = k.plan_chest_open(pos=Some({ x: 1.0, y: 2.0, z: 3.0, })).unwrap()
   assert_eq(chest.cue_id, "chest_open")
-  assert_true(chest.spatial)
+  assert_false(chest.spatial)
   let smelt = k.plan_smelt(pos=Some({ x: 4.0, y: 5.0, z: 6.0, })).unwrap()
   assert_eq(smelt.cue_id, "smelt_fire")
-  assert_true(smelt.spatial)
+  assert_false(smelt.spatial)
   assert_eq(k.events_played, 6)
   assert_eq(k.last_cue, Some("smelt_fire"))
 

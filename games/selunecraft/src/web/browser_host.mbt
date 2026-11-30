@@ -21,6 +21,15 @@ let held_gameplay_keys : Ref[@menu_widgets.HeldGameplayKeys] = {
 let dom_listener_ids : Array[Int32] = []
 
 ///|
+let jweb_listener_ids : Array[Int32] = []
+
+///|
+let nav_input_epoch : Ref[Int32] = { val: 1, }
+
+///|
+let held_key_epochs : Map[String, Int32] = Map([])
+
+///|
 let win_storage_lid : Ref[Int32] = { val: 0, }
 
 ///|
@@ -110,6 +119,96 @@ let committed_baseline_fingerprint : Ref[UInt64] = { val: 0UL, }
 
 ///|
 let committed_baseline_valid : Ref[Bool] = { val: false, }
+
+///|
+let tracked_voxel_world_id : Ref[String] = { val: "", }
+
+///|
+let tracked_voxel_seed : Ref[UInt64] = { val: 0UL, }
+
+///|
+let tracked_blocks_broken : Ref[Int32] = { val: 0, }
+
+///|
+let tracked_blocks_placed : Ref[Int32] = { val: 0, }
+
+///|
+let tracked_update_queue_len : Ref[Int32] = { val: 0, }
+
+///|
+let tracked_update_head : Ref[Int32] = { val: 0, }
+
+///|
+let tracked_region_chunk_count : Ref[Int32] = { val: 0, }
+
+///|
+let chunk_edit_epoch : Ref[Int32] = { val: 0, }
+
+///|
+let initial_world_mesh_drained : Ref[Bool] = { val: false, }
+
+///|
+let dirty_chunk_gen : FixedArray[Int32] = FixedArray::make(49, 0)
+
+///|
+let committed_chunk_gen : FixedArray[Int32] = FixedArray::make(49, 0)
+
+///|
+let committed_chunk_hashes : FixedArray[UInt64] = FixedArray::make(49, 0UL)
+
+///|
+let committed_chunks_world_id : Ref[String] = { val: "", }
+
+///|
+let committed_chunks_rev : Ref[Int32] = { val: -1, }
+
+///|
+let committed_voxel_edits_count : Ref[Int32] = { val: 0, }
+
+///|
+let prefix_valid_up_to : Ref[Int32] = { val: 0, }
+
+///|
+let cached_voxel_hash_valid : Ref[Bool] = { val: false, }
+
+///|
+let cached_voxel_hash_world_id : Ref[String] = { val: "", }
+
+///|
+let cached_voxel_hash_seed : Ref[UInt64] = { val: 0UL, }
+
+///|
+let cached_voxel_hash_broken : Ref[Int32] = { val: 0, }
+
+///|
+let cached_voxel_hash_placed : Ref[Int32] = { val: 0, }
+
+///|
+let cached_voxel_hash_epoch : Ref[Int32] = { val: -1, }
+
+///|
+let cached_voxel_hash_region_len : Ref[Int32] = { val: -1, }
+
+///|
+let cached_world_voxel_hash : Ref[UInt64] = { val: 0UL, }
+
+///|
+let cached_chunk_prefix_hashes : FixedArray[UInt64] = FixedArray::make(49, 0UL)
+
+///|
+let cached_chunk_prefix_valid : Ref[Bool] = { val: false, }
+
+///|
+let cached_voxel_hash_hits : Ref[Int32] = { val: 0, }
+
+///|
+let cached_voxel_hash_recomputes : Ref[Int32] = { val: 0, }
+
+///|
+let last_autosave_work_ms : Ref[Double] = { val: 0.0, }
+
+///|
+let last_autosave_dirty_chunks : Ref[Int32] = { val: 0, }
 
 ///|
 let last_world_list_sig : Ref[String] = { val: "", }
@@ -291,17 +390,365 @@ fn fnv_mix_num3(h : UInt64, raw : Double) -> UInt64 {
 }
 
 ///|
-/// Computes a deterministic 64-bit dirty fingerprint covering the full mutable world
-/// and player state (`SCJ-010`): all voxels + decoded region chunks (`engine_world_hash`),
-/// voxel edit counters, player pose/slot/flight, vitals, inventory/gear/cursor/craft grid,
-/// furnace & chest contents, daytime/lunar/journey/expedition progression, outposts,
-/// and every persisted entity field (mobs, dropped items, pending loot, falling blocks).
-fn compute_engine_dirty_fingerprint(st : EngineState) -> UInt64 {
-  let mut h = engine_world_hash(st)
+const CHUNK_LOCAL_HASH_BASIS : UInt64 = 14695981039346656037UL
+
+///|
+const AUTOSAVE_SLICE_BUDGET_US : Int = 8000
+
+///|
+fn reset_voxel_hash_tracking() -> Unit {
+  tracked_voxel_world_id.val = ""
+  tracked_voxel_seed.val = 0UL
+  tracked_blocks_broken.val = 0
+  tracked_blocks_placed.val = 0
+  tracked_update_queue_len.val = 0
+  tracked_update_head.val = 0
+  tracked_region_chunk_count.val = 0
+  chunk_edit_epoch.val = 0
+  initial_world_mesh_drained.val = false
+  committed_chunks_world_id.val = ""
+  committed_chunks_rev.val = -1
+  committed_voxel_edits_count.val = 0
+  prefix_valid_up_to.val = 0
+  cached_voxel_hash_valid.val = false
+  cached_voxel_hash_world_id.val = ""
+  cached_voxel_hash_seed.val = 0UL
+  cached_voxel_hash_broken.val = 0
+  cached_voxel_hash_placed.val = 0
+  cached_voxel_hash_epoch.val = -1
+  cached_voxel_hash_region_len.val = -1
+  cached_world_voxel_hash.val = 0UL
+  cached_chunk_prefix_valid.val = false
+  for i = 0; i < 49; i = i + 1 {
+    dirty_chunk_gen[i] = 0
+    committed_chunk_gen[i] = 0
+    committed_chunk_hashes[i] = 0UL
+    cached_chunk_prefix_hashes[i] = 0UL
+  }
+}
+
+///|
+/// Exact FNV-1a single-chunk step matching `World::world_hash()` bit-for-bit.
+fn hash_single_world_chunk(h_in : UInt64, ch : @world.Chunk) -> UInt64 {
+  let mut h = h_in
+  let prime : UInt64 = 1099511628211UL
+  let vc = @world.CHUNK_VOXEL_COUNT
+  let blocks = ch.blocks
+  let meta = ch.meta
+  for i = 0; i < vc; i = i + 1 {
+    h = (h ^ blocks[i].to_int().to_uint64()) * prime
+    h = (h ^ meta[i].to_int().to_uint64()) * prime
+  }
+  h
+}
+
+///|
+/// Exact `"SLNEXTRA"` tail matching `engine_world_hash(st)` bit-for-bit.
+fn hash_saved_region_chunks_tail(h_in : UInt64, st : EngineState) -> UInt64 {
+  if st.saved_region_chunks.is_empty() {
+    return h_in
+  }
+  let mut h = h_in
+  let prime : UInt64 = 1099511628211UL
+  let vc = @world.CHUNK_VOXEL_COUNT
+  let payload_len = vc * 2
+  let coords : Array[(Int32, Int32)] = []
+  for k, _ in st.saved_region_chunks {
+    coords.push(k)
+  }
+  coords.sort_by(fn(a, b) { compare_chunk_coords(a.0, a.1, b.0, b.1) })
+  h = (h ^ 0x534C4E4558545241UL) * prime
+  h = (h ^ coords.length().to_uint64()) * prime
+  let hdr0 = (b'S'.to_int() & 0xFF).to_uint64()
+  let hdr1 = (b'L'.to_int() & 0xFF).to_uint64()
+  let hdr2 = (b'N'.to_int() & 0xFF).to_uint64()
+  let hdr3 = (b'C'.to_int() & 0xFF).to_uint64()
+  let hdr4 = (WORLD_CHUNK_FORMAT_VERSION & 0xFF).to_uint64()
+  let hdr5 = 0UL
+  let hdr6 = ((@world.CHUNK_W >> 8) & 0xFF).to_uint64()
+  let hdr7 = (@world.CHUNK_W & 0xFF).to_uint64()
+  let hdr8 = ((@world.CHUNK_H >> 8) & 0xFF).to_uint64()
+  let hdr9 = (@world.CHUNK_H & 0xFF).to_uint64()
+  let hdr10 = ((@world.CHUNK_D >> 8) & 0xFF).to_uint64()
+  let hdr11 = (@world.CHUNK_D & 0xFF).to_uint64()
+  let hdr12 = ((payload_len >> 24) & 0xFF).to_uint64()
+  let hdr13 = ((payload_len >> 16) & 0xFF).to_uint64()
+  let hdr14 = ((payload_len >> 8) & 0xFF).to_uint64()
+  let hdr15 = (payload_len & 0xFF).to_uint64()
+  for coord in coords {
+    h = (h ^ coord.0.to_int64().reinterpret_as_uint64()) * prime
+    h = (h ^ coord.1.to_int64().reinterpret_as_uint64()) * prime
+    match st.saved_region_chunks.get(coord) {
+      Some(ch) => {
+        h = (h ^ hdr0) * prime
+        h = (h ^ hdr1) * prime
+        h = (h ^ hdr2) * prime
+        h = (h ^ hdr3) * prime
+        h = (h ^ hdr4) * prime
+        h = (h ^ hdr5) * prime
+        h = (h ^ hdr6) * prime
+        h = (h ^ hdr7) * prime
+        h = (h ^ hdr8) * prime
+        h = (h ^ hdr9) * prime
+        h = (h ^ hdr10) * prime
+        h = (h ^ hdr11) * prime
+        h = (h ^ hdr12) * prime
+        h = (h ^ hdr13) * prime
+        h = (h ^ hdr14) * prime
+        h = (h ^ hdr15) * prime
+        let blocks = ch.blocks
+        let meta = ch.meta
+        for i = 0; i < vc; i = i + 1 {
+          h = (h ^ (blocks[i].to_int() & 0xFF).to_uint64()) * prime
+        }
+        for i = 0; i < vc; i = i + 1 {
+          h = (h ^ (meta[i].to_int() & 0xFF).to_uint64()) * prime
+        }
+      }
+      None => ()
+    }
+  }
+  h
+}
+
+///|
+fn mark_chunk_index_edited(cidx : Int32, epoch : Int32) -> Unit {
+  if cidx >= 0 && cidx < 49 {
+    dirty_chunk_gen[cidx] = epoch
+    if cidx < prefix_valid_up_to.val {
+      prefix_valid_up_to.val = cidx
+    }
+  }
+}
+
+///|
+fn mark_player_neighborhood_chunks(st : EngineState, epoch : Int32) -> Unit {
+  let pcx = @math.floor(safe_finite(st.player.x)).to_int() / @world.CHUNK_W
+  let pcz = @math.floor(safe_finite(st.player.z)).to_int() / @world.CHUNK_D
+  for dz = -1; dz <= 1; dz = dz + 1 {
+    for dx = -1; dx <= 1; dx = dx + 1 {
+      let cx = pcx + dx
+      let cz = pcz + dz
+      if cx >= 0 &&
+        cx < @world.WORLD_CHUNKS_X &&
+        cz >= 0 &&
+        cz < @world.WORLD_CHUNKS_Z {
+        mark_chunk_index_edited(@world.World::chunk_index(cx, cz), epoch)
+      }
+    }
+  }
+}
+
+///|
+fn mark_player_neighborhood_voxel_touched(st : EngineState) -> Unit {
+  observe_engine_voxel_activity(st)
+  chunk_edit_epoch.val = chunk_edit_epoch.val + 1
+  mark_player_neighborhood_chunks(st, chunk_edit_epoch.val)
+  cached_voxel_hash_valid.val = false
+}
+
+///|
+/// O(1) per-frame observer for voxel edits (`SC2-NAV-013`).
+/// Advances `chunk_edit_epoch` and per-chunk `dirty_chunk_gen` ONLY when blocks,
+/// dirty mesh chunks, fluid/gravity updates, or region chunks actually changed.
+fn observe_engine_voxel_activity(st : EngineState) -> Unit {
+  let region_len = st.saved_region_chunks.length()
+  let q_len = st.world.update_queue.length()
+  let q_head = st.world.update_head
+  if tracked_voxel_world_id.val != st.world_id ||
+    tracked_voxel_seed.val != st.world.seed {
+    tracked_voxel_world_id.val = st.world_id
+    tracked_voxel_seed.val = st.world.seed
+    tracked_blocks_broken.val = st.player.blocks_broken
+    tracked_blocks_placed.val = st.player.blocks_placed
+    tracked_update_queue_len.val = q_len
+    tracked_update_head.val = q_head
+    tracked_region_chunk_count.val = region_len
+    chunk_edit_epoch.val = chunk_edit_epoch.val + 1
+    initial_world_mesh_drained.val = st.world.dirty_count() == 0
+    prefix_valid_up_to.val = 0
+    cached_voxel_hash_valid.val = false
+    cached_chunk_prefix_valid.val = false
+    for i = 0; i < 49; i = i + 1 {
+      dirty_chunk_gen[i] = 0
+      committed_chunk_gen[i] = 0
+    }
+    return
+  }
+  let dirty_n = st.world.dirty_count()
+  if !initial_world_mesh_drained.val && dirty_n == 0 {
+    initial_world_mesh_drained.val = true
+  }
+  let mut bumped = false
+  let bump_epoch = fn() -> Int32 {
+    if !bumped {
+      chunk_edit_epoch.val = chunk_edit_epoch.val + 1
+      bumped = true
+    }
+    chunk_edit_epoch.val
+  }
+  if st.player.blocks_broken != tracked_blocks_broken.val ||
+    st.player.blocks_placed != tracked_blocks_placed.val {
+    tracked_blocks_broken.val = st.player.blocks_broken
+    tracked_blocks_placed.val = st.player.blocks_placed
+    let ep = bump_epoch()
+    mark_player_neighborhood_chunks(st, ep)
+  }
+  if initial_world_mesh_drained.val && dirty_n > 0 {
+    let ep = bump_epoch()
+    for cidx in st.world.dirty_list {
+      mark_chunk_index_edited(cidx, ep)
+    }
+  }
+  if q_len != tracked_update_queue_len.val || q_head != tracked_update_head.val {
+    tracked_update_queue_len.val = q_len
+    tracked_update_head.val = q_head
+    let ep = bump_epoch()
+    prefix_valid_up_to.val = 0
+    for i = 0; i < 49; i = i + 1 {
+      dirty_chunk_gen[i] = ep
+    }
+  }
+  if region_len != tracked_region_chunk_count.val {
+    tracked_region_chunk_count.val = region_len
+    ignore(bump_epoch())
+  }
+  if bumped {
+    cached_voxel_hash_valid.val = false
+  }
+}
+
+///|
+/// Returns `true` iff `cached_world_voxel_hash` is guaranteed bit-exact for `st`
+/// without scanning 602,112 voxels (`SC2-NAV-013`).
+fn cached_voxel_hash_is_fresh(st : EngineState) -> Bool {
+  cached_voxel_hash_valid.val &&
+  st.world.dirty_count() == 0 &&
+  cached_voxel_hash_world_id.val == st.world_id &&
+  cached_voxel_hash_seed.val == st.world.seed &&
+  cached_voxel_hash_broken.val == st.player.blocks_broken &&
+  cached_voxel_hash_placed.val == st.player.blocks_placed &&
+  cached_voxel_hash_epoch.val == chunk_edit_epoch.val &&
+  cached_voxel_hash_region_len.val == st.saved_region_chunks.length()
+}
+
+///|
+fn store_cached_world_voxel_hash(
+  st : EngineState,
+  voxel_hash : UInt64,
+  prefix_valid : Bool,
+) -> Unit {
+  cached_world_voxel_hash.val = voxel_hash
+  cached_voxel_hash_world_id.val = st.world_id
+  cached_voxel_hash_seed.val = st.world.seed
+  cached_voxel_hash_broken.val = st.player.blocks_broken
+  cached_voxel_hash_placed.val = st.player.blocks_placed
+  cached_voxel_hash_epoch.val = chunk_edit_epoch.val
+  cached_voxel_hash_region_len.val = st.saved_region_chunks.length()
+  cached_voxel_hash_valid.val = st.world.dirty_count() == 0
+  cached_chunk_prefix_valid.val = prefix_valid && st.world.dirty_count() == 0
+  if cached_chunk_prefix_valid.val {
+    prefix_valid_up_to.val = 49
+  }
+}
+
+///|
+/// Returns the exact `engine_world_hash(st)` using `cached_world_voxel_hash`
+/// keyed on `(world_id, seed, blocks_broken, blocks_placed, chunk_edit_epoch)`
+/// so periodic 15 s ticks perform ZERO 602k-voxel loops when no voxel changed,
+/// and incremental prefix checkpoints skip unmodified leading chunks (`SC2-NAV-013`).
+fn get_or_compute_world_voxel_hash(st : EngineState) -> UInt64 {
+  observe_engine_voxel_activity(st)
+  if cached_voxel_hash_is_fresh(st) {
+    cached_voxel_hash_hits.val = cached_voxel_hash_hits.val + 1
+    return cached_world_voxel_hash.val
+  }
+  cached_voxel_hash_recomputes.val = cached_voxel_hash_recomputes.val + 1
+  let dirty_is_zero = st.world.dirty_count() == 0
+  let can_use_prefix = dirty_is_zero &&
+    cached_chunk_prefix_valid.val &&
+    cached_voxel_hash_world_id.val == st.world_id &&
+    cached_voxel_hash_seed.val == st.world.seed &&
+    prefix_valid_up_to.val > 0 &&
+    prefix_valid_up_to.val <= 49
+  let start_c = if can_use_prefix { prefix_valid_up_to.val } else { 0 }
+  let mut h : UInt64 = if start_c > 0 {
+    cached_chunk_prefix_hashes[start_c - 1]
+  } else {
+    14695981039346656037UL ^ st.world.seed
+  }
+  for c = start_c; c < 49; c = c + 1 {
+    h = hash_single_world_chunk(h, st.world.chunks[c])
+    cached_chunk_prefix_hashes[c] = h
+  }
+  let full_h = hash_saved_region_chunks_tail(h, st)
+  store_cached_world_voxel_hash(st, full_h, true)
+  full_h
+}
+
+///|
+fn sync_committed_chunks_after_load(st : EngineState, rev : Int32) -> Unit {
+  observe_engine_voxel_activity(st)
+  let mut h : UInt64 = 14695981039346656037UL ^ st.world.seed
+  for c = 0; c < 49; c = c + 1 {
+    let ch = st.world.chunks[c]
+    h = hash_single_world_chunk(h, ch)
+    cached_chunk_prefix_hashes[c] = h
+    committed_chunk_hashes[c] = hash_single_world_chunk(
+      CHUNK_LOCAL_HASH_BASIS, ch,
+    )
+    committed_chunk_gen[c] = dirty_chunk_gen[c]
+  }
+  let full_h = hash_saved_region_chunks_tail(h, st)
+  committed_chunks_world_id.val = st.world_id
+  committed_chunks_rev.val = rev
+  committed_voxel_edits_count.val = count_voxel_edits_fast(st)
+  store_cached_world_voxel_hash(st, full_h, true)
+}
+
+///|
+fn has_uncommitted_dirty_chunks(st : EngineState) -> Bool {
+  if committed_chunks_world_id.val != st.world_id ||
+    committed_chunks_rev.val <= 0 {
+    return false
+  }
+  for c = 0; c < 49; c = c + 1 {
+    if dirty_chunk_gen[c] > committed_chunk_gen[c] {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn count_dirty_save_chunks(st : EngineState) -> Int32 {
+  observe_engine_voxel_activity(st)
+  if committed_chunks_world_id.val == st.world_id &&
+    committed_chunks_rev.val > 0 {
+    let mut n = 0
+    for c = 0; c < 49; c = c + 1 {
+      if dirty_chunk_gen[c] > committed_chunk_gen[c] {
+        n = n + 1
+      }
+    }
+    n
+  } else {
+    st.world.dirty_count()
+  }
+}
+
+///|
+/// Cheap metadata-only dirty fingerprint covering player pose, edit counters,
+/// vitals, full inventory/gear/cursor/craft grid, furnaces, chests, daytime/lunar/
+/// progression/outposts, and every persisted entity field (`SC2-NAV-013`).
+/// Performs ZERO 602k-voxel loops.
+fn compute_engine_metadata_fingerprint(st : EngineState) -> UInt64 {
+  let mut h : UInt64 = 14695981039346656037UL ^ st.world.seed
   h = fnv_mix_str(h, st.world_id)
   h = fnv_mix_str(h, st.world_name)
   h = fnv_mix_i32(h, st.mode.to_int())
   h = fnv_mix_i32(h, st.difficulty.to_int())
+  h = fnv_mix_i32(h, st.saved_region_chunks.length())
   // Player pose, edit counters & selected slot
   h = fnv_mix_i32(h, st.player.blocks_broken)
   h = fnv_mix_i32(h, st.player.blocks_placed)
@@ -473,21 +920,43 @@ fn compute_engine_dirty_fingerprint(st : EngineState) -> UInt64 {
 }
 
 ///|
+fn combine_engine_dirty_fingerprints(
+  voxel_hash : UInt64,
+  meta_fp : UInt64,
+) -> UInt64 {
+  fnv_mix_u64(fnv_mix_u64(voxel_hash, 0x4D4554415F465031UL), meta_fp)
+}
+
+///|
+/// Computes a deterministic 64-bit dirty fingerprint covering both cached voxel
+/// state (`get_or_compute_world_voxel_hash`) and cheap metadata state
+/// (`compute_engine_metadata_fingerprint`) (`SCJ-010`, `SC2-NAV-013`).
+fn compute_engine_dirty_fingerprint(st : EngineState) -> UInt64 {
+  let voxel_h = get_or_compute_world_voxel_hash(st)
+  let meta_h = compute_engine_metadata_fingerprint(st)
+  combine_engine_dirty_fingerprints(voxel_h, meta_h)
+}
+
+///|
 fn active_world_has_unsaved_edits() -> Bool {
   if idb_has_failed_save.val {
     return true
   }
   match engine_state.val {
     None => false
-    Some(st) =>
+    Some(st) => {
+      observe_engine_voxel_activity(st)
       if !committed_baseline_valid.val ||
         committed_baseline_world_id.val != st.world_id ||
         committed_baseline_rev.val != st.save_rev {
+        true
+      } else if has_uncommitted_dirty_chunks(st) {
         true
       } else {
         compute_engine_dirty_fingerprint(st) !=
         committed_baseline_fingerprint.val
       }
+    }
   }
 }
 
@@ -506,6 +975,10 @@ fn record_committed_baseline_with_fp(
 
 ///|
 fn record_committed_baseline(st : EngineState, rev : Int32) -> Unit {
+  observe_engine_voxel_activity(st)
+  for c = 0; c < 49; c = c + 1 {
+    committed_chunk_gen[c] = dirty_chunk_gen[c]
+  }
   record_committed_baseline_with_fp(
     st.world_id,
     rev,
@@ -515,8 +988,9 @@ fn record_committed_baseline(st : EngineState, rev : Int32) -> Unit {
 
 ///|
 /// Marks a save commit against the `pre_save_fingerprint` captured BEFORE the async
-/// write started (`SCJ-010`). Only clears dirty state if live state STILL equals
-/// `pre_save_fingerprint`; returns `true` when mid-save edits left the world dirty.
+/// write started (`SCJ-010`, `SC2-NAV-013`). Only clears dirty state if live state
+/// STILL equals `pre_save_fingerprint` and no chunk has uncommitted edits; returns
+/// `true` when mid-save edits left the world dirty.
 fn apply_committed_save_baseline(
   st : EngineState,
   committed_rev : Int32,
@@ -528,7 +1002,86 @@ fn apply_committed_save_baseline(
     committed_rev,
     pre_save_fingerprint,
   )
+  has_uncommitted_dirty_chunks(st) ||
   compute_engine_dirty_fingerprint(st) != pre_save_fingerprint
+}
+
+///|
+/// Advances the formally proved navigation input epoch (`@formal_kernels.nav_reset_epoch`)
+/// whenever gameplay loses focus or modal ownership (`SC2-NAV-007`), clearing held
+/// keys, active presses, and stale key-up epochs while preserving bounded angles.
+fn reset_nav_input_ownership() -> Int32 {
+  let (yaw_mrad, pitch_mrad) = match engine_state.val {
+    Some(st) =>
+      (
+        @math.round(safe_finite(st.player.yaw) * 1000.0).to_int(),
+        @math.round(safe_finite(st.player.pitch) * 1000.0).to_int(),
+      )
+    None => (0, 0)
+  }
+  let (next_epoch, kept_yaw_mrad, kept_pitch_mrad, held_cleared, press_cleared) = @formal_kernels.nav_reset_epoch(
+    nav_input_epoch.val,
+    yaw_mrad,
+    pitch_mrad,
+  )
+  nav_input_epoch.val = next_epoch
+  if engine_state.val is Some(st) {
+    if st.player.yaw.is_nan() || st.player.yaw.is_inf() {
+      st.player.yaw = kept_yaw_mrad.to_double() / 1000.0
+    }
+    if st.player.pitch.is_nan() ||
+      st.player.pitch.is_inf() ||
+      st.player.pitch < -1.54 ||
+      st.player.pitch > 1.54 {
+      st.player.pitch = kept_pitch_mrad.to_double() / 1000.0
+    }
+  }
+  if held_cleared || press_cleared {
+    mc_cancel_held_input()
+    held_gameplay_keys.val = held_gameplay_keys.val.clear_on_modal_open()
+    held_key_epochs.clear()
+    @browser.host_clear_held_keys()
+  }
+  next_epoch
+}
+
+///|
+fn is_settings_modal_control_id(id : String) -> Bool {
+  id == "sc-settings-sensitivity" ||
+  id == "sc-settings-fov" ||
+  id == "sc-settings-render-dist" ||
+  id == "sc-settings-invert-y" ||
+  id == "sc-settings-vol-master" ||
+  id == "sc-settings-vol-music" ||
+  id == "sc-settings-vol-ambience" ||
+  id == "sc-settings-vol-sfx"
+}
+
+///|
+/// Re-checks `document.activeElement` after focus settles (`focusout`, `blur`,
+/// `visibilitychange`, or key routing) so range/checkbox controls and blur events
+/// never leave `focused_settings_input` permanently stuck (`SC2-NAV-007`, `SC2-NAV-013`).
+fn reconcile_settings_input_focus_from_dom() -> Unit {
+  if !@browser.is_browser() {
+    return
+  }
+  match menu_ctrl.val {
+    Some(ctrl) if ctrl.is_mounted() => {
+      let m = ctrl.model()
+      if m.focused_settings_input is Some(_) {
+        let still_editable = @browser.active_element_is_editable()
+        if !still_editable {
+          let aid = @browser.active_element_id()
+          let in_settings_modal_ctrl = m.has_open_modal() &&
+            is_settings_modal_control_id(aid)
+          if !in_settings_modal_ctrl {
+            ctrl.dispatch(@menu_widgets.SettingsFocusChanged(input_id=None))
+          }
+        }
+      }
+    }
+    _ => ()
+  }
 }
 
 ///|
@@ -816,6 +1369,9 @@ fn bind_loaded_slot_identity(world_id : String, snapshot_rev : Int32) -> Unit {
   if engine_state.val is Some(st) {
     st.world_id = world_id
     st.save_rev = snapshot_rev
+    if snapshot_rev > 0 {
+      sync_committed_chunks_after_load(st, snapshot_rev)
+    }
     record_committed_baseline(st, snapshot_rev)
   }
 }
@@ -1425,9 +1981,335 @@ fn flush_save_waiters(res : Result[WorldSaveOutcome, WorldStoreError]) -> Unit {
 }
 
 ///|
+///|
+priv struct PreparedWorldSave {
+  req : WorldSaveRequest
+  pre_save_fingerprint : UInt64
+  voxel_hash : UInt64
+  next_chunk_hashes : FixedArray[UInt64]
+  next_prefix_hashes : FixedArray[UInt64]
+  has_chunk_hashes : Bool
+  snap_dirty_chunk_gen : FixedArray[Int32]
+  snap_edit_epoch : Int32
+  snap_broken : Int32
+  snap_placed : Int32
+  voxel_edits : Int32
+  edited_during_prep : Bool
+}
+
+///|
+/// Builds a `WorldSaveRequest` without freezing foreground frames (`SC2-NAV-013`):
+/// - Metadata-only autosave (zero voxel changes since last commit): O(1) cached
+///   `world_hash`, empty `changed_chunks`, `replace_all_chunks = false` (~0.3 ms).
+/// - Dirty-chunk or initial save: steps chunks `0..48` within `<= 8 ms` per slice
+///   governed by `@formal_kernels.budgeted_slice_admit(used_us, cost_us, 8000)`,
+///   yielding via `win_set_timeout(0, ...)` between slices when running in a browser
+///   and `!immediate`, while preserving exact bit-for-bit `SaveDeterminism`.
+fn prepare_world_save_request_budgeted(
+  st : EngineState,
+  expected_rev : Int32,
+  immediate : Bool,
+  on_ready : (Result[PreparedWorldSave, WorldStoreError]) -> Unit,
+) -> Unit {
+  let prep_start_ms = @browser.now_ms()
+  observe_engine_voxel_activity(st)
+  let snap_world_id = st.world_id
+  let snap_seed = st.world.seed
+  let snap_edit_epoch = chunk_edit_epoch.val
+  let snap_broken = st.player.blocks_broken
+  let snap_placed = st.player.blocks_placed
+  let snap_dirty_chunk_gen = dirty_chunk_gen.copy()
+  let prep_mount_gen = host_mount_gen.val
+
+  let is_incremental = st.save_rev > 0 &&
+    committed_chunks_world_id.val == st.world_id &&
+    committed_chunks_rev.val > 0
+
+  // 1. Metadata-only O(1) fast path: zero voxel loops, zero chunk encodings!
+  if is_incremental &&
+    cached_voxel_hash_is_fresh(st) &&
+    !has_uncommitted_dirty_chunks(st) {
+    let voxel_h = cached_world_voxel_hash.val
+    cached_voxel_hash_hits.val = cached_voxel_hash_hits.val + 1
+    let meta_fp = compute_engine_metadata_fingerprint(st)
+    let pre_save_fp = combine_engine_dirty_fingerprints(voxel_h, meta_fp)
+    let state_json = serialize_engine_state_json(st, false)
+    let updated_ms = @browser.now_ms()
+    let inv_items = count_inventory_items_fast(st)
+    let meta : WorldRecordMeta = {
+      id: st.world_id,
+      name: st.world_name,
+      seed: st.world.seed.to_string(),
+      mode: st.mode.to_name(),
+      difficulty: st.difficulty.to_name(),
+      rev: st.save_rev,
+      created_ms: updated_ms,
+      updated_ms,
+      world_hash: voxel_h.to_string(),
+      chunks_sha256: "",
+      voxel_edits: committed_voxel_edits_count.val,
+      inv_items,
+      chunk_count: 0,
+    }
+    let req : WorldSaveRequest = {
+      meta,
+      state_json,
+      changed_chunks: [],
+      removed_chunks: [],
+      replace_all_chunks: false,
+      expected_rev: Some(expected_rev),
+      set_active: true,
+    }
+    last_autosave_work_ms.val = @browser.now_ms() - prep_start_ms
+    last_autosave_dirty_chunks.val = 0
+    on_ready(
+      Ok({
+        req,
+        pre_save_fingerprint: pre_save_fp,
+        voxel_hash: voxel_h,
+        next_chunk_hashes: committed_chunk_hashes.copy(),
+        next_prefix_hashes: cached_chunk_prefix_hashes.copy(),
+        has_chunk_hashes: false,
+        snap_dirty_chunk_gen,
+        snap_edit_epoch,
+        snap_broken,
+        snap_placed,
+        voxel_edits: committed_voxel_edits_count.val,
+        edited_during_prep: false,
+      }),
+    )
+    return
+  }
+
+  // 2. Resumable budgeted slice pass over chunks 0..48 (<= 8 ms per foreground slice)
+  let can_reuse_prefix = is_incremental &&
+    st.world.dirty_count() == 0 &&
+    cached_chunk_prefix_valid.val &&
+    cached_voxel_hash_world_id.val == st.world_id &&
+    cached_voxel_hash_seed.val == st.world.seed &&
+    prefix_valid_up_to.val > 0 &&
+    prefix_valid_up_to.val <= 49
+  let start_c = if can_reuse_prefix { prefix_valid_up_to.val } else { 0 }
+  let next_chunk_hashes = if is_incremental {
+    committed_chunk_hashes.copy()
+  } else {
+    FixedArray::make(49, 0UL)
+  }
+  let next_prefix_hashes = if can_reuse_prefix {
+    cached_chunk_prefix_hashes.copy()
+  } else {
+    FixedArray::make(49, 0UL)
+  }
+  let base_opt : @world.World? = if is_incremental {
+    None
+  } else {
+    Some(get_base_world_readonly(st.world.seed))
+  }
+  let changed_chunks : Array[WorldChunkRecord] = []
+  let next_c : Ref[Int32] = { val: start_c }
+  let h_world_ref : Ref[UInt64] = {
+    val: if start_c > 0 {
+      cached_chunk_prefix_hashes[start_c - 1]
+    } else {
+      14695981039346656037UL ^ st.world.seed
+    },
+  }
+  let voxel_edits_ref : Ref[Int32] = {
+    val: if is_incremental { committed_voxel_edits_count.val } else { 0 },
+  }
+  let total_work_ms : Ref[Double] = { val: @browser.now_ms() - prep_start_ms }
+  let est_chunk_us : Ref[Int] = { val: 350 }
+  let vc = @world.CHUNK_VOXEL_COUNT
+
+  fn finish_prep(cur : EngineState) -> Unit {
+    let fin_start = @browser.now_ms()
+    observe_engine_voxel_activity(cur)
+    if !is_incremental && !cur.saved_region_chunks.is_empty() {
+      let region_coords : Array[(Int32, Int32)] = []
+      for k, _ in cur.saved_region_chunks {
+        region_coords.push(k)
+      }
+      region_coords.sort_by(fn(a, b) {
+        compare_chunk_coords(a.0, a.1, b.0, b.1)
+      })
+      for coord in region_coords {
+        match cur.saved_region_chunks.get(coord) {
+          Some(ch) =>
+            changed_chunks.push({
+              cx: coord.0,
+              cz: coord.1,
+              bytes: encode_chunk_binary(ch),
+            })
+          None => ()
+        }
+      }
+    }
+    let full_voxel_h = hash_saved_region_chunks_tail(h_world_ref.val, cur)
+    cached_voxel_hash_recomputes.val = cached_voxel_hash_recomputes.val + 1
+    let edited_during_prep = chunk_edit_epoch.val != snap_edit_epoch ||
+      cur.player.blocks_broken != snap_broken ||
+      cur.player.blocks_placed != snap_placed
+    let meta_fp = compute_engine_metadata_fingerprint(cur)
+    let pre_save_fp = combine_engine_dirty_fingerprints(full_voxel_h, meta_fp)
+    let state_json = serialize_engine_state_json(cur, false)
+    let updated_ms = @browser.now_ms()
+    let inv_items = count_inventory_items_fast(cur)
+    let eff_voxel_edits = if is_incremental {
+      let fast_cnt = count_voxel_edits_fast(cur)
+      if fast_cnt > voxel_edits_ref.val {
+        fast_cnt
+      } else {
+        voxel_edits_ref.val
+      }
+    } else {
+      voxel_edits_ref.val
+    }
+    let meta : WorldRecordMeta = {
+      id: cur.world_id,
+      name: cur.world_name,
+      seed: cur.world.seed.to_string(),
+      mode: cur.mode.to_name(),
+      difficulty: cur.difficulty.to_name(),
+      rev: cur.save_rev,
+      created_ms: updated_ms,
+      updated_ms,
+      world_hash: full_voxel_h.to_string(),
+      chunks_sha256: "",
+      voxel_edits: eff_voxel_edits,
+      inv_items,
+      chunk_count: changed_chunks.length(),
+    }
+    let req : WorldSaveRequest = {
+      meta,
+      state_json,
+      changed_chunks,
+      removed_chunks: [],
+      replace_all_chunks: !is_incremental,
+      expected_rev: Some(expected_rev),
+      set_active: true,
+    }
+    let fin_ms = @browser.now_ms() - fin_start
+    total_work_ms.val = total_work_ms.val + fin_ms
+    last_autosave_work_ms.val = total_work_ms.val
+    last_autosave_dirty_chunks.val = changed_chunks.length()
+    on_ready(
+      Ok({
+        req,
+        pre_save_fingerprint: pre_save_fp,
+        voxel_hash: full_voxel_h,
+        next_chunk_hashes,
+        next_prefix_hashes,
+        has_chunk_hashes: true,
+        snap_dirty_chunk_gen,
+        snap_edit_epoch,
+        snap_broken,
+        snap_placed,
+        voxel_edits: eff_voxel_edits,
+        edited_during_prep,
+      }),
+    )
+  }
+
+  fn step_slice() -> Unit {
+    if host_mount_gen.val != prep_mount_gen {
+      on_ready(Err(Cancelled))
+      return
+    }
+    let cur = match engine_state.val {
+      Some(s) if s.world_id == snap_world_id && s.world.seed == snap_seed => s
+      _ => {
+        on_ready(Err(Cancelled))
+        return
+      }
+    }
+    let slice_start_ms = @browser.now_ms()
+    let mut used_us = 0
+    let mut done_in_slice = 0
+    let allow_yield = @browser.is_browser() && !immediate
+    while next_c.val < 49 {
+      if allow_yield && done_in_slice > 0 {
+        let (_, admitted) = @formal_kernels.budgeted_slice_admit(
+          used_us,
+          est_chunk_us.val,
+          AUTOSAVE_SLICE_BUDGET_US,
+        )
+        if !admitted {
+          total_work_ms.val = total_work_ms.val +
+            (@browser.now_ms() - slice_start_ms)
+          @browser.win_set_timeout(0, step_slice)
+          return
+        }
+      }
+      let c = next_c.val
+      let ch = cur.world.chunks[c]
+      let chunk_t0 = @browser.now_ms()
+      let h_next = hash_single_world_chunk(h_world_ref.val, ch)
+      h_world_ref.val = h_next
+      next_prefix_hashes[c] = h_next
+      let ch_hash = hash_single_world_chunk(CHUNK_LOCAL_HASH_BASIS, ch)
+      next_chunk_hashes[c] = ch_hash
+      if is_incremental {
+        if ch_hash != committed_chunk_hashes[c] {
+          changed_chunks.push({
+            cx: ch.cx,
+            cz: ch.cz,
+            bytes: encode_chunk_binary(ch),
+          })
+        }
+      } else {
+        match base_opt {
+          Some(base) => {
+            let base_ch = base.chunks[c]
+            let mut ch_edits = 0
+            for i = 0; i < vc; i = i + 1 {
+              if ch.blocks[i] != base_ch.blocks[i] ||
+                ch.meta[i] != base_ch.meta[i] {
+                ch_edits = ch_edits + 1
+              }
+            }
+            voxel_edits_ref.val = voxel_edits_ref.val + ch_edits
+            if ch_edits > 0 {
+              changed_chunks.push({
+                cx: ch.cx,
+                cz: ch.cz,
+                bytes: encode_chunk_binary(ch),
+              })
+            }
+          }
+          None => ()
+        }
+      }
+      next_c.val = c + 1
+      done_in_slice = done_in_slice + 1
+      let chunk_dt_us = ((@browser.now_ms() - chunk_t0) * 1000.0).to_int()
+      let clamped_dt = if chunk_dt_us < 200 {
+        200
+      } else if chunk_dt_us > 4000 {
+        4000
+      } else {
+        chunk_dt_us
+      }
+      est_chunk_us.val = (est_chunk_us.val + clamped_dt) / 2
+      let elapsed_us = ((@browser.now_ms() - slice_start_ms) * 1000.0).to_int()
+      let (next_used, _) = @formal_kernels.budgeted_slice_admit(
+        used_us,
+        if elapsed_us > used_us { elapsed_us - used_us } else { est_chunk_us.val },
+        AUTOSAVE_SLICE_BUDGET_US,
+      )
+      used_us = if elapsed_us > next_used { elapsed_us } else { next_used }
+    }
+    total_work_ms.val = total_work_ms.val + (@browser.now_ms() - slice_start_ms)
+    finish_prep(cur)
+  }
+
+  step_slice()
+}
+
+///|
 fn save_active_world_async(
   silent? : Bool = false,
   force? : Bool = false,
+  immediate? : Bool = false,
   request_id? : Int32? = None,
   expected_rev_override? : Int32? = None,
   on_done? : (Result[WorldSaveOutcome, WorldStoreError]) -> Unit = fn(_) { () },
@@ -1475,77 +2357,127 @@ fn save_active_world_async(
           Some(r) => r
           None => st.save_rev
         }
-        let pre_save_fingerprint = compute_engine_dirty_fingerprint(st)
-        let req = capture_active_world_save_request(
-          expected_rev=exp,
-          only_changed_chunks=true,
-          replace_all_chunks=true,
-          set_active=true,
-        )
         idb_save_inflight.val = true
-        let _ = store.save_world(req, fn(res) {
-          idb_save_inflight.val = false
-          match res {
-            Ok(outcome) => {
-              let mut edited_during_save = false
-              if engine_state.val is Some(cur) && cur.world_id == outcome.world_id {
-                edited_during_save = apply_committed_save_baseline(
-                  cur,
-                  outcome.committed_rev,
-                  pre_save_fingerprint,
-                )
+        prepare_world_save_request_budgeted(
+          st,
+          exp,
+          immediate || !silent,
+          fn(prep_res) {
+            match prep_res {
+              Err(err) => {
+                idb_save_inflight.val = false
+                pending_followup_autosave.val = false
+                complete(Err(err))
               }
-              refresh_idb_directory_and_quota(store, fn() {
-                match request_id {
-                  Some(rid) =>
-                    dispatch_menu_msg(
-                      @menu_widgets.AsyncStorageCompleted(
-                        request_id=rid,
-                        world_id=outcome.world_id,
-                        outcome=@menu_widgets.SaveSucceeded(
-                          rev=outcome.committed_rev,
-                        ),
-                      ),
-                    )
-                  None =>
-                    if !silent {
-                      let wname = match engine_state.val {
-                        Some(cur) => cur.world_name
-                        None => outcome.world_id
+              Ok(prep) => {
+                let req = prep.req
+                let pre_save_fingerprint = prep.pre_save_fingerprint
+                let _ = store.save_world(req, fn(res) {
+                  idb_save_inflight.val = false
+                  match res {
+                    Ok(outcome) => {
+                      let mut edited_during_save = prep.edited_during_prep
+                      if engine_state.val is Some(cur) &&
+                        cur.world_id == outcome.world_id {
+                        committed_chunks_world_id.val = outcome.world_id
+                        committed_chunks_rev.val = outcome.committed_rev
+                        committed_voxel_edits_count.val = prep.voxel_edits
+                        if prep.has_chunk_hashes {
+                          for c = 0; c < 49; c = c + 1 {
+                            committed_chunk_hashes[c] = prep.next_chunk_hashes[c]
+                            if committed_chunk_gen[c] <
+                              prep.snap_dirty_chunk_gen[c] {
+                              committed_chunk_gen[c] = prep.snap_dirty_chunk_gen[c]
+                            }
+                          }
+                        } else {
+                          for c = 0; c < 49; c = c + 1 {
+                            if committed_chunk_gen[c] <
+                              prep.snap_dirty_chunk_gen[c] {
+                              committed_chunk_gen[c] = prep.snap_dirty_chunk_gen[c]
+                            }
+                          }
+                        }
+                        observe_engine_voxel_activity(cur)
+                        let voxels_untouched_since_prep = !prep.edited_during_prep &&
+                          chunk_edit_epoch.val == prep.snap_edit_epoch &&
+                          cur.player.blocks_broken == prep.snap_broken &&
+                          cur.player.blocks_placed == prep.snap_placed &&
+                          cur.world.dirty_count() == 0
+                        if voxels_untouched_since_prep && prep.has_chunk_hashes {
+                          for c = 0; c < 49; c = c + 1 {
+                            cached_chunk_prefix_hashes[c] = prep.next_prefix_hashes[c]
+                          }
+                          store_cached_world_voxel_hash(
+                            cur,
+                            prep.voxel_hash,
+                            true,
+                          )
+                        }
+                        if apply_committed_save_baseline(
+                            cur,
+                            outcome.committed_rev,
+                            pre_save_fingerprint,
+                          ) {
+                          edited_during_save = true
+                        }
                       }
-                      enqueue_host_toast(
-                        "Saved " +
-                        wname +
-                        " (rev " +
-                        outcome.committed_rev.to_string() +
-                        ")",
-                        level=@menu_widgets.ToastSuccess,
-                        dedupe_key=Some(
-                          "save-ok-" +
-                          outcome.world_id +
-                          "-" +
-                          outcome.committed_rev.to_string(),
-                        ),
-                      )
+                      refresh_idb_directory_and_quota(store, fn() {
+                        match request_id {
+                          Some(rid) =>
+                            dispatch_menu_msg(
+                              @menu_widgets.AsyncStorageCompleted(
+                                request_id=rid,
+                                world_id=outcome.world_id,
+                                outcome=@menu_widgets.SaveSucceeded(
+                                  rev=outcome.committed_rev,
+                                ),
+                              ),
+                            )
+                          None =>
+                            if !silent {
+                              let wname = match engine_state.val {
+                                Some(cur) => cur.world_name
+                                None => outcome.world_id
+                              }
+                              enqueue_host_toast(
+                                "Saved " +
+                                wname +
+                                " (rev " +
+                                outcome.committed_rev.to_string() +
+                                ")",
+                                level=@menu_widgets.ToastSuccess,
+                                dedupe_key=Some(
+                                  "save-ok-" +
+                                  outcome.world_id +
+                                  "-" +
+                                  outcome.committed_rev.to_string(),
+                                ),
+                              )
+                            }
+                        }
+                        complete(Ok(outcome))
+                        if pending_followup_autosave.val {
+                          pending_followup_autosave.val = false
+                          if @browser.host_is_session_active() &&
+                            (edited_during_save ||
+                            active_world_has_unsaved_edits()) {
+                            save_active_world_async(silent=true)
+                          }
+                        }
+                      })
                     }
-                }
-                complete(Ok(outcome))
-                if pending_followup_autosave.val {
-                  pending_followup_autosave.val = false
-                  if @browser.host_is_session_active() &&
-                    (edited_during_save || active_world_has_unsaved_edits()) {
-                    save_active_world_async(silent=true)
+                    Err(err) => {
+                      pending_followup_autosave.val = false
+                      notify_save_failure(req.meta.id, request_id, silent, err)
+                      complete(Err(err))
+                    }
                   }
-                }
-              })
+                })
+              }
             }
-            Err(err) => {
-              pending_followup_autosave.val = false
-              notify_save_failure(req.meta.id, request_id, silent, err)
-              complete(Err(err))
-            }
-          }
-        })
+          },
+        )
       }
     }
   })
@@ -1689,6 +2621,10 @@ fn load_world_async(
                 }
                 Ok(world_hash) => {
                   if engine_state.val is Some(st) {
+                    sync_committed_chunks_after_load(
+                      st,
+                      loaded.snapshot.meta.rev,
+                    )
                     record_committed_baseline(st, loaded.snapshot.meta.rev)
                     @browser.host_sync_loaded_world(
                       st.world.seed.to_string(),
@@ -2159,6 +3095,8 @@ fn delete_world_async(
               idb_directory.val = dir
               if engine_state.val is Some(st) && st.world_id == world_id {
                 st.save_rev = 0
+                committed_chunks_rev.val = -1
+                committed_chunks_world_id.val = ""
               }
               match request_id {
                 Some(rid) =>
@@ -2218,9 +3156,7 @@ fn request_quit_with_commit_check(
 fn handle_menu_effect(eff : @menu_widgets.MenuEffect) -> Unit {
   match eff {
     @menu_widgets.ClearHeldGameplayInput => {
-      mc_cancel_held_input()
-      held_gameplay_keys.val = held_gameplay_keys.val.clear_on_modal_open()
-      @browser.host_clear_held_keys()
+      ignore(reset_nav_input_ownership())
       @browser.host_exit_pointer_lock()
     }
     @menu_widgets.SetBackgroundInert(inert) => set_background_inert_dom(inert)
@@ -2300,10 +3236,12 @@ fn handle_menu_effect(eff : @menu_widgets.MenuEffect) -> Unit {
       host_settings.val = clamped
       @browser.host_apply_settings(clamped.to_json_string())
     }
-    @menu_widgets.ResumeGameplay =>
+    @menu_widgets.ResumeGameplay => {
+      reconcile_settings_input_focus_from_dom()
       if is_overlay_hidden() && !@browser.host_is_playing() {
         @browser.host_enter_world(false)
       }
+    }
     @menu_widgets.CloseInventoryOverlay =>
       if is_container_backdrop_open() {
         @browser.host_close_screen()
@@ -2967,6 +3905,7 @@ fn browser_sync_hud_overlays_with_preview(
   st : EngineState,
   pv : PlacementPreview,
 ) -> Unit {
+  observe_engine_voxel_activity(st)
   if !@browser.is_browser() {
     return
   }
@@ -3442,9 +4381,18 @@ fn serialize_load_result_json(
 
 ///|
 fn serialize_host_diagnostics_json() -> String {
-  let buf = StringBuilder(capacity=384)
-  let (menu_mounted, transitions, modal_depth, bg_inert, active_focus, stale_ign, err_cnt, has_last_err) = match
-    menu_ctrl.val {
+  let buf = StringBuilder(capacity=512)
+  let (
+    menu_mounted,
+    transitions,
+    modal_depth,
+    bg_inert,
+    active_focus,
+    focused_settings,
+    stale_ign,
+    err_cnt,
+    has_last_err,
+  ) = match menu_ctrl.val {
     Some(ctrl) => {
       let m = ctrl.model()
       let rt = ctrl.runtime()
@@ -3454,26 +4402,28 @@ fn serialize_host_diagnostics_json() -> String {
         m.modal_stack.length(),
         m.background_inert,
         m.active_focus_id.unwrap_or(""),
+        m.focused_settings_input.unwrap_or(""),
         m.stale_completions_ignored,
         rt.command_errors().length(),
         rt.last_error() is Some(_),
       )
     }
-    None => (false, 0, 0, false, "", 0, 0, false)
+    None => (false, 0, 0, false, "", "", 0, 0, false)
   }
   let (open_idb, schema_ver, db_rev) = match idb_store.val {
     Some(s) => (s.is_open(), s.schema_version(), s.current_db_revision().revision)
     None => (false, 0, 0)
   }
-  let (wid, wname, wrev, whash) = match engine_state.val {
+  let (wid, wname, wrev, whash, dirty_chunks) = match engine_state.val {
     Some(st) =>
       (
         st.world_id,
         st.world_name,
         st.save_rev,
-        engine_world_hash(st).to_string(),
+        get_or_compute_world_voxel_hash(st).to_string(),
+        count_dirty_save_chunks(st),
       )
-    None => ("", "", 0, "")
+    None => ("", "", 0, "", 0)
   }
   buf.write_string("{\"mounted\":")
   buf.write_string(if browser_mounted.val { "true" } else { "false" })
@@ -3491,6 +4441,20 @@ fn serialize_host_diagnostics_json() -> String {
   buf.write_string(if bg_inert { "true" } else { "false" })
   buf.write_string(",\"activeFocusId\":")
   write_json_str(buf, active_focus)
+  buf.write_string(",\"focusedSettingsInput\":")
+  write_json_str(buf, focused_settings)
+  buf.write_string(",\"inputEpoch\":")
+  buf.write_string(nav_input_epoch.val.to_string())
+  buf.write_string(",\"lastSaveMs\":")
+  buf.write_string(last_autosave_work_ms.val.to_string())
+  buf.write_string(",\"dirtyChunkCount\":")
+  buf.write_string(dirty_chunks.to_string())
+  buf.write_string(",\"lastAutosaveDirtyChunks\":")
+  buf.write_string(last_autosave_dirty_chunks.val.to_string())
+  buf.write_string(",\"voxelHashCacheHits\":")
+  buf.write_string(cached_voxel_hash_hits.val.to_string())
+  buf.write_string(",\"voxelHashRecomputes\":")
+  buf.write_string(cached_voxel_hash_recomputes.val.to_string())
   buf.write_string(",\"staleCompletionsIgnored\":")
   buf.write_string(stale_ign.to_string())
   buf.write_string(",\"commandErrorCount\":")
@@ -3555,6 +4519,10 @@ pub fn browser_host_unmount() -> Unit {
     @browser.remove_dom_listener(lid)
   }
   dom_listener_ids.clear()
+  for jlid in jweb_listener_ids {
+    @jweb.el_remove_event_listener(jlid)
+  }
+  jweb_listener_ids.clear()
   if win_storage_lid.val > 0 {
     @browser.remove_win_storage_listener(win_storage_lid.val)
     win_storage_lid.val = 0
@@ -3590,6 +4558,9 @@ pub fn browser_host_unmount() -> Unit {
   idb_ready_waiters.clear()
   set_background_inert_dom(false)
   held_gameplay_keys.val = @menu_widgets.HeldGameplayKeys::new()
+  held_key_epochs.clear()
+  nav_input_epoch.val = 1
+  reset_voxel_hash_tracking()
   last_world_list_sig.val = ""
   last_journal_sig.val = ""
   last_outpost_sig.val = ""
@@ -3660,6 +4631,8 @@ pub fn browser_host_boot() -> Unit {
   host_mount_gen.val = host_mount_gen.val + 1
   browser_mounted.val = true
   held_gameplay_keys.val = @menu_widgets.HeldGameplayKeys::new()
+  held_key_epochs.clear()
+  nav_input_epoch.val = 1
 
   // 1. Mount scoped Jenevelle `MenuController` onto `#sc-menu-root` (`SCJ-011`..`SCJ-018`)
   let bhost = @jweb.BrowserHost::new()
@@ -3726,7 +4699,7 @@ pub fn browser_host_boot() -> Unit {
     }),
   )
 
-  // 5. Track active DOM focus inside modals and settings inputs (`SCJ-012`, `SCJ-016`)
+  // 5. Track active DOM focus inside modals and settings inputs (`SCJ-012`, `SCJ-016`, `SC2-NAV-007`, `SC2-NAV-013`)
   track_listener(
     @browser.doc_on_focusin_handle(fn(el_id, tag) {
       if menu_ctrl.val is Some(ctrl) && ctrl.is_mounted() {
@@ -3735,18 +4708,35 @@ pub fn browser_host_boot() -> Unit {
           if m.active_focus_id != Some(el_id) {
             ctrl.dispatch(@menu_widgets.SetActiveFocus(Some(el_id)))
           }
-        } else if !m.has_open_modal() && @browser.is_input_tag_name(tag) {
+        } else if !m.has_open_modal() &&
+          @browser.is_input_tag_name(tag) &&
+          @browser.active_element_is_editable() {
           let sid = if el_id.length() > 0 { el_id } else { tag }
           if m.focused_settings_input != Some(sid) {
+            ignore(reset_nav_input_ownership())
             ctrl.dispatch(@menu_widgets.SettingsFocusChanged(input_id=Some(sid)))
           }
-        } else if m.focused_settings_input is Some(_) &&
-          !@browser.is_input_tag_name(tag) {
+        } else if m.focused_settings_input is Some(_) {
           ctrl.dispatch(@menu_widgets.SettingsFocusChanged(input_id=None))
         }
       }
     }),
   )
+  // Document `focusout` listener re-checks `document.activeElement` after focus settles so
+  // blurring an input or interacting with range/checkbox controls never leaves `focused_settings_input` stuck.
+  let focusout_lid = @jweb.doc_add_event_listener("focusout", true, true, fn(
+    _target,
+    _raw,
+  ) {
+    reconcile_settings_input_focus_from_dom()
+    @browser.win_queue_microtask(fn() {
+      reconcile_settings_input_focus_from_dom()
+    })
+    false
+  })
+  if focusout_lid > 0 {
+    jweb_listener_ids.push(focusout_lid)
+  }
 
   // 6. Keyboard inventory / crafting / furnace / chest activation with focus preservation (`SCG-005`, `SCJ-016`)
   match @browser.dom_get("screen-backdrop") {
@@ -3780,24 +4770,29 @@ pub fn browser_host_boot() -> Unit {
   }
 
   // 7. Shift + Right-Click explicit placement against interactive blocks (`SCG-018`)
+  // and right-click voxel metadata edit tracking (e.g., door toggle `set_meta`).
   match @browser.dom_get("gl-canvas") {
     Some(canvas) =>
       track_listener(
         @browser.el_on_mousedown_capture_handle(canvas, fn(button, shift) {
-          if button == 2 && shift && is_overlay_hidden() && !is_modal_open() {
-            if mc_place_explicit() > 0 {
-              @browser.host_stream_all()
+          if button == 2 && is_overlay_hidden() && !is_modal_open() {
+            if engine_state.val is Some(st) {
+              mark_player_neighborhood_voxel_touched(st)
             }
-            true
-          } else {
-            false
+            if shift {
+              if mc_place_explicit() > 0 {
+                @browser.host_stream_all()
+              }
+              return true
+            }
           }
+          false
         }),
       )
     None => ()
   }
 
-  // 8. Scoped window-capture key routing (`SCJ-011`..`SCJ-016`, `SCJ-018`)
+  // 8. Scoped window-capture key routing (`SCJ-011`..`SCJ-016`, `SCJ-018`, `SC2-NAV-007`, `SC2-NAV-008`)
   track_listener(
     @browser.win_on_keydown_handle(true, fn(
       code,
@@ -3809,6 +4804,7 @@ pub fn browser_host_boot() -> Unit {
       alt,
       composing,
     ) {
+      reconcile_settings_input_focus_from_dom()
       let kp = make_key_payload(
         code, key, repeat, shift, ctrl_k, meta, alt, composing,
       )
@@ -3834,17 +4830,14 @@ pub fn browser_host_boot() -> Unit {
         ) {
         DispatchMenu(msg~, prevent_default~, stop_prop~) => {
           if msg is @menu_widgets.OpenModal(..) {
-            mc_cancel_held_input()
-            held_gameplay_keys.val = held_gameplay_keys.val.clear_on_modal_open()
-            @browser.host_clear_held_keys()
+            ignore(reset_nav_input_ownership())
           }
           dispatch_menu_msg(msg)
           (if prevent_default { 1 } else { 0 }) |
           (if stop_prop { 2 } else { 0 })
         }
         CloseContainerScreen => {
-          mc_cancel_held_input()
-          held_gameplay_keys.val = held_gameplay_keys.val.clear_on_modal_open()
+          ignore(reset_nav_input_ownership())
           @browser.host_close_screen()
           3
         }
@@ -3852,18 +4845,25 @@ pub fn browser_host_boot() -> Unit {
           (if prevent_default { 1 } else { 0 }) |
           (if stop_prop { 2 } else { 0 })
         RouteGameplay => {
-          if ctrl_k || meta || alt {
+          if meta || alt {
+            return 0
+          }
+          // Allow gameplay Ctrl+X/O/E paths without browser shortcut suppression (`SC2-NAV-008`),
+          // while preserving normal browser Ctrl shortcuts (Ctrl+R/T/C/V/W/etc.).
+          if ctrl_k && code != "KeyX" && code != "KeyO" && code != "KeyE" {
             return 0
           }
           if code == "KeyE" {
-            mc_cancel_held_input()
-            held_gameplay_keys.val = held_gameplay_keys.val.clear_on_modal_open()
+            ignore(reset_nav_input_ownership())
             return 0
           }
           let (next_held, accepted) = held_gameplay_keys.val.on_key_down(
             code, repeat,
           )
           held_gameplay_keys.val = next_held
+          if accepted {
+            held_key_epochs[code] = nav_input_epoch.val
+          }
           if code == "KeyX" {
             if accepted {
               if mc_keyboard_mine(true, false, false) > 0 {
@@ -3920,17 +4920,20 @@ pub fn browser_host_boot() -> Unit {
   )
   track_listener(
     @browser.win_on_keyup_handle(true, fn(code, _key) {
+      let matches_epoch = held_key_epochs.get(code) == Some(nav_input_epoch.val)
+      if held_key_epochs.contains(code) {
+        held_key_epochs.remove(code)
+      }
       held_gameplay_keys.val = held_gameplay_keys.val.on_key_up(code)
-      if code == "KeyX" {
+      if code == "KeyX" && matches_epoch {
         let _ = mc_keyboard_mine(false, false, false)
       }
     }),
   )
   track_listener(
     @browser.win_on_blur_handle(fn() {
-      mc_cancel_held_input()
-      held_gameplay_keys.val = held_gameplay_keys.val.clear_on_modal_open()
-      @browser.host_clear_held_keys()
+      ignore(reset_nav_input_ownership())
+      dispatch_menu_msg(@menu_widgets.SettingsFocusChanged(input_id=None))
     }),
   )
 
@@ -3964,28 +4967,28 @@ pub fn browser_host_boot() -> Unit {
   track_listener(
     @browser.doc_on_visibility_change_handle(fn(hidden) {
       if hidden {
-        mc_cancel_held_input()
-        held_gameplay_keys.val = held_gameplay_keys.val.clear_on_modal_open()
+        ignore(reset_nav_input_ownership())
+        dispatch_menu_msg(@menu_widgets.SettingsFocusChanged(input_id=None))
         ignore(
           trigger_or_queue_hidden_autosave(
             engine_state.val is Some(_),
             @browser.host_is_session_active(),
-            fn() { save_active_world_async(silent=true) },
+            fn() { save_active_world_async(silent=true, immediate=true) },
           ),
         )
       } else {
+        reconcile_settings_input_focus_from_dom()
         reconcile_now()
       }
     }),
   )
   let on_unload = fn() {
-    mc_cancel_held_input()
-    held_gameplay_keys.val = held_gameplay_keys.val.clear_on_modal_open()
+    ignore(reset_nav_input_ownership())
     ignore(
       trigger_or_queue_hidden_autosave(
         engine_state.val is Some(_),
         @browser.host_is_session_active(),
-        fn() { save_active_world_async(silent=true) },
+        fn() { save_active_world_async(silent=true, immediate=true) },
       ),
     )
   }
@@ -4102,8 +5105,7 @@ fn expose_host_bridges() -> Unit {
     mc_keyboard_mine(pressed, false, is_modal_open()).to_string()
   })
   @browser.expose_bridge("cancelHeldInput", fn(_arg) {
-    mc_cancel_held_input()
-    held_gameplay_keys.val = held_gameplay_keys.val.clear_on_modal_open()
+    ignore(reset_nav_input_ownership())
     "ok"
   })
   @browser.expose_bridge("expeditions", fn(_arg) { mc_expeditions() })
@@ -4156,8 +5158,7 @@ fn expose_host_bridges() -> Unit {
   })
   @browser.expose_bridge("onContainerScreenChanged", fn(screen_name) {
     if screen_name.length() > 0 {
-      mc_cancel_held_input()
-      held_gameplay_keys.val = held_gameplay_keys.val.clear_on_modal_open()
+      ignore(reset_nav_input_ownership())
       sync_menu_recipe_snapshot_from_engine()
       let sec = match screen_name {
         "crafting" => @menu_widgets.CraftingTableSection
@@ -4178,6 +5179,7 @@ fn expose_host_bridges() -> Unit {
           focused_slot_id=None,
         ),
       )
+      reconcile_settings_input_focus_from_dom()
     }
     "ok"
   })
@@ -4239,9 +5241,16 @@ fn expose_host_bridges() -> Unit {
           st.world_name = wname
         }
         match parse_json_int_field(m, "saveRev") {
-          Some(r) => st.save_rev = r
+          Some(r) => {
+            st.save_rev = r
+            if r == 0 {
+              committed_chunks_rev.val = -1
+              committed_chunks_world_id.val = ""
+            }
+          }
           None => ()
         }
+        observe_engine_voxel_activity(st)
         sync_menu_world_slots_from_directory()
         "ok"
       }
@@ -4613,6 +5622,95 @@ fn expose_host_bridges() -> Unit {
       )
     })
   })
+  // Acknowledged iframe launcher exit (`SC2-NAV-013`):
+  // Parent sends `{ type: "selunecraft:request-exit" }` -> flush pending/dirty save ->
+  // reply `{ type: "selunecraft:exit-ready", saved: true|false }` so parent never destroys
+  // a live iframe with unsaved edits.
+  @browser.expose_async_bridge("requestLauncherExitAsync", fn(arg, resolve) {
+    handle_launcher_exit_request(arg, fn(saved, rev, err_msg) {
+      let buf = StringBuilder(capacity=160)
+      buf.write_string("{\"type\":\"selunecraft:exit-ready\",\"saved\":")
+      buf.write_string(if saved { "true" } else { "false" })
+      buf.write_string(",\"rev\":")
+      buf.write_string(rev.to_string())
+      buf.write_string(",\"error\":")
+      write_json_str(buf, err_msg)
+      buf.write_char('}')
+      resolve(buf.to_string())
+    })
+  })
+}
+
+///|
+/// Handles an acknowledged launcher exit request (`{ type: "selunecraft:request-exit" }`):
+/// resets navigation ownership epoch, awaits any in-flight save, flushes remaining
+/// unsaved edits (when session is active), and invokes `on_done(saved, rev, error)`.
+fn handle_launcher_exit_request(
+  arg : String,
+  on_done : (Bool, Int32, String) -> Unit,
+) -> Unit {
+  ignore(reset_nav_input_ownership())
+  @browser.host_exit_pointer_lock()
+  dispatch_menu_msg(@menu_widgets.SettingsFocusChanged(input_id=None))
+  let mut discard = false
+  if arg == "discard" || arg == "true" {
+    discard = true
+  } else if arg.length() > 0 {
+    let parsed : Json? = try Some(@json.parse(arg)) catch { _ => None }
+    match parsed {
+      Some(Object(m)) => discard = parse_json_bool_field(m, "discard", false)
+      _ => ()
+    }
+  }
+  if discard {
+    let cur_rev = match engine_state.val {
+      Some(st) => st.save_rev
+      None => 0
+    }
+    on_done(false, cur_rev, "discarded_by_user")
+    return
+  }
+  let st = match engine_state.val {
+    Some(s) => s
+    None => {
+      on_done(true, 0, "")
+      return
+    }
+  }
+  if !@browser.host_is_session_active() {
+    // Passive preview session has zero user edits to commit; never create a passive save.
+    on_done(true, st.save_rev, "")
+    return
+  }
+  let flush_or_finish = fn() {
+    if !active_world_has_unsaved_edits() && st.save_rev > 0 {
+      on_done(true, st.save_rev, "")
+      return
+    }
+    save_active_world_async(silent=true, force=false, immediate=true, on_done=fn(
+      res,
+    ) {
+      match res {
+        Ok(outcome) => on_done(true, outcome.committed_rev, "")
+        Err(err) => on_done(false, st.save_rev, format_world_store_error(err))
+      }
+    })
+  }
+  if idb_save_inflight.val {
+    idb_save_waiters.push(fn(res) {
+      match res {
+        Err(err) => on_done(false, st.save_rev, format_world_store_error(err))
+        Ok(outcome) =>
+          if active_world_has_unsaved_edits() {
+            flush_or_finish()
+          } else {
+            on_done(true, outcome.committed_rev, "")
+          }
+      }
+    })
+    return
+  }
+  flush_or_finish()
 }
 
 ///|
@@ -4822,4 +5920,192 @@ fn browser_sync_shrine_panel_with_playing(
     }
     None => ()
   }
+}
+
+///|
+test "SC2-NAV-013: cached voxel hash avoids 602k recomputes on metadata edits and detects voxel changes" {
+  reset_voxel_hash_tracking()
+  ignore(mc_new_world_with_journey(0, 42, 0, 0))
+  let st = get_or_init_state()
+  st.world_id = "w-cache-perf"
+  st.world_name = "Cache Perf World"
+  st.save_rev = 1
+  // Drain initial mesh dirty_list to emulate live gameplay after initial frame uploads
+  while st.world.pop_dirty_chunk() >= 0 {
+    ()
+  }
+  assert_eq(st.world.dirty_count(), 0)
+  let rec0 = cached_voxel_hash_recomputes.val
+  let hit0 = cached_voxel_hash_hits.val
+
+  // First call computes and caches the exact bit-for-bit engine_world_hash(st)
+  let h0 = get_or_compute_world_voxel_hash(st)
+  assert_eq(h0, engine_world_hash(st))
+  assert_eq(cached_voxel_hash_recomputes.val, rec0 + 1)
+  record_committed_baseline(st, 1)
+  // record_committed_baseline should hit the cache (zero extra 602k recomputes!)
+  assert_eq(cached_voxel_hash_recomputes.val, rec0 + 1)
+  assert_true(cached_voxel_hash_hits.val > hit0)
+
+  // Metadata-only edits (pose, time, inventory) MUST trigger zero voxel hash recomputes!
+  let rec_before_meta = cached_voxel_hash_recomputes.val
+  let hits_before_meta = cached_voxel_hash_hits.val
+  st.player.x = st.player.x + 1.5
+  assert_true(active_world_has_unsaved_edits())
+  st.sky.tod = wrap_tod(st.sky.tod + 0.05)
+  ignore(compute_engine_dirty_fingerprint(st))
+  st.vitals.hunger = st.vitals.hunger - 1
+  ignore(compute_engine_dirty_fingerprint(st))
+  assert_eq(cached_voxel_hash_recomputes.val, rec_before_meta)
+  assert_true(cached_voxel_hash_hits.val >= hits_before_meta + 3)
+
+  // Real voxel edit (even after renderer drains dirty_list) MUST invalidate cache & match exact engine_world_hash!
+  let bx = @math.floor(st.player.x).to_int()
+  let bz = @math.floor(st.player.z).to_int()
+  let _ = st.world.set_block(bx, 20, bz, @world.BLOCK_LANTERN)
+  st.player.blocks_placed = st.player.blocks_placed + 1
+  while st.world.pop_dirty_chunk() >= 0 {
+    ()
+  }
+  let h1 = get_or_compute_world_voxel_hash(st)
+  assert_eq(h1, engine_world_hash(st))
+  assert_true(h1 != h0)
+  assert_eq(cached_voxel_hash_recomputes.val, rec_before_meta + 1)
+}
+
+///|
+test "SC2-NAV-013: metadata-only & dirty-chunk incremental autosave preserve SaveDeterminism and mid-save dirtiness" {
+  reset_voxel_hash_tracking()
+  let port = @idb.MockIndexedDbPort::new(client_id="tab-sc2-nav-013")
+  let store_ref : Ref[WorldStoreIdb?] = { val: None }
+  let _ = WorldStoreIdb::open_mock(port, fn(r) {
+    match r {
+      Ok(s) => store_ref.val = Some(s)
+      Err(_) => abort("open_mock failed")
+    }
+  })
+  let store = store_ref.val.unwrap()
+
+  ignore(mc_new_world_with_journey(0, 77, 0, 0))
+  let st = get_or_init_state()
+  st.world_id = "w-inc-autosave"
+  st.world_name = "Incremental Autosave"
+  st.save_rev = 0
+  while st.world.pop_dirty_chunk() >= 0 {
+    ()
+  }
+
+  // Rev 1: initial save (full baseline)
+  let p1 : Ref[PreparedWorldSave?] = { val: None }
+  prepare_world_save_request_budgeted(st, 0, true, fn(r) {
+    match r {
+      Ok(p) => p1.val = Some(p)
+      Err(_) => abort("prep rev 1 failed")
+    }
+  })
+  let prep1 = p1.val.unwrap()
+  assert_true(prep1.req.replace_all_chunks)
+  assert_eq(prep1.req.meta.world_hash, engine_world_hash(st).to_string())
+  let r1 : Ref[Result[WorldSaveOutcome, WorldStoreError]?] = { val: None }
+  let _ = store.save_world(prep1.req, fn(res) { r1.val = Some(res) })
+  let out1 = r1.val.unwrap().unwrap()
+  assert_eq(out1.committed_rev, 1)
+  st.save_rev = 1
+  committed_chunks_world_id.val = st.world_id
+  committed_chunks_rev.val = 1
+  committed_voxel_edits_count.val = prep1.voxel_edits
+  for c = 0; c < 49; c = c + 1 {
+    committed_chunk_hashes[c] = prep1.next_chunk_hashes[c]
+    cached_chunk_prefix_hashes[c] = prep1.next_prefix_hashes[c]
+    committed_chunk_gen[c] = prep1.snap_dirty_chunk_gen[c]
+  }
+  store_cached_world_voxel_hash(st, prep1.voxel_hash, true)
+  assert_false(apply_committed_save_baseline(st, 1, prep1.pre_save_fingerprint))
+
+  // Rev 2: metadata-only change (player moved) -> ZERO changed_chunks, ZERO voxel recomputes, replace_all_chunks=false!
+  let rec_before_r2 = cached_voxel_hash_recomputes.val
+  st.player.x = st.player.x + 2.0
+  let p2 : Ref[PreparedWorldSave?] = { val: None }
+  prepare_world_save_request_budgeted(st, 1, true, fn(r) {
+    match r {
+      Ok(p) => p2.val = Some(p)
+      Err(_) => abort("prep rev 2 failed")
+    }
+  })
+  let prep2 = p2.val.unwrap()
+  assert_false(prep2.req.replace_all_chunks)
+  assert_eq(prep2.req.changed_chunks.length(), 0)
+  assert_eq(cached_voxel_hash_recomputes.val, rec_before_r2)
+  assert_eq(prep2.req.meta.world_hash, engine_world_hash(st).to_string())
+  let r2 : Ref[Result[WorldSaveOutcome, WorldStoreError]?] = { val: None }
+  let _ = store.save_world(prep2.req, fn(res) { r2.val = Some(res) })
+  assert_eq(r2.val.unwrap().unwrap().committed_rev, 2)
+  st.save_rev = 2
+  assert_false(apply_committed_save_baseline(st, 2, prep2.pre_save_fingerprint))
+
+  // Rev 3: single voxel edit in player's chunk -> ONLY 1 dirty chunk written, replace_all_chunks=false, SaveDeterminism exact!
+  let bx = @math.floor(st.player.x).to_int()
+  let bz = @math.floor(st.player.z).to_int()
+  let _ = st.world.set_block(bx, 22, bz, @world.BLOCK_MARBLE)
+  st.player.blocks_placed = st.player.blocks_placed + 1
+  while st.world.pop_dirty_chunk() >= 0 {
+    ()
+  }
+  let p3 : Ref[PreparedWorldSave?] = { val: None }
+  prepare_world_save_request_budgeted(st, 2, true, fn(r) {
+    match r {
+      Ok(p) => p3.val = Some(p)
+      Err(_) => abort("prep rev 3 failed")
+    }
+  })
+  let prep3 = p3.val.unwrap()
+  assert_false(prep3.req.replace_all_chunks)
+  assert_eq(prep3.req.changed_chunks.length(), 1)
+  let expected_hash_r3 = engine_world_hash(st)
+  assert_eq(prep3.req.meta.world_hash, expected_hash_r3.to_string())
+  let r3 : Ref[Result[WorldSaveOutcome, WorldStoreError]?] = { val: None }
+  let _ = store.save_world(prep3.req, fn(res) { r3.val = Some(res) })
+  assert_eq(r3.val.unwrap().unwrap().committed_rev, 3)
+
+  // Verify SaveDeterminism: load rev 3 from IDB and check exact load hash == save hash!
+  let loaded_ref : Ref[Result[WorldLoadOutcome, WorldStoreError]?] = { val: None }
+  let _ = store.load_world("w-inc-autosave", fn(res) { loaded_ref.val = Some(res) })
+  let loaded = loaded_ref.val.unwrap().unwrap()
+  assert_eq(loaded.snapshot.meta.rev, 3)
+  assert_eq(loaded.snapshot.meta.world_hash, expected_hash_r3.to_string())
+  assert_eq(apply_world_snapshot_to_engine(loaded.snapshot), Ok(expected_hash_r3))
+}
+
+///|
+test "SC2-NAV-007/013: nav_reset_epoch clears held input and launcher exit replies cleanly" {
+  ignore(mc_new_world_with_journey(0, 42, 0, 0))
+  let st = get_or_init_state()
+  st.player.pitch = 9.0 // out-of-bounds pitch should be clamped by nav_reset_epoch
+  let ep0 = nav_input_epoch.val
+  let (next_held, _) = held_gameplay_keys.val.on_key_down("KeyX", false)
+  held_gameplay_keys.val = next_held
+  held_key_epochs["KeyX"] = ep0
+  let ep1 = reset_nav_input_ownership()
+  assert_true(ep1 > ep0)
+  assert_eq(nav_input_epoch.val, ep1)
+  assert_false(held_key_epochs.contains("KeyX"))
+  assert_true(st.player.pitch <= 1.54 && st.player.pitch >= -1.54)
+
+  // Launcher exit with discard=true reports saved=false and advances epoch
+  let exit_saved : Ref[Bool] = { val: true }
+  let exit_err : Ref[String] = { val: "" }
+  handle_launcher_exit_request("{\"discard\":true}", fn(saved, _rev, err) {
+    exit_saved.val = saved
+    exit_err.val = err
+  })
+  assert_false(exit_saved.val)
+  assert_eq(exit_err.val, "discarded_by_user")
+  assert_true(nav_input_epoch.val > ep1)
+
+  // Launcher exit on passive preview (non-browser host_is_session_active == false) reports saved=true cleanly
+  let passive_saved : Ref[Bool] = { val: false }
+  handle_launcher_exit_request("", fn(saved, _rev, _err) {
+    passive_saved.val = saved
+  })
+  assert_true(passive_saved.val)
 }

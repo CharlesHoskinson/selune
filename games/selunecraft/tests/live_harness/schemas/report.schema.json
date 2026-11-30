@@ -1,0 +1,226 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://selune.local/schemas/selunecraft-live-harness-report-v1.json",
+  "title": "SeluneCraft Tier 3 Live Testing Harness Receipt",
+  "description": "Structured verification receipt binding five independent evidence classes, subgates, host preflight, PipeWire PCM/DSP metrics, and artifact digests.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "run_id",
+    "timestamp_utc",
+    "profile",
+    "audio_mode",
+    "physical_check_requested",
+    "overall_verdict",
+    "host_claim_closed",
+    "exit_code",
+    "applicable_gates",
+    "failing_gates",
+    "open_gates",
+    "evidence_classes",
+    "digests",
+    "environment",
+    "layer_results",
+    "thresholds"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "selunecraft.live_harness.report.v1"
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "timestamp_utc": {
+      "type": "string",
+      "minLength": 10
+    },
+    "profile": {
+      "type": "string",
+      "enum": [
+        "ci",
+        "host_virtual_sink",
+        "host_full_release",
+        "faults_only"
+      ]
+    },
+    "audio_mode": {
+      "type": "string",
+      "enum": [
+        "none",
+        "virtual-sink",
+        "live-speaker-monitor"
+      ]
+    },
+    "physical_check_requested": {
+      "type": "boolean"
+    },
+    "overall_verdict": {
+      "type": "string",
+      "enum": [
+        "PASS",
+        "FAIL"
+      ]
+    },
+    "host_claim_closed": {
+      "type": "boolean"
+    },
+    "exit_code": {
+      "type": "integer",
+      "enum": [0, 1]
+    },
+    "applicable_gates": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "failing_gates": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "open_gates": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "evidence_classes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reducer_injection",
+        "trusted_chromium_input",
+        "physical_host_input",
+        "in_page_audio_meter",
+        "host_pipewire_pcm"
+      ],
+      "properties": {
+        "reducer_injection": { "$ref": "#/$defs/evidenceClass" },
+        "trusted_chromium_input": { "$ref": "#/$defs/evidenceClass" },
+        "physical_host_input": { "$ref": "#/$defs/evidenceClass" },
+        "in_page_audio_meter": { "$ref": "#/$defs/evidenceClass" },
+        "host_pipewire_pcm": { "$ref": "#/$defs/evidenceClass" }
+      }
+    },
+    "digests": {
+      "type": "object",
+      "required": [
+        "site_root",
+        "bundle_digests",
+        "asset_digests",
+        "tool_versions"
+      ],
+      "properties": {
+        "git_head": { "type": ["string", "null"] },
+        "git_dirty": { "type": ["boolean", "null"] },
+        "site_root": { "type": "string" },
+        "chromium_launcher_path": { "type": ["string", "null"] },
+        "chromium_launcher_sha256": { "type": ["string", "null"] },
+        "chromium_binary_path": { "type": ["string", "null"] },
+        "chromium_binary_sha256": { "type": ["string", "null"] },
+        "chromium_browser_version": { "type": ["string", "null"] },
+        "chromium_stale_running_detected": { "type": "boolean" },
+        "audio_manifest_sha256": { "type": ["string", "null"] },
+        "ost_manifest_sha256": { "type": ["string", "null"] },
+        "bundle_digests": {
+          "type": "object",
+          "additionalProperties": { "type": ["string", "null"] }
+        },
+        "asset_digests": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "sha256": { "type": ["string", "null"] },
+              "bytes": { "type": ["integer", "null"] },
+              "sample_rate_hz": { "type": ["integer", "null"] },
+              "matches_manifest": { "type": ["boolean", "null"] }
+            }
+          }
+        },
+        "tool_versions": {
+          "type": "object",
+          "additionalProperties": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "environment": {
+      "type": "object",
+      "required": [
+        "compositor",
+        "backend",
+        "pipewire_settings",
+        "preflight_warnings"
+      ],
+      "properties": {
+        "hostname": { "type": ["string", "null"] },
+        "kernel": { "type": ["string", "null"] },
+        "arch": { "type": ["string", "null"] },
+        "compositor": { "type": ["string", "null"] },
+        "backend": { "type": ["string", "null"] },
+        "webgl_renderer": { "type": ["string", "null"] },
+        "fixture_seed": { "type": ["integer", "null"] },
+        "dwt_status": { "type": ["string", "null"] },
+        "memory_capped": { "type": "boolean" },
+        "pipewire_settings": { "type": "object" },
+        "preflight_warnings": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "layer_results": {
+      "type": "object",
+      "properties": {
+        "preflight": { "type": ["object", "null"] },
+        "pcm_1024": { "type": ["object", "null"] },
+        "pcm_2048": { "type": ["object", "null"] },
+        "pcm_speaker_monitor": { "type": ["object", "null"] },
+        "endurance_60s": { "type": ["object", "null"] },
+        "fault_matrix": { "type": ["object", "null"] },
+        "physical_check": { "type": ["object", "null"] }
+      }
+    },
+    "thresholds": {
+      "type": "object"
+    }
+  },
+  "$defs": {
+    "evidenceStatus": {
+      "type": "string",
+      "enum": [
+        "PASS",
+        "FAIL",
+        "OPEN_HOST_REQUIRED",
+        "UNSUPPORTED_ENV"
+      ]
+    },
+    "subgateResult": {
+      "type": "object",
+      "required": ["status", "detail"],
+      "properties": {
+        "status": { "$ref": "#/$defs/evidenceStatus" },
+        "detail": { "type": "string" },
+        "metrics": { "type": "object" }
+      }
+    },
+    "evidenceClass": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "scope", "reason", "subgates"],
+      "properties": {
+        "status": { "$ref": "#/$defs/evidenceStatus" },
+        "scope": { "type": "string" },
+        "reason": { "type": "string" },
+        "subgates": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/subgateResult" }
+        }
+      }
+    }
+  }
+}

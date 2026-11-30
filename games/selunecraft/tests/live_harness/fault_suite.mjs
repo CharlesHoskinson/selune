@@ -1,0 +1,1557 @@
+#!/usr/bin/env node
+/**
+ * SelûneCraft Tier 3 Layer 3 Deterministic CDP Fault Matrix (F1–F9).
+ *
+ * CLI:
+ *   node fault_suite.mjs --base-url <URL> --out <OUT.json>
+ *     [--headless] [--ci] [--only F1,F2,...] [--root-dir <DIR>] [--chromium <BIN>]
+ *
+ * Runs each selected scenario F1–F9 in a clean temporary Chromium profile using
+ * CDP `Fetch.enable`, trusted CDP input, and narrowly scoped fault hooks from
+ * `window.__selunecraftFaultHooks`. Enforces exact narrow allowlists for expected
+ * injected errors and fails on any unintended console, page, HTTP, or CSP error.
+ */
+
+import fs from "node:fs";
+import path from "node:path";
+import { performance } from "node:perf_hooks";
+import { fileURLToPath } from "node:url";
+import { launchChromium, sleep } from "./lib/cdp_driver.mjs";
+import { startFixtureServer } from "./lib/fixtures_server.mjs";
+
+const FAULT_SUITE_SCHEMA = "selunecraft-fault-suite/1";
+const ALL_SCENARIO_IDS = ["F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9"];
+
+// Deadlines from SOL-NAV-AUDIO-MODELING-SPEC.md Section 2
+const DEADLINES = Object.freeze({
+  LOCK_RESPONSE_MS: 1000,
+  STALL_HINT_MS: 1500,
+  MANIFEST_LOAD_MS: 12000,
+  READY_ROUTE_START_MS: 3000,
+  BOUNDED_FALLBACK_MS: 5000,
+  MANIFEST_ACTIVATION_EXPIRY_DELAY_MS: 6500,
+  ESCAPE_COOLDOWN_MS: 1250,
+});
+
+// Aligned with Dreamscape KG workspace `ws-selunecraft-v021` FaultScenario nodes
+const SCENARIO_META = Object.freeze({
+  F1: {
+    nodeId: "fault:F1",
+    name: "F1 Strict Autoplay Negative Control",
+    reqs: ["SC2-AUD-001"],
+    evidenceClasses: ["in_page_audio_meter", "trusted_chromium_input"],
+  },
+  F2: {
+    nodeId: "fault:F2",
+    name: "F2 Manifest Delay 6500ms Activation Expiry",
+    reqs: ["SC2-AUD-003"],
+    evidenceClasses: ["in_page_audio_meter", "trusted_chromium_input"],
+  },
+  F3: {
+    nodeId: "fault:F3",
+    name: "F3 Manifest 404 vs Album Metadata Failure",
+    reqs: ["SC2-AUD-003", "SC2-AUD-008"],
+    evidenceClasses: ["in_page_audio_meter", "trusted_chromium_input"],
+  },
+  F4: {
+    nodeId: "fault:F4",
+    name: "F4 Deck NotAllowedError While SFX Running",
+    reqs: ["SC2-AUD-002", "SC2-AUD-004"],
+    evidenceClasses: ["in_page_audio_meter", "reducer_injection"],
+  },
+  F5: {
+    nodeId: "fault:F5",
+    name: "F5 Routed Zero-Signal Fixture & P0 Stall Recovery",
+    reqs: ["SC2-AUD-006", "SC2-OST-006"],
+    evidenceClasses: ["host_pipewire_pcm", "reducer_injection"],
+  },
+  F6: {
+    nodeId: "fault:F6",
+    name: "F6 Stale Attempt A After B & Single-Flight 100ms Ticks",
+    reqs: ["SC2-AUD-005", "SC2-OST-005"],
+    evidenceClasses: ["in_page_audio_meter", "reducer_injection"],
+  },
+  F7: {
+    nodeId: "fault:F7",
+    name: "F7 Raw NotSupported, Escape 1250ms, 16-Zero & Zombie Lock",
+    reqs: ["SC2-NAV-010", "SC2-NAV-011", "SC2-NAV-012"],
+    evidenceClasses: ["reducer_injection", "trusted_chromium_input"],
+  },
+  F8: {
+    nodeId: "fault:F8",
+    name: "F8 Ownership Loss Modal/Focusout/Blur/Iframe Exit",
+    reqs: ["SC2-NAV-007", "SC2-NAV-013"],
+    evidenceClasses: ["trusted_chromium_input"],
+  },
+  F9: {
+    nodeId: "fault:F9",
+    name: "F9 Pointer Stall 1.5s Hint & Explicit Mute",
+    reqs: ["SC2-AUD-004", "SC2-NAV-006"],
+    evidenceClasses: ["reducer_injection", "trusted_chromium_input"],
+  },
+});
+
+function parseArgs(argv) {
+  const opts = {
+    baseUrl: null,
+    out: null,
+    rootDir: null,
+    chromiumBin: null,
+    headless: false,
+    ci: false,
+    only: null,
+  };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "--base-url" || a === "--url") opts.baseUrl = argv[++i];
+    else if (a === "--out") opts.out = argv[++i];
+    else if (a === "--root-dir") opts.rootDir = argv[++i];
+    else if (a === "--chromium") opts.chromiumBin = argv[++i];
+    else if (a === "--headless") opts.headless = true;
+    else if (a === "--ci") { opts.ci = true; opts.headless = true; }
+    else if (a === "--only") {
+      opts.only = (argv[++i] || "")
+        .split(",")
+        .map((s) => s.trim().toUpperCase())
+        .filter((s) => ALL_SCENARIO_IDS.includes(s));
+    } else if (a === "--help" || a === "-h") {
+      console.log(
+        "Usage: node fault_suite.mjs --base-url <URL> --out <OUT.json> [--headless] [--ci] [--only F1,F2,...] [--root-dir <DIR>] [--chromium <BIN>]",
+      );
+      process.exit(0);
+    }
+  }
+  return opts;
+}
+
+async function resolveUrls(baseUrl) {
+  const u = new URL(baseUrl);
+  const origin = u.origin;
+  const pathname = u.pathname;
+
+  if (pathname.endsWith("/play/index.html")) {
+    return { origin, gameUrl: `${origin}/play/index.html`, launcherUrl: `${origin}/selunecraft-launcher.html` };
+  }
+  if (pathname.endsWith("/web/index.html")) {
+    return { origin, gameUrl: `${origin}/web/index.html`, launcherUrl: `${origin}/index.html` };
+  }
+  if (pathname.endsWith("/selunecraft-launcher.html")) {
+    return { origin, gameUrl: `${origin}/play/index.html`, launcherUrl: `${origin}/selunecraft-launcher.html` };
+  }
+
+  // Probe server layout cleanly
+  const probe = async (p) => {
+    try {
+      const r = await fetch(`${origin}${p}`, { method: "HEAD" });
+      return r.ok;
+    } catch {
+      return false;
+    }
+  };
+  if (await probe("/play/index.html")) {
+    const hasSiteLauncher = await probe("/selunecraft-launcher.html");
+    return {
+      origin,
+      gameUrl: `${origin}/play/index.html`,
+      launcherUrl: `${origin}${hasSiteLauncher ? "/selunecraft-launcher.html" : "/index.html"}`,
+    };
+  }
+  if (await probe("/web/index.html")) {
+    return {
+      origin,
+      gameUrl: `${origin}/web/index.html`,
+      launcherUrl: `${origin}/index.html`,
+    };
+  }
+  return {
+    origin,
+    gameUrl: baseUrl,
+    launcherUrl: origin,
+  };
+}
+
+function gameUrlWithParams(gameUrl, extra = {}) {
+  const u = new URL(gameUrl);
+  const defaults = { seed: "42", mode: "survival", difficulty: "moonmeadow", tod: "day" };
+  for (const [k, v] of Object.entries({ ...defaults, ...extra })) {
+    if (v === null || v === undefined) u.searchParams.delete(k);
+    else u.searchParams.set(k, String(v));
+  }
+  return u.toString();
+}
+
+async function readPageState(page, { iframeSelector = null } = {}) {
+  const expr = iframeSelector
+    ? `(() => {
+        const frame = document.querySelector(${JSON.stringify(iframeSelector)});
+        const w = frame?.contentWindow;
+        const d = frame?.contentDocument;
+        if (!w || !d) return { frameReady: false };
+        const audio = typeof w.__selunecraftAudioDebug === "function" ? w.__selunecraftAudioDebug() : null;
+        const input = typeof w.__selunecraftInputDebug === "function" ? w.__selunecraftInputDebug() : null;
+        const sc = w.__SELUNECRAFT__ || null;
+        const enableBtn = d.getElementById("btn-enable-music");
+        const unlockBanner = d.getElementById("audio-unlock-banner");
+        const ostEnableBtn = d.getElementById("ost-enable-btn");
+        const enableMusicAvailable = Boolean(
+          (enableBtn && !enableBtn.disabled && !enableBtn.classList.contains("hidden")) ||
+          (unlockBanner && !unlockBanner.classList.contains("hidden")) ||
+          (ostEnableBtn && !ostEnableBtn.disabled)
+        );
+        return {
+          frameReady: Boolean(sc && sc.ready),
+          audio,
+          input,
+          hooks: w.__selunecraftFaultHooks ? Object.keys(w.__selunecraftFaultHooks) : [],
+          worldEnteredOrLoaded: sc && typeof sc.getWorldEnteredOrLoaded === "function" ? Boolean(sc.getWorldEnteredOrLoaded()) : null,
+          isPlaying: sc && typeof sc.isPlaying === "function" ? Boolean(sc.isPlaying()) : null,
+          isContainerOpen: sc && typeof sc.isContainerOpen === "function" ? Boolean(sc.isContainerOpen()) : null,
+          enableMusicAvailable,
+          userActivationActive: Boolean(w.navigator?.userActivation?.isActive),
+          hasBeenActive: Boolean(w.navigator?.userActivation?.hasBeenActive),
+          activeElementId: d.activeElement?.id || null,
+        };
+      })()`
+    : `(() => {
+        const audio = typeof window.__selunecraftAudioDebug === "function" ? window.__selunecraftAudioDebug() : null;
+        const input = typeof window.__selunecraftInputDebug === "function" ? window.__selunecraftInputDebug() : null;
+        const sc = window.__SELUNECRAFT__ || null;
+        const state = sc && typeof sc.getState === "function" ? sc.getState() : null;
+        const enableBtn = document.getElementById("btn-enable-music");
+        const unlockBanner = document.getElementById("audio-unlock-banner");
+        const ostEnableBtn = document.getElementById("ost-enable-btn");
+        const enableMusicAvailable = Boolean(
+          (enableBtn && !enableBtn.disabled && !enableBtn.classList.contains("hidden")) ||
+          (unlockBanner && !unlockBanner.classList.contains("hidden")) ||
+          (ostEnableBtn && !ostEnableBtn.disabled)
+        );
+        return {
+          ready: Boolean(sc && sc.ready),
+          audio,
+          input,
+          state: state ? { x: state.x, y: state.y, z: state.z, broken: state.brokenCount ?? state.blocksBroken ?? 0 } : null,
+          hooks: window.__selunecraftFaultHooks ? Object.keys(window.__selunecraftFaultHooks) : [],
+          worldEnteredOrLoaded: sc && typeof sc.getWorldEnteredOrLoaded === "function" ? Boolean(sc.getWorldEnteredOrLoaded()) : null,
+          isPlaying: sc && typeof sc.isPlaying === "function" ? Boolean(sc.isPlaying()) : null,
+          isContainerOpen: sc && typeof sc.isContainerOpen === "function" ? Boolean(sc.isContainerOpen()) : null,
+          enableMusicAvailable,
+          userActivationActive: Boolean(navigator?.userActivation?.isActive),
+          hasBeenActive: Boolean(navigator?.userActivation?.hasBeenActive),
+          activeElementId: document.activeElement?.id || null,
+          hidden: document.hidden,
+          hasFocus: document.hasFocus(),
+        };
+      })()`;
+  return page.evalJs(expr);
+}
+
+async function waitGameReady(page, timeoutMs = 20000) {
+  await page.waitForCondition("Boolean(window.__SELUNECRAFT__ && window.__SELUNECRAFT__.ready)", { timeoutMs });
+}
+
+async function enterGameTrusted(page) {
+  const playBox = await page.getElementCenter("#btn-play");
+  if (playBox) {
+    await page.click(playBox.x, playBox.y, { holdMs: 50 });
+  } else {
+    await page.clickSelector("#gl-canvas");
+  }
+  await sleep(600);
+}
+
+function filterDiagnostics(diag, allowlist = {}) {
+  const consoleAllow = allowlist.console || [];
+  const httpAllow = allowlist.http || [];
+  const failedAllow = allowlist.failed || [];
+
+  const matchesAny = (str, patterns) => patterns.some((re) => re.test(str));
+  const allowed = [];
+
+  const unexpectedConsole = [];
+  for (const e of [...(diag.consoleErrors || []), ...(diag.logErrors || [])]) {
+    const msg = String(e.text || "");
+    if (matchesAny(msg, consoleAllow)) allowed.push({ kind: "console", text: msg });
+    else unexpectedConsole.push(e);
+  }
+
+  const unexpectedHttp = [];
+  for (const e of diag.httpErrors || []) {
+    const sig = `${e.status} ${e.url}`;
+    if (matchesAny(sig, httpAllow)) allowed.push({ kind: "http", text: sig });
+    else unexpectedHttp.push(e);
+  }
+
+  const unexpectedFailed = [];
+  for (const e of diag.failedRequests || []) {
+    if (e.canceled || /ERR_ABORTED/i.test(e.errorText)) {
+      if (matchesAny(e.errorText, failedAllow)) {
+        allowed.push({ kind: "failed", text: e.errorText });
+      }
+      continue;
+    }
+    if (matchesAny(e.errorText, failedAllow)) allowed.push({ kind: "failed", text: e.errorText });
+    else unexpectedFailed.push(e);
+  }
+
+  const unexpectedPage = diag.pageErrors || [];
+  const unexpectedCsp = diag.cspViolations || [];
+
+  const unexpectedCount =
+    unexpectedConsole.length +
+    unexpectedPage.length +
+    unexpectedHttp.length +
+    unexpectedFailed.length +
+    unexpectedCsp.length;
+
+  return {
+    allowedErrors: allowed,
+    unexpectedErrors: {
+      console: unexpectedConsole,
+      page: unexpectedPage,
+      http: unexpectedHttp,
+      failed: unexpectedFailed,
+      csp: unexpectedCsp,
+    },
+    unexpectedCount,
+  };
+}
+
+// =============================================================================
+// F1: Strict autoplay negative control (direct & embedded ?autostart=1)
+// =============================================================================
+async function runF1(browser, urls) {
+  const allowlist = {
+    console: [/NotAllowedError|play\(\) failed because the user didn't interact/i],
+  };
+
+  // F1a: Direct ?autostart=1 passive entry
+  const pageA = await browser.openPage();
+  await pageA.navigate(gameUrlWithParams(urls.gameUrl, { autostart: "1" }));
+  await waitGameReady(pageA);
+  await sleep(800);
+
+  const preA = await readPageState(pageA);
+  const preABlocked = preA.audio?.contextState !== "running" && preA.audio?.ostDeckPlaying !== true && preA.audio?.musicActive !== true && preA.audio?.meters?.audible !== true;
+  const preASaveProtected = preA.worldEnteredOrLoaded === false;
+  const preAEnableVisible = Boolean(preA.enableMusicAvailable);
+
+  // Trusted user click on canvas + Enable Music if needed
+  await pageA.clickSelector("#gl-canvas");
+  await sleep(700);
+  let postA = await readPageState(pageA);
+  if (postA.audio?.ostDeckPlaying !== true && postA.audio?.musicActive !== true) {
+    const eb = (await pageA.getElementCenter("#btn-enable-music")) || (await pageA.getElementCenter("#audio-unlock-banner"));
+    if (eb) {
+      await pageA.click(eb.x, eb.y, { holdMs: 50 });
+      await sleep(900);
+      postA = await readPageState(pageA);
+    }
+  }
+  const postAStarted = postA.audio?.contextState === "running" && (postA.audio?.ostDeckPlaying === true || postA.audio?.musicActive === true);
+  const diagA = await pageA.collectDiagnostics();
+  await pageA.close();
+
+  // F1b: Embedded launcher -> #game-iframe with ?autostart=1
+  const pageB = await browser.openPage();
+  await pageB.navigate(urls.launcherUrl);
+  await pageB.waitForCondition("Boolean(document.getElementById('btn-launch-embed') && !document.getElementById('btn-launch-embed').disabled)", { timeoutMs: 15000 });
+  await pageB.clickSelector("#btn-launch-embed");
+  await pageB.waitForCondition("Boolean(document.getElementById('game-iframe')?.contentWindow?.__SELUNECRAFT__?.ready)", { timeoutMs: 20000 });
+  await sleep(900);
+
+  const preB = await readPageState(pageB, { iframeSelector: "#game-iframe" });
+  const preBBlocked = preB.audio?.contextState !== "running" && preB.audio?.ostDeckPlaying !== true && preB.audio?.musicActive !== true;
+  const preBEnableVisible = Boolean(preB.enableMusicAvailable);
+  const preBSaveProtected = preB.worldEnteredOrLoaded === false;
+
+  // Trusted child click inside iframe
+  const childCanvas = await pageB.getElementCenter("#gl-canvas", { iframeSelector: "#game-iframe" });
+  if (childCanvas) await pageB.click(childCanvas.x, childCanvas.y, { holdMs: 50 });
+  await sleep(700);
+  let postB = await readPageState(pageB, { iframeSelector: "#game-iframe" });
+  if (postB.audio?.ostDeckPlaying !== true && postB.audio?.musicActive !== true) {
+    const childEnable =
+      (await pageB.getElementCenter("#btn-enable-music", { iframeSelector: "#game-iframe" })) ||
+      (await pageB.getElementCenter("#audio-unlock-banner", { iframeSelector: "#game-iframe" }));
+    if (childEnable) {
+      await pageB.click(childEnable.x, childEnable.y, { holdMs: 50 });
+      await sleep(900);
+      postB = await readPageState(pageB, { iframeSelector: "#game-iframe" });
+    }
+  }
+  const postBStarted = postB.audio?.contextState === "running" && (postB.audio?.ostDeckPlaying === true || postB.audio?.musicActive === true);
+  const diagB = await pageB.collectDiagnostics();
+  await pageB.close();
+
+  const mergedDiag = mergeDiagnostics(diagA, diagB);
+  const filtered = filterDiagnostics(mergedDiag, allowlist);
+  const subcases = {
+    F1a_direct_passive: {
+      passed: Boolean(preABlocked && preAEnableVisible && preASaveProtected && postAStarted),
+      preABlocked,
+      preAEnableVisible,
+      preASaveProtected,
+      postAStarted,
+      preContextState: preA.audio?.contextState ?? null,
+      postContextState: postA.audio?.contextState ?? null,
+      postOstDeckPlaying: postA.audio?.ostDeckPlaying ?? null,
+    },
+    F1b_embedded_launcher_autostart: {
+      passed: Boolean(preBBlocked && preBEnableVisible && preBSaveProtected && postBStarted),
+      preBBlocked,
+      preBEnableVisible,
+      preBSaveProtected,
+      postBStarted,
+      preContextState: preB.audio?.contextState ?? null,
+      postContextState: postB.audio?.contextState ?? null,
+      postOstDeckPlaying: postB.audio?.ostDeckPlaying ?? null,
+    },
+  };
+  const passed = subcases.F1a_direct_passive.passed && subcases.F1b_embedded_launcher_autostart.passed && filtered.unexpectedCount === 0;
+  return { passed, subcases, checks: { ...subcases.F1a_direct_passive, ...subcases.F1b_embedded_launcher_autostart }, ...filtered };
+}
+
+// =============================================================================
+// F2: Delay ost/manifest.json 6500 ms -> activation expires -> release 200 -> fresh action < 3 s
+// =============================================================================
+async function runF2(browser, urls) {
+  const allowlist = {
+    console: [/NotAllowedError|play\(\) failed because the user didn't interact/i],
+  };
+
+  const page = await browser.openPage();
+  await page.enableFetchInterception([{ urlPattern: "*ost/manifest.json*", requestStage: "Request" }]);
+
+  let manifestIntercepted = false;
+  let releaseManifest = null;
+  const manifestReleasedPromise = new Promise((resolve) => { releaseManifest = resolve; });
+
+  page.addFetchHandler(async (req, controls) => {
+    if (req.url.includes("ost/manifest.json") && !manifestIntercepted) {
+      manifestIntercepted = true;
+      await manifestReleasedPromise;
+      await controls.continueRequest();
+      return { action: "handled" };
+    }
+    return { action: "continue" };
+  });
+
+  await page.navigate(gameUrlWithParams(urls.gameUrl));
+  await waitGameReady(page);
+
+  // Perform trusted entry while ost/manifest.json is delayed
+  const enterStartMs = performance.now();
+  await enterGameTrusted(page);
+  const duringDelay = await readPageState(page);
+
+  // Wait full 6500 ms from entry gesture so Chromium's transient user activation expires (~5 s)
+  const remaining = Math.max(0, DEADLINES.MANIFEST_ACTIVATION_EXPIRY_DELAY_MS - (performance.now() - enterStartMs));
+  await sleep(remaining);
+
+  const beforeRelease = await readPageState(page);
+  const activationExpired = beforeRelease.userActivationActive === false;
+
+  // Release ost/manifest.json HTTP 200
+  releaseManifest();
+  await sleep(800);
+
+  const afterRelease = await readPageState(page);
+  const intentSurvived = Boolean(
+    afterRelease.audio?.ostDesiredId ||
+    afterRelease.enableMusicAvailable ||
+    afterRelease.audio?.ostDeckPlaying,
+  );
+
+  // Fresh trusted action -> must start ready deck within 3 s!
+  const retryStartMs = performance.now();
+  const enableBox =
+    (await page.getElementCenter("#btn-enable-music")) ||
+    (await page.getElementCenter("#audio-unlock-banner"));
+  if (enableBox) {
+    await page.click(enableBox.x, enableBox.y, { holdMs: 50 });
+  } else {
+    await page.keyPress("KeyU", { holdMs: 50 });
+  }
+
+  let startedWithin3s = false;
+  let startElapsedMs = null;
+  while (performance.now() - retryStartMs <= DEADLINES.READY_ROUTE_START_MS) {
+    const s = await readPageState(page);
+    if (s.audio?.ostDeckPlaying === true || s.audio?.musicActive === true) {
+      startedWithin3s = true;
+      startElapsedMs = Math.round(performance.now() - retryStartMs);
+      break;
+    }
+    await sleep(100);
+  }
+
+  const diag = await page.collectDiagnostics();
+  await page.close();
+  const filtered = filterDiagnostics(diag, allowlist);
+
+  const checks = {
+    manifestIntercepted,
+    activationExpired,
+    intentSurvived,
+    startedWithin3s,
+    startElapsedMs,
+    statusDuringDelay: duringDelay.audio?.ostRouteStatus ?? null,
+    statusAfterRelease: afterRelease.audio?.ostRouteStatus ?? null,
+    ostDesiredId: afterRelease.audio?.ostDesiredId ?? null,
+  };
+  const passed = Boolean(
+    manifestIntercepted &&
+    activationExpired &&
+    intentSurvived &&
+    startedWithin3s &&
+    filtered.unexpectedCount === 0,
+  );
+  return { passed, checks, subcases: { F2_manifest_delay_6500ms: { passed, ...checks } }, ...filtered };
+}
+
+// =============================================================================
+// F3: 404 playable ost/manifest.json -> retry within 12 s; fail ost/album.json -> playback works
+// =============================================================================
+async function runF3(browser, urls) {
+  const allowlistA = {
+    http: [/^404 .*ost\/manifest\.json/i],
+    console: [/404|ost\/manifest\.json|Failed to load resource/i],
+  };
+  const allowlistB = {
+    http: [/^404 .*ost\/album\.json/i],
+    console: [/404|ost\/album\.json|Failed to load resource/i],
+  };
+
+  // F3a: 404 on ost/manifest.json -> explicit retry within 12 s
+  const pageA = await browser.openPage();
+  await pageA.enableFetchInterception([{ urlPattern: "*ost/manifest.json*", requestStage: "Request" }]);
+  let f3aIntercepted = false;
+  pageA.addFetchHandler(async (req) => {
+    if (req.url.includes("ost/manifest.json")) {
+      f3aIntercepted = true;
+      return {
+        action: "fulfill",
+        status: 404,
+        headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
+        body: "Not Found (F3a injected 404)",
+      };
+    }
+    return { action: "continue" };
+  });
+
+  await pageA.navigate(gameUrlWithParams(urls.gameUrl));
+  await waitGameReady(pageA);
+  const f3aStartMs = performance.now();
+  await enterGameTrusted(pageA);
+
+  let retryExposedWithin12s = false;
+  let retryElapsedMs = null;
+  let lastStatusA = null;
+  let falselyVerifiedA = false;
+  while (performance.now() - f3aStartMs <= DEADLINES.MANIFEST_LOAD_MS) {
+    const s = await readPageState(pageA);
+    lastStatusA = s.audio?.ostRouteStatus ?? null;
+    if (lastStatusA === "verified" || lastStatusA === "Verified") {
+      falselyVerifiedA = true;
+    }
+    const statusIndicatesRetry =
+      typeof lastStatusA === "string" &&
+      /retry|error|failed|unavailable|needs_gesture|blocked/i.test(lastStatusA);
+    if (s.enableMusicAvailable && (statusIndicatesRetry || s.audio?.ostDeckPlaying !== true)) {
+      retryExposedWithin12s = true;
+      retryElapsedMs = Math.round(performance.now() - f3aStartMs);
+      break;
+    }
+    await sleep(200);
+  }
+  const diagA = await pageA.collectDiagnostics();
+  await pageA.close();
+  const filtA = filterDiagnostics(diagA, allowlistA);
+
+  // F3b: 404 on ost/album.json only -> playable OST still works!
+  const pageB = await browser.openPage();
+  await pageB.enableFetchInterception([{ urlPattern: "*ost/album.json*", requestStage: "Request" }]);
+  let f3bIntercepted = false;
+  pageB.addFetchHandler(async (req) => {
+    if (req.url.includes("ost/album.json")) {
+      f3bIntercepted = true;
+      return {
+        action: "fulfill",
+        status: 404,
+        headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
+        body: "Not Found (F3b injected album.json 404)",
+      };
+    }
+    return { action: "continue" };
+  });
+
+  await pageB.navigate(gameUrlWithParams(urls.gameUrl));
+  await waitGameReady(pageB);
+  await enterGameTrusted(pageB);
+  await sleep(1000);
+  let postB = await readPageState(pageB);
+  if (postB.audio?.ostDeckPlaying !== true && postB.audio?.musicActive !== true) {
+    const eb = (await pageB.getElementCenter("#btn-enable-music")) || (await pageB.getElementCenter("#audio-unlock-banner"));
+    if (eb) {
+      await pageB.click(eb.x, eb.y, { holdMs: 50 });
+      await sleep(1000);
+      postB = await readPageState(pageB);
+    }
+  }
+  const playbackWorksWithoutAlbum = Boolean(
+    (postB.audio?.ostDeckPlaying === true || postB.audio?.musicActive === true) &&
+    Boolean(postB.audio?.ostActiveId),
+  );
+  const diagB = await pageB.collectDiagnostics();
+  await pageB.close();
+  const filtB = filterDiagnostics(diagB, allowlistB);
+
+  const subcases = {
+    F3a_manifest_404: {
+      passed: Boolean(f3aIntercepted && retryExposedWithin12s && !falselyVerifiedA && filtA.unexpectedCount === 0),
+      f3aIntercepted,
+      retryExposedWithin12s,
+      retryElapsedMs,
+      lastStatusA,
+      falselyVerifiedA,
+    },
+    F3b_album_json_failed: {
+      passed: Boolean(f3bIntercepted && playbackWorksWithoutAlbum && filtB.unexpectedCount === 0),
+      f3bIntercepted,
+      playbackWorksWithoutAlbum,
+      ostActiveId: postB.audio?.ostActiveId ?? null,
+      ostDeckPlaying: postB.audio?.ostDeckPlaying ?? null,
+    },
+  };
+  const combined = combineFiltered(filtA, filtB);
+  const passed = subcases.F3a_manifest_404.passed && subcases.F3b_album_json_failed.passed && combined.unexpectedCount === 0;
+  return { passed, subcases, checks: { f3aPassed: subcases.F3a_manifest_404.passed, f3bPassed: subcases.F3b_album_json_failed.passed }, ...combined };
+}
+
+// =============================================================================
+// F4: Inject one deck NotAllowedError during context success & SFX; independent SFX resume
+// =============================================================================
+async function runF4(browser, urls) {
+  const allowlist = {
+    console: [/NotAllowedError|injected/i],
+  };
+
+  const page = await browser.openPage();
+  await page.navigate(gameUrlWithParams(urls.gameUrl));
+  await waitGameReady(page);
+
+  const hookInjected = await page.evalJs(`(() => {
+    const h = window.__selunecraftFaultHooks;
+    if (!h || typeof h.injectDeckPlayErrorOnce !== "function") return { ok: false, reason: "injectDeckPlayErrorOnce missing" };
+    h.injectDeckPlayErrorOnce("NotAllowedError");
+    return { ok: true };
+  })()`);
+
+  await enterGameTrusted(page);
+  await sleep(800);
+
+  const afterBlockedDeck = await readPageState(page);
+  const contextRunning = afterBlockedDeck.audio?.contextState === "running";
+  const sfxWorksDuringBlock = afterBlockedDeck.audio?.sfxReady === true;
+  const deckBlockedNotVerified =
+    afterBlockedDeck.audio?.ostDeckPlaying !== true &&
+    afterBlockedDeck.audio?.ostRouteStatus !== "verified" &&
+    afterBlockedDeck.audio?.ostRouteStatus !== "Verified";
+  const enableAvailable = Boolean(afterBlockedDeck.enableMusicAvailable);
+  const desiredBeforeRetry = afterBlockedDeck.audio?.ostDesiredId ?? null;
+
+  // Fresh trusted gesture (KeyU or Enable Music button) retries same intent!
+  const eb = await page.getElementCenter("#btn-enable-music");
+  if (eb) await page.click(eb.x, eb.y, { holdMs: 50 });
+  else await page.keyPress("KeyU", { holdMs: 50 });
+  await sleep(1000);
+
+  const afterRetry = await readPageState(page);
+  const retriedStarted = afterRetry.audio?.ostDeckPlaying === true || afterRetry.audio?.musicActive === true;
+  const sameIntentPreserved =
+    !desiredBeforeRetry ||
+    afterRetry.audio?.ostDesiredId === desiredBeforeRetry ||
+    afterRetry.audio?.ostActiveId === desiredBeforeRetry;
+
+  // F4b: Independent SFX resume during active direct OST
+  const eventsBeforeSfx = afterRetry.audio?.eventsPlayed ?? 0;
+  await page.clickSelector("#gl-canvas");
+  await sleep(250);
+  await page.keyDown("KeyW");
+  await sleep(550);
+  await page.keyUp("KeyW");
+  const afterSfx = await readPageState(page);
+  const sfxIndependentDuringOst =
+    afterSfx.audio?.sfxReady === true &&
+    (afterSfx.audio?.ostDeckPlaying === true || afterSfx.audio?.musicActive === true) &&
+    (afterSfx.audio?.eventsPlayed ?? 0) >= eventsBeforeSfx;
+
+  const diag = await page.collectDiagnostics();
+  await page.close();
+  const filtered = filterDiagnostics(diag, allowlist);
+
+  const subcases = {
+    F4a_deck_not_allowed_with_running_sfx: {
+      passed: Boolean(
+        hookInjected.ok &&
+        contextRunning &&
+        sfxWorksDuringBlock &&
+        deckBlockedNotVerified &&
+        enableAvailable &&
+        retriedStarted &&
+        sameIntentPreserved,
+      ),
+      hookAvailable: hookInjected.ok,
+      contextRunning,
+      sfxWorksDuringBlock,
+      deckBlockedNotVerified,
+      enableAvailable,
+      retriedStarted,
+      sameIntentPreserved,
+      desiredBeforeRetry,
+      activeAfterRetry: afterRetry.audio?.ostActiveId ?? null,
+    },
+    F4b_sfx_resume_during_direct_ost: {
+      passed: Boolean(sfxIndependentDuringOst),
+      sfxReady: afterSfx.audio?.sfxReady ?? null,
+      ostDeckPlaying: afterSfx.audio?.ostDeckPlaying ?? null,
+      eventsDelta: (afterSfx.audio?.eventsPlayed ?? 0) - eventsBeforeSfx,
+    },
+  };
+  const passed =
+    subcases.F4a_deck_not_allowed_with_running_sfx.passed &&
+    subcases.F4b_sfx_resume_during_direct_ost.passed &&
+    filtered.unexpectedCount === 0;
+  return { passed, subcases, checks: { ...subcases.F4a_deck_not_allowed_with_running_sfx, sfxIndependentDuringOst }, ...filtered };
+}
+
+// =============================================================================
+// F5: Routed zero-RMS legacy fixture (< 5 s recovery) & P0 transport stall/rejection
+// =============================================================================
+async function runF5(browser, urls) {
+  const allowlist = {
+    failed: [/Failed|TimedOut|ERR_FAILED|ERR_ABORTED/i],
+    console: [/Failed to load resource|MEDIA_ERR|stall|injected|play\(\) failed/i],
+  };
+
+  // F5a: Isolated legacy routed zero-RMS fixture recovery within 5 s
+  const pageA = await browser.openPage();
+  await pageA.navigate(gameUrlWithParams(urls.gameUrl));
+  await waitGameReady(pageA);
+  await enterGameTrusted(pageA);
+  await sleep(800);
+
+  const f5aStartMs = performance.now();
+  const fixtureRes = await pageA.evalJs(`(async () => {
+    const h = window.__selunecraftFaultHooks;
+    if (!h || typeof h.injectRoutedZeroFixture !== "function") {
+      return { ok: false, reason: "injectRoutedZeroFixture missing" };
+    }
+    const r = h.injectRoutedZeroFixture.length > 0
+      ? await h.injectRoutedZeroFixture({ zeroWindows: 3, keepDeckAdvancing: true, keepSfxPositive: true })
+      : await h.injectRoutedZeroFixture();
+    return { ok: true, result: r ?? null };
+  })()`);
+
+  let recoveredWithin5s = false;
+  let recoveryElapsedMs = null;
+  let lastA = null;
+  if (fixtureRes.ok) {
+    while (performance.now() - f5aStartMs <= DEADLINES.BOUNDED_FALLBACK_MS) {
+      lastA = await readPageState(pageA);
+      const a = lastA.audio || {};
+      if (
+        (a.ostDeckPlaying === true || a.musicActive === true) &&
+        a.ostRoutedNodes === 0 &&
+        a.ostFullTrackDecodes === 0
+      ) {
+        recoveredWithin5s = true;
+        recoveryElapsedMs = Math.round(performance.now() - f5aStartMs);
+        break;
+      }
+      await sleep(150);
+    }
+  } else {
+    lastA = await readPageState(pageA);
+  }
+  const zeroRoutedA = lastA?.audio?.ostRoutedNodes === 0;
+  const zeroFullDecodeA = lastA?.audio?.ostFullTrackDecodes === 0;
+  const diagA = await pageA.collectDiagnostics();
+  await pageA.close();
+
+  // F5b: P0 transport stall/rejection via Fetch.enable failing first OST mp3 request
+  const pageB = await browser.openPage();
+  await pageB.enableFetchInterception([{ urlPattern: "*ost_*.mp3*", requestStage: "Request" }]);
+  let failedOnce = false;
+  let failedUrl = null;
+  pageB.addFetchHandler(async (req) => {
+    if (/ost_\d+.*\.mp3/i.test(req.url) && !failedOnce) {
+      failedOnce = true;
+      failedUrl = req.url;
+      return { action: "fail", errorReason: "Failed" };
+    }
+    return { action: "continue" };
+  });
+
+  await pageB.navigate(gameUrlWithParams(urls.gameUrl));
+  await waitGameReady(pageB);
+  await enterGameTrusted(pageB);
+  await sleep(1200);
+
+  // Trigger retry if needed via Enable Music
+  let postB = await readPageState(pageB);
+  if (postB.audio?.ostDeckPlaying !== true) {
+    const eb = await pageB.getElementCenter("#btn-enable-music");
+    if (eb) await pageB.click(eb.x, eb.y, { holdMs: 50 });
+    else await pageB.keyPress("KeyU", { holdMs: 50 });
+    await sleep(1400);
+    postB = await readPageState(pageB);
+  }
+  const p0CleanArchitecture =
+    postB.audio?.ostTransport === "unrouted_dual_deck" &&
+    postB.audio?.ostRoutedNodes === 0 &&
+    postB.audio?.ostFullTrackDecodes === 0;
+  const p0TruthfulOrRecovered =
+    postB.audio?.ostDeckPlaying === true ||
+    postB.enableMusicAvailable === true;
+
+  const diagB = await pageB.collectDiagnostics();
+  await pageB.close();
+
+  const mergedDiag = mergeDiagnostics(diagA, diagB);
+  const filtered = filterDiagnostics(mergedDiag, allowlist);
+
+  const subcases = {
+    F5a_routed_zero_fixture: {
+      passed: Boolean(fixtureRes.ok && recoveredWithin5s && zeroRoutedA && zeroFullDecodeA),
+      hookAvailable: fixtureRes.ok,
+      recoveredWithin5s,
+      recoveryElapsedMs,
+      zeroRoutedNodes: zeroRoutedA,
+      zeroFullTrackDecodes: zeroFullDecodeA,
+      fixtureResult: fixtureRes.result ?? null,
+    },
+    F5b_p0_transport_stall: {
+      passed: Boolean(failedOnce && p0CleanArchitecture && p0TruthfulOrRecovered),
+      injectedFailure: failedOnce,
+      failedUrl,
+      p0CleanArchitecture,
+      p0TruthfulOrRecovered,
+      ostRouteStatus: postB.audio?.ostRouteStatus ?? null,
+      ostDeckPlaying: postB.audio?.ostDeckPlaying ?? null,
+    },
+  };
+  const passed =
+    subcases.F5a_routed_zero_fixture.passed &&
+    subcases.F5b_p0_transport_stall.passed &&
+    filtered.unexpectedCount === 0;
+  return { passed, subcases, checks: { f5aPassed: subcases.F5a_routed_zero_fixture.passed, f5bPassed: subcases.F5b_p0_transport_stall.passed }, ...filtered };
+}
+
+// =============================================================================
+// F6: Delay attempt A, select B, release A last + A->B->A + single-flight 100ms ticks + <= 2 voices
+// =============================================================================
+async function runF6(browser, urls) {
+  const allowlist = {
+    failed: [/ERR_ABORTED/i],
+  };
+
+  const trackA = "ost_03_silverpine_highlands";
+  const trackB = "ost_04_starlight_canyon";
+
+  const page = await browser.openPage();
+  await page.enableFetchInterception([{ urlPattern: `*${trackA}.mp3*`, requestStage: "Request" }]);
+
+  let trackARequestCount = 0;
+  let releaseTrackA = null;
+  let trackAHoldPromise = new Promise((resolve) => { releaseTrackA = resolve; });
+  let holdingA = true;
+
+  page.addFetchHandler(async (req, controls) => {
+    if (req.url.includes(`${trackA}.mp3`)) {
+      trackARequestCount++;
+      if (holdingA) {
+        await trackAHoldPromise;
+      }
+      await controls.continueRequest();
+      return { action: "handled" };
+    }
+    return { action: "continue" };
+  });
+
+  await page.navigate(gameUrlWithParams(urls.gameUrl));
+  await waitGameReady(page);
+  await enterGameTrusted(page);
+  await sleep(900);
+
+  // Switch OST mode to manual so explicit track switches aren't blocked by adaptive dwell
+  await page.evalJs(`(() => {
+    const sc = window.__SELUNECRAFT__;
+    sc?.setOstMode?.("manual");
+  })()`);
+  await sleep(150);
+
+  // Request Track A (held by Fetch interceptor)
+  await page.evalJs(`window.__SELUNECRAFT__?.selectOstTrack?.(${JSON.stringify(trackA)})`);
+
+  // Pump 100 ms ticks during Track A delay to verify single-flight (no duplicate fetches)
+  for (let i = 0; i < 6; i++) {
+    await sleep(100);
+    await page.evalJs(`window.__SELUNECRAFT__?.getOstInfo?.()`);
+  }
+  const reqCountDuringDelay = trackARequestCount;
+
+  // Select Track B (not delayed -> should become owner)
+  await page.evalJs(`window.__SELUNECRAFT__?.selectOstTrack?.(${JSON.stringify(trackB)})`);
+  await sleep(1100);
+  const beforeReleaseA = await readPageState(page);
+
+  // Release delayed Track A LAST
+  holdingA = false;
+  releaseTrackA();
+  await sleep(1200);
+  const afterReleaseA = await readPageState(page);
+
+  const staleADidNotWin =
+    afterReleaseA.audio?.ostActiveId !== trackA &&
+    (afterReleaseA.audio?.ostActiveId === trackB || afterReleaseA.audio?.ostDesiredId === trackB);
+
+  // F6b: A -> B -> A sequence & voice cap <= 2
+  await page.evalJs(`window.__SELUNECRAFT__?.selectOstTrack?.(${JSON.stringify(trackA)})`);
+  await sleep(450);
+  await page.evalJs(`window.__SELUNECRAFT__?.selectOstTrack?.(${JSON.stringify(trackB)})`);
+  await sleep(450);
+  await page.evalJs(`window.__SELUNECRAFT__?.selectOstTrack?.(${JSON.stringify(trackA)})`);
+  await sleep(900);
+  const afterABA = await readPageState(page);
+
+  const finalIsA = afterABA.audio?.ostActiveId === trackA || afterABA.audio?.ostDesiredId === trackA;
+  const zeroFullDecodes = afterABA.audio?.ostFullTrackDecodes === 0;
+  const zeroRoutedNodes = afterABA.audio?.ostRoutedNodes === 0;
+
+  const diag = await page.collectDiagnostics();
+  await page.close();
+  const filtered = filterDiagnostics(diag, allowlist);
+
+  const subcases = {
+    F6a_stale_A_after_B: {
+      passed: Boolean(reqCountDuringDelay <= 1 && staleADidNotWin),
+      reqCountDuringDelay,
+      activeBeforeReleaseA: beforeReleaseA.audio?.ostActiveId ?? null,
+      activeAfterReleaseA: afterReleaseA.audio?.ostActiveId ?? null,
+      desiredAfterReleaseA: afterReleaseA.audio?.ostDesiredId ?? null,
+      staleADidNotWin,
+    },
+    F6b_A_B_A_and_voice_cap: {
+      passed: Boolean(finalIsA && zeroFullDecodes && zeroRoutedNodes),
+      finalActiveId: afterABA.audio?.ostActiveId ?? null,
+      finalDesiredId: afterABA.audio?.ostDesiredId ?? null,
+      zeroFullDecodes,
+      zeroRoutedNodes,
+    },
+  };
+  const passed =
+    subcases.F6a_stale_A_after_B.passed &&
+    subcases.F6b_A_B_A_and_voice_cap.passed &&
+    filtered.unexpectedCount === 0;
+  return { passed, subcases, checks: { ...subcases.F6a_stale_A_after_B, ...subcases.F6b_A_B_A_and_voice_cap }, ...filtered };
+}
+
+// =============================================================================
+// F7: Raw NotSupported latch, standard denial, timeout, 1250 ms Escape, <10/2s, 16-zero, zombie lock
+// =============================================================================
+async function runF7(browser, urls) {
+  const allowlist = {
+    console: [/NotSupportedError|SecurityError|Pointer lock|injected/i],
+  };
+
+  const page = await browser.openPage();
+  await page.navigate(gameUrlWithParams(urls.gameUrl));
+  await waitGameReady(page);
+  await enterGameTrusted(page);
+  await sleep(400);
+
+  const canvasCenter = (await page.getElementCenter("#gl-canvas")) || { x: 640, y: 360 };
+  const hasHooks = await page.evalJs(`(() => {
+    const h = window.__selunecraftFaultHooks;
+    return {
+      injectPointerLockOutcome: Boolean(h && typeof h.injectPointerLockOutcome === "function"),
+      injectZombieLock: Boolean(h && typeof h.injectZombieLock === "function"),
+    };
+  })()`);
+
+  // F7a: Raw NotSupportedError latch
+  if (hasHooks.injectPointerLockOutcome) {
+    await page.evalJs(`window.__selunecraftFaultHooks.injectPointerLockOutcome({ kind: "raw_not_supported" })`);
+    await page.click(canvasCenter.x, canvasCenter.y, { holdMs: 40 });
+    await sleep(350);
+  }
+  const s7a = await readPageState(page);
+  const rawLatched = s7a.input?.rawUnsupportedLatched === true;
+
+  // F7b: Standard denial & timeout -> unlocked drag + IJKL fallbacks work
+  if (hasHooks.injectPointerLockOutcome) {
+    await page.evalJs(`window.__selunecraftFaultHooks.injectPointerLockOutcome({ kind: "denied" })`);
+    await page.click(canvasCenter.x, canvasCenter.y, { holdMs: 40 });
+    await sleep(300);
+    await page.evalJs(`window.__selunecraftFaultHooks.injectPointerLockOutcome({ kind: "timeout", timeoutMs: 1100 })`);
+    await page.click(canvasCenter.x, canvasCenter.y, { holdMs: 40 });
+    await sleep(1250);
+  }
+  const yawBeforeFallback = (await readPageState(page)).input?.unwrappedYaw ?? 0;
+  await page.keyDown("KeyL");
+  await sleep(300);
+  await page.keyUp("KeyL");
+  const yawAfterKbFallback = (await readPageState(page)).input?.unwrappedYaw ?? yawBeforeFallback;
+  const fallbackUsable = Math.abs(yawAfterKbFallback - yawBeforeFallback) > 0.05;
+
+  // F7c: Escape 1250 ms cooldown & < 10 calls per 2 s
+  await page.keyPress("Escape", { holdMs: 50 });
+  await sleep(150);
+  const sEsc = await readPageState(page);
+  const escapeCooldownActive = (sEsc.input?.escapeCooldownMs ?? 0) > 0;
+
+  // Burst 12 trusted clicks inside 1 s -> callsIn2s MUST remain strictly < 10!
+  let maxCallsIn2s = sEsc.input?.callsIn2s ?? 0;
+  for (let i = 0; i < 12; i++) {
+    await page.click(canvasCenter.x, canvasCenter.y, { holdMs: 25 });
+    await sleep(40);
+    const curCalls = (await readPageState(page)).input?.callsIn2s ?? 0;
+    if (curCalls > maxCallsIn2s) maxCallsIn2s = curCalls;
+  }
+  const callsUnder10 = maxCallsIn2s < 10;
+
+  // F7d: 16-zero first-nonzero guard check via reducer / fault hook or trusted sequence
+  const zeroGuardRes = await page.evalJs(`(() => {
+    const h = window.__selunecraftFaultHooks;
+    if (h && typeof h.injectPointerLockOutcome === "function") {
+      try {
+        const r = h.injectPointerLockOutcome({ kind: "grace_16_zeros_then_nonzero" });
+        if (r && typeof r === "object" && "passed" in r) return r;
+      } catch {
+        // fall through
+      }
+    }
+    return { supported: false };
+  })()`);
+  const sixteenZeroPassed = zeroGuardRes?.passed === true;
+
+  // F7e: Silent stale DOM ownership (zombie lock) -> demote + one-action recovery that NEVER mines
+  const beforeZombie = await readPageState(page);
+  const brokenBeforeRecovery = beforeZombie.state?.broken ?? 0;
+  const zombiesBefore = beforeZombie.input?.zombieDetections ?? 0;
+  if (hasHooks.injectZombieLock) {
+    await page.evalJs(`window.__selunecraftFaultHooks.injectZombieLock()`);
+    await sleep(400);
+  }
+  const duringZombie = await readPageState(page);
+  const zombieDemoted =
+    duringZombie.input?.effectiveLocked === false &&
+    ((duringZombie.input?.zombieDetections ?? 0) > zombiesBefore ||
+      /suspect|unlocked|recover/i.test(String(duringZombie.input?.lockState || "")));
+
+  // One-action recovery click -> MUST NOT mine!
+  await page.click(canvasCenter.x, canvasCenter.y, { holdMs: 60 });
+  await sleep(300);
+  const afterRecovery = await readPageState(page);
+  const noRecoveryMining =
+    afterRecovery.input?.combatPressLocked !== true &&
+    (afterRecovery.state?.broken ?? 0) === brokenBeforeRecovery;
+
+  const diag = await page.collectDiagnostics();
+  await page.close();
+  const filtered = filterDiagnostics(diag, allowlist);
+
+  const subcases = {
+    F7a_raw_not_supported_latch: {
+      passed: Boolean(hasHooks.injectPointerLockOutcome && rawLatched),
+      hookAvailable: hasHooks.injectPointerLockOutcome,
+      rawUnsupportedLatched: s7a.input?.rawUnsupportedLatched ?? null,
+    },
+    F7b_standard_denial_and_timeout: {
+      passed: Boolean(hasHooks.injectPointerLockOutcome && fallbackUsable),
+      fallbackUsable,
+      yawDeltaRad: Number((yawAfterKbFallback - yawBeforeFallback).toFixed(4)),
+    },
+    F7c_escape_cooldown_and_rate_cap: {
+      passed: Boolean(escapeCooldownActive && callsUnder10),
+      escapeCooldownMs: sEsc.input?.escapeCooldownMs ?? null,
+      maxCallsIn2s,
+      callsUnder10,
+    },
+    F7d_16_zero_first_guard: {
+      passed: Boolean(sixteenZeroPassed),
+      detail: zeroGuardRes,
+    },
+    F7e_zombie_lock_recovery_no_mine: {
+      passed: Boolean(hasHooks.injectZombieLock && zombieDemoted && noRecoveryMining),
+      hookAvailable: hasHooks.injectZombieLock,
+      zombieDemoted,
+      noRecoveryMining,
+      lockStateDuringZombie: duringZombie.input?.lockState ?? null,
+      recoveryCount: afterRecovery.input?.recoveryCount ?? null,
+    },
+  };
+  const passed =
+    Object.values(subcases).every((s) => s.passed) &&
+    filtered.unexpectedCount === 0;
+  return { passed, subcases, checks: { rawLatched, fallbackUsable, escapeCooldownActive, callsUnder10, sixteenZeroPassed, zombieDemoted, noRecoveryMining }, ...filtered };
+}
+
+// =============================================================================
+// F8: Ownership loss (modal, focusout, browser blur, hidden, iframe exit) + stale motion
+// =============================================================================
+async function runF8(browser, urls) {
+  const pageA = await browser.openPage();
+  await pageA.navigate(gameUrlWithParams(urls.gameUrl));
+  await waitGameReady(pageA);
+  await enterGameTrusted(pageA);
+  await sleep(400);
+
+  const canvasCenter = (await pageA.getElementCenter("#gl-canvas")) || { x: 640, y: 360 };
+  const s0 = await readPageState(pageA);
+  const epoch0 = s0.input?.inputEpoch ?? 0;
+
+  // F8a: Hold W + mine during modal open (Inventory via KeyE) + stale motion/release + focusout
+  await pageA.keyDown("KeyW");
+  await pageA.mouseDown(canvasCenter.x, canvasCenter.y, { button: "left", buttons: 1 });
+  await sleep(180);
+  await pageA.keyPress("KeyE", { holdMs: 50 });
+  await sleep(250);
+
+  const sModal = await readPageState(pageA);
+  const epochAfterModal = sModal.input?.inputEpoch ?? epoch0;
+  const modalClearedLatch = sModal.isContainerOpen === true && sModal.input?.combatPressLocked === false;
+  const modalAdvancedEpoch = epochAfterModal > epoch0;
+
+  // Deliver late stale mouse motion + release while Inventory modal is open
+  const yawAtModal = sModal.input?.unwrappedYaw ?? 0;
+  await pageA.mouseMove(canvasCenter.x + 120, canvasCenter.y, { buttons: 1 });
+  await pageA.mouseUp(canvasCenter.x + 120, canvasCenter.y, { button: "left", buttons: 0 });
+  await pageA.keyUp("KeyW");
+  await sleep(200);
+  const sAfterStaleModal = await readPageState(pageA);
+  const staleMotionIgnoredInModal = Math.abs((sAfterStaleModal.input?.unwrappedYaw ?? yawAtModal) - yawAtModal) < 1e-4;
+
+  // Close Inventory and verify fresh W press moves player
+  await pageA.keyPress("Escape", { holdMs: 50 });
+  await sleep(250);
+
+  // Settings focusout check: open Pause overlay -> focus #opt-sensitivity -> blur -> verify focusedSettingsInput clears
+  await pageA.keyPress("Escape", { holdMs: 50 });
+  await sleep(250);
+  await pageA.evalJs(`(() => {
+    const el = document.getElementById("opt-sensitivity");
+    if (el) { el.focus(); el.blur(); }
+  })()`);
+  await sleep(150);
+  const sFocusout = await readPageState(pageA);
+  const focusoutCleared = sFocusout.input?.focusedSettingsInput !== true;
+  // Return to gameplay
+  const playBox = await pageA.getElementCenter("#btn-play");
+  if (playBox) await pageA.click(playBox.x, playBox.y, { holdMs: 50 });
+  await sleep(250);
+
+  const posBeforeFreshW = (await readPageState(pageA)).state;
+  await pageA.keyDown("KeyW");
+  await sleep(450);
+  await pageA.keyUp("KeyW");
+  const posAfterFreshW = (await readPageState(pageA)).state;
+  const freshPressWorksAfterModal = Boolean(
+    posBeforeFreshW &&
+    posAfterFreshW &&
+    Math.hypot((posAfterFreshW.x || 0) - (posBeforeFreshW.x || 0), (posAfterFreshW.z || 0) - (posBeforeFreshW.z || 0)) > 0.1,
+  );
+
+  // F8b: Genuine browser blur + document.hidden via second CDP tab
+  const epochBeforeBlur = (await readPageState(pageA)).input?.inputEpoch ?? 0;
+  await pageA.keyDown("KeyW");
+  await pageA.mouseDown(canvasCenter.x, canvasCenter.y, { button: "left", buttons: 1 });
+  await sleep(150);
+  const blurHandle = await pageA.triggerRealBlurAndHidden({ durationMs: 450 });
+  const sHidden = await readPageState(pageA);
+  const blurClearedLatch = sHidden.input?.combatPressLocked === false;
+  const blurAdvancedEpoch = (sHidden.input?.inputEpoch ?? 0) > epochBeforeBlur;
+  await pageA.mouseUp(canvasCenter.x, canvasCenter.y, { button: "left", buttons: 0 });
+  await pageA.keyUp("KeyW");
+  await blurHandle.restore();
+  await sleep(250);
+
+  const diagA = await pageA.collectDiagnostics();
+  await pageA.close();
+
+  // F8c: Embedded launcher iframe exit with acknowledged save / user-authorized discard
+  const pageB = await browser.openPage();
+  await pageB.navigate(urls.launcherUrl);
+  await pageB.waitForCondition("Boolean(document.getElementById('btn-launch-embed') && !document.getElementById('btn-launch-embed').disabled)", { timeoutMs: 15000 });
+  await pageB.clickSelector("#btn-launch-embed");
+  await pageB.waitForCondition("Boolean(document.getElementById('game-iframe')?.contentWindow?.__SELUNECRAFT__?.ready)", { timeoutMs: 20000 });
+  await sleep(500);
+
+  const iframeCanvas = await pageB.getElementCenter("#gl-canvas", { iframeSelector: "#game-iframe" });
+  if (iframeCanvas) await pageB.click(iframeCanvas.x, iframeCanvas.y, { holdMs: 50 });
+  await sleep(200);
+  await pageB.keyDown("KeyW");
+  await sleep(250);
+  await pageB.clickSelector("#btn-stage-exit");
+  await pageB.keyUp("KeyW");
+  await sleep(900);
+
+  const stageExitState = await pageB.evalJs(`(() => {
+    const shell = document.getElementById("stage-shell");
+    const iframe = document.getElementById("game-iframe");
+    const discardPrompt = document.querySelector("[data-stage-discard-confirm], #btn-stage-force-discard");
+    return {
+      shellHidden: Boolean(shell && shell.hidden),
+      iframeCleared: Boolean(iframe && (iframe.src === "about:blank" || iframe.getAttribute("src") === "about:blank")),
+      discardPromptVisible: Boolean(discardPrompt && !discardPrompt.hidden),
+    };
+  })()`);
+  const iframeExitClean = Boolean(
+    (stageExitState.shellHidden && stageExitState.iframeCleared) ||
+    stageExitState.discardPromptVisible,
+  );
+  const diagB = await pageB.collectDiagnostics();
+  await pageB.close();
+
+  const mergedDiag = mergeDiagnostics(diagA, diagB);
+  const filtered = filterDiagnostics(mergedDiag, {});
+
+  const subcases = {
+    F8a_modal_and_focusout: {
+      passed: Boolean(modalClearedLatch && modalAdvancedEpoch && staleMotionIgnoredInModal && focusoutCleared && freshPressWorksAfterModal),
+      modalClearedLatch,
+      modalAdvancedEpoch,
+      staleMotionIgnoredInModal,
+      focusoutCleared,
+      freshPressWorksAfterModal,
+    },
+    F8b_browser_blur_and_hidden: {
+      passed: Boolean(blurClearedLatch && blurAdvancedEpoch),
+      blurClearedLatch,
+      blurAdvancedEpoch,
+      hiddenObserved: sHidden.hidden,
+    },
+    F8c_iframe_exit_save_ack: {
+      passed: Boolean(iframeExitClean),
+      ...stageExitState,
+    },
+  };
+  const passed =
+    subcases.F8a_modal_and_focusout.passed &&
+    subcases.F8b_browser_blur_and_hidden.passed &&
+    subcases.F8c_iframe_exit_save_ack.passed &&
+    filtered.unexpectedCount === 0;
+  return { passed, subcases, checks: { f8a: subcases.F8a_modal_and_focusout.passed, f8b: subcases.F8b_browser_blur_and_hidden.passed, f8c: subcases.F8c_iframe_exit_save_ack.passed }, ...filtered };
+}
+
+// =============================================================================
+// F9: Pointer delivery stall (>1.5 s) -> hint + W/IJKL fallback + reset; Mute stays explicit
+// =============================================================================
+async function runF9(browser, urls) {
+  const page = await browser.openPage();
+  await page.navigate(gameUrlWithParams(urls.gameUrl));
+  await waitGameReady(page);
+  await enterGameTrusted(page);
+  await sleep(450);
+
+  const canvasCenter = (await page.getElementCenter("#gl-canvas")) || { x: 640, y: 360 };
+
+  // Establish active look episode via trusted drag/move
+  await page.drag(canvasCenter.x - 60, canvasCenter.y, canvasCenter.x + 60, canvasCenter.y, { steps: 6, durationMs: 180 });
+  await sleep(150);
+
+  // F9a: Inject pointer delivery stall > 1.5 s
+  const stallHook = await page.evalJs(`(() => {
+    const h = window.__selunecraftFaultHooks;
+    if (!h || typeof h.injectPointerDeliveryStall !== "function") return { ok: false, reason: "injectPointerDeliveryStall missing" };
+    h.injectPointerDeliveryStall({ durationMs: 2200 });
+    return { ok: true };
+  })()`);
+
+  let stallHintAppeared = false;
+  const stallStartMs = performance.now();
+  while (performance.now() - stallStartMs <= DEADLINES.STALL_HINT_MS + 1200) {
+    const s = await readPageState(page);
+    if (s.input?.stallHintVisible === true) {
+      stallHintAppeared = true;
+      break;
+    }
+    await sleep(150);
+  }
+
+  // Verify W + KeyL keyboard fallback works while pointer is stalled
+  const beforeKb = await readPageState(page);
+  const yaw0 = beforeKb.input?.unwrappedYaw ?? 0;
+  await page.keyDown("KeyW");
+  await page.keyDown("KeyL");
+  await sleep(450);
+  await page.keyUp("KeyL");
+  await page.keyUp("KeyW");
+  const afterKb = await readPageState(page);
+  const kbFallbackWorked = Math.abs((afterKb.input?.unwrappedYaw ?? yaw0) - yaw0) > 0.08;
+
+  // Clear stall & deliver fresh trusted pointer motion -> verify hint resets
+  await page.evalJs(`window.__selunecraftFaultHooks?.injectPointerDeliveryStall?.({ durationMs: 0, clear: true })`);
+  await sleep(150);
+  await page.drag(canvasCenter.x - 50, canvasCenter.y, canvasCenter.x + 50, canvasCenter.y, { steps: 5, durationMs: 150 });
+  await sleep(250);
+  const afterReset = await readPageState(page);
+  const stallHintReset = afterReset.input?.stallHintVisible === false;
+
+  // F9b: Independently mute, then activate Enable Music -> mute MUST remain true!
+  await page.keyPress("KeyM", { holdMs: 50 });
+  await sleep(200);
+  let sMuted = await readPageState(page);
+  if (sMuted.audio?.muted !== true) {
+    await page.evalJs(`window.__selunecraftFaultHooks?.setMuted?.(true)`);
+    await sleep(150);
+    sMuted = await readPageState(page);
+  }
+  const mutedBeforeEnable = sMuted.audio?.muted === true;
+
+  // Activate Enable Music via trusted click / KeyU
+  const eb = await page.getElementCenter("#btn-enable-music");
+  if (eb) await page.click(eb.x, eb.y, { holdMs: 50 });
+  else await page.keyPress("KeyU", { holdMs: 50 });
+  await sleep(400);
+  const sAfterEnable = await readPageState(page);
+  const muteRemainedExplicit = sAfterEnable.audio?.muted === true;
+
+  const diag = await page.collectDiagnostics();
+  await page.close();
+  const filtered = filterDiagnostics(diag, {});
+
+  const subcases = {
+    F9a_pointer_delivery_stall: {
+      passed: Boolean(stallHook.ok && stallHintAppeared && kbFallbackWorked && stallHintReset),
+      hookAvailable: stallHook.ok,
+      stallHintAppeared,
+      kbFallbackWorked,
+      stallHintReset,
+    },
+    F9b_mute_preserved_on_enable_music: {
+      passed: Boolean(mutedBeforeEnable && muteRemainedExplicit),
+      mutedBeforeEnable,
+      muteRemainedExplicit,
+    },
+  };
+  const passed =
+    subcases.F9a_pointer_delivery_stall.passed &&
+    subcases.F9b_mute_preserved_on_enable_music.passed &&
+    filtered.unexpectedCount === 0;
+  return { passed, subcases, checks: { stallHintAppeared, kbFallbackWorked, stallHintReset, muteRemainedExplicit }, ...filtered };
+}
+
+function mergeDiagnostics(a, b) {
+  return {
+    consoleErrors: [...(a.consoleErrors || []), ...(b.consoleErrors || [])],
+    consoleWarnings: [...(a.consoleWarnings || []), ...(b.consoleWarnings || [])],
+    logErrors: [...(a.logErrors || []), ...(b.logErrors || [])],
+    pageErrors: [...(a.pageErrors || []), ...(b.pageErrors || [])],
+    httpErrors: [...(a.httpErrors || []), ...(b.httpErrors || [])],
+    failedRequests: [...(a.failedRequests || []), ...(b.failedRequests || [])],
+    cspViolations: [...(a.cspViolations || []), ...(b.cspViolations || [])],
+  };
+}
+
+function combineFiltered(a, b) {
+  const unexpectedErrors = {
+    console: [...a.unexpectedErrors.console, ...b.unexpectedErrors.console],
+    page: [...a.unexpectedErrors.page, ...b.unexpectedErrors.page],
+    http: [...a.unexpectedErrors.http, ...b.unexpectedErrors.http],
+    failed: [...a.unexpectedErrors.failed, ...b.unexpectedErrors.failed],
+    csp: [...a.unexpectedErrors.csp, ...b.unexpectedErrors.csp],
+  };
+  return {
+    allowedErrors: [...a.allowedErrors, ...b.allowedErrors],
+    unexpectedErrors,
+    unexpectedCount: a.unexpectedCount + b.unexpectedCount,
+  };
+}
+
+const SCENARIO_RUNNERS = {
+  F1: runF1,
+  F2: runF2,
+  F3: runF3,
+  F4: runF4,
+  F5: runF5,
+  F6: runF6,
+  F7: runF7,
+  F8: runF8,
+  F9: runF9,
+};
+
+async function runFaultSuite(opts) {
+  let ownServer = null;
+  let baseUrl = opts.baseUrl;
+  if (!baseUrl) {
+    const defaultRoot = opts.rootDir
+      ? path.resolve(opts.rootDir)
+      : path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+    ownServer = await startFixtureServer({ rootDir: defaultRoot });
+    baseUrl = ownServer.baseUrl;
+  }
+
+  const urls = await resolveUrls(baseUrl);
+  const selected = opts.only && opts.only.length > 0 ? opts.only : ALL_SCENARIO_IDS;
+  const scenarios = {};
+  const allConsoleErrors = [];
+  const allPageErrors = [];
+  const allHttpErrors = [];
+  const allCspViolations = [];
+  let envInfo = null;
+
+  try {
+    for (const id of selected) {
+      const meta = SCENARIO_META[id];
+      const runner = SCENARIO_RUNNERS[id];
+      const t0 = performance.now();
+
+      // Launch a clean isolated temp profile per scenario
+      const browser = await launchChromium({
+        headless: opts.headless,
+        ci: opts.ci,
+        autoplayPolicy: "document-user-activation-required",
+        chromiumBin: opts.chromiumBin,
+      });
+      if (!envInfo) envInfo = browser.getEnvironmentInfo();
+
+      try {
+        const res = await runner(browser, urls);
+        const durationMs = Math.round(performance.now() - t0);
+        scenarios[id] = {
+          id,
+          nodeId: meta.nodeId,
+          name: meta.name,
+          requirements: meta.reqs,
+          evidenceClasses: meta.evidenceClasses,
+          status: res.passed ? "PASS" : "FAIL",
+          durationMs,
+          checks: res.checks || {},
+          subcases: res.subcases || {},
+          allowedErrors: res.allowedErrors || [],
+          unexpectedErrors: res.unexpectedErrors || { console: [], page: [], http: [], failed: [], csp: [] },
+        };
+        allConsoleErrors.push(...(res.unexpectedErrors?.console || []));
+        allPageErrors.push(...(res.unexpectedErrors?.page || []));
+        allHttpErrors.push(...(res.unexpectedErrors?.http || []));
+        allCspViolations.push(...(res.unexpectedErrors?.csp || []));
+      } catch (err) {
+        const durationMs = Math.round(performance.now() - t0);
+        scenarios[id] = {
+          id,
+          nodeId: meta.nodeId,
+          name: meta.name,
+          requirements: meta.reqs,
+          evidenceClasses: meta.evidenceClasses,
+          status: "FAIL",
+          durationMs,
+          error: String(err?.message || err),
+          checks: {},
+          subcases: {},
+          allowedErrors: [],
+          unexpectedErrors: { console: [], page: [{ text: String(err?.message || err) }], http: [], failed: [], csp: [] },
+        };
+        allPageErrors.push({ scenario: id, text: String(err?.message || err) });
+      } finally {
+        await browser.close();
+      }
+    }
+
+    const passedCount = Object.values(scenarios).filter((s) => s.status === "PASS").length;
+    const failedCount = Object.values(scenarios).filter((s) => s.status === "FAIL").length;
+    const overallPassed = failedCount === 0 && passedCount === selected.length;
+
+    const aggregateEvidence = (evClass) => {
+      const matching = Object.values(scenarios).filter((s) => s.evidenceClasses.includes(evClass));
+      if (matching.length === 0) {
+        return {
+          status: evClass === "physical_host_input" ? "OPEN_HOST_REQUIRED" : "UNSUPPORTED_ENV",
+          scenarios: [],
+          reason: `No selected fault scenarios emit ${evClass}.`,
+        };
+      }
+      if (evClass === "host_pipewire_pcm" && opts.headless) {
+        return {
+          status: "UNSUPPORTED_ENV",
+          scenarios: matching.map((s) => s.id),
+          reason: "Headless CDP cannot establish live PipeWire PCM output; run Layer 1 capture on host.",
+        };
+      }
+      const ok = matching.every((s) => s.status === "PASS");
+      return {
+        status: ok ? "PASS" : "FAIL",
+        scenarios: matching.map((s) => s.id),
+        reason: ok ? `All ${matching.length} scenarios passed.` : "One or more scenarios failed.",
+      };
+    };
+
+    const report = {
+      schema: FAULT_SUITE_SCHEMA,
+      timestamp: new Date().toISOString(),
+      baseUrl: urls.origin,
+      gameUrl: urls.gameUrl,
+      launcherUrl: urls.launcherUrl,
+      headless: opts.headless,
+      deadlinesMs: DEADLINES,
+      environment: envInfo,
+      selectedScenarios: selected,
+      evidence: {
+        reducer_injection: aggregateEvidence("reducer_injection"),
+        trusted_chromium_input: aggregateEvidence("trusted_chromium_input"),
+        in_page_audio_meter: aggregateEvidence("in_page_audio_meter"),
+        host_pipewire_pcm: aggregateEvidence("host_pipewire_pcm"),
+        physical_host_input: {
+          status: "OPEN_HOST_REQUIRED",
+          scenarios: [],
+          reason: "Physical touchpad/mouse checks run via playtest_bot.mjs --physical-check.",
+        },
+      },
+      scenarios,
+      summary: {
+        total: selected.length,
+        passed: passedCount,
+        failed: failedCount,
+      },
+      overallPassed,
+      consoleErrors: allConsoleErrors,
+      pageErrors: allPageErrors,
+      httpErrors: allHttpErrors,
+      cspViolations: allCspViolations,
+    };
+
+    const serialized = JSON.stringify(report, null, 2) + "\n";
+    if (opts.out) {
+      const resolved = path.resolve(opts.out);
+      fs.mkdirSync(path.dirname(resolved), { recursive: true });
+      fs.writeFileSync(resolved, serialized, "utf8");
+    } else {
+      process.stdout.write(serialized);
+    }
+    return report;
+  } finally {
+    if (ownServer) await ownServer.close();
+  }
+}
+
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  const opts = parseArgs(process.argv.slice(2));
+  try {
+    const report = await runFaultSuite(opts);
+    if (opts.out) {
+      console.log(JSON.stringify({
+        out: path.resolve(opts.out),
+        overallPassed: report.overallPassed,
+        summary: report.summary,
+      }));
+    }
+    process.exit(report.overallPassed ? 0 : 1);
+  } catch (err) {
+    console.error(`[fault_suite] fatal error: ${err?.stack || err}`);
+    process.exit(2);
+  }
+}
+
+export { runFaultSuite, SCENARIO_META, DEADLINES };

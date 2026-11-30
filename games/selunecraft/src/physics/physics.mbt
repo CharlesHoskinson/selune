@@ -779,6 +779,164 @@ fn damp_horiz(player : Player, friction : Double, dt : Double) -> Unit {
 }
 
 ///|
+fn round_to_mm(v : Double) -> Int {
+  let s = v * 1000.0
+  if s >= 0.0 {
+    @math.floor(s + 0.5).to_int()
+  } else {
+    @math.ceil(s - 0.5).to_int()
+  }
+}
+
+///|
+/// Finds the top water voxel Y of the player's column while submerged or emerging
+/// directly from water (never while standing on dry land or a solid bridge).
+fn water_surface_voxel_y(
+  world : @world.World,
+  x : Double,
+  y : Double,
+  z : Double,
+  in_water : Bool,
+  on_ground : Bool,
+) -> Int32? {
+  if !is_finite_double(x) || !is_finite_double(y) || !is_finite_double(z) {
+    return None
+  }
+  let bx_f = @math.floor(x)
+  let bz_f = @math.floor(z)
+  if bx_f < 0.0 ||
+    bx_f >= @world.WORLD_W.to_double() ||
+    bz_f < 0.0 ||
+    bz_f >= @world.WORLD_D.to_double() {
+    return None
+  }
+  let bx = bx_f.to_int()
+  let bz = bz_f.to_int()
+  let mut wy : Int32 = -1
+  if in_water {
+    let cy_f = @math.floor(y + 1.2)
+    let fy_f = @math.floor(y + 0.35)
+    if cy_f >= 0.0 &&
+      cy_f < @world.WORLD_H.to_double() &&
+      world.get_block(bx, cy_f.to_int(), bz) == @world.BLOCK_WATER {
+      wy = cy_f.to_int()
+    } else if fy_f >= 0.0 &&
+      fy_f < @world.WORLD_H.to_double() &&
+      world.get_block(bx, fy_f.to_int(), bz) == @world.BLOCK_WATER {
+      wy = fy_f.to_int()
+    }
+  } else if !on_ground {
+    let y_f = @math.floor(y)
+    if y_f >= 0.0 && y_f < @world.WORLD_H.to_double() {
+      let yi = y_f.to_int()
+      if world.get_block(bx, yi, bz) == @world.BLOCK_WATER {
+        wy = yi
+      } else if yi >= 1 &&
+        !world.is_solid_at(bx, yi, bz) &&
+        world.get_block(bx, yi - 1, bz) == @world.BLOCK_WATER {
+        wy = yi - 1
+      }
+    }
+  }
+  if wy < 0 {
+    return None
+  }
+  let mut top_wy = wy
+  let mut steps = 0
+  while steps < 2 &&
+    top_wy + 1 < @world.WORLD_H &&
+    world.get_block(bx, top_wy + 1, bz) == @world.BLOCK_WATER {
+    top_wy = top_wy + 1
+    steps = steps + 1
+  }
+  Some(top_wy)
+}
+
+///|
+/// Evaluates legal shoreline water-exit clearance via `@formal_kernels.water_exit_clearance`
+/// (`SC2-NAV-013`). Assists continuous swim+jump over clear `h=wy` (e.g. `h=14`) and
+/// `h=wy+1` (e.g. `h=15`) banks while preserving full obstructed-bank and headroom collisions.
+fn compute_water_exit_boost(
+  world : @world.World,
+  player : Player,
+  mx : Double,
+  mz : Double,
+  mlen : Double,
+  jump_held : Bool,
+) -> (Double, Bool) {
+  if player.flying || !jump_held || mlen <= 0.0001 {
+    return (0.0, false)
+  }
+  let wy = match
+    water_surface_voxel_y(
+      world,
+      player.x,
+      player.y,
+      player.z,
+      player.in_water,
+      player.on_ground,
+    ) {
+    Some(y_idx) => y_idx
+    None => return (0.0, false)
+  }
+  let dir_x = mx / mlen
+  let dir_z = mz / mlen
+  let probe_x = player.x + dir_x * 0.25
+  let probe_z = player.z + dir_z * 0.25
+  if !aabb_collides_solid(world, probe_x, player.y, probe_z) {
+    return (0.0, false)
+  }
+
+  let cand1 = (wy + 1).to_double()
+  let cand2 = (wy + 2).to_double()
+  let mut bank_top = cand1
+  let mut wall_blocked = true
+  let mut headroom_clear = false
+
+  if cand1 >= player.y &&
+    !aabb_collides_solid(world, probe_x, cand1, probe_z) &&
+    aabb_collides_solid(world, probe_x, cand1 - 0.05, probe_z) {
+    bank_top = cand1
+    wall_blocked = false
+    headroom_clear = !aabb_collides_solid(world, player.x, cand1, player.z) &&
+      !aabb_collides_solid(
+        world,
+        player.x,
+        (player.y + cand1) * 0.5,
+        player.z,
+      )
+  } else if cand2 >= player.y &&
+    !aabb_collides_solid(world, probe_x, cand2, probe_z) &&
+    aabb_collides_solid(world, probe_x, cand2 - 0.05, probe_z) {
+    bank_top = cand2
+    wall_blocked = false
+    headroom_clear = !aabb_collides_solid(world, player.x, cand2, player.z) &&
+      !aabb_collides_solid(
+        world,
+        player.x,
+        (player.y + cand2) * 0.5,
+        player.z,
+      )
+  }
+
+  let player_y_mm = round_to_mm(player.y)
+  let bank_top_mm = round_to_mm(bank_top)
+  let (boost_vy_mm_s, assist_applied) = @formal_kernels.water_exit_clearance(
+    true,
+    jump_held,
+    player_y_mm,
+    bank_top_mm,
+    headroom_clear,
+    wall_blocked,
+  )
+  if assist_applied {
+    (boost_vy_mm_s.to_double() / 1000.0, true)
+  } else {
+    (0.0, false)
+  }
+}
+
+///|
 /// Steps player kinematics, swept AABB collision, fall-distance tracking, and landing events.
 /// No `1.0..111.0` arena clamp: walking past the world edge drops into the void (`SC2-004`).
 pub fn step_player(
@@ -890,6 +1048,19 @@ pub fn step_player(
     player.vy = clamp_double(player.vy + GRAVITY * clamped_dt, -40.0, 40.0)
   }
 
+  let (exit_vy, water_exit_assist) = compute_water_exit_boost(
+    world,
+    player,
+    mx,
+    mz,
+    mlen,
+    jump || vertical > 0.0,
+  )
+  if water_exit_assist {
+    player.vy = exit_vy
+    player.on_ground = false
+  }
+
   let total_dx = player.vx * clamped_dt
   let total_dy = player.vy * clamped_dt
   let total_dz = player.vz * clamped_dt
@@ -925,9 +1096,15 @@ pub fn step_player(
     !jump
 
   for _s = 0; _s < steps; _s = _s + 1 {
-    move_axis_x(world, player, step_dx, allow_step, sneak_guard)
-    move_axis_z(world, player, step_dz, allow_step, sneak_guard)
-    move_axis_y(world, player, step_dy)
+    if water_exit_assist {
+      move_axis_y(world, player, step_dy)
+      move_axis_x(world, player, step_dx, allow_step, sneak_guard)
+      move_axis_z(world, player, step_dz, allow_step, sneak_guard)
+    } else {
+      move_axis_x(world, player, step_dx, allow_step, sneak_guard)
+      move_axis_z(world, player, step_dz, allow_step, sneak_guard)
+      move_axis_y(world, player, step_dy)
+    }
   }
 
   player.in_water = player_is_in_water(world, player.x, player.y, player.z)

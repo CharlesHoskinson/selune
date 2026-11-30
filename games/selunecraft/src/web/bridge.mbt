@@ -25,7 +25,19 @@ const RAY_MAX_DIST : Double = 7.0
 const MAX_DT : Double = 0.1
 
 ///|
-const MAX_PITCH : Double = 1.55
+const MAX_PITCH : Double = 1.54
+
+///|
+const PI_RAD : Double = 3.141592653589793
+
+///|
+const TWO_PI_RAD : Double = 6.283185307179586
+
+///|
+const CAVE_SKY_LIGHT_MAX : Int32 = 4
+
+///|
+const NIGHT_EDGE_FRINGE_BLOCKS : Double = 4.0
 
 ///|
 const DEFAULT_TOD : Double = 0.25
@@ -85,6 +97,15 @@ priv struct EngineState {
   kbd : KeyboardPlayState
   mut combat_press_locked : Bool
   mut last_attack_outcome : String
+  mut effective_ost_biome : Int32
+  mut mining_cue_active : Bool
+  mut mining_cue_bx : Int32
+  mut mining_cue_by : Int32
+  mut mining_cue_bz : Int32
+  mut mining_cue_last_stage : Int32
+  mut voxel_dirty_gen : Int32
+  mut dirty_chunk_mask : UInt64
+  mut nav_epoch : Int32
   mut expeditions : @world.ExpeditionLayout?
   mut discoveries_claimed : Int32
   mut discoveries_visited : Int32
@@ -99,6 +120,9 @@ priv struct EngineState {
 
 ///|
 let engine_state : Ref[EngineState?] = { val: None, }
+
+///|
+let nav_input_epoch : Ref[Int32] = { val: 1, }
 
 ///|
 fn safe_finite(v : Double) -> Double {
@@ -118,6 +142,175 @@ fn clamp_d(v : Double, lo : Double, hi : Double) -> Double {
     hi
   } else {
     x
+  }
+}
+
+///|
+fn wrap_yaw_rad(yaw : Double) -> Double {
+  let y = safe_finite(yaw)
+  if y >= -PI_RAD && y <= PI_RAD {
+    return y
+  }
+  let mut w = y - @math.floor((y + PI_RAD) / TWO_PI_RAD) * TWO_PI_RAD
+  if w > PI_RAD {
+    w = w - TWO_PI_RAD
+  } else if w < -PI_RAD {
+    w = w + TWO_PI_RAD
+  }
+  w
+}
+
+///|
+fn delta_to_step_int(v : Double) -> Int32 {
+  if v.is_nan() || v.is_inf() || v == 0.0 {
+    0
+  } else if v > 600.0 {
+    601
+  } else if v < -600.0 {
+    -601
+  } else {
+    let r = @math.round(v).to_int()
+    if r != 0 {
+      r
+    } else if v > 0.0 {
+      1
+    } else {
+      -1
+    }
+  }
+}
+
+///|
+fn biome_to_id(b : @world.Biome) -> Int32 {
+  match b {
+    @world.Moonmeadow => 0
+    @world.SilverpineHighlands => 1
+    @world.StarlightCanyon => 2
+  }
+}
+
+///|
+fn biome_id_name(id : Int32) -> String {
+  match id {
+    1 => "Silverpine Highlands"
+    2 => "Starlight Canyon"
+    _ => "Moonmeadow"
+  }
+}
+
+///|
+fn popcount_u64(mask : UInt64) -> Int32 {
+  let mut m = mask
+  let mut count = 0
+  while m != 0UL {
+    m = m & (m - 1UL)
+    count = count + 1
+  }
+  count
+}
+
+///|
+fn mark_chunk_index_dirty(st : EngineState, idx : Int32) -> Unit {
+  if idx >= 0 && idx < 64 {
+    st.dirty_chunk_mask = st.dirty_chunk_mask | (1UL << idx)
+  }
+  st.voxel_dirty_gen = st.voxel_dirty_gen + 1
+}
+
+///|
+fn mark_voxel_dirty(st : EngineState, x : Int32, z : Int32) -> Unit {
+  if x >= 0 && x < @world.WORLD_W && z >= 0 && z < @world.WORLD_D {
+    let idx = @world.World::chunk_index(x / @world.CHUNK_W, z / @world.CHUNK_D)
+    mark_chunk_index_dirty(st, idx)
+  } else {
+    st.voxel_dirty_gen = st.voxel_dirty_gen + 1
+  }
+}
+
+///|
+fn mark_voxel_dirty_with_neighbors(
+  st : EngineState,
+  x : Int32,
+  z : Int32,
+) -> Unit {
+  if x >= 0 && x < @world.WORLD_W && z >= 0 && z < @world.WORLD_D {
+    let cx = x / @world.CHUNK_W
+    let cz = z / @world.CHUNK_D
+    let idx = @world.World::chunk_index(cx, cz)
+    if idx >= 0 && idx < 64 {
+      st.dirty_chunk_mask = st.dirty_chunk_mask | (1UL << idx)
+    }
+    let lx = x % @world.CHUNK_W
+    let lz = z % @world.CHUNK_D
+    if lx == 0 && cx > 0 {
+      let nidx = @world.World::chunk_index(cx - 1, cz)
+      if nidx >= 0 && nidx < 64 {
+        st.dirty_chunk_mask = st.dirty_chunk_mask | (1UL << nidx)
+      }
+    } else if lx == @world.CHUNK_W - 1 && cx + 1 < @world.WORLD_CHUNKS_X {
+      let nidx = @world.World::chunk_index(cx + 1, cz)
+      if nidx >= 0 && nidx < 64 {
+        st.dirty_chunk_mask = st.dirty_chunk_mask | (1UL << nidx)
+      }
+    }
+    if lz == 0 && cz > 0 {
+      let nidx = @world.World::chunk_index(cx, cz - 1)
+      if nidx >= 0 && nidx < 64 {
+        st.dirty_chunk_mask = st.dirty_chunk_mask | (1UL << nidx)
+      }
+    } else if lz == @world.CHUNK_D - 1 && cz + 1 < @world.WORLD_CHUNKS_Z {
+      let nidx = @world.World::chunk_index(cx, cz + 1)
+      if nidx >= 0 && nidx < 64 {
+        st.dirty_chunk_mask = st.dirty_chunk_mask | (1UL << nidx)
+      }
+    }
+  }
+  st.voxel_dirty_gen = st.voxel_dirty_gen + 1
+}
+
+///|
+fn reset_mining_cue_state(st : EngineState) -> Unit {
+  st.mining_cue_active = false
+  st.mining_cue_bx = 0
+  st.mining_cue_by = 0
+  st.mining_cue_bz = 0
+  st.mining_cue_last_stage = -1
+}
+
+///|
+fn emit_mining_progress_cue(
+  st : EngineState,
+  block_id : Int32,
+  bx : Int32,
+  by : Int32,
+  bz : Int32,
+  stage : Int32,
+) -> Unit {
+  let clamped_stage = if stage < 0 { 0 } else if stage > 3 { 3 } else { stage }
+  let target_changed = !st.mining_cue_active ||
+    st.mining_cue_bx != bx ||
+    st.mining_cue_by != by ||
+    st.mining_cue_bz != bz
+  if target_changed {
+    st.mining_cue_active = true
+    st.mining_cue_bx = bx
+    st.mining_cue_by = by
+    st.mining_cue_bz = bz
+    st.mining_cue_last_stage = clamped_stage
+    st.push_audio(
+      mine_cue_for_block(block_id),
+      bx.to_double() + 0.5,
+      by.to_double() + 0.5,
+      bz.to_double() + 0.5,
+    )
+  } else if clamped_stage > st.mining_cue_last_stage {
+    st.mining_cue_last_stage = clamped_stage
+    st.push_audio(
+      mine_cue_for_block(block_id),
+      bx.to_double() + 0.5,
+      by.to_double() + 0.5,
+      bz.to_double() + 0.5,
+    )
   }
 }
 
@@ -492,6 +685,21 @@ fn create_engine_state(
     kbd: KeyboardPlayState::new(),
     combat_press_locked: false,
     last_attack_outcome: "",
+    effective_ost_biome: biome_to_id(
+      @world.biome_at(
+        seed,
+        @math.floor(p.x).to_int(),
+        @math.floor(p.z).to_int(),
+      ),
+    ),
+    mining_cue_active: false,
+    mining_cue_bx: 0,
+    mining_cue_by: 0,
+    mining_cue_bz: 0,
+    mining_cue_last_stage: -1,
+    voxel_dirty_gen: 0,
+    dirty_chunk_mask: 0UL,
+    nav_epoch: nav_input_epoch.val,
     expeditions: None,
     discoveries_claimed: 0,
     discoveries_visited: 0,
@@ -582,15 +790,66 @@ fn selected_slot_info(
 }
 
 ///|
+/// Samples actual `World::get_sky_light` at the player's eye cell and checks for solid
+/// opaque overhead roof cover (`SC2-OST-001`). Out-of-bounds / missing light data returns
+/// `(15, false)` so missing data or open-air low elevations can never select cave.
+fn player_eye_sky_light_and_cover(
+  w : @world.World,
+  p : @physics.Player,
+) -> (Int32, Bool) {
+  let px = @math.floor(p.x).to_int()
+  let pz = @math.floor(p.z).to_int()
+  let eye_y = @math.floor(p.y + EYE_HEIGHT).to_int()
+  if px < 0 ||
+    px >= @world.WORLD_W ||
+    pz < 0 ||
+    pz >= @world.WORLD_D ||
+    eye_y < 0 ||
+    eye_y >= @world.WORLD_H {
+    return (15, false)
+  }
+  let sky_light = w.get_sky_light(px, eye_y, pz)
+  let mut covered = false
+  for y = eye_y + 1; y < @world.WORLD_H; y = y + 1 {
+    let bid = w.get_block(px, y, pz)
+    if @world.block_is_opaque(bid) && w.is_solid_at(px, y, pz) {
+      covered = true
+      break
+    }
+  }
+  (sky_light, covered)
+}
+
+///|
 /// Compiled MoonBit Adaptive 10-Track Soundtrack Director ("The Silk of Seven Stars").
-/// Evaluates biome, depth/caverns, crafting screens, twilight/midnight/dawn, and exact
-/// EntityWorld hostile proximity at native speed with zero JS entity deserialization.
-fn compute_ost_track(st : EngineState) -> (String, String) {
+/// Evaluates real overhead `sky_light` + solid cover (`SC2-OST-001`), climate hysteresis
+/// (`SC2-OST-002`, `±0.045` deadband via `@formal_kernels.biome_hysteresis_step`),
+/// crafting screens, twilight/midnight/dawn, and narrowed hostile/border night tension.
+/// Returns `(raw_biome_name, effective_biome_name, ost_track, eye_sky_light)`.
+fn compute_ost_track(st : EngineState) -> (String, String, String, Int32) {
   let p = st.player
   let w = st.world
   let px = @math.floor(p.x).to_int()
   let pz = @math.floor(p.z).to_int()
   let biome_name = @world.biome_at(w.seed, px, pz).name()
+  let (temp, moist) = @world.climate_at(w.seed, px, pz)
+  let temp_milli = @math.round(clamp_d(temp, 0.0, 1.0) * 1000.0).to_int()
+  let moist_milli = @math.round(clamp_d(moist, 0.0, 1.0) * 1000.0).to_int()
+  let eff_biome_id = @formal_kernels.biome_hysteresis_step(
+    temp_milli,
+    moist_milli,
+    st.effective_ost_biome,
+  )
+  st.effective_ost_biome = eff_biome_id
+  let effective_biome_name = biome_id_name(eff_biome_id)
+  let (sky_light, has_overhead_cover) = player_eye_sky_light_and_cover(w, p)
+  let in_cave = sky_light <= CAVE_SKY_LIGHT_MAX && has_overhead_cover
+  let max_x_fringe = @world.WORLD_W.to_double() - NIGHT_EDGE_FRINGE_BLOCKS
+  let max_z_fringe = @world.WORLD_D.to_double() - NIGHT_EDGE_FRINGE_BLOCKS
+  let near_extreme_border = p.x <= NIGHT_EDGE_FRINGE_BLOCKS ||
+    p.x >= max_x_fringe ||
+    p.z <= NIGHT_EDGE_FRINGE_BLOCKS ||
+    p.z >= max_z_fringe
   let tod = st.sky.tod
   let is_night = st.sky.is_night()
   if is_night || tod >= 0.56 {
@@ -598,15 +857,12 @@ fn compute_ost_track(st : EngineState) -> (String, String) {
   }
   let track = if st.open_screen == "crafting" || st.open_screen == "furnace" {
     "ost_06_hands_of_silverfire"
-  } else if p.y < 18.0 {
+  } else if in_cave {
     "ost_05_caverns_of_liquid_starlight"
   } else if is_night &&
     (
       st.entities.has_nearby_hostile(p.x, p.y, p.z, 18.0) ||
-      p.x < 10.0 ||
-      p.x > 102.0 ||
-      p.z < 10.0 ||
-      p.z > 102.0
+      near_extreme_border
     ) {
     "ost_09_ripples_at_the_edge_of_sleep"
   } else if tod >= 0.44 && tod < 0.58 {
@@ -620,14 +876,14 @@ fn compute_ost_track(st : EngineState) -> (String, String) {
       (p.x - 56.5) * (p.x - 56.5) + (p.z - 56.5) * (p.z - 56.5) < 484.0
     ) {
     "ost_10_silver_dawn"
-  } else if biome_name == "Starlight Canyon" {
+  } else if effective_biome_name == "Starlight Canyon" {
     "ost_04_starlight_canyon"
-  } else if biome_name == "Silverpine Highlands" {
+  } else if effective_biome_name == "Silverpine Highlands" {
     "ost_03_silverpine_highlands"
   } else {
     "ost_02_sunlit_moonmeadow"
   }
-  (biome_name, track)
+  (biome_name, effective_biome_name, track, sky_light)
 }
 
 ///|
@@ -772,14 +1028,26 @@ fn serialize_hud_with_ray(
   write_int(buf, sel_max_dur)
   buf.write_string(",\"openScreen\":")
   write_json_str(buf, st.open_screen)
-  let (biome_name, ost_track) = compute_ost_track(st)
+  let (biome_name, effective_biome_name, ost_track, sky_light) = compute_ost_track(
+    st,
+  )
   let ground_block = supporting_ground_block(w, p)
   buf.write_string(",\"biome\":")
   write_json_str(buf, biome_name)
+  buf.write_string(",\"effectiveBiome\":")
+  write_json_str(buf, effective_biome_name)
+  buf.write_string(",\"skyLight\":")
+  write_int(buf, sky_light)
   buf.write_string(",\"ostTrack\":")
   write_json_str(buf, ost_track)
   buf.write_string(",\"groundBlock\":")
   write_int(buf, ground_block)
+  buf.write_string(",\"voxelDirtyGen\":")
+  write_int(buf, st.voxel_dirty_gen)
+  buf.write_string(",\"dirtyChunkCount\":")
+  write_int(buf, popcount_u64(st.dirty_chunk_mask))
+  buf.write_string(",\"inputEpoch\":")
+  write_int(buf, st.nav_epoch)
   buf.write_string(",\"seed\":")
   write_json_str(buf, seed_to_string_cached(w.seed))
   buf.write_string(",\"worldId\":")
@@ -1978,8 +2246,40 @@ fn apply_combat_mining_dispatch(
   if mining_ok == 0 {
     st.break_held = false
     st.mining.reset()
+    reset_mining_cue_state(st)
   }
   (next_lock, mining_ok, glance)
+}
+
+///|
+/// Advances `nav_input_epoch` via `@formal_kernels.nav_reset_epoch`, discards unapplied look
+/// targets from the old epoch, preserves bounded published angles, and clears held/press latches (`SC2-NAV-007`).
+fn advance_nav_epoch(st : EngineState) -> Int32 {
+  let c = cam_ctrl.val
+  let bounded_yaw = wrap_yaw_rad(c.yaw)
+  let bounded_pitch = clamp_d(c.pitch, -MAX_PITCH, MAX_PITCH)
+  let yaw_mrad = @math.round(bounded_yaw * 1000.0).to_int()
+  let pitch_mrad = @math.round(bounded_pitch * 1000.0).to_int()
+  let (next_ep, _kept_yaw, _kept_pitch, held_cleared, press_cleared) = @formal_kernels.nav_reset_epoch(
+    nav_input_epoch.val,
+    yaw_mrad,
+    pitch_mrad,
+  )
+  nav_input_epoch.val = next_ep
+  st.nav_epoch = next_ep
+  c.set_angles(bounded_yaw, bounded_pitch)
+  c.on_pointer_lock_released()
+  st.player.yaw = wrap_yaw_rad(st.player.yaw)
+  st.player.pitch = clamp_d(st.player.pitch, -MAX_PITCH, MAX_PITCH)
+  if held_cleared {
+    st.break_held = false
+    st.mining.reset()
+    reset_mining_cue_state(st)
+  }
+  if press_cleared {
+    st.combat_press_locked = false
+  }
+  next_ep
 }
 
 ///|
@@ -1995,11 +2295,13 @@ pub fn mc_keyboard_mine(
   let prev_lock = if st.combat_press_locked { 1 } else { 0 }
   if !pressed {
     st.kbd.on_mine_key_up()
+    st.combat_press_locked = false
     let _ = apply_combat_mining_dispatch(st, 0, prev_lock, 0, 0)
     return 0
   }
   if modal_open || st.vitals.dead {
     st.kbd.cancel_held_input()
+    st.combat_press_locked = false
     let _ = apply_combat_mining_dispatch(st, 0, prev_lock, 0, 0)
     return 0
   }
@@ -2029,26 +2331,32 @@ pub fn mc_keyboard_mine(
     let ray = @physics.raycast_player(st.world, st.player, RAY_MAX_DIST)
     if ray.hit && @world.block_is_breakable(ray.block_id) {
       @survival.begin_mining(st.mining, st.inv, st.player.selected_slot, ray)
+      emit_mining_progress_cue(
+        st,
+        ray.block_id,
+        ray.bx,
+        ray.by,
+        ray.bz,
+        st.mining.stage,
+      )
       1
     } else {
+      reset_mining_cue_state(st)
       0
     }
   }
 }
 
 ///|
-/// `SCG-004` export: Cancels held keyboard/mouse mining when a modal opens or focus blurs.
+/// `SCG-004` / `SC2-NAV-007` export: Cancels held keyboard/mouse mining, clears `combat_press_locked`
+/// unconditionally, and advances `nav_reset_epoch` when a modal opens or focus blurs.
 #export_name("mc_cancel_held_input")
 pub fn mc_cancel_held_input() -> Unit {
   let st = get_or_init_state()
   st.kbd.cancel_held_input()
-  let _ = apply_combat_mining_dispatch(
-    st,
-    0,
-    if st.combat_press_locked { 1 } else { 0 },
-    0,
-    0,
-  )
+  st.combat_press_locked = false
+  let _ = apply_combat_mining_dispatch(st, 0, 0, 0, 0)
+  let _ = advance_nav_epoch(st)
 }
 
 ///|
@@ -2599,7 +2907,7 @@ pub fn mc_step(
   let clamped_dt = clamp_d(dt, 0.0, MAX_DT)
   let dt_ms = @math.round(clamped_dt * 1000.0).to_int()
   let mask = input_mask & 255
-  p.yaw = safe_finite(yaw)
+  p.yaw = wrap_yaw_rad(yaw)
   p.pitch = clamp_d(pitch, -MAX_PITCH, MAX_PITCH)
 
   // Flight toggle strictly gated by GameMode (`SC2-001`)
@@ -2671,13 +2979,23 @@ pub fn mc_step(
     }
     // Starroot moonrise growth step on day -> night crossing (`SCG-011`)
     if prev_tod < 0.5 && st.sky.tod >= 0.5 {
-      let _ = w.advance_starroot_moonrise()
+      let sr_dirty_before = w.dirty_list.length()
+      let grown = w.advance_starroot_moonrise()
+      if grown > 0 {
+        for di = sr_dirty_before; di < w.dirty_list.length(); di = di + 1 {
+          let idx = w.dirty_list[di]
+          if idx >= 0 && idx < 64 {
+            st.dirty_chunk_mask = st.dirty_chunk_mask | (1UL << idx)
+          }
+        }
+        st.voxel_dirty_gen = st.voxel_dirty_gen + 1
+      }
     }
 
     // Track physical arrival at expedition sites (`SCG-013`, `SCG-014`)
     observe_expedition_arrival(st)
 
-    // Hold-to-break mining (`SC2-009`, `P1-6`, `P0-3`/`P0-4` container preflight, `SCG-012` combat lock)
+    // Hold-to-break mining (`SC2-009`, `P1-6`, `P0-3`/`P0-4` container preflight, `SCG-012` combat lock, `SC2-SFX-003`)
     let (_, step_mining_ok, _) = @formal_kernels.combat_mining_dispatch(
       if st.break_held && !st.vitals.dead { 1 } else { 0 },
       if st.combat_press_locked { 1 } else { 0 },
@@ -2704,6 +3022,8 @@ pub fn mc_step(
         ) &&
         !can_break_container_safely(st, ray.block_id, ray.bx, ray.by, ray.bz) {
         refuse_full_container_break(st, ray.block_id)
+        st.mining.reset()
+        reset_mining_cue_state(st)
       } else {
         let (broken, drops) = @survival.step_mining(
           st.mining,
@@ -2717,22 +3037,56 @@ pub fn mc_step(
           st.rng,
         )
         if broken > 0 {
+          mark_voxel_dirty_with_neighbors(st, ray.bx, ray.bz)
+          reset_mining_cue_state(st)
           complete_block_break(st, broken, ray.bx, ray.by, ray.bz, drops)
+        } else if st.mining.active &&
+          ray.hit &&
+          @world.block_is_breakable(ray.block_id) {
+          emit_mining_progress_cue(
+            st,
+            ray.block_id,
+            ray.bx,
+            ray.by,
+            ray.bz,
+            st.mining.stage,
+          )
+        } else {
+          reset_mining_cue_state(st)
         }
       }
     } else {
       st.mining.reset()
+      reset_mining_cue_state(st)
     }
 
-    // Fixed 50 ms simulation sub-ticks for water spreading & gravity sand (`SC2-011`)
+    // Fixed 50 ms simulation sub-ticks for water spreading & gravity sand (`SC2-011`, `SC2-NAV-013`)
     st.tick_acc_ms = st.tick_acc_ms + dt_ms
     while st.tick_acc_ms >= 50 {
       st.tick_acc_ms = st.tick_acc_ms - 50
-      let (_, falls) = w.step_block_updates()
+      let dirty_before = w.dirty_list.length()
+      let (processed, falls) = w.step_block_updates()
+      let mut tick_mutated = false
       for ev in falls {
+        mark_voxel_dirty(st, ev.x, ev.z)
+        tick_mutated = true
         if !st.entities.spawn_falling_block(ev) {
           w.defer_falling_block(ev)
         }
+      }
+      if w.dirty_list.length() > dirty_before {
+        for di = dirty_before; di < w.dirty_list.length(); di = di + 1 {
+          let idx = w.dirty_list[di]
+          if idx >= 0 && idx < 64 {
+            st.dirty_chunk_mask = st.dirty_chunk_mask | (1UL << idx)
+          }
+        }
+        if !tick_mutated {
+          st.voxel_dirty_gen = st.voxel_dirty_gen + 1
+          tick_mutated = true
+        }
+      } else if processed > 0 && !tick_mutated {
+        st.voxel_dirty_gen = st.voxel_dirty_gen + 1
       }
     }
 
@@ -2749,7 +3103,13 @@ pub fn mc_step(
         } else {
           cur_meta & 0xFE
         }
-        let _ = w.set_meta(pos.x, pos.y, pos.z, next_meta)
+        if next_meta != cur_meta {
+          if w.set_meta(pos.x, pos.y, pos.z, next_meta) {
+            mark_voxel_dirty(st, pos.x, pos.z)
+          }
+        } else {
+          let _ = w.set_meta(pos.x, pos.y, pos.z, next_meta)
+        }
         if furn.state == Burning {
           st.push_audio(
             "smelt_fire",
@@ -2789,7 +3149,10 @@ pub fn mc_step(
       st.mode
     }
 
-    // Living entities, A* mobs, combat, item pickup & falling blocks (`SC2-011`, `SC2-012`)
+    // Living entities, A* mobs, combat, item pickup & falling blocks (`SC2-011`, `SC2-012`, `SC2-SFX-002`)
+    let (was_stalker_telegraph, _, _, _, _, _) = st.entities.active_stalker_telegraph()
+    let prev_falling_count = st.entities.falling_count
+    let ent_dirty_before = w.dirty_list.length()
     let (mob_hurt, hints) = st.entities.step(
       w,
       p,
@@ -2799,6 +3162,23 @@ pub fn mc_step(
       st.sky,
       dt_ms,
     )
+    if w.dirty_list.length() > ent_dirty_before {
+      for di = ent_dirty_before; di < w.dirty_list.length(); di = di + 1 {
+        let idx = w.dirty_list[di]
+        if idx >= 0 && idx < 64 {
+          st.dirty_chunk_mask = st.dirty_chunk_mask | (1UL << idx)
+        }
+      }
+      st.voxel_dirty_gen = st.voxel_dirty_gen + 1
+    } else if st.entities.falling_count < prev_falling_count {
+      st.voxel_dirty_gen = st.voxel_dirty_gen + 1
+    }
+    if st.vitals.dead {
+      st.combat_press_locked = false
+      st.break_held = false
+      st.mining.reset()
+      reset_mining_cue_state(st)
+    }
     if mob_hurt && st.vitals.dead {
       // Drop inventory if mob attack killed the player this tick
       let m_drops = if @survival.mode_drops_blocks(st.mode) {
@@ -2808,8 +3188,18 @@ pub fn mc_step(
       }
       let _ = emit_drops_conserving(st, m_drops, true)
     }
+    let mut saw_stalker_telegraph_hint = false
     for h in hints {
+      if h.cue == "stalker_telegraph" {
+        saw_stalker_telegraph_hint = true
+      }
       st.push_audio(h.cue, h.x, h.y, h.z)
+    }
+    let (now_stalker_telegraph, st_ox, st_oz, _, _, _) = st.entities.active_stalker_telegraph()
+    if !was_stalker_telegraph &&
+      now_stalker_telegraph &&
+      !saw_stalker_telegraph_hint {
+      st.push_audio("stalker_telegraph", st_ox, p.y + EYE_HEIGHT, st_oz)
     }
     st.observe_prospector_inventory()
     // Decay and expire gameplay cue captions (`SCG-015`)
@@ -2857,7 +3247,7 @@ pub fn mc_set_time(tod : Double) -> Unit {
 #export_name("mc_current_ost_track")
 pub fn mc_current_ost_track() -> String {
   let st = get_or_init_state()
-  let (_, ost_track) = compute_ost_track(st)
+  let (_, _, ost_track, _) = compute_ost_track(st)
   ost_track
 }
 
@@ -2891,6 +3281,8 @@ pub fn mc_break() -> Int32 {
     ) &&
     !can_break_container_safely(st, ray.block_id, ray.bx, ray.by, ray.bz) {
     refuse_full_container_break(st, ray.block_id)
+    st.mining.reset()
+    reset_mining_cue_state(st)
     return 0
   }
   if @survival.mode_instant_break(st.mode) {
@@ -2904,11 +3296,21 @@ pub fn mc_break() -> Int32 {
         w.break_door_pair(ray.bx, ray.by + 1, ray.bz)
       }
     }
+    mark_voxel_dirty_with_neighbors(st, ray.bx, ray.bz)
+    reset_mining_cue_state(st)
     complete_block_break(st, broken, ray.bx, ray.by, ray.bz, [])
     broken
   } else {
     st.break_held = true
     @survival.begin_mining(st.mining, st.inv, p.selected_slot, ray)
+    emit_mining_progress_cue(
+      st,
+      ray.block_id,
+      ray.bx,
+      ray.by,
+      ray.bz,
+      st.mining.stage,
+    )
     ray.block_id
   }
 }
@@ -2964,6 +3366,7 @@ pub fn mc_place() -> Int32 {
   if !placed_ok {
     return 0
   }
+  mark_voxel_dirty(st, pv.target_x, pv.target_z)
   if @survival.mode_consumes_placed(st.mode) {
     let _ = st.inv.consume_one(slot)
   }
@@ -2990,6 +3393,42 @@ pub fn mc_place_explicit() -> Int32 {
 #export_name("mc_dirty_count")
 pub fn mc_dirty_count() -> Int32 {
   get_or_init_state().world.dirty_count()
+}
+
+///|
+/// `SC2-NAV-013` export: Monotonic voxel mutation generation counter so autosave avoids
+/// full 602k-voxel hashing on unchanged ticks.
+#export_name("mc_voxel_dirty_gen")
+pub fn mc_voxel_dirty_gen() -> Int32 {
+  get_or_init_state().voxel_dirty_gen
+}
+
+///|
+/// `SC2-NAV-013` export: Count of chunks marked mutated in `dirty_chunk_mask`.
+#export_name("mc_dirty_chunk_count")
+pub fn mc_dirty_chunk_count() -> Int32 {
+  popcount_u64(get_or_init_state().dirty_chunk_mask)
+}
+
+///|
+/// `SC2-NAV-007` export: Current monotonic navigation input ownership epoch.
+#export_name("mc_nav_epoch")
+pub fn mc_nav_epoch() -> Int32 {
+  nav_input_epoch.val
+}
+
+///|
+/// `SC2-NAV-011` export: Arm the 220 ms post-unlock Escape routing guard on pointer-lock exit.
+#export_name("mc_arm_escape_guard")
+pub fn mc_arm_escape_guard(now_ms : Double) -> Double {
+  get_or_init_state().kbd.arm_escape_unlock_guard(now_ms)
+}
+
+///|
+/// `SC2-NAV-011` export: Check whether the 220 ms Escape routing guard is active at `now_ms`.
+#export_name("mc_escape_guard_active")
+pub fn mc_escape_guard_active(now_ms : Double) -> Bool {
+  get_or_init_state().kbd.is_escape_guarded(now_ms)
 }
 
 ///|
@@ -3077,22 +3516,65 @@ pub fn mc_mesh_buffer(kind : Int32) -> Float32Buf {
 }
 
 ///|
-/// v2 export 2: Set hold-to-break input state and return current crack stage (`0..4`, `SC2-009`, `SCG-012`).
-/// When `combat_press_locked` is active (e.g. after glancing off an invulnerable mob),
-/// holding the button stays in combat and refuses to mine until the press is released.
+/// v2 export 2: Set hold-to-break input state and return current crack stage (`0..4`, `SC2-009`, `SCG-012`, `SC2-SFX-003`).
+/// Unconditionally clears `combat_press_locked` on release (`held == false`).
+/// When unlocked and holding break on a solid breakable voxel in Survival, emits immediate
+/// stage-0 mining contact SFX on frame 0 without waiting for stage 1.
 #export_name("mc_set_break_held")
 pub fn mc_set_break_held(held : Bool) -> Int32 {
   let st = get_or_init_state()
+  if !held {
+    st.combat_press_locked = false
+    let _ = apply_combat_mining_dispatch(st, 0, 0, 0, 0)
+    st.break_held = false
+    st.mining.reset()
+    reset_mining_cue_state(st)
+    return 0
+  }
+  if st.vitals.dead {
+    st.break_held = false
+    st.mining.reset()
+    reset_mining_cue_state(st)
+    return 0
+  }
   let (_, mining_ok, _) = apply_combat_mining_dispatch(
     st,
-    if held { 1 } else { 0 },
+    1,
     if st.combat_press_locked { 1 } else { 0 },
     0,
     0,
   )
   st.break_held = mining_ok != 0
   if mining_ok == 0 {
+    reset_mining_cue_state(st)
     return 0
+  }
+  if !@survival.mode_instant_break(st.mode) {
+    let ray = @physics.raycast_player(st.world, st.player, RAY_MAX_DIST)
+    if ray.hit && @world.block_is_breakable(ray.block_id) {
+      if (
+          ray.block_id == @world.BLOCK_CHEST ||
+          ray.block_id == @world.BLOCK_FURNACE
+        ) &&
+        !can_break_container_safely(st, ray.block_id, ray.bx, ray.by, ray.bz) {
+        refuse_full_container_break(st, ray.block_id)
+        st.mining.reset()
+        reset_mining_cue_state(st)
+        return 0
+      }
+      @survival.begin_mining(st.mining, st.inv, st.player.selected_slot, ray)
+      emit_mining_progress_cue(
+        st,
+        ray.block_id,
+        ray.bx,
+        ray.by,
+        ray.bz,
+        st.mining.stage,
+      )
+    } else {
+      st.mining.reset()
+      reset_mining_cue_state(st)
+    }
   }
   st.mining.stage
 }
@@ -3150,6 +3632,7 @@ pub fn mc_use() -> Int32 {
         }
       }
       if w.toggle_door(ray.bx, ray.by, ray.bz) {
+        mark_voxel_dirty(st, ray.bx, ray.bz)
         st.push_audio(
           "ui_click",
           ray.bx.to_double() + 0.5,
@@ -3221,9 +3704,10 @@ pub fn mc_use() -> Int32 {
 }
 
 ///|
-/// v2 export 5: Melee attack against the closest mob within 3 blocks (`SC2-012`, `SCG-012`);
-/// classifies HitDealt vs GlancedInvuln vs NoTarget via `@formal_kernels.combat_mining_dispatch`
-/// so hitting an invulnerable mob locks the press in combat with zero mining progress on blocks behind it.
+/// v2 export 5: Melee attack against the closest mob within 3 blocks (`SC2-012`, `SCG-012`, `SC2-SFX-002`);
+/// classifies HitDealt vs GlancedInvuln vs NoTarget via `@formal_kernels.combat_mining_dispatch`.
+/// Always emits `"combat_swing"` on air swing, `"combat_glance"` on invulnerable glance,
+/// and `"hurt_impact"` on clean damage hit.
 #export_name("mc_attack")
 pub fn mc_attack() -> Int32 {
   let st = get_or_init_state()
@@ -3244,18 +3728,38 @@ pub fn mc_attack() -> Int32 {
   if glance != 0 {
     st.last_attack_outcome = "glance"
     st.set_hud_message("Glancing blow")
-    if audio_hint is Some(h) {
-      st.push_audio(h.cue, h.x, h.y, h.z)
+    match audio_hint {
+      Some(h) => st.push_audio("combat_glance", h.x, h.y, h.z)
+      None =>
+        st.push_audio(
+          "combat_glance",
+          st.player.x,
+          st.player.y + EYE_HEIGHT,
+          st.player.z,
+        )
     }
     0
   } else if next_lock != 0 && mining_ok == 0 {
     st.last_attack_outcome = "hit"
-    if audio_hint is Some(h) {
-      st.push_audio(h.cue, h.x, h.y, h.z)
+    match audio_hint {
+      Some(h) => st.push_audio("hurt_impact", h.x, h.y, h.z)
+      None =>
+        st.push_audio(
+          "hurt_impact",
+          st.player.x,
+          st.player.y + EYE_HEIGHT,
+          st.player.z,
+        )
     }
     dealt_dmg
   } else {
     st.last_attack_outcome = "none"
+    st.push_audio(
+      "combat_swing",
+      st.player.x,
+      st.player.y + EYE_HEIGHT,
+      st.player.z,
+    )
     0
   }
 }
@@ -3702,12 +4206,24 @@ pub fn mc_audio_events() -> String {
 #export_name("mc_respawn")
 pub fn mc_respawn() -> String {
   let st = get_or_init_state()
+  st.combat_press_locked = false
   if !st.vitals.dead {
     return serialize_hud(st)
   }
   st.vitals.respawn(st.player, st.world)
+  st.kbd.cancel_held_input()
   st.mining.reset()
+  reset_mining_cue_state(st)
   st.break_held = false
+  st.combat_press_locked = false
+  let _ = advance_nav_epoch(st)
+  st.effective_ost_biome = biome_to_id(
+    @world.biome_at(
+      st.world.seed,
+      @math.floor(st.player.x).to_int(),
+      @math.floor(st.player.z).to_int(),
+    ),
+  )
   st.open_screen = ""
   st.open_pos = None
   st.spawn_grace_ms = 12000
@@ -4312,25 +4828,124 @@ pub fn mc_chunk_visible(
 }
 
 ///|
-/// Camera controller export 1: Snap yaw & pitch immediately.
+/// Shared epoch-checked camera delta pipeline (`SC2-NAV-001`, `SC2-NAV-007`, `SC2-NAV-009`, `SC2-NAV-012`):
+/// routes samples through `@formal_kernels.nav_zero_sample_step` and `@formal_kernels.nav_frame_heading`
+/// and publishes bounded same-frame heading immediately before `mc_step` physics runs.
+fn apply_cam_mouse_delta_with_epoch(
+  dx : Double,
+  dy : Double,
+  locked : Bool,
+  now_ms : Double,
+  sens_scale : Double,
+  invert_y : Bool,
+  sample_epoch : Int32,
+) -> Bool {
+  let c = cam_ctrl.val
+  let finite = !dx.is_nan() &&
+    !dx.is_inf() &&
+    !dy.is_nan() &&
+    !dy.is_inf() &&
+    !now_ms.is_nan() &&
+    !now_ms.is_inf() &&
+    !sens_scale.is_nan() &&
+    !sens_scale.is_inf()
+  if !finite {
+    return false
+  }
+  if sample_epoch != nav_input_epoch.val {
+    return false
+  }
+  let raw_dx_i = delta_to_step_int(dx)
+  let raw_dy_i = delta_to_step_int(dy)
+  let in_grace = locked && now_ms < c.pointer_lock_grace_until_ms
+  let drop_flag = if locked { c.drop_next_locked_move } else { false }
+  let (clamped_dx_i, clamped_dy_i, next_drop, accepted) = @formal_kernels.nav_zero_sample_step(
+    raw_dx_i, raw_dy_i, finite, in_grace, drop_flag,
+  )
+  if locked {
+    c.drop_next_locked_move = next_drop
+  }
+  if !accepted {
+    return false
+  }
+  let cur_yaw = wrap_yaw_rad(c.target_yaw)
+  let cur_pitch = clamp_d(c.target_pitch, -MAX_PITCH, MAX_PITCH)
+  let cur_yaw_mrad = @math.round(cur_yaw * 1000.0).to_int()
+  let cur_pitch_mrad = @math.round(cur_pitch * 1000.0).to_int()
+  let base_sens = if locked {
+    @render_math.BASE_LOOK_SENSITIVITY
+  } else {
+    @render_math.BASE_DRAG_SENSITIVITY
+  }
+  let eff_sens = clamp_d(sens_scale, 0.0, 5.0) * base_sens
+  let sens_mrad_raw = @math.round(eff_sens * 1000.0).to_int()
+  let sens_mrad = if sens_mrad_raw < 1 {
+    1
+  } else if sens_mrad_raw > 10 {
+    10
+  } else {
+    sens_mrad_raw
+  }
+  let (_, _, epoch_ok) = @formal_kernels.nav_frame_heading(
+    cur_yaw_mrad,
+    cur_pitch_mrad,
+    clamped_dx_i,
+    clamped_dy_i,
+    sens_mrad,
+    invert_y,
+    sample_epoch,
+    nav_input_epoch.val,
+  )
+  if !epoch_ok {
+    return false
+  }
+  let max_px = if in_grace { 120.0 } else { @render_math.MAX_LOCKED_DELTA_PX }
+  let fdx = clamp_d(dx, -max_px, max_px)
+  let fdy = clamp_d(dy, -max_px, max_px)
+  let y_sign = if invert_y { -1.0 } else { 1.0 }
+  let next_yaw = wrap_yaw_rad(cur_yaw - fdx * eff_sens)
+  let next_pitch = clamp_d(
+    cur_pitch - fdy * eff_sens * y_sign,
+    -MAX_PITCH,
+    MAX_PITCH,
+  )
+  c.set_angles(next_yaw, next_pitch)
+  if engine_state.val is Some(st) {
+    st.player.yaw = next_yaw
+    st.player.pitch = next_pitch
+  }
+  true
+}
+
+///|
+/// Camera controller export 1: Snap bounded yaw & pitch immediately.
 #export_name("mc_cam_set_angles")
 pub fn mc_cam_set_angles(yaw : Double, pitch : Double) -> Unit {
-  cam_ctrl.val.set_angles(yaw, pitch)
+  let ny = wrap_yaw_rad(yaw)
+  let np = clamp_d(pitch, -MAX_PITCH, MAX_PITCH)
+  cam_ctrl.val.set_angles(ny, np)
+  if engine_state.val is Some(st) {
+    st.player.yaw = ny
+    st.player.pitch = np
+  }
 }
 
 ///|
 /// Camera controller export 2: Notify pointer lock acquired/released.
 #export_name("mc_cam_pointer_lock")
 pub fn mc_cam_pointer_lock(locked : Bool, now_ms : Double) -> Unit {
+  let c = cam_ctrl.val
   if locked {
-    cam_ctrl.val.on_pointer_lock_acquired(now_ms)
+    c.on_pointer_lock_acquired(now_ms)
   } else {
-    cam_ctrl.val.on_pointer_lock_released()
+    c.on_pointer_lock_released()
+    c.set_angles(wrap_yaw_rad(c.yaw), clamp_d(c.pitch, -MAX_PITCH, MAX_PITCH))
   }
 }
 
 ///|
-/// Camera controller export 3: Apply pointer-locked or drag mouse delta.
+/// Camera controller export 3: Apply pointer-locked or drag mouse delta in the active nav epoch
+/// and publish same-frame heading immediately before physics runs.
 #export_name("mc_cam_mouse_delta")
 pub fn mc_cam_mouse_delta(
   dx : Double,
@@ -4340,17 +4955,39 @@ pub fn mc_cam_mouse_delta(
   sens_scale : Double,
   invert_y : Bool,
 ) -> Bool {
-  if locked {
-    cam_ctrl.val.apply_locked_mouse_delta(dx, dy, now_ms, sens_scale, invert_y)
-  } else {
-    cam_ctrl.val.apply_drag_delta(dx, dy, sens_scale, invert_y)
-  }
+  apply_cam_mouse_delta_with_epoch(
+    dx,
+    dy,
+    locked,
+    now_ms,
+    sens_scale,
+    invert_y,
+    nav_input_epoch.val,
+  )
 }
 
 ///|
-/// Camera controller export 4: Apply immediate 1:1 raw look angles (zero smoothing lag
-/// for simultaneous W+mouse/touchpad Minecraft navigation) and advance head-bob,
-/// landing dip, and sprint FOV. Returns `[current_fov_deg, bob_x, bob_y, landing_dip]`.
+/// Camera controller export 3b: Apply pointer-locked or drag mouse delta tagged with `sample_epoch`,
+/// rejecting stale samples from prior `nav_reset_epoch` generations (`SC2-NAV-007`).
+#export_name("mc_cam_mouse_delta_epoch")
+pub fn mc_cam_mouse_delta_epoch(
+  dx : Double,
+  dy : Double,
+  locked : Bool,
+  now_ms : Double,
+  sens_scale : Double,
+  invert_y : Bool,
+  sample_epoch : Int32,
+) -> Bool {
+  apply_cam_mouse_delta_with_epoch(
+    dx, dy, locked, now_ms, sens_scale, invert_y, sample_epoch,
+  )
+}
+
+///|
+/// Camera controller export 4: Publish bounded same-frame heading immediately (zero smoothing lag)
+/// before `mc_step` physics runs and advance head-bob, landing dip, and sprint FOV.
+/// Returns `[current_fov_deg, bob_x, bob_y, landing_dip]`.
 #export_name("mc_cam_step")
 pub fn mc_cam_step(
   dt_sec : Double,
@@ -4365,7 +5002,13 @@ pub fn mc_cam_step(
 ) -> Float32Buf {
   let c = cam_ctrl.val
   c.set_base_fov(base_fov_deg)
-  c.set_angles(c.target_yaw, c.target_pitch)
+  let ny = wrap_yaw_rad(c.target_yaw)
+  let np = clamp_d(c.target_pitch, -MAX_PITCH, MAX_PITCH)
+  c.set_angles(ny, np)
+  if engine_state.val is Some(st) {
+    st.player.yaw = ny
+    st.player.pitch = np
+  }
   c.step_motion(
     dt_sec, can_move, on_ground, flying, in_water, sprinting, h_speed, est_vy,
   )
@@ -4915,7 +5558,30 @@ pub fn mc_audio_plan_cue(
     }
     "place" => m.plan_place(arg_int, pos~)
     "splash" => m.plan_splash(entering=arg_int != 0, pos~)
-    "land" => m.plan_land(impact_speed=g)
+    "land" => {
+      let (ground_block, in_water) = if arg_int > 0 {
+        (arg_int, arg_int == @world.BLOCK_WATER)
+      } else {
+        match engine_state.val {
+          Some(st) =>
+            if st.player.in_water {
+              (@world.BLOCK_WATER, true)
+            } else {
+              (supporting_ground_block(st.world, st.player), false)
+            }
+          None => (@world.BLOCK_GRASS, false)
+        }
+      }
+      let is_water_land = in_water || ground_block == @world.BLOCK_WATER
+      let (base_cue, land_rate, land_scale) = @audio_kernel.land_cue_params(g)
+      let land_cue = if base_cue == "hurt_impact" {
+        "hurt_impact"
+      } else {
+        @audio_kernel.footstep_cue_for_block(ground_block, is_water_land)
+      }
+      let eff_rate = if playback_rate > 0.0 { r } else { land_rate }
+      m.plan_cue(land_cue, playback_rate=eff_rate, gain_scale=land_scale, pos~)
+    }
     "slot" => m.plan_slot()
     "ui_click" => m.plan_ui_click()
     "craft" => m.plan_craft()
@@ -4938,6 +5604,9 @@ pub fn mc_audio_plan_cue(
 
 ///|
 /// Audio kernel export 8: Footstep stride accumulator or rate-limited step.
+/// Resolves actual `supporting_ground_block` when `ground_block_id <= 0` so material
+/// routing always matches grass/dirt (`step_grass`), sand (`step_sand`), stone (`step_stone`),
+/// or water (`step_water`).
 #export_name("mc_audio_footstep")
 pub fn mc_audio_footstep(
   horiz_dist : Double,
@@ -4951,15 +5620,29 @@ pub fn mc_audio_footstep(
   sprinting : Bool,
 ) -> String {
   let m = audio_mixer.val
+  let resolved_block = if ground_block_id > 0 {
+    ground_block_id
+  } else {
+    match engine_state.val {
+      Some(st) => supporting_ground_block(st.world, st.player)
+      None => @world.BLOCK_GRASS
+    }
+  }
+  let eff_in_water = in_water || resolved_block == @world.BLOCK_WATER
   let planned = if rate_limited {
-    m.play_step(now_ms, in_water~, sprinting~, ground_block_id~)
+    m.play_step(
+      now_ms,
+      in_water=eff_in_water,
+      sprinting~,
+      ground_block_id=resolved_block,
+    )
   } else {
     m.update_footsteps(
       horiz_dist,
-      in_water~,
+      in_water=eff_in_water,
       on_ground~,
       flying~,
-      ground_block_id~,
+      ground_block_id=resolved_block,
       active~,
     )
   }

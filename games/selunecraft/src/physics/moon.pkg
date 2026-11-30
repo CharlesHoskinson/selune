@@ -1,4 +1,5 @@
 import {
+  "hoskinson/selunecraft/src/formal_kernels",
   "hoskinson/selunecraft/src/world",
   "moonbitlang/core/math",
 }
