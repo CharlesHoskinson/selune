@@ -76,3 +76,10 @@ Append-only chronological log of Selune milestones, audits, decisions, and wiki 
 - Prospector’s Camp took a new Survival world from supplies to a mined Moonsteel block. Held gear poses and tool drops rendered. Wall placement used the actual hit face.
 - MoonBit discharged the new torch support-index contract. Browser checks covered audio entry, supported mounts, gear and save isolation.
 - Added a comparative survival feature diff and a proposed OpenSpec change with 20 traceable EARS requirements.
+
+## [2026-11-30 13:22] ingest | Ingest Selune v0.3.0 OpenSpec handoff and 15-cell plan
+
+- Imported `openspec/changes/selune-v030/` (79 requirements, 86 scenarios, 146 MARS rows with 62 open model and 79 open implementation obligations, 0 diagnostics, measured) and compiled `selune-v030-spec` in `llm-wiki/wiki/sources/selune-v030-spec.md`.
+- Built and hydrated unified Dreamscape knowledge graph `ws-selune-v030` (11 classes, 14 relations, 292 nodes, 612 edges, 0 isolated, measured on RAM tmpfs projection) covering every requirement, MARS obligation, goal, checklist task, and all 15 disjoint cells.
+- Staged and checkpointed `PLAN-15-CELLS.md` and `GOALS.json` on the Dreamscape RAM drive (`/mnt/ai-scratch/workspaces/selune-v030-plan`, `ckpt-000001`).
+- Next: freeze Phase 0 shared interfaces (`libs/crypto_types/`, `specs/crypto/`), lint all 15 `tokenoptimizer` briefs, start the 5-minute checklist/goal heartbeat loop, and launch Wave 1 cells.

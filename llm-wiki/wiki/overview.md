@@ -2,8 +2,8 @@
 title: Selune Knowledge Base Overview
 type: overview
 tags: selune, overview, index, architecture, verification, llm-wiki
-sources: CONTRACTS.md; toolchain.lock; docs/TOOLCHAIN-FACTS.md; docs/ARCHITECTURE-INFRASTRUCTURE.md; docs/MARS.md; docs/DEVEX-ONBOARDING.md; design/DESIGN.md; mars-next/SUMMARY.md; mars-next/spec/MARS-1.0-SPEC.md; games/selunecraft/PLAYTEST-REPORT.md; THIRD_PARTY_NOTICES.md; docs/WIKI-LLM-WORKFLOW.md
-last_updated: 2026-11-29
+sources: CONTRACTS.md; toolchain.lock; docs/TOOLCHAIN-FACTS.md; docs/ARCHITECTURE-INFRASTRUCTURE.md; docs/MARS.md; docs/DEVEX-ONBOARDING.md; design/DESIGN.md; mars-next/SUMMARY.md; mars-next/spec/MARS-1.0-SPEC.md; games/selunecraft/PLAYTEST-REPORT.md; THIRD_PARTY_NOTICES.md; docs/WIKI-LLM-WORKFLOW.md; openspec/changes/selune-v030/proposal.md; openspec/changes/selune-v030/PLAN-15-CELLS.md
+last_updated: 2026-11-30
 ---
 
 ## What Selune Is
@@ -35,4 +35,4 @@ This `llm-wiki/` directory is Selune's compiled, deterministic, optional knowled
 ## Syntheses and Primary Sources
 
 - Status and governance: [[WorkstreamStatus]], [[OpenOwnerQuestions]], [[WikiLlmBestPractices]].
-- Ingested sources (12 canonical repo files): [[contracts]], [[toolchain-lock]], [[toolchain-facts]], [[architecture-infrastructure]], [[mars-guide]], [[devex-onboarding]], [[design-system]], [[mars-next-summary]], [[mars-1-0-spec]], [[selunecraft-playtest-report]], [[third-party-notices]], and [[wiki-llm-workflow]].
+- Ingested sources (13 source pages): [[contracts]], [[toolchain-lock]], [[toolchain-facts]], [[architecture-infrastructure]], [[mars-guide]], [[devex-onboarding]], [[design-system]], [[mars-next-summary]], [[mars-1-0-spec]], [[selunecraft-playtest-report]], [[third-party-notices]], [[wiki-llm-workflow]], and [[selune-v030-spec]].

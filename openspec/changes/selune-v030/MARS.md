@@ -1,0 +1,13 @@
+# Selûne v0.3.0 evidence obligations
+
+The release ledger binds all 79 EARS statements to stable UUIDs and exact statement digests. The 29 crypto statements, owners, priorities, and implementation row names carry over from the existing crypto ledger. The nine v0.4.0 clauses keep their original bindings. [Release ledger](obligations.mars), [EARS identity manifest](requirements.json), [source index](requirement-sources.tsv)
+
+The ledger contains 79 implementation obligations and 62 separate model obligations. Five implementation rows cover the bounded signing fixture and pin its exact MoonBit symbols. The other implementation rows await evidence from the production candidate. A model obligation names a scoped behavioral claim and needs its own proof and audit.
+
+`ALG-006`–`ALG-010` add five implementation and seven model obligations. Trace checker soundness and completeness have separate rows. Contextual replacement and relational privacy transfer have separate rows. These obligations draw on the Agda sources and remain open for Selûne's chosen profiles. [Pinned lineage](references/AGDA-CONTRACTDSL-LEIOS.md)
+
+The native checker exercises the pinned ledger and signing Quint fixtures. Their historical TLC records preserve the bounded runs. The signing model and MoonBit tests use a single in-memory journal. Dreamscape multi-tenancy has declared model obligations for issuance, revocation, fencing, migration, and publication. Its model and production evidence remain open. [Verification inputs](verification/inputs.sha256)
+
+Run `./verify-mars.sh` to compare every manifest statement with OpenSpec, verify artifact pins and native bindings, and confirm source coverage. Use `--exercise` in a capped scope to rerun the Quint fixtures. The input check also pins the generated phase module imported by the signing fixture. Use `mars1 status obligations.mars --fresh --audit --json` to inspect the proof closure and outstanding rows. A release gate reads `release_ready` from that report.
+
+The current result is complete source coverage with all proof obligations open. Both Quint witnesses were reached. The exercise confirmed the full invariant matrix for four deliberate mutants. Drift controls detected edits to a source statement, an OpenSpec file, the imported Quint phase module, and the pinned MoonBit fixture. [Fresh check](../../../out/validation/selune-v030-mars-check.json), [Coverage](../../../out/validation/selune-v030-mars-coverage.json), [Exercise](../../../out/validation/selune-v030-mars-exercise.json), [Drift controls](../../../out/validation/selune-v030-mars-drift-controls.json), [Audited status](../../../out/validation/selune-v030-mars-status.json)

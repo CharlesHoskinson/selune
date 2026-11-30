@@ -1,0 +1,558 @@
+{
+  "version": 1,
+  "requirements": [
+    {
+      "id": "SCR-001",
+      "uid": "6c8121d3-1151-4879-9ac5-fea58d7b5546",
+      "statement": "The native provider SHALL restrict node access to secret operations to opaque key handles.",
+      "statement_digest": "sha256-ears-utf8-v1:66d90bf619a0365fedc34e44e66eac8d79ef897153162f1d194e8930cab1b1f8",
+      "specification": "specs/crypto-foundation/spec.md#requirement-scr-001-secret-handles"
+    },
+    {
+      "id": "SCR-002",
+      "uid": "f6b3171c-c7a1-4aff-8f07-c6df7500dd51",
+      "statement": "When a target executes a secret primitive, the release gate SHALL require its target-specific constant-time evidence.",
+      "statement_digest": "sha256-ears-utf8-v1:020933f4481266c55e5afa40f3940fd170de02ca1a1a5876caecb6a986091abf",
+      "specification": "specs/crypto-foundation/spec.md#requirement-scr-002-constant-time-release-evidence"
+    },
+    {
+      "id": "SCR-004",
+      "uid": "868b7c00-1194-46b0-9b62-20a2c9292f4d",
+      "statement": "The limb library SHALL implement exact widening multiplication, addition with carry and subtraction with borrow.",
+      "statement_digest": "sha256-ears-utf8-v1:015c586e1f8cb1d8d83362418ecc495e72a53dc7f6c77c2042c79acf80e05c25",
+      "specification": "specs/crypto-foundation/spec.md#requirement-scr-004-wide-arithmetic"
+    },
+    {
+      "id": "SCR-007",
+      "uid": "c34e9aa5-c53f-42d3-9352-4fb63f038fc5",
+      "statement": "The consensus package gate SHALL reject every undeclared runtime capability in the transitive dependency graph.",
+      "statement_digest": "sha256-ears-utf8-v1:5db183a458e388db51ac1a3a8e77a0198205569e0f5506f1f85808fc91de2421",
+      "specification": "specs/crypto-foundation/spec.md#requirement-scr-007-consensus-capabilities"
+    },
+    {
+      "id": "SCR-008",
+      "uid": "cf98b6b3-54da-4298-a286-886833abe178",
+      "statement": "For identical protocol inputs, the deterministic package SHALL produce identical bytes and stable error codes on all supported targets.",
+      "statement_digest": "sha256-ears-utf8-v1:493d4bc186de23a5d583a4107c645250b5c01e5e74995608f0c1a559037e6a02",
+      "specification": "specs/crypto-foundation/spec.md#requirement-scr-008-cross-target-determinism"
+    },
+    {
+      "id": "SCR-009",
+      "uid": "4702ef1d-3ece-497b-b1d2-069c8253aeb0",
+      "statement": "When a contract reaches a protocol resource limit, the consensus VM SHALL return the specified trap without committing writes.",
+      "statement_digest": "sha256-ears-utf8-v1:93ea37ff11b5c576aef65071e74650a0c2e3974f763ce740b61427b7bac0fa6e",
+      "specification": "specs/crypto-foundation/spec.md#requirement-scr-009-metered-wasm"
+    },
+    {
+      "id": "SCR-014",
+      "uid": "ea983f82-3b4f-4fba-8e83-7af36a7a286b",
+      "statement": "Given a versioned replay file, the simulator SHALL reproduce the same normalized trace and invariant verdict.",
+      "statement_digest": "sha256-ears-utf8-v1:16c55d199db9d6ec67d1e8d135b86c1af37069634e1d86bc86d0b2c459ac5ced",
+      "specification": "specs/crypto-foundation/spec.md#requirement-scr-014-deterministic-effects-and-replay"
+    },
+    {
+      "id": "SCR-015",
+      "uid": "47f96483-c33d-4240-8eea-303cc529297b",
+      "statement": "When a fault occurs, the node SHALL preserve safety invariants and keep queues within their configured bounds.",
+      "statement_digest": "sha256-ears-utf8-v1:12ce9a365805512552758a07b1b3e6c83e45d2d5911722451beb481a88e92a65",
+      "specification": "specs/crypto-foundation/spec.md#requirement-scr-015-crash-recovery-and-bounded-concurrency"
+    },
+    {
+      "id": "SCR-016",
+      "uid": "d0379cc1-819e-4706-928f-deb3226895b4",
+      "statement": "The native FFI adapter SHALL confine every borrowed byte view to its synchronous foreign call.",
+      "statement_digest": "sha256-ears-utf8-v1:3dc15df81b66c26ded87b346df86d654cff804af220b50d4ce8b0bb683037821",
+      "specification": "specs/crypto-foundation/spec.md#requirement-scr-016-scoped-foreign-byte-access"
+    },
+    {
+      "id": "SCR-017",
+      "uid": "0570561e-5e7d-47ae-a7db-fad4bbad1df1",
+      "statement": "When the canonical decoder accepts bytes, its encoder SHALL reproduce those bytes exactly.",
+      "statement_digest": "sha256-ears-utf8-v1:d9aa0ba2044ab97b0355129092c845bdf94fdc8557d12477e73d6b4686f00c29",
+      "specification": "specs/crypto-foundation/spec.md#requirement-scr-017-canonical-encoding-and-transcripts"
+    },
+    {
+      "id": "SCR-018",
+      "uid": "235a7318-a529-4d58-b8d6-665ef66584ae",
+      "statement": "When the state store opens a committed version, it SHALL verify that reads and proofs match its declared root.",
+      "statement_digest": "sha256-ears-utf8-v1:b50be2898b691d36f2c25839d887f56eee76d23a7d09d5f0fe41cbb0a4cf75a7",
+      "specification": "specs/crypto-foundation/spec.md#requirement-scr-018-authenticated-state"
+    },
+    {
+      "id": "SCR-022",
+      "uid": "5c41eb58-7103-4cde-896b-f797a6c8b44f",
+      "statement": "The key provider SHALL enforce each key's allowed operations and export policy.",
+      "statement_digest": "sha256-ears-utf8-v1:776264f554b072ec8ae0f539aa837f996c7cbdc52abfe2f3af05e7aa778d3a8f",
+      "specification": "specs/crypto-foundation/spec.md#requirement-scr-022-key-provider-isolation"
+    },
+    {
+      "id": "SCR-023",
+      "uid": "022f0be0-6179-4a58-8b30-25b4a3e7ffa9",
+      "statement": "The release gate SHALL require digest-bound build provenance and passing checks for every selected target.",
+      "statement_digest": "sha256-ears-utf8-v1:0fc55306e1389ebd00f583b5e9bb5b7ddfae9ac52cad22cf2d53301c9628125f",
+      "specification": "specs/crypto-assurance/spec.md#requirement-scr-023-release-audit-and-reproducibility"
+    },
+    {
+      "id": "SCR-010",
+      "uid": "ad848375-fe7b-4173-9072-de651f175bce",
+      "statement": "When moon prove runs, Selûne SHALL bind per-goal verdicts to the exact inputs and transitive proof dependencies.",
+      "statement_digest": "sha256-ears-utf8-v1:35f1aa82b861ab8611194045f557825c71e3247d6a4a68eee5311b24d2fcaf8a",
+      "specification": "specs/crypto-assurance/spec.md#requirement-scr-010-proof-receipts-and-verdicts"
+    },
+    {
+      "id": "SCR-024",
+      "uid": "e3d51721-7cbd-46d7-975e-a9052a6e25e6",
+      "statement": "Given an ordered block and its expected parent, the coordinator SHALL select one canonical outcome per slot in block order.",
+      "statement_digest": "sha256-ears-utf8-v1:cfa5c85ce6a7a036139c3d43a2d57c8da03d62cdfc81684ed660be79dd6651ff",
+      "specification": "specs/crypto-execution/spec.md#requirement-scr-024-ordered-transaction-authority"
+    },
+    {
+      "id": "SCR-025",
+      "uid": "23c0055c-6319-456e-bb7a-a237a24dd9d3",
+      "statement": "The execution API SHALL use package-abstract types to restrict construction of authoritative stage values.",
+      "statement_digest": "sha256-ears-utf8-v1:7b0bfe39b7fe920e66b7d9aae5de90d0b7f87c153eb393caef6b38dc8a6f40b9",
+      "specification": "specs/crypto-execution/spec.md#requirement-scr-025-typed-stage-boundaries"
+    },
+    {
+      "id": "SCR-026",
+      "uid": "942980fb-02e0-468c-85fd-fae157a0e5d9",
+      "statement": "When a public precheck runs ahead of the cursor, it SHALL use only immutable inputs bound to the block profile and slot.",
+      "statement_digest": "sha256-ears-utf8-v1:227dea4d85675239d64b0000eeb051d36d21c7c5a700894118e89f313c2682f7",
+      "specification": "specs/crypto-execution/spec.md#requirement-scr-026-public-precheck-isolation"
+    },
+    {
+      "id": "SCR-027",
+      "uid": "9563cde3-4eb8-423a-8588-1d7ccc68ea16",
+      "statement": "When an attempt is eligible for reuse, the host SHALL record versions for every permitted point input and potential write target.",
+      "statement_digest": "sha256-ears-utf8-v1:3eacfbd7c7b788e928b024dc0300691616e2d531f29d8903b4c6e31d226c76d2",
+      "specification": "specs/crypto-execution/spec.md#requirement-scr-027-snapshot-dependency-completeness"
+    },
+    {
+      "id": "SCR-028",
+      "uid": "9b707348-3b94-4345-8e03-258bfff1451b",
+      "statement": "If a ready attempt is absent, stale or ineligible at the cursor, then the coordinator SHALL evaluate that slot against the current staged prefix.",
+      "statement_digest": "sha256-ears-utf8-v1:c0d08c19f1df76a5167feeaf1977922f6ccd0a00ff91d7f038f47d7e6bc83467",
+      "specification": "specs/crypto-execution/spec.md#requirement-scr-028-ordered-validation-and-fallback"
+    },
+    {
+      "id": "SCR-029",
+      "uid": "21b7ecb8-1b5b-41db-b3ef-6d27f2ed3b91",
+      "statement": "When the coordinator selects an outcome, it SHALL charge its protocol gas once and apply the block cap to the ordered total.",
+      "statement_digest": "sha256-ears-utf8-v1:1af68f97e5f0537363b1b4ef5b7ca4c1afc0f7918914154cc7b24d3c7b92e9d5",
+      "specification": "specs/crypto-execution/spec.md#requirement-scr-029-gas-and-fault-separation"
+    },
+    {
+      "id": "SCR-030",
+      "uid": "becdf602-2511-4ffe-82bc-c2952d68e9bb",
+      "statement": "The scheduler SHALL enforce item, byte, snapshot and work limits through completion or confirmed worker quiescence.",
+      "statement_digest": "sha256-ears-utf8-v1:89013b2a2dd565c3bd1c103335a6fd1f8ebb5cb12acbb6db5de46ef72ce11a2e",
+      "specification": "specs/crypto-execution/spec.md#requirement-scr-030-bounded-admission-and-drain"
+    },
+    {
+      "id": "SCR-031",
+      "uid": "8b8b47ca-ebfa-44d5-95af-4b24c3c50106",
+      "statement": "If a reply fails to match a live ticket, then the coordinator SHALL discard it without changing consensus state or gas.",
+      "statement_digest": "sha256-ears-utf8-v1:6f7e0d2bfa820668c95dcb047d474f52fefb30a6406b506ae083555ec3e89d5a",
+      "specification": "specs/crypto-execution/spec.md#requirement-scr-031-completion-identity"
+    },
+    {
+      "id": "SCR-032",
+      "uid": "5c4ea1f6-e673-4575-8c74-915529e28cf1",
+      "statement": "When a sealed block is published, the writer SHALL bind its durable state, root, receipt commitment, block identity and cursor to one atomic transaction.",
+      "statement_digest": "sha256-ears-utf8-v1:93d7fe20642dcca2a55625741d78192721d75fabfad6fddcef2d9299f55140e3",
+      "specification": "specs/crypto-execution/spec.md#requirement-scr-032-atomic-and-idempotent-publication"
+    },
+    {
+      "id": "SCR-033",
+      "uid": "25ff412c-a5e1-40c4-9920-f842cdb4c5cf",
+      "statement": "Given the same ordered block, parent and profile, every supported worker schedule SHALL match the serial reference observables.",
+      "statement_digest": "sha256-ears-utf8-v1:3559ae9552211237a62b866dd569b5bb9d02d423989d9f0f757a4276069a45cf",
+      "specification": "specs/crypto-execution/spec.md#requirement-scr-033-schedule-independent-conformance"
+    },
+    {
+      "id": "SCR-034",
+      "uid": "b491d742-be99-436e-ad8a-fd0823f7d947",
+      "statement": "Where speculative execution is enabled, the release gate SHALL require schedule parity, resource bounds and a measured benefit on the supported workload.",
+      "statement_digest": "sha256-ears-utf8-v1:fea154ca11c0dedf18bd9548a91664b158462041006b7903613f03f9db72c5f0",
+      "specification": "specs/crypto-execution/spec.md#requirement-scr-034-speculation-admission"
+    },
+    {
+      "id": "SCR-035",
+      "uid": "80ff06e2-fb89-4602-b4ce-5dbc45025251",
+      "statement": "While native signing is enabled, the node SHALL isolate its provider capacity and one-use operations from public worker retries and scheduling.",
+      "statement_digest": "sha256-ears-utf8-v1:9f40d1c95f30fc03b724ebff89e8c5084e22a88032ae5158e1f474d2f3fe746b",
+      "specification": "specs/crypto-execution/spec.md#requirement-scr-035-secret-provider-isolation"
+    },
+    {
+      "id": "SCR-036",
+      "uid": "663a6cdf-6c7f-4b08-9d51-dc721f5ae259",
+      "statement": "When an application submits an independent cryptographic job, the framework SHALL execute it under the selected provider's key, nonce and resource contract.",
+      "statement_digest": "sha256-ears-utf8-v1:92c18401e5f6e97fa449ff45b297d26ca8970bd243d61479c9dd1275a399c779",
+      "specification": "specs/crypto-execution/spec.md#requirement-scr-036-independent-cryptographic-jobs"
+    },
+    {
+      "id": "SCR-037",
+      "uid": "84b53920-7fbf-4de3-b95e-6a6d6a7c00bc",
+      "statement": "When processing a step, the session adapter SHALL bind it to the suite, session, round, role and transcript under the profile's recovery policy.",
+      "statement_digest": "sha256-ears-utf8-v1:b8ba81eede9f7e3f3ec8cfb1a555e657fd0853f08329cdb86c04747f738ea32b",
+      "specification": "specs/crypto-execution/spec.md#requirement-scr-037-distributed-protocol-sessions"
+    },
+    {
+      "id": "SCR-038",
+      "uid": "4fa016a4-27f9-46bd-8296-fffccb70dcbb",
+      "statement": "Given a ledger profile and an ordered block, the framework SHALL use the profile's deterministic transition and ordered publication contract.",
+      "statement_digest": "sha256-ears-utf8-v1:9d500102821fcc8a368e0a7b044871c242439b147dc56cc5a8171e9c81682289",
+      "specification": "specs/crypto-execution/spec.md#requirement-scr-038-ordered-ledger-profiles"
+    },
+    {
+      "id": "DMT-001",
+      "uid": "c04a859a-a3d8-44ee-8c60-eb7dce7f3465",
+      "statement": "When an authorized owner first activates an instance, Dreamscape SHALL pin one self-signed Master certificate and its ownership policy.",
+      "statement_digest": "sha256-ears-utf8-v1:27ca3cbf8ebd95d088cdf7d83684bf1a8372d5642ebc4b1fb2c02938268e6f4a",
+      "specification": "specs/dreamscape-certificate-authority/spec.md#requirement-dmt-001-owner-authorized-master-ca-bootstrap"
+    },
+    {
+      "id": "DMT-002",
+      "uid": "6f92bf1d-5e71-4527-bbcf-c0690095f484",
+      "statement": "While Dreamscape verifies requests, it SHALL have no access to the Master signing key or signer authorization.",
+      "statement_digest": "sha256-ears-utf8-v1:1f30b2e9e7ed4ed34c584b11c10825ba8d10f8ce17dbb6975bf8777980857b5f",
+      "specification": "specs/dreamscape-certificate-authority/spec.md#requirement-dmt-002-master-signer-isolation"
+    },
+    {
+      "id": "DMT-003",
+      "uid": "2ac67f78-8ff7-4876-a99c-90ea88f8e158",
+      "statement": "When a protected Team CA action requests approval, the signer SHALL require the configured number of distinct approvals.",
+      "statement_digest": "sha256-ears-utf8-v1:d8024e0f729b7f6b5bc4d37b2964fccb78020e44d651ab5f67c3260834d5dda6",
+      "specification": "specs/dreamscape-certificate-authority/spec.md#requirement-dmt-003-team-ca-approval-quorum"
+    },
+    {
+      "id": "DMT-004",
+      "uid": "2e35447a-938f-4136-a45f-a41146db02b5",
+      "statement": "When Dreamscape accepts a certificate chain, it SHALL validate the pinned anchor, DER profile and allowed role order.",
+      "statement_digest": "sha256-ears-utf8-v1:c93d9a9a59c586e627b6000f30bda1960bbfd26098132b3a11bf8596f08cd043",
+      "specification": "specs/dreamscape-certificate-authority/spec.md#requirement-dmt-004-pinned-certificate-chain-and-der-validation"
+    },
+    {
+      "id": "DMT-005",
+      "uid": "51814818-d76a-41d0-8c08-8da4949aff7f",
+      "statement": "When an issuer certifies a child, it SHALL restrict the child's namespaces, operations, validity and quotas to the issuer's effective authority.",
+      "statement_digest": "sha256-ears-utf8-v1:99373dd9692132b4db3779dd293b920a7a650b5ec46787bb306cecfecdf8f1fc",
+      "specification": "specs/dreamscape-certificate-authority/spec.md#requirement-dmt-005-child-certificate-attenuation"
+    },
+    {
+      "id": "DMT-006",
+      "uid": "f51cb80b-f23e-4471-81b3-8899dcea31fa",
+      "statement": "When a launcher starts a session, the issuer SHALL bind enrollment to a one-use launch intent and a proven session public key.",
+      "statement_digest": "sha256-ears-utf8-v1:2e324654b6e9a9eaf038cdba74f7edc3d5ec4ff3e9998320e8f2a82e7f4043d9",
+      "specification": "specs/dreamscape-certificate-authority/spec.md#requirement-dmt-006-one-use-session-enrollment"
+    },
+    {
+      "id": "DMT-007",
+      "uid": "591bbeb1-6d7e-4e57-be51-b9c8a09804cf",
+      "statement": "When a request reaches the service, it SHALL validate proof of possession against its peer, challenge, concrete target and canonical arguments.",
+      "statement_digest": "sha256-ears-utf8-v1:422a92724b7c237e61a441b985bb319652af0655130b20507e6b6a6e4a7ba548",
+      "specification": "specs/dreamscape-certificate-authority/spec.md#requirement-dmt-007-request-proof-of-possession"
+    },
+    {
+      "id": "DMT-008",
+      "uid": "86177604-e6a0-4b31-adeb-59d611f35813",
+      "statement": "When a mutation retries after interruption, Dreamscape SHALL resolve the request against its durable receipt or publication intent.",
+      "statement_digest": "sha256-ears-utf8-v1:de7e7e61d7fa7d64f30c2da2215565f0ff255c16e677ad54dad37304021811f8",
+      "specification": "specs/dreamscape-certificate-authority/spec.md#requirement-dmt-008-durable-mutation-retry"
+    },
+    {
+      "id": "DMT-009",
+      "uid": "f734936e-9117-4cb9-8e02-254f62671c1d",
+      "statement": "When an operation requires owner approval, Dreamscape SHALL consume one valid approval of the live reviewed plan before publication.",
+      "statement_digest": "sha256-ears-utf8-v1:45fcd05a44175524357449d0fb0caa9f815701ec66913ac14cb3891358384372",
+      "specification": "specs/dreamscape-certificate-authority/spec.md#requirement-dmt-009-exact-owner-approval"
+    },
+    {
+      "id": "DMT-010",
+      "uid": "f41188a9-f793-43f9-ac2b-4877689f8895",
+      "statement": "While tenants use the shared daemon, Dreamscape SHALL confine effects to the authorized tenant's registered roots and mount.",
+      "statement_digest": "sha256-ears-utf8-v1:8c7cca57c5a53f8d1e6bc845def93fdc749bc321c4db32b63c384db946c07212",
+      "specification": "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-010-tenant-effect-confinement"
+    },
+    {
+      "id": "DMT-011",
+      "uid": "23e6b1d6-2271-48ee-b642-042d72e5e4b3",
+      "statement": "When an operation allocates resources, Dreamscape SHALL enforce both tenant and session limits before allocation.",
+      "statement_digest": "sha256-ears-utf8-v1:e010d565801f58d8419da53e8cc8d0f2b36011b09d74e2bfb0d14729c602a4a4",
+      "specification": "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-011-tenant-and-session-resource-ceilings"
+    },
+    {
+      "id": "DMT-012",
+      "uid": "49f586ed-fec5-4a29-a047-df8ef14430cf",
+      "statement": "When a projection hydrates, Dreamscape SHALL publish only the authorized tenant's verified non-Tier 0 projection.",
+      "statement_digest": "sha256-ears-utf8-v1:dc3e588124cfffd53ed3997ee6cb2163f6a57ae2c79ae5167e7dc19f776b3350",
+      "specification": "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-012-verified-tenant-projection"
+    },
+    {
+      "id": "DMT-013",
+      "uid": "5ecb80ea-b7de-4860-98b8-c8fd8737c03d",
+      "statement": "When a grantee reads another tenant's knowledge, Dreamscape SHALL require a current read grant for that recipient and publication revision.",
+      "statement_digest": "sha256-ears-utf8-v1:9665519c442fe5378fe5fb415bd2ffe223e600e8f84eedf19f2ae0d0cf758410",
+      "specification": "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-013-revision-bound-read-grants"
+    },
+    {
+      "id": "DMT-014",
+      "uid": "7348cd37-a983-43c0-bc64-9e37616462a5",
+      "statement": "When a revocation is durably recorded, Dreamscape SHALL deny affected sessions and issuer chains at the next publication boundary.",
+      "statement_digest": "sha256-ears-utf8-v1:6e8d7cab3264a38b820187283e171c3572b79739a2706f5747da784b2cdc02bc",
+      "specification": "specs/dreamscape-certificate-authority/spec.md#requirement-dmt-014-revocation-at-publication"
+    },
+    {
+      "id": "DMT-015",
+      "uid": "d0b9efeb-e759-4900-9622-dc5fa20af0b6",
+      "statement": "When a verifier updates its revocation view, it SHALL enforce issuer sequence and the protected high-water record.",
+      "statement_digest": "sha256-ears-utf8-v1:c23d5089d1f40f72353ce0586a51df1cf3b33f5c7e3c13cc107ba84a11fa1adf",
+      "specification": "specs/dreamscape-certificate-authority/spec.md#requirement-dmt-015-monotonic-revocation-view"
+    },
+    {
+      "id": "DMT-016",
+      "uid": "f31c55d3-bee2-418d-81dd-a84526f2ecfa",
+      "statement": "When Dreamscape issues a freshness lease, it SHALL bind the lease to an authorized recall delivery and the active session certificate.",
+      "statement_digest": "sha256-ears-utf8-v1:79c90b6a3a8c7fb94b9be6f4159b55df7103f5fb04816642e238b4eb3381f796",
+      "specification": "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-016-leaf-bound-freshness-lease"
+    },
+    {
+      "id": "DMT-017",
+      "uid": "f9017945-dd78-4854-b9a6-9e16b908290b",
+      "statement": "When a lifecycle event fences a session, Dreamscape SHALL invalidate affected leases and pending deliveries.",
+      "statement_digest": "sha256-ears-utf8-v1:0039c61f9c9d414cd2eb43148dd756388c31e4971ffd19c37b262d7bd63d3ba6",
+      "specification": "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-017-lifecycle-lease-fencing"
+    },
+    {
+      "id": "DMT-018",
+      "uid": "24baf0e8-8c63-4514-8f6b-409793d43eb1",
+      "statement": "When authorization or freshness fails, Dreamscape SHALL return the corresponding structured denial before effects.",
+      "statement_digest": "sha256-ears-utf8-v1:aef381ce19659e4be181ed52474397e6cf34bbd4b32dcba52b071edbbb23c366",
+      "specification": "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-018-structured-denial-before-effects"
+    },
+    {
+      "id": "DMT-019",
+      "uid": "e86919a1-8277-4f56-861c-ff026ef29995",
+      "statement": "When an owner rotates or recovers a trust anchor, Dreamscape SHALL enforce the authorized transition and increasing trust epoch.",
+      "statement_digest": "sha256-ears-utf8-v1:81b860bc184be959f49d0af9c9c6b850aae07594aacde5e9e30940769902a3b8",
+      "specification": "specs/dreamscape-certificate-authority/spec.md#requirement-dmt-019-trust-anchor-rotation-and-recovery"
+    },
+    {
+      "id": "DMT-020",
+      "uid": "8f9294d5-c73f-4aeb-ae9e-2eae5c5ef7c5",
+      "statement": "When an authority decision or publication completes, Dreamscape SHALL emit a scoped audit receipt without secret or context material.",
+      "statement_digest": "sha256-ears-utf8-v1:28a8c034c769563d526fb09e65883776e45f9762da2b25a6fd733ac6dedb5712",
+      "specification": "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-020-scoped-audit-receipts"
+    },
+    {
+      "id": "DMT-021",
+      "uid": "5563bcad-cca9-4d05-adfd-efd167384d41",
+      "statement": "When an owner migrates v0.2.0 authority, Dreamscape SHALL activate the verified tenant state through one format cutover.",
+      "statement_digest": "sha256-ears-utf8-v1:2c67de70e254420219272474f49d675ace55bcdbbcd4c428c25e9731c6252248",
+      "specification": "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-021-atomic-authority-format-cutover"
+    },
+    {
+      "id": "DMT-022",
+      "uid": "d80ade48-e080-48f2-bb8f-1f93c06e1ba4",
+      "statement": "While direct CLI mode serves trusted local use, Dreamscape SHALL state its same-UID boundary and refuse the hostile-tenant deployment profile.",
+      "statement_digest": "sha256-ears-utf8-v1:ce2d625e1e5268d17d0181026a69a8e845db2291e982c463ac8f714932ea4647",
+      "specification": "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-022-direct-cli-deployment-boundary"
+    },
+    {
+      "id": "DMT-023",
+      "uid": "8570c414-8d23-4762-92df-c8a72d85f271",
+      "statement": "When a coordinator launches a seat, its Tenant-tier Coordinator CA SHALL issue one short-lived leaf limited to the approved seat profile.",
+      "statement_digest": "sha256-ears-utf8-v1:bff925097c36fc52dace07e70d8131b634c1da65816c0658462433f279b48acc",
+      "specification": "specs/dreamscape-certificate-authority/spec.md#requirement-dmt-023-per-seat-coordinator-certificates"
+    },
+    {
+      "id": "DMT-024",
+      "uid": "3bc02147-9668-4d3b-b634-430dfcd51fe6",
+      "statement": "When a certified holder transfer commits, Dreamscape SHALL replace the holder and revoke the outgoing writer at the next holder epoch.",
+      "statement_digest": "sha256-ears-utf8-v1:655571de405842d3eaa1ce5c96d90fc3afb42ba89cf7d41d31f2756f483284e9",
+      "specification": "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-024-certified-holder-transfer"
+    },
+    {
+      "id": "DMT-025",
+      "uid": "ee936eb8-4401-4663-8b3e-de0556bc480f",
+      "statement": "When a provisioning principal runs `tenant bootstrap`, Dreamscape SHALL publish the prepared tenant and workspace as one visible generation.",
+      "statement_digest": "sha256-ears-utf8-v1:539624f6d20ca0a7881a030ecc7e187bc1de8c3c783589ef0a543af26f14beb7",
+      "specification": "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-025-atomic-tenant-and-workspace-bootstrap"
+    },
+    {
+      "id": "DMT-026",
+      "uid": "6656ec5c-5910-4816-9076-1a4b06140b90",
+      "statement": "When a workspace is first published, Dreamscape SHALL expose valid empty KG state and an anchored K15 genesis.",
+      "statement_digest": "sha256-ears-utf8-v1:fffeae44d066b2e687ac08a0c0f23a517fde643ec2c6fc8c30a550a567d0656b",
+      "specification": "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-026-workspace-genesis"
+    },
+    {
+      "id": "DMT-027",
+      "uid": "fb881915-9345-4869-b2b9-bdc69f156b1b",
+      "statement": "When `kg ingest --hydrate` succeeds, Dreamscape SHALL expose the new durable KG and its verified projection at one publication boundary.",
+      "statement_digest": "sha256-ears-utf8-v1:3af172c017e34a51c1afb9d29411c4083b80f393a88b2402d43eadfdcad042c8",
+      "specification": "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-027-atomic-graph-ingest-and-hydration"
+    },
+    {
+      "id": "DMT-028",
+      "uid": "5e98d0b7-9fa5-4eee-8284-86a2120f1cb2",
+      "statement": "While tenant readers query a KG, Dreamscape SHALL let each reader pin one committed revision without holding the application writer lock.",
+      "statement_digest": "sha256-ears-utf8-v1:835105226a86f222be404f4180645a93572e74b92fb85a58ed2d2a08a53a1867",
+      "specification": "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-028-pinned-tenant-graph-readers"
+    },
+    {
+      "id": "DMT-029",
+      "uid": "74a48123-79f3-4e44-b7a9-b6e894278144",
+      "statement": "When the owner migrates flat v0.2.0 state, Dreamscape SHALL place each existing workspace under `tenant:default` and preserve its registered workspace ID.",
+      "statement_digest": "sha256-ears-utf8-v1:39d2fe598e1e07e909428c3acb789b4327a27df97dcfced6cbb5b8cfc950f436",
+      "specification": "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-029-default-tenant-migration"
+    },
+    {
+      "id": "DMT-030",
+      "uid": "86cb85ab-421a-4c7e-bee3-aeebca8cef69",
+      "statement": "When an owner initializes a CA or an agent enrolls, Dreamscape SHALL complete the CLI flow through native MoonBit and the selected vault signer.",
+      "statement_digest": "sha256-ears-utf8-v1:690ddbefdbab7111b806a27297b60eeff34362481aed4be0793faf67baeabd77",
+      "specification": "specs/dreamscape-certificate-authority/spec.md#requirement-dmt-030-native-vault-backed-cli"
+    },
+    {
+      "id": "DMT-031",
+      "uid": "02552a19-5549-45e3-8060-72db2130034a",
+      "statement": "When a client connects, Dreamscape SHALL negotiate a supported wire version before decoding commands for that client.",
+      "statement_digest": "sha256-ears-utf8-v1:ed27483b2aad836fde564ecb801754e6a4ad74ae7b21b929d84988316c605fb8",
+      "specification": "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-031-wire-version-admission"
+    },
+    {
+      "id": "ALG-001",
+      "uid": "d7022a30-b3f3-4952-854d-0ae14e0fd5cb",
+      "statement": "When elaborating a protocol term, Selûne SHALL resolve every primitive against the pinned profile and require compatible ordered ports at each sequential boundary.",
+      "statement_digest": "sha256-ears-utf8-v1:94fb638bb29e51d33d23c9ba67560ae41680833a409cbf0514da6056c4d99ed2",
+      "specification": "specs/algebraic-protocol-vocabulary/spec.md#requirement-alg-001-checked-composition-boundaries"
+    },
+    {
+      "id": "ALG-002",
+      "uid": "3d4e1933-96e7-4002-80d9-f4cd3d29fa9b",
+      "statement": "When validating port use, Selûne SHALL enforce its copy, discard and one-use policies on each modeled terminal path.",
+      "statement_digest": "sha256-ears-utf8-v1:4d327ea9430030a16951cb6ffd2c44d521d19485ebb92c115b1aea80ef4ae952",
+      "specification": "specs/algebraic-protocol-vocabulary/spec.md#requirement-alg-002-explicit-use-policy"
+    },
+    {
+      "id": "ALG-003",
+      "uid": "22c63554-d0ff-42cc-a0e4-35bd135581b7",
+      "statement": "When admitting parallel execution, the provider SHALL resolve resource identities and reject conflicting effects without a profile rule that authorizes their composition.",
+      "statement_digest": "sha256-ears-utf8-v1:f02764424ff5747d904dd7b4d9988dfca0b1bd5c5825e05be2d6e8e76348bd62",
+      "specification": "specs/algebraic-protocol-vocabulary/spec.md#requirement-alg-003-resolved-effects-for-parallel-work"
+    },
+    {
+      "id": "ALG-004",
+      "uid": "0aca69fe-fde0-41c4-94ce-c7bf98778051",
+      "statement": "When projecting a bounded session, Selûne SHALL preserve the role, event, guard and allowed effects of each reachable local transition.",
+      "statement_digest": "sha256-ears-utf8-v1:b6f52216282a2c2bb008aef86605633de89eedfc65e60bbec51be2074647ec6e",
+      "specification": "specs/algebraic-protocol-vocabulary/spec.md#requirement-alg-004-bounded-role-projection"
+    },
+    {
+      "id": "ALG-005",
+      "uid": "ca903f3a-ab02-4d3d-86d7-481c04b61235",
+      "statement": "When projecting a checked protocol, Selûne SHALL preserve clause IDs and bind the EARS and finite model artifacts to the same canonical description, registry and profile revision.",
+      "statement_digest": "sha256-ears-utf8-v1:06ef2086a7585ea4fce526cf1e6af95a97eb9dc3a9f99d2d331b6dfdc62f7639",
+      "specification": "specs/algebraic-protocol-vocabulary/spec.md#requirement-alg-005-revision-bound-requirements-and-model"
+    },
+    {
+      "id": "seal.admit",
+      "uid": "8ef393c9-bb21-42da-98ed-32f4f0546e7b",
+      "statement": "When admitting two encryption jobs in parallel, the provider SHALL reject joint admission if the jobs resolve to the same key and nonce pair.",
+      "statement_digest": "sha256-ears-utf8-v1:0868f8efbac023cb5aa1c802dbf9b919f67a0e8cf6831f1c92c514c3a0edc89c",
+      "specification": "specs/algebraic-protocol-vocabulary/spec.md#requirement-sealadmit-independent-encryption-admission"
+    },
+    {
+      "id": "seal.reserve",
+      "uid": "0c336d4a-72bb-4874-a899-bb82258bd980",
+      "statement": "When reserving a nonce for a new encryption request, the provider SHALL reject any key and nonce pair it has already reserved.",
+      "statement_digest": "sha256-ears-utf8-v1:eb7a2107c4b7fa94d81b700fdd512ea532c78e1df463102e79972ff3b00705c8",
+      "specification": "specs/algebraic-protocol-vocabulary/spec.md#requirement-sealreserve-encryption-nonce-history"
+    },
+    {
+      "id": "sign.bind",
+      "uid": "7eaf95c3-729a-4722-806e-8bd4c211bc5e",
+      "statement": "When processing a signing package, the signer SHALL authorize a share only after authenticating the current attempt and validating the package against the authorized message, roster and stored commitment.",
+      "statement_digest": "sha256-ears-utf8-v1:ad4f6e6f32fed149a419010704381eb7649fc3ae358fb4eb8dd0521ee23716ce",
+      "specification": "specs/algebraic-protocol-vocabulary/spec.md#requirement-signbind-authenticated-signing-package"
+    },
+    {
+      "id": "sign.recover",
+      "uid": "d9baf091-dc5f-4d38-b430-25d3007f3801",
+      "statement": "While the outcome of an earlier signing request is unresolved, the provider SHALL keep its nonce reservation unavailable for new signing requests.",
+      "statement_digest": "sha256-ears-utf8-v1:68859c2f54ee1bfe11179562881b23c769cc26d775e9a0c6187fa1034ae86f80",
+      "specification": "specs/algebraic-protocol-vocabulary/spec.md#requirement-signrecover-unresolved-signing-recovery"
+    },
+    {
+      "id": "pilot.reserve",
+      "uid": "d584ec7e-492c-4323-b28b-ff7ebd5bc566",
+      "statement": "When allocating a nonce for a new attempt, the provider SHALL reject an identity it has already reserved.",
+      "statement_digest": "sha256-ears-utf8-v1:03ee5981cac8b0742c7ccc7a0ca11263aea20549f564a87f8da85b6972a840c6",
+      "specification": "specs/algebraic-protocol-vocabulary/spec.md#requirement-pilotreserve-reject-reused-signing-nonce-identities"
+    },
+    {
+      "id": "pilot.publish",
+      "uid": "665a430d-d516-43b6-875a-d650b0d525b3",
+      "statement": "When publishing a commitment, the signer SHALL have a durable nonce reservation for the attempt.",
+      "statement_digest": "sha256-ears-utf8-v1:9feacf1aa23fed5947f755bde3cadf9e31c9983d95c49fb2d037bc5eb06c1f37",
+      "specification": "specs/algebraic-protocol-vocabulary/spec.md#requirement-pilotpublish-reserve-before-commitment-disclosure"
+    },
+    {
+      "id": "pilot.bind",
+      "uid": "457a24d9-c4a5-43bc-b539-3f6bbab1495f",
+      "statement": "When starting signing, the signer SHALL accept only a package bound to its expected context, route, round and commitment.",
+      "statement_digest": "sha256-ears-utf8-v1:d49883c6b75fbeaa3f53909e877d2342346614ed1af7d6fd7e0b8493aa76dd9c",
+      "specification": "specs/algebraic-protocol-vocabulary/spec.md#requirement-pilotbind-require-the-bound-signing-package"
+    },
+    {
+      "id": "pilot.finish",
+      "uid": "a1f31a13-e15a-4901-abe4-441d7e0dfce8",
+      "statement": "When completing signing, the provider SHALL mark the reservation spent for the bound request before releasing a share.",
+      "statement_digest": "sha256-ears-utf8-v1:4f4319fea123f5d38c82b81d195b658db3dd8ed1bca2eacd7a82143fd5fdc300",
+      "specification": "specs/algebraic-protocol-vocabulary/spec.md#requirement-pilotfinish-complete-the-exact-request-once"
+    },
+    {
+      "id": "pilot.recover",
+      "uid": "de47d5d7-19bb-44b5-9f7f-2f307fba84b5",
+      "statement": "When recovering unresolved signing, the signer SHALL restore the original request and keep its nonce unavailable for any new signing request.",
+      "statement_digest": "sha256-ears-utf8-v1:b33559420303ea6041a66334ee173fd292639c114527d382564aed5a283274bb",
+      "specification": "specs/algebraic-protocol-vocabulary/spec.md#requirement-pilotrecover-restore-a-pending-request-from-the-journal"
+    },
+    {
+      "id": "ALG-006",
+      "uid": "409568ee-f3d5-4fad-992c-86b1466e677f",
+      "statement": "When registering a protocol interpretation, Selûne SHALL bind its supported primitives and composition operators to typed state, result, failure, and effect contracts.",
+      "statement_digest": "sha256-ears-utf8-v1:5a84fc68f6cb23a01eef2d3a57d3393ba5b7e58094a00512ee3f7384b6748c2e",
+      "specification": "specs/algebraic-protocol-vocabulary/spec.md#requirement-alg-006-interpreted-protocol-semantics"
+    },
+    {
+      "id": "ALG-007",
+      "uid": "0eb30428-0727-4fa1-949d-b04c9b2060de",
+      "statement": "When admitting a prepared deterministic operation, Selûne SHALL validate its profile-bound journal or re-evaluate the operation in the authoritative view before publication.",
+      "statement_digest": "sha256-ears-utf8-v1:1e0cd82ab51e6a94da93565505e6a000c491164c28039963779ea4c0230045ba",
+      "specification": "specs/algebraic-protocol-vocabulary/spec.md#requirement-alg-007-current-view-admission"
+    },
+    {
+      "id": "ALG-008",
+      "uid": "47e9b1a6-791e-4ece-95bb-5ddde320ae31",
+      "statement": "When checking a protocol trace, Selûne SHALL validate its initialization witness, typed transitions, and declared observations under the pinned model and trace profile.",
+      "statement_digest": "sha256-ears-utf8-v1:01ce070a763661b22a6166f878e3465c1cf8958d01b323d73b8288e46abcbe01",
+      "specification": "specs/algebraic-protocol-vocabulary/spec.md#requirement-alg-008-trace-conformance"
+    },
+    {
+      "id": "ALG-009",
+      "uid": "671ba0b0-c0fc-45a1-b1f6-e86a277f2214",
+      "statement": "When checking a protocol claim, Selûne SHALL retain claim-relevant observations from accepted, rejected, and unresolved attempts under the declared disclosure policy.",
+      "statement_digest": "sha256-ears-utf8-v1:87256ab5d863ad880c15ce68a7daa16542005d3c3ea295f0b560586b82d7bd01",
+      "specification": "specs/algebraic-protocol-vocabulary/spec.md#requirement-alg-009-claim-scoped-observations"
+    },
+    {
+      "id": "ALG-010",
+      "uid": "e2599ff6-0305-41b2-b796-d0742d6c32a5",
+      "statement": "When accepting a protocol replacement or security claim, Selûne SHALL bind the evidence to a named interpretation, admitted contexts, observations, assumptions, and equivalence or advantage bound.",
+      "statement_digest": "sha256-ears-utf8-v1:6c1e901b278f9cb209b70fef60cb1724e8106765ff69b072e930417ab5d660b6",
+      "specification": "specs/algebraic-protocol-vocabulary/spec.md#requirement-alg-010-contextual-replacement-and-security-claims"
+    }
+  ]
+}

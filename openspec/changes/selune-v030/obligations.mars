@@ -1,0 +1,1922 @@
+mars 1.0
+module SeluneV030 version 0.3.0
+source drwatt "requirements.json"
+
+requirement SecretHandles:
+  status open
+  scope implementation
+  priority MUST
+  owner "key provider"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "SCR-001"
+  trace "specs/crypto-foundation/spec.md#requirement-scr-001-secret-handles"
+  intent "The native provider SHALL restrict node access to secret operations to opaque key handles."
+  covers "6c8121d3-1151-4879-9ac5-fea58d7b5546" digest "sha256-ears-utf8-v1:66d90bf619a0365fedc34e44e66eac8d79ef897153162f1d194e8930cab1b1f8"
+end
+
+requirement TargetTimingEvidence:
+  status open
+  scope implementation
+  priority MUST
+  owner "cryptographic assurance"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "SCR-002"
+  trace "specs/crypto-foundation/spec.md#requirement-scr-002-constant-time-release-evidence"
+  intent "When a target executes a secret primitive, the release gate SHALL require its target-specific constant-time evidence."
+  covers "f6b3171c-c7a1-4aff-8f07-c6df7500dd51" digest "sha256-ears-utf8-v1:020933f4481266c55e5afa40f3940fd170de02ca1a1a5876caecb6a986091abf"
+end
+
+requirement ExactLimbArithmetic:
+  status open
+  scope implementation
+  priority MUST
+  owner "arithmetic library"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "SCR-004"
+  trace "specs/crypto-foundation/spec.md#requirement-scr-004-wide-arithmetic"
+  intent "The limb library SHALL implement exact widening multiplication, addition with carry and subtraction with borrow."
+  covers "868b7c00-1194-46b0-9b62-20a2c9292f4d" digest "sha256-ears-utf8-v1:015c586e1f8cb1d8d83362418ecc495e72a53dc7f6c77c2042c79acf80e05c25"
+end
+
+requirement ConsensusCapabilityClosure:
+  status open
+  scope implementation
+  priority MUST
+  owner "consensus profile"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "SCR-007"
+  trace "specs/crypto-foundation/spec.md#requirement-scr-007-consensus-capabilities"
+  intent "The consensus package gate SHALL reject every undeclared runtime capability in the transitive dependency graph."
+  covers "c34e9aa5-c53f-42d3-9352-4fb63f038fc5" digest "sha256-ears-utf8-v1:5db183a458e388db51ac1a3a8e77a0198205569e0f5506f1f85808fc91de2421"
+end
+
+requirement DeterministicTransition:
+  status open
+  scope implementation
+  priority MUST
+  owner "consensus profile"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "SCR-008"
+  trace "specs/crypto-foundation/spec.md#requirement-scr-008-cross-target-determinism"
+  intent "For identical protocol inputs, the deterministic package SHALL produce identical bytes and stable error codes on all supported targets."
+  covers "cf98b6b3-54da-4298-a286-886833abe178" digest "sha256-ears-utf8-v1:493d4bc186de23a5d583a4107c645250b5c01e5e74995608f0c1a559037e6a02"
+end
+
+requirement MeteredStateTransition:
+  status open
+  scope implementation
+  priority MUST
+  owner "Wasm interpreter"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "SCR-009"
+  trace "specs/crypto-foundation/spec.md#requirement-scr-009-metered-wasm"
+  intent "When a contract reaches a protocol resource limit, the consensus VM SHALL return the specified trap without committing writes."
+  covers "4702ef1d-3ece-497b-b1d2-069c8253aeb0" digest "sha256-ears-utf8-v1:93ea37ff11b5c576aef65071e74650a0c2e3974f763ce740b61427b7bac0fa6e"
+end
+
+requirement DeterministicReplay:
+  status open
+  scope implementation
+  priority MUST
+  owner "simulation runtime"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "SCR-014"
+  trace "specs/crypto-foundation/spec.md#requirement-scr-014-deterministic-effects-and-replay"
+  intent "Given a versioned replay file, the simulator SHALL reproduce the same normalized trace and invariant verdict."
+  covers "ea983f82-3b4f-4fba-8e83-7af36a7a286b" digest "sha256-ears-utf8-v1:16c55d199db9d6ec67d1e8d135b86c1af37069634e1d86bc86d0b2c459ac5ced"
+end
+
+requirement FaultSafetyAndBackpressure:
+  status open
+  scope implementation
+  priority MUST
+  owner "node runtime"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "SCR-015"
+  trace "specs/crypto-foundation/spec.md#requirement-scr-015-crash-recovery-and-bounded-concurrency"
+  intent "When a fault occurs, the node SHALL preserve safety invariants and keep queues within their configured bounds."
+  covers "47f96483-c33d-4240-8eea-303cc529297b" digest "sha256-ears-utf8-v1:12ce9a365805512552758a07b1b3e6c83e45d2d5911722451beb481a88e92a65"
+end
+
+requirement ScopedForeignByteAccess:
+  status open
+  scope implementation
+  priority MUST
+  owner "native FFI"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "SCR-016"
+  trace "specs/crypto-foundation/spec.md#requirement-scr-016-scoped-foreign-byte-access"
+  intent "The native FFI adapter SHALL confine every borrowed byte view to its synchronous foreign call."
+  covers "d0379cc1-819e-4706-928f-deb3226895b4" digest "sha256-ears-utf8-v1:3dc15df81b66c26ded87b346df86d654cff804af220b50d4ce8b0bb683037821"
+end
+
+requirement CanonicalCodec:
+  status open
+  scope implementation
+  priority MUST
+  owner "protocol encoding"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "SCR-017"
+  trace "specs/crypto-foundation/spec.md#requirement-scr-017-canonical-encoding-and-transcripts"
+  intent "When the canonical decoder accepts bytes, its encoder SHALL reproduce those bytes exactly."
+  covers "0570561e-5e7d-47ae-a7db-fad4bbad1df1" digest "sha256-ears-utf8-v1:d9aa0ba2044ab97b0355129092c845bdf94fdc8557d12477e73d6b4686f00c29"
+end
+
+requirement AuthenticatedCommittedState:
+  status open
+  scope implementation
+  priority MUST
+  owner "state storage"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "SCR-018"
+  trace "specs/crypto-foundation/spec.md#requirement-scr-018-authenticated-state"
+  intent "When the state store opens a committed version, it SHALL verify that reads and proofs match its declared root."
+  covers "235a7318-a529-4d58-b8d6-665ef66584ae" digest "sha256-ears-utf8-v1:b50be2898b691d36f2c25839d887f56eee76d23a7d09d5f0fe41cbb0a4cf75a7"
+end
+
+requirement KeyProviderPolicy:
+  status open
+  scope implementation
+  priority MUST
+  owner "key provider"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "SCR-022"
+  trace "specs/crypto-foundation/spec.md#requirement-scr-022-key-provider-isolation"
+  intent "The key provider SHALL enforce each key's allowed operations and export policy."
+  covers "5c41eb58-7103-4cde-896b-f797a6c8b44f" digest "sha256-ears-utf8-v1:776264f554b072ec8ae0f539aa837f996c7cbdc52abfe2f3af05e7aa778d3a8f"
+end
+
+requirement ReleaseProvenance:
+  status open
+  scope implementation
+  priority MUST
+  owner "release engineering"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "SCR-023"
+  trace "specs/crypto-assurance/spec.md#requirement-scr-023-release-audit-and-reproducibility"
+  intent "The release gate SHALL require digest-bound build provenance and passing checks for every selected target."
+  covers "022f0be0-6179-4a58-8b30-25b4a3e7ffa9" digest "sha256-ears-utf8-v1:0fc55306e1389ebd00f583b5e9bb5b7ddfae9ac52cad22cf2d53301c9628125f"
+end
+
+requirement ProofGoalReceipts:
+  status open
+  scope implementation
+  priority MUST
+  owner "Selune proof tooling"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "SCR-010"
+  trace "specs/crypto-assurance/spec.md#requirement-scr-010-proof-receipts-and-verdicts"
+  intent "When moon prove runs, Selûne SHALL bind per-goal verdicts to the exact inputs and transitive proof dependencies."
+  covers "ad848375-fe7b-4173-9072-de651f175bce" digest "sha256-ears-utf8-v1:35f1aa82b861ab8611194045f557825c71e3247d6a4a68eee5311b24d2fcaf8a"
+end
+
+requirement OrderedOutcomeSelection:
+  status open
+  scope implementation
+  priority MUST
+  owner "execution coordinator"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "SCR-024"
+  trace "specs/crypto-execution/spec.md#requirement-scr-024-ordered-transaction-authority"
+  intent "Given an ordered block and its expected parent, the coordinator SHALL select one canonical outcome per slot in block order."
+  covers "e3d51721-7cbd-46d7-975e-a9052a6e25e6" digest "sha256-ears-utf8-v1:cfa5c85ce6a7a036139c3d43a2d57c8da03d62cdfc81684ed660be79dd6651ff"
+end
+
+requirement OrderedOutcomeSelectionModel:
+  status open
+  scope model
+  priority MUST
+  owner "execution coordinator model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "SCR-024"
+  trace "specs/crypto-execution/spec.md#requirement-scr-024-ordered-transaction-authority"
+  intent "The ordered outcome after each cursor step equals the serial reference prefix in the bounded ledger fixture."
+  covers "e3d51721-7cbd-46d7-975e-a9052a6e25e6" digest "sha256-ears-utf8-v1:cfa5c85ce6a7a036139c3d43a2d57c8da03d62cdfc81684ed660be79dd6651ff"
+end
+
+requirement TypedExecutionStages:
+  status open
+  scope implementation
+  priority MUST
+  owner "MoonBit execution API"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "SCR-025"
+  trace "specs/crypto-execution/spec.md#requirement-scr-025-typed-stage-boundaries"
+  intent "The execution API SHALL use package-abstract types to restrict construction of authoritative stage values."
+  covers "23c0055c-6319-456e-bb7a-a237a24dd9d3" digest "sha256-ears-utf8-v1:7b0bfe39b7fe920e66b7d9aae5de90d0b7f87c153eb393caef6b38dc8a6f40b9"
+end
+
+requirement PinnedPublicPrechecks:
+  status open
+  scope implementation
+  priority MUST
+  owner "public verification"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "SCR-026"
+  trace "specs/crypto-execution/spec.md#requirement-scr-026-public-precheck-isolation"
+  intent "When a public precheck runs ahead of the cursor, it SHALL use only immutable inputs bound to the block profile and slot."
+  covers "942980fb-02e0-468c-85fd-fae157a0e5d9" digest "sha256-ears-utf8-v1:227dea4d85675239d64b0000eeb051d36d21c7c5a700894118e89f313c2682f7"
+end
+
+requirement CompleteSnapshotDependencies:
+  status open
+  scope implementation
+  priority MUST
+  owner "guest and storage adapter"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "SCR-027"
+  trace "specs/crypto-execution/spec.md#requirement-scr-027-snapshot-dependency-completeness"
+  intent "When an attempt is eligible for reuse, the host SHALL record versions for every permitted point input and potential write target."
+  covers "9563cde3-4eb8-423a-8588-1d7ccc68ea16" digest "sha256-ears-utf8-v1:3eacfbd7c7b788e928b024dc0300691616e2d531f29d8903b4c6e31d226c76d2"
+end
+
+requirement OrderedValidationFallback:
+  status open
+  scope implementation
+  priority MUST
+  owner "execution coordinator"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "SCR-028"
+  trace "specs/crypto-execution/spec.md#requirement-scr-028-ordered-validation-and-fallback"
+  intent "If a ready attempt is absent, stale or ineligible at the cursor, then the coordinator SHALL evaluate that slot against the current staged prefix."
+  covers "9b707348-3b94-4345-8e03-258bfff1451b" digest "sha256-ears-utf8-v1:c0d08c19f1df76a5167feeaf1977922f6ccd0a00ff91d7f038f47d7e6bc83467"
+end
+
+requirement OrderedValidationFallbackModel:
+  status open
+  scope model
+  priority MUST
+  owner "execution coordinator model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "SCR-028"
+  trace "specs/crypto-execution/spec.md#requirement-scr-028-ordered-validation-and-fallback"
+  intent "The bounded ledger fixture selects the serial-reference outcome when a speculative result is missing, stale or ineligible."
+  covers "9b707348-3b94-4345-8e03-258bfff1451b" digest "sha256-ears-utf8-v1:c0d08c19f1df76a5167feeaf1977922f6ccd0a00ff91d7f038f47d7e6bc83467"
+end
+
+requirement OrderedGasAccounting:
+  status open
+  scope implementation
+  priority MUST
+  owner "metered VM"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "SCR-029"
+  trace "specs/crypto-execution/spec.md#requirement-scr-029-gas-and-fault-separation"
+  intent "When the coordinator selects an outcome, it SHALL charge its protocol gas once and apply the block cap to the ordered total."
+  covers "21b7ecb8-1b5b-41db-b3ef-6d27f2ed3b91" digest "sha256-ears-utf8-v1:1af68f97e5f0537363b1b4ef5b7ca4c1afc0f7918914154cc7b24d3c7b92e9d5"
+end
+
+requirement OrderedGasAccountingModel:
+  status open
+  scope model
+  priority MUST
+  owner "metered VM model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "SCR-029"
+  trace "specs/crypto-execution/spec.md#requirement-scr-029-gas-and-fault-separation"
+  intent "The bounded ledger fixture preserves the sequential gas limit and rejects exactly at the modeled excess slot."
+  covers "21b7ecb8-1b5b-41db-b3ef-6d27f2ed3b91" digest "sha256-ears-utf8-v1:1af68f97e5f0537363b1b4ef5b7ca4c1afc0f7918914154cc7b24d3c7b92e9d5"
+end
+
+requirement BoundedPhysicalReservations:
+  status open
+  scope implementation
+  priority MUST
+  owner "native scheduler"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "SCR-030"
+  trace "specs/crypto-execution/spec.md#requirement-scr-030-bounded-admission-and-drain"
+  intent "The scheduler SHALL enforce item, byte, snapshot and work limits through completion or confirmed worker quiescence."
+  covers "becdf602-2511-4ffe-82bc-c2952d68e9bb" digest "sha256-ears-utf8-v1:89013b2a2dd565c3bd1c103335a6fd1f8ebb5cb12acbb6db5de46ef72ce11a2e"
+end
+
+requirement BoundedPhysicalReservationsModel:
+  status open
+  scope model
+  priority MUST
+  owner "native scheduler model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "SCR-030"
+  trace "specs/crypto-execution/spec.md#requirement-scr-030-bounded-admission-and-drain"
+  intent "The bounded ledger fixture stays within physical item and work budgets, including late drain after restart."
+  covers "becdf602-2511-4ffe-82bc-c2952d68e9bb" digest "sha256-ears-utf8-v1:89013b2a2dd565c3bd1c103335a6fd1f8ebb5cb12acbb6db5de46ef72ce11a2e"
+end
+
+requirement CompletionIdentityFence:
+  status open
+  scope implementation
+  priority MUST
+  owner "execution coordinator"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "SCR-031"
+  trace "specs/crypto-execution/spec.md#requirement-scr-031-completion-identity"
+  intent "If a reply fails to match a live ticket, then the coordinator SHALL discard it without changing consensus state or gas."
+  covers "8b8b47ca-ebfa-44d5-95af-4b24c3c50106" digest "sha256-ears-utf8-v1:6f7e0d2bfa820668c95dcb047d474f52fefb30a6406b506ae083555ec3e89d5a"
+end
+
+requirement CompletionIdentityFenceModel:
+  status open
+  scope model
+  priority MUST
+  owner "execution coordinator model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "SCR-031"
+  trace "specs/crypto-execution/spec.md#requirement-scr-031-completion-identity"
+  intent "A completion for an older modeled ticket cannot change the current prefix, gas or worker reservation."
+  covers "8b8b47ca-ebfa-44d5-95af-4b24c3c50106" digest "sha256-ears-utf8-v1:6f7e0d2bfa820668c95dcb047d474f52fefb30a6406b506ae083555ec3e89d5a"
+end
+
+requirement AtomicIdempotentBlockPublication:
+  status open
+  scope implementation
+  priority MUST
+  owner "authenticated storage"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "SCR-032"
+  trace "specs/crypto-execution/spec.md#requirement-scr-032-atomic-and-idempotent-publication"
+  intent "When a sealed block is published, the writer SHALL bind its durable state, root, receipt commitment, block identity and cursor to one atomic transaction."
+  covers "5c4ea1f6-e673-4575-8c74-915529e28cf1" digest "sha256-ears-utf8-v1:93d7fe20642dcca2a55625741d78192721d75fabfad6fddcef2d9299f55140e3"
+end
+
+requirement AtomicIdempotentBlockPublicationModel:
+  status open
+  scope model
+  priority MUST
+  owner "authenticated storage model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "SCR-032"
+  trace "specs/crypto-execution/spec.md#requirement-scr-032-atomic-and-idempotent-publication"
+  intent "The bounded ledger fixture exposes either its old durable state or one complete new publication."
+  covers "5c4ea1f6-e673-4575-8c74-915529e28cf1" digest "sha256-ears-utf8-v1:93d7fe20642dcca2a55625741d78192721d75fabfad6fddcef2d9299f55140e3"
+end
+
+requirement ScheduleIndependentObservables:
+  status open
+  scope implementation
+  priority MUST
+  owner "conformance and simulation"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "SCR-033"
+  trace "specs/crypto-execution/spec.md#requirement-scr-033-schedule-independent-conformance"
+  intent "Given the same ordered block, parent and profile, every supported worker schedule SHALL match the serial reference observables."
+  covers "25ff412c-a5e1-40c4-9920-f842cdb4c5cf" digest "sha256-ears-utf8-v1:3559ae9552211237a62b866dd569b5bb9d02d423989d9f0f757a4276069a45cf"
+end
+
+requirement ScheduleIndependentObservablesModel:
+  status open
+  scope model
+  priority MUST
+  owner "conformance and simulation model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "SCR-033"
+  trace "specs/crypto-execution/spec.md#requirement-scr-033-schedule-independent-conformance"
+  intent "Every worker interleaving of the bounded ledger fixture preserves its serial-reference prefix and observable outcome."
+  covers "25ff412c-a5e1-40c4-9920-f842cdb4c5cf" digest "sha256-ears-utf8-v1:3559ae9552211237a62b866dd569b5bb9d02d423989d9f0f757a4276069a45cf"
+end
+
+requirement SpeculationAdmissionGate:
+  status open
+  scope implementation
+  priority MUST
+  owner "release assurance"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "SCR-034"
+  trace "specs/crypto-execution/spec.md#requirement-scr-034-speculation-admission"
+  intent "Where speculative execution is enabled, the release gate SHALL require schedule parity, resource bounds and a measured benefit on the supported workload."
+  covers "b491d742-be99-436e-ad8a-fd0823f7d947" digest "sha256-ears-utf8-v1:fea154ca11c0dedf18bd9548a91664b158462041006b7903613f03f9db72c5f0"
+end
+
+requirement IsolatedSecretProviderWork:
+  status open
+  scope implementation
+  priority MUST
+  owner "key provider"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "SCR-035"
+  trace "specs/crypto-execution/spec.md#requirement-scr-035-secret-provider-isolation"
+  intent "While native signing is enabled, the node SHALL isolate its provider capacity and one-use operations from public worker retries and scheduling."
+  covers "80ff06e2-fb89-4602-b4ce-5dbc45025251" digest "sha256-ears-utf8-v1:9f40d1c95f30fc03b724ebff89e8c5084e22a88032ae5158e1f474d2f3fe746b"
+end
+
+requirement IndependentProviderJobs:
+  status open
+  scope implementation
+  priority MUST
+  owner "provider jobs"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "SCR-036"
+  trace "specs/crypto-execution/spec.md#requirement-scr-036-independent-cryptographic-jobs"
+  intent "When an application submits an independent cryptographic job, the framework SHALL execute it under the selected provider's key, nonce and resource contract."
+  covers "663a6cdf-6c7f-4b08-9d51-dc721f5ae259" digest "sha256-ears-utf8-v1:92c18401e5f6e97fa449ff45b297d26ca8970bd243d61479c9dd1275a399c779"
+end
+
+requirement IndependentProviderJobsModel:
+  status open
+  scope model
+  priority MUST
+  owner "provider jobs model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "SCR-036"
+  trace "specs/crypto-execution/spec.md#requirement-scr-036-independent-cryptographic-jobs"
+  intent "The independent-job model binds the provider, key and physical nonce and admits each reservation once within the modeled resource bounds."
+  covers "663a6cdf-6c7f-4b08-9d51-dc721f5ae259" digest "sha256-ears-utf8-v1:92c18401e5f6e97fa449ff45b297d26ca8970bd243d61479c9dd1275a399c779"
+end
+
+requirement DistributedSessionIsolation:
+  status open
+  scope implementation
+  priority MUST
+  owner "distributed protocols"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "SCR-037"
+  trace "specs/crypto-execution/spec.md#requirement-scr-037-distributed-protocol-sessions"
+  intent "When processing a step, the session adapter SHALL bind it to the suite, session, round, role and transcript under the profile's recovery policy."
+  covers "84b53920-7fbf-4de3-b95e-6a6d6a7c00bc" digest "sha256-ears-utf8-v1:b8ba81eede9f7e3f3ec8cfb1a555e657fd0853f08329cdb86c04747f738ea32b"
+end
+
+requirement DistributedSessionIsolationModel:
+  status open
+  scope model
+  priority MUST
+  owner "distributed protocols model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "SCR-037"
+  trace "specs/crypto-execution/spec.md#requirement-scr-037-distributed-protocol-sessions"
+  intent "The distributed-session model rejects mismatched routes and retains one-use authority through its simulated restart."
+  covers "84b53920-7fbf-4de3-b95e-6a6d6a7c00bc" digest "sha256-ears-utf8-v1:b8ba81eede9f7e3f3ec8cfb1a555e657fd0853f08329cdb86c04747f738ea32b"
+end
+
+requirement OrderedLedgerProfiles:
+  status open
+  scope implementation
+  priority MUST
+  owner "ledger profiles"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "SCR-038"
+  trace "specs/crypto-execution/spec.md#requirement-scr-038-ordered-ledger-profiles"
+  intent "Given a ledger profile and an ordered block, the framework SHALL use the profile's deterministic transition and ordered publication contract."
+  covers "4fa016a4-27f9-46bd-8296-fffccb70dcbb" digest "sha256-ears-utf8-v1:9d500102821fcc8a368e0a7b044871c242439b147dc56cc5a8171e9c81682289"
+end
+
+requirement OrderedLedgerProfilesModel:
+  status open
+  scope model
+  priority MUST
+  owner "ledger profiles model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "SCR-038"
+  trace "specs/crypto-execution/spec.md#requirement-scr-038-ordered-ledger-profiles"
+  intent "For each modeled ledger profile, the ordered scheduler publishes the same observables as that profile's serial reference."
+  covers "4fa016a4-27f9-46bd-8296-fffccb70dcbb" digest "sha256-ears-utf8-v1:9d500102821fcc8a368e0a7b044871c242439b147dc56cc5a8171e9c81682289"
+end
+
+requirement Dmt001:
+  status open
+  scope implementation
+  priority MUST
+  owner "Dreamscape PKI and vault"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-001"
+  trace "specs/dreamscape-certificate-authority/spec.md#requirement-dmt-001-owner-authorized-master-ca-bootstrap"
+  intent "When an authorized owner first activates an instance, Dreamscape SHALL pin one self-signed Master certificate and its ownership policy."
+  covers "c04a859a-a3d8-44ee-8c60-eb7dce7f3465" digest "sha256-ears-utf8-v1:27ca3cbf8ebd95d088cdf7d83684bf1a8372d5642ebc4b1fb2c02938268e6f4a"
+end
+
+requirement Dmt001Model:
+  status open
+  scope model
+  priority MUST
+  owner "Dreamscape PKI and vault model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-001"
+  trace "specs/dreamscape-certificate-authority/spec.md#requirement-dmt-001-owner-authorized-master-ca-bootstrap"
+  intent "Competing bootstrap requests and crashes produce one pinned anchor and one owner policy in the admission model."
+  covers "c04a859a-a3d8-44ee-8c60-eb7dce7f3465" digest "sha256-ears-utf8-v1:27ca3cbf8ebd95d088cdf7d83684bf1a8372d5642ebc4b1fb2c02938268e6f4a"
+end
+
+requirement Dmt002:
+  status open
+  scope implementation
+  priority MUST
+  owner "Dreamscape PKI and vault"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-002"
+  trace "specs/dreamscape-certificate-authority/spec.md#requirement-dmt-002-master-signer-isolation"
+  intent "While Dreamscape verifies requests, it SHALL have no access to the Master signing key or signer authorization."
+  covers "6f92bf1d-5e71-4527-bbcf-c0690095f484" digest "sha256-ears-utf8-v1:1f30b2e9e7ed4ed34c584b11c10825ba8d10f8ce17dbb6975bf8777980857b5f"
+end
+
+requirement Dmt002Model:
+  status open
+  scope model
+  priority MUST
+  owner "Dreamscape PKI and vault model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-002"
+  trace "specs/dreamscape-certificate-authority/spec.md#requirement-dmt-002-master-signer-isolation"
+  intent "Runtime and agent principals have no modeled transition that requests a Master signature."
+  covers "6f92bf1d-5e71-4527-bbcf-c0690095f484" digest "sha256-ears-utf8-v1:1f30b2e9e7ed4ed34c584b11c10825ba8d10f8ce17dbb6975bf8777980857b5f"
+end
+
+requirement Dmt003:
+  status open
+  scope implementation
+  priority MUST
+  owner "Dreamscape PKI and vault"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-003"
+  trace "specs/dreamscape-certificate-authority/spec.md#requirement-dmt-003-team-ca-approval-quorum"
+  intent "When a protected Team CA action requests approval, the signer SHALL require the configured number of distinct approvals."
+  covers "2ac67f78-8ff7-4876-a99c-90ea88f8e158" digest "sha256-ears-utf8-v1:d8024e0f729b7f6b5bc4d37b2964fccb78020e44d651ab5f67c3260834d5dda6"
+end
+
+requirement Dmt003Model:
+  status open
+  scope model
+  priority MUST
+  owner "Dreamscape PKI and vault model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-003"
+  trace "specs/dreamscape-certificate-authority/spec.md#requirement-dmt-003-team-ca-approval-quorum"
+  intent "Only distinct, current approvals for the exact Team CA intent contribute to the modeled quorum."
+  covers "2ac67f78-8ff7-4876-a99c-90ea88f8e158" digest "sha256-ears-utf8-v1:d8024e0f729b7f6b5bc4d37b2964fccb78020e44d651ab5f67c3260834d5dda6"
+end
+
+requirement Dmt004:
+  status open
+  scope implementation
+  priority MUST
+  owner "Dreamscape PKI and vault"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-004"
+  trace "specs/dreamscape-certificate-authority/spec.md#requirement-dmt-004-pinned-certificate-chain-and-der-validation"
+  intent "When Dreamscape accepts a certificate chain, it SHALL validate the pinned anchor, DER profile and allowed role order."
+  covers "2e35447a-938f-4136-a45f-a41146db02b5" digest "sha256-ears-utf8-v1:c93d9a9a59c586e627b6000f30bda1960bbfd26098132b3a11bf8596f08cd043"
+end
+
+requirement Dmt004Model:
+  status open
+  scope model
+  priority MUST
+  owner "Dreamscape PKI and vault model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-004"
+  trace "specs/dreamscape-certificate-authority/spec.md#requirement-dmt-004-pinned-certificate-chain-and-der-validation"
+  intent "Admission requires the pinned anchor, accepted certificate profile result, and permitted issuer role order in the model."
+  covers "2e35447a-938f-4136-a45f-a41146db02b5" digest "sha256-ears-utf8-v1:c93d9a9a59c586e627b6000f30bda1960bbfd26098132b3a11bf8596f08cd043"
+end
+
+requirement Dmt005:
+  status open
+  scope implementation
+  priority MUST
+  owner "Dreamscape PKI and vault"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-005"
+  trace "specs/dreamscape-certificate-authority/spec.md#requirement-dmt-005-child-certificate-attenuation"
+  intent "When an issuer certifies a child, it SHALL restrict the child's namespaces, operations, validity and quotas to the issuer's effective authority."
+  covers "51814818-d76a-41d0-8c08-8da4949aff7f" digest "sha256-ears-utf8-v1:99373dd9692132b4db3779dd293b920a7a650b5ec46787bb306cecfecdf8f1fc"
+end
+
+requirement Dmt005Model:
+  status open
+  scope model
+  priority MUST
+  owner "Dreamscape PKI and vault model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-005"
+  trace "specs/dreamscape-certificate-authority/spec.md#requirement-dmt-005-child-certificate-attenuation"
+  intent "Each accepted child keeps its effective namespace, operations, validity and quota within its modeled parent authority."
+  covers "51814818-d76a-41d0-8c08-8da4949aff7f" digest "sha256-ears-utf8-v1:99373dd9692132b4db3779dd293b920a7a650b5ec46787bb306cecfecdf8f1fc"
+end
+
+requirement Dmt006:
+  status open
+  scope implementation
+  priority MUST
+  owner "Dreamscape PKI and vault"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-006"
+  trace "specs/dreamscape-certificate-authority/spec.md#requirement-dmt-006-one-use-session-enrollment"
+  intent "When a launcher starts a session, the issuer SHALL bind enrollment to a one-use launch intent and a proven session public key."
+  covers "f51cb80b-f23e-4471-81b3-8899dcea31fa" digest "sha256-ears-utf8-v1:2e324654b6e9a9eaf038cdba74f7edc3d5ec4ff3e9998320e8f2a82e7f4043d9"
+end
+
+requirement Dmt006Model:
+  status open
+  scope model
+  priority MUST
+  owner "Dreamscape PKI and vault model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-006"
+  trace "specs/dreamscape-certificate-authority/spec.md#requirement-dmt-006-one-use-session-enrollment"
+  intent "A launch intent admits at most one session enrollment and only for the bound public key."
+  covers "f51cb80b-f23e-4471-81b3-8899dcea31fa" digest "sha256-ears-utf8-v1:2e324654b6e9a9eaf038cdba74f7edc3d5ec4ff3e9998320e8f2a82e7f4043d9"
+end
+
+requirement Dmt007:
+  status open
+  scope implementation
+  priority MUST
+  owner "Dreamscape PKI and vault"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-007"
+  trace "specs/dreamscape-certificate-authority/spec.md#requirement-dmt-007-request-proof-of-possession"
+  intent "When a request reaches the service, it SHALL validate proof of possession against its peer, challenge, concrete target and canonical arguments."
+  covers "591bbeb1-6d7e-4e57-be51-b9c8a09804cf" digest "sha256-ears-utf8-v1:422a92724b7c237e61a441b985bb319652af0655130b20507e6b6a6e4a7ba548"
+end
+
+requirement Dmt007Model:
+  status open
+  scope model
+  priority MUST
+  owner "Dreamscape PKI and vault model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-007"
+  trace "specs/dreamscape-certificate-authority/spec.md#requirement-dmt-007-request-proof-of-possession"
+  intent "Modeled request admission binds the verified possession result to the peer, challenge, target and canonical request digest."
+  covers "591bbeb1-6d7e-4e57-be51-b9c8a09804cf" digest "sha256-ears-utf8-v1:422a92724b7c237e61a441b985bb319652af0655130b20507e6b6a6e4a7ba548"
+end
+
+requirement Dmt008:
+  status open
+  scope implementation
+  priority MUST
+  owner "Dreamscape PKI and vault"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-008"
+  trace "specs/dreamscape-certificate-authority/spec.md#requirement-dmt-008-durable-mutation-retry"
+  intent "When a mutation retries after interruption, Dreamscape SHALL resolve the request against its durable receipt or publication intent."
+  covers "86177604-e6a0-4b31-adeb-59d611f35813" digest "sha256-ears-utf8-v1:de7e7e61d7fa7d64f30c2da2215565f0ff255c16e677ad54dad37304021811f8"
+end
+
+requirement Dmt008Model:
+  status open
+  scope model
+  priority MUST
+  owner "Dreamscape PKI and vault model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-008"
+  trace "specs/dreamscape-certificate-authority/spec.md#requirement-dmt-008-durable-mutation-retry"
+  intent "Every recovered request identity produces at most one modeled effect and preserves an unresolved result when needed."
+  covers "86177604-e6a0-4b31-adeb-59d611f35813" digest "sha256-ears-utf8-v1:de7e7e61d7fa7d64f30c2da2215565f0ff255c16e677ad54dad37304021811f8"
+end
+
+requirement Dmt009:
+  status open
+  scope implementation
+  priority MUST
+  owner "Dreamscape PKI and vault"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-009"
+  trace "specs/dreamscape-certificate-authority/spec.md#requirement-dmt-009-exact-owner-approval"
+  intent "When an operation requires owner approval, Dreamscape SHALL consume one valid approval of the live reviewed plan before publication."
+  covers "f734936e-9117-4cb9-8e02-254f62671c1d" digest "sha256-ears-utf8-v1:45fcd05a44175524357449d0fb0caa9f815701ec66913ac14cb3891358384372"
+end
+
+requirement Dmt009Model:
+  status open
+  scope model
+  priority MUST
+  owner "Dreamscape PKI and vault model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-009"
+  trace "specs/dreamscape-certificate-authority/spec.md#requirement-dmt-009-exact-owner-approval"
+  intent "Only one publication consumes the approval bound to that modeled requester, target revision and plan."
+  covers "f734936e-9117-4cb9-8e02-254f62671c1d" digest "sha256-ears-utf8-v1:45fcd05a44175524357449d0fb0caa9f815701ec66913ac14cb3891358384372"
+end
+
+requirement Dmt010:
+  status open
+  scope implementation
+  priority MUST
+  owner "Dreamscape tenant runtime"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-010"
+  trace "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-010-tenant-effect-confinement"
+  intent "While tenants use the shared daemon, Dreamscape SHALL confine effects to the authorized tenant's registered roots and mount."
+  covers "f41188a9-f793-43f9-ac2b-4877689f8895" digest "sha256-ears-utf8-v1:8c7cca57c5a53f8d1e6bc845def93fdc749bc321c4db32b63c384db946c07212"
+end
+
+requirement Dmt010Model:
+  status open
+  scope model
+  priority MUST
+  owner "Dreamscape tenant runtime model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-010"
+  trace "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-010-tenant-effect-confinement"
+  intent "A tenant request can change only its modeled registered resources. A denied request changes neither tenant state."
+  covers "f41188a9-f793-43f9-ac2b-4877689f8895" digest "sha256-ears-utf8-v1:8c7cca57c5a53f8d1e6bc845def93fdc749bc321c4db32b63c384db946c07212"
+end
+
+requirement Dmt011:
+  status open
+  scope implementation
+  priority MUST
+  owner "Dreamscape tenant runtime"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-011"
+  trace "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-011-tenant-and-session-resource-ceilings"
+  intent "When an operation allocates resources, Dreamscape SHALL enforce both tenant and session limits before allocation."
+  covers "23e6b1d6-2271-48ee-b642-042d72e5e4b3" digest "sha256-ears-utf8-v1:e010d565801f58d8419da53e8cc8d0f2b36011b09d74e2bfb0d14729c602a4a4"
+end
+
+requirement Dmt011Model:
+  status open
+  scope model
+  priority MUST
+  owner "Dreamscape tenant runtime model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-011"
+  trace "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-011-tenant-and-session-resource-ceilings"
+  intent "Every modeled reservation preserves the independent tenant and session resource ceilings."
+  covers "23e6b1d6-2271-48ee-b642-042d72e5e4b3" digest "sha256-ears-utf8-v1:e010d565801f58d8419da53e8cc8d0f2b36011b09d74e2bfb0d14729c602a4a4"
+end
+
+requirement Dmt012:
+  status open
+  scope implementation
+  priority MUST
+  owner "Dreamscape tenant runtime"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-012"
+  trace "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-012-verified-tenant-projection"
+  intent "When a projection hydrates, Dreamscape SHALL publish only the authorized tenant's verified non-Tier 0 projection."
+  covers "49f586ed-fec5-4a29-a047-df8ef14430cf" digest "sha256-ears-utf8-v1:dc3e588124cfffd53ed3997ee6cb2163f6a57ae2c79ae5167e7dc19f776b3350"
+end
+
+requirement Dmt012Model:
+  status open
+  scope model
+  priority MUST
+  owner "Dreamscape tenant runtime model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-012"
+  trace "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-012-verified-tenant-projection"
+  intent "A committed projection names the admitted tenant and excludes modeled Tier 0 and receipt records. Mount loss selects the matching durable generation."
+  covers "49f586ed-fec5-4a29-a047-df8ef14430cf" digest "sha256-ears-utf8-v1:dc3e588124cfffd53ed3997ee6cb2163f6a57ae2c79ae5167e7dc19f776b3350"
+end
+
+requirement Dmt013:
+  status open
+  scope implementation
+  priority MUST
+  owner "Dreamscape tenant runtime"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-013"
+  trace "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-013-revision-bound-read-grants"
+  intent "When a grantee reads another tenant's knowledge, Dreamscape SHALL require a current read grant for that recipient and publication revision."
+  covers "5ecb80ea-b7de-4860-98b8-c8fd8737c03d" digest "sha256-ears-utf8-v1:9665519c442fe5378fe5fb415bd2ffe223e600e8f84eedf19f2ae0d0cf758410"
+end
+
+requirement Dmt013Model:
+  status open
+  scope model
+  priority MUST
+  owner "Dreamscape tenant runtime model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-013"
+  trace "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-013-revision-bound-read-grants"
+  intent "A cross-tenant read is admitted only for its modeled recipient, active grant and pinned revision."
+  covers "5ecb80ea-b7de-4860-98b8-c8fd8737c03d" digest "sha256-ears-utf8-v1:9665519c442fe5378fe5fb415bd2ffe223e600e8f84eedf19f2ae0d0cf758410"
+end
+
+requirement Dmt014:
+  status open
+  scope implementation
+  priority MUST
+  owner "Dreamscape PKI and vault"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-014"
+  trace "specs/dreamscape-certificate-authority/spec.md#requirement-dmt-014-revocation-at-publication"
+  intent "When a revocation is durably recorded, Dreamscape SHALL deny affected sessions and issuer chains at the next publication boundary."
+  covers "7348cd37-a983-43c0-bc64-9e37616462a5" digest "sha256-ears-utf8-v1:6e8d7cab3264a38b820187283e171c3572b79739a2706f5747da784b2cdc02bc"
+end
+
+requirement Dmt014Model:
+  status open
+  scope model
+  priority MUST
+  owner "Dreamscape PKI and vault model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-014"
+  trace "specs/dreamscape-certificate-authority/spec.md#requirement-dmt-014-revocation-at-publication"
+  intent "A publication after the next durable revocation boundary has no affected session or issuer in its modeled authority chain."
+  covers "7348cd37-a983-43c0-bc64-9e37616462a5" digest "sha256-ears-utf8-v1:6e8d7cab3264a38b820187283e171c3572b79739a2706f5747da784b2cdc02bc"
+end
+
+requirement Dmt015:
+  status open
+  scope implementation
+  priority MUST
+  owner "Dreamscape PKI and vault"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-015"
+  trace "specs/dreamscape-certificate-authority/spec.md#requirement-dmt-015-monotonic-revocation-view"
+  intent "When a verifier updates its revocation view, it SHALL enforce issuer sequence and the protected high-water record."
+  covers "d0b9efeb-e759-4900-9622-dc5fa20af0b6" digest "sha256-ears-utf8-v1:c23d5089d1f40f72353ce0586a51df1cf3b33f5c7e3c13cc107ba84a11fa1adf"
+end
+
+requirement Dmt015Model:
+  status open
+  scope model
+  priority MUST
+  owner "Dreamscape PKI and vault model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-015"
+  trace "specs/dreamscape-certificate-authority/spec.md#requirement-dmt-015-monotonic-revocation-view"
+  intent "Accepted revocation updates advance the modeled high-water record and cannot restore a recorded denial."
+  covers "d0b9efeb-e759-4900-9622-dc5fa20af0b6" digest "sha256-ears-utf8-v1:c23d5089d1f40f72353ce0586a51df1cf3b33f5c7e3c13cc107ba84a11fa1adf"
+end
+
+requirement Dmt016:
+  status open
+  scope implementation
+  priority MUST
+  owner "Dreamscape tenant runtime"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-016"
+  trace "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-016-leaf-bound-freshness-lease"
+  intent "When Dreamscape issues a freshness lease, it SHALL bind the lease to an authorized recall delivery and the active session certificate."
+  covers "f31c55d3-bee2-418d-81dd-a84526f2ecfa" digest "sha256-ears-utf8-v1:79c90b6a3a8c7fb94b9be6f4159b55df7103f5fb04816642e238b4eb3381f796"
+end
+
+requirement Dmt016Model:
+  status open
+  scope model
+  priority MUST
+  owner "Dreamscape tenant runtime model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-016"
+  trace "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-016-leaf-bound-freshness-lease"
+  intent "An admitted lease binds the modeled recall delivery, session leaf, tenant and workspace within the configured limits."
+  covers "f31c55d3-bee2-418d-81dd-a84526f2ecfa" digest "sha256-ears-utf8-v1:79c90b6a3a8c7fb94b9be6f4159b55df7103f5fb04816642e238b4eb3381f796"
+end
+
+requirement Dmt017:
+  status open
+  scope implementation
+  priority MUST
+  owner "Dreamscape tenant runtime"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-017"
+  trace "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-017-lifecycle-lease-fencing"
+  intent "When a lifecycle event fences a session, Dreamscape SHALL invalidate affected leases and pending deliveries."
+  covers "f9017945-dd78-4854-b9a6-9e16b908290b" digest "sha256-ears-utf8-v1:0039c61f9c9d414cd2eb43148dd756388c31e4971ffd19c37b262d7bd63d3ba6"
+end
+
+requirement Dmt017Model:
+  status open
+  scope model
+  priority MUST
+  owner "Dreamscape tenant runtime model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-017"
+  trace "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-017-lifecycle-lease-fencing"
+  intent "Fencing clears affected leases and pending deliveries. Only a new admissible recall restores dispatch authority."
+  covers "f9017945-dd78-4854-b9a6-9e16b908290b" digest "sha256-ears-utf8-v1:0039c61f9c9d414cd2eb43148dd756388c31e4971ffd19c37b262d7bd63d3ba6"
+end
+
+requirement Dmt018:
+  status open
+  scope implementation
+  priority MUST
+  owner "Dreamscape tenant runtime"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-018"
+  trace "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-018-structured-denial-before-effects"
+  intent "When authorization or freshness fails, Dreamscape SHALL return the corresponding structured denial before effects."
+  covers "24baf0e8-8c63-4514-8f6b-409793d43eb1" digest "sha256-ears-utf8-v1:aef381ce19659e4be181ed52474397e6cf34bbd4b32dcba52b071edbbb23c366"
+end
+
+requirement Dmt018Model:
+  status open
+  scope model
+  priority MUST
+  owner "Dreamscape tenant runtime model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-018"
+  trace "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-018-structured-denial-before-effects"
+  intent "A failed authorization or freshness decision changes no modeled durable state and returns its typed denial."
+  covers "24baf0e8-8c63-4514-8f6b-409793d43eb1" digest "sha256-ears-utf8-v1:aef381ce19659e4be181ed52474397e6cf34bbd4b32dcba52b071edbbb23c366"
+end
+
+requirement Dmt019:
+  status open
+  scope implementation
+  priority MUST
+  owner "Dreamscape PKI and vault"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-019"
+  trace "specs/dreamscape-certificate-authority/spec.md#requirement-dmt-019-trust-anchor-rotation-and-recovery"
+  intent "When an owner rotates or recovers a trust anchor, Dreamscape SHALL enforce the authorized transition and increasing trust epoch."
+  covers "e86919a1-8277-4f56-861c-ff026ef29995" digest "sha256-ears-utf8-v1:81b860bc184be959f49d0af9c9c6b850aae07594aacde5e9e30940769902a3b8"
+end
+
+requirement Dmt019Model:
+  status open
+  scope model
+  priority MUST
+  owner "Dreamscape PKI and vault model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-019"
+  trace "specs/dreamscape-certificate-authority/spec.md#requirement-dmt-019-trust-anchor-rotation-and-recovery"
+  intent "Trust rotation advances the modeled trust epoch only under the approved transition and pinned authority."
+  covers "e86919a1-8277-4f56-861c-ff026ef29995" digest "sha256-ears-utf8-v1:81b860bc184be959f49d0af9c9c6b850aae07594aacde5e9e30940769902a3b8"
+end
+
+requirement Dmt020:
+  status open
+  scope implementation
+  priority MUST
+  owner "Dreamscape tenant runtime"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-020"
+  trace "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-020-scoped-audit-receipts"
+  intent "When an authority decision or publication completes, Dreamscape SHALL emit a scoped audit receipt without secret or context material."
+  covers "8f9294d5-c73f-4aeb-ae9e-2eae5c5ef7c5" digest "sha256-ears-utf8-v1:28a8c034c769563d526fb09e65883776e45f9762da2b25a6fd733ac6dedb5712"
+end
+
+requirement Dmt020Model:
+  status open
+  scope model
+  priority MUST
+  owner "Dreamscape tenant runtime model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-020"
+  trace "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-020-scoped-audit-receipts"
+  intent "An audit observer receives only the permitted tenant-scoped receipt fields in modeled authority order."
+  covers "8f9294d5-c73f-4aeb-ae9e-2eae5c5ef7c5" digest "sha256-ears-utf8-v1:28a8c034c769563d526fb09e65883776e45f9762da2b25a6fd733ac6dedb5712"
+end
+
+requirement Dmt021:
+  status open
+  scope implementation
+  priority MUST
+  owner "Dreamscape tenant runtime"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-021"
+  trace "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-021-atomic-authority-format-cutover"
+  intent "When an owner migrates v0.2.0 authority, Dreamscape SHALL activate the verified tenant state through one format cutover."
+  covers "5563bcad-cca9-4d05-adfd-efd167384d41" digest "sha256-ears-utf8-v1:2c67de70e254420219272474f49d675ace55bcdbbcd4c428c25e9731c6252248"
+end
+
+requirement Dmt021Model:
+  status open
+  scope model
+  priority MUST
+  owner "Dreamscape tenant runtime model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-021"
+  trace "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-021-atomic-authority-format-cutover"
+  intent "Recovery sees one complete authority format and rejects mutations with legacy credentials after modeled cutover."
+  covers "5563bcad-cca9-4d05-adfd-efd167384d41" digest "sha256-ears-utf8-v1:2c67de70e254420219272474f49d675ace55bcdbbcd4c428c25e9731c6252248"
+end
+
+requirement Dmt022:
+  status open
+  scope implementation
+  priority MUST
+  owner "Dreamscape tenant runtime"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-022"
+  trace "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-022-direct-cli-deployment-boundary"
+  intent "While direct CLI mode serves trusted local use, Dreamscape SHALL state its same-UID boundary and refuse the hostile-tenant deployment profile."
+  covers "d80ade48-e080-48f2-bb8f-1f93c06e1ba4" digest "sha256-ears-utf8-v1:ce2d625e1e5268d17d0181026a69a8e845db2291e982c463ac8f714932ea4647"
+end
+
+requirement Dmt022Model:
+  status open
+  scope model
+  priority MUST
+  owner "Dreamscape tenant runtime model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-022"
+  trace "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-022-direct-cli-deployment-boundary"
+  intent "The direct-mode transition rejects a hostile-tenant deployment profile in the modeled admission decision."
+  covers "d80ade48-e080-48f2-bb8f-1f93c06e1ba4" digest "sha256-ears-utf8-v1:ce2d625e1e5268d17d0181026a69a8e845db2291e982c463ac8f714932ea4647"
+end
+
+requirement Dmt023:
+  status open
+  scope implementation
+  priority MUST
+  owner "Dreamscape PKI and vault"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-023"
+  trace "specs/dreamscape-certificate-authority/spec.md#requirement-dmt-023-per-seat-coordinator-certificates"
+  intent "When a coordinator launches a seat, its Tenant-tier Coordinator CA SHALL issue one short-lived leaf limited to the approved seat profile."
+  covers "8570c414-8d23-4762-92df-c8a72d85f271" digest "sha256-ears-utf8-v1:bff925097c36fc52dace07e70d8131b634c1da65816c0658462433f279b48acc"
+end
+
+requirement Dmt023Model:
+  status open
+  scope model
+  priority MUST
+  owner "Dreamscape PKI and vault model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-023"
+  trace "specs/dreamscape-certificate-authority/spec.md#requirement-dmt-023-per-seat-coordinator-certificates"
+  intent "Each approved seat receives a distinct scoped leaf through its authorized Tenant CA. Seat enrollment invokes no modeled Master action."
+  covers "8570c414-8d23-4762-92df-c8a72d85f271" digest "sha256-ears-utf8-v1:bff925097c36fc52dace07e70d8131b634c1da65816c0658462433f279b48acc"
+end
+
+requirement Dmt024:
+  status open
+  scope implementation
+  priority MUST
+  owner "Dreamscape tenant runtime"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-024"
+  trace "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-024-certified-holder-transfer"
+  intent "When a certified holder transfer commits, Dreamscape SHALL replace the holder and revoke the outgoing writer at the next holder epoch."
+  covers "3bc02147-9668-4d3b-b634-430dfcd51fe6" digest "sha256-ears-utf8-v1:655571de405842d3eaa1ce5c96d90fc3afb42ba89cf7d41d31f2756f483284e9"
+end
+
+requirement Dmt024Model:
+  status open
+  scope model
+  priority MUST
+  owner "Dreamscape tenant runtime model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-024"
+  trace "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-024-certified-holder-transfer"
+  intent "After one certified transfer, the modeled holder epoch advances. Pending old-holder work cannot publish or issue new credentials."
+  covers "3bc02147-9668-4d3b-b634-430dfcd51fe6" digest "sha256-ears-utf8-v1:655571de405842d3eaa1ce5c96d90fc3afb42ba89cf7d41d31f2756f483284e9"
+end
+
+requirement Dmt025:
+  status open
+  scope implementation
+  priority MUST
+  owner "Dreamscape tenant runtime"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-025"
+  trace "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-025-atomic-tenant-and-workspace-bootstrap"
+  intent "When a provisioning principal runs `tenant bootstrap`, Dreamscape SHALL publish the prepared tenant and workspace as one visible generation."
+  covers "ee936eb8-4401-4663-8b3e-de0556bc480f" digest "sha256-ears-utf8-v1:539624f6d20ca0a7881a030ecc7e187bc1de8c3c783589ef0a543af26f14beb7"
+end
+
+requirement Dmt025Model:
+  status open
+  scope model
+  priority MUST
+  owner "Dreamscape tenant runtime model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-025"
+  trace "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-025-atomic-tenant-and-workspace-bootstrap"
+  intent "Modeled tenant bootstrap publishes tenant and workspace identity in one generation. A retry preserves both identities."
+  covers "ee936eb8-4401-4663-8b3e-de0556bc480f" digest "sha256-ears-utf8-v1:539624f6d20ca0a7881a030ecc7e187bc1de8c3c783589ef0a543af26f14beb7"
+end
+
+requirement Dmt026:
+  status open
+  scope implementation
+  priority MUST
+  owner "Dreamscape tenant runtime"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-026"
+  trace "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-026-workspace-genesis"
+  intent "When a workspace is first published, Dreamscape SHALL expose valid empty KG state and an anchored K15 genesis."
+  covers "6656ec5c-5910-4816-9076-1a4b06140b90" digest "sha256-ears-utf8-v1:fffeae44d066b2e687ac08a0c0f23a517fde643ec2c6fc8c30a550a567d0656b"
+end
+
+requirement Dmt026Model:
+  status open
+  scope model
+  priority MUST
+  owner "Dreamscape tenant runtime model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-026"
+  trace "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-026-workspace-genesis"
+  intent "A new workspace receives one fresh modeled genesis anchor and a valid empty graph."
+  covers "6656ec5c-5910-4816-9076-1a4b06140b90" digest "sha256-ears-utf8-v1:fffeae44d066b2e687ac08a0c0f23a517fde643ec2c6fc8c30a550a567d0656b"
+end
+
+requirement Dmt027:
+  status open
+  scope implementation
+  priority MUST
+  owner "Dreamscape tenant runtime"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-027"
+  trace "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-027-atomic-graph-ingest-and-hydration"
+  intent "When `kg ingest --hydrate` succeeds, Dreamscape SHALL expose the new durable KG and its verified projection at one publication boundary."
+  covers "fb881915-9345-4869-b2b9-bdc69f156b1b" digest "sha256-ears-utf8-v1:3af172c017e34a51c1afb9d29411c4083b80f393a88b2402d43eadfdcad042c8"
+end
+
+requirement Dmt027Model:
+  status open
+  scope model
+  priority MUST
+  owner "Dreamscape tenant runtime model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-027"
+  trace "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-027-atomic-graph-ingest-and-hydration"
+  intent "A graph reader observes one active verified generation across ingest, projection failure and SSD fallback in the model."
+  covers "fb881915-9345-4869-b2b9-bdc69f156b1b" digest "sha256-ears-utf8-v1:3af172c017e34a51c1afb9d29411c4083b80f393a88b2402d43eadfdcad042c8"
+end
+
+requirement Dmt028:
+  status open
+  scope implementation
+  priority MUST
+  owner "Dreamscape tenant runtime"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-028"
+  trace "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-028-pinned-tenant-graph-readers"
+  intent "While tenant readers query a KG, Dreamscape SHALL let each reader pin one committed revision without holding the application writer lock."
+  covers "5e98d0b7-9fa5-4eee-8284-86a2120f1cb2" digest "sha256-ears-utf8-v1:835105226a86f222be404f4180645a93572e74b92fb85a58ed2d2a08a53a1867"
+end
+
+requirement Dmt028Model:
+  status open
+  scope model
+  priority MUST
+  owner "Dreamscape tenant runtime model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-028"
+  trace "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-028-pinned-tenant-graph-readers"
+  intent "Modeled readers pin one committed revision. Retained generations remain charged to their tenant within quotas."
+  covers "5e98d0b7-9fa5-4eee-8284-86a2120f1cb2" digest "sha256-ears-utf8-v1:835105226a86f222be404f4180645a93572e74b92fb85a58ed2d2a08a53a1867"
+end
+
+requirement Dmt029:
+  status open
+  scope implementation
+  priority MUST
+  owner "Dreamscape tenant runtime"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-029"
+  trace "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-029-default-tenant-migration"
+  intent "When the owner migrates flat v0.2.0 state, Dreamscape SHALL place each existing workspace under `tenant:default` and preserve its registered workspace ID."
+  covers "74a48123-79f3-4e44-b7a9-b6e894278144" digest "sha256-ears-utf8-v1:39d2fe598e1e07e909428c3acb789b4327a27df97dcfced6cbb5b8cfc950f436"
+end
+
+requirement Dmt029Model:
+  status open
+  scope model
+  priority MUST
+  owner "Dreamscape tenant runtime model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-029"
+  trace "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-029-default-tenant-migration"
+  intent "Modeled migration maps each existing workspace to the default tenant with unchanged identity, authority and graph anchor."
+  covers "74a48123-79f3-4e44-b7a9-b6e894278144" digest "sha256-ears-utf8-v1:39d2fe598e1e07e909428c3acb789b4327a27df97dcfced6cbb5b8cfc950f436"
+end
+
+requirement Dmt030:
+  status open
+  scope implementation
+  priority MUST
+  owner "Dreamscape PKI and vault"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-030"
+  trace "specs/dreamscape-certificate-authority/spec.md#requirement-dmt-030-native-vault-backed-cli"
+  intent "When an owner initializes a CA or an agent enrolls, Dreamscape SHALL complete the CLI flow through native MoonBit and the selected vault signer."
+  covers "86cb85ab-421a-4c7e-bee3-aeebca8cef69" digest "sha256-ears-utf8-v1:690ddbefdbab7111b806a27297b60eeff34362481aed4be0793faf67baeabd77"
+end
+
+requirement Dmt030Model:
+  status open
+  scope model
+  priority MUST
+  owner "Dreamscape PKI and vault model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-030"
+  trace "specs/dreamscape-certificate-authority/spec.md#requirement-dmt-030-native-vault-backed-cli"
+  intent "A modeled bootstrap or enrollment that cannot use its selected vault signer leaves no partial published credential."
+  covers "86cb85ab-421a-4c7e-bee3-aeebca8cef69" digest "sha256-ears-utf8-v1:690ddbefdbab7111b806a27297b60eeff34362481aed4be0793faf67baeabd77"
+end
+
+requirement Dmt031:
+  status open
+  scope implementation
+  priority MUST
+  owner "Dreamscape tenant runtime"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-031"
+  trace "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-031-wire-version-admission"
+  intent "When a client connects, Dreamscape SHALL negotiate a supported wire version before decoding commands for that client."
+  covers "02552a19-5549-45e3-8060-72db2130034a" digest "sha256-ears-utf8-v1:ed27483b2aad836fde564ecb801754e6a4ad74ae7b21b929d84988316c605fb8"
+end
+
+requirement Dmt031Model:
+  status open
+  scope model
+  priority MUST
+  owner "Dreamscape tenant runtime model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "DMT-031"
+  trace "specs/dreamscape-tenant-runtime/spec.md#requirement-dmt-031-wire-version-admission"
+  intent "An unnegotiated or unsupported modeled wire version cannot dispatch a command."
+  covers "02552a19-5549-45e3-8060-72db2130034a" digest "sha256-ears-utf8-v1:ed27483b2aad836fde564ecb801754e6a4ad74ae7b21b929d84988316c605fb8"
+end
+
+requirement Alg001:
+  status open
+  scope implementation
+  priority MUST
+  owner "protocol vocabulary"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "ALG-001"
+  trace "specs/algebraic-protocol-vocabulary/spec.md#requirement-alg-001-checked-composition-boundaries"
+  intent "When elaborating a protocol term, Selûne SHALL resolve every primitive against the pinned profile and require compatible ordered ports at each sequential boundary."
+  covers "d7022a30-b3f3-4952-854d-0ae14e0fd5cb" digest "sha256-ears-utf8-v1:94fb638bb29e51d33d23c9ba67560ae41680833a409cbf0514da6056c4d99ed2"
+end
+
+requirement Alg001Model:
+  status open
+  scope model
+  priority MUST
+  owner "protocol vocabulary model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "ALG-001"
+  trace "specs/algebraic-protocol-vocabulary/spec.md#requirement-alg-001-checked-composition-boundaries"
+  intent "A term with a mismatched ordered port, unresolved registry entry, or undeclared profile conversion has no elaborated model value."
+  covers "d7022a30-b3f3-4952-854d-0ae14e0fd5cb" digest "sha256-ears-utf8-v1:94fb638bb29e51d33d23c9ba67560ae41680833a409cbf0514da6056c4d99ed2"
+end
+
+requirement Alg002:
+  status open
+  scope implementation
+  priority MUST
+  owner "protocol vocabulary"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "ALG-002"
+  trace "specs/algebraic-protocol-vocabulary/spec.md#requirement-alg-002-explicit-use-policy"
+  intent "When validating port use, Selûne SHALL enforce its copy, discard and one-use policies on each modeled terminal path."
+  covers "3d4e1933-96e7-4002-80d9-f4cd3d29fa9b" digest "sha256-ears-utf8-v1:4d327ea9430030a16951cb6ffd2c44d521d19485ebb92c115b1aea80ef4ae952"
+end
+
+requirement Alg002Model:
+  status open
+  scope model
+  priority MUST
+  owner "protocol vocabulary model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "ALG-002"
+  trace "specs/algebraic-protocol-vocabulary/spec.md#requirement-alg-002-explicit-use-policy"
+  intent "Every admitted terminal path transfers, consumes, or retires each one-use authority exactly once under its port policy."
+  covers "3d4e1933-96e7-4002-80d9-f4cd3d29fa9b" digest "sha256-ears-utf8-v1:4d327ea9430030a16951cb6ffd2c44d521d19485ebb92c115b1aea80ef4ae952"
+end
+
+requirement Alg003:
+  status open
+  scope implementation
+  priority MUST
+  owner "protocol vocabulary"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "ALG-003"
+  trace "specs/algebraic-protocol-vocabulary/spec.md#requirement-alg-003-resolved-effects-for-parallel-work"
+  intent "When admitting parallel execution, the provider SHALL resolve resource identities and reject conflicting effects without a profile rule that authorizes their composition."
+  covers "22c63554-d0ff-42cc-a0e4-35bd135581b7" digest "sha256-ears-utf8-v1:f02764424ff5747d904dd7b4d9988dfca0b1bd5c5825e05be2d6e8e76348bd62"
+end
+
+requirement Alg003Model:
+  status open
+  scope model
+  priority MUST
+  owner "protocol vocabulary model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "ALG-003"
+  trace "specs/algebraic-protocol-vocabulary/spec.md#requirement-alg-003-resolved-effects-for-parallel-work"
+  intent "An admissible modeled parallel pair has compatible effects after resolving aliases. An unresolved physical identity stays ineligible."
+  covers "22c63554-d0ff-42cc-a0e4-35bd135581b7" digest "sha256-ears-utf8-v1:f02764424ff5747d904dd7b4d9988dfca0b1bd5c5825e05be2d6e8e76348bd62"
+end
+
+requirement Alg004:
+  status open
+  scope implementation
+  priority MUST
+  owner "protocol vocabulary"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "ALG-004"
+  trace "specs/algebraic-protocol-vocabulary/spec.md#requirement-alg-004-bounded-role-projection"
+  intent "When projecting a bounded session, Selûne SHALL preserve the role, event, guard and allowed effects of each reachable local transition."
+  covers "0aca69fe-fde0-41c4-94ce-c7bf98778051" digest "sha256-ears-utf8-v1:b6f52216282a2c2bb008aef86605633de89eedfc65e60bbec51be2074647ec6e"
+end
+
+requirement Alg004Model:
+  status open
+  scope model
+  priority MUST
+  owner "protocol vocabulary model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "ALG-004"
+  trace "specs/algebraic-protocol-vocabulary/spec.md#requirement-alg-004-bounded-role-projection"
+  intent "Each modeled role transition preserves its global event, guard and declared effects. A participant that lacks a choice event cannot project conflicting actions."
+  covers "0aca69fe-fde0-41c4-94ce-c7bf98778051" digest "sha256-ears-utf8-v1:b6f52216282a2c2bb008aef86605633de89eedfc65e60bbec51be2074647ec6e"
+end
+
+requirement Alg005:
+  status open
+  scope implementation
+  priority MUST
+  owner "protocol vocabulary"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "ALG-005"
+  trace "specs/algebraic-protocol-vocabulary/spec.md#requirement-alg-005-revision-bound-requirements-and-model"
+  intent "When projecting a checked protocol, Selûne SHALL preserve clause IDs and bind the EARS and finite model artifacts to the same canonical description, registry and profile revision."
+  covers "ca903f3a-ab02-4d3d-86d7-481c04b61235" digest "sha256-ears-utf8-v1:06ef2086a7585ea4fce526cf1e6af95a97eb9dc3a9f99d2d331b6dfdc62f7639"
+end
+
+requirement Alg005Model:
+  status open
+  scope model
+  priority MUST
+  owner "protocol vocabulary model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "ALG-005"
+  trace "specs/algebraic-protocol-vocabulary/spec.md#requirement-alg-005-revision-bound-requirements-and-model"
+  intent "The bounded projection shares every admitted clause identity and declaration revision. An independent observer detects an omitted binding guard."
+  covers "ca903f3a-ab02-4d3d-86d7-481c04b61235" digest "sha256-ears-utf8-v1:06ef2086a7585ea4fce526cf1e6af95a97eb9dc3a9f99d2d331b6dfdc62f7639"
+end
+
+requirement SealAdmit:
+  status open
+  scope implementation
+  priority MUST
+  owner "protocol vocabulary"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "seal.admit"
+  trace "specs/algebraic-protocol-vocabulary/spec.md#requirement-sealadmit-independent-encryption-admission"
+  intent "When admitting two encryption jobs in parallel, the provider SHALL reject joint admission if the jobs resolve to the same key and nonce pair."
+  covers "8ef393c9-bb21-42da-98ed-32f4f0546e7b" digest "sha256-ears-utf8-v1:0868f8efbac023cb5aa1c802dbf9b919f67a0e8cf6831f1c92c514c3a0edc89c"
+end
+
+requirement SealAdmitModel:
+  status open
+  scope model
+  priority MUST
+  owner "protocol vocabulary model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "seal.admit"
+  trace "specs/algebraic-protocol-vocabulary/spec.md#requirement-sealadmit-independent-encryption-admission"
+  intent "Two aliases for one modeled key and nonce cannot be admitted into the same parallel batch."
+  covers "8ef393c9-bb21-42da-98ed-32f4f0546e7b" digest "sha256-ears-utf8-v1:0868f8efbac023cb5aa1c802dbf9b919f67a0e8cf6831f1c92c514c3a0edc89c"
+end
+
+requirement SealReserve:
+  status open
+  scope implementation
+  priority MUST
+  owner "protocol vocabulary"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "seal.reserve"
+  trace "specs/algebraic-protocol-vocabulary/spec.md#requirement-sealreserve-encryption-nonce-history"
+  intent "When reserving a nonce for a new encryption request, the provider SHALL reject any key and nonce pair it has already reserved."
+  covers "0c336d4a-72bb-4874-a899-bb82258bd980" digest "sha256-ears-utf8-v1:eb7a2107c4b7fa94d81b700fdd512ea532c78e1df463102e79972ff3b00705c8"
+end
+
+requirement SealReserveModel:
+  status open
+  scope model
+  priority MUST
+  owner "protocol vocabulary model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "seal.reserve"
+  trace "specs/algebraic-protocol-vocabulary/spec.md#requirement-sealreserve-encryption-nonce-history"
+  intent "Every modeled physical key and nonce has at most one request owner across restart and key reimport."
+  covers "0c336d4a-72bb-4874-a899-bb82258bd980" digest "sha256-ears-utf8-v1:eb7a2107c4b7fa94d81b700fdd512ea532c78e1df463102e79972ff3b00705c8"
+end
+
+requirement SignBind:
+  status open
+  scope implementation
+  priority MUST
+  owner "protocol vocabulary"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "sign.bind"
+  trace "specs/algebraic-protocol-vocabulary/spec.md#requirement-signbind-authenticated-signing-package"
+  intent "When processing a signing package, the signer SHALL authorize a share only after authenticating the current attempt and validating the package against the authorized message, roster and stored commitment."
+  covers "7eaf95c3-729a-4722-806e-8bd4c211bc5e" digest "sha256-ears-utf8-v1:ad4f6e6f32fed149a419010704381eb7649fc3ae358fb4eb8dd0521ee23716ce"
+end
+
+requirement SignBindModel:
+  status open
+  scope model
+  priority MUST
+  owner "protocol vocabulary model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "sign.bind"
+  trace "specs/algebraic-protocol-vocabulary/spec.md#requirement-signbind-authenticated-signing-package"
+  intent "Each modeled share is attributable to the active attempt and accepted package under the authenticated context assumptions."
+  covers "7eaf95c3-729a-4722-806e-8bd4c211bc5e" digest "sha256-ears-utf8-v1:ad4f6e6f32fed149a419010704381eb7649fc3ae358fb4eb8dd0521ee23716ce"
+end
+
+requirement SignRecover:
+  status open
+  scope implementation
+  priority MUST
+  owner "protocol vocabulary"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "sign.recover"
+  trace "specs/algebraic-protocol-vocabulary/spec.md#requirement-signrecover-unresolved-signing-recovery"
+  intent "While the outcome of an earlier signing request is unresolved, the provider SHALL keep its nonce reservation unavailable for new signing requests."
+  covers "d9baf091-dc5f-4d38-b430-25d3007f3801" digest "sha256-ears-utf8-v1:68859c2f54ee1bfe11179562881b23c769cc26d775e9a0c6187fa1034ae86f80"
+end
+
+requirement SignRecoverModel:
+  status open
+  scope model
+  priority MUST
+  owner "protocol vocabulary model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "sign.recover"
+  trace "specs/algebraic-protocol-vocabulary/spec.md#requirement-signrecover-unresolved-signing-recovery"
+  intent "An unresolved modeled reservation remains unavailable for new signing after recovery. Reconciliation uses the original request."
+  covers "d9baf091-dc5f-4d38-b430-25d3007f3801" digest "sha256-ears-utf8-v1:68859c2f54ee1bfe11179562881b23c769cc26d775e9a0c6187fa1034ae86f80"
+end
+
+requirement PilotReserve:
+  status open
+  scope implementation
+  priority MUST
+  owner "signing protocol fixture"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "pilot.reserve"
+  trace "specs/algebraic-protocol-vocabulary/spec.md#requirement-pilotreserve-reject-reused-signing-nonce-identities"
+  intent "When allocating a nonce for a new attempt, the provider SHALL reject an identity it has already reserved."
+  covers "d584ec7e-492c-4323-b28b-ff7ebd5bc566" digest "sha256-ears-utf8-v1:03ee5981cac8b0742c7ccc7a0ca11263aea20549f564a87f8da85b6972a840c6"
+  x-release.applicability "bounded signing fixture"
+  code_pin "verification/moonbit/session.mbt" sha256 "33059302cbc243fb545a9c50cbef284e61e950cc9171e9f7d9a91efc8a3e5c82" symbol "reserve"
+end
+
+requirement PilotReserveModel:
+  status open
+  scope model
+  priority MUST
+  owner "signing protocol fixture model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "pilot.reserve"
+  trace "specs/algebraic-protocol-vocabulary/spec.md#requirement-pilotreserve-reject-reused-signing-nonce-identities"
+  intent "The bounded signing fixture reserves each physical nonce at most once, even through two aliases."
+  covers "d584ec7e-492c-4323-b28b-ff7ebd5bc566" digest "sha256-ears-utf8-v1:03ee5981cac8b0742c7ccc7a0ca11263aea20549f564a87f8da85b6972a840c6"
+  x-release.applicability "bounded signing fixture"
+end
+
+requirement PilotPublish:
+  status open
+  scope implementation
+  priority MUST
+  owner "signing protocol fixture"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "pilot.publish"
+  trace "specs/algebraic-protocol-vocabulary/spec.md#requirement-pilotpublish-reserve-before-commitment-disclosure"
+  intent "When publishing a commitment, the signer SHALL have a durable nonce reservation for the attempt."
+  covers "665a430d-d516-43b6-875a-d650b0d525b3" digest "sha256-ears-utf8-v1:9feacf1aa23fed5947f755bde3cadf9e31c9983d95c49fb2d037bc5eb06c1f37"
+  x-release.applicability "bounded signing fixture"
+  code_pin "verification/moonbit/session.mbt" sha256 "33059302cbc243fb545a9c50cbef284e61e950cc9171e9f7d9a91efc8a3e5c82" symbol "publish"
+end
+
+requirement PilotPublishModel:
+  status open
+  scope model
+  priority MUST
+  owner "signing protocol fixture model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "pilot.publish"
+  trace "specs/algebraic-protocol-vocabulary/spec.md#requirement-pilotpublish-reserve-before-commitment-disclosure"
+  intent "Only a reserved nonce can reach the commitment-published phase of the bounded signing fixture."
+  covers "665a430d-d516-43b6-875a-d650b0d525b3" digest "sha256-ears-utf8-v1:9feacf1aa23fed5947f755bde3cadf9e31c9983d95c49fb2d037bc5eb06c1f37"
+  x-release.applicability "bounded signing fixture"
+end
+
+requirement PilotBind:
+  status open
+  scope implementation
+  priority MUST
+  owner "signing protocol fixture"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "pilot.bind"
+  trace "specs/algebraic-protocol-vocabulary/spec.md#requirement-pilotbind-require-the-bound-signing-package"
+  intent "When starting signing, the signer SHALL accept only a package bound to its expected context, route, round and commitment."
+  covers "457a24d9-c4a5-43bc-b539-3f6bbab1495f" digest "sha256-ears-utf8-v1:d49883c6b75fbeaa3f53909e877d2342346614ed1af7d6fd7e0b8493aa76dd9c"
+  x-release.applicability "bounded signing fixture"
+  code_pin "verification/moonbit/session.mbt" sha256 "33059302cbc243fb545a9c50cbef284e61e950cc9171e9f7d9a91efc8a3e5c82" symbol "begin"
+end
+
+requirement PilotBindModel:
+  status open
+  scope model
+  priority MUST
+  owner "signing protocol fixture model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "pilot.bind"
+  trace "specs/algebraic-protocol-vocabulary/spec.md#requirement-pilotbind-require-the-bound-signing-package"
+  intent "The independently enumerated valid package identities restrict both pending and spent states of the bounded signing fixture."
+  covers "457a24d9-c4a5-43bc-b539-3f6bbab1495f" digest "sha256-ears-utf8-v1:d49883c6b75fbeaa3f53909e877d2342346614ed1af7d6fd7e0b8493aa76dd9c"
+  x-release.applicability "bounded signing fixture"
+end
+
+requirement PilotFinish:
+  status open
+  scope implementation
+  priority MUST
+  owner "signing protocol fixture"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "pilot.finish"
+  trace "specs/algebraic-protocol-vocabulary/spec.md#requirement-pilotfinish-complete-the-exact-request-once"
+  intent "When completing signing, the provider SHALL mark the reservation spent for the bound request before releasing a share."
+  covers "a1f31a13-e15a-4901-abe4-441d7e0dfce8" digest "sha256-ears-utf8-v1:4f4319fea123f5d38c82b81d195b658db3dd8ed1bca2eacd7a82143fd5fdc300"
+  x-release.applicability "bounded signing fixture"
+  code_pin "verification/moonbit/session.mbt" sha256 "33059302cbc243fb545a9c50cbef284e61e950cc9171e9f7d9a91efc8a3e5c82" symbol "complete"
+end
+
+requirement PilotFinishModel:
+  status open
+  scope model
+  priority MUST
+  owner "signing protocol fixture model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "pilot.finish"
+  trace "specs/algebraic-protocol-vocabulary/spec.md#requirement-pilotfinish-complete-the-exact-request-once"
+  intent "The authorized package matches the actual completion and a share is visible only after the fixture records the spend."
+  covers "a1f31a13-e15a-4901-abe4-441d7e0dfce8" digest "sha256-ears-utf8-v1:4f4319fea123f5d38c82b81d195b658db3dd8ed1bca2eacd7a82143fd5fdc300"
+  x-release.applicability "bounded signing fixture"
+end
+
+requirement PilotRecover:
+  status open
+  scope implementation
+  priority MUST
+  owner "signing protocol fixture"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "pilot.recover"
+  trace "specs/algebraic-protocol-vocabulary/spec.md#requirement-pilotrecover-restore-a-pending-request-from-the-journal"
+  intent "When recovering unresolved signing, the signer SHALL restore the original request and keep its nonce unavailable for any new signing request."
+  covers "de47d5d7-19bb-44b5-9f7f-2f307fba84b5" digest "sha256-ears-utf8-v1:b33559420303ea6041a66334ee173fd292639c114527d382564aed5a283274bb"
+  x-release.applicability "bounded signing fixture"
+  code_pin "verification/moonbit/session.mbt" sha256 "33059302cbc243fb545a9c50cbef284e61e950cc9171e9f7d9a91efc8a3e5c82" symbol "restore_request"
+end
+
+requirement PilotRecoverModel:
+  status open
+  scope model
+  priority MUST
+  owner "signing protocol fixture model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "pilot.recover"
+  trace "specs/algebraic-protocol-vocabulary/spec.md#requirement-pilotrecover-restore-a-pending-request-from-the-journal"
+  intent "The bounded signing fixture can restore the original request after volatile loss. Its nonce cannot authorize a second launch."
+  covers "de47d5d7-19bb-44b5-9f7f-2f307fba84b5" digest "sha256-ears-utf8-v1:b33559420303ea6041a66334ee173fd292639c114527d382564aed5a283274bb"
+  x-release.applicability "bounded signing fixture"
+end
+
+requirement Alg006:
+  status open
+  scope implementation
+  priority MUST
+  owner "protocol interpretation and conformance"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "ALG-006"
+  trace "specs/algebraic-protocol-vocabulary/spec.md#requirement-alg-006-interpreted-protocol-semantics"
+  x-source.lineage "references/AGDA-CONTRACTDSL-LEIOS.md#alg-006-interpreted-protocol-semantics"
+  intent "When registering a protocol interpretation, Selûne SHALL bind its supported primitives and composition operators to typed state, result, failure, and effect contracts."
+  covers "409568ee-f3d5-4fad-992c-86b1466e677f" digest "sha256-ears-utf8-v1:5a84fc68f6cb23a01eef2d3a57d3393ba5b7e58094a00512ee3f7384b6748c2e"
+end
+
+requirement Alg006SemanticsModel:
+  status open
+  scope model
+  priority MUST
+  owner "protocol semantics model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "ALG-006"
+  trace "specs/algebraic-protocol-vocabulary/spec.md#requirement-alg-006-interpreted-protocol-semantics"
+  x-source.lineage "references/AGDA-CONTRACTDSL-LEIOS.md#alg-006-interpreted-protocol-semantics"
+  intent "For the declared interpretation, each implemented operator preserves the typed step, result, failure, and effect contracts under the profile's named laws."
+  covers "409568ee-f3d5-4fad-992c-86b1466e677f" digest "sha256-ears-utf8-v1:5a84fc68f6cb23a01eef2d3a57d3393ba5b7e58094a00512ee3f7384b6748c2e"
+end
+
+requirement Alg007:
+  status open
+  scope implementation
+  priority MUST
+  owner "protocol interpretation and conformance"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "ALG-007"
+  trace "specs/algebraic-protocol-vocabulary/spec.md#requirement-alg-007-current-view-admission"
+  x-source.lineage "references/AGDA-CONTRACTDSL-LEIOS.md#alg-007-current-view-admission"
+  intent "When admitting a prepared deterministic operation, Selûne SHALL validate its profile-bound journal or re-evaluate the operation in the authoritative view before publication."
+  covers "0eb30428-0727-4fa1-949d-b04c9b2060de" digest "sha256-ears-utf8-v1:1e0cd82ab51e6a94da93565505e6a000c491164c28039963779ea4c0230045ba"
+end
+
+requirement Alg007AdmissionModel:
+  status open
+  scope model
+  priority MUST
+  owner "protocol semantics model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "ALG-007"
+  trace "specs/algebraic-protocol-vocabulary/spec.md#requirement-alg-007-current-view-admission"
+  x-source.lineage "references/AGDA-CONTRACTDSL-LEIOS.md#alg-007-current-view-admission"
+  intent "For the supported deterministic profile, accepted current-view replay agrees with evaluation in that view. A rejected journal preserves the protected state. Native provider dispatch stays outside this replay relation."
+  covers "0eb30428-0727-4fa1-949d-b04c9b2060de" digest "sha256-ears-utf8-v1:1e0cd82ab51e6a94da93565505e6a000c491164c28039963779ea4c0230045ba"
+end
+
+requirement Alg008:
+  status open
+  scope implementation
+  priority MUST
+  owner "protocol interpretation and conformance"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "ALG-008"
+  trace "specs/algebraic-protocol-vocabulary/spec.md#requirement-alg-008-trace-conformance"
+  x-source.lineage "references/AGDA-CONTRACTDSL-LEIOS.md#alg-008-trace-conformance"
+  intent "When checking a protocol trace, Selûne SHALL validate its initialization witness, typed transitions, and declared observations under the pinned model and trace profile."
+  covers "47e9b1a6-791e-4ece-95bb-5ddde320ae31" digest "sha256-ears-utf8-v1:01ce070a763661b22a6166f878e3465c1cf8958d01b323d73b8288e46abcbe01"
+end
+
+requirement Alg008SoundnessModel:
+  status open
+  scope model
+  priority MUST
+  owner "protocol semantics model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "ALG-008"
+  trace "specs/algebraic-protocol-vocabulary/spec.md#requirement-alg-008-trace-conformance"
+  x-source.lineage "references/AGDA-CONTRACTDSL-LEIOS.md#alg-008-trace-conformance"
+  intent "An accepted initialized trace in the supported fragment has a modeled derivation for every typed transition and satisfies the independent output observation."
+  covers "47e9b1a6-791e-4ece-95bb-5ddde320ae31" digest "sha256-ears-utf8-v1:01ce070a763661b22a6166f878e3465c1cf8958d01b323d73b8288e46abcbe01"
+end
+
+requirement Alg008CompletenessModel:
+  status open
+  scope model
+  priority MUST
+  owner "protocol semantics model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "ALG-008"
+  trace "specs/algebraic-protocol-vocabulary/spec.md#requirement-alg-008-trace-conformance"
+  x-source.lineage "references/AGDA-CONTRACTDSL-LEIOS.md#alg-008-trace-conformance"
+  intent "For a declared decidable fragment, refuted errors exclude all corresponding rule steps and the hint determines the output and target state. The checker decides valid observed traces in that fragment."
+  covers "47e9b1a6-791e-4ece-95bb-5ddde320ae31" digest "sha256-ears-utf8-v1:01ce070a763661b22a6166f878e3465c1cf8958d01b323d73b8288e46abcbe01"
+end
+
+requirement Alg009:
+  status open
+  scope implementation
+  priority MUST
+  owner "protocol interpretation and conformance"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "ALG-009"
+  trace "specs/algebraic-protocol-vocabulary/spec.md#requirement-alg-009-claim-scoped-observations"
+  x-source.lineage "references/AGDA-CONTRACTDSL-LEIOS.md#alg-009-claim-scoped-observations"
+  intent "When checking a protocol claim, Selûne SHALL retain claim-relevant observations from accepted, rejected, and unresolved attempts under the declared disclosure policy."
+  covers "671ba0b0-c0fc-45a1-b1f6-e86a277f2214" digest "sha256-ears-utf8-v1:87256ab5d863ad880c15ce68a7daa16542005d3c3ea295f0b560586b82d7bd01"
+end
+
+requirement Alg009ObservationModel:
+  status open
+  scope model
+  priority MUST
+  owner "protocol semantics model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "ALG-009"
+  trace "specs/algebraic-protocol-vocabulary/spec.md#requirement-alg-009-claim-scoped-observations"
+  x-source.lineage "references/AGDA-CONTRACTDSL-LEIOS.md#alg-009-claim-scoped-observations"
+  intent "The declared observer preserves permitted claim-relevant events across accepted, rejected, and unresolved histories. Comparing joint observations can distinguish the correlation-only control while respecting the disclosure boundary."
+  covers "671ba0b0-c0fc-45a1-b1f6-e86a277f2214" digest "sha256-ears-utf8-v1:87256ab5d863ad880c15ce68a7daa16542005d3c3ea295f0b560586b82d7bd01"
+end
+
+requirement Alg010:
+  status open
+  scope implementation
+  priority MUST
+  owner "protocol interpretation and conformance"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "ALG-010"
+  trace "specs/algebraic-protocol-vocabulary/spec.md#requirement-alg-010-contextual-replacement-and-security-claims"
+  x-source.lineage "references/AGDA-CONTRACTDSL-LEIOS.md#alg-010-contextual-replacement-and-security-claims"
+  intent "When accepting a protocol replacement or security claim, Selûne SHALL bind the evidence to a named interpretation, admitted contexts, observations, assumptions, and equivalence or advantage bound."
+  covers "e2599ff6-0305-41b2-b796-d0742d6c32a5" digest "sha256-ears-utf8-v1:6c1e901b278f9cb209b70fef60cb1724e8106765ff69b072e930417ab5d660b6"
+end
+
+requirement Alg010ReplacementModel:
+  status open
+  scope model
+  priority MUST
+  owner "protocol semantics model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "ALG-010"
+  trace "specs/algebraic-protocol-vocabulary/spec.md#requirement-alg-010-contextual-replacement-and-security-claims"
+  x-source.lineage "references/AGDA-CONTRACTDSL-LEIOS.md#alg-010-contextual-replacement-and-security-claims"
+  intent "The selected observational equivalence is preserved by the admitted contexts and named composition laws. The stated real-to-ideal simulation establishes the scoped replacement, under the named setup and bound."
+  covers "e2599ff6-0305-41b2-b796-d0742d6c32a5" digest "sha256-ears-utf8-v1:6c1e901b278f9cb209b70fef60cb1724e8106765ff69b072e930417ab5d660b6"
+end
+
+requirement Alg010PrivacyTransferModel:
+  status open
+  scope model
+  priority MUST
+  owner "protocol semantics model"
+  role gap
+  x-release.target "v0.3.0"
+  x-release.requirement "ALG-010"
+  trace "specs/algebraic-protocol-vocabulary/spec.md#requirement-alg-010-contextual-replacement-and-security-claims"
+  x-source.lineage "references/AGDA-CONTRACTDSL-LEIOS.md#alg-010-contextual-replacement-and-security-claims"
+  intent "The same resource-boundary simulator applies before either challenge context is chosen. Ideal privacy under the regraded observer, or its stated closure premise, lifts privacy only for the admitted environments."
+  covers "e2599ff6-0305-41b2-b796-d0742d6c32a5" digest "sha256-ears-utf8-v1:6c1e901b278f9cb209b70fef60cb1724e8106765ff69b072e930417ab5d660b6"
+end
+
+quint BoundedLedger:
+  file "verification/ledger/crypto_concurrency.qnt" sha256 "3a0f540cdf82da951e7adab198ae9aaa1f5200316dfddcb40ea9b9daf1a14ed3"
+  main crypto_concurrency
+  version "0.35.0"
+  checks serialPrefix, atomicPublication, deterministicLimit, boundedWorkers
+  witness published
+  mode simulation
+  bounds {max-steps=28, max-samples=600, seed=81}
+  models serialPrefix OrderedOutcomeSelectionModel
+  models atomicPublication AtomicIdempotentBlockPublicationModel
+  models deterministicLimit OrderedGasAccountingModel
+  models boundedWorkers BoundedPhysicalReservationsModel
+  mutant "Omit version validation" file "verification/ledger/version-mutant.qnt" sha256 "8c2f5e7e8f5f133ac2c10b7269652c6c0d1d196904bb8cc235cb7f4875c778a8" expect violates serialPrefix, atomicPublication
+end
+
+quint BoundedSigning:
+  file "verification/signing/signing.qnt" sha256 "d0c7ec4489f418557db19f4d3141ce839057e7d040bb12766bfe21c2262910be"
+  main signing
+  version "0.35.0"
+  checks oncePerPhysicalNonce, boundPackage, shareAfterSpend, exactCompletion
+  witness pendingAfterRecovery
+  mode simulation
+  bounds {max-steps=14, max-samples=600, seed=81}
+  models oncePerPhysicalNonce PilotReserveModel
+  models boundPackage PilotBindModel
+  models shareAfterSpend PilotFinishModel
+  models exactCompletion PilotFinishModel
+  mutant "Omit context binding" file "verification/signing/context-mutant.qnt" sha256 "6474a63dfbb71977269794fee65cd6163e3bc67f93dc56d55f3c2056718cff20" expect violates boundPackage
+  mutant "Omit completion binding" file "verification/signing/completion-mutant.qnt" sha256 "f76a41549e09d1f6800e530832260277749f7e357a477fc6c507402bc31e6916" expect violates exactCompletion
+  mutant "Reopen a pending nonce" file "verification/signing/recovery-mutant.qnt" sha256 "7ff7c775f7ff6f0442c561a214854496655782386d58aa199a97bc6f1ad8bb39" expect violates oncePerPhysicalNonce
+end
+
+evidence LedgerTlc:
+  kind model-check
+  label historical
+  trace "verification/evidence/quint-verify-tlc-final.log"
+  x-input.sha256 "ea6ba5212320b0264004b4334aa6571a30580ae96ada24bfc3660586a80ebad0"
+  backs OrderedOutcomeSelectionModel, OrderedGasAccountingModel, BoundedPhysicalReservationsModel, AtomicIdempotentBlockPublicationModel, ScheduleIndependentObservablesModel
+  note "Quint 0.35.0 with TLC exhausted 156700 distinct states for the six-slot bounded ledger fixture. The temporal result requires weak coordinator fairness and bounded restarts."
+end
+
+evidence SigningTlc:
+  kind model-check
+  label historical
+  trace "verification/evidence/signing-reproduce.log"
+  x-input.sha256 "215b135eca9977caba6f3e8ff3b40014203486abd79c2e1d35d327a2f0f38a7d"
+  backs PilotReserveModel, PilotPublishModel, PilotBindModel, PilotFinishModel, PilotRecoverModel
+  note "TLC exhausted 576 reachable states for two physical nonces, two signing intents, and one modeled provider journal. Directed recovery and the three negative controls are logged with the exact fixture hashes."
+end
+
+evidence SigningMoonBitTests:
+  kind test
+  label historical
+  trace "verification/evidence/signing-reproduce.log"
+  x-input.sha256 "215b135eca9977caba6f3e8ff3b40014203486abd79c2e1d35d327a2f0f38a7d"
+  backs PilotReserve, PilotPublish, PilotBind, PilotFinish, PilotRecover
+  note "15 tests passed per target on native, linear Wasm, Wasm-GC and JavaScript for the in-memory signing fixture. The fixture supplies its own decoded messages and opaque share identifiers."
+end

@@ -2,8 +2,8 @@
 title: Selune Workstream Status
 type: synthesis
 tags: status, audit, verification, roadmap, remediation
-sources: CONTRACTS.md; toolchain.lock; docs/TOOLCHAIN-FACTS.md; docs/ARCHITECTURE-INFRASTRUCTURE.md; mars-next/SUMMARY.md; games/selunecraft/PLAYTEST-REPORT.md; THIRD_PARTY_NOTICES.md; docs/DEVEX-ONBOARDING.md; design/DESIGN.md; docs/WIKI-LLM-WORKFLOW.md
-last_updated: 2026-11-29
+sources: CONTRACTS.md; toolchain.lock; docs/TOOLCHAIN-FACTS.md; docs/ARCHITECTURE-INFRASTRUCTURE.md; mars-next/SUMMARY.md; games/selunecraft/PLAYTEST-REPORT.md; THIRD_PARTY_NOTICES.md; docs/DEVEX-ONBOARDING.md; design/DESIGN.md; docs/WIKI-LLM-WORKFLOW.md; openspec/changes/selune-v030/proposal.md; openspec/changes/selune-v030/PLAN-15-CELLS.md
+last_updated: 2026-11-30
 ---
 
 ## Current Snapshot
@@ -23,6 +23,8 @@ Selune has completed all pre-release engineering, formal verification, interacti
 | **MARS 1.0 Celestial Proof Orrery (`mars-site/`)** | Verified locally | The explorer traces 28 source statements and shows release blockers from pinned audit outputs. The 3D view and HTML inspector use the same selection. Both copies passed the MoonBit browser verifier, including a corrupted audit response, a bound source edit and an edit with zero affected rows. |
 | **SeluneCraft v2 & HTML Launcher** | Complete | Full Survival/Creative voxel sandbox in `games/selunecraft/` (mirrored to `site/play/` and `site/selunecraft-launcher.html`): `8/8` Z3 `moon prove` survival kernel, 27-row MARS 1.0 ledger, `68/68` native and JS tests incl. 8 immutable `held_out_tests/` suites (`41/41`), 32 blocks, 3 biomes, caves, ores, 4 mobs, 8 lunar phases, 9-pass WebGL2 renderer, 23 mastered ElevenLabs MP3 audio cues in 3-bus HRTF mixer, 4 GPT-6.2-Sol illustrations, and pure-MoonBit JS verifier (`0` errors; see [[SeluneCraft]]). |
 | **LLM Wiki & SIM Integration** | Complete | Self-contained `llm-wiki/` (compiled pages, canonical sources, 4 SIM entries with pure-MoonBit `llm-wiki/tools/mbt/` lint/SIM/collector + `8/8` Z3 `moon prove` invariants), `docs/WIKI-LLM-WORKFLOW.md`, pure MoonBit `libs/knowledge/wiki.mbt` (27/27 tests), 3 read-only SEP-2549 MCP `agentic_wiki_*` tools, and `./bin/selune wiki` (fail-open, zero commit-path dependency; see [[wiki-llm-workflow]]). |
+| **Selune v0.2.1 Shipped** | Complete | Released `v0.2.1` on `master` (`ec0b02d`) and GitHub Pages (GREEN): SeluneCraft v2 navigation/audio/persistence hardening (`519/519` JS + Wasm tests, `61` live Z3 proofs under default + machine-int, `21/21` kernel bypass, `114` MARS rows `0` diagnostics, Dreamscape KG Gen 9, measured). |
+| **Selune v0.3.0 (Crypto, Protocol Vocab & Dreamscape X.509)** | In progress (Phase 0) | Imported OpenSpec bundle (`79` requirements, `86` scenarios, `146` MARS rows with `62` open model + `79` open impl, `0` diagnostics, measured), built & hydrated unified Dreamscape KG `ws-selune-v030` (`11` classes, `14` relations, `292` nodes, `612` edges, `0` isolated, measured), staged/checkpointed `PLAN-15-CELLS.md` and `GOALS.json` in Dreamscape RAM, and configured 15 disjoint cells + Codex Sol audits (see [[selune-v030-spec]]). |
 
 ## Remaining Disclosed Gaps
 

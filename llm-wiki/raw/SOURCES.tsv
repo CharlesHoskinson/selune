@@ -11,3 +11,5 @@ mars-next/spec/MARS-1.0-SPEC.md	spec	2026-11-28	Normative MARS 1.0 language spec
 games/selunecraft/PLAYTEST-REPORT.md	report	2026-11-28	SeluneCraft headless Chromium playtest, FPS measurements, and ranked upgrades	319989b9fae6fb0e04889e6ab6528cb2a0b35fbe3cfbc7b3ba41df0146aeafbb
 THIRD_PARTY_NOTICES.md	readme	2026-11-28	Canonical Apache-2.0 license notice and third-party attribution inventory	d110331ebbc45a7977f903c5424998a7ed46ba0f2aecf77df7b7190beffe4537
 docs/WIKI-LLM-WORKFLOW.md	design	2026-11-28	Karpathy llm-wiki and SIM workflow architecture and Selune integration guide	32f846764ffdcc455813a1b8b047c66e8f121a3b44a2c6e89aa45ff9935fac0a
+openspec/changes/selune-v030/proposal.md	spec	2026-11-30	Selune v0.3.0 OpenSpec handoff: crypto protocols, algebraic vocabulary, and Dreamscape X.509 multi-tenant authority	11d94effc45a6fb65ff20e74a624f3fad50c767005e9e3ec1500e13e48f01337
+openspec/changes/selune-v030/PLAN-15-CELLS.md	design	2026-11-30	Selune v0.3.0 15-cell disjoint plan, goals, unified Dreamscape KG ontology, and Sol audit gates	5dd2c50c711a64e6c02863626da1664d40137fbf9f0e2a47586bc6ef560d38cc

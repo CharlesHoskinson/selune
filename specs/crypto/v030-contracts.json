@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "release": "0.3.0",
+  "frozen_by": "cell-00",
+  "target_matrix": ["native", "wasm", "wasm-gc", "js"],
+  "shared_contract_packages": {
+    "crypto_types": {
+      "path": "libs/crypto_types",
+      "module": "hoskinson/agentic_crypto_types",
+      "version": "0.3.0",
+      "targets": ["native", "wasm", "wasm-gc", "js"],
+      "owner": "cell-00"
+    },
+    "ramdisk_authority_contracts": {
+      "path": "libs/ramdisk/authority_contracts",
+      "module": "hoskinson/agentic_ramdisk",
+      "targets": ["native"],
+      "owner": "cell-00"
+    }
+  },
+  "suites": [
+    {"id": "Sha256", "wire_tag": 1},
+    {"id": "Ed25519Pure", "wire_tag": 2},
+    {"id": "ChaCha20Poly1305", "wire_tag": 3},
+    {"id": "X25519Wrap", "wire_tag": 4},
+    {"id": "FrostEd25519", "wire_tag": 5}
+  ],
+  "wire_versions": {
+    "dreamscape_supported": [1, 2],
+    "max_frame_bytes": 1048576
+  },
+  "denial_exit_codes": {
+    "ok": 0,
+    "runtime_unavailable": 1,
+    "invalid_input": 2,
+    "authorization_denied": 3,
+    "quota_exceeded": 4,
+    "lease_freshness_denied": 5
+  },
+  "knowledge_infrastructure": {
+    "unified_kg_workspace": "ws-selune-v030",
+    "research_kg_workspace": "ws-selune-crypto",
+    "wiki_index": "llm-wiki/wiki/index.md",
+    "sim_memory": "llm-wiki/SIM.md",
+    "ram_plan_stage": "/mnt/ai-scratch/workspaces/selune-v030-plan",
+    "auditor": "GPT-6.2-Sol high (w1:p1F)"
+  }
+}

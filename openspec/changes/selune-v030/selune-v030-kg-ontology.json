@@ -1,0 +1,6260 @@
+{
+  "ontology_version": 2,
+  "source_id": "selune://v0.3.0/unified-plan",
+  "source_rev": "phase0-frozen-contracts-gen2",
+  "classes": [
+    {
+      "class_id": "Program",
+      "label": "Release Program"
+    },
+    {
+      "class_id": "Capability",
+      "label": "OpenSpec Capability"
+    },
+    {
+      "class_id": "Requirement",
+      "label": "OpenSpec EARS Requirement"
+    },
+    {
+      "class_id": "MarsObligation",
+      "label": "MARS 1.0 Obligation Row"
+    },
+    {
+      "class_id": "Cell",
+      "label": "Disjoint Implementation Cell"
+    },
+    {
+      "class_id": "Goal",
+      "label": "Program Goal"
+    },
+    {
+      "class_id": "ChecklistTask",
+      "label": "Checklist Task"
+    },
+    {
+      "class_id": "ReferenceDoc",
+      "label": "Normative Reference or Lineage Doc"
+    },
+    {
+      "class_id": "FormalArtifact",
+      "label": "Quint Model or Proof Kernel"
+    },
+    {
+      "class_id": "WikiPage",
+      "label": "Shared LLM Wiki / SIM Page"
+    },
+    {
+      "class_id": "AuditGate",
+      "label": "Independent Audit Gate"
+    }
+  ],
+  "relations": [
+    {
+      "rel_name": "contains_capability",
+      "domain_class": "Program",
+      "range_class": "Capability"
+    },
+    {
+      "rel_name": "tracks_goal",
+      "domain_class": "Program",
+      "range_class": "Goal"
+    },
+    {
+      "rel_name": "defines_requirement",
+      "domain_class": "Capability",
+      "range_class": "Requirement"
+    },
+    {
+      "rel_name": "obligates_requirement",
+      "domain_class": "MarsObligation",
+      "range_class": "Requirement"
+    },
+    {
+      "rel_name": "owned_by_cell",
+      "domain_class": "Requirement",
+      "range_class": "Cell"
+    },
+    {
+      "rel_name": "assigned_to_cell",
+      "domain_class": "MarsObligation",
+      "range_class": "Cell"
+    },
+    {
+      "rel_name": "has_task",
+      "domain_class": "Goal",
+      "range_class": "ChecklistTask"
+    },
+    {
+      "rel_name": "executed_by",
+      "domain_class": "ChecklistTask",
+      "range_class": "Cell"
+    },
+    {
+      "rel_name": "depends_on_cell",
+      "domain_class": "Cell",
+      "range_class": "Cell"
+    },
+    {
+      "rel_name": "grounded_by_ref",
+      "domain_class": "Capability",
+      "range_class": "ReferenceDoc"
+    },
+    {
+      "rel_name": "modeled_by",
+      "domain_class": "Capability",
+      "range_class": "FormalArtifact"
+    },
+    {
+      "rel_name": "audited_by",
+      "domain_class": "Goal",
+      "range_class": "AuditGate"
+    },
+    {
+      "rel_name": "documented_in",
+      "domain_class": "Program",
+      "range_class": "WikiPage"
+    },
+    {
+      "rel_name": "consults_wiki",
+      "domain_class": "Cell",
+      "range_class": "WikiPage"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "prog:selune-v030",
+      "class_id": "Program",
+      "label": "Selune v0.3.0: Cryptographic Protocols, Algebraic Vocabulary & Dreamscape X.509 Multi-Tenant Authority",
+      "props": {
+        "archive_sha256": "d338550b9836b639c6ef7cd91b687a3d77a826e1ed041a8baaf2c70a06821f8f",
+        "requirements_total": 79,
+        "mars_open_model": 62,
+        "mars_open_implementation": 79,
+        "cells_count": 15,
+        "auditor": "GPT-6.2-Sol high (w1:p1F)"
+      }
+    },
+    {
+      "id": "audit:sol",
+      "class_id": "AuditGate",
+      "label": "Codex Sol Independent Auditor (GPT-6.2-Sol high, pane w1:p1F)",
+      "props": {
+        "model": "GPT-6.2-Sol",
+        "effort": "high",
+        "pane": "w1:p1F",
+        "scope": "Wave 1, Wave 2, and final v0.3.0 release candidate"
+      }
+    },
+    {
+      "id": "wiki:index",
+      "class_id": "WikiPage",
+      "label": "llm-wiki/wiki/index.md (Shared Wiki Catalog)"
+    },
+    {
+      "id": "wiki:selune-v030-spec",
+      "class_id": "WikiPage",
+      "label": "llm-wiki/wiki/sources/selune-v030-spec.md (v0.3.0 Handoff & OpenSpec Summary)"
+    },
+    {
+      "id": "wiki:WorkstreamStatus",
+      "class_id": "WikiPage",
+      "label": "llm-wiki/wiki/syntheses/WorkstreamStatus.md (Program Status)"
+    },
+    {
+      "id": "wiki:SIM",
+      "class_id": "WikiPage",
+      "label": "llm-wiki/SIM.md (Self-Improvement Memory Root Causes)"
+    },
+    {
+      "id": "ref:sol-multitenant-ca",
+      "class_id": "ReferenceDoc",
+      "label": "SOL-MULTITENANT-CA-DESIGN.md (Dreamscape X.509 Multi-Tenant CA)"
+    },
+    {
+      "id": "ref:field-obs-20261129",
+      "class_id": "ReferenceDoc",
+      "label": "FIELD-OBSERVATIONS-20261129.md (PFM 6-seat, Crypto 10-reader, 4-workspace migration)"
+    },
+    {
+      "id": "ref:agda-contractdsl-leios",
+      "class_id": "ReferenceDoc",
+      "label": "AGDA-CONTRACTDSL-LEIOS.md (UC Categorically, ContractDSL, Passport, Linear Leios)"
+    },
+    {
+      "id": "ref:ws-selune-crypto",
+      "class_id": "ReferenceDoc",
+      "label": "Dreamscape Research Workspace ws-selune-crypto (Gen 5, 362 nodes, 652 edges)"
+    },
+    {
+      "id": "ref:plan-15-cells",
+      "class_id": "ReferenceDoc",
+      "label": "PLAN-15-CELLS.md & GOALS.json (Staged on Dreamscape RAM drive)"
+    },
+    {
+      "id": "formal:BoundedLedger",
+      "class_id": "FormalArtifact",
+      "label": "Quint BoundedLedger fixture + version-mutant (TLC & simulation passed)"
+    },
+    {
+      "id": "formal:BoundedSigning",
+      "class_id": "FormalArtifact",
+      "label": "Quint BoundedSigning fixture + 3 negative mutants (576 TLC states passed)"
+    },
+    {
+      "id": "formal:DreamscapeKernels",
+      "class_id": "FormalArtifact",
+      "label": "7 MoonBit moon prove kernels (capability_attenuates..validate_frame_length, default + machine-int)"
+    },
+    {
+      "id": "formal:DreamscapeQuint",
+      "class_id": "FormalArtifact",
+      "label": "Dreamscape multi-tenant Quint transition model (issue, admit, transfer, revoke, publish, crash)"
+    },
+    {
+      "id": "formal:MarsV030",
+      "class_id": "FormalArtifact",
+      "label": "openspec/changes/selune-v030/obligations.mars (146 rows, 79 impl + 62 model, 0 diagnostics)"
+    },
+    {
+      "id": "cap:crypto-foundation",
+      "class_id": "Capability",
+      "label": "Crypto Foundation (scalar, codecs, scoped FFI, metered Wasm, SMT store, custody)"
+    },
+    {
+      "id": "cap:crypto-execution",
+      "class_id": "Capability",
+      "label": "Crypto Execution (independent jobs, distributed sessions, ordered ledger coordinator)"
+    },
+    {
+      "id": "cap:crypto-assurance",
+      "class_id": "Capability",
+      "label": "Crypto Assurance (per-goal moon prove receipts, digest-bound release provenance)"
+    },
+    {
+      "id": "cap:dreamscape-certificate-authority",
+      "class_id": "Capability",
+      "label": "Dreamscape X.509 Certificate Authority (Master bootstrap, DER/Ed25519, attenuation, PoP, revocation)"
+    },
+    {
+      "id": "cap:dreamscape-tenant-runtime",
+      "class_id": "Capability",
+      "label": "Dreamscape Tenant Runtime (tenant confinement, ceilings, atomic KG ingest+hydrate, holder transfer, v0.2.0 migration)"
+    },
+    {
+      "id": "cap:algebraic-protocol-vocabulary",
+      "class_id": "Capability",
+      "label": "Algebraic Protocol Vocabulary (ALG-001..010, checked composition, role projection, trace checker, observations, replacement)"
+    },
+    {
+      "id": "cell:00",
+      "class_id": "Cell",
+      "label": "Coordinator & Phase-0 Integration",
+      "props": {
+        "wave": "wave-0",
+        "write_set": "openspec/changes/selune-v030/, libs/crypto_types/, llm-wiki/"
+      }
+    },
+    {
+      "id": "cell:01",
+      "class_id": "Cell",
+      "label": "Cell 01: Dreamscape PKI & Vault (ds-pki-vault)",
+      "props": {
+        "wave": "wave-1",
+        "write_set": "libs/ramdisk/pki/"
+      }
+    },
+    {
+      "id": "cell:02",
+      "class_id": "Cell",
+      "label": "Cell 02: Dreamscape Tenant Store & Leases (ds-tenant-store)",
+      "props": {
+        "wave": "wave-2",
+        "write_set": "libs/ramdisk/tenant_store/, libs/ramdisk/lease_broker.mbt, libs/ramdisk/k15_facts_handoff.mbt"
+      }
+    },
+    {
+      "id": "cell:03",
+      "class_id": "Cell",
+      "label": "Cell 03: Dreamscape Service & Wire (ds-service)",
+      "props": {
+        "wave": "wave-2",
+        "write_set": "libs/ramdisk/service/"
+      }
+    },
+    {
+      "id": "cell:04",
+      "class_id": "Cell",
+      "label": "Cell 04: Dreamscape CLI & Migration (ds-cli-migration)",
+      "props": {
+        "wave": "wave-2",
+        "write_set": "libs/ramdisk/cmd/, libs/ramdisk/privilege.mbt, libs/ramdisk/README.md"
+      }
+    },
+    {
+      "id": "cell:05",
+      "class_id": "Cell",
+      "label": "Cell 05: Dreamscape Assurance (ds-assurance)",
+      "props": {
+        "wave": "wave-1",
+        "write_set": "libs/ramdisk/proofs/, libs/ramdisk/obligations.mars, openspec/changes/selune-v030/verification/dreamscape/"
+      }
+    },
+    {
+      "id": "cell:06",
+      "class_id": "Cell",
+      "label": "Cell 06: Crypto Scalar Core (crypto-scalar)",
+      "props": {
+        "wave": "wave-1",
+        "write_set": "libs/crypto_core/"
+      }
+    },
+    {
+      "id": "cell:07",
+      "class_id": "Cell",
+      "label": "Cell 07: Crypto Canonical Codec (crypto-codec)",
+      "props": {
+        "wave": "wave-1",
+        "write_set": "libs/crypto_codec/"
+      }
+    },
+    {
+      "id": "cell:08",
+      "class_id": "Cell",
+      "label": "Cell 08: Crypto Custody & Scoped FFI (crypto-custody)",
+      "props": {
+        "wave": "wave-1",
+        "write_set": "libs/crypto_ffi/, libs/crypto_custody/"
+      }
+    },
+    {
+      "id": "cell:09",
+      "class_id": "Cell",
+      "label": "Cell 09: Crypto Independent Jobs (crypto-jobs)",
+      "props": {
+        "wave": "wave-2",
+        "write_set": "libs/crypto_jobs/"
+      }
+    },
+    {
+      "id": "cell:10",
+      "class_id": "Cell",
+      "label": "Cell 10: Crypto Distributed Sessions (crypto-sessions)",
+      "props": {
+        "wave": "wave-2",
+        "write_set": "libs/crypto_sessions/"
+      }
+    },
+    {
+      "id": "cell:11",
+      "class_id": "Cell",
+      "label": "Cell 11: Crypto Metered Wasm VM (crypto-vm)",
+      "props": {
+        "wave": "wave-2",
+        "write_set": "libs/crypto_vm/"
+      }
+    },
+    {
+      "id": "cell:12",
+      "class_id": "Cell",
+      "label": "Cell 12: Crypto Ordered Execution (crypto-execution)",
+      "props": {
+        "wave": "wave-2",
+        "write_set": "libs/crypto_execution/"
+      }
+    },
+    {
+      "id": "cell:13",
+      "class_id": "Cell",
+      "label": "Cell 13: Crypto Authenticated Store & DST Sim (crypto-store-sim)",
+      "props": {
+        "wave": "wave-2",
+        "write_set": "libs/crypto_store/, libs/sim/"
+      }
+    },
+    {
+      "id": "cell:14",
+      "class_id": "Cell",
+      "label": "Cell 14: Algebraic Protocol Vocabulary (protocol-vocab)",
+      "props": {
+        "wave": "wave-1",
+        "write_set": "libs/protocol_vocab/"
+      }
+    },
+    {
+      "id": "cell:15",
+      "class_id": "Cell",
+      "label": "Cell 15: Crypto Proof Receipts & MARS (crypto-proof-mars)",
+      "props": {
+        "wave": "wave-1",
+        "write_set": "libs/mars/, proofs/crypto/, specs/crypto/"
+      }
+    },
+    {
+      "id": "req:SCR-001",
+      "class_id": "Requirement",
+      "label": "SCR-001: The native provider SHALL restrict node access to secret operations to opaque key handles.",
+      "props": {
+        "req_id": "SCR-001",
+        "uid": "6c8121d3-1151-4879-9ac5-fea58d7b5546",
+        "statement_digest": "sha256-ears-utf8-v1:66d90bf619a0365fedc34e44e66eac8d79ef897153162f1d194e8930cab1b1f8",
+        "capability": "crypto-foundation",
+        "source_ref": "specs/crypto-framework-proposal.md:21"
+      }
+    },
+    {
+      "id": "req:SCR-002",
+      "class_id": "Requirement",
+      "label": "SCR-002: When a target executes a secret primitive, the release gate SHALL require its target-specific constant-time evidence.",
+      "props": {
+        "req_id": "SCR-002",
+        "uid": "f6b3171c-c7a1-4aff-8f07-c6df7500dd51",
+        "statement_digest": "sha256-ears-utf8-v1:020933f4481266c55e5afa40f3940fd170de02ca1a1a5876caecb6a986091abf",
+        "capability": "crypto-foundation",
+        "source_ref": "specs/crypto-framework-proposal.md:31"
+      }
+    },
+    {
+      "id": "req:SCR-004",
+      "class_id": "Requirement",
+      "label": "SCR-004: The limb library SHALL implement exact widening multiplication, addition with carry and subtraction with borrow.",
+      "props": {
+        "req_id": "SCR-004",
+        "uid": "868b7c00-1194-46b0-9b62-20a2c9292f4d",
+        "statement_digest": "sha256-ears-utf8-v1:015c586e1f8cb1d8d83362418ecc495e72a53dc7f6c77c2042c79acf80e05c25",
+        "capability": "crypto-foundation",
+        "source_ref": "specs/crypto-framework-proposal.md:41"
+      }
+    },
+    {
+      "id": "req:SCR-007",
+      "class_id": "Requirement",
+      "label": "SCR-007: The consensus package gate SHALL reject every undeclared runtime capability in the transitive dependency graph.",
+      "props": {
+        "req_id": "SCR-007",
+        "uid": "c34e9aa5-c53f-42d3-9352-4fb63f038fc5",
+        "statement_digest": "sha256-ears-utf8-v1:5db183a458e388db51ac1a3a8e77a0198205569e0f5506f1f85808fc91de2421",
+        "capability": "crypto-foundation",
+        "source_ref": "specs/crypto-framework-proposal.md:51"
+      }
+    },
+    {
+      "id": "req:SCR-008",
+      "class_id": "Requirement",
+      "label": "SCR-008: For identical protocol inputs, the deterministic package SHALL produce identical bytes and stable error codes on all supported targets.",
+      "props": {
+        "req_id": "SCR-008",
+        "uid": "cf98b6b3-54da-4298-a286-886833abe178",
+        "statement_digest": "sha256-ears-utf8-v1:493d4bc186de23a5d583a4107c645250b5c01e5e74995608f0c1a559037e6a02",
+        "capability": "crypto-foundation",
+        "source_ref": "specs/crypto-framework-proposal.md:61"
+      }
+    },
+    {
+      "id": "req:SCR-009",
+      "class_id": "Requirement",
+      "label": "SCR-009: When a contract reaches a protocol resource limit, the consensus VM SHALL return the specified trap without committing writes.",
+      "props": {
+        "req_id": "SCR-009",
+        "uid": "4702ef1d-3ece-497b-b1d2-069c8253aeb0",
+        "statement_digest": "sha256-ears-utf8-v1:93ea37ff11b5c576aef65071e74650a0c2e3974f763ce740b61427b7bac0fa6e",
+        "capability": "crypto-foundation",
+        "source_ref": "specs/crypto-framework-proposal.md:71"
+      }
+    },
+    {
+      "id": "req:SCR-014",
+      "class_id": "Requirement",
+      "label": "SCR-014: Given a versioned replay file, the simulator SHALL reproduce the same normalized trace and invariant verdict.",
+      "props": {
+        "req_id": "SCR-014",
+        "uid": "ea983f82-3b4f-4fba-8e83-7af36a7a286b",
+        "statement_digest": "sha256-ears-utf8-v1:16c55d199db9d6ec67d1e8d135b86c1af37069634e1d86bc86d0b2c459ac5ced",
+        "capability": "crypto-foundation",
+        "source_ref": "specs/crypto-framework-proposal.md:81"
+      }
+    },
+    {
+      "id": "req:SCR-015",
+      "class_id": "Requirement",
+      "label": "SCR-015: When a fault occurs, the node SHALL preserve safety invariants and keep queues within their configured bounds.",
+      "props": {
+        "req_id": "SCR-015",
+        "uid": "47f96483-c33d-4240-8eea-303cc529297b",
+        "statement_digest": "sha256-ears-utf8-v1:12ce9a365805512552758a07b1b3e6c83e45d2d5911722451beb481a88e92a65",
+        "capability": "crypto-foundation",
+        "source_ref": "specs/crypto-framework-proposal.md:91"
+      }
+    },
+    {
+      "id": "req:SCR-016",
+      "class_id": "Requirement",
+      "label": "SCR-016: The native FFI adapter SHALL confine every borrowed byte view to its synchronous foreign call.",
+      "props": {
+        "req_id": "SCR-016",
+        "uid": "d0379cc1-819e-4706-928f-deb3226895b4",
+        "statement_digest": "sha256-ears-utf8-v1:3dc15df81b66c26ded87b346df86d654cff804af220b50d4ce8b0bb683037821",
+        "capability": "crypto-foundation",
+        "source_ref": "specs/crypto-framework-proposal.md:101"
+      }
+    },
+    {
+      "id": "req:SCR-017",
+      "class_id": "Requirement",
+      "label": "SCR-017: When the canonical decoder accepts bytes, its encoder SHALL reproduce those bytes exactly.",
+      "props": {
+        "req_id": "SCR-017",
+        "uid": "0570561e-5e7d-47ae-a7db-fad4bbad1df1",
+        "statement_digest": "sha256-ears-utf8-v1:d9aa0ba2044ab97b0355129092c845bdf94fdc8557d12477e73d6b4686f00c29",
+        "capability": "crypto-foundation",
+        "source_ref": "specs/crypto-framework-proposal.md:111"
+      }
+    },
+    {
+      "id": "req:SCR-018",
+      "class_id": "Requirement",
+      "label": "SCR-018: When the state store opens a committed version, it SHALL verify that reads and proofs match its declared root.",
+      "props": {
+        "req_id": "SCR-018",
+        "uid": "235a7318-a529-4d58-b8d6-665ef66584ae",
+        "statement_digest": "sha256-ears-utf8-v1:b50be2898b691d36f2c25839d887f56eee76d23a7d09d5f0fe41cbb0a4cf75a7",
+        "capability": "crypto-foundation",
+        "source_ref": "specs/crypto-framework-proposal.md:121"
+      }
+    },
+    {
+      "id": "req:SCR-022",
+      "class_id": "Requirement",
+      "label": "SCR-022: The key provider SHALL enforce each key's allowed operations and export policy.",
+      "props": {
+        "req_id": "SCR-022",
+        "uid": "5c41eb58-7103-4cde-896b-f797a6c8b44f",
+        "statement_digest": "sha256-ears-utf8-v1:776264f554b072ec8ae0f539aa837f996c7cbdc52abfe2f3af05e7aa778d3a8f",
+        "capability": "crypto-foundation",
+        "source_ref": "specs/crypto-framework-proposal.md:131"
+      }
+    },
+    {
+      "id": "req:SCR-023",
+      "class_id": "Requirement",
+      "label": "SCR-023: The release gate SHALL require digest-bound build provenance and passing checks for every selected target.",
+      "props": {
+        "req_id": "SCR-023",
+        "uid": "022f0be0-6179-4a58-8b30-25b4a3e7ffa9",
+        "statement_digest": "sha256-ears-utf8-v1:0fc55306e1389ebd00f583b5e9bb5b7ddfae9ac52cad22cf2d53301c9628125f",
+        "capability": "crypto-assurance",
+        "source_ref": "specs/crypto-framework-proposal.md:141"
+      }
+    },
+    {
+      "id": "req:SCR-010",
+      "class_id": "Requirement",
+      "label": "SCR-010: When moon prove runs, Sel\u00fbne SHALL bind per-goal verdicts to the exact inputs and transitive proof dependencies.",
+      "props": {
+        "req_id": "SCR-010",
+        "uid": "ad848375-fe7b-4173-9072-de651f175bce",
+        "statement_digest": "sha256-ears-utf8-v1:35f1aa82b861ab8611194045f557825c71e3247d6a4a68eee5311b24d2fcaf8a",
+        "capability": "crypto-assurance",
+        "source_ref": "specs/moon-prove-upgrade-proposal.md:11"
+      }
+    },
+    {
+      "id": "req:SCR-024",
+      "class_id": "Requirement",
+      "label": "SCR-024: Given an ordered block and its expected parent, the coordinator SHALL select one canonical outcome per slot in block order.",
+      "props": {
+        "req_id": "SCR-024",
+        "uid": "e3d51721-7cbd-46d7-975e-a9052a6e25e6",
+        "statement_digest": "sha256-ears-utf8-v1:cfa5c85ce6a7a036139c3d43a2d57c8da03d62cdfc81684ed660be79dd6651ff",
+        "capability": "crypto-execution",
+        "source_ref": "specs/crypto-concurrency-proposal.md:51"
+      }
+    },
+    {
+      "id": "req:SCR-025",
+      "class_id": "Requirement",
+      "label": "SCR-025: The execution API SHALL use package-abstract types to restrict construction of authoritative stage values.",
+      "props": {
+        "req_id": "SCR-025",
+        "uid": "23c0055c-6319-456e-bb7a-a237a24dd9d3",
+        "statement_digest": "sha256-ears-utf8-v1:7b0bfe39b7fe920e66b7d9aae5de90d0b7f87c153eb393caef6b38dc8a6f40b9",
+        "capability": "crypto-execution",
+        "source_ref": "specs/crypto-concurrency-proposal.md:60"
+      }
+    },
+    {
+      "id": "req:SCR-026",
+      "class_id": "Requirement",
+      "label": "SCR-026: When a public precheck runs ahead of the cursor, it SHALL use only immutable inputs bound to the block profile and slot.",
+      "props": {
+        "req_id": "SCR-026",
+        "uid": "942980fb-02e0-468c-85fd-fae157a0e5d9",
+        "statement_digest": "sha256-ears-utf8-v1:227dea4d85675239d64b0000eeb051d36d21c7c5a700894118e89f313c2682f7",
+        "capability": "crypto-execution",
+        "source_ref": "specs/crypto-concurrency-proposal.md:70"
+      }
+    },
+    {
+      "id": "req:SCR-027",
+      "class_id": "Requirement",
+      "label": "SCR-027: When an attempt is eligible for reuse, the host SHALL record versions for every permitted point input and potential write target.",
+      "props": {
+        "req_id": "SCR-027",
+        "uid": "9563cde3-4eb8-423a-8588-1d7ccc68ea16",
+        "statement_digest": "sha256-ears-utf8-v1:3eacfbd7c7b788e928b024dc0300691616e2d531f29d8903b4c6e31d226c76d2",
+        "capability": "crypto-execution",
+        "source_ref": "specs/crypto-concurrency-proposal.md:80"
+      }
+    },
+    {
+      "id": "req:SCR-028",
+      "class_id": "Requirement",
+      "label": "SCR-028: If a ready attempt is absent, stale or ineligible at the cursor, then the coordinator SHALL evaluate that slot against the current staged pr",
+      "props": {
+        "req_id": "SCR-028",
+        "uid": "9b707348-3b94-4345-8e03-258bfff1451b",
+        "statement_digest": "sha256-ears-utf8-v1:c0d08c19f1df76a5167feeaf1977922f6ccd0a00ff91d7f038f47d7e6bc83467",
+        "capability": "crypto-execution",
+        "source_ref": "specs/crypto-concurrency-proposal.md:90"
+      }
+    },
+    {
+      "id": "req:SCR-029",
+      "class_id": "Requirement",
+      "label": "SCR-029: When the coordinator selects an outcome, it SHALL charge its protocol gas once and apply the block cap to the ordered total.",
+      "props": {
+        "req_id": "SCR-029",
+        "uid": "21b7ecb8-1b5b-41db-b3ef-6d27f2ed3b91",
+        "statement_digest": "sha256-ears-utf8-v1:1af68f97e5f0537363b1b4ef5b7ca4c1afc0f7918914154cc7b24d3c7b92e9d5",
+        "capability": "crypto-execution",
+        "source_ref": "specs/crypto-concurrency-proposal.md:100"
+      }
+    },
+    {
+      "id": "req:SCR-030",
+      "class_id": "Requirement",
+      "label": "SCR-030: The scheduler SHALL enforce item, byte, snapshot and work limits through completion or confirmed worker quiescence.",
+      "props": {
+        "req_id": "SCR-030",
+        "uid": "becdf602-2511-4ffe-82bc-c2952d68e9bb",
+        "statement_digest": "sha256-ears-utf8-v1:89013b2a2dd565c3bd1c103335a6fd1f8ebb5cb12acbb6db5de46ef72ce11a2e",
+        "capability": "crypto-execution",
+        "source_ref": "specs/crypto-concurrency-proposal.md:110"
+      }
+    },
+    {
+      "id": "req:SCR-031",
+      "class_id": "Requirement",
+      "label": "SCR-031: If a reply fails to match a live ticket, then the coordinator SHALL discard it without changing consensus state or gas.",
+      "props": {
+        "req_id": "SCR-031",
+        "uid": "8b8b47ca-ebfa-44d5-95af-4b24c3c50106",
+        "statement_digest": "sha256-ears-utf8-v1:6f7e0d2bfa820668c95dcb047d474f52fefb30a6406b506ae083555ec3e89d5a",
+        "capability": "crypto-execution",
+        "source_ref": "specs/crypto-concurrency-proposal.md:120"
+      }
+    },
+    {
+      "id": "req:SCR-032",
+      "class_id": "Requirement",
+      "label": "SCR-032: When a sealed block is published, the writer SHALL bind its durable state, root, receipt commitment, block identity and cursor to one atomic",
+      "props": {
+        "req_id": "SCR-032",
+        "uid": "5c4ea1f6-e673-4575-8c74-915529e28cf1",
+        "statement_digest": "sha256-ears-utf8-v1:93d7fe20642dcca2a55625741d78192721d75fabfad6fddcef2d9299f55140e3",
+        "capability": "crypto-execution",
+        "source_ref": "specs/crypto-concurrency-proposal.md:130"
+      }
+    },
+    {
+      "id": "req:SCR-033",
+      "class_id": "Requirement",
+      "label": "SCR-033: Given the same ordered block, parent and profile, every supported worker schedule SHALL match the serial reference observables.",
+      "props": {
+        "req_id": "SCR-033",
+        "uid": "25ff412c-a5e1-40c4-9920-f842cdb4c5cf",
+        "statement_digest": "sha256-ears-utf8-v1:3559ae9552211237a62b866dd569b5bb9d02d423989d9f0f757a4276069a45cf",
+        "capability": "crypto-execution",
+        "source_ref": "specs/crypto-concurrency-proposal.md:140"
+      }
+    },
+    {
+      "id": "req:SCR-034",
+      "class_id": "Requirement",
+      "label": "SCR-034: Where speculative execution is enabled, the release gate SHALL require schedule parity, resource bounds and a measured benefit on the suppor",
+      "props": {
+        "req_id": "SCR-034",
+        "uid": "b491d742-be99-436e-ad8a-fd0823f7d947",
+        "statement_digest": "sha256-ears-utf8-v1:fea154ca11c0dedf18bd9548a91664b158462041006b7903613f03f9db72c5f0",
+        "capability": "crypto-execution",
+        "source_ref": "specs/crypto-concurrency-proposal.md:150"
+      }
+    },
+    {
+      "id": "req:SCR-035",
+      "class_id": "Requirement",
+      "label": "SCR-035: While native signing is enabled, the node SHALL isolate its provider capacity and one-use operations from public worker retries and scheduli",
+      "props": {
+        "req_id": "SCR-035",
+        "uid": "80ff06e2-fb89-4602-b4ce-5dbc45025251",
+        "statement_digest": "sha256-ears-utf8-v1:9f40d1c95f30fc03b724ebff89e8c5084e22a88032ae5158e1f474d2f3fe746b",
+        "capability": "crypto-execution",
+        "source_ref": "specs/crypto-concurrency-proposal.md:160"
+      }
+    },
+    {
+      "id": "req:SCR-036",
+      "class_id": "Requirement",
+      "label": "SCR-036: When an application submits an independent cryptographic job, the framework SHALL execute it under the selected provider's key, nonce and re",
+      "props": {
+        "req_id": "SCR-036",
+        "uid": "663a6cdf-6c7f-4b08-9d51-dc721f5ae259",
+        "statement_digest": "sha256-ears-utf8-v1:92c18401e5f6e97fa449ff45b297d26ca8970bd243d61479c9dd1275a399c779",
+        "capability": "crypto-execution",
+        "source_ref": "specs/crypto-execution-models-proposal.md:27"
+      }
+    },
+    {
+      "id": "req:SCR-037",
+      "class_id": "Requirement",
+      "label": "SCR-037: When processing a step, the session adapter SHALL bind it to the suite, session, round, role and transcript under the profile's recovery pol",
+      "props": {
+        "req_id": "SCR-037",
+        "uid": "84b53920-7fbf-4de3-b95e-6a6d6a7c00bc",
+        "statement_digest": "sha256-ears-utf8-v1:b8ba81eede9f7e3f3ec8cfb1a555e657fd0853f08329cdb86c04747f738ea32b",
+        "capability": "crypto-execution",
+        "source_ref": "specs/crypto-execution-models-proposal.md:37"
+      }
+    },
+    {
+      "id": "req:SCR-038",
+      "class_id": "Requirement",
+      "label": "SCR-038: Given a ledger profile and an ordered block, the framework SHALL use the profile's deterministic transition and ordered publication contract",
+      "props": {
+        "req_id": "SCR-038",
+        "uid": "4fa016a4-27f9-46bd-8296-fffccb70dcbb",
+        "statement_digest": "sha256-ears-utf8-v1:9d500102821fcc8a368e0a7b044871c242439b147dc56cc5a8171e9c81682289",
+        "capability": "crypto-execution",
+        "source_ref": "specs/crypto-execution-models-proposal.md:47"
+      }
+    },
+    {
+      "id": "req:DMT-001",
+      "class_id": "Requirement",
+      "label": "DMT-001: When an authorized owner first activates an instance, Dreamscape SHALL pin one self-signed Master certificate and its ownership policy.",
+      "props": {
+        "req_id": "DMT-001",
+        "uid": "c04a859a-a3d8-44ee-8c60-eb7dce7f3465",
+        "statement_digest": "sha256-ears-utf8-v1:27ca3cbf8ebd95d088cdf7d83684bf1a8372d5642ebc4b1fb2c02938268e6f4a",
+        "capability": "dreamscape-certificate-authority",
+        "source_ref": "openspec/changes/selune-v030/references/SOL-MULTITENANT-CA-DESIGN.md:235"
+      }
+    },
+    {
+      "id": "req:DMT-002",
+      "class_id": "Requirement",
+      "label": "DMT-002: While Dreamscape verifies requests, it SHALL have no access to the Master signing key or signer authorization.",
+      "props": {
+        "req_id": "DMT-002",
+        "uid": "6f92bf1d-5e71-4527-bbcf-c0690095f484",
+        "statement_digest": "sha256-ears-utf8-v1:1f30b2e9e7ed4ed34c584b11c10825ba8d10f8ce17dbb6975bf8777980857b5f",
+        "capability": "dreamscape-certificate-authority",
+        "source_ref": "openspec/changes/selune-v030/references/SOL-MULTITENANT-CA-DESIGN.md:236"
+      }
+    },
+    {
+      "id": "req:DMT-003",
+      "class_id": "Requirement",
+      "label": "DMT-003: When a protected Team CA action requests approval, the signer SHALL require the configured number of distinct approvals.",
+      "props": {
+        "req_id": "DMT-003",
+        "uid": "2ac67f78-8ff7-4876-a99c-90ea88f8e158",
+        "statement_digest": "sha256-ears-utf8-v1:d8024e0f729b7f6b5bc4d37b2964fccb78020e44d651ab5f67c3260834d5dda6",
+        "capability": "dreamscape-certificate-authority",
+        "source_ref": "openspec/changes/selune-v030/references/SOL-MULTITENANT-CA-DESIGN.md:237"
+      }
+    },
+    {
+      "id": "req:DMT-004",
+      "class_id": "Requirement",
+      "label": "DMT-004: When Dreamscape accepts a certificate chain, it SHALL validate the pinned anchor, DER profile and allowed role order.",
+      "props": {
+        "req_id": "DMT-004",
+        "uid": "2e35447a-938f-4136-a45f-a41146db02b5",
+        "statement_digest": "sha256-ears-utf8-v1:c93d9a9a59c586e627b6000f30bda1960bbfd26098132b3a11bf8596f08cd043",
+        "capability": "dreamscape-certificate-authority",
+        "source_ref": "openspec/changes/selune-v030/references/SOL-MULTITENANT-CA-DESIGN.md:238"
+      }
+    },
+    {
+      "id": "req:DMT-005",
+      "class_id": "Requirement",
+      "label": "DMT-005: When an issuer certifies a child, it SHALL restrict the child's namespaces, operations, validity and quotas to the issuer's effective author",
+      "props": {
+        "req_id": "DMT-005",
+        "uid": "51814818-d76a-41d0-8c08-8da4949aff7f",
+        "statement_digest": "sha256-ears-utf8-v1:99373dd9692132b4db3779dd293b920a7a650b5ec46787bb306cecfecdf8f1fc",
+        "capability": "dreamscape-certificate-authority",
+        "source_ref": "openspec/changes/selune-v030/references/SOL-MULTITENANT-CA-DESIGN.md:239"
+      }
+    },
+    {
+      "id": "req:DMT-006",
+      "class_id": "Requirement",
+      "label": "DMT-006: When a launcher starts a session, the issuer SHALL bind enrollment to a one-use launch intent and a proven session public key.",
+      "props": {
+        "req_id": "DMT-006",
+        "uid": "f51cb80b-f23e-4471-81b3-8899dcea31fa",
+        "statement_digest": "sha256-ears-utf8-v1:2e324654b6e9a9eaf038cdba74f7edc3d5ec4ff3e9998320e8f2a82e7f4043d9",
+        "capability": "dreamscape-certificate-authority",
+        "source_ref": "openspec/changes/selune-v030/references/SOL-MULTITENANT-CA-DESIGN.md:240"
+      }
+    },
+    {
+      "id": "req:DMT-007",
+      "class_id": "Requirement",
+      "label": "DMT-007: When a request reaches the service, it SHALL validate proof of possession against its peer, challenge, concrete target and canonical argumen",
+      "props": {
+        "req_id": "DMT-007",
+        "uid": "591bbeb1-6d7e-4e57-be51-b9c8a09804cf",
+        "statement_digest": "sha256-ears-utf8-v1:422a92724b7c237e61a441b985bb319652af0655130b20507e6b6a6e4a7ba548",
+        "capability": "dreamscape-certificate-authority",
+        "source_ref": "openspec/changes/selune-v030/references/SOL-MULTITENANT-CA-DESIGN.md:241"
+      }
+    },
+    {
+      "id": "req:DMT-008",
+      "class_id": "Requirement",
+      "label": "DMT-008: When a mutation retries after interruption, Dreamscape SHALL resolve the request against its durable receipt or publication intent.",
+      "props": {
+        "req_id": "DMT-008",
+        "uid": "86177604-e6a0-4b31-adeb-59d611f35813",
+        "statement_digest": "sha256-ears-utf8-v1:de7e7e61d7fa7d64f30c2da2215565f0ff255c16e677ad54dad37304021811f8",
+        "capability": "dreamscape-certificate-authority",
+        "source_ref": "openspec/changes/selune-v030/references/SOL-MULTITENANT-CA-DESIGN.md:242"
+      }
+    },
+    {
+      "id": "req:DMT-009",
+      "class_id": "Requirement",
+      "label": "DMT-009: When an operation requires owner approval, Dreamscape SHALL consume one valid approval of the live reviewed plan before publication.",
+      "props": {
+        "req_id": "DMT-009",
+        "uid": "f734936e-9117-4cb9-8e02-254f62671c1d",
+        "statement_digest": "sha256-ears-utf8-v1:45fcd05a44175524357449d0fb0caa9f815701ec66913ac14cb3891358384372",
+        "capability": "dreamscape-certificate-authority",
+        "source_ref": "openspec/changes/selune-v030/references/SOL-MULTITENANT-CA-DESIGN.md:243"
+      }
+    },
+    {
+      "id": "req:DMT-010",
+      "class_id": "Requirement",
+      "label": "DMT-010: While tenants use the shared daemon, Dreamscape SHALL confine effects to the authorized tenant's registered roots and mount.",
+      "props": {
+        "req_id": "DMT-010",
+        "uid": "f41188a9-f793-43f9-ac2b-4877689f8895",
+        "statement_digest": "sha256-ears-utf8-v1:8c7cca57c5a53f8d1e6bc845def93fdc749bc321c4db32b63c384db946c07212",
+        "capability": "dreamscape-tenant-runtime",
+        "source_ref": "openspec/changes/selune-v030/references/SOL-MULTITENANT-CA-DESIGN.md:244"
+      }
+    },
+    {
+      "id": "req:DMT-011",
+      "class_id": "Requirement",
+      "label": "DMT-011: When an operation allocates resources, Dreamscape SHALL enforce both tenant and session limits before allocation.",
+      "props": {
+        "req_id": "DMT-011",
+        "uid": "23e6b1d6-2271-48ee-b642-042d72e5e4b3",
+        "statement_digest": "sha256-ears-utf8-v1:e010d565801f58d8419da53e8cc8d0f2b36011b09d74e2bfb0d14729c602a4a4",
+        "capability": "dreamscape-tenant-runtime",
+        "source_ref": "openspec/changes/selune-v030/references/SOL-MULTITENANT-CA-DESIGN.md:245"
+      }
+    },
+    {
+      "id": "req:DMT-012",
+      "class_id": "Requirement",
+      "label": "DMT-012: When a projection hydrates, Dreamscape SHALL publish only the authorized tenant's verified non-Tier 0 projection.",
+      "props": {
+        "req_id": "DMT-012",
+        "uid": "49f586ed-fec5-4a29-a047-df8ef14430cf",
+        "statement_digest": "sha256-ears-utf8-v1:dc3e588124cfffd53ed3997ee6cb2163f6a57ae2c79ae5167e7dc19f776b3350",
+        "capability": "dreamscape-tenant-runtime",
+        "source_ref": "openspec/changes/selune-v030/references/SOL-MULTITENANT-CA-DESIGN.md:246"
+      }
+    },
+    {
+      "id": "req:DMT-013",
+      "class_id": "Requirement",
+      "label": "DMT-013: When a grantee reads another tenant's knowledge, Dreamscape SHALL require a current read grant for that recipient and publication revision.",
+      "props": {
+        "req_id": "DMT-013",
+        "uid": "5ecb80ea-b7de-4860-98b8-c8fd8737c03d",
+        "statement_digest": "sha256-ears-utf8-v1:9665519c442fe5378fe5fb415bd2ffe223e600e8f84eedf19f2ae0d0cf758410",
+        "capability": "dreamscape-tenant-runtime",
+        "source_ref": "openspec/changes/selune-v030/references/SOL-MULTITENANT-CA-DESIGN.md:247"
+      }
+    },
+    {
+      "id": "req:DMT-014",
+      "class_id": "Requirement",
+      "label": "DMT-014: When a revocation is durably recorded, Dreamscape SHALL deny affected sessions and issuer chains at the next publication boundary.",
+      "props": {
+        "req_id": "DMT-014",
+        "uid": "7348cd37-a983-43c0-bc64-9e37616462a5",
+        "statement_digest": "sha256-ears-utf8-v1:6e8d7cab3264a38b820187283e171c3572b79739a2706f5747da784b2cdc02bc",
+        "capability": "dreamscape-certificate-authority",
+        "source_ref": "openspec/changes/selune-v030/references/SOL-MULTITENANT-CA-DESIGN.md:248"
+      }
+    },
+    {
+      "id": "req:DMT-015",
+      "class_id": "Requirement",
+      "label": "DMT-015: When a verifier updates its revocation view, it SHALL enforce issuer sequence and the protected high-water record.",
+      "props": {
+        "req_id": "DMT-015",
+        "uid": "d0b9efeb-e759-4900-9622-dc5fa20af0b6",
+        "statement_digest": "sha256-ears-utf8-v1:c23d5089d1f40f72353ce0586a51df1cf3b33f5c7e3c13cc107ba84a11fa1adf",
+        "capability": "dreamscape-certificate-authority",
+        "source_ref": "openspec/changes/selune-v030/references/SOL-MULTITENANT-CA-DESIGN.md:249"
+      }
+    },
+    {
+      "id": "req:DMT-016",
+      "class_id": "Requirement",
+      "label": "DMT-016: When Dreamscape issues a freshness lease, it SHALL bind the lease to an authorized recall delivery and the active session certificate.",
+      "props": {
+        "req_id": "DMT-016",
+        "uid": "f31c55d3-bee2-418d-81dd-a84526f2ecfa",
+        "statement_digest": "sha256-ears-utf8-v1:79c90b6a3a8c7fb94b9be6f4159b55df7103f5fb04816642e238b4eb3381f796",
+        "capability": "dreamscape-tenant-runtime",
+        "source_ref": "openspec/changes/selune-v030/references/SOL-MULTITENANT-CA-DESIGN.md:250"
+      }
+    },
+    {
+      "id": "req:DMT-017",
+      "class_id": "Requirement",
+      "label": "DMT-017: When a lifecycle event fences a session, Dreamscape SHALL invalidate affected leases and pending deliveries.",
+      "props": {
+        "req_id": "DMT-017",
+        "uid": "f9017945-dd78-4854-b9a6-9e16b908290b",
+        "statement_digest": "sha256-ears-utf8-v1:0039c61f9c9d414cd2eb43148dd756388c31e4971ffd19c37b262d7bd63d3ba6",
+        "capability": "dreamscape-tenant-runtime",
+        "source_ref": "openspec/changes/selune-v030/references/SOL-MULTITENANT-CA-DESIGN.md:251"
+      }
+    },
+    {
+      "id": "req:DMT-018",
+      "class_id": "Requirement",
+      "label": "DMT-018: When authorization or freshness fails, Dreamscape SHALL return the corresponding structured denial before effects.",
+      "props": {
+        "req_id": "DMT-018",
+        "uid": "24baf0e8-8c63-4514-8f6b-409793d43eb1",
+        "statement_digest": "sha256-ears-utf8-v1:aef381ce19659e4be181ed52474397e6cf34bbd4b32dcba52b071edbbb23c366",
+        "capability": "dreamscape-tenant-runtime",
+        "source_ref": "openspec/changes/selune-v030/references/SOL-MULTITENANT-CA-DESIGN.md:252"
+      }
+    },
+    {
+      "id": "req:DMT-019",
+      "class_id": "Requirement",
+      "label": "DMT-019: When an owner rotates or recovers a trust anchor, Dreamscape SHALL enforce the authorized transition and increasing trust epoch.",
+      "props": {
+        "req_id": "DMT-019",
+        "uid": "e86919a1-8277-4f56-861c-ff026ef29995",
+        "statement_digest": "sha256-ears-utf8-v1:81b860bc184be959f49d0af9c9c6b850aae07594aacde5e9e30940769902a3b8",
+        "capability": "dreamscape-certificate-authority",
+        "source_ref": "openspec/changes/selune-v030/references/SOL-MULTITENANT-CA-DESIGN.md:253"
+      }
+    },
+    {
+      "id": "req:DMT-020",
+      "class_id": "Requirement",
+      "label": "DMT-020: When an authority decision or publication completes, Dreamscape SHALL emit a scoped audit receipt without secret or context material.",
+      "props": {
+        "req_id": "DMT-020",
+        "uid": "8f9294d5-c73f-4aeb-ae9e-2eae5c5ef7c5",
+        "statement_digest": "sha256-ears-utf8-v1:28a8c034c769563d526fb09e65883776e45f9762da2b25a6fd733ac6dedb5712",
+        "capability": "dreamscape-tenant-runtime",
+        "source_ref": "openspec/changes/selune-v030/references/SOL-MULTITENANT-CA-DESIGN.md:254"
+      }
+    },
+    {
+      "id": "req:DMT-021",
+      "class_id": "Requirement",
+      "label": "DMT-021: When an owner migrates v0.2.0 authority, Dreamscape SHALL activate the verified tenant state through one format cutover.",
+      "props": {
+        "req_id": "DMT-021",
+        "uid": "5563bcad-cca9-4d05-adfd-efd167384d41",
+        "statement_digest": "sha256-ears-utf8-v1:2c67de70e254420219272474f49d675ace55bcdbbcd4c428c25e9731c6252248",
+        "capability": "dreamscape-tenant-runtime",
+        "source_ref": "openspec/changes/selune-v030/references/SOL-MULTITENANT-CA-DESIGN.md:255"
+      }
+    },
+    {
+      "id": "req:DMT-022",
+      "class_id": "Requirement",
+      "label": "DMT-022: While direct CLI mode serves trusted local use, Dreamscape SHALL state its same-UID boundary and refuse the hostile-tenant deployment profil",
+      "props": {
+        "req_id": "DMT-022",
+        "uid": "d80ade48-e080-48f2-bb8f-1f93c06e1ba4",
+        "statement_digest": "sha256-ears-utf8-v1:ce2d625e1e5268d17d0181026a69a8e845db2291e982c463ac8f714932ea4647",
+        "capability": "dreamscape-tenant-runtime",
+        "source_ref": "openspec/changes/selune-v030/references/SOL-MULTITENANT-CA-DESIGN.md:256"
+      }
+    },
+    {
+      "id": "req:DMT-023",
+      "class_id": "Requirement",
+      "label": "DMT-023: When a coordinator launches a seat, its Tenant-tier Coordinator CA SHALL issue one short-lived leaf limited to the approved seat profile.",
+      "props": {
+        "req_id": "DMT-023",
+        "uid": "8570c414-8d23-4762-92df-c8a72d85f271",
+        "statement_digest": "sha256-ears-utf8-v1:bff925097c36fc52dace07e70d8131b634c1da65816c0658462433f279b48acc",
+        "capability": "dreamscape-certificate-authority",
+        "source_ref": "openspec/changes/selune-v030/references/SOL-MULTITENANT-CA-DESIGN.md:257"
+      }
+    },
+    {
+      "id": "req:DMT-024",
+      "class_id": "Requirement",
+      "label": "DMT-024: When a certified holder transfer commits, Dreamscape SHALL replace the holder and revoke the outgoing writer at the next holder epoch.",
+      "props": {
+        "req_id": "DMT-024",
+        "uid": "3bc02147-9668-4d3b-b634-430dfcd51fe6",
+        "statement_digest": "sha256-ears-utf8-v1:655571de405842d3eaa1ce5c96d90fc3afb42ba89cf7d41d31f2756f483284e9",
+        "capability": "dreamscape-tenant-runtime",
+        "source_ref": "openspec/changes/selune-v030/references/SOL-MULTITENANT-CA-DESIGN.md:258"
+      }
+    },
+    {
+      "id": "req:DMT-025",
+      "class_id": "Requirement",
+      "label": "DMT-025: When a provisioning principal runs `tenant bootstrap`, Dreamscape SHALL publish the prepared tenant and workspace as one visible generation.",
+      "props": {
+        "req_id": "DMT-025",
+        "uid": "ee936eb8-4401-4663-8b3e-de0556bc480f",
+        "statement_digest": "sha256-ears-utf8-v1:539624f6d20ca0a7881a030ecc7e187bc1de8c3c783589ef0a543af26f14beb7",
+        "capability": "dreamscape-tenant-runtime",
+        "source_ref": "openspec/changes/selune-v030/references/SOL-MULTITENANT-CA-DESIGN.md:259"
+      }
+    },
+    {
+      "id": "req:DMT-026",
+      "class_id": "Requirement",
+      "label": "DMT-026: When a workspace is first published, Dreamscape SHALL expose valid empty KG state and an anchored K15 genesis.",
+      "props": {
+        "req_id": "DMT-026",
+        "uid": "6656ec5c-5910-4816-9076-1a4b06140b90",
+        "statement_digest": "sha256-ears-utf8-v1:fffeae44d066b2e687ac08a0c0f23a517fde643ec2c6fc8c30a550a567d0656b",
+        "capability": "dreamscape-tenant-runtime",
+        "source_ref": "openspec/changes/selune-v030/references/SOL-MULTITENANT-CA-DESIGN.md:260"
+      }
+    },
+    {
+      "id": "req:DMT-027",
+      "class_id": "Requirement",
+      "label": "DMT-027: When `kg ingest --hydrate` succeeds, Dreamscape SHALL expose the new durable KG and its verified projection at one publication boundary.",
+      "props": {
+        "req_id": "DMT-027",
+        "uid": "fb881915-9345-4869-b2b9-bdc69f156b1b",
+        "statement_digest": "sha256-ears-utf8-v1:3af172c017e34a51c1afb9d29411c4083b80f393a88b2402d43eadfdcad042c8",
+        "capability": "dreamscape-tenant-runtime",
+        "source_ref": "openspec/changes/selune-v030/references/SOL-MULTITENANT-CA-DESIGN.md:261"
+      }
+    },
+    {
+      "id": "req:DMT-028",
+      "class_id": "Requirement",
+      "label": "DMT-028: While tenant readers query a KG, Dreamscape SHALL let each reader pin one committed revision without holding the application writer lock.",
+      "props": {
+        "req_id": "DMT-028",
+        "uid": "5e98d0b7-9fa5-4eee-8284-86a2120f1cb2",
+        "statement_digest": "sha256-ears-utf8-v1:835105226a86f222be404f4180645a93572e74b92fb85a58ed2d2a08a53a1867",
+        "capability": "dreamscape-tenant-runtime",
+        "source_ref": "openspec/changes/selune-v030/references/SOL-MULTITENANT-CA-DESIGN.md:262"
+      }
+    },
+    {
+      "id": "req:DMT-029",
+      "class_id": "Requirement",
+      "label": "DMT-029: When the owner migrates flat v0.2.0 state, Dreamscape SHALL place each existing workspace under `tenant:default` and preserve its registered",
+      "props": {
+        "req_id": "DMT-029",
+        "uid": "74a48123-79f3-4e44-b7a9-b6e894278144",
+        "statement_digest": "sha256-ears-utf8-v1:39d2fe598e1e07e909428c3acb789b4327a27df97dcfced6cbb5b8cfc950f436",
+        "capability": "dreamscape-tenant-runtime",
+        "source_ref": "openspec/changes/selune-v030/references/SOL-MULTITENANT-CA-DESIGN.md:263"
+      }
+    },
+    {
+      "id": "req:DMT-030",
+      "class_id": "Requirement",
+      "label": "DMT-030: When an owner initializes a CA or an agent enrolls, Dreamscape SHALL complete the CLI flow through native MoonBit and the selected vault sig",
+      "props": {
+        "req_id": "DMT-030",
+        "uid": "86cb85ab-421a-4c7e-bee3-aeebca8cef69",
+        "statement_digest": "sha256-ears-utf8-v1:690ddbefdbab7111b806a27297b60eeff34362481aed4be0793faf67baeabd77",
+        "capability": "dreamscape-certificate-authority",
+        "source_ref": "openspec/changes/selune-v030/references/SOL-MULTITENANT-CA-DESIGN.md:264"
+      }
+    },
+    {
+      "id": "req:DMT-031",
+      "class_id": "Requirement",
+      "label": "DMT-031: When a client connects, Dreamscape SHALL negotiate a supported wire version before decoding commands for that client.",
+      "props": {
+        "req_id": "DMT-031",
+        "uid": "02552a19-5549-45e3-8060-72db2130034a",
+        "statement_digest": "sha256-ears-utf8-v1:ed27483b2aad836fde564ecb801754e6a4ad74ae7b21b929d84988316c605fb8",
+        "capability": "dreamscape-tenant-runtime",
+        "source_ref": "openspec/changes/selune-v030/references/SOL-MULTITENANT-CA-DESIGN.md:265"
+      }
+    },
+    {
+      "id": "req:ALG-001",
+      "class_id": "Requirement",
+      "label": "ALG-001: When elaborating a protocol term, Sel\u00fbne SHALL resolve every primitive against the pinned profile and require compatible ordered ports at ea",
+      "props": {
+        "req_id": "ALG-001",
+        "uid": "d7022a30-b3f3-4952-854d-0ae14e0fd5cb",
+        "statement_digest": "sha256-ears-utf8-v1:94fb638bb29e51d33d23c9ba67560ae41680833a409cbf0514da6056c4d99ed2",
+        "capability": "algebraic-protocol-vocabulary",
+        "source_ref": "notes/12-protocol-vocabulary.md:9"
+      }
+    },
+    {
+      "id": "req:ALG-002",
+      "class_id": "Requirement",
+      "label": "ALG-002: When validating port use, Sel\u00fbne SHALL enforce its copy, discard and one-use policies on each modeled terminal path.",
+      "props": {
+        "req_id": "ALG-002",
+        "uid": "3d4e1933-96e7-4002-80d9-f4cd3d29fa9b",
+        "statement_digest": "sha256-ears-utf8-v1:4d327ea9430030a16951cb6ffd2c44d521d19485ebb92c115b1aea80ef4ae952",
+        "capability": "algebraic-protocol-vocabulary",
+        "source_ref": "notes/12-protocol-vocabulary.md:17"
+      }
+    },
+    {
+      "id": "req:ALG-003",
+      "class_id": "Requirement",
+      "label": "ALG-003: When admitting parallel execution, the provider SHALL resolve resource identities and reject conflicting effects without a profile rule that",
+      "props": {
+        "req_id": "ALG-003",
+        "uid": "22c63554-d0ff-42cc-a0e4-35bd135581b7",
+        "statement_digest": "sha256-ears-utf8-v1:f02764424ff5747d904dd7b4d9988dfca0b1bd5c5825e05be2d6e8e76348bd62",
+        "capability": "algebraic-protocol-vocabulary",
+        "source_ref": "notes/12-protocol-vocabulary.md:24"
+      }
+    },
+    {
+      "id": "req:ALG-004",
+      "class_id": "Requirement",
+      "label": "ALG-004: When projecting a bounded session, Sel\u00fbne SHALL preserve the role, event, guard and allowed effects of each reachable local transition.",
+      "props": {
+        "req_id": "ALG-004",
+        "uid": "0aca69fe-fde0-41c4-94ce-c7bf98778051",
+        "statement_digest": "sha256-ears-utf8-v1:b6f52216282a2c2bb008aef86605633de89eedfc65e60bbec51be2074647ec6e",
+        "capability": "algebraic-protocol-vocabulary",
+        "source_ref": "notes/12-protocol-vocabulary.md:26"
+      }
+    },
+    {
+      "id": "req:ALG-005",
+      "class_id": "Requirement",
+      "label": "ALG-005: When projecting a checked protocol, Sel\u00fbne SHALL preserve clause IDs and bind the EARS and finite model artifacts to the same canonical desc",
+      "props": {
+        "req_id": "ALG-005",
+        "uid": "ca903f3a-ab02-4d3d-86d7-481c04b61235",
+        "statement_digest": "sha256-ears-utf8-v1:06ef2086a7585ea4fce526cf1e6af95a97eb9dc3a9f99d2d331b6dfdc62f7639",
+        "capability": "algebraic-protocol-vocabulary",
+        "source_ref": "notes/12-protocol-vocabulary.md:35"
+      }
+    },
+    {
+      "id": "req:seal.admit",
+      "class_id": "Requirement",
+      "label": "seal.admit: When admitting two encryption jobs in parallel, the provider SHALL reject joint admission if the jobs resolve to the same key and nonce pair",
+      "props": {
+        "req_id": "seal.admit",
+        "uid": "8ef393c9-bb21-42da-98ed-32f4f0546e7b",
+        "statement_digest": "sha256-ears-utf8-v1:0868f8efbac023cb5aa1c802dbf9b919f67a0e8cf6831f1c92c514c3a0edc89c",
+        "capability": "algebraic-protocol-vocabulary",
+        "source_ref": "notes/12-protocol-vocabulary.md:154"
+      }
+    },
+    {
+      "id": "req:seal.reserve",
+      "class_id": "Requirement",
+      "label": "seal.reserve: When reserving a nonce for a new encryption request, the provider SHALL reject any key and nonce pair it has already reserved.",
+      "props": {
+        "req_id": "seal.reserve",
+        "uid": "0c336d4a-72bb-4874-a899-bb82258bd980",
+        "statement_digest": "sha256-ears-utf8-v1:eb7a2107c4b7fa94d81b700fdd512ea532c78e1df463102e79972ff3b00705c8",
+        "capability": "algebraic-protocol-vocabulary",
+        "source_ref": "notes/12-protocol-vocabulary.md:155"
+      }
+    },
+    {
+      "id": "req:sign.bind",
+      "class_id": "Requirement",
+      "label": "sign.bind: When processing a signing package, the signer SHALL authorize a share only after authenticating the current attempt and validating the packa",
+      "props": {
+        "req_id": "sign.bind",
+        "uid": "7eaf95c3-729a-4722-806e-8bd4c211bc5e",
+        "statement_digest": "sha256-ears-utf8-v1:ad4f6e6f32fed149a419010704381eb7649fc3ae358fb4eb8dd0521ee23716ce",
+        "capability": "algebraic-protocol-vocabulary",
+        "source_ref": "notes/12-protocol-vocabulary.md:156"
+      }
+    },
+    {
+      "id": "req:sign.recover",
+      "class_id": "Requirement",
+      "label": "sign.recover: While the outcome of an earlier signing request is unresolved, the provider SHALL keep its nonce reservation unavailable for new signing req",
+      "props": {
+        "req_id": "sign.recover",
+        "uid": "d9baf091-dc5f-4d38-b430-25d3007f3801",
+        "statement_digest": "sha256-ears-utf8-v1:68859c2f54ee1bfe11179562881b23c769cc26d775e9a0c6187fa1034ae86f80",
+        "capability": "algebraic-protocol-vocabulary",
+        "source_ref": "notes/12-protocol-vocabulary.md:157"
+      }
+    },
+    {
+      "id": "req:pilot.reserve",
+      "class_id": "Requirement",
+      "label": "pilot.reserve: When allocating a nonce for a new attempt, the provider SHALL reject an identity it has already reserved.",
+      "props": {
+        "req_id": "pilot.reserve",
+        "uid": "d584ec7e-492c-4323-b28b-ff7ebd5bc566",
+        "statement_digest": "sha256-ears-utf8-v1:03ee5981cac8b0742c7ccc7a0ca11263aea20549f564a87f8da85b6972a840c6",
+        "capability": "algebraic-protocol-vocabulary",
+        "source_ref": "out/category-protocols/pilot/requirements.md:3"
+      }
+    },
+    {
+      "id": "req:pilot.publish",
+      "class_id": "Requirement",
+      "label": "pilot.publish: When publishing a commitment, the signer SHALL have a durable nonce reservation for the attempt.",
+      "props": {
+        "req_id": "pilot.publish",
+        "uid": "665a430d-d516-43b6-875a-d650b0d525b3",
+        "statement_digest": "sha256-ears-utf8-v1:9feacf1aa23fed5947f755bde3cadf9e31c9983d95c49fb2d037bc5eb06c1f37",
+        "capability": "algebraic-protocol-vocabulary",
+        "source_ref": "out/category-protocols/pilot/requirements.md:4"
+      }
+    },
+    {
+      "id": "req:pilot.bind",
+      "class_id": "Requirement",
+      "label": "pilot.bind: When starting signing, the signer SHALL accept only a package bound to its expected context, route, round and commitment.",
+      "props": {
+        "req_id": "pilot.bind",
+        "uid": "457a24d9-c4a5-43bc-b539-3f6bbab1495f",
+        "statement_digest": "sha256-ears-utf8-v1:d49883c6b75fbeaa3f53909e877d2342346614ed1af7d6fd7e0b8493aa76dd9c",
+        "capability": "algebraic-protocol-vocabulary",
+        "source_ref": "out/category-protocols/pilot/requirements.md:5"
+      }
+    },
+    {
+      "id": "req:pilot.finish",
+      "class_id": "Requirement",
+      "label": "pilot.finish: When completing signing, the provider SHALL mark the reservation spent for the bound request before releasing a share.",
+      "props": {
+        "req_id": "pilot.finish",
+        "uid": "a1f31a13-e15a-4901-abe4-441d7e0dfce8",
+        "statement_digest": "sha256-ears-utf8-v1:4f4319fea123f5d38c82b81d195b658db3dd8ed1bca2eacd7a82143fd5fdc300",
+        "capability": "algebraic-protocol-vocabulary",
+        "source_ref": "out/category-protocols/pilot/requirements.md:6"
+      }
+    },
+    {
+      "id": "req:pilot.recover",
+      "class_id": "Requirement",
+      "label": "pilot.recover: When recovering unresolved signing, the signer SHALL restore the original request and keep its nonce unavailable for any new signing request",
+      "props": {
+        "req_id": "pilot.recover",
+        "uid": "de47d5d7-19bb-44b5-9f7f-2f307fba84b5",
+        "statement_digest": "sha256-ears-utf8-v1:b33559420303ea6041a66334ee173fd292639c114527d382564aed5a283274bb",
+        "capability": "algebraic-protocol-vocabulary",
+        "source_ref": "out/category-protocols/pilot/requirements.md:7"
+      }
+    },
+    {
+      "id": "req:ALG-006",
+      "class_id": "Requirement",
+      "label": "ALG-006: When registering a protocol interpretation, Sel\u00fbne SHALL bind its supported primitives and composition operators to typed state, result, fai",
+      "props": {
+        "req_id": "ALG-006",
+        "uid": "409568ee-f3d5-4fad-992c-86b1466e677f",
+        "statement_digest": "sha256-ears-utf8-v1:5a84fc68f6cb23a01eef2d3a57d3393ba5b7e58094a00512ee3f7384b6748c2e",
+        "capability": "algebraic-protocol-vocabulary",
+        "source_ref": "openspec/changes/selune-v030/references/AGDA-CONTRACTDSL-LEIOS.md:19"
+      }
+    },
+    {
+      "id": "req:ALG-007",
+      "class_id": "Requirement",
+      "label": "ALG-007: When admitting a prepared deterministic operation, Sel\u00fbne SHALL validate its profile-bound journal or re-evaluate the operation in the autho",
+      "props": {
+        "req_id": "ALG-007",
+        "uid": "0eb30428-0727-4fa1-949d-b04c9b2060de",
+        "statement_digest": "sha256-ears-utf8-v1:1e0cd82ab51e6a94da93565505e6a000c491164c28039963779ea4c0230045ba",
+        "capability": "algebraic-protocol-vocabulary",
+        "source_ref": "openspec/changes/selune-v030/references/AGDA-CONTRACTDSL-LEIOS.md:23"
+      }
+    },
+    {
+      "id": "req:ALG-008",
+      "class_id": "Requirement",
+      "label": "ALG-008: When checking a protocol trace, Sel\u00fbne SHALL validate its initialization witness, typed transitions, and declared observations under the pin",
+      "props": {
+        "req_id": "ALG-008",
+        "uid": "47e9b1a6-791e-4ece-95bb-5ddde320ae31",
+        "statement_digest": "sha256-ears-utf8-v1:01ce070a763661b22a6166f878e3465c1cf8958d01b323d73b8288e46abcbe01",
+        "capability": "algebraic-protocol-vocabulary",
+        "source_ref": "openspec/changes/selune-v030/references/AGDA-CONTRACTDSL-LEIOS.md:27"
+      }
+    },
+    {
+      "id": "req:ALG-009",
+      "class_id": "Requirement",
+      "label": "ALG-009: When checking a protocol claim, Sel\u00fbne SHALL retain claim-relevant observations from accepted, rejected, and unresolved attempts under the d",
+      "props": {
+        "req_id": "ALG-009",
+        "uid": "671ba0b0-c0fc-45a1-b1f6-e86a277f2214",
+        "statement_digest": "sha256-ears-utf8-v1:87256ab5d863ad880c15ce68a7daa16542005d3c3ea295f0b560586b82d7bd01",
+        "capability": "algebraic-protocol-vocabulary",
+        "source_ref": "openspec/changes/selune-v030/references/AGDA-CONTRACTDSL-LEIOS.md:31"
+      }
+    },
+    {
+      "id": "req:ALG-010",
+      "class_id": "Requirement",
+      "label": "ALG-010: When accepting a protocol replacement or security claim, Sel\u00fbne SHALL bind the evidence to a named interpretation, admitted contexts, observ",
+      "props": {
+        "req_id": "ALG-010",
+        "uid": "e2599ff6-0305-41b2-b796-d0742d6c32a5",
+        "statement_digest": "sha256-ears-utf8-v1:6c1e901b278f9cb209b70fef60cb1724e8106765ff69b072e930417ab5d660b6",
+        "capability": "algebraic-protocol-vocabulary",
+        "source_ref": "openspec/changes/selune-v030/references/AGDA-CONTRACTDSL-LEIOS.md:35"
+      }
+    },
+    {
+      "id": "mars:SecretHandles",
+      "class_id": "MarsObligation",
+      "label": "SecretHandles (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "SCR-001",
+        "owner": "key provider"
+      }
+    },
+    {
+      "id": "mars:TargetTimingEvidence",
+      "class_id": "MarsObligation",
+      "label": "TargetTimingEvidence (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "SCR-002",
+        "owner": "cryptographic assurance"
+      }
+    },
+    {
+      "id": "mars:ExactLimbArithmetic",
+      "class_id": "MarsObligation",
+      "label": "ExactLimbArithmetic (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "SCR-004",
+        "owner": "arithmetic library"
+      }
+    },
+    {
+      "id": "mars:ConsensusCapabilityClosure",
+      "class_id": "MarsObligation",
+      "label": "ConsensusCapabilityClosure (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "SCR-007",
+        "owner": "consensus profile"
+      }
+    },
+    {
+      "id": "mars:DeterministicTransition",
+      "class_id": "MarsObligation",
+      "label": "DeterministicTransition (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "SCR-008",
+        "owner": "consensus profile"
+      }
+    },
+    {
+      "id": "mars:MeteredStateTransition",
+      "class_id": "MarsObligation",
+      "label": "MeteredStateTransition (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "SCR-009",
+        "owner": "Wasm interpreter"
+      }
+    },
+    {
+      "id": "mars:DeterministicReplay",
+      "class_id": "MarsObligation",
+      "label": "DeterministicReplay (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "SCR-014",
+        "owner": "simulation runtime"
+      }
+    },
+    {
+      "id": "mars:FaultSafetyAndBackpressure",
+      "class_id": "MarsObligation",
+      "label": "FaultSafetyAndBackpressure (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "SCR-015",
+        "owner": "node runtime"
+      }
+    },
+    {
+      "id": "mars:ScopedForeignByteAccess",
+      "class_id": "MarsObligation",
+      "label": "ScopedForeignByteAccess (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "SCR-016",
+        "owner": "native FFI"
+      }
+    },
+    {
+      "id": "mars:CanonicalCodec",
+      "class_id": "MarsObligation",
+      "label": "CanonicalCodec (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "SCR-017",
+        "owner": "protocol encoding"
+      }
+    },
+    {
+      "id": "mars:AuthenticatedCommittedState",
+      "class_id": "MarsObligation",
+      "label": "AuthenticatedCommittedState (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "SCR-018",
+        "owner": "state storage"
+      }
+    },
+    {
+      "id": "mars:KeyProviderPolicy",
+      "class_id": "MarsObligation",
+      "label": "KeyProviderPolicy (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "SCR-022",
+        "owner": "key provider"
+      }
+    },
+    {
+      "id": "mars:ReleaseProvenance",
+      "class_id": "MarsObligation",
+      "label": "ReleaseProvenance (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "SCR-023",
+        "owner": "release engineering"
+      }
+    },
+    {
+      "id": "mars:ProofGoalReceipts",
+      "class_id": "MarsObligation",
+      "label": "ProofGoalReceipts (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "SCR-010",
+        "owner": "Selune proof tooling"
+      }
+    },
+    {
+      "id": "mars:OrderedOutcomeSelection",
+      "class_id": "MarsObligation",
+      "label": "OrderedOutcomeSelection (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "SCR-024",
+        "owner": "execution coordinator"
+      }
+    },
+    {
+      "id": "mars:OrderedOutcomeSelectionModel",
+      "class_id": "MarsObligation",
+      "label": "OrderedOutcomeSelectionModel (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "SCR-024",
+        "owner": "execution coordinator model"
+      }
+    },
+    {
+      "id": "mars:TypedExecutionStages",
+      "class_id": "MarsObligation",
+      "label": "TypedExecutionStages (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "SCR-025",
+        "owner": "MoonBit execution API"
+      }
+    },
+    {
+      "id": "mars:PinnedPublicPrechecks",
+      "class_id": "MarsObligation",
+      "label": "PinnedPublicPrechecks (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "SCR-026",
+        "owner": "public verification"
+      }
+    },
+    {
+      "id": "mars:CompleteSnapshotDependencies",
+      "class_id": "MarsObligation",
+      "label": "CompleteSnapshotDependencies (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "SCR-027",
+        "owner": "guest and storage adapter"
+      }
+    },
+    {
+      "id": "mars:OrderedValidationFallback",
+      "class_id": "MarsObligation",
+      "label": "OrderedValidationFallback (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "SCR-028",
+        "owner": "execution coordinator"
+      }
+    },
+    {
+      "id": "mars:OrderedValidationFallbackModel",
+      "class_id": "MarsObligation",
+      "label": "OrderedValidationFallbackModel (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "SCR-028",
+        "owner": "execution coordinator model"
+      }
+    },
+    {
+      "id": "mars:OrderedGasAccounting",
+      "class_id": "MarsObligation",
+      "label": "OrderedGasAccounting (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "SCR-029",
+        "owner": "metered VM"
+      }
+    },
+    {
+      "id": "mars:OrderedGasAccountingModel",
+      "class_id": "MarsObligation",
+      "label": "OrderedGasAccountingModel (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "SCR-029",
+        "owner": "metered VM model"
+      }
+    },
+    {
+      "id": "mars:BoundedPhysicalReservations",
+      "class_id": "MarsObligation",
+      "label": "BoundedPhysicalReservations (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "SCR-030",
+        "owner": "native scheduler"
+      }
+    },
+    {
+      "id": "mars:BoundedPhysicalReservationsModel",
+      "class_id": "MarsObligation",
+      "label": "BoundedPhysicalReservationsModel (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "SCR-030",
+        "owner": "native scheduler model"
+      }
+    },
+    {
+      "id": "mars:CompletionIdentityFence",
+      "class_id": "MarsObligation",
+      "label": "CompletionIdentityFence (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "SCR-031",
+        "owner": "execution coordinator"
+      }
+    },
+    {
+      "id": "mars:CompletionIdentityFenceModel",
+      "class_id": "MarsObligation",
+      "label": "CompletionIdentityFenceModel (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "SCR-031",
+        "owner": "execution coordinator model"
+      }
+    },
+    {
+      "id": "mars:AtomicIdempotentBlockPublication",
+      "class_id": "MarsObligation",
+      "label": "AtomicIdempotentBlockPublication (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "SCR-032",
+        "owner": "authenticated storage"
+      }
+    },
+    {
+      "id": "mars:AtomicIdempotentBlockPublicationModel",
+      "class_id": "MarsObligation",
+      "label": "AtomicIdempotentBlockPublicationModel (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "SCR-032",
+        "owner": "authenticated storage model"
+      }
+    },
+    {
+      "id": "mars:ScheduleIndependentObservables",
+      "class_id": "MarsObligation",
+      "label": "ScheduleIndependentObservables (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "SCR-033",
+        "owner": "conformance and simulation"
+      }
+    },
+    {
+      "id": "mars:ScheduleIndependentObservablesModel",
+      "class_id": "MarsObligation",
+      "label": "ScheduleIndependentObservablesModel (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "SCR-033",
+        "owner": "conformance and simulation model"
+      }
+    },
+    {
+      "id": "mars:SpeculationAdmissionGate",
+      "class_id": "MarsObligation",
+      "label": "SpeculationAdmissionGate (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "SCR-034",
+        "owner": "release assurance"
+      }
+    },
+    {
+      "id": "mars:IsolatedSecretProviderWork",
+      "class_id": "MarsObligation",
+      "label": "IsolatedSecretProviderWork (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "SCR-035",
+        "owner": "key provider"
+      }
+    },
+    {
+      "id": "mars:IndependentProviderJobs",
+      "class_id": "MarsObligation",
+      "label": "IndependentProviderJobs (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "SCR-036",
+        "owner": "provider jobs"
+      }
+    },
+    {
+      "id": "mars:IndependentProviderJobsModel",
+      "class_id": "MarsObligation",
+      "label": "IndependentProviderJobsModel (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "SCR-036",
+        "owner": "provider jobs model"
+      }
+    },
+    {
+      "id": "mars:DistributedSessionIsolation",
+      "class_id": "MarsObligation",
+      "label": "DistributedSessionIsolation (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "SCR-037",
+        "owner": "distributed protocols"
+      }
+    },
+    {
+      "id": "mars:DistributedSessionIsolationModel",
+      "class_id": "MarsObligation",
+      "label": "DistributedSessionIsolationModel (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "SCR-037",
+        "owner": "distributed protocols model"
+      }
+    },
+    {
+      "id": "mars:OrderedLedgerProfiles",
+      "class_id": "MarsObligation",
+      "label": "OrderedLedgerProfiles (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "SCR-038",
+        "owner": "ledger profiles"
+      }
+    },
+    {
+      "id": "mars:OrderedLedgerProfilesModel",
+      "class_id": "MarsObligation",
+      "label": "OrderedLedgerProfilesModel (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "SCR-038",
+        "owner": "ledger profiles model"
+      }
+    },
+    {
+      "id": "mars:Dmt001",
+      "class_id": "MarsObligation",
+      "label": "Dmt001 (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "DMT-001",
+        "owner": "Dreamscape PKI and vault"
+      }
+    },
+    {
+      "id": "mars:Dmt001Model",
+      "class_id": "MarsObligation",
+      "label": "Dmt001Model (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "DMT-001",
+        "owner": "Dreamscape PKI and vault model"
+      }
+    },
+    {
+      "id": "mars:Dmt002",
+      "class_id": "MarsObligation",
+      "label": "Dmt002 (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "DMT-002",
+        "owner": "Dreamscape PKI and vault"
+      }
+    },
+    {
+      "id": "mars:Dmt002Model",
+      "class_id": "MarsObligation",
+      "label": "Dmt002Model (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "DMT-002",
+        "owner": "Dreamscape PKI and vault model"
+      }
+    },
+    {
+      "id": "mars:Dmt003",
+      "class_id": "MarsObligation",
+      "label": "Dmt003 (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "DMT-003",
+        "owner": "Dreamscape PKI and vault"
+      }
+    },
+    {
+      "id": "mars:Dmt003Model",
+      "class_id": "MarsObligation",
+      "label": "Dmt003Model (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "DMT-003",
+        "owner": "Dreamscape PKI and vault model"
+      }
+    },
+    {
+      "id": "mars:Dmt004",
+      "class_id": "MarsObligation",
+      "label": "Dmt004 (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "DMT-004",
+        "owner": "Dreamscape PKI and vault"
+      }
+    },
+    {
+      "id": "mars:Dmt004Model",
+      "class_id": "MarsObligation",
+      "label": "Dmt004Model (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "DMT-004",
+        "owner": "Dreamscape PKI and vault model"
+      }
+    },
+    {
+      "id": "mars:Dmt005",
+      "class_id": "MarsObligation",
+      "label": "Dmt005 (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "DMT-005",
+        "owner": "Dreamscape PKI and vault"
+      }
+    },
+    {
+      "id": "mars:Dmt005Model",
+      "class_id": "MarsObligation",
+      "label": "Dmt005Model (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "DMT-005",
+        "owner": "Dreamscape PKI and vault model"
+      }
+    },
+    {
+      "id": "mars:Dmt006",
+      "class_id": "MarsObligation",
+      "label": "Dmt006 (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "DMT-006",
+        "owner": "Dreamscape PKI and vault"
+      }
+    },
+    {
+      "id": "mars:Dmt006Model",
+      "class_id": "MarsObligation",
+      "label": "Dmt006Model (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "DMT-006",
+        "owner": "Dreamscape PKI and vault model"
+      }
+    },
+    {
+      "id": "mars:Dmt007",
+      "class_id": "MarsObligation",
+      "label": "Dmt007 (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "DMT-007",
+        "owner": "Dreamscape PKI and vault"
+      }
+    },
+    {
+      "id": "mars:Dmt007Model",
+      "class_id": "MarsObligation",
+      "label": "Dmt007Model (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "DMT-007",
+        "owner": "Dreamscape PKI and vault model"
+      }
+    },
+    {
+      "id": "mars:Dmt008",
+      "class_id": "MarsObligation",
+      "label": "Dmt008 (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "DMT-008",
+        "owner": "Dreamscape PKI and vault"
+      }
+    },
+    {
+      "id": "mars:Dmt008Model",
+      "class_id": "MarsObligation",
+      "label": "Dmt008Model (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "DMT-008",
+        "owner": "Dreamscape PKI and vault model"
+      }
+    },
+    {
+      "id": "mars:Dmt009",
+      "class_id": "MarsObligation",
+      "label": "Dmt009 (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "DMT-009",
+        "owner": "Dreamscape PKI and vault"
+      }
+    },
+    {
+      "id": "mars:Dmt009Model",
+      "class_id": "MarsObligation",
+      "label": "Dmt009Model (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "DMT-009",
+        "owner": "Dreamscape PKI and vault model"
+      }
+    },
+    {
+      "id": "mars:Dmt010",
+      "class_id": "MarsObligation",
+      "label": "Dmt010 (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "DMT-010",
+        "owner": "Dreamscape tenant runtime"
+      }
+    },
+    {
+      "id": "mars:Dmt010Model",
+      "class_id": "MarsObligation",
+      "label": "Dmt010Model (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "DMT-010",
+        "owner": "Dreamscape tenant runtime model"
+      }
+    },
+    {
+      "id": "mars:Dmt011",
+      "class_id": "MarsObligation",
+      "label": "Dmt011 (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "DMT-011",
+        "owner": "Dreamscape tenant runtime"
+      }
+    },
+    {
+      "id": "mars:Dmt011Model",
+      "class_id": "MarsObligation",
+      "label": "Dmt011Model (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "DMT-011",
+        "owner": "Dreamscape tenant runtime model"
+      }
+    },
+    {
+      "id": "mars:Dmt012",
+      "class_id": "MarsObligation",
+      "label": "Dmt012 (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "DMT-012",
+        "owner": "Dreamscape tenant runtime"
+      }
+    },
+    {
+      "id": "mars:Dmt012Model",
+      "class_id": "MarsObligation",
+      "label": "Dmt012Model (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "DMT-012",
+        "owner": "Dreamscape tenant runtime model"
+      }
+    },
+    {
+      "id": "mars:Dmt013",
+      "class_id": "MarsObligation",
+      "label": "Dmt013 (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "DMT-013",
+        "owner": "Dreamscape tenant runtime"
+      }
+    },
+    {
+      "id": "mars:Dmt013Model",
+      "class_id": "MarsObligation",
+      "label": "Dmt013Model (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "DMT-013",
+        "owner": "Dreamscape tenant runtime model"
+      }
+    },
+    {
+      "id": "mars:Dmt014",
+      "class_id": "MarsObligation",
+      "label": "Dmt014 (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "DMT-014",
+        "owner": "Dreamscape PKI and vault"
+      }
+    },
+    {
+      "id": "mars:Dmt014Model",
+      "class_id": "MarsObligation",
+      "label": "Dmt014Model (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "DMT-014",
+        "owner": "Dreamscape PKI and vault model"
+      }
+    },
+    {
+      "id": "mars:Dmt015",
+      "class_id": "MarsObligation",
+      "label": "Dmt015 (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "DMT-015",
+        "owner": "Dreamscape PKI and vault"
+      }
+    },
+    {
+      "id": "mars:Dmt015Model",
+      "class_id": "MarsObligation",
+      "label": "Dmt015Model (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "DMT-015",
+        "owner": "Dreamscape PKI and vault model"
+      }
+    },
+    {
+      "id": "mars:Dmt016",
+      "class_id": "MarsObligation",
+      "label": "Dmt016 (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "DMT-016",
+        "owner": "Dreamscape tenant runtime"
+      }
+    },
+    {
+      "id": "mars:Dmt016Model",
+      "class_id": "MarsObligation",
+      "label": "Dmt016Model (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "DMT-016",
+        "owner": "Dreamscape tenant runtime model"
+      }
+    },
+    {
+      "id": "mars:Dmt017",
+      "class_id": "MarsObligation",
+      "label": "Dmt017 (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "DMT-017",
+        "owner": "Dreamscape tenant runtime"
+      }
+    },
+    {
+      "id": "mars:Dmt017Model",
+      "class_id": "MarsObligation",
+      "label": "Dmt017Model (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "DMT-017",
+        "owner": "Dreamscape tenant runtime model"
+      }
+    },
+    {
+      "id": "mars:Dmt018",
+      "class_id": "MarsObligation",
+      "label": "Dmt018 (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "DMT-018",
+        "owner": "Dreamscape tenant runtime"
+      }
+    },
+    {
+      "id": "mars:Dmt018Model",
+      "class_id": "MarsObligation",
+      "label": "Dmt018Model (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "DMT-018",
+        "owner": "Dreamscape tenant runtime model"
+      }
+    },
+    {
+      "id": "mars:Dmt019",
+      "class_id": "MarsObligation",
+      "label": "Dmt019 (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "DMT-019",
+        "owner": "Dreamscape PKI and vault"
+      }
+    },
+    {
+      "id": "mars:Dmt019Model",
+      "class_id": "MarsObligation",
+      "label": "Dmt019Model (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "DMT-019",
+        "owner": "Dreamscape PKI and vault model"
+      }
+    },
+    {
+      "id": "mars:Dmt020",
+      "class_id": "MarsObligation",
+      "label": "Dmt020 (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "DMT-020",
+        "owner": "Dreamscape tenant runtime"
+      }
+    },
+    {
+      "id": "mars:Dmt020Model",
+      "class_id": "MarsObligation",
+      "label": "Dmt020Model (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "DMT-020",
+        "owner": "Dreamscape tenant runtime model"
+      }
+    },
+    {
+      "id": "mars:Dmt021",
+      "class_id": "MarsObligation",
+      "label": "Dmt021 (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "DMT-021",
+        "owner": "Dreamscape tenant runtime"
+      }
+    },
+    {
+      "id": "mars:Dmt021Model",
+      "class_id": "MarsObligation",
+      "label": "Dmt021Model (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "DMT-021",
+        "owner": "Dreamscape tenant runtime model"
+      }
+    },
+    {
+      "id": "mars:Dmt022",
+      "class_id": "MarsObligation",
+      "label": "Dmt022 (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "DMT-022",
+        "owner": "Dreamscape tenant runtime"
+      }
+    },
+    {
+      "id": "mars:Dmt022Model",
+      "class_id": "MarsObligation",
+      "label": "Dmt022Model (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "DMT-022",
+        "owner": "Dreamscape tenant runtime model"
+      }
+    },
+    {
+      "id": "mars:Dmt023",
+      "class_id": "MarsObligation",
+      "label": "Dmt023 (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "DMT-023",
+        "owner": "Dreamscape PKI and vault"
+      }
+    },
+    {
+      "id": "mars:Dmt023Model",
+      "class_id": "MarsObligation",
+      "label": "Dmt023Model (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "DMT-023",
+        "owner": "Dreamscape PKI and vault model"
+      }
+    },
+    {
+      "id": "mars:Dmt024",
+      "class_id": "MarsObligation",
+      "label": "Dmt024 (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "DMT-024",
+        "owner": "Dreamscape tenant runtime"
+      }
+    },
+    {
+      "id": "mars:Dmt024Model",
+      "class_id": "MarsObligation",
+      "label": "Dmt024Model (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "DMT-024",
+        "owner": "Dreamscape tenant runtime model"
+      }
+    },
+    {
+      "id": "mars:Dmt025",
+      "class_id": "MarsObligation",
+      "label": "Dmt025 (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "DMT-025",
+        "owner": "Dreamscape tenant runtime"
+      }
+    },
+    {
+      "id": "mars:Dmt025Model",
+      "class_id": "MarsObligation",
+      "label": "Dmt025Model (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "DMT-025",
+        "owner": "Dreamscape tenant runtime model"
+      }
+    },
+    {
+      "id": "mars:Dmt026",
+      "class_id": "MarsObligation",
+      "label": "Dmt026 (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "DMT-026",
+        "owner": "Dreamscape tenant runtime"
+      }
+    },
+    {
+      "id": "mars:Dmt026Model",
+      "class_id": "MarsObligation",
+      "label": "Dmt026Model (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "DMT-026",
+        "owner": "Dreamscape tenant runtime model"
+      }
+    },
+    {
+      "id": "mars:Dmt027",
+      "class_id": "MarsObligation",
+      "label": "Dmt027 (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "DMT-027",
+        "owner": "Dreamscape tenant runtime"
+      }
+    },
+    {
+      "id": "mars:Dmt027Model",
+      "class_id": "MarsObligation",
+      "label": "Dmt027Model (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "DMT-027",
+        "owner": "Dreamscape tenant runtime model"
+      }
+    },
+    {
+      "id": "mars:Dmt028",
+      "class_id": "MarsObligation",
+      "label": "Dmt028 (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "DMT-028",
+        "owner": "Dreamscape tenant runtime"
+      }
+    },
+    {
+      "id": "mars:Dmt028Model",
+      "class_id": "MarsObligation",
+      "label": "Dmt028Model (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "DMT-028",
+        "owner": "Dreamscape tenant runtime model"
+      }
+    },
+    {
+      "id": "mars:Dmt029",
+      "class_id": "MarsObligation",
+      "label": "Dmt029 (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "DMT-029",
+        "owner": "Dreamscape tenant runtime"
+      }
+    },
+    {
+      "id": "mars:Dmt029Model",
+      "class_id": "MarsObligation",
+      "label": "Dmt029Model (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "DMT-029",
+        "owner": "Dreamscape tenant runtime model"
+      }
+    },
+    {
+      "id": "mars:Dmt030",
+      "class_id": "MarsObligation",
+      "label": "Dmt030 (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "DMT-030",
+        "owner": "Dreamscape PKI and vault"
+      }
+    },
+    {
+      "id": "mars:Dmt030Model",
+      "class_id": "MarsObligation",
+      "label": "Dmt030Model (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "DMT-030",
+        "owner": "Dreamscape PKI and vault model"
+      }
+    },
+    {
+      "id": "mars:Dmt031",
+      "class_id": "MarsObligation",
+      "label": "Dmt031 (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "DMT-031",
+        "owner": "Dreamscape tenant runtime"
+      }
+    },
+    {
+      "id": "mars:Dmt031Model",
+      "class_id": "MarsObligation",
+      "label": "Dmt031Model (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "DMT-031",
+        "owner": "Dreamscape tenant runtime model"
+      }
+    },
+    {
+      "id": "mars:Alg001",
+      "class_id": "MarsObligation",
+      "label": "Alg001 (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "ALG-001",
+        "owner": "protocol vocabulary"
+      }
+    },
+    {
+      "id": "mars:Alg001Model",
+      "class_id": "MarsObligation",
+      "label": "Alg001Model (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "ALG-001",
+        "owner": "protocol vocabulary model"
+      }
+    },
+    {
+      "id": "mars:Alg002",
+      "class_id": "MarsObligation",
+      "label": "Alg002 (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "ALG-002",
+        "owner": "protocol vocabulary"
+      }
+    },
+    {
+      "id": "mars:Alg002Model",
+      "class_id": "MarsObligation",
+      "label": "Alg002Model (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "ALG-002",
+        "owner": "protocol vocabulary model"
+      }
+    },
+    {
+      "id": "mars:Alg003",
+      "class_id": "MarsObligation",
+      "label": "Alg003 (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "ALG-003",
+        "owner": "protocol vocabulary"
+      }
+    },
+    {
+      "id": "mars:Alg003Model",
+      "class_id": "MarsObligation",
+      "label": "Alg003Model (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "ALG-003",
+        "owner": "protocol vocabulary model"
+      }
+    },
+    {
+      "id": "mars:Alg004",
+      "class_id": "MarsObligation",
+      "label": "Alg004 (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "ALG-004",
+        "owner": "protocol vocabulary"
+      }
+    },
+    {
+      "id": "mars:Alg004Model",
+      "class_id": "MarsObligation",
+      "label": "Alg004Model (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "ALG-004",
+        "owner": "protocol vocabulary model"
+      }
+    },
+    {
+      "id": "mars:Alg005",
+      "class_id": "MarsObligation",
+      "label": "Alg005 (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "ALG-005",
+        "owner": "protocol vocabulary"
+      }
+    },
+    {
+      "id": "mars:Alg005Model",
+      "class_id": "MarsObligation",
+      "label": "Alg005Model (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "ALG-005",
+        "owner": "protocol vocabulary model"
+      }
+    },
+    {
+      "id": "mars:SealAdmit",
+      "class_id": "MarsObligation",
+      "label": "SealAdmit (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "seal.admit",
+        "owner": "protocol vocabulary"
+      }
+    },
+    {
+      "id": "mars:SealAdmitModel",
+      "class_id": "MarsObligation",
+      "label": "SealAdmitModel (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "seal.admit",
+        "owner": "protocol vocabulary model"
+      }
+    },
+    {
+      "id": "mars:SealReserve",
+      "class_id": "MarsObligation",
+      "label": "SealReserve (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "seal.reserve",
+        "owner": "protocol vocabulary"
+      }
+    },
+    {
+      "id": "mars:SealReserveModel",
+      "class_id": "MarsObligation",
+      "label": "SealReserveModel (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "seal.reserve",
+        "owner": "protocol vocabulary model"
+      }
+    },
+    {
+      "id": "mars:SignBind",
+      "class_id": "MarsObligation",
+      "label": "SignBind (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "sign.bind",
+        "owner": "protocol vocabulary"
+      }
+    },
+    {
+      "id": "mars:SignBindModel",
+      "class_id": "MarsObligation",
+      "label": "SignBindModel (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "sign.bind",
+        "owner": "protocol vocabulary model"
+      }
+    },
+    {
+      "id": "mars:SignRecover",
+      "class_id": "MarsObligation",
+      "label": "SignRecover (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "sign.recover",
+        "owner": "protocol vocabulary"
+      }
+    },
+    {
+      "id": "mars:SignRecoverModel",
+      "class_id": "MarsObligation",
+      "label": "SignRecoverModel (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "sign.recover",
+        "owner": "protocol vocabulary model"
+      }
+    },
+    {
+      "id": "mars:PilotReserve",
+      "class_id": "MarsObligation",
+      "label": "PilotReserve (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "pilot.reserve",
+        "owner": "signing protocol fixture"
+      }
+    },
+    {
+      "id": "mars:PilotReserveModel",
+      "class_id": "MarsObligation",
+      "label": "PilotReserveModel (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "pilot.reserve",
+        "owner": "signing protocol fixture model"
+      }
+    },
+    {
+      "id": "mars:PilotPublish",
+      "class_id": "MarsObligation",
+      "label": "PilotPublish (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "pilot.publish",
+        "owner": "signing protocol fixture"
+      }
+    },
+    {
+      "id": "mars:PilotPublishModel",
+      "class_id": "MarsObligation",
+      "label": "PilotPublishModel (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "pilot.publish",
+        "owner": "signing protocol fixture model"
+      }
+    },
+    {
+      "id": "mars:PilotBind",
+      "class_id": "MarsObligation",
+      "label": "PilotBind (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "pilot.bind",
+        "owner": "signing protocol fixture"
+      }
+    },
+    {
+      "id": "mars:PilotBindModel",
+      "class_id": "MarsObligation",
+      "label": "PilotBindModel (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "pilot.bind",
+        "owner": "signing protocol fixture model"
+      }
+    },
+    {
+      "id": "mars:PilotFinish",
+      "class_id": "MarsObligation",
+      "label": "PilotFinish (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "pilot.finish",
+        "owner": "signing protocol fixture"
+      }
+    },
+    {
+      "id": "mars:PilotFinishModel",
+      "class_id": "MarsObligation",
+      "label": "PilotFinishModel (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "pilot.finish",
+        "owner": "signing protocol fixture model"
+      }
+    },
+    {
+      "id": "mars:PilotRecover",
+      "class_id": "MarsObligation",
+      "label": "PilotRecover (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "pilot.recover",
+        "owner": "signing protocol fixture"
+      }
+    },
+    {
+      "id": "mars:PilotRecoverModel",
+      "class_id": "MarsObligation",
+      "label": "PilotRecoverModel (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "pilot.recover",
+        "owner": "signing protocol fixture model"
+      }
+    },
+    {
+      "id": "mars:Alg006",
+      "class_id": "MarsObligation",
+      "label": "Alg006 (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "ALG-006",
+        "owner": "protocol interpretation and conformance"
+      }
+    },
+    {
+      "id": "mars:Alg006SemanticsModel",
+      "class_id": "MarsObligation",
+      "label": "Alg006SemanticsModel (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "ALG-006",
+        "owner": "protocol semantics model"
+      }
+    },
+    {
+      "id": "mars:Alg007",
+      "class_id": "MarsObligation",
+      "label": "Alg007 (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "ALG-007",
+        "owner": "protocol interpretation and conformance"
+      }
+    },
+    {
+      "id": "mars:Alg007AdmissionModel",
+      "class_id": "MarsObligation",
+      "label": "Alg007AdmissionModel (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "ALG-007",
+        "owner": "protocol semantics model"
+      }
+    },
+    {
+      "id": "mars:Alg008",
+      "class_id": "MarsObligation",
+      "label": "Alg008 (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "ALG-008",
+        "owner": "protocol interpretation and conformance"
+      }
+    },
+    {
+      "id": "mars:Alg008SoundnessModel",
+      "class_id": "MarsObligation",
+      "label": "Alg008SoundnessModel (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "ALG-008",
+        "owner": "protocol semantics model"
+      }
+    },
+    {
+      "id": "mars:Alg008CompletenessModel",
+      "class_id": "MarsObligation",
+      "label": "Alg008CompletenessModel (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "ALG-008",
+        "owner": "protocol semantics model"
+      }
+    },
+    {
+      "id": "mars:Alg009",
+      "class_id": "MarsObligation",
+      "label": "Alg009 (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "ALG-009",
+        "owner": "protocol interpretation and conformance"
+      }
+    },
+    {
+      "id": "mars:Alg009ObservationModel",
+      "class_id": "MarsObligation",
+      "label": "Alg009ObservationModel (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "ALG-009",
+        "owner": "protocol semantics model"
+      }
+    },
+    {
+      "id": "mars:Alg010",
+      "class_id": "MarsObligation",
+      "label": "Alg010 (implementation, open)",
+      "props": {
+        "status": "open",
+        "scope": "implementation",
+        "req_id": "ALG-010",
+        "owner": "protocol interpretation and conformance"
+      }
+    },
+    {
+      "id": "mars:Alg010ReplacementModel",
+      "class_id": "MarsObligation",
+      "label": "Alg010ReplacementModel (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "ALG-010",
+        "owner": "protocol semantics model"
+      }
+    },
+    {
+      "id": "mars:Alg010PrivacyTransferModel",
+      "class_id": "MarsObligation",
+      "label": "Alg010PrivacyTransferModel (model, open)",
+      "props": {
+        "status": "open",
+        "scope": "model",
+        "req_id": "ALG-010",
+        "owner": "protocol semantics model"
+      }
+    },
+    {
+      "id": "goal:G0",
+      "class_id": "Goal",
+      "label": "G0: Shared Infrastructure, Unified KG, Wiki & Frozen Interfaces",
+      "props": {
+        "status": "done",
+        "owner": "cell-00"
+      }
+    },
+    {
+      "id": "task:1.1",
+      "class_id": "ChecklistTask",
+      "label": "Task 1.1: Pin provider, certificate, wire, codec, suite, and evidence interfaces",
+      "props": {
+        "status": "done",
+        "owner": "cell-00"
+      }
+    },
+    {
+      "id": "task:1.2",
+      "class_id": "ChecklistTask",
+      "label": "Task 1.2: Assign shared manifest ownership and publish contract fixtures",
+      "props": {
+        "status": "done",
+        "owner": "cell-00"
+      }
+    },
+    {
+      "id": "task:1.3",
+      "class_id": "ChecklistTask",
+      "label": "Task 1.3: Bind Dreamscape and vocabulary clauses to OpenSpec and MARS",
+      "props": {
+        "status": "done",
+        "owner": "cell-00"
+      }
+    },
+    {
+      "id": "task:1.4",
+      "class_id": "ChecklistTask",
+      "label": "Task 1.4: Rebind crypto obligations to release source",
+      "props": {
+        "status": "done",
+        "owner": "cell-00"
+      }
+    },
+    {
+      "id": "goal:G1",
+      "class_id": "Goal",
+      "label": "G1: Wave 1: Foundation, PKI, Vocabulary & Proof Infrastructure (7 cells)",
+      "props": {
+        "status": "in_progress",
+        "owner": "wave-1"
+      }
+    },
+    {
+      "id": "task:2.1",
+      "class_id": "ChecklistTask",
+      "label": "Task 2.1: Master bootstrap and vault signer boundary",
+      "props": {
+        "status": "pending",
+        "owner": "cell-01"
+      }
+    },
+    {
+      "id": "task:2.2",
+      "class_id": "ChecklistTask",
+      "label": "Task 2.2: Strict DER validation, chain/role checks, attenuation, per-seat enrollment",
+      "props": {
+        "status": "pending",
+        "owner": "cell-01"
+      }
+    },
+    {
+      "id": "task:3.5",
+      "class_id": "ChecklistTask",
+      "label": "Task 3.5: Dreamscape Quint model (admission, revocation, publication, fencing, recovery) & moon prove kernels",
+      "props": {
+        "status": "pending",
+        "owner": "cell-05"
+      }
+    },
+    {
+      "id": "task:4.1",
+      "class_id": "ChecklistTask",
+      "label": "Task 4.1: Portable scalar kernels, canonical codecs, bounded native views, typed providers (4-target vectors)",
+      "props": {
+        "status": "pending",
+        "owner": "cell-06+cell-07+cell-08"
+      }
+    },
+    {
+      "id": "task:4.5",
+      "class_id": "ChecklistTask",
+      "label": "Task 4.5: Deterministic fault replay and per-goal proof receipts",
+      "props": {
+        "status": "pending",
+        "owner": "cell-13+cell-15"
+      }
+    },
+    {
+      "id": "task:5.1",
+      "class_id": "ChecklistTask",
+      "label": "Task 5.1: Checked composition, explicit use policy, primitive registry, resolved effect admission",
+      "props": {
+        "status": "pending",
+        "owner": "cell-14"
+      }
+    },
+    {
+      "id": "task:5.2",
+      "class_id": "ChecklistTask",
+      "label": "Task 5.2: Bounded role projection and revision binding for EARS and Quint outputs",
+      "props": {
+        "status": "pending",
+        "owner": "cell-14"
+      }
+    },
+    {
+      "id": "task:5.3",
+      "class_id": "ChecklistTask",
+      "label": "Task 5.3: Threshold-signing fixture with journal-only recovery and 3 negative mutants",
+      "props": {
+        "status": "pending",
+        "owner": "cell-10+cell-14"
+      }
+    },
+    {
+      "id": "task:5.4",
+      "class_id": "ChecklistTask",
+      "label": "Task 5.4: Reuse checker for encrypted-envelope scenario (alias contention, restart, reimport)",
+      "props": {
+        "status": "pending",
+        "owner": "cell-09+cell-14"
+      }
+    },
+    {
+      "id": "task:5.5",
+      "class_id": "ChecklistTask",
+      "label": "Task 5.5: Operational interpretation and current-view admission checks per profile",
+      "props": {
+        "status": "pending",
+        "owner": "cell-14"
+      }
+    },
+    {
+      "id": "task:5.6",
+      "class_id": "ChecklistTask",
+      "label": "Task 5.6: Rooted trace checker with independent output checks and first-divergent-event reporting",
+      "props": {
+        "status": "pending",
+        "owner": "cell-14"
+      }
+    },
+    {
+      "id": "task:5.7",
+      "class_id": "ChecklistTask",
+      "label": "Task 5.7: Claim-scoped observation policy, correlation negative controls, contextual replacement obligations",
+      "props": {
+        "status": "pending",
+        "owner": "cell-14"
+      }
+    },
+    {
+      "id": "goal:G2",
+      "class_id": "Goal",
+      "label": "G2: Wave 2: Tenant Runtime, Execution Engines, Service & CLI Migration (8 cells)",
+      "props": {
+        "status": "pending",
+        "owner": "wave-2"
+      }
+    },
+    {
+      "id": "task:2.3",
+      "class_id": "ChecklistTask",
+      "label": "Task 2.3: PoP request binding, approval consumption, retry reconciliation",
+      "props": {
+        "status": "pending",
+        "owner": "cell-03"
+      }
+    },
+    {
+      "id": "task:2.4",
+      "class_id": "ChecklistTask",
+      "label": "Task 2.4: Monotonic revocation, issuer recovery, trust rotation",
+      "props": {
+        "status": "pending",
+        "owner": "cell-03"
+      }
+    },
+    {
+      "id": "task:3.1",
+      "class_id": "ChecklistTask",
+      "label": "Task 3.1: Tenant-scoped effects, KG generations, pinned readers, ceilings, SSD fallback",
+      "props": {
+        "status": "pending",
+        "owner": "cell-02"
+      }
+    },
+    {
+      "id": "task:3.2",
+      "class_id": "ChecklistTask",
+      "label": "Task 3.2: Leaf-bound leases, holder transfer, writer fencing, scoped audit receipts",
+      "props": {
+        "status": "pending",
+        "owner": "cell-02+cell-03"
+      }
+    },
+    {
+      "id": "task:3.3",
+      "class_id": "ChecklistTask",
+      "label": "Task 3.3: Native bootstrap, genesis, wire-version negotiation, 6-seat & 10-reader fixtures",
+      "props": {
+        "status": "pending",
+        "owner": "cell-03+cell-04"
+      }
+    },
+    {
+      "id": "task:3.4",
+      "class_id": "ChecklistTask",
+      "label": "Task 3.4: Shadow migration of 4 legacy workspace fixtures and atomic cutover",
+      "props": {
+        "status": "pending",
+        "owner": "cell-04"
+      }
+    },
+    {
+      "id": "task:4.2",
+      "class_id": "ChecklistTask",
+      "label": "Task 4.2: Metered Wasm validation and authenticated state publication",
+      "props": {
+        "status": "pending",
+        "owner": "cell-11+cell-13"
+      }
+    },
+    {
+      "id": "task:4.3",
+      "class_id": "ChecklistTask",
+      "label": "Task 4.3: Independent jobs and distributed session adapters (encrypted-artifact + two-session acceptance)",
+      "props": {
+        "status": "pending",
+        "owner": "cell-09+cell-10"
+      }
+    },
+    {
+      "id": "task:4.4",
+      "class_id": "ChecklistTask",
+      "label": "Task 4.4: Ordered execution, ticket fencing, worker budgets, UTXO + account profiles vs serial oracle",
+      "props": {
+        "status": "pending",
+        "owner": "cell-12"
+      }
+    },
+    {
+      "id": "goal:G3",
+      "class_id": "Goal",
+      "label": "G3: Codex Sol Independent Wave Audits (GPT-6.2-Sol high)",
+      "props": {
+        "status": "pending",
+        "owner": "audit:sol"
+      }
+    },
+    {
+      "id": "goal:G4",
+      "class_id": "Goal",
+      "label": "G4: Integrated Acceptance, MARS Closure & Dreamscape KG Promotion",
+      "props": {
+        "status": "pending",
+        "owner": "cell-00"
+      }
+    },
+    {
+      "id": "task:6.1",
+      "class_id": "ChecklistTask",
+      "label": "Task 6.1: Integrated transfer fencing with unresolved in-flight provider work",
+      "props": {
+        "status": "pending",
+        "owner": "cell-00"
+      }
+    },
+    {
+      "id": "task:6.2",
+      "class_id": "ChecklistTask",
+      "label": "Task 6.2: Integrated single graph generation under concurrent publication and mount loss",
+      "props": {
+        "status": "pending",
+        "owner": "cell-00"
+      }
+    },
+    {
+      "id": "task:6.3",
+      "class_id": "ChecklistTask",
+      "label": "Task 6.3: Native and cross-target admission checks, release evidence, open obligations audit",
+      "props": {
+        "status": "pending",
+        "owner": "cell-00"
+      }
+    },
+    {
+      "id": "goal:G5",
+      "class_id": "Goal",
+      "label": "G5: Final Sol Audit, Wiki/SIM Sync & v0.3.0 Release Cut",
+      "props": {
+        "status": "pending",
+        "owner": "cell-00"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "src": "prog:selune-v030",
+      "dst": "wiki:index",
+      "rel": "documented_in"
+    },
+    {
+      "src": "prog:selune-v030",
+      "dst": "wiki:selune-v030-spec",
+      "rel": "documented_in"
+    },
+    {
+      "src": "prog:selune-v030",
+      "dst": "wiki:WorkstreamStatus",
+      "rel": "documented_in"
+    },
+    {
+      "src": "prog:selune-v030",
+      "dst": "wiki:SIM",
+      "rel": "documented_in"
+    },
+    {
+      "src": "cap:dreamscape-certificate-authority",
+      "dst": "ref:sol-multitenant-ca",
+      "rel": "grounded_by_ref"
+    },
+    {
+      "src": "cap:dreamscape-tenant-runtime",
+      "dst": "ref:sol-multitenant-ca",
+      "rel": "grounded_by_ref"
+    },
+    {
+      "src": "cap:dreamscape-certificate-authority",
+      "dst": "ref:field-obs-20261129",
+      "rel": "grounded_by_ref"
+    },
+    {
+      "src": "cap:dreamscape-tenant-runtime",
+      "dst": "ref:field-obs-20261129",
+      "rel": "grounded_by_ref"
+    },
+    {
+      "src": "cap:algebraic-protocol-vocabulary",
+      "dst": "ref:agda-contractdsl-leios",
+      "rel": "grounded_by_ref"
+    },
+    {
+      "src": "cap:crypto-foundation",
+      "dst": "ref:ws-selune-crypto",
+      "rel": "grounded_by_ref"
+    },
+    {
+      "src": "cap:crypto-execution",
+      "dst": "ref:ws-selune-crypto",
+      "rel": "grounded_by_ref"
+    },
+    {
+      "src": "cap:crypto-assurance",
+      "dst": "ref:ws-selune-crypto",
+      "rel": "grounded_by_ref"
+    },
+    {
+      "src": "cap:crypto-foundation",
+      "dst": "ref:plan-15-cells",
+      "rel": "grounded_by_ref"
+    },
+    {
+      "src": "cap:crypto-execution",
+      "dst": "ref:plan-15-cells",
+      "rel": "grounded_by_ref"
+    },
+    {
+      "src": "cap:crypto-assurance",
+      "dst": "ref:plan-15-cells",
+      "rel": "grounded_by_ref"
+    },
+    {
+      "src": "cap:dreamscape-certificate-authority",
+      "dst": "ref:plan-15-cells",
+      "rel": "grounded_by_ref"
+    },
+    {
+      "src": "cap:dreamscape-tenant-runtime",
+      "dst": "ref:plan-15-cells",
+      "rel": "grounded_by_ref"
+    },
+    {
+      "src": "cap:algebraic-protocol-vocabulary",
+      "dst": "ref:plan-15-cells",
+      "rel": "grounded_by_ref"
+    },
+    {
+      "src": "cap:crypto-execution",
+      "dst": "formal:BoundedLedger",
+      "rel": "modeled_by"
+    },
+    {
+      "src": "cap:algebraic-protocol-vocabulary",
+      "dst": "formal:BoundedSigning",
+      "rel": "modeled_by"
+    },
+    {
+      "src": "cap:crypto-execution",
+      "dst": "formal:BoundedSigning",
+      "rel": "modeled_by"
+    },
+    {
+      "src": "cap:dreamscape-certificate-authority",
+      "dst": "formal:DreamscapeKernels",
+      "rel": "modeled_by"
+    },
+    {
+      "src": "cap:dreamscape-tenant-runtime",
+      "dst": "formal:DreamscapeKernels",
+      "rel": "modeled_by"
+    },
+    {
+      "src": "cap:dreamscape-certificate-authority",
+      "dst": "formal:DreamscapeQuint",
+      "rel": "modeled_by"
+    },
+    {
+      "src": "cap:dreamscape-tenant-runtime",
+      "dst": "formal:DreamscapeQuint",
+      "rel": "modeled_by"
+    },
+    {
+      "src": "cap:crypto-assurance",
+      "dst": "formal:MarsV030",
+      "rel": "modeled_by"
+    },
+    {
+      "src": "cap:crypto-foundation",
+      "dst": "formal:MarsV030",
+      "rel": "modeled_by"
+    },
+    {
+      "src": "cap:algebraic-protocol-vocabulary",
+      "dst": "formal:MarsV030",
+      "rel": "modeled_by"
+    },
+    {
+      "src": "prog:selune-v030",
+      "dst": "cap:crypto-foundation",
+      "rel": "contains_capability"
+    },
+    {
+      "src": "prog:selune-v030",
+      "dst": "cap:crypto-execution",
+      "rel": "contains_capability"
+    },
+    {
+      "src": "prog:selune-v030",
+      "dst": "cap:crypto-assurance",
+      "rel": "contains_capability"
+    },
+    {
+      "src": "prog:selune-v030",
+      "dst": "cap:dreamscape-certificate-authority",
+      "rel": "contains_capability"
+    },
+    {
+      "src": "prog:selune-v030",
+      "dst": "cap:dreamscape-tenant-runtime",
+      "rel": "contains_capability"
+    },
+    {
+      "src": "prog:selune-v030",
+      "dst": "cap:algebraic-protocol-vocabulary",
+      "rel": "contains_capability"
+    },
+    {
+      "src": "cell:00",
+      "dst": "wiki:selune-v030-spec",
+      "rel": "consults_wiki"
+    },
+    {
+      "src": "cell:00",
+      "dst": "wiki:SIM",
+      "rel": "consults_wiki"
+    },
+    {
+      "src": "cell:01",
+      "dst": "cell:00",
+      "rel": "depends_on_cell"
+    },
+    {
+      "src": "cell:01",
+      "dst": "wiki:selune-v030-spec",
+      "rel": "consults_wiki"
+    },
+    {
+      "src": "cell:01",
+      "dst": "wiki:SIM",
+      "rel": "consults_wiki"
+    },
+    {
+      "src": "cell:02",
+      "dst": "cell:00",
+      "rel": "depends_on_cell"
+    },
+    {
+      "src": "cell:02",
+      "dst": "cell:01",
+      "rel": "depends_on_cell"
+    },
+    {
+      "src": "cell:02",
+      "dst": "wiki:selune-v030-spec",
+      "rel": "consults_wiki"
+    },
+    {
+      "src": "cell:02",
+      "dst": "wiki:SIM",
+      "rel": "consults_wiki"
+    },
+    {
+      "src": "cell:03",
+      "dst": "cell:00",
+      "rel": "depends_on_cell"
+    },
+    {
+      "src": "cell:03",
+      "dst": "cell:01",
+      "rel": "depends_on_cell"
+    },
+    {
+      "src": "cell:03",
+      "dst": "cell:02",
+      "rel": "depends_on_cell"
+    },
+    {
+      "src": "cell:03",
+      "dst": "wiki:selune-v030-spec",
+      "rel": "consults_wiki"
+    },
+    {
+      "src": "cell:03",
+      "dst": "wiki:SIM",
+      "rel": "consults_wiki"
+    },
+    {
+      "src": "cell:04",
+      "dst": "cell:00",
+      "rel": "depends_on_cell"
+    },
+    {
+      "src": "cell:04",
+      "dst": "cell:01",
+      "rel": "depends_on_cell"
+    },
+    {
+      "src": "cell:04",
+      "dst": "cell:02",
+      "rel": "depends_on_cell"
+    },
+    {
+      "src": "cell:04",
+      "dst": "cell:03",
+      "rel": "depends_on_cell"
+    },
+    {
+      "src": "cell:04",
+      "dst": "wiki:selune-v030-spec",
+      "rel": "consults_wiki"
+    },
+    {
+      "src": "cell:04",
+      "dst": "wiki:SIM",
+      "rel": "consults_wiki"
+    },
+    {
+      "src": "cell:05",
+      "dst": "cell:00",
+      "rel": "depends_on_cell"
+    },
+    {
+      "src": "cell:05",
+      "dst": "wiki:selune-v030-spec",
+      "rel": "consults_wiki"
+    },
+    {
+      "src": "cell:05",
+      "dst": "wiki:SIM",
+      "rel": "consults_wiki"
+    },
+    {
+      "src": "cell:06",
+      "dst": "cell:00",
+      "rel": "depends_on_cell"
+    },
+    {
+      "src": "cell:06",
+      "dst": "wiki:selune-v030-spec",
+      "rel": "consults_wiki"
+    },
+    {
+      "src": "cell:06",
+      "dst": "wiki:SIM",
+      "rel": "consults_wiki"
+    },
+    {
+      "src": "cell:07",
+      "dst": "cell:00",
+      "rel": "depends_on_cell"
+    },
+    {
+      "src": "cell:07",
+      "dst": "wiki:selune-v030-spec",
+      "rel": "consults_wiki"
+    },
+    {
+      "src": "cell:07",
+      "dst": "wiki:SIM",
+      "rel": "consults_wiki"
+    },
+    {
+      "src": "cell:08",
+      "dst": "cell:00",
+      "rel": "depends_on_cell"
+    },
+    {
+      "src": "cell:08",
+      "dst": "wiki:selune-v030-spec",
+      "rel": "consults_wiki"
+    },
+    {
+      "src": "cell:08",
+      "dst": "wiki:SIM",
+      "rel": "consults_wiki"
+    },
+    {
+      "src": "cell:09",
+      "dst": "cell:00",
+      "rel": "depends_on_cell"
+    },
+    {
+      "src": "cell:09",
+      "dst": "cell:07",
+      "rel": "depends_on_cell"
+    },
+    {
+      "src": "cell:09",
+      "dst": "cell:08",
+      "rel": "depends_on_cell"
+    },
+    {
+      "src": "cell:09",
+      "dst": "wiki:selune-v030-spec",
+      "rel": "consults_wiki"
+    },
+    {
+      "src": "cell:09",
+      "dst": "wiki:SIM",
+      "rel": "consults_wiki"
+    },
+    {
+      "src": "cell:10",
+      "dst": "cell:00",
+      "rel": "depends_on_cell"
+    },
+    {
+      "src": "cell:10",
+      "dst": "cell:07",
+      "rel": "depends_on_cell"
+    },
+    {
+      "src": "cell:10",
+      "dst": "cell:08",
+      "rel": "depends_on_cell"
+    },
+    {
+      "src": "cell:10",
+      "dst": "cell:14",
+      "rel": "depends_on_cell"
+    },
+    {
+      "src": "cell:10",
+      "dst": "wiki:selune-v030-spec",
+      "rel": "consults_wiki"
+    },
+    {
+      "src": "cell:10",
+      "dst": "wiki:SIM",
+      "rel": "consults_wiki"
+    },
+    {
+      "src": "cell:11",
+      "dst": "cell:00",
+      "rel": "depends_on_cell"
+    },
+    {
+      "src": "cell:11",
+      "dst": "cell:06",
+      "rel": "depends_on_cell"
+    },
+    {
+      "src": "cell:11",
+      "dst": "cell:07",
+      "rel": "depends_on_cell"
+    },
+    {
+      "src": "cell:11",
+      "dst": "wiki:selune-v030-spec",
+      "rel": "consults_wiki"
+    },
+    {
+      "src": "cell:11",
+      "dst": "wiki:SIM",
+      "rel": "consults_wiki"
+    },
+    {
+      "src": "cell:12",
+      "dst": "cell:00",
+      "rel": "depends_on_cell"
+    },
+    {
+      "src": "cell:12",
+      "dst": "cell:07",
+      "rel": "depends_on_cell"
+    },
+    {
+      "src": "cell:12",
+      "dst": "cell:11",
+      "rel": "depends_on_cell"
+    },
+    {
+      "src": "cell:12",
+      "dst": "wiki:selune-v030-spec",
+      "rel": "consults_wiki"
+    },
+    {
+      "src": "cell:12",
+      "dst": "wiki:SIM",
+      "rel": "consults_wiki"
+    },
+    {
+      "src": "cell:13",
+      "dst": "cell:00",
+      "rel": "depends_on_cell"
+    },
+    {
+      "src": "cell:13",
+      "dst": "cell:07",
+      "rel": "depends_on_cell"
+    },
+    {
+      "src": "cell:13",
+      "dst": "wiki:selune-v030-spec",
+      "rel": "consults_wiki"
+    },
+    {
+      "src": "cell:13",
+      "dst": "wiki:SIM",
+      "rel": "consults_wiki"
+    },
+    {
+      "src": "cell:14",
+      "dst": "cell:00",
+      "rel": "depends_on_cell"
+    },
+    {
+      "src": "cell:14",
+      "dst": "wiki:selune-v030-spec",
+      "rel": "consults_wiki"
+    },
+    {
+      "src": "cell:14",
+      "dst": "wiki:SIM",
+      "rel": "consults_wiki"
+    },
+    {
+      "src": "cell:15",
+      "dst": "cell:00",
+      "rel": "depends_on_cell"
+    },
+    {
+      "src": "cell:15",
+      "dst": "wiki:selune-v030-spec",
+      "rel": "consults_wiki"
+    },
+    {
+      "src": "cell:15",
+      "dst": "wiki:SIM",
+      "rel": "consults_wiki"
+    },
+    {
+      "src": "cap:crypto-foundation",
+      "dst": "req:SCR-001",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:SCR-001",
+      "dst": "cell:08",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:crypto-foundation",
+      "dst": "req:SCR-002",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:SCR-002",
+      "dst": "cell:06",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:crypto-foundation",
+      "dst": "req:SCR-004",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:SCR-004",
+      "dst": "cell:06",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:crypto-foundation",
+      "dst": "req:SCR-007",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:SCR-007",
+      "dst": "cell:11",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:crypto-foundation",
+      "dst": "req:SCR-008",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:SCR-008",
+      "dst": "cell:07",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:crypto-foundation",
+      "dst": "req:SCR-009",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:SCR-009",
+      "dst": "cell:11",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:crypto-foundation",
+      "dst": "req:SCR-014",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:SCR-014",
+      "dst": "cell:13",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:crypto-foundation",
+      "dst": "req:SCR-015",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:SCR-015",
+      "dst": "cell:13",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:crypto-foundation",
+      "dst": "req:SCR-016",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:SCR-016",
+      "dst": "cell:08",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:crypto-foundation",
+      "dst": "req:SCR-017",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:SCR-017",
+      "dst": "cell:07",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:crypto-foundation",
+      "dst": "req:SCR-018",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:SCR-018",
+      "dst": "cell:13",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:crypto-foundation",
+      "dst": "req:SCR-022",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:SCR-022",
+      "dst": "cell:08",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:crypto-assurance",
+      "dst": "req:SCR-023",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:SCR-023",
+      "dst": "cell:15",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:crypto-assurance",
+      "dst": "req:SCR-010",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:SCR-010",
+      "dst": "cell:15",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:crypto-execution",
+      "dst": "req:SCR-024",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:SCR-024",
+      "dst": "cell:12",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:crypto-execution",
+      "dst": "req:SCR-025",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:SCR-025",
+      "dst": "cell:12",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:crypto-execution",
+      "dst": "req:SCR-026",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:SCR-026",
+      "dst": "cell:12",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:crypto-execution",
+      "dst": "req:SCR-027",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:SCR-027",
+      "dst": "cell:12",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:crypto-execution",
+      "dst": "req:SCR-028",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:SCR-028",
+      "dst": "cell:12",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:crypto-execution",
+      "dst": "req:SCR-029",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:SCR-029",
+      "dst": "cell:12",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:crypto-execution",
+      "dst": "req:SCR-030",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:SCR-030",
+      "dst": "cell:12",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:crypto-execution",
+      "dst": "req:SCR-031",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:SCR-031",
+      "dst": "cell:12",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:crypto-execution",
+      "dst": "req:SCR-032",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:SCR-032",
+      "dst": "cell:13",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:crypto-execution",
+      "dst": "req:SCR-033",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:SCR-033",
+      "dst": "cell:12",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:crypto-execution",
+      "dst": "req:SCR-034",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:SCR-034",
+      "dst": "cell:12",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:crypto-execution",
+      "dst": "req:SCR-035",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:SCR-035",
+      "dst": "cell:08",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:crypto-execution",
+      "dst": "req:SCR-036",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:SCR-036",
+      "dst": "cell:09",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:crypto-execution",
+      "dst": "req:SCR-037",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:SCR-037",
+      "dst": "cell:10",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:crypto-execution",
+      "dst": "req:SCR-038",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:SCR-038",
+      "dst": "cell:12",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:dreamscape-certificate-authority",
+      "dst": "req:DMT-001",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:DMT-001",
+      "dst": "cell:01",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:dreamscape-certificate-authority",
+      "dst": "req:DMT-002",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:DMT-002",
+      "dst": "cell:01",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:dreamscape-certificate-authority",
+      "dst": "req:DMT-003",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:DMT-003",
+      "dst": "cell:01",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:dreamscape-certificate-authority",
+      "dst": "req:DMT-004",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:DMT-004",
+      "dst": "cell:01",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:dreamscape-certificate-authority",
+      "dst": "req:DMT-005",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:DMT-005",
+      "dst": "cell:01",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:dreamscape-certificate-authority",
+      "dst": "req:DMT-006",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:DMT-006",
+      "dst": "cell:01",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:dreamscape-certificate-authority",
+      "dst": "req:DMT-007",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:DMT-007",
+      "dst": "cell:03",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:dreamscape-certificate-authority",
+      "dst": "req:DMT-008",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:DMT-008",
+      "dst": "cell:03",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:dreamscape-certificate-authority",
+      "dst": "req:DMT-009",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:DMT-009",
+      "dst": "cell:03",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:dreamscape-tenant-runtime",
+      "dst": "req:DMT-010",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:DMT-010",
+      "dst": "cell:02",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:dreamscape-tenant-runtime",
+      "dst": "req:DMT-011",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:DMT-011",
+      "dst": "cell:02",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:dreamscape-tenant-runtime",
+      "dst": "req:DMT-012",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:DMT-012",
+      "dst": "cell:02",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:dreamscape-tenant-runtime",
+      "dst": "req:DMT-013",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:DMT-013",
+      "dst": "cell:02",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:dreamscape-certificate-authority",
+      "dst": "req:DMT-014",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:DMT-014",
+      "dst": "cell:03",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:dreamscape-certificate-authority",
+      "dst": "req:DMT-015",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:DMT-015",
+      "dst": "cell:03",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:dreamscape-tenant-runtime",
+      "dst": "req:DMT-016",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:DMT-016",
+      "dst": "cell:02",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:dreamscape-tenant-runtime",
+      "dst": "req:DMT-017",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:DMT-017",
+      "dst": "cell:03",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:dreamscape-tenant-runtime",
+      "dst": "req:DMT-018",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:DMT-018",
+      "dst": "cell:03",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:dreamscape-certificate-authority",
+      "dst": "req:DMT-019",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:DMT-019",
+      "dst": "cell:01",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:dreamscape-tenant-runtime",
+      "dst": "req:DMT-020",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:DMT-020",
+      "dst": "cell:03",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:dreamscape-tenant-runtime",
+      "dst": "req:DMT-021",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:DMT-021",
+      "dst": "cell:04",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:dreamscape-tenant-runtime",
+      "dst": "req:DMT-022",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:DMT-022",
+      "dst": "cell:04",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:dreamscape-certificate-authority",
+      "dst": "req:DMT-023",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:DMT-023",
+      "dst": "cell:01",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:dreamscape-tenant-runtime",
+      "dst": "req:DMT-024",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:DMT-024",
+      "dst": "cell:03",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:dreamscape-tenant-runtime",
+      "dst": "req:DMT-025",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:DMT-025",
+      "dst": "cell:02",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:dreamscape-tenant-runtime",
+      "dst": "req:DMT-026",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:DMT-026",
+      "dst": "cell:02",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:dreamscape-tenant-runtime",
+      "dst": "req:DMT-027",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:DMT-027",
+      "dst": "cell:02",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:dreamscape-tenant-runtime",
+      "dst": "req:DMT-028",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:DMT-028",
+      "dst": "cell:02",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:dreamscape-tenant-runtime",
+      "dst": "req:DMT-029",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:DMT-029",
+      "dst": "cell:04",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:dreamscape-certificate-authority",
+      "dst": "req:DMT-030",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:DMT-030",
+      "dst": "cell:04",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:dreamscape-tenant-runtime",
+      "dst": "req:DMT-031",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:DMT-031",
+      "dst": "cell:03",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:algebraic-protocol-vocabulary",
+      "dst": "req:ALG-001",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:ALG-001",
+      "dst": "cell:14",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:algebraic-protocol-vocabulary",
+      "dst": "req:ALG-002",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:ALG-002",
+      "dst": "cell:14",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:algebraic-protocol-vocabulary",
+      "dst": "req:ALG-003",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:ALG-003",
+      "dst": "cell:14",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:algebraic-protocol-vocabulary",
+      "dst": "req:ALG-004",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:ALG-004",
+      "dst": "cell:14",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:algebraic-protocol-vocabulary",
+      "dst": "req:ALG-005",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:ALG-005",
+      "dst": "cell:14",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:algebraic-protocol-vocabulary",
+      "dst": "req:seal.admit",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:seal.admit",
+      "dst": "cell:09",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:algebraic-protocol-vocabulary",
+      "dst": "req:seal.reserve",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:seal.reserve",
+      "dst": "cell:09",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:algebraic-protocol-vocabulary",
+      "dst": "req:sign.bind",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:sign.bind",
+      "dst": "cell:10",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:algebraic-protocol-vocabulary",
+      "dst": "req:sign.recover",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:sign.recover",
+      "dst": "cell:10",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:algebraic-protocol-vocabulary",
+      "dst": "req:pilot.reserve",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:pilot.reserve",
+      "dst": "cell:10",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:algebraic-protocol-vocabulary",
+      "dst": "req:pilot.publish",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:pilot.publish",
+      "dst": "cell:10",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:algebraic-protocol-vocabulary",
+      "dst": "req:pilot.bind",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:pilot.bind",
+      "dst": "cell:10",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:algebraic-protocol-vocabulary",
+      "dst": "req:pilot.finish",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:pilot.finish",
+      "dst": "cell:10",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:algebraic-protocol-vocabulary",
+      "dst": "req:pilot.recover",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:pilot.recover",
+      "dst": "cell:10",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:algebraic-protocol-vocabulary",
+      "dst": "req:ALG-006",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:ALG-006",
+      "dst": "cell:14",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:algebraic-protocol-vocabulary",
+      "dst": "req:ALG-007",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:ALG-007",
+      "dst": "cell:14",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:algebraic-protocol-vocabulary",
+      "dst": "req:ALG-008",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:ALG-008",
+      "dst": "cell:14",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:algebraic-protocol-vocabulary",
+      "dst": "req:ALG-009",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:ALG-009",
+      "dst": "cell:14",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "cap:algebraic-protocol-vocabulary",
+      "dst": "req:ALG-010",
+      "rel": "defines_requirement"
+    },
+    {
+      "src": "req:ALG-010",
+      "dst": "cell:14",
+      "rel": "owned_by_cell"
+    },
+    {
+      "src": "mars:SecretHandles",
+      "dst": "req:SCR-001",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:SecretHandles",
+      "dst": "cell:08",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:TargetTimingEvidence",
+      "dst": "req:SCR-002",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:TargetTimingEvidence",
+      "dst": "cell:06",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:ExactLimbArithmetic",
+      "dst": "req:SCR-004",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:ExactLimbArithmetic",
+      "dst": "cell:06",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:ConsensusCapabilityClosure",
+      "dst": "req:SCR-007",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:ConsensusCapabilityClosure",
+      "dst": "cell:11",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:DeterministicTransition",
+      "dst": "req:SCR-008",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:DeterministicTransition",
+      "dst": "cell:07",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:MeteredStateTransition",
+      "dst": "req:SCR-009",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:MeteredStateTransition",
+      "dst": "cell:11",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:DeterministicReplay",
+      "dst": "req:SCR-014",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:DeterministicReplay",
+      "dst": "cell:13",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:FaultSafetyAndBackpressure",
+      "dst": "req:SCR-015",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:FaultSafetyAndBackpressure",
+      "dst": "cell:13",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:ScopedForeignByteAccess",
+      "dst": "req:SCR-016",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:ScopedForeignByteAccess",
+      "dst": "cell:08",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:CanonicalCodec",
+      "dst": "req:SCR-017",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:CanonicalCodec",
+      "dst": "cell:07",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:AuthenticatedCommittedState",
+      "dst": "req:SCR-018",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:AuthenticatedCommittedState",
+      "dst": "cell:13",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:KeyProviderPolicy",
+      "dst": "req:SCR-022",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:KeyProviderPolicy",
+      "dst": "cell:08",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:ReleaseProvenance",
+      "dst": "req:SCR-023",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:ReleaseProvenance",
+      "dst": "cell:15",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:ProofGoalReceipts",
+      "dst": "req:SCR-010",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:ProofGoalReceipts",
+      "dst": "cell:15",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:OrderedOutcomeSelection",
+      "dst": "req:SCR-024",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:OrderedOutcomeSelection",
+      "dst": "cell:12",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:OrderedOutcomeSelectionModel",
+      "dst": "req:SCR-024",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:OrderedOutcomeSelectionModel",
+      "dst": "cell:15",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:TypedExecutionStages",
+      "dst": "req:SCR-025",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:TypedExecutionStages",
+      "dst": "cell:12",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:PinnedPublicPrechecks",
+      "dst": "req:SCR-026",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:PinnedPublicPrechecks",
+      "dst": "cell:12",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:CompleteSnapshotDependencies",
+      "dst": "req:SCR-027",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:CompleteSnapshotDependencies",
+      "dst": "cell:12",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:OrderedValidationFallback",
+      "dst": "req:SCR-028",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:OrderedValidationFallback",
+      "dst": "cell:12",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:OrderedValidationFallbackModel",
+      "dst": "req:SCR-028",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:OrderedValidationFallbackModel",
+      "dst": "cell:15",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:OrderedGasAccounting",
+      "dst": "req:SCR-029",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:OrderedGasAccounting",
+      "dst": "cell:12",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:OrderedGasAccountingModel",
+      "dst": "req:SCR-029",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:OrderedGasAccountingModel",
+      "dst": "cell:15",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:BoundedPhysicalReservations",
+      "dst": "req:SCR-030",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:BoundedPhysicalReservations",
+      "dst": "cell:12",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:BoundedPhysicalReservationsModel",
+      "dst": "req:SCR-030",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:BoundedPhysicalReservationsModel",
+      "dst": "cell:15",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:CompletionIdentityFence",
+      "dst": "req:SCR-031",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:CompletionIdentityFence",
+      "dst": "cell:12",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:CompletionIdentityFenceModel",
+      "dst": "req:SCR-031",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:CompletionIdentityFenceModel",
+      "dst": "cell:15",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:AtomicIdempotentBlockPublication",
+      "dst": "req:SCR-032",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:AtomicIdempotentBlockPublication",
+      "dst": "cell:13",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:AtomicIdempotentBlockPublicationModel",
+      "dst": "req:SCR-032",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:AtomicIdempotentBlockPublicationModel",
+      "dst": "cell:15",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:ScheduleIndependentObservables",
+      "dst": "req:SCR-033",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:ScheduleIndependentObservables",
+      "dst": "cell:12",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:ScheduleIndependentObservablesModel",
+      "dst": "req:SCR-033",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:ScheduleIndependentObservablesModel",
+      "dst": "cell:15",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:SpeculationAdmissionGate",
+      "dst": "req:SCR-034",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:SpeculationAdmissionGate",
+      "dst": "cell:12",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:IsolatedSecretProviderWork",
+      "dst": "req:SCR-035",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:IsolatedSecretProviderWork",
+      "dst": "cell:08",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:IndependentProviderJobs",
+      "dst": "req:SCR-036",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:IndependentProviderJobs",
+      "dst": "cell:09",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:IndependentProviderJobsModel",
+      "dst": "req:SCR-036",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:IndependentProviderJobsModel",
+      "dst": "cell:15",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:DistributedSessionIsolation",
+      "dst": "req:SCR-037",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:DistributedSessionIsolation",
+      "dst": "cell:10",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:DistributedSessionIsolationModel",
+      "dst": "req:SCR-037",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:DistributedSessionIsolationModel",
+      "dst": "cell:15",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:OrderedLedgerProfiles",
+      "dst": "req:SCR-038",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:OrderedLedgerProfiles",
+      "dst": "cell:12",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:OrderedLedgerProfilesModel",
+      "dst": "req:SCR-038",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:OrderedLedgerProfilesModel",
+      "dst": "cell:15",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt001",
+      "dst": "req:DMT-001",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt001",
+      "dst": "cell:01",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt001Model",
+      "dst": "req:DMT-001",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt001Model",
+      "dst": "cell:05",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt002",
+      "dst": "req:DMT-002",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt002",
+      "dst": "cell:01",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt002Model",
+      "dst": "req:DMT-002",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt002Model",
+      "dst": "cell:05",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt003",
+      "dst": "req:DMT-003",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt003",
+      "dst": "cell:01",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt003Model",
+      "dst": "req:DMT-003",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt003Model",
+      "dst": "cell:05",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt004",
+      "dst": "req:DMT-004",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt004",
+      "dst": "cell:01",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt004Model",
+      "dst": "req:DMT-004",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt004Model",
+      "dst": "cell:05",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt005",
+      "dst": "req:DMT-005",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt005",
+      "dst": "cell:01",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt005Model",
+      "dst": "req:DMT-005",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt005Model",
+      "dst": "cell:05",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt006",
+      "dst": "req:DMT-006",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt006",
+      "dst": "cell:01",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt006Model",
+      "dst": "req:DMT-006",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt006Model",
+      "dst": "cell:05",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt007",
+      "dst": "req:DMT-007",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt007",
+      "dst": "cell:03",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt007Model",
+      "dst": "req:DMT-007",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt007Model",
+      "dst": "cell:05",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt008",
+      "dst": "req:DMT-008",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt008",
+      "dst": "cell:03",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt008Model",
+      "dst": "req:DMT-008",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt008Model",
+      "dst": "cell:05",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt009",
+      "dst": "req:DMT-009",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt009",
+      "dst": "cell:03",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt009Model",
+      "dst": "req:DMT-009",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt009Model",
+      "dst": "cell:05",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt010",
+      "dst": "req:DMT-010",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt010",
+      "dst": "cell:02",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt010Model",
+      "dst": "req:DMT-010",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt010Model",
+      "dst": "cell:05",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt011",
+      "dst": "req:DMT-011",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt011",
+      "dst": "cell:02",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt011Model",
+      "dst": "req:DMT-011",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt011Model",
+      "dst": "cell:05",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt012",
+      "dst": "req:DMT-012",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt012",
+      "dst": "cell:02",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt012Model",
+      "dst": "req:DMT-012",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt012Model",
+      "dst": "cell:05",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt013",
+      "dst": "req:DMT-013",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt013",
+      "dst": "cell:02",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt013Model",
+      "dst": "req:DMT-013",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt013Model",
+      "dst": "cell:05",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt014",
+      "dst": "req:DMT-014",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt014",
+      "dst": "cell:03",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt014Model",
+      "dst": "req:DMT-014",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt014Model",
+      "dst": "cell:05",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt015",
+      "dst": "req:DMT-015",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt015",
+      "dst": "cell:03",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt015Model",
+      "dst": "req:DMT-015",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt015Model",
+      "dst": "cell:05",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt016",
+      "dst": "req:DMT-016",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt016",
+      "dst": "cell:02",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt016Model",
+      "dst": "req:DMT-016",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt016Model",
+      "dst": "cell:05",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt017",
+      "dst": "req:DMT-017",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt017",
+      "dst": "cell:03",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt017Model",
+      "dst": "req:DMT-017",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt017Model",
+      "dst": "cell:05",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt018",
+      "dst": "req:DMT-018",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt018",
+      "dst": "cell:03",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt018Model",
+      "dst": "req:DMT-018",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt018Model",
+      "dst": "cell:05",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt019",
+      "dst": "req:DMT-019",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt019",
+      "dst": "cell:01",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt019Model",
+      "dst": "req:DMT-019",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt019Model",
+      "dst": "cell:05",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt020",
+      "dst": "req:DMT-020",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt020",
+      "dst": "cell:03",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt020Model",
+      "dst": "req:DMT-020",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt020Model",
+      "dst": "cell:05",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt021",
+      "dst": "req:DMT-021",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt021",
+      "dst": "cell:04",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt021Model",
+      "dst": "req:DMT-021",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt021Model",
+      "dst": "cell:05",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt022",
+      "dst": "req:DMT-022",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt022",
+      "dst": "cell:04",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt022Model",
+      "dst": "req:DMT-022",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt022Model",
+      "dst": "cell:05",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt023",
+      "dst": "req:DMT-023",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt023",
+      "dst": "cell:01",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt023Model",
+      "dst": "req:DMT-023",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt023Model",
+      "dst": "cell:05",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt024",
+      "dst": "req:DMT-024",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt024",
+      "dst": "cell:03",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt024Model",
+      "dst": "req:DMT-024",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt024Model",
+      "dst": "cell:05",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt025",
+      "dst": "req:DMT-025",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt025",
+      "dst": "cell:02",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt025Model",
+      "dst": "req:DMT-025",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt025Model",
+      "dst": "cell:05",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt026",
+      "dst": "req:DMT-026",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt026",
+      "dst": "cell:02",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt026Model",
+      "dst": "req:DMT-026",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt026Model",
+      "dst": "cell:05",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt027",
+      "dst": "req:DMT-027",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt027",
+      "dst": "cell:02",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt027Model",
+      "dst": "req:DMT-027",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt027Model",
+      "dst": "cell:05",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt028",
+      "dst": "req:DMT-028",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt028",
+      "dst": "cell:02",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt028Model",
+      "dst": "req:DMT-028",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt028Model",
+      "dst": "cell:05",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt029",
+      "dst": "req:DMT-029",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt029",
+      "dst": "cell:04",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt029Model",
+      "dst": "req:DMT-029",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt029Model",
+      "dst": "cell:05",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt030",
+      "dst": "req:DMT-030",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt030",
+      "dst": "cell:04",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt030Model",
+      "dst": "req:DMT-030",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt030Model",
+      "dst": "cell:05",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt031",
+      "dst": "req:DMT-031",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt031",
+      "dst": "cell:03",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Dmt031Model",
+      "dst": "req:DMT-031",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Dmt031Model",
+      "dst": "cell:05",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Alg001",
+      "dst": "req:ALG-001",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Alg001",
+      "dst": "cell:14",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Alg001Model",
+      "dst": "req:ALG-001",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Alg001Model",
+      "dst": "cell:14",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Alg002",
+      "dst": "req:ALG-002",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Alg002",
+      "dst": "cell:14",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Alg002Model",
+      "dst": "req:ALG-002",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Alg002Model",
+      "dst": "cell:14",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Alg003",
+      "dst": "req:ALG-003",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Alg003",
+      "dst": "cell:14",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Alg003Model",
+      "dst": "req:ALG-003",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Alg003Model",
+      "dst": "cell:14",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Alg004",
+      "dst": "req:ALG-004",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Alg004",
+      "dst": "cell:14",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Alg004Model",
+      "dst": "req:ALG-004",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Alg004Model",
+      "dst": "cell:14",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Alg005",
+      "dst": "req:ALG-005",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Alg005",
+      "dst": "cell:14",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Alg005Model",
+      "dst": "req:ALG-005",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Alg005Model",
+      "dst": "cell:14",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:SealAdmit",
+      "dst": "req:seal.admit",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:SealAdmit",
+      "dst": "cell:09",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:SealAdmitModel",
+      "dst": "req:seal.admit",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:SealAdmitModel",
+      "dst": "cell:09",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:SealReserve",
+      "dst": "req:seal.reserve",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:SealReserve",
+      "dst": "cell:09",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:SealReserveModel",
+      "dst": "req:seal.reserve",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:SealReserveModel",
+      "dst": "cell:09",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:SignBind",
+      "dst": "req:sign.bind",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:SignBind",
+      "dst": "cell:10",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:SignBindModel",
+      "dst": "req:sign.bind",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:SignBindModel",
+      "dst": "cell:10",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:SignRecover",
+      "dst": "req:sign.recover",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:SignRecover",
+      "dst": "cell:10",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:SignRecoverModel",
+      "dst": "req:sign.recover",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:SignRecoverModel",
+      "dst": "cell:10",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:PilotReserve",
+      "dst": "req:pilot.reserve",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:PilotReserve",
+      "dst": "cell:10",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:PilotReserveModel",
+      "dst": "req:pilot.reserve",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:PilotReserveModel",
+      "dst": "cell:10",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:PilotPublish",
+      "dst": "req:pilot.publish",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:PilotPublish",
+      "dst": "cell:10",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:PilotPublishModel",
+      "dst": "req:pilot.publish",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:PilotPublishModel",
+      "dst": "cell:10",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:PilotBind",
+      "dst": "req:pilot.bind",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:PilotBind",
+      "dst": "cell:10",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:PilotBindModel",
+      "dst": "req:pilot.bind",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:PilotBindModel",
+      "dst": "cell:10",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:PilotFinish",
+      "dst": "req:pilot.finish",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:PilotFinish",
+      "dst": "cell:10",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:PilotFinishModel",
+      "dst": "req:pilot.finish",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:PilotFinishModel",
+      "dst": "cell:10",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:PilotRecover",
+      "dst": "req:pilot.recover",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:PilotRecover",
+      "dst": "cell:10",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:PilotRecoverModel",
+      "dst": "req:pilot.recover",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:PilotRecoverModel",
+      "dst": "cell:10",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Alg006",
+      "dst": "req:ALG-006",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Alg006",
+      "dst": "cell:14",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Alg006SemanticsModel",
+      "dst": "req:ALG-006",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Alg006SemanticsModel",
+      "dst": "cell:14",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Alg007",
+      "dst": "req:ALG-007",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Alg007",
+      "dst": "cell:14",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Alg007AdmissionModel",
+      "dst": "req:ALG-007",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Alg007AdmissionModel",
+      "dst": "cell:14",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Alg008",
+      "dst": "req:ALG-008",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Alg008",
+      "dst": "cell:14",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Alg008SoundnessModel",
+      "dst": "req:ALG-008",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Alg008SoundnessModel",
+      "dst": "cell:14",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Alg008CompletenessModel",
+      "dst": "req:ALG-008",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Alg008CompletenessModel",
+      "dst": "cell:14",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Alg009",
+      "dst": "req:ALG-009",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Alg009",
+      "dst": "cell:14",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Alg009ObservationModel",
+      "dst": "req:ALG-009",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Alg009ObservationModel",
+      "dst": "cell:14",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Alg010",
+      "dst": "req:ALG-010",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Alg010",
+      "dst": "cell:14",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Alg010ReplacementModel",
+      "dst": "req:ALG-010",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Alg010ReplacementModel",
+      "dst": "cell:14",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "mars:Alg010PrivacyTransferModel",
+      "dst": "req:ALG-010",
+      "rel": "obligates_requirement"
+    },
+    {
+      "src": "mars:Alg010PrivacyTransferModel",
+      "dst": "cell:14",
+      "rel": "assigned_to_cell"
+    },
+    {
+      "src": "prog:selune-v030",
+      "dst": "goal:G0",
+      "rel": "tracks_goal"
+    },
+    {
+      "src": "goal:G0",
+      "dst": "task:1.1",
+      "rel": "has_task"
+    },
+    {
+      "src": "task:1.1",
+      "dst": "cell:00",
+      "rel": "executed_by"
+    },
+    {
+      "src": "goal:G0",
+      "dst": "task:1.2",
+      "rel": "has_task"
+    },
+    {
+      "src": "task:1.2",
+      "dst": "cell:00",
+      "rel": "executed_by"
+    },
+    {
+      "src": "goal:G0",
+      "dst": "task:1.3",
+      "rel": "has_task"
+    },
+    {
+      "src": "task:1.3",
+      "dst": "cell:00",
+      "rel": "executed_by"
+    },
+    {
+      "src": "goal:G0",
+      "dst": "task:1.4",
+      "rel": "has_task"
+    },
+    {
+      "src": "task:1.4",
+      "dst": "cell:00",
+      "rel": "executed_by"
+    },
+    {
+      "src": "prog:selune-v030",
+      "dst": "goal:G1",
+      "rel": "tracks_goal"
+    },
+    {
+      "src": "goal:G1",
+      "dst": "audit:sol",
+      "rel": "audited_by"
+    },
+    {
+      "src": "goal:G1",
+      "dst": "task:2.1",
+      "rel": "has_task"
+    },
+    {
+      "src": "task:2.1",
+      "dst": "cell:01",
+      "rel": "executed_by"
+    },
+    {
+      "src": "goal:G1",
+      "dst": "task:2.2",
+      "rel": "has_task"
+    },
+    {
+      "src": "task:2.2",
+      "dst": "cell:01",
+      "rel": "executed_by"
+    },
+    {
+      "src": "goal:G1",
+      "dst": "task:3.5",
+      "rel": "has_task"
+    },
+    {
+      "src": "task:3.5",
+      "dst": "cell:05",
+      "rel": "executed_by"
+    },
+    {
+      "src": "goal:G1",
+      "dst": "task:4.1",
+      "rel": "has_task"
+    },
+    {
+      "src": "task:4.1",
+      "dst": "cell:06",
+      "rel": "executed_by"
+    },
+    {
+      "src": "task:4.1",
+      "dst": "cell:07",
+      "rel": "executed_by"
+    },
+    {
+      "src": "task:4.1",
+      "dst": "cell:08",
+      "rel": "executed_by"
+    },
+    {
+      "src": "goal:G1",
+      "dst": "task:4.5",
+      "rel": "has_task"
+    },
+    {
+      "src": "task:4.5",
+      "dst": "cell:13",
+      "rel": "executed_by"
+    },
+    {
+      "src": "task:4.5",
+      "dst": "cell:15",
+      "rel": "executed_by"
+    },
+    {
+      "src": "goal:G1",
+      "dst": "task:5.1",
+      "rel": "has_task"
+    },
+    {
+      "src": "task:5.1",
+      "dst": "cell:14",
+      "rel": "executed_by"
+    },
+    {
+      "src": "goal:G1",
+      "dst": "task:5.2",
+      "rel": "has_task"
+    },
+    {
+      "src": "task:5.2",
+      "dst": "cell:14",
+      "rel": "executed_by"
+    },
+    {
+      "src": "goal:G1",
+      "dst": "task:5.3",
+      "rel": "has_task"
+    },
+    {
+      "src": "task:5.3",
+      "dst": "cell:10",
+      "rel": "executed_by"
+    },
+    {
+      "src": "task:5.3",
+      "dst": "cell:14",
+      "rel": "executed_by"
+    },
+    {
+      "src": "goal:G1",
+      "dst": "task:5.4",
+      "rel": "has_task"
+    },
+    {
+      "src": "task:5.4",
+      "dst": "cell:09",
+      "rel": "executed_by"
+    },
+    {
+      "src": "task:5.4",
+      "dst": "cell:14",
+      "rel": "executed_by"
+    },
+    {
+      "src": "goal:G1",
+      "dst": "task:5.5",
+      "rel": "has_task"
+    },
+    {
+      "src": "task:5.5",
+      "dst": "cell:14",
+      "rel": "executed_by"
+    },
+    {
+      "src": "goal:G1",
+      "dst": "task:5.6",
+      "rel": "has_task"
+    },
+    {
+      "src": "task:5.6",
+      "dst": "cell:14",
+      "rel": "executed_by"
+    },
+    {
+      "src": "goal:G1",
+      "dst": "task:5.7",
+      "rel": "has_task"
+    },
+    {
+      "src": "task:5.7",
+      "dst": "cell:14",
+      "rel": "executed_by"
+    },
+    {
+      "src": "prog:selune-v030",
+      "dst": "goal:G2",
+      "rel": "tracks_goal"
+    },
+    {
+      "src": "goal:G2",
+      "dst": "audit:sol",
+      "rel": "audited_by"
+    },
+    {
+      "src": "goal:G2",
+      "dst": "task:2.3",
+      "rel": "has_task"
+    },
+    {
+      "src": "task:2.3",
+      "dst": "cell:03",
+      "rel": "executed_by"
+    },
+    {
+      "src": "goal:G2",
+      "dst": "task:2.4",
+      "rel": "has_task"
+    },
+    {
+      "src": "task:2.4",
+      "dst": "cell:03",
+      "rel": "executed_by"
+    },
+    {
+      "src": "goal:G2",
+      "dst": "task:3.1",
+      "rel": "has_task"
+    },
+    {
+      "src": "task:3.1",
+      "dst": "cell:02",
+      "rel": "executed_by"
+    },
+    {
+      "src": "goal:G2",
+      "dst": "task:3.2",
+      "rel": "has_task"
+    },
+    {
+      "src": "task:3.2",
+      "dst": "cell:02",
+      "rel": "executed_by"
+    },
+    {
+      "src": "task:3.2",
+      "dst": "cell:03",
+      "rel": "executed_by"
+    },
+    {
+      "src": "goal:G2",
+      "dst": "task:3.3",
+      "rel": "has_task"
+    },
+    {
+      "src": "task:3.3",
+      "dst": "cell:03",
+      "rel": "executed_by"
+    },
+    {
+      "src": "task:3.3",
+      "dst": "cell:04",
+      "rel": "executed_by"
+    },
+    {
+      "src": "goal:G2",
+      "dst": "task:3.4",
+      "rel": "has_task"
+    },
+    {
+      "src": "task:3.4",
+      "dst": "cell:04",
+      "rel": "executed_by"
+    },
+    {
+      "src": "goal:G2",
+      "dst": "task:4.2",
+      "rel": "has_task"
+    },
+    {
+      "src": "task:4.2",
+      "dst": "cell:11",
+      "rel": "executed_by"
+    },
+    {
+      "src": "task:4.2",
+      "dst": "cell:13",
+      "rel": "executed_by"
+    },
+    {
+      "src": "goal:G2",
+      "dst": "task:4.3",
+      "rel": "has_task"
+    },
+    {
+      "src": "task:4.3",
+      "dst": "cell:09",
+      "rel": "executed_by"
+    },
+    {
+      "src": "task:4.3",
+      "dst": "cell:10",
+      "rel": "executed_by"
+    },
+    {
+      "src": "goal:G2",
+      "dst": "task:4.4",
+      "rel": "has_task"
+    },
+    {
+      "src": "task:4.4",
+      "dst": "cell:12",
+      "rel": "executed_by"
+    },
+    {
+      "src": "prog:selune-v030",
+      "dst": "goal:G3",
+      "rel": "tracks_goal"
+    },
+    {
+      "src": "goal:G3",
+      "dst": "audit:sol",
+      "rel": "audited_by"
+    },
+    {
+      "src": "prog:selune-v030",
+      "dst": "goal:G4",
+      "rel": "tracks_goal"
+    },
+    {
+      "src": "goal:G4",
+      "dst": "task:6.1",
+      "rel": "has_task"
+    },
+    {
+      "src": "task:6.1",
+      "dst": "cell:00",
+      "rel": "executed_by"
+    },
+    {
+      "src": "goal:G4",
+      "dst": "task:6.2",
+      "rel": "has_task"
+    },
+    {
+      "src": "task:6.2",
+      "dst": "cell:00",
+      "rel": "executed_by"
+    },
+    {
+      "src": "goal:G4",
+      "dst": "task:6.3",
+      "rel": "has_task"
+    },
+    {
+      "src": "task:6.3",
+      "dst": "cell:00",
+      "rel": "executed_by"
+    },
+    {
+      "src": "prog:selune-v030",
+      "dst": "goal:G5",
+      "rel": "tracks_goal"
+    },
+    {
+      "src": "goal:G5",
+      "dst": "audit:sol",
+      "rel": "audited_by"
+    }
+  ]
+}
