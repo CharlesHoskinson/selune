@@ -678,14 +678,16 @@ pub fn OstPlaylistState::mark_track_started(
 
   // No pending attempt: reject any explicit positive attempt_id as a stale late callback.
   if attempt_id > 0 {
-    let (_np, _ko, _is) = @formal_kernels.ost_single_flight(
+    let (next_pending, _keep_old, issue) = @formal_kernels.ost_single_flight(
       self.next_attempt_id,
       0,
       attempt_id,
       self.active_playing_id is Some(_),
       1,
     )
-    return
+    if next_pending == 0 && !issue {
+      return
+    }
   }
 
   self.active_playing_id = Some(track_id)
@@ -1175,14 +1177,16 @@ fn OstPlaylistState::commit_manual_select(
   preview : Bool,
 ) -> (OstTrackMeta?, OstPlaybackAction) {
   if self.pending_attempt_id > 0 {
-    let (_np, _keep_old, _issue) = @formal_kernels.ost_single_flight(
+    let (next_pending, _keep_old, _issue) = @formal_kernels.ost_single_flight(
       self.pending_attempt_id,
       self.pending_attempt_id,
       self.pending_attempt_id,
       self.active_playing_id is Some(_),
       2,
     )
-    self.clear_pending_attempt()
+    if next_pending == 0 {
+      self.clear_pending_attempt()
+    }
   }
   self.mode = Album
   self.current_track_id = track.id
@@ -1300,14 +1304,16 @@ pub fn OstPlaylistState::on_track_ended(
     action
   } else if self.mode == Adaptive && music_active {
     if self.pending_attempt_id > 0 {
-      let (_np, _keep_old, _issue) = @formal_kernels.ost_single_flight(
+      let (next_pending, _keep_old, _issue) = @formal_kernels.ost_single_flight(
         self.pending_attempt_id,
         self.pending_attempt_id,
         self.pending_attempt_id,
         self.active_playing_id is Some(_),
         2,
       )
-      self.clear_pending_attempt()
+      if next_pending == 0 {
+        self.clear_pending_attempt()
+      }
     }
     self.current_track_id = OST_DEFAULT_TRACK_ID
     self.desired_track_id = OST_DEFAULT_TRACK_ID

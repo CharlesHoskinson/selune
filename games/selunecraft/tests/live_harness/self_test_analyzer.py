@@ -31,6 +31,7 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 import analyze_pcm  # noqa: E402
+import verdict  # noqa: E402
 
 FS = 48000
 FULL_SCALE = 32768.0
@@ -426,6 +427,108 @@ def run_self_tests() -> int:
                 "fault_g_isolated_sfx_below_threshold",
                 ok_g,
                 f"detected_fail={not rep_iso['passed']}, reason={rep_iso['gates']['isolated_sfx'].get('reason')}",
+            )
+        )
+
+        # (h) 3-pulse asymmetric sync train (500 ms + 750 ms) clean pass + drifted 3rd pulse fail (Fable L-6)
+        l_tri, r_tri, tl_tri = build_clean_fixture()
+        add_burst(l_tri, r_tri, 500.0 + 500.0 + 750.0, 30.0, [2200.0], -14.0)
+        tl_tri["sync_pulses_ms"] = [250.0, 750.0, 1500.0]
+        tl_tri["isolated_sfx"]["window_ms"] = [1900.0 - 250.0, 5800.0 - 250.0]
+        tl_tri["isolated_sfx"]["baseline_windows_ms"] = [[1820.0 - 250.0, 1950.0 - 250.0]]
+        wav_tri = tmp_dir / "clean_3pulse_sync.wav"
+        write_stereo_wav(wav_tri, l_tri, r_tri)
+        rep_tri = analyze_pcm.analyze_all(
+            wav_tri, timeline=tl_tri, pw_top_log=clean_pw, sink_name="selune_live_sink_test", require_sync=True
+        )
+        l_tri_bad, r_tri_bad, tl_tri_bad = build_clean_fixture()
+        add_burst(l_tri_bad, r_tri_bad, 500.0 + 500.0 + 810.0, 30.0, [2200.0], -14.0)
+        tl_tri_bad["sync_pulses_ms"] = [250.0, 750.0, 1500.0]
+        wav_tri_bad = tmp_dir / "fault_3pulse_sync_drift.wav"
+        write_stereo_wav(wav_tri_bad, l_tri_bad, r_tri_bad)
+        rep_tri_bad = analyze_pcm.analyze_all(
+            wav_tri_bad, timeline=tl_tri_bad, pw_top_log=clean_pw, sink_name="selune_live_sink_test", require_sync=True
+        )
+        ok_h = (
+            rep_tri["passed"]
+            and rep_tri["gates"]["sync_pulses"].get("pulse_count") == 3
+            and not rep_tri_bad["passed"]
+            and not rep_tri_bad["gates"]["sync_pulses"]["passed"]
+        )
+        results.append(
+            (
+                "fault_h_3pulse_asymmetric_sync",
+                ok_h,
+                f"clean3_passed={rep_tri['passed']}, drift3_failed={not rep_tri_bad['passed']}",
+            )
+        )
+
+        # (i) Fail-closed pw-top when Chromium or sink node is absent (SOL-R1-11)
+        empty_pw = tmp_dir / "pw_empty.log"
+        empty_pw.write_text("### SNAPSHOT 1700000000000 2026-11-30T00:00:00Z\nS ID QUANT RATE WAIT BUSY W/Q B/Q ERR FORMAT NAME\n", encoding="utf-8")
+        rep_empty_pw = analyze_pcm.analyze_all(
+            wav_clean, timeline=tl_clean, pw_top_log=empty_pw, sink_name="selune_live_sink_test"
+        )
+        ok_i = not rep_empty_pw["passed"] and not rep_empty_pw["gates"]["pw_top_xruns"]["passed"]
+        results.append(
+            (
+                "fault_i_pw_top_missing_nodes_fail_closed",
+                ok_i,
+                f"detected_fail={not rep_empty_pw['passed']}, reason={rep_empty_pw['gates']['pw_top_xruns'].get('reason')}",
+            )
+        )
+
+        # (j) Mixed SFX duck_db outside [-3.5, -2.5] dB must fail closed (Fable M-2)
+        tl_bad_duck = dict(tl_clean)
+        tl_bad_duck["mixed_sfx"] = {
+            "cues": [
+                {**c, "duck_db": 0.0} for c in tl_clean["mixed_sfx"]["cues"]
+            ]
+        }
+        rep_bad_duck = analyze_pcm.analyze_all(
+            wav_clean, timeline=tl_bad_duck, pw_top_log=clean_pw, sink_name="selune_live_sink_test"
+        )
+        ok_j = not rep_bad_duck["passed"] and not rep_bad_duck["gates"]["mixed_sfx"]["passed"]
+        results.append(
+            (
+                "fault_j_mixed_sfx_duck_out_of_range",
+                ok_j,
+                f"detected_fail={not rep_bad_duck['passed']}, reason={rep_bad_duck['gates']['mixed_sfx'].get('reason')}",
+            )
+        )
+
+        # (k) verdict.py fail-closed on empty asset_digests and unchecked PCM gates (SOL-R1-11)
+        sg_unchecked = verdict._pcm_subgate("unchecked-test", {
+            "passed": True,
+            "failing_gates": [],
+            "gates": {
+                "music_continuity": {"passed": True},
+                "sync_pulses": {"checked": False, "passed": True},
+                "isolated_sfx": {"checked": False, "passed": True},
+                "mixed_sfx": {"checked": False, "passed": True},
+                "pw_top_xruns": {"checked": True, "passed": True, "chromium_nodes": [], "selected_sink_nodes": []},
+                "legacy_bed_leakage": {"checked": False, "passed": True},
+            },
+        })
+        ev_empty_assets = verdict.eval_host_pipewire_pcm(
+            "host_virtual_sink",
+            "virtual-sink",
+            False,
+            {"pipewire": {"available": True, "clock_rate_48khz_ok": True}, "artifacts": {"asset_digests": {}}},
+            rep_clean,
+            rep_clean,
+            None,
+        )
+        ok_k = (
+            sg_unchecked["status"] == "FAIL"
+            and ev_empty_assets["status"] == "FAIL"
+            and ev_empty_assets["subgates"]["asset_manifest_digests"]["status"] == "FAIL"
+        )
+        results.append(
+            (
+                "fault_k_verdict_fail_closed_unchecked_and_empty_assets",
+                ok_k,
+                f"unchecked={sg_unchecked['status']}, empty_assets={ev_empty_assets['subgates']['asset_manifest_digests']['status']}",
             )
         )
     finally:

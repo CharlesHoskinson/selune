@@ -369,40 +369,6 @@ extern "js" fn raw_expose_async_bridge(
   #|   (window.__SELUNECRAFT_MBT__ ??= {})[name] = (arg) => new Promise((resolve) => {
   #|     f(typeof arg === "string" ? arg : (arg == null ? "" : JSON.stringify(arg)), resolve);
   #|   });
-  #|   if (name === "requestLauncherExitAsync" && typeof window !== "undefined" && typeof window.addEventListener === "function") {
-  #|     if (globalThis.__SELUNECRAFT_EXIT_MSG_LISTENER__) {
-  #|       try { window.removeEventListener("message", globalThis.__SELUNECRAFT_EXIT_MSG_LISTENER__); } catch {}
-  #|       globalThis.__SELUNECRAFT_EXIT_MSG_LISTENER__ = null;
-  #|     }
-  #|     const msgHandler = (ev) => {
-  #|       const data = ev && ev.data;
-  #|       if (!data || typeof data !== "object" || data.type !== "selunecraft:request-exit") return;
-  #|       const selfOrigin = (window.location && window.location.origin) ? String(window.location.origin) : "";
-  #|       if (ev.origin && selfOrigin && selfOrigin !== "null" && ev.origin !== selfOrigin) return;
-  #|       const target = ev.source || (window.parent && window.parent !== window ? window.parent : null);
-  #|       const replyOrigin = (ev.origin && ev.origin !== "null") ? ev.origin : (selfOrigin && selfOrigin !== "null" ? selfOrigin : "*");
-  #|       const reqPayload = { discard: Boolean(data.discard) };
-  #|       if (data.requestId !== undefined) reqPayload.requestId = data.requestId;
-  #|       f(JSON.stringify(reqPayload), (resJson) => {
-  #|         let parsed = { saved: false, rev: 0, error: "" };
-  #|         try { parsed = JSON.parse(resJson); } catch {}
-  #|         const out = {
-  #|           type: "selunecraft:exit-ready",
-  #|           saved: Boolean(parsed && parsed.saved),
-  #|           rev: (parsed && typeof parsed.rev === "number") ? parsed.rev : 0,
-  #|           error: (parsed && typeof parsed.error === "string") ? parsed.error : "",
-  #|         };
-  #|         if (data.requestId !== undefined) out.requestId = data.requestId;
-  #|         if (target && typeof target.postMessage === "function") {
-  #|           try { target.postMessage(out, replyOrigin); } catch {
-  #|             try { target.postMessage(out, "*"); } catch {}
-  #|           }
-  #|         }
-  #|       });
-  #|     };
-  #|     globalThis.__SELUNECRAFT_EXIT_MSG_LISTENER__ = msgHandler;
-  #|     window.addEventListener("message", msgHandler);
-  #|   }
   #| }
 
 ///|

@@ -153,15 +153,23 @@ def detect_sync_pulses(
     fs: int,
     timeline: dict[str, Any] | None,
 ) -> dict[str, Any]:
-    """Detect two sync pulses ~500 ms apart and align game clock to WAV clock."""
+    """Detect 2-pulse (500 ms) or 3-pulse asymmetric (500 ms + 750 ms) sync train and align game clock to WAV clock."""
     t_pulses = (timeline or {}).get("sync_pulses_ms")
-    if isinstance(t_pulses, list) and len(t_pulses) >= 2:
+    t0_game: float | None = None
+    t1_game: float | None = None
+    t2_game: float | None = None
+    expected_spacing2: float | None = None
+    if isinstance(t_pulses, list) and len(t_pulses) >= 3:
+        t0_game = float(t_pulses[0])
+        t1_game = float(t_pulses[1])
+        t2_game = float(t_pulses[2])
+        expected_spacing = t1_game - t0_game
+        expected_spacing2 = t2_game - t1_game
+    elif isinstance(t_pulses, list) and len(t_pulses) >= 2:
         t0_game = float(t_pulses[0])
         t1_game = float(t_pulses[1])
         expected_spacing = t1_game - t0_game
     else:
-        t0_game = None
-        t1_game = None
         expected_spacing = 500.0
 
     nframes = len(left)
@@ -276,21 +284,110 @@ def detect_sync_pulses(
         else:
             i += 1
 
-    if len(bursts) < 2:
+    want_triple = expected_spacing2 is not None and t2_game is not None
+    min_needed = 3 if want_triple else 2
+    if len(bursts) < min_needed:
         return {
             "checked": True,
             "passed": False,
-            "reason": f"expected 2 sync pulses, detected {len(bursts)}",
+            "reason": f"expected {min_needed} sync pulses, detected {len(bursts)}",
             "expected_spacing_ms": expected_spacing,
+            "expected_spacing2_ms": expected_spacing2,
             "detected_pulses_wav_ms": [b["onset_ms"] for b in bursts],
             "candidate_bursts": bursts,
             "offset_ms": 0.0,
             "spacing_ms": None,
             "spacing_error_ms": None,
+            "spacing2_ms": None,
+            "spacing2_error_ms": None,
             "alignment_error_ms": None,
         }
 
-    # Find pair closest to expected_spacing (~500 ms) with minimum separation >= 200 ms
+    if want_triple and expected_spacing2 is not None and t0_game is not None and t1_game is not None and t2_game is not None:
+        best_triple: tuple[dict[str, float], dict[str, float], dict[str, float]] | None = None
+        best_err = float("inf")
+        for idx_a in range(len(bursts)):
+            for idx_b in range(idx_a + 1, len(bursts)):
+                sp1 = bursts[idx_b]["onset_ms"] - bursts[idx_a]["onset_ms"]
+                if sp1 < 150.0 or sp1 > expected_spacing + 250.0:
+                    continue
+                for idx_c in range(idx_b + 1, len(bursts)):
+                    sp2 = bursts[idx_c]["onset_ms"] - bursts[idx_b]["onset_ms"]
+                    if sp2 < 150.0 or sp2 > expected_spacing2 + 250.0:
+                        continue
+                    err = abs(sp1 - expected_spacing) + abs(sp2 - expected_spacing2)
+                    if err < best_err:
+                        best_err = err
+                        best_triple = (bursts[idx_a], bursts[idx_b], bursts[idx_c])
+
+        if best_triple is None:
+            return {
+                "checked": True,
+                "passed": False,
+                "reason": "no valid 3-pulse asymmetric sync train detected",
+                "expected_spacing_ms": expected_spacing,
+                "expected_spacing2_ms": expected_spacing2,
+                "detected_pulses_wav_ms": [b["onset_ms"] for b in bursts],
+                "offset_ms": 0.0,
+                "spacing_ms": None,
+                "spacing_error_ms": None,
+                "spacing2_ms": None,
+                "spacing2_error_ms": None,
+                "alignment_error_ms": None,
+            }
+
+        p0 = best_triple[0]["onset_ms"]
+        p1 = best_triple[1]["onset_ms"]
+        p2 = best_triple[2]["onset_ms"]
+        spacing_ms = p1 - p0
+        spacing2_ms = p2 - p1
+        spacing_err = abs(spacing_ms - expected_spacing)
+        spacing2_err = abs(spacing2_ms - expected_spacing2)
+        spacing_nominal_err = abs(spacing_ms - 500.0)
+        offset_ms = ((p0 - t0_game) + (p1 - t1_game) + (p2 - t2_game)) / 3.0
+        align_err = max(
+            abs((p0 - offset_ms) - t0_game),
+            abs((p1 - offset_ms) - t1_game),
+            abs((p2 - offset_ms) - t2_game),
+        )
+        exp_wav = (timeline or {}).get("expected_wav_pulses_ms")
+        if isinstance(exp_wav, list) and len(exp_wav) >= 3:
+            wav_err = max(
+                abs(p0 - float(exp_wav[0])),
+                abs(p1 - float(exp_wav[1])),
+                abs(p2 - float(exp_wav[2])),
+            )
+            align_err = max(align_err, wav_err)
+
+        passed = (
+            spacing_err <= 25.0
+            and spacing2_err <= 25.0
+            and spacing_nominal_err <= 25.0
+            and align_err < 10.0
+        )
+        reason = (
+            "3-pulse asymmetric sync train spacing and alignment within spec"
+            if passed
+            else f"sp1_err={spacing_err:.2f}ms, sp2_err={spacing2_err:.2f}ms (max 25), align_err={align_err:.2f}ms (max <10)"
+        )
+        return {
+            "checked": True,
+            "passed": passed,
+            "reason": reason,
+            "pulse_count": 3,
+            "expected_spacing_ms": round(expected_spacing, 2),
+            "expected_spacing2_ms": round(expected_spacing2, 2),
+            "detected_pulses_wav_ms": [round(p0, 2), round(p1, 2), round(p2, 2)],
+            "spacing_ms": round(spacing_ms, 2),
+            "spacing_error_ms": round(spacing_err, 2),
+            "spacing2_ms": round(spacing2_ms, 2),
+            "spacing2_error_ms": round(spacing2_err, 2),
+            "offset_ms": round(offset_ms, 2),
+            "alignment_error_ms": round(align_err, 2),
+            "candidate_burst_count": len(bursts),
+        }
+
+    # 2-pulse mode: find pair closest to expected_spacing (~500 ms) with minimum separation >= 150 ms
     best_pair: tuple[dict[str, float], dict[str, float]] | None = None
     best_err = float("inf")
     for idx_a in range(len(bursts)):
@@ -346,6 +443,7 @@ def detect_sync_pulses(
         "checked": True,
         "passed": passed,
         "reason": reason,
+        "pulse_count": 2,
         "expected_spacing_ms": expected_spacing,
         "detected_pulses_wav_ms": [round(p0, 2), round(p1, 2)],
         "spacing_ms": round(spacing_ms, 2),
@@ -708,20 +806,21 @@ def detect_clipping(samples: array.array, left: array.array, right: array.array)
                     if v >= 32766 or v <= -32767:
                         clipped_count += 1
 
-    # Reconstructed inter-sample true peak check via Catmull-Rom 4x oversampling around |s| >= 30000
+    # Reconstructed inter-sample true peak check via Catmull-Rom 4x oversampling around |s| >= 24000 (Fable L-5)
+    isp_scan_thresh = 24000
     reconstructed_peak = float(peak_abs)
-    if peak_abs >= 30000:
+    if peak_abs >= isp_scan_thresh:
         for ch in (left, right):
             n = len(ch)
             step = 4096
             for base in range(0, n, step):
                 blk = ch[base : base + step]
-                if max(blk) < 30000 and min(blk) > -30000:
+                if max(blk) < isp_scan_thresh and min(blk) > -isp_scan_thresh:
                     continue
                 end = min(n - 2, base + step)
                 start = max(1, base)
                 for idx in range(start, end):
-                    if abs(ch[idx]) < 30000 and abs(ch[idx + 1]) < 30000:
+                    if abs(ch[idx]) < isp_scan_thresh and abs(ch[idx + 1]) < isp_scan_thresh:
                         continue
                     y0 = float(ch[idx - 1])
                     y1 = float(ch[idx])
@@ -751,6 +850,7 @@ def detect_clipping(samples: array.array, left: array.array, right: array.array)
         "min_sample": min_s,
         "sample_peak_dbfs": round(sample_peak_db, 3),
         "reconstructed_peak_dbfs": round(reconstructed_db, 3),
+        "headroom_margin_db": round(-reconstructed_db, 3),
         "reconstructed_clip_detected": reconstructed_clip,
         "reason": (
             "zero clipped samples and reconstructed peak < 0 dBFS"
@@ -1001,23 +1101,37 @@ def analyze_mixed_sfx(
         crest_db = peak_db - base_db
         is_combat = cat in ("combat", "combat_swing", "combat_glance", "mob_hit", "mob_impact", "hurt_impact")
         thresh_db = 3.5 if is_combat else 3.0
-        ok = crest_db >= thresh_db
-        if not ok:
+        crest_ok = crest_db >= thresh_db
+        if not crest_ok:
             failures.append(
                 f"{cat}@{t_wav:.1f}ms crest {crest_db:.2f} dB < +{thresh_db:.1f} dB"
             )
+
+        # Gate event-driven non-stacking OST ducking in [-3.5, -2.5] dB (SC2-SFX-007 / Fable M-2)
+        duck_raw = c.get("duck_db")
+        duck_val: float | None = None
+        if isinstance(duck_raw, (int, float)) and not isinstance(duck_raw, bool):
+            duck_val = float(duck_raw)
+        duck_ok = duck_val is not None and (-3.5 <= duck_val <= -2.5)
+        if not duck_ok:
+            failures.append(
+                f"{cat}@{t_wav:.1f}ms duck_db={duck_val} outside [-3.5, -2.5] dB"
+            )
+        ok = crest_ok and duck_ok
 
         results.append(
             {
                 "category": cat,
                 "cue_id": c.get("cue_id"),
                 "engine_event": c.get("engine_event"),
-                "duck_db": c.get("duck_db"),
+                "duck_db": duck_val,
+                "duck_passed": duck_ok,
                 "wav_ms": round(t_wav, 2),
                 "baseline_500ms_bp_dbfs": round(base_db, 2),
                 "peak_bp_dbfs": round(peak_db, 2),
                 "crest_db": round(crest_db, 2),
                 "threshold_db": thresh_db,
+                "crest_passed": crest_ok,
                 "passed": ok,
             }
         )
@@ -1034,8 +1148,78 @@ def analyze_mixed_sfx(
     return {
         "checked": True,
         "passed": passed,
-        "reason": "all mixed SFX cues meet bandpass crest thresholds" if passed else "; ".join(failures),
+        "reason": "all mixed SFX cues meet bandpass crest and [-3.5, -2.5] dB ducking thresholds" if passed else "; ".join(failures),
         "cues": results,
+    }
+
+
+def analyze_ost_crossfades(
+    windows: list[dict[str, float]],
+    xfade_cfg: list[Any],
+    offset_ms: float,
+    already_wav_clock: bool,
+) -> dict[str, Any]:
+    """Verify continuous equal-power 4.0 s dual-deck OST crossfade windows in captured PCM."""
+    shift = 0.0 if already_wav_clock else offset_ms
+    results: list[dict[str, Any]] = []
+    failures: list[str] = []
+
+    for entry in xfade_cfg:
+        if not isinstance(entry, dict) or "start_ms" not in entry or "end_ms" not in entry:
+            continue
+        start_wav = float(entry["start_ms"]) + shift
+        end_wav = float(entry["end_ms"]) + shift
+        dur_ms = end_wav - start_wav
+        iv_wins = [w for w in windows if w["start_ms"] >= start_wav - 1e-6 and w["end_ms"] <= end_wav + 1e-6]
+        if not iv_wins:
+            failures.append(f"crossfade {entry.get('from_track_id')}->{entry.get('to_track_id')} outside WAV bounds")
+            results.append({
+                "from_track_id": entry.get("from_track_id"),
+                "to_track_id": entry.get("to_track_id"),
+                "duration_ms": round(dur_ms, 1),
+                "window_count": 0,
+                "passed": False,
+            })
+            continue
+        mean_p = sum(w["stereo_power"] for w in iv_wins) / float(len(iv_wins))
+        mean_db = power_to_dbfs(mean_p)
+        min_db = min(w["stereo_max_db"] for w in iv_wins)
+        drop_run = 0
+        max_drop_ms = 0.0
+        for w in iv_wins:
+            if w["rms_l_db"] < -55.0 and w["rms_r_db"] < -55.0:
+                drop_run += 1
+                cur_drop = (drop_run - 1) * 10.0 + 20.0
+                if cur_drop > max_drop_ms:
+                    max_drop_ms = cur_drop
+            else:
+                drop_run = 0
+        ok = dur_ms >= 3500.0 and max_drop_ms <= 40.0 and mean_db >= -34.0
+        if not ok:
+            failures.append(
+                f"crossfade {entry.get('from_track_id')}->{entry.get('to_track_id')} dur={dur_ms:.0f}ms mean={mean_db:.2f}dBFS maxDrop={max_drop_ms:.0f}ms"
+            )
+        results.append({
+            "from_track_id": entry.get("from_track_id"),
+            "to_track_id": entry.get("to_track_id"),
+            "start_wav_ms": round(start_wav, 1),
+            "end_wav_ms": round(end_wav, 1),
+            "duration_ms": round(dur_ms, 1),
+            "window_count": len(iv_wins),
+            "mean_rms_dbfs": round(mean_db, 2),
+            "min_stereo_max_dbfs": round(min_db, 2),
+            "max_dropout_ms": round(max_drop_ms, 1),
+            "passed": ok,
+        })
+
+    if not results:
+        return {"checked": False, "passed": True, "reason": "no valid crossfade windows", "crossfades": []}
+    passed = len(failures) == 0
+    return {
+        "checked": True,
+        "passed": passed,
+        "reason": "all OST crossfade windows continuous" if passed else "; ".join(failures),
+        "crossfades": results,
     }
 
 
@@ -1063,8 +1247,7 @@ def parse_pw_top_log(
             snapshots += 1
             continue
         if s.startswith("S ") and "QUANT" in s and "NAME" in s:
-            if snapshots == 0:
-                snapshots = 1
+            snapshots += 1
             continue
         parts = s.split(None, 9)
         if len(parts) < 9:
@@ -1165,6 +1348,12 @@ def parse_pw_top_log(
     speaker_err_delta = sum(x["err_delta"] for x in tracked_speaker)
 
     failures: list[str] = []
+    if len(tracked_chromium) == 0:
+        failures.append("no Chromium node observed in pw-top log (fail-closed)")
+    if len(tracked_sink) == 0:
+        failures.append(f"selected sink '{sink_name or 'selune_live_sink'}' not observed in pw-top log (fail-closed)")
+    if audio_mode == "live-speaker-monitor" and len(tracked_speaker) == 0:
+        failures.append("speaker graph nodes not observed in pw-top log (fail-closed)")
     if chromium_err_delta > 0:
         failures.append(f"Chromium pw-top err delta={chromium_err_delta} (require 0)")
     if sink_err_delta > 0:
@@ -1176,7 +1365,7 @@ def parse_pw_top_log(
     return {
         "checked": True,
         "passed": passed,
-        "reason": "zero pw-top error deltas on monitored nodes" if passed else "; ".join(failures),
+        "reason": "monitored Chromium and sink nodes observed with zero pw-top error deltas" if passed else "; ".join(failures),
         "snapshots_parsed": snapshots,
         "chromium_nodes": tracked_chromium,
         "selected_sink_nodes": tracked_sink,
@@ -1197,6 +1386,7 @@ def analyze_all(
     sink_name: str | None = None,
     audio_mode: str = "virtual-sink",
     require_sync: bool = False,
+    capture_meta: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     wav = read_wav_s16(wav_path)
     fs = wav["framerate"]
@@ -1234,12 +1424,20 @@ def analyze_all(
         )
 
     sync_end_ms = 0.0
-    if sync_res.get("checked") and sync_res.get("detected_pulses_wav_ms"):
-        sync_end_ms = max(sync_res["detected_pulses_wav_ms"]) + 200.0
+    detected_pulses = sync_res.get("detected_pulses_wav_ms")
+    if sync_res.get("checked") and isinstance(detected_pulses, list) and detected_pulses:
+        sync_end_ms = max(float(p) for p in detected_pulses) + 200.0
 
     # 3. 20ms / 10ms RMS & music continuity
     windows = compute_rms_windows(wav["left"], wav["right"], fs)
     continuity_res = analyze_music_continuity(windows, active_ivs, excluded_ivs, sync_end_ms)
+
+    # 3b. Adaptive OST dual-deck crossfade continuity (if present in timeline)
+    xfade_cfg = (timeline or {}).get("ost_crossfade_windows_ms")
+    if isinstance(xfade_cfg, list) and xfade_cfg:
+        xfade_res = analyze_ost_crossfades(windows, xfade_cfg, offset_ms, already_wav)
+    else:
+        xfade_res = {"checked": False, "passed": True, "reason": "not configured in timeline"}
 
     # 4. Bounded zero-fill runs >= 64 frames
     zero_res = detect_bounded_zero_runs(
@@ -1262,7 +1460,7 @@ def analyze_all(
     else:
         iso_res = {"checked": False, "passed": True, "reason": "not configured in timeline"}
 
-    # 7. Mixed SFX 1.5-8 kHz bandpass crest (if present)
+    # 7. Mixed SFX 1.5-8 kHz bandpass crest + ducking (if present)
     mixed_cfg = (timeline or {}).get("mixed_sfx")
     if isinstance(mixed_cfg, dict):
         mixed_res = analyze_mixed_sfx(wav["left"], wav["right"], fs, mixed_cfg, offset_ms, already_wav)
@@ -1274,6 +1472,27 @@ def analyze_all(
         pw_res = parse_pw_top_log(pw_top_log, sink_name, audio_mode)
     else:
         pw_res = {"checked": False, "passed": True, "reason": "no pw-top log provided"}
+
+    # 8b. PipeWire stream-to-sink binding verification from capture_meta (SOL-R1-11)
+    if isinstance(capture_meta, dict) and isinstance(capture_meta.get("stream_bindings"), dict):
+        sb = capture_meta["stream_bindings"]
+        linked = bool(sb.get("chromium_linked_to_sink", False))
+        stream_bind_res = {
+            "checked": True,
+            "passed": linked,
+            "sink_name": sb.get("sink_name"),
+            "sink_id": sb.get("sink_id"),
+            "chromium_pids_observed": sb.get("chromium_pids_observed", []),
+            "matched_sink_input_count": len(sb.get("matched_sink_inputs", [])),
+            "matched_pw_link_count": len(sb.get("matched_pw_links", [])),
+            "reason": (
+                "Chromium audio stream observed linked to captured PipeWire sink"
+                if linked
+                else "Chromium audio stream NOT confirmed linked to captured PipeWire sink"
+            ),
+        }
+    else:
+        stream_bind_res = {"checked": False, "passed": True, "reason": "no capture_meta stream_bindings supplied"}
 
     # 9. Legacy bed leakage (optional telemetry check from timeline)
     legacy_max = (timeline or {}).get("max_legacy_bed_gain_after_ost_commit")
@@ -1294,8 +1513,10 @@ def analyze_all(
         "wav_format_48k": format_ok,
         "sync_pulses": sync_res["passed"],
         "music_continuity": continuity_res["passed"],
+        "ost_crossfade_continuity": xfade_res["passed"],
         "zero_fill_runs": zero_res["passed"],
         "pw_top_xruns": pw_res["passed"],
+        "stream_binding": stream_bind_res["passed"],
         "zero_fill_and_xruns": zero_fill_and_xruns_passed,
         "clipping": clip_res["passed"],
         "isolated_sfx": iso_res["passed"],
@@ -1323,8 +1544,10 @@ def analyze_all(
         "gates": {
             "sync_pulses": sync_res,
             "music_continuity": continuity_res,
+            "ost_crossfade_continuity": xfade_res,
             "zero_fill_runs": zero_res,
             "pw_top_xruns": pw_res,
+            "stream_binding": stream_bind_res,
             "zero_fill_and_xruns": {
                 "passed": zero_fill_and_xruns_passed,
                 "zero_fill_passed": zero_res["passed"],
@@ -1345,6 +1568,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--wav", required=True, help="Path to 48 kHz s16le WAV file")
     parser.add_argument("--timeline", default=None, help="Optional game timeline JSON file")
     parser.add_argument("--pw-top-log", default=None, help="Optional 1 Hz pw-top snapshot log")
+    parser.add_argument("--capture-meta", default=None, help="Optional capture_meta JSON from pw_sink_capture.sh")
     parser.add_argument("--sink-name", default=None, help="Selected PipeWire sink name")
     parser.add_argument(
         "--audio-mode",
@@ -1355,7 +1579,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--require-sync",
         action="store_true",
-        help="Require two 500 ms sync pulses even if timeline omits sync_pulses_ms",
+        help="Require sync pulse train even if timeline omits sync_pulses_ms",
     )
     parser.add_argument("--out", default=None, help="Optional JSON output path")
     parser.add_argument("--quiet", action="store_true", help="Do not print JSON to stdout")
@@ -1364,6 +1588,9 @@ def main(argv: list[str] | None = None) -> int:
     timeline_data: dict[str, Any] | None = None
     if args.timeline and Path(args.timeline).is_file():
         timeline_data = json.loads(Path(args.timeline).read_text(encoding="utf-8"))
+    capture_meta_data: dict[str, Any] | None = None
+    if args.capture_meta and Path(args.capture_meta).is_file():
+        capture_meta_data = json.loads(Path(args.capture_meta).read_text(encoding="utf-8"))
 
     report = analyze_all(
         wav_path=args.wav,
@@ -1372,6 +1599,7 @@ def main(argv: list[str] | None = None) -> int:
         sink_name=args.sink_name,
         audio_mode=args.audio_mode,
         require_sync=args.require_sync,
+        capture_meta=capture_meta_data,
     )
 
     encoded = json.dumps(report, indent=2)

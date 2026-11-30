@@ -1,0 +1,20 @@
+# SeluneCraft src/formal_kernels live moon prove receipt
+TREE 1c4602d1daba338b4473a0e479b82d8ffb40cb87
+date_utc=2026-11-30T08:29:28Z
+git_head=2aa69a74d23482fbde770e71e4e331db9db2c459
+moon_version=moon 0.1.20261126 (ccd306a 2026-11-26)
+z3_version=Z3 version 5.3.3 - 64 bit - build hashcode 430d19e697e2ec9bad79ff210d41b4a7a5fcfa3e
+--- default prelude ---
+hoskinson/selunecraft/src/formal_kernels
+  Succeeded: 52 goals proved
+
+Summary:
+  1 of 1 packages proved
+  52 goals proved
+--- prelude_proof_machine_int ---
+hoskinson/selunecraft/src/formal_kernels
+  Succeeded: 52 goals proved
+
+Summary:
+  1 of 1 packages proved
+  52 goals proved

@@ -105,7 +105,8 @@ function parseArgs(argv) {
     const a = argv[i];
     if (a === "--base-url" || a === "--url") opts.baseUrl = argv[++i];
     else if (a === "--out") opts.out = argv[++i];
-    else if (a === "--root-dir") opts.rootDir = argv[++i];
+    else if (a === "--root-dir" || a === "--site-root") opts.rootDir = argv[++i];
+    else if (a === "--profile-dir") { ++i; }
     else if (a === "--chromium") opts.chromiumBin = argv[++i];
     else if (a === "--headless") opts.headless = true;
     else if (a === "--ci") { opts.ci = true; opts.headless = true; }
@@ -172,7 +173,7 @@ async function resolveUrls(baseUrl) {
 
 function gameUrlWithParams(gameUrl, extra = {}) {
   const u = new URL(gameUrl);
-  const defaults = { seed: "42", mode: "survival", difficulty: "moonmeadow", tod: "day" };
+  const defaults = { seed: "42", mode: "survival", difficulty: "moonmeadow", tod: "day", selune_harness: "1" };
   for (const [k, v] of Object.entries({ ...defaults, ...extra })) {
     if (v === null || v === undefined) u.searchParams.delete(k);
     else u.searchParams.set(k, String(v));
@@ -317,9 +318,9 @@ function filterDiagnostics(diag, allowlist = {}) {
 }
 
 // =============================================================================
-// F1: Strict autoplay negative control (direct & embedded ?autostart=1)
+// F1: Strict autoplay negative control (direct, embedded, production no-hooks, default profile)
 // =============================================================================
-async function runF1(browser, urls) {
+async function runF1(browser, urls, opts = {}) {
   const allowlist = {
     console: [/NotAllowedError|play\(\) failed because the user didn't interact/i],
   };
@@ -383,7 +384,68 @@ async function runF1(browser, urls) {
   const diagB = await pageB.collectDiagnostics();
   await pageB.close();
 
-  const mergedDiag = mergeDiagnostics(diagA, diagB);
+  // F1c: Production default launch WITHOUT ?selune_harness=1 MUST NOT expose fault hooks
+  const pageC = await browser.openPage();
+  await pageC.navigate(gameUrlWithParams(urls.gameUrl, { selune_harness: null }));
+  await waitGameReady(pageC);
+  await sleep(300);
+  const prodCheck = await pageC.evalJs(`(() => {
+    const inp = typeof window.__selunecraftInputDebug === "function" ? window.__selunecraftInputDebug() : null;
+    return {
+      faultHooksUndefined: typeof window.__selunecraftFaultHooks === "undefined",
+      harnessMode: Boolean(inp?.harnessMode),
+    };
+  })()`);
+  const diagC = await pageC.collectDiagnostics();
+  await pageC.close();
+
+  // F1d: Clean browser with Chromium's DEFAULT autoplay policy (SOL-R1-07)
+  let f1dRes = { passed: false, preHonest: false, postStarted: false, preContextState: null, postContextState: null };
+  let diagD = { consoleErrors: [], consoleWarnings: [], logErrors: [], pageErrors: [], httpErrors: [], failedRequests: [], cspViolations: [] };
+  const defaultBrowser = await launchChromium({
+    headless: Boolean(opts.headless),
+    ci: Boolean(opts.ci),
+    autoplayPolicy: "default",
+    chromiumBin: opts.chromiumBin || null,
+  });
+  try {
+    const pageD = await defaultBrowser.openPage();
+    await pageD.navigate(gameUrlWithParams(urls.gameUrl, { autostart: "1", selune_harness: null }));
+    await waitGameReady(pageD);
+    await sleep(700);
+    const preD = await readPageState(pageD);
+    // Under Chromium's default policy, either audio is blocked with visible Enable control, or genuinely running
+    const preHonest = Boolean(
+      (preD.audio?.contextState !== "running" && preD.enableMusicAvailable) ||
+      (preD.audio?.contextState === "running" && (preD.audio?.ostDeckPlaying === true || preD.audio?.musicActive === true)),
+    );
+    await pageD.clickSelector("#gl-canvas");
+    await sleep(700);
+    let postD = await readPageState(pageD);
+    if (postD.audio?.ostDeckPlaying !== true && postD.audio?.musicActive !== true) {
+      const eb = (await pageD.getElementCenter("#btn-enable-music")) || (await pageD.getElementCenter("#audio-unlock-banner"));
+      if (eb) {
+        await pageD.click(eb.x, eb.y, { holdMs: 50 });
+        await sleep(900);
+        postD = await readPageState(pageD);
+      }
+    }
+    const postDStarted = postD.audio?.contextState === "running" && (postD.audio?.ostDeckPlaying === true || postD.audio?.musicActive === true);
+    diagD = await pageD.collectDiagnostics();
+    await pageD.close();
+    f1dRes = {
+      passed: Boolean(preHonest && postDStarted),
+      preHonest,
+      postStarted: postDStarted,
+      preContextState: preD.audio?.contextState ?? null,
+      postContextState: postD.audio?.contextState ?? null,
+      postOstDeckPlaying: postD.audio?.ostDeckPlaying ?? null,
+    };
+  } finally {
+    await defaultBrowser.close();
+  }
+
+  const mergedDiag = mergeDiagnostics(mergeDiagnostics(diagA, diagB), mergeDiagnostics(diagC, diagD));
   const filtered = filterDiagnostics(mergedDiag, allowlist);
   const subcases = {
     F1a_direct_passive: {
@@ -406,9 +468,29 @@ async function runF1(browser, urls) {
       postContextState: postB.audio?.contextState ?? null,
       postOstDeckPlaying: postB.audio?.ostDeckPlaying ?? null,
     },
+    F1c_production_no_fault_hooks: {
+      passed: Boolean(prodCheck?.faultHooksUndefined && !prodCheck?.harnessMode),
+      ...prodCheck,
+    },
+    F1d_default_autoplay_profile: f1dRes,
   };
-  const passed = subcases.F1a_direct_passive.passed && subcases.F1b_embedded_launcher_autostart.passed && filtered.unexpectedCount === 0;
-  return { passed, subcases, checks: { ...subcases.F1a_direct_passive, ...subcases.F1b_embedded_launcher_autostart }, ...filtered };
+  const passed =
+    subcases.F1a_direct_passive.passed &&
+    subcases.F1b_embedded_launcher_autostart.passed &&
+    subcases.F1c_production_no_fault_hooks.passed &&
+    subcases.F1d_default_autoplay_profile.passed &&
+    filtered.unexpectedCount === 0;
+  return {
+    passed,
+    subcases,
+    checks: {
+      ...subcases.F1a_direct_passive,
+      ...subcases.F1b_embedded_launcher_autostart,
+      faultHooksAbsentInProd: subcases.F1c_production_no_fault_hooks.passed,
+      defaultAutoplayProfilePassed: subcases.F1d_default_autoplay_profile.passed,
+    },
+    ...filtered,
+  };
 }
 
 // =============================================================================
@@ -440,12 +522,12 @@ async function runF2(browser, urls) {
   await waitGameReady(page);
 
   // Perform trusted entry while ost/manifest.json is delayed
-  const enterStartMs = performance.now();
   await enterGameTrusted(page);
+  const enterDoneMs = performance.now();
   const duringDelay = await readPageState(page);
 
-  // Wait full 6500 ms from entry gesture so Chromium's transient user activation expires (~5 s)
-  const remaining = Math.max(0, DEADLINES.MANIFEST_ACTIVATION_EXPIRY_DELAY_MS - (performance.now() - enterStartMs));
+  // Wait full 6500 ms AFTER the entry gesture completes so Chromium's ~5 s transient user activation expires
+  const remaining = Math.max(0, DEADLINES.MANIFEST_ACTIVATION_EXPIRY_DELAY_MS - (performance.now() - enterDoneMs));
   await sleep(remaining);
 
   const beforeRelease = await readPageState(page);
@@ -980,10 +1062,15 @@ async function runF7(browser, urls) {
     };
   })()`);
 
+  // Ensure pointer lock is released & cooldown cleared so the explicit #btn-lock-mouse affordance is visible
+  await page.evalJs(`if (document.pointerLockElement) document.exitPointerLock();`);
+  await sleep(1350);
+  const lockBtnCenter = (await page.getElementCenter("#btn-lock-mouse")) || canvasCenter;
+
   // F7a: Raw NotSupportedError latch
   if (hasHooks.injectPointerLockOutcome) {
     await page.evalJs(`window.__selunecraftFaultHooks.injectPointerLockOutcome({ kind: "raw_not_supported" })`);
-    await page.click(canvasCenter.x, canvasCenter.y, { holdMs: 40 });
+    await page.click(lockBtnCenter.x, lockBtnCenter.y, { holdMs: 40 });
     await sleep(350);
   }
   const s7a = await readPageState(page);
@@ -992,10 +1079,10 @@ async function runF7(browser, urls) {
   // F7b: Standard denial & timeout -> unlocked drag + IJKL fallbacks work
   if (hasHooks.injectPointerLockOutcome) {
     await page.evalJs(`window.__selunecraftFaultHooks.injectPointerLockOutcome({ kind: "denied" })`);
-    await page.click(canvasCenter.x, canvasCenter.y, { holdMs: 40 });
+    await page.click(lockBtnCenter.x, lockBtnCenter.y, { holdMs: 40 });
     await sleep(300);
     await page.evalJs(`window.__selunecraftFaultHooks.injectPointerLockOutcome({ kind: "timeout", timeoutMs: 1100 })`);
-    await page.click(canvasCenter.x, canvasCenter.y, { holdMs: 40 });
+    await page.click(lockBtnCenter.x, lockBtnCenter.y, { holdMs: 40 });
     await sleep(1250);
   }
   const yawBeforeFallback = (await readPageState(page)).input?.unwrappedYaw ?? 0;
@@ -1005,16 +1092,23 @@ async function runF7(browser, urls) {
   const yawAfterKbFallback = (await readPageState(page)).input?.unwrappedYaw ?? yawBeforeFallback;
   const fallbackUsable = Math.abs(yawAfterKbFallback - yawBeforeFallback) > 0.05;
 
-  // F7c: Escape 1250 ms cooldown & < 10 calls per 2 s
+  // F7c: Acquire real lock, then release via Escape -> verify 1250 ms cooldown & < 10 calls per 2 s
+  if (hasHooks.injectPointerLockOutcome) {
+    await page.evalJs(`window.__selunecraftFaultHooks.injectPointerLockOutcome("clear")`);
+  }
+  const lockBtnForEsc = (await page.getElementCenter("#btn-lock-mouse")) || lockBtnCenter;
+  await page.click(lockBtnForEsc.x, lockBtnForEsc.y, { holdMs: 40 });
+  await sleep(180);
   await page.keyPress("Escape", { holdMs: 50 });
   await sleep(150);
   const sEsc = await readPageState(page);
   const escapeCooldownActive = (sEsc.input?.escapeCooldownMs ?? 0) > 0;
 
-  // Burst 12 trusted clicks inside 1 s -> callsIn2s MUST remain strictly < 10!
+  // Burst 12 trusted lock-request clicks inside 1 s -> callsIn2s MUST remain strictly < 10!
   let maxCallsIn2s = sEsc.input?.callsIn2s ?? 0;
+  const burstTarget = (await page.getElementCenter("#btn-lock-mouse")) || canvasCenter;
   for (let i = 0; i < 12; i++) {
-    await page.click(canvasCenter.x, canvasCenter.y, { holdMs: 25 });
+    await page.click(burstTarget.x, burstTarget.y, { holdMs: 25 });
     await sleep(40);
     const curCalls = (await readPageState(page)).input?.callsIn2s ?? 0;
     if (curCalls > maxCallsIn2s) maxCallsIn2s = curCalls;
@@ -1050,13 +1144,23 @@ async function runF7(browser, urls) {
     ((duringZombie.input?.zombieDetections ?? 0) > zombiesBefore ||
       /suspect|unlocked|recover/i.test(String(duringZombie.input?.lockState || "")));
 
-  // One-action recovery click -> MUST NOT mine!
+  // One-action recovery click -> MUST NOT mine, AND look must work immediately afterward (SOL-R1-10)!
   await page.click(canvasCenter.x, canvasCenter.y, { holdMs: 60 });
-  await sleep(300);
+  await sleep(250);
   const afterRecovery = await readPageState(page);
   const noRecoveryMining =
     afterRecovery.input?.combatPressLocked !== true &&
     (afterRecovery.state?.broken ?? 0) === brokenBeforeRecovery;
+
+  const yawBeforeRecLook = afterRecovery.input?.unwrappedYaw ?? 0;
+  await page.drag(canvasCenter.x - 100, canvasCenter.y, canvasCenter.x + 100, canvasCenter.y, { steps: 6, durationMs: 180 });
+  await sleep(80);
+  await page.keyDown("KeyL");
+  await sleep(240);
+  await page.keyUp("KeyL");
+  const afterRecLook = await readPageState(page);
+  const recoveryLookDeltaRad = Math.abs((afterRecLook.input?.unwrappedYaw ?? yawBeforeRecLook) - yawBeforeRecLook);
+  const recoveryLookWorks = recoveryLookDeltaRad > 0.05;
 
   const diag = await page.collectDiagnostics();
   await page.close();
@@ -1084,10 +1188,12 @@ async function runF7(browser, urls) {
       detail: zeroGuardRes,
     },
     F7e_zombie_lock_recovery_no_mine: {
-      passed: Boolean(hasHooks.injectZombieLock && zombieDemoted && noRecoveryMining),
+      passed: Boolean(hasHooks.injectZombieLock && zombieDemoted && noRecoveryMining && recoveryLookWorks),
       hookAvailable: hasHooks.injectZombieLock,
       zombieDemoted,
       noRecoveryMining,
+      recoveryLookWorks,
+      recoveryLookDeltaRad: Number(recoveryLookDeltaRad.toFixed(4)),
       lockStateDuringZombie: duringZombie.input?.lockState ?? null,
       recoveryCount: afterRecovery.input?.recoveryCount ?? null,
     },
@@ -1095,7 +1201,7 @@ async function runF7(browser, urls) {
   const passed =
     Object.values(subcases).every((s) => s.passed) &&
     filtered.unexpectedCount === 0;
-  return { passed, subcases, checks: { rawLatched, fallbackUsable, escapeCooldownActive, callsUnder10, sixteenZeroPassed, zombieDemoted, noRecoveryMining }, ...filtered };
+  return { passed, subcases, checks: { rawLatched, fallbackUsable, escapeCooldownActive, callsUnder10, sixteenZeroPassed, zombieDemoted, noRecoveryMining, recoveryLookWorks }, ...filtered };
 }
 
 // =============================================================================
@@ -1147,9 +1253,10 @@ async function runF8(browser, urls) {
   await sleep(150);
   const sFocusout = await readPageState(pageA);
   const focusoutCleared = sFocusout.input?.focusedSettingsInput !== true;
-  // Return to gameplay
-  const playBox = await pageA.getElementCenter("#btn-play");
-  if (playBox) await pageA.click(playBox.x, playBox.y, { holdMs: 50 });
+  // Return to gameplay (close accessible Jenevelle Pause dialog or title overlay)
+  const resumeBox = (await pageA.getElementCenter("#sc-pause-resume")) || (await pageA.getElementCenter("#btn-play"));
+  if (resumeBox) await pageA.click(resumeBox.x, resumeBox.y, { holdMs: 50 });
+  else await pageA.keyPress("Escape", { holdMs: 50 });
   await sleep(250);
 
   const posBeforeFreshW = (await readPageState(pageA)).state;
@@ -1180,7 +1287,7 @@ async function runF8(browser, urls) {
   const diagA = await pageA.collectDiagnostics();
   await pageA.close();
 
-  // F8c: Embedded launcher iframe exit with acknowledged save / user-authorized discard
+  // F8c: Embedded launcher iframe exit with dirty edit, bogus-ACK rejection, single validated ACK & IDB persistence (SOL-R1-05)
   const pageB = await browser.openPage();
   await pageB.navigate(urls.launcherUrl);
   await pageB.waitForCondition("Boolean(document.getElementById('btn-launch-embed') && !document.getElementById('btn-launch-embed').disabled)", { timeoutMs: 15000 });
@@ -1188,28 +1295,125 @@ async function runF8(browser, urls) {
   await pageB.waitForCondition("Boolean(document.getElementById('game-iframe')?.contentWindow?.__SELUNECRAFT__?.ready)", { timeoutMs: 20000 });
   await sleep(500);
 
+  // Record every selunecraft:exit-ready message received by the parent launcher
+  await pageB.evalJs(`(() => {
+    window.__SC_F8C_ACKS__ = [];
+    window.addEventListener("message", (ev) => {
+      if (ev.data && ev.data.type === "selunecraft:exit-ready") {
+        window.__SC_F8C_ACKS__.push({
+          requestId: ev.data.requestId ?? null,
+          outcome: ev.data.outcome ?? null,
+          saved: ev.data.saved ?? null,
+          saveRev: ev.data.saveRev ?? null,
+          error: ev.data.error ?? null,
+        });
+      }
+    });
+  })()`);
+
   const iframeCanvas = await pageB.getElementCenter("#gl-canvas", { iframeSelector: "#game-iframe" });
   if (iframeCanvas) await pageB.click(iframeCanvas.x, iframeCanvas.y, { holdMs: 50 });
-  await sleep(200);
-  await pageB.keyDown("KeyW");
   await sleep(250);
+  // Perform a real world edit inside the embedded iframe (select pickaxe, pitch down, break a block)
+  await pageB.keyPress("Digit2", { holdMs: 40 });
+  await pageB.keyDown("KeyK");
+  await sleep(950);
+  await pageB.keyUp("KeyK");
+  if (iframeCanvas) {
+    await pageB.mouseDown(iframeCanvas.x, iframeCanvas.y, { button: "left", buttons: 1 });
+    await sleep(1100);
+    await pageB.mouseUp(iframeCanvas.x, iframeCanvas.y, { button: "left", buttons: 0 });
+  }
+  await sleep(200);
+
+  // Negative control: send a forged exit-ready with mismatched requestId BEFORE real exit -> stage MUST stay open!
+  await pageB.evalJs(`window.postMessage({ type: "selunecraft:exit-ready", requestId: 999999, outcome: "saved", saved: true, saveRev: 999 }, window.location.origin)`);
+  await sleep(150);
+  const stayedOpenAfterBogusAck = await pageB.evalJs(`Boolean(document.getElementById("stage-shell") && !document.getElementById("stage-shell").hidden)`);
+
+  // Clear bogus ack from log, hold W, then click #btn-stage-exit -> require exactly 1 real child ACK with outcome="saved"
+  await pageB.evalJs(`window.__SC_F8C_ACKS__ = [];`);
+  await pageB.keyDown("KeyW");
+  await sleep(200);
   await pageB.clickSelector("#btn-stage-exit");
   await pageB.keyUp("KeyW");
-  await sleep(900);
+  await sleep(1400);
 
-  const stageExitState = await pageB.evalJs(`(() => {
+  const stageExitState = await pageB.evalJs(`(async () => {
     const shell = document.getElementById("stage-shell");
     const iframe = document.getElementById("game-iframe");
     const discardPrompt = document.querySelector("[data-stage-discard-confirm], #btn-stage-force-discard");
+    const acks = Array.isArray(window.__SC_F8C_ACKS__) ? window.__SC_F8C_ACKS__.slice() : [];
+    const primaryAck = acks[0] || null;
+
+    // Inspect IndexedDB on the same origin to confirm the saved world revision actually persisted!
+    let idbWorldCount = 0;
+    let idbMaxRev = 0;
+    try {
+      const dbs = typeof indexedDB.databases === "function" ? await indexedDB.databases() : [];
+      for (const info of dbs) {
+        if (!info.name) continue;
+        await new Promise((resolve) => {
+          const req = indexedDB.open(info.name);
+          req.onerror = () => resolve();
+          req.onsuccess = () => {
+            const db = req.result;
+            const stores = Array.from(db.objectStoreNames || []);
+            if (stores.length === 0) { db.close(); resolve(); return; }
+            let pending = stores.length;
+            for (const sName of stores) {
+              try {
+                const tx = db.transaction(sName, "readonly");
+                const getAll = tx.objectStore(sName).getAll();
+                getAll.onsuccess = () => {
+                  for (const rec of getAll.result || []) {
+                    if (rec && typeof rec === "object") {
+                      const rev = Number(rec.rev ?? rec.saveRev ?? rec.revision ?? rec.header?.rev ?? 0);
+                      if (Number.isFinite(rev) && rev > 0) {
+                        idbWorldCount++;
+                        if (rev > idbMaxRev) idbMaxRev = rev;
+                      }
+                    }
+                  }
+                  if (--pending === 0) { db.close(); resolve(); }
+                };
+                getAll.onerror = () => { if (--pending === 0) { db.close(); resolve(); } };
+              } catch {
+                if (--pending === 0) { db.close(); resolve(); }
+              }
+            }
+          };
+        });
+      }
+    } catch {
+      // ignore
+    }
+
     return {
       shellHidden: Boolean(shell && shell.hidden),
       iframeCleared: Boolean(iframe && (iframe.src === "about:blank" || iframe.getAttribute("src") === "about:blank")),
       discardPromptVisible: Boolean(discardPrompt && !discardPrompt.hidden),
+      ackCount: acks.length,
+      primaryAck,
+      idbWorldCount,
+      idbMaxRev,
     };
   })()`);
+  const validSavedAck = Boolean(
+    stageExitState.ackCount === 1 &&
+    stageExitState.primaryAck &&
+    (stageExitState.primaryAck.outcome === "saved" || stageExitState.primaryAck.outcome === "clean") &&
+    stageExitState.primaryAck.saved === true &&
+    (stageExitState.primaryAck.outcome !== "saved" || (
+      Number(stageExitState.primaryAck.saveRev || 0) > 0 &&
+      stageExitState.idbMaxRev >= Number(stageExitState.primaryAck.saveRev || 0)
+    )),
+  );
   const iframeExitClean = Boolean(
-    (stageExitState.shellHidden && stageExitState.iframeCleared) ||
-    stageExitState.discardPromptVisible,
+    stayedOpenAfterBogusAck &&
+    stageExitState.shellHidden &&
+    stageExitState.iframeCleared &&
+    validSavedAck,
   );
   const diagB = await pageB.collectDiagnostics();
   await pageB.close();
@@ -1234,6 +1438,8 @@ async function runF8(browser, urls) {
     },
     F8c_iframe_exit_save_ack: {
       passed: Boolean(iframeExitClean),
+      stayedOpenAfterBogusAck,
+      validSavedAck,
       ...stageExitState,
     },
   };
@@ -1418,7 +1624,7 @@ async function runFaultSuite(opts) {
       if (!envInfo) envInfo = browser.getEnvironmentInfo();
 
       try {
-        const res = await runner(browser, urls);
+        const res = await runner(browser, urls, opts);
         const durationMs = Math.round(performance.now() - t0);
         scenarios[id] = {
           id,

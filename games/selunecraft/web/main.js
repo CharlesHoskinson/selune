@@ -153,10 +153,22 @@ let prevOnGround = true, prevInWater = false, prevX = SHRINE_X, prevY = SHRINE_Y
 let lastHorizStep = 0, lastEstVy = 0, lastStepDtSec = 1 / 60;
 let lastRenderStats = { drawCalls: 0, loadedChunks: 0, renderedQuads: 0, renderedTris: 0, glassQuads: 0, cutoutQuads: 0, solidBlocks: 0, activeParticles: 0, renderedMobs: 0, renderedItems: 0, lunarPhase: 1, passCount: 9 };
 
+const HARNESS_MODE = (() => {
+  try {
+    return typeof window !== "undefined" &&
+      new URLSearchParams(window.location.search || "").get("selune_harness") === "1";
+  } catch {
+    return false;
+  }
+})();
+
 // Pointer lock, zombie detection, epoch & unlocked drag/tap/hold controller state
 let lockState = "None"; // "None" | "RawPending" | "StdPending" | "Confirmed" | "Suspect" | "Releasing"
 let rawUnsupportedLatched = IS_LINUX_PLATFORM;
 let lockAttemptId = 0;
+let activeLockRequestId = 0;
+let activeLockEpoch = 0;
+let pendingBrowserLockPromise = null;
 let lockTimeoutId = null;
 let lockCallTimestamps = [];
 let escapeCooldownUntilMs = 0;
@@ -170,6 +182,8 @@ let needsRecoveryGesture = false;
 let zombieDetections = 0;
 let recoveryCount = 0;
 let suppressPointerUpAction = false;
+let syntheticDomFallbackUsed = false;
+let frameSeq = 0;
 
 let lockConfirmedAtMs = 0;
 let lockGraceUntilMs = 0;
@@ -404,6 +418,10 @@ function clearHeldKeys() {
 
 function resetInputOwnership(reason = "ownership_loss", { clearZombie = false, exitLock = false } = {}) {
   clearHeldKeys();
+  activeLockRequestId = 0;
+  if (typeof audio?.advanceSfxEpoch === "function") {
+    audio.advanceSfxEpoch(inputEpoch);
+  }
   if (clearZombie) {
     faultInjectedZombieDomLock = false;
     zombieSuspected = false;
@@ -421,6 +439,7 @@ function resetInputOwnership(reason = "ownership_loss", { clearZombie = false, e
 function exitCanvasPointerLock(reason = "Programmatic") {
   clearLockTimer();
   lockAttemptId += 1;
+  activeLockRequestId = 0;
   lastReleaseReason = reason;
   firstNonzeroGuardPending = false;
   lockGraceUntilMs = 0;
@@ -444,6 +463,7 @@ function demoteLockToSuspect(reason = "wayland_zombie") {
   const alreadySuspect = lockState === "Suspect" && zombieSuspected;
   clearLockTimer();
   lockAttemptId += 1;
+  activeLockRequestId = 0;
   lockState = "Suspect";
   zombieSuspected = true;
   needsRecoveryGesture = true;
@@ -505,12 +525,8 @@ function performZombieRecovery(trigger = "recovery", hasActivation = true) {
 
 function syncAudioListener(st, yaw, pitch) {
   if (!st || typeof audio?.updateListener !== "function") return;
-  const x = safeFinite(st.x, SHRINE_X);
-  const eyeY = Number.isFinite(st.eyeY) ? st.eyeY : (Number.isFinite(st.y) ? st.y + 1.62 : SHRINE_Y);
-  const z = safeFinite(st.z, SHRINE_Z);
-  const y = safeFinite(yaw, 0);
-  const p = safeFinite(pitch, 0);
-  audio.updateListener(x, eyeY, z, y, p);
+  const eyeY = typeof st.eyeY === "number" ? st.eyeY : (typeof st.y === "number" ? st.y + 1.62 : NaN);
+  audio.updateListener(st.x, eyeY, st.z, yaw, pitch, { frameSeq, epoch: inputEpoch });
 }
 
 const unlockAudioForGesture = () => { audio.unlock(true); audio.playUiClick(); syncAudioButtonLabel(); };
@@ -526,26 +542,37 @@ function getAudioTransportStatus() {
   const pb = String(ost?.playbackStatus || "idle").toLowerCase();
   const sfxRunning = Boolean(audio.isAudioRunning());
   const deckPlaying = Boolean(ost?.deckPlaying || ad?.ostDeckPlaying);
-  const verified = routeStatus === "verified" || (pb === "soundtrack" && Boolean(ost?.verified || ad?.meters?.musicRms > 0.0005 && ad?.ostTransport !== "unrouted_dual_deck"));
-  const directUnverified = routeStatus === "directunverified" || routeStatus === "direct_unverified" ||
-    (deckPlaying && !verified && (ad?.ostTransport === "unrouted_dual_deck" || ad?.ostTransport === "html5_direct_override" || ost?.deckRouted === false));
+  const verified = routeStatus === "verified";
+  const directUnverified = routeStatus === "directunverified" || routeStatus === "direct_unverified" || pb === "direct_unverified" ||
+    (deckPlaying && !verified && (ad?.ostTransport === "unrouted_dual_deck" || ost?.deckRouted === false));
+  const statusCode = routeStatus === "retry" ? 6
+    : verified ? 5
+    : directUnverified ? 4
+    : routeStatus === "probing" ? 3
+    : routeStatus === "loading" ? 2
+    : 1;
+  const hasQualifiedSignal = Boolean(verified && (ad?.f5Fixture?.verified || (ad?.meters?.musicRms ?? 0) > 0.0005));
+  // Proved prompt-visibility decision routed directly through @formal_kernels.audio_prompt_visible
+  const promptVisible = typeof mbt.mc_audio_prompt_visible === "function"
+    ? Boolean(mbt.mc_audio_prompt_visible(true, muted, statusCode | 0, hasQualifiedSignal))
+    : !verified;
 
   if (routeStatus === "retry" || pb === "retry" || pb === "blocked" || pb === "failed") {
-    return { kind: "retry", label: "Retry Music", banner: "Retry Music (U)", showBanner: true, ost, ad };
+    return { kind: "retry", label: "Retry Music", banner: "Retry Music (U)", showBanner: promptVisible, promptVisible, ost, ad };
   }
   if (verified) {
-    return { kind: "verified", label: "Music: On", banner: "", showBanner: !sfxRunning, ost, ad };
+    return { kind: "verified", label: "Music: On", banner: sfxRunning ? "" : "Enable SFX (U)", showBanner: promptVisible || !sfxRunning, promptVisible, ost, ad };
   }
   if (directUnverified) {
-    return { kind: "direct_unverified", label: "Music: Direct", banner: sfxRunning ? "Music: Direct · Retry (U)" : "Enable SFX / Music (U)", showBanner: !sfxRunning, ost, ad };
+    return { kind: "direct_unverified", label: "Music: Direct", banner: sfxRunning ? "Music: Direct · Retry (U)" : "Enable SFX / Music (U)", showBanner: promptVisible && !sfxRunning, promptVisible, ost, ad };
   }
   if (routeStatus === "loading" || routeStatus === "probing" || pb === "loading") {
-    return { kind: "loading", label: "Music: Loading…", banner: sfxRunning ? "" : "Enable Music (U)", showBanner: !sfxRunning, ost, ad };
+    return { kind: "loading", label: "Music: Loading…", banner: sfxRunning ? "" : "Enable Music (U)", showBanner: promptVisible && !sfxRunning, promptVisible, ost, ad };
   }
   if (pb === "fallback" && sfxRunning) {
-    return { kind: "fallback", label: "Music: Ambience", banner: "Retry Music (U)", showBanner: true, ost, ad };
+    return { kind: "fallback", label: "Music: Ambience", banner: "Retry Music (U)", showBanner: promptVisible, promptVisible, ost, ad };
   }
-  return { kind: "needs_gesture", label: "Enable Music", banner: "Enable Music (U)", showBanner: true, ost, ad };
+  return { kind: "needs_gesture", label: "Enable Music", banner: "Enable Music (U)", showBanner: promptVisible, promptVisible, ost, ad };
 }
 
 function syncAudioButtonLabel() {
@@ -850,7 +877,7 @@ function emitImmediateMiningContactIfActive() {
     if (targetKey !== lastMiningTargetKey || stage > lastBreakStage) {
       lastMiningTargetKey = targetKey;
       lastBreakStage = stage;
-      animateAction("mine");
+      if (!(actionKind === "attack" && swingTimer > 0.5)) animateAction("mine");
       syncAudioListener(state, mbt.mc_cam_yaw(), mbt.mc_cam_pitch());
       audio.playBreak(
         state.hitBlock || 3,
@@ -1115,6 +1142,7 @@ function armLockTimeout(attemptId) {
     lockTimeoutId = null;
     if (attemptId !== lockAttemptId || !isLockPending()) return;
     lockAttemptId += 1;
+    activeLockRequestId = 0;
     lockState = "None";
     timedOutLockExitPending = true;
     mbt.mc_cam_pointer_lock(false, performance.now());
@@ -1126,21 +1154,39 @@ function armLockTimeout(attemptId) {
 function requestCanvasPointerLock(opts = {}) {
   const now = performance.now();
   if (!opts.allowWhileEntering && (!playing || isAnyModalOpen())) return false;
-  if (isLockPending()) return false;
-  if (getEscapeCooldownRemainingMs(now) > 0) return false;
-  if (pruneLockCalls(now) >= MAX_LOCK_CALLS_2S) return false;
-  if (!hasCurrentUserActivation(opts.hasActivation ?? null)) return false;
 
-  const injected = faultPointerLockQueue.length > 0 ? faultPointerLockQueue.shift() : null;
+  const hasAct = hasCurrentUserActivation(opts.hasActivation ?? null);
+  const callsIn2s = pruneLockCalls(now);
+  const escCooldownMs = Math.max(0, Math.round(getEscapeCooldownRemainingMs(now)));
+  const pendingNow = isLockPending() || Boolean(pendingBrowserLockPromise);
+  const peekInjected = HARNESS_MODE && faultPointerLockQueue.length > 0 ? faultPointerLockQueue[0] : null;
+  const wantRawRequested = Boolean(peekInjected?.kind === "raw_not_supported" || (!IS_LINUX_PLATFORM && Boolean(opts.wantRaw)));
+
+  // Proved pointer-lock admission policy routed directly through @formal_kernels.nav_lock_policy (SOL-R1-01 / Fable H-1)
+  const policy = mbt.mc_nav_lock_policy(
+    hasAct,
+    wantRawRequested,
+    Boolean(rawUnsupportedLatched),
+    pendingNow,
+    callsIn2s | 0,
+    escCooldownMs | 0,
+  );
+  if (policy === 0) return false;
+
+  const injected = HARNESS_MODE && faultPointerLockQueue.length > 0 ? faultPointerLockQueue.shift() : null;
   if (injected?.kind === "missing_api" || (!injected && !els.canvas?.requestPointerLock)) {
     lockState = "None";
+    activeLockRequestId = 0;
     syncLookHint();
     syncInputRecoveryHint();
     return false;
   }
 
-  const wantRaw = !rawUnsupportedLatched && (injected?.kind === "raw_not_supported" || (!IS_LINUX_PLATFORM && Boolean(opts.wantRaw)));
+  const wantRaw = policy === 2;
   const attemptId = ++lockAttemptId;
+  const reqEpoch = inputEpoch;
+  activeLockRequestId = attemptId;
+  activeLockEpoch = reqEpoch;
   timedOutLockExitPending = false;
   lockCallTimestamps.push(now);
   lockState = wantRaw ? "RawPending" : "StdPending";
@@ -1152,13 +1198,12 @@ function requestCanvasPointerLock(opts = {}) {
     }
     if (injected.kind === "raw_not_supported") {
       Promise.resolve().then(() => {
-        if (attemptId !== lockAttemptId) return;
+        if (attemptId !== activeLockRequestId || reqEpoch !== inputEpoch) return;
         clearLockTimer();
         rawUnsupportedLatched = true;
+        activeLockRequestId = 0;
         lockState = "None";
-        const canContinue = injected.activationExpired === false && hasAsyncUserActivation() &&
-          getEscapeCooldownRemainingMs(performance.now()) <= 0 &&
-          pruneLockCalls(performance.now()) < MAX_LOCK_CALLS_2S;
+        const canContinue = injected.activationExpired === false && hasAsyncUserActivation();
         if (canContinue) {
           requestCanvasPointerLock({ hasActivation: true, wantRaw: false });
         } else {
@@ -1170,8 +1215,9 @@ function requestCanvasPointerLock(opts = {}) {
     }
     if (injected.kind === "denied") {
       Promise.resolve().then(() => {
-        if (attemptId !== lockAttemptId) return;
+        if (attemptId !== activeLockRequestId || reqEpoch !== inputEpoch) return;
         clearLockTimer();
+        activeLockRequestId = 0;
         lockState = "None";
         syncLookHint();
         syncInputRecoveryHint();
@@ -1180,12 +1226,13 @@ function requestCanvasPointerLock(opts = {}) {
     }
     if (injected.kind === "confirmed_drop") {
       Promise.resolve().then(() => {
-        if (attemptId !== lockAttemptId) return;
+        if (attemptId !== activeLockRequestId || reqEpoch !== inputEpoch) return;
         clearLockTimer();
         lockState = "Confirmed";
         mbt.mc_cam_pointer_lock(true, performance.now());
         Promise.resolve().then(() => {
           lockAttemptId += 1;
+          activeLockRequestId = 0;
           lockState = "None";
           mbt.mc_cam_pointer_lock(false, performance.now());
           resetInputOwnership("injected_lock_drop");
@@ -1200,10 +1247,15 @@ function requestCanvasPointerLock(opts = {}) {
       ? els.canvas.requestPointerLock({ unadjustedMovement: true })
       : els.canvas.requestPointerLock();
     if (p && typeof p.then === "function") {
+      pendingBrowserLockPromise = p;
       p.then(() => {
-        if (attemptId !== lockAttemptId) {
-          // Stale completion after timeout/cancellation: release programmatically.
-          if (document.pointerLockElement === els.canvas) exitCanvasPointerLock("Programmatic");
+        if (pendingBrowserLockPromise === p) pendingBrowserLockPromise = null;
+        if (attemptId !== activeLockRequestId || reqEpoch !== inputEpoch || lockState === "Releasing") {
+          // Stale completion A after timeout/cancellation: NEVER exit a newer replacement lock B! (SOL-R1-03)
+          const ownedByNewer = activeLockRequestId > attemptId && activeLockEpoch === inputEpoch;
+          if (!ownedByNewer && document.pointerLockElement === els.canvas) {
+            exitCanvasPointerLock("Programmatic");
+          }
           return;
         }
         clearLockTimer();
@@ -1213,18 +1265,17 @@ function requestCanvasPointerLock(opts = {}) {
         syncLookHint();
         syncInputRecoveryHint();
       }).catch((err) => {
-        if (attemptId !== lockAttemptId) return;
+        if (pendingBrowserLockPromise === p) pendingBrowserLockPromise = null;
+        if (attemptId !== activeLockRequestId || reqEpoch !== inputEpoch) return;
         clearLockTimer();
         const isRawErr = err?.name === "NotSupportedError" || err?.name === "TypeError";
         if (wantRaw && isRawErr) {
           rawUnsupportedLatched = true;
         }
+        activeLockRequestId = 0;
         lockState = "None";
         // SC2-NAV-011: NEVER retry asynchronously in .catch() after losing user activation!
-        if (wantRaw && isRawErr && hasAsyncUserActivation() &&
-          getEscapeCooldownRemainingMs(performance.now()) <= 0 &&
-          pruneLockCalls(performance.now()) < MAX_LOCK_CALLS_2S &&
-          playing && !isAnyModalOpen()) {
+        if (wantRaw && isRawErr && hasAsyncUserActivation() && playing && !isAnyModalOpen()) {
           requestCanvasPointerLock({ hasActivation: true, wantRaw: false });
           return;
         }
@@ -1234,20 +1285,21 @@ function requestCanvasPointerLock(opts = {}) {
     }
     return true;
   } catch (err) {
+    pendingBrowserLockPromise = null;
     clearLockTimer();
     const isRawErr = err?.name === "NotSupportedError" || err?.name === "TypeError";
     if (wantRaw && isRawErr) {
       rawUnsupportedLatched = true;
+      activeLockRequestId = 0;
       lockState = "None";
-      if (hasCurrentUserActivation(opts.hasActivation ?? null) &&
-        getEscapeCooldownRemainingMs(performance.now()) <= 0 &&
-        pruneLockCalls(performance.now()) < MAX_LOCK_CALLS_2S) {
+      if (hasCurrentUserActivation(opts.hasActivation ?? null)) {
         return requestCanvasPointerLock({ ...opts, wantRaw: false });
       }
       syncLookHint();
       syncInputRecoveryHint();
       return false;
     }
+    activeLockRequestId = 0;
     lockState = "None";
     syncLookHint();
     syncInputRecoveryHint();
@@ -1648,7 +1700,8 @@ function bindEvents() {
     }
   };
   onClick(els.audioUnlockBanner, (e) => {
-    e.currentTarget?.blur?.();
+    try { els.canvas?.focus?.({ preventScroll: true }); } catch {}
+    if (document.activeElement === e.currentTarget) e.currentTarget?.blur?.();
     forceEnableMusicAction({ lockPointer: true });
   }, true);
   for (const ev of ["pointerdown", "pointerup", "keydown", "touchend"]) window.addEventListener(ev, unlockGesture, { capture: true, passive: true });
@@ -1671,13 +1724,20 @@ function bindEvents() {
     const now = performance.now();
     const realDomLocked = document.pointerLockElement === els.canvas;
     if (realDomLocked) {
-      if (lockState === "Releasing" || timedOutLockExitPending) {
+      // SOL-R1-03: Untagged DOM acquire MUST correspond to an active current-epoch authorized request;
+      // late/orphan acquire events after cancellation/timeout/focus-loss are immediately released!
+      const hasAuthorizedRequest = (isLockPending() || lockState === "Confirmed") &&
+        activeLockRequestId > 0 &&
+        activeLockRequestId === lockAttemptId &&
+        activeLockEpoch === inputEpoch &&
+        !timedOutLockExitPending &&
+        !isAnyModalOpen() &&
+        !zombieSuspected;
+      if (lockState === "Releasing" || timedOutLockExitPending || !hasAuthorizedRequest) {
         timedOutLockExitPending = false;
-        exitCanvasPointerLock("Programmatic");
-        return;
-      }
-      if (lockState === "Suspect") {
-        // Never silently promote Suspect to Confirmed; wait for fresh attempt after recovery.
+        if (lockState !== "Suspect") {
+          exitCanvasPointerLock("Programmatic");
+        }
         return;
       }
       clearLockTimer();
@@ -1700,6 +1760,7 @@ function bindEvents() {
       const hadLock = wasDomLocked || lockState === "Confirmed" || lockState === "Suspect" || lockState === "Releasing";
       wasDomLocked = false;
       lockAttemptId += 1;
+      activeLockRequestId = 0;
       firstNonzeroGuardPending = false;
       lockGraceUntilMs = 0;
       lastLockedClientX = null;
@@ -1751,40 +1812,69 @@ function bindEvents() {
     else resetInputOwnership("window_blur");
   });
 
-  // Parent launcher acknowledged save & exit handshake (`SC2-NAV-013`)
+  // Parent launcher acknowledged save & exit handshake (`SC2-NAV-013`, `SOL-R1-05`)
   window.addEventListener("message", async (e) => {
-    if (e.origin && window.location.origin && window.location.origin !== "null" && e.origin !== window.location.origin) return;
+    const selfOrigin = window.location.origin && window.location.origin !== "null" ? window.location.origin : "";
+    if (!selfOrigin || e.origin !== selfOrigin) return;
+    if (!window.parent || window.parent === window || e.source !== window.parent) return;
     const msg = e.data;
     if (!msg || typeof msg !== "object" || msg.type !== "selunecraft:request-exit") return;
-    const requestId = msg.requestId ?? null;
+    const hasValidReqId = (typeof msg.requestId === "number" && Number.isFinite(msg.requestId)) ||
+      (typeof msg.requestId === "string" && msg.requestId.length > 0);
+    if (!hasValidReqId) return;
+    const requestId = msg.requestId;
     resetInputOwnership("iframe_exit_request", { exitLock: true });
-    let saved = true;
+    let outcome = "failed";
+    let saveRev = 0;
     let error = "";
     const t0 = performance.now();
     try {
-      if (worldEnteredOrLoaded && mbtHost()?.saveWorldAsync) {
-        const raw = await mbtHost().saveWorldAsync("force");
+      const host = mbtHost();
+      if (host && typeof host.requestLauncherExitAsync === "function") {
+        const raw = await host.requestLauncherExitAsync(JSON.stringify({
+          requestId,
+          discard: Boolean(msg.discard),
+        }));
         const parsed = safeJson(raw, null);
-        if (parsed && parsed.ok === false) {
-          saved = false;
-          error = parsed.error || parsed.reason || "save_failed";
+        if (!parsed || typeof parsed !== "object") {
+          outcome = "failed";
+          error = "malformed_exit_response";
+        } else if (parsed.saved === true && (parsed.outcome === "saved" || parsed.outcome === "clean")) {
+          outcome = parsed.outcome;
+          saveRev = typeof parsed.saveRev === "number" ? parsed.saveRev : (typeof parsed.rev === "number" ? parsed.rev : 0);
+          if (outcome === "saved" && !(saveRev > 0)) {
+            outcome = "failed";
+            error = "missing_committed_rev";
+          }
+        } else {
+          outcome = "failed";
+          saveRev = typeof parsed.rev === "number" ? parsed.rev : 0;
+          error = parsed.error || "save_failed";
         }
+      } else if (!worldEnteredOrLoaded) {
+        outcome = "clean";
+        saveRev = 0;
+      } else {
+        outcome = "failed";
+        error = "host_save_bridge_unavailable";
       }
     } catch (err) {
-      saved = false;
+      outcome = "failed";
       error = err?.message || String(err);
     } finally {
       lastSaveMs = Number((performance.now() - t0).toFixed(2));
     }
-    const target = e.source && typeof e.source.postMessage === "function" ? e.source : window.parent;
-    const targetOrigin = e.origin && e.origin !== "null" ? e.origin : (window.location.origin && window.location.origin !== "null" ? window.location.origin : "*");
+    const saved = outcome === "saved" || outcome === "clean";
     try {
-      target?.postMessage({
+      window.parent.postMessage({
         type: "selunecraft:exit-ready",
+        requestId,
+        outcome,
         saved,
-        ...(requestId !== null ? { requestId } : {}),
+        saveRev,
+        rev: saveRev,
         ...(error ? { error } : {}),
-      }, targetOrigin);
+      }, selfOrigin);
     } catch {}
   });
 
@@ -1815,19 +1905,24 @@ function bindEvents() {
     }
   });
 
-  // Narrow non-trusted MouseEvent fallback solely for legacy synthetic MouseEvent harnesses (never runs on trusted browser input).
-  els.canvas.addEventListener("mousedown", (e) => {
-    if (e.isTrusted || Math.abs(e.timeStamp - lastPointerEventTimeStamp) < 1) return;
-    handleCanvasPointerDown(e, true);
-  });
-  window.addEventListener("mousemove", (e) => {
-    if (e.isTrusted || Math.abs(e.timeStamp - lastPointerEventTimeStamp) < 1) return;
-    handlePointerMove(e, true);
-  });
-  window.addEventListener("mouseup", (e) => {
-    if (e.isTrusted || Math.abs(e.timeStamp - lastPointerEventTimeStamp) < 1) return;
-    handlePointerUp(e, true);
-  });
+  // Harness-only synthetic MouseEvent fallback (NEVER registered in shipped production bundles; SOL-R1-07 / Fable L-1).
+  if (HARNESS_MODE) {
+    els.canvas.addEventListener("mousedown", (e) => {
+      if (e.isTrusted || Math.abs(e.timeStamp - lastPointerEventTimeStamp) < 1) return;
+      syntheticDomFallbackUsed = true;
+      handleCanvasPointerDown(e, true);
+    });
+    window.addEventListener("mousemove", (e) => {
+      if (e.isTrusted || Math.abs(e.timeStamp - lastPointerEventTimeStamp) < 1) return;
+      syntheticDomFallbackUsed = true;
+      handlePointerMove(e, true);
+    });
+    window.addEventListener("mouseup", (e) => {
+      if (e.isTrusted || Math.abs(e.timeStamp - lastPointerEventTimeStamp) < 1) return;
+      syntheticDomFallbackUsed = true;
+      handlePointerUp(e, true);
+    });
+  }
 
   window.addEventListener("wheel", (e) => { if (playing && state && !isAnyModalOpen()) selectSlot((state.slot || 0) + (e.deltaY > 0 ? 1 : -1)); });
 
@@ -1978,19 +2073,19 @@ function stepSimulation(dtSec) {
   const toggleFly = pendingToggleFly;
   pendingToggleFly = false;
 
+  frameSeq += 1;
+  if (typeof audio?.beginFrame === "function") {
+    audio.beginFrame(frameSeq, inputEpoch);
+  }
   const t0 = performance.now();
   const raw = mbt.mc_step(simActive ? dtSec : 0.0, fwd, strafe, vert, yaw, pitch, jump, toggleFly, simActive ? TIME_SPEED : -1.0, extra);
   mbt.mc_telemetry_push(2, performance.now() - t0);
   state = JSON.parse(raw);
 
-  // SC2-SFX-006: Publish current-frame listener pose IMMEDIATELY AFTER physics and BEFORE all audio effects!
-  audio.updateListener(
-    safeFinite(state.x, SHRINE_X),
-    Number.isFinite(state.eyeY) ? state.eyeY : (Number.isFinite(state.y) ? state.y + 1.62 : SHRINE_Y),
-    safeFinite(state.z, SHRINE_Z),
-    yaw,
-    pitch,
-  );
+  // SC2-SFX-006 / SOL-R1-08: Publish current-frame listener pose with actual frameSeq & epoch
+  // BEFORE all audio effects and WITHOUT pre-sanitizing invalid coordinates!
+  const rawEyeY = typeof state.eyeY === "number" ? state.eyeY : (typeof state.y === "number" ? state.y + 1.62 : NaN);
+  audio.updateListener(state.x, rawEyeY, state.z, yaw, pitch, { frameSeq, epoch: inputEpoch });
 
   skyState = safeJson(mbt.mc_sky(), skyState);
   miningState = safeJson(mbt.mc_mining_progress(), null);
@@ -2092,13 +2187,21 @@ function tick(now) {
     });
   }
   mbt.mc_telemetry_push(1, Math.max(0.05, performance.now() - cpuStart));
+  const domStart = performance.now();
   syncJourney();
   updateTelemetryPanel(false);
+  const domMs = performance.now() - domStart;
+  if (typeof mbt.mc_host_report_frame_dom_ms === "function") {
+    mbt.mc_host_report_frame_dom_ms(domMs);
+  }
   requestAnimationFrame(tick);
 }
 
 function getInputDebugInfo() {
   const now = performance.now();
+  const autosaveTel = typeof mbt.mc_autosave_telemetry === "function"
+    ? safeJson(mbt.mc_autosave_telemetry(), null)
+    : null;
   return {
     lockState,
     domLocked: isDomPointerLocked(),
@@ -2107,11 +2210,15 @@ function getInputDebugInfo() {
     callsIn2s: pruneLockCalls(now),
     escapeCooldownMs: getEscapeCooldownRemainingMs(now),
     inputEpoch,
+    frameSeq,
+    activeLockRequestId,
     inputOwner: computeInputOwner(),
     focusedSettingsInput: focusedSettingsInput || "",
     zombieDetections,
     recoveryCount,
     stallHintVisible: Boolean(stallHintVisible),
+    syntheticDomFallbackUsed: Boolean(syntheticDomFallbackUsed),
+    harnessMode: HARNESS_MODE,
     yaw: safeFinite(mbt.mc_cam_yaw(), 0),
     unwrappedYaw: safeFinite(unwrappedYaw, 0),
     pitch: safeFinite(mbt.mc_cam_pitch(), 0),
@@ -2120,6 +2227,17 @@ function getInputDebugInfo() {
     lastSampleMs,
     frameP95Ms: getFrameP95Ms(),
     lastSaveMs,
+    autosaveSliceCount: autosaveTel?.sliceCount ?? 0,
+    autosaveCommitCount: autosaveTel?.commitCount ?? 0,
+    lastAutosaveWorkMs: autosaveTel?.lastWorkMs ?? 0,
+    lastAutosaveSliceMs: autosaveTel?.lastSliceMs ?? 0,
+    maxAutosaveSliceMs: autosaveTel?.maxSliceMs ?? 0,
+    maxFrameDomMs: autosaveTel?.maxFrameDomMs ?? 0,
+    maxCombinedSaveDomMs: autosaveTel?.maxCombinedSaveDomMs ?? 0,
+    lastAutosaveDirtyChunks: autosaveTel?.lastDirtyChunks ?? 0,
+    lastAutosaveChangedChunks: autosaveTel?.lastChangedChunks ?? 0,
+    lastAutosaveCleanChunksSkipped: autosaveTel?.lastCleanChunksSkipped ?? 0,
+    lastAutosaveEditedDuringPrep: Boolean(autosaveTel?.lastEditedDuringPrep),
     dirtyChunkCount: typeof mbt.mc_dirty_count === "function" ? mbt.mc_dirty_count() : (state?.dirty ?? 0),
     combatPressLocked: Boolean(state?.combatPressLocked ?? state?.combat_press_locked ?? false),
     biome: typeof state?.biome === "string" && state.biome ? state.biome : "Moonmeadow",
@@ -2133,9 +2251,51 @@ function getInputDebugInfo() {
 
 function registerDebugAndFaultHooks() {
   window.__selunecraftInputDebug = getInputDebugInfo;
+  if (!HARNESS_MODE) return;
   const existing = window.__selunecraftFaultHooks || {};
 
   const injectPointerLockOutcome = (outcome, opts = {}) => {
+    if (outcome && typeof outcome === "object") {
+      if (outcome.kind === "grace_16_zeros_then_nonzero") {
+        const savedYaw = mbt.mc_cam_yaw();
+        const savedPitch = mbt.mc_cam_pitch();
+        const savedLockState = lockState;
+        const savedGrace = lockGraceUntilMs;
+        const savedGuard = firstNonzeroGuardPending;
+        const t0 = performance.now();
+        lockState = "Confirmed";
+        lockGraceUntilMs = t0 + LOCK_GRACE_MS;
+        firstNonzeroGuardPending = true;
+        mbt.mc_cam_pointer_lock(true, t0);
+        let zerosIgnored = 0;
+        for (let i = 0; i < 16; i++) {
+          if (!applyLockedLookDelta(0, 0, t0 + 1 + i)) zerosIgnored += 1;
+        }
+        const guardSurvivedZeros = firstNonzeroGuardPending === true;
+        const firstNonzeroDropped = !applyLockedLookDelta(40, 10, t0 + 25);
+        const warpRejected = !applyLockedLookDelta(900, 0, t0 + 40);
+        const yawBefore = mbt.mc_cam_target_yaw();
+        const validAccepted = applyLockedLookDelta(48, -12, t0 + 50);
+        const yawChanged = Math.abs(mbt.mc_cam_target_yaw() - yawBefore) > 1e-4;
+        mbt.mc_cam_set_angles(savedYaw, savedPitch);
+        resetUnwrappedYaw(savedYaw);
+        lockState = savedLockState;
+        lockGraceUntilMs = savedGrace;
+        firstNonzeroGuardPending = savedGuard;
+        return {
+          supported: true,
+          passed: zerosIgnored === 16 && guardSurvivedZeros && firstNonzeroDropped && warpRejected && validAccepted && yawChanged,
+          zerosIgnored,
+          guardSurvivedZeros,
+          firstNonzeroDropped,
+          warpRejected,
+          validAccepted,
+          yawChanged,
+        };
+      }
+      opts = outcome;
+      outcome = outcome.kind ?? outcome.outcome ?? null;
+    }
     if (outcome === null || outcome === "clear") {
       faultPointerLockQueue.length = 0;
       if (opts?.resetRawLatch) rawUnsupportedLatched = Boolean(opts.rawUnsupported ?? IS_LINUX_PLATFORM);
@@ -2197,6 +2357,10 @@ function registerDebugAndFaultHooks() {
   };
 
   const injectPointerDeliveryStall = (active = true, opts = {}) => {
+    if (active && typeof active === "object") {
+      opts = active;
+      active = !(opts.clear === true || opts.durationMs === 0 || opts.active === false);
+    }
     if (!active) {
       faultPointerDeliveryStall = false;
       faultStallDemoteZombie = false;
@@ -2338,6 +2502,7 @@ function bootstrap() {
     window.__SELUNECRAFT__ = {
       ready: true, version: "2.0",
       getState: () => state, getSky: () => skyState, getRenderStats: () => lastRenderStats, getLastMicroBench: () => lastMicroBench,
+      getEntities: () => (typeof mbt.mc_entities === "function" ? Array.from(mbt.mc_entities()) : []),
       getCamera: () => ({ yaw: mbt.mc_cam_yaw(), pitch: mbt.mc_cam_pitch(), targetYaw: mbt.mc_cam_target_yaw(), targetPitch: mbt.mc_cam_target_pitch() }),
       getAudioDebug: () => audio.getDebugInfo(), getOstInfo: () => audio.getOstInfo(),
       getInputDebug: getInputDebugInfo,

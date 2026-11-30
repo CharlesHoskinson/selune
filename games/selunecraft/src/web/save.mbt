@@ -1797,6 +1797,7 @@ fn apply_binary_chunks_to_world(
         }
       }
       w.chunks[cidx].dirty = true
+      w.record_chunk_voxel_edit(cidx)
     } else {
       match decode_chunk_binary(ch.cx, ch.cz, ch.bytes) {
         Err(_) => return false

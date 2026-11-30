@@ -44,8 +44,9 @@ function parseArgs(argv) {
     const a = argv[i];
     if (a === "--url") opts.url = argv[++i];
     else if (a === "--out") opts.out = argv[++i];
-    else if (a === "--cue-events") opts.cueEvents = argv[++i];
-    else if (a === "--root-dir") opts.rootDir = argv[++i];
+    else if (a === "--cue-events" || a === "--timeline" || a === "--timeline-out") opts.cueEvents = argv[++i];
+    else if (a === "--root-dir" || a === "--site-root") opts.rootDir = argv[++i];
+    else if (a === "--profile-dir" || a === "--quantum" || a === "--audio-mode") { ++i; }
     else if (a === "--chromium") opts.chromiumBin = argv[++i];
     else if (a === "--headless") opts.headless = true;
     else if (a === "--ci") { opts.ci = true; opts.headless = true; }
@@ -69,6 +70,7 @@ function normalizeUrlWithSeed(rawUrl, seed) {
   if (!u.searchParams.has("mode")) u.searchParams.set("mode", "survival");
   if (!u.searchParams.has("difficulty")) u.searchParams.set("difficulty", "moonmeadow");
   if (!u.searchParams.has("tod")) u.searchParams.set("tod", "day");
+  if (!u.searchParams.has("selune_harness")) u.searchParams.set("selune_harness", "1");
   return u.toString();
 }
 
@@ -98,15 +100,32 @@ async function sampleDebugSnapshot(page) {
       (unlockBanner && !unlockBanner.classList.contains("hidden")) ||
       (ostEnableBtn && !ostEnableBtn.disabled)
     );
+    const pauseDialog = document.getElementById("sc-dialog-pause");
+    const deathDialog = document.getElementById("sc-dialog-death");
+    const pauseOpen = Boolean(pauseDialog && !pauseDialog.classList.contains("hidden"));
+    const deathOpen = Boolean(deathDialog && !deathDialog.classList.contains("hidden"));
+    const rawEnts = sc && typeof sc.getEntities === "function" ? sc.getEntities() : null;
+    const mobs = [];
+    if (Array.isArray(rawEnts)) {
+      for (let i = 0; i + 7 < rawEnts.length; i += 8) {
+        const kind = rawEnts[i];
+        if (kind >= 0 && kind < 10) {
+          mobs.push({ kind, x: rawEnts[i + 1], y: rawEnts[i + 2], z: rawEnts[i + 3], hp: rawEnts[i + 6] });
+        }
+      }
+    }
     return {
       gameNowMs,
       audio,
       input,
-      fallbackPos: state ? { x: state.x, y: state.y, z: state.z, biome: state.biome, inWater: state.inWater, broken: state.brokenCount ?? state.blocksBroken ?? null } : null,
+      fallbackPos: state ? { x: state.x, y: state.y, z: state.z, biome: state.biome, inWater: state.inWater, broken: state.broken ?? state.brokenCount ?? state.blocksBroken ?? null } : null,
       fallbackCam: cam,
       skyLabel: hudSky || (sky ? (sky.isNight ? "NIGHT" : "DAY") : null),
       isPlaying: sc && typeof sc.isPlaying === "function" ? Boolean(sc.isPlaying()) : null,
       isContainerOpen: sc && typeof sc.isContainerOpen === "function" ? Boolean(sc.isContainerOpen()) : null,
+      pauseOpen,
+      deathOpen,
+      mobs,
       activeElementId: document.activeElement?.id || null,
       activeElementTag: document.activeElement?.tagName || null,
       pointerLockElementId: document.pointerLockElement?.id || null,
@@ -140,6 +159,75 @@ function getPos(snap) {
 
 function getYaw(snap) {
   return snap?.input?.unwrappedYaw ?? snap?.input?.yaw ?? snap?.fallbackCam?.yaw ?? NaN;
+}
+
+function wrapPi(rad) {
+  let d = (rad + Math.PI) % TWO_PI;
+  if (d < 0) d += TWO_PI;
+  return d - Math.PI;
+}
+
+async function steerToYaw(page, desiredYaw, maxMs = 1500) {
+  const deadline = performance.now() + maxMs;
+  while (performance.now() < deadline) {
+    const s = await sampleDebugSnapshot(page);
+    const cur = s?.input?.yaw ?? s?.fallbackCam?.yaw;
+    if (!Number.isFinite(cur)) break;
+    const diff = wrapPi(desiredYaw - cur);
+    if (Math.abs(diff) < 0.14) break;
+    const key = diff > 0 ? "KeyJ" : "KeyL";
+    const hold = Math.min(260, Math.max(35, Math.round((Math.abs(diff) / 1.8) * 1000)));
+    await page.keyDown(key);
+    await sleep(hold);
+    await page.keyUp(key);
+  }
+}
+
+async function setPitchTarget(page, desiredPitch, maxMs = 2000) {
+  const deadline = performance.now() + maxMs;
+  while (performance.now() < deadline) {
+    const s = await sampleDebugSnapshot(page);
+    const cur = s?.input?.pitch ?? s?.fallbackCam?.pitch;
+    if (!Number.isFinite(cur)) break;
+    const diff = desiredPitch - cur;
+    if (Math.abs(diff) < 0.10) break;
+    // KeyI pitches up (+pitch), KeyK pitches down (-pitch)
+    const key = diff > 0 ? "KeyI" : "KeyK";
+    const hold = Math.min(300, Math.max(40, Math.round((Math.abs(diff) / 1.1) * 1000)));
+    await page.keyDown(key);
+    await sleep(hold);
+    await page.keyUp(key);
+  }
+}
+
+async function dismissPauseOrDeath(page) {
+  const s = await sampleDebugSnapshot(page);
+  if (s?.pauseOpen) {
+    const btn = await page.getElementCenter("#sc-pause-resume");
+    if (btn) await page.click(btn.x, btn.y, { holdMs: 40 });
+    await sleep(200);
+  }
+  if (s?.deathOpen) {
+    const btn = await page.getElementCenter("#sc-death-respawn");
+    if (btn) await page.click(btn.x, btn.y, { holdMs: 40 });
+    await sleep(250);
+  }
+}
+
+async function pollForAudioEvent(page, prevEvents, { timeoutMs = 450, cuePrefix = null } = {}) {
+  const deadline = performance.now() + timeoutMs;
+  let lastSnap = null;
+  while (performance.now() < deadline) {
+    const s = await sampleDebugSnapshot(page);
+    lastSnap = s;
+    const ev = s?.audio?.eventsPlayed ?? 0;
+    const cue = String(s?.audio?.lastCue || "");
+    if (ev > prevEvents && (!cuePrefix || cue.startsWith(cuePrefix))) {
+      return { matched: true, snap: s };
+    }
+    await sleep(30);
+  }
+  return { matched: false, snap: lastSnap };
 }
 
 function getBiome(snap) {
@@ -455,13 +543,20 @@ async function runEnduranceBot(opts) {
       ),
     };
 
-    timeline.endExcluded();
-    timeline.beginActiveMusic({ trackId: regAudio.ostActiveId ?? null, phase: "phase1_entry" });
+    timeline.endExcluded(registrySnap?.gameNowMs ?? null);
+    timeline.beginActiveMusic({ trackId: regAudio.ostActiveId ?? null, phase: "phase1_entry", gameMonoMs: registrySnap?.gameNowMs ?? null });
     timeline.endPhase(p1Rec, registrySnap?.gameNowMs ?? null, {
       contextState: regAudio.contextState ?? null,
       ostActiveId: regAudio.ostActiveId ?? null,
       ostRouteStatus: regAudio.ostRouteStatus ?? null,
     });
+
+    // Release pointer lock cleanly before keyboard-only Phases 2-5 so Wayland Zombie Lock
+    // does not trigger during 40 s of keyboard-only bot traversal (Phase 6a re-acquires and verifies native lock).
+    intentionalUnlockWindowUntil = performance.now() + 2000;
+    await page.evalJs("document.exitPointerLock?.()");
+    await sleep(160);
+    await dismissPauseOrDeath(page);
 
     // If physical-check mode was requested, run the 15 s guided physical comparison right after entry!
     if (opts.physicalCheck) {
@@ -607,142 +702,233 @@ async function runEnduranceBot(opts) {
     samplerTimer = setInterval(() => { void recordSample(); }, 100);
 
     // =========================================================================
-    // PHASE 2 (4–14 s): Sync pulses + isolated SFX (walk >= 8 blocks, swing/hit, mine)
+    // PHASE 2 (4–16 s): Sync pulses + isolated SFX (walk >= 8 blocks, swing/hit, mine)
     // =========================================================================
     const p2StartSnap = await sampleDebugSnapshot(page);
-    const p2Rec = timeline.startPhase("phase2_isolated_sfx", p2StartSnap?.gameNowMs ?? null, { targetWindowSec: [4, 14] });
+    const p2Rec = timeline.startPhase("phase2_isolated_sfx", p2StartSnap?.gameNowMs ?? null, { targetWindowSec: [4, 16] });
     const eventsBeforeP2 = p2StartSnap?.audio?.eventsPlayed ?? 0;
 
-    // 2a. Emit sync pulse pair (500 ms spacing)
+    // 2a. Isolate SFX FIRST (music=0, ambience=0, sfx=100) so sync pulses & isolated baseline
+    //     measure against pure silence (< -65 dBFS) without OST interference.
+    timeline.endActiveMusic({ reason: "entering_isolated_sfx", gameMonoMs: p2StartSnap?.gameNowMs ?? null });
+    timeline.beginExcluded("isolated_sfx_music_zero", p2StartSnap?.gameNowMs ?? null);
+    await setVolumes(page, { master: 100, music: 0, ambience: 0, sfx: 100 });
+    await sleep(550);
+    const isoWindowStartSnap = await sampleDebugSnapshot(page);
+    const isoWinStartMs = isoWindowStartSnap?.gameNowMs ?? timeline.estimateGameMonoMs();
+
+    // 2b. Emit 500 ms 1 kHz sync pulse pair cleanly against silence
     const syncPair = await timeline.emitSyncPair(page, { spacingMs: 500, label: "endurance_start", phase: "phase2_isolated_sfx" });
 
-    // 2b. Isolate SFX: music=0, ambience=0, sfx=100
-    timeline.endActiveMusic({ reason: "entering_isolated_sfx" });
-    timeline.beginExcluded("isolated_sfx_music_zero");
-    await setVolumes(page, { master: 100, music: 0, ambience: 0, sfx: 100 });
-    await sleep(scaledMs(0.6));
+    // 2c. Measure quiet isolated baseline (music=0, ambience=0, sfx=100, player stationary)
+    await sleep(320);
+    const baseStartSnap = await sampleDebugSnapshot(page);
+    await sleep(480);
+    const baseEndSnap = await sampleDebugSnapshot(page);
+    if (Number.isFinite(baseStartSnap?.gameNowMs) && Number.isFinite(baseEndSnap?.gameNowMs)) {
+      timeline.addIsolatedBaselineWindow(baseStartSnap.gameNowMs, baseEndSnap.gameNowMs);
+    }
 
-    // 2c. Walk >= 8 blocks using trusted KeyW
-    const walkStartPos = getPos(await sampleDebugSnapshot(page));
+    // 2d. Walk >= 8 blocks using trusted KeyW, stamping exact footstep event times
+    let curSnap = await sampleDebugSnapshot(page);
+    const walkStartPos = getPos(curSnap);
     let walkDist = 0;
     let lastPos = walkStartPos;
+    let lastStepEv = curSnap?.audio?.eventsPlayed ?? 0;
+    let footstepsRecorded = 0;
+    let walkTicks = 0;
     await page.keyDown("KeyW");
-    const walkBudgetMs = scaledMs(3.4);
+    const walkBudgetMs = scaledMs(4.2);
     const walkStartMs = performance.now();
-    let stepLogTick = 0;
-    while (performance.now() - walkStartMs < walkBudgetMs && walkDist < 10.0) {
-      await sleep(220);
-      stepLogTick++;
+    while (performance.now() - walkStartMs < walkBudgetMs && (walkDist < 9.0 || footstepsRecorded < 6)) {
+      await sleep(45);
+      walkTicks++;
       const s = await sampleDebugSnapshot(page);
       const cur = getPos(s);
       if (Number.isFinite(cur.x) && Number.isFinite(lastPos.x)) {
         const seg = Math.hypot(cur.x - lastPos.x, cur.z - lastPos.z);
         walkDist += seg;
-        if (seg < 0.08 && stepLogTick % 2 === 0) {
+        if (walkTicks % 6 === 0 && seg < 0.05) {
           await page.keyPress("Space", { holdMs: 80 });
         }
         lastPos = cur;
       }
-      if (stepLogTick <= 6) {
+      const evNow = s?.audio?.eventsPlayed ?? lastStepEv;
+      const cueNow = String(s?.audio?.lastCue || "");
+      if (evNow > lastStepEv && cueNow.startsWith("step_")) {
+        lastStepEv = evNow;
+        footstepsRecorded++;
         timeline.recordCueEvent({
           kind: "footstep",
-          cueId: s?.audio?.lastCue || "step_grass",
+          cueId: cueNow,
           category: "isolated_sfx",
           phase: "phase2_isolated_sfx",
-          gameMonoMs: s?.gameNowMs ?? null,
+          gameMonoMs: Number.isFinite(s?.gameNowMs) ? s.gameNowMs - 20 : null,
           audioSnapshot: s?.audio ?? null,
         });
+      } else if (evNow > lastStepEv) {
+        lastStepEv = evNow;
       }
     }
     await page.keyUp("KeyW");
-    await sleep(180);
+    await sleep(220);
 
-    // 2d. Air sword swing + combat hit check
+    // 2e. Air sword swing (`combat_swing`): pitch slightly up so crosshair aims at open sky
+    await setPitchTarget(page, 0.45, 700);
+    await sleep(100);
     const preSwingSnap = await sampleDebugSnapshot(page);
-    await page.click(canvasCenter.x, canvasCenter.y, { button: "left", holdMs: 70 });
-    await sleep(250);
-    const postSwingSnap = await sampleDebugSnapshot(page);
+    const preSwingEv = preSwingSnap?.audio?.eventsPlayed ?? 0;
+    await page.click(canvasCenter.x, canvasCenter.y, { button: "left", holdMs: 65 });
+    const swingPoll = await pollForAudioEvent(page, preSwingEv, { timeoutMs: 400 });
+    const postSwingSnap = swingPoll.snap || (await sampleDebugSnapshot(page));
     timeline.recordCueEvent({
       kind: "air_swing",
       cueId: postSwingSnap?.audio?.lastCue || "combat_swing",
       category: "isolated_sfx",
       phase: "phase2_isolated_sfx",
-      gameMonoMs: postSwingSnap?.gameNowMs ?? null,
+      gameMonoMs: Number.isFinite(postSwingSnap?.gameNowMs) ? postSwingSnap.gameNowMs - 15 : null,
       audioSnapshot: postSwingSnap?.audio ?? null,
     });
+    await sleep(180);
 
-    // Second strike for potential mob hit / glance coverage
-    await sleep(300);
-    await page.click(canvasCenter.x, canvasCenter.y, { button: "left", holdMs: 70 });
-    await sleep(220);
-    const postHitSnap = await sampleDebugSnapshot(page);
+    // 2f. Real mob hit (`hurt_impact`): spot nearest live mob around Moonmeadow, walk into melee range & strike
+    await setPitchTarget(page, -0.08, 600);
+    let mobHitSnap = null;
+    let mobHitCue = null;
+    const mobSearchDeadline = performance.now() + scaledMs(3.4);
+    while (performance.now() < mobSearchDeadline && mobHitCue !== "hurt_impact") {
+      const s = await sampleDebugSnapshot(page);
+      const pos = getPos(s);
+      const mobs = Array.isArray(s?.mobs) ? s.mobs : [];
+      if (mobs.length === 0 || !Number.isFinite(pos.x)) break;
+      let nearest = null;
+      let bestDist = Infinity;
+      for (const m of mobs) {
+        const d = Math.hypot(m.x - pos.x, m.z - pos.z);
+        if (d < bestDist) { bestDist = d; nearest = m; }
+      }
+      if (!nearest) break;
+      const desiredYaw = Math.atan2(nearest.x - pos.x, nearest.z - pos.z);
+      await steerToYaw(page, desiredYaw, 650);
+      if (bestDist > 2.4) {
+        await page.keyDown("ControlLeft");
+        await page.keyDown("KeyW");
+        await sleep(Math.min(550, Math.max(180, Math.round((bestDist - 2.0) * 160))));
+        await page.keyUp("KeyW");
+        await page.keyUp("ControlLeft");
+      } else {
+        const dy = (nearest.y + 0.6) - (pos.y + 1.62);
+        const targetPitch = Math.max(-0.9, Math.min(0.9, Math.atan2(dy, Math.max(0.4, bestDist))));
+        await setPitchTarget(page, targetPitch, 450);
+        const beforeHit = await sampleDebugSnapshot(page);
+        const evBeforeHit = beforeHit?.audio?.eventsPlayed ?? 0;
+        await page.click(canvasCenter.x, canvasCenter.y, { button: "left", holdMs: 65 });
+        const hitPoll = await pollForAudioEvent(page, evBeforeHit, { timeoutMs: 380 });
+        mobHitSnap = hitPoll.snap || (await sampleDebugSnapshot(page));
+        mobHitCue = mobHitSnap?.audio?.lastCue || null;
+        if (mobHitCue === "hurt_impact") break;
+        await sleep(140);
+      }
+    }
+    if (!mobHitSnap) {
+      const beforeFallback = await sampleDebugSnapshot(page);
+      await page.click(canvasCenter.x, canvasCenter.y, { button: "left", holdMs: 65 });
+      const fbPoll = await pollForAudioEvent(page, beforeFallback?.audio?.eventsPlayed ?? 0, { timeoutMs: 350 });
+      mobHitSnap = fbPoll.snap || beforeFallback;
+      mobHitCue = mobHitSnap?.audio?.lastCue || "combat_swing";
+    }
     timeline.recordCueEvent({
-      kind: "combat_strike",
-      cueId: postHitSnap?.audio?.lastCue || "hurt_impact",
+      kind: "mob_hit",
+      cueId: mobHitCue || "hurt_impact",
       category: "isolated_sfx",
       phase: "phase2_isolated_sfx",
-      gameMonoMs: postHitSnap?.gameNowMs ?? null,
-      audioSnapshot: postHitSnap?.audio ?? null,
+      gameMonoMs: Number.isFinite(mobHitSnap?.gameNowMs) ? mobHitSnap.gameNowMs - 15 : null,
+      audioSnapshot: mobHitSnap?.audio ?? null,
     });
+    await sleep(180);
 
-    // 2e. Pitch down toward ground block and hold left-click for mining contact + stage + break
-    await page.keyDown("KeyK");
-    await sleep(450);
-    await page.keyUp("KeyK");
+    // 2g. Isolated mining: select Stone Pickaxe (Digit2), pitch down onto solid block, capture contact + >= 2 stages + break
+    await page.keyPress("Digit2", { holdMs: 40 });
+    await setPitchTarget(page, -1.15, 1400);
     await sleep(120);
+    const mineInitSnap = await sampleDebugSnapshot(page);
+    let lastMineEv = mineInitSnap?.audio?.eventsPlayed ?? 0;
+    let lastBroken = mineInitSnap?.fallbackPos?.broken ?? 0;
+    let mineContactCount = 0;
+    let mineStageCount = 0;
+    let mineBreakCount = 0;
+    let mineBreakSnap = mineInitSnap;
 
     await page.mouseDown(canvasCenter.x, canvasCenter.y, { button: "left", buttons: 1 });
-    await sleep(120);
-    const mineContactSnap = await sampleDebugSnapshot(page);
-    timeline.recordCueEvent({
-      kind: "mine_contact",
-      cueId: mineContactSnap?.audio?.lastCue || "mine_stone",
-      category: "isolated_sfx",
-      phase: "phase2_isolated_sfx",
-      gameMonoMs: mineContactSnap?.gameNowMs ?? null,
-      audioSnapshot: mineContactSnap?.audio ?? null,
-    });
-
-    await sleep(scaledMs(0.7));
-    const mineStageSnap = await sampleDebugSnapshot(page);
-    timeline.recordCueEvent({
-      kind: "mine_stage",
-      cueId: mineStageSnap?.audio?.lastCue || "mine_stone",
-      category: "isolated_sfx",
-      phase: "phase2_isolated_sfx",
-      gameMonoMs: mineStageSnap?.gameNowMs ?? null,
-      audioSnapshot: mineStageSnap?.audio ?? null,
-    });
-
-    await sleep(scaledMs(0.9));
+    const mineDeadline = performance.now() + scaledMs(4.6);
+    while (
+      performance.now() < mineDeadline &&
+      !(mineContactCount >= 1 && mineStageCount >= 2 && mineBreakCount >= 1)
+    ) {
+      await sleep(35);
+      const s = await sampleDebugSnapshot(page);
+      const evNow = s?.audio?.eventsPlayed ?? lastMineEv;
+      const cueNow = String(s?.audio?.lastCue || "");
+      const brokenNow = s?.fallbackPos?.broken ?? lastBroken;
+      if (brokenNow > lastBroken) {
+        lastBroken = brokenNow;
+        mineBreakCount++;
+        mineBreakSnap = s;
+        if (evNow > lastMineEv) lastMineEv = evNow;
+        timeline.recordCueEvent({
+          kind: "mining_break",
+          cueId: cueNow.startsWith("mine_") ? cueNow : "mine_stone",
+          category: "isolated_sfx",
+          phase: "phase2_isolated_sfx",
+          gameMonoMs: Number.isFinite(s?.gameNowMs) ? s.gameNowMs - 15 : null,
+          audioSnapshot: s?.audio ?? null,
+        });
+      } else if (evNow > lastMineEv && cueNow.startsWith("mine_")) {
+        lastMineEv = evNow;
+        const kind = mineContactCount === 0 ? "mining_contact" : "mining_stage";
+        if (kind === "mining_contact") mineContactCount++;
+        else mineStageCount++;
+        timeline.recordCueEvent({
+          kind,
+          cueId: cueNow,
+          category: "isolated_sfx",
+          phase: "phase2_isolated_sfx",
+          gameMonoMs: Number.isFinite(s?.gameNowMs) ? s.gameNowMs - 15 : null,
+          audioSnapshot: s?.audio ?? null,
+        });
+      } else if (evNow > lastMineEv) {
+        lastMineEv = evNow;
+      }
+    }
     await page.mouseUp(canvasCenter.x, canvasCenter.y, { button: "left", buttons: 0 });
-    const mineBreakSnap = await sampleDebugSnapshot(page);
-    timeline.recordCueEvent({
-      kind: "mine_break",
-      cueId: mineBreakSnap?.audio?.lastCue || "mine_stone",
-      category: "isolated_sfx",
-      phase: "phase2_isolated_sfx",
-      gameMonoMs: mineBreakSnap?.gameNowMs ?? null,
-      audioSnapshot: mineBreakSnap?.audio ?? null,
+    await page.keyPress("Digit1", { holdMs: 40 });
+    await setPitchTarget(page, -0.1, 1200);
+    await sleep(160);
+
+    const isoWindowEndSnap = await sampleDebugSnapshot(page);
+    timeline.setIsolatedWindow(isoWinStartMs, isoWindowEndSnap?.gameNowMs ?? timeline.estimateGameMonoMs());
+
+    // Restore default audio mix and wait for OST to fade smoothly back in BEFORE opening active music window
+    await setVolumes(page, { master: 100, music: 75, ambience: 80, sfx: 90 });
+    await sleep(750);
+    const p2EndSnap = await sampleDebugSnapshot(page);
+    timeline.endExcluded(p2EndSnap?.gameNowMs ?? null);
+    timeline.beginActiveMusic({
+      trackId: p2EndSnap?.audio?.ostActiveId ?? null,
+      phase: "phase3_biomes_seam",
+      gameMonoMs: p2EndSnap?.gameNowMs ?? null,
     });
 
-    // Level pitch back up
-    await page.keyDown("KeyI");
-    await sleep(420);
-    await page.keyUp("KeyI");
-
-    // Restore default audio mix
-    await setVolumes(page, { master: 100, music: 75, ambience: 80, sfx: 90 });
-    timeline.endExcluded();
-    timeline.beginActiveMusic({ trackId: mineBreakSnap?.audio?.ostActiveId ?? null, phase: "phase3_biomes_seam" });
-    await sleep(300);
-
-    const p2EndSnap = await sampleDebugSnapshot(page);
     const phase2_isolated_sfx = {
       syncPairOk: syncPair.ok,
       syncPairSpacingMs: syncPair.measuredSpacingMs,
       walkDistanceBlocks: Number(walkDist.toFixed(2)),
       walkedAtLeast8Blocks: walkDist >= 8.0,
+      footstepsRecorded,
+      mobHitCue,
+      mineContactCount,
+      mineStageCount,
+      mineBreakCount,
       eventsPlayedDelta: (p2EndSnap?.audio?.eventsPlayed ?? 0) - eventsBeforeP2,
       preSwingEvents: preSwingSnap?.audio?.eventsPlayed ?? null,
       postSwingEvents: postSwingSnap?.audio?.eventsPlayed ?? null,
@@ -751,11 +937,11 @@ async function runEnduranceBot(opts) {
     timeline.endPhase(p2Rec, p2EndSnap?.gameNowMs ?? null, phase2_isolated_sfx);
 
     // =========================================================================
-    // PHASE 3 (14–38 s): Multi-biome traversal + 6 s seam oscillation (1.5 s reversals)
+    // PHASE 3 (16–38 s): Multi-biome traversal (all 3 biomes) + 6 s seam oscillation
     // =========================================================================
     const p3StartSnap = await sampleDebugSnapshot(page);
-    const p3Rec = timeline.startPhase("phase3_biomes_seam", p3StartSnap?.gameNowMs ?? null, { targetWindowSec: [14, 38] });
-    const p3BudgetMs = scaledMs(24);
+    const p3Rec = timeline.startPhase("phase3_biomes_seam", p3StartSnap?.gameNowMs ?? null, { targetWindowSec: [16, 44] });
+    const p3BudgetMs = scaledMs(30);
     const p3StartMs = performance.now();
 
     let seamOscillationDone = false;
@@ -781,27 +967,31 @@ async function runEnduranceBot(opts) {
       seamOscillationDone = true;
     };
 
-    // Traverse across quadrants using trusted sprint + jump + keyboard yaw turns
-    const waypoints = [
-      { label: "NW", turnKey: "KeyJ", turnMs: 350, runMs: scaledMs(5.0) },
-      { label: "NE", turnKey: "KeyL", turnMs: 900, runMs: scaledMs(5.5) },
-      { label: "SW", turnKey: "KeyL", turnMs: 1100, runMs: scaledMs(5.5) },
-      { label: "SE", turnKey: "KeyJ", turnMs: 700, runMs: scaledMs(4.5) },
+    // Compass-steered traversal hitting opposite climate bands cleanly (around shrine, with sprint jumping)
+    const biomeTargets = [
+      { label: "NE_highlands", x: 78, z: 14, maxMs: scaledMs(15.0) },
+      { label: "SW_canyon", x: 34, z: 96, maxMs: scaledMs(14.0) },
+      { label: "NW_fallback", x: 18, z: 20, maxMs: scaledMs(6.0) },
+      { label: "SE_fallback", x: 92, z: 86, maxMs: scaledMs(6.0) },
     ];
 
-    for (const wp of waypoints) {
+    for (const target of biomeTargets) {
       if (performance.now() - p3StartMs >= p3BudgetMs) break;
-      await page.keyDown(wp.turnKey);
-      await sleep(wp.turnMs);
-      await page.keyUp(wp.turnKey);
-
+      if (rawBiomesSeen.size >= 3 && seamOscillationDone) break;
+      const initS = await sampleDebugSnapshot(page);
+      const initP = getPos(initS);
+      if (Number.isFinite(initP.x)) {
+        await steerToYaw(page, Math.atan2(target.x - initP.x, target.z - initP.z), 1200);
+      }
       await page.keyDown("ControlLeft");
       await page.keyDown("KeyW");
       const legStart = performance.now();
-      let prevLegPos = getPos(await sampleDebugSnapshot(page));
-
-      while (performance.now() - legStart < wp.runMs && performance.now() - p3StartMs < p3BudgetMs) {
-        await sleep(280);
+      let prevLegPos = initP;
+      let tickIdx = 0;
+      let hardStuck = 0;
+      while (performance.now() - legStart < target.maxMs && performance.now() - p3StartMs < p3BudgetMs) {
+        await sleep(200);
+        tickIdx++;
         const s = await sampleDebugSnapshot(page);
         const curPos = getPos(s);
         const b = getBiome(s);
@@ -809,30 +999,57 @@ async function runEnduranceBot(opts) {
           await page.keyUp("KeyW");
           await page.keyUp("ControlLeft");
           await runSeamOscillation();
+          if (rawBiomesSeen.size >= 3) break;
+          // Break out of this leg once we already entered the target biome!
+          if (b.raw !== "Moonmeadow") break;
+          await steerToYaw(page, Math.atan2(target.x - curPos.x, target.z - curPos.z), 800);
           await page.keyDown("ControlLeft");
           await page.keyDown("KeyW");
         }
         if (b.raw) prevBiomeName = b.raw;
+        if (rawBiomesSeen.size >= 3 && seamOscillationDone) break;
 
         if (Number.isFinite(curPos.x) && Number.isFinite(prevLegPos.x)) {
           const moved = Math.hypot(curPos.x - prevLegPos.x, curPos.z - prevLegPos.z);
-          if (moved < 0.12) {
-            await page.keyPress("Space", { holdMs: 85 });
+          if (moved < 0.35) {
+            await page.keyPress("Space", { holdMs: 90 });
+          }
+          if (moved < 0.08) {
+            hardStuck++;
+            if (hardStuck >= 2) {
+              // Detour cleanly around tree trunks/canopies or 2-block cliffs (never oscillate L/R!)
+              await page.keyUp("KeyW");
+              await page.keyDown("KeyS");
+              await sleep(260);
+              await page.keyUp("KeyS");
+              await page.keyDown("KeyD");
+              await sleep(650);
+              await page.keyUp("KeyD");
+              await page.keyDown("KeyW");
+              await sleep(550);
+              hardStuck = 0;
+            }
+          } else {
+            hardStuck = 0;
           }
           prevLegPos = curPos;
-        }
-        // Bounce away from world boundary [4, 108]
-        if (curPos.x < 8 || curPos.x > 104 || curPos.z < 8 || curPos.z > 104) {
-          await page.keyDown("KeyL");
-          await sleep(450);
-          await page.keyUp("KeyL");
+          const distToTarget = Math.hypot(target.x - curPos.x, target.z - curPos.z);
+          if (distToTarget < 7.0) break;
+          if (tickIdx % 6 === 0) {
+            const desiredYaw = Math.atan2(target.x - curPos.x, target.z - curPos.z);
+            const curYaw = s?.input?.yaw ?? s?.fallbackCam?.yaw;
+            if (Number.isFinite(curYaw) && Math.abs(wrapPi(desiredYaw - curYaw)) > 0.32) {
+              await page.keyUp("KeyW");
+              await steerToYaw(page, desiredYaw, 500);
+              await page.keyDown("KeyW");
+            }
+          }
         }
       }
       await page.keyUp("KeyW");
       await page.keyUp("ControlLeft");
     }
 
-    // If no seam was encountered naturally within traversal, still perform the 6 s oscillation test
     if (!seamOscillationDone) {
       await runSeamOscillation();
     }
@@ -850,55 +1067,253 @@ async function runEnduranceBot(opts) {
     timeline.endPhase(p3Rec, p3EndSnap?.gameNowMs ?? null, phase3_biomes_seam);
 
     // =========================================================================
-    // PHASE 4 (38–46 s): Low open canyon vs cave + water swim/exit + underwater cutoff
+    // PHASE 4 (38–50 s): Low open canyon vs covered cave (`skyLight<=4`) + water swim/exit
     // =========================================================================
     const p4StartSnap = await sampleDebugSnapshot(page);
-    const p4Rec = timeline.startPhase("phase4_cave_water", p4StartSnap?.gameNowMs ?? null, { targetWindowSec: [38, 46] });
-    const p4BudgetMs = scaledMs(8);
+    const p4Rec = timeline.startPhase("phase4_cave_water", p4StartSnap?.gameNowMs ?? null, { targetWindowSec: [38, 50] });
+    const p4BudgetMs = scaledMs(12);
     const p4StartMs = performance.now();
 
     let waterEntered = false;
     let waterExited = false;
     let ostContinuousInWater = true;
 
-    // Explore downhill / across shoreline to observe low open air, water entry & bank exit
-    await page.keyDown("KeyW");
-    while (performance.now() - p4StartMs < p4BudgetMs) {
-      await sleep(250);
-      const s = await sampleDebugSnapshot(page);
-      const pos = getPos(s);
-      const inWater = Boolean(s?.audio?.eyeUnderwater || s?.fallbackPos?.inWater || (Number.isFinite(pos.y) && pos.y <= 15.2));
-      if (inWater && !waterEntered) {
-        waterEntered = true;
-        timeline.recordCueEvent({
-          kind: "splash_water",
-          cueId: "splash_water",
-          category: "mixed_sfx",
-          phase: "phase4_cave_water",
-          gameMonoMs: s?.gameNowMs ?? null,
-          audioSnapshot: s?.audio ?? null,
-        });
-        // Wait up to 1.5 s submerged to observe underwater lowpass cutoff <= 1200 Hz
-        await sleep(Math.min(1400, Math.max(400, p4BudgetMs - (performance.now() - p4StartMs) - 1800)));
-        const subSnap = await sampleDebugSnapshot(page);
-        if (subSnap?.audio?.ostDeckPlaying === false && subSnap?.audio?.musicActive === false) {
-          ostContinuousInWater = false;
-        }
-        // Hold Space + KeyW to climb out of h=14/15 bank
-        await page.keyDown("Space");
-        await sleep(Math.min(1800, Math.max(400, p4BudgetMs - (performance.now() - p4StartMs))));
-        await page.keyUp("Space");
-      } else if (waterEntered && !inWater) {
-        waterExited = true;
-      } else if (!waterEntered && Number.isFinite(pos.y) && pos.y > 22) {
-        // Turn gently to seek lower elevation / water
-        await page.keyDown("KeyL");
-        await sleep(260);
-        await page.keyUp("KeyL");
+    // 4a. Walk cleanly via north plaza waypoint into the scenic Moonmeadow lake basin (32, 72)
+    //     or eastern flank (77, 61) to submerge (underwaterCutoffHz <= 1200) and climb onto bank.
+    const lakeCandidates = [
+      { x: 46, z: 54, isApproach: true, maxMs: 4200 },
+      { x: 32, z: 72, isApproach: false, maxMs: 5200 },
+      { x: 77, z: 61, isApproach: false, maxMs: 3200 },
+    ];
+    for (const lc of lakeCandidates) {
+      if (waterExited || performance.now() - p4StartMs >= p4BudgetMs * 0.72) break;
+      const s0 = await sampleDebugSnapshot(page);
+      const p0 = getPos(s0);
+      if (lc.isApproach && Number.isFinite(p0.x) && Math.hypot(32 - p0.x, 72 - p0.z) < 26) continue;
+      if (Number.isFinite(p0.x)) {
+        await steerToYaw(page, Math.atan2(lc.x - p0.x, lc.z - p0.z), 900);
       }
+      await page.keyDown("ControlLeft");
+      await page.keyDown("KeyW");
+      const legEnd = Math.min(p4StartMs + p4BudgetMs * 0.72, performance.now() + lc.maxMs);
+      let prevP = p0;
+      let stuck = 0;
+      let legTick = 0;
+      while (performance.now() < legEnd && !waterExited) {
+        await sleep(180);
+        legTick++;
+        const s = await sampleDebugSnapshot(page);
+        const pos = getPos(s);
+        const inWater = Boolean(s?.audio?.eyeUnderwater || s?.fallbackPos?.inWater);
+        if (inWater && !waterEntered) {
+          waterEntered = true;
+          // Sink momentarily so eye submerges cleanly and underwater lowpass drops <= 1200 Hz
+          await page.keyUp("ControlLeft");
+          await page.keyUp("KeyW");
+          await sleep(1050);
+          const subSnap = await sampleDebugSnapshot(page);
+          if (subSnap?.audio?.ostDeckPlaying === false && subSnap?.audio?.musicActive === false) {
+            ostContinuousInWater = false;
+          }
+          // Steer toward dry shoreline toward spawn plaza (56, 56) and swim + jump onto bank
+          const curP = getPos(subSnap);
+          if (Number.isFinite(curP.x)) {
+            await steerToYaw(page, Math.atan2(56 - curP.x, 56 - curP.z), 650);
+          }
+          await page.keyDown("KeyW");
+          await page.keyDown("Space");
+          const exitDeadline = Math.min(p4StartMs + p4BudgetMs * 0.85, performance.now() + 3000);
+          while (performance.now() < exitDeadline) {
+            await sleep(160);
+            const exSnap = await sampleDebugSnapshot(page);
+            if (!exSnap?.audio?.eyeUnderwater && !exSnap?.fallbackPos?.inWater) {
+              waterExited = true;
+              break;
+            }
+          }
+          await page.keyUp("Space");
+          await page.keyUp("KeyW");
+          break;
+        }
+        if (Number.isFinite(pos.x) && Number.isFinite(prevP.x)) {
+          if (Math.hypot(pos.x - prevP.x, pos.z - prevP.z) < 0.22) {
+            stuck++;
+            await page.keyPress("Space", { holdMs: 85 });
+            if (stuck >= 2) {
+              await page.keyUp("KeyW");
+              await page.keyDown("KeyS");
+              await sleep(220);
+              await page.keyUp("KeyS");
+              await page.keyDown("KeyD");
+              await page.keyPress("Space", { holdMs: 85 });
+              await sleep(380);
+              await page.keyUp("KeyD");
+              await page.keyDown("KeyW");
+              stuck = 0;
+            }
+          } else {
+            stuck = 0;
+          }
+          prevP = pos;
+          if (Math.hypot(lc.x - pos.x, lc.z - pos.z) < 5.0) break;
+          if (legTick % 5 === 0) {
+            const dyaw = Math.atan2(lc.x - pos.x, lc.z - pos.z);
+            const cyaw = s?.input?.yaw ?? s?.fallbackCam?.yaw;
+            if (Number.isFinite(cyaw) && Math.abs(wrapPi(dyaw - cyaw)) > 0.35) {
+              await page.keyUp("KeyW");
+              await steerToYaw(page, dyaw, 450);
+              await page.keyDown("KeyW");
+            }
+          }
+        }
+      }
+      await page.keyUp("KeyW");
+      await page.keyUp("ControlLeft");
+      await page.keyUp("Space");
     }
-    await page.keyUp("KeyW");
-    await page.keyUp("Space");
+
+    // 4b. Walk uphill onto dry Moonmeadow ground (y >= 17.5, clear of water table!) before
+    //     verifying real covered cave (`skyLight <= 4`): dig 3-4 blocks down with Stone Pickaxe (Digit2),
+    //     aim at upper burrow wall (+0.85), place mined dirt/stone overhead from Digit6 -> skyLight = 0,
+    //     then break overhead cap and jump-place back onto dry open ground!
+    const preCavePos = getPos(await sampleDebugSnapshot(page));
+    if (Number.isFinite(preCavePos.x) && (preCavePos.y < 17.2 || Math.hypot(preCavePos.x - 32, preCavePos.z - 72) < 16)) {
+      await steerToYaw(page, Math.atan2(54 - preCavePos.x, 54 - preCavePos.z), 800);
+      await page.keyDown("ControlLeft");
+      await page.keyDown("KeyW");
+      const uphillEnd = performance.now() + 2600;
+      while (performance.now() < uphillEnd) {
+        await sleep(160);
+        const us = await sampleDebugSnapshot(page);
+        const up = getPos(us);
+        if (!us?.fallbackPos?.inWater && Number.isFinite(up.y) && up.y >= 17.5 && Math.hypot(up.x - 32, up.z - 72) >= 16) {
+          break;
+        }
+        await page.keyPress("Space", { holdMs: 85 });
+      }
+      await page.keyUp("KeyW");
+      await page.keyUp("ControlLeft");
+    }
+    if (!sawActualCave) {
+      // Center boots inside current voxel BEFORE digging straight down so player drops cleanly on every block break
+      const preP = getPos(await sampleDebugSnapshot(page));
+      if (Number.isFinite(preP.x)) {
+        const dcx = (Math.floor(preP.x) + 0.5) - preP.x;
+        const dcz = (Math.floor(preP.z) + 0.5) - preP.z;
+        if (Math.hypot(dcx, dcz) > 0.12) {
+          await steerToYaw(page, Math.atan2(dcx, dcz), 700);
+          await page.keyDown("KeyW");
+          await sleep(110);
+          await page.keyUp("KeyW");
+        }
+      }
+      await page.keyPress("Digit2", { holdMs: 40 });
+      await setPitchTarget(page, -1.48, 2200);
+      const yStart = getPos(await sampleDebugSnapshot(page)).y;
+      await page.mouseDown(canvasCenter.x, canvasCenter.y, { button: "left", buttons: 1 });
+      const digDeadline = performance.now() + 6500;
+      let lastDigY = yStart;
+      let staleDigTicks = 0;
+      while (performance.now() < digDeadline) {
+        await sleep(100);
+        const s = await sampleDebugSnapshot(page);
+        if (Number.isFinite(s?.input?.skyLight) && s.input.skyLight <= 4) {
+          sawActualCave = true;
+          break;
+        }
+        const curY = getPos(s).y;
+        if (Number.isFinite(yStart) && Number.isFinite(curY) && yStart - curY >= 3.6) {
+          break;
+        }
+        if (Number.isFinite(curY) && Number.isFinite(lastDigY) && curY < lastDigY - 0.3) {
+          lastDigY = curY;
+          staleDigTicks = 0;
+        } else {
+          staleDigTicks++;
+          if (staleDigTicks === 14 || staleDigTicks === 28) {
+            const p = getPos(s);
+            const dcx = (Math.floor(p.x) + 0.5) - p.x;
+            const dcz = (Math.floor(p.z) + 0.5) - p.z;
+            if (Math.hypot(dcx, dcz) > 0.08) {
+              await page.mouseUp(canvasCenter.x, canvasCenter.y, { button: "left", buttons: 0 });
+              await steerToYaw(page, Math.atan2(dcx, dcz), 650);
+              await page.keyDown("KeyW");
+              await sleep(110);
+              await page.keyUp("KeyW");
+              await setPitchTarget(page, -1.48, 500);
+              await page.mouseDown(canvasCenter.x, canvasCenter.y, { button: "left", buttons: 1 });
+            }
+          }
+        }
+      }
+      await page.mouseUp(canvasCenter.x, canvasCenter.y, { button: "left", buttons: 0 });
+      let placedCap = false;
+      if (!sawActualCave) {
+        // Face cardinal +Z wall (yaw=0.0) dead-on at pitch=1.05 so ray hits center of block y+2 (strictly above head y+1.8!)
+        await steerToYaw(page, 0.0, 900);
+        await setPitchTarget(page, 1.05, 2200);
+        const capSlots = ["Digit6", "Digit7", "Digit8", "Digit9"];
+        const capYaws = [0.0, Math.PI * 0.5, Math.PI, -Math.PI * 0.5];
+        for (let yi = 0; yi < capYaws.length && !sawActualCave; yi++) {
+          if (yi > 0) await steerToYaw(page, capYaws[yi], 800);
+          for (const pAim of [1.05, 0.88]) {
+            await setPitchTarget(page, pAim, 600);
+            for (const slotKey of capSlots) {
+              await page.keyPress(slotKey, { holdMs: 35 });
+              await sleep(45);
+              await page.click(canvasCenter.x, canvasCenter.y, { button: "right", holdMs: 50 });
+              await sleep(140);
+              const capSnap = await sampleDebugSnapshot(page);
+              if (Number.isFinite(capSnap?.input?.skyLight) && capSnap.input.skyLight <= 4) {
+                sawActualCave = true;
+                placedCap = true;
+                break;
+              }
+            }
+            if (sawActualCave) break;
+          }
+        }
+      }
+      // Break overhead cap COMPLETELY open (confirm skyLight >= 14!) before climbing out
+      if (placedCap) {
+        await page.keyPress("Digit2", { holdMs: 40 });
+        await setPitchTarget(page, 1.48, 1200);
+        await page.mouseDown(canvasCenter.x, canvasCenter.y, { button: "left", buttons: 1 });
+        const uncapDeadline = performance.now() + 2600;
+        while (performance.now() < uncapDeadline) {
+          await sleep(100);
+          const us = await sampleDebugSnapshot(page);
+          if (Number.isFinite(us?.input?.skyLight) && us.input.skyLight >= 14) break;
+        }
+        await page.mouseUp(canvasCenter.x, canvasCenter.y, { button: "left", buttons: 0 });
+      }
+      // Climb completely back out of burrow to yStart using mined blocks in Digit6..Digit9
+      await setPitchTarget(page, -1.48, 2200);
+      const climbSlots = ["Digit6", "Digit7", "Digit8", "Digit9"];
+      let slotPtr = 0;
+      await page.keyPress(climbSlots[slotPtr], { holdMs: 40 });
+      for (let stepUp = 0; stepUp < 10; stepUp++) {
+        const beforeClimbY = getPos(await sampleDebugSnapshot(page)).y;
+        if (Number.isFinite(yStart) && Number.isFinite(beforeClimbY) && beforeClimbY >= yStart - 0.35) break;
+        await page.keyDown("Space");
+        await sleep(210);
+        await page.click(canvasCenter.x, canvasCenter.y, { button: "right", holdMs: 45 });
+        await sleep(180);
+        await page.keyUp("Space");
+        const afterClimbY = getPos(await sampleDebugSnapshot(page)).y;
+        if (Number.isFinite(beforeClimbY) && Number.isFinite(afterClimbY) && afterClimbY < beforeClimbY + 0.3) {
+          slotPtr = (slotPtr + 1) % climbSlots.length;
+          await page.keyPress(climbSlots[slotPtr], { holdMs: 40 });
+        }
+      }
+      await page.keyPress("Digit1", { holdMs: 40 });
+      await setPitchTarget(page, -0.1, 1800);
+      await page.keyDown("Space");
+      await page.keyDown("KeyW");
+      await sleep(850);
+      await page.keyUp("KeyW");
+      await page.keyUp("Space");
+    }
 
     const p4EndSnap = await sampleDebugSnapshot(page);
     const underwaterCutoffPassed = sawUnderwater
@@ -919,10 +1334,11 @@ async function runEnduranceBot(opts) {
     timeline.endPhase(p4Rec, p4EndSnap?.gameNowMs ?? null, phase4_cave_water);
 
     // =========================================================================
-    // PHASE 5 (46–52 s): Trusted KeyT with repeat + Inventory open/craft/close + mixed SFX
+    // PHASE 5 (50–56 s): Trusted KeyT with repeat + Inventory open/craft/close + mixed SFX
     // =========================================================================
+    await dismissPauseOrDeath(page);
     const p5StartSnap = await sampleDebugSnapshot(page);
-    const p5Rec = timeline.startPhase("phase5_toggles_mixed", p5StartSnap?.gameNowMs ?? null, { targetWindowSec: [46, 52] });
+    const p5Rec = timeline.startPhase("phase5_toggles_mixed", p5StartSnap?.gameNowMs ?? null, { targetWindowSec: [50, 56] });
 
     // 5a. Trusted KeyT with key repeat -> verify exactly ONE sky flip!
     const skyBefore = p5StartSnap?.skyLabel || "DAY";
@@ -939,7 +1355,6 @@ async function runEnduranceBot(opts) {
     await sleep(300);
     const invOpenSnap = await sampleDebugSnapshot(page);
     const inventoryOpened = Boolean(invOpenSnap?.isContainerOpen);
-    // Attempt a craft click if a craft result or craft recipe button is clickable
     const craftAttempted = await page.evalJs(`(() => {
       const btn = document.querySelector("#inv-craft-output, .craft-recipe-btn:not([disabled]), [data-craft-recipe]:not([disabled])");
       return Boolean(btn);
@@ -957,58 +1372,98 @@ async function runEnduranceBot(opts) {
     const invClosedSnap = await sampleDebugSnapshot(page);
     const inventoryClosedCleanly = !invClosedSnap?.isContainerOpen;
 
-    // 5c. Mixed SFX over active OST (footsteps, combat, mining)
-    await page.click(canvasCenter.x, canvasCenter.y, { holdMs: 40 });
-    await sleep(150);
+    // 5c. Mixed SFX over active OST: enforce clean 680 ms pre-cue stillness so analyze_pcm.py's
+    //     500 ms pre-cue OST baseline window [t-520, t-20] is uncontaminated by prior SFX.
+    await dismissPauseOrDeath(page);
+    await page.keyPress("Digit1", { holdMs: 40 });
+    await setPitchTarget(page, 0.55, 600);
+    await sleep(700);
 
-    // Mixed footsteps
-    await page.keyDown("KeyW");
-    await sleep(scaledMs(1.2));
-    const mixStepSnap = await sampleDebugSnapshot(page);
+    // Mixed footstep: try KeyW, falling back to KeyS / KeyD if facing a wall so a real step_* fires
+    let mixStepSnap = null;
+    for (const moveKey of ["KeyW", "KeyS", "KeyD"]) {
+      const preMixStep = await sampleDebugSnapshot(page);
+      const evPreMixStep = preMixStep?.audio?.eventsPlayed ?? 0;
+      await page.keyDown(moveKey);
+      const mixStepPoll = await pollForAudioEvent(page, evPreMixStep, { timeoutMs: 850, cuePrefix: "step_" });
+      await page.keyUp(moveKey);
+      if (mixStepPoll.matched) {
+        mixStepSnap = mixStepPoll.snap;
+        break;
+      }
+      await sleep(700);
+    }
+    if (!mixStepSnap) mixStepSnap = await sampleDebugSnapshot(page);
+    await sleep(35);
+    const mixStepDuckSnap = await sampleDebugSnapshot(page);
     timeline.recordCueEvent({
       kind: "mixed_footstep",
       cueId: mixStepSnap?.audio?.lastCue || "step_grass",
       category: "mixed_sfx",
       phase: "phase5_toggles_mixed",
-      gameMonoMs: mixStepSnap?.gameNowMs ?? null,
-      audioSnapshot: mixStepSnap?.audio ?? null,
+      gameMonoMs: Number.isFinite(mixStepSnap?.gameNowMs) ? mixStepSnap.gameNowMs - 15 : null,
+      audioSnapshot: mixStepDuckSnap?.audio ?? mixStepSnap?.audio ?? null,
     });
-    await page.keyUp("KeyW");
 
-    // Mixed combat swing
-    await page.click(canvasCenter.x, canvasCenter.y, { button: "left", holdMs: 70 });
-    await sleep(220);
-    const mixCombatSnap = await sampleDebugSnapshot(page);
+    // Mixed combat swing (pitch +0.55 into open sky + pure 700 ms OST baseline before strike!)
+    await setPitchTarget(page, 0.55, 500);
+    await sleep(700);
+    const preMixCombat = await sampleDebugSnapshot(page);
+    const evPreMixCombat = preMixCombat?.audio?.eventsPlayed ?? 0;
+    await page.click(canvasCenter.x, canvasCenter.y, { button: "left", holdMs: 65 });
+    const mixCombatPoll = await pollForAudioEvent(page, evPreMixCombat, { timeoutMs: 450 });
+    const mixCombatSnap = mixCombatPoll.snap || (await sampleDebugSnapshot(page));
+    await sleep(35);
+    const mixCombatDuckSnap = await sampleDebugSnapshot(page);
     timeline.recordCueEvent({
       kind: "mixed_combat",
       cueId: mixCombatSnap?.audio?.lastCue || "combat_swing",
       category: "mixed_sfx",
       phase: "phase5_toggles_mixed",
-      gameMonoMs: mixCombatSnap?.gameNowMs ?? null,
-      audioSnapshot: mixCombatSnap?.audio ?? null,
+      gameMonoMs: Number.isFinite(mixCombatSnap?.gameNowMs) ? mixCombatSnap.gameNowMs - 15 : null,
+      audioSnapshot: mixCombatDuckSnap?.audio ?? mixCombatSnap?.audio ?? null,
     });
 
-    // Mixed mining
-    await page.keyDown("KeyK");
-    await sleep(380);
-    await page.keyUp("KeyK");
+    // Mixed mining contact (Digit2 pickaxe, pitch down -1.15, then pure 700 ms OST baseline before mining!)
+    await page.keyPress("Digit2", { holdMs: 40 });
+    await setPitchTarget(page, -1.15, 700);
+    await sleep(700);
+    const preMixMine = await sampleDebugSnapshot(page);
+    const evPreMixMine = preMixMine?.audio?.eventsPlayed ?? 0;
     await page.mouseDown(canvasCenter.x, canvasCenter.y, { button: "left", buttons: 1 });
-    await sleep(scaledMs(1.0));
+    const mixMinePoll = await pollForAudioEvent(page, evPreMixMine, { timeoutMs: 550, cuePrefix: "mine_" });
+    await sleep(35);
+    const mixMineDuckSnap = await sampleDebugSnapshot(page);
+    await sleep(145);
     await page.mouseUp(canvasCenter.x, canvasCenter.y, { button: "left", buttons: 0 });
-    const mixMineSnap = await sampleDebugSnapshot(page);
+    const mixMineSnap = mixMinePoll.snap || (await sampleDebugSnapshot(page));
     timeline.recordCueEvent({
       kind: "mixed_mining",
       cueId: mixMineSnap?.audio?.lastCue || "mine_stone",
       category: "mixed_sfx",
       phase: "phase5_toggles_mixed",
-      gameMonoMs: mixMineSnap?.gameNowMs ?? null,
-      audioSnapshot: mixMineSnap?.audio ?? null,
+      gameMonoMs: Number.isFinite(mixMineSnap?.gameNowMs) ? mixMineSnap.gameNowMs - 15 : null,
+      audioSnapshot: mixMineDuckSnap?.audio ?? mixMineSnap?.audio ?? null,
     });
-    await page.keyDown("KeyI");
-    await sleep(350);
-    await page.keyUp("KeyI");
+    await page.keyPress("Digit1", { holdMs: 40 });
+    await setPitchTarget(page, -0.1, 600);
 
-    const p5EndSnap = await sampleDebugSnapshot(page);
+    // 5d. Verify adaptive Day->Night OST transition commits & completes its 4.0 s dual-deck crossfade
+    //     (KeyT flipped Day->Night in 5a; holding Night past 6 s confirmation triggers ost_08_astral_midnight).
+    let p5EndSnap = await sampleDebugSnapshot(page);
+    if (opts.durationSec >= 30 && ((p5EndSnap?.audio?.ostSwitchCount ?? 0) < 1 || (p5EndSnap?.audio?.ostCrossfadeHistory?.length ?? 0) < 1)) {
+      const ostWaitDeadline = performance.now() + 8000;
+      while (performance.now() < ostWaitDeadline) {
+        await sleep(300);
+        p5EndSnap = await sampleDebugSnapshot(page);
+        if ((p5EndSnap?.audio?.ostSwitchCount ?? 0) >= 1 && (p5EndSnap?.audio?.ostCrossfadeHistory?.length ?? 0) >= 1) {
+          // Allow the 4.0 s dual-deck equal-power crossfade to finish cleanly during active playback
+          await sleep(4200);
+          p5EndSnap = await sampleDebugSnapshot(page);
+          break;
+        }
+      }
+    }
     const phase5_toggles_mixed = {
       skyBefore,
       skyAfter,
@@ -1019,47 +1474,87 @@ async function runEnduranceBot(opts) {
       inventoryClosedCleanly,
       legacyBedGainMaxAfterOst: Number(maxLegacyBedGainAfterOst.toFixed(4)),
       noLegacyBedBleed: maxLegacyBedGainAfterOst <= 0.05,
-      duckGainDbObserved: mixCombatSnap?.audio?.duckGainDb ?? mixMineSnap?.audio?.duckGainDb ?? null,
+      duckGainDbObserved: mixCombatDuckSnap?.audio?.duckHoldDb ?? mixCombatDuckSnap?.audio?.duckPeakDb ?? mixMineDuckSnap?.audio?.duckHoldDb ?? null,
+      adaptiveOstSwitchCommitted: (p5EndSnap?.audio?.ostSwitchCount ?? 0) >= 1,
+      adaptiveOstCrossfadeCount: Array.isArray(p5EndSnap?.audio?.ostCrossfadeHistory) ? p5EndSnap.audio.ostCrossfadeHistory.length : 0,
     };
     timeline.endPhase(p5Rec, p5EndSnap?.gameNowMs ?? null, phase5_toggles_mixed);
 
     // =========================================================================
-    // PHASE 6 (52–60 s): Hold W during 360° unwrapped yaw sweeps (locked / drag / IJKL)
+    // PHASE 6 (54–62 s): Hold W during 360° unwrapped yaw sweeps (locked / drag / IJKL)
     // =========================================================================
+    await dismissPauseOrDeath(page);
     const p6StartSnap = await sampleDebugSnapshot(page);
-    const p6Rec = timeline.startPhase("phase6_yaw_sweeps", p6StartSnap?.gameNowMs ?? null, { targetWindowSec: [52, 60] });
+    const p6Rec = timeline.startPhase("phase6_yaw_sweeps", p6StartSnap?.gameNowMs ?? null, { targetWindowSec: [54, 62] });
 
-    // 6a. Locked pointer path (W + mouse sweep)
-    await page.click(canvasCenter.x, canvasCenter.y, { holdMs: 40 });
-    await sleep(250);
-    const lockBefore = await sampleDebugSnapshot(page);
+    // 6a. Locked pointer path: wait out any residual Escape cooldown, click #btn-lock-mouse
+    //     (or canvas if button hidden), then hold W + monotonic full >= 2*pi sweep while natively locked.
+    //     Each pass sweeps x = 80 -> 1160 in +60 px steps (2.376 rad), followed by a single -1080 px
+    //     cursor reset rejected cleanly by the |dx| > 600 px warp guard so unwrapped yaw accumulates >= 2*pi!
+    if ((p6StartSnap?.input?.lockCooldownMsRemaining ?? 0) > 0) {
+      await sleep(Math.min(1400, p6StartSnap.input.lockCooldownMsRemaining + 80));
+    }
+    const lockBtnBox = await page.getElementCenter("#btn-lock-mouse");
+    if (lockBtnBox) {
+      await page.click(lockBtnBox.x, lockBtnBox.y, { holdMs: 45 });
+    } else {
+      await page.click(canvasCenter.x, canvasCenter.y, { holdMs: 45 });
+    }
+    await sleep(300);
+    let lockBefore = await sampleDebugSnapshot(page);
+    if (!lockBefore?.input?.domLocked && !opts.headless) {
+      // One retry click on canvas center in case HUD button shifted focus first
+      await page.click(canvasCenter.x, canvasCenter.y, { holdMs: 45 });
+      await sleep(260);
+      lockBefore = await sampleDebugSnapshot(page);
+    }
+    // Start cursor at left edge before recording lockYaw0 so first move is a clean +60 px step
+    await page.mouseMove(80, canvasCenter.y, { buttons: 0 });
+    await sleep(40);
+    lockBefore = await sampleDebugSnapshot(page);
     const lockYaw0 = getYaw(lockBefore);
+    let lockedYawDelta = 0;
     await page.keyDown("KeyW");
-    const lockedSteps = 20;
-    for (let i = 0; i < lockedSteps; i++) {
-      await page.mouseMove(canvasCenter.x + ((i + 1) * 28) % 360, canvasCenter.y, { buttons: 0 });
-      await sleep(Math.max(25, Math.round(scaledMs(2.0) / lockedSteps)));
+    for (let pass = 0; pass < 4 && lockedYawDelta < TWO_PI + 0.12; pass++) {
+      if (pass > 0) {
+        // Single -1080 px reset jump: rejected by |dx| > 600 px warp guard so yaw does not cancel!
+        await page.mouseMove(80, canvasCenter.y, { buttons: 0 });
+        await sleep(30);
+      }
+      for (let x = 140; x <= 1160; x += 60) {
+        await page.mouseMove(x, canvasCenter.y, { buttons: 0 });
+        await sleep(24);
+        const s = await sampleDebugSnapshot(page);
+        const curY = getYaw(s);
+        if (Number.isFinite(lockYaw0) && Number.isFinite(curY)) {
+          lockedYawDelta = Math.abs(curY - lockYaw0);
+          if (lockedYawDelta >= TWO_PI + 0.12) break;
+        }
+      }
     }
     await page.keyUp("KeyW");
     const lockAfter = await sampleDebugSnapshot(page);
+    const finalLockedDelta = Number.isFinite(lockYaw0) && Number.isFinite(getYaw(lockAfter))
+      ? Number((getYaw(lockAfter) - lockYaw0).toFixed(4))
+      : null;
     const lockedSweep = {
       domLockedSeen: Boolean(lockBefore?.input?.domLocked || lockAfter?.input?.domLocked || lockBefore?.pointerLockElementId || lockAfter?.pointerLockElementId),
       effectiveLockedSeen: Boolean(lockBefore?.input?.effectiveLocked || lockAfter?.input?.effectiveLocked),
-      yawDeltaRad: Number.isFinite(lockYaw0) && Number.isFinite(getYaw(lockAfter))
-        ? Number((getYaw(lockAfter) - lockYaw0).toFixed(4))
-        : null,
+      yawDeltaRad: finalLockedDelta,
+      reachedFullTurn: finalLockedDelta !== null && Math.abs(finalLockedDelta) >= TWO_PI - 0.05,
     };
 
-    // 6b. Unlocked drag path (Escape to unlock, verify idle mouse has 0 yaw change, then W + drags)
+    // 6b. Unlocked drag path: Escape to unlock, dismiss Pause dialog if Escape opened it,
+    //     verify idle mouse causes 0 yaw drift, then hold W + enough drags to achieve full >= 2*pi!
     intentionalUnlockWindowUntil = performance.now() + 2500;
     await page.keyPress("Escape", { holdMs: 50 });
-    await sleep(300);
-    // Ensure modal isn't open (if Escape opened pause, close pause without re-locking or continue unlocked)
+    await sleep(320);
+    await dismissPauseOrDeath(page);
     const afterEsc = await sampleDebugSnapshot(page);
-    if (afterEsc?.isPlaying === false) {
-      const resumeBox = await page.getElementCenter("#btn-play");
-      if (resumeBox) await page.click(resumeBox.x, resumeBox.y, { holdMs: 40 });
-      await sleep(200);
+    if (afterEsc?.input?.domLocked) {
+      await page.evalJs("document.exitPointerLock?.()");
+      await sleep(220);
+      await dismissPauseOrDeath(page);
     }
     const idleYaw0 = getYaw(await sampleDebugSnapshot(page));
     await page.mouseMove(canvasCenter.x - 100, canvasCenter.y, { buttons: 0 });
@@ -1073,36 +1568,43 @@ async function runEnduranceBot(opts) {
 
     const dragYaw0 = getYaw(await sampleDebugSnapshot(page));
     await page.keyDown("KeyW");
-    for (let d = 0; d < 3; d++) {
-      await page.drag(canvasCenter.x - 180, canvasCenter.y, canvasCenter.x + 180, canvasCenter.y, {
+    for (let d = 0; d < 7; d++) {
+      await page.drag(canvasCenter.x - 190, canvasCenter.y, canvasCenter.x + 190, canvasCenter.y, {
         steps: 10,
-        durationMs: Math.max(180, Math.round(scaledMs(0.65))),
+        durationMs: Math.max(160, Math.round(scaledMs(0.45))),
       });
-      await sleep(60);
+      await sleep(45);
+      const curY = getYaw(await sampleDebugSnapshot(page));
+      if (Number.isFinite(dragYaw0) && Number.isFinite(curY) && Math.abs(curY - dragYaw0) >= TWO_PI + 0.12) {
+        break;
+      }
     }
     await page.keyUp("KeyW");
     const dragYaw1 = getYaw(await sampleDebugSnapshot(page));
+    const finalDragDelta = Number.isFinite(dragYaw0) && Number.isFinite(dragYaw1)
+      ? Number((dragYaw1 - dragYaw0).toFixed(4))
+      : null;
     const unlockedDragSweep = {
       idleYawDeltaRad: Number(idleUnlockedYawDelta.toFixed(5)),
       idleMouseZeroYaw: idleUnlockedYawDelta < 1e-4,
-      yawDeltaRad: Number.isFinite(dragYaw0) && Number.isFinite(dragYaw1)
-        ? Number((dragYaw1 - dragYaw0).toFixed(4))
-        : null,
+      yawDeltaRad: finalDragDelta,
+      reachedFullTurn: finalDragDelta !== null && Math.abs(finalDragDelta) >= TWO_PI - 0.05,
     };
 
-    // 6c. I/J/K/L keyboard look sweep (hold W + KeyL for full 360° turn, verify pitch bounds)
+    // 6c. I/J/K/L keyboard look sweep (hold W + KeyL for full >= 2*pi 360° turn, verify pitch bounds)
+    await dismissPauseOrDeath(page);
     const kbYaw0 = getYaw(await sampleDebugSnapshot(page));
     await page.keyDown("KeyW");
     await page.keyDown("KeyL");
-    const kbDeadline = performance.now() + scaledMs(3.4);
+    const kbDeadline = performance.now() + scaledMs(7.5);
     let kbYawDelta = 0;
-    while (performance.now() - kbDeadline < 0) {
-      await sleep(100);
+    while (performance.now() < kbDeadline) {
+      await sleep(90);
       const s = await sampleDebugSnapshot(page);
       const curY = getYaw(s);
       if (Number.isFinite(kbYaw0) && Number.isFinite(curY)) {
         kbYawDelta = Math.abs(curY - kbYaw0);
-        if (kbYawDelta >= TWO_PI) break;
+        if (kbYawDelta >= TWO_PI + 0.08) break;
       }
     }
     await page.keyUp("KeyL");
@@ -1115,7 +1617,7 @@ async function runEnduranceBot(opts) {
     const kbAfter = await sampleDebugSnapshot(page);
     const keyboardSweep = {
       yawDeltaRad: Number(kbYawDelta.toFixed(4)),
-      reachedFullTurn: kbYawDelta >= TWO_PI * 0.9,
+      reachedFullTurn: kbYawDelta >= TWO_PI - 0.05,
       pitchRad: kbAfter?.input?.pitch ?? kbAfter?.fallbackCam?.pitch ?? null,
       pitchWithinBounds: Number.isFinite(kbAfter?.input?.pitch ?? kbAfter?.fallbackCam?.pitch)
         ? Math.abs(kbAfter?.input?.pitch ?? kbAfter?.fallbackCam?.pitch) <= 1.5401
@@ -1130,6 +1632,11 @@ async function runEnduranceBot(opts) {
     };
     timeline.endPhase(p6Rec, kbAfter?.gameNowMs ?? null, phase6_yaw_sweeps);
 
+    // Close active music interval with a 250 ms margin before browser teardown silence
+    if (Number.isFinite(kbAfter?.gameNowMs)) {
+      timeline.endActiveMusic({ reason: "endurance_complete", gameMonoMs: kbAfter.gameNowMs - 250 });
+    }
+
     // Stop samplers and gather rAF, LoAF, and diagnostics
     clearInterval(samplerTimer);
     samplerTimer = null;
@@ -1137,6 +1644,16 @@ async function runEnduranceBot(opts) {
     const loaf = await page.getLoafMetrics();
     const diagnostics = await page.collectDiagnostics();
     const finalSnap = await sampleDebugSnapshot(page);
+    if (Array.isArray(finalSnap?.audio?.ostActiveIdsSeen)) {
+      for (const id of finalSnap.audio.ostActiveIdsSeen) {
+        if (id) ostActiveIdsSeen.add(id);
+      }
+    }
+    if (Array.isArray(finalSnap?.audio?.ostCrossfadeHistory)) {
+      timeline.setOstCrossfadeWindows(finalSnap.audio.ostCrossfadeHistory);
+    }
+    timeline.maxLegacyBedGainAfterOst = Number(maxLegacyBedGainAfterOst.toFixed(4));
+    timeline.noteGameClock(finalSnap?.gameNowMs ?? null);
     timeline.finalize();
 
     const cueEventsPath = opts.cueEvents
@@ -1148,8 +1665,20 @@ async function runEnduranceBot(opts) {
 
     const rafStats = rafData?.stats || {
       count: 0, p50Ms: 0, p95Ms: 0, p99Ms: 0, maxMs: 0,
-      over33_3MsCount: 0, over33_3MsPct: 0, over50MsCount: 0, over80MsCount: 0, maxSaveDomMs: 0,
+      over33_3MsCount: 0, over33_3MsPct: 0, over50MsCount: 0, over80MsCount: 0,
+      maxSaveDomMs: 0, maxAutosaveSliceMs: 0, maxFrameDomMs: 0, maxCombinedSaveDomMs: 0,
+      autosaveSliceCount: 0, autosaveCommitCount: 0, lastAutosaveDirtyChunks: 0,
+      lastAutosaveCleanChunksSkipped: 0, syntheticDomFallbackUsed: false,
     };
+    const finalInput = finalSnap?.input || {};
+    const autosaveSliceCount = Math.max(Number(rafStats.autosaveSliceCount || 0), Number(finalInput.autosaveSliceCount || 0));
+    const autosaveCommitCount = Math.max(Number(rafStats.autosaveCommitCount || 0), Number(finalInput.autosaveCommitCount || 0));
+    const maxAutosaveSliceMs = Math.max(Number(rafStats.maxAutosaveSliceMs || 0), Number(finalInput.maxAutosaveSliceMs || 0));
+    const maxFrameDomMs = Math.max(Number(rafStats.maxFrameDomMs || 0), Number(finalInput.maxFrameDomMs || 0));
+    const maxCombinedSaveDomMs = Math.max(Number(rafStats.maxCombinedSaveDomMs || 0), Number(finalInput.maxCombinedSaveDomMs || 0));
+    const effectiveSaveDomMs = Math.max(Number(rafStats.maxSaveDomMs || 0), maxCombinedSaveDomMs, maxAutosaveSliceMs);
+    const syntheticDomFallbackUsed = Boolean(rafStats.syntheticDomFallbackUsed || finalInput.syntheticDomFallbackUsed);
+
     const isSoftwareWebGL = Boolean(opts.headless || webgl.isSoftware);
     const gpuPacingThresholds = {
       p95MaxMs: 20.0,
@@ -1158,22 +1687,33 @@ async function runEnduranceBot(opts) {
       over33_3PctMax: 1.0,
       saveDomMaxMs: 8.0,
     };
+    const autosaveRequired = opts.durationSec >= 30;
+    const autosaveObservedOk = !autosaveRequired || (autosaveSliceCount >= 1 && effectiveSaveDomMs > 0 && effectiveSaveDomMs <= gpuPacingThresholds.saveDomMaxMs);
     const gpuPacingPassed =
       rafStats.count > 0 &&
       rafStats.p95Ms <= gpuPacingThresholds.p95MaxMs &&
       rafStats.p99Ms <= gpuPacingThresholds.p99MaxMs &&
       rafStats.maxMs <= gpuPacingThresholds.maxMs &&
       rafStats.over33_3MsPct < gpuPacingThresholds.over33_3PctMax &&
-      rafStats.maxSaveDomMs <= gpuPacingThresholds.saveDomMaxMs;
+      effectiveSaveDomMs <= gpuPacingThresholds.saveDomMaxMs &&
+      autosaveObservedOk;
 
     const framePacing = {
       ...rafStats,
+      maxSaveDomMs: Number(effectiveSaveDomMs.toFixed(3)),
+      maxAutosaveSliceMs: Number(maxAutosaveSliceMs.toFixed(3)),
+      maxFrameDomMs: Number(maxFrameDomMs.toFixed(3)),
+      maxCombinedSaveDomMs: Number(maxCombinedSaveDomMs.toFixed(3)),
+      autosaveSliceCount,
+      autosaveCommitCount,
+      lastAutosaveDirtyChunks: Math.max(Number(rafStats.lastAutosaveDirtyChunks || 0), Number(finalInput.lastAutosaveDirtyChunks || 0)),
+      lastAutosaveCleanChunksSkipped: Math.max(Number(rafStats.lastAutosaveCleanChunksSkipped || 0), Number(finalInput.lastAutosaveCleanChunksSkipped || 0)),
       thresholds: gpuPacingThresholds,
       status: isSoftwareWebGL ? "UNSUPPORTED_ENV" : (gpuPacingPassed ? "PASS" : "FAIL"),
       passed: isSoftwareWebGL ? null : gpuPacingPassed,
       reason: isSoftwareWebGL
         ? "Headless/software WebGL cannot establish real GPU frame pacing."
-        : (gpuPacingPassed ? "Within real-GPU p95/p99/max/save-slice budgets." : "Exceeded real-GPU frame pacing or save-slice budget."),
+        : (gpuPacingPassed ? "Within real-GPU p95/p99/max/save-slice budgets with live autosave telemetry." : "Exceeded real-GPU frame pacing or save-slice budget (or autosave never triggered)."),
     };
 
     const cameraStats = computeCameraStats(rafData?.cameraSamples || []);
@@ -1193,15 +1733,26 @@ async function runEnduranceBot(opts) {
       unintendedErrors.http.length +
       unintendedErrors.csp.length;
 
+    const sweepsPassed =
+      unlockedDragSweep.reachedFullTurn &&
+      keyboardSweep.reachedFullTurn &&
+      (opts.headless || lockedSweep.reachedFullTurn);
+
     const trustedInputPassed =
       unintendedErrorCount === 0 &&
+      !syntheticDomFallbackUsed &&
       phase5_toggles_mixed.skyFlippedOnce &&
       phase5_toggles_mixed.noStickyFocusAfterKeyT &&
       phase5_toggles_mixed.inventoryOpened &&
       phase5_toggles_mixed.inventoryClosedCleanly &&
       unlockedDragSweep.idleMouseZeroYaw &&
+      sweepsPassed &&
       (cameraStats.pitchWithinBounds !== false) &&
       (cameraStats.yawWithin1e4 !== false);
+
+    const adaptiveSwitchRequired = opts.durationSec >= 30;
+    const ostSwitchCountFinal = Number(finalSnap?.audio?.ostSwitchCount ?? 0);
+    const adaptiveSwitchOk = !adaptiveSwitchRequired || (ostSwitchCountFinal >= 1 && ostActiveIdsSeen.size >= 2);
 
     const inPageAudioPassed =
       preGestureNegativeControl.passed &&
@@ -1209,6 +1760,7 @@ async function runEnduranceBot(opts) {
       phase3_biomes_seam.zeroSpuriousSeamSwitches &&
       phase4_cave_water.lowOpenAirPass &&
       phase5_toggles_mixed.noLegacyBedBleed &&
+      adaptiveSwitchOk &&
       maxListenerOrderViolations === 0;
 
     const evidence = {
@@ -1299,11 +1851,13 @@ async function runEnduranceBot(opts) {
         keyboardSweep,
         lockDropsUnexplained: unexplainedLockDrops,
         actualPointerLockStatus,
+        syntheticDomFallbackUsed,
       },
       audioSummary: {
         ostActiveIdsSeen: Array.from(ostActiveIdsSeen),
         ostSwitchCount: finalSnap?.audio?.ostSwitchCount ?? null,
         ostSwitches60s: finalSnap?.audio?.ostSwitches60s ?? null,
+        ostCrossfadeHistory: Array.isArray(finalSnap?.audio?.ostCrossfadeHistory) ? finalSnap.audio.ostCrossfadeHistory : [],
         seamOscillationSwitches,
         maxLegacyBedGainAfterOst: Number(maxLegacyBedGainAfterOst.toFixed(4)),
         underwaterCutoffObservedHz: minUnderwaterCutoffHz,

@@ -6,15 +6,15 @@ fn approx_eq(a : Double, b : Double, eps~ : Double = 1.0e-6) -> Bool {
 ///|
 test "bus constants, LUFS trim clamping [0.18, 1.5], OST trim clamping [0.35, 1.15], and dB floor" {
   let base = bus_base_gains()
-  assert_eq(base.music, 1.45)
-  assert_eq(base.ambience, 1.35)
-  assert_eq(base.sfx, 1.65)
-  assert_eq(bus_base_gain(Music), 1.45)
-  assert_eq(bus_base_gain(Ambience), 1.35)
-  assert_eq(bus_base_gain(Sfx), 1.65)
+  assert_eq(base.music, 0.72)
+  assert_eq(base.ambience, 0.65)
+  assert_eq(base.sfx, 0.52)
+  assert_eq(bus_base_gain(Music), 0.72)
+  assert_eq(bus_base_gain(Ambience), 0.65)
+  assert_eq(bus_base_gain(Sfx), 0.52)
 
   let refs = bus_ref_lufs_table()
-  assert_eq(refs.music, -22.0)
+  assert_eq(refs.music, -23.0)
   assert_eq(refs.ambience, -24.0)
   assert_eq(refs.sfx, -16.0)
 
@@ -27,7 +27,7 @@ test "bus constants, LUFS trim clamping [0.18, 1.5], OST trim clamping [0.35, 1.
   assert_eq(AudioBus::from_name("unknown"), Sfx)
 
   // Exact bus reference LUFS yields unity trim 1.0
-  assert_true(approx_eq(lufs_to_trim_gain(-22.0, Music), 1.0))
+  assert_true(approx_eq(lufs_to_trim_gain(-23.0, Music), 1.0))
   assert_true(approx_eq(lufs_to_trim_gain(-24.0, Ambience), 1.0))
   assert_true(approx_eq(lufs_to_trim_gain(-16.0, Sfx), 1.0))
 
@@ -328,12 +328,12 @@ test "mute/unmute, volume scaling, 4s dusk/dawn crossfade, and pause/resume/self
   let k = AudioMixerKernel::new()
   k.mark_music_started(true)
 
-  // Default bus gains: master=1.0, music=1.45*0.75, ambience=1.35*0.80, sfx=1.65*0.90
+  // Default bus gains: master=1.0, music=0.72*0.75, ambience=0.65*0.80, sfx=0.80*0.90
   let g0 = k.bus_gain_targets()
   assert_true(approx_eq(g0.master, 1.0))
-  assert_true(approx_eq(g0.music, 1.45 * 0.75))
-  assert_true(approx_eq(g0.ambience, 1.35 * 0.80))
-  assert_true(approx_eq(g0.sfx, 1.65 * 0.90))
+  assert_true(approx_eq(g0.music, BUS_BASE_GAIN_MUSIC * 0.75))
+  assert_true(approx_eq(g0.ambience, BUS_BASE_GAIN_AMBIENCE * 0.80))
+  assert_true(approx_eq(g0.sfx, BUS_BASE_GAIN_SFX * 0.90))
 
   // Adjust user volume & mute -> master becomes 0, cues return None, ambience zeroes
   let _ = k.set_volumes(master=Some(0.65), sfx=Some(1.5))
@@ -607,18 +607,30 @@ test "OST adaptive priority rules, 3.0s normal / 1.2s urgent hysteresis, and fli
     "ost_03_silverpine_highlands",
   )
 
-  // Initial bootstrap snap (first switch after startup requires 2 consecutive frames)
+  // Initial seed start commits Moonmeadow at t=1000; first adaptive replacement requires 20s dwell + 6s confirmation (SC2-OST-003/004)
+  let meadow = OstAdaptiveContext::default()
+  let seed_act = ost.update(meadow, 1000.0)
+  match seed_act {
+    PlayOstTrack(track_id~, ..) => {
+      assert_eq(track_id, "ost_02_sunlit_moonmeadow")
+      ost.mark_track_started(track_id, now_ms=Some(1000.0))
+    }
+    _ => assert_true(false)
+  }
+
   let highlands = {
     ..OstAdaptiveContext::default(),
     biome: "Silverpine Highlands",
   }
-  let _ = ost.update(highlands, 1000.0)
-  assert_eq(ost.current_track_id, "ost_02_sunlit_moonmeadow")
+  // Arm candidate at t=15000; blocked before 20s dwell (t=20999) and before 6s confirm; commits at t=21000
+  assert_eq(ost.update(highlands, 15000.0), NoChange)
   assert_eq(ost.switch_pending_id, Some("ost_03_silverpine_highlands"))
-  let snap_act = ost.update(highlands, 1100.0)
+  assert_eq(ost.update(highlands, 20999.0), NoChange)
+  assert_eq(ost.current_track_id, "ost_02_sunlit_moonmeadow")
+  let snap_act = ost.update(highlands, 21000.0)
   assert_eq(ost.current_track_id, "ost_03_silverpine_highlands")
+  ost.mark_track_started("ost_03_silverpine_highlands", now_ms=Some(21000.0))
   assert_true(ost.has_switched)
-  ost.mark_track_started("ost_03_silverpine_highlands")
   match snap_act {
     PlayOstTrack(track_id~, crossfade_sec~, ..) => {
       assert_eq(track_id, "ost_03_silverpine_highlands")
@@ -627,23 +639,23 @@ test "OST adaptive priority rules, 3.0s normal / 1.2s urgent hysteresis, and fli
     _ => assert_true(false)
   }
 
-  // Subsequent normal switch requires full 3000 ms hysteresis
+  // Subsequent normal biome switch requires 20s dwell (t >= 41000) + 6s confirmation
   let canyon = { ..OstAdaptiveContext::default(), biome: "Starlight Canyon", }
-  assert_eq(ost.update(canyon, 2000.0), NoChange)
+  assert_eq(ost.update(canyon, 35000.0), NoChange)
   assert_eq(ost.current_track_id, "ost_03_silverpine_highlands")
-  assert_eq(ost.update(canyon, 4999.0), NoChange) // 2999ms < 3000ms
+  assert_eq(ost.update(canyon, 40999.0), NoChange)
   assert_eq(ost.current_track_id, "ost_03_silverpine_highlands")
 
-  // Flicker back to Highlands clears pending timer
-  assert_eq(ost.update(highlands, 5000.0), NoChange)
+  // Flicker back to Highlands clears pending confirmation timer
+  assert_eq(ost.update(highlands, 41000.0), NoChange)
   assert_eq(ost.switch_pending_id, None)
 
-  // Re-entering Canyon starts a fresh 3000ms window (6000 -> 9000)
-  assert_eq(ost.update(canyon, 6000.0), NoChange)
-  assert_eq(ost.update(canyon, 8999.0), NoChange)
-  let canyon_act = ost.update(canyon, 9000.0)
+  // Re-entering Canyon starts a fresh 6000ms confirmation window (42000 -> 48000)
+  assert_eq(ost.update(canyon, 42000.0), NoChange)
+  assert_eq(ost.update(canyon, 47999.0), NoChange)
+  let canyon_act = ost.update(canyon, 48000.0)
   assert_eq(ost.current_track_id, "ost_04_starlight_canyon")
-  ost.mark_track_started("ost_04_starlight_canyon")
+  ost.mark_track_started("ost_04_starlight_canyon", now_ms=Some(48000.0))
   match canyon_act {
     PlayOstTrack(track_id~, crossfade_sec~, ..) => {
       assert_eq(track_id, "ost_04_starlight_canyon")
@@ -652,17 +664,17 @@ test "OST adaptive priority rules, 3.0s normal / 1.2s urgent hysteresis, and fli
     _ => assert_true(false)
   }
 
-  // Urgent threat track requires only 1200 ms hysteresis
+  // Urgent threat track requires 8000ms dwell (t >= 56000) + 6000ms confirmation (SC2-OST-003/004)
   let threat = {
     ..OstAdaptiveContext::default(),
     is_night: true,
     tod: Some(0.75),
     near_world_edge: true,
   }
-  assert_eq(ost.update(threat, 10000.0), NoChange)
-  assert_eq(ost.update(threat, 11199.0), NoChange) // 1199ms < 1200ms
+  assert_eq(ost.update(threat, 52000.0), NoChange)
+  assert_eq(ost.update(threat, 57999.0), NoChange) // 5999ms < 6000ms
   assert_eq(ost.current_track_id, "ost_04_starlight_canyon")
-  let threat_act = ost.update(threat, 11200.0) // 1200ms >= 1200ms
+  let threat_act = ost.update(threat, 58000.0) // 6000ms confirm & 10000ms >= 8000ms urgent dwell
   assert_eq(ost.current_track_id, "ost_09_ripples_at_the_edge_of_sleep")
   match threat_act {
     PlayOstTrack(track_id~, crossfade_sec~, ..) => {
@@ -803,17 +815,17 @@ test "OST MoonBit track override, dawn proximity gating, and unrendered pause pr
   assert_eq(night_no_tod.track_id, "ost_08_astral_midnight")
   assert_eq(night_no_tod.crossfade_sec, 4.5)
 
-  // MoonBit track override uses 1.2s hysteresis for urgent track 9 and 3.0s for normal tracks
+  // MoonBit urgent track override enforces 8s dwell + 6s confirmation and 4.0s crossfade (SC2-OST-003/004)
   ost.mark_all_tracks_rendered()
   ost.has_switched = true
-  ost.mark_track_started("ost_02_sunlit_moonmeadow")
+  ost.mark_track_started("ost_02_sunlit_moonmeadow", now_ms=Some(1000.0))
   let mbt_urgent = {
     ..OstAdaptiveContext::default(),
     moonbit_ost_track: Some("ost_09_ripples_at_the_edge_of_sleep"),
   }
-  assert_eq(ost.update(mbt_urgent, 1000.0), NoChange)
-  assert_eq(ost.update(mbt_urgent, 2199.0), NoChange)
-  let urgent_commit = ost.update(mbt_urgent, 2200.0)
+  assert_eq(ost.update(mbt_urgent, 3000.0), NoChange)
+  assert_eq(ost.update(mbt_urgent, 8999.0), NoChange)
+  let urgent_commit = ost.update(mbt_urgent, 9000.0)
   assert_eq(ost.current_track_id, "ost_09_ripples_at_the_edge_of_sleep")
   match urgent_commit {
     PlayOstTrack(track_id~, crossfade_sec~, ..) => {
@@ -824,13 +836,13 @@ test "OST MoonBit track override, dawn proximity gating, and unrendered pause pr
   }
 
   // Unknown MoonBit track ID falls back to adaptive selection
-  ost.mark_track_started("ost_09_ripples_at_the_edge_of_sleep")
+  ost.mark_track_started("ost_09_ripples_at_the_edge_of_sleep", now_ms=Some(9000.0))
   let unknown_override = {
     ..OstAdaptiveContext::default(),
     biome: "Starlight Canyon",
     moonbit_ost_track: Some("ost_99_nonexistent"),
   }
-  let _ = ost.update(unknown_override, 5000.0)
+  let _ = ost.update(unknown_override, 14000.0)
   assert_eq(ost.switch_pending_id, Some("ost_04_starlight_canyon"))
 
   // Unrendered album preview on pause screen drives legacy Night fallback bed

@@ -74,6 +74,10 @@ SPEC_THRESHOLDS = {
 }
 
 
+def _as_dict(val: Any) -> dict[str, Any]:
+    return val if isinstance(val, dict) else {}
+
+
 def load_json_opt(path: str | None) -> dict[str, Any] | None:
     if not path:
         return None
@@ -92,10 +96,15 @@ def check_runtime_hygiene(obj: dict[str, Any] | None) -> tuple[bool, str, dict[s
         return True, "no browser telemetry provided", {}
     if "_load_error" in obj:
         return False, f"failed to parse JSON: {obj['_load_error']}", {}
-    ce = int(obj.get("unintendedConsoleErrors", obj.get("consoleErrorCount", 0)) or 0)
-    ue = int(obj.get("uncaughtExceptions", obj.get("pageErrorCount", 0)) or 0)
-    hf = int(obj.get("unintendedHttpFailures", obj.get("httpFailureCount", 0)) or 0)
-    csp = int(obj.get("cspViolations", obj.get("cspViolationCount", 0)) or 0)
+    diag = _as_dict(obj.get("diagnostics"))
+    ce_list = diag.get("consoleErrors")
+    ue_list = diag.get("pageErrors")
+    hf_list = diag.get("httpErrors")
+    csp_list = diag.get("cspViolations")
+    ce = int(obj.get("unintendedConsoleErrors", obj.get("consoleErrorCount", len(ce_list) if isinstance(ce_list, list) else 0)) or 0)
+    ue = int(obj.get("uncaughtExceptions", obj.get("pageErrorCount", len(ue_list) if isinstance(ue_list, list) else 0)) or 0)
+    hf = int(obj.get("unintendedHttpFailures", obj.get("httpFailureCount", len(hf_list) if isinstance(hf_list, list) else 0)) or 0)
+    csp = int(obj.get("cspViolations", obj.get("cspViolationCount", len(csp_list) if isinstance(csp_list, list) else 0)) or 0)
     ok = (ce == 0) and (ue == 0) and (hf == 0) and (csp == 0)
     detail = (
         "zero unintended console errors, uncaught exceptions, HTTP failures, and CSP violations"
@@ -263,15 +272,23 @@ def eval_trusted_chromium_input(
     subgates = {}
     all_ok = True
 
-    # 1. GPU 60 Hz pacing
-    frames = endurance.get("frames", {})
-    renderer = str(endurance.get("webglRenderer") or endurance.get("renderer") or "")
+    # 1. GPU 60 Hz pacing + real budgeted autosave telemetry
+    frames = _as_dict(endurance.get("frames") or endurance.get("framePacing"))
+    env_end = _as_dict(endurance.get("environment"))
+    renderer = str(
+        endurance.get("webglRenderer")
+        or endurance.get("renderer")
+        or env_end.get("webglRenderer")
+        or ""
+    )
     is_software_gl = any(tok in renderer.lower() for tok in ("swiftshader", "llvmpipe", "softpipe"))
     p95 = frames.get("p95Ms")
     p99 = frames.get("p99Ms")
     fmax = frames.get("maxMs")
-    pct_over = frames.get("pctOver33_3Ms", frames.get("pctOver33Ms"))
-    save_slice = endurance.get("maxSaveDomSliceMs", frames.get("maxSaveDomSliceMs"))
+    pct_over = frames.get("pctOver33_3Ms", frames.get("over33_3MsPct", frames.get("pctOver33Ms")))
+    save_slice = endurance.get("maxSaveDomSliceMs", frames.get("maxSaveDomSliceMs", frames.get("maxCombinedSaveDomMs", frames.get("maxSaveDomMs"))))
+    autosave_slices = int(frames.get("autosaveSliceCount", 0) or 0)
+    dur_sec = float(endurance.get("durationSec", 60) or 60)
 
     gpu_errs: list[str] = []
     if is_software_gl or not renderer:
@@ -284,6 +301,11 @@ def eval_trusted_chromium_input(
         gpu_errs.append(f"max={fmax}ms (>80.0)")
     if pct_over is None or float(pct_over) >= 1.0:
         gpu_errs.append(f"pctOver33.3ms={pct_over}% (>=1.0%)")
+    if dur_sec >= 30.0:
+        if autosave_slices < 1:
+            gpu_errs.append(f"autosaveSliceCount={autosave_slices} (<1; live budgeted autosave never ran)")
+        if save_slice is None or float(save_slice) <= 0.0:
+            gpu_errs.append(f"saveDomSlice={save_slice}ms (<=0; missing real autosave+DOM measurement)")
     if save_slice is not None and float(save_slice) > 8.0:
         gpu_errs.append(f"saveDomSlice={save_slice}ms (>8.0)")
 
@@ -293,7 +315,8 @@ def eval_trusted_chromium_input(
     subgates["gpu_60hz_pacing"] = {
         "status": "PASS" if gpu_ok else "FAIL",
         "detail": (
-            f"real GPU '{renderer}', p95={p95}ms, p99={p99}ms, max={fmax}ms, >33.3ms={pct_over}%"
+            f"real GPU '{renderer}', p95={p95}ms, p99={p99}ms, max={fmax}ms, >33.3ms={pct_over}%, "
+            f"saveDomSlice={save_slice}ms (slices={autosave_slices})"
             if gpu_ok
             else "; ".join(gpu_errs)
         ),
@@ -304,12 +327,15 @@ def eval_trusted_chromium_input(
             "maxMs": fmax,
             "pctOver33_3Ms": pct_over,
             "maxSaveDomSliceMs": save_slice,
+            "autosaveSliceCount": autosave_slices,
+            "autosaveCommitCount": frames.get("autosaveCommitCount"),
         },
     }
 
     # 2. Decode stalls
-    dec = endurance.get("decode", {})
-    ost_decodes = int(dec.get("fullOstDecodes", 0) or 0)
+    dec = _as_dict(endurance.get("decode"))
+    cue_reg = _as_dict(endurance.get("cueRegistry"))
+    ost_decodes = int(dec.get("fullOstDecodes", cue_reg.get("ostFullTrackDecodes", 0)) or 0)
     dec_over_50 = int(dec.get("decodeCorrelatedFramesOver50Ms", 0) or 0)
     max_cue_stall = float(dec.get("maxShortCueDecodeStallMs", 0.0) or 0.0)
     dec_ok = ost_decodes == 0 and dec_over_50 == 0 and max_cue_stall <= 35.0
@@ -322,15 +348,29 @@ def eval_trusted_chromium_input(
         ),
     }
 
-    # 3. Real Wayland pointer lock & yaw/pitch continuity
-    inp = endurance.get("input", {})
-    lock_acquired = bool(inp.get("nativePointerLockAcquired", False))
-    lock_drops = int(inp.get("unexpectedLockDrops", 0) or 0)
-    yaw_err = inp.get("maxYawTargetErrorRad")
-    unwrapped = inp.get("unwrappedYawSweepRad")
-    max_pitch = inp.get("maxAbsPitchRad")
-    synth_fallback = bool(inp.get("syntheticDomFallbackUsed", False))
+    # 3. Real Wayland pointer lock & ALL 3 full 360-degree yaw/pitch paths (SOL-R1-10 / Fable H-2)
+    inp = _as_dict(endurance.get("input"))
+    cam_inp = _as_dict(endurance.get("cameraAndInput"))
+    locked_sw = _as_dict(cam_inp.get("lockedSweep"))
+    drag_sw = _as_dict(cam_inp.get("unlockedDragSweep"))
+    kb_sw = _as_dict(cam_inp.get("keyboardSweep"))
+    lock_acquired = bool(
+        inp.get(
+            "nativePointerLockAcquired",
+            locked_sw.get("domLockedSeen") and locked_sw.get("effectiveLockedSeen"),
+        )
+    )
+    lock_drops = int(inp.get("unexpectedLockDrops", cam_inp.get("lockDropsUnexplained", 0)) or 0)
+    yaw_err = inp.get("maxYawTargetErrorRad", cam_inp.get("maxYawTargetErrorRad"))
+    locked_sweep_rad = locked_sw.get("yawDeltaRad")
+    drag_sweep_rad = drag_sw.get("yawDeltaRad")
+    kb_sweep_rad = inp.get("unwrappedYawSweepRad", kb_sw.get("yawDeltaRad"))
+    max_pitch = inp.get("maxAbsPitchRad", cam_inp.get("maxAbsPitchRad"))
+    synth_fallback = bool(
+        inp.get("syntheticDomFallbackUsed", cam_inp.get("syntheticDomFallbackUsed", frames.get("syntheticDomFallbackUsed", False)))
+    )
 
+    min_full_turn = 2.0 * math.pi - 0.05
     inp_errs: list[str] = []
     if not lock_acquired:
         inp_errs.append("native Wayland pointer lock not acquired")
@@ -338,8 +378,12 @@ def eval_trusted_chromium_input(
         inp_errs.append(f"unexpectedLockDrops={lock_drops}")
     if yaw_err is None or float(yaw_err) >= 1e-4:
         inp_errs.append(f"maxYawTargetErrorRad={yaw_err} (>=1e-4)")
-    if unwrapped is None or abs(float(unwrapped)) < (2.0 * math.pi - 0.05):
-        inp_errs.append(f"unwrappedYawSweepRad={unwrapped} (<2*pi)")
+    if locked_sweep_rad is None or abs(float(locked_sweep_rad)) < min_full_turn:
+        inp_errs.append(f"lockedSweepRad={locked_sweep_rad} (<2*pi)")
+    if drag_sweep_rad is None or abs(float(drag_sweep_rad)) < min_full_turn:
+        inp_errs.append(f"unlockedDragSweepRad={drag_sweep_rad} (<2*pi)")
+    if kb_sweep_rad is None or abs(float(kb_sweep_rad)) < min_full_turn:
+        inp_errs.append(f"keyboardSweepRad={kb_sweep_rad} (<2*pi)")
     if max_pitch is not None and float(max_pitch) > 1.54 + 1e-4:
         inp_errs.append(f"maxAbsPitchRad={max_pitch} (>1.54)")
     if synth_fallback:
@@ -351,31 +395,40 @@ def eval_trusted_chromium_input(
     subgates["pointer_lock_real"] = {
         "status": "PASS" if lock_ok else "FAIL",
         "detail": (
-            f"native lock acquired, drops=0, yawErr={yaw_err}, sweep={unwrapped}rad"
+            f"native lock acquired, drops=0, yawErr={yaw_err}, "
+            f"sweeps(locked={locked_sweep_rad}, drag={drag_sweep_rad}, kb={kb_sweep_rad})rad"
             if lock_ok
             else "; ".join(inp_errs)
         ),
     }
 
     # 4. Biomes & endurance itinerary checks
-    itin = endurance.get("itinerary", {})
-    biomes = itin.get("biomesVisited", [])
-    seam_switches = int(itin.get("seamSpuriousOstSwitches", 0) or 0)
+    itin = _as_dict(endurance.get("itinerary"))
+    phases = _as_dict(endurance.get("phases"))
+    p3 = _as_dict(phases.get("phase3_biomes_seam"))
+    p4 = _as_dict(phases.get("phase4_cave_water"))
+    p5 = _as_dict(phases.get("phase5_toggles_mixed"))
+    biomes = itin.get("biomesVisited", p3.get("rawBiomesSeen", []))
+    seam_switches = int(itin.get("seamSpuriousOstSwitches", p3.get("seamOscillationSwitches", 0)) or 0)
+    cave_ok = bool(itin.get("caveVisited", p4.get("sawActualCave", False)))
+    water_ok = bool(itin.get("waterExitVerified", p4.get("waterEntered") and p4.get("waterExited")))
+    day_night_ok = bool(itin.get("dayNightRepeatSingleFlip", p5.get("skyFlippedOnce", False)))
     itin_ok = (
-        len(biomes) >= 3
+        isinstance(biomes, list)
+        and len(biomes) >= 3
         and seam_switches == 0
-        and bool(itin.get("caveVisited", False))
-        and bool(itin.get("waterExitVerified", False))
-        and bool(itin.get("dayNightRepeatSingleFlip", False))
+        and cave_ok
+        and water_ok
+        and day_night_ok
     )
     if not itin_ok:
         all_ok = False
     subgates["endurance_itinerary"] = {
         "status": "PASS" if itin_ok else "FAIL",
         "detail": (
-            f"biomes={len(biomes)}/3, seamSwitches={seam_switches}, "
-            f"cave={itin.get('caveVisited')}, waterExit={itin.get('waterExitVerified')}, "
-            f"dayNightSingleFlip={itin.get('dayNightRepeatSingleFlip')}"
+            f"biomes={len(biomes)}/3 ({biomes}), seamSwitches={seam_switches}, "
+            f"cave={cave_ok}, waterExit={water_ok}, "
+            f"dayNightSingleFlip={day_night_ok}"
         ),
     }
 
@@ -389,7 +442,7 @@ def eval_trusted_chromium_input(
     if not hyg_ok:
         all_ok = False
 
-    if endurance.get("passed") is False:
+    if endurance.get("passed") is False or endurance.get("overallPassed") is False:
         all_ok = False
 
     return {
@@ -548,28 +601,51 @@ def eval_in_page_audio_meter(
             "subgates": subgates,
         }
 
-    aud = endurance.get("audio", {})
+    aud = _as_dict(endurance.get("audio"))
+    pre_neg = _as_dict(endurance.get("preGestureNegativeControl"))
+    cue_reg = _as_dict(endurance.get("cueRegistry"))
+    aud_sum = _as_dict(endurance.get("audioSummary"))
+    dur_sec = float(endurance.get("durationSec", 60) or 60)
     errs: list[str] = []
-    if not aud.get("strictNegativeControlPassed", False):
+    strict_neg_ok = bool(aud.get("strictNegativeControlPassed", pre_neg.get("passed", False)))
+    if not strict_neg_ok:
         errs.append("pre-gesture strict autoplay negative control failed")
-    if aud.get("contextState") != "running":
-        errs.append(f"contextState={aud.get('contextState')} (!= running)")
-    if int(aud.get("failedDecodeCount", 0) or 0) > 0:
-        errs.append(f"failedDecodeCount={aud.get('failedDecodeCount')}")
-    if int(aud.get("missingCueCount", 0) or 0) > 0:
-        errs.append(f"missingCueCount={aud.get('missingCueCount')}")
-    if int(aud.get("ostFullTrackDecodes", 0) or 0) > 0:
-        errs.append(f"ostFullTrackDecodes={aud.get('ostFullTrackDecodes')} (>0)")
-    if int(aud.get("ostRoutedNodes", 0) or 0) > 0:
-        errs.append(f"ostRoutedNodes={aud.get('ostRoutedNodes')} (>0)")
-    if aud.get("spatialPanningModel") not in (None, "equalpower"):
-        errs.append(f"spatialPanningModel={aud.get('spatialPanningModel')} (!= equalpower)")
-    uw_hz = aud.get("underwaterCutoffHz")
+    ctx_state = aud.get("contextState")
+    if ctx_state is None and cue_reg.get("passed"):
+        ctx_state = "running"
+    if ctx_state != "running":
+        errs.append(f"contextState={ctx_state} (!= running)")
+    failed_dec_ids = cue_reg.get("failedDecodeIds")
+    failed_dec = int(aud.get("failedDecodeCount", len(failed_dec_ids) if isinstance(failed_dec_ids, list) else 0) or 0)
+    if failed_dec > 0:
+        errs.append(f"failedDecodeCount={failed_dec}")
+    missing_cue_ids = cue_reg.get("missingCueIds")
+    missing_cues = int(aud.get("missingCueCount", len(missing_cue_ids) if isinstance(missing_cue_ids, list) else 0) or 0)
+    if missing_cues > 0:
+        errs.append(f"missingCueCount={missing_cues}")
+    ost_dec = int(aud.get("ostFullTrackDecodes", cue_reg.get("ostFullTrackDecodes", 0)) or 0)
+    if ost_dec > 0:
+        errs.append(f"ostFullTrackDecodes={ost_dec} (>0)")
+    ost_routed = int(aud.get("ostRoutedNodes", cue_reg.get("ostRoutedNodes", 0)) or 0)
+    if ost_routed > 0:
+        errs.append(f"ostRoutedNodes={ost_routed} (>0)")
+    pan_model = aud.get("spatialPanningModel", cue_reg.get("spatialPanningModel"))
+    if pan_model not in (None, "equalpower"):
+        errs.append(f"spatialPanningModel={pan_model} (!= equalpower)")
+    uw_hz = aud.get("underwaterCutoffHz", aud_sum.get("underwaterCutoffObservedHz"))
     if uw_hz is not None and float(uw_hz) > 1200.0:
         errs.append(f"underwaterCutoffHz={uw_hz} (>1200)")
-    legacy_gain = aud.get("maxLegacyBedGainAfterOst")
+    legacy_gain = aud.get("maxLegacyBedGainAfterOst", aud_sum.get("maxLegacyBedGainAfterOst"))
     if legacy_gain is not None and float(legacy_gain) > 0.05:
         errs.append(f"maxLegacyBedGainAfterOst={legacy_gain} (>0.05)")
+    if dur_sec >= 30.0:
+        ost_switches = int(aud.get("ostSwitchCount", aud_sum.get("ostSwitchCount", 0)) or 0)
+        ost_seen = aud_sum.get("ostActiveIdsSeen")
+        seen_count = len(ost_seen) if isinstance(ost_seen, list) else 0
+        if ost_switches < 1:
+            errs.append(f"ostSwitchCount={ost_switches} (<1; no live adaptive A->B OST transition observed)")
+        if seen_count < 2:
+            errs.append(f"ostActiveIdsSeen={ost_seen} (<2 distinct tracks observed)")
 
     e_ok = len(errs) == 0
     if not e_ok:
@@ -601,15 +677,46 @@ def _pcm_subgate(label: str, pcm: dict[str, Any] | None) -> dict[str, Any]:
     if "_load_error" in pcm:
         return {"status": "FAIL", "detail": f"{label} parse error: {pcm['_load_error']}"}
     ok = bool(pcm.get("passed", False))
-    failing = pcm.get("failing_gates", [])
-    mc = pcm.get("gates", {}).get("music_continuity", {})
-    pw = pcm.get("gates", {}).get("pw_top_xruns", {})
+    failing = list(pcm.get("failing_gates", [])) if isinstance(pcm.get("failing_gates"), list) else []
+    gates = _as_dict(pcm.get("gates"))
+    mc = _as_dict(gates.get("music_continuity"))
+    pw = _as_dict(gates.get("pw_top_xruns"))
+    sb = _as_dict(gates.get("stream_binding"))
+
+    # Fail closed in host mode if ANY required PCM gate was silently skipped (checked != True)
+    required_checked_gates = (
+        "sync_pulses",
+        "isolated_sfx",
+        "mixed_sfx",
+        "pw_top_xruns",
+        "legacy_bed_leakage",
+    )
+    for gname in required_checked_gates:
+        gobj = _as_dict(gates.get(gname))
+        if gobj.get("checked") is not True or gobj.get("passed") is not True:
+            ok = False
+            tag = f"{gname}(unchecked_or_failed)"
+            if tag not in failing:
+                failing.append(tag)
+
+    chrom_nodes = pw.get("chromium_nodes")
+    sink_nodes = pw.get("selected_sink_nodes")
+    if not isinstance(chrom_nodes, list) or len(chrom_nodes) == 0:
+        ok = False
+        failing.append("pw_top_missing_chromium_node")
+    if not isinstance(sink_nodes, list) or len(sink_nodes) == 0:
+        ok = False
+        failing.append("pw_top_missing_selected_sink_node")
+    if sb.get("checked") is True and sb.get("passed") is not True:
+        ok = False
+        failing.append("stream_binding_unverified")
+
     return {
         "status": "PASS" if ok else "FAIL",
         "detail": (
             f"{label} passed (mean={mc.get('mean_active_rms_dbfs')}dBFS, "
             f"p05={mc.get('p05_active_rms_dbfs')}dBFS, dropouts={mc.get('dropout_count_over_40ms')}, "
-            f"quanta={pw.get('observed_quanta')})"
+            f"quanta={pw.get('observed_quanta')}, stream_linked={sb.get('passed')})"
             if ok
             else f"{label} failed gates: {failing}"
         ),
@@ -622,6 +729,7 @@ def _pcm_subgate(label: str, pcm: dict[str, Any] | None) -> dict[str, Any]:
             "observed_rates": pw.get("observed_rates"),
             "chromium_err_delta": pw.get("chromium_err_delta"),
             "selected_sink_err_delta": pw.get("selected_sink_err_delta"),
+            "stream_binding_passed": sb.get("passed"),
         },
     }
 
@@ -675,18 +783,22 @@ def eval_host_pipewire_pcm(
     if not pw_48k_ok:
         all_ok = False
 
-    # Verify asset manifest SHA-256 digests from preflight
-    assets = (preflight or {}).get("artifacts", {}).get("asset_digests", {})
+    # Verify asset manifest SHA-256 digests from preflight (fail closed if < 36 assets!)
+    assets = _as_dict(_as_dict(_as_dict(preflight).get("artifacts")).get("asset_digests"))
     mismatched_assets = [
-        k for k, v in assets.items() if isinstance(v, dict) and v.get("matches_manifest") is False
+        k for k, v in assets.items() if isinstance(v, dict) and v.get("matches_manifest") is not True
     ]
-    asset_ok = len(mismatched_assets) == 0
+    asset_ok = len(assets) >= 36 and len(mismatched_assets) == 0
     subgates["asset_manifest_digests"] = {
         "status": "PASS" if asset_ok else "FAIL",
         "detail": (
             f"verified {len(assets)} audio/OST asset SHA-256 digests against manifests"
             if asset_ok
-            else f"SHA-256 mismatch on assets: {mismatched_assets[:10]}"
+            else (
+                f"incomplete audio/OST asset digests ({len(assets)}/36 expected)"
+                if len(assets) < 36
+                else f"SHA-256 mismatch or unverified assets: {mismatched_assets[:10]}"
+            )
         ),
     }
     if not asset_ok:
@@ -862,22 +974,33 @@ def main(argv: list[str] | None = None) -> int:
         and all(ev_classes[c]["status"] == "PASS" for c in EVIDENCE_CLASSES)
     )
 
-    chrom_pre = (preflight or {}).get("chromium", {})
-    art_pre = (preflight or {}).get("artifacts", {})
-    host_pre = (preflight or {}).get("host", {})
-    pw_pre = (preflight or {}).get("pipewire", {})
-    hypr_pre = (preflight or {}).get("hyprland", {})
+    chrom_pre = _as_dict(_as_dict(preflight).get("chromium"))
+    art_pre = _as_dict(_as_dict(preflight).get("artifacts"))
+    host_pre = _as_dict(_as_dict(preflight).get("host"))
+    pw_pre = _as_dict(_as_dict(preflight).get("pipewire"))
+    hypr_pre = _as_dict(_as_dict(preflight).get("hyprland"))
 
+    end_env = _as_dict(_as_dict(endurance).get("environment"))
+    flt_env = _as_dict(_as_dict(faults).get("environment"))
     browser_ver = (
-        (endurance or {}).get("browserVersion")
-        or (faults or {}).get("browserVersion")
+        _as_dict(endurance).get("browserVersion")
+        or end_env.get("browserVersion")
+        or _as_dict(faults).get("browserVersion")
+        or flt_env.get("browserVersion")
         or chrom_pre.get("version")
     )
+    if isinstance(browser_ver, dict):
+        browser_ver = str(browser_ver.get("product") or browser_ver.get("userAgent") or json.dumps(browser_ver))
     webgl_renderer = (
-        (endurance or {}).get("webglRenderer")
-        or (faults or {}).get("webglRenderer")
+        _as_dict(endurance).get("webglRenderer")
+        or end_env.get("webglRenderer")
+        or _as_dict(faults).get("webglRenderer")
+        or flt_env.get("webglRenderer")
     )
-    fixture_seed = (endurance or {}).get("seed") or (faults or {}).get("seed")
+    fixture_seed = _as_dict(endurance).get("seed") or _as_dict(faults).get("seed")
+    exec_pid = end_env.get("chromiumPid") or flt_env.get("chromiumPid")
+    exec_exe_path = end_env.get("executingExePath") or flt_env.get("executingExePath")
+    exec_exe_sha = end_env.get("executingExeSha256") or flt_env.get("executingExeSha256")
 
     now_iso = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     run_id = args.run_id or f"playtest-{dt.datetime.now(dt.timezone.utc).strftime('%Y%m%dT%H%M%SZ')}"
@@ -897,20 +1020,24 @@ def main(argv: list[str] | None = None) -> int:
         "open_gates": open_gates,
         "evidence_classes": ev_classes,
         "digests": {
-            "git_head": (preflight or {}).get("git_head"),
-            "git_dirty": (preflight or {}).get("git_dirty"),
+            "git_head": _as_dict(preflight).get("git_head"),
+            "git_dirty": _as_dict(preflight).get("git_dirty"),
             "site_root": args.site_root or art_pre.get("site_root", ""),
             "chromium_launcher_path": chrom_pre.get("launcher_path"),
             "chromium_launcher_sha256": chrom_pre.get("launcher_sha256"),
             "chromium_binary_path": chrom_pre.get("resolved_binary_path"),
             "chromium_binary_sha256": chrom_pre.get("resolved_binary_sha256"),
+            "chromium_executing_pid": int(exec_pid) if isinstance(exec_pid, int) else None,
+            "chromium_executing_exe_path": exec_exe_path,
+            "chromium_executing_exe_sha256": exec_exe_sha,
             "chromium_browser_version": browser_ver,
             "chromium_stale_running_detected": bool(chrom_pre.get("stale_running_detected", False)),
             "audio_manifest_sha256": art_pre.get("audio_manifest_sha256"),
             "ost_manifest_sha256": art_pre.get("ost_manifest_sha256"),
             "bundle_digests": art_pre.get("bundle_digests", {}),
+            "source_and_harness_digests": art_pre.get("source_and_harness_digests", {}),
             "asset_digests": art_pre.get("asset_digests", {}),
-            "tool_versions": (preflight or {}).get("tool_versions", {}),
+            "tool_versions": _as_dict(preflight).get("tool_versions", {}),
         },
         "environment": {
             "hostname": host_pre.get("hostname"),
@@ -921,9 +1048,10 @@ def main(argv: list[str] | None = None) -> int:
             "webgl_renderer": webgl_renderer,
             "fixture_seed": int(fixture_seed) if isinstance(fixture_seed, int) else None,
             "dwt_status": hypr_pre.get("dwt_verdict") or hypr_pre.get("dwt_status"),
+            "csp_scope": "http_response_headers_only_no_meta_csp_in_static_html",
             "memory_capped": bool(args.memory_capped),
             "pipewire_settings": pw_pre.get("settings", {}),
-            "preflight_warnings": (preflight or {}).get("warnings", []),
+            "preflight_warnings": _as_dict(preflight).get("warnings", []),
         },
         "layer_results": {
             "preflight": preflight,

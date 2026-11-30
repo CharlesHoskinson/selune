@@ -808,6 +808,11 @@ def inspect_artifacts(site_root: Path | None) -> dict[str, Any]:
             "asset_digests": {},
         }
 
+    bundle_root = (
+        site_root / "play"
+        if (site_root / "play" / "audio" / "manifest.json").is_file()
+        else site_root
+    )
     bundle_files = [
         "index.html",
         "main.js",
@@ -821,19 +826,22 @@ def inspect_artifacts(site_root: Path | None) -> dict[str, Any]:
     ]
     bundle_digests: dict[str, str | None] = {}
     for rel in bundle_files:
-        p = site_root / rel
+        p = bundle_root / rel
         if p.is_file():
             bundle_digests[rel] = sha256_file(p)
+    launcher_html = site_root / "selunecraft-launcher.html"
+    if launcher_html.is_file():
+        bundle_digests["selunecraft-launcher.html"] = sha256_file(launcher_html)
 
-    audio_manifest_path = site_root / "audio" / "manifest.json"
-    ost_manifest_path = site_root / "audio" / "ost" / "manifest.json"
+    audio_manifest_path = bundle_root / "audio" / "manifest.json"
+    ost_manifest_path = bundle_root / "audio" / "ost" / "manifest.json"
     audio_manifest_sha = sha256_file(audio_manifest_path) if audio_manifest_path.is_file() else None
     ost_manifest_sha = sha256_file(ost_manifest_path) if ost_manifest_path.is_file() else None
 
     asset_digests: dict[str, dict[str, Any]] = {}
     manifest_checks: list[tuple[Path, Path]] = [
-        (audio_manifest_path, site_root / "audio"),
-        (ost_manifest_path, site_root / "audio" / "ost"),
+        (audio_manifest_path, bundle_root / "audio"),
+        (ost_manifest_path, bundle_root / "audio" / "ost"),
     ]
     for mpath, base_dir in manifest_checks:
         if not mpath.is_file():
@@ -864,6 +872,45 @@ def inspect_artifacts(site_root: Path | None) -> dict[str, Any]:
                     ),
                 }
 
+    # Hash production MoonBit sources, formal specs, and live harness files for receipt provenance
+    game_dir = Path(__file__).resolve().parent.parent.parent
+    provenance_paths = [
+        "obligations.mars",
+        "spec/SOL-NAV-AUDIO-MODELING-SPEC.md",
+        "src/formal_kernels/audio_prove.mbt",
+        "src/formal_kernels/camera_prove.mbt",
+        "src/formal_kernels/nav_prove.mbt",
+        "src/formal_kernels/ost_sfx_prove.mbt",
+        "src/audio_kernel/mixer.mbt",
+        "src/audio_kernel/ost_state.mbt",
+        "src/render_math/camera.mbt",
+        "src/physics/physics.mbt",
+        "src/world/biomes.mbt",
+        "src/world/world.mbt",
+        "src/world/worldgen.mbt",
+        "src/web/bridge.mbt",
+        "src/web/browser_host.mbt",
+        "tests/live_harness/playtest_bot.mjs",
+        "tests/live_harness/fault_suite.mjs",
+        "tests/live_harness/analyze_pcm.py",
+        "tests/live_harness/verdict.py",
+        "tests/live_harness/preflight_host.py",
+        "tests/live_harness/pw_sink_capture.sh",
+        "tests/live_harness/run_live_playtest.sh",
+        "tests/live_harness/lib/cdp_driver.mjs",
+        "tests/live_harness/lib/sync_markers.mjs",
+        "tests/live_harness/lib/fixtures_server.mjs",
+    ]
+    source_and_harness_digests: dict[str, str | None] = {}
+    for rel in provenance_paths:
+        fp = game_dir / rel
+        if fp.is_file():
+            source_and_harness_digests[f"games/selunecraft/{rel}"] = sha256_file(fp)
+    spec_dir = game_dir / "spec"
+    if spec_dir.is_dir():
+        for qf in sorted(spec_dir.glob("*.qnt")):
+            source_and_harness_digests[f"games/selunecraft/spec/{qf.name}"] = sha256_file(qf)
+
     return {
         "site_root": str(site_root),
         "exists": True,
@@ -871,6 +918,7 @@ def inspect_artifacts(site_root: Path | None) -> dict[str, Any]:
         "audio_manifest_sha256": audio_manifest_sha,
         "ost_manifest_sha256": ost_manifest_sha,
         "asset_digests": asset_digests,
+        "source_and_harness_digests": source_and_harness_digests,
     }
 
 

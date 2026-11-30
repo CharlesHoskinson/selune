@@ -54,9 +54,13 @@ pub const MAX_PITCH : Double = 1.54
 
 pub const MIN_FOV_DEG : Double = 60.0
 
-pub const POINTER_LOCK_GRACE_MS : Double = 80.0
+pub const POINTER_LOCK_GRACE_CAP_PX : Double = 120.0
 
-pub const POINTER_LOCK_SPIKE_PX : Double = 180.0
+pub const POINTER_LOCK_GRACE_MS : Double = 180.0
+
+pub const POINTER_LOCK_SPIKE_PX : Double = 120.0
+
+pub const POINTER_LOCK_WARP_REJECT_PX : Double = 600.0
 
 pub const SPRINT_FOV_BOOST : Double = 5.0
 
@@ -74,11 +78,14 @@ pub fn look_forward(Double, Double) -> (Double, Double, Double)
 
 pub fn look_right(Double) -> (Double, Double, Double)
 
+pub fn wrap_yaw(Double) -> Double
+
 // Errors
 
 // Types and methods
 pub(all) struct CameraController {
   mut yaw : Double
+  mut unwrapped_yaw : Double
   mut pitch : Double
   mut target_yaw : Double
   mut target_pitch : Double
@@ -92,16 +99,20 @@ pub(all) struct CameraController {
   mut prev_on_ground : Bool
   mut drop_next_locked_move : Bool
   mut pointer_lock_grace_until_ms : Double
+  mut input_epoch : Int32
 }
 pub fn CameraController::add_look_radians(Self, Double, Double) -> Unit
 pub fn CameraController::apply_drag_delta(Self, Double, Double, Double, Bool) -> Bool
+pub fn CameraController::apply_drag_delta_in_epoch(Self, Double, Double, Double, Bool, Int32) -> Bool
 pub fn CameraController::apply_locked_mouse_delta(Self, Double, Double, Double, Double, Bool) -> Bool
+pub fn CameraController::apply_locked_mouse_delta_in_epoch(Self, Double, Double, Double, Double, Bool, Int32) -> Bool
 pub fn CameraController::build_matrices(Self, Double, Double, Double, Double, near? : Double, far? : Double) -> CameraMatrices
 pub fn CameraController::eye_position(Self, Double, Double, Double) -> (Double, Double, Double)
 pub fn CameraController::forward(Self) -> (Double, Double, Double)
 pub fn CameraController::new(yaw? : Double, pitch? : Double, base_fov_deg? : Double) -> Self
 pub fn CameraController::on_pointer_lock_acquired(Self, Double) -> Unit
 pub fn CameraController::on_pointer_lock_released(Self) -> Unit
+pub fn CameraController::reset_input_epoch(Self) -> (Int32, Bool, Bool)
 pub fn CameraController::right(Self) -> (Double, Double, Double)
 pub fn CameraController::set_angles(Self, Double, Double) -> Unit
 pub fn CameraController::set_base_fov(Self, Double) -> Unit

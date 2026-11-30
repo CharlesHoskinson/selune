@@ -26,7 +26,8 @@ pub(all) struct FallingBlockSpawn {
 
 ///|
 /// Full 7x7 chunk world (`112 x 48 x 112` = `602,112` voxels) with chunk-local
-/// `meta` + `light` bytes and bounded scheduled block-update queue.
+/// `meta` + `light` bytes, per-chunk monotonic voxel-edit generations, and bounded
+/// scheduled block-update queue.
 pub(all) struct World {
   seed : UInt64
   chunks : Array[Chunk]
@@ -34,6 +35,8 @@ pub(all) struct World {
   update_queue : Array[Int32]
   mut update_head : Int32
   update_queued : Map[Int32, Bool]
+  chunk_edit_gen : FixedArray[Int32]
+  mut voxel_edit_epoch : Int32
 }
 
 ///|
@@ -69,6 +72,17 @@ pub fn World::chunk_index(cx : Int32, cz : Int32) -> Int32 {
 ///|
 pub fn chunk_local_index(lx : Int32, y : Int32, lz : Int32) -> Int32 {
   (y << 8) | (lz << 4) | lx
+}
+
+///|
+///|
+/// Monotonically advances the world voxel-edit epoch and stamps `chunk_edit_gen[cidx]`
+/// so incremental dirty-chunk autosaves only hash chunks whose voxels actually changed.
+pub fn World::record_chunk_voxel_edit(self : World, cidx : Int32) -> Unit {
+  if cidx >= 0 && cidx < self.chunk_edit_gen.length() {
+    self.voxel_edit_epoch = self.voxel_edit_epoch + 1
+    self.chunk_edit_gen[cidx] = self.voxel_edit_epoch
+  }
 }
 
 ///|
@@ -220,6 +234,7 @@ pub fn World::set_block_with_meta(
   }
   self.chunks[idx].blocks[lidx] = id.to_byte()
   self.chunks[idx].meta[lidx] = m.to_byte()
+  self.record_chunk_voxel_edit(idx)
   self.mark_voxel_dirty(x, z)
   self.recompute_light_local(x, y, z, old_id, id, old_meta, m)
   // Schedule fluid/gravity updates when relevant blocks are edited or adjacent.
@@ -270,6 +285,7 @@ pub fn World::set_meta(
     return true
   }
   self.chunks[idx].meta[lidx] = m.to_byte()
+  self.record_chunk_voxel_edit(idx)
   self.mark_voxel_dirty(x, z)
   if block_emission_with_meta(id, old_meta) != block_emission_with_meta(id, m) {
     self.recompute_light_local(x, y, z, id, id, old_meta, m)
@@ -297,6 +313,7 @@ pub fn World::apply_saved_voxel(
   let lidx = chunk_local_index(lx, y, lz)
   self.chunks[cidx].blocks[lidx] = id.to_byte()
   self.chunks[cidx].meta[lidx] = (meta & 255).to_byte()
+  self.record_chunk_voxel_edit(cidx)
   self.mark_voxel_dirty(x, z)
   true
 }
@@ -519,19 +536,49 @@ pub fn World::clone_clean(self : World) -> World {
     update_queue: [],
     update_head: 0,
     update_queued: {},
+    chunk_edit_gen: self.chunk_edit_gen.copy(),
+    voxel_edit_epoch: self.voxel_edit_epoch,
   }
 }
 
 ///|
-/// Deterministic FNV-1a 64-bit digest over world seed, all 602,112 block IDs, and all 602,112 meta bytes (`SC2-010`, `SC2-014`).
+/// Deterministic FNV-1a 64-bit digest over a single chunk's 12,288 block IDs and
+/// 12,288 metadata bytes (`SC2-NAV-013`).
+pub fn World::chunk_hash(ch : Chunk) -> UInt64 {
+  let mut h : UInt64 = 14695981039346656037UL
+  let prime : UInt64 = 1099511628211UL
+  let blocks = ch.blocks
+  let meta = ch.meta
+  for i in 0..<CHUNK_VOXEL_COUNT {
+    h = (h ^ blocks[i].to_int().to_uint64()) * prime
+    h = (h ^ meta[i].to_int().to_uint64()) * prime
+  }
+  h
+}
+
+///|
+/// Folds the 49 independent per-chunk hashes with `seed` into the exact `World::world_hash`
+/// in O(49) operations, enabling O(dirty_chunks) incremental saves (`SC2-NAV-013`).
+pub fn World::fold_chunk_hashes(
+  seed : UInt64,
+  chunk_hashes : FixedArray[UInt64],
+) -> UInt64 {
+  let mut h : UInt64 = 14695981039346656037UL ^ seed
+  let prime : UInt64 = 1099511628211UL
+  for i in 0..<chunk_hashes.length() {
+    h = (h ^ chunk_hashes[i]) * prime
+  }
+  h
+}
+
+///|
+/// Deterministic FNV-1a 64-bit digest over world seed, all 602,112 block IDs, and
+/// all 602,112 meta bytes folded from independent per-chunk hashes (`SC2-010`, `SC2-014`, `SC2-NAV-013`).
 pub fn World::world_hash(self : World) -> UInt64 {
   let mut h : UInt64 = 14695981039346656037UL ^ self.seed
   let prime : UInt64 = 1099511628211UL
   for ch in self.chunks {
-    for i in 0..<CHUNK_VOXEL_COUNT {
-      h = (h ^ ch.blocks[i].to_int().to_uint64()) * prime
-      h = (h ^ ch.meta[i].to_int().to_uint64()) * prime
-    }
+    h = (h ^ World::chunk_hash(ch)) * prime
   }
   h
 }

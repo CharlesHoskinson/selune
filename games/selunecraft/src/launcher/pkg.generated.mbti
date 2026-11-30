@@ -1,0 +1,160 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/selunecraft/src/launcher"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const DEFAULT_BASE_URL : String = "web/index.html"
+
+pub const DEFAULT_DIFFICULTY : String = "moonmeadow"
+
+pub const DEFAULT_MODE : String = "survival"
+
+pub const DEFAULT_SEED : Int32 = 42
+
+pub const DEFAULT_TOD : String = "day"
+
+pub const MAX_SEED : Int32 = 2147483647
+
+pub const MIN_SEED : Int32 = 0
+
+pub const RANDOM_SEED_MIN : Int32 = 100
+
+pub const RANDOM_SEED_SPAN : Int32 = 999899
+
+pub const THEME_KEY : String = "selunecraft-launcher-theme"
+
+pub const THEME_MIDNIGHT : String = "midnight"
+
+pub const THEME_VELLUM : String = "vellum"
+
+pub fn build_launch_url(String, Int32, String, String, String, Bool) -> String
+
+pub fn clamp_seed(Int32) -> Int32
+
+pub fn clamp_seed_i64(Int64) -> Int32
+
+pub fn difficulty_label(String) -> String
+
+pub fn encode_query_component(String) -> String
+
+pub fn format_query_params(LauncherConfig) -> String
+
+pub fn is_preset_active(String, Int32) -> Bool
+
+pub fn lc_build_url(String, Int32, String, String, String, Bool) -> String
+
+pub fn lc_format_query(Int32, String, String, String, Bool) -> String
+
+pub fn lc_is_preset_active(String, Int32) -> Bool
+
+pub fn lc_normalize_theme(String) -> String
+
+pub fn lc_ost_catalog_json(String) -> String
+
+pub fn lc_ost_count() -> Int32
+
+pub fn lc_ost_ended() -> Int32
+
+pub fn lc_ost_format_time(Double) -> String
+
+pub fn lc_ost_select(Int32, Bool) -> Int32
+
+pub fn lc_ost_set_playing(Bool) -> Bool
+
+pub fn lc_ost_set_volume(Double) -> Double
+
+pub fn lc_ost_state_json(String) -> String
+
+pub fn lc_ost_step(Int32) -> Int32
+
+pub fn lc_ost_toggle_mute() -> Bool
+
+pub fn lc_ost_toggle_repeat() -> Bool
+
+pub fn lc_preset_seed(String, Double) -> Int32
+
+pub fn lc_sanitize_seed(String) -> Int32
+
+pub fn lc_stage_badge(Int32, String, String, String, Bool) -> String
+
+pub fn lc_theme_label(String) -> String
+
+pub fn lc_toggle_theme(String) -> String
+
+pub fn mode_label(String) -> String
+
+pub fn normalize_theme(String) -> String
+
+pub fn ost_catalog_json(String) -> String
+
+pub fn ost_clamp_index(Int32, Int32) -> Int32
+
+pub fn ost_clamp_volume(Double) -> Double
+
+pub fn ost_format_time(Double) -> String
+
+pub fn ost_state_json(String) -> String
+
+pub fn ost_tracks() -> Array[OstTrackInfo]
+
+pub fn preset_seed(String, Double) -> Int32
+
+pub fn resolve_base_url(String) -> String
+
+pub fn resolve_mode(String) -> String
+
+pub fn resolve_tod(String) -> String
+
+pub fn sanitize_seed(String) -> Int32
+
+pub fn stage_badge_text(Int32, String, String, String, Bool) -> String
+
+pub fn theme_button_label(String) -> String
+
+pub fn theme_is_vellum(String) -> Bool
+
+pub fn tod_label(String) -> String
+
+pub fn toggle_theme(String) -> String
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub struct LauncherConfig {
+  seed : Int32
+  mode : String
+  difficulty : String
+  tod : String
+  bench : Bool
+}
+pub fn LauncherConfig::default() -> Self
+pub fn LauncherConfig::new(Int32, String, String, String, Bool) -> Self
+
+pub struct OstPlayerState {
+  mut current_index : Int32
+  mut playing : Bool
+  mut repeat_one : Bool
+  mut volume : Double
+  mut muted : Bool
+}
+
+pub struct OstTrackInfo {
+  number : Int32
+  id : String
+  title : String
+  key_mode : String
+  bpm : Int32
+  duration_hint : String
+  context : String
+  chapter : String
+  filename : String
+  art_filename : String
+}
+
+// Type aliases
+
+// Traits

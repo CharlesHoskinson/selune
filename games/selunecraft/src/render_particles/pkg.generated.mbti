@@ -1,0 +1,97 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/selunecraft/src/render_particles"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const AMBIENT_DRAG : Double = 0.85
+
+pub const AMBIENT_GRAVITY : Double = -0.35
+
+pub const BREAK_BOUNCE : Double = 0.35
+
+pub const BREAK_DRAG : Double = 0.65
+
+pub const BREAK_GRAVITY : Double = 14.5
+
+pub const MAX_PARTICLES : Int32 = 512
+
+pub const PARTICLE_STRIDE : Int32 = 8
+
+pub const SPLASH_BOUNCE : Double = 0.25
+
+pub const SPLASH_BURST_COUNT : Int32 = 16
+
+pub const SPLASH_DRAG : Double = 1.35
+
+pub const SPLASH_GRAVITY : Double = 12.0
+
+pub fn block_particle_color(Int32) -> (Double, Double, Double)
+
+// Errors
+
+// Types and methods
+pub struct Particle {
+  mut active : Bool
+  mut kind : ParticleKind
+  mut x : Double
+  mut y : Double
+  mut z : Double
+  mut vx : Double
+  mut vy : Double
+  mut vz : Double
+  mut rx : Double
+  mut ry : Double
+  mut vrx : Double
+  mut vry : Double
+  mut size : Double
+  mut r : Double
+  mut g : Double
+  mut b : Double
+  mut base_alpha : Double
+  mut age : Double
+  mut life : Double
+  mut gravity : Double
+  mut drag : Double
+  mut bounce : Double
+  mut floor_y : Double
+  mut phase : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ParticleKind {
+  BlockBreak
+  WaterSplash
+  AmbientMote
+}
+
+pub struct ParticlePool {
+  slots : FixedArray[Particle]
+  mut write_cursor : Int32
+  mut active_count : Int32
+  rng : Xorshift64
+}
+pub fn ParticlePool::active_count(Self) -> Int32
+pub fn ParticlePool::capacity(Self) -> Int32
+pub fn ParticlePool::clear(Self) -> Unit
+pub fn ParticlePool::new(UInt64) -> Self
+pub fn ParticlePool::pack_gpu_buffer(Self) -> FixedArray[Double]
+pub fn ParticlePool::pack_gpu_buffer_into(Self, FixedArray[Double]) -> Int32
+pub fn ParticlePool::spawn_ambient_mote(Self, Double, Double, Double, Bool) -> Unit
+pub fn ParticlePool::spawn_break_burst(Self, Double, Double, Double, Int32, Int32) -> Unit
+pub fn ParticlePool::spawn_splash_burst(Self, Double, Double, Double) -> Unit
+pub fn ParticlePool::step(Self, Double) -> Unit
+
+pub struct Xorshift64 {
+  mut state : UInt64
+}
+pub fn Xorshift64::new(UInt64) -> Self
+pub fn Xorshift64::next_double(Self) -> Double
+pub fn Xorshift64::next_range(Self, Double, Double) -> Double
+pub fn Xorshift64::next_u64(Self) -> UInt64
+
+// Type aliases
+
+// Traits

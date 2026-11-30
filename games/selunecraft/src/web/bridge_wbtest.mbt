@@ -827,10 +827,80 @@ test "Audit3 P2-1: mc_view_proj_mat4 rejects Float32 overflow from finite 1e39 D
 test "Sol Seat 3: mc_cam_step applies full raw mouse look immediately with zero lag" {
   mc_cam_set_angles(0.0, 0.0)
   mc_cam_pointer_lock(true, 1000.0)
-  // First sample after lock is grace-dropped; second sample accepted
-  let _ = mc_cam_mouse_delta(0.0, 0.0, true, 1001.0, 1.0, false)
+  // SC2-NAV-012: zero packets do not spend first-nonzero guard; first nonzero in 180 ms grace is dropped, next nonzero accepted
+  assert_false(mc_cam_mouse_delta(0.0, 0.0, true, 1001.0, 1.0, false))
+  assert_false(mc_cam_mouse_delta(12.0, 4.0, true, 1050.0, 1.0, false))
   assert_true(mc_cam_mouse_delta(50.0, -20.0, true, 1090.0, 1.0, false))
   let _ = mc_cam_step(0.016, true, true, false, false, false, 4.0, 0.0, 72.0)
   assert_eq(mc_cam_yaw(), mc_cam_target_yaw())
   assert_eq(mc_cam_pitch(), mc_cam_target_pitch())
+}
+
+///|
+test "SOL-R1-01/02/06/08/12: deployed formal kernel exports, headroom plan, attempt-ID commit, and stale-epoch SFX expiry" {
+  // 1. mc_nav_lock_policy -> @formal_kernels.nav_lock_policy
+  assert_eq(mc_nav_lock_policy(false, false, false, false, 0, 0), 0)
+  assert_eq(mc_nav_lock_policy(true, false, false, true, 0, 0), 0)
+  assert_eq(mc_nav_lock_policy(true, false, false, false, 9, 0), 0)
+  assert_eq(mc_nav_lock_policy(true, false, false, false, 0, 500), 0)
+  assert_eq(mc_nav_lock_policy(true, false, false, false, 2, 0), 1)
+  assert_eq(mc_nav_lock_policy(true, true, true, false, 2, 0), 1)
+  assert_eq(mc_nav_lock_policy(true, true, false, false, 2, 0), 2)
+
+  // 2. mc_audio_reduce_event -> @formal_kernels.audio_reduce_event
+  assert_eq(mc_audio_reduce_event(5, 4, false, false, 1), 0) // stale attempt rejected
+  assert_eq(mc_audio_reduce_event(5, 5, false, false, 1), 1 | 4) // ctx running, deck unchanged
+  assert_eq(mc_audio_reduce_event(5, 5, true, false, 3), 1 | 2 | 4) // deck playing, ctx unchanged
+  assert_eq(mc_audio_reduce_event(5, 5, true, true, 4), 1 | 4) // deck stopped, ctx still running
+
+  // 3. mc_audio_probe_step -> @formal_kernels.audio_probe_step
+  assert_eq(mc_audio_probe_step(0, false, true, false, false), 0)
+  assert_eq(mc_audio_probe_step(2, true, true, false, false), 3 | 8) // 3rd zero triggers recovery
+  assert_eq(mc_audio_probe_step(2, true, true, false, true), 3) // recovery already tried -> bounded
+  assert_eq(mc_audio_probe_step(2, true, true, true, false), 0) // positive OST RMS resets
+
+  // 4. mc_audio_next_action -> @formal_kernels.audio_next_action
+  assert_eq(mc_audio_next_action(3, 5000, 3000, true, 0, 2), 0) // muted -> Off
+  assert_eq(mc_audio_next_action(3, 1000, 3000, false, 0, 2), 3) // pre-deadline preserves phase
+  assert_eq(mc_audio_next_action(3, 3000, 3000, false, 0, 2), 6) // deadline -> Retry
+  assert_eq(mc_audio_next_action(3, 3000, 3000, false, 2, 2), 1) // retries exhausted -> NeedsGesture
+
+  // 5. mc_audio_prompt_visible -> @formal_kernels.audio_prompt_visible
+  assert_false(mc_audio_prompt_visible(false, false, 1, false))
+  assert_false(mc_audio_prompt_visible(true, true, 1, false))
+  assert_true(mc_audio_prompt_visible(true, false, 4, false)) // DirectUnverified stays reachable
+  assert_true(mc_audio_prompt_visible(true, false, 5, false)) // Verified without signal stays reachable
+  assert_false(mc_audio_prompt_visible(true, false, 5, true)) // Verified + signal hides prompt
+
+  // 6. Normative headroom plan & equal-power fade weights
+  let hr = mc_audio_headroom_plan()
+  assert_true(hr.contains("\"limiterThresholdDb\":-1.5"))
+  assert_true(hr.contains("\"limiterRatio\":12"))
+  assert_true(hr.contains("\"valid\":true"))
+  let fw = mc_audio_fade_weights(0.5)
+  assert_eq(fw.length(), 2)
+
+  // 7. Authoritative measured LUFS + peak ceiling registration
+  let trim_quiet = mc_audio_register_cue_lufs(
+    "mine_wood", "mine_wood.mp3", "mining", "sfx", false, false, -15.0, -21.6, -2.8,
+  )
+  assert_true(trim_quiet > 0.0 && trim_quiet <= 0.95)
+
+  // 8. Frame/epoch listener validation & stale-epoch SFX queue expiration (`SOL-R1-08`)
+  let ep = mc_audio_advance_epoch(10)
+  mc_audio_begin_frame(42, ep)
+  let bad_pose = mc_audio_listener_pose_frame(
+    0.0 / 0.0, 18.0, 56.0, 0.0, 0.0, 42, ep,
+  )
+  assert_eq(bad_pose.get(0), 0.0F)
+  let ok_pose = mc_audio_listener_pose_frame(56.0, 18.0, 56.0, 0.0, 0.0, 42, ep)
+  assert_eq(ok_pose.get(0), 1.0F)
+  let q_res = mc_audio_admit_sfx(
+    9001, "combat_swing", 1000.0, false, 0.85, 1.0, false, 0.0, 0.0, 0.0,
+  )
+  assert_true(q_res.contains("\"disposition\":\"Queued\""))
+  // Advance epoch before AudioContext resumes -> queued stale-epoch SFX MUST expire!
+  ignore(mc_audio_advance_epoch(ep + 1))
+  let drained = mc_audio_drain_sfx(1050.0, true)
+  assert_true(drained.contains("\"disposition\":\"Expired\""))
 }

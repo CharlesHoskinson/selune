@@ -4,6 +4,18 @@ package "hoskinson/selunecraft/src/formal_kernels"
 // Values
 pub fn apply_pitch_step_mrad(Int32, Int32, Int32, Bool) -> Int32
 
+pub fn audio_next_action(Int32, Int32, Int32, Bool, Int32, Int32) -> Int32
+
+pub fn audio_probe_step(Int32, Bool, Bool, Bool, Bool) -> (Int32, Bool)
+
+pub fn audio_prompt_visible(Bool, Bool, Int32, Bool) -> Bool
+
+pub fn audio_reduce_event(Int32, Int32, Bool, Bool, Int32) -> (Bool, Bool, Bool)
+
+pub fn biome_hysteresis_step(Int32, Int32, Int32) -> Int32
+
+pub fn budgeted_slice_admit(Int32, Int32, Int32) -> (Int32, Bool)
+
 pub fn clamp_delta(Int32) -> Int32
 
 pub fn clamp_fov_deg(Int32) -> Int32
@@ -13,6 +25,8 @@ pub fn clamp_pitch_mrad(Int32) -> Int32
 pub fn clamp_volume_pct(Int32) -> Int32
 
 pub fn combat_mining_dispatch(Int32, Int32, Int32, Int32) -> (Int32, Int32, Int32)
+
+pub fn combined_mix_headroom_ok(Int32, Int32, Int32) -> (Int32, Bool)
 
 pub fn discovery_claim_step(Int32, Int32) -> (Int32, Int32, Int32)
 
@@ -24,13 +38,33 @@ pub fn effective_fov_deg(Int32, Bool) -> Int32
 
 pub fn effective_volume_pct(Int32, Bool) -> Int32
 
+pub fn equal_power_mix_envelope(Int32) -> (Int32, Int32)
+
+pub fn headroom_plan(Int32, Int32, Int32, Int32) -> (Int32, Int32, Bool)
+
 pub fn hostile_spawn_allowed(Int32, Int32, Int32, Int32, Bool, Int32, Int32) -> Bool
 
 pub fn in_shrine_sanctuary(Int32, Int32) -> Bool
 
+pub fn listener_sync_valid(Int32, Int32, Int32, Int32, Bool, Bool, Bool) -> (Bool, Bool)
+
 pub fn loot_pool_drain_step(Int32, Int32) -> (Int32, Int32)
 
 pub fn loot_pool_queue_step(Int32, Int32, Int32) -> (Int32, Int32)
+
+pub fn lufs_trim_delta(Int32, Int32) -> Int32
+
+pub fn nav_frame_heading(Int32, Int32, Int32, Int32, Int32, Bool, Int32, Int32) -> (Int32, Int32, Bool)
+
+pub fn nav_lock_policy(Bool, Bool, Bool, Bool, Int32, Int32) -> Int32
+
+pub fn nav_reset_epoch(Int32, Int32, Int32) -> (Int32, Int32, Int32, Bool, Bool)
+
+pub fn nav_zero_sample_step(Int32, Int32, Bool, Bool, Bool) -> (Int32, Int32, Bool, Bool)
+
+pub fn ost_single_flight(Int32, Int32, Int32, Bool, Int32) -> (Int32, Bool, Bool)
+
+pub fn ost_switch_allowed(Int32, Int32, Bool, Bool, Int32, Int32, Bool) -> Bool
 
 pub fn percentile_rank_index(Int32, Int32) -> Int32
 
@@ -46,6 +80,8 @@ pub fn ring_push_state(Int32, Int32) -> (Int32, Int32)
 
 pub fn sanctuary_allows_hostile_offset(Int32, Int32) -> Bool
 
+pub fn sfx_queue_step(Int32, Int32, Bool, Bool, Bool) -> (Int32, Int32)
+
 pub fn shrine_repair_step(Int32, Int32, Int32, Int32, Int32, Int32) -> (Int32, Int32, Int32)
 
 pub fn slot_ab_commit_step(Int32, Int32, Int32, Int32, Int32) -> (Int32, Int32, Int32)
@@ -53,6 +89,8 @@ pub fn slot_ab_commit_step(Int32, Int32, Int32, Int32, Int32) -> (Int32, Int32, 
 pub fn starroot_moonrise_step(Int32, Int32, Int32) -> Int32
 
 pub fn step_footstep_stride(Int32, Int32, Bool, Bool, Bool, Bool) -> (Int32, Bool)
+
+pub fn step_footstep_with_grace(Int32, Int32, Int32, Bool, Bool, Bool, Bool) -> (Int32, Int32, Bool)
 
 pub fn step_ost_track_index(Int32, Int32) -> Int32
 
@@ -63,6 +101,10 @@ pub fn step_spawn_grace_protection(Int32, Int32) -> (Int32, Bool)
 pub fn torch_support_index(Int32, Int32, Int32) -> Int32
 
 pub fn underwater_cutoff_hz(Bool) -> Int32
+
+pub fn validate_panner_coords_mm(Int32, Int32, Int32, Int32, Int32, Int32) -> Bool
+
+pub fn water_exit_clearance(Bool, Bool, Int32, Int32, Bool, Bool) -> (Int32, Bool)
 
 pub fn wrap_ost_track_index(Int32) -> Int32
 

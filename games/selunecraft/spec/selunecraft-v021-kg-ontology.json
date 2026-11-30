@@ -1,0 +1,2388 @@
+{
+  "ontology_version": 2,
+  "ranking_profile": "default",
+  "source_id": "selunecraft://v0.2.1/sol-spec",
+  "source_rev": "2aa69a7+post-land-live-r1",
+  "classes": [
+    {
+      "id": "Artifact"
+    },
+    {
+      "id": "SpecDocument",
+      "parent": "Artifact"
+    },
+    {
+      "id": "Requirement",
+      "parent": "Artifact"
+    },
+    {
+      "id": "NavRequirement",
+      "parent": "Requirement"
+    },
+    {
+      "id": "AudioRequirement",
+      "parent": "Requirement"
+    },
+    {
+      "id": "OstRequirement",
+      "parent": "Requirement"
+    },
+    {
+      "id": "SfxRequirement",
+      "parent": "Requirement"
+    },
+    {
+      "id": "FormalArtifact",
+      "parent": "Artifact"
+    },
+    {
+      "id": "QuintMachine",
+      "parent": "FormalArtifact"
+    },
+    {
+      "id": "MoonProveContract",
+      "parent": "FormalArtifact"
+    },
+    {
+      "id": "RuntimeModule",
+      "parent": "Artifact"
+    },
+    {
+      "id": "AudioCue",
+      "parent": "Artifact"
+    },
+    {
+      "id": "FaultScenario",
+      "parent": "Artifact"
+    },
+    {
+      "id": "EvidenceClass",
+      "parent": "Artifact"
+    },
+    {
+      "id": "AuditFinding",
+      "parent": "Artifact"
+    },
+    {
+      "id": "WorktreeCell",
+      "parent": "Artifact"
+    },
+    {
+      "id": "VerificationReceipt",
+      "parent": "Artifact"
+    }
+  ],
+  "disjoint": [
+    [
+      "NavRequirement",
+      "AudioRequirement"
+    ],
+    [
+      "NavRequirement",
+      "OstRequirement"
+    ],
+    [
+      "NavRequirement",
+      "SfxRequirement"
+    ],
+    [
+      "AudioRequirement",
+      "OstRequirement"
+    ],
+    [
+      "AudioRequirement",
+      "SfxRequirement"
+    ],
+    [
+      "OstRequirement",
+      "SfxRequirement"
+    ],
+    [
+      "QuintMachine",
+      "MoonProveContract"
+    ],
+    [
+      "WorktreeCell",
+      "AudioCue"
+    ]
+  ],
+  "relations": [
+    {
+      "name": "owns_module",
+      "domain": "WorktreeCell",
+      "range": "RuntimeModule"
+    },
+    {
+      "name": "owns_formal",
+      "domain": "WorktreeCell",
+      "range": "FormalArtifact"
+    },
+    {
+      "name": "implements_req",
+      "domain": "WorktreeCell",
+      "range": "Requirement"
+    },
+    {
+      "name": "models_req",
+      "domain": "QuintMachine",
+      "range": "Requirement"
+    },
+    {
+      "name": "proves_req",
+      "domain": "MoonProveContract",
+      "range": "Requirement"
+    },
+    {
+      "name": "called_by",
+      "domain": "MoonProveContract",
+      "range": "RuntimeModule"
+    },
+    {
+      "name": "addresses_finding",
+      "domain": "Requirement",
+      "range": "AuditFinding"
+    },
+    {
+      "name": "verifies_req",
+      "domain": "FaultScenario",
+      "range": "Requirement"
+    },
+    {
+      "name": "produces_evidence",
+      "domain": "FaultScenario",
+      "range": "EvidenceClass"
+    },
+    {
+      "name": "emits_cue",
+      "domain": "RuntimeModule",
+      "range": "AudioCue"
+    },
+    {
+      "name": "specifies",
+      "domain": "SpecDocument",
+      "range": "Requirement"
+    },
+    {
+      "rel": "verifies_evidence",
+      "domain": "VerificationReceipt",
+      "range": "EvidenceClass"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "spec:sol-v021",
+      "class_id": "SpecDocument",
+      "label": "SOL-NAV-AUDIO-MODELING-SPEC.md",
+      "props": {
+        "sha256": "b65bb31ac90f17df70fee2b6d750f6e1abbcd401861bcef94980930d7d5faf2d",
+        "version": "v0.2.1/v0.3.0",
+        "path": "games/selunecraft/spec/SOL-NAV-AUDIO-MODELING-SPEC.md"
+      }
+    },
+    {
+      "id": "spec:cell15-contracts",
+      "class_id": "SpecDocument",
+      "label": "CELL15-SHARED-CONTRACTS.md",
+      "props": {
+        "version": "v0.2.1",
+        "path": "games/selunecraft/spec/CELL15-SHARED-CONTRACTS.md"
+      }
+    },
+    {
+      "id": "find:shadow-arith",
+      "class_id": "AuditFinding",
+      "label": "Shadow Arithmetic (10/11 unused Z3 kernels, inverted LUFS sign, post-compressor 1.35 boost)"
+    },
+    {
+      "id": "find:before-chromium",
+      "class_id": "AuditFinding",
+      "label": "Before Chromium (Hyprland DWT 10376 drops, PixArt palm quirks, stale Chromium 153 binary)"
+    },
+    {
+      "id": "find:zombie-lock",
+      "class_id": "AuditFinding",
+      "label": "Wayland LIFETIME_ONESHOT Zombie Pointer Lock"
+    },
+    {
+      "id": "find:raw-warp",
+      "class_id": "AuditFinding",
+      "label": "Linux unadjustedMovement NOTIMPLEMENTED + 16-zero guard consumption + warp snaps"
+    },
+    {
+      "id": "find:focus-stalls",
+      "class_id": "AuditFinding",
+      "label": "Focusout stuck + SyncWorldSlots steal + 53-78ms 602k-voxel autosave + Early-Z discard"
+    },
+    {
+      "id": "find:water-combat",
+      "class_id": "AuditFinding",
+      "label": "Water-exit y=14.95 bank trap + leaked combat_press_locked + silent unlocked LMB"
+    },
+    {
+      "id": "find:autoplay-false-signal",
+      "class_id": "AuditFinding",
+      "label": "Split autoplay gates + fake Verified status + hidden direct-mode latch"
+    },
+    {
+      "id": "find:biome-ost-churn",
+      "class_id": "AuditFinding",
+      "label": "False y<18 cavern across 52.2% Canyon + dead last_switch_at_ms + 80MB decodeAudioData stalls"
+    },
+    {
+      "id": "find:silent-sfx",
+      "class_id": "AuditFinding",
+      "label": "Footsteps -21dB below OST + silent air swing + unregistered glance/telegraph + 4s stage-0 Marble silence"
+    },
+    {
+      "id": "find:spatial-pipewire",
+      "class_id": "AuditFinding",
+      "label": "Listener written after SFX (-23.6dB) + permanent stereo HRTF + 44.1kHz + PipeWire 1024/2048 resyncs"
+    },
+    {
+      "id": "req:SC2-NAV-001",
+      "class_id": "NavRequirement",
+      "label": "SC2-NAV-001"
+    },
+    {
+      "id": "req:SC2-NAV-002",
+      "class_id": "NavRequirement",
+      "label": "SC2-NAV-002"
+    },
+    {
+      "id": "req:SC2-NAV-003",
+      "class_id": "NavRequirement",
+      "label": "SC2-NAV-003"
+    },
+    {
+      "id": "req:SC2-NAV-004",
+      "class_id": "NavRequirement",
+      "label": "SC2-NAV-004"
+    },
+    {
+      "id": "req:SC2-NAV-005",
+      "class_id": "NavRequirement",
+      "label": "SC2-NAV-005"
+    },
+    {
+      "id": "req:SC2-NAV-006",
+      "class_id": "NavRequirement",
+      "label": "SC2-NAV-006"
+    },
+    {
+      "id": "req:SC2-NAV-007",
+      "class_id": "NavRequirement",
+      "label": "SC2-NAV-007"
+    },
+    {
+      "id": "req:SC2-NAV-008",
+      "class_id": "NavRequirement",
+      "label": "SC2-NAV-008"
+    },
+    {
+      "id": "req:SC2-NAV-009",
+      "class_id": "NavRequirement",
+      "label": "SC2-NAV-009"
+    },
+    {
+      "id": "req:SC2-NAV-010",
+      "class_id": "NavRequirement",
+      "label": "SC2-NAV-010"
+    },
+    {
+      "id": "req:SC2-NAV-011",
+      "class_id": "NavRequirement",
+      "label": "SC2-NAV-011"
+    },
+    {
+      "id": "req:SC2-NAV-012",
+      "class_id": "NavRequirement",
+      "label": "SC2-NAV-012"
+    },
+    {
+      "id": "req:SC2-NAV-013",
+      "class_id": "NavRequirement",
+      "label": "SC2-NAV-013"
+    },
+    {
+      "id": "req:SC2-AUD-001",
+      "class_id": "AudioRequirement",
+      "label": "SC2-AUD-001"
+    },
+    {
+      "id": "req:SC2-AUD-002",
+      "class_id": "AudioRequirement",
+      "label": "SC2-AUD-002"
+    },
+    {
+      "id": "req:SC2-AUD-003",
+      "class_id": "AudioRequirement",
+      "label": "SC2-AUD-003"
+    },
+    {
+      "id": "req:SC2-AUD-004",
+      "class_id": "AudioRequirement",
+      "label": "SC2-AUD-004"
+    },
+    {
+      "id": "req:SC2-AUD-005",
+      "class_id": "AudioRequirement",
+      "label": "SC2-AUD-005"
+    },
+    {
+      "id": "req:SC2-AUD-006",
+      "class_id": "AudioRequirement",
+      "label": "SC2-AUD-006"
+    },
+    {
+      "id": "req:SC2-AUD-007",
+      "class_id": "AudioRequirement",
+      "label": "SC2-AUD-007"
+    },
+    {
+      "id": "req:SC2-AUD-008",
+      "class_id": "AudioRequirement",
+      "label": "SC2-AUD-008"
+    },
+    {
+      "id": "req:SC2-AUD-009",
+      "class_id": "AudioRequirement",
+      "label": "SC2-AUD-009"
+    },
+    {
+      "id": "req:SC2-OST-001",
+      "class_id": "OstRequirement",
+      "label": "SC2-OST-001"
+    },
+    {
+      "id": "req:SC2-OST-002",
+      "class_id": "OstRequirement",
+      "label": "SC2-OST-002"
+    },
+    {
+      "id": "req:SC2-OST-003",
+      "class_id": "OstRequirement",
+      "label": "SC2-OST-003"
+    },
+    {
+      "id": "req:SC2-OST-004",
+      "class_id": "OstRequirement",
+      "label": "SC2-OST-004"
+    },
+    {
+      "id": "req:SC2-OST-005",
+      "class_id": "OstRequirement",
+      "label": "SC2-OST-005"
+    },
+    {
+      "id": "req:SC2-OST-006",
+      "class_id": "OstRequirement",
+      "label": "SC2-OST-006"
+    },
+    {
+      "id": "req:SC2-OST-007",
+      "class_id": "OstRequirement",
+      "label": "SC2-OST-007"
+    },
+    {
+      "id": "req:SC2-SFX-001",
+      "class_id": "SfxRequirement",
+      "label": "SC2-SFX-001"
+    },
+    {
+      "id": "req:SC2-SFX-002",
+      "class_id": "SfxRequirement",
+      "label": "SC2-SFX-002"
+    },
+    {
+      "id": "req:SC2-SFX-003",
+      "class_id": "SfxRequirement",
+      "label": "SC2-SFX-003"
+    },
+    {
+      "id": "req:SC2-SFX-004",
+      "class_id": "SfxRequirement",
+      "label": "SC2-SFX-004"
+    },
+    {
+      "id": "req:SC2-SFX-005",
+      "class_id": "SfxRequirement",
+      "label": "SC2-SFX-005"
+    },
+    {
+      "id": "req:SC2-SFX-006",
+      "class_id": "SfxRequirement",
+      "label": "SC2-SFX-006"
+    },
+    {
+      "id": "req:SC2-SFX-007",
+      "class_id": "SfxRequirement",
+      "label": "SC2-SFX-007"
+    },
+    {
+      "id": "qnt:navigation_and_input",
+      "class_id": "QuintMachine",
+      "label": "navigation_and_input.qnt (15 invs, 15 mutants)"
+    },
+    {
+      "id": "qnt:audio_autoplay_liveness",
+      "class_id": "QuintMachine",
+      "label": "audio_autoplay_liveness.qnt (8 invs, 8 mutants)"
+    },
+    {
+      "id": "qnt:ost_antichurn_and_transport",
+      "class_id": "QuintMachine",
+      "label": "ost_antichurn_and_transport.qnt (8 invs, 8 mutants)"
+    },
+    {
+      "id": "qnt:sfx_gain_and_liveness",
+      "class_id": "QuintMachine",
+      "label": "sfx_gain_and_liveness.qnt (9 invs, 9 mutants)"
+    },
+    {
+      "id": "mod:camera",
+      "class_id": "RuntimeModule",
+      "label": "src/render_math/camera.mbt"
+    },
+    {
+      "id": "mod:biomes",
+      "class_id": "RuntimeModule",
+      "label": "src/world/biomes.mbt"
+    },
+    {
+      "id": "mod:physics",
+      "class_id": "RuntimeModule",
+      "label": "src/physics/physics.mbt"
+    },
+    {
+      "id": "mod:ost_state",
+      "class_id": "RuntimeModule",
+      "label": "src/audio_kernel/ost_state.mbt"
+    },
+    {
+      "id": "mod:mixer",
+      "class_id": "RuntimeModule",
+      "label": "src/audio_kernel/mixer.mbt"
+    },
+    {
+      "id": "mod:entities",
+      "class_id": "RuntimeModule",
+      "label": "src/entities/entities.mbt"
+    },
+    {
+      "id": "mod:bridge",
+      "class_id": "RuntimeModule",
+      "label": "src/web/bridge.mbt"
+    },
+    {
+      "id": "mod:browser_host",
+      "class_id": "RuntimeModule",
+      "label": "src/web/browser_host.mbt"
+    },
+    {
+      "id": "mod:web_audio",
+      "class_id": "RuntimeModule",
+      "label": "web/audio.js"
+    },
+    {
+      "id": "mod:web_main",
+      "class_id": "RuntimeModule",
+      "label": "web/main.js"
+    },
+    {
+      "id": "mod:web_gl_ui",
+      "class_id": "RuntimeModule",
+      "label": "web/webgl.js + web/ui.js + launcher"
+    },
+    {
+      "id": "mod:live_harness_sh",
+      "class_id": "RuntimeModule",
+      "label": "tests/live_harness/{run_live_playtest,pw_sink_capture,analyze_pcm,preflight,verdict} + bin/selune"
+    },
+    {
+      "id": "mod:live_harness_cdp",
+      "class_id": "RuntimeModule",
+      "label": "tests/live_harness/{cdp_driver,playtest_bot,fault_suite}"
+    },
+    {
+      "id": "mod:verify_mbt",
+      "class_id": "RuntimeModule",
+      "label": "web/verify_mbt/verifier.mbt"
+    },
+    {
+      "id": "mp:clamp_pitch_mrad",
+      "class_id": "MoonProveContract",
+      "label": "clamp_pitch_mrad"
+    },
+    {
+      "id": "mp:clamp_delta",
+      "class_id": "MoonProveContract",
+      "label": "clamp_delta"
+    },
+    {
+      "id": "mp:apply_pitch_step_mrad",
+      "class_id": "MoonProveContract",
+      "label": "apply_pitch_step_mrad"
+    },
+    {
+      "id": "mp:clamp_fov_deg",
+      "class_id": "MoonProveContract",
+      "label": "clamp_fov_deg"
+    },
+    {
+      "id": "mp:effective_fov_deg",
+      "class_id": "MoonProveContract",
+      "label": "effective_fov_deg"
+    },
+    {
+      "id": "mp:nav_lock_policy",
+      "class_id": "MoonProveContract",
+      "label": "nav_lock_policy"
+    },
+    {
+      "id": "mp:nav_zero_sample_step",
+      "class_id": "MoonProveContract",
+      "label": "nav_zero_sample_step"
+    },
+    {
+      "id": "mp:nav_frame_heading",
+      "class_id": "MoonProveContract",
+      "label": "nav_frame_heading"
+    },
+    {
+      "id": "mp:nav_reset_epoch",
+      "class_id": "MoonProveContract",
+      "label": "nav_reset_epoch"
+    },
+    {
+      "id": "mp:budgeted_slice_admit",
+      "class_id": "MoonProveContract",
+      "label": "budgeted_slice_admit"
+    },
+    {
+      "id": "mp:water_exit_clearance",
+      "class_id": "MoonProveContract",
+      "label": "water_exit_clearance"
+    },
+    {
+      "id": "mp:clamp_volume_pct",
+      "class_id": "MoonProveContract",
+      "label": "clamp_volume_pct"
+    },
+    {
+      "id": "mp:effective_volume_pct",
+      "class_id": "MoonProveContract",
+      "label": "effective_volume_pct"
+    },
+    {
+      "id": "mp:underwater_cutoff_hz",
+      "class_id": "MoonProveContract",
+      "label": "underwater_cutoff_hz"
+    },
+    {
+      "id": "mp:step_footstep_stride",
+      "class_id": "MoonProveContract",
+      "label": "step_footstep_stride"
+    },
+    {
+      "id": "mp:wrap_ost_track_index",
+      "class_id": "MoonProveContract",
+      "label": "wrap_ost_track_index"
+    },
+    {
+      "id": "mp:step_ost_track_index",
+      "class_id": "MoonProveContract",
+      "label": "step_ost_track_index"
+    },
+    {
+      "id": "mp:audio_reduce_event",
+      "class_id": "MoonProveContract",
+      "label": "audio_reduce_event"
+    },
+    {
+      "id": "mp:audio_probe_step",
+      "class_id": "MoonProveContract",
+      "label": "audio_probe_step"
+    },
+    {
+      "id": "mp:audio_next_action",
+      "class_id": "MoonProveContract",
+      "label": "audio_next_action"
+    },
+    {
+      "id": "mp:audio_prompt_visible",
+      "class_id": "MoonProveContract",
+      "label": "audio_prompt_visible"
+    },
+    {
+      "id": "mp:ost_switch_allowed",
+      "class_id": "MoonProveContract",
+      "label": "ost_switch_allowed"
+    },
+    {
+      "id": "mp:biome_hysteresis_step",
+      "class_id": "MoonProveContract",
+      "label": "biome_hysteresis_step"
+    },
+    {
+      "id": "mp:ost_single_flight",
+      "class_id": "MoonProveContract",
+      "label": "ost_single_flight"
+    },
+    {
+      "id": "mp:equal_power_mix_envelope",
+      "class_id": "MoonProveContract",
+      "label": "equal_power_mix_envelope"
+    },
+    {
+      "id": "mp:lufs_trim_delta",
+      "class_id": "MoonProveContract",
+      "label": "lufs_trim_delta"
+    },
+    {
+      "id": "mp:headroom_plan",
+      "class_id": "MoonProveContract",
+      "label": "headroom_plan"
+    },
+    {
+      "id": "mp:step_footstep_with_grace",
+      "class_id": "MoonProveContract",
+      "label": "step_footstep_with_grace"
+    },
+    {
+      "id": "mp:validate_panner_coords_mm",
+      "class_id": "MoonProveContract",
+      "label": "validate_panner_coords_mm"
+    },
+    {
+      "id": "mp:listener_sync_valid",
+      "class_id": "MoonProveContract",
+      "label": "listener_sync_valid"
+    },
+    {
+      "id": "mp:sfx_queue_step",
+      "class_id": "MoonProveContract",
+      "label": "sfx_queue_step"
+    },
+    {
+      "id": "cue:step_grass",
+      "class_id": "AudioCue",
+      "label": "step_grass.mp3",
+      "props": {
+        "sample_rate_hz": 48000,
+        "spatial": false
+      }
+    },
+    {
+      "id": "cue:step_stone",
+      "class_id": "AudioCue",
+      "label": "step_stone.mp3",
+      "props": {
+        "sample_rate_hz": 48000,
+        "spatial": false
+      }
+    },
+    {
+      "id": "cue:step_sand",
+      "class_id": "AudioCue",
+      "label": "step_sand.mp3",
+      "props": {
+        "sample_rate_hz": 48000,
+        "spatial": false
+      }
+    },
+    {
+      "id": "cue:step_water",
+      "class_id": "AudioCue",
+      "label": "step_water.mp3",
+      "props": {
+        "sample_rate_hz": 48000,
+        "spatial": false
+      }
+    },
+    {
+      "id": "cue:mine_stone",
+      "class_id": "AudioCue",
+      "label": "mine_stone.mp3",
+      "props": {
+        "sample_rate_hz": 48000,
+        "spatial": false
+      }
+    },
+    {
+      "id": "cue:mine_wood",
+      "class_id": "AudioCue",
+      "label": "mine_wood.mp3",
+      "props": {
+        "sample_rate_hz": 48000,
+        "spatial": false
+      }
+    },
+    {
+      "id": "cue:mine_crystal",
+      "class_id": "AudioCue",
+      "label": "mine_crystal.mp3",
+      "props": {
+        "sample_rate_hz": 48000,
+        "spatial": false
+      }
+    },
+    {
+      "id": "cue:place_block",
+      "class_id": "AudioCue",
+      "label": "place_block.mp3",
+      "props": {
+        "sample_rate_hz": 48000,
+        "spatial": false
+      }
+    },
+    {
+      "id": "cue:combat_swing",
+      "class_id": "AudioCue",
+      "label": "combat_swing.mp3",
+      "props": {
+        "sample_rate_hz": 48000,
+        "spatial": false
+      }
+    },
+    {
+      "id": "cue:combat_glance",
+      "class_id": "AudioCue",
+      "label": "combat_glance.mp3",
+      "props": {
+        "sample_rate_hz": 48000,
+        "spatial": false
+      }
+    },
+    {
+      "id": "cue:hurt_impact",
+      "class_id": "AudioCue",
+      "label": "hurt_impact.mp3",
+      "props": {
+        "sample_rate_hz": 48000,
+        "spatial": false
+      }
+    },
+    {
+      "id": "cue:eat_food",
+      "class_id": "AudioCue",
+      "label": "eat_food.mp3",
+      "props": {
+        "sample_rate_hz": 48000,
+        "spatial": false
+      }
+    },
+    {
+      "id": "cue:craft_anvil",
+      "class_id": "AudioCue",
+      "label": "craft_anvil.mp3",
+      "props": {
+        "sample_rate_hz": 48000,
+        "spatial": false
+      }
+    },
+    {
+      "id": "cue:smelt_fire",
+      "class_id": "AudioCue",
+      "label": "smelt_fire.mp3",
+      "props": {
+        "sample_rate_hz": 48000,
+        "spatial": false
+      }
+    },
+    {
+      "id": "cue:chest_open",
+      "class_id": "AudioCue",
+      "label": "chest_open.mp3",
+      "props": {
+        "sample_rate_hz": 48000,
+        "spatial": false
+      }
+    },
+    {
+      "id": "cue:shrine_chime",
+      "class_id": "AudioCue",
+      "label": "shrine_chime.mp3",
+      "props": {
+        "sample_rate_hz": 48000,
+        "spatial": false
+      }
+    },
+    {
+      "id": "cue:splash_water",
+      "class_id": "AudioCue",
+      "label": "splash_water.mp3",
+      "props": {
+        "sample_rate_hz": 48000,
+        "spatial": false
+      }
+    },
+    {
+      "id": "cue:ui_click",
+      "class_id": "AudioCue",
+      "label": "ui_click.mp3",
+      "props": {
+        "sample_rate_hz": 48000,
+        "spatial": false
+      }
+    },
+    {
+      "id": "cue:mob_slime",
+      "class_id": "AudioCue",
+      "label": "mob_slime.mp3",
+      "props": {
+        "sample_rate_hz": 48000,
+        "spatial": true
+      }
+    },
+    {
+      "id": "cue:mob_stalker",
+      "class_id": "AudioCue",
+      "label": "mob_stalker.mp3",
+      "props": {
+        "sample_rate_hz": 48000,
+        "spatial": true
+      }
+    },
+    {
+      "id": "cue:stalker_telegraph",
+      "class_id": "AudioCue",
+      "label": "stalker_telegraph.mp3",
+      "props": {
+        "sample_rate_hz": 48000,
+        "spatial": true
+      }
+    },
+    {
+      "id": "cue:amb_shrine_hum",
+      "class_id": "AudioCue",
+      "label": "amb_shrine_hum.mp3",
+      "props": {
+        "sample_rate_hz": 48000,
+        "spatial": true
+      }
+    },
+    {
+      "id": "cue:amb_wind_meadow",
+      "class_id": "AudioCue",
+      "label": "amb_wind_meadow.mp3",
+      "props": {
+        "sample_rate_hz": 48000,
+        "spatial": false
+      }
+    },
+    {
+      "id": "cue:amb_cave_depths",
+      "class_id": "AudioCue",
+      "label": "amb_cave_depths.mp3",
+      "props": {
+        "sample_rate_hz": 48000,
+        "spatial": false
+      }
+    },
+    {
+      "id": "cue:music_day_meadow",
+      "class_id": "AudioCue",
+      "label": "music_day_meadow.mp3",
+      "props": {
+        "sample_rate_hz": 48000,
+        "spatial": false
+      }
+    },
+    {
+      "id": "cue:music_astral_midnight",
+      "class_id": "AudioCue",
+      "label": "music_astral_midnight.mp3",
+      "props": {
+        "sample_rate_hz": 48000,
+        "spatial": false
+      }
+    },
+    {
+      "id": "ev:reducer_injection",
+      "class_id": "EvidenceClass",
+      "label": "reducer_injection"
+    },
+    {
+      "id": "ev:trusted_chromium_input",
+      "class_id": "EvidenceClass",
+      "label": "trusted_chromium_input"
+    },
+    {
+      "id": "ev:physical_host_input",
+      "class_id": "EvidenceClass",
+      "label": "physical_host_input"
+    },
+    {
+      "id": "ev:in_page_audio_meter",
+      "class_id": "EvidenceClass",
+      "label": "in_page_audio_meter"
+    },
+    {
+      "id": "ev:host_pipewire_pcm",
+      "class_id": "EvidenceClass",
+      "label": "host_pipewire_pcm"
+    },
+    {
+      "id": "fault:F1",
+      "class_id": "FaultScenario",
+      "label": "F1 Strict Autoplay Negative Control"
+    },
+    {
+      "id": "fault:F2",
+      "class_id": "FaultScenario",
+      "label": "F2 Manifest Delay 6500ms Activation Expiry"
+    },
+    {
+      "id": "fault:F3",
+      "class_id": "FaultScenario",
+      "label": "F3 Manifest 404 vs Album Metadata Failure"
+    },
+    {
+      "id": "fault:F4",
+      "class_id": "FaultScenario",
+      "label": "F4 Deck NotAllowedError While SFX Running"
+    },
+    {
+      "id": "fault:F5",
+      "class_id": "FaultScenario",
+      "label": "F5 Routed Zero-Signal Fixture & P0 Stall Recovery"
+    },
+    {
+      "id": "fault:F6",
+      "class_id": "FaultScenario",
+      "label": "F6 Stale Attempt A After B & Single-Flight 100ms Ticks"
+    },
+    {
+      "id": "fault:F7",
+      "class_id": "FaultScenario",
+      "label": "F7 Raw NotSupported, Escape 1250ms, 16-Zero & Zombie Lock"
+    },
+    {
+      "id": "fault:F8",
+      "class_id": "FaultScenario",
+      "label": "F8 Ownership Loss Modal/Focusout/Blur/Iframe Exit"
+    },
+    {
+      "id": "fault:F9",
+      "class_id": "FaultScenario",
+      "label": "F9 Pointer Stall 1.5s Hint & Explicit Mute"
+    },
+    {
+      "id": "cell:01",
+      "class_id": "WorktreeCell",
+      "label": "Cell 01: Nav & Budget moon prove Kernels",
+      "props": {
+        "cell_id": "c-f7636645b1e8"
+      }
+    },
+    {
+      "id": "cell:02",
+      "class_id": "WorktreeCell",
+      "label": "Cell 02: Audio & OST moon prove Kernels",
+      "props": {
+        "cell_id": "c-80703c57f29c"
+      }
+    },
+    {
+      "id": "cell:03",
+      "class_id": "WorktreeCell",
+      "label": "Cell 03: Camera, Biomes & Water-Exit Physics",
+      "props": {
+        "cell_id": "c-fd609ef9ea4f"
+      }
+    },
+    {
+      "id": "cell:04",
+      "class_id": "WorktreeCell",
+      "label": "Cell 04: MoonBit OST Anti-Churn Director",
+      "props": {
+        "cell_id": "c-f9f1ee60be9c"
+      }
+    },
+    {
+      "id": "cell:05",
+      "class_id": "WorktreeCell",
+      "label": "Cell 05: SFX Mixer, Headroom & Entities",
+      "props": {
+        "cell_id": "c-63fe6748fd95"
+      }
+    },
+    {
+      "id": "cell:06",
+      "class_id": "WorktreeCell",
+      "label": "Cell 06: MoonBit Bridge & Keyboard Input",
+      "props": {
+        "cell_id": "c-9373b6c12064"
+      }
+    },
+    {
+      "id": "cell:07",
+      "class_id": "WorktreeCell",
+      "label": "Cell 07: Host Autosave, Focus & Menu Widgets",
+      "props": {
+        "cell_id": "c-dd2d55910901"
+      }
+    },
+    {
+      "id": "cell:08",
+      "class_id": "WorktreeCell",
+      "label": "Cell 08: Web Audio Engine & 26-Cue Manifest",
+      "props": {
+        "cell_id": "c-4fff7651f553"
+      }
+    },
+    {
+      "id": "cell:09",
+      "class_id": "WorktreeCell",
+      "label": "Cell 09: Web Input, Zombie Lock & Main Loop",
+      "props": {
+        "cell_id": "c-462f10b01cb8"
+      }
+    },
+    {
+      "id": "cell:10",
+      "class_id": "WorktreeCell",
+      "label": "Cell 10: WebGL Early-Z, UI Diff & Launcher",
+      "props": {
+        "cell_id": "c-01eb487aa4c9"
+      }
+    },
+    {
+      "id": "cell:11",
+      "class_id": "WorktreeCell",
+      "label": "Cell 11: Live Harness DSP, Preflight & CLI",
+      "props": {
+        "cell_id": "c-21f46f612f0d"
+      }
+    },
+    {
+      "id": "cell:12",
+      "class_id": "WorktreeCell",
+      "label": "Cell 12: Live Harness CDP Bot & F1-F9 Suite",
+      "props": {
+        "cell_id": "c-7f2f3139f0d8"
+      }
+    },
+    {
+      "id": "cell:13",
+      "class_id": "WorktreeCell",
+      "label": "Cell 13: DrWatt Reqs & Nav Quint + 15 Mutants",
+      "props": {
+        "cell_id": "c-2abce35aff57"
+      }
+    },
+    {
+      "id": "cell:14",
+      "class_id": "WorktreeCell",
+      "label": "Cell 14: Audio & OST Quint + 16 Mutants",
+      "props": {
+        "cell_id": "c-c0e526c37387"
+      }
+    },
+    {
+      "id": "cell:15",
+      "class_id": "WorktreeCell",
+      "label": "Cell 15: SFX Quint + 9 Mutants & verify_mbt",
+      "props": {
+        "cell_id": "c-c1b246fb4512"
+      }
+    },
+    {
+      "id": "rcpt:live-host-r1",
+      "class_id": "VerificationReceipt",
+      "label": "Tier-3 Live Host Playtest Receipt r1 (PASS exit=0, 1024+2048 PipeWire + RTX GPU + F1-F9)",
+      "props": {
+        "artifact_path": "games/selunecraft/audit/live-playtest-host-receipt-r1.json",
+        "sha256": "f5f6dbfd9f7c478882086dc792a260eaa8822a59d8848e2aec097ecbbe29c00b",
+        "overall_verdict": "PASS",
+        "gpu_p95_ms": 10.4,
+        "gpu_p99_ms": 11.0,
+        "gpu_max_ms": 48.4,
+        "pcm_1024_clip": 0,
+        "pcm_2048_clip": 0,
+        "pcm_1024_dropouts": 0,
+        "pcm_2048_dropouts": 0,
+        "pcm_sync_err_ms": 0.0,
+        "faults_passed": 9,
+        "assets_verified": 36,
+        "physical_host_input": "OPEN_HOST_REQUIRED"
+      }
+    },
+    {
+      "id": "rcpt:moon-prove-52x2",
+      "class_id": "VerificationReceipt",
+      "label": "moon prove formal_kernels Receipt (52/52 default + 52/52 machine-int)",
+      "props": {
+        "artifact_path": "games/selunecraft/src/formal_kernels/moon-prove.receipt.txt",
+        "sha256": "daac7445b36fe15169581e189cf0c3e4c120f672bab6924ac482e1edb7c9429b",
+        "default_goals": 52,
+        "machine_int_goals": 52,
+        "warnings": 0
+      }
+    },
+    {
+      "id": "rcpt:mars-110-rows",
+      "class_id": "VerificationReceipt",
+      "label": "MARS 1.0 Ledger SeluneCraftV2 (110 rows, 62 verified x-code-pin bindings, 0 diagnostics)",
+      "props": {
+        "artifact_path": "games/selunecraft/obligations.mars",
+        "sha256": "5a40e0c13f63aacf86982d1e17d0ade853c1b452afc7f3e93a5c16bd535c4c4b",
+        "rows": 110,
+        "code_pins_verified": 62,
+        "diagnostics": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "src": "spec:sol-v021",
+      "dst": "req:SC2-NAV-001",
+      "rel": "specifies"
+    },
+    {
+      "src": "spec:sol-v021",
+      "dst": "req:SC2-NAV-002",
+      "rel": "specifies"
+    },
+    {
+      "src": "spec:sol-v021",
+      "dst": "req:SC2-NAV-003",
+      "rel": "specifies"
+    },
+    {
+      "src": "spec:sol-v021",
+      "dst": "req:SC2-NAV-004",
+      "rel": "specifies"
+    },
+    {
+      "src": "spec:sol-v021",
+      "dst": "req:SC2-NAV-005",
+      "rel": "specifies"
+    },
+    {
+      "src": "spec:sol-v021",
+      "dst": "req:SC2-NAV-006",
+      "rel": "specifies"
+    },
+    {
+      "src": "spec:sol-v021",
+      "dst": "req:SC2-NAV-007",
+      "rel": "specifies"
+    },
+    {
+      "src": "spec:sol-v021",
+      "dst": "req:SC2-NAV-008",
+      "rel": "specifies"
+    },
+    {
+      "src": "spec:sol-v021",
+      "dst": "req:SC2-NAV-009",
+      "rel": "specifies"
+    },
+    {
+      "src": "spec:sol-v021",
+      "dst": "req:SC2-NAV-010",
+      "rel": "specifies"
+    },
+    {
+      "src": "spec:sol-v021",
+      "dst": "req:SC2-NAV-011",
+      "rel": "specifies"
+    },
+    {
+      "src": "spec:sol-v021",
+      "dst": "req:SC2-NAV-012",
+      "rel": "specifies"
+    },
+    {
+      "src": "spec:sol-v021",
+      "dst": "req:SC2-NAV-013",
+      "rel": "specifies"
+    },
+    {
+      "src": "spec:sol-v021",
+      "dst": "req:SC2-AUD-001",
+      "rel": "specifies"
+    },
+    {
+      "src": "spec:sol-v021",
+      "dst": "req:SC2-AUD-002",
+      "rel": "specifies"
+    },
+    {
+      "src": "spec:sol-v021",
+      "dst": "req:SC2-AUD-003",
+      "rel": "specifies"
+    },
+    {
+      "src": "spec:sol-v021",
+      "dst": "req:SC2-AUD-004",
+      "rel": "specifies"
+    },
+    {
+      "src": "spec:sol-v021",
+      "dst": "req:SC2-AUD-005",
+      "rel": "specifies"
+    },
+    {
+      "src": "spec:sol-v021",
+      "dst": "req:SC2-AUD-006",
+      "rel": "specifies"
+    },
+    {
+      "src": "spec:sol-v021",
+      "dst": "req:SC2-AUD-007",
+      "rel": "specifies"
+    },
+    {
+      "src": "spec:sol-v021",
+      "dst": "req:SC2-AUD-008",
+      "rel": "specifies"
+    },
+    {
+      "src": "spec:sol-v021",
+      "dst": "req:SC2-AUD-009",
+      "rel": "specifies"
+    },
+    {
+      "src": "spec:sol-v021",
+      "dst": "req:SC2-OST-001",
+      "rel": "specifies"
+    },
+    {
+      "src": "spec:sol-v021",
+      "dst": "req:SC2-OST-002",
+      "rel": "specifies"
+    },
+    {
+      "src": "spec:sol-v021",
+      "dst": "req:SC2-OST-003",
+      "rel": "specifies"
+    },
+    {
+      "src": "spec:sol-v021",
+      "dst": "req:SC2-OST-004",
+      "rel": "specifies"
+    },
+    {
+      "src": "spec:sol-v021",
+      "dst": "req:SC2-OST-005",
+      "rel": "specifies"
+    },
+    {
+      "src": "spec:sol-v021",
+      "dst": "req:SC2-OST-006",
+      "rel": "specifies"
+    },
+    {
+      "src": "spec:sol-v021",
+      "dst": "req:SC2-OST-007",
+      "rel": "specifies"
+    },
+    {
+      "src": "spec:sol-v021",
+      "dst": "req:SC2-SFX-001",
+      "rel": "specifies"
+    },
+    {
+      "src": "spec:sol-v021",
+      "dst": "req:SC2-SFX-002",
+      "rel": "specifies"
+    },
+    {
+      "src": "spec:sol-v021",
+      "dst": "req:SC2-SFX-003",
+      "rel": "specifies"
+    },
+    {
+      "src": "spec:sol-v021",
+      "dst": "req:SC2-SFX-004",
+      "rel": "specifies"
+    },
+    {
+      "src": "spec:sol-v021",
+      "dst": "req:SC2-SFX-005",
+      "rel": "specifies"
+    },
+    {
+      "src": "spec:sol-v021",
+      "dst": "req:SC2-SFX-006",
+      "rel": "specifies"
+    },
+    {
+      "src": "spec:sol-v021",
+      "dst": "req:SC2-SFX-007",
+      "rel": "specifies"
+    },
+    {
+      "src": "req:SC2-SFX-005",
+      "dst": "find:shadow-arith",
+      "rel": "addresses_finding"
+    },
+    {
+      "src": "req:SC2-NAV-009",
+      "dst": "find:shadow-arith",
+      "rel": "addresses_finding"
+    },
+    {
+      "src": "req:SC2-NAV-006",
+      "dst": "find:before-chromium",
+      "rel": "addresses_finding"
+    },
+    {
+      "src": "req:SC2-NAV-010",
+      "dst": "find:zombie-lock",
+      "rel": "addresses_finding"
+    },
+    {
+      "src": "req:SC2-NAV-011",
+      "dst": "find:raw-warp",
+      "rel": "addresses_finding"
+    },
+    {
+      "src": "req:SC2-NAV-012",
+      "dst": "find:raw-warp",
+      "rel": "addresses_finding"
+    },
+    {
+      "src": "req:SC2-NAV-013",
+      "dst": "find:focus-stalls",
+      "rel": "addresses_finding"
+    },
+    {
+      "src": "req:SC2-NAV-013",
+      "dst": "find:water-combat",
+      "rel": "addresses_finding"
+    },
+    {
+      "src": "req:SC2-AUD-001",
+      "dst": "find:autoplay-false-signal",
+      "rel": "addresses_finding"
+    },
+    {
+      "src": "req:SC2-AUD-007",
+      "dst": "find:autoplay-false-signal",
+      "rel": "addresses_finding"
+    },
+    {
+      "src": "req:SC2-OST-001",
+      "dst": "find:biome-ost-churn",
+      "rel": "addresses_finding"
+    },
+    {
+      "src": "req:SC2-OST-003",
+      "dst": "find:biome-ost-churn",
+      "rel": "addresses_finding"
+    },
+    {
+      "src": "req:SC2-OST-006",
+      "dst": "find:biome-ost-churn",
+      "rel": "addresses_finding"
+    },
+    {
+      "src": "req:SC2-SFX-001",
+      "dst": "find:silent-sfx",
+      "rel": "addresses_finding"
+    },
+    {
+      "src": "req:SC2-SFX-002",
+      "dst": "find:silent-sfx",
+      "rel": "addresses_finding"
+    },
+    {
+      "src": "req:SC2-SFX-003",
+      "dst": "find:silent-sfx",
+      "rel": "addresses_finding"
+    },
+    {
+      "src": "req:SC2-SFX-006",
+      "dst": "find:spatial-pipewire",
+      "rel": "addresses_finding"
+    },
+    {
+      "src": "qnt:navigation_and_input",
+      "dst": "req:SC2-NAV-001",
+      "rel": "models_req"
+    },
+    {
+      "src": "qnt:navigation_and_input",
+      "dst": "req:SC2-NAV-002",
+      "rel": "models_req"
+    },
+    {
+      "src": "qnt:navigation_and_input",
+      "dst": "req:SC2-NAV-003",
+      "rel": "models_req"
+    },
+    {
+      "src": "qnt:navigation_and_input",
+      "dst": "req:SC2-NAV-004",
+      "rel": "models_req"
+    },
+    {
+      "src": "qnt:navigation_and_input",
+      "dst": "req:SC2-NAV-005",
+      "rel": "models_req"
+    },
+    {
+      "src": "qnt:navigation_and_input",
+      "dst": "req:SC2-NAV-006",
+      "rel": "models_req"
+    },
+    {
+      "src": "qnt:navigation_and_input",
+      "dst": "req:SC2-NAV-007",
+      "rel": "models_req"
+    },
+    {
+      "src": "qnt:navigation_and_input",
+      "dst": "req:SC2-NAV-008",
+      "rel": "models_req"
+    },
+    {
+      "src": "qnt:navigation_and_input",
+      "dst": "req:SC2-NAV-009",
+      "rel": "models_req"
+    },
+    {
+      "src": "qnt:navigation_and_input",
+      "dst": "req:SC2-NAV-010",
+      "rel": "models_req"
+    },
+    {
+      "src": "qnt:navigation_and_input",
+      "dst": "req:SC2-NAV-011",
+      "rel": "models_req"
+    },
+    {
+      "src": "qnt:navigation_and_input",
+      "dst": "req:SC2-NAV-012",
+      "rel": "models_req"
+    },
+    {
+      "src": "qnt:navigation_and_input",
+      "dst": "req:SC2-NAV-013",
+      "rel": "models_req"
+    },
+    {
+      "src": "qnt:audio_autoplay_liveness",
+      "dst": "req:SC2-AUD-001",
+      "rel": "models_req"
+    },
+    {
+      "src": "qnt:audio_autoplay_liveness",
+      "dst": "req:SC2-AUD-002",
+      "rel": "models_req"
+    },
+    {
+      "src": "qnt:audio_autoplay_liveness",
+      "dst": "req:SC2-AUD-003",
+      "rel": "models_req"
+    },
+    {
+      "src": "qnt:audio_autoplay_liveness",
+      "dst": "req:SC2-AUD-004",
+      "rel": "models_req"
+    },
+    {
+      "src": "qnt:audio_autoplay_liveness",
+      "dst": "req:SC2-AUD-005",
+      "rel": "models_req"
+    },
+    {
+      "src": "qnt:audio_autoplay_liveness",
+      "dst": "req:SC2-AUD-006",
+      "rel": "models_req"
+    },
+    {
+      "src": "qnt:audio_autoplay_liveness",
+      "dst": "req:SC2-AUD-007",
+      "rel": "models_req"
+    },
+    {
+      "src": "qnt:audio_autoplay_liveness",
+      "dst": "req:SC2-AUD-008",
+      "rel": "models_req"
+    },
+    {
+      "src": "qnt:audio_autoplay_liveness",
+      "dst": "req:SC2-AUD-009",
+      "rel": "models_req"
+    },
+    {
+      "src": "qnt:ost_antichurn_and_transport",
+      "dst": "req:SC2-OST-001",
+      "rel": "models_req"
+    },
+    {
+      "src": "qnt:ost_antichurn_and_transport",
+      "dst": "req:SC2-OST-002",
+      "rel": "models_req"
+    },
+    {
+      "src": "qnt:ost_antichurn_and_transport",
+      "dst": "req:SC2-OST-003",
+      "rel": "models_req"
+    },
+    {
+      "src": "qnt:ost_antichurn_and_transport",
+      "dst": "req:SC2-OST-004",
+      "rel": "models_req"
+    },
+    {
+      "src": "qnt:ost_antichurn_and_transport",
+      "dst": "req:SC2-OST-005",
+      "rel": "models_req"
+    },
+    {
+      "src": "qnt:ost_antichurn_and_transport",
+      "dst": "req:SC2-OST-006",
+      "rel": "models_req"
+    },
+    {
+      "src": "qnt:ost_antichurn_and_transport",
+      "dst": "req:SC2-OST-007",
+      "rel": "models_req"
+    },
+    {
+      "src": "qnt:sfx_gain_and_liveness",
+      "dst": "req:SC2-SFX-001",
+      "rel": "models_req"
+    },
+    {
+      "src": "qnt:sfx_gain_and_liveness",
+      "dst": "req:SC2-SFX-002",
+      "rel": "models_req"
+    },
+    {
+      "src": "qnt:sfx_gain_and_liveness",
+      "dst": "req:SC2-SFX-003",
+      "rel": "models_req"
+    },
+    {
+      "src": "qnt:sfx_gain_and_liveness",
+      "dst": "req:SC2-SFX-004",
+      "rel": "models_req"
+    },
+    {
+      "src": "qnt:sfx_gain_and_liveness",
+      "dst": "req:SC2-SFX-005",
+      "rel": "models_req"
+    },
+    {
+      "src": "qnt:sfx_gain_and_liveness",
+      "dst": "req:SC2-SFX-006",
+      "rel": "models_req"
+    },
+    {
+      "src": "qnt:sfx_gain_and_liveness",
+      "dst": "req:SC2-SFX-007",
+      "rel": "models_req"
+    },
+    {
+      "src": "mp:clamp_pitch_mrad",
+      "dst": "mod:camera",
+      "rel": "called_by"
+    },
+    {
+      "src": "mp:clamp_pitch_mrad",
+      "dst": "req:SC2-NAV-009",
+      "rel": "proves_req"
+    },
+    {
+      "src": "mp:clamp_delta",
+      "dst": "mod:camera",
+      "rel": "called_by"
+    },
+    {
+      "src": "mp:clamp_delta",
+      "dst": "req:SC2-NAV-009",
+      "rel": "proves_req"
+    },
+    {
+      "src": "mp:apply_pitch_step_mrad",
+      "dst": "mod:camera",
+      "rel": "called_by"
+    },
+    {
+      "src": "mp:apply_pitch_step_mrad",
+      "dst": "req:SC2-NAV-009",
+      "rel": "proves_req"
+    },
+    {
+      "src": "mp:clamp_fov_deg",
+      "dst": "mod:camera",
+      "rel": "called_by"
+    },
+    {
+      "src": "mp:clamp_fov_deg",
+      "dst": "req:SC2-NAV-009",
+      "rel": "proves_req"
+    },
+    {
+      "src": "mp:effective_fov_deg",
+      "dst": "mod:camera",
+      "rel": "called_by"
+    },
+    {
+      "src": "mp:effective_fov_deg",
+      "dst": "req:SC2-NAV-009",
+      "rel": "proves_req"
+    },
+    {
+      "src": "mp:nav_lock_policy",
+      "dst": "mod:browser_host",
+      "rel": "called_by"
+    },
+    {
+      "src": "mp:nav_lock_policy",
+      "dst": "req:SC2-NAV-011",
+      "rel": "proves_req"
+    },
+    {
+      "src": "mp:nav_zero_sample_step",
+      "dst": "mod:camera",
+      "rel": "called_by"
+    },
+    {
+      "src": "mp:nav_zero_sample_step",
+      "dst": "req:SC2-NAV-012",
+      "rel": "proves_req"
+    },
+    {
+      "src": "mp:nav_frame_heading",
+      "dst": "mod:camera",
+      "rel": "called_by"
+    },
+    {
+      "src": "mp:nav_frame_heading",
+      "dst": "req:SC2-NAV-001",
+      "rel": "proves_req"
+    },
+    {
+      "src": "mp:nav_reset_epoch",
+      "dst": "mod:browser_host",
+      "rel": "called_by"
+    },
+    {
+      "src": "mp:nav_reset_epoch",
+      "dst": "req:SC2-NAV-007",
+      "rel": "proves_req"
+    },
+    {
+      "src": "mp:budgeted_slice_admit",
+      "dst": "mod:browser_host",
+      "rel": "called_by"
+    },
+    {
+      "src": "mp:budgeted_slice_admit",
+      "dst": "req:SC2-NAV-013",
+      "rel": "proves_req"
+    },
+    {
+      "src": "mp:water_exit_clearance",
+      "dst": "mod:physics",
+      "rel": "called_by"
+    },
+    {
+      "src": "mp:water_exit_clearance",
+      "dst": "req:SC2-NAV-013",
+      "rel": "proves_req"
+    },
+    {
+      "src": "mp:clamp_volume_pct",
+      "dst": "mod:mixer",
+      "rel": "called_by"
+    },
+    {
+      "src": "mp:clamp_volume_pct",
+      "dst": "req:SC2-SFX-005",
+      "rel": "proves_req"
+    },
+    {
+      "src": "mp:effective_volume_pct",
+      "dst": "mod:mixer",
+      "rel": "called_by"
+    },
+    {
+      "src": "mp:effective_volume_pct",
+      "dst": "req:SC2-SFX-005",
+      "rel": "proves_req"
+    },
+    {
+      "src": "mp:underwater_cutoff_hz",
+      "dst": "mod:mixer",
+      "rel": "called_by"
+    },
+    {
+      "src": "mp:underwater_cutoff_hz",
+      "dst": "req:SC2-SFX-005",
+      "rel": "proves_req"
+    },
+    {
+      "src": "mp:step_footstep_stride",
+      "dst": "mod:mixer",
+      "rel": "called_by"
+    },
+    {
+      "src": "mp:step_footstep_stride",
+      "dst": "req:SC2-SFX-001",
+      "rel": "proves_req"
+    },
+    {
+      "src": "mp:wrap_ost_track_index",
+      "dst": "mod:ost_state",
+      "rel": "called_by"
+    },
+    {
+      "src": "mp:wrap_ost_track_index",
+      "dst": "req:SC2-OST-007",
+      "rel": "proves_req"
+    },
+    {
+      "src": "mp:step_ost_track_index",
+      "dst": "mod:ost_state",
+      "rel": "called_by"
+    },
+    {
+      "src": "mp:step_ost_track_index",
+      "dst": "req:SC2-OST-007",
+      "rel": "proves_req"
+    },
+    {
+      "src": "mp:audio_reduce_event",
+      "dst": "mod:web_audio",
+      "rel": "called_by"
+    },
+    {
+      "src": "mp:audio_reduce_event",
+      "dst": "req:SC2-AUD-005",
+      "rel": "proves_req"
+    },
+    {
+      "src": "mp:audio_probe_step",
+      "dst": "mod:web_audio",
+      "rel": "called_by"
+    },
+    {
+      "src": "mp:audio_probe_step",
+      "dst": "req:SC2-AUD-006",
+      "rel": "proves_req"
+    },
+    {
+      "src": "mp:audio_next_action",
+      "dst": "mod:web_audio",
+      "rel": "called_by"
+    },
+    {
+      "src": "mp:audio_next_action",
+      "dst": "req:SC2-AUD-008",
+      "rel": "proves_req"
+    },
+    {
+      "src": "mp:audio_prompt_visible",
+      "dst": "mod:web_audio",
+      "rel": "called_by"
+    },
+    {
+      "src": "mp:audio_prompt_visible",
+      "dst": "req:SC2-AUD-007",
+      "rel": "proves_req"
+    },
+    {
+      "src": "mp:ost_switch_allowed",
+      "dst": "mod:ost_state",
+      "rel": "called_by"
+    },
+    {
+      "src": "mp:ost_switch_allowed",
+      "dst": "req:SC2-OST-003",
+      "rel": "proves_req"
+    },
+    {
+      "src": "mp:biome_hysteresis_step",
+      "dst": "mod:biomes",
+      "rel": "called_by"
+    },
+    {
+      "src": "mp:biome_hysteresis_step",
+      "dst": "req:SC2-OST-002",
+      "rel": "proves_req"
+    },
+    {
+      "src": "mp:ost_single_flight",
+      "dst": "mod:ost_state",
+      "rel": "called_by"
+    },
+    {
+      "src": "mp:ost_single_flight",
+      "dst": "req:SC2-OST-005",
+      "rel": "proves_req"
+    },
+    {
+      "src": "mp:equal_power_mix_envelope",
+      "dst": "mod:ost_state",
+      "rel": "called_by"
+    },
+    {
+      "src": "mp:equal_power_mix_envelope",
+      "dst": "req:SC2-OST-006",
+      "rel": "proves_req"
+    },
+    {
+      "src": "mp:lufs_trim_delta",
+      "dst": "mod:mixer",
+      "rel": "called_by"
+    },
+    {
+      "src": "mp:lufs_trim_delta",
+      "dst": "req:SC2-SFX-005",
+      "rel": "proves_req"
+    },
+    {
+      "src": "mp:headroom_plan",
+      "dst": "mod:mixer",
+      "rel": "called_by"
+    },
+    {
+      "src": "mp:headroom_plan",
+      "dst": "req:SC2-SFX-005",
+      "rel": "proves_req"
+    },
+    {
+      "src": "mp:step_footstep_with_grace",
+      "dst": "mod:mixer",
+      "rel": "called_by"
+    },
+    {
+      "src": "mp:step_footstep_with_grace",
+      "dst": "req:SC2-SFX-001",
+      "rel": "proves_req"
+    },
+    {
+      "src": "mp:validate_panner_coords_mm",
+      "dst": "mod:mixer",
+      "rel": "called_by"
+    },
+    {
+      "src": "mp:validate_panner_coords_mm",
+      "dst": "req:SC2-SFX-006",
+      "rel": "proves_req"
+    },
+    {
+      "src": "mp:listener_sync_valid",
+      "dst": "mod:mixer",
+      "rel": "called_by"
+    },
+    {
+      "src": "mp:listener_sync_valid",
+      "dst": "req:SC2-SFX-006",
+      "rel": "proves_req"
+    },
+    {
+      "src": "mp:sfx_queue_step",
+      "dst": "mod:mixer",
+      "rel": "called_by"
+    },
+    {
+      "src": "mp:sfx_queue_step",
+      "dst": "req:SC2-SFX-004",
+      "rel": "proves_req"
+    },
+    {
+      "src": "mod:web_audio",
+      "dst": "cue:step_grass",
+      "rel": "emits_cue"
+    },
+    {
+      "src": "mod:web_audio",
+      "dst": "cue:step_stone",
+      "rel": "emits_cue"
+    },
+    {
+      "src": "mod:web_audio",
+      "dst": "cue:step_sand",
+      "rel": "emits_cue"
+    },
+    {
+      "src": "mod:web_audio",
+      "dst": "cue:step_water",
+      "rel": "emits_cue"
+    },
+    {
+      "src": "mod:web_audio",
+      "dst": "cue:mine_stone",
+      "rel": "emits_cue"
+    },
+    {
+      "src": "mod:web_audio",
+      "dst": "cue:mine_wood",
+      "rel": "emits_cue"
+    },
+    {
+      "src": "mod:web_audio",
+      "dst": "cue:mine_crystal",
+      "rel": "emits_cue"
+    },
+    {
+      "src": "mod:web_audio",
+      "dst": "cue:place_block",
+      "rel": "emits_cue"
+    },
+    {
+      "src": "mod:web_audio",
+      "dst": "cue:combat_swing",
+      "rel": "emits_cue"
+    },
+    {
+      "src": "mod:web_audio",
+      "dst": "cue:combat_glance",
+      "rel": "emits_cue"
+    },
+    {
+      "src": "mod:web_audio",
+      "dst": "cue:hurt_impact",
+      "rel": "emits_cue"
+    },
+    {
+      "src": "mod:web_audio",
+      "dst": "cue:eat_food",
+      "rel": "emits_cue"
+    },
+    {
+      "src": "mod:web_audio",
+      "dst": "cue:craft_anvil",
+      "rel": "emits_cue"
+    },
+    {
+      "src": "mod:web_audio",
+      "dst": "cue:smelt_fire",
+      "rel": "emits_cue"
+    },
+    {
+      "src": "mod:web_audio",
+      "dst": "cue:chest_open",
+      "rel": "emits_cue"
+    },
+    {
+      "src": "mod:web_audio",
+      "dst": "cue:shrine_chime",
+      "rel": "emits_cue"
+    },
+    {
+      "src": "mod:web_audio",
+      "dst": "cue:splash_water",
+      "rel": "emits_cue"
+    },
+    {
+      "src": "mod:web_audio",
+      "dst": "cue:ui_click",
+      "rel": "emits_cue"
+    },
+    {
+      "src": "mod:web_audio",
+      "dst": "cue:mob_slime",
+      "rel": "emits_cue"
+    },
+    {
+      "src": "mod:web_audio",
+      "dst": "cue:mob_stalker",
+      "rel": "emits_cue"
+    },
+    {
+      "src": "mod:web_audio",
+      "dst": "cue:stalker_telegraph",
+      "rel": "emits_cue"
+    },
+    {
+      "src": "mod:web_audio",
+      "dst": "cue:amb_shrine_hum",
+      "rel": "emits_cue"
+    },
+    {
+      "src": "mod:web_audio",
+      "dst": "cue:amb_wind_meadow",
+      "rel": "emits_cue"
+    },
+    {
+      "src": "mod:web_audio",
+      "dst": "cue:amb_cave_depths",
+      "rel": "emits_cue"
+    },
+    {
+      "src": "mod:web_audio",
+      "dst": "cue:music_day_meadow",
+      "rel": "emits_cue"
+    },
+    {
+      "src": "mod:web_audio",
+      "dst": "cue:music_astral_midnight",
+      "rel": "emits_cue"
+    },
+    {
+      "src": "mod:entities",
+      "dst": "cue:combat_swing",
+      "rel": "emits_cue"
+    },
+    {
+      "src": "mod:entities",
+      "dst": "cue:combat_glance",
+      "rel": "emits_cue"
+    },
+    {
+      "src": "mod:entities",
+      "dst": "cue:hurt_impact",
+      "rel": "emits_cue"
+    },
+    {
+      "src": "mod:entities",
+      "dst": "cue:stalker_telegraph",
+      "rel": "emits_cue"
+    },
+    {
+      "src": "fault:F1",
+      "dst": "req:SC2-AUD-001",
+      "rel": "verifies_req"
+    },
+    {
+      "src": "fault:F1",
+      "dst": "ev:trusted_chromium_input",
+      "rel": "produces_evidence"
+    },
+    {
+      "src": "fault:F1",
+      "dst": "ev:in_page_audio_meter",
+      "rel": "produces_evidence"
+    },
+    {
+      "src": "fault:F2",
+      "dst": "req:SC2-AUD-003",
+      "rel": "verifies_req"
+    },
+    {
+      "src": "fault:F2",
+      "dst": "ev:trusted_chromium_input",
+      "rel": "produces_evidence"
+    },
+    {
+      "src": "fault:F2",
+      "dst": "ev:in_page_audio_meter",
+      "rel": "produces_evidence"
+    },
+    {
+      "src": "fault:F3",
+      "dst": "req:SC2-AUD-003",
+      "rel": "verifies_req"
+    },
+    {
+      "src": "fault:F3",
+      "dst": "req:SC2-AUD-008",
+      "rel": "verifies_req"
+    },
+    {
+      "src": "fault:F3",
+      "dst": "ev:trusted_chromium_input",
+      "rel": "produces_evidence"
+    },
+    {
+      "src": "fault:F3",
+      "dst": "ev:in_page_audio_meter",
+      "rel": "produces_evidence"
+    },
+    {
+      "src": "fault:F4",
+      "dst": "req:SC2-AUD-002",
+      "rel": "verifies_req"
+    },
+    {
+      "src": "fault:F4",
+      "dst": "req:SC2-AUD-004",
+      "rel": "verifies_req"
+    },
+    {
+      "src": "fault:F4",
+      "dst": "ev:reducer_injection",
+      "rel": "produces_evidence"
+    },
+    {
+      "src": "fault:F4",
+      "dst": "ev:in_page_audio_meter",
+      "rel": "produces_evidence"
+    },
+    {
+      "src": "fault:F5",
+      "dst": "req:SC2-AUD-006",
+      "rel": "verifies_req"
+    },
+    {
+      "src": "fault:F5",
+      "dst": "req:SC2-OST-006",
+      "rel": "verifies_req"
+    },
+    {
+      "src": "fault:F5",
+      "dst": "ev:reducer_injection",
+      "rel": "produces_evidence"
+    },
+    {
+      "src": "fault:F5",
+      "dst": "ev:host_pipewire_pcm",
+      "rel": "produces_evidence"
+    },
+    {
+      "src": "fault:F6",
+      "dst": "req:SC2-AUD-005",
+      "rel": "verifies_req"
+    },
+    {
+      "src": "fault:F6",
+      "dst": "req:SC2-OST-005",
+      "rel": "verifies_req"
+    },
+    {
+      "src": "fault:F6",
+      "dst": "ev:reducer_injection",
+      "rel": "produces_evidence"
+    },
+    {
+      "src": "fault:F6",
+      "dst": "ev:in_page_audio_meter",
+      "rel": "produces_evidence"
+    },
+    {
+      "src": "fault:F7",
+      "dst": "req:SC2-NAV-010",
+      "rel": "verifies_req"
+    },
+    {
+      "src": "fault:F7",
+      "dst": "req:SC2-NAV-011",
+      "rel": "verifies_req"
+    },
+    {
+      "src": "fault:F7",
+      "dst": "req:SC2-NAV-012",
+      "rel": "verifies_req"
+    },
+    {
+      "src": "fault:F7",
+      "dst": "ev:reducer_injection",
+      "rel": "produces_evidence"
+    },
+    {
+      "src": "fault:F7",
+      "dst": "ev:trusted_chromium_input",
+      "rel": "produces_evidence"
+    },
+    {
+      "src": "fault:F8",
+      "dst": "req:SC2-NAV-007",
+      "rel": "verifies_req"
+    },
+    {
+      "src": "fault:F8",
+      "dst": "req:SC2-NAV-013",
+      "rel": "verifies_req"
+    },
+    {
+      "src": "fault:F8",
+      "dst": "ev:trusted_chromium_input",
+      "rel": "produces_evidence"
+    },
+    {
+      "src": "fault:F9",
+      "dst": "req:SC2-NAV-006",
+      "rel": "verifies_req"
+    },
+    {
+      "src": "fault:F9",
+      "dst": "req:SC2-AUD-004",
+      "rel": "verifies_req"
+    },
+    {
+      "src": "fault:F9",
+      "dst": "ev:reducer_injection",
+      "rel": "produces_evidence"
+    },
+    {
+      "src": "fault:F9",
+      "dst": "ev:trusted_chromium_input",
+      "rel": "produces_evidence"
+    },
+    {
+      "src": "cell:01",
+      "dst": "mp:nav_lock_policy",
+      "rel": "owns_formal"
+    },
+    {
+      "src": "cell:01",
+      "dst": "mp:nav_zero_sample_step",
+      "rel": "owns_formal"
+    },
+    {
+      "src": "cell:01",
+      "dst": "mp:nav_frame_heading",
+      "rel": "owns_formal"
+    },
+    {
+      "src": "cell:01",
+      "dst": "mp:nav_reset_epoch",
+      "rel": "owns_formal"
+    },
+    {
+      "src": "cell:01",
+      "dst": "mp:budgeted_slice_admit",
+      "rel": "owns_formal"
+    },
+    {
+      "src": "cell:01",
+      "dst": "mp:water_exit_clearance",
+      "rel": "owns_formal"
+    },
+    {
+      "src": "cell:02",
+      "dst": "mp:audio_reduce_event",
+      "rel": "owns_formal"
+    },
+    {
+      "src": "cell:02",
+      "dst": "mp:ost_switch_allowed",
+      "rel": "owns_formal"
+    },
+    {
+      "src": "cell:02",
+      "dst": "mp:biome_hysteresis_step",
+      "rel": "owns_formal"
+    },
+    {
+      "src": "cell:02",
+      "dst": "mp:lufs_trim_delta",
+      "rel": "owns_formal"
+    },
+    {
+      "src": "cell:02",
+      "dst": "mp:headroom_plan",
+      "rel": "owns_formal"
+    },
+    {
+      "src": "cell:02",
+      "dst": "mp:step_footstep_with_grace",
+      "rel": "owns_formal"
+    },
+    {
+      "src": "cell:02",
+      "dst": "mp:listener_sync_valid",
+      "rel": "owns_formal"
+    },
+    {
+      "src": "cell:03",
+      "dst": "mod:camera",
+      "rel": "owns_module"
+    },
+    {
+      "src": "cell:03",
+      "dst": "mod:biomes",
+      "rel": "owns_module"
+    },
+    {
+      "src": "cell:03",
+      "dst": "mod:physics",
+      "rel": "owns_module"
+    },
+    {
+      "src": "cell:04",
+      "dst": "mod:ost_state",
+      "rel": "owns_module"
+    },
+    {
+      "src": "cell:05",
+      "dst": "mod:mixer",
+      "rel": "owns_module"
+    },
+    {
+      "src": "cell:05",
+      "dst": "mod:entities",
+      "rel": "owns_module"
+    },
+    {
+      "src": "cell:06",
+      "dst": "mod:bridge",
+      "rel": "owns_module"
+    },
+    {
+      "src": "cell:07",
+      "dst": "mod:browser_host",
+      "rel": "owns_module"
+    },
+    {
+      "src": "cell:08",
+      "dst": "mod:web_audio",
+      "rel": "owns_module"
+    },
+    {
+      "src": "cell:09",
+      "dst": "mod:web_main",
+      "rel": "owns_module"
+    },
+    {
+      "src": "cell:10",
+      "dst": "mod:web_gl_ui",
+      "rel": "owns_module"
+    },
+    {
+      "src": "cell:11",
+      "dst": "mod:live_harness_sh",
+      "rel": "owns_module"
+    },
+    {
+      "src": "cell:12",
+      "dst": "mod:live_harness_cdp",
+      "rel": "owns_module"
+    },
+    {
+      "src": "cell:13",
+      "dst": "qnt:navigation_and_input",
+      "rel": "owns_formal"
+    },
+    {
+      "src": "cell:14",
+      "dst": "qnt:audio_autoplay_liveness",
+      "rel": "owns_formal"
+    },
+    {
+      "src": "cell:14",
+      "dst": "qnt:ost_antichurn_and_transport",
+      "rel": "owns_formal"
+    },
+    {
+      "src": "cell:15",
+      "dst": "mod:verify_mbt",
+      "rel": "owns_module"
+    },
+    {
+      "src": "cell:15",
+      "dst": "qnt:sfx_gain_and_liveness",
+      "rel": "owns_formal"
+    },
+    {
+      "src": "rcpt:live-host-r1",
+      "rel": "verifies_evidence",
+      "dst": "ev:reducer_injection"
+    },
+    {
+      "src": "rcpt:live-host-r1",
+      "rel": "verifies_evidence",
+      "dst": "ev:trusted_chromium_input"
+    },
+    {
+      "src": "rcpt:live-host-r1",
+      "rel": "verifies_evidence",
+      "dst": "ev:in_page_audio_meter"
+    },
+    {
+      "src": "rcpt:live-host-r1",
+      "rel": "verifies_evidence",
+      "dst": "ev:host_pipewire_pcm"
+    }
+  ]
+}

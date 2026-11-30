@@ -1,0 +1,72 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/selunecraft/src/atlas"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const ATLAS_BYTE_LEN : Int32 = 262144
+
+pub const ATLAS_SIZE : Int32 = 256
+
+pub const TILES_PER_ROW : Int32 = 8
+
+pub const TILE_BYTE_LEN : Int32 = 1024
+
+pub const TILE_CELL : Int32 = 32
+
+pub const TILE_CRACK_BASE : Int32 = 60
+
+pub const TILE_PAD : Int32 = 8
+
+pub const TILE_SIZE : Int32 = 16
+
+pub const TOTAL_TILES : Int32 = 64
+
+pub fn atlas_checksum(FixedArray[Byte]) -> UInt32
+
+pub fn block_display_name(Int32) -> String
+
+pub fn block_face_meta(Int32) -> BlockFaceMeta
+
+pub fn block_particle_rgb(Int32) -> (Double, Double, Double)
+
+pub fn hash2d(Int32, Int32, Int32) -> Double
+
+pub fn hotbar_items() -> Array[HotbarItem]
+
+pub fn item_icon_rgba(FixedArray[Byte], Int32, Int32, Bool, Bool, String) -> FixedArray[Byte]
+
+pub fn synthesize_atlas_rgba() -> FixedArray[Byte]
+
+pub fn synthesize_item_sprite_rgba(String) -> FixedArray[Byte]
+
+pub fn tile_icon_rgba(FixedArray[Byte], Int32) -> FixedArray[Byte]
+
+pub fn tile_rgba(FixedArray[Byte], Int32) -> FixedArray[Byte]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub struct BlockFaceMeta {
+  top : Int32
+  side : Int32
+  bottom : Int32
+  emissive : Double
+  translucent : Bool
+  cutout : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub struct HotbarItem {
+  slot : Int32
+  block_id : Int32
+  tile_id : Int32
+  name : String
+}
+
+// Type aliases
+
+// Traits

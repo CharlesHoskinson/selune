@@ -687,6 +687,19 @@ pub fn CameraController::apply_drag_delta_in_epoch(
   invert_y : Bool,
   sample_epoch : Int,
 ) -> Bool {
+  if sample_epoch != self.input_epoch {
+    let (_, _, applied) = @formal_kernels.nav_frame_heading(
+      0,
+      0,
+      0,
+      0,
+      0,
+      invert_y,
+      sample_epoch,
+      self.input_epoch,
+    )
+    return applied
+  }
   if !is_finite(dx) || !is_finite(dy) || !is_finite(sensitivity) {
     return false
   }

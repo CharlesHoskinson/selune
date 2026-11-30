@@ -105,16 +105,25 @@ pub const STEP_INTERVAL_SPRINT_MS : Double = 250.0
 pub const STEP_INTERVAL_WALK_MS : Double = 330.0
 
 ///|
-pub const BUS_BASE_GAIN_MUSIC : Double = 1.45
+pub const BUS_BASE_GAIN_MUSIC : Double = 0.72
 
 ///|
-pub const BUS_BASE_GAIN_AMBIENCE : Double = 1.35
+pub const BUS_BASE_GAIN_AMBIENCE : Double = 0.65
 
 ///|
-pub const BUS_BASE_GAIN_SFX : Double = 1.65
+pub const BUS_BASE_GAIN_SFX : Double = 0.52
 
 ///|
-pub const BUS_REF_LUFS_MUSIC : Double = -22.0
+pub const DIRECT_OST_MAX_VOLUME : Double = 0.30
+
+///|
+pub const SFX_PEAK_CEILING_DBTP : Double = -1.5
+
+///|
+pub const COMBINED_MIX_CEILING_MILLI : Int = 880
+
+///|
+pub const BUS_REF_LUFS_MUSIC : Double = -23.0
 
 ///|
 pub const BUS_REF_LUFS_AMBIENCE : Double = -24.0
@@ -351,18 +360,53 @@ pub fn lufs_to_trim_gain(target_lufs : Double, bus : AudioBus) -> Double {
 }
 
 ///|
+///|
+/// Computes the maximum linear cue gain that respects the `-1.5 dBTP` per-cue true-peak ceiling.
+/// When `true_peak_dbtp <= -60.0` (unmeasured legacy default), no extra peak ceiling cap is applied.
+pub fn cue_peak_ceiling_gain(true_peak_dbtp : Double) -> Double {
+  if !is_finite_double(true_peak_dbtp) || true_peak_dbtp <= -60.0 {
+    10.0
+  } else {
+    let raw = @math.pow(10.0, (SFX_PEAK_CEILING_DBTP - true_peak_dbtp) / 20.0)
+    clamp_range(raw, 0.05, 0.95)
+  }
+}
+
+///|
+/// Computes sign-correct LUFS trim via `@formal_kernels.lufs_trim_delta` capped by
+/// the per-cue `-1.5 dBTP` peak ceiling (`SC2-SFX-005`).
+pub fn calibrated_cue_trim_gain(
+  measured_lufs : Double,
+  bus : AudioBus,
+  true_peak_dbtp : Double,
+) -> Double {
+  let trim = lufs_to_trim_gain(measured_lufs, bus)
+  let cap = cue_peak_ceiling_gain(true_peak_dbtp)
+  if trim > cap { cap } else { trim }
+}
+
+///|
 #derive(Eq, Debug)
 pub(all) struct HeadroomPlan {
   pre_limiter_master : Double
   downstream_boost : Double
   limiter_threshold_db : Double
+  limiter_knee_db : Double
   limiter_ratio : Double
+  limiter_attack_sec : Double
+  limiter_release_sec : Double
+  direct_ost_max_volume : Double
+  sfx_bus_base_gain : Double
+  sfx_peak_ceiling_dbtp : Double
+  combined_peak_linear : Double
   valid : Bool
 }
 
 ///|
-/// Computes and validates the pre-limiter headroom plan via `@formal_kernels.headroom_plan`,
-/// capping pre-limiter master gain at `<= 1.0` and forcing zero post-compressor boost (`1.0`).
+/// Computes and validates the pre-limiter headroom plan via `@formal_kernels.headroom_plan`
+/// AND `@formal_kernels.combined_mix_headroom_ok`, capping pre-limiter master gain at `<= 1.0`,
+/// forcing zero post-compressor boost (`1.0`), enforcing normative `-1.5 dB / 12:1 / knee 2.0 / 2 ms`,
+/// and proving the combined direct-OST + Web Audio SFX peak stays strictly below full scale.
 pub fn compute_headroom_plan(
   master_gain : Double,
   downstream_boost~ : Double = POST_COMPRESSOR_BOOST,
@@ -389,15 +433,35 @@ pub fn compute_headroom_plan(
   } else {
     @math.round(clamp_range(limiter_ratio, 0.0, 100.0)).to_int()
   }
-  let (clamped_master_milli, clamped_boost_milli, valid) = @formal_kernels.headroom_plan(
+  let (clamped_master_milli, clamped_boost_milli, scalar_valid) = @formal_kernels.headroom_plan(
     raw_master_milli, raw_boost_milli, thresh_milli_db, ratio_int,
   )
+  let pre_master = clamped_master_milli.to_double() / 1000.0
+  // Worst-case direct OST deck peak (0.30 * -1.7 dBTP = 0.247) + Web Audio SFX peak (master * 0.52 * 0.74)
+  let direct_ost_peak_milli = @math.round(
+    DIRECT_OST_MAX_VOLUME * 0.822 * 1000.0,
+  ).to_int()
+  let webaudio_peak_milli = @math.round(
+    pre_master * BUS_BASE_GAIN_SFX * 0.74 * 1000.0,
+  ).to_int()
+  let (combined_milli, mix_ok) = @formal_kernels.combined_mix_headroom_ok(
+    direct_ost_peak_milli,
+    webaudio_peak_milli,
+    COMBINED_MIX_CEILING_MILLI,
+  )
   {
-    pre_limiter_master: clamped_master_milli.to_double() / 1000.0,
+    pre_limiter_master: pre_master,
     downstream_boost: clamped_boost_milli.to_double() / 1000.0,
     limiter_threshold_db,
+    limiter_knee_db: COMPRESSOR_KNEE_DB,
     limiter_ratio,
-    valid,
+    limiter_attack_sec: COMPRESSOR_ATTACK_SEC,
+    limiter_release_sec: COMPRESSOR_RELEASE_SEC,
+    direct_ost_max_volume: DIRECT_OST_MAX_VOLUME,
+    sfx_bus_base_gain: BUS_BASE_GAIN_SFX,
+    sfx_peak_ceiling_dbtp: SFX_PEAK_CEILING_DBTP,
+    combined_peak_linear: combined_milli.to_double() / 1000.0,
+    valid: scalar_valid && mix_ok,
   }
 }
 
@@ -672,6 +736,9 @@ pub(all) struct CueMeta {
   looping : Bool
   spatial : Bool
   target_lufs : Double
+  measured_lufs : Double
+  true_peak_dbtp : Double
+  max_peak_gain : Double
   bus : AudioBus
   trim_gain : Double
 }
@@ -685,9 +752,16 @@ pub fn CueMeta::new(
   looping : Bool,
   spatial : Bool,
   target_lufs : Double,
+  measured_lufs~ : Double? = None,
+  true_peak_dbtp~ : Double = -100.0,
 ) -> CueMeta {
   let bus = cue_bus_from_meta(category, kind)
-  let trim_gain = lufs_to_trim_gain(target_lufs, bus)
+  let eff_measured = match measured_lufs {
+    Some(v) => if is_finite_double(v) { v } else { target_lufs }
+    None => target_lufs
+  }
+  let max_peak_gain = cue_peak_ceiling_gain(true_peak_dbtp)
+  let trim_gain = calibrated_cue_trim_gain(eff_measured, bus, true_peak_dbtp)
   let effective_spatial = spatial && !is_player_origin_cue(id)
   {
     id,
@@ -697,6 +771,9 @@ pub fn CueMeta::new(
     looping,
     spatial: effective_spatial,
     target_lufs,
+    measured_lufs: eff_measured,
+    true_peak_dbtp,
+    max_peak_gain,
     bus,
     trim_gain,
   }
@@ -712,11 +789,11 @@ pub fn fallback_manifest_cues() -> Array[CueMeta] {
   [
     CueMeta::new(
       "music_day_meadow", "music_day_meadow.mp3", "music", "music", true, false,
-      -22.0,
+      -23.0,
     ),
     CueMeta::new(
       "music_astral_midnight", "music_astral_midnight.mp3", "music", "music", true,
-      false, -22.0,
+      false, -23.0,
     ),
     CueMeta::new(
       "amb_wind_meadow", "amb_wind_meadow.mp3", "ambience", "sfx", true, false, -24.0,
@@ -1446,7 +1523,7 @@ pub fn AudioMixerKernel::next_unit_jitter(self : AudioMixerKernel) -> Double {
 }
 
 ///|
-/// Registers or updates a manifest cue entry and recomputes its LUFS trim gain.
+/// Registers or updates a manifest cue entry and recomputes its calibrated LUFS trim gain.
 pub fn AudioMixerKernel::register_cue(
   self : AudioMixerKernel,
   id : String,
@@ -1456,9 +1533,19 @@ pub fn AudioMixerKernel::register_cue(
   looping : Bool,
   spatial : Bool,
   target_lufs : Double,
+  measured_lufs~ : Double? = None,
+  true_peak_dbtp~ : Double = -100.0,
 ) -> CueMeta {
   let meta = CueMeta::new(
-    id, filename, category, kind, looping, spatial, target_lufs,
+    id,
+    filename,
+    category,
+    kind,
+    looping,
+    spatial,
+    target_lufs,
+    measured_lufs~,
+    true_peak_dbtp~,
   )
   self.cue_meta[id] = meta
   meta
@@ -2234,21 +2321,30 @@ pub fn AudioMixerKernel::drain_sfx_queue(
         }
       }
     } else if expired {
-      let (_n, _code) = @formal_kernels.sfx_queue_step(
+      let (_n, code) = @formal_kernels.sfx_queue_step(
         kept.length(),
         self.sfx_queue_cap,
         false,
         true,
         already_terminal,
       )
-      self.sfx_terminal_ids[ev.id] = true
-      self.sfx_expired_count = self.sfx_expired_count + 1
-      results.push({
-        id: ev.id,
-        disposition: Expired,
-        command: None,
-        queue_len: kept.length(),
-      })
+      if code == 3 {
+        self.sfx_terminal_ids[ev.id] = true
+        self.sfx_expired_count = self.sfx_expired_count + 1
+        results.push({
+          id: ev.id,
+          disposition: Expired,
+          command: None,
+          queue_len: kept.length(),
+        })
+      } else {
+        results.push({
+          id: ev.id,
+          disposition: RejectedDuplicate,
+          command: None,
+          queue_len: kept.length(),
+        })
+      }
     } else {
       kept.push(ev)
     }
@@ -2276,13 +2372,16 @@ pub fn AudioMixerKernel::plan_cue(
   if self.muted {
     return None
   }
-  let (bus, trim, cue_spatial) = match self.cue_meta.get(cue_id) {
-    Some(meta) => (meta.bus, meta.trim_gain, meta.spatial)
+  let meta = match self.cue_meta.get(cue_id) {
+    Some(m) => m
     None => {
       self.unregistered_cue_count = self.unregistered_cue_count + 1
       return None
     }
   }
+  let bus = meta.bus
+  let trim = meta.trim_gain
+  let cue_spatial = meta.spatial
   let rate = if !is_finite_double(playback_rate) {
     1.0
   } else {
@@ -2293,7 +2392,7 @@ pub fn AudioMixerKernel::plan_cue(
   let (spatial, panner) = match pos {
     Some(p) =>
       if player_origin {
-        let _ = @formal_kernels.listener_sync_valid(
+        let (use_spatial, _) = @formal_kernels.listener_sync_valid(
           self.listener_frame,
           self.current_frame,
           self.listener_epoch,
@@ -2302,7 +2401,7 @@ pub fn AudioMixerKernel::plan_cue(
           true,
           true,
         )
-        (false, None)
+        (use_spatial, None)
       } else {
         let cfg = default_panner_config(p)
         let source_valid = validate_panner_config(cfg)
@@ -2327,7 +2426,7 @@ pub fn AudioMixerKernel::plan_cue(
         }
       }
     None => {
-      let _ = @formal_kernels.listener_sync_valid(
+      let (use_spatial, _) = @formal_kernels.listener_sync_valid(
         self.listener_frame,
         self.current_frame,
         self.listener_epoch,
@@ -2336,19 +2435,36 @@ pub fn AudioMixerKernel::plan_cue(
         false,
         player_origin,
       )
-      (false, None)
+      (use_spatial, None)
     }
   }
   let duck = duck_plan_for_cue(cue_id)
   if duck.active {
     self.last_duck_db = duck.gain_db
   }
+  // Authoritative single-path gain: sign-correct LUFS trim * scale, calibrated
+  // foreground floor for footstep/mining/combat, capped by per-cue -1.5 dBTP ceiling.
+  let mut final_gain = trim * scale
+  if is_ducking_cue(cue_id) ||
+    meta.category == "footstep" ||
+    meta.category == "mining" ||
+    meta.category == "combat" {
+    if final_gain < CUE_GAIN_FLOOR {
+      final_gain = CUE_GAIN_FLOOR
+    }
+  }
+  if final_gain > meta.max_peak_gain {
+    final_gain = meta.max_peak_gain
+  }
+  if final_gain < 0.02 {
+    final_gain = 0.02
+  }
   self.last_cue = Some(cue_id)
   self.events_played = self.events_played + 1
   Some({
     cue_id,
     bus,
-    gain: trim * scale,
+    gain: final_gain,
     playback_rate: rate,
     spatial,
     panner,

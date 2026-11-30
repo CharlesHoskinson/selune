@@ -43,7 +43,7 @@ const GEAR_GLOVE_ID = mc_gear_glove_id();
 const GEAR_ACTIONS = ["idle", "attack", "mine", "use"];
 export const LUNAR_PHASE_NAMES = Array.from({ length: 8 }, (_, i) => mc_lunar_phase_name(i));
 
-function linkProgram(gl, vsName, fsName, shaderSource = mc_shader_source) {
+function linkProgramSources(gl, vsSrc, fsSrc, label = "program") {
   const compile = (type, src) => {
     const sh = gl.createShader(type);
     gl.shaderSource(sh, src);
@@ -51,12 +51,12 @@ function linkProgram(gl, vsName, fsName, shaderSource = mc_shader_source) {
     if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
       const info = gl.getShaderInfoLog(sh);
       gl.deleteShader(sh);
-      throw new Error(`WebGL2 shader compile error: ${info}`);
+      throw new Error(`WebGL2 shader compile error (${label}): ${info}`);
     }
     return sh;
   };
-  const vs = compile(gl.VERTEX_SHADER, shaderSource(vsName));
-  const fs = compile(gl.FRAGMENT_SHADER, shaderSource(fsName));
+  const vs = compile(gl.VERTEX_SHADER, vsSrc);
+  const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
   const prog = gl.createProgram();
   gl.attachShader(prog, vs);
   gl.attachShader(prog, fs);
@@ -66,9 +66,35 @@ function linkProgram(gl, vsName, fsName, shaderSource = mc_shader_source) {
   if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
     const info = gl.getProgramInfoLog(prog);
     gl.deleteProgram(prog);
-    throw new Error(`WebGL2 program link error (${vsName}/${fsName}): ${info}`);
+    throw new Error(`WebGL2 program link error (${label}): ${info}`);
   }
   return prog;
+}
+
+function linkProgram(gl, vsName, fsName, shaderSource = mc_shader_source) {
+  return linkProgramSources(gl, shaderSource(vsName), shaderSource(fsName), `${vsName}/${fsName}`);
+}
+
+/**
+ * Derive the opaque solid-chunk fragment shader from MoonBit's `chunk_fs`.
+ * Eliminates every `discard` statement and fixes `u_passMode = 0.0` so GPUs
+ * keep Hardware Early-Z enabled across all 49 opaque terrain chunks while
+ * preserving exact lighting, emissive, and fog visual parity.
+ */
+export function buildOpaqueChunkFragmentShader(chunkFsSource = mc_shader_source("chunk_fs")) {
+  let src = String(chunkFsSource || "");
+  // Remove only conditional blocks that contain `discard;` (crack decal pass & cutout/leaf alpha-test pass)
+  src = src.replace(/(?:[ \t]*\/\/[^\n]*\n)?[ \t]*if\s*\([^\n]*\)\s*\{[^}]*\bdiscard\s*;[^}]*\}\n?/g, "");
+  // Defensive sweep for any remaining standalone discard statement
+  src = src.replace(/^[^\n]*\bdiscard\s*;[^\n]*\n?/gm, "");
+  // Constant-fold u_passMode to 0.0 (opaque solid pass) so water/glass/viewmodel branches compile away
+  src = src.replace(/uniform\s+float\s+u_passMode\s*;[^\n]*/, "const float u_passMode = 0.0;");
+  // Ensure opaque fragment output alpha is 1.0 in solid pass
+  src = src.replace(/fragColor\s*=\s*vec4\(\s*litColor\s*,\s*alpha\s*\)\s*;/, "fragColor = vec4(litColor, 1.0);");
+  if (/\bdiscard\b/.test(src)) {
+    throw new Error("Opaque chunk fragment shader must not contain any discard statement.");
+  }
+  return src;
 }
 
 const getLocs = (gl, prog, names) => Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(prog, "u_" + n)]));
@@ -126,7 +152,18 @@ export class VoxelRenderer {
     this.viewmodelBuf = null;
     this.renderDistance = 96;
     this.atlasPixels = buildAtlasPixels();
+    this._displayWidth = 0;
+    this._displayHeight = 0;
+    this._viewportWidth = 0;
+    this._viewportHeight = 0;
+    this._dpr = 1;
+    this._sizeDirty = true;
+    this._hasMeasuredSize = false;
+    this._resizeObserver = null;
+    this._onWindowResize = () => { this._measureCanvasDisplaySize(); };
 
+    this._measureCanvasDisplaySize();
+    this._initResizeTracking();
     this._initGpuResources();
     canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); this.contextLost = true; });
     canvas.addEventListener("webglcontextrestored", () => {
@@ -135,7 +172,7 @@ export class VoxelRenderer {
       this.viewmodelBlockId = -1;
       this.viewmodelBuf = null;
       this._initGpuResources();
-      this.resize();
+      this.resize(true);
       this.contextLost = false;
       this.onContextRestored?.();
     });
@@ -157,8 +194,16 @@ export class VoxelRenderer {
     this.skyVao = gl.createVertexArray();
     this.skyLoc = getLocs(gl, this.skyProg, ["invViewProj", "sunDir", "dayFactor", "lunarPhase", "nightBrightness", "timeSec", "inWater"]);
 
-    this.chunkProg = linkProgram(gl, "chunk_vs", "chunk_fs");
-    this.chunkLoc = getLocs(gl, this.chunkProg, ["viewProj", "camPos", "atlas", "dayFactor", "daylight", "sunDir", "fogColor", "fogRange", "inWater", "timeSec", "passMode", "atlasParams"]);
+    const chunkVsSrc = mc_shader_source("chunk_vs");
+    const chunkCutoutFsSrc = mc_shader_source("chunk_fs");
+    this.chunkOpaqueFsSource = buildOpaqueChunkFragmentShader(chunkCutoutFsSrc);
+    this.chunkOpaqueProg = linkProgramSources(gl, chunkVsSrc, this.chunkOpaqueFsSource, "chunk_vs/chunk_opaque_fs");
+    this.chunkOpaqueLoc = getLocs(gl, this.chunkOpaqueProg, ["viewProj", "camPos", "atlas", "dayFactor", "daylight", "sunDir", "fogColor", "fogRange", "inWater", "timeSec", "atlasParams"]);
+
+    this.chunkCutoutProg = linkProgramSources(gl, chunkVsSrc, chunkCutoutFsSrc, "chunk_vs/chunk_fs");
+    this.chunkCutoutLoc = getLocs(gl, this.chunkCutoutProg, ["viewProj", "camPos", "atlas", "dayFactor", "daylight", "sunDir", "fogColor", "fogRange", "inWater", "timeSec", "passMode", "atlasParams"]);
+    this.chunkProg = this.chunkCutoutProg;
+    this.chunkLoc = this.chunkCutoutLoc;
 
     const unitCubeNorm = mc_static_mesh(0, 0);
 
@@ -230,13 +275,101 @@ export class VoxelRenderer {
     return mesh;
   }
 
-  resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = Math.max(1, Math.floor(this.canvas.clientWidth * dpr));
-    const h = Math.max(1, Math.floor(this.canvas.clientHeight * dpr));
-    if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
-    this.gl.viewport(0, 0, w, h);
+  _setDisplaySize(width, height) {
+    const w = Math.max(0, Number(width) || 0);
+    const h = Math.max(0, Number(height) || 0);
+    if (w <= 0 || h <= 0) return;
+    this._hasMeasuredSize = true;
+    if (w !== this._displayWidth || h !== this._displayHeight) {
+      this._displayWidth = w;
+      this._displayHeight = h;
+      this._sizeDirty = true;
+    }
+  }
+
+  _measureCanvasDisplaySize() {
+    const cw = this.canvas?.clientWidth || 0;
+    const ch = this.canvas?.clientHeight || 0;
+    if (cw > 0 && ch > 0) {
+      this._setDisplaySize(cw, ch);
+    } else if (!this._hasMeasuredSize) {
+      const fbW = this.canvas?.width || (typeof window !== "undefined" ? window.innerWidth : 0) || 1;
+      const fbH = this.canvas?.height || (typeof window !== "undefined" ? window.innerHeight : 0) || 1;
+      this._displayWidth = Math.max(1, fbW);
+      this._displayHeight = Math.max(1, fbH);
+      this._sizeDirty = true;
+    }
+  }
+
+  _initResizeTracking() {
+    if (typeof ResizeObserver === "function" && this.canvas) {
+      this._resizeObserver = new ResizeObserver((entries) => {
+        for (const entry of entries) {
+          const box = Array.isArray(entry.contentBoxSize) ? entry.contentBoxSize[0] : entry.contentBoxSize;
+          const cw = box?.inlineSize ?? entry.contentRect?.width ?? 0;
+          const ch = box?.blockSize ?? entry.contentRect?.height ?? 0;
+          if (cw > 0 && ch > 0) this._setDisplaySize(cw, ch);
+        }
+      });
+      this._resizeObserver.observe(this.canvas);
+    }
+    if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+      window.addEventListener("resize", this._onWindowResize, { passive: true });
+    }
+  }
+
+  dispose() {
+    if (this._resizeObserver) {
+      this._resizeObserver.disconnect();
+      this._resizeObserver = null;
+    }
+    if (typeof window !== "undefined" && typeof window.removeEventListener === "function") {
+      window.removeEventListener("resize", this._onWindowResize);
+    }
+  }
+
+  resize(forceMeasure = false) {
+    if (forceMeasure) this._measureCanvasDisplaySize();
+    const dpr = Math.min((typeof window !== "undefined" && window.devicePixelRatio) || 1, 2);
+    const w = Math.max(1, Math.floor((this._displayWidth || 1) * dpr));
+    const h = Math.max(1, Math.floor((this._displayHeight || 1) * dpr));
+    if (
+      forceMeasure ||
+      this._sizeDirty ||
+      dpr !== this._dpr ||
+      this._viewportWidth !== w ||
+      this._viewportHeight !== h ||
+      this.canvas.width !== w ||
+      this.canvas.height !== h
+    ) {
+      if (this.canvas.width !== w || this.canvas.height !== h) {
+        this.canvas.width = w;
+        this.canvas.height = h;
+      }
+      this.gl.viewport(0, 0, w, h);
+      this._viewportWidth = w;
+      this._viewportHeight = h;
+      this._dpr = dpr;
+      this._sizeDirty = false;
+    }
     return w / h;
+  }
+
+  _uploadChunkCommonUniforms(loc, viewProj, eye, dayFactor, daylight, sunDir, fogR, fogG, fogB, fogStart, fogEnd, inWater, timeSec) {
+    const gl = this.gl;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.atlasTex);
+    if (loc.atlas) gl.uniform1i(loc.atlas, 0);
+    if (loc.viewProj) gl.uniformMatrix4fv(loc.viewProj, false, viewProj);
+    if (loc.camPos) gl.uniform3fv(loc.camPos, eye);
+    if (loc.dayFactor) gl.uniform1f(loc.dayFactor, dayFactor);
+    if (loc.daylight) gl.uniform1f(loc.daylight, daylight);
+    if (loc.sunDir) gl.uniform3fv(loc.sunDir, sunDir);
+    if (loc.fogColor) gl.uniform3f(loc.fogColor, fogR, fogG, fogB);
+    if (loc.fogRange) gl.uniform2f(loc.fogRange, fogStart, fogEnd);
+    if (loc.inWater) gl.uniform1f(loc.inWater, inWater);
+    if (loc.timeSec) gl.uniform1f(loc.timeSec, timeSec);
+    if (loc.atlasParams) gl.uniform4f(loc.atlasParams, TILE_CELL / ATLAS_SIZE, TILE_PAD / ATLAS_SIZE, TILE_SIZE / ATLAS_SIZE, TILES_PER_ROW);
   }
 
   _createMeshBuffer(floatArray, strideHint = 0) {
@@ -329,25 +462,26 @@ export class VoxelRenderer {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     drawCalls++;
 
-    // Passes 2 & 3: Solid & Cutout Chunks (MoonBit frustum + render-distance culled)
+    // Passes 2 & 3: Solid (Early-Z opaque, zero discard) & Cutout Chunks (MoonBit frustum + render-distance culled)
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.BLEND);
-    gl.useProgram(this.chunkProg);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.atlasTex);
-    gl.uniform1i(this.chunkLoc.atlas, 0);
-    gl.uniformMatrix4fv(this.chunkLoc.viewProj, false, viewProj);
-    gl.uniform3fv(this.chunkLoc.camPos, eye);
-    gl.uniform1f(this.chunkLoc.dayFactor, dayFactor);
-    gl.uniform1f(this.chunkLoc.daylight, daylight);
-    gl.uniform3fv(this.chunkLoc.sunDir, sunDir);
-    gl.uniform3f(this.chunkLoc.fogColor, fogR, fogG, fogB);
-    gl.uniform2f(this.chunkLoc.fogRange, fogStart, fogEnd);
-    gl.uniform1f(this.chunkLoc.inWater, inWater);
-    gl.uniform1f(this.chunkLoc.timeSec, timeSec);
-    gl.uniform4f(this.chunkLoc.atlasParams, TILE_CELL / ATLAS_SIZE, TILE_PAD / ATLAS_SIZE, TILE_SIZE / ATLAS_SIZE, TILES_PER_ROW);
+    gl.useProgram(this.chunkOpaqueProg);
+    this._uploadChunkCommonUniforms(this.chunkOpaqueLoc, viewProj, eye, dayFactor, daylight, sunDir, fogR, fogG, fogB, fogStart, fogEnd, inWater, timeSec);
+
+    let cutoutUniformsSynced = false;
+    const ensureCutoutProg = () => {
+      gl.useProgram(this.chunkCutoutProg);
+      if (!cutoutUniformsSynced) {
+        this._uploadChunkCommonUniforms(this.chunkCutoutLoc, viewProj, eye, dayFactor, daylight, sunDir, fogR, fogG, fogB, fogStart, fogEnd, inWater, timeSec);
+        cutoutUniformsSynced = true;
+      } else {
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, this.atlasTex);
+      }
+    };
 
     const maxDistSq = (Math.max(40, this.renderDistance) + 24) ** 2;
     const cutoutChunks = [], glassChunks = [], waterChunks = [];
-    gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.uniform1f(this.chunkLoc.passMode, 0.0);
+    gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
     for (const c of this.chunks.values()) {
       const distSq = (c.cx * 16 + 8 - eye[0]) ** 2 + (c.cz * 16 + 8 - eye[2]) ** 2;
       if (distSq > maxDistSq || !mc_chunk_visible(c.cx, c.cz, 0, 48)) continue;
@@ -358,7 +492,8 @@ export class VoxelRenderer {
     }
     gl.disable(gl.CULL_FACE);
     if (cutoutChunks.length > 0) {
-      gl.uniform1f(this.chunkLoc.passMode, 4.0);
+      ensureCutoutProg();
+      gl.uniform1f(this.chunkCutoutLoc.passMode, 4.0);
       for (const c of cutoutChunks) { gl.bindVertexArray(c.cutout.vao); gl.drawArrays(gl.TRIANGLES, 0, c.cutout.vertCount); renderedVerts += c.cutout.vertCount; drawCalls++; }
     }
 
@@ -430,14 +565,14 @@ export class VoxelRenderer {
         const [cx, cy, cz] = Array.isArray(mining?.pos) ? mining.pos : [state.bx, state.by, state.bz];
         gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-2.0, -2.0);
         gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
-        gl.useProgram(this.chunkProg); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.atlasTex);
-        gl.uniformMatrix4fv(this.chunkLoc.viewProj, false, mc_model_mvp_mat4(cx, cy, cz));
-        gl.uniform1f(this.chunkLoc.passMode, 5.0);
+        ensureCutoutProg();
+        gl.uniformMatrix4fv(this.chunkCutoutLoc.viewProj, false, mc_model_mvp_mat4(cx, cy, cz));
+        gl.uniform1f(this.chunkCutoutLoc.passMode, 5.0);
         const cb = this.crackStageBufs[crackStage - 1];
         gl.bindVertexArray(cb.vao); gl.drawArrays(gl.TRIANGLES, 0, cb.vertCount);
         drawCalls++;
         gl.depthMask(true); gl.disable(gl.POLYGON_OFFSET_FILL);
-        gl.uniformMatrix4fv(this.chunkLoc.viewProj, false, viewProj);
+        gl.uniformMatrix4fv(this.chunkCutoutLoc.viewProj, false, viewProj);
       }
       gl.useProgram(this.selProg); gl.uniformMatrix4fv(this.selLoc.mvp, false, selMvp);
       gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -478,9 +613,9 @@ export class VoxelRenderer {
       if (list.length === 0) continue;
       list.sort((a, b) => b.distSq - a.distSq);
       gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
-      gl.useProgram(this.chunkProg); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.atlasTex);
-      gl.uniformMatrix4fv(this.chunkLoc.viewProj, false, viewProj);
-      gl.uniform1f(this.chunkLoc.passMode, mode);
+      ensureCutoutProg();
+      gl.uniformMatrix4fv(this.chunkCutoutLoc.viewProj, false, viewProj);
+      gl.uniform1f(this.chunkCutoutLoc.passMode, mode);
       for (const { chunk } of list) { gl.bindVertexArray(chunk[key].vao); gl.drawArrays(gl.TRIANGLES, 0, chunk[key].vertCount); renderedVerts += chunk[key].vertCount; drawCalls++; }
       gl.depthMask(true); gl.disable(gl.BLEND);
     }
@@ -511,15 +646,14 @@ export class VoxelRenderer {
         const vmSpec = BLOCK_FACE_TILES[heldBlockId] || BLOCK_FACE_TILES[1];
         gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
         if (vmSpec.translucent) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); } else gl.disable(gl.BLEND);
-        gl.useProgram(this.chunkProg); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.atlasTex);
-        gl.uniform1i(this.chunkLoc.atlas, 0);
-        gl.uniformMatrix4fv(this.chunkLoc.viewProj, false, mc_viewmodel_mvp_mat4(aspect, opts.bobX || 0, opts.bobY || 0, opts.swingProgress || 0, opts.slotPop || 0));
-        gl.uniform3f(this.chunkLoc.camPos, 0, 0, 0);
-        gl.uniform1f(this.chunkLoc.dayFactor, Math.max(0.35, dayFactor));
-        gl.uniform1f(this.chunkLoc.daylight, u[31]);
-        gl.uniform3f(this.chunkLoc.sunDir, 0.4, 0.8, 0.5);
-        gl.uniform1f(this.chunkLoc.inWater, 0.0);
-        gl.uniform1f(this.chunkLoc.passMode, 3.0);
+        ensureCutoutProg();
+        gl.uniformMatrix4fv(this.chunkCutoutLoc.viewProj, false, mc_viewmodel_mvp_mat4(aspect, opts.bobX || 0, opts.bobY || 0, opts.swingProgress || 0, opts.slotPop || 0));
+        gl.uniform3f(this.chunkCutoutLoc.camPos, 0, 0, 0);
+        gl.uniform1f(this.chunkCutoutLoc.dayFactor, Math.max(0.35, dayFactor));
+        gl.uniform1f(this.chunkCutoutLoc.daylight, u[31]);
+        gl.uniform3f(this.chunkCutoutLoc.sunDir, 0.4, 0.8, 0.5);
+        gl.uniform1f(this.chunkCutoutLoc.inWater, 0.0);
+        gl.uniform1f(this.chunkCutoutLoc.passMode, 3.0);
         gl.bindVertexArray(this.viewmodelBuf.vao); gl.drawArrays(gl.TRIANGLES, 0, this.viewmodelBuf.vertCount);
         drawCalls++; gl.disable(gl.BLEND);
       }

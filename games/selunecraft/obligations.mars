@@ -4,12 +4,14 @@ module SeluneCraftV2 version 2.0.0
 -- The root DrWatt manifest gives native identities only to SC2-001..SC2-016, so
 -- this pinned overlay supplies identities for all 34 statements.
 source drwatt "../../requirements.json" identities "spec/identities.json" sha256 "289e6cdb54e2f2db89fdfcca7608a5b5173024c2f45bd31808c6525c10594c79"
+source drwatt "spec/nav_audio_requirements.json"
 
 constants SpecPins:
   note "Raw SHA-256 pins of the v2 narrative specification and the DrWatt manifest. Each extraction reads one natural literal at the named line."
   extract ChestSlots from "../../specifications/selunecraft-v2.md:78" sha256 "560faff71c1ce77b1bac374ddf94c7a15c4e50a972b34c846a4ed1f7c668ce84"
   extract CreativeHunger from "../../specifications/selunecraft-v2.md:27" sha256 "560faff71c1ce77b1bac374ddf94c7a15c4e50a972b34c846a4ed1f7c668ce84"
   extract ManifestVersion from "../../requirements.json:2" sha256 "8ada070484a3ca4f6455399444072c410637b3f75849a44449264511ccf79749"
+  extract NavAudioManifestVersion from "spec/nav_audio_requirements.json:2" sha256 "d7cdff000d9db2ee4fd76412c53e45958415893e153216ae986d6ad2e2dcbb10"
   math 0, 1, 20, 64
 end
 
@@ -399,4 +401,1001 @@ evidence EV_MOON_PROVE_KERNEL "Live moon prove SMT discharge of games/selunecraf
   backs ClampVital, ApplyDamage, ApplyFood, MergeStacks, SplitStack, ContainerTransfer, WearTool, FurnaceTick, KernelRelease
   receipt "src/survival/kernel/moon-prove.receipt.txt" sha256 "a87c1304190270c71b778f041be79a9b8faa0d57d8b77f344ba772399349d0ab" tree "ab765307536f2bce926e8b91b13db5c10a96fb84"
   note "1 of 1 packages proved, 8/8 goals proved live via moon prove (Why3 + Z3 5.3.3) on zero-import pure-Int src/survival/kernel/kernel.mbt; 0 proof_axiomatized, 0 timeouts."
+end
+
+-- === SeluneCraft v0.2.1 / v0.3.0 Navigation, Audio, OST & SFX Obligations ===
+
+quint NavigationAndInput:
+  file "spec/navigation_and_input.qnt" sha256 "3806576dd0e5f7ff2dd70f764e2bc4d47da8fc6e36922dbc68794effb76f00ca"
+  main navigation_and_input
+  version "0.35.0"
+  checks inv_nav_frame, inv_nav_lock, inv_nav_drag, inv_nav_keyboard, inv_nav_stall, inv_nav_focus, inv_nav_camera, inv_nav_zombie, inv_nav_raw_budget, inv_nav_warp_zero, inv_nav_save_budget, inv_nav_modal_routing, inv_nav_combat_press, inv_nav_water_exit, inv_nav_render_work
+  ir "spec/navigation_and_input.ir.json" sha256 "e3c8b7ec24fd153b2630b9c42c54a95d01ac6a38fb172ad2b0666878d467da66"
+  witness wit_nav_zombie_recovery
+  mode simulation
+  bounds { max-steps = 120, max-samples = 20000, seed = 7 }
+  mutant "nav_lagged_frame" file "spec/mutants/nav_lagged_frame.qnt" sha256 "6f7627d456c61884b0066af60bd16567fcc4ebab42c16662628a3fef987d8ccf" expect violates inv_nav_frame
+  mutant "nav_assume_lock" file "spec/mutants/nav_assume_lock.qnt" sha256 "981e7ded33e0b119d1ca57c059566925e3266869bc5c6ad813c8a2ce132d882d" expect violates inv_nav_lock
+  mutant "nav_phantom_hover" file "spec/mutants/nav_phantom_hover.qnt" sha256 "7ffe5f781295711c1744e221ec4c8544db5dc9a08e4533a863c908e6ab820cfd" expect violates inv_nav_drag
+  mutant "nav_keyboard_needs_pointer" file "spec/mutants/nav_keyboard_needs_pointer.qnt" sha256 "f67290e370c7f7f6ded3108fcb09a4f82aa3cc5d1d1ccd72de776f9aac660708" expect violates inv_nav_keyboard
+  mutant "nav_stall_no_hint" file "spec/mutants/nav_stall_no_hint.qnt" sha256 "d7c45f7f45e04bbd97a9e68cf657af44c93506f88b3abfab52145fdfa20adfb3" expect violates inv_nav_stall
+  mutant "nav_stale_keys" file "spec/mutants/nav_stale_keys.qnt" sha256 "f12f5e1dd7bf1672139ffb589dcdd9a89cb1c03895614ff4766884eff270c49f" expect violates inv_nav_focus
+  mutant "nav_unclamped_camera" file "spec/mutants/nav_unclamped_camera.qnt" sha256 "48865fb55e8b739cbebe68597ee92336f3fd37ce4e252b530b00503ddba9c56e" expect violates inv_nav_camera
+  mutant "nav_dom_equals_effective_lock" file "spec/mutants/nav_dom_equals_effective_lock.qnt" sha256 "4daf2ed7e929185521af03357a6ebc72380d850d7956f51e19e3d6b66dde9ea2" expect violates inv_nav_zombie
+  mutant "nav_unlatched_raw_reacquire" file "spec/mutants/nav_unlatched_raw_reacquire.qnt" sha256 "3cff1f9751ba65c4d6cac770619b4f3ca57c6afb966f792f566fb02890f39216" expect violates inv_nav_raw_budget
+  mutant "nav_zero_spends_guard" file "spec/mutants/nav_zero_spends_guard.qnt" sha256 "b952c5adc7aea5879a799dba7e96d529d89fe8156dd8af2cbb20b50759e3076b" expect violates inv_nav_warp_zero
+  mutant "nav_autosave_full_hash" file "spec/mutants/nav_autosave_full_hash.qnt" sha256 "6902c64d4470a812222456dfbdd02e84d455f32ba6933715742929cab9c4f58e" expect violates inv_nav_save_budget
+  mutant "nav_sticky_focus_or_unsafe_exit" file "spec/mutants/nav_sticky_focus_or_unsafe_exit.qnt" sha256 "1f6c0d420221d48730610c16a02f5b1c77a74afedfccc6aeba2e4cfd4f1b95cc" expect violates inv_nav_modal_routing
+  mutant "nav_leaked_combat_latch" file "spec/mutants/nav_leaked_combat_latch.qnt" sha256 "c18a630564d2a13843d9be5e4f3196227c61e6cafa1bd9a42676c4ee9ad0f54c" expect violates inv_nav_combat_press
+  mutant "nav_water_exit_ceiling" file "spec/mutants/nav_water_exit_ceiling.qnt" sha256 "51d6e6339d84b767f350aff42f1f218b018be6243310796f82c10c776c1f7449" expect violates inv_nav_water_exit
+  mutant "nav_reflow_hotbar_churn" file "spec/mutants/nav_reflow_hotbar_churn.qnt" sha256 "065a4017f8067d2fe7f19c6906b89f960d7f3431ea7bbd4cdc020312a191fb77" expect violates inv_nav_render_work
+  models inv_nav_frame NavFrame
+  models inv_nav_lock NavLock
+  models inv_nav_drag NavDrag
+  models inv_nav_keyboard NavKeyboard
+  models inv_nav_stall NavStall
+  models inv_nav_focus NavFocus
+  models inv_nav_camera NavCamera
+  models inv_nav_zombie NavZombie
+  models inv_nav_raw_budget NavRawBudget
+  models inv_nav_warp_zero NavWarpZero
+  models inv_nav_save_budget NavSaveBudget
+  models inv_nav_modal_routing NavModalRouting
+  models inv_nav_combat_press NavCombatPress
+  models inv_nav_water_exit NavWaterExit
+  models inv_nav_render_work NavRenderWork
+end
+
+quint AudioAutoplayLiveness:
+  file "spec/audio_autoplay_liveness.qnt" sha256 "63af280dc8c5886b190c1d039ed29f6bf6e47d68fd972771df9d8d1eca3a391e"
+  main audio_autoplay_liveness
+  version "0.35.0"
+  checks inv_aud_passive, inv_aud_two_gates, inv_aud_intent, inv_aud_enable, inv_aud_attempt, inv_aud_watchdog, inv_aud_hud, inv_aud_progress
+  ir "spec/audio_autoplay_liveness.ir.json" sha256 "a0752ffb4a713d26054ca1bf007a4ed036759740e13f8cdae5779c00fab38ca0"
+  witness wit_aud_split_gates
+  mode simulation
+  bounds { max-steps = 120, max-samples = 20000, seed = 7 }
+  mutant "aud_passive_grants" file "spec/mutants/aud_passive_grants.qnt" sha256 "8b562d3c9969379c0b00743d97b48451c9905adbb943d77ba70096d7c30e5fe1" expect violates inv_aud_passive
+  mutant "aud_context_means_play" file "spec/mutants/aud_context_means_play.qnt" sha256 "5509c011ed882c1e65f8b252ccac73e47a9e83c1afed7033beaab6ec6fdda1f4" expect violates inv_aud_two_gates
+  mutant "aud_lost_manifest_intent" file "spec/mutants/aud_lost_manifest_intent.qnt" sha256 "985554e5d8b97f45f2dab9dcecbb492ea76d7108d2fe8aebb43294c12734e0a2" expect violates inv_aud_intent
+  mutant "aud_disable_retry_when_running" file "spec/mutants/aud_disable_retry_when_running.qnt" sha256 "4b7ba6a068f43181d8364c10514095f478fe2480f8435a57037b186648beab70" expect violates inv_aud_enable
+  mutant "aud_accept_stale_finish" file "spec/mutants/aud_accept_stale_finish.qnt" sha256 "0053a1c6c8879b1f87c7691f8416165e808b0425e45f4ef1f3f03a2a4ea8dfc4" expect violates inv_aud_attempt
+  mutant "aud_no_watchdog" file "spec/mutants/aud_no_watchdog.qnt" sha256 "c4cf1d1812d7d4e12e9984229e4334fcde9ed72950a0ef84a66f7f191b1c556a" expect violates inv_aud_watchdog
+  mutant "aud_hide_before_signal" file "spec/mutants/aud_hide_before_signal.qnt" sha256 "e890d388da84cbcd9ff153fade47af6b1458a8ce0f8dfe6505f125879ed1683a" expect violates inv_aud_hud
+  mutant "aud_no_deadline" file "spec/mutants/aud_no_deadline.qnt" sha256 "6c4b3299077e7fa055f564a374ccc1c3dcc4778bdec978cc0678aeb88d3fc715" expect violates inv_aud_progress
+  models inv_aud_passive AudPassive
+  models inv_aud_two_gates AudTwoGates
+  models inv_aud_intent AudIntent
+  models inv_aud_enable AudEnable
+  models inv_aud_attempt AudAttempt
+  models inv_aud_watchdog AudWatchdog
+  models inv_aud_hud AudHud
+  models inv_aud_progress AudProgress
+end
+
+quint OstAntichurnAndTransport:
+  file "spec/ost_antichurn_and_transport.qnt" sha256 "56ffc2bdf26d3b431e3ecc97109404f4809bb798ffb51a7cda52776ccf877bba"
+  main ost_antichurn_and_transport
+  version "0.35.0"
+  checks inv_ost_cave, inv_ost_biome, inv_ost_timing, inv_ost_churn, inv_ost_singleflight, inv_ost_continuity, inv_ost_transport, inv_ost_override
+  ir "spec/ost_antichurn_and_transport.ir.json" sha256 "72ef1f8188f1afc404713706d4ab1e75cfa8b0c3a7710deea2b556694ba64e60"
+  witness wit_ost_full_handoff
+  mode simulation
+  bounds { max-steps = 120, max-samples = 20000, seed = 7 }
+  mutant "ost_elevation_is_cave" file "spec/mutants/ost_elevation_is_cave.qnt" sha256 "d9d59052f34e3e2149d83f2fbb829aeaf4425aef91d2a91c99df811c526b927b" expect violates inv_ost_cave
+  mutant "ost_sharp_biome_cutoff" file "spec/mutants/ost_sharp_biome_cutoff.qnt" sha256 "101e02c7313de6e9cf40fa7e530069dc73df9dfbd699685d0e3a8b828aabb6e8" expect violates inv_ost_biome
+  mutant "ost_dead_dwell_or_boot_bypass" file "spec/mutants/ost_dead_dwell_or_boot_bypass.qnt" sha256 "345df10f6e0c7e9afd413da1a59c46118dbd7ee7fbd63b01f317a35bc5d0165c" expect violates inv_ost_timing
+  mutant "ost_unbounded_biome_churn" file "spec/mutants/ost_unbounded_biome_churn.qnt" sha256 "2f92742dd6b7ec17449395467c8ec28ed7fba1d4317348290f4497ad6bbe74da" expect violates inv_ost_churn
+  mutant "ost_reemit_loading_track" file "spec/mutants/ost_reemit_loading_track.qnt" sha256 "9436de7c90e633910dd6343312912885a2a121227cf1335557ae42a159d3c14a" expect violates inv_ost_singleflight
+  mutant "ost_drop_old_before_ready" file "spec/mutants/ost_drop_old_before_ready.qnt" sha256 "b9fb22fdc35907924d266c4f7257a41517b284895bdc8731b44f21b40aa4a7a5" expect violates inv_ost_continuity
+  mutant "ost_legacy_decode_lru2" file "spec/mutants/ost_legacy_decode_lru2.qnt" sha256 "d72facc07fb2311a4dd1a7fe6bc286ff82bf4b1b052dd742da6bd7cf65ff9844" expect violates inv_ost_transport
+  mutant "ost_hidden_direct_toggle" file "spec/mutants/ost_hidden_direct_toggle.qnt" sha256 "b7545e402301df414c1d3f626a950e30fa8db37a4eb982974c129b4fb85f3aac" expect violates inv_ost_override
+  models inv_ost_cave OstCave
+  models inv_ost_biome OstBiome
+  models inv_ost_timing OstTiming
+  models inv_ost_churn OstChurn
+  models inv_ost_singleflight OstSingleflight
+  models inv_ost_continuity OstContinuity
+  models inv_ost_transport OstTransport
+  models inv_ost_override OstOverride
+end
+
+quint SfxGainAndLiveness:
+  file "spec/sfx_gain_and_liveness.qnt" sha256 "89a25cd430bdca5dd3ea5516afa0a91e8379ced6bd77f989d620e8c9dac8936e"
+  main sfx_gain_and_liveness
+  version "0.35.0"
+  checks inv_sfx_footstep, inv_sfx_combat, inv_sfx_mining, inv_sfx_registry, inv_sfx_queue, inv_sfx_listener, inv_sfx_spatial, inv_sfx_headroom, inv_sfx_presence
+  ir "spec/sfx_gain_and_liveness.ir.json" sha256 "807eba4f7770733daab8f6540d52df7dbdb9c076a2d2a9f278dac22e11497a31"
+  witness wit_sfx_mixed_interaction
+  mode simulation
+  bounds { max-steps = 120, max-samples = 20000, seed = 7 }
+  mutant "sfx_silent_steps_or_no_grace" file "spec/mutants/sfx_silent_steps_or_no_grace.qnt" sha256 "4f34eea5ab82fcf6c17f5422f23f76f636fb1f68066311376921412e51a303d5" expect violates inv_sfx_footstep
+  mutant "sfx_silent_air_swing" file "spec/mutants/sfx_silent_air_swing.qnt" sha256 "9ce7482484449e5c79176b2a186395debc226a330677710d54bcdf0025228510" expect violates inv_sfx_combat
+  mutant "sfx_missing_contact_or_stuck_stage" file "spec/mutants/sfx_missing_contact_or_stuck_stage.qnt" sha256 "cbfd7a64e6fb92058a07f3e7e64915675b127e1cf03f234c74f873c1b74f5bf5" expect violates inv_sfx_mining
+  mutant "sfx_unregistered_glance" file "spec/mutants/sfx_unregistered_glance.qnt" sha256 "305f07a8b21bbd2b1c74f752abed1d8f22221c767d7a9ea9fd8306fcaff65359" expect violates inv_sfx_registry
+  mutant "sfx_direct_hides_drop" file "spec/mutants/sfx_direct_hides_drop.qnt" sha256 "ed60b81682264438dd1b6ce7b271751482c58fa9a15699d92c6116cc79db1ae3" expect violates inv_sfx_queue
+  mutant "sfx_stale_listener_order" file "spec/mutants/sfx_stale_listener_order.qnt" sha256 "6d924a027440a5738d9f8bfee17383e72d10212481169038f2966da5e75284f7" expect violates inv_sfx_listener
+  mutant "sfx_coerce_nan_to_origin" file "spec/mutants/sfx_coerce_nan_to_origin.qnt" sha256 "620f3fc564588f7f58a99e38ec50a448b50350ac19d85330b0fb0d1e73cd9e3c" expect violates inv_sfx_spatial
+  mutant "sfx_inverted_trim_postboost" file "spec/mutants/sfx_inverted_trim_postboost.qnt" sha256 "5023500e5b751331928e7561d0e6e5be501d86c9a4a1c07155b1416fede9deb6" expect violates inv_sfx_headroom
+  mutant "sfx_no_duck_or_fake_crest" file "spec/mutants/sfx_no_duck_or_fake_crest.qnt" sha256 "2df1cc64ee4f9cb5a51ca4746863bd1628a3b6a0ca5f262f64e9438210203b3f" expect violates inv_sfx_presence
+  models inv_sfx_footstep SfxFootstep
+  models inv_sfx_combat SfxCombat
+  models inv_sfx_mining SfxMining
+  models inv_sfx_registry SfxRegistry
+  models inv_sfx_queue SfxQueue
+  models inv_sfx_listener SfxListener
+  models inv_sfx_spatial SfxSpatial
+  models inv_sfx_headroom SfxHeadroom
+  models inv_sfx_presence SfxPresence
+end
+
+requirement NavFrame:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  THE `inv_nav_frame` SHALL PROVE "In every reachable state of navigation_and_input, invariant inv_nav_frame holds without vacuity."
+  covers "8a3497dc-2966-42fd-9244-e12d9c6d1eb2" digest "sha256-ears-utf8-v1:3d93d698dbe3c32621e4be18a3e8d948a4f6aa48a33d835171b4b16e963f275d"
+end
+
+requirement NavLock:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  THE `inv_nav_lock` SHALL PROVE "In every reachable state of navigation_and_input, invariant inv_nav_lock holds without vacuity."
+  covers "0ff3243f-263f-4b8f-b768-33ec54df61cc" digest "sha256-ears-utf8-v1:ddf0fdc108370b1a90f7ecfaf042ff10b8c534d42ef5de47bd2433e072623740"
+  covers "14f4ecea-f427-40d7-b753-d79731638e2b" digest "sha256-ears-utf8-v1:64062d28bcd61485f82deffdd3e8a769f274f5473dd6d670c2c2eaff0698aae3"
+end
+
+requirement NavDrag:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  THE `inv_nav_drag` SHALL PROVE "In every reachable state of navigation_and_input, invariant inv_nav_drag holds without vacuity."
+  covers "b281ac71-ef86-4e19-9e5c-985d0b71d0b4" digest "sha256-ears-utf8-v1:a530209efac7cb3e8d665d04a7fc77898809b92fff79e1e66382fce82b2f8151"
+end
+
+requirement NavKeyboard:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  THE `inv_nav_keyboard` SHALL PROVE "In every reachable state of navigation_and_input, invariant inv_nav_keyboard holds without vacuity."
+  covers "d5690458-0142-4ee0-b390-65fa589ed782" digest "sha256-ears-utf8-v1:15e2910b1faef5a9799326ea7fa92a17490101ff6128be4750849766803fc317"
+end
+
+requirement NavStall:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  THE `inv_nav_stall` SHALL PROVE "In every reachable state of navigation_and_input, invariant inv_nav_stall holds without vacuity."
+  covers "38bc7af4-81fd-44be-900a-9302adc5be90" digest "sha256-ears-utf8-v1:66ca5f76265112bd0fe21c5e866ab06c89bed3d41b5bc51d9858bfb66626f9dd"
+end
+
+requirement NavFocus:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  THE `inv_nav_focus` SHALL PROVE "In every reachable state of navigation_and_input, invariant inv_nav_focus holds without vacuity."
+  covers "addbe072-4c69-4cba-ac26-d0aa0d23a923" digest "sha256-ears-utf8-v1:f736ef092c070d3b6abbcc207c9da31a67ef09d8e6fb57395a6d6cd32f1e922a"
+  covers "5dbb4d66-261c-453b-8775-6bc41ce4c763" digest "sha256-ears-utf8-v1:825c7434fdf6e9fa7db69f53270ada61769325034cd54bc34e8144b7f920e879"
+end
+
+requirement NavCamera:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  THE `inv_nav_camera` SHALL PROVE "In every reachable state of navigation_and_input, invariant inv_nav_camera holds without vacuity."
+  covers "2c3a76e5-1295-4682-8c37-8a36ab38eda8" digest "sha256-ears-utf8-v1:701edf1bf0563761f7bf7d1b4f69b2358c0995f70a5929c4d9e1755604de37dd"
+end
+
+requirement NavZombie:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  THE `inv_nav_zombie` SHALL PROVE "In every reachable state of navigation_and_input, invariant inv_nav_zombie holds without vacuity."
+  covers "e7de6e1c-a125-4407-9039-76ec13ee2a9c" digest "sha256-ears-utf8-v1:02fbc48b6cbb23bd15ae234b1055588f5e54a87330b8ec1124db494b0e6525b1"
+end
+
+requirement NavRawBudget:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  THE `inv_nav_raw_budget` SHALL PROVE "In every reachable state of navigation_and_input, invariant inv_nav_raw_budget holds without vacuity."
+  covers "40b17c5f-ef0c-47f1-ba3d-069c8d6fb1df" digest "sha256-ears-utf8-v1:0a1bac95f46d714e4576bb7b154dd1eafa810ca3b835daf4b0b2a7890f6cbceb"
+end
+
+requirement NavWarpZero:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  THE `inv_nav_warp_zero` SHALL PROVE "In every reachable state of navigation_and_input, invariant inv_nav_warp_zero holds without vacuity."
+  covers "05edefa8-3252-47b3-93ae-0bc74278d355" digest "sha256-ears-utf8-v1:dcb6ed2e470a2bfac56aeb82045dbe2c04b30a71d4553991a221a3b3db7769d4"
+end
+
+requirement NavSaveBudget:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  THE `inv_nav_save_budget` SHALL PROVE "In every reachable state of navigation_and_input, invariant inv_nav_save_budget holds without vacuity."
+  covers "b5974ab7-d3c9-4a2b-88e5-f0d7e788ae6b" digest "sha256-ears-utf8-v1:26426de0e8b77130ae1bef4df1bffb1ee78a4689f3c045ead12356f51c01561e"
+end
+
+requirement NavModalRouting:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  THE `inv_nav_modal_routing` SHALL PROVE "In every reachable state of navigation_and_input, invariant inv_nav_modal_routing holds without vacuity."
+  covers "b5974ab7-d3c9-4a2b-88e5-f0d7e788ae6b" digest "sha256-ears-utf8-v1:26426de0e8b77130ae1bef4df1bffb1ee78a4689f3c045ead12356f51c01561e"
+end
+
+requirement NavCombatPress:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  THE `inv_nav_combat_press` SHALL PROVE "In every reachable state of navigation_and_input, invariant inv_nav_combat_press holds without vacuity."
+  covers "b5974ab7-d3c9-4a2b-88e5-f0d7e788ae6b" digest "sha256-ears-utf8-v1:26426de0e8b77130ae1bef4df1bffb1ee78a4689f3c045ead12356f51c01561e"
+  covers "96af1836-f9ad-4b33-8dd8-1b516fe9453e" digest "sha256-ears-utf8-v1:47192a01fb070758d2c70c4f8a83da623331609be82d30154efc1e107d959e3a"
+  covers "bd804311-29ea-4cd4-8a85-921ecf01b8c3" digest "sha256-ears-utf8-v1:f44182f577d0c0ee6035819d4d4539ff93778fd9e6a02a4a383842cb192f5beb"
+end
+
+requirement NavWaterExit:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  THE `inv_nav_water_exit` SHALL PROVE "In every reachable state of navigation_and_input, invariant inv_nav_water_exit holds without vacuity."
+  covers "b5974ab7-d3c9-4a2b-88e5-f0d7e788ae6b" digest "sha256-ears-utf8-v1:26426de0e8b77130ae1bef4df1bffb1ee78a4689f3c045ead12356f51c01561e"
+end
+
+requirement NavRenderWork:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  THE `inv_nav_render_work` SHALL PROVE "In every reachable state of navigation_and_input, invariant inv_nav_render_work holds without vacuity."
+  covers "b5974ab7-d3c9-4a2b-88e5-f0d7e788ae6b" digest "sha256-ears-utf8-v1:26426de0e8b77130ae1bef4df1bffb1ee78a4689f3c045ead12356f51c01561e"
+end
+
+requirement AudPassive:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  THE `inv_aud_passive` SHALL PROVE "In every reachable state of audio_autoplay_liveness, invariant inv_aud_passive holds without vacuity."
+  covers "6c8151fa-c4e1-4b9b-a837-948b29c69110" digest "sha256-ears-utf8-v1:91474f04f6d54efd3ccd0cc4a9f43859097ea8101ac39bf4b2190e7a93e29a16"
+end
+
+requirement AudTwoGates:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  THE `inv_aud_two_gates` SHALL PROVE "In every reachable state of audio_autoplay_liveness, invariant inv_aud_two_gates holds without vacuity."
+  covers "83def91c-e1ca-472b-9d3f-79b3d0f21871" digest "sha256-ears-utf8-v1:c78547358d0100f05d5bbe0ddf784f47f83e81c2ea4cb8c67014f4fd45508a77"
+end
+
+requirement AudIntent:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  THE `inv_aud_intent` SHALL PROVE "In every reachable state of audio_autoplay_liveness, invariant inv_aud_intent holds without vacuity."
+  covers "2ed17d49-f231-4a66-9013-088248095d9e" digest "sha256-ears-utf8-v1:37d99d7120fd96148a3d2c7846353950b6daf8934f848c68219d0d35615abf96"
+end
+
+requirement AudEnable:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  THE `inv_aud_enable` SHALL PROVE "In every reachable state of audio_autoplay_liveness, invariant inv_aud_enable holds without vacuity."
+  covers "f2b284bf-3d75-4c95-85f4-9d14e1ff0a80" digest "sha256-ears-utf8-v1:50c6373cc9569b00c2749716b38bf2852fc37aa41c2383a48094b0c548deb2ed"
+end
+
+requirement AudAttempt:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  THE `inv_aud_attempt` SHALL PROVE "In every reachable state of audio_autoplay_liveness, invariant inv_aud_attempt holds without vacuity."
+  covers "6e3fcea9-b919-4df1-a1d4-4e569b715db0" digest "sha256-ears-utf8-v1:b2b4d2f491b5a63a983b5ea43db2a25dc15f1090f3c505f29a7090b8bad32d82"
+  covers "7cb144b6-2d9a-4b80-b772-f61024db8b9f" digest "sha256-ears-utf8-v1:e92d180b708329ef83375019b7d7b730ba9ac602f52c985be75d100ad588a37f"
+end
+
+requirement AudWatchdog:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  THE `inv_aud_watchdog` SHALL PROVE "In every reachable state of audio_autoplay_liveness, invariant inv_aud_watchdog holds without vacuity."
+  covers "450d8699-d9ae-4053-b7a2-a081d4ac2463" digest "sha256-ears-utf8-v1:9c061edbbeb26f82e9cd8c7a0557d056ba635920c148e70b134f09c483f62ba8"
+end
+
+requirement AudHud:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  THE `inv_aud_hud` SHALL PROVE "In every reachable state of audio_autoplay_liveness, invariant inv_aud_hud holds without vacuity."
+  covers "740f7540-a702-4abe-82b1-cbf0a49bb55f" digest "sha256-ears-utf8-v1:a4b333df68162717ece527b1e306f9bb8b705af3f0594a360b70fe13e07aa20f"
+end
+
+requirement AudProgress:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  THE `inv_aud_progress` SHALL PROVE "In every reachable state of audio_autoplay_liveness, invariant inv_aud_progress holds without vacuity."
+  covers "a0ee6780-4e00-48e5-a074-f5182a7ef826" digest "sha256-ears-utf8-v1:16898d0399787085232f025cd4860c6067a67af4fb46364190ef3b87dd0a2fd6"
+end
+
+requirement OstCave:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  THE `inv_ost_cave` SHALL PROVE "In every reachable state of ost_antichurn_and_transport, invariant inv_ost_cave holds without vacuity."
+  covers "1a23ead4-8249-4170-adb5-16f51cf9f761" digest "sha256-ears-utf8-v1:aa07472f13819db09a59555e28ec3d6577b014c10214a09d61903642a32109ef"
+end
+
+requirement OstBiome:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  THE `inv_ost_biome` SHALL PROVE "In every reachable state of ost_antichurn_and_transport, invariant inv_ost_biome holds without vacuity."
+  covers "cfa1aaf0-bc9c-4b02-823e-cfd113f9bc58" digest "sha256-ears-utf8-v1:5a1a877ecec07c4a6dcc4749b837fd4b6b213625792119e7e2d0beb0366096b4"
+end
+
+requirement OstTiming:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  THE `inv_ost_timing` SHALL PROVE "In every reachable state of ost_antichurn_and_transport, invariant inv_ost_timing holds without vacuity."
+  covers "0866cdfe-df94-40cf-b4ef-94cfec2aae40" digest "sha256-ears-utf8-v1:9c8fdf22e474af389898b9f1b0eaa048a9ceed21d846c70cf52a471d7d846a22"
+  covers "f1c972d5-a2c6-40ac-92f6-d22ffa623166" digest "sha256-ears-utf8-v1:ae84fc784ea242d62f43403e06e89a504348c0059a69d06769611170f9e16b02"
+end
+
+requirement OstChurn:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  THE `inv_ost_churn` SHALL PROVE "In every reachable state of ost_antichurn_and_transport, invariant inv_ost_churn holds without vacuity."
+  covers "f1c972d5-a2c6-40ac-92f6-d22ffa623166" digest "sha256-ears-utf8-v1:ae84fc784ea242d62f43403e06e89a504348c0059a69d06769611170f9e16b02"
+end
+
+requirement OstSingleflight:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  THE `inv_ost_singleflight` SHALL PROVE "In every reachable state of ost_antichurn_and_transport, invariant inv_ost_singleflight holds without vacuity."
+  covers "0dca11a1-6873-4b23-9c01-a59e7c0e40ef" digest "sha256-ears-utf8-v1:6403a121ff6f48f57b8a9510aaceb3efb5fda20ff52906b771effee089ead882"
+end
+
+requirement OstContinuity:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  THE `inv_ost_continuity` SHALL PROVE "In every reachable state of ost_antichurn_and_transport, invariant inv_ost_continuity holds without vacuity."
+  covers "0dca11a1-6873-4b23-9c01-a59e7c0e40ef" digest "sha256-ears-utf8-v1:6403a121ff6f48f57b8a9510aaceb3efb5fda20ff52906b771effee089ead882"
+  covers "8229a886-7722-4480-b6df-0669260eea39" digest "sha256-ears-utf8-v1:80395c886e4deb98e5b8e50bfcbbf587c12a57474204f8d582f50cbcdc462ada"
+end
+
+requirement OstTransport:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  THE `inv_ost_transport` SHALL PROVE "In every reachable state of ost_antichurn_and_transport, invariant inv_ost_transport holds without vacuity."
+  covers "8229a886-7722-4480-b6df-0669260eea39" digest "sha256-ears-utf8-v1:80395c886e4deb98e5b8e50bfcbbf587c12a57474204f8d582f50cbcdc462ada"
+end
+
+requirement OstOverride:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  THE `inv_ost_override` SHALL PROVE "In every reachable state of ost_antichurn_and_transport, invariant inv_ost_override holds without vacuity."
+  covers "b52f5c1b-8140-436f-9647-d048fc9aa59c" digest "sha256-ears-utf8-v1:f2e48d1084ebb35b753449c4a7b63532890303789f33c7d4bf548decee81cafa"
+end
+
+requirement SfxFootstep:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  THE `inv_sfx_footstep` SHALL PROVE "In every reachable state of sfx_gain_and_liveness, invariant inv_sfx_footstep holds without vacuity."
+  covers "e0350e84-b80c-41b3-8ef8-0ccb1737eb24" digest "sha256-ears-utf8-v1:dd30ec0470ef8027a90805e6d98c27d33c47eb9537e41380d416694c2158a995"
+end
+
+requirement SfxCombat:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  THE `inv_sfx_combat` SHALL PROVE "In every reachable state of sfx_gain_and_liveness, invariant inv_sfx_combat holds without vacuity."
+  covers "96af1836-f9ad-4b33-8dd8-1b516fe9453e" digest "sha256-ears-utf8-v1:47192a01fb070758d2c70c4f8a83da623331609be82d30154efc1e107d959e3a"
+end
+
+requirement SfxMining:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  THE `inv_sfx_mining` SHALL PROVE "In every reachable state of sfx_gain_and_liveness, invariant inv_sfx_mining holds without vacuity."
+  covers "bd804311-29ea-4cd4-8a85-921ecf01b8c3" digest "sha256-ears-utf8-v1:f44182f577d0c0ee6035819d4d4539ff93778fd9e6a02a4a383842cb192f5beb"
+end
+
+requirement SfxRegistry:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  THE `inv_sfx_registry` SHALL PROVE "In every reachable state of sfx_gain_and_liveness, invariant inv_sfx_registry holds without vacuity."
+  covers "e77de34b-1421-4ab3-b9a0-de4f448d80f0" digest "sha256-ears-utf8-v1:a8394ddc513e4eee74762e06114bc620b775a0e29fb1b322084982849f9a13f7"
+end
+
+requirement SfxQueue:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  THE `inv_sfx_queue` SHALL PROVE "In every reachable state of sfx_gain_and_liveness, invariant inv_sfx_queue holds without vacuity."
+  covers "e77de34b-1421-4ab3-b9a0-de4f448d80f0" digest "sha256-ears-utf8-v1:a8394ddc513e4eee74762e06114bc620b775a0e29fb1b322084982849f9a13f7"
+  covers "1d5a57ce-ee65-464e-b04a-b64a5df1cb73" digest "sha256-ears-utf8-v1:bfed44048b57bc60d885397dcec499446e439c4118b54278548ff7613c4b4ea8"
+end
+
+requirement SfxListener:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  THE `inv_sfx_listener` SHALL PROVE "In every reachable state of sfx_gain_and_liveness, invariant inv_sfx_listener holds without vacuity."
+  covers "3c12031a-be5d-494d-849d-5f3c0d0c4c2c" digest "sha256-ears-utf8-v1:bc900459fafde2b6251c001dff2ec5a08e68f7f48e1df9a56e1a8b8f0b8ff907"
+end
+
+requirement SfxSpatial:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  THE `inv_sfx_spatial` SHALL PROVE "In every reachable state of sfx_gain_and_liveness, invariant inv_sfx_spatial holds without vacuity."
+  covers "3c12031a-be5d-494d-849d-5f3c0d0c4c2c" digest "sha256-ears-utf8-v1:bc900459fafde2b6251c001dff2ec5a08e68f7f48e1df9a56e1a8b8f0b8ff907"
+end
+
+requirement SfxHeadroom:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  THE `inv_sfx_headroom` SHALL PROVE "In every reachable state of sfx_gain_and_liveness, invariant inv_sfx_headroom holds without vacuity."
+  covers "ca3eba89-85a6-442f-bfdd-c74966c1762d" digest "sha256-ears-utf8-v1:b096bed00902dbaca85398a5db33a734614e61283d3ac9a5c496a4b068992361"
+end
+
+requirement SfxPresence:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  THE `inv_sfx_presence` SHALL PROVE "In every reachable state of sfx_gain_and_liveness, invariant inv_sfx_presence holds without vacuity."
+  covers "1d5a57ce-ee65-464e-b04a-b64a5df1cb73" digest "sha256-ears-utf8-v1:bfed44048b57bc60d885397dcec499446e439c4118b54278548ff7613c4b4ea8"
+end
+
+requirement ProveClampPitchMrad:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "src/formal_kernels/camera_prove.mbt::clamp_pitch_mrad"
+  code_pin "src/formal_kernels/camera_prove.mbt" sha256 "a45b5587a29e1d1eb7708f840d75126c54dfac46c1f86ca9c047a91fe0a9f0fc" symbol "clamp_pitch_mrad"
+  code_pin "src/render_math/camera.mbt" sha256 "553dfceb1b0319a2ffd7fb9681547ac3d9b0773198a297d768bb2c05a580bb2b" symbol "clamp_pitch"
+  THE `clamp_pitch_mrad` SHALL PROVE "Deployed production caller src/render_math/camera.mbt::clamp_pitch routes through Z3-proved kernel src/formal_kernels/camera_prove.mbt::clamp_pitch_mrad (default + machine-int preludes)."
+  covers "2c3a76e5-1295-4682-8c37-8a36ab38eda8" digest "sha256-ears-utf8-v1:701edf1bf0563761f7bf7d1b4f69b2358c0995f70a5929c4d9e1755604de37dd"
+end
+
+requirement ProveClampDelta:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "src/formal_kernels/camera_prove.mbt::clamp_delta"
+  code_pin "src/formal_kernels/camera_prove.mbt" sha256 "a45b5587a29e1d1eb7708f840d75126c54dfac46c1f86ca9c047a91fe0a9f0fc" symbol "clamp_delta"
+  code_pin "src/render_math/camera.mbt" sha256 "553dfceb1b0319a2ffd7fb9681547ac3d9b0773198a297d768bb2c05a580bb2b" symbol "apply_locked_mouse_delta"
+  THE `clamp_delta` SHALL PROVE "Deployed production caller src/render_math/camera.mbt::apply_locked_mouse_delta routes through Z3-proved kernel src/formal_kernels/camera_prove.mbt::clamp_delta (default + machine-int preludes)."
+  covers "2c3a76e5-1295-4682-8c37-8a36ab38eda8" digest "sha256-ears-utf8-v1:701edf1bf0563761f7bf7d1b4f69b2358c0995f70a5929c4d9e1755604de37dd"
+end
+
+requirement ProveApplyPitchStepMrad:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "src/formal_kernels/camera_prove.mbt::apply_pitch_step_mrad"
+  code_pin "src/formal_kernels/camera_prove.mbt" sha256 "a45b5587a29e1d1eb7708f840d75126c54dfac46c1f86ca9c047a91fe0a9f0fc" symbol "apply_pitch_step_mrad"
+  code_pin "src/render_math/camera.mbt" sha256 "553dfceb1b0319a2ffd7fb9681547ac3d9b0773198a297d768bb2c05a580bb2b" symbol "apply_locked_mouse_delta"
+  THE `apply_pitch_step_mrad` SHALL PROVE "Deployed production caller src/render_math/camera.mbt::apply_locked_mouse_delta routes through Z3-proved kernel src/formal_kernels/camera_prove.mbt::apply_pitch_step_mrad (default + machine-int preludes)."
+  covers "2c3a76e5-1295-4682-8c37-8a36ab38eda8" digest "sha256-ears-utf8-v1:701edf1bf0563761f7bf7d1b4f69b2358c0995f70a5929c4d9e1755604de37dd"
+end
+
+requirement ProveClampFovDeg:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "src/formal_kernels/camera_prove.mbt::clamp_fov_deg"
+  code_pin "src/formal_kernels/camera_prove.mbt" sha256 "a45b5587a29e1d1eb7708f840d75126c54dfac46c1f86ca9c047a91fe0a9f0fc" symbol "clamp_fov_deg"
+  code_pin "src/render_math/camera.mbt" sha256 "553dfceb1b0319a2ffd7fb9681547ac3d9b0773198a297d768bb2c05a580bb2b" symbol "set_base_fov"
+  THE `clamp_fov_deg` SHALL PROVE "Deployed production caller src/render_math/camera.mbt::set_base_fov routes through Z3-proved kernel src/formal_kernels/camera_prove.mbt::clamp_fov_deg (default + machine-int preludes)."
+  covers "2c3a76e5-1295-4682-8c37-8a36ab38eda8" digest "sha256-ears-utf8-v1:701edf1bf0563761f7bf7d1b4f69b2358c0995f70a5929c4d9e1755604de37dd"
+end
+
+requirement ProveEffectiveFovDeg:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "src/formal_kernels/camera_prove.mbt::effective_fov_deg"
+  code_pin "src/formal_kernels/camera_prove.mbt" sha256 "a45b5587a29e1d1eb7708f840d75126c54dfac46c1f86ca9c047a91fe0a9f0fc" symbol "effective_fov_deg"
+  code_pin "src/render_math/camera.mbt" sha256 "553dfceb1b0319a2ffd7fb9681547ac3d9b0773198a297d768bb2c05a580bb2b" symbol "effective_fov_double"
+  THE `effective_fov_deg` SHALL PROVE "Deployed production caller src/render_math/camera.mbt::effective_fov_double routes through Z3-proved kernel src/formal_kernels/camera_prove.mbt::effective_fov_deg (default + machine-int preludes)."
+  covers "2c3a76e5-1295-4682-8c37-8a36ab38eda8" digest "sha256-ears-utf8-v1:701edf1bf0563761f7bf7d1b4f69b2358c0995f70a5929c4d9e1755604de37dd"
+end
+
+requirement ProveNavLockPolicy:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "src/formal_kernels/nav_prove.mbt::nav_lock_policy"
+  code_pin "src/formal_kernels/nav_prove.mbt" sha256 "bea2c5c83c30ec46e646e3f7d7bbff182f9a74a5835c3c92cac5114b8494dae3" symbol "nav_lock_policy"
+  code_pin "src/web/bridge.mbt" sha256 "0a04c4527a8ed0b0544f35bf0faac75dded67923cea0cc2092ace04470491b84" symbol "mc_nav_lock_policy"
+  code_pin "web/main.js" sha256 "5fcea25bfa3b564f997cf3bf9558c58ecf21a2ae87042e475ce143fec18178d4" symbol "requestCanvasPointerLock"
+  THE `nav_lock_policy` SHALL PROVE "Deployed production caller web/main.js::requestCanvasPointerLock routes through Z3-proved kernel src/formal_kernels/nav_prove.mbt::nav_lock_policy (default + machine-int preludes)."
+  covers "40b17c5f-ef0c-47f1-ba3d-069c8d6fb1df" digest "sha256-ears-utf8-v1:0a1bac95f46d714e4576bb7b154dd1eafa810ca3b835daf4b0b2a7890f6cbceb"
+end
+
+requirement ProveNavZeroSampleStep:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "src/formal_kernels/nav_prove.mbt::nav_zero_sample_step"
+  code_pin "src/formal_kernels/nav_prove.mbt" sha256 "bea2c5c83c30ec46e646e3f7d7bbff182f9a74a5835c3c92cac5114b8494dae3" symbol "nav_zero_sample_step"
+  code_pin "src/render_math/camera.mbt" sha256 "553dfceb1b0319a2ffd7fb9681547ac3d9b0773198a297d768bb2c05a580bb2b" symbol "apply_locked_mouse_delta"
+  THE `nav_zero_sample_step` SHALL PROVE "Deployed production caller src/render_math/camera.mbt::apply_locked_mouse_delta routes through Z3-proved kernel src/formal_kernels/nav_prove.mbt::nav_zero_sample_step (default + machine-int preludes)."
+  covers "05edefa8-3252-47b3-93ae-0bc74278d355" digest "sha256-ears-utf8-v1:dcb6ed2e470a2bfac56aeb82045dbe2c04b30a71d4553991a221a3b3db7769d4"
+end
+
+requirement ProveNavFrameHeading:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "src/formal_kernels/nav_prove.mbt::nav_frame_heading"
+  code_pin "src/formal_kernels/nav_prove.mbt" sha256 "bea2c5c83c30ec46e646e3f7d7bbff182f9a74a5835c3c92cac5114b8494dae3" symbol "nav_frame_heading"
+  code_pin "src/render_math/camera.mbt" sha256 "553dfceb1b0319a2ffd7fb9681547ac3d9b0773198a297d768bb2c05a580bb2b" symbol "apply_locked_mouse_delta_in_epoch"
+  THE `nav_frame_heading` SHALL PROVE "Deployed production caller src/render_math/camera.mbt::apply_locked_mouse_delta_in_epoch routes through Z3-proved kernel src/formal_kernels/nav_prove.mbt::nav_frame_heading (default + machine-int preludes)."
+  covers "8a3497dc-2966-42fd-9244-e12d9c6d1eb2" digest "sha256-ears-utf8-v1:3d93d698dbe3c32621e4be18a3e8d948a4f6aa48a33d835171b4b16e963f275d"
+end
+
+requirement ProveNavResetEpoch:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "src/formal_kernels/nav_prove.mbt::nav_reset_epoch"
+  code_pin "src/formal_kernels/nav_prove.mbt" sha256 "bea2c5c83c30ec46e646e3f7d7bbff182f9a74a5835c3c92cac5114b8494dae3" symbol "nav_reset_epoch"
+  code_pin "src/web/browser_host.mbt" sha256 "5230cd9b1e606a3844b1ec179509353424f9df8b7b7312ef99cf0bbaa9963197" symbol "reset_nav_input_ownership"
+  THE `nav_reset_epoch` SHALL PROVE "Deployed production caller src/web/browser_host.mbt::reset_nav_input_ownership routes through Z3-proved kernel src/formal_kernels/nav_prove.mbt::nav_reset_epoch (default + machine-int preludes)."
+  covers "addbe072-4c69-4cba-ac26-d0aa0d23a923" digest "sha256-ears-utf8-v1:f736ef092c070d3b6abbcc207c9da31a67ef09d8e6fb57395a6d6cd32f1e922a"
+end
+
+requirement ProveBudgetedSliceAdmit:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "src/formal_kernels/nav_prove.mbt::budgeted_slice_admit"
+  code_pin "src/formal_kernels/nav_prove.mbt" sha256 "bea2c5c83c30ec46e646e3f7d7bbff182f9a74a5835c3c92cac5114b8494dae3" symbol "budgeted_slice_admit"
+  code_pin "src/web/browser_host.mbt" sha256 "5230cd9b1e606a3844b1ec179509353424f9df8b7b7312ef99cf0bbaa9963197" symbol "prepare_world_save_request_budgeted"
+  THE `budgeted_slice_admit` SHALL PROVE "Deployed production caller src/web/browser_host.mbt::prepare_world_save_request_budgeted routes through Z3-proved kernel src/formal_kernels/nav_prove.mbt::budgeted_slice_admit (default + machine-int preludes)."
+  covers "b5974ab7-d3c9-4a2b-88e5-f0d7e788ae6b" digest "sha256-ears-utf8-v1:26426de0e8b77130ae1bef4df1bffb1ee78a4689f3c045ead12356f51c01561e"
+end
+
+requirement ProveWaterExitClearance:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "src/formal_kernels/nav_prove.mbt::water_exit_clearance"
+  code_pin "src/formal_kernels/nav_prove.mbt" sha256 "bea2c5c83c30ec46e646e3f7d7bbff182f9a74a5835c3c92cac5114b8494dae3" symbol "water_exit_clearance"
+  code_pin "src/physics/physics.mbt" sha256 "d5b074699e1da1e5910f05bb1b419d2388b110babde53c04477cc694c5efb6f5" symbol "step_player"
+  THE `water_exit_clearance` SHALL PROVE "Deployed production caller src/physics/physics.mbt::step_player routes through Z3-proved kernel src/formal_kernels/nav_prove.mbt::water_exit_clearance (default + machine-int preludes)."
+  covers "b5974ab7-d3c9-4a2b-88e5-f0d7e788ae6b" digest "sha256-ears-utf8-v1:26426de0e8b77130ae1bef4df1bffb1ee78a4689f3c045ead12356f51c01561e"
+end
+
+requirement ProveClampVolumePct:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "src/formal_kernels/audio_prove.mbt::clamp_volume_pct"
+  code_pin "src/formal_kernels/audio_prove.mbt" sha256 "239c95d85f30db494c3e0292118b505dd06a6b79c0c0487d975de684e545867f" symbol "clamp_volume_pct"
+  code_pin "src/audio_kernel/mixer.mbt" sha256 "e2d99cf50d514fbb2f65b431790016f28f2126ec50f08f37051112a1cfb313f0" symbol "set_volumes"
+  THE `clamp_volume_pct` SHALL PROVE "Deployed production caller src/audio_kernel/mixer.mbt::set_volumes routes through Z3-proved kernel src/formal_kernels/audio_prove.mbt::clamp_volume_pct (default + machine-int preludes)."
+  covers "ca3eba89-85a6-442f-bfdd-c74966c1762d" digest "sha256-ears-utf8-v1:b096bed00902dbaca85398a5db33a734614e61283d3ac9a5c496a4b068992361"
+end
+
+requirement ProveEffectiveVolumePct:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "src/formal_kernels/audio_prove.mbt::effective_volume_pct"
+  code_pin "src/formal_kernels/audio_prove.mbt" sha256 "239c95d85f30db494c3e0292118b505dd06a6b79c0c0487d975de684e545867f" symbol "effective_volume_pct"
+  code_pin "src/audio_kernel/mixer.mbt" sha256 "e2d99cf50d514fbb2f65b431790016f28f2126ec50f08f37051112a1cfb313f0" symbol "effective_bus_pct"
+  THE `effective_volume_pct` SHALL PROVE "Deployed production caller src/audio_kernel/mixer.mbt::effective_bus_pct routes through Z3-proved kernel src/formal_kernels/audio_prove.mbt::effective_volume_pct (default + machine-int preludes)."
+  covers "ca3eba89-85a6-442f-bfdd-c74966c1762d" digest "sha256-ears-utf8-v1:b096bed00902dbaca85398a5db33a734614e61283d3ac9a5c496a4b068992361"
+end
+
+requirement ProveUnderwaterCutoffHz:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "src/formal_kernels/audio_prove.mbt::underwater_cutoff_hz"
+  code_pin "src/formal_kernels/audio_prove.mbt" sha256 "239c95d85f30db494c3e0292118b505dd06a6b79c0c0487d975de684e545867f" symbol "underwater_cutoff_hz"
+  code_pin "src/audio_kernel/mixer.mbt" sha256 "e2d99cf50d514fbb2f65b431790016f28f2126ec50f08f37051112a1cfb313f0" symbol "current_filter_target"
+  THE `underwater_cutoff_hz` SHALL PROVE "Deployed production caller src/audio_kernel/mixer.mbt::current_filter_target routes through Z3-proved kernel src/formal_kernels/audio_prove.mbt::underwater_cutoff_hz (default + machine-int preludes)."
+  covers "ca3eba89-85a6-442f-bfdd-c74966c1762d" digest "sha256-ears-utf8-v1:b096bed00902dbaca85398a5db33a734614e61283d3ac9a5c496a4b068992361"
+end
+
+requirement ProveStepFootstepStride:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "src/formal_kernels/audio_prove.mbt::step_footstep_stride"
+  code_pin "src/formal_kernels/audio_prove.mbt" sha256 "239c95d85f30db494c3e0292118b505dd06a6b79c0c0487d975de684e545867f" symbol "step_footstep_stride"
+  code_pin "src/audio_kernel/mixer.mbt" sha256 "e2d99cf50d514fbb2f65b431790016f28f2126ec50f08f37051112a1cfb313f0" symbol "play_step"
+  THE `step_footstep_stride` SHALL PROVE "Deployed production caller src/audio_kernel/mixer.mbt::play_step routes through Z3-proved kernel src/formal_kernels/audio_prove.mbt::step_footstep_stride (default + machine-int preludes)."
+  covers "e0350e84-b80c-41b3-8ef8-0ccb1737eb24" digest "sha256-ears-utf8-v1:dd30ec0470ef8027a90805e6d98c27d33c47eb9537e41380d416694c2158a995"
+end
+
+requirement ProveWrapOstTrackIndex:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "src/formal_kernels/audio_prove.mbt::wrap_ost_track_index"
+  code_pin "src/formal_kernels/audio_prove.mbt" sha256 "239c95d85f30db494c3e0292118b505dd06a6b79c0c0487d975de684e545867f" symbol "wrap_ost_track_index"
+  code_pin "src/audio_kernel/ost_state.mbt" sha256 "33afb81f28600aa64195a5d3557b60cd50a8906177b246d6b9368e1da1f0e43b" symbol "select_track_by_index"
+  THE `wrap_ost_track_index` SHALL PROVE "Deployed production caller src/audio_kernel/ost_state.mbt::select_track_by_index routes through Z3-proved kernel src/formal_kernels/audio_prove.mbt::wrap_ost_track_index (default + machine-int preludes)."
+  covers "b52f5c1b-8140-436f-9647-d048fc9aa59c" digest "sha256-ears-utf8-v1:f2e48d1084ebb35b753449c4a7b63532890303789f33c7d4bf548decee81cafa"
+end
+
+requirement ProveStepOstTrackIndex:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "src/formal_kernels/audio_prove.mbt::step_ost_track_index"
+  code_pin "src/formal_kernels/audio_prove.mbt" sha256 "239c95d85f30db494c3e0292118b505dd06a6b79c0c0487d975de684e545867f" symbol "step_ost_track_index"
+  code_pin "src/audio_kernel/ost_state.mbt" sha256 "33afb81f28600aa64195a5d3557b60cd50a8906177b246d6b9368e1da1f0e43b" symbol "step_track"
+  THE `step_ost_track_index` SHALL PROVE "Deployed production caller src/audio_kernel/ost_state.mbt::step_track routes through Z3-proved kernel src/formal_kernels/audio_prove.mbt::step_ost_track_index (default + machine-int preludes)."
+  covers "b52f5c1b-8140-436f-9647-d048fc9aa59c" digest "sha256-ears-utf8-v1:f2e48d1084ebb35b753449c4a7b63532890303789f33c7d4bf548decee81cafa"
+end
+
+requirement ProveAudioReduceEvent:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "src/formal_kernels/ost_sfx_prove.mbt::audio_reduce_event"
+  code_pin "src/formal_kernels/ost_sfx_prove.mbt" sha256 "c5d37c9222d63026e3e870b1c701aecd66a98e802763a8cab41f4dc749c91977" symbol "audio_reduce_event"
+  code_pin "src/web/bridge.mbt" sha256 "0a04c4527a8ed0b0544f35bf0faac75dded67923cea0cc2092ace04470491b84" symbol "mc_audio_reduce_event"
+  code_pin "web/audio.js" sha256 "ae8894ecefdc7f521f07630e0c9064b22ec52963972d4976e7789c3c5b4f19b0" symbol "_reduceAudioEvent"
+  THE `audio_reduce_event` SHALL PROVE "Deployed production caller web/audio.js::forceEnableMusic routes through Z3-proved kernel src/formal_kernels/ost_sfx_prove.mbt::audio_reduce_event (default + machine-int preludes)."
+  covers "6e3fcea9-b919-4df1-a1d4-4e569b715db0" digest "sha256-ears-utf8-v1:b2b4d2f491b5a63a983b5ea43db2a25dc15f1090f3c505f29a7090b8bad32d82"
+end
+
+requirement ProveAudioProbeStep:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "src/formal_kernels/ost_sfx_prove.mbt::audio_probe_step"
+  code_pin "src/formal_kernels/ost_sfx_prove.mbt" sha256 "c5d37c9222d63026e3e870b1c701aecd66a98e802763a8cab41f4dc749c91977" symbol "audio_probe_step"
+  code_pin "src/web/bridge.mbt" sha256 "0a04c4527a8ed0b0544f35bf0faac75dded67923cea0cc2092ace04470491b84" symbol "mc_audio_probe_step"
+  code_pin "web/audio.js" sha256 "ae8894ecefdc7f521f07630e0c9064b22ec52963972d4976e7789c3c5b4f19b0" symbol "_injectRoutedZeroFixture"
+  THE `audio_probe_step` SHALL PROVE "Deployed production caller web/audio.js::_injectRoutedZeroFixture routes through Z3-proved kernel src/formal_kernels/ost_sfx_prove.mbt::audio_probe_step (default + machine-int preludes)."
+  covers "450d8699-d9ae-4053-b7a2-a081d4ac2463" digest "sha256-ears-utf8-v1:9c061edbbeb26f82e9cd8c7a0557d056ba635920c148e70b134f09c483f62ba8"
+end
+
+requirement ProveAudioNextAction:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "src/formal_kernels/ost_sfx_prove.mbt::audio_next_action"
+  code_pin "src/formal_kernels/ost_sfx_prove.mbt" sha256 "c5d37c9222d63026e3e870b1c701aecd66a98e802763a8cab41f4dc749c91977" symbol "audio_next_action"
+  code_pin "src/web/bridge.mbt" sha256 "0a04c4527a8ed0b0544f35bf0faac75dded67923cea0cc2092ace04470491b84" symbol "mc_audio_next_action"
+  code_pin "web/audio.js" sha256 "ae8894ecefdc7f521f07630e0c9064b22ec52963972d4976e7789c3c5b4f19b0" symbol "_nextPhaseOnDeadline"
+  THE `audio_next_action` SHALL PROVE "Deployed production caller web/audio.js::_recomputeOstStatus routes through Z3-proved kernel src/formal_kernels/ost_sfx_prove.mbt::audio_next_action (default + machine-int preludes)."
+  covers "a0ee6780-4e00-48e5-a074-f5182a7ef826" digest "sha256-ears-utf8-v1:16898d0399787085232f025cd4860c6067a67af4fb46364190ef3b87dd0a2fd6"
+end
+
+requirement ProveAudioPromptVisible:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "src/formal_kernels/ost_sfx_prove.mbt::audio_prompt_visible"
+  code_pin "src/formal_kernels/ost_sfx_prove.mbt" sha256 "c5d37c9222d63026e3e870b1c701aecd66a98e802763a8cab41f4dc749c91977" symbol "audio_prompt_visible"
+  code_pin "src/web/bridge.mbt" sha256 "0a04c4527a8ed0b0544f35bf0faac75dded67923cea0cc2092ace04470491b84" symbol "mc_audio_prompt_visible"
+  code_pin "web/main.js" sha256 "5fcea25bfa3b564f997cf3bf9558c58ecf21a2ae87042e475ce143fec18178d4" symbol "getAudioTransportStatus"
+  THE `audio_prompt_visible` SHALL PROVE "Deployed production caller web/main.js::syncAudioButtonLabel routes through Z3-proved kernel src/formal_kernels/ost_sfx_prove.mbt::audio_prompt_visible (default + machine-int preludes)."
+  covers "740f7540-a702-4abe-82b1-cbf0a49bb55f" digest "sha256-ears-utf8-v1:a4b333df68162717ece527b1e306f9bb8b705af3f0594a360b70fe13e07aa20f"
+end
+
+requirement ProveOstSwitchAllowed:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "src/formal_kernels/ost_sfx_prove.mbt::ost_switch_allowed"
+  code_pin "src/formal_kernels/ost_sfx_prove.mbt" sha256 "c5d37c9222d63026e3e870b1c701aecd66a98e802763a8cab41f4dc749c91977" symbol "ost_switch_allowed"
+  code_pin "src/audio_kernel/ost_state.mbt" sha256 "33afb81f28600aa64195a5d3557b60cd50a8906177b246d6b9368e1da1f0e43b" symbol "update"
+  THE `ost_switch_allowed` SHALL PROVE "Deployed production caller src/audio_kernel/ost_state.mbt::update routes through Z3-proved kernel src/formal_kernels/ost_sfx_prove.mbt::ost_switch_allowed (default + machine-int preludes)."
+  covers "0866cdfe-df94-40cf-b4ef-94cfec2aae40" digest "sha256-ears-utf8-v1:9c8fdf22e474af389898b9f1b0eaa048a9ceed21d846c70cf52a471d7d846a22"
+  covers "f1c972d5-a2c6-40ac-92f6-d22ffa623166" digest "sha256-ears-utf8-v1:ae84fc784ea242d62f43403e06e89a504348c0059a69d06769611170f9e16b02"
+end
+
+requirement ProveBiomeHysteresisStep:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "src/formal_kernels/ost_sfx_prove.mbt::biome_hysteresis_step"
+  code_pin "src/formal_kernels/ost_sfx_prove.mbt" sha256 "c5d37c9222d63026e3e870b1c701aecd66a98e802763a8cab41f4dc749c91977" symbol "biome_hysteresis_step"
+  code_pin "src/world/biomes.mbt" sha256 "ac6cd9a403fa6cb2346bd232ed081e37cb5191e3cfd4b33abfe8a327d1087117" symbol "effective_ost_biome"
+  THE `biome_hysteresis_step` SHALL PROVE "Deployed production caller src/world/biomes.mbt::effective_ost_biome routes through Z3-proved kernel src/formal_kernels/ost_sfx_prove.mbt::biome_hysteresis_step (default + machine-int preludes)."
+  covers "cfa1aaf0-bc9c-4b02-823e-cfd113f9bc58" digest "sha256-ears-utf8-v1:5a1a877ecec07c4a6dcc4749b837fd4b6b213625792119e7e2d0beb0366096b4"
+end
+
+requirement ProveOstSingleFlight:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "src/formal_kernels/ost_sfx_prove.mbt::ost_single_flight"
+  code_pin "src/formal_kernels/ost_sfx_prove.mbt" sha256 "c5d37c9222d63026e3e870b1c701aecd66a98e802763a8cab41f4dc749c91977" symbol "ost_single_flight"
+  code_pin "src/audio_kernel/ost_state.mbt" sha256 "33afb81f28600aa64195a5d3557b60cd50a8906177b246d6b9368e1da1f0e43b" symbol "mark_track_started"
+  THE `ost_single_flight` SHALL PROVE "Deployed production caller src/audio_kernel/ost_state.mbt::mark_track_started routes through Z3-proved kernel src/formal_kernels/ost_sfx_prove.mbt::ost_single_flight (default + machine-int preludes)."
+  covers "0dca11a1-6873-4b23-9c01-a59e7c0e40ef" digest "sha256-ears-utf8-v1:6403a121ff6f48f57b8a9510aaceb3efb5fda20ff52906b771effee089ead882"
+end
+
+requirement ProveEqualPowerMixEnvelope:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "src/formal_kernels/ost_sfx_prove.mbt::equal_power_mix_envelope"
+  code_pin "src/formal_kernels/ost_sfx_prove.mbt" sha256 "c5d37c9222d63026e3e870b1c701aecd66a98e802763a8cab41f4dc749c91977" symbol "equal_power_mix_envelope"
+  code_pin "src/audio_kernel/ost_state.mbt" sha256 "33afb81f28600aa64195a5d3557b60cd50a8906177b246d6b9368e1da1f0e43b" symbol "ost_equal_power_weights"
+  THE `equal_power_mix_envelope` SHALL PROVE "Deployed production caller src/audio_kernel/ost_state.mbt::ost_equal_power_weights routes through Z3-proved kernel src/formal_kernels/ost_sfx_prove.mbt::equal_power_mix_envelope (default + machine-int preludes)."
+  covers "8229a886-7722-4480-b6df-0669260eea39" digest "sha256-ears-utf8-v1:80395c886e4deb98e5b8e50bfcbbf587c12a57474204f8d582f50cbcdc462ada"
+end
+
+requirement ProveLufsTrimDelta:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "src/formal_kernels/ost_sfx_prove.mbt::lufs_trim_delta"
+  code_pin "src/formal_kernels/ost_sfx_prove.mbt" sha256 "c5d37c9222d63026e3e870b1c701aecd66a98e802763a8cab41f4dc749c91977" symbol "lufs_trim_delta"
+  code_pin "src/audio_kernel/mixer.mbt" sha256 "e2d99cf50d514fbb2f65b431790016f28f2126ec50f08f37051112a1cfb313f0" symbol "lufs_to_trim_gain"
+  THE `lufs_trim_delta` SHALL PROVE "Deployed production caller src/audio_kernel/mixer.mbt::lufs_to_trim_gain routes through Z3-proved kernel src/formal_kernels/ost_sfx_prove.mbt::lufs_trim_delta (default + machine-int preludes)."
+  covers "ca3eba89-85a6-442f-bfdd-c74966c1762d" digest "sha256-ears-utf8-v1:b096bed00902dbaca85398a5db33a734614e61283d3ac9a5c496a4b068992361"
+end
+
+requirement ProveHeadroomPlan:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "src/formal_kernels/ost_sfx_prove.mbt::headroom_plan"
+  code_pin "src/formal_kernels/ost_sfx_prove.mbt" sha256 "c5d37c9222d63026e3e870b1c701aecd66a98e802763a8cab41f4dc749c91977" symbol "headroom_plan"
+  code_pin "src/audio_kernel/mixer.mbt" sha256 "e2d99cf50d514fbb2f65b431790016f28f2126ec50f08f37051112a1cfb313f0" symbol "plan_headroom"
+  THE `headroom_plan` SHALL PROVE "Deployed production caller src/audio_kernel/mixer.mbt::plan_headroom routes through Z3-proved kernel src/formal_kernels/ost_sfx_prove.mbt::headroom_plan (default + machine-int preludes)."
+  covers "ca3eba89-85a6-442f-bfdd-c74966c1762d" digest "sha256-ears-utf8-v1:b096bed00902dbaca85398a5db33a734614e61283d3ac9a5c496a4b068992361"
+end
+
+requirement ProveStepFootstepWithGrace:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "src/formal_kernels/ost_sfx_prove.mbt::step_footstep_with_grace"
+  code_pin "src/formal_kernels/ost_sfx_prove.mbt" sha256 "c5d37c9222d63026e3e870b1c701aecd66a98e802763a8cab41f4dc749c91977" symbol "step_footstep_with_grace"
+  code_pin "src/audio_kernel/mixer.mbt" sha256 "e2d99cf50d514fbb2f65b431790016f28f2126ec50f08f37051112a1cfb313f0" symbol "update_footsteps"
+  THE `step_footstep_with_grace` SHALL PROVE "Deployed production caller src/audio_kernel/mixer.mbt::update_footsteps routes through Z3-proved kernel src/formal_kernels/ost_sfx_prove.mbt::step_footstep_with_grace (default + machine-int preludes)."
+  covers "e0350e84-b80c-41b3-8ef8-0ccb1737eb24" digest "sha256-ears-utf8-v1:dd30ec0470ef8027a90805e6d98c27d33c47eb9537e41380d416694c2158a995"
+end
+
+requirement ProveValidatePannerCoordsMm:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "src/formal_kernels/ost_sfx_prove.mbt::validate_panner_coords_mm"
+  code_pin "src/formal_kernels/ost_sfx_prove.mbt" sha256 "c5d37c9222d63026e3e870b1c701aecd66a98e802763a8cab41f4dc749c91977" symbol "validate_panner_coords_mm"
+  code_pin "src/audio_kernel/mixer.mbt" sha256 "e2d99cf50d514fbb2f65b431790016f28f2126ec50f08f37051112a1cfb313f0" symbol "plan_cue"
+  THE `validate_panner_coords_mm` SHALL PROVE "Deployed production caller src/audio_kernel/mixer.mbt::plan_cue routes through Z3-proved kernel src/formal_kernels/ost_sfx_prove.mbt::validate_panner_coords_mm (default + machine-int preludes)."
+  covers "3c12031a-be5d-494d-849d-5f3c0d0c4c2c" digest "sha256-ears-utf8-v1:bc900459fafde2b6251c001dff2ec5a08e68f7f48e1df9a56e1a8b8f0b8ff907"
+end
+
+requirement ProveListenerSyncValid:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "src/formal_kernels/ost_sfx_prove.mbt::listener_sync_valid"
+  code_pin "src/formal_kernels/ost_sfx_prove.mbt" sha256 "c5d37c9222d63026e3e870b1c701aecd66a98e802763a8cab41f4dc749c91977" symbol "listener_sync_valid"
+  code_pin "src/audio_kernel/mixer.mbt" sha256 "e2d99cf50d514fbb2f65b431790016f28f2126ec50f08f37051112a1cfb313f0" symbol "plan_cue"
+  THE `listener_sync_valid` SHALL PROVE "Deployed production caller src/audio_kernel/mixer.mbt::plan_cue routes through Z3-proved kernel src/formal_kernels/ost_sfx_prove.mbt::listener_sync_valid (default + machine-int preludes)."
+  covers "3c12031a-be5d-494d-849d-5f3c0d0c4c2c" digest "sha256-ears-utf8-v1:bc900459fafde2b6251c001dff2ec5a08e68f7f48e1df9a56e1a8b8f0b8ff907"
+end
+
+requirement ProveSfxQueueStep:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "src/formal_kernels/ost_sfx_prove.mbt::sfx_queue_step"
+  code_pin "src/formal_kernels/ost_sfx_prove.mbt" sha256 "c5d37c9222d63026e3e870b1c701aecd66a98e802763a8cab41f4dc749c91977" symbol "sfx_queue_step"
+  code_pin "src/audio_kernel/mixer.mbt" sha256 "e2d99cf50d514fbb2f65b431790016f28f2126ec50f08f37051112a1cfb313f0" symbol "admit_sfx_event"
+  THE `sfx_queue_step` SHALL PROVE "Deployed production caller src/audio_kernel/mixer.mbt::admit_sfx_event routes through Z3-proved kernel src/formal_kernels/ost_sfx_prove.mbt::sfx_queue_step (default + machine-int preludes)."
+  covers "e77de34b-1421-4ab3-b9a0-de4f448d80f0" digest "sha256-ears-utf8-v1:a8394ddc513e4eee74762e06114bc620b775a0e29fb1b322084982849f9a13f7"
+end
+
+requirement ProveCombinedMixHeadroomOk:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "SeluneCraft v0.3.0 formal lane"
+  x-moonprove.status "proved"
+  x-moonprove.target "src/formal_kernels/ost_sfx_prove.mbt::combined_mix_headroom_ok"
+  code_pin "src/formal_kernels/ost_sfx_prove.mbt" sha256 "c5d37c9222d63026e3e870b1c701aecd66a98e802763a8cab41f4dc749c91977" symbol "combined_mix_headroom_ok"
+  code_pin "src/audio_kernel/mixer.mbt" sha256 "e2d99cf50d514fbb2f65b431790016f28f2126ec50f08f37051112a1cfb313f0" symbol "plan_headroom"
+  THE `combined_mix_headroom_ok` SHALL PROVE "Deployed production caller src/audio_kernel/mixer.mbt::plan_headroom validates direct OST + Web Audio combined peak headroom through Z3-proved kernel src/formal_kernels/ost_sfx_prove.mbt::combined_mix_headroom_ok (default + machine-int preludes)."
+  covers "ca3eba89-85a6-442f-bfdd-c74966c1762d" digest "sha256-ears-utf8-v1:b096bed00902dbaca85398a5db33a734614e61283d3ac9a5c496a4b068992361"
+end
+
+evidence EV_MOON_PROVE_FORMAL_KERNELS "Live moon prove SMT discharge of games/selunecraft/src/formal_kernels (default + machine-int)":
+  kind test
+  label measured
+  tool moon_prove
+  backs ProveClampPitchMrad, ProveClampDelta, ProveApplyPitchStepMrad, ProveClampFovDeg, ProveEffectiveFovDeg, ProveNavLockPolicy, ProveNavZeroSampleStep, ProveNavFrameHeading, ProveNavResetEpoch, ProveBudgetedSliceAdmit, ProveWaterExitClearance, ProveClampVolumePct, ProveEffectiveVolumePct, ProveUnderwaterCutoffHz, ProveStepFootstepStride, ProveWrapOstTrackIndex, ProveStepOstTrackIndex, ProveAudioReduceEvent, ProveAudioProbeStep, ProveAudioNextAction, ProveAudioPromptVisible, ProveOstSwitchAllowed, ProveBiomeHysteresisStep, ProveOstSingleFlight, ProveEqualPowerMixEnvelope, ProveLufsTrimDelta, ProveHeadroomPlan, ProveStepFootstepWithGrace, ProveValidatePannerCoordsMm, ProveListenerSyncValid, ProveSfxQueueStep, ProveCombinedMixHeadroomOk
+  receipt "src/formal_kernels/moon-prove.receipt.txt" sha256 "daac7445b36fe15169581e189cf0c3e4c120f672bab6924ac482e1edb7c9429b" tree "1c4602d1daba338b4473a0e479b82d8ffb40cb87"
+  note "52/52 goals proved live via moon prove (Z3 5.3.3) under BOTH default prelude and prelude_proof_machine_int with 0 warnings, 0 timeouts, 0 proof_axiomatized."
 end

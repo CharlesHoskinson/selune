@@ -160,7 +160,10 @@ mkdir -p "$(dirname "${OUT_WAV}")" "$(dirname "${PW_TOP_LOG}")"
 MOD_ID=""
 REC_PID=""
 PWTOP_PID=""
+LINK_PID=""
+LINK_LOG=""
 RAW_PCM=""
+CAPTURED_SINK_ID=""
 CLEANED_UP=0
 
 cleanup() {
@@ -184,8 +187,17 @@ cleanup() {
     wait "${PWTOP_PID}" 2>/dev/null || true
   fi
 
+  if [ -n "${LINK_PID}" ] && kill -0 "${LINK_PID}" 2>/dev/null; then
+    kill -TERM "${LINK_PID}" 2>/dev/null || true
+    wait "${LINK_PID}" 2>/dev/null || true
+  fi
+
   if [ -n "${RAW_PCM}" ] && [ -f "${RAW_PCM}" ]; then
     rm -f "${RAW_PCM:?}"
+  fi
+
+  if [ -n "${LINK_LOG}" ] && [ -f "${LINK_LOG}" ]; then
+    rm -f "${LINK_LOG:?}"
   fi
 
   # Unload ONLY our own privately loaded PipeWire null sink module!
@@ -205,7 +217,7 @@ if [ "${MODE}" = "virtual-sink" ]; then
     "rate=${RATE}" \
     channels=2 \
     format=s16le \
-    "sink_properties=device.description=SeluneCraftLiveSink_${QUANTUM} node.pause-on-idle=false")"
+    "sink_properties=device.description=SeluneCraftLiveSink_${QUANTUM} node.pause-on-idle=false node.latency=${QUANTUM}/${RATE} node.force-quantum=${QUANTUM}")"
   if ! [[ "${MOD_ID}" =~ ^[0-9]+$ ]]; then
     echo "[pw_sink_capture] ERROR: failed to load module-null-sink (got '${MOD_ID}')" >&2
     MOD_ID=""
@@ -227,15 +239,33 @@ else
   MONITOR_SOURCE="${SINK_NAME}.monitor"
 fi
 
-# Start 1 Hz pw-top -b -n 1 snapshot logger
-: > "${PW_TOP_LOG}"
+# Resolve PipeWire/Pulse sink numeric ID while sink is active and launch a lightweight 2s
+# sink-input + pw-link binding logger so receipts prove Chromium routed to this exact sink.
+CAPTURED_SINK_ID="$(pactl list short sinks 2>/dev/null | awk -v s="${SINK_NAME}" '$2 == s {print $1; exit}' || true)"
+LINK_LOG="${PW_TOP_LOG}.links.$$"
+: > "${LINK_LOG}"
 (
+  trap - EXIT INT TERM
   while true; do
-    printf '### SNAPSHOT %s %s\n' "$(date +%s%3N)" "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-    pw-top -b -n 1 2>/dev/null || true
+    printf -- '=== SAMPLE %s ===\n' "$(date +%s%3N)"
+    printf -- '--- SINK_INPUTS ---\n'
+    pactl list sink-inputs 2>/dev/null || true
+    printf -- '--- PW_LINKS ---\n'
+    if command -v pw-link >/dev/null 2>&1; then
+      pw-link -l 2>/dev/null || true
+    fi
     sleep 1
   done
-) >> "${PW_TOP_LOG}" &
+) >> "${LINK_LOG}" 2>/dev/null &
+LINK_PID=$!
+
+# Start continuous 1 Hz pw-top -b snapshot logger (iteration 2+ reports live QUANT/RATE/ERR)
+: > "${PW_TOP_LOG}"
+if command -v stdbuf >/dev/null 2>&1; then
+  stdbuf -oL pw-top -b >> "${PW_TOP_LOG}" 2>/dev/null &
+else
+  pw-top -b >> "${PW_TOP_LOG}" 2>/dev/null &
+fi
 PWTOP_PID=$!
 
 START_EPOCH_MS="$(date +%s%3N)"
@@ -243,6 +273,7 @@ START_EPOCH_MS="$(date +%s%3N)"
 # Start 48 kHz stereo s16le monitor capture
 if [ "${RECORDER}" = "parec" ]; then
   RAW_PCM="${OUT_WAV}.raw.$$"
+  PIPEWIRE_LATENCY="${QUANTUM}/${RATE}" \
   parec --device="${MONITOR_SOURCE}" \
     --rate="${RATE}" \
     --channels=2 \
@@ -255,6 +286,7 @@ if [ "${RECORDER}" = "parec" ]; then
     "${RAW_PCM}" 2>/dev/null &
   REC_PID=$!
 else
+  PIPEWIRE_LATENCY="${QUANTUM}/${RATE}" \
   pw-record \
     --target="${SINK_NAME}" \
     --rate="${RATE}" \
@@ -302,6 +334,11 @@ if [ -n "${PWTOP_PID}" ] && kill -0 "${PWTOP_PID}" 2>/dev/null; then
   wait "${PWTOP_PID}" 2>/dev/null || true
   PWTOP_PID=""
 fi
+if [ -n "${LINK_PID}" ] && kill -0 "${LINK_PID}" 2>/dev/null; then
+  kill -TERM "${LINK_PID}" 2>/dev/null || true
+  wait "${LINK_PID}" 2>/dev/null || true
+  LINK_PID=""
+fi
 {
   printf '### SNAPSHOT %s %s\n' "$(date +%s%3N)" "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   pw-top -b -n 1 2>/dev/null || true
@@ -345,21 +382,118 @@ fi
 if [ -n "${META_OUT}" ]; then
   python3 - "${META_OUT}" "${MODE}" "${SINK_NAME}" "${MONITOR_SOURCE}" \
     "${RECORDED_MOD_ID}" "${QUANTUM}" "${RATE}" "${RECORDER}" \
-    "${START_EPOCH_MS}" "${END_EPOCH_MS}" "${CMD_EXIT}" "${OUT_WAV}" "${PW_TOP_LOG}" <<'PY'
-import json, os, sys
+    "${START_EPOCH_MS}" "${END_EPOCH_MS}" "${CMD_EXIT}" "${OUT_WAV}" "${PW_TOP_LOG}" \
+    "${CAPTURED_SINK_ID}" "${LINK_LOG}" <<'PY'
+import json, os, re, sys
 from pathlib import Path
 
 (
     meta_out, mode, sink_name, monitor_source, mod_id,
     quantum, rate, recorder, start_ms, end_ms, cmd_exit,
-    out_wav, pw_top_log
-) = sys.argv[1:14]
+    out_wav, pw_top_log, captured_sink_id, link_log
+) = sys.argv[1:16]
+
+matched_inputs = {}
+matched_links = []
+chromium_pids = set()
+chromium_linked = False
+
+if link_log and os.path.isfile(link_log):
+    text = Path(link_log).read_text(encoding="utf-8", errors="replace")
+    # Parse pactl list sink-inputs blocks
+    cur_id = None
+    cur_sink = None
+    cur_pid = None
+    cur_app = ""
+    cur_node = ""
+    def flush_input():
+        global chromium_linked
+        if cur_id is None:
+            return
+        is_chrom = ("chrom" in cur_app.lower()) or ("chrom" in cur_node.lower())
+        same_sink = bool(captured_sink_id) and (str(cur_sink) == str(captured_sink_id))
+        if same_sink or is_chrom:
+            key = f"{cur_id}:{cur_sink}:{cur_pid}:{cur_node}"
+            matched_inputs[key] = {
+                "sink_input_id": cur_id,
+                "sink_id": cur_sink,
+                "matches_captured_sink": same_sink,
+                "app_pid": cur_pid,
+                "app_name": cur_app,
+                "node_name": cur_node,
+            }
+            if is_chrom and cur_pid is not None:
+                chromium_pids.add(cur_pid)
+            if is_chrom and same_sink:
+                chromium_linked = True
+
+    in_pw_links = False
+    cur_link_src = ""
+    for raw_line in text.splitlines():
+        line = raw_line.rstrip("\n")
+        if line.startswith("--- SINK_INPUTS ---"):
+            flush_input()
+            cur_id = cur_sink = cur_pid = None
+            cur_app = cur_node = ""
+            in_pw_links = False
+            continue
+        if line.startswith("--- PW_LINKS ---"):
+            flush_input()
+            cur_id = cur_sink = cur_pid = None
+            cur_app = cur_node = ""
+            in_pw_links = True
+            cur_link_src = ""
+            continue
+        if line.startswith("=== SAMPLE "):
+            flush_input()
+            cur_id = cur_sink = cur_pid = None
+            cur_app = cur_node = ""
+            in_pw_links = False
+            continue
+        if not in_pw_links:
+            m_si = re.match(r"^Sink Input #(\d+)", line)
+            if m_si:
+                flush_input()
+                cur_id = int(m_si.group(1))
+                cur_sink = cur_pid = None
+                cur_app = cur_node = ""
+                continue
+            m_sk = re.match(r"^\s*Sink:\s*(\d+)", line)
+            if m_sk:
+                cur_sink = int(m_sk.group(1))
+                continue
+            m_pid = re.search(r'application\.process\.id\s*=\s*"(\d+)"', line)
+            if m_pid:
+                cur_pid = int(m_pid.group(1))
+                continue
+            m_app = re.search(r'application\.name\s*=\s*"([^"]*)"', line)
+            if m_app:
+                cur_app = m_app.group(1)
+                continue
+            m_node = re.search(r'node\.name\s*=\s*"([^"]*)"', line)
+            if m_node:
+                cur_node = m_node.group(1)
+                continue
+        else:
+            if not line.startswith(" ") and line.strip():
+                cur_link_src = line.strip()
+            elif "|->" in line and cur_link_src:
+                dst = line.split("|->", 1)[1].strip()
+                if (sink_name in cur_link_src or sink_name in dst) and (
+                    "chrom" in cur_link_src.lower() or "chrom" in dst.lower()
+                ):
+                    edge = f"{cur_link_src} -> {dst}"
+                    if edge not in matched_links:
+                        matched_links.append(edge)
+                    chromium_linked = True
+    flush_input()
 
 wav_bytes = os.path.getsize(out_wav) if os.path.isfile(out_wav) else 0
 data = {
     "schema": "selunecraft.live_harness.capture_meta.v1",
     "mode": mode,
     "sink_name": sink_name,
+    "sink_id": int(captured_sink_id) if captured_sink_id.isdigit() else None,
     "monitor_source": monitor_source,
     "module_id": int(mod_id) if mod_id.isdigit() else None,
     "requested_quantum": int(quantum),
@@ -373,9 +507,22 @@ data = {
     "wav_path": out_wav,
     "wav_bytes": wav_bytes,
     "pw_top_log_path": pw_top_log,
+    "stream_bindings": {
+        "sink_name": sink_name,
+        "sink_id": int(captured_sink_id) if captured_sink_id.isdigit() else None,
+        "chromium_linked_to_sink": chromium_linked,
+        "chromium_pids_observed": sorted(chromium_pids),
+        "matched_sink_inputs": list(matched_inputs.values())[:24],
+        "matched_pw_links": matched_links[:24],
+    },
 }
 Path(meta_out).write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 PY
+fi
+
+if [ -n "${LINK_LOG}" ] && [ -f "${LINK_LOG}" ]; then
+  rm -f "${LINK_LOG:?}"
+  LINK_LOG=""
 fi
 
 exit "${CMD_EXIT}"

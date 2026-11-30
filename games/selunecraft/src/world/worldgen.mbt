@@ -231,6 +231,8 @@ pub fn World::generate(seed : UInt64) -> World {
     update_queue: [],
     update_head: 0,
     update_queued: {},
+    chunk_edit_gen: FixedArray::make(WORLD_CHUNKS_X * WORLD_CHUNKS_Z, 0),
+    voxel_edit_epoch: 0,
   }
 
   // 1. Precompute biomes, lake center, and blended surface heights across 112x112

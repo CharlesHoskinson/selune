@@ -158,6 +158,8 @@ pub fn chunk_local_index(Int32, Int32, Int32) -> Int32
 
 pub fn climate_at(UInt64, Int32, Int32) -> (Double, Double)
 
+pub fn effective_ost_biome(UInt64, Int32, Int32, Biome) -> Biome
+
 pub fn fbm_2d(UInt64, Double, Double, Int32, persistence? : Double, lacunarity? : Double) -> Double
 
 pub fn fbm_3d(UInt64, Double, Double, Double, Int32) -> Double
@@ -256,16 +258,20 @@ pub(all) struct World {
   update_queue : Array[Int32]
   mut update_head : Int32
   update_queued : Map[Int32, Bool]
+  chunk_edit_gen : FixedArray[Int32]
+  mut voxel_edit_epoch : Int32
 }
 pub fn World::advance_starroot_moonrise(Self) -> Int32
 pub fn World::apply_saved_voxel(Self, Int32, Int32, Int32) -> Bool
 pub fn World::attached_torches(Self, Int32, Int32, Int32) -> Array[(Int32, Int32, Int32)]
 pub fn World::break_door_pair(Self, Int32, Int32, Int32) -> Unit
+pub fn World::chunk_hash(Chunk) -> UInt64
 pub fn World::chunk_index(Int32, Int32) -> Int32
 pub fn World::clone_clean(Self) -> Self
 pub fn World::defer_falling_block(Self, FallingBlockSpawn) -> Unit
 pub fn World::dirty_count(Self) -> Int32
 pub fn World::find_nearest_block(Self, Int32, Int32, Int32, Int32, Int32) -> (Int32, Int32, Int32)?
+pub fn World::fold_chunk_hashes(UInt64, FixedArray[UInt64]) -> UInt64
 pub fn World::generate(UInt64) -> Self
 pub fn World::get_block(Self, Int32, Int32, Int32) -> Int32
 pub fn World::get_block_light(Self, Int32, Int32, Int32) -> Int32
@@ -286,6 +292,7 @@ pub fn World::pop_dirty_chunk(Self) -> Int32
 pub fn World::recompute_all_block_light(Self) -> Unit
 pub fn World::recompute_all_light(Self) -> Unit
 pub fn World::recompute_all_sky_light(Self) -> Unit
+pub fn World::record_chunk_voxel_edit(Self, Int32) -> Unit
 pub fn World::schedule_block_update(Self, Int32, Int32, Int32) -> Unit
 pub fn World::schedule_neighbors(Self, Int32, Int32, Int32) -> Unit
 pub fn World::set_block(Self, Int32, Int32, Int32, Int32) -> Bool

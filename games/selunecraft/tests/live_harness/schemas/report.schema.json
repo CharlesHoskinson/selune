@@ -122,11 +122,18 @@
         "chromium_launcher_sha256": { "type": ["string", "null"] },
         "chromium_binary_path": { "type": ["string", "null"] },
         "chromium_binary_sha256": { "type": ["string", "null"] },
+        "chromium_executing_pid": { "type": ["integer", "null"] },
+        "chromium_executing_exe_path": { "type": ["string", "null"] },
+        "chromium_executing_exe_sha256": { "type": ["string", "null"] },
         "chromium_browser_version": { "type": ["string", "null"] },
         "chromium_stale_running_detected": { "type": "boolean" },
         "audio_manifest_sha256": { "type": ["string", "null"] },
         "ost_manifest_sha256": { "type": ["string", "null"] },
         "bundle_digests": {
+          "type": "object",
+          "additionalProperties": { "type": ["string", "null"] }
+        },
+        "source_and_harness_digests": {
           "type": "object",
           "additionalProperties": { "type": ["string", "null"] }
         },
@@ -165,6 +172,7 @@
         "webgl_renderer": { "type": ["string", "null"] },
         "fixture_seed": { "type": ["integer", "null"] },
         "dwt_status": { "type": ["string", "null"] },
+        "csp_scope": { "type": ["string", "null"] },
         "memory_capped": { "type": "boolean" },
         "pipewire_settings": { "type": "object" },
         "preflight_warnings": {

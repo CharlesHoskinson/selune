@@ -1,0 +1,327 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/selunecraft/src/render_sky"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const CHUNK_MIN_LIGHT_FLOOR : Double = 0.055
+
+pub const DAY_FOG_B : Double = 0.98
+
+pub const DAY_FOG_G : Double = 0.87
+
+pub const DAY_FOG_R : Double = 0.74
+
+pub const DEFAULT_RENDER_DIST : Double = 96.0
+
+pub const FOG_START_RATIO : Double = 0.52
+
+pub const GLSL_VERSION_HEADER : String = "#version 300 es"
+
+pub const ITEM_MIN_DAYLIGHT : Double = 0.38
+
+pub const LUNAR_PHASE_COUNT : Int32 = 8
+
+pub const MAX_RENDER_DIST : Double = 128.0
+
+pub const MIN_FOG_END : Double = 40.0
+
+pub const MIN_RENDER_DIST : Double = 36.0
+
+pub const MOB_MIN_DAYLIGHT : Double = 0.32
+
+pub const MOON_HALO_MAX : Double = 0.48
+
+pub const MOON_HALO_MIN : Double = 0.16
+
+pub const NIGHT_BRIGHTNESS_MAX : Double = 0.45
+
+pub const NIGHT_BRIGHTNESS_MIN : Double = 0.15
+
+pub const NIGHT_FOG_B : Double = 0.239
+
+pub const NIGHT_FOG_G : Double = 0.133
+
+pub const NIGHT_FOG_R : Double = 0.078
+
+pub const PACKED_DAYLIGHT : Int32 = 7
+
+pub const PACKED_DAY_FACTOR : Int32 = 3
+
+pub const PACKED_FOG_B : Int32 = 10
+
+pub const PACKED_FOG_END : Int32 = 12
+
+pub const PACKED_FOG_G : Int32 = 9
+
+pub const PACKED_FOG_R : Int32 = 8
+
+pub const PACKED_FOG_START : Int32 = 11
+
+pub const PACKED_HORIZON_B : Int32 = 27
+
+pub const PACKED_HORIZON_G : Int32 = 26
+
+pub const PACKED_HORIZON_R : Int32 = 25
+
+pub const PACKED_IN_WATER : Int32 = 20
+
+pub const PACKED_LUNAR_PHASE : Int32 = 13
+
+pub const PACKED_MOON_DIR_X : Int32 = 4
+
+pub const PACKED_MOON_DIR_Y : Int32 = 5
+
+pub const PACKED_MOON_DIR_Z : Int32 = 6
+
+pub const PACKED_MOON_HALO_STRENGTH : Int32 = 23
+
+pub const PACKED_MOON_LIFT : Int32 = 22
+
+pub const PACKED_NIGHT_BRIGHTNESS : Int32 = 14
+
+pub const PACKED_STAR_SCALE : Int32 = 15
+
+pub const PACKED_SUN_DIR_X : Int32 = 0
+
+pub const PACKED_SUN_DIR_Y : Int32 = 1
+
+pub const PACKED_SUN_DIR_Z : Int32 = 2
+
+pub const PACKED_TIME_SEC : Int32 = 24
+
+pub const PACKED_TWILIGHT : Int32 = 21
+
+pub const PACKED_UNDERWATER_TINT_ALPHA : Int32 = 19
+
+pub const PACKED_UNDERWATER_TINT_B : Int32 = 18
+
+pub const PACKED_UNDERWATER_TINT_G : Int32 = 17
+
+pub const PACKED_UNDERWATER_TINT_R : Int32 = 16
+
+pub const PACKED_UNIFORM_LEN : Int32 = 32
+
+pub const PACKED_VIEWMODEL_DAYLIGHT : Int32 = 31
+
+pub const PACKED_ZENITH_B : Int32 = 30
+
+pub const PACKED_ZENITH_G : Int32 = 29
+
+pub const PACKED_ZENITH_R : Int32 = 28
+
+pub const PASS_COUNT : Int32 = 9
+
+pub const PASS_MODE_CRACK_OVERLAY : Double = 5.0
+
+pub const PASS_MODE_CUTOUT : Double = 4.0
+
+pub const PASS_MODE_GLASS : Double = 2.0
+
+pub const PASS_MODE_SOLID : Double = 0.0
+
+pub const PASS_MODE_VIEWMODEL : Double = 3.0
+
+pub const PASS_MODE_WATER : Double = 1.0
+
+pub const STAR_SCALE_FULL_MOON : Double = 0.78
+
+pub const STAR_SCALE_NEW_MOON : Double = 1.25
+
+pub const UNDERWATER_FOG_END : Double = 28.0
+
+pub const UNDERWATER_FOG_START : Double = 6.0
+
+pub const UNDERWATER_SKY_MIX : Double = 0.74
+
+pub const UNDERWATER_TINT_B : Double = 0.36
+
+pub const UNDERWATER_TINT_G : Double = 0.24
+
+pub const UNDERWATER_TINT_R : Double = 0.04
+
+pub const VIEWMODEL_MIN_DAYLIGHT : Double = 0.55
+
+pub const VIEWMODEL_MIN_DAY_FACTOR : Double = 0.35
+
+pub fn all_shader_programs() -> Array[ShaderProgramSpec]
+
+pub fn clamp_render_dist(Double) -> Double
+
+pub fn compute_chunk_light_floor(Int32, Int32, Double) -> Double
+
+pub fn compute_day_factor(Double) -> Double
+
+pub fn compute_moon_dir(Double, Double, Double) -> (Double, Double, Double)
+
+pub fn compute_moon_halo_strength(Double) -> Double
+
+pub fn compute_sky_dome_color(Double, Double, Bool, Double) -> (Double, Double, Double)
+
+pub fn compute_sky_uniforms(Double, Int32, Double, Bool, Double, Double) -> SkyFrameUniforms
+
+pub fn compute_star_scale(Double) -> Double
+
+pub fn compute_sun_dir(Double) -> (Double, Double, Double)
+
+pub fn compute_twilight(Double) -> Double
+
+pub fn crack_overlay_fragment_shader() -> String
+
+pub fn crack_overlay_vertex_shader() -> String
+
+pub fn cutout_fragment_shader() -> String
+
+pub fn cutout_vertex_shader() -> String
+
+pub fn entities_item_fragment_shader() -> String
+
+pub fn entities_item_vertex_shader() -> String
+
+pub fn entities_mob_fragment_shader() -> String
+
+pub fn entities_mob_vertex_shader() -> String
+
+pub fn glass_fragment_shader() -> String
+
+pub fn glass_vertex_shader() -> String
+
+pub fn lunar_night_brightness(Int32) -> Double
+
+pub fn lunar_phase_name(Int32) -> String
+
+pub fn normalize_lunar_phase(Int32) -> Int32
+
+pub fn particle_fragment_shader() -> String
+
+pub fn particle_vertex_shader() -> String
+
+pub fn shader_program(ShaderId) -> ShaderProgramSpec
+
+pub fn sky_fragment_shader() -> String
+
+pub fn sky_vertex_shader() -> String
+
+pub fn terrain_fragment_shader() -> String
+
+pub fn terrain_vertex_shader() -> String
+
+pub fn unique_shader_programs() -> Array[ShaderProgramSpec]
+
+pub fn validate_all_shaders() -> ShaderCheckResult
+
+pub fn validate_shader_program(ShaderProgramSpec) -> ShaderCheckResult
+
+pub fn validate_shader_source(String, ShaderStage) -> ShaderCheckResult
+
+pub fn viewmodel_fragment_shader() -> String
+
+pub fn viewmodel_vertex_shader() -> String
+
+pub fn water_fragment_shader() -> String
+
+pub fn water_vertex_shader() -> String
+
+pub fn wireframe_fragment_shader() -> String
+
+pub fn wireframe_vertex_shader() -> String
+
+pub fn wrap_tod(Double) -> Double
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct ShaderCheckResult {
+  ok : Bool
+  errors : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ShaderId {
+  Sky
+  Terrain
+  Cutout
+  EntitiesMob
+  EntitiesItem
+  CrackOverlay
+  Wireframe
+  Particles
+  Glass
+  Water
+  Viewmodel
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ShaderProgramSpec {
+  id : ShaderId
+  name : String
+  pass_index : Int32
+  pass_mode : Double
+  vertex_source : String
+  fragment_source : String
+  required_uniforms : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ShaderStage {
+  Vertex
+  Fragment
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SkyFrameUniforms {
+  tod : Double
+  lunar_phase : Int32
+  night_brightness : Double
+  eye_in_water : Bool
+  in_water : Double
+  render_dist : Double
+  time_sec : Double
+  sun_dir_x : Double
+  sun_dir_y : Double
+  sun_dir_z : Double
+  moon_dir_x : Double
+  moon_dir_y : Double
+  moon_dir_z : Double
+  day_factor : Double
+  daylight : Double
+  twilight : Double
+  sun_vis : Double
+  night_vis : Double
+  moon_lift : Double
+  moon_halo_strength : Double
+  star_scale : Double
+  fog_r : Double
+  fog_g : Double
+  fog_b : Double
+  fog_start : Double
+  fog_end : Double
+  surface_fog_r : Double
+  surface_fog_g : Double
+  surface_fog_b : Double
+  surface_fog_start : Double
+  surface_fog_end : Double
+  horizon_r : Double
+  horizon_g : Double
+  horizon_b : Double
+  zenith_r : Double
+  zenith_g : Double
+  zenith_b : Double
+  underwater_tint_r : Double
+  underwater_tint_g : Double
+  underwater_tint_b : Double
+  underwater_tint_alpha : Double
+  viewmodel_day_factor : Double
+  viewmodel_daylight : Double
+  highlight_pulse : Double
+}
+pub fn SkyFrameUniforms::chunk_cull_dist_sq(Self) -> Double
+pub fn SkyFrameUniforms::pack_uniforms(Self) -> FixedArray[Double]
+pub fn SkyFrameUniforms::sample_sky_color(Self, Double) -> (Double, Double, Double)
+
+// Type aliases
+
+// Traits

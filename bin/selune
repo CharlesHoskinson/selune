@@ -786,7 +786,10 @@ EOF
       jenevelle)   prove_target_path "libs/jenevelle/proofs" ;;
       dreamscape|ramdisk) prove_target_path "libs/ramdisk/proofs" ;;
       ledgerflow)  prove_target_path "beta-app/ledgerflow/packages/ledger/kernel" ;;
-      selunecraft) prove_target_path "games/selunecraft/src/survival/kernel" ;;
+      selunecraft)
+        prove_target_path "games/selunecraft/src/survival/kernel"
+        prove_target_path "games/selunecraft/src/formal_kernels"
+        ;;
       hello)       prove_target_path "examples/hello-selune" ;;
       *)           prove_target_path "$arg" ;;
     esac

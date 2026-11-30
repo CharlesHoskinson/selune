@@ -53,7 +53,7 @@ AUDIO_MODE="virtual-sink"
 RECEIPT_OUT=""
 SKIP_ENDURANCE=0
 FAULTS_ONLY=0
-SITE_ROOT="${GAME_DIR}/web"
+SITE_ROOT="${REPO_ROOT}/site"
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -290,11 +290,13 @@ PY
     --wav "${wav_path}"
     --pw-top-log "${pw_log}"
     --audio-mode "${mode}"
+    --require-sync
     --out "${out_pcm_json}"
     --quiet
   )
   [ -n "${sink_name}" ] && analyze_args+=(--sink-name "${sink_name}")
   [ -f "${timeline_json}" ] && analyze_args+=(--timeline "${timeline_json}")
+  [ -f "${meta_json}" ] && analyze_args+=(--capture-meta "${meta_json}")
 
   if [ -f "${wav_path}" ] && [ -s "${wav_path}" ]; then
     set +e

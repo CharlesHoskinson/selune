@@ -19,10 +19,16 @@
   <!-- Action confirmation toast (R world reset guard, autosave, craft alerts) -->
   <div id="hud-toast" class="hud-toast hidden" role="status" aria-live="polite"></div>
 
-  <!-- Browser Autoplay Music Override Prompt (auto-hides once music is actively playing) -->
+  <!-- Browser Autoplay Music Transport Prompt (compact, outside center crosshair aim area) -->
   <button id="audio-unlock-banner" class="audio-unlock-banner hidden" type="button">
-    Enable Music
+    Enable Music (U)
   </button>
+
+  <!-- Compact Non-Blocking Input Recovery & Host Suppression Hint (outside center crosshair aim area) -->
+  <div id="input-recovery-hint" class="input-recovery-hint hidden" role="status" aria-live="polite">
+    <span id="input-recovery-text" class="input-recovery-text"></span>
+    <button id="btn-recover-input" class="input-recovery-btn" type="button">Recover (<kbd>`</kbd>)</button>
+  </div>
 
   <aside id="journey" class="journey hidden" aria-label="Survival objective">
     <div class="journey-copy" role="status" aria-live="polite">
@@ -95,7 +101,7 @@
         <svg class="btn-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.5L13 6M13 2.5V6H9.5" /></svg>
         <span>Seed</span> <kbd>R</kbd>
       </button>
-      <button id="btn-enable-music" class="hud-pill hud-pill-music needs-music" type="button" title="Force-enable &amp; unlock soundtrack (click again for direct HTML5 override) (U)">
+      <button id="btn-enable-music" class="hud-pill hud-pill-music needs-music" type="button" title="Enable or retry soundtrack (U)">
         <svg class="btn-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 12.2a1.8 1.8 0 1 1-1.8-1.8 1.8 1.8 0 0 1 1.8 1.8zm0 0V4l7-1.5v8.2m0 0a1.8 1.8 0 1 1-1.8-1.8 1.8 1.8 0 0 1 1.8 1.8z" /></svg>
         <span id="btn-enable-music-label">Enable Music</span> <kbd>U</kbd>
       </button>
@@ -136,7 +142,7 @@
         <div class="bm-row"><span class="bm-k">Triangles / Quads</span><span id="bm-tris" class="bm-v">0 / 0</span></div>
         <div class="bm-row"><span class="bm-k">Face-culling ratio</span><span id="bm-cull" class="bm-v val-moonglow">--%</span></div>
         <div class="bm-row"><span class="bm-k">WebGL2 draw calls (9p)</span><span id="bm-draws" class="bm-v">0</span></div>
-        <div class="bm-row"><span class="bm-k">Audio mixer (23 cues)</span><span id="bm-audio" class="bm-v val-moonglow">0 / 23</span></div>
+        <div class="bm-row"><span class="bm-k">Audio mixer (26 cues)</span><span id="bm-audio" class="bm-v val-moonglow">0 / 26</span></div>
         <div class="bm-row"><span class="bm-k">JS Heap</span><span id="bm-heap" class="bm-v">N/A</span></div>
       </div>
 
@@ -152,7 +158,10 @@
   </aside>
 
   <!-- Bottom Survival Vitals + 9-Slot Hotbar -->
-  <div id="look-hint" class="look-hint hidden" aria-live="polite">Click to lock the mouse &middot; <kbd>P</kbd> use or place &middot; <kbd>Esc</kbd> pause</div>
+  <div id="look-hint" class="look-hint hidden" aria-live="polite">
+    <span id="look-hint-text">Drag or <kbd>I J K L</kbd> look &middot; Click mine/attack &middot; <kbd>P</kbd> use/place &middot; <kbd>Esc</kbd> pause</span>
+    <button id="btn-lock-mouse" class="look-hint-lock-btn" type="button" title="Lock pointer to viewport (`)">Lock Mouse <kbd>`</kbd></button>
+  </div>
   <nav id="hotbar-wrap" class="hotbar-wrap" aria-label="Survival Vitals and Hotbar">
     <div id="hotbar-label" class="hotbar-label">Grass</div>
 
@@ -307,7 +316,7 @@
 
       <h1 id="overlay-heading" class="title-heading">SELÛNECRAFT v2</h1>
       <p class="title-sub">
-        MoonBit 1.0 RC1 Survival &amp; Creative Engine &middot; 9-Pass WebGL2 &middot; 23-Cue Spatial Audio
+        MoonBit 1.0 RC1 Survival &amp; Creative Engine &middot; 9-Pass WebGL2 &middot; 26-Cue Spatial Audio
       </p>
 
       <!-- World Creation Panel (4 Seed Presets + Survival/Creative + Moonmeadow/Astral) -->
@@ -437,8 +446,8 @@
       </div>
 
       <div class="controls-grid">
-        <div><kbd>W A S D</kbd> Move &middot; <kbd>Ctrl</kbd> Sprint</div>
-        <div><kbd>Mouse</kbd> / <kbd>I J K L</kbd> Look</div>
+        <div><kbd>W A S D</kbd> Move &middot; <kbd>W&times;2</kbd> / <kbd>Ctrl</kbd> Sprint</div>
+        <div><kbd>Mouse</kbd> / <kbd>I J K L</kbd> Look &middot; <kbd>`</kbd> Lock/Recover</div>
         <div><kbd>Space</kbd> Jump / Swim / Fly Up</div>
         <div><kbd>Hold L-Click</kbd> Mine / Attack Mob</div>
         <div><kbd>R-Click</kbd> Place / Use / Eat</div>

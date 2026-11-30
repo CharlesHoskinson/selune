@@ -225,12 +225,28 @@ const OBSERVER_INIT_SCRIPT = `(() => {
     intervals: [],
     cameraSamples: [],
     maxSaveDomMs: 0,
+    maxAutosaveSliceMs: 0,
+    maxFrameDomMs: 0,
+    maxCombinedSaveDomMs: 0,
+    autosaveSliceCount: 0,
+    autosaveCommitCount: 0,
+    lastAutosaveDirtyChunks: 0,
+    lastAutosaveCleanChunksSkipped: 0,
+    syntheticDomFallbackUsed: false,
     start() {
       this.recording = true;
       this.lastTs = 0;
       this.intervals.length = 0;
       this.cameraSamples.length = 0;
       this.maxSaveDomMs = 0;
+      this.maxAutosaveSliceMs = 0;
+      this.maxFrameDomMs = 0;
+      this.maxCombinedSaveDomMs = 0;
+      this.autosaveSliceCount = 0;
+      this.autosaveCommitCount = 0;
+      this.lastAutosaveDirtyChunks = 0;
+      this.lastAutosaveCleanChunksSkipped = 0;
+      this.syntheticDomFallbackUsed = false;
     },
     stop() {
       this.recording = false;
@@ -247,6 +263,7 @@ const OBSERVER_INIT_SCRIPT = `(() => {
         if (v > 50) over50++;
         if (v > 80) over80++;
       }
+      const effectiveSaveDomMs = Math.max(this.maxSaveDomMs, this.maxCombinedSaveDomMs, this.maxAutosaveSliceMs);
       return {
         count: n,
         p50Ms: Number(pct(50).toFixed(3)),
@@ -257,7 +274,15 @@ const OBSERVER_INIT_SCRIPT = `(() => {
         over33_3MsPct: n === 0 ? 0 : Number(((over33 / n) * 100).toFixed(3)),
         over50MsCount: over50,
         over80MsCount: over80,
-        maxSaveDomMs: Number(this.maxSaveDomMs.toFixed(3)),
+        maxSaveDomMs: Number(effectiveSaveDomMs.toFixed(3)),
+        maxAutosaveSliceMs: Number(this.maxAutosaveSliceMs.toFixed(3)),
+        maxFrameDomMs: Number(this.maxFrameDomMs.toFixed(3)),
+        maxCombinedSaveDomMs: Number(this.maxCombinedSaveDomMs.toFixed(3)),
+        autosaveSliceCount: this.autosaveSliceCount,
+        autosaveCommitCount: this.autosaveCommitCount,
+        lastAutosaveDirtyChunks: this.lastAutosaveDirtyChunks,
+        lastAutosaveCleanChunksSkipped: this.lastAutosaveCleanChunksSkipped,
+        syntheticDomFallbackUsed: Boolean(this.syntheticDomFallbackUsed),
       };
     },
   };
@@ -274,6 +299,30 @@ const OBSERVER_INIT_SCRIPT = `(() => {
         if (inp) {
           if (typeof inp.lastSaveMs === "number" && inp.lastSaveMs > rafState.maxSaveDomMs) {
             rafState.maxSaveDomMs = inp.lastSaveMs;
+          }
+          if (typeof inp.maxAutosaveSliceMs === "number" && inp.maxAutosaveSliceMs > rafState.maxAutosaveSliceMs) {
+            rafState.maxAutosaveSliceMs = inp.maxAutosaveSliceMs;
+          }
+          if (typeof inp.maxFrameDomMs === "number" && inp.maxFrameDomMs > rafState.maxFrameDomMs) {
+            rafState.maxFrameDomMs = inp.maxFrameDomMs;
+          }
+          if (typeof inp.maxCombinedSaveDomMs === "number" && inp.maxCombinedSaveDomMs > rafState.maxCombinedSaveDomMs) {
+            rafState.maxCombinedSaveDomMs = inp.maxCombinedSaveDomMs;
+          }
+          if (typeof inp.autosaveSliceCount === "number" && inp.autosaveSliceCount > rafState.autosaveSliceCount) {
+            rafState.autosaveSliceCount = inp.autosaveSliceCount;
+          }
+          if (typeof inp.autosaveCommitCount === "number" && inp.autosaveCommitCount > rafState.autosaveCommitCount) {
+            rafState.autosaveCommitCount = inp.autosaveCommitCount;
+          }
+          if (typeof inp.lastAutosaveDirtyChunks === "number" && inp.lastAutosaveDirtyChunks > 0) {
+            rafState.lastAutosaveDirtyChunks = inp.lastAutosaveDirtyChunks;
+          }
+          if (typeof inp.lastAutosaveCleanChunksSkipped === "number" && inp.lastAutosaveCleanChunksSkipped > 0) {
+            rafState.lastAutosaveCleanChunksSkipped = inp.lastAutosaveCleanChunksSkipped;
+          }
+          if (inp.syntheticDomFallbackUsed === true) {
+            rafState.syntheticDomFallbackUsed = true;
           }
           if (rafState.cameraSamples.length < 10000) {
             rafState.cameraSamples.push({
@@ -802,8 +851,12 @@ export class CdpPage {
       : `(() => {
           const el = document.querySelector(${JSON.stringify(selector)});
           if (!el) return null;
-          const r = el.getBoundingClientRect();
+          let r = el.getBoundingClientRect();
           if (r.width <= 0 || r.height <= 0) return null;
+          if (r.top < 0 || r.bottom > window.innerHeight || r.left < 0 || r.right > window.innerWidth) {
+            try { el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" }); } catch {}
+            r = el.getBoundingClientRect();
+          }
           return { x: r.left + r.width / 2, y: r.top + r.height / 2, width: r.width, height: r.height, visible: true };
         })()`;
     return this.evalJs(expr);
@@ -1014,12 +1067,15 @@ export class CdpPage {
 }
 
 export class CdpBrowser {
-  constructor({ proc, cdp, bin, realBin, binSha256, flags, userDataDir, profileBase, version, headless, autoplayPolicy }) {
+  constructor({ proc, cdp, bin, realBin, binSha256, executingPid, executingExePath, executingExeSha256, flags, userDataDir, profileBase, version, headless, autoplayPolicy }) {
     this.proc = proc;
     this.cdp = cdp;
     this.bin = bin;
     this.realBin = realBin;
     this.binSha256 = binSha256;
+    this.executingPid = executingPid ?? proc?.pid ?? null;
+    this.executingExePath = executingExePath ?? null;
+    this.executingExeSha256 = executingExeSha256 ?? null;
     this.flags = flags;
     this.userDataDir = userDataDir;
     this.profileBase = profileBase;
@@ -1078,6 +1134,9 @@ export class CdpBrowser {
       chromiumBin: this.bin,
       chromiumRealPath: this.realBin,
       chromiumSha256: this.binSha256,
+      chromiumPid: this.executingPid,
+      executingExePath: this.executingExePath,
+      executingExeSha256: this.executingExeSha256,
       browserVersion: this.version,
       flags: this.flags.slice(),
       headless: this.headless,
@@ -1237,12 +1296,31 @@ export async function launchChromium({
   try {
     await cdp.ready;
     const version = await cdp.send("Browser.getVersion", {});
+    const executingPid = proc.pid ?? null;
+    let executingExePath = null;
+    let executingExeSha256 = null;
+    if (executingPid) {
+      const procExe = `/proc/${executingPid}/exe`;
+      try {
+        executingExePath = fs.readlinkSync(procExe);
+      } catch {
+        executingExePath = null;
+      }
+      try {
+        executingExeSha256 = sha256File(procExe);
+      } catch {
+        executingExeSha256 = null;
+      }
+    }
     return new CdpBrowser({
       proc,
       cdp,
       bin,
       realBin,
       binSha256,
+      executingPid,
+      executingExePath,
+      executingExeSha256,
       flags,
       userDataDir,
       profileBase,

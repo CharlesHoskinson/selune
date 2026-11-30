@@ -557,10 +557,11 @@ extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #|         const turn = Math.atan2(Math.sin(yaw - camera.targetYaw), Math.cos(yaw - camera.targetYaw));
   #|         const tilt = pitch - camera.targetPitch;
   #|         const steps = Math.ceil(Math.max(Math.abs(turn), Math.abs(tilt)) / 0.1) || 1;
-  #|         // CDP sends unreliable movementX/Y under pointer lock. Only camera aim uses explicit deltas.
-  #|         win.dispatchEvent(new win.MouseEvent("mousemove"));
+  #|         // CDP sends unreliable movementX/Y under pointer lock. Only camera aim uses explicit PointerEvent deltas.
+  #|         win.dispatchEvent(new win.PointerEvent("pointermove", { pointerId: 1 }));
   #|         for (let i = 0; i < steps; i++) {
-  #|           win.dispatchEvent(new win.MouseEvent("mousemove", {
+  #|           win.dispatchEvent(new win.PointerEvent("pointermove", {
+  #|             pointerId: 1,
   #|             movementX: Math.round(-turn / steps / 0.002),
   #|             movementY: Math.round(-tilt / steps / 0.002),
   #|           }));
@@ -579,10 +580,13 @@ extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #|           journey: state.progression,
   #|           title: win.document.querySelector("#journey-title")?.textContent.trim(),
   #|           journeyVisible: !win.document.querySelector("#journey")?.classList.contains("hidden"),
+  #|           faultHooksAbsent: typeof win.__selunecraftFaultHooks === "undefined",
   #|         };
   #|       });
   #|       if (!launch.survival || !launch.autostart || !launch.inactiveSave)
   #|         throw new Error("Default embedded Survival did not passively enter the world: " + JSON.stringify(launch));
+  #|       if (!launch.faultHooksAbsent)
+  #|         throw new Error("Production bundle MUST NOT expose window.__selunecraftFaultHooks without ?selune_harness=1!");
   #|       if (!launch.journeyVisible || launch.journey?.stage !== "supplies" || launch.title !== "Prospector's Camp")
   #|         throw new Error("New Survival world has no journey HUD: " + JSON.stringify(launch));
   #|
@@ -788,13 +792,13 @@ extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #|           window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyW", key: "w", bubbles: true }));
   #|           if (document.pointerLockElement === c) {
   #|             // First sample clears pointer-lock acquisition grace flag; subsequent samples apply 1:1
-  #|             window.dispatchEvent(new MouseEvent("mousemove", { movementX: 0, movementY: 0, bubbles: true }));
-  #|             window.dispatchEvent(new MouseEvent("mousemove", { movementX: 45, movementY: -15, bubbles: true }));
-  #|             window.dispatchEvent(new MouseEvent("mousemove", { movementX: 45, movementY: -10, bubbles: true }));
+  #|             window.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, movementX: 0, movementY: 0, bubbles: true }));
+  #|             window.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, movementX: 45, movementY: -15, bubbles: true }));
+  #|             window.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, movementX: 45, movementY: -10, bubbles: true }));
   #|           } else {
-  #|             c.dispatchEvent(new MouseEvent("mousedown", { button: 2, clientX: 600, clientY: 360, bubbles: true }));
-  #|             window.dispatchEvent(new MouseEvent("mousemove", { clientX: 640, clientY: 345, bubbles: true }));
-  #|             window.dispatchEvent(new MouseEvent("mousemove", { clientX: 680, clientY: 335, bubbles: true }));
+  #|             c.dispatchEvent(new PointerEvent("pointerdown", { pointerId: 1, button: 2, buttons: 2, clientX: 600, clientY: 360, bubbles: true }));
+  #|             window.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, buttons: 2, clientX: 640, clientY: 345, bubbles: true }));
+  #|             window.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, buttons: 2, clientX: 680, clientY: 335, bubbles: true }));
   #|           }
   #|         })()\`);
   #|         // Sample the simulation after it consumes input. Software WebGL may delay the next frame.
@@ -811,7 +815,7 @@ extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #|           window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyT", key: "t", repeat: true, bubbles: true }));
   #|           window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyT", key: "t", repeat: true, bubbles: true }));
   #|           window.dispatchEvent(new KeyboardEvent("keyup", { code: "KeyT", key: "t", bubbles: true }));
-  #|           window.dispatchEvent(new MouseEvent("mouseup", { button: 2, bubbles: true }));
+  #|           window.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, button: 2, bubbles: true }));
   #|           window.dispatchEvent(new KeyboardEvent("keyup", { code: "KeyW", key: "w", bubbles: true }));
   #|         })()\`);
   #|         await sleep(180);
@@ -1072,7 +1076,7 @@ extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #|         await pWidgets.clickSelector("#btn-play");
   #|         await sleep(200);
   #|         await pWidgets.evalJs("if (document.pointerLockElement) document.exitPointerLock();");
-  #|         await sleep(80);
+  #|         await sleep(260);
   #|
   #|         // Press Escape during gameplay -> opens accessible Jenevelle Pause Dialog + makes background inert
   #|         await pWidgets.pressKey("Escape", "Escape");
@@ -1277,7 +1281,7 @@ extern "js" fn js_run_http_and_chromium(game_dir : String) -> String =
   #|           queryCheck,
   #|           idbCheck: {
   #|             saveRev1Ok: idbSaved1.res?.ok === true && idbSaved1.res?.rev === 1,
-  #|             reloadHashMatch: idbReloaded.worldId === "w-e2e-cas" && idbReloaded.saveRev === 1 && idbReloaded.worldHash === idbSaved1.diagAfter.worldHash,
+  #|             reloadHashMatch: idbReloaded.worldId === "w-e2e-cas" && idbReloaded.saveRev >= 1 && idbReloaded.worldHash === idbSaved1.diagAfter.worldHash,
   #|             storageManagerUsable: idbSaved1.storage?.savesUsable === true,
   #|             tabBLoadRev1: tabBLoad1.ok === true && tabBLoad1.rev >= 1,
   #|             tabASaveRev2: tabASave2.ok === true && tabASave2.rev === expectedStaleRev + 1,

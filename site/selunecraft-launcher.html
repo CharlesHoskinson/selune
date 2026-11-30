@@ -446,6 +446,7 @@ code, pre, kbd, .mono {
   border-radius: var(--selune-sys-shape-md);
   overflow: hidden;
 }
+.code-block-spaced { margin-top: 8px; }
 
 .code-block pre {
   margin: 0;
@@ -1534,7 +1535,7 @@ kbd {
             <circle cx="8" cy="8" r="3"></circle>
             <path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1"></path>
           </svg>
-          <svg class="icon" data-icon-moon style="display:none" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+          <svg class="icon" data-icon-moon hidden viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
             <path d="M12.8 10.4A5.5 5.5 0 0 1 5.6 3.2a5.5 5.5 0 1 0 7.2 7.2Z"></path>
           </svg>
           <span data-theme-label>Vellum</span>
@@ -1587,7 +1588,7 @@ kbd {
               <span data-copy-label>Copy</span>
             </button>
           </div>
-          <div class="code-block" style="margin-top:8px">
+          <div class="code-block code-block-spaced">
             <pre><code>./bin/selune play</code></pre>
             <button class="copy-btn" type="button" data-copy="./bin/selune play" aria-label="Copy selune play command">
               <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -2396,17 +2397,22 @@ kbd {
       }
       if (data.type === "selunecraft:exit-ready") {
         if (stageExitState !== "requested") return;
-        if (data.requestId !== undefined && data.requestId !== exitRequestId) return;
+        // SOL-R1-05 / Fable L-7: Require exact requestId match (reject missing or stale IDs!)
+        if (data.requestId !== exitRequestId) return;
         clearExitAckTimer();
-        const saveFailed = data.ok === false || data.saved === false || Boolean(data.error);
-        if (saveFailed) {
+        const outcome = typeof data.outcome === "string" ? data.outcome : "";
+        const validSavedOutcome = outcome === "saved" && data.saved === true &&
+          typeof data.saveRev === "number" && Number.isFinite(data.saveRev) && data.saveRev > 0;
+        const validCleanOutcome = outcome === "clean" && data.saved === true;
+        const saveOk = (validSavedOutcome || validCleanOutcome) && data.ok !== false && !data.error;
+        if (!saveOk) {
           const reason = typeof data.error === "string" && data.error.trim()
             ? `World save failed: ${data.error.trim()}. Keep playing, retry saving, or discard unsaved changes.`
-            : "World save failed before closing. Keep playing, retry saving, or discard unsaved changes to exit.";
+            : "World save did not return a valid committed outcome before closing. Keep playing, retry saving, or discard unsaved changes to exit.";
           enterExitFailureState(reason);
           return;
         }
-        finalizeCloseEmbeddedStage("saved");
+        finalizeCloseEmbeddedStage(outcome);
       }
     });
 

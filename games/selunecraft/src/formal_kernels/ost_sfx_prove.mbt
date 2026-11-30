@@ -874,3 +874,69 @@ pub fn sfx_queue_step(
     (queue_len, 4)
   }
 }
+
+///|
+/// Validates the combined linear peak budget across the unrouted direct OST deck
+/// (`direct_ost_peak_milli`, in `[0, 1000]`) and the Web Audio SFX/ambience bus
+/// (`webaudio_peak_milli`, in `[0, 1000]`) against a strict anti-clipping ceiling
+/// (`ceiling_milli <= 900`, i.e. `<= -0.92 dBFS`), returning
+/// `(combined_milli, within_budget)`.
+///
+/// Proves:
+/// - `combined_milli == clamped_ost + clamped_wa` with `0 <= combined_milli <= 2000`,
+/// - `within_budget` holds iff `ceiling_milli` is in `[1, 900]` and
+///   `direct_ost_peak_milli >= 0`, `webaudio_peak_milli >= 0`, and
+///   `direct_ost_peak_milli + webaudio_peak_milli <= ceiling_milli`,
+/// - whenever `within_budget` is true, aggregate linear peak is strictly `< 1000`
+///   (`<= 900`, leaving >= 0.92 dB linear headroom against full-scale s16le clipping).
+pub fn combined_mix_headroom_ok(
+  direct_ost_peak_milli : Int,
+  webaudio_peak_milli : Int,
+  ceiling_milli : Int,
+) -> (Int, Bool) where {
+  proof_require: -100000 <= direct_ost_peak_milli &&
+    direct_ost_peak_milli <= 100000 &&
+    -100000 <= webaudio_peak_milli &&
+    webaudio_peak_milli <= 100000 &&
+    -100000 <= ceiling_milli &&
+    ceiling_milli <= 100000,
+  proof_ensure: res => match res {
+    (combined, ok) =>
+      0 <= combined &&
+      combined <= 2000 &&
+      ok == (
+        0 <= direct_ost_peak_milli &&
+        direct_ost_peak_milli <= 1000 &&
+        0 <= webaudio_peak_milli &&
+        webaudio_peak_milli <= 1000 &&
+        1 <= ceiling_milli &&
+        ceiling_milli <= 900 &&
+        direct_ost_peak_milli + webaudio_peak_milli <= ceiling_milli
+      ) &&
+      (if ok { combined <= ceiling_milli && combined <= 900 } else { true })
+  },
+} {
+  let c_ost = if direct_ost_peak_milli < 0 {
+    0
+  } else if direct_ost_peak_milli > 1000 {
+    1000
+  } else {
+    direct_ost_peak_milli
+  }
+  let c_wa = if webaudio_peak_milli < 0 {
+    0
+  } else if webaudio_peak_milli > 1000 {
+    1000
+  } else {
+    webaudio_peak_milli
+  }
+  let sum = c_ost + c_wa
+  let ok = 0 <= direct_ost_peak_milli &&
+    direct_ost_peak_milli <= 1000 &&
+    0 <= webaudio_peak_milli &&
+    webaudio_peak_milli <= 1000 &&
+    1 <= ceiling_milli &&
+    ceiling_milli <= 900 &&
+    direct_ost_peak_milli + webaudio_peak_milli <= ceiling_milli
+  (sum, ok)
+}

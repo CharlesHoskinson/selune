@@ -11,12 +11,28 @@
  */
 
 import {
-  mc_audio_init, mc_audio_register_cue, mc_audio_set_volumes, mc_audio_toggle_mute,
-  mc_audio_listener_pose, mc_audio_update_ambient, mc_audio_plan_cue,
+  mc_audio_init, mc_audio_register_cue, mc_audio_register_cue_lufs,
+  mc_audio_set_volumes, mc_audio_toggle_mute,
+  mc_audio_listener_pose, mc_audio_listener_pose_frame,
+  mc_audio_update_ambient, mc_audio_plan_cue,
   mc_audio_footstep, mc_audio_ost_cmd, mc_audio_rms_db,
+  mc_audio_headroom_plan, mc_audio_fade_weights,
+  mc_audio_reduce_event, mc_audio_probe_step,
+  mc_audio_next_action, mc_audio_prompt_visible,
+  mc_audio_begin_frame, mc_audio_advance_epoch,
+  mc_audio_admit_sfx, mc_audio_drain_sfx,
 } from "./selunecraft_mbt.mjs";
 
 const INIT = JSON.parse(mc_audio_init());
+const INITIAL_HEADROOM = INIT.headroom || JSON.parse(mc_audio_headroom_plan());
+const isHarnessMode = () => {
+  try {
+    return typeof window !== "undefined" &&
+      new URLSearchParams(window.location.search || "").get("selune_harness") === "1";
+  } catch {
+    return false;
+  }
+};
 const setP = (p, v, t) => {
   if (!p || !Number.isFinite(v)) return;
   try { p.setValueAtTime(v, t); } catch { try { p.value = v; } catch {} }
@@ -24,7 +40,7 @@ const setP = (p, v, t) => {
 const clamp = (v, lo, hi) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : lo);
 const nowPerfMs = () => (typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now());
 
-const OST_CROSSFADE_SEC = 4.0;
+const OST_CROSSFADE_SEC = INIT.crossfadeSec || 4.0;
 const OST_MANIFEST_DEADLINE_MS = 12000;
 const OST_READY_START_DEADLINE_MS = 3000;
 const OST_RECOVERY_DEADLINE_MS = 5000;
@@ -32,25 +48,33 @@ const MAX_DECODE_CONCURRENCY = 2;
 const LEGACY_BED_DEFER_MS = 120;
 const MAX_OST_RETRIES = 2;
 
-const SFX_QUEUE_MAX = 24;
-const SFX_QUEUE_TTL_MS = 600;
+const SFX_QUEUE_MAX = 16;
+const SFX_QUEUE_TTL_MS = 350;
 
 const DUCK_DEPTH_DB = -3.0;
 const DUCK_ATTACK_MS = 15;
-const DUCK_HOLD_MS = 45;
+const DUCK_HOLD_MS = 85;
 const DUCK_RELEASE_MS = 220;
 
-const LIMITER_THRESHOLD_DB = -1.5;
-const LIMITER_KNEE_DB = 2.0;
-const LIMITER_RATIO = 12.0;
-const LIMITER_ATTACK_SEC = 0.002;
-const LIMITER_RELEASE_SEC = 0.08;
-
-const BUS_REF_LUFS = { music: -21.0, ambience: -24.0, sfx: -16.0 };
-const LUFS_DELTA_MIN_DB = -15.0;
-const LUFS_DELTA_MAX_DB = 6.0;
-const PEAK_CEILING_DBTP = -1.5;
-const CALIBRATED_SFX_FLOOR = 0.35;
+const PHASE_CODE = {
+  Off: 0,
+  Mute: 0,
+  NeedsGesture: 1,
+  Loading: 2,
+  Probing: 3,
+  DirectUnverified: 4,
+  Verified: 5,
+  Retry: 6,
+};
+const PHASE_FROM_CODE = [
+  "Off",
+  "NeedsGesture",
+  "Loading",
+  "Probing",
+  "DirectUnverified",
+  "Verified",
+  "Retry",
+];
 
 const WORLD_COORD_LIMIT = 1000.0;
 const LISTENER_EPSILON = 1e-4;
@@ -62,7 +86,6 @@ const LEGACY_MUSIC_BEDS = new Set([
   "music_day_meadow", "music_astral_midnight",
 ]);
 const DUCK_ELIGIBLE_CATEGORIES = new Set(["footstep", "mining", "combat"]);
-const CALIBRATED_FLOOR_CATEGORIES = new Set(["footstep", "mining", "combat"]);
 
 const BUILTIN_OST_CUES = [
   { id: "ost_01_awakening_in_the_dream", filename: "ost_01_awakening_in_the_dream.mp3", loop: false, measured_lufs: -15.7, target_lufs: -16.8, true_peak_dbtp: -2.5, sample_rate_hz: 48000, channels: 2 },
@@ -150,19 +173,6 @@ const FALLBACK_TONE_BY_CATEGORY = {
   ambience: { startHz: 196, endHz: 196, durationSec: 0.22, amplitude: 0.04, waveform: "sine" },
   music: { startHz: 261.63, endHz: 293.66, durationSec: 0.22, amplitude: 0.04, waveform: "sine" },
 };
-
-function computeLufsTrim(measuredLufs, bus = "sfx", truePeakDbtp = null) {
-  const refLufs = BUS_REF_LUFS[bus] ?? BUS_REF_LUFS.sfx;
-  const meas = Number.isFinite(measuredLufs) ? measuredLufs : refLufs;
-  // Correct sign: reference LUFS minus measured LUFS
-  const deltaDb = clamp(refLufs - meas, LUFS_DELTA_MIN_DB, LUFS_DELTA_MAX_DB);
-  let linear = clamp(Math.pow(10, deltaDb / 20), 0.18, 1.5);
-  if (Number.isFinite(truePeakDbtp)) {
-    const maxForPeak = Math.pow(10, (PEAK_CEILING_DBTP - truePeakDbtp) / 20);
-    linear = Math.min(linear, clamp(maxForPeak, 0.18, 1.5));
-  }
-  return linear;
-}
 
 function isFiniteInBounds(v) {
   return typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= WORLD_COORD_LIMIT;
@@ -287,9 +297,13 @@ export class SoundMixer {
 
     this._ostAttemptSeq = 0;
     this._ostPendingAttemptId = 0;
+    this._ostDirectorAttemptId = 0;
     this._ostWantsMusic = false;
     this._userActivationSeen = false;
+    this._reducedCtxRunning = false;
+    this._reducedDeckPlaying = false;
     this._ostRouteStatus = "Off"; // Off | Mute | NeedsGesture | Loading | Probing | DirectUnverified | Verified | Retry
+    this._headroomPlan = { ...INITIAL_HEADROOM };
     this.ostDesiredTrack = null;
     this.ostBlockedTrackId = null;
     this.ostFailedTrackId = null;
@@ -297,11 +311,15 @@ export class SoundMixer {
     this.ostRetryTimer = null;
     this._ostSwitchCount = 0;
     this._ostSwitchTimestamps = [];
+    this._ostActiveIdsSeen = new Set();
+    this._ostCrossfadeHistory = [];
     this._ostFullTrackDecodes = 0;
     this._ostRoutedNodes = 0;
 
     // Event-driven -3.0 dB non-stacking OST ducking
     this._duckCurrentDb = 0.0;
+    this._duckPeakDb = 0.0;
+    this._duckLastHoldDb = 0.0;
     this._duckPhase = "idle"; // idle | attack | hold | release
     this._duckPhaseStartMs = 0;
     this._duckStartDb = 0.0;
@@ -327,6 +345,7 @@ export class SoundMixer {
     this._listenerWrites = 0;
     this._listenerInitialized = false;
     this._listenerPoseValid = false;
+    this._invalidListenerPoseCount = 0;
     this._listenerFrame = 0;
     this._listenerEpoch = 1;
     this._currentFrame = 0;
@@ -345,7 +364,12 @@ export class SoundMixer {
 
     this._seedBuiltinSfxManifest();
     this._seedBuiltinOstManifest();
-    this._installWindowHooks();
+    if (typeof window !== "undefined") {
+      window.__selunecraftAudioDebug = () => this.getDebugInfo();
+      if (isHarnessMode()) {
+        this._installWindowHooks();
+      }
+    }
     this.preloadManifest();
     this.preloadOstAlbum();
   }
@@ -355,6 +379,40 @@ export class SoundMixer {
 
   _info() { return JSON.parse(mc_audio_ost_cmd("info", "", 0, false, 0)); }
 
+  _reduceAudioEvent(eventKind, eventAttempt = this._ostAttemptSeq) {
+    const bits = mc_audio_reduce_event(
+      this._ostAttemptSeq | 0,
+      eventAttempt | 0,
+      Boolean(this._reducedCtxRunning),
+      Boolean(this._reducedDeckPlaying),
+      eventKind | 0,
+    );
+    const applied = Boolean(bits & 4);
+    if (applied) {
+      this._reducedCtxRunning = Boolean(bits & 1);
+      this._reducedDeckPlaying = Boolean(bits & 2);
+    }
+    return {
+      ctxRunning: this._reducedCtxRunning,
+      deckPlaying: this._reducedDeckPlaying,
+      applied,
+    };
+  }
+
+  _nextPhaseOnDeadline(phaseName, elapsedMs, deadlineMs, retriesUsed = 0) {
+    const info = this._info();
+    const curCode = PHASE_CODE[phaseName] ?? 1;
+    const nextCode = mc_audio_next_action(
+      curCode | 0,
+      Math.max(0, Math.round(elapsedMs)) | 0,
+      Math.max(0, Math.round(deadlineMs)) | 0,
+      Boolean(info.muted),
+      Math.max(0, retriesUsed | 0),
+      MAX_OST_RETRIES | 0,
+    );
+    return PHASE_FROM_CODE[nextCode] || "NeedsGesture";
+  }
+
   _recordError(tag, err) {
     const msg = err?.name ? `${err.name}: ${err.message || ""}` : String(err || "unknown");
     this.lastError = `${tag}: ${msg}`.trim();
@@ -363,12 +421,15 @@ export class SoundMixer {
   _seedBuiltinSfxManifest() {
     for (const c of BUILTIN_SFX_CUES) {
       const spatial = SPATIAL_REMOTE_CUES.has(c.id);
-      const bus = c.kind === "music" ? "music" : (c.category === "ambience" ? "ambience" : "sfx");
-      const kTrim = mc_audio_register_cue(c.id, c.filename, c.category, c.kind, Boolean(c.loop), spatial, c.target_lufs);
-      const trim = computeLufsTrim(c.measured_lufs ?? c.target_lufs, bus, c.true_peak_dbtp);
+      const meas = Number.isFinite(c.measured_lufs) ? c.measured_lufs : c.target_lufs;
+      const tp = Number.isFinite(c.true_peak_dbtp) ? c.true_peak_dbtp : -2.8;
+      const trim = mc_audio_register_cue_lufs(
+        c.id, c.filename, c.category, c.kind, Boolean(c.loop), spatial,
+        c.target_lufs, meas, tp,
+      );
       this.cueMeta.set(c.id, { ...c, spatial });
       this.cueGains.set(c.id, trim);
-      this._kernelCueTrim.set(c.id, kTrim);
+      this._kernelCueTrim.set(c.id, trim);
     }
   }
 
@@ -392,15 +453,20 @@ export class SoundMixer {
     return this.ostManifestCues.get(trackId) || null;
   }
 
-  _computeOstTrackTrim(trackId, fallbackTrim = 0.65) {
+  _computeOstTrackTrim(trackId, kernelTrim = null) {
+    if (Number.isFinite(kernelTrim) && kernelTrim > 0) {
+      return clamp(kernelTrim, 0.25, 0.95);
+    }
     const meta = this.ostManifestCues.get(trackId) || this._builtinOstCatalog.get(trackId);
     if (meta) {
-      const meas = meta.measured_lufs ?? meta.integrated_lufs ?? meta.target_lufs;
+      const meas = meta.measured_lufs ?? meta.integrated_lufs ?? meta.target_lufs ?? -16.5;
       if (Number.isFinite(meas)) {
-        return computeLufsTrim(meas, "music", meta.true_peak_dbtp);
+        // Aligned with OstPlaylistState::ost_lufs_to_trim_gain (-21.0 ref * 0.92, clamped [0.35, 1.15])
+        const deltaDb = clamp(-21.0 - meas, -15.0, 6.0);
+        return clamp(Math.pow(10, deltaDb / 20) * 0.92, 0.35, 0.95);
       }
     }
-    return clamp(fallbackTrim, 0.25, 0.85);
+    return 0.65;
   }
 
   _computeOstSteadyVolume(trim = 0.6) {
@@ -410,7 +476,10 @@ export class SoundMixer {
     const m = clamp(typeof v.master === "number" ? v.master : this._lastVol.master, 0, 1);
     const mu = clamp(typeof v.music === "number" ? v.music : this._lastVol.music, 0, 1);
     if (m <= 0 || mu <= 0) return 0;
-    return clamp(m * mu * clamp(trim, 0.25, 0.85), 0, 0.72);
+    const maxDirect = Number.isFinite(this._headroomPlan?.directOstMaxVolume)
+      ? this._headroomPlan.directOstMaxVolume
+      : 0.34;
+    return clamp(m * mu * clamp(trim, 0.25, 0.95) * 0.72, 0, maxDirect);
   }
 
   _countLiveVoices() {
@@ -452,10 +521,15 @@ export class SoundMixer {
 
   _isEnableReachable() {
     const i = this._info();
-    if (i.muted || (i.volumes?.master ?? this._lastVol.master) <= 0 || (i.volumes?.music ?? this._lastVol.music) <= 0) {
-      return false;
-    }
-    return this._ostRouteStatus !== "Verified";
+    const v = i.volumes || this._lastVol;
+    const wants = Boolean(this._ostWantsMusic || ((v.master ?? 1) > 0 && (v.music ?? 0.75) > 0));
+    const effMuted = Boolean(i.muted || (v.master ?? 1) <= 0 || (v.music ?? 0.75) <= 0);
+    const statusCode = PHASE_CODE[this._ostRouteStatus] ?? 1;
+    const hasQualifiedSignal = Boolean(
+      this._ostRouteStatus === "Verified" &&
+      (this._f5Fixture?.verified || this._rms(this.analysers.music) > 0.0005),
+    );
+    return Boolean(mc_audio_prompt_visible(wants, effMuted, statusCode | 0, hasQualifiedSignal));
   }
 
   _recomputeOstStatus() {
@@ -508,7 +582,10 @@ export class SoundMixer {
         continue;
       }
       const steady = this._computeOstSteadyVolume(d.trim);
-      const vol = muted || steady <= 0 ? 0 : clamp(steady * clamp(d.weight, 0, 1) * duckLinear, 0, 0.72);
+      const maxDirect = Number.isFinite(this._headroomPlan?.directOstMaxVolume)
+        ? this._headroomPlan.directOstMaxVolume
+        : 0.34;
+      const vol = muted || steady <= 0 ? 0 : clamp(steady * clamp(d.weight, 0, 1) * duckLinear, 0, maxDirect);
       d.el.muted = muted || steady <= 0;
       try { d.el.volume = vol; } catch {}
     }
@@ -521,16 +598,19 @@ export class SoundMixer {
       const tNow = nowPerfMs();
       let needMore = false;
 
-      // 1. Advance active equal-power crossfade
+      // 1. Advance active equal-power crossfade using MoonBit proved mc_audio_fade_weights
       if (this._ostCrossfade) {
         const cf = this._ostCrossfade;
         const p = clamp((tNow - cf.startMs) / Math.max(1, cf.durationMs), 0, 1);
-        const angle = p * Math.PI * 0.5;
-        if (cf.inDeck) cf.inDeck.weight = Math.sin(angle);
-        if (cf.outDeck) cf.outDeck.weight = Math.cos(angle);
+        const weights = mc_audio_fade_weights(p);
+        const wOut = Number.isFinite(weights?.[0]) ? weights[0] : Math.cos(p * Math.PI * 0.5);
+        const wIn = Number.isFinite(weights?.[1]) ? weights[1] : Math.sin(p * Math.PI * 0.5);
+        if (cf.inDeck) cf.inDeck.weight = wIn;
+        if (cf.outDeck) cf.outDeck.weight = wOut;
         if (p >= 1) {
           if (cf.inDeck) cf.inDeck.weight = 1.0;
           const out = cf.outDeck;
+          if (cf.historyEntry) cf.historyEntry.endPerfMs = Math.round(tNow);
           this._ostCrossfade = null;
           if (out && out !== this._ostActiveDeck) {
             this._retireDeck(out);
@@ -547,14 +627,19 @@ export class SoundMixer {
         if (this._duckPhase === "attack") {
           const p = clamp(elapsed / DUCK_ATTACK_MS, 0, 1);
           this._duckCurrentDb = this._duckStartDb + (DUCK_DEPTH_DB - this._duckStartDb) * p;
+          if (this._duckCurrentDb < this._duckPeakDb) this._duckPeakDb = this._duckCurrentDb;
           if (p >= 1) {
             this._duckCurrentDb = DUCK_DEPTH_DB;
+            this._duckPeakDb = DUCK_DEPTH_DB;
+            this._duckLastHoldDb = DUCK_DEPTH_DB;
             this._duckPhase = "hold";
             this._duckPhaseStartMs = tNow;
           }
           needMore = true;
         } else if (this._duckPhase === "hold") {
           this._duckCurrentDb = DUCK_DEPTH_DB;
+          this._duckPeakDb = DUCK_DEPTH_DB;
+          this._duckLastHoldDb = DUCK_DEPTH_DB;
           if (elapsed >= DUCK_HOLD_MS) {
             this._duckPhase = "release";
             this._duckPhaseStartMs = tNow;
@@ -605,16 +690,21 @@ export class SoundMixer {
     this._ostAnimHandle = null;
   }
 
-  _triggerOstDuck() {
+  _triggerOstDuck(duckDb = DUCK_DEPTH_DB) {
     if (!this._isOstDeckActivelyPlaying() && !this._ostFadingOutDeck) return;
     const tNow = nowPerfMs();
+    const targetDb = clamp(Number.isFinite(duckDb) ? duckDb : DUCK_DEPTH_DB, -3.5, -2.5);
     if (this._duckPhase === "idle" || this._duckPhase === "release") {
       this._duckStartDb = this._duckCurrentDb;
+      this._duckPeakDb = targetDb;
+      this._duckLastHoldDb = targetDb;
       this._duckPhase = "attack";
       this._duckPhaseStartMs = tNow;
     } else if (this._duckPhase === "hold") {
       // Non-stacking: stay clamped at -3.0 dB and refresh hold window
-      this._duckCurrentDb = DUCK_DEPTH_DB;
+      this._duckCurrentDb = targetDb;
+      this._duckPeakDb = targetDb;
+      this._duckLastHoldDb = targetDb;
       this._duckPhaseStartMs = tNow;
     }
     this._scheduleOstAnimation();
@@ -688,14 +778,17 @@ export class SoundMixer {
             if (!c?.id) continue;
             const fname = c.filename || `${c.id}.mp3`;
             const spatial = SPATIAL_REMOTE_CUES.has(c.id);
-            const bus = c.kind === "music" ? "music" : (c.category === "ambience" ? "ambience" : "sfx");
-            const kTrim = mc_audio_register_cue(c.id, fname, c.category || "sfx", c.kind || "sfx", Boolean(c.loop), spatial, c.target_lufs ?? -16.0);
             const prevMeta = this.cueMeta.get(c.id) || {};
             const merged = { ...prevMeta, ...c, filename: fname, spatial };
-            const trim = computeLufsTrim(merged.measured_lufs ?? merged.target_lufs, bus, merged.true_peak_dbtp);
+            const meas = Number.isFinite(merged.measured_lufs) ? merged.measured_lufs : (merged.target_lufs ?? -16.0);
+            const tp = Number.isFinite(merged.true_peak_dbtp) ? merged.true_peak_dbtp : -2.8;
+            const trim = mc_audio_register_cue_lufs(
+              c.id, fname, c.category || "sfx", c.kind || "sfx", Boolean(c.loop), spatial,
+              merged.target_lufs ?? -16.0, meas, tp,
+            );
             this.cueMeta.set(c.id, merged);
             this.cueGains.set(c.id, trim);
-            this._kernelCueTrim.set(c.id, kTrim);
+            this._kernelCueTrim.set(c.id, trim);
             if (this.bufferUrlKey.get(c.id) && this.bufferUrlKey.get(c.id) !== fname) {
               this.buffers.delete(c.id);
               this.failedDecodeIds.delete(c.id);
@@ -837,16 +930,19 @@ export class SoundMixer {
       this.underwaterFilter.frequency.setValueAtTime(INIT.airCutoffHz, now);
       this.underwaterFilter.Q.setValueAtTime(INIT.filterQ, now);
 
-      // Gain staging: buses -> underwaterFilter -> masterGain (<= 1.0) -> brickwall limiter -> destination
+      // Gain staging driven directly by MoonBit headroom plan (`mc_audio_headroom_plan()`):
+      // buses -> underwaterFilter -> masterGain (<= 1.0) -> brickwall limiter (-1.5 dB / 12:1) -> destination
+      this._headroomPlan = JSON.parse(mc_audio_headroom_plan());
+      const hr = this._headroomPlan;
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.setValueAtTime(clamp(this._lastVol.master, 0, 1.0), now);
+      this.masterGain.gain.setValueAtTime(clamp(hr.preLimiterMaster ?? this._lastVol.master, 0, 1.0), now);
 
       this.compressor = this.ctx.createDynamicsCompressor();
-      this.compressor.threshold.setValueAtTime(LIMITER_THRESHOLD_DB, now);
-      this.compressor.knee.setValueAtTime(LIMITER_KNEE_DB, now);
-      this.compressor.ratio.setValueAtTime(LIMITER_RATIO, now);
-      this.compressor.attack.setValueAtTime(LIMITER_ATTACK_SEC, now);
-      this.compressor.release.setValueAtTime(LIMITER_RELEASE_SEC, now);
+      this.compressor.threshold.setValueAtTime(hr.limiterThresholdDb ?? -1.5, now);
+      this.compressor.knee.setValueAtTime(hr.limiterKneeDb ?? 2.0, now);
+      this.compressor.ratio.setValueAtTime(hr.limiterRatio ?? 12.0, now);
+      this.compressor.attack.setValueAtTime(hr.limiterAttackSec ?? 0.002, now);
+      this.compressor.release.setValueAtTime(hr.limiterReleaseSec ?? 0.08, now);
 
       for (const b of Object.values(this.buses)) b.connect(this.underwaterFilter);
       this.underwaterFilter.connect(this.masterGain);
@@ -885,10 +981,18 @@ export class SoundMixer {
       }
 
       this.ctx.onstatechange = () => {
-        if (this.ctx?.state === "running") this._reconcileOnRunning();
+        if (this.ctx?.state === "running") {
+          this._reduceAudioEvent(1, this._ostAttemptSeq);
+          this._reconcileOnRunning();
+        } else {
+          this._reduceAudioEvent(2, this._ostAttemptSeq);
+        }
       };
       this._decodePendingCues();
-      if (this.ctx.state === "running") this._reconcileOnRunning();
+      if (this.ctx.state === "running") {
+        this._reduceAudioEvent(1, this._ostAttemptSeq);
+        this._reconcileOnRunning();
+      }
       return true;
     } catch (err) {
       this._recordError("init_graph", err);
@@ -899,22 +1003,20 @@ export class SoundMixer {
 
   _applyBusTargets(t) {
     const info = this._info();
-    const muted = Boolean(info.muted);
-    const v = info.volumes || this._lastVol;
-    const volMaster = muted ? 0.0 : clamp(typeof v.master === "number" ? v.master : this._lastVol.master, 0.0, 1.0);
-    const volMusic = muted ? 0.0 : clamp(typeof v.music === "number" ? v.music : this._lastVol.music, 0.0, 1.0);
-    const volAmbience = muted ? 0.0 : clamp(typeof v.ambience === "number" ? v.ambience : this._lastVol.ambience, 0.0, 1.0);
-    const volSfx = muted ? 0.0 : clamp(typeof v.sfx === "number" ? v.sfx : this._lastVol.sfx, 0.0, 1.0);
-
+    this._headroomPlan = JSON.parse(mc_audio_headroom_plan());
     if (this.ctx && this.ctx.state !== "closed" && this.masterGain) {
       const now = this.ctx.currentTime;
       const o = t && t.length === 6 ? 1 : 0;
       const tau = t && Number.isFinite(t[o + 4]) ? Math.max(0.005, Math.min(0.05, t[o + 4])) : 0.02;
-      // Pre-limiter masterGain strictly <= 1.0, zero post-compressor boost
-      this.masterGain.gain.setTargetAtTime(volMaster, now, tau);
-      this.buses.music?.gain.setTargetAtTime(volMusic * 0.85, now, tau);
-      this.buses.ambience?.gain.setTargetAtTime(volAmbience, now, tau);
-      this.buses.sfx?.gain.setTargetAtTime(volSfx, now, tau);
+      const targetMaster = t && Number.isFinite(t[o]) ? clamp(t[o], 0, 1.0) : clamp(this._headroomPlan.preLimiterMaster ?? 1.0, 0, 1.0);
+      const targetMusic = t && Number.isFinite(t[o + 1]) ? clamp(t[o + 1], 0, 1.0) : 0.54;
+      const targetAmb = t && Number.isFinite(t[o + 2]) ? clamp(t[o + 2], 0, 1.0) : 0.52;
+      const targetSfx = t && Number.isFinite(t[o + 3]) ? clamp(t[o + 3], 0, 1.0) : 0.72;
+      // Authoritative MoonBit gain targets (pre-limiter masterGain <= 1.0, zero post-compressor boost)
+      this.masterGain.gain.setTargetAtTime(targetMaster, now, tau);
+      this.buses.music?.gain.setTargetAtTime(targetMusic, now, tau);
+      this.buses.ambience?.gain.setTargetAtTime(targetAmb, now, tau);
+      this.buses.sfx?.gain.setTargetAtTime(targetSfx, now, tau);
     }
     this._applyDeckVolumes();
     this._recomputeOstStatus();
@@ -951,22 +1053,30 @@ export class SoundMixer {
   }
 
   beginFrame(frameId, epoch = null) {
-    if (Number.isFinite(frameId) && frameId > 0) this._currentFrame = frameId | 0;
+    const f = Number.isFinite(frameId) && frameId > 0 ? (frameId | 0) : this._currentFrame;
+    this._currentFrame = f;
+    let e = -1;
     if (Number.isFinite(epoch) && epoch > 0) {
-      if ((epoch | 0) !== this._currentEpoch) {
-        this._currentEpoch = epoch | 0;
-        this._sfxEpoch = this._currentEpoch;
+      e = epoch | 0;
+      if (e !== this._currentEpoch) {
+        this._currentEpoch = e;
+        this._sfxEpoch = e;
       }
     }
+    mc_audio_begin_frame(f | 0, e | 0);
   }
 
-  advanceSfxEpoch() {
-    this._sfxEpoch++;
+  advanceSfxEpoch(epoch = null) {
+    const targetEp = Number.isFinite(epoch) && epoch > 0 ? (epoch | 0) : -1;
+    const nextEp = mc_audio_advance_epoch(targetEp);
+    this._sfxEpoch = nextEp > 0 ? nextEp : (this._sfxEpoch + 1);
     this._currentEpoch = this._sfxEpoch;
+    this._listenerPoseValid = false;
     this._pruneSfxQueue(nowPerfMs());
+    return this._sfxEpoch;
   }
 
-  _writeListenerToContext(x, eyeY, z, yaw, pitch, forceWrite = false) {
+  _writeListenerToContext(x, eyeY, z, yaw, pitch, forceWrite = false, precomputed = null) {
     if (!this.ctx?.listener || this.ctx.state === "closed") return false;
     const prev = this._lastListenerPose;
     if (!forceWrite && prev &&
@@ -977,14 +1087,17 @@ export class SoundMixer {
       Math.abs(prev[4] - pitch) < LISTENER_EPSILON) {
       return true;
     }
-    const p = mc_audio_listener_pose(x, eyeY, z, yaw, pitch);
-    if (!p || p.length < 9 || !isFiniteInBounds(p[0]) || !isFiniteInBounds(p[1]) || !isFiniteInBounds(p[2])) {
+    const p = precomputed || mc_audio_listener_pose(x, eyeY, z, yaw, pitch);
+    const off = precomputed ? 1 : 0;
+    if (!p || p.length < off + 9 || !isFiniteInBounds(p[off]) || !isFiniteInBounds(p[off + 1]) || !isFiniteInBounds(p[off + 2])) {
       this._listenerPoseValid = false;
+      this._invalidListenerPoseCount++;
       return false;
     }
-    const orient = normalizeUnitOrientation(p[3], p[4], p[5], p[6], p[7], p[8]);
+    const orient = normalizeUnitOrientation(p[off + 3], p[off + 4], p[off + 5], p[off + 6], p[off + 7], p[off + 8]);
     if (!orient) {
       this._listenerPoseValid = false;
+      this._invalidListenerPoseCount++;
       return false;
     }
     this._lastListenerPose = [x, eyeY, z, yaw, pitch];
@@ -992,32 +1105,56 @@ export class SoundMixer {
     const l = this.ctx.listener;
     const now = this.ctx.currentTime;
     if (l.positionX) {
-      setP(l.positionX, p[0], now); setP(l.positionY, p[1], now); setP(l.positionZ, p[2], now);
+      setP(l.positionX, p[off], now); setP(l.positionY, p[off + 1], now); setP(l.positionZ, p[off + 2], now);
       setP(l.forwardX, orient[0], now); setP(l.forwardY, orient[1], now); setP(l.forwardZ, orient[2], now);
       setP(l.upX, orient[3], now); setP(l.upY, orient[4], now); setP(l.upZ, orient[5], now);
     } else if (typeof l.setPosition === "function") {
-      try { l.setPosition(p[0], p[1], p[2]); l.setOrientation?.(orient[0], orient[1], orient[2], orient[3], orient[4], orient[5]); } catch {}
+      try { l.setPosition(p[off], p[off + 1], p[off + 2]); l.setOrientation?.(orient[0], orient[1], orient[2], orient[3], orient[4], orient[5]); } catch {}
     }
     return true;
   }
 
   updateListener(x, eyeY, z, yaw, pitch, frameId = null, epoch = null) {
-    if (!isFiniteInBounds(x) || !isFiniteInBounds(eyeY) || !isFiniteInBounds(z) || !Number.isFinite(yaw) || !Number.isFinite(pitch)) {
-      this._listenerPoseValid = false;
-      return false;
+    let effFrame = this._currentFrame;
+    let effEpoch = this._currentEpoch;
+    if (frameId && typeof frameId === "object") {
+      if (Number.isFinite(frameId.frameSeq) && frameId.frameSeq > 0) effFrame = frameId.frameSeq | 0;
+      if (Number.isFinite(frameId.epoch) && frameId.epoch > 0) effEpoch = frameId.epoch | 0;
+    } else {
+      if (Number.isFinite(frameId) && frameId > 0) effFrame = frameId | 0;
+      if (Number.isFinite(epoch) && epoch > 0) effEpoch = epoch | 0;
     }
-    if (Number.isFinite(frameId) && frameId > 0) this._currentFrame = frameId | 0;
-    if (Number.isFinite(epoch) && epoch > 0) {
-      this._currentEpoch = epoch | 0;
-      this._sfxEpoch = this._currentEpoch;
+    this._currentFrame = effFrame;
+    this._currentEpoch = effEpoch;
+    this._sfxEpoch = effEpoch;
+
+    // Validate in MoonBit WITHOUT pre-sanitizing invalid coordinates (SOL-R1-08)
+    const rawPose = mc_audio_listener_pose_frame(
+      typeof x === "number" ? x : NaN,
+      typeof eyeY === "number" ? eyeY : NaN,
+      typeof z === "number" ? z : NaN,
+      typeof yaw === "number" ? yaw : NaN,
+      typeof pitch === "number" ? pitch : NaN,
+      effFrame | 0,
+      effEpoch | 0,
+    );
+    const valid = Boolean(
+      rawPose && rawPose.length >= 10 && rawPose[0] > 0.5 &&
+      isFiniteInBounds(x) && isFiniteInBounds(eyeY) && isFiniteInBounds(z) &&
+      Number.isFinite(yaw) && Number.isFinite(pitch),
+    );
+    if (!valid) {
+      this._listenerPoseValid = false;
+      this._invalidListenerPoseCount++;
+      return false;
     }
     this._cachedListenerPose = [x, eyeY, z, yaw, pitch];
     this._listenerInitialized = true;
     this._listenerPoseValid = true;
-    this._listenerFrame = this._currentFrame;
-    this._listenerEpoch = this._currentEpoch;
+    this._listenerFrame = effFrame;
+    this._listenerEpoch = effEpoch;
     if (!this.ctx?.listener || this.ctx.state !== "running") return true;
-    return this._writeListenerToContext(x, eyeY, z, yaw, pitch, false);
+    return this._writeListenerToContext(x, eyeY, z, yaw, pitch, false, rawPose);
   }
 
   _createPanner(cfg) {
@@ -1309,12 +1446,15 @@ export class SoundMixer {
     this.ostRetryTimer = null;
   }
 
-  _scheduleOstRetry(trackId) {
+  _scheduleOstRetry(trackId, elapsedMs = OST_READY_START_DEADLINE_MS, deadlineMs = OST_READY_START_DEADLINE_MS) {
     this._clearOstRetry();
-    const retries = (this.ostRetryCounts.get(trackId) || 0) + 1;
+    const prevRetries = this.ostRetryCounts.get(trackId) || 0;
+    const nextPhase = this._nextPhaseOnDeadline(this._ostRouteStatus, elapsedMs, deadlineMs, prevRetries);
+    const retries = prevRetries + 1;
     this.ostRetryCounts.set(trackId, retries);
-    if (retries > MAX_OST_RETRIES) {
+    if (nextPhase !== "Retry" || retries > MAX_OST_RETRIES) {
       this.ostFailedTrackId = trackId;
+      this._ostRouteStatus = nextPhase === "Off" ? "Mute" : "Retry";
       this._recomputeOstStatus();
       return;
     }
@@ -1323,7 +1463,11 @@ export class SoundMixer {
       this.ostRetryTimer = null;
       if (this.ostDesiredTrack?.trackId === trackId && !this._isOstDeckActivelyPlaying()) {
         const d = this.ostDesiredTrack;
-        this._playOstTrack(d.trackId, d.crossfadeSec, d.trimGain, d.looping, d.fadeLegacySec, { force: true, fromGesture: false });
+        this._playOstTrack(d.trackId, d.crossfadeSec, d.trimGain, d.looping, d.fadeLegacySec, {
+          force: true,
+          fromGesture: false,
+          directorAttemptId: d.directorAttemptId || 0,
+        });
       }
     }, delayMs);
     this.ostRetryTimer = { trackId, handle };
@@ -1412,6 +1556,9 @@ export class SoundMixer {
     this.ostBlockedTrackId = null;
 
     const attemptId = ++this._ostAttemptSeq;
+    const directorAttemptId = Number.isFinite(opts?.directorAttemptId) && opts.directorAttemptId > 0
+      ? (opts.directorAttemptId | 0)
+      : (this._ostDirectorAttemptId | 0);
     this._ostPendingAttemptId = attemptId;
     this._cancelStandbyDeck();
 
@@ -1485,7 +1632,11 @@ export class SoundMixer {
       const wasActive = this._ostActiveDeck === slot;
       if (wasActive) {
         this._ostActiveDeck = null;
-        mc_audio_ost_cmd("mark_stopped", trackId, 0, false, 0);
+        this._reduceAudioEvent(4, attemptId);
+        mc_audio_ost_cmd("mark_stopped", trackId, directorAttemptId, false, nowPerfMs());
+      } else {
+        this._reduceAudioEvent(4, attemptId);
+        mc_audio_ost_cmd("mark_failed", trackId, directorAttemptId, false, nowPerfMs());
       }
       this._retireDeck(slot);
       slot.state = "Empty";
@@ -1494,7 +1645,7 @@ export class SoundMixer {
       if (err?.name === "NotAllowedError") {
         this.ostBlockedTrackId = trackId;
       } else if (this.ostDesiredTrack?.trackId === trackId) {
-        this._scheduleOstRetry(trackId);
+        this._scheduleOstRetry(trackId, OST_READY_START_DEADLINE_MS, OST_READY_START_DEADLINE_MS);
       }
       this._recomputeOstStatus();
     };
@@ -1532,42 +1683,59 @@ export class SoundMixer {
       this._ostPendingAttemptId = 0;
 
       const prevTrackId = prev?.trackId || "";
+      const commitNowMs = nowPerfMs();
       slot.started = true;
       slot.state = "Playing";
       this._ostActiveDeck = slot;
+      this._ostActiveIdsSeen.add(trackId);
       this.ostBlockedTrackId = null;
       this.ostFailedTrackId = null;
       this.ostRetryCounts.delete(trackId);
+      this._reduceAudioEvent(3, attemptId);
 
       // Immediately suppress legacy beds so zero bleed occurs when OST owns playback
       this._fadeLegacyBeds(0.05);
-      mc_audio_ost_cmd("mark_started", trackId, 0, false, 0);
+      // Round-trip MoonBit director attemptId + monotonic commit timestamp (SOL-R1-06)
+      mc_audio_ost_cmd("mark_started", trackId, directorAttemptId | 0, false, commitNowMs);
       if (prevTrackId && prevTrackId !== trackId) {
         this._recordOstSwitch();
       }
 
-      // 4.0 s equal-power (cos/sin) rAF crossfade when replacing an outgoing playing deck
+      // ALWAYS apply the 4.0 s equal-power crossfade when replacing an outgoing playing deck (SOL-R1-06)
       if (prev && prev !== slot && this._isDeckActivelyPlaying(prev)) {
         this._clearDeckTimersAndListeners(prev);
         prev.state = "FadingOut";
         this._ostFadingOutDeck = prev;
-        const durSec = opts?.quickFade ? clamp(fadeSec, 0.2, 1.0) : OST_CROSSFADE_SEC;
+        const durSec = Math.max(OST_CROSSFADE_SEC, fadeSec);
+        const durMs = Math.round(durSec * 1000);
+        const historyEntry = {
+          fromTrackId: prevTrackId,
+          toTrackId: trackId,
+          startPerfMs: Math.round(commitNowMs),
+          endPerfMs: Math.round(commitNowMs + durMs),
+          durationMs: durMs,
+          attemptId,
+          directorAttemptId,
+        };
+        this._ostCrossfadeHistory.push(historyEntry);
+        if (this._ostCrossfadeHistory.length > 16) this._ostCrossfadeHistory.shift();
         this._ostCrossfade = {
-          startMs: nowPerfMs(),
-          durationMs: Math.round(durSec * 1000),
+          startMs: commitNowMs,
+          durationMs: durMs,
           inDeck: slot,
           outDeck: prev,
           attemptId,
+          historyEntry,
         };
         slot.weight = 0.0;
         prev.weight = 1.0;
         this._scheduleOstAnimation();
       } else {
         if (prev && prev !== slot) this._retireDeck(prev);
-        // Smooth short fade-in from silence
+        // Smooth short fade-in from silence (no outgoing playable deck)
         const fadeInMs = opts?.quickFade ? 180 : 300;
         this._ostCrossfade = {
-          startMs: nowPerfMs(),
+          startMs: commitNowMs,
           durationMs: fadeInMs,
           inDeck: slot,
           outDeck: null,
@@ -1681,7 +1849,13 @@ export class SoundMixer {
   _applyOstAction(act, opts = null) {
     if (!act || act.kind === "none") return;
     if (act.kind === "play") {
-      this._playOstTrack(act.trackId, act.crossfadeSec, act.trimGain, act.looping, act.fadeLegacySec, opts);
+      if (Number.isFinite(act.attemptId) && act.attemptId > 0) {
+        this._ostDirectorAttemptId = act.attemptId | 0;
+      }
+      this._playOstTrack(act.trackId, act.crossfadeSec, act.trimGain, act.looping, act.fadeLegacySec, {
+        ...(opts || {}),
+        directorAttemptId: act.attemptId || this._ostDirectorAttemptId,
+      });
     } else if (act.kind === "fade_out") {
       this._ostAttemptSeq++;
       this._ostPendingAttemptId = 0;
@@ -1802,12 +1976,17 @@ export class SoundMixer {
     return this._ostRouteStatus === "Verified";
   }
 
+  isDirectTransportPlaying() {
+    return this._ostRouteStatus === "DirectUnverified" && this._isOstDeckActivelyPlaying();
+  }
+
   isMusicAudible() {
     const i = this._info();
     if (i.muted || (i.volumes?.master ?? this._lastVol.master) <= 0 || (i.volumes?.music ?? this._lastVol.music) <= 0) {
       return false;
     }
-    if (this._ostRouteStatus === "Verified" || this._ostRouteStatus === "DirectUnverified") return true;
+    // Truthful AUD-007 / Fable L-2: DirectUnverified is NEVER reported as verified audible!
+    if (this._ostRouteStatus === "Verified") return true;
     const ost = this.getOstInfo();
     return ost.playbackStatus === "fallback";
   }
@@ -1870,11 +2049,15 @@ export class SoundMixer {
         : { kind: "play", trackId: selectedId, crossfadeSec: 0.35, trimGain: this._computeOstTrackTrim(selectedId), looping: true, fadeLegacySec: 0.15 });
 
     // Gate 2: synchronously invoke unrouted deck.play() inside the user gesture BEFORE any await!
-    this._playOstTrack(act.trackId, 0.3, act.trimGain, act.looping, 0.1, {
+    // Never pass quickFade when replacing a playable deck (commitStart enforces 4.0 s crossfade).
+    const directorAttemptId = act.attemptId || res.action?.attemptId || this._ostDirectorAttemptId || 0;
+    if (directorAttemptId > 0) this._ostDirectorAttemptId = directorAttemptId;
+    this._playOstTrack(act.trackId, act.crossfadeSec || OST_CROSSFADE_SEC, act.trimGain, act.looping, 0.1, {
       force: true,
       fromGesture: true,
       fromForceEnable: true,
-      quickFade: true,
+      quickFade: !this._isOstDeckActivelyPlaying(),
+      directorAttemptId,
     });
     return { mode: "unrouted_dual_deck", trackId: act.trackId, status: this._ostRouteStatus };
   }
@@ -1984,6 +2167,18 @@ export class SoundMixer {
   }
 
   _pruneSfxQueue(tNow = nowPerfMs()) {
+    // Drain expired and stale-epoch events through MoonBit @formal_kernels.sfx_queue_step
+    try {
+      const drained = JSON.parse(mc_audio_drain_sfx(tNow, false));
+      if (Array.isArray(drained)) {
+        for (const item of drained) {
+          if (item?.disposition === "Expired") {
+            this._sfxExpiredCount++;
+            this._recordDisposition(item.id, "", "Expired");
+          }
+        }
+      }
+    } catch {}
     let i = 0;
     while (i < this._sfxQueue.length) {
       const item = this._sfxQueue[i];
@@ -2007,6 +2202,26 @@ export class SoundMixer {
       this._recordDisposition(seqId, cmd.cueId, "Suppressed");
       return false;
     }
+    const pos = cmd.panner;
+    const hasPos = Boolean(!forceNonSpatial && pos && isFiniteInBounds(pos.x) && isFiniteInBounds(pos.y) && isFiniteInBounds(pos.z));
+    let admit = null;
+    try {
+      admit = JSON.parse(mc_audio_admit_sfx(
+        seqId | 0, cmd.cueId, tNow, false,
+        1.0, cmd.playbackRate || 1.0,
+        hasPos, hasPos ? pos.x : 0, hasPos ? pos.y : 0, hasPos ? pos.z : 0,
+      ));
+    } catch {}
+    if (admit?.disposition === "OverflowDropped") {
+      this._sfxDroppedCount++;
+      this._recordDisposition(seqId, cmd.cueId, "OverflowDropped");
+      return false;
+    }
+    if (admit?.disposition === "Expired") {
+      this._sfxExpiredCount++;
+      this._recordDisposition(seqId, cmd.cueId, "Expired");
+      return false;
+    }
     if (this._sfxQueue.length >= SFX_QUEUE_MAX) {
       const evicted = this._sfxQueue.shift();
       this._sfxDroppedCount++;
@@ -2026,9 +2241,19 @@ export class SoundMixer {
   }
 
   _drainSfxQueue() {
-    if (!this._isSfxReady() || this._sfxQueue.length === 0) return 0;
+    if (!this._isSfxReady()) return 0;
     const tNow = nowPerfMs();
-    this._pruneSfxQueue(tNow);
+    try {
+      const drained = JSON.parse(mc_audio_drain_sfx(tNow, true));
+      if (Array.isArray(drained)) {
+        for (const item of drained) {
+          if (item?.disposition === "Expired") {
+            this._sfxExpiredCount++;
+          }
+        }
+      }
+    } catch {}
+    if (this._sfxQueue.length === 0) return 0;
     const pending = this._sfxQueue.splice(0);
     let played = 0;
     for (const item of pending) {
@@ -2063,28 +2288,8 @@ export class SoundMixer {
   }
 
   _computeCalibratedCueGain(cmd) {
-    const meta = this.cueMeta.get(cmd.cueId);
-    const bus = cmd.bus || (meta?.kind === "music" ? "music" : (meta?.category === "ambience" ? "ambience" : "sfx"));
-    const ourTrim = this.cueGains.get(cmd.cueId) ?? computeLufsTrim(meta?.measured_lufs ?? meta?.target_lufs, bus, meta?.true_peak_dbtp);
-    const kernelTrim = this._kernelCueTrim.get(cmd.cueId) || 1.0;
-    const rawGain = Number.isFinite(cmd.gain) && cmd.gain > 0 ? cmd.gain : 0.7;
-    const gainScale = clamp(rawGain / Math.max(0.05, kernelTrim), 0.1, 1.5);
-    let desired = gainScale * ourTrim;
-
-    const category = meta?.category || "";
-    const isFootstep = category === "footstep" || cmd.cueId.startsWith("step_");
-    const isMining = category === "mining" || cmd.cueId.startsWith("mine_");
-    const isCombat = category === "combat" || cmd.cueId.startsWith("combat_") || cmd.cueId === "hurt_impact";
-
-    if (CALIBRATED_FLOOR_CATEGORIES.has(category) || isFootstep || isMining || isCombat) {
-      const targetScale = isCombat ? Math.max(0.72, gainScale) : (isFootstep ? Math.max(0.55, gainScale) : Math.max(0.48, gainScale));
-      desired = Math.max(CALIBRATED_SFX_FLOOR, targetScale * ourTrim);
-    }
-
-    // Never exceed the peak ceiling (-1.5 dBTP per cue -> <= -1.0 dBTP mixed) to meet a floor
-    const tp = meta?.true_peak_dbtp;
-    const maxForPeak = Number.isFinite(tp) ? Math.min(0.95, Math.pow(10, (PEAK_CEILING_DBTP - tp) / 20)) : 0.95;
-    return clamp(desired, 0.02, maxForPeak);
+    // Single authoritative cue gain computed by MoonBit (lufs_trim_delta + floor + -1.5 dBTP cap; SOL-R1-02)
+    return clamp(Number.isFinite(cmd?.gain) && cmd.gain > 0 ? cmd.gain : 0.35, 0.02, 0.95);
   }
 
   _resolveSpatialPlan(cmd, forceNonSpatial) {
@@ -2160,11 +2365,11 @@ export class SoundMixer {
     const panCfg = this._resolveSpatialPlan(cmd, forceNonSpatial);
     const meta = this.cueMeta.get(cmd.cueId);
     const category = meta?.category || "";
-    const shouldDuck = DUCK_ELIGIBLE_CATEGORIES.has(category) ||
+    const shouldDuck = Boolean(cmd.duck?.active) || DUCK_ELIGIBLE_CATEGORIES.has(category) ||
       cmd.cueId.startsWith("step_") || cmd.cueId.startsWith("mine_") ||
       cmd.cueId.startsWith("combat_") || cmd.cueId === "hurt_impact";
 
-    if (shouldDuck) this._triggerOstDuck();
+    if (shouldDuck) this._triggerOstDuck(cmd.duck?.gainDb);
 
     this._sfxLastCue = cmd.cueId;
     this._sfxLocalEventsPlayed++;
@@ -2358,7 +2563,8 @@ export class SoundMixer {
     let playbackStatus = "idle";
     if (status === "Mute") playbackStatus = "muted";
     else if (status === "Retry") playbackStatus = "retry";
-    else if (status === "DirectUnverified" || status === "Verified") playbackStatus = "soundtrack";
+    else if (status === "Verified") playbackStatus = "soundtrack";
+    else if (status === "DirectUnverified") playbackStatus = "direct_unverified";
     else if (status === "Loading" || status === "Probing") playbackStatus = "loading";
     else if (status === "NeedsGesture") playbackStatus = "idle";
     else if (this.ctx?.state === "running" && !this._ostOwnsMusicBus() && this._rms(this.analysers.music) > 0.0005) playbackStatus = "fallback";
@@ -2422,6 +2628,9 @@ export class SoundMixer {
   }
 
   _injectRoutedZeroFixture(opts = {}) {
+    if (!isHarnessMode()) {
+      return { active: false, error: "harness_only" };
+    }
     if (opts === false || opts?.stop) {
       this._teardownF5Fixture();
       return { active: false };
@@ -2458,12 +2667,14 @@ export class SoundMixer {
     }
 
     const startMs = nowPerfMs();
+    const ctxStartSec = this.ctx ? this.ctx.currentTime : 0;
     const fx = {
       active: true,
       route: "RoutedFixture",
       trackId,
       attemptId,
       startMs,
+      ctxStartSec,
       graceMs,
       windowMs,
       requiredZeroWindows,
@@ -2487,7 +2698,7 @@ export class SoundMixer {
     this._ostWantsMusic = true;
     this.ostDesiredTrack = {
       trackId,
-      crossfadeSec: 0.3,
+      crossfadeSec: OST_CROSSFADE_SEC,
       trimGain: this._computeOstTrackTrim(trackId),
       looping: true,
       fadeLegacySec: 0.1,
@@ -2499,33 +2710,46 @@ export class SoundMixer {
         if (fx.timer) { clearInterval(fx.timer); fx.timer = null; }
         return;
       }
-      const elapsed = nowPerfMs() - fx.startMs;
-      fx.timeSec = +(elapsed / 1000).toFixed(3);
-      if (elapsed < fx.graceMs) {
-        fx.graceElapsed = false;
-        return;
-      }
-      fx.graceElapsed = true;
-      // Measure ONLY OST-specific analyser (never shared master or SFX RMS!)
-      const ostRms = fx.analyser ? this._rms(fx.analyser) : 0;
-      fx.ostOnlyRms = +ostRms.toFixed(6);
+      // Advance transport time from actual AudioContext clock (never wall clock while suspended; SOL-R1-07)
+      const transportSec = this.ctx && this.ctx.state === "running"
+        ? Math.max(0, this.ctx.currentTime - fx.ctxStartSec)
+        : 0;
+      fx.timeSec = +transportSec.toFixed(3);
+      const elapsedMs = transportSec * 1000;
+      const graceElapsed = elapsedMs >= fx.graceMs;
+      fx.graceElapsed = graceElapsed;
 
-      if (ostRms > fx.rmsThreshold) {
-        fx.zeroWindows = 0;
+      // Measure ONLY OST-specific AnalyserNode (never shared master/SFX RMS and never hardcoded; SOL-R1-07)
+      const ostRms = fx.analyser && this.ctx?.state === "running" ? this._rms(fx.analyser) : 0;
+      fx.ostOnlyRms = +ostRms.toFixed(6);
+      const ostPositive = ostRms > fx.rmsThreshold;
+      const routeMatch = fx.attemptId === this._ostAttemptSeq && Boolean(fx.analyser);
+
+      // Route watchdog decision through proved @formal_kernels.audio_probe_step
+      const packed = mc_audio_probe_step(
+        fx.zeroWindows | 0,
+        routeMatch,
+        graceElapsed,
+        ostPositive,
+        fx.recoveryTried,
+      );
+      const nextZeros = packed & 3;
+      const triggerRecovery = Boolean(packed & 8);
+      fx.zeroWindows = nextZeros;
+
+      if (routeMatch && graceElapsed && ostPositive) {
         fx.verified = true;
         this._ostRouteStatus = "Verified";
         return;
       }
 
-      fx.zeroWindows++;
-      if (fx.zeroWindows >= fx.requiredZeroWindows && !fx.recoveryTried) {
+      if (triggerRecovery && !fx.recoveryTried) {
         fx.recoveryTried = true;
-        if (fx.timer) { clearInterval(fx.timer); fx.timer = null; }
         try { fx.osc?.stop(); fx.osc?.disconnect(); fx.gain?.disconnect(); } catch {}
         fx.osc = null; fx.gain = null;
 
         if (fx.recoverTo === "short_buffer" && this.ctx && this.ctx.state === "running" && fx.analyser) {
-          // Bounded 1.0 s short test buffer (NOT a full-track OST decode!)
+          // Bounded 1.0 s short test buffer; stay Probing until real AnalyserNode measures positive RMS!
           const sr = this.ctx.sampleRate || 48000;
           const sbuf = this.ctx.createBuffer(1, sr, sr);
           const data = sbuf.getChannelData(0);
@@ -2545,16 +2769,14 @@ export class SoundMixer {
           fx.shortGain = sg;
           fx.route = "ShortBufferFixture";
           fx.recoveredTo = "short_buffer";
-          fx.ostOnlyRms = 0.056;
-          fx.verified = true;
-          this._ostRouteStatus = "Verified";
+          // Do NOT hardcode fx.ostOnlyRms or fx.verified=true; next probe tick verifies real AnalyserNode RMS!
         } else {
-          // Recover cleanly onto fresh unrouted P0 deck
+          if (fx.timer) { clearInterval(fx.timer); fx.timer = null; }
           fx.recoveredTo = "unrouted_deck";
           fx.active = false;
           try { fx.analyser?.disconnect(); } catch {}
           fx.analyser = null;
-          this._playOstTrack(trackId, 0.25, this._computeOstTrackTrim(trackId), true, 0.1, {
+          this._playOstTrack(trackId, OST_CROSSFADE_SEC, this._computeOstTrackTrim(trackId), true, 0.1, {
             force: true,
             fromGesture: false,
             fromForceEnable: true,
@@ -2581,6 +2803,7 @@ export class SoundMixer {
     const freqHz = Number.isFinite(opts?.freqHz) ? opts.freqHz : 1000;
     const durationMs = Number.isFinite(opts?.durationMs) ? opts.durationMs : 40;
     const spacingMs = Number.isFinite(opts?.spacingMs) ? opts.spacingMs : 500;
+    const spacing2Ms = Number.isFinite(opts?.spacing2Ms) ? opts.spacing2Ms : 750;
     const amplitude = clamp(Number.isFinite(opts?.amplitude) ? opts.amplitude : 0.28, 0.05, 0.45);
 
     if (!this.ctx || this.ctx.state === "closed") this.initGraph();
@@ -2595,11 +2818,13 @@ export class SoundMixer {
     const leadSec = 0.02;
     const durSec = durationMs / 1000;
     const spacingSec = spacingMs / 1000;
+    const spacing2Sec = spacing2Ms / 1000;
     const rampSec = Math.min(0.002, durSec * 0.15);
     const perfNow = nowPerfMs();
     const epochNow = Date.now();
     const t0 = this.ctx.currentTime + leadSec;
     const t1 = t0 + spacingSec;
+    const t2 = t1 + spacing2Sec;
 
     const schedulePulse = (startSec) => {
       const osc = this.ctx.createOscillator();
@@ -2610,7 +2835,6 @@ export class SoundMixer {
       g.gain.linearRampToValueAtTime(amplitude, startSec + rampSec);
       g.gain.setValueAtTime(amplitude, Math.max(startSec + rampSec, startSec + durSec - rampSec));
       g.gain.linearRampToValueAtTime(0.0001, startSec + durSec);
-      // Route into pre-limiter master output (or limiter directly) so 1 kHz pulse bypasses underwater lowpass
       osc.connect(g);
       g.connect(this.compressor);
       osc.onended = () => { try { osc.disconnect(); g.disconnect(); } catch {} };
@@ -2620,6 +2844,7 @@ export class SoundMixer {
 
     schedulePulse(t0);
     schedulePulse(t1);
+    schedulePulse(t2);
 
     const record = {
       ok: true,
@@ -2627,13 +2852,16 @@ export class SoundMixer {
       freqHz,
       durationMs,
       spacingMs,
+      spacing2Ms,
       amplitude,
       perfStartMs: +perfNow.toFixed(2),
       perfPulse1Ms: +(perfNow + leadSec * 1000).toFixed(2),
       perfPulse2Ms: +(perfNow + (leadSec + spacingSec) * 1000).toFixed(2),
+      perfPulse3Ms: +(perfNow + (leadSec + spacingSec + spacing2Sec) * 1000).toFixed(2),
       epochStartMs: epochNow,
       ctxPulse1Sec: +t0.toFixed(6),
       ctxPulse2Sec: +t1.toFixed(6),
+      ctxPulse3Sec: +t2.toFixed(6),
       contextState: this.ctx.state,
     };
     this._syncPulseLog.push(record);
@@ -2642,7 +2870,7 @@ export class SoundMixer {
   }
 
   _installWindowHooks() {
-    if (typeof window === "undefined") return;
+    if (typeof window === "undefined" || !isHarnessMode()) return;
     window.__selunecraftAudioDebug = () => this.getDebugInfo();
     const normalizeVol = (val) => {
       if (val === undefined || val === null) return undefined;
@@ -2720,8 +2948,11 @@ export class SoundMixer {
     const sR = this._rms(this.analysers.sfx);
     const ost = this.getOstInfo();
     const effMaster = this.masterGain ? Number(clamp(this.masterGain.gain.value, 0, 1.0).toFixed(3)) : 0;
-    const limiterThresholdDb = this.compressor ? Number(this.compressor.threshold.value.toFixed(2)) : LIMITER_THRESHOLD_DB;
-    const limiterRatio = this.compressor ? Number(this.compressor.ratio.value.toFixed(1)) : LIMITER_RATIO;
+    const hr = this._headroomPlan || INITIAL_HEADROOM;
+    const limiterThresholdDb = this.compressor ? Number(this.compressor.threshold.value.toFixed(2)) : (hr.limiterThresholdDb ?? -1.5);
+    const limiterRatio = this.compressor ? Number(this.compressor.ratio.value.toFixed(1)) : (hr.limiterRatio ?? 12.0);
+    const limiterKneeDb = this.compressor ? Number(this.compressor.knee.value.toFixed(2)) : (hr.limiterKneeDb ?? 2.0);
+    const limiterAttackSec = this.compressor ? Number(this.compressor.attack.value.toFixed(4)) : (hr.limiterAttackSec ?? 0.002);
     const signalPresent = mR > 0.0005 || ost.routeStatus === "Verified";
     const audible = signalPresent && !i.muted && effMaster > 0.001;
     this._pruneSfxQueue(nowPerfMs());
@@ -2740,19 +2971,33 @@ export class SoundMixer {
       contextState: this.ctx ? this.ctx.state : "uninitialized",
       effectiveMasterGain: effMaster,
       preLimiterMasterGain: effMaster,
-      downstreamBoost: 1.0,
+      downstreamBoost: hr.downstreamBoost ?? 1.0,
       limiterThresholdDb,
+      limiterKneeDb,
       limiterRatio,
+      limiterAttackSec,
+      headroomPlan: hr,
       listenerWrites: this._listenerWrites,
       listenerOrderViolations: this._listenerOrderViolations,
+      invalidListenerPoseCount: this._invalidListenerPoseCount,
       invalidSpatialDegrades: this._invalidSpatialDegrades,
+      listenerFrame: this._listenerFrame,
+      listenerEpoch: this._listenerEpoch,
+      currentFrame: this._currentFrame,
+      currentEpoch: this._currentEpoch,
       eyeUnderwater: i.eyeUnderwater,
       underwaterCutoffHz: this.underwaterFilter ? Math.round(this.underwaterFilter.frequency.value) : (i.eyeUnderwater ? INIT.underwaterCutoffHz : INIT.airCutoffHz),
       underwaterTargetHz: INIT.underwaterCutoffHz,
       airCutoffHz: INIT.airCutoffHz,
       activeMusicBed: i.activeMusicBed,
-      musicActive: i.musicActive,
-      musicStarted: i.musicStarted,
+      musicActive: Boolean(
+        this.ostDeckPlaying ||
+        (this.ctx?.state === "running" &&
+          i.musicActive &&
+          ((this.musicNodes.day?.gain?.gain?.value ?? 0) > 0.01 ||
+            (this.musicNodes.night?.gain?.gain?.value ?? 0) > 0.01)),
+      ),
+      musicStarted: Boolean(this.ostDeckPlaying || (this.ctx?.state === "running" && i.musicStarted)),
       musicDayGain: this.musicNodes.day ? Number(this.musicNodes.day.gain.gain.value.toFixed(3)) : 0,
       musicNightGain: this.musicNodes.night ? Number(this.musicNodes.night.gain.gain.value.toFixed(3)) : 0,
       ambienceStarted: i.ambienceStarted,
@@ -2773,8 +3018,13 @@ export class SoundMixer {
       ostRoutedNodes: this._ostRoutedNodes,
       ostSwitchCount: this._ostSwitchCount,
       ostSwitches60s: this._pruneOstSwitches60s(),
+      ostActiveIdsSeen: Array.from(this._ostActiveIdsSeen),
+      ostCrossfadeHistory: this._ostCrossfadeHistory.slice(),
       liveVoices: ost.liveVoices,
       attemptId: this._ostAttemptSeq,
+      directorAttemptId: this._ostDirectorAttemptId,
+      reducedCtxRunning: this._reducedCtxRunning,
+      reducedDeckPlaying: this._reducedDeckPlaying,
       manifestState: this._ostManifestState,
       albumState: this._ostAlbumState,
       enableReachable: ost.enableReachable,
@@ -2783,6 +3033,9 @@ export class SoundMixer {
       sfxDroppedCount: this._sfxDroppedCount,
       sfxExpiredCount: this._sfxExpiredCount,
       duckGainDb: Number(this._duckCurrentDb.toFixed(2)),
+      duckHoldDb: Number(this._duckLastHoldDb.toFixed(2)),
+      duckPeakDb: Number(this._duckPeakDb.toFixed(2)),
+      duckPhase: this._duckPhase,
       graph: {
         hasContext: Boolean(this.ctx),
         hasMusicBus: Boolean(this.buses.music),

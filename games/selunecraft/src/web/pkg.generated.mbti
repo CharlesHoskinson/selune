@@ -11,6 +11,10 @@ import {
 }
 
 // Values
+pub const DOUBLE_TAP_W_WINDOW_MS : Double = 280.0
+
+pub const ESCAPE_UNLOCK_GUARD_MS : Double = 220.0
+
 pub const IDB_BACKUP_FORMAT : String = "selunecraft-idb-backup/1"
 
 pub const IDB_DB_NAME : String = "selunecraft-worlds-idb"
@@ -69,7 +73,7 @@ pub fn capture_active_world_save_request(expected_rev? : Int32, only_changed_chu
 
 pub fn capture_active_world_snapshot(only_changed_chunks? : Bool) -> WorldSnapshot
 
-pub fn classify_host_keydown(@menu_widgets.MenuModel, @src.KeyPayload, String, Bool, Bool, Bool, Bool, now_ms? : Double) -> HostKeyAction
+pub fn classify_host_keydown(@menu_widgets.MenuModel, @src.KeyPayload, String, Bool, Bool, Bool, Bool, now_ms? : Double, escape_guard_until_ms? : Double) -> HostKeyAction
 
 pub fn compute_chunks_sha256(Array[WorldChunkRecord]) -> String
 
@@ -93,11 +97,19 @@ pub fn format_stalker_direction_cue(Bool, Double, Double, Double, Double, Double
 
 pub fn format_world_store_error(WorldStoreError) -> String
 
+pub fn is_browser_reserved_shortcut(@src.KeyPayload) -> Bool
+
+pub fn is_escape_guard_active(Double, Double) -> Bool
+
+pub fn is_gameplay_ctrl_action(@src.KeyPayload) -> Bool
+
 pub fn load_or_migrate_world_index(@browser.StoragePort) -> WorldIndex
 
 pub fn make_key_payload(String, String, Bool, Bool, Bool, Bool, Bool, Bool) -> @src.KeyPayload
 
 pub fn map_store_persistence_status(PersistenceStatus) -> @menu_widgets.PersistenceStatus
+
+pub fn mc_arm_escape_guard(Double) -> Double
 
 pub fn mc_atlas_item_rgba(String) -> Uint8Buf
 
@@ -111,19 +123,43 @@ pub fn mc_atlas_tile_rgba(Int32) -> Uint8Buf
 
 pub fn mc_attack() -> Int32
 
+pub fn mc_audio_admit_sfx(Int32, String, Double, Bool, Double, Double, Bool, Double, Double, Double) -> String
+
+pub fn mc_audio_advance_epoch(Int32) -> Int32
+
+pub fn mc_audio_begin_frame(Int32, Int32) -> Unit
+
+pub fn mc_audio_drain_sfx(Double, Bool) -> String
+
 pub fn mc_audio_events() -> String
 
+pub fn mc_audio_fade_weights(Double) -> Float32Buf
+
 pub fn mc_audio_footstep(Double, Bool, Bool, Bool, Int32, Bool, Double, Bool, Bool) -> String
+
+pub fn mc_audio_headroom_plan() -> String
 
 pub fn mc_audio_init() -> String
 
 pub fn mc_audio_listener_pose(Double, Double, Double, Double, Double) -> Float32Buf
 
+pub fn mc_audio_listener_pose_frame(Double, Double, Double, Double, Double, Int32, Int32) -> Float32Buf
+
+pub fn mc_audio_next_action(Int32, Int32, Int32, Bool, Int32, Int32) -> Int32
+
 pub fn mc_audio_ost_cmd(String, String, Int32, Bool, Double) -> String
 
 pub fn mc_audio_plan_cue(String, String, Int32, Double, Double, Bool, Double, Double, Double) -> String
 
+pub fn mc_audio_probe_step(Int32, Bool, Bool, Bool, Bool) -> Int32
+
+pub fn mc_audio_prompt_visible(Bool, Bool, Int32, Bool) -> Bool
+
+pub fn mc_audio_reduce_event(Int32, Int32, Bool, Bool, Int32) -> Int32
+
 pub fn mc_audio_register_cue(String, String, String, String, Bool, Bool, Double) -> Double
+
+pub fn mc_audio_register_cue_lufs(String, String, String, String, Bool, Bool, Double, Double, Double) -> Double
 
 pub fn mc_audio_rms_db(Double) -> Double
 
@@ -132,6 +168,8 @@ pub fn mc_audio_set_volumes(Double, Double, Double, Double, Double) -> Float32Bu
 pub fn mc_audio_toggle_mute() -> Float32Buf
 
 pub fn mc_audio_update_ambient(Double, Bool, Double, Bool, Double, Int32, String, String, Bool, Bool, String, Bool, Double, Double, Double, Double) -> String
+
+pub fn mc_autosave_telemetry() -> String
 
 pub fn mc_autosave_world() -> String
 
@@ -148,6 +186,8 @@ pub fn mc_block_name(Int32) -> String
 pub fn mc_break() -> Int32
 
 pub fn mc_cam_mouse_delta(Double, Double, Bool, Double, Double, Bool) -> Bool
+
+pub fn mc_cam_mouse_delta_epoch(Double, Double, Bool, Double, Double, Bool, Int32) -> Bool
 
 pub fn mc_cam_pitch() -> Double
 
@@ -187,6 +227,8 @@ pub fn mc_crop_info(Int32, Int32, Int32) -> String
 
 pub fn mc_current_ost_track() -> String
 
+pub fn mc_dirty_chunk_count() -> Int32
+
 pub fn mc_dirty_count() -> Int32
 
 pub fn mc_drop_selected(Bool) -> Int32
@@ -194,6 +236,8 @@ pub fn mc_drop_selected(Bool) -> Int32
 pub fn mc_entities() -> Float32Buf
 
 pub fn mc_entity_buf(Int32) -> Float32Buf
+
+pub fn mc_escape_guard_active(Double) -> Bool
 
 pub fn mc_expeditions() -> String
 
@@ -214,6 +258,8 @@ pub fn mc_gear_mvp_mat4(Int32, Double, Double, Double, Double, Double, Double, I
 pub fn mc_gear_shader(String) -> String
 
 pub fn mc_held_gear_id() -> Int32
+
+pub fn mc_host_report_frame_dom_ms(Double) -> Unit
 
 pub fn mc_init(Int32) -> String
 
@@ -238,6 +284,10 @@ pub fn mc_mesh_buffer(Int32) -> Float32Buf
 pub fn mc_mining_progress() -> String
 
 pub fn mc_model_mvp_mat4(Double, Double, Double) -> Float32Buf
+
+pub fn mc_nav_epoch() -> Int32
+
+pub fn mc_nav_lock_policy(Bool, Bool, Bool, Bool, Int32, Int32) -> Int32
 
 pub fn mc_new_world(Int32, Int32, Int32, Int32) -> String
 
@@ -331,6 +381,8 @@ pub fn mc_view_proj_mat4(Double, Double, Double, Double, Double, Double, Double,
 
 pub fn mc_viewmodel_mvp_mat4(Double, Double, Double, Double, Double) -> Float32Buf
 
+pub fn mc_voxel_dirty_gen() -> Int32
+
 pub fn mc_world_id() -> String
 
 pub fn parse_world_chunk_key(String, String) -> (Int32, Int32)?
@@ -358,6 +410,8 @@ pub fn selunecraft_idb_schema(db_name? : String) -> @idb.IdbSchema
 pub fn selunecraft_idb_schema_v1(db_name? : String) -> @idb.IdbSchema
 
 pub fn serialize_world_index_json(WorldIndex) -> String
+
+pub fn should_allow_gameplay_key(@src.KeyPayload) -> Bool
 
 pub fn should_arm_autosave(Bool, Bool, Bool) -> Bool
 
@@ -401,11 +455,23 @@ pub(all) enum HostKeyAction {
 pub(all) struct KeyboardPlayState {
   mut mine_key_held : Bool
   mut mine_cancelled_until_release : Bool
+  mut w_held : Bool
+  mut last_w_tap_ms : Double
+  mut double_tap_sprint : Bool
+  mut ctrl_held : Bool
+  mut escape_guard_until_ms : Double
 }
+pub fn KeyboardPlayState::arm_escape_unlock_guard(Self, Double) -> Double
 pub fn KeyboardPlayState::cancel_held_input(Self) -> Unit
+pub fn KeyboardPlayState::clear_escape_guard(Self) -> Unit
+pub fn KeyboardPlayState::is_double_tap_sprinting(Self) -> Bool
+pub fn KeyboardPlayState::is_escape_guarded(Self, Double) -> Bool
 pub fn KeyboardPlayState::new() -> Self
+pub fn KeyboardPlayState::on_ctrl_key_change(Self, Bool) -> Unit
 pub fn KeyboardPlayState::on_mine_key_down(Self, Bool) -> Bool
 pub fn KeyboardPlayState::on_mine_key_up(Self) -> Unit
+pub fn KeyboardPlayState::on_w_key_down(Self, Double, Bool, ctrl? : Bool, meta? : Bool, alt? : Bool) -> Bool
+pub fn KeyboardPlayState::on_w_key_up(Self) -> Unit
 
 #derive(Eq, @debug.Debug)
 pub(all) struct LegacyMigrationReport {

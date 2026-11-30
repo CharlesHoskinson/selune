@@ -161,26 +161,6 @@ fn wrap_yaw_rad(yaw : Double) -> Double {
 }
 
 ///|
-fn delta_to_step_int(v : Double) -> Int32 {
-  if v.is_nan() || v.is_inf() || v == 0.0 {
-    0
-  } else if v > 600.0 {
-    601
-  } else if v < -600.0 {
-    -601
-  } else {
-    let r = @math.round(v).to_int()
-    if r != 0 {
-      r
-    } else if v > 0.0 {
-      1
-    } else {
-      -1
-    }
-  }
-}
-
-///|
 fn biome_to_id(b : @world.Biome) -> Int32 {
   match b {
     @world.Moonmeadow => 0
@@ -2260,17 +2240,35 @@ fn advance_nav_epoch(st : EngineState) -> Int32 {
   let bounded_pitch = clamp_d(c.pitch, -MAX_PITCH, MAX_PITCH)
   let yaw_mrad = @math.round(bounded_yaw * 1000.0).to_int()
   let pitch_mrad = @math.round(bounded_pitch * 1000.0).to_int()
-  let (next_ep, _kept_yaw, _kept_pitch, held_cleared, press_cleared) = @formal_kernels.nav_reset_epoch(
+  let (next_ep, kept_yaw, kept_pitch, held_cleared, press_cleared) = @formal_kernels.nav_reset_epoch(
     nav_input_epoch.val,
     yaw_mrad,
     pitch_mrad,
   )
   nav_input_epoch.val = next_ep
+  c.input_epoch = next_ep
   st.nav_epoch = next_ep
-  c.set_angles(bounded_yaw, bounded_pitch)
+  audio_mixer.val.begin_frame(
+    audio_mixer.val.current_frame,
+    epoch=Some(next_ep),
+  )
+  let safe_yaw = if bounded_yaw.is_nan() || bounded_yaw.is_inf() {
+    kept_yaw.to_double() / 1000.0
+  } else {
+    bounded_yaw
+  }
+  let safe_pitch = if bounded_pitch.is_nan() ||
+    bounded_pitch.is_inf() ||
+    bounded_pitch < -MAX_PITCH ||
+    bounded_pitch > MAX_PITCH {
+    kept_pitch.to_double() / 1000.0
+  } else {
+    bounded_pitch
+  }
+  c.set_angles(safe_yaw, safe_pitch)
   c.on_pointer_lock_released()
-  st.player.yaw = wrap_yaw_rad(st.player.yaw)
-  st.player.pitch = clamp_d(st.player.pitch, -MAX_PITCH, MAX_PITCH)
+  st.player.yaw = safe_yaw
+  st.player.pitch = safe_pitch
   if held_cleared {
     st.break_held = false
     st.mining.reset()
@@ -4829,8 +4827,11 @@ pub fn mc_chunk_visible(
 
 ///|
 /// Shared epoch-checked camera delta pipeline (`SC2-NAV-001`, `SC2-NAV-007`, `SC2-NAV-009`, `SC2-NAV-012`):
-/// routes samples through `@formal_kernels.nav_zero_sample_step` and `@formal_kernels.nav_frame_heading`
-/// and publishes bounded same-frame heading immediately before `mc_step` physics runs.
+/// delegates directly to `CameraController::apply_locked_mouse_delta_in_epoch` /
+/// `CameraController::apply_drag_delta_in_epoch` (routed through `@formal_kernels.nav_zero_sample_step`,
+/// `@formal_kernels.nav_frame_heading`, `@formal_kernels.apply_pitch_step_mrad`, and
+/// `@formal_kernels.clamp_pitch_mrad`) with ZERO shadow arithmetic and publishes same-frame
+/// heading immediately before `mc_step` physics runs.
 fn apply_cam_mouse_delta_with_epoch(
   dx : Double,
   dy : Double,
@@ -4852,69 +4853,41 @@ fn apply_cam_mouse_delta_with_epoch(
   if !finite {
     return false
   }
-  if sample_epoch != nav_input_epoch.val {
-    return false
-  }
-  let raw_dx_i = delta_to_step_int(dx)
-  let raw_dy_i = delta_to_step_int(dy)
-  let in_grace = locked && now_ms < c.pointer_lock_grace_until_ms
-  let drop_flag = if locked { c.drop_next_locked_move } else { false }
-  let (clamped_dx_i, clamped_dy_i, next_drop, accepted) = @formal_kernels.nav_zero_sample_step(
-    raw_dx_i, raw_dy_i, finite, in_grace, drop_flag,
-  )
-  if locked {
-    c.drop_next_locked_move = next_drop
-  }
-  if !accepted {
-    return false
-  }
-  let cur_yaw = wrap_yaw_rad(c.target_yaw)
-  let cur_pitch = clamp_d(c.target_pitch, -MAX_PITCH, MAX_PITCH)
-  let cur_yaw_mrad = @math.round(cur_yaw * 1000.0).to_int()
-  let cur_pitch_mrad = @math.round(cur_pitch * 1000.0).to_int()
-  let base_sens = if locked {
-    @render_math.BASE_LOOK_SENSITIVITY
+  c.input_epoch = nav_input_epoch.val
+  let safe_sens = clamp_d(sens_scale, 0.0, 5.0)
+  let applied = if locked {
+    c.apply_locked_mouse_delta_in_epoch(
+      dx, dy, now_ms, safe_sens, invert_y, sample_epoch,
+    )
   } else {
-    @render_math.BASE_DRAG_SENSITIVITY
+    c.apply_drag_delta_in_epoch(dx, dy, safe_sens, invert_y, sample_epoch)
   }
-  let eff_sens = clamp_d(sens_scale, 0.0, 5.0) * base_sens
-  let sens_mrad_raw = @math.round(eff_sens * 1000.0).to_int()
-  let sens_mrad = if sens_mrad_raw < 1 {
-    1
-  } else if sens_mrad_raw > 10 {
-    10
-  } else {
-    sens_mrad_raw
-  }
-  let (_, _, epoch_ok) = @formal_kernels.nav_frame_heading(
-    cur_yaw_mrad,
-    cur_pitch_mrad,
-    clamped_dx_i,
-    clamped_dy_i,
-    sens_mrad,
-    invert_y,
-    sample_epoch,
-    nav_input_epoch.val,
-  )
-  if !epoch_ok {
+  if !applied {
     return false
   }
-  let max_px = if in_grace { 120.0 } else { @render_math.MAX_LOCKED_DELTA_PX }
-  let fdx = clamp_d(dx, -max_px, max_px)
-  let fdy = clamp_d(dy, -max_px, max_px)
-  let y_sign = if invert_y { -1.0 } else { 1.0 }
-  let next_yaw = wrap_yaw_rad(cur_yaw - fdx * eff_sens)
-  let next_pitch = clamp_d(
-    cur_pitch - fdy * eff_sens * y_sign,
-    -MAX_PITCH,
-    MAX_PITCH,
-  )
-  c.set_angles(next_yaw, next_pitch)
   if engine_state.val is Some(st) {
-    st.player.yaw = next_yaw
-    st.player.pitch = next_pitch
+    st.player.yaw = c.yaw
+    st.player.pitch = c.pitch
   }
   true
+}
+
+///|
+/// Formally proved pointer-lock admission policy (`SC2-NAV-011`) routed directly
+/// through `@formal_kernels.nav_lock_policy`.
+/// Returns `0` (deny), `1` (allow standard), or `2` (allow raw unadjustedMovement).
+#export_name("mc_nav_lock_policy")
+pub fn mc_nav_lock_policy(
+  has_activation : Bool,
+  want_raw : Bool,
+  raw_unsupported : Bool,
+  pending : Bool,
+  calls_in_2s : Int32,
+  escape_cooldown_remaining_ms : Int32,
+) -> Int32 {
+  @formal_kernels.nav_lock_policy(
+    has_activation, want_raw, raw_unsupported, pending, calls_in_2s, escape_cooldown_remaining_ms,
+  )
 }
 
 ///|
@@ -5117,6 +5090,7 @@ fn write_music_cmd_json(
 fn write_ost_action_json(
   buf : StringBuilder,
   act : @audio_kernel.OstPlaybackAction,
+  attempt_id~ : Int32 = 0,
 ) -> Unit {
   match act {
     NoChange => buf.write_string("{\"kind\":\"none\"}")
@@ -5129,6 +5103,8 @@ fn write_ost_action_json(
     ) => {
       buf.write_string("{\"kind\":\"play\",\"trackId\":")
       write_json_str(buf, track_id)
+      buf.write_string(",\"attemptId\":")
+      buf.write_string(attempt_id.to_string())
       buf.write_string(",\"crossfadeSec\":")
       write_json_num3(buf, crossfade_sec)
       buf.write_string(",\"trimGain\":")
@@ -5200,7 +5176,47 @@ fn write_cue_cmd_json(
   write_json_num3(buf, t.amplitude)
   buf.write_string(",\"waveform\":")
   write_json_str(buf, t.waveform)
+  buf.write_string("},\"duck\":{\"active\":")
+  buf.write_string(if cmd.duck.active { "true" } else { "false" })
+  buf.write_string(",\"gainDb\":")
+  write_json_num3(buf, cmd.duck.gain_db)
+  buf.write_string(",\"attackSec\":")
+  write_json_num3(buf, cmd.duck.attack_sec)
+  buf.write_string(",\"releaseSec\":")
+  write_json_num3(buf, cmd.duck.release_sec)
   buf.write_string("}}")
+}
+
+///|
+fn write_headroom_plan_json(
+  buf : StringBuilder,
+  hr : @audio_kernel.HeadroomPlan,
+) -> Unit {
+  buf.write_string("{\"preLimiterMaster\":")
+  write_json_num3(buf, hr.pre_limiter_master)
+  buf.write_string(",\"downstreamBoost\":")
+  write_json_num3(buf, hr.downstream_boost)
+  buf.write_string(",\"limiterThresholdDb\":")
+  write_json_num3(buf, hr.limiter_threshold_db)
+  buf.write_string(",\"limiterKneeDb\":")
+  write_json_num3(buf, hr.limiter_knee_db)
+  buf.write_string(",\"limiterRatio\":")
+  write_json_num3(buf, hr.limiter_ratio)
+  buf.write_string(",\"limiterAttackSec\":")
+  write_json_num3(buf, hr.limiter_attack_sec)
+  buf.write_string(",\"limiterReleaseSec\":")
+  write_json_num3(buf, hr.limiter_release_sec)
+  buf.write_string(",\"directOstMaxVolume\":")
+  write_json_num3(buf, hr.direct_ost_max_volume)
+  buf.write_string(",\"sfxBusBaseGain\":")
+  write_json_num3(buf, hr.sfx_bus_base_gain)
+  buf.write_string(",\"sfxPeakCeilingDbtp\":")
+  write_json_num3(buf, hr.sfx_peak_ceiling_dbtp)
+  buf.write_string(",\"combinedPeakLinear\":")
+  write_json_num3(buf, hr.combined_peak_linear)
+  buf.write_string(",\"valid\":")
+  buf.write_string(if hr.valid { "true" } else { "false" })
+  buf.write_char('}')
 }
 
 ///|
@@ -5296,7 +5312,9 @@ pub fn mc_audio_init() -> String {
   write_json_num3(buf, @audio_kernel.COMPRESSOR_ATTACK_SEC)
   buf.write_string(",\"release\":")
   write_json_num3(buf, @audio_kernel.COMPRESSOR_RELEASE_SEC)
-  buf.write_string("},\"cues\":[")
+  buf.write_string("},\"headroom\":")
+  write_headroom_plan_json(buf, m.plan_headroom())
+  buf.write_string(",\"cues\":[")
   for i in 0..<cues.length() {
     if i > 0 {
       buf.write_char(',')
@@ -5501,7 +5519,11 @@ pub fn mc_audio_update_ambient(
   buf.write_string(",\"procTau\":")
   write_json_num3(buf, cmds.ambience.proc_tau_sec)
   buf.write_string("},\"ostAction\":")
-  write_ost_action_json(buf, cmds.ost_action)
+  write_ost_action_json(
+    buf,
+    cmds.ost_action,
+    attempt_id=audio_mixer.val.ost.issued_start_attempt_id,
+  )
   buf.write_char('}')
   buf.to_string()
 }
@@ -5678,7 +5700,18 @@ pub fn mc_audio_ost_cmd(
       write_ost_info_json(buf, m)
     }
     "mark_started" => {
-      m.ost.mark_track_started(arg_str)
+      let att = if arg_int > 0 { arg_int } else { -1 }
+      let ts : Double? = if arg_num >= 0.0 && !arg_num.is_nan() && !arg_num.is_inf() {
+        Some(arg_num)
+      } else {
+        None
+      }
+      m.ost.mark_track_started(arg_str, attempt_id=att, now_ms=ts)
+      write_ost_info_json(buf, m)
+    }
+    "mark_failed" => {
+      let att = if arg_int > 0 { arg_int } else { -1 }
+      m.ost.mark_track_failed(attempt_id=att, track_id=arg_str)
       write_ost_info_json(buf, m)
     }
     "mark_stopped" => {
@@ -5708,7 +5741,7 @@ pub fn mc_audio_ost_cmd(
     "select_id" => {
       let (_, act) = m.ost.select_track_by_id(arg_str, preview=arg_bool)
       buf.write_string("{\"action\":")
-      write_ost_action_json(buf, act)
+      write_ost_action_json(buf, act, attempt_id=m.ost.issued_start_attempt_id)
       buf.write_string(",\"info\":")
       write_ost_info_json(buf, m)
       buf.write_char('}')
@@ -5716,7 +5749,7 @@ pub fn mc_audio_ost_cmd(
     "select_index" => {
       let (_, act) = m.ost.select_track_by_index(arg_int, preview=arg_bool)
       buf.write_string("{\"action\":")
-      write_ost_action_json(buf, act)
+      write_ost_action_json(buf, act, attempt_id=m.ost.issued_start_attempt_id)
       buf.write_string(",\"info\":")
       write_ost_info_json(buf, m)
       buf.write_char('}')
@@ -5724,7 +5757,7 @@ pub fn mc_audio_ost_cmd(
     "step" => {
       let (_, act) = m.ost.step_track(delta=arg_int, preview=arg_bool)
       buf.write_string("{\"action\":")
-      write_ost_action_json(buf, act)
+      write_ost_action_json(buf, act, attempt_id=m.ost.issued_start_attempt_id)
       buf.write_string(",\"info\":")
       write_ost_info_json(buf, m)
       buf.write_char('}')
@@ -5732,7 +5765,7 @@ pub fn mc_audio_ost_cmd(
     "on_ended" => {
       let act = m.ost.on_track_ended(m.music_active, ended_track_id=arg_str)
       buf.write_string("{\"action\":")
-      write_ost_action_json(buf, act)
+      write_ost_action_json(buf, act, attempt_id=m.ost.issued_start_attempt_id)
       buf.write_string(",\"info\":")
       write_ost_info_json(buf, m)
       buf.write_char('}')
@@ -5742,7 +5775,7 @@ pub fn mc_audio_ost_cmd(
       buf.write_string("{\"music\":")
       write_music_cmd_json(buf, mcmd)
       buf.write_string(",\"action\":")
-      write_ost_action_json(buf, act)
+      write_ost_action_json(buf, act, attempt_id=m.ost.issued_start_attempt_id)
       buf.write_string(",\"info\":")
       write_ost_info_json(buf, m)
       buf.write_char('}')
@@ -5766,6 +5799,358 @@ pub fn mc_audio_ost_cmd(
 #export_name("mc_audio_rms_db")
 pub fn mc_audio_rms_db(rms : Double) -> Double {
   @audio_kernel.rms_to_db(rms)
+}
+
+///|
+/// Audio kernel export 11: Register cue with measured LUFS + true-peak ceiling and
+/// return the single authoritative MoonBit trim gain (`SC2-SFX-005`).
+#export_name("mc_audio_register_cue_lufs")
+pub fn mc_audio_register_cue_lufs(
+  id : String,
+  filename : String,
+  category : String,
+  kind : String,
+  looping : Bool,
+  spatial : Bool,
+  target_lufs : Double,
+  measured_lufs : Double,
+  true_peak_dbtp : Double,
+) -> Double {
+  let meas : Double? = if measured_lufs.is_nan() || measured_lufs.is_inf() {
+    None
+  } else {
+    Some(measured_lufs)
+  }
+  let tp = if true_peak_dbtp.is_nan() || true_peak_dbtp.is_inf() {
+    -2.8
+  } else {
+    true_peak_dbtp
+  }
+  audio_mixer.val.register_cue(
+    id,
+    filename,
+    category,
+    kind,
+    looping,
+    spatial,
+    target_lufs,
+    measured_lufs=meas,
+    true_peak_dbtp=tp,
+  ).trim_gain
+}
+
+///|
+/// Audio kernel export 12: Active pre-limiter headroom & normative limiter plan JSON
+/// routed through `@formal_kernels.headroom_plan` and `combined_mix_headroom_ok` (`SC2-SFX-005`).
+#export_name("mc_audio_headroom_plan")
+pub fn mc_audio_headroom_plan() -> String {
+  let buf = StringBuilder(capacity=256)
+  write_headroom_plan_json(buf, audio_mixer.val.plan_headroom())
+  buf.to_string()
+}
+
+///|
+/// Audio kernel export 13: Proved equal-power `(outgoing, incoming)` crossfade weights
+/// routed through `@audio_kernel.ost_equal_power_weights` -> `@formal_kernels.ost_fade_weights`.
+#export_name("mc_audio_fade_weights")
+pub fn mc_audio_fade_weights(progress : Double) -> Float32Buf {
+  let (w_out, w_in) = @audio_kernel.ost_equal_power_weights(progress)
+  let out = FixedArray::make(2, 0.0F)
+  out[0] = Float::from_double(w_out)
+  out[1] = Float::from_double(w_in)
+  float32_buf_from_fixed(out)
+}
+
+///|
+/// Audio kernel export 14: Proved async readiness reducer (`SC2-AUD-005`) routed directly
+/// through `@formal_kernels.audio_reduce_event`.
+/// Returns bitmask: bit 0 = `next_ctx_running`, bit 1 = `next_deck_playing`, bit 2 = `applied`.
+#export_name("mc_audio_reduce_event")
+pub fn mc_audio_reduce_event(
+  current_attempt : Int32,
+  event_attempt : Int32,
+  ctx_running : Bool,
+  deck_playing : Bool,
+  event_kind : Int32,
+) -> Int32 {
+  let (next_ctx, next_deck, applied) = @formal_kernels.audio_reduce_event(
+    current_attempt, event_attempt, ctx_running, deck_playing, event_kind,
+  )
+  (if next_ctx { 1 } else { 0 }) |
+  (if next_deck { 2 } else { 0 }) |
+  (if applied { 4 } else { 0 })
+}
+
+///|
+/// Audio kernel export 15: Proved silence-probe watchdog step (`SC2-AUD-006`) routed directly
+/// through `@formal_kernels.audio_probe_step`.
+/// Returns packed int: low 2 bits = `next_zero_windows` (`0..3`), bit 3 (`8`) = `trigger_recovery`.
+#export_name("mc_audio_probe_step")
+pub fn mc_audio_probe_step(
+  zero_windows : Int32,
+  current_route_match : Bool,
+  elapsed_after_grace : Bool,
+  ost_rms_positive : Bool,
+  recovery_tried : Bool,
+) -> Int32 {
+  let clamped_zeros = if zero_windows < 0 {
+    0
+  } else if zero_windows > 3 {
+    3
+  } else {
+    zero_windows
+  }
+  let (next_zeros, trigger_recovery) = @formal_kernels.audio_probe_step(
+    clamped_zeros, current_route_match, elapsed_after_grace, ost_rms_positive, recovery_tried,
+  )
+  next_zeros | (if trigger_recovery { 8 } else { 0 })
+}
+
+///|
+/// Audio kernel export 16: Proved bounded audio lifecycle phase step (`SC2-AUD-007`)
+/// routed directly through `@formal_kernels.audio_next_action` (`0..6`).
+#export_name("mc_audio_next_action")
+pub fn mc_audio_next_action(
+  phase : Int32,
+  elapsed_ms : Int32,
+  deadline_ms : Int32,
+  muted : Bool,
+  retries_used : Int32,
+  max_retries : Int32,
+) -> Int32 {
+  let safe_phase = if phase < 0 { 0 } else if phase > 6 { 6 } else { phase }
+  let safe_elapsed = if elapsed_ms < 0 { 0 } else { elapsed_ms }
+  let safe_deadline = if deadline_ms < 0 { 0 } else { deadline_ms }
+  let safe_retries = if retries_used < 0 { 0 } else { retries_used }
+  let safe_max = if max_retries < 0 { 0 } else { max_retries }
+  @formal_kernels.audio_next_action(
+    safe_phase, safe_elapsed, safe_deadline, muted, safe_retries, safe_max,
+  )
+}
+
+///|
+/// Audio kernel export 17: Proved Enable/Retry Music prompt visibility (`SC2-AUD-008`)
+/// routed directly through `@formal_kernels.audio_prompt_visible`.
+#export_name("mc_audio_prompt_visible")
+pub fn mc_audio_prompt_visible(
+  wants_music : Bool,
+  muted : Bool,
+  status : Int32,
+  has_qualified_signal : Bool,
+) -> Bool {
+  @formal_kernels.audio_prompt_visible(
+    wants_music, muted, status, has_qualified_signal,
+  )
+}
+
+///|
+/// Audio kernel export 18: Advance audio frame counter & ownership epoch before
+/// listener publication (`SC2-SFX-006`).
+#export_name("mc_audio_begin_frame")
+pub fn mc_audio_begin_frame(frame_seq : Int32, epoch : Int32) -> Unit {
+  let ep : Int? = if epoch >= 0 { Some(epoch) } else { None }
+  audio_mixer.val.begin_frame(frame_seq, epoch=ep)
+}
+
+///|
+/// Audio kernel export 19: Advance audio ownership epoch on ownership loss/load/respawn,
+/// expiring stale-epoch queued SFX events (`SC2-SFX-004`, `SC2-SFX-006`).
+#export_name("mc_audio_advance_epoch")
+pub fn mc_audio_advance_epoch(epoch : Int32) -> Int32 {
+  let m = audio_mixer.val
+  if epoch > m.current_epoch {
+    m.begin_frame(m.current_frame, epoch=Some(epoch))
+    epoch
+  } else {
+    m.bump_epoch()
+  }
+}
+
+///|
+/// Audio kernel export 20: Validate & publish current-frame listener pose without
+/// pre-sanitizing invalid coordinates (`SC2-SFX-006`), returning 10 floats:
+/// `[valid (1.0/0.0), pos(3), fwd(3), up(3)]`.
+#export_name("mc_audio_listener_pose_frame")
+pub fn mc_audio_listener_pose_frame(
+  x : Double,
+  eye_y : Double,
+  z : Double,
+  yaw : Double,
+  pitch : Double,
+  frame_seq : Int32,
+  epoch : Int32,
+) -> Float32Buf {
+  let f : Int? = if frame_seq >= 0 { Some(frame_seq) } else { None }
+  let e : Int? = if epoch >= 0 { Some(epoch) } else { None }
+  let (p, valid) = audio_mixer.val.update_listener(
+    x,
+    eye_y,
+    z,
+    yaw,
+    pitch,
+    frame=f,
+    epoch=e,
+  )
+  let out = FixedArray::make(10, 0.0F)
+  out[0] = if valid { 1.0F } else { 0.0F }
+  out[1] = Float::from_double(p.x)
+  out[2] = Float::from_double(p.y)
+  out[3] = Float::from_double(p.z)
+  out[4] = Float::from_double(p.forward_x)
+  out[5] = Float::from_double(p.forward_y)
+  out[6] = Float::from_double(p.forward_z)
+  out[7] = Float::from_double(p.up_x)
+  out[8] = Float::from_double(p.up_y)
+  out[9] = Float::from_double(p.up_z)
+  float32_buf_from_fixed(out)
+}
+
+///|
+fn sfx_disposition_name(d : @audio_kernel.SfxDisposition) -> String {
+  match d {
+    Played => "Played"
+    Queued => "Queued"
+    Expired => "Expired"
+    OverflowDropped => "OverflowDropped"
+    RejectedDuplicate => "RejectedDuplicate"
+  }
+}
+
+///|
+fn write_sfx_admit_json(
+  buf : StringBuilder,
+  res : @audio_kernel.SfxAdmitResult,
+) -> Unit {
+  buf.write_string("{\"id\":")
+  buf.write_string(res.id.to_string())
+  buf.write_string(",\"disposition\":")
+  write_json_str(buf, sfx_disposition_name(res.disposition))
+  buf.write_string(",\"queueLen\":")
+  buf.write_string(res.queue_len.to_string())
+  buf.write_string(",\"command\":")
+  match res.command {
+    Some(cmd) => write_cue_cmd_json(buf, cmd)
+    None => buf.write_string("null")
+  }
+  buf.write_char('}')
+}
+
+///|
+/// Audio kernel export 21: Admit one sequenced SFX event through
+/// `AudioMixerKernel::admit_sfx_event` -> `@formal_kernels.sfx_queue_step` (`SC2-SFX-004`).
+#export_name("mc_audio_admit_sfx")
+pub fn mc_audio_admit_sfx(
+  event_id : Int32,
+  cue_id : String,
+  now_ms : Double,
+  ctx_running : Bool,
+  gain_scale : Double,
+  playback_rate : Double,
+  has_pos : Bool,
+  x : Double,
+  y : Double,
+  z : Double,
+) -> String {
+  let m = audio_mixer.val
+  m.set_sfx_context_running(ctx_running)
+  let pos : @audio_kernel.Vec3? = if has_pos {
+    Some({ x, y, z, })
+  } else {
+    None
+  }
+  let g = if gain_scale > 0.0 && !gain_scale.is_nan() && !gain_scale.is_inf() {
+    gain_scale
+  } else {
+    1.0
+  }
+  let r = if playback_rate > 0.0 &&
+    !playback_rate.is_nan() &&
+    !playback_rate.is_inf() {
+    playback_rate
+  } else {
+    1.0
+  }
+  let res = m.admit_sfx_event(
+    event_id,
+    cue_id,
+    now_ms,
+    ctx_running=Some(ctx_running),
+    gain_scale=g,
+    playback_rate=r,
+    pos~,
+  )
+  let buf = StringBuilder(capacity=320)
+  write_sfx_admit_json(buf, res)
+  buf.to_string()
+}
+
+///|
+/// Audio kernel export 22: Drain/expire queued SFX events through
+/// `AudioMixerKernel::drain_sfx_queue` -> `@formal_kernels.sfx_queue_step` (`SC2-SFX-004`).
+#export_name("mc_audio_drain_sfx")
+pub fn mc_audio_drain_sfx(now_ms : Double, ctx_running : Bool) -> String {
+  let m = audio_mixer.val
+  m.set_sfx_context_running(ctx_running)
+  let items = m.drain_sfx_queue(now_ms, ctx_running=Some(ctx_running))
+  let buf = StringBuilder(capacity=512)
+  buf.write_char('[')
+  for i in 0..<items.length() {
+    if i > 0 {
+      buf.write_char(',')
+    }
+    write_sfx_admit_json(buf, items[i])
+  }
+  buf.write_char(']')
+  buf.to_string()
+}
+
+///|
+/// Host autosave export 1: Report current-frame DOM update duration (ms) so
+/// budgeted autosave slices share the `8000 us` foreground budget with DOM work (`SC2-NAV-013`).
+#export_name("mc_host_report_frame_dom_ms")
+pub fn mc_host_report_frame_dom_ms(dom_ms : Double) -> Unit {
+  let safe = if dom_ms.is_nan() || dom_ms.is_inf() || dom_ms < 0.0 {
+    0.0
+  } else {
+    dom_ms
+  }
+  last_frame_dom_ms.val = safe
+  if safe > max_frame_dom_ms.val {
+    max_frame_dom_ms.val = safe
+  }
+}
+
+///|
+/// Host autosave export 2: Export real timed budgeted autosave + DOM telemetry JSON (`SC2-NAV-013`).
+#export_name("mc_autosave_telemetry")
+pub fn mc_autosave_telemetry() -> String {
+  let buf = StringBuilder(capacity=256)
+  buf.write_string("{\"lastWorkMs\":")
+  write_json_num3(buf, last_autosave_work_ms.val)
+  buf.write_string(",\"lastSliceMs\":")
+  write_json_num3(buf, last_autosave_slice_ms.val)
+  buf.write_string(",\"maxSliceMs\":")
+  write_json_num3(buf, max_autosave_slice_ms.val)
+  buf.write_string(",\"maxFrameDomMs\":")
+  write_json_num3(buf, max_frame_dom_ms.val)
+  buf.write_string(",\"maxCombinedSaveDomMs\":")
+  write_json_num3(buf, max_combined_save_dom_ms.val)
+  buf.write_string(",\"sliceCount\":")
+  buf.write_string(autosave_slice_count.val.to_string())
+  buf.write_string(",\"commitCount\":")
+  buf.write_string(autosave_commits_count.val.to_string())
+  buf.write_string(",\"lastDirtyChunks\":")
+  buf.write_string(last_autosave_dirty_chunks.val.to_string())
+  buf.write_string(",\"lastChangedChunks\":")
+  buf.write_string(last_autosave_changed_chunks.val.to_string())
+  buf.write_string(",\"lastCleanChunksSkipped\":")
+  buf.write_string(last_autosave_clean_chunks_skipped.val.to_string())
+  buf.write_string(",\"lastEditedDuringPrep\":")
+  buf.write_string(
+    if last_autosave_edited_during_prep.val { "true" } else { "false" },
+  )
+  buf.write_char('}')
+  buf.to_string()
 }
 
 ///|
