@@ -1400,8 +1400,8 @@ evidence EV_MOON_PROVE_FORMAL_KERNELS "Live moon prove SMT discharge of games/se
   label measured
   tool moon_prove
   backs ProveClampPitchMrad, ProveClampDelta, ProveApplyPitchStepMrad, ProveClampFovDeg, ProveEffectiveFovDeg, ProveNavLockPolicy, ProveNavZeroSampleStep, ProveNavFrameHeading, ProveNavResetEpoch, ProveBudgetedSliceAdmit, ProveWaterExitClearance, ProveClampVolumePct, ProveEffectiveVolumePct, ProveUnderwaterCutoffHz, ProveStepFootstepStride, ProveWrapOstTrackIndex, ProveStepOstTrackIndex, ProveAudioReduceEvent, ProveAudioProbeStep, ProveAudioNextAction, ProveAudioPromptVisible, ProveOstSwitchAllowed, ProveBiomeHysteresisStep, ProveOstSingleFlight, ProveEqualPowerMixEnvelope, ProveLufsTrimDelta, ProveHeadroomPlan, ProveStepFootstepWithGrace, ProveValidatePannerCoordsMm, ProveListenerSyncValid, ProveSfxQueueStep, ProveCombinedMixHeadroomOk
-  receipt "src/formal_kernels/moon-prove.receipt.txt" sha256 "b57e23706aef797af1e8e186b86173af2bac65d2f51d6334eb6e341c78f8c7b2" tree "7776a731d7ea5a65ea4c193048f2461c15548c28"
-  note "53/53 goals proved live via moon prove (Z3 5.3.3) under BOTH default prelude and prelude_proof_machine_int on clean tree 7776a731d7ea5a65ea4c193048f2461c15548c28 (commit 83e18f0) with 0 warnings, 0 timeouts, 0 proof_axiomatized."
+  receipt "src/formal_kernels/moon-prove.receipt.txt" sha256 "470aca47b4e25c022562b70b53dfbab989eb1910b28f723e408be54855c1f607" tree "3382be9c67f08ad6ec597ebee527e74ab22f4e3b"
+  note "8/8 survival + 53/53 formal_kernels goals proved live via moon prove (Z3 5.3.3) under BOTH default prelude and prelude_proof_machine_int on clean tree 3382be9c67f08ad6ec597ebee527e74ab22f4e3b (commit 0a3ef01) with 0 warnings, 0 timeouts, 0 proof_axiomatized."
 end
 
 evidence EV_VERIFY_MBT_E2E "Pure-MoonBit headless Chromium WebGL2, Audio, IndexedDB, and Jenevelle E2E verifier":
@@ -1409,8 +1409,17 @@ evidence EV_VERIFY_MBT_E2E "Pure-MoonBit headless Chromium WebGL2, Audio, Indexe
   label measured
   tool verify_mbt
   backs NavModalRouting, NavSaveBudget, NavRenderWork, SfxRegistry, SfxHeadroom, SfxListener, SfxQueue
-  receipt "spec/receipts/verify-mbt-e2e-r2.txt" sha256 "70c57a3179bee32bb37e5e014e648d756fc7992ad8a66d5d0086b1c98b1e72e0" tree "7776a731d7ea5a65ea4c193048f2461c15548c28"
-  note "Pure-MoonBit verify_mbt E2E passed on clean tree 7776a731d7ea5a65ea4c193048f2461c15548c28: 49/49 chunks, 9 WebGL2 passes, 26/26 48 kHz SFX + 10/10 48 kHz OST verified, strict CSP 0 violations, fault hooks absent on default production launch, IndexedDB CAS/backup and Jenevelle UI checks."
+  receipt "spec/receipts/verify-mbt-e2e-r3.txt" sha256 "cbf6f517ef4d10ad265c809524304382d578a91f9c013a6626c358c074ed8ed3" tree "3382be9c67f08ad6ec597ebee527e74ab22f4e3b"
+  note "Pure-MoonBit verify_mbt E2E passed on clean tree 3382be9c67f08ad6ec597ebee527e74ab22f4e3b (commit 0a3ef01): 49/49 chunks, 9 WebGL2 passes, 26/26 48 kHz SFX + 10/10 48 kHz OST verified, strict static <meta> CSP 0 violations, fault hooks absent on production routes, IndexedDB CAS/backup and Jenevelle UI checks."
+end
+
+evidence EV_KERNEL_BYPASS_REPLAY "Compiled JS ESM + Wasm-GC kernel adapter replay and live browser bypass-negative verification":
+  kind test
+  label measured
+  tool test_kernel_bypass
+  backs ProveNavLockPolicy, ProveAudioReduceEvent, ProveAudioProbeStep, ProveAudioNextAction, ProveAudioPromptVisible, ProveOstSingleFlight, ProveSfxQueueStep, ProveCombinedMixHeadroomOk, ProveBudgetedSliceAdmit
+  receipt "spec/receipts/kernel-bypass-replay-r3.txt" sha256 "44922bac18e0042632bbe4f94c8fc4e0ee210ed7bd9da6bc77b07a1a40a4cdb8" tree "3382be9c67f08ad6ec597ebee527e74ab22f4e3b"
+  note "15/15 PASS on clean tree 3382be9c67f08ad6ec597ebee527e74ab22f4e3b (commit 0a3ef01): 10/10 compiled JS ESM + Wasm-GC dual-target adapter boundary checks (including 56/56 audio_prompt_visible truth table and combinedPeakLinear=0.876 <= 0.880) + 5/5 live Chromium CDP Fetch.enable kernel-mutation bypass-negative probes proving production JS obeys kernel outputs."
 end
 
 evidence EV_LIVE_HOST_PLAYTEST "Tier-3 Live Host Virtual-Sink PipeWire PCM (1024 & 2048), Headed Wayland GPU Endurance, and F1-F9 Fault Matrix":
@@ -1418,6 +1427,6 @@ evidence EV_LIVE_HOST_PLAYTEST "Tier-3 Live Host Virtual-Sink PipeWire PCM (1024
   label measured
   tool playtest_live
   backs NavFrame, NavLock, NavDrag, NavKeyboard, NavStall, NavFocus, NavCamera, NavZombie, NavRawBudget, NavWarpZero, NavSaveBudget, NavModalRouting, NavCombatPress, NavWaterExit, NavRenderWork, AudPassive, AudTwoGates, AudIntent, AudEnable, AudAttempt, AudWatchdog, AudHud, AudProgress, OstCave, OstBiome, OstTiming, OstChurn, OstSingleflight, OstContinuity, OstTransport, OstOverride, SfxFootstep, SfxCombat, SfxMining, SfxRegistry, SfxQueue, SfxListener, SfxSpatial, SfxHeadroom, SfxPresence
-  receipt "spec/receipts/live-playtest-host-r2.receipt.txt" sha256 "1d948b487c9661b3197ecd80aa6cb5fc5167c3cf31306f5115a71b95247c7774" tree "7776a731d7ea5a65ea4c193048f2461c15548c28"
-  note "Clean-tree (git_dirty=false) host virtual-sink 1024+2048 + CI receipts PASS (exit=0): 0 clipped samples (+2.37 to +2.40 dB headroom margin at -1.5 dB / 12:1), Chromium-to-sink PipeWire stream binding verified, 3-pulse sync 0.0 ms error, 4.0 s adaptive OST crossfade 0 dropouts, live budgeted autosave 6.8 ms max across 25 slices, all 3 360-deg yaw sweeps >= 2*pi, F1-F9 9/9 PASS. Honest open scope: physical_host_input and host_pipewire_pcm.speaker_monitor remain OPEN_HOST_REQUIRED."
+  receipt "spec/receipts/live-playtest-host-r3.receipt.txt" sha256 "24a25198d3217fd32e78c329a9ffca6c2117e0ac979c6637ca3f3867f6777bb6" tree "3382be9c67f08ad6ec597ebee527e74ab22f4e3b"
+  note "Clean-tree (git_dirty=false) host virtual-sink 1024+2048 + compact PCM replay + CI receipts PASS (exit=0) on commit 0a3ef01: 0 clipped samples (+6.55 dB at 1024, +7.04 dB at 2048), launched-PID Chromium-to-sink PipeWire stream binding verified (sink_quanta=[1024]/[2048]), 3-pulse sync 0.0 ms error, 4.0 s adaptive OST crossfade 0 dropouts, live shared-seq frame DOM 4.6 ms & combined save+DOM 7.5 ms <= 8.0 ms across 42 slices, cave+water+3/3 biomes verified, all 3 360-deg yaw sweeps >= 2*pi, F1-F9 9/9 PASS (0 CSP/console errors). Honest open scope: physical_host_input and host_pipewire_pcm.speaker_monitor remain OPEN_HOST_REQUIRED."
 end
