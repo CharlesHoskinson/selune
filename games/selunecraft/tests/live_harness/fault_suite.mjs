@@ -1193,6 +1193,9 @@ async function runF7(browser, urls) {
   const callsUnder10 = maxCallsIn2s < 10;
 
   // F7d: 16-zero first-nonzero guard check through REAL production pointerlockchange + handlePointerMove!
+  // Release any native or mocked lock acquired during F7c's burst and dismiss Pause BEFORE requesting grace lock.
+  await page.evalJs(`window.__selunecraftFaultHooks.injectPointerLockOutcome("clear"); if (document.pointerLockElement) document.exitPointerLock();`);
+  await sleep(160);
   await ensureUnpaused();
   await sleep(1350);
   const lockBtnForGrace = (await page.getElementCenter("#btn-lock-mouse")) || lockBtnCenter;
@@ -1237,8 +1240,10 @@ async function runF7(browser, urls) {
   const recoveryLookWorks = recoveryLookDeltaRad > 0.05;
 
   // F7f: Void-return requestPointerLock abandoned-request guard + late acquire after timeout & after focus loss (SOL-R1-03)
+  // Clear any lock from F7e FIRST, then dismiss Pause overlay triggered by exitPointerLock before clicking #btn-lock-mouse.
+  await page.evalJs(`window.__selunecraftFaultHooks.injectPointerLockOutcome("clear"); if (document.pointerLockElement) document.exitPointerLock();`);
+  await sleep(160);
   await ensureUnpaused();
-  await page.evalJs(`if (document.pointerLockElement) document.exitPointerLock();`);
   await sleep(1350);
   const lockBtnF7f = (await page.getElementCenter("#btn-lock-mouse")) || lockBtnCenter;
   await page.evalJs(`window.__selunecraftFaultHooks.injectPointerLockOutcome({ kind: "void_timeout" })`);

@@ -1247,31 +1247,39 @@ async function runEnduranceBot(opts) {
       }
       await page.mouseUp(canvasCenter.x, canvasCenter.y, { button: "left", buttons: 0 });
       let placedCap = false;
-      if (!sawActualCave) {
-        // Face cardinal +Z wall (yaw=0.0) dead-on at pitch=1.05 so ray hits center of block y+2 (strictly above head y+1.8!)
-        await steerToYaw(page, 0.0, 900);
-        await setPitchTarget(page, 1.05, 2200);
-        const capSlots = ["Digit6", "Digit7", "Digit8", "Digit9"];
+      const tryPlaceOverheadCap = async () => {
+        const capSlots = ["Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "Digit9"];
         const capYaws = [0.0, Math.PI * 0.5, Math.PI, -Math.PI * 0.5];
         for (let yi = 0; yi < capYaws.length && !sawActualCave; yi++) {
-          if (yi > 0) await steerToYaw(page, capYaws[yi], 800);
-          for (const pAim of [1.05, 0.88]) {
-            await setPitchTarget(page, pAim, 600);
+          await steerToYaw(page, capYaws[yi], 800);
+          for (const pAim of [1.05, 0.85, 0.65]) {
+            await setPitchTarget(page, pAim, 550);
             for (const slotKey of capSlots) {
               await page.keyPress(slotKey, { holdMs: 35 });
-              await sleep(45);
+              await sleep(40);
               await page.click(canvasCenter.x, canvasCenter.y, { button: "right", holdMs: 50 });
-              await sleep(140);
+              await sleep(120);
               const capSnap = await sampleDebugSnapshot(page);
               if (Number.isFinite(capSnap?.input?.skyLight) && capSnap.input.skyLight <= 4) {
                 sawActualCave = true;
                 placedCap = true;
-                break;
+                return;
               }
             }
-            if (sawActualCave) break;
           }
         }
+      };
+      if (!sawActualCave) {
+        await tryPlaceOverheadCap();
+      }
+      if (!sawActualCave) {
+        // Dig 1-2 extra blocks deeper if terrain slope left the upper rim open, then re-cap
+        await page.keyPress("Digit2", { holdMs: 40 });
+        await setPitchTarget(page, -1.48, 1200);
+        await page.mouseDown(canvasCenter.x, canvasCenter.y, { button: "left", buttons: 1 });
+        await sleep(2400);
+        await page.mouseUp(canvasCenter.x, canvasCenter.y, { button: "left", buttons: 0 });
+        await tryPlaceOverheadCap();
       }
       // Break overhead cap COMPLETELY open (confirm skyLight >= 14!) before climbing out
       if (placedCap) {
