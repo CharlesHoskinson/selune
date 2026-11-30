@@ -1029,6 +1029,33 @@ def run_self_tests() -> int:
         b_short_tp = clone_ok()
         b_short_tp["passes"]["quantum_1024"]["clipping"]["true_peak_neighborhood"] = b_short_tp["passes"]["quantum_1024"]["clipping"]["true_peak_neighborhood"][:4]
         r_short_tp = analyze_pcm.verify_pcm_replay_artifact(b_short_tp)  # Fable R6-5!
+        # 8. SOL-R7-01: Inter-sample clipping straddling 4096-sample scan block boundary (8190..8193) AND within-block (8290..8293)
+        def _run_r7_01_case(offset: int) -> tuple[dict[str, Any], dict[str, Any]]:
+            arr_l = array.array("h", [0] * 12288)
+            arr_r = array.array("h", [0] * 12288)
+            arr_l[16] = 29100
+            arr_r[16] = 29100
+            for arr_c in (arr_l, arr_r):
+                arr_c[offset] = -22500
+                arr_c[offset + 1] = 22500
+                arr_c[offset + 2] = 29000
+                arr_c[offset + 3] = -29000
+            inter_c = array.array("h", [0] * (12288 * 2))
+            for i in range(12288):
+                inter_c[2 * i] = arr_l[i]
+                inter_c[2 * i + 1] = arr_r[i]
+            live_c = analyze_pcm.detect_clipping(inter_c, arr_l, arr_r)
+            b_c = clone_ok()
+            b_c["passes"]["quantum_1024"]["clipping"] = live_c
+            rep_c = analyze_pcm.verify_pcm_replay_artifact(b_c)
+            return live_c, rep_c
+
+        live_r7_bnd, r_r7_bnd = _run_r7_01_case(8190)
+        live_r7_in, r_r7_in = _run_r7_01_case(8290)
+        # 9. Fable R7-3: Dropping an ID from pw_top_summary.bound_chromium_node_ids while keeping its row MUST reject!
+        b_drop_bcid = clone_ok()
+        b_drop_bcid["passes"]["quantum_1024"]["pw_top_summary"]["bound_chromium_node_ids"] = []
+        r_drop_bcid = analyze_pcm.verify_pcm_replay_artifact(b_drop_bcid)
 
         ok_o = (
             r_no_fb["passed"] is False
@@ -1065,6 +1092,15 @@ def run_self_tests() -> int:
             and r_raw_true["passed"] is False
             and r_single_pass["passed"] is False
             and r_short_tp["passed"] is False
+            and live_r7_bnd["passed"] is False
+            and abs(live_r7_bnd["headroom_margin_db"] - (-0.012)) <= 0.005
+            and r_r7_bnd["passed"] is False
+            and abs(r_r7_bnd["passes"]["quantum_1024"]["recomputed_headroom_margin_db"] - (-0.012)) <= 0.005
+            and live_r7_in["passed"] is False
+            and abs(live_r7_in["headroom_margin_db"] - (-0.012)) <= 0.005
+            and r_r7_in["passed"] is False
+            and abs(r_r7_in["passes"]["quantum_1024"]["recomputed_headroom_margin_db"] - (-0.012)) <= 0.005
+            and r_drop_bcid["passed"] is False
         )
         results.append(
             (

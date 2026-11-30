@@ -2160,6 +2160,19 @@ test "SOL-R1-04: cold-cache resumable baseline, deferred hot-frame metadata/dirt
   }
   assert_eq(rev4, 4)
   assert_true(last_autosave_edited_during_prep.val)
+  // SOL-R7-02: rev 4 ITSELF MUST be hash-consistent and reloadable BEFORE any follow-up save!
+  let loaded4 = match load_world_sync(store, wid) {
+    Ok(l) => l
+    Err(_) => abort("expected reload of intermediate rev 4 before follow-up save")
+  }
+  assert_eq(loaded4.snapshot.meta.rev, 4)
+  match decode_engine_state_internal(loaded4.snapshot.state_json, Some(loaded4.snapshot.chunks)) {
+    Some(st4) => {
+      let h4 = engine_world_hash(st4).to_string()
+      assert_true(matches_engine_world_hash(st4, loaded4.snapshot.meta.world_hash, h4))
+    }
+    None => abort("SOL-R7-02: intermediate rev 4 snapshot failed decode")
+  }
   // Chunk 0 MUST remain marked uncommitted so the mid-yield edit is NOT lost!
   assert_true(has_uncommitted_dirty_chunks(st))
 
@@ -2203,6 +2216,101 @@ test "SOL-R1-04: cold-cache resumable baseline, deferred hot-frame metadata/dirt
   assert_eq(reloaded.world.get_block(edit0_x, edit0_y, edit0_z), @world.BLOCK_MARBLE)
   assert_eq(reloaded.world.get_block(55, 22, 60), @world.BLOCK_GLASS)
   assert_eq(reloaded.world.get_block(mid_x, mid_y, mid_z), @world.BLOCK_LANTERN)
+
+  // Clean up test hooks & store refs
+  autosave_yield_hook.val = None
+  idb_store.val = prev_store
+  idb_ready.val = prev_ready
+}
+
+///|
+test "SOL-R7-02: mid-chunk-slice prefix voxel edit produces hash-consistent reloadable rev 1 without follow-up save" {
+  let port = @idb.MockIndexedDbPort::new()
+  let store = open_mock_store_unwrap(port)
+  let prev_store = idb_store.val
+  let prev_ready = idb_ready.val
+  idb_store.val = Some(store)
+  idb_ready.val = true
+
+  let raf_queue : Array[() -> Unit] = []
+  autosave_yield_hook.val = Some(fn(cb) { raf_queue.push(cb) })
+
+  let _ = mc_init(42)
+  let st = get_or_init_state()
+  let wid = st.world_id
+  // Seed an initial edit in chunk (0, 0) outside the first 1,024-voxel slice (`lidx = (20<<8)|(4<<4)|4 = 5188`)
+  assert_true(st.world.set_block(4, 20, 4, @world.BLOCK_MARBLE))
+  // Ensure base world is cached so slice 0 immediately starts hashing chunk (0, 0) voxels [0..1024)
+  let _ = get_base_world_readonly(42UL)
+  mc_host_reset_pacing_peaks()
+
+  let mut fseq = 800
+  let mut perf_ms = 20000.0
+  // Charge 6.5 ms DOM on every frame so chunk (0, 0) hashes strictly 1,024 voxels per slice and yields!
+  mc_host_report_frame_dom(fseq, 6.5, perf_ms)
+
+  let rev1_outcome : Ref[Result[WorldSaveOutcome, WorldStoreError]?] = {
+    val: None,
+  }
+  save_active_world_async(silent=true, force=true, immediate=false, on_done=fn(
+    r,
+  ) {
+    rev1_outcome.val = Some(r)
+  })
+  // First yield MUST occur after hashing only a prefix of chunk (0, 0)
+  assert_true(rev1_outcome.val is None)
+  assert_eq(raf_queue.length(), 1)
+
+  // Step 2 more slices (still strictly inside chunk (0, 0), < 12 slices), then mutate voxel (1, 2, 1)
+  // whose local index `(2 << 8) | (1 << 4) | 1 = 529` is strictly INSIDE the already-hashed [0..1024) prefix!
+  for _s = 0; _s < 2; _s = _s + 1 {
+    let cb = raf_queue.remove(0)
+    fseq = fseq + 1
+    perf_ms = perf_ms + 16.6
+    mc_host_report_frame_dom(fseq, 6.5, perf_ms)
+    cb()
+  }
+  assert_true(rev1_outcome.val is None)
+  let prev_blk = st.world.get_block(1, 2, 1)
+  let target_blk = if prev_blk == @world.BLOCK_LANTERN {
+    @world.BLOCK_STONE
+  } else {
+    @world.BLOCK_LANTERN
+  }
+  assert_true(st.world.set_block(1, 2, 1, target_blk))
+
+  // Drain ONLY until rev 1 commits; simulate immediate tab close (NO follow-up rev 2)!
+  let mut yields = 0
+  while rev1_outcome.val is None && !raf_queue.is_empty() && yields < 5000 {
+    let cb = raf_queue.remove(0)
+    yields = yields + 1
+    fseq = fseq + 1
+    perf_ms = perf_ms + 16.6
+    mc_host_report_frame_dom(fseq, 6.5, perf_ms)
+    cb()
+  }
+  // Drop any queued follow-up autosave callbacks to simulate browser tab crash right after rev 1 commits!
+  raf_queue.clear()
+  let committed_rev1 = match rev1_outcome.val {
+    Some(Ok(out)) => out.committed_rev
+    _ => abort("SOL-R7-02: expected first revision commit to succeed")
+  }
+  assert_eq(committed_rev1, 1)
+
+  // Wipe live state to a different seed and reload rev 1 directly from IDB store!
+  let _ = mc_init(7070)
+  let loaded1 = match load_world_sync(store, wid) {
+    Ok(l) => l
+    Err(_) => abort("SOL-R7-02: expected rev 1 load from mock store to succeed")
+  }
+  assert_eq(loaded1.snapshot.meta.rev, 1)
+  match apply_world_snapshot_to_engine(loaded1.snapshot) {
+    Ok(h) => assert_eq(h.to_string(), loaded1.snapshot.meta.world_hash)
+    Err(e) => fail("SOL-R7-02: rev 1 failed hash validation on reload: " + e)
+  }
+  let reloaded = get_or_init_state()
+  assert_eq(reloaded.world.get_block(4, 20, 4), @world.BLOCK_MARBLE)
+  assert_eq(reloaded.world.get_block(1, 2, 1), target_blk)
 
   // Clean up test hooks & store refs
   autosave_yield_hook.val = None

@@ -6771,36 +6771,36 @@ var _M0FP49hoskinson11selunecraft3src3web15map__idb__errorN6constrS22901 = new _
 var _M0FP49hoskinson11selunecraft3src3web15map__idb__errorN6constrS22902 = new _M0DTP49hoskinson11selunecraft3src3web15WorldStoreError16StoreUnavailable("IndexedDB schema version downgrade rejected");
 var _M0FP49hoskinson11selunecraft3src3web15map__idb__errorN6constrS22903 = new _M0DTP49hoskinson11selunecraft3src3web15WorldStoreError9TxAborted("database revision conflict");
 var _M0FP49hoskinson11selunecraft3src3web15map__idb__errorN6constrS22904 = new _M0DTP49hoskinson11selunecraft3src3web15WorldStoreError9TxAborted("database revision exhausted");
-var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29115 = { _0: 0, _1: 1, _2: 0 };
-var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29116 = { _0: -0.5, _1: 0.5, _2: -0.5, _3: 0, _4: 0 };
-var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29117 = { _0: 0.5, _1: 0.5, _2: -0.5, _3: 1, _4: 0 };
-var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29118 = { _0: 0.5, _1: 0.5, _2: 0.5, _3: 1, _4: 1 };
-var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29119 = { _0: -0.5, _1: 0.5, _2: 0.5, _3: 0, _4: 1 };
-var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29120 = { _0: 0, _1: -1, _2: 0 };
-var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29121 = { _0: -0.5, _1: -0.5, _2: 0.5, _3: 0, _4: 0 };
-var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29122 = { _0: 0.5, _1: -0.5, _2: 0.5, _3: 1, _4: 0 };
-var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29123 = { _0: 0.5, _1: -0.5, _2: -0.5, _3: 1, _4: 1 };
-var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29124 = { _0: -0.5, _1: -0.5, _2: -0.5, _3: 0, _4: 1 };
-var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29125 = { _0: 1, _1: 0, _2: 0 };
-var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29126 = { _0: 0.5, _1: 0.5, _2: -0.5, _3: 0, _4: 0 };
-var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29127 = { _0: 0.5, _1: 0.5, _2: 0.5, _3: 1, _4: 0 };
-var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29128 = { _0: 0.5, _1: -0.5, _2: 0.5, _3: 1, _4: 1 };
-var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29129 = { _0: 0.5, _1: -0.5, _2: -0.5, _3: 0, _4: 1 };
-var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29130 = { _0: -1, _1: 0, _2: 0 };
-var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29131 = { _0: -0.5, _1: 0.5, _2: 0.5, _3: 0, _4: 0 };
-var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29132 = { _0: -0.5, _1: 0.5, _2: -0.5, _3: 1, _4: 0 };
-var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29133 = { _0: -0.5, _1: -0.5, _2: -0.5, _3: 1, _4: 1 };
-var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29134 = { _0: -0.5, _1: -0.5, _2: 0.5, _3: 0, _4: 1 };
-var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29135 = { _0: 0, _1: 0, _2: 1 };
-var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29136 = { _0: -0.5, _1: 0.5, _2: 0.5, _3: 0, _4: 0 };
-var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29137 = { _0: 0.5, _1: 0.5, _2: 0.5, _3: 1, _4: 0 };
-var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29138 = { _0: 0.5, _1: -0.5, _2: 0.5, _3: 1, _4: 1 };
-var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29139 = { _0: -0.5, _1: -0.5, _2: 0.5, _3: 0, _4: 1 };
-var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29140 = { _0: 0, _1: 0, _2: -1 };
-var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29141 = { _0: 0.5, _1: 0.5, _2: -0.5, _3: 0, _4: 0 };
-var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29142 = { _0: -0.5, _1: 0.5, _2: -0.5, _3: 1, _4: 0 };
-var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29143 = { _0: -0.5, _1: -0.5, _2: -0.5, _3: 1, _4: 1 };
-var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29144 = { _0: 0.5, _1: -0.5, _2: -0.5, _3: 0, _4: 1 };
+var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29117 = { _0: 0, _1: 1, _2: 0 };
+var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29118 = { _0: -0.5, _1: 0.5, _2: -0.5, _3: 0, _4: 0 };
+var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29119 = { _0: 0.5, _1: 0.5, _2: -0.5, _3: 1, _4: 0 };
+var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29120 = { _0: 0.5, _1: 0.5, _2: 0.5, _3: 1, _4: 1 };
+var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29121 = { _0: -0.5, _1: 0.5, _2: 0.5, _3: 0, _4: 1 };
+var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29122 = { _0: 0, _1: -1, _2: 0 };
+var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29123 = { _0: -0.5, _1: -0.5, _2: 0.5, _3: 0, _4: 0 };
+var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29124 = { _0: 0.5, _1: -0.5, _2: 0.5, _3: 1, _4: 0 };
+var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29125 = { _0: 0.5, _1: -0.5, _2: -0.5, _3: 1, _4: 1 };
+var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29126 = { _0: -0.5, _1: -0.5, _2: -0.5, _3: 0, _4: 1 };
+var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29127 = { _0: 1, _1: 0, _2: 0 };
+var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29128 = { _0: 0.5, _1: 0.5, _2: -0.5, _3: 0, _4: 0 };
+var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29129 = { _0: 0.5, _1: 0.5, _2: 0.5, _3: 1, _4: 0 };
+var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29130 = { _0: 0.5, _1: -0.5, _2: 0.5, _3: 1, _4: 1 };
+var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29131 = { _0: 0.5, _1: -0.5, _2: -0.5, _3: 0, _4: 1 };
+var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29132 = { _0: -1, _1: 0, _2: 0 };
+var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29133 = { _0: -0.5, _1: 0.5, _2: 0.5, _3: 0, _4: 0 };
+var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29134 = { _0: -0.5, _1: 0.5, _2: -0.5, _3: 1, _4: 0 };
+var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29135 = { _0: -0.5, _1: -0.5, _2: -0.5, _3: 1, _4: 1 };
+var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29136 = { _0: -0.5, _1: -0.5, _2: 0.5, _3: 0, _4: 1 };
+var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29137 = { _0: 0, _1: 0, _2: 1 };
+var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29138 = { _0: -0.5, _1: 0.5, _2: 0.5, _3: 0, _4: 0 };
+var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29139 = { _0: 0.5, _1: 0.5, _2: 0.5, _3: 1, _4: 0 };
+var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29140 = { _0: 0.5, _1: -0.5, _2: 0.5, _3: 1, _4: 1 };
+var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29141 = { _0: -0.5, _1: -0.5, _2: 0.5, _3: 0, _4: 1 };
+var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29142 = { _0: 0, _1: 0, _2: -1 };
+var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29143 = { _0: 0.5, _1: 0.5, _2: -0.5, _3: 0, _4: 0 };
+var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29144 = { _0: -0.5, _1: 0.5, _2: -0.5, _3: 1, _4: 0 };
+var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29145 = { _0: -0.5, _1: -0.5, _2: -0.5, _3: 1, _4: 1 };
+var _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29146 = { _0: 0.5, _1: -0.5, _2: -0.5, _3: 0, _4: 1 };
 (() => {
   _M0FP39hoskinson9jenevelle3src12js__rt__boot();
 })();
@@ -6846,8 +6846,8 @@ var _M0FP49hoskinson11selunecraft3src3web25save__world__slot__atomicN6recordS257
 var _M0FP49hoskinson11selunecraft3src3web25save__world__slot__atomicN6constrS25721 = new _M0DTP49hoskinson11selunecraft3src3web14SaveSlotStatus9RaceError("Browser save index changed concurrently; prior save preserved.");
 var _M0FP49hoskinson11selunecraft3src3web25save__world__slot__atomicN6constrS25722 = new _M0DTP49hoskinson11selunecraft3src3web14SaveSlotStatus10QuotaError("Could not update world index (storage quota unavailable). Prior save preserved; export this world to a file.");
 var _M0FP49hoskinson11selunecraft3src7browser14dom__id__cache = _M0MP39hoskinson9jenevelle3src17ConnectedDomCache3new();
-var _M0FP49hoskinson11selunecraft3src3web29save__active__world__to__portN3msgS27308 = "Expected save revision is out of contract range (0..=1000000); prior save preserved.";
-var _M0FP49hoskinson11selunecraft3src3web29save__active__world__to__portN3msgS27309 = "Save revision limit (1000000) reached; export this world to a file.";
+var _M0FP49hoskinson11selunecraft3src3web29save__active__world__to__portN3msgS27310 = "Expected save revision is out of contract range (0..=1000000); prior save preserved.";
+var _M0FP49hoskinson11selunecraft3src3web29save__active__world__to__portN3msgS27311 = "Save revision limit (1000000) reached; export this world to a file.";
 var _M0FP49hoskinson11selunecraft3src13audio__kernel28caption__relative__directionN5tupleS15351 = { _0: "nearby", _1: "•" };
 var _M0FP49hoskinson11selunecraft3src13audio__kernel28caption__relative__directionN5tupleS15352 = { _0: "left", _1: "←" };
 var _M0FP49hoskinson11selunecraft3src13audio__kernel28caption__relative__directionN5tupleS15353 = { _0: "right", _1: "→" };
@@ -7184,17 +7184,17 @@ var _M0FP49hoskinson11selunecraft3src3web16boot__idb__storeN6constrS26280 = 2;
 var _M0FP49hoskinson11selunecraft3src3web16boot__idb__storeN6constrS26281 = "idb-legacy-err";
 var _M0FP49hoskinson11selunecraft3src3web16boot__idb__storeN6constrS26282 = new _M0DTPC16option6OptionGOsE4Some(_M0FP49hoskinson11selunecraft3src3web16boot__idb__storeN6constrS26281);
 var _M0FP49hoskinson11selunecraft3src3web16boot__idb__storeN6constrS26283 = "idb-unavailable";
-var _M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN6constrS27062 = new _M0DTP49hoskinson11selunecraft3src3web15WorldStoreError15ValidationError("engine not initialized");
-var _M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN6constrS27063 = new _M0DTPB6ResultGRP49hoskinson11selunecraft3src3web16WorldSaveOutcomeRP49hoskinson11selunecraft3src3web15WorldStoreErrorE3Err(_M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN6constrS27062);
-var _M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN6constrS27064 = new _M0DTP49hoskinson11selunecraft3src3web15WorldStoreError15ValidationError("passive preview session is not armed for save");
+var _M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN6constrS27064 = new _M0DTP49hoskinson11selunecraft3src3web15WorldStoreError15ValidationError("engine not initialized");
 var _M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN6constrS27065 = new _M0DTPB6ResultGRP49hoskinson11selunecraft3src3web16WorldSaveOutcomeRP49hoskinson11selunecraft3src3web15WorldStoreErrorE3Err(_M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN6constrS27064);
-var _M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN3errS27066 = new _M0DTP49hoskinson11selunecraft3src3web15WorldStoreError15ValidationError("save already in progress");
-var _M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN6constrS27067 = new _M0DTPB6ResultGRP49hoskinson11selunecraft3src3web16WorldSaveOutcomeRP49hoskinson11selunecraft3src3web15WorldStoreErrorE3Err(_M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN3errS27066);
-var _M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN6constrS27068 = 1;
-var _M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN6constrS27069 = true;
-var _M0FP49hoskinson11selunecraft3src3web42request__quit__with__commit__check_2einnerN6constrS28088 = false;
-var _M0FP49hoskinson11selunecraft3src3web42request__quit__with__commit__check_2einnerN6constrS28089 = false;
-var _M0FP49hoskinson11selunecraft3src3web42request__quit__with__commit__check_2einnerN6constrS28090 = new _M0DTP49hoskinson11selunecraft3src13menu__widgets7MenuMsg18RequestQuitClicked(true);
+var _M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN6constrS27066 = new _M0DTP49hoskinson11selunecraft3src3web15WorldStoreError15ValidationError("passive preview session is not armed for save");
+var _M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN6constrS27067 = new _M0DTPB6ResultGRP49hoskinson11selunecraft3src3web16WorldSaveOutcomeRP49hoskinson11selunecraft3src3web15WorldStoreErrorE3Err(_M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN6constrS27066);
+var _M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN3errS27068 = new _M0DTP49hoskinson11selunecraft3src3web15WorldStoreError15ValidationError("save already in progress");
+var _M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN6constrS27069 = new _M0DTPB6ResultGRP49hoskinson11selunecraft3src3web16WorldSaveOutcomeRP49hoskinson11selunecraft3src3web15WorldStoreErrorE3Err(_M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN3errS27068);
+var _M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN6constrS27070 = 1;
+var _M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN6constrS27071 = true;
+var _M0FP49hoskinson11selunecraft3src3web42request__quit__with__commit__check_2einnerN6constrS28090 = false;
+var _M0FP49hoskinson11selunecraft3src3web42request__quit__with__commit__check_2einnerN6constrS28091 = false;
+var _M0FP49hoskinson11selunecraft3src3web42request__quit__with__commit__check_2einnerN6constrS28092 = new _M0DTP49hoskinson11selunecraft3src13menu__widgets7MenuMsg18RequestQuitClicked(true);
 var _M0MP49hoskinson11selunecraft3src3web13WorldStoreIdb12delete__slotN6constrS23536 = new _M0DTP49hoskinson11selunecraft3src3web15WorldStoreError15ValidationError("world_id must be non-empty");
 var _M0MP49hoskinson11selunecraft3src3web13WorldStoreIdb12delete__slotN6constrS23537 = new _M0DTPB6ResultGRP49hoskinson11selunecraft3src3web18WorldSlotDirectoryRP49hoskinson11selunecraft3src3web15WorldStoreErrorE3Err(_M0MP49hoskinson11selunecraft3src3web13WorldStoreIdb12delete__slotN6constrS23536);
 var _M0MP49hoskinson11selunecraft3src3web13WorldStoreIdb12delete__slotN6constrS23538 = new _M0DTP39hoskinson9jenevelle3idb6IdbKey9StringKey("directory");
@@ -7228,11 +7228,11 @@ var _M0MP49hoskinson11selunecraft3src3web13WorldStoreIdb12rename__slotN6constrS2
 var _M0MP49hoskinson11selunecraft3src3web13WorldStoreIdb12rename__slotN6constrS23639 = new _M0DTP39hoskinson9jenevelle3idb6IdbKey9StringKey("directory");
 var _M0MP49hoskinson11selunecraft3src3web13WorldStoreIdb12rename__slotN6constrS23640 = new _M0DTP49hoskinson11selunecraft3src3web15WorldStoreError9TxAborted("missing rename result");
 var _M0MP49hoskinson11selunecraft3src3web13WorldStoreIdb12rename__slotN6constrS23641 = new _M0DTPB6ResultGRP49hoskinson11selunecraft3src3web15WorldRecordMetaRP49hoskinson11selunecraft3src3web15WorldStoreErrorE3Err(_M0MP49hoskinson11selunecraft3src3web13WorldStoreIdb12rename__slotN6constrS23640);
-var _M0FP49hoskinson11selunecraft3src3web28rename__world__async_2einnerN6constrS28052 = 3;
-var _M0FP49hoskinson11selunecraft3src3web28rename__world__async_2einnerN6constrS28053 = 3;
-var _M0FP49hoskinson11selunecraft3src3web28rename__world__async_2einnerN6constrS28054 = 1;
+var _M0FP49hoskinson11selunecraft3src3web28rename__world__async_2einnerN6constrS28054 = 3;
+var _M0FP49hoskinson11selunecraft3src3web28rename__world__async_2einnerN6constrS28055 = 3;
+var _M0FP49hoskinson11selunecraft3src3web28rename__world__async_2einnerN6constrS28056 = 1;
 var _M0MP49hoskinson11selunecraft3src5world5World19legacy__world__hashN5primeS16814 = 1099511628211n;
-var _M0FP49hoskinson11selunecraft3src3web34apply__world__snapshot__to__engineN6constrS27208 = new _M0DTPB6ResultGmsE3Err("world snapshot failed Survival Depth state or chunk validation");
+var _M0FP49hoskinson11selunecraft3src3web34apply__world__snapshot__to__engineN6constrS27210 = new _M0DTPB6ResultGmsE3Err("world snapshot failed Survival Depth state or chunk validation");
 var _M0FP49hoskinson11selunecraft3src3web25extract__loaded__snapshotN6constrS23154 = new _M0DTP49hoskinson11selunecraft3src3web15WorldStoreError15ValidationError("unexpected range query result for world_chunks");
 var _M0FP49hoskinson11selunecraft3src3web25extract__loaded__snapshotN6constrS23155 = new _M0DTPB6ResultGRP49hoskinson11selunecraft3src3web13WorldSnapshotRP49hoskinson11selunecraft3src3web15WorldStoreErrorE3Err(_M0FP49hoskinson11selunecraft3src3web25extract__loaded__snapshotN6constrS23154);
 var _M0MP49hoskinson11selunecraft3src3web13WorldStoreIdb11load__worldN6constrS23207 = new _M0DTP49hoskinson11selunecraft3src3web15WorldStoreError11StorageLost("world store connection is closed");
@@ -7250,12 +7250,12 @@ var _M0FP49hoskinson11selunecraft3src13menu__widgets23build__recipe__snapshotN5t
 var _M0FP49hoskinson11selunecraft3src13menu__widgets23build__recipe__snapshotN5tupleS20404 = { _0: "door", _1: "Shelter Enclosure" };
 var _M0FP49hoskinson11selunecraft3src13menu__widgets23build__recipe__snapshotN5tupleS20405 = { _0: "lantern", _1: "Permanent Light Fixture" };
 var _M0FP49hoskinson11selunecraft3src13menu__widgets23build__recipe__snapshotN5tupleS20406 = { _0: "chest", _1: "Expedition Supply Cache" };
-var _M0FP49hoskinson11selunecraft3src3web26load__world__async_2einnerN6constrS27225 = new _M0DTP49hoskinson11selunecraft3src13menu__widgets19AsyncStorageOutcome10LoadFailed("superseded");
-var _M0FP49hoskinson11selunecraft3src3web26load__world__async_2einnerN6constrS27226 = 3;
-var _M0FP49hoskinson11selunecraft3src3web26load__world__async_2einnerN6constrS27227 = 3;
-var _M0FP49hoskinson11selunecraft3src3web26load__world__async_2einnerN6constrS27228 = new _M0DTP49hoskinson11selunecraft3src13menu__widgets19AsyncStorageOutcome10LoadFailed("superseded");
+var _M0FP49hoskinson11selunecraft3src3web26load__world__async_2einnerN6constrS27227 = new _M0DTP49hoskinson11selunecraft3src13menu__widgets19AsyncStorageOutcome10LoadFailed("superseded");
+var _M0FP49hoskinson11selunecraft3src3web26load__world__async_2einnerN6constrS27228 = 3;
 var _M0FP49hoskinson11selunecraft3src3web26load__world__async_2einnerN6constrS27229 = 3;
-var _M0FP49hoskinson11selunecraft3src3web26load__world__async_2einnerN6constrS27230 = 1;
+var _M0FP49hoskinson11selunecraft3src3web26load__world__async_2einnerN6constrS27230 = new _M0DTP49hoskinson11selunecraft3src13menu__widgets19AsyncStorageOutcome10LoadFailed("superseded");
+var _M0FP49hoskinson11selunecraft3src3web26load__world__async_2einnerN6constrS27231 = 3;
+var _M0FP49hoskinson11selunecraft3src3web26load__world__async_2einnerN6constrS27232 = 1;
 var _M0FP49hoskinson11selunecraft3src3web14host__settings = new _M0TPC13ref3RefGRP49hoskinson11selunecraft3src12host__kernel12HostSettingsE(_M0MP49hoskinson11selunecraft3src12host__kernel12HostSettings8defaultsN6recordS19502);
 var _M0MP49hoskinson11selunecraft3src3web13WorldStoreIdb31export__snapshot__bytes_2einnerN6constrS25288 = new _M0DTP49hoskinson11selunecraft3src3web15WorldStoreError15ValidationError("cannot export snapshot with empty world_id or name");
 var _M0MP49hoskinson11selunecraft3src3web13WorldStoreIdb31export__snapshot__bytes_2einnerN6constrS25289 = new _M0DTPB6ResultGRP49hoskinson11selunecraft3src3web17WorldBackupExportRP49hoskinson11selunecraft3src3web15WorldStoreErrorE3Err(_M0MP49hoskinson11selunecraft3src3web13WorldStoreIdb31export__snapshot__bytes_2einnerN6constrS25288);
@@ -7267,10 +7267,10 @@ var _M0FP49hoskinson11selunecraft3src3web28export__world__async_2einnerN6constrS
 var _M0FP49hoskinson11selunecraft3src3web28export__world__async_2einnerN6constrS26601 = 3;
 var _M0FP49hoskinson11selunecraft3src3web28export__world__async_2einnerN6constrS26602 = new _M0DTP49hoskinson11selunecraft3src3web15WorldStoreError15ValidationError("In-memory export rejected: world_id must be non-empty");
 var _M0FP49hoskinson11selunecraft3src3web28export__world__async_2einnerN6constrS26603 = new _M0DTPB6ResultGRP49hoskinson11selunecraft3src3web17WorldBackupExportRP49hoskinson11selunecraft3src3web15WorldStoreErrorE3Err(_M0FP49hoskinson11selunecraft3src3web28export__world__async_2einnerN6constrS26602);
-var _M0FP49hoskinson11selunecraft3src3web20handle__menu__effectN6constrS28226 = false;
-var _M0FP49hoskinson11selunecraft3src3web20handle__menu__effectN6constrS28227 = true;
-var _M0FP49hoskinson11selunecraft3src3web20handle__menu__effectN6constrS28228 = true;
+var _M0FP49hoskinson11selunecraft3src3web20handle__menu__effectN6constrS28228 = false;
 var _M0FP49hoskinson11selunecraft3src3web20handle__menu__effectN6constrS28229 = true;
+var _M0FP49hoskinson11selunecraft3src3web20handle__menu__effectN6constrS28230 = true;
+var _M0FP49hoskinson11selunecraft3src3web20handle__menu__effectN6constrS28231 = true;
 var _M0FP49hoskinson11selunecraft3src13menu__widgets24route__menu__key_2einnerN6constrS20717 = "sc-focus-fallback";
 var _M0FP49hoskinson11selunecraft3src13menu__widgets24route__menu__key_2einnerN6constrS20718 = "sc-focus-fallback";
 var _M0FP49hoskinson11selunecraft3src3web31classify__host__keydown_2einnerN6constrS26549 = new _M0DTP49hoskinson11selunecraft3src3web13HostKeyAction14SwallowInScope(false, false);
@@ -7522,23 +7522,23 @@ var _M0FP49hoskinson11selunecraft3src13menu__widgets16view__menu__rootN5tupleS21
 var _M0FP49hoskinson11selunecraft3src13menu__widgets16view__menu__rootN5tupleS21605 = { _0: "id", _1: "sc-menu-shell" };
 var _M0FP49hoskinson11selunecraft3src13menu__widgets16view__menu__rootN5tupleS21606 = { _0: "class", _1: "sc-menu-shell" };
 var _M0MP49hoskinson11selunecraft3src13menu__widgets14MenuController13mount_2einnerN6constrS21621GRP39hoskinson9jenevelle3src11BrowserHostE = _M0FP49hoskinson11selunecraft3src13menu__widgets19menu__subscriptions;
-var _M0FP49hoskinson11selunecraft3src3web19mount__m2__overlaysN6recordS28276 = new _M0TPC16string10StringView("\"ok\":true", 0, 9);
-var _M0FP49hoskinson11selunecraft3src3web19mount__m2__overlaysN6constrS28277 = true;
-var _M0FP49hoskinson11selunecraft3src3web19mount__m2__overlaysN6constrS28278 = 1;
-var _M0FP49hoskinson11selunecraft3src3web19mount__m2__overlaysN6constrS28279 = 2;
-var _M0FP49hoskinson11selunecraft3src3web19mount__m2__overlaysN5tupleS28280 = { _0: "screen-inventory", _1: "mbt-recipe-journal-inv" };
-var _M0FP49hoskinson11selunecraft3src3web19mount__m2__overlaysN5tupleS28281 = { _0: "screen-crafting", _1: "mbt-recipe-journal-crafting" };
-var _M0FP49hoskinson11selunecraft3src3web19mount__m2__overlaysN5tupleS28282 = { _0: "screen-furnace", _1: "mbt-recipe-journal-furnace" };
-var _M0FP49hoskinson11selunecraft3src3web20mount__shrine__panelN6recordS28333 = new _M0TPC16string10StringView("\"ok\":true", 0, 9);
-var _M0FP49hoskinson11selunecraft3src3web20mount__shrine__panelN6constrS28334 = true;
-var _M0FP49hoskinson11selunecraft3src3web20mount__shrine__panelN6constrS28335 = 2;
-var _M0FP49hoskinson11selunecraft3src3web20mount__shrine__panelN6recordS28336 = new _M0TPC16string10StringView("\"ok\":true", 0, 9);
-var _M0FP49hoskinson11selunecraft3src3web20mount__shrine__panelN6constrS28337 = true;
-var _M0FP49hoskinson11selunecraft3src3web20mount__shrine__panelN6constrS28338 = 2;
-var _M0FP49hoskinson11selunecraft3src3web20mount__shrine__panelN6constrS28339 = 2;
-var _M0FP49hoskinson11selunecraft3src3web20mount__shrine__panelN6recordS28340 = new _M0TPC16string10StringView("\"granted\":true", 0, 14);
-var _M0FP49hoskinson11selunecraft3src3web20mount__shrine__panelN6constrS28341 = true;
-var _M0FP49hoskinson11selunecraft3src3web20mount__shrine__panelN6constrS28342 = 2;
+var _M0FP49hoskinson11selunecraft3src3web19mount__m2__overlaysN6recordS28278 = new _M0TPC16string10StringView("\"ok\":true", 0, 9);
+var _M0FP49hoskinson11selunecraft3src3web19mount__m2__overlaysN6constrS28279 = true;
+var _M0FP49hoskinson11selunecraft3src3web19mount__m2__overlaysN6constrS28280 = 1;
+var _M0FP49hoskinson11selunecraft3src3web19mount__m2__overlaysN6constrS28281 = 2;
+var _M0FP49hoskinson11selunecraft3src3web19mount__m2__overlaysN5tupleS28282 = { _0: "screen-inventory", _1: "mbt-recipe-journal-inv" };
+var _M0FP49hoskinson11selunecraft3src3web19mount__m2__overlaysN5tupleS28283 = { _0: "screen-crafting", _1: "mbt-recipe-journal-crafting" };
+var _M0FP49hoskinson11selunecraft3src3web19mount__m2__overlaysN5tupleS28284 = { _0: "screen-furnace", _1: "mbt-recipe-journal-furnace" };
+var _M0FP49hoskinson11selunecraft3src3web20mount__shrine__panelN6recordS28335 = new _M0TPC16string10StringView("\"ok\":true", 0, 9);
+var _M0FP49hoskinson11selunecraft3src3web20mount__shrine__panelN6constrS28336 = true;
+var _M0FP49hoskinson11selunecraft3src3web20mount__shrine__panelN6constrS28337 = 2;
+var _M0FP49hoskinson11selunecraft3src3web20mount__shrine__panelN6recordS28338 = new _M0TPC16string10StringView("\"ok\":true", 0, 9);
+var _M0FP49hoskinson11selunecraft3src3web20mount__shrine__panelN6constrS28339 = true;
+var _M0FP49hoskinson11selunecraft3src3web20mount__shrine__panelN6constrS28340 = 2;
+var _M0FP49hoskinson11selunecraft3src3web20mount__shrine__panelN6constrS28341 = 2;
+var _M0FP49hoskinson11selunecraft3src3web20mount__shrine__panelN6recordS28342 = new _M0TPC16string10StringView("\"granted\":true", 0, 14);
+var _M0FP49hoskinson11selunecraft3src3web20mount__shrine__panelN6constrS28343 = true;
+var _M0FP49hoskinson11selunecraft3src3web20mount__shrine__panelN6constrS28344 = 2;
 var _M0MP49hoskinson11selunecraft3src3web13WorldStoreIdb17with__world__lockN6constrS22969GRP49hoskinson11selunecraft3src3web18WorldImportOutcomeE = new _M0DTP49hoskinson11selunecraft3src3web15WorldStoreError11StorageLost("world store connection is closed");
 var _M0MP49hoskinson11selunecraft3src3web13WorldStoreIdb17with__world__lockN6constrS22970GRP49hoskinson11selunecraft3src3web18WorldImportOutcomeE = new _M0DTPB6ResultGRP49hoskinson11selunecraft3src3web18WorldImportOutcomeRP49hoskinson11selunecraft3src3web15WorldStoreErrorE3Err(_M0MP49hoskinson11selunecraft3src3web13WorldStoreIdb17with__world__lockN6constrS22969GRP49hoskinson11selunecraft3src3web18WorldImportOutcomeE);
 var _M0MP49hoskinson11selunecraft3src3web13WorldStoreIdb17with__world__lockN6constrS22971GRP49hoskinson11selunecraft3src3web18WorldImportOutcomeE = new _M0DTP49hoskinson11selunecraft3src3web15WorldStoreError9TxAborted("lock released without transaction outcome");
@@ -7592,44 +7592,44 @@ var _M0MP49hoskinson11selunecraft3src3web13WorldStoreIdb29import__world__backup_
 var _M0MP49hoskinson11selunecraft3src3web13WorldStoreIdb29import__world__backup_2einnerN6constrS25506 = new _M0DTPB6ResultGRPB5ArrayGRP39hoskinson9jenevelle3idb6TxStepERP39hoskinson9jenevelle3idb8IdbErrorE3Err(_M0MP49hoskinson11selunecraft3src3web13WorldStoreIdb29import__world__backup_2einnerN6constrS25505);
 var _M0MP49hoskinson11selunecraft3src3web13WorldStoreIdb29import__world__backup_2einnerN6constrS25507 = new _M0DTP49hoskinson11selunecraft3src3web15WorldStoreError9TxAborted("missing import outcome");
 var _M0MP49hoskinson11selunecraft3src3web13WorldStoreIdb29import__world__backup_2einnerN6constrS25508 = new _M0DTPB6ResultGRP49hoskinson11selunecraft3src3web18WorldImportOutcomeRP49hoskinson11selunecraft3src3web15WorldStoreErrorE3Err(_M0MP49hoskinson11selunecraft3src3web13WorldStoreIdb29import__world__backup_2einnerN6constrS25507);
-var _M0FP49hoskinson11selunecraft3src3web35import__world__bytes__async_2einnerN6constrS27286 = 3;
-var _M0FP49hoskinson11selunecraft3src3web35import__world__bytes__async_2einnerN6constrS27287 = 3;
-var _M0FP49hoskinson11selunecraft3src3web35import__world__bytes__async_2einnerN6constrS27288 = 1;
-var _M0FP49hoskinson11selunecraft3src3web35import__world__bytes__async_2einnerN6constrS27289 = false;
-var _M0FP49hoskinson11selunecraft3src3web24open__named__menu__modalN6constrS28013 = "sc-focus-fallback";
-var _M0FP49hoskinson11selunecraft3src3web24open__named__menu__modalN6constrS28014 = "sc-focus-fallback";
-var _M0FP49hoskinson11selunecraft3src3web31handle__launcher__exit__requestN6constrS27141 = true;
-var _M0FP49hoskinson11selunecraft3src3web31handle__launcher__exit__requestN6constrS27142 = false;
+var _M0FP49hoskinson11selunecraft3src3web35import__world__bytes__async_2einnerN6constrS27288 = 3;
+var _M0FP49hoskinson11selunecraft3src3web35import__world__bytes__async_2einnerN6constrS27289 = 3;
+var _M0FP49hoskinson11selunecraft3src3web35import__world__bytes__async_2einnerN6constrS27290 = 1;
+var _M0FP49hoskinson11selunecraft3src3web35import__world__bytes__async_2einnerN6constrS27291 = false;
+var _M0FP49hoskinson11selunecraft3src3web24open__named__menu__modalN6constrS28015 = "sc-focus-fallback";
+var _M0FP49hoskinson11selunecraft3src3web24open__named__menu__modalN6constrS28016 = "sc-focus-fallback";
 var _M0FP49hoskinson11selunecraft3src3web31handle__launcher__exit__requestN6constrS27143 = true;
-var _M0FP49hoskinson11selunecraft3src3web36resume__active__world__async_2einnerN6constrS28103 = 3;
-var _M0FP49hoskinson11selunecraft3src3web36resume__active__world__async_2einnerN6constrS28104 = 3;
-var _M0FP49hoskinson11selunecraft3src3web36resume__active__world__async_2einnerN3errS28105 = new _M0DTP49hoskinson11selunecraft3src3web15WorldStoreError8NotFound("no saved world in IndexedDB");
-var _M0FP49hoskinson11selunecraft3src3web36resume__active__world__async_2einnerN6constrS28106 = 0;
-var _M0FP49hoskinson11selunecraft3src3web36resume__active__world__async_2einnerN6constrS28107 = new _M0DTPB6ResultGRP49hoskinson11selunecraft3src3web16WorldLoadOutcomeRP49hoskinson11selunecraft3src3web15WorldStoreErrorE3Err(_M0FP49hoskinson11selunecraft3src3web36resume__active__world__async_2einnerN3errS28105);
-var _M0FP49hoskinson11selunecraft3src3web36resume__active__world__async_2einnerN6constrS28108 = true;
+var _M0FP49hoskinson11selunecraft3src3web31handle__launcher__exit__requestN6constrS27144 = false;
+var _M0FP49hoskinson11selunecraft3src3web31handle__launcher__exit__requestN6constrS27145 = true;
+var _M0FP49hoskinson11selunecraft3src3web36resume__active__world__async_2einnerN6constrS28105 = 3;
+var _M0FP49hoskinson11selunecraft3src3web36resume__active__world__async_2einnerN6constrS28106 = 3;
+var _M0FP49hoskinson11selunecraft3src3web36resume__active__world__async_2einnerN3errS28107 = new _M0DTP49hoskinson11selunecraft3src3web15WorldStoreError8NotFound("no saved world in IndexedDB");
+var _M0FP49hoskinson11selunecraft3src3web36resume__active__world__async_2einnerN6constrS28108 = 0;
+var _M0FP49hoskinson11selunecraft3src3web36resume__active__world__async_2einnerN6constrS28109 = new _M0DTPB6ResultGRP49hoskinson11selunecraft3src3web16WorldLoadOutcomeRP49hoskinson11selunecraft3src3web15WorldStoreErrorE3Err(_M0FP49hoskinson11selunecraft3src3web36resume__active__world__async_2einnerN3errS28107);
+var _M0FP49hoskinson11selunecraft3src3web36resume__active__world__async_2einnerN6constrS28110 = true;
 var _M0FP49hoskinson11selunecraft3src3web40read__world__slot__snapshot__from__indexN6recordS25854 = new _M0TPC16string10StringView("selunecraft-save/2", 0, 18);
 var _M0FP49hoskinson11selunecraft3src3web40read__world__slot__snapshot__from__indexN6recordS25855 = new _M0TPC16string10StringView("selunecraft-save/2", 0, 18);
-var _M0FP49hoskinson11selunecraft3src3web25mount__world__list__panelN6constrS28373 = "sc-btn-worlds";
-var _M0FP49hoskinson11selunecraft3src3web25mount__world__list__panelN6constrS28374 = "sc-focus-fallback";
-var _M0FP49hoskinson11selunecraft3src3web25mount__world__list__panelN6constrS28375 = true;
-var _M0FP49hoskinson11selunecraft3src3web25mount__world__list__panelN6constrS28376 = true;
+var _M0FP49hoskinson11selunecraft3src3web25mount__world__list__panelN6constrS28375 = "sc-btn-worlds";
+var _M0FP49hoskinson11selunecraft3src3web25mount__world__list__panelN6constrS28376 = "sc-focus-fallback";
+var _M0FP49hoskinson11selunecraft3src3web25mount__world__list__panelN6constrS28377 = true;
+var _M0FP49hoskinson11selunecraft3src3web25mount__world__list__panelN6constrS28378 = true;
 var _M0FP39hoskinson9jenevelle3src17host__id__counter = _M0MPC13ref3Ref3RefGiE(1);
-var _M0FP49hoskinson11selunecraft3src3web19browser__host__bootN6constrS28411 = true;
-var _M0FP49hoskinson11selunecraft3src3web19browser__host__bootN6constrS28412 = false;
-var _M0FP49hoskinson11selunecraft3src3web19browser__host__bootN6constrS28413 = "idb-storage-lost";
-var _M0FP49hoskinson11selunecraft3src3web19browser__host__bootN6constrS28414 = true;
-var _M0FP49hoskinson11selunecraft3src3web19browser__host__bootN6constrS28415 = true;
+var _M0FP49hoskinson11selunecraft3src3web19browser__host__bootN6constrS28413 = true;
+var _M0FP49hoskinson11selunecraft3src3web19browser__host__bootN6constrS28414 = false;
+var _M0FP49hoskinson11selunecraft3src3web19browser__host__bootN6constrS28415 = "idb-storage-lost";
 var _M0FP49hoskinson11selunecraft3src3web19browser__host__bootN6constrS28416 = true;
 var _M0FP49hoskinson11selunecraft3src3web19browser__host__bootN6constrS28417 = true;
 var _M0FP49hoskinson11selunecraft3src3web19browser__host__bootN6constrS28418 = true;
-var _M0FP49hoskinson11selunecraft3src3web19browser__host__bootN6constrS28419 = new _M0DTP49hoskinson11selunecraft3src13menu__widgets7MenuMsg10TickToasts(500);
-var _M0FP49hoskinson11selunecraft3src3web21expose__host__bridgesN6constrS28541 = "sc-inv-slot-0";
-var _M0FP49hoskinson11selunecraft3src3web21expose__host__bridgesN6constrS28542 = new _M0DTP49hoskinson11selunecraft3src13menu__widgets7MenuMsg28InventoryOverlayStateChanged(true, _M0FP49hoskinson11selunecraft3src3web21expose__host__bridgesN6constrS28541);
+var _M0FP49hoskinson11selunecraft3src3web19browser__host__bootN6constrS28419 = true;
+var _M0FP49hoskinson11selunecraft3src3web19browser__host__bootN6constrS28420 = true;
+var _M0FP49hoskinson11selunecraft3src3web19browser__host__bootN6constrS28421 = new _M0DTP49hoskinson11selunecraft3src13menu__widgets7MenuMsg10TickToasts(500);
+var _M0FP49hoskinson11selunecraft3src3web21expose__host__bridgesN6constrS28543 = "sc-inv-slot-0";
+var _M0FP49hoskinson11selunecraft3src3web21expose__host__bridgesN6constrS28544 = new _M0DTP49hoskinson11selunecraft3src13menu__widgets7MenuMsg28InventoryOverlayStateChanged(true, _M0FP49hoskinson11selunecraft3src3web21expose__host__bridgesN6constrS28543);
 var _M0FP49hoskinson11selunecraft3src3web15gear__instances = $make_array_len_and_init(19, _M0FP49hoskinson11selunecraft3src3web18cached__empty__f32);
-var _M0MP49hoskinson11selunecraft3src3web11EngineState23place__prospector__campN6constrS28791 = new _M0DTP49hoskinson11selunecraft3src8survival4Slot5Stack(34, 6, 0);
-var _M0MP49hoskinson11selunecraft3src3web11EngineState23place__prospector__campN6constrS28792 = new _M0DTP49hoskinson11selunecraft3src8survival4Slot5Stack(31, 2, 0);
-var _M0MP49hoskinson11selunecraft3src3web11EngineState23place__prospector__campN6constrS28793 = new _M0DTP49hoskinson11selunecraft3src8survival4Slot5Stack(30, 4, 0);
-var _M0MP49hoskinson11selunecraft3src3web11EngineState23place__prospector__campN6constrS28794 = new _M0DTP49hoskinson11selunecraft3src8survival4Slot5Stack(42, 2, 0);
+var _M0MP49hoskinson11selunecraft3src3web11EngineState23place__prospector__campN6constrS28793 = new _M0DTP49hoskinson11selunecraft3src8survival4Slot5Stack(34, 6, 0);
+var _M0MP49hoskinson11selunecraft3src3web11EngineState23place__prospector__campN6constrS28794 = new _M0DTP49hoskinson11selunecraft3src8survival4Slot5Stack(31, 2, 0);
+var _M0MP49hoskinson11selunecraft3src3web11EngineState23place__prospector__campN6constrS28795 = new _M0DTP49hoskinson11selunecraft3src8survival4Slot5Stack(30, 4, 0);
+var _M0MP49hoskinson11selunecraft3src3web11EngineState23place__prospector__campN6constrS28796 = new _M0DTP49hoskinson11selunecraft3src8survival4Slot5Stack(42, 2, 0);
 var _M0MP49hoskinson11selunecraft3src5world5World24place__expedition__sitesN5tupleS17030 = { _0: -3, _1: -3 };
 var _M0MP49hoskinson11selunecraft3src5world5World24place__expedition__sitesN5tupleS17031 = { _0: 3, _1: -3 };
 var _M0MP49hoskinson11selunecraft3src5world5World24place__expedition__sitesN5tupleS17032 = { _0: -3, _1: 3 };
@@ -7638,13 +7638,13 @@ var _M0MP49hoskinson11selunecraft3src5world5World24place__expedition__sitesN5tup
 var _M0MP49hoskinson11selunecraft3src5world5World24place__expedition__sitesN5tupleS17035 = { _0: 2, _1: -2 };
 var _M0MP49hoskinson11selunecraft3src5world5World24place__expedition__sitesN5tupleS17036 = { _0: -2, _1: 2 };
 var _M0MP49hoskinson11selunecraft3src5world5World24place__expedition__sitesN5tupleS17037 = { _0: 2, _1: 2 };
-var _M0FP49hoskinson11selunecraft3src3web35player__eye__sky__light__and__coverN5tupleS29301 = { _0: 15, _1: false };
-var _M0FP49hoskinson11selunecraft3src3web20selected__slot__infoN5tupleS29341 = { _0: 0, _1: "Hand", _2: "", _3: 0, _4: 0, _5: 0 };
-var _M0FP49hoskinson11selunecraft3src3web25supporting__ground__blockN5tupleS29351 = { _0: -0.28, _1: -0.28 };
-var _M0FP49hoskinson11selunecraft3src3web25supporting__ground__blockN5tupleS29352 = { _0: 0.28, _1: -0.28 };
-var _M0FP49hoskinson11selunecraft3src3web25supporting__ground__blockN5tupleS29353 = { _0: -0.28, _1: 0.28 };
-var _M0FP49hoskinson11selunecraft3src3web25supporting__ground__blockN5tupleS29354 = { _0: 0.28, _1: 0.28 };
-var _M0FP49hoskinson11selunecraft3src3web25serialize__hud__with__rayN5tupleS29370 = { _0: "none", _1: "" };
+var _M0FP49hoskinson11selunecraft3src3web35player__eye__sky__light__and__coverN5tupleS29303 = { _0: 15, _1: false };
+var _M0FP49hoskinson11selunecraft3src3web20selected__slot__infoN5tupleS29343 = { _0: 0, _1: "Hand", _2: "", _3: 0, _4: 0, _5: 0 };
+var _M0FP49hoskinson11selunecraft3src3web25supporting__ground__blockN5tupleS29353 = { _0: -0.28, _1: -0.28 };
+var _M0FP49hoskinson11selunecraft3src3web25supporting__ground__blockN5tupleS29354 = { _0: 0.28, _1: -0.28 };
+var _M0FP49hoskinson11selunecraft3src3web25supporting__ground__blockN5tupleS29355 = { _0: -0.28, _1: 0.28 };
+var _M0FP49hoskinson11selunecraft3src3web25supporting__ground__blockN5tupleS29356 = { _0: 0.28, _1: 0.28 };
+var _M0FP49hoskinson11selunecraft3src3web25serialize__hud__with__rayN5tupleS29372 = { _0: "none", _1: "" };
 var _M0FP49hoskinson11selunecraft3src7physics27compute__water__exit__boostN5tupleS17573 = { _0: 0, _1: false };
 var _M0FP49hoskinson11selunecraft3src7physics27compute__water__exit__boostN5tupleS17574 = { _0: 0, _1: false };
 var _M0FP49hoskinson11selunecraft3src7physics27compute__water__exit__boostN5tupleS17575 = { _0: 0, _1: false };
@@ -7960,54 +7960,54 @@ var _M0FP49hoskinson11selunecraft3src3web14ui__vm__engine = new _M0TPC13ref3RefG
 var _M0FP49hoskinson11selunecraft3src6ui__vm18diff__view__modelsN6recordS20225 = new _M0TP49hoskinson11selunecraft3src6ui__vm12UiDirtyFlags(1023, true, true, true, true, 511, true, true, true, true, true, true, true);
 var _M0FP49hoskinson11selunecraft3src6ui__vm22compute__death__screenN6recordS20204 = new _M0TP49hoskinson11selunecraft3src6ui__vm13DeathScreenVm(false, "");
 var _M0FP49hoskinson11selunecraft3src6ui__vm24compute__durability__barN6recordS20106 = new _M0TP49hoskinson11selunecraft3src6ui__vm15DurabilityBarVm(false, 0, 0, "0%", 2, "#FF758F");
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30476 = { _0: 1.004, _1: 0, _2: 0 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30477 = { _0: 1.004, _1: 1, _2: 0 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30478 = { _0: 1.004, _1: 1, _2: 1 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30479 = { _0: 1.004, _1: 0, _2: 1 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30480 = { _0: -0.004, _1: 0, _2: 1 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30481 = { _0: -0.004, _1: 1, _2: 1 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30482 = { _0: -0.004, _1: 1, _2: 0 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30483 = { _0: -0.004, _1: 0, _2: 0 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30484 = { _0: 0, _1: 1.004, _2: 0 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30485 = { _0: 1, _1: 1.004, _2: 0 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30486 = { _0: 1, _1: 1.004, _2: 1 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30487 = { _0: 0, _1: 1.004, _2: 1 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30488 = { _0: 0, _1: -0.004, _2: 1 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30489 = { _0: 1, _1: -0.004, _2: 1 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30490 = { _0: 1, _1: -0.004, _2: 0 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30491 = { _0: 0, _1: -0.004, _2: 0 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30492 = { _0: 0, _1: 0, _2: 1.004 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30493 = { _0: 1, _1: 0, _2: 1.004 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30494 = { _0: 1, _1: 1, _2: 1.004 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30495 = { _0: 0, _1: 1, _2: 1.004 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30496 = { _0: 1, _1: 0, _2: -0.004 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30497 = { _0: 0, _1: 0, _2: -0.004 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30498 = { _0: 0, _1: 1, _2: -0.004 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30499 = { _0: 1, _1: 1, _2: -0.004 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30500 = { _0: -0.0025, _1: 1.0025, _2: 1.0025, _3: 0, _4: 1 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30501 = { _0: 1.0025, _1: 1.0025, _2: 1.0025, _3: 1, _4: 1 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30502 = { _0: 1.0025, _1: 1.0025, _2: -0.0025, _3: 1, _4: 0 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30503 = { _0: -0.0025, _1: 1.0025, _2: -0.0025, _3: 0, _4: 0 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30504 = { _0: -0.0025, _1: -0.0025, _2: -0.0025, _3: 0, _4: 0 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30505 = { _0: 1.0025, _1: -0.0025, _2: -0.0025, _3: 1, _4: 0 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30506 = { _0: 1.0025, _1: -0.0025, _2: 1.0025, _3: 1, _4: 1 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30507 = { _0: -0.0025, _1: -0.0025, _2: 1.0025, _3: 0, _4: 1 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30508 = { _0: 1.0025, _1: -0.0025, _2: 1.0025, _3: 0, _4: 1 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30509 = { _0: 1.0025, _1: -0.0025, _2: -0.0025, _3: 1, _4: 1 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30510 = { _0: 1.0025, _1: 1.0025, _2: -0.0025, _3: 1, _4: 0 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30511 = { _0: 1.0025, _1: 1.0025, _2: 1.0025, _3: 0, _4: 0 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30512 = { _0: -0.0025, _1: -0.0025, _2: -0.0025, _3: 0, _4: 1 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30513 = { _0: -0.0025, _1: -0.0025, _2: 1.0025, _3: 1, _4: 1 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30514 = { _0: -0.0025, _1: 1.0025, _2: 1.0025, _3: 1, _4: 0 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30515 = { _0: -0.0025, _1: 1.0025, _2: -0.0025, _3: 0, _4: 0 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30516 = { _0: -0.0025, _1: -0.0025, _2: 1.0025, _3: 0, _4: 1 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30517 = { _0: 1.0025, _1: -0.0025, _2: 1.0025, _3: 1, _4: 1 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30518 = { _0: 1.0025, _1: 1.0025, _2: 1.0025, _3: 1, _4: 0 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30519 = { _0: -0.0025, _1: 1.0025, _2: 1.0025, _3: 0, _4: 0 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30520 = { _0: 1.0025, _1: -0.0025, _2: -0.0025, _3: 0, _4: 1 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30521 = { _0: -0.0025, _1: -0.0025, _2: -0.0025, _3: 1, _4: 1 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30522 = { _0: -0.0025, _1: 1.0025, _2: -0.0025, _3: 1, _4: 0 };
-var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30523 = { _0: 1.0025, _1: 1.0025, _2: -0.0025, _3: 0, _4: 0 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30478 = { _0: 1.004, _1: 0, _2: 0 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30479 = { _0: 1.004, _1: 1, _2: 0 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30480 = { _0: 1.004, _1: 1, _2: 1 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30481 = { _0: 1.004, _1: 0, _2: 1 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30482 = { _0: -0.004, _1: 0, _2: 1 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30483 = { _0: -0.004, _1: 1, _2: 1 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30484 = { _0: -0.004, _1: 1, _2: 0 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30485 = { _0: -0.004, _1: 0, _2: 0 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30486 = { _0: 0, _1: 1.004, _2: 0 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30487 = { _0: 1, _1: 1.004, _2: 0 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30488 = { _0: 1, _1: 1.004, _2: 1 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30489 = { _0: 0, _1: 1.004, _2: 1 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30490 = { _0: 0, _1: -0.004, _2: 1 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30491 = { _0: 1, _1: -0.004, _2: 1 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30492 = { _0: 1, _1: -0.004, _2: 0 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30493 = { _0: 0, _1: -0.004, _2: 0 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30494 = { _0: 0, _1: 0, _2: 1.004 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30495 = { _0: 1, _1: 0, _2: 1.004 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30496 = { _0: 1, _1: 1, _2: 1.004 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30497 = { _0: 0, _1: 1, _2: 1.004 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30498 = { _0: 1, _1: 0, _2: -0.004 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30499 = { _0: 0, _1: 0, _2: -0.004 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30500 = { _0: 0, _1: 1, _2: -0.004 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30501 = { _0: 1, _1: 1, _2: -0.004 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30502 = { _0: -0.0025, _1: 1.0025, _2: 1.0025, _3: 0, _4: 1 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30503 = { _0: 1.0025, _1: 1.0025, _2: 1.0025, _3: 1, _4: 1 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30504 = { _0: 1.0025, _1: 1.0025, _2: -0.0025, _3: 1, _4: 0 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30505 = { _0: -0.0025, _1: 1.0025, _2: -0.0025, _3: 0, _4: 0 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30506 = { _0: -0.0025, _1: -0.0025, _2: -0.0025, _3: 0, _4: 0 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30507 = { _0: 1.0025, _1: -0.0025, _2: -0.0025, _3: 1, _4: 0 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30508 = { _0: 1.0025, _1: -0.0025, _2: 1.0025, _3: 1, _4: 1 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30509 = { _0: -0.0025, _1: -0.0025, _2: 1.0025, _3: 0, _4: 1 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30510 = { _0: 1.0025, _1: -0.0025, _2: 1.0025, _3: 0, _4: 1 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30511 = { _0: 1.0025, _1: -0.0025, _2: -0.0025, _3: 1, _4: 1 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30512 = { _0: 1.0025, _1: 1.0025, _2: -0.0025, _3: 1, _4: 0 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30513 = { _0: 1.0025, _1: 1.0025, _2: 1.0025, _3: 0, _4: 0 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30514 = { _0: -0.0025, _1: -0.0025, _2: -0.0025, _3: 0, _4: 1 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30515 = { _0: -0.0025, _1: -0.0025, _2: 1.0025, _3: 1, _4: 1 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30516 = { _0: -0.0025, _1: 1.0025, _2: 1.0025, _3: 1, _4: 0 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30517 = { _0: -0.0025, _1: 1.0025, _2: -0.0025, _3: 0, _4: 0 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30518 = { _0: -0.0025, _1: -0.0025, _2: 1.0025, _3: 0, _4: 1 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30519 = { _0: 1.0025, _1: -0.0025, _2: 1.0025, _3: 1, _4: 1 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30520 = { _0: 1.0025, _1: 1.0025, _2: 1.0025, _3: 1, _4: 0 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30521 = { _0: -0.0025, _1: 1.0025, _2: 1.0025, _3: 0, _4: 0 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30522 = { _0: 1.0025, _1: -0.0025, _2: -0.0025, _3: 0, _4: 1 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30523 = { _0: -0.0025, _1: -0.0025, _2: -0.0025, _3: 1, _4: 1 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30524 = { _0: -0.0025, _1: 1.0025, _2: -0.0025, _3: 1, _4: 0 };
+var _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30525 = { _0: 1.0025, _1: 1.0025, _2: -0.0025, _3: 0, _4: 0 };
 var _M0FP49hoskinson11selunecraft3src3web18mob__pack__scratch = _M0MPC15array5Array13Array_2einnerGfE(512);
 var _M0FP49hoskinson11selunecraft3src3web20last__mob__inst__buf = new _M0TPC13ref3RefGRP49hoskinson11selunecraft3src3web10Float32BufE(_M0FP49hoskinson11selunecraft3src3web18cached__empty__f32);
 var _M0FP49hoskinson11selunecraft3src3web19item__pack__scratch = _M0MPC15array5Array13Array_2einnerGfE(256);
@@ -62703,38 +62703,38 @@ function _M0MP49hoskinson11selunecraft3src11render__sky16SkyFrameUniforms14pack_
   }
   return out;
 }
-function _M0IP49hoskinson11selunecraft3src3web15ProspectorStagePB2Eq5equal(_x_4905, _x_4906) {
-  switch (_x_4905) {
+function _M0IP49hoskinson11selunecraft3src3web15ProspectorStagePB2Eq5equal(_x_4907, _x_4908) {
+  switch (_x_4907) {
     case 0: {
-      if (_x_4906 === 0) {
+      if (_x_4908 === 0) {
         return true;
       } else {
         return false;
       }
     }
     case 1: {
-      if (_x_4906 === 1) {
+      if (_x_4908 === 1) {
         return true;
       } else {
         return false;
       }
     }
     case 2: {
-      if (_x_4906 === 2) {
+      if (_x_4908 === 2) {
         return true;
       } else {
         return false;
       }
     }
     case 3: {
-      if (_x_4906 === 3) {
+      if (_x_4908 === 3) {
         return true;
       } else {
         return false;
       }
     }
     default: {
-      if (_x_4906 === 4) {
+      if (_x_4908 === 4) {
         return true;
       } else {
         return false;
@@ -63800,8 +63800,8 @@ function _M0MP49hoskinson11selunecraft3src3web13WorldStoreIdb14note__revision(se
   }
 }
 function _M0MP49hoskinson11selunecraft3src3web13WorldStoreIdb17with__world__lockN6finishS22968GRP49hoskinson11selunecraft3src3web18WorldImportOutcomeE(_env, r) {
-  const on_done = _env._1;
-  const settled = _env._0;
+  const settled = _env._1;
+  const on_done = _env._0;
   if (!settled.val) {
     settled.val = true;
     on_done(r);
@@ -63818,7 +63818,7 @@ function _M0MP49hoskinson11selunecraft3src3web13WorldStoreIdb17with__world__lock
   const settled = new _M0TPC13ref3RefGbE(false);
   const body_result = new _M0TPC13ref3RefGORPB6ResultGRP49hoskinson11selunecraft3src3web18WorldImportOutcomeRP49hoskinson11selunecraft3src3web15WorldStoreErrorEE(undefined);
   const tx_abort = new _M0TPC13ref3RefGORP39hoskinson9jenevelle3src11AbortHandleE(undefined);
-  const _env = { _0: settled, _1: on_done };
+  const _env = { _0: on_done, _1: settled };
   const _tmp = self.port;
   const lock_abort = _tmp.method_table.method_6(_tmp.self, self.lock_name, (release) => {
     const handle = run_body((res) => {
@@ -76195,6 +76195,8 @@ function _M0FP49hoskinson11selunecraft3src3web39prepare__world__save__request__b
   const changed_chunks = new _M0TPB5ArrayGRP49hoskinson11selunecraft3src3web16WorldChunkRecordE([], 0);
   const work_idx = new _M0TPC13ref3RefGiE(0);
   const work_voxel_idx = new _M0TPC13ref3RefGiE(0);
+  const cur_world_cgen = new _M0TPC13ref3RefGiE(-1);
+  const cur_dirty_cgen = new _M0TPC13ref3RefGiE(-1);
   const cur_chunk_hash = new _M0TPC13ref3RefGmE(14695981039346656037n);
   const cur_chunk_edits = new _M0TPC13ref3RefGiE(0);
   const voxel_edits_ref = new _M0TPC13ref3RefGiE(is_incremental ? _M0FP49hoskinson11selunecraft3src3web30committed__voxel__edits__count.val : 0);
@@ -76387,7 +76389,28 @@ function _M0FP49hoskinson11selunecraft3src3web39prepare__world__save__request__b
         }
         const ch = _bind$4.buf[c];
         const chunk_t0 = _M0FP49hoskinson11selunecraft3src7browser7now__ms();
+        let _tmp;
+        if (work_voxel_idx.val > 0) {
+          let _tmp$2;
+          const _tmp$3 = cur.world.chunk_edit_gen;
+          if ((c >>> 0 < _tmp$3.length ? _tmp$3[c] : $oob()) !== cur_world_cgen.val) {
+            _tmp$2 = true;
+          } else {
+            _tmp$2 = (c >>> 0 < _M0FP49hoskinson11selunecraft3src3web17dirty__chunk__gen.length ? _M0FP49hoskinson11selunecraft3src3web17dirty__chunk__gen[c] : $oob()) !== cur_dirty_cgen.val;
+          }
+          _tmp = _tmp$2;
+        } else {
+          _tmp = false;
+        }
+        if (_tmp) {
+          work_voxel_idx.val = 0;
+          cur_chunk_hash.val = 14695981039346656037n;
+          cur_chunk_edits.val = 0;
+        }
         if (work_voxel_idx.val === 0) {
+          const _tmp$2 = cur.world.chunk_edit_gen;
+          cur_world_cgen.val = c >>> 0 < _tmp$2.length ? _tmp$2[c] : $oob();
+          cur_dirty_cgen.val = c >>> 0 < _M0FP49hoskinson11selunecraft3src3web17dirty__chunk__gen.length ? _M0FP49hoskinson11selunecraft3src3web17dirty__chunk__gen[c] : $oob();
           cur_chunk_hash.val = 14695981039346656037n;
           cur_chunk_edits.val = 0;
         }
@@ -76406,26 +76429,26 @@ function _M0FP49hoskinson11selunecraft3src3web39prepare__world__save__request__b
             }
             const base_ch = _bind$6.buf[c];
             let slice_edits = 0;
-            let _tmp = v_start;
+            let _tmp$2 = v_start;
             while (true) {
-              const i = _tmp;
+              const i = _tmp$2;
               if (i < v_end) {
-                let _tmp$2;
-                const _tmp$3 = ch.blocks;
-                const _tmp$4 = i >>> 0 < _tmp$3.length ? _tmp$3[i] : $oob();
-                const _tmp$5 = base_ch.blocks;
-                if (_tmp$4 !== (i >>> 0 < _tmp$5.length ? _tmp$5[i] : $oob())) {
-                  _tmp$2 = true;
+                let _tmp$3;
+                const _tmp$4 = ch.blocks;
+                const _tmp$5 = i >>> 0 < _tmp$4.length ? _tmp$4[i] : $oob();
+                const _tmp$6 = base_ch.blocks;
+                if (_tmp$5 !== (i >>> 0 < _tmp$6.length ? _tmp$6[i] : $oob())) {
+                  _tmp$3 = true;
                 } else {
-                  const _tmp$6 = ch.meta;
-                  const _tmp$7 = i >>> 0 < _tmp$6.length ? _tmp$6[i] : $oob();
-                  const _tmp$8 = base_ch.meta;
-                  _tmp$2 = _tmp$7 !== (i >>> 0 < _tmp$8.length ? _tmp$8[i] : $oob());
+                  const _tmp$7 = ch.meta;
+                  const _tmp$8 = i >>> 0 < _tmp$7.length ? _tmp$7[i] : $oob();
+                  const _tmp$9 = base_ch.meta;
+                  _tmp$3 = _tmp$8 !== (i >>> 0 < _tmp$9.length ? _tmp$9[i] : $oob());
                 }
-                if (_tmp$2) {
+                if (_tmp$3) {
                   slice_edits = slice_edits + 1 | 0;
                 }
-                _tmp = i + 1 | 0;
+                _tmp$2 = i + 1 | 0;
                 continue;
               } else {
                 break;
@@ -76436,24 +76459,37 @@ function _M0FP49hoskinson11selunecraft3src3web39prepare__world__save__request__b
         }
         work_voxel_idx.val = v_end;
         if (work_voxel_idx.val >= 12288) {
-          const ch_hash = cur_chunk_hash.val;
-          if (c >>> 0 < next_chunk_hashes.length) {
-            next_chunk_hashes[c] = ch_hash;
+          let _tmp$2;
+          const _tmp$3 = cur.world.chunk_edit_gen;
+          if ((c >>> 0 < _tmp$3.length ? _tmp$3[c] : $oob()) !== cur_world_cgen.val) {
+            _tmp$2 = true;
           } else {
-            $oob();
+            _tmp$2 = (c >>> 0 < _M0FP49hoskinson11selunecraft3src3web17dirty__chunk__gen.length ? _M0FP49hoskinson11selunecraft3src3web17dirty__chunk__gen[c] : $oob()) !== cur_dirty_cgen.val;
           }
-          if (is_incremental) {
-            if (BigInt.asUintN(64, ch_hash) !== BigInt.asUintN(64, c >>> 0 < _M0FP49hoskinson11selunecraft3src3web24committed__chunk__hashes.length ? _M0FP49hoskinson11selunecraft3src3web24committed__chunk__hashes[c] : $oob())) {
-              _M0MPC15array5Array4pushGURP49hoskinson11selunecraft3src8survival6ItemIdiEE(changed_chunks, new _M0TP49hoskinson11selunecraft3src3web16WorldChunkRecord(ch.cx, ch.cz, _M0FP49hoskinson11selunecraft3src3web21encode__chunk__binary(ch)));
-            }
+          if (_tmp$2) {
+            work_voxel_idx.val = 0;
+            cur_chunk_hash.val = 14695981039346656037n;
+            cur_chunk_edits.val = 0;
           } else {
-            voxel_edits_ref.val = voxel_edits_ref.val + cur_chunk_edits.val | 0;
-            if (cur_chunk_edits.val > 0) {
-              _M0MPC15array5Array4pushGURP49hoskinson11selunecraft3src8survival6ItemIdiEE(changed_chunks, new _M0TP49hoskinson11selunecraft3src3web16WorldChunkRecord(ch.cx, ch.cz, _M0FP49hoskinson11selunecraft3src3web21encode__chunk__binary(ch)));
+            const ch_hash = cur_chunk_hash.val;
+            if (c >>> 0 < next_chunk_hashes.length) {
+              next_chunk_hashes[c] = ch_hash;
+            } else {
+              $oob();
             }
+            if (is_incremental) {
+              if (BigInt.asUintN(64, ch_hash) !== BigInt.asUintN(64, c >>> 0 < _M0FP49hoskinson11selunecraft3src3web24committed__chunk__hashes.length ? _M0FP49hoskinson11selunecraft3src3web24committed__chunk__hashes[c] : $oob())) {
+                _M0MPC15array5Array4pushGURP49hoskinson11selunecraft3src8survival6ItemIdiEE(changed_chunks, new _M0TP49hoskinson11selunecraft3src3web16WorldChunkRecord(ch.cx, ch.cz, _M0FP49hoskinson11selunecraft3src3web21encode__chunk__binary(ch)));
+              }
+            } else {
+              voxel_edits_ref.val = voxel_edits_ref.val + cur_chunk_edits.val | 0;
+              if (cur_chunk_edits.val > 0) {
+                _M0MPC15array5Array4pushGURP49hoskinson11selunecraft3src8survival6ItemIdiEE(changed_chunks, new _M0TP49hoskinson11selunecraft3src3web16WorldChunkRecord(ch.cx, ch.cz, _M0FP49hoskinson11selunecraft3src3web21encode__chunk__binary(ch)));
+              }
+            }
+            work_voxel_idx.val = 0;
+            work_idx.val = work_idx.val + 1 | 0;
           }
-          work_voxel_idx.val = 0;
-          work_idx.val = work_idx.val + 1 | 0;
         }
         done_in_slice = done_in_slice + 1 | 0;
         const chunk_dt_us = _M0MPC16double6Double7to__int((_M0FP49hoskinson11selunecraft3src7browser7now__ms() - chunk_t0) * 1000);
@@ -76592,18 +76628,18 @@ function _M0FP49hoskinson11selunecraft3src3web39prepare__world__save__request__b
   };
   step_slice();
 }
-function _M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN8completeS27061(on_done, res) {
+function _M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN8completeS27063(on_done, res) {
   on_done(res);
   _M0FP49hoskinson11selunecraft3src3web20flush__save__waiters(res);
 }
 function _M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einner(silent, force, immediate, request_id, expected_rev_override, on_done) {
   const _bind$2 = _M0FP49hoskinson11selunecraft3src3web13engine__state.val;
   if (_bind$2 === undefined) {
-    _M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN8completeS27061(on_done, _M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN6constrS27063);
+    _M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN8completeS27063(on_done, _M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN6constrS27065);
     return undefined;
   }
   if (!force && !_M0FP49hoskinson11selunecraft3src7browser25host__is__session__active()) {
-    _M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN8completeS27061(on_done, _M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN6constrS27065);
+    _M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN8completeS27063(on_done, _M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN6constrS27067);
     return undefined;
   }
   if (_M0FP49hoskinson11selunecraft3src3web19idb__save__inflight.val) {
@@ -76613,8 +76649,8 @@ function _M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einn
       return undefined;
     }
     const wid = _M0FP49hoskinson11selunecraft3src3web20get__or__init__state().world_id;
-    _M0FP49hoskinson11selunecraft3src3web21notify__save__failure(wid, request_id, silent, _M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN3errS27066);
-    on_done(_M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN6constrS27067);
+    _M0FP49hoskinson11selunecraft3src3web21notify__save__failure(wid, request_id, silent, _M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN3errS27068);
+    on_done(_M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN6constrS27069);
     return undefined;
   }
   _M0FP49hoskinson11selunecraft3src3web16with__idb__store((sres) => {
@@ -76631,7 +76667,7 @@ function _M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einn
         wid = _st.world_id;
       }
       _M0FP49hoskinson11selunecraft3src3web21notify__save__failure(wid, request_id, silent, _e);
-      _M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN8completeS27061(on_done, new _M0DTPB6ResultGRP49hoskinson11selunecraft3src3web16WorldSaveOutcomeRP49hoskinson11selunecraft3src3web15WorldStoreErrorE3Err(_e));
+      _M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN8completeS27063(on_done, new _M0DTPB6ResultGRP49hoskinson11selunecraft3src3web16WorldSaveOutcomeRP49hoskinson11selunecraft3src3web15WorldStoreErrorE3Err(_e));
       return;
     } else {
       const _Ok = sres;
@@ -76652,7 +76688,7 @@ function _M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einn
           const _err = _Err._0;
           _M0FP49hoskinson11selunecraft3src3web19idb__save__inflight.val = false;
           _M0FP49hoskinson11selunecraft3src3web27pending__followup__autosave.val = false;
-          _M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN8completeS27061(on_done, new _M0DTPB6ResultGRP49hoskinson11selunecraft3src3web16WorldSaveOutcomeRP49hoskinson11selunecraft3src3web15WorldStoreErrorE3Err(_err));
+          _M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN8completeS27063(on_done, new _M0DTPB6ResultGRP49hoskinson11selunecraft3src3web16WorldSaveOutcomeRP49hoskinson11selunecraft3src3web15WorldStoreErrorE3Err(_err));
           return;
         } else {
           const _Ok$2 = prep_res;
@@ -76792,18 +76828,18 @@ function _M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einn
                       const _cur = _Some;
                       wname = _cur.world_name;
                     }
-                    _M0FP49hoskinson11selunecraft3src3web20enqueue__host__toast(`Saved ${wname} (rev ${_M0MPC13int3Int18to__string_2einner(_outcome.committed_rev, 10)})`, _M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN6constrS27068, undefined, new _M0DTPC16option6OptionGOsE4Some(`save-ok-${_outcome.world_id}-${_M0MPC13int3Int18to__string_2einner(_outcome.committed_rev, 10)}`));
+                    _M0FP49hoskinson11selunecraft3src3web20enqueue__host__toast(`Saved ${wname} (rev ${_M0MPC13int3Int18to__string_2einner(_outcome.committed_rev, 10)})`, _M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN6constrS27070, undefined, new _M0DTPC16option6OptionGOsE4Some(`save-ok-${_outcome.world_id}-${_M0MPC13int3Int18to__string_2einner(_outcome.committed_rev, 10)}`));
                   }
                 } else {
                   const _Some = request_id;
                   const _rid = _Some;
                   _M0FP49hoskinson11selunecraft3src3web19dispatch__menu__msg(new _M0DTP49hoskinson11selunecraft3src13menu__widgets7MenuMsg21AsyncStorageCompleted(_rid, _outcome.world_id, new _M0DTP49hoskinson11selunecraft3src13menu__widgets19AsyncStorageOutcome13SaveSucceeded(_outcome.committed_rev)));
                 }
-                _M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN8completeS27061(on_done, new _M0DTPB6ResultGRP49hoskinson11selunecraft3src3web16WorldSaveOutcomeRP49hoskinson11selunecraft3src3web15WorldStoreErrorE2Ok(_outcome));
+                _M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN8completeS27063(on_done, new _M0DTPB6ResultGRP49hoskinson11selunecraft3src3web16WorldSaveOutcomeRP49hoskinson11selunecraft3src3web15WorldStoreErrorE2Ok(_outcome));
                 if (_M0FP49hoskinson11selunecraft3src3web27pending__followup__autosave.val || silent && edited_during_save.val) {
                   _M0FP49hoskinson11selunecraft3src3web27pending__followup__autosave.val = false;
                   if (_M0FP49hoskinson11selunecraft3src7browser25host__is__session__active() && (edited_during_save.val || _M0FP49hoskinson11selunecraft3src3web34active__world__has__unsaved__edits())) {
-                    _M0FP49hoskinson11selunecraft3src3web26save__active__world__async(_M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN6constrS27069, -1, -1, _M0DTPC16option6OptionGOiE4None__, _M0DTPC16option6OptionGOiE4None__, undefined);
+                    _M0FP49hoskinson11selunecraft3src3web26save__active__world__async(_M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN6constrS27071, -1, -1, _M0DTPC16option6OptionGOiE4None__, _M0DTPC16option6OptionGOiE4None__, undefined);
                     return;
                   } else {
                     return;
@@ -76818,7 +76854,7 @@ function _M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einn
               const _err = _Err._0;
               _M0FP49hoskinson11selunecraft3src3web27pending__followup__autosave.val = false;
               _M0FP49hoskinson11selunecraft3src3web21notify__save__failure(req.meta.id, request_id, silent, _err);
-              _M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN8completeS27061(on_done, new _M0DTPB6ResultGRP49hoskinson11selunecraft3src3web16WorldSaveOutcomeRP49hoskinson11selunecraft3src3web15WorldStoreErrorE3Err(_err));
+              _M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einnerN8completeS27063(on_done, new _M0DTPB6ResultGRP49hoskinson11selunecraft3src3web16WorldSaveOutcomeRP49hoskinson11selunecraft3src3web15WorldStoreErrorE3Err(_err));
               return;
             }
           });
@@ -76857,14 +76893,14 @@ function _M0FP49hoskinson11selunecraft3src3web26save__active__world__async(silen
   }
   _M0FP49hoskinson11selunecraft3src3web34save__active__world__async_2einner(silent, force, immediate, request_id, expected_rev_override, on_done);
 }
-function _M0FP49hoskinson11selunecraft3src3web31handle__launcher__exit__requestN17flush__or__finishS27140(_env) {
+function _M0FP49hoskinson11selunecraft3src3web31handle__launcher__exit__requestN17flush__or__finishS27142(_env) {
   const st = _env._1;
   const on_done = _env._0;
   if (!_M0FP49hoskinson11selunecraft3src3web34active__world__has__unsaved__edits() && st.save_rev > 0) {
     on_done(true, st.save_rev, "");
     return undefined;
   }
-  _M0FP49hoskinson11selunecraft3src3web26save__active__world__async(_M0FP49hoskinson11selunecraft3src3web31handle__launcher__exit__requestN6constrS27141, _M0FP49hoskinson11selunecraft3src3web31handle__launcher__exit__requestN6constrS27142, _M0FP49hoskinson11selunecraft3src3web31handle__launcher__exit__requestN6constrS27143, _M0DTPC16option6OptionGOiE4None__, _M0DTPC16option6OptionGOiE4None__, (res) => {
+  _M0FP49hoskinson11selunecraft3src3web26save__active__world__async(_M0FP49hoskinson11selunecraft3src3web31handle__launcher__exit__requestN6constrS27143, _M0FP49hoskinson11selunecraft3src3web31handle__launcher__exit__requestN6constrS27144, _M0FP49hoskinson11selunecraft3src3web31handle__launcher__exit__requestN6constrS27145, _M0DTPC16option6OptionGOiE4None__, _M0DTPC16option6OptionGOiE4None__, (res) => {
     if (res.$tag === 1) {
       const _Ok = res;
       const _outcome = _Ok._0;
@@ -76954,7 +76990,7 @@ function _M0FP49hoskinson11selunecraft3src3web31handle__launcher__exit__request(
         const _Ok = res;
         const _outcome = _Ok._0;
         if (_M0FP49hoskinson11selunecraft3src3web34active__world__has__unsaved__edits()) {
-          _M0FP49hoskinson11selunecraft3src3web31handle__launcher__exit__requestN17flush__or__finishS27140(_env);
+          _M0FP49hoskinson11selunecraft3src3web31handle__launcher__exit__requestN17flush__or__finishS27142(_env);
           return;
         } else {
           on_done(true, _outcome.committed_rev, "");
@@ -76964,7 +77000,7 @@ function _M0FP49hoskinson11selunecraft3src3web31handle__launcher__exit__request(
     });
     return undefined;
   }
-  _M0FP49hoskinson11selunecraft3src3web31handle__launcher__exit__requestN17flush__or__finishS27140(_env);
+  _M0FP49hoskinson11selunecraft3src3web31handle__launcher__exit__requestN17flush__or__finishS27142(_env);
 }
 function _M0FP49hoskinson11selunecraft3src3web27begin__guarded__load__token(request_id) {
   const mount_gen = _M0FP49hoskinson11selunecraft3src3web16host__mount__gen.val;
@@ -77098,7 +77134,7 @@ function _M0FP49hoskinson11selunecraft3src3web42sync__menu__recipe__snapshot__fr
 function _M0FP49hoskinson11selunecraft3src3web34apply__world__snapshot__to__engine(snapshot) {
   const _bind$2 = _M0FP49hoskinson11selunecraft3src3web31decode__engine__state__internal(snapshot.state_json, snapshot.chunks);
   if (_bind$2 === undefined) {
-    return _M0FP49hoskinson11selunecraft3src3web34apply__world__snapshot__to__engineN6constrS27208;
+    return _M0FP49hoskinson11selunecraft3src3web34apply__world__snapshot__to__engineN6constrS27210;
   } else {
     const _Some = _bind$2;
     const _st = _Some;
@@ -77132,10 +77168,10 @@ function _M0FP49hoskinson11selunecraft3src3web35try__apply__guarded__load__snaps
     return new _M0DTPB6ResultGmRP49hoskinson11selunecraft3src3web15WorldStoreErrorE3Err(new _M0DTP49hoskinson11selunecraft3src3web15WorldStoreError15ValidationError(_reason));
   }
 }
-function _M0FP49hoskinson11selunecraft3src3web26load__world__async_2einnerN19handle__stale__dropS27224(_env) {
-  const request_id = _env._3;
-  const world_id = _env._2;
-  const _mount_gen = _env._1;
+function _M0FP49hoskinson11selunecraft3src3web26load__world__async_2einnerN19handle__stale__dropS27226(_env) {
+  const _mount_gen = _env._3;
+  const request_id = _env._2;
+  const world_id = _env._1;
   const on_done = _env._0;
   _M0FP49hoskinson11selunecraft3src3web27host__stale__loads__dropped.val = _M0FP49hoskinson11selunecraft3src3web27host__stale__loads__dropped.val + 1 | 0;
   if (_M0FP49hoskinson11selunecraft3src3web16host__mount__gen.val === _mount_gen) {
@@ -77143,7 +77179,7 @@ function _M0FP49hoskinson11selunecraft3src3web26load__world__async_2einnerN19han
     } else {
       const _Some = request_id;
       const _rid = _Some;
-      _M0FP49hoskinson11selunecraft3src3web19dispatch__menu__msg(new _M0DTP49hoskinson11selunecraft3src13menu__widgets7MenuMsg21AsyncStorageCompleted(_rid, world_id, _M0FP49hoskinson11selunecraft3src3web26load__world__async_2einnerN6constrS27225));
+      _M0FP49hoskinson11selunecraft3src3web19dispatch__menu__msg(new _M0DTP49hoskinson11selunecraft3src13menu__widgets7MenuMsg21AsyncStorageCompleted(_rid, world_id, _M0FP49hoskinson11selunecraft3src3web26load__world__async_2einnerN6constrS27227));
     }
   }
   on_done(new _M0DTPB6ResultGRP49hoskinson11selunecraft3src3web16WorldLoadOutcomeRP49hoskinson11selunecraft3src3web15WorldStoreErrorE3Err(_M0DTP49hoskinson11selunecraft3src3web15WorldStoreError9Cancelled__));
@@ -77152,10 +77188,10 @@ function _M0FP49hoskinson11selunecraft3src3web26load__world__async_2einner(world
   const _bind$2 = _M0FP49hoskinson11selunecraft3src3web27begin__guarded__load__token(request_id);
   const _mount_gen = _bind$2._0;
   const _my_seq = _bind$2._1;
-  const _env = { _0: on_done, _1: _mount_gen, _2: world_id, _3: request_id };
+  const _env = { _0: on_done, _1: world_id, _2: request_id, _3: _mount_gen };
   _M0FP49hoskinson11selunecraft3src3web16with__idb__store((sres) => {
     if (!_M0FP49hoskinson11selunecraft3src3web26is__guarded__load__current(_mount_gen, _my_seq, request_id)) {
-      _M0FP49hoskinson11selunecraft3src3web26load__world__async_2einnerN19handle__stale__dropS27224(_env);
+      _M0FP49hoskinson11selunecraft3src3web26load__world__async_2einnerN19handle__stale__dropS27226(_env);
       return undefined;
     }
     if (sres.$tag === 0) {
@@ -77167,7 +77203,7 @@ function _M0FP49hoskinson11selunecraft3src3web26load__world__async_2einner(world
         _M0FP49hoskinson11selunecraft3src7browser25host__exit__pointer__lock();
       }
       if (request_id === undefined) {
-        _M0FP49hoskinson11selunecraft3src3web20enqueue__host__toast(_M0FP49hoskinson11selunecraft3src3web27format__world__store__error(_e), _M0FP49hoskinson11selunecraft3src3web26load__world__async_2einnerN6constrS27226, undefined, _M0DTPC16option6OptionGOsE4None__);
+        _M0FP49hoskinson11selunecraft3src3web20enqueue__host__toast(_M0FP49hoskinson11selunecraft3src3web27format__world__store__error(_e), _M0FP49hoskinson11selunecraft3src3web26load__world__async_2einnerN6constrS27228, undefined, _M0DTPC16option6OptionGOsE4None__);
       } else {
         const _Some = request_id;
         const _rid = _Some;
@@ -77180,7 +77216,7 @@ function _M0FP49hoskinson11selunecraft3src3web26load__world__async_2einner(world
       const _store = _Ok._0;
       _M0MP49hoskinson11selunecraft3src3web13WorldStoreIdb11load__world(_store, world_id, (res) => {
         if (!_M0FP49hoskinson11selunecraft3src3web26is__guarded__load__current(_mount_gen, _my_seq, request_id)) {
-          _M0FP49hoskinson11selunecraft3src3web26load__world__async_2einnerN19handle__stale__dropS27224(_env);
+          _M0FP49hoskinson11selunecraft3src3web26load__world__async_2einnerN19handle__stale__dropS27226(_env);
           return undefined;
         }
         if (res.$tag === 0) {
@@ -77192,7 +77228,7 @@ function _M0FP49hoskinson11selunecraft3src3web26load__world__async_2einner(world
             _M0FP49hoskinson11selunecraft3src7browser25host__exit__pointer__lock();
           }
           if (request_id === undefined) {
-            _M0FP49hoskinson11selunecraft3src3web20enqueue__host__toast(_M0FP49hoskinson11selunecraft3src3web27format__world__store__error(_e), _M0FP49hoskinson11selunecraft3src3web26load__world__async_2einnerN6constrS27227, undefined, _M0DTPC16option6OptionGOsE4None__);
+            _M0FP49hoskinson11selunecraft3src3web20enqueue__host__toast(_M0FP49hoskinson11selunecraft3src3web27format__world__store__error(_e), _M0FP49hoskinson11selunecraft3src3web26load__world__async_2einnerN6constrS27229, undefined, _M0DTPC16option6OptionGOsE4None__);
           } else {
             const _Some = request_id;
             const _rid = _Some;
@@ -77213,7 +77249,7 @@ function _M0FP49hoskinson11selunecraft3src3web26load__world__async_2einner(world
                 } else {
                   const _Some = request_id;
                   const _rid = _Some;
-                  _M0FP49hoskinson11selunecraft3src3web19dispatch__menu__msg(new _M0DTP49hoskinson11selunecraft3src13menu__widgets7MenuMsg21AsyncStorageCompleted(_rid, world_id, _M0FP49hoskinson11selunecraft3src3web26load__world__async_2einnerN6constrS27228));
+                  _M0FP49hoskinson11selunecraft3src3web19dispatch__menu__msg(new _M0DTP49hoskinson11selunecraft3src13menu__widgets7MenuMsg21AsyncStorageCompleted(_rid, world_id, _M0FP49hoskinson11selunecraft3src3web26load__world__async_2einnerN6constrS27230));
                 }
               }
               on_done(new _M0DTPB6ResultGRP49hoskinson11selunecraft3src3web16WorldLoadOutcomeRP49hoskinson11selunecraft3src3web15WorldStoreErrorE3Err(_M0DTP49hoskinson11selunecraft3src3web15WorldStoreError9Cancelled__));
@@ -77224,7 +77260,7 @@ function _M0FP49hoskinson11selunecraft3src3web26load__world__async_2einner(world
                 _M0FP49hoskinson11selunecraft3src7browser25host__exit__pointer__lock();
               }
               if (request_id === undefined) {
-                _M0FP49hoskinson11selunecraft3src3web20enqueue__host__toast(`Failed to apply world snapshot: ${reason}`, _M0FP49hoskinson11selunecraft3src3web26load__world__async_2einnerN6constrS27229, undefined, _M0DTPC16option6OptionGOsE4None__);
+                _M0FP49hoskinson11selunecraft3src3web20enqueue__host__toast(`Failed to apply world snapshot: ${reason}`, _M0FP49hoskinson11selunecraft3src3web26load__world__async_2einnerN6constrS27231, undefined, _M0DTPC16option6OptionGOsE4None__);
               } else {
                 const _Some = request_id;
                 const _rid = _Some;
@@ -77248,7 +77284,7 @@ function _M0FP49hoskinson11selunecraft3src3web26load__world__async_2einner(world
             _M0FP49hoskinson11selunecraft3src3web41sync__menu__world__slots__from__directory();
             _M0FP49hoskinson11selunecraft3src3web42sync__menu__recipe__snapshot__from__engine();
             if (request_id === undefined) {
-              _M0FP49hoskinson11selunecraft3src3web20enqueue__host__toast(`Loaded ${_loaded.snapshot.meta.name} (rev ${_M0MPC13int3Int18to__string_2einner(_loaded.snapshot.meta.rev, 10)})`, _M0FP49hoskinson11selunecraft3src3web26load__world__async_2einnerN6constrS27230, undefined, new _M0DTPC16option6OptionGOsE4Some(`load-ok-${world_id}-${_M0MPC13int3Int18to__string_2einner(_loaded.snapshot.meta.rev, 10)}`));
+              _M0FP49hoskinson11selunecraft3src3web20enqueue__host__toast(`Loaded ${_loaded.snapshot.meta.name} (rev ${_M0MPC13int3Int18to__string_2einner(_loaded.snapshot.meta.rev, 10)})`, _M0FP49hoskinson11selunecraft3src3web26load__world__async_2einnerN6constrS27232, undefined, new _M0DTPC16option6OptionGOsE4Some(`load-ok-${world_id}-${_M0MPC13int3Int18to__string_2einner(_loaded.snapshot.meta.rev, 10)}`));
             } else {
               const _Some = request_id;
               const _rid = _Some;
@@ -77291,7 +77327,7 @@ function _M0FP49hoskinson11selunecraft3src3web35import__world__bytes__async_2ein
     if (sres.$tag === 0) {
       const _Err = sres;
       const _e = _Err._0;
-      _M0FP49hoskinson11selunecraft3src3web20enqueue__host__toast(_M0FP49hoskinson11selunecraft3src3web27format__world__store__error(_e), _M0FP49hoskinson11selunecraft3src3web35import__world__bytes__async_2einnerN6constrS27286, undefined, _M0DTPC16option6OptionGOsE4None__);
+      _M0FP49hoskinson11selunecraft3src3web20enqueue__host__toast(_M0FP49hoskinson11selunecraft3src3web27format__world__store__error(_e), _M0FP49hoskinson11selunecraft3src3web35import__world__bytes__async_2einnerN6constrS27288, undefined, _M0DTPC16option6OptionGOsE4None__);
       on_done(new _M0DTPB6ResultGRP49hoskinson11selunecraft3src3web18WorldImportOutcomeRP49hoskinson11selunecraft3src3web15WorldStoreErrorE3Err(_e));
       return;
     } else {
@@ -77301,16 +77337,16 @@ function _M0FP49hoskinson11selunecraft3src3web35import__world__bytes__async_2ein
         if (res.$tag === 0) {
           const _Err = res;
           const _e = _Err._0;
-          _M0FP49hoskinson11selunecraft3src3web20enqueue__host__toast(_M0FP49hoskinson11selunecraft3src3web27format__world__store__error(_e), _M0FP49hoskinson11selunecraft3src3web35import__world__bytes__async_2einnerN6constrS27287, undefined, _M0DTPC16option6OptionGOsE4None__);
+          _M0FP49hoskinson11selunecraft3src3web20enqueue__host__toast(_M0FP49hoskinson11selunecraft3src3web27format__world__store__error(_e), _M0FP49hoskinson11selunecraft3src3web35import__world__bytes__async_2einnerN6constrS27289, undefined, _M0DTPC16option6OptionGOsE4None__);
           on_done(new _M0DTPB6ResultGRP49hoskinson11selunecraft3src3web18WorldImportOutcomeRP49hoskinson11selunecraft3src3web15WorldStoreErrorE3Err(_e));
           return;
         } else {
           const _Ok$2 = res;
           const _outcome = _Ok$2._0;
           _M0FP49hoskinson11selunecraft3src3web35refresh__idb__directory__and__quota(_store, () => {
-            _M0FP49hoskinson11selunecraft3src3web20enqueue__host__toast(`Imported ${_outcome.world_name} (${_outcome.source_format}, rev ${_M0MPC13int3Int18to__string_2einner(_outcome.committed_rev, 10)})`, _M0FP49hoskinson11selunecraft3src3web35import__world__bytes__async_2einnerN6constrS27288, undefined, new _M0DTPC16option6OptionGOsE4Some(`import-ok-${_outcome.world_id}-${_M0MPC13int3Int18to__string_2einner(_outcome.committed_rev, 10)}`));
+            _M0FP49hoskinson11selunecraft3src3web20enqueue__host__toast(`Imported ${_outcome.world_name} (${_outcome.source_format}, rev ${_M0MPC13int3Int18to__string_2einner(_outcome.committed_rev, 10)})`, _M0FP49hoskinson11selunecraft3src3web35import__world__bytes__async_2einnerN6constrS27290, undefined, new _M0DTPC16option6OptionGOsE4Some(`import-ok-${_outcome.world_id}-${_M0MPC13int3Int18to__string_2einner(_outcome.committed_rev, 10)}`));
             if (load_after) {
-              _M0FP49hoskinson11selunecraft3src3web18load__world__async(_outcome.world_id, _M0FP49hoskinson11selunecraft3src3web35import__world__bytes__async_2einnerN6constrS27289, _M0DTPC16option6OptionGOiE4None__, (_discard_) => {
+              _M0FP49hoskinson11selunecraft3src3web18load__world__async(_outcome.world_id, _M0FP49hoskinson11selunecraft3src3web35import__world__bytes__async_2einnerN6constrS27291, _M0DTPC16option6OptionGOiE4None__, (_discard_) => {
                 on_done(new _M0DTPB6ResultGRP49hoskinson11selunecraft3src3web18WorldImportOutcomeRP49hoskinson11selunecraft3src3web15WorldStoreErrorE2Ok(_outcome));
               });
               return;
@@ -77340,10 +77376,10 @@ function _M0FP49hoskinson11selunecraft3src3web29save__active__world__to__port(po
     check_rev = _Some;
   }
   if (check_rev < 0 || check_rev > 1000000) {
-    st.hud_message = _M0FP49hoskinson11selunecraft3src3web29save__active__world__to__portN3msgS27308;
+    st.hud_message = _M0FP49hoskinson11selunecraft3src3web29save__active__world__to__portN3msgS27310;
     st.hud_message_seq = st.hud_message_seq + 1 | 0;
     st.hud_message_ms = 2500;
-    return new _M0DTP49hoskinson11selunecraft3src3web14SaveSlotStatus9RaceError(_M0FP49hoskinson11selunecraft3src3web29save__active__world__to__portN3msgS27308);
+    return new _M0DTP49hoskinson11selunecraft3src3web14SaveSlotStatus9RaceError(_M0FP49hoskinson11selunecraft3src3web29save__active__world__to__portN3msgS27310);
   }
   const idx_before = _M0FP49hoskinson11selunecraft3src3web31load__or__migrate__world__index(port);
   const existing_pos = _M0FP49hoskinson11selunecraft3src3web17index__find__slot(idx_before, st.world_id);
@@ -77362,10 +77398,10 @@ function _M0FP49hoskinson11selunecraft3src3web29save__active__world__to__port(po
     target_rev = 1;
   }
   if (target_rev > 1000000) {
-    st.hud_message = _M0FP49hoskinson11selunecraft3src3web29save__active__world__to__portN3msgS27309;
+    st.hud_message = _M0FP49hoskinson11selunecraft3src3web29save__active__world__to__portN3msgS27311;
     st.hud_message_seq = st.hud_message_seq + 1 | 0;
     st.hud_message_ms = 2500;
-    return new _M0DTP49hoskinson11selunecraft3src3web14SaveSlotStatus9RaceError(_M0FP49hoskinson11selunecraft3src3web29save__active__world__to__portN3msgS27309);
+    return new _M0DTP49hoskinson11selunecraft3src3web14SaveSlotStatus9RaceError(_M0FP49hoskinson11selunecraft3src3web29save__active__world__to__portN3msgS27311);
   }
   st.save_rev = target_rev;
   const payload = _M0FP49hoskinson11selunecraft3src3web8mc__save();
@@ -80123,8 +80159,8 @@ function _M0FP49hoskinson11selunecraft3src3web24open__named__menu__modal(kind_sl
       _M0FP49hoskinson11selunecraft3src3web42sync__menu__recipe__snapshot__from__engine();
     }
     const opener = _M0FP49hoskinson11selunecraft3src7browser19active__element__id();
-    const opener_ref = opener.length > 0 ? opener : _M0FP49hoskinson11selunecraft3src3web24open__named__menu__modalN6constrS28013;
-    _M0FP49hoskinson11selunecraft3src3web19dispatch__menu__msg(new _M0DTP49hoskinson11selunecraft3src13menu__widgets7MenuMsg9OpenModal(_kind, opener_ref, _M0FP49hoskinson11selunecraft3src3web24open__named__menu__modalN6constrS28014));
+    const opener_ref = opener.length > 0 ? opener : _M0FP49hoskinson11selunecraft3src3web24open__named__menu__modalN6constrS28015;
+    _M0FP49hoskinson11selunecraft3src3web19dispatch__menu__msg(new _M0DTP49hoskinson11selunecraft3src13menu__widgets7MenuMsg9OpenModal(_kind, opener_ref, _M0FP49hoskinson11selunecraft3src3web24open__named__menu__modalN6constrS28016));
     return;
   }
 }
@@ -80229,7 +80265,7 @@ function _M0FP49hoskinson11selunecraft3src3web28rename__world__async_2einner(wor
       const _Err = sres;
       const _e = _Err._0;
       if (request_id === undefined) {
-        _M0FP49hoskinson11selunecraft3src3web20enqueue__host__toast(_M0FP49hoskinson11selunecraft3src3web27format__world__store__error(_e), _M0FP49hoskinson11selunecraft3src3web28rename__world__async_2einnerN6constrS28052, undefined, _M0DTPC16option6OptionGOsE4None__);
+        _M0FP49hoskinson11selunecraft3src3web20enqueue__host__toast(_M0FP49hoskinson11selunecraft3src3web27format__world__store__error(_e), _M0FP49hoskinson11selunecraft3src3web28rename__world__async_2einnerN6constrS28054, undefined, _M0DTPC16option6OptionGOsE4None__);
       } else {
         const _Some = request_id;
         const _rid = _Some;
@@ -80246,7 +80282,7 @@ function _M0FP49hoskinson11selunecraft3src3web28rename__world__async_2einner(wor
           const _Err = res;
           const _e = _Err._0;
           if (request_id === undefined) {
-            _M0FP49hoskinson11selunecraft3src3web20enqueue__host__toast(_M0FP49hoskinson11selunecraft3src3web27format__world__store__error(_e), _M0FP49hoskinson11selunecraft3src3web28rename__world__async_2einnerN6constrS28053, undefined, _M0DTPC16option6OptionGOsE4None__);
+            _M0FP49hoskinson11selunecraft3src3web20enqueue__host__toast(_M0FP49hoskinson11selunecraft3src3web27format__world__store__error(_e), _M0FP49hoskinson11selunecraft3src3web28rename__world__async_2einnerN6constrS28055, undefined, _M0DTPC16option6OptionGOsE4None__);
           } else {
             const _Some = request_id;
             const _rid = _Some;
@@ -80270,7 +80306,7 @@ function _M0FP49hoskinson11selunecraft3src3web28rename__world__async_2einner(wor
           }
           _M0FP49hoskinson11selunecraft3src3web35refresh__idb__directory__and__quota(_store, () => {
             if (request_id === undefined) {
-              _M0FP49hoskinson11selunecraft3src3web20enqueue__host__toast(`Renamed world to ${_meta.name}`, _M0FP49hoskinson11selunecraft3src3web28rename__world__async_2einnerN6constrS28054, undefined, _M0DTPC16option6OptionGOsE4None__);
+              _M0FP49hoskinson11selunecraft3src3web20enqueue__host__toast(`Renamed world to ${_meta.name}`, _M0FP49hoskinson11selunecraft3src3web28rename__world__async_2einnerN6constrS28056, undefined, _M0DTPC16option6OptionGOsE4None__);
             } else {
               const _Some = request_id;
               const _rid = _Some;
@@ -80311,7 +80347,7 @@ function _M0FP49hoskinson11selunecraft3src3web42request__quit__with__commit__che
     on_done(true, "quit_to_title");
     return undefined;
   }
-  _M0FP49hoskinson11selunecraft3src3web26save__active__world__async(_M0FP49hoskinson11selunecraft3src3web42request__quit__with__commit__check_2einnerN6constrS28088, _M0FP49hoskinson11selunecraft3src3web42request__quit__with__commit__check_2einnerN6constrS28089, -1, _M0DTPC16option6OptionGOiE4None__, _M0DTPC16option6OptionGOiE4None__, (res) => {
+  _M0FP49hoskinson11selunecraft3src3web26save__active__world__async(_M0FP49hoskinson11selunecraft3src3web42request__quit__with__commit__check_2einnerN6constrS28090, _M0FP49hoskinson11selunecraft3src3web42request__quit__with__commit__check_2einnerN6constrS28091, -1, _M0DTPC16option6OptionGOiE4None__, _M0DTPC16option6OptionGOiE4None__, (res) => {
     if (res.$tag === 1) {
       _M0FP49hoskinson11selunecraft3src3web19dispatch__menu__msg(_M0DTP49hoskinson11selunecraft3src13menu__widgets7MenuMsg14CloseAllModals__);
       _M0FP49hoskinson11selunecraft3src7browser26host__show__pause__overlay(true);
@@ -80321,7 +80357,7 @@ function _M0FP49hoskinson11selunecraft3src3web42request__quit__with__commit__che
       const _Err = res;
       const _err = _Err._0;
       const reason = _M0FP49hoskinson11selunecraft3src3web27format__world__store__error(_err);
-      _M0FP49hoskinson11selunecraft3src3web19dispatch__menu__msg(_M0FP49hoskinson11selunecraft3src3web42request__quit__with__commit__check_2einnerN6constrS28090);
+      _M0FP49hoskinson11selunecraft3src3web19dispatch__menu__msg(_M0FP49hoskinson11selunecraft3src3web42request__quit__with__commit__check_2einnerN6constrS28092);
       on_done(false, reason);
       return;
     }
@@ -80356,7 +80392,7 @@ function _M0FP49hoskinson11selunecraft3src3web36resume__active__world__async_2ei
       if (!_M0FP49hoskinson11selunecraft3src7browser17host__is__playing()) {
         _M0FP49hoskinson11selunecraft3src7browser25host__exit__pointer__lock();
       }
-      _M0FP49hoskinson11selunecraft3src3web20enqueue__host__toast(_M0FP49hoskinson11selunecraft3src3web27format__world__store__error(_e), _M0FP49hoskinson11selunecraft3src3web36resume__active__world__async_2einnerN6constrS28103, undefined, _M0DTPC16option6OptionGOsE4None__);
+      _M0FP49hoskinson11selunecraft3src3web20enqueue__host__toast(_M0FP49hoskinson11selunecraft3src3web27format__world__store__error(_e), _M0FP49hoskinson11selunecraft3src3web36resume__active__world__async_2einnerN6constrS28105, undefined, _M0DTPC16option6OptionGOsE4None__);
       on_done(new _M0DTPB6ResultGRP49hoskinson11selunecraft3src3web16WorldLoadOutcomeRP49hoskinson11selunecraft3src3web15WorldStoreErrorE3Err(_e));
       return;
     } else {
@@ -80376,7 +80412,7 @@ function _M0FP49hoskinson11selunecraft3src3web36resume__active__world__async_2ei
           if (!_M0FP49hoskinson11selunecraft3src7browser17host__is__playing()) {
             _M0FP49hoskinson11selunecraft3src7browser25host__exit__pointer__lock();
           }
-          _M0FP49hoskinson11selunecraft3src3web20enqueue__host__toast(_M0FP49hoskinson11selunecraft3src3web27format__world__store__error(_e), _M0FP49hoskinson11selunecraft3src3web36resume__active__world__async_2einnerN6constrS28104, undefined, _M0DTPC16option6OptionGOsE4None__);
+          _M0FP49hoskinson11selunecraft3src3web20enqueue__host__toast(_M0FP49hoskinson11selunecraft3src3web27format__world__store__error(_e), _M0FP49hoskinson11selunecraft3src3web36resume__active__world__async_2einnerN6constrS28106, undefined, _M0DTPC16option6OptionGOsE4None__);
           on_done(new _M0DTPB6ResultGRP49hoskinson11selunecraft3src3web16WorldLoadOutcomeRP49hoskinson11selunecraft3src3web15WorldStoreErrorE3Err(_e));
           return;
         } else {
@@ -80425,11 +80461,11 @@ function _M0FP49hoskinson11selunecraft3src3web36resume__active__world__async_2ei
             if (!_M0FP49hoskinson11selunecraft3src7browser17host__is__playing()) {
               _M0FP49hoskinson11selunecraft3src7browser25host__exit__pointer__lock();
             }
-            _M0FP49hoskinson11selunecraft3src3web20enqueue__host__toast("No saved browser world available to resume.", _M0FP49hoskinson11selunecraft3src3web36resume__active__world__async_2einnerN6constrS28106, undefined, _M0DTPC16option6OptionGOsE4None__);
-            on_done(_M0FP49hoskinson11selunecraft3src3web36resume__active__world__async_2einnerN6constrS28107);
+            _M0FP49hoskinson11selunecraft3src3web20enqueue__host__toast("No saved browser world available to resume.", _M0FP49hoskinson11selunecraft3src3web36resume__active__world__async_2einnerN6constrS28108, undefined, _M0DTPC16option6OptionGOsE4None__);
+            on_done(_M0FP49hoskinson11selunecraft3src3web36resume__active__world__async_2einnerN6constrS28109);
             return;
           } else {
-            _M0FP49hoskinson11selunecraft3src3web18load__world__async(target_id, _M0FP49hoskinson11selunecraft3src3web36resume__active__world__async_2einnerN6constrS28108, _M0DTPC16option6OptionGOiE4None__, on_done);
+            _M0FP49hoskinson11selunecraft3src3web18load__world__async(target_id, _M0FP49hoskinson11selunecraft3src3web36resume__active__world__async_2einnerN6constrS28110, _M0DTPC16option6OptionGOiE4None__, on_done);
             return;
           }
         }
@@ -81050,7 +81086,7 @@ function _M0FP49hoskinson11selunecraft3src3web20handle__menu__effect(eff) {
       const _request_id = _RequestSaveWorld._1;
       const exp_override = _M0FP49hoskinson11selunecraft3src3web30idb__next__save__expected__rev.val;
       _M0FP49hoskinson11selunecraft3src3web30idb__next__save__expected__rev.val = undefined;
-      _M0FP49hoskinson11selunecraft3src3web26save__active__world__async(_M0FP49hoskinson11selunecraft3src3web20handle__menu__effectN6constrS28226, _M0FP49hoskinson11selunecraft3src3web20handle__menu__effectN6constrS28227, -1, new _M0DTPC16option6OptionGOiE4Some(_request_id), new _M0DTPC16option6OptionGOiE4Some(exp_override), undefined);
+      _M0FP49hoskinson11selunecraft3src3web26save__active__world__async(_M0FP49hoskinson11selunecraft3src3web20handle__menu__effectN6constrS28228, _M0FP49hoskinson11selunecraft3src3web20handle__menu__effectN6constrS28229, -1, new _M0DTPC16option6OptionGOiE4Some(_request_id), new _M0DTPC16option6OptionGOiE4Some(exp_override), undefined);
       return;
     }
     case 4: {
@@ -81058,7 +81094,7 @@ function _M0FP49hoskinson11selunecraft3src3web20handle__menu__effect(eff) {
       const _world_id = _RequestLoadWorld._0;
       const _request_id$2 = _RequestLoadWorld._1;
       _M0FP49hoskinson11selunecraft3src7browser28host__unlock__audio__gesture();
-      _M0FP49hoskinson11selunecraft3src3web18load__world__async(_world_id, _M0FP49hoskinson11selunecraft3src3web20handle__menu__effectN6constrS28228, new _M0DTPC16option6OptionGOiE4Some(_request_id$2), undefined);
+      _M0FP49hoskinson11selunecraft3src3web18load__world__async(_world_id, _M0FP49hoskinson11selunecraft3src3web20handle__menu__effectN6constrS28230, new _M0DTPC16option6OptionGOiE4Some(_request_id$2), undefined);
       return;
     }
     case 5: {
@@ -81066,7 +81102,7 @@ function _M0FP49hoskinson11selunecraft3src3web20handle__menu__effect(eff) {
       const _world_id$2 = _RequestExportWorld._0;
       const _in_memory = _RequestExportWorld._1;
       const _request_id$3 = _RequestExportWorld._2;
-      _M0FP49hoskinson11selunecraft3src3web20export__world__async(_world_id$2, _in_memory, _M0FP49hoskinson11selunecraft3src3web20handle__menu__effectN6constrS28229, new _M0DTPC16option6OptionGOiE4Some(_request_id$3), undefined);
+      _M0FP49hoskinson11selunecraft3src3web20export__world__async(_world_id$2, _in_memory, _M0FP49hoskinson11selunecraft3src3web20handle__menu__effectN6constrS28231, new _M0DTPC16option6OptionGOiE4Some(_request_id$3), undefined);
       return;
     }
     case 6: {
@@ -81274,11 +81310,11 @@ function _M0FP49hoskinson11selunecraft3src3web19mount__m2__overlays() {
       name = _M0FP49hoskinson11selunecraft3src7browser14el__get__value(_inp);
     }
     const res = _M0FP49hoskinson11selunecraft3src3web21mc__register__outpost(name);
-    if (_M0MPC16string6String8contains(res, _M0FP49hoskinson11selunecraft3src3web19mount__m2__overlaysN6recordS28276)) {
-      _M0FP49hoskinson11selunecraft3src3web26save__active__world__async(_M0FP49hoskinson11selunecraft3src3web19mount__m2__overlaysN6constrS28277, -1, -1, _M0DTPC16option6OptionGOiE4None__, _M0DTPC16option6OptionGOiE4None__, undefined);
-      _M0FP49hoskinson11selunecraft3src3web20enqueue__host__toast(`Registered outpost: ${name}`, _M0FP49hoskinson11selunecraft3src3web19mount__m2__overlaysN6constrS28278, undefined, _M0DTPC16option6OptionGOsE4None__);
+    if (_M0MPC16string6String8contains(res, _M0FP49hoskinson11selunecraft3src3web19mount__m2__overlaysN6recordS28278)) {
+      _M0FP49hoskinson11selunecraft3src3web26save__active__world__async(_M0FP49hoskinson11selunecraft3src3web19mount__m2__overlaysN6constrS28279, -1, -1, _M0DTPC16option6OptionGOiE4None__, _M0DTPC16option6OptionGOiE4None__, undefined);
+      _M0FP49hoskinson11selunecraft3src3web20enqueue__host__toast(`Registered outpost: ${name}`, _M0FP49hoskinson11selunecraft3src3web19mount__m2__overlaysN6constrS28280, undefined, _M0DTPC16option6OptionGOsE4None__);
     } else {
-      _M0FP49hoskinson11selunecraft3src3web20enqueue__host__toast("Shelter needs walls, roof, closed door, and light", _M0FP49hoskinson11selunecraft3src3web19mount__m2__overlaysN6constrS28279, undefined, _M0DTPC16option6OptionGOsE4None__);
+      _M0FP49hoskinson11selunecraft3src3web20enqueue__host__toast("Shelter needs walls, roof, closed door, and light", _M0FP49hoskinson11selunecraft3src3web19mount__m2__overlaysN6constrS28281, undefined, _M0DTPC16option6OptionGOsE4None__);
     }
     _M0FP49hoskinson11selunecraft3src3web18last__outpost__sig.val = "";
     const _bind$8 = _M0FP49hoskinson11selunecraft3src3web13engine__state.val;
@@ -81299,7 +81335,7 @@ function _M0FP49hoskinson11selunecraft3src3web19mount__m2__overlays() {
     _M0FP49hoskinson11selunecraft3src3web23mc__set__beacon__target(oname);
     _M0FP49hoskinson11selunecraft3src3web20enqueue__host__toast(`Return beacon: ${oname}`, undefined, undefined, _M0DTPC16option6OptionGOsE4None__);
   }));
-  let _bind_buf = [_M0FP49hoskinson11selunecraft3src3web19mount__m2__overlaysN5tupleS28280, _M0FP49hoskinson11selunecraft3src3web19mount__m2__overlaysN5tupleS28281, _M0FP49hoskinson11selunecraft3src3web19mount__m2__overlaysN5tupleS28282];
+  let _bind_buf = [_M0FP49hoskinson11selunecraft3src3web19mount__m2__overlaysN5tupleS28282, _M0FP49hoskinson11selunecraft3src3web19mount__m2__overlaysN5tupleS28283, _M0FP49hoskinson11selunecraft3src3web19mount__m2__overlaysN5tupleS28284];
   let _bind_len = 3;
   const _bind$7 = _bind_len;
   const _bind$8 = _bind_buf;
@@ -81362,8 +81398,8 @@ function _M0FP49hoskinson11selunecraft3src3web20mount__shrine__panel() {
   }
   _M0FP49hoskinson11selunecraft3src3web15track__listener(_M0FP49hoskinson11selunecraft3src7browser27el__on__click__attr__handle(panel, "data-mbt-restore-shrine", (_v) => {
     const res = _M0FP49hoskinson11selunecraft3src3web29mc__restore__shrine__workshop();
-    if (_M0MPC16string6String8contains(res, _M0FP49hoskinson11selunecraft3src3web20mount__shrine__panelN6recordS28333)) {
-      _M0FP49hoskinson11selunecraft3src3web26save__active__world__async(_M0FP49hoskinson11selunecraft3src3web20mount__shrine__panelN6constrS28334, -1, -1, _M0DTPC16option6OptionGOiE4None__, _M0DTPC16option6OptionGOiE4None__, undefined);
+    if (_M0MPC16string6String8contains(res, _M0FP49hoskinson11selunecraft3src3web20mount__shrine__panelN6recordS28335)) {
+      _M0FP49hoskinson11selunecraft3src3web26save__active__world__async(_M0FP49hoskinson11selunecraft3src3web20mount__shrine__panelN6constrS28336, -1, -1, _M0DTPC16option6OptionGOiE4None__, _M0DTPC16option6OptionGOiE4None__, undefined);
     } else {
       const _bind$3 = _M0FP49hoskinson11selunecraft3src3web13engine__state.val;
       if (_bind$3 === undefined) {
@@ -81371,7 +81407,7 @@ function _M0FP49hoskinson11selunecraft3src3web20mount__shrine__panel() {
         const _Some = _bind$3;
         const _st = _Some;
         if (_st.hud_message.length > 0) {
-          _M0FP49hoskinson11selunecraft3src3web20enqueue__host__toast(_st.hud_message, _M0FP49hoskinson11selunecraft3src3web20mount__shrine__panelN6constrS28335, undefined, _M0DTPC16option6OptionGOsE4None__);
+          _M0FP49hoskinson11selunecraft3src3web20enqueue__host__toast(_st.hud_message, _M0FP49hoskinson11selunecraft3src3web20mount__shrine__panelN6constrS28337, undefined, _M0DTPC16option6OptionGOsE4None__);
         }
       }
     }
@@ -81389,8 +81425,8 @@ function _M0FP49hoskinson11selunecraft3src3web20mount__shrine__panel() {
   _M0FP49hoskinson11selunecraft3src3web15track__listener(_M0FP49hoskinson11selunecraft3src7browser27el__on__click__attr__handle(panel, "data-mbt-repair-slot", (s) => {
     const idx = _M0MPC16option6Option10unwrap__orGiE(_M0FP49hoskinson11selunecraft3src3web19parse__decimal__int(s), 0);
     const res = _M0FP49hoskinson11selunecraft3src3web18mc__shrine__repair(idx);
-    if (_M0MPC16string6String8contains(res, _M0FP49hoskinson11selunecraft3src3web20mount__shrine__panelN6recordS28336)) {
-      _M0FP49hoskinson11selunecraft3src3web26save__active__world__async(_M0FP49hoskinson11selunecraft3src3web20mount__shrine__panelN6constrS28337, -1, -1, _M0DTPC16option6OptionGOiE4None__, _M0DTPC16option6OptionGOiE4None__, undefined);
+    if (_M0MPC16string6String8contains(res, _M0FP49hoskinson11selunecraft3src3web20mount__shrine__panelN6recordS28338)) {
+      _M0FP49hoskinson11selunecraft3src3web26save__active__world__async(_M0FP49hoskinson11selunecraft3src3web20mount__shrine__panelN6constrS28339, -1, -1, _M0DTPC16option6OptionGOiE4None__, _M0DTPC16option6OptionGOiE4None__, undefined);
     } else {
       _L: {
         _L$2: {
@@ -81401,14 +81437,14 @@ function _M0FP49hoskinson11selunecraft3src3web20mount__shrine__panel() {
             const _Some = _bind$3;
             const _st = _Some;
             if (_st.hud_message.length > 0) {
-              _M0FP49hoskinson11selunecraft3src3web20enqueue__host__toast(_st.hud_message, _M0FP49hoskinson11selunecraft3src3web20mount__shrine__panelN6constrS28339, undefined, _M0DTPC16option6OptionGOsE4None__);
+              _M0FP49hoskinson11selunecraft3src3web20enqueue__host__toast(_st.hud_message, _M0FP49hoskinson11selunecraft3src3web20mount__shrine__panelN6constrS28341, undefined, _M0DTPC16option6OptionGOsE4None__);
             } else {
               break _L$2;
             }
           }
           break _L;
         }
-        _M0FP49hoskinson11selunecraft3src3web20enqueue__host__toast("Need matching repair material for worn tool", _M0FP49hoskinson11selunecraft3src3web20mount__shrine__panelN6constrS28338, undefined, _M0DTPC16option6OptionGOsE4None__);
+        _M0FP49hoskinson11selunecraft3src3web20enqueue__host__toast("Need matching repair material for worn tool", _M0FP49hoskinson11selunecraft3src3web20mount__shrine__panelN6constrS28340, undefined, _M0DTPC16option6OptionGOsE4None__);
       }
     }
     _M0FP49hoskinson11selunecraft3src3web17last__shrine__sig.val = "";
@@ -81424,8 +81460,8 @@ function _M0FP49hoskinson11selunecraft3src3web20mount__shrine__panel() {
   }));
   _M0FP49hoskinson11selunecraft3src3web15track__listener(_M0FP49hoskinson11selunecraft3src7browser27el__on__click__attr__handle(panel, "data-mbt-claim-site", (kind) => {
     const res = _M0FP49hoskinson11selunecraft3src3web20mc__claim__discovery(kind);
-    if (_M0MPC16string6String8contains(res, _M0FP49hoskinson11selunecraft3src3web20mount__shrine__panelN6recordS28340)) {
-      _M0FP49hoskinson11selunecraft3src3web26save__active__world__async(_M0FP49hoskinson11selunecraft3src3web20mount__shrine__panelN6constrS28341, -1, -1, _M0DTPC16option6OptionGOiE4None__, _M0DTPC16option6OptionGOiE4None__, undefined);
+    if (_M0MPC16string6String8contains(res, _M0FP49hoskinson11selunecraft3src3web20mount__shrine__panelN6recordS28342)) {
+      _M0FP49hoskinson11selunecraft3src3web26save__active__world__async(_M0FP49hoskinson11selunecraft3src3web20mount__shrine__panelN6constrS28343, -1, -1, _M0DTPC16option6OptionGOiE4None__, _M0DTPC16option6OptionGOiE4None__, undefined);
     } else {
       const _bind$3 = _M0FP49hoskinson11selunecraft3src3web13engine__state.val;
       if (_bind$3 === undefined) {
@@ -81433,7 +81469,7 @@ function _M0FP49hoskinson11selunecraft3src3web20mount__shrine__panel() {
         const _Some = _bind$3;
         const _st = _Some;
         if (_st.hud_message.length > 0) {
-          _M0FP49hoskinson11selunecraft3src3web20enqueue__host__toast(_st.hud_message, _M0FP49hoskinson11selunecraft3src3web20mount__shrine__panelN6constrS28342, undefined, _M0DTPC16option6OptionGOsE4None__);
+          _M0FP49hoskinson11selunecraft3src3web20enqueue__host__toast(_st.hud_message, _M0FP49hoskinson11selunecraft3src3web20mount__shrine__panelN6constrS28344, undefined, _M0DTPC16option6OptionGOsE4None__);
         }
       }
     }
@@ -81477,11 +81513,11 @@ function _M0FP49hoskinson11selunecraft3src3web25mount__world__list__panel() {
     panel = _Some;
   }
   _M0FP49hoskinson11selunecraft3src3web15track__listener(_M0FP49hoskinson11selunecraft3src7browser27el__on__click__attr__handle(panel, "data-mbt-open-worlds-modal", (_v) => {
-    _M0FP49hoskinson11selunecraft3src3web19dispatch__menu__msg(new _M0DTP49hoskinson11selunecraft3src13menu__widgets7MenuMsg9OpenModal(_M0DTP49hoskinson11selunecraft3src13menu__widgets9ModalKind10WorldSlots__, _M0FP49hoskinson11selunecraft3src3web25mount__world__list__panelN6constrS28373, _M0FP49hoskinson11selunecraft3src3web25mount__world__list__panelN6constrS28374));
+    _M0FP49hoskinson11selunecraft3src3web19dispatch__menu__msg(new _M0DTP49hoskinson11selunecraft3src13menu__widgets7MenuMsg9OpenModal(_M0DTP49hoskinson11selunecraft3src13menu__widgets9ModalKind10WorldSlots__, _M0FP49hoskinson11selunecraft3src3web25mount__world__list__panelN6constrS28375, _M0FP49hoskinson11selunecraft3src3web25mount__world__list__panelN6constrS28376));
   }));
   _M0FP49hoskinson11selunecraft3src3web15track__listener(_M0FP49hoskinson11selunecraft3src7browser27el__on__click__attr__handle(panel, "data-mbt-load-world", (wid) => {
     _M0FP49hoskinson11selunecraft3src7browser28host__unlock__audio__gesture();
-    _M0FP49hoskinson11selunecraft3src3web18load__world__async(wid, _M0FP49hoskinson11selunecraft3src3web25mount__world__list__panelN6constrS28375, _M0DTPC16option6OptionGOiE4None__, undefined);
+    _M0FP49hoskinson11selunecraft3src3web18load__world__async(wid, _M0FP49hoskinson11selunecraft3src3web25mount__world__list__panelN6constrS28377, _M0DTPC16option6OptionGOiE4None__, undefined);
   }));
   _M0FP49hoskinson11selunecraft3src3web15track__listener(_M0FP49hoskinson11selunecraft3src7browser27el__on__click__attr__handle(panel, "data-mbt-export-world", (wid) => {
     const _bind$3 = _M0FP49hoskinson11selunecraft3src3web13engine__state.val;
@@ -81493,7 +81529,7 @@ function _M0FP49hoskinson11selunecraft3src3web25mount__world__list__panel() {
       const _st = _Some;
       in_mem = _st.world_id === wid && _M0FP49hoskinson11selunecraft3src3web34active__world__has__unsaved__edits();
     }
-    _M0FP49hoskinson11selunecraft3src3web20export__world__async(wid, in_mem, _M0FP49hoskinson11selunecraft3src3web25mount__world__list__panelN6constrS28376, _M0DTPC16option6OptionGOiE4None__, undefined);
+    _M0FP49hoskinson11selunecraft3src3web20export__world__async(wid, in_mem, _M0FP49hoskinson11selunecraft3src3web25mount__world__list__panelN6constrS28378, _M0DTPC16option6OptionGOiE4None__, undefined);
   }));
   _M0FP49hoskinson11selunecraft3src3web29refresh__browser__world__list(true);
 }
@@ -81526,7 +81562,7 @@ function _M0FP49hoskinson11selunecraft3src3web8mc__load(save) {
     return low === 0 ? 1 : low;
   }
 }
-function _M0FP49hoskinson11selunecraft3src3web19browser__host__bootN14reconcile__nowS28409() {
+function _M0FP49hoskinson11selunecraft3src3web19browser__host__bootN14reconcile__nowS28411() {
   const _bind$2 = _M0FP49hoskinson11selunecraft3src3web10idb__store.val;
   if (_bind$2 === undefined) {
     return;
@@ -81548,7 +81584,7 @@ function _M0FP49hoskinson11selunecraft3src3web19browser__host__bootN14reconcile_
           if (_x.$tag === 10) {
             const _StorageLost = _x;
             const _reason = _StorageLost._0;
-            _M0FP49hoskinson11selunecraft3src3web28enqueue__host__toast_2einner(`Browser storage lost: ${_reason} Export a backup to preserve in-memory edits.`, 3, 0, _M0FP49hoskinson11selunecraft3src3web19browser__host__bootN6constrS28413);
+            _M0FP49hoskinson11selunecraft3src3web28enqueue__host__toast_2einner(`Browser storage lost: ${_reason} Export a backup to preserve in-memory edits.`, 3, 0, _M0FP49hoskinson11selunecraft3src3web19browser__host__bootN6constrS28415);
             return;
           } else {
             return;
@@ -81561,11 +81597,11 @@ function _M0FP49hoskinson11selunecraft3src3web19browser__host__bootN14reconcile_
     }
   }
 }
-function _M0FP49hoskinson11selunecraft3src3web19browser__host__bootN10on__unloadS28410() {
+function _M0FP49hoskinson11selunecraft3src3web19browser__host__bootN10on__unloadS28412() {
   _M0FP49hoskinson11selunecraft3src3web28reset__nav__input__ownership();
   const _bind$2 = _M0FP49hoskinson11selunecraft3src3web13engine__state.val;
   _M0FP49hoskinson11selunecraft3src3web36trigger__or__queue__hidden__autosave(!(_bind$2 === undefined), _M0FP49hoskinson11selunecraft3src7browser25host__is__session__active(), () => {
-    _M0FP49hoskinson11selunecraft3src3web26save__active__world__async(_M0FP49hoskinson11selunecraft3src3web19browser__host__bootN6constrS28416, -1, _M0FP49hoskinson11selunecraft3src3web19browser__host__bootN6constrS28417, _M0DTPC16option6OptionGOiE4None__, _M0DTPC16option6OptionGOiE4None__, undefined);
+    _M0FP49hoskinson11selunecraft3src3web26save__active__world__async(_M0FP49hoskinson11selunecraft3src3web19browser__host__bootN6constrS28418, -1, _M0FP49hoskinson11selunecraft3src3web19browser__host__bootN6constrS28419, _M0DTPC16option6OptionGOiE4None__, _M0DTPC16option6OptionGOiE4None__, undefined);
   });
 }
 function _M0FP49hoskinson11selunecraft3src3web19browser__host__boot() {
@@ -81634,7 +81670,7 @@ function _M0FP49hoskinson11selunecraft3src3web19browser__host__boot() {
         }
       }
       if (wid.length > 0) {
-        _M0FP49hoskinson11selunecraft3src3web20export__world__async(wid, true, _M0FP49hoskinson11selunecraft3src3web19browser__host__bootN6constrS28411, _M0DTPC16option6OptionGOiE4None__, undefined);
+        _M0FP49hoskinson11selunecraft3src3web20export__world__async(wid, true, _M0FP49hoskinson11selunecraft3src3web19browser__host__bootN6constrS28413, _M0DTPC16option6OptionGOiE4None__, undefined);
         return true;
       }
     } else {
@@ -81661,7 +81697,7 @@ function _M0FP49hoskinson11selunecraft3src3web19browser__host__boot() {
         }
         if (wid.length > 0) {
           _M0FP49hoskinson11selunecraft3src7browser28host__unlock__audio__gesture();
-          _M0FP49hoskinson11selunecraft3src3web18load__world__async(wid, _M0FP49hoskinson11selunecraft3src3web19browser__host__bootN6constrS28412, _M0DTPC16option6OptionGOiE4None__, undefined);
+          _M0FP49hoskinson11selunecraft3src3web18load__world__async(wid, _M0FP49hoskinson11selunecraft3src3web19browser__host__bootN6constrS28414, _M0DTPC16option6OptionGOiE4None__, undefined);
           return true;
         }
       }
@@ -81926,24 +81962,24 @@ function _M0FP49hoskinson11selunecraft3src3web19browser__host__boot() {
     _M0FP49hoskinson11selunecraft3src3web28reset__nav__input__ownership();
     _M0FP49hoskinson11selunecraft3src3web19dispatch__menu__msg(new _M0DTP49hoskinson11selunecraft3src13menu__widgets7MenuMsg20SettingsFocusChanged(undefined));
   }));
-  _M0FP49hoskinson11selunecraft3src3web15track__listener(_M0FP49hoskinson11selunecraft3src7browser22win__on__focus__handle(_M0FP49hoskinson11selunecraft3src3web19browser__host__bootN14reconcile__nowS28409));
+  _M0FP49hoskinson11selunecraft3src3web15track__listener(_M0FP49hoskinson11selunecraft3src7browser22win__on__focus__handle(_M0FP49hoskinson11selunecraft3src3web19browser__host__bootN14reconcile__nowS28411));
   _M0FP49hoskinson11selunecraft3src3web15track__listener(_M0FP49hoskinson11selunecraft3src7browser35doc__on__visibility__change__handle((hidden) => {
     if (hidden) {
       _M0FP49hoskinson11selunecraft3src3web28reset__nav__input__ownership();
       _M0FP49hoskinson11selunecraft3src3web19dispatch__menu__msg(new _M0DTP49hoskinson11selunecraft3src13menu__widgets7MenuMsg20SettingsFocusChanged(undefined));
       const _bind$6 = _M0FP49hoskinson11selunecraft3src3web13engine__state.val;
       _M0FP49hoskinson11selunecraft3src3web36trigger__or__queue__hidden__autosave(!(_bind$6 === undefined), _M0FP49hoskinson11selunecraft3src7browser25host__is__session__active(), () => {
-        _M0FP49hoskinson11selunecraft3src3web26save__active__world__async(_M0FP49hoskinson11selunecraft3src3web19browser__host__bootN6constrS28414, -1, _M0FP49hoskinson11selunecraft3src3web19browser__host__bootN6constrS28415, _M0DTPC16option6OptionGOiE4None__, _M0DTPC16option6OptionGOiE4None__, undefined);
+        _M0FP49hoskinson11selunecraft3src3web26save__active__world__async(_M0FP49hoskinson11selunecraft3src3web19browser__host__bootN6constrS28416, -1, _M0FP49hoskinson11selunecraft3src3web19browser__host__bootN6constrS28417, _M0DTPC16option6OptionGOiE4None__, _M0DTPC16option6OptionGOiE4None__, undefined);
       });
       return;
     } else {
       _M0FP49hoskinson11selunecraft3src3web44reconcile__settings__input__focus__from__dom();
-      _M0FP49hoskinson11selunecraft3src3web19browser__host__bootN14reconcile__nowS28409();
+      _M0FP49hoskinson11selunecraft3src3web19browser__host__bootN14reconcile__nowS28411();
       return;
     }
   }));
-  _M0FP49hoskinson11selunecraft3src3web15track__listener(_M0FP49hoskinson11selunecraft3src7browser25win__on__pagehide__handle(_M0FP49hoskinson11selunecraft3src3web19browser__host__bootN10on__unloadS28410));
-  _M0FP49hoskinson11selunecraft3src3web15track__listener(_M0FP49hoskinson11selunecraft3src7browser29win__on__beforeunload__handle(_M0FP49hoskinson11selunecraft3src3web19browser__host__bootN10on__unloadS28410));
+  _M0FP49hoskinson11selunecraft3src3web15track__listener(_M0FP49hoskinson11selunecraft3src7browser25win__on__pagehide__handle(_M0FP49hoskinson11selunecraft3src3web19browser__host__bootN10on__unloadS28412));
+  _M0FP49hoskinson11selunecraft3src3web15track__listener(_M0FP49hoskinson11selunecraft3src7browser29win__on__beforeunload__handle(_M0FP49hoskinson11selunecraft3src3web19browser__host__bootN10on__unloadS28412));
   _M0FP49hoskinson11selunecraft3src3web22autosave__interval__id.val = _M0FP49hoskinson11selunecraft3src7browser26win__set__interval__handle(15000, () => {
     let _tmp;
     if (_M0FP49hoskinson11selunecraft3src7browser17host__is__playing()) {
@@ -81968,7 +82004,7 @@ function _M0FP49hoskinson11selunecraft3src3web19browser__host__boot() {
       _tmp = false;
     }
     if (_tmp) {
-      _M0FP49hoskinson11selunecraft3src3web26save__active__world__async(_M0FP49hoskinson11selunecraft3src3web19browser__host__bootN6constrS28418, -1, -1, _M0DTPC16option6OptionGOiE4None__, _M0DTPC16option6OptionGOiE4None__, undefined);
+      _M0FP49hoskinson11selunecraft3src3web26save__active__world__async(_M0FP49hoskinson11selunecraft3src3web19browser__host__bootN6constrS28420, -1, -1, _M0DTPC16option6OptionGOiE4None__, _M0DTPC16option6OptionGOiE4None__, undefined);
       return;
     } else {
       return;
@@ -81989,7 +82025,7 @@ function _M0FP49hoskinson11selunecraft3src3web19browser__host__boot() {
         _tmp = false;
       }
       if (_tmp) {
-        _M0MP49hoskinson11selunecraft3src13menu__widgets14MenuController8dispatchGRP39hoskinson9jenevelle3src11BrowserHostE(_ctrl, _M0FP49hoskinson11selunecraft3src3web19browser__host__bootN6constrS28419);
+        _M0MP49hoskinson11selunecraft3src13menu__widgets14MenuController8dispatchGRP39hoskinson9jenevelle3src11BrowserHostE(_ctrl, _M0FP49hoskinson11selunecraft3src3web19browser__host__bootN6constrS28421);
         return;
       } else {
         return;
@@ -81998,7 +82034,7 @@ function _M0FP49hoskinson11selunecraft3src3web19browser__host__boot() {
   });
   _M0FP49hoskinson11selunecraft3src3web17win__storage__lid.val = _M0FP49hoskinson11selunecraft3src7browser24win__on__storage__handle((key) => {
     if (key === "selunecraft-worlds-v3" || key.length === 0) {
-      _M0FP49hoskinson11selunecraft3src3web19browser__host__bootN14reconcile__nowS28409();
+      _M0FP49hoskinson11selunecraft3src3web19browser__host__bootN14reconcile__nowS28411();
       return;
     } else {
       return;
@@ -82107,7 +82143,7 @@ function _M0FP49hoskinson11selunecraft3src3web21expose__host__bridges() {
         }
       }
       _M0FP49hoskinson11selunecraft3src3web19dispatch__menu__msg(new _M0DTP49hoskinson11selunecraft3src13menu__widgets7MenuMsg15SelectRecipeTab(_M0MP49hoskinson11selunecraft3src13menu__widgets16RecipeTabSection5index(sec)));
-      _M0FP49hoskinson11selunecraft3src3web19dispatch__menu__msg(_M0FP49hoskinson11selunecraft3src3web21expose__host__bridgesN6constrS28542);
+      _M0FP49hoskinson11selunecraft3src3web19dispatch__menu__msg(_M0FP49hoskinson11selunecraft3src3web21expose__host__bridgesN6constrS28544);
     } else {
       _M0FP49hoskinson11selunecraft3src3web19dispatch__menu__msg(new _M0DTP49hoskinson11selunecraft3src13menu__widgets7MenuMsg28InventoryOverlayStateChanged(false, undefined));
       _M0FP49hoskinson11selunecraft3src3web44reconcile__settings__input__focus__from__dom();
@@ -82889,25 +82925,25 @@ function _M0MP49hoskinson11selunecraft3src3web11EngineState23place__prospector__
   const chest = _M0MP49hoskinson11selunecraft3src8survival14ContainerStore15get__or__create(self.chests, cache);
   const _tmp$5 = chest.slots;
   if (0 >>> 0 < _tmp$5.length) {
-    _tmp$5[0] = _M0MP49hoskinson11selunecraft3src3web11EngineState23place__prospector__campN6constrS28791;
+    _tmp$5[0] = _M0MP49hoskinson11selunecraft3src3web11EngineState23place__prospector__campN6constrS28793;
   } else {
     $oob();
   }
   const _tmp$6 = chest.slots;
   if (1 >>> 0 < _tmp$6.length) {
-    _tmp$6[1] = _M0MP49hoskinson11selunecraft3src3web11EngineState23place__prospector__campN6constrS28792;
+    _tmp$6[1] = _M0MP49hoskinson11selunecraft3src3web11EngineState23place__prospector__campN6constrS28794;
   } else {
     $oob();
   }
   const _tmp$7 = chest.slots;
   if (2 >>> 0 < _tmp$7.length) {
-    _tmp$7[2] = _M0MP49hoskinson11selunecraft3src3web11EngineState23place__prospector__campN6constrS28793;
+    _tmp$7[2] = _M0MP49hoskinson11selunecraft3src3web11EngineState23place__prospector__campN6constrS28795;
   } else {
     $oob();
   }
   const _tmp$8 = chest.slots;
   if (3 >>> 0 < _tmp$8.length) {
-    _tmp$8[3] = _M0MP49hoskinson11selunecraft3src3web11EngineState23place__prospector__campN6constrS28794;
+    _tmp$8[3] = _M0MP49hoskinson11selunecraft3src3web11EngineState23place__prospector__campN6constrS28796;
   } else {
     $oob();
   }
@@ -83837,11 +83873,11 @@ function _M0FP49hoskinson11selunecraft3src3web17array__to__f32buf(arr) {
   return _M0FP49hoskinson11selunecraft3src3web26float32__buf__from__floats(arr);
 }
 function _M0FP49hoskinson11selunecraft3src3web17cube__face__specs() {
-  return new _M0TPB5ArrayGUUdddEdiRPB5ArrayGUdddddEEEE([{ _0: _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29115, _1: 1, _2: 0, _3: new _M0TPB5ArrayGUdddddEE([_M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29116, _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29117, _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29118, _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29119], 4) }, { _0: _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29120, _1: 0.62, _2: 2, _3: new _M0TPB5ArrayGUdddddEE([_M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29121, _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29122, _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29123, _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29124], 4) }, { _0: _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29125, _1: 0.86, _2: 1, _3: new _M0TPB5ArrayGUdddddEE([_M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29126, _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29127, _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29128, _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29129], 4) }, { _0: _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29130, _1: 0.78, _2: 1, _3: new _M0TPB5ArrayGUdddddEE([_M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29131, _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29132, _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29133, _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29134], 4) }, { _0: _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29135, _1: 0.92, _2: 1, _3: new _M0TPB5ArrayGUdddddEE([_M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29136, _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29137, _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29138, _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29139], 4) }, { _0: _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29140, _1: 0.74, _2: 1, _3: new _M0TPB5ArrayGUdddddEE([_M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29141, _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29142, _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29143, _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29144], 4) }], 6);
+  return new _M0TPB5ArrayGUUdddEdiRPB5ArrayGUdddddEEEE([{ _0: _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29117, _1: 1, _2: 0, _3: new _M0TPB5ArrayGUdddddEE([_M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29118, _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29119, _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29120, _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29121], 4) }, { _0: _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29122, _1: 0.62, _2: 2, _3: new _M0TPB5ArrayGUdddddEE([_M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29123, _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29124, _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29125, _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29126], 4) }, { _0: _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29127, _1: 0.86, _2: 1, _3: new _M0TPB5ArrayGUdddddEE([_M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29128, _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29129, _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29130, _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29131], 4) }, { _0: _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29132, _1: 0.78, _2: 1, _3: new _M0TPB5ArrayGUdddddEE([_M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29133, _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29134, _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29135, _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29136], 4) }, { _0: _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29137, _1: 0.92, _2: 1, _3: new _M0TPB5ArrayGUdddddEE([_M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29138, _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29139, _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29140, _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29141], 4) }, { _0: _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29142, _1: 0.74, _2: 1, _3: new _M0TPB5ArrayGUdddddEE([_M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29143, _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29144, _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29145, _M0FP49hoskinson11selunecraft3src3web17cube__face__specsN5tupleS29146], 4) }], 6);
 }
-function _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, x, y, z, width, height, depth, color) {
-  const faces = _env._1;
-  const vertices = _env._0;
+function _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, x, y, z, width, height, depth, color) {
+  const vertices = _env._1;
+  const faces = _env._0;
   const r = ((color >> 16 & 255) + 0) / 255;
   const g = ((color >> 8 & 255) + 0) / 255;
   const b = ((color & 255) + 0) / 255;
@@ -83908,7 +83944,7 @@ function _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, 
 function _M0FP49hoskinson11selunecraft3src3web14mc__gear__mesh(id) {
   const vertices = new _M0TPB5ArrayGfE([], 0);
   const faces = _M0FP49hoskinson11selunecraft3src3web17cube__face__specs();
-  const _env = { _0: vertices, _1: faces };
+  const _env = { _0: faces, _1: vertices };
   const kind = _M0FP49hoskinson11selunecraft3src3web16gear__tool__kind(id);
   if (kind !== 0) {
     let body;
@@ -83944,9 +83980,9 @@ function _M0FP49hoskinson11selunecraft3src3web14mc__gear__mesh(id) {
       }
     }
     if (kind === 4) {
-      _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, 0, -0.27, 0, 0.13, 0.36, 0.15, 7620157);
-      _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, 0, -0.45, 0, 0.2, 0.1, 0.21, accent);
-      _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, 0, -0.055, 0, 0.52, 0.1, 0.18, accent);
+      _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, 0, -0.27, 0, 0.13, 0.36, 0.15, 7620157);
+      _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, 0, -0.45, 0, 0.2, 0.1, 0.21, accent);
+      _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, 0, -0.055, 0, 0.52, 0.1, 0.18, accent);
       let _bind_buf = [-0.22, 0.22];
       let _bind_len = 2;
       const _bind$2 = _bind_len;
@@ -83956,14 +83992,14 @@ function _M0FP49hoskinson11selunecraft3src3web14mc__gear__mesh(id) {
         const _ = _tmp;
         if (_ < _bind$2) {
           const x = _bind$3[_];
-          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, x, -0.025, 0, 0.11, 0.13, 0.2, edge);
+          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, x, -0.025, 0, 0.11, 0.13, 0.2, edge);
           _tmp = _ + 1 | 0;
           continue;
         } else {
           break;
         }
       }
-      _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, 0, 0.33, 0, 0.24, 0.67, 0.1, body);
+      _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, 0, 0.33, 0, 0.24, 0.67, 0.1, body);
       let _bind_buf$2 = [-0.117, 0.117];
       let _bind_len$2 = 2;
       const _bind$4 = _bind_len$2;
@@ -83973,19 +84009,19 @@ function _M0FP49hoskinson11selunecraft3src3web14mc__gear__mesh(id) {
         const _ = _tmp$2;
         if (_ < _bind$4) {
           const x = _bind$5[_];
-          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, x, 0.31, 0, 0.055, 0.63, 0.083, edge);
+          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, x, 0.31, 0, 0.055, 0.63, 0.083, edge);
           _tmp$2 = _ + 1 | 0;
           continue;
         } else {
           break;
         }
       }
-      _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, 0, 0.704, 0, 0.175, 0.08, 0.088, edge);
-      _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, 0, 0.776, 0, 0.088, 0.064, 0.066, edge);
-      _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, 0, 0.25, 0.055, 0.055, 0.43, 0.012, accent);
-      _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, 0, 0.038, 0.06, 0.1, 0.1, 0.026, edge);
+      _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, 0, 0.704, 0, 0.175, 0.08, 0.088, edge);
+      _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, 0, 0.776, 0, 0.088, 0.064, 0.066, edge);
+      _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, 0, 0.25, 0.055, 0.055, 0.43, 0.012, accent);
+      _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, 0, 0.038, 0.06, 0.1, 0.1, 0.026, edge);
     } else {
-      _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, 0, -0.09, 0, 0.108, 0.82, 0.13, 7620157);
+      _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, 0, -0.09, 0, 0.108, 0.82, 0.13, 7620157);
       let _bind_buf = [-0.4, -0.29, 0.2];
       let _bind_len = 3;
       const _bind$2 = _bind_len;
@@ -83995,7 +84031,7 @@ function _M0FP49hoskinson11selunecraft3src3web14mc__gear__mesh(id) {
         const _ = _tmp;
         if (_ < _bind$2) {
           const y = _bind$3[_];
-          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, 0, y, 0, 0.136, 0.066, 0.154, 12551512);
+          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, 0, y, 0, 0.136, 0.066, 0.154, 12551512);
           _tmp = _ + 1 | 0;
           continue;
         } else {
@@ -84004,8 +84040,8 @@ function _M0FP49hoskinson11selunecraft3src3web14mc__gear__mesh(id) {
       }
       switch (kind) {
         case 1: {
-          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, 0, 0.41, 0, 0.65, 0.14, 0.17, body);
-          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, 0, 0.48, 0, 0.38, 0.075, 0.18, edge);
+          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, 0, 0.41, 0, 0.65, 0.14, 0.17, body);
+          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, 0, 0.48, 0, 0.38, 0.075, 0.18, edge);
           let _bind_buf$2 = [-1, 1];
           let _bind_len$2 = 2;
           const _bind$4 = _bind_len$2;
@@ -84015,29 +84051,29 @@ function _M0FP49hoskinson11selunecraft3src3web14mc__gear__mesh(id) {
             const _ = _tmp$2;
             if (_ < _bind$4) {
               const side = _bind$5[_];
-              _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, side * 0.35, 0.362, 0, 0.14, 0.16, 0.14, body);
-              _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, side * 0.435, 0.275, 0, 0.11, 0.16, 0.11, edge);
-              _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, side * 0.482, 0.16, 0, 0.059, 0.092, 0.07, edge);
+              _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, side * 0.35, 0.362, 0, 0.14, 0.16, 0.14, body);
+              _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, side * 0.435, 0.275, 0, 0.11, 0.16, 0.11, edge);
+              _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, side * 0.482, 0.16, 0, 0.059, 0.092, 0.07, edge);
               _tmp$2 = _ + 1 | 0;
               continue;
             } else {
               break;
             }
           }
-          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, 0, 0.39, 0, 0.155, 0.27, 0.21, accent);
+          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, 0, 0.39, 0, 0.155, 0.27, 0.21, accent);
           break;
         }
         case 2: {
-          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, 0.045, 0.365, 0, 0.34, 0.22, 0.18, body);
-          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, -0.11, 0.388, 0, 0.17, 0.14, 0.21, accent);
-          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, 0.23, 0.353, 0, 0.21, 0.34, 0.16, body);
-          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, 0.352, 0.347, 0, 0.09, 0.42, 0.13, edge);
-          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, 0.42, 0.339, 0, 0.05, 0.3, 0.095, edge);
+          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, 0.045, 0.365, 0, 0.34, 0.22, 0.18, body);
+          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, -0.11, 0.388, 0, 0.17, 0.14, 0.21, accent);
+          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, 0.23, 0.353, 0, 0.21, 0.34, 0.16, body);
+          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, 0.352, 0.347, 0, 0.09, 0.42, 0.13, edge);
+          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, 0.42, 0.339, 0, 0.05, 0.3, 0.095, edge);
           break;
         }
         default: {
-          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, 0, 0.33, 0, 0.16, 0.19, 0.19, accent);
-          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, 0, 0.55, 0, 0.38, 0.28, 0.12, body);
+          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, 0, 0.33, 0, 0.16, 0.19, 0.19, accent);
+          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, 0, 0.55, 0, 0.38, 0.28, 0.12, body);
           let _bind_buf$3 = [-0.18, 0.18];
           let _bind_len$3 = 2;
           const _bind$6 = _bind_len$3;
@@ -84047,45 +84083,45 @@ function _M0FP49hoskinson11selunecraft3src3web14mc__gear__mesh(id) {
             const _ = _tmp$3;
             if (_ < _bind$6) {
               const x = _bind$7[_];
-              _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, x, 0.566, 0, 0.052, 0.28, 0.102, edge);
+              _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, x, 0.566, 0, 0.052, 0.28, 0.102, edge);
               _tmp$3 = _ + 1 | 0;
               continue;
             } else {
               break;
             }
           }
-          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, 0, 0.719, 0, 0.29, 0.072, 0.104, edge);
-          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, 0, 0.778, 0, 0.16, 0.046, 0.085, edge);
-          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, 0, 0.557, 0.068, 0.055, 0.23, 0.022, accent);
+          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, 0, 0.719, 0, 0.29, 0.072, 0.104, edge);
+          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, 0, 0.778, 0, 0.16, 0.046, 0.085, edge);
+          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, 0, 0.557, 0.068, 0.055, 0.23, 0.022, accent);
         }
       }
     }
   } else {
     if (id === 17) {
-      _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, 0, -0.102, 0, 0.14, 0.77, 0.15, 8999225);
-      _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, 0, 0.21, 0, 0.2, 0.17, 0.2, 5586755);
-      _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, 0, 0.35, 0, 0.28, 0.16, 0.26, 15628603);
-      _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, 0.012, 0.48, 0, 0.23, 0.19, 0.2, 16758347);
-      _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, -0.024, 0.58, 0, 0.16, 0.12, 0.15, 16773805);
-      _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, 0.025, 0.664, 0.01, 0.08, 0.08, 0.09, 16765565);
+      _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, 0, -0.102, 0, 0.14, 0.77, 0.15, 8999225);
+      _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, 0, 0.21, 0, 0.2, 0.17, 0.2, 5586755);
+      _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, 0, 0.35, 0, 0.28, 0.16, 0.26, 15628603);
+      _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, 0.012, 0.48, 0, 0.23, 0.19, 0.2, 16758347);
+      _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, -0.024, 0.58, 0, 0.16, 0.12, 0.15, 16773805);
+      _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, 0.025, 0.664, 0.01, 0.08, 0.08, 0.09, 16765565);
     } else {
       if (id === 18) {
-        _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, 0, 0.05, 0, 0.5, 0.45, 0.36, 7819952);
-        _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, 0, -0.19, 0, 0.34, 0.12, 0.27, 4731763);
-        _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, -0.205, 0.09, 0.01, 0.15, 0.26, 0.28, 11168209);
-        _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, 0.17, 0.1, 0.12, 0.13, 0.19, 0.15, 10253518);
-        _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, -0.069, 0.145, 0.173, 0.16, 0.108, 0.033, 13015777);
-        _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, 0, 0.278, 0, 0.14, 0.12, 0.13, 3762262);
-        _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, 0.133, 0.354, 0.004, 0.26, 0.068, 0.108, 7587745);
+        _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, 0, 0.05, 0, 0.5, 0.45, 0.36, 7819952);
+        _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, 0, -0.19, 0, 0.34, 0.12, 0.27, 4731763);
+        _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, -0.205, 0.09, 0.01, 0.15, 0.26, 0.28, 11168209);
+        _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, 0.17, 0.1, 0.12, 0.13, 0.19, 0.15, 10253518);
+        _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, -0.069, 0.145, 0.173, 0.16, 0.108, 0.033, 13015777);
+        _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, 0, 0.278, 0, 0.14, 0.12, 0.13, 3762262);
+        _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, 0.133, 0.354, 0.004, 0.26, 0.068, 0.108, 7587745);
       } else {
         if (id === 19) {
-          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, 0.11, -0.39, -0.068, 0.28, 0.31, 0.23, 3487573);
-          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, 0.14, -1.42, -0.12, 0.32, 1.84, 0.26, 3487573);
-          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, 0.17, -1.42, -0.006, 0.19, 1.71, 0.06, 4339800);
-          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, 0.14, -0.915, -0.115, 0.34, 0.1, 0.28, 2564669);
-          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, 0.13, -0.516, -0.085, 0.31, 0.075, 0.26, 7759761);
-          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, 0.053, -0.322, 0.076, 0.21, 0.16, 0.095, 5917812);
-          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29145(_env, -0.099, -0.268, 0.023, 0.105, 0.14, 0.13, 4274263);
+          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, 0.11, -0.39, -0.068, 0.28, 0.31, 0.23, 3487573);
+          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, 0.14, -1.42, -0.12, 0.32, 1.84, 0.26, 3487573);
+          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, 0.17, -1.42, -0.006, 0.19, 1.71, 0.06, 4339800);
+          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, 0.14, -0.915, -0.115, 0.34, 0.1, 0.28, 2564669);
+          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, 0.13, -0.516, -0.085, 0.31, 0.075, 0.26, 7759761);
+          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, 0.053, -0.322, 0.076, 0.21, 0.16, 0.095, 5917812);
+          _M0FP49hoskinson11selunecraft3src3web14mc__gear__meshN3boxS29147(_env, -0.099, -0.268, 0.023, 0.105, 0.14, 0.13, 4274263);
         }
       }
     }
@@ -84400,7 +84436,7 @@ function _M0FP49hoskinson11selunecraft3src3web35player__eye__sky__light__and__co
   const pz = _M0MPC16double6Double7to__int(_M0FPC16double5floor(p.z));
   const eye_y = _M0MPC16double6Double7to__int(_M0FPC16double5floor(p.y + 1.52));
   if (px < 0 || (px >= 112 || (pz < 0 || (pz >= 112 || (eye_y < 0 || eye_y >= 48))))) {
-    return _M0FP49hoskinson11selunecraft3src3web35player__eye__sky__light__and__coverN5tupleS29301;
+    return _M0FP49hoskinson11selunecraft3src3web35player__eye__sky__light__and__coverN5tupleS29303;
   }
   const sky_light = _M0MP49hoskinson11selunecraft3src5world5World15get__sky__light(w, px, eye_y, pz);
   let covered = false;
@@ -84493,7 +84529,7 @@ function _M0FP49hoskinson11selunecraft3src3web20selected__slot__info(st) {
       const bid = _M0FP49hoskinson11selunecraft3src7physics13hotbar__block(slot);
       return { _0: bid, _1: _M0FP49hoskinson11selunecraft3src5world11block__name(bid), _2: "", _3: 0, _4: 0, _5: 0 };
     } else {
-      return _M0FP49hoskinson11selunecraft3src3web20selected__slot__infoN5tupleS29341;
+      return _M0FP49hoskinson11selunecraft3src3web20selected__slot__infoN5tupleS29343;
     }
   }
 }
@@ -84509,7 +84545,7 @@ function _M0FP49hoskinson11selunecraft3src3web25supporting__ground__block(w, p) 
     if (_M0MP49hoskinson11selunecraft3src5world5World13is__solid__at(w, gx, gy, gz)) {
       return center_blk;
     }
-    let offsets_buf = [_M0FP49hoskinson11selunecraft3src3web25supporting__ground__blockN5tupleS29351, _M0FP49hoskinson11selunecraft3src3web25supporting__ground__blockN5tupleS29352, _M0FP49hoskinson11selunecraft3src3web25supporting__ground__blockN5tupleS29353, _M0FP49hoskinson11selunecraft3src3web25supporting__ground__blockN5tupleS29354];
+    let offsets_buf = [_M0FP49hoskinson11selunecraft3src3web25supporting__ground__blockN5tupleS29353, _M0FP49hoskinson11selunecraft3src3web25supporting__ground__blockN5tupleS29354, _M0FP49hoskinson11selunecraft3src3web25supporting__ground__blockN5tupleS29355, _M0FP49hoskinson11selunecraft3src3web25supporting__ground__blockN5tupleS29356];
     let offsets_len = 4;
     const _bind$2 = offsets_len;
     const _bind$3 = offsets_buf;
@@ -84777,7 +84813,7 @@ function _M0FP49hoskinson11selunecraft3src3web25serialize__hud__with__ray(st, ra
   const _st_dx = _bind$4._3;
   const _st_dz = _bind$4._4;
   const _st_rem = _bind$4._5;
-  const _bind$5 = _st_active ? _M0FP49hoskinson11selunecraft3src13audio__kernel28caption__relative__direction(p.x, p.z, p.yaw, _st_ox, _st_oz) : _M0FP49hoskinson11selunecraft3src3web25serialize__hud__with__rayN5tupleS29370;
+  const _bind$5 = _st_active ? _M0FP49hoskinson11selunecraft3src13audio__kernel28caption__relative__direction(p.x, p.z, p.yaw, _st_ox, _st_oz) : _M0FP49hoskinson11selunecraft3src3web25serialize__hud__with__rayN5tupleS29372;
   const _st_dir_label = _bind$5._0;
   const _st_arrow = _bind$5._1;
   const _p$83 = ",\"stalkerStrike\":{\"active\":";
@@ -88931,7 +88967,7 @@ function _M0FP49hoskinson11selunecraft3src3web16mc__static__mesh(kind, arg) {
           break _L$2;
         }
         case 4: {
-          let quads_buf = [new _M0TPB5ArrayGUdddEE([_M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30476, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30477, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30478, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30479], 4), new _M0TPB5ArrayGUdddEE([_M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30480, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30481, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30482, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30483], 4), new _M0TPB5ArrayGUdddEE([_M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30484, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30485, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30486, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30487], 4), new _M0TPB5ArrayGUdddEE([_M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30488, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30489, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30490, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30491], 4), new _M0TPB5ArrayGUdddEE([_M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30492, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30493, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30494, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30495], 4), new _M0TPB5ArrayGUdddEE([_M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30496, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30497, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30498, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30499], 4)];
+          let quads_buf = [new _M0TPB5ArrayGUdddEE([_M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30478, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30479, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30480, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30481], 4), new _M0TPB5ArrayGUdddEE([_M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30482, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30483, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30484, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30485], 4), new _M0TPB5ArrayGUdddEE([_M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30486, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30487, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30488, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30489], 4), new _M0TPB5ArrayGUdddEE([_M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30490, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30491, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30492, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30493], 4), new _M0TPB5ArrayGUdddEE([_M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30494, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30495, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30496, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30497], 4), new _M0TPB5ArrayGUdddEE([_M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30498, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30499, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30500, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30501], 4)];
           let quads_len = 6;
           const _bind$8 = quads_len;
           const _bind$9 = quads_buf;
@@ -88991,7 +89027,7 @@ function _M0FP49hoskinson11selunecraft3src3web16mc__static__mesh(kind, arg) {
         }
         case 5: {
           const tid = Math.fround(arg + 0);
-          let faces_buf = [new _M0TPB5ArrayGUdddddEE([_M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30500, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30501, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30502, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30503], 4), new _M0TPB5ArrayGUdddddEE([_M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30504, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30505, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30506, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30507], 4), new _M0TPB5ArrayGUdddddEE([_M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30508, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30509, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30510, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30511], 4), new _M0TPB5ArrayGUdddddEE([_M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30512, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30513, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30514, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30515], 4), new _M0TPB5ArrayGUdddddEE([_M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30516, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30517, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30518, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30519], 4), new _M0TPB5ArrayGUdddddEE([_M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30520, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30521, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30522, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30523], 4)];
+          let faces_buf = [new _M0TPB5ArrayGUdddddEE([_M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30502, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30503, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30504, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30505], 4), new _M0TPB5ArrayGUdddddEE([_M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30506, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30507, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30508, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30509], 4), new _M0TPB5ArrayGUdddddEE([_M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30510, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30511, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30512, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30513], 4), new _M0TPB5ArrayGUdddddEE([_M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30514, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30515, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30516, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30517], 4), new _M0TPB5ArrayGUdddddEE([_M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30518, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30519, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30520, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30521], 4), new _M0TPB5ArrayGUdddddEE([_M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30522, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30523, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30524, _M0FP49hoskinson11selunecraft3src3web16mc__static__meshN5tupleS30525], 4)];
           let faces_len = 6;
           const _bind$10 = faces_len;
           const _bind$11 = faces_buf;

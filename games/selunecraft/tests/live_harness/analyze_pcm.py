@@ -895,7 +895,10 @@ def detect_clipping(samples: array.array, left: array.array, right: array.array)
             n = len(ch)
             step = 4096
             for base in range(0, n, step):
-                blk = ch[base : base + step]
+                # SOL-R7-01: include the 1 sample before `base` and 2 samples after `base + step - 1`
+                # so no 4-sample Catmull-Rom stencil [idx-1, idx, idx+1, idx+2] owned by [base, base+step)
+                # can be pruned across a block boundary.
+                blk = ch[max(0, base - 1) : min(n, base + step + 2)]
                 if not blk:
                     continue
                 if max(blk) < isp_scan_thresh and min(blk) > -isp_scan_thresh:
@@ -2203,6 +2206,17 @@ def verify_pcm_replay_artifact(
             s_nodes = pw_s.get("selected_sink_nodes", [])
             c_nodes = pw_s.get("chromium_nodes", [])
             obs_cids = {r.get("id") for r in c_nodes if isinstance(r, dict)} if isinstance(c_nodes, list) else set()
+            pw_bsid = pw_s.get("bound_sink_node_id")
+            pw_bcids = pw_s.get("bound_chromium_node_ids")
+            pw_bound_ids_ok = (
+                isinstance(pw_bsid, int)
+                and not isinstance(pw_bsid, bool)
+                and pw_bsid == sb_sid
+                and isinstance(pw_bcids, list)
+                and len(pw_bcids) > 0
+                and all(isinstance(x, int) and not isinstance(x, bool) for x in pw_bcids)
+                and set(pw_bcids) == set(sb_cids)
+            ) if isinstance(sb_cids, list) else False
 
             def _node_counter_row_ok(row: Any, expected_id: int | None, check_sink_rq: bool) -> bool:
                 if not isinstance(row, dict):
@@ -2242,6 +2256,7 @@ def verify_pcm_replay_artifact(
             )
             bind_ok = (
                 pw_ok_flag
+                and pw_bound_ids_ok
                 and sb_s.get("passed") is True
                 and sb_s.get("pid_in_launched_tree") is True
                 and isinstance(sb_sid, int)

@@ -2419,6 +2419,8 @@ fn prepare_world_save_request_budgeted(
   let changed_chunks : Array[WorldChunkRecord] = []
   let work_idx : Ref[Int32] = { val: 0 }
   let work_voxel_idx : Ref[Int] = { val: 0 }
+  let cur_world_cgen : Ref[Int32] = { val: -1 }
+  let cur_dirty_cgen : Ref[Int32] = { val: -1 }
   let cur_chunk_hash : Ref[UInt64] = { val: 14695981039346656037UL }
   let cur_chunk_edits : Ref[Int] = { val: 0 }
   let voxel_edits_ref : Ref[Int32] = {
@@ -2735,7 +2737,19 @@ fn prepare_world_save_request_budgeted(
       let c = work_chunks[work_idx.val]
       let ch = cur.world.chunks[c]
       let chunk_t0 = @browser.now_ms()
+      // SOL-R7-02: if chunk `c` was mutated across a rAF yield after hashing began,
+      // discard the stale partial prefix hash and restart chunk `c` on the new generation
+      // so `next_chunk_hashes[c]` and `encode_chunk_binary(ch)` always reflect one exact state.
+      if work_voxel_idx.val > 0 &&
+        (cur.world.chunk_edit_gen[c] != cur_world_cgen.val ||
+          dirty_chunk_gen[c] != cur_dirty_cgen.val) {
+        work_voxel_idx.val = 0
+        cur_chunk_hash.val = 14695981039346656037UL
+        cur_chunk_edits.val = 0
+      }
       if work_voxel_idx.val == 0 {
+        cur_world_cgen.val = cur.world.chunk_edit_gen[c]
+        cur_dirty_cgen.val = dirty_chunk_gen[c]
         cur_chunk_hash.val = 14695981039346656037UL
         cur_chunk_edits.val = 0
       }
@@ -2769,28 +2783,35 @@ fn prepare_world_save_request_budgeted(
       }
       work_voxel_idx.val = v_end
       if work_voxel_idx.val >= vc {
-        let ch_hash = cur_chunk_hash.val
-        next_chunk_hashes[c] = ch_hash
-        if is_incremental {
-          if ch_hash != committed_chunk_hashes[c] {
-            changed_chunks.push({
-              cx: ch.cx,
-              cz: ch.cz,
-              bytes: encode_chunk_binary(ch),
-            })
-          }
+        if cur.world.chunk_edit_gen[c] != cur_world_cgen.val ||
+          dirty_chunk_gen[c] != cur_dirty_cgen.val {
+          work_voxel_idx.val = 0
+          cur_chunk_hash.val = 14695981039346656037UL
+          cur_chunk_edits.val = 0
         } else {
-          voxel_edits_ref.val = voxel_edits_ref.val + cur_chunk_edits.val
-          if cur_chunk_edits.val > 0 {
-            changed_chunks.push({
-              cx: ch.cx,
-              cz: ch.cz,
-              bytes: encode_chunk_binary(ch),
-            })
+          let ch_hash = cur_chunk_hash.val
+          next_chunk_hashes[c] = ch_hash
+          if is_incremental {
+            if ch_hash != committed_chunk_hashes[c] {
+              changed_chunks.push({
+                cx: ch.cx,
+                cz: ch.cz,
+                bytes: encode_chunk_binary(ch),
+              })
+            }
+          } else {
+            voxel_edits_ref.val = voxel_edits_ref.val + cur_chunk_edits.val
+            if cur_chunk_edits.val > 0 {
+              changed_chunks.push({
+                cx: ch.cx,
+                cz: ch.cz,
+                bytes: encode_chunk_binary(ch),
+              })
+            }
           }
+          work_voxel_idx.val = 0
+          work_idx.val = work_idx.val + 1
         }
-        work_voxel_idx.val = 0
-        work_idx.val = work_idx.val + 1
       }
       done_in_slice = done_in_slice + 1
       let chunk_dt_us = ((@browser.now_ms() - chunk_t0) * 1000.0).to_int()
