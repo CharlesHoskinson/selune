@@ -170,6 +170,38 @@ pub(all) enum MeleeAttackOutcome {
 }
 
 ///|
+/// Returns the exact registered combat cue ID for any melee attack outcome:
+/// clean hit (`hurt_impact`), invulnerability glance (`combat_glance`), or
+/// air miss (`combat_swing`) (`SC2-SFX-002`).
+pub fn MeleeAttackOutcome::cue_id(self : MeleeAttackOutcome) -> String {
+  match self {
+    HitDealt(_, h) => h.cue
+    GlancedInvuln(h) => h.cue
+    NoTarget => "combat_swing"
+  }
+}
+
+///|
+/// Returns the exact `AudioHint` for any melee attack outcome, supplying a
+/// player-origin `combat_swing` hint on air miss (`NoTarget`).
+pub fn MeleeAttackOutcome::audio_hint(
+  self : MeleeAttackOutcome,
+  player : @physics.Player,
+) -> AudioHint {
+  match self {
+    HitDealt(_, h) => h
+    GlancedInvuln(h) => h
+    NoTarget =>
+      {
+        cue: "combat_swing",
+        x: player.x,
+        y: player.y + @physics.PLAYER_EYE_HEIGHT,
+        z: player.z,
+      }
+  }
+}
+
+///|
 pub(all) struct Mob {
   kind : MobKind
   mut x : Double
@@ -241,6 +273,8 @@ pub(all) struct EntityWorld {
   mut item_count : Int32
   mut falling_count : Int32
   mut spawn_timer_ms : Int32
+  mut last_combat_cue : String
+  mut last_combat_hint : AudioHint?
 }
 
 ///|
@@ -255,6 +289,8 @@ pub fn EntityWorld::new(seed : UInt64) -> EntityWorld {
     item_count: 0,
     falling_count: 0,
     spawn_timer_ms: 0,
+    last_combat_cue: "",
+    last_combat_hint: None,
   }
 }
 
@@ -1221,21 +1257,40 @@ pub fn EntityWorld::player_melee_attack_classified(
   }
 
   if best_idx < 0 {
+    let swing_hint : AudioHint = {
+      cue: "combat_swing",
+      x: player.x,
+      y: eye_y,
+      z: player.z,
+    }
+    self.last_combat_cue = "combat_swing"
+    self.last_combat_hint = Some(swing_hint)
     return NoTarget
   }
-  let (mx, my, mz, cue, is_invuln) = match self.mobs[best_idx] {
-    Some(m) => {
-      let c = match m.kind {
-        UmbraSlime => "mob_slime"
-        ShadowStalker => "mob_stalker"
-        _ => "hurt_impact"
+  let (mx, my, mz, is_invuln) = match self.mobs[best_idx] {
+    Some(m) => (m.x, m.y, m.z, m.invuln_ms > 0)
+    None => {
+      let swing_hint : AudioHint = {
+        cue: "combat_swing",
+        x: player.x,
+        y: eye_y,
+        z: player.z,
       }
-      (m.x, m.y, m.z, c, m.invuln_ms > 0)
+      self.last_combat_cue = "combat_swing"
+      self.last_combat_hint = Some(swing_hint)
+      return NoTarget
     }
-    None => return NoTarget
   }
   if is_invuln {
-    return GlancedInvuln({ cue: "combat_glance", x: mx, y: my, z: mz })
+    let glance_hint : AudioHint = {
+      cue: "combat_glance",
+      x: mx,
+      y: my,
+      z: mz,
+    }
+    self.last_combat_cue = "combat_glance"
+    self.last_combat_hint = Some(glance_hint)
+    return GlancedInvuln(glance_hint)
   }
   let dealt = self.hit_mob(
     best_idx,
@@ -1245,23 +1300,51 @@ pub fn EntityWorld::player_melee_attack_classified(
     enforce_shrine=true,
   )
   if dealt > 0 {
-    HitDealt(dealt, { cue, x: mx, y: my, z: mz, })
+    let hit_hint : AudioHint = { cue: "hurt_impact", x: mx, y: my, z: mz }
+    self.last_combat_cue = "hurt_impact"
+    self.last_combat_hint = Some(hit_hint)
+    HitDealt(dealt, hit_hint)
   } else {
-    GlancedInvuln({ cue: "combat_glance", x: mx, y: my, z: mz })
+    let glance_hint : AudioHint = {
+      cue: "combat_glance",
+      x: mx,
+      y: my,
+      z: mz,
+    }
+    self.last_combat_cue = "combat_glance"
+    self.last_combat_hint = Some(glance_hint)
+    GlancedInvuln(glance_hint)
   }
 }
 
 ///|
-/// Player melee attack (`SC2-012`): backwards-compatible wrapper returning `(damage_dealt, audio_hint?)`.
+/// Classified player melee attack returning BOTH the `MeleeAttackOutcome` and the
+/// exact registered `AudioHint` (`hurt_impact`, `combat_glance`, or `combat_swing`)
+/// so `bridge.mbt` emits every combat cue cleanly (`SC2-SFX-002`).
+pub fn EntityWorld::player_melee_attack_cue(
+  self : EntityWorld,
+  player : @physics.Player,
+  held : @survival.Slot,
+  world? : @world.World,
+) -> (MeleeAttackOutcome, AudioHint) {
+  let outcome = self.player_melee_attack_classified(player, held, world?)
+  (outcome, outcome.audio_hint(player))
+}
+
+///|
+/// Player melee attack (`SC2-012`, `SC2-SFX-002`): backwards-compatible wrapper
+/// returning `(damage_dealt, audio_hint?)` with exact cue IDs for hit (`hurt_impact`),
+/// invulnerability glance (`combat_glance`), and air miss (`combat_swing`).
 pub fn EntityWorld::player_melee_attack(
   self : EntityWorld,
   player : @physics.Player,
   held : @survival.Slot,
   world? : @world.World,
 ) -> (Int32, AudioHint?) {
-  match self.player_melee_attack_classified(player, held, world?) {
-    HitDealt(dmg, h) => (dmg, Some(h))
-    GlancedInvuln(_) | NoTarget => (0, None)
+  let (outcome, hint) = self.player_melee_attack_cue(player, held, world?)
+  match outcome {
+    HitDealt(dmg, _) => (dmg, Some(hint))
+    GlancedInvuln(_) | NoTarget => (0, Some(hint))
   }
 }
 
@@ -1469,7 +1552,15 @@ pub fn EntityWorld::step(
             m.strike_dir_z = sdz
             m.telegraph_ms = STALKER_TELEGRAPH_MS
             m.strike_telegraphed = true
-            hints.push({ cue: "stalker_telegraph", x: m.x, y: m.y, z: m.z, })
+            let telegraph_hint : AudioHint = {
+              cue: "stalker_telegraph",
+              x: m.x,
+              y: m.y,
+              z: m.z,
+            }
+            self.last_combat_cue = "stalker_telegraph"
+            self.last_combat_hint = Some(telegraph_hint)
+            hints.push(telegraph_hint)
           } else if m.kind != ShadowStalker &&
             dist_p <= 1.8 &&
             attack_los &&
@@ -1522,6 +1613,8 @@ pub fn EntityWorld::step(
             }
           }
         } else if m.ai == Flee {
+          m.strike_telegraphed = false
+          m.telegraph_ms = 0
           m.state_timer_ms = m.state_timer_ms - dt_ms
           if m.state_timer_ms <= 0 {
             m.ai = Idle
@@ -1532,6 +1625,8 @@ pub fn EntityWorld::step(
             m.yaw = @math.atan2(m.vx, m.vz)
           }
         } else {
+          m.strike_telegraphed = false
+          m.telegraph_ms = 0
           m.state_timer_ms = m.state_timer_ms - dt_ms
           if m.state_timer_ms <= 0 {
             if m.ai == Idle {

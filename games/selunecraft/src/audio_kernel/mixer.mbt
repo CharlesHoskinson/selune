@@ -27,19 +27,25 @@ pub const UNDERWATER_FILTER_Q : Double = 0.75
 pub const UNDERWATER_RAMP_TAU_SEC : Double = 0.08
 
 ///|
-pub const COMPRESSOR_THRESHOLD_DB : Double = -6.0
+pub const COMPRESSOR_THRESHOLD_DB : Double = -1.5
 
 ///|
-pub const COMPRESSOR_KNEE_DB : Double = 12.0
+pub const COMPRESSOR_KNEE_DB : Double = 2.0
 
 ///|
-pub const COMPRESSOR_RATIO : Double = 6.0
+pub const COMPRESSOR_RATIO : Double = 12.0
 
 ///|
-pub const COMPRESSOR_ATTACK_SEC : Double = 0.003
+pub const COMPRESSOR_ATTACK_SEC : Double = 0.002
 
 ///|
-pub const COMPRESSOR_RELEASE_SEC : Double = 0.15
+pub const COMPRESSOR_RELEASE_SEC : Double = 0.08
+
+///|
+pub const MASTER_MAX_GAIN : Double = 1.0
+
+///|
+pub const POST_COMPRESSOR_BOOST : Double = 1.0
 
 ///|
 pub const MUSIC_CROSSFADE_SEC : Double = 4.0
@@ -48,7 +54,40 @@ pub const MUSIC_CROSSFADE_SEC : Double = 4.0
 pub const FOOTSTEP_STRIDE_BLOCKS : Double = 1.65
 
 ///|
-pub const FOOTSTEP_GAIN : Double = 0.32
+pub const FOOTSTEP_GAIN : Double = 0.58
+
+///|
+pub const CUE_GAIN_FLOOR : Double = 0.35
+
+///|
+pub const FOOTSTEP_AIR_GRACE_FRAMES : Int = 4
+
+///|
+pub const SPATIAL_PANNING_MODEL : String = "equalpower"
+
+///|
+pub const TOTAL_REGISTERED_CUES : Int32 = 26
+
+///|
+pub const SFX_QUEUE_DEFAULT_CAP : Int = 16
+
+///|
+pub const SFX_EVENT_TTL_MS : Double = 350.0
+
+///|
+pub const DUCK_GAIN_DB : Double = -3.0
+
+///|
+pub const DUCK_MIN_DB : Double = -3.5
+
+///|
+pub const DUCK_MAX_DB : Double = -2.5
+
+///|
+pub const DUCK_ATTACK_SEC : Double = 0.015
+
+///|
+pub const DUCK_RELEASE_SEC : Double = 0.18
 
 ///|
 pub const FOOTSTEP_PITCH_MIN : Double = 0.92
@@ -126,7 +165,7 @@ pub const SHRINE_PROXIMITY_RADIUS : Double = 24.0
 pub const CAVE_MAX_PLAYER_Y : Double = 24.0
 
 ///|
-pub const CAVE_MAX_SKY_LIGHT : Int32 = 6
+pub const CAVE_MAX_SKY_LIGHT : Int32 = 4
 
 ///|
 pub const DEEP_CAVE_PLAYER_Y : Double = 16.0
@@ -247,6 +286,11 @@ pub fn clamp01(v : Double) -> Double {
 }
 
 ///|
+fn is_finite_double(v : Double) -> Bool {
+  !v.is_nan() && !v.is_inf()
+}
+
+///|
 fn clamp_range(v : Double, lo : Double, hi : Double) -> Double {
   if v < lo {
     lo
@@ -258,18 +302,169 @@ fn clamp_range(v : Double, lo : Double, hi : Double) -> Double {
 }
 
 ///|
-/// Converts cue `target_lufs` relative to its bus reference LUFS into a linear trim
-/// gain clamped to `[0.18, 1.5]`. Non-finite `target_lufs` falls back to bus reference (`1.0`).
+fn clamp_int(v : Int, lo : Int, hi : Int) -> Int {
+  if v < lo {
+    lo
+  } else if v > hi {
+    hi
+  } else {
+    v
+  }
+}
+
+///|
+fn volume_to_pct(v : Double) -> Int {
+  if !is_finite_double(v) {
+    100
+  } else if v <= -10.0 {
+    -1000
+  } else if v >= 10.0 {
+    1000
+  } else {
+    @math.round(v * 100.0).to_int()
+  }
+}
+
+///|
+/// Clamps a user mixer volume scalar through `@formal_kernels.clamp_volume_pct`.
+pub fn clamp_volume_scalar(v : Double) -> Double {
+  @formal_kernels.clamp_volume_pct(volume_to_pct(v)).to_double() / 100.0
+}
+
+///|
+/// Converts cue measured/target LUFS relative to its bus reference LUFS into a linear
+/// trim gain using `@formal_kernels.lufs_trim_delta(ref_lufs_milli, measured_lufs_milli)`
+/// (`ref_lufs - lufs`): quiet cues receive positive trim (> 1.0) and loud cues receive
+/// negative trim (< 1.0), clamped to `[0.18, 1.5]`. Non-finite inputs return `1.0`.
 pub fn lufs_to_trim_gain(target_lufs : Double, bus : AudioBus) -> Double {
   let ref_lufs = bus_ref_lufs(bus)
-  let lufs = if target_lufs.is_nan() || target_lufs.is_inf() {
-    ref_lufs
-  } else {
-    target_lufs
+  if !is_finite_double(target_lufs) {
+    return 1.0
   }
-  let db_delta = lufs - ref_lufs
+  let safe_lufs = clamp_range(target_lufs, -100.0, 100.0)
+  let ref_milli = @math.round(ref_lufs * 1000.0).to_int()
+  let measured_milli = @math.round(safe_lufs * 1000.0).to_int()
+  let delta_milli = @formal_kernels.lufs_trim_delta(ref_milli, measured_milli)
+  let db_delta = delta_milli.to_double() / 1000.0
   let linear = @math.pow(10.0, db_delta / 20.0)
   clamp_range(linear, LUFS_TRIM_MIN, LUFS_TRIM_MAX)
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct HeadroomPlan {
+  pre_limiter_master : Double
+  downstream_boost : Double
+  limiter_threshold_db : Double
+  limiter_ratio : Double
+  valid : Bool
+}
+
+///|
+/// Computes and validates the pre-limiter headroom plan via `@formal_kernels.headroom_plan`,
+/// capping pre-limiter master gain at `<= 1.0` and forcing zero post-compressor boost (`1.0`).
+pub fn compute_headroom_plan(
+  master_gain : Double,
+  downstream_boost~ : Double = POST_COMPRESSOR_BOOST,
+  limiter_threshold_db~ : Double = COMPRESSOR_THRESHOLD_DB,
+  limiter_ratio~ : Double = COMPRESSOR_RATIO,
+) -> HeadroomPlan {
+  let raw_master_milli = if !is_finite_double(master_gain) {
+    1000
+  } else {
+    @math.round(clamp_range(master_gain, -10.0, 10.0) * 1000.0).to_int()
+  }
+  let raw_boost_milli = if !is_finite_double(downstream_boost) {
+    2000
+  } else {
+    @math.round(clamp_range(downstream_boost, -10.0, 10.0) * 1000.0).to_int()
+  }
+  let thresh_milli_db = if !is_finite_double(limiter_threshold_db) {
+    0
+  } else {
+    @math.round(clamp_range(limiter_threshold_db, -60.0, 60.0) * 1000.0).to_int()
+  }
+  let ratio_int = if !is_finite_double(limiter_ratio) {
+    0
+  } else {
+    @math.round(clamp_range(limiter_ratio, 0.0, 100.0)).to_int()
+  }
+  let (clamped_master_milli, clamped_boost_milli, valid) = @formal_kernels.headroom_plan(
+    raw_master_milli, raw_boost_milli, thresh_milli_db, ratio_int,
+  )
+  {
+    pre_limiter_master: clamped_master_milli.to_double() / 1000.0,
+    downstream_boost: clamped_boost_milli.to_double() / 1000.0,
+    limiter_threshold_db,
+    limiter_ratio,
+    valid,
+  }
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct DuckPlan {
+  active : Bool
+  gain_db : Double
+  linear_gain : Double
+  attack_sec : Double
+  release_sec : Double
+}
+
+///|
+/// Returns `true` for foreground transient cues (footsteps, combat, mining) that
+/// apply subtle event-driven non-stacking music ducking (`SC2-SFX-007`).
+pub fn is_ducking_cue(cue_id : String) -> Bool {
+  cue_id.has_prefix("step_") ||
+  cue_id.has_prefix("mine_") ||
+  cue_id.has_prefix("combat_") ||
+  cue_id == "hurt_impact"
+}
+
+///|
+/// Plans a single bounded event-driven music duck envelope (`-3.0 dB` within
+/// `[-3.5, -2.5] dB`, never stacking across repeated cues).
+pub fn duck_plan_for_cue(cue_id : String) -> DuckPlan {
+  if is_ducking_cue(cue_id) {
+    let db = clamp_range(DUCK_GAIN_DB, DUCK_MIN_DB, DUCK_MAX_DB)
+    {
+      active: true,
+      gain_db: db,
+      linear_gain: @math.pow(10.0, db / 20.0),
+      attack_sec: DUCK_ATTACK_SEC,
+      release_sec: DUCK_RELEASE_SEC,
+    }
+  } else {
+    {
+      active: false,
+      gain_db: 0.0,
+      linear_gain: 1.0,
+      attack_sec: 0.0,
+      release_sec: 0.0,
+    }
+  }
+}
+
+///|
+/// Returns `true` for all player-origin cues that MUST always route non-spatially (`SC2-SFX-006`).
+pub fn is_player_origin_cue(cue_id : String) -> Bool {
+  if cue_id.has_prefix("step_") ||
+    cue_id.has_prefix("mine_") ||
+    cue_id.has_prefix("combat_") {
+    return true
+  }
+  match cue_id {
+    "place_block"
+    | "hurt_impact"
+    | "ui_click"
+    | "eat_food"
+    | "craft_anvil"
+    | "smelt_fire"
+    | "chest_open"
+    | "shrine_chime"
+    | "splash_water" => true
+    _ => false
+  }
 }
 
 ///|
@@ -324,8 +519,10 @@ pub(all) struct ListenerPose {
 }
 
 ///|
-/// Computes Web Audio `AudioListener` position and forward/up orientation vectors
-/// from camera position and `(yaw, pitch)` radians.
+/// Computes Web Audio `AudioListener` position and unit non-collinear forward/up
+/// orientation vectors from camera position and `(yaw, pitch)` radians.
+/// Non-finite coordinates are NEVER coerced to `(0, 0, 0)` so callers detect
+/// invalid poses and degrade spatial cues cleanly (`SC2-SFX-006`).
 pub fn compute_listener_pose(
   x : Double,
   eye_y : Double,
@@ -333,18 +530,60 @@ pub fn compute_listener_pose(
   yaw : Double,
   pitch : Double,
 ) -> ListenerPose {
-  let cp = @math.cos(pitch)
+  let clamped_pitch = if is_finite_double(pitch) {
+    clamp_range(pitch, -1.54, 1.54)
+  } else {
+    pitch
+  }
+  let cp = @math.cos(clamped_pitch)
   {
     x,
     y: eye_y,
     z,
     forward_x: @math.sin(yaw) * cp,
-    forward_y: @math.sin(pitch),
+    forward_y: @math.sin(clamped_pitch),
     forward_z: @math.cos(yaw) * cp,
     up_x: 0.0,
     up_y: 1.0,
     up_z: 0.0,
   }
+}
+
+///|
+/// Validates that a `ListenerPose` has finite world coordinates within bounds,
+/// unit-length forward and up vectors, and non-collinear orientation (`SC2-SFX-006`).
+pub fn validate_listener_pose(pose : ListenerPose) -> Bool {
+  if !is_finite_double(pose.x) ||
+    !is_finite_double(pose.y) ||
+    !is_finite_double(pose.z) ||
+    !is_finite_double(pose.forward_x) ||
+    !is_finite_double(pose.forward_y) ||
+    !is_finite_double(pose.forward_z) ||
+    !is_finite_double(pose.up_x) ||
+    !is_finite_double(pose.up_y) ||
+    !is_finite_double(pose.up_z) {
+    return false
+  }
+  if pose.x.abs() > 1000.0 || pose.y.abs() > 1000.0 || pose.z.abs() > 1000.0 {
+    return false
+  }
+  let flen = (pose.forward_x * pose.forward_x +
+    pose.forward_y * pose.forward_y +
+    pose.forward_z * pose.forward_z).sqrt()
+  let ulen = (pose.up_x * pose.up_x +
+    pose.up_y * pose.up_y +
+    pose.up_z * pose.up_z).sqrt()
+  if !is_finite_double(flen) ||
+    !is_finite_double(ulen) ||
+    (flen - 1.0).abs() > 1.0e-3 ||
+    (ulen - 1.0).abs() > 1.0e-3 {
+    return false
+  }
+  let cx = pose.forward_y * pose.up_z - pose.forward_z * pose.up_y
+  let cy = pose.forward_z * pose.up_x - pose.forward_x * pose.up_z
+  let cz = pose.forward_x * pose.up_y - pose.forward_y * pose.up_x
+  let cross_len = (cx * cx + cy * cy + cz * cz).sqrt()
+  is_finite_double(cross_len) && cross_len > 1.0e-3
 }
 
 ///|
@@ -356,6 +595,7 @@ pub(all) struct SpatialPannerConfig {
   ref_distance : Double
   max_distance : Double
   rolloff_factor : Double
+  panning_model : String
 }
 
 ///|
@@ -367,6 +607,7 @@ pub fn default_panner_config(pos : Vec3) -> SpatialPannerConfig {
     ref_distance: DEFAULT_PANNER_REF_DIST,
     max_distance: DEFAULT_PANNER_MAX_DIST,
     rolloff_factor: PANNER_ROLLOFF_FACTOR,
+    panning_model: SPATIAL_PANNING_MODEL,
   }
 }
 
@@ -379,7 +620,46 @@ pub fn shrine_panner_config() -> SpatialPannerConfig {
     ref_distance: SHRINE_PANNER_REF_DIST,
     max_distance: SHRINE_PANNER_MAX_DIST,
     rolloff_factor: PANNER_ROLLOFF_FACTOR,
+    panning_model: SPATIAL_PANNING_MODEL,
   }
+}
+
+///|
+/// Validates panner coordinates, distance range, rolloff, and `equalpower` panning
+/// model via `@formal_kernels.validate_panner_coords_mm`, rejecting non-finite and
+/// out-of-bounds values before integer quantization (never coercing `NaN` to `0`).
+pub fn validate_panner_config(cfg : SpatialPannerConfig) -> Bool {
+  if cfg.panning_model != SPATIAL_PANNING_MODEL {
+    return false
+  }
+  if !is_finite_double(cfg.x) ||
+    !is_finite_double(cfg.y) ||
+    !is_finite_double(cfg.z) ||
+    !is_finite_double(cfg.ref_distance) ||
+    !is_finite_double(cfg.max_distance) ||
+    !is_finite_double(cfg.rolloff_factor) {
+    return false
+  }
+  if cfg.x.abs() > 1000.0 ||
+    cfg.y.abs() > 1000.0 ||
+    cfg.z.abs() > 1000.0 ||
+    cfg.ref_distance <= 0.0 ||
+    cfg.max_distance <= 0.0 ||
+    cfg.ref_distance >= cfg.max_distance ||
+    cfg.max_distance > 1000000.0 ||
+    cfg.rolloff_factor < 0.0 ||
+    cfg.rolloff_factor > 1000000.0 {
+    return false
+  }
+  let x_mm = @math.round(cfg.x * 1000.0).to_int()
+  let y_mm = @math.round(cfg.y * 1000.0).to_int()
+  let z_mm = @math.round(cfg.z * 1000.0).to_int()
+  let ref_mm = @math.round(cfg.ref_distance * 1000.0).to_int()
+  let max_mm = @math.round(cfg.max_distance * 1000.0).to_int()
+  let rolloff_milli = @math.round(cfg.rolloff_factor * 1000.0).to_int()
+  @formal_kernels.validate_panner_coords_mm(
+    x_mm, y_mm, z_mm, ref_mm, max_mm, rolloff_milli,
+  )
 }
 
 ///|
@@ -408,13 +688,14 @@ pub fn CueMeta::new(
 ) -> CueMeta {
   let bus = cue_bus_from_meta(category, kind)
   let trim_gain = lufs_to_trim_gain(target_lufs, bus)
+  let effective_spatial = spatial && !is_player_origin_cue(id)
   {
     id,
     filename,
     category,
     kind,
     looping,
-    spatial,
+    spatial: effective_spatial,
     target_lufs,
     bus,
     trim_gain,
@@ -422,7 +703,11 @@ pub fn CueMeta::new(
 }
 
 ///|
-/// Seeded 23-cue fallback manifest matching `web/audio.js` `FALLBACK_MANIFEST_CUES`.
+/// Closed 26-cue audio manifest registry (`SC2-SFX-004`, `SC2-SFX-006`).
+/// Player-origin cues (`step_*`, `mine_*`, `place_block`, `combat_*`, `hurt_impact`,
+/// `ui_click`, `eat_food`, `craft_anvil`, `smelt_fire`, `chest_open`, `shrine_chime`,
+/// `splash_water`) are non-spatial; remote cues (`mob_slime`, `mob_stalker`,
+/// `stalker_telegraph`, `amb_shrine_hum`) use `equalpower` panning.
 pub fn fallback_manifest_cues() -> Array[CueMeta] {
   [
     CueMeta::new(
@@ -455,25 +740,31 @@ pub fn fallback_manifest_cues() -> Array[CueMeta] {
       "step_water", "step_water.mp3", "footstep", "sfx", false, false, -20.0,
     ),
     CueMeta::new(
-      "mine_stone", "mine_stone.mp3", "mining", "sfx", false, true, -15.0,
+      "mine_stone", "mine_stone.mp3", "mining", "sfx", false, false, -15.0,
     ),
     CueMeta::new(
-      "mine_wood", "mine_wood.mp3", "mining", "sfx", false, true, -15.0,
+      "mine_wood", "mine_wood.mp3", "mining", "sfx", false, false, -15.0,
     ),
     CueMeta::new(
-      "mine_crystal", "mine_crystal.mp3", "mining", "sfx", false, true, -15.0,
+      "mine_crystal", "mine_crystal.mp3", "mining", "sfx", false, false, -15.0,
     ),
     CueMeta::new(
-      "place_block", "place_block.mp3", "building", "sfx", false, true, -16.0,
+      "place_block", "place_block.mp3", "building", "sfx", false, false, -16.0,
     ),
     CueMeta::new(
       "craft_anvil", "craft_anvil.mp3", "crafting", "sfx", false, false, -15.0,
     ),
     CueMeta::new(
-      "smelt_fire", "smelt_fire.mp3", "crafting", "sfx", false, true, -16.0,
+      "smelt_fire", "smelt_fire.mp3", "crafting", "sfx", false, false, -16.0,
     ),
     CueMeta::new(
-      "splash_water", "splash_water.mp3", "movement", "sfx", false, true, -15.0,
+      "splash_water", "splash_water.mp3", "movement", "sfx", false, false, -15.0,
+    ),
+    CueMeta::new(
+      "combat_swing", "combat_swing.mp3", "combat", "sfx", false, false, -16.0,
+    ),
+    CueMeta::new(
+      "combat_glance", "combat_glance.mp3", "combat", "sfx", false, false, -16.0,
     ),
     CueMeta::new(
       "hurt_impact", "hurt_impact.mp3", "combat", "sfx", false, false, -14.0,
@@ -486,11 +777,15 @@ pub fn fallback_manifest_cues() -> Array[CueMeta] {
       "mob_stalker", "mob_stalker.mp3", "mob", "sfx", false, true, -15.0,
     ),
     CueMeta::new(
-      "shrine_chime", "shrine_chime.mp3", "world", "sfx", false, true, -16.0,
+      "stalker_telegraph", "stalker_telegraph.mp3", "mob", "sfx", false, true,
+      -15.0,
+    ),
+    CueMeta::new(
+      "shrine_chime", "shrine_chime.mp3", "world", "sfx", false, false, -16.0,
     ),
     CueMeta::new("ui_click", "ui_click.mp3", "ui", "sfx", false, false, -18.0),
     CueMeta::new(
-      "chest_open", "chest_open.mp3", "container", "sfx", false, true, -16.0,
+      "chest_open", "chest_open.mp3", "container", "sfx", false, false, -16.0,
     ),
   ]
 }
@@ -578,6 +873,22 @@ pub fn procedural_fallback_tone(cue_id : String) -> ProceduralToneSpec {
         amplitude: 0.12,
         waveform,
       }
+    "combat_swing" =>
+      {
+        start_hz: 440.0,
+        end_hz: 190.0,
+        duration_sec: 0.085,
+        amplitude: 0.09,
+        waveform,
+      }
+    "combat_glance" =>
+      {
+        start_hz: 680.0,
+        end_hz: 420.0,
+        duration_sec: 0.075,
+        amplitude: 0.09,
+        waveform,
+      }
     "eat_food" =>
       {
         start_hz: 380.0,
@@ -626,6 +937,46 @@ pub fn procedural_fallback_tone(cue_id : String) -> ProceduralToneSpec {
         amplitude: 0.09,
         waveform,
       }
+    "stalker_telegraph" =>
+      {
+        start_hz: 165.0,
+        end_hz: 310.0,
+        duration_sec: 0.26,
+        amplitude: 0.11,
+        waveform,
+      }
+    "step_grass" =>
+      {
+        start_hz: 190.0,
+        end_hz: 115.0,
+        duration_sec: 0.055,
+        amplitude: 0.07,
+        waveform,
+      }
+    "step_stone" =>
+      {
+        start_hz: 270.0,
+        end_hz: 150.0,
+        duration_sec: 0.05,
+        amplitude: 0.075,
+        waveform,
+      }
+    "step_sand" =>
+      {
+        start_hz: 340.0,
+        end_hz: 210.0,
+        duration_sec: 0.06,
+        amplitude: 0.07,
+        waveform,
+      }
+    "step_water" =>
+      {
+        start_hz: 290.0,
+        end_hz: 165.0,
+        duration_sec: 0.075,
+        amplitude: 0.075,
+        waveform,
+      }
     _ =>
       {
         start_hz: 320.0,
@@ -639,17 +990,18 @@ pub fn procedural_fallback_tone(cue_id : String) -> ProceduralToneSpec {
 
 ///|
 /// Maps `(block_id, in_water)` to one of the 4 material footstep cues:
-/// `step_water`, `step_sand` (Sand=4, Snow=23, Sandstone=26, Starlight Sand=27),
+/// `step_water` (in_water or Water=5),
+/// `step_sand` (Sand=4, Snow=23, Sandstone=26, Starlight Sand=27),
 /// `step_stone` (Stone=3, Marble=8, Bedrock=12, Cobblestone=13, Coal/Iron/Moonsteel Ore=15..17, Furnace=19),
-/// or `step_grass` (default).
+/// or `step_grass` (Grass=1, Dirt=2, and default — never stone for dirt!).
 pub fn footstep_cue_for_block(block_id : Int32, in_water : Bool) -> String {
-  if in_water {
+  if in_water || block_id == 5 {
     "step_water"
   } else {
     match block_id {
       4 | 23 | 26 | 27 => "step_sand"
       3 | 8 | 12 | 13 | 15 | 16 | 17 | 19 => "step_stone"
-      _ => "step_grass"
+      1 | 2 | _ => "step_grass"
     }
   }
 }
@@ -701,8 +1053,15 @@ pub fn step_interval_ms(in_water : Bool, sprinting : Bool) -> Double {
 }
 
 ///|
-/// Computes `(cue_id, playback_rate, gain_scale)` for landing impact speed.
-pub fn land_cue_params(impact_speed : Double) -> (String, Double, Double) {
+/// Computes `(cue_id, playback_rate, gain_scale)` for landing impact speed and
+/// terrain material (`ground_block_id`, `in_water`). Maps dirt/grass cleanly to
+/// `step_grass` (never `step_stone` for dirt or grass!) and respects the `0.35`
+/// audible floor on positive impacts (`SC2-SFX-001`, `SC2-SFX-005`).
+pub fn land_cue_params(
+  impact_speed : Double,
+  ground_block_id~ : Int32 = 1,
+  in_water~ : Bool = false,
+) -> (String, Double, Double) {
   let spd = if impact_speed.is_nan() ||
     impact_speed.is_inf() ||
     impact_speed < 0.0 {
@@ -711,9 +1070,15 @@ pub fn land_cue_params(impact_speed : Double) -> (String, Double, Double) {
     impact_speed
   }
   if spd > 7.5 {
-    ("hurt_impact", 1.0, clamp_range(spd / 14.0, 0.0, 1.0))
+    ("hurt_impact", 1.0, clamp_range(spd / 14.0, CUE_GAIN_FLOOR, 1.0))
   } else {
-    ("step_stone", 0.85, clamp_range(spd / 9.0, 0.0, 1.0))
+    let cue = footstep_cue_for_block(ground_block_id, in_water)
+    let scale = if spd <= 0.0 {
+      0.0
+    } else {
+      clamp_range(spd / 9.0, CUE_GAIN_FLOOR, 1.0)
+    }
+    (cue, 0.85, scale)
   }
 }
 
@@ -852,8 +1217,9 @@ pub fn compute_ambience_targets(
   cave_trim~ : Double = 1.0,
   shrine_trim~ : Double = 1.0,
 ) -> AmbienceGainTargets {
-  let in_cave = input.player_y < CAVE_MAX_PLAYER_Y &&
-    input.sky_light < CAVE_MAX_SKY_LIGHT
+  // Classify cave strictly by observed overhead skyLight <= 4 (`SC2-OST-001`):
+  // never infer cave cover from low elevation alone, and reject missing light (< 0).
+  let in_cave = input.sky_light >= 0 && input.sky_light <= CAVE_MAX_SKY_LIGHT
   let dist = if input.dist_to_shrine.is_nan() || input.dist_to_shrine.is_inf() {
     SHRINE_PROXIMITY_RADIUS
   } else if input.dist_to_shrine < 0.0 {
@@ -880,8 +1246,6 @@ pub fn compute_ambience_targets(
     0.0
   } else if in_cave {
     0.90
-  } else if input.player_y < DEEP_CAVE_PLAYER_Y {
-    0.35
   } else {
     0.0
   }
@@ -934,6 +1298,39 @@ pub(all) struct CueCommand {
   spatial : Bool
   panner : SpatialPannerConfig?
   fallback_tone : ProceduralToneSpec
+  duck : DuckPlan
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) enum SfxDisposition {
+  RejectedDuplicate
+  Played
+  Queued
+  Expired
+  OverflowDropped
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct QueuedSfxEvent {
+  id : Int
+  cue_id : String
+  gain_scale : Double
+  playback_rate : Double
+  pos : Vec3?
+  epoch : Int
+  enqueued_at_ms : Double
+  expires_at_ms : Double
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct SfxAdmitResult {
+  id : Int
+  disposition : SfxDisposition
+  command : CueCommand?
+  queue_len : Int
 }
 
 ///|
@@ -948,7 +1345,9 @@ pub(all) struct FrameAudioCommands {
 ///|
 /// Stateful pure-MoonBit spatial audio mixer kernel combining bus gain calculation,
 /// underwater low-pass state, 4-second dusk/dawn music crossfades, biome/shrine ambience
-/// gain curves, footstep accumulation, cue planning, and the 10-track OST state machine.
+/// gain curves, footstep accumulation with 4-frame air grace, listener-before-spatial
+/// ordering, bounded SFX queue admission, event-driven music ducking, cue planning,
+/// and the 10-track OST state machine.
 pub(all) struct AudioMixerKernel {
   volumes : VolumeSettings
   mut muted : Bool
@@ -961,10 +1360,29 @@ pub(all) struct AudioMixerKernel {
   mut music_crossfading_until : Double
   mut ambience_started : Bool
   mut walk_accum : Double
+  mut air_frames : Int
   mut last_step_at_ms : Double
   mut last_cue : String?
   mut events_played : Int32
   mut fallback_count : Int32
+  mut unregistered_cue_count : Int32
+  mut current_frame : Int
+  mut current_epoch : Int
+  mut listener_frame : Int
+  mut listener_epoch : Int
+  mut listener_finite : Bool
+  mut listener_writes : Int32
+  mut listener_order_violations : Int32
+  mut spatial_degraded_count : Int32
+  mut last_listener_pose : ListenerPose?
+  mut sfx_ctx_running : Bool
+  mut sfx_queue_cap : Int
+  sfx_queue : Array[QueuedSfxEvent]
+  sfx_terminal_ids : Map[Int, Bool]
+  mut sfx_dropped_count : Int32
+  mut sfx_expired_count : Int32
+  mut sfx_played_count : Int32
+  mut last_duck_db : Double
   mut rng_state : UInt64
   ost : OstPlaylistState
 }
@@ -987,10 +1405,29 @@ pub fn AudioMixerKernel::new() -> AudioMixerKernel {
     music_crossfading_until: 0.0,
     ambience_started: false,
     walk_accum: 0.0,
+    air_frames: 0,
     last_step_at_ms: 0.0,
     last_cue: None,
     events_played: 0,
     fallback_count: 0,
+    unregistered_cue_count: 0,
+    current_frame: 0,
+    current_epoch: 0,
+    listener_frame: -1,
+    listener_epoch: -1,
+    listener_finite: false,
+    listener_writes: 0,
+    listener_order_violations: 0,
+    spatial_degraded_count: 0,
+    last_listener_pose: None,
+    sfx_ctx_running: true,
+    sfx_queue_cap: SFX_QUEUE_DEFAULT_CAP,
+    sfx_queue: [],
+    sfx_terminal_ids: Map([]),
+    sfx_dropped_count: 0,
+    sfx_expired_count: 0,
+    sfx_played_count: 0,
+    last_duck_db: 0.0,
     rng_state: 0x9E3779B97F4A7C15UL,
     ost: OstPlaylistState::new(),
   }
@@ -1033,6 +1470,14 @@ pub fn AudioMixerKernel::cue_count(self : AudioMixerKernel) -> Int32 {
 }
 
 ///|
+pub fn AudioMixerKernel::is_registered_cue(
+  self : AudioMixerKernel,
+  cue_id : String,
+) -> Bool {
+  self.cue_meta.contains(cue_id)
+}
+
+///|
 pub fn AudioMixerKernel::cue_trim_gain(
   self : AudioMixerKernel,
   cue_id : String,
@@ -1044,23 +1489,61 @@ pub fn AudioMixerKernel::cue_trim_gain(
 }
 
 ///|
+/// Returns the proved effective percentage `[0..100]` for a bus through
+/// `@formal_kernels.effective_volume_pct`.
+pub fn AudioMixerKernel::effective_bus_pct(
+  self : AudioMixerKernel,
+  bus : AudioBus,
+) -> Int {
+  let raw = match bus {
+    Music => self.volumes.music
+    Ambience => self.volumes.ambience
+    Sfx => self.volumes.sfx
+  }
+  @formal_kernels.effective_volume_pct(volume_to_pct(raw), self.muted)
+}
+
+///|
+/// Returns the active pre-limiter headroom plan via `@formal_kernels.headroom_plan`
+/// (`pre_limiter_master <= 1.0`, `downstream_boost == 1.0`, `-1.5 dB` threshold, `12:1` ratio).
+pub fn AudioMixerKernel::plan_headroom(self : AudioMixerKernel) -> HeadroomPlan {
+  let master_pct = @formal_kernels.effective_volume_pct(
+    volume_to_pct(self.volumes.master),
+    self.muted,
+  )
+  compute_headroom_plan(master_pct.to_double() / 100.0)
+}
+
+///|
 pub fn AudioMixerKernel::bus_gain_targets(
   self : AudioMixerKernel,
   tau_sec~ : Double = DEFAULT_BUS_VOL_TAU_SEC,
 ) -> BusGainTargets {
-  let master_val = if self.muted { 0.0 } else { clamp01(self.volumes.master) }
+  let hr = self.plan_headroom()
+  let music_val = @formal_kernels.clamp_volume_pct(
+    volume_to_pct(self.volumes.music),
+  ).to_double() /
+    100.0
+  let ambience_val = @formal_kernels.clamp_volume_pct(
+    volume_to_pct(self.volumes.ambience),
+  ).to_double() /
+    100.0
+  let sfx_val = @formal_kernels.clamp_volume_pct(
+    volume_to_pct(self.volumes.sfx),
+  ).to_double() /
+    100.0
   {
-    master: master_val,
-    music: BUS_BASE_GAIN_MUSIC * clamp01(self.volumes.music),
-    ambience: BUS_BASE_GAIN_AMBIENCE * clamp01(self.volumes.ambience),
-    sfx: BUS_BASE_GAIN_SFX * clamp01(self.volumes.sfx),
+    master: hr.pre_limiter_master,
+    music: BUS_BASE_GAIN_MUSIC * music_val,
+    ambience: BUS_BASE_GAIN_AMBIENCE * ambience_val,
+    sfx: BUS_BASE_GAIN_SFX * sfx_val,
     tau_sec,
   }
 }
 
 ///|
-/// Updates any supplied user volume sliders (clamped to `[0.0, 1.0]`) and returns
-/// the new numeric gain targets for all 4 bus gain nodes.
+/// Updates any supplied user volume sliders (clamped through `@formal_kernels.clamp_volume_pct`)
+/// and returns the new numeric gain targets for all 4 bus gain nodes.
 pub fn AudioMixerKernel::set_volumes(
   self : AudioMixerKernel,
   master~ : Double? = None,
@@ -1070,19 +1553,19 @@ pub fn AudioMixerKernel::set_volumes(
   tau_sec~ : Double = DEFAULT_BUS_VOL_TAU_SEC,
 ) -> BusGainTargets {
   match master {
-    Some(v) => self.volumes.master = clamp01(v)
+    Some(v) => self.volumes.master = clamp_volume_scalar(v)
     None => ()
   }
   match music {
-    Some(v) => self.volumes.music = clamp01(v)
+    Some(v) => self.volumes.music = clamp_volume_scalar(v)
     None => ()
   }
   match ambience {
-    Some(v) => self.volumes.ambience = clamp01(v)
+    Some(v) => self.volumes.ambience = clamp_volume_scalar(v)
     None => ()
   }
   match sfx {
-    Some(v) => self.volumes.sfx = clamp01(v)
+    Some(v) => self.volumes.sfx = clamp_volume_scalar(v)
     None => ()
   }
   self.bus_gain_targets(tau_sec~)
@@ -1113,11 +1596,7 @@ pub fn AudioMixerKernel::current_filter_target(
 ) -> FilterTarget {
   {
     eye_underwater: self.eye_underwater,
-    cutoff_hz: if self.eye_underwater {
-      UNDERWATER_CUTOFF_HZ
-    } else {
-      AIR_CUTOFF_HZ
-    },
+    cutoff_hz: @formal_kernels.underwater_cutoff_hz(self.eye_underwater).to_double(),
     q: UNDERWATER_FILTER_Q,
     tau_sec: UNDERWATER_RAMP_TAU_SEC,
     changed: false,
@@ -1125,7 +1604,8 @@ pub fn AudioMixerKernel::current_filter_target(
 }
 
 ///|
-/// Updates eye-submerged state and emits a `FilterTarget` (`800 Hz` underwater vs `22000 Hz` air).
+/// Updates eye-submerged state and emits a `FilterTarget` (`800 Hz` underwater vs `22000 Hz` air)
+/// via `@formal_kernels.underwater_cutoff_hz`.
 pub fn AudioMixerKernel::set_underwater(
   self : AudioMixerKernel,
   is_eye_underwater : Bool,
@@ -1134,11 +1614,7 @@ pub fn AudioMixerKernel::set_underwater(
   self.eye_underwater = is_eye_underwater
   {
     eye_underwater: self.eye_underwater,
-    cutoff_hz: if self.eye_underwater {
-      UNDERWATER_CUTOFF_HZ
-    } else {
-      AIR_CUTOFF_HZ
-    },
+    cutoff_hz: @formal_kernels.underwater_cutoff_hz(self.eye_underwater).to_double(),
     q: UNDERWATER_FILTER_Q,
     tau_sec: UNDERWATER_RAMP_TAU_SEC,
     changed,
@@ -1367,6 +1843,7 @@ pub fn AudioMixerKernel::pause(
   now_sec : Double,
 ) -> (MusicBedCommand, OstPlaybackAction, AmbienceGainTargets) {
   self.walk_accum = 0.0
+  self.air_frames = 0
   let music_cmd = self.update_music(
     if self.active_music_bed == Night {
       0.75
@@ -1497,8 +1974,298 @@ pub fn AudioMixerKernel::update_ambient(
 }
 
 ///|
-/// Plans a named cue playback command with LUFS trim gain, bus routing, optional HRTF
-/// spatial panner config, and procedural fallback tone spec. Returns `None` while muted.
+/// Advances the active audio frame counter (and optionally ownership epoch) before
+/// listener publication and spatial cue planning (`SC2-SFX-006`).
+pub fn AudioMixerKernel::begin_frame(
+  self : AudioMixerKernel,
+  frame : Int,
+  epoch~ : Int? = None,
+) -> Unit {
+  self.current_frame = frame
+  match epoch {
+    Some(e) => self.current_epoch = e
+    None => ()
+  }
+}
+
+///|
+/// Advances the audio ownership epoch (e.g. on world start, respawn, or teleport),
+/// requiring a fresh `update_listener` write before remote spatial cues are emitted.
+pub fn AudioMixerKernel::bump_epoch(self : AudioMixerKernel) -> Int {
+  self.current_epoch = self.current_epoch + 1
+  self.current_epoch
+}
+
+///|
+/// Publishes the current-frame listener pose and records validity for
+/// `@formal_kernels.listener_sync_valid`. Non-finite coordinates mark the listener
+/// invalid without coercing `NaN` to `(0, 0, 0)`.
+pub fn AudioMixerKernel::update_listener(
+  self : AudioMixerKernel,
+  x : Double,
+  eye_y : Double,
+  z : Double,
+  yaw : Double,
+  pitch : Double,
+  frame~ : Int? = None,
+  epoch~ : Int? = None,
+) -> (ListenerPose, Bool) {
+  match frame {
+    Some(f) => self.current_frame = f
+    None => ()
+  }
+  match epoch {
+    Some(e) => self.current_epoch = e
+    None => ()
+  }
+  let pose = compute_listener_pose(x, eye_y, z, yaw, pitch)
+  let valid = is_finite_double(x) &&
+    is_finite_double(eye_y) &&
+    is_finite_double(z) &&
+    is_finite_double(yaw) &&
+    is_finite_double(pitch) &&
+    validate_listener_pose(pose)
+  if valid {
+    self.listener_frame = self.current_frame
+    self.listener_epoch = self.current_epoch
+    self.listener_finite = true
+    self.listener_writes = self.listener_writes + 1
+    self.last_listener_pose = Some(pose)
+  } else {
+    self.listener_finite = false
+  }
+  (pose, valid)
+}
+
+///|
+/// Updates independent Web Audio SFX context readiness (`SC2-SFX-004`, `SC2-SFX-007`).
+pub fn AudioMixerKernel::set_sfx_context_running(
+  self : AudioMixerKernel,
+  running : Bool,
+) -> Unit {
+  self.sfx_ctx_running = running
+}
+
+///|
+/// Configures the bounded SFX queue capacity (clamped to `>= 1`).
+pub fn AudioMixerKernel::set_sfx_queue_cap(
+  self : AudioMixerKernel,
+  cap : Int,
+) -> Unit {
+  self.sfx_queue_cap = if cap < 1 { 1 } else { cap }
+}
+
+///|
+fn AudioMixerKernel::is_event_queued(
+  self : AudioMixerKernel,
+  event_id : Int,
+) -> Bool {
+  for ev in self.sfx_queue {
+    if ev.id == event_id {
+      return true
+    }
+  }
+  false
+}
+
+///|
+/// Admits a sequenced SFX event through `@formal_kernels.sfx_queue_step`,
+/// enforcing bounded queue capacity, single terminal disposition per event ID,
+/// explicit expiry/overflow accounting, and non-blocking queuing while the Web Audio
+/// context is resuming (`SC2-SFX-004`).
+pub fn AudioMixerKernel::admit_sfx_event(
+  self : AudioMixerKernel,
+  event_id : Int,
+  cue_id : String,
+  now_ms : Double,
+  ctx_running~ : Bool? = None,
+  expires_at_ms~ : Double? = None,
+  gain_scale~ : Double = 1.0,
+  playback_rate~ : Double = 1.0,
+  pos~ : Vec3? = None,
+) -> SfxAdmitResult {
+  let running = match ctx_running {
+    Some(r) => r
+    None => self.sfx_ctx_running
+  }
+  let exp_ms = match expires_at_ms {
+    Some(e) => e
+    None => now_ms + SFX_EVENT_TTL_MS
+  }
+  let already_terminal = self.sfx_terminal_ids.contains(event_id) ||
+    self.is_event_queued(event_id)
+  let expired = is_finite_double(now_ms) &&
+    is_finite_double(exp_ms) &&
+    now_ms > exp_ms
+  let (_next_len, disp_code) = @formal_kernels.sfx_queue_step(
+    self.sfx_queue.length(),
+    self.sfx_queue_cap,
+    running,
+    expired,
+    already_terminal,
+  )
+  match disp_code {
+    0 =>
+      {
+        id: event_id,
+        disposition: RejectedDuplicate,
+        command: None,
+        queue_len: self.sfx_queue.length(),
+      }
+    1 => {
+      self.sfx_terminal_ids[event_id] = true
+      let cmd = self.plan_cue(cue_id, gain_scale~, playback_rate~, pos~)
+      if cmd is Some(_) {
+        self.sfx_played_count = self.sfx_played_count + 1
+      }
+      {
+        id: event_id,
+        disposition: Played,
+        command: cmd,
+        queue_len: self.sfx_queue.length(),
+      }
+    }
+    2 => {
+      self.sfx_queue.push({
+        id: event_id,
+        cue_id,
+        gain_scale,
+        playback_rate,
+        pos,
+        epoch: self.current_epoch,
+        enqueued_at_ms: now_ms,
+        expires_at_ms: exp_ms,
+      })
+      {
+        id: event_id,
+        disposition: Queued,
+        command: None,
+        queue_len: self.sfx_queue.length(),
+      }
+    }
+    3 => {
+      self.sfx_terminal_ids[event_id] = true
+      self.sfx_expired_count = self.sfx_expired_count + 1
+      {
+        id: event_id,
+        disposition: Expired,
+        command: None,
+        queue_len: self.sfx_queue.length(),
+      }
+    }
+    _ => {
+      self.sfx_terminal_ids[event_id] = true
+      self.sfx_dropped_count = self.sfx_dropped_count + 1
+      {
+        id: event_id,
+        disposition: OverflowDropped,
+        command: None,
+        queue_len: self.sfx_queue.length(),
+      }
+    }
+  }
+}
+
+///|
+/// Drains queued SFX events once the Web Audio context resumes (or purges expired
+/// and stale-epoch events while suspended), routing every transition through
+/// `@formal_kernels.sfx_queue_step` so stale combat cues never burst after unlock.
+pub fn AudioMixerKernel::drain_sfx_queue(
+  self : AudioMixerKernel,
+  now_ms : Double,
+  ctx_running~ : Bool? = None,
+) -> Array[SfxAdmitResult] {
+  let running = match ctx_running {
+    Some(r) => r
+    None => self.sfx_ctx_running
+  }
+  let results : Array[SfxAdmitResult] = []
+  let kept : Array[QueuedSfxEvent] = []
+  for ev in self.sfx_queue {
+    let stale_epoch = ev.epoch != self.current_epoch
+    let expired = stale_epoch ||
+      (is_finite_double(now_ms) &&
+      is_finite_double(ev.expires_at_ms) &&
+      now_ms > ev.expires_at_ms)
+    let already_terminal = self.sfx_terminal_ids.contains(ev.id)
+    if running {
+      let (_n, code) = @formal_kernels.sfx_queue_step(
+        0,
+        self.sfx_queue_cap,
+        true,
+        expired,
+        already_terminal,
+      )
+      match code {
+        0 =>
+          results.push({
+            id: ev.id,
+            disposition: RejectedDuplicate,
+            command: None,
+            queue_len: 0,
+          })
+        1 => {
+          self.sfx_terminal_ids[ev.id] = true
+          let cmd = self.plan_cue(
+            ev.cue_id,
+            gain_scale=ev.gain_scale,
+            playback_rate=ev.playback_rate,
+            pos=ev.pos,
+          )
+          if cmd is Some(_) {
+            self.sfx_played_count = self.sfx_played_count + 1
+          }
+          results.push({
+            id: ev.id,
+            disposition: Played,
+            command: cmd,
+            queue_len: 0,
+          })
+        }
+        _ => {
+          self.sfx_terminal_ids[ev.id] = true
+          self.sfx_expired_count = self.sfx_expired_count + 1
+          results.push({
+            id: ev.id,
+            disposition: Expired,
+            command: None,
+            queue_len: 0,
+          })
+        }
+      }
+    } else if expired {
+      let (_n, _code) = @formal_kernels.sfx_queue_step(
+        kept.length(),
+        self.sfx_queue_cap,
+        false,
+        true,
+        already_terminal,
+      )
+      self.sfx_terminal_ids[ev.id] = true
+      self.sfx_expired_count = self.sfx_expired_count + 1
+      results.push({
+        id: ev.id,
+        disposition: Expired,
+        command: None,
+        queue_len: kept.length(),
+      })
+    } else {
+      kept.push(ev)
+    }
+  }
+  self.sfx_queue.clear()
+  for ev in kept {
+    self.sfx_queue.push(ev)
+  }
+  results
+}
+
+///|
+/// Plans a named cue playback command through the closed 26-cue registry with
+/// sign-correct LUFS trim gain, bus routing, listener-before-spatial epoch &
+/// coordinate validation (`equalpower` panning for remote cues; non-spatial for
+/// player-origin cues or invalid poses), event-driven `-3.0 dB` ducking plan,
+/// and procedural fallback tone spec. Returns `None` while muted or unregistered.
 pub fn AudioMixerKernel::plan_cue(
   self : AudioMixerKernel,
   cue_id : String,
@@ -1511,29 +2278,73 @@ pub fn AudioMixerKernel::plan_cue(
   }
   let (bus, trim, cue_spatial) = match self.cue_meta.get(cue_id) {
     Some(meta) => (meta.bus, meta.trim_gain, meta.spatial)
-    None => (Sfx, 1.0, false)
+    None => {
+      self.unregistered_cue_count = self.unregistered_cue_count + 1
+      return None
+    }
   }
-  self.last_cue = Some(cue_id)
-  self.events_played = self.events_played + 1
-  let rate = if playback_rate.is_nan() || playback_rate.is_inf() {
+  let rate = if !is_finite_double(playback_rate) {
     1.0
   } else {
     playback_rate
   }
-  let scale = if gain_scale.is_nan() || gain_scale.is_inf() {
-    1.0
-  } else {
-    gain_scale
-  }
+  let scale = if !is_finite_double(gain_scale) { 1.0 } else { gain_scale }
+  let player_origin = is_player_origin_cue(cue_id) || !cue_spatial
   let (spatial, panner) = match pos {
     Some(p) =>
-      if cue_spatial {
-        (true, Some(default_panner_config(p)))
-      } else {
+      if player_origin {
+        let _ = @formal_kernels.listener_sync_valid(
+          self.listener_frame,
+          self.current_frame,
+          self.listener_epoch,
+          self.current_epoch,
+          self.listener_finite,
+          true,
+          true,
+        )
         (false, None)
+      } else {
+        let cfg = default_panner_config(p)
+        let source_valid = validate_panner_config(cfg)
+        let (use_spatial, valid_order) = @formal_kernels.listener_sync_valid(
+          self.listener_frame,
+          self.current_frame,
+          self.listener_epoch,
+          self.current_epoch,
+          self.listener_finite,
+          source_valid,
+          false,
+        )
+        if use_spatial && valid_order {
+          (true, Some(cfg))
+        } else {
+          if self.listener_frame != self.current_frame ||
+            self.listener_epoch != self.current_epoch {
+            self.listener_order_violations = self.listener_order_violations + 1
+          }
+          self.spatial_degraded_count = self.spatial_degraded_count + 1
+          (false, None)
+        }
       }
-    None => (false, None)
+    None => {
+      let _ = @formal_kernels.listener_sync_valid(
+        self.listener_frame,
+        self.current_frame,
+        self.listener_epoch,
+        self.current_epoch,
+        self.listener_finite,
+        false,
+        player_origin,
+      )
+      (false, None)
+    }
   }
+  let duck = duck_plan_for_cue(cue_id)
+  if duck.active {
+    self.last_duck_db = duck.gain_db
+  }
+  self.last_cue = Some(cue_id)
+  self.events_played = self.events_played + 1
   Some({
     cue_id,
     bus,
@@ -1542,6 +2353,7 @@ pub fn AudioMixerKernel::plan_cue(
     spatial,
     panner,
     fallback_tone: procedural_fallback_tone(cue_id),
+    duck,
   })
 }
 
@@ -1567,8 +2379,10 @@ pub fn AudioMixerKernel::plan_frame_event(
 }
 
 ///|
-/// Accumulates horizontal travel distance and emits a material footstep cue every
-/// `1.65` blocks with `[0.92, 1.08]` pitch jitter and `0.32` gain scale.
+/// Accumulates horizontal travel distance via `@formal_kernels.step_footstep_with_grace`
+/// with a 4-frame airborne grace window (retaining stride across 1-block step-downs
+/// and resetting on sustained airborne/flying state) and emits a material footstep cue
+/// every `1.65` blocks with `[0.92, 1.08]` pitch jitter and `FOOTSTEP_GAIN = 0.58`.
 pub fn AudioMixerKernel::update_footsteps(
   self : AudioMixerKernel,
   horiz_dist : Double,
@@ -1579,23 +2393,31 @@ pub fn AudioMixerKernel::update_footsteps(
   active~ : Bool = true,
   unit_jitter~ : Double? = None,
 ) -> CueCommand? {
-  if !active || flying || (!on_ground && !in_water) {
-    self.walk_accum = 0.0
-    return None
-  }
-  let d = if horiz_dist.is_nan() || horiz_dist.is_inf() || horiz_dist < 0.0 {
+  let accum_mm = clamp_int(
+    @math.round(self.walk_accum * 1000.0).to_int(),
+    0,
+    1649,
+  )
+  let d = if !is_finite_double(horiz_dist) || horiz_dist < 0.0 {
     0.0
   } else {
-    horiz_dist
+    clamp_range(horiz_dist, 0.0, 100.0)
   }
-  self.walk_accum = self.walk_accum + d
-  if self.walk_accum < FOOTSTEP_STRIDE_BLOCKS {
+  let dist_mm = @math.round(d * 1000.0).to_int()
+  let (next_accum_mm, next_air_frames, fired) = @formal_kernels.step_footstep_with_grace(
+    accum_mm,
+    dist_mm,
+    self.air_frames,
+    active,
+    on_ground,
+    in_water,
+    flying,
+  )
+  self.walk_accum = next_accum_mm.to_double() / 1000.0
+  self.air_frames = next_air_frames
+  if !fired {
     return None
   }
-  let rem = self.walk_accum - FOOTSTEP_STRIDE_BLOCKS
-  let cap = FOOTSTEP_STRIDE_BLOCKS * 0.5
-  self.walk_accum = if rem < cap { rem } else { cap }
-
   let cue_id = footstep_cue_for_block(ground_block_id, in_water)
   let u = match unit_jitter {
     Some(v) => v
@@ -1606,7 +2428,8 @@ pub fn AudioMixerKernel::update_footsteps(
 }
 
 ///|
-/// Rate-limited footstep trigger (`390 ms` water, `250 ms` sprinting, `330 ms` walking).
+/// Rate-limited footstep trigger (`390 ms` water, `250 ms` sprinting, `330 ms` walking),
+/// advancing stride directly through `@formal_kernels.step_footstep_stride`.
 pub fn AudioMixerKernel::play_step(
   self : AudioMixerKernel,
   now_ms : Double,
@@ -1620,15 +2443,26 @@ pub fn AudioMixerKernel::play_step(
     return None
   }
   self.last_step_at_ms = now_ms
-  self.update_footsteps(
-    FOOTSTEP_STRIDE_BLOCKS,
-    in_water~,
-    on_ground=true,
-    flying=false,
-    ground_block_id~,
-    active=true,
-    unit_jitter~,
+  let accum_mm = clamp_int(
+    @math.round(self.walk_accum * 1000.0).to_int(),
+    0,
+    1649,
   )
+  let (next_accum_mm, fired) = @formal_kernels.step_footstep_stride(
+    accum_mm, 1650, true, true, in_water, false,
+  )
+  self.walk_accum = next_accum_mm.to_double() / 1000.0
+  self.air_frames = 0
+  if !fired {
+    return None
+  }
+  let cue_id = footstep_cue_for_block(ground_block_id, in_water)
+  let u = match unit_jitter {
+    Some(v) => v
+    None => self.next_unit_jitter()
+  }
+  let rate = footstep_pitch_rate(u)
+  self.plan_cue(cue_id, playback_rate=rate, gain_scale=FOOTSTEP_GAIN)
 }
 
 ///|
@@ -1666,9 +2500,37 @@ pub fn AudioMixerKernel::plan_splash(
 pub fn AudioMixerKernel::plan_land(
   self : AudioMixerKernel,
   impact_speed~ : Double = 5.0,
+  ground_block_id~ : Int32 = 1,
+  in_water~ : Bool = false,
 ) -> CueCommand? {
-  let (cue_id, rate, scale) = land_cue_params(impact_speed)
+  let (cue_id, rate, scale) = land_cue_params(
+    impact_speed,
+    ground_block_id~,
+    in_water~,
+  )
   self.plan_cue(cue_id, playback_rate=rate, gain_scale=scale)
+}
+
+///|
+pub fn AudioMixerKernel::plan_combat_swing(
+  self : AudioMixerKernel,
+) -> CueCommand? {
+  self.plan_cue("combat_swing")
+}
+
+///|
+pub fn AudioMixerKernel::plan_combat_glance(
+  self : AudioMixerKernel,
+) -> CueCommand? {
+  self.plan_cue("combat_glance")
+}
+
+///|
+pub fn AudioMixerKernel::plan_stalker_telegraph(
+  self : AudioMixerKernel,
+  pos~ : Vec3? = None,
+) -> CueCommand? {
+  self.plan_cue("stalker_telegraph", pos~)
 }
 
 ///|
