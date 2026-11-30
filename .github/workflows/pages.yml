@@ -36,8 +36,13 @@ jobs:
           set -euo pipefail
           curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
           export PATH="${HOME}/.moon/bin:${PATH}"
+          moon update
           (cd games/selunecraft && moon build --target js --release --deny-warn src/launcher)
-          cp -f games/selunecraft/_build/js/release/build/src/launcher/launcher.js site/launcher_mbt.mjs
+          LAUNCHER_JS="games/selunecraft/_build/js/release/build/hoskinson/selunecraft/src/launcher/launcher.js"
+          if [ ! -f "${LAUNCHER_JS}" ]; then
+            LAUNCHER_JS="games/selunecraft/_build/js/release/build/src/launcher/launcher.js"
+          fi
+          cp -f "${LAUNCHER_JS}" site/launcher_mbt.mjs
           for req in \
             site/launcher_mbt.mjs \
             site/selunecraft-launcher.html \

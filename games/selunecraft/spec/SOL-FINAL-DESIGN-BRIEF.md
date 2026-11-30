@@ -1,0 +1,39 @@
+Goal: Update `/home/hoskinson/moonbit-agentic-platform/games/selunecraft/spec/SOL-NAV-AUDIO-MODELING-SPEC.md` into the final v0.2.1/v0.3.0 implementation specification AND formal-blind-spot post-mortem, incorporating every confirmed finding from our 12-agent audit synthesis (`audit/nav-audio-10/UNIFIED-SYNTHESIS.md`) and explicitly diagnosing why both the v0.2.0 formal models AND the first draft of `SOL-NAV-AUDIO-MODELING-SPEC.md` missed this second wave of bugs.
+
+Read (paths, in this order — follow `tokenoptimizer`, use windowed reads only, never read whole large files):
+- `/home/hoskinson/moonbit-agentic-platform/games/selunecraft/audit/nav-audio-10/UNIFIED-SYNTHESIS.md`
+- `/home/hoskinson/moonbit-agentic-platform/games/selunecraft/spec/SOL-NAV-AUDIO-MODELING-SPEC.md` (your prior draft, L1-238)
+- `/home/hoskinson/moonbit-agentic-platform/games/selunecraft/audit/nav-audio-10/09-formal-models-verification-gaps.md` (L100-250)
+- `/home/hoskinson/moonbit-agentic-platform/games/selunecraft/audit/nav-audio-10/10-root-fix-architecture.md` (L1-140)
+- `/home/hoskinson/moonbit-agentic-platform/games/selunecraft/audit/nav-audio-10/12-real-testing-environment-design.md` (L130-296)
+- Targeted verification reads (only if confirming exact anchors): `audit/nav-audio-10/01-os-hyprland-wayland-input.md` (L1-80), `audit/nav-audio-10/04-biome-ost-churn-analysis.md` (L1-80), `audit/nav-audio-10/05-sfx-footsteps-attack-mining.md` (L1-80), `audit/nav-audio-10/06-chromium-webaudio-pipewire.md` (L1-90), `audit/nav-audio-10/08-live-chromium-repro-traces.md` (L1-80).
+
+Required Updates & Additions inside `/home/hoskinson/moonbit-agentic-platform/games/selunecraft/spec/SOL-NAV-AUDIO-MODELING-SPEC.md`:
+1. **Complete Formal Blind-Spot Post-Mortem ("Why Our Formal Models — AND Draft 1 — Missed These Bugs"):**
+   Directly answer the owner's question with brutal honesty across ALL layers:
+   - Uncalled shadow Z3 proofs (10/11 functions in `camera_prove.mbt` + `audio_prove.mbt`, 6/6 audio, never imported into production; inverted-sign `lufs_to_trim_gain` in `mixer.mbt:270`; post-compressor `MASTER_BOOST=1.35` clipping into PipeWire's LV2 limiter).
+   - Unmodeled SFX liveness, gain staging, cue-registry completeness (`combat_swing`, `combat_glance`, `stalker_telegraph`), and frame ordering (`playBreak`/`consumeEvents` before `updateListener` = -23.6 dB from `(0,0,0)`).
+   - Draft 1 deferring adaptive OST hysteresis to broken `sanctuary_and_ost.qnt` (write-only `last_switch_at_ms`, hysteresis < crossfade, `!has_switched` bypass, false open-air `y<18` cavern triggers across 52.2% of Starlight Canyon, zero biome boundary Schmitt-trigger, and `decodeAudioData` 77-82 MiB / 400 ms LRU=2 churn).
+   - Wayland `LIFETIME_ONESHOT` Zombie Pointer Lock (`pointerLockElement` stuck `true` after focus/ANR blip while relative motion stops), `unadjustedMovement` 100% failure burning Blink's 10 req/2 s limiter, Chromium's 16 post-lock `(0,0)` mousemoves consuming `drop_next_locked_move`, 15 s synchronous `4-5x world_hash` autosave freezes (`53-78 ms`), sticky `focused_settings_input` (missing `focusout`), and PipeWire `1024<->2048` quantum thrashing / SoundWire follower resyncs.
+2. **Complete Final EARS Requirements Set:**
+   Keep/tighten `SC2-NAV-001..009` and `SC2-AUD-001..009`, AND add:
+   - `SC2-NAV-010..013`: Wayland Zombie Pointer Lock detection & single-click/hotkey recovery; capability-latched `unadjustedMovement` + 1250 ms post-Escape cooldown awareness; non-zero-only `drop_next_locked_move` + spike clamping; zero main-thread autosave/DOM stalls (`<= 8 ms` budget, dirty-chunk-only autosave, `focusout` clearing `focused_settings_input`, unlocked left-click combat/mining or explicit clear affordance, `combat_press_locked` & water-exit invariants).
+   - `SC2-OST-001..007`: True overhead `skyLight` cave detection (eliminating false open-air `y<18` caverns), biome climate Schmitt-trigger deadband (`±0.045`), post-switch minimum dwell (`>= 20 s` standard / `>= 8 s` urgent) strictly greater than crossfade (`4.0 s`), confirmation window (`>= 6 s`), single-flight OST transition state (no 100 ms `PlayOstTrack` clobber), glitch-free OST transport architecture (unrouted dual-deck 48 kHz streaming with equal-power rAF crossfades as P0, optional Worker `WebCodecs AudioDecoder` + `'self'` `AudioWorklet` ring buffer as P1 — zero `MediaElementAudioSourceNode` and zero 80 MB `decodeAudioData` stalls), and clean `Enable Music` override semantics.
+   - `SC2-SFX-001..007`: Mandatory SFX emission for footsteps (with 4-frame air grace & real ground material), sword air-swing (`combat_swing`), mob hits/glances (`combat_glance`, `hurt_impact`), stalker telegraph (`stalker_telegraph`), and frame-0 mining strikes + break; complete cue-registry closed-world check (0 unregistered cues, 0 silent drops during unlock/direct mode); fixed `lufs_to_trim_gain` sign & pre-limiter gain staging (`masterGain <= 1.0` before `-1.5 dB / 12:1` limiter, 48 kHz assets, zero clipping); `updateListener` strictly before spatial cues + non-spatial player-origin cues + `equalpower` panning (eliminating permanent stereo `HRTF` FFT overhead) + event-driven subtle music ducking (`-2.5 to -3.5 dB`) so footsteps/mining/combat sit clearly above OST (`>= +3 dB` transient crest).
+3. **Updated 3-Tier Formal Refinement & Real-World Testing Architecture:**
+   - **Tier 1 (Quint + Mutants):** Add `ost_antichurn_and_transport.qnt` and `sfx_gain_and_liveness.qnt` alongside updated `navigation_and_input.qnt` and `audio_autoplay_liveness.qnt` (with exact state schemas, invariants, witnesses, and mandatory mutants for every bug class!).
+   - **Tier 2 (`moon prove` + MARS 1.0 `code_pin`):** Wire ALL existing + new pure-Int Z3 proofs into production (`camera.mbt`, `mixer.mbt`, `ost_state.mbt`) — including `lufs_to_trim_gain` monotonicity/sign proof, pre-limiter headroom proof, OST minimum-dwell >= crossfade proof, footstep stride + air-grace proof, and non-zero `drop_next_locked_move` proof — and bind every single one in `obligations.mars` with `code_pin`s so shadow proofs become impossible!
+   - **Tier 3 (Real 3-Layer Testing Environment `./bin/selune playtest-live`):** Integrate Agent 12's exact 3-layer PipeWire 48 kHz virtual-sink PCM capture + DSP analyzer (dropouts `>40 ms`, `>=64`-sample zero-fill glitches, `pw-top` xruns, isolated & mixed SFX SNR), headed Wayland GPU 60 s multi-biome endurance bot (frame p99, `LoAF`, biome-border oscillation, real pointer-lock), 9 CDP fault scenarios (`F1–F9`), and Hyprland/PipeWire host preflight with explicit 5-class evidence labels (zero false greens!).
+4. **Concrete File-by-File Final Implementation Blueprint:** Ordered, minimal-risk execution plan across MoonBit (`biomes.mbt`, `bridge.mbt`, `ost_state.mbt`, `mixer.mbt`, `camera.mbt`, `physics.mbt`, `browser_host.mbt`, `formal_kernels/`), JS/HTML/CSS (`audio.js`, `main.js`, `webgl.js`, `ui.js`, `index.html`, `styles.css`, `selunecraft-launcher.html`), 48 kHz SFX/OST assets, `obligations.mars`, and `tests/live_harness/`.
+
+Routing: read the synthesis and targeted windows listed above; do not read whole large source files.
+Shell safety: write every `rm` target as `"${VAR:?}"` or a literal path.
+Do not: edit source code files (update ONLY `SOL-NAV-AUDIO-MODELING-SPEC.md`); paste whole file contents into hand-back.
+
+Write output to: `/home/hoskinson/moonbit-agentic-platform/games/selunecraft/spec/SOL-NAV-AUDIO-MODELING-SPEC.md`
+Hand-back: at most 5 lines summarizing the final spec scope, new EARS/Quint/`moon prove`/harness counts, plus output path and sha256.
+
+Model and effort (chosen by the owner): gpt-6.2-sol, high
+On a 429, quota or limit error: wait for the reset and resume the same model. Never swap the model inside a running session. Tell the lead, who may reassign the task to a Claude lane.
+
+Run id: selunecraft-final-spec-20261130

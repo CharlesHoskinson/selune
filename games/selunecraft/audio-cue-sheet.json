@@ -121,9 +121,9 @@
       "target_lufs": -24.0,
       "output_format": "mp3_44100_128",
       "duration_seconds": 20.0,
-      "prompt_influence": 0.45,
+      "prompt_influence": 0.5,
       "trigger": "within 16 blocks of the Moonstone Shrine or a Tears Crystal",
-      "prompt": "Looping magical shrine ambience: soft crystalline hum with slow shimmering harmonics, gentle sparkling chimes far in the background, calm and sacred, no melody, no voices, even level."
+      "prompt": "Seamless steady mono twenty-second looping resonance from an alabaster moonstone shrine: a continuously rubbed thick crystal glass rim sustaining a warm calm low D drone with soft silky middle harmonics and faint sacred stillness, completely even level from start to end for seamless looping, zero high-frequency hiss, no sudden chimes, no melody, no music, no voice."
     },
     {
       "id": "step_grass",
@@ -134,12 +134,12 @@
       "loop": false,
       "output_format": "mp3_44100_128",
       "duration_seconds": 0.5,
-      "prompt_influence": 0.6,
+      "prompt_influence": 0.66,
       "category": "footstep",
       "spatial": false,
-      "target_lufs": -20.0,
+      "target_lufs": -16.0,
       "trigger": "every 0.45 blocks walked on grass, dirt or leaves",
-      "prompt": "Single footstep on soft grass and earth, close-miked, short soft crunch, dry, no reverb."
+      "prompt": "One single close-miked leather boot planting instantly on springy meadow turf over firm earth: crisp crease of stiff grass blades snapping under the sole at the very start, warm dry earth crunch directly behind it, short clean settle, no second step, completely dry, no reverb, no music, no voice."
     },
     {
       "id": "step_stone",
@@ -150,12 +150,12 @@
       "loop": false,
       "output_format": "mp3_44100_128",
       "duration_seconds": 0.5,
-      "prompt_influence": 0.6,
+      "prompt_influence": 0.66,
       "category": "footstep",
       "spatial": false,
-      "target_lufs": -20.0,
+      "target_lufs": -16.0,
       "trigger": "every 0.45 blocks walked on stone, cobblestone, marble or ore",
-      "prompt": "Single footstep of a leather boot on hard stone, crisp short tap with slight grit, dry, no reverb."
+      "prompt": "One single close-miked worn leather boot heel landing instantly on flat polished marble and slate cobble: crisp rounded heel-edge tap at the very start with fine mineral grit and one tiny pebble tick under the sole, solid tight body, no hollow echo, no second step, completely dry, no music, no voice."
     },
     {
       "id": "step_sand",
@@ -166,12 +166,12 @@
       "loop": false,
       "output_format": "mp3_44100_128",
       "duration_seconds": 0.5,
-      "prompt_influence": 0.6,
+      "prompt_influence": 0.65,
       "category": "footstep",
       "spatial": false,
-      "target_lufs": -20.0,
+      "target_lufs": -16.0,
       "trigger": "every 0.45 blocks walked on sand",
-      "prompt": "Single footstep in loose dry sand, short soft granular shuffle, dry, no reverb."
+      "prompt": "One single close-miked leather boot stepping instantly into coarse dry canyon sand: crisp compact cluster of sand grains crunching under the sole at the very start, brief dry granular compaction slide, clean quiet stop, no wind bed, no second step, completely dry, no reverb, no music, no voice."
     },
     {
       "id": "step_water",
@@ -181,13 +181,13 @@
       "endpoint": "POST /v1/sound-generation",
       "loop": false,
       "output_format": "mp3_44100_128",
-      "duration_seconds": 0.6,
-      "prompt_influence": 0.6,
+      "duration_seconds": 0.5,
+      "prompt_influence": 0.65,
       "category": "footstep",
       "spatial": false,
-      "target_lufs": -20.0,
+      "target_lufs": -16.0,
       "trigger": "every 0.45 blocks walked with feet in water",
-      "prompt": "Single wading step through shallow water, short gentle slosh, close-miked, no reverb."
+      "prompt": "One single close-miked boot stepping instantly into ankle-deep clear shallow water over smooth pebbles: bright immediate water-surface slap at the very start, short brisk slosh and a few tiny crisp droplets decaying cleanly, no river ambience, no second step, dry close mic, no reverb, no music, no voice."
     },
     {
       "id": "mine_stone",
@@ -198,12 +198,12 @@
       "loop": false,
       "output_format": "mp3_44100_128",
       "duration_seconds": 0.6,
-      "prompt_influence": 0.6,
+      "prompt_influence": 0.68,
       "category": "mining",
       "spatial": true,
-      "target_lufs": -15.0,
+      "target_lufs": -14.0,
       "trigger": "each crack stage and block break on stone-family blocks",
-      "prompt": "Pickaxe striking solid rock once, sharp stony crack with small debris crumble, punchy, dry."
+      "prompt": "One single close-miked steel pickaxe strike biting instantly into a dense granite rock face: compact sharp steel-on-stone bite fused directly into a weighty solid mineral crack at the very start, followed by two small dry gravel chips crumbling, punchy midrange body, no cave echo, completely dry, no music, no voice."
     },
     {
       "id": "mine_wood",
@@ -214,12 +214,12 @@
       "loop": false,
       "output_format": "mp3_44100_128",
       "duration_seconds": 0.6,
-      "prompt_influence": 0.6,
+      "prompt_influence": 0.68,
       "category": "mining",
       "spatial": true,
-      "target_lufs": -15.0,
+      "target_lufs": -14.0,
       "trigger": "each crack stage and block break on wood-family blocks",
-      "prompt": "Axe chopping into a wooden log once, solid woody thunk with a slight splinter, dry."
+      "prompt": "One single close-miked sharp steel axe chop across the grain of a dense seasoned pine log: crisp immediate blade bite into bark fused with a deep resonant solid timber thunk and a short fibrous wood splinter tear, warm solid body, no forest ambience, completely dry, no reverb, no music, no voice."
     },
     {
       "id": "mine_crystal",
@@ -229,13 +229,13 @@
       "endpoint": "POST /v1/sound-generation",
       "loop": false,
       "output_format": "mp3_44100_128",
-      "duration_seconds": 0.9,
-      "prompt_influence": 0.6,
+      "duration_seconds": 0.8,
+      "prompt_influence": 0.62,
       "category": "mining",
       "spatial": true,
-      "target_lufs": -15.0,
+      "target_lufs": -14.0,
       "trigger": "break of Tears Crystal, glass or lantern",
-      "prompt": "Glass-like magical crystal shattering, bright tinkling shards with a soft shimmer tail, short."
+      "prompt": "One single close-miked moonsteel pick cleaving a thick glowing moonstone crystal cluster: crisp mineral crystalline crack at the very start opening into two warm bell-like glass shards pitched softly around D and A with a short mellow silvery shimmer that damps cleanly within half a second, musical not harsh, dry close mic, no music, no voice."
     },
     {
       "id": "place_block",
@@ -246,12 +246,12 @@
       "loop": false,
       "output_format": "mp3_44100_128",
       "duration_seconds": 0.5,
-      "prompt_influence": 0.6,
+      "prompt_influence": 0.7,
       "category": "building",
       "spatial": true,
-      "target_lufs": -16.0,
+      "target_lufs": -15.0,
       "trigger": "successful block placement",
-      "prompt": "Placing a solid block into the ground, short muffled thud with a light click, dry."
+      "prompt": "One single close-miked solid cut-stone block seating firmly into a fitted socket: immediate crisp midrange lock-in clack of beveled stone edges meeting (clear between 1 kHz and 3 kHz), followed directly by a compact solid grounded settle thump and tiny pinched grit, no sub-bass boom, completely dry, no reverb, no music, no voice."
     },
     {
       "id": "craft_anvil",
@@ -262,12 +262,12 @@
       "loop": false,
       "output_format": "mp3_44100_128",
       "duration_seconds": 1.0,
-      "prompt_influence": 0.55,
+      "prompt_influence": 0.62,
       "category": "crafting",
       "spatial": false,
       "target_lufs": -15.0,
       "trigger": "successful craft in the 2x2 grid or the Moonstone Crafting Table",
-      "prompt": "Crafting sound: two quick wooden and metal tool clacks followed by a small satisfying metallic ring, short, dry."
+      "prompt": "Close-miked artisan workbench crafting completion: two quick crisp wood-and-steel tool taps at the start, then one clean lighter hammer tap dressing a silver moonsteel fitting on a small anvil producing a warm damped silvery harmonic ring around D or A fading cleanly within half a second, dry, no reverb, no music, no voice."
     },
     {
       "id": "smelt_fire",
@@ -277,13 +277,13 @@
       "endpoint": "POST /v1/sound-generation",
       "loop": false,
       "output_format": "mp3_44100_128",
-      "duration_seconds": 1.5,
-      "prompt_influence": 0.55,
+      "duration_seconds": 1.2,
+      "prompt_influence": 0.62,
       "category": "crafting",
       "spatial": true,
-      "target_lufs": -16.0,
+      "target_lufs": -15.0,
       "trigger": "Silverfire Furnace ignites a fuel item",
-      "prompt": "Furnace ignition: a soft whoosh of flame catching on coal, then a brief crackle, short."
+      "prompt": "Close-miked stone furnace ignition in one clean event: instant dry tinder catch and narrow airy flame flare pulled upward through a grate, followed by crisp bright glowing coal ember crackles and tiny spark ticks, clean midrange detail, no sub-bass boom or explosion, dry isolated foley, no reverb, no music, no voice."
     },
     {
       "id": "splash_water",
@@ -293,13 +293,13 @@
       "endpoint": "POST /v1/sound-generation",
       "loop": false,
       "output_format": "mp3_44100_128",
-      "duration_seconds": 1.2,
-      "prompt_influence": 0.6,
+      "duration_seconds": 1.0,
+      "prompt_influence": 0.65,
       "category": "movement",
       "spatial": true,
       "target_lufs": -15.0,
       "trigger": "eye or feet enter water with downward speed > 4 blocks/s",
-      "prompt": "Body jumping into a lake, medium water splash with bubbles, close, no reverb."
+      "prompt": "Close-miked single body plunging into still clear freshwater: immediate broad surface-break splash impact at the very start, brief energetic bubble churn and crisp sparkling droplets falling back onto the water, clean midrange, no muddy wash, no shore ambience, dry isolated foley, no music, no voice."
     },
     {
       "id": "hurt_impact",
@@ -310,12 +310,12 @@
       "loop": false,
       "output_format": "mp3_44100_128",
       "duration_seconds": 0.5,
-      "prompt_influence": 0.6,
+      "prompt_influence": 0.68,
       "category": "combat",
       "spatial": false,
       "target_lufs": -14.0,
       "trigger": "player health decreases",
-      "prompt": "Player taking a hit: short dull body impact thump with a quick cloth rustle, no voice, no scream."
+      "prompt": "One single close-miked blunt strike hitting a leather-armoured torso over heavy cloth: immediate dense padded body thud fused with a taut leather-plate smack and a tiny bronze buckle jolt, weighty midrange visceral impact, short clean release, no scream, no grunt, no voice, completely dry, no reverb, no music."
     },
     {
       "id": "eat_food",
@@ -325,13 +325,13 @@
       "endpoint": "POST /v1/sound-generation",
       "loop": false,
       "output_format": "mp3_44100_128",
-      "duration_seconds": 1.2,
-      "prompt_influence": 0.6,
+      "duration_seconds": 1.0,
+      "prompt_influence": 0.66,
       "category": "survival",
       "spatial": false,
       "target_lufs": -16.0,
       "trigger": "player consumes a food item",
-      "prompt": "Eating a crunchy fruit: three quick crisp bites and a soft chew, close-miked, no voice."
+      "prompt": "Close-miked eating a firm crisp orchard apple: two or three quick clean dry snappy bites where taut fruit skin cracks and crisp flesh crunches cleanly with brief pauses, pleasant and dry, no wet mouth noise, no slurping, no lip smack, no voice, no reverb, no music."
     },
     {
       "id": "mob_slime",
@@ -341,13 +341,13 @@
       "endpoint": "POST /v1/sound-generation",
       "loop": false,
       "output_format": "mp3_44100_128",
-      "duration_seconds": 0.8,
+      "duration_seconds": 0.7,
       "prompt_influence": 0.6,
       "category": "mob",
       "spatial": true,
-      "target_lufs": -16.0,
+      "target_lufs": -15.0,
       "trigger": "Umbra-Slime hop, hurt and death",
-      "prompt": "Small gelatinous slime creature hopping and landing, wet squelchy bounce, short, slightly cute and eerie."
+      "prompt": "One palm-sized translucent moonlit gelatinous slime creature hopping and landing on damp stone: soft elastic gel pouch patting flat at the start, fluid rolling inside with tiny internal bubbles and one gentle descending watery wobble as it rebounds, delicate magical and eerie, no suction plunger pop, dry close mic, no reverb, no voice, no music."
     },
     {
       "id": "mob_stalker",
@@ -357,13 +357,13 @@
       "endpoint": "POST /v1/sound-generation",
       "loop": false,
       "output_format": "mp3_44100_128",
-      "duration_seconds": 1.5,
-      "prompt_influence": 0.6,
+      "duration_seconds": 1.1,
+      "prompt_influence": 0.58,
       "category": "mob",
       "spatial": true,
       "target_lufs": -15.0,
       "trigger": "Shadow-Stalker idle, chase start and hurt",
-      "prompt": "Shadowy night creature growl: low raspy breath with a hollow whispering hiss, short and menacing, no words."
+      "prompt": "One ethereal hollow shadow creature nocturnal vocalization: cold dry air leaking outward through a split hollow reed against a trembling parchment membrane, soft breathy falling whisper-hiss with a faint cold sub-harmonic shiver dying away cleanly, eerie and hollow, no animal roar, no zombie growl, no words, no voice acting, dry close mic, no music."
     },
     {
       "id": "shrine_chime",
@@ -373,13 +373,13 @@
       "endpoint": "POST /v1/sound-generation",
       "loop": false,
       "output_format": "mp3_44100_128",
-      "duration_seconds": 2.5,
-      "prompt_influence": 0.55,
+      "duration_seconds": 2.4,
+      "prompt_influence": 0.58,
       "category": "world",
       "spatial": true,
       "target_lufs": -16.0,
       "trigger": "respawn at the Moonstone Shrine and lunar phase change at midnight",
-      "prompt": "Magical shrine chime: a clear bell-like glass tone with soft sparkling overtones and a gentle shimmer decay."
+      "prompt": "One single felt-tipped strike on a warm suspended moonstone crystal bell bowl: pure luminous D fundamental blooming smoothly at contact with a gentle sympathetic A harp-like overtone and silky silvery shimmer decaying cleanly over two seconds, serene not piercing, single note only, no melody, no song, no voice."
     },
     {
       "id": "ui_click",
@@ -390,12 +390,12 @@
       "loop": false,
       "output_format": "mp3_44100_128",
       "duration_seconds": 0.5,
-      "prompt_influence": 0.7,
+      "prompt_influence": 0.72,
       "category": "ui",
       "spatial": false,
-      "target_lufs": -18.0,
+      "target_lufs": -17.0,
       "trigger": "menu button, slot select and inventory slot click",
-      "prompt": "Clean soft user interface click, short wooden tick, dry, no reverb."
+      "prompt": "One single tiny close-miked tactile click of a polished moonstone bead seating into a smooth dark walnut wood slot: immediate crisp refined tick with a hint of warm wood body, extremely short clean mechanical stop, no bell ring, no plastic click, completely dry, no reverb, no music, no voice."
     },
     {
       "id": "chest_open",
@@ -406,12 +406,12 @@
       "loop": false,
       "output_format": "mp3_44100_128",
       "duration_seconds": 1.0,
-      "prompt_influence": 0.6,
+      "prompt_influence": 0.65,
       "category": "container",
       "spatial": true,
-      "target_lufs": -16.0,
+      "target_lufs": -15.0,
       "trigger": "player opens a Moonstone Chest",
-      "prompt": "Wooden storage chest opening: creaky hinge and a soft lid thump, short, dry."
+      "prompt": "Close-miked seasoned oak storage chest opening: immediate crisp small forged-iron latch lifting with a clear click at the very start, smooth oiled hinge turning gently as the wooden lid rises, soft leather stay stop, refined dry foley, no shrill squeak, no harsh rattle, no reverb, no music, no voice."
     }
   ]
 }

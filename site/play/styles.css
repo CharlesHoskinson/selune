@@ -333,6 +333,31 @@ body {
   box-shadow: 0 0 12px rgba(56, 232, 198, 0.26);
 }
 
+.hud-pill-music {
+  border-color: rgba(56, 232, 198, 0.55);
+  color: var(--selune-moonglow);
+}
+
+.hud-pill-music.needs-music {
+  background: rgba(17, 44, 68, 0.94);
+  border-color: var(--selune-moonglow);
+  color: #e6fffb;
+  font-weight: 600;
+  box-shadow: 0 0 14px rgba(56, 232, 198, 0.42);
+}
+
+.hud-pill-music.active {
+  background: rgba(56, 232, 198, 0.14);
+  border-color: rgba(56, 232, 198, 0.48);
+  color: var(--selune-moonglow);
+}
+
+.ost-enable-btn {
+  padding: 6px 12px;
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
 .hud-pill kbd,
 .controls-grid kbd,
 .screen-hint kbd {

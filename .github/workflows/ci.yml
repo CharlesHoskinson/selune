@@ -44,6 +44,7 @@ jobs:
         run: |
           curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
           echo "${HOME}/.moon/bin" >> "${GITHUB_PATH}"
+          "${HOME}/.moon/bin/moon" update
 
       - name: MoonBit toolchain check
         run: ./bin/selune doctor
@@ -82,6 +83,7 @@ jobs:
         run: |
           curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
           echo "${HOME}/.moon/bin" >> "${GITHUB_PATH}"
+          "${HOME}/.moon/bin/moon" update
 
       - name: Install elan and pinned Lean 4 toolchain
         run: |
@@ -122,6 +124,7 @@ jobs:
         run: |
           curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
           echo "${HOME}/.moon/bin" >> "${GITHUB_PATH}"
+          "${HOME}/.moon/bin/moon" update
 
       - name: Install official scip CLI and validate schemas + SCIP Proto3
         run: |

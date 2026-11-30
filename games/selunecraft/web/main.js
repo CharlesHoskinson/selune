@@ -76,7 +76,8 @@ const EL_IDS = {
   btnPlay: "btn-play", btnResumeSave: "btn-resume-save", btnSaveWorld: "btn-save-world",
   btnExportSave: "btn-export-save", btnImportSave: "btn-import-save", importSaveFile: "import-save-file",
   btnQuitTitle: "btn-quit-title", btnInv: "btn-inv", btnBench: "btn-bench", btnTime: "btn-time",
-  btnFly: "btn-fly", btnSeed: "btn-seed", btnMute: "btn-mute", btnMuteLabel: "btn-mute-label",
+  btnFly: "btn-fly", btnSeed: "btn-seed", btnEnableMusic: "btn-enable-music", btnEnableMusicLabel: "btn-enable-music-label",
+  btnMute: "btn-mute", btnMuteLabel: "btn-mute-label",
   btnMicroBench: "btn-run-microbench", microBenchOut: "microbench-out", benchDrawer: "bench-drawer",
   sparkline: "bench-sparkline", sparkScale: "spark-scale",
   optSensitivity: "opt-sensitivity", optSensitivityVal: "opt-sensitivity-val", optFov: "opt-fov", optFovVal: "opt-fov-val",
@@ -84,7 +85,7 @@ const EL_IDS = {
   optVolMaster: "opt-vol-master", optVolMasterVal: "opt-vol-master-val", optVolMusic: "opt-vol-music", optVolMusicVal: "opt-vol-music-val",
   optVolAmbience: "opt-vol-ambience", optVolAmbienceVal: "opt-vol-ambience-val", optVolSfx: "opt-vol-sfx", optVolSfxVal: "opt-vol-sfx-val",
   btnAudioDefaults: "btn-audio-defaults",
-  ostModeBtn: "ost-mode-btn", ostPrevBtn: "ost-prev-btn", ostNextBtn: "ost-next-btn", ostTrackSelect: "ost-track-select",
+  ostEnableBtn: "ost-enable-btn", ostModeBtn: "ost-mode-btn", ostPrevBtn: "ost-prev-btn", ostNextBtn: "ost-next-btn", ostTrackSelect: "ost-track-select",
   ostNowPlaying: "ost-now-playing", ostStatusBadge: "ost-status-badge", ostChapterNote: "ost-chapter-note", ostCoverThumb: "ost-cover-thumb",
   journey: "journey", journeyTitle: "journey-title", journeyHint: "journey-hint", journeyDistance: "journey-distance",
   hudFps: "hud-fps", hudPos: "hud-pos", hudChunks: "hud-chunks", hudQuads: "hud-quads", hudMode: "hud-mode",
@@ -115,19 +116,56 @@ const clearHeldKeys = () => { setBreakHeld(false); dragging = dragWasUnlocked = 
 const unlockAudioForGesture = () => { audio.unlock(true); audio.playUiClick(); syncAudioButtonLabel(); };
 
 function syncAudioButtonLabel() {
+  const ost = audio.getOstInfo();
   const enabled = playing && !audio.muted && settings.volMaster > 0;
   const needs = enabled && !audio.isAudioRunning();
-  const retry = enabled && settings.volMusic > 0 && audio.getOstInfo().playbackStatus === "retry";
+  const musicAudible = audio.isMusicAudible();
+  const musicIdleOrRetry = enabled && settings.volMusic > 0 && (ost.playbackStatus === "retry" || ost.playbackStatus === "idle");
   if (els.audioUnlockBanner) {
-    els.audioUnlockBanner.classList.toggle("hidden", !needs && !retry);
-    const text = retry ? "Retry soundtrack (U)" : "Enable game audio";
+    els.audioUnlockBanner.classList.toggle("hidden", !needs && !musicIdleOrRetry);
+    const text = ost.playbackStatus === "retry" ? "Retry Music (U)" : "Enable Music";
     if (els.audioUnlockBanner.textContent !== text) els.audioUnlockBanner.textContent = text;
+  }
+  if (els.btnEnableMusic && els.btnEnableMusicLabel) {
+    const label = musicAudible ? (audio.ostDirectMode ? "Music: Direct" : "Music: On") : "Enable Music";
+    if (els.btnEnableMusicLabel.textContent !== label) els.btnEnableMusicLabel.textContent = label;
+    els.btnEnableMusic.classList.toggle("active", musicAudible);
+    els.btnEnableMusic.classList.toggle("needs-music", !musicAudible);
+    els.btnEnableMusic.setAttribute("aria-pressed", musicAudible ? "true" : "false");
+  }
+  if (els.ostEnableBtn) {
+    const olabel = musicAudible ? (audio.ostDirectMode ? "Music: Direct" : "Music On (Override)") : "Enable Music";
+    if (els.ostEnableBtn.textContent !== olabel) els.ostEnableBtn.textContent = olabel;
   }
   if (!els.btnMuteLabel) return;
   if (audio.muted) els.btnMuteLabel.textContent = "Muted";
   else if (settings.volMaster <= 0) els.btnMuteLabel.textContent = "Master 0%";
   else if (settings.volMusic <= 0) els.btnMuteLabel.textContent = "Music 0%";
   else els.btnMuteLabel.textContent = needs ? "Audio · Click" : "Audio";
+}
+
+function forceEnableMusicAction({ preferDirect = false, lockPointer = false } = {}) {
+  let volRestored = false;
+  if (settings.volMaster <= 0) { settings.volMaster = 100; volRestored = true; }
+  if (settings.volMusic <= 0) { settings.volMusic = 75; volRestored = true; }
+  if (volRestored) {
+    persistSettings(settings);
+    syncSettingsControls();
+    applySettingsToEngine();
+    mbtHost()?.syncMenuSettings?.(JSON.stringify(settings));
+  }
+  const res = audio.forceEnableMusic(state?.tod ?? 0.25, typeof state?.ostTrack === "string" ? state.ostTrack : "", { preferDirect });
+  if (res.mode !== "direct") audio.playUiClick();
+  syncAudioButtonLabel();
+  syncOstPanel();
+  const ost = audio.getOstInfo();
+  const trackLabel = ost.currentTrackTitle || "Soundtrack";
+  showToast(res.mode === "direct" ? `Direct music override: ${trackLabel}` : `Music enabled: ${trackLabel}`, 1800);
+  if (lockPointer && playing && !ui?.isModalOpen() && !isMenuModalOpen()) {
+    try { els.canvas?.focus?.({ preventScroll: true }); } catch {}
+    if (document.pointerLockElement !== els.canvas) requestCanvasPointerLock();
+  }
+  return res;
 }
 
 function toggleAudioMute() {
@@ -509,10 +547,23 @@ function updateTelemetryPanel(force = false) {
 
 function requestCanvasPointerLock() {
   if (!els.canvas?.requestPointerLock) return;
+  const fallback = () => {
+    try {
+      const p2 = els.canvas.requestPointerLock();
+      if (p2 && typeof p2.catch === "function") p2.catch(() => syncLookHint());
+    } catch { syncLookHint(); }
+  };
   try {
-    const p = els.canvas.requestPointerLock();
-    if (p && typeof p.catch === "function") p.catch(() => syncLookHint());
-  } catch { syncLookHint(); }
+    const p = els.canvas.requestPointerLock({ unadjustedMovement: true });
+    if (p && typeof p.catch === "function") {
+      p.catch((err) => {
+        if (err?.name === "NotSupportedError" || err?.name === "TypeError") fallback();
+        else syncLookHint();
+      });
+    }
+  } catch {
+    fallback();
+  }
 }
 
 function enterWorld(shouldRequestLock = true, opts = null) {
@@ -581,8 +632,17 @@ function bindEvents() {
   }, true);
   onClick(els.btnSeed, (e) => { requestWorldRegenerate(false); e.currentTarget?.blur?.(); }, true);
   onClick(els.btnMicroBench, () => runMoonBitMicroBench(12000, 5), true);
+  onClick(els.btnEnableMusic, (e) => {
+    const alreadyAudible = audio.isMusicAudible();
+    e.currentTarget?.blur?.();
+    forceEnableMusicAction({ preferDirect: alreadyAudible && !audio.ostDirectMode, lockPointer: true });
+  }, true);
   onClick(els.btnMute, (e) => { toggleAudioMute(); focusCanvasAndLock(e.currentTarget); }, true);
   onClick(els.btnAudioDefaults, () => restoreAudioDefaults(), true);
+  onClick(els.ostEnableBtn, () => {
+    const alreadyAudible = audio.isMusicAudible();
+    forceEnableMusicAction({ preferDirect: alreadyAudible && !audio.ostDirectMode, lockPointer: false });
+  });
   onClick(els.ostModeBtn, () => { audio.unlock(true); audio.playUiClick(); audio.setOstMode(audio.getOstInfo().mode === "adaptive" ? "album" : "adaptive"); syncOstPanel(); });
   onClick(els.ostPrevBtn, () => { audio.unlock(true); audio.playUiClick(); audio.stepOstTrack(-1, { preview: !playing }); syncOstPanel(); });
   onClick(els.ostNextBtn, () => { audio.unlock(true); audio.playUiClick(); audio.stepOstTrack(1, { preview: !playing }); syncOstPanel(); });
@@ -608,23 +668,16 @@ function bindEvents() {
   els.optInvertY?.addEventListener("change", () => { settings.invertY = Boolean(els.optInvertY.checked); persistSettings(settings); mbtHost()?.syncMenuSettings?.(JSON.stringify(settings)); });
 
   const unlockGesture = (e) => {
-    if (e.repeat || e.target?.closest?.("#audio-unlock-banner")) return;
+    if (e.repeat || e.target?.closest?.("#audio-unlock-banner, #btn-enable-music, #ost-enable-btn")) return;
     if (!audio.muted && !audio.isAudioRunning()) {
       if (playing) audio.startPlaying(state?.tod ?? 0.25, true, typeof state?.ostTrack === "string" ? state.ostTrack : "");
       else audio.unlock(true);
       syncAudioButtonLabel();
     }
   };
-  const enableAudio = () => {
-    if (audio.getOstInfo().playbackStatus === "retry") audio.retryMusic();
-    audio.startPlaying(state?.tod ?? 0.25, true, state?.ostTrack ?? "");
-    audio.playUiClick();
-    syncAudioButtonLabel();
-  };
-  onClick(els.audioUnlockBanner, () => {
-    enableAudio();
-    try { els.canvas?.focus?.({ preventScroll: true }); } catch {}
-    requestCanvasPointerLock();
+  onClick(els.audioUnlockBanner, (e) => {
+    e.currentTarget?.blur?.();
+    forceEnableMusicAction({ preferDirect: false, lockPointer: true });
   }, true);
   for (const ev of ["pointerdown", "pointerup", "keydown", "touchend"]) window.addEventListener(ev, unlockGesture, { capture: true, passive: true });
 
@@ -680,7 +733,12 @@ function bindEvents() {
     const hasBrowserMod = Boolean(e.ctrlKey || e.metaKey || e.altKey);
     if (e.metaKey || e.altKey) return;
     if (e.ctrlKey && (code === "KeyR" || code === "KeyT" || code === "KeyF" || code === "KeyM" || code.startsWith("Digit"))) return;
-    if (!hasBrowserMod && GAMEPLAY_SAVE_KEYS.has(code)) markUserSessionActive();
+    if (!hasBrowserMod && GAMEPLAY_SAVE_KEYS.has(code)) {
+      markUserSessionActive();
+      if (document.activeElement && document.activeElement !== els.canvas && document.activeElement.tagName === "BUTTON") {
+        try { document.activeElement.blur(); } catch {}
+      }
+    }
     if (code === "KeyT") { e.preventDefault(); if (!e.repeat) toggleDayNight(); return; }
     keys.add(code);
     if (e.repeat) return;
@@ -688,9 +746,9 @@ function bindEvents() {
     else if (code === "KeyP" && !hasBrowserMod) { e.preventDefault(); doUseOrPlace(); }
     else if (code === "KeyQ") { e.preventDefault(); if (mbt.mc_drop_selected(Boolean(e.ctrlKey)) > 0) { markUserSessionActive(); audio.playUiClick(); ui?.fetchInventory(); ui?.renderHotbar(null, state?.slot || 0, currentGameMode); } }
     else if (code === "KeyR") requestWorldRegenerate(true);
-    else if (code === "KeyU" && !hasBrowserMod && !audio.muted && !els.audioUnlockBanner?.classList.contains("hidden")) {
+    else if (code === "KeyU" && !hasBrowserMod) {
       e.preventDefault();
-      enableAudio();
+      forceEnableMusicAction({ preferDirect: audio.isMusicAudible() && !audio.ostDirectMode, lockPointer: false });
     }
     else if (code === "KeyM") { e.preventDefault(); toggleAudioMute(); }
     else if (code.startsWith("Digit")) { const n = Number(code.slice(5)); if (n >= 1 && n <= 9) selectSlot(n - 1); }
@@ -844,7 +902,7 @@ function bootstrap() {
       runMicroBench: runMoonBitMicroBench, breakBlock: doBreak, placeBlock: doPlace,
       openScreen: (name, pos) => ui.openScreen(name, pos), closeScreen: () => ui.closeScreen(),
       saveWorld: () => mbtHost()?.saveWorldAsync?.("force"),
-      buildSavePayload, loadWorldFromJson, syncLoadedWorld, unlockAudioForGesture, clearHeldKeys,
+      buildSavePayload, loadWorldFromJson, syncLoadedWorld, unlockAudioForGesture, forceEnableMusic: forceEnableMusicAction, clearHeldKeys,
       syncResumeButton: syncResumeSaveButton,
       isPlaying: () => playing && !isMenuModalOpen(),
       isContainerOpen: () => Boolean(ui?.activeScreen),

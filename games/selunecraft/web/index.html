@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SelûneCraft v2 — MoonBit 1.0 RC1 Survival &amp; Creative Voxel Engine</title>
   <link rel="icon" type="image/png" href="../assets/selunecraft-icon.png" />
-  <link rel="stylesheet" href="./styles.css?v=20261129b" />
+  <link rel="stylesheet" href="./styles.css?v=20261129d" />
 </head>
 <body>
   <canvas id="gl-canvas" tabindex="-1" aria-label="SelûneCraft v2 3D Voxel Viewport"></canvas>
@@ -19,9 +19,9 @@
   <!-- Action confirmation toast (R world reset guard, autosave, craft alerts) -->
   <div id="hud-toast" class="hud-toast hidden" role="status" aria-live="polite"></div>
 
-  <!-- Browser Autoplay Audio Unlock Prompt (auto-hides the instant AudioContext is running) -->
+  <!-- Browser Autoplay Music Override Prompt (auto-hides once music is actively playing) -->
   <button id="audio-unlock-banner" class="audio-unlock-banner hidden" type="button">
-    Enable game audio
+    Enable Music
   </button>
 
   <aside id="journey" class="journey hidden" aria-label="Survival objective">
@@ -94,6 +94,10 @@
       <button id="btn-seed" class="hud-pill" type="button" title="Regenerate World Seed (press R twice)">
         <svg class="btn-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.5L13 6M13 2.5V6H9.5" /></svg>
         <span>Seed</span> <kbd>R</kbd>
+      </button>
+      <button id="btn-enable-music" class="hud-pill hud-pill-music needs-music" type="button" title="Force-enable &amp; unlock soundtrack (click again for direct HTML5 override) (U)">
+        <svg class="btn-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 12.2a1.8 1.8 0 1 1-1.8-1.8 1.8 1.8 0 0 1 1.8 1.8zm0 0V4l7-1.5v8.2m0 0a1.8 1.8 0 1 1-1.8-1.8 1.8 1.8 0 0 1 1.8 1.8z" /></svg>
+        <span id="btn-enable-music-label">Enable Music</span> <kbd>U</kbd>
       </button>
       <button id="btn-mute" class="hud-pill" type="button" title="Mute / Unmute Studio Audio (M)">
         <svg class="btn-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6h3l4-3v10l-4-3H3zM12.5 5.5a3.5 3.5 0 0 1 0 5" /></svg>
@@ -412,6 +416,7 @@
           <span id="ost-status-badge" class="ost-badge">2/2 Core Beds &middot; 10-Track Spec</span>
         </div>
         <div class="ost-controls">
+          <button id="ost-enable-btn" class="btn-primary ost-enable-btn" type="button" title="Force-enable &amp; unlock soundtrack in Chromium">Enable Music</button>
           <button id="ost-mode-btn" class="btn-secondary ost-mode-btn" type="button" title="Toggle Adaptive Dream Soundtrack vs Manual Album Order">Mode: Adaptive</button>
           <button id="ost-prev-btn" class="btn-secondary ost-step-btn" type="button" aria-label="Previous chapter">&lsaquo;</button>
           <select id="ost-track-select" class="ost-select" aria-label="Select OST Chapter">
@@ -463,14 +468,14 @@
   <script type="importmap">
     {
       "imports": {
-        "./selunecraft_mbt.mjs": "./selunecraft_mbt.mjs?v=20261129b",
-        "./atlas.js": "./atlas.js?v=20261129b",
-        "./audio.js": "./audio.js?v=20261129b",
-        "./ui.js": "./ui.js?v=20261129b",
-        "./webgl.js": "./webgl.js?v=20261129b"
+        "./selunecraft_mbt.mjs": "./selunecraft_mbt.mjs?v=20261129d",
+        "./atlas.js": "./atlas.js?v=20261129d",
+        "./audio.js": "./audio.js?v=20261129d",
+        "./ui.js": "./ui.js?v=20261129d",
+        "./webgl.js": "./webgl.js?v=20261129d"
       }
     }
   </script>
-  <script type="module" src="./main.js?v=20261129b"></script>
+  <script type="module" src="./main.js?v=20261129d"></script>
 </body>
 </html>
