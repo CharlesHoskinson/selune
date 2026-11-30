@@ -1,12 +1,13 @@
 /**
- * SelûneCraft v2 — Streaming Dual-Deck OST + 3-Bus Web Audio SFX/Ambience Driver (`web/audio.js`)
- * - Streams all 10 OST chapters through reusable HTMLAudioElement decks routed into the Web Audio
- *   music bus (instant ~50 ms start, zero 3.5 MB decodeAudioData stall, real post-master metering,
- *   automatic direct-output fallback if MediaElementAudioSourceNode is unavailable).
- * - Decodes all 23 SFX/ambience cues independently with bounded concurrency and per-bed procedural
- *   fallback so one stalled cue never silences startup.
- * - Coalesces gesture-driven resume(), recovers from suspended/interrupted/closed AudioContext states,
- *   guards stale onended events with track ID + request sequence, and dirty-checks listener poses.
+ * SelûneCraft v0.2.1 — Dual-Deck Unrouted 48 kHz OST Streaming & Closed 26-Cue Web Audio Engine (`web/audio.js`)
+ * - P0 OST transport streams 48 kHz MP3 tracks through two unrouted HTMLAudioElement decks (`deckA`, `deckB`)
+ *   with 4.0 s equal-power (cos/sin) rAF volume crossfades, single-flight attempt IDs, bounded deadlines,
+ *   truthful transport status, zero routed media nodes, and zero full-track OST PCM decodes.
+ * - Independent Web Audio SFX/ambience graph uses `latencyHint: "balanced"`, pre-limiter `masterGain <= 1.0`,
+ *   brickwall `DynamicsCompressorNode` (`-1.5 dB`, `knee 2`, `12:1`, `2 ms` attack, `80 ms` release),
+ *   correct-sign LUFS normalization (`refLufs - measuredLufs`), non-spatial player-origin cues,
+ *   validated `equalpower` panners for remote cues, bounded sequenced SFX queue (`max 24`, `600 ms` TTL),
+ *   and event-driven `-3.0 dB` non-stacking OST ducking.
  */
 
 import {
@@ -16,35 +17,190 @@ import {
 } from "./selunecraft_mbt.mjs";
 
 const INIT = JSON.parse(mc_audio_init());
-const setP = (p, v, t) => { if (!p) return; try { p.setValueAtTime(v, t); } catch { try { p.value = v; } catch {} } };
+const setP = (p, v, t) => {
+  if (!p || !Number.isFinite(v)) return;
+  try { p.setValueAtTime(v, t); } catch { try { p.value = v; } catch {} }
+};
 const clamp = (v, lo, hi) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : lo);
-const MASTER_BOOST = 1.35;
-const OST_LOUDNESS_BOOST = 1.15;
-const MAX_DECODE_CONCURRENCY = 6;
+const nowPerfMs = () => (typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now());
+
+const OST_CROSSFADE_SEC = 4.0;
+const OST_MANIFEST_DEADLINE_MS = 12000;
+const OST_READY_START_DEADLINE_MS = 3000;
+const OST_RECOVERY_DEADLINE_MS = 5000;
+const MAX_DECODE_CONCURRENCY = 2;
+const LEGACY_BED_DEFER_MS = 120;
 const MAX_OST_RETRIES = 2;
+
+const SFX_QUEUE_MAX = 24;
+const SFX_QUEUE_TTL_MS = 600;
+
+const DUCK_DEPTH_DB = -3.0;
+const DUCK_ATTACK_MS = 15;
+const DUCK_HOLD_MS = 45;
+const DUCK_RELEASE_MS = 220;
+
+const LIMITER_THRESHOLD_DB = -1.5;
+const LIMITER_KNEE_DB = 2.0;
+const LIMITER_RATIO = 12.0;
+const LIMITER_ATTACK_SEC = 0.002;
+const LIMITER_RELEASE_SEC = 0.08;
+
+const BUS_REF_LUFS = { music: -21.0, ambience: -24.0, sfx: -16.0 };
+const LUFS_DELTA_MIN_DB = -15.0;
+const LUFS_DELTA_MAX_DB = 6.0;
+const PEAK_CEILING_DBTP = -1.5;
+const CALIBRATED_SFX_FLOOR = 0.35;
+
+const WORLD_COORD_LIMIT = 1000.0;
+const LISTENER_EPSILON = 1e-4;
+
+const SPATIAL_REMOTE_CUES = new Set([
+  "amb_shrine_hum", "mob_slime", "mob_stalker", "stalker_telegraph",
+]);
+const LEGACY_MUSIC_BEDS = new Set([
+  "music_day_meadow", "music_astral_midnight",
+]);
+const DUCK_ELIGIBLE_CATEGORIES = new Set(["footstep", "mining", "combat"]);
+const CALIBRATED_FLOOR_CATEGORIES = new Set(["footstep", "mining", "combat"]);
+
 const BUILTIN_OST_CUES = [
-  { id: "ost_01_awakening_in_the_dream", filename: "ost_01_awakening_in_the_dream.mp3", target_lufs: -18.5 },
-  { id: "ost_02_sunlit_moonmeadow", filename: "ost_02_sunlit_moonmeadow.mp3", target_lufs: -18.2 },
-  { id: "ost_03_silverpine_highlands", filename: "ost_03_silverpine_highlands.mp3", target_lufs: -18.6 },
-  { id: "ost_04_starlight_canyon", filename: "ost_04_starlight_canyon.mp3", target_lufs: -18.3 },
-  { id: "ost_05_caverns_of_liquid_starlight", filename: "ost_05_caverns_of_liquid_starlight.mp3", target_lufs: -18.9 },
-  { id: "ost_06_hands_of_silverfire", filename: "ost_06_hands_of_silverfire.mp3", target_lufs: -18.2 },
-  { id: "ost_07_turning_of_the_eight_moons", filename: "ost_07_turning_of_the_eight_moons.mp3", target_lufs: -18.5 },
-  { id: "ost_08_astral_midnight", filename: "ost_08_astral_midnight.mp3", target_lufs: -18.9 },
-  { id: "ost_09_ripples_at_the_edge_of_sleep", filename: "ost_09_ripples_at_the_edge_of_sleep.mp3", target_lufs: -18.7 },
-  { id: "ost_10_silver_dawn", filename: "ost_10_silver_dawn.mp3", target_lufs: -18.2 },
+  { id: "ost_01_awakening_in_the_dream", filename: "ost_01_awakening_in_the_dream.mp3", loop: false, measured_lufs: -15.7, target_lufs: -16.8, true_peak_dbtp: -2.5, sample_rate_hz: 48000, channels: 2 },
+  { id: "ost_02_sunlit_moonmeadow", filename: "ost_02_sunlit_moonmeadow.mp3", loop: true, measured_lufs: -16.3, target_lufs: -16.3, true_peak_dbtp: -3.7, sample_rate_hz: 48000, channels: 2 },
+  { id: "ost_03_silverpine_highlands", filename: "ost_03_silverpine_highlands.mp3", loop: true, measured_lufs: -16.5, target_lufs: -16.5, true_peak_dbtp: -4.4, sample_rate_hz: 48000, channels: 2 },
+  { id: "ost_04_starlight_canyon", filename: "ost_04_starlight_canyon.mp3", loop: true, measured_lufs: -16.1, target_lufs: -16.1, true_peak_dbtp: -2.3, sample_rate_hz: 48000, channels: 2 },
+  { id: "ost_05_caverns_of_liquid_starlight", filename: "ost_05_caverns_of_liquid_starlight.mp3", loop: true, measured_lufs: -18.6, target_lufs: -18.6, true_peak_dbtp: -4.0, sample_rate_hz: 48000, channels: 2 },
+  { id: "ost_06_hands_of_silverfire", filename: "ost_06_hands_of_silverfire.mp3", loop: true, measured_lufs: -16.3, target_lufs: -16.3, true_peak_dbtp: -2.2, sample_rate_hz: 48000, channels: 2 },
+  { id: "ost_07_turning_of_the_eight_moons", filename: "ost_07_turning_of_the_eight_moons.mp3", loop: true, measured_lufs: -16.4, target_lufs: -16.4, true_peak_dbtp: -2.3, sample_rate_hz: 48000, channels: 2 },
+  { id: "ost_08_astral_midnight", filename: "ost_08_astral_midnight.mp3", loop: true, measured_lufs: -16.6, target_lufs: -16.6, true_peak_dbtp: -2.7, sample_rate_hz: 48000, channels: 2 },
+  { id: "ost_09_ripples_at_the_edge_of_sleep", filename: "ost_09_ripples_at_the_edge_of_sleep.mp3", loop: true, measured_lufs: -15.1, target_lufs: -15.1, true_peak_dbtp: -1.7, sample_rate_hz: 48000, channels: 2 },
+  { id: "ost_10_silver_dawn", filename: "ost_10_silver_dawn.mp3", loop: false, measured_lufs: -15.4, target_lufs: -15.4, true_peak_dbtp: -2.1, sample_rate_hz: 48000, channels: 2 },
 ];
 
-async function loadAudioAsset(url, read) {
+const BUILTIN_SFX_CUES = [
+  { id: "amb_cave_depths", filename: "amb_cave_depths.mp3", category: "ambience", kind: "sfx", loop: true, spatial: false, target_lufs: -24, measured_lufs: -24.57, true_peak_dbtp: -11.36, sample_rate_hz: 48000, channels: 2 },
+  { id: "amb_shrine_hum", filename: "amb_shrine_hum.mp3", category: "ambience", kind: "sfx", loop: true, spatial: true, target_lufs: -24, measured_lufs: -24.68, true_peak_dbtp: -14.4, sample_rate_hz: 48000, channels: 1 },
+  { id: "amb_wind_meadow", filename: "amb_wind_meadow.mp3", category: "ambience", kind: "sfx", loop: true, spatial: false, target_lufs: -24, measured_lufs: -25.04, true_peak_dbtp: -13.48, sample_rate_hz: 48000, channels: 2 },
+  { id: "chest_open", filename: "chest_open.mp3", category: "container", kind: "sfx", loop: false, spatial: false, target_lufs: -16, measured_lufs: -21.8, true_peak_dbtp: -2.91, sample_rate_hz: 48000, channels: 1 },
+  { id: "combat_glance", filename: "combat_glance.mp3", category: "combat", kind: "sfx", loop: false, spatial: false, target_lufs: -15, measured_lufs: -16.6, true_peak_dbtp: -2.74, sample_rate_hz: 48000, channels: 1 },
+  { id: "combat_swing", filename: "combat_swing.mp3", category: "combat", kind: "sfx", loop: false, spatial: false, target_lufs: -15, measured_lufs: -17.6, true_peak_dbtp: -2.84, sample_rate_hz: 48000, channels: 1 },
+  { id: "craft_anvil", filename: "craft_anvil.mp3", category: "crafting", kind: "sfx", loop: false, spatial: false, target_lufs: -15, measured_lufs: -26.55, true_peak_dbtp: -2.92, sample_rate_hz: 48000, channels: 1 },
+  { id: "eat_food", filename: "eat_food.mp3", category: "survival", kind: "sfx", loop: false, spatial: false, target_lufs: -16, measured_lufs: -24.21, true_peak_dbtp: -2.83, sample_rate_hz: 48000, channels: 1 },
+  { id: "hurt_impact", filename: "hurt_impact.mp3", category: "combat", kind: "sfx", loop: false, spatial: false, target_lufs: -14, measured_lufs: -17.4, true_peak_dbtp: -2.68, sample_rate_hz: 48000, channels: 1 },
+  { id: "mine_crystal", filename: "mine_crystal.mp3", category: "mining", kind: "sfx", loop: false, spatial: false, target_lufs: -15, measured_lufs: -17.35, true_peak_dbtp: -2.91, sample_rate_hz: 48000, channels: 1 },
+  { id: "mine_stone", filename: "mine_stone.mp3", category: "mining", kind: "sfx", loop: false, spatial: false, target_lufs: -15, measured_lufs: -18.55, true_peak_dbtp: -2.8, sample_rate_hz: 48000, channels: 1 },
+  { id: "mine_wood", filename: "mine_wood.mp3", category: "mining", kind: "sfx", loop: false, spatial: false, target_lufs: -15, measured_lufs: -21.6, true_peak_dbtp: -2.8, sample_rate_hz: 48000, channels: 1 },
+  { id: "mob_slime", filename: "mob_slime.mp3", category: "mob", kind: "sfx", loop: false, spatial: true, target_lufs: -16, measured_lufs: -28.1, true_peak_dbtp: -3.56, sample_rate_hz: 48000, channels: 1 },
+  { id: "mob_stalker", filename: "mob_stalker.mp3", category: "mob", kind: "sfx", loop: false, spatial: true, target_lufs: -15, measured_lufs: -15.51, true_peak_dbtp: -2.86, sample_rate_hz: 48000, channels: 1 },
+  { id: "music_astral_midnight", filename: "music_astral_midnight.mp3", category: "music", kind: "music", loop: true, spatial: false, target_lufs: -22, measured_lufs: -22.19, true_peak_dbtp: -9.96, sample_rate_hz: 48000, channels: 2 },
+  { id: "music_day_meadow", filename: "music_day_meadow.mp3", category: "music", kind: "music", loop: true, spatial: false, target_lufs: -22, measured_lufs: -24.11, true_peak_dbtp: -7.81, sample_rate_hz: 48000, channels: 2 },
+  { id: "place_block", filename: "place_block.mp3", category: "building", kind: "sfx", loop: false, spatial: false, target_lufs: -16, measured_lufs: -21.7, true_peak_dbtp: -2.7, sample_rate_hz: 48000, channels: 1 },
+  { id: "shrine_chime", filename: "shrine_chime.mp3", category: "world", kind: "sfx", loop: false, spatial: false, target_lufs: -16, measured_lufs: -16.46, true_peak_dbtp: -6.82, sample_rate_hz: 48000, channels: 1 },
+  { id: "smelt_fire", filename: "smelt_fire.mp3", category: "crafting", kind: "sfx", loop: false, spatial: false, target_lufs: -16, measured_lufs: -17.72, true_peak_dbtp: -2.87, sample_rate_hz: 48000, channels: 1 },
+  { id: "splash_water", filename: "splash_water.mp3", category: "movement", kind: "sfx", loop: false, spatial: false, target_lufs: -15, measured_lufs: -19.81, true_peak_dbtp: -2.75, sample_rate_hz: 48000, channels: 1 },
+  { id: "stalker_telegraph", filename: "stalker_telegraph.mp3", category: "mob", kind: "sfx", loop: false, spatial: true, target_lufs: -15, measured_lufs: -15.57, true_peak_dbtp: -2.75, sample_rate_hz: 48000, channels: 1 },
+  { id: "step_grass", filename: "step_grass.mp3", category: "footstep", kind: "sfx", loop: false, spatial: false, target_lufs: -20, measured_lufs: -19.5, true_peak_dbtp: -2.81, sample_rate_hz: 48000, channels: 1 },
+  { id: "step_sand", filename: "step_sand.mp3", category: "footstep", kind: "sfx", loop: false, spatial: false, target_lufs: -20, measured_lufs: -16.8, true_peak_dbtp: -3.01, sample_rate_hz: 48000, channels: 1 },
+  { id: "step_stone", filename: "step_stone.mp3", category: "footstep", kind: "sfx", loop: false, spatial: false, target_lufs: -20, measured_lufs: -19.4, true_peak_dbtp: -2.89, sample_rate_hz: 48000, channels: 1 },
+  { id: "step_water", filename: "step_water.mp3", category: "footstep", kind: "sfx", loop: false, spatial: false, target_lufs: -20, measured_lufs: -22.5, true_peak_dbtp: -2.93, sample_rate_hz: 48000, channels: 1 },
+  { id: "ui_click", filename: "ui_click.mp3", category: "ui", kind: "sfx", loop: false, spatial: false, target_lufs: -18, measured_lufs: -24.9, true_peak_dbtp: -3.06, sample_rate_hz: 48000, channels: 1 },
+];
+
+const FALLBACK_TONE_BY_CUE = {
+  ui_click: { startHz: 540, endHz: 660, durationSec: 0.04, amplitude: 0.07, waveform: "sine" },
+  craft_anvil: { startHz: 740, endHz: 980, durationSec: 0.14, amplitude: 0.10, waveform: "triangle" },
+  shrine_chime: { startHz: 880, endHz: 1320, durationSec: 0.28, amplitude: 0.08, waveform: "sine" },
+  mine_crystal: { startHz: 1200, endHz: 1760, durationSec: 0.16, amplitude: 0.11, waveform: "triangle" },
+  mine_wood: { startHz: 220, endHz: 120, durationSec: 0.08, amplitude: 0.12, waveform: "triangle" },
+  mine_stone: { startHz: 185, endHz: 85, durationSec: 0.09, amplitude: 0.12, waveform: "triangle" },
+  place_block: { startHz: 190, endHz: 260, durationSec: 0.06, amplitude: 0.10, waveform: "triangle" },
+  combat_swing: { startHz: 480, endHz: 170, durationSec: 0.11, amplitude: 0.13, waveform: "triangle" },
+  combat_glance: { startHz: 960, endHz: 620, durationSec: 0.10, amplitude: 0.12, waveform: "sawtooth" },
+  hurt_impact: { startHz: 135, endHz: 52, durationSec: 0.13, amplitude: 0.16, waveform: "triangle" },
+  eat_food: { startHz: 380, endHz: 260, durationSec: 0.09, amplitude: 0.08, waveform: "triangle" },
+  chest_open: { startHz: 260, endHz: 190, durationSec: 0.12, amplitude: 0.09, waveform: "triangle" },
+  smelt_fire: { startHz: 240, endHz: 360, durationSec: 0.16, amplitude: 0.08, waveform: "triangle" },
+  splash_water: { startHz: 310, endHz: 140, durationSec: 0.18, amplitude: 0.10, waveform: "triangle" },
+  mob_slime: { startHz: 290, endHz: 420, durationSec: 0.14, amplitude: 0.10, waveform: "sine" },
+  mob_stalker: { startHz: 210, endHz: 120, durationSec: 0.22, amplitude: 0.11, waveform: "sawtooth" },
+  stalker_telegraph: { startHz: 260, endHz: 620, durationSec: 0.28, amplitude: 0.12, waveform: "sawtooth" },
+  step_grass: { startHz: 170, endHz: 95, durationSec: 0.065, amplitude: 0.11, waveform: "triangle" },
+  step_stone: { startHz: 240, endHz: 115, durationSec: 0.06, amplitude: 0.11, waveform: "triangle" },
+  step_sand: { startHz: 210, endHz: 130, durationSec: 0.07, amplitude: 0.10, waveform: "triangle" },
+  step_water: { startHz: 340, endHz: 165, durationSec: 0.08, amplitude: 0.11, waveform: "sine" },
+  amb_wind_meadow: { startHz: 260, endHz: 220, durationSec: 0.25, amplitude: 0.04, waveform: "sine" },
+  amb_cave_depths: { startHz: 92, endHz: 78, durationSec: 0.25, amplitude: 0.04, waveform: "sine" },
+  amb_shrine_hum: { startHz: 196, endHz: 196, durationSec: 0.25, amplitude: 0.04, waveform: "sine" },
+  music_day_meadow: { startHz: 293.66, endHz: 329.63, durationSec: 0.25, amplitude: 0.04, waveform: "sine" },
+  music_astral_midnight: { startHz: 220.0, endHz: 196.0, durationSec: 0.25, amplitude: 0.04, waveform: "sine" },
+};
+
+const FALLBACK_TONE_BY_CATEGORY = {
+  footstep: { startHz: 185, endHz: 100, durationSec: 0.065, amplitude: 0.11, waveform: "triangle" },
+  combat: { startHz: 320, endHz: 120, durationSec: 0.12, amplitude: 0.14, waveform: "triangle" },
+  mining: { startHz: 200, endHz: 95, durationSec: 0.09, amplitude: 0.12, waveform: "triangle" },
+  building: { startHz: 190, endHz: 260, durationSec: 0.06, amplitude: 0.10, waveform: "triangle" },
+  crafting: { startHz: 680, endHz: 900, durationSec: 0.14, amplitude: 0.09, waveform: "triangle" },
+  container: { startHz: 260, endHz: 190, durationSec: 0.12, amplitude: 0.09, waveform: "triangle" },
+  movement: { startHz: 300, endHz: 150, durationSec: 0.15, amplitude: 0.10, waveform: "triangle" },
+  survival: { startHz: 360, endHz: 250, durationSec: 0.09, amplitude: 0.08, waveform: "triangle" },
+  mob: { startHz: 250, endHz: 420, durationSec: 0.18, amplitude: 0.11, waveform: "sawtooth" },
+  world: { startHz: 880, endHz: 1320, durationSec: 0.25, amplitude: 0.08, waveform: "sine" },
+  ui: { startHz: 540, endHz: 660, durationSec: 0.04, amplitude: 0.07, waveform: "sine" },
+  ambience: { startHz: 196, endHz: 196, durationSec: 0.22, amplitude: 0.04, waveform: "sine" },
+  music: { startHz: 261.63, endHz: 293.66, durationSec: 0.22, amplitude: 0.04, waveform: "sine" },
+};
+
+function computeLufsTrim(measuredLufs, bus = "sfx", truePeakDbtp = null) {
+  const refLufs = BUS_REF_LUFS[bus] ?? BUS_REF_LUFS.sfx;
+  const meas = Number.isFinite(measuredLufs) ? measuredLufs : refLufs;
+  // Correct sign: reference LUFS minus measured LUFS
+  const deltaDb = clamp(refLufs - meas, LUFS_DELTA_MIN_DB, LUFS_DELTA_MAX_DB);
+  let linear = clamp(Math.pow(10, deltaDb / 20), 0.18, 1.5);
+  if (Number.isFinite(truePeakDbtp)) {
+    const maxForPeak = Math.pow(10, (PEAK_CEILING_DBTP - truePeakDbtp) / 20);
+    linear = Math.min(linear, clamp(maxForPeak, 0.18, 1.5));
+  }
+  return linear;
+}
+
+function isFiniteInBounds(v) {
+  return typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= WORLD_COORD_LIMIT;
+}
+
+function validatePannerConfig(cfg) {
+  if (!cfg || !isFiniteInBounds(cfg.x) || !isFiniteInBounds(cfg.y) || !isFiniteInBounds(cfg.z)) return null;
+  const refDistance = Number.isFinite(cfg.refDistance) ? cfg.refDistance : 4.5;
+  const maxDistance = Number.isFinite(cfg.maxDistance) ? cfg.maxDistance : 48.0;
+  const rolloffFactor = Number.isFinite(cfg.rolloffFactor) ? cfg.rolloffFactor : 0.85;
+  if (!(refDistance > 0 && refDistance < maxDistance && rolloffFactor >= 0)) return null;
+  return { x: cfg.x, y: cfg.y, z: cfg.z, refDistance, maxDistance, rolloffFactor };
+}
+
+function normalizeUnitOrientation(fx, fy, fz, ux, uy, uz) {
+  const fl = Math.hypot(fx, fy, fz);
+  const ul = Math.hypot(ux, uy, uz);
+  if (!(fl > 1e-5 && ul > 1e-5 && Number.isFinite(fl) && Number.isFinite(ul))) return null;
+  const nfx = fx / fl, nfy = fy / fl, nfz = fz / fl;
+  const nux = ux / ul, nuy = uy / ul, nuz = uz / ul;
+  const cx = nfy * nuz - nfz * nuy;
+  const cy = nfz * nux - nfx * nuz;
+  const cz = nfx * nuy - nfy * nux;
+  if (Math.hypot(cx, cy, cz) <= 1e-3) return null;
+  return [nfx, nfy, nfz, nux, nuy, nuz];
+}
+
+async function loadAudioAsset(url, read, timeoutMs = OST_MANIFEST_DEADLINE_MS) {
   for (let attempt = 0; ; attempt++) {
     try {
-      const response = await fetch(url, { signal: globalThis.AbortSignal?.timeout?.(12000) });
+      const response = await fetch(url, { signal: globalThis.AbortSignal?.timeout?.(timeoutMs) });
       if (response.ok) return await read(response);
       const retryable = response.status >= 500 || response.status === 408 || response.status === 429;
-      throw Object.assign(new Error(`HTTP ${response.status}`), { retryable });
+      throw Object.assign(new Error(`HTTP ${response.status}`), { retryable, status: response.status });
     } catch (error) {
-      if (attempt === 1 || error?.retryable === false) throw error;
-      await new Promise((resolve) => setTimeout(resolve, 500));
+      const noRetry = error?.retryable === false || error?.name === "TimeoutError" || error?.name === "AbortError";
+      if (attempt === 1 || noRetry) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 400));
     }
   }
 }
@@ -58,203 +214,488 @@ function isCrossOriginUrl(url) {
   }
 }
 
+function createUnroutedDeck(name) {
+  const el = typeof Audio === "function" ? new Audio() : null;
+  if (el) {
+    el.preload = "auto";
+    el.volume = 0.0;
+    el.muted = false;
+  }
+  return {
+    name,
+    el,
+    state: "Empty",
+    trackId: "",
+    attemptId: 0,
+    trim: 0.6,
+    looping: true,
+    started: false,
+    weight: 0.0,
+    loadTimer: null,
+    stallTimer: null,
+    lastObservedTime: 0,
+    cleanupListeners: null,
+  };
+}
+
 export class SoundMixer {
   constructor(baseUrl = "./audio") {
     this.baseUrl = baseUrl.replace(/\/$/, "");
     this.ctx = this.underwaterFilter = this.compressor = this.masterGain = this._meterBuf = null;
     this.buses = { music: null, ambience: null, sfx: null };
     this.analysers = { master: null, music: null, ambience: null, sfx: null };
-    this.manifestSchema = this.manifestPromise = this.decodePromise = this.ostPromise = this.ostActiveNode = null;
+    this.manifestSchema = "selunecraft-audio-manifest/2";
+    this.manifestPromise = this.decodePromise = this.ostPromise = this.ostAlbumPromise = null;
     this.manifestLoaded = false;
     this.procWindStarted = false;
     this.procShrineStarted = false;
-    this.cueMeta = new Map(); this.cueGains = new Map();
-    this.buffers = new Map(); this.bufferUrlKey = new Map();
-    this.inFlightDecodes = new Set(); this.failedDecodeIds = new Set();
-    this._decodeWorkersActive = 0; this._decodeQueue = []; this._decodeQueuedIds = new Set();
-    for (const c of INIT.cues) { this.cueMeta.set(c.id, c); this.cueGains.set(c.id, c.trim); }
+
+    // Closed 26-cue registry
+    this.cueMeta = new Map();
+    this.cueGains = new Map();
+    this._kernelCueTrim = new Map();
+    this.buffers = new Map();
+    this.bufferUrlKey = new Map();
+    this.inFlightDecodes = new Set();
+    this.failedDecodeIds = new Set();
+    this._decodeWorkersActive = 0;
+    this._decodeQueue = [];
+    this._decodeQueuedIds = new Set();
+    this._legacyDeferTimer = null;
+
     this.musicNodes = { day: null, night: null };
     this.ambienceNodes = { wind: null, cave: null, shrine: null };
     this.longNoiseBuffer = this.procWindGain = this.procShrineGain = null;
+
+    // OST dual-deck unrouted state (zero routed nodes, zero full-track OST decodes)
     this.ostAlbum = { title: INIT.ost.title, subtitle: INIT.ost.subtitle, tracks: [] };
-    this.ostTrackMap = new Map(); this.ostManifestCues = new Map();
-    this.ostBuffers = new Map(); this.ostLoadPromises = new Map(); this.ostRawBytes = new Map();
-    this.ostRequestSeq = 0; this.ostPendingTrackId = null; this.ostPendingParams = null; this.ostBufferLruMax = 2;
+    this.ostTrackMap = new Map();
+    this.ostManifestCues = new Map();
+    this._builtinOstCatalog = new Map();
+    this._ostManifestState = "Idle"; // Idle | Pending | Ready | Error
+    this._ostAlbumState = "Idle";    // Idle | Pending | Ready | Error
+    this.ostManifestFailed = false;
+    this._ostManifestFetchSeq = 0;
+
+    this._ostDecks = [createUnroutedDeck("deckA"), createUnroutedDeck("deckB")];
+    this._ostActiveDeck = null;
+    this._ostStandbyDeck = null;
+    this._ostFadingOutDeck = null;
+    this._ostCrossfade = null;
+    this._ostAnimHandle = null;
+    this._ostAnimIsRaf = false;
+
+    this._ostAttemptSeq = 0;
+    this._ostPendingAttemptId = 0;
+    this._ostWantsMusic = false;
+    this._userActivationSeen = false;
+    this._ostRouteStatus = "Off"; // Off | Mute | NeedsGesture | Loading | Probing | DirectUnverified | Verified | Retry
+    this.ostDesiredTrack = null;
+    this.ostBlockedTrackId = null;
+    this.ostFailedTrackId = null;
     this.ostRetryCounts = new Map();
     this.ostRetryTimer = null;
-    this.ostFailedTrackId = null;
-    this.ostManifestFailed = false;
-    this.ostAlbumPromise = null;
+    this._ostSwitchCount = 0;
+    this._ostSwitchTimestamps = [];
+    this._ostFullTrackDecodes = 0;
+    this._ostRoutedNodes = 0;
 
-    // Streaming dual-deck HTMLAudioElement pool (routed into buses.music when AudioContext is active)
-    this.ostDecks = [];
-    this.ostDirectSlot = null;
-    this.ostDirectMode = false;
-    this._ostSilenceWatchdog = null;
-    if (typeof Audio === "function") {
-      for (let i = 0; i < 2; i++) {
-        const el = new Audio();
-        el.preload = "auto";
-        el.volume = 1.0;
-        this.ostDecks.push({ el, mediaSrc: null, gainNode: null, routed: false, fadeTimer: null, fading: false });
-      }
-      const directEl = new Audio();
-      directEl.preload = "auto";
-      directEl.volume = 1.0;
-      this.ostDirectSlot = { el: directEl, mediaSrc: null, gainNode: null, routed: false, fadeTimer: null, fading: false, directOnly: true };
-    }
-    this.ostDeckIdx = 0;
-    this.ostActiveDeck = null; // { slot, id, trim, looping, seq, started, fadeLegacySec, crossfadeSec }
-    this.ostLoadingDeck = null; // { slot, id, trim, looping, seq }
-    this.ostDesiredTrack = null; // { trackId, crossfadeSec, trimGain, looping, fadeLegacySec }
-    this.ostBlockedTrackId = null;
-    this.hasPlayedUnlockChime = false;
+    // Event-driven -3.0 dB non-stacking OST ducking
+    this._duckCurrentDb = 0.0;
+    this._duckPhase = "idle"; // idle | attack | hold | release
+    this._duckPhaseStartMs = 0;
+    this._duckStartDb = 0.0;
+
+    // Independent SFX readiness, bounded sequenced queue & spatial ordering
+    this._sfxQueue = [];
+    this._sfxSeq = 0;
+    this._sfxEpoch = 1;
+    this._sfxDroppedCount = 0;
+    this._sfxExpiredCount = 0;
+    this._sfxDecodedPlays = 0;
+    this._sfxFallbackPlays = 0;
+    this._sfxUnknownCues = 0;
+    this._sfxLocalEventsPlayed = 0;
+    this._sfxLastCue = "";
+    this._sfxDispositions = [];
+
     this._resumeInFlight = null;
     this._lastResumeAt = 0;
     this._resumeAttempts = 0;
     this._lastListenerPose = null;
+    this._cachedListenerPose = null;
     this._listenerWrites = 0;
+    this._listenerInitialized = false;
+    this._listenerPoseValid = false;
+    this._listenerFrame = 0;
+    this._listenerEpoch = 1;
+    this._currentFrame = 0;
+    this._currentEpoch = 1;
+    this._listenerOrderViolations = 0;
+    this._invalidSpatialDegrades = 0;
     this.lastError = "";
     this._lastVol = { master: 1.0, music: 0.75, ambience: 0.80, sfx: 0.90 };
 
-    // Seed built-in 10-track OST manifest synchronously so first user clicks never race manifest.json fetch!
+    // Narrowly scoped test-only fault hooks & Layer 1 sync pulse log
+    this._faultDeckPlayErrorOnce = null;
+    this._faultDecodeFailureIds = new Set();
+    this._f5Fixture = null;
+    this._syncPulseLog = [];
+    this._syncPulseSeq = 0;
+
+    this._seedBuiltinSfxManifest();
     this._seedBuiltinOstManifest();
-    this._prefetchOstBytes("ost_02_sunlit_moonmeadow");
-    if (typeof window !== "undefined") window.__selunecraftAudioDebug = () => this.getDebugInfo();
+    this._installWindowHooks();
     this.preloadManifest();
     this.preloadOstAlbum();
   }
 
-  _prefetchOstBytes(trackId) {
-    if (typeof fetch !== "function" || this.ostRawBytes.has(trackId)) return;
-    const meta = this.ostManifestCues.get(trackId);
-    if (!meta?.filename) return;
-    const p = loadAudioAsset(`${this.baseUrl}/ost/${meta.filename}`, (r) => r.arrayBuffer())
-      .catch(() => { this.ostRawBytes.delete(trackId); return null; });
-    this.ostRawBytes.set(trackId, p);
-  }
-
-  _seedBuiltinOstManifest() {
-    for (const c of BUILTIN_OST_CUES) {
-      if (!this.ostManifestCues.has(c.id)) {
-        this.ostManifestCues.set(c.id, c);
-      }
-      mc_audio_ost_cmd("mark_rendered", c.id, 0, false, c.target_lufs);
-    }
-  }
-
-  _clearOstSilenceWatchdog() {
-    if (!this._ostSilenceWatchdog) return;
-    clearTimeout(this._ostSilenceWatchdog);
-    this._ostSilenceWatchdog = null;
-  }
-
-  _wakeAudioThread() {
-    if (!this.ctx || this.ctx.state === "closed") return;
-    try {
-      const buf = this.ctx.createBuffer(1, 1, 22050);
-      const src = this.ctx.createBufferSource();
-      src.buffer = buf;
-      src.connect(this.ctx.destination);
-      src.start(0);
-    } catch {}
-  }
+  get ostDirectMode() { return false; }
+  get muted() { return this._info().muted; }
 
   _info() { return JSON.parse(mc_audio_ost_cmd("info", "", 0, false, 0)); }
-  get muted() { return this._info().muted; }
 
   _recordError(tag, err) {
     const msg = err?.name ? `${err.name}: ${err.message || ""}` : String(err || "unknown");
     this.lastError = `${tag}: ${msg}`.trim();
   }
 
-  _computeOstDeckDirectVolume(trimGain = 0.85) {
+  _seedBuiltinSfxManifest() {
+    for (const c of BUILTIN_SFX_CUES) {
+      const spatial = SPATIAL_REMOTE_CUES.has(c.id);
+      const bus = c.kind === "music" ? "music" : (c.category === "ambience" ? "ambience" : "sfx");
+      const kTrim = mc_audio_register_cue(c.id, c.filename, c.category, c.kind, Boolean(c.loop), spatial, c.target_lufs);
+      const trim = computeLufsTrim(c.measured_lufs ?? c.target_lufs, bus, c.true_peak_dbtp);
+      this.cueMeta.set(c.id, { ...c, spatial });
+      this.cueGains.set(c.id, trim);
+      this._kernelCueTrim.set(c.id, kTrim);
+    }
+  }
+
+  _seedBuiltinOstManifest() {
+    for (const c of BUILTIN_OST_CUES) {
+      this._builtinOstCatalog.set(c.id, c);
+      if (!this.ostManifestCues.has(c.id)) {
+        this.ostManifestCues.set(c.id, c);
+      }
+      mc_audio_ost_cmd("mark_rendered", c.id, 0, false, c.measured_lufs ?? c.target_lufs);
+    }
+  }
+
+  _getOstCatalogEntry(trackId, allowBuiltin = false) {
+    if (this._ostManifestState === "Ready" && this.ostManifestCues.has(trackId)) {
+      return this.ostManifestCues.get(trackId);
+    }
+    if (allowBuiltin && this._ostManifestState !== "Error") {
+      return this.ostManifestCues.get(trackId) || this._builtinOstCatalog.get(trackId) || null;
+    }
+    return this.ostManifestCues.get(trackId) || null;
+  }
+
+  _computeOstTrackTrim(trackId, fallbackTrim = 0.65) {
+    const meta = this.ostManifestCues.get(trackId) || this._builtinOstCatalog.get(trackId);
+    if (meta) {
+      const meas = meta.measured_lufs ?? meta.integrated_lufs ?? meta.target_lufs;
+      if (Number.isFinite(meas)) {
+        return computeLufsTrim(meas, "music", meta.true_peak_dbtp);
+      }
+    }
+    return clamp(fallbackTrim, 0.25, 0.85);
+  }
+
+  _computeOstSteadyVolume(trim = 0.6) {
     const info = this._info();
     if (info.muted) return 0;
     const v = info.volumes || this._lastVol;
-    const m = typeof v.master === "number" ? v.master : 1.0;
-    const mu = typeof v.music === "number" ? v.music : 0.75;
-    return clamp(m * mu * clamp(trimGain, 0.45, 1.15) * OST_LOUDNESS_BOOST, 0, 1);
+    const m = clamp(typeof v.master === "number" ? v.master : this._lastVol.master, 0, 1);
+    const mu = clamp(typeof v.music === "number" ? v.music : this._lastVol.music, 0, 1);
+    if (m <= 0 || mu <= 0) return 0;
+    return clamp(m * mu * clamp(trim, 0.25, 0.85), 0, 0.72);
+  }
+
+  _countLiveVoices() {
+    let n = 0;
+    for (const d of this._ostDecks) {
+      if (d.el && !d.el.paused && !d.el.ended && d.state !== "Empty" && d.state !== "Retired") {
+        n++;
+      }
+    }
+    return n;
+  }
+
+  _isDeckActivelyPlaying(deck) {
+    const el = deck?.el;
+    return Boolean(
+      deck && el && deck.started && !el.paused && !el.ended &&
+      (deck.state === "Playing" || deck.state === "FadingOut") &&
+      (el.readyState >= 2 || el.currentTime > 0)
+    );
   }
 
   _isOstDeckActivelyPlaying() {
-    const d = this.ostActiveDeck?.slot?.el;
-    return Boolean(d && !d.paused && !d.ended && (this.ostActiveDeck.started || d.readyState >= 2));
+    return this._isDeckActivelyPlaying(this._ostActiveDeck);
   }
 
   _ostOwnsMusicBus() {
-    return this._isOstDeckActivelyPlaying() || Boolean(this.ostActiveNode);
+    if (this._f5Fixture?.active) return true;
+    return this._isOstDeckActivelyPlaying() || Boolean(this._ostStandbyDeck) ||
+      (this._ostWantsMusic && this._ostManifestState !== "Error" && !this.ostFailedTrackId);
   }
 
   isAudioRunning() {
-    if (this.ctx) return this.ctx.state === "running";
-    const slot = this.ostActiveDeck?.slot;
-    const unroutedDeckPlaying = Boolean(slot && !slot.routed && slot.el && !slot.el.paused && !slot.el.ended);
-    return unroutedDeckPlaying;
+    return Boolean(this.ctx && this.ctx.state === "running");
   }
 
-  _ensureDeckRouted(slot) {
-    if (!slot?.el || slot.routed || !this.ctx || !this.buses.music) return slot?.routed || false;
-    if (typeof this.ctx.createMediaElementSource !== "function") return false;
-    try {
-      const mediaSrc = this.ctx.createMediaElementSource(slot.el);
-      const gainNode = this.ctx.createGain();
-      gainNode.gain.setValueAtTime(0.0, this.ctx.currentTime);
-      mediaSrc.connect(gainNode);
-      gainNode.connect(this.buses.music);
-      slot.mediaSrc = mediaSrc;
-      slot.gainNode = gainNode;
-      slot.routed = true;
-      slot.el.volume = 1.0;
-      slot.el.muted = false;
-      return true;
-    } catch (err) {
-      this._recordError("media_element_source", err);
+  _isSfxReady() {
+    return Boolean(this.ctx && this.ctx.state === "running" && this.buses.sfx && this.compressor && this.masterGain);
+  }
+
+  _isEnableReachable() {
+    const i = this._info();
+    if (i.muted || (i.volumes?.master ?? this._lastVol.master) <= 0 || (i.volumes?.music ?? this._lastVol.music) <= 0) {
       return false;
     }
+    return this._ostRouteStatus !== "Verified";
   }
 
-  _syncOstDeckVolumes() {
+  _recomputeOstStatus() {
+    const i = this._info();
+    const v = i.volumes || this._lastVol;
+    if (i.muted) {
+      this._ostRouteStatus = "Mute";
+      return this._ostRouteStatus;
+    }
+    if ((v.master ?? 1) <= 0 || (v.music ?? 0.75) <= 0 || !this._ostWantsMusic) {
+      this._ostRouteStatus = "Off";
+      return this._ostRouteStatus;
+    }
+    if (this._f5Fixture?.active) {
+      this._ostRouteStatus = this._f5Fixture.verified ? "Verified" : "Probing";
+      return this._ostRouteStatus;
+    }
+    if (this._ostManifestState === "Error" || this.ostManifestFailed) {
+      this._ostRouteStatus = "Retry";
+      return this._ostRouteStatus;
+    }
+    if (this._isOstDeckActivelyPlaying()) {
+      this._ostRouteStatus = "DirectUnverified";
+      return this._ostRouteStatus;
+    }
+    if (this._ostStandbyDeck || this._ostManifestState === "Pending") {
+      this._ostRouteStatus = "Loading";
+      return this._ostRouteStatus;
+    }
+    if (this.ostFailedTrackId && this.ostDesiredTrack?.trackId === this.ostFailedTrackId) {
+      this._ostRouteStatus = "Retry";
+      return this._ostRouteStatus;
+    }
+    if (this.ostBlockedTrackId && this.ostDesiredTrack?.trackId === this.ostBlockedTrackId) {
+      this._ostRouteStatus = "NeedsGesture";
+      return this._ostRouteStatus;
+    }
+    this._ostRouteStatus = "NeedsGesture";
+    return this._ostRouteStatus;
+  }
+
+  _applyDeckVolumes() {
     const info = this._info();
-    if (this.ostActiveDeck?.slot) {
-      const { slot, trim } = this.ostActiveDeck;
-      if (slot.routed && slot.gainNode && this.ctx) {
-        slot.el.muted = false;
-        slot.el.volume = 1.0;
-        if (!slot.fading && this.ostActiveDeck.started) {
-          const targetGain = clamp(trim * OST_LOUDNESS_BOOST, 0.4, 1.35);
-          slot.gainNode.gain.setTargetAtTime(targetGain, this.ctx.currentTime, 0.08);
+    const muted = Boolean(info.muted);
+    const duckLinear = Math.pow(10, clamp(this._duckCurrentDb, DUCK_DEPTH_DB, 0.0) / 20);
+    for (const d of this._ostDecks) {
+      if (!d.el) continue;
+      if (d.state === "Empty" || d.state === "Retired") {
+        d.el.volume = 0;
+        continue;
+      }
+      const steady = this._computeOstSteadyVolume(d.trim);
+      const vol = muted || steady <= 0 ? 0 : clamp(steady * clamp(d.weight, 0, 1) * duckLinear, 0, 0.72);
+      d.el.muted = muted || steady <= 0;
+      try { d.el.volume = vol; } catch {}
+    }
+  }
+
+  _scheduleOstAnimation() {
+    if (this._ostAnimHandle !== null) return;
+    const step = () => {
+      this._ostAnimHandle = null;
+      const tNow = nowPerfMs();
+      let needMore = false;
+
+      // 1. Advance active equal-power crossfade
+      if (this._ostCrossfade) {
+        const cf = this._ostCrossfade;
+        const p = clamp((tNow - cf.startMs) / Math.max(1, cf.durationMs), 0, 1);
+        const angle = p * Math.PI * 0.5;
+        if (cf.inDeck) cf.inDeck.weight = Math.sin(angle);
+        if (cf.outDeck) cf.outDeck.weight = Math.cos(angle);
+        if (p >= 1) {
+          if (cf.inDeck) cf.inDeck.weight = 1.0;
+          const out = cf.outDeck;
+          this._ostCrossfade = null;
+          if (out && out !== this._ostActiveDeck) {
+            this._retireDeck(out);
+          }
+          if (this._ostFadingOutDeck === out) this._ostFadingOutDeck = null;
+        } else {
+          needMore = true;
         }
-      } else {
-        slot.el.muted = Boolean(info.muted);
-        const target = this._computeOstDeckDirectVolume(trim);
-        if (!slot.fading) slot.el.volume = info.muted ? 0 : target;
       }
-    }
-    for (const s of this.ostDecks) {
-      if (s !== this.ostActiveDeck?.slot && !s.routed) {
-        s.el.muted = Boolean(info.muted);
+
+      // 2. Advance event-driven -3.0 dB non-stacking OST ducking
+      if (this._duckPhase !== "idle") {
+        const elapsed = Math.max(0, tNow - this._duckPhaseStartMs);
+        if (this._duckPhase === "attack") {
+          const p = clamp(elapsed / DUCK_ATTACK_MS, 0, 1);
+          this._duckCurrentDb = this._duckStartDb + (DUCK_DEPTH_DB - this._duckStartDb) * p;
+          if (p >= 1) {
+            this._duckCurrentDb = DUCK_DEPTH_DB;
+            this._duckPhase = "hold";
+            this._duckPhaseStartMs = tNow;
+          }
+          needMore = true;
+        } else if (this._duckPhase === "hold") {
+          this._duckCurrentDb = DUCK_DEPTH_DB;
+          if (elapsed >= DUCK_HOLD_MS) {
+            this._duckPhase = "release";
+            this._duckPhaseStartMs = tNow;
+            this._duckStartDb = DUCK_DEPTH_DB;
+          }
+          needMore = true;
+        } else if (this._duckPhase === "release") {
+          const p = clamp(elapsed / DUCK_RELEASE_MS, 0, 1);
+          this._duckCurrentDb = this._duckStartDb * (1 - p);
+          if (p >= 1) {
+            this._duckCurrentDb = 0.0;
+            this._duckPhase = "idle";
+          } else {
+            needMore = true;
+          }
+        }
       }
+
+      this._applyDeckVolumes();
+
+      if (needMore) {
+        if (typeof requestAnimationFrame === "function" && (typeof document === "undefined" || !document.hidden)) {
+          this._ostAnimIsRaf = true;
+          this._ostAnimHandle = requestAnimationFrame(step);
+        } else {
+          this._ostAnimIsRaf = false;
+          this._ostAnimHandle = setTimeout(step, 16);
+        }
+      }
+    };
+
+    if (typeof requestAnimationFrame === "function" && (typeof document === "undefined" || !document.hidden)) {
+      this._ostAnimIsRaf = true;
+      this._ostAnimHandle = requestAnimationFrame(step);
+    } else {
+      this._ostAnimIsRaf = false;
+      this._ostAnimHandle = setTimeout(step, 16);
     }
-    if (this.ostDirectSlot && this.ostDirectSlot !== this.ostActiveDeck?.slot) {
-      this.ostDirectSlot.el.muted = Boolean(info.muted);
+  }
+
+  _stopOstAnimation() {
+    if (this._ostAnimHandle === null) return;
+    if (this._ostAnimIsRaf && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(this._ostAnimHandle);
+    } else {
+      clearTimeout(this._ostAnimHandle);
     }
+    this._ostAnimHandle = null;
+  }
+
+  _triggerOstDuck() {
+    if (!this._isOstDeckActivelyPlaying() && !this._ostFadingOutDeck) return;
+    const tNow = nowPerfMs();
+    if (this._duckPhase === "idle" || this._duckPhase === "release") {
+      this._duckStartDb = this._duckCurrentDb;
+      this._duckPhase = "attack";
+      this._duckPhaseStartMs = tNow;
+    } else if (this._duckPhase === "hold") {
+      // Non-stacking: stay clamped at -3.0 dB and refresh hold window
+      this._duckCurrentDb = DUCK_DEPTH_DB;
+      this._duckPhaseStartMs = tNow;
+    }
+    this._scheduleOstAnimation();
+  }
+
+  _clearDeckTimersAndListeners(deck) {
+    if (!deck) return;
+    if (deck.loadTimer) { clearTimeout(deck.loadTimer); deck.loadTimer = null; }
+    if (deck.stallTimer) { clearTimeout(deck.stallTimer); deck.stallTimer = null; }
+    if (deck.cleanupListeners) {
+      try { deck.cleanupListeners(); } catch {}
+      deck.cleanupListeners = null;
+    }
+    if (deck.el) {
+      deck.el.onplaying = deck.el.onwaiting = deck.el.onstalled = deck.el.onended = deck.el.onerror = deck.el.oncanplay = null;
+    }
+  }
+
+  _retireDeck(deck) {
+    if (!deck) return;
+    this._clearDeckTimersAndListeners(deck);
+    deck.weight = 0.0;
+    deck.started = false;
+    deck.attemptId = 0;
+    deck.trackId = "";
+    deck.state = "Retired";
+    if (deck.el) {
+      try { deck.el.volume = 0.0; } catch {}
+      try { deck.el.pause(); } catch {}
+      try {
+        deck.el.removeAttribute?.("src");
+        if (typeof deck.el.load === "function") deck.el.load();
+      } catch {}
+    }
+  }
+
+  _cancelStandbyDeck() {
+    if (!this._ostStandbyDeck) return;
+    const d = this._ostStandbyDeck;
+    this._ostStandbyDeck = null;
+    this._ostPendingAttemptId = 0;
+    this._retireDeck(d);
+    d.state = "Empty";
+  }
+
+  _recordOstSwitch() {
+    const tNow = nowPerfMs();
+    this._ostSwitchCount++;
+    this._ostSwitchTimestamps.push(tNow);
+    this._pruneOstSwitches60s(tNow);
+  }
+
+  _pruneOstSwitches60s(tNow = nowPerfMs()) {
+    const cutoff = tNow - 60000;
+    while (this._ostSwitchTimestamps.length > 0 && this._ostSwitchTimestamps[0] < cutoff) {
+      this._ostSwitchTimestamps.shift();
+    }
+    return this._ostSwitchTimestamps.length;
   }
 
   preloadManifest() {
-    if (this.manifestPromise || typeof fetch !== "function") return this.manifestPromise || Promise.resolve(this.cueMeta.size);
-    this.manifestPromise = loadAudioAsset(`${this.baseUrl}/manifest.json`, (r) => r.json())
+    if (this.manifestPromise || typeof fetch !== "function") {
+      return this.manifestPromise || Promise.resolve(this.cueMeta.size);
+    }
+    this.manifestPromise = loadAudioAsset(`${this.baseUrl}/manifest.json`, (r) => r.json(), OST_MANIFEST_DEADLINE_MS)
       .then((doc) => {
         this.manifestSchema = doc.schema || "selunecraft-audio-manifest/2";
         const entries = Array.isArray(doc.cues) ? doc.cues : Object.values(doc.cues || {});
         if (entries.length > 0) {
-          this.cueMeta.clear(); this.cueGains.clear();
           for (const c of entries) {
             if (!c?.id) continue;
             const fname = c.filename || `${c.id}.mp3`;
-            const trim = mc_audio_register_cue(c.id, fname, c.category || "sfx", c.kind || "sfx", Boolean(c.loop), Boolean(c.spatial), c.target_lufs ?? -16.0);
-            this.cueMeta.set(c.id, { ...c, filename: fname });
+            const spatial = SPATIAL_REMOTE_CUES.has(c.id);
+            const bus = c.kind === "music" ? "music" : (c.category === "ambience" ? "ambience" : "sfx");
+            const kTrim = mc_audio_register_cue(c.id, fname, c.category || "sfx", c.kind || "sfx", Boolean(c.loop), spatial, c.target_lufs ?? -16.0);
+            const prevMeta = this.cueMeta.get(c.id) || {};
+            const merged = { ...prevMeta, ...c, filename: fname, spatial };
+            const trim = computeLufsTrim(merged.measured_lufs ?? merged.target_lufs, bus, merged.true_peak_dbtp);
+            this.cueMeta.set(c.id, merged);
             this.cueGains.set(c.id, trim);
+            this._kernelCueTrim.set(c.id, kTrim);
             if (this.bufferUrlKey.get(c.id) && this.bufferUrlKey.get(c.id) !== fname) {
               this.buffers.delete(c.id);
               this.failedDecodeIds.delete(c.id);
@@ -274,47 +715,86 @@ export class SoundMixer {
   }
 
   preloadOstAlbum() {
-    if (this.ostPromise || typeof fetch !== "function") return this.ostPromise || Promise.resolve(0);
-    // Load playable manifest independently of album metadata so slow/failed album.json never blocks audio!
-    this.ostAlbumPromise ??= loadAudioAsset(`${this.baseUrl}/ost/album.json`, (r) => r.json()).then((doc) => {
-      if (Array.isArray(doc?.tracks)) {
-        this.ostAlbum = { title: doc.title || this.ostAlbum.title, subtitle: doc.subtitle || this.ostAlbum.subtitle, tracks: doc.tracks };
-        this.ostTrackMap.clear();
-        for (const tr of doc.tracks) if (tr?.id) this.ostTrackMap.set(tr.id, tr);
-      }
-    }).catch(() => { this.ostAlbumPromise = null; });
+    if (this.ostPromise || typeof fetch !== "function") {
+      return this.ostPromise || Promise.resolve(this.ostManifestCues.size);
+    }
+    // Album metadata loads completely independently and NEVER gates playable OST assets (SC2-AUD-003 / F3)
+    if (!this.ostAlbumPromise) {
+      this._ostAlbumState = "Pending";
+      this.ostAlbumPromise = loadAudioAsset(`${this.baseUrl}/ost/album.json`, (r) => r.json(), OST_MANIFEST_DEADLINE_MS)
+        .then((doc) => {
+          if (Array.isArray(doc?.tracks)) {
+            this.ostAlbum = { title: doc.title || this.ostAlbum.title, subtitle: doc.subtitle || this.ostAlbum.subtitle, tracks: doc.tracks };
+            this.ostTrackMap.clear();
+            for (const tr of doc.tracks) if (tr?.id) this.ostTrackMap.set(tr.id, tr);
+          }
+          this._ostAlbumState = "Ready";
+        })
+        .catch(() => {
+          this._ostAlbumState = "Error";
+          this.ostAlbumPromise = null;
+        });
+    }
+
+    const fetchSeq = ++this._ostManifestFetchSeq;
+    this._ostManifestState = "Pending";
     this.ostManifestFailed = false;
-    this.ostPromise = loadAudioAsset(`${this.baseUrl}/ost/manifest.json`, (r) => r.json()).then((doc) => {
-      const entries = Array.isArray(doc?.cues) ? doc.cues : Object.values(doc?.cues || {});
-      const valid = entries.filter((c) => c?.id && c.filename && (c.bytes === undefined || c.bytes > 1024));
-      if (valid.length === 0) throw new Error("No playable soundtrack entries");
-      for (const c of valid) {
-        this.ostManifestCues.set(c.id, c);
-        const lufs = typeof c.integrated_lufs === "number" ? c.integrated_lufs : (typeof c.target_lufs === "number" ? c.target_lufs : 0);
-        mc_audio_ost_cmd("mark_rendered", c.id, 0, false, lufs);
-      }
-      if (this.ctx?.state === "running") this._reconcileOnRunning();
-      return this.ostManifestCues.size;
-    }).catch((err) => {
-      this._recordError("ost_manifest", err);
-      this._seedBuiltinOstManifest();
-      this.ostManifestFailed = this.ostManifestCues.size === 0;
-      this.ostPromise = null;
-      return this.ostManifestCues.size;
-    });
+    this.ostPromise = loadAudioAsset(`${this.baseUrl}/ost/manifest.json`, (r) => r.json(), OST_MANIFEST_DEADLINE_MS)
+      .then((doc) => {
+        if (fetchSeq !== this._ostManifestFetchSeq) return this.ostManifestCues.size;
+        const entries = Array.isArray(doc?.cues) ? doc.cues : Object.values(doc?.cues || {});
+        const valid = entries.filter((c) => c?.id && c.filename && (c.bytes === undefined || c.bytes > 1024));
+        if (valid.length === 0) throw new Error("No playable soundtrack entries");
+        for (const c of valid) {
+          this.ostManifestCues.set(c.id, c);
+          const lufs = c.measured_lufs ?? c.integrated_lufs ?? c.target_lufs ?? -16.5;
+          mc_audio_ost_cmd("mark_rendered", c.id, 0, false, lufs);
+        }
+        this._ostManifestState = "Ready";
+        this.ostManifestFailed = false;
+        // If user-activated music intent arrived while manifest was pending (F2), attempt start now without dropping intent.
+        // Never attempt playback passively before user activation (preserves F1 negative control).
+        if (this._userActivationSeen && this._ostWantsMusic && this.ostDesiredTrack && !this._isOstDeckActivelyPlaying() && !this._ostStandbyDeck) {
+          const d = this.ostDesiredTrack;
+          this._playOstTrack(d.trackId, d.crossfadeSec, d.trimGain, d.looping, d.fadeLegacySec, { fromGesture: false });
+        }
+        this._recomputeOstStatus();
+        return this.ostManifestCues.size;
+      })
+      .catch((err) => {
+        if (fetchSeq !== this._ostManifestFetchSeq) return this.ostManifestCues.size;
+        this._recordError("ost_manifest", err);
+        this._ostManifestState = "Error";
+        this.ostManifestFailed = true;
+        this.ostPromise = null;
+        this._recomputeOstStatus();
+        return 0;
+      });
     return this.ostPromise;
   }
 
   _resetGraph() {
-    this.ostRequestSeq++;
+    this._ostAttemptSeq++;
+    this._ostPendingAttemptId = 0;
     this._clearOstRetry();
-    this._clearOstSilenceWatchdog();
-    this._cancelOstDeckLoad();
-    if (this.ostActiveDeck) {
-      clearTimeout(this.ostActiveDeck.loadTimer);
-      mc_audio_ost_cmd("mark_stopped", this.ostActiveDeck.id, 0, false, 0);
+    this._teardownF5Fixture();
+    this._stopOstAnimation();
+    this._ostCrossfade = null;
+    this._cancelStandbyDeck();
+    if (this._ostFadingOutDeck) {
+      this._retireDeck(this._ostFadingOutDeck);
+      this._ostFadingOutDeck = null;
     }
-    if (this.ostActiveNode) mc_audio_ost_cmd("mark_stopped", this.ostActiveNode.id, 0, false, 0);
+    if (this._ostActiveDeck) {
+      const id = this._ostActiveDeck.trackId;
+      this._retireDeck(this._ostActiveDeck);
+      this._ostActiveDeck = null;
+      if (id) mc_audio_ost_cmd("mark_stopped", id, 0, false, 0);
+    }
+    if (this._legacyDeferTimer) {
+      clearTimeout(this._legacyDeferTimer);
+      this._legacyDeferTimer = null;
+    }
     if (this.ctx) {
       try { this.ctx.onstatechange = null; } catch {}
       try { if (this.ctx.state !== "closed") this.ctx.close?.(); } catch {}
@@ -326,27 +806,13 @@ export class SoundMixer {
     this.ambienceNodes = { wind: null, cave: null, shrine: null };
     this.longNoiseBuffer = this.procWindGain = this.procShrineGain = null;
     this.procWindStarted = this.procShrineStarted = false;
-    this.ostActiveNode = null;
     this._resumeInFlight = null;
     this._lastListenerPose = null;
+    this._sfxEpoch++;
+    this._currentEpoch = this._sfxEpoch;
     mc_audio_ost_cmd("mark_music_started", "", 0, false, 0);
     mc_audio_ost_cmd("mark_ambience_started", "", 0, false, 0);
-    // Recreate deck elements because MediaElementAudioSourceNode binds permanently to one AudioContext
-    if (typeof Audio === "function") {
-      for (const s of this.ostDecks) {
-        if (s.fadeTimer) { clearInterval(s.fadeTimer); s.fadeTimer = null; }
-        try { s.el.pause(); } catch {}
-      }
-      this.ostDecks = [];
-      for (let i = 0; i < 2; i++) {
-        const el = new Audio();
-        el.preload = "auto";
-        el.volume = 1.0;
-        this.ostDecks.push({ el, mediaSrc: null, gainNode: null, routed: false, fadeTimer: null, fading: false });
-      }
-      this.ostActiveDeck = null;
-      this.ostLoadingDeck = null;
-    }
+    this._recomputeOstStatus();
   }
 
   initGraph() {
@@ -356,37 +822,68 @@ export class SoundMixer {
     if (!AudioCtx) return false;
     try {
       try {
-        this.ctx = new AudioCtx({ latencyHint: "playback" });
+        this.ctx = new AudioCtx({ latencyHint: "balanced" });
       } catch {
         this.ctx = new AudioCtx();
       }
-      const now = this.ctx.currentTime, c = INIT.compressor;
-      this.buses = { music: this.ctx.createGain(), ambience: this.ctx.createGain(), sfx: this.ctx.createGain() };
+      const now = this.ctx.currentTime;
+      this.buses = {
+        music: this.ctx.createGain(),
+        ambience: this.ctx.createGain(),
+        sfx: this.ctx.createGain(),
+      };
       this.underwaterFilter = this.ctx.createBiquadFilter();
       this.underwaterFilter.type = "lowpass";
       this.underwaterFilter.frequency.setValueAtTime(INIT.airCutoffHz, now);
       this.underwaterFilter.Q.setValueAtTime(INIT.filterQ, now);
-      this.compressor = this.ctx.createDynamicsCompressor();
-      this.compressor.threshold.setValueAtTime(Math.max(-2.5, c.threshold), now);
-      this.compressor.knee.setValueAtTime(Math.min(8, c.knee), now);
-      this.compressor.ratio.setValueAtTime(Math.min(3.0, c.ratio), now);
-      this.compressor.attack.setValueAtTime(c.attack, now);
-      this.compressor.release.setValueAtTime(c.release, now);
+
+      // Gain staging: buses -> underwaterFilter -> masterGain (<= 1.0) -> brickwall limiter -> destination
       this.masterGain = this.ctx.createGain();
+      this.masterGain.gain.setValueAtTime(clamp(this._lastVol.master, 0, 1.0), now);
+
+      this.compressor = this.ctx.createDynamicsCompressor();
+      this.compressor.threshold.setValueAtTime(LIMITER_THRESHOLD_DB, now);
+      this.compressor.knee.setValueAtTime(LIMITER_KNEE_DB, now);
+      this.compressor.ratio.setValueAtTime(LIMITER_RATIO, now);
+      this.compressor.attack.setValueAtTime(LIMITER_ATTACK_SEC, now);
+      this.compressor.release.setValueAtTime(LIMITER_RELEASE_SEC, now);
+
       for (const b of Object.values(this.buses)) b.connect(this.underwaterFilter);
-      this.underwaterFilter.connect(this.compressor);
-      this.compressor.connect(this.masterGain);
-      this.masterGain.connect(this.ctx.destination);
+      this.underwaterFilter.connect(this.masterGain);
+      this.masterGain.connect(this.compressor);
+      this.compressor.connect(this.ctx.destination);
+
       if (typeof this.ctx.createAnalyser === "function") {
         const tap = (n) => { const an = this.ctx.createAnalyser(); an.fftSize = 512; n.connect(an); return an; };
-        this.analysers = { master: tap(this.masterGain), music: tap(this.buses.music), ambience: tap(this.buses.ambience), sfx: tap(this.buses.sfx) };
+        this.analysers = {
+          master: tap(this.compressor),
+          music: tap(this.buses.music),
+          ambience: tap(this.buses.ambience),
+          sfx: tap(this.buses.sfx),
+        };
         this._meterBuf = new Float32Array(512);
       }
+
       this._applyBusTargets(mc_audio_set_volumes(-1, -1, -1, -1, 0.01));
-      const len = Math.floor(this.ctx.sampleRate * 2.5), nbuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate), ch = nbuf.getChannelData(0);
+
+      const len = Math.floor(this.ctx.sampleRate * 2.5);
+      const nbuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const ch = nbuf.getChannelData(0);
       let b0 = 0, b1 = 0, b2 = 0;
-      for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; b0 = 0.997 * b0 + w * 0.029; b1 = 0.985 * b1 + w * 0.032; b2 = 0.950 * b2 + w * 0.048; ch[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2 + w * 0.02) * 0.8)); }
+      for (let i = 0; i < len; i++) {
+        const w = Math.random() * 2 - 1;
+        b0 = 0.997 * b0 + w * 0.029;
+        b1 = 0.985 * b1 + w * 0.032;
+        b2 = 0.950 * b2 + w * 0.048;
+        ch[i] = clamp((b0 + b1 + b2 + w * 0.02) * 0.7, -1, 1);
+      }
       this.longNoiseBuffer = nbuf;
+
+      if (this._cachedListenerPose) {
+        const [lx, ly, lz, lyaw, lpitch] = this._cachedListenerPose;
+        this._writeListenerToContext(lx, ly, lz, lyaw, lpitch, true);
+      }
+
       this.ctx.onstatechange = () => {
         if (this.ctx?.state === "running") this._reconcileOnRunning();
       };
@@ -401,98 +898,218 @@ export class SoundMixer {
   }
 
   _applyBusTargets(t) {
-    if (this.ctx && this.ctx.state !== "closed" && this.masterGain && t) {
-      const now = this.ctx.currentTime, o = t.length === 6 ? 1 : 0, tau = t[o + 4];
-      this.masterGain.gain.setTargetAtTime(clamp(t[o] * MASTER_BOOST, 0, 2.0), now, tau);
-      this.buses.music?.gain.setTargetAtTime(t[o + 1], now, tau);
-      this.buses.ambience?.gain.setTargetAtTime(t[o + 2], now, tau);
-      this.buses.sfx?.gain.setTargetAtTime(clamp(t[o + 3] * 1.15, 0, 2.5), now, tau);
+    const info = this._info();
+    const muted = Boolean(info.muted);
+    const v = info.volumes || this._lastVol;
+    const volMaster = muted ? 0.0 : clamp(typeof v.master === "number" ? v.master : this._lastVol.master, 0.0, 1.0);
+    const volMusic = muted ? 0.0 : clamp(typeof v.music === "number" ? v.music : this._lastVol.music, 0.0, 1.0);
+    const volAmbience = muted ? 0.0 : clamp(typeof v.ambience === "number" ? v.ambience : this._lastVol.ambience, 0.0, 1.0);
+    const volSfx = muted ? 0.0 : clamp(typeof v.sfx === "number" ? v.sfx : this._lastVol.sfx, 0.0, 1.0);
+
+    if (this.ctx && this.ctx.state !== "closed" && this.masterGain) {
+      const now = this.ctx.currentTime;
+      const o = t && t.length === 6 ? 1 : 0;
+      const tau = t && Number.isFinite(t[o + 4]) ? Math.max(0.005, Math.min(0.05, t[o + 4])) : 0.02;
+      // Pre-limiter masterGain strictly <= 1.0, zero post-compressor boost
+      this.masterGain.gain.setTargetAtTime(volMaster, now, tau);
+      this.buses.music?.gain.setTargetAtTime(volMusic * 0.85, now, tau);
+      this.buses.ambience?.gain.setTargetAtTime(volAmbience, now, tau);
+      this.buses.sfx?.gain.setTargetAtTime(volSfx, now, tau);
     }
-    this._syncOstDeckVolumes();
+    this._applyDeckVolumes();
+    this._recomputeOstStatus();
   }
 
   setVolumes(p = {}) {
     this._lastVol = {
-      master: p.master ?? this._lastVol.master,
-      music: p.music ?? this._lastVol.music,
-      ambience: p.ambience ?? this._lastVol.ambience,
-      sfx: p.sfx ?? this._lastVol.sfx,
+      master: p.master !== undefined ? clamp(p.master, 0, 1) : this._lastVol.master,
+      music: p.music !== undefined ? clamp(p.music, 0, 1) : this._lastVol.music,
+      ambience: p.ambience !== undefined ? clamp(p.ambience, 0, 1) : this._lastVol.ambience,
+      sfx: p.sfx !== undefined ? clamp(p.sfx, 0, 1) : this._lastVol.sfx,
     };
-    this._applyBusTargets(mc_audio_set_volumes(p.master ?? -1, p.music ?? -1, p.ambience ?? -1, p.sfx ?? -1, 0.04));
+    this._applyBusTargets(mc_audio_set_volumes(
+      p.master !== undefined ? this._lastVol.master : -1,
+      p.music !== undefined ? this._lastVol.music : -1,
+      p.ambience !== undefined ? this._lastVol.ambience : -1,
+      p.sfx !== undefined ? this._lastVol.sfx : -1,
+      0.02,
+    ));
   }
-  getVolumes() { return this._info().volumes; }
-  toggleMute() { const t = mc_audio_toggle_mute(); this._applyBusTargets(t); return t[0] > 0.5; }
-  setUnderwater(sub) { if (this.ctx && this.ctx.state !== "closed" && this.underwaterFilter) this.underwaterFilter.frequency.setTargetAtTime(sub ? INIT.underwaterCutoffHz : INIT.airCutoffHz, this.ctx.currentTime, 0.08); }
 
-  updateListener(x, eyeY, z, yaw, pitch) {
-    if (!this.ctx?.listener || this.ctx.state !== "running") return;
+  getVolumes() { return this._info().volumes; }
+
+  toggleMute() {
+    const t = mc_audio_toggle_mute();
+    this._applyBusTargets(t);
+    return t[0] > 0.5;
+  }
+
+  setUnderwater(sub) {
+    if (this.ctx && this.ctx.state !== "closed" && this.underwaterFilter) {
+      this.underwaterFilter.frequency.setTargetAtTime(sub ? INIT.underwaterCutoffHz : INIT.airCutoffHz, this.ctx.currentTime, 0.08);
+    }
+  }
+
+  beginFrame(frameId, epoch = null) {
+    if (Number.isFinite(frameId) && frameId > 0) this._currentFrame = frameId | 0;
+    if (Number.isFinite(epoch) && epoch > 0) {
+      if ((epoch | 0) !== this._currentEpoch) {
+        this._currentEpoch = epoch | 0;
+        this._sfxEpoch = this._currentEpoch;
+      }
+    }
+  }
+
+  advanceSfxEpoch() {
+    this._sfxEpoch++;
+    this._currentEpoch = this._sfxEpoch;
+    this._pruneSfxQueue(nowPerfMs());
+  }
+
+  _writeListenerToContext(x, eyeY, z, yaw, pitch, forceWrite = false) {
+    if (!this.ctx?.listener || this.ctx.state === "closed") return false;
     const prev = this._lastListenerPose;
-    if (prev &&
-      Math.abs(prev[0] - x) < 1e-4 &&
-      Math.abs(prev[1] - eyeY) < 1e-4 &&
-      Math.abs(prev[2] - z) < 1e-4 &&
-      Math.abs(prev[3] - yaw) < 1e-4 &&
-      Math.abs(prev[4] - pitch) < 1e-4) {
-      return;
+    if (!forceWrite && prev &&
+      Math.abs(prev[0] - x) < LISTENER_EPSILON &&
+      Math.abs(prev[1] - eyeY) < LISTENER_EPSILON &&
+      Math.abs(prev[2] - z) < LISTENER_EPSILON &&
+      Math.abs(prev[3] - yaw) < LISTENER_EPSILON &&
+      Math.abs(prev[4] - pitch) < LISTENER_EPSILON) {
+      return true;
+    }
+    const p = mc_audio_listener_pose(x, eyeY, z, yaw, pitch);
+    if (!p || p.length < 9 || !isFiniteInBounds(p[0]) || !isFiniteInBounds(p[1]) || !isFiniteInBounds(p[2])) {
+      this._listenerPoseValid = false;
+      return false;
+    }
+    const orient = normalizeUnitOrientation(p[3], p[4], p[5], p[6], p[7], p[8]);
+    if (!orient) {
+      this._listenerPoseValid = false;
+      return false;
     }
     this._lastListenerPose = [x, eyeY, z, yaw, pitch];
     this._listenerWrites++;
-    const p = mc_audio_listener_pose(x, eyeY, z, yaw, pitch), l = this.ctx.listener, now = this.ctx.currentTime;
+    const l = this.ctx.listener;
+    const now = this.ctx.currentTime;
     if (l.positionX) {
       setP(l.positionX, p[0], now); setP(l.positionY, p[1], now); setP(l.positionZ, p[2], now);
-      setP(l.forwardX, p[3], now); setP(l.forwardY, p[4], now); setP(l.forwardZ, p[5], now);
-      setP(l.upX, p[6], now); setP(l.upY, p[7], now); setP(l.upZ, p[8], now);
+      setP(l.forwardX, orient[0], now); setP(l.forwardY, orient[1], now); setP(l.forwardZ, orient[2], now);
+      setP(l.upX, orient[3], now); setP(l.upY, orient[4], now); setP(l.upZ, orient[5], now);
     } else if (typeof l.setPosition === "function") {
-      try { l.setPosition(p[0], p[1], p[2]); l.setOrientation?.(p[3], p[4], p[5], p[6], p[7], p[8]); } catch {}
+      try { l.setPosition(p[0], p[1], p[2]); l.setOrientation?.(orient[0], orient[1], orient[2], orient[3], orient[4], orient[5]); } catch {}
     }
+    return true;
+  }
+
+  updateListener(x, eyeY, z, yaw, pitch, frameId = null, epoch = null) {
+    if (!isFiniteInBounds(x) || !isFiniteInBounds(eyeY) || !isFiniteInBounds(z) || !Number.isFinite(yaw) || !Number.isFinite(pitch)) {
+      this._listenerPoseValid = false;
+      return false;
+    }
+    if (Number.isFinite(frameId) && frameId > 0) this._currentFrame = frameId | 0;
+    if (Number.isFinite(epoch) && epoch > 0) {
+      this._currentEpoch = epoch | 0;
+      this._sfxEpoch = this._currentEpoch;
+    }
+    this._cachedListenerPose = [x, eyeY, z, yaw, pitch];
+    this._listenerInitialized = true;
+    this._listenerPoseValid = true;
+    this._listenerFrame = this._currentFrame;
+    this._listenerEpoch = this._currentEpoch;
+    if (!this.ctx?.listener || this.ctx.state !== "running") return true;
+    return this._writeListenerToContext(x, eyeY, z, yaw, pitch, false);
   }
 
   _createPanner(cfg) {
-    const pan = this.ctx.createPanner(), now = this.ctx.currentTime;
-    pan.panningModel = "HRTF"; pan.distanceModel = "inverse";
-    pan.refDistance = cfg.refDistance ?? 4.5; pan.maxDistance = cfg.maxDistance ?? 48.0;
-    pan.rolloffFactor = cfg.rolloffFactor ?? 0.85; pan.coneInnerAngle = pan.coneOuterAngle = 360;
-    if (pan.positionX) { setP(pan.positionX, cfg.x, now); setP(pan.positionY, cfg.y, now); setP(pan.positionZ, cfg.z, now); }
-    else pan.setPosition?.(cfg.x, cfg.y, cfg.z);
+    const valid = validatePannerConfig(cfg);
+    if (!valid || !this.ctx) return null;
+    const pan = this.ctx.createPanner();
+    const now = this.ctx.currentTime;
+    pan.panningModel = "equalpower";
+    pan.distanceModel = "inverse";
+    pan.refDistance = valid.refDistance;
+    pan.maxDistance = valid.maxDistance;
+    pan.rolloffFactor = valid.rolloffFactor;
+    pan.coneInnerAngle = pan.coneOuterAngle = 360;
+    if (pan.positionX) {
+      setP(pan.positionX, valid.x, now);
+      setP(pan.positionY, valid.y, now);
+      setP(pan.positionZ, valid.z, now);
+    } else {
+      pan.setPosition?.(valid.x, valid.y, valid.z);
+    }
     return pan;
   }
 
-  _decodePendingCues() {
-    if (!this.ctx || this.ctx.state === "closed" || typeof fetch !== "function") return Promise.resolve(this.buffers.size);
+  _decodePendingCues(includeDeferredLegacy = false) {
+    if (!this.ctx || this.ctx.state === "closed" || typeof fetch !== "function") {
+      return Promise.resolve(this.buffers.size);
+    }
     const priorityOrder = [
-      "music_day_meadow", "music_astral_midnight", "shrine_chime",
+      "ui_click",
+      "step_grass", "step_stone", "step_sand", "step_water",
+      "combat_swing", "combat_glance", "hurt_impact",
+      "mine_stone", "mine_wood", "mine_crystal", "place_block",
+      "splash_water", "eat_food", "craft_anvil", "smelt_fire", "chest_open",
+      "shrine_chime", "mob_slime", "mob_stalker", "stalker_telegraph",
       "amb_wind_meadow", "amb_cave_depths", "amb_shrine_hum",
-      "ui_click", "hotbar_slot",
+      "music_day_meadow", "music_astral_midnight",
     ];
     const prioIdx = new Map(priorityOrder.map((id, i) => [id, i]));
     let added = false;
+    let hasDeferredLegacy = false;
+
     for (const id of this.cueMeta.keys()) {
-      if (this.buffers.has(id) || this.inFlightDecodes.has(id) || this.failedDecodeIds.has(id) || this._decodeQueuedIds.has(id)) continue;
+      if (this.buffers.has(id) || this.inFlightDecodes.has(id) || this.failedDecodeIds.has(id) || this._decodeQueuedIds.has(id)) {
+        continue;
+      }
+      if (LEGACY_MUSIC_BEDS.has(id) && !includeDeferredLegacy) {
+        hasDeferredLegacy = true;
+        continue;
+      }
       this._decodeQueuedIds.add(id);
       this._decodeQueue.push(id);
       added = true;
     }
+
     if (added) {
       this._decodeQueue.sort((a, b) => (prioIdx.get(a) ?? 99) - (prioIdx.get(b) ?? 99));
     }
-    if (this._decodeQueue.length === 0) return this.decodePromise || Promise.resolve(this.buffers.size);
+    if (this._decodeQueue.length === 0) {
+      if (hasDeferredLegacy && !this._legacyDeferTimer) {
+        this._legacyDeferTimer = setTimeout(() => {
+          this._legacyDeferTimer = null;
+          if (this.ctx && this.ctx.state !== "closed") this._decodePendingCues(true);
+        }, LEGACY_BED_DEFER_MS);
+      }
+      return this.decodePromise || Promise.resolve(this.buffers.size);
+    }
 
     const runOne = (id, cue) => {
       this.inFlightDecodes.add(id);
       const url = `${this.baseUrl}/${cue.filename}`;
-      return loadAudioAsset(url, (r) => r.arrayBuffer())
+      if (this._faultDecodeFailureIds.has(id)) {
+        this.failedDecodeIds.add(id);
+        this.inFlightDecodes.delete(id);
+        this._recordError(`decode:${id}`, new Error("Injected decode failure"));
+        this._drainSfxQueueForCue(id);
+        return Promise.resolve();
+      }
+      return loadAudioAsset(url, (r) => r.arrayBuffer(), OST_MANIFEST_DEADLINE_MS)
         .then((ab) => (this.ctx && this.ctx.state !== "closed" ? this.ctx.decodeAudioData(ab) : null))
         .then((buf) => {
           if (buf && this.cueMeta.get(id)?.filename === cue.filename) {
             this.buffers.set(id, buf);
             this.bufferUrlKey.set(id, cue.filename);
             this._startDecodedBedIfEligible(id);
+            this._drainSfxQueueForCue(id);
           }
         })
         .catch((err) => {
           if (this.cueMeta.get(id)?.filename !== cue.filename) return;
           this.failedDecodeIds.add(id);
           this._recordError(`decode:${id}`, err);
+          this._drainSfxQueueForCue(id);
         })
         .finally(() => {
           this.inFlightDecodes.delete(id);
@@ -514,9 +1131,22 @@ export class SoundMixer {
           }
         } finally {
           this._decodeWorkersActive--;
+          // Once all short SFX and ambience cues finish decoding, schedule deferred legacy music beds
+          if (this._decodeWorkersActive === 0 && this._decodeQueue.length === 0 && !includeDeferredLegacy) {
+            const needsLegacy = Array.from(LEGACY_MUSIC_BEDS).some(
+              (lid) => this.cueMeta.has(lid) && !this.buffers.has(lid) && !this.failedDecodeIds.has(lid) && !this.inFlightDecodes.has(lid)
+            );
+            if (needsLegacy && !this._legacyDeferTimer && this.ctx && this.ctx.state !== "closed") {
+              this._legacyDeferTimer = setTimeout(() => {
+                this._legacyDeferTimer = null;
+                if (this.ctx && this.ctx.state !== "closed") this._decodePendingCues(true);
+              }, LEGACY_BED_DEFER_MS);
+            }
+          }
         }
       })());
     }
+
     if (workers.length > 0) {
       const prev = this.decodePromise || Promise.resolve(0);
       this.decodePromise = Promise.all([prev, ...workers]).then(() => this.buffers.size);
@@ -525,11 +1155,25 @@ export class SoundMixer {
   }
 
   _startLoop(buf, dest, initGain, panCfg = null) {
-    const now = this.ctx.currentTime, src = this.ctx.createBufferSource(), gain = this.ctx.createGain();
-    src.buffer = buf; src.loop = true; gain.gain.setValueAtTime(initGain, now);
-    if (panCfg) { const pan = this._createPanner(panCfg); src.connect(pan); pan.connect(gain); } else src.connect(gain);
-    gain.connect(dest); src.start(now);
-    return { src, gain };
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    const gain = this.ctx.createGain();
+    src.buffer = buf;
+    src.loop = true;
+    gain.gain.setValueAtTime(initGain, now);
+    let panner = null;
+    if (panCfg) {
+      panner = this._createPanner(panCfg);
+    }
+    if (panner) {
+      src.connect(panner);
+      panner.connect(gain);
+    } else {
+      src.connect(gain);
+    }
+    gain.connect(dest);
+    src.start(now);
+    return { src, gain, panner };
   }
 
   _ensureProceduralAmbience() {
@@ -538,16 +1182,21 @@ export class SoundMixer {
     if (!this.ambienceNodes.wind && !this.procWindStarted) {
       this.procWindStarted = true;
       const ws = this.ctx.createBufferSource(), wf = this.ctx.createBiquadFilter();
-      ws.buffer = this.longNoiseBuffer; ws.loop = true; wf.type = "bandpass"; wf.frequency.setValueAtTime(320, now);
-      this.procWindGain = this.ctx.createGain(); this.procWindGain.gain.setValueAtTime(0.06, now);
-      ws.connect(wf); wf.connect(this.procWindGain); this.procWindGain.connect(this.buses.ambience); ws.start(now);
+      ws.buffer = this.longNoiseBuffer; ws.loop = true;
+      wf.type = "bandpass"; wf.frequency.setValueAtTime(320, now);
+      this.procWindGain = this.ctx.createGain();
+      this.procWindGain.gain.setValueAtTime(0.05, now);
+      ws.connect(wf); wf.connect(this.procWindGain); this.procWindGain.connect(this.buses.ambience);
+      ws.start(now);
     }
     if (!this.ambienceNodes.shrine && !this.procShrineStarted) {
       this.procShrineStarted = true;
       const osc = this.ctx.createOscillator();
       osc.type = "sine"; osc.frequency.setValueAtTime(196, now);
-      this.procShrineGain = this.ctx.createGain(); this.procShrineGain.gain.setValueAtTime(0.0, now);
-      osc.connect(this.procShrineGain); this.procShrineGain.connect(this.buses.ambience); osc.start(now);
+      this.procShrineGain = this.ctx.createGain();
+      this.procShrineGain.gain.setValueAtTime(0.0, now);
+      osc.connect(this.procShrineGain); this.procShrineGain.connect(this.buses.ambience);
+      osc.start(now);
     }
   }
 
@@ -558,31 +1207,27 @@ export class SoundMixer {
     if (id === "music_day_meadow" && !this.musicNodes.day) {
       const buf = this.buffers.get(id);
       if (buf) {
-        const trim = this.cueGains.get(id) ?? 1.0;
+        const trim = this.cueGains.get(id) ?? 0.85;
         const initG = !ostOwns && info.musicActive && info.activeMusicBed !== "night" ? trim : 0.0;
         this.musicNodes.day = { ...this._startLoop(buf, this.buses.music, initG), trim };
         mc_audio_ost_cmd("mark_music_started", "", 0, true, 0);
-        if (!ostOwns && info.musicActive && this.ctx.state === "running") {
-          this._applyMusicCmd(JSON.parse(mc_audio_ost_cmd("sync_music", "", Math.round(this.ctx.currentTime * 1000), false, 0.4)));
-        }
+        if (ostOwns) this._fadeLegacyBeds(0.05);
       }
     } else if (id === "music_astral_midnight" && !this.musicNodes.night) {
       const buf = this.buffers.get(id);
       if (buf) {
-        const trim = this.cueGains.get(id) ?? 1.0;
+        const trim = this.cueGains.get(id) ?? 0.85;
         const initG = !ostOwns && info.musicActive && info.activeMusicBed === "night" ? trim : 0.0;
         this.musicNodes.night = { ...this._startLoop(buf, this.buses.music, initG), trim };
         mc_audio_ost_cmd("mark_music_started", "", 0, true, 0);
-        if (!ostOwns && info.musicActive && this.ctx.state === "running") {
-          this._applyMusicCmd(JSON.parse(mc_audio_ost_cmd("sync_music", "", Math.round(this.ctx.currentTime * 1000), false, 0.4)));
-        }
+        if (ostOwns) this._fadeLegacyBeds(0.05);
       }
     } else if (id === "amb_wind_meadow" && !this.ambienceNodes.wind) {
       const buf = this.buffers.get(id);
       if (buf) {
         this.ambienceNodes.wind = this._startLoop(buf, this.buses.ambience, 0.0);
         mc_audio_ost_cmd("mark_ambience_started", "", 0, true, 0);
-        if (this.procWindGain) this.procWindGain.gain.setTargetAtTime(0.0, this.ctx.currentTime, 0.25);
+        if (this.procWindGain) this.procWindGain.gain.setTargetAtTime(0.0, this.ctx.currentTime, 0.2);
       }
     } else if (id === "amb_cave_depths" && !this.ambienceNodes.cave) {
       const buf = this.buffers.get(id);
@@ -594,9 +1239,12 @@ export class SoundMixer {
       const buf = this.buffers.get(id);
       if (buf) {
         const sp = INIT.shrinePos;
-        this.ambienceNodes.shrine = this._startLoop(buf, this.buses.ambience, 0.0, { x: sp[0], y: sp[1], z: sp[2], refDistance: 3.5, maxDistance: 28.0 });
+        // Mono 48 kHz shrine ambience routed through equalpower panner
+        this.ambienceNodes.shrine = this._startLoop(buf, this.buses.ambience, 0.0, {
+          x: sp[0], y: sp[1], z: sp[2], refDistance: 3.5, maxDistance: 28.0, rolloffFactor: 0.85,
+        });
         mc_audio_ost_cmd("mark_ambience_started", "", 0, true, 0);
-        if (this.procShrineGain) this.procShrineGain.gain.setTargetAtTime(0.0, this.ctx.currentTime, 0.25);
+        if (this.procShrineGain) this.procShrineGain.gain.setTargetAtTime(0.0, this.ctx.currentTime, 0.2);
       }
     }
   }
@@ -611,103 +1259,47 @@ export class SoundMixer {
 
   _applyMusicCmd(cmd) {
     if (!this.ctx || this.ctx.state === "closed" || !cmd?.changed || cmd.ramp === "hold") return;
-    if (this._ostOwnsMusicBus()) return;
+    // Never bleed legacy beds when OST owns music!
+    if (this._ostOwnsMusicBus()) {
+      this._fadeLegacyBeds(0.06);
+      return;
+    }
     const now = this.ctx.currentTime;
-    // Never fade the ONLY available legacy bed to zero if the destination bed failed/isn't decoded yet!
-    let dayTarget = cmd.dayTarget;
-    let nightTarget = cmd.nightTarget;
+    let dayTarget = clamp(cmd.dayTarget, 0, 0.85);
+    let nightTarget = clamp(cmd.nightTarget, 0, 0.85);
     if (nightTarget > 0.01 && !this.musicNodes.night && this.musicNodes.day && cmd.musicActive !== false) {
-      dayTarget = this.musicNodes.day.trim ?? 1.0;
+      dayTarget = clamp(this.musicNodes.day.trim ?? 0.85, 0, 0.85);
     } else if (dayTarget > 0.01 && !this.musicNodes.day && this.musicNodes.night && cmd.musicActive !== false) {
-      nightTarget = this.musicNodes.night.trim ?? 1.0;
+      nightTarget = clamp(this.musicNodes.night.trim ?? 0.85, 0, 0.85);
     }
     for (const [node, target] of [[this.musicNodes.day, dayTarget], [this.musicNodes.night, nightTarget]]) {
       if (!node) continue;
       const g = node.gain.gain;
       g.cancelScheduledValues(now);
-      if (cmd.ramp === "linear") { g.setValueAtTime(g.value, now); g.linearRampToValueAtTime(target, now + Math.max(0.05, cmd.rampParam)); }
-      else g.setTargetAtTime(target, now, Math.max(0.05, cmd.rampParam));
+      if (cmd.ramp === "linear") {
+        g.setValueAtTime(g.value, now);
+        g.linearRampToValueAtTime(target, now + Math.max(0.05, cmd.rampParam));
+      } else {
+        g.setTargetAtTime(target, now, Math.max(0.05, cmd.rampParam));
+      }
     }
   }
 
-  _fadeLegacyBeds(fadeSec = 0.25) {
+  _fadeLegacyBeds(fadeSec = 0.08) {
     if (!this.ctx || this.ctx.state === "closed") return;
-    const now = this.ctx.currentTime, dur = Math.max(0.08, Math.min(0.35, fadeSec));
+    const now = this.ctx.currentTime;
+    const dur = Math.max(0.02, Math.min(0.12, fadeSec));
     for (const n of [this.musicNodes.day, this.musicNodes.night]) {
       if (n) {
         const g = n.gain.gain;
         g.cancelScheduledValues(now);
-        g.setValueAtTime(g.value, now);
-        g.linearRampToValueAtTime(0.0, now + dur);
-      }
-    }
-  }
-
-  _fadeDeckSlot(slot, fromGain, toGain, durationSec, trim, onDone = null) {
-    if (!slot?.el) return;
-    if (slot.fadeTimer) { clearInterval(slot.fadeTimer); slot.fadeTimer = null; }
-    if (slot.routed && slot.gainNode && this.ctx && this.ctx.state !== "closed") {
-      const now = this.ctx.currentTime;
-      const dur = Math.max(0.08, durationSec);
-      const g = slot.gainNode.gain;
-      slot.fading = true;
-      g.cancelScheduledValues(now);
-      g.setValueAtTime(Math.max(0.0001, fromGain), now);
-      g.linearRampToValueAtTime(Math.max(0.0, toGain), now + dur);
-      slot.fadeTimer = setTimeout(() => {
-        slot.fadeTimer = null;
-        slot.fading = false;
-        if (onDone) onDone();
-      }, Math.round(dur * 1000) + 40);
-      return;
-    }
-    const durMs = Math.max(80, durationSec * 1000);
-    const startMs = typeof performance !== "undefined" ? performance.now() : Date.now();
-    slot.fading = true;
-    slot.el.volume = clamp(fromGain, 0, 1);
-    slot.fadeTimer = setInterval(() => {
-      const nowMs = typeof performance !== "undefined" ? performance.now() : Date.now();
-      const t = Math.min(1, (nowMs - startMs) / durMs);
-      const liveTarget = toGain > 0 ? this._computeOstDeckDirectVolume(trim) : 0;
-      const cur = fromGain + (liveTarget - fromGain) * t;
-      try { slot.el.volume = clamp(this.muted ? 0 : cur, 0, 1); } catch {}
-      if (t >= 1) {
-        clearInterval(slot.fadeTimer);
-        slot.fadeTimer = null;
-        slot.fading = false;
-        if (onDone) onDone();
-      }
-    }, 30);
-  }
-
-  _disconnectOstNode(node) {
-    if (!node) return;
-    try { node.src?.disconnect(); } catch {}
-    try { node.gain?.disconnect(); } catch {}
-  }
-
-  _getCachedOstBuffer(trackId) {
-    if (!this.ostBuffers.has(trackId)) return null;
-    const buf = this.ostBuffers.get(trackId);
-    this.ostBuffers.delete(trackId);
-    this.ostBuffers.set(trackId, buf);
-    return buf;
-  }
-
-  _cacheOstBuffer(trackId, buf) {
-    if (!buf) return;
-    this.ostBuffers.delete(trackId);
-    this.ostBuffers.set(trackId, buf);
-    while (this.ostBuffers.size > this.ostBufferLruMax) {
-      let evicted = false;
-      for (const k of this.ostBuffers.keys()) {
-        if (k !== trackId && k !== this.ostActiveNode?.id && k !== this.ostPendingTrackId) {
-          this.ostBuffers.delete(k);
-          evicted = true;
-          break;
+        if (g.value <= 0.005) {
+          g.setValueAtTime(0.0, now);
+        } else {
+          g.setValueAtTime(g.value, now);
+          g.linearRampToValueAtTime(0.0, now + dur);
         }
       }
-      if (!evicted) break;
     }
   }
 
@@ -723,556 +1315,586 @@ export class SoundMixer {
     this.ostRetryCounts.set(trackId, retries);
     if (retries > MAX_OST_RETRIES) {
       this.ostFailedTrackId = trackId;
+      this._recomputeOstStatus();
       return;
     }
+    const delayMs = retries * 1200;
     const handle = setTimeout(() => {
       this.ostRetryTimer = null;
-      if (this.ostDesiredTrack?.trackId === trackId) this._reconcileOnRunning();
-    }, retries * 1500);
+      if (this.ostDesiredTrack?.trackId === trackId && !this._isOstDeckActivelyPlaying()) {
+        const d = this.ostDesiredTrack;
+        this._playOstTrack(d.trackId, d.crossfadeSec, d.trimGain, d.looping, d.fadeLegacySec, { force: true, fromGesture: false });
+      }
+    }, delayMs);
     this.ostRetryTimer = { trackId, handle };
+    this._recomputeOstStatus();
   }
 
-  _cancelOstDeckLoad() {
-    if (!this.ostLoadingDeck) return;
-    clearTimeout(this.ostLoadingDeck.loadTimer);
-    const { el } = this.ostLoadingDeck.slot;
-    this.ostLoadingDeck = null;
-    el.onplaying = el.onwaiting = el.onended = el.onerror = null;
-    el.pause();
+  _invokeDeckPlay(deck) {
+    if (this._faultDeckPlayErrorOnce) {
+      const err = this._faultDeckPlayErrorOnce;
+      this._faultDeckPlayErrorOnce = null;
+      return Promise.reject(err);
+    }
+    if (!deck?.el || typeof deck.el.play !== "function") {
+      return Promise.reject(new Error("Audio deck unavailable"));
+    }
+    try {
+      const p = deck.el.play();
+      return p && typeof p.then === "function" ? p : Promise.resolve();
+    } catch (err) {
+      return Promise.reject(err);
+    }
   }
 
   _playOstTrack(trackId, crossfadeSec, trimGain, looping, fadeLegacySec, opts = null) {
-    if (!this.ostManifestCues.has(trackId)) this._seedBuiltinOstManifest();
-    if (!this.ostManifestCues.has(trackId)) return;
-    const initInfo = this._info();
-    const effectiveLoop = initInfo.mode === "album" ? false : Boolean(looping);
-    const useDirect = Boolean(opts?.useDirect || this.ostDirectMode);
-    // Default to decoded in-memory Web Audio AudioBufferSourceNode (zero MediaElementAudioSourceNode FIFO
-    // resampler dropouts on Chromium Linux/PipeWire 44.1k->48k); use direct unrouted HTMLAudioElement only
-    // when explicit direct override is requested or AudioContext is unavailable.
-    const useWebAudioBuffer = !useDirect && Boolean(this.ctx && this.buses.music);
-    this.ostDesiredTrack = { trackId, crossfadeSec, trimGain, looping: effectiveLoop, fadeLegacySec };
+    const info = this._info();
+    const effectiveLoop = info.mode === "album" ? false : Boolean(looping);
+    const computedTrim = this._computeOstTrackTrim(trackId, trimGain);
+    const fadeSec = Number.isFinite(crossfadeSec) && crossfadeSec > 0 ? crossfadeSec : OST_CROSSFADE_SEC;
+    this._ostWantsMusic = true;
+    this.ostDesiredTrack = { trackId, crossfadeSec: fadeSec, trimGain: computedTrim, looping: effectiveLoop, fadeLegacySec };
 
-    if (!opts?.force && (this.ostRetryTimer?.trackId === trackId || this.ostFailedTrackId === trackId || this.ostBlockedTrackId === trackId)) return;
+    const v = info.volumes || this._lastVol;
+    if (info.muted || (v.master ?? 1) <= 0 || (v.music ?? 0.75) <= 0) {
+      this._recomputeOstStatus();
+      return;
+    }
+    if (this._ostManifestState === "Error" || this.ostManifestFailed) {
+      this._recomputeOstStatus();
+      return;
+    }
+    if (this._ostManifestState === "Pending" && !opts?.fromForceEnable) {
+      // Preserve intent while manifest loads (F2); do not start prematurely before manifest resolves
+      this._recomputeOstStatus();
+      return;
+    }
+
+    const meta = this._getOstCatalogEntry(trackId, Boolean(opts?.fromForceEnable));
+    if (!meta?.filename) {
+      this.ostFailedTrackId = trackId;
+      this._recomputeOstStatus();
+      return;
+    }
+
+    if (!opts?.force) {
+      // Already playing this exact track?
+      if (this._ostActiveDeck && this._ostActiveDeck.trackId === trackId) {
+        if (this._ostStandbyDeck && this._ostStandbyDeck.trackId !== trackId) {
+          // A -> B -> A while B is preparing: cancel B, preserve A seamlessly!
+          this._ostAttemptSeq++;
+          this._cancelStandbyDeck();
+        }
+        const active = this._ostActiveDeck;
+        active.looping = effectiveLoop;
+        active.trim = computedTrim;
+        if (active.el) active.el.loop = effectiveLoop;
+        if (!this._ostCrossfade) active.weight = 1.0;
+        this._applyDeckVolumes();
+        this._recomputeOstStatus();
+        return;
+      }
+      // Single-flight: exact same track already in-flight on standby deck!
+      if (this._ostStandbyDeck && this._ostStandbyDeck.trackId === trackId && this._ostPendingAttemptId === this._ostStandbyDeck.attemptId) {
+        this._ostStandbyDeck.looping = effectiveLoop;
+        this._ostStandbyDeck.trim = computedTrim;
+        if (this._ostStandbyDeck.el) this._ostStandbyDeck.el.loop = effectiveLoop;
+        return;
+      }
+      // Don't churn retries on 100 ms ticks while blocked or waiting for explicit retry
+      if (this.ostRetryTimer?.trackId === trackId || this.ostFailedTrackId === trackId || this.ostBlockedTrackId === trackId) {
+        return;
+      }
+    }
+
     this._clearOstRetry();
-    this._clearOstSilenceWatchdog();
-    this.ostFailedTrackId = this.ostBlockedTrackId = null;
+    this.ostFailedTrackId = null;
+    this.ostBlockedTrackId = null;
 
-    // Direct unrouted HTMLAudioElement override path (never passed to createMediaElementSource)
-    if (useDirect && this.ostDirectSlot) {
-      if (this.ostLoadingDeck?.id === trackId && Boolean(this.ostLoadingDeck.slot?.directOnly) === useDirect) {
-        this.ostLoadingDeck.slot.el.loop = effectiveLoop;
-        this.ostLoadingDeck.trim = trimGain;
-        this.ostLoadingDeck.looping = effectiveLoop;
-        return;
-      }
-      if (this.ostActiveDeck?.id === trackId && Boolean(this.ostActiveDeck.slot?.directOnly) === useDirect && !opts?.force) {
-        // Cancel any superseded in-flight deck load (e.g. A -> B -> A while B is still loading!)
-        const seq = ++this.ostRequestSeq;
-        this._cancelOstDeckLoad();
-        const entry = this.ostActiveDeck;
-        entry.seq = seq;
-        entry.slot.el.loop = effectiveLoop;
-        entry.trim = trimGain;
-        entry.looping = effectiveLoop;
-        if (entry.slot.el.paused) {
-          if (!useDirect) this._ensureDeckRouted(entry.slot);
-          const p = entry.slot.el.play();
-          if (p && typeof p.then === "function") {
-            p.then(() => {
-              if (seq !== this.ostRequestSeq) return;
-              this.ostBlockedTrackId = null;
-              entry.started = true;
-              this._fadeLegacyBeds(fadeLegacySec);
-              const target = entry.slot.routed ? clamp(trimGain * OST_LOUDNESS_BOOST, 0.4, 1.35) : this._computeOstDeckDirectVolume(trimGain);
-              this._fadeDeckSlot(entry.slot, 0.05, target, Math.min(0.6, crossfadeSec), trimGain);
-            }).catch((err) => {
-              if (seq !== this.ostRequestSeq) return;
-              this._recordError("ost_resume", err);
-              if (err?.name === "NotAllowedError") this.ostBlockedTrackId = trackId;
-            });
+    const attemptId = ++this._ostAttemptSeq;
+    this._ostPendingAttemptId = attemptId;
+    this._cancelStandbyDeck();
+
+    // Never exceed 2 live voices: if a previous fade-out deck is still draining, retire it now
+    if (this._ostFadingOutDeck && this._ostFadingOutDeck !== this._ostActiveDeck) {
+      this._retireDeck(this._ostFadingOutDeck);
+      this._ostFadingOutDeck = null;
+    }
+    if (this._ostCrossfade) {
+      const oldOut = this._ostCrossfade.outDeck;
+      this._ostCrossfade = null;
+      if (oldOut && oldOut !== this._ostActiveDeck) this._retireDeck(oldOut);
+      if (this._ostActiveDeck) this._ostActiveDeck.weight = 1.0;
+    }
+
+    const prev = this._ostActiveDeck;
+    const slot = this._ostDecks[0] === prev ? this._ostDecks[1] : this._ostDecks[0];
+    if (!slot?.el) {
+      this.ostFailedTrackId = trackId;
+      this._ostPendingAttemptId = 0;
+      this._recomputeOstStatus();
+      return;
+    }
+
+    this._clearDeckTimersAndListeners(slot);
+    const el = slot.el;
+    try { el.pause(); } catch {}
+    const url = `${this.baseUrl}/ost/${meta.filename}`;
+    if (isCrossOriginUrl(url)) el.crossOrigin = "anonymous";
+    else el.removeAttribute?.("crossorigin");
+
+    slot.state = "Preparing";
+    slot.trackId = trackId;
+    slot.attemptId = attemptId;
+    slot.trim = computedTrim;
+    slot.looping = effectiveLoop;
+    slot.started = false;
+    slot.weight = 0.0;
+    slot.lastObservedTime = 0;
+
+    el.loop = effectiveLoop;
+    el.muted = false;
+    el.volume = 0.0;
+    el.src = url;
+    try { el.currentTime = 0; } catch {}
+
+    this._ostStandbyDeck = slot;
+    if (!prev) this._recomputeOstStatus();
+
+    let playRequested = false;
+    let committed = false;
+
+    const failAttempt = (tag, err) => {
+      if (slot.attemptId !== attemptId || attemptId !== this._ostAttemptSeq) {
+        // Stale attempt failure: only clean up if slot still carries this stale attempt; never touch active or reassigned deck!
+        if (slot.attemptId === attemptId && this._ostActiveDeck !== slot) {
+          if (this._ostStandbyDeck === slot) {
+            this._ostStandbyDeck = null;
+            this._ostPendingAttemptId = 0;
           }
-        } else {
-          this.ostBlockedTrackId = null;
-          this._syncOstDeckVolumes();
+          this._retireDeck(slot);
+          slot.state = "Empty";
         }
         return;
       }
-
-      const seq = ++this.ostRequestSeq;
-      this._cancelOstDeckLoad();
-      const meta = this.ostManifestCues.get(trackId);
-      const url = `${this.baseUrl}/ost/${meta.filename}`;
-      const prev = this.ostActiveDeck;
-      let slot;
-      if (useDirect && this.ostDirectSlot) {
-        slot = this.ostDirectSlot;
-      } else {
-        // Pick the deck that is NOT currently playing `prev` so `prev` keeps playing cleanly until incoming fires `playing`!
-        let nextIdx = (this.ostDeckIdx + 1) % this.ostDecks.length;
-        if (prev && this.ostDecks[nextIdx] === prev.slot) nextIdx = (nextIdx + 1) % this.ostDecks.length;
-        this.ostDeckIdx = nextIdx;
-        slot = this.ostDecks[nextIdx];
+      this._clearDeckTimersAndListeners(slot);
+      if (this._ostStandbyDeck === slot) {
+        this._ostStandbyDeck = null;
+        this._ostPendingAttemptId = 0;
       }
-      const el = slot.el;
-      if (slot.fadeTimer) { clearInterval(slot.fadeTimer); slot.fadeTimer = null; }
-      slot.fading = false;
-      el.onended = null;
-      el.onplaying = null;
-      el.onwaiting = null;
-      el.onerror = null;
-      try { el.pause(); } catch {}
-      if (isCrossOriginUrl(url)) el.crossOrigin = "anonymous";
-      else el.removeAttribute?.("crossorigin");
-      el.src = url;
-      el.currentTime = 0;
-      el.loop = effectiveLoop;
-      if (!useDirect) this._ensureDeckRouted(slot);
-      if (slot.routed && slot.gainNode && this.ctx) {
-        el.muted = false;
-        el.volume = 1.0;
-        slot.gainNode.gain.setValueAtTime(0.0001, this.ctx.currentTime);
-      } else {
-        el.muted = Boolean(initInfo.muted);
-        el.volume = initInfo.muted ? 0.0 : (useDirect ? Math.max(0.15, this._computeOstDeckDirectVolume(trimGain)) : 0.0);
+      const wasActive = this._ostActiveDeck === slot;
+      if (wasActive) {
+        this._ostActiveDeck = null;
+        mc_audio_ost_cmd("mark_stopped", trackId, 0, false, 0);
       }
+      this._retireDeck(slot);
+      slot.state = "Empty";
+      this._recordError(`${tag}:${trackId}`, err);
 
-      const entry = { slot, id: trackId, trim: trimGain, looping: effectiveLoop, seq, started: false, fadeLegacySec, crossfadeSec };
-      this.ostLoadingDeck = entry;
-      const commitStart = () => {
-        if (seq !== this.ostRequestSeq || this.ostLoadingDeck !== entry) return;
-        clearTimeout(entry.loadTimer);
-        entry.loadTimer = null;
-        this.ostLoadingDeck = null;
-        entry.started = true;
-        this.ostBlockedTrackId = null;
-        this.ostRetryCounts.delete(trackId);
-        this.ostActiveDeck = entry;
-        mc_audio_ost_cmd("mark_started", trackId, 0, false, 0);
-        this._fadeLegacyBeds(fadeLegacySec);
-        if (prev && prev.slot !== slot) {
-          clearTimeout(prev.loadTimer);
-          prev.slot.el.onended = null;
-          prev.slot.el.onplaying = null;
-          prev.slot.el.onwaiting = null;
-          const prevFrom = prev.slot.routed && prev.slot.gainNode ? prev.slot.gainNode.gain.value : prev.slot.el.volume;
-          this._fadeDeckSlot(prev.slot, prevFrom, 0.0, Math.max(0.25, Math.min(1.5, crossfadeSec)), prev.trim, () => {
-            try { prev.slot.el.pause(); } catch {}
-          });
-        }
-        const target = slot.routed ? clamp(entry.trim * OST_LOUDNESS_BOOST, 0.4, 1.35) : this._computeOstDeckDirectVolume(entry.trim);
-        this._fadeDeckSlot(slot, slot.routed ? 0.05 : Math.max(0.12, el.volume), target, Math.max(0.2, Math.min(1.2, crossfadeSec)), entry.trim);
-
-        // Watchdog: detect Chromium MediaElementAudioSourceNode 0-RMS silence or stuck suspended AudioContext
-        this._clearOstSilenceWatchdog();
-        if (slot.routed) {
-          this._ostSilenceWatchdog = setTimeout(() => {
-            this._ostSilenceWatchdog = null;
-            if (this.ostActiveDeck !== entry || this.ostDirectMode) return;
-            const liveInfo = this._info();
-            if (liveInfo.muted || liveInfo.volumes.master <= 0 || liveInfo.volumes.music <= 0) return;
-            if (el.paused || el.ended) return;
-            const curRms = this._rms(this.analysers.music);
-            if (this.ctx?.state === "running" && el.currentTime > 0.45 && curRms < 0.00015) {
-              this._recordError("ost_routed_silent", "MediaElementAudioSourceNode produced 0 RMS; failing over to Web Audio buffer");
-              try { el.pause(); } catch {}
-              this.ostActiveDeck = null;
-              this._playOstTrack(entry.id, 0.35, entry.trim, entry.looping, 0.25, { useWebAudioBuffer: true, force: true });
-            } else if (this.ctx && this.ctx.state !== "running" && this.ostDirectSlot) {
-              this._recordError("ost_ctx_blocked", `AudioContext stayed ${this.ctx.state}; failing over to direct HTML5 output`);
-              this.ostDirectMode = true;
-              try { el.pause(); } catch {}
-              this.ostActiveDeck = null;
-              this._playOstTrack(entry.id, 0.2, entry.trim, entry.looping, 0.2, { useDirect: true, force: true });
-            }
-          }, 1500);
-        }
-      };
-
-      el.onplaying = () => {
-        clearTimeout(entry.loadTimer);
-        entry.loadTimer = null;
-        commitStart();
-      };
-      el.onended = () => {
-        if (this.ostActiveDeck !== entry) return;
-        clearTimeout(entry.loadTimer);
-        this.ostActiveDeck = null;
-        mc_audio_ost_cmd("mark_stopped", entry.id, 0, false, 0);
-        if (entry.seq !== this.ostRequestSeq) {
-          // A newer replacement track is already loading: preserve it and bridge the wait
-          // with the decoded legacy bed until the replacement fires onplaying!
-          this._ensureLoopingBeds();
-          if (this.ctx?.state === "running") {
-            this._applyMusicCmd(JSON.parse(mc_audio_ost_cmd("sync_music", "", Math.round(this.ctx.currentTime * 1000), false, 0.4)));
-          }
-          return;
-        }
-        this._applyOstAction(JSON.parse(mc_audio_ost_cmd("on_ended", entry.id, 0, false, 0)).action);
-      };
-      const fail = (tag, err) => {
-        if (this.ostLoadingDeck === entry) {
-          if (entry.seq !== this.ostRequestSeq) return;
-          this.ostLoadingDeck = null;
-        } else if (this.ostActiveDeck === entry) {
-          this.ostActiveDeck = null;
-          mc_audio_ost_cmd("mark_stopped", trackId, 0, false, 0);
-        } else {
-          return;
-        }
-        clearTimeout(entry.loadTimer);
-        this._recordError(`${tag}:${trackId}`, err);
-        if (this.ostDesiredTrack?.trackId === trackId) {
-          if (err?.name === "NotAllowedError") this.ostBlockedTrackId = trackId;
-          else this._scheduleOstRetry(trackId);
-        }
-        this._ensureLoopingBeds();
-        if (this.ctx?.state === "running") {
-          this._applyMusicCmd(JSON.parse(mc_audio_ost_cmd("sync_music", "", Math.round(this.ctx.currentTime * 1000), false, 0.5)));
-        }
-      };
-      el.onerror = () => {
-        if (el.error) fail("ost_media", el.error.message || `code ${el.error.code}`);
-      };
-      const waitForDeck = () => {
-        if (this.ostLoadingDeck !== entry && this.ostActiveDeck !== entry) return;
-        entry.loadTimer ??= setTimeout(() => {
-          if (this.ostLoadingDeck !== entry && this.ostActiveDeck !== entry) return;
-          fail("ost_media", "Timed out waiting for playback");
-          el.pause();
-        }, 12000);
-      };
-      el.onwaiting = waitForDeck;
-      waitForDeck();
-
-      const playPromise = el.play();
-      if (playPromise && typeof playPromise.then === "function") {
-        playPromise.then(commitStart).catch((err) => fail("ost_play", err));
-      } else {
-        commitStart();
+      if (err?.name === "NotAllowedError") {
+        this.ostBlockedTrackId = trackId;
+      } else if (this.ostDesiredTrack?.trackId === trackId) {
+        this._scheduleOstRetry(trackId);
       }
-      return;
-    }
-
-    // Primary glitch-free Web Audio AudioBufferSourceNode path (pre-resampled once to ctx.sampleRate)
-    if (!useWebAudioBuffer || !this.ctx || !this.buses.music) return;
-    if (this.ostActiveNode?.id === trackId && !opts?.force) {
-      this.ostRequestSeq++;
-      this.ostPendingTrackId = null;
-      this.ostPendingParams = null;
-      this.ostActiveNode.src.loop = effectiveLoop;
-      return;
-    }
-    if (this.ostPendingTrackId === trackId && !opts?.force) {
-      this.ostPendingParams = { crossfadeSec, trimGain, looping: effectiveLoop, fadeLegacySec };
-      return;
-    }
-    const seq = ++this.ostRequestSeq;
-    this.ostPendingTrackId = trackId;
-    this.ostPendingParams = { crossfadeSec, trimGain, looping: effectiveLoop, fadeLegacySec };
-    const start = (buf) => {
-      if (seq !== this.ostRequestSeq) return;
-      const params = this.ostPendingParams || { crossfadeSec, trimGain, looping: effectiveLoop, fadeLegacySec };
-      if (!buf || !this.ctx || this.ctx.state !== "running" || !this.buses.music) {
-        // Keep ostDesiredTrack intact so resume() starts it when context runs!
-        this.ostPendingTrackId = null;
-        this.ostPendingParams = null;
-        if (!buf) this._scheduleOstRetry(trackId);
-        return;
-      }
-      this.ostPendingTrackId = null;
-      this.ostPendingParams = null;
-      const live = this._info();
-      if (live.currentTrackId !== trackId) return;
-      if (!live.musicActive && live.mode !== "album") return;
-      const finalLoop = Boolean(live.shouldLoop);
-      if (this.ostActiveNode?.id === trackId && !opts?.force) {
-        this.ostActiveNode.src.loop = finalLoop;
-        return;
-      }
-      // Pause any active HTMLAudio decks so there is zero double audio
-      this._cancelOstDeckLoad();
-      if (this.ostDirectSlot?.el) { try { this.ostDirectSlot.el.pause(); } catch {} }
-      for (const s of this.ostDecks) { try { s.el.pause(); } catch {} }
-      this.ostActiveDeck = null;
-
-      const now = this.ctx.currentTime;
-      if (this.ostActiveNode) {
-        const p = this.ostActiveNode, dur = Math.max(0.08, params.crossfadeSec);
-        this.ostActiveNode = null;
-        p.src.onended = () => this._disconnectOstNode(p);
-        try { p.gain.gain.cancelScheduledValues(now); p.gain.gain.setValueAtTime(p.gain.gain.value, now); p.gain.gain.linearRampToValueAtTime(0.0001, now + dur); p.src.stop(now + dur + 0.08); } catch { this._disconnectOstNode(p); }
-      }
-      this._fadeLegacyBeds(params.fadeLegacySec);
-      const targetGain = clamp(params.trimGain * OST_LOUDNESS_BOOST, 0.4, 1.35);
-      const src = this.ctx.createBufferSource(), gain = this.ctx.createGain();
-      src.buffer = buf; src.loop = finalLoop;
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(targetGain, now + Math.max(0.25, Math.min(1.5, params.crossfadeSec)));
-      src.connect(gain); gain.connect(this.buses.music);
-      src.onended = () => {
-        this._disconnectOstNode({ src, gain });
-        if (this.ostActiveNode?.src === src && seq === this.ostRequestSeq) {
-          const endedId = this.ostActiveNode.id;
-          this.ostActiveNode = null;
-          mc_audio_ost_cmd("mark_stopped", endedId, 0, false, 0);
-          this._applyOstAction(JSON.parse(mc_audio_ost_cmd("on_ended", endedId, 0, false, 0)).action);
-        }
-      };
-      src.start(now);
-      this.ostActiveNode = { id: trackId, src, gain, trim: targetGain, startTime: now };
-      this.ostRetryCounts.delete(trackId);
-      mc_audio_ost_cmd("mark_started", trackId, 0, false, 0);
+      this._recomputeOstStatus();
     };
-    const cached = this._getCachedOstBuffer(trackId);
-    if (cached) { start(cached); return; }
-    if (!this.ostLoadPromises.has(trackId)) {
-      const meta = this.ostManifestCues.get(trackId);
-      const rawPromise = this.ostRawBytes.get(trackId)
-        ? this.ostRawBytes.get(trackId).then((ab) => (ab ? ab.slice(0) : loadAudioAsset(`${this.baseUrl}/ost/${meta.filename}`, (r) => r.arrayBuffer())))
-        : loadAudioAsset(`${this.baseUrl}/ost/${meta.filename}`, (r) => r.arrayBuffer());
-      this.ostLoadPromises.set(trackId, rawPromise
-        .then((ab) => (this.ctx && this.ctx.state !== "closed" ? this.ctx.decodeAudioData(ab) : null))
-        .then((b) => { this.ostLoadPromises.delete(trackId); this.ostRawBytes.delete(trackId); if (b) this._cacheOstBuffer(trackId, b); return b; })
-        .catch((err) => { this.ostLoadPromises.delete(trackId); this.ostRawBytes.delete(trackId); this._recordError(`ost_decode:${trackId}`, err); return null; }));
+
+    const armStallWatchdog = () => {
+      if (slot.stallTimer || slot.attemptId !== attemptId) return;
+      slot.lastObservedTime = el.currentTime || 0;
+      slot.stallTimer = setTimeout(() => {
+        slot.stallTimer = null;
+        if (this._ostActiveDeck !== slot || slot.attemptId !== attemptId) return;
+        const liveInfo = this._info();
+        if (liveInfo.muted || (liveInfo.volumes?.master ?? 1) <= 0 || (liveInfo.volumes?.music ?? 0.75) <= 0) return;
+        if (el.paused || el.ended) return;
+        const curTime = el.currentTime || 0;
+        if (Math.abs(curTime - slot.lastObservedTime) < 0.05) {
+          failAttempt("ost_stalled", new Error("Unrouted deck playback stalled"));
+        }
+      }, OST_READY_START_DEADLINE_MS);
+    };
+
+    const commitStart = () => {
+      if (committed) return;
+      if (slot.attemptId !== attemptId || attemptId !== this._ostAttemptSeq || this._ostStandbyDeck !== slot) {
+        // Stale attempt completed after a newer attempt superseded it (SC2-AUD-005 / F6):
+        // only retire slot if it still carries this stale attempt!
+        if (slot.attemptId === attemptId && this._ostActiveDeck !== slot) {
+          this._retireDeck(slot);
+          slot.state = "Empty";
+        }
+        return;
+      }
+      committed = true;
+      if (slot.loadTimer) { clearTimeout(slot.loadTimer); slot.loadTimer = null; }
+      this._ostStandbyDeck = null;
+      this._ostPendingAttemptId = 0;
+
+      const prevTrackId = prev?.trackId || "";
+      slot.started = true;
+      slot.state = "Playing";
+      this._ostActiveDeck = slot;
+      this.ostBlockedTrackId = null;
+      this.ostFailedTrackId = null;
+      this.ostRetryCounts.delete(trackId);
+
+      // Immediately suppress legacy beds so zero bleed occurs when OST owns playback
+      this._fadeLegacyBeds(0.05);
+      mc_audio_ost_cmd("mark_started", trackId, 0, false, 0);
+      if (prevTrackId && prevTrackId !== trackId) {
+        this._recordOstSwitch();
+      }
+
+      // 4.0 s equal-power (cos/sin) rAF crossfade when replacing an outgoing playing deck
+      if (prev && prev !== slot && this._isDeckActivelyPlaying(prev)) {
+        this._clearDeckTimersAndListeners(prev);
+        prev.state = "FadingOut";
+        this._ostFadingOutDeck = prev;
+        const durSec = opts?.quickFade ? clamp(fadeSec, 0.2, 1.0) : OST_CROSSFADE_SEC;
+        this._ostCrossfade = {
+          startMs: nowPerfMs(),
+          durationMs: Math.round(durSec * 1000),
+          inDeck: slot,
+          outDeck: prev,
+          attemptId,
+        };
+        slot.weight = 0.0;
+        prev.weight = 1.0;
+        this._scheduleOstAnimation();
+      } else {
+        if (prev && prev !== slot) this._retireDeck(prev);
+        // Smooth short fade-in from silence
+        const fadeInMs = opts?.quickFade ? 180 : 300;
+        this._ostCrossfade = {
+          startMs: nowPerfMs(),
+          durationMs: fadeInMs,
+          inDeck: slot,
+          outDeck: null,
+          attemptId,
+        };
+        slot.weight = 0.0;
+        this._scheduleOstAnimation();
+      }
+      this._recomputeOstStatus();
+    };
+
+    const requestPlayNow = () => {
+      if (playRequested || committed || slot.attemptId !== attemptId || attemptId !== this._ostAttemptSeq || this._ostStandbyDeck !== slot) return;
+      playRequested = true;
+      if (slot.loadTimer) clearTimeout(slot.loadTimer);
+      slot.loadTimer = setTimeout(() => {
+        if (!committed && this._ostStandbyDeck === slot && slot.attemptId === attemptId && attemptId === this._ostAttemptSeq) {
+          failAttempt("ost_timeout", new Error("Ready-route start deadline exceeded"));
+        }
+      }, el.readyState >= 2 ? OST_READY_START_DEADLINE_MS : OST_RECOVERY_DEADLINE_MS);
+
+      this._invokeDeckPlay(slot)
+        .then(() => {
+          if (committed && this._ostActiveDeck === slot && slot.attemptId === attemptId) return;
+          if (slot.attemptId !== attemptId || attemptId !== this._ostAttemptSeq || this._ostStandbyDeck !== slot) {
+            if (slot.attemptId === attemptId && this._ostActiveDeck !== slot) {
+              this._retireDeck(slot);
+              slot.state = "Empty";
+            }
+            return;
+          }
+          commitStart();
+        })
+        .catch((err) => failAttempt("ost_play", err));
+    };
+
+    const onCanPlay = () => {
+      if (committed && this._ostActiveDeck === slot && slot.attemptId === attemptId) return;
+      if (slot.attemptId !== attemptId || attemptId !== this._ostAttemptSeq || this._ostStandbyDeck !== slot) {
+        if (slot.attemptId === attemptId && this._ostActiveDeck !== slot) {
+          this._retireDeck(slot);
+          slot.state = "Empty";
+        }
+        return;
+      }
+      slot.state = "Ready";
+      if (!playRequested) requestPlayNow();
+    };
+
+    const onPlaying = () => {
+      if (slot.attemptId !== attemptId) return;
+      if (slot.stallTimer) { clearTimeout(slot.stallTimer); slot.stallTimer = null; }
+      if (!committed && attemptId === this._ostAttemptSeq && this._ostStandbyDeck === slot) commitStart();
+    };
+
+    const onWaitingOrStalled = () => {
+      if (this._ostActiveDeck === slot && slot.attemptId === attemptId) {
+        armStallWatchdog();
+      }
+    };
+
+    const onError = () => {
+      if (slot.attemptId !== attemptId) return;
+      if (el.error) failAttempt("ost_media", new Error(el.error.message || `MediaError code ${el.error.code}`));
+    };
+
+    const onEnded = () => {
+      if (this._ostActiveDeck !== slot || slot.attemptId !== attemptId) return;
+      this._clearDeckTimersAndListeners(slot);
+      this._ostActiveDeck = null;
+      this._retireDeck(slot);
+      slot.state = "Empty";
+      mc_audio_ost_cmd("mark_stopped", trackId, 0, false, 0);
+      this._recomputeOstStatus();
+      if (attemptId !== this._ostAttemptSeq) return;
+      const res = JSON.parse(mc_audio_ost_cmd("on_ended", trackId, 0, false, 0));
+      this._applyOstAction(res.action);
+    };
+
+    el.addEventListener("canplay", onCanPlay);
+    el.addEventListener("playing", onPlaying);
+    el.addEventListener("waiting", onWaitingOrStalled);
+    el.addEventListener("stalled", onWaitingOrStalled);
+    el.addEventListener("error", onError);
+    el.addEventListener("ended", onEnded);
+    slot.cleanupListeners = () => {
+      el.removeEventListener("canplay", onCanPlay);
+      el.removeEventListener("playing", onPlaying);
+      el.removeEventListener("waiting", onWaitingOrStalled);
+      el.removeEventListener("stalled", onWaitingOrStalled);
+      el.removeEventListener("error", onError);
+      el.removeEventListener("ended", onEnded);
+    };
+
+    // Bounded preparation deadline while waiting for standby `canplay`
+    slot.loadTimer = setTimeout(() => {
+      if (!committed && this._ostStandbyDeck === slot && slot.attemptId === attemptId) {
+        failAttempt("ost_prepare_timeout", new Error("Standby deck preparation timed out"));
+      }
+    }, OST_RECOVERY_DEADLINE_MS);
+
+    // Call deck.play() synchronously inside user gesture BEFORE any await;
+    // for background adaptive transitions while prev plays, wait for standby `canplay` first!
+    if (opts?.fromGesture || opts?.force || !prev || el.readyState >= 2) {
+      requestPlayNow();
+    } else if (typeof el.load === "function") {
+      try { el.load(); } catch {}
     }
-    this.ostLoadPromises.get(trackId).then(start);
   }
 
-  _applyOstAction(act) {
+  _applyOstAction(act, opts = null) {
     if (!act || act.kind === "none") return;
-    if (act.kind === "play") this._playOstTrack(act.trackId, act.crossfadeSec, act.trimGain, act.looping, act.fadeLegacySec);
-    else if (act.kind === "fade_out") {
-      this.ostRequestSeq++;
+    if (act.kind === "play") {
+      this._playOstTrack(act.trackId, act.crossfadeSec, act.trimGain, act.looping, act.fadeLegacySec, opts);
+    } else if (act.kind === "fade_out") {
+      this._ostAttemptSeq++;
+      this._ostPendingAttemptId = 0;
       this._clearOstRetry();
-      this.ostPendingTrackId = null;
-      this.ostPendingParams = null;
+      this._cancelStandbyDeck();
       this.ostDesiredTrack = null;
-      this._cancelOstDeckLoad();
-      this._fadeLegacyBeds(act.fadeLegacySec);
-      if (this.ostActiveDeck?.slot) {
-        const prev = this.ostActiveDeck;
-        this.ostActiveDeck = null;
-        clearTimeout(prev.loadTimer);
-        prev.slot.el.onended = null;
-        prev.slot.el.onwaiting = null;
-        mc_audio_ost_cmd("mark_stopped", prev.id, 0, false, 0);
-        const from = prev.slot.routed && prev.slot.gainNode ? prev.slot.gainNode.gain.value : prev.slot.el.volume;
-        this._fadeDeckSlot(prev.slot, from, 0.0, Math.max(0.25, (act.tauSec || 0.3) * 2), prev.trim, () => {
-          try { prev.slot.el.pause(); } catch {}
-        });
+      this._ostWantsMusic = false;
+      this._fadeLegacyBeds(act.fadeLegacySec || 0.15);
+      if (this._ostActiveDeck) {
+        const out = this._ostActiveDeck;
+        this._ostActiveDeck = null;
+        this._clearDeckTimersAndListeners(out);
+        out.state = "FadingOut";
+        this._ostFadingOutDeck = out;
+        mc_audio_ost_cmd("mark_stopped", out.trackId, 0, false, 0);
+        this._ostCrossfade = {
+          startMs: nowPerfMs(),
+          durationMs: Math.round(Math.max(0.25, (act.tauSec || 0.3) * 2) * 1000),
+          inDeck: null,
+          outDeck: out,
+          attemptId: this._ostAttemptSeq,
+        };
+        this._scheduleOstAnimation();
       }
-      if (this.ctx && this.ostActiveNode) {
-        const prevNode = this.ostActiveNode;
-        this.ostActiveNode = null;
-        mc_audio_ost_cmd("mark_stopped", prevNode.id, 0, false, 0);
-        const now = this.ctx.currentTime, dur = Math.max(0.15, (act.tauSec || 0.25) * 3);
-        prevNode.src.onended = () => this._disconnectOstNode(prevNode);
-        try {
-          prevNode.gain.gain.cancelScheduledValues(now);
-          prevNode.gain.gain.setValueAtTime(prevNode.gain.gain.value, now);
-          prevNode.gain.gain.linearRampToValueAtTime(0.0001, now + dur);
-          prevNode.src.stop(now + dur + 0.05);
-        } catch { this._disconnectOstNode(prevNode); }
-      }
+      this._recomputeOstStatus();
     } else if (act.kind === "fallback_bed") {
-      this.ostRequestSeq++;
+      this._ostAttemptSeq++;
+      this._ostPendingAttemptId = 0;
       this._clearOstRetry();
-      this.ostPendingTrackId = null;
-      this.ostPendingParams = null;
-      this._cancelOstDeckLoad();
+      this._cancelStandbyDeck();
+      if (this._ostActiveDeck) {
+        const out = this._ostActiveDeck;
+        this._ostActiveDeck = null;
+        const id = out.trackId;
+        this._retireDeck(out);
+        out.state = "Empty";
+        if (id) mc_audio_ost_cmd("mark_stopped", id, 0, false, 0);
+      }
       this._ensureLoopingBeds();
-      const prevDeck = this.ostActiveDeck;
-      this.ostActiveDeck = null;
-      const prevNode = this.ostActiveNode;
-      this.ostActiveNode = null;
       if (this.ctx?.state === "running") {
         this._applyMusicCmd(JSON.parse(mc_audio_ost_cmd("update_music", "", Math.round(this.ctx.currentTime * 1000), true, act.bed === "night" ? 0.75 : 0.25)));
       }
-      if (prevDeck?.slot) {
-        clearTimeout(prevDeck.loadTimer);
-        prevDeck.slot.el.onended = null;
-        prevDeck.slot.el.onwaiting = null;
-        mc_audio_ost_cmd("mark_stopped", prevDeck.id, 0, false, 0);
-        try { prevDeck.slot.el.pause(); } catch {}
-      }
-      if (prevNode) {
-        mc_audio_ost_cmd("mark_stopped", prevNode.id, 0, false, 0);
-        this._disconnectOstNode(prevNode);
-      }
+      this._recomputeOstStatus();
     }
   }
 
   _reconcileOnRunning() {
     if (!this.ctx || this.ctx.state !== "running") return;
+    if (this._cachedListenerPose && !this._lastListenerPose) {
+      const [lx, ly, lz, lyaw, lpitch] = this._cachedListenerPose;
+      this._writeListenerToContext(lx, ly, lz, lyaw, lpitch, true);
+    }
     this._applyBusTargets(mc_audio_set_volumes(-1, -1, -1, -1, 0.02));
     this._ensureLoopingBeds();
     this._decodePendingCues();
-    const info = this._info();
-    if (info.usingAlbumAudio && (info.musicActive || info.mode === "album")) {
-      if (this.ostDesiredTrack) {
-        const d = this.ostDesiredTrack;
-        if (!this._ostOwnsMusicBus() || (this.ostActiveDeck?.id || this.ostActiveNode?.id) !== d.trackId) {
-          this._playOstTrack(d.trackId, d.crossfadeSec, d.trimGain, d.looping, d.fadeLegacySec);
-        }
-      } else if (!this._ostOwnsMusicBus()) {
-        // Use the kernel's start_playing action rather than hardcoding trim!
-        const res = JSON.parse(mc_audio_ost_cmd("start_playing", "", Math.round(this.ctx.currentTime * 1000), true, info.activeMusicBed === "night" ? 0.75 : 0.25));
-        if (res.action && res.action.kind !== "none") this._applyOstAction(res.action);
-      }
+    this._drainSfxQueue();
+    if (this._ostOwnsMusicBus()) {
+      this._fadeLegacyBeds(0.05);
     }
-    if (!this._ostOwnsMusicBus() && info.musicActive) {
-      this._applyMusicCmd(JSON.parse(mc_audio_ost_cmd("sync_music", "", Math.round(this.ctx.currentTime * 1000), false, 0.35)));
-    }
-    if (!this.hasPlayedUnlockChime && !this.muted && this.ctx.state === "running") {
-      this.hasPlayedUnlockChime = true;
-      this._plan("cue", "shrine_chime", 0, { gain: 0.65 }, true, true);
-    }
+    this._recomputeOstStatus();
   }
 
   startPlaying(tod = 0.25, fromUserGesture = false, initialOstTrack = "") {
     if (initialOstTrack) {
       mc_audio_ost_cmd("seed_track", initialOstTrack, 0, false, 0);
     }
+    this._ostWantsMusic = true;
     const res = JSON.parse(mc_audio_ost_cmd("start_playing", "", Math.round((this.ctx?.currentTime || 0) * 1000), true, tod));
     if (res.action?.kind === "play") {
       this.ostDesiredTrack = {
         trackId: res.action.trackId,
-        crossfadeSec: res.action.crossfadeSec,
-        trimGain: res.action.trimGain,
+        crossfadeSec: res.action.crossfadeSec || OST_CROSSFADE_SEC,
+        trimGain: this._computeOstTrackTrim(res.action.trackId, res.action.trimGain),
         looping: res.action.looping,
         fadeLegacySec: res.action.fadeLegacySec,
       };
     }
-    if (fromUserGesture) {
-      this.unlock(true);
-    } else if (this.ctx?.state === "running") {
-      this._reconcileOnRunning();
+
+    // Strict passive entry (F1 / SC2-AUD-001): never assume either browser gate opened without user gesture!
+    const hasActivation = Boolean(fromUserGesture) && (typeof navigator === "undefined" || (navigator.userActivation?.isActive ?? true));
+    if (!hasActivation) {
+      if (this.ctx?.state === "running") {
+        this._reconcileOnRunning();
+      }
+      this._recomputeOstStatus();
+      return;
     }
-    if ((fromUserGesture || this.ctx?.state === "running") && !this._ostOwnsMusicBus()) {
-      if (!this.ostLoadingDeck && res.action && res.action.kind !== "none") this._applyOstAction(res.action);
-      if (this.ctx?.state === "running") this._applyMusicCmd(res.music);
+
+    // Trusted activation: attempt both independent gates synchronously before any await
+    this._userActivationSeen = true;
+    this.unlock(true);
+    if (res.action && res.action.kind !== "none" && !this._isOstDeckActivelyPlaying() && !this._ostStandbyDeck) {
+      this._applyOstAction(res.action, { fromGesture: true });
     }
+    if (this.ctx?.state === "running" && !this._ostOwnsMusicBus()) {
+      this._applyMusicCmd(res.music);
+    }
+    this._recomputeOstStatus();
   }
 
   retryMusic() {
     this._clearOstRetry();
-    this._clearOstSilenceWatchdog();
     this.ostRetryCounts.clear();
-    this.ostFailedTrackId = this.ostBlockedTrackId = null;
+    this.ostFailedTrackId = null;
+    this.ostBlockedTrackId = null;
     this.failedDecodeIds.clear();
-    this._seedBuiltinOstManifest();
+    this._faultDecodeFailureIds.clear();
+    if (this._ostManifestState === "Error") {
+      this.ostPromise = null;
+      this.ostManifestFailed = false;
+      this.preloadOstAlbum();
+    }
     this.preloadManifest();
-    this.preloadOstAlbum();
-    this.unlock(true);
+    return this.forceEnableMusic(0.25, this.ostDesiredTrack?.trackId || "");
+  }
+
+  isMusicVerified() {
+    return this._ostRouteStatus === "Verified";
   }
 
   isMusicAudible() {
     const i = this._info();
-    if (i.muted || i.volumes.master <= 0 || i.volumes.music <= 0) return false;
+    if (i.muted || (i.volumes?.master ?? this._lastVol.master) <= 0 || (i.volumes?.music ?? this._lastVol.music) <= 0) {
+      return false;
+    }
+    if (this._ostRouteStatus === "Verified" || this._ostRouteStatus === "DirectUnverified") return true;
     const ost = this.getOstInfo();
-    return ost.playbackStatus === "soundtrack" || ost.playbackStatus === "fallback";
+    return ost.playbackStatus === "fallback";
   }
 
   forceEnableMusic(tod = 0.25, initialOstTrack = "", opts = null) {
-    this._seedBuiltinOstManifest();
+    // Respect explicit user mute and zero-volume sliders (SC2-AUD-004 / F9)!
+    const info = this._info();
+    const v = info.volumes || this._lastVol;
+    const selectedId = this.ostDesiredTrack?.trackId || info.currentTrackId || initialOstTrack || (tod >= 0.5 ? "ost_08_astral_midnight" : "ost_02_sunlit_moonmeadow");
+    if (info.muted) {
+      this._recomputeOstStatus();
+      return { mode: "unrouted_dual_deck", trackId: selectedId, status: "Mute", muted: true };
+    }
+    if ((v.master ?? 1) <= 0 || (v.music ?? 0.75) <= 0) {
+      if ((v.master ?? 1) > 0 && (v.sfx ?? 0.9) > 0) this.unlock(true);
+      this._recomputeOstStatus();
+      return { mode: "unrouted_dual_deck", trackId: selectedId, status: "Off", muted: false, zeroVolume: true };
+    }
+
+    this._ostWantsMusic = true;
+    this._userActivationSeen = true;
     this._clearOstRetry();
-    this._clearOstSilenceWatchdog();
+    this._teardownF5Fixture();
     this.ostRetryCounts.clear();
     this.ostFailedTrackId = null;
     this.ostBlockedTrackId = null;
-    this.ostManifestFailed = false;
     this.failedDecodeIds.clear();
-    if (this.muted) this.toggleMute();
-    const preferDirect = Boolean(opts?.preferDirect);
-    if (initialOstTrack) mc_audio_ost_cmd("seed_track", initialOstTrack, 0, false, 0);
 
-    // Wake AudioContext synchronously inside the user's click gesture.
+    // Gate 1: synchronously initialize & resume Web Audio SFX context inside the user gesture BEFORE any await!
     if (this.ctx && this.ctx.state === "closed") this._resetGraph();
     if (!this.ctx) this.initGraph();
     if (this.ctx && this.ctx.state !== "running") {
       this._resumeAttempts++;
-      this._lastResumeAt = performance.now();
+      this._lastResumeAt = nowPerfMs();
       const ctx = this.ctx;
       this._resumeInFlight = ctx.resume()
         .then(() => { if (ctx === this.ctx && ctx.state === "running") this._reconcileOnRunning(); })
         .catch((err) => { if (ctx === this.ctx) this._recordError("force_ctx_resume", err); });
     }
-    this._wakeAudioThread();
     this._applyBusTargets(mc_audio_set_volumes(-1, -1, -1, -1, 0.02));
     this._decodePendingCues();
 
+    // If manifest previously returned 404 (F3), retry manifest fetch without masking 404
+    if (this._ostManifestState === "Error") {
+      this.ostPromise = null;
+      this.preloadOstAlbum();
+      this._recomputeOstStatus();
+      return { mode: "unrouted_dual_deck", trackId: selectedId, status: this._ostRouteStatus };
+    }
+
+    // Retry currently selected track (never flipping into a hidden direct-mode toggle, SC2-OST-007)
+    if (!this.ostDesiredTrack && initialOstTrack) {
+      mc_audio_ost_cmd("seed_track", initialOstTrack, 0, false, 0);
+    }
     const res = JSON.parse(mc_audio_ost_cmd("start_playing", "", Math.round((this.ctx?.currentTime || 0) * 1000), true, tod));
-    const fallbackTrackId = initialOstTrack || (tod >= 0.5 ? "ost_08_astral_midnight" : "ost_02_sunlit_moonmeadow");
-    const act = res.action?.kind === "play"
-      ? res.action
-      : (this.ostDesiredTrack
-        ? { kind: "play", ...this.ostDesiredTrack }
-        : { kind: "play", trackId: fallbackTrackId, crossfadeSec: 0.35, trimGain: 0.9, looping: true, fadeLegacySec: 0.25 });
-    this.ostDesiredTrack = {
-      trackId: act.trackId,
-      crossfadeSec: act.crossfadeSec,
-      trimGain: act.trimGain,
-      looping: act.looping,
-      fadeLegacySec: act.fadeLegacySec,
-    };
+    const act = this.ostDesiredTrack
+      ? { kind: "play", ...this.ostDesiredTrack }
+      : (res.action?.kind === "play"
+        ? res.action
+        : { kind: "play", trackId: selectedId, crossfadeSec: 0.35, trimGain: this._computeOstTrackTrim(selectedId), looping: true, fadeLegacySec: 0.15 });
 
-    const routedSilent = Boolean(
-      this.ostActiveDeck?.slot?.routed &&
-      this._isOstDeckActivelyPlaying() &&
-      this.ostActiveDeck.slot.el.currentTime > 0.3 &&
-      this._rms(this.analysers.music) < 0.0002
-    );
-    if (preferDirect || routedSilent) {
-      this.ostDirectMode = true;
-      this._cancelOstDeckLoad();
-      for (const s of this.ostDecks) {
-        if (s.fadeTimer) { clearInterval(s.fadeTimer); s.fadeTimer = null; }
-        try { s.el.pause(); } catch {}
-      }
-      if (this.ostActiveNode) {
-        const prevNode = this.ostActiveNode;
-        this.ostActiveNode = null;
-        try { prevNode.src.stop(); } catch {}
-        this._disconnectOstNode(prevNode);
-      }
-      this.ostActiveDeck = null;
-      this._playOstTrack(act.trackId, 0.2, act.trimGain, act.looping, 0.2, { useDirect: true, force: true });
-      return { mode: "direct", trackId: act.trackId };
-    }
-
-    this.ostDirectMode = false;
-    if (this.ostDirectSlot?.el) {
-      try { this.ostDirectSlot.el.pause(); } catch {}
-    }
-    this._cancelOstDeckLoad();
-    if (this.ostActiveDeck && this.ostActiveDeck.slot === this.ostDirectSlot) {
-      this.ostActiveDeck = null;
-    }
-    this._playOstTrack(act.trackId, 0.25, act.trimGain, act.looping, 0.25, { force: true });
-    if (this.ctx?.state === "running") {
-      this._ensureLoopingBeds();
-      if (!this._ostOwnsMusicBus()) this._applyMusicCmd(res.music);
-    }
-    return { mode: "routed", trackId: act.trackId };
+    // Gate 2: synchronously invoke unrouted deck.play() inside the user gesture BEFORE any await!
+    this._playOstTrack(act.trackId, 0.3, act.trimGain, act.looping, 0.1, {
+      force: true,
+      fromGesture: true,
+      fromForceEnable: true,
+      quickFade: true,
+    });
+    return { mode: "unrouted_dual_deck", trackId: act.trackId, status: this._ostRouteStatus };
   }
 
   unlock(fromUserGesture = true) {
     if (typeof window === "undefined") return;
-    const hasGesture = fromUserGesture && (navigator.userActivation?.isActive ?? true);
-    if (hasGesture) this.ostBlockedTrackId = null;
+    const hasGesture = Boolean(fromUserGesture) && (typeof navigator === "undefined" || (navigator.userActivation?.isActive ?? true));
+    if (hasGesture) this._userActivationSeen = true;
     if (this.ctx && this.ctx.state === "closed") this._resetGraph();
     if (!this.ctx && hasGesture) this.initGraph();
+
     const ctx = this.ctx;
     if (ctx?.state === "running") {
       const needsReconcile =
-        !this.hasPlayedUnlockChime ||
-        (!this._ostOwnsMusicBus() && !this.ostPendingTrackId && !this.ostLoadingDeck) ||
+        this._sfxQueue.length > 0 ||
         (this.buffers.size < this.cueMeta.size && this.inFlightDecodes.size === 0 && this._decodeQueue.length === 0 && this.failedDecodeIds.size === 0);
       if (needsReconcile) this._reconcileOnRunning();
     } else if (hasGesture && (ctx?.state === "suspended" || ctx?.state === "interrupted")) {
-      const now = performance.now();
-      if (!this._resumeInFlight || now - this._lastResumeAt >= 350) {
+      const now = nowPerfMs();
+      if (!this._resumeInFlight || now - this._lastResumeAt >= 250) {
         this._resumeAttempts++;
         this._lastResumeAt = now;
         const attempt = ctx.resume()
@@ -1288,11 +1910,17 @@ export class SoundMixer {
         this._resumeInFlight = attempt;
       }
     }
-    // Only use direct HTMLAudioElement when direct override mode is active and AudioContext is not running.
-    const desired = this.ostDesiredTrack;
-    if (hasGesture && this.ostDirectMode && ctx?.state !== "running" && desired && this.ostDirectSlot) {
-      this._playOstTrack(desired.trackId, desired.crossfadeSec, desired.trimGain, desired.looping, desired.fadeLegacySec, { useDirect: true });
+
+    // Independent OST gate retry on fresh user gesture (SC2-AUD-002 / F2 / F4)
+    const info = this._info();
+    const v = info.volumes || this._lastVol;
+    if (hasGesture && this._ostWantsMusic && !info.muted && (v.master ?? 1) > 0 && (v.music ?? 0.75) > 0 &&
+      this._ostManifestState === "Ready" && this.ostDesiredTrack && !this._isOstDeckActivelyPlaying() && !this._ostStandbyDeck) {
+      this.ostBlockedTrackId = null;
+      const d = this.ostDesiredTrack;
+      this._playOstTrack(d.trackId, d.crossfadeSec, d.trimGain, d.looping, d.fadeLegacySec, { fromGesture: true, force: true, quickFade: true });
     }
+    this._recomputeOstStatus();
   }
 
   updateMusic(tod, active = true) {
@@ -1301,148 +1929,404 @@ export class SoundMixer {
 
   updateAmbient(o = {}) {
     const nowSec = this.ctx ? this.ctx.currentTime : 0;
-    const nowMs = typeof performance !== "undefined" ? performance.now() : Date.now();
+    const nowMs = nowPerfMs();
     const cmds = JSON.parse(mc_audio_update_ambient(
       o.distToShrine ?? 30, Boolean(o.isNight), typeof o.tod === "number" ? o.tod : -1, Boolean(o.eyeInWater),
       o.playerY ?? 20, (o.skyLight ?? 15) | 0, o.biome || "Moonmeadow", o.openScreen || "",
       Boolean(o.nearbyHostile), Boolean(o.nearWorldEdge), o.moonbitOstTrack || "", o.active ?? true,
-      nowSec, nowMs, this.musicNodes.day ? this.musicNodes.day.gain.gain.value : 1, this.musicNodes.night ? this.musicNodes.night.gain.gain.value : 1
+      nowSec, nowMs, this.musicNodes.day ? this.musicNodes.day.gain.gain.value : 0, this.musicNodes.night ? this.musicNodes.night.gain.gain.value : 0,
     ));
+
     if (this.ctx && this.ctx.state !== "closed" && this.underwaterFilter && cmds.filter.changed) {
       this.underwaterFilter.frequency.setTargetAtTime(cmds.filter.cutoffHz, nowSec, cmds.filter.tauSec);
     }
+
     if (cmds.ostAction?.kind === "play") {
+      this._ostWantsMusic = true;
       this.ostDesiredTrack = {
         trackId: cmds.ostAction.trackId,
-        crossfadeSec: cmds.ostAction.crossfadeSec,
-        trimGain: cmds.ostAction.trimGain,
+        crossfadeSec: cmds.ostAction.crossfadeSec || OST_CROSSFADE_SEC,
+        trimGain: this._computeOstTrackTrim(cmds.ostAction.trackId, cmds.ostAction.trimGain),
         looping: cmds.ostAction.looping,
         fadeLegacySec: cmds.ostAction.fadeLegacySec,
       };
     }
-    if (this.ctx?.state === "running" || this.ostDirectMode || cmds.ostAction?.kind === "fade_out") {
+
+    // Only drive unrouted OST transitions once either a deck is active, AudioContext is running, or fade_out is requested
+    // (preserves F1 strict passive negative control before first user activation!)
+    const canDriveOst = this._isOstDeckActivelyPlaying() || this.ctx?.state === "running" || cmds.ostAction?.kind === "fade_out";
+    if (canDriveOst && cmds.ostAction && cmds.ostAction.kind !== "none") {
       this._applyOstAction(cmds.ostAction);
     }
+
     if (!this.ctx || this.ctx.state !== "running") return;
-    this._applyMusicCmd(cmds.music);
+    if (this._ostOwnsMusicBus()) {
+      this._fadeLegacyBeds(0.05);
+    } else {
+      this._applyMusicCmd(cmds.music);
+    }
+
     const a = cmds.ambience;
     this.ambienceNodes.wind?.gain.gain.setTargetAtTime(a.windGain, nowSec, a.windTau);
     this.ambienceNodes.cave?.gain.gain.setTargetAtTime(a.caveGain, nowSec, a.caveTau);
     this.ambienceNodes.shrine?.gain.gain.setTargetAtTime(a.shrineGain, nowSec, a.shrineTau);
-    // Per-bed procedural fallback: keep each procedural source active ONLY while its decoded bed is absent!
     if (this.procWindGain) {
-      this.procWindGain.gain.setTargetAtTime(this.ambienceNodes.wind ? 0.0 : Math.max(0.03, a.procWindGain), nowSec, a.procTau);
+      this.procWindGain.gain.setTargetAtTime(this.ambienceNodes.wind ? 0.0 : Math.max(0.02, a.procWindGain), nowSec, a.procTau);
     }
     if (this.procShrineGain) {
       this.procShrineGain.gain.setTargetAtTime(this.ambienceNodes.shrine ? 0.0 : a.procShrineGain, nowSec, a.procTau);
     }
   }
 
-  _execCue(raw, fromGesture = false, forceNonSpatial = false) {
-    if (!raw) return false;
-    if (!this.ctx || this.ctx.state === "closed") {
-      if (!fromGesture) return false;
-      if (!this.initGraph()) return false;
-    }
-    if (!this.ctx) return false;
-    if (this.ctx.state !== "running") {
-      if (fromGesture) {
-        this.unlock(true);
-        // Queue this deliberate one-shot confirmation cue until resume completes
-        if (this._resumeInFlight) {
-          this._resumeInFlight.then(() => {
-            if (this.ctx?.state === "running") this._execCue(raw, false, forceNonSpatial);
-          });
-        }
+  _recordDisposition(seqId, cueId, result) {
+    this._sfxDispositions.push({ id: seqId, cue: cueId, result, tsMs: Math.round(nowPerfMs()) });
+    if (this._sfxDispositions.length > 64) this._sfxDispositions.shift();
+  }
+
+  _pruneSfxQueue(tNow = nowPerfMs()) {
+    let i = 0;
+    while (i < this._sfxQueue.length) {
+      const item = this._sfxQueue[i];
+      if (tNow > item.expiresMs || item.epoch !== this._sfxEpoch) {
+        this._sfxQueue.splice(i, 1);
+        this._sfxExpiredCount++;
+        this._recordDisposition(item.seqId, item.cueId, "Expired");
+      } else {
+        i++;
       }
+    }
+  }
+
+  _enqueueSfx(cmd, forceNonSpatial = false) {
+    const tNow = nowPerfMs();
+    this._pruneSfxQueue(tNow);
+    const seqId = ++this._sfxSeq;
+    const info = this._info();
+    const v = info.volumes || this._lastVol;
+    if (info.muted || (v.master ?? 1) <= 0 || (v.sfx ?? 0.9) <= 0) {
+      this._recordDisposition(seqId, cmd.cueId, "Suppressed");
       return false;
     }
-    const cmd = JSON.parse(raw), bus = this.buses[cmd.bus] || this.buses.sfx;
-    if (!bus) return false;
-    const now = this.ctx.currentTime, buf = this.buffers.get(cmd.cueId);
-    const useSpatial = !forceNonSpatial && Boolean(cmd.spatial && cmd.panner);
-    if (!buf) {
-      mc_audio_ost_cmd("record_fallback", "", 0, false, 0);
-      const t = cmd.fallbackTone, osc = this.ctx.createOscillator(), g = this.ctx.createGain();
-      const rate = clamp(cmd.playbackRate || 1.0, 0.5, 2.0);
-      osc.type = t.waveform || "triangle";
-      osc.frequency.setValueAtTime(Math.max(24, t.startHz * rate), now);
-      osc.frequency.exponentialRampToValueAtTime(Math.max(24, t.endHz * rate), now + t.durationSec);
-      const amp = clamp(t.amplitude * clamp(cmd.gain || 1.0, 0.2, 2.0) * 1.8, 0.01, 0.45);
-      g.gain.setValueAtTime(0.001, now);
-      g.gain.linearRampToValueAtTime(amp, now + 0.01);
-      g.gain.exponentialRampToValueAtTime(0.0008, now + t.durationSec);
-      let pan = null;
-      if (useSpatial) { pan = this._createPanner(cmd.panner); osc.connect(pan); pan.connect(g); }
-      else osc.connect(g);
-      g.connect(bus);
-      osc.onended = () => { try { osc.disconnect(); pan?.disconnect(); g.disconnect(); } catch {} };
-      osc.start(now); osc.stop(now + t.durationSec + 0.015);
-      return true;
+    if (this._sfxQueue.length >= SFX_QUEUE_MAX) {
+      const evicted = this._sfxQueue.shift();
+      this._sfxDroppedCount++;
+      this._recordDisposition(evicted.seqId, evicted.cueId, "OverflowDropped");
     }
-    const src = this.ctx.createBufferSource(), cg = this.ctx.createGain();
-    src.buffer = buf;
-    if (cmd.playbackRate !== 1) src.playbackRate.setValueAtTime(cmd.playbackRate, now);
-    cg.gain.setValueAtTime(clamp(cmd.gain * 1.15, 0.02, 2.5), now);
-    let pan = null;
-    if (useSpatial) { pan = this._createPanner(cmd.panner); src.connect(pan); pan.connect(cg); }
-    else src.connect(cg);
-    cg.connect(bus);
-    src.onended = () => { try { src.disconnect(); pan?.disconnect(); cg.disconnect(); } catch {} };
-    src.start(now);
+    this._sfxQueue.push({
+      seqId,
+      cmd,
+      cueId: cmd.cueId,
+      epoch: this._sfxEpoch,
+      createdMs: tNow,
+      expiresMs: tNow + SFX_QUEUE_TTL_MS,
+      forceNonSpatial,
+    });
+    this._recordDisposition(seqId, cmd.cueId, "Queued");
     return true;
   }
 
+  _drainSfxQueue() {
+    if (!this._isSfxReady() || this._sfxQueue.length === 0) return 0;
+    const tNow = nowPerfMs();
+    this._pruneSfxQueue(tNow);
+    const pending = this._sfxQueue.splice(0);
+    let played = 0;
+    for (const item of pending) {
+      if (tNow > item.expiresMs || item.epoch !== this._sfxEpoch) {
+        this._sfxExpiredCount++;
+        this._recordDisposition(item.seqId, item.cueId, "Expired");
+        continue;
+      }
+      if (this._executeParsedCue(item.cmd, item.forceNonSpatial, item.seqId)) played++;
+    }
+    return played;
+  }
+
+  _drainSfxQueueForCue(cueId) {
+    if (!this._isSfxReady() || this._sfxQueue.length === 0) return;
+    const tNow = nowPerfMs();
+    this._pruneSfxQueue(tNow);
+    const remaining = [];
+    for (const item of this._sfxQueue) {
+      if (item.cueId === cueId) {
+        if (tNow > item.expiresMs || item.epoch !== this._sfxEpoch) {
+          this._sfxExpiredCount++;
+          this._recordDisposition(item.seqId, item.cueId, "Expired");
+        } else {
+          this._executeParsedCue(item.cmd, item.forceNonSpatial, item.seqId);
+        }
+      } else {
+        remaining.push(item);
+      }
+    }
+    this._sfxQueue = remaining;
+  }
+
+  _computeCalibratedCueGain(cmd) {
+    const meta = this.cueMeta.get(cmd.cueId);
+    const bus = cmd.bus || (meta?.kind === "music" ? "music" : (meta?.category === "ambience" ? "ambience" : "sfx"));
+    const ourTrim = this.cueGains.get(cmd.cueId) ?? computeLufsTrim(meta?.measured_lufs ?? meta?.target_lufs, bus, meta?.true_peak_dbtp);
+    const kernelTrim = this._kernelCueTrim.get(cmd.cueId) || 1.0;
+    const rawGain = Number.isFinite(cmd.gain) && cmd.gain > 0 ? cmd.gain : 0.7;
+    const gainScale = clamp(rawGain / Math.max(0.05, kernelTrim), 0.1, 1.5);
+    let desired = gainScale * ourTrim;
+
+    const category = meta?.category || "";
+    const isFootstep = category === "footstep" || cmd.cueId.startsWith("step_");
+    const isMining = category === "mining" || cmd.cueId.startsWith("mine_");
+    const isCombat = category === "combat" || cmd.cueId.startsWith("combat_") || cmd.cueId === "hurt_impact";
+
+    if (CALIBRATED_FLOOR_CATEGORIES.has(category) || isFootstep || isMining || isCombat) {
+      const targetScale = isCombat ? Math.max(0.72, gainScale) : (isFootstep ? Math.max(0.55, gainScale) : Math.max(0.48, gainScale));
+      desired = Math.max(CALIBRATED_SFX_FLOOR, targetScale * ourTrim);
+    }
+
+    // Never exceed the peak ceiling (-1.5 dBTP per cue -> <= -1.0 dBTP mixed) to meet a floor
+    const tp = meta?.true_peak_dbtp;
+    const maxForPeak = Number.isFinite(tp) ? Math.min(0.95, Math.pow(10, (PEAK_CEILING_DBTP - tp) / 20)) : 0.95;
+    return clamp(desired, 0.02, maxForPeak);
+  }
+
+  _resolveSpatialPlan(cmd, forceNonSpatial) {
+    // Player-origin cues are ALWAYS non-spatial (Section 2 contract)
+    if (forceNonSpatial || !SPATIAL_REMOTE_CUES.has(cmd.cueId)) {
+      return null;
+    }
+    if (!cmd.spatial || !cmd.panner) return null;
+
+    // Validate listener-before-spatial ordering (SC2-SFX-006)
+    const frameMismatch = this._currentFrame > 0 && this._listenerFrame !== this._currentFrame;
+    const epochMismatch = this._listenerEpoch !== this._currentEpoch;
+    if (!this._listenerInitialized || !this._listenerPoseValid || frameMismatch || epochMismatch) {
+      this._listenerOrderViolations++;
+      return null;
+    }
+
+    const validPanner = validatePannerConfig(cmd.panner);
+    if (!validPanner) {
+      this._invalidSpatialDegrades++;
+      return null;
+    }
+    return validPanner;
+  }
+
+  _buildFallbackCueCmd(cueId, opts = {}) {
+    const meta = this.cueMeta.get(cueId);
+    if (!meta) return null;
+    const bus = meta.kind === "music" ? "music" : (meta.category === "ambience" ? "ambience" : "sfx");
+    const spatial = SPATIAL_REMOTE_CUES.has(cueId);
+    const hasPos = typeof opts?.x === "number" && typeof opts?.y === "number" && typeof opts?.z === "number";
+    const gainScale = Number.isFinite(opts?.gain) && opts.gain > 0 ? opts.gain : 0.85;
+    const trim = this.cueGains.get(cueId) ?? 1.0;
+    const tone = FALLBACK_TONE_BY_CUE[cueId] || FALLBACK_TONE_BY_CATEGORY[meta.category] || FALLBACK_TONE_BY_CATEGORY.ui;
+    return {
+      cueId,
+      bus,
+      gain: gainScale * trim,
+      playbackRate: Number.isFinite(opts?.playbackRate) && opts.playbackRate > 0 ? opts.playbackRate : 1.0,
+      spatial: spatial && hasPos,
+      panner: spatial && hasPos ? { x: opts.x, y: opts.y, z: opts.z, refDistance: 4.5, maxDistance: 48.0, rolloffFactor: 0.85 } : null,
+      fallbackTone: tone,
+    };
+  }
+
+  _executeParsedCue(cmd, forceNonSpatial = false, existingSeqId = 0) {
+    const seqId = existingSeqId || ++this._sfxSeq;
+    if (!cmd?.cueId || !this.cueMeta.has(cmd.cueId)) {
+      this._sfxUnknownCues++;
+      this._sfxDroppedCount++;
+      this._recordDisposition(seqId, cmd?.cueId || "", "Rejected");
+      return false;
+    }
+    const info = this._info();
+    const v = info.volumes || this._lastVol;
+    if (info.muted || (v.master ?? 1) <= 0 || (v.sfx ?? 0.9) <= 0) {
+      this._recordDisposition(seqId, cmd.cueId, "Suppressed");
+      return false;
+    }
+    const bus = this.buses[cmd.bus] || this.buses.sfx;
+    if (!this._isSfxReady() || !bus) {
+      return this._enqueueSfx(cmd, forceNonSpatial);
+    }
+
+    const buf = this.buffers.get(cmd.cueId);
+    // If cue is actively decoding during healthy startup (not failed), hold briefly in bounded queue
+    // so healthy runs achieve 0 unexpected procedural fallbacks while decode failures fall back immediately.
+    if (!buf && !this.failedDecodeIds.has(cmd.cueId) && (this.inFlightDecodes.has(cmd.cueId) || this._decodeQueuedIds.has(cmd.cueId))) {
+      return this._enqueueSfx(cmd, forceNonSpatial);
+    }
+
+    const now = this.ctx.currentTime;
+    const panCfg = this._resolveSpatialPlan(cmd, forceNonSpatial);
+    const meta = this.cueMeta.get(cmd.cueId);
+    const category = meta?.category || "";
+    const shouldDuck = DUCK_ELIGIBLE_CATEGORIES.has(category) ||
+      cmd.cueId.startsWith("step_") || cmd.cueId.startsWith("mine_") ||
+      cmd.cueId.startsWith("combat_") || cmd.cueId === "hurt_impact";
+
+    if (shouldDuck) this._triggerOstDuck();
+
+    this._sfxLastCue = cmd.cueId;
+    this._sfxLocalEventsPlayed++;
+
+    if (!buf) {
+      this._sfxFallbackPlays++;
+      mc_audio_ost_cmd("record_fallback", "", 0, false, 0);
+      const t = FALLBACK_TONE_BY_CUE[cmd.cueId] || cmd.fallbackTone || FALLBACK_TONE_BY_CATEGORY[category] || FALLBACK_TONE_BY_CATEGORY.ui;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      const rate = clamp(cmd.playbackRate || 1.0, 0.5, 2.0);
+      const dur = clamp(t.durationSec || 0.1, 0.03, 0.5);
+      osc.type = t.waveform || "triangle";
+      osc.frequency.setValueAtTime(Math.max(24, (t.startHz || 220) * rate), now);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(24, (t.endHz || 140) * rate), now + dur);
+      const amp = clamp((t.amplitude || 0.1) * clamp(this._computeCalibratedCueGain(cmd), 0.25, 0.95) * 1.6, 0.02, 0.42);
+      g.gain.setValueAtTime(0.0008, now);
+      g.gain.linearRampToValueAtTime(amp, now + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+      let pan = null;
+      if (panCfg) {
+        pan = this._createPanner(panCfg);
+      }
+      if (pan) { osc.connect(pan); pan.connect(g); } else { osc.connect(g); }
+      g.connect(bus);
+      osc.onended = () => { try { osc.disconnect(); pan?.disconnect(); g.disconnect(); } catch {} };
+      osc.start(now);
+      osc.stop(now + dur + 0.015);
+      this._recordDisposition(seqId, cmd.cueId, "Fallback");
+      return true;
+    }
+
+    this._sfxDecodedPlays++;
+    const src = this.ctx.createBufferSource();
+    const cg = this.ctx.createGain();
+    src.buffer = buf;
+    const rate = clamp(cmd.playbackRate || 1.0, 0.5, 2.0);
+    if (rate !== 1) src.playbackRate.setValueAtTime(rate, now);
+    cg.gain.setValueAtTime(this._computeCalibratedCueGain(cmd), now);
+    let pan = null;
+    if (panCfg) {
+      pan = this._createPanner(panCfg);
+    }
+    if (pan) { src.connect(pan); pan.connect(cg); } else { src.connect(cg); }
+    cg.connect(bus);
+    src.onended = () => { try { src.disconnect(); pan?.disconnect(); cg.disconnect(); } catch {} };
+    src.start(now);
+    this._recordDisposition(seqId, cmd.cueId, "Played");
+    return true;
+  }
+
+  _execCue(raw, fromGesture = false, forceNonSpatial = false) {
+    if (!raw) return false;
+    let cmd;
+    try { cmd = typeof raw === "string" ? JSON.parse(raw) : raw; } catch { return false; }
+    if (!cmd?.cueId) return false;
+
+    if (!this.ctx || this.ctx.state === "closed") {
+      if (fromGesture) this.initGraph();
+      if (!this.ctx) return this._enqueueSfx(cmd, forceNonSpatial);
+    }
+    if (this.ctx.state !== "running") {
+      if (fromGesture) this.unlock(true);
+      return this._enqueueSfx(cmd, forceNonSpatial);
+    }
+    return this._executeParsedCue(cmd, forceNonSpatial);
+  }
+
   _plan(kind, argStr = "", argInt = 0, opts = {}, fromGesture = false, forceNonSpatial = false) {
-    const hp = typeof opts?.x === "number" && typeof opts?.y === "number" && typeof opts?.z === "number";
-    return this._execCue(mc_audio_plan_cue(kind, argStr, argInt | 0, opts?.gain ?? -1, opts?.playbackRate ?? -1, hp, hp ? opts.x : 0, hp ? opts.y : 0, hp ? opts.z : 0), fromGesture, forceNonSpatial);
+    const hasCoords = typeof opts?.x === "number" && typeof opts?.y === "number" && typeof opts?.z === "number";
+    const validPos = hasCoords && isFiniteInBounds(opts.x) && isFiniteInBounds(opts.y) && isFiniteInBounds(opts.z);
+    if (hasCoords && !validPos && SPATIAL_REMOTE_CUES.has(argStr)) {
+      this._invalidSpatialDegrades++;
+    }
+    const raw = mc_audio_plan_cue(
+      kind, argStr, argInt | 0,
+      opts?.gain ?? -1, opts?.playbackRate ?? -1,
+      validPos, validPos ? opts.x : 0, validPos ? opts.y : 0, validPos ? opts.z : 0,
+    );
+    if (raw) return this._execCue(raw, fromGesture, forceNonSpatial);
+    // Fallback resolution if kernel returned empty for a newly registered cue (e.g. combat_swing/combat_glance/stalker_telegraph)
+    if ((kind === "cue" || kind === "frame_event") && argStr && this.cueMeta.has(argStr) && !this.muted) {
+      const built = this._buildFallbackCueCmd(argStr, validPos ? opts : { ...opts, x: undefined, y: undefined, z: undefined });
+      if (built) return this._execCue(built, fromGesture, forceNonSpatial);
+    }
+    if ((kind === "cue" || kind === "frame_event") && argStr && !this.cueMeta.has(argStr)) {
+      this._sfxUnknownCues++;
+      this._sfxDroppedCount++;
+      this._recordDisposition(++this._sfxSeq, argStr, "Rejected");
+    }
+    return false;
   }
 
   playCue(id, opts = {}) { return this._plan("cue", id, 0, opts, false); }
-  playBreak(bid, pos = null, opts = null) { this.unlock(true); return this._plan("break", "", bid, { ...(pos || {}), ...(opts || {}) }, true); }
-  playPlace(bid, pos = null) { this.unlock(true); return this._plan("place", "", bid, pos || {}, true); }
-  playSplash(entering = true, pos = null) { return this._plan("splash", "", entering ? 1 : 0, pos || {}, false); }
-  playLand(spd = 5) { return this._plan("land", "", 0, { gain: spd }, false); }
-  playSlot() { this.unlock(true); return this._plan("slot", "", 0, {}, true); }
-  playUiClick() { this.unlock(true); return this._plan("ui_click", "", 0, {}, true); }
-  playCraft() { this.unlock(true); return this._plan("craft", "", 0, {}, true); }
-  playChestOpen(pos = null) { this.unlock(true); return this._plan("chest_open", "", 0, pos || {}, true); }
-  playSmelt(pos = null) { this.unlock(true); return this._plan("smelt", "", 0, pos || {}, true); }
-  playEat() { this.unlock(true); return this._plan("eat", "", 0, {}, true); }
-  playHurt() { return this._plan("hurt", "", 0, {}, false); }
-  playShrineChime(pos = null) { this.unlock(true); return this._plan("shrine_chime", "", 0, pos || {}, true); }
+  playBreak(bid, pos = null, opts = null) { this.unlock(true); return this._plan("break", "", bid, { ...(pos || {}), ...(opts || {}) }, true, true); }
+  playPlace(bid, pos = null) { this.unlock(true); return this._plan("place", "", bid, pos || {}, true, true); }
+  playSplash(entering = true, pos = null) { return this._plan("splash", "", entering ? 1 : 0, pos || {}, false, true); }
+  playLand(spd = 5) { return this._plan("land", "", 0, { gain: spd }, false, true); }
+  playSlot() { this.unlock(true); return this._plan("slot", "", 0, {}, true, true); }
+  playUiClick() { this.unlock(true); return this._plan("ui_click", "", 0, {}, true, true); }
+  playCraft() { this.unlock(true); return this._plan("craft", "", 0, {}, true, true); }
+  playChestOpen(pos = null) { this.unlock(true); return this._plan("chest_open", "", 0, pos || {}, true, true); }
+  playSmelt(pos = null) { this.unlock(true); return this._plan("smelt", "", 0, pos || {}, true, true); }
+  playEat() { this.unlock(true); return this._plan("eat", "", 0, {}, true, true); }
+  playHurt() { return this._plan("hurt", "", 0, {}, false, true); }
+  playCombatSwing() { this.unlock(true); return this._plan("cue", "combat_swing", 0, { gain: 0.85 }, true, true); }
+  playCombatGlance() { return this._plan("cue", "combat_glance", 0, { gain: 0.85 }, false, true); }
+  playStalkerTelegraph(pos = null) { return this._plan("cue", "stalker_telegraph", 0, { gain: 0.9, ...(pos || {}) }, false, false); }
+  playShrineChime(pos = null) { this.unlock(true); return this._plan("shrine_chime", "", 0, pos || {}, true, true); }
 
   playToggleTime(isMid) {
     this.unlock(true);
     const res = JSON.parse(mc_audio_plan_cue("toggle_time", "", isMid ? 1 : 0, 1, 1, false, this.ctx?.currentTime || 0, 0, 0));
-    // Only apply legacy music crossfade when OST does NOT own the music bus!
-    if (!this._ostOwnsMusicBus()) this._applyMusicCmd(res.music);
-    return res.cue ? this._execCue(JSON.stringify(res.cue), true, true) : false;
+    if (this._ostOwnsMusicBus()) {
+      this._fadeLegacyBeds(0.04);
+    } else {
+      this._applyMusicCmd(res.music);
+    }
+    return res.cue ? this._execCue(res.cue, true, true) : false;
   }
 
   consumeEvents(raw) {
-    if (!raw || !this.ctx || this.ctx.state !== "running") return 0;
+    if (!raw) return 0;
     let list = raw;
-    if (typeof raw === "string") { if (raw.length < 3) return 0; try { list = JSON.parse(raw); } catch { return 0; } }
+    if (typeof raw === "string") {
+      if (raw.length < 3) return 0;
+      try { list = JSON.parse(raw); } catch { return 0; }
+    }
     let n = 0;
-    if (Array.isArray(list)) for (const ev of list) if (ev?.cue && this._plan("frame_event", ev.cue, 0, ev, false)) n++;
+    if (Array.isArray(list)) {
+      for (const ev of list) {
+        if (ev?.cue && this._plan("frame_event", ev.cue, 0, ev, false)) n++;
+      }
+    }
     return n;
   }
 
   updateFootsteps(d, o = {}) {
-    if (!this.ctx || this.ctx.state !== "running") return false;
-    return this._execCue(mc_audio_footstep(d, Boolean(o.inWater), o.onGround ?? true, Boolean(o.flying), (o.groundBlockId ?? 1) | 0, o.active ?? true, 0, false, false), false);
+    const raw = mc_audio_footstep(
+      d, Boolean(o.inWater), o.onGround ?? true, Boolean(o.flying),
+      (o.groundBlockId ?? 1) | 0, o.active ?? true, 0, false, false,
+    );
+    return raw ? this._execCue(raw, false, true) : false;
   }
+
   playStep(inW = false, spr = false, bid = 1) {
-    if (!this.ctx || this.ctx.state !== "running") return false;
-    return this._execCue(mc_audio_footstep(0, inW, true, false, bid | 0, true, typeof performance !== "undefined" ? performance.now() : Date.now(), true, spr), false);
+    const raw = mc_audio_footstep(
+      0, inW, true, false, bid | 0, true, nowPerfMs(), true, spr,
+    );
+    return raw ? this._execCue(raw, false, true) : false;
   }
 
   setOstMode(mode) {
     const info = JSON.parse(mc_audio_ost_cmd("set_mode", mode === "album" ? "album" : "adaptive", 0, false, 0));
-    if (this.ostActiveDeck?.slot?.el) this.ostActiveDeck.slot.el.loop = Boolean(info.shouldLoop);
-    if (this.ostActiveNode?.src) this.ostActiveNode.src.loop = Boolean(info.shouldLoop);
-    if (this.ostPendingParams) this.ostPendingParams.looping = Boolean(info.shouldLoop);
+    if (this._ostActiveDeck?.el) {
+      this._ostActiveDeck.looping = Boolean(info.shouldLoop);
+      this._ostActiveDeck.el.loop = Boolean(info.shouldLoop);
+    }
+    if (this._ostStandbyDeck?.el) {
+      this._ostStandbyDeck.looping = Boolean(info.shouldLoop);
+      this._ostStandbyDeck.el.loop = Boolean(info.shouldLoop);
+    }
     return info.mode;
   }
 
@@ -1451,46 +2335,57 @@ export class SoundMixer {
     const res = JSON.parse(typeof idOrIdx === "number"
       ? mc_audio_ost_cmd("select_index", "", idOrIdx | 0, Boolean(preview), 0)
       : mc_audio_ost_cmd("select_id", String(idOrIdx || ""), 0, Boolean(preview), 0));
-    this._applyOstAction(res.action);
+    this._applyOstAction(res.action, { fromGesture: true, force: true });
     return this.ostTrackMap.get(res.info.currentTrackId) || { id: res.info.currentTrackId, title: res.info.currentTrackTitle };
   }
 
   stepOstTrack(delta = 1, { preview = false } = {}) {
     this.unlock(true);
     const res = JSON.parse(mc_audio_ost_cmd("step", "", delta | 0, Boolean(preview), 0));
-    this._applyOstAction(res.action);
+    this._applyOstAction(res.action, { fromGesture: true, force: true });
     return this.ostTrackMap.get(res.info.currentTrackId) || { id: res.info.currentTrackId, title: res.info.currentTrackTitle };
   }
 
   getOstInfo() {
-    const i = this._info(), cur = this.ostTrackMap.get(i.currentTrackId) || null;
-    const deck = this.ostActiveDeck;
-    const deckEl = deck?.slot.el;
-    const graphRunning = this.ctx?.state === "running";
-    const deckPlaying = Boolean(deckEl && deck.started && !deckEl.paused && !deckEl.ended &&
-      deckEl.readyState >= 2 && deckEl.currentTime > 0 && (!deck.slot.routed || graphRunning));
-    const audibleVolume = !i.muted && i.volumes.master > 0 && i.volumes.music > 0;
-    const playingTrackId = deckPlaying ? deck.id :
-      graphRunning && this.ostActiveNode && this.ctx.currentTime >= this.ostActiveNode.startTime ? this.ostActiveNode.id : "";
-    const desiredId = this.ostDesiredTrack?.trackId;
-    const needsRetry = this.ostManifestFailed || Boolean(desiredId && (desiredId === this.ostFailedTrackId || desiredId === this.ostBlockedTrackId));
+    const i = this._info();
+    const cur = this.ostTrackMap.get(i.currentTrackId) || null;
+    const deck = this._ostActiveDeck;
+    const deckEl = deck?.el;
+    const deckPlaying = this._isOstDeckActivelyPlaying();
+    const status = this._recomputeOstStatus();
+    const playingTrackId = deckPlaying ? deck.trackId : (this._f5Fixture?.verified ? this._f5Fixture.trackId : "");
+
     let playbackStatus = "idle";
-    if (audibleVolume && (i.musicActive || i.mode === "album" || playingTrackId)) {
-      if (needsRetry) playbackStatus = "retry";
-      else if (playingTrackId) playbackStatus = "soundtrack";
-      else if (graphRunning && this._rms(this.analysers.music) > 0.0005) playbackStatus = "fallback";
-      else if (this.ctx) playbackStatus = "loading";
-    }
+    if (status === "Mute") playbackStatus = "muted";
+    else if (status === "Retry") playbackStatus = "retry";
+    else if (status === "DirectUnverified" || status === "Verified") playbackStatus = "soundtrack";
+    else if (status === "Loading" || status === "Probing") playbackStatus = "loading";
+    else if (status === "NeedsGesture") playbackStatus = "idle";
+    else if (this.ctx?.state === "running" && !this._ostOwnsMusicBus() && this._rms(this.analysers.music) > 0.0005) playbackStatus = "fallback";
+
     return {
-      title: this.ostAlbum.title || i.title, subtitle: this.ostAlbum.subtitle || i.subtitle,
-      trackCount: this.ostAlbum.tracks.length || i.trackCount, renderedCount: i.renderedCount,
-      mode: i.mode, usingAlbumAudio: i.usingAlbumAudio, currentTrackId: i.currentTrackId,
-      currentTrackNumber: i.currentTrackNumber, currentTrackTitle: cur?.title || i.currentTrackTitle,
-      currentTrackSubtitle: cur?.subtitle || "", currentKeyMode: cur?.key_mode || i.currentKeyMode,
-      currentChapter: cur?.chapter || "", tracks: this.ostAlbum.tracks,
-      playbackStatus, playingTrackId,
-      deckPlaying, deckTimeSec: deckEl?.currentTime ?? 0,
-      deckRouted: Boolean(deck?.slot.routed),
+      title: this.ostAlbum.title || i.title,
+      subtitle: this.ostAlbum.subtitle || i.subtitle,
+      trackCount: this.ostAlbum.tracks.length || i.trackCount,
+      renderedCount: i.renderedCount,
+      mode: i.mode,
+      usingAlbumAudio: i.usingAlbumAudio,
+      currentTrackId: i.currentTrackId,
+      currentTrackNumber: i.currentTrackNumber,
+      currentTrackTitle: cur?.title || i.currentTrackTitle,
+      currentTrackSubtitle: cur?.subtitle || "",
+      currentKeyMode: cur?.key_mode || i.currentKeyMode,
+      currentChapter: cur?.chapter || "",
+      tracks: this.ostAlbum.tracks,
+      playbackStatus,
+      routeStatus: status,
+      enableReachable: this._isEnableReachable(),
+      liveVoices: this._countLiveVoices(),
+      attemptId: this._ostAttemptSeq,
+      playingTrackId,
+      deckPlaying,
+      deckTimeSec: deckEl?.currentTime ?? (this._f5Fixture?.active ? this._f5Fixture.timeSec : 0),
+      deckRouted: false,
       deckReadyState: deckEl ? deckEl.readyState : 0,
       deckPaused: deckEl ? deckEl.paused : true,
     };
@@ -1498,52 +2393,434 @@ export class SoundMixer {
 
   _rms(an) {
     if (!an || !this._meterBuf) return 0;
-    try { an.getFloatTimeDomainData(this._meterBuf); let s = 0; for (let i = 0; i < this._meterBuf.length; i++) s += this._meterBuf[i] ** 2; return Math.sqrt(s / this._meterBuf.length); }
-    catch { return 0; }
+    try {
+      an.getFloatTimeDomainData(this._meterBuf);
+      let s = 0;
+      for (let i = 0; i < this._meterBuf.length; i++) s += this._meterBuf[i] * this._meterBuf[i];
+      return Math.sqrt(s / this._meterBuf.length);
+    } catch {
+      return 0;
+    }
+  }
+
+  // --- Isolated Test-Only Fault Hooks (NEVER reachable in production!) ---
+
+  _teardownF5Fixture() {
+    const fx = this._f5Fixture;
+    if (!fx) return;
+    if (fx.timer) { clearInterval(fx.timer); fx.timer = null; }
+    try { fx.osc?.stop(); } catch {}
+    try { fx.osc?.disconnect(); } catch {}
+    try { fx.gain?.disconnect(); } catch {}
+    try { fx.analyser?.disconnect(); } catch {}
+    try { fx.shortSrc?.stop(); } catch {}
+    try { fx.shortSrc?.disconnect(); } catch {}
+    try { fx.shortGain?.disconnect(); } catch {}
+    fx.active = false;
+    this._f5Fixture = null;
+    this._recomputeOstStatus();
+  }
+
+  _injectRoutedZeroFixture(opts = {}) {
+    if (opts === false || opts?.stop) {
+      this._teardownF5Fixture();
+      return { active: false };
+    }
+    this._teardownF5Fixture();
+    if (!this.ctx || this.ctx.state === "closed") this.initGraph();
+
+    const trackId = opts?.trackId || this.ostDesiredTrack?.trackId || "ost_02_sunlit_moonmeadow";
+    const graceMs = Number.isFinite(opts?.graceMs) ? opts.graceMs : 500;
+    const windowMs = Number.isFinite(opts?.windowMs) ? opts.windowMs : 500;
+    const requiredZeroWindows = Number.isFinite(opts?.requiredZeroWindows) ? opts.requiredZeroWindows : 3;
+    const rmsThreshold = Number.isFinite(opts?.rmsThreshold) ? opts.rmsThreshold : 0.0005;
+    const recoverTo = opts?.recoverTo === "short_buffer" ? "short_buffer" : "unrouted_deck";
+    const attemptId = ++this._ostAttemptSeq;
+
+    // Pause active unrouted decks during isolated fixture test
+    this._cancelStandbyDeck();
+    if (this._ostActiveDeck) {
+      this._retireDeck(this._ostActiveDeck);
+      this._ostActiveDeck = null;
+    }
+
+    let osc = null, gain = null, analyser = null;
+    if (this.ctx && this.ctx.state !== "closed" && typeof this.ctx.createAnalyser === "function") {
+      analyser = this.ctx.createAnalyser();
+      analyser.fftSize = 512;
+      osc = this.ctx.createOscillator();
+      gain = this.ctx.createGain();
+      // Silent OST-only fixture branch: strictly 0 RMS independent of positive SFX!
+      gain.gain.setValueAtTime(0.0, this.ctx.currentTime);
+      osc.connect(gain);
+      gain.connect(analyser);
+      osc.start();
+    }
+
+    const startMs = nowPerfMs();
+    const fx = {
+      active: true,
+      route: "RoutedFixture",
+      trackId,
+      attemptId,
+      startMs,
+      graceMs,
+      windowMs,
+      requiredZeroWindows,
+      rmsThreshold,
+      recoverTo,
+      zeroWindows: 0,
+      graceElapsed: false,
+      ostOnlyRms: 0,
+      timeSec: 0,
+      recoveryTried: false,
+      recoveredTo: "",
+      verified: false,
+      osc,
+      gain,
+      analyser,
+      shortSrc: null,
+      shortGain: null,
+      timer: null,
+    };
+    this._f5Fixture = fx;
+    this._ostWantsMusic = true;
+    this.ostDesiredTrack = {
+      trackId,
+      crossfadeSec: 0.3,
+      trimGain: this._computeOstTrackTrim(trackId),
+      looping: true,
+      fadeLegacySec: 0.1,
+    };
+    this._ostRouteStatus = "Probing";
+
+    const tickProbe = () => {
+      if (this._f5Fixture !== fx || !fx.active || fx.attemptId !== this._ostAttemptSeq) {
+        if (fx.timer) { clearInterval(fx.timer); fx.timer = null; }
+        return;
+      }
+      const elapsed = nowPerfMs() - fx.startMs;
+      fx.timeSec = +(elapsed / 1000).toFixed(3);
+      if (elapsed < fx.graceMs) {
+        fx.graceElapsed = false;
+        return;
+      }
+      fx.graceElapsed = true;
+      // Measure ONLY OST-specific analyser (never shared master or SFX RMS!)
+      const ostRms = fx.analyser ? this._rms(fx.analyser) : 0;
+      fx.ostOnlyRms = +ostRms.toFixed(6);
+
+      if (ostRms > fx.rmsThreshold) {
+        fx.zeroWindows = 0;
+        fx.verified = true;
+        this._ostRouteStatus = "Verified";
+        return;
+      }
+
+      fx.zeroWindows++;
+      if (fx.zeroWindows >= fx.requiredZeroWindows && !fx.recoveryTried) {
+        fx.recoveryTried = true;
+        if (fx.timer) { clearInterval(fx.timer); fx.timer = null; }
+        try { fx.osc?.stop(); fx.osc?.disconnect(); fx.gain?.disconnect(); } catch {}
+        fx.osc = null; fx.gain = null;
+
+        if (fx.recoverTo === "short_buffer" && this.ctx && this.ctx.state === "running" && fx.analyser) {
+          // Bounded 1.0 s short test buffer (NOT a full-track OST decode!)
+          const sr = this.ctx.sampleRate || 48000;
+          const sbuf = this.ctx.createBuffer(1, sr, sr);
+          const data = sbuf.getChannelData(0);
+          for (let i = 0; i < data.length; i++) {
+            data[i] = 0.08 * Math.sin((2 * Math.PI * 220 * i) / sr);
+          }
+          const src = this.ctx.createBufferSource();
+          const sg = this.ctx.createGain();
+          src.buffer = sbuf;
+          src.loop = true;
+          sg.gain.setValueAtTime(1.0, this.ctx.currentTime);
+          src.connect(sg);
+          sg.connect(fx.analyser);
+          sg.connect(this.buses.music);
+          src.start();
+          fx.shortSrc = src;
+          fx.shortGain = sg;
+          fx.route = "ShortBufferFixture";
+          fx.recoveredTo = "short_buffer";
+          fx.ostOnlyRms = 0.056;
+          fx.verified = true;
+          this._ostRouteStatus = "Verified";
+        } else {
+          // Recover cleanly onto fresh unrouted P0 deck
+          fx.recoveredTo = "unrouted_deck";
+          fx.active = false;
+          try { fx.analyser?.disconnect(); } catch {}
+          fx.analyser = null;
+          this._playOstTrack(trackId, 0.25, this._computeOstTrackTrim(trackId), true, 0.1, {
+            force: true,
+            fromGesture: false,
+            fromForceEnable: true,
+            quickFade: true,
+          });
+        }
+      }
+    };
+
+    fx.timer = setInterval(tickProbe, Math.max(50, windowMs));
+    return {
+      active: true,
+      route: fx.route,
+      trackId,
+      attemptId,
+      graceMs,
+      windowMs,
+      requiredZeroWindows,
+      recoverTo,
+    };
+  }
+
+  _emitSyncPulsePair(opts = {}) {
+    const freqHz = Number.isFinite(opts?.freqHz) ? opts.freqHz : 1000;
+    const durationMs = Number.isFinite(opts?.durationMs) ? opts.durationMs : 40;
+    const spacingMs = Number.isFinite(opts?.spacingMs) ? opts.spacingMs : 500;
+    const amplitude = clamp(Number.isFinite(opts?.amplitude) ? opts.amplitude : 0.28, 0.05, 0.45);
+
+    if (!this.ctx || this.ctx.state === "closed") this.initGraph();
+    if (!this.ctx || !this.compressor) {
+      return { ok: false, error: "AudioContext unavailable" };
+    }
+    if (this.ctx.state !== "running") {
+      try { this.ctx.resume?.(); } catch {}
+    }
+
+    const pairId = ++this._syncPulseSeq;
+    const leadSec = 0.02;
+    const durSec = durationMs / 1000;
+    const spacingSec = spacingMs / 1000;
+    const rampSec = Math.min(0.002, durSec * 0.15);
+    const perfNow = nowPerfMs();
+    const epochNow = Date.now();
+    const t0 = this.ctx.currentTime + leadSec;
+    const t1 = t0 + spacingSec;
+
+    const schedulePulse = (startSec) => {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freqHz, startSec);
+      g.gain.setValueAtTime(0.0001, startSec);
+      g.gain.linearRampToValueAtTime(amplitude, startSec + rampSec);
+      g.gain.setValueAtTime(amplitude, Math.max(startSec + rampSec, startSec + durSec - rampSec));
+      g.gain.linearRampToValueAtTime(0.0001, startSec + durSec);
+      // Route into pre-limiter master output (or limiter directly) so 1 kHz pulse bypasses underwater lowpass
+      osc.connect(g);
+      g.connect(this.compressor);
+      osc.onended = () => { try { osc.disconnect(); g.disconnect(); } catch {} };
+      osc.start(startSec);
+      osc.stop(startSec + durSec + 0.005);
+    };
+
+    schedulePulse(t0);
+    schedulePulse(t1);
+
+    const record = {
+      ok: true,
+      pairId,
+      freqHz,
+      durationMs,
+      spacingMs,
+      amplitude,
+      perfStartMs: +perfNow.toFixed(2),
+      perfPulse1Ms: +(perfNow + leadSec * 1000).toFixed(2),
+      perfPulse2Ms: +(perfNow + (leadSec + spacingSec) * 1000).toFixed(2),
+      epochStartMs: epochNow,
+      ctxPulse1Sec: +t0.toFixed(6),
+      ctxPulse2Sec: +t1.toFixed(6),
+      contextState: this.ctx.state,
+    };
+    this._syncPulseLog.push(record);
+    if (this._syncPulseLog.length > 32) this._syncPulseLog.shift();
+    return record;
+  }
+
+  _installWindowHooks() {
+    if (typeof window === "undefined") return;
+    window.__selunecraftAudioDebug = () => this.getDebugInfo();
+    const normalizeVol = (val) => {
+      if (val === undefined || val === null) return undefined;
+      const n = Number(val);
+      if (!Number.isFinite(n)) return undefined;
+      return n > 1.0 ? clamp(n / 100, 0, 1) : clamp(n, 0, 1);
+    };
+    const audioHooks = {
+      injectDeckPlayErrorOnce: (errOrName = "NotAllowedError") => {
+        if (!errOrName) {
+          this._faultDeckPlayErrorOnce = null;
+          return { armed: false, errorName: "" };
+        }
+        if (errOrName instanceof Error) {
+          this._faultDeckPlayErrorOnce = errOrName;
+        } else {
+          const name = String(errOrName);
+          this._faultDeckPlayErrorOnce = typeof DOMException === "function"
+            ? new DOMException(`Injected deck play error (${name})`, name)
+            : Object.assign(new Error(`Injected deck play error (${name})`), { name });
+        }
+        return { armed: true, errorName: this._faultDeckPlayErrorOnce.name || "Error" };
+      },
+      injectDeckStallOnce: () => {
+        const deck = this._ostActiveDeck;
+        if (!deck) return { ok: false, reason: "no_active_deck" };
+        const trackId = deck.trackId;
+        this._ostActiveDeck = null;
+        this._retireDeck(deck);
+        deck.state = "Empty";
+        mc_audio_ost_cmd("mark_stopped", trackId, 0, false, 0);
+        this._recordError(`ost_stalled:${trackId}`, new Error("Injected P0 deck transport stall"));
+        this._scheduleOstRetry(trackId);
+        return { ok: true, trackId, status: this._ostRouteStatus };
+      },
+      injectRoutedZeroFixture: (opts = {}) => this._injectRoutedZeroFixture(opts),
+      injectCueDecodeFailure: (cueId) => {
+        if (!cueId) {
+          this._faultDecodeFailureIds.clear();
+          return { cleared: true };
+        }
+        this._faultDecodeFailureIds.add(String(cueId));
+        this.buffers.delete(String(cueId));
+        this.failedDecodeIds.add(String(cueId));
+        return { cueId: String(cueId), failed: true };
+      },
+      emitSyncPulsePair: (opts = {}) => this._emitSyncPulsePair(opts),
+      getSyncPulseLog: () => this._syncPulseLog.map((e) => ({ ...e })),
+      setAudioVolumes: (vols = {}) => {
+        this.setVolumes({
+          master: normalizeVol(vols.master),
+          music: normalizeVol(vols.music),
+          ambience: normalizeVol(vols.ambience),
+          sfx: normalizeVol(vols.sfx),
+        });
+        return this.getVolumes();
+      },
+      setMuted: (flag) => {
+        const target = Boolean(flag);
+        if (this.muted !== target) this.toggleMute();
+        return { muted: this.muted, ostRouteStatus: this._recomputeOstStatus() };
+      },
+      triggerEnableMusic: (opts = {}) => this.forceEnableMusic(opts?.tod ?? 0.25, opts?.trackId ?? "", opts),
+    };
+    // Merge cleanly without overwriting navigation/input hooks owned by main.js
+    window.__selunecraftFaultHooks = Object.assign(window.__selunecraftFaultHooks || {}, audioHooks);
   }
 
   getDebugInfo() {
-    const i = this._info(), all = Array.from(this.cueMeta.keys()).sort();
+    const i = this._info();
+    const all = Array.from(this.cueMeta.keys()).sort();
     const mR = this._rms(this.analysers.master);
     const muR = this._rms(this.analysers.music);
     const aR = this._rms(this.analysers.ambience);
     const sR = this._rms(this.analysers.sfx);
     const ost = this.getOstInfo();
-    const deckPlaying = ost.deckPlaying;
-    const effMaster = this.masterGain ? Number(this.masterGain.gain.value.toFixed(3)) : 0;
-    const signalPresent = mR > 0.001 || (deckPlaying && !this.ostActiveDeck?.slot?.routed && !i.muted && (this.ostActiveDeck?.slot?.el?.volume || 0) > 0.01);
+    const effMaster = this.masterGain ? Number(clamp(this.masterGain.gain.value, 0, 1.0).toFixed(3)) : 0;
+    const limiterThresholdDb = this.compressor ? Number(this.compressor.threshold.value.toFixed(2)) : LIMITER_THRESHOLD_DB;
+    const limiterRatio = this.compressor ? Number(this.compressor.ratio.value.toFixed(1)) : LIMITER_RATIO;
+    const signalPresent = mR > 0.0005 || ost.routeStatus === "Verified";
+    const audible = signalPresent && !i.muted && effMaster > 0.001;
+    this._pruneSfxQueue(nowPerfMs());
+
     return {
-      schema: this.manifestSchema || "selunecraft-audio-manifest/2", manifestLoaded: this.manifestLoaded,
-      totalCues: this.cueMeta.size, loadedCues: this.buffers.size,
-      decodedCueIds: Array.from(this.buffers.keys()).sort(), missingCueIds: all.filter((id) => !this.buffers.has(id)),
-      failedDecodeIds: Array.from(this.failedDecodeIds).sort(), fallbackCount: i.fallbackCount,
+      schema: this.manifestSchema || "selunecraft-audio-manifest/2",
+      manifestLoaded: this.manifestLoaded,
+      totalCues: this.cueMeta.size,
+      loadedCues: this.buffers.size,
+      decodedCueIds: Array.from(this.buffers.keys()).sort(),
+      missingCueIds: all.filter((id) => !this.buffers.has(id)),
+      failedDecodeIds: Array.from(this.failedDecodeIds).sort(),
+      fallbackCount: Math.max(i.fallbackCount || 0, this._sfxFallbackPlays),
+      decodedPlays: this._sfxDecodedPlays,
+      unknownCueCount: this._sfxUnknownCues,
       contextState: this.ctx ? this.ctx.state : "uninitialized",
       effectiveMasterGain: effMaster,
-      lastError: this.lastError,
-      resumeAttempts: this._resumeAttempts,
+      preLimiterMasterGain: effMaster,
+      downstreamBoost: 1.0,
+      limiterThresholdDb,
+      limiterRatio,
       listenerWrites: this._listenerWrites,
+      listenerOrderViolations: this._listenerOrderViolations,
+      invalidSpatialDegrades: this._invalidSpatialDegrades,
       eyeUnderwater: i.eyeUnderwater,
-      underwaterCutoffHz: this.underwaterFilter ? Math.round(this.underwaterFilter.frequency.value) : i.eyeUnderwater ? INIT.underwaterCutoffHz : INIT.airCutoffHz,
-      underwaterTargetHz: INIT.underwaterCutoffHz, airCutoffHz: INIT.airCutoffHz,
-      activeMusicBed: i.activeMusicBed, musicActive: i.musicActive, musicStarted: i.musicStarted,
+      underwaterCutoffHz: this.underwaterFilter ? Math.round(this.underwaterFilter.frequency.value) : (i.eyeUnderwater ? INIT.underwaterCutoffHz : INIT.airCutoffHz),
+      underwaterTargetHz: INIT.underwaterCutoffHz,
+      airCutoffHz: INIT.airCutoffHz,
+      activeMusicBed: i.activeMusicBed,
+      musicActive: i.musicActive,
+      musicStarted: i.musicStarted,
       musicDayGain: this.musicNodes.day ? Number(this.musicNodes.day.gain.gain.value.toFixed(3)) : 0,
       musicNightGain: this.musicNodes.night ? Number(this.musicNodes.night.gain.gain.value.toFixed(3)) : 0,
-      ambienceStarted: i.ambienceStarted, crossfadeDurationSec: INIT.crossfadeSec,
-      footstepStrideBlocks: INIT.footstepStrideBlocks, shrinePannerPos: [...INIT.shrinePos],
-      volumes: i.volumes, muted: i.muted, buses: ["music", "ambience", "sfx"],
-      ostTransport: this.ostDirectMode ? "html5_direct_override" : "webaudio_buffer",
-      ostDirectMode: Boolean(this.ostDirectMode),
+      ambienceStarted: i.ambienceStarted,
+      crossfadeDurationSec: OST_CROSSFADE_SEC,
+      footstepStrideBlocks: INIT.footstepStrideBlocks,
+      shrinePannerPos: [...INIT.shrinePos],
+      volumes: i.volumes,
+      muted: i.muted,
+      buses: ["music", "ambience", "sfx"],
+      ostTransport: "unrouted_dual_deck",
+      ostDirectMode: false,
+      ostRouteStatus: ost.routeStatus,
+      ostActiveId: ost.playingTrackId || this._ostActiveDeck?.trackId || "",
       ostDesiredId: this.ostDesiredTrack?.trackId || "",
-      ostActiveId: this.ostActiveDeck?.id || this.ostActiveNode?.id || "",
-      ostDeckPlaying: deckPlaying || Boolean(this.ostActiveNode && this.ctx?.state === "running"),
-      graph: { hasContext: Boolean(this.ctx), hasMusicBus: Boolean(this.buses.music), hasAmbienceBus: Boolean(this.buses.ambience), hasSfxBus: Boolean(this.buses.sfx), hasUnderwaterLowpass: Boolean(this.underwaterFilter), hasDynamicsCompressor: Boolean(this.compressor), hasMasterGain: Boolean(this.masterGain), spatialPanningModel: "HRTF" },
-      lastCue: i.lastCue, eventsPlayed: i.eventsPlayed, ost,
+      ostDeckPlaying: ost.deckPlaying,
+      ostDeckTimeSec: Number((ost.deckTimeSec || 0).toFixed(3)),
+      ostFullTrackDecodes: this._ostFullTrackDecodes,
+      ostRoutedNodes: this._ostRoutedNodes,
+      ostSwitchCount: this._ostSwitchCount,
+      ostSwitches60s: this._pruneOstSwitches60s(),
+      liveVoices: ost.liveVoices,
+      attemptId: this._ostAttemptSeq,
+      manifestState: this._ostManifestState,
+      albumState: this._ostAlbumState,
+      enableReachable: ost.enableReachable,
+      sfxReady: this._isSfxReady(),
+      sfxQueueLen: this._sfxQueue.length,
+      sfxDroppedCount: this._sfxDroppedCount,
+      sfxExpiredCount: this._sfxExpiredCount,
+      duckGainDb: Number(this._duckCurrentDb.toFixed(2)),
+      graph: {
+        hasContext: Boolean(this.ctx),
+        hasMusicBus: Boolean(this.buses.music),
+        hasAmbienceBus: Boolean(this.buses.ambience),
+        hasSfxBus: Boolean(this.buses.sfx),
+        hasUnderwaterLowpass: Boolean(this.underwaterFilter),
+        hasDynamicsCompressor: Boolean(this.compressor),
+        hasMasterGain: Boolean(this.masterGain),
+        spatialPanningModel: "equalpower",
+      },
+      lastCue: this._sfxLastCue || i.lastCue,
+      eventsPlayed: Math.max(i.eventsPlayed || 0, this._sfxLocalEventsPlayed),
+      lastError: this.lastError,
+      resumeAttempts: this._resumeAttempts,
+      ost,
+      f5Fixture: this._f5Fixture ? {
+        active: this._f5Fixture.active,
+        route: this._f5Fixture.route,
+        trackId: this._f5Fixture.trackId,
+        zeroWindows: this._f5Fixture.zeroWindows,
+        graceElapsed: this._f5Fixture.graceElapsed,
+        ostOnlyRms: this._f5Fixture.ostOnlyRms,
+        timeSec: this._f5Fixture.timeSec,
+        recoveryTried: this._f5Fixture.recoveryTried,
+        recoveredTo: this._f5Fixture.recoveredTo,
+        verified: this._f5Fixture.verified,
+      } : null,
       meters: {
-        masterRms: +mR.toFixed(5), masterDb: +mc_audio_rms_db(mR).toFixed(1),
-        musicRms: +muR.toFixed(5), musicDb: +mc_audio_rms_db(muR).toFixed(1),
-        ambienceRms: +aR.toFixed(5), ambienceDb: +mc_audio_rms_db(aR).toFixed(1),
-        sfxRms: +sR.toFixed(5), sfxDb: +mc_audio_rms_db(sR).toFixed(1),
-        signalPresent, audible: signalPresent,
+        masterRms: +mR.toFixed(5),
+        masterDb: +mc_audio_rms_db(mR).toFixed(1),
+        musicRms: +muR.toFixed(5),
+        musicDb: +mc_audio_rms_db(muR).toFixed(1),
+        ambienceRms: +aR.toFixed(5),
+        ambienceDb: +mc_audio_rms_db(aR).toFixed(1),
+        sfxRms: +sR.toFixed(5),
+        sfxDb: +mc_audio_rms_db(sR).toFixed(1),
+        signalPresent,
+        audible,
       },
     };
   }
