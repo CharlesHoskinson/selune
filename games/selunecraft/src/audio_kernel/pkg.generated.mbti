@@ -356,7 +356,7 @@ pub fn AudioMixerKernel::bus_gain_targets(Self, tau_sec? : Double) -> BusGainTar
 pub fn AudioMixerKernel::cue_count(Self) -> Int32
 pub fn AudioMixerKernel::cue_trim_gain(Self, String) -> Double
 pub fn AudioMixerKernel::current_filter_target(Self) -> FilterTarget
-pub fn AudioMixerKernel::drain_sfx_queue(Self, Double, ctx_running? : Bool?) -> Array[SfxAdmitResult]
+pub fn AudioMixerKernel::drain_sfx_queue(Self, Double, ctx_running? : Bool?, pending_cues_csv? : String) -> Array[SfxAdmitResult]
 pub fn AudioMixerKernel::effective_bus_pct(Self, AudioBus) -> Int32
 pub fn AudioMixerKernel::fade_out_legacy_beds(Self, fade_sec? : Double) -> MusicBedCommand
 pub fn AudioMixerKernel::is_registered_cue(Self, String) -> Bool

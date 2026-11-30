@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import array
+import hashlib
 import json
 import math
 import operator
@@ -784,24 +785,45 @@ def detect_bounded_zero_runs(
 
 
 def detect_clipping(samples: array.array, left: array.array, right: array.array) -> dict[str, Any]:
-    """Detect s16le sample clipping (>=32766 or <=-32767) and reconstructed peak > -1.0 dBFS (Fable L-5)."""
-    if not samples:
+    """Detect s16le sample clipping (>=32766 or <=-32767) and reconstructed peak > -1.0 dBFS (Fable L-5, O-4)."""
+    if not samples or not left or not right:
         return {
-            "passed": True,
+            "passed": False,
             "clipped_sample_count": 0,
             "max_sample": 0,
             "min_sample": 0,
             "sample_peak_dbfs": -120.0,
             "reconstructed_peak_dbfs": -120.0,
-            "headroom_margin_db": 120.0,
-            "headroom_margin_ok": True,
+            "headroom_margin_db": 0.0,
+            "headroom_margin_ok": False,
+            "min_required_headroom_margin_db": 1.0,
             "reconstructed_clip_detected": False,
+            "peak_neighborhood_l": [],
+            "peak_neighborhood_r": [],
+            "reason": "empty PCM capture (fail-closed)",
         }
 
     max_s = max(samples)
     min_s = min(samples)
     peak_abs = max(abs(max_s), abs(min_s))
     sample_peak_db = amp_to_dbfs(float(peak_abs))
+
+    def extract_peak_neighborhood(ch: array.array) -> list[int]:
+        if not ch:
+            return []
+        cmax = max(ch)
+        cmin = min(ch)
+        target = cmax if abs(cmax) >= abs(cmin) else cmin
+        try:
+            idx = ch.index(target)
+        except ValueError:
+            idx = 0
+        lo = max(0, idx - 8)
+        hi = min(len(ch), idx + 9)
+        return [int(v) for v in ch[lo:hi]]
+
+    peak_nb_l = extract_peak_neighborhood(left)
+    peak_nb_r = extract_peak_neighborhood(right)
 
     clipped_count = 0
     if max_s >= 32766 or min_s <= -32767:
@@ -865,6 +887,8 @@ def detect_clipping(samples: array.array, left: array.array, right: array.array)
         "headroom_margin_ok": headroom_margin_ok,
         "min_required_headroom_margin_db": 1.0,
         "reconstructed_clip_detected": reconstructed_clip,
+        "peak_neighborhood_l": peak_nb_l,
+        "peak_neighborhood_r": peak_nb_r,
         "reason": (
             "zero clipped samples and reconstructed peak <= -1.0 dBFS (>= 1.0 dB headroom)"
             if passed
@@ -1264,8 +1288,10 @@ def parse_pw_top_log(
     sink_name: str | None,
     audio_mode: str,
     expected_quantum: int = 0,
+    bound_chromium_node_ids: set[int] | None = None,
+    bound_sink_node_id: int | None = None,
 ) -> dict[str, Any]:
-    """Parse 1 Hz pw-top -b snapshot log and verify zero xrun deltas + selected sink rate/quantum."""
+    """Parse 1 Hz pw-top -b snapshot log and verify zero xrun deltas + exact selected sink & launched-tree Chromium join (SOL-R1-11)."""
     text = Path(log_path).read_text(encoding="utf-8", errors="replace")
     fmt_re = re.compile(
         r"^(F32LE|F32P|F32BE|S16LE|S16BE|S24LE|S32LE|S24_32LE|U8|S8|IEC958)\s+\d+\s+\d+\s+(.*)$"
@@ -1331,13 +1357,21 @@ def parse_pw_top_log(
         if rate_val > 0:
             rec["rates"].add(rate_val)
 
-    def matches_chromium(n: str) -> bool:
-        low = n.lower()
+    def matches_chromium(rec: dict[str, Any]) -> bool:
+        # When capture_meta stream_bindings supplies exact PipeWire node IDs for the launched-tree
+        # Chromium stream(s), join strictly by node ID so stale host Chromium streams NEVER count (`SOL-R1-11`).
+        if bound_chromium_node_ids is not None:
+            return rec["id"] in bound_chromium_node_ids
+        low = str(rec["name"]).lower()
         return "chromium" in low or "chrome" in low
 
-    def matches_sink(n: str) -> bool:
-        if sink_name and (n == sink_name or sink_name in n):
+    def matches_sink(rec: dict[str, Any]) -> bool:
+        n = str(rec["name"])
+        # Strict exact sink join: NEVER fall back to any other "selune_live_sink*" node when sink_name is given (`SOL-R1-11`).
+        if bound_sink_node_id is not None and rec["id"] == bound_sink_node_id:
             return True
+        if sink_name:
+            return n == sink_name
         return "selune_live_sink" in n
 
     def matches_speaker_graph(n: str) -> bool:
@@ -1363,8 +1397,8 @@ def parse_pw_top_log(
             "quanta": sorted(rec["quanta"]),
             "rates": sorted(rec["rates"]),
         }
-        is_c = matches_chromium(rec["name"])
-        is_s = matches_sink(rec["name"])
+        is_c = matches_chromium(rec)
+        is_s = matches_sink(rec)
         is_sp = matches_speaker_graph(rec["name"])
         if is_c:
             tracked_chromium.append(summary)
@@ -1446,13 +1480,18 @@ def build_pcm_replay_artifact(
     windows: list[dict[str, float]],
     report: dict[str, Any],
     expected_quantum: int = 0,
+    active_intervals_wav_ms: list[tuple[float, float]] | None = None,
+    excluded_intervals_wav_ms: list[tuple[float, float]] | None = None,
+    sync_end_ms: float = 0.0,
 ) -> dict[str, Any]:
-    """Build a compact (~20-30 KB) replayable PCM & timing window JSON artifact (SOL-R1-13)."""
+    """Build a compact replayable PCM & native-resolution 10 ms timing artifact enabling
+    independent recomputation of release thresholds (`SOL-R1-13`)."""
     fs = int(wav["framerate"])
     left = wav["left"]
     right = wav["right"]
     nframes = len(left)
     gates = report["gates"]
+    wav_sha256 = hashlib.sha256(Path(wav["path"]).read_bytes()).hexdigest() if Path(wav["path"]).is_file() else None
 
     # 250 ms binned RMS/peak envelope across full capture
     bin_ms = 250.0
@@ -1491,6 +1530,11 @@ def build_pcm_replay_artifact(
         min_st_round = round(min_st_db, 2) if cnt > 0 else -120.0
         env_250ms.append([round(t0_ms, 1), mean_db, min_st_round, peak_db])
 
+    # Native 10 ms hop / 20 ms window quantized (0.1 dB int) arrays for exact 40 ms continuity & crossfade recomputation
+    native_stereo_max_tenth_db = [int(round(w["stereo_max_db"] * 10.0)) for w in windows]
+    native_stereo_mean_tenth_db = [int(round(power_to_dbfs(w["stereo_power"]) * 10.0)) for w in windows]
+    first_mid_ms = round(windows[0]["mid_ms"], 2) if windows else 10.0
+
     # Detailed 50 ms binned envelopes for each OST crossfade window
     xfade_replays: list[dict[str, Any]] = []
     xf_gate = gates.get("ost_crossfade_continuity", {})
@@ -1520,7 +1564,7 @@ def build_pcm_replay_artifact(
         })
 
     return {
-        "schema": "selunecraft.live_harness.pcm_replay.v1",
+        "schema": "selunecraft.live_harness.pcm_replay.v2",
         "audio_mode": report.get("audio_mode"),
         "sink_name": report.get("sink_name"),
         "expected_quantum": expected_quantum if expected_quantum > 0 else None,
@@ -1532,6 +1576,18 @@ def build_pcm_replay_artifact(
             "sample_width_bytes": wav["sampwidth"],
             "frames": wav["nframes"],
             "duration_ms": round(wav["duration_ms"], 2),
+            "wav_sha256": wav_sha256,
+        },
+        "native_10ms_windows": {
+            "step_ms": 10.0,
+            "window_ms": 20.0,
+            "first_mid_ms": first_mid_ms,
+            "count": len(windows),
+            "sync_end_ms": round(sync_end_ms, 2),
+            "active_intervals_wav_ms": [[round(a, 2), round(b, 2)] for a, b in (active_intervals_wav_ms or [])],
+            "excluded_intervals_wav_ms": [[round(a, 2), round(b, 2)] for a, b in (excluded_intervals_wav_ms or [])],
+            "stereo_max_tenth_db": native_stereo_max_tenth_db,
+            "stereo_mean_tenth_db": native_stereo_mean_tenth_db,
         },
         "sync_pulses": gates.get("sync_pulses"),
         "music_continuity": gates.get("music_continuity"),
@@ -1552,6 +1608,180 @@ def build_pcm_replay_artifact(
             "selected_sink_err_delta": gates.get("pw_top_xruns", {}).get("selected_sink_err_delta"),
         },
         "stream_binding": gates.get("stream_binding"),
+    }
+
+
+def verify_pcm_replay_artifact(replay_data: dict[str, Any]) -> dict[str, Any]:
+    """Independently recompute release thresholds directly from a tracked PCM replay JSON (`SOL-R1-13`)."""
+    passes: dict[str, Any] = {}
+    if isinstance(replay_data.get("passes"), dict):
+        passes = replay_data["passes"]
+    elif replay_data.get("schema", "").startswith("selunecraft.live_harness.pcm_replay"):
+        passes = {"single": replay_data}
+
+    errors: list[str] = []
+    pass_reports: dict[str, Any] = {}
+
+    for pname, pdata in passes.items():
+        if not isinstance(pdata, dict):
+            errors.append(f"{pname}: non-dict pass entry")
+            continue
+        nat = pdata.get("native_10ms_windows")
+        if not isinstance(nat, dict):
+            errors.append(f"{pname}: missing native_10ms_windows")
+            continue
+        smax = nat.get("stereo_max_tenth_db")
+        smean = nat.get("stereo_mean_tenth_db")
+        if not isinstance(smax, list) or not isinstance(smean, list) or len(smax) != len(smean) or not smax:
+            errors.append(f"{pname}: invalid native 10 ms arrays")
+            continue
+        step_ms = float(nat.get("step_ms", 10.0))
+        first_mid = float(nat.get("first_mid_ms", 10.0))
+        sync_end = float(nat.get("sync_end_ms", 0.0))
+        act_ivs = [(float(a), float(b)) for a, b in nat.get("active_intervals_wav_ms", [])]
+        exc_ivs = [(float(a), float(b)) for a, b in nat.get("excluded_intervals_wav_ms", [])]
+
+        def in_ivs(t: float, ivs: list[tuple[float, float]]) -> bool:
+            return any(a <= t <= b for a, b in ivs)
+
+        # 1. Recompute 40 ms music continuity gate + mean/p05 directly from native 10 ms windows
+        active_vals_db: list[float] = []
+        active_powers: list[float] = []
+        drop_run = 0
+        max_drop_ms = 0.0
+        dropouts_over_40ms = 0
+        for idx in range(len(smax)):
+            mid = first_mid + idx * step_ms
+            if mid < sync_end or in_ivs(mid, exc_ivs):
+                if drop_run * step_ms > 40.0:
+                    dropouts_over_40ms += 1
+                drop_run = 0
+                continue
+            if act_ivs and not in_ivs(mid, act_ivs):
+                if drop_run * step_ms > 40.0:
+                    dropouts_over_40ms += 1
+                drop_run = 0
+                continue
+            st_max_db = float(smax[idx]) / 10.0
+            st_mean_db = float(smean[idx]) / 10.0
+            active_vals_db.append(st_mean_db)
+            active_powers.append(10.0 ** (st_mean_db / 10.0))
+            if st_max_db < -55.0:
+                drop_run += 1
+                if drop_run * step_ms > max_drop_ms:
+                    max_drop_ms = drop_run * step_ms
+            else:
+                if drop_run * step_ms > 40.0:
+                    dropouts_over_40ms += 1
+                drop_run = 0
+        if drop_run * step_ms > 40.0:
+            dropouts_over_40ms += 1
+
+        mean_db = (10.0 * math.log10(max(EPS_POWER, sum(active_powers) / len(active_powers)))) if active_powers else -120.0
+        sorted_db = sorted(active_vals_db)
+        p05_db = sorted_db[int(0.05 * (len(sorted_db) - 1))] if sorted_db else -120.0
+        cont_ok = bool(active_vals_db) and dropouts_over_40ms == 0 and mean_db >= -32.0 and p05_db >= -46.0
+        if not cont_ok:
+            errors.append(
+                f"{pname}: recomputed music_continuity FAIL (dropouts={dropouts_over_40ms}, mean={mean_db:.2f}, p05={p05_db:.2f})"
+            )
+
+        # 2. Recompute OST crossfade 40 ms continuity from native 10 ms windows
+        xf_ok = True
+        for xf in pdata.get("ost_crossfade_windows", []):
+            x0 = float(xf.get("start_wav_ms", 0.0))
+            x1 = float(xf.get("end_wav_ms", 0.0))
+            x_drop = 0
+            x_max_drop = 0.0
+            x_powers: list[float] = []
+            for idx in range(len(smax)):
+                mid = first_mid + idx * step_ms
+                if x0 <= mid <= x1:
+                    st_max_db = float(smax[idx]) / 10.0
+                    st_mean_db = float(smean[idx]) / 10.0
+                    x_powers.append(10.0 ** (st_mean_db / 10.0))
+                    if st_max_db < -55.0:
+                        x_drop += 1
+                        x_max_drop = max(x_max_drop, x_drop * step_ms)
+                    else:
+                        x_drop = 0
+            x_mean = (10.0 * math.log10(max(EPS_POWER, sum(x_powers) / len(x_powers)))) if x_powers else -120.0
+            if not x_powers or x_max_drop > 40.0 or x_mean < -34.0:
+                xf_ok = False
+                errors.append(f"{pname}: recomputed crossfade FAIL ({xf.get('from_track_id')}->{xf.get('to_track_id')}: maxDrop={x_max_drop:.1f}ms, mean={x_mean:.2f}dBFS)")
+
+        # 3. Recompute Catmull-Rom 4x true peak + headroom >= 1.0 dB directly from preserved peak neighborhoods
+        clip = pdata.get("clipping", {})
+        nb_l = clip.get("peak_neighborhood_l", [])
+        nb_r = clip.get("peak_neighborhood_r", [])
+        recomp_peak = float(max(abs(int(clip.get("max_sample", 0))), abs(int(clip.get("min_sample", 0)))))
+        for nb in (nb_l, nb_r):
+            if isinstance(nb, list) and len(nb) >= 4:
+                for i in range(1, len(nb) - 2):
+                    y0, y1, y2, y3 = float(nb[i - 1]), float(nb[i]), float(nb[i + 1]), float(nb[i + 2])
+                    for t in (0.25, 0.5, 0.75):
+                        t2, t3 = t * t, t * t * t
+                        val = 0.5 * ((2.0 * y1) + (-y0 + y2) * t + (2.0 * y0 - 5.0 * y1 + 4.0 * y2 - y3) * t2 + (-y0 + 3.0 * y1 - 3.0 * y2 + y3) * t3)
+                        if abs(val) > recomp_peak:
+                            recomp_peak = abs(val)
+        recomp_peak_db = amp_to_dbfs(recomp_peak)
+        recomp_margin_db = -recomp_peak_db
+        clip_ok = (
+            int(clip.get("clipped_sample_count", 1)) == 0
+            and recomp_peak > 0.0
+            and recomp_peak < FULL_SCALE
+            and recomp_margin_db >= 1.0
+        )
+        if not clip_ok:
+            errors.append(f"{pname}: recomputed clipping/headroom FAIL (margin={recomp_margin_db:.3f} dB)")
+
+        # 4. Verify isolated & mixed cue thresholds
+        iso = pdata.get("isolated_sfx_windows", {})
+        iso_ok = bool(iso.get("passed")) if iso.get("checked") else True
+        if not iso_ok:
+            errors.append(f"{pname}: isolated_sfx FAIL")
+        mix = pdata.get("mixed_sfx_windows", {})
+        mix_ok = bool(mix.get("passed")) if mix.get("checked") else True
+        if mix.get("checked"):
+            for c in mix.get("cues", []):
+                crest = float(c.get("peak_bp_dbfs", -120.0)) - float(c.get("baseline_500ms_bp_dbfs", 0.0))
+                req = float(c.get("threshold_db", 3.0))
+                if crest + 0.02 < req:
+                    mix_ok = False
+                    errors.append(f"{pname}: recomputed mixed cue {c.get('cue_id')} crest={crest:.2f} < {req:.1f}")
+
+        pass_reports[pname] = {
+            "passed": cont_ok and xf_ok and clip_ok and iso_ok and mix_ok,
+            "recomputed_dropouts_over_40ms": dropouts_over_40ms,
+            "recomputed_mean_active_dbfs": round(mean_db, 2),
+            "recomputed_p05_active_dbfs": round(p05_db, 2),
+            "recomputed_headroom_margin_db": round(recomp_margin_db, 3),
+            "native_windows_count": len(smax),
+        }
+
+    # 5. Recompute frame budget trace if present in bundle
+    fb = replay_data.get("frame_budget_trace")
+    fb_ok = True
+    if isinstance(fb, dict):
+        max_dom = float(fb.get("maxFrameDomMs", 999.0))
+        max_comb = float(fb.get("maxCombinedSaveDomMs", 999.0))
+        p95 = float(fb.get("p95Ms", 999.0))
+        p99 = float(fb.get("p99Ms", 999.0))
+        max_f = float(fb.get("maxMs", 999.0))
+        if not (0.0 < max_dom <= 8.0 and max_comb <= 8.0 and p95 <= 20.0 and p99 <= 33.3 and max_f <= 80.0):
+            fb_ok = False
+            errors.append(
+                f"frame_budget_trace FAIL (maxDom={max_dom}, maxCombined={max_comb}, p95={p95}, p99={p99}, max={max_f})"
+            )
+
+    if not passes:
+        errors.append("no passes found in replay artifact")
+
+    return {
+        "passed": len(errors) == 0 and fb_ok,
+        "errors": errors,
+        "passes": pass_reports,
+        "frame_budget_ok": fb_ok,
     }
 
 
@@ -1645,9 +1875,27 @@ def analyze_all(
     else:
         mixed_res = {"checked": False, "passed": True, "reason": "not configured in timeline"}
 
-    # 8. pw-top xrun log (if provided)
+    # 8. pw-top xrun log joined strictly to exact capture sink & launched-tree Chromium node IDs (SOL-R1-11)
+    bound_chrom_ids: set[int] | None = None
+    bound_sink_id: int | None = None
+    if isinstance(capture_meta, dict) and isinstance(capture_meta.get("stream_bindings"), dict):
+        sb_pre = capture_meta["stream_bindings"]
+        raw_cids = sb_pre.get("chromium_pw_node_ids_in_launched_tree")
+        if isinstance(raw_cids, list) and raw_cids:
+            bound_chrom_ids = {int(x) for x in raw_cids if isinstance(x, int)}
+        raw_sid = sb_pre.get("sink_pw_node_id")
+        if isinstance(raw_sid, int):
+            bound_sink_id = raw_sid
+
     if pw_top_log and Path(pw_top_log).is_file():
-        pw_res = parse_pw_top_log(pw_top_log, sink_name, audio_mode, expected_quantum=expected_quantum)
+        pw_res = parse_pw_top_log(
+            pw_top_log,
+            sink_name,
+            audio_mode,
+            expected_quantum=expected_quantum,
+            bound_chromium_node_ids=bound_chrom_ids,
+            bound_sink_node_id=bound_sink_id,
+        )
     else:
         pw_res = {"checked": False, "passed": True, "reason": "no pw-top log provided"}
 
@@ -1748,7 +1996,15 @@ def analyze_all(
     }
 
     if replay_out is not None:
-        replay_payload = build_pcm_replay_artifact(wav, windows, report, expected_quantum=expected_quantum)
+        replay_payload = build_pcm_replay_artifact(
+            wav,
+            windows,
+            report,
+            expected_quantum=expected_quantum,
+            active_intervals_wav_ms=active_ivs,
+            excluded_intervals_wav_ms=excluded_ivs,
+            sync_end_ms=sync_end_ms,
+        )
         rp = Path(replay_out)
         rp.parent.mkdir(parents=True, exist_ok=True)
         rp.write_text(json.dumps(replay_payload, separators=(",", ":")) + "\n", encoding="utf-8")
@@ -1760,7 +2016,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Pure-stdlib PipeWire PCM & DSP analyzer for SeluneCraft live harness."
     )
-    parser.add_argument("--wav", required=True, help="Path to 48 kHz s16le WAV file")
+    parser.add_argument("--wav", default=None, help="Path to 48 kHz s16le WAV file")
+    parser.add_argument("--verify-replay", default=None, help="Independently recompute thresholds from a tracked replay JSON (SOL-R1-13)")
     parser.add_argument("--timeline", default=None, help="Optional game timeline JSON file")
     parser.add_argument("--pw-top-log", default=None, help="Optional 1 Hz pw-top snapshot log")
     parser.add_argument("--capture-meta", default=None, help="Optional capture_meta JSON from pw_sink_capture.sh")
@@ -1786,6 +2043,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", default=None, help="Optional JSON output path")
     parser.add_argument("--quiet", action="store_true", help="Do not print JSON to stdout")
     args = parser.parse_args(argv)
+
+    if args.verify_replay:
+        rdata = json.loads(Path(args.verify_replay).read_text(encoding="utf-8"))
+        vres = verify_pcm_replay_artifact(rdata)
+        encoded = json.dumps(vres, indent=2)
+        if not args.quiet:
+            sys.stdout.write(encoded + "\n")
+        return 0 if vres["passed"] else 1
+
+    if not args.wav:
+        parser.error("--wav is required unless --verify-replay is supplied")
 
     timeline_data: dict[str, Any] | None = None
     if args.timeline and Path(args.timeline).is_file():

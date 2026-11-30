@@ -6117,9 +6117,25 @@ pub fn mc_audio_admit_sfx(
 /// `AudioMixerKernel::drain_sfx_queue` -> `@formal_kernels.sfx_queue_step` (`SC2-SFX-004`).
 #export_name("mc_audio_drain_sfx")
 pub fn mc_audio_drain_sfx(now_ms : Double, ctx_running : Bool) -> String {
+  mc_audio_drain_sfx_ready(now_ms, ctx_running, "")
+}
+
+///|
+/// Audio kernel export 22b: Drain/expire queued SFX events while preserving original IDs
+/// and immutable 350 ms deadlines for cue IDs listed in `pending_cues_csv` (`SOL-R3-02`).
+#export_name("mc_audio_drain_sfx_ready")
+pub fn mc_audio_drain_sfx_ready(
+  now_ms : Double,
+  ctx_running : Bool,
+  pending_cues_csv : String,
+) -> String {
   let m = audio_mixer.val
   m.set_sfx_context_running(ctx_running)
-  let items = m.drain_sfx_queue(now_ms, ctx_running=Some(ctx_running))
+  let items = m.drain_sfx_queue(
+    now_ms,
+    ctx_running=Some(ctx_running),
+    pending_cues_csv~,
+  )
   let buf = StringBuilder(capacity=512)
   buf.write_char('[')
   for i in 0..<items.length() {

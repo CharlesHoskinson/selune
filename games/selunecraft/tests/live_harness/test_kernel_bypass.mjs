@@ -87,6 +87,7 @@ async function runPart1AdapterReplay(siteRoot) {
     "mc_audio_ost_cmd",
     "mc_audio_admit_sfx",
     "mc_audio_drain_sfx",
+    "mc_audio_drain_sfx_ready",
     "mc_audio_begin_frame",
     "mc_audio_advance_epoch",
     "mc_audio_listener_pose_frame",
@@ -314,6 +315,30 @@ async function runPart2LiveBypassNegative(siteRoot) {
   const server = await startFixtureServer({ rootDir: siteRoot });
   const probes = [];
   try {
+    // Control 0 (Fable O-1): Unmutated baseline control proving sfxReady=true, ostDeckPlaying=true, contextState="running"
+    probes.push(
+      await runBrowserMutationProbe(
+        server.baseUrl,
+        "control_0_unmutated_audio_ready",
+        "// unmutated pass-through control",
+        async (page) => {
+          const btn = await page.getElementCenter("#btn-play");
+          assert(btn, "#btn-play not found");
+          await page.click(btn.x, btn.y, { holdMs: 50 });
+          await waitForExpr(
+            page,
+            '(() => { const s = window.__selunecraftAudioDebug?.(); return Boolean(s && s.sfxReady && s.ostDeckPlaying && s.contextState === "running"); })()',
+            12000,
+          );
+          const snap = await page.evalJs("window.__selunecraftAudioDebug?.()");
+          assert.equal(snap?.sfxReady, true, `Control expected sfxReady=true, got ${snap?.sfxReady}`);
+          assert.equal(snap?.ostDeckPlaying, true, `Control expected ostDeckPlaying=true, got ${snap?.ostDeckPlaying}`);
+          assert.equal(snap?.contextState, "running", `Control expected contextState=running, got ${snap?.contextState}`);
+          return `sfxReady=${snap.sfxReady}, ostDeckPlaying=${snap.ostDeckPlaying}, contextState=${snap.contextState}`;
+        },
+      ),
+    );
+
     // Probe 1: Mutate mc_audio_reduce_event -> 0 (always false/false/ignored)
     probes.push(
       await runBrowserMutationProbe(
@@ -328,7 +353,7 @@ async function runPart2LiveBypassNegative(siteRoot) {
           const snap = await page.evalJs("window.__selunecraftAudioDebug?.()");
           assert.equal(snap?.sfxReady, false, `Expected sfxReady=false when mc_audio_reduce_event returns 0, got ${snap?.sfxReady}`);
           assert.equal(snap?.ostDeckPlaying, false, `Expected ostDeckPlaying=false when mc_audio_reduce_event returns 0, got ${snap?.ostDeckPlaying}`);
-          return `sfxReady=${snap.sfxReady}, ostDeckPlaying=${snap.ostDeckPlaying} (raw ctxState=${snap.ctxState})`;
+          return `sfxReady=${snap.sfxReady}, ostDeckPlaying=${snap.ostDeckPlaying} (raw contextState=${snap.contextState})`;
         },
       ),
     );
@@ -487,17 +512,296 @@ async function runPart2LiveBypassNegative(siteRoot) {
   return { passed: true, probes };
 }
 
+async function runPart3ShippedAudioAdversarial(siteRoot) {
+  const audioPath = path.join(siteRoot, "play", "audio.js");
+  assert(fs.existsSync(audioPath), `missing shipped audio.js: ${audioPath}`);
+
+  // Install minimal controllable Web Audio + HTMLMediaElement stubs to drive the REAL shipped SoundMixer
+  const origWindow = globalThis.window;
+  const origAudio = globalThis.Audio;
+  const origAudioCtx = globalThis.AudioContext;
+  const origPerfNow = performance.now.bind(performance);
+  let virtualNowMs = 1000.0;
+
+  const createdOscs = [];
+  const createdBufSrcs = [];
+  const createdDecks = [];
+
+  function makeParam(initial = 0) {
+    return {
+      value: initial,
+      ops: [],
+      setValueAtTime(v, t) { this.value = v; this.ops.push(["set", v, t]); },
+      linearRampToValueAtTime(v, t) { this.value = v; this.ops.push(["lin", v, t]); },
+      exponentialRampToValueAtTime(v, t) { this.value = v; this.ops.push(["exp", v, t]); },
+      setTargetAtTime(v, t) { this.value = v; this.ops.push(["target", v, t]); },
+      cancelScheduledValues() {},
+    };
+  }
+
+  class MockAudioContext {
+    constructor() {
+      this.state = "running";
+      this.currentTime = 1.0;
+      this.sampleRate = 48000;
+      this.destination = { connect() {}, disconnect() {} };
+      this.listener = {
+        positionX: makeParam(0), positionY: makeParam(0), positionZ: makeParam(0),
+        forwardX: makeParam(0), forwardY: makeParam(0), forwardZ: makeParam(-1),
+        upX: makeParam(0), upY: makeParam(1), upZ: makeParam(0),
+      };
+    }
+    resume() { this.state = "running"; return Promise.resolve(); }
+    createGain() { return { gain: makeParam(1), connect() {}, disconnect() {} }; }
+    createBiquadFilter() { return { type: "lowpass", frequency: makeParam(22000), Q: makeParam(0.75), connect() {}, disconnect() {} }; }
+    createDynamicsCompressor() {
+      return {
+        threshold: makeParam(-1.5), knee: makeParam(2), ratio: makeParam(12),
+        attack: makeParam(0.002), release: makeParam(0.08),
+        connect() {}, disconnect() {},
+      };
+    }
+    createAnalyser() { return { fftSize: 256, smoothingTimeConstant: 0.7, getFloatTimeDomainData() {}, connect() {}, disconnect() {} }; }
+    createPanner() {
+      return {
+        panningModel: "equalpower", distanceModel: "inverse", refDistance: 4.5, maxDistance: 48, rolloffFactor: 0.85,
+        positionX: makeParam(0), positionY: makeParam(0), positionZ: makeParam(0),
+        connect() {}, disconnect() {},
+      };
+    }
+    createOscillator() {
+      const o = {
+        type: "triangle", frequency: makeParam(220), started: false, stopped: false, choked: false,
+        onended: null, connect() {}, disconnect() {},
+        start() { this.started = true; },
+        stop(when) { this.stopped = true; if (when === undefined) this.choked = true; },
+      };
+      createdOscs.push(o);
+      return o;
+    }
+    createBufferSource() {
+      const s = {
+        buffer: null, loop: false, playbackRate: makeParam(1), started: false, stopped: false,
+        onended: null, connect() {}, disconnect() {},
+        start() { this.started = true; },
+        stop() { this.stopped = true; },
+      };
+      createdBufSrcs.push(s);
+      return s;
+    }
+    createBuffer(ch, len, sr) {
+      return { numberOfChannels: ch, length: len, sampleRate: sr, getChannelData: () => new Float32Array(len) };
+    }
+  }
+
+  let nextDeckPlayBehavior = () => Promise.resolve();
+  class MockHtmlAudio {
+    constructor() {
+      this.src = "";
+      this.preload = "auto";
+      this.volume = 0;
+      this.muted = false;
+      this.loop = true;
+      this.paused = true;
+      this.ended = false;
+      this.readyState = 4;
+      this.currentTime = 0;
+      this._listeners = new Map();
+      createdDecks.push(this);
+    }
+    addEventListener(ev, fn) {
+      if (!this._listeners.has(ev)) this._listeners.set(ev, new Set());
+      this._listeners.get(ev).add(fn);
+    }
+    removeEventListener(ev, fn) { this._listeners.get(ev)?.delete(fn); }
+    dispatchEvent(ev) {
+      const name = typeof ev === "string" ? ev : ev?.type;
+      for (const fn of Array.from(this._listeners.get(name) || [])) fn(ev);
+    }
+    load() {
+      queueMicrotask(() => this.dispatchEvent("canplay"));
+    }
+    pause() { this.paused = true; }
+    play() {
+      return nextDeckPlayBehavior(this);
+    }
+  }
+
+  const checks = [];
+  const record = (name, detail) => checks.push({ name, passed: true, detail });
+
+  try {
+    globalThis.Audio = MockHtmlAudio;
+    globalThis.AudioContext = MockAudioContext;
+    globalThis.window = {
+      Audio: MockHtmlAudio,
+      AudioContext: MockAudioContext,
+      location: { href: "http://127.0.0.1/play/index.html", origin: "http://127.0.0.1" },
+      addEventListener() {},
+      removeEventListener() {},
+    };
+    performance.now = () => virtualNowMs;
+
+    const { SoundMixer } = await import(pathToFileURL(audioPath).href);
+    const mixer = new SoundMixer("./audio");
+    mixer._sfxSeq = 50000; // avoid colliding with Part 1 singleton sfx_terminal_ids in shared Node ESM instance
+    mixer.initGraph();
+    mixer._reduceAudioEvent(1, 0); // mark AudioContext running through proved reducer
+
+    // 1. SOL-R3-01: Fallback oscillator pooling + combined decoded/fallback 4-voice cap + ADSR preserved + clean retirement
+    createdOscs.length = 0;
+    createdBufSrcs.length = 0;
+    const distinctCues = [
+      "ui_click", "craft_anvil", "smelt_fire", "splash_water",
+      "combat_swing", "combat_glance", "hurt_impact", "eat_food",
+    ];
+    for (const cid of distinctCues) {
+      mixer.buffers.delete(cid);
+      mixer.failedDecodeIds.add(cid);
+      const ok = mixer._executeParsedCue({ cueId: cid, bus: "sfx", gain: 0.7, playbackRate: 1.0 }, true, 0);
+      assert.equal(ok, true, `Expected fallback cue ${cid} to play`);
+      assert(mixer._activeSfxVoices.size <= 4, `SOL-R3-01: activeSfxVoices exceeded cap 4: ${mixer._activeSfxVoices.size}`);
+    }
+    assert.equal(mixer._activeSfxVoices.size, 4, `Expected exactly 4 active voices after 8 distinct fallback cues, got ${mixer._activeSfxVoices.size}`);
+    // Verify oldest 4 oscillators were immediately choked/stopped AND active 4 have normalized gain = 0.25!
+    const chokedOscs = createdOscs.filter((o) => o.choked).length;
+    assert.equal(chokedOscs, 4, `Expected 4 oldest fallback oscillators choked by voice cap, got ${chokedOscs}`);
+    for (const v of mixer._activeSfxVoices) {
+      assert(Math.abs(v.gainNode.gain.value - 0.25) < 1e-6, `Expected normG=0.25 across 4 active fallback voices, got ${v.gainNode.gain.value}`);
+    }
+    // Mix decoded voice with fallback voices -> cap STILL <= 4!
+    mixer.buffers.set("step_stone", mixer.ctx.createBuffer(1, 480, 48000));
+    mixer._executeParsedCue({ cueId: "step_stone", bus: "sfx", gain: 0.8, playbackRate: 1.0 }, true, 0);
+    assert.equal(mixer._activeSfxVoices.size, 4, `Expected combined decoded+fallback voice cap == 4, got ${mixer._activeSfxVoices.size}`);
+    // Retire all voices via onended -> active count returns to 0!
+    for (const o of createdOscs) { if (typeof o.onended === "function") o.onended(); }
+    for (const s of createdBufSrcs) { if (typeof s.onended === "function") s.onended(); }
+    assert.equal(mixer._activeSfxVoices.size, 0, `Expected 0 active voices after retirement, got ${mixer._activeSfxVoices.size}`);
+    record("sol_r3_01_fallback_voice_pool_cap", "8 fallback + 1 decoded capped strictly at 4 voices, oldest choked, normG=0.25, retired cleanly to 0");
+
+    // 2. SOL-R3-02: Immutable queue ID & 350 ms deadline across decode-in-flight (NO refresh on drain!)
+    virtualNowMs = 1000.0;
+    mixer.buffers.delete("mine_stone");
+    mixer.failedDecodeIds.delete("mine_stone");
+    mixer.inFlightDecodes.add("mine_stone");
+    const seqBefore = mixer._sfxSeq;
+    const expBefore = mixer._sfxExpiredCount;
+    const decPlaysBefore = mixer._sfxDecodedPlays;
+    const fbPlaysBefore = mixer._sfxFallbackPlays;
+    const enqOk = mixer._executeParsedCue({ cueId: "mine_stone", bus: "sfx", gain: 0.8, playbackRate: 1.0 }, true, 0);
+    assert.equal(enqOk, true, "Expected pending-decode cue to enqueue");
+    const origSeqId = mixer._sfxSeq;
+    assert.equal(origSeqId, seqBefore + 1, "Expected exactly 1 queue ID minted");
+    assert.equal(mixer._sfxPendingPayloads.size, 1, "Expected 1 pending payload");
+
+    // Drain at t=1250 while mine_stone is STILL decoding -> MUST stay queued with original ID, NO ID 2 minted!
+    virtualNowMs = 1250.0;
+    const drainedEarly = mixer._drainSfxQueue();
+    assert.equal(drainedEarly, 0, `SOL-R3-02: expected 0 played while still decoding, got ${drainedEarly}`);
+    assert.equal(mixer._sfxSeq, origSeqId, `SOL-R3-02: queue refreshed/minted new ID ${mixer._sfxSeq} != ${origSeqId}`);
+    assert.equal(mixer._sfxPendingPayloads.size, 1, "Expected original item retained in queue");
+    assert(mixer._sfxPendingPayloads.has(origSeqId), "Expected original seqId preserved");
+
+    // Decode finishes at t=1500 (500 ms > 350 ms immutable TTL) -> MUST expire original ID and NEVER play!
+    virtualNowMs = 1500.0;
+    mixer.inFlightDecodes.delete("mine_stone");
+    mixer.buffers.set("mine_stone", mixer.ctx.createBuffer(1, 480, 48000));
+    const drainedLate = mixer._drainSfxQueue();
+    assert.equal(drainedLate, 0, `SOL-R3-02: stale cue played after 500 ms! drainedLate=${drainedLate}`);
+    assert.equal(mixer._sfxExpiredCount, expBefore + 1, `SOL-R3-02: expected expiry count +1, got ${mixer._sfxExpiredCount - expBefore}`);
+    assert.equal(mixer._sfxDecodedPlays, decPlaysBefore, "SOL-R3-02: stale cue MUST NOT trigger decoded playback");
+    assert.equal(mixer._sfxFallbackPlays, fbPlaysBefore, "SOL-R3-02: stale cue MUST NOT trigger fallback playback");
+    assert.equal(mixer._sfxPendingPayloads.size, 0, "Expected queue empty after expiry");
+    record("sol_r3_02_immutable_decode_deadline", `origId=${origSeqId} held at +250ms (no ID refresh), expired cleanly at +500ms (0 plays)`);
+
+    // 3. SOL-R3-03: Standby deck B failure (NotAllowedError, timeout, superseded) NEVER clears committed active deck A!
+    virtualNowMs = 5000.0;
+    mixer._ostWantsMusic = true;
+    mixer._ostManifestState = "Ready";
+    // Start and commit deck A ("ost_02_sunlit_moonmeadow")
+    nextDeckPlayBehavior = (el) => {
+      el.paused = false;
+      el.readyState = 4;
+      el.currentTime = 1.25;
+      return Promise.resolve();
+    };
+    const trackA = "ost_02_sunlit_moonmeadow";
+    const trackB = "ost_08_astral_midnight";
+    const trackC = "ost_09_ripples_at_the_edge_of_sleep";
+    mixer._playOstTrack(trackA, 0.1, 0.65, true, 0.1, { force: true, fromForceEnable: true });
+    await sleep(30);
+    let dbg = mixer.getDebugInfo();
+    assert.equal(dbg.ostDeckPlaying, true, `Expected deck A playing before B, got ${JSON.stringify(dbg)}`);
+    assert.equal(dbg.ostActiveId, trackA, `Expected active track A, got ${dbg.ostActiveId}`);
+    assert.notEqual(dbg.ostRouteStatus, "NeedsGesture", "Active track A must not report NeedsGesture");
+
+    // 3a. Standby B rejects with NotAllowedError while A is playing -> A MUST remain playing!
+    nextDeckPlayBehavior = () => Promise.reject(Object.assign(new Error("NotAllowedError"), { name: "NotAllowedError" }));
+    virtualNowMs = 12000.0;
+    mixer._playOstTrack(trackB, 4.0, 0.65, true, 0.1, { force: true });
+    await sleep(30);
+    dbg = mixer.getDebugInfo();
+    assert.equal(dbg.ostDeckPlaying, true, `SOL-R3-03 (NotAllowedError): active A misreported as stopped! status=${dbg.ostRouteStatus}`);
+    assert.equal(dbg.reducedDeckPlaying, true, "SOL-R3-03 (NotAllowedError): reducedDeckPlaying cleared!");
+    assert.equal(dbg.ostActiveId, trackA, `SOL-R3-03: active deck changed from A to ${dbg.ostActiveId}`);
+    assert.notEqual(dbg.ostRouteStatus, "NeedsGesture", `SOL-R3-03: status flipped to NeedsGesture while A still playing!`);
+    assert.equal(dbg.ostStandbyFailedTrackId, trackB, `Expected standby failure published for ${trackB}`);
+
+    // 3b. Standby B rejects with media error / timeout while A is playing -> A STILL remains playing!
+    nextDeckPlayBehavior = () => Promise.reject(new Error("Load timeout"));
+    virtualNowMs = 13000.0;
+    mixer._playOstTrack(trackB, 4.0, 0.65, true, 0.1, { force: true });
+    await sleep(30);
+    dbg = mixer.getDebugInfo();
+    assert.equal(dbg.ostDeckPlaying, true, `SOL-R3-03 (timeout): active A misreported as stopped!`);
+    assert.equal(dbg.ostActiveId, trackA, `SOL-R3-03 (timeout): active deck lost!`);
+
+    // 3c. Standby B superseded by valid C while A is playing -> late rejection of B ignored, C commits cleanly!
+    let rejectSupersededB = null;
+    nextDeckPlayBehavior = () => new Promise((_, rej) => { rejectSupersededB = rej; });
+    virtualNowMs = 14000.0;
+    mixer._playOstTrack(trackB, 4.0, 0.65, true, 0.1, { force: true });
+    await sleep(15);
+    nextDeckPlayBehavior = (el) => {
+      el.paused = false;
+      el.readyState = 4;
+      el.currentTime = 0.5;
+      return Promise.resolve();
+    };
+    virtualNowMs = 14100.0;
+    mixer._playOstTrack(trackC, 4.0, 0.65, true, 0.1, { force: true });
+    if (rejectSupersededB) rejectSupersededB(new Error("Superseded B failed late"));
+    await sleep(30);
+    dbg = mixer.getDebugInfo();
+    assert.equal(dbg.ostDeckPlaying, true, `SOL-R3-03 (superseded+retry): C failed to commit cleanly!`);
+    assert.equal(dbg.ostActiveId, trackC, `SOL-R3-03 (superseded+retry): expected active track C, got ${dbg.ostActiveId}`);
+    assert.equal(dbg.ostStandbyFailedTrackId, null, "Expected standby failure cleared after C committed");
+    mixer._clearOstRetry?.();
+    for (const d of mixer._ostDecks || []) mixer._clearDeckTimersAndListeners?.(d);
+    record("sol_r3_03_standby_failure_preserves_active_deck", "A stayed playing across B NotAllowedError, timeout & supersede; C committed cleanly");
+  } finally {
+    globalThis.window = origWindow;
+    globalThis.Audio = origAudio;
+    globalThis.AudioContext = origAudioCtx;
+    performance.now = origPerfNow;
+  }
+  return { passed: true, checks };
+}
+
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   const part1 = await runPart1AdapterReplay(opts.siteRoot);
   const part2 = await runPart2LiveBypassNegative(opts.siteRoot);
+  const part3 = await runPart3ShippedAudioAdversarial(opts.siteRoot);
+  const totalCount = part1.checks.length + part2.probes.length + part3.checks.length;
   const result = {
-    schema: "selunecraft.kernel_bypass_replay.v1",
+    schema: "selunecraft.kernel_bypass_replay.v2",
     timestampUtc: new Date().toISOString(),
     siteRoot: opts.siteRoot,
-    passed: Boolean(part1.passed && part2.passed),
+    passed: Boolean(part1.passed && part2.passed && part3.passed),
     part1_adapter_replay: part1,
     part2_live_browser_bypass_negative: part2,
+    part3_shipped_audio_adversarial: part3,
   };
   const lines = [
     `SeluneCraft Kernel Adapter Replay & Live Browser Bypass-Negative Verification`,
@@ -506,9 +810,11 @@ async function main() {
     `wasm_gc_sha256=${part1.wasmSha256}`,
     `--- Part 1: Compiled JS ESM + Wasm-GC Adapter Boundary Replay (${part1.checks.length}/${part1.checks.length} PASS) ---`,
     ...part1.checks.map((c) => `[PASS] ${c.name}: ${c.detail}`),
-    `--- Part 2: Live Chromium CDP Bypass-Negative Probes (${part2.probes.length}/${part2.probes.length} PASS) ---`,
+    `--- Part 2: Live Chromium CDP Bypass-Negative Probes & Unmutated Control (${part2.probes.length}/${part2.probes.length} PASS) ---`,
     ...part2.probes.map((p) => `[PASS] ${p.name} (intercepted=${p.interceptedCount}): ${p.detail}`),
-    `OVERALL: PASS (${part1.checks.length + part2.probes.length}/${part1.checks.length + part2.probes.length})`,
+    `--- Part 3: Live Shipped audio.js Adversarial Controls (${part3.checks.length}/${part3.checks.length} PASS) ---`,
+    ...part3.checks.map((c) => `[PASS] ${c.name}: ${c.detail}`),
+    `OVERALL: PASS (${totalCount}/${totalCount})`,
   ];
   const reportText = lines.join("\n") + "\n";
   if (opts.out) {

@@ -1155,14 +1155,28 @@ def main(argv: list[str] | None = None) -> int:
     if args.pcm_replay_out and replay_passes:
         rp_out = Path(args.pcm_replay_out)
         rp_out.parent.mkdir(parents=True, exist_ok=True)
+        fp_src = _as_dict(_as_dict(endurance).get("framePacing")) or _as_dict(_as_dict(endurance).get("frames"))
         replay_bundle = {
-            "schema_version": "selunecraft.live_harness.pcm_replay_bundle.v1",
+            "schema_version": "selunecraft.live_harness.pcm_replay_bundle.v2",
             "run_id": run_id,
             "timestamp_utc": now_iso,
             "git_head": _as_dict(preflight).get("git_head"),
             "git_dirty": _as_dict(preflight).get("git_dirty"),
             "profile": args.profile,
             "audio_mode": args.audio_mode,
+            "frame_budget_trace": {
+                "p95Ms": fp_src.get("p95Ms"),
+                "p99Ms": fp_src.get("p99Ms"),
+                "maxMs": fp_src.get("maxMs"),
+                "over33_3MsPct": fp_src.get("over33_3MsPct"),
+                "maxFrameDomMs": fp_src.get("maxFrameDomMs"),
+                "maxFrameDomPerfMs": fp_src.get("maxFrameDomPerfMs"),
+                "maxAutosaveSliceMs": fp_src.get("maxAutosaveSliceMs"),
+                "maxCombinedSaveDomMs": fp_src.get("maxCombinedSaveDomMs"),
+                "maxCombinedSaveDomPerfMs": fp_src.get("maxCombinedSaveDomPerfMs"),
+                "autosaveSliceCount": fp_src.get("autosaveSliceCount"),
+                "autosaveCommitCount": fp_src.get("autosaveCommitCount"),
+            } if fp_src else None,
             "passes": replay_passes,
         }
         replay_bytes = (json.dumps(replay_bundle, separators=(",", ":")) + "\n").encode("utf-8")

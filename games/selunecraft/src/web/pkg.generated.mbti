@@ -131,6 +131,8 @@ pub fn mc_audio_begin_frame(Int32, Int32) -> Unit
 
 pub fn mc_audio_drain_sfx(Double, Bool) -> String
 
+pub fn mc_audio_drain_sfx_ready(Double, Bool, String) -> String
+
 pub fn mc_audio_events() -> String
 
 pub fn mc_audio_fade_weights(Double) -> Float32Buf

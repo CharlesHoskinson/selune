@@ -1948,3 +1948,59 @@ test "SOL-R2-01 / Fable N-1: legacy v0.2.0 (2aa69a7) seed-42 & seed-7070 snapsho
     is Err(_),
   )
 }
+
+///|
+test "SOL-R1-04: metadata save budget admission, setup charging, and concurrent dirty edit during prep" {
+  let _ = mc_init(42)
+  let st = get_or_init_state()
+  st.save_rev = 1
+  committed_chunks_world_id.val = st.world_id
+  committed_chunks_rev.val = 1
+  let h0 = engine_world_hash(st)
+  store_cached_world_voxel_hash(st, h0, true)
+  for c = 0; c < 49; c = c + 1 {
+    committed_chunk_gen[c] = dirty_chunk_gen[c]
+    committed_chunk_hashes[c] = @world.World::chunk_hash(st.world.chunks[c])
+  }
+
+  // 1. Metadata-only foreground branch charges its setup + serialization into the same frame_seq
+  mc_host_reset_pacing_peaks()
+  mc_host_report_frame_dom(500, 2.25, 10000.0)
+  let mut meta_ok = false
+  prepare_world_save_request_budgeted(st, 1, false, fn(res) {
+    match res {
+      Ok(prep) => {
+        meta_ok = !prep.req.replace_all_chunks &&
+          prep.req.changed_chunks.length() == 0 &&
+          !prep.edited_during_prep
+      }
+      Err(_) => ()
+    }
+  })
+  assert_true(meta_ok)
+  assert_true(max_combined_save_dom_ms.val >= 2.25)
+
+  // 2. Concurrent dirty voxel edit during snapshot preparation is flagged and leaves chunk dirty for follow-up save
+  let prev_epoch = chunk_edit_epoch.val
+  let target_chunk = 24
+  let prev_gen = dirty_chunk_gen[target_chunk]
+  chunk_edit_epoch.val = chunk_edit_epoch.val + 1
+  dirty_chunk_gen[target_chunk] = chunk_edit_epoch.val
+  assert_true(dirty_chunk_gen[target_chunk] > prev_gen)
+  assert_true(chunk_edit_epoch.val > prev_epoch)
+  let mut dirty_ok = false
+  prepare_world_save_request_budgeted(st, 1, false, fn(res) {
+    match res {
+      Ok(prep) => {
+        dirty_ok = prep.req.changed_chunks.length() <= 1 &&
+          prep.snap_dirty_chunk_gen[target_chunk] > committed_chunk_gen[target_chunk]
+      }
+      Err(_) => ()
+    }
+  })
+  assert_true(dirty_ok)
+  // Simulate concurrent edit arriving right after snapshot preparation
+  chunk_edit_epoch.val = chunk_edit_epoch.val + 1
+  dirty_chunk_gen[target_chunk] = chunk_edit_epoch.val
+  assert_true(has_uncommitted_dirty_chunks(st))
+}

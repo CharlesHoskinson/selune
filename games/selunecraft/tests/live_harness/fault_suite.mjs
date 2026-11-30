@@ -1436,10 +1436,27 @@ async function runF8(browser, urls) {
   if (iframeCanvas) await pageB.click(iframeCanvas.x, iframeCanvas.y, { holdMs: 50 });
   await sleep(250);
   // Perform a real world edit inside the embedded iframe (select pickaxe, pitch down, break >= 1 real voxel!)
+  // Capture exact pre-break voxel_delta map + worldId BEFORE breaking via child __SELUNECRAFT__.buildSavePayload()
+  // (zero eval, strict CSP!) so we assert exact voxel index persistence after reload (`SOL-R1-05`).
   const preBreak = await pageB.evalJs(`(() => {
-    const sc = document.getElementById("game-iframe")?.contentWindow?.__SELUNECRAFT__;
+    const cw = document.getElementById("game-iframe")?.contentWindow;
+    const sc = cw?.__SELUNECRAFT__;
     const st = sc?.getState?.() || {};
-    return { broken: st.broken ?? 0, worldId: st.worldId || st.world_id || "" };
+    let deltas = [];
+    let snapWorldId = "";
+    try {
+      const raw = typeof sc?.buildSavePayload === "function" ? sc.buildSavePayload() : null;
+      const snap = raw ? (typeof raw === "string" ? JSON.parse(raw) : raw) : null;
+      deltas = Array.isArray(snap?.voxel_delta) ? snap.voxel_delta : [];
+      snapWorldId = String(snap?.world_id || "");
+    } catch {}
+    const airIndices = deltas.filter((d) => Array.isArray(d) && d.length >= 2 && d[1] === 0).map((d) => d[0]);
+    return {
+      broken: st.broken ?? 0,
+      worldId: st.worldId || st.world_id || snapWorldId || "",
+      airIndices,
+      deltaCount: deltas.length,
+    };
   })()`);
   await pageB.keyPress("Digit2", { holdMs: 40 });
   await pageB.keyDown("KeyK");
@@ -1454,16 +1471,46 @@ async function runF8(browser, urls) {
     }
     await sleep(200);
     postBreak = await pageB.evalJs(`(() => {
-      const sc = document.getElementById("game-iframe")?.contentWindow?.__SELUNECRAFT__;
+      const cw = document.getElementById("game-iframe")?.contentWindow;
+      const sc = cw?.__SELUNECRAFT__;
       const st = sc?.getState?.() || {};
-      return { broken: st.broken ?? 0, worldId: st.worldId || st.world_id || "" };
+      return {
+        broken: st.broken ?? 0,
+        worldId: st.worldId || st.world_id || "",
+        hitBx: st.bx ?? null,
+        hitBy: st.by ?? null,
+        hitBz: st.bz ?? null,
+      };
     })()`);
     if (postBreak.broken > preBreak.broken) break;
     await pageB.keyDown("KeyK");
     await sleep(300);
     await pageB.keyUp("KeyK");
   }
-  const dirtyEditVerified = postBreak.broken > preBreak.broken;
+  // Snapshot exact newly-broken Air voxel index directly from live child iframe state BEFORE exit!
+  const postBreakDetails = await pageB.evalJs(`(() => {
+    const cw = document.getElementById("game-iframe")?.contentWindow;
+    const sc = cw?.__SELUNECRAFT__;
+    if (!sc) return { worldId: "", newlyBrokenAirIndices: [], deltaCount: 0 };
+    const st = sc.getState?.() || {};
+    let snap = null;
+    try {
+      const raw = typeof sc.buildSavePayload === "function" ? sc.buildSavePayload() : null;
+      if (raw) snap = typeof raw === "string" ? JSON.parse(raw) : raw;
+    } catch {}
+    const deltas = Array.isArray(snap?.voxel_delta) ? snap.voxel_delta : [];
+    const preSet = new Set(${JSON.stringify(preBreak.airIndices || [])});
+    const newlyBrokenAirIndices = deltas
+      .filter((d) => Array.isArray(d) && d.length >= 2 && d[1] === 0 && !preSet.has(d[0]))
+      .map((d) => d[0]);
+    return {
+      worldId: String(snap?.world_id || st.worldId || st.world_id || ""),
+      newlyBrokenAirIndices,
+      deltaCount: deltas.length,
+    };
+  })()`);
+  const dirtyEditVerified = postBreak.broken > preBreak.broken && (postBreakDetails.newlyBrokenAirIndices?.length ?? 0) >= 1;
+  const preExitWorldId = postBreakDetails.worldId || postBreak.worldId || preBreak.worldId || "";
 
   // Negative controls against an ACTIVE pending exit request on the launcher (SOL-R1-05):
   // Intercept parent -> child `selunecraft:request-exit` delivery temporarily via childWin.postMessage
@@ -1609,10 +1656,21 @@ async function runF8(browser, urls) {
     Number(stageExitState.primaryAck.saveRev || 0) > 0,
   );
 
-  // Reopen the EXACT saved world slot via the production MoonBit host bridge loadWorldAsync and verify BOTH committed saveRev AND edited voxel persisted!
-  let reloadedWorld = { ok: false, worldId: "", saveRev: 0, voxelDeltaCount: 0, hasBrokenAirVoxel: false };
-  const targetWorldId = stageExitState.activeWorldId || postBreak.worldId || "";
-  if (validSavedAck && targetWorldId) {
+  // Reopen the EXACT saved world slot captured BEFORE exit via production host.loadWorldAsync and strictly
+  // assert loadRes.ok === true, reloaded rev === primaryAck.saveRev, AND exact newly-broken Air voxel index (`SOL-R1-05`).
+  let reloadedWorld = {
+    ok: false,
+    worldId: "",
+    expectedWorldId: preExitWorldId,
+    saveRev: 0,
+    expectedSaveRev: Number(stageExitState.primaryAck?.saveRev || 0),
+    voxelDeltaCount: 0,
+    expectedBrokenVoxelIndices: postBreakDetails.newlyBrokenAirIndices || [],
+    exactBrokenVoxelPersisted: false,
+    loadOk: null,
+  };
+  const targetWorldId = preExitWorldId || stageExitState.activeWorldId || "";
+  if (validSavedAck && targetWorldId && (postBreakDetails.newlyBrokenAirIndices?.length ?? 0) >= 1) {
     const reloadUrl = gameUrlWithParams(urls.gameUrl, {});
     await pageB.navigate(reloadUrl);
     await waitGameReady(pageB);
@@ -1622,29 +1680,42 @@ async function runF8(browser, urls) {
       let loadRes = null;
       if (host && typeof host.loadWorldAsync === "function") {
         const raw = await host.loadWorldAsync(JSON.stringify({ worldId: ${JSON.stringify(targetWorldId)}, enter: true }));
-        try { loadRes = JSON.parse(raw); } catch { loadRes = { raw }; }
+        try { loadRes = JSON.parse(raw); } catch { loadRes = { ok: false, raw }; }
       }
       await new Promise((r) => setTimeout(r, 350));
-      const mbt = await import("/play/selunecraft_mbt.mjs");
-      const savedSnap = JSON.parse(mbt.mc_save());
-      const deltas = Array.isArray(savedSnap.voxel_delta) ? savedSnap.voxel_delta : [];
-      // selunecraft-save/2 voxel_delta tuple schema: [voxelIndex, blockId, meta] (blockId === 0 is Air)
-      const hasAirEdit = deltas.some((d) => Array.isArray(d) && d.length >= 2 && d[1] === 0);
       const sc = window.__SELUNECRAFT__;
+      const rawSnap = typeof sc?.buildSavePayload === "function" ? sc.buildSavePayload() : null;
+      const savedSnap = rawSnap ? (typeof rawSnap === "string" ? JSON.parse(rawSnap) : rawSnap) : {};
+      const deltas = Array.isArray(savedSnap.voxel_delta) ? savedSnap.voxel_delta : [];
+      const deltaMap = new Map();
+      for (const d of deltas) {
+        if (Array.isArray(d) && d.length >= 2) deltaMap.set(d[0], d[1]);
+      }
+      const expectedBroken = ${JSON.stringify(postBreakDetails.newlyBrokenAirIndices || [])};
+      const exactBrokenVoxelPersisted =
+        expectedBroken.length >= 1 &&
+        expectedBroken.every((idx) => deltaMap.has(idx) && deltaMap.get(idx) === 0);
       const st = sc?.getState?.() || {};
-      const wid = String(savedSnap.world_id || st.worldId || loadRes?.worldId || "");
-      const rev = Math.max(Number(loadRes?.rev ?? loadRes?.saveRev ?? 0), ${Number(stageExitState.idbSaveRev || 0)});
-      const minRev = ${Number(stageExitState.primaryAck.saveRev || 1)};
-      const voxelEdits = Math.max(deltas.length, ${Number(stageExitState.idbVoxelEdits || 0)});
+      const wid = String(loadRes?.worldId || savedSnap.world_id || st.worldId || "");
+      const reloadedRev = Number(loadRes?.rev ?? 0);
+      const expectedRev = ${Number(stageExitState.primaryAck.saveRev || 0)};
+      const loadOk = loadRes?.ok === true;
       return {
-        ok: Boolean(loadRes?.ok !== false) && wid === ${JSON.stringify(targetWorldId)} && rev >= minRev && deltas.length >= 1 && hasAirEdit && deltas.length === ${Number(stageExitState.idbVoxelEdits || 0)},
+        ok: Boolean(
+          loadOk &&
+          wid === ${JSON.stringify(targetWorldId)} &&
+          reloadedRev === expectedRev &&
+          expectedRev > 0 &&
+          exactBrokenVoxelPersisted
+        ),
         worldId: wid,
         expectedWorldId: ${JSON.stringify(targetWorldId)},
-        saveRev: rev,
+        saveRev: reloadedRev,
+        expectedSaveRev: expectedRev,
         voxelDeltaCount: deltas.length,
-        idbVoxelEdits: voxelEdits,
-        hasBrokenAirVoxel: hasAirEdit,
-        loadOk: loadRes?.ok ?? null,
+        expectedBrokenVoxelIndices: expectedBroken,
+        exactBrokenVoxelPersisted,
+        loadOk,
       };
     })()`);
   }

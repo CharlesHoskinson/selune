@@ -20,7 +20,7 @@ import {
   mc_audio_reduce_event, mc_audio_probe_step,
   mc_audio_next_action, mc_audio_prompt_visible,
   mc_audio_begin_frame, mc_audio_advance_epoch,
-  mc_audio_admit_sfx, mc_audio_drain_sfx,
+  mc_audio_admit_sfx, mc_audio_drain_sfx, mc_audio_drain_sfx_ready,
 } from "./selunecraft_mbt.mjs";
 
 const INIT = JSON.parse(mc_audio_init());
@@ -298,6 +298,8 @@ export class SoundMixer {
     this._headroomPlan = { ...INITIAL_HEADROOM };
     this.ostDesiredTrack = null;
     this.ostBlockedTrackId = null;
+    this._ostStandbyFailedTrackId = null;
+    this._ostStandbyError = null;
     this.ostFailedTrackId = null;
     this.ostRetryCounts = new Map();
     this.ostRetryTimer = null;
@@ -1648,19 +1650,30 @@ export class SoundMixer {
         this._ostPendingAttemptId = 0;
       }
       const wasActive = this._ostActiveDeck === slot;
+      const activeStillPlaying = Boolean(!wasActive && this._isDeckActivelyPlaying(this._ostActiveDeck));
       if (wasActive) {
         this._ostActiveDeck = null;
         this._reduceAudioEvent(4, attemptId);
         mc_audio_ost_cmd("mark_stopped", trackId, directorAttemptId, false, nowPerfMs());
       } else {
-        this._reduceAudioEvent(4, attemptId);
+        // Standby replacement failure: preserve the committed active deck's playing bit while
+        // the outgoing deck is still playing (`SOL-R3-03`) so readiness never flips false.
+        if (!activeStillPlaying) {
+          this._reduceAudioEvent(4, attemptId);
+        }
         mc_audio_ost_cmd("mark_failed", trackId, directorAttemptId, false, nowPerfMs());
       }
       this._retireDeck(slot);
       slot.state = "Empty";
       this._recordError(`${tag}:${trackId}`, err);
 
-      if (err?.name === "NotAllowedError") {
+      if (activeStillPlaying) {
+        this._ostStandbyFailedTrackId = trackId;
+        this._ostStandbyError = `${tag}:${trackId}: ${err?.name || err?.message || "failed"}`;
+        if (err?.name !== "NotAllowedError" && this.ostDesiredTrack?.trackId === trackId) {
+          this._scheduleOstRetry(trackId, OST_READY_START_DEADLINE_MS, OST_READY_START_DEADLINE_MS);
+        }
+      } else if (err?.name === "NotAllowedError") {
         this.ostBlockedTrackId = trackId;
       } else if (this.ostDesiredTrack?.trackId === trackId) {
         this._scheduleOstRetry(trackId, OST_READY_START_DEADLINE_MS, OST_READY_START_DEADLINE_MS);
@@ -1749,6 +1762,8 @@ export class SoundMixer {
       this._ostActiveIdsSeen.add(trackId);
       this.ostBlockedTrackId = null;
       this.ostFailedTrackId = null;
+      this._ostStandbyFailedTrackId = null;
+      this._ostStandbyError = null;
       this.ostRetryCounts.delete(trackId);
       this._reduceAudioEvent(3, attemptId);
 
@@ -2272,10 +2287,10 @@ export class SoundMixer {
     this._sfxQueueLen = this._sfxPendingPayloads.size;
   }
 
-  _enqueueSfx(cmd, forceNonSpatial = false) {
+  _enqueueSfx(cmd, forceNonSpatial = false, existingSeqId = 0) {
     const tNow = nowPerfMs();
     this._pruneSfxQueue(tNow);
-    const seqId = ++this._sfxSeq;
+    const seqId = existingSeqId || ++this._sfxSeq;
     const info = this._info();
     const v = info.volumes || this._lastVol;
     if (info.muted || (v.master ?? 1) <= 0 || (v.sfx ?? 0.9) <= 0) {
@@ -2316,11 +2331,27 @@ export class SoundMixer {
     return true;
   }
 
+  _pendingDecodeCuesCsv() {
+    const pending = [];
+    for (const cueId of this.inFlightDecodes) {
+      if (!this.buffers.has(cueId) && !this.failedDecodeIds.has(cueId)) pending.push(cueId);
+    }
+    for (const cueId of this._decodeQueuedIds) {
+      if (!this.buffers.has(cueId) && !this.failedDecodeIds.has(cueId) && !pending.includes(cueId)) {
+        pending.push(cueId);
+      }
+    }
+    return pending.join(",");
+  }
+
   _drainSfxQueue() {
     if (!this._isSfxReady()) return 0;
     const tNow = nowPerfMs();
-    // Play EXCLUSIVELY the playable items emitted by MoonBit `mc_audio_drain_sfx` (`SOL-R1-02`).
-    const drained = JSON.parse(mc_audio_drain_sfx(tNow, true));
+    const pendingCsv = this._pendingDecodeCuesCsv();
+    // Play EXCLUSIVELY the playable items emitted by MoonBit `mc_audio_drain_sfx_ready`;
+    // cues still actively decoding stay inside MoonBit's queue with their ORIGINAL ID and
+    // IMMUTABLE 350 ms deadline (`SOL-R1-02`, `SOL-R3-02`).
+    const drained = JSON.parse(mc_audio_drain_sfx_ready(tNow, true, pendingCsv));
     let played = 0;
     if (Array.isArray(drained)) {
       for (const item of drained) {
@@ -2449,14 +2480,15 @@ export class SoundMixer {
     }
     const bus = this.buses[cmd.bus] || this.buses.sfx;
     if (!this._isSfxReady() || !bus) {
-      return this._enqueueSfx(cmd, forceNonSpatial);
+      return this._enqueueSfx(cmd, forceNonSpatial, seqId);
     }
 
     const buf = this.buffers.get(cmd.cueId);
-    // If cue is actively decoding during healthy startup (not failed), hold briefly in bounded queue
-    // so healthy runs achieve 0 unexpected procedural fallbacks while decode failures fall back immediately.
-    if (!buf && !this.failedDecodeIds.has(cmd.cueId) && (this.inFlightDecodes.has(cmd.cueId) || this._decodeQueuedIds.has(cmd.cueId))) {
-      return this._enqueueSfx(cmd, forceNonSpatial);
+    // If cue is actively decoding during healthy startup (not failed) and this is a fresh
+    // unqueued call (`existingSeqId === 0`), admit ONCE into MoonBit's queue with its
+    // immutable 350 ms deadline (`SOL-R3-02`); drained items (`existingSeqId > 0`) NEVER re-enqueue.
+    if (existingSeqId === 0 && !buf && !this.failedDecodeIds.has(cmd.cueId) && (this.inFlightDecodes.has(cmd.cueId) || this._decodeQueuedIds.has(cmd.cueId))) {
+      return this._enqueueSfx(cmd, forceNonSpatial, seqId);
     }
 
     const now = this.ctx.currentTime;
@@ -2478,6 +2510,7 @@ export class SoundMixer {
       const t = FALLBACK_TONE_BY_CUE[cmd.cueId] || cmd.fallbackTone || FALLBACK_TONE_BY_CATEGORY[category] || FALLBACK_TONE_BY_CATEGORY.ui;
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
+      const normG = this.ctx.createGain();
       const rate = clamp(cmd.playbackRate || 1.0, 0.5, 2.0);
       const dur = clamp(t.durationSec || 0.1, 0.03, 0.5);
       osc.type = t.waveform || "triangle";
@@ -2487,13 +2520,24 @@ export class SoundMixer {
       g.gain.setValueAtTime(0.0008, now);
       g.gain.linearRampToValueAtTime(amp, now + 0.008);
       g.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+      normG.gain.setValueAtTime(1.0, now);
       let pan = null;
       if (panCfg) {
         pan = this._createPanner(panCfg);
       }
       if (pan) { osc.connect(pan); pan.connect(g); } else { osc.connect(g); }
-      g.connect(bus);
-      osc.onended = () => { try { osc.disconnect(); pan?.disconnect(); g.disconnect(); } catch {} };
+      g.connect(normG);
+      normG.connect(bus);
+      // Pool, choke, normalize, and retire fallback voices through the EXACT SAME 4-voice pool
+      // as decoded SFX while keeping the ADSR envelope intact on `g` (`SOL-R3-01`).
+      const voiceEntry = this._registerActiveSfxVoice(cmd.cueId, normG, 1.0, () => {
+        try { osc.stop(); } catch {}
+        try { osc.disconnect(); pan?.disconnect(); g.disconnect(); normG.disconnect(); } catch {}
+      });
+      osc.onended = () => {
+        this._unregisterActiveSfxVoice(voiceEntry);
+        try { osc.disconnect(); pan?.disconnect(); g.disconnect(); normG.disconnect(); } catch {}
+      };
       osc.start(now);
       osc.stop(now + dur + 0.015);
       this._recordDisposition(seqId, cmd.cueId, "Fallback");
@@ -2790,6 +2834,8 @@ export class SoundMixer {
       ostActiveId: ost.playingTrackId || this._ostActiveDeck?.trackId || "",
       ostDesiredId: this.ostDesiredTrack?.trackId || "",
       ostDeckPlaying: ost.deckPlaying,
+      ostStandbyFailedTrackId: this._ostStandbyFailedTrackId || null,
+      ostStandbyError: this._ostStandbyError || null,
       ostDeckTimeSec: Number((ost.deckTimeSec || 0).toFixed(3)),
       ostFullTrackDecodes: this._ostFullTrackDecodes,
       ostRoutedNodes: this._ostRoutedNodes,

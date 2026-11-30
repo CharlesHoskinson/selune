@@ -2297,14 +2297,27 @@ pub fn AudioMixerKernel::admit_sfx_event(
 /// Drains queued SFX events once the Web Audio context resumes (or purges expired
 /// and stale-epoch events while suspended), routing every transition through
 /// `@formal_kernels.sfx_queue_step` so stale combat cues never burst after unlock.
+/// Any cue ID listed in `pending_cues_csv` (still actively decoding, not yet ready
+/// or failed) remains queued under its ORIGINAL `id` and IMMUTABLE `expires_at_ms`
+/// deadline without being marked `Played` or refreshed (`SOL-R3-02`).
 pub fn AudioMixerKernel::drain_sfx_queue(
   self : AudioMixerKernel,
   now_ms : Double,
   ctx_running~ : Bool? = None,
+  pending_cues_csv~ : String = "",
 ) -> Array[SfxAdmitResult] {
   let running = match ctx_running {
     Some(r) => r
     None => self.sfx_ctx_running
+  }
+  let pending_set : Map[String, Bool] = Map([])
+  if pending_cues_csv.length() > 0 {
+    for part in pending_cues_csv.split(",") {
+      let s = part.to_owned()
+      if s.length() > 0 {
+        pending_set[s] = true
+      }
+    }
   }
   let results : Array[SfxAdmitResult] = []
   let kept : Array[QueuedSfxEvent] = []
@@ -2315,7 +2328,13 @@ pub fn AudioMixerKernel::drain_sfx_queue(
       is_finite_double(ev.expires_at_ms) &&
       now_ms > ev.expires_at_ms)
     let already_terminal = self.sfx_terminal_ids.contains(ev.id)
-    if running {
+    let waiting_decode = !expired &&
+      !already_terminal &&
+      pending_set.contains(ev.cue_id)
+    if waiting_decode {
+      // Keep original ID and immutable absolute deadline while decode is still in flight.
+      kept.push(ev)
+    } else if running {
       let (_n, code) = @formal_kernels.sfx_queue_step(
         0,
         self.sfx_queue_cap,
@@ -2329,7 +2348,7 @@ pub fn AudioMixerKernel::drain_sfx_queue(
             id: ev.id,
             disposition: RejectedDuplicate,
             command: None,
-            queue_len: 0,
+            queue_len: kept.length(),
           })
         1 => {
           self.sfx_terminal_ids[ev.id] = true
@@ -2346,7 +2365,7 @@ pub fn AudioMixerKernel::drain_sfx_queue(
             id: ev.id,
             disposition: Played,
             command: cmd,
-            queue_len: 0,
+            queue_len: kept.length(),
           })
         }
         _ => {
@@ -2356,7 +2375,7 @@ pub fn AudioMixerKernel::drain_sfx_queue(
             id: ev.id,
             disposition: Expired,
             command: None,
-            queue_len: 0,
+            queue_len: kept.length(),
           })
         }
       }

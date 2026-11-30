@@ -3,7 +3,7 @@
  * Coordinates rAF, Wayland-safe Pointer Lock & zombie recovery, coalesced pointer
  * look & unlocked drag/tap/hold input, I/J/K/L keyboard look, listener-before-effects
  * audio ordering, dirty-guarded HUD writes, parent launcher exit handshake,
- * `window.__SELUNECRAFT__`, `window.__selunecraftInputDebug`, and fault hooks.
+ * `window.__SELUNECRAFT__`, and `window.__selunecraftInputDebug`.
  */
 
 import * as mbt from "./selunecraft_mbt.mjs";
@@ -177,6 +177,18 @@ let recoveryCount = 0;
 let suppressPointerUpAction = false;
 let lastAmbientAudioMs = 0;
 let frameSeq = 0;
+let frameDomAccumMs = 0;
+let pacingWindowStartPerfMs = 0;
+
+function reportFrameDomDelta(domMs, tsMs = performance.now()) {
+  if (!(domMs >= 0)) return;
+  frameDomAccumMs += domMs;
+  if (typeof mbt.mc_host_report_frame_dom === "function") {
+    mbt.mc_host_report_frame_dom(frameSeq | 0, domMs, tsMs);
+  } else if (typeof mbt.mc_host_report_frame_dom_ms === "function") {
+    mbt.mc_host_report_frame_dom_ms(frameDomAccumMs);
+  }
+}
 
 let lockConfirmedAtMs = 0;
 let lockGraceUntilMs = 0;
@@ -1272,6 +1284,7 @@ function enterWorld(shouldRequestLock = true, opts = null) {
   if (typeof mbt.mc_host_reset_pacing_peaks === "function") {
     mbt.mc_host_reset_pacing_peaks();
   }
+  pacingWindowStartPerfMs = performance.now();
   if (state) syncAudioListener(state, mbt.mc_cam_yaw(), mbt.mc_cam_pitch());
   audio.startPlaying(state?.tod ?? 0.25, !passiveAutostart, typeof state?.ostTrack === "string" ? state.ostTrack : "");
   syncAudioButtonLabel(); syncOstPanel(); syncLookHint(); syncInputRecoveryHint();
@@ -1527,8 +1540,11 @@ function updateStallMonitor(nowMs, movingHoriz) {
     if (stallTimerStartMs <= 0) stallTimerStartMs = nowMs;
     if (nowMs - stallTimerStartMs >= STALL_HINT_MS && nowMs - lastPointerLookMs >= STALL_HINT_MS) {
       if (!stallHintVisible) {
+        const hintT0 = performance.now();
         stallHintVisible = true;
         syncInputRecoveryHint();
+        const hintT1 = performance.now();
+        reportFrameDomDelta(hintT1 - hintT0, hintT1);
       }
     }
   } else if (!movingHoriz) {
@@ -1998,7 +2014,6 @@ function stepSimulation(dtSec) {
   const toggleFly = pendingToggleFly;
   pendingToggleFly = false;
 
-  frameSeq += 1;
   if (typeof audio?.beginFrame === "function") {
     audio.beginFrame(frameSeq, inputEpoch);
   }
@@ -2050,7 +2065,12 @@ function stepSimulation(dtSec) {
   if (typeof state.health === "number") { if (state.health < prevHealth) hurtFlashUntil = performance.now() + 260; prevHealth = state.health; }
   if (typeof state.hudMessageSeq === "number" && state.hudMessageSeq > lastHudMessageSeq) {
     lastHudMessageSeq = state.hudMessageSeq;
-    if (state.hudMessage) showToast(state.hudMessage, 2400, "info", `hud-msg-${state.hudMessageSeq}`);
+    if (state.hudMessage) {
+      const toastT0 = performance.now();
+      showToast(state.hudMessage, 2400, "info", `hud-msg-${state.hudMessageSeq}`);
+      const toastT1 = performance.now();
+      reportFrameDomDelta(toastT1 - toastT0, toastT1);
+    }
   }
 
   const horizStep = Math.hypot(state.x - prevX, state.z - prevZ), estVy = (state.y - prevY) * invDt;
@@ -2094,6 +2114,8 @@ function syncJourney() {
 }
 
 function tick(now) {
+  frameSeq += 1;
+  frameDomAccumMs = 0;
   const cpuStart = performance.now(), wallMs = Math.max(0.1, now - lastFrameTs);
   lastFrameTs = now;
   frameWallRing[frameWallIdx] = wallMs;
@@ -2118,12 +2140,7 @@ function tick(now) {
   syncJourney();
   updateTelemetryPanel(false);
   const domEnd = performance.now();
-  const domMs = domEnd - domStart;
-  if (typeof mbt.mc_host_report_frame_dom === "function") {
-    mbt.mc_host_report_frame_dom(frameSeq | 0, domMs, domEnd);
-  } else if (typeof mbt.mc_host_report_frame_dom_ms === "function") {
-    mbt.mc_host_report_frame_dom_ms(domMs);
-  }
+  reportFrameDomDelta(domEnd - domStart, domEnd);
   requestAnimationFrame(tick);
 }
 
@@ -2168,6 +2185,7 @@ function getInputDebugInfo() {
     maxFrameDomPerfMs: autosaveTel?.maxFrameDomPerfMs ?? 0,
     maxCombinedSaveDomMs: autosaveTel?.maxCombinedSaveDomMs ?? 0,
     maxCombinedSaveDomPerfMs: autosaveTel?.maxCombinedSaveDomPerfMs ?? 0,
+    pacingWindowStartPerfMs,
     currentFrameSeq: autosaveTel?.currentFrameSeq ?? frameSeq,
     lastAutosaveDirtyChunks: autosaveTel?.lastDirtyChunks ?? 0,
     lastAutosaveChangedChunks: autosaveTel?.lastChangedChunks ?? 0,

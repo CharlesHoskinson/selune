@@ -15,6 +15,7 @@ cancels on mono downmix!) and FAILS injected defects:
 from __future__ import annotations
 
 import array
+import json
 import math
 import os
 import random
@@ -661,6 +662,77 @@ def run_self_tests() -> int:
                 f"hot_margin_db={rep_hot['gates']['clipping']['headroom_margin_db']}, "
                 f"bad_dom={ev_bad_dom['subgates']['gpu_60hz_pacing']['status']}, "
                 f"empty_assets={ev_empty_assets['subgates']['asset_manifest_digests']['status']}",
+            )
+        )
+
+        # (l) SOL-R1-11 & Fable O-4: strict exact sink join (rejects different selune_live_sink_other),
+        #     strict bound Chromium PipeWire node ID join (rejects stale Chromium ID 132), and empty-WAV fail-closed clipping!
+        other_sink_pw = tmp_dir / "pw_other_sink.log"
+        other_sink_pw.write_text(
+            "### SNAPSHOT 1700000000000 2026-11-30T00:00:00Z\n"
+            "S ID QUANT RATE WAIT BUSY W/Q B/Q ERR FORMAT NAME\n"
+            "R 148 1024 48000 10us 20us 0.00 0.00 0 F32LE 2 48000 selune_live_sink_other\n"
+            "R 132 512 48000 10us 20us 0.00 0.00 0 F32LE 2 48000 + Chromium\n",
+            encoding="utf-8",
+        )
+        rep_wrong_sink = analyze_pcm.parse_pw_top_log(
+            other_sink_pw, "selune_live_sink_expected", "virtual-sink", expected_quantum=1024
+        )
+        rep_stale_chrom_id = analyze_pcm.parse_pw_top_log(
+            other_sink_pw,
+            "selune_live_sink_other",
+            "virtual-sink",
+            expected_quantum=1024,
+            bound_chromium_node_ids={159},
+        )
+        rep_empty_clip = analyze_pcm.detect_clipping(array.array("h"), array.array("h"), array.array("h"))
+        ok_l = (
+            rep_wrong_sink["passed"] is False
+            and len(rep_wrong_sink["selected_sink_nodes"]) == 0
+            and rep_stale_chrom_id["passed"] is False
+            and len(rep_stale_chrom_id["chromium_nodes"]) == 0
+            and rep_empty_clip["passed"] is False
+            and rep_empty_clip["headroom_margin_ok"] is False
+        )
+        results.append(
+            (
+                "fault_l_pw_top_exact_sink_and_bound_pid_join_plus_empty_clip",
+                ok_l,
+                f"wrong_sink_passed={rep_wrong_sink['passed']}, stale_chrom_id_passed={rep_stale_chrom_id['passed']}, "
+                f"empty_clip_passed={rep_empty_clip['passed']}",
+            )
+        )
+
+        # (m) SOL-R1-13: Native 10 ms replay artifact supports independent recomputation & detects injected 50 ms dropout
+        replay_data = json.loads(replay_clean.read_text(encoding="utf-8"))
+        replay_bundle_ok = {
+            "schema_version": "selunecraft.live_harness.pcm_replay_bundle.v2",
+            "frame_budget_trace": {
+                "p95Ms": 10.4, "p99Ms": 11.0, "maxMs": 50.3,
+                "maxFrameDomMs": 4.6, "maxCombinedSaveDomMs": 7.5,
+            },
+            "passes": {"quantum_1024": replay_data},
+        }
+        vrecomp_ok = analyze_pcm.verify_pcm_replay_artifact(replay_bundle_ok)
+        # Tamper 6 consecutive 10 ms native windows (60 ms dropout > 40 ms) inside active interval -> MUST FAIL!
+        replay_tampered = json.loads(json.dumps(replay_bundle_ok))
+        smax_arr = replay_tampered["passes"]["quantum_1024"]["native_10ms_windows"]["stereo_max_tenth_db"]
+        for i in range(max(0, len(smax_arr) - 40), max(0, len(smax_arr) - 34)):
+            smax_arr[i] = -900
+        vrecomp_bad = analyze_pcm.verify_pcm_replay_artifact(replay_tampered)
+        ok_m = (
+            vrecomp_ok["passed"] is True
+            and vrecomp_ok["frame_budget_ok"] is True
+            and vrecomp_ok["passes"]["quantum_1024"]["recomputed_dropouts_over_40ms"] == 0
+            and vrecomp_bad["passed"] is False
+            and vrecomp_bad["passes"]["quantum_1024"]["recomputed_dropouts_over_40ms"] >= 1
+        )
+        results.append(
+            (
+                "fault_m_native_replay_independent_recompute",
+                ok_m,
+                f"clean_recompute={vrecomp_ok['passed']}, tampered_60ms_drop_detected={not vrecomp_bad['passed']}, "
+                f"native_wins={vrecomp_ok['passes']['quantum_1024']['native_windows_count']}",
             )
         )
     finally:

@@ -948,4 +948,24 @@ test "SOL-R1-01/02/06/08/12: deployed formal kernel exports, headroom plan, atte
   assert_true(tel.contains("\"maxFrameDomMs\":3.25"))
   assert_true(tel.contains("\"maxFrameDomPerfMs\":5002"))
   assert_true(tel.contains("\"currentFrameSeq\":101"))
+
+  // 12. Immutable SFX queue ID & 350 ms deadline across decode-in-flight (`SOL-R3-02`)
+  let _ = mc_audio_drain_sfx(900000.0, true)
+  let q1 = mc_audio_admit_sfx(7001, "mine_stone", 1000.0, false, 1.0, 1.0, false, 0.0, 0.0, 0.0)
+  assert_true(q1.contains("\"disposition\":\"Queued\""))
+  // Drain at t=1250 while mine_stone is still decoding: MUST stay queued with original ID & deadline!
+  let d_hold = mc_audio_drain_sfx_ready(1250.0, true, "mine_stone")
+  assert_eq(d_hold, "[]")
+  // Drain at t=1500 (> 1000 + 350 ms) after decode finishes: MUST expire original ID and NEVER play!
+  let d_exp = mc_audio_drain_sfx_ready(1500.0, true, "")
+  assert_true(d_exp.contains("\"id\":7001"))
+  assert_true(d_exp.contains("\"disposition\":\"Expired\""))
+  assert_false(d_exp.contains("\"disposition\":\"Played\""))
+  // Positive control: decode finishes within deadline (t=2250 <= 2000+350) -> plays original ID!
+  let q2 = mc_audio_admit_sfx(7002, "step_stone", 2000.0, false, 1.0, 1.0, false, 0.0, 0.0, 0.0)
+  assert_true(q2.contains("\"disposition\":\"Queued\""))
+  assert_eq(mc_audio_drain_sfx_ready(2150.0, true, "step_stone"), "[]")
+  let d_ok = mc_audio_drain_sfx_ready(2250.0, true, "")
+  assert_true(d_ok.contains("\"id\":7002"))
+  assert_true(d_ok.contains("\"disposition\":\"Played\""))
 }

@@ -480,6 +480,22 @@ fn reset_frame_pacing_peaks() -> Unit {
 }
 
 ///|
+fn charge_frame_save_setup(setup_ms : Double, perf_now_ms : Double) -> Unit {
+  let safe_setup = safe_nonneg_ms(setup_ms)
+  let safe_ts = safe_nonneg_ms(perf_now_ms)
+  current_frame_save_ms.val = current_frame_save_ms.val + safe_setup
+  let combined = current_frame_save_ms.val + last_frame_dom_ms.val
+  if current_frame_save_ms.val > max_autosave_slice_ms.val {
+    max_autosave_slice_ms.val = current_frame_save_ms.val
+    max_autosave_slice_perf_ms.val = safe_ts
+  }
+  if combined > max_combined_save_dom_ms.val {
+    max_combined_save_dom_ms.val = combined
+    max_combined_save_dom_perf_ms.val = safe_ts
+  }
+}
+
+///|
 fn record_autosave_slice_timing(
   slice_ms : Double,
   dom_ms : Double,
@@ -490,10 +506,10 @@ fn record_autosave_slice_timing(
   let safe_ts = safe_nonneg_ms(perf_now_ms)
   current_frame_save_ms.val = current_frame_save_ms.val + safe_slice
   let combined = current_frame_save_ms.val + safe_dom
-  last_autosave_slice_ms.val = safe_slice
+  last_autosave_slice_ms.val = current_frame_save_ms.val
   autosave_slice_count.val = autosave_slice_count.val + 1
-  if safe_slice > max_autosave_slice_ms.val {
-    max_autosave_slice_ms.val = safe_slice
+  if current_frame_save_ms.val > max_autosave_slice_ms.val {
+    max_autosave_slice_ms.val = current_frame_save_ms.val
     max_autosave_slice_perf_ms.val = safe_ts
   }
   if combined > max_combined_save_dom_ms.val {
@@ -2161,75 +2177,130 @@ fn prepare_world_save_request_budgeted(
   let is_incremental = st.save_rev > 0 &&
     committed_chunks_world_id.val == st.world_id &&
     committed_chunks_rev.val > 0
+  let allow_yield_init = @browser.is_browser() && !immediate
 
-  // 1. Metadata-only O(1) fast path: zero voxel loops, zero chunk encodings!
+  // 1. Metadata-only O(1) fast path: ALWAYS admitted through `@formal_kernels.budgeted_slice_admit`
+  //    sharing the exact same `frame_seq` 8000 us foreground budget BEFORE serializing (`SOL-R1-04`).
   if is_incremental &&
     cached_voxel_hash_is_fresh(st) &&
     !has_uncommitted_dirty_chunks(st) {
-    let voxel_h = cached_world_voxel_hash.val
-    cached_voxel_hash_hits.val = cached_voxel_hash_hits.val + 1
-    let meta_fp = compute_engine_metadata_fingerprint(st)
-    let pre_save_fp = combine_engine_dirty_fingerprints(voxel_h, meta_fp)
-    let state_json = serialize_engine_state_json(st, false)
-    let updated_ms = @browser.now_ms()
-    let inv_items = count_inventory_items_fast(st)
-    let meta : WorldRecordMeta = {
-      id: st.world_id,
-      name: st.world_name,
-      seed: st.world.seed.to_string(),
-      mode: st.mode.to_name(),
-      difficulty: st.difficulty.to_name(),
-      rev: st.save_rev,
-      created_ms: updated_ms,
-      updated_ms,
-      world_hash: voxel_h.to_string(),
-      chunks_sha256: "",
-      voxel_edits: committed_voxel_edits_count.val,
-      inv_items,
-      chunk_count: 0,
-    }
-    let req : WorldSaveRequest = {
-      meta,
-      state_json,
-      changed_chunks: [],
-      removed_chunks: [],
-      replace_all_chunks: false,
-      expected_rev: Some(expected_rev),
-      set_active: true,
-    }
-    let now_end = @browser.now_ms()
-    let slice_ms = now_end - prep_start_ms
-    let dom_ms = last_frame_dom_ms.val
-    last_autosave_work_ms.val = slice_ms
-    last_autosave_dirty_chunks.val = 0
-    last_autosave_changed_chunks.val = 0
-    last_autosave_clean_chunks_skipped.val = 49
-    last_autosave_edited_during_prep.val = false
-    record_autosave_slice_timing(slice_ms, dom_ms, now_end)
-    on_ready(
-      Ok({
-        req,
-        pre_save_fingerprint: pre_save_fp,
-        voxel_hash: voxel_h,
-        next_chunk_hashes: committed_chunk_hashes.copy(),
-        next_prefix_hashes: committed_chunk_hashes.copy(),
-        has_chunk_hashes: false,
-        snap_dirty_chunk_gen,
-        snap_edit_epoch,
-        snap_broken,
-        snap_placed,
+    let meta_yield_from_seq : Ref[Int32] = { val: -1 }
+    let setup_t1 = @browser.now_ms()
+    charge_frame_save_setup(setup_t1 - prep_start_ms, setup_t1)
+    fn run_metadata_save() -> Unit {
+      if host_mount_gen.val != prep_mount_gen {
+        on_ready(Err(Cancelled))
+        return
+      }
+      let cur = match engine_state.val {
+        Some(s) if s.world_id == snap_world_id && s.world.seed == snap_seed => s
+        _ => {
+          on_ready(Err(Cancelled))
+          return
+        }
+      }
+      let slice_t0 = @browser.now_ms()
+      if allow_yield_init &&
+        meta_yield_from_seq.val >= 0 &&
+        current_frame_seq.val == meta_yield_from_seq.val {
+        current_frame_seq.val = meta_yield_from_seq.val + 1
+        last_frame_dom_ms.val = 0.0
+        current_frame_save_ms.val = 0.0
+      }
+      meta_yield_from_seq.val = -1
+      let frame_dom_ms = if allow_yield_init { last_frame_dom_ms.val } else { 0.0 }
+      let frame_prior_save_ms = if allow_yield_init { current_frame_save_ms.val } else { 0.0 }
+      let base_used_us_raw = ((frame_dom_ms + frame_prior_save_ms) * 1000.0).to_int()
+      let used_us = if base_used_us_raw < 0 {
+        0
+      } else if base_used_us_raw > AUTOSAVE_SLICE_BUDGET_US {
+        AUTOSAVE_SLICE_BUDGET_US
+      } else {
+        base_used_us_raw
+      }
+      if allow_yield_init && used_us > 0 {
+        let (_, meta_admitted) = @formal_kernels.budgeted_slice_admit(
+          used_us,
+          1200,
+          AUTOSAVE_SLICE_BUDGET_US,
+        )
+        if !meta_admitted {
+          let now_y = @browser.now_ms()
+          record_autosave_slice_timing(now_y - slice_t0, frame_dom_ms, now_y)
+          meta_yield_from_seq.val = current_frame_seq.val
+          @browser.win_request_animation_frame(run_metadata_save)
+          return
+        }
+      }
+      observe_engine_voxel_activity(cur)
+      let edited_now = chunk_edit_epoch.val != snap_edit_epoch ||
+        cur.player.blocks_broken != snap_broken ||
+        cur.player.blocks_placed != snap_placed
+      let voxel_h = cached_world_voxel_hash.val
+      cached_voxel_hash_hits.val = cached_voxel_hash_hits.val + 1
+      let meta_fp = compute_engine_metadata_fingerprint(cur)
+      let pre_save_fp = combine_engine_dirty_fingerprints(voxel_h, meta_fp)
+      let state_json = serialize_engine_state_json(cur, false)
+      let updated_ms = @browser.now_ms()
+      let inv_items = count_inventory_items_fast(cur)
+      let meta : WorldRecordMeta = {
+        id: cur.world_id,
+        name: cur.world_name,
+        seed: cur.world.seed.to_string(),
+        mode: cur.mode.to_name(),
+        difficulty: cur.difficulty.to_name(),
+        rev: cur.save_rev,
+        created_ms: updated_ms,
+        updated_ms,
+        world_hash: voxel_h.to_string(),
+        chunks_sha256: "",
         voxel_edits: committed_voxel_edits_count.val,
-        edited_during_prep: false,
-      }),
-    )
+        inv_items,
+        chunk_count: 0,
+      }
+      let req : WorldSaveRequest = {
+        meta,
+        state_json,
+        changed_chunks: [],
+        removed_chunks: [],
+        replace_all_chunks: false,
+        expected_rev: Some(expected_rev),
+        set_active: true,
+      }
+      let now_end = @browser.now_ms()
+      let slice_ms = now_end - slice_t0
+      last_autosave_work_ms.val = (now_end - prep_start_ms)
+      last_autosave_dirty_chunks.val = 0
+      last_autosave_changed_chunks.val = 0
+      last_autosave_clean_chunks_skipped.val = 49
+      last_autosave_edited_during_prep.val = edited_now
+      record_autosave_slice_timing(slice_ms, frame_dom_ms, now_end)
+      on_ready(
+        Ok({
+          req,
+          pre_save_fingerprint: pre_save_fp,
+          voxel_hash: voxel_h,
+          next_chunk_hashes: committed_chunk_hashes.copy(),
+          next_prefix_hashes: committed_chunk_hashes.copy(),
+          has_chunk_hashes: false,
+          snap_dirty_chunk_gen,
+          snap_edit_epoch,
+          snap_broken,
+          snap_placed,
+          voxel_edits: committed_voxel_edits_count.val,
+          edited_during_prep: edited_now,
+        }),
+      )
+    }
+    run_metadata_save()
     return
   }
 
   // 2. True O(dirty_chunks) budgeted slice pass governed by `@formal_kernels.budgeted_slice_admit`
-  //    sharing the 8000 us foreground budget with DOM work (`SC2-NAV-013`).
-  //    - Incremental dirty saves visit ONLY chunks with `snap_dirty_chunk_gen[c] > committed_chunk_gen[c]`
-  //      and hash each dirty chunk ONCE (0 clean chunks scanned, 0 double-hashing).
-  //    - Initial non-incremental saves visit all 49 chunks once, yielding within <= 8 ms per slice.
+  //    sharing the 8000 us foreground budget with DOM work (`SC2-NAV-013`, `SOL-R1-04`).
+  //    Dirty snapshot setup is charged into the current `frame_seq` BEFORE chunk work begins,
+  //    and non-incremental base-world generation is admitted inside `step_slice` so cold init
+  //    also respects the shared 8 ms frame ceiling.
   let work_chunks : Array[Int32] = []
   if is_incremental {
     for c = 0; c < 49; c = c + 1 {
@@ -2247,17 +2318,16 @@ fn prepare_world_save_request_budgeted(
   } else {
     FixedArray::make(49, 0UL)
   }
-  let base_opt : @world.World? = if is_incremental {
-    None
-  } else {
-    Some(get_base_world_readonly(st.world.seed))
-  }
+  let base_opt_ref : Ref[@world.World?] = { val: None }
   let changed_chunks : Array[WorldChunkRecord] = []
   let work_idx : Ref[Int32] = { val: 0 }
   let voxel_edits_ref : Ref[Int32] = {
     val: if is_incremental { committed_voxel_edits_count.val } else { 0 },
   }
-  let total_work_ms : Ref[Double] = { val: @browser.now_ms() - prep_start_ms }
+  let setup_end_ms = @browser.now_ms()
+  let setup_ms = setup_end_ms - prep_start_ms
+  charge_frame_save_setup(setup_ms, setup_end_ms)
+  let total_work_ms : Ref[Double] = { val: setup_ms }
   let est_chunk_us : Ref[Int] = { val: 350 }
   let est_finish_us : Ref[Int] = { val: 1200 }
   let yield_from_frame_seq : Ref[Int32] = { val: -1 }
@@ -2406,6 +2476,35 @@ fn prepare_world_save_request_budgeted(
       base_used_us_raw
     }
     let mut done_in_slice = 0
+    // Admit non-incremental base-world baseline lazily under the shared 8 ms frame budget (`SOL-R1-04`).
+    if !is_incremental && base_opt_ref.val is None {
+      let (admitted_base_used, base_admitted) = @formal_kernels.budgeted_slice_admit(
+        used_us,
+        2500,
+        AUTOSAVE_SLICE_BUDGET_US,
+      )
+      if allow_yield && !base_admitted && used_us > 0 {
+        let now_yield = @browser.now_ms()
+        let slice_ms = now_yield - slice_start_ms
+        total_work_ms.val = total_work_ms.val + slice_ms
+        record_autosave_slice_timing(slice_ms, frame_dom_ms, now_yield)
+        yield_from_frame_seq.val = current_frame_seq.val
+        @browser.win_request_animation_frame(step_slice)
+        return
+      }
+      base_opt_ref.val = Some(get_base_world_readonly(cur.world.seed))
+      let elapsed_base_us = base_used_us_raw +
+        ((@browser.now_ms() - slice_start_ms) * 1000.0).to_int()
+      used_us = if elapsed_base_us > admitted_base_used {
+        if elapsed_base_us > AUTOSAVE_SLICE_BUDGET_US {
+          AUTOSAVE_SLICE_BUDGET_US
+        } else {
+          elapsed_base_us
+        }
+      } else {
+        admitted_base_used
+      }
+    }
     while work_idx.val < work_chunks.length() {
       let (admitted_used, admitted) = @formal_kernels.budgeted_slice_admit(
         used_us,
@@ -2435,7 +2534,7 @@ fn prepare_world_save_request_budgeted(
           })
         }
       } else {
-        match base_opt {
+        match base_opt_ref.val {
           Some(base) => {
             let base_ch = base.chunks[c]
             let mut ch_edits = 0

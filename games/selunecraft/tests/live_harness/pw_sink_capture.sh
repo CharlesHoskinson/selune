@@ -242,6 +242,12 @@ fi
 # Resolve PipeWire/Pulse sink numeric ID while sink is active and launch a lightweight 2s
 # sink-input + pw-link binding logger so receipts prove Chromium routed to this exact sink.
 CAPTURED_SINK_ID="$(pactl list short sinks 2>/dev/null | awk -v s="${SINK_NAME}" '$2 == s {print $1; exit}' || true)"
+CAPTURED_SINK_PW_ID="$(pactl list sinks 2>/dev/null | awk -v s="${SINK_NAME}" '
+  /^[[:space:]]*Name:[[:space:]]*/ { match_name = ($2 == s) }
+  match_name && /object\.id[[:space:]]*=/ {
+    gsub(/[^0-9]/, "", $0); if ($0 != "") { print $0; exit }
+  }
+' || true)"
 LINK_LOG="${PW_TOP_LOG}.links.$$"
 : > "${LINK_LOG}"
 (
@@ -388,15 +394,18 @@ if [ -n "${META_OUT}" ]; then
   python3 - "${META_OUT}" "${MODE}" "${SINK_NAME}" "${MONITOR_SOURCE}" \
     "${RECORDED_MOD_ID}" "${QUANTUM}" "${RATE}" "${RECORDER}" \
     "${START_EPOCH_MS}" "${END_EPOCH_MS}" "${CMD_EXIT}" "${OUT_WAV}" "${PW_TOP_LOG}" \
-    "${CAPTURED_SINK_ID}" "${LINK_LOG}" "${CMD_PID:-0}" <<'PY'
+    "${CAPTURED_SINK_ID}" "${LINK_LOG}" "${CMD_PID:-0}" "${CAPTURED_SINK_PW_ID}" <<'PY'
 import json, os, re, sys
 from pathlib import Path
 
 (
     meta_out, mode, sink_name, monitor_source, mod_id,
     quantum, rate, recorder, start_ms, end_ms, cmd_exit,
-    out_wav, pw_top_log, captured_sink_id, link_log, root_cmd_pid_str
-) = sys.argv[1:17]
+    out_wav, pw_top_log, captured_sink_id, link_log, root_cmd_pid_str,
+    captured_sink_pw_id_str
+) = sys.argv[1:18]
+
+sink_pw_node_id = int(captured_sink_pw_id_str) if captured_sink_pw_id_str.isdigit() else None
 
 root_cmd_pid = int(root_cmd_pid_str) if root_cmd_pid_str.isdigit() else 0
 launched_tree_pids = set()
@@ -448,6 +457,7 @@ matched_inputs = {}
 matched_links = []
 chromium_pids = set()
 chromium_pids_in_tree = set()
+chromium_pw_node_ids_in_tree = set()
 chromium_linked = False
 pid_in_launched_tree = False
 
@@ -456,6 +466,7 @@ if raw_samples_text:
     cur_id = None
     cur_sink = None
     cur_pid = None
+    cur_pw_node_id = None
     cur_app = ""
     cur_node = ""
     def flush_input():
@@ -466,9 +477,10 @@ if raw_samples_text:
         same_sink = bool(captured_sink_id) and (str(cur_sink) == str(captured_sink_id))
         in_tree_flag = (cur_pid is not None) and (cur_pid in launched_tree_pids)
         if same_sink or is_chrom:
-            key = f"{cur_id}:{cur_sink}:{cur_pid}:{cur_node}"
+            key = f"{cur_id}:{cur_sink}:{cur_pid}:{cur_pw_node_id}:{cur_node}"
             matched_inputs[key] = {
                 "sink_input_id": cur_id,
+                "pw_node_id": cur_pw_node_id,
                 "sink_id": cur_sink,
                 "matches_captured_sink": same_sink,
                 "app_pid": cur_pid,
@@ -483,6 +495,8 @@ if raw_samples_text:
             if is_chrom and same_sink and in_tree_flag:
                 chromium_linked = True
                 pid_in_launched_tree = True
+                if cur_pw_node_id is not None:
+                    chromium_pw_node_ids_in_tree.add(cur_pw_node_id)
 
     section = "none"
     cur_link_src = ""
@@ -490,20 +504,20 @@ if raw_samples_text:
         line = raw_line.rstrip("\n")
         if line.startswith("--- SINK_INPUTS ---"):
             flush_input()
-            cur_id = cur_sink = cur_pid = None
+            cur_id = cur_sink = cur_pid = cur_pw_node_id = None
             cur_app = cur_node = ""
             section = "sink_inputs"
             continue
         if line.startswith("--- PW_LINKS ---"):
             flush_input()
-            cur_id = cur_sink = cur_pid = None
+            cur_id = cur_sink = cur_pid = cur_pw_node_id = None
             cur_app = cur_node = ""
             section = "pw_links"
             cur_link_src = ""
             continue
         if line.startswith("--- TREE_PIDS ---") or line.startswith("=== SAMPLE "):
             flush_input()
-            cur_id = cur_sink = cur_pid = None
+            cur_id = cur_sink = cur_pid = cur_pw_node_id = None
             cur_app = cur_node = ""
             section = "other"
             continue
@@ -512,7 +526,7 @@ if raw_samples_text:
             if m_si:
                 flush_input()
                 cur_id = int(m_si.group(1))
-                cur_sink = cur_pid = None
+                cur_sink = cur_pid = cur_pw_node_id = None
                 cur_app = cur_node = ""
                 continue
             m_sk = re.match(r"^\s*Sink:\s*(\d+)", line)
@@ -522,6 +536,10 @@ if raw_samples_text:
             m_pid = re.search(r'application\.process\.id\s*=\s*"(\d+)"', line)
             if m_pid:
                 cur_pid = int(m_pid.group(1))
+                continue
+            m_oid = re.search(r'object\.id\s*=\s*"(\d+)"', line)
+            if m_oid:
+                cur_pw_node_id = int(m_oid.group(1))
                 continue
             m_app = re.search(r'application\.name\s*=\s*"([^"]*)"', line)
             if m_app:
@@ -568,11 +586,13 @@ data = {
     "stream_bindings": {
         "sink_name": sink_name,
         "sink_id": int(captured_sink_id) if captured_sink_id.isdigit() else None,
+        "sink_pw_node_id": sink_pw_node_id,
         "root_cmd_pid": root_cmd_pid,
         "pid_in_launched_tree": pid_in_launched_tree,
         "chromium_linked_to_sink": chromium_linked and pid_in_launched_tree,
         "chromium_pids_observed": sorted(chromium_pids),
         "chromium_pids_in_launched_tree": sorted(chromium_pids_in_tree),
+        "chromium_pw_node_ids_in_launched_tree": sorted(chromium_pw_node_ids_in_tree),
         "matched_sink_inputs": list(matched_inputs.values())[:24],
         "matched_pw_links": matched_links[:24],
     },
