@@ -1,0 +1,728 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_ramdisk/migration"
+
+import {
+  "hoskinson/agentic_ramdisk/authority_contracts",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const DEFAULT_TENANT_ID : String = "default"
+
+pub const DIRECT_CLI_SAME_UID_BOUNDARY_NOTICE : String = "Direct CLI mode operates under the caller's UID. Any same-UID process with access to Dreamscape state or session keys can bypass the CLI or impersonate a session. Direct CLI provides NO hostile-tenant isolation; deploy IsolatedDaemon with distinct service and tenant UIDs for mutually untrusted tenants."
+
+pub const FORMAT_MARKER_PATH : String = "format_version.v030.marker"
+
+pub const FORMAT_MARKER_TMP_PATH : String = ".format_version.v030.marker.tmp"
+
+pub const FORMAT_VERSION_V020 : String = "0.2.0"
+
+pub const FORMAT_VERSION_V030 : String = "0.3.0"
+
+pub const K15_GENESIS_PARENT_SENTINEL : String = "0000000000000000000000000000000000000000000000000000000000000000"
+
+pub const MAX_TENANT_LABEL_LEN : Int32 = 32
+
+pub const MAX_WORKSPACE_ID_LEN : Int32 = 64
+
+pub const MOUNT_CUTOVER_PCT : Int32 = 80
+
+pub const PROJECTION_MODE_READONLY_OCTAL : Int32 = 0o400
+
+pub const SHADOW_INTENT_PATH : String = ".migration_shadow_v030/intent.digest"
+
+pub const SHADOW_MANIFEST_PATH : String = ".migration_shadow_v030/manifest.json"
+
+pub const SHADOW_ROOT_DIR : String = ".migration_shadow_v030"
+
+pub fn build_canonical_four_workspace_fixture() -> LegacyV02StateTree
+
+pub fn bytes_to_hex(Bytes) -> String
+
+pub fn compute_cutover_marker_digest(String, String, String, String, String, String, String, Int64, Int64, Array[WorkspaceParityRecord], Array[RebuiltProjection], ExcludedLegacySummary) -> String
+
+pub fn compute_legacy_snapshot_digest(LegacyV02StateTree) -> String
+
+pub fn compute_workspace_snapshot_digest(LegacyWorkspaceSnapshot) -> String
+
+pub fn constant_time_eq_str(String, String) -> Bool
+
+pub fn contains_prohibited_secret_material(String) -> Bool
+
+pub fn deployment_mode_label(@authority_contracts.DeploymentMode) -> String
+
+pub fn err_auth(String, String) -> MigrationError
+
+pub fn err_invalid(String, String) -> MigrationError
+
+pub fn err_lease(String, String) -> MigrationError
+
+pub fn err_quota(String, String) -> MigrationError
+
+pub fn err_runtime(String, String) -> MigrationError
+
+pub fn execute_v020_readonly_op(LegacyV02StateTree, Bool, Bool, V020InspectOp) -> Result[String, MigrationError]
+
+pub fn inspect_v020_readonly(LegacyV02StateTree, Bool, Bool) -> Result[V020InspectionView, MigrationError]
+
+pub fn is_valid_abs_path(String) -> Bool
+
+pub fn is_valid_hex128(String) -> Bool
+
+pub fn is_valid_hex_len(String, Int32) -> Bool
+
+pub fn is_valid_sha256_hex(String) -> Bool
+
+pub fn is_valid_tenant_label(String) -> Bool
+
+pub fn is_valid_workspace_id(String) -> Bool
+
+pub fn json_bool(Bool) -> String
+
+pub fn json_kv_obj(Array[(String, String)]) -> String
+
+pub fn json_quote(String) -> String
+
+pub fn json_str_array(Array[String]) -> String
+
+pub fn len_prefixed(String) -> String
+
+pub fn parse_v030_cli_command(Array[String]) -> Result[NativeV030CliCommand, MigrationError]
+
+pub fn render_deployment_status_json(DeploymentValidationReport) -> String
+
+pub fn sha256_bytes(Bytes) -> Bytes
+
+pub fn sha256_hex(String) -> String
+
+pub fn str_to_utf8(String) -> Bytes
+
+pub fn validate_deployment_profile(DeploymentProfileConfig) -> Result[DeploymentValidationReport, (MigrationError, DeploymentValidationReport)]
+
+pub fn validate_vault_backend(VaultBackendKind) -> Result[Unit, MigrationError]
+
+pub fn verify_legacy_snapshot(LegacyV02StateTree, Bool) -> Result[String, MigrationError]
+
+pub fn verify_vault_signature_locally(String, String, SignPurpose, Bytes, String) -> Bool
+
+// Errors
+
+// Types and methods
+pub struct AuditReceiptLog {
+  // private fields
+}
+pub fn AuditReceiptLog::all_receipts(Self) -> Array[@authority_contracts.ScopedAuditReceipt]
+pub fn AuditReceiptLog::chain_head(Self, String) -> String
+pub fn AuditReceiptLog::emit(Self, String, String, Int64, Int64, Int64, String, String, Int32) -> @authority_contracts.ScopedAuditReceipt
+pub fn AuditReceiptLog::new() -> Self
+pub fn AuditReceiptLog::receipts_for_tenant(Self, String) -> Array[@authority_contracts.ScopedAuditReceipt]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AuthorityFormatMode {
+  V020Active
+  V030Active
+}
+pub fn AuthorityFormatMode::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CliTenantRecord {
+  tenant_id : String
+  coordinator_ca_handle_id : String
+  coordinator_ca_public_key_hex : String
+  coordinator_ca_der_sha256_hex : String
+  coordinator_ca_path_len : Int32
+  namespace_prefix : String
+  limits : @authority_contracts.TenantLimits
+  revoked : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CliWorkspaceRecord {
+  tenant_id : String
+  workspace_id : String
+  active_holder_id : String
+  active_holder_public_key_hex : String
+  active_holder_cert_serial : String
+  holder_epoch : Int64
+  durable_anchor_head_hash : String
+  kg_generation : Int64
+  kg_node_count : Int32
+  kg_edge_count : Int32
+  stage_enabled : Bool
+  stage_origin_dir : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CutoverMarker {
+  format_version : String
+  instance_id_hex : String
+  source_state_dir : String
+  source_snapshot_digest_hex : String
+  default_tenant_id : String
+  default_broker_id : String
+  default_mount_path : String
+  default_mount_dev_id : Int64
+  cutover_epoch : Int64
+  workspace_parity : Array[WorkspaceParityRecord]
+  rebuilt_projections : Array[RebuiltProjection]
+  excluded : ExcludedLegacySummary
+  marker_digest_hex : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DeploymentProfileConfig {
+  mode : @authority_contracts.DeploymentMode
+  trust_profile : TenantTrustProfile
+  service_uid : Int32
+  tenants : Array[TenantIdentityBinding]
+  master_anchor_owner_protected : Bool
+  socket_peercred_enabled : Bool
+  state_dir_outside_client_access : Bool
+  instance_id_hex : String
+  host_id : String
+  control_plane_enrolled : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DeploymentValidationReport {
+  mode : @authority_contracts.DeploymentMode
+  trust_profile : TenantTrustProfile
+  admitted : Bool
+  hostile_tenant_isolation : Bool
+  same_uid_boundary : Bool
+  same_uid_boundary_notice : String
+  service_uid : Int32
+  tenant_count : Int32
+  denial_code : @authority_contracts.DenialCode?
+  error_code : String
+  exit_code : Int32
+  diagnostics : Array[String]
+}
+
+pub struct DurableTreeStore {
+  // private fields
+}
+pub fn DurableTreeStore::active_marker(Self) -> CutoverMarker?
+pub fn DurableTreeStore::atomic_rename_temp_marker(Self) -> Result[Unit, MigrationError]
+pub fn DurableTreeStore::clear_temp_marker(Self) -> Unit
+pub fn DurableTreeStore::crash_count(Self) -> Int32
+pub fn DurableTreeStore::durable_keys(Self) -> Array[String]
+pub fn DurableTreeStore::fsync_all(Self) -> Unit
+pub fn DurableTreeStore::fsync_path(Self, String) -> Unit
+pub fn DurableTreeStore::has_temp_marker(Self) -> Bool
+pub fn DurableTreeStore::inject_tamper_for_test(Self, String, String) -> Unit
+pub fn DurableTreeStore::new() -> Self
+pub fn DurableTreeStore::read_durable(Self, String) -> String?
+pub fn DurableTreeStore::remove_prefix(Self, String) -> Int32
+pub fn DurableTreeStore::simulate_crash(Self) -> Unit
+pub fn DurableTreeStore::stage_write(Self, String, String) -> Unit
+pub fn DurableTreeStore::write_and_fsync_temp_marker(Self, CutoverMarker) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EnrollmentTicket {
+  ticket_id : String
+  tenant_id : String
+  workspace_id : String
+  seat_id : String
+  session_id : String
+  candidate_public_key_hex : String
+  expires_at_ms : Int64
+  launch_revoked : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ExcludedLegacySummary {
+  owner_hmac_key_excluded : Bool
+  consumed_nonces_excluded : Int32
+  legacy_broker_key_excluded : Bool
+  legacy_leases_excluded : Int32
+  legacy_projections_rebuilt_from_ssd : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum InitCaFault {
+  NoInitFault
+  CrashAfterKeyCreationBeforePin
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct IssuedLeafCertificate {
+  serial_hex : String
+  tenant_id : String
+  workspace_id : String
+  session_id : String
+  seat_id : String
+  issuer_handle_id : String
+  public_key_hex : String
+  scope : @authority_contracts.CertScope
+  cert_der_sha256_hex : String
+  signature_hex : String
+  lease_id : String
+  delivery_digest_hex : String
+  revoked : Bool
+  closed : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum K15MigrationOrigin {
+  PreservedLegacyHead
+  AnchoredGenesis
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LegacyArtifact {
+  rel_path : String
+  payload : String
+  generation : Int64
+  view_rev : Int64
+  tier0_row_count : Int32
+  sha256_hex : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LegacyCheckpointRecord {
+  checkpoint_id : String
+  digest_hex : String
+  created_at_ms : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LegacyK15Head {
+  rel_path : String
+  payload : String
+  event_count : Int32
+  holder_id : String
+  holder_epoch : Int64
+  durable_anchor_head_hash : String
+  legacy_store_mac_hex : String
+  mac_verified_by_owner_reader : Bool
+  sha256_hex : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LegacyKgSnapshot {
+  rel_path : String
+  payload : String
+  generation : Int64
+  node_count : Int32
+  edge_count : Int32
+  graph_digest_hex : String
+  sha256_hex : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LegacyLeaseRecord {
+  lease_id : String
+  workspace_id : String
+  session_id : String
+  legacy_hmac_hex : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LegacyMountRecord {
+  mount_path : String
+  dev_id : Int64
+  is_tmpfs : Bool
+  noswap : Bool
+  is_private : Bool
+  symlink_free : Bool
+  block_occupancy_pct : Int32
+  inode_occupancy_pct : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LegacyStageReg {
+  rel_path : String
+  origin_dir : String
+  dest_dir : String
+  reg_digest_hex : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LegacyV02StateTree {
+  state_dir : String
+  quiesced : Bool
+  workspaces : Array[LegacyWorkspaceSnapshot]
+  mount_registry : LegacyMountRecord?
+  legacy_projections : Array[String]
+  owner_hmac_key_present : Bool
+  owner_hmac_key_fingerprint : String
+  consumed_nonces : Array[String]
+  legacy_broker_key_present : Bool
+  legacy_leases : Array[LegacyLeaseRecord]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LegacyWorkspaceSnapshot {
+  workspace_id : String
+  authority_db : LegacyArtifact?
+  kg_db : LegacyKgSnapshot?
+  k15_head : LegacyK15Head?
+  stage_reg : LegacyStageReg?
+  checkpoints : Array[LegacyCheckpointRecord]
+}
+
+pub struct MigrationEngine {
+  instance_id_hex : String
+  store : DurableTreeStore
+  audit : AuditReceiptLog
+  // private fields
+}
+pub fn MigrationEngine::active_mode(Self) -> AuthorityFormatMode
+pub fn MigrationEngine::admit_mutation(Self, MutationCredential, String, String, String, UInt64, Bool, Int64) -> Result[@authority_contracts.ScopedAuditReceipt, MigrationError]
+pub fn MigrationEngine::audit_zero_legacy_secrets_in_v030(Self) -> Result[Int32, MigrationError]
+pub fn MigrationEngine::bootstrap_named_tenant(Self, NamedTenantBootstrapRequest) -> Result[TenantWorkspaceState, MigrationError]
+pub fn MigrationEngine::current_v030_state_digest(Self) -> String
+pub fn MigrationEngine::migrate_default_workspace_to_named_tenant(Self, String, String, OwnerCrossTenantMigrationApproval?) -> Result[TenantWorkspaceState, MigrationError]
+pub fn MigrationEngine::migrate_shadow_and_cutover(Self, LegacyV02StateTree, OwnerSnapshotApproval, Bool, Bool, MigrationFaultPoint) -> Result[MigrationResult, MigrationError]
+pub fn MigrationEngine::new(String, String, String) -> Result[Self, MigrationError]
+pub fn MigrationEngine::post_cutover_writes(Self) -> Int64
+pub fn MigrationEngine::recover_after_crash(Self) -> Result[RecoveryReport, MigrationError]
+pub fn MigrationEngine::register_v030_lease(Self, String, String) -> Result[Unit, MigrationError]
+pub fn MigrationEngine::resolve_workspace_scope(Self, String?, String, Bool) -> Result[(String, TenantWorkspaceState), MigrationError]
+pub fn MigrationEngine::rollback_post_cutover_with_export(Self, OwnerReviewedExportRestore) -> Result[@authority_contracts.ScopedAuditReceipt, MigrationError]
+pub fn MigrationEngine::rollback_pre_cutover(Self, String) -> Result[Int32, MigrationError]
+pub fn MigrationEngine::shadow_progress(Self) -> ShadowImportProgress?
+pub fn MigrationEngine::simulate_cold_restart(Self) -> Unit
+pub fn MigrationEngine::tenant(Self, String) -> TenantNamespaceState?
+pub fn MigrationEngine::tenant_count(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MigrationError {
+  denial_code : @authority_contracts.DenialCode
+  code : String
+  message : String
+}
+pub fn MigrationError::exit_code(Self) -> Int32
+pub fn MigrationError::to_diagnostic_json(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MigrationFaultPoint {
+  NoFault
+  FailAfterQuiesceCheck
+  FailDuringWorkspaceImport(Int32)
+  FailBeforeShadowManifestFsync
+  FailAfterShadowManifestDurable
+  FailDuringProjectionRebuild(Int32)
+  FailBeforeMarkerTempWrite
+  FailAfterMarkerTempWriteBeforeAtomicRename
+  FailAfterAtomicRenameBeforeCleanup
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MigrationResult {
+  active_mode : AuthorityFormatMode
+  marker : CutoverMarker
+  resumed_from_shadow : Bool
+  imported_workspace_count : Int32
+  projections : Array[RebuiltProjection]
+  excluded : ExcludedLegacySummary
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MutationCredential {
+  LegacyHmacOwnerAck(String, String, String)
+  LegacyV02Lease(String, String, String)
+  LegacyHmacAndLease(String, String, String, String)
+  X509SessionLeaf(@authority_contracts.CertScope, String, Bool, String?, Bool, Bool)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct NamedTenantBootstrapRequest {
+  tenant_id : String
+  workspace_id : String
+  holder_id : String
+  mount_path : String
+  mount_dev_id : Int64
+  mount_is_tmpfs : Bool
+  mount_noswap : Bool
+  mount_is_private : Bool
+  mount_symlink_free : Bool
+  origin_dir : String?
+  issuer_vault_handle_id : String
+  issuer_public_key_hex : String
+  limits : @authority_contracts.TenantLimits
+}
+
+pub struct NativeCliWorkflow {
+  vault : VaultSignerAdapter
+  audit : AuditReceiptLog
+  // private fields
+}
+pub fn NativeCliWorkflow::audit_service_state_hygiene(Self) -> ServiceStateHygieneReport
+pub fn NativeCliWorkflow::close_session(Self, String) -> Result[Unit, MigrationError]
+pub fn NativeCliWorkflow::leaf(Self, String) -> IssuedLeafCertificate?
+pub fn NativeCliWorkflow::new(VaultSignerAdapter) -> Self
+pub fn NativeCliWorkflow::pending_init(Self) -> PendingInitCaIntent?
+pub fn NativeCliWorkflow::pinned_master(Self) -> PinnedMasterAnchor?
+pub fn NativeCliWorkflow::run_init_ca(Self, String, String, InitCaFault) -> Result[PinnedMasterAnchor, MigrationError]
+pub fn NativeCliWorkflow::run_issue_seat(Self, EnrollmentTicket, UInt64, @authority_contracts.TenantLimits, Int64) -> Result[IssuedLeafCertificate, MigrationError]
+pub fn NativeCliWorkflow::run_renew_leaf(Self, String, String, Int64) -> Result[IssuedLeafCertificate, MigrationError]
+pub fn NativeCliWorkflow::run_tenant_bootstrap(Self, String, String, String, String, String?, @authority_contracts.TenantLimits, Int64) -> Result[(CliTenantRecord, CliWorkspaceRecord, IssuedLeafCertificate), MigrationError]
+pub fn NativeCliWorkflow::run_transfer_holder(Self, String, String, Int64, String, String, String, Bool, Bool, String, Int64) -> Result[(CliWorkspaceRecord, IssuedLeafCertificate), MigrationError]
+pub fn NativeCliWorkflow::workspace(Self, String, String) -> CliWorkspaceRecord?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum NativeV030CliCommand {
+  CmdInitCa(String)
+  CmdTenantBootstrap(String, String, String, String?)
+  CmdTenantMigrateV02(String, String)
+  CmdCertIssueSeat(String, String, String, String)
+  CmdCertTransferHolder(String, String, String, Int64)
+  CmdCertRenew(String, String)
+  CmdDeployValidate(String, String)
+  CmdInspectV02(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OwnerCrossTenantMigrationApproval {
+  owner_principal : String
+  source_tenant_id : String
+  target_tenant_id : String
+  workspace_id : String
+  workspace_digest_hex : String
+  approved_at_ms : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OwnerReviewedExportRestore {
+  owner_principal : String
+  export_digest_hex : String
+  current_v030_state_digest_hex : String
+  restore_target_snapshot_digest_hex : String
+  approval_receipt_id : String
+  approved_at_ms : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OwnerSnapshotApproval {
+  owner_principal : String
+  source_state_dir : String
+  snapshot_digest_hex : String
+  instance_id_hex : String
+  approved_at_ms : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PendingInitCaIntent {
+  instance_id_hex : String
+  owner_principal : String
+  vault_label : String
+  vault_handle_id : String
+  public_key_hex : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PinnedMasterAnchor {
+  instance_id_hex : String
+  owner_principal : String
+  vault_handle_id : String
+  public_key_hex : String
+  master_der_sha256_hex : String
+  policy_digest_hex : String
+  trust_epoch : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RebuiltProjection {
+  tenant_id : String
+  workspace_id : String
+  storage_origin : String
+  projection_path : String
+  mode_octal : Int32
+  tier0_stripped : Bool
+  mount_dev_id : Int64
+  derived_digest_hex : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RecoveryReport {
+  active_mode : AuthorityFormatMode
+  cutover_complete : Bool
+  orphan_temp_marker_cleaned : Bool
+  shadow_resumable : Bool
+  verified_workspace_count : Int32
+  marker_digest_hex : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ServiceStateHygieneReport {
+  clean : Bool
+  private_key_count : Int32
+  legacy_owner_ack_count : Int32
+  external_script_ref_count : Int32
+  inspected_record_count : Int32
+  findings : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ShadowImportProgress {
+  instance_id_hex : String
+  source_state_dir : String
+  source_snapshot_digest_hex : String
+  imported_workspace_ids : Array[String]
+  manifest_durable : Bool
+  projections_rebuilt : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SignPurpose {
+  MasterSelfSign
+  IssueTeamCa
+  IssueTenantCa
+  IssueSessionLeaf
+  IssueApprovalLeaf
+  HolderTransfer
+  RevocationBatch
+  TrustTransition
+}
+pub fn SignPurpose::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TenantBrokerState {
+  tenant_id : String
+  broker_id : String
+  lifecycle_epoch : Int64
+  active_lease_ids : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TenantIdentityBinding {
+  tenant_id : String
+  uid : Int32
+  has_isolated_tmpfs : Bool
+  signer_isolated : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TenantIssuerBinding {
+  tenant_id : String
+  issuer_id : String
+  opaque_vault_handle_id : String
+  public_key_hex : String
+  cert_fingerprint_hex : String
+  path_len : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TenantNamespaceState {
+  tenant_id : String
+  broker : TenantBrokerState
+  issuer : TenantIssuerBinding
+  mount_path : String
+  mount_dev_id : Int64
+  limits : @authority_contracts.TenantLimits
+  workspaces : Map[String, TenantWorkspaceState]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TenantTrustProfile {
+  SingleOwnerTrustedLocal
+  MultiTenantHostile
+  FleetMultiHost
+}
+pub fn TenantTrustProfile::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TenantWorkspaceState {
+  tenant_id : String
+  workspace_id : String
+  ssd_root_path : String
+  parity : WorkspaceParityRecord
+  projection : RebuiltProjection
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum V020InspectOp {
+  ListWorkspaces
+  InspectWorkspaceDigest(String)
+  InspectK15Head(String)
+  AttemptWrite(String)
+  AttemptPin(String)
+  AttemptFlush(String)
+  AttemptTransfer(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V020InspectionView {
+  format_version : String
+  read_only : Bool
+  source_state_dir : String
+  snapshot_digest_hex : String
+  workspaces : Array[V020WorkspaceSummary]
+  excluded_secret_artifact_count : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V020WorkspaceSummary {
+  workspace_id : String
+  authority_digest_hex : String
+  kg_digest_hex : String
+  kg_graph_digest_hex : String
+  k15_head_hash : String
+  checkpoint_count : Int32
+  has_stage_reg : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum VaultBackendKind {
+  OwnerVaultCli(String)
+  OsKeyring(String)
+  YubiKeyPivPkcs11(String, Bool)
+  AwsKms(String, String, String)
+  GcpKms(String, String)
+  RootOwnedFile(String, Int32, Bool, Int32, Int32)
+  WebAuthnFido2Only
+}
+pub fn VaultBackendKind::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VaultKeyHandle {
+  handle_id : String
+  label : String
+  role : @authority_contracts.CertRole
+  public_key_hex : String
+  backend_label : String
+}
+
+pub struct VaultSignerAdapter {
+  backend : VaultBackendKind
+  // private fields
+}
+pub fn VaultSignerAdapter::create_or_resume(Self, String, @authority_contracts.CertRole) -> Result[VaultKeyHandle, MigrationError]
+pub fn VaultSignerAdapter::is_locked(Self) -> Bool
+pub fn VaultSignerAdapter::master_sign_calls(Self) -> Int32
+pub fn VaultSignerAdapter::new(VaultBackendKind, Bool) -> Result[Self, MigrationError]
+pub fn VaultSignerAdapter::public_key(Self, String) -> Result[String, MigrationError]
+pub fn VaultSignerAdapter::set_locked(Self, Bool) -> Unit
+pub fn VaultSignerAdapter::sign(Self, String, SignPurpose, Bytes) -> Result[String, MigrationError]
+pub fn VaultSignerAdapter::tenant_sign_calls(Self) -> Int32
+pub fn VaultSignerAdapter::total_sign_calls(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkspaceParityRecord {
+  workspace_id : String
+  tenant_id : String
+  authority_present : Bool
+  authority_digest_hex : String
+  authority_generation : Int64
+  kg_present : Bool
+  kg_digest_hex : String
+  kg_graph_digest_hex : String
+  kg_node_count : Int32
+  kg_edge_count : Int32
+  k15_origin : K15MigrationOrigin
+  k15_payload_digest_hex : String
+  k15_head_hash : String
+  k15_holder_id : String
+  k15_holder_epoch : Int64
+  stage_enabled : Bool
+  stage_origin_dir : String
+  stage_reg_digest_hex : String
+  checkpoint_count : Int32
+  checkpoints_digest_hex : String
+}
+
+// Type aliases
+
+// Traits

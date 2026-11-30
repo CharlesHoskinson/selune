@@ -1,0 +1,21 @@
+pkgtype(kind: "library")
+
+supported_targets = "native"
+
+import {
+  "hoskinson/agentic_ramdisk/authority_contracts" @contracts,
+  "hoskinson/agentic_ramdisk/pki" @pki,
+  "hoskinson/agentic_ramdisk/service" @service,
+  "hoskinson/agentic_ramdisk/tenant_store" @tenant_store,
+}
+
+import {
+  "hoskinson/agentic_ramdisk" @ramdisk,
+  "hoskinson/agentic_ramdisk/migration" @migration,
+  "hoskinson/agentic_ramdisk/proofs" @proofs,
+  "moonbitlang/core/encoding/utf8" @utf8,
+} for "wbtest"
+
+options(
+  "link": { "native": { "cc-link-flags": "-lsqlite3 -pthread" } },
+)

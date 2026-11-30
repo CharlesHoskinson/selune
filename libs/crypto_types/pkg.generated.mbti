@@ -1,0 +1,181 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_crypto_types"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const CRYPTO_CONTRACT_VERSION : Int32 = 1
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum CryptoSuite {
+  Sha256
+  Ed25519Pure
+  ChaCha20Poly1305
+  X25519Wrap
+  FrostEd25519
+}
+pub fn CryptoSuite::from_wire_tag(Int32) -> Self?
+pub fn CryptoSuite::wire_tag(Self) -> Int32
+
+#derive(@debug.Debug)
+pub struct Digest32 {
+  bytes : FixedArray[Byte]
+}
+pub fn Digest32::from_bytes(Bytes) -> Self?
+pub fn Digest32::from_fixed(FixedArray[Byte]) -> Self?
+pub fn Digest32::to_bytes(Self) -> Bytes
+pub fn Digest32::to_hex(Self) -> String
+pub fn Digest32::zero() -> Self
+pub impl Eq for Digest32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GoalVerdictRecord {
+  symbol : String
+  goal_id : String
+  source_span : String
+  verdict : ProofGoalVerdict
+  assumptions : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum KeyOperation {
+  Sign
+  Verify
+  Seal
+  Open
+  Wrap
+  Unwrap
+  Derive
+  ThresholdCommit
+  ThresholdSign
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct KeyPolicy {
+  key_id : String
+  suite : CryptoSuite
+  key_epoch : Int64
+  exportable : Bool
+  revoked : Bool
+  allowed_ops : Array[KeyOperation]
+}
+pub fn KeyPolicy::allows(Self, KeyOperation) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct NonceIdentity {
+  key_id : String
+  key_epoch : Int64
+  nonce_hex : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProofGoalVerdict {
+  Proved
+  Timeout
+  Unknown
+  Unsupported
+  Disproved
+  ToolError
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProofPrelude {
+  DefaultUnbounded
+  MachineInt
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProofReceipt {
+  package_name : String
+  target : TargetArch
+  prelude : ProofPrelude
+  toolchain_version : String
+  solver_version : String
+  whyml_digest : String
+  candidate_digest : String
+  dependencies : Array[String]
+  goals : Array[GoalVerdictRecord]
+}
+pub fn ProofReceipt::is_strictly_proved(Self, ProofPrelude, String) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProtocolErrorCode {
+  Ok
+  InvalidEncoding
+  TrailingBytes
+  NonMinimalLength
+  InvalidFieldOrder
+  DepthLimitExceeded
+  SizeLimitExceeded
+  UnauthorizedOperation
+  ExportForbidden
+  StaleKeyHandle
+  RevokedKey
+  NonceAlreadyReserved
+  UnresolvedProviderOutcome
+  OutOfGas
+  MemoryLimitExceeded
+  StackLimitExceeded
+  HostCallLimitExceeded
+  OutputLimitExceeded
+  ForbiddenCapability
+  StaleParent
+  StaleTicket
+  InvalidProof
+  BoundaryMismatch
+  ConflictDetected
+}
+pub fn ProtocolErrorCode::code(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProviderOutcome {
+  Pending
+  Resolved(Digest32)
+  Rejected(ProtocolErrorCode)
+  Unresolved(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RequestIdentity {
+  request_id : String
+  intent_digest : Digest32
+  key_id : String
+  key_epoch : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ResourceCeiling {
+  max_items : Int32
+  max_bytes : Int32
+  max_depth : Int32
+  max_snapshots : Int32
+  max_work_units : Int64
+  max_gas : Int64
+}
+pub fn ResourceCeiling::default_v030() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TargetArch {
+  Native
+  Wasm
+  WasmGc
+  Js
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TranscriptHeader {
+  protocol_id : String
+  version : Int32
+  suite : CryptoSuite
+  role : String
+  message_type : String
+}
+
+// Type aliases
+
+// Traits

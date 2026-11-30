@@ -8,6 +8,8 @@ import {
 // Values
 pub const MBCRYPTO_ERR_CAPACITY : UInt32 = 4
 
+pub const MBCRYPTO_ERR_ESCAPED_VIEW : UInt32 = 10
+
 pub const MBCRYPTO_ERR_INTERNAL : UInt32 = 6
 
 pub const MBCRYPTO_ERR_INVALID_HANDLE : UInt32 = 2
@@ -16,13 +18,19 @@ pub const MBCRYPTO_ERR_INVALID_LEN : UInt32 = 5
 
 pub const MBCRYPTO_ERR_NULL_ARG : UInt32 = 1
 
+pub const MBCRYPTO_ERR_OUT_OF_BOUNDS : UInt32 = 8
+
 pub const MBCRYPTO_ERR_PANIC_CONTAINED : UInt32 = 7
+
+pub const MBCRYPTO_ERR_REENTRANT_CALL : UInt32 = 9
 
 pub const MBCRYPTO_ERR_STALE_HANDLE : UInt32 = 3
 
 pub const MBCRYPTO_OK : UInt32 = 0
 
 pub fn abi_version() -> UInt32
+
+pub fn active_scopes_count() -> UInt32
 
 pub fn active_slots_count() -> UInt32
 
@@ -34,13 +42,37 @@ pub fn hmac_key_new(Bytes) -> HmacKeyHandle raise CryptoError
 
 pub fn hmac_key_new_utf8(String) -> HmacKeyHandle raise CryptoError
 
+pub fn[T] with_borrowed_byte_slice(Bytes, Int32, Int32, (BorrowedByteSlice) -> T raise BorrowedViewError) -> T raise BorrowedViewError
+
 // Errors
+#derive(Eq, @debug.Debug)
+pub suberror BorrowedViewError {
+  NegativeOffset(offset~ : Int32)
+  NegativeLength(length~ : Int32)
+  OutOfBounds(offset~ : Int32, length~ : Int32, total~ : Int32)
+  ViewEscaped(scope_id~ : UInt64)
+  ReentrantCallback(scope_id~ : UInt64)
+  ForeignCallFailed(code~ : UInt32, detail~ : UInt32)
+}
+
 #derive(Eq, @debug.Debug)
 pub suberror CryptoError {
   StatusError(code~ : UInt32, detail~ : UInt32)
 }
 
 // Types and methods
+pub struct BorrowedByteSlice {
+  // private fields
+}
+pub fn BorrowedByteSlice::byte_at(Self, Int32) -> Byte raise BorrowedViewError
+pub fn BorrowedByteSlice::checked_len(Self) -> Int32 raise BorrowedViewError
+pub fn BorrowedByteSlice::checked_offset(Self) -> Int32 raise BorrowedViewError
+pub fn BorrowedByteSlice::ct_equal_bytes(Self, Bytes) -> Bool raise BorrowedViewError
+pub fn BorrowedByteSlice::hmac_sha256(Self, HmacKeyHandle) -> FixedArray[Byte] raise BorrowedViewError
+pub fn BorrowedByteSlice::hmac_sha256_hex(Self, HmacKeyHandle) -> String raise BorrowedViewError
+pub fn BorrowedByteSlice::is_live(Self) -> Bool
+pub fn BorrowedByteSlice::to_owned_bytes(Self) -> Bytes raise BorrowedViewError
+
 #derive(Eq, @debug.Debug)
 pub struct CryptoStatus {
   code : UInt32
@@ -54,6 +86,7 @@ pub struct HmacKeyHandle {
 pub fn HmacKeyHandle::free(Self) -> CryptoStatus raise CryptoError
 pub fn HmacKeyHandle::hmac_sha256(Self, Bytes) -> FixedArray[Byte] raise CryptoError
 pub fn HmacKeyHandle::hmac_sha256_hex(Self, Bytes) -> String raise CryptoError
+pub fn HmacKeyHandle::hmac_sha256_slice(Self, Bytes, Int32, Int32) -> FixedArray[Byte] raise BorrowedViewError
 
 // Type aliases
 

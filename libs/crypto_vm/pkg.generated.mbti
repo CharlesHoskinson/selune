@@ -1,0 +1,521 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_crypto_vm"
+
+import {
+  "hoskinson/agentic_crypto_types",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const CRYPTO_VM_VERSION : Int32 = 1
+
+pub const HOST_ABI_MODULE_V1 : String = "selune_v1"
+
+pub const WASM_PAGE_SIZE : Int32 = 65536
+
+pub fn bytes_to_hex(Bytes) -> String
+
+pub fn classify_ambient_capability(String, String) -> CapabilityKind?
+
+pub fn encode_i32_leb(Int32, Array[Byte]) -> Unit
+
+pub fn encode_i64_leb(Int64, Array[Byte]) -> Unit
+
+pub fn encode_instr(Instr, Array[Byte]) -> Unit
+
+pub fn encode_u32_leb(UInt32, Array[Byte]) -> Unit
+
+pub fn execute_validated(ValidatedModule, String, Array[Val], Bytes, StateStore, ExecutionMode, VmAdmissionPolicy) -> ExecutionReceipt
+
+pub fn lex_compare_bytes(Bytes, Bytes) -> Int32
+
+pub fn lex_compare_string(String, String) -> Int32
+
+pub fn scan_moonbit_manifest(String, String, String, String, String, Bytes?) -> PackageManifest
+
+pub fn sha256_digest(Bytes) -> @agentic_crypto_types.Digest32
+
+pub fn string_to_utf8_bytes(String) -> Bytes
+
+pub fn utf8_bytes_to_string(Bytes) -> String?
+
+pub fn validate_and_execute(Bytes, String, Array[Val], Bytes, StateStore, ExecutionMode, VmAdmissionPolicy) -> Result[ExecutionReceipt, VmRejection]
+
+pub fn validate_package_graph(String, Array[PackageManifest], ConsensusCapabilityPolicy) -> Result[PackageGateReceipt, GateRejection]
+
+pub fn validate_wasm_module(Bytes, VmAdmissionPolicy) -> Result[ValidatedModule, VmRejection]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum BlockType {
+  Empty
+  Val(ValType)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CapabilityKind {
+  Time
+  Entropy
+  Io
+  Threading
+  Reflection
+  DynamicLoad
+  UnrestrictedFfi
+  FloatingPoint
+  UnknownFeature
+  UnknownImport
+}
+pub fn CapabilityKind::tag(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CapabilityViolation {
+  package_id : String
+  dependency_path : Array[String]
+  capability : CapabilityKind
+  mechanism : ImportMechanism
+  subject : String
+  detail : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ConsensusCapabilityPolicy {
+  vm_policy : VmAdmissionPolicy
+  allowed_package_prefixes : Array[String]
+  allow_host_abi_imports : Bool
+}
+pub fn ConsensusCapabilityPolicy::default_v030() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DataSegment {
+  offset : Int32
+  bytes : Bytes
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DeclaredImport {
+  mechanism : ImportMechanism
+  module_name : String
+  symbol : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ExecutionMode {
+  ReadOnly
+  BoundedWriteSet(Int32, Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ExecutionReceipt {
+  committed : Bool
+  error_code : @agentic_crypto_types.ProtocolErrorCode
+  trap_kind : TrapKind?
+  module_digest : @agentic_crypto_types.Digest32
+  gas_schedule_version : Int32
+  gas_limit : Int64
+  gas_used : Int64
+  gas_remaining : Int64
+  gas_used_before_trap : Int64
+  attempted_gas_cost : Int64
+  host_calls_used : Int32
+  peak_call_depth : Int32
+  peak_memory_pages : Int32
+  output_bytes : Bytes
+  return_values : Array[Val]
+  pre_state_root : @agentic_crypto_types.Digest32
+  post_state_root : @agentic_crypto_types.Digest32
+  committed_writes : Array[WriteOp]
+  discarded_write_count : Int32
+  post_state : StateStore
+}
+pub fn ExecutionReceipt::canonical_digest(Self) -> @agentic_crypto_types.Digest32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ExportKind {
+  Func
+  Memory
+  Global
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FuncBody {
+  type_idx : Int32
+  locals : Array[ValType]
+  code : Array[Instr]
+  end_pc : Array[Int32]
+  else_pc : Array[Int32]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FuncType {
+  params : Array[ValType]
+  results : Array[ValType]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GasSchedule {
+  version : Int32
+  nop_cost : Int64
+  const_cost : Int64
+  local_op_cost : Int64
+  global_op_cost : Int64
+  alu_i32_cost : Int64
+  alu_i64_cost : Int64
+  div_rem_cost : Int64
+  control_flow_cost : Int64
+  call_base_cost : Int64
+  memory_load_cost : Int64
+  memory_store_cost : Int64
+  memory_size_cost : Int64
+  memory_grow_base_cost : Int64
+  memory_grow_per_page_cost : Int64
+  host_call_base_cost : Int64
+  abi_byte_read_cost : Int64
+  abi_byte_write_cost : Int64
+  abi_hash_per_byte_cost : Int64
+}
+pub fn GasSchedule::instruction_cost(Self, Instr) -> Int64
+pub fn GasSchedule::is_valid(Self) -> Bool
+pub fn GasSchedule::v1() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GateRejection {
+  error_code : @agentic_crypto_types.ProtocolErrorCode
+  violations : Array[CapabilityViolation]
+  detail : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GlobalDef {
+  val_type : ValType
+  mutable : Bool
+  init : Val
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum HostAbiFn {
+  InputLen
+  InputRead
+  StateGet
+  StatePut
+  StateDel
+  EmitOutput
+  Sha256
+}
+pub fn HostAbiFn::lookup(String, String) -> Self?
+pub fn HostAbiFn::name(Self) -> String
+pub fn HostAbiFn::signature(Self) -> FuncType
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ImportMechanism {
+  DirectPackageImport
+  TransitiveDependency
+  NativeFfiStub
+  JsInlineFfi
+  WasmHostImport
+  UnreachableCodeInstruction
+  ManifestDeclaration
+}
+pub fn ImportMechanism::tag(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Instr {
+  Unreachable
+  Nop
+  Block(BlockType)
+  Loop(BlockType)
+  If(BlockType)
+  Else
+  End
+  Br(Int32)
+  BrIf(Int32)
+  BrTable(Array[Int32], Int32)
+  Return
+  Call(Int32)
+  Drop
+  Select
+  LocalGet(Int32)
+  LocalSet(Int32)
+  LocalTee(Int32)
+  GlobalGet(Int32)
+  GlobalSet(Int32)
+  I32Load(MemArg)
+  I64Load(MemArg)
+  I32Load8S(MemArg)
+  I32Load8U(MemArg)
+  I32Load16S(MemArg)
+  I32Load16U(MemArg)
+  I64Load8S(MemArg)
+  I64Load8U(MemArg)
+  I64Load16S(MemArg)
+  I64Load16U(MemArg)
+  I64Load32S(MemArg)
+  I64Load32U(MemArg)
+  I32Store(MemArg)
+  I64Store(MemArg)
+  I32Store8(MemArg)
+  I32Store16(MemArg)
+  I64Store8(MemArg)
+  I64Store16(MemArg)
+  I64Store32(MemArg)
+  MemorySize
+  MemoryGrow
+  I32Const(Int32)
+  I64Const(Int64)
+  I32Eqz
+  I32Eq
+  I32Ne
+  I32LtS
+  I32LtU
+  I32GtS
+  I32GtU
+  I32LeS
+  I32LeU
+  I32GeS
+  I32GeU
+  I64Eqz
+  I64Eq
+  I64Ne
+  I64LtS
+  I64LtU
+  I64GtS
+  I64GtU
+  I64LeS
+  I64LeU
+  I64GeS
+  I64GeU
+  I32Clz
+  I32Ctz
+  I32Popcnt
+  I32Add
+  I32Sub
+  I32Mul
+  I32DivS
+  I32DivU
+  I32RemS
+  I32RemU
+  I32And
+  I32Or
+  I32Xor
+  I32Shl
+  I32ShrS
+  I32ShrU
+  I32Rotl
+  I32Rotr
+  I64Clz
+  I64Ctz
+  I64Popcnt
+  I64Add
+  I64Sub
+  I64Mul
+  I64DivS
+  I64DivU
+  I64RemS
+  I64RemU
+  I64And
+  I64Or
+  I64Xor
+  I64Shl
+  I64ShrS
+  I64ShrU
+  I64Rotl
+  I64Rotr
+  I32WrapI64
+  I64ExtendI32S
+  I64ExtendI32U
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MemArg {
+  align : Int32
+  offset : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MemoryLimits {
+  initial_pages : Int32
+  declared_max_pages : Int32?
+  effective_max_pages : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PackageGateReceipt {
+  root_package_id : String
+  checked_packages : Array[String]
+  checked_wasm_digests : Array[@agentic_crypto_types.Digest32]
+  policy_version : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PackageManifest {
+  package_id : String
+  version : String
+  dependencies : Array[String]
+  imports : Array[DeclaredImport]
+  native_stubs : Array[String]
+  js_externs : Array[String]
+  declared_capabilities : Array[CapabilityKind]
+  wasm_artifact : Bytes?
+}
+
+pub struct RawFuncSpec {
+  type_idx : Int32
+  locals : Array[ValType]
+  body : Array[Instr]
+  raw_body_override : Bytes?
+}
+
+pub struct RawImportSpec {
+  module_name : String
+  field_name : String
+  type_idx : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StateEntry {
+  key : Bytes
+  value : Bytes
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StateStore {
+  entries : Array[StateEntry]
+}
+pub fn StateStore::apply_writes(Self, Array[WriteOp]) -> Self
+pub fn StateStore::empty() -> Self
+pub fn StateStore::from_pairs(Array[(Bytes, Bytes)]) -> Self
+pub fn StateStore::get(Self, Bytes) -> Bytes?
+pub fn StateStore::state_root(Self) -> @agentic_crypto_types.Digest32
+pub fn StateStore::with_delete(Self, Bytes) -> Self
+pub fn StateStore::with_put(Self, Bytes, Bytes) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TrapKind {
+  OutOfGas
+  MemoryPageLimitExceeded
+  MemoryOutOfBounds
+  CallStackLimitExceeded
+  ValueStackLimitExceeded
+  ControlStackLimitExceeded
+  HostCallLimitExceeded
+  OutputCapacityExceeded
+  WriteSetEntryLimitExceeded
+  WriteSetByteLimitExceeded
+  ReadOnlyWriteAttempt
+  UnreachableExecuted
+  IntegerDivideByZero
+  IntegerOverflow
+  EntrypointNotFound
+  EntrypointSignatureMismatch
+  InvalidHostArgument
+}
+pub fn TrapKind::error_code(Self) -> @agentic_crypto_types.ProtocolErrorCode
+pub fn TrapKind::tag(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Val {
+  I32(Int32)
+  I64(Int64)
+}
+pub fn Val::val_type(Self) -> ValType
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ValType {
+  I32
+  I64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ValidatedModule {
+  module_digest : @agentic_crypto_types.Digest32
+  types : Array[FuncType]
+  imports : Array[WasmImport]
+  functions : Array[FuncBody]
+  memory : MemoryLimits?
+  globals : Array[GlobalDef]
+  exports : Array[WasmExport]
+  data_segments : Array[DataSegment]
+  admitted_max_memory_pages : Int32
+  admitted_max_call_depth : Int32
+  admitted_max_output_bytes : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VmAdmissionPolicy {
+  gas_schedule : GasSchedule
+  limits : VmLimits
+  allow_custom_sections : Bool
+  allow_start_section : Bool
+}
+pub fn VmAdmissionPolicy::default_v030() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VmLimits {
+  max_gas : Int64
+  max_memory_pages : Int32
+  max_call_depth : Int32
+  max_value_stack : Int32
+  max_control_depth : Int32
+  max_host_calls : Int32
+  max_output_bytes : Int32
+  max_module_bytes : Int32
+  max_functions : Int32
+  max_locals_per_func : Int32
+}
+pub fn VmLimits::default_v030() -> Self
+pub fn VmLimits::from_resource_ceiling(@agentic_crypto_types.ResourceCeiling) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VmRejection {
+  error_code : @agentic_crypto_types.ProtocolErrorCode
+  capability : CapabilityKind?
+  offset : Int32
+  detail : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WasmExport {
+  name : String
+  kind : ExportKind
+  index : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WasmImport {
+  module_name : String
+  field_name : String
+  type_idx : Int32
+  host_fn : HostAbiFn
+}
+
+pub struct WasmModuleBuilder {
+  types : Array[FuncType]
+  imports : Array[RawImportSpec]
+  funcs : Array[RawFuncSpec]
+  mut memory : (Int32, Int32?)?
+  globals : Array[GlobalDef]
+  exports : Array[WasmExport]
+  data_segments : Array[DataSegment]
+}
+pub fn WasmModuleBuilder::add_data(Self, Int32, Bytes) -> Unit
+pub fn WasmModuleBuilder::add_export_func(Self, String, Int32) -> Unit
+pub fn WasmModuleBuilder::add_func(Self, Int32, Array[ValType], Array[Instr]) -> Int32
+pub fn WasmModuleBuilder::add_global(Self, ValType, Bool, Val) -> Int32
+pub fn WasmModuleBuilder::add_host_import(Self, HostAbiFn) -> Int32
+pub fn WasmModuleBuilder::add_raw_func(Self, Int32, Bytes) -> Int32
+pub fn WasmModuleBuilder::add_raw_import(Self, String, String, Int32) -> Int32
+pub fn WasmModuleBuilder::add_type(Self, Array[ValType], Array[ValType]) -> Int32
+pub fn WasmModuleBuilder::build(Self) -> Bytes
+pub fn WasmModuleBuilder::new() -> Self
+pub fn WasmModuleBuilder::set_memory(Self, Int32, Int32?) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WriteOp {
+  Put(Bytes, Bytes)
+  Delete(Bytes)
+}
+
+// Type aliases
+
+// Traits

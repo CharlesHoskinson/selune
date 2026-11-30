@@ -1,0 +1,9 @@
+import {
+  "hoskinson/agentic_crypto_types" @crypto_types,
+  "moonbitlang/core/encoding/utf8",
+}
+
+import {
+  "hoskinson/agentic_crypto_types" @crypto_types,
+  "moonbitlang/core/encoding/utf8",
+} for "test"

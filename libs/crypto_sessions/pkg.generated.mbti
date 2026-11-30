@@ -1,0 +1,478 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_crypto_sessions"
+
+import {
+  "hoskinson/agentic_crypto_types",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const CRYPTO_SESSIONS_VERSION : Int32 = 1
+
+pub const DEFAULT_PROTOCOL_ID : String = "selune.threshold.signing"
+
+pub fn advance_phase(NoncePhase, PhaseOperation, PhaseGuard) -> NoncePhase raise SessionError
+
+pub fn canonicalize_roster(Array[String]) -> Array[String] raise SessionError
+
+pub fn compute_initial_transcript_digest(ThresholdProfile, String, Int32, String, Array[String], @agentic_crypto_types.Digest32) -> @agentic_crypto_types.Digest32
+
+pub fn compute_round2_transcript_digest(SigningContext, Array[ParticipantCommitment]) -> @agentic_crypto_types.Digest32
+
+pub fn compute_threshold_signature_digest(ThresholdProfile, String, Int32, @agentic_crypto_types.Digest32, Array[ShareReceipt]) -> @agentic_crypto_types.Digest32
+
+pub fn derive_commitment(SigningContext, @agentic_crypto_types.NonceIdentity) -> String
+
+pub fn derive_intent_digest(AuthenticatedPackage) -> @agentic_crypto_types.Digest32
+
+pub fn derive_package_id(String, Int32, String, @agentic_crypto_types.Digest32) -> String
+
+pub fn derive_share_receipt(@agentic_crypto_types.NonceIdentity, AuthenticatedPackage) -> ShareReceipt
+
+pub fn lexical_compare_str(String, String) -> Int32
+
+pub fn nonce_canonical_key(@agentic_crypto_types.NonceIdentity) -> String
+
+pub fn phase_rules() -> Array[PhaseRule]
+
+pub fn policy_canonical_key(String, Int64) -> String
+
+pub fn session_attempt_key(String, Int32) -> String
+
+pub fn sha256_bytes(Array[Byte]) -> @agentic_crypto_types.Digest32
+
+pub fn sha256_utf8(String) -> @agentic_crypto_types.Digest32
+
+pub fn sort_strings_lex(Array[String]) -> Unit
+
+pub fn utf8_bytes(String) -> Array[Byte]
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror SessionError {
+  InvalidConfig(String)
+  ConflictingAlias(String)
+  UnknownAlias(String)
+  ConflictingPolicy(String)
+  UnknownKeyPolicy(String)
+  RevokedKey(String)
+  UnauthorizedOperation(String)
+  NonceAlreadyReserved(String)
+  MissingReservation(String)
+  WrongContext(String)
+  WrongSession(String)
+  StaleAttempt(String)
+  RouteMismatch(String)
+  RoundMismatch(String)
+  TranscriptMismatch(String)
+  CommitmentMismatch(String)
+  WrongPackage(String)
+  InvalidPhase(String)
+  StaleVolatileHandle(String)
+  UnresolvedDispatch(String)
+  ConflictingCommitment(String)
+  ConflictingShare(String)
+  UnknownParticipant(String)
+  ParticipantDropped(String)
+  InsufficientCommitments(String)
+  SessionNotFound(String)
+  DuplicateSession(String)
+  ResourceLimitExceeded(String)
+  CorruptedJournal(String)
+}
+pub fn SessionError::error_code(Self) -> @agentic_crypto_types.ProtocolErrorCode
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum AbortReason {
+  InsufficientParticipants
+  Round2ParticipantDropout(String)
+  ExplicitAbort(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AdmissionStatus {
+  Accepted
+  DuplicateIgnored
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AliasBinding {
+  alias_name : String
+  nonce : @agentic_crypto_types.NonceIdentity
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AuthenticatedPackage {
+  context : SigningContext
+  binding : StepBinding
+  active_commitments : Array[ParticipantCommitment]
+  package_id : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CommitmentMessage {
+  profile_name : String
+  message_digest : @agentic_crypto_types.Digest32
+  binding : StepBinding
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CompletionOutcome {
+  receipt : ShareReceipt
+  idempotent_replay : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CoordinatorPhase {
+  CollectingCommitments
+  CollectingShares
+  Completed(ThresholdSignature)
+  Aborted(AbortReason)
+}
+
+pub struct CoordinatorSession {
+  profile : ThresholdProfile
+  session_id : String
+  attempt_id : Int32
+  coordinator_id : String
+  message_digest : @agentic_crypto_types.Digest32
+  roster : Array[String]
+  initial_transcript_digest : @agentic_crypto_types.Digest32
+  mut phase : CoordinatorPhase
+  commitments : Map[String, String]
+  dropped_signers : Map[String, String]
+  mut active_commitments : Array[ParticipantCommitment]
+  mut round2_transcript_digest : @agentic_crypto_types.Digest32?
+  issued_packages : Map[String, AuthenticatedPackage]
+  shares : Map[String, ShareReceipt]
+  mut work_units_used : Int64
+  mut snapshot_count : Int32
+}
+pub fn CoordinatorSession::abort(Self, String) -> CoordinatorPhase raise SessionError
+pub fn CoordinatorSession::attempt_id(Self) -> Int32
+pub fn CoordinatorSession::begin_round2(Self) -> Array[AuthenticatedPackage] raise SessionError
+pub fn CoordinatorSession::commitment_count(Self) -> Int32
+pub fn CoordinatorSession::coordinator_id(Self) -> String
+pub fn CoordinatorSession::export_snapshot(Self) -> CoordinatorSnapshot raise SessionError
+pub fn CoordinatorSession::initial_transcript_digest(Self) -> @agentic_crypto_types.Digest32
+pub fn CoordinatorSession::is_dropped(Self, String) -> Bool
+pub fn CoordinatorSession::issued_package_for(Self, String) -> AuthenticatedPackage?
+pub fn CoordinatorSession::new(ThresholdProfile, String, Int32, String, @agentic_crypto_types.Digest32, Array[String]) -> Self raise SessionError
+pub fn CoordinatorSession::next_attempt(Self, Bool) -> Self raise SessionError
+pub fn CoordinatorSession::phase(Self) -> CoordinatorPhase
+pub fn CoordinatorSession::profile(Self) -> ThresholdProfile
+pub fn CoordinatorSession::receive_commitment(Self, CommitmentMessage) -> AdmissionStatus raise SessionError
+pub fn CoordinatorSession::receive_share(Self, ShareReceipt) -> AdmissionStatus raise SessionError
+pub fn CoordinatorSession::record_dropout(Self, String, String) -> CoordinatorPhase raise SessionError
+pub fn CoordinatorSession::restore_from_snapshot(CoordinatorSnapshot) -> Self raise SessionError
+pub fn CoordinatorSession::roster(Self) -> Array[String]
+pub fn CoordinatorSession::round2_transcript_digest(Self) -> @agentic_crypto_types.Digest32?
+pub fn CoordinatorSession::session_id(Self) -> String
+pub fn CoordinatorSession::share_count(Self) -> Int32
+pub fn CoordinatorSession::signer_context(Self, String) -> SigningContext raise SessionError
+pub fn CoordinatorSession::try_finalize(Self) -> ThresholdSignature raise SessionError
+pub fn CoordinatorSession::work_units_used(Self) -> Int64
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CoordinatorSnapshot {
+  version : Int32
+  profile : ThresholdProfile
+  session_id : String
+  attempt_id : Int32
+  coordinator_id : String
+  message_digest : @agentic_crypto_types.Digest32
+  roster : Array[String]
+  initial_transcript_digest : @agentic_crypto_types.Digest32
+  phase : CoordinatorPhase
+  commitments : Array[ParticipantCommitment]
+  dropped_signers : Array[DroppedSignerRecord]
+  active_commitments : Array[ParticipantCommitment]
+  round2_transcript_digest : @agentic_crypto_types.Digest32?
+  issued_packages : Array[IssuedPackageRecord]
+  shares : Array[ShareReceipt]
+  work_units_used : Int64
+  snapshot_count : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DropoutPolicy {
+  AllowThresholdSubset
+  RequireFullSigningSetOrRetry
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DroppedSignerRecord {
+  signer_id : String
+  reason : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct IssuedPackageRecord {
+  signer_id : String
+  pkg : AuthenticatedPackage
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct JournalEntry {
+  nonce : @agentic_crypto_types.NonceIdentity
+  context : SigningContext
+  commitment : String
+  phase : NoncePhase
+  accepted : AuthenticatedPackage?
+  request_identity : @agentic_crypto_types.RequestIdentity?
+  completed_package_id : String?
+  share_receipt : ShareReceipt?
+  provider_outcome : @agentic_crypto_types.ProviderOutcome
+  reservations : Int32
+  launches : Int32
+  completions : Int32
+  recovery_count : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct JournalSnapshot {
+  version : Int32
+  recovery_epoch : Int32
+  snapshot_count : Int32
+  work_units_used : Int64
+  ceiling : @agentic_crypto_types.ResourceCeiling
+  aliases : Array[AliasBinding]
+  policies : Array[@agentic_crypto_types.KeyPolicy]
+  entries : Array[JournalEntry]
+}
+pub fn JournalSnapshot::digest(Self) -> @agentic_crypto_types.Digest32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MessageRoute {
+  sender : String
+  sender_role : SessionRole
+  recipient : String
+  recipient_role : SessionRole
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum NoncePhase {
+  Ready
+  Reserved
+  Committed
+  Pending
+  Spent
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ParticipantCommitment {
+  signer_id : String
+  commitment : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PhaseGuard {
+  FreshNonce
+  DurableReservation
+  BoundPackage
+  BoundRequest
+  StoredRequest
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PhaseOperation {
+  Reserve
+  Publish
+  Begin
+  Finish
+  Restore
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PhaseRule {
+  clause_id : String
+  from : NoncePhase
+  operation : PhaseOperation
+  to : NoncePhase
+  condition : PhaseGuard
+  requirement : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RecoveryAction {
+  NeedsPublish(String)
+  AwaitingPackage(String)
+  ResumePending(SigningRequest)
+  AlreadySpent(ShareReceipt)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RecoveryPolicy {
+  DurableJournalOnly
+}
+
+pub struct SessionHub {
+  ceiling : @agentic_crypto_types.ResourceCeiling
+  sessions : Map[String, CoordinatorSession]
+  mut work_units_used : Int64
+  mut snapshot_count : Int32
+}
+pub fn SessionHub::begin_round2(Self, String, Int32) -> Array[AuthenticatedPackage] raise SessionError
+pub fn SessionHub::deliver_commitment(Self, String, Int32, CommitmentMessage) -> AdmissionStatus raise SessionError
+pub fn SessionHub::deliver_share(Self, String, Int32, ShareReceipt) -> AdmissionStatus raise SessionError
+pub fn SessionHub::export_snapshot(Self) -> SessionHubSnapshot raise SessionError
+pub fn SessionHub::get_session(Self, String, Int32) -> CoordinatorSession?
+pub fn SessionHub::new(@agentic_crypto_types.ResourceCeiling) -> Self raise SessionError
+pub fn SessionHub::open_session(Self, ThresholdProfile, String, Int32, String, @agentic_crypto_types.Digest32, Array[String]) -> CoordinatorSession raise SessionError
+pub fn SessionHub::record_dropout(Self, String, Int32, String, String) -> CoordinatorPhase raise SessionError
+pub fn SessionHub::restore_from_snapshot(SessionHubSnapshot) -> Self raise SessionError
+pub fn SessionHub::session_count(Self) -> Int32
+pub fn SessionHub::try_finalize(Self, String, Int32) -> ThresholdSignature raise SessionError
+pub fn SessionHub::work_units_used(Self) -> Int64
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SessionHubSnapshot {
+  version : Int32
+  ceiling : @agentic_crypto_types.ResourceCeiling
+  work_units_used : Int64
+  snapshot_count : Int32
+  sessions : Array[CoordinatorSnapshot]
+}
+
+pub struct SessionProvider {
+  aliases : Map[String, @agentic_crypto_types.NonceIdentity]
+  policies : Map[String, @agentic_crypto_types.KeyPolicy]
+  journal : Map[String, JournalEntry]
+  open_requests : Map[String, String]
+  ceiling : @agentic_crypto_types.ResourceCeiling
+  mut recovery_epoch : Int32
+  mut snapshot_count : Int32
+  mut work_units_used : Int64
+  mut next_token_seq : Int64
+}
+pub fn SessionProvider::add_alias(Self, String, @agentic_crypto_types.NonceIdentity) -> Unit raise SessionError
+pub fn SessionProvider::complete(Self, SigningRequest) -> CompletionOutcome raise SessionError
+pub fn SessionProvider::entry_snapshot(Self, @agentic_crypto_types.NonceIdentity) -> JournalEntry?
+pub fn SessionProvider::export_journal(Self) -> JournalSnapshot raise SessionError
+pub fn SessionProvider::has_open_request(Self, @agentic_crypto_types.NonceIdentity) -> Bool
+pub fn SessionProvider::mark_uncertain_dispatch(Self, @agentic_crypto_types.NonceIdentity, String) -> Unit raise SessionError
+pub fn SessionProvider::new(Array[(String, @agentic_crypto_types.NonceIdentity)], Array[@agentic_crypto_types.KeyPolicy], @agentic_crypto_types.ResourceCeiling) -> Self raise SessionError
+pub fn SessionProvider::outcome_of(Self, @agentic_crypto_types.NonceIdentity) -> @agentic_crypto_types.ProviderOutcome?
+pub fn SessionProvider::phase_of(Self, @agentic_crypto_types.NonceIdentity) -> NoncePhase
+pub fn SessionProvider::recover_signer(Self, String, SigningContext) -> Signer raise SessionError
+pub fn SessionProvider::recovery_epoch(Self) -> Int32
+pub fn SessionProvider::register_policy(Self, @agentic_crypto_types.KeyPolicy) -> Unit raise SessionError
+pub fn SessionProvider::reserve(Self, String, SigningContext) -> Signer raise SessionError
+pub fn SessionProvider::reserve_with_commitment(Self, String, SigningContext, String) -> Signer raise SessionError
+pub fn SessionProvider::resolve_alias(Self, String) -> @agentic_crypto_types.NonceIdentity?
+pub fn SessionProvider::restore_from_journal(JournalSnapshot) -> Self raise SessionError
+pub fn SessionProvider::revoke_key(Self, String, Int64) -> Unit raise SessionError
+pub fn SessionProvider::verify_invariants(Self) -> Unit raise SessionError
+pub fn SessionProvider::work_units_used(Self) -> Int64
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SessionRole {
+  Coordinator
+  Signer
+}
+pub fn SessionRole::wire_name(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ShareReceipt {
+  signer_id : String
+  package_id : String
+  binding : StepBinding
+  share_ref : String
+  share_digest : @agentic_crypto_types.Digest32
+}
+
+pub struct Signer {
+  provider : SessionProvider
+  nonce : @agentic_crypto_types.NonceIdentity
+  alias_name : String
+  context : SigningContext
+}
+pub fn Signer::alias_name(Self) -> String
+pub fn Signer::begin(Self, AuthenticatedPackage) -> SigningRequest raise SessionError
+pub fn Signer::commitment(Self) -> String raise SessionError
+pub fn Signer::complete(Self, SigningRequest) -> CompletionOutcome raise SessionError
+pub fn Signer::context(Self) -> SigningContext
+pub fn Signer::finish_or_recover_share(Self) -> CompletionOutcome raise SessionError
+pub fn Signer::nonce(Self) -> @agentic_crypto_types.NonceIdentity
+pub fn Signer::phase(Self) -> NoncePhase
+pub fn Signer::publish(Self) -> CommitmentMessage raise SessionError
+pub fn Signer::read_share(Self, AuthenticatedPackage) -> ShareReceipt? raise SessionError
+pub fn Signer::reconcile_after_crash(Self) -> RecoveryAction raise SessionError
+pub fn Signer::restore_request(Self) -> SigningRequest raise SessionError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SigningContext {
+  profile_name : String
+  protocol_id : String
+  protocol_version : Int32
+  suite : @agentic_crypto_types.CryptoSuite
+  session_id : String
+  attempt_id : Int32
+  signer_id : String
+  coordinator_id : String
+  role : SessionRole
+  message_digest : @agentic_crypto_types.Digest32
+  roster : Array[String]
+  threshold : Int32
+  transcript_digest : @agentic_crypto_types.Digest32
+}
+pub fn SigningContext::new(ThresholdProfile, String, Int32, String, String, @agentic_crypto_types.Digest32, Array[String]) -> Self raise SessionError
+
+#derive(Eq, @debug.Debug)
+pub struct SigningRequest {
+  nonce : @agentic_crypto_types.NonceIdentity
+  envelope : AuthenticatedPackage
+  request_identity : @agentic_crypto_types.RequestIdentity
+  dispatch_epoch : Int32
+  token : String
+}
+pub fn SigningRequest::dispatch_epoch(Self) -> Int32
+pub fn SigningRequest::envelope(Self) -> AuthenticatedPackage
+pub fn SigningRequest::nonce(Self) -> @agentic_crypto_types.NonceIdentity
+pub fn SigningRequest::request_identity(Self) -> @agentic_crypto_types.RequestIdentity
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StepBinding {
+  suite : @agentic_crypto_types.CryptoSuite
+  session_id : String
+  attempt_id : Int32
+  round : Int32
+  role : SessionRole
+  route : MessageRoute
+  transcript_digest : @agentic_crypto_types.Digest32
+  commitment : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ThresholdProfile {
+  profile_name : String
+  protocol_id : String
+  protocol_version : Int32
+  suite : @agentic_crypto_types.CryptoSuite
+  threshold : Int32
+  max_participants : Int32
+  dropout_policy : DropoutPolicy
+  recovery_policy : RecoveryPolicy
+  ceiling : @agentic_crypto_types.ResourceCeiling
+}
+pub fn ThresholdProfile::frost_ed25519(String, Int32, Int32, DropoutPolicy, @agentic_crypto_types.ResourceCeiling) -> Self raise SessionError
+pub fn ThresholdProfile::new(String, String, Int32, @agentic_crypto_types.CryptoSuite, Int32, Int32, DropoutPolicy, RecoveryPolicy, @agentic_crypto_types.ResourceCeiling) -> Self raise SessionError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ThresholdSignature {
+  profile_name : String
+  suite : @agentic_crypto_types.CryptoSuite
+  session_id : String
+  attempt_id : Int32
+  message_digest : @agentic_crypto_types.Digest32
+  round2_transcript_digest : @agentic_crypto_types.Digest32
+  participating_signers : Array[String]
+  share_receipts : Array[ShareReceipt]
+  signature_ref : String
+  signature_digest : @agentic_crypto_types.Digest32
+}
+
+// Type aliases
+
+// Traits

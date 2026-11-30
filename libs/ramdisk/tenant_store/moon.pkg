@@ -1,0 +1,13 @@
+pkgtype(kind: "library")
+
+supported_targets = "native"
+
+import {
+  "hoskinson/agentic_ramdisk" @ramdisk,
+  "hoskinson/agentic_ramdisk/authority_contracts" @contracts,
+  "hoskinson/agentic_ramdisk/proofs" @proofs,
+}
+
+options(
+  "link": { "native": { "cc-link-flags": "-lsqlite3 -pthread" } },
+)

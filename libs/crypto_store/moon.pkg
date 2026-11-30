@@ -1,0 +1,19 @@
+pkgtype(kind: "library")
+
+import {
+  "hoskinson/agentic_crypto_types" @ct,
+}
+
+options(
+  "native-stub": [ "sqlite_wal_stub.c" ],
+  "link": { "native": { "cc-link-flags": "-lsqlite3" } },
+  targets: {
+    "sha256.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "smt.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "store.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "store_wbtest.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "sqlite_native.mbt": [ "native" ],
+    "sqlite_native_wbtest.mbt": [ "native" ],
+    "sqlite_nonnative.mbt": [ "wasm", "wasm-gc", "js" ],
+  },
+)

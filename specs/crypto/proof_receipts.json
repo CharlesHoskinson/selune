@@ -1,0 +1,243 @@
+{
+  "schema_version": 1,
+  "release": "0.3.0",
+  "owner_cell": "cell-15",
+  "requirements": [
+    {
+      "id": "SCR-010",
+      "uid": "ad848375-fe7b-4173-9072-de651f175bce",
+      "mars_obligation": "ProofGoalReceipts",
+      "statement_digest": "sha256-ears-utf8-v1:35f1aa82b861ab8611194045f557825c71e3247d6a4a68eee5311b24d2fcaf8a"
+    },
+    {
+      "id": "SCR-023",
+      "uid": "022f0be0-6179-4a58-8b30-25b4a3e7ffa9",
+      "mars_obligation": "ReleaseProvenance",
+      "statement_digest": "sha256-ears-utf8-v1:0fc55306e1389ebd00f583b5e9bb5b7ddfae9ac52cad22cf2d53301c9628125f"
+    }
+  ],
+  "validator_package": {
+    "module": "hoskinson/agentic_mars",
+    "package": "hoskinson/agentic_mars/src",
+    "source_path": "libs/mars/src/proof_receipts.mbt",
+    "test_path": "libs/mars/src/proof_receipts_wbtest.mbt",
+    "manifest_path": "libs/mars/src/moon.pkg"
+  },
+  "policy": {
+    "strict_proof_gate": {
+      "reject_empty_goal_inventory": true,
+      "allowed_verdicts": ["proved"],
+      "preserved_non_proved_verdicts": [
+        "timeout",
+        "unknown",
+        "unsupported",
+        "disproved",
+        "tool-error"
+      ],
+      "allow_assumptions": false,
+      "reject_default_unbounded_for_machine_int": true,
+      "reject_unbounded_prelude_digest_masquerade": true,
+      "require_nonempty_whyml_digest": true,
+      "require_source_spans_and_unique_goal_ids": true,
+      "require_all_expected_symbols_discharged": true,
+      "require_transitive_contract_discharge": true,
+      "refuse_stale_receipt_reuse": true
+    },
+    "release_provenance_gate": {
+      "selected_targets": ["native", "wasm", "wasm-gc", "js"],
+      "require_dual_clean_build_digest_equality": true,
+      "require_target_checks_passed": true,
+      "require_signed_attestation_digest_match": true,
+      "require_secret_ops_evidence_for_production_claims": [
+        "kat_vectors",
+        "differential_tests",
+        "timing_evidence",
+        "independent_audit"
+      ],
+      "invalidate_on_change": [
+        "build_input",
+        "target_artifact_binary",
+        "test_corpus_or_vector_set",
+        "proof_receipt",
+        "independent_audit_record"
+      ],
+      "parser_resource_budget": {
+        "max_frame_bytes": 1048576,
+        "max_nesting_depth": 32,
+        "max_items": 256
+      }
+    }
+  },
+  "pinned_toolchain": {
+    "arch": "linux-aarch64",
+    "toolchain_lock_path": "toolchain.lock",
+    "toolchain_lock_sha256": "ea963b821b50400d8baae74c56e76d0e992f46effd2a5faea9885e04ac8730b7",
+    "moon": "0.1.20261126 (ccd306a 2026-11-26)",
+    "moonc": "v1.0.0-rc1+3c0520448 (2026-11-26)",
+    "core": "1.0.0-rc1+3c0520448",
+    "why3": "1.7.2",
+    "solvers": ["z3 5.3.3", "cvc5 1.4.2"]
+  },
+  "pinned_preludes": {
+    "default-unbounded": {
+      "env_override": null,
+      "relative_moon_lib_path": "lib/prelude_proof/moonbit_builtin_prelude.mlw",
+      "sha256": "2c17e3da5a0cb51e94246d646c610a5ae92ec2ccf8eaa16f3930c5c718dd7620",
+      "accepted_for_machine_int_policy": false
+    },
+    "machine-int": {
+      "env_override": "MOON_PROVE_PRELUDE_OVERRIDE=${MOON_HOME:-$HOME/.moon}/lib/prelude_proof_machine_int",
+      "relative_moon_lib_path": "lib/prelude_proof_machine_int/moonbit_builtin_prelude.mlw",
+      "sha256": "98d786c01f87a8eb14333f6a08128520a25a7c0b877d74490ee923e616177bea",
+      "accepted_for_machine_int_policy": true
+    },
+    "empirical_note": "Generated package WhyML bytes (pkg_9_hoskinson_22_selune_ucrypto_uproofs.mlw) are identical across both preludes because moonbit_builtin_prelude is imported externally; therefore SCR-010 gates must pin BOTH prelude_digest and whyml_digest."
+  },
+  "live_receipts": [
+    {
+      "receipt_id": "proofs-crypto-default-unbounded",
+      "package_name": "hoskinson/selune_crypto_proofs",
+      "package_version": "0.3.0",
+      "package_path": "proofs/crypto",
+      "command": "./bin/selune prove proofs/crypto",
+      "target": "native",
+      "prelude": "default-unbounded",
+      "prelude_digest": "2c17e3da5a0cb51e94246d646c610a5ae92ec2ccf8eaa16f3930c5c718dd7620",
+      "package_config_digest": "aa38d19223b7abd8d6d3b0f82ec6cedda99a432fd103f0aa573e0427b1be8c12",
+      "candidate_digest": "7158f7d5ab7d1bfe007093051af34d85eb409f5e35097cda243993c65603a8cd",
+      "whyml_artifact": "pkg_9_hoskinson_22_selune_ucrypto_uproofs.mlw",
+      "whyml_digest": "96f474fef9787d7dc08b4488c6110741f885ec27056512dff4a3bd9e806f551b",
+      "source_files": {
+        "proofs/crypto/moon.mod": "31aa639bd43d1fd8ccb0208642eff4a92f39046b45391d9501fed765849f474a",
+        "proofs/crypto/moon.pkg": "4c101234ff3b8c290853b7332e06fba85c21443c3c8f8d6877fbcc1a23ee640a",
+        "proofs/crypto/crypto_kernels.mbt": "cc3d155eaf55117540abdc9118245656f4871e1c1763b0ed4a909bb3111631dd"
+      },
+      "summary": {
+        "valid": 15,
+        "invalid": 0,
+        "timeout": 0,
+        "oom": 0,
+        "step_limit": 0,
+        "unknown": 0,
+        "failure": 0,
+        "warnings": 0,
+        "axiomatized": 0
+      },
+      "dependencies": [],
+      "imported_contracts": [],
+      "goals": [
+        {"symbol": "widening_adc_limb26", "goal_id": "widening_adc_limb26'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:15-40", "family": "widening_limb_bounds", "verdict": "proved", "assumptions": []},
+        {"symbol": "widening_sbb_limb26", "goal_id": "widening_sbb_limb26'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:47-72", "family": "widening_limb_bounds", "verdict": "proved", "assumptions": []},
+        {"symbol": "widening_mac_limb26", "goal_id": "widening_mac_limb26'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:79-106", "family": "widening_limb_bounds", "verdict": "proved", "assumptions": []},
+        {"symbol": "reduce_limb26_carry_bound", "goal_id": "reduce_limb26_carry_bound'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:112-132", "family": "widening_limb_bounds", "verdict": "proved", "assumptions": []},
+        {"symbol": "widening_adc_u32_in_u64", "goal_id": "widening_adc_u32_in_u64'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:137-158", "family": "widening_limb_bounds", "verdict": "proved", "assumptions": []},
+        {"symbol": "charge_gas_exact", "goal_id": "charge_gas_exact'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:164-183", "family": "canonical_gas_credit_bounds", "verdict": "proved", "assumptions": []},
+        {"symbol": "admit_gas_step", "goal_id": "admit_gas_step'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:188-217", "family": "canonical_gas_credit_bounds", "verdict": "proved", "assumptions": []},
+        {"symbol": "admit_weighted_credit", "goal_id": "admit_weighted_credit'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:223-257", "family": "canonical_gas_credit_bounds", "verdict": "proved", "assumptions": []},
+        {"symbol": "release_weighted_credit", "goal_id": "release_weighted_credit'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:263-285", "family": "canonical_gas_credit_bounds", "verdict": "proved", "assumptions": []},
+        {"symbol": "admit_canonical_frame_budget", "goal_id": "admit_canonical_frame_budget'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:290-311", "family": "canonical_gas_credit_bounds", "verdict": "proved", "assumptions": []},
+        {"symbol": "advance_ticket_fence", "goal_id": "advance_ticket_fence'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:317-335", "family": "ticket_fence_monotonicity", "verdict": "proved", "assumptions": []},
+        {"symbol": "check_ticket_fence", "goal_id": "check_ticket_fence'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:341-362", "family": "ticket_fence_monotonicity", "verdict": "proved", "assumptions": []},
+        {"symbol": "stale_ticket_rejected_after_advance", "goal_id": "stale_ticket_rejected_after_advance'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:368-381", "family": "ticket_fence_monotonicity", "verdict": "proved", "assumptions": []},
+        {"symbol": "ticket_fence_chain_strict", "goal_id": "ticket_fence_chain_strict'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:386-395", "family": "ticket_fence_monotonicity", "verdict": "proved", "assumptions": []},
+        {"symbol": "admit_ordered_cursor_commit", "goal_id": "admit_ordered_cursor_commit'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:401-431", "family": "ticket_fence_monotonicity", "verdict": "proved", "assumptions": []}
+      ]
+    },
+    {
+      "receipt_id": "proofs-crypto-machine-int",
+      "package_name": "hoskinson/selune_crypto_proofs",
+      "package_version": "0.3.0",
+      "package_path": "proofs/crypto",
+      "command": "./bin/selune prove --machine-int proofs/crypto",
+      "target": "native",
+      "prelude": "machine-int",
+      "prelude_digest": "98d786c01f87a8eb14333f6a08128520a25a7c0b877d74490ee923e616177bea",
+      "package_config_digest": "aa38d19223b7abd8d6d3b0f82ec6cedda99a432fd103f0aa573e0427b1be8c12",
+      "candidate_digest": "7158f7d5ab7d1bfe007093051af34d85eb409f5e35097cda243993c65603a8cd",
+      "whyml_artifact": "pkg_9_hoskinson_22_selune_ucrypto_uproofs.mlw",
+      "whyml_digest": "96f474fef9787d7dc08b4488c6110741f885ec27056512dff4a3bd9e806f551b",
+      "source_files": {
+        "proofs/crypto/moon.mod": "31aa639bd43d1fd8ccb0208642eff4a92f39046b45391d9501fed765849f474a",
+        "proofs/crypto/moon.pkg": "4c101234ff3b8c290853b7332e06fba85c21443c3c8f8d6877fbcc1a23ee640a",
+        "proofs/crypto/crypto_kernels.mbt": "cc3d155eaf55117540abdc9118245656f4871e1c1763b0ed4a909bb3111631dd"
+      },
+      "summary": {
+        "valid": 15,
+        "invalid": 0,
+        "timeout": 0,
+        "oom": 0,
+        "step_limit": 0,
+        "unknown": 0,
+        "failure": 0,
+        "warnings": 0,
+        "axiomatized": 0
+      },
+      "dependencies": [],
+      "imported_contracts": [],
+      "goals": [
+        {"symbol": "widening_adc_limb26", "goal_id": "widening_adc_limb26'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:15-40", "family": "widening_limb_bounds", "verdict": "proved", "assumptions": []},
+        {"symbol": "widening_sbb_limb26", "goal_id": "widening_sbb_limb26'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:47-72", "family": "widening_limb_bounds", "verdict": "proved", "assumptions": []},
+        {"symbol": "widening_mac_limb26", "goal_id": "widening_mac_limb26'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:79-106", "family": "widening_limb_bounds", "verdict": "proved", "assumptions": []},
+        {"symbol": "reduce_limb26_carry_bound", "goal_id": "reduce_limb26_carry_bound'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:112-132", "family": "widening_limb_bounds", "verdict": "proved", "assumptions": []},
+        {"symbol": "widening_adc_u32_in_u64", "goal_id": "widening_adc_u32_in_u64'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:137-158", "family": "widening_limb_bounds", "verdict": "proved", "assumptions": []},
+        {"symbol": "charge_gas_exact", "goal_id": "charge_gas_exact'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:164-183", "family": "canonical_gas_credit_bounds", "verdict": "proved", "assumptions": []},
+        {"symbol": "admit_gas_step", "goal_id": "admit_gas_step'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:188-217", "family": "canonical_gas_credit_bounds", "verdict": "proved", "assumptions": []},
+        {"symbol": "admit_weighted_credit", "goal_id": "admit_weighted_credit'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:223-257", "family": "canonical_gas_credit_bounds", "verdict": "proved", "assumptions": []},
+        {"symbol": "release_weighted_credit", "goal_id": "release_weighted_credit'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:263-285", "family": "canonical_gas_credit_bounds", "verdict": "proved", "assumptions": []},
+        {"symbol": "admit_canonical_frame_budget", "goal_id": "admit_canonical_frame_budget'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:290-311", "family": "canonical_gas_credit_bounds", "verdict": "proved", "assumptions": []},
+        {"symbol": "advance_ticket_fence", "goal_id": "advance_ticket_fence'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:317-335", "family": "ticket_fence_monotonicity", "verdict": "proved", "assumptions": []},
+        {"symbol": "check_ticket_fence", "goal_id": "check_ticket_fence'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:341-362", "family": "ticket_fence_monotonicity", "verdict": "proved", "assumptions": []},
+        {"symbol": "stale_ticket_rejected_after_advance", "goal_id": "stale_ticket_rejected_after_advance'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:368-381", "family": "ticket_fence_monotonicity", "verdict": "proved", "assumptions": []},
+        {"symbol": "ticket_fence_chain_strict", "goal_id": "ticket_fence_chain_strict'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:386-395", "family": "ticket_fence_monotonicity", "verdict": "proved", "assumptions": []},
+        {"symbol": "admit_ordered_cursor_commit", "goal_id": "admit_ordered_cursor_commit'vc", "source_span": "proofs/crypto/crypto_kernels.mbt:401-431", "family": "ticket_fence_monotonicity", "verdict": "proved", "assumptions": []}
+      ]
+    }
+  ],
+  "negative_controls": [
+    {
+      "id": "SCR-010-NC-1",
+      "name": "imported_false_contract",
+      "requirement": "SCR-010",
+      "expected_rejection_codes": ["DependencyContractNotDischarged", "NonProvedVerdict", "PreludePolicyMismatch", "DependencyReceiptDigestMismatch"],
+      "test_case": "libs/mars/src/proof_receipts_wbtest.mbt::scr010_neg_control_1_imported_false_contract_direct_and_transitive"
+    },
+    {
+      "id": "SCR-010-NC-2",
+      "name": "zero_goal_target_symbol",
+      "requirement": "SCR-010",
+      "expected_rejection_codes": ["MissingRequiredSymbol"],
+      "test_case": "libs/mars/src/proof_receipts_wbtest.mbt::scr010_neg_control_2_zero_goal_target_symbol_and_3_unrelated_proved_sibling"
+    },
+    {
+      "id": "SCR-010-NC-3",
+      "name": "unrelated_proved_sibling",
+      "requirement": "SCR-010",
+      "expected_rejection_codes": ["MissingRequiredSymbol"],
+      "test_case": "libs/mars/src/proof_receipts_wbtest.mbt::scr010_neg_control_2_zero_goal_target_symbol_and_3_unrelated_proved_sibling"
+    },
+    {
+      "id": "SCR-010-NC-4",
+      "name": "missing_changed_or_masquerading_prelude",
+      "requirement": "SCR-010",
+      "expected_rejection_codes": ["PreludePolicyMismatch", "PreludeDigestMismatch", "StaleCandidateDigest", "MissingOrStaleWhy3Digest"],
+      "test_case": "libs/mars/src/proof_receipts_wbtest.mbt::scr010_neg_control_4_missing_changed_or_masquerading_prelude_and_stale_digests"
+    },
+    {
+      "id": "SCR-023-NC-1",
+      "name": "release_provenance_invalidation_suite",
+      "requirement": "SCR-023",
+      "expected_rejection_codes": [
+        "BuildInputChanged",
+        "TestCorpusChanged",
+        "ReproducibilityMismatch",
+        "AttestationMissingOrDigestMismatch",
+        "AttestationSignatureInvalid",
+        "ProofReceiptChangedOrMissing",
+        "SecretOpsEvidenceIncomplete",
+        "AuditRecordChanged",
+        "MissingThreatModelOrParserBudget"
+      ],
+      "test_case": "libs/mars/src/proof_receipts_wbtest.mbt::scr023_reject_reproducibility_attestation_input_corpus_proof_secret_and_budget_failures"
+    }
+  ]
+}

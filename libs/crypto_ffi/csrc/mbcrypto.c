@@ -202,8 +202,20 @@ static void sha256_final(sha256_ctx_t *ctx, uint8_t out[32]) {
 /* Boundary fault/panic containment                                           */
 /* -------------------------------------------------------------------------- */
 
-static _Thread_local jmp_buf g_boundary_jmp;
-static _Thread_local int     g_boundary_armed = 0;
+static _Thread_local jmp_buf  g_boundary_jmp;
+static _Thread_local int      g_boundary_armed = 0;
+static _Thread_local uint64_t g_active_scope_id = 0ULL;
+static _Thread_local int      g_in_foreign_call = 0;
+
+typedef struct {
+    int       active;
+    uint64_t  scope_id;
+    pthread_t owner;
+} active_scope_slot_t;
+
+static pthread_mutex_t     g_scope_mu = PTHREAD_MUTEX_INITIALIZER;
+static uint64_t            g_next_scope_id = 1ULL;
+static active_scope_slot_t g_active_scopes[MBCRYPTO_MAX_SCOPES];
 
 static void mbcrypto_internal_panic(int code) {
     if (g_boundary_armed) {
@@ -351,9 +363,12 @@ mbcrypto_status_t mbcrypto_hmac_sha256_key_new(
     return make_status(MBCRYPTO_OK, MBCRYPTO_DETAIL_NONE);
 }
 
-mbcrypto_status_t mbcrypto_hmac_sha256(
+static mbcrypto_status_t mbcrypto_hmac_sha256_core(
     mbcrypto_handle_t h, const uint8_t *msg, size_t len, uint8_t out32[32])
 {
+    if (g_in_foreign_call != 0) {
+        return make_status(MBCRYPTO_ERR_REENTRANT_CALL, MBCRYPTO_DETAIL_REENTRY_DENIED);
+    }
     if (out32 == NULL) {
         return make_status(MBCRYPTO_ERR_NULL_ARG, MBCRYPTO_DETAIL_NULL_OUT);
     }
@@ -394,9 +409,11 @@ mbcrypto_status_t mbcrypto_hmac_sha256(
     pthread_mutex_unlock(&slot->mu);
 
     mbcrypto_status_t result = make_status(MBCRYPTO_OK, MBCRYPTO_DETAIL_NONE);
+    g_in_foreign_call = 1;
 
     if (setjmp(g_boundary_jmp) != 0) {
         g_boundary_armed = 0;
+        g_in_foreign_call = 0;
         memset(out32, 0, MBCRYPTO_HMAC_SHA256_LEN);
         result = make_status(MBCRYPTO_ERR_PANIC_CONTAINED, MBCRYPTO_DETAIL_TRAP_CAUGHT);
         goto release_active;
@@ -450,6 +467,7 @@ mbcrypto_status_t mbcrypto_hmac_sha256(
     }
 
     g_boundary_armed = 0;
+    g_in_foreign_call = 0;
 
 release_active:
     pthread_mutex_lock(&slot->mu);
@@ -460,6 +478,12 @@ release_active:
     pthread_mutex_unlock(&slot->mu);
 
     return result;
+}
+
+mbcrypto_status_t mbcrypto_hmac_sha256(
+    mbcrypto_handle_t h, const uint8_t *msg, size_t len, uint8_t out32[32])
+{
+    return mbcrypto_hmac_sha256_core(h, msg, len, out32);
 }
 
 mbcrypto_status_t mbcrypto_key_free(mbcrypto_handle_t h) {
@@ -583,6 +607,258 @@ uint64_t mbcrypto_mbt_hmac_sha256(
 
 uint64_t mbcrypto_mbt_key_free(mbcrypto_handle_t h) {
     return pack_status(mbcrypto_key_free(h));
+}
+
+/* -------------------------------------------------------------------------- */
+/* Scoped Foreign Byte View Guards (SCR-016)                                  */
+/* -------------------------------------------------------------------------- */
+
+mbcrypto_status_t mbcrypto_scope_enter(uint64_t *out_scope_id) {
+    if (out_scope_id == NULL) {
+        return make_status(MBCRYPTO_ERR_NULL_ARG, MBCRYPTO_DETAIL_NULL_OUT);
+    }
+    *out_scope_id = 0ULL;
+    if (g_active_scope_id != 0ULL || g_in_foreign_call != 0) {
+        return make_status(MBCRYPTO_ERR_REENTRANT_CALL, MBCRYPTO_DETAIL_REENTRY_DENIED);
+    }
+
+    pthread_mutex_lock(&g_scope_mu);
+    uint32_t free_idx = MBCRYPTO_MAX_SCOPES;
+    for (uint32_t i = 0U; i < MBCRYPTO_MAX_SCOPES; ++i) {
+        if (!g_active_scopes[i].active) {
+            free_idx = i;
+            break;
+        }
+    }
+    if (free_idx == MBCRYPTO_MAX_SCOPES) {
+        pthread_mutex_unlock(&g_scope_mu);
+        return make_status(MBCRYPTO_ERR_CAPACITY, MBCRYPTO_DETAIL_SCOPE_CAPACITY);
+    }
+
+    uint64_t id = g_next_scope_id++;
+    if (id == 0ULL) {
+        id = g_next_scope_id++;
+    }
+    g_active_scopes[free_idx].active   = 1;
+    g_active_scopes[free_idx].scope_id = id;
+    g_active_scopes[free_idx].owner    = pthread_self();
+    pthread_mutex_unlock(&g_scope_mu);
+
+    g_active_scope_id = id;
+    *out_scope_id = id;
+    return make_status(MBCRYPTO_OK, MBCRYPTO_DETAIL_NONE);
+}
+
+mbcrypto_status_t mbcrypto_scope_validate(uint64_t scope_id) {
+    if (scope_id == 0ULL) {
+        return make_status(MBCRYPTO_ERR_ESCAPED_VIEW, MBCRYPTO_DETAIL_VIEW_EXPIRED);
+    }
+    if (g_active_scope_id == scope_id) {
+        return make_status(MBCRYPTO_OK, MBCRYPTO_DETAIL_NONE);
+    }
+
+    pthread_t self = pthread_self();
+    int owned_by_other = 0;
+    pthread_mutex_lock(&g_scope_mu);
+    for (uint32_t i = 0U; i < MBCRYPTO_MAX_SCOPES; ++i) {
+        if (g_active_scopes[i].active && g_active_scopes[i].scope_id == scope_id) {
+            if (!pthread_equal(g_active_scopes[i].owner, self)) {
+                owned_by_other = 1;
+            }
+            break;
+        }
+    }
+    pthread_mutex_unlock(&g_scope_mu);
+
+    if (owned_by_other) {
+        return make_status(MBCRYPTO_ERR_ESCAPED_VIEW, MBCRYPTO_DETAIL_VIEW_THREAD_MISMATCH);
+    }
+    return make_status(MBCRYPTO_ERR_ESCAPED_VIEW, MBCRYPTO_DETAIL_VIEW_EXPIRED);
+}
+
+mbcrypto_status_t mbcrypto_scope_exit(uint64_t scope_id) {
+    if (g_in_foreign_call != 0) {
+        return make_status(MBCRYPTO_ERR_REENTRANT_CALL, MBCRYPTO_DETAIL_REENTRY_DENIED);
+    }
+    mbcrypto_status_t valid = mbcrypto_scope_validate(scope_id);
+    if (valid.code != MBCRYPTO_OK) {
+        return valid;
+    }
+
+    pthread_mutex_lock(&g_scope_mu);
+    for (uint32_t i = 0U; i < MBCRYPTO_MAX_SCOPES; ++i) {
+        if (g_active_scopes[i].active && g_active_scopes[i].scope_id == scope_id) {
+            g_active_scopes[i].active   = 0;
+            g_active_scopes[i].scope_id = 0ULL;
+            break;
+        }
+    }
+    pthread_mutex_unlock(&g_scope_mu);
+
+    g_active_scope_id = 0ULL;
+    return make_status(MBCRYPTO_OK, MBCRYPTO_DETAIL_NONE);
+}
+
+uint32_t mbcrypto_active_scopes_count(void) {
+    uint32_t count = 0U;
+    pthread_mutex_lock(&g_scope_mu);
+    for (uint32_t i = 0U; i < MBCRYPTO_MAX_SCOPES; ++i) {
+        if (g_active_scopes[i].active) {
+            count++;
+        }
+    }
+    pthread_mutex_unlock(&g_scope_mu);
+    return count;
+}
+
+mbcrypto_status_t mbcrypto_hmac_sha256_slice(
+    mbcrypto_handle_t h,
+    uint64_t scope_id,
+    const uint8_t *backing,
+    size_t total,
+    size_t offset,
+    size_t len,
+    uint8_t out32[32])
+{
+    if (g_in_foreign_call != 0) {
+        return make_status(MBCRYPTO_ERR_REENTRANT_CALL, MBCRYPTO_DETAIL_REENTRY_DENIED);
+    }
+    mbcrypto_status_t scope_st = mbcrypto_scope_validate(scope_id);
+    if (scope_st.code != MBCRYPTO_OK) {
+        return scope_st;
+    }
+    if (out32 == NULL) {
+        return make_status(MBCRYPTO_ERR_NULL_ARG, MBCRYPTO_DETAIL_NULL_OUT);
+    }
+    if (backing == NULL && total > 0U) {
+        return make_status(MBCRYPTO_ERR_NULL_ARG, MBCRYPTO_DETAIL_NULL_MSG);
+    }
+    /* SCR-016: check len against total minus offset before pointer arithmetic */
+    if (offset > total || len > (total - offset)) {
+        return make_status(MBCRYPTO_ERR_OUT_OF_BOUNDS, MBCRYPTO_DETAIL_OOB_SLICE);
+    }
+    if (len > MBCRYPTO_MAX_MSG_LEN) {
+        return make_status(MBCRYPTO_ERR_INVALID_LEN, MBCRYPTO_DETAIL_LEN_LIMIT);
+    }
+    const uint8_t *slice_ptr = (len == 0U) ? NULL : (backing + offset);
+    return mbcrypto_hmac_sha256_core(h, slice_ptr, len, out32);
+}
+
+mbcrypto_status_t mbcrypto_ct_equal_slice(
+    uint64_t scope_id,
+    const uint8_t *backing,
+    size_t total,
+    size_t offset,
+    size_t len,
+    const uint8_t *other,
+    size_t other_len,
+    int *out_eq)
+{
+    if (g_in_foreign_call != 0) {
+        return make_status(MBCRYPTO_ERR_REENTRANT_CALL, MBCRYPTO_DETAIL_REENTRY_DENIED);
+    }
+    mbcrypto_status_t scope_st = mbcrypto_scope_validate(scope_id);
+    if (scope_st.code != MBCRYPTO_OK) {
+        return scope_st;
+    }
+    if (out_eq == NULL) {
+        return make_status(MBCRYPTO_ERR_NULL_ARG, MBCRYPTO_DETAIL_NULL_OUT);
+    }
+    *out_eq = 0;
+    if ((backing == NULL && total > 0U) || (other == NULL && other_len > 0U)) {
+        return make_status(MBCRYPTO_ERR_NULL_ARG, MBCRYPTO_DETAIL_NULL_MSG);
+    }
+    if (offset > total || len > (total - offset)) {
+        return make_status(MBCRYPTO_ERR_OUT_OF_BOUNDS, MBCRYPTO_DETAIL_OOB_SLICE);
+    }
+    if (len != other_len) {
+        return make_status(MBCRYPTO_OK, MBCRYPTO_DETAIL_NONE);
+    }
+    g_in_foreign_call = 1;
+    uint8_t diff = 0U;
+    if (len > 0U) {
+        const uint8_t *slice_ptr = backing + offset;
+        for (size_t i = 0U; i < len; ++i) {
+            diff |= (uint8_t)(slice_ptr[i] ^ other[i]);
+        }
+    }
+    g_in_foreign_call = 0;
+    *out_eq = (diff == 0U) ? 1 : 0;
+    return make_status(MBCRYPTO_OK, MBCRYPTO_DETAIL_NONE);
+}
+
+uint64_t mbcrypto_mbt_scope_enter(uint64_t *out_status) {
+    uint64_t scope_id = 0ULL;
+    mbcrypto_status_t st = mbcrypto_scope_enter(&scope_id);
+    if (out_status != NULL) {
+        *out_status = pack_status(st);
+    }
+    return scope_id;
+}
+
+uint64_t mbcrypto_mbt_scope_validate(uint64_t scope_id) {
+    return pack_status(mbcrypto_scope_validate(scope_id));
+}
+
+uint64_t mbcrypto_mbt_scope_exit(uint64_t scope_id) {
+    return pack_status(mbcrypto_scope_exit(scope_id));
+}
+
+uint32_t mbcrypto_mbt_active_scopes_count(void) {
+    return mbcrypto_active_scopes_count();
+}
+
+uint64_t mbcrypto_mbt_hmac_sha256_slice(
+    mbcrypto_handle_t h,
+    uint64_t scope_id,
+    const uint8_t *backing,
+    int32_t total,
+    int32_t offset,
+    int32_t len,
+    uint8_t *out32)
+{
+    if (total < 0) {
+        return pack_status(make_status(MBCRYPTO_ERR_INVALID_LEN, MBCRYPTO_DETAIL_NEG_LEN));
+    }
+    if (offset < 0) {
+        return pack_status(make_status(MBCRYPTO_ERR_OUT_OF_BOUNDS, MBCRYPTO_DETAIL_NEG_OFFSET));
+    }
+    if (len < 0) {
+        return pack_status(make_status(MBCRYPTO_ERR_OUT_OF_BOUNDS, MBCRYPTO_DETAIL_NEG_LEN));
+    }
+    return pack_status(mbcrypto_hmac_sha256_slice(
+        h, scope_id, backing, (size_t)total, (size_t)offset, (size_t)len, out32));
+}
+
+uint64_t mbcrypto_mbt_ct_equal_slice(
+    uint64_t scope_id,
+    const uint8_t *backing,
+    int32_t total,
+    int32_t offset,
+    int32_t len,
+    const uint8_t *other,
+    int32_t other_len,
+    int32_t *out_eq)
+{
+    if (out_eq == NULL) {
+        return pack_status(make_status(MBCRYPTO_ERR_NULL_ARG, MBCRYPTO_DETAIL_NULL_OUT));
+    }
+    *out_eq = 0;
+    if (total < 0 || other_len < 0) {
+        return pack_status(make_status(MBCRYPTO_ERR_INVALID_LEN, MBCRYPTO_DETAIL_NEG_LEN));
+    }
+    if (offset < 0) {
+        return pack_status(make_status(MBCRYPTO_ERR_OUT_OF_BOUNDS, MBCRYPTO_DETAIL_NEG_OFFSET));
+    }
+    if (len < 0) {
+        return pack_status(make_status(MBCRYPTO_ERR_OUT_OF_BOUNDS, MBCRYPTO_DETAIL_NEG_LEN));
+    }
+    int eq = 0;
+    mbcrypto_status_t st = mbcrypto_ct_equal_slice(
+        scope_id, backing, (size_t)total, (size_t)offset, (size_t)len,
+        other, (size_t)other_len, &eq);
+    *out_eq = (int32_t)eq;
+    return pack_status(st);
 }
 
 /* -------------------------------------------------------------------------- */

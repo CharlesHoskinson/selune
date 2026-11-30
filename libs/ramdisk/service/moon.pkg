@@ -1,0 +1,15 @@
+pkgtype(kind: "library")
+
+supported_targets = "native"
+
+import {
+  "hoskinson/agentic_ramdisk/authority_contracts" @contracts,
+  "moonbitlang/core/bigint",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/json",
+}
+
+options(
+  "native-stub": [ "service_stub.c" ],
+  "link": { "native": { "cc-link-flags": "-lsqlite3 -pthread" } },
+)

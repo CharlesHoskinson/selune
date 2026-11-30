@@ -4,7 +4,7 @@
 /// (`native`, `wasm`, `wasm-gc`, `js`) agree bit-for-bit (`SCR-007`, `SCR-008`).
 
 ///|
-pub const CRYPTO_CONTRACT_VERSION : Int = 1
+pub const CRYPTO_CONTRACT_VERSION : Int32 = 1
 
 ///|
 #derive(Eq, Debug)
@@ -26,7 +26,7 @@ pub(all) enum CryptoSuite {
 }
 
 ///|
-pub fn CryptoSuite::wire_tag(self : CryptoSuite) -> Int {
+pub fn CryptoSuite::wire_tag(self : CryptoSuite) -> Int32 {
   match self {
     Sha256 => 1
     Ed25519Pure => 2
@@ -37,7 +37,7 @@ pub fn CryptoSuite::wire_tag(self : CryptoSuite) -> Int {
 }
 
 ///|
-pub fn CryptoSuite::from_wire_tag(tag : Int) -> CryptoSuite? {
+pub fn CryptoSuite::from_wire_tag(tag : Int32) -> CryptoSuite? {
   match tag {
     1 => Some(Sha256)
     2 => Some(Ed25519Pure)
@@ -79,7 +79,7 @@ pub(all) enum ProtocolErrorCode {
 }
 
 ///|
-pub fn ProtocolErrorCode::code(self : ProtocolErrorCode) -> Int {
+pub fn ProtocolErrorCode::code(self : ProtocolErrorCode) -> Int32 {
   match self {
     Ok => 0
     InvalidEncoding => 1001
@@ -117,7 +117,7 @@ pub struct Digest32 {
 
 ///|
 pub fn Digest32::zero() -> Digest32 {
-  { bytes: FixedArray::make(32, b'\x00') }
+  { bytes: FixedArray::make(32, b'\x00'), }
 }
 
 ///|
@@ -129,7 +129,7 @@ pub fn Digest32::from_bytes(src : Bytes) -> Digest32? {
   for i = 0; i < 32; i = i + 1 {
     out[i] = src[i]
   }
-  Some({ bytes: out })
+  Some({ bytes: out, })
 }
 
 ///|
@@ -141,7 +141,7 @@ pub fn Digest32::from_fixed(src : FixedArray[Byte]) -> Digest32? {
   for i = 0; i < 32; i = i + 1 {
     out[i] = src[i]
   }
-  Some({ bytes: out })
+  Some({ bytes: out, })
 }
 
 ///|
@@ -162,7 +162,7 @@ pub fn Digest32::to_hex(self : Digest32) -> String {
 }
 
 ///|
-pub impl Eq for Digest32 with equal(self, other) {
+pub impl Eq for Digest32 with fn equal(self, other) {
   let mut diff = 0
   for i = 0; i < 32; i = i + 1 {
     diff = diff | (self.bytes[i].to_int() ^ other.bytes[i].to_int())
@@ -241,10 +241,10 @@ pub(all) enum ProviderOutcome {
 /// Bounded admission limits shared across scheduler, VM, and codec (`SCR-009`, `SCR-017`, `SCR-030`).
 #derive(Eq, Debug)
 pub(all) struct ResourceCeiling {
-  max_items : Int
-  max_bytes : Int
-  max_depth : Int
-  max_snapshots : Int
+  max_items : Int32
+  max_bytes : Int32
+  max_depth : Int32
+  max_snapshots : Int32
   max_work_units : Int64
   max_gas : Int64
 }
@@ -266,7 +266,7 @@ pub fn ResourceCeiling::default_v030() -> ResourceCeiling {
 #derive(Eq, Debug)
 pub(all) struct TranscriptHeader {
   protocol_id : String
-  version : Int
+  version : Int32
   suite : CryptoSuite
   role : String
   message_type : String

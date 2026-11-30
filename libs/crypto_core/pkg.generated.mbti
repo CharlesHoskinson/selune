@@ -1,0 +1,325 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_crypto_core"
+
+import {
+  "hoskinson/agentic_crypto_types",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const CT_EVIDENCE_SCHEMA_VERSION : Int32 = 1
+
+pub fn adc_u32(UInt32, UInt32, UInt32) -> LimbCarryU32
+
+pub fn adc_u64(UInt64, UInt64, UInt64) -> LimbCarryU64
+
+pub fn core_primitive_catalog() -> Array[PrimitiveCtDescriptor]
+
+pub fn ct_cswap_bytes(Choice, FixedArray[Byte], FixedArray[Byte]) -> Bool
+
+pub fn ct_cswap_u64_array(Choice, FixedArray[UInt64], FixedArray[UInt64]) -> Bool
+
+pub fn ct_eq_byte(Byte, Byte) -> Choice
+
+pub fn ct_eq_bytes(Bytes, Bytes) -> Choice
+
+pub fn ct_eq_digest32(@agentic_crypto_types.Digest32, @agentic_crypto_types.Digest32) -> Choice
+
+pub fn ct_eq_fixed_bytes(FixedArray[Byte], FixedArray[Byte]) -> Choice
+
+pub fn ct_eq_u256(U256, U256) -> Choice
+
+pub fn ct_eq_u32(UInt32, UInt32) -> Choice
+
+pub fn ct_eq_u64(UInt64, UInt64) -> Choice
+
+pub fn ct_ge_u256(U256, U256) -> Choice
+
+pub fn ct_ge_u64(UInt64, UInt64) -> Choice
+
+pub fn ct_gt_u64(UInt64, UInt64) -> Choice
+
+pub fn ct_is_nonzero_u32(UInt32) -> Choice
+
+pub fn ct_is_nonzero_u64(UInt64) -> Choice
+
+pub fn ct_is_zero_u256(U256) -> Choice
+
+pub fn ct_is_zero_u32(UInt32) -> Choice
+
+pub fn ct_is_zero_u64(UInt64) -> Choice
+
+pub fn ct_le_u64(UInt64, UInt64) -> Choice
+
+pub fn ct_lookup_u256(FixedArray[U256], UInt32) -> U256
+
+pub fn ct_lt_u256(U256, U256) -> Choice
+
+pub fn ct_lt_u32(UInt32, UInt32) -> Choice
+
+pub fn ct_lt_u64(UInt64, UInt64) -> Choice
+
+pub fn ct_select_byte(Choice, Byte, Byte) -> Byte
+
+pub fn ct_select_u256(Choice, U256, U256) -> U256
+
+pub fn ct_select_u32(Choice, UInt32, UInt32) -> UInt32
+
+pub fn ct_select_u64(Choice, UInt64, UInt64) -> UInt64
+
+pub fn ct_swap_u256(Choice, U256, U256) -> (U256, U256)
+
+pub fn ct_swap_u32(Choice, UInt32, UInt32) -> (UInt32, UInt32)
+
+pub fn ct_swap_u64(Choice, UInt64, UInt64) -> (UInt64, UInt64)
+
+pub fn mac_u64(UInt64, UInt64, UInt64, UInt64) -> WideU64
+
+pub fn mul_wide_u32(UInt32, UInt32) -> WideU32
+
+pub fn mul_wide_u64(UInt64, UInt64) -> WideU64
+
+pub fn sbb_u32(UInt32, UInt32, UInt32) -> LimbBorrowU32
+
+pub fn sbb_u64(UInt64, UInt64, UInt64) -> LimbBorrowU64
+
+pub fn target_default_ct_posture(@agentic_crypto_types.TargetArch) -> TargetCtPosture
+
+pub fn validate_constant_time_receipt(ConstantTimeEvidenceReceipt, ConstantTimeTuple) -> ConstantTimeGateVerdict
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct BranchAddressTraceCheck {
+  status : EvidenceCheckStatus
+  tool_name : String
+  leak_count : Int32
+  notes : String
+}
+
+#derive(@debug.Debug)
+pub struct Choice {
+  bit : UInt64
+}
+pub fn Choice::bit_and(Self, Self) -> Self
+pub fn Choice::bit_or(Self, Self) -> Self
+pub fn Choice::bit_xor(Self, Self) -> Self
+pub fn Choice::false_() -> Self
+pub fn Choice::from_bit(UInt64) -> Self
+pub fn Choice::from_bool(Bool) -> Self
+pub fn Choice::mask_byte(Self) -> Byte
+pub fn Choice::mask_u32(Self) -> UInt32
+pub fn Choice::mask_u64(Self) -> UInt64
+pub fn Choice::not(Self) -> Self
+pub fn Choice::to_bool(Self) -> Bool
+pub fn Choice::to_u32(Self) -> UInt32
+pub fn Choice::to_u64(Self) -> UInt64
+pub fn Choice::true_() -> Self
+pub impl Eq for Choice
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ConstantTimeEvidenceReceipt {
+  schema_version : Int32
+  tuple : ConstantTimeTuple
+  leakage_model : LeakageModel
+  evidence_tier : ConstantTimeEvidenceTier
+  branch_trace : BranchAddressTraceCheck
+  operand_check : OperandInstructionCheck
+  timing : EmpiricalTimingCheck
+  tool_limitations : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ConstantTimeEvidenceTier {
+  NotClaimed
+  StaticSourceOnly
+  TargetVerified
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ConstantTimeGateVerdict {
+  Admitted
+  Rejected(@agentic_crypto_types.ProtocolErrorCode, Array[ConstantTimeRejectionReason])
+}
+pub fn ConstantTimeGateVerdict::error_code(Self) -> @agentic_crypto_types.ProtocolErrorCode
+pub fn ConstantTimeGateVerdict::is_admitted(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ConstantTimeRejectionReason {
+  UnsupportedSchemaVersion
+  EmptyTupleField(String)
+  TupleMismatch(String)
+  InsufficientEvidenceTier
+  BranchOrAddressLeakDetected
+  OperandSensitiveInstructionFlagged
+  EmpiricalTimingFailed
+  MissingPositiveControl
+  MissingCleanBaseline
+  MissingHardwareOrLimitations
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ConstantTimeTuple {
+  primitive_id : String
+  suite : @agentic_crypto_types.CryptoSuite
+  target : @agentic_crypto_types.TargetArch
+  source_digest : String
+  build_flags : Array[String]
+  toolchain_version : String
+  binary_digest : String
+}
+pub fn ConstantTimeTuple::canonical_bytes(Self) -> Bytes
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EmpiricalTimingCheck {
+  status : EvidenceCheckStatus
+  hardware_profile : String
+  cpu_features : Array[String]
+  fixed_vs_random_samples : Int64
+  max_abs_t_statistic_milli : Int64
+  threshold_t_statistic_milli : Int64
+  positive_control_detected : Bool
+  positive_control_t_milli : Int64
+  clean_baseline_passed : Bool
+  clean_baseline_t_milli : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EvidenceCheckStatus {
+  NotRun
+  Passed
+  Failed
+  Unsupported
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LeakageModel {
+  BranchAndMemoryAddress
+  BranchMemoryAndOperandTiming
+  Custom(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LimbBorrowU32 {
+  value : UInt32
+  borrow : UInt32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LimbBorrowU64 {
+  value : UInt64
+  borrow : UInt64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LimbCarryU32 {
+  value : UInt32
+  carry : UInt32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LimbCarryU64 {
+  value : UInt64
+  carry : UInt64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OperandInstructionCheck {
+  status : EvidenceCheckStatus
+  checked_instructions : Array[String]
+  flagged_instructions : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PrimitiveCtDescriptor {
+  symbol : String
+  branch_free_source : Bool
+  secret_memory_indexing : Bool
+  uses_integer_multiply : Bool
+  uses_integer_division : Bool
+  default_evidence_tier : ConstantTimeEvidenceTier
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TargetCtPosture {
+  target : @agentic_crypto_types.TargetArch
+  default_tier : ConstantTimeEvidenceTier
+  requires_target_receipt_for_secret_ops : Bool
+  known_limitations : Array[String]
+}
+
+#derive(@debug.Debug)
+pub(all) struct U256 {
+  l0 : UInt64
+  l1 : UInt64
+  l2 : UInt64
+  l3 : UInt64
+}
+pub fn U256::adc(Self, Self, UInt64) -> U256Carry
+pub fn U256::add_mod(Self, Self, Self) -> Self
+pub fn U256::add_with_carry(Self, Self) -> U256Carry
+pub fn U256::from_be_bytes(Bytes) -> Result[Self, @agentic_crypto_types.ProtocolErrorCode]
+pub fn U256::from_digest32_be(@agentic_crypto_types.Digest32) -> Self
+pub fn U256::from_digest32_le(@agentic_crypto_types.Digest32) -> Self
+pub fn U256::from_hex_be(String) -> Result[Self, @agentic_crypto_types.ProtocolErrorCode]
+pub fn U256::from_le_bytes(Bytes) -> Result[Self, @agentic_crypto_types.ProtocolErrorCode]
+pub fn U256::from_limbs(UInt64, UInt64, UInt64, UInt64) -> Self
+pub fn U256::from_u64(UInt64) -> Self
+pub fn U256::max() -> Self
+pub fn U256::mul_u64(Self, UInt64) -> (Self, UInt64)
+pub fn U256::mul_wide(Self, Self) -> U512
+pub fn U256::one() -> Self
+pub fn U256::sbb(Self, Self, UInt64) -> U256Borrow
+pub fn U256::square_wide(Self) -> U512
+pub fn U256::sub_mod(Self, Self, Self) -> Self
+pub fn U256::sub_with_borrow(Self, Self) -> U256Borrow
+pub fn U256::to_be_bytes(Self) -> Bytes
+pub fn U256::to_digest32_be(Self) -> @agentic_crypto_types.Digest32
+pub fn U256::to_digest32_le(Self) -> @agentic_crypto_types.Digest32
+pub fn U256::to_hex_be(Self) -> String
+pub fn U256::to_le_bytes(Self) -> Bytes
+pub fn U256::to_limbs(Self) -> (UInt64, UInt64, UInt64, UInt64)
+pub fn U256::wrapping_add(Self, Self) -> Self
+pub fn U256::wrapping_mul(Self, Self) -> Self
+pub fn U256::wrapping_sub(Self, Self) -> Self
+pub fn U256::zero() -> Self
+pub impl Eq for U256
+
+#derive(Eq, @debug.Debug)
+pub(all) struct U256Borrow {
+  value : U256
+  borrow : UInt64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct U256Carry {
+  value : U256
+  carry : UInt64
+}
+
+#derive(@debug.Debug)
+pub(all) struct U512 {
+  lo : U256
+  hi : U256
+}
+pub fn U512::to_be_bytes(Self) -> Bytes
+pub fn U512::to_hex_be(Self) -> String
+pub fn U512::to_le_bytes(Self) -> Bytes
+pub impl Eq for U512
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WideU32 {
+  lo : UInt32
+  hi : UInt32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WideU64 {
+  lo : UInt64
+  hi : UInt64
+}
+
+// Type aliases
+
+// Traits

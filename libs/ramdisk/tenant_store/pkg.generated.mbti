@@ -1,0 +1,602 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_ramdisk/tenant_store"
+
+import {
+  "hoskinson/agentic_ramdisk",
+  "hoskinson/agentic_ramdisk/authority_contracts",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const K15_REPLAY_START_SENTINEL : String = "genesis"
+
+pub const MAX_TENANT_PROJECTION_BYTES : Int32 = 67_108_864
+
+pub const PROJECTION_FILE_MODE : Int32 = 0o400
+
+pub fn authorize_tenant_caller(CallerIdentity, String, String, String?, Int32?, UInt64, Int64, Map[String, Bool]) -> Result[Unit, TenantStoreError]
+
+pub fn compute_bootstrap_input_digest(BootstrapRequest) -> String
+
+pub fn compute_k15_genesis_anchor_hash(String, String, String, String, String, String, String, Int64) -> String
+
+pub fn compute_projection_rows_digest(String, String, Int64, Array[ProjectedContextRow]) -> String
+
+pub fn compute_read_grant_digest(Int32, String, String, String, String, String, String, String, Int64, String, String, UInt64, Int64, Int64) -> String
+
+pub fn configure_durable_wal_db(@agentic_ramdisk.SqlDb) -> Result[Unit, TenantStoreError]
+
+pub fn confined_read_tenant_ssd_artifact(String, String, CallerIdentity, String, String, Int32, String, UInt64, Int64, Map[String, Bool], max_bytes? : Int32) -> Result[Bytes, TenantStoreError]
+
+pub fn confined_write_tenant_mount_artifact(TenantMountRegistration, String, CallerIdentity, String, String, Bytes, UInt64, Int64, Map[String, Bool], mode? : Int32, probe? : MountTelemetryProbe) -> Result[Unit, TenantStoreError]
+
+pub fn confined_write_tenant_ssd_artifact(String, String, CallerIdentity, String, String, Int32, String, Bytes, UInt64, Int64, Map[String, Bool], mode? : Int32) -> Result[Unit, TenantStoreError]
+
+pub fn ensure_mount_rel_dirs(@agentic_ramdisk.PinnedMountDir, String, mode? : Int32) -> Result[Unit, TenantStoreError]
+
+pub fn exec_stmt_done(@agentic_ramdisk.SqlDb, @agentic_ramdisk.SqlStmt, String) -> Result[Unit, TenantStoreError]
+
+pub fn hydrate_tenant_projection(String, String, CallerIdentity, String, String, Int32, Int64, TenantMountRegistration?, QuotaLedger, String, Int64, Map[String, Bool], probe? : MountTelemetryProbe) -> Result[PublishedProjectionRecord, TenantStoreError]
+
+pub fn init_workspace_authority_db(String) -> Result[Unit, TenantStoreError]
+
+pub fn is_forbidden_projection_kind(String) -> Bool
+
+pub fn is_row_projection_eligible(AuthorityContextRow) -> Bool
+
+pub fn min_i64(Int64, Int64) -> Int64
+
+pub fn min_int(Int32, Int32) -> Int32
+
+pub fn namespace_admits(String, String) -> Bool
+
+pub fn open_verified_tenant_mount(TenantMountRegistration, probe? : MountTelemetryProbe) -> Result[(@agentic_ramdisk.PinnedMountDir, VerifiedMountSnapshot), TenantStoreError]
+
+pub fn read_cross_tenant_projection_page(ReadGrantRegistry, CallerIdentity, String, PublishedProjectionRecord, TenantMountRegistration?, QuotaLedger, Int32, Int32, Int64, Map[String, Bool], probe? : MountTelemetryProbe) -> Result[ProjectionReadResult, TenantStoreError]
+
+pub fn read_verified_projection_page(PublishedProjectionRecord, TenantMountRegistration?, QuotaLedger, Int32, Int32, probe? : MountTelemetryProbe) -> Result[ProjectionReadResult, TenantStoreError]
+
+pub fn record_private_authority_receipt(String, @authority_contracts.ScopedAuditReceipt) -> Result[Unit, TenantStoreError]
+
+pub fn tenant_mount_context_rel(String, String) -> Result[String, TenantStoreError]
+
+pub fn tenant_ssd_root(String, String) -> Result[String, TenantStoreError]
+
+pub fn ts_err(@authority_contracts.DenialCode, String, String) -> TenantStoreError
+
+pub fn ts_from_ramdisk_err(@agentic_ramdisk.DreamscapeError) -> TenantStoreError
+
+pub fn upsert_authority_row(String, AuthorityContextRow) -> Result[Unit, TenantStoreError]
+
+pub fn validate_hex64(String, String) -> Result[Unit, TenantStoreError]
+
+pub fn validate_scoped_id(String, String) -> Result[Unit, TenantStoreError]
+
+pub fn validate_tenant_limits(@authority_contracts.TenantLimits) -> Result[Unit, TenantStoreError]
+
+pub fn verify_projection_db_clean(@agentic_ramdisk.SqlDb, String, String, Int64, String?) -> Result[(String, Array[ProjectedContextRow]), TenantStoreError]
+
+pub fn verify_tenant_mount(TenantMountRegistration, probe? : MountTelemetryProbe) -> Result[VerifiedMountSnapshot, TenantStoreError]
+
+pub fn workspace_ssd_dir(String, String, String) -> Result[String, TenantStoreError]
+
+pub fn write_lp(StringBuilder, String, String) -> Unit
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct ActiveReservation {
+  reservation_id : String
+  tenant_id : String
+  session_id : String
+  delta : ResourceDelta
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AuthorityContextRow {
+  row_id : String
+  tier : @agentic_ramdisk.ContextTier
+  trust_class : @agentic_ramdisk.TrustClass
+  record_kind : String
+  title : String
+  body : String
+  source_rev : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BootstrapFaultPoint {
+  NoBootstrapFault
+  FailAfterIntentRecord
+  FailAfterMountVerify
+  FailAfterAuthorityDbPrepare
+  FailAfterKgGenesisPrepare
+  FailAfterK15GenesisPrepare
+  FailAfterStagePrepare
+  FailBeforeRegistryPublish
+  FailAfterRegistryCommitBeforeReturn
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BootstrapRequest {
+  intent_id : String
+  tenant_id : String
+  workspace_id : String
+  registered_uid : Int32
+  initial_holder_id : String
+  initial_holder_spki_sha256 : String
+  tenant_limits : @authority_contracts.TenantLimits
+  mount_slot : TenantMountRegistration?
+  ssd_only : Bool
+  origin_dir : String?
+  now_utc_s : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BootstrapResult {
+  intent_id : String
+  tenant_id : String
+  workspace_id : String
+  mount_path : String?
+  mount_dev_id : Int64
+  mount_mnt_id : Int64
+  holder_id : String
+  holder_spki_sha256 : String
+  holder_epoch : Int64
+  authority_generation : Int64
+  kg_generation : Int64
+  kg_graph_digest : String
+  durable_anchor_head_hash : String
+  stage_status : StageStatus
+  receipt_id : String
+  idempotent_replay : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CallerIdentity {
+  principal_uid : Int32
+  scope : @authority_contracts.CertScope
+  cert_der_sha256 : String
+  spki_sha256 : String
+  session_id : String
+  launch_id : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CrossTenantReadGrant {
+  version : Int32
+  instance_id_hex : String
+  grant_id : String
+  issuer_cert_der_sha256 : String
+  issuer_role : @authority_contracts.CertRole
+  issuer_tenant_id : String
+  origin_tenant : String
+  origin_workspace : String
+  publication_id : String
+  publication_revision_sha256 : String
+  publication_generation : Int64
+  grantee_tenant : String
+  grantee_spki_sha256 : String
+  read_mask : UInt64
+  issued_utc_s : Int64
+  expires_utc_s : Int64
+  canonical_digest_hex : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CutoverReason {
+  BlockOccupancyCutover
+  InodeOccupancyCutover
+  TenantByteQuotaCutover
+  TenantInodeQuotaCutover
+  MountMissingOrInvalid(String)
+  HostMemoryPressure
+  SsdOnlyConfigured
+}
+pub fn CutoverReason::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CutoverStatus {
+  ActiveRam
+  SsdFallback(CutoverReason)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum IngestFaultPoint {
+  NoIngestFault
+  FailDuringSsdPrepare
+  FailDuringProjectionBuild
+  FailDuringProjectionVerify
+  FailBeforePublicationCommit
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct K15WorkspaceGenesis {
+  instance_id_hex : String
+  tenant_id : String
+  workspace_id : String
+  initial_holder_id : String
+  initial_holder_spki_sha256 : String
+  holder_epoch : Int64
+  parent_hash : String
+  bootstrap_request_digest_hex : String
+  receipt_id : String
+  created_utc_s : Int64
+  durable_anchor_head_hash : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct KgGenerationRecord {
+  tenant_id : String
+  workspace_id : String
+  generation : Int64
+  graph_digest : String
+  ssd_path : String
+  ssd_sha256 : String
+  ram_rel_path : String?
+  ram_sha256 : String?
+  size_bytes : Int64
+  retired : Bool
+  reclaimed : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct KgIngestHydrateResult {
+  tenant_id : String
+  workspace_id : String
+  generation : Int64
+  graph_digest : String
+  ssd_path : String
+  ssd_sha256 : String
+  ram_rel_path : String?
+  ram_sha256 : String?
+  projection_mode : Int32
+  storage_origin : @agentic_ramdisk.StorageOrigin
+  fallback_reason : String
+  size_bytes : Int64
+  node_count : Int32
+  edge_count : Int32
+  receipt_id : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LeafLeasePolicy {
+  policy_version : String
+  max_ttl_ms : Int64
+  max_turns : Int32
+  max_tokens : Int64
+}
+pub fn LeafLeasePolicy::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LeaseVerificationOk {
+  lease_id : String
+  tenant_id : String
+  workspace_id : String
+  session_id : String
+  leaf_cert_sha256 : String
+  lifecycle_epoch : Int64
+  authority_revision : Int64
+  remaining_ms : Int64
+  remaining_turns : Int64
+  remaining_tokens : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MountTelemetryProbe {
+  stat_override : @agentic_ramdisk.MountStat?
+  mnt_id_override : Int64?
+  noswap_override : Bool?
+  force_missing : Bool
+}
+pub fn MountTelemetryProbe::live() -> Self
+
+pub struct PinnedKgReader {
+  reader_id : String
+  tenant_id : String
+  workspace_id : String
+  session_id : String
+  quota_reservation_id : String
+  generation : Int64
+  graph_digest : String
+  storage_origin : @agentic_ramdisk.StorageOrigin
+  fallback_reason : String
+  db : @agentic_ramdisk.SqlDb
+  mut released : Bool
+}
+pub fn PinnedKgReader::count_nodes_and_edges(Self) -> Result[(Int64, Int64), TenantStoreError]
+pub fn PinnedKgReader::fallback_reason(Self) -> String
+pub fn PinnedKgReader::generation(Self) -> Int64
+pub fn PinnedKgReader::graph_digest(Self) -> String
+pub fn PinnedKgReader::is_released(Self) -> Bool
+pub fn PinnedKgReader::query_neighborhood(Self, String, max_hops? : Int64, max_visited? : Int64, max_edges? : Int64, max_results? : Int32) -> Result[@agentic_ramdisk.KgNeighborhoodResult, TenantStoreError]
+pub fn PinnedKgReader::query_typed_entities(Self, String, max_results? : Int32) -> Result[@agentic_ramdisk.KgTypedEntitiesResult, TenantStoreError]
+pub fn PinnedKgReader::storage_origin(Self) -> @agentic_ramdisk.StorageOrigin
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProjectedContextRow {
+  row_id : String
+  tier : Int32
+  trust_class : String
+  record_kind : String
+  title : String
+  body : String
+  source_rev : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProjectionReadResult {
+  publication_id : String
+  tenant_id : String
+  workspace_id : String
+  generation : Int64
+  projection_digest : String
+  storage_origin : @agentic_ramdisk.StorageOrigin
+  fallback_reason : String
+  rows : Array[ProjectedContextRow]
+  total_rows : Int32
+  page_offset : Int32
+  page_limit : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PublishedProjectionRecord {
+  publication_id : String
+  tenant_id : String
+  workspace_id : String
+  generation : Int64
+  projection_digest : String
+  ssd_path : String
+  ssd_sha256 : String
+  ram_rel_path : String?
+  ram_sha256 : String?
+  row_count : Int32
+  size_bytes : Int64
+  storage_origin : @agentic_ramdisk.StorageOrigin
+  fallback_reason : String
+  retired : Bool
+}
+
+pub struct QuotaLedger {
+  host_available_bytes : Int64
+  host_reserve_bytes : Int64
+  mut host_used_bytes : Int64
+  tenant_limits : Map[String, @authority_contracts.TenantLimits]
+  tenant_usage : Map[String, ResourceUsage]
+  session_tenant : Map[String, String]
+  session_limits : Map[String, @authority_contracts.TenantLimits]
+  session_usage : Map[String, ResourceUsage]
+  reservations : Map[String, ActiveReservation]
+}
+pub fn QuotaLedger::evaluate_tenant_cutover(Self, String, TenantMountRegistration?, probe? : MountTelemetryProbe, extra_bytes? : Int64, extra_inodes? : Int64) -> CutoverStatus
+pub fn QuotaLedger::host_used(Self) -> Int64
+pub fn QuotaLedger::new(Int64, Int64) -> Result[Self, TenantStoreError]
+pub fn QuotaLedger::reconcile_tenant_usage(Self, String, ResourceUsage) -> Result[Unit, TenantStoreError]
+pub fn QuotaLedger::register_session(Self, String, String, @authority_contracts.TenantLimits) -> Result[Unit, TenantStoreError]
+pub fn QuotaLedger::register_tenant(Self, String, @authority_contracts.TenantLimits) -> Result[Unit, TenantStoreError]
+pub fn QuotaLedger::release(Self, String) -> Result[ActiveReservation, TenantStoreError]
+pub fn QuotaLedger::reservation_count(Self) -> Int32
+pub fn QuotaLedger::reserve(Self, String, String, String, ResourceDelta) -> Result[ActiveReservation, TenantStoreError]
+pub fn QuotaLedger::session_usage_of(Self, String) -> ResourceUsage
+pub fn QuotaLedger::tenant_limits_of(Self, String) -> @authority_contracts.TenantLimits?
+pub fn QuotaLedger::tenant_usage_of(Self, String) -> ResourceUsage
+
+pub struct ReadGrantRegistry {
+  instance_id_hex : String
+  grants : Map[String, CrossTenantReadGrant]
+  revoked_grants : Map[String, Bool]
+  revoked_issuers : Map[String, Bool]
+  retired_publications : Map[String, Bool]
+}
+pub fn ReadGrantRegistry::authorize_read(Self, CallerIdentity, String, String, String, String, String, UInt64, Int64, Map[String, Bool]) -> Result[CrossTenantReadGrant, TenantStoreError]
+pub fn ReadGrantRegistry::get_grant(Self, String) -> CrossTenantReadGrant?
+pub fn ReadGrantRegistry::issue_grant(Self, CallerIdentity, String, String, String, String, String, Int64, String, String, UInt64, Int64, Int64) -> Result[CrossTenantReadGrant, TenantStoreError]
+pub fn ReadGrantRegistry::new(String) -> Self
+pub fn ReadGrantRegistry::retire_publication(Self, String, String) -> Unit
+pub fn ReadGrantRegistry::revoke_grant(Self, String) -> Unit
+pub fn ReadGrantRegistry::revoke_issuer(Self, String) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RecallDeliveryRecord {
+  delivery_id : String
+  tenant_id : String
+  workspace_id : String
+  launch_id : String
+  session_id : String
+  leaf_cert_sha256 : String
+  leaf_spki_sha256 : String
+  packet_digest_hex : String
+  authority_revision : Int64
+  lifecycle_epoch : Int64
+  status : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ResourceDelta {
+  bytes : Int64
+  inodes : Int64
+  pinned_generations : Int32
+  graph_nodes : Int64
+  retrieval_records : Int64
+}
+pub fn ResourceDelta::zero() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ResourceUsage {
+  bytes : Int64
+  inodes : Int64
+  pinned_generations : Int32
+  graph_nodes : Int64
+  retrieval_records : Int64
+}
+pub fn ResourceUsage::zero() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SessionFenceState {
+  session_id : String
+  tenant_id : String
+  workspace_id : String
+  lifecycle_epoch : Int64
+  pending_compaction : Bool
+  closed : Bool
+  last_checkpoint_digest : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StageStatus {
+  StageDisabled
+  StageEnabled(String)
+}
+pub fn StageStatus::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TenantFreshnessLeaseRecord {
+  lease_id : String
+  instance_id_hex : String
+  tenant_id : String
+  workspace_id : String
+  launch_id : String
+  session_id : String
+  leaf_cert_sha256 : String
+  leaf_spki_sha256 : String
+  boot_id : String
+  policy_version : String
+  authority_revision : Int64
+  recall_delivery_id : String
+  packet_digest_hex : String
+  lifecycle_epoch : Int64
+  revocation_epoch : Int64
+  issued_ms : Int64
+  effective_ttl_ms : Int64
+  cert_not_after_ms : Int64
+  issued_turns : Int64
+  max_turns : Int64
+  issued_tokens : Int64
+  max_tokens : Int64
+  high_water_time_ms : Int64
+  high_water_turns : Int64
+  high_water_tokens : Int64
+  revoked : Bool
+}
+
+pub struct TenantLeaseBroker {
+  db : @agentic_ramdisk.SqlDb
+  db_path : String
+  instance_id_hex : String
+  tenant_id : String
+  boot_id : String
+  policy : LeafLeasePolicy
+  mut revocation_epoch : Int64
+  revoked_certs : Map[String, Bool]
+  revoked_sessions : Map[String, Bool]
+}
+pub fn TenantLeaseBroker::advance_revocation_epoch(Self) -> Result[Int64, TenantStoreError]
+pub fn TenantLeaseBroker::apply_lifecycle_event(Self, String, @authority_contracts.LifecycleEvent, checkpoint_digest_hex? : String) -> Result[SessionFenceState, TenantStoreError]
+pub fn TenantLeaseBroker::begin_recall_delivery(Self, CallerIdentity, String, Int32?, String, Int64, Int64) -> Result[RecallDeliveryRecord, TenantStoreError]
+pub fn TenantLeaseBroker::close(Self) -> Unit
+pub fn TenantLeaseBroker::complete_recall_and_issue_lease(Self, CallerIdentity, String, @authority_contracts.TenantLimits, Int32?, Int64, Int64, Int64) -> Result[TenantFreshnessLeaseRecord, TenantStoreError]
+pub fn TenantLeaseBroker::current_revocation_epoch(Self) -> Int64
+pub fn TenantLeaseBroker::get_session_fence(Self, String) -> Result[SessionFenceState?, TenantStoreError]
+pub fn TenantLeaseBroker::open(String, String, String, String, policy? : LeafLeasePolicy) -> Result[Self, TenantStoreError]
+pub fn TenantLeaseBroker::revoke_leaf_cert(Self, String) -> Result[Unit, TenantStoreError]
+pub fn TenantLeaseBroker::verify_lease(Self, CallerIdentity, String, String, String, Int32?, UInt64, Int64, Int64, Int64, Int64) -> Result[LeaseVerificationOk, TenantStoreError]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TenantMountRegistration {
+  tenant_id : String
+  mount_path : String
+  expected_dev_id : Int64
+  expected_mnt_id : Int64
+  expected_fs_magic : Int64
+  require_noswap : Bool
+  require_tmpfs : Bool
+  registered_uid : Int32
+  max_bytes : Int64
+  max_inodes : Int64
+}
+
+pub struct TenantStore {
+  state_dir : String
+  instance_id_hex : String
+  control_db : @agentic_ramdisk.SqlDb
+  quotas : QuotaLedger
+  grants : ReadGrantRegistry
+  revoked_certs : Map[String, Bool]
+  tenant_mounts : Map[String, TenantMountRegistration]
+  tenant_uids : Map[String, Int32]
+  gen_pin_counts : Map[String, Int32]
+  gen_quota_res : Map[String, String]
+  mut next_audit_seq : Int64
+  mut next_reader_seq : Int64
+}
+pub fn TenantStore::bootstrap_tenant_workspace(Self, CallerIdentity, BootstrapRequest, fault_point? : BootstrapFaultPoint, mount_probe? : MountTelemetryProbe) -> Result[BootstrapResult, TenantStoreError]
+pub fn TenantStore::checkpoint_workspace(Self, CallerIdentity, String, String, Int64) -> Result[WorkspaceCheckpointReceipt, TenantStoreError]
+pub fn TenantStore::close(Self) -> Unit
+pub fn TenantStore::get_active_kg_generation(Self, String, String) -> Result[KgGenerationRecord, TenantStoreError]
+pub fn TenantStore::get_kg_generation(Self, String, String, Int64) -> Result[KgGenerationRecord?, TenantStoreError]
+pub fn TenantStore::grant_registry(Self) -> ReadGrantRegistry
+pub fn TenantStore::kg_ingest_hydrate(Self, CallerIdentity, String, String, @agentic_ramdisk.KgSnapshotImport, String, Int64, hydrate? : Bool, fault_point? : IngestFaultPoint, mount_probe? : MountTelemetryProbe) -> Result[KgIngestHydrateResult, TenantStoreError]
+pub fn TenantStore::list_visible_tenants(Self) -> Result[Array[String], TenantStoreError]
+pub fn TenantStore::list_visible_workspaces(Self, String) -> Result[Array[String], TenantStoreError]
+pub fn TenantStore::open(String, String, host_available_bytes? : Int64, host_reserve_bytes? : Int64) -> Result[Self, TenantStoreError]
+pub fn TenantStore::pin_kg_reader(Self, CallerIdentity, String, String, String, Int64, mount_probe? : MountTelemetryProbe, cross_tenant_grant_id? : String?, expected_revision_sha256? : String?) -> Result[PinnedKgReader, TenantStoreError]
+pub fn TenantStore::pinned_reader_count_for(Self, String, String, Int64) -> Int32
+pub fn TenantStore::query_handoff(Self, CallerIdentity, String, String, Int64) -> Result[WorkspaceHandoffView, TenantStoreError]
+pub fn TenantStore::quota_ledger(Self) -> QuotaLedger
+pub fn TenantStore::release_kg_reader(Self, PinnedKgReader, mount_probe? : MountTelemetryProbe) -> Unit
+pub fn TenantStore::revoke_cert(Self, String) -> Unit
+pub fn TenantStore::tenant_mount_of(Self, String) -> TenantMountRegistration?
+pub fn TenantStore::tenant_uid_of(Self, String) -> Int32?
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TenantStoreError {
+  denial : @authority_contracts.DenialCode
+  code : String
+  message : String
+}
+pub fn TenantStoreError::exit_code(Self) -> Int32
+pub fn TenantStoreError::to_json(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VerifiedMountSnapshot {
+  mount_path : String
+  dev_id : Int64
+  mnt_id : Int64
+  fs_magic : Int64
+  is_tmpfs : Bool
+  noswap_verified : Bool
+  total_bytes : Int64
+  used_bytes : Int64
+  total_inodes : Int64
+  used_inodes : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkspaceCheckpointReceipt {
+  tenant_id : String
+  workspace_id : String
+  checkpoint_seq : Int64
+  origin_dir : String
+  file_count : Int32
+  manifest_digest_hex : String
+  checkpoint_path : String
+  receipt_id : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkspaceHandoffView {
+  tenant_id : String
+  workspace_id : String
+  holder_id : String
+  holder_spki_sha256 : String
+  holder_epoch : Int64
+  durable_anchor_head_hash : String
+  stage_status : StageStatus
+  kg_generation : Int64
+  kg_graph_digest : String
+  checkpoint_seq : Int64
+}
+
+// Type aliases
+
+// Traits

@@ -1,0 +1,419 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_crypto_jobs"
+
+import {
+  "hoskinson/agentic_crypto_types",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const ARTIFACT_BUNDLE_VERSION : Int32 = 1
+
+pub const GAS_BASE_JOB : Int64 = 500
+
+pub const GAS_PER_AAD_BYTE : Int64 = 1
+
+pub const GAS_PER_PAYLOAD_BYTE : Int64 = 2
+
+pub const GAS_PER_RECIPIENT_WRAP : Int64 = 1500
+
+pub const GAS_RELEASE_SIGN : Int64 = 1000
+
+pub fn admit_batch_selective(KeyProvider, @agentic_crypto_types.ResourceCeiling, Array[EncryptionJobSpec]) -> SelectiveBatchAdmission
+
+pub fn admit_joint_pair(KeyProvider, @agentic_crypto_types.ResourceCeiling, EncryptionJobSpec, EncryptionJobSpec) -> Result[(AdmittedJob, AdmittedJob), AdmissionRejection]
+
+pub fn admit_parallel_batch_atomic(KeyProvider, @agentic_crypto_types.ResourceCeiling, Array[EncryptionJobSpec]) -> Result[Array[AdmittedJob], AdmissionRejection]
+
+pub fn build_artifact_aead_aad(ArtifactContext, @agentic_crypto_types.CryptoSuite, @agentic_crypto_types.CryptoSuite, @agentic_crypto_types.CryptoSuite) -> Bytes
+
+pub fn build_recipient_wrap_aad(@agentic_crypto_types.Digest32, String, FixedArray[Byte], FixedArray[Byte]) -> Bytes
+
+pub fn build_release_signing_transcript(@agentic_crypto_types.CryptoSuite, @agentic_crypto_types.CryptoSuite, @agentic_crypto_types.CryptoSuite, ArtifactContext, FixedArray[Byte], @agentic_crypto_types.Digest32, @agentic_crypto_types.Digest32, String, Int64) -> Bytes
+
+pub fn bytes_to_fixed(Bytes, Int32) -> FixedArray[Byte]?
+
+pub fn bytes_to_hex(Bytes) -> String
+
+pub fn canonicalize_recipients(Array[RecipientSpec]) -> Result[Array[RecipientSpec], @agentic_crypto_types.ProtocolErrorCode]
+
+pub fn chacha20_poly1305_open(FixedArray[Byte], FixedArray[Byte], Bytes, Bytes, FixedArray[Byte]) -> Bytes?
+
+pub fn chacha20_poly1305_seal(FixedArray[Byte], FixedArray[Byte], Bytes, Bytes) -> (Bytes, FixedArray[Byte])?
+
+pub fn clone_fixed(FixedArray[Byte]) -> FixedArray[Byte]
+
+pub fn compute_bundle_digest(Int32, @agentic_crypto_types.CryptoSuite, @agentic_crypto_types.CryptoSuite, @agentic_crypto_types.CryptoSuite, ArtifactContext, FixedArray[Byte], Bytes, FixedArray[Byte], @agentic_crypto_types.Digest32, Array[RecipientEnvelope], @agentic_crypto_types.Digest32, String, Int64, FixedArray[Byte]) -> @agentic_crypto_types.Digest32
+
+pub fn compute_ciphertext_commitment(@agentic_crypto_types.CryptoSuite, ArtifactContext, FixedArray[Byte], Bytes, FixedArray[Byte]) -> @agentic_crypto_types.Digest32
+
+pub fn compute_envelopes_commitment(Array[RecipientEnvelope]) -> @agentic_crypto_types.Digest32
+
+pub fn compute_physical_key_id(@agentic_crypto_types.CryptoSuite, FixedArray[Byte]) -> String
+
+pub fn compute_seal_intent_digest(ArtifactSealRequest) -> @agentic_crypto_types.Digest32
+
+pub fn concurrent_open_recipients(SealedArtifactBundle, FixedArray[Byte], Array[RecipientOpenRequest], Int32, schedule_mode? : WorkerScheduleMode) -> Result[ConcurrentOpenResult, @agentic_crypto_types.ProtocolErrorCode]
+
+pub fn ct_equal_bytes(Bytes, Bytes) -> Bool
+
+pub fn ct_equal_fixed(FixedArray[Byte], FixedArray[Byte]) -> Bool
+
+pub fn ct_is_all_zero_fixed(FixedArray[Byte]) -> Bool
+
+pub fn derive_recipient_wrap_key(FixedArray[Byte], @agentic_crypto_types.Digest32, String, FixedArray[Byte], FixedArray[Byte]) -> FixedArray[Byte]?
+
+pub fn ed25519_public_key(FixedArray[Byte]) -> FixedArray[Byte]?
+
+pub fn ed25519_sign(FixedArray[Byte], Bytes) -> FixedArray[Byte]?
+
+pub fn ed25519_verify(FixedArray[Byte], Bytes, FixedArray[Byte]) -> Bool
+
+pub fn estimate_encryption_job_cost(Int32, Int32, Int32) -> JobResourceCost
+
+pub fn fixed_to_hex(FixedArray[Byte]) -> String
+
+pub fn hex_to_bytes(String) -> Bytes?
+
+pub fn hex_to_fixed(String, Int32) -> FixedArray[Byte]?
+
+pub fn hkdf_sha256(Bytes, Bytes, Bytes, Int32) -> Bytes?
+
+pub fn hmac_sha256(Bytes, Bytes) -> FixedArray[Byte]
+
+pub fn lex_compare(String, String) -> Int32
+
+pub fn open_artifact_for_recipient(SealedArtifactBundle, ArtifactContext, FixedArray[Byte], String, FixedArray[Byte]) -> Result[Bytes, @agentic_crypto_types.ProtocolErrorCode]
+
+pub fn run_standalone_acceptance_fixture() -> Result[AcceptanceFixtureReport, String]
+
+pub fn sha256_digest(Bytes) -> @agentic_crypto_types.Digest32
+
+pub fn sha256_raw(Bytes) -> FixedArray[Byte]
+
+pub fn sha512_raw(Bytes) -> FixedArray[Byte]
+
+pub fn verify_release_bundle(SealedArtifactBundle, ArtifactContext, FixedArray[Byte]) -> Result[Unit, @agentic_crypto_types.ProtocolErrorCode]
+
+pub fn verify_unique_physical_nonce_owners(Array[AdmittedJob]) -> Bool
+
+pub fn x25519_public_key(FixedArray[Byte]) -> FixedArray[Byte]?
+
+pub fn x25519_scalarmult(FixedArray[Byte], FixedArray[Byte]) -> FixedArray[Byte]?
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct AcceptanceFixtureReport {
+  checks_passed : Int32
+  primary_release_digest : @agentic_crypto_types.Digest32
+  ciphertext_commitment : @agentic_crypto_types.Digest32
+  envelopes_commitment : @agentic_crypto_types.Digest32
+  worker_parity_digest_1 : @agentic_crypto_types.Digest32
+  worker_parity_digest_2 : @agentic_crypto_types.Digest32
+  worker_parity_digest_4 : @agentic_crypto_types.Digest32
+  worker_parity_digest_8 : @agentic_crypto_types.Digest32
+  concurrent_open_digest : @agentic_crypto_types.Digest32
+  reimport_duplicate_rejected : Bool
+  alias_joint_admission_denied : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AdmissionRejection {
+  submission_index : Int32
+  request_id : String
+  key_alias : String
+  code : @agentic_crypto_types.ProtocolErrorCode
+  physical_identity : @agentic_crypto_types.NonceIdentity?
+  conflicting_request_id : String
+  reason : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AdmittedJob {
+  submission_index : Int32
+  request_id : String
+  key_alias : String
+  reservation : NonceReservation
+  cost : JobResourceCost
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ArtifactBatchResult {
+  worker_count : Int32
+  schedule_mode : WorkerScheduleMode
+  records : Array[JobExecutionRecord]
+  committed_count : Int32
+  rejected_count : Int32
+  cancelled_count : Int32
+  crashed_count : Int32
+  total_gas : Int64
+  batch_digest : @agentic_crypto_types.Digest32
+  registry_state_digest : @agentic_crypto_types.Digest32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ArtifactContext {
+  registry_id : String
+  artifact_id : String
+  release_version : Int32
+  content_type : String
+  domain_label : String
+}
+pub fn ArtifactContext::artifact_key(Self) -> String
+pub fn ArtifactContext::canonical_bytes(Self) -> Bytes
+pub fn ArtifactContext::digest(Self) -> @agentic_crypto_types.Digest32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ArtifactJobOutcome {
+  Committed(SealedArtifactBundle)
+  Rejected(@agentic_crypto_types.ProtocolErrorCode, String)
+  Cancelled(String, Bool)
+  WorkerCrashed(String, @agentic_crypto_types.NonceIdentity)
+}
+
+pub struct ArtifactRegistry {
+  registry_id : String
+  ceiling : @agentic_crypto_types.ResourceCeiling
+  // private fields
+}
+pub fn ArtifactRegistry::committed_count(Self) -> Int32
+pub fn ArtifactRegistry::execute_batch(Self, KeyProvider, Array[ArtifactSealRequest], Int32, schedule_mode? : WorkerScheduleMode) -> Result[ArtifactBatchResult, @agentic_crypto_types.ProtocolErrorCode]
+pub fn ArtifactRegistry::get_artifact(Self, String, Int32) -> SealedArtifactBundle?
+pub fn ArtifactRegistry::new(String, @agentic_crypto_types.ResourceCeiling) -> Self
+pub fn ArtifactRegistry::registry_id(Self) -> String
+pub fn ArtifactRegistry::simulate_restart(Self) -> Self
+pub fn ArtifactRegistry::state_digest(Self) -> @agentic_crypto_types.Digest32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ArtifactSealRequest {
+  request_id : String
+  key_alias : String
+  expected_key_epoch : Int64?
+  signer_alias : String
+  expected_signer_epoch : Int64?
+  nonce : FixedArray[Byte]
+  context : ArtifactContext
+  plaintext : Bytes
+  recipients : Array[RecipientSpec]
+  wrap_seed : FixedArray[Byte]
+  fault : JobFault
+}
+
+pub struct CanonicalEncoder {
+  buf : Array[Byte]
+}
+pub fn CanonicalEncoder::new() -> Self
+pub fn CanonicalEncoder::to_bytes(Self) -> Bytes
+pub fn CanonicalEncoder::write_bytes(Self, Bytes) -> Unit
+pub fn CanonicalEncoder::write_fixed(Self, FixedArray[Byte]) -> Unit
+pub fn CanonicalEncoder::write_i64_be(Self, Int64) -> Unit
+pub fn CanonicalEncoder::write_raw(Self, Bytes) -> Unit
+pub fn CanonicalEncoder::write_raw_fixed(Self, FixedArray[Byte]) -> Unit
+pub fn CanonicalEncoder::write_string(Self, String) -> Unit
+pub fn CanonicalEncoder::write_u32_be(Self, Int32) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ConcurrentOpenResult {
+  worker_count : Int32
+  schedule_mode : WorkerScheduleMode
+  records : Array[RecipientOpenRecord]
+  opened_count : Int32
+  denied_count : Int32
+  outcome_digest : @agentic_crypto_types.Digest32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EncryptionJobSpec {
+  request_id : String
+  key_alias : String
+  expected_key_epoch : Int64?
+  nonce : FixedArray[Byte]
+  intent_digest : @agentic_crypto_types.Digest32
+  payload_bytes : Int32
+  aad_bytes : Int32
+  recipient_count : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct JobExecutionRecord {
+  submission_index : Int32
+  request_id : String
+  artifact_key : String
+  assigned_worker : Int32
+  gas_charged : Int64
+  outcome : ArtifactJobOutcome
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum JobFault {
+  NoFault
+  CancelBeforeReserve
+  CancelDuringSealing
+  CancelDuringWrapping
+  CrashDuringSealing
+  CrashDuringWrapping
+  CrashDuringSigning
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct JobResourceCost {
+  total_bytes : Int32
+  work_units : Int64
+  gas : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct KeyHandleInfo {
+  alias_name : String
+  physical_key_id : String
+  policy : @agentic_crypto_types.KeyPolicy
+  public_key_hex : String
+}
+
+pub struct KeyProvider {
+  provider_id : String
+  mut journal_epoch : Int64
+  // private fields
+}
+pub fn KeyProvider::add_alias(Self, String, String) -> Result[KeyHandleInfo, @agentic_crypto_types.ProtocolErrorCode]
+pub fn KeyProvider::export_durable_journal(Self) -> Bytes
+pub fn KeyProvider::export_secret(Self, String) -> Result[Bytes, @agentic_crypto_types.ProtocolErrorCode]
+pub fn KeyProvider::import_aead_key(Self, String, FixedArray[Byte], Int64, Array[@agentic_crypto_types.KeyOperation], exportable? : Bool) -> Result[KeyHandleInfo, @agentic_crypto_types.ProtocolErrorCode]
+pub fn KeyProvider::import_signing_key(Self, String, FixedArray[Byte], Int64, Array[@agentic_crypto_types.KeyOperation], exportable? : Bool) -> Result[KeyHandleInfo, @agentic_crypto_types.ProtocolErrorCode]
+pub fn KeyProvider::journal_epoch(Self) -> Int64
+pub fn KeyProvider::lookup_request(Self, String) -> ProviderRequestRecord?
+pub fn KeyProvider::lookup_reservation(Self, String, String) -> NonceReservation?
+pub fn KeyProvider::mark_reservation_cancelled(Self, NonceReservation, String) -> Result[NonceReservation, @agentic_crypto_types.ProtocolErrorCode]
+pub fn KeyProvider::mark_reservation_committed(Self, NonceReservation, @agentic_crypto_types.Digest32) -> Result[NonceReservation, @agentic_crypto_types.ProtocolErrorCode]
+pub fn KeyProvider::mark_reservation_crashed(Self, NonceReservation, String) -> Result[NonceReservation, @agentic_crypto_types.ProtocolErrorCode]
+pub fn KeyProvider::new(String) -> Self
+pub fn KeyProvider::provider_id(Self) -> String
+pub fn KeyProvider::request_count(Self) -> Int32
+pub fn KeyProvider::reservation_count(Self) -> Int32
+pub fn KeyProvider::reserve_nonce(Self, String, @agentic_crypto_types.Digest32, String, Int64?, FixedArray[Byte]) -> Result[NonceReservation, @agentic_crypto_types.ProtocolErrorCode]
+pub fn KeyProvider::resolve_handle(Self, String, Int64?) -> Result[KeyHandleInfo, @agentic_crypto_types.ProtocolErrorCode]
+pub fn KeyProvider::resolve_nonce_identity(Self, String, Int64?, FixedArray[Byte]) -> Result[@agentic_crypto_types.NonceIdentity, @agentic_crypto_types.ProtocolErrorCode]
+pub fn KeyProvider::resolve_nonce_identity_hex(Self, String, Int64?, String) -> Result[@agentic_crypto_types.NonceIdentity, @agentic_crypto_types.ProtocolErrorCode]
+pub fn KeyProvider::restore_from_durable_journal(Bytes) -> Result[Self, @agentic_crypto_types.ProtocolErrorCode]
+pub fn KeyProvider::retire_alias(Self, String) -> Result[Unit, @agentic_crypto_types.ProtocolErrorCode]
+pub fn KeyProvider::revoke_key(Self, String) -> Result[Unit, @agentic_crypto_types.ProtocolErrorCode]
+pub fn KeyProvider::seal_and_wrap_reserved(Self, NonceReservation, Bytes, Bytes, Array[RecipientSpec], @agentic_crypto_types.Digest32, FixedArray[Byte]) -> Result[SealedPayloadResult, @agentic_crypto_types.ProtocolErrorCode]
+pub fn KeyProvider::sign_release_transcript(Self, String, Int64?, Bytes) -> Result[ReleaseSignatureResult, @agentic_crypto_types.ProtocolErrorCode]
+pub fn KeyProvider::simulate_warm_restart(Self) -> Result[Self, @agentic_crypto_types.ProtocolErrorCode]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct NonceReservation {
+  identity : @agentic_crypto_types.NonceIdentity
+  request_id : String
+  intent_digest : @agentic_crypto_types.Digest32
+  state : ReservationState
+  alias_used : String
+  detail : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProviderRequestRecord {
+  identity : @agentic_crypto_types.RequestIdentity
+  nonce_identity : @agentic_crypto_types.NonceIdentity?
+  outcome : @agentic_crypto_types.ProviderOutcome
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RecipientEnvelope {
+  recipient_id : String
+  wrap_suite : @agentic_crypto_types.CryptoSuite
+  ephemeral_public_key : FixedArray[Byte]
+  wrap_nonce : FixedArray[Byte]
+  wrapped_cek_ciphertext : Bytes
+  wrapped_cek_tag : FixedArray[Byte]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RecipientOpenRecord {
+  submission_index : Int32
+  recipient_id : String
+  assigned_worker : Int32
+  result : Result[Bytes, @agentic_crypto_types.ProtocolErrorCode]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RecipientOpenRequest {
+  recipient_id : String
+  x25519_secret_key : FixedArray[Byte]
+  expected_context : ArtifactContext
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RecipientSpec {
+  recipient_id : String
+  x25519_public_key : FixedArray[Byte]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReleaseSignatureResult {
+  signer_key_id : String
+  signer_key_epoch : Int64
+  signer_public_key : FixedArray[Byte]
+  signature : FixedArray[Byte]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReservationState {
+  Reserved
+  SealingInProgress
+  Committed
+  BurnedOnCancel
+  BurnedOnCrash
+}
+pub fn ReservationState::from_wire_tag(Int32) -> Self?
+pub fn ReservationState::wire_tag(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SealedArtifactBundle {
+  version : Int32
+  aead_suite : @agentic_crypto_types.CryptoSuite
+  wrap_suite : @agentic_crypto_types.CryptoSuite
+  sig_suite : @agentic_crypto_types.CryptoSuite
+  context : ArtifactContext
+  nonce : FixedArray[Byte]
+  ciphertext : Bytes
+  aead_tag : FixedArray[Byte]
+  ciphertext_commitment : @agentic_crypto_types.Digest32
+  envelopes : Array[RecipientEnvelope]
+  envelopes_commitment : @agentic_crypto_types.Digest32
+  signer_key_id : String
+  signer_key_epoch : Int64
+  release_signature : FixedArray[Byte]
+  bundle_digest : @agentic_crypto_types.Digest32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SealedPayloadResult {
+  reservation : NonceReservation
+  nonce : FixedArray[Byte]
+  ciphertext : Bytes
+  aead_tag : FixedArray[Byte]
+  envelopes : Array[RecipientEnvelope]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SelectiveBatchAdmission {
+  admitted : Array[AdmittedJob]
+  rejected : Array[AdmissionRejection]
+  total_bytes : Int32
+  total_work_units : Int64
+  total_gas : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkerScheduleMode {
+  ForwardLaneOrder
+  ReverseLaneOrder
+  InterleavedRoundRobin
+}
+
+// Type aliases
+
+// Traits

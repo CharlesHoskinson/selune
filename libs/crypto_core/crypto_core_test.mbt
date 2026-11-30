@@ -1,0 +1,74 @@
+///|
+/// Blackbox public-API contract tests verifying external consumption of
+/// `hoskinson/agentic_crypto_core` alongside `hoskinson/agentic_crypto_types`.
+
+///|
+test "public API smoke across limbs, CT helpers, U256, and CT evidence gate" {
+  let max64 = 0xFFFF_FFFF_FFFF_FFFFUL
+  let p = @agentic_crypto_core.mul_wide_u64(max64, max64)
+  assert_eq(p, { lo: 1UL, hi: max64 - 1UL })
+
+  let p32 = @agentic_crypto_core.mul_wide_u32(0xFFFF_FFFFU, 0xFFFF_FFFFU)
+  assert_eq(p32, { lo: 1U, hi: 0xFFFF_FFFEU })
+
+  let s = @agentic_crypto_core.adc_u64(max64, 0UL, 1UL)
+  assert_eq(s, { value: 0UL, carry: 1UL })
+
+  let d = @agentic_crypto_core.sbb_u64(0UL, 0UL, 1UL)
+  assert_eq(d, { value: max64, borrow: 1UL })
+
+  let c_true = @agentic_crypto_core.ct_eq_u64(42UL, 42UL)
+  let c_false = @agentic_crypto_core.ct_eq_u64(42UL, 43UL)
+  assert_eq(@agentic_crypto_core.ct_select_u64(c_true, 10UL, 20UL), 10UL)
+  assert_eq(@agentic_crypto_core.ct_select_u64(c_false, 10UL, 20UL), 20UL)
+  assert_eq(@agentic_crypto_core.ct_swap_u64(c_true, 10UL, 20UL), (20UL, 10UL))
+
+  let a = @agentic_crypto_core.U256::max()
+  let sum = a.adc(@agentic_crypto_core.U256::one(), 0UL)
+  assert_eq(sum.value, @agentic_crypto_core.U256::zero())
+  assert_eq(sum.carry, 1UL)
+
+  let prod = a.mul_wide(a)
+  assert_eq(prod, a.square_wide())
+  assert_eq(prod.lo, @agentic_crypto_core.U256::one())
+  assert_eq(prod.lo, a.wrapping_mul(a))
+  assert_eq(
+    prod.hi,
+    @agentic_crypto_core.U256::max().wrapping_sub(
+      @agentic_crypto_core.U256::one(),
+    ),
+  )
+  assert_eq(
+    prod.to_hex_be(),
+    "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe0000000000000000000000000000000000000000000000000000000000000001",
+  )
+  assert_eq(prod.to_be_bytes().length(), 64)
+  assert_eq(prod.to_le_bytes().length(), 64)
+  assert_eq(
+    @agentic_crypto_core.U256::max().wrapping_add(
+      @agentic_crypto_core.U256::one(),
+    ),
+    @agentic_crypto_core.U256::zero(),
+  )
+  assert_eq(
+    @agentic_crypto_core.U256::max().add_with_carry(
+      @agentic_crypto_core.U256::one(),
+    ).carry,
+    1UL,
+  )
+  assert_eq(
+    @agentic_crypto_core.U256::zero().sub_with_borrow(
+      @agentic_crypto_core.U256::one(),
+    ).borrow,
+    1UL,
+  )
+
+  assert_eq(
+    @agentic_crypto_core.U256::from_le_bytes(b"short"),
+    Err(@ct.ProtocolErrorCode::InvalidEncoding),
+  )
+  assert_eq(
+    @agentic_crypto_core.target_default_ct_posture(@ct.TargetArch::Js).default_tier,
+    @agentic_crypto_core.ConstantTimeEvidenceTier::NotClaimed,
+  )
+}

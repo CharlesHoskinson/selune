@@ -1,0 +1,1241 @@
+///|
+/// Leaf-Bound Freshness Lease Broker (`DMT-016`, with `DMT-017`/`DMT-018`
+/// lifecycle fencing and structured exit-code precedence).
+///
+/// Stores opaque server-side lease IDs and authoritative lease records in a
+/// tenant-scoped SQLite WAL (`synchronous=FULL`) database under
+/// `<state_dir>/tenants/<tenant>/lease_broker.sqlite`.
+
+///|
+#derive(Eq, Debug)
+pub(all) struct LeafLeasePolicy {
+  policy_version : String
+  max_ttl_ms : Int64
+  max_turns : Int
+  max_tokens : Int64
+}
+
+///|
+pub fn LeafLeasePolicy::default() -> LeafLeasePolicy {
+  {
+    policy_version: "dreamscape-v030-leaf-lease-v1",
+    max_ttl_ms: 1_800_000L, // 30 minutes
+    max_turns: 30,
+    max_tokens: 64_000L,
+  }
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct RecallDeliveryRecord {
+  delivery_id : String
+  tenant_id : String
+  workspace_id : String
+  launch_id : String
+  session_id : String
+  leaf_cert_sha256 : String
+  leaf_spki_sha256 : String
+  packet_digest_hex : String
+  authority_revision : Int64
+  lifecycle_epoch : Int64
+  status : String // "pending" | "completed" | "cancelled"
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct TenantFreshnessLeaseRecord {
+  lease_id : String
+  instance_id_hex : String
+  tenant_id : String
+  workspace_id : String
+  launch_id : String
+  session_id : String
+  leaf_cert_sha256 : String
+  leaf_spki_sha256 : String
+  boot_id : String
+  policy_version : String
+  authority_revision : Int64
+  recall_delivery_id : String
+  packet_digest_hex : String
+  lifecycle_epoch : Int64
+  revocation_epoch : Int64
+  issued_ms : Int64
+  effective_ttl_ms : Int64
+  cert_not_after_ms : Int64
+  issued_turns : Int64
+  max_turns : Int64
+  issued_tokens : Int64
+  max_tokens : Int64
+  high_water_time_ms : Int64
+  high_water_turns : Int64
+  high_water_tokens : Int64
+  revoked : Bool
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct LeaseVerificationOk {
+  lease_id : String
+  tenant_id : String
+  workspace_id : String
+  session_id : String
+  leaf_cert_sha256 : String
+  lifecycle_epoch : Int64
+  authority_revision : Int64
+  remaining_ms : Int64
+  remaining_turns : Int64
+  remaining_tokens : Int64
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct SessionFenceState {
+  session_id : String
+  tenant_id : String
+  workspace_id : String
+  lifecycle_epoch : Int64
+  pending_compaction : Bool
+  closed : Bool
+  last_checkpoint_digest : String
+}
+
+///|
+/// Durable tenant-scoped leaf freshness lease broker backed by SQLite WAL.
+pub struct TenantLeaseBroker {
+  db : @ramdisk.SqlDb
+  db_path : String
+  instance_id_hex : String
+  tenant_id : String
+  boot_id : String
+  policy : LeafLeasePolicy
+  mut revocation_epoch : Int64
+  revoked_certs : Map[String, Bool]
+  revoked_sessions : Map[String, Bool]
+}
+
+///|
+pub fn TenantLeaseBroker::open(
+  db_path : String,
+  instance_id_hex : String,
+  tenant_id : String,
+  boot_id : String,
+  policy? : LeafLeasePolicy = LeafLeasePolicy::default(),
+) -> Result[TenantLeaseBroker, TenantStoreError] {
+  match validate_scoped_id("tenant_id", tenant_id) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  if policy.max_ttl_ms <= 0L || policy.max_turns <= 0 || policy.max_tokens <= 0L {
+    return Err(
+      ts_err(
+        @contracts.InvalidInput,
+        "INVALID_LEASE_POLICY",
+        "lease policy ceilings must be strictly positive",
+      ),
+    )
+  }
+  let parent = @ramdisk.parent_dir(db_path)
+  if parent.length() > 0 && parent != "." {
+    match @ramdisk.mkdir_p(parent, mode=0o700) {
+      Err(e) => return Err(ts_from_ramdisk_err(e))
+      Ok(_) => ()
+    }
+  }
+  let db = match @ramdisk.sql_open(db_path, read_only=false) {
+    Err(e) => return Err(ts_from_ramdisk_err(e))
+    Ok(d) => d
+  }
+  match configure_durable_wal_db(db) {
+    Err(e) => {
+      db.close()
+      return Err(e)
+    }
+    Ok(_) => ()
+  }
+  let schema_sql =
+    #|CREATE TABLE IF NOT EXISTS broker_meta (
+    #|  key TEXT PRIMARY KEY,
+    #|  val TEXT NOT NULL
+    #|);
+    #|CREATE TABLE IF NOT EXISTS session_fences (
+    #|  session_id TEXT PRIMARY KEY,
+    #|  tenant_id TEXT NOT NULL,
+    #|  workspace_id TEXT NOT NULL,
+    #|  lifecycle_epoch INTEGER NOT NULL,
+    #|  pending_compaction INTEGER NOT NULL,
+    #|  closed INTEGER NOT NULL,
+    #|  last_checkpoint_digest TEXT NOT NULL
+    #|);
+    #|CREATE TABLE IF NOT EXISTS recall_deliveries (
+    #|  delivery_id TEXT PRIMARY KEY,
+    #|  tenant_id TEXT NOT NULL,
+    #|  workspace_id TEXT NOT NULL,
+    #|  launch_id TEXT NOT NULL,
+    #|  session_id TEXT NOT NULL,
+    #|  leaf_cert_sha256 TEXT NOT NULL,
+    #|  leaf_spki_sha256 TEXT NOT NULL,
+    #|  packet_digest_hex TEXT NOT NULL,
+    #|  authority_revision INTEGER NOT NULL,
+    #|  lifecycle_epoch INTEGER NOT NULL,
+    #|  status TEXT NOT NULL
+    #|);
+    #|CREATE TABLE IF NOT EXISTS leaf_leases (
+    #|  lease_id TEXT PRIMARY KEY,
+    #|  instance_id_hex TEXT NOT NULL,
+    #|  tenant_id TEXT NOT NULL,
+    #|  workspace_id TEXT NOT NULL,
+    #|  launch_id TEXT NOT NULL,
+    #|  session_id TEXT NOT NULL,
+    #|  leaf_cert_sha256 TEXT NOT NULL,
+    #|  leaf_spki_sha256 TEXT NOT NULL,
+    #|  boot_id TEXT NOT NULL,
+    #|  policy_version TEXT NOT NULL,
+    #|  authority_revision INTEGER NOT NULL,
+    #|  recall_delivery_id TEXT NOT NULL,
+    #|  packet_digest_hex TEXT NOT NULL,
+    #|  lifecycle_epoch INTEGER NOT NULL,
+    #|  revocation_epoch INTEGER NOT NULL,
+    #|  issued_ms INTEGER NOT NULL,
+    #|  effective_ttl_ms INTEGER NOT NULL,
+    #|  cert_not_after_ms INTEGER NOT NULL,
+    #|  issued_turns INTEGER NOT NULL,
+    #|  max_turns INTEGER NOT NULL,
+    #|  issued_tokens INTEGER NOT NULL,
+    #|  max_tokens INTEGER NOT NULL,
+    #|  high_water_time_ms INTEGER NOT NULL,
+    #|  high_water_turns INTEGER NOT NULL,
+    #|  high_water_tokens INTEGER NOT NULL,
+    #|  revoked INTEGER NOT NULL
+    #|);
+    #|CREATE TABLE IF NOT EXISTS revoked_entities (
+    #|  kind TEXT NOT NULL,
+    #|  id TEXT NOT NULL,
+    #|  PRIMARY KEY (kind, id)
+    #|);
+  match db.exec(schema_sql) {
+    Err(e) => {
+      db.close()
+      return Err(ts_from_ramdisk_err(e))
+    }
+    Ok(_) => ()
+  }
+  // Load persisted revocation_epoch and revoked certs/sessions across restart.
+  let mut rev_epoch = 0L
+  match db.prepare("SELECT val FROM broker_meta WHERE key = 'revocation_epoch';") {
+    Err(e) => {
+      db.close()
+      return Err(ts_from_ramdisk_err(e))
+    }
+    Ok(st) => {
+      if st.step() == @ramdisk.SQLITE_ROW {
+        rev_epoch = parse_i64_or_zero(st.col_text(0))
+      }
+      st.finalize()
+    }
+  }
+  let revoked_certs : Map[String, Bool] = Map([])
+  let revoked_sessions : Map[String, Bool] = Map([])
+  match db.prepare("SELECT kind, id FROM revoked_entities;") {
+    Err(e) => {
+      db.close()
+      return Err(ts_from_ramdisk_err(e))
+    }
+    Ok(st) => {
+      while st.step() == @ramdisk.SQLITE_ROW {
+        let kind = st.col_text(0)
+        let id = st.col_text(1)
+        if kind == "cert" {
+          revoked_certs.set(id, true)
+        } else if kind == "session" {
+          revoked_sessions.set(id, true)
+        }
+      }
+      st.finalize()
+    }
+  }
+  Ok({
+    db,
+    db_path,
+    instance_id_hex,
+    tenant_id,
+    boot_id,
+    policy,
+    revocation_epoch: rev_epoch,
+    revoked_certs,
+    revoked_sessions,
+  })
+}
+
+///|
+pub fn TenantLeaseBroker::close(self : TenantLeaseBroker) -> Unit {
+  self.db.close()
+}
+
+///|
+pub fn TenantLeaseBroker::current_revocation_epoch(
+  self : TenantLeaseBroker,
+) -> Int64 {
+  self.revocation_epoch
+}
+
+///|
+fn parse_i64_or_zero(s : String) -> Int64 {
+  let mut acc = 0L
+  let mut neg = false
+  let chars = s.to_array()
+  for i = 0; i < chars.length(); i = i + 1 {
+    let c = chars[i]
+    if i == 0 && c == '-' {
+      neg = true
+    } else {
+      let d = c.to_int() - 48
+      if d >= 0 && d <= 9 {
+        acc = acc * 10L + d.to_int64()
+      } else {
+        return 0L
+      }
+    }
+  }
+  if neg { -acc } else { acc }
+}
+
+///|
+pub fn TenantLeaseBroker::get_session_fence(
+  self : TenantLeaseBroker,
+  session_id : String,
+) -> Result[SessionFenceState?, TenantStoreError] {
+  let st = match
+    self.db.prepare(
+      "SELECT session_id, tenant_id, workspace_id, lifecycle_epoch, pending_compaction, closed, last_checkpoint_digest FROM session_fences WHERE session_id = ?1;",
+    ) {
+    Err(e) => return Err(ts_from_ramdisk_err(e))
+    Ok(s) => s
+  }
+  defer st.finalize()
+  let _ = st.bind_text(1, session_id)
+  if st.step() == @ramdisk.SQLITE_ROW {
+    Ok(
+      Some({
+        session_id: st.col_text(0),
+        tenant_id: st.col_text(1),
+        workspace_id: st.col_text(2),
+        lifecycle_epoch: st.col_int64(3),
+        pending_compaction: st.col_int64(4) != 0L,
+        closed: st.col_int64(5) != 0L,
+        last_checkpoint_digest: st.col_text(6),
+      }),
+    )
+  } else {
+    Ok(None)
+  }
+}
+
+///|
+fn TenantLeaseBroker::upsert_session_fence(
+  self : TenantLeaseBroker,
+  st_rec : SessionFenceState,
+) -> Result[Unit, TenantStoreError] {
+  let st = match
+    self.db.prepare(
+      "INSERT OR REPLACE INTO session_fences(session_id, tenant_id, workspace_id, lifecycle_epoch, pending_compaction, closed, last_checkpoint_digest) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7);",
+    ) {
+    Err(e) => return Err(ts_from_ramdisk_err(e))
+    Ok(s) => s
+  }
+  defer st.finalize()
+  let _ = st.bind_text(1, st_rec.session_id)
+  let _ = st.bind_text(2, st_rec.tenant_id)
+  let _ = st.bind_text(3, st_rec.workspace_id)
+  let _ = st.bind_int64(4, st_rec.lifecycle_epoch)
+  let _ = st.bind_int64(5, if st_rec.pending_compaction { 1L } else { 0L })
+  let _ = st.bind_int64(6, if st_rec.closed { 1L } else { 0L })
+  let _ = st.bind_text(7, st_rec.last_checkpoint_digest)
+  exec_stmt_done(self.db, st, "upsert_session_fence")
+}
+
+///|
+/// Begins an authorized recall delivery bound to the active session leaf
+/// certificate (`DMT-016`). Pending deliveries are cancelled on lifecycle fence.
+pub fn TenantLeaseBroker::begin_recall_delivery(
+  self : TenantLeaseBroker,
+  caller : CallerIdentity,
+  workspace_id : String,
+  registered_uid : Int?,
+  packet_digest_hex : String,
+  authority_revision : Int64,
+  now_ms : Int64,
+) -> Result[RecallDeliveryRecord, TenantStoreError] {
+  match
+    authorize_tenant_caller(
+      caller,
+      self.instance_id_hex,
+      self.tenant_id,
+      Some(workspace_id),
+      registered_uid,
+      @contracts.CAP_CONTEXT_RECALL,
+      now_ms,
+      self.revoked_certs,
+    ) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match validate_hex64("packet_digest_hex", packet_digest_hex) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  if self.revoked_sessions.get(caller.session_id) == Some(true) {
+    return Err(
+      ts_err(
+        @contracts.AuthorizationDenied,
+        "SESSION_REVOKED",
+        "session has been revoked",
+      ),
+    )
+  }
+  let fence = match self.get_session_fence(caller.session_id) {
+    Err(e) => return Err(e)
+    Ok(Some(f)) => {
+      if f.closed {
+        return Err(
+          ts_err(
+            @contracts.LeaseFreshnessDenied,
+            "SESSION_CLOSED",
+            "closed session cannot open new recall deliveries",
+          ),
+        )
+      }
+      if f.pending_compaction {
+        return Err(
+          ts_err(
+            @contracts.LeaseFreshnessDenied,
+            "SESSION_PRE_COMPACT_FENCED",
+            "session is awaiting post_compact before issuing a new recall",
+          ),
+        )
+      }
+      f
+    }
+    Ok(None) => {
+      let fresh : SessionFenceState = {
+        session_id: caller.session_id,
+        tenant_id: self.tenant_id,
+        workspace_id,
+        lifecycle_epoch: 0L,
+        pending_compaction: false,
+        closed: false,
+        last_checkpoint_digest: "",
+      }
+      match self.upsert_session_fence(fresh) {
+        Err(e) => return Err(e)
+        Ok(_) => fresh
+      }
+    }
+  }
+  let rand_hex = match @ramdisk.os_random_hex(16) {
+    Err(e) => return Err(ts_from_ramdisk_err(e))
+    Ok(h) => h
+  }
+  let delivery_id = "dlv_" + rand_hex
+  let st = match
+    self.db.prepare(
+      "INSERT INTO recall_deliveries(delivery_id, tenant_id, workspace_id, launch_id, session_id, leaf_cert_sha256, leaf_spki_sha256, packet_digest_hex, authority_revision, lifecycle_epoch, status) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'pending');",
+    ) {
+    Err(e) => return Err(ts_from_ramdisk_err(e))
+    Ok(s) => s
+  }
+  defer st.finalize()
+  let _ = st.bind_text(1, delivery_id)
+  let _ = st.bind_text(2, self.tenant_id)
+  let _ = st.bind_text(3, workspace_id)
+  let _ = st.bind_text(4, caller.launch_id)
+  let _ = st.bind_text(5, caller.session_id)
+  let _ = st.bind_text(6, caller.cert_der_sha256)
+  let _ = st.bind_text(7, caller.spki_sha256)
+  let _ = st.bind_text(8, packet_digest_hex)
+  let _ = st.bind_int64(9, authority_revision)
+  let _ = st.bind_int64(10, fence.lifecycle_epoch)
+  match exec_stmt_done(self.db, st, "begin_recall_delivery") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  Ok({
+    delivery_id,
+    tenant_id: self.tenant_id,
+    workspace_id,
+    launch_id: caller.launch_id,
+    session_id: caller.session_id,
+    leaf_cert_sha256: caller.cert_der_sha256,
+    leaf_spki_sha256: caller.spki_sha256,
+    packet_digest_hex,
+    authority_revision,
+    lifecycle_epoch: fence.lifecycle_epoch,
+    status: "pending",
+  })
+}
+
+///|
+/// Completes an authorized recall delivery and issues a server-side opaque
+/// freshness lease bound strictly to the delivery, active leaf cert/SPKI,
+/// tenant, workspace, and lesser of certificate, quota, and policy ceilings (`DMT-016`).
+pub fn TenantLeaseBroker::complete_recall_and_issue_lease(
+  self : TenantLeaseBroker,
+  caller : CallerIdentity,
+  delivery_id : String,
+  tenant_limits : @contracts.TenantLimits,
+  registered_uid : Int?,
+  now_ms : Int64,
+  observed_turns : Int64,
+  observed_tokens : Int64,
+) -> Result[TenantFreshnessLeaseRecord, TenantStoreError] {
+  if observed_turns < 0L || observed_tokens < 0L || now_ms < 0L {
+    return Err(
+      ts_err(
+        @contracts.InvalidInput,
+        "INVALID_OBSERVED_COUNTERS",
+        "now_ms, observed_turns, and observed_tokens must be non-negative",
+      ),
+    )
+  }
+  // Load delivery record.
+  let dlv = match
+    self.db.prepare(
+      "SELECT delivery_id, tenant_id, workspace_id, launch_id, session_id, leaf_cert_sha256, leaf_spki_sha256, packet_digest_hex, authority_revision, lifecycle_epoch, status FROM recall_deliveries WHERE delivery_id = ?1;",
+    ) {
+    Err(e) => return Err(ts_from_ramdisk_err(e))
+    Ok(st) => {
+      let _ = st.bind_text(1, delivery_id)
+      let res : RecallDeliveryRecord? = if st.step() == @ramdisk.SQLITE_ROW {
+        Some({
+          delivery_id: st.col_text(0),
+          tenant_id: st.col_text(1),
+          workspace_id: st.col_text(2),
+          launch_id: st.col_text(3),
+          session_id: st.col_text(4),
+          leaf_cert_sha256: st.col_text(5),
+          leaf_spki_sha256: st.col_text(6),
+          packet_digest_hex: st.col_text(7),
+          authority_revision: st.col_int64(8),
+          lifecycle_epoch: st.col_int64(9),
+          status: st.col_text(10),
+        })
+      } else {
+        None
+      }
+      st.finalize()
+      match res {
+        None =>
+          return Err(
+            ts_err(
+              @contracts.LeaseFreshnessDenied,
+              "RECALL_DELIVERY_NOT_FOUND",
+              "recall delivery not found",
+            ),
+          )
+        Some(r) => r
+      }
+    }
+  }
+  // Verify caller authorization BEFORE checking delivery/lease state (`DMT-018`).
+  match
+    authorize_tenant_caller(
+      caller,
+      self.instance_id_hex,
+      self.tenant_id,
+      Some(dlv.workspace_id),
+      registered_uid,
+      @contracts.CAP_CONTEXT_RECALL,
+      now_ms,
+      self.revoked_certs,
+    ) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  if self.revoked_sessions.get(caller.session_id) == Some(true) {
+    return Err(
+      ts_err(
+        @contracts.AuthorizationDenied,
+        "SESSION_REVOKED",
+        "session is revoked",
+      ),
+    )
+  }
+  if dlv.status != "pending" {
+    return Err(
+      ts_err(
+        @contracts.LeaseFreshnessDenied,
+        "RECALL_DELIVERY_FENCED_OR_USED",
+        "recall delivery is no longer pending (status=" + dlv.status + ")",
+      ),
+    )
+  }
+  if dlv.session_id != caller.session_id ||
+    !@ramdisk.constant_time_eq_str(dlv.leaf_cert_sha256, caller.cert_der_sha256) ||
+    !@ramdisk.constant_time_eq_str(dlv.leaf_spki_sha256, caller.spki_sha256) {
+    return Err(
+      ts_err(
+        @contracts.LeaseFreshnessDenied,
+        "LEASE_LEAF_MISMATCH",
+        "recall delivery is bound to a different session or leaf certificate",
+      ),
+    )
+  }
+  let fence = match self.get_session_fence(caller.session_id) {
+    Err(e) => return Err(e)
+    Ok(Some(f)) => f
+    Ok(None) =>
+      return Err(
+        ts_err(
+          @contracts.LeaseFreshnessDenied,
+          "SESSION_NOT_REGISTERED",
+          "session fence state missing",
+        ),
+      )
+  }
+  if fence.closed || fence.pending_compaction || fence.lifecycle_epoch != dlv.lifecycle_epoch {
+    return Err(
+      ts_err(
+        @contracts.LeaseFreshnessDenied,
+        "LEASE_FENCED",
+        "session lifecycle epoch advanced before recall completion",
+      ),
+    )
+  }
+  // Effective ceilings = min(policy, tenant_limits, caller_cert_limits, remaining_cert_ttl).
+  let rem_cert_ms = caller.scope.not_after_ms - now_ms
+  if rem_cert_ms <= 0L {
+    return Err(
+      ts_err(
+        @contracts.AuthorizationDenied,
+        "CERT_EXPIRED_OR_NOT_YET_VALID",
+        "session certificate expired",
+      ),
+    )
+  }
+  let eff_ttl = min_i64(
+    min_i64(self.policy.max_ttl_ms, tenant_limits.max_lease_ttl_ms),
+    min_i64(caller.scope.limits.max_lease_ttl_ms, rem_cert_ms),
+  )
+  let eff_turns = min_int(
+    min_int(self.policy.max_turns, tenant_limits.max_lease_turns),
+    caller.scope.limits.max_lease_turns,
+  ).to_int64()
+  let eff_tokens = min_i64(
+    min_i64(self.policy.max_tokens, tenant_limits.max_lease_tokens),
+    caller.scope.limits.max_lease_tokens,
+  )
+  if eff_ttl <= 0L || eff_turns <= 0L || eff_tokens <= 0L {
+    return Err(
+      ts_err(
+        @contracts.QuotaExceeded,
+        "ZERO_LEASE_BUDGET",
+        "effective lease time, turn, or token ceiling is zero",
+      ),
+    )
+  }
+  let lease_id = match @ramdisk.os_random_hex(32) {
+    Err(e) => return Err(ts_from_ramdisk_err(e))
+    Ok(h) => h
+  }
+  match self.db.exec("BEGIN IMMEDIATE;") {
+    Err(e) => return Err(ts_from_ramdisk_err(e))
+    Ok(_) => ()
+  }
+  match
+    self.db.prepare(
+      "UPDATE recall_deliveries SET status = 'completed' WHERE delivery_id = ?1;",
+    ) {
+    Err(e) => {
+      ignore(self.db.exec("ROLLBACK;"))
+      return Err(ts_from_ramdisk_err(e))
+    }
+    Ok(st) => {
+      let _ = st.bind_text(1, delivery_id)
+      let res = exec_stmt_done(self.db, st, "complete recall delivery")
+      st.finalize()
+      match res {
+        Err(e) => {
+          ignore(self.db.exec("ROLLBACK;"))
+          return Err(e)
+        }
+        Ok(_) => ()
+      }
+    }
+  }
+  match
+    self.db.prepare(
+      "INSERT INTO leaf_leases(lease_id, instance_id_hex, tenant_id, workspace_id, launch_id, session_id, leaf_cert_sha256, leaf_spki_sha256, boot_id, policy_version, authority_revision, recall_delivery_id, packet_digest_hex, lifecycle_epoch, revocation_epoch, issued_ms, effective_ttl_ms, cert_not_after_ms, issued_turns, max_turns, issued_tokens, max_tokens, high_water_time_ms, high_water_turns, high_water_tokens, revoked) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, 0);",
+    ) {
+    Err(e) => {
+      ignore(self.db.exec("ROLLBACK;"))
+      return Err(ts_from_ramdisk_err(e))
+    }
+    Ok(st) => {
+      let _ = st.bind_text(1, lease_id)
+      let _ = st.bind_text(2, self.instance_id_hex)
+      let _ = st.bind_text(3, self.tenant_id)
+      let _ = st.bind_text(4, dlv.workspace_id)
+      let _ = st.bind_text(5, dlv.launch_id)
+      let _ = st.bind_text(6, dlv.session_id)
+      let _ = st.bind_text(7, dlv.leaf_cert_sha256)
+      let _ = st.bind_text(8, dlv.leaf_spki_sha256)
+      let _ = st.bind_text(9, self.boot_id)
+      let _ = st.bind_text(10, self.policy.policy_version)
+      let _ = st.bind_int64(11, dlv.authority_revision)
+      let _ = st.bind_text(12, delivery_id)
+      let _ = st.bind_text(13, dlv.packet_digest_hex)
+      let _ = st.bind_int64(14, dlv.lifecycle_epoch)
+      let _ = st.bind_int64(15, self.revocation_epoch)
+      let _ = st.bind_int64(16, now_ms)
+      let _ = st.bind_int64(17, eff_ttl)
+      let _ = st.bind_int64(18, caller.scope.not_after_ms)
+      let _ = st.bind_int64(19, observed_turns)
+      let _ = st.bind_int64(20, eff_turns)
+      let _ = st.bind_int64(21, observed_tokens)
+      let _ = st.bind_int64(22, eff_tokens)
+      let _ = st.bind_int64(23, now_ms)
+      let _ = st.bind_int64(24, observed_turns)
+      let _ = st.bind_int64(25, observed_tokens)
+      let res = exec_stmt_done(self.db, st, "insert leaf_leases")
+      st.finalize()
+      match res {
+        Err(e) => {
+          ignore(self.db.exec("ROLLBACK;"))
+          return Err(e)
+        }
+        Ok(_) => ()
+      }
+    }
+  }
+  match self.db.exec("COMMIT;") {
+    Err(e) => {
+      ignore(self.db.exec("ROLLBACK;"))
+      return Err(ts_from_ramdisk_err(e))
+    }
+    Ok(_) => ()
+  }
+  Ok({
+    lease_id,
+    instance_id_hex: self.instance_id_hex,
+    tenant_id: self.tenant_id,
+    workspace_id: dlv.workspace_id,
+    launch_id: dlv.launch_id,
+    session_id: dlv.session_id,
+    leaf_cert_sha256: dlv.leaf_cert_sha256,
+    leaf_spki_sha256: dlv.leaf_spki_sha256,
+    boot_id: self.boot_id,
+    policy_version: self.policy.policy_version,
+    authority_revision: dlv.authority_revision,
+    recall_delivery_id: delivery_id,
+    packet_digest_hex: dlv.packet_digest_hex,
+    lifecycle_epoch: dlv.lifecycle_epoch,
+    revocation_epoch: self.revocation_epoch,
+    issued_ms: now_ms,
+    effective_ttl_ms: eff_ttl,
+    cert_not_after_ms: caller.scope.not_after_ms,
+    issued_turns: observed_turns,
+    max_turns: eff_turns,
+    issued_tokens: observed_tokens,
+    max_tokens: eff_tokens,
+    high_water_time_ms: now_ms,
+    high_water_turns: observed_turns,
+    high_water_tokens: observed_tokens,
+    revoked: false,
+  })
+}
+
+///|
+/// Verifies a leaf-bound freshness lease (`DMT-016`, `DMT-018`).
+///
+/// Order of checks (`DMT-018` precedence):
+///   1. Admission check on caller certificate, OS principal UID, target tenant,
+///      target workspace, required capability, and revocation -> exit 3 (`AuthorizationDenied`).
+///   2. Server-side opaque lease lookup & binding to tenant, workspace, active
+///      leaf cert/SPKI, boot ID, authority revision, lifecycle epoch, and
+///      revocation epoch -> exit 5 (`LeaseFreshnessDenied`).
+///   3. Kernel-verified `@proofs.freshness_window` checks on time, turns, and
+///      tokens + monotonic high-water verification -> exit 5 (`LeaseFreshnessDenied`).
+pub fn TenantLeaseBroker::verify_lease(
+  self : TenantLeaseBroker,
+  caller : CallerIdentity,
+  lease_id : String,
+  target_tenant : String,
+  target_workspace : String,
+  registered_uid : Int?,
+  required_cap : UInt64,
+  now_ms : Int64,
+  observed_turns : Int64,
+  observed_tokens : Int64,
+  current_authority_revision : Int64,
+) -> Result[LeaseVerificationOk, TenantStoreError] {
+  // 1. Admission check FIRST (exit 3 wins when both admission and freshness fail).
+  match
+    authorize_tenant_caller(
+      caller,
+      self.instance_id_hex,
+      target_tenant,
+      Some(target_workspace),
+      registered_uid,
+      required_cap,
+      now_ms,
+      self.revoked_certs,
+    ) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  if self.revoked_sessions.get(caller.session_id) == Some(true) {
+    return Err(
+      ts_err(
+        @contracts.AuthorizationDenied,
+        "SESSION_REVOKED",
+        "session has been revoked",
+      ),
+    )
+  }
+  // 2. Server-side authoritative lease lookup.
+  let rec = match
+    self.db.prepare(
+      "SELECT lease_id, instance_id_hex, tenant_id, workspace_id, launch_id, session_id, leaf_cert_sha256, leaf_spki_sha256, boot_id, policy_version, authority_revision, recall_delivery_id, packet_digest_hex, lifecycle_epoch, revocation_epoch, issued_ms, effective_ttl_ms, cert_not_after_ms, issued_turns, max_turns, issued_tokens, max_tokens, high_water_time_ms, high_water_turns, high_water_tokens, revoked FROM leaf_leases WHERE lease_id = ?1;",
+    ) {
+    Err(e) => return Err(ts_from_ramdisk_err(e))
+    Ok(st) => {
+      let _ = st.bind_text(1, lease_id)
+      let loaded : TenantFreshnessLeaseRecord? = if st.step() ==
+        @ramdisk.SQLITE_ROW {
+        Some({
+          lease_id: st.col_text(0),
+          instance_id_hex: st.col_text(1),
+          tenant_id: st.col_text(2),
+          workspace_id: st.col_text(3),
+          launch_id: st.col_text(4),
+          session_id: st.col_text(5),
+          leaf_cert_sha256: st.col_text(6),
+          leaf_spki_sha256: st.col_text(7),
+          boot_id: st.col_text(8),
+          policy_version: st.col_text(9),
+          authority_revision: st.col_int64(10),
+          recall_delivery_id: st.col_text(11),
+          packet_digest_hex: st.col_text(12),
+          lifecycle_epoch: st.col_int64(13),
+          revocation_epoch: st.col_int64(14),
+          issued_ms: st.col_int64(15),
+          effective_ttl_ms: st.col_int64(16),
+          cert_not_after_ms: st.col_int64(17),
+          issued_turns: st.col_int64(18),
+          max_turns: st.col_int64(19),
+          issued_tokens: st.col_int64(20),
+          max_tokens: st.col_int64(21),
+          high_water_time_ms: st.col_int64(22),
+          high_water_turns: st.col_int64(23),
+          high_water_tokens: st.col_int64(24),
+          revoked: st.col_int64(25) != 0L,
+        })
+      } else {
+        None
+      }
+      st.finalize()
+      match loaded {
+        None =>
+          return Err(
+            ts_err(
+              @contracts.LeaseFreshnessDenied,
+              "LEASE_NOT_FOUND",
+              "freshness lease not found in tenant broker",
+            ),
+          )
+        Some(r) => r
+      }
+    }
+  }
+  if rec.revoked {
+    return Err(
+      ts_err(
+        @contracts.LeaseFreshnessDenied,
+        "LEASE_REVOKED",
+        "freshness lease has been revoked",
+      ),
+    )
+  }
+  if rec.tenant_id != target_tenant {
+    return Err(
+      ts_err(
+        @contracts.LeaseFreshnessDenied,
+        "LEASE_TENANT_MISMATCH",
+        "freshness lease is bound to a different tenant",
+      ),
+    )
+  }
+  if rec.workspace_id != target_workspace {
+    return Err(
+      ts_err(
+        @contracts.LeaseFreshnessDenied,
+        "LEASE_WORKSPACE_MISMATCH",
+        "freshness lease is bound to a different workspace",
+      ),
+    )
+  }
+  if rec.session_id != caller.session_id ||
+    rec.launch_id != caller.launch_id ||
+    !@ramdisk.constant_time_eq_str(rec.leaf_cert_sha256, caller.cert_der_sha256) ||
+    !@ramdisk.constant_time_eq_str(rec.leaf_spki_sha256, caller.spki_sha256) {
+    return Err(
+      ts_err(
+        @contracts.LeaseFreshnessDenied,
+        "LEASE_LEAF_MISMATCH",
+        "freshness lease is bound to a different session leaf certificate",
+      ),
+    )
+  }
+  if rec.boot_id != self.boot_id {
+    return Err(
+      ts_err(
+        @contracts.LeaseFreshnessDenied,
+        "LEASE_BOOT_MISMATCH",
+        "freshness lease belongs to a prior boot epoch",
+      ),
+    )
+  }
+  if rec.authority_revision != current_authority_revision {
+    return Err(
+      ts_err(
+        @contracts.LeaseFreshnessDenied,
+        "LEASE_STALE_AUTHORITY",
+        "workspace authority revision advanced since recall delivery",
+      ),
+    )
+  }
+  if rec.revocation_epoch < self.revocation_epoch {
+    return Err(
+      ts_err(
+        @contracts.LeaseFreshnessDenied,
+        "LEASE_REVOKED_EPOCH",
+        "revocation epoch invalidated prior lease",
+      ),
+    )
+  }
+  let fence = match self.get_session_fence(rec.session_id) {
+    Err(e) => return Err(e)
+    Ok(Some(f)) => f
+    Ok(None) =>
+      return Err(
+        ts_err(
+          @contracts.LeaseFreshnessDenied,
+          "LEASE_FENCED",
+          "session fence state missing",
+        ),
+      )
+  }
+  if fence.closed || fence.pending_compaction || fence.lifecycle_epoch != rec.lifecycle_epoch {
+    return Err(
+      ts_err(
+        @contracts.LeaseFreshnessDenied,
+        "LEASE_FENCED",
+        "session lifecycle fence invalidated lease",
+      ),
+    )
+  }
+  // 3. Monotonic high-water anti-rewind checks.
+  if now_ms < rec.high_water_time_ms ||
+    observed_turns < rec.high_water_turns ||
+    observed_tokens < rec.high_water_tokens {
+    return Err(
+      ts_err(
+        @contracts.LeaseFreshnessDenied,
+        "LEASE_HIGH_WATER_REGRESSION",
+        "observed clock, turn, or token counter regressed below high-water mark",
+      ),
+    )
+  }
+  // 4. Kernel-verified strict boundary checks (`@proofs.freshness_window`).
+  if now_ms >= rec.cert_not_after_ms ||
+    !@proofs.freshness_window(rec.issued_ms, now_ms, rec.effective_ttl_ms) {
+    return Err(
+      ts_err(
+        @contracts.LeaseFreshnessDenied,
+        "LEASE_EXPIRED",
+        "freshness lease time limit reached or exceeded",
+      ),
+    )
+  }
+  if !@proofs.freshness_window(rec.issued_turns, observed_turns, rec.max_turns) {
+    return Err(
+      ts_err(
+        @contracts.LeaseFreshnessDenied,
+        "LEASE_TURN_LIMIT_EXCEEDED",
+        "freshness lease turn ceiling reached or exceeded",
+      ),
+    )
+  }
+  if !@proofs.freshness_window(
+      rec.issued_tokens,
+      observed_tokens,
+      rec.max_tokens,
+    ) {
+    return Err(
+      ts_err(
+        @contracts.LeaseFreshnessDenied,
+        "LEASE_TOKEN_LIMIT_EXCEEDED",
+        "freshness lease token ceiling reached or exceeded",
+      ),
+    )
+  }
+  // Persist monotonic high-water advance.
+  match
+    self.db.prepare(
+      "UPDATE leaf_leases SET high_water_time_ms = ?1, high_water_turns = ?2, high_water_tokens = ?3 WHERE lease_id = ?4;",
+    ) {
+    Err(e) => return Err(ts_from_ramdisk_err(e))
+    Ok(st) => {
+      let _ = st.bind_int64(1, now_ms)
+      let _ = st.bind_int64(2, observed_turns)
+      let _ = st.bind_int64(3, observed_tokens)
+      let _ = st.bind_text(4, lease_id)
+      let res = exec_stmt_done(self.db, st, "advance high_water")
+      st.finalize()
+      match res {
+        Err(e) => return Err(e)
+        Ok(_) => ()
+      }
+    }
+  }
+  Ok({
+    lease_id,
+    tenant_id: rec.tenant_id,
+    workspace_id: rec.workspace_id,
+    session_id: rec.session_id,
+    leaf_cert_sha256: rec.leaf_cert_sha256,
+    lifecycle_epoch: rec.lifecycle_epoch,
+    authority_revision: rec.authority_revision,
+    remaining_ms: rec.effective_ttl_ms - (now_ms - rec.issued_ms),
+    remaining_turns: rec.max_turns - (observed_turns - rec.issued_turns),
+    remaining_tokens: rec.max_tokens - (observed_tokens - rec.issued_tokens),
+  })
+}
+
+///|
+/// Applies one of the four lifecycle fencing events (`PreCompact`, `PostCompact`,
+/// `Disconnect`, `Close`) durably in the tenant lease broker SQLite WAL (`DMT-017`).
+pub fn TenantLeaseBroker::apply_lifecycle_event(
+  self : TenantLeaseBroker,
+  session_id : String,
+  event : @contracts.LifecycleEvent,
+  checkpoint_digest_hex? : String = "",
+) -> Result[SessionFenceState, TenantStoreError] {
+  let cur = match self.get_session_fence(session_id) {
+    Err(e) => return Err(e)
+    Ok(Some(f)) => f
+    Ok(None) =>
+      return Err(
+        ts_err(
+          @contracts.InvalidInput,
+          "SESSION_NOT_REGISTERED",
+          "cannot fence unknown session: " + session_id,
+        ),
+      )
+  }
+  if cur.closed {
+    return Err(
+      ts_err(
+        @contracts.LeaseFreshnessDenied,
+        "SESSION_CLOSED",
+        "closed session cannot transition lifecycle state",
+      ),
+    )
+  }
+  let (next_epoch, saturated) = @proofs.advance_compaction_epoch(
+    cur.lifecycle_epoch,
+    1_000_000_000L,
+  )
+  if saturated {
+    return Err(
+      ts_err(
+        @contracts.RuntimeUnavailable,
+        "LIFECYCLE_EPOCH_SATURATED",
+        "session lifecycle epoch saturated",
+      ),
+    )
+  }
+  let next_state : SessionFenceState = match event {
+    @contracts.PreCompact =>
+      {
+        ..cur,
+        lifecycle_epoch: next_epoch,
+        pending_compaction: true,
+      }
+    @contracts.PostCompact => {
+      if !cur.pending_compaction {
+        return Err(
+          ts_err(
+            @contracts.InvalidInput,
+            "NO_OUTSTANDING_COMPACTION",
+            "post_compact requires an outstanding pre_compact event",
+          ),
+        )
+      }
+      {
+        ..cur,
+        lifecycle_epoch: next_epoch,
+        pending_compaction: false,
+        last_checkpoint_digest: checkpoint_digest_hex,
+      }
+    }
+    @contracts.Disconnect =>
+      {
+        ..cur,
+        lifecycle_epoch: next_epoch,
+        pending_compaction: false,
+      }
+    @contracts.Close =>
+      {
+        ..cur,
+        lifecycle_epoch: next_epoch,
+        pending_compaction: false,
+        closed: true,
+      }
+  }
+  match self.db.exec("BEGIN IMMEDIATE;") {
+    Err(e) => return Err(ts_from_ramdisk_err(e))
+    Ok(_) => ()
+  }
+  match self.upsert_session_fence(next_state) {
+    Err(e) => {
+      ignore(self.db.exec("ROLLBACK;"))
+      return Err(e)
+    }
+    Ok(_) => ()
+  }
+  // Cancel pending deliveries and revoke active leases for this session.
+  match
+    self.db.prepare(
+      "UPDATE recall_deliveries SET status = 'cancelled' WHERE session_id = ?1 AND status = 'pending';",
+    ) {
+    Err(e) => {
+      ignore(self.db.exec("ROLLBACK;"))
+      return Err(ts_from_ramdisk_err(e))
+    }
+    Ok(st) => {
+      let _ = st.bind_text(1, session_id)
+      let res = exec_stmt_done(self.db, st, "cancel pending deliveries")
+      st.finalize()
+      match res {
+        Err(e) => {
+          ignore(self.db.exec("ROLLBACK;"))
+          return Err(e)
+        }
+        Ok(_) => ()
+      }
+    }
+  }
+  match
+    self.db.prepare("UPDATE leaf_leases SET revoked = 1 WHERE session_id = ?1;") {
+    Err(e) => {
+      ignore(self.db.exec("ROLLBACK;"))
+      return Err(ts_from_ramdisk_err(e))
+    }
+    Ok(st) => {
+      let _ = st.bind_text(1, session_id)
+      let res = exec_stmt_done(self.db, st, "revoke fenced leases")
+      st.finalize()
+      match res {
+        Err(e) => {
+          ignore(self.db.exec("ROLLBACK;"))
+          return Err(e)
+        }
+        Ok(_) => ()
+      }
+    }
+  }
+  match self.db.exec("COMMIT;") {
+    Err(e) => {
+      ignore(self.db.exec("ROLLBACK;"))
+      return Err(ts_from_ramdisk_err(e))
+    }
+    Ok(_) => Ok(next_state)
+  }
+}
+
+///|
+/// Durably revokes a leaf certificate and invalidates all its leases immediately.
+pub fn TenantLeaseBroker::revoke_leaf_cert(
+  self : TenantLeaseBroker,
+  cert_der_sha256 : String,
+) -> Result[Unit, TenantStoreError] {
+  self.revoked_certs.set(cert_der_sha256, true)
+  match self.db.exec("BEGIN IMMEDIATE;") {
+    Err(e) => return Err(ts_from_ramdisk_err(e))
+    Ok(_) => ()
+  }
+  match
+    self.db.prepare(
+      "INSERT OR REPLACE INTO revoked_entities(kind, id) VALUES ('cert', ?1);",
+    ) {
+    Err(e) => {
+      ignore(self.db.exec("ROLLBACK;"))
+      return Err(ts_from_ramdisk_err(e))
+    }
+    Ok(st) => {
+      let _ = st.bind_text(1, cert_der_sha256)
+      let res = exec_stmt_done(self.db, st, "revoke cert")
+      st.finalize()
+      match res {
+        Err(e) => {
+          ignore(self.db.exec("ROLLBACK;"))
+          return Err(e)
+        }
+        Ok(_) => ()
+      }
+    }
+  }
+  match
+    self.db.prepare(
+      "UPDATE leaf_leases SET revoked = 1 WHERE leaf_cert_sha256 = ?1;",
+    ) {
+    Err(e) => {
+      ignore(self.db.exec("ROLLBACK;"))
+      return Err(ts_from_ramdisk_err(e))
+    }
+    Ok(st) => {
+      let _ = st.bind_text(1, cert_der_sha256)
+      let res = exec_stmt_done(self.db, st, "revoke cert leases")
+      st.finalize()
+      match res {
+        Err(e) => {
+          ignore(self.db.exec("ROLLBACK;"))
+          return Err(e)
+        }
+        Ok(_) => ()
+      }
+    }
+  }
+  match self.db.exec("COMMIT;") {
+    Err(e) => {
+      ignore(self.db.exec("ROLLBACK;"))
+      Err(ts_from_ramdisk_err(e))
+    }
+    Ok(_) => Ok(())
+  }
+}
+
+///|
+/// Durably advances the broker's revocation epoch, invalidating prior leases.
+pub fn TenantLeaseBroker::advance_revocation_epoch(
+  self : TenantLeaseBroker,
+) -> Result[Int64, TenantStoreError] {
+  let next = self.revocation_epoch + 1L
+  match
+    self.db.prepare(
+      "INSERT OR REPLACE INTO broker_meta(key, val) VALUES ('revocation_epoch', ?1);",
+    ) {
+    Err(e) => return Err(ts_from_ramdisk_err(e))
+    Ok(st) => {
+      let _ = st.bind_text(1, next.to_string())
+      let res = exec_stmt_done(self.db, st, "advance_revocation_epoch")
+      st.finalize()
+      match res {
+        Err(e) => return Err(e)
+        Ok(_) => ()
+      }
+    }
+  }
+  self.revocation_epoch = next
+  Ok(next)
+}

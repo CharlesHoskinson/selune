@@ -534,6 +534,200 @@ static void test_generation_exhaustion_retires_slot(void) {
     CHECK(mbcrypto_active_slots_count() == 0U, "zero active slots after cleanup");
 }
 
+typedef struct {
+    uint64_t          scope_id;
+    mbcrypto_handle_t handle;
+    const uint8_t    *backing;
+    size_t            total;
+    mbcrypto_status_t validate_st;
+    mbcrypto_status_t slice_st;
+    mbcrypto_status_t exit_st;
+} cross_thread_scope_ctx_t;
+
+static void *cross_thread_scope_worker(void *arg) {
+    cross_thread_scope_ctx_t *ctx = (cross_thread_scope_ctx_t *)arg;
+    uint8_t out[32];
+    ctx->validate_st = mbcrypto_scope_validate(ctx->scope_id);
+    ctx->slice_st = mbcrypto_hmac_sha256_slice(
+        ctx->handle, ctx->scope_id, ctx->backing, ctx->total, 0U, 4U, out);
+    ctx->exit_st = mbcrypto_scope_exit(ctx->scope_id);
+    return NULL;
+}
+
+typedef struct {
+    mbcrypto_handle_t handle;
+    uint64_t          scope_id;
+    const uint8_t    *backing;
+    size_t            total;
+    mbcrypto_status_t nested_enter_st;
+    mbcrypto_status_t nested_slice_st;
+    mbcrypto_status_t nested_hmac_st;
+    mbcrypto_status_t nested_exit_st;
+} reentry_hook_ctx_t;
+
+static void reentry_attempt_hook(void *arg) {
+    reentry_hook_ctx_t *ctx = (reentry_hook_ctx_t *)arg;
+    uint64_t nested_scope = 0ULL;
+    uint8_t out[32];
+    ctx->nested_enter_st = mbcrypto_scope_enter(&nested_scope);
+    ctx->nested_slice_st = mbcrypto_hmac_sha256_slice(
+        ctx->handle, ctx->scope_id, ctx->backing, ctx->total, 0U, 4U, out);
+    ctx->nested_hmac_st = mbcrypto_hmac_sha256(
+        ctx->handle, ctx->backing, 4U, out);
+    ctx->nested_exit_st = mbcrypto_scope_exit(ctx->scope_id);
+}
+
+static void test_scoped_byte_views(void) {
+    mbcrypto_handle_t h = 0ULL;
+    mbcrypto_status_t st = mbcrypto_hmac_sha256_key_new((const uint8_t *)"Jefe", 4U, &h);
+    CHECK(st.code == MBCRYPTO_OK, "scoped view key_new");
+
+    const uint8_t buf[] = "XXwhat do ya want for nothing?YY";
+    const size_t total = sizeof(buf) - 1U; /* 32 bytes; inner msg at [2..30) len=28 */
+    uint8_t expected[32];
+    size_t exp_len = 0U;
+    hex_to_bytes("5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843",
+                 expected, sizeof(expected), &exp_len);
+
+    /* Unscoped call (scope_id = 0) MUST fail with ESCAPED_VIEW */
+    uint8_t out[32];
+    st = mbcrypto_hmac_sha256_slice(h, 0ULL, buf, total, 2U, 28U, out);
+    CHECK(st.code == MBCRYPTO_ERR_ESCAPED_VIEW && st.detail == MBCRYPTO_DETAIL_VIEW_EXPIRED,
+          "zero scope_id rejected");
+
+    /* Valid synchronous scope */
+    uint64_t scope_id = 0ULL;
+    st = mbcrypto_scope_enter(&scope_id);
+    CHECK(st.code == MBCRYPTO_OK && scope_id != 0ULL, "scope_enter succeeds");
+    CHECK(mbcrypto_active_scopes_count() == 1U, "one active scope");
+
+    /* Nested scope_enter on same thread rejected (reentrancy guard) */
+    uint64_t nested_id = 0ULL;
+    st = mbcrypto_scope_enter(&nested_id);
+    CHECK(st.code == MBCRYPTO_ERR_REENTRANT_CALL && st.detail == MBCRYPTO_DETAIL_REENTRY_DENIED,
+          "nested scope_enter rejected as reentrant");
+
+    /* Exact sub-slice HMAC matches RFC 4231 vector */
+    st = mbcrypto_hmac_sha256_slice(h, scope_id, buf, total, 2U, 28U, out);
+    CHECK(st.code == MBCRYPTO_OK, "valid scoped slice HMAC succeeds");
+    CHECK(mbcrypto_ct_equal32(out, expected) == 1, "scoped slice HMAC matches RFC 4231");
+
+    /* Constant-time slice equality */
+    int eq = 0;
+    st = mbcrypto_ct_equal_slice(
+        scope_id, buf, total, 2U, 28U, (const uint8_t *)"what do ya want for nothing?", 28U, &eq);
+    CHECK(st.code == MBCRYPTO_OK && eq == 1, "ct_equal_slice matches exact slice");
+    st = mbcrypto_ct_equal_slice(
+        scope_id, buf, total, 2U, 28U, (const uint8_t *)"what do ya want for nothing!", 28U, &eq);
+    CHECK(st.code == MBCRYPTO_OK && eq == 0, "ct_equal_slice detects mismatch");
+
+    /* Empty views at start, middle, and exact end (offset == total, len == 0) */
+    uint8_t empty_ref[32];
+    st = mbcrypto_hmac_sha256(h, NULL, 0U, empty_ref);
+    CHECK(st.code == MBCRYPTO_OK, "reference empty HMAC");
+
+    st = mbcrypto_hmac_sha256_slice(h, scope_id, buf, total, 0U, 0U, out);
+    CHECK(st.code == MBCRYPTO_OK && mbcrypto_ct_equal32(out, empty_ref) == 1,
+          "empty view at offset 0");
+    st = mbcrypto_hmac_sha256_slice(h, scope_id, buf, total, 10U, 0U, out);
+    CHECK(st.code == MBCRYPTO_OK && mbcrypto_ct_equal32(out, empty_ref) == 1,
+          "empty view at middle offset");
+    st = mbcrypto_hmac_sha256_slice(h, scope_id, buf, total, total, 0U, out);
+    CHECK(st.code == MBCRYPTO_OK && mbcrypto_ct_equal32(out, empty_ref) == 1,
+          "empty view at offset == total");
+    st = mbcrypto_hmac_sha256_slice(h, scope_id, NULL, 0U, 0U, 0U, out);
+    CHECK(st.code == MBCRYPTO_OK && mbcrypto_ct_equal32(out, empty_ref) == 1,
+          "empty view on NULL empty backing");
+
+    /* Out-of-bounds and overflow wrap-around checks (len > total - offset) */
+    st = mbcrypto_hmac_sha256_slice(h, scope_id, buf, total, total + 1U, 0U, out);
+    CHECK(st.code == MBCRYPTO_ERR_OUT_OF_BOUNDS && st.detail == MBCRYPTO_DETAIL_OOB_SLICE,
+          "offset > total rejected");
+    st = mbcrypto_hmac_sha256_slice(h, scope_id, buf, total, 30U, 3U, out);
+    CHECK(st.code == MBCRYPTO_ERR_OUT_OF_BOUNDS && st.detail == MBCRYPTO_DETAIL_OOB_SLICE,
+          "offset + len > total rejected");
+    st = mbcrypto_hmac_sha256_slice(h, scope_id, buf, total, (size_t)-2, 10U, out);
+    CHECK(st.code == MBCRYPTO_ERR_OUT_OF_BOUNDS && st.detail == MBCRYPTO_DETAIL_OOB_SLICE,
+          "size_t wrap-around offset rejected before pointer arithmetic");
+    st = mbcrypto_hmac_sha256_slice(h, scope_id, buf, total, 4U, (size_t)-1, out);
+    CHECK(st.code == MBCRYPTO_ERR_OUT_OF_BOUNDS && st.detail == MBCRYPTO_DETAIL_OOB_SLICE,
+          "size_t max len rejected before pointer arithmetic");
+
+    /* Signed negative args through MoonBit flat shim */
+    uint64_t packed = mbcrypto_mbt_hmac_sha256_slice(h, scope_id, buf, (int32_t)total, -1, 4, out);
+    CHECK((uint32_t)(packed >> 32) == MBCRYPTO_ERR_OUT_OF_BOUNDS &&
+          (uint32_t)(packed & 0xFFFFFFFFULL) == MBCRYPTO_DETAIL_NEG_OFFSET,
+          "negative offset rejected by shim");
+    packed = mbcrypto_mbt_hmac_sha256_slice(h, scope_id, buf, (int32_t)total, 0, -5, out);
+    CHECK((uint32_t)(packed >> 32) == MBCRYPTO_ERR_OUT_OF_BOUNDS &&
+          (uint32_t)(packed & 0xFFFFFFFFULL) == MBCRYPTO_DETAIL_NEG_LEN,
+          "negative len rejected by shim");
+    packed = mbcrypto_mbt_hmac_sha256_slice(h, scope_id, buf, -1, 0, 0, out);
+    CHECK((uint32_t)(packed >> 32) == MBCRYPTO_ERR_INVALID_LEN &&
+          (uint32_t)(packed & 0xFFFFFFFFULL) == MBCRYPTO_DETAIL_NEG_LEN,
+          "negative total rejected by shim");
+
+    /* Cross-thread view escape rejected with THREAD_MISMATCH */
+    cross_thread_scope_ctx_t xt;
+    memset(&xt, 0, sizeof(xt));
+    xt.scope_id = scope_id;
+    xt.handle   = h;
+    xt.backing  = buf;
+    xt.total    = total;
+    pthread_t other_tid;
+    pthread_create(&other_tid, NULL, cross_thread_scope_worker, &xt);
+    pthread_join(other_tid, NULL);
+    CHECK(xt.validate_st.code == MBCRYPTO_ERR_ESCAPED_VIEW &&
+          xt.validate_st.detail == MBCRYPTO_DETAIL_VIEW_THREAD_MISMATCH,
+          "cross-thread scope_validate rejected with THREAD_MISMATCH");
+    CHECK(xt.slice_st.code == MBCRYPTO_ERR_ESCAPED_VIEW &&
+          xt.slice_st.detail == MBCRYPTO_DETAIL_VIEW_THREAD_MISMATCH,
+          "cross-thread hmac_sha256_slice rejected with THREAD_MISMATCH");
+    CHECK(xt.exit_st.code == MBCRYPTO_ERR_ESCAPED_VIEW &&
+          xt.exit_st.detail == MBCRYPTO_DETAIL_VIEW_THREAD_MISMATCH,
+          "cross-thread scope_exit rejected with THREAD_MISMATCH");
+
+    /* Reentrant foreign callback inside active slice call MUST be rejected */
+    reentry_hook_ctx_t rctx;
+    memset(&rctx, 0, sizeof(rctx));
+    rctx.handle   = h;
+    rctx.scope_id = scope_id;
+    rctx.backing  = buf;
+    rctx.total    = total;
+    mbcrypto_test_set_in_flight_hook(reentry_attempt_hook, &rctx);
+    st = mbcrypto_hmac_sha256_slice(h, scope_id, buf, total, 2U, 28U, out);
+    mbcrypto_test_set_in_flight_hook(NULL, NULL);
+    CHECK(st.code == MBCRYPTO_OK && mbcrypto_ct_equal32(out, expected) == 1,
+          "outer slice HMAC succeeds while rejecting reentrant callback");
+    CHECK(rctx.nested_enter_st.code == MBCRYPTO_ERR_REENTRANT_CALL,
+          "reentrant scope_enter inside foreign call rejected");
+    CHECK(rctx.nested_slice_st.code == MBCRYPTO_ERR_REENTRANT_CALL,
+          "reentrant hmac_sha256_slice inside foreign call rejected");
+    CHECK(rctx.nested_hmac_st.code == MBCRYPTO_ERR_REENTRANT_CALL,
+          "reentrant hmac_sha256 inside foreign call rejected");
+    CHECK(rctx.nested_exit_st.code == MBCRYPTO_ERR_REENTRANT_CALL,
+          "reentrant scope_exit inside foreign call rejected");
+
+    /* Exit scope and verify retained/escaped scope_id is permanently dead */
+    st = mbcrypto_scope_exit(scope_id);
+    CHECK(st.code == MBCRYPTO_OK, "scope_exit succeeds on owning thread");
+    CHECK(mbcrypto_active_scopes_count() == 0U, "zero active scopes after exit");
+
+    st = mbcrypto_scope_validate(scope_id);
+    CHECK(st.code == MBCRYPTO_ERR_ESCAPED_VIEW && st.detail == MBCRYPTO_DETAIL_VIEW_EXPIRED,
+          "expired scope_id rejected after exit");
+    st = mbcrypto_hmac_sha256_slice(h, scope_id, buf, total, 2U, 28U, out);
+    CHECK(st.code == MBCRYPTO_ERR_ESCAPED_VIEW && st.detail == MBCRYPTO_DETAIL_VIEW_EXPIRED,
+          "escaped view HMAC rejected after scope exit");
+    st = mbcrypto_scope_exit(scope_id);
+    CHECK(st.code == MBCRYPTO_ERR_ESCAPED_VIEW && st.detail == MBCRYPTO_DETAIL_VIEW_EXPIRED,
+          "double scope_exit rejected");
+
+    st = mbcrypto_key_free(h);
+    CHECK(st.code == MBCRYPTO_OK, "scoped view key_free");
+    CHECK(mbcrypto_active_slots_count() == 0U, "zero active slots after scoped view tests");
+}
+
 int main(void) {
     test_rfc4231();
     test_wycheproof_edges();
@@ -543,6 +737,7 @@ int main(void) {
     test_concurrent_handle_use();
     test_cancellation_race();
     test_generation_exhaustion_retires_slot();
+    test_scoped_byte_views();
 
     printf("mbcrypto C test suite: %d passed, %d failed\n", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;

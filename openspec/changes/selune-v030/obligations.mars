@@ -1894,6 +1894,28 @@ quint BoundedSigning:
   mutant "Reopen a pending nonce" file "verification/signing/recovery-mutant.qnt" sha256 "7ff7c775f7ff6f0442c561a214854496655782386d58aa199a97bc6f1ad8bb39" expect violates oncePerPhysicalNonce
 end
 
+quint DreamscapeMultitenant:
+  file "verification/dreamscape/dreamscape_multitenant.qnt" sha256 "5e1a5bafc0406d6f3f9e19c4690025d59cd252aa8de138c2318097d236134fec"
+  main dreamscape_multitenant
+  version "0.35.0"
+  checks invBootstrapAndGenerationAtomic, invNoOldHolderPublish, invNoRevokedPublish, invConsumeOnce, invNoMixedGeneration, invLeaseFenced, invQuotaAndIsolation
+  witness witnessPublished
+  mode simulation
+  bounds {max-steps=28, max-samples=1500, seed=81}
+  models invBootstrapAndGenerationAtomic Dmt025Model
+  models invNoOldHolderPublish Dmt024Model
+  models invNoRevokedPublish Dmt014Model
+  models invConsumeOnce Dmt009Model
+  models invNoMixedGeneration Dmt027Model
+  models invLeaseFenced Dmt017Model
+  models invQuotaAndIsolation Dmt011Model
+  mutant "Skip holder transfer fence" file "verification/dreamscape/transfer-fence-mutant.qnt" sha256 "4d452a1e3ce3363870c5fc2a1ec6ef768a05dba19c2dab08e75f8f6a37242a94" expect violates invNoOldHolderPublish
+  mutant "Skip revocation guard at publication" file "verification/dreamscape/revocation-race-mutant.qnt" sha256 "814741388c16aac7f30d89f5ea543c31c109271b5b1ac62c7841d9279f7a6aea" expect violates invNoRevokedPublish
+  mutant "Allow mixed graph generation read" file "verification/dreamscape/mixed-generation-mutant.qnt" sha256 "9a14a1623a18f6b236376f3e4e6353ed0c6e7da79f9689cfe2795a943fa49c11" expect violates invBootstrapAndGenerationAtomic, invNoMixedGeneration
+  mutant "Allow double approval consumption" file "verification/dreamscape/double-consume-mutant.qnt" sha256 "09bf26dddac884e4d9742937684f1d291a4e0a787febc10e665625ef2ca634f4" expect violates invConsumeOnce
+  mutant "Skip lease compaction fence" file "verification/dreamscape/lease-fence-mutant.qnt" sha256 "94c15e2a0bffe0e0c5cef5dad3e46b0d4e79fe9bc6c608c305cfdea3a1a08d15" expect violates invLeaseFenced
+end
+
 evidence LedgerTlc:
   kind model-check
   label historical

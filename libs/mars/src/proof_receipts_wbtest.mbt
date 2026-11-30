@@ -1,0 +1,697 @@
+///|
+/// Whitebox tests for strict `ProofReceipt` (`SCR-010`) and `ReleaseProvenance`
+/// (`SCR-023`) validators, including all four SCR-010 negative controls:
+///   1. imported false contract (direct & transitive)
+///   2. target symbol with zero goals
+///   3. unrelated proved sibling
+///   4. changed or missing prelude (plus unbounded masquerading as machine-int)
+
+let sha_default_prelude : String = "2c17e3da5a0cb51e94246d646c610a5ae92ec2ccf8eaa16f3930c5c718dd7620"
+let sha_machine_prelude : String = "98d786c01f87a8eb14333f6a08128520a25a7c0b877d74490ee923e616177bea"
+let sha_pkg_cfg : String = "1111111111111111111111111111111111111111111111111111111111111111"
+let sha_dep_cfg : String = "2222222222222222222222222222222222222222222222222222222222222222"
+let sha_whyml : String = "96f474fef9787d7dc08b4488c6110741f885ec27056512dff4a3bd9e806f551b"
+let sha_dep_whyml : String = "3333333333333333333333333333333333333333333333333333333333333333"
+let sha_cand : String = "4444444444444444444444444444444444444444444444444444444444444444"
+let sha_contract : String = "5555555555555555555555555555555555555555555555555555555555555555"
+
+///|
+fn has_proof_rej(
+  res : ProofValidationResult,
+  code : ProofRejectionCode,
+) -> Bool {
+  for r in res.rejections {
+    if r.code == code {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn has_rel_rej(
+  res : ReleaseValidationResult,
+  code : ReleaseRejectionCode,
+) -> Bool {
+  for r in res.rejections {
+    if r.code == code {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn make_valid_dep_receipt() -> ProofReceipt {
+  {
+    package_name: "acme/limb_math",
+    package_config_digest: sha_dep_cfg,
+    target: Native,
+    prelude: MachineInt,
+    prelude_digest: sha_machine_prelude,
+    toolchain_version: "moonc v1.0.0-rc1+3c0520448",
+    core_library_version: "1.0.0-rc1+3c0520448",
+    why3_driver_version: "why3 1.7.2",
+    solver_version: "z3 5.3.3; cvc5 1.4.2",
+    whyml_digest: sha_dep_whyml,
+    candidate_digest: sha_cand,
+    dependencies: [],
+    imported_contracts: [],
+    goals: [
+      {
+        symbol: "widening_adc_limb26",
+        goal_id: "VC widening_adc_limb26",
+        source_span: "limb_math.mbt:10:1-30:1",
+        verdict: Proved,
+        assumptions: [],
+      },
+    ],
+  }
+}
+
+///|
+fn make_valid_policy(
+  required_prelude : ProofPrelude,
+  expected_prelude_digest : String,
+  required_symbols : Array[String],
+) -> ProofGatePolicy {
+  {
+    required_prelude,
+    expected_prelude_digest,
+    known_unbounded_prelude_digest: sha_default_prelude,
+    expected_package_config_digest: sha_pkg_cfg,
+    expected_candidate_digest: sha_cand,
+    expected_whyml_digest: sha_whyml,
+    expected_target: Native,
+    expected_toolchain_version: "moonc v1.0.0-rc1+3c0520448",
+    expected_core_library_version: "1.0.0-rc1+3c0520448",
+    expected_why3_driver_version: "why3 1.7.2",
+    expected_solver_version: "z3 5.3.3; cvc5 1.4.2",
+    required_symbols,
+    allow_assumptions: false,
+    require_transitive_closure: true,
+  }
+}
+
+///|
+fn make_valid_caller_receipt(dep : ProofReceipt) -> ProofReceipt {
+  {
+    package_name: "acme/crypto_kernels",
+    package_config_digest: sha_pkg_cfg,
+    target: Native,
+    prelude: MachineInt,
+    prelude_digest: sha_machine_prelude,
+    toolchain_version: "moonc v1.0.0-rc1+3c0520448",
+    core_library_version: "1.0.0-rc1+3c0520448",
+    why3_driver_version: "why3 1.7.2",
+    solver_version: "z3 5.3.3; cvc5 1.4.2",
+    whyml_digest: sha_whyml,
+    candidate_digest: sha_cand,
+    dependencies: [dep.package_name],
+    imported_contracts: [
+      {
+        package_name: dep.package_name,
+        symbol: "widening_adc_limb26",
+        contract_digest: sha_contract,
+        receipt_digest: dep.canonical_digest(),
+      },
+    ],
+    goals: [
+      {
+        symbol: "charge_gas_exact",
+        goal_id: "VC charge_gas_exact",
+        source_span: "kernels.mbt:100:1-125:1",
+        verdict: Proved,
+        assumptions: [],
+      },
+      {
+        symbol: "advance_ticket_fence",
+        goal_id: "VC advance_ticket_fence",
+        source_span: "kernels.mbt:200:1-225:1",
+        verdict: Proved,
+        assumptions: [],
+      },
+    ],
+  }
+}
+
+///|
+test "positive_strict_machine_int_receipt_and_transitive_deps_pass" {
+  let dep = make_valid_dep_receipt()
+  let caller = make_valid_caller_receipt(dep)
+  let policy = make_valid_policy(MachineInt, sha_machine_prelude, [
+    "charge_gas_exact", "advance_ticket_fence",
+  ])
+  let res = validate_proof_receipt_with_deps(caller, policy, [dep], [])
+  assert_true(res.ok)
+  assert_eq(res.proved_goal_count, 2)
+  assert_eq(res.rejections.length(), 0)
+  assert_true(caller.is_strictly_proved(policy))
+  assert_true(
+    check_receipt_reuse_allowed(
+      caller, sha_whyml, sha_cand, sha_machine_prelude, sha_pkg_cfg,
+    ),
+  )
+}
+
+///|
+test "reject_empty_goal_inventory_and_all_five_non_proved_verdicts" {
+  let dep = make_valid_dep_receipt()
+  let base = make_valid_caller_receipt(dep)
+  let policy = make_valid_policy(MachineInt, sha_machine_prelude, [
+    "charge_gas_exact",
+  ])
+
+  // Empty goal inventory
+  let empty_rec : ProofReceipt = { ..base, goals: [] }
+  let empty_res = validate_proof_receipt(empty_rec, policy)
+  assert_false(empty_res.ok)
+  assert_true(has_proof_rej(empty_res, EmptyGoalInventory))
+  assert_false(
+    check_receipt_reuse_allowed(
+      empty_rec, sha_whyml, sha_cand, sha_machine_prelude, sha_pkg_cfg,
+    ),
+  )
+
+  // Every non-Proved verdict is rejected AND retained verbatim (never upgraded)
+  let non_proved : Array[ProofGoalVerdict] = [
+    Timeout,
+    Unknown,
+    Unsupported,
+    Disproved,
+    ToolError,
+  ]
+  for v in non_proved {
+    let rec : ProofReceipt = {
+      ..base,
+      goals: [
+        {
+          symbol: "charge_gas_exact",
+          goal_id: "VC charge_gas_exact",
+          source_span: "kernels.mbt:100:1-125:1",
+          verdict: v,
+          assumptions: [],
+        },
+      ],
+    }
+    let res = validate_proof_receipt(rec, policy)
+    assert_false(res.ok)
+    assert_eq(res.proved_goal_count, 0)
+    assert_true(has_proof_rej(res, NonProvedVerdict))
+    assert_eq(res.retained_outcomes.length(), 1)
+    assert_eq(res.retained_outcomes[0], ("VC charge_gas_exact", v))
+    assert_false(
+      check_receipt_reuse_allowed(
+        rec, sha_whyml, sha_cand, sha_machine_prelude, sha_pkg_cfg,
+      ),
+    )
+  }
+
+  // Unapproved assumption (e.g. proof_axiomatized)
+  let ax_rec : ProofReceipt = {
+    ..base,
+    goals: [
+      {
+        symbol: "charge_gas_exact",
+        goal_id: "VC charge_gas_exact",
+        source_span: "kernels.mbt:100:1-125:1",
+        verdict: Proved,
+        assumptions: ["proof_axiomatized"],
+      },
+    ],
+  }
+  let ax_res = validate_proof_receipt(ax_rec, policy)
+  assert_false(ax_res.ok)
+  assert_true(has_proof_rej(ax_res, UnapprovedAssumption))
+}
+
+///|
+test "scr010_neg_control_1_imported_false_contract_direct_and_transitive" {
+  // Direct imported false contract (Disproved)
+  let bad_dep_base = make_valid_dep_receipt()
+  let bad_dep : ProofReceipt = {
+    ..bad_dep_base,
+    goals: [
+      {
+        symbol: "widening_adc_limb26",
+        goal_id: "VC widening_adc_limb26",
+        source_span: "limb_math.mbt:10:1-30:1",
+        verdict: Disproved,
+        assumptions: [],
+      },
+    ],
+  }
+  let caller = make_valid_caller_receipt(bad_dep)
+  let policy = make_valid_policy(MachineInt, sha_machine_prelude, [
+    "charge_gas_exact", "advance_ticket_fence",
+  ])
+  let res = validate_proof_receipt_with_deps(caller, policy, [bad_dep], [])
+  assert_false(res.ok)
+  assert_true(has_proof_rej(res, DependencyContractNotDischarged))
+  assert_true(has_proof_rej(res, NonProvedVerdict))
+
+  // Transitive false contract (caller -> mid -> leaf, where leaf is Disproved)
+  let bad_leaf : ProofReceipt = {
+    ..bad_dep_base,
+    package_name: "acme/leaf_scalar",
+    goals: [
+      {
+        symbol: "leaf_bound",
+        goal_id: "VC leaf_bound",
+        source_span: "leaf.mbt:1:1-10:1",
+        verdict: Disproved,
+        assumptions: [],
+      },
+    ],
+  }
+  let mid_dep : ProofReceipt = {
+    ..bad_dep_base,
+    dependencies: [bad_leaf.package_name],
+    imported_contracts: [
+      {
+        package_name: bad_leaf.package_name,
+        symbol: "leaf_bound",
+        contract_digest: sha_contract,
+        receipt_digest: bad_leaf.canonical_digest(),
+      },
+    ],
+  }
+  let caller2 = make_valid_caller_receipt(mid_dep)
+  let res2 = validate_proof_receipt_with_deps(
+    caller2,
+    policy,
+    [mid_dep, bad_leaf],
+    [],
+  )
+  assert_false(res2.ok)
+  assert_true(has_proof_rej(res2, DependencyContractNotDischarged))
+
+  // MachineInt caller importing DefaultUnbounded dependency is rejected
+  let unbounded_dep : ProofReceipt = {
+    ..bad_dep_base,
+    prelude: DefaultUnbounded,
+    prelude_digest: sha_default_prelude,
+  }
+  let caller3 = make_valid_caller_receipt(unbounded_dep)
+  let res3 = validate_proof_receipt_with_deps(
+    caller3,
+    policy,
+    [unbounded_dep],
+    [],
+  )
+  assert_false(res3.ok)
+  assert_true(has_proof_rej(res3, PreludePolicyMismatch))
+
+  // Tampered dependency receipt digest after binding
+  let valid_dep = make_valid_dep_receipt()
+  let tampered_caller : ProofReceipt = {
+    ..make_valid_caller_receipt(valid_dep),
+    imported_contracts: [
+      {
+        package_name: valid_dep.package_name,
+        symbol: "widening_adc_limb26",
+        contract_digest: sha_contract,
+        receipt_digest: "deadbeef",
+      },
+    ],
+  }
+  let res4 = validate_proof_receipt_with_deps(
+    tampered_caller,
+    policy,
+    [valid_dep],
+    [],
+  )
+  assert_false(res4.ok)
+  assert_true(has_proof_rej(res4, DependencyReceiptDigestMismatch))
+}
+
+///|
+test "scr010_neg_control_2_zero_goal_target_symbol_and_3_unrelated_proved_sibling" {
+  let dep = make_valid_dep_receipt()
+  let base = make_valid_caller_receipt(dep)
+
+  // Negative Control #2: target symbol with zero goals
+  let zero_goal_policy = make_valid_policy(MachineInt, sha_machine_prelude, [
+    "charge_gas_exact", "unverified_scalar_reduce",
+  ])
+  let zero_res = validate_proof_receipt(base, zero_goal_policy)
+  assert_false(zero_res.ok)
+  assert_true(has_proof_rej(zero_res, MissingRequiredSymbol))
+
+  // Negative Control #3: unrelated proved sibling in same package does NOT satisfy required target
+  let sibling_only : ProofReceipt = {
+    ..base,
+    goals: [
+      {
+        symbol: "unrelated_trivial_sibling",
+        goal_id: "VC unrelated_trivial_sibling",
+        source_span: "kernels.mbt:10:1-15:1",
+        verdict: Proved,
+        assumptions: [],
+      },
+    ],
+  }
+  let target_policy = make_valid_policy(MachineInt, sha_machine_prelude, [
+    "advance_ticket_fence",
+  ])
+  let sib_res = validate_proof_receipt(sibling_only, target_policy)
+  assert_false(sib_res.ok)
+  assert_true(has_proof_rej(sib_res, MissingRequiredSymbol))
+}
+
+///|
+test "scr010_neg_control_4_missing_changed_or_masquerading_prelude_and_stale_digests" {
+  let dep = make_valid_dep_receipt()
+  let base = make_valid_caller_receipt(dep)
+  let policy = make_valid_policy(MachineInt, sha_machine_prelude, [
+    "charge_gas_exact", "advance_ticket_fence",
+  ])
+
+  // 4a. DefaultUnbounded rejected under MachineInt policy
+  let unbounded_rec : ProofReceipt = {
+    ..base,
+    prelude: DefaultUnbounded,
+    prelude_digest: sha_default_prelude,
+  }
+  let r1 = validate_proof_receipt(unbounded_rec, policy)
+  assert_false(r1.ok)
+  assert_true(has_proof_rej(r1, PreludePolicyMismatch))
+  assert_true(has_proof_rej(r1, PreludeDigestMismatch))
+
+  // 4b. DefaultUnbounded prelude digest masquerading under MachineInt enum tag
+  let masquerade_rec : ProofReceipt = {
+    ..base,
+    prelude: MachineInt,
+    prelude_digest: sha_default_prelude,
+  }
+  let unpinned_digest_policy : ProofGatePolicy = {
+    ..policy,
+    expected_prelude_digest: "",
+  }
+  let r2 = validate_proof_receipt(masquerade_rec, unpinned_digest_policy)
+  assert_false(r2.ok)
+  assert_true(has_proof_rej(r2, PreludeDigestMismatch))
+
+  // 4c. Missing prelude or empty prelude_digest
+  let missing_rec : ProofReceipt = { ..base, prelude: Missing, prelude_digest: "" }
+  let r3 = validate_proof_receipt(missing_rec, policy)
+  assert_false(r3.ok)
+  assert_true(has_proof_rej(r3, PreludePolicyMismatch))
+  assert_true(has_proof_rej(r3, PreludeDigestMismatch))
+
+  // 4d. Changed prelude_digest
+  let changed_rec : ProofReceipt = {
+    ..base,
+    prelude_digest: "9999999999999999999999999999999999999999999999999999999999999999",
+  }
+  let r4 = validate_proof_receipt(changed_rec, policy)
+  assert_false(r4.ok)
+  assert_true(has_proof_rej(r4, PreludeDigestMismatch))
+
+  // Stale candidate digest and unavailable/changed Why3 digest
+  let stale_cand : ProofReceipt = { ..base, candidate_digest: "stale_cand" }
+  assert_true(
+    has_proof_rej(validate_proof_receipt(stale_cand, policy), StaleCandidateDigest),
+  )
+  let missing_whyml : ProofReceipt = { ..base, whyml_digest: "" }
+  assert_true(
+    has_proof_rej(
+      validate_proof_receipt(missing_whyml, policy),
+      MissingOrStaleWhy3Digest,
+    ),
+  )
+  assert_false(
+    check_receipt_reuse_allowed(
+      base, "changed_whyml", sha_cand, sha_machine_prelude, sha_pkg_cfg,
+    ),
+  )
+  assert_false(
+    check_receipt_reuse_allowed(
+      base, "", sha_cand, sha_machine_prelude, sha_pkg_cfg,
+    ),
+  )
+}
+
+///|
+test "scr010_dependency_cycle_and_duplicate_goal_id_rejected" {
+  let dep = make_valid_dep_receipt()
+  let policy = make_valid_policy(MachineInt, sha_machine_prelude, [
+    "charge_gas_exact",
+  ])
+
+  // Duplicate goal_id rejected
+  let dup_rec : ProofReceipt = {
+    ..make_valid_caller_receipt(dep),
+    goals: [
+      {
+        symbol: "charge_gas_exact",
+        goal_id: "VC dup",
+        source_span: "k.mbt:1:1-5:1",
+        verdict: Proved,
+        assumptions: [],
+      },
+      {
+        symbol: "charge_gas_exact",
+        goal_id: "VC dup",
+        source_span: "k.mbt:1:1-5:1",
+        verdict: Proved,
+        assumptions: [],
+      },
+    ],
+  }
+  assert_true(
+    has_proof_rej(validate_proof_receipt(dup_rec, policy), DuplicateGoalId),
+  )
+
+  // Cyclic dependency A -> B -> A terminates cleanly with rejection
+  let cyc_b : ProofReceipt = {
+    ..dep,
+    package_name: "acme/pkg_b",
+    dependencies: ["acme/crypto_kernels"],
+  }
+  let cyc_a : ProofReceipt = {
+    ..make_valid_caller_receipt(cyc_b),
+    dependencies: ["acme/pkg_b"],
+    imported_contracts: [],
+  }
+  let cyc_res = validate_proof_receipt_with_deps(cyc_a, policy, [cyc_b], [])
+  assert_false(cyc_res.ok)
+  assert_true(has_proof_rej(cyc_res, TransitiveDependencyCycleOrUnproved))
+}
+
+///|
+fn make_valid_release_fixture() -> (
+  ReleaseProvenance,
+  ReleaseBaselineExpectation,
+  Array[ProofValidationResult],
+) {
+  let dep = make_valid_dep_receipt()
+  let caller = make_valid_caller_receipt(dep)
+  let policy = make_valid_policy(MachineInt, sha_machine_prelude, [
+    "charge_gas_exact", "advance_ticket_fence",
+  ])
+  let proof_res = validate_proof_receipt_with_deps(caller, policy, [dep], [])
+  let receipt_entries : Array[DigestEntry] = [
+    { name: "crypto_kernels_machine_int", sha256: proof_res.receipt_digest },
+  ]
+  let dep_entries : Array[DigestEntry] = [
+    { name: "moonbitlang/x@0.5.9", sha256: "410bc5f928d84944c11a2f9be22070d1785fb65e5b80917ba92b2e67c910ce86" },
+  ]
+  let corpus_entries : Array[DigestEntry] = [
+    { name: "kat_vectors_v1", sha256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
+    { name: "diff_corpus_4target", sha256: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" },
+  ]
+  let flags : Array[String] = ["--release", "--deny-warn", "--frozen"]
+  let targets : Array[TargetArch] = [Native, Wasm, WasmGc, Js]
+  let artifacts : Array[TargetArtifactRecord] = [
+    {
+      target: Native,
+      artifact_name: "release-native.bin",
+      build1_unsigned_digest: "n111",
+      build2_unsigned_digest: "n111",
+      checks_passed: true,
+    },
+    {
+      target: Wasm,
+      artifact_name: "release.wasm",
+      build1_unsigned_digest: "w222",
+      build2_unsigned_digest: "w222",
+      checks_passed: true,
+    },
+    {
+      target: WasmGc,
+      artifact_name: "release-gc.wasm",
+      build1_unsigned_digest: "g333",
+      build2_unsigned_digest: "g333",
+      checks_passed: true,
+    },
+    {
+      target: Js,
+      artifact_name: "release.mjs",
+      build1_unsigned_digest: "j444",
+      build2_unsigned_digest: "j444",
+      checks_passed: true,
+    },
+  ]
+  let attestations : Array[SignedAttestation] = [
+    {
+      signer_id: "release-key-ed25519",
+      target: Native,
+      attested_artifact_digest: "n111",
+      signature_verified: true,
+    },
+    {
+      signer_id: "release-key-ed25519",
+      target: Wasm,
+      attested_artifact_digest: "w222",
+      signature_verified: true,
+    },
+    {
+      signer_id: "release-key-ed25519",
+      target: WasmGc,
+      attested_artifact_digest: "g333",
+      signature_verified: true,
+    },
+    {
+      signer_id: "release-key-ed25519",
+      target: Js,
+      attested_artifact_digest: "j444",
+      signature_verified: true,
+    },
+  ]
+  let audit_sha = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+  let prov : ReleaseProvenance = {
+    release_version: "0.3.0",
+    candidate_digest: sha_cand,
+    sources_digest: "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    toolchain_digest: "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    dependencies: dep_entries,
+    build_flags: flags,
+    test_corpus_digests: corpus_entries,
+    selected_targets: targets,
+    target_artifacts: artifacts,
+    attestations,
+    proof_receipt_digests: receipt_entries,
+    secret_ops: {
+      claims_production_secret_ops: true,
+      kat_vectors_digest: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      kat_passed: true,
+      differential_tests_digest: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      differential_passed: true,
+      timing_evidence_digest: "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      timing_evidence_passed: true,
+      independent_audit_digest: audit_sha,
+      independent_audit_passed: true,
+    },
+    budget: {
+      max_frame_bytes: 1048576,
+      max_nesting_depth: 32,
+      max_items: 256,
+      threat_model_digest: "1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef",
+    },
+  }
+  let expected : ReleaseBaselineExpectation = {
+    expected_candidate_digest: sha_cand,
+    expected_sources_digest: prov.sources_digest,
+    expected_toolchain_digest: prov.toolchain_digest,
+    expected_dependencies: dep_entries,
+    expected_build_flags: flags,
+    expected_test_corpus_digests: corpus_entries,
+    expected_proof_receipt_digests: receipt_entries,
+    expected_audit_digest: audit_sha,
+    required_targets: targets,
+  }
+  (prov, expected, [proof_res])
+}
+
+///|
+test "scr023_valid_release_provenance_passes_all_four_targets" {
+  let (prov, expected, proofs) = make_valid_release_fixture()
+  let res = validate_release_provenance(prov, expected, proofs)
+  assert_true(res.ok)
+  assert_eq(res.verified_targets.length(), 4)
+  assert_eq(res.rejections.length(), 0)
+  assert_eq(check_release_invalidation(prov, prov).length(), 0)
+}
+
+///|
+test "scr023_reject_reproducibility_attestation_input_corpus_proof_secret_and_budget_failures" {
+  let (prov, expected, proofs) = make_valid_release_fixture()
+
+  // 1. Altered build input (sources_digest or flags)
+  let bad_input : ReleaseProvenance = { ..prov, sources_digest: "altered_src" }
+  let r_in = validate_release_provenance(bad_input, expected, proofs)
+  assert_false(r_in.ok)
+  assert_true(has_rel_rej(r_in, BuildInputChanged))
+  assert_true(check_release_invalidation(prov, bad_input).contains(BuildInputChanged))
+
+  // 2. Altered test corpus digest
+  let bad_corpus : ReleaseProvenance = {
+    ..prov,
+    test_corpus_digests: [{ name: "kat_vectors_v1", sha256: "mutated" }],
+  }
+  let r_corp = validate_release_provenance(bad_corpus, expected, proofs)
+  assert_false(r_corp.ok)
+  assert_true(has_rel_rej(r_corp, TestCorpusChanged))
+  assert_true(
+    check_release_invalidation(prov, bad_corpus).contains(TestCorpusChanged),
+  )
+
+  // 3. Reproducibility mismatch (build1 != build2)
+  let bad_arts = prov.target_artifacts.copy()
+  bad_arts[1] = { ..bad_arts[1], build2_unsigned_digest: "w222_diverged" }
+  let bad_repro : ReleaseProvenance = { ..prov, target_artifacts: bad_arts }
+  let r_rep = validate_release_provenance(bad_repro, expected, proofs)
+  assert_false(r_rep.ok)
+  assert_true(has_rel_rej(r_rep, ReproducibilityMismatch))
+  assert_true(
+    check_release_invalidation(prov, bad_repro).contains(ReproducibilityMismatch),
+  )
+
+  // 4. Signed attestation digest mismatch and invalid signature
+  let bad_atts = prov.attestations.copy()
+  bad_atts[0] = {
+    ..bad_atts[0],
+    attested_artifact_digest: "wrong_digest",
+    signature_verified: false,
+  }
+  let bad_att_prov : ReleaseProvenance = { ..prov, attestations: bad_atts }
+  let r_att = validate_release_provenance(bad_att_prov, expected, proofs)
+  assert_false(r_att.ok)
+  assert_true(has_rel_rej(r_att, AttestationMissingOrDigestMismatch))
+  assert_true(has_rel_rej(r_att, AttestationSignatureInvalid))
+
+  // 5. Failing or changed proof receipt invalidates release
+  let failed_proofs : Array[ProofValidationResult] = [
+    { ..proofs[0], ok: false },
+  ]
+  let r_pr = validate_release_provenance(prov, expected, failed_proofs)
+  assert_false(r_pr.ok)
+  assert_true(has_rel_rej(r_pr, ProofReceiptChangedOrMissing))
+
+  // 6. Secret-ops evidence incomplete or audit record altered
+  let bad_sec : ReleaseProvenance = {
+    ..prov,
+    secret_ops: {
+      ..prov.secret_ops,
+      timing_evidence_passed: false,
+      independent_audit_digest: "changed_audit",
+    },
+  }
+  let r_sec = validate_release_provenance(bad_sec, expected, proofs)
+  assert_false(r_sec.ok)
+  assert_true(has_rel_rej(r_sec, SecretOpsEvidenceIncomplete))
+  assert_true(has_rel_rej(r_sec, AuditRecordChanged))
+  assert_true(
+    check_release_invalidation(prov, bad_sec).contains(AuditRecordChanged),
+  )
+
+  // 7. Missing threat model / non-positive parser budget
+  let bad_budget : ReleaseProvenance = {
+    ..prov,
+    budget: { ..prov.budget, max_nesting_depth: 0, threat_model_digest: "" },
+  }
+  let r_bud = validate_release_provenance(bad_budget, expected, proofs)
+  assert_false(r_bud.ok)
+  assert_true(has_rel_rej(r_bud, MissingThreatModelOrParserBudget))
+}

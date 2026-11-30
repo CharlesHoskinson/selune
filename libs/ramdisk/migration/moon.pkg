@@ -1,0 +1,8 @@
+pkgtype(kind: "library")
+
+supported_targets = "native"
+
+import {
+  "hoskinson/agentic_ramdisk/authority_contracts" @contracts,
+  "moonbitlang/core/encoding/utf8",
+}

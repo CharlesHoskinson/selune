@@ -1,12 +1,18 @@
 ///|
 test "crypto_types: suite tags, error codes, digest32, key policy, and strict proof receipt" {
-  assert_eq(CryptoSuite::from_wire_tag(CryptoSuite::Ed25519Pure.wire_tag()), Some(Ed25519Pure))
+  assert_eq(
+    CryptoSuite::from_wire_tag(CryptoSuite::Ed25519Pure.wire_tag()),
+    Some(Ed25519Pure),
+  )
   assert_eq(CryptoSuite::from_wire_tag(99), None)
   assert_eq(ProtocolErrorCode::Ok.code(), 0)
   assert_eq(ProtocolErrorCode::OutOfGas.code(), 3001)
 
   let z = Digest32::zero()
-  assert_eq(z.to_hex(), "0000000000000000000000000000000000000000000000000000000000000000")
+  assert_eq(
+    z.to_hex(),
+    "0000000000000000000000000000000000000000000000000000000000000000",
+  )
   assert_eq(Digest32::from_bytes(z.to_bytes()), Some(z))
   assert_eq(Digest32::from_bytes(b"short"), None)
 
@@ -20,7 +26,7 @@ test "crypto_types: suite tags, error codes, digest32, key policy, and strict pr
   }
   assert_true(pol.allows(Sign))
   assert_false(pol.allows(Seal))
-  let revoked_pol = { ..pol, revoked: true }
+  let revoked_pol = { ..pol, revoked: true, }
   assert_false(revoked_pol.allows(Sign))
 
   let empty_rcpt : ProofReceipt = {
@@ -51,7 +57,7 @@ test "crypto_types: suite tags, error codes, digest32, key policy, and strict pr
   assert_true(good_rcpt.is_strictly_proved(MachineInt, "cand1"))
   // Reject default unbounded prelude as evidence for machine-int policy
   assert_false(
-    { ..good_rcpt, prelude: DefaultUnbounded }.is_strictly_proved(
+    { ..good_rcpt, prelude: DefaultUnbounded, }.is_strictly_proved(
       MachineInt,
       "cand1",
     ),

@@ -1,0 +1,346 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_crypto_custody"
+
+import {
+  "hoskinson/agentic_crypto_types",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn admit_colocation(ColocationProfile) -> Unit raise CustodyError
+
+pub fn compute_intent_digest(String, Bytes) -> @agentic_crypto_types.Digest32
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub suberror CustodyError {
+  CustodyRejected(code~ : @agentic_crypto_types.ProtocolErrorCode, key_id~ : String, request_id~ : String, reason~ : String)
+}
+pub fn CustodyError::error_code(Self) -> @agentic_crypto_types.ProtocolErrorCode
+pub fn CustodyError::safe_summary(Self) -> String
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct AuditEvent {
+  seq : Int32
+  provider_id : String
+  action : String
+  key_id : String
+  key_epoch : Int64
+  request_id : String
+  outcome_code : @agentic_crypto_types.ProtocolErrorCode
+  detail : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ColocationProfile {
+  hardware_id : String
+  provider_id : String
+  concurrent_leakage_checked : Bool
+  availability_checked : Bool
+  evidence_digest : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CustodyCapability {
+  SoftwareKeyUse
+  Fido2Authorization(Fido2UserAuth)
+  HsmSigning(HsmSigningCapability)
+  EnclaveAttested(EnclaveAttestation)
+}
+
+pub struct CustodyJournal {
+  // private fields
+}
+pub fn CustodyJournal::deserialize(String) -> Self raise CustodyError
+pub fn CustodyJournal::entries(Self) -> Array[JournalRecord]
+pub fn CustodyJournal::entry_count(Self) -> Int32
+pub fn CustodyJournal::has_unresolved_for_key_epoch(Self, String, Int64) -> Bool
+pub fn CustodyJournal::is_nonce_reserved(Self, String, @agentic_crypto_types.NonceIdentity) -> Bool
+pub fn CustodyJournal::lookup_key_meta(Self, String) -> PersistedKeyMeta?
+pub fn CustodyJournal::lookup_request(Self, String) -> JournalRecord?
+pub fn CustodyJournal::mark_rejected(Self, String, @agentic_crypto_types.ProtocolErrorCode, Bool) -> JournalRecord raise CustodyError
+pub fn CustodyJournal::mark_resolved(Self, String, @agentic_crypto_types.Digest32) -> JournalRecord raise CustodyError
+pub fn CustodyJournal::mark_unresolved(Self, String, String) -> JournalRecord raise CustodyError
+pub fn CustodyJournal::new() -> Self
+pub fn CustodyJournal::promote_pending_to_unresolved(Self) -> Int32
+pub fn CustodyJournal::reconcile_unresolved(Self, String, ReconciliationDecision, ReconciliationAuthority) -> JournalRecord raise CustodyError
+pub fn CustodyJournal::record_pending(Self, @agentic_crypto_types.RequestIdentity, @agentic_crypto_types.KeyOperation, @agentic_crypto_types.NonceIdentity?, String, Int64, String) -> Unit raise CustodyError
+pub fn CustodyJournal::reserved_nonce_count(Self) -> Int32
+pub fn CustodyJournal::seq(Self) -> Int64
+pub fn CustodyJournal::serialize(Self) -> String
+pub fn CustodyJournal::unresolved_count(Self) -> Int32
+pub fn CustodyJournal::upsert_key_meta(Self, String, String, Int64, Bool) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EnclaveAttestation {
+  enclave_measurement : @agentic_crypto_types.Digest32
+  signer_measurement : @agentic_crypto_types.Digest32
+  nonce_digest : @agentic_crypto_types.Digest32
+  quote_version : Int32
+  verified : Bool
+}
+
+pub struct ExclusiveShareRegistry {
+  // private fields
+}
+pub fn ExclusiveShareRegistry::claim_exclusive_share(Self, String, Int64, String, Int64, Int64) -> Unit raise CustodyError
+pub fn ExclusiveShareRegistry::new() -> Self
+pub fn ExclusiveShareRegistry::verify_exclusive_share(Self, String, Int64, String, Int64, String, String) -> Unit raise CustodyError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Fido2UserAuth {
+  rp_id : String
+  credential_id : String
+  user_presence : Bool
+  user_verification : Bool
+  auth_counter : Int64
+  challenge_digest : @agentic_crypto_types.Digest32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HsmSigningCapability {
+  token_label : String
+  slot_id : Int32
+  mechanism : Pkcs11Mechanism
+  session_epoch : Int64
+  authenticated : Bool
+}
+
+pub struct IsolatedCapacityScheduler {
+  // private fields
+}
+pub fn IsolatedCapacityScheduler::complete_public_work(Self, String) -> Unit
+pub fn IsolatedCapacityScheduler::hold_unresolved_secret_slot(Self, String) -> Unit
+pub fn IsolatedCapacityScheduler::metrics(Self) -> SecretPoolMetrics
+pub fn IsolatedCapacityScheduler::new(Int32, Int32, Int32, Int32) -> Self raise CustodyError
+pub fn IsolatedCapacityScheduler::release_secret_slot(Self) -> Unit
+pub fn IsolatedCapacityScheduler::release_unresolved_secret_slot(Self, String) -> Unit
+pub fn IsolatedCapacityScheduler::reserve_secret_slot(Self, String) -> Unit raise CustodyError
+pub fn IsolatedCapacityScheduler::retry_public_work(Self, String) -> Unit raise CustodyError
+pub fn IsolatedCapacityScheduler::secret_available_capacity(Self) -> Int32
+pub fn IsolatedCapacityScheduler::submit_public_work(Self, String) -> Unit raise CustodyError
+pub fn IsolatedCapacityScheduler::sync_unresolved_from_journal(Self, CustodyJournal) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) struct JournalRecord {
+  identity : @agentic_crypto_types.RequestIdentity
+  op : @agentic_crypto_types.KeyOperation
+  nonce : @agentic_crypto_types.NonceIdentity?
+  physical_key_hex : String
+  outcome : @agentic_crypto_types.ProviderOutcome
+  holder_epoch : Int64
+  provider_id : String
+  dispatched : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct KeyCustodyPolicy {
+  policy : @agentic_crypto_types.KeyPolicy
+  purpose : KeyPurpose
+  key_version : Int32
+  required_capability : RequiredCapabilityKind
+  recovery_policy : RecoveryPolicy
+  exclusive_share_epoch : Bool
+}
+
+pub struct KeyHandle {
+  // private fields
+}
+pub fn KeyHandle::key_epoch(Self) -> Int64
+pub fn KeyHandle::key_id(Self) -> String
+pub fn KeyHandle::provider_id(Self) -> String
+pub fn KeyHandle::redacted_label(Self) -> String
+
+pub struct KeyImportEnvelope {
+  // private fields
+}
+pub fn KeyImportEnvelope::seal_for_import(KeyCustodyPolicy, Bytes) -> Self raise CustodyError
+
+pub struct KeyProvider {
+  // private fields
+}
+pub fn KeyProvider::audit_log(Self) -> Array[AuditEvent]
+pub fn KeyProvider::close_handle(Self, KeyHandle) -> Unit raise CustodyError
+pub fn KeyProvider::create_key(Self, KeyCustodyPolicy, Bytes) -> KeyHandle raise CustodyError
+pub fn KeyProvider::execute_operation(Self, KeyHandle, @agentic_crypto_types.RequestIdentity, @agentic_crypto_types.KeyOperation, Bytes, CustodyCapability, nonce? : @agentic_crypto_types.NonceIdentity?, holder_epoch? : Int64, share_registry? : ExclusiveShareRegistry?, scheduler? : IsolatedCapacityScheduler?) -> OperationResult raise CustodyError
+pub fn KeyProvider::export_journal_snapshot(Self) -> String
+pub fn KeyProvider::import_key_material(Self, ProviderImportAuthority, KeyImportEnvelope) -> KeyHandle raise CustodyError
+pub fn KeyProvider::journal_seq(Self) -> Int64
+pub fn KeyProvider::lookup_journal_request(Self, String) -> JournalRecord?
+pub fn KeyProvider::new_pkcs11(String, String, Pkcs11Profile) -> Self raise CustodyError
+pub fn KeyProvider::new_software(String, String) -> Self raise CustodyError
+pub fn KeyProvider::physical_key_id(Self, KeyHandle) -> String raise CustodyError
+pub fn KeyProvider::pkcs11_login(Self, Bool) -> Unit raise CustodyError
+pub fn KeyProvider::pkcs11_logout(Self) -> Unit
+pub fn KeyProvider::provider_id(Self) -> String
+pub fn KeyProvider::reconcile_unresolved(Self, String, ReconciliationDecision, ReconciliationAuthority, scheduler? : IsolatedCapacityScheduler?) -> JournalRecord raise CustodyError
+pub fn KeyProvider::request_export(Self, KeyHandle) -> Bytes raise CustodyError
+pub fn KeyProvider::restore_from_journal(String, String, ProviderBackendKind, String) -> Self raise CustodyError
+pub fn KeyProvider::revoke_key(Self, KeyHandle) -> Unit raise CustodyError
+pub fn KeyProvider::rotate_key(Self, KeyHandle, Bytes) -> KeyHandle raise CustodyError
+pub fn KeyProvider::session_state(Self) -> ProviderSessionState
+pub fn KeyProvider::set_fault_mode(Self, ProviderFaultMode) -> Unit
+pub fn KeyProvider::set_session_state(Self, ProviderSessionState) -> Unit
+pub fn KeyProvider::signer_instance_id(Self) -> String
+pub fn KeyProvider::sync_unresolved_reservations(Self, IsolatedCapacityScheduler) -> Unit
+pub fn KeyProvider::trust_profile(Self) -> ProviderTrustProfile
+pub fn KeyProvider::unresolved_count(Self) -> Int32
+pub fn KeyProvider::verify_operation_output(Self, KeyHandle, @agentic_crypto_types.KeyOperation, @agentic_crypto_types.KeyOperation, Bytes, @agentic_crypto_types.NonceIdentity?, OperationResult) -> Bool raise CustodyError
+
+#derive(Eq, @debug.Debug)
+pub(all) enum KeyPurpose {
+  NodeIdentitySign
+  ArtifactSeal
+  KeyWrap
+  ThresholdShare
+  SessionAuth
+  DerivationRoot
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OperationResult {
+  output_digest : @agentic_crypto_types.Digest32
+  payload : Bytes
+  key_epoch : Int64
+  provider_id : String
+  mechanism_tag : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PersistedKeyMeta {
+  key_id : String
+  physical_key_hex : String
+  current_epoch : Int64
+  revoked : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Pkcs11Mechanism {
+  CkmEddsa
+  CkmSha256Hmac
+  CkmChacha20Poly1305
+  CkmAesKeyWrapPad
+}
+pub fn Pkcs11Mechanism::label(Self) -> String
+pub fn Pkcs11Mechanism::matches_suite(Self, @agentic_crypto_types.CryptoSuite) -> Bool
+pub fn Pkcs11Mechanism::mechanism_id(Self) -> UInt32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Pkcs11Profile {
+  slot_id : Int32
+  token_label : String
+  mechanism : Pkcs11Mechanism
+  cka_sensitive : Bool
+  cka_extractable : Bool
+  cka_token : Bool
+}
+pub fn Pkcs11Profile::default_eddsa(Int32, String) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProviderBackendKind {
+  SoftwareVault
+  Pkcs11Token(Pkcs11Profile)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProviderFaultMode {
+  NoFault
+  PreDispatchUnavailable(String)
+  PostDispatchTimeout(String)
+  PostDispatchSessionLost(String)
+}
+
+pub struct ProviderImportAuthority {
+  // private fields
+}
+pub fn ProviderImportAuthority::authority_label(Self) -> String
+pub fn ProviderImportAuthority::issue(String, String) -> Self raise CustodyError
+pub fn ProviderImportAuthority::provider_id(Self) -> String
+
+pub struct ProviderRegistry {
+  // private fields
+}
+pub fn ProviderRegistry::count(Self) -> Int32
+pub fn ProviderRegistry::new() -> Self
+pub fn ProviderRegistry::register(Self, String, ProviderBackendKind) -> Unit raise CustodyError
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProviderSessionState {
+  Online
+  LoggedOut
+  Unavailable(String)
+  SessionFailed(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProviderTrustProfile {
+  provider_id : String
+  backend : ProviderBackendKind
+  secret_residency : String
+  attestation_trust_root : String
+  non_exportable_enforced : Bool
+  durable_journal_required : Bool
+  zeroization_claim : String
+  timing_side_channel_claim : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PublicJobState {
+  job_id : String
+  retries_used : Int32
+  active : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReconciliationAuthority {
+  operator_id : String
+  fresh_recall_epoch : Int64
+  reason : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReconciliationDecision {
+  ConfirmResolved(@agentic_crypto_types.Digest32)
+  ConfirmAborted(@agentic_crypto_types.ProtocolErrorCode)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RecoveryPolicy {
+  RefuseAutomaticRedispatch
+  RequireOperatorReconciliation
+  RequireFreshRecallAfterFencing
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RequiredCapabilityKind {
+  AnyAuthorized
+  RequireFido2UserAuth
+  RequireHsmSigning
+  RequireEnclaveAttestation
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReservedNonceRecord {
+  key_id : String
+  physical_key_hex : String
+  key_epoch : Int64
+  nonce_hex : String
+  request_id : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SecretPoolMetrics {
+  secret_max_capacity : Int32
+  secret_active_inflight : Int32
+  secret_held_unresolved : Int32
+  secret_available : Int32
+  public_max_queue : Int32
+  public_queued_or_active : Int32
+  public_retries_consumed : Int32
+  public_saturated : Bool
+}
+
+// Type aliases
+
+// Traits

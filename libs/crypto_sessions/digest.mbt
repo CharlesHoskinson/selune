@@ -1,0 +1,591 @@
+///|
+/// Pure portable FIPS 180-4 SHA-256 and canonical length-prefixed transcript
+/// hashing across all 4 targets (`native`, `wasm`, `wasm-gc`, `js`).
+
+///|
+let sha256_k : FixedArray[UInt32] = [
+  0x428a2f98U, 0x71374491U, 0xb5c0fbcfU, 0xe9b5dba5U, 0x3956c25bU, 0x59f111f1U, 0x923f82a4U,
+  0xab1c5ed5U, 0xd807aa98U, 0x12835b01U, 0x243185beU, 0x550c7dc3U, 0x72be5d74U, 0x80deb1feU,
+  0x9bdc06a7U, 0xc19bf174U, 0xe49b69c1U, 0xefbe4786U, 0x0fc19dc6U, 0x240ca1ccU, 0x2de92c6fU,
+  0x4a7484aaU, 0x5cb0a9dcU, 0x76f988daU, 0x983e5152U, 0xa831c66dU, 0xb00327c8U, 0xbf597fc7U,
+  0xc6e00bf3U, 0xd5a79147U, 0x06ca6351U, 0x14292967U, 0x27b70a85U, 0x2e1b2138U, 0x4d2c6dfcU,
+  0x53380d13U, 0x650a7354U, 0x766a0abbU, 0x81c2c92eU, 0x92722c85U, 0xa2bfe8a1U, 0xa81a664bU,
+  0xc24b8b70U, 0xc76c51a3U, 0xd192e819U, 0xd6990624U, 0xf40e3585U, 0x106aa070U, 0x19a4c116U,
+  0x1e376c08U, 0x2748774cU, 0x34b0bcb5U, 0x391c0cb3U, 0x4ed8aa4aU, 0x5b9cca4fU, 0x682e6ff3U,
+  0x748f82eeU, 0x78a5636fU, 0x84c87814U, 0x8cc70208U, 0x90befffaU, 0xa4506cebU, 0xbef9a3f7U,
+  0xc67178f2U,
+]
+
+///|
+fn rotr32(x : UInt32, n : Int32) -> UInt32 {
+  (x >> n) | (x << (32 - n))
+}
+
+///|
+/// Pure portable FIPS 180-4 SHA-256 over arbitrary bytes.
+pub fn sha256_bytes(data : Array[Byte]) -> @ct.Digest32 {
+  let msg_len = data.length()
+  let bit_len = msg_len.to_uint64() * 8UL
+  let rem = (msg_len + 9) % 64
+  let pad_zeros = if rem == 0 { 0 } else { 64 - rem }
+  let total_len = msg_len + 1 + pad_zeros + 8
+  let buf = FixedArray::make(total_len, b'\x00')
+  for i = 0; i < msg_len; i = i + 1 {
+    buf[i] = data[i]
+  }
+  buf[msg_len] = b'\x80'
+  for i = 0; i < 8; i = i + 1 {
+    let shift = (7 - i) * 8
+    buf[total_len - 8 + i] = ((bit_len >> shift) & 0xFFUL).to_byte()
+  }
+
+  let mut h0 : UInt32 = 0x6a09e667U
+  let mut h1 : UInt32 = 0xbb67ae85U
+  let mut h2 : UInt32 = 0x3c6ef372U
+  let mut h3 : UInt32 = 0xa54ff53aU
+  let mut h4 : UInt32 = 0x510e527fU
+  let mut h5 : UInt32 = 0x9b05688cU
+  let mut h6 : UInt32 = 0x1f83d9abU
+  let mut h7 : UInt32 = 0x5be0cd19U
+
+  let w = FixedArray::make(64, 0U)
+  let mut offset = 0
+  while offset < total_len {
+    for i = 0; i < 16; i = i + 1 {
+      let idx = offset + i * 4
+      w[i] = (buf[idx].to_uint() << 24) |
+        (buf[idx + 1].to_uint() << 16) |
+        (buf[idx + 2].to_uint() << 8) |
+        buf[idx + 3].to_uint()
+    }
+    for i = 16; i < 64; i = i + 1 {
+      let s0 = rotr32(w[i - 15], 7) ^ rotr32(w[i - 15], 18) ^ (w[i - 15] >> 3)
+      let s1 = rotr32(w[i - 2], 17) ^ rotr32(w[i - 2], 19) ^ (w[i - 2] >> 10)
+      w[i] = w[i - 16] + s0 + w[i - 7] + s1
+    }
+
+    let mut a = h0
+    let mut b = h1
+    let mut c = h2
+    let mut d = h3
+    let mut e = h4
+    let mut f = h5
+    let mut g = h6
+    let mut h = h7
+
+    for i = 0; i < 64; i = i + 1 {
+      let s1 = rotr32(e, 6) ^ rotr32(e, 11) ^ rotr32(e, 25)
+      let ch = (e & f) ^ (e.lnot() & g)
+      let temp1 = h + s1 + ch + sha256_k[i] + w[i]
+      let s0 = rotr32(a, 2) ^ rotr32(a, 13) ^ rotr32(a, 22)
+      let maj = (a & b) ^ (a & c) ^ (b & c)
+      let temp2 = s0 + maj
+
+      h = g
+      g = f
+      f = e
+      e = d + temp1
+      d = c
+      c = b
+      b = a
+      a = temp1 + temp2
+    }
+
+    h0 = h0 + a
+    h1 = h1 + b
+    h2 = h2 + c
+    h3 = h3 + d
+    h4 = h4 + e
+    h5 = h5 + f
+    h6 = h6 + g
+    h7 = h7 + h
+    offset = offset + 64
+  }
+
+  let out = FixedArray::make(32, b'\x00')
+  let hs : FixedArray[UInt32] = [h0, h1, h2, h3, h4, h5, h6, h7]
+  for i = 0; i < 8; i = i + 1 {
+    let v = hs[i]
+    out[i * 4] = ((v >> 24) & 0xFFU).to_byte()
+    out[i * 4 + 1] = ((v >> 16) & 0xFFU).to_byte()
+    out[i * 4 + 2] = ((v >> 8) & 0xFFU).to_byte()
+    out[i * 4 + 3] = (v & 0xFFU).to_byte()
+  }
+  @ct.Digest32::from_fixed(out).unwrap()
+}
+
+///|
+/// Deterministic UTF-8 byte encoding of a MoonBit string.
+pub fn utf8_bytes(s : String) -> Array[Byte] {
+  let out : Array[Byte] = []
+  for ch in s {
+    let cp = ch.to_int()
+    if cp <= 0x7F {
+      out.push(cp.to_byte())
+    } else if cp <= 0x7FF {
+      out.push((0xC0 | (cp >> 6)).to_byte())
+      out.push((0x80 | (cp & 0x3F)).to_byte())
+    } else if cp <= 0xFFFF {
+      out.push((0xE0 | (cp >> 12)).to_byte())
+      out.push((0x80 | ((cp >> 6) & 0x3F)).to_byte())
+      out.push((0x80 | (cp & 0x3F)).to_byte())
+    } else {
+      out.push((0xF0 | (cp >> 18)).to_byte())
+      out.push((0x80 | ((cp >> 12) & 0x3F)).to_byte())
+      out.push((0x80 | ((cp >> 6) & 0x3F)).to_byte())
+      out.push((0x80 | (cp & 0x3F)).to_byte())
+    }
+  }
+  out
+}
+
+///|
+pub fn sha256_utf8(text : String) -> @ct.Digest32 {
+  sha256_bytes(utf8_bytes(text))
+}
+
+///|
+fn push_u32_be(buf : Array[Byte], v : Int32) -> Unit {
+  let u = v.reinterpret_as_uint()
+  buf.push(((u >> 24) & 0xFFU).to_byte())
+  buf.push(((u >> 16) & 0xFFU).to_byte())
+  buf.push(((u >> 8) & 0xFFU).to_byte())
+  buf.push((u & 0xFFU).to_byte())
+}
+
+///|
+fn push_i64_be(buf : Array[Byte], v : Int64) -> Unit {
+  let u = v.reinterpret_as_uint64()
+  for i = 0; i < 8; i = i + 1 {
+    let shift = (7 - i) * 8
+    buf.push(((u >> shift) & 0xFFUL).to_byte())
+  }
+}
+
+///|
+fn push_str(buf : Array[Byte], s : String) -> Unit {
+  let raw = utf8_bytes(s)
+  push_u32_be(buf, raw.length())
+  for b in raw {
+    buf.push(b)
+  }
+}
+
+///|
+fn push_digest32(buf : Array[Byte], d : @ct.Digest32) -> Unit {
+  let raw = d.to_bytes()
+  for i = 0; i < raw.length(); i = i + 1 {
+    buf.push(raw[i])
+  }
+}
+
+///|
+fn push_header(buf : Array[Byte], hdr : @ct.TranscriptHeader) -> Unit {
+  push_str(buf, hdr.protocol_id)
+  push_u32_be(buf, hdr.version)
+  push_u32_be(buf, hdr.suite.wire_tag())
+  push_str(buf, hdr.role)
+  push_str(buf, hdr.message_type)
+}
+
+///|
+fn push_route(buf : Array[Byte], route : MessageRoute) -> Unit {
+  push_str(buf, route.sender)
+  push_str(buf, route.sender_role.wire_name())
+  push_str(buf, route.recipient)
+  push_str(buf, route.recipient_role.wire_name())
+}
+
+///|
+fn push_binding(buf : Array[Byte], binding : StepBinding) -> Unit {
+  push_u32_be(buf, binding.suite.wire_tag())
+  push_str(buf, binding.session_id)
+  push_u32_be(buf, binding.attempt_id)
+  push_u32_be(buf, binding.round)
+  push_str(buf, binding.role.wire_name())
+  push_route(buf, binding.route)
+  push_digest32(buf, binding.transcript_digest)
+  push_str(buf, binding.commitment)
+}
+
+///|
+fn push_context(buf : Array[Byte], ctx : SigningContext) -> Unit {
+  push_str(buf, ctx.profile_name)
+  push_str(buf, ctx.protocol_id)
+  push_u32_be(buf, ctx.protocol_version)
+  push_u32_be(buf, ctx.suite.wire_tag())
+  push_str(buf, ctx.session_id)
+  push_u32_be(buf, ctx.attempt_id)
+  push_str(buf, ctx.signer_id)
+  push_str(buf, ctx.coordinator_id)
+  push_str(buf, ctx.role.wire_name())
+  push_digest32(buf, ctx.message_digest)
+  push_u32_be(buf, ctx.roster.length())
+  for participant in ctx.roster {
+    push_str(buf, participant)
+  }
+  push_u32_be(buf, ctx.threshold)
+  push_digest32(buf, ctx.transcript_digest)
+}
+
+///|
+fn push_nonce(buf : Array[Byte], nonce : @ct.NonceIdentity) -> Unit {
+  push_str(buf, nonce.key_id)
+  push_i64_be(buf, nonce.key_epoch)
+  push_str(buf, nonce.nonce_hex)
+}
+
+///|
+/// Strictly injective length-prefixed canonical key for `@ct.NonceIdentity`.
+pub fn nonce_canonical_key(nonce : @ct.NonceIdentity) -> String {
+  let sb = StringBuilder(capacity=64)
+  sb.write_string(nonce.key_id.length().to_string())
+  sb.write_char(':')
+  sb.write_string(nonce.key_id)
+  sb.write_char('|')
+  sb.write_string(nonce.key_epoch.to_string())
+  sb.write_char('|')
+  sb.write_string(nonce.nonce_hex.length().to_string())
+  sb.write_char(':')
+  sb.write_string(nonce.nonce_hex)
+  sb.to_string()
+}
+
+///|
+/// Strictly injective canonical key for `(key_id, key_epoch)` policy lookup.
+pub fn policy_canonical_key(key_id : String, key_epoch : Int64) -> String {
+  let sb = StringBuilder(capacity=48)
+  sb.write_string(key_id.length().to_string())
+  sb.write_char(':')
+  sb.write_string(key_id)
+  sb.write_char('|')
+  sb.write_string(key_epoch.to_string())
+  sb.to_string()
+}
+
+///|
+/// Strictly injective canonical key for `(session_id, attempt_id)` routing in `SessionHub`.
+pub fn session_attempt_key(session_id : String, attempt_id : Int32) -> String {
+  let sb = StringBuilder(capacity=48)
+  sb.write_string(session_id.length().to_string())
+  sb.write_char(':')
+  sb.write_string(session_id)
+  sb.write_char('|')
+  sb.write_string(attempt_id.to_string())
+  sb.to_string()
+}
+
+///|
+/// Pure UTF-8 byte-order lexicographical comparison (identical to Unicode scalar
+/// value order and independent of MoonBit's default shortlex `String::compare`).
+pub fn lexical_compare_str(a : String, b : String) -> Int32 {
+  let ba = utf8_bytes(a)
+  let bb = utf8_bytes(b)
+  let min_len = if ba.length() < bb.length() {
+    ba.length()
+  } else {
+    bb.length()
+  }
+  for i = 0; i < min_len; i = i + 1 {
+    let x = ba[i].to_int()
+    let y = bb[i].to_int()
+    if x < y {
+      return -1
+    }
+    if x > y {
+      return 1
+    }
+  }
+  if ba.length() < bb.length() {
+    -1
+  } else if ba.length() > bb.length() {
+    1
+  } else {
+    0
+  }
+}
+
+///|
+pub fn sort_strings_lex(arr : Array[String]) -> Unit {
+  arr.sort_by(lexical_compare_str)
+}
+
+///|
+/// Canonical sorted and deduplicated roster copy.
+pub fn canonicalize_roster(
+  roster : Array[String],
+) -> Array[String] raise SessionError {
+  if roster.is_empty() {
+    raise InvalidConfig("roster must be non-empty")
+  }
+  let sorted : Array[String] = []
+  for participant in roster {
+    if participant.length() == 0 {
+      raise InvalidConfig("roster participant id must be non-empty")
+    }
+    sorted.push(participant)
+  }
+  sort_strings_lex(sorted)
+  for i = 1; i < sorted.length(); i = i + 1 {
+    if sorted[i] == sorted[i - 1] {
+      raise InvalidConfig("duplicate roster member: " + sorted[i])
+    }
+  }
+  sorted
+}
+
+///|
+/// Computes the domain-separated Round 1 initial transcript digest (`SCR-037`).
+pub fn compute_initial_transcript_digest(
+  profile : ThresholdProfile,
+  session_id : String,
+  attempt_id : Int32,
+  coordinator_id : String,
+  canonical_roster : Array[String],
+  message_digest : @ct.Digest32,
+) -> @ct.Digest32 {
+  let buf : Array[Byte] = []
+  push_header(buf, {
+    protocol_id: profile.protocol_id,
+    version: profile.protocol_version,
+    suite: profile.suite,
+    role: "session",
+    message_type: "round1-init",
+  })
+  push_str(buf, profile.profile_name)
+  push_str(buf, session_id)
+  push_u32_be(buf, attempt_id)
+  push_str(buf, coordinator_id)
+  push_u32_be(buf, profile.threshold)
+  push_u32_be(buf, canonical_roster.length())
+  for participant in canonical_roster {
+    push_str(buf, participant)
+  }
+  push_digest32(buf, message_digest)
+  sha256_bytes(buf)
+}
+
+///|
+/// Derives a deterministic, domain-separated Round 1 commitment bound to context and physical nonce.
+pub fn derive_commitment(
+  context : SigningContext,
+  nonce : @ct.NonceIdentity,
+) -> String {
+  let buf : Array[Byte] = []
+  push_header(buf, {
+    protocol_id: context.protocol_id,
+    version: context.protocol_version,
+    suite: context.suite,
+    role: "signer",
+    message_type: "round1-commitment",
+  })
+  push_context(buf, context)
+  push_nonce(buf, nonce)
+  "cmt:" + sha256_bytes(buf).to_hex()
+}
+
+///|
+/// Computes the domain-separated Round 2 signing transcript digest over the locked active commitment set.
+pub fn compute_round2_transcript_digest(
+  context : SigningContext,
+  active_commitments : Array[ParticipantCommitment],
+) -> @ct.Digest32 {
+  let buf : Array[Byte] = []
+  push_header(buf, {
+    protocol_id: context.protocol_id,
+    version: context.protocol_version,
+    suite: context.suite,
+    role: "coordinator",
+    message_type: "round2-package",
+  })
+  push_str(buf, context.profile_name)
+  push_str(buf, context.session_id)
+  push_u32_be(buf, context.attempt_id)
+  push_str(buf, context.coordinator_id)
+  push_digest32(buf, context.message_digest)
+  push_digest32(buf, context.transcript_digest)
+  push_u32_be(buf, context.threshold)
+  push_u32_be(buf, context.roster.length())
+  for participant in context.roster {
+    push_str(buf, participant)
+  }
+  push_u32_be(buf, active_commitments.length())
+  for pc in active_commitments {
+    push_str(buf, pc.signer_id)
+    push_str(buf, pc.commitment)
+  }
+  sha256_bytes(buf)
+}
+
+///|
+pub fn derive_package_id(
+  session_id : String,
+  attempt_id : Int32,
+  signer_id : String,
+  round2_transcript_digest : @ct.Digest32,
+) -> String {
+  let buf : Array[Byte] = []
+  push_str(buf, "selune.pkg.v1")
+  push_str(buf, session_id)
+  push_u32_be(buf, attempt_id)
+  push_str(buf, signer_id)
+  push_digest32(buf, round2_transcript_digest)
+  "pkg:" + sha256_bytes(buf).to_hex()
+}
+
+///|
+pub fn derive_intent_digest(pkg : AuthenticatedPackage) -> @ct.Digest32 {
+  let buf : Array[Byte] = []
+  push_header(buf, {
+    protocol_id: pkg.context.protocol_id,
+    version: pkg.context.protocol_version,
+    suite: pkg.context.suite,
+    role: "provider",
+    message_type: "request-intent",
+  })
+  push_context(buf, pkg.context)
+  push_binding(buf, pkg.binding)
+  push_u32_be(buf, pkg.active_commitments.length())
+  for pc in pkg.active_commitments {
+    push_str(buf, pc.signer_id)
+    push_str(buf, pc.commitment)
+  }
+  push_str(buf, pkg.package_id)
+  sha256_bytes(buf)
+}
+
+///|
+pub fn derive_share_receipt(
+  nonce : @ct.NonceIdentity,
+  pkg : AuthenticatedPackage,
+) -> ShareReceipt {
+  let buf : Array[Byte] = []
+  push_header(buf, {
+    protocol_id: pkg.context.protocol_id,
+    version: pkg.context.protocol_version,
+    suite: pkg.context.suite,
+    role: "signer",
+    message_type: "round3-share",
+  })
+  push_nonce(buf, nonce)
+  push_context(buf, pkg.context)
+  push_binding(buf, pkg.binding)
+  push_str(buf, pkg.package_id)
+  let share_digest = sha256_bytes(buf)
+  let share_ref = "share:" + share_digest.to_hex()
+  let round3_binding : StepBinding = {
+    suite: pkg.context.suite,
+    session_id: pkg.context.session_id,
+    attempt_id: pkg.context.attempt_id,
+    round: 3,
+    role: Signer,
+    route: {
+      sender: pkg.context.signer_id,
+      sender_role: Signer,
+      recipient: pkg.context.coordinator_id,
+      recipient_role: Coordinator,
+    },
+    transcript_digest: pkg.binding.transcript_digest,
+    commitment: pkg.binding.commitment,
+  }
+  {
+    signer_id: pkg.context.signer_id,
+    package_id: pkg.package_id,
+    binding: round3_binding,
+    share_ref,
+    share_digest,
+  }
+}
+
+///|
+pub fn compute_threshold_signature_digest(
+  profile : ThresholdProfile,
+  session_id : String,
+  attempt_id : Int32,
+  round2_transcript_digest : @ct.Digest32,
+  sorted_shares : Array[ShareReceipt],
+) -> @ct.Digest32 {
+  let buf : Array[Byte] = []
+  push_header(buf, {
+    protocol_id: profile.protocol_id,
+    version: profile.protocol_version,
+    suite: profile.suite,
+    role: "coordinator",
+    message_type: "threshold-signature",
+  })
+  push_str(buf, profile.profile_name)
+  push_str(buf, session_id)
+  push_u32_be(buf, attempt_id)
+  push_digest32(buf, round2_transcript_digest)
+  push_u32_be(buf, sorted_shares.length())
+  for share in sorted_shares {
+    push_str(buf, share.signer_id)
+    push_str(buf, share.package_id)
+    push_binding(buf, share.binding)
+    push_str(buf, share.share_ref)
+    push_digest32(buf, share.share_digest)
+  }
+  sha256_bytes(buf)
+}
+
+///|
+fn phase_tag(phase : NoncePhase) -> Int32 {
+  match phase {
+    Ready => 0
+    Reserved => 1
+    Committed => 2
+    Pending => 3
+    Spent => 4
+  }
+}
+
+///|
+/// Deterministic canonical digest of a durable `JournalSnapshot` (order-independent across all 4 targets).
+pub fn JournalSnapshot::digest(self : JournalSnapshot) -> @ct.Digest32 {
+  let buf : Array[Byte] = []
+  push_str(buf, "selune.journal.snapshot.v1")
+  push_u32_be(buf, self.version)
+  push_u32_be(buf, self.recovery_epoch)
+  push_u32_be(buf, self.snapshot_count)
+  push_i64_be(buf, self.work_units_used)
+  push_u32_be(buf, self.aliases.length())
+  for a in self.aliases {
+    push_str(buf, a.alias_name)
+    push_nonce(buf, a.nonce)
+  }
+  push_u32_be(buf, self.entries.length())
+  for e in self.entries {
+    push_nonce(buf, e.nonce)
+    push_context(buf, e.context)
+    push_str(buf, e.commitment)
+    push_u32_be(buf, phase_tag(e.phase))
+    push_u32_be(buf, e.reservations)
+    push_u32_be(buf, e.launches)
+    push_u32_be(buf, e.completions)
+    push_u32_be(buf, e.recovery_count)
+    match e.accepted {
+      Some(pkg) => {
+        push_u32_be(buf, 1)
+        push_str(buf, pkg.package_id)
+        push_digest32(buf, derive_intent_digest(pkg))
+      }
+      None => push_u32_be(buf, 0)
+    }
+    match e.completed_package_id {
+      Some(cid) => {
+        push_u32_be(buf, 1)
+        push_str(buf, cid)
+      }
+      None => push_u32_be(buf, 0)
+    }
+    match e.share_receipt {
+      Some(rcpt) => {
+        push_u32_be(buf, 1)
+        push_str(buf, rcpt.share_ref)
+        push_digest32(buf, rcpt.share_digest)
+      }
+      None => push_u32_be(buf, 0)
+    }
+  }
+  sha256_bytes(buf)
+}

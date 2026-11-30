@@ -1,0 +1,9 @@
+pkgtype(kind: "library")
+
+import {
+  "hoskinson/agentic_crypto_types" @ct,
+}
+
+import {
+  "hoskinson/agentic_crypto_types" @ct,
+} for "test"
