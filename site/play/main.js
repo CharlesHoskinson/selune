@@ -2202,9 +2202,21 @@ function getInputDebugInfo() {
   };
 }
 
+function getFrameBudgetTrace() {
+  if (typeof mbt.mc_host_frame_budget_trace === "function") {
+    try {
+      return JSON.parse(mbt.mc_host_frame_budget_trace());
+    } catch {
+      return { frameDomMsHundredths: [], sliceTrace: [] };
+    }
+  }
+  return { frameDomMsHundredths: [], sliceTrace: [] };
+}
+
 function registerDebugReadonly() {
   // Pure read-only telemetry snapshot; zero production fault/mutation hooks exist (`SOL-R1-07`).
   window.__selunecraftInputDebug = getInputDebugInfo;
+  window.__selunecraftFrameBudgetTrace = getFrameBudgetTrace;
 }
 
 function bootstrap() {

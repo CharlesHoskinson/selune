@@ -261,6 +261,8 @@ pub fn mc_gear_shader(String) -> String
 
 pub fn mc_held_gear_id() -> Int32
 
+pub fn mc_host_frame_budget_trace() -> String
+
 pub fn mc_host_report_frame_dom(Int32, Double, Double) -> Unit
 
 pub fn mc_host_report_frame_dom_ms(Double) -> Unit

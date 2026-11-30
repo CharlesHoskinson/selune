@@ -56,15 +56,17 @@ fn World::place_ore_vein(
 }
 
 ///|
-/// Populate all 4 ore bands deterministically from `self.seed`.
-fn World::generate_ores(self : World) -> Unit {
-  let rng = Xorshift64::new(self.seed ^ 0x0AE500010AE50002UL)
-  // Coal: y 5..40, abundant clusters of 4..8
-  self.place_ore_vein(rng, BLOCK_COAL_ORE, 5, 40, 4, 8, 220)
-  // Iron: y 4..28, clusters of 3..6
-  self.place_ore_vein(rng, BLOCK_IRON_ORE, 4, 28, 3, 6, 150)
-  // Moonsteel: y 2..14, clusters of 2..5
-  self.place_ore_vein(rng, BLOCK_MOONSTEEL_ORE, 2, 14, 2, 5, 90)
-  // Tears Crystal: y 1..10, clusters of 1..4 (strictly bounded to 1..4!)
-  self.place_ore_vein(rng, BLOCK_TEARS_CRYSTAL, 1, 10, 1, 4, 48)
+/// Populate one deterministic ore band (`0=Coal, 1=Iron, 2=Moonsteel, 3=Tears Crystal`)
+/// from `rng` so `WorldGenStepper` can execute each band as a bounded work unit.
+fn World::generate_ores_band(
+  self : World,
+  rng : Xorshift64,
+  band : Int,
+) -> Unit {
+  match band {
+    0 => self.place_ore_vein(rng, BLOCK_COAL_ORE, 5, 40, 4, 8, 220)
+    1 => self.place_ore_vein(rng, BLOCK_IRON_ORE, 4, 28, 3, 6, 150)
+    2 => self.place_ore_vein(rng, BLOCK_MOONSTEEL_ORE, 2, 14, 2, 5, 90)
+    _ => self.place_ore_vein(rng, BLOCK_TEARS_CRYSTAL, 1, 10, 1, 4, 48)
+  }
 }

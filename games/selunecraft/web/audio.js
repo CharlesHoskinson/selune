@@ -1670,9 +1670,6 @@ export class SoundMixer {
       if (activeStillPlaying) {
         this._ostStandbyFailedTrackId = trackId;
         this._ostStandbyError = `${tag}:${trackId}: ${err?.name || err?.message || "failed"}`;
-        if (err?.name !== "NotAllowedError" && this.ostDesiredTrack?.trackId === trackId) {
-          this._scheduleOstRetry(trackId, OST_READY_START_DEADLINE_MS, OST_READY_START_DEADLINE_MS);
-        }
       } else if (err?.name === "NotAllowedError") {
         this.ostBlockedTrackId = trackId;
       } else if (this.ostDesiredTrack?.trackId === trackId) {
@@ -2502,6 +2499,7 @@ export class SoundMixer {
     if (shouldDuck) this._triggerOstDuck(cmd.duck?.gainDb);
 
     this._sfxLastCue = cmd.cueId;
+    this._sfxLastCuePerfMs = nowPerfMs();
     this._sfxLocalEventsPlayed++;
 
     if (!buf) {
@@ -2871,6 +2869,7 @@ export class SoundMixer {
         spatialPanningModel: "equalpower",
       },
       lastCue: this._sfxLastCue || i.lastCue,
+      lastCuePerfMs: Number.isFinite(this._sfxLastCuePerfMs) ? this._sfxLastCuePerfMs : null,
       eventsPlayed: Math.max(i.eventsPlayed || 0, this._sfxLocalEventsPlayed),
       lastError: this.lastError,
       resumeAttempts: this._resumeAttempts,

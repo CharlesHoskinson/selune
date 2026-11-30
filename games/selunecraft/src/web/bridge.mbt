@@ -595,6 +595,32 @@ let cached_base_world_seed : Ref[UInt64] = { val: 0UL, }
 let cached_base_world : Ref[@world.World?] = { val: None, }
 
 ///|
+let cached_base_blocks_seed : Ref[UInt64] = { val: 0UL, }
+
+///|
+let cached_base_blocks : Ref[@world.World?] = { val: None, }
+
+///|
+/// O(1) read-only lookup for a resident baseline world's `blocks` + `meta` without
+/// ever performing synchronous whole-world generation (`SOL-R1-04`).
+fn get_cached_base_blocks_fast(seed : UInt64) -> @world.World? {
+  match cached_base_world.val {
+    Some(w) if cached_base_world_seed.val == seed => Some(w)
+    _ =>
+      match cached_base_blocks.val {
+        Some(w) if cached_base_blocks_seed.val == seed => Some(w)
+        _ => None
+      }
+  }
+}
+
+///|
+fn store_cached_base_blocks(seed : UInt64, w : @world.World) -> Unit {
+  cached_base_blocks_seed.val = seed
+  cached_base_blocks.val = Some(w)
+}
+
+///|
 /// Returns an immutable cached baseline `World::generate(seed)` for the active seed.
 /// NEVER mutate the returned world; callers wanting a mutable world call `.clone_clean()`.
 fn get_base_world_readonly(seed : UInt64) -> @world.World {
@@ -604,6 +630,8 @@ fn get_base_world_readonly(seed : UInt64) -> @world.World {
       let w = @world.World::generate(seed)
       cached_base_world_seed.val = seed
       cached_base_world.val = Some(w)
+      cached_base_blocks_seed.val = seed
+      cached_base_blocks.val = Some(w)
       w
     }
   }
@@ -6220,6 +6248,53 @@ pub fn mc_autosave_telemetry() -> String {
     if last_autosave_edited_during_prep.val { "true" } else { "false" },
   )
   buf.write_char('}')
+  buf.to_string()
+}
+
+///|
+/// Host autosave export 2b: Export per-frame DOM duration samples (0.01 ms ints)
+/// and per-slice autosave + DOM combined timing trace (`SOL-R1-04`, `SOL-R1-13`).
+/// Read-only snapshot intended to be queried once at the end of a measurement window.
+#export_name("mc_host_frame_budget_trace")
+pub fn mc_host_frame_budget_trace() -> String {
+  let buf = StringBuilder(capacity=2048)
+  buf.write_string("{\"frameDomMsHundredths\":[")
+  let n_dom = frame_dom_samples_hundredths.length()
+  let mut wrote_dom = false
+  for i = 0; i < n_dom; i = i + 1 {
+    if wrote_dom {
+      buf.write_char(',')
+    }
+    buf.write_string(frame_dom_samples_hundredths[i].to_string())
+    wrote_dom = true
+  }
+  if current_frame_seq.val > 0 && last_frame_dom_ms.val > 0.0 {
+    let cur_h = @math.round(last_frame_dom_ms.val * 100.0).to_int()
+    if wrote_dom {
+      buf.write_char(',')
+    }
+    buf.write_string(cur_h.to_string())
+  }
+  buf.write_string("],\"sliceTrace\":[")
+  let n_sl = autosave_slice_trace.length()
+  for i = 0; i < n_sl; i = i + 1 {
+    if i > 0 {
+      buf.write_char(',')
+    }
+    let (fseq, dms, sms, cms, pms) = autosave_slice_trace[i]
+    buf.write_char('[')
+    buf.write_string(fseq.to_string())
+    buf.write_char(',')
+    write_json_num3(buf, dms)
+    buf.write_char(',')
+    write_json_num3(buf, sms)
+    buf.write_char(',')
+    write_json_num3(buf, cms)
+    buf.write_char(',')
+    write_json_num3(buf, pms)
+    buf.write_char(']')
+  }
+  buf.write_string("]}")
   buf.to_string()
 }
 

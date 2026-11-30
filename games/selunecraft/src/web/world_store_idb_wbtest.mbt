@@ -1950,57 +1950,237 @@ test "SOL-R2-01 / Fable N-1: legacy v0.2.0 (2aa69a7) seed-42 & seed-7070 snapsho
 }
 
 ///|
-test "SOL-R1-04: metadata save budget admission, setup charging, and concurrent dirty edit during prep" {
+test "SOL-R1-04: WorldGenStepper matches World::generate bit-for-bit across all 49 chunks" {
+  let full = @world.World::generate(42UL)
+  let stepper = @world.WorldGenStepper::new(42UL, compute_light=false)
+  let mut steps = 0
+  while stepper.step_unit() {
+    steps = steps + 1
+  }
+  assert_true(steps >= 500)
+  let stepped = stepper.into_world()
+  assert_eq(stepped.chunks.length(), 49)
+  for c = 0; c < 49; c = c + 1 {
+    assert_eq(
+      @world.World::chunk_hash(stepped.chunks[c]),
+      @world.World::chunk_hash(full.chunks[c]),
+    )
+  }
+}
+
+///|
+test "SOL-R1-04: cold-cache resumable baseline, deferred hot-frame metadata/dirty saves, and mid-yield voxel edit + durable commit + exact reload" {
+  let port = @idb.MockIndexedDbPort::new()
+  let store = open_mock_store_unwrap(port)
+  let prev_store = idb_store.val
+  let prev_ready = idb_ready.val
+  idb_store.val = Some(store)
+  idb_ready.val = true
+
+  let raf_queue : Array[() -> Unit] = []
+  autosave_yield_hook.val = Some(fn(cb) { raf_queue.push(cb) })
+
   let _ = mc_init(42)
   let st = get_or_init_state()
-  st.save_rev = 1
-  committed_chunks_world_id.val = st.world_id
-  committed_chunks_rev.val = 1
-  let h0 = engine_world_hash(st)
-  store_cached_world_voxel_hash(st, h0, true)
-  for c = 0; c < 49; c = c + 1 {
-    committed_chunk_gen[c] = dirty_chunk_gen[c]
-    committed_chunk_hashes[c] = @world.World::chunk_hash(st.world.chunks[c])
-  }
+  let wid = st.world_id
+  // Make a real initial block edit before first save
+  let edit0_x = 56
+  let edit0_y = 22
+  let edit0_z = 60
+  assert_true(st.world.set_block(edit0_x, edit0_y, edit0_z, @world.BLOCK_MARBLE))
 
-  // 1. Metadata-only foreground branch charges its setup + serialization into the same frame_seq
+  // 1. Cold-cache non-incremental save: clear BOTH base caches so WorldGenStepper MUST run incrementally!
+  cached_base_world.val = None
+  cached_base_world_seed.val = 0UL
+  cached_base_blocks.val = None
+  cached_base_blocks_seed.val = 0UL
   mc_host_reset_pacing_peaks()
-  mc_host_report_frame_dom(500, 2.25, 10000.0)
-  let mut meta_ok = false
-  prepare_world_save_request_budgeted(st, 1, false, fn(res) {
-    match res {
-      Ok(prep) => {
-        meta_ok = !prep.req.replace_all_chunks &&
-          prep.req.changed_chunks.length() == 0 &&
-          !prep.edited_during_prep
-      }
-      Err(_) => ()
-    }
-  })
-  assert_true(meta_ok)
-  assert_true(max_combined_save_dom_ms.val >= 2.25)
 
-  // 2. Concurrent dirty voxel edit during snapshot preparation is flagged and leaves chunk dirty for follow-up save
-  let prev_epoch = chunk_edit_epoch.val
-  let target_chunk = 24
-  let prev_gen = dirty_chunk_gen[target_chunk]
-  chunk_edit_epoch.val = chunk_edit_epoch.val + 1
-  dirty_chunk_gen[target_chunk] = chunk_edit_epoch.val
-  assert_true(dirty_chunk_gen[target_chunk] > prev_gen)
-  assert_true(chunk_edit_epoch.val > prev_epoch)
-  let mut dirty_ok = false
-  prepare_world_save_request_budgeted(st, 1, false, fn(res) {
-    match res {
-      Ok(prep) => {
-        dirty_ok = prep.req.changed_chunks.length() <= 1 &&
-          prep.snap_dirty_chunk_gen[target_chunk] > committed_chunk_gen[target_chunk]
-      }
-      Err(_) => ()
-    }
+  let mut fseq = 500
+  let mut perf_ms = 10000.0
+  mc_host_report_frame_dom(fseq, 1.5, perf_ms)
+
+  let cold_outcome : Ref[Result[WorldSaveOutcome, WorldStoreError]?] = {
+    val: None,
+  }
+  save_active_world_async(silent=true, force=true, immediate=false, on_done=fn(
+    r,
+  ) {
+    cold_outcome.val = Some(r)
   })
-  assert_true(dirty_ok)
-  // Simulate concurrent edit arriving right after snapshot preparation
-  chunk_edit_epoch.val = chunk_edit_epoch.val + 1
-  dirty_chunk_gen[target_chunk] = chunk_edit_epoch.val
+  // Cold cache MUST yield instead of generating the entire world synchronously on frame 500!
+  assert_true(cold_outcome.val is None)
+  assert_eq(raf_queue.length(), 1)
+
+  let mut cold_yields = 0
+  while !raf_queue.is_empty() && cold_yields < 2000 {
+    let cb = raf_queue.remove(0)
+    cold_yields = cold_yields + 1
+    fseq = fseq + 1
+    perf_ms = perf_ms + 16.6
+    mc_host_report_frame_dom(fseq, 1.2, perf_ms)
+    cb()
+  }
+  assert_true(cold_yields >= 20)
+  let rev1 = match cold_outcome.val {
+    Some(Ok(out)) => out.committed_rev
+    _ => abort("expected cold-cache resumable save to commit rev 1")
+  }
+  assert_eq(rev1, 1)
+  assert_true(get_cached_base_blocks_fast(42UL) is Some(_))
+  assert_true(max_autosave_slice_ms.val <= 8.0)
+  assert_true(max_combined_save_dom_ms.val <= 8.0)
+  assert_true(autosave_slice_trace.length() >= 20)
+  assert_true(frame_dom_samples_hundredths.length() >= 20)
+
+  // 2. Deferred metadata-only save when frame DOM is already hot (7.2 ms + 1.2 ms = 8.4 ms > 8.0 ms)
+  fseq = fseq + 1
+  perf_ms = perf_ms + 16.6
+  mc_host_report_frame_dom(fseq, 7.2, perf_ms)
+  let meta_outcome : Ref[Result[WorldSaveOutcome, WorldStoreError]?] = {
+    val: None,
+  }
+  save_active_world_async(silent=true, force=true, immediate=false, on_done=fn(
+    r,
+  ) {
+    meta_outcome.val = Some(r)
+  })
+  // MUST defer to next rAF frame rather than exceeding 8 ms on the hot frame!
+  assert_true(meta_outcome.val is None)
+  assert_eq(raf_queue.length(), 1)
+  let cb_meta = raf_queue.remove(0)
+  fseq = fseq + 1
+  perf_ms = perf_ms + 16.6
+  mc_host_report_frame_dom(fseq, 0.8, perf_ms)
+  cb_meta()
+  let rev2 = match meta_outcome.val {
+    Some(Ok(out)) => out.committed_rev
+    _ => abort("expected deferred metadata save to commit rev 2")
+  }
+  assert_eq(rev2, 2)
+  assert_true(max_combined_save_dom_ms.val <= 8.0)
+
+  // 3. Deferred dirty save when frame DOM is already hot (7.6 ms)
+  assert_true(st.world.set_block(55, 22, 60, @world.BLOCK_GLASS))
+  fseq = fseq + 1
+  perf_ms = perf_ms + 16.6
+  mc_host_report_frame_dom(fseq, 7.6, perf_ms)
+  let hot_dirty_outcome : Ref[Result[WorldSaveOutcome, WorldStoreError]?] = {
+    val: None,
+  }
+  save_active_world_async(silent=true, force=true, immediate=false, on_done=fn(
+    r,
+  ) {
+    hot_dirty_outcome.val = Some(r)
+  })
+  assert_true(hot_dirty_outcome.val is None)
+  assert_eq(raf_queue.length(), 1)
+  while !raf_queue.is_empty() {
+    let cb = raf_queue.remove(0)
+    fseq = fseq + 1
+    perf_ms = perf_ms + 16.6
+    mc_host_report_frame_dom(fseq, 0.9, perf_ms)
+    cb()
+  }
+  let rev3 = match hot_dirty_outcome.val {
+    Some(Ok(out)) => out.committed_rev
+    _ => abort("expected deferred dirty save to commit rev 3")
+  }
+  assert_eq(rev3, 3)
+
+  // 4. Real mid-yield concurrent voxel edit across an actual rAF yield -> durable commit -> exact reload!
+  //    Dirty 25 distinct chunks so incremental prep MUST slice across multiple frames.
+  for cz = 0; cz < 5; cz = cz + 1 {
+    for cx = 0; cx < 5; cx = cx + 1 {
+      let wx = cx * 16 + 4
+      let wz = cz * 16 + 4
+      assert_true(st.world.set_block(wx, 20, wz, @world.BLOCK_MARBLE))
+    }
+  }
+  fseq = fseq + 1
+  perf_ms = perf_ms + 16.6
+  mc_host_report_frame_dom(fseq, 5.5, perf_ms)
+  let conc_outcome : Ref[Result[WorldSaveOutcome, WorldStoreError]?] = {
+    val: None,
+  }
+  save_active_world_async(silent=true, force=true, immediate=false, on_done=fn(
+    r,
+  ) {
+    conc_outcome.val = Some(r)
+  })
+  // Prep MUST have yielded mid-scan (some chunks hashed, remaining queued for next rAF)
+  assert_true(conc_outcome.val is None)
+  assert_eq(raf_queue.length(), 1)
+
+  // Execute a genuine voxel mutation MID-YIELD on chunk 0 (already scanned in slice 1!)
+  let mid_x = 2
+  let mid_y = 21
+  let mid_z = 2
+  assert_true(st.world.set_block(mid_x, mid_y, mid_z, @world.BLOCK_LANTERN))
+
+  // Finish the suspended first save across remaining rAF yields
+  let mut conc_yields = 0
+  while !raf_queue.is_empty() && conc_yields < 200 {
+    let cb = raf_queue.remove(0)
+    conc_yields = conc_yields + 1
+    fseq = fseq + 1
+    perf_ms = perf_ms + 16.6
+    mc_host_report_frame_dom(fseq, 1.0, perf_ms)
+    cb()
+  }
+  assert_true(conc_yields >= 1)
+  let rev4 = match conc_outcome.val {
+    Some(Ok(out)) => out.committed_rev
+    _ => abort("expected first concurrent save to commit rev 4")
+  }
+  assert_eq(rev4, 4)
+  assert_true(last_autosave_edited_during_prep.val)
+  // Chunk 0 MUST remain marked uncommitted so the mid-yield edit is NOT lost!
   assert_true(has_uncommitted_dirty_chunks(st))
+
+  // Commit follow-up save that persists the mid-yield edit durably as rev 5
+  let followup_outcome : Ref[Result[WorldSaveOutcome, WorldStoreError]?] = {
+    val: None,
+  }
+  save_active_world_async(silent=true, force=true, immediate=false, on_done=fn(
+    r,
+  ) {
+    followup_outcome.val = Some(r)
+  })
+  while !raf_queue.is_empty() {
+    let cb = raf_queue.remove(0)
+    fseq = fseq + 1
+    perf_ms = perf_ms + 16.6
+    mc_host_report_frame_dom(fseq, 1.0, perf_ms)
+    cb()
+  }
+  let rev5 = match followup_outcome.val {
+    Some(Ok(out)) => out.committed_rev
+    _ => abort("expected follow-up save to commit rev 5")
+  }
+  assert_eq(rev5, 5)
+  let expected_final_hash = engine_world_hash(st).to_string()
+  assert_true(!has_uncommitted_dirty_chunks(st))
+
+  // Wipe live engine state to a completely different seed, then reload from IDB store & verify exact voxel + hash!
+  let _ = mc_init(7070)
+  let loaded = match load_world_sync(store, wid) {
+    Ok(l) => l
+    Err(_) => abort("expected reload of saved world from mock store")
+  }
+  assert_eq(loaded.snapshot.meta.rev, 5)
+  assert_eq(loaded.snapshot.meta.world_hash, expected_final_hash)
+  match apply_world_snapshot_to_engine(loaded.snapshot) {
+    Ok(h) => assert_eq(h.to_string(), expected_final_hash)
+    Err(e) => fail("failed to apply reloaded snapshot: " + e)
+  }
+  let reloaded = get_or_init_state()
+  assert_eq(reloaded.world.get_block(edit0_x, edit0_y, edit0_z), @world.BLOCK_MARBLE)
+  assert_eq(reloaded.world.get_block(55, 22, 60), @world.BLOCK_GLASS)
+  assert_eq(reloaded.world.get_block(mid_x, mid_y, mid_z), @world.BLOCK_LANTERN)
+
+  // Clean up test hooks & store refs
+  autosave_yield_hook.val = None
+  idb_store.val = prev_store
+  idb_ready.val = prev_ready
 }

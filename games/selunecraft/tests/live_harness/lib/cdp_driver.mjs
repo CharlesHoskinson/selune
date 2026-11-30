@@ -1013,8 +1013,15 @@ export class CdpPage {
       const r = window.__SC_HARNESS_RAF__;
       if (!r) return null;
       r.stop();
+      const frameWallMsTenths = r.intervals.map((dt) => Math.max(1, Math.round(Number(dt || 0) * 10)));
+      const budgetTrace = typeof window.__selunecraftFrameBudgetTrace === "function"
+        ? window.__selunecraftFrameBudgetTrace()
+        : { frameDomMsHundredths: [], sliceTrace: [] };
       return {
         stats: r.getStats(),
+        frameWallMsTenths,
+        frameDomMsHundredths: Array.isArray(budgetTrace?.frameDomMsHundredths) ? budgetTrace.frameDomMsHundredths : [],
+        autosaveSliceTrace: Array.isArray(budgetTrace?.sliceTrace) ? budgetTrace.sliceTrace : [],
         cameraSamples: r.cameraSamples.slice(),
       };
     })()`);

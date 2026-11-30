@@ -244,7 +244,7 @@ fi
 CAPTURED_SINK_ID="$(pactl list short sinks 2>/dev/null | awk -v s="${SINK_NAME}" '$2 == s {print $1; exit}' || true)"
 CAPTURED_SINK_PW_ID="$(pactl list sinks 2>/dev/null | awk -v s="${SINK_NAME}" '
   /^[[:space:]]*Name:[[:space:]]*/ { match_name = ($2 == s) }
-  match_name && /object\.id[[:space:]]*=/ {
+  match_name && /^[[:space:]]*object\.id[[:space:]]*=/ {
     gsub(/[^0-9]/, "", $0); if ($0 != "") { print $0; exit }
   }
 ' || true)"
@@ -537,7 +537,7 @@ if raw_samples_text:
             if m_pid:
                 cur_pid = int(m_pid.group(1))
                 continue
-            m_oid = re.search(r'object\.id\s*=\s*"(\d+)"', line)
+            m_oid = re.search(r'^\s*object\.id\s*=\s*"(\d+)"', line)
             if m_oid:
                 cur_pw_node_id = int(m_oid.group(1))
                 continue

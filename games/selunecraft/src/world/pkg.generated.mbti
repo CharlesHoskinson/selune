@@ -306,6 +306,33 @@ pub fn World::supported_door_above(Self, Int32, Int32, Int32) -> Bool
 pub fn World::toggle_door(Self, Int32, Int32, Int32) -> Bool
 pub fn World::world_hash(Self) -> UInt64
 
+pub struct WorldGenStepper {
+  seed : UInt64
+  compute_light : Bool
+  world : World
+  lake_cx : Double
+  lake_cz : Double
+  heights : FixedArray[Int32]
+  biomes : FixedArray[Biome]
+  cave_seed : UInt64
+  ore_rng : Xorshift64
+  flora_rng : Xorshift64
+  forest_seed : UInt64
+  grid_w : Int32
+  grid_d : Int32
+  occ : FixedArray[Int32]
+  tree_xs : Array[Int32]
+  tree_zs : Array[Int32]
+  mut stage : Int32
+  mut cursor_z : Int32
+  mut cursor_x : Int32
+  mut cursor_sub : Int32
+}
+pub fn WorldGenStepper::into_world(Self) -> World
+pub fn WorldGenStepper::is_done(Self) -> Bool
+pub fn WorldGenStepper::new(UInt64, compute_light? : Bool) -> Self
+pub fn WorldGenStepper::step_unit(Self) -> Bool
+
 pub struct Xorshift64 {
   mut state : UInt64
 }

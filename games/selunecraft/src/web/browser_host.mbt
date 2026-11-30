@@ -256,6 +256,22 @@ let max_combined_save_dom_ms : Ref[Double] = { val: 0.0, }
 let max_combined_save_dom_perf_ms : Ref[Double] = { val: 0.0, }
 
 ///|
+/// Per-frame DOM duration samples in hundredths of a millisecond (0.01 ms units),
+/// capped at 12,000 frames (~120 s at 100 Hz) for exact replay derivation (`SOL-R1-13`).
+let frame_dom_samples_hundredths : Array[Int32] = []
+
+///|
+/// Per-slice autosave + DOM combined timing trace `(frame_seq, dom_ms, save_ms, combined_ms, perf_ms)`
+/// capped at 1,024 entries (`SOL-R1-04`, `SOL-R1-13`).
+let autosave_slice_trace : Array[(Int32, Double, Double, Double, Double)] = []
+
+///|
+/// Private module-local yield scheduler override used ONLY by whitebox unit tests
+/// (`world_store_idb_wbtest.mbt`) to drive real multi-frame yields and mid-yield edits.
+/// Never exported to JS (`SOL-R1-07`).
+let autosave_yield_hook : Ref[((( ) -> Unit) -> Unit)?] = { val: None, }
+
+///|
 let last_world_list_sig : Ref[String] = { val: "", }
 
 ///|
@@ -438,8 +454,67 @@ fn fnv_mix_num3(h : UInt64, raw : Double) -> UInt64 {
 const AUTOSAVE_SLICE_BUDGET_US : Int = 8000
 
 ///|
+const MAX_FRAME_DOM_SAMPLES : Int = 12000
+
+///|
+const MAX_AUTOSAVE_SLICE_TRACE : Int = 1024
+
+///|
+fn clamp_budget_us(v : Int) -> Int {
+  if v < 0 {
+    0
+  } else if v > AUTOSAVE_SLICE_BUDGET_US {
+    AUTOSAVE_SLICE_BUDGET_US
+  } else {
+    v
+  }
+}
+
+///|
+fn autosave_can_yield(immediate : Bool) -> Bool {
+  !immediate && (@browser.is_browser() || autosave_yield_hook.val is Some(_))
+}
+
+///|
+fn schedule_autosave_yield(cb : () -> Unit) -> Unit {
+  match autosave_yield_hook.val {
+    Some(hook) => hook(cb)
+    None => @browser.win_request_animation_frame(cb)
+  }
+}
+
+///|
 fn safe_nonneg_ms(v : Double) -> Double {
   if v.is_nan() || v.is_inf() || v < 0.0 { 0.0 } else { v }
+}
+
+///|
+fn push_frame_dom_sample(dom_ms : Double) -> Unit {
+  if frame_dom_samples_hundredths.length() < MAX_FRAME_DOM_SAMPLES {
+    let h = @math.round(safe_nonneg_ms(dom_ms) * 100.0).to_int()
+    frame_dom_samples_hundredths.push(h)
+  }
+}
+
+///|
+fn push_autosave_slice_trace(
+  frame_seq : Int32,
+  dom_ms : Double,
+  save_ms : Double,
+  combined_ms : Double,
+  perf_now_ms : Double,
+) -> Unit {
+  if autosave_slice_trace.length() < MAX_AUTOSAVE_SLICE_TRACE {
+    autosave_slice_trace.push(
+      (
+        frame_seq,
+        safe_nonneg_ms(dom_ms),
+        safe_nonneg_ms(save_ms),
+        safe_nonneg_ms(combined_ms),
+        safe_nonneg_ms(perf_now_ms),
+      ),
+    )
+  }
 }
 
 ///|
@@ -451,6 +526,9 @@ fn record_frame_dom_timing(
   let safe_dom = safe_nonneg_ms(dom_ms)
   let safe_ts = safe_nonneg_ms(perf_now_ms)
   if frame_seq != current_frame_seq.val {
+    if current_frame_seq.val > 0 {
+      push_frame_dom_sample(last_frame_dom_ms.val)
+    }
     current_frame_seq.val = frame_seq
     last_frame_dom_ms.val = safe_dom
     current_frame_save_ms.val = 0.0
@@ -463,6 +541,15 @@ fn record_frame_dom_timing(
     max_frame_dom_perf_ms.val = safe_ts
   }
   let combined = frame_dom + current_frame_save_ms.val
+  if current_frame_save_ms.val > 0.0 {
+    push_autosave_slice_trace(
+      current_frame_seq.val,
+      frame_dom,
+      current_frame_save_ms.val,
+      combined,
+      safe_ts,
+    )
+  }
   if combined > max_combined_save_dom_ms.val {
     max_combined_save_dom_ms.val = combined
     max_combined_save_dom_perf_ms.val = safe_ts
@@ -477,6 +564,8 @@ fn reset_frame_pacing_peaks() -> Unit {
   max_autosave_slice_perf_ms.val = 0.0
   max_combined_save_dom_ms.val = 0.0
   max_combined_save_dom_perf_ms.val = 0.0
+  frame_dom_samples_hundredths.clear()
+  autosave_slice_trace.clear()
 }
 
 ///|
@@ -508,6 +597,13 @@ fn record_autosave_slice_timing(
   let combined = current_frame_save_ms.val + safe_dom
   last_autosave_slice_ms.val = current_frame_save_ms.val
   autosave_slice_count.val = autosave_slice_count.val + 1
+  push_autosave_slice_trace(
+    current_frame_seq.val,
+    safe_dom,
+    current_frame_save_ms.val,
+    combined,
+    safe_ts,
+  )
   if current_frame_save_ms.val > max_autosave_slice_ms.val {
     max_autosave_slice_ms.val = current_frame_save_ms.val
     max_autosave_slice_perf_ms.val = safe_ts
@@ -559,6 +655,8 @@ fn reset_voxel_hash_tracking() -> Unit {
   max_autosave_slice_perf_ms.val = 0.0
   max_combined_save_dom_ms.val = 0.0
   max_combined_save_dom_perf_ms.val = 0.0
+  frame_dom_samples_hundredths.clear()
+  autosave_slice_trace.clear()
   for i = 0; i < 49; i = i + 1 {
     dirty_chunk_gen[i] = 0
     committed_chunk_gen[i] = 0
@@ -2177,7 +2275,7 @@ fn prepare_world_save_request_budgeted(
   let is_incremental = st.save_rev > 0 &&
     committed_chunks_world_id.val == st.world_id &&
     committed_chunks_rev.val > 0
-  let allow_yield_init = @browser.is_browser() && !immediate
+  let allow_yield_init = autosave_can_yield(immediate)
 
   // 1. Metadata-only O(1) fast path: ALWAYS admitted through `@formal_kernels.budgeted_slice_admit`
   //    sharing the exact same `frame_seq` 8000 us foreground budget BEFORE serializing (`SOL-R1-04`).
@@ -2203,6 +2301,7 @@ fn prepare_world_save_request_budgeted(
       if allow_yield_init &&
         meta_yield_from_seq.val >= 0 &&
         current_frame_seq.val == meta_yield_from_seq.val {
+        push_frame_dom_sample(last_frame_dom_ms.val)
         current_frame_seq.val = meta_yield_from_seq.val + 1
         last_frame_dom_ms.val = 0.0
         current_frame_save_ms.val = 0.0
@@ -2211,13 +2310,7 @@ fn prepare_world_save_request_budgeted(
       let frame_dom_ms = if allow_yield_init { last_frame_dom_ms.val } else { 0.0 }
       let frame_prior_save_ms = if allow_yield_init { current_frame_save_ms.val } else { 0.0 }
       let base_used_us_raw = ((frame_dom_ms + frame_prior_save_ms) * 1000.0).to_int()
-      let used_us = if base_used_us_raw < 0 {
-        0
-      } else if base_used_us_raw > AUTOSAVE_SLICE_BUDGET_US {
-        AUTOSAVE_SLICE_BUDGET_US
-      } else {
-        base_used_us_raw
-      }
+      let used_us = clamp_budget_us(base_used_us_raw)
       if allow_yield_init && used_us > 0 {
         let (_, meta_admitted) = @formal_kernels.budgeted_slice_admit(
           used_us,
@@ -2228,7 +2321,7 @@ fn prepare_world_save_request_budgeted(
           let now_y = @browser.now_ms()
           record_autosave_slice_timing(now_y - slice_t0, frame_dom_ms, now_y)
           meta_yield_from_seq.val = current_frame_seq.val
-          @browser.win_request_animation_frame(run_metadata_save)
+          schedule_autosave_yield(run_metadata_save)
           return
         }
       }
@@ -2319,6 +2412,8 @@ fn prepare_world_save_request_budgeted(
     FixedArray::make(49, 0UL)
   }
   let base_opt_ref : Ref[@world.World?] = { val: None }
+  let base_stepper_ref : Ref[@world.WorldGenStepper?] = { val: None }
+  let est_gen_unit_us : Ref[Int] = { val: 800 }
   let changed_chunks : Array[WorldChunkRecord] = []
   let work_idx : Ref[Int32] = { val: 0 }
   let voxel_edits_ref : Ref[Int32] = {
@@ -2454,12 +2549,13 @@ fn prepare_world_save_request_budgeted(
       }
     }
     let slice_start_ms = @browser.now_ms()
-    let allow_yield = @browser.is_browser() && !immediate
+    let allow_yield = autosave_can_yield(immediate)
     if allow_yield &&
       yield_from_frame_seq.val >= 0 &&
       current_frame_seq.val == yield_from_frame_seq.val {
       // Our RAF callback fired on the next vsync before main.js reported this frame's DOM:
       // advance frame_seq to N+1 so main.js's upcoming DOM report on frame N+1 sums with this slice.
+      push_frame_dom_sample(last_frame_dom_ms.val)
       current_frame_seq.val = yield_from_frame_seq.val + 1
       last_frame_dom_ms.val = 0.0
       current_frame_save_ms.val = 0.0
@@ -2468,41 +2564,88 @@ fn prepare_world_save_request_budgeted(
     let frame_dom_ms = if allow_yield { last_frame_dom_ms.val } else { 0.0 }
     let frame_prior_save_ms = if allow_yield { current_frame_save_ms.val } else { 0.0 }
     let base_used_us_raw = ((frame_dom_ms + frame_prior_save_ms) * 1000.0).to_int()
-    let mut used_us = if base_used_us_raw < 0 {
-      0
-    } else if base_used_us_raw > AUTOSAVE_SLICE_BUDGET_US {
-      AUTOSAVE_SLICE_BUDGET_US
-    } else {
-      base_used_us_raw
-    }
+    let mut used_us = clamp_budget_us(base_used_us_raw)
     let mut done_in_slice = 0
-    // Admit non-incremental base-world baseline lazily under the shared 8 ms frame budget (`SOL-R1-04`).
+    // Resumable cold-cache non-incremental baseline generation (`SOL-R1-04`, `SC2-NAV-013`):
+    // O(1) warm hit when resident; on a cold cache, steps `WorldGenStepper` in tiny bounded units
+    // strictly admitted through `@formal_kernels.budgeted_slice_admit` using real measured timing.
+    // NEVER calls synchronous whole-world `get_base_world_readonly` on the foreground save path.
     if !is_incremental && base_opt_ref.val is None {
-      let (admitted_base_used, base_admitted) = @formal_kernels.budgeted_slice_admit(
-        used_us,
-        2500,
-        AUTOSAVE_SLICE_BUDGET_US,
-      )
-      if allow_yield && !base_admitted && used_us > 0 {
-        let now_yield = @browser.now_ms()
-        let slice_ms = now_yield - slice_start_ms
-        total_work_ms.val = total_work_ms.val + slice_ms
-        record_autosave_slice_timing(slice_ms, frame_dom_ms, now_yield)
-        yield_from_frame_seq.val = current_frame_seq.val
-        @browser.win_request_animation_frame(step_slice)
-        return
-      }
-      base_opt_ref.val = Some(get_base_world_readonly(cur.world.seed))
-      let elapsed_base_us = base_used_us_raw +
-        ((@browser.now_ms() - slice_start_ms) * 1000.0).to_int()
-      used_us = if elapsed_base_us > admitted_base_used {
-        if elapsed_base_us > AUTOSAVE_SLICE_BUDGET_US {
-          AUTOSAVE_SLICE_BUDGET_US
-        } else {
-          elapsed_base_us
+      match get_cached_base_blocks_fast(cur.world.seed) {
+        Some(cached_w) => base_opt_ref.val = Some(cached_w)
+        None => {
+          let stepper = match base_stepper_ref.val {
+            Some(s) => s
+            None => {
+              let (admitted_init, init_ok) = @formal_kernels.budgeted_slice_admit(
+                used_us,
+                800,
+                AUTOSAVE_SLICE_BUDGET_US,
+              )
+              if allow_yield && !init_ok && used_us > 0 {
+                let now_yield = @browser.now_ms()
+                let slice_ms = now_yield - slice_start_ms
+                total_work_ms.val = total_work_ms.val + slice_ms
+                record_autosave_slice_timing(slice_ms, frame_dom_ms, now_yield)
+                yield_from_frame_seq.val = current_frame_seq.val
+                schedule_autosave_yield(step_slice)
+                return
+              }
+              let s = @world.WorldGenStepper::new(
+                cur.world.seed,
+                compute_light=false,
+              )
+              base_stepper_ref.val = Some(s)
+              let elapsed_init = base_used_us_raw +
+                ((@browser.now_ms() - slice_start_ms) * 1000.0).to_int()
+              used_us = clamp_budget_us(
+                if elapsed_init > admitted_init {
+                  elapsed_init
+                } else {
+                  admitted_init
+                },
+              )
+              s
+            }
+          }
+          while !stepper.is_done() {
+            let (admitted_u, unit_ok) = @formal_kernels.budgeted_slice_admit(
+              used_us,
+              est_gen_unit_us.val,
+              AUTOSAVE_SLICE_BUDGET_US,
+            )
+            if allow_yield && !unit_ok && (done_in_slice > 0 || used_us > 0) {
+              let now_yield = @browser.now_ms()
+              let slice_ms = now_yield - slice_start_ms
+              total_work_ms.val = total_work_ms.val + slice_ms
+              record_autosave_slice_timing(slice_ms, frame_dom_ms, now_yield)
+              yield_from_frame_seq.val = current_frame_seq.val
+              schedule_autosave_yield(step_slice)
+              return
+            }
+            let unit_t0 = @browser.now_ms()
+            let _ = stepper.step_unit()
+            done_in_slice = done_in_slice + 1
+            let unit_dt_us = ((@browser.now_ms() - unit_t0) * 1000.0).to_int()
+            let clamped_u = if unit_dt_us < 250 {
+              250
+            } else if unit_dt_us > 4000 {
+              4000
+            } else {
+              unit_dt_us
+            }
+            est_gen_unit_us.val = (est_gen_unit_us.val + clamped_u) / 2
+            let elapsed_u = base_used_us_raw +
+              ((@browser.now_ms() - slice_start_ms) * 1000.0).to_int()
+            used_us = clamp_budget_us(
+              if elapsed_u > admitted_u { elapsed_u } else { admitted_u },
+            )
+          }
+          let bw = stepper.into_world()
+          store_cached_base_blocks(cur.world.seed, bw)
+          base_opt_ref.val = Some(bw)
+          base_stepper_ref.val = None
         }
-      } else {
-        admitted_base_used
       }
     }
     while work_idx.val < work_chunks.length() {
@@ -2517,7 +2660,7 @@ fn prepare_world_save_request_budgeted(
         total_work_ms.val = total_work_ms.val + slice_ms
         record_autosave_slice_timing(slice_ms, frame_dom_ms, now_yield)
         yield_from_frame_seq.val = current_frame_seq.val
-        @browser.win_request_animation_frame(step_slice)
+        schedule_autosave_yield(step_slice)
         return
       }
       let c = work_chunks[work_idx.val]
@@ -2593,7 +2736,7 @@ fn prepare_world_save_request_budgeted(
         total_work_ms.val = total_work_ms.val + slice_ms
         record_autosave_slice_timing(slice_ms, frame_dom_ms, now_fin_check)
         yield_from_frame_seq.val = current_frame_seq.val
-        @browser.win_request_animation_frame(step_slice)
+        schedule_autosave_yield(step_slice)
         return
       }
     }

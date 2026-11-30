@@ -1425,7 +1425,9 @@ async function runEnduranceBot(opts) {
       cueId: mixStepSnap?.audio?.lastCue || "step_grass",
       category: "mixed_sfx",
       phase: "phase5_toggles_mixed",
-      gameMonoMs: Number.isFinite(mixStepSnap?.gameNowMs) ? mixStepSnap.gameNowMs - 15 : null,
+      gameMonoMs: Number.isFinite(mixStepSnap?.audio?.lastCuePerfMs)
+        ? mixStepSnap.audio.lastCuePerfMs
+        : (Number.isFinite(mixStepSnap?.gameNowMs) ? mixStepSnap.gameNowMs - 15 : null),
       audioSnapshot: mixStepDuckSnap?.audio ?? mixStepSnap?.audio ?? null,
     });
 
@@ -1444,7 +1446,9 @@ async function runEnduranceBot(opts) {
       cueId: mixCombatSnap?.audio?.lastCue || "combat_swing",
       category: "mixed_sfx",
       phase: "phase5_toggles_mixed",
-      gameMonoMs: Number.isFinite(mixCombatSnap?.gameNowMs) ? mixCombatSnap.gameNowMs - 15 : null,
+      gameMonoMs: Number.isFinite(mixCombatSnap?.audio?.lastCuePerfMs)
+        ? mixCombatSnap.audio.lastCuePerfMs
+        : (Number.isFinite(mixCombatSnap?.gameNowMs) ? mixCombatSnap.gameNowMs - 15 : null),
       audioSnapshot: mixCombatDuckSnap?.audio ?? mixCombatSnap?.audio ?? null,
     });
 
@@ -1466,7 +1470,9 @@ async function runEnduranceBot(opts) {
       cueId: mixMineSnap?.audio?.lastCue || "mine_stone",
       category: "mixed_sfx",
       phase: "phase5_toggles_mixed",
-      gameMonoMs: Number.isFinite(mixMineSnap?.gameNowMs) ? mixMineSnap.gameNowMs - 15 : null,
+      gameMonoMs: Number.isFinite(mixMineSnap?.audio?.lastCuePerfMs)
+        ? mixMineSnap.audio.lastCuePerfMs
+        : (Number.isFinite(mixMineSnap?.gameNowMs) ? mixMineSnap.gameNowMs - 15 : null),
       audioSnapshot: mixMineDuckSnap?.audio ?? mixMineSnap?.audio ?? null,
     });
     await page.keyPress("Digit1", { holdMs: 40 });
@@ -1756,8 +1762,12 @@ async function runEnduranceBot(opts) {
       maxFrameDomPerfMs: Number(maxFrameDomPerfMs.toFixed(1)),
       maxCombinedSaveDomMs: Number(maxCombinedSaveDomMs.toFixed(3)),
       maxCombinedSaveDomPerfMs: Number(maxCombinedSaveDomPerfMs.toFixed(1)),
+      pacingWindowStartPerfMs: Number(Number(finalInput.pacingWindowStartPerfMs || 0).toFixed(1)),
       autosaveSliceCount,
       autosaveCommitCount,
+      frameWallMsTenths: Array.isArray(rafData?.frameWallMsTenths) ? rafData.frameWallMsTenths : [],
+      frameDomMsHundredths: Array.isArray(rafData?.frameDomMsHundredths) ? rafData.frameDomMsHundredths : [],
+      autosaveSliceTrace: Array.isArray(rafData?.autosaveSliceTrace) ? rafData.autosaveSliceTrace : [],
       lastAutosaveDirtyChunks: Math.max(Number(rafStats.lastAutosaveDirtyChunks || 0), Number(finalInput.lastAutosaveDirtyChunks || 0)),
       lastAutosaveCleanChunksSkipped: Math.max(Number(rafStats.lastAutosaveCleanChunksSkipped || 0), Number(finalInput.lastAutosaveCleanChunksSkipped || 0)),
       thresholds: gpuPacingThresholds,

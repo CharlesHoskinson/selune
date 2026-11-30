@@ -831,12 +831,52 @@ def _pcm_subgate(
         if "stream_binding_pid_not_in_launched_tree" not in failing:
             failing.append("stream_binding_pid_not_in_launched_tree")
 
+    # SOL-R1-11 / Fable F-1: require nonempty captured PipeWire node-ID join on production host subgates
+    # and verify exact ID agreement between stream_binding and pw_top_xruns counter rows.
+    if pw.get("bound_node_id_join_enforced") is not True:
+        ok = False
+        if "pw_top_bound_node_id_join_not_enforced" not in failing:
+            failing.append("pw_top_bound_node_id_join_not_enforced")
+    sb_sink_node_id = sb.get("sink_pw_node_id")
+    sb_chrom_node_ids = sb.get("chromium_pw_node_ids_in_launched_tree")
+    if not (isinstance(sb_sink_node_id, int) and not isinstance(sb_sink_node_id, bool)):
+        ok = False
+        if "stream_binding_missing_sink_pw_node_id" not in failing:
+            failing.append("stream_binding_missing_sink_pw_node_id")
+    if not (
+        isinstance(sb_chrom_node_ids, list)
+        and len(sb_chrom_node_ids) > 0
+        and all(isinstance(x, int) and not isinstance(x, bool) for x in sb_chrom_node_ids)
+    ):
+        ok = False
+        if "stream_binding_missing_chromium_pw_node_ids" not in failing:
+            failing.append("stream_binding_missing_chromium_pw_node_ids")
+    else:
+        if isinstance(chrom_nodes, list) and chrom_nodes:
+            if not all(isinstance(r, dict) and r.get("id") in set(sb_chrom_node_ids) for r in chrom_nodes):
+                ok = False
+                if "pw_top_chromium_node_id_mismatch" not in failing:
+                    failing.append("pw_top_chromium_node_id_mismatch")
+    if isinstance(sb_sink_node_id, int) and not isinstance(sb_sink_node_id, bool):
+        sb_sink_name = sb.get("sink_name")
+        if isinstance(sink_nodes, list) and sink_nodes:
+            if not all(
+                isinstance(r, dict)
+                and r.get("id") == sb_sink_node_id
+                and ((not sb_sink_name) or r.get("name") == sb_sink_name)
+                for r in sink_nodes
+            ):
+                ok = False
+                if "pw_top_sink_node_id_mismatch" not in failing:
+                    failing.append("pw_top_sink_node_id_mismatch")
+
     return {
         "status": "PASS" if ok else "FAIL",
         "detail": (
             f"{label} passed (mean={mc.get('mean_active_rms_dbfs')}dBFS, "
             f"p05={mc.get('p05_active_rms_dbfs')}dBFS, dropouts={mc.get('dropout_count_over_40ms')}, "
             f"headroom={clip.get('headroom_margin_db')}dB, sink_quanta={pw.get('selected_sink_quanta')}, "
+            f"sink_pw_id={sb_sink_node_id}, chrom_pw_ids={sb_chrom_node_ids}, "
             f"pid_in_tree={sb.get('pid_in_launched_tree')})"
             if ok
             else f"{label} failed gates: {failing}"
@@ -855,6 +895,9 @@ def _pcm_subgate(
             "selected_sink_rates": pw.get("selected_sink_rates"),
             "selected_sink_rate_ok": pw.get("selected_sink_rate_ok"),
             "selected_sink_quantum_ok": pw.get("selected_sink_quantum_ok"),
+            "bound_node_id_join_enforced": pw.get("bound_node_id_join_enforced"),
+            "sink_pw_node_id": sb_sink_node_id,
+            "chromium_pw_node_ids_in_launched_tree": sb_chrom_node_ids if isinstance(sb_chrom_node_ids, list) else [],
             "chromium_err_delta": pw.get("chromium_err_delta"),
             "selected_sink_err_delta": pw.get("selected_sink_err_delta"),
             "stream_binding_passed": sb.get("passed"),
@@ -1157,13 +1200,21 @@ def main(argv: list[str] | None = None) -> int:
         rp_out.parent.mkdir(parents=True, exist_ok=True)
         fp_src = _as_dict(_as_dict(endurance).get("framePacing")) or _as_dict(_as_dict(endurance).get("frames"))
         replay_bundle = {
-            "schema_version": "selunecraft.live_harness.pcm_replay_bundle.v2",
+            "schema_version": "selunecraft.live_harness.pcm_replay_bundle.v3",
             "run_id": run_id,
             "timestamp_utc": now_iso,
             "git_head": _as_dict(preflight).get("git_head"),
             "git_dirty": _as_dict(preflight).get("git_dirty"),
             "profile": args.profile,
             "audio_mode": args.audio_mode,
+            "replay_scope_limits": {
+                "raw_wav_archived": False,
+                "continuity_and_crossfade_source": "native_10ms_hop_20ms_rms_quantized_0p1_db",
+                "true_peak_source": "cropped_17_sample_int16_peak_neighborhoods_around_global_L_R_extrema",
+                "cue_windows_source": "pre_filtered_10ms_baseline_and_5ms_20ms_rms_series_quantized_0p1_db",
+                "frame_budget_source": "per_frame_raf_wall_tenths_ms_and_mbt_per_frame_dom_hundredths_ms_and_per_slice_trace",
+                "wav_provenance": "pinned_by_wav_sha256_in_each_pass_wav_metadata",
+            },
             "frame_budget_trace": {
                 "p95Ms": fp_src.get("p95Ms"),
                 "p99Ms": fp_src.get("p99Ms"),
@@ -1174,8 +1225,12 @@ def main(argv: list[str] | None = None) -> int:
                 "maxAutosaveSliceMs": fp_src.get("maxAutosaveSliceMs"),
                 "maxCombinedSaveDomMs": fp_src.get("maxCombinedSaveDomMs"),
                 "maxCombinedSaveDomPerfMs": fp_src.get("maxCombinedSaveDomPerfMs"),
+                "pacingWindowStartPerfMs": fp_src.get("pacingWindowStartPerfMs"),
                 "autosaveSliceCount": fp_src.get("autosaveSliceCount"),
                 "autosaveCommitCount": fp_src.get("autosaveCommitCount"),
+                "frame_wall_ms_tenths": fp_src.get("frameWallMsTenths", []),
+                "frame_dom_ms_hundredths": fp_src.get("frameDomMsHundredths", []),
+                "autosave_slice_trace": fp_src.get("autosaveSliceTrace", []),
             } if fp_src else None,
             "passes": replay_passes,
         }

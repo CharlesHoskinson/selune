@@ -238,7 +238,7 @@ async function runPart1AdapterReplay(siteRoot) {
   assert(drained.every((x) => x.disposition === "Played"), "all drained live-epoch items must play");
   record("mc_audio_sfx_single_queue_cap_and_drain", "cap=16 enforced, 17th=OverflowDropped, drained=16 Played");
 
-  // 10. mc_host_report_frame_dom shared frame_seq accumulation (SOL-R1-04 / Fable N-3)
+  // 10. mc_host_report_frame_dom shared frame_seq accumulation + per-frame trace export (SOL-R1-04, SOL-R1-13)
   mbt.mc_host_reset_pacing_peaks();
   mbt.mc_host_report_frame_dom(500, 1.5, 10000.0);
   mbt.mc_host_report_frame_dom(500, 2.25, 10002.25);
@@ -247,7 +247,11 @@ async function runPart1AdapterReplay(siteRoot) {
   mbt.mc_host_report_frame_dom(501, 1.0, 10016.0);
   const t2 = JSON.parse(mbt.mc_autosave_telemetry());
   assert(Math.abs(t2.maxFrameDomMs - 3.75) < 0.01, `peak maxFrameDomMs must persist across new frame (got ${t2.maxFrameDomMs})`);
-  record("mc_host_report_frame_dom_shared_seq", `sameFrameSum=${t1.maxFrameDomMs}ms, nextFramePeak=${t2.maxFrameDomMs}ms`);
+  assert.equal(typeof mbt.mc_host_frame_budget_trace, "function", "mc_host_frame_budget_trace must be exported");
+  const fbTrace = JSON.parse(mbt.mc_host_frame_budget_trace());
+  assert(Array.isArray(fbTrace.frameDomMsHundredths) && fbTrace.frameDomMsHundredths.includes(375), `expected 375 (3.75 ms) in frameDomMsHundredths, got ${JSON.stringify(fbTrace)}`);
+  assert(Array.isArray(fbTrace.sliceTrace), "sliceTrace must be an array");
+  record("mc_host_report_frame_dom_shared_seq", `sameFrameSum=${t1.maxFrameDomMs}ms, nextFramePeak=${t2.maxFrameDomMs}ms, domTraceSamples=${fbTrace.frameDomMsHundredths.length}`);
 
   return {
     passed: true,
@@ -747,14 +751,15 @@ async function runPart3ShippedAudioAdversarial(siteRoot) {
     assert.notEqual(dbg.ostRouteStatus, "NeedsGesture", `SOL-R3-03: status flipped to NeedsGesture while A still playing!`);
     assert.equal(dbg.ostStandbyFailedTrackId, trackB, `Expected standby failure published for ${trackB}`);
 
-    // 3b. Standby B rejects with media error / timeout while A is playing -> A STILL remains playing!
+    // 3b. Non-forced standby B failure (timeout) while A is playing -> A stays playing, no inert retry timer scheduled (Fable F-2)
     nextDeckPlayBehavior = () => Promise.reject(new Error("Load timeout"));
     virtualNowMs = 13000.0;
-    mixer._playOstTrack(trackB, 4.0, 0.65, true, 0.1, { force: true });
+    mixer._playOstTrack(trackB, 4.0, 0.65, true, 0.1, { force: false });
     await sleep(30);
     dbg = mixer.getDebugInfo();
     assert.equal(dbg.ostDeckPlaying, true, `SOL-R3-03 (timeout): active A misreported as stopped!`);
     assert.equal(dbg.ostActiveId, trackA, `SOL-R3-03 (timeout): active deck lost!`);
+    assert.equal(mixer.ostRetryTimer, null, `Fable F-2: standby failure while A is playing must not leave an inert retry timer`);
 
     // 3c. Standby B superseded by valid C while A is playing -> late rejection of B ignored, C commits cleanly!
     let rejectSupersededB = null;
