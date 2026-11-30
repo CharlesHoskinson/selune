@@ -1,9 +1,9 @@
 SUITE moon_prove_formal_kernels
 REPO moonbit-agentic-platform
-COMMIT 9759b87ba752309945fd0a8d003d36f00d493613
-TREE 90321fa02d634ad04f085bb4c6b01ff04e3418a3
+COMMIT c6f9427b8a4a77eeede7595b18a11ad67b3ddda5
+TREE 859e1b555bd7c7d98c63da5260d53402aab733c3
 GIT_DIRTY false
-TIMESTAMP_UTC 2026-11-30T16:11:00Z
+TIMESTAMP_UTC 2026-11-30T17:09:47Z
 TOOL_MOON moon 0.1.20261126 (ccd306a 2026-11-26)
 TOOL_Z3 Z3 version 5.3.3 - 64 bit - build hashcode 430d19e697e2ec9bad79ff210d41b4a7a5fcfa3e
 
@@ -32,6 +32,7 @@ hoskinson/selunecraft/src/survival/kernel
 Summary:
   1 of 1 packages proved
   8 goals proved
+[selune] Using machine-int proof prelude: /home/hoskinson/.moon/lib/prelude_proof_machine_int
 [selune] Proving games/selunecraft/src/formal_kernels (module: games/selunecraft) ...
 hoskinson/selunecraft/src/formal_kernels
   Succeeded: 53 goals proved
