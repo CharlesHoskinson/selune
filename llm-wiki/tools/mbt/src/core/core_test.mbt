@@ -508,3 +508,35 @@ test "SIM target-list predictions, MoonBit manifest DSL checker, dynamic drift p
   let parsed_ctx = @core.parse_sim_entry("ctx-demo.md", "ctx-demo", ctx_md)
   assert_eq(parsed_ctx.render(), ctx_md)
 }
+
+///|
+test "a full day across representable timestamps" {
+  let sample =
+    #|---
+    #|id: window-boundary
+    #|root_cause: Probe full-day rule
+    #|opened: 2026-11-28
+    #|aliases:
+    #|---
+    #|# window-boundary
+    #|## A1 | date=2026-11-28 | audit=r1 | lane=core | model=example | state=deployed | recorded=2026-11-28T15:50 | deployed_at=2026-11-28T15:50
+    #|- edit: Change an experiment
+    #|- why: Check the timing boundary
+    #|- predict: errs == 0
+    #|- window: 24h
+    #|- evidence: path:README.md@abc
+  let read = fn(first : String, second : String) {
+    let data = sample + "\n" +
+      "- observed: " + first + " | met | errs=0 | Initial observation | src README.md\n" +
+      "- recheck: " + second + " | met | errs=0 | window " + first + ".." +
+      second + " | streak=2 | src README.md\n"
+    let entry = @core.parse_sim_entry("window-boundary.md", "window-boundary", data)
+    let attempt = entry.attempts[0]
+    let streaks = attempt.recheck_expected_streaks(fn(_) { true })
+    (entry.status(), streaks[0].1, attempt.evaluate_windows().next_eligible_at)
+  }
+  assert_eq(read("2026-11-28T16:05:00Z", "2026-11-29T16:04:59Z"), ("open", 1, "2026-11-29T16:05"))
+  assert_eq(read("2026-11-28T16:05:00Z", "2026-11-29T17:05:00+01:00"), ("fixed", 2, "2026-11-30T16:05"))
+  assert_eq(read("2026-11-28T16:05:00.900Z", "2026-11-29T16:05:00.100Z"), ("open", 1, "2026-11-29T16:06"))
+  assert_eq(read("2026-11-28T16:05:00.9Z", "2026-11-29T17:05:00.9000+01:00"), ("fixed", 2, "2026-11-30T16:06"))
+}
