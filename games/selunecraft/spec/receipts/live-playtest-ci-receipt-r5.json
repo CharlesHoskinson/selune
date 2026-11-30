@@ -1,0 +1,2193 @@
+{
+  "schema_version": "selunecraft.live_harness.report.v1",
+  "run_id": "run-20261130T161739Z-2155397",
+  "timestamp_utc": "2026-11-30T16:20:01Z",
+  "profile": "ci",
+  "audio_mode": "none",
+  "physical_check_requested": false,
+  "overall_verdict": "PASS",
+  "host_claim_closed": false,
+  "exit_code": 0,
+  "applicable_gates": [
+    "reducer_injection",
+    "trusted_chromium_input",
+    "in_page_audio_meter"
+  ],
+  "failing_gates": [],
+  "open_gates": [
+    "trusted_chromium_input.pointer_lock_real:UNSUPPORTED_ENV",
+    "trusted_chromium_input.gpu_60hz_pacing:UNSUPPORTED_ENV",
+    "physical_host_input:OPEN_HOST_REQUIRED",
+    "physical_host_input.hyprland_dwt_preflight:OPEN_HOST_REQUIRED",
+    "physical_host_input.touchpad_vs_mouse_w_look:OPEN_HOST_REQUIRED",
+    "host_pipewire_pcm:UNSUPPORTED_ENV",
+    "host_pipewire_pcm.quantum_1024:UNSUPPORTED_ENV",
+    "host_pipewire_pcm.quantum_2048:UNSUPPORTED_ENV",
+    "host_pipewire_pcm.speaker_monitor:UNSUPPORTED_ENV"
+  ],
+  "evidence_classes": {
+    "reducer_injection": {
+      "status": "PASS",
+      "scope": "cdp_fault_matrix_f1_f9",
+      "reason": "all 9/9 deterministic fault scenarios (F1-F9) and hygiene checks passed",
+      "subgates": {
+        "F1": {
+          "status": "PASS",
+          "detail": "passed"
+        },
+        "F2": {
+          "status": "PASS",
+          "detail": "passed"
+        },
+        "F3": {
+          "status": "PASS",
+          "detail": "passed"
+        },
+        "F4": {
+          "status": "PASS",
+          "detail": "passed"
+        },
+        "F5": {
+          "status": "PASS",
+          "detail": "passed"
+        },
+        "F6": {
+          "status": "PASS",
+          "detail": "passed"
+        },
+        "F7": {
+          "status": "PASS",
+          "detail": "passed"
+        },
+        "F8": {
+          "status": "PASS",
+          "detail": "passed"
+        },
+        "F9": {
+          "status": "PASS",
+          "detail": "passed"
+        },
+        "console_and_csp": {
+          "status": "PASS",
+          "detail": "zero unintended console errors, uncaught exceptions, HTTP failures, and CSP violations",
+          "metrics": {
+            "unintendedConsoleErrors": 0,
+            "uncaughtExceptions": 0,
+            "unintendedHttpFailures": 0,
+            "cspViolations": 0
+          }
+        }
+      }
+    },
+    "trusted_chromium_input": {
+      "status": "PASS",
+      "scope": "ci_trusted_cdp_subset",
+      "reason": "CI trusted CDP input subset passed; real Wayland pointer lock and GPU pacing remain UNSUPPORTED_ENV",
+      "subgates": {
+        "cdp_trusted_input_faults": {
+          "status": "PASS",
+          "detail": "trusted CDP input passed F1/F7/F8/F9 without synthetic DOM spoofing"
+        },
+        "pointer_lock_real": {
+          "status": "UNSUPPORTED_ENV",
+          "detail": "real Wayland pointer lock is unsupported in headless CI / faults-only profile"
+        },
+        "gpu_60hz_pacing": {
+          "status": "UNSUPPORTED_ENV",
+          "detail": "hardware GPU 60 Hz pacing is unsupported in headless CI / faults-only profile"
+        }
+      }
+    },
+    "physical_host_input": {
+      "status": "OPEN_HOST_REQUIRED",
+      "scope": "physical_host_not_requested",
+      "reason": "physical input comparison not run (--physical-check omitted); Hyprland DWT preflight=WARN_PER_DEVICE_UNSPECIFIED",
+      "subgates": {
+        "hyprland_dwt_preflight": {
+          "status": "OPEN_HOST_REQUIRED",
+          "detail": "dwt_verdict=WARN_PER_DEVICE_UNSPECIFIED; requires live physical witness to close"
+        },
+        "touchpad_vs_mouse_w_look": {
+          "status": "OPEN_HOST_REQUIRED",
+          "detail": "run with --physical-check for 15 s guided physical comparison"
+        }
+      }
+    },
+    "in_page_audio_meter": {
+      "status": "PASS",
+      "scope": "ci_in_page_audio_faults",
+      "reason": "in-page audio meter and state machine verified across F1-F6",
+      "subgates": {
+        "audio_faults_f1_f6": {
+          "status": "PASS",
+          "detail": "F1-F6 audio state & meter gates passed"
+        }
+      }
+    },
+    "host_pipewire_pcm": {
+      "status": "UNSUPPORTED_ENV",
+      "scope": "ci_no_pipewire_capture",
+      "reason": "host PipeWire PCM capture is not supported in headless CI / faults-only profile",
+      "subgates": {
+        "quantum_1024": {
+          "status": "UNSUPPORTED_ENV",
+          "detail": "no PipeWire sink in CI"
+        },
+        "quantum_2048": {
+          "status": "UNSUPPORTED_ENV",
+          "detail": "no PipeWire sink in CI"
+        },
+        "speaker_monitor": {
+          "status": "UNSUPPORTED_ENV",
+          "detail": "no SoundWire graph in CI"
+        }
+      }
+    }
+  },
+  "digests": {
+    "git_head": "9759b87ba752309945fd0a8d003d36f00d493613",
+    "git_dirty": false,
+    "site_root": "site",
+    "chromium_launcher_path": "/usr/bin/chromium",
+    "chromium_launcher_sha256": "1b3ce6c3680ee141a0c976a928deb0bdae899666dbc2e49ac16d7fe5bc4128f4",
+    "chromium_binary_path": "/usr/lib/chromium/chromium",
+    "chromium_binary_sha256": "acc3da2f2effbdbd459104dfc373cce2ad73d832c9ae2aad0e377c742d1c7725",
+    "chromium_executing_pid": 2155465,
+    "chromium_executing_exe_path": "/usr/lib/chromium/chromium",
+    "chromium_executing_exe_sha256": "acc3da2f2effbdbd459104dfc373cce2ad73d832c9ae2aad0e377c742d1c7725",
+    "chromium_browser_version": "Chrome/158.0.8127.88",
+    "chromium_stale_running_detected": true,
+    "audio_manifest_sha256": "1f3db0e3ce1dc571491de3f9155db8d62d4acc7d87f9c9151ba13b5f2e15cf8a",
+    "ost_manifest_sha256": "78cc0ff7c4a6dbd47eaece49203117e28bc7cc22402ad50dfc429b0b2b7f070d",
+    "pcm_replay_artifact_path": null,
+    "pcm_replay_artifact_sha256": null,
+    "bundle_digests": {
+      "index.html": "c1bb2b658ae59668becea17a64894cc957c0acbc863737276395779ca5d07042",
+      "main.js": "bd2535c08687ed39eedbc321ab2cb76e39518236618f50aa9a8339d22111068c",
+      "audio.js": "454e08b2804579c79c70145a2ef1aac77a9364ee0502d611134c260db3340237",
+      "webgl.js": "7d62715c95f19e721fe05a8dd76f9fccd1aff295cf825b0ea14f2ff21721c66e",
+      "ui.js": "554ee6b3207e0a0da81bd8129d92edb7403614f939b580e2376bbba7b1a5ddca",
+      "styles.css": "355507e962c44905675037446adcad7bc62d8f0b8c08d8a2f6b73645d8bbf5f9",
+      "atlas.js": "4049c44052864182938394b0ca26f96003f47d487fdb1ab4f1e0e7a7290f0047",
+      "selunecraft_mbt.mjs": "7c3ec2d130487e3309f47a52eee317f22b1fbf40c4bb0a7eaa69f2ba617e6336",
+      "selunecraft_wasm_gc.wasm": "1ef24b1417707bbb19740c6274f14d60a9a9fbc82ac5c375c8a5c1742565bfe9",
+      "selunecraft-launcher.html": "b9de43d1bd193b1f2fdeaff7bf120c2f76e5039b8568c58e02eb66dc38d00ee3"
+    },
+    "source_and_harness_digests": {
+      "games/selunecraft/obligations.mars": "9eb3fd74e95e6c8eaae370208c09402bf3ad65cd9c55d9460ff9aaa556858b2f",
+      "games/selunecraft/spec/SOL-NAV-AUDIO-MODELING-SPEC.md": "b65bb31ac90f17df70fee2b6d750f6e1abbcd401861bcef94980930d7d5faf2d",
+      "games/selunecraft/src/formal_kernels/audio_prove.mbt": "239c95d85f30db494c3e0292118b505dd06a6b79c0c0487d975de684e545867f",
+      "games/selunecraft/src/formal_kernels/camera_prove.mbt": "a45b5587a29e1d1eb7708f840d75126c54dfac46c1f86ca9c047a91fe0a9f0fc",
+      "games/selunecraft/src/formal_kernels/nav_prove.mbt": "bea2c5c83c30ec46e646e3f7d7bbff182f9a74a5835c3c92cac5114b8494dae3",
+      "games/selunecraft/src/formal_kernels/ost_sfx_prove.mbt": "c5d37c9222d63026e3e870b1c701aecd66a98e802763a8cab41f4dc749c91977",
+      "games/selunecraft/src/audio_kernel/mixer.mbt": "608d81a892e64074e17570a7a88a37610766f066a7e0e183a8fa3cff603d998c",
+      "games/selunecraft/src/audio_kernel/ost_state.mbt": "458b7f1f0c42362575d82d399c98e007cea7a1807232d51a887c5aa949105ef5",
+      "games/selunecraft/src/browser/types.mbt": "6171bd554d6d34daa2c770962792c71db2ea94aca2210cbd972e641671a70f54",
+      "games/selunecraft/src/render_math/camera.mbt": "553dfceb1b0319a2ffd7fb9681547ac3d9b0773198a297d768bb2c05a580bb2b",
+      "games/selunecraft/src/physics/physics.mbt": "d5b074699e1da1e5910f05bb1b419d2388b110babde53c04477cc694c5efb6f5",
+      "games/selunecraft/src/world/biomes.mbt": "ac6cd9a403fa6cb2346bd232ed081e37cb5191e3cfd4b33abfe8a327d1087117",
+      "games/selunecraft/src/world/world.mbt": "ea61e2ed101428295c211737f560e486339e597f86fa20612d3c1cbf2af3e3e7",
+      "games/selunecraft/src/world/worldgen.mbt": "0697ba87c82d3f73500964270fd7ea85a08010cce0d5c9105a4ce2c0d496100f",
+      "games/selunecraft/src/web/bridge.mbt": "805b6ccc6488570ffce1d648bd6324b42669416d7418975a5380eb43a99b8875",
+      "games/selunecraft/src/web/browser_host.mbt": "3b9b82df83cc230ffb0e0e8b90d9cf80bb8c9aa5d4c855fd82a59d8c07d01b64",
+      "games/selunecraft/src/web/save.mbt": "550c8d68227678776aacc7633271be777041a431b006f60a7e7218a723033144",
+      "games/selunecraft/src/web/world_store_idb.mbt": "abefaba57c4c889dd13170b8f4ab2f4d84b4d2cccddf625e1cd0ca2063cbd2c9",
+      "games/selunecraft/tests/live_harness/playtest_bot.mjs": "2a12bdf012b8e60ec71cfabecbeff711152e17f76140e88b4ab7e5ca94ec2ecb",
+      "games/selunecraft/tests/live_harness/fault_suite.mjs": "d04d5b6eae82005a1f56900fde8ec23fce1623f6938af401c79745c6eb2478d0",
+      "games/selunecraft/tests/live_harness/test_kernel_bypass.mjs": "99575430e3fa4fba0c4c5fa68d200912e3703bb11be83d785109367023939a1d",
+      "games/selunecraft/tests/live_harness/analyze_pcm.py": "db09274b1dd6381e50e3b1472adcd62b863ffb08ad7349c6874e50e0876ab2ec",
+      "games/selunecraft/tests/live_harness/verdict.py": "964c40801585d8ee3f2d5f0e629b43f1a2101982be709d8680a57fa73ada6d86",
+      "games/selunecraft/tests/live_harness/preflight_host.py": "ce918f5c7117087b13fb249094f5a13503ca4d258a2183eff86ff3da879bad28",
+      "games/selunecraft/tests/live_harness/pw_sink_capture.sh": "85acda3f14bb81b7cf6756983ed2eef5d5ca1544d843f1f652b43121d1325505",
+      "games/selunecraft/tests/live_harness/run_live_playtest.sh": "62f702c866e654e31739a152ba4191ae8e52e2903d68bc69ca75099ed65e418e",
+      "games/selunecraft/tests/live_harness/lib/cdp_driver.mjs": "11ff25121a710549a33147ba71f7fbd553a6539e04dfe2a9ab14ed10257c5e26",
+      "games/selunecraft/tests/live_harness/lib/harness_hooks.mjs": "c4201b579f43c16fa1f7d4e13638459cbc08eaeae1f4d04b117952c700513fc9",
+      "games/selunecraft/tests/live_harness/lib/sync_markers.mjs": "9227f01fe1d5d948eb93d96be6454f0045555ebbcfe3cdf9a66b5196ccfb6f8a",
+      "games/selunecraft/tests/live_harness/lib/fixtures_server.mjs": "a74f965a070f763250c715736bb2512787b9aaf4cd552017cad392d7763dccf1",
+      "games/selunecraft/spec/audio_autoplay_liveness.qnt": "63af280dc8c5886b190c1d039ed29f6bf6e47d68fd972771df9d8d1eca3a391e",
+      "games/selunecraft/spec/audit3_and_sanctuary_ext.qnt": "044552acbfc52983c498f189435b9b4e6bddc7bd7c7535e61779a5ca5b43c74c",
+      "games/selunecraft/spec/movement_and_look.qnt": "55913b6c7238b54b3411b32af6d4d2aa637ec41d3dbfe7e9946533c584a52ae3",
+      "games/selunecraft/spec/navigation_and_input.qnt": "3806576dd0e5f7ff2dd70f764e2bc4d47da8fc6e36922dbc68794effb76f00ca",
+      "games/selunecraft/spec/ost_antichurn_and_transport.qnt": "56ffc2bdf26d3b431e3ecc97109404f4809bb798ffb51a7cda52776ccf877bba",
+      "games/selunecraft/spec/sanctuary_and_ost.qnt": "072285a7b854078b6184a4a284d792d264f859336c5b2856d4557994a08f57c2",
+      "games/selunecraft/spec/sfx_gain_and_liveness.qnt": "89a25cd430bdca5dd3ea5516afa0a91e8379ced6bd77f989d620e8c9dac8936e",
+      "games/selunecraft/spec/survival_crafting.qnt": "3f4008fc00847832ede7ee1a7c890178546231ef0e05873195996a9901ead030"
+    },
+    "asset_digests": {
+      "amb_cave_depths": {
+        "filename": "play/audio/amb_cave_depths.mp3",
+        "sha256": "5e2629329f74185dc9e7ff6efd1a7dbcaf4857746abf516eb54d40b8af933a1e",
+        "bytes": 321068,
+        "sample_rate_hz": 48000,
+        "matches_manifest": true
+      },
+      "amb_shrine_hum": {
+        "filename": "play/audio/amb_shrine_hum.mp3",
+        "sha256": "96c54f15d2b2d5dccf030678564b07eddd59058361d79fe8d928711ceaa35601",
+        "bytes": 401324,
+        "sample_rate_hz": 48000,
+        "matches_manifest": true
+      },
+      "amb_wind_meadow": {
+        "filename": "play/audio/amb_wind_meadow.mp3",
+        "sha256": "c1359be59468fb43703a9cbe167a25b414c90b15157f7bbe82b989e59541f9f8",
+        "bytes": 321068,
+        "sample_rate_hz": 48000,
+        "matches_manifest": true
+      },
+      "chest_open": {
+        "filename": "play/audio/chest_open.mp3",
+        "sha256": "2c7f5b6653f70a7bc497da37e515eb23034e53420c61c6f86e6db03edad425b4",
+        "bytes": 13964,
+        "sample_rate_hz": 48000,
+        "matches_manifest": true
+      },
+      "combat_glance": {
+        "filename": "play/audio/combat_glance.mp3",
+        "sha256": "75a7dde1d2dbaa27a1ef1b24d4855c6cc7062157e05be9bbf8b09caf34c3d252",
+        "bytes": 7724,
+        "sample_rate_hz": 48000,
+        "matches_manifest": true
+      },
+      "combat_swing": {
+        "filename": "play/audio/combat_swing.mp3",
+        "sha256": "9c202be9ac70630e1d4262528aca63b53ee16d352a2813adf26fe4f29b799e1f",
+        "bytes": 6284,
+        "sample_rate_hz": 48000,
+        "matches_manifest": true
+      },
+      "craft_anvil": {
+        "filename": "play/audio/craft_anvil.mp3",
+        "sha256": "3244bf4cc518220494f1f85e97e1679fe223f51ec6e074fcf52b50c6f0f8d50b",
+        "bytes": 20684,
+        "sample_rate_hz": 48000,
+        "matches_manifest": true
+      },
+      "eat_food": {
+        "filename": "play/audio/eat_food.mp3",
+        "sha256": "7e7ddecb340218b08e7250595d6ad995e03efa88ad55703fa744ddaea9878252",
+        "bytes": 15884,
+        "sample_rate_hz": 48000,
+        "matches_manifest": true
+      },
+      "hurt_impact": {
+        "filename": "play/audio/hurt_impact.mp3",
+        "sha256": "da28eb852948c1eee6583eb2dc29b33e79f6bd8715ddee9feec9b84d654c55ba",
+        "bytes": 7244,
+        "sample_rate_hz": 48000,
+        "matches_manifest": true
+      },
+      "mine_crystal": {
+        "filename": "play/audio/mine_crystal.mp3",
+        "sha256": "4eff00bdc39317bb59113ad916f0266800a1beb03e192cb53eb18eb992cd809e",
+        "bytes": 11084,
+        "sample_rate_hz": 48000,
+        "matches_manifest": true
+      },
+      "mine_stone": {
+        "filename": "play/audio/mine_stone.mp3",
+        "sha256": "5eb3c13767f790d186807629cf9c684f5b4ef84c97a2beb8633a23e03749c537",
+        "bytes": 9644,
+        "sample_rate_hz": 48000,
+        "matches_manifest": true
+      },
+      "mine_wood": {
+        "filename": "play/audio/mine_wood.mp3",
+        "sha256": "07350c54daad9ace21a53ff6731abf496311cbbf9e42dac361fd110e8be4ef98",
+        "bytes": 6284,
+        "sample_rate_hz": 48000,
+        "matches_manifest": true
+      },
+      "mob_slime": {
+        "filename": "play/audio/mob_slime.mp3",
+        "sha256": "4a676065760d16b6c64c7fb50da730f3aee33083be3471f6a29f360350bec8a7",
+        "bytes": 8204,
+        "sample_rate_hz": 48000,
+        "matches_manifest": true
+      },
+      "mob_stalker": {
+        "filename": "play/audio/mob_stalker.mp3",
+        "sha256": "a6a4dfc4ef6e453f668133f6381652ab7bfceee34b889a7e048aba750bb9ee1c",
+        "bytes": 20204,
+        "sample_rate_hz": 48000,
+        "matches_manifest": true
+      },
+      "music_astral_midnight": {
+        "filename": "play/audio/music_astral_midnight.mp3",
+        "sha256": "a72c47a53473a780cbecac22ae6dda8bc5f40b634b60bbcd9aea252a11e2be95",
+        "bytes": 481580,
+        "sample_rate_hz": 48000,
+        "matches_manifest": true
+      },
+      "music_day_meadow": {
+        "filename": "play/audio/music_day_meadow.mp3",
+        "sha256": "926008103b4e8d28779a6ac47b6e2bbd1eff1539d8dd3a3626d0be19616567b6",
+        "bytes": 460460,
+        "sample_rate_hz": 48000,
+        "matches_manifest": true
+      },
+      "place_block": {
+        "filename": "play/audio/place_block.mp3",
+        "sha256": "32f160129ca9ec73e992b0359297ee4c0e6ba7daae6601e356cfe07ae91b3ae7",
+        "bytes": 4844,
+        "sample_rate_hz": 48000,
+        "matches_manifest": true
+      },
+      "shrine_chime": {
+        "filename": "play/audio/shrine_chime.mp3",
+        "sha256": "ea0a0bb0c113324e8c3d724c4bc9afa0c4722f6ee6f8c9ccb75c91fd1d3d99bc",
+        "bytes": 40364,
+        "sample_rate_hz": 48000,
+        "matches_manifest": true
+      },
+      "smelt_fire": {
+        "filename": "play/audio/smelt_fire.mp3",
+        "sha256": "7dc6b68ab238104a010fce8733def2c6bd54f7feb3bbdfd173b10f08f81ea6d7",
+        "bytes": 20204,
+        "sample_rate_hz": 48000,
+        "matches_manifest": true
+      },
+      "splash_water": {
+        "filename": "play/audio/splash_water.mp3",
+        "sha256": "c97becb156dbd8ffc897ceb8607ab67119a197865be09690182f1822019b6586",
+        "bytes": 18284,
+        "sample_rate_hz": 48000,
+        "matches_manifest": true
+      },
+      "stalker_telegraph": {
+        "filename": "play/audio/stalker_telegraph.mp3",
+        "sha256": "1f839db6a3fb4c2d3800e83f88af1b6533ef2142f483509df36fdbab5d07d18f",
+        "bytes": 18284,
+        "sample_rate_hz": 48000,
+        "matches_manifest": true
+      },
+      "step_grass": {
+        "filename": "play/audio/step_grass.mp3",
+        "sha256": "f075a586a717b1b94cb574f390df029253434cd78a06c9a10421f7fa777e2216",
+        "bytes": 6764,
+        "sample_rate_hz": 48000,
+        "matches_manifest": true
+      },
+      "step_sand": {
+        "filename": "play/audio/step_sand.mp3",
+        "sha256": "c4b42ad9760b2c24839c324d1855324813eff97f879ccb34692bb92ce3d6f857",
+        "bytes": 7244,
+        "sample_rate_hz": 48000,
+        "matches_manifest": true
+      },
+      "step_stone": {
+        "filename": "play/audio/step_stone.mp3",
+        "sha256": "14401b2383ab7fe6919a8f22230e6c9c4dacac112e0f4df203d9ce34f2bf97d2",
+        "bytes": 6284,
+        "sample_rate_hz": 48000,
+        "matches_manifest": true
+      },
+      "step_water": {
+        "filename": "play/audio/step_water.mp3",
+        "sha256": "506e1d1af7c81add39ed6c80411ab8359228207ef682661acf87b3eb2894b60a",
+        "bytes": 8204,
+        "sample_rate_hz": 48000,
+        "matches_manifest": true
+      },
+      "ui_click": {
+        "filename": "play/audio/ui_click.mp3",
+        "sha256": "e140da5f72ed4c47ae8d1ce9f8359e2f37b31b1380bed1cc6f6269fd4bfb32f9",
+        "bytes": 3404,
+        "sample_rate_hz": 48000,
+        "matches_manifest": true
+      },
+      "ost_01_awakening_in_the_dream": {
+        "filename": "play/audio/ost/ost_01_awakening_in_the_dream.mp3",
+        "sha256": "d5564b333fb30b2aad6245be2d57a12081c8abbc974d49b3ec10bb532fa474d2",
+        "bytes": 3353900,
+        "sample_rate_hz": 48000,
+        "matches_manifest": true
+      },
+      "ost_02_sunlit_moonmeadow": {
+        "filename": "play/audio/ost/ost_02_sunlit_moonmeadow.mp3",
+        "sha256": "60be2f3d005a6db1b12338736eca51e7328889486ed4540c71be3a879c70347e",
+        "bytes": 3361964,
+        "sample_rate_hz": 48000,
+        "matches_manifest": true
+      },
+      "ost_03_silverpine_highlands": {
+        "filename": "play/audio/ost/ost_03_silverpine_highlands.mp3",
+        "sha256": "a711c58ecbf172e406a1e8961ab9973e74e3b6df01b9a8bbfd6e70405db2e7a4",
+        "bytes": 3361964,
+        "sample_rate_hz": 48000,
+        "matches_manifest": true
+      },
+      "ost_04_starlight_canyon": {
+        "filename": "play/audio/ost/ost_04_starlight_canyon.mp3",
+        "sha256": "6eeb217b6406b0ad76a1861ff26be74675a643f9ed0c4e714b3ecf21cda15e31",
+        "bytes": 3361964,
+        "sample_rate_hz": 48000,
+        "matches_manifest": true
+      },
+      "ost_05_caverns_of_liquid_starlight": {
+        "filename": "play/audio/ost/ost_05_caverns_of_liquid_starlight.mp3",
+        "sha256": "626b32b43345cf286312ac1518045851213ccd87cd4a06bf2a1b06060d2fde47",
+        "bytes": 3353516,
+        "sample_rate_hz": 48000,
+        "matches_manifest": true
+      },
+      "ost_06_hands_of_silverfire": {
+        "filename": "play/audio/ost/ost_06_hands_of_silverfire.mp3",
+        "sha256": "781c02897815de005a129ced7322e1aab16c84ad08a7453ec4471388c2f97266",
+        "bytes": 3201836,
+        "sample_rate_hz": 48000,
+        "matches_manifest": true
+      },
+      "ost_07_turning_of_the_eight_moons": {
+        "filename": "play/audio/ost/ost_07_turning_of_the_eight_moons.mp3",
+        "sha256": "7324608c1b762ec4b6091ea2254396bd31da177ba125d8850606ec5837b41515",
+        "bytes": 3521324,
+        "sample_rate_hz": 48000,
+        "matches_manifest": true
+      },
+      "ost_08_astral_midnight": {
+        "filename": "play/audio/ost/ost_08_astral_midnight.mp3",
+        "sha256": "3dc9e7e17998ff4c428a68ccd6e1a591651e331385d19165ff433277efe96dfa",
+        "bytes": 3500972,
+        "sample_rate_hz": 48000,
+        "matches_manifest": true
+      },
+      "ost_09_ripples_at_the_edge_of_sleep": {
+        "filename": "play/audio/ost/ost_09_ripples_at_the_edge_of_sleep.mp3",
+        "sha256": "ad551e51c58e1450d86f67c30e5abe4b1b6fdac2b636d6019953d7cd4ab7b977",
+        "bytes": 3201836,
+        "sample_rate_hz": 48000,
+        "matches_manifest": true
+      },
+      "ost_10_silver_dawn": {
+        "filename": "play/audio/ost/ost_10_silver_dawn.mp3",
+        "sha256": "35cc5743e4dc946a1a2a5fce3c2ad9b865348e18ae9006dab06d5ce6c25efb13",
+        "bytes": 3574700,
+        "sample_rate_hz": 48000,
+        "matches_manifest": true
+      }
+    },
+    "tool_versions": {
+      "python3": "3.14.8",
+      "node": "v26.13.1",
+      "bash": "GNU bash, version 5.3.20(1)-release (aarch64-unknown-linux-gnu)",
+      "pactl": "pactl 17.0-134-g77d25",
+      "pw_top": "pw-top",
+      "chromium": "Chromium 158.0.8127.88 Omarchy"
+    }
+  },
+  "environment": {
+    "hostname": "muninn",
+    "kernel": "7.3.0-3.1-omarchy",
+    "arch": "aarch64",
+    "compositor": "hyprland-0.56.2",
+    "backend": "wayland",
+    "webgl_renderer": null,
+    "fixture_seed": null,
+    "dwt_status": "WARN_PER_DEVICE_UNSPECIFIED",
+    "csp_scope": "static_meta_csp_on_play_and_launcher_plus_strict_http_headers",
+    "memory_capped": true,
+    "pipewire_settings": {
+      "log.level": "2",
+      "clock.rate": "48000",
+      "clock.allowed-rates": "[ 48000 ]",
+      "clock.quantum": "1024",
+      "clock.min-quantum": "32",
+      "clock.max-quantum": "2048",
+      "clock.force-quantum": "0",
+      "clock.force-rate": "0"
+    },
+    "preflight_warnings": [
+      "WARN_PER_DEVICE_UNSPECIFIED: /home/hoskinson/.config/hypr/input.lua:61 per-device block for '3130443150435341:00-093a:4f02-touchpad' omits disable_while_typing; physical confirmation required",
+      "WARN_STALE_RUNNING_CHROMIUM: PID 4172 executing '/usr/lib/chromium/chromium (deleted)' (sha256=8dee915b6acdd643cdb4198666c29c96e5ffec0ba39bd3338be3d49884eddf13 vs installed /usr/lib/chromium/chromium sha256=acc3da2f2effbdbd459104dfc373cce2ad73d832c9ae2aad0e377c742d1c7725)",
+      "WARN_STALE_RUNNING_CHROMIUM: PID 4321 executing '/usr/lib/chromium/chromium (deleted)' (sha256=8dee915b6acdd643cdb4198666c29c96e5ffec0ba39bd3338be3d49884eddf13 vs installed /usr/lib/chromium/chromium sha256=acc3da2f2effbdbd459104dfc373cce2ad73d832c9ae2aad0e377c742d1c7725)"
+    ]
+  },
+  "layer_results": {
+    "preflight": {
+      "schema": "selunecraft.live_harness.preflight.v1",
+      "timestamp_utc": "2026-11-30T16:17:40Z",
+      "read_only": true,
+      "preflight_ok": true,
+      "host": {
+        "hostname": "muninn",
+        "kernel": "7.3.0-3.1-omarchy",
+        "arch": "aarch64",
+        "xdg_session_type": "wayland",
+        "wayland_display": "wayland-1",
+        "display": ":0",
+        "xdg_current_desktop": "Hyprland",
+        "hyprland_instance_signature_present": true,
+        "compositor": "hyprland-0.56.2"
+      },
+      "disk_safety": {
+        "stop_flag_path": "/run/user/1000/disk-governor/STOP",
+        "stop_flag_present": false,
+        "governor_status_excerpt": [
+          "2026-11-30T09:16:45-07:00 level=ok free_gib=3392 unalloc_gib=3292 meta_pct=80 reserve_used=0"
+        ],
+        "btrfs": {
+          "available": true,
+          "free_estimated_bytes": 3643067564032,
+          "device_unallocated_bytes": 3535811903488,
+          "global_reserve_used_bytes": 0,
+          "ok": true,
+          "below_soft_warn": false
+        },
+        "mem_available_kb": 79668452,
+        "memory_pressure": "some avg10=0.00 avg60=0.00 avg300=0.00 total=1422066474\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1212616620",
+        "scratch": {
+          "ramdisk_path": "/mnt/ai-scratch",
+          "ramdisk_available": true,
+          "fallback_path": "/home/hoskinson/.cache/selune-live-harness",
+          "ramdisk_total_bytes": 34359738368,
+          "ramdisk_avail_bytes": 23597060096,
+          "ramdisk_used_pct": 31.32
+        }
+      },
+      "hyprland": {
+        "available": true,
+        "version": {
+          "branch": "v0.56.2",
+          "commit": "efb50993780079460b0cbed1363e2166a2de1d9f",
+          "version": "0.56.2",
+          "dirty": false,
+          "commit_message": "[gha] Nix: update inputs",
+          "commit_date": "Wed Aug 5 14:13:21 2026",
+          "tag": "v0.56.2",
+          "commits": "7661",
+          "buildAquamarine": "0.15.1",
+          "buildHyprlang": "0.6.8",
+          "buildHyprutils": "0.14.2",
+          "buildHyprcursor": "0.1.13",
+          "buildHyprgraphics": "0.5.1",
+          "systemAquamarine": "0.15.1",
+          "systemHyprlang": "0.6.8",
+          "systemHyprutils": "0.14.2",
+          "systemHyprcursor": "0.1.13",
+          "systemHyprgraphics": "0.5.1",
+          "abiHash": "efb50993780079460b0cbed1363e2166a2de1d9f_aq_0.15_hu_0.14_hg_0.5_hc_0.1_hlg_0.6",
+          "flags": []
+        },
+        "devices": {
+          "mice": [
+            {
+              "name": "3130443150435341:00-093a:4f02-mouse",
+              "address": "0xc93589a16c20",
+              "defaultSpeed": 0.0
+            },
+            {
+              "name": "3130443150435341:00-093a:4f02-unknown",
+              "address": "0xc9358a2dfc70",
+              "defaultSpeed": 0.0
+            },
+            {
+              "name": "3130443150435341:00-093a:4f02-touchpad",
+              "address": "0xc93588d6d480",
+              "defaultSpeed": 0.0
+            }
+          ],
+          "keyboards": [
+            {
+              "name": "video-bus",
+              "main": false,
+              "active_keymap": "English (US)"
+            },
+            {
+              "name": "asus-keyboard",
+              "main": false,
+              "active_keymap": "English (US)"
+            },
+            {
+              "name": "mt8901-soundwire-jack",
+              "main": false,
+              "active_keymap": "English (US)"
+            },
+            {
+              "name": "power-button",
+              "main": false,
+              "active_keymap": "English (US)"
+            },
+            {
+              "name": "hl-virtual-keyboard-fcitx5",
+              "main": true,
+              "active_keymap": "English (US)"
+            }
+          ],
+          "touchpads": [
+            "3130443150435341:00-093a:4f02-touchpad"
+          ]
+        },
+        "global_disable_while_typing": {
+          "ok": true,
+          "value": false,
+          "set": true,
+          "raw": {
+            "option": "input:touchpad:disable_while_typing",
+            "bool": false,
+            "set": true
+          }
+        },
+        "per_device_blocks": [
+          {
+            "file": "/home/hoskinson/.config/hypr/input.lua",
+            "line": 61,
+            "syntax": "lua",
+            "device_name": "3130443150435341:00-093a:4f02-touchpad",
+            "is_touchpad_match": true,
+            "explicit_disable_while_typing": false,
+            "disable_while_typing": null
+          },
+          {
+            "file": "/usr/share/omarchy/default/hypr/disabled-input-device.lua",
+            "line": 19,
+            "syntax": "lua",
+            "device_name": "<unnamed>",
+            "is_touchpad_match": false,
+            "explicit_disable_while_typing": false,
+            "disable_while_typing": null
+          }
+        ],
+        "dwt_status": "unspecified_per_device_warn",
+        "dwt_verdict": "WARN_PER_DEVICE_UNSPECIFIED",
+        "host_limit": null,
+        "requires_physical_confirmation": true,
+        "warnings": [
+          "WARN_PER_DEVICE_UNSPECIFIED: /home/hoskinson/.config/hypr/input.lua:61 per-device block for '3130443150435341:00-093a:4f02-touchpad' omits disable_while_typing; physical confirmation required"
+        ]
+      },
+      "libinput_quirks": {
+        "local_quirk_files": [],
+        "queried_device_tokens": [
+          "093a",
+          "4f02"
+        ],
+        "matched_sections": [
+          {
+            "file": "/usr/share/libinput/30-vendor-pixart.quirks",
+            "section": "[Pixart Touchpad (093A:0255)]",
+            "reason": "device_id_match",
+            "attributes": [
+              "MatchBus=i2c",
+              "MatchUdevType=touchpad",
+              "MatchVendor=0x093A",
+              "MatchProduct=0x0255",
+              "AttrEventCode=-BTN_RIGHT"
+            ]
+          },
+          {
+            "file": "/usr/share/libinput/30-vendor-pixart.quirks",
+            "section": "[Pixart Touchpad (093A:0274)]",
+            "reason": "device_id_match",
+            "attributes": [
+              "MatchBus=i2c",
+              "MatchUdevType=touchpad",
+              "MatchVendor=0x093A",
+              "MatchProduct=0x0274",
+              "AttrEventCode=-BTN_RIGHT"
+            ]
+          },
+          {
+            "file": "/usr/share/libinput/30-vendor-pixart.quirks",
+            "section": "[Pixart Touchpad (093A:1336)]",
+            "reason": "device_id_match",
+            "attributes": [
+              "MatchBus=i2c",
+              "MatchUdevType=touchpad",
+              "MatchVendor=0x093A",
+              "MatchProduct=0x1336",
+              "AttrEventCode=-BTN_RIGHT"
+            ]
+          },
+          {
+            "file": "/usr/share/libinput/30-vendor-pixart.quirks",
+            "section": "[Pixart Haptic Touchpad (093A:4811)]",
+            "reason": "device_id_match",
+            "attributes": [
+              "MatchBus=i2c",
+              "MatchVendor=0x093A",
+              "MatchProduct=0x4811",
+              "MatchUdevType=touchpad",
+              "AttrInputProp=+INPUT_PROP_PRESSUREPAD"
+            ]
+          },
+          {
+            "file": "/usr/share/libinput/30-vendor-pixart.quirks",
+            "section": "[Pixart Touchpad (093A:200F)]",
+            "reason": "device_id_match",
+            "attributes": [
+              "MatchBus=i2c",
+              "MatchUdevType=touchpad",
+              "MatchVendor=0x093A",
+              "MatchProduct=0x200F",
+              "AttrPressureRange=20:8"
+            ]
+          },
+          {
+            "file": "/usr/share/libinput/50-system-asus.quirks",
+            "section": "[Asus X555LAB]",
+            "reason": "host_model_touchpad_quirk",
+            "attributes": [
+              "MatchName=*ETPS/2 Elantech Touchpad*",
+              "MatchDMIModalias=dmi:*:svnASUSTeKCOMPUTERINC.:pnX555LAB:*",
+              "ModelTouchpadVisibleMarker=1"
+            ]
+          },
+          {
+            "file": "/usr/share/libinput/50-system-asus.quirks",
+            "section": "[Asus UX21E]",
+            "reason": "host_model_touchpad_quirk",
+            "attributes": [
+              "MatchName=*ETPS/2 Elantech Touchpad*",
+              "MatchDMIModalias=dmi:*:svnASUSTeKComputerInc.:pnUX21E:*",
+              "AttrPressureRange=24:10"
+            ]
+          },
+          {
+            "file": "/usr/share/libinput/50-system-asus.quirks",
+            "section": "[Asus UX302LA]",
+            "reason": "host_model_touchpad_quirk",
+            "attributes": [
+              "MatchName=*ETPS/2 Elantech Touchpad*",
+              "MatchDMIModalias=dmi:*:svnASUSTeKCOMPUTERINC.:pnUX302LA:*",
+              "AttrEventCode=-ABS_MT_PRESSURE;-ABS_PRESSURE;"
+            ]
+          },
+          {
+            "file": "/usr/share/libinput/50-system-asus.quirks",
+            "section": "[Asus TP412UA Tablet Mode Switch]",
+            "reason": "host_model_touchpad_quirk",
+            "attributes": [
+              "MatchName=*Intel Virtual Button*",
+              "MatchDMIModalias=dmi:*:svnASUSTeKCOMPUTERINC.:pnVivoBookFlip14_ASUSFlipTP412UA:*",
+              "ModelTabletModeSwitchUnreliable=1"
+            ]
+          },
+          {
+            "file": "/usr/share/libinput/50-system-asus.quirks",
+            "section": "[Asus ROG Zephyrus G15 2021 keyboard]",
+            "reason": "host_model_touchpad_quirk",
+            "attributes": [
+              "MatchUdevType=keyboard",
+              "MatchBus=usb",
+              "MatchVendor=0x0B05",
+              "MatchProduct=0x19B6",
+              "AttrKeyboardIntegration=internal"
+            ]
+          },
+          {
+            "file": "/usr/share/libinput/50-system-asus.quirks",
+            "section": "[Asus ROG Strix G15 2021 keyboard]",
+            "reason": "host_model_touchpad_quirk",
+            "attributes": [
+              "MatchUdevType=keyboard",
+              "MatchBus=usb",
+              "MatchVendor=0x0B05",
+              "MatchProduct=0x1866",
+              "AttrKeyboardIntegration=internal"
+            ]
+          },
+          {
+            "file": "/usr/share/libinput/50-system-google.quirks",
+            "section": "[Google Chromebook Banshee]",
+            "reason": "device_id_match",
+            "attributes": [
+              "MatchUdevType=touchpad",
+              "MatchName=PNP0C50:00 093A:0274 Touchpad",
+              "MatchDMIModalias=dmi:*svnGoogle:*pnBanshee*",
+              "ModelChromebook=1",
+              "AttrPressureRange=0:-2",
+              "AttrThumbPressureThreshold=45",
+              "AttrPalmPressureThreshold=0"
+            ]
+          },
+          {
+            "file": "/usr/share/libinput/50-system-google.quirks",
+            "section": "[Google Chromebook Roric]",
+            "reason": "device_id_match",
+            "attributes": [
+              "MatchUdevType=touchpad",
+              "MatchName=PNP0C50:00 093A:3307 Touchpad",
+              "MatchDMIModalias=dmi:*svnGoogle:pnRoric*",
+              "ModelChromebook=1",
+              "AttrPressureRange=20:10"
+            ]
+          },
+          {
+            "file": "/usr/share/libinput/50-system-google.quirks",
+            "section": "[Google Chromebook Rull]",
+            "reason": "device_id_match",
+            "attributes": [
+              "MatchUdevType=touchpad",
+              "MatchName=PNP0C50:00 093A:3307 Touchpad",
+              "MatchDMIModalias=dmi:*svnGoogle:pnRull*",
+              "ModelChromebook=1",
+              "AttrPressureRange=20:10"
+            ]
+          },
+          {
+            "file": "/usr/share/libinput/50-system-positivo.quirks",
+            "section": "[Positivo VAIO FE15 Touchpad]",
+            "reason": "device_id_match",
+            "attributes": [
+              "MatchBus=i2c",
+              "MatchVendor=0x093A",
+              "MatchProduct=0x0255",
+              "MatchUdevType=touchpad",
+              "MatchDMIModalias=dmi:*:svnPositivoBahia-VAIO:pnVJFE59F11X-*:*",
+              "AttrEventCode=+BTN_RIGHT"
+            ]
+          },
+          {
+            "file": "/usr/share/libinput/50-system-positivo.quirks",
+            "section": "[Positivo N8460 Touchpad]",
+            "reason": "device_id_match",
+            "attributes": [
+              "MatchBus=i2c",
+              "MatchVendor=0x093A",
+              "MatchProduct=0x0255",
+              "MatchUdevType=touchpad",
+              "MatchDMIModalias=dmi:*svnPositivoTecnologiaSA:pnN8460:*",
+              "AttrEventCode=+BTN_RIGHT"
+            ]
+          }
+        ],
+        "residual_palm_thumb_note": "libinput palm/thumb rejection can still suppress touchpad motion near keyboard edge even when Hyprland DWT is disabled; verify with --physical-check."
+      },
+      "pipewire": {
+        "available": true,
+        "clock_rate_48khz_ok": true,
+        "settings": {
+          "log.level": "2",
+          "clock.rate": "48000",
+          "clock.allowed-rates": "[ 48000 ]",
+          "clock.quantum": "1024",
+          "clock.min-quantum": "32",
+          "clock.max-quantum": "2048",
+          "clock.force-quantum": "0",
+          "clock.force-rate": "0"
+        },
+        "pactl_info": {
+          "Server String": "/run/user/1000/pulse/native",
+          "Library Protocol Version": "35",
+          "Server Protocol Version": "35",
+          "Is Local": "yes",
+          "Client Index": "64963",
+          "Tile Size": "65472",
+          "User Name": "hoskinson",
+          "Host Name": "muninn",
+          "Server Name": "PulseAudio (on PipeWire 1.6.9)",
+          "Server Version": "15.0.0",
+          "Default Sample Specification": "float32le 2ch 48000Hz",
+          "Default Channel Map": "front-left,front-right",
+          "Default Sink": "omarchy_speaker_tuning",
+          "Default Source": "alsa_input.platform-mtk_sdw_mc.HiFi__Mic__source",
+          "Cookie": "5b2d:a10a"
+        },
+        "sinks": [
+          {
+            "id": "38",
+            "name": "p14_all_speakers",
+            "driver": "PipeWire",
+            "spec": "float32le 4ch 48000Hz",
+            "state": "IDLE"
+          },
+          {
+            "id": "39",
+            "name": "p14_xover",
+            "driver": "PipeWire",
+            "spec": "float32le 2ch 48000Hz",
+            "state": "IDLE"
+          },
+          {
+            "id": "82",
+            "name": "alsa_output.platform-mtk_sdw_mc.HiFi__Headphones__sink",
+            "driver": "PipeWire",
+            "spec": "s24-32le 2ch 48000Hz",
+            "state": "IDLE"
+          },
+          {
+            "id": "83",
+            "name": "alsa_output.platform-mtk_sdw_mc.HiFi__Speaker__sink",
+            "driver": "PipeWire",
+            "spec": "s24-32le 2ch 48000Hz",
+            "state": "IDLE"
+          },
+          {
+            "id": "146",
+            "name": "omarchy_speaker_tuning",
+            "driver": "PipeWire",
+            "spec": "float32le 2ch 48000Hz",
+            "state": "IDLE"
+          }
+        ],
+        "speaker_graph_present": {
+          "omarchy_speaker_tuning": true,
+          "p14_xover": true,
+          "p14_all_speakers": true,
+          "soundwire_speaker_sink": true
+        },
+        "pw_top_baseline_tracked": [
+          {
+            "state": "C",
+            "id": 38,
+            "quant": 0,
+            "rate": 0,
+            "wait": "---",
+            "busy": "---",
+            "err": 0,
+            "format": "",
+            "name": "p14_all_speakers"
+          },
+          {
+            "state": "C",
+            "id": 39,
+            "quant": 0,
+            "rate": 0,
+            "wait": "---",
+            "busy": "---",
+            "err": 0,
+            "format": "",
+            "name": "p14_xover"
+          },
+          {
+            "state": "C",
+            "id": 40,
+            "quant": 0,
+            "rate": 0,
+            "wait": "---",
+            "busy": "---",
+            "err": 0,
+            "format": "",
+            "name": "p14_xover_output"
+          },
+          {
+            "state": "C",
+            "id": 79,
+            "quant": 0,
+            "rate": 0,
+            "wait": "---",
+            "busy": "---",
+            "err": 0,
+            "format": "",
+            "name": "alsa_output.platform-mtk_sdw_mc.HiFi__Headphones__sink"
+          },
+          {
+            "state": "C",
+            "id": 80,
+            "quant": 0,
+            "rate": 0,
+            "wait": "---",
+            "busy": "---",
+            "err": 0,
+            "format": "",
+            "name": "alsa_output.platform-mtk_sdw_mc.HiFi__Speaker__sink"
+          },
+          {
+            "state": "C",
+            "id": 81,
+            "quant": 0,
+            "rate": 0,
+            "wait": "---",
+            "busy": "---",
+            "err": 0,
+            "format": "",
+            "name": "alsa_input.platform-mtk_sdw_mc.HiFi__Mic__source"
+          },
+          {
+            "state": "C",
+            "id": 82,
+            "quant": 0,
+            "rate": 0,
+            "wait": "---",
+            "busy": "---",
+            "err": 0,
+            "format": "",
+            "name": "output.p14_all_speakers_alsa_output.platform-mtk_sdw_mc.HiFi__Headphones__sink"
+          },
+          {
+            "state": "C",
+            "id": 83,
+            "quant": 0,
+            "rate": 0,
+            "wait": "---",
+            "busy": "---",
+            "err": 0,
+            "format": "",
+            "name": "output.p14_all_speakers_alsa_output.platform-mtk_sdw_mc.HiFi__Speaker__sink"
+          },
+          {
+            "state": "C",
+            "id": 50,
+            "quant": 0,
+            "rate": 0,
+            "wait": "---",
+            "busy": "---",
+            "err": 0,
+            "format": "",
+            "name": "omarchy_speaker_tuning"
+          },
+          {
+            "state": "C",
+            "id": 116,
+            "quant": 0,
+            "rate": 0,
+            "wait": "---",
+            "busy": "---",
+            "err": 0,
+            "format": "",
+            "name": "omarchy_speaker_tuning_output"
+          }
+        ],
+        "pw_top_node_count": 16,
+        "tools": {
+          "pactl": "/usr/bin/pactl",
+          "parec": "/usr/bin/parec",
+          "pw-record": "/usr/bin/pw-record",
+          "pw-top": "/usr/bin/pw-top",
+          "pw-metadata": "/usr/bin/pw-metadata"
+        }
+      },
+      "chromium": {
+        "requested_bin": "/usr/bin/chromium",
+        "launcher_path": "/usr/bin/chromium",
+        "launcher_sha256": "1b3ce6c3680ee141a0c976a928deb0bdae899666dbc2e49ac16d7fe5bc4128f4",
+        "resolved_binary_path": "/usr/lib/chromium/chromium",
+        "resolved_binary_sha256": "acc3da2f2effbdbd459104dfc373cce2ad73d832c9ae2aad0e377c742d1c7725",
+        "version": "Chromium 158.0.8127.88 Omarchy",
+        "running_browser_processes": [
+          {
+            "pid": 4172,
+            "comm": "chromium",
+            "exe_target": "/usr/lib/chromium/chromium (deleted)",
+            "exe_deleted": true,
+            "exe_sha256": "8dee915b6acdd643cdb4198666c29c96e5ffec0ba39bd3338be3d49884eddf13",
+            "matches_installed_binary": false,
+            "stale_or_deleted": true
+          },
+          {
+            "pid": 4321,
+            "comm": "chromium",
+            "exe_target": "/usr/lib/chromium/chromium (deleted)",
+            "exe_deleted": true,
+            "exe_sha256": "8dee915b6acdd643cdb4198666c29c96e5ffec0ba39bd3338be3d49884eddf13",
+            "matches_installed_binary": false,
+            "stale_or_deleted": true
+          }
+        ],
+        "stale_running_pids": [
+          4172,
+          4321
+        ],
+        "stale_running_detected": true,
+        "isolated_launch_note": "Harness launches a fresh isolated temp profile from resolved_binary_path so stale already-running browser processes are never reused."
+      },
+      "artifacts": {
+        "site_root": "/home/hoskinson/moonbit-agentic-platform/site",
+        "exists": true,
+        "bundle_digests": {
+          "index.html": "c1bb2b658ae59668becea17a64894cc957c0acbc863737276395779ca5d07042",
+          "main.js": "bd2535c08687ed39eedbc321ab2cb76e39518236618f50aa9a8339d22111068c",
+          "audio.js": "454e08b2804579c79c70145a2ef1aac77a9364ee0502d611134c260db3340237",
+          "webgl.js": "7d62715c95f19e721fe05a8dd76f9fccd1aff295cf825b0ea14f2ff21721c66e",
+          "ui.js": "554ee6b3207e0a0da81bd8129d92edb7403614f939b580e2376bbba7b1a5ddca",
+          "styles.css": "355507e962c44905675037446adcad7bc62d8f0b8c08d8a2f6b73645d8bbf5f9",
+          "atlas.js": "4049c44052864182938394b0ca26f96003f47d487fdb1ab4f1e0e7a7290f0047",
+          "selunecraft_mbt.mjs": "7c3ec2d130487e3309f47a52eee317f22b1fbf40c4bb0a7eaa69f2ba617e6336",
+          "selunecraft_wasm_gc.wasm": "1ef24b1417707bbb19740c6274f14d60a9a9fbc82ac5c375c8a5c1742565bfe9",
+          "selunecraft-launcher.html": "b9de43d1bd193b1f2fdeaff7bf120c2f76e5039b8568c58e02eb66dc38d00ee3"
+        },
+        "static_meta_csp": {
+          "play_index_html": {
+            "present": true,
+            "strict_no_unsafe_tokens": true,
+            "policy": "default-src 'self'; script-src 'self' 'sha256-mlqflSY+q6RABrG7tnupcRZkHOfulMcjd9yeAkG15Ec='; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'self'"
+          },
+          "launcher_html": {
+            "present": true,
+            "strict_no_unsafe_tokens": true,
+            "policy": "default-src 'self'; script-src 'self' 'sha256-Tku3hdiwprBu6/WfW4J3vAhNOt/9QPPO0itPfycCRC8='; style-src 'self' 'sha256-/2Mepn3ILEDwxr1eV+zpqDKPUaNu0sXMxo9JlnlILT4='; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'self'"
+          }
+        },
+        "audio_manifest_sha256": "1f3db0e3ce1dc571491de3f9155db8d62d4acc7d87f9c9151ba13b5f2e15cf8a",
+        "ost_manifest_sha256": "78cc0ff7c4a6dbd47eaece49203117e28bc7cc22402ad50dfc429b0b2b7f070d",
+        "asset_digests": {
+          "amb_cave_depths": {
+            "filename": "play/audio/amb_cave_depths.mp3",
+            "sha256": "5e2629329f74185dc9e7ff6efd1a7dbcaf4857746abf516eb54d40b8af933a1e",
+            "bytes": 321068,
+            "sample_rate_hz": 48000,
+            "matches_manifest": true
+          },
+          "amb_shrine_hum": {
+            "filename": "play/audio/amb_shrine_hum.mp3",
+            "sha256": "96c54f15d2b2d5dccf030678564b07eddd59058361d79fe8d928711ceaa35601",
+            "bytes": 401324,
+            "sample_rate_hz": 48000,
+            "matches_manifest": true
+          },
+          "amb_wind_meadow": {
+            "filename": "play/audio/amb_wind_meadow.mp3",
+            "sha256": "c1359be59468fb43703a9cbe167a25b414c90b15157f7bbe82b989e59541f9f8",
+            "bytes": 321068,
+            "sample_rate_hz": 48000,
+            "matches_manifest": true
+          },
+          "chest_open": {
+            "filename": "play/audio/chest_open.mp3",
+            "sha256": "2c7f5b6653f70a7bc497da37e515eb23034e53420c61c6f86e6db03edad425b4",
+            "bytes": 13964,
+            "sample_rate_hz": 48000,
+            "matches_manifest": true
+          },
+          "combat_glance": {
+            "filename": "play/audio/combat_glance.mp3",
+            "sha256": "75a7dde1d2dbaa27a1ef1b24d4855c6cc7062157e05be9bbf8b09caf34c3d252",
+            "bytes": 7724,
+            "sample_rate_hz": 48000,
+            "matches_manifest": true
+          },
+          "combat_swing": {
+            "filename": "play/audio/combat_swing.mp3",
+            "sha256": "9c202be9ac70630e1d4262528aca63b53ee16d352a2813adf26fe4f29b799e1f",
+            "bytes": 6284,
+            "sample_rate_hz": 48000,
+            "matches_manifest": true
+          },
+          "craft_anvil": {
+            "filename": "play/audio/craft_anvil.mp3",
+            "sha256": "3244bf4cc518220494f1f85e97e1679fe223f51ec6e074fcf52b50c6f0f8d50b",
+            "bytes": 20684,
+            "sample_rate_hz": 48000,
+            "matches_manifest": true
+          },
+          "eat_food": {
+            "filename": "play/audio/eat_food.mp3",
+            "sha256": "7e7ddecb340218b08e7250595d6ad995e03efa88ad55703fa744ddaea9878252",
+            "bytes": 15884,
+            "sample_rate_hz": 48000,
+            "matches_manifest": true
+          },
+          "hurt_impact": {
+            "filename": "play/audio/hurt_impact.mp3",
+            "sha256": "da28eb852948c1eee6583eb2dc29b33e79f6bd8715ddee9feec9b84d654c55ba",
+            "bytes": 7244,
+            "sample_rate_hz": 48000,
+            "matches_manifest": true
+          },
+          "mine_crystal": {
+            "filename": "play/audio/mine_crystal.mp3",
+            "sha256": "4eff00bdc39317bb59113ad916f0266800a1beb03e192cb53eb18eb992cd809e",
+            "bytes": 11084,
+            "sample_rate_hz": 48000,
+            "matches_manifest": true
+          },
+          "mine_stone": {
+            "filename": "play/audio/mine_stone.mp3",
+            "sha256": "5eb3c13767f790d186807629cf9c684f5b4ef84c97a2beb8633a23e03749c537",
+            "bytes": 9644,
+            "sample_rate_hz": 48000,
+            "matches_manifest": true
+          },
+          "mine_wood": {
+            "filename": "play/audio/mine_wood.mp3",
+            "sha256": "07350c54daad9ace21a53ff6731abf496311cbbf9e42dac361fd110e8be4ef98",
+            "bytes": 6284,
+            "sample_rate_hz": 48000,
+            "matches_manifest": true
+          },
+          "mob_slime": {
+            "filename": "play/audio/mob_slime.mp3",
+            "sha256": "4a676065760d16b6c64c7fb50da730f3aee33083be3471f6a29f360350bec8a7",
+            "bytes": 8204,
+            "sample_rate_hz": 48000,
+            "matches_manifest": true
+          },
+          "mob_stalker": {
+            "filename": "play/audio/mob_stalker.mp3",
+            "sha256": "a6a4dfc4ef6e453f668133f6381652ab7bfceee34b889a7e048aba750bb9ee1c",
+            "bytes": 20204,
+            "sample_rate_hz": 48000,
+            "matches_manifest": true
+          },
+          "music_astral_midnight": {
+            "filename": "play/audio/music_astral_midnight.mp3",
+            "sha256": "a72c47a53473a780cbecac22ae6dda8bc5f40b634b60bbcd9aea252a11e2be95",
+            "bytes": 481580,
+            "sample_rate_hz": 48000,
+            "matches_manifest": true
+          },
+          "music_day_meadow": {
+            "filename": "play/audio/music_day_meadow.mp3",
+            "sha256": "926008103b4e8d28779a6ac47b6e2bbd1eff1539d8dd3a3626d0be19616567b6",
+            "bytes": 460460,
+            "sample_rate_hz": 48000,
+            "matches_manifest": true
+          },
+          "place_block": {
+            "filename": "play/audio/place_block.mp3",
+            "sha256": "32f160129ca9ec73e992b0359297ee4c0e6ba7daae6601e356cfe07ae91b3ae7",
+            "bytes": 4844,
+            "sample_rate_hz": 48000,
+            "matches_manifest": true
+          },
+          "shrine_chime": {
+            "filename": "play/audio/shrine_chime.mp3",
+            "sha256": "ea0a0bb0c113324e8c3d724c4bc9afa0c4722f6ee6f8c9ccb75c91fd1d3d99bc",
+            "bytes": 40364,
+            "sample_rate_hz": 48000,
+            "matches_manifest": true
+          },
+          "smelt_fire": {
+            "filename": "play/audio/smelt_fire.mp3",
+            "sha256": "7dc6b68ab238104a010fce8733def2c6bd54f7feb3bbdfd173b10f08f81ea6d7",
+            "bytes": 20204,
+            "sample_rate_hz": 48000,
+            "matches_manifest": true
+          },
+          "splash_water": {
+            "filename": "play/audio/splash_water.mp3",
+            "sha256": "c97becb156dbd8ffc897ceb8607ab67119a197865be09690182f1822019b6586",
+            "bytes": 18284,
+            "sample_rate_hz": 48000,
+            "matches_manifest": true
+          },
+          "stalker_telegraph": {
+            "filename": "play/audio/stalker_telegraph.mp3",
+            "sha256": "1f839db6a3fb4c2d3800e83f88af1b6533ef2142f483509df36fdbab5d07d18f",
+            "bytes": 18284,
+            "sample_rate_hz": 48000,
+            "matches_manifest": true
+          },
+          "step_grass": {
+            "filename": "play/audio/step_grass.mp3",
+            "sha256": "f075a586a717b1b94cb574f390df029253434cd78a06c9a10421f7fa777e2216",
+            "bytes": 6764,
+            "sample_rate_hz": 48000,
+            "matches_manifest": true
+          },
+          "step_sand": {
+            "filename": "play/audio/step_sand.mp3",
+            "sha256": "c4b42ad9760b2c24839c324d1855324813eff97f879ccb34692bb92ce3d6f857",
+            "bytes": 7244,
+            "sample_rate_hz": 48000,
+            "matches_manifest": true
+          },
+          "step_stone": {
+            "filename": "play/audio/step_stone.mp3",
+            "sha256": "14401b2383ab7fe6919a8f22230e6c9c4dacac112e0f4df203d9ce34f2bf97d2",
+            "bytes": 6284,
+            "sample_rate_hz": 48000,
+            "matches_manifest": true
+          },
+          "step_water": {
+            "filename": "play/audio/step_water.mp3",
+            "sha256": "506e1d1af7c81add39ed6c80411ab8359228207ef682661acf87b3eb2894b60a",
+            "bytes": 8204,
+            "sample_rate_hz": 48000,
+            "matches_manifest": true
+          },
+          "ui_click": {
+            "filename": "play/audio/ui_click.mp3",
+            "sha256": "e140da5f72ed4c47ae8d1ce9f8359e2f37b31b1380bed1cc6f6269fd4bfb32f9",
+            "bytes": 3404,
+            "sample_rate_hz": 48000,
+            "matches_manifest": true
+          },
+          "ost_01_awakening_in_the_dream": {
+            "filename": "play/audio/ost/ost_01_awakening_in_the_dream.mp3",
+            "sha256": "d5564b333fb30b2aad6245be2d57a12081c8abbc974d49b3ec10bb532fa474d2",
+            "bytes": 3353900,
+            "sample_rate_hz": 48000,
+            "matches_manifest": true
+          },
+          "ost_02_sunlit_moonmeadow": {
+            "filename": "play/audio/ost/ost_02_sunlit_moonmeadow.mp3",
+            "sha256": "60be2f3d005a6db1b12338736eca51e7328889486ed4540c71be3a879c70347e",
+            "bytes": 3361964,
+            "sample_rate_hz": 48000,
+            "matches_manifest": true
+          },
+          "ost_03_silverpine_highlands": {
+            "filename": "play/audio/ost/ost_03_silverpine_highlands.mp3",
+            "sha256": "a711c58ecbf172e406a1e8961ab9973e74e3b6df01b9a8bbfd6e70405db2e7a4",
+            "bytes": 3361964,
+            "sample_rate_hz": 48000,
+            "matches_manifest": true
+          },
+          "ost_04_starlight_canyon": {
+            "filename": "play/audio/ost/ost_04_starlight_canyon.mp3",
+            "sha256": "6eeb217b6406b0ad76a1861ff26be74675a643f9ed0c4e714b3ecf21cda15e31",
+            "bytes": 3361964,
+            "sample_rate_hz": 48000,
+            "matches_manifest": true
+          },
+          "ost_05_caverns_of_liquid_starlight": {
+            "filename": "play/audio/ost/ost_05_caverns_of_liquid_starlight.mp3",
+            "sha256": "626b32b43345cf286312ac1518045851213ccd87cd4a06bf2a1b06060d2fde47",
+            "bytes": 3353516,
+            "sample_rate_hz": 48000,
+            "matches_manifest": true
+          },
+          "ost_06_hands_of_silverfire": {
+            "filename": "play/audio/ost/ost_06_hands_of_silverfire.mp3",
+            "sha256": "781c02897815de005a129ced7322e1aab16c84ad08a7453ec4471388c2f97266",
+            "bytes": 3201836,
+            "sample_rate_hz": 48000,
+            "matches_manifest": true
+          },
+          "ost_07_turning_of_the_eight_moons": {
+            "filename": "play/audio/ost/ost_07_turning_of_the_eight_moons.mp3",
+            "sha256": "7324608c1b762ec4b6091ea2254396bd31da177ba125d8850606ec5837b41515",
+            "bytes": 3521324,
+            "sample_rate_hz": 48000,
+            "matches_manifest": true
+          },
+          "ost_08_astral_midnight": {
+            "filename": "play/audio/ost/ost_08_astral_midnight.mp3",
+            "sha256": "3dc9e7e17998ff4c428a68ccd6e1a591651e331385d19165ff433277efe96dfa",
+            "bytes": 3500972,
+            "sample_rate_hz": 48000,
+            "matches_manifest": true
+          },
+          "ost_09_ripples_at_the_edge_of_sleep": {
+            "filename": "play/audio/ost/ost_09_ripples_at_the_edge_of_sleep.mp3",
+            "sha256": "ad551e51c58e1450d86f67c30e5abe4b1b6fdac2b636d6019953d7cd4ab7b977",
+            "bytes": 3201836,
+            "sample_rate_hz": 48000,
+            "matches_manifest": true
+          },
+          "ost_10_silver_dawn": {
+            "filename": "play/audio/ost/ost_10_silver_dawn.mp3",
+            "sha256": "35cc5743e4dc946a1a2a5fce3c2ad9b865348e18ae9006dab06d5ce6c25efb13",
+            "bytes": 3574700,
+            "sample_rate_hz": 48000,
+            "matches_manifest": true
+          }
+        },
+        "source_and_harness_digests": {
+          "games/selunecraft/obligations.mars": "9eb3fd74e95e6c8eaae370208c09402bf3ad65cd9c55d9460ff9aaa556858b2f",
+          "games/selunecraft/spec/SOL-NAV-AUDIO-MODELING-SPEC.md": "b65bb31ac90f17df70fee2b6d750f6e1abbcd401861bcef94980930d7d5faf2d",
+          "games/selunecraft/src/formal_kernels/audio_prove.mbt": "239c95d85f30db494c3e0292118b505dd06a6b79c0c0487d975de684e545867f",
+          "games/selunecraft/src/formal_kernels/camera_prove.mbt": "a45b5587a29e1d1eb7708f840d75126c54dfac46c1f86ca9c047a91fe0a9f0fc",
+          "games/selunecraft/src/formal_kernels/nav_prove.mbt": "bea2c5c83c30ec46e646e3f7d7bbff182f9a74a5835c3c92cac5114b8494dae3",
+          "games/selunecraft/src/formal_kernels/ost_sfx_prove.mbt": "c5d37c9222d63026e3e870b1c701aecd66a98e802763a8cab41f4dc749c91977",
+          "games/selunecraft/src/audio_kernel/mixer.mbt": "608d81a892e64074e17570a7a88a37610766f066a7e0e183a8fa3cff603d998c",
+          "games/selunecraft/src/audio_kernel/ost_state.mbt": "458b7f1f0c42362575d82d399c98e007cea7a1807232d51a887c5aa949105ef5",
+          "games/selunecraft/src/browser/types.mbt": "6171bd554d6d34daa2c770962792c71db2ea94aca2210cbd972e641671a70f54",
+          "games/selunecraft/src/render_math/camera.mbt": "553dfceb1b0319a2ffd7fb9681547ac3d9b0773198a297d768bb2c05a580bb2b",
+          "games/selunecraft/src/physics/physics.mbt": "d5b074699e1da1e5910f05bb1b419d2388b110babde53c04477cc694c5efb6f5",
+          "games/selunecraft/src/world/biomes.mbt": "ac6cd9a403fa6cb2346bd232ed081e37cb5191e3cfd4b33abfe8a327d1087117",
+          "games/selunecraft/src/world/world.mbt": "ea61e2ed101428295c211737f560e486339e597f86fa20612d3c1cbf2af3e3e7",
+          "games/selunecraft/src/world/worldgen.mbt": "0697ba87c82d3f73500964270fd7ea85a08010cce0d5c9105a4ce2c0d496100f",
+          "games/selunecraft/src/web/bridge.mbt": "805b6ccc6488570ffce1d648bd6324b42669416d7418975a5380eb43a99b8875",
+          "games/selunecraft/src/web/browser_host.mbt": "3b9b82df83cc230ffb0e0e8b90d9cf80bb8c9aa5d4c855fd82a59d8c07d01b64",
+          "games/selunecraft/src/web/save.mbt": "550c8d68227678776aacc7633271be777041a431b006f60a7e7218a723033144",
+          "games/selunecraft/src/web/world_store_idb.mbt": "abefaba57c4c889dd13170b8f4ab2f4d84b4d2cccddf625e1cd0ca2063cbd2c9",
+          "games/selunecraft/tests/live_harness/playtest_bot.mjs": "2a12bdf012b8e60ec71cfabecbeff711152e17f76140e88b4ab7e5ca94ec2ecb",
+          "games/selunecraft/tests/live_harness/fault_suite.mjs": "d04d5b6eae82005a1f56900fde8ec23fce1623f6938af401c79745c6eb2478d0",
+          "games/selunecraft/tests/live_harness/test_kernel_bypass.mjs": "99575430e3fa4fba0c4c5fa68d200912e3703bb11be83d785109367023939a1d",
+          "games/selunecraft/tests/live_harness/analyze_pcm.py": "db09274b1dd6381e50e3b1472adcd62b863ffb08ad7349c6874e50e0876ab2ec",
+          "games/selunecraft/tests/live_harness/verdict.py": "964c40801585d8ee3f2d5f0e629b43f1a2101982be709d8680a57fa73ada6d86",
+          "games/selunecraft/tests/live_harness/preflight_host.py": "ce918f5c7117087b13fb249094f5a13503ca4d258a2183eff86ff3da879bad28",
+          "games/selunecraft/tests/live_harness/pw_sink_capture.sh": "85acda3f14bb81b7cf6756983ed2eef5d5ca1544d843f1f652b43121d1325505",
+          "games/selunecraft/tests/live_harness/run_live_playtest.sh": "62f702c866e654e31739a152ba4191ae8e52e2903d68bc69ca75099ed65e418e",
+          "games/selunecraft/tests/live_harness/lib/cdp_driver.mjs": "11ff25121a710549a33147ba71f7fbd553a6539e04dfe2a9ab14ed10257c5e26",
+          "games/selunecraft/tests/live_harness/lib/harness_hooks.mjs": "c4201b579f43c16fa1f7d4e13638459cbc08eaeae1f4d04b117952c700513fc9",
+          "games/selunecraft/tests/live_harness/lib/sync_markers.mjs": "9227f01fe1d5d948eb93d96be6454f0045555ebbcfe3cdf9a66b5196ccfb6f8a",
+          "games/selunecraft/tests/live_harness/lib/fixtures_server.mjs": "a74f965a070f763250c715736bb2512787b9aaf4cd552017cad392d7763dccf1",
+          "games/selunecraft/spec/audio_autoplay_liveness.qnt": "63af280dc8c5886b190c1d039ed29f6bf6e47d68fd972771df9d8d1eca3a391e",
+          "games/selunecraft/spec/audit3_and_sanctuary_ext.qnt": "044552acbfc52983c498f189435b9b4e6bddc7bd7c7535e61779a5ca5b43c74c",
+          "games/selunecraft/spec/movement_and_look.qnt": "55913b6c7238b54b3411b32af6d4d2aa637ec41d3dbfe7e9946533c584a52ae3",
+          "games/selunecraft/spec/navigation_and_input.qnt": "3806576dd0e5f7ff2dd70f764e2bc4d47da8fc6e36922dbc68794effb76f00ca",
+          "games/selunecraft/spec/ost_antichurn_and_transport.qnt": "56ffc2bdf26d3b431e3ecc97109404f4809bb798ffb51a7cda52776ccf877bba",
+          "games/selunecraft/spec/sanctuary_and_ost.qnt": "072285a7b854078b6184a4a284d792d264f859336c5b2856d4557994a08f57c2",
+          "games/selunecraft/spec/sfx_gain_and_liveness.qnt": "89a25cd430bdca5dd3ea5516afa0a91e8379ced6bd77f989d620e8c9dac8936e",
+          "games/selunecraft/spec/survival_crafting.qnt": "3f4008fc00847832ede7ee1a7c890178546231ef0e05873195996a9901ead030"
+        }
+      },
+      "git_head": "9759b87ba752309945fd0a8d003d36f00d493613",
+      "git_dirty": false,
+      "tool_versions": {
+        "python3": "3.14.8",
+        "node": "v26.13.1",
+        "bash": "GNU bash, version 5.3.20(1)-release (aarch64-unknown-linux-gnu)",
+        "pactl": "pactl 17.0-134-g77d25",
+        "pw_top": "pw-top",
+        "chromium": "Chromium 158.0.8127.88 Omarchy"
+      },
+      "warnings": [
+        "WARN_PER_DEVICE_UNSPECIFIED: /home/hoskinson/.config/hypr/input.lua:61 per-device block for '3130443150435341:00-093a:4f02-touchpad' omits disable_while_typing; physical confirmation required",
+        "WARN_STALE_RUNNING_CHROMIUM: PID 4172 executing '/usr/lib/chromium/chromium (deleted)' (sha256=8dee915b6acdd643cdb4198666c29c96e5ffec0ba39bd3338be3d49884eddf13 vs installed /usr/lib/chromium/chromium sha256=acc3da2f2effbdbd459104dfc373cce2ad73d832c9ae2aad0e377c742d1c7725)",
+        "WARN_STALE_RUNNING_CHROMIUM: PID 4321 executing '/usr/lib/chromium/chromium (deleted)' (sha256=8dee915b6acdd643cdb4198666c29c96e5ffec0ba39bd3338be3d49884eddf13 vs installed /usr/lib/chromium/chromium sha256=acc3da2f2effbdbd459104dfc373cce2ad73d832c9ae2aad0e377c742d1c7725)"
+      ]
+    },
+    "pcm_1024": null,
+    "pcm_2048": null,
+    "pcm_speaker_monitor": null,
+    "endurance_60s": null,
+    "fault_matrix": {
+      "schema": "selunecraft-fault-suite/1",
+      "timestamp": "2026-11-30T16:20:00.979Z",
+      "baseUrl": "http://127.0.0.1:44463",
+      "gameUrl": "http://127.0.0.1:44463/play/index.html",
+      "launcherUrl": "http://127.0.0.1:44463/selunecraft-launcher.html",
+      "headless": true,
+      "deadlinesMs": {
+        "LOCK_RESPONSE_MS": 1000,
+        "STALL_HINT_MS": 1500,
+        "MANIFEST_LOAD_MS": 12000,
+        "READY_ROUTE_START_MS": 3000,
+        "BOUNDED_FALLBACK_MS": 5000,
+        "MANIFEST_ACTIVATION_EXPIRY_DELAY_MS": 6500,
+        "ESCAPE_COOLDOWN_MS": 1250
+      },
+      "environment": {
+        "chromiumBin": "/usr/bin/chromium",
+        "chromiumRealPath": "/usr/bin/chromium",
+        "chromiumSha256": "1b3ce6c3680ee141a0c976a928deb0bdae899666dbc2e49ac16d7fe5bc4128f4",
+        "chromiumPid": 2155465,
+        "executingExePath": "/usr/lib/chromium/chromium",
+        "executingExeSha256": "acc3da2f2effbdbd459104dfc373cce2ad73d832c9ae2aad0e377c742d1c7725",
+        "browserVersion": {
+          "protocolVersion": "1.3",
+          "product": "Chrome/158.0.8127.88",
+          "revision": "@0cefb18236a23db1ebb6b2bc040fbbaf8cbe759e",
+          "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+          "jsVersion": "15.8.62.31"
+        },
+        "flags": [
+          "--user-data-dir=/mnt/ai-scratch/tmp/w1_p1E/sc-cdp-profile-2woeNs",
+          "--remote-debugging-port=0",
+          "--no-first-run",
+          "--no-default-browser-check",
+          "--disable-sync",
+          "--disable-background-timer-throttling",
+          "--disable-backgrounding-occluded-windows",
+          "--disable-renderer-backgrounding",
+          "--window-size=1280,720",
+          "--enable-webgl",
+          "--ignore-gpu-blocklist",
+          "--autoplay-policy=document-user-activation-required",
+          "--headless=new",
+          "--use-gl=angle",
+          "--use-angle=swiftshader",
+          "--enable-unsafe-swiftshader",
+          "--no-sandbox",
+          "--disable-gpu-sandbox",
+          "about:blank"
+        ],
+        "headless": true,
+        "autoplayPolicy": "document-user-activation-required",
+        "compositorBackend": "headless_angle_swiftshader",
+        "nodeVersion": "v26.13.1"
+      },
+      "selectedScenarios": [
+        "F1",
+        "F2",
+        "F3",
+        "F4",
+        "F5",
+        "F6",
+        "F7",
+        "F8",
+        "F9"
+      ],
+      "evidence": {
+        "reducer_injection": {
+          "status": "PASS",
+          "scenarios": [
+            "F4",
+            "F5",
+            "F6",
+            "F7",
+            "F9"
+          ],
+          "reason": "All 5 scenarios passed."
+        },
+        "trusted_chromium_input": {
+          "status": "PASS",
+          "scenarios": [
+            "F1",
+            "F2",
+            "F3",
+            "F7",
+            "F8",
+            "F9"
+          ],
+          "reason": "All 6 scenarios passed."
+        },
+        "in_page_audio_meter": {
+          "status": "PASS",
+          "scenarios": [
+            "F1",
+            "F2",
+            "F3",
+            "F4",
+            "F6"
+          ],
+          "reason": "All 5 scenarios passed."
+        },
+        "host_pipewire_pcm": {
+          "status": "UNSUPPORTED_ENV",
+          "scenarios": [
+            "F5"
+          ],
+          "reason": "Headless CDP cannot establish live PipeWire PCM output; run Layer 1 capture on host."
+        },
+        "physical_host_input": {
+          "status": "OPEN_HOST_REQUIRED",
+          "scenarios": [],
+          "reason": "Physical touchpad/mouse checks run via playtest_bot.mjs --physical-check."
+        }
+      },
+      "scenarios": {
+        "F1": {
+          "id": "F1",
+          "nodeId": "fault:F1",
+          "name": "F1 Strict Autoplay Negative Control",
+          "requirements": [
+            "SC2-AUD-001"
+          ],
+          "evidenceClasses": [
+            "in_page_audio_meter",
+            "trusted_chromium_input"
+          ],
+          "status": "PASS",
+          "durationMs": 23262,
+          "checks": {
+            "passed": true,
+            "preABlocked": true,
+            "preAEnableVisible": true,
+            "preASaveProtected": true,
+            "postAStarted": true,
+            "preContextState": "uninitialized",
+            "postContextState": "running",
+            "postOstDeckPlaying": true,
+            "preBBlocked": true,
+            "preBEnableVisible": true,
+            "preBSaveProtected": true,
+            "postBStarted": true,
+            "faultHooksAbsentInProd": true,
+            "defaultAutoplayProfilePassed": true
+          },
+          "subcases": {
+            "F1a_direct_passive": {
+              "passed": true,
+              "preABlocked": true,
+              "preAEnableVisible": true,
+              "preASaveProtected": true,
+              "postAStarted": true,
+              "preContextState": "uninitialized",
+              "postContextState": "running",
+              "postOstDeckPlaying": true
+            },
+            "F1b_embedded_launcher_autostart": {
+              "passed": true,
+              "preBBlocked": true,
+              "preBEnableVisible": true,
+              "preBSaveProtected": true,
+              "postBStarted": true,
+              "preContextState": "uninitialized",
+              "postContextState": "running",
+              "postOstDeckPlaying": true
+            },
+            "F1c_production_no_fault_hooks": {
+              "passed": true,
+              "faultHooksUndefined": true,
+              "faultHooksUndefinedDefault": true,
+              "faultHooksUndefinedWithQueryFlag": true,
+              "harnessMode": false
+            },
+            "F1d_default_autoplay_profile": {
+              "passed": true,
+              "preHonest": true,
+              "postStarted": true,
+              "preContextState": "uninitialized",
+              "postContextState": "running",
+              "postOstDeckPlaying": true
+            }
+          },
+          "allowedErrors": [],
+          "unexpectedErrors": {
+            "console": [],
+            "page": [],
+            "http": [],
+            "failed": [],
+            "csp": []
+          }
+        },
+        "F2": {
+          "id": "F2",
+          "nodeId": "fault:F2",
+          "name": "F2 Manifest Delay 6500ms Activation Expiry",
+          "requirements": [
+            "SC2-AUD-003"
+          ],
+          "evidenceClasses": [
+            "in_page_audio_meter",
+            "trusted_chromium_input"
+          ],
+          "status": "PASS",
+          "durationMs": 15437,
+          "checks": {
+            "manifestIntercepted": true,
+            "activationExpired": true,
+            "intentSurvived": true,
+            "startedWithin3s": true,
+            "startElapsedMs": 89,
+            "statusDuringDelay": "Loading",
+            "statusAfterRelease": "Retry",
+            "ostDesiredId": "ost_02_sunlit_moonmeadow"
+          },
+          "subcases": {
+            "F2_manifest_delay_6500ms": {
+              "passed": true,
+              "manifestIntercepted": true,
+              "activationExpired": true,
+              "intentSurvived": true,
+              "startedWithin3s": true,
+              "startElapsedMs": 89,
+              "statusDuringDelay": "Loading",
+              "statusAfterRelease": "Retry",
+              "ostDesiredId": "ost_02_sunlit_moonmeadow"
+            }
+          },
+          "allowedErrors": [],
+          "unexpectedErrors": {
+            "console": [],
+            "page": [],
+            "http": [],
+            "failed": [],
+            "csp": []
+          }
+        },
+        "F3": {
+          "id": "F3",
+          "nodeId": "fault:F3",
+          "name": "F3 Manifest 404 vs Album Metadata Failure",
+          "requirements": [
+            "SC2-AUD-003",
+            "SC2-AUD-008"
+          ],
+          "evidenceClasses": [
+            "in_page_audio_meter",
+            "trusted_chromium_input"
+          ],
+          "status": "PASS",
+          "durationMs": 9787,
+          "checks": {
+            "f3aPassed": true,
+            "f3bPassed": true
+          },
+          "subcases": {
+            "F3a_manifest_404": {
+              "passed": true,
+              "f3aIntercepted": true,
+              "retryExposedWithin12s": true,
+              "retryElapsedMs": 1183,
+              "lastStatusA": "Retry",
+              "falselyVerifiedA": false
+            },
+            "F3b_album_json_failed": {
+              "passed": true,
+              "f3bIntercepted": true,
+              "playbackWorksWithoutAlbum": true,
+              "ostActiveId": "ost_02_sunlit_moonmeadow",
+              "ostDeckPlaying": true
+            }
+          },
+          "allowedErrors": [
+            {
+              "kind": "console",
+              "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+            },
+            {
+              "kind": "http",
+              "text": "404 http://127.0.0.1:44463/play/audio/ost/manifest.json"
+            },
+            {
+              "kind": "console",
+              "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+            },
+            {
+              "kind": "http",
+              "text": "404 http://127.0.0.1:44463/play/audio/ost/album.json"
+            }
+          ],
+          "unexpectedErrors": {
+            "console": [],
+            "page": [],
+            "http": [],
+            "failed": [],
+            "csp": []
+          }
+        },
+        "F4": {
+          "id": "F4",
+          "nodeId": "fault:F4",
+          "name": "F4 Deck NotAllowedError While SFX Running",
+          "requirements": [
+            "SC2-AUD-002",
+            "SC2-AUD-004"
+          ],
+          "evidenceClasses": [
+            "in_page_audio_meter",
+            "reducer_injection"
+          ],
+          "status": "PASS",
+          "durationMs": 10461,
+          "checks": {
+            "passed": true,
+            "hookAvailable": true,
+            "contextRunning": true,
+            "sfxWorksDuringBlock": true,
+            "deckBlockedNotVerified": true,
+            "enableAvailable": true,
+            "retriedStarted": true,
+            "sameIntentPreserved": true,
+            "desiredBeforeRetry": "ost_02_sunlit_moonmeadow",
+            "activeAfterRetry": "ost_02_sunlit_moonmeadow",
+            "sfxIndependentDuringOst": true
+          },
+          "subcases": {
+            "F4a_deck_not_allowed_with_running_sfx": {
+              "passed": true,
+              "hookAvailable": true,
+              "contextRunning": true,
+              "sfxWorksDuringBlock": true,
+              "deckBlockedNotVerified": true,
+              "enableAvailable": true,
+              "retriedStarted": true,
+              "sameIntentPreserved": true,
+              "desiredBeforeRetry": "ost_02_sunlit_moonmeadow",
+              "activeAfterRetry": "ost_02_sunlit_moonmeadow"
+            },
+            "F4b_sfx_resume_during_direct_ost": {
+              "passed": true,
+              "sfxReady": true,
+              "ostDeckPlaying": true,
+              "eventsDelta": 2
+            }
+          },
+          "allowedErrors": [],
+          "unexpectedErrors": {
+            "console": [],
+            "page": [],
+            "http": [],
+            "failed": [],
+            "csp": []
+          }
+        },
+        "F5": {
+          "id": "F5",
+          "nodeId": "fault:F5",
+          "name": "F5 Routed Zero-Signal Fixture & P0 Stall Recovery",
+          "requirements": [
+            "SC2-AUD-006",
+            "SC2-OST-006"
+          ],
+          "evidenceClasses": [
+            "host_pipewire_pcm",
+            "reducer_injection"
+          ],
+          "status": "PASS",
+          "durationMs": 10152,
+          "checks": {
+            "f5aPassed": true,
+            "f5bPassed": true
+          },
+          "subcases": {
+            "F5a_routed_zero_fixture": {
+              "passed": true,
+              "hookAvailable": true,
+              "recoveredWithin5s": true,
+              "recoveryElapsedMs": 1614,
+              "zeroRoutedNodes": true,
+              "zeroFullTrackDecodes": true,
+              "fixtureResult": {
+                "active": true,
+                "route": "RoutedFixture",
+                "graceMs": 500,
+                "windowMs": 400,
+                "requiredZeroWindows": 3
+              }
+            },
+            "F5b_p0_transport_stall": {
+              "passed": true,
+              "injectedFailure": true,
+              "failedUrl": "http://127.0.0.1:44463/play/audio/ost/ost_02_sunlit_moonmeadow.mp3",
+              "p0CleanArchitecture": true,
+              "p0TruthfulOrRecovered": true,
+              "ostRouteStatus": "DirectUnverified",
+              "ostDeckPlaying": true
+            }
+          },
+          "allowedErrors": [
+            {
+              "kind": "console",
+              "text": "Failed to load resource: net::ERR_FAILED"
+            },
+            {
+              "kind": "failed",
+              "text": "net::ERR_FAILED"
+            }
+          ],
+          "unexpectedErrors": {
+            "console": [],
+            "page": [],
+            "http": [],
+            "failed": [],
+            "csp": []
+          }
+        },
+        "F6": {
+          "id": "F6",
+          "nodeId": "fault:F6",
+          "name": "F6 Stale Attempt A After B & Single-Flight 100ms Ticks",
+          "requirements": [
+            "SC2-AUD-005",
+            "SC2-OST-005"
+          ],
+          "evidenceClasses": [
+            "in_page_audio_meter",
+            "reducer_injection"
+          ],
+          "status": "PASS",
+          "durationMs": 14312,
+          "checks": {
+            "passed": true,
+            "reqCountDuringDelay": 1,
+            "activeBeforeReleaseA": "ost_04_starlight_canyon",
+            "activeAfterReleaseA": "ost_04_starlight_canyon",
+            "desiredAfterReleaseA": "ost_04_starlight_canyon",
+            "staleADidNotWin": true,
+            "finalActiveId": "ost_03_silverpine_highlands",
+            "finalDesiredId": "ost_03_silverpine_highlands",
+            "zeroFullDecodes": true,
+            "zeroRoutedNodes": true,
+            "f6cPassed": true
+          },
+          "subcases": {
+            "F6a_stale_A_after_B": {
+              "passed": true,
+              "reqCountDuringDelay": 1,
+              "activeBeforeReleaseA": "ost_04_starlight_canyon",
+              "activeAfterReleaseA": "ost_04_starlight_canyon",
+              "desiredAfterReleaseA": "ost_04_starlight_canyon",
+              "staleADidNotWin": true
+            },
+            "F6b_A_B_A_and_voice_cap": {
+              "passed": true,
+              "finalActiveId": "ost_03_silverpine_highlands",
+              "finalDesiredId": "ost_03_silverpine_highlands",
+              "zeroFullDecodes": true,
+              "zeroRoutedNodes": true
+            },
+            "F6c_strict_attempt_ownership": {
+              "passed": true,
+              "rejectedZeroStart": true,
+              "rejectedStaleStart": true,
+              "rejectedZeroFail": true,
+              "rejectedStaleStop": true,
+              "f6cStalePlayRejected": true,
+              "activeAfterStalePlay": "ost_03_silverpine_highlands",
+              "liveVoicesAfterStalePlay": 2
+            }
+          },
+          "allowedErrors": [
+            {
+              "kind": "failed",
+              "text": "net::ERR_ABORTED"
+            },
+            {
+              "kind": "failed",
+              "text": "net::ERR_ABORTED"
+            },
+            {
+              "kind": "failed",
+              "text": "net::ERR_ABORTED"
+            },
+            {
+              "kind": "failed",
+              "text": "net::ERR_ABORTED"
+            },
+            {
+              "kind": "failed",
+              "text": "net::ERR_ABORTED"
+            }
+          ],
+          "unexpectedErrors": {
+            "console": [],
+            "page": [],
+            "http": [],
+            "failed": [],
+            "csp": []
+          }
+        },
+        "F7": {
+          "id": "F7",
+          "nodeId": "fault:F7",
+          "name": "F7 Raw NotSupported, Escape 1250ms, 16-Zero & Zombie Lock",
+          "requirements": [
+            "SC2-NAV-010",
+            "SC2-NAV-011",
+            "SC2-NAV-012"
+          ],
+          "evidenceClasses": [
+            "reducer_injection",
+            "trusted_chromium_input"
+          ],
+          "status": "PASS",
+          "durationMs": 19906,
+          "checks": {
+            "rawLatched": true,
+            "fallbackUsable": true,
+            "escapeCooldownActive": true,
+            "callsUnder10": true,
+            "sixteenZeroPassed": true,
+            "zombieDemoted": true,
+            "noRecoveryMining": true,
+            "recoveryLookWorks": true,
+            "f7fPassed": true
+          },
+          "subcases": {
+            "F7a_raw_not_supported_latch": {
+              "passed": true,
+              "hookAvailable": true,
+              "rawUnsupportedLatched": true
+            },
+            "F7b_standard_denial_and_timeout": {
+              "passed": true,
+              "fallbackUsable": true,
+              "yawDeltaRad": -0.582
+            },
+            "F7c_escape_cooldown_and_rate_cap": {
+              "passed": true,
+              "escapeCooldownMs": 1037,
+              "maxCallsIn2s": 2,
+              "callsUnder10": true
+            },
+            "F7d_16_zero_first_guard": {
+              "passed": true,
+              "detail": {
+                "supported": true,
+                "passed": true,
+                "zerosNoYaw": true,
+                "firstNonzeroDropped": true,
+                "warpRejected": true,
+                "validAccepted": true
+              }
+            },
+            "F7e_zombie_lock_recovery_no_mine": {
+              "passed": true,
+              "hookAvailable": true,
+              "zombieDemoted": true,
+              "noRecoveryMining": true,
+              "recoveryLookWorks": true,
+              "recoveryLookDeltaRad": 0.8717,
+              "lockStateDuringZombie": "Suspect",
+              "recoveryCount": 1
+            },
+            "F7f_void_api_abandoned_and_focus_loss": {
+              "passed": true,
+              "voidAbandonedLatched": true,
+              "replacementBlockedWhileUnsettled": true,
+              "lateAReleased": true,
+              "focusLossAcquireReleased": true
+            }
+          },
+          "allowedErrors": [],
+          "unexpectedErrors": {
+            "console": [],
+            "page": [],
+            "http": [],
+            "failed": [],
+            "csp": []
+          }
+        },
+        "F8": {
+          "id": "F8",
+          "nodeId": "fault:F8",
+          "name": "F8 Ownership Loss Modal/Focusout/Blur/Iframe Exit",
+          "requirements": [
+            "SC2-NAV-007",
+            "SC2-NAV-013"
+          ],
+          "evidenceClasses": [
+            "trusted_chromium_input"
+          ],
+          "status": "PASS",
+          "durationMs": 24588,
+          "checks": {
+            "f8a": true,
+            "f8b": true,
+            "f8c": true
+          },
+          "subcases": {
+            "F8a_modal_and_focusout": {
+              "passed": true,
+              "modalClearedLatch": true,
+              "modalAdvancedEpoch": true,
+              "staleMotionIgnoredInModal": true,
+              "focusoutCleared": true,
+              "freshPressWorksAfterModal": true
+            },
+            "F8b_browser_blur_and_hidden": {
+              "passed": true,
+              "blurClearedLatch": true,
+              "blurAdvancedEpoch": true,
+              "hiddenObserved": true
+            },
+            "F8c_iframe_exit_save_ack": {
+              "passed": true,
+              "dirtyEditVerified": true,
+              "brokenBefore": 0,
+              "brokenAfter": 1,
+              "stayedOpenAfterStaleAck": true,
+              "stayedOpenAfterFailedAck": true,
+              "stayedOpenAfterMissingAck": true,
+              "stayedOpenAfterBogusAck": true,
+              "validSavedAck": true,
+              "reloadedWorld": {
+                "ok": true,
+                "worldId": "w-42-2-b869791625x50090866",
+                "expectedWorldId": "w-42-2-b869791625x50090866",
+                "saveRev": 1,
+                "expectedSaveRev": 1,
+                "voxelDeltaCount": 3042,
+                "expectedBrokenVoxelIndices": [
+                  219576
+                ],
+                "exactBrokenVoxelPersisted": true,
+                "loadOk": true
+              },
+              "shellHidden": true,
+              "iframeCleared": true,
+              "discardPromptVisible": false,
+              "ackCount": 1,
+              "primaryAck": {
+                "requestId": 4,
+                "outcome": "saved",
+                "saved": true,
+                "saveRev": 1,
+                "error": null
+              },
+              "activeWorldId": "w-42-2-b306739884x110333938",
+              "idbSaveRev": 2,
+              "idbVoxelEdits": 3041,
+              "idbWorldHash": "5248599308893085185"
+            }
+          },
+          "allowedErrors": [],
+          "unexpectedErrors": {
+            "console": [],
+            "page": [],
+            "http": [],
+            "failed": [],
+            "csp": []
+          }
+        },
+        "F9": {
+          "id": "F9",
+          "nodeId": "fault:F9",
+          "name": "F9 Pointer Stall 1.5s Hint & Explicit Mute",
+          "requirements": [
+            "SC2-AUD-004",
+            "SC2-NAV-006"
+          ],
+          "evidenceClasses": [
+            "reducer_injection",
+            "trusted_chromium_input"
+          ],
+          "status": "PASS",
+          "durationMs": 11897,
+          "checks": {
+            "stallHintAppeared": true,
+            "kbFallbackWorked": true,
+            "stallHintReset": true,
+            "muteRemainedExplicit": true
+          },
+          "subcases": {
+            "F9a_pointer_delivery_stall": {
+              "passed": true,
+              "hookAvailable": true,
+              "stallHintAppeared": true,
+              "kbFallbackWorked": true,
+              "stallHintReset": true
+            },
+            "F9b_mute_preserved_on_enable_music": {
+              "passed": true,
+              "mutedBeforeEnable": true,
+              "muteRemainedExplicit": true
+            }
+          },
+          "allowedErrors": [],
+          "unexpectedErrors": {
+            "console": [],
+            "page": [],
+            "http": [],
+            "failed": [],
+            "csp": []
+          }
+        }
+      },
+      "summary": {
+        "total": 9,
+        "passed": 9,
+        "failed": 0
+      },
+      "overallPassed": true,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "httpErrors": [],
+      "cspViolations": []
+    },
+    "physical_check": null
+  },
+  "thresholds": {
+    "pcm_music_dropout_max_ms": 40.0,
+    "pcm_music_dropout_floor_dbfs": -55.0,
+    "pcm_music_mean_active_min_dbfs": -32.0,
+    "pcm_music_p05_active_min_dbfs": -46.0,
+    "pcm_zero_fill_max_consecutive_frames": 63,
+    "pcm_pw_top_err_delta_max": 0,
+    "pcm_clipping_max_samples": 0,
+    "pcm_headroom_margin_min_db": 1.0,
+    "in_page_duck_db_range": [
+      -3.5,
+      -2.5
+    ],
+    "pcm_sync_spacing_nominal_ms": 500.0,
+    "pcm_sync_spacing_tol_ms": 25.0,
+    "pcm_sync_alignment_max_ms": 10.0,
+    "pcm_isolated_baseline_max_dbfs": -65.0,
+    "pcm_isolated_footstep_min_count": 4,
+    "pcm_isolated_footstep_min_dbfs": -32.0,
+    "pcm_isolated_air_swing_min_dbfs": -30.0,
+    "pcm_isolated_mob_hit_min_dbfs": -28.0,
+    "pcm_isolated_mining_stage_min_count": 2,
+    "pcm_isolated_mining_stage_min_dbfs": -30.0,
+    "pcm_isolated_mining_break_min_dbfs": -30.0,
+    "pcm_isolated_cue_window_ms": 150.0,
+    "pcm_mixed_bp_hz": [
+      1500.0,
+      8000.0
+    ],
+    "pcm_mixed_baseline_ms": 500.0,
+    "pcm_mixed_step_mining_min_crest_db": 3.0,
+    "pcm_mixed_combat_min_crest_db": 3.5,
+    "legacy_bed_max_gain_after_ost": 0.05,
+    "gpu_frame_p95_max_ms": 20.0,
+    "gpu_frame_p99_max_ms": 33.3,
+    "gpu_frame_max_ms": 80.0,
+    "gpu_frames_over_33_3ms_max_pct": 1.0,
+    "save_dom_slice_max_ms": 8.0,
+    "ost_full_decodes_max": 0,
+    "decode_correlated_over_50ms_frames_max": 0,
+    "short_cue_decode_stall_max_ms": 35.0,
+    "yaw_target_error_max_rad": 0.0001,
+    "pitch_abs_max_rad": 1.54,
+    "underwater_cutoff_max_hz": 1200.0
+  }
+}

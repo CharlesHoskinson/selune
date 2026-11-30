@@ -1,0 +1,28 @@
+SUITE playtest_live_host_and_ci
+REPO moonbit-agentic-platform
+COMMIT 9759b87ba752309945fd0a8d003d36f00d493613
+TREE 90321fa02d634ad04f085bb4c6b01ff04e3418a3
+GIT_DIRTY false
+TIMESTAMP_UTC 2026-11-30T16:17:39Z
+HOST_RECEIPT_JSON spec/receipts/live-playtest-host-receipt-r5.json
+HOST_RECEIPT_JSON_SHA256 3fcf102f37dd89abca5c98735c05880e6076b482345b96086c141ae7fad2fefe
+PCM_REPLAY_JSON spec/receipts/live-playtest-pcm-replay-r5.json
+PCM_REPLAY_JSON_SHA256 36fb341c45d1b6d397493edaccdb607f519228f6d4325e63748071a78e264406
+CI_RECEIPT_JSON spec/receipts/live-playtest-ci-receipt-r5.json
+CI_RECEIPT_JSON_SHA256 6b3448e4ed821ced243de4f6511d589ef8cba8ccf9a8db69650a225dc0d40730
+
+EVIDENCE_CLASS reducer_injection=PASS scope=cdp_fault_matrix_f1_f9
+EVIDENCE_CLASS trusted_chromium_input=PASS scope=headed_wayland_gpu_60s
+EVIDENCE_CLASS in_page_audio_meter=PASS scope=headed_60s_plus_f1_f6_in_page_audio
+EVIDENCE_CLASS host_pipewire_pcm=PASS scope=virtual_sink_1024_2048 speaker_monitor=OPEN_HOST_REQUIRED
+EVIDENCE_CLASS physical_host_input=OPEN_HOST_REQUIRED scope=physical_host_not_requested
+
+PCM_1024 clipped=0 peak_db=-6.483 margin_db=6.483 mean_db=-27.01 dropouts=0 sync_err_ms=0.0 stream_linked=True pid_in_tree=True sink_pw_node_id=144 chrom_pw_node_ids=[136, 159] bound_join=True sink_quanta=[1024]
+PCM_2048 clipped=0 peak_db=-6.136 margin_db=6.136 mean_db=-27.46 dropouts=0 sync_err_ms=0.0 stream_linked=True pid_in_tree=True sink_pw_node_id=144 chrom_pw_node_ids=[140, 159] bound_join=True sink_quanta=[2048]
+GPU_ENDURANCE p95_ms=10.4 p99_ms=11 max_ms=41.7 max_frame_dom_ms=2.8 max_combined_save_dom_ms=5.6 pacing_window_start_perf_ms=2529.1 autosave_slices=35 autosave_commits=33 frame_samples=8521 dom_samples=8707 slice_trace=35
+SWEEPS locked_rad=-6.48 drag_rad=-7.296 kb_rad=6.4773
+ADAPTIVE_OST switches=1 tracks=ost_02_sunlit_moonmeadow,ost_09_ripples_at_the_edge_of_sleep seam_switches=0
+F8C_EXACT_RELOAD world_id=w-42-2-b786696078x503622556 save_rev=1 broken_indices=[219576] exact_persisted=True load_ok=True
+CI_VERDICT PASS faults_passed=9/9
+
+PASS playtest_live_host_and_ci

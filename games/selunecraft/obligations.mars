@@ -1400,8 +1400,8 @@ evidence EV_MOON_PROVE_FORMAL_KERNELS "Live moon prove SMT discharge of games/se
   label measured
   tool moon_prove
   backs ProveClampPitchMrad, ProveClampDelta, ProveApplyPitchStepMrad, ProveClampFovDeg, ProveEffectiveFovDeg, ProveNavLockPolicy, ProveNavZeroSampleStep, ProveNavFrameHeading, ProveNavResetEpoch, ProveBudgetedSliceAdmit, ProveWaterExitClearance, ProveClampVolumePct, ProveEffectiveVolumePct, ProveUnderwaterCutoffHz, ProveStepFootstepStride, ProveWrapOstTrackIndex, ProveStepOstTrackIndex, ProveAudioReduceEvent, ProveAudioProbeStep, ProveAudioNextAction, ProveAudioPromptVisible, ProveOstSwitchAllowed, ProveBiomeHysteresisStep, ProveOstSingleFlight, ProveEqualPowerMixEnvelope, ProveLufsTrimDelta, ProveHeadroomPlan, ProveStepFootstepWithGrace, ProveValidatePannerCoordsMm, ProveListenerSyncValid, ProveSfxQueueStep, ProveCombinedMixHeadroomOk
-  receipt "src/formal_kernels/moon-prove.receipt.txt" sha256 "6afee59d640588fd8795eee88a147bc93952fa0e3d235fd776d33ea48a325eb4" tree "ffda5b0d9945f8d2bb23ce4172685e78d19b8332"
-  note "8/8 survival + 53/53 formal_kernels goals proved live via moon prove (Z3 5.3.3) under BOTH default prelude and prelude_proof_machine_int on clean tree ffda5b0d9945f8d2bb23ce4172685e78d19b8332 (commit 0a8b714) with 0 warnings, 0 timeouts, 0 proof_axiomatized."
+  receipt "src/formal_kernels/moon-prove.receipt.txt" sha256 "0312f23dc7aea988a72e69c329b04d18e422aeb4225b4489458c1a7dff35899e" tree "90321fa02d634ad04f085bb4c6b01ff04e3418a3"
+  note "8/8 survival + 53/53 formal_kernels goals proved live via moon prove (Z3 5.3.3) under BOTH default prelude and prelude_proof_machine_int on clean tree 90321fa02d634ad04f085bb4c6b01ff04e3418a3 (commit 9759b87) with 0 warnings, 0 timeouts, 0 proof_axiomatized."
 end
 
 evidence EV_VERIFY_MBT_E2E "Pure-MoonBit headless Chromium WebGL2, Audio, IndexedDB, and Jenevelle E2E verifier":
@@ -1409,8 +1409,8 @@ evidence EV_VERIFY_MBT_E2E "Pure-MoonBit headless Chromium WebGL2, Audio, Indexe
   label measured
   tool verify_mbt
   backs NavModalRouting, NavSaveBudget, NavRenderWork, SfxRegistry, SfxHeadroom, SfxListener, SfxQueue
-  receipt "spec/receipts/verify-mbt-e2e-r4.txt" sha256 "8686a84032aeec3da5d9cb25a76315a121afb0d08957afdc697d303408ebc980" tree "ffda5b0d9945f8d2bb23ce4172685e78d19b8332"
-  note "Pure-MoonBit verify_mbt E2E passed on clean tree ffda5b0d9945f8d2bb23ce4172685e78d19b8332 (commit 0a8b714): 49/49 chunks, 9 WebGL2 passes, 26/26 48 kHz SFX + 10/10 48 kHz OST verified, strict static <meta> CSP 0 violations, fault hooks absent on production routes, IndexedDB CAS/backup and Jenevelle UI checks."
+  receipt "spec/receipts/verify-mbt-e2e-r5.txt" sha256 "3160a9206fd5fda384e7756c068033f189dc1266b11f79d788b7bbd46066db21" tree "90321fa02d634ad04f085bb4c6b01ff04e3418a3"
+  note "Pure-MoonBit verify_mbt E2E passed on clean tree 90321fa02d634ad04f085bb4c6b01ff04e3418a3 (commit 9759b87): 49/49 chunks, 9 WebGL2 passes, 26/26 48 kHz SFX + 10/10 48 kHz OST verified, strict static <meta> CSP 0 violations, fault hooks absent on production routes, IndexedDB CAS/backup and Jenevelle UI checks."
 end
 
 evidence EV_KERNEL_BYPASS_REPLAY "Compiled JS ESM + Wasm-GC kernel adapter replay, live browser bypass-negative probes, and shipped audio.js adversarial controls":
@@ -1418,15 +1418,15 @@ evidence EV_KERNEL_BYPASS_REPLAY "Compiled JS ESM + Wasm-GC kernel adapter repla
   label measured
   tool test_kernel_bypass
   backs ProveNavLockPolicy, ProveAudioReduceEvent, ProveAudioProbeStep, ProveAudioNextAction, ProveAudioPromptVisible, ProveOstSingleFlight, ProveSfxQueueStep, ProveCombinedMixHeadroomOk, ProveBudgetedSliceAdmit
-  receipt "spec/receipts/kernel-bypass-replay-r4.txt" sha256 "f9cb9ac8b0d2e0957fd8022ae1f7e56da2fbf5f8bb5e8c852a69e9520e051e97" tree "ffda5b0d9945f8d2bb23ce4172685e78d19b8332"
-  note "19/19 PASS on clean tree ffda5b0d9945f8d2bb23ce4172685e78d19b8332 (commit 0a8b714): 10/10 compiled JS ESM + Wasm-GC dual-target adapter boundary checks (17/17 export parity, 56/56 audio_prompt_visible truth table, combinedPeakLinear=0.876 <= 0.880), 6/6 live Chromium CDP probes (unmutated control + 5 kernel-mutation bypass-negative probes), and 3/3 live shipped audio.js adversarial controls (SOL-R3-01 fallback voice pooling, SOL-R3-02 immutable decode deadline, SOL-R3-03 standby failure preserving active deck)."
+  receipt "spec/receipts/kernel-bypass-replay-r5.txt" sha256 "57d66251bc42ddefb9d134a12c2ea22e2cef52938de37f743d325cca6d64dd9c" tree "90321fa02d634ad04f085bb4c6b01ff04e3418a3"
+  note "19/19 PASS on clean tree 90321fa02d634ad04f085bb4c6b01ff04e3418a3 (commit 9759b87): 10/10 compiled JS ESM + Wasm-GC dual-target adapter boundary checks (17/17 export parity, 56/56 audio_prompt_visible truth table, combinedPeakLinear=0.876 <= 0.880, mc_host_frame_budget_trace verified), 6/6 live Chromium CDP probes (unmutated control + 5 kernel-mutation bypass-negative probes), and 3/3 live shipped audio.js adversarial controls (SOL-R3-01 fallback voice pooling, SOL-R3-02 immutable decode deadline, SOL-R3-03 non-forced standby failure preserving active deck with no inert retry timer)."
 end
 
-evidence EV_LIVE_HOST_PLAYTEST "Tier-3 Live Host Virtual-Sink PipeWire PCM (1024 & 2048), Native-Resolution Replay, Headed Wayland GPU Endurance, and F1-F9 Fault Matrix":
+evidence EV_LIVE_HOST_PLAYTEST "Tier-3 Live Host Virtual-Sink PipeWire PCM (1024 & 2048), Fail-Closed Native Replay with Per-Frame/Per-Slice Derivation, Headed Wayland GPU Endurance, and F1-F9 Fault Matrix":
   kind test
   label measured
   tool playtest_live
   backs NavFrame, NavLock, NavDrag, NavKeyboard, NavStall, NavFocus, NavCamera, NavZombie, NavRawBudget, NavWarpZero, NavSaveBudget, NavModalRouting, NavCombatPress, NavWaterExit, NavRenderWork, AudPassive, AudTwoGates, AudIntent, AudEnable, AudAttempt, AudWatchdog, AudHud, AudProgress, OstCave, OstBiome, OstTiming, OstChurn, OstSingleflight, OstContinuity, OstTransport, OstOverride, SfxFootstep, SfxCombat, SfxMining, SfxRegistry, SfxQueue, SfxListener, SfxSpatial, SfxHeadroom, SfxPresence
-  receipt "spec/receipts/live-playtest-host-r4.receipt.txt" sha256 "c3693c276392878de4c1cfe4e545b2c553991dac0ef7a21e0d069384c3936dfa" tree "ffda5b0d9945f8d2bb23ce4172685e78d19b8332"
-  note "Clean-tree (git_dirty=false) host virtual-sink 1024+2048 + native-10ms replay (analyze_pcm.py --verify-replay PASS on 8178+8647 windows + frame_budget_trace) + CI receipts PASS (exit=0) on commit 0a8b714: 0 clipped samples (+6.60 dB at 1024, +7.07 dB at 2048), exact sink + launched-tree Chromium node-ID join verified (sink_quanta=[1024]/[2048]), 3-pulse sync 0.0 ms error, 4.0 s adaptive OST crossfade 0 dropouts, full shared-seq frame DOM 3.8 ms & combined save+DOM 7.9 ms <= 8.0 ms across 22 slices, F8c exact pre-exit broken voxel [219576] + loadOk=true + saveRev=1 verified, F1-F9 9/9 PASS (0 CSP/console errors). Honest open scope: physical_host_input and host_pipewire_pcm.speaker_monitor remain OPEN_HOST_REQUIRED."
+  receipt "spec/receipts/live-playtest-host-r5.receipt.txt" sha256 "76e5ecbd8727c40be396b3f41f04cb11d618954efd147c2db3604775e5a4b3db" tree "90321fa02d634ad04f085bb4c6b01ff04e3418a3"
+  note "Clean-tree (git_dirty=false) host virtual-sink 1024+2048 + fail-closed native-10ms replay (analyze_pcm.py --verify-replay PASS on 7711+8314 windows + 8521 frame wall samples + 8707 DOM samples + 35 autosave slice traces) + CI receipts PASS (exit=0) on commit 9759b87: 0 clipped samples (exact unified Catmull-Rom headroom +6.483 dB at 1024, +6.136 dB at 2048), strict nonempty PipeWire bound node-ID join enforced & retained (sink_pw_node_id=144, chrom_pw_node_ids=[136,159]/[140,159], sink_quanta=[1024]/[2048]), 3-pulse sync 0.0 ms error, 4.0 s adaptive OST crossfade 0 dropouts, resumable cold-cache WorldGenStepper + full shared-seq frame DOM 2.8 ms & combined save+DOM 5.6 ms <= 8.0 ms across 35 slices (pacingWindowStartPerfMs=2529.1), F8c exact pre-exit broken voxel [219576] + loadOk=true + saveRev=1 verified, F1-F9 9/9 PASS (0 CSP/console errors). Honest open scope: physical_host_input and host_pipewire_pcm.speaker_monitor remain OPEN_HOST_REQUIRED."
 end
