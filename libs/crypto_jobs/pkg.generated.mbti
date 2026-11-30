@@ -101,6 +101,8 @@ pub fn x25519_public_key(FixedArray[Byte]) -> FixedArray[Byte]?
 
 pub fn x25519_scalarmult(FixedArray[Byte], FixedArray[Byte]) -> FixedArray[Byte]?
 
+pub fn zeroize_fixed(FixedArray[Byte]) -> Unit
+
 // Errors
 
 // Types and methods

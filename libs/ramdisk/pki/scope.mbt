@@ -137,7 +137,13 @@ pub const PKI_CAP_CONTEXT_HANDOFF : UInt64 = 1UL << 23
 pub const PKI_CAP_TENANT_BOOTSTRAP : UInt64 = 1UL << 24
 
 ///|
-pub const VALID_PKI_CAP_MASK : UInt64 = (1UL << 25) - 1UL
+pub const PKI_CAP_CONTEXT_HYDRATE_PUBLISH : UInt64 = 1UL << 25
+
+///|
+pub const PKI_CAP_PROVIDER_RECOVER : UInt64 = 1UL << 26
+
+///|
+pub const VALID_PKI_CAP_MASK : UInt64 = (1UL << 27) - 1UL
 
 ///|
 /// Approved PFM-MUSE reader seat profile mask (`DMT-023`): recall, hydrate-read, kg:query ONLY.
@@ -146,13 +152,16 @@ pub const PFM_READER_PROFILE_MASK : UInt64 = PKI_CAP_CONTEXT_RECALL |
   PKI_CAP_KG_QUERY
 
 ///|
-/// Coordinator leaf operational mask (scoped checkpoint, fence, ingest, handoff, recall, hydrate, query).
+/// Coordinator leaf operational mask (scoped checkpoint, fence, ingest, hydrate-publish,
+/// handoff, holder-transfer, provider-recover, recall, hydrate-read, query, session-spawn).
 pub const COORDINATOR_LEAF_MASK : UInt64 = PFM_READER_PROFILE_MASK |
+  PKI_CAP_CONTEXT_HYDRATE_PUBLISH |
   PKI_CAP_CONTEXT_FENCE |
   PKI_CAP_KG_INGEST |
   PKI_CAP_CHECKPOINT_WRITE |
   PKI_CAP_CONTEXT_HANDOFF |
   PKI_CAP_HOLDER_TRANSFER |
+  PKI_CAP_PROVIDER_RECOVER |
   PKI_CAP_SESSION_SPAWN
 
 ///|
@@ -1310,6 +1319,69 @@ pub fn check_cap_attenuation(
 }
 
 ///|
+/// Compute the exact effective PKI capability mask authorized by `cap` for one concrete
+/// `(tenant, workspace, kind, resource_id)` target using per-rule subsumption (`RB-04`).
+/// Returns `0UL` when the target falls outside `cap`'s tenant/namespace or lacks a matching rule.
+pub fn cap_effective_mask_for_target(
+  cap : CapPayload,
+  tenant : String,
+  workspace : String?,
+  kind : ResourceKind,
+  resource_id : String?,
+) -> UInt64 {
+  // Check concrete target presence by kind.
+  match kind {
+    Tenant => if workspace != None || resource_id != None { return 0UL }
+    Workspace => if workspace == None || resource_id != None { return 0UL }
+    Mount | Host => if workspace != None || resource_id == None { return 0UL }
+    Worktree | PublishedView =>
+      if workspace == None || resource_id == None {
+        return 0UL
+      }
+  }
+  // Enforce certificate-level tenant and namespace confinement.
+  match cap.tenant {
+    Some(ct) => if ct != tenant { return 0UL }
+    None => ()
+  }
+  match cap.namespace_str {
+    Some(ns) =>
+      match parse_namespace(ns) {
+        Ok((ns_t, ns_ws)) => {
+          if ns_t != tenant {
+            return 0UL
+          }
+          match (ns_ws, workspace) {
+            (Some(cws), Some(tws)) => if cws != tws { return 0UL }
+            (Some(_), None) =>
+              match kind {
+                Workspace | Worktree | PublishedView => return 0UL
+                Tenant | Mount | Host => ()
+              }
+            (None, _) => ()
+          }
+        }
+        Err(_) => return 0UL
+      }
+    None => ()
+  }
+  let probe : CapRule = {
+    tenant: Some(tenant),
+    workspace,
+    kind,
+    resource_id,
+    mask: 0UL,
+  }
+  let mut effective : UInt64 = 0UL
+  for r in cap.rules {
+    if cap_rule_scope_subsumes(r, probe) {
+      effective = effective | r.mask
+    }
+  }
+  effective & VALID_PKI_CAP_MASK
+}
+
+///|
 /// Check whether a verified `CapPayload` authorizes a concrete operation bit on a concrete target.
 pub fn cap_authorizes_concrete(
   cap : CapPayload,
@@ -1322,44 +1394,63 @@ pub fn cap_authorizes_concrete(
   if (required_bit & VALID_PKI_CAP_MASK.lnot()) != 0UL || required_bit == 0UL {
     return false
   }
-  // Check concrete target presence by kind.
-  match kind {
-    Tenant => if workspace != None || resource_id != None { return false }
-    Workspace => if workspace == None || resource_id != None { return false }
-    Mount | Host => if workspace != None || resource_id == None { return false }
-    Worktree | PublishedView =>
-      if workspace == None || resource_id == None {
-        return false
-      }
-  }
-  let probe : CapRule = {
-    tenant: Some(tenant),
-    workspace,
-    kind,
-    resource_id,
-    mask: required_bit,
-  }
-  let mut effective : UInt64 = 0UL
-  for r in cap.rules {
-    if cap_rule_scope_subsumes(r, probe) {
-      effective = effective | r.mask
-    }
-  }
+  let effective = cap_effective_mask_for_target(
+    cap, tenant, workspace, kind, resource_id,
+  )
   (effective & required_bit) == required_bit
 }
 
 ///|
-/// Aggregate union mask across all rules in a `CapPayload` (used for `@authority_contracts.CertScope` summary).
-pub fn cap_union_mask(cap : CapPayload) -> UInt64 {
-  let mut m = 0UL
-  for r in cap.rules {
-    m = m | r.mask
+/// Compute the sound ambient mask valid across the certificate's ENTIRE declared namespace (`RB-04`).
+/// Never unions masks across distinct workspaces: only rules whose scope covers the certificate's
+/// full namespace participate, and multiple such rules are combined by intersection (`&`).
+/// For multi-workspace or per-resource authorization, callers MUST use `to_contract_scope_for_target`
+/// or `cap_authorizes_concrete`.
+pub fn cap_safe_scope_mask(cap : CapPayload) -> UInt64 {
+  if cap.rules.length() == 0 {
+    return 0UL
   }
-  m
+  let cert_ns_ws : String? = match cap.namespace_str {
+    Some(ns) =>
+      match parse_namespace(ns) {
+        Ok((_, ws)) => ws
+        Err(_) => return 0UL
+      }
+    None => None
+  }
+  let mut has_covering = false
+  let mut acc : UInt64 = VALID_PKI_CAP_MASK
+  for r in cap.rules {
+    let tenant_covers = match (cap.tenant, r.tenant) {
+      (Some(ct), Some(rt)) => ct == rt
+      (Some(_), None) => true
+      (None, None) => true
+      (None, Some(_)) => false
+    }
+    let ws_covers = match (cert_ns_ws, r.workspace) {
+      (None, None) => true
+      (None, Some(_)) => false
+      (Some(cws), Some(rws)) => cws == rws
+      (Some(_), None) => true
+    }
+    let res_covers = r.resource_id == None
+    if tenant_covers && ws_covers && res_covers {
+      has_covering = true
+      acc = acc & r.mask
+    }
+  }
+  if has_covering {
+    acc & VALID_PKI_CAP_MASK
+  } else {
+    0UL
+  }
 }
 
 ///|
-/// Map PKI spec 25-bit capability mask to `@authority_contracts` CAP_* bitmask summary.
+/// Total 1-to-1 projection from PKI capability bits (`0..26`) to all 20 frozen
+/// `@authority_contracts.CAP_*` service bits (`0..19`, `RB-04`).
+/// `PKI_CAP_FLUSH_WRITE` projects ONLY to `CAP_FLUSH`; `PKI_CAP_FLUSH_DELETE` projects ONLY
+/// to `CAP_FLUSH_DELETE`; every bit in `CAP_ALL_KNOWN_MASK` is uniquely reachable.
 pub fn pki_mask_to_contract_mask(pki_mask : UInt64) -> UInt64 {
   let mut out = 0UL
   if (pki_mask & PKI_CAP_CONTEXT_RECALL) != 0UL {
@@ -1367,6 +1458,9 @@ pub fn pki_mask_to_contract_mask(pki_mask : UInt64) -> UInt64 {
   }
   if (pki_mask & PKI_CAP_CONTEXT_HYDRATE) != 0UL {
     out = out | @authority_contracts.CAP_CONTEXT_HYDRATE_READ
+  }
+  if (pki_mask & PKI_CAP_CONTEXT_HYDRATE_PUBLISH) != 0UL {
+    out = out | @authority_contracts.CAP_CONTEXT_HYDRATE_PUBLISH
   }
   if (pki_mask & PKI_CAP_KG_QUERY) != 0UL {
     out = out | @authority_contracts.CAP_KG_QUERY
@@ -1383,7 +1477,7 @@ pub fn pki_mask_to_contract_mask(pki_mask : UInt64) -> UInt64 {
   if (pki_mask & PKI_CAP_CONTEXT_HANDOFF) != 0UL {
     out = out | @authority_contracts.CAP_HANDOFF
   }
-  if (pki_mask & (PKI_CAP_FLUSH_WRITE | PKI_CAP_FLUSH_DELETE)) != 0UL {
+  if (pki_mask & PKI_CAP_FLUSH_WRITE) != 0UL {
     out = out | @authority_contracts.CAP_FLUSH
   }
   if (pki_mask & PKI_CAP_CERT_ISSUE) != 0UL {
@@ -1397,6 +1491,27 @@ pub fn pki_mask_to_contract_mask(pki_mask : UInt64) -> UInt64 {
   }
   if (pki_mask & PKI_CAP_TENANT_BOOTSTRAP) != 0UL {
     out = out | @authority_contracts.CAP_TENANT_BOOTSTRAP
+  }
+  if (pki_mask & PKI_CAP_CONTEXT_PIN) != 0UL {
+    out = out | @authority_contracts.CAP_CONTEXT_PIN
+  }
+  if (pki_mask & PKI_CAP_KG_RESET) != 0UL {
+    out = out | @authority_contracts.CAP_KG_RESET
+  }
+  if (pki_mask & PKI_CAP_FLUSH_DELETE) != 0UL {
+    out = out | @authority_contracts.CAP_FLUSH_DELETE
+  }
+  if (pki_mask & PKI_CAP_PURGE_CACHES) != 0UL {
+    out = out | @authority_contracts.CAP_PURGE_CACHES
+  }
+  if (pki_mask & PKI_CAP_MOUNT_REGISTER) != 0UL {
+    out = out | @authority_contracts.CAP_MOUNT_REGISTER
+  }
+  if (pki_mask & PKI_CAP_PLAN_APPROVE) != 0UL {
+    out = out | @authority_contracts.CAP_PLAN_APPROVE
+  }
+  if (pki_mask & PKI_CAP_PROVIDER_RECOVER) != 0UL {
+    out = out | @authority_contracts.CAP_PROVIDER_RECOVER
   }
   out
 }

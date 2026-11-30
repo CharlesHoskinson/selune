@@ -93,10 +93,12 @@ pub fn validate_provider_capabilities(
 }
 
 ///|
-/// Opaque public-only vault key handle stored in issuer configuration.
-/// Carries ZERO private key bytes or vault credentials.
+/// Opaque vault key handle stored in issuer configuration (`RB-09`).
+/// Public metadata fields are read-only; the private `custody_tag` field prevents external
+/// fabrication of handles at compile time AND carries a 256-bit vault-private MAC keyed by
+/// OS-entropy `custody_nonce` + `vault_salt` verified in constant time inside `sign()`.
 #derive(Eq, Debug)
-pub(all) struct OpaqueKeyHandle {
+pub struct OpaqueKeyHandle {
   handle_id : String
   label : String
   backend : VaultBackendKind
@@ -104,6 +106,7 @@ pub(all) struct OpaqueKeyHandle {
   key_version : Int
   public_key : Bytes // 32-byte Ed25519 public key
   spki_sha256_hex : String
+  priv custody_tag : Bytes // vault-private unforgeable MAC; never persisted or exported
 }
 
 ///|
@@ -115,6 +118,18 @@ pub(all) enum CallerIdentity {
   CoordinatorHolder(String)
   RuntimeVerifier(String)
   AgentSession(String)
+}
+
+///|
+fn key_role_code(role : KeyRole) -> Byte {
+  match role {
+    Master => b'\x01'
+    Team => b'\x02'
+    Tenant => b'\x03'
+    Coordinator => b'\x04'
+    Session => b'\x05'
+    Approval => b'\x06'
+  }
 }
 
 ///|
@@ -137,23 +152,41 @@ pub fn purpose_allowed_for_role(role : KeyRole, purpose : SignerPurpose) -> Bool
 }
 
 ///|
-/// Enforce Master and CA signer isolation (`DMT-002`).
+/// Enforce Master and CA signer role isolation (`DMT-002`).
 /// `RuntimeVerifier` and `AgentSession` can NEVER invoke Master/Team/Tenant/Coordinator signers.
+/// Note: For `Owner(p)`, concrete vaults MUST also authenticate `p` against the pinned owner
+/// policy (`RB-09`) — `caller_allowed_for_role` is a role check only, never sufficient alone.
 pub fn caller_allowed_for_role(
   caller : CallerIdentity,
   role : KeyRole,
 ) -> Bool {
   match (caller, role) {
-    (Owner(_), Master) => true
-    (Owner(_), Team) => true
-    (Owner(_), Tenant) => true
-    (Owner(_), Coordinator) => true
-    (Owner(_), Approval) => true
-    (IssuerService(_), Tenant) => true
-    (IssuerService(_), Team) => true
-    (CoordinatorHolder(_), Coordinator) => true
-    (AgentSession(_), Session) => true
+    (Owner(p), Master) => p.length() > 0
+    (Owner(p), Team) => p.length() > 0
+    (Owner(p), Tenant) => p.length() > 0
+    (Owner(p), Coordinator) => p.length() > 0
+    (Owner(p), Approval) => p.length() > 0
+    (IssuerService(p), Tenant) => p.length() > 0
+    (IssuerService(p), Team) => p.length() > 0
+    (CoordinatorHolder(p), Coordinator) => p.length() > 0
+    (AgentSession(p), Session) => p.length() > 0
     _ => false
+  }
+}
+
+///|
+/// Authenticate caller against both role rules AND a pinned owner principal (`RB-09`).
+pub fn caller_authorized_for_policy(
+  caller : CallerIdentity,
+  role : KeyRole,
+  pinned_owner_principal : String,
+) -> Bool {
+  if !caller_allowed_for_role(caller, role) {
+    return false
+  }
+  match caller {
+    Owner(p) => p == pinned_owner_principal
+    _ => true
   }
 }
 
@@ -180,14 +213,26 @@ pub(open) trait VaultSigner {
 }
 
 ///|
-/// Native MoonBit vault signer adapter implementing strict custody isolation, idempotent
-/// `create_or_resume(label)`, locked-vault fail-closed, local verification of returned
-/// signatures, provider capability checks, and per-role invocation auditing.
+/// Native MoonBit vault signer adapter implementing strict custody isolation (`DMT-002`, `RB-09`):
+/// - Authenticates every `Owner(principal)` against an immutably pinned `owner_principal`
+///   (and optional live OS `geteuid()` + vault-side owner session secret digest), rejecting
+///   forged labels such as `Owner("mallory-not-the-owner")`.
+/// - Protects every `OpaqueKeyHandle` with an unforgeable per-vault OS-entropy `custody_tag`
+///   so handles fabricated from public values are denied in constant time.
+/// - Idempotent `create_or_resume(label)`, locked-vault fail-closed, local PureEdDSA verification
+///   of returned signatures, provider capability checks, and per-role invocation auditing.
 pub struct InMemoryVaultAdapter {
   backend : VaultBackendKind
   profile_name : String
   capabilities : ProviderCapabilities
   vault_salt : Bytes
+  custody_nonce : Bytes // 16-byte OS CSPRNG per-instance secret for handle MAC
+  mut pinned_owner_principal : String?
+  mut pinned_owner_uid : Int64?
+  mut owner_token_sha256 : Bytes?
+  mut owner_session_authenticated : Bool
+  authorized_issuers : Array[String]
+  authorized_coordinators : Array[String]
   mut locked : Bool
   handles : Array[OpaqueKeyHandle]
   seeds : Array[Bytes] // Private to vault custody; never exposed in OpaqueKeyHandle or runtime state
@@ -211,12 +256,36 @@ pub fn InMemoryVaultAdapter::new(
     max_input_bytes: MAX_TBS_DER_BYTES,
     exportable_backup: false,
   },
+  owner_principal? : String? = None,
+  required_owner_uid? : Int64? = None,
 ) -> InMemoryVaultAdapter {
+  let custody_nonce = match pki_os_getrandom(16) {
+    Ok(b) => b
+    Err(_) =>
+      slice_bytes(
+        sha256(
+          concat_bytes([
+            @utf8.encode("dreamscape.vault.nonce.fallback.v1"),
+            vault_salt,
+            @utf8.encode(pki_os_getpid().to_string()),
+          ]),
+        ),
+        0,
+        16,
+      )
+  }
   {
     backend,
     profile_name,
     capabilities,
     vault_salt,
+    custody_nonce,
+    pinned_owner_principal: owner_principal,
+    pinned_owner_uid: required_owner_uid,
+    owner_token_sha256: None,
+    owner_session_authenticated: true,
+    authorized_issuers: [],
+    authorized_coordinators: [],
     locked: false,
     handles: [],
     seeds: [],
@@ -226,6 +295,231 @@ pub fn InMemoryVaultAdapter::new(
     coordinator_signs: 0,
     session_signs: 0,
     approval_signs: 0,
+  }
+}
+
+///|
+/// Immutably pin the authorized owner principal (and optional OS euid) on this vault (`RB-09`).
+/// Refuses re-pinning to a different owner principal once established.
+pub fn InMemoryVaultAdapter::pin_owner_policy(
+  self : InMemoryVaultAdapter,
+  owner_principal : String,
+  required_uid? : Int64? = None,
+) -> Result[Unit, PkiError] {
+  if owner_principal.length() == 0 {
+    return Err(PkiError::InvalidInput("owner_principal cannot be empty"))
+  }
+  match self.pinned_owner_principal {
+    Some(existing) =>
+      if existing != owner_principal {
+        return Err(
+          PkiError::UnauthorizedCaller(
+            "vault owner principal already pinned to a different identity",
+          ),
+        )
+      }
+    None => self.pinned_owner_principal = Some(owner_principal)
+  }
+  match required_uid {
+    Some(uid) =>
+      match self.pinned_owner_uid {
+        Some(existing_uid) =>
+          if existing_uid != uid {
+            return Err(
+              PkiError::UnauthorizedCaller(
+                "vault owner UID already pinned to a different UID",
+              ),
+            )
+          }
+        None => self.pinned_owner_uid = Some(uid)
+      }
+    None => ()
+  }
+  Ok(())
+}
+
+///|
+/// Configure a vault-side owner authorization secret; owner signing remains denied until
+/// `authenticate_owner_session` presents the matching secret (`RB-09`).
+pub fn InMemoryVaultAdapter::require_owner_auth_token(
+  self : InMemoryVaultAdapter,
+  token_secret : Bytes,
+) -> Result[Unit, PkiError] {
+  if token_secret.length() < 16 {
+    return Err(
+      PkiError::InvalidInput("owner vault auth token must be >= 16 bytes"),
+    )
+  }
+  self.owner_token_sha256 = Some(sha256(token_secret))
+  self.owner_session_authenticated = false
+  Ok(())
+}
+
+///|
+/// Authenticate the active owner vault session using the configured secret token (`RB-09`).
+pub fn InMemoryVaultAdapter::authenticate_owner_session(
+  self : InMemoryVaultAdapter,
+  token_secret : Bytes,
+) -> Result[Unit, PkiError] {
+  match self.owner_token_sha256 {
+    Some(expected) =>
+      if ct_bytes_eq(sha256(token_secret), expected) {
+        self.owner_session_authenticated = true
+        Ok(())
+      } else {
+        self.owner_session_authenticated = false
+        Err(
+          PkiError::UnauthorizedCaller("invalid vault owner authentication token"),
+        )
+      }
+    None => Ok(())
+  }
+}
+
+///|
+/// Restrict `IssuerService` vault calls to an explicit allowlist of authenticated issuer principals.
+pub fn InMemoryVaultAdapter::authorize_issuer(
+  self : InMemoryVaultAdapter,
+  principal : String,
+) -> Unit {
+  if principal.length() > 0 {
+    self.authorized_issuers.push(principal)
+  }
+}
+
+///|
+/// Restrict `CoordinatorHolder` vault calls to an explicit allowlist of authenticated coordinator principals.
+pub fn InMemoryVaultAdapter::authorize_coordinator(
+  self : InMemoryVaultAdapter,
+  principal : String,
+) -> Unit {
+  if principal.length() > 0 {
+    self.authorized_coordinators.push(principal)
+  }
+}
+
+///|
+pub fn InMemoryVaultAdapter::pinned_owner_principal(
+  self : InMemoryVaultAdapter,
+) -> String? {
+  self.pinned_owner_principal
+}
+
+///|
+fn InMemoryVaultAdapter::compute_custody_tag(
+  self : InMemoryVaultAdapter,
+  label : String,
+  role : KeyRole,
+  public_key : Bytes,
+) -> Bytes {
+  sha256(
+    concat_bytes([
+      @utf8.encode("dreamscape.vault.handle-mac.v1"),
+      Bytes::from_array([b'\x00']),
+      self.vault_salt,
+      Bytes::from_array([b'\x00']),
+      self.custody_nonce,
+      Bytes::from_array([b'\x00']),
+      @utf8.encode(self.profile_name),
+      Bytes::from_array([b'\x00']),
+      @utf8.encode(label),
+      Bytes::from_array([key_role_code(role)]),
+      public_key,
+    ]),
+  )
+}
+
+///|
+fn InMemoryVaultAdapter::authenticate_caller(
+  self : InMemoryVaultAdapter,
+  caller : CallerIdentity,
+  role : KeyRole,
+  allow_initial_pin : Bool,
+) -> Result[Unit, PkiError] {
+  if !caller_allowed_for_role(caller, role) {
+    return Err(
+      PkiError::UnauthorizedCaller(
+        "caller lacks vault custody authorization for requested key role",
+      ),
+    )
+  }
+  match caller {
+    Owner(principal) => {
+      match self.pinned_owner_principal {
+        Some(expected) =>
+          if principal != expected {
+            return Err(
+              PkiError::UnauthorizedCaller(
+                "owner principal does not match pinned vault owner policy",
+              ),
+            )
+          }
+        None =>
+          if allow_initial_pin {
+            self.pinned_owner_principal = Some(principal)
+          } else {
+            return Err(
+              PkiError::UnauthorizedCaller(
+                "vault owner policy not pinned; signing denied",
+              ),
+            )
+          }
+      }
+      match self.pinned_owner_uid {
+        Some(req_uid) =>
+          if pki_os_geteuid() != req_uid {
+            return Err(
+              PkiError::UnauthorizedCaller(
+                "caller OS euid does not match pinned vault owner UID",
+              ),
+            )
+          }
+        None => ()
+      }
+      match self.owner_token_sha256 {
+        Some(_) =>
+          if !self.owner_session_authenticated {
+            return Err(
+              PkiError::UnauthorizedCaller(
+                "vault owner session is not authenticated",
+              ),
+            )
+          }
+        None => ()
+      }
+      Ok(())
+    }
+    IssuerService(id) =>
+      if self.authorized_issuers.length() > 0 {
+        for allowed in self.authorized_issuers {
+          if allowed == id {
+            return Ok(())
+          }
+        }
+        Err(
+          PkiError::UnauthorizedCaller(
+            "issuer principal not in vault allowlist",
+          ),
+        )
+      } else {
+        Ok(())
+      }
+    CoordinatorHolder(id) =>
+      if self.authorized_coordinators.length() > 0 {
+        for allowed in self.authorized_coordinators {
+          if allowed == id {
+            return Ok(())
+          }
+        }
+        Err(
+          PkiError::UnauthorizedCaller(
+            "coordinator principal not in vault allowlist",
+          ),
+        )
+      } else {
+        Ok(())
+      }
+    _ => Ok(())
   }
 }
 
@@ -347,12 +641,9 @@ pub impl VaultSigner for InMemoryVaultAdapter with create_or_resume(
   label,
   role,
 ) {
-  if !caller_allowed_for_role(caller, role) {
-    return Err(
-      PkiError::UnauthorizedCaller(
-        "caller lacks vault custody authorization for requested key role",
-      ),
-    )
+  match self.authenticate_caller(caller, role, true) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
   }
   if self.locked {
     return Err(
@@ -401,14 +692,16 @@ pub impl VaultSigner for InMemoryVaultAdapter with create_or_resume(
     Err(e) => return Err(e)
   }
   let spki_hash = sha256_hex(spki)
+  let custody_tag = self.compute_custody_tag(label, role, pk)
   let handle : OpaqueKeyHandle = {
-    handle_id: "vk-" + self.profile_name + "-" + bytes_to_hex(slice_bytes(sha256(@utf8.encode(label)), 0, 8)),
+    handle_id: "vk-" + bytes_to_hex(slice_bytes(custody_tag, 0, 16)),
     label,
     backend: self.backend,
     key_role: role,
     key_version: 1,
     public_key: pk,
     spki_sha256_hex: spki_hash,
+    custody_tag,
   }
   self.handles.push(handle)
   self.seeds.push(seed)
@@ -418,11 +711,17 @@ pub impl VaultSigner for InMemoryVaultAdapter with create_or_resume(
 ///|
 pub impl VaultSigner for InMemoryVaultAdapter with public_key(self, handle) {
   for h in self.handles {
-    if h.handle_id == handle.handle_id && h.label == handle.label {
+    if h.label == handle.label &&
+      ct_bytes_eq(h.custody_tag, handle.custody_tag) &&
+      ct_bytes_eq(@utf8.encode(h.handle_id), @utf8.encode(handle.handle_id)) {
       return Ok(h.public_key)
     }
   }
-  Err(PkiError::InvalidInput("unknown opaque vault key handle"))
+  Err(
+    PkiError::UnauthorizedCaller(
+      "unknown or unauthenticated opaque vault key handle",
+    ),
+  )
 }
 
 ///|
@@ -433,12 +732,9 @@ pub impl VaultSigner for InMemoryVaultAdapter with sign(
   purpose,
   bytes,
 ) {
-  if !caller_allowed_for_role(caller, handle.key_role) {
-    return Err(
-      PkiError::UnauthorizedCaller(
-        "caller denied access to vault signer for this key role",
-      ),
-    )
+  match self.authenticate_caller(caller, handle.key_role, false) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
   }
   if !purpose_allowed_for_role(handle.key_role, purpose) {
     return Err(
@@ -456,15 +752,22 @@ pub impl VaultSigner for InMemoryVaultAdapter with sign(
   let mut idx = -1
   for i = 0; i < self.handles.length(); i = i + 1 {
     let h = self.handles[i]
-    if h.handle_id == handle.handle_id &&
-      h.label == handle.label &&
-      h.key_role == handle.key_role {
+    if h.label == handle.label &&
+      h.key_role == handle.key_role &&
+      ct_bytes_eq(h.custody_tag, handle.custody_tag) &&
+      ct_bytes_eq(@utf8.encode(h.handle_id), @utf8.encode(handle.handle_id)) &&
+      ct_bytes_eq(h.public_key, handle.public_key) &&
+      h.spki_sha256_hex == handle.spki_sha256_hex {
       idx = i
       break
     }
   }
   if idx < 0 {
-    return Err(PkiError::InvalidInput("opaque vault key handle not found"))
+    return Err(
+      PkiError::UnauthorizedCaller(
+        "forged, unknown, or mismatched opaque vault key handle rejected",
+      ),
+    )
   }
   let entry_handle = self.handles[idx]
   let entry_seed = self.seeds[idx]

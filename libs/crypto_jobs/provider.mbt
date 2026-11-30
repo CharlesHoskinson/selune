@@ -870,19 +870,60 @@ pub fn KeyProvider::seal_and_wrap_reserved(
     Ok(rs) => rs
   }
 
-  // Transition state BEFORE invoking ChaCha20-Poly1305 so a second invocation on the
+  // Transition state BEFORE invoking AEAD sealing so a second invocation on the
   // same reservation is strictly impossible.
   let in_progress : NonceReservation = { ..cur, state: SealingInProgress }
   self.nonce_history.set(rkey, in_progress)
   self.journal_epoch = self.journal_epoch + 1L
 
-  let (ciphertext, aead_tag) = match
-    chacha20_poly1305_seal(raw_key, nonce, aad, plaintext) {
+  // RB-21: Derive a fresh, unique 32-byte per-artifact Content Encryption Key (CEK)
+  // via HKDF-SHA256 from the provider's long-lived key + unique physical (key_id, epoch, nonce)
+  // + request_id + artifact context digest + wrap_seed.
+  // The provider's long-lived `raw_key` is NEVER used directly to seal payloads and NEVER wrapped
+  // for recipients, so unwrapping CEK_A for Artifact A reveals zero bits of `raw_key` or CEK_B.
+  let cek_salt = CanonicalEncoder::new()
+  cek_salt.write_fixed(nonce)
+  cek_salt.write_bytes(wrap_context_digest.to_bytes())
+  cek_salt.write_fixed(wrap_seed)
+
+  let cek_info = CanonicalEncoder::new()
+  cek_info.write_string("selune.v030.artifact.cek.v1")
+  cek_info.write_string(cur.identity.key_id)
+  cek_info.write_i64_be(cur.identity.key_epoch)
+  cek_info.write_string(cur.request_id)
+  cek_info.write_bytes(wrap_context_digest.to_bytes())
+  cek_info.write_fixed(nonce)
+
+  let per_artifact_cek_bytes = match
+    hkdf_sha256(
+      Bytes::from_array(raw_key),
+      cek_salt.to_bytes(),
+      cek_info.to_bytes(),
+      32,
+    ) {
     None => return Err(InvalidEncoding)
+    Some(okm) => okm
+  }
+  let per_artifact_cek = match bytes_to_fixed(per_artifact_cek_bytes, 32) {
+    None => return Err(InvalidEncoding)
+    Some(k) => k
+  }
+  // Defense-in-depth: refuse if derived CEK ever matches provider master key.
+  if ct_equal_fixed(per_artifact_cek, raw_key) {
+    zeroize_fixed(per_artifact_cek)
+    return Err(ConflictDetected)
+  }
+
+  let (ciphertext, aead_tag) = match
+    chacha20_poly1305_seal(per_artifact_cek, nonce, aad, plaintext) {
+    None => {
+      zeroize_fixed(per_artifact_cek)
+      return Err(InvalidEncoding)
+    }
     Some(pair) => pair
   }
 
-  let raw_cek_bytes = Bytes::from_array(raw_key)
+  let cek_wrap_plaintext = Bytes::from_array(per_artifact_cek)
   let envelopes : Array[RecipientEnvelope] = []
   for r in sorted_recipients {
     let ephem_info = CanonicalEncoder::new()
@@ -898,7 +939,10 @@ pub fn KeyProvider::seal_and_wrap_reserved(
         ephem_info.to_bytes(),
         44,
       ) {
-      None => return Err(InvalidEncoding)
+      None => {
+        zeroize_fixed(per_artifact_cek)
+        return Err(InvalidEncoding)
+      }
       Some(okm) => okm
     }
     let ephem_sk = FixedArray::make(32, b'\x00')
@@ -910,13 +954,22 @@ pub fn KeyProvider::seal_and_wrap_reserved(
       wrap_nonce[i] = ephem_okm[32 + i]
     }
     let ephem_pk = match x25519_public_key(ephem_sk) {
-      None => return Err(InvalidEncoding)
+      None => {
+        zeroize_fixed(ephem_sk)
+        zeroize_fixed(per_artifact_cek)
+        return Err(InvalidEncoding)
+      }
       Some(pk) => pk
     }
     let shared = match x25519_scalarmult(ephem_sk, r.x25519_public_key) {
-      None => return Err(InvalidEncoding)
+      None => {
+        zeroize_fixed(ephem_sk)
+        zeroize_fixed(per_artifact_cek)
+        return Err(InvalidEncoding)
+      }
       Some(s) => s
     }
+    zeroize_fixed(ephem_sk)
     let wrap_key = match
       derive_recipient_wrap_key(
         shared,
@@ -925,9 +978,14 @@ pub fn KeyProvider::seal_and_wrap_reserved(
         ephem_pk,
         r.x25519_public_key,
       ) {
-      None => return Err(InvalidEncoding)
+      None => {
+        zeroize_fixed(shared)
+        zeroize_fixed(per_artifact_cek)
+        return Err(InvalidEncoding)
+      }
       Some(wk) => wk
     }
+    zeroize_fixed(shared)
     let wrap_aad = build_recipient_wrap_aad(
       wrap_context_digest,
       r.recipient_id,
@@ -935,10 +993,15 @@ pub fn KeyProvider::seal_and_wrap_reserved(
       r.x25519_public_key,
     )
     let (wrapped_ct, wrapped_tag) = match
-      chacha20_poly1305_seal(wrap_key, wrap_nonce, wrap_aad, raw_cek_bytes) {
-      None => return Err(InvalidEncoding)
+      chacha20_poly1305_seal(wrap_key, wrap_nonce, wrap_aad, cek_wrap_plaintext) {
+      None => {
+        zeroize_fixed(wrap_key)
+        zeroize_fixed(per_artifact_cek)
+        return Err(InvalidEncoding)
+      }
       Some(pair) => pair
     }
+    zeroize_fixed(wrap_key)
     envelopes.push({
       recipient_id: r.recipient_id,
       wrap_suite: X25519Wrap,
@@ -948,6 +1011,7 @@ pub fn KeyProvider::seal_and_wrap_reserved(
       wrapped_cek_tag: wrapped_tag,
     })
   }
+  zeroize_fixed(per_artifact_cek)
 
   Ok({
     reservation: in_progress,

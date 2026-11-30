@@ -291,6 +291,39 @@ pub(all) enum HistoryComparisonVerdict {
 }
 
 ///|
+const MAX_I64 : Int64 = 9223372036854775807L
+
+///|
+fn gcd_i64(a : Int64, b : Int64) -> Int64 {
+  let mut x = a
+  let mut y = b
+  while y != 0L {
+    let r = x % y
+    x = y
+    y = r
+  }
+  if x == 0L { 1L } else { x }
+}
+
+///|
+/// Exact overflow-free rational equality for `0 <= wa <= total_a` and `0 <= wb <= total_b`
+/// with `total_a > 0` and `total_b > 0`. Reducing each fraction to lowest terms avoids any
+/// `wa * total_b` Int64 multiplication overflow.
+fn fractions_equal(
+  wa : Int64,
+  total_a : Int64,
+  wb : Int64,
+  total_b : Int64,
+) -> Bool {
+  if wa == 0L || wb == 0L {
+    return wa == wb
+  }
+  let ga = gcd_i64(wa, total_a)
+  let gb = gcd_i64(wb, total_b)
+  wa / ga == wb / gb && total_a / ga == total_b / gb
+}
+
+///|
 fn validate_distribution(
   dist : HistoryDistribution,
 ) -> (Int64, Int, String?) {
@@ -305,6 +338,9 @@ fn validate_distribution(
     }
     if h.trajectory.length() != horizon {
       return (0L, 0, Some("inconsistent trajectory horizon in " + dist.label))
+    }
+    if h.weight > MAX_I64 - total {
+      return (0L, 0, Some("history weight sum overflow in " + dist.label))
     }
     total = total + h.weight
   }
@@ -365,7 +401,7 @@ pub fn marginals_equal(
         Some(v) => v
         None => 0L
       }
-      if wa * total_b != wb * total_a {
+      if !fractions_equal(wa, total_a, wb, total_b) {
         return false
       }
     }
@@ -436,7 +472,7 @@ pub fn compare_history_distributions(
         Some(v) => v
         None => 0L
       }
-      if wa * total_b != wb * total_a {
+      if !fractions_equal(wa, total_a, wb, total_b) {
         return MarginalDifference(step, lbl, wa, total_a, wb, total_b)
       }
     }
@@ -482,7 +518,7 @@ pub fn compare_history_distributions(
       Some(v) => v
       None => 0L
     }
-    if wa * total_b != wb * total_a {
+    if !fractions_equal(wa, total_a, wb, total_b) {
       let traj = match traj_by_key.get(k) {
         Some(t) => t
         None => []

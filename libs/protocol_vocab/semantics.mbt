@@ -1163,6 +1163,15 @@ pub fn admit_or_reevaluate(
 }
 
 ///|
+/// Direct serial reference execution outcome computed independently of `PreparedOperation`
+/// and `admit_prepared` (`ALG-007`, `RB-29`).
+#derive(Eq, Debug)
+pub(all) enum SerialReferenceOutcome {
+  SerialCommitted(StateView, SemValue, Array[(String, SemValue)])
+  SerialRejected(StateView, String)
+}
+
+///|
 #derive(Eq, Debug)
 pub(all) enum SerialReferenceCheck {
   SerialParityOk
@@ -1171,27 +1180,19 @@ pub(all) enum SerialReferenceCheck {
 }
 
 ///|
-/// Compare an `AdmissionVerdict` against direct serial evaluation in `authoritative_view` (`ALG-007`).
-/// For accepted admission, verifies resulting state, output, and publications match serial execution;
-/// for rejected admission, verifies protected `authoritative_view` is preserved bit-for-bit.
+/// Compare an `AdmissionVerdict` against an INDEPENDENT direct serial reference evaluator
+/// executing on `authoritative_view` without going through `PreparedOperation` or `admit_prepared`
+/// (`ALG-007`, `RB-29`).
 pub fn compare_admission_with_serial_reference(
   authoritative_view : StateView,
   verdict : AdmissionVerdict,
-  serial_eval : (StateView) -> PreparedOperation,
-  expected_profile_id : String,
-  expected_desc_digest : @ct.Digest32,
+  serial_reference : (StateView) -> SerialReferenceOutcome,
 ) -> SerialReferenceCheck {
+  let ref_outcome = serial_reference(authoritative_view.clone())
   match verdict {
-    Admitted(adm_state, adm_out, adm_pubs, _) => {
-      let ref_prep = serial_eval(authoritative_view.clone())
-      match
-        admit_prepared(
-          authoritative_view,
-          ref_prep,
-          expected_profile_id,
-          expected_desc_digest,
-        ) {
-        Admitted(ref_state, ref_out, ref_pubs, _) =>
+    Admitted(adm_state, adm_out, adm_pubs, _) =>
+      match ref_outcome {
+        SerialCommitted(ref_state, ref_out, ref_pubs) =>
           if adm_state.digest() != ref_state.digest() {
             SerialParityDiverged("admitted state differs from serial reference")
           } else if adm_out != ref_out {
@@ -1203,21 +1204,30 @@ pub fn compare_admission_with_serial_reference(
           } else {
             SerialParityOk
           }
-        _ =>
+        SerialRejected(_, reason) =>
           SerialParityDiverged(
-            "admission accepted while serial reference rejected",
+            "admission accepted while independent serial reference rejected: " +
+            reason,
           )
       }
-    }
     RejectedProfileMismatch(st)
     | RejectedStaleView(_, st)
     | RejectedExpiredCondition(_, st)
     | RejectedProviderUnresolved(_, st)
-    | RejectedProviderFailed(_, _, st) =>
-      if st.digest() == authoritative_view.digest() {
-        SerialStatePreservedOnReject
-      } else {
-        SerialParityDiverged("rejected admission mutated protected state")
+    | RejectedProviderFailed(_, _, st) => {
+      if st.digest() != authoritative_view.digest() {
+        return SerialParityDiverged("rejected admission mutated protected state")
       }
+      match ref_outcome {
+        SerialRejected(ref_st, _) =>
+          if ref_st.digest() != st.digest() {
+            return SerialParityDiverged(
+              "rejected state differs from serial reference rejected state",
+            )
+          }
+        SerialCommitted(_, _, _) => ()
+      }
+      SerialStatePreservedOnReject
+    }
   }
 }

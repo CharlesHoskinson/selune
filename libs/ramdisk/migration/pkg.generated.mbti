@@ -2,7 +2,9 @@
 package "hoskinson/agentic_ramdisk/migration"
 
 import {
+  "hoskinson/agentic_ramdisk",
   "hoskinson/agentic_ramdisk/authority_contracts",
+  "hoskinson/agentic_ramdisk/pki",
   "moonbitlang/core/debug",
 }
 
@@ -35,9 +37,15 @@ pub const SHADOW_MANIFEST_PATH : String = ".migration_shadow_v030/manifest.json"
 
 pub const SHADOW_ROOT_DIR : String = ".migration_shadow_v030"
 
+pub fn admit_mutation_on_disk(String, @pki.VerifierTrustContext, Map[String, Bool], MutationCredential, String, String, String, UInt64, Int64) -> Result[@pki.VerifiedChain, MigrationError]
+
 pub fn build_canonical_four_workspace_fixture() -> LegacyV02StateTree
 
+pub fn bytes_has_prefix(Bytes, Bytes) -> Bool
+
 pub fn bytes_to_hex(Bytes) -> String
+
+pub fn canonical_mutation_pop_payload(String, String, String, String) -> Bytes
 
 pub fn compute_cutover_marker_digest(String, String, String, String, String, String, String, Int64, Int64, Array[WorkspaceParityRecord], Array[RebuiltProjection], ExcludedLegacySummary) -> String
 
@@ -49,7 +57,17 @@ pub fn constant_time_eq_str(String, String) -> Bool
 
 pub fn contains_prohibited_secret_material(String) -> Bool
 
+pub fn create_native_vault_adapter(VaultProviderConfig, String, Bytes, Bool) -> Result[@pki.InMemoryVaultAdapter, MigrationError]
+
+pub fn default_cli_tenant_quotas() -> @pki.CapQuotas
+
 pub fn deployment_mode_label(@authority_contracts.DeploymentMode) -> String
+
+pub fn encode_holder_accept_cbor(Bytes, String, String, Int64, String, String, String) -> Bytes
+
+pub fn encode_holder_transfer_cbor(Bytes, String, String, Int64, String, String, Bytes, String) -> Bytes
+
+pub fn enforce_post_cutover_legacy_guard_on_disk(String, MutationCredential) -> Result[Unit, MigrationError]
 
 pub fn err_auth(String, String) -> MigrationError
 
@@ -61,9 +79,13 @@ pub fn err_quota(String, String) -> MigrationError
 
 pub fn err_runtime(String, String) -> MigrationError
 
+pub fn execute_filesystem_shadow_cutover(String, String, String, Array[String], fault_point? : MigrationFaultPoint) -> Result[FsCutoverReceipt, MigrationError]
+
 pub fn execute_v020_readonly_op(LegacyV02StateTree, Bool, Bool, V020InspectOp) -> Result[String, MigrationError]
 
 pub fn inspect_v020_readonly(LegacyV02StateTree, Bool, Bool) -> Result[V020InspectionView, MigrationError]
+
+pub fn is_v030_cutover_active_on_disk(String) -> Bool
 
 pub fn is_valid_abs_path(String) -> Bool
 
@@ -87,7 +109,19 @@ pub fn json_str_array(Array[String]) -> String
 
 pub fn len_prefixed(String) -> String
 
+pub fn load_persisted_authority_from_dir(String) -> Result[(@pki.TrustStore, @pki.EnrollmentRegistry, @pki.VerifierTrustContext), MigrationError]
+
 pub fn parse_v030_cli_command(Array[String]) -> Result[NativeV030CliCommand, MigrationError]
+
+pub fn pki_err_to_migration(@pki.PkiError) -> MigrationError
+
+pub fn ramdisk_err_to_migration(@agentic_ramdisk.DreamscapeError) -> MigrationError
+
+pub fn read_active_format_mode_from_disk(String) -> AuthorityFormatMode
+
+pub fn read_active_format_mode_from_disk_strict(String) -> Result[AuthorityFormatMode, MigrationError]
+
+pub fn recover_filesystem_cutover(String) -> Result[FsRecoveryReport, MigrationError]
 
 pub fn render_deployment_status_json(DeploymentValidationReport) -> String
 
@@ -95,19 +129,37 @@ pub fn sha256_bytes(Bytes) -> Bytes
 
 pub fn sha256_hex(String) -> String
 
+pub fn sign_holder_accept_with_seed(Bytes, Bytes) -> Result[Bytes, MigrationError]
+
+pub fn sign_holder_transfer_with_seed(Bytes, Bytes) -> Result[Bytes, MigrationError]
+
+pub fn sign_mutation_pop_with_seed(Bytes, String, String, String, String) -> Result[(Bytes, Bytes), MigrationError]
+
 pub fn str_to_utf8(String) -> Bytes
 
 pub fn validate_deployment_profile(DeploymentProfileConfig) -> Result[DeploymentValidationReport, (MigrationError, DeploymentValidationReport)]
 
-pub fn validate_vault_backend(VaultBackendKind) -> Result[Unit, MigrationError]
+pub fn validate_vault_provider_config(VaultProviderConfig) -> Result[(@pki.VaultBackendKind, String, @pki.ProviderCapabilities), MigrationError]
+
+pub fn verify_cert_der_signature_strict(Bytes, Bytes) -> Result[@pki.ParsedDreamscapeCert, MigrationError]
 
 pub fn verify_legacy_snapshot(LegacyV02StateTree, Bool) -> Result[String, MigrationError]
-
-pub fn verify_vault_signature_locally(String, String, SignPurpose, Bytes, String) -> Bool
 
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct ActiveV030Lease {
+  lease_id : String
+  tenant_id : String
+  workspace_id : String
+  cert_sha256_hex : String
+  expires_ms : Int64
+  max_turns : Int32
+  mut used_turns : Int32
+  mut fenced : Bool
+}
+
 pub struct AuditReceiptLog {
   // private fields
 }
@@ -127,12 +179,13 @@ pub fn AuthorityFormatMode::label(Self) -> String
 #derive(Eq, @debug.Debug)
 pub(all) struct CliTenantRecord {
   tenant_id : String
-  coordinator_ca_handle_id : String
-  coordinator_ca_public_key_hex : String
+  coordinator_ca_handle : @pki.OpaqueKeyHandle
+  coordinator_ca_der : Bytes
+  coordinator_ca_chain_ders : Array[Bytes]
   coordinator_ca_der_sha256_hex : String
   coordinator_ca_path_len : Int32
   namespace_prefix : String
-  limits : @authority_contracts.TenantLimits
+  quotas : @pki.CapQuotas
   revoked : Bool
 }
 
@@ -141,8 +194,9 @@ pub(all) struct CliWorkspaceRecord {
   tenant_id : String
   workspace_id : String
   active_holder_id : String
+  active_holder_public_key : Bytes
   active_holder_public_key_hex : String
-  active_holder_cert_serial : String
+  active_holder_cert_sha256_hex : String
   holder_epoch : Int64
   durable_anchor_head_hash : String
   kg_generation : Int64
@@ -219,24 +273,51 @@ pub fn DurableTreeStore::stage_write(Self, String, String) -> Unit
 pub fn DurableTreeStore::write_and_fsync_temp_marker(Self, CutoverMarker) -> Unit
 
 #derive(Eq, @debug.Debug)
-pub(all) struct EnrollmentTicket {
-  ticket_id : String
-  tenant_id : String
-  workspace_id : String
-  seat_id : String
-  session_id : String
-  candidate_public_key_hex : String
-  expires_at_ms : Int64
-  launch_revoked : Bool
-}
-
-#derive(Eq, @debug.Debug)
 pub(all) struct ExcludedLegacySummary {
   owner_hmac_key_excluded : Bool
   consumed_nonces_excluded : Int32
   legacy_broker_key_excluded : Bool
   legacy_leases_excluded : Int32
   legacy_projections_rebuilt_from_ssd : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FsCutoverReceipt {
+  state_dir : String
+  active_mode : AuthorityFormatMode
+  instance_id_hex : String
+  marker_path : String
+  marker_digest_hex : String
+  source_snapshot_digest_hex : String
+  default_broker_id : String
+  workspaces : Array[FsWorkspaceDigestParity]
+  excluded_legacy_secret_files_detected : Array[String]
+  verified_files_count : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FsRecoveryReport {
+  state_dir : String
+  active_mode : AuthorityFormatMode
+  cutover_complete : Bool
+  orphan_temp_marker_cleaned : Bool
+  shadow_resumable : Bool
+  verified_workspace_count : Int32
+  verified_file_count : Int32
+  marker_digest_hex : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FsWorkspaceDigestParity {
+  workspace_id : String
+  authority_present : Bool
+  authority_sha256_hex : String
+  kg_present : Bool
+  kg_sha256_hex : String
+  k15_present : Bool
+  k15_sha256_hex : String
+  stage_reg_present : Bool
+  stage_reg_sha256_hex : String
 }
 
 #derive(Eq, @debug.Debug)
@@ -250,13 +331,16 @@ pub(all) struct IssuedLeafCertificate {
   serial_hex : String
   tenant_id : String
   workspace_id : String
-  session_id : String
+  session_id_hex : String
   seat_id : String
-  issuer_handle_id : String
+  peer_principal : String
+  public_key : Bytes
   public_key_hex : String
-  scope : @authority_contracts.CertScope
+  cert_der : Bytes
+  chain_ders : Array[Bytes]
   cert_der_sha256_hex : String
-  signature_hex : String
+  scope : @authority_contracts.CertScope
+  issuance_record : @pki.IssuanceRecord
   lease_id : String
   delivery_digest_hex : String
   revoked : Bool
@@ -370,16 +454,19 @@ pub struct MigrationEngine {
 }
 pub fn MigrationEngine::active_mode(Self) -> AuthorityFormatMode
 pub fn MigrationEngine::admit_mutation(Self, MutationCredential, String, String, String, UInt64, Bool, Int64) -> Result[@authority_contracts.ScopedAuditReceipt, MigrationError]
+pub fn MigrationEngine::attach_verifier_context(Self, @pki.VerifierTrustContext) -> Unit
 pub fn MigrationEngine::audit_zero_legacy_secrets_in_v030(Self) -> Result[Int32, MigrationError]
 pub fn MigrationEngine::bootstrap_named_tenant(Self, NamedTenantBootstrapRequest) -> Result[TenantWorkspaceState, MigrationError]
 pub fn MigrationEngine::current_v030_state_digest(Self) -> String
+pub fn MigrationEngine::fence_v030_lease(Self, String) -> Unit
 pub fn MigrationEngine::migrate_default_workspace_to_named_tenant(Self, String, String, OwnerCrossTenantMigrationApproval?) -> Result[TenantWorkspaceState, MigrationError]
 pub fn MigrationEngine::migrate_shadow_and_cutover(Self, LegacyV02StateTree, OwnerSnapshotApproval, Bool, Bool, MigrationFaultPoint) -> Result[MigrationResult, MigrationError]
 pub fn MigrationEngine::new(String, String, String) -> Result[Self, MigrationError]
 pub fn MigrationEngine::post_cutover_writes(Self) -> Int64
 pub fn MigrationEngine::recover_after_crash(Self) -> Result[RecoveryReport, MigrationError]
-pub fn MigrationEngine::register_v030_lease(Self, String, String) -> Result[Unit, MigrationError]
+pub fn MigrationEngine::register_v030_lease_bound(Self, String, String, String, String, Int64, Int32) -> Result[Unit, MigrationError]
 pub fn MigrationEngine::resolve_workspace_scope(Self, String?, String, Bool) -> Result[(String, TenantWorkspaceState), MigrationError]
+pub fn MigrationEngine::revoke_cert(Self, String) -> Unit
 pub fn MigrationEngine::rollback_post_cutover_with_export(Self, OwnerReviewedExportRestore) -> Result[@authority_contracts.ScopedAuditReceipt, MigrationError]
 pub fn MigrationEngine::rollback_pre_cutover(Self, String) -> Result[Int32, MigrationError]
 pub fn MigrationEngine::shadow_progress(Self) -> ShadowImportProgress?
@@ -424,7 +511,7 @@ pub(all) enum MutationCredential {
   LegacyHmacOwnerAck(String, String, String)
   LegacyV02Lease(String, String, String)
   LegacyHmacAndLease(String, String, String, String)
-  X509SessionLeaf(@authority_contracts.CertScope, String, Bool, String?, Bool, Bool)
+  X509VerifiedLeaf(Array[Bytes], Bytes, Bytes, String?)
 }
 
 #derive(Eq, @debug.Debug)
@@ -445,21 +532,26 @@ pub(all) struct NamedTenantBootstrapRequest {
 }
 
 pub struct NativeCliWorkflow {
-  vault : VaultSignerAdapter
+  vault : @pki.InMemoryVaultAdapter
+  trust_store : @pki.TrustStore
+  enrollment_registry : @pki.EnrollmentRegistry
   audit : AuditReceiptLog
   // private fields
 }
 pub fn NativeCliWorkflow::audit_service_state_hygiene(Self) -> ServiceStateHygieneReport
 pub fn NativeCliWorkflow::close_session(Self, String) -> Result[Unit, MigrationError]
-pub fn NativeCliWorkflow::leaf(Self, String) -> IssuedLeafCertificate?
-pub fn NativeCliWorkflow::new(VaultSignerAdapter) -> Self
-pub fn NativeCliWorkflow::pending_init(Self) -> PendingInitCaIntent?
-pub fn NativeCliWorkflow::pinned_master(Self) -> PinnedMasterAnchor?
-pub fn NativeCliWorkflow::run_init_ca(Self, String, String, InitCaFault) -> Result[PinnedMasterAnchor, MigrationError]
-pub fn NativeCliWorkflow::run_issue_seat(Self, EnrollmentTicket, UInt64, @authority_contracts.TenantLimits, Int64) -> Result[IssuedLeafCertificate, MigrationError]
-pub fn NativeCliWorkflow::run_renew_leaf(Self, String, String, Int64) -> Result[IssuedLeafCertificate, MigrationError]
-pub fn NativeCliWorkflow::run_tenant_bootstrap(Self, String, String, String, String, String?, @authority_contracts.TenantLimits, Int64) -> Result[(CliTenantRecord, CliWorkspaceRecord, IssuedLeafCertificate), MigrationError]
-pub fn NativeCliWorkflow::run_transfer_holder(Self, String, String, Int64, String, String, String, Bool, Bool, String, Int64) -> Result[(CliWorkspaceRecord, IssuedLeafCertificate), MigrationError]
+pub fn NativeCliWorkflow::leaf_by_sha256(Self, String) -> IssuedLeafCertificate?
+pub fn NativeCliWorkflow::new(@pki.InMemoryVaultAdapter) -> Self
+pub fn NativeCliWorkflow::owner_policy(Self) -> @pki.OwnerPolicy?
+pub fn NativeCliWorkflow::persist_authority_to_dir(Self, String) -> Result[Unit, MigrationError]
+pub fn NativeCliWorkflow::pinned_master(Self) -> @pki.PinnedAnchor?
+pub fn NativeCliWorkflow::run_init_ca(Self, String, String, Bytes, Int64, InitCaFault) -> Result[@pki.PinnedAnchor, MigrationError]
+pub fn NativeCliWorkflow::run_issue_seat(Self, String, String, SeatEnrollmentRequest, @pki.CapQuotas, Int64) -> Result[IssuedLeafCertificate, MigrationError]
+pub fn NativeCliWorkflow::run_renew_leaf(Self, String, @pki.RenewalBody, Bytes, @pki.CapPayload, Int64) -> Result[IssuedLeafCertificate, MigrationError]
+pub fn NativeCliWorkflow::run_tenant_bootstrap(Self, String, String, String, Bytes, String?, @pki.CapQuotas, Int64) -> Result[(CliTenantRecord, CliWorkspaceRecord, IssuedLeafCertificate), MigrationError]
+pub fn NativeCliWorkflow::run_transfer_holder(Self, String, String, Int64, String, String, Bytes, Bytes, Bytes?, Bool, String, Int64) -> Result[(CliWorkspaceRecord, IssuedLeafCertificate), MigrationError]
+pub fn NativeCliWorkflow::tenant(Self, String) -> CliTenantRecord?
+pub fn NativeCliWorkflow::verifier_context(Self) -> Result[@pki.VerifierTrustContext, MigrationError]
 pub fn NativeCliWorkflow::workspace(Self, String, String) -> CliWorkspaceRecord?
 
 #derive(Eq, @debug.Debug)
@@ -504,24 +596,7 @@ pub(all) struct OwnerSnapshotApproval {
 }
 
 #derive(Eq, @debug.Debug)
-pub(all) struct PendingInitCaIntent {
-  instance_id_hex : String
-  owner_principal : String
-  vault_label : String
-  vault_handle_id : String
-  public_key_hex : String
-}
-
-#derive(Eq, @debug.Debug)
-pub(all) struct PinnedMasterAnchor {
-  instance_id_hex : String
-  owner_principal : String
-  vault_handle_id : String
-  public_key_hex : String
-  master_der_sha256_hex : String
-  policy_digest_hex : String
-  trust_epoch : Int64
-}
+type ParsedDiskMarker
 
 #derive(Eq, @debug.Debug)
 pub(all) struct RebuiltProjection {
@@ -546,6 +621,23 @@ pub(all) struct RecoveryReport {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct SeatEnrollmentRequest {
+  ticket_id : Bytes
+  launch_id : String
+  peer_principal : String
+  seat_id : String
+  session_id : Bytes
+  enrollment_challenge : Bytes
+  candidate_public_key : Bytes
+  enroll_body : @pki.EnrollmentBody
+  enroll_signature : Bytes
+  requested_scope : @pki.CapPayload
+  initial_recall_payload : Bytes
+  ticket_expires_utc_s : Int64
+  launch_revoked : Bool
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ServiceStateHygieneReport {
   clean : Bool
   private_key_count : Int32
@@ -564,19 +656,6 @@ pub(all) struct ShadowImportProgress {
   manifest_durable : Bool
   projections_rebuilt : Bool
 }
-
-#derive(Eq, @debug.Debug)
-pub(all) enum SignPurpose {
-  MasterSelfSign
-  IssueTeamCa
-  IssueTenantCa
-  IssueSessionLeaf
-  IssueApprovalLeaf
-  HolderTransfer
-  RevocationBatch
-  TrustTransition
-}
-pub fn SignPurpose::label(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) struct TenantBrokerState {
@@ -665,7 +744,7 @@ pub(all) struct V020WorkspaceSummary {
 }
 
 #derive(Eq, @debug.Debug)
-pub(all) enum VaultBackendKind {
+pub(all) enum VaultProviderConfig {
   OwnerVaultCli(String)
   OsKeyring(String)
   YubiKeyPivPkcs11(String, Bool)
@@ -674,30 +753,7 @@ pub(all) enum VaultBackendKind {
   RootOwnedFile(String, Int32, Bool, Int32, Int32)
   WebAuthnFido2Only
 }
-pub fn VaultBackendKind::label(Self) -> String
-
-#derive(Eq, @debug.Debug)
-pub(all) struct VaultKeyHandle {
-  handle_id : String
-  label : String
-  role : @authority_contracts.CertRole
-  public_key_hex : String
-  backend_label : String
-}
-
-pub struct VaultSignerAdapter {
-  backend : VaultBackendKind
-  // private fields
-}
-pub fn VaultSignerAdapter::create_or_resume(Self, String, @authority_contracts.CertRole) -> Result[VaultKeyHandle, MigrationError]
-pub fn VaultSignerAdapter::is_locked(Self) -> Bool
-pub fn VaultSignerAdapter::master_sign_calls(Self) -> Int32
-pub fn VaultSignerAdapter::new(VaultBackendKind, Bool) -> Result[Self, MigrationError]
-pub fn VaultSignerAdapter::public_key(Self, String) -> Result[String, MigrationError]
-pub fn VaultSignerAdapter::set_locked(Self, Bool) -> Unit
-pub fn VaultSignerAdapter::sign(Self, String, SignPurpose, Bytes) -> Result[String, MigrationError]
-pub fn VaultSignerAdapter::tenant_sign_calls(Self) -> Int32
-pub fn VaultSignerAdapter::total_sign_calls(Self) -> Int32
+pub fn VaultProviderConfig::label(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WorkspaceParityRecord {

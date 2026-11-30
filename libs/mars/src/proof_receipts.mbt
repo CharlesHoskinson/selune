@@ -70,6 +70,7 @@ pub(all) struct GoalVerdictRecord {
   symbol : String
   goal_id : String
   source_span : String
+  contract_digest : String
   verdict : ProofGoalVerdict
   assumptions : Array[String]
 }
@@ -81,6 +82,7 @@ pub(all) struct ImportedContractRef {
   symbol : String
   contract_digest : String
   receipt_digest : String
+  expected_goal_ids : Array[String]
 }
 
 ///|
@@ -117,6 +119,7 @@ pub(all) struct ProofGatePolicy {
   expected_why3_driver_version : String
   expected_solver_version : String
   required_symbols : Array[String]
+  expected_goal_ids : Array[String]
   allow_assumptions : Bool
   require_transitive_closure : Bool
 }
@@ -135,9 +138,12 @@ pub(all) enum ProofRejectionCode {
   TargetMismatch
   ToolchainOrSolverMismatch
   MissingRequiredSymbol
+  MissingExpectedGoalId
+  ContractDigestMismatch
   MissingSourceSpanOrGoalId
   DuplicateGoalId
   MissingDependencyReceipt
+  MissingDependencyPolicy
   DependencyReceiptDigestMismatch
   DependencyContractNotDischarged
   TransitiveDependencyCycleOrUnproved
@@ -301,7 +307,7 @@ fn is_nonempty_str(s : String) -> Bool {
 /// Canonical SHA-256 digest binding every field of a `ProofReceipt`.
 pub fn ProofReceipt::canonical_digest(self : ProofReceipt) -> String {
   let sb = StringBuilder(capacity=512)
-  sb.write_string("proof_receipt_v1|")
+  sb.write_string("proof_receipt_v2|")
   write_escaped_field(sb, "pkg", self.package_name)
   write_escaped_field(sb, "cfg", self.package_config_digest)
   write_escaped_field(sb, "target", self.target.to_wire_string())
@@ -327,6 +333,13 @@ pub fn ProofReceipt::canonical_digest(self : ProofReceipt) -> String {
     write_escaped_field(sb, "s", c.symbol)
     write_escaped_field(sb, "cd", c.contract_digest)
     write_escaped_field(sb, "rd", c.receipt_digest)
+    sb.write_string("eg=")
+    sb.write_string(c.expected_goal_ids.length().to_string())
+    sb.write_char('(')
+    for gid in c.expected_goal_ids {
+      write_escaped_field(sb, "g", gid)
+    }
+    sb.write_char(')')
   }
   sb.write_string("];goals=")
   sb.write_string(self.goals.length().to_string())
@@ -335,6 +348,7 @@ pub fn ProofReceipt::canonical_digest(self : ProofReceipt) -> String {
     write_escaped_field(sb, "sym", g.symbol)
     write_escaped_field(sb, "gid", g.goal_id)
     write_escaped_field(sb, "span", g.source_span)
+    write_escaped_field(sb, "cd", g.contract_digest)
     write_escaped_field(sb, "v", g.verdict.to_wire_string())
     sb.write_string("a=")
     sb.write_string(g.assumptions.length().to_string())
@@ -481,7 +495,9 @@ pub fn check_receipt_reuse_allowed(
     return false
   }
   for g in previous.goals {
-    if g.verdict != Proved || !g.assumptions.is_empty() {
+    if g.verdict != Proved ||
+      !g.assumptions.is_empty() ||
+      !is_nonempty_str(g.contract_digest) {
       return false
     }
   }
@@ -494,10 +510,12 @@ pub fn check_receipt_reuse_allowed(
 /// - preserves every non-`Proved` outcome without upgrading
 /// - rejects default-unbounded or missing prelude for `MachineInt` policy
 /// - rejects default-unbounded prelude digest masquerading as `MachineInt`
-/// - pins package config, target, toolchain, core library, Why3 driver, solver,
+/// - fails closed unless policy pins non-empty package config, prelude,
 ///   generated Why3, and candidate digests
-/// - requires every expected target symbol to have >= 1 `Proved` goal with zero
-///   unapproved assumptions (catching zero-goal symbols and unrelated proved siblings)
+/// - requires non-empty `contract_digest`, `source_span`, and unique `goal_id`
+///   on every goal
+/// - requires every expected symbol and every expected goal ID to be cleanly
+///   discharged with zero unapproved assumptions
 pub fn validate_proof_receipt(
   receipt : ProofReceipt,
   policy : ProofGatePolicy,
@@ -507,17 +525,17 @@ pub fn validate_proof_receipt(
   let receipt_digest = receipt.canonical_digest()
   let pkg = receipt.package_name
 
-  // 1. Package identity and configuration pin
+  // 1. Package identity and independently pinned configuration digest
   if !is_nonempty_str(pkg) ||
     !is_nonempty_str(receipt.package_config_digest) ||
-    (is_nonempty_str(policy.expected_package_config_digest) &&
-      receipt.package_config_digest != policy.expected_package_config_digest) {
+    !is_nonempty_str(policy.expected_package_config_digest) ||
+    receipt.package_config_digest != policy.expected_package_config_digest {
     push_proof_rej(
       rejections,
       PackageConfigMismatch,
       pkg,
       None,
-      "package name or package configuration digest missing or mismatched",
+      "package name or pinned package configuration digest missing or mismatched",
     )
   }
 
@@ -535,7 +553,7 @@ pub fn validate_proof_receipt(
     )
   }
 
-  // 3. Prelude policy & digest pin (rejects missing, changed, or unbounded masquerading as machine-int)
+  // 3. Prelude policy & digest pin (rejects missing, changed, unpinned, or unbounded masquerading as machine-int)
   if receipt.prelude == Missing || receipt.prelude != policy.required_prelude {
     push_proof_rej(
       rejections,
@@ -548,36 +566,27 @@ pub fn validate_proof_receipt(
       policy.required_prelude.to_wire_string(),
     )
   }
-  if !is_nonempty_str(receipt.prelude_digest) {
+  if !is_nonempty_str(receipt.prelude_digest) ||
+    !is_nonempty_str(policy.expected_prelude_digest) ||
+    receipt.prelude_digest != policy.expected_prelude_digest {
     push_proof_rej(
       rejections,
       PreludeDigestMismatch,
       pkg,
       None,
-      "prelude digest is empty or unavailable",
+      "prelude digest missing, unpinned, or mismatched against policy",
     )
-  } else {
-    if is_nonempty_str(policy.expected_prelude_digest) &&
-      receipt.prelude_digest != policy.expected_prelude_digest {
-      push_proof_rej(
-        rejections,
-        PreludeDigestMismatch,
-        pkg,
-        None,
-        "prelude digest does not match pinned policy digest",
-      )
-    }
-    if policy.required_prelude == MachineInt &&
-      is_nonempty_str(policy.known_unbounded_prelude_digest) &&
-      receipt.prelude_digest == policy.known_unbounded_prelude_digest {
-      push_proof_rej(
-        rejections,
-        PreludeDigestMismatch,
-        pkg,
-        None,
-        "default unbounded prelude digest cannot masquerade as machine-int evidence",
-      )
-    }
+  }
+  if policy.required_prelude == MachineInt &&
+    is_nonempty_str(policy.known_unbounded_prelude_digest) &&
+    receipt.prelude_digest == policy.known_unbounded_prelude_digest {
+    push_proof_rej(
+      rejections,
+      PreludeDigestMismatch,
+      pkg,
+      None,
+      "default unbounded prelude digest cannot masquerade as machine-int evidence",
+    )
   }
 
   // 4. Toolchain, core library, Why3 driver, and solver versions
@@ -602,33 +611,33 @@ pub fn validate_proof_receipt(
     )
   }
 
-  // 5. Generated Why3 digest (unavailable or changed VC invalidates receipt)
+  // 5. Generated Why3 digest (must be independently pinned and match)
   if !is_nonempty_str(receipt.whyml_digest) ||
-    (is_nonempty_str(policy.expected_whyml_digest) &&
-      receipt.whyml_digest != policy.expected_whyml_digest) {
+    !is_nonempty_str(policy.expected_whyml_digest) ||
+    receipt.whyml_digest != policy.expected_whyml_digest {
     push_proof_rej(
       rejections,
       MissingOrStaleWhy3Digest,
       pkg,
       None,
-      "generated Why3 digest missing or stale",
+      "generated Why3 digest missing, unpinned, or stale",
     )
   }
 
-  // 6. Candidate digest pin
+  // 6. Candidate digest pin (must be independently pinned and match)
   if !is_nonempty_str(receipt.candidate_digest) ||
-    (is_nonempty_str(policy.expected_candidate_digest) &&
-      receipt.candidate_digest != policy.expected_candidate_digest) {
+    !is_nonempty_str(policy.expected_candidate_digest) ||
+    receipt.candidate_digest != policy.expected_candidate_digest {
     push_proof_rej(
       rejections,
       StaleCandidateDigest,
       pkg,
       None,
-      "candidate digest missing or stale",
+      "candidate digest missing, unpinned, or stale",
     )
   }
 
-  // 7. Per-goal verdict inventory (non-empty, unique goal IDs, spans present, zero non-Proved)
+  // 7. Per-goal verdict inventory (non-empty, unique goal IDs, spans + contract digests present, zero non-Proved)
   if receipt.goals.is_empty() {
     push_proof_rej(
       rejections,
@@ -640,6 +649,8 @@ pub fn validate_proof_receipt(
   }
 
   let seen_goal_keys : Map[String, Bool] = Map([])
+  let seen_goal_ids : Map[String, Bool] = Map([])
+  let clean_goal_ids : Map[String, Bool] = Map([])
   let sym_total : Map[String, Int] = Map([])
   let sym_proved_clean : Map[String, Int] = Map([])
   let mut proved_goal_count = 0
@@ -657,6 +668,16 @@ pub fn validate_proof_receipt(
         "goal record requires non-empty symbol, goal_id, and source_span",
       )
     }
+    let has_contract_digest = is_nonempty_str(g.contract_digest)
+    if !has_contract_digest {
+      push_proof_rej(
+        rejections,
+        ContractDigestMismatch,
+        pkg + "::" + g.symbol + "::" + g.goal_id,
+        Some(g.verdict),
+        "goal record requires non-empty normalized contract_digest",
+      )
+    }
     let gkey = g.symbol + "::" + g.goal_id
     match seen_goal_keys.get(gkey) {
       Some(_) =>
@@ -668,6 +689,19 @@ pub fn validate_proof_receipt(
           "duplicate goal_id recorded for symbol",
         )
       None => seen_goal_keys[gkey] = true
+    }
+    if is_nonempty_str(g.goal_id) {
+      match seen_goal_ids.get(g.goal_id) {
+        Some(_) =>
+          push_proof_rej(
+            rejections,
+            DuplicateGoalId,
+            pkg + "::" + g.goal_id,
+            Some(g.verdict),
+            "duplicate goal_id recorded in receipt",
+          )
+        None => seen_goal_ids[g.goal_id] = true
+      }
     }
 
     let prev_total = match sym_total.get(g.symbol) {
@@ -695,13 +729,16 @@ pub fn validate_proof_receipt(
         Some(g.verdict),
         "goal outcome is " + g.verdict.to_wire_string() + " (retained, never upgraded)",
       )
-    } else if !has_unapproved_assumptions {
+    } else if !has_unapproved_assumptions && has_contract_digest {
       proved_goal_count = proved_goal_count + 1
       let prev_ok = match sym_proved_clean.get(g.symbol) {
         Some(n) => n
         None => 0
       }
       sym_proved_clean[g.symbol] = prev_ok + 1
+      if is_nonempty_str(g.goal_id) {
+        clean_goal_ids[g.goal_id] = true
+      }
     }
   }
 
@@ -723,6 +760,31 @@ pub fn validate_proof_receipt(
         None,
         "required symbol has zero proved goals or incomplete discharge",
       )
+    }
+  }
+
+  // 9. Expected goal ID coverage (catches omitted VCs even when a sibling VC for the symbol exists)
+  for egid in policy.expected_goal_ids {
+    if !is_nonempty_str(egid) {
+      push_proof_rej(
+        rejections,
+        MissingExpectedGoalId,
+        pkg,
+        None,
+        "policy expected_goal_ids contains an empty goal identifier",
+      )
+    } else {
+      match clean_goal_ids.get(egid) {
+        Some(true) => ()
+        _ =>
+          push_proof_rej(
+            rejections,
+            MissingExpectedGoalId,
+            pkg + "::" + egid,
+            None,
+            "expected goal_id missing or not cleanly proved in receipt",
+          )
+      }
     }
   }
 
@@ -770,60 +832,16 @@ fn find_dep_policy(
 }
 
 ///|
-fn symbol_discharged_in_receipt(
+fn find_goal_by_id(
   receipt : ProofReceipt,
-  symbol : String,
-  allow_assumptions : Bool,
-) -> (Bool, ProofGoalVerdict?) {
-  let mut count = 0
-  let mut first_bad : ProofGoalVerdict? = None
-  let mut bad_assumption = false
+  goal_id : String,
+) -> GoalVerdictRecord? {
   for g in receipt.goals {
-    if g.symbol == symbol {
-      count = count + 1
-      if g.verdict != Proved {
-        match first_bad {
-          None => first_bad = Some(g.verdict)
-          Some(_) => ()
-        }
-      }
-      if !allow_assumptions && !g.assumptions.is_empty() {
-        bad_assumption = true
-      }
+    if g.goal_id == goal_id {
+      return Some(g)
     }
   }
-  if count == 0 {
-    (false, None)
-  } else {
-    match first_bad {
-      Some(v) => (false, Some(v))
-      None => (!bad_assumption, None)
-    }
-  }
-}
-
-///|
-fn derive_strict_dep_policy(
-  caller_policy : ProofGatePolicy,
-  dep_receipt : ProofReceipt,
-  required_symbols : Array[String],
-) -> ProofGatePolicy {
-  {
-    required_prelude: caller_policy.required_prelude,
-    expected_prelude_digest: caller_policy.expected_prelude_digest,
-    known_unbounded_prelude_digest: caller_policy.known_unbounded_prelude_digest,
-    expected_package_config_digest: dep_receipt.package_config_digest,
-    expected_candidate_digest: caller_policy.expected_candidate_digest,
-    expected_whyml_digest: dep_receipt.whyml_digest,
-    expected_target: caller_policy.expected_target,
-    expected_toolchain_version: caller_policy.expected_toolchain_version,
-    expected_core_library_version: caller_policy.expected_core_library_version,
-    expected_why3_driver_version: caller_policy.expected_why3_driver_version,
-    expected_solver_version: caller_policy.expected_solver_version,
-    required_symbols,
-    allow_assumptions: caller_policy.allow_assumptions,
-    require_transitive_closure: caller_policy.require_transitive_closure,
-  }
+  None
 }
 
 ///|
@@ -831,7 +849,7 @@ fn validate_dep_recursive(
   dep_pkg : String,
   caller_policy : ProofGatePolicy,
   dep_receipts : Array[ProofReceipt],
-  dep_policies : Array[(String, ProofGatePolicy)],
+  dependency_policies : Array[(String, ProofGatePolicy)],
   active_stack : Map[String, Bool],
   validated_ok : Map[String, Bool],
   out_rejections : Array[ProofRejection],
@@ -879,9 +897,21 @@ fn validate_dep_recursive(
     }
   }
 
-  let effective_policy = match find_dep_policy(dep_policies, dep_pkg) {
+  // Require an independently pinned policy for every dependency receipt — never
+  // self-copy expected configuration or Why3 digests from the receipt under check.
+  let effective_policy = match find_dep_policy(dependency_policies, dep_pkg) {
     Some(p) => p
-    None => derive_strict_dep_policy(caller_policy, dep_rec, [])
+    None => {
+      push_proof_rej(
+        out_rejections,
+        MissingDependencyPolicy,
+        dep_pkg,
+        None,
+        "missing independently pinned policy in dependency_policies for dependency receipt",
+      )
+      validated_ok[dep_pkg] = false
+      return
+    }
   }
 
   // Enforce prelude monotonicity: a MachineInt caller cannot rely on DefaultUnbounded dependencies.
@@ -911,7 +941,7 @@ fn validate_dep_recursive(
       imp,
       effective_policy,
       dep_receipts,
-      dep_policies,
+      dependency_policies,
       active_stack,
       validated_ok,
       out_rejections,
@@ -922,7 +952,7 @@ fn validate_dep_recursive(
       sub_dep,
       effective_policy,
       dep_receipts,
-      dep_policies,
+      dependency_policies,
       active_stack,
       validated_ok,
       out_rejections,
@@ -938,7 +968,7 @@ fn validate_imported_contract(
   imp : ImportedContractRef,
   caller_policy : ProofGatePolicy,
   dep_receipts : Array[ProofReceipt],
-  dep_policies : Array[(String, ProofGatePolicy)],
+  dependency_policies : Array[(String, ProofGatePolicy)],
   active_stack : Map[String, Bool],
   validated_ok : Map[String, Bool],
   out_rejections : Array[ProofRejection],
@@ -954,6 +984,23 @@ fn validate_imported_contract(
       subject,
       None,
       "imported contract reference is missing package, symbol, contract digest, or receipt digest",
+    )
+    return
+  }
+  if imp.expected_goal_ids.is_empty() {
+    push_proof_rej(
+      out_rejections,
+      MissingExpectedGoalId,
+      subject,
+      None,
+      "imported contract reference requires a non-empty expected_goal_ids set",
+    )
+    push_proof_rej(
+      out_rejections,
+      DependencyContractNotDischarged,
+      subject,
+      None,
+      "imported contract cannot be verified without expected goal IDs",
     )
     return
   }
@@ -979,25 +1026,125 @@ fn validate_imported_contract(
       "imported contract receipt_digest does not match dependency receipt canonical digest",
     )
   }
-  let (discharged, bad_verdict) = symbol_discharged_in_receipt(
-    dep_rec,
-    imp.symbol,
-    caller_policy.allow_assumptions,
-  )
-  if !discharged {
-    push_proof_rej(
-      out_rejections,
-      DependencyContractNotDischarged,
-      subject,
-      bad_verdict,
-      "imported dependency contract is not discharged with clean proved goals",
-    )
+
+  // Every expected goal ID MUST exist in the dependency receipt, match symbol,
+  // match exact normalized contract_digest, carry verdict Proved, and have ZERO assumptions.
+  for egid in imp.expected_goal_ids {
+    if !is_nonempty_str(egid) {
+      push_proof_rej(
+        out_rejections,
+        MissingExpectedGoalId,
+        subject,
+        None,
+        "imported contract expected_goal_ids contains an empty goal_id",
+      )
+      push_proof_rej(
+        out_rejections,
+        DependencyContractNotDischarged,
+        subject,
+        None,
+        "imported contract contains empty expected goal_id",
+      )
+      continue
+    }
+    match find_goal_by_id(dep_rec, egid) {
+      None => {
+        push_proof_rej(
+          out_rejections,
+          MissingExpectedGoalId,
+          subject + "::" + egid,
+          None,
+          "expected goal_id for imported contract not found in dependency receipt",
+        )
+        push_proof_rej(
+          out_rejections,
+          DependencyContractNotDischarged,
+          subject + "::" + egid,
+          None,
+          "imported contract goal missing from dependency receipt",
+        )
+      }
+      Some(g) => {
+        if g.symbol != imp.symbol {
+          push_proof_rej(
+            out_rejections,
+            DependencyContractNotDischarged,
+            subject + "::" + egid,
+            Some(g.verdict),
+            "dependency goal belongs to symbol '" +
+            g.symbol +
+            "' rather than imported symbol '" +
+            imp.symbol +
+            "'",
+          )
+        }
+        if g.contract_digest != imp.contract_digest {
+          push_proof_rej(
+            out_rejections,
+            ContractDigestMismatch,
+            subject + "::" + egid,
+            Some(g.verdict),
+            "dependency goal contract_digest does not match imported contract_digest",
+          )
+          push_proof_rej(
+            out_rejections,
+            DependencyContractNotDischarged,
+            subject + "::" + egid,
+            Some(g.verdict),
+            "proved same-name symbol carries a different contract digest than imported",
+          )
+        }
+        if g.verdict != Proved {
+          push_proof_rej(
+            out_rejections,
+            DependencyContractNotDischarged,
+            subject + "::" + egid,
+            Some(g.verdict),
+            "imported dependency goal is not Proved (" +
+            g.verdict.to_wire_string() +
+            ")",
+          )
+        }
+        if !g.assumptions.is_empty() {
+          push_proof_rej(
+            out_rejections,
+            UnapprovedAssumption,
+            subject + "::" + egid,
+            Some(g.verdict),
+            "imported dependency goal carries unapproved assumptions",
+          )
+          push_proof_rej(
+            out_rejections,
+            DependencyContractNotDischarged,
+            subject + "::" + egid,
+            Some(g.verdict),
+            "imported contract goal must have zero assumptions",
+          )
+        }
+      }
+    }
   }
+
+  // Also ensure no other goal for the imported (symbol, contract_digest) failed or carries assumptions.
+  for g in dep_rec.goals {
+    if g.symbol == imp.symbol && g.contract_digest == imp.contract_digest {
+      if g.verdict != Proved || !g.assumptions.is_empty() {
+        push_proof_rej(
+          out_rejections,
+          DependencyContractNotDischarged,
+          subject + "::" + g.goal_id,
+          Some(g.verdict),
+          "imported contract has an additional non-proved or assumed goal",
+        )
+      }
+    }
+  }
+
   validate_dep_recursive(
     imp.package_name,
     caller_policy,
     dep_receipts,
-    dep_policies,
+    dependency_policies,
     active_stack,
     validated_ok,
     out_rejections,
@@ -1007,11 +1154,13 @@ fn validate_imported_contract(
 ///|
 /// Strict proof receipt validator with full transitive dependency and
 /// imported-contract closure checking (`SCR-010`).
+/// Every dependency receipt MUST have an independently pinned policy in
+/// `dependency_policies` (no self-copying fallback).
 pub fn validate_proof_receipt_with_deps(
   receipt : ProofReceipt,
   policy : ProofGatePolicy,
   dep_receipts : Array[ProofReceipt],
-  dep_policies : Array[(String, ProofGatePolicy)],
+  dependency_policies : Array[(String, ProofGatePolicy)],
 ) -> ProofValidationResult {
   let base = validate_proof_receipt(receipt, policy)
   if !policy.require_transitive_closure {
@@ -1031,7 +1180,7 @@ pub fn validate_proof_receipt_with_deps(
       imp,
       policy,
       dep_receipts,
-      dep_policies,
+      dependency_policies,
       active_stack,
       validated_ok,
       rejections,
@@ -1042,7 +1191,7 @@ pub fn validate_proof_receipt_with_deps(
       dep_pkg,
       policy,
       dep_receipts,
-      dep_policies,
+      dependency_policies,
       active_stack,
       validated_ok,
       rejections,

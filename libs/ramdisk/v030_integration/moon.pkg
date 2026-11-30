@@ -10,6 +10,9 @@ import {
 }
 
 import {
+  "hoskinson/agentic_crypto_types" @crypto_types,
+  "hoskinson/agentic_crypto_custody" @custody,
+  "hoskinson/agentic_crypto_sessions" @sessions,
   "hoskinson/agentic_ramdisk" @ramdisk,
   "hoskinson/agentic_ramdisk/migration" @migration,
   "hoskinson/agentic_ramdisk/proofs" @proofs,

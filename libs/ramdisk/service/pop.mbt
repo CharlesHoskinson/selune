@@ -37,29 +37,29 @@ pub const DOMAIN_HOLDER_TRANSFER_V1 : String = "dreamscape.holder-transfer.v1"
 pub const DOMAIN_HOLDER_ACCEPT_V1 : String = "dreamscape.holder-accept.v1"
 
 ///|
-/// Extended capability bits layered cleanly on top of `@contracts.CAP_*` (bits 0..12).
-pub const CAP_CONTEXT_PIN : UInt64 = 1UL << 13
+/// Frozen capability bit re-exports referencing `@contracts` as the single source of truth (`RB-04`).
+pub const CAP_CONTEXT_PIN : UInt64 = @contracts.CAP_CONTEXT_PIN
 
 ///|
-pub const CAP_KG_RESET : UInt64 = 1UL << 14
+pub const CAP_KG_RESET : UInt64 = @contracts.CAP_KG_RESET
 
 ///|
-pub const CAP_FLUSH_DELETE : UInt64 = 1UL << 15
+pub const CAP_FLUSH_DELETE : UInt64 = @contracts.CAP_FLUSH_DELETE
 
 ///|
-pub const CAP_PURGE_CACHES : UInt64 = 1UL << 16
+pub const CAP_PURGE_CACHES : UInt64 = @contracts.CAP_PURGE_CACHES
 
 ///|
-pub const CAP_MOUNT_REGISTER : UInt64 = 1UL << 17
+pub const CAP_MOUNT_REGISTER : UInt64 = @contracts.CAP_MOUNT_REGISTER
 
 ///|
-pub const CAP_PLAN_APPROVE : UInt64 = 1UL << 18
+pub const CAP_PLAN_APPROVE : UInt64 = @contracts.CAP_PLAN_APPROVE
 
 ///|
-pub const CAP_PROVIDER_RECOVER : UInt64 = 1UL << 19
+pub const CAP_PROVIDER_RECOVER : UInt64 = @contracts.CAP_PROVIDER_RECOVER
 
 ///|
-pub const CAP_ALL_KNOWN_MASK : UInt64 = (1UL << 20) - 1UL
+pub const CAP_ALL_KNOWN_MASK : UInt64 = @contracts.CAP_ALL_KNOWN_MASK
 
 ///|
 /// Resource target kind per `SOL-MULTITENANT-CA-DESIGN.md` Section 2.
@@ -429,7 +429,16 @@ pub fn operation_requires_owner_approval(op : OperationSpec) -> Bool {
 }
 
 ///|
-/// Operations that mutate workspace/tenant durable state and require a freshness lease + writer authority.
+/// Operations that are strictly read-only and MUST NOT advance workspace generation,
+/// `target_revision_hex`, or `effect_count` (`RB-13`).
+pub fn operation_is_read_only(op : OperationSpec) -> Bool {
+  op.command_verb == "context:recall" ||
+  op.command_verb == "context:hydrate_read" ||
+  op.command_verb == "kg:query"
+}
+
+///|
+/// Operations that mutate workspace/tenant durable state (generation / revision / effect_count).
 pub fn operation_is_mutating(op : OperationSpec) -> Bool {
   op.command_verb == "context:hydrate_publish" ||
   op.command_verb == "kg:ingest" ||
@@ -440,8 +449,7 @@ pub fn operation_is_mutating(op : OperationSpec) -> Bool {
   op.command_verb == "kg:reset" ||
   op.command_verb == "flush:delete" ||
   op.command_verb == "purge:caches" ||
-  op.command_verb == "mount:register" ||
-  op.command_verb == "sign:recover"
+  op.command_verb == "mount:register"
 }
 
 ///|
@@ -449,7 +457,64 @@ pub fn operation_is_mutating(op : OperationSpec) -> Bool {
 pub fn operation_requires_fresh_lease(op : OperationSpec) -> Bool {
   operation_is_mutating(op) ||
   op.command_verb == "kg:query" ||
-  op.command_verb == "context:hydrate_read"
+  op.command_verb == "context:hydrate_read" ||
+  op.command_verb == "sign:recover"
+}
+
+///|
+/// Convert a service `TARGET_KIND_*` integer to `@pki.ResourceKind` for per-rule authorization (`RB-04`).
+pub fn target_kind_to_pki(kind : Int) -> Result[@pki.ResourceKind, ServiceDenial] {
+  if kind == TARGET_KIND_TENANT {
+    Ok(@pki.ResourceKind::Tenant)
+  } else if kind == TARGET_KIND_WORKSPACE {
+    Ok(@pki.ResourceKind::Workspace)
+  } else if kind == TARGET_KIND_MOUNT {
+    Ok(@pki.ResourceKind::Mount)
+  } else if kind == TARGET_KIND_WORKTREE {
+    Ok(@pki.ResourceKind::Worktree)
+  } else if kind == TARGET_KIND_PUBLISHED_VIEW {
+    Ok(@pki.ResourceKind::PublishedView)
+  } else if kind == TARGET_KIND_HOST {
+    Ok(@pki.ResourceKind::Host)
+  } else {
+    Err(
+      make_denial(
+        @contracts.DenialCode::InvalidInput,
+        "UNKNOWN_TARGET_KIND",
+        "unknown target kind rejected",
+      ),
+    )
+  }
+}
+
+///|
+/// Total 1-to-1 inverse map from service contract bit (`0..19`) to PKI capability bit (`RB-04`).
+/// Strictly separates `flush:write` (bit 8 -> `PKI_CAP_FLUSH_WRITE`) from
+/// `flush:delete` (bit 15 -> `PKI_CAP_FLUSH_DELETE`).
+pub fn contract_bit_to_pki_bit(bit : Int) -> UInt64 {
+  match bit {
+    0 => @pki.PKI_CAP_CONTEXT_RECALL
+    1 => @pki.PKI_CAP_CONTEXT_HYDRATE
+    2 => @pki.PKI_CAP_CONTEXT_HYDRATE_PUBLISH
+    3 => @pki.PKI_CAP_KG_QUERY
+    4 => @pki.PKI_CAP_KG_INGEST
+    5 => @pki.PKI_CAP_CHECKPOINT_WRITE
+    6 => @pki.PKI_CAP_CONTEXT_FENCE
+    7 => @pki.PKI_CAP_CONTEXT_HANDOFF
+    8 => @pki.PKI_CAP_FLUSH_WRITE
+    9 => @pki.PKI_CAP_CERT_ISSUE
+    10 => @pki.PKI_CAP_HOLDER_TRANSFER
+    11 => @pki.PKI_CAP_CERT_REVOKE
+    12 => @pki.PKI_CAP_TENANT_BOOTSTRAP
+    13 => @pki.PKI_CAP_CONTEXT_PIN
+    14 => @pki.PKI_CAP_KG_RESET
+    15 => @pki.PKI_CAP_FLUSH_DELETE
+    16 => @pki.PKI_CAP_PURGE_CACHES
+    17 => @pki.PKI_CAP_MOUNT_REGISTER
+    18 => @pki.PKI_CAP_PLAN_APPROVE
+    19 => @pki.PKI_CAP_PROVIDER_RECOVER
+    _ => 0UL
+  }
 }
 
 ///|
@@ -1724,6 +1789,54 @@ pub fn ChallengeRegistry::validate_and_consume(
   rec.consumed = true
   self.records.set(ch_hex, rec)
   Ok(())
+}
+
+///|
+/// Register a pre-generated 32-byte server challenge bound to peer, instance, boot_id,
+/// connection_id, and the exact negotiated wire/MCP profile (used after Hello negotiation).
+pub fn ChallengeRegistry::register_bound(
+  self : ChallengeRegistry,
+  challenge_bytes : Bytes,
+  peer : PeerCredentials,
+  instance_id : Bytes,
+  boot_id : String,
+  connection_id : String,
+  profile_id : String,
+  now_utc_s : Int64,
+  now_mono_ms : Int64,
+  requested_ttl_s : Int64,
+) -> Result[ConnectionChallengeRecord, ServiceDenial] {
+  if challenge_bytes.length() != 32 {
+    return Err(
+      make_denial(
+        @contracts.DenialCode::RuntimeUnavailable,
+        "INVALID_SERVER_CHALLENGE",
+        "server challenge must be 32 bytes",
+      ),
+    )
+  }
+  let ttl_s = if requested_ttl_s <= 0L || requested_ttl_s > MAX_CHALLENGE_TTL_S {
+    MAX_CHALLENGE_TTL_S
+  } else {
+    requested_ttl_s
+  }
+  let ch_hex = bytes_to_hex(challenge_bytes)
+  let rec : ConnectionChallengeRecord = {
+    challenge_hex: ch_hex,
+    challenge_bytes,
+    peer,
+    instance_id,
+    boot_id,
+    connection_id,
+    profile_id,
+    issued_utc_s: now_utc_s,
+    expires_utc_s: now_utc_s + ttl_s,
+    issued_mono_ms: now_mono_ms,
+    expires_mono_ms: now_mono_ms + ttl_s * 1000L,
+    consumed: false,
+  }
+  self.records.set(ch_hex, rec)
+  Ok(rec)
 }
 
 ///|

@@ -1,0 +1,142 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_ramdisk/authority_contracts"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const CAP_ALL_KNOWN_MASK : UInt64 = 1048575
+
+pub const CAP_CHECKPOINT : UInt64 = 32
+
+pub const CAP_CONTEXT_HYDRATE_PUBLISH : UInt64 = 4
+
+pub const CAP_CONTEXT_HYDRATE_READ : UInt64 = 2
+
+pub const CAP_CONTEXT_PIN : UInt64 = 8192
+
+pub const CAP_CONTEXT_RECALL : UInt64 = 1
+
+pub const CAP_FENCE : UInt64 = 64
+
+pub const CAP_FLUSH : UInt64 = 256
+
+pub const CAP_FLUSH_DELETE : UInt64 = 32768
+
+pub const CAP_HANDOFF : UInt64 = 128
+
+pub const CAP_HOLDER_TRANSFER : UInt64 = 1024
+
+pub const CAP_ISSUE_SEAT : UInt64 = 512
+
+pub const CAP_KG_INGEST : UInt64 = 16
+
+pub const CAP_KG_QUERY : UInt64 = 8
+
+pub const CAP_KG_RESET : UInt64 = 16384
+
+pub const CAP_MOUNT_REGISTER : UInt64 = 131072
+
+pub const CAP_PLAN_APPROVE : UInt64 = 262144
+
+pub const CAP_PROVIDER_RECOVER : UInt64 = 524288
+
+pub const CAP_PURGE_CACHES : UInt64 = 65536
+
+pub const CAP_READER_PROFILE_MASK : UInt64 = 11
+
+pub const CAP_REVOKE : UInt64 = 2048
+
+pub const CAP_TENANT_BOOTSTRAP : UInt64 = 4096
+
+pub const DREAMSCAPE_WIRE_V1 : Int32 = 1
+
+pub const DREAMSCAPE_WIRE_V2 : Int32 = 2
+
+pub const INSTANCE_ID_HEX_LEN : Int32 = 32
+
+pub const MAX_NAMESPACE_LEN : Int32 = 128
+
+pub const MAX_WIRE_FRAME_BYTES : Int32 = 1048576
+
+pub fn canonical_tenant_namespace(String, String?) -> String
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum CertRole {
+  MasterCa
+  TeamCa
+  TenantCa
+  CoordinatorCa
+  SessionLeaf
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CertScope {
+  instance_id_hex : String
+  tenant_id : String
+  namespace_prefix : String
+  role : CertRole
+  path_len : Int32
+  capability_mask : UInt64
+  limits : TenantLimits
+  not_before_ms : Int64
+  not_after_ms : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DenialCode {
+  RuntimeUnavailable
+  InvalidInput
+  AuthorizationDenied
+  QuotaExceeded
+  LeaseFreshnessDenied
+}
+pub fn DenialCode::exit_code(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DeploymentMode {
+  DirectCli
+  IsolatedDaemon
+  Fleet
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LifecycleEvent {
+  PreCompact
+  PostCompact
+  Disconnect
+  Close
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ScopedAuditReceipt {
+  receipt_id : String
+  tenant_id : String
+  workspace_id : String
+  sequence : Int64
+  trust_epoch : Int64
+  holder_epoch : Int64
+  revocation_epoch : Int64
+  action : String
+  request_digest_hex : String
+  outcome_code : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TenantLimits {
+  max_bytes : Int64
+  max_inodes : Int64
+  max_pinned_generations : Int32
+  max_lease_turns : Int32
+  max_lease_tokens : Int64
+  max_lease_ttl_ms : Int64
+}
+pub fn TenantLimits::attenuates_within(Self, Self) -> Bool
+
+// Type aliases
+
+// Traits

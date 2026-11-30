@@ -3,6 +3,12 @@ pkgtype(kind: "library")
 supported_targets = "native"
 
 import {
+  "hoskinson/agentic_ramdisk" @ramdisk,
   "hoskinson/agentic_ramdisk/authority_contracts" @contracts,
+  "hoskinson/agentic_ramdisk/pki" @pki,
   "moonbitlang/core/encoding/utf8",
 }
+
+options(
+  "link": { "native": { "cc-link-flags": "-lsqlite3 -pthread" } },
+)

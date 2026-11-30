@@ -480,3 +480,231 @@ test "v030_replay: delayed disk writes, crash before delayed sync, and multi-fai
     }),
   )
 }
+
+///|
+test "RB-26: end-to-end real Ed25519 + Coordinator + BlockWriter + SimDurableStorageAdapter + AuthenticatedStore SMT parity & pinned trace digest" {
+  let schedule : Array[ScheduledStep] = [
+    AdvanceClock(10L),
+    ActorDrawEntropy(1, "block1-propose"),
+    // Block 1: worker timeout + crash before journal -> recovers genesis SMT root
+    ExecSpeculativeBlock(1, 1, "rb26-blk1", "timeout", BeforeJournal),
+    RecoverNode(1),
+    // Block 1 retry: worker crash + SQLITE_BUSY -> durable root unchanged
+    ExecSpeculativeBlock(1, 1, "rb26-blk1", "worker_crash", TransientBusy),
+    // Block 1 retry: channel drop + sync error -> recovers genesis SMT root
+    ExecSpeculativeBlock(1, 1, "rb26-blk1", "channel_drop", SyncFailure),
+    RecoverNode(1),
+    // Block 1 retry: worker cancel/quiesce + lost ack after durable commit -> recovers NEW SMT root!
+    ExecSpeculativeBlock(
+      1,
+      1,
+      "rb26-blk1",
+      "cancel_and_quiesce",
+      AfterPublishBeforeAck,
+    ),
+    RecoverNode(1),
+    // Block 1 idempotent retry -> zero double-apply (apply_count remains 1)!
+    ExecSpeculativeBlock(1, 1, "rb26-blk1", "none", NoCrash),
+    AdvanceClock(25L),
+    // Block 2: cancel pending seal -> BlockWriter rejects with StaleTicket!
+    ExecSpeculativeBlock(2, 2, "rb26-blk2-cancel", "cancel_pending_seal", NoCrash),
+    // Block 2: duplicate stale worker reply + crash after sync before publish -> recovers Block 1 SMT root
+    ExecSpeculativeBlock(
+      2,
+      2,
+      "rb26-blk2",
+      "duplicate_stale_reply",
+      AfterSyncBeforePublish,
+    ),
+    RecoverNode(2),
+    // Block 2: mid-block Coordinator crash_restart + clean AfterAck commit -> recovers Block 2 SMT root
+    ExecSpeculativeBlock(
+      2,
+      2,
+      "rb26-blk2",
+      "coordinator_crash_restart",
+      AfterAck,
+    ),
+    RecoverNode(2),
+    CheckLiveness,
+  ]
+  let file : ReplayFile = {
+    format_version: V030_REPLAY_FORMAT_VERSION,
+    scheduler_version: V030_SCHEDULER_FORMAT_VERSION,
+    trace_version: V030_TRACE_FORMAT_VERSION,
+    scenario: "rb26-real-exec-store-fault-matrix",
+    master_seed: 0x5E102600CAFE0013UL,
+    bounds: QueueBoundsConfig::default_v030(),
+    liveness: LivenessAssumptions::eventual_progress(),
+    schedule,
+    minimized_schedule: None,
+    expected_verdict: Some(Passed),
+    expected_trace_digest: None,
+  }
+  let res = verify_v030_replay_determinism(file).unwrap()
+  assert_eq(res.trace.verdict, Passed)
+  assert_eq(res.committed_blocks, 2)
+  assert_eq(res.writer_apply_count, 2)
+  assert_true(res.ed25519_verifications >= 16)
+  assert_true(res.serial_parity_checks >= 8)
+
+  // Pin exact reproducible normalized trace digest, depth-256 SMT root, and StateStore root (RB-26)
+  let pinned_trace_digest = "sha256:b71d10018c48f2893da7588b3e7d2e6c2ab383b6c6abcf64603eed812426bc50"
+  let pinned_smt_root = "2bcaac7662f258715107d0c754fd75f0faa370c6127190b8f0d8a8507b3648b8"
+  let pinned_exec_root = "b77eaf58cf5f646de5df13c268872455343c37644da272837c6895c296e6f272"
+  assert_eq(res.trace.trace_digest, pinned_trace_digest)
+  assert_eq(res.committed_root_hex, pinned_smt_root)
+  assert_eq(res.execution_state_root_hex, pinned_exec_root)
+
+  // Verify JSON round-trip + fresh replay matches pinned digest with zero divergent events
+  let pinned_file = {
+    ..file,
+    expected_trace_digest: Some(pinned_trace_digest),
+  }
+  let encoded = pinned_file.to_canonical_json()
+  let decoded = ReplayFile::from_json_str(encoded).unwrap()
+  assert_eq(decoded, pinned_file)
+  let fresh = run_v030_replay(decoded)
+  assert_eq(fresh.divergence_vs_expected, None)
+  assert_eq(find_first_divergent_event(res.trace, fresh.trace), None)
+  assert_eq(fresh.trace.trace_digest, pinned_trace_digest)
+  assert_eq(fresh.committed_root_hex, pinned_smt_root)
+  assert_eq(fresh.execution_state_root_hex, pinned_exec_root)
+}
+
+///|
+test "RB-26: direct SimDurableStorageAdapter + BlockWriter boundary faults, stale-parent rejection, pinned snapshot isolation, and SMT proofs" {
+  let keys = build_sim_ledger_keys()
+  let genesis = build_genesis_account_store(keys)
+  let adapter = SimDurableStorageAdapter::new(genesis)
+  let writer = @cexec.BlockWriter::with_adapter(adapter)
+  let sched_rng = SimRng::new(0x5E1026UL)
+
+  // Pin concurrent snapshots at genesis BEFORE Block 1 commits
+  let snap0 = writer.pinned_snapshot()
+  let smt_snap0 = adapter.auth_store.open_snapshot().unwrap()
+  let genesis_smt_root = adapter.smt_root()
+
+  // Seal Block 1 using REAL Ed25519 precheck + REAL Coordinator + serial_reference_fold
+  let b1 = execute_and_seal_real_block(
+    keys,
+    snap0,
+    1L,
+    100L,
+    1,
+    1,
+    "direct-b1",
+    "cancel_and_quiesce",
+    sched_rng,
+  ).unwrap()
+  assert_true(b1.budget_ok)
+  assert_true(b1.serial_matched)
+  assert_eq(b1.ed25519_checks, 2)
+
+  // 1. Fail-before-commit (CrashBeforeWrite)
+  adapter.arm_crash_point(@cstore.CrashPoint::BeforeJournalWrite)
+  match writer.publish(b1.sealed_block) {
+    @cexec.PublishOutcome::CrashBeforeWrite(..) => ()
+    other => fail("expected CrashBeforeWrite, got " + @debug.to_string(other))
+  }
+  assert_eq(writer.apply_count(), 0)
+  assert_eq(adapter.smt_root(), genesis_smt_root)
+
+  // 2. Transient SQLITE_BUSY at adapter boundary
+  adapter.arm_crash_point(@cstore.CrashPoint::SqliteBusyActiveTx)
+  match writer.publish(b1.sealed_block) {
+    @cexec.PublishOutcome::TransientBusy(..) => ()
+    other => fail("expected TransientBusy, got " + @debug.to_string(other))
+  }
+  assert_eq(writer.apply_count(), 0)
+  assert_eq(adapter.smt_root(), genesis_smt_root)
+
+  // 3. SyncFailure + recovery preserves genesis root
+  adapter.arm_crash_point(@cstore.CrashPoint::SyncError)
+  match writer.publish(b1.sealed_block) {
+    @cexec.PublishOutcome::SyncFailure(..) => ()
+    other => fail("expected SyncFailure, got " + @debug.to_string(other))
+  }
+  let (rec_old, recovered_root_old) = adapter.recover_after_crash().unwrap()
+  assert_eq(rec_old.outcome, @cstore.RecoveryOutcome::RecoveredOldState)
+  assert_eq(recovered_root_old, genesis_smt_root)
+  assert_eq(writer.apply_count(), 0)
+
+  // 4. Fail-after-commit lost ack (AfterPublishBeforeAck) -> durable commit landed once!
+  adapter.arm_crash_point(@cstore.CrashPoint::AfterPublishBeforeAck)
+  match writer.publish(b1.sealed_block) {
+    @cexec.PublishOutcome::AmbiguousCommitLostAck(block_id~) =>
+      assert_eq(block_id, b1.sealed_block.block_id())
+    other =>
+      fail("expected AmbiguousCommitLostAck, got " + @debug.to_string(other))
+  }
+  assert_eq(writer.apply_count(), 1)
+  let b1_smt_root = adapter.smt_root()
+  assert_true(b1_smt_root != genesis_smt_root)
+  let (rec_new, recovered_root_new) = adapter.recover_after_crash().unwrap()
+  assert_eq(rec_new.outcome, @cstore.RecoveryOutcome::RecoveredNewState)
+  assert_eq(recovered_root_new, b1_smt_root)
+
+  // 5. Idempotent retry of exact SealedBlock resolves without second application!
+  match writer.publish(b1.sealed_block) {
+    @cexec.PublishOutcome::Published(cb) => {
+      assert_true(cb.is_idempotent_replay())
+      assert_eq(cb.state_root(), b1.sealed_block.state_root())
+      assert_eq(cb.receipt_root(), b1.sealed_block.receipt_root())
+    }
+    other =>
+      fail("expected idempotent Published, got " + @debug.to_string(other))
+  }
+  assert_eq(writer.apply_count(), 1)
+
+  // 6. Stale-parent rejection for a distinct block built against genesis snap0
+  let stale_b = execute_and_seal_real_block(
+    keys,
+    snap0,
+    1L,
+    101L,
+    2,
+    99,
+    "stale-other",
+    "none",
+    sched_rng,
+  ).unwrap()
+  match writer.publish(stale_b.sealed_block) {
+    @cexec.PublishOutcome::Rejected(@ct.ProtocolErrorCode::StaleParent) => ()
+    other => fail("expected StaleParent, got " + @debug.to_string(other))
+  }
+  assert_eq(writer.apply_count(), 1)
+
+  // 7. Concurrent snapshot isolation + depth-256 SMT proof verification
+  let alice_k = v030_utf8_encode(@cexec.account_key("alice"))
+  let (old_alice_raw, old_proof) = smt_snap0.read_verified(alice_k).unwrap()
+  let old_alice = @cexec.decode_account_record(old_alice_raw.unwrap()).unwrap()
+  assert_eq(old_alice.balance, 1000000L)
+  assert_eq(old_alice.nonce, 0L)
+  // Genesis proof validates against genesis SMT root and FAILS against Block 1 SMT root!
+  assert_eq(
+    @cstore.verify_smt_proof(genesis_smt_root, old_proof),
+    Ok(old_alice_raw),
+  )
+  assert_eq(
+    @cstore.verify_smt_proof(b1_smt_root, old_proof),
+    Err(@ct.ProtocolErrorCode::InvalidProof),
+  )
+
+  // Live store proof validates against Block 1 SMT root with updated balance/nonce!
+  let (new_alice_raw, new_proof) = adapter.auth_store
+    .read_verified(alice_k)
+    .unwrap()
+  let new_alice = @cexec.decode_account_record(new_alice_raw.unwrap()).unwrap()
+  assert_true(new_alice.balance < 1000000L)
+  assert_eq(new_alice.nonce, 1L)
+  assert_eq(
+    @cstore.verify_smt_proof(b1_smt_root, new_proof),
+    Ok(new_alice_raw),
+  )
+  assert_eq(
+    adapter.verify_smt_state_parity(b1.sealed_block.final_store_snapshot()),
+    Ok(b1_smt_root),
+  )
+  assert_true(adapter.auth_store.close_snapshot(smt_snap0.snapshot_id))
+}

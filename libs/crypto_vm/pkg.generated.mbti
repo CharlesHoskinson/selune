@@ -427,19 +427,16 @@ pub(all) enum ValType {
 }
 
 #derive(Eq, @debug.Debug)
-pub(all) struct ValidatedModule {
-  module_digest : @agentic_crypto_types.Digest32
-  types : Array[FuncType]
-  imports : Array[WasmImport]
-  functions : Array[FuncBody]
-  memory : MemoryLimits?
-  globals : Array[GlobalDef]
-  exports : Array[WasmExport]
-  data_segments : Array[DataSegment]
-  admitted_max_memory_pages : Int32
-  admitted_max_call_depth : Int32
-  admitted_max_output_bytes : Int32
+pub struct ValidatedModule {
+  // private fields
 }
+pub fn ValidatedModule::admitted_max_call_depth(Self) -> Int32
+pub fn ValidatedModule::admitted_max_memory_pages(Self) -> Int32
+pub fn ValidatedModule::admitted_max_output_bytes(Self) -> Int32
+pub fn ValidatedModule::export_names(Self) -> Array[String]
+pub fn ValidatedModule::function_count(Self) -> Int32
+pub fn ValidatedModule::import_count(Self) -> Int32
+pub fn ValidatedModule::module_digest(Self) -> @agentic_crypto_types.Digest32
 
 #derive(Eq, @debug.Debug)
 pub(all) struct VmAdmissionPolicy {

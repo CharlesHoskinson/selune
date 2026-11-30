@@ -711,30 +711,53 @@ prove_target_path() {
 
 cmd_prove() {
   local machine_int=0
+  local emit_receipt=""
+  local policy_out=""
   local targets=()
-  local arg
-  for arg in "$@"; do
-    case "$arg" in
+  while [ $# -gt 0 ]; do
+    case "$1" in
       -h|--help)
         cat <<'EOF'
-Usage: selune prove [--machine-int] [pkg|all]
+Usage: selune prove [--machine-int] [--emit-receipt <OUT.json>] [--policy-out <POLICY.json>] [pkg|all]
 
 Runs `moon prove` on:
   - No argument:   `libs/queue/proofs`, `beta-app/ledgerflow/packages/ledger/kernel`, and `games/selunecraft/src/survival/kernel`
-  - `all`:         every proof package across libs/, beta-app/, benchmark/, llm-wiki/, site/, and games/selunecraft/
-  - Shorthands:    `queue`, `ledgerflow`, `selunecraft`, `cells`, `jenevelle`, `dreamscape`, `hello`
+  - `all`:         every proof package across proofs/, libs/, beta-app/, benchmark/, llm-wiki/, site/, and games/selunecraft/
+  - Shorthands:    `crypto`, `queue`, `ledgerflow`, `selunecraft`, `cells`, `jenevelle`, `dreamscape`, `hello`
   - Any path:      relative to repo root or cwd (auto-locates enclosing moon.mod)
 
 Options:
-  --machine-int    Set MOON_PROVE_PRELUDE_OVERRIDE to ${MOON_HOME:-$HOME/.moon}/lib/prelude_proof_machine_int
+  --machine-int            Set MOON_PROVE_PRELUDE_OVERRIDE to ${MOON_HOME:-$HOME/.moon}/lib/prelude_proof_machine_int
+  --emit-receipt <PATH>    Emit a digest-bound per-goal JSON ProofReceipt via native MoonBit `mars1 prove-receipt`
+  --policy-out <PATH>      Also emit a matching pinned JSON ProofGatePolicy alongside `--emit-receipt`
 EOF
         return 0
         ;;
       --machine-int)
         machine_int=1
+        shift
+        ;;
+      --emit-receipt)
+        [ $# -ge 2 ] || die "--emit-receipt requires an output JSON path"
+        emit_receipt="$2"
+        shift 2
+        ;;
+      --emit-receipt=*)
+        emit_receipt="${1#--emit-receipt=}"
+        shift
+        ;;
+      --policy-out)
+        [ $# -ge 2 ] || die "--policy-out requires an output JSON path"
+        policy_out="$2"
+        shift 2
+        ;;
+      --policy-out=*)
+        policy_out="${1#--policy-out=}"
+        shift
         ;;
       *)
-        targets+=("$arg")
+        targets+=("$1")
+        shift
         ;;
     esac
   done
@@ -742,6 +765,45 @@ EOF
   require_cmd moon "Install MoonBit 1.0 RC1: https://www.moonbitlang.com/download/"
   if ! has_smt_solver; then
     die "No SMT solver (z3 or cvc5) found on PATH. Install z3/cvc5 (Tier 2) or run './bin/selune doctor'."
+  fi
+
+  if [ -n "$emit_receipt" ]; then
+    [ "${#targets[@]}" -eq 1 ] || die "--emit-receipt requires exactly one proof package target"
+    local raw_target="${targets[0]}"
+    case "$raw_target" in
+      crypto)             raw_target="proofs/crypto" ;;
+      queue)              raw_target="libs/queue/proofs" ;;
+      cells)              raw_target="libs/cells/proofs" ;;
+      jenevelle)          raw_target="libs/jenevelle/proofs" ;;
+      dreamscape|ramdisk) raw_target="libs/ramdisk/proofs" ;;
+      ledgerflow)         raw_target="beta-app/ledgerflow/packages/ledger/kernel" ;;
+      hello)              raw_target="examples/hello-selune" ;;
+    esac
+    local abs_target=""
+    if [ -e "$REPO_ROOT/$raw_target" ]; then
+      abs_target="$(cd "$(dirname "$REPO_ROOT/$raw_target")" && pwd)/$(basename "$REPO_ROOT/$raw_target")"
+    elif [ -e "$raw_target" ]; then
+      abs_target="$(cd "$(dirname "$raw_target")" && pwd)/$(basename "$raw_target")"
+    else
+      die "Proof target not found: $raw_target"
+    fi
+    local prelude_name="default"
+    if [ "$machine_int" -eq 1 ]; then
+      local prelude_dir="${MOON_HOME:-$HOME/.moon}/lib/prelude_proof_machine_int"
+      [ -d "$prelude_dir" ] || die "Machine-int proof prelude not found at: $prelude_dir"
+      prelude_name="machine-int"
+      info "Using machine-int proof prelude: $prelude_dir"
+    fi
+    local mod_dir="$REPO_ROOT/libs/mars"
+    local mars_bin="$mod_dir/_build/native/release/build/cmd/cmd.exe"
+    ensure_mbt_native_bin "$mod_dir" "$mars_bin" "cmd" "${SELUNE_REBUILD_MARS:-0}"
+    local receipt_args=(prove-receipt --package "$abs_target" --prelude "$prelude_name" --output "$emit_receipt")
+    if [ -n "$policy_out" ]; then
+      receipt_args+=(--policy-out "$policy_out")
+    fi
+    info "Proving ${raw_target} and emitting ProofReceipt -> ${emit_receipt} (prelude: ${prelude_name}) ..."
+    run_scoped "$mars_bin" "${receipt_args[@]}"
+    return $?
   fi
 
   if [ "$machine_int" -eq 1 ]; then
@@ -763,6 +825,7 @@ EOF
     case "$arg" in
       all)
         for p in \
+          "proofs/crypto" \
           "libs/queue/proofs" \
           "libs/cells/proofs" \
           "libs/jenevelle/proofs" \
@@ -781,6 +844,7 @@ EOF
           [ -d "$REPO_ROOT/$p" ] && prove_target_path "$p"
         done
         ;;
+      crypto)      prove_target_path "proofs/crypto" ;;
       queue)       prove_target_path "libs/queue/proofs" ;;
       cells)       prove_target_path "libs/cells/proofs" ;;
       jenevelle)   prove_target_path "libs/jenevelle/proofs" ;;

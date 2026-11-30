@@ -1,7 +1,147 @@
 ///|
-/// ALG-004 (Bounded role projection) and ALG-005 (Revision-bound EARS & Quint emitters).
-/// Preserves role, event, guard, allowed effects, and stable clause IDs across local
-/// role projections, EARS markdown specifications, and finite Quint modules.
+/// ALG-004 (Bounded role projection with full unnotified-trace verification) and
+/// ALG-005 (Revision-bound EARS & typed executable Quint emitters with complete
+/// canonical structural verification binding description, checked term, profile,
+/// and registry digests).
+
+///|
+#derive(Eq, Debug)
+pub(all) enum StateBoolField {
+  NonceReserved
+  NonceSpent
+  JournalHasNonce
+  JournalHasAccepted
+  PackageBound
+  RequestBound
+  ContextValid
+}
+
+///|
+pub fn StateBoolField::quint_name(self : StateBoolField) -> String {
+  match self {
+    NonceReserved => "nonceReserved"
+    NonceSpent => "nonceSpent"
+    JournalHasNonce => "journalHasNonce"
+    JournalHasAccepted => "journalHasAccepted"
+    PackageBound => "packageBound"
+    RequestBound => "requestBound"
+    ContextValid => "contextValid"
+  }
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) enum StateStrField {
+  Phase
+  Mode
+}
+
+///|
+pub fn StateStrField::quint_name(self : StateStrField) -> String {
+  match self {
+    Phase => "phase"
+    Mode => "mode"
+  }
+}
+
+///|
+/// Typed finite model state over which executable Quint and MoonBit guards evaluate (`SOL-V030-04`).
+#derive(Eq, Debug)
+pub(all) struct GuardModelState {
+  phase : String
+  nonce_reserved : Bool
+  nonce_spent : Bool
+  journal_has_nonce : Bool
+  journal_has_accepted : Bool
+  package_bound : Bool
+  request_bound : Bool
+  context_valid : Bool
+  mode : String
+  step_count : Int
+}
+
+///|
+pub fn GuardModelState::default() -> GuardModelState {
+  {
+    phase: "ready",
+    nonce_reserved: false,
+    nonce_spent: false,
+    journal_has_nonce: false,
+    journal_has_accepted: false,
+    package_bound: false,
+    request_bound: false,
+    context_valid: false,
+    mode: "default",
+    step_count: 0,
+  }
+}
+
+///|
+/// Typed finite boolean guard expression AST compiled to executable Quint boolean predicates (`SOL-V030-04`).
+#derive(Eq, Debug)
+pub(all) enum GuardExpr {
+  GBoolLit(Bool)
+  GFlag(StateBoolField)
+  GStrEq(StateStrField, String)
+  GStepLt(Int)
+  GStepLe(Int)
+  GNot(GuardExpr)
+  GAnd(GuardExpr, GuardExpr)
+  GOr(GuardExpr, GuardExpr)
+}
+
+///|
+pub fn GuardExpr::eval(self : GuardExpr, st : GuardModelState) -> Bool {
+  match self {
+    GBoolLit(b) => b
+    GFlag(NonceReserved) => st.nonce_reserved
+    GFlag(NonceSpent) => st.nonce_spent
+    GFlag(JournalHasNonce) => st.journal_has_nonce
+    GFlag(JournalHasAccepted) => st.journal_has_accepted
+    GFlag(PackageBound) => st.package_bound
+    GFlag(RequestBound) => st.request_bound
+    GFlag(ContextValid) => st.context_valid
+    GStrEq(Phase, v) => st.phase == v
+    GStrEq(Mode, v) => st.mode == v
+    GStepLt(n) => st.step_count < n
+    GStepLe(n) => st.step_count <= n
+    GNot(inner) => !inner.eval(st)
+    GAnd(l, r) => l.eval(st) && r.eval(st)
+    GOr(l, r) => l.eval(st) || r.eval(st)
+  }
+}
+
+///|
+fn escape_quint_str(s : String) -> String {
+  let sb = StringBuilder(capacity=s.length() + 8)
+  for ch in s {
+    if ch == '\\' {
+      sb.write_string("\\\\")
+    } else if ch == '"' {
+      sb.write_string("\\\"")
+    } else {
+      sb.write_char(ch)
+    }
+  }
+  sb.to_string()
+}
+
+///|
+/// Emit a typed executable Quint boolean expression over `st: ModelState`.
+pub fn GuardExpr::to_quint(self : GuardExpr) -> String {
+  match self {
+    GBoolLit(true) => "true"
+    GBoolLit(false) => "false"
+    GFlag(f) => "st." + f.quint_name()
+    GStrEq(f, v) =>
+      "(st." + f.quint_name() + " == \"" + escape_quint_str(v) + "\")"
+    GStepLt(n) => "(st.stepCount < " + n.to_string() + ")"
+    GStepLe(n) => "(st.stepCount <= " + n.to_string() + ")"
+    GNot(inner) => "(not(" + inner.to_quint() + "))"
+    GAnd(l, r) => "(" + l.to_quint() + " and " + r.to_quint() + ")"
+    GOr(l, r) => "(" + l.to_quint() + " or " + r.to_quint() + ")"
+  }
+}
 
 ///|
 #derive(Eq, Debug)
@@ -86,11 +226,305 @@ pub(all) struct RoleProjection {
 pub(all) suberror ProjectionError {
   UnknownRole(String, String)
   UnknownGuard(String, String)
+  UnsupportedGuardPredicate(String, String)
   InvalidStepBound(Int)
   UnguardedLoop(String, String, String)
   UninformedBranch(String, String, String, String)
   DuplicateClauseId(String)
   EmptySession(String)
+  RevisionBindingMismatch(String)
+}
+
+// ============================================================================
+// Strict finite typed guard predicate parser (rejects out-of-fragment syntax)
+// ============================================================================
+
+///|
+priv enum GToken {
+  TIdent(String)
+  TStr(String)
+  TInt(Int)
+  TLParen
+  TRParen
+  TEqEq
+  TNotEq
+  TLt
+  TLe
+  TBang
+}
+
+///|
+fn is_ident_start(ch : Char) -> Bool {
+  (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '_'
+}
+
+///|
+fn is_ident_char(ch : Char) -> Bool {
+  is_ident_start(ch) || (ch >= '0' && ch <= '9')
+}
+
+///|
+fn is_digit(ch : Char) -> Bool {
+  ch >= '0' && ch <= '9'
+}
+
+///|
+fn tokenize_guard(
+  guard_id : String,
+  src : String,
+) -> Array[GToken] raise ProjectionError {
+  let chars : Array[Char] = []
+  for ch in src {
+    chars.push(ch)
+  }
+  let n = chars.length()
+  let tokens : Array[GToken] = []
+  let mut i = 0
+  while i < n {
+    let ch = chars[i]
+    if ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' {
+      i = i + 1
+    } else if ch == '(' {
+      tokens.push(TLParen)
+      i = i + 1
+    } else if ch == ')' {
+      tokens.push(TRParen)
+      i = i + 1
+    } else if ch == '=' {
+      if i + 1 < n && chars[i + 1] == '=' {
+        tokens.push(TEqEq)
+        i = i + 2
+      } else {
+        raise UnsupportedGuardPredicate(guard_id, src)
+      }
+    } else if ch == '!' {
+      if i + 1 < n && chars[i + 1] == '=' {
+        tokens.push(TNotEq)
+        i = i + 2
+      } else {
+        tokens.push(TBang)
+        i = i + 1
+      }
+    } else if ch == '<' {
+      if i + 1 < n && chars[i + 1] == '=' {
+        tokens.push(TLe)
+        i = i + 2
+      } else {
+        tokens.push(TLt)
+        i = i + 1
+      }
+    } else if ch == '"' {
+      i = i + 1
+      let sb = StringBuilder(capacity=32)
+      let mut closed = false
+      while i < n {
+        let c = chars[i]
+        if c == '\\' && i + 1 < n {
+          let nxt = chars[i + 1]
+          if nxt == '"' || nxt == '\\' {
+            sb.write_char(nxt)
+            i = i + 2
+          } else {
+            raise UnsupportedGuardPredicate(guard_id, src)
+          }
+        } else if c == '"' {
+          closed = true
+          i = i + 1
+          break
+        } else {
+          sb.write_char(c)
+          i = i + 1
+        }
+      }
+      if !closed {
+        raise UnsupportedGuardPredicate(guard_id, src)
+      }
+      tokens.push(TStr(sb.to_string()))
+    } else if is_digit(ch) {
+      let mut val = 0
+      while i < n && is_digit(chars[i]) {
+        let d = chars[i].to_int() - '0'.to_int()
+        if val > 100000000 {
+          raise UnsupportedGuardPredicate(guard_id, src)
+        }
+        val = val * 10 + d
+        i = i + 1
+      }
+      tokens.push(TInt(val))
+    } else if is_ident_start(ch) {
+      let sb = StringBuilder(capacity=24)
+      while i < n && is_ident_char(chars[i]) {
+        sb.write_char(chars[i])
+        i = i + 1
+      }
+      tokens.push(TIdent(sb.to_string()))
+    } else {
+      raise UnsupportedGuardPredicate(guard_id, src)
+    }
+  }
+  tokens
+}
+
+///|
+priv struct GuardParser {
+  guard_id : String
+  src : String
+  tokens : Array[GToken]
+  mut pos : Int
+}
+
+///|
+fn GuardParser::peek(self : GuardParser) -> GToken? {
+  if self.pos < self.tokens.length() {
+    Some(self.tokens[self.pos])
+  } else {
+    None
+  }
+}
+
+///|
+fn GuardParser::advance(self : GuardParser) -> GToken raise ProjectionError {
+  if self.pos < self.tokens.length() {
+    let t = self.tokens[self.pos]
+    self.pos = self.pos + 1
+    t
+  } else {
+    raise UnsupportedGuardPredicate(self.guard_id, self.src)
+  }
+}
+
+///|
+fn GuardParser::parse_or(self : GuardParser) -> GuardExpr raise ProjectionError {
+  let mut left = self.parse_and()
+  while true {
+    match self.peek() {
+      Some(TIdent("or")) => {
+        let _ = self.advance()
+        let right = self.parse_and()
+        left = GOr(left, right)
+      }
+      _ => break
+    }
+  }
+  left
+}
+
+///|
+fn GuardParser::parse_and(self : GuardParser) -> GuardExpr raise ProjectionError {
+  let mut left = self.parse_unary()
+  while true {
+    match self.peek() {
+      Some(TIdent("and")) => {
+        let _ = self.advance()
+        let right = self.parse_unary()
+        left = GAnd(left, right)
+      }
+      _ => break
+    }
+  }
+  left
+}
+
+///|
+fn GuardParser::parse_unary(
+  self : GuardParser,
+) -> GuardExpr raise ProjectionError {
+  match self.peek() {
+    Some(TBang) => {
+      let _ = self.advance()
+      GNot(self.parse_unary())
+    }
+    Some(TIdent("not")) => {
+      let _ = self.advance()
+      match self.advance() {
+        TLParen => {
+          let inner = self.parse_or()
+          match self.advance() {
+            TRParen => GNot(inner)
+            _ => raise UnsupportedGuardPredicate(self.guard_id, self.src)
+          }
+        }
+        _ => raise UnsupportedGuardPredicate(self.guard_id, self.src)
+      }
+    }
+    _ => self.parse_atom()
+  }
+}
+
+///|
+fn GuardParser::parse_str_cmp(
+  self : GuardParser,
+  field : StateStrField,
+) -> GuardExpr raise ProjectionError {
+  let op = self.advance()
+  let rhs = match self.advance() {
+    TStr(s) => s
+    TIdent(s) => s
+    _ => raise UnsupportedGuardPredicate(self.guard_id, self.src)
+  }
+  match op {
+    TEqEq => GStrEq(field, rhs)
+    TNotEq => GNot(GStrEq(field, rhs))
+    _ => raise UnsupportedGuardPredicate(self.guard_id, self.src)
+  }
+}
+
+///|
+fn GuardParser::parse_atom(
+  self : GuardParser,
+) -> GuardExpr raise ProjectionError {
+  match self.advance() {
+    TLParen => {
+      let inner = self.parse_or()
+      match self.advance() {
+        TRParen => inner
+        _ => raise UnsupportedGuardPredicate(self.guard_id, self.src)
+      }
+    }
+    TIdent("true") => GBoolLit(true)
+    TIdent("false") => GBoolLit(false)
+    TIdent("nonceReserved") => GFlag(NonceReserved)
+    TIdent("nonceSpent") => GFlag(NonceSpent)
+    TIdent("journalHasNonce") => GFlag(JournalHasNonce)
+    TIdent("journalHasAccepted") => GFlag(JournalHasAccepted)
+    TIdent("packageBound") => GFlag(PackageBound)
+    TIdent("requestBound") => GFlag(RequestBound)
+    TIdent("contextValid") => GFlag(ContextValid)
+    TIdent("phase") => self.parse_str_cmp(Phase)
+    TIdent("mode") => self.parse_str_cmp(Mode)
+    TIdent("stepCount") => {
+      let op = self.advance()
+      let rhs = match self.advance() {
+        TInt(v) => v
+        _ => raise UnsupportedGuardPredicate(self.guard_id, self.src)
+      }
+      match op {
+        TLt => GStepLt(rhs)
+        TLe => GStepLe(rhs)
+        _ => raise UnsupportedGuardPredicate(self.guard_id, self.src)
+      }
+    }
+    _ => raise UnsupportedGuardPredicate(self.guard_id, self.src)
+  }
+}
+
+///|
+/// Parse and typecheck a guard predicate string against the supported finite fragment (`SOL-V030-04`).
+/// Rejects arbitrary strings, unknown identifiers, or unsupported operators with `UnsupportedGuardPredicate`.
+pub fn parse_guard_expr(
+  guard_id : String,
+  predicate_expr : String,
+) -> GuardExpr raise ProjectionError {
+  let tokens = tokenize_guard(guard_id, predicate_expr)
+  if tokens.is_empty() {
+    raise UnsupportedGuardPredicate(guard_id, predicate_expr)
+  }
+  let parser : GuardParser = { guard_id, src: predicate_expr, tokens, pos: 0 }
+  let expr = parser.parse_or()
+  if parser.pos != parser.tokens.length() {
+    raise UnsupportedGuardPredicate(guard_id, predicate_expr)
+  }
+  expr
 }
 
 ///|
@@ -118,43 +552,137 @@ fn outgoing_from(
 }
 
 ///|
-/// Collect canonical signatures of the first local actor transitions reachable by `role`
-/// from `start_state` without first receiving an event notification.
-fn unnotified_role_actions(
+fn action_signature(t : GlobalTransition) -> String {
+  let enc = CanonicalEncoder::new("role-act")
+  enc.field("ev", t.event_name)
+  enc.field("guard", t.guard_id)
+  enc.list_field("fx", sort_strings(t.allowed_effects))
+  enc.to_string()
+}
+
+///|
+/// Collect ALL complete bounded local actor traces reachable by `role` from `start_state`
+/// up to a `Receive` notification boundary or step bound, AND record every reachable
+/// `(actor_trace_prefix, received_event, target_state)` continuation (`RB-29`).
+fn collect_unnotified_behavior(
   transitions : Array[GlobalTransition],
   role : String,
   start_state : String,
   max_steps : Int,
-) -> Array[String] {
-  let visited : Array[String] = [start_state]
-  let queue : Array[(String, Int)] = [(start_state, 0)]
-  let actions : Array[String] = []
+) -> (Array[String], Array[(String, String, String)]) {
+  let traces : Array[String] = []
+  let receives : Array[(String, String, String)] = []
+
+  fn walk(
+    state : String,
+    depth : Int,
+    prefix : String,
+    visited_silent : Array[String],
+  ) -> Unit {
+    if depth >= max_steps {
+      let leaf = prefix + "|BOUND"
+      if !traces.contains(leaf) {
+        traces.push(leaf)
+      }
+      return
+    }
+    let outs = outgoing_from(transitions, state)
+    if outs.is_empty() {
+      let leaf = prefix + "|END"
+      if !traces.contains(leaf) {
+        traces.push(leaf)
+      }
+      return
+    }
+    let mut progressed = false
+    for t in outs {
+      if t.actor_role == role {
+        progressed = true
+        let next_prefix = if prefix.length() == 0 {
+          action_signature(t)
+        } else {
+          prefix + "->" + action_signature(t)
+        }
+        // Continue exploring past role's own action (fixes RB-29 first-action truncation!)
+        walk(t.to_state, depth + 1, next_prefix, [])
+      } else if t.recipient_roles.contains(role) {
+        progressed = true
+        let wait_leaf = prefix + "|WAIT_RECV"
+        if !traces.contains(wait_leaf) {
+          traces.push(wait_leaf)
+        }
+        let rec_entry = (prefix, t.event_name, t.to_state)
+        if !receives.contains(rec_entry) {
+          receives.push(rec_entry)
+        }
+      } else if !visited_silent.contains(t.to_state) {
+        progressed = true
+        let next_vis = visited_silent.copy()
+        next_vis.push(t.to_state)
+        walk(t.to_state, depth + 1, prefix, next_vis)
+      }
+    }
+    if !progressed {
+      let leaf = prefix + "|CYCLE"
+      if !traces.contains(leaf) {
+        traces.push(leaf)
+      }
+    }
+  }
+
+  walk(start_state, 0, "", [start_state])
+  (sort_strings(traces), receives)
+}
+
+///|
+/// Return true iff an unnotified `role` can exhibit different complete local behavior
+/// starting from `s1` vs `s2` up to receiving a distinguishing notification (`RB-29`, `ALG-004`).
+fn unnotified_behavior_diverges(
+  transitions : Array[GlobalTransition],
+  role : String,
+  s1 : String,
+  s2 : String,
+  max_steps : Int,
+) -> Bool {
+  let queue : Array[(String, String)] = [(s1, s2)]
+  let seen : Array[String] = [s1 + "\u0000" + s2]
   let mut head = 0
   while head < queue.length() {
-    let (cur, depth) = queue[head]
+    let (a, b) = queue[head]
     head = head + 1
-    if depth >= max_steps {
+    if a == b {
       continue
     }
-    for t in outgoing_from(transitions, cur) {
-      if t.actor_role == role {
-        let enc = CanonicalEncoder::new("role-act")
-        enc.field("ev", t.event_name)
-        enc.field("guard", t.guard_id)
-        enc.list_field("fx", sort_strings(t.allowed_effects))
-        let sig = enc.to_string()
-        if !actions.contains(sig) {
-          actions.push(sig)
-        }
-      } else if !t.recipient_roles.contains(role) {
-        if !visited.contains(t.to_state) {
-          visited.push(t.to_state)
-          queue.push((t.to_state, depth + 1))
+    let (traces_a, recvs_a) = collect_unnotified_behavior(
+      transitions,
+      role,
+      a,
+      max_steps,
+    )
+    let (traces_b, recvs_b) = collect_unnotified_behavior(
+      transitions,
+      role,
+      b,
+      max_steps,
+    )
+    if traces_a != traces_b {
+      return true
+    }
+    // If both branches can deliver the exact SAME event after the same local prefix,
+    // receiving that event does NOT inform the role, so continuations must also match.
+    for ra in recvs_a {
+      for rb in recvs_b {
+        if ra.0 == rb.0 && ra.1 == rb.1 {
+          let pair_key = ra.2 + "\u0000" + rb.2
+          if !seen.contains(pair_key) {
+            seen.push(pair_key)
+            queue.push((ra.2, rb.2))
+          }
         }
       }
     }
   }
-  sort_strings(actions)
+  false
 }
 
 ///|
@@ -162,28 +690,27 @@ fn check_loops_guarded(
   reachable_transitions : Array[GlobalTransition],
   initial_state : String,
 ) -> Unit raise ProjectionError {
-  // DFS tracking active recursion stack and whether every cycle crosses a guarded boundary.
-  let color : Map[String, Int] = Map([]) // 0/absent=unvisited, 1=visiting, 2=done
+  let color : Map[String, Int] = Map([])
   let edge_stack : Array[GlobalTransition] = []
   fn dfs(state : String) -> Unit raise ProjectionError {
     color.set(state, 1)
     for t in outgoing_from(reachable_transitions, state) {
       if t.from_state == t.to_state {
-        if !t.crosses_boundary || t.event_name.length() == 0 || t.guard_id.length() == 0 {
+        if !t.crosses_boundary ||
+          t.event_name.length() == 0 ||
+          t.guard_id.length() == 0 {
           raise UnguardedLoop(t.clause_id, t.from_state, t.to_state)
         }
         continue
       }
       match color.get(t.to_state) {
         Some(1) => {
-          // Back-edge closing a cycle: the back-edge itself or cycle must cross a guarded event boundary
           let mut has_guarded_boundary = t.crosses_boundary &&
             t.event_name.length() > 0 &&
             t.guard_id.length() > 0
           if !t.crosses_boundary {
             raise UnguardedLoop(t.clause_id, t.from_state, t.to_state)
           }
-          // Verify all edges in the closed cycle cross an event/state boundary (no silent bypass)
           let mut i = edge_stack.length() - 1
           let mut in_cycle = true
           while i >= 0 && in_cycle {
@@ -191,7 +718,9 @@ fn check_loops_guarded(
             if !e.crosses_boundary || e.event_name.length() == 0 {
               raise UnguardedLoop(e.clause_id, e.from_state, e.to_state)
             }
-            if e.crosses_boundary && e.event_name.length() > 0 && e.guard_id.length() > 0 {
+            if e.crosses_boundary &&
+              e.event_name.length() > 0 &&
+              e.guard_id.length() > 0 {
               has_guarded_boundary = true
             }
             if e.from_state == t.to_state {
@@ -217,9 +746,10 @@ fn check_loops_guarded(
 }
 
 ///|
-/// Project a global `BoundedSession` onto local role state machines (`ALG-004`).
-/// Rejects uncommunicated branches leading an uninformed role to different next steps
-/// and rejects loops that bypass a modeled state or event boundary.
+/// Project a global `BoundedSession` onto local role state machines (`ALG-004`, `RB-29`).
+/// Rejects uncommunicated branches leading an uninformed role to different complete local
+/// behaviors up to notification, rejects unguarded loops, and rejects guards outside the
+/// supported finite typed predicate fragment.
 pub fn project_roles(
   session : BoundedSession,
 ) -> RoleProjection raise ProjectionError {
@@ -229,13 +759,16 @@ pub fn project_roles(
   if session.roles.is_empty() || session.transitions.is_empty() {
     raise EmptySession(session.session_id)
   }
-  // Check unique clause IDs across transitions
+  // Validate unique clause IDs and verify every declared guard compiles in the supported finite fragment
   let seen_clauses : Array[String] = []
   for t in session.transitions {
     if seen_clauses.contains(t.clause_id) {
       raise DuplicateClauseId(t.clause_id)
     }
     seen_clauses.push(t.clause_id)
+  }
+  for g in session.guards {
+    let _ = parse_guard_expr(g.guard_id, g.predicate_expr)
   }
 
   // BFS bounded reachability from initial_state
@@ -261,10 +794,12 @@ pub fn project_roles(
       }
       match lookup_guard(session, t.guard_id) {
         None => raise UnknownGuard(t.clause_id, t.guard_id)
-        Some(g) =>
+        Some(g) => {
           if g.guard_id.length() == 0 || g.predicate_expr.length() == 0 {
             raise UnknownGuard(t.clause_id, t.guard_id)
           }
+          let _ = parse_guard_expr(g.guard_id, g.predicate_expr)
+        }
       }
       if !reachable_clause_ids.contains(t.clause_id) {
         reachable_clause_ids.push(t.clause_id)
@@ -280,7 +815,7 @@ pub fn project_roles(
   // Reject loops bypassing a modeled state or event boundary
   check_loops_guarded(reachable_transitions, session.initial_state)
 
-  // Reject uncommunicated global branches leading an uninformed role to different next steps
+  // Reject uncommunicated global branches leading an uninformed role to divergent local behavior
   for st in reachable_states {
     let outs = outgoing_from(reachable_transitions, st)
     if outs.length() < 2 {
@@ -291,31 +826,22 @@ pub fn project_roles(
         let t1 = outs[i]
         let t2 = outs[j]
         for role in session.roles {
-          // Choosing role knows which branch it took
           if t1.actor_role == role && t2.actor_role == role {
             continue
           }
-          // Role directly participating (as actor or recipient) in both branches with
-          // distinct events observes which branch occurred.
           let obs1 = t1.actor_role == role || t1.recipient_roles.contains(role)
           let obs2 = t2.actor_role == role || t2.recipient_roles.contains(role)
           let informed = obs1 && obs2 && t1.event_name != t2.event_name
           if informed {
             continue
           }
-          let acts1 = unnotified_role_actions(
-            reachable_transitions,
-            role,
-            t1.to_state,
-            session.max_steps,
-          )
-          let acts2 = unnotified_role_actions(
-            reachable_transitions,
-            role,
-            t2.to_state,
-            session.max_steps,
-          )
-          if acts1 != acts2 {
+          if unnotified_behavior_diverges(
+              reachable_transitions,
+              role,
+              t1.to_state,
+              t2.to_state,
+              session.max_steps,
+            ) {
             raise UninformedBranch(role, st, t1.clause_id, t2.clause_id)
           }
         }
@@ -393,23 +919,79 @@ pub fn RoleProjection::machine_for(
   None
 }
 
+// ============================================================================
+// ALG-005 + SOL-V030-04 + RB-29: Revision binding & executable EARS/Quint emitters
+// ============================================================================
+
 ///|
-/// Revision binding shared across canonical session description, EARS output,
-/// and finite Quint projection (`ALG-005`).
+/// Cryptographic provenance context binding projections to the checked protocol term,
+/// profile digest, and primitive registry digest (`RB-29`, `ALG-005`).
+#derive(Eq, Debug)
+pub(all) struct ProjectionContext {
+  checked_protocol_id : String
+  checked_description_digest : @ct.Digest32
+  profile_id : String
+  profile_revision : String
+  profile_digest : @ct.Digest32
+  registry_revision : String
+  registry_digest : @ct.Digest32
+}
+
+///|
+pub fn ProjectionContext::from_checked(
+  checked : CheckedProtocol,
+  profile : ProtocolProfile,
+  registry : PrimitiveRegistry,
+) -> ProjectionContext raise ProjectionError {
+  if checked.profile_id != profile.profile_id ||
+    checked.profile_revision != profile.revision ||
+    checked.registry_revision != registry.revision {
+    raise RevisionBindingMismatch(
+      "checked protocol does not match supplied profile or registry revision",
+    )
+  }
+  {
+    checked_protocol_id: checked.protocol_id,
+    checked_description_digest: checked.description_digest,
+    profile_id: profile.profile_id,
+    profile_revision: profile.revision,
+    profile_digest: profile.digest(),
+    registry_revision: registry.revision,
+    registry_digest: registry.digest(),
+  }
+}
+
+///|
+/// Revision binding shared across canonical session description, checked protocol digest,
+/// profile digest, registry digest, EARS output, and executable Quint projection (`ALG-005`, `RB-29`).
 #derive(Eq, Debug)
 pub(all) struct RevisionBinding {
   session_id : String
+  checked_protocol_id : String
   profile_id : String
   profile_revision : String
   registry_revision : String
   description_digest : @ct.Digest32
+  checked_description_digest : @ct.Digest32
+  profile_digest : @ct.Digest32
+  registry_digest : @ct.Digest32
   artifact_revision_digest : @ct.Digest32
   clause_ids : Array[String]
   guard_digests : Array[(String, String, String)]
 }
 
 ///|
-pub fn compute_revision_binding(session : BoundedSession) -> RevisionBinding {
+pub fn compute_revision_binding(
+  session : BoundedSession,
+  ctx : ProjectionContext,
+) -> RevisionBinding raise ProjectionError {
+  if session.profile_id != ctx.profile_id ||
+    session.profile_revision != ctx.profile_revision ||
+    session.registry_revision != ctx.registry_revision {
+    raise RevisionBindingMismatch(
+      "session profile/registry revision disagrees with ProjectionContext",
+    )
+  }
   let desc = CanonicalEncoder::new("bounded-session")
   desc.field("session_id", session.session_id)
   desc.list_field("roles", session.roles)
@@ -419,14 +1001,18 @@ pub fn compute_revision_binding(session : BoundedSession) -> RevisionBinding {
 
   let guard_digests : Array[(String, String, String)] = []
   for g in session.guards {
+    let compiled = parse_guard_expr(g.guard_id, g.predicate_expr)
+    let quint_expr = compiled.to_quint()
     desc.field("guard_id", g.guard_id)
     desc.field("guard_clause", g.clause_id)
     desc.field("guard_pred", g.predicate_expr)
+    desc.field("guard_quint", quint_expr)
     desc.field("guard_desc", g.description)
     let genc = CanonicalEncoder::new("guard")
     genc.field("clause", g.clause_id)
     genc.field("id", g.guard_id)
     genc.field("pred", g.predicate_expr)
+    genc.field("quint", quint_expr)
     guard_digests.push((g.clause_id, g.guard_id, genc.digest().to_hex()))
   }
 
@@ -447,22 +1033,43 @@ pub fn compute_revision_binding(session : BoundedSession) -> RevisionBinding {
   let description_digest = desc.digest()
 
   let rev = CanonicalEncoder::new("artifact-revision")
-  rev.field("desc", description_digest.to_hex())
-  rev.field("profile_id", session.profile_id)
-  rev.field("profile_rev", session.profile_revision)
-  rev.field("registry_rev", session.registry_revision)
+  rev.field("session_desc", description_digest.to_hex())
+  rev.field("checked_desc", ctx.checked_description_digest.to_hex())
+  rev.field("profile_id", ctx.profile_id)
+  rev.field("profile_rev", ctx.profile_revision)
+  rev.field("profile_digest", ctx.profile_digest.to_hex())
+  rev.field("registry_rev", ctx.registry_revision)
+  rev.field("registry_digest", ctx.registry_digest.to_hex())
   let artifact_revision_digest = rev.digest()
 
   {
     session_id: session.session_id,
-    profile_id: session.profile_id,
-    profile_revision: session.profile_revision,
-    registry_revision: session.registry_revision,
+    checked_protocol_id: ctx.checked_protocol_id,
+    profile_id: ctx.profile_id,
+    profile_revision: ctx.profile_revision,
+    registry_revision: ctx.registry_revision,
     description_digest,
+    checked_description_digest: ctx.checked_description_digest,
+    profile_digest: ctx.profile_digest,
+    registry_digest: ctx.registry_digest,
     artifact_revision_digest,
     clause_ids,
     guard_digests,
   }
+}
+
+///|
+fn guard_fn_name(clause_id : String) -> String {
+  let sb = StringBuilder(capacity=clause_id.length() + 8)
+  sb.write_string("guard_")
+  for ch in clause_id {
+    if is_ident_char(ch) {
+      sb.write_char(ch)
+    } else {
+      sb.write_char('_')
+    }
+  }
+  sb.to_string()
 }
 
 ///|
@@ -471,6 +1078,7 @@ pub(all) struct EarsClause {
   clause_id : String
   guard_id : String
   guard_predicate : String
+  guard_quint_expr : String
   requirement_text : String
   clause_digest : @ct.Digest32
 }
@@ -493,12 +1101,14 @@ pub(all) struct QuintArtifact {
 }
 
 ///|
-/// Emit revision-bound EARS requirements Markdown preserving stable clause IDs (`ALG-005`).
+/// Emit revision-bound EARS requirements Markdown preserving stable clause IDs and
+/// binding session, checked term, profile, and registry digests (`ALG-005`, `RB-29`).
 pub fn emit_ears_artifact(
   session : BoundedSession,
+  ctx : ProjectionContext,
 ) -> EarsArtifact raise ProjectionError {
   let _ = project_roles(session)
-  let binding = compute_revision_binding(session)
+  let binding = compute_revision_binding(session, ctx)
   let clauses : Array[EarsClause] = []
   let sb = StringBuilder(capacity=1024)
   sb.write_string("# EARS Projection: ")
@@ -508,6 +1118,12 @@ pub fn emit_ears_artifact(
   sb.write_string(binding.artifact_revision_digest.to_hex())
   sb.write_string("\n- description_digest: ")
   sb.write_string(binding.description_digest.to_hex())
+  sb.write_string("\n- checked_description_digest: ")
+  sb.write_string(binding.checked_description_digest.to_hex())
+  sb.write_string("\n- profile_digest: ")
+  sb.write_string(binding.profile_digest.to_hex())
+  sb.write_string("\n- registry_digest: ")
+  sb.write_string(binding.registry_digest.to_hex())
   sb.write_string("\n- profile: ")
   sb.write_string(session.profile_id)
   sb.write_char('@')
@@ -517,19 +1133,23 @@ pub fn emit_ears_artifact(
   sb.write_string("\n\n")
 
   for t in session.transitions {
-    let pred = match lookup_guard(session, t.guard_id) {
-      Some(g) => g.predicate_expr
+    let g = match lookup_guard(session, t.guard_id) {
+      Some(gd) => gd
       None => raise UnknownGuard(t.clause_id, t.guard_id)
     }
+    let compiled = parse_guard_expr(g.guard_id, g.predicate_expr)
+    let quint_expr = compiled.to_quint()
     let cenc = CanonicalEncoder::new("ears-clause")
     cenc.field("clause_id", t.clause_id)
     cenc.field("guard_id", t.guard_id)
-    cenc.field("pred", pred)
+    cenc.field("pred", g.predicate_expr)
+    cenc.field("quint", quint_expr)
     cenc.field("req", t.requirement_text)
     clauses.push({
       clause_id: t.clause_id,
       guard_id: t.guard_id,
-      guard_predicate: pred,
+      guard_predicate: g.predicate_expr,
+      guard_quint_expr: quint_expr,
       requirement_text: t.requirement_text,
       clause_digest: cenc.digest(),
     })
@@ -549,7 +1169,10 @@ pub fn emit_ears_artifact(
     sb.write_string("- guard: ")
     sb.write_string(t.guard_id)
     sb.write_string(" := ")
-    sb.write_string(pred)
+    sb.write_string(g.predicate_expr)
+    sb.write_string("\n")
+    sb.write_string("- executable_guard: ")
+    sb.write_string(quint_expr)
     sb.write_string("\n")
     sb.write_string("- requirement: ")
     sb.write_string(t.requirement_text)
@@ -560,30 +1183,17 @@ pub fn emit_ears_artifact(
 }
 
 ///|
-fn escape_quint_str(s : String) -> String {
-  let sb = StringBuilder(capacity=s.length() + 8)
-  for ch in s {
-    if ch == '\\' {
-      sb.write_string("\\\\")
-    } else if ch == '"' {
-      sb.write_string("\\\"")
-    } else {
-      sb.write_char(ch)
-    }
-  }
-  sb.to_string()
-}
-
-///|
-/// Emit revision-bound finite Quint projection preserving clause IDs & guards (`ALG-005`).
+/// Emit a revision-bound executable Quint module where every guard compiles to a typed
+/// boolean function over `ModelState` evaluated directly inside `allows(st, op, after)` (`SOL-V030-04`).
 pub fn emit_quint_artifact(
   session : BoundedSession,
+  ctx : ProjectionContext,
   module_name : String,
 ) -> QuintArtifact raise ProjectionError {
   let _ = project_roles(session)
-  let binding = compute_revision_binding(session)
+  let binding = compute_revision_binding(session, ctx)
   let emitted_clauses : Array[(String, String)] = []
-  let sb = StringBuilder(capacity=1024)
+  let sb = StringBuilder(capacity=2048)
   sb.write_string("module ")
   sb.write_string(module_name)
   sb.write_string(" {\n")
@@ -591,49 +1201,68 @@ pub fn emit_quint_artifact(
   sb.write_string(binding.artifact_revision_digest.to_hex())
   sb.write_string("\n  // description_digest: ")
   sb.write_string(binding.description_digest.to_hex())
-  sb.write_string("\n  // profile: ")
-  sb.write_string(session.profile_id)
-  sb.write_char('@')
-  sb.write_string(session.profile_revision)
-  sb.write_string("\n  // registry_revision: ")
-  sb.write_string(session.registry_revision)
-  sb.write_string("\n  pure val REVISION_DIGEST: str = \"")
+  sb.write_string("\n  // checked_description_digest: ")
+  sb.write_string(binding.checked_description_digest.to_hex())
+  sb.write_string("\n  // profile_digest: ")
+  sb.write_string(binding.profile_digest.to_hex())
+  sb.write_string("\n  // registry_digest: ")
+  sb.write_string(binding.registry_digest.to_hex())
+  sb.write_string("\n  type ModelState = {\n")
+  sb.write_string("    phase: str,\n")
+  sb.write_string("    nonceReserved: bool,\n")
+  sb.write_string("    nonceSpent: bool,\n")
+  sb.write_string("    journalHasNonce: bool,\n")
+  sb.write_string("    journalHasAccepted: bool,\n")
+  sb.write_string("    packageBound: bool,\n")
+  sb.write_string("    requestBound: bool,\n")
+  sb.write_string("    contextValid: bool,\n")
+  sb.write_string("    mode: str,\n")
+  sb.write_string("    stepCount: int\n")
+  sb.write_string("  }\n")
+  sb.write_string("  pure val REVISION_DIGEST: str = \"")
   sb.write_string(binding.artifact_revision_digest.to_hex())
   sb.write_string("\"\n  pure val DESCRIPTION_DIGEST: str = \"")
   sb.write_string(binding.description_digest.to_hex())
+  sb.write_string("\"\n  pure val CHECKED_DIGEST: str = \"")
+  sb.write_string(binding.checked_description_digest.to_hex())
+  sb.write_string("\"\n  pure val PROFILE_DIGEST: str = \"")
+  sb.write_string(binding.profile_digest.to_hex())
+  sb.write_string("\"\n  pure val REGISTRY_DIGEST: str = \"")
+  sb.write_string(binding.registry_digest.to_hex())
   sb.write_string("\"\n")
 
-  sb.write_string("  pure def guard_predicate(condition: str): str =\n")
-  for i = 0; i < session.guards.length(); i = i + 1 {
-    let g = session.guards[i]
-    if i == 0 {
-      sb.write_string("    if (condition == \"")
-    } else {
-      sb.write_string("    else if (condition == \"")
+  // Emit one typed executable guard predicate per clause transition
+  for t in session.transitions {
+    let g = match lookup_guard(session, t.guard_id) {
+      Some(gd) => gd
+      None => raise UnknownGuard(t.clause_id, t.guard_id)
     }
-    sb.write_string(escape_quint_str(g.guard_id))
-    sb.write_string("\") \"")
-    sb.write_string(escape_quint_str(g.predicate_expr))
-    sb.write_string("\"\n")
+    let compiled = parse_guard_expr(g.guard_id, g.predicate_expr)
+    sb.write_string("  pure def ")
+    sb.write_string(guard_fn_name(t.clause_id))
+    sb.write_string("(st: ModelState): bool = ")
+    sb.write_string(compiled.to_quint())
+    sb.write_char('\n')
   }
-  sb.write_string("    else \"\"\n")
 
   sb.write_string(
-    "  pure def allows(before: str, op: str, after: str, condition: str): bool = any {\n",
+    "  pure def allows(st: ModelState, op: str, after: str): bool = any {\n",
   )
   for t in session.transitions {
     emitted_clauses.push((t.clause_id, t.guard_id))
-    sb.write_string("    // ")
+    sb.write_string("    // clause: ")
     sb.write_string(t.clause_id)
-    sb.write_string("\n    all { before == \"")
+    sb.write_string(" | guard: ")
+    sb.write_string(t.guard_id)
+    sb.write_string("\n    all { st.phase == \"")
     sb.write_string(escape_quint_str(t.from_state))
     sb.write_string("\", op == \"")
     sb.write_string(escape_quint_str(t.event_name))
     sb.write_string("\", after == \"")
     sb.write_string(escape_quint_str(t.to_state))
-    sb.write_string("\", condition == \"")
-    sb.write_string(escape_quint_str(t.guard_id))
-    sb.write_string("\" },\n")
+    sb.write_string("\", ")
+    sb.write_string(guard_fn_name(t.clause_id))
+    sb.write_string("(st) },\n")
   }
   sb.write_string("  }\n}\n")
 
@@ -646,96 +1275,543 @@ pub(all) enum ProjectionVerifyResult {
   ValidProjection(@ct.Digest32)
   StaleRevision(String, String)
   MissingClause(String)
-  DroppedGuard(String, String)
+  ExtraTransition(String)
+  WrongGuardBinding(String, String, String)
+  AlteredOrDroppedGuard(String, String)
+  MalformedArtifact(String)
 }
 
 ///|
-/// Independently inspect a projected EARS artifact against the current `BoundedSession` (`ALG-005`).
-/// Rejects stale revisions AND independently verifies that every guard declaration appears in the rendered text.
+fn split_lines(text : String) -> Array[String] {
+  let out : Array[String] = []
+  let sb = StringBuilder(capacity=128)
+  for ch in text {
+    if ch == '\n' {
+      out.push(sb.to_string())
+      sb.reset()
+    } else if ch != '\r' {
+      sb.write_char(ch)
+    }
+  }
+  let rem = sb.to_string()
+  if rem.length() > 0 {
+    out.push(rem)
+  }
+  out
+}
+
+///|
+fn strip_prefix(s : String, prefix : String) -> String? {
+  if s.has_prefix(prefix) {
+    let out = StringBuilder(capacity=s.length())
+    let mut skip = prefix.length()
+    for ch in s {
+      if skip > 0 {
+        skip = skip - 1
+      } else {
+        out.write_char(ch)
+      }
+    }
+    Some(out.to_string())
+  } else {
+    None
+  }
+}
+
+///|
+fn trim_spaces(s : String) -> String {
+  let chars : Array[Char] = []
+  for ch in s {
+    chars.push(ch)
+  }
+  let mut start = 0
+  let mut end_idx = chars.length()
+  while start < end_idx && (chars[start] == ' ' || chars[start] == '\t') {
+    start = start + 1
+  }
+  while end_idx > start &&
+        (chars[end_idx - 1] == ' ' || chars[end_idx - 1] == '\t') {
+    end_idx = end_idx - 1
+  }
+  let sb = StringBuilder(capacity=end_idx - start)
+  for i = start; i < end_idx; i = i + 1 {
+    sb.write_char(chars[i])
+  }
+  sb.to_string()
+}
+
+///|
+fn split_once(s : String, sep : String) -> (String, String)? {
+  let s_chars : Array[Char] = []
+  for ch in s {
+    s_chars.push(ch)
+  }
+  let sep_chars : Array[Char] = []
+  for ch in sep {
+    sep_chars.push(ch)
+  }
+  let sn = s_chars.length()
+  let pn = sep_chars.length()
+  if pn == 0 || pn > sn {
+    return None
+  }
+  for i = 0; i <= sn - pn; i = i + 1 {
+    let mut matched = true
+    for j = 0; j < pn; j = j + 1 {
+      if s_chars[i + j] != sep_chars[j] {
+        matched = false
+        break
+      }
+    }
+    if matched {
+      let left = StringBuilder(capacity=i)
+      for k = 0; k < i; k = k + 1 {
+        left.write_char(s_chars[k])
+      }
+      let right = StringBuilder(capacity=sn - i - pn)
+      for k = i + pn; k < sn; k = k + 1 {
+        right.write_char(s_chars[k])
+      }
+      return Some((left.to_string(), right.to_string()))
+    }
+  }
+  None
+}
+
+///|
+priv struct ParsedEarsBlock {
+  clause_id : String
+  transition_line : String
+  guard_id : String
+  guard_predicate : String
+  executable_guard : String
+  requirement_text : String
+}
+
+///|
+/// Complete canonical structural verifier for projected EARS artifacts (`SOL-V030-04`, `RB-29`).
+/// Parses EVERY clause block structurally and verifies 1-to-1 correspondence against `current`
+/// (rejecting stale digests, missing clauses, extra transitions, guards attached to the wrong
+/// clause, and altered/dropped guard predicates).
 pub fn verify_ears_projection(
   current : BoundedSession,
+  ctx : ProjectionContext,
   artifact : EarsArtifact,
 ) -> ProjectionVerifyResult {
-  let expected = compute_revision_binding(current)
+  let expected = try {
+    compute_revision_binding(current, ctx)
+  } catch {
+    _ => return MalformedArtifact("failed to compute expected revision binding")
+  }
   if artifact.binding.artifact_revision_digest !=
     expected.artifact_revision_digest ||
-    artifact.binding.description_digest != expected.description_digest {
+    artifact.binding.description_digest != expected.description_digest ||
+    artifact.binding.checked_description_digest !=
+    expected.checked_description_digest ||
+    artifact.binding.profile_digest != expected.profile_digest ||
+    artifact.binding.registry_digest != expected.registry_digest {
     return StaleRevision(
       expected.artifact_revision_digest.to_hex(),
       artifact.binding.artifact_revision_digest.to_hex(),
     )
   }
-  for t in current.transitions {
-    let clause_marker = "### Clause: " + t.clause_id
-    if !artifact.rendered_markdown.contains(clause_marker) {
-      return MissingClause(t.clause_id)
+
+  let lines = split_lines(artifact.rendered_markdown)
+  let blocks : Array[ParsedEarsBlock] = []
+  let mut cur_cid : String? = None
+  let mut cur_trans = ""
+  let mut cur_gid = ""
+  let mut cur_gpred = ""
+  let mut cur_gexec = ""
+  let mut cur_req = ""
+
+  fn flush_block() -> Unit {
+    match cur_cid {
+      Some(cid) =>
+        blocks.push({
+          clause_id: cid,
+          transition_line: cur_trans,
+          guard_id: cur_gid,
+          guard_predicate: cur_gpred,
+          executable_guard: cur_gexec,
+          requirement_text: cur_req,
+        })
+      None => ()
     }
-    match lookup_guard(current, t.guard_id) {
-      Some(g) => {
-        let guard_marker = "- guard: " + g.guard_id + " := " + g.predicate_expr
-        if !artifact.rendered_markdown.contains(guard_marker) {
-          return DroppedGuard(t.clause_id, g.guard_id)
-        }
+    cur_cid = None
+    cur_trans = ""
+    cur_gid = ""
+    cur_gpred = ""
+    cur_gexec = ""
+    cur_req = ""
+  }
+
+  for line in lines {
+    match strip_prefix(line, "### Clause: ") {
+      Some(cid) => {
+        flush_block()
+        cur_cid = Some(trim_spaces(cid))
+        continue
       }
-      None => return DroppedGuard(t.clause_id, t.guard_id)
+      None => ()
     }
+    if cur_cid is Some(_) {
+      match strip_prefix(line, "- transition: ") {
+        Some(v) => cur_trans = trim_spaces(v)
+        None =>
+          match strip_prefix(line, "- guard: ") {
+            Some(v) =>
+              match split_once(v, " := ") {
+                Some((gid, gpred)) => {
+                  cur_gid = trim_spaces(gid)
+                  cur_gpred = trim_spaces(gpred)
+                }
+                None => ()
+              }
+            None =>
+              match strip_prefix(line, "- executable_guard: ") {
+                Some(v) => cur_gexec = trim_spaces(v)
+                None =>
+                  match strip_prefix(line, "- requirement: ") {
+                    Some(v) => cur_req = trim_spaces(v)
+                    None => ()
+                  }
+              }
+          }
+      }
+    }
+  }
+  flush_block()
+
+  // Map parsed blocks by clause_id (detecting duplicates or extra undocumented transitions)
+  let by_clause : Map[String, ParsedEarsBlock] = Map([])
+  for blk in blocks {
+    if by_clause.contains(blk.clause_id) {
+      return ExtraTransition("duplicate EARS clause: " + blk.clause_id)
+    }
+    let mut known = false
+    for t in current.transitions {
+      if t.clause_id == blk.clause_id {
+        known = true
+        break
+      }
+    }
+    if !known {
+      return ExtraTransition("undocumented EARS clause: " + blk.clause_id)
+    }
+    by_clause.set(blk.clause_id, blk)
+  }
+
+  for t in current.transitions {
+    let blk = match by_clause.get(t.clause_id) {
+      Some(b) => b
+      None => return MissingClause(t.clause_id)
+    }
+    let g = match lookup_guard(current, t.guard_id) {
+      Some(gd) => gd
+      None => return AlteredOrDroppedGuard(t.clause_id, t.guard_id)
+    }
+    let expected_quint = try {
+      parse_guard_expr(g.guard_id, g.predicate_expr).to_quint()
+    } catch {
+      _ => return AlteredOrDroppedGuard(t.clause_id, t.guard_id)
+    }
+    if blk.guard_id != t.guard_id {
+      return WrongGuardBinding(t.clause_id, t.guard_id, blk.guard_id)
+    }
+    if blk.guard_predicate != g.predicate_expr ||
+      blk.executable_guard != expected_quint {
+      return AlteredOrDroppedGuard(t.clause_id, t.guard_id)
+    }
+    let expected_trans = t.from_state +
+      " --[" +
+      t.event_name +
+      "]--> " +
+      t.to_state +
+      " (actor=" +
+      t.actor_role +
+      ")"
+    if blk.transition_line != expected_trans ||
+      blk.requirement_text != t.requirement_text {
+      return MalformedArtifact("clause body mismatch for " + t.clause_id)
+    }
+  }
+
+  // Verify complete canonical equality against freshly re-emitted artifact (catches tampered headers/extra text)
+  let canonical = try {
+    emit_ears_artifact(current, ctx)
+  } catch {
+    _ => return MalformedArtifact("failed canonical re-emission")
+  }
+  if artifact.rendered_markdown != canonical.rendered_markdown {
+    return StaleRevision(
+      expected.artifact_revision_digest.to_hex(),
+      "canonical-markdown-mismatch",
+    )
   }
   ValidProjection(expected.artifact_revision_digest)
 }
 
 ///|
-/// Independently inspect a projected Quint artifact against the current `BoundedSession` (`ALG-005`).
-/// Rejects stale revisions AND independently checks the emitted `allows(...)` & `guard_predicate(...)`
-/// clauses so a projection that silently drops a guard is caught even if headers match.
+priv struct ParsedQuintArm {
+  clause_id : String
+  guard_id : String
+  from_state : String
+  event_name : String
+  to_state : String
+  guard_call_fn : String
+}
+
+///|
+fn extract_quoted_field(
+  s : String,
+  key_prefix : String,
+) -> (String, String)? {
+  match strip_prefix(s, key_prefix) {
+    Some(rest) =>
+      match split_once(rest, "\"") {
+        Some((val, tail)) => Some((val, tail))
+        None => None
+      }
+    None => None
+  }
+}
+
+///|
+fn parse_quint_all_arm(
+  line : String,
+  clause_id : String,
+  guard_id : String,
+) -> ParsedQuintArm? {
+  let trimmed = trim_spaces(line)
+  let body1 = match strip_prefix(trimmed, "all { ") {
+    Some(r) => r
+    None => return None
+  }
+  let (from_state, tail1) = match extract_quoted_field(body1, "st.phase == \"") {
+    Some(p) => p
+    None => return None
+  }
+  let (event_name, tail2) = match extract_quoted_field(tail1, ", op == \"") {
+    Some(p) => p
+    None => return None
+  }
+  let (to_state, tail3) = match extract_quoted_field(tail2, ", after == \"") {
+    Some(p) => p
+    None => return None
+  }
+  let tail4 = match strip_prefix(tail3, ", ") {
+    Some(r) => r
+    None => return None
+  }
+  let (guard_call_fn, tail5) = match split_once(tail4, "(st) }") {
+    Some(p) => p
+    None => return None
+  }
+  if tail5 != "," && tail5 != "" {
+    return None
+  }
+  Some({ clause_id, guard_id, from_state, event_name, to_state, guard_call_fn })
+}
+
+///|
+/// Complete canonical structural verifier for projected executable Quint artifacts (`SOL-V030-04`, `RB-29`).
+/// Parses ALL `pure def guard_*` definitions and EVERY arm inside `allows(st, op, after)` and checks:
+/// - exact 4-digest revision binding (`description`, `checked`, `profile`, `registry`),
+/// - exact 1-to-1 transition set (NO missing clauses, NO extra undocumented transitions),
+/// - exact guard attachment per clause (catches swapped guards across clauses),
+/// - exact typed executable guard body for every active clause (catches altered or dropped guards).
 pub fn verify_quint_projection(
   current : BoundedSession,
+  ctx : ProjectionContext,
   artifact : QuintArtifact,
 ) -> ProjectionVerifyResult {
-  let expected = compute_revision_binding(current)
+  let expected = try {
+    compute_revision_binding(current, ctx)
+  } catch {
+    _ => return MalformedArtifact("failed to compute expected revision binding")
+  }
   if artifact.binding.artifact_revision_digest !=
     expected.artifact_revision_digest ||
-    artifact.binding.description_digest != expected.description_digest {
+    artifact.binding.description_digest != expected.description_digest ||
+    artifact.binding.checked_description_digest !=
+    expected.checked_description_digest ||
+    artifact.binding.profile_digest != expected.profile_digest ||
+    artifact.binding.registry_digest != expected.registry_digest {
     return StaleRevision(
       expected.artifact_revision_digest.to_hex(),
       artifact.binding.artifact_revision_digest.to_hex(),
     )
   }
-  if !artifact.rendered_quint.contains(expected.artifact_revision_digest.to_hex()) {
-    return StaleRevision(
-      expected.artifact_revision_digest.to_hex(),
-      "missing-in-quint-body",
+
+  let lines = split_lines(artifact.rendered_quint)
+  let parsed_guards : Map[String, String] = Map([])
+  let parsed_arms : Array[ParsedQuintArm] = []
+  let mut in_allows = false
+  let mut saw_allows = false
+  let mut pending_meta : (String, String)? = None
+
+  for raw_line in lines {
+    let line = trim_spaces(raw_line)
+    if line.length() == 0 {
+      continue
+    }
+    if !in_allows {
+      if line.has_prefix("pure def allows(") {
+        in_allows = true
+        saw_allows = true
+        continue
+      }
+      match strip_prefix(line, "pure def ") {
+        Some(rest) =>
+          match split_once(rest, "(st: ModelState): bool = ") {
+            Some((fn_name, body)) => {
+              if parsed_guards.contains(fn_name) {
+                return ExtraTransition("duplicate guard definition: " + fn_name)
+              }
+              parsed_guards.set(fn_name, trim_spaces(body))
+            }
+            None => ()
+          }
+        None => ()
+      }
+    } else {
+      if line == "}" {
+        if pending_meta is Some((cid, _)) {
+          return MalformedArtifact("dangling clause comment in allows: " + cid)
+        }
+        in_allows = false
+        continue
+      }
+      match strip_prefix(line, "// clause: ") {
+        Some(meta) =>
+          match split_once(meta, " | guard: ") {
+            Some((cid, gid)) => {
+              if pending_meta is Some((prev_cid, _)) {
+                return MalformedArtifact(
+                  "consecutive clause comments without transition arm: " +
+                  prev_cid,
+                )
+              }
+              pending_meta = Some((trim_spaces(cid), trim_spaces(gid)))
+            }
+            None =>
+              return MalformedArtifact(
+                "malformed clause metadata comment: " + line,
+              )
+          }
+        None =>
+          if line.has_prefix("all {") {
+            let (cid, gid) = match pending_meta {
+              Some(p) => {
+                pending_meta = None
+                p
+              }
+              None => return ExtraTransition("unlabeled transition arm: " + line)
+            }
+            match parse_quint_all_arm(line, cid, gid) {
+              Some(arm) => parsed_arms.push(arm)
+              None =>
+                return AlteredOrDroppedGuard(cid, gid)
+            }
+          } else {
+            return ExtraTransition("unexpected entry inside allows: " + line)
+          }
+      }
+    }
+  }
+
+  if !saw_allows || in_allows {
+    return MalformedArtifact("missing or unclosed allows(...) block")
+  }
+
+  // Verify every parsed arm corresponds to a known clause and detect duplicates / extra transitions
+  let arms_by_clause : Map[String, ParsedQuintArm] = Map([])
+  for arm in parsed_arms {
+    if arms_by_clause.contains(arm.clause_id) {
+      return ExtraTransition("duplicate transition arm for " + arm.clause_id)
+    }
+    let mut known = false
+    for t in current.transitions {
+      if t.clause_id == arm.clause_id {
+        known = true
+        break
+      }
+    }
+    if !known {
+      return ExtraTransition(
+        "extra undocumented Quint transition: " + arm.clause_id,
+      )
+    }
+    arms_by_clause.set(arm.clause_id, arm)
+  }
+
+  // Verify every expected transition has exact source/op/target, exact guard binding, and exact executable predicate!
+  let expected_guard_fns : Array[String] = []
+  for t in current.transitions {
+    let arm = match arms_by_clause.get(t.clause_id) {
+      Some(a) => a
+      None => return MissingClause(t.clause_id)
+    }
+    let g = match lookup_guard(current, t.guard_id) {
+      Some(gd) => gd
+      None => return AlteredOrDroppedGuard(t.clause_id, t.guard_id)
+    }
+    let expected_fn = guard_fn_name(t.clause_id)
+    expected_guard_fns.push(expected_fn)
+    let expected_expr = try {
+      parse_guard_expr(g.guard_id, g.predicate_expr).to_quint()
+    } catch {
+      _ => return AlteredOrDroppedGuard(t.clause_id, t.guard_id)
+    }
+    if arm.from_state != escape_quint_str(t.from_state) ||
+      arm.event_name != escape_quint_str(t.event_name) ||
+      arm.to_state != escape_quint_str(t.to_state) {
+      return ExtraTransition(
+        "transition endpoints altered for clause " + t.clause_id,
+      )
+    }
+    if arm.guard_id != t.guard_id || arm.guard_call_fn != expected_fn {
+      return WrongGuardBinding(
+        t.clause_id,
+        t.guard_id + "/" + expected_fn,
+        arm.guard_id + "/" + arm.guard_call_fn,
+      )
+    }
+    match parsed_guards.get(expected_fn) {
+      Some(actual_expr) =>
+        if actual_expr != expected_expr {
+          return AlteredOrDroppedGuard(t.clause_id, t.guard_id)
+        }
+      None => return AlteredOrDroppedGuard(t.clause_id, t.guard_id)
+    }
+  }
+
+  // Reject any extra unreferenced guard_* definitions
+  let extra_guard_names : Array[String] = []
+  parsed_guards.each(fn(k, _v) {
+    if !expected_guard_fns.contains(k) {
+      extra_guard_names.push(k)
+    }
+  })
+  if !extra_guard_names.is_empty() {
+    return ExtraTransition(
+      "extra unreferenced guard definition: " + extra_guard_names[0],
     )
   }
-  for t in current.transitions {
-    let clause_comment = "// " + t.clause_id
-    if !artifact.rendered_quint.contains(clause_comment) {
-      return MissingClause(t.clause_id)
-    }
-    let allows_line = "all { before == \"" +
-      escape_quint_str(t.from_state) +
-      "\", op == \"" +
-      escape_quint_str(t.event_name) +
-      "\", after == \"" +
-      escape_quint_str(t.to_state) +
-      "\", condition == \"" +
-      escape_quint_str(t.guard_id) +
-      "\" }"
-    if !artifact.rendered_quint.contains(allows_line) {
-      return DroppedGuard(t.clause_id, t.guard_id)
-    }
-    match lookup_guard(current, t.guard_id) {
-      Some(g) => {
-        let pred_marker = "condition == \"" +
-          escape_quint_str(g.guard_id) +
-          "\") \"" +
-          escape_quint_str(g.predicate_expr) +
-          "\""
-        if !artifact.rendered_quint.contains(pred_marker) {
-          return DroppedGuard(t.clause_id, g.guard_id)
-        }
-      }
-      None => return DroppedGuard(t.clause_id, t.guard_id)
-    }
+
+  // Final canonical equivalence check (catches tampered digest constants or injected definitions)
+  let canonical = try {
+    emit_quint_artifact(current, ctx, artifact.module_name)
+  } catch {
+    _ => return MalformedArtifact("failed canonical Quint re-emission")
   }
+  if artifact.rendered_quint != canonical.rendered_quint {
+    return StaleRevision(
+      expected.artifact_revision_digest.to_hex(),
+      "canonical-quint-mismatch",
+    )
+  }
+
   ValidProjection(expected.artifact_revision_digest)
 }

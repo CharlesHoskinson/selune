@@ -9,15 +9,20 @@ import {
 // Values
 pub fn admit_colocation(ColocationProfile) -> Unit raise CustodyError
 
-pub fn compute_intent_digest(String, Bytes) -> @agentic_crypto_types.Digest32
+pub fn canonicalize_nonce_hex(String) -> String raise CustodyError
+
+pub fn compute_operation_intent_digest(@agentic_crypto_types.KeyOperation, String, Int64, @agentic_crypto_types.NonceIdentity?, Bytes) -> @agentic_crypto_types.Digest32 raise CustodyError
 
 // Errors
 #derive(Eq, @debug.Debug)
 pub suberror CustodyError {
   CustodyRejected(code~ : @agentic_crypto_types.ProtocolErrorCode, key_id~ : String, request_id~ : String, reason~ : String)
+  IntentDigestMismatch(key_id~ : String, request_id~ : String, expected~ : @agentic_crypto_types.Digest32, provided~ : @agentic_crypto_types.Digest32)
 }
 pub fn CustodyError::error_code(Self) -> @agentic_crypto_types.ProtocolErrorCode
+pub fn CustodyError::rollback_rejected(String) -> Self
 pub fn CustodyError::safe_summary(Self) -> String
+pub fn CustodyError::sink_failure(String) -> Self
 
 // Types and methods
 #derive(Eq, @debug.Debug)
@@ -52,11 +57,14 @@ pub(all) enum CustodyCapability {
 pub struct CustodyJournal {
   // private fields
 }
-pub fn CustodyJournal::deserialize(String) -> Self raise CustodyError
 pub fn CustodyJournal::entries(Self) -> Array[JournalRecord]
 pub fn CustodyJournal::entry_count(Self) -> Int32
+pub fn CustodyJournal::export_framed_bytes(Self) -> Bytes
+pub fn CustodyJournal::export_framed_text(Self) -> String
 pub fn CustodyJournal::has_unresolved_for_key_epoch(Self, String, Int64) -> Bool
-pub fn CustodyJournal::is_nonce_reserved(Self, String, @agentic_crypto_types.NonceIdentity) -> Bool
+pub fn CustodyJournal::import_framed_bytes(Bytes, min_high_water_seq? : UInt64) -> Self raise CustodyError
+pub fn CustodyJournal::import_framed_text(String, min_high_water_seq? : UInt64) -> Self raise CustodyError
+pub fn CustodyJournal::is_nonce_reserved(Self, String, @agentic_crypto_types.NonceIdentity) -> Bool raise CustodyError
 pub fn CustodyJournal::lookup_key_meta(Self, String) -> PersistedKeyMeta?
 pub fn CustodyJournal::lookup_request(Self, String) -> JournalRecord?
 pub fn CustodyJournal::mark_rejected(Self, String, @agentic_crypto_types.ProtocolErrorCode, Bool) -> JournalRecord raise CustodyError
@@ -68,7 +76,7 @@ pub fn CustodyJournal::reconcile_unresolved(Self, String, ReconciliationDecision
 pub fn CustodyJournal::record_pending(Self, @agentic_crypto_types.RequestIdentity, @agentic_crypto_types.KeyOperation, @agentic_crypto_types.NonceIdentity?, String, Int64, String) -> Unit raise CustodyError
 pub fn CustodyJournal::reserved_nonce_count(Self) -> Int32
 pub fn CustodyJournal::seq(Self) -> Int64
-pub fn CustodyJournal::serialize(Self) -> String
+pub fn CustodyJournal::sequence_u64(Self) -> UInt64
 pub fn CustodyJournal::unresolved_count(Self) -> Int32
 pub fn CustodyJournal::upsert_key_meta(Self, String, String, Int64, Bool) -> Unit
 
@@ -102,7 +110,7 @@ pub(all) struct Fido2UserAuth {
 pub(all) struct HsmSigningCapability {
   token_label : String
   slot_id : Int32
-  mechanism : Pkcs11Mechanism
+  mechanism : SimulatedTokenMechanism
   session_epoch : Int64
   authenticated : Bool
 }
@@ -164,26 +172,26 @@ pub fn KeyProvider::audit_log(Self) -> Array[AuditEvent]
 pub fn KeyProvider::close_handle(Self, KeyHandle) -> Unit raise CustodyError
 pub fn KeyProvider::create_key(Self, KeyCustodyPolicy, Bytes) -> KeyHandle raise CustodyError
 pub fn KeyProvider::execute_operation(Self, KeyHandle, @agentic_crypto_types.RequestIdentity, @agentic_crypto_types.KeyOperation, Bytes, CustodyCapability, nonce? : @agentic_crypto_types.NonceIdentity?, holder_epoch? : Int64, share_registry? : ExclusiveShareRegistry?, scheduler? : IsolatedCapacityScheduler?) -> OperationResult raise CustodyError
-pub fn KeyProvider::export_journal_snapshot(Self) -> String
+pub fn KeyProvider::export_journal_snapshot(Self) -> Bytes
+pub fn KeyProvider::export_journal_snapshot_text(Self) -> String
+pub fn KeyProvider::import_journal_snapshot(String, String, ProviderBackendKind, Bytes, &DurableJournalSink) -> Self raise CustodyError
 pub fn KeyProvider::import_key_material(Self, ProviderImportAuthority, KeyImportEnvelope) -> KeyHandle raise CustodyError
 pub fn KeyProvider::journal_seq(Self) -> Int64
+pub fn KeyProvider::journal_sequence_u64(Self) -> UInt64
 pub fn KeyProvider::lookup_journal_request(Self, String) -> JournalRecord?
-pub fn KeyProvider::new_pkcs11(String, String, Pkcs11Profile) -> Self raise CustodyError
-pub fn KeyProvider::new_software(String, String) -> Self raise CustodyError
+pub fn KeyProvider::new_simulated_token(String, String, SimulatedTokenProfile, &DurableJournalSink) -> Self raise CustodyError
+pub fn KeyProvider::new_software(String, String, &DurableJournalSink) -> Self raise CustodyError
 pub fn KeyProvider::physical_key_id(Self, KeyHandle) -> String raise CustodyError
-pub fn KeyProvider::pkcs11_login(Self, Bool) -> Unit raise CustodyError
-pub fn KeyProvider::pkcs11_logout(Self) -> Unit
 pub fn KeyProvider::provider_id(Self) -> String
 pub fn KeyProvider::reconcile_unresolved(Self, String, ReconciliationDecision, ReconciliationAuthority, scheduler? : IsolatedCapacityScheduler?) -> JournalRecord raise CustodyError
 pub fn KeyProvider::request_export(Self, KeyHandle) -> Bytes raise CustodyError
-pub fn KeyProvider::restore_from_journal(String, String, ProviderBackendKind, String) -> Self raise CustodyError
 pub fn KeyProvider::revoke_key(Self, KeyHandle) -> Unit raise CustodyError
 pub fn KeyProvider::rotate_key(Self, KeyHandle, Bytes) -> KeyHandle raise CustodyError
 pub fn KeyProvider::session_state(Self) -> ProviderSessionState
-pub fn KeyProvider::set_fault_mode(Self, ProviderFaultMode) -> Unit
-pub fn KeyProvider::set_session_state(Self, ProviderSessionState) -> Unit
 pub fn KeyProvider::signer_instance_id(Self) -> String
 pub fn KeyProvider::sync_unresolved_reservations(Self, IsolatedCapacityScheduler) -> Unit
+pub fn KeyProvider::token_login(Self, Bool) -> Unit raise CustodyError
+pub fn KeyProvider::token_logout(Self) -> Unit
 pub fn KeyProvider::trust_profile(Self) -> ProviderTrustProfile
 pub fn KeyProvider::unresolved_count(Self) -> Int32
 pub fn KeyProvider::verify_operation_output(Self, KeyHandle, @agentic_crypto_types.KeyOperation, @agentic_crypto_types.KeyOperation, Bytes, @agentic_crypto_types.NonceIdentity?, OperationResult) -> Bool raise CustodyError
@@ -197,6 +205,15 @@ pub(all) enum KeyPurpose {
   SessionAuth
   DerivationRoot
 }
+
+pub struct MemoryJournalSink {
+  // private fields
+}
+pub fn MemoryJournalSink::high_water_sequence(Self) -> UInt64
+pub fn MemoryJournalSink::latest_snapshot(Self) -> Bytes?
+pub fn MemoryJournalSink::new() -> Self
+pub fn MemoryJournalSink::persist_count(Self) -> Int32
+pub impl DurableJournalSink for MemoryJournalSink
 
 #derive(Eq, @debug.Debug)
 pub(all) struct OperationResult {
@@ -216,39 +233,9 @@ pub(all) struct PersistedKeyMeta {
 }
 
 #derive(Eq, @debug.Debug)
-pub(all) enum Pkcs11Mechanism {
-  CkmEddsa
-  CkmSha256Hmac
-  CkmChacha20Poly1305
-  CkmAesKeyWrapPad
-}
-pub fn Pkcs11Mechanism::label(Self) -> String
-pub fn Pkcs11Mechanism::matches_suite(Self, @agentic_crypto_types.CryptoSuite) -> Bool
-pub fn Pkcs11Mechanism::mechanism_id(Self) -> UInt32
-
-#derive(Eq, @debug.Debug)
-pub(all) struct Pkcs11Profile {
-  slot_id : Int32
-  token_label : String
-  mechanism : Pkcs11Mechanism
-  cka_sensitive : Bool
-  cka_extractable : Bool
-  cka_token : Bool
-}
-pub fn Pkcs11Profile::default_eddsa(Int32, String) -> Self
-
-#derive(Eq, @debug.Debug)
 pub(all) enum ProviderBackendKind {
-  SoftwareVault
-  Pkcs11Token(Pkcs11Profile)
-}
-
-#derive(Eq, @debug.Debug)
-pub(all) enum ProviderFaultMode {
-  NoFault
-  PreDispatchUnavailable(String)
-  PostDispatchTimeout(String)
-  PostDispatchSessionLost(String)
+  SoftwareSimulated
+  SimulatedTokenBackend(SimulatedTokenProfile)
 }
 
 pub struct ProviderImportAuthority {
@@ -277,6 +264,7 @@ pub(all) enum ProviderSessionState {
 pub(all) struct ProviderTrustProfile {
   provider_id : String
   backend : ProviderBackendKind
+  is_hardware_backed : Bool
   secret_residency : String
   attestation_trust_root : String
   non_exportable_enforced : Bool
@@ -341,6 +329,33 @@ pub(all) struct SecretPoolMetrics {
   public_saturated : Bool
 }
 
+#derive(Eq, @debug.Debug)
+pub(all) enum SimulatedTokenMechanism {
+  SimCkmEddsa
+  SimCkmSha256Hmac
+  SimCkmChacha20Poly1305
+  SimCkmAesKeyWrapPad
+}
+pub fn SimulatedTokenMechanism::label(Self) -> String
+pub fn SimulatedTokenMechanism::matches_suite(Self, @agentic_crypto_types.CryptoSuite) -> Bool
+pub fn SimulatedTokenMechanism::mechanism_id(Self) -> UInt32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SimulatedTokenProfile {
+  slot_id : Int32
+  token_label : String
+  mechanism : SimulatedTokenMechanism
+  cka_sensitive : Bool
+  cka_extractable : Bool
+  cka_token : Bool
+}
+pub fn SimulatedTokenProfile::default_eddsa_sim(Int32, String) -> Self
+
 // Type aliases
 
 // Traits
+pub(open) trait DurableJournalSink {
+  fn persist_snapshot(Self, Bytes, UInt64) -> Result[Unit, CustodyError]
+  fn high_water_sequence(Self) -> UInt64
+  fn latest_snapshot(Self) -> Bytes?
+}

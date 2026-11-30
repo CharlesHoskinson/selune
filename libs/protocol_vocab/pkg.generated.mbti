@@ -17,7 +17,7 @@ pub fn check_rewrite_law(ProtocolInterpretation, RewriteProposal) -> RewriteVerd
 
 pub fn check_trace(TraceModel, ProtocolTrace) -> TraceVerdict
 
-pub fn compare_admission_with_serial_reference(StateView, AdmissionVerdict, (StateView) -> PreparedOperation, String, @agentic_crypto_types.Digest32) -> SerialReferenceCheck
+pub fn compare_admission_with_serial_reference(StateView, AdmissionVerdict, (StateView) -> SerialReferenceOutcome) -> SerialReferenceCheck
 
 pub fn compare_history_distributions(HistoryDistribution, HistoryDistribution) -> HistoryComparisonVerdict
 
@@ -27,15 +27,15 @@ pub fn compute_context_law_digest(Array[String], Array[String]) -> @agentic_cryp
 
 pub fn compute_init_witness_digest(String, @agentic_crypto_types.Digest32, RootKind, StateView) -> @agentic_crypto_types.Digest32
 
-pub fn compute_revision_binding(BoundedSession) -> RevisionBinding
+pub fn compute_revision_binding(BoundedSession, ProjectionContext) -> RevisionBinding raise ProjectionError
 
 pub fn derive_checkpoint_witness(TraceModel, ProtocolTrace, String) -> InitWitness?
 
 pub fn elaborate(String, ProtocolTerm, ProtocolProfile, PrimitiveRegistry) -> CheckedProtocol raise VocabError
 
-pub fn emit_ears_artifact(BoundedSession) -> EarsArtifact raise ProjectionError
+pub fn emit_ears_artifact(BoundedSession, ProjectionContext) -> EarsArtifact raise ProjectionError
 
-pub fn emit_quint_artifact(BoundedSession, String) -> QuintArtifact raise ProjectionError
+pub fn emit_quint_artifact(BoundedSession, ProjectionContext, String) -> QuintArtifact raise ProjectionError
 
 pub fn eval_checked_term(ProtocolInterpretation, ProtocolTerm, ProtocolProfile, PrimitiveRegistry, Array[SemValue], StateView, branch_selector? : (String, StateView) -> Bool) -> StepOutcome
 
@@ -43,9 +43,15 @@ pub fn marginals_equal(HistoryDistribution, HistoryDistribution) -> Bool
 
 pub fn nonce_identity_key(@agentic_crypto_types.NonceIdentity) -> String
 
+pub fn parse_guard_expr(String, String) -> GuardExpr raise ProjectionError
+
+pub fn pilot_signing_projection_context(profile_revision? : String, registry_revision? : String) -> (ProtocolProfile, PrimitiveRegistry, CheckedProtocol, ProjectionContext) raise
+
 pub fn pilot_signing_session(profile_revision? : String, registry_revision? : String) -> BoundedSession
 
 pub fn project_roles(BoundedSession) -> RoleProjection raise ProjectionError
+
+pub fn proof_receipt_digest(@agentic_crypto_types.ProofReceipt) -> @agentic_crypto_types.Digest32
 
 pub fn sha256_bytes(Bytes) -> @agentic_crypto_types.Digest32
 
@@ -61,11 +67,11 @@ pub fn validate_terminal_use(CheckedProtocol, Array[Port]) -> Unit raise VocabEr
 
 pub fn verify_disclosure_boundary(Array[ScopedObservation], DisclosurePolicy) -> Bool
 
-pub fn verify_ears_projection(BoundedSession, EarsArtifact) -> ProjectionVerifyResult
+pub fn verify_ears_projection(BoundedSession, ProjectionContext, EarsArtifact) -> ProjectionVerifyResult
 
-pub fn verify_quint_projection(BoundedSession, QuintArtifact) -> ProjectionVerifyResult
+pub fn verify_quint_projection(BoundedSession, ProjectionContext, QuintArtifact) -> ProjectionVerifyResult
 
-pub fn verify_replacement_claim(ReplacementClaim, String, @agentic_crypto_types.Digest32, @agentic_crypto_types.Digest32, AdmittedContext, Array[AdmittedContext], Array[String], real_label? : String, ideal_label? : String) -> ReplacementVerdict
+pub fn verify_replacement_claim(ReplacementClaim, String, @agentic_crypto_types.Digest32, @agentic_crypto_types.Digest32, AdmittedContext, Array[AdmittedContext], Array[String], proof_policy? : VerifierProofPolicy?, real_label? : String, ideal_label? : String) -> ReplacementVerdict
 
 // Errors
 pub(all) suberror PilotError {
@@ -81,11 +87,13 @@ pub(all) suberror PilotError {
 pub(all) suberror ProjectionError {
   UnknownRole(String, String)
   UnknownGuard(String, String)
+  UnsupportedGuardPredicate(String, String)
   InvalidStepBound(Int32)
   UnguardedLoop(String, String, String)
   UninformedBranch(String, String, String, String)
   DuplicateClauseId(String)
   EmptySession(String)
+  RevisionBindingMismatch(String)
 }
 
 pub(all) suberror ProviderJournalError {
@@ -222,6 +230,8 @@ pub fn ClaimKind::label(Self) -> String
 pub(all) enum ClaimRejectionReason {
   MissingBinding(String)
   StaleEvidenceRecheckRequired(String)
+  IncompleteContextCoverage(String)
+  EvidenceBindingMismatch(String)
   BaseObservationDiverged(HistoryComparisonVerdict)
   DistinguishedByAdmittedContext(String, HistoryComparisonVerdict)
   MissingSimulatorRelation(String)
@@ -270,10 +280,11 @@ pub(all) struct CryptographicProofEvidence {
   proof_id : String
   assumptions : Array[String]
   bound : AdvantageBound
+  simulator_id : String?
+  privacy_premise : IdealPrivacyPremise?
   receipt : @agentic_crypto_types.ProofReceipt?
-  required_prelude : @agentic_crypto_types.ProofPrelude?
-  expected_candidate_digest : String?
 }
+pub fn CryptographicProofEvidence::digest(Self) -> @agentic_crypto_types.Digest32
 
 #derive(Eq, @debug.Debug)
 pub(all) struct DeclaredEffect {
@@ -315,6 +326,7 @@ pub(all) struct EarsClause {
   clause_id : String
   guard_id : String
   guard_predicate : String
+  guard_quint_expr : String
   requirement_text : String
   clause_digest : @agentic_crypto_types.Digest32
 }
@@ -374,6 +386,7 @@ pub(all) struct FunctionalEvidence {
   fragment_name : String
   passed : Bool
 }
+pub fn FunctionalEvidence::digest(Self) -> @agentic_crypto_types.Digest32
 
 #derive(Eq, @debug.Debug)
 pub(all) struct GlobalTransition {
@@ -398,6 +411,35 @@ pub(all) struct GuardDecl {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum GuardExpr {
+  GBoolLit(Bool)
+  GFlag(StateBoolField)
+  GStrEq(StateStrField, String)
+  GStepLt(Int32)
+  GStepLe(Int32)
+  GNot(GuardExpr)
+  GAnd(GuardExpr, GuardExpr)
+  GOr(GuardExpr, GuardExpr)
+}
+pub fn GuardExpr::eval(Self, GuardModelState) -> Bool
+pub fn GuardExpr::to_quint(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GuardModelState {
+  phase : String
+  nonce_reserved : Bool
+  nonce_spent : Bool
+  journal_has_nonce : Bool
+  journal_has_accepted : Bool
+  package_bound : Bool
+  request_bound : Bool
+  context_valid : Bool
+  mode : String
+  step_count : Int32
+}
+pub fn GuardModelState::default() -> Self
+
+#derive(Eq, @debug.Debug)
 pub(all) enum HistoryComparisonVerdict {
   JointlyEquivalent
   CorrelationOnlyDifference(Array[String], Int64, Int64, Int64, Int64)
@@ -417,6 +459,7 @@ pub(all) enum IdealPrivacyPremise {
   RegradedIdealPrivacy(String, String, AdvantageBound)
   ClosureConditionProof(String, String, String)
 }
+pub fn IdealPrivacyPremise::canonical_string(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) struct InitWitness {
@@ -659,11 +702,26 @@ pub fn PrimitiveRegistry::new(String) -> Self
 pub fn PrimitiveRegistry::register(Self, PrimitiveDecl) -> Unit
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ProjectionContext {
+  checked_protocol_id : String
+  checked_description_digest : @agentic_crypto_types.Digest32
+  profile_id : String
+  profile_revision : String
+  profile_digest : @agentic_crypto_types.Digest32
+  registry_revision : String
+  registry_digest : @agentic_crypto_types.Digest32
+}
+pub fn ProjectionContext::from_checked(CheckedProtocol, ProtocolProfile, PrimitiveRegistry) -> Self raise ProjectionError
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ProjectionVerifyResult {
   ValidProjection(@agentic_crypto_types.Digest32)
   StaleRevision(String, String)
   MissingClause(String)
-  DroppedGuard(String, String)
+  ExtraTransition(String)
+  WrongGuardBinding(String, String, String)
+  AlteredOrDroppedGuard(String, String)
+  MalformedArtifact(String)
 }
 
 pub struct ProtocolInterpretation {
@@ -782,10 +840,14 @@ pub(all) struct ResolvedEffect {
 #derive(Eq, @debug.Debug)
 pub(all) struct RevisionBinding {
   session_id : String
+  checked_protocol_id : String
   profile_id : String
   profile_revision : String
   registry_revision : String
   description_digest : @agentic_crypto_types.Digest32
+  checked_description_digest : @agentic_crypto_types.Digest32
+  profile_digest : @agentic_crypto_types.Digest32
+  registry_digest : @agentic_crypto_types.Digest32
   artifact_revision_digest : @agentic_crypto_types.Digest32
   clause_ids : Array[String]
   guard_digests : Array[(String, String, String)]
@@ -868,6 +930,12 @@ pub(all) enum SerialReferenceCheck {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum SerialReferenceOutcome {
+  SerialCommitted(StateView, SemValue, Array[(String, SemValue)])
+  SerialRejected(StateView, String)
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct SimulatorRelation {
   simulator_id : String
   resource_boundary : String
@@ -878,6 +946,26 @@ pub(all) struct SimulatorRelation {
   world1_simulator_id : String
   established : Bool
 }
+pub fn SimulatorRelation::canonical_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StateBoolField {
+  NonceReserved
+  NonceSpent
+  JournalHasNonce
+  JournalHasAccepted
+  PackageBound
+  RequestBound
+  ContextValid
+}
+pub fn StateBoolField::quint_name(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StateStrField {
+  Phase
+  Mode
+}
+pub fn StateStrField::quint_name(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) struct StateView {
@@ -914,6 +1002,7 @@ pub(all) struct TerminalPath {
   consumed_authorities : Array[String]
   retired_authorities : Array[String]
   transferred_authorities : Array[String]
+  minted_authorities : Array[String]
 }
 
 pub struct TraceModel {
@@ -957,6 +1046,13 @@ pub(all) enum UsePolicy {
   OneUse
 }
 pub fn UsePolicy::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VerifierProofPolicy {
+  required_prelude : @agentic_crypto_types.ProofPrelude
+  expected_candidate_digest : String
+  expected_goal_ids : Array[String]
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WeightedHistory {

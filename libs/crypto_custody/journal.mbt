@@ -1,6 +1,93 @@
-// Durable Post-Dispatch RequestIdentity Journal & Nonce/Epoch Ledger
-// Covers SCR-022 (request binding, restart persistence, automatic redispatch refusal)
-// and SCR-035 (unresolved outcome preservation across restart, physical key nonce history).
+// Durable Post-Dispatch RequestIdentity Journal, Framed Integrity Snapshots,
+// Mandatory DurableJournalSink Trait, and Canonical Nonce Ledger.
+// Covers SCR-015, SCR-022, SCR-035, and RB-17 remediation.
+
+///|
+/// Mandatory durable storage sink invoked fail-closed on every custody journal
+/// transition (immediately after `record_pending` BEFORE executing any secret
+/// operation, and again after recording the outcome) (`RB-17`, `SCR-015`, `SCR-035`).
+#warnings("-result_error_return")
+pub(open) trait DurableJournalSink {
+  persist_snapshot(Self, Bytes, UInt64) -> Result[Unit, CustodyError]
+  high_water_sequence(Self) -> UInt64
+  latest_snapshot(Self) -> Bytes?
+}
+
+///|
+/// Reference portable in-memory `DurableJournalSink` enforcing strictly monotonic
+/// high-water sequence numbers for deterministic multi-target testing and simulation.
+/// Production native hosts supply an fsynced WAL/SQLite/HSM-NV implementation of
+/// `DurableJournalSink`.
+pub struct MemoryJournalSink {
+  priv mut high_water : UInt64
+  priv mut latest : Bytes?
+  priv mut persist_calls : Int
+}
+
+///|
+pub fn MemoryJournalSink::new() -> MemoryJournalSink {
+  { high_water: 0UL, latest: None, persist_calls: 0 }
+}
+
+///|
+pub fn MemoryJournalSink::persist_count(self : MemoryJournalSink) -> Int {
+  self.persist_calls
+}
+
+///|
+pub fn MemoryJournalSink::high_water_sequence(
+  self : MemoryJournalSink,
+) -> UInt64 {
+  self.high_water
+}
+
+///|
+pub fn MemoryJournalSink::latest_snapshot(self : MemoryJournalSink) -> Bytes? {
+  self.latest
+}
+
+///|
+#warnings("-result_error_return")
+pub impl DurableJournalSink for MemoryJournalSink with persist_snapshot(
+  self,
+  snapshot_bytes,
+  sequence,
+) {
+  if snapshot_bytes.length() == 0 {
+    return Err(
+      CustodyRejected(
+        code=@crypto_types.InvalidEncoding,
+        key_id="",
+        request_id="",
+        reason="empty_snapshot_bytes_rejected",
+      ),
+    )
+  }
+  if sequence < self.high_water {
+    return Err(
+      CustodyRejected(
+        code=@crypto_types.StaleTicket,
+        key_id="",
+        request_id="",
+        reason="sink_sequence_rollback_rejected",
+      ),
+    )
+  }
+  self.high_water = sequence
+  self.latest = Some(snapshot_bytes)
+  self.persist_calls = self.persist_calls + 1
+  Ok(())
+}
+
+///|
+pub impl DurableJournalSink for MemoryJournalSink with high_water_sequence(self) {
+  self.high_water
+}
+
+///|
+pub impl DurableJournalSink for MemoryJournalSink with latest_snapshot(self) {
+  self.latest
+}
 
 ///|
 #derive(Eq, Debug)
@@ -55,16 +142,21 @@ pub struct CustodyJournal {
   priv entries : Array[JournalRecord]
   priv reserved_nonces : Array[ReservedNonceRecord]
   priv key_meta : Array[PersistedKeyMeta]
-  priv mut journal_seq : Int64
+  priv mut journal_seq : UInt64
 }
 
 ///|
 pub fn CustodyJournal::new() -> CustodyJournal {
-  { entries: [], reserved_nonces: [], key_meta: [], journal_seq: 0L }
+  { entries: [], reserved_nonces: [], key_meta: [], journal_seq: 0UL }
 }
 
 ///|
 pub fn CustodyJournal::seq(self : CustodyJournal) -> Int64 {
+  self.journal_seq.reinterpret_as_int64()
+}
+
+///|
+pub fn CustodyJournal::sequence_u64(self : CustodyJournal) -> UInt64 {
   self.journal_seq
 }
 
@@ -81,6 +173,36 @@ pub fn CustodyJournal::reserved_nonce_count(self : CustodyJournal) -> Int {
 ///|
 pub fn CustodyJournal::entries(self : CustodyJournal) -> Array[JournalRecord] {
   self.entries.copy()
+}
+
+///|
+fn CustodyJournal::clone_state(self : CustodyJournal) -> CustodyJournal {
+  {
+    entries: self.entries.copy(),
+    reserved_nonces: self.reserved_nonces.copy(),
+    key_meta: self.key_meta.copy(),
+    journal_seq: self.journal_seq,
+  }
+}
+
+///|
+fn CustodyJournal::restore_state(
+  self : CustodyJournal,
+  saved : CustodyJournal,
+) -> Unit {
+  self.entries.clear()
+  for e in saved.entries {
+    self.entries.push(e)
+  }
+  self.reserved_nonces.clear()
+  for n in saved.reserved_nonces {
+    self.reserved_nonces.push(n)
+  }
+  self.key_meta.clear()
+  for m in saved.key_meta {
+    self.key_meta.push(m)
+  }
+  self.journal_seq = saved.journal_seq
 }
 
 ///|
@@ -131,12 +253,12 @@ pub fn CustodyJournal::upsert_key_meta(
         current_epoch: merged_epoch,
         revoked: merged_revoked,
       }
-      self.journal_seq = self.journal_seq + 1L
+      self.journal_seq = self.journal_seq + 1UL
       return
     }
   }
   self.key_meta.push({ key_id, physical_key_hex, current_epoch, revoked })
-  self.journal_seq = self.journal_seq + 1L
+  self.journal_seq = self.journal_seq + 1UL
 }
 
 ///|
@@ -169,15 +291,16 @@ pub fn CustodyJournal::unresolved_count(self : CustodyJournal) -> Int {
 }
 
 ///|
-/// Checks whether a nonce is already reserved under either the logical key ID
-/// OR the physical key fingerprint (survives key reimport and restart).
+/// Checks whether a canonicalized nonce is already reserved under either the logical key ID
+/// OR the physical key fingerprint (survives key reimport, case changes, and restart).
 pub fn CustodyJournal::is_nonce_reserved(
   self : CustodyJournal,
   physical_key_hex : String,
   nonce : @crypto_types.NonceIdentity,
-) -> Bool {
+) -> Bool raise CustodyError {
+  let canon_hex = canonicalize_nonce_hex(nonce.nonce_hex)
   for rec in self.reserved_nonces {
-    if rec.nonce_hex == nonce.nonce_hex {
+    if rec.nonce_hex == canon_hex {
       if rec.key_id == nonce.key_id && rec.key_epoch == nonce.key_epoch {
         return true
       }
@@ -221,7 +344,7 @@ pub fn CustodyJournal::promote_pending_to_unresolved(
     }
   }
   if promoted > 0 {
-    self.journal_seq = self.journal_seq + 1L
+    self.journal_seq = self.journal_seq + 1UL
   }
   promoted
 }
@@ -232,16 +355,10 @@ fn CustodyJournal::reserve_nonce(
   physical_key_hex : String,
   nonce : @crypto_types.NonceIdentity,
   request_id : String,
-) -> Unit raise CustodyError {
-  if nonce.nonce_hex.length() == 0 || contains_wire_delimiter(nonce.nonce_hex) {
-    raise CustodyRejected(
-      code=@crypto_types.InvalidEncoding,
-      key_id=nonce.key_id,
-      request_id~,
-      reason="invalid_nonce_hex",
-    )
-  }
-  if self.is_nonce_reserved(physical_key_hex, nonce) {
+) -> @crypto_types.NonceIdentity raise CustodyError {
+  let canon_hex = canonicalize_nonce_hex(nonce.nonce_hex)
+  let canon_nonce : @crypto_types.NonceIdentity = { ..nonce, nonce_hex: canon_hex }
+  if self.is_nonce_reserved(physical_key_hex, canon_nonce) {
     raise CustodyRejected(
       code=@crypto_types.NonceAlreadyReserved,
       key_id=nonce.key_id,
@@ -253,15 +370,16 @@ fn CustodyJournal::reserve_nonce(
     key_id: nonce.key_id,
     physical_key_hex,
     key_epoch: nonce.key_epoch,
-    nonce_hex: nonce.nonce_hex,
+    nonce_hex: canon_hex,
     request_id,
   })
-  self.journal_seq = self.journal_seq + 1L
+  self.journal_seq = self.journal_seq + 1UL
+  canon_nonce
 }
 
 ///|
 /// Records a pre-dispatch `Pending` journal entry and atomically checks request ID binding
-/// and nonce uniqueness. Refuses automatic redispatch on any existing `Unresolved` entry.
+/// and canonical nonce uniqueness. Refuses automatic redispatch on any existing `Unresolved` entry.
 pub fn CustodyJournal::record_pending(
   self : CustodyJournal,
   identity : @crypto_types.RequestIdentity,
@@ -327,22 +445,22 @@ pub fn CustodyJournal::record_pending(
     None => ()
   }
 
-  match nonce {
-    Some(n) => self.reserve_nonce(physical_key_hex, n, identity.request_id)
-    None => ()
+  let stored_nonce : @crypto_types.NonceIdentity? = match nonce {
+    Some(n) => Some(self.reserve_nonce(physical_key_hex, n, identity.request_id))
+    None => None
   }
 
   self.entries.push({
     identity,
     op,
-    nonce,
+    nonce: stored_nonce,
     physical_key_hex,
     outcome: @crypto_types.Pending,
     holder_epoch,
     provider_id,
     dispatched: false,
   })
-  self.journal_seq = self.journal_seq + 1L
+  self.journal_seq = self.journal_seq + 1UL
 }
 
 ///|
@@ -361,7 +479,7 @@ fn CustodyJournal::update_entry(
         dispatched: cur.dispatched || dispatched,
       }
       self.entries[i] = updated
-      self.journal_seq = self.journal_seq + 1L
+      self.journal_seq = self.journal_seq + 1UL
       return updated
     }
   }
@@ -552,6 +670,7 @@ fn parse_int64_strict(s : String) -> Int64? {
   }
   let mut neg = false
   let mut started = false
+  let mut digits = 0
   let mut acc : Int64 = 0L
   for ch in s {
     if !started && ch == '-' {
@@ -573,7 +692,11 @@ fn parse_int64_strict(s : String) -> Int64? {
       '9' => 9L
       _ => return None
     }
+    digits = digits + 1
     acc = acc * 10L + digit
+  }
+  if digits == 0 {
+    return None
   }
   if neg {
     Some(-acc)
@@ -583,90 +706,176 @@ fn parse_int64_strict(s : String) -> Int64? {
 }
 
 ///|
-/// Serializes the durable journal to a canonical zero-secret restart snapshot.
-/// Contains only request identities, physical key fingerprints, nonce reservations,
-/// key epoch/revocation metadata, and outcome records — never secret key bytes.
-pub fn CustodyJournal::serialize(self : CustodyJournal) -> String {
-  let sb = StringBuilder(capacity=256)
-  sb.write_string("SELUNE_CUSTODY_JOURNAL_V1|")
-  sb.write_string(self.journal_seq.to_string())
-  sb.write_char('\n')
-  for meta in self.key_meta {
-    sb.write_string("KEY|")
-    sb.write_string(sanitize_wire_field(meta.key_id))
-    sb.write_char('|')
-    sb.write_string(meta.physical_key_hex)
-    sb.write_char('|')
-    sb.write_string(meta.current_epoch.to_string())
-    sb.write_char('|')
-    sb.write_string(if meta.revoked { "1" } else { "0" })
-    sb.write_char('\n')
+fn parse_uint64_strict(s : String) -> UInt64? {
+  if s.length() == 0 {
+    return None
   }
-  for nr in self.reserved_nonces {
-    sb.write_string("NONCE|")
-    sb.write_string(sanitize_wire_field(nr.key_id))
-    sb.write_char('|')
-    sb.write_string(nr.physical_key_hex)
-    sb.write_char('|')
-    sb.write_string(nr.key_epoch.to_string())
-    sb.write_char('|')
-    sb.write_string(sanitize_wire_field(nr.nonce_hex))
-    sb.write_char('|')
-    sb.write_string(sanitize_wire_field(nr.request_id))
-    sb.write_char('\n')
-  }
-  for e in self.entries {
-    sb.write_string("REQ|")
-    sb.write_string(sanitize_wire_field(e.identity.request_id))
-    sb.write_char('|')
-    sb.write_string(e.identity.intent_digest.to_hex())
-    sb.write_char('|')
-    sb.write_string(sanitize_wire_field(e.identity.key_id))
-    sb.write_char('|')
-    sb.write_string(e.identity.key_epoch.to_string())
-    sb.write_char('|')
-    sb.write_string(op_to_wire(e.op))
-    sb.write_char('|')
-    match e.nonce {
-      Some(n) => sb.write_string(sanitize_wire_field(n.nonce_hex))
-      None => sb.write_string("-")
+  let mut acc : UInt64 = 0UL
+  let max_div10 : UInt64 = 1844674407370955161UL
+  let max_mod10 : UInt64 = 5UL
+  for ch in s {
+    let digit : UInt64 = match ch {
+      '0' => 0UL
+      '1' => 1UL
+      '2' => 2UL
+      '3' => 3UL
+      '4' => 4UL
+      '5' => 5UL
+      '6' => 6UL
+      '7' => 7UL
+      '8' => 8UL
+      '9' => 9UL
+      _ => return None
     }
-    sb.write_char('|')
-    sb.write_string(e.physical_key_hex)
-    sb.write_char('|')
-    sb.write_string(e.holder_epoch.to_string())
-    sb.write_char('|')
-    sb.write_string(sanitize_wire_field(e.provider_id))
-    sb.write_char('|')
-    sb.write_string(if e.dispatched { "1" } else { "0" })
-    sb.write_char('|')
-    match e.outcome {
-      @crypto_types.Pending => sb.write_string("PENDING|")
-      @crypto_types.Resolved(d) => {
-        sb.write_string("RESOLVED|")
-        sb.write_string(d.to_hex())
-      }
-      @crypto_types.Rejected(code) => {
-        sb.write_string("REJECTED|")
-        sb.write_string(code.code().to_string())
-      }
-      @crypto_types.Unresolved(reason) => {
-        sb.write_string("UNRESOLVED|")
-        sb.write_string(sanitize_wire_field(reason))
-      }
+    if acc > max_div10 || (acc == max_div10 && digit > max_mod10) {
+      return None
     }
-    sb.write_char('\n')
+    acc = acc * 10UL + digit
   }
-  sb.to_string()
+  Some(acc)
 }
 
 ///|
-/// Restores a durable journal from a persisted restart snapshot with strict validation.
-pub fn CustodyJournal::deserialize(
-  raw : String,
+/// Serializes the durable journal into a framed, checksummed, zero-secret snapshot (`RB-17`).
+/// Format:
+/// - Magic header + version (`2`) + monotonic sequence + exact counts (`key`, `nonce`, `req`, `total`)
+/// - Body records (`KEY`, `NONCE`, `REQ`)
+/// - `SHA256|<hex>` digest over header + body
+/// - Explicit `END_SELUNE_CUSTODY_JOURNAL_V2|<total>|<seq>` marker
+pub fn CustodyJournal::export_framed_text(self : CustodyJournal) -> String {
+  let key_count = self.key_meta.length()
+  let nonce_count = self.reserved_nonces.length()
+  let req_count = self.entries.length()
+  let total_entries = key_count + nonce_count + req_count
+
+  let body = StringBuilder(capacity=256)
+  body.write_string("SELUNE_CUSTODY_JOURNAL_V2|2|")
+  body.write_string(self.journal_seq.to_string())
+  body.write_char('|')
+  body.write_string(key_count.to_string())
+  body.write_char('|')
+  body.write_string(nonce_count.to_string())
+  body.write_char('|')
+  body.write_string(req_count.to_string())
+  body.write_char('|')
+  body.write_string(total_entries.to_string())
+  body.write_char('\n')
+  for meta in self.key_meta {
+    body.write_string("KEY|")
+    body.write_string(sanitize_wire_field(meta.key_id))
+    body.write_char('|')
+    body.write_string(meta.physical_key_hex)
+    body.write_char('|')
+    body.write_string(meta.current_epoch.to_string())
+    body.write_char('|')
+    body.write_string(if meta.revoked { "1" } else { "0" })
+    body.write_char('\n')
+  }
+  for nr in self.reserved_nonces {
+    body.write_string("NONCE|")
+    body.write_string(sanitize_wire_field(nr.key_id))
+    body.write_char('|')
+    body.write_string(nr.physical_key_hex)
+    body.write_char('|')
+    body.write_string(nr.key_epoch.to_string())
+    body.write_char('|')
+    body.write_string(nr.nonce_hex)
+    body.write_char('|')
+    body.write_string(sanitize_wire_field(nr.request_id))
+    body.write_char('\n')
+  }
+  for e in self.entries {
+    body.write_string("REQ|")
+    body.write_string(sanitize_wire_field(e.identity.request_id))
+    body.write_char('|')
+    body.write_string(e.identity.intent_digest.to_hex())
+    body.write_char('|')
+    body.write_string(sanitize_wire_field(e.identity.key_id))
+    body.write_char('|')
+    body.write_string(e.identity.key_epoch.to_string())
+    body.write_char('|')
+    body.write_string(op_to_wire(e.op))
+    body.write_char('|')
+    match e.nonce {
+      Some(n) => body.write_string(n.nonce_hex)
+      None => body.write_string("-")
+    }
+    body.write_char('|')
+    body.write_string(e.physical_key_hex)
+    body.write_char('|')
+    body.write_string(e.holder_epoch.to_string())
+    body.write_char('|')
+    body.write_string(sanitize_wire_field(e.provider_id))
+    body.write_char('|')
+    body.write_string(if e.dispatched { "1" } else { "0" })
+    body.write_char('|')
+    match e.outcome {
+      @crypto_types.Pending => body.write_string("PENDING|")
+      @crypto_types.Resolved(d) => {
+        body.write_string("RESOLVED|")
+        body.write_string(d.to_hex())
+      }
+      @crypto_types.Rejected(code) => {
+        body.write_string("REJECTED|")
+        body.write_string(code.code().to_string())
+      }
+      @crypto_types.Unresolved(reason) => {
+        body.write_string("UNRESOLVED|")
+        body.write_string(sanitize_wire_field(reason))
+      }
+    }
+    body.write_char('\n')
+  }
+
+  let body_str = body.to_string()
+  let checksum = sha256_digest32(@utf8.encode(body_str)).to_hex()
+  let framed = StringBuilder(capacity=body_str.length() + 128)
+  framed.write_string(body_str)
+  framed.write_string("SHA256|")
+  framed.write_string(checksum)
+  framed.write_char('\n')
+  framed.write_string("END_SELUNE_CUSTODY_JOURNAL_V2|")
+  framed.write_string(total_entries.to_string())
+  framed.write_char('|')
+  framed.write_string(self.journal_seq.to_string())
+  framed.write_char('\n')
+  framed.to_string()
+}
+
+///|
+pub fn CustodyJournal::export_framed_bytes(self : CustodyJournal) -> Bytes {
+  @utf8.encode(self.export_framed_text())
+}
+
+///|
+/// Restores a framed, checksummed journal snapshot (`RB-17`).
+/// Verifies magic header, version, monotonic sequence >= `min_high_water_seq`,
+/// SHA-256 checksum over header+body, explicit END marker, exact record counts,
+/// zero duplicate keys/nonces/requests, and canonical nonce hex formatting.
+pub fn CustodyJournal::import_framed_bytes(
+  raw : Bytes,
+  min_high_water_seq? : UInt64 = 0UL,
 ) -> CustodyJournal raise CustodyError {
-  let lines = split_by_char(raw, '\n')
-  if lines.is_empty() {
+  let decoded = try {
+    @utf8.decode(raw)
+  } catch {
+    _ =>
+      raise CustodyRejected(
+        code=@crypto_types.InvalidEncoding,
+        key_id="",
+        request_id="",
+        reason="journal_snapshot_invalid_utf8",
+      )
+  }
+  CustodyJournal::import_framed_text(decoded, min_high_water_seq~)
+}
+
+///|
+pub fn CustodyJournal::import_framed_text(
+  raw : String,
+  min_high_water_seq? : UInt64 = 0UL,
+) -> CustodyJournal raise CustodyError {
+  if raw.length() == 0 {
     raise CustodyRejected(
       code=@crypto_types.InvalidEncoding,
       key_id="",
@@ -674,18 +883,46 @@ pub fn CustodyJournal::deserialize(
       reason="empty_journal_snapshot",
     )
   }
-  let hdr = split_by_char(lines[0], '|')
-  if hdr.length() != 2 || hdr[0] != "SELUNE_CUSTODY_JOURNAL_V1" {
+  let raw_lines = split_by_char(raw, '\n')
+  // Trim exactly one trailing empty element caused by final '\n'; reject extra trailing data
+  let lines : Array[String] = []
+  let last_idx = raw_lines.length() - 1
+  for i = 0; i < raw_lines.length(); i = i + 1 {
+    if i == last_idx && raw_lines[i].length() == 0 {
+      continue
+    }
+    if raw_lines[i].length() == 0 {
+      raise CustodyRejected(
+        code=@crypto_types.InvalidEncoding,
+        key_id="",
+        request_id="",
+        reason="unexpected_blank_line_in_journal_snapshot",
+      )
+    }
+    lines.push(raw_lines[i])
+  }
+  // Minimum framed snapshot has header + SHA256 + END = 3 lines
+  if lines.length() < 3 {
     raise CustodyRejected(
       code=@crypto_types.InvalidEncoding,
       key_id="",
       request_id="",
-      reason="invalid_journal_header",
+      reason="truncated_journal_snapshot",
     )
   }
-  let seq = match parse_int64_strict(hdr[1]) {
-    Some(v) if v >= 0L => v
-    _ =>
+
+  let hdr = split_by_char(lines[0], '|')
+  if hdr.length() != 7 || hdr[0] != "SELUNE_CUSTODY_JOURNAL_V2" || hdr[1] != "2" {
+    raise CustodyRejected(
+      code=@crypto_types.InvalidEncoding,
+      key_id="",
+      request_id="",
+      reason="invalid_journal_header_or_version",
+    )
+  }
+  let seq = match parse_uint64_strict(hdr[2]) {
+    Some(v) => v
+    None =>
       raise CustodyRejected(
         code=@crypto_types.InvalidEncoding,
         key_id="",
@@ -693,16 +930,161 @@ pub fn CustodyJournal::deserialize(
         reason="invalid_journal_seq",
       )
   }
+  if seq < min_high_water_seq {
+    raise CustodyRejected(
+      code=@crypto_types.StaleTicket,
+      key_id="",
+      request_id="",
+      reason="snapshot_sequence_below_high_water_mark",
+    )
+  }
+  let expected_keys = match parse_int64_strict(hdr[3]) {
+    Some(v) if v >= 0L => v.to_int()
+    _ =>
+      raise CustodyRejected(
+        code=@crypto_types.InvalidEncoding,
+        key_id="",
+        request_id="",
+        reason="invalid_header_key_count",
+      )
+  }
+  let expected_nonces = match parse_int64_strict(hdr[4]) {
+    Some(v) if v >= 0L => v.to_int()
+    _ =>
+      raise CustodyRejected(
+        code=@crypto_types.InvalidEncoding,
+        key_id="",
+        request_id="",
+        reason="invalid_header_nonce_count",
+      )
+  }
+  let expected_reqs = match parse_int64_strict(hdr[5]) {
+    Some(v) if v >= 0L => v.to_int()
+    _ =>
+      raise CustodyRejected(
+        code=@crypto_types.InvalidEncoding,
+        key_id="",
+        request_id="",
+        reason="invalid_header_req_count",
+      )
+  }
+  let expected_total = match parse_int64_strict(hdr[6]) {
+    Some(v) if v >= 0L => v.to_int()
+    _ =>
+      raise CustodyRejected(
+        code=@crypto_types.InvalidEncoding,
+        key_id="",
+        request_id="",
+        reason="invalid_header_total_count",
+      )
+  }
+  if expected_keys + expected_nonces + expected_reqs != expected_total {
+    raise CustodyRejected(
+      code=@crypto_types.InvalidEncoding,
+      key_id="",
+      request_id="",
+      reason="header_entry_count_inconsistent",
+    )
+  }
+
+  let end_line_idx = lines.length() - 1
+  let sha_line_idx = lines.length() - 2
+  let end_parts = split_by_char(lines[end_line_idx], '|')
+  if end_parts.length() != 3 ||
+    end_parts[0] != "END_SELUNE_CUSTODY_JOURNAL_V2" {
+    raise CustodyRejected(
+      code=@crypto_types.InvalidEncoding,
+      key_id="",
+      request_id="",
+      reason="missing_or_malformed_journal_end_marker",
+    )
+  }
+  let end_total = match parse_int64_strict(end_parts[1]) {
+    Some(v) if v >= 0L => v.to_int()
+    _ =>
+      raise CustodyRejected(
+        code=@crypto_types.InvalidEncoding,
+        key_id="",
+        request_id="",
+        reason="invalid_end_marker_count",
+      )
+  }
+  let end_seq = match parse_uint64_strict(end_parts[2]) {
+    Some(v) => v
+    None =>
+      raise CustodyRejected(
+        code=@crypto_types.InvalidEncoding,
+        key_id="",
+        request_id="",
+        reason="invalid_end_marker_seq",
+      )
+  }
+  if end_total != expected_total || end_seq != seq {
+    raise CustodyRejected(
+      code=@crypto_types.InvalidEncoding,
+      key_id="",
+      request_id="",
+      reason="end_marker_mismatch",
+    )
+  }
+
+  let sha_parts = split_by_char(lines[sha_line_idx], '|')
+  if sha_parts.length() != 2 || sha_parts[0] != "SHA256" {
+    raise CustodyRejected(
+      code=@crypto_types.InvalidEncoding,
+      key_id="",
+      request_id="",
+      reason="missing_or_malformed_journal_checksum",
+    )
+  }
+  let declared_digest = match digest32_from_hex(sha_parts[1]) {
+    Some(d) => d
+    None =>
+      raise CustodyRejected(
+        code=@crypto_types.InvalidEncoding,
+        key_id="",
+        request_id="",
+        reason="invalid_journal_checksum_hex",
+      )
+  }
+
+  // Reconstruct canonical header + body and verify SHA-256 checksum in constant time
+  let body_buf = StringBuilder(capacity=raw.length())
+  for i = 0; i < sha_line_idx; i = i + 1 {
+    body_buf.write_string(lines[i])
+    body_buf.write_char('\n')
+  }
+  let computed_digest = sha256_digest32(@utf8.encode(body_buf.to_string()))
+  if computed_digest != declared_digest {
+    raise CustodyRejected(
+      code=@crypto_types.InvalidProof,
+      key_id="",
+      request_id="",
+      reason="journal_snapshot_checksum_mismatch",
+    )
+  }
+
+  let body_record_count = sha_line_idx - 1
+  if body_record_count != expected_total {
+    raise CustodyRejected(
+      code=@crypto_types.InvalidEncoding,
+      key_id="",
+      request_id="",
+      reason="journal_snapshot_record_count_mismatch",
+    )
+  }
+
   let j = CustodyJournal::new()
   j.journal_seq = seq
-  for i = 1; i < lines.length(); i = i + 1 {
-    let line = lines[i]
-    if line.length() == 0 {
-      continue
-    }
-    let parts = split_by_char(line, '|')
+  for i = 1; i < sha_line_idx; i = i + 1 {
+    let parts = split_by_char(lines[i], '|')
     if parts.is_empty() {
-      continue
+      raise CustodyRejected(
+        code=@crypto_types.InvalidEncoding,
+        key_id="",
+        request_id="",
+        reason="empty_journal_record",
+      )
     }
     match parts[0] {
       "KEY" => {
@@ -714,9 +1096,25 @@ pub fn CustodyJournal::deserialize(
             reason="malformed_key_meta_record",
           )
         }
+        if j.lookup_key_meta(parts[1]) is Some(_) {
+          raise CustodyRejected(
+            code=@crypto_types.ConflictDetected,
+            key_id=parts[1],
+            request_id="",
+            reason="duplicate_key_meta_in_snapshot",
+          )
+        }
+        if digest32_from_hex(parts[2]) is None {
+          raise CustodyRejected(
+            code=@crypto_types.InvalidEncoding,
+            key_id=parts[1],
+            request_id="",
+            reason="invalid_physical_key_hex",
+          )
+        }
         let ep = match parse_int64_strict(parts[3]) {
-          Some(v) => v
-          None =>
+          Some(v) if v > 0L => v
+          _ =>
             raise CustodyRejected(
               code=@crypto_types.InvalidEncoding,
               key_id=parts[1],
@@ -751,9 +1149,17 @@ pub fn CustodyJournal::deserialize(
             reason="malformed_nonce_record",
           )
         }
+        if digest32_from_hex(parts[2]) is None {
+          raise CustodyRejected(
+            code=@crypto_types.InvalidEncoding,
+            key_id=parts[1],
+            request_id=parts[5],
+            reason="invalid_nonce_physical_key_hex",
+          )
+        }
         let ep = match parse_int64_strict(parts[3]) {
-          Some(v) => v
-          None =>
+          Some(v) if v > 0L => v
+          _ =>
             raise CustodyRejected(
               code=@crypto_types.InvalidEncoding,
               key_id=parts[1],
@@ -761,11 +1167,25 @@ pub fn CustodyJournal::deserialize(
               reason="invalid_nonce_epoch",
             )
         }
+        let canon_hex = canonicalize_nonce_hex(parts[4])
+        let candidate : @crypto_types.NonceIdentity = {
+          key_id: parts[1],
+          key_epoch: ep,
+          nonce_hex: canon_hex,
+        }
+        if j.is_nonce_reserved(parts[2], candidate) {
+          raise CustodyRejected(
+            code=@crypto_types.ConflictDetected,
+            key_id=parts[1],
+            request_id=parts[5],
+            reason="duplicate_nonce_in_snapshot",
+          )
+        }
         j.reserved_nonces.push({
           key_id: parts[1],
           physical_key_hex: parts[2],
           key_epoch: ep,
-          nonce_hex: parts[4],
+          nonce_hex: canon_hex,
           request_id: parts[5],
         })
       }
@@ -779,6 +1199,14 @@ pub fn CustodyJournal::deserialize(
           )
         }
         let req_id = parts[1]
+        if j.lookup_request(req_id) is Some(_) {
+          raise CustodyRejected(
+            code=@crypto_types.ConflictDetected,
+            key_id=parts[3],
+            request_id=req_id,
+            reason="duplicate_request_id_in_snapshot",
+          )
+        }
         let intent = match digest32_from_hex(parts[2]) {
           Some(d) => d
           None =>
@@ -791,8 +1219,8 @@ pub fn CustodyJournal::deserialize(
         }
         let key_id = parts[3]
         let key_epoch = match parse_int64_strict(parts[4]) {
-          Some(v) => v
-          None =>
+          Some(v) if v > 0L => v
+          _ =>
             raise CustodyRejected(
               code=@crypto_types.InvalidEncoding,
               key_id~,
@@ -813,9 +1241,18 @@ pub fn CustodyJournal::deserialize(
         let nonce : @crypto_types.NonceIdentity? = if parts[6] == "-" {
           None
         } else {
-          Some({ key_id, key_epoch, nonce_hex: parts[6] })
+          let canon_hex = canonicalize_nonce_hex(parts[6])
+          Some({ key_id, key_epoch, nonce_hex: canon_hex })
         }
         let physical_key_hex = parts[7]
+        if digest32_from_hex(physical_key_hex) is None {
+          raise CustodyRejected(
+            code=@crypto_types.InvalidEncoding,
+            key_id~,
+            request_id=req_id,
+            reason="invalid_req_physical_key_hex",
+          )
+        }
         let holder_epoch = match parse_int64_strict(parts[8]) {
           Some(v) => v
           None =>
@@ -906,6 +1343,17 @@ pub fn CustodyJournal::deserialize(
           reason="unknown_journal_record_tag",
         )
     }
+  }
+
+  if j.key_meta.length() != expected_keys ||
+    j.reserved_nonces.length() != expected_nonces ||
+    j.entries.length() != expected_reqs {
+    raise CustodyRejected(
+      code=@crypto_types.InvalidEncoding,
+      key_id="",
+      request_id="",
+      reason="journal_snapshot_typed_count_mismatch",
+    )
   }
   j
 }

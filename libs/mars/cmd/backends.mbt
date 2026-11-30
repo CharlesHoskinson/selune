@@ -3092,93 +3092,10 @@ fn find_enclosing_moon_mod(start_dir : String) -> String? {
 }
 
 ///|
-fn parse_moon_prove_goals(log : String) -> Int {
-  let mut best = 0
-  for raw_line in split_lines_lf(log) {
-    let line = trim_str(raw_line)
-    if !line.contains("goals proved") && !line.contains("goal proved") {
-      continue
-    }
-    let mut i = 0
-    let n = line.length()
-    while i < n {
-      let c = line.code_unit_at(i).to_int()
-      if c >= 48 && c <= 57 {
-        let mut val = 0
-        while i < n {
-          let d = line.code_unit_at(i).to_int()
-          if d >= 48 && d <= 57 {
-            val = val * 10 + (d - 48)
-            i = i + 1
-          } else {
-            break
-          }
-        }
-        let rest = trim_str(line[i:].to_owned())
-        if rest.has_prefix("goals proved") || rest.has_prefix("goal proved") {
-          best = val
-        }
-      } else {
-        i = i + 1
-      }
-    }
-  }
-  best
-}
-
-///|
-fn run_moon_prove_pkg(
-  moon_exe : String,
-  mod_root : String,
-  rel_pkg : String,
-) -> (String, Int, String) {
-  let cmd : Array[String] = [moon_exe, "prove", "--deny-warn"]
-  if rel_pkg.length() > 0 && rel_pkg != "." {
-    cmd.push(rel_pkg)
-  }
-  let (rc, out_b, err_s) = run_capture(cmd, mod_root, [])
-  let out_s = bytes_to_string_lossy(out_b)
-  let combined = if err_s.length() > 0 { out_s + "\n" + err_s } else { out_s }
-  let goals = parse_moon_prove_goals(combined)
-  let has_fail_marker = combined.contains("Failed:") ||
-    combined.contains("failed:") ||
-    combined.contains("Unproved") ||
-    combined.contains("unproved") ||
-    combined.contains("Unknown:") ||
-    combined.contains("0 of ")
-  let has_timeout = combined.contains("Timeout") || combined.contains("timeout")
-  let detail_raw = trim_str(combined)
-  let detail = if detail_raw.length() > 280 {
-    detail_raw[detail_raw.length() - 280:].to_owned()
-  } else {
-    detail_raw
-  }
-  if rc == 127 {
-    ("tool-error", 0, "moon executable failed to launch")
-  } else if rc != 0 {
-    if has_timeout {
-      ("timeout", goals, detail)
-    } else if combined.contains("disproved") || combined.contains("counterexample") {
-      ("counterexample", goals, detail)
-    } else {
-      ("failed", goals, detail)
-    }
-  } else if has_timeout {
-    ("timeout", goals, detail)
-  } else if has_fail_marker {
-    ("failed", goals, detail)
-  } else if goals > 0 && combined.contains("Succeeded:") {
-    ("proved", goals, detail)
-  } else {
-    ("unknown", goals, detail)
-  }
-}
-
-///|
 /// Execute live `moon prove` verification for every block carrying `x-moonprove.status`
-/// and `x-moonprove.target`, checking that the target file/symbol exists and that the
-/// declared status matches the live `moon prove` result (failing if `proved` is claimed
-/// when `moon prove` fails or leaves goals unproved).
+/// and `x-moonprove.target`, producing a real `@receipts.ProofReceipt` from the emitted
+/// `.mlw` + `.proof.json` artifacts and strictly validating it via
+/// `@receipts.validate_proof_receipt` (including target symbol & expected goal ID checks).
 fn verify_all_moonprove_blocks(
   mars_file : String,
   mod_dirs : Map[String, String],
@@ -3189,10 +3106,11 @@ fn verify_all_moonprove_blocks(
   if !host_is_native() {
     return (reports, errs)
   }
-  let items : Array[(@checker.ResolvedBlock, String, String, @syntax.Span)] = []
+  let items : Array[(@checker.ResolvedBlock, String, String, String, @syntax.Span)] = []
   for rb in res.resolved_blocks {
     let mut mp_status = ""
     let mut mp_target = ""
+    let mut mp_prelude = "default"
     let mut mp_span = rb.block.span
     for f in rb.block.fields {
       if f.key == "x-moonprove.status" && f.raw_args.length() > 0 {
@@ -3201,10 +3119,12 @@ fn verify_all_moonprove_blocks(
       } else if f.key == "x-moonprove.target" && f.raw_args.length() > 0 {
         mp_target = f.raw_args[0]
         mp_span = f.span
+      } else if f.key == "x-moonprove.prelude" && f.raw_args.length() > 0 {
+        mp_prelude = f.raw_args[0]
       }
     }
     if mp_status.length() > 0 || mp_target.length() > 0 {
-      items.push((rb, mp_status, mp_target, mp_span))
+      items.push((rb, mp_status, mp_target, mp_prelude, mp_span))
     }
   }
   if items.is_empty() {
@@ -3215,9 +3135,9 @@ fn verify_all_moonprove_blocks(
     let first = items[0]
     errs.push(
       make_cli_error(
-        first.3.file,
-        first.3.line,
-        first.3.col,
+        first.4.file,
+        first.4.line,
+        first.4.col,
         "MARS-E057",
         "moon executable not found on PATH for x-moonprove verification",
         first.0.qualified_id,
@@ -3226,12 +3146,13 @@ fn verify_all_moonprove_blocks(
     )
     return (reports, errs)
   }
-  let pkg_cache : Map[String, (String, Int, String)] = Map([])
+  let receipt_cache : Map[String, Result[LiveProofReceiptOutput, String]] = Map([])
   for item in items {
     let rb = item.0
     let decl_status = item.1
     let target = item.2
-    let sp = item.3
+    let mp_prelude = item.3
+    let sp = item.4
     if decl_status == "" || target == "" {
       errs.push(
         make_cli_error(
@@ -3314,13 +3235,65 @@ fn verify_all_moonprove_blocks(
     } else {
       relative_path_simple(pkg_dir, mod_root)
     }
-    let cache_key = mod_root + "::" + rel_pkg
-    let (live_status, goals, detail) = match pkg_cache.get(cache_key) {
+    let cache_key = pkg_dir + "::" + mp_prelude
+    let prod_res = match receipt_cache.get(cache_key) {
       Some(cached) => cached
       None => {
-        let fresh_res = run_moon_prove_pkg(moon_exe, mod_root, rel_pkg)
-        pkg_cache[cache_key] = fresh_res
+        let fresh_res = produce_live_proof_receipt(pkg_dir, mp_prelude, None)
+        receipt_cache[cache_key] = fresh_res
         fresh_res
+      }
+    }
+    let (live_status, goals, detail) = match prod_res {
+      Err(e) => ("tool-error", 0, e)
+      Ok(live_out) => {
+        let req_syms : Array[String] = if sym_opt.length() > 0 {
+          [sym_opt]
+        } else {
+          []
+        }
+        let exp_gids : Array[String] = if sym_opt.length() > 0 {
+          [sym_opt + "'vc"]
+        } else {
+          []
+        }
+        let base_pol = pr_build_policy_from_output(live_out)
+        let pol : @receipts.ProofGatePolicy = {
+          ..base_pol,
+          required_symbols: req_syms,
+          expected_goal_ids: exp_gids,
+        }
+        let vres = @receipts.validate_proof_receipt(live_out.receipt, pol)
+        if vres.ok && live_out.prove_exit_code == 0 {
+          ("proved", vres.proved_goal_count, "")
+        } else {
+          let mut derived = "failed"
+          for g in live_out.receipt.goals {
+            if sym_opt == "" || g.symbol == sym_opt {
+              match g.verdict {
+                @receipts.Timeout => derived = "timeout"
+                @receipts.Disproved => derived = "counterexample"
+                @receipts.ToolError =>
+                  if derived == "failed" {
+                    derived = "tool-error"
+                  }
+                @receipts.Unknown =>
+                  if derived == "failed" {
+                    derived = "unknown"
+                  }
+                _ => ()
+              }
+            }
+          }
+          let det = if vres.rejections.length() > 0 {
+            pr_rejection_code_str(vres.rejections[0].code) +
+            ": " +
+            vres.rejections[0].message
+          } else {
+            trim_str(live_out.raw_log)
+          }
+          (derived, vres.proved_goal_count, det)
+        }
       }
     }
     reports.push({

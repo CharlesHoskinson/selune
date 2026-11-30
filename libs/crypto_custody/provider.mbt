@@ -1,6 +1,7 @@
-// Unified KeyProvider wrapping SoftwareVault and representative PKCS#11-style
-// HSM adapters behind identical opaque KeyHandle and capability boundaries.
-// Covers SCR-001, SCR-022, and SCR-035.
+// Unified KeyProvider wrapping SoftwareSimulated and SimulatedTokenBackend
+// adapters behind identical opaque KeyHandle, mandatory DurableJournalSink,
+// canonical intent-digest binding, and capability boundaries.
+// Covers SCR-001, SCR-015, SCR-022, SCR-035, RB-17, and RB-18.
 
 ///|
 priv struct KeySlot {
@@ -13,28 +14,31 @@ priv struct KeySlot {
 
 ///|
 /// Unified key custody provider enforcing opaque handles, non-exportable custody,
-/// policy/capability separation, rotation/revocation, durable post-dispatch journaling,
-/// and isolated secret-provider capacity scheduling (`SCR-001`, `SCR-022`, `SCR-035`).
+/// canonical intent binding, mandatory fail-closed durable journal persistence,
+/// policy/capability separation, rotation/revocation, and isolated secret-provider
+/// capacity scheduling (`SCR-001`, `SCR-015`, `SCR-022`, `SCR-035`).
 pub struct KeyProvider {
   priv provider_id : String
   priv signer_instance_id : String
   priv backend : ProviderBackendKind
   priv mut session_state : ProviderSessionState
-  priv mut fault_mode : ProviderFaultMode
   priv mut next_generation : Int64
   priv slots : Array[KeySlot]
   priv journal : CustodyJournal
+  priv sink : &DurableJournalSink?
   priv audit_events : Array[AuditEvent]
 }
 
 ///|
-fn validate_pkcs11_profile(profile : Pkcs11Profile) -> Unit raise CustodyError {
+fn validate_simulated_token_profile(
+  profile : SimulatedTokenProfile,
+) -> Unit raise CustodyError {
   if profile.token_label.length() == 0 || profile.slot_id < 0 {
     raise CustodyRejected(
       code=@crypto_types.InvalidEncoding,
       key_id="",
       request_id="",
-      reason="invalid_pkcs11_profile",
+      reason="invalid_simulated_token_profile",
     )
   }
   if profile.cka_extractable || !profile.cka_sensitive {
@@ -42,104 +46,160 @@ fn validate_pkcs11_profile(profile : Pkcs11Profile) -> Unit raise CustodyError {
       code=@crypto_types.ExportForbidden,
       key_id="",
       request_id="",
-      reason="pkcs11_profile_must_enforce_sensitive_non_extractable",
+      reason="token_profile_must_enforce_sensitive_non_extractable",
     )
   }
 }
 
 ///|
-/// Creates an in-process software custody provider adapter.
+fn validate_32byte_nonzero_seed(
+  seed : Bytes,
+  key_id : String,
+) -> Unit raise CustodyError {
+  if seed.length() != 32 {
+    raise CustodyRejected(
+      code=@crypto_types.InvalidEncoding,
+      key_id~,
+      request_id="",
+      reason="entropy_seed_must_be_32_bytes",
+    )
+  }
+  let mut acc = 0
+  for i = 0; i < 32; i = i + 1 {
+    acc = acc | seed[i].to_int()
+  }
+  if acc == 0 {
+    raise CustodyRejected(
+      code=@crypto_types.InvalidEncoding,
+      key_id~,
+      request_id="",
+      reason="entropy_seed_must_be_nonzero",
+    )
+  }
+}
+
+///|
+/// Creates an in-process software-simulated custody provider backed by a mandatory
+/// `DurableJournalSink` (`RB-17`, `RB-18`).
 pub fn KeyProvider::new_software(
   provider_id : String,
   signer_instance_id : String,
+  sink : &DurableJournalSink,
 ) -> KeyProvider raise CustodyError {
-  if provider_id.length() == 0 || signer_instance_id.length() == 0 {
+  if provider_id.length() == 0 ||
+    signer_instance_id.length() == 0 ||
+    contains_wire_delimiter(provider_id) {
     raise CustodyRejected(
       code=@crypto_types.InvalidEncoding,
       key_id="",
       request_id="",
-      reason="empty_provider_or_signer_id",
+      reason="invalid_provider_or_signer_id",
     )
   }
   {
     provider_id,
     signer_instance_id,
-    backend: SoftwareVault,
+    backend: SoftwareSimulated,
     session_state: Online,
-    fault_mode: NoFault,
     next_generation: 1L,
     slots: [],
     journal: CustodyJournal::new(),
+    sink: Some(sink),
     audit_events: [],
   }
 }
 
 ///|
-/// Creates a representative PKCS#11-style HSM token provider adapter.
-/// Starts in `LoggedOut` state until `pkcs11_login` opens an authenticated token session.
-pub fn KeyProvider::new_pkcs11(
+/// Creates an in-process software-simulated token provider modeling PKCS#11 session
+/// login and `CKA_SENSITIVE`/`!CKA_EXTRACTABLE` policies (`RB-18`).
+/// Explicitly software-simulated (`is_hardware_backed == false`); starts in `LoggedOut`
+/// state until `token_login` authenticates the session.
+pub fn KeyProvider::new_simulated_token(
   provider_id : String,
   signer_instance_id : String,
-  profile : Pkcs11Profile,
+  profile : SimulatedTokenProfile,
+  sink : &DurableJournalSink,
 ) -> KeyProvider raise CustodyError {
-  if provider_id.length() == 0 || signer_instance_id.length() == 0 {
+  if provider_id.length() == 0 ||
+    signer_instance_id.length() == 0 ||
+    contains_wire_delimiter(provider_id) {
     raise CustodyRejected(
       code=@crypto_types.InvalidEncoding,
       key_id="",
       request_id="",
-      reason="empty_provider_or_signer_id",
+      reason="invalid_provider_or_signer_id",
     )
   }
-  validate_pkcs11_profile(profile)
+  validate_simulated_token_profile(profile)
   {
     provider_id,
     signer_instance_id,
-    backend: Pkcs11Token(profile),
+    backend: SimulatedTokenBackend(profile),
     session_state: LoggedOut,
-    fault_mode: NoFault,
     next_generation: 1L,
     slots: [],
     journal: CustodyJournal::new(),
+    sink: Some(sink),
     audit_events: [],
   }
 }
 
 ///|
-/// Restores a provider after process/device restart from a durable journal snapshot.
-/// Preserves every `Unresolved` post-dispatch outcome, nonce reservation, key epoch,
-/// and revocation status across restart (`SCR-022`, `SCR-035`).
-pub fn KeyProvider::restore_from_journal(
+/// Restores a provider after process/device restart from a framed, checksummed
+/// journal snapshot (`RB-17`, `SCR-022`, `SCR-035`).
+///
+/// Enforces:
+/// - Framed magic header, version, exact entry counts, SHA-256 checksum, END marker,
+///   and zero duplicate records.
+/// - Anti-rollback high-water check: rejects any snapshot whose sequence is lower
+///   than `sink.high_water_sequence()`.
+/// - Promotes crash-interrupted `Pending` entries to `Unresolved` and persists the
+///   recovered state fail-closed to `sink`.
+pub fn KeyProvider::import_journal_snapshot(
   provider_id : String,
   signer_instance_id : String,
   backend : ProviderBackendKind,
-  serialized_journal : String,
+  snapshot_bytes : Bytes,
+  sink : &DurableJournalSink,
 ) -> KeyProvider raise CustodyError {
-  if provider_id.length() == 0 || signer_instance_id.length() == 0 {
+  if provider_id.length() == 0 ||
+    signer_instance_id.length() == 0 ||
+    contains_wire_delimiter(provider_id) {
     raise CustodyRejected(
       code=@crypto_types.InvalidEncoding,
       key_id="",
       request_id="",
-      reason="empty_provider_or_signer_id",
+      reason="invalid_provider_or_signer_id",
     )
   }
   let initial_session : ProviderSessionState = match backend {
-    SoftwareVault => Online
-    Pkcs11Token(profile) => {
-      validate_pkcs11_profile(profile)
+    SoftwareSimulated => Online
+    SimulatedTokenBackend(profile) => {
+      validate_simulated_token_profile(profile)
       LoggedOut
     }
   }
-  let journal = CustodyJournal::deserialize(serialized_journal)
-  let _ = journal.promote_pending_to_unresolved()
+  let min_hw = sink.high_water_sequence()
+  let journal = CustodyJournal::import_framed_bytes(
+    snapshot_bytes,
+    min_high_water_seq=min_hw,
+  )
+  let promoted = journal.promote_pending_to_unresolved()
+  if promoted > 0 {
+    match sink.persist_snapshot(journal.export_framed_bytes(), journal.sequence_u64()) {
+      Ok(_) => ()
+      Err(err) => raise err
+    }
+  }
   {
     provider_id,
     signer_instance_id,
     backend,
     session_state: initial_session,
-    fault_mode: NoFault,
     next_generation: 1L,
     slots: [],
     journal,
+    sink: Some(sink),
     audit_events: [],
   }
 }
@@ -165,6 +225,11 @@ pub fn KeyProvider::journal_seq(self : KeyProvider) -> Int64 {
 }
 
 ///|
+pub fn KeyProvider::journal_sequence_u64(self : KeyProvider) -> UInt64 {
+  self.journal.sequence_u64()
+}
+
+///|
 pub fn KeyProvider::unresolved_count(self : KeyProvider) -> Int {
   self.journal.unresolved_count()
 }
@@ -178,8 +243,15 @@ pub fn KeyProvider::lookup_journal_request(
 }
 
 ///|
-pub fn KeyProvider::export_journal_snapshot(self : KeyProvider) -> String {
-  self.journal.serialize()
+/// Exports a framed, checksummed UTF-8 byte snapshot of the durable journal (`RB-17`).
+pub fn KeyProvider::export_journal_snapshot(self : KeyProvider) -> Bytes {
+  self.journal.export_framed_bytes()
+}
+
+///|
+/// Exports the framed, checksummed journal snapshot as text for inspection/redaction audits.
+pub fn KeyProvider::export_journal_snapshot_text(self : KeyProvider) -> String {
+  self.journal.export_framed_text()
 }
 
 ///|
@@ -198,37 +270,46 @@ pub fn KeyProvider::audit_log(self : KeyProvider) -> Array[AuditEvent] {
 }
 
 ///|
-pub fn KeyProvider::set_session_state(
+fn KeyProvider::flush_journal_fail_closed(
   self : KeyProvider,
-  state : ProviderSessionState,
-) -> Unit {
-  self.session_state = state
+  key_id : String,
+  request_id : String,
+) -> Unit raise CustodyError {
+  match self.sink {
+    None =>
+      raise CustodyRejected(
+        code=@crypto_types.UnresolvedProviderOutcome,
+        key_id~,
+        request_id~,
+        reason="missing_durable_journal_sink",
+      )
+    Some(s) => {
+      let bytes = self.journal.export_framed_bytes()
+      let seq = self.journal.sequence_u64()
+      match s.persist_snapshot(bytes, seq) {
+        Ok(_) => ()
+        Err(err) => raise err
+      }
+    }
+  }
 }
 
 ///|
-pub fn KeyProvider::set_fault_mode(
-  self : KeyProvider,
-  mode : ProviderFaultMode,
-) -> Unit {
-  self.fault_mode = mode
-}
-
-///|
-/// Opens an authenticated PKCS#11 token session without logging any PIN material.
-pub fn KeyProvider::pkcs11_login(
+/// Opens an authenticated simulated-token session without logging any PIN material.
+pub fn KeyProvider::token_login(
   self : KeyProvider,
   pin_verified : Bool,
 ) -> Unit raise CustodyError {
   match self.backend {
-    SoftwareVault => {
+    SoftwareSimulated => {
       self.session_state = Online
       return
     }
-    Pkcs11Token(_) => ()
+    SimulatedTokenBackend(_) => ()
   }
   if !pin_verified {
     self.record_audit(
-      "pkcs11_login_denied",
+      "token_login_denied",
       "",
       0L,
       "",
@@ -239,62 +320,65 @@ pub fn KeyProvider::pkcs11_login(
       code=@crypto_types.ForbiddenCapability,
       key_id="",
       request_id="",
-      reason="pkcs11_login_failed",
+      reason="simulated_token_login_failed",
     )
   }
   self.session_state = Online
   self.record_audit(
-    "pkcs11_login",
+    "token_login",
     "",
     0L,
     "",
     @crypto_types.Ok,
-    "session_online",
+    "simulated_token_session_online",
   )
 }
 
 ///|
-pub fn KeyProvider::pkcs11_logout(self : KeyProvider) -> Unit {
+pub fn KeyProvider::token_logout(self : KeyProvider) -> Unit {
   self.session_state = LoggedOut
   self.record_audit(
-    "pkcs11_logout",
+    "token_logout",
     "",
     0L,
     "",
     @crypto_types.Ok,
-    "session_logged_out",
+    "simulated_token_session_logged_out",
   )
 }
 
 ///|
-/// Documents the explicit provider and attestation trust posture (`SCR-022`).
+/// Documents the explicit provider and attestation trust posture (`SCR-022`, `RB-18`).
+/// Explicitly declares `is_hardware_backed: false` for both software-simulated backends.
 pub fn KeyProvider::trust_profile(self : KeyProvider) -> ProviderTrustProfile {
   match self.backend {
-    SoftwareVault =>
+    SoftwareSimulated =>
       {
         provider_id: self.provider_id,
-        backend: SoftwareVault,
-        secret_residency: "process_private_slot_table_non_exportable",
-        attestation_trust_root: "host_process_software_boundary",
+        backend: SoftwareSimulated,
+        is_hardware_backed: false,
+        secret_residency: "in_process_software_simulated_slot_table_non_exportable",
+        attestation_trust_root: "host_process_software_simulation_no_hardware_hsm",
         non_exportable_enforced: true,
         durable_journal_required: true,
         zeroization_claim: "best_effort_slot_overwrite_on_rotate_revoke_close",
-        timing_side_channel_claim: "NOT_CLAIMED (portable software model; native CT gate required per SCR-002)",
+        timing_side_channel_claim: "NOT_CLAIMED (in-process software simulation; native CT gate required per SCR-002)",
       }
-    Pkcs11Token(p) =>
+    SimulatedTokenBackend(p) =>
       {
         provider_id: self.provider_id,
-        backend: Pkcs11Token(p),
-        secret_residency: "pkcs11_token_cka_sensitive_non_extractable:" +
+        backend: SimulatedTokenBackend(p),
+        is_hardware_backed: false,
+        secret_residency: "in_process_software_simulated_token_slot_table:" +
         p.token_label,
-        attestation_trust_root: "pkcs11_slot_" +
+        attestation_trust_root: "software_simulated_token_model_no_hardware_hsm:slot_" +
         p.slot_id.to_string() +
         "_" +
         p.mechanism.label(),
         non_exportable_enforced: p.cka_sensitive && !p.cka_extractable,
         durable_journal_required: true,
-        zeroization_claim: "token_object_destroyed_and_slot_overwritten_on_revoke_rotate",
-        timing_side_channel_claim: "DELEGATED_TO_PKCS11_HARDWARE_TOKEN (requires hardware-specific SCR-002 receipt)",
+        zeroization_claim: "best_effort_slot_overwrite_on_rotate_revoke_close",
+        timing_side_channel_claim: "NOT_CLAIMED (in-process software token simulation; real hardware PKCS#11 token + SCR-002 receipt required for production HSM claims)",
       }
   }
 }
@@ -327,25 +411,6 @@ fn KeyProvider::ensure_online(
   key_id : String,
   request_id : String,
 ) -> Unit raise CustodyError {
-  match self.fault_mode {
-    PreDispatchUnavailable(reason) => {
-      self.record_audit(
-        "provider_unavailable",
-        key_id,
-        0L,
-        request_id,
-        @crypto_types.ForbiddenCapability,
-        reason,
-      )
-      raise CustodyRejected(
-        code=@crypto_types.ForbiddenCapability,
-        key_id~,
-        request_id~,
-        reason="provider_unavailable:" + reason,
-      )
-    }
-    _ => ()
-  }
   match self.session_state {
     Online => ()
     LoggedOut => {
@@ -355,7 +420,7 @@ fn KeyProvider::ensure_online(
         0L,
         request_id,
         @crypto_types.ForbiddenCapability,
-        "pkcs11_session_logged_out",
+        "simulated_token_session_logged_out",
       )
       raise CustodyRejected(
         code=@crypto_types.ForbiddenCapability,
@@ -446,14 +511,14 @@ fn KeyProvider::validate_custody_policy_for_install(
     )
   }
   match self.backend {
-    SoftwareVault => ()
-    Pkcs11Token(profile) =>
+    SoftwareSimulated => ()
+    SimulatedTokenBackend(profile) =>
       if !profile.mechanism.matches_suite(pol.suite) {
         raise CustodyRejected(
           code=@crypto_types.ForbiddenCapability,
           key_id=pol.key_id,
           request_id="",
-          reason="pkcs11_mechanism_suite_mismatch",
+          reason="simulated_token_mechanism_suite_mismatch",
         )
       }
   }
@@ -487,8 +552,29 @@ fn KeyProvider::install_slot(
   custody_policy : KeyCustodyPolicy,
   secret : FixedArray[Byte],
   action_label : String,
-) -> KeyHandle {
+) -> KeyHandle raise CustodyError {
   let physical_key_hex = physical_key_fingerprint(secret).to_hex()
+  let saved_journal = self.journal.clone_state()
+  self.journal.upsert_key_meta(
+    custody_policy.policy.key_id,
+    physical_key_hex,
+    custody_policy.policy.key_epoch,
+    false,
+  )
+  let persist_res : Result[Unit, CustodyError] = try {
+    self.flush_journal_fail_closed(custody_policy.policy.key_id, "")
+    Ok(())
+  } catch {
+    err => Err(err)
+  }
+  match persist_res {
+    Err(err) => {
+      self.journal.restore_state(saved_journal)
+      zeroize_fixed(secret)
+      raise err
+    }
+    Ok(_) => ()
+  }
   let slot_id = self.slots.length()
   let generation = self.next_generation
   self.next_generation = self.next_generation + 1L
@@ -499,12 +585,6 @@ fn KeyProvider::install_slot(
     physical_key_hex,
     secret,
   })
-  self.journal.upsert_key_meta(
-    custody_policy.policy.key_id,
-    physical_key_hex,
-    custody_policy.policy.key_epoch,
-    false,
-  )
   self.record_audit(
     action_label,
     custody_policy.policy.key_id,
@@ -524,7 +604,8 @@ fn KeyProvider::install_slot(
 
 ///|
 /// Creates a fresh custody key inside the provider and returns an opaque `KeyHandle`.
-/// Raw secret material is derived internally and never exposed to callers (`SCR-001`).
+/// Requires a non-all-zero 32-byte `entropy_seed` (`RB-18`) and persists metadata
+/// fail-closed to the durable sink (`RB-17`). Raw secret material never leaves custody (`SCR-001`).
 pub fn KeyProvider::create_key(
   self : KeyProvider,
   custody_policy : KeyCustodyPolicy,
@@ -532,6 +613,7 @@ pub fn KeyProvider::create_key(
 ) -> KeyHandle raise CustodyError {
   self.ensure_online(custody_policy.policy.key_id, "")
   self.validate_custody_policy_for_install(custody_policy)
+  validate_32byte_nonzero_seed(entropy_seed, custody_policy.policy.key_id)
   for s in self.slots {
     if s.live && s.custody_policy.policy.key_id == custody_policy.policy.key_id {
       raise CustodyRejected(
@@ -543,14 +625,11 @@ pub fn KeyProvider::create_key(
     }
   }
   let material_input = concat_chunks([
-    @utf8.encode("selune:custody:keygen:v1:"),
-    @utf8.encode(self.provider_id),
-    b"\x00",
-    @utf8.encode(custody_policy.policy.key_id),
-    b"\x00",
-    @utf8.encode(custody_policy.policy.key_epoch.to_string()),
-    b"\x00",
-    entropy_seed,
+    @utf8.encode("selune:custody:keygen:v2:"),
+    length_prefixed(@utf8.encode(self.provider_id)),
+    length_prefixed(@utf8.encode(custody_policy.policy.key_id)),
+    encode_i64_be(custody_policy.policy.key_epoch),
+    length_prefixed(entropy_seed),
   ])
   let secret = sha256_bytes(material_input)
   self.install_slot(custody_policy, secret, "create_key")
@@ -710,8 +789,8 @@ pub fn KeyProvider::request_export(
 
 ///|
 /// Rotates an active key to `key_epoch + 1`, retires and zeroizes the old slot,
-/// and returns a fresh opaque `KeyHandle`. Any subsequent use of `old_handle` fails
-/// with `StaleKeyHandle` (`SCR-022`).
+/// requires a non-all-zero 32-byte `rotation_seed` (`RB-18`), and persists fail-closed
+/// to the durable sink (`RB-17`). Any subsequent use of `old_handle` fails with `StaleKeyHandle`.
 pub fn KeyProvider::rotate_key(
   self : KeyProvider,
   old_handle : KeyHandle,
@@ -719,6 +798,7 @@ pub fn KeyProvider::rotate_key(
 ) -> KeyHandle raise CustodyError {
   self.ensure_online(old_handle.key_id, "")
   let idx = self.resolve_slot_index(old_handle, "")
+  validate_32byte_nonzero_seed(rotation_seed, old_handle.key_id)
   let old_slot = self.slots[idx]
   let new_epoch = old_slot.custody_policy.policy.key_epoch + 1L
   let new_policy : KeyCustodyPolicy = {
@@ -726,38 +806,55 @@ pub fn KeyProvider::rotate_key(
     policy: { ..old_slot.custody_policy.policy, key_epoch: new_epoch },
     key_version: old_slot.custody_policy.key_version + 1,
   }
-  // Derive rotated key material before zeroizing old slot
   let derived_input = concat_chunks([
-    @utf8.encode("selune:custody:rotate:v1:"),
-    @utf8.encode(self.provider_id),
-    b"\x00",
-    @utf8.encode(new_policy.policy.key_id),
-    b"\x00",
-    @utf8.encode(new_epoch.to_string()),
-    b"\x00",
-    @utf8.encode(old_slot.physical_key_hex),
-    b"\x00",
-    rotation_seed,
+    @utf8.encode("selune:custody:rotate:v2:"),
+    length_prefixed(@utf8.encode(self.provider_id)),
+    length_prefixed(@utf8.encode(new_policy.policy.key_id)),
+    encode_i64_be(new_epoch),
+    length_prefixed(@utf8.encode(old_slot.physical_key_hex)),
+    length_prefixed(rotation_seed),
   ])
   let new_secret = sha256_bytes(derived_input)
+
+  // Install new slot & persist fail-closed BEFORE retiring old slot
+  let new_handle = self.install_slot(new_policy, new_secret, "rotate_key")
 
   // Retire and best-effort zeroize the old slot
   zeroize_fixed(old_slot.secret)
   old_slot.live = false
   old_slot.generation = old_slot.generation + 1L
-
-  self.install_slot(new_policy, new_secret, "rotate_key")
+  new_handle
 }
 
 ///|
-/// Permanently revokes a key, zeroizes its secret bytes, and records revocation
-/// in the durable journal so it persists across restart (`SCR-022`).
+/// Permanently revokes a key, persists revocation fail-closed to the durable sink,
+/// and zeroizes its secret bytes (`SCR-022`, `RB-17`).
 pub fn KeyProvider::revoke_key(
   self : KeyProvider,
   handle : KeyHandle,
 ) -> Unit raise CustodyError {
   let idx = self.resolve_slot_index(handle, "")
   let slot = self.slots[idx]
+  let saved_journal = self.journal.clone_state()
+  self.journal.upsert_key_meta(
+    slot.custody_policy.policy.key_id,
+    slot.physical_key_hex,
+    slot.custody_policy.policy.key_epoch,
+    true,
+  )
+  let persist_res : Result[Unit, CustodyError] = try {
+    self.flush_journal_fail_closed(handle.key_id, "")
+    Ok(())
+  } catch {
+    err => Err(err)
+  }
+  match persist_res {
+    Err(err) => {
+      self.journal.restore_state(saved_journal)
+      raise err
+    }
+    Ok(_) => ()
+  }
   zeroize_fixed(slot.secret)
   slot.live = false
   slot.custody_policy = {
@@ -765,12 +862,6 @@ pub fn KeyProvider::revoke_key(
     policy: { ..slot.custody_policy.policy, revoked: true },
   }
   slot.generation = slot.generation + 1L
-  self.journal.upsert_key_meta(
-    slot.custody_policy.policy.key_id,
-    slot.physical_key_hex,
-    slot.custody_policy.policy.key_epoch,
-    true,
-  )
   self.record_audit(
     "revoke_key",
     handle.key_id,
@@ -880,7 +971,7 @@ fn KeyProvider::validate_capability(
         )
       }
       match self.backend {
-        Pkcs11Token(p) =>
+        SimulatedTokenBackend(p) =>
           if h.slot_id != p.slot_id ||
             h.token_label != p.token_label ||
             h.mechanism != p.mechanism {
@@ -891,12 +982,12 @@ fn KeyProvider::validate_capability(
               reason="hsm_capability_token_mismatch",
             )
           }
-        SoftwareVault =>
+        SoftwareSimulated =>
           raise CustodyRejected(
             code=@crypto_types.ForbiddenCapability,
             key_id~,
             request_id~,
-            reason="hsm_signing_requires_pkcs11_backend",
+            reason="hsm_signing_requires_simulated_token_backend",
           )
       }
     }
@@ -934,29 +1025,24 @@ fn compute_provider_output(
   slot : KeySlot,
   op : @crypto_types.KeyOperation,
   payload : Bytes,
-  nonce : @crypto_types.NonceIdentity?,
+  canon_nonce : @crypto_types.NonceIdentity?,
 ) -> (Bytes, @crypto_types.Digest32, String) {
   let mech_tag = match backend {
-    SoftwareVault => "SOFTWARE_VAULT_HMAC_PRF_V1"
-    Pkcs11Token(p) => "PKCS11_" + p.mechanism.label()
+    SoftwareSimulated => "SOFTWARE_SIMULATED_HMAC_PRF_V1"
+    SimulatedTokenBackend(p) => "SIMULATED_TOKEN_" + p.mechanism.label()
   }
-  let nonce_bytes = match nonce {
+  let nonce_bytes = match canon_nonce {
     Some(n) => @utf8.encode(n.nonce_hex)
     None => b""
   }
   let domain_msg = concat_chunks([
-    @utf8.encode("selune:custody:op:v1:"),
-    @utf8.encode(mech_tag),
-    b"\x00",
-    @utf8.encode(op_to_wire(op)),
-    b"\x00",
-    @utf8.encode(slot.custody_policy.policy.key_id),
-    b"\x00",
-    @utf8.encode(slot.custody_policy.policy.key_epoch.to_string()),
-    b"\x00",
-    nonce_bytes,
-    b"\x00",
-    payload,
+    @utf8.encode("selune:custody:op:v2:"),
+    length_prefixed(@utf8.encode(mech_tag)),
+    length_prefixed(@utf8.encode(op_to_wire(op))),
+    length_prefixed(@utf8.encode(slot.custody_policy.policy.key_id)),
+    encode_i64_be(slot.custody_policy.policy.key_epoch),
+    length_prefixed(nonce_bytes),
+    length_prefixed(payload),
   ])
   let tag_fixed = hmac_sha256_internal(slot.secret, domain_msg)
   let tag_bytes = Bytes::from_array(tag_fixed)
@@ -970,9 +1056,12 @@ fn compute_provider_output(
 ///
 /// Enforces:
 /// - Opaque handle & same-provider binding (`SCR-001`)
+/// - Canonical `intent_digest` recomputation over `(op, key_id, key_epoch, canonical_nonce, payload)`
+///   rejecting any mismatch with `IntentDigestMismatch` (`RB-18`, `SCR-022`)
 /// - `KeyPolicy` allowed operations, epoch freshness, revocation, and distinct capabilities (`SCR-022`)
-/// - Durable post-dispatch `RequestIdentity` journal & refusal of automatic redispatch on `Unresolved` (`SCR-022`, `SCR-035`)
-/// - Physical key + epoch nonce reservation uniqueness across restart & reimport (`SCR-035`, `SCR-036`)
+/// - Mandatory fail-closed `DurableJournalSink::persist_snapshot` immediately after `record_pending`
+///   (BEFORE secret operation execution) AND after outcome recording (`RB-17`, `SCR-015`, `SCR-035`)
+/// - Canonical lowercase physical nonce reservation uniqueness across restart & reimport (`RB-17`, `SCR-035`)
 /// - Exclusive threshold signing share authority blocking restored clones with distinct request IDs (`SCR-035`)
 /// - Isolated secret-provider capacity pool separate from saturated public worker queues (`SCR-035`)
 pub fn KeyProvider::execute_operation(
@@ -988,7 +1077,7 @@ pub fn KeyProvider::execute_operation(
   scheduler? : IsolatedCapacityScheduler? = None,
 ) -> OperationResult raise CustodyError {
   // 1. Check durable journal FIRST so automatic redispatch of any Unresolved
-  //    request is rejected deterministically even across restart or key rotation!
+  //    request is rejected deterministically even across restart or key rotation.
   match self.journal.lookup_request(request.request_id) {
     Some(existing) => {
       if existing.identity.intent_digest != request.intent_digest ||
@@ -1095,8 +1184,49 @@ pub fn KeyProvider::execute_operation(
   )
   self.ensure_online(handle.key_id, request.request_id)
 
-  // 3. Enforce SCR-035 one-use operation serialization under unresolved outcomes,
-  //    physical nonce uniqueness, and exclusive threshold share authority.
+  // 3. Validate & canonicalize nonce hex (RB-17), then verify canonical intent_digest
+  //    over (op, key_id, key_epoch, canonical_nonce, payload) (RB-18).
+  let canon_nonce : @crypto_types.NonceIdentity? = match nonce {
+    Some(n) => {
+      if n.key_id != handle.key_id || n.key_epoch != handle.key_epoch {
+        raise CustodyRejected(
+          code=@crypto_types.BoundaryMismatch,
+          key_id=handle.key_id,
+          request_id=request.request_id,
+          reason="nonce_identity_mismatch",
+        )
+      }
+      let canon_hex = canonicalize_nonce_hex(n.nonce_hex)
+      Some({ ..n, nonce_hex: canon_hex })
+    }
+    None => None
+  }
+  let expected_intent = compute_operation_intent_digest(
+    op,
+    handle.key_id,
+    handle.key_epoch,
+    canon_nonce,
+    payload,
+  )
+  if request.intent_digest != expected_intent {
+    self.record_audit(
+      "intent_digest_mismatch",
+      handle.key_id,
+      handle.key_epoch,
+      request.request_id,
+      @crypto_types.BoundaryMismatch,
+      "payload_or_params_do_not_match_authorized_intent",
+    )
+    raise IntentDigestMismatch(
+      key_id=handle.key_id,
+      request_id=request.request_id,
+      expected=expected_intent,
+      provided=request.intent_digest,
+    )
+  }
+
+  // 4. Enforce SCR-035 one-use operation serialization under unresolved outcomes,
+  //    canonical physical nonce uniqueness, and exclusive threshold share authority.
   if is_one_use_operation(op) {
     if self.journal.has_unresolved_for_key_epoch(handle.key_id, handle.key_epoch) {
       self.record_audit(
@@ -1115,16 +1245,8 @@ pub fn KeyProvider::execute_operation(
       )
     }
   }
-  match nonce {
-    Some(n) => {
-      if n.key_id != handle.key_id || n.key_epoch != handle.key_epoch {
-        raise CustodyRejected(
-          code=@crypto_types.BoundaryMismatch,
-          key_id=handle.key_id,
-          request_id=request.request_id,
-          reason="nonce_identity_mismatch",
-        )
-      }
+  match canon_nonce {
+    Some(n) =>
       if self.journal.is_nonce_reserved(slot.physical_key_hex, n) {
         self.record_audit(
           "nonce_reuse_rejected",
@@ -1141,7 +1263,6 @@ pub fn KeyProvider::execute_operation(
           reason="nonce_already_reserved",
         )
       }
-    }
     None => ()
   }
   if slot.custody_policy.exclusive_share_epoch ||
@@ -1167,99 +1288,94 @@ pub fn KeyProvider::execute_operation(
     }
   }
 
-  // 4. Reserve capacity in the isolated secret-provider pool (disjoint from public queue).
+  // 5. Reserve capacity in the isolated secret-provider pool (disjoint from public queue).
   match scheduler {
     Some(sched) => sched.reserve_secret_slot(request.request_id)
     None => ()
   }
 
-  // 5. Durable pre-dispatch journal write + nonce reservation.
-  let journal_res : Result[Unit, CustodyError] = try {
+  // 6. RB-17 FAIL-CLOSED pre-dispatch durable journal write + mandatory sink persist
+  //    BEFORE executing any secret operation.
+  let saved_pre_pending = self.journal.clone_state()
+  let pre_dispatch_res : Result[Unit, CustodyError] = try {
     self.journal.record_pending(
       request,
       op,
-      nonce,
+      canon_nonce,
       slot.physical_key_hex,
       holder_epoch,
       self.provider_id,
     )
+    self.flush_journal_fail_closed(handle.key_id, request.request_id)
     Ok(())
   } catch {
     err => Err(err)
   }
-  match journal_res {
+  match pre_dispatch_res {
     Err(err) => {
+      self.journal.restore_state(saved_pre_pending)
       match scheduler {
         Some(sched) => sched.release_secret_slot()
         None => ()
       }
+      self.record_audit(
+        "pre_dispatch_persist_failed",
+        handle.key_id,
+        handle.key_epoch,
+        request.request_id,
+        err.error_code(),
+        "durable_sink_refused_pre_dispatch_commit",
+      )
       raise err
     }
     Ok(_) => ()
   }
 
-  // 6. Dispatch to provider backend (with deterministic post-dispatch fault handling).
-  match self.fault_mode {
-    PostDispatchTimeout(reason) => {
-      let _ = self.journal.mark_unresolved(
-        request.request_id,
-        "timeout_after_dispatch:" + reason,
-      )
-      match scheduler {
-        Some(sched) => sched.hold_unresolved_secret_slot(request.request_id)
-        None => ()
-      }
-      self.record_audit(
-        "post_dispatch_unresolved",
-        handle.key_id,
-        handle.key_epoch,
-        request.request_id,
-        @crypto_types.UnresolvedProviderOutcome,
-        "timeout_after_dispatch:" + reason,
-      )
-      raise CustodyRejected(
-        code=@crypto_types.UnresolvedProviderOutcome,
-        key_id=handle.key_id,
-        request_id=request.request_id,
-        reason="post_dispatch_timeout:" + reason,
-      )
-    }
-    PostDispatchSessionLost(reason) => {
-      self.session_state = SessionFailed(reason)
-      let _ = self.journal.mark_unresolved(
-        request.request_id,
-        "session_lost_after_dispatch:" + reason,
-      )
-      match scheduler {
-        Some(sched) => sched.hold_unresolved_secret_slot(request.request_id)
-        None => ()
-      }
-      self.record_audit(
-        "post_dispatch_session_lost",
-        handle.key_id,
-        handle.key_epoch,
-        request.request_id,
-        @crypto_types.UnresolvedProviderOutcome,
-        "session_lost_after_dispatch:" + reason,
-      )
-      raise CustodyRejected(
-        code=@crypto_types.UnresolvedProviderOutcome,
-        key_id=handle.key_id,
-        request_id=request.request_id,
-        reason="post_dispatch_session_lost:" + reason,
-      )
-    }
-    _ => ()
-  }
-
+  // 7. Execute secret operation, record Resolved outcome, and invoke mandatory
+  //    DurableJournalSink fail-closed BEFORE emitting any output (RB-17).
   let (out_payload, out_digest, mech_tag) = compute_provider_output(
     self.backend,
     slot,
     op,
     payload,
-    nonce,
+    canon_nonce,
   )
   let _ = self.journal.mark_resolved(request.request_id, out_digest)
+  let post_outcome_res : Result[Unit, CustodyError] = try {
+    self.flush_journal_fail_closed(handle.key_id, request.request_id)
+    Ok(())
+  } catch {
+    err => Err(err)
+  }
+  match post_outcome_res {
+    Err(_) => {
+      // Fail-closed: secret op already executed so keep nonce reserved and entry Unresolved;
+      // emit ZERO cryptographic output.
+      let _ = self.journal.mark_unresolved(
+        request.request_id,
+        "post_outcome_persist_failed",
+      )
+      match scheduler {
+        Some(sched) => sched.hold_unresolved_secret_slot(request.request_id)
+        None => ()
+      }
+      self.record_audit(
+        "post_outcome_persist_failed",
+        handle.key_id,
+        handle.key_epoch,
+        request.request_id,
+        @crypto_types.UnresolvedProviderOutcome,
+        "durable_sink_refused_outcome_commit",
+      )
+      raise CustodyRejected(
+        code=@crypto_types.UnresolvedProviderOutcome,
+        key_id=handle.key_id,
+        request_id=request.request_id,
+        reason="post_outcome_journal_persist_failed",
+      )
+    }
+    Ok(_) => ()
+  }
   match scheduler {
     Some(sched) => sched.release_secret_slot()
     None => ()
@@ -1304,20 +1420,28 @@ pub fn KeyProvider::verify_operation_output(
       reason="verify_operation_not_allowed",
     )
   }
+  let canon_nonce : @crypto_types.NonceIdentity? = match nonce {
+    Some(n) => {
+      let canon_hex = canonicalize_nonce_hex(n.nonce_hex)
+      Some({ ..n, nonce_hex: canon_hex })
+    }
+    None => None
+  }
   let (expected_payload, expected_digest, _) = compute_provider_output(
     self.backend,
     slot,
     original_op,
     payload,
-    nonce,
+    canon_nonce,
   )
   expected_digest == candidate.output_digest &&
   ct_equal_bytes_internal(expected_payload, candidate.payload)
 }
 
 ///|
-/// Explicitly reconciles an `Unresolved` journal entry and releases its held
-/// secret-provider capacity reservation while keeping spent nonces persisted.
+/// Explicitly reconciles an `Unresolved` journal entry, persists the reconciliation
+/// fail-closed to the durable sink, and releases its held secret-provider capacity
+/// reservation while keeping spent nonces permanently persisted (`RB-17`, `SCR-035`).
 pub fn KeyProvider::reconcile_unresolved(
   self : KeyProvider,
   request_id : String,
@@ -1325,9 +1449,23 @@ pub fn KeyProvider::reconcile_unresolved(
   authority : ReconciliationAuthority,
   scheduler? : IsolatedCapacityScheduler? = None,
 ) -> JournalRecord raise CustodyError {
+  let saved = self.journal.clone_state()
   let updated = self.journal.reconcile_unresolved(
     request_id, decision, authority,
   )
+  let persist_res : Result[Unit, CustodyError] = try {
+    self.flush_journal_fail_closed(updated.identity.key_id, request_id)
+    Ok(())
+  } catch {
+    err => Err(err)
+  }
+  match persist_res {
+    Err(err) => {
+      self.journal.restore_state(saved)
+      raise err
+    }
+    Ok(_) => ()
+  }
   match scheduler {
     Some(sched) => sched.release_unresolved_secret_slot(request_id)
     None => ()

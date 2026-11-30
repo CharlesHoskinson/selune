@@ -1,22 +1,29 @@
 ///|
 /// Multi-signer distributed threshold signing coordinator (`CoordinatorSession`)
 /// and concurrent multi-session router (`SessionHub`).
-/// Covers `SCR-037`, `sign.bind`, `sign.recover`, allowed participant dropout,
-/// duplicate/delayed/cross-session/cross-attempt rejection, and journal-only recovery.
+/// Enforces:
+/// - Ed25519 transport authentication on every Round 1 commitment and Round 3 share
+/// - Coordinator Ed25519 signing of every Round 2 package
+/// - Per-share algebraic FROST verification `[s_i]B == R_i + [c * lambda_i]Y_i` BEFORE aggregation
+/// - Standard RFC 8032 Ed25519 aggregate signature verification `[S]B == R + [c]Y`
+/// - Dropout policies, duplicate/delayed/cross-session/cross-attempt rejection, and crash recovery.
 
 ///|
 pub struct CoordinatorSession {
+  credentials : CoordinatorCredentials
   profile : ThresholdProfile
   session_id : String
   attempt_id : Int32
   coordinator_id : String
   message_digest : @ct.Digest32
+  group_keys : GroupKeyConfig
   roster : Array[String]
   initial_transcript_digest : @ct.Digest32
   mut phase : CoordinatorPhase
-  commitments : Map[String, String]
+  commitments : Map[String, ParticipantCommitment]
   dropped_signers : Map[String, String]
   mut active_commitments : Array[ParticipantCommitment]
+  mut aggregate_nonce_point : Bytes?
   mut round2_transcript_digest : @ct.Digest32?
   issued_packages : Map[String, AuthenticatedPackage]
   shares : Map[String, ShareReceipt]
@@ -26,12 +33,12 @@ pub struct CoordinatorSession {
 
 ///|
 pub fn CoordinatorSession::new(
+  credentials : CoordinatorCredentials,
   profile : ThresholdProfile,
   session_id : String,
   attempt_id : Int32,
-  coordinator_id : String,
   message_digest : @ct.Digest32,
-  roster : Array[String],
+  group_keys : GroupKeyConfig,
 ) -> CoordinatorSession raise SessionError {
   if session_id.length() == 0 {
     raise InvalidConfig("session_id must be non-empty")
@@ -39,12 +46,18 @@ pub fn CoordinatorSession::new(
   if attempt_id <= 0 {
     raise InvalidConfig("attempt_id must be positive")
   }
-  if coordinator_id.length() == 0 {
-    raise InvalidConfig("coordinator_id must be non-empty")
-  }
+  let coordinator_id = credentials.coordinator_id
   check_str_bytes(session_id, profile.ceiling.max_bytes, "session_id")
   check_str_bytes(coordinator_id, profile.ceiling.max_bytes, "coordinator_id")
-  let canonical_roster = canonicalize_roster(roster)
+  if group_keys.threshold != profile.threshold {
+    raise InvalidConfig("group_keys threshold does not match profile threshold")
+  }
+  if credentials.public_key() != group_keys.coordinator_public_key {
+    raise AuthenticationFailed(
+      "coordinator credentials public key does not match group_keys.coordinator_public_key",
+    )
+  }
+  let canonical_roster = group_keys.roster()
   if canonical_roster.length() < profile.threshold ||
     canonical_roster.length() > profile.max_participants {
     raise InvalidConfig("roster length outside profile threshold bounds")
@@ -53,20 +66,23 @@ pub fn CoordinatorSession::new(
     raise InvalidConfig("coordinator_id must not appear in signer roster")
   }
   let initial_transcript_digest = compute_initial_transcript_digest(
-    profile, session_id, attempt_id, coordinator_id, canonical_roster, message_digest,
+    profile, session_id, attempt_id, coordinator_id, group_keys, message_digest,
   )
   {
+    credentials,
     profile,
     session_id,
     attempt_id,
     coordinator_id,
     message_digest,
+    group_keys,
     roster: canonical_roster,
     initial_transcript_digest,
     phase: CollectingCommitments,
     commitments: Map([]),
     dropped_signers: Map([]),
     active_commitments: [],
+    aggregate_nonce_point: None,
     round2_transcript_digest: None,
     issued_packages: Map([]),
     shares: Map([]),
@@ -98,6 +114,13 @@ pub fn CoordinatorSession::coordinator_id(self : CoordinatorSession) -> String {
 }
 
 ///|
+pub fn CoordinatorSession::group_keys(
+  self : CoordinatorSession,
+) -> GroupKeyConfig {
+  self.group_keys
+}
+
+///|
 pub fn CoordinatorSession::roster(self : CoordinatorSession) -> Array[String] {
   self.roster.copy()
 }
@@ -114,6 +137,13 @@ pub fn CoordinatorSession::round2_transcript_digest(
   self : CoordinatorSession,
 ) -> @ct.Digest32? {
   self.round2_transcript_digest
+}
+
+///|
+pub fn CoordinatorSession::aggregate_nonce_point(
+  self : CoordinatorSession,
+) -> Bytes? {
+  self.aggregate_nonce_point
 }
 
 ///|
@@ -165,7 +195,7 @@ pub fn CoordinatorSession::signer_context(
     signer_id,
     self.coordinator_id,
     self.message_digest,
-    self.roster,
+    self.group_keys,
   )
 }
 
@@ -191,8 +221,35 @@ fn CoordinatorSession::check_work(
 }
 
 ///|
-/// Admits a Round 1 `CommitmentMessage` after validating full step binding.
-/// Exact duplicate delivery returns `DuplicateIgnored`; conflicting commitment raises `ConflictingCommitment`.
+/// Signs an `AuthenticatedPackage` with this coordinator's Ed25519 identity key.
+pub fn CoordinatorSession::sign_package(
+  self : CoordinatorSession,
+  context : SigningContext,
+  binding : StepBinding,
+  active_commitments : Array[ParticipantCommitment],
+  aggregate_nonce_point : Bytes,
+  package_id : String,
+) -> AuthenticatedPackage raise SessionError {
+  let auth_bytes = canonical_package_auth_bytes(
+    context, binding, active_commitments, aggregate_nonce_point, package_id,
+  )
+  let coordinator_signature = ed25519_sign(
+    self.credentials.identity_seed,
+    auth_bytes,
+  )
+  {
+    context,
+    binding,
+    active_commitments,
+    aggregate_nonce_point,
+    package_id,
+    coordinator_signature,
+  }
+}
+
+///|
+/// Admits a Round 1 `CommitmentMessage` after validating full step binding,
+/// canonical non-small-order curve point `R_i`, and the participant's Ed25519 transport signature.
 pub fn CoordinatorSession::receive_commitment(
   self : CoordinatorSession,
   msg : CommitmentMessage,
@@ -232,19 +289,44 @@ pub fn CoordinatorSession::receive_commitment(
   if msg.binding.transcript_digest != self.initial_transcript_digest {
     raise TranscriptMismatch("round 1 transcript digest mismatch")
   }
-  if msg.binding.commitment.length() == 0 {
-    raise CommitmentMismatch("commitment must be non-empty")
-  }
   let sender = msg.binding.route.sender
-  if !roster_contains(self.roster, sender) {
-    raise UnknownParticipant("commitment sender not in roster: " + sender)
+  let p_pub = match self.group_keys.participant(sender) {
+    Some(p) => p
+    None =>
+      raise UnknownParticipant("commitment sender not in roster: " + sender)
   }
+  // Validate canonical non-small-order Ed25519 commitment point R_i.
+  ed25519_validate_point(msg.commitment_point)
+  if msg.binding.commitment != format_commitment_point(msg.commitment_point) {
+    raise CommitmentMismatch(
+      "commitment string does not match encoded curve point R_i",
+    )
+  }
+  // Cryptographically authenticate sender with registered Ed25519 transport identity key (`RB-22`).
+  let auth_bytes = canonical_commitment_auth_bytes(
+    msg.profile_name,
+    msg.message_digest,
+    msg.binding,
+    msg.commitment_point,
+  )
+  ed25519_verify_strict(
+    p_pub.identity_public_key,
+    auth_bytes,
+    msg.transport_signature,
+  )
+
   if self.dropped_signers.contains(sender) {
     raise ParticipantDropped("commitment sender already dropped: " + sender)
   }
+  let pc : ParticipantCommitment = {
+    signer_id: sender,
+    participant_index: p_pub.participant_index,
+    commitment: msg.binding.commitment,
+    commitment_point: msg.commitment_point,
+  }
   match self.commitments.get(sender) {
     Some(prev) =>
-      if prev == msg.binding.commitment {
+      if prev == pc {
         return DuplicateIgnored
       } else {
         raise ConflictingCommitment(
@@ -255,13 +337,85 @@ pub fn CoordinatorSession::receive_commitment(
   }
   match self.phase {
     CollectingCommitments => {
-      self.commitments.set(sender, msg.binding.commitment)
+      self.commitments.set(sender, pc)
       self.charge_work(1L)
       Accepted
     }
     _ =>
       raise InvalidPhase("session is no longer collecting round 1 commitments")
   }
+}
+
+///|
+fn CoordinatorSession::verify_share_cryptographically(
+  self : CoordinatorSession,
+  share : ShareReceipt,
+  agg_r : Bytes,
+) -> Unit raise SessionError {
+  let p_pub = match self.group_keys.participant(share.signer_id) {
+    Some(p) => p
+    None =>
+      raise UnknownParticipant(
+        "share signer missing from group_keys: " + share.signer_id,
+      )
+  }
+  let mut expected_pt = Bytes::from_array([])
+  for pc in self.active_commitments {
+    if pc.signer_id == share.signer_id {
+      expected_pt = pc.commitment_point
+    }
+  }
+  if share.commitment_point != expected_pt {
+    raise CommitmentMismatch(
+      "share commitment_point does not match Round 1 R_i",
+    )
+  }
+  let expected_share_digest = compute_share_digest(
+    share.signer_id,
+    share.package_id,
+    share.binding,
+    share.commitment_point,
+    share.share_scalar,
+  )
+  if share.share_digest != expected_share_digest ||
+    share.share_ref != "share:" + expected_share_digest.to_hex() {
+    raise WrongPackage(
+      "share_digest or share_ref does not match share contents",
+    )
+  }
+  // 1. Verify per-participant Ed25519 transport signature (`RB-22`).
+  let auth_bytes = canonical_share_auth_bytes(
+    share.signer_id,
+    share.package_id,
+    share.binding,
+    share.commitment_point,
+    share.share_scalar,
+    share.share_ref,
+    share.share_digest,
+  )
+  ed25519_verify_strict(
+    p_pub.identity_public_key,
+    auth_bytes,
+    share.transport_signature,
+  )
+  // 2. Verify individual FROST share algebraic equation: `[s_i]B == R_i + [c * lambda_i]Y_i` (`RB-22`).
+  let active_indices : Array[Int32] = []
+  for pc in self.active_commitments {
+    active_indices.push(pc.participant_index)
+  }
+  let lambda_i = lagrange_coefficient(p_pub.participant_index, active_indices)
+  let challenge = frost_challenge(
+    agg_r,
+    self.group_keys.group_public_key,
+    self.message_digest.to_bytes(),
+  )
+  frost_verify_share(
+    share.share_scalar,
+    share.commitment_point,
+    p_pub.verifying_share,
+    challenge,
+    lambda_i,
+  )
 }
 
 ///|
@@ -272,24 +426,47 @@ fn CoordinatorSession::finalize_internal(
     Some(d) => d
     None => raise InvalidPhase("cannot finalize without round 2 transcript")
   }
-  let signers : Array[String] = []
-  self.shares.each(fn(k, _v) { signers.push(k) })
-  sort_strings_lex(signers)
-  if signers.length() < self.profile.threshold {
-    raise InsufficientCommitments("fewer than threshold shares available")
+  let agg_r = match self.aggregate_nonce_point {
+    Some(pt) => pt
+    None =>
+      raise InvalidPhase("cannot finalize without aggregate nonce point R")
   }
+  if self.shares.length() != self.active_commitments.length() ||
+    self.shares.length() < self.profile.threshold {
+    raise InsufficientCommitments(
+      "all locked active round 2 shares are required to aggregate valid FROST signature",
+    )
+  }
+  let signers : Array[String] = []
   let sorted_shares : Array[ShareReceipt] = []
-  for sid in signers {
-    match self.shares.get(sid) {
-      Some(s) => sorted_shares.push(s)
-      None => ()
+  let share_scalars : Array[Bytes] = []
+  for pc in self.active_commitments {
+    match self.shares.get(pc.signer_id) {
+      Some(s) => {
+        signers.push(pc.signer_id)
+        sorted_shares.push(s)
+        share_scalars.push(s.share_scalar)
+      }
+      None =>
+        raise InsufficientCommitments(
+          "missing share for locked participant: " + pc.signer_id,
+        )
     }
   }
+  // Aggregate S = sum_i s_i mod L and strictly verify RFC 8032 Ed25519 equation `[S]B == R + [c]Y`.
+  let (s_agg, sig_bytes) = frost_aggregate_and_verify(
+    agg_r,
+    self.group_keys.group_public_key,
+    self.message_digest.to_bytes(),
+    share_scalars,
+  )
   let sig_digest = compute_threshold_signature_digest(
     self.profile,
     self.session_id,
     self.attempt_id,
     r2,
+    self.group_keys.group_public_key,
+    sig_bytes,
     sorted_shares,
   )
   let sig : ThresholdSignature = {
@@ -299,6 +476,10 @@ fn CoordinatorSession::finalize_internal(
     attempt_id: self.attempt_id,
     message_digest: self.message_digest,
     round2_transcript_digest: r2,
+    group_public_key: self.group_keys.group_public_key,
+    aggregate_nonce_point: agg_r,
+    aggregate_scalar: s_agg,
+    signature_bytes: sig_bytes,
     participating_signers: signers,
     share_receipts: sorted_shares,
     signature_ref: "tsig:" + sig_digest.to_hex(),
@@ -309,22 +490,8 @@ fn CoordinatorSession::finalize_internal(
 }
 
 ///|
-fn CoordinatorSession::active_viable_round2_count(
-  self : CoordinatorSession,
-) -> Int32 {
-  let mut count = 0
-  for pc in self.active_commitments {
-    if !self.dropped_signers.contains(pc.signer_id) ||
-      self.shares.contains(pc.signer_id) {
-      count = count + 1
-    }
-  }
-  count
-}
-
-///|
-/// Locks the active non-dropped commitment set (>= threshold), computes the
-/// Round 2 transcript digest, and emits bound `AuthenticatedPackage`s for each active signer.
+/// Locks the active non-dropped commitment set (`>= threshold`), sums `R = sum_i R_i`,
+/// computes the Round 2 transcript digest, and emits coordinator-signed `AuthenticatedPackage`s.
 pub fn CoordinatorSession::begin_round2(
   self : CoordinatorSession,
 ) -> Array[AuthenticatedPackage] raise SessionError {
@@ -333,22 +500,38 @@ pub fn CoordinatorSession::begin_round2(
     CollectingCommitments => ()
     _ => raise InvalidPhase("begin_round2 requires CollectingCommitments phase")
   }
-  let active : Array[ParticipantCommitment] = []
+  let eligible : Array[ParticipantCommitment] = []
   for participant in self.roster {
     if !self.dropped_signers.contains(participant) {
       match self.commitments.get(participant) {
-        Some(commitment) => active.push({ signer_id: participant, commitment, })
+        Some(pc) => eligible.push(pc)
         None => ()
       }
     }
   }
-  if active.length() < self.profile.threshold {
+  if eligible.length() < self.profile.threshold {
     raise InsufficientCommitments(
       "fewer than threshold non-dropped commitments collected",
     )
   }
+  let active : Array[ParticipantCommitment] = match
+    self.profile.dropout_policy {
+    AllowThresholdSubset => {
+      let chosen : Array[ParticipantCommitment] = []
+      for i = 0; i < self.profile.threshold; i = i + 1 {
+        chosen.push(eligible[i])
+      }
+      chosen
+    }
+    RequireFullSigningSetOrRetry => eligible
+  }
+  let points : Array[Bytes] = []
+  for pc in active {
+    points.push(pc.commitment_point)
+  }
+  let agg_r = frost_sum_points(points)
   let sample_ctx = self.signer_context(active[0].signer_id)
-  let r2_digest = compute_round2_transcript_digest(sample_ctx, active)
+  let r2_digest = compute_round2_transcript_digest(sample_ctx, active, agg_r)
 
   let packages : Array[AuthenticatedPackage] = []
   for pc in active {
@@ -359,31 +542,28 @@ pub fn CoordinatorSession::begin_round2(
       pc.signer_id,
       r2_digest,
     )
-    let pkg : AuthenticatedPackage = {
-      context: ctx,
-      binding: {
-        suite: self.profile.suite,
-        session_id: self.session_id,
-        attempt_id: self.attempt_id,
-        round: 2,
-        role: Signer,
-        route: {
-          sender: self.coordinator_id,
-          sender_role: Coordinator,
-          recipient: pc.signer_id,
-          recipient_role: Signer,
-        },
-        transcript_digest: r2_digest,
-        commitment: pc.commitment,
+    let binding : StepBinding = {
+      suite: self.profile.suite,
+      session_id: self.session_id,
+      attempt_id: self.attempt_id,
+      round: 2,
+      role: Signer,
+      route: {
+        sender: self.coordinator_id,
+        sender_role: Coordinator,
+        recipient: pc.signer_id,
+        recipient_role: Signer,
       },
-      active_commitments: active.copy(),
-      package_id,
+      transcript_digest: r2_digest,
+      commitment: pc.commitment,
     }
+    let pkg = self.sign_package(ctx, binding, active.copy(), agg_r, package_id)
     self.issued_packages.set(pc.signer_id, pkg)
     packages.push(pkg)
   }
 
   self.active_commitments = active
+  self.aggregate_nonce_point = Some(agg_r)
   self.round2_transcript_digest = Some(r2_digest)
   self.phase = CollectingShares
   self.charge_work(1L)
@@ -418,22 +598,13 @@ pub fn CoordinatorSession::record_dropout(
     }
     CollectingShares =>
       match self.issued_packages.get(signer_id) {
+        // Standby participant not in the locked Round 2 signing set: session remains healthy.
         None => ()
+        // Locked Round 2 participant dropped before delivering share: algebraically cannot complete
+        // this attempt's locked R = sum R_i; abort cleanly without reopening nonces so next_attempt retries.
         Some(_) =>
           if !self.shares.contains(signer_id) {
-            match self.profile.dropout_policy {
-              RequireFullSigningSetOrRetry =>
-                self.phase = Aborted(Round2ParticipantDropout(signer_id))
-              AllowThresholdSubset => {
-                let viable = self.active_viable_round2_count()
-                if viable < self.profile.threshold {
-                  self.phase = Aborted(InsufficientParticipants)
-                } else if self.shares.length() == viable &&
-                  self.shares.length() >= self.profile.threshold {
-                  let _ = self.finalize_internal()
-                }
-              }
-            }
+            self.phase = Aborted(Round2ParticipantDropout(signer_id))
           }
       }
     Completed(_) | Aborted(_) => ()
@@ -460,7 +631,7 @@ pub fn CoordinatorSession::abort(
 
 ///|
 /// Creates a fresh next attempt (`attempt_id + 1`) for retry after dropout/abort,
-/// optionally excluding previously dropped signers while keeping prior attempt nonces untouched.
+/// optionally excluding previously dropped signers while keeping the same threshold group key `Y`.
 pub fn CoordinatorSession::next_attempt(
   self : CoordinatorSession,
   exclude_dropped : Bool,
@@ -476,19 +647,23 @@ pub fn CoordinatorSession::next_attempt(
       "too few non-dropped participants remaining for next attempt",
     )
   }
+  let next_keys = self.group_keys.subset(next_roster)
   CoordinatorSession::new(
+    self.credentials,
     self.profile,
     self.session_id,
     self.attempt_id + 1,
-    self.coordinator_id,
     self.message_digest,
-    next_roster,
+    next_keys,
   )
 }
 
 ///|
-/// Admits a Round 3 `ShareReceipt` bound to the exact issued Round 2 package,
-/// handling idempotent duplicates and rejecting cross-session/stale/dropped/conflicting shares.
+/// Admits a Round 3 `ShareReceipt` ONLY after:
+/// 1. Validating full `StepBinding`, issued package match, and commitment match
+/// 2. Verifying the participant's Ed25519 transport signature against registered `identity_public_key`
+/// 3. Verifying the individual FROST share equation `[s_i]B == R_i + [c * lambda_i]Y_i`
+/// Handles idempotent exact duplicates and aggregates + RFC 8032 verifies final `(R, S)` when complete.
 pub fn CoordinatorSession::receive_share(
   self : CoordinatorSession,
   share : ShareReceipt,
@@ -523,6 +698,10 @@ pub fn CoordinatorSession::receive_share(
     Some(d) => d
     None => raise InvalidPhase("session has not entered round 2")
   }
+  let agg_r = match self.aggregate_nonce_point {
+    Some(pt) => pt
+    None => raise InvalidPhase("session missing aggregate nonce point")
+  }
   if share.binding.transcript_digest != r2 {
     raise TranscriptMismatch("share transcript digest mismatch")
   }
@@ -539,6 +718,9 @@ pub fn CoordinatorSession::receive_share(
   if share.binding.commitment != expected_pkg.binding.commitment {
     raise CommitmentMismatch("share commitment does not match issued package")
   }
+  // Cryptographic authentication + algebraic share verification BEFORE admitting or deduplicating!
+  self.verify_share_cryptographically(share, agg_r)
+
   match self.shares.get(share.signer_id) {
     Some(prev) =>
       if prev == share {
@@ -557,12 +739,8 @@ pub fn CoordinatorSession::receive_share(
     CollectingShares => {
       self.shares.set(share.signer_id, share)
       self.charge_work(1L)
-      let target_count = match self.profile.dropout_policy {
-        RequireFullSigningSetOrRetry => self.active_commitments.length()
-        AllowThresholdSubset => self.active_viable_round2_count()
-      }
-      if self.shares.length() >= self.profile.threshold &&
-        self.shares.length() == target_count {
+      if self.shares.length() == self.active_commitments.length() &&
+        self.shares.length() >= self.profile.threshold {
         let _ = self.finalize_internal()
       }
       Accepted
@@ -572,7 +750,7 @@ pub fn CoordinatorSession::receive_share(
 }
 
 ///|
-/// Finalizes once at least `threshold` valid bound shares have been received
+/// Finalizes once all locked active shares have been cryptographically verified
 /// (or returns the already-finalized `ThresholdSignature` idempotently).
 pub fn CoordinatorSession::try_finalize(
   self : CoordinatorSession,
@@ -582,28 +760,12 @@ pub fn CoordinatorSession::try_finalize(
     Aborted(_) => raise InvalidPhase("cannot finalize an aborted session")
     CollectingCommitments =>
       raise InvalidPhase("cannot finalize before round 2")
-    CollectingShares => {
-      match self.profile.dropout_policy {
-        RequireFullSigningSetOrRetry =>
-          if self.shares.length() < self.active_commitments.length() {
-            raise InsufficientCommitments(
-              "strict profile requires shares from all active round 2 signers",
-            )
-          }
-        AllowThresholdSubset =>
-          if self.shares.length() < self.profile.threshold {
-            raise InsufficientCommitments(
-              "fewer than threshold shares collected",
-            )
-          }
-      }
-      self.finalize_internal()
-    }
+    CollectingShares => self.finalize_internal()
   }
 }
 
 ///|
-/// Exports durable coordinator state for crash recovery.
+/// Exports durable coordinator state for crash recovery (contains ZERO private keys).
 pub fn CoordinatorSession::export_snapshot(
   self : CoordinatorSession,
 ) -> CoordinatorSnapshot raise SessionError {
@@ -619,7 +781,7 @@ pub fn CoordinatorSession::export_snapshot(
 
   for participant in self.roster {
     match self.commitments.get(participant) {
-      Some(c) => commitments.push({ signer_id: participant, commitment: c, })
+      Some(pc) => commitments.push(pc)
       None => ()
     }
     match self.dropped_signers.get(participant) {
@@ -643,12 +805,14 @@ pub fn CoordinatorSession::export_snapshot(
     attempt_id: self.attempt_id,
     coordinator_id: self.coordinator_id,
     message_digest: self.message_digest,
+    group_keys: self.group_keys,
     roster: self.roster.copy(),
     initial_transcript_digest: self.initial_transcript_digest,
     phase: self.phase,
     commitments,
     dropped_signers,
     active_commitments: self.active_commitments.copy(),
+    aggregate_nonce_point: self.aggregate_nonce_point,
     round2_transcript_digest: self.round2_transcript_digest,
     issued_packages,
     shares,
@@ -658,21 +822,29 @@ pub fn CoordinatorSession::export_snapshot(
 }
 
 ///|
-/// Restores a `CoordinatorSession` solely from a durable `CoordinatorSnapshot`.
+/// Restores a `CoordinatorSession` solely from a durable `CoordinatorSnapshot`,
+/// re-attaching `CoordinatorCredentials` and re-verifying all cryptographic invariants.
 pub fn CoordinatorSession::restore_from_snapshot(
+  credentials : CoordinatorCredentials,
   snap : CoordinatorSnapshot,
 ) -> CoordinatorSession raise SessionError {
   if snap.version != CRYPTO_SESSIONS_VERSION {
     raise CorruptedJournal("unsupported coordinator snapshot version")
   }
+  if snap.coordinator_id != credentials.coordinator_id {
+    raise AuthenticationFailed("coordinator snapshot id mismatch")
+  }
   let session = CoordinatorSession::new(
+    credentials,
     snap.profile,
     snap.session_id,
     snap.attempt_id,
-    snap.coordinator_id,
     snap.message_digest,
-    snap.roster,
+    snap.group_keys,
   )
+  if session.roster != snap.roster {
+    raise CorruptedJournal("coordinator snapshot roster mismatch")
+  }
   if session.initial_transcript_digest != snap.initial_transcript_digest {
     raise CorruptedJournal(
       "coordinator snapshot initial_transcript_digest mismatch",
@@ -699,7 +871,8 @@ pub fn CoordinatorSession::restore_from_snapshot(
         "duplicate commitment signer in coordinator snapshot",
       )
     }
-    session.commitments.set(pc.signer_id, pc.commitment)
+    ed25519_validate_point(pc.commitment_point)
+    session.commitments.set(pc.signer_id, pc)
   }
   for ds in snap.dropped_signers {
     if !roster_contains(session.roster, ds.signer_id) {
@@ -733,6 +906,7 @@ pub fn CoordinatorSession::restore_from_snapshot(
     session.shares.set(s.signer_id, s)
   }
   session.active_commitments = snap.active_commitments.copy()
+  session.aggregate_nonce_point = snap.aggregate_nonce_point
   session.round2_transcript_digest = snap.round2_transcript_digest
   session.phase = snap.phase
   session.work_units_used = snap.work_units_used
@@ -747,9 +921,25 @@ pub fn CoordinatorSession::restore_from_snapshot(
             "coordinator snapshot missing round2_transcript_digest",
           )
       }
+      let agg_r = match snap.aggregate_nonce_point {
+        Some(pt) => pt
+        None =>
+          raise CorruptedJournal(
+            "coordinator snapshot missing aggregate_nonce_point",
+          )
+      }
       if snap.active_commitments.length() < snap.profile.threshold {
         raise CorruptedJournal(
           "coordinator snapshot active_commitments below threshold",
+        )
+      }
+      let pts : Array[Bytes] = []
+      for pc in snap.active_commitments {
+        pts.push(pc.commitment_point)
+      }
+      if agg_r != frost_sum_points(pts) {
+        raise CorruptedJournal(
+          "coordinator snapshot aggregate_nonce_point mismatch",
         )
       }
       let sample_ctx = session.signer_context(
@@ -758,6 +948,7 @@ pub fn CoordinatorSession::restore_from_snapshot(
       let expected_r2 = compute_round2_transcript_digest(
         sample_ctx,
         snap.active_commitments,
+        agg_r,
       )
       if r2 != expected_r2 {
         raise CorruptedJournal(
@@ -766,7 +957,7 @@ pub fn CoordinatorSession::restore_from_snapshot(
       }
       for s in snap.shares {
         match session.issued_packages.get(s.signer_id) {
-          Some(pkg) =>
+          Some(pkg) => {
             if s.package_id != pkg.package_id ||
               s.binding.transcript_digest != r2 ||
               s.binding.commitment != pkg.binding.commitment {
@@ -774,6 +965,8 @@ pub fn CoordinatorSession::restore_from_snapshot(
                 "coordinator snapshot share mismatches issued package",
               )
             }
+            session.verify_share_cryptographically(s, agg_r)
+          }
           None =>
             raise CorruptedJournal(
               "coordinator snapshot share missing issued package",
@@ -783,16 +976,22 @@ pub fn CoordinatorSession::restore_from_snapshot(
       match snap.phase {
         Completed(sig) => {
           if sig.round2_transcript_digest != r2 ||
+            sig.group_public_key != snap.group_keys.group_public_key ||
+            sig.aggregate_nonce_point != agg_r ||
             sig.share_receipts.length() < snap.profile.threshold {
             raise CorruptedJournal(
               "coordinator snapshot completed signature invalid",
             )
           }
+          // Re-verify RFC 8032 Ed25519 signature equation `[S]B == R + [c]Y`!
+          sig.verify()
           let expected_sig_digest = compute_threshold_signature_digest(
             snap.profile,
             snap.session_id,
             snap.attempt_id,
             r2,
+            sig.group_public_key,
+            sig.signature_bytes,
             sig.share_receipts,
           )
           if sig.signature_digest != expected_sig_digest ||
@@ -814,6 +1013,7 @@ pub fn CoordinatorSession::restore_from_snapshot(
 /// Concurrent multi-session hub enforcing shared `@ct.ResourceCeiling` and
 /// strict `(session_id, attempt_id)` isolation across concurrent threshold sessions.
 pub struct SessionHub {
+  credentials : CoordinatorCredentials
   ceiling : @ct.ResourceCeiling
   sessions : Map[String, CoordinatorSession]
   mut work_units_used : Int64
@@ -822,6 +1022,7 @@ pub struct SessionHub {
 
 ///|
 pub fn SessionHub::new(
+  credentials : CoordinatorCredentials,
   ceiling : @ct.ResourceCeiling,
 ) -> SessionHub raise SessionError {
   if ceiling.max_items <= 0 ||
@@ -830,7 +1031,13 @@ pub fn SessionHub::new(
     ceiling.max_work_units <= 0L {
     raise InvalidConfig("hub resource ceiling bounds must be positive")
   }
-  { ceiling, sessions: Map([]), work_units_used: 0L, snapshot_count: 0, }
+  {
+    credentials,
+    ceiling,
+    sessions: Map([]),
+    work_units_used: 0L,
+    snapshot_count: 0,
+  }
 }
 
 ///|
@@ -873,9 +1080,8 @@ pub fn SessionHub::open_session(
   profile : ThresholdProfile,
   session_id : String,
   attempt_id : Int32,
-  coordinator_id : String,
   message_digest : @ct.Digest32,
-  roster : Array[String],
+  group_keys : GroupKeyConfig,
 ) -> CoordinatorSession raise SessionError {
   if self.sessions.length() >= self.ceiling.max_items {
     raise ResourceLimitExceeded("session hub reached ceiling.max_items")
@@ -888,7 +1094,12 @@ pub fn SessionHub::open_session(
     raise DuplicateSession("session/attempt already registered: " + session_id)
   }
   let session = CoordinatorSession::new(
-    profile, session_id, attempt_id, coordinator_id, message_digest, roster,
+    self.credentials,
+    profile,
+    session_id,
+    attempt_id,
+    message_digest,
+    group_keys,
   )
   self.sessions.set(key, session)
   self.work_units_used = self.work_units_used + 1L
@@ -905,8 +1116,6 @@ pub fn SessionHub::get_session(
 }
 
 ///|
-/// Delivers a Round 1 `CommitmentMessage` to the explicitly targeted `(session_id, attempt_id)`.
-/// Rejects misrouted cross-session or cross-attempt messages.
 pub fn SessionHub::deliver_commitment(
   self : SessionHub,
   target_session_id : String,
@@ -940,7 +1149,6 @@ pub fn SessionHub::begin_round2(
 }
 
 ///|
-/// Delivers a Round 3 `ShareReceipt` to the explicitly targeted `(session_id, attempt_id)`.
 pub fn SessionHub::deliver_share(
   self : SessionHub,
   target_session_id : String,
@@ -1014,6 +1222,7 @@ pub fn SessionHub::export_snapshot(
 
 ///|
 pub fn SessionHub::restore_from_snapshot(
+  credentials : CoordinatorCredentials,
   snap : SessionHubSnapshot,
 ) -> SessionHub raise SessionError {
   if snap.version != CRYPTO_SESSIONS_VERSION {
@@ -1031,11 +1240,11 @@ pub fn SessionHub::restore_from_snapshot(
   if snap.snapshot_count < 0 || snap.snapshot_count > snap.ceiling.max_snapshots {
     raise CorruptedJournal("session hub snapshot_count outside ceiling")
   }
-  let hub = SessionHub::new(snap.ceiling)
+  let hub = SessionHub::new(credentials, snap.ceiling)
   hub.work_units_used = snap.work_units_used
   hub.snapshot_count = snap.snapshot_count
   for cs in snap.sessions {
-    let restored = CoordinatorSession::restore_from_snapshot(cs)
+    let restored = CoordinatorSession::restore_from_snapshot(credentials, cs)
     let key = session_attempt_key(restored.session_id, restored.attempt_id)
     if hub.sessions.contains(key) {
       raise CorruptedJournal("duplicate session/attempt in hub snapshot")

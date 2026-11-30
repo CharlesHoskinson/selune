@@ -1,6 +1,7 @@
 ///|
-/// Pure portable FIPS 180-4 SHA-256 and canonical length-prefixed transcript
-/// hashing across all 4 targets (`native`, `wasm`, `wasm-gc`, `js`).
+/// Pure portable FIPS 180-4 SHA-256, canonical length-prefixed framing,
+/// domain-separated transcript hashing, transport signing payload encoders,
+/// and write-ahead journal framing across all 4 targets (`native`, `wasm`, `wasm-gc`, `js`).
 
 ///|
 let sha256_k : FixedArray[UInt32] = [
@@ -172,6 +173,14 @@ fn push_str(buf : Array[Byte], s : String) -> Unit {
 }
 
 ///|
+fn push_bytes_lp(buf : Array[Byte], src : Bytes) -> Unit {
+  push_u32_be(buf, src.length())
+  for i = 0; i < src.length(); i = i + 1 {
+    buf.push(src[i])
+  }
+}
+
+///|
 fn push_digest32(buf : Array[Byte], d : @ct.Digest32) -> Unit {
   let raw = d.to_bytes()
   for i = 0; i < raw.length(); i = i + 1 {
@@ -209,6 +218,20 @@ fn push_binding(buf : Array[Byte], binding : StepBinding) -> Unit {
 }
 
 ///|
+fn push_group_keys(buf : Array[Byte], gk : GroupKeyConfig) -> Unit {
+  push_u32_be(buf, gk.threshold)
+  push_bytes_lp(buf, gk.group_public_key)
+  push_bytes_lp(buf, gk.coordinator_public_key)
+  push_u32_be(buf, gk.participants.length())
+  for p in gk.participants {
+    push_str(buf, p.signer_id)
+    push_u32_be(buf, p.participant_index)
+    push_bytes_lp(buf, p.identity_public_key)
+    push_bytes_lp(buf, p.verifying_share)
+  }
+}
+
+///|
 fn push_context(buf : Array[Byte], ctx : SigningContext) -> Unit {
   push_str(buf, ctx.profile_name)
   push_str(buf, ctx.protocol_id)
@@ -225,6 +248,7 @@ fn push_context(buf : Array[Byte], ctx : SigningContext) -> Unit {
     push_str(buf, participant)
   }
   push_u32_be(buf, ctx.threshold)
+  push_group_keys(buf, ctx.group_keys)
   push_digest32(buf, ctx.transcript_digest)
 }
 
@@ -233,6 +257,17 @@ fn push_nonce(buf : Array[Byte], nonce : @ct.NonceIdentity) -> Unit {
   push_str(buf, nonce.key_id)
   push_i64_be(buf, nonce.key_epoch)
   push_str(buf, nonce.nonce_hex)
+}
+
+///|
+fn push_participant_commitment(
+  buf : Array[Byte],
+  pc : ParticipantCommitment,
+) -> Unit {
+  push_str(buf, pc.signer_id)
+  push_u32_be(buf, pc.participant_index)
+  push_str(buf, pc.commitment)
+  push_bytes_lp(buf, pc.commitment_point)
 }
 
 ///|
@@ -335,13 +370,14 @@ pub fn canonicalize_roster(
 }
 
 ///|
-/// Computes the domain-separated Round 1 initial transcript digest (`SCR-037`).
+/// Computes the domain-separated Round 1 initial transcript digest (`SCR-037`),
+/// binding profile, session, attempt, coordinator, roster, message, and group keys.
 pub fn compute_initial_transcript_digest(
   profile : ThresholdProfile,
   session_id : String,
   attempt_id : Int32,
   coordinator_id : String,
-  canonical_roster : Array[String],
+  group_keys : GroupKeyConfig,
   message_digest : @ct.Digest32,
 ) -> @ct.Digest32 {
   let buf : Array[Byte] = []
@@ -356,39 +392,24 @@ pub fn compute_initial_transcript_digest(
   push_str(buf, session_id)
   push_u32_be(buf, attempt_id)
   push_str(buf, coordinator_id)
-  push_u32_be(buf, profile.threshold)
-  push_u32_be(buf, canonical_roster.length())
-  for participant in canonical_roster {
-    push_str(buf, participant)
-  }
+  push_group_keys(buf, group_keys)
   push_digest32(buf, message_digest)
   sha256_bytes(buf)
 }
 
 ///|
-/// Derives a deterministic, domain-separated Round 1 commitment bound to context and physical nonce.
-pub fn derive_commitment(
-  context : SigningContext,
-  nonce : @ct.NonceIdentity,
-) -> String {
-  let buf : Array[Byte] = []
-  push_header(buf, {
-    protocol_id: context.protocol_id,
-    version: context.protocol_version,
-    suite: context.suite,
-    role: "signer",
-    message_type: "round1-commitment",
-  })
-  push_context(buf, context)
-  push_nonce(buf, nonce)
-  "cmt:" + sha256_bytes(buf).to_hex()
+/// Formats a canonical 32-byte commitment point `R_i` into its wire commitment string.
+pub fn format_commitment_point(commitment_point : Bytes) -> String {
+  "cmt:" + bytes_to_hex(commitment_point)
 }
 
 ///|
-/// Computes the domain-separated Round 2 signing transcript digest over the locked active commitment set.
+/// Computes the domain-separated Round 2 signing transcript digest over the locked
+/// active commitment set and aggregate nonce point `R = sum_i R_i`.
 pub fn compute_round2_transcript_digest(
   context : SigningContext,
   active_commitments : Array[ParticipantCommitment],
+  aggregate_nonce_point : Bytes,
 ) -> @ct.Digest32 {
   let buf : Array[Byte] = []
   push_header(buf, {
@@ -404,15 +425,11 @@ pub fn compute_round2_transcript_digest(
   push_str(buf, context.coordinator_id)
   push_digest32(buf, context.message_digest)
   push_digest32(buf, context.transcript_digest)
-  push_u32_be(buf, context.threshold)
-  push_u32_be(buf, context.roster.length())
-  for participant in context.roster {
-    push_str(buf, participant)
-  }
+  push_group_keys(buf, context.group_keys)
+  push_bytes_lp(buf, aggregate_nonce_point)
   push_u32_be(buf, active_commitments.length())
   for pc in active_commitments {
-    push_str(buf, pc.signer_id)
-    push_str(buf, pc.commitment)
+    push_participant_commitment(buf, pc)
   }
   sha256_bytes(buf)
 }
@@ -425,7 +442,7 @@ pub fn derive_package_id(
   round2_transcript_digest : @ct.Digest32,
 ) -> String {
   let buf : Array[Byte] = []
-  push_str(buf, "selune.pkg.v1")
+  push_str(buf, "selune.pkg.v2")
   push_str(buf, session_id)
   push_u32_be(buf, attempt_id)
   push_str(buf, signer_id)
@@ -445,56 +462,96 @@ pub fn derive_intent_digest(pkg : AuthenticatedPackage) -> @ct.Digest32 {
   })
   push_context(buf, pkg.context)
   push_binding(buf, pkg.binding)
+  push_bytes_lp(buf, pkg.aggregate_nonce_point)
   push_u32_be(buf, pkg.active_commitments.length())
   for pc in pkg.active_commitments {
-    push_str(buf, pc.signer_id)
-    push_str(buf, pc.commitment)
+    push_participant_commitment(buf, pc)
   }
   push_str(buf, pkg.package_id)
   sha256_bytes(buf)
 }
 
 ///|
-pub fn derive_share_receipt(
-  nonce : @ct.NonceIdentity,
-  pkg : AuthenticatedPackage,
-) -> ShareReceipt {
+/// Canonical domain-separated bytes authenticated by the signer's Ed25519 identity key
+/// for Round 1 `CommitmentMessage`.
+pub fn canonical_commitment_auth_bytes(
+  profile_name : String,
+  message_digest : @ct.Digest32,
+  binding : StepBinding,
+  commitment_point : Bytes,
+) -> Bytes {
   let buf : Array[Byte] = []
-  push_header(buf, {
-    protocol_id: pkg.context.protocol_id,
-    version: pkg.context.protocol_version,
-    suite: pkg.context.suite,
-    role: "signer",
-    message_type: "round3-share",
-  })
-  push_nonce(buf, nonce)
-  push_context(buf, pkg.context)
-  push_binding(buf, pkg.binding)
-  push_str(buf, pkg.package_id)
-  let share_digest = sha256_bytes(buf)
-  let share_ref = "share:" + share_digest.to_hex()
-  let round3_binding : StepBinding = {
-    suite: pkg.context.suite,
-    session_id: pkg.context.session_id,
-    attempt_id: pkg.context.attempt_id,
-    round: 3,
-    role: Signer,
-    route: {
-      sender: pkg.context.signer_id,
-      sender_role: Signer,
-      recipient: pkg.context.coordinator_id,
-      recipient_role: Coordinator,
-    },
-    transcript_digest: pkg.binding.transcript_digest,
-    commitment: pkg.binding.commitment,
+  push_str(buf, "selune.transport.round1-commitment.v2")
+  push_str(buf, profile_name)
+  push_digest32(buf, message_digest)
+  push_binding(buf, binding)
+  push_bytes_lp(buf, commitment_point)
+  Bytes::from_array(buf)
+}
+
+///|
+/// Canonical domain-separated bytes authenticated by the coordinator's Ed25519 identity key
+/// for Round 2 `AuthenticatedPackage`.
+pub fn canonical_package_auth_bytes(
+  context : SigningContext,
+  binding : StepBinding,
+  active_commitments : Array[ParticipantCommitment],
+  aggregate_nonce_point : Bytes,
+  package_id : String,
+) -> Bytes {
+  let buf : Array[Byte] = []
+  push_str(buf, "selune.transport.round2-package.v2")
+  push_context(buf, context)
+  push_binding(buf, binding)
+  push_bytes_lp(buf, aggregate_nonce_point)
+  push_u32_be(buf, active_commitments.length())
+  for pc in active_commitments {
+    push_participant_commitment(buf, pc)
   }
-  {
-    signer_id: pkg.context.signer_id,
-    package_id: pkg.package_id,
-    binding: round3_binding,
-    share_ref,
-    share_digest,
-  }
+  push_str(buf, package_id)
+  Bytes::from_array(buf)
+}
+
+///|
+/// Canonical domain-separated bytes authenticated by the signer's Ed25519 identity key
+/// for Round 3 `ShareReceipt`.
+pub fn canonical_share_auth_bytes(
+  signer_id : String,
+  package_id : String,
+  binding : StepBinding,
+  commitment_point : Bytes,
+  share_scalar : Bytes,
+  share_ref : String,
+  share_digest : @ct.Digest32,
+) -> Bytes {
+  let buf : Array[Byte] = []
+  push_str(buf, "selune.transport.round3-share.v2")
+  push_str(buf, signer_id)
+  push_str(buf, package_id)
+  push_binding(buf, binding)
+  push_bytes_lp(buf, commitment_point)
+  push_bytes_lp(buf, share_scalar)
+  push_str(buf, share_ref)
+  push_digest32(buf, share_digest)
+  Bytes::from_array(buf)
+}
+
+///|
+pub fn compute_share_digest(
+  signer_id : String,
+  package_id : String,
+  binding : StepBinding,
+  commitment_point : Bytes,
+  share_scalar : Bytes,
+) -> @ct.Digest32 {
+  let buf : Array[Byte] = []
+  push_str(buf, "selune.frost.share-receipt.v2")
+  push_str(buf, signer_id)
+  push_str(buf, package_id)
+  push_binding(buf, binding)
+  push_bytes_lp(buf, commitment_point)
+  push_bytes_lp(buf, share_scalar)
+  sha256_bytes(buf)
 }
 
 ///|
@@ -503,6 +560,8 @@ pub fn compute_threshold_signature_digest(
   session_id : String,
   attempt_id : Int32,
   round2_transcript_digest : @ct.Digest32,
+  group_public_key : Bytes,
+  signature_bytes : Bytes,
   sorted_shares : Array[ShareReceipt],
 ) -> @ct.Digest32 {
   let buf : Array[Byte] = []
@@ -517,13 +576,18 @@ pub fn compute_threshold_signature_digest(
   push_str(buf, session_id)
   push_u32_be(buf, attempt_id)
   push_digest32(buf, round2_transcript_digest)
+  push_bytes_lp(buf, group_public_key)
+  push_bytes_lp(buf, signature_bytes)
   push_u32_be(buf, sorted_shares.length())
   for share in sorted_shares {
     push_str(buf, share.signer_id)
     push_str(buf, share.package_id)
     push_binding(buf, share.binding)
+    push_bytes_lp(buf, share.commitment_point)
+    push_bytes_lp(buf, share.share_scalar)
     push_str(buf, share.share_ref)
     push_digest32(buf, share.share_digest)
+    push_bytes_lp(buf, share.transport_signature)
   }
   sha256_bytes(buf)
 }
@@ -540,34 +604,93 @@ fn phase_tag(phase : NoncePhase) -> Int32 {
 }
 
 ///|
-/// Deterministic canonical digest of a durable `JournalSnapshot` (order-independent across all 4 targets).
-pub fn JournalSnapshot::digest(self : JournalSnapshot) -> @ct.Digest32 {
+fn outcome_tag_bytes(buf : Array[Byte], outcome : @ct.ProviderOutcome) -> Unit {
+  match outcome {
+    Pending => push_u32_be(buf, 0)
+    Resolved(d) => {
+      push_u32_be(buf, 1)
+      push_digest32(buf, d)
+    }
+    Rejected(code) => {
+      push_u32_be(buf, 2)
+      push_u32_be(buf, code.code())
+    }
+    Unresolved(reason) => {
+      push_u32_be(buf, 3)
+      push_str(buf, reason)
+    }
+  }
+}
+
+///|
+fn key_op_tag(op : @ct.KeyOperation) -> Int32 {
+  match op {
+    Sign => 1
+    Verify => 2
+    Seal => 3
+    Open => 4
+    Wrap => 5
+    Unwrap => 6
+    Derive => 7
+    ThresholdCommit => 8
+    ThresholdSign => 9
+  }
+}
+
+///|
+/// Encodes the canonical payload bytes of a `JournalSnapshot` (excluding its outer checksum field).
+pub fn encode_journal_payload(snap : JournalSnapshot) -> Bytes {
   let buf : Array[Byte] = []
-  push_str(buf, "selune.journal.snapshot.v1")
-  push_u32_be(buf, self.version)
-  push_u32_be(buf, self.recovery_epoch)
-  push_u32_be(buf, self.snapshot_count)
-  push_i64_be(buf, self.work_units_used)
-  push_u32_be(buf, self.aliases.length())
-  for a in self.aliases {
+  push_str(buf, "selune.journal.payload.v2")
+  push_u32_be(buf, snap.version)
+  push_i64_be(buf, snap.seq)
+  push_u32_be(buf, snap.entries.length())
+  push_u32_be(buf, snap.recovery_epoch)
+  push_u32_be(buf, snap.snapshot_count)
+  push_i64_be(buf, snap.work_units_used)
+  push_str(buf, snap.signer_id)
+  push_bytes_lp(buf, snap.identity_public_key)
+  push_u32_be(buf, snap.ceiling.max_items)
+  push_u32_be(buf, snap.ceiling.max_bytes)
+  push_u32_be(buf, snap.ceiling.max_depth)
+  push_u32_be(buf, snap.ceiling.max_snapshots)
+  push_i64_be(buf, snap.ceiling.max_work_units)
+  push_i64_be(buf, snap.ceiling.max_gas)
+  push_u32_be(buf, snap.aliases.length())
+  for a in snap.aliases {
     push_str(buf, a.alias_name)
     push_nonce(buf, a.nonce)
   }
-  push_u32_be(buf, self.entries.length())
-  for e in self.entries {
+  push_u32_be(buf, snap.policies.length())
+  for pol in snap.policies {
+    push_str(buf, pol.key_id)
+    push_u32_be(buf, pol.suite.wire_tag())
+    push_i64_be(buf, pol.key_epoch)
+    push_u32_be(buf, if pol.exportable { 1 } else { 0 })
+    push_u32_be(buf, if pol.revoked { 1 } else { 0 })
+    push_u32_be(buf, pol.allowed_ops.length())
+    for op in pol.allowed_ops {
+      push_u32_be(buf, key_op_tag(op))
+    }
+  }
+  push_u32_be(buf, snap.entries.length())
+  for e in snap.entries {
     push_nonce(buf, e.nonce)
     push_context(buf, e.context)
     push_str(buf, e.commitment)
+    push_bytes_lp(buf, e.commitment_point)
     push_u32_be(buf, phase_tag(e.phase))
     push_u32_be(buf, e.reservations)
     push_u32_be(buf, e.launches)
     push_u32_be(buf, e.completions)
     push_u32_be(buf, e.recovery_count)
+    outcome_tag_bytes(buf, e.provider_outcome)
     match e.accepted {
       Some(pkg) => {
         push_u32_be(buf, 1)
         push_str(buf, pkg.package_id)
         push_digest32(buf, derive_intent_digest(pkg))
+        push_bytes_lp(buf, pkg.coordinator_signature)
       }
       None => push_u32_be(buf, 0)
     }
@@ -583,9 +706,68 @@ pub fn JournalSnapshot::digest(self : JournalSnapshot) -> @ct.Digest32 {
         push_u32_be(buf, 1)
         push_str(buf, rcpt.share_ref)
         push_digest32(buf, rcpt.share_digest)
+        push_bytes_lp(buf, rcpt.share_scalar)
+        push_bytes_lp(buf, rcpt.transport_signature)
       }
       None => push_u32_be(buf, 0)
     }
   }
-  sha256_bytes(buf)
+  Bytes::from_array(buf)
+}
+
+///|
+/// Computes the canonical `FramedJournalRecord` (version + seq + entry_count + payload + SHA-256 checksum).
+pub fn frame_journal_snapshot(snap : JournalSnapshot) -> FramedJournalRecord {
+  let payload_bytes = encode_journal_payload(snap)
+  let entry_count = snap.entries.length()
+  let frame_buf : Array[Byte] = []
+  push_str(frame_buf, "selune.journal.frame.v2")
+  push_u32_be(frame_buf, snap.version)
+  push_i64_be(frame_buf, snap.seq)
+  push_u32_be(frame_buf, entry_count)
+  push_bytes_lp(frame_buf, payload_bytes)
+  let checksum = sha256_bytes(frame_buf)
+  {
+    version: snap.version,
+    seq: snap.seq,
+    entry_count,
+    payload_bytes,
+    checksum,
+  }
+}
+
+///|
+/// Serializes a `FramedJournalRecord` into canonical wire bytes passed to durable storage hooks.
+pub fn encode_framed_record(frame : FramedJournalRecord) -> Bytes {
+  let buf : Array[Byte] = []
+  push_str(buf, "SWAL")
+  push_u32_be(buf, frame.version)
+  push_i64_be(buf, frame.seq)
+  push_u32_be(buf, frame.entry_count)
+  push_bytes_lp(buf, frame.payload_bytes)
+  push_digest32(buf, frame.checksum)
+  Bytes::from_array(buf)
+}
+
+///|
+/// Canonical domain-separated bytes signed by the provider's Ed25519 identity key
+/// to authenticate a framed durable journal snapshot against forgery.
+pub fn canonical_journal_auth_bytes(
+  signer_id : String,
+  frame : FramedJournalRecord,
+) -> Bytes {
+  let buf : Array[Byte] = []
+  push_str(buf, "selune.journal.auth.v2")
+  push_str(buf, signer_id)
+  push_u32_be(buf, frame.version)
+  push_i64_be(buf, frame.seq)
+  push_u32_be(buf, frame.entry_count)
+  push_digest32(buf, frame.checksum)
+  Bytes::from_array(buf)
+}
+
+///|
+/// Deterministic canonical digest of a durable `JournalSnapshot`.
+pub fn JournalSnapshot::digest(self : JournalSnapshot) -> @ct.Digest32 {
+  frame_journal_snapshot(self).checksum
 }

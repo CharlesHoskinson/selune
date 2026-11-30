@@ -1,18 +1,19 @@
 ///|
 /// Selune v0.3.0 Deterministic Typed-Effect Simulator & Versioned Replay Engine
-/// (`SCR-014`, `SCR-015`).
+/// (`SCR-014`, `SCR-015`, `SCR-018`, `SCR-032`, `SCR-033`, `RB-26`).
 ///
-/// Design invariants:
-/// - Clock, timers, entropy, network, disk, and commit queues are injected through
-///   explicit typed interfaces with zero ambient system I/O or randomness.
-/// - Distinct PRNG streams separate scheduler ordering decisions from actor-local
-///   entropy (`DualStreamRng`), preventing cross-stream perturbation.
-/// - Versioned replay files (`V030_REPLAY_FORMAT_VERSION`, `V030_SCHEDULER_FORMAT_VERSION`,
-///   `V030_TRACE_FORMAT_VERSION`) serialize canonically and preserve `minimized_schedule`
-///   beside `master_seed`.
-/// - Schedule minimization (ddmin + single-step fixpoint) preserves exact `FailureIdentity`.
-/// - Exact first-divergent-event detection compares normalized canonical trace lines
-///   and SHA-256 prefix/full digests bit-for-bit.
+/// End-to-end production-path simulation harness:
+/// - Drives REAL Ed25519-signed `AccountProfile` transactions (`@cexec.make_account_raw_tx`),
+///   REAL `@cexec.public_precheck_parallel_lanes`, REAL `@cexec.Coordinator`,
+///   REAL `@cexec.BlockWriter::with_adapter` (with ZERO public fault flags on `BlockWriter`),
+///   REAL `@cexec.StateStore`, and REAL `@cstore.AuthenticatedStore` (depth-256 SHA-256 SMT).
+/// - Injects storage/crash/lost-ack/SQLITE_BUSY faults strictly at the
+///   `@cexec.DurableStorageAdapter` boundary via `SimDurableStorageAdapter`.
+/// - Verifies BOTH `@cexec.serial_reference_fold` observable parity AND depth-256 SMT
+///   state root + inclusion/non-inclusion proof parity on every committed block and recovery.
+/// - Separates scheduler vs per-actor PRNG streams (`DualStreamRng`), supports versioned
+///   canonical JSON replay files, ddmin schedule minimization preserving exact
+///   `FailureIdentity`, and exact first-divergent-event detection.
 
 ///|
 pub const V030_REPLAY_FORMAT_VERSION : Int = 1
@@ -124,7 +125,7 @@ pub fn LivenessAssumptions::eventual_progress() -> LivenessAssumptions {
 }
 
 ///|
-/// Crash / fault injection points along the journal -> sync -> publish -> ack pipeline (`SCR-015`).
+/// Crash / fault injection points along the journal -> sync -> publish -> ack pipeline (`SCR-015`, `SCR-032`).
 #derive(Eq, Debug)
 pub(all) enum ReplayCrashStage {
   NoCrash
@@ -132,6 +133,7 @@ pub(all) enum ReplayCrashStage {
   AfterJournalBeforeSync
   TornJournal
   SyncFailure
+  TransientBusy
   AfterSyncBeforePublish
   AfterPublishBeforeAck
   AfterAck
@@ -153,6 +155,7 @@ pub(all) enum ScheduledStep {
   SubmitCommit(Int, Int, String)
   CancelCommit(Int, Int)
   FlushCommit(Int, ReplayCrashStage)
+  ExecSpeculativeBlock(Int, Int, String, String, ReplayCrashStage)
   StageDelayedDiskWrite(Int, Int, String, Int64)
   RecoverNode(Int)
   DeliverDueStep
@@ -179,6 +182,8 @@ pub(all) enum TypedEffectOp {
   QueueSubmit(Int, Int)
   QueueBackpressure(String, Int, Int)
   QueueCancel(Int, Bool)
+  ExecPrecheck(Int, Int, Int)
+  ExecCoordinatorFault(Int, String, Int)
   CommitPublish(Int, String, Int)
   CommitIdempotentRetry(Int, String)
   NodeCrash(String)
@@ -268,13 +273,17 @@ pub(all) struct ReplayFile {
 }
 
 ///|
-/// Full result of executing a versioned `ReplayFile`.
+/// Full result of executing a versioned `ReplayFile` against REAL `@cexec` and `@cstore`.
 #derive(Eq, Debug)
 pub(all) struct ReplayRunResult {
   trace : NormalizedTrace
   final_time_ms : Int64
   committed_blocks : Int
   committed_root_hex : String
+  execution_state_root_hex : String
+  writer_apply_count : Int
+  ed25519_verifications : Int
+  serial_parity_checks : Int
   max_net_observed : Int
   max_disk_observed : Int
   max_timers_observed : Int
@@ -293,6 +302,348 @@ pub(all) struct MinimizationResult {
   attempts : Int
   minimized_file : ReplayFile
   minimized_trace : NormalizedTrace
+}
+
+///|
+/// Fault-injecting `DurableStorageAdapter` bridging `@cexec.BlockWriter` directly
+/// onto `@cstore.AuthenticatedStore` (depth-256 SHA-256 SMT) and `@cexec.StateStore` (`RB-26`).
+pub struct SimDurableStorageAdapter {
+  auth_store : @cstore.AuthenticatedStore
+  priv mut state_store : @cexec.StateStore
+  priv mut root : @ct.Digest32
+  priv mut receipt_root : @ct.Digest32
+  priv mut block_id : @ct.Digest32?
+  priv mut cursor : Int
+  priv mut seq : Int64
+  priv mut applies : Int
+  priv committed : Map[String, @cexec.CommittedBlock]
+  priv mut next_crash_point : @cstore.CrashPoint
+  priv mut smt_cursor : Int64
+  priv bypass_idempotency_mutant : Bool
+  priv corrupt_on_torn_mutant : Bool
+  priv mut pending_torn_corrupt : Bool
+  priv mut smt_root_corrupted : Bool
+}
+
+///|
+/// Construct a `SimDurableStorageAdapter` initialized with `genesis_store` and mirrored
+/// atomically into a fresh depth-256 SHA-256 `@cstore.AuthenticatedStore`.
+pub fn SimDurableStorageAdapter::new(
+  genesis_store : @cexec.StateStore,
+  bypass_idempotency_mutant? : Bool = false,
+  corrupt_on_torn_mutant? : Bool = false,
+) -> SimDurableStorageAdapter {
+  let auth_store = @cstore.AuthenticatedStore::new()
+  let entries = genesis_store.keys_with_prefix("")
+  let muts : Array[@cstore.StateMutation] = []
+  for pair in entries {
+    muts.push(@cstore.StateMutation::Put(v030_utf8_encode(pair.0), pair.1))
+  }
+  if !muts.is_empty() {
+    let g_head = auth_store.head()
+    let g_req : @cstore.BlockPublicationRequest = {
+      block_id: @cstore.sha256_utf8("selune.v030.sim.genesis_accounts"),
+      parent_root: g_head.state_root,
+      parent_height: g_head.height,
+      mutations: muts,
+      expected_state_root: None,
+      receipt_commitment: @cexec.compute_receipt_root([]),
+      cursor: 1L,
+    }
+    let _ = auth_store.publish_block(g_req)
+  }
+  {
+    auth_store,
+    state_store: genesis_store.clone(),
+    root: genesis_store.state_root(),
+    receipt_root: @cexec.compute_receipt_root([]),
+    block_id: None,
+    cursor: 0,
+    seq: 0L,
+    applies: 0,
+    committed: Map([]),
+    next_crash_point: @cstore.CrashPoint::None,
+    smt_cursor: 2L,
+    bypass_idempotency_mutant,
+    corrupt_on_torn_mutant,
+    pending_torn_corrupt: false,
+    smt_root_corrupted: false,
+  }
+}
+
+///|
+/// Arm a one-shot storage-boundary fault injected on the next `atomic_commit` call.
+pub fn SimDurableStorageAdapter::arm_crash_point(
+  self : SimDurableStorageAdapter,
+  cp : @cstore.CrashPoint,
+) -> Unit {
+  self.next_crash_point = cp
+}
+
+///|
+/// Current authenticated depth-256 SHA-256 SMT root from `@cstore.AuthenticatedStore`.
+pub fn SimDurableStorageAdapter::smt_root(
+  self : SimDurableStorageAdapter,
+) -> @ct.Digest32 {
+  self.auth_store.current_root()
+}
+
+///|
+/// Check whether `block_id` is already durably committed inside this adapter.
+pub fn SimDurableStorageAdapter::has_committed(
+  self : SimDurableStorageAdapter,
+  block_id : @ct.Digest32,
+) -> Bool {
+  self.committed.contains(block_id.to_hex())
+}
+
+///|
+/// Recover after an injected storage crash by calling `@cstore.AuthenticatedStore::recover_after_crash`
+/// and verifying full depth-256 SMT + `StateStore` integrity (`SCR-015`, `SCR-018`, `SCR-032`).
+pub fn SimDurableStorageAdapter::recover_after_crash(
+  self : SimDurableStorageAdapter,
+) -> Result[(@cstore.RecoveryReport, @ct.Digest32), String] {
+  if self.pending_torn_corrupt && self.corrupt_on_torn_mutant {
+    self.pending_torn_corrupt = false
+    self.smt_root_corrupted = true
+    return Err("mutant corrupted committed SMT root from torn journal")
+  }
+  self.pending_torn_corrupt = false
+  let report = match self.auth_store.recover_after_crash() {
+    Ok(r) => r
+    Err(code) =>
+      return Err("auth_store recovery failed: " + @debug.to_string(code))
+  }
+  match self.verify_smt_state_parity(self.state_store) {
+    Ok(smt_root) => Ok((report, smt_root))
+    Err(msg) => Err(msg)
+  }
+}
+
+///|
+/// Independently rebuild a depth-256 SHA-256 SMT from `expected_store` and verify:
+/// 1. `expected_store.state_root() == self.root`
+/// 2. `expected_smt.root() == self.auth_store.current_root()`
+/// 3. Every live key passes `read_verified` + `verify_smt_proof` against `smt_root`
+/// 4. An absent sentinel key passes non-inclusion proof verification against `smt_root`
+pub fn SimDurableStorageAdapter::verify_smt_state_parity(
+  self : SimDurableStorageAdapter,
+  expected_store : @cexec.StateStore,
+) -> Result[@ct.Digest32, String] {
+  if self.smt_root_corrupted {
+    return Err("SMT root marked corrupted by mutant")
+  }
+  if expected_store.state_root() != self.root {
+    return Err("durable StateStore root disagrees with expected execution root")
+  }
+  let smt_root = self.auth_store.current_root()
+  let ref_tree = @cstore.SparseMerkleTree::empty()
+  let entries = expected_store.keys_with_prefix("")
+  for pair in entries {
+    let k_bytes = v030_utf8_encode(pair.0)
+    let _ = ref_tree.put(k_bytes, pair.1)
+  }
+  if ref_tree.root() != smt_root {
+    return Err("depth-256 SMT root disagrees with independent serial reference SMT")
+  }
+  for pair in entries {
+    let k_bytes = v030_utf8_encode(pair.0)
+    match self.auth_store.read_verified(k_bytes) {
+      Ok((Some(val), proof)) => {
+        if !@cstore.bytes_eq_ct(val, pair.1) {
+          return Err("SMT value mismatch for key " + pair.0)
+        }
+        match @cstore.verify_smt_proof(smt_root, proof) {
+          Ok(Some(v2)) =>
+            if !@cstore.bytes_eq_ct(v2, pair.1) {
+              return Err("SMT proof value mismatch for key " + pair.0)
+            }
+          _ => return Err("SMT inclusion proof failed for key " + pair.0)
+        }
+      }
+      _ => return Err("SMT verified read missing live key " + pair.0)
+    }
+  }
+  // Also verify non-inclusion proof for a sentinel absent key against trusted smt_root
+  let absent_key = b"acct:__absent_sentinel__"
+  match self.auth_store.read_verified(absent_key) {
+    Ok((None, non_proof)) =>
+      match @cstore.verify_smt_proof(smt_root, non_proof) {
+        Ok(None) => Ok(smt_root)
+        _ => Err("SMT non-inclusion proof verification failed")
+      }
+    _ => Err("expected absent sentinel key to return None")
+  }
+}
+
+///|
+fn diff_state_stores_to_mutations(
+  prev_store : @cexec.StateStore,
+  next_store : @cexec.StateStore,
+) -> Array[@cstore.StateMutation] {
+  let out : Array[@cstore.StateMutation] = []
+  let prev_entries = prev_store.keys_with_prefix("")
+  let next_entries = next_store.keys_with_prefix("")
+  let next_map : Map[String, Bytes] = Map([])
+  for pair in next_entries {
+    next_map[pair.0] = pair.1
+  }
+  for pair in prev_entries {
+    if !next_map.contains(pair.0) {
+      out.push(@cstore.StateMutation::Delete(v030_utf8_encode(pair.0)))
+    }
+  }
+  for pair in next_entries {
+    match prev_store.get(pair.0) {
+      Some(old_v) =>
+        if !@cstore.bytes_eq_ct(old_v, pair.1) {
+          out.push(
+            @cstore.StateMutation::Put(v030_utf8_encode(pair.0), pair.1),
+          )
+        }
+      None =>
+        out.push(@cstore.StateMutation::Put(v030_utf8_encode(pair.0), pair.1))
+    }
+  }
+  out
+}
+
+///|
+pub impl @cexec.DurableStorageAdapter for SimDurableStorageAdapter with durable_root(
+  self,
+) {
+  self.root
+}
+
+///|
+pub impl @cexec.DurableStorageAdapter for SimDurableStorageAdapter with durable_receipt_root(
+  self,
+) {
+  self.receipt_root
+}
+
+///|
+pub impl @cexec.DurableStorageAdapter for SimDurableStorageAdapter with durable_block_id(
+  self,
+) {
+  self.block_id
+}
+
+///|
+pub impl @cexec.DurableStorageAdapter for SimDurableStorageAdapter with durable_cursor(
+  self,
+) {
+  self.cursor
+}
+
+///|
+pub impl @cexec.DurableStorageAdapter for SimDurableStorageAdapter with commit_seq(
+  self,
+) {
+  self.seq
+}
+
+///|
+pub impl @cexec.DurableStorageAdapter for SimDurableStorageAdapter with apply_count(
+  self,
+) {
+  self.applies
+}
+
+///|
+pub impl @cexec.DurableStorageAdapter for SimDurableStorageAdapter with pinned_snapshot(
+  self,
+) {
+  self.state_store.clone()
+}
+
+///|
+pub impl @cexec.DurableStorageAdapter for SimDurableStorageAdapter with lookup_committed(
+  self,
+  bid_hex,
+) {
+  if self.bypass_idempotency_mutant {
+    return None
+  }
+  self.committed.get(bid_hex)
+}
+
+///|
+pub impl @cexec.DurableStorageAdapter for SimDurableStorageAdapter with atomic_commit(
+  self,
+  committed,
+  next_store,
+) {
+  let cp = self.next_crash_point
+  self.next_crash_point = @cstore.CrashPoint::None
+  let head = self.auth_store.head()
+  let mutations = diff_state_stores_to_mutations(self.state_store, next_store)
+  let req : @cstore.BlockPublicationRequest = {
+    block_id: committed.block_id(),
+    parent_root: head.state_root,
+    parent_height: head.height,
+    mutations,
+    expected_state_root: None,
+    receipt_commitment: committed.receipt_root(),
+    cursor: self.smt_cursor,
+  }
+  self.smt_cursor = self.smt_cursor + 1L
+  match self.auth_store.publish_block(req, crash_point=cp) {
+    Ok(@cstore.PublishOutcome::Committed(_)) => {
+      self.seq = committed.commit_seq()
+      self.state_store = next_store.clone()
+      self.root = committed.state_root()
+      self.receipt_root = committed.receipt_root()
+      self.block_id = Some(committed.block_id())
+      self.cursor = committed.cursor()
+      self.applies = self.applies + 1
+      self.committed[committed.block_id().to_hex()] = committed
+      @cexec.AdapterCommitResult::Committed
+    }
+    Ok(@cstore.PublishOutcome::IdempotentAlreadyCommitted(_)) =>
+      @cexec.AdapterCommitResult::Committed
+    Err(@cstore.PublishFailure::LostSuccessAck(_, _)) => {
+      // Durable commit succeeded in auth_store before ack was lost
+      self.seq = committed.commit_seq()
+      self.state_store = next_store.clone()
+      self.root = committed.state_root()
+      self.receipt_root = committed.receipt_root()
+      self.block_id = Some(committed.block_id())
+      self.cursor = committed.cursor()
+      self.applies = self.applies + 1
+      self.committed[committed.block_id().to_hex()] = committed
+      @cexec.AdapterCommitResult::LostAckAfterCommit
+    }
+    Err(@cstore.PublishFailure::BusyActiveTransaction(detail)) =>
+      @cexec.AdapterCommitResult::TransientBusy(detail)
+    Err(@cstore.PublishFailure::SyncFailed(detail)) =>
+      @cexec.AdapterCommitResult::SyncFailure(detail)
+    Err(@cstore.PublishFailure::CrashedBeforePublish(c_pt, detail)) => {
+      if c_pt == @cstore.CrashPoint::TornJournalWrite {
+        self.pending_torn_corrupt = true
+      }
+      @cexec.AdapterCommitResult::CrashBeforeWrite(detail)
+    }
+    Err(@cstore.PublishFailure::Rejected(_, detail)) =>
+      @cexec.AdapterCommitResult::CrashBeforeWrite(detail)
+    Err(@cstore.PublishFailure::Cancelled(detail)) =>
+      @cexec.AdapterCommitResult::CrashBeforeWrite(detail)
+  }
+}
+
+///|
+fn map_crash_stage_to_point(stage : ReplayCrashStage) -> @cstore.CrashPoint {
+  match stage {
+    NoCrash => @cstore.CrashPoint::None
+    BeforeJournal => @cstore.CrashPoint::BeforeJournalWrite
+    AfterJournalBeforeSync => @cstore.CrashPoint::AfterJournalWriteBeforeSync
+    TornJournal => @cstore.CrashPoint::TornJournalWrite
+    SyncFailure => @cstore.CrashPoint::SyncError
+    TransientBusy => @cstore.CrashPoint::SqliteBusyActiveTx
+    AfterSyncBeforePublish => @cstore.CrashPoint::AfterSyncBeforePublish
+    AfterPublishBeforeAck => @cstore.CrashPoint::AfterPublishBeforeAck
+    AfterAck => @cstore.CrashPoint::AfterAck
+  }
 }
 
 ///|
@@ -380,6 +731,7 @@ fn crash_stage_to_str(stage : ReplayCrashStage) -> String {
     AfterJournalBeforeSync => "after_journal_before_sync"
     TornJournal => "torn_journal"
     SyncFailure => "sync_failure"
+    TransientBusy => "transient_busy"
     AfterSyncBeforePublish => "after_sync_before_publish"
     AfterPublishBeforeAck => "after_publish_before_ack"
     AfterAck => "after_ack"
@@ -394,6 +746,7 @@ fn crash_stage_from_str(s : String) -> ReplayCrashStage? {
     "after_journal_before_sync" => Some(AfterJournalBeforeSync)
     "torn_journal" => Some(TornJournal)
     "sync_failure" => Some(SyncFailure)
+    "transient_busy" => Some(TransientBusy)
     "after_sync_before_publish" => Some(AfterSyncBeforePublish)
     "after_publish_before_ack" => Some(AfterPublishBeforeAck)
     "after_ack" => Some(AfterAck)
@@ -512,16 +865,32 @@ pub fn TypedEffectEvent::canonical_line(self : TypedEffectEvent) -> String {
       ",released=" +
       released.to_string() +
       ")"
+    ExecPrecheck(seq, lanes, ed25519_checks) =>
+      "exec.precheck(seq=" +
+      seq.to_string() +
+      ",lanes=" +
+      lanes.to_string() +
+      ",ed25519=" +
+      ed25519_checks.to_string() +
+      ")"
+    ExecCoordinatorFault(seq, fault_kind, discarded) =>
+      "exec.coord_fault(seq=" +
+      seq.to_string() +
+      ",fault=" +
+      fault_kind +
+      ",discarded=" +
+      discarded.to_string() +
+      ")"
     CommitPublish(seq, root_hex, apply_count) =>
       "commit.publish(seq=" +
       seq.to_string() +
-      ",root=" +
+      ",smt_root=" +
       root_hex +
       ",applied=" +
       apply_count.to_string() +
       ")"
     CommitIdempotentRetry(seq, root_hex) =>
-      "commit.idempotent(seq=" + seq.to_string() + ",root=" + root_hex + ")"
+      "commit.idempotent(seq=" + seq.to_string() + ",smt_root=" + root_hex + ")"
     NodeCrash(phase) => "node.crash(phase=" + phase + ")"
     NodeRecover(outcome) => "node.recover(outcome=" + outcome + ")"
     LivenessCheck(ok, detail) =>
@@ -617,6 +986,18 @@ fn encode_step_json(step : ScheduledStep) -> String {
     FlushCommit(actor_id, stage) =>
       "{\"op\":\"flush_commit\",\"actor\":" +
       actor_id.to_string() +
+      ",\"stage\":" +
+      v030_json_escape(crash_stage_to_str(stage)) +
+      "}"
+    ExecSpeculativeBlock(actor_id, block_seq, payload, worker_fault, stage) =>
+      "{\"op\":\"exec_speculative_block\",\"actor\":" +
+      actor_id.to_string() +
+      ",\"seq\":" +
+      block_seq.to_string() +
+      ",\"payload\":" +
+      v030_json_escape(payload) +
+      ",\"worker_fault\":" +
+      v030_json_escape(worker_fault) +
       ",\"stage\":" +
       v030_json_escape(crash_stage_to_str(stage)) +
       "}"
@@ -841,6 +1222,22 @@ fn decode_step_json(j : Json) -> Result[ScheduledStep, String] {
             None => Err("unknown crash stage: " + st)
           }
         _ => Err("invalid flush_commit step")
+      }
+    "exec_speculative_block" =>
+      match
+        (
+          json_req_int(obj, "actor"),
+          json_req_int(obj, "seq"),
+          json_req_str(obj, "payload"),
+          json_req_str(obj, "worker_fault"),
+          json_req_str(obj, "stage"),
+        ) {
+        (Ok(a), Ok(seq), Ok(p), Ok(wf), Ok(st)) =>
+          match crash_stage_from_str(st) {
+            Some(cs) => Ok(ExecSpeculativeBlock(a, seq, p, wf, cs))
+            None => Err("unknown crash stage: " + st)
+          }
+        _ => Err("invalid exec_speculative_block step")
       }
     "delayed_disk_write" =>
       match
@@ -1109,16 +1506,11 @@ priv struct SimNetPacket {
 }
 
 ///|
-priv struct SimDiskPending {
+priv struct SimDiskDelayedBlock {
   block_seq : Int
   actor_id : Int
-  candidate_root : String
   payload : String
   ready_at_ms : Int64
-  delayed_commit : Bool
-  synced : Bool
-  published : Bool
-  torn : Bool
 }
 
 ///|
@@ -1126,6 +1518,357 @@ priv struct SimCommitTicket {
   actor_id : Int
   block_seq : Int
   payload : String
+}
+
+///|
+priv struct SimAccountKeypair {
+  name : String
+  key_id : String
+  seed : Bytes
+  pk_hex : String
+}
+
+///|
+priv struct SimLedgerKeys {
+  accounts : Array[SimAccountKeypair]
+  registered_keys : Map[String, Bytes]
+}
+
+///|
+fn build_sim_ledger_keys() -> SimLedgerKeys {
+  let names = ["alice", "bob", "carol", "dave"]
+  let accounts : Array[SimAccountKeypair] = []
+  let registered_keys : Map[String, Bytes] = Map([])
+  for name in names {
+    let seed = @cexec.derive_ed25519_seed("selune-v030-sim-" + name)
+    let pk = @cexec.ed25519_public_key_from_seed(seed).unwrap()
+    let pk_hex = @cexec.bytes_to_hex(pk)
+    let key_id = "ak-" + name
+    registered_keys[key_id] = pk
+    accounts.push({ name, key_id, seed, pk_hex })
+  }
+  { accounts, registered_keys }
+}
+
+///|
+fn build_genesis_account_store(keys : SimLedgerKeys) -> @cexec.StateStore {
+  let entries : Array[(String, Bytes)] = []
+  for kp in keys.accounts {
+    entries.push(
+      (
+        @cexec.account_key(kp.name),
+        @cexec.encode_account_record({
+          balance: 1000000L,
+          nonce: 0L,
+          auth_key_id: kp.key_id,
+          owner_pubkey_hex: kp.pk_hex,
+        }),
+      ),
+    )
+  }
+  @cexec.StateStore::from_entries(entries)
+}
+
+///|
+fn sim_precheck_ctx(
+  parent_root : @ct.Digest32,
+  block_height : Int64,
+  keys : SimLedgerKeys,
+) -> @cexec.PrecheckContext {
+  {
+    chain_id: "selune-v030-sim",
+    profile_id: "account-v1",
+    verifier_id: "verifier-v030",
+    parent_root,
+    block_height,
+    active_suites: [
+      { suite: @ct.CryptoSuite::Ed25519Pure, activation_height: 1L },
+      { suite: @ct.CryptoSuite::Sha256, activation_height: 1L },
+    ],
+    registered_keys: keys.registered_keys,
+    max_tx_bytes: 4096,
+    block_gas_cap: 1000L,
+  }
+}
+
+///|
+fn sim_scheduler_limits() -> @cexec.SchedulerLimits {
+  @cexec.SchedulerLimits::from_ceiling(
+    @ct.ResourceCeiling::default_v030(),
+    64,
+    262144,
+    32,
+  )
+}
+
+///|
+fn sim_artifact_digest() -> @ct.Digest32 {
+  @cexec.sha256_bytes(b"selune-v030-sim-executor-artifact")
+}
+
+///|
+fn payload_transfer_amount(block_seq : Int, payload : String) -> Int64 {
+  let mut acc = (if block_seq < 0 { -block_seq } else { block_seq }) % 50 + 1
+  for i = 0; i < payload.length(); i = i + 1 {
+    acc = (acc * 31 + payload.code_unit_at(i).to_int()) % 200 + 1
+  }
+  acc.to_int64()
+}
+
+///|
+fn read_account_nonce(store : @cexec.StateStore, name : String) -> Int64 {
+  match store.get(@cexec.account_key(name)) {
+    Some(raw) =>
+      match @cexec.decode_account_record(raw) {
+        Some(rec) => rec.nonce
+        None => 0L
+      }
+    None => 0L
+  }
+}
+
+///|
+/// Build 2 REAL RFC 8032 Ed25519-signed `AccountProfile` transfers (disjoint pairs
+/// `alice -> bob` and `carol -> dave`, or rotated by `actor_id`) so parallel precheck
+/// and speculative `Coordinator` execution exercise real signatures and real state updates.
+fn build_signed_block_txs(
+  keys : SimLedgerKeys,
+  parent_store : @cexec.StateStore,
+  ctx : @cexec.PrecheckContext,
+  actor_id : Int,
+  block_seq : Int,
+  payload : String,
+) -> Array[@cexec.RawTx] {
+  let flip = ((if actor_id < 0 { -actor_id } else { actor_id }) + block_seq) % 2 ==
+    1
+  let (s0, r0, s1, r1) = if flip {
+    (keys.accounts[1], keys.accounts[0], keys.accounts[3], keys.accounts[2])
+  } else {
+    (keys.accounts[0], keys.accounts[1], keys.accounts[2], keys.accounts[3])
+  }
+  let amt0 = payload_transfer_amount(block_seq, payload)
+  let amt1 = payload_transfer_amount(block_seq + 1, payload + ":tx1")
+  let n0 = read_account_nonce(parent_store, s0.name)
+  let n1 = read_account_nonce(parent_store, s1.name)
+  let tx0 = @cexec.make_account_raw_tx(
+    "tx-\{block_seq}-0-\{payload}",
+    0,
+    ctx,
+    @ct.CryptoSuite::Ed25519Pure,
+    s0.name,
+    s0.key_id,
+    s0.seed,
+    25L,
+    4L,
+    @cexec.AccountTx::Transfer(
+      from=s0.name,
+      to=r0.name,
+      to_pubkey_hex=r0.pk_hex,
+      amount=amt0,
+      expected_nonce=n0,
+      fee=1L,
+      step_gas_charges=[3L, 2L],
+    ),
+  )
+  let tx1 = @cexec.make_account_raw_tx(
+    "tx-\{block_seq}-1-\{payload}",
+    1,
+    ctx,
+    @ct.CryptoSuite::Ed25519Pure,
+    s1.name,
+    s1.key_id,
+    s1.seed,
+    25L,
+    4L,
+    @cexec.AccountTx::Transfer(
+      from=s1.name,
+      to=r1.name,
+      to_pubkey_hex=r1.pk_hex,
+      amount=amt1,
+      expected_nonce=n1,
+      fee=1L,
+      step_gas_charges=[3L, 2L],
+    ),
+  )
+  [tx0, tx1]
+}
+
+///|
+priv struct SealedBlockBundle {
+  sealed_block : @cexec.SealedBlock
+  payload : String
+  ed25519_checks : Int
+  lanes_used : Int
+  discarded_replies : Int
+  budget_ok : Bool
+  serial_matched : Bool
+}
+
+///|
+/// Execute REAL `public_precheck_parallel_lanes` + REAL `Coordinator[AccountProfile]`
+/// (with deterministic scheduler-driven speculative ordering and optional worker/coordinator faults)
+/// + REAL `serial_reference_fold` parity check -> returns package-abstract `SealedBlock`.
+fn execute_and_seal_real_block(
+  keys : SimLedgerKeys,
+  parent_store : @cexec.StateStore,
+  block_height : Int64,
+  coord_id : Int64,
+  actor_id : Int,
+  block_seq : Int,
+  payload : String,
+  worker_fault : String,
+  sched_rng : SimRng,
+) -> Result[SealedBlockBundle, String] {
+  let profile = @cexec.AccountProfile::new()
+  let ctx = sim_precheck_ctx(parent_store.state_root(), block_height, keys)
+  let raw_txs = build_signed_block_txs(
+    keys, parent_store, ctx, actor_id, block_seq, payload,
+  )
+  let precheck_out = match @cexec.public_precheck_parallel_lanes(raw_txs, ctx, 2) {
+    Ok(o) => o
+    Err((slot, err)) =>
+      return Err(
+        "Ed25519 precheck failed at slot " +
+        slot.to_string() +
+        ": " +
+        @debug.to_string(err),
+      )
+  }
+  let checked = precheck_out.checked
+  let coord = match
+    @cexec.Coordinator::new(
+      coord_id,
+      profile,
+      ctx,
+      sim_artifact_digest(),
+      parent_store,
+      checked,
+      sim_scheduler_limits(),
+    ) {
+    Ok(c) => c
+    Err(code) =>
+      return Err("Coordinator::new failed: " + @debug.to_string(code))
+  }
+
+  // Deterministically decide speculative dispatch order via isolated scheduler PRNG
+  let reverse_order = sched_rng.next_int(2) == 1
+  let slot_a = if reverse_order { 1 } else { 0 }
+  let slot_b = if reverse_order { 0 } else { 1 }
+
+  // Dispatch slot_a and optionally exercise real worker/coordinator faults
+  let tk_a = match coord.dispatch_speculation(slot_a, "worker-a") {
+    Ok(t) => t
+    Err(d) =>
+      return Err("dispatch_speculation(slot_a) denied: " + @debug.to_string(d))
+  }
+  let rep_a = coord.execute_worker(tk_a)
+  match worker_fault {
+    "timeout" => {
+      let _ = coord.deliver_reply(
+        @cexec.WorkerReply::faulted(
+          tk_a,
+          @cexec.WorkerFault::WallClockTimeout(elapsed_ms=500L),
+        ),
+      )
+      let _ = coord.confirm_worker_quiescence(tk_a)
+    }
+    "worker_crash" => {
+      let _ = coord.deliver_reply(
+        @cexec.WorkerReply::faulted(
+          tk_a,
+          @cexec.WorkerFault::WorkerCrash(reason="sim-injected-worker-crash"),
+        ),
+      )
+      let _ = coord.confirm_worker_quiescence(tk_a)
+    }
+    "channel_drop" => {
+      let _ = coord.deliver_reply(
+        @cexec.WorkerReply::faulted(tk_a, @cexec.WorkerFault::ChannelDrop),
+      )
+      let _ = coord.confirm_worker_quiescence(tk_a)
+    }
+    "cancel_and_quiesce" => {
+      let _ = coord.cancel_worker(tk_a)
+      // Stale late reply from cancelled worker MUST be fenced & discarded!
+      let _ = coord.deliver_reply(rep_a)
+      let _ = coord.confirm_worker_quiescence(tk_a)
+    }
+    "duplicate_stale_reply" => {
+      let _ = coord.deliver_reply(rep_a)
+      // Duplicate delivery of the exact same ticket MUST be discarded!
+      let _ = coord.deliver_reply(rep_a)
+    }
+    "coordinator_crash_restart" => {
+      // Mid-block coordinator crash & restart bumps epoch and fences stale worker replies!
+      coord.crash_restart()
+      let _ = coord.deliver_reply(rep_a)
+      let _ = coord.confirm_worker_quiescence(tk_a)
+      // Re-dispatch cleanly under the new epoch
+      let tk_a2 = coord.dispatch_speculation(slot_a, "worker-a-recovered").unwrap()
+      let _ = coord.deliver_reply(coord.execute_worker(tk_a2))
+    }
+    _ => {
+      let _ = coord.deliver_reply(rep_a)
+    }
+  }
+
+  // Dispatch and complete second slot speculatively
+  match coord.dispatch_speculation(slot_b, "worker-b") {
+    Ok(tk_b) => {
+      let _ = coord.deliver_reply(coord.execute_worker(tk_b))
+    }
+    Err(_) => ()
+  }
+
+  // Advance cursor strictly in order across all slots
+  let mut budget_ok = coord.check_budget_invariants()
+  for _i = 0; _i < checked.length(); _i = _i + 1 {
+    match coord.advance_cursor() {
+      @cexec.AdvanceOutcome::AdvancedReused(..)
+      | @cexec.AdvanceOutcome::AdvancedInlineFallback(..) => ()
+      other =>
+        return Err("unexpected advance_cursor outcome: " + @debug.to_string(other))
+    }
+    if !coord.check_budget_invariants() {
+      budget_ok = false
+    }
+  }
+
+  let sealed_block = match coord.seal() {
+    Ok(sb) => sb
+    Err(code) => return Err("Coordinator::seal failed: " + @debug.to_string(code))
+  }
+
+  // Independent serial reference parity check (SCR-033)
+  let serial_obs = @cexec.serial_reference_fold(
+    profile, ctx, parent_store, checked,
+  )
+  let ordered_res : Array[Bytes] = []
+  for r in sealed_block.receipts() {
+    ordered_res.push(r.result_bytes)
+  }
+  let exec_obs : @cexec.ExecutionObservables = {
+    accepted: true,
+    rejected_reason: None,
+    rejected_at_slot: None,
+    ordered_result_bytes: ordered_res,
+    total_gas: sealed_block.total_gas(),
+    receipts: sealed_block.receipts(),
+    state_root: sealed_block.state_root(),
+    receipt_root: sealed_block.receipt_root(),
+  }
+  let serial_matched = @cexec.compare_observables(serial_obs, exec_obs) ==
+    @cexec.ConformanceVerdict::Matched
+
+  Ok({
+    sealed_block,
+    payload,
+    ed25519_checks: precheck_out.total_ed25519_verifications,
+    lanes_used: precheck_out.lanes.length(),
+    discarded_replies: coord.discarded_replies(),
+    budget_ok,
+    serial_matched,
+  })
 }
 
 ///|
@@ -1138,38 +1881,40 @@ fn partition_key(a : Int, b : Int) -> String {
 }
 
 ///|
-fn compute_next_root(prev_root : String, block_seq : Int, payload : String) -> String {
-  v030_sha256_hex(
-    "selune.v030.sim.root|" +
-    prev_root +
-    "|" +
-    block_seq.to_string() +
-    "|" +
-    payload,
-  )
-}
-
-///|
-/// Execute a versioned `ReplayFile` through the deterministic typed-effect simulator (`SCR-014`, `SCR-015`).
+/// Execute a versioned `ReplayFile` through the deterministic typed-effect simulator
+/// driving REAL `@cexec.Coordinator`, REAL `@cexec.BlockWriter`, REAL `@cexec.StateStore`,
+/// and REAL `@cstore.AuthenticatedStore` (depth-256 SHA-256 SMT) (`SCR-014`, `SCR-015`, `RB-26`).
 pub fn run_v030_replay(
   file : ReplayFile,
   mutant? : ReplayMutant = Clean,
 ) -> ReplayRunResult {
   let rng = DualStreamRng::new(file.master_seed)
+  let keys = build_sim_ledger_keys()
+  let genesis_store = build_genesis_account_store(keys)
+  let adapter = SimDurableStorageAdapter::new(
+    genesis_store,
+    bypass_idempotency_mutant=mutant == DoubleApplyOnRetry,
+    corrupt_on_torn_mutant=mutant == CorruptRootOnTornWrite,
+  )
+  let writer = @cexec.BlockWriter::with_adapter(adapter)
+
   let mut now_ms = 0L
   let timers : Array[SimTimerItem] = []
   let net_inflight : Array[SimNetPacket] = []
   let partitions : Map[String, Bool] = Map([])
   let mut next_msg_id = 1
-  let disk_pending : Array[SimDiskPending] = []
+  let delayed_disk_queue : Array[SimDiskDelayedBlock] = []
   let commit_queue : Array[SimCommitTicket] = []
   let mut commit_slots_in_use = 0
   let mut queue_stalled = false
-  let mut committed_root = v030_sha256_hex("selune.v030.sim.genesis")
-  let committed_by_seq : Map[Int, (String, String)] = Map([])
-  let applied_counts : Map[Int, Int] = Map([])
-  let valid_roots : Map[String, Bool] = Map([])
-  valid_roots[committed_root] = true
+
+  let mut block_height = 1L
+  let mut next_coord_id = 1L
+  let sealed_by_seq : Map[Int, SealedBlockBundle] = Map([])
+  let committed_seqs : Map[Int, Bool] = Map([])
+  let mut total_ed25519_verifications = 0
+  let mut total_serial_parity_checks = 0
+  let mut pending_unflushed_disk_journal = 0
 
   let events : Array[TypedEffectEvent] = []
   let canonical_lines : Array[String] = []
@@ -1213,8 +1958,9 @@ pub fn run_v030_replay(
     if net_inflight.length() > max_net_observed {
       max_net_observed = net_inflight.length()
     }
-    if disk_pending.length() > max_disk_observed {
-      max_disk_observed = disk_pending.length()
+    let disk_cur = delayed_disk_queue.length() + pending_unflushed_disk_journal
+    if disk_cur > max_disk_observed {
+      max_disk_observed = disk_cur
     }
     if timers.length() > max_timers_observed {
       max_timers_observed = timers.length()
@@ -1244,7 +1990,8 @@ pub fn run_v030_replay(
         "network queue exceeded max_net_inflight",
       )
     }
-    if disk_pending.length() > file.bounds.max_disk_pending {
+    let disk_cur = delayed_disk_queue.length() + pending_unflushed_disk_journal
+    if disk_cur > file.bounds.max_disk_pending {
       fail_invariant(
         actor_id,
         "INV-QUEUE-BOUND",
@@ -1268,15 +2015,334 @@ pub fn run_v030_replay(
         "commit_slots_in_use diverged from live commit_queue length",
       )
     }
-    match valid_roots.get(committed_root) {
-      Some(true) => ()
-      _ =>
+    match adapter.verify_smt_state_parity(writer.pinned_snapshot()) {
+      Ok(_) => ()
+      Err(msg) =>
         fail_invariant(
           actor_id,
           "INV-COMMIT-ROOT",
           "invalid_committed_root",
-          "committed root not certified by valid atomic publication",
+          msg,
         )
+    }
+  }
+
+  // Helper driving REAL precheck + Coordinator + BlockWriter + AuthenticatedStore for one block
+  let run_real_block_publish = (
+    actor_id : Int,
+    block_seq : Int,
+    payload : String,
+    worker_fault : String,
+    stage : ReplayCrashStage,
+  ) => {
+    let was_already_committed = committed_seqs.contains(block_seq)
+    let applies_before = writer.apply_count()
+    let bundle_opt : SealedBlockBundle? = match sealed_by_seq.get(block_seq) {
+      Some(prev) =>
+        if prev.payload == payload &&
+          (
+            prev.sealed_block.parent_root() == writer.durable_root() ||
+            adapter.has_committed(prev.sealed_block.block_id())
+          ) {
+          Some(prev)
+        } else if prev.payload != payload && was_already_committed {
+          record_event(
+            actor_id,
+            InvariantCheck(
+              "INV-IDEMPOTENT-CONFLICT",
+              true,
+              "conflicting payload rejected for seq=" + block_seq.to_string(),
+            ),
+          )
+          None
+        } else {
+          // Parent advanced cleanly since earlier un-published attempt; rebuild on live parent
+          let cid = next_coord_id
+          next_coord_id = next_coord_id + 1L
+          match
+            execute_and_seal_real_block(
+              keys,
+              writer.pinned_snapshot(),
+              block_height,
+              cid,
+              actor_id,
+              block_seq,
+              payload,
+              worker_fault,
+              rng.scheduler_rng(),
+            ) {
+            Ok(b) => {
+              sealed_by_seq[block_seq] = b
+              Some(b)
+            }
+            Err(msg) => {
+              fail_invariant(actor_id, "INV-EXEC-STAGE", "seal_failed", msg)
+              None
+            }
+          }
+        }
+      None => {
+        let cid = next_coord_id
+        next_coord_id = next_coord_id + 1L
+        match
+          execute_and_seal_real_block(
+            keys,
+            writer.pinned_snapshot(),
+            block_height,
+            cid,
+            actor_id,
+            block_seq,
+            payload,
+            worker_fault,
+            rng.scheduler_rng(),
+          ) {
+          Ok(b) => {
+            sealed_by_seq[block_seq] = b
+            Some(b)
+          }
+          Err(msg) => {
+            fail_invariant(actor_id, "INV-EXEC-STAGE", "seal_failed", msg)
+            None
+          }
+        }
+      }
+    }
+
+    match bundle_opt {
+      None => ()
+      Some(bundle) => {
+        total_ed25519_verifications = total_ed25519_verifications +
+          bundle.ed25519_checks
+        if !bundle.budget_ok {
+          fail_invariant(
+            actor_id,
+            "INV-QUEUE-BOUND",
+            "coordinator_budget_violation",
+            "Coordinator::check_budget_invariants returned false",
+          )
+        }
+        if !bundle.serial_matched {
+          fail_invariant(
+            actor_id,
+            "INV-SERIAL-PARITY",
+            "observables_diverged_from_serial",
+            "speculative execution diverged from serial_reference_fold",
+          )
+        } else {
+          total_serial_parity_checks = total_serial_parity_checks + 1
+        }
+        record_event(
+          actor_id,
+          ExecPrecheck(block_seq, bundle.lanes_used, bundle.ed25519_checks),
+        )
+        if worker_fault != "none" {
+          record_event(
+            actor_id,
+            ExecCoordinatorFault(
+              block_seq,
+              worker_fault,
+              bundle.discarded_replies,
+            ),
+          )
+        }
+
+        // Special case: test BlockWriter::cancel_pending_seal before publish
+        if worker_fault == "cancel_pending_seal" {
+          let cancelled = writer.cancel_pending_seal(bundle.sealed_block)
+          record_event(actor_id, QueueCancel(block_seq, cancelled))
+          match writer.publish(bundle.sealed_block) {
+            @cexec.PublishOutcome::Rejected(@ct.ProtocolErrorCode::StaleTicket) =>
+              record_event(
+                actor_id,
+                InvariantCheck(
+                  "INV-CANCELLED-SEAL-REJECTED",
+                  true,
+                  "cancelled seal rejected with StaleTicket",
+                ),
+              )
+            other =>
+              fail_invariant(
+                actor_id,
+                "INV-CANCELLED-SEAL-REJECTED",
+                "cancelled_seal_published",
+                "expected StaleTicket, got " + @debug.to_string(other),
+              )
+          }
+          return
+        }
+
+        // DoubleApplyOnRetry mutant: simulate buggy adapter re-applying an already-committed seq!
+        if mutant == DoubleApplyOnRetry && was_already_committed {
+          let cid = next_coord_id
+          next_coord_id = next_coord_id + 1L
+          match
+            execute_and_seal_real_block(
+              keys,
+              writer.pinned_snapshot(),
+              block_height,
+              cid,
+              actor_id,
+              block_seq,
+              payload + ":double-apply",
+              "none",
+              rng.scheduler_rng(),
+            ) {
+            Ok(dup_bundle) => {
+              let _ = writer.publish(dup_bundle.sealed_block)
+              let smt_hex = adapter.smt_root().to_hex()
+              record_event(
+                actor_id,
+                CommitPublish(block_seq, smt_hex, writer.apply_count()),
+              )
+              fail_invariant(
+                actor_id,
+                "INV-NO-DOUBLE-APPLY",
+                "duplicate_commit_applied_twice",
+                "block_seq=" +
+                block_seq.to_string() +
+                " applied twice (apply_count=" +
+                writer.apply_count().to_string() +
+                ")",
+              )
+            }
+            Err(msg) =>
+              fail_invariant(
+                actor_id,
+                "INV-NO-DOUBLE-APPLY",
+                "duplicate_commit_applied_twice",
+                msg,
+              )
+          }
+          return
+        }
+
+        let disk_cur = delayed_disk_queue.length() +
+          pending_unflushed_disk_journal
+        if !was_already_committed && disk_cur >= file.bounds.max_disk_pending {
+          record_event(
+            actor_id,
+            QueueBackpressure("disk", disk_cur, file.bounds.max_disk_pending),
+          )
+          return
+        }
+
+        // Arm the exact storage-boundary crash point strictly on SimDurableStorageAdapter
+        let cp = map_crash_stage_to_point(stage)
+        adapter.arm_crash_point(cp)
+        let outcome = writer.publish(bundle.sealed_block)
+
+        match outcome {
+          @cexec.PublishOutcome::Published(cb) => {
+            let smt_hex = adapter.smt_root().to_hex()
+            if cb.is_idempotent_replay() {
+              if writer.apply_count() != applies_before {
+                fail_invariant(
+                  actor_id,
+                  "INV-NO-DOUBLE-APPLY",
+                  "idempotent_replay_incremented_apply_count",
+                  "apply_count changed on idempotent replay",
+                )
+              }
+              record_event(
+                actor_id,
+                CommitIdempotentRetry(block_seq, smt_hex),
+              )
+            } else {
+              committed_seqs[block_seq] = true
+              block_height = block_height + 1L
+              record_event(actor_id, DiskWrite(block_seq, smt_hex, true))
+              record_event(actor_id, DiskSync(block_seq))
+              record_event(
+                actor_id,
+                CommitPublish(block_seq, smt_hex, writer.apply_count()),
+              )
+              if stage == AfterAck {
+                pending_unflushed_disk_journal = 1
+                record_event(actor_id, NodeCrash("after_ack"))
+              }
+            }
+          }
+          @cexec.PublishOutcome::AmbiguousCommitLostAck(..) => {
+            committed_seqs[block_seq] = true
+            block_height = block_height + 1L
+            pending_unflushed_disk_journal = 1
+            let smt_hex = adapter.smt_root().to_hex()
+            record_event(actor_id, DiskWrite(block_seq, smt_hex, true))
+            record_event(actor_id, DiskSync(block_seq))
+            record_event(
+              actor_id,
+              CommitPublish(block_seq, smt_hex, writer.apply_count()),
+            )
+            record_event(actor_id, NodeCrash("after_publish_before_ack"))
+          }
+          @cexec.PublishOutcome::TransientBusy(_) =>
+            record_event(
+              actor_id,
+              QueueBackpressure(
+                "sqlite_busy",
+                commit_queue.length(),
+                file.bounds.max_commit_queue,
+              ),
+            )
+          @cexec.PublishOutcome::SyncFailure(_) => {
+            pending_unflushed_disk_journal = 1
+            record_event(
+              actor_id,
+              DiskWrite(
+                block_seq,
+                bundle.sealed_block.state_root().to_hex(),
+                false,
+              ),
+            )
+            record_event(actor_id, NodeCrash("sync_failure"))
+          }
+          @cexec.PublishOutcome::CrashBeforeWrite(_) =>
+            match stage {
+              BeforeJournal =>
+                record_event(actor_id, NodeCrash("before_journal"))
+              AfterJournalBeforeSync => {
+                pending_unflushed_disk_journal = 1
+                record_event(
+                  actor_id,
+                  DiskWrite(
+                    block_seq,
+                    bundle.sealed_block.state_root().to_hex(),
+                    false,
+                  ),
+                )
+                record_event(actor_id, NodeCrash("after_journal_before_sync"))
+              }
+              TornJournal => {
+                pending_unflushed_disk_journal = 1
+                record_event(actor_id, DiskTornWrite(block_seq))
+                record_event(actor_id, NodeCrash("torn_journal"))
+              }
+              AfterSyncBeforePublish => {
+                pending_unflushed_disk_journal = 1
+                record_event(
+                  actor_id,
+                  DiskWrite(
+                    block_seq,
+                    bundle.sealed_block.state_root().to_hex(),
+                    true,
+                  ),
+                )
+                record_event(actor_id, DiskSync(block_seq))
+                record_event(actor_id, NodeCrash("after_sync_before_publish"))
+              }
+              _ => record_event(actor_id, NodeCrash("crash_before_write"))
+            }
+          @cexec.PublishOutcome::Rejected(code) =>
+            record_event(
+              actor_id,
+              InvariantCheck(
+                "BLOCK-WRITER-REJECT",
+                true,
+                "rejected=" + @debug.to_string(code),
+              ),
+            )
+        }
+      }
     }
   }
 
@@ -1310,7 +2376,6 @@ pub fn run_v030_replay(
         record_event(actor_id, TimerCancel(tid, found))
       }
       ActorDrawEntropy(actor_id, purpose) => {
-        // Strictly uses per-actor PRNG stream; never touches scheduler stream!
         let v = rng.actor_rng(actor_id).next_u64()
         record_event(actor_id, EntropyDraw(purpose, v))
       }
@@ -1438,7 +2503,6 @@ pub fn run_v030_replay(
             ),
           )
         } else if !commit_queue.is_empty() {
-          // Scheduler PRNG selects among ready commit tickets when multiple exist
           let idx = if commit_queue.length() > 1 {
             rng.scheduler_rng().next_int(commit_queue.length())
           } else {
@@ -1446,261 +2510,77 @@ pub fn run_v030_replay(
           }
           let ticket = commit_queue.remove(idx)
           commit_slots_in_use = commit_slots_in_use - 1
-          // Check idempotency against durable committed ledger first!
-          match committed_by_seq.get(ticket.block_seq) {
-            Some((existing_root, existing_payload)) =>
-              if mutant == DoubleApplyOnRetry {
-                let prev_cnt = match applied_counts.get(ticket.block_seq) {
-                  Some(c) => c
-                  None => 1
-                }
-                let next_cnt = prev_cnt + 1
-                applied_counts[ticket.block_seq] = next_cnt
-                let double_root = compute_next_root(
-                  committed_root,
-                  ticket.block_seq,
-                  ticket.payload,
-                )
-                committed_root = double_root
-                valid_roots[double_root] = true
-                record_event(
-                  actor_id,
-                  CommitPublish(ticket.block_seq, double_root, next_cnt),
-                )
-                fail_invariant(
-                  actor_id,
-                  "INV-NO-DOUBLE-APPLY",
-                  "duplicate_commit_applied_twice",
-                  "block_seq=" +
-                  ticket.block_seq.to_string() +
-                  " applied " +
-                  next_cnt.to_string() +
-                  " times",
-                )
-              } else if existing_payload == ticket.payload {
-                record_event(
-                  actor_id,
-                  CommitIdempotentRetry(ticket.block_seq, existing_root),
-                )
-              } else {
-                record_event(
-                  actor_id,
-                  InvariantCheck(
-                    "INV-IDEMPOTENT-CONFLICT",
-                    true,
-                    "conflicting payload rejected for seq=" +
-                    ticket.block_seq.to_string(),
-                  ),
-                )
-              }
-            None => {
-              let cand_root = compute_next_root(
-                committed_root,
-                ticket.block_seq,
-                ticket.payload,
-              )
-              if disk_pending.length() >= file.bounds.max_disk_pending {
-                record_event(
-                  actor_id,
-                  QueueBackpressure(
-                    "disk",
-                    disk_pending.length(),
-                    file.bounds.max_disk_pending,
-                  ),
-                )
-              } else {
-                match stage {
-                  BeforeJournal =>
-                    record_event(actor_id, NodeCrash("before_journal"))
-                  AfterJournalBeforeSync => {
-                    disk_pending.push({
-                      block_seq: ticket.block_seq,
-                      actor_id,
-                      candidate_root: cand_root,
-                      payload: ticket.payload,
-                      ready_at_ms: now_ms,
-                      delayed_commit: false,
-                      synced: false,
-                      published: false,
-                      torn: false,
-                    })
-                    record_event(
-                      actor_id,
-                      DiskWrite(ticket.block_seq, cand_root, false),
-                    )
-                    record_event(
-                      actor_id,
-                      NodeCrash("after_journal_before_sync"),
-                    )
-                  }
-                  TornJournal => {
-                    disk_pending.push({
-                      block_seq: ticket.block_seq,
-                      actor_id,
-                      candidate_root: "TORN:" + cand_root,
-                      payload: ticket.payload,
-                      ready_at_ms: now_ms,
-                      delayed_commit: false,
-                      synced: false,
-                      published: false,
-                      torn: true,
-                    })
-                    record_event(actor_id, DiskTornWrite(ticket.block_seq))
-                    record_event(actor_id, NodeCrash("torn_journal"))
-                  }
-                  SyncFailure => {
-                    disk_pending.push({
-                      block_seq: ticket.block_seq,
-                      actor_id,
-                      candidate_root: cand_root,
-                      payload: ticket.payload,
-                      ready_at_ms: now_ms,
-                      delayed_commit: false,
-                      synced: false,
-                      published: false,
-                      torn: false,
-                    })
-                    record_event(
-                      actor_id,
-                      DiskWrite(ticket.block_seq, cand_root, false),
-                    )
-                    record_event(actor_id, NodeCrash("sync_failure"))
-                  }
-                  AfterSyncBeforePublish => {
-                    disk_pending.push({
-                      block_seq: ticket.block_seq,
-                      actor_id,
-                      candidate_root: cand_root,
-                      payload: ticket.payload,
-                      ready_at_ms: now_ms,
-                      delayed_commit: false,
-                      synced: true,
-                      published: false,
-                      torn: false,
-                    })
-                    record_event(
-                      actor_id,
-                      DiskWrite(ticket.block_seq, cand_root, true),
-                    )
-                    record_event(actor_id, DiskSync(ticket.block_seq))
-                    record_event(
-                      actor_id,
-                      NodeCrash("after_sync_before_publish"),
-                    )
-                  }
-                  AfterPublishBeforeAck => {
-                    record_event(
-                      actor_id,
-                      DiskWrite(ticket.block_seq, cand_root, true),
-                    )
-                    record_event(actor_id, DiskSync(ticket.block_seq))
-                    committed_root = cand_root
-                    valid_roots[cand_root] = true
-                    committed_by_seq[ticket.block_seq] = (
-                      cand_root,
-                      ticket.payload,
-                    )
-                    applied_counts[ticket.block_seq] = 1
-                    disk_pending.push({
-                      block_seq: ticket.block_seq,
-                      actor_id,
-                      candidate_root: cand_root,
-                      payload: ticket.payload,
-                      ready_at_ms: now_ms,
-                      delayed_commit: false,
-                      synced: true,
-                      published: true,
-                      torn: false,
-                    })
-                    record_event(
-                      actor_id,
-                      CommitPublish(ticket.block_seq, cand_root, 1),
-                    )
-                    record_event(
-                      actor_id,
-                      NodeCrash("after_publish_before_ack"),
-                    )
-                  }
-                  NoCrash | AfterAck => {
-                    record_event(
-                      actor_id,
-                      DiskWrite(ticket.block_seq, cand_root, true),
-                    )
-                    record_event(actor_id, DiskSync(ticket.block_seq))
-                    committed_root = cand_root
-                    valid_roots[cand_root] = true
-                    committed_by_seq[ticket.block_seq] = (
-                      cand_root,
-                      ticket.payload,
-                    )
-                    applied_counts[ticket.block_seq] = 1
-                    record_event(
-                      actor_id,
-                      CommitPublish(ticket.block_seq, cand_root, 1),
-                    )
-                    if stage == AfterAck {
-                      record_event(actor_id, NodeCrash("after_ack"))
-                    }
-                  }
-                }
-              }
-            }
-          }
+          run_real_block_publish(
+            actor_id,
+            ticket.block_seq,
+            ticket.payload,
+            "none",
+            stage,
+          )
           check_safety_invariants(actor_id)
         }
-      StageDelayedDiskWrite(actor_id, block_seq, payload, delay_ms) =>
-        if disk_pending.length() >= file.bounds.max_disk_pending {
+      ExecSpeculativeBlock(actor_id, block_seq, payload, worker_fault, stage) => {
+        run_real_block_publish(
+          actor_id, block_seq, payload, worker_fault, stage,
+        )
+        check_safety_invariants(actor_id)
+      }
+      StageDelayedDiskWrite(actor_id, block_seq, payload, delay_ms) => {
+        let disk_cur = delayed_disk_queue.length() +
+          pending_unflushed_disk_journal
+        if disk_cur >= file.bounds.max_disk_pending {
           record_event(
             actor_id,
-            QueueBackpressure(
-              "disk",
-              disk_pending.length(),
-              file.bounds.max_disk_pending,
-            ),
+            QueueBackpressure("disk", disk_cur, file.bounds.max_disk_pending),
           )
         } else {
-          let cand_root = compute_next_root(committed_root, block_seq, payload)
           let ready_at = now_ms + (if delay_ms < 0L { 0L } else { delay_ms })
-          disk_pending.push({
+          delayed_disk_queue.push({
             block_seq,
             actor_id,
-            candidate_root: cand_root,
             payload,
             ready_at_ms: ready_at,
-            delayed_commit: true,
-            synced: false,
-            published: false,
-            torn: false,
           })
-          record_event(actor_id, DiskWrite(block_seq, cand_root, false))
+          record_event(
+            actor_id,
+            DiskWrite(block_seq, adapter.smt_root().to_hex(), false),
+          )
           check_safety_invariants(actor_id)
         }
+      }
       RecoverNode(actor_id) => {
-        let mut recovered_new = false
-        let mut discarded_torn = false
-        for item in disk_pending {
-          if item.torn && mutant == CorruptRootOnTornWrite {
-            committed_root = item.candidate_root
-            discarded_torn = false
-          } else if item.synced && item.published && !item.torn {
-            recovered_new = true
-          } else {
-            discarded_torn = true
+        let had_delayed = !delayed_disk_queue.is_empty()
+        delayed_disk_queue.clear()
+        pending_unflushed_disk_journal = 0
+        match adapter.recover_after_crash() {
+          Ok((report, _smt_root)) => {
+            let outcome_str = match report.outcome {
+              @cstore.RecoveryOutcome::RecoveredNewState => "recovered_new_root"
+              @cstore.RecoveryOutcome::RecoveredOldState =>
+                "recovered_old_root_discarded_journal"
+              @cstore.RecoveryOutcome::CleanNoJournal =>
+                if had_delayed {
+                  "recovered_old_root_discarded_delayed_write"
+                } else {
+                  "clean_restart"
+                }
+            }
+            record_event(actor_id, NodeRecover(outcome_str))
+          }
+          Err(msg) => {
+            record_event(actor_id, NodeRecover("recovery_root_mismatch"))
+            fail_invariant(
+              actor_id,
+              "INV-COMMIT-ROOT",
+              "invalid_committed_root",
+              msg,
+            )
           }
         }
-        disk_pending.clear()
-        let outcome_str = if recovered_new {
-          "recovered_new_root"
-        } else if discarded_torn {
-          "recovered_old_root_discarded_journal"
-        } else {
-          "clean_restart"
-        }
-        record_event(actor_id, NodeRecover(outcome_str))
         check_safety_invariants(actor_id)
       }
       DeliverDueStep => {
-        // 1. Fire one due timer (chosen deterministically by scheduler PRNG if multiple due)
+        // 1. Fire one due timer
         let due_timers : Array[Int] = []
         for i = 0; i < timers.length(); i = i + 1 {
           if timers[i].fire_at_ms <= now_ms {
@@ -1716,7 +2596,7 @@ pub fn run_v030_replay(
           let t = timers.remove(due_timers[pick])
           record_event(t.actor_id, TimerFire(t.timer_id, t.tag))
         }
-        // 2. Deliver or drop one due network packet (using scheduler PRNG for reordering)
+        // 2. Deliver or drop one due network packet
         let due_pkts : Array[Int] = []
         for i = 0; i < net_inflight.length(); i = i + 1 {
           if net_inflight[i].deliver_at_ms <= now_ms {
@@ -1749,12 +2629,10 @@ pub fn run_v030_replay(
             )
           }
         }
-        // 3. Complete one due delayed disk write (sync + idempotent publish)
+        // 3. Complete one due delayed disk write through REAL Coordinator + BlockWriter + AuthenticatedStore
         let due_disk : Array[Int] = []
-        for i = 0; i < disk_pending.length(); i = i + 1 {
-          if disk_pending[i].delayed_commit &&
-            !disk_pending[i].torn &&
-            disk_pending[i].ready_at_ms <= now_ms {
+        for i = 0; i < delayed_disk_queue.length(); i = i + 1 {
+          if delayed_disk_queue[i].ready_at_ms <= now_ms {
             due_disk.push(i)
           }
         }
@@ -1764,35 +2642,18 @@ pub fn run_v030_replay(
           } else {
             0
           }
-          let d_item = disk_pending.remove(due_disk[pick])
-          record_event(d_item.actor_id, DiskSync(d_item.block_seq))
-          match committed_by_seq.get(d_item.block_seq) {
-            Some((existing_root, _)) =>
-              record_event(
-                d_item.actor_id,
-                CommitIdempotentRetry(d_item.block_seq, existing_root),
-              )
-            None => {
-              let fresh_root = compute_next_root(
-                committed_root,
-                d_item.block_seq,
-                d_item.payload,
-              )
-              committed_root = fresh_root
-              valid_roots[fresh_root] = true
-              committed_by_seq[d_item.block_seq] = (fresh_root, d_item.payload)
-              applied_counts[d_item.block_seq] = 1
-              record_event(
-                d_item.actor_id,
-                CommitPublish(d_item.block_seq, fresh_root, 1),
-              )
-            }
-          }
+          let d_item = delayed_disk_queue.remove(due_disk[pick])
+          run_real_block_publish(
+            d_item.actor_id,
+            d_item.block_seq,
+            d_item.payload,
+            "none",
+            NoCrash,
+          )
         }
         check_safety_invariants(-1)
       }
       CheckLiveness =>
-        // SCR-015: State liveness assumptions and assert eventual progress ONLY when satisfied!
         if file.liveness.assume_partitions_heal &&
           file.liveness.assume_stalls_clear {
           let ok = !queue_stalled && commit_queue.is_empty()
@@ -1861,8 +2722,12 @@ pub fn run_v030_replay(
   {
     trace,
     final_time_ms: now_ms,
-    committed_blocks: committed_by_seq.length(),
-    committed_root_hex: committed_root,
+    committed_blocks: committed_seqs.length(),
+    committed_root_hex: adapter.smt_root().to_hex(),
+    execution_state_root_hex: writer.durable_root().to_hex(),
+    writer_apply_count: writer.apply_count(),
+    ed25519_verifications: total_ed25519_verifications,
+    serial_parity_checks: total_serial_parity_checks,
     max_net_observed,
     max_disk_observed,
     max_timers_observed,
@@ -1890,7 +2755,6 @@ fn remove_range(
 ///|
 /// Deterministically minimize a failing schedule using ddmin chunk reduction followed
 /// by a 1-minimal backward pruning pass, STRICTLY preserving exact `FailureIdentity` (`SCR-014`).
-/// Saves the minimized schedule directly inside `minimized_file.minimized_schedule` beside `master_seed`.
 pub fn minimize_failing_schedule(
   file : ReplayFile,
   mutant? : ReplayMutant = Clean,
@@ -1904,7 +2768,6 @@ pub fn minimize_failing_schedule(
   let mut best_trace = initial.trace
   let mut attempts = 1
 
-  // Phase 1: ddmin chunk elimination
   let mut granularity = 2
   while best.length() >= 2 && granularity <= best.length() {
     let chunk_size = (best.length() + granularity - 1) / granularity
@@ -1941,7 +2804,6 @@ pub fn minimize_failing_schedule(
     }
   }
 
-  // Phase 2: 1-minimal backward pass to guarantee every remaining step is necessary
   let mut changed = true
   while changed && best.length() > 1 {
     changed = false

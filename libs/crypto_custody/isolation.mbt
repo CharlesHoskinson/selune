@@ -489,13 +489,13 @@ pub fn ProviderRegistry::register(
       )
     }
     match (existing.backend, backend) {
-      (Pkcs11Token(p1), Pkcs11Token(p2)) =>
+      (SimulatedTokenBackend(p1), SimulatedTokenBackend(p2)) =>
         if p1.slot_id == p2.slot_id && p1.token_label == p2.token_label {
           raise CustodyRejected(
             code=@crypto_types.ConflictDetected,
             key_id="",
             request_id="",
-            reason="duplicate_pkcs11_token_slot",
+            reason="duplicate_simulated_token_slot",
           )
         }
       _ => ()

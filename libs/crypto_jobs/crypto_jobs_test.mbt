@@ -5,7 +5,7 @@ test "blackbox: standalone acceptance fixture and public API determinism" {
   let r1 = @agentic_crypto_jobs.run_standalone_acceptance_fixture().unwrap()
   let r2 = @agentic_crypto_jobs.run_standalone_acceptance_fixture().unwrap()
   assert_eq(r1, r2)
-  assert_eq(r1.checks_passed, 9)
+  assert_eq(r1.checks_passed, 10)
   assert_true(r1.alias_joint_admission_denied)
   assert_true(r1.reimport_duplicate_rejected)
   assert_eq(r1.worker_parity_digest_1, r1.worker_parity_digest_8)

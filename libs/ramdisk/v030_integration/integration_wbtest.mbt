@@ -1,9 +1,17 @@
 ///|
-/// Integrated cross-capability acceptance tests for Selûne v0.3.0 Tasks `6.1` and `6.2`.
-/// Exercises real `@pki` X.509 v3 Ed25519 chains, `@service` SQLite WAL daemon with
-/// holder transfer & provider reservations, `@tenant_store` pinned KG generations with
-/// concurrent publication & mount-loss SSD fallback, `@migration` 4-workspace cutover,
-/// and `@proofs` SMT-verified guard predicates in one end-to-end suite.
+/// Integrated cross-capability acceptance tests for Selûne v0.3.0 (`RB-04`, `RB-05`, `RB-06`):
+/// - RB-04: Strict target-scoped PKI projection (no widening parameters, `flush:delete` != `flush:write`,
+///   no cross-workspace rule union, chain enrollment via `@service.DreamscapeService::enroll_verified_cert_chain`)
+/// - Task 6.1 (RB-05): Real `@pki` X.509 chains + REAL pending `@custody` opaque-key/fail-closed-journal
+///   reservation + REAL pending `@sessions` FROST/Ed25519 threshold round -> certified holder transfer `0 -> 1`
+///   fences old publish (`@proofs.current_at_publish` non-trivial with `not_revoked=true`), preserves both
+///   provider reservations across transfer, rejects mismatched reservation/intent recovery, requires fresh
+///   epoch-1 signed recall lease, and reconciles both providers cleanly.
+/// - Task 6.2 (RB-06): Real `@pki.verify_certificate_chain` verified X.509 chains projected via
+///   `tenant_caller_from_verified_pki` (canonical 32-hex `instance_id` & `tenant:<t>/<w>` namespace) ->
+///   `@tenant_store` leased/holder-enforced `kg_ingest_hydrate`, physical tmpfs deletion on disk with
+///   5 Gen-1 pinned readers + 5 Gen-2 SSD fallback readers (zero mixed generations), cross-tenant denial,
+///   and REAL on-disk `@migration.execute_filesystem_shadow_cutover` + `admit_mutation_on_disk`.
 
 ///|
 fn integ_bytes16(tag : Int) -> Bytes {
@@ -17,6 +25,11 @@ fn integ_bytes16(tag : Int) -> Bytes {
 ///|
 fn integ_bytes32(tag : Int) -> Bytes {
   @pki.sha256(@utf8.encode("selune-v030-integ-vec-" + tag.to_string()))
+}
+
+///|
+fn integ_digest32(tag : String) -> @crypto_types.Digest32 {
+  @crypto_types.Digest32::from_bytes(@pki.sha256(@utf8.encode(tag))).unwrap()
 }
 
 ///|
@@ -59,12 +72,15 @@ fn integ_seat_quotas() -> @pki.CapQuotas {
 fn integ_master_rules() -> Array[@pki.CapRule] {
   let all_caps = @pki.PFM_READER_PROFILE_MASK |
     @pki.COORDINATOR_LEAF_MASK |
+    @pki.PKI_CAP_CONTEXT_HYDRATE_PUBLISH |
     @pki.PKI_CAP_FLUSH_WRITE |
+    @pki.PKI_CAP_FLUSH_DELETE |
     @pki.PKI_CAP_HOLDER_TRANSFER |
     @pki.PKI_CAP_CERT_ISSUE |
     @pki.PKI_CAP_CERT_REVOKE |
     @pki.PKI_CAP_PLAN_APPROVE |
-    @pki.PKI_CAP_TENANT_BOOTSTRAP
+    @pki.PKI_CAP_TENANT_BOOTSTRAP |
+    @pki.PKI_CAP_PROVIDER_RECOVER
   @pki.sort_cap_rules_canonical([
     {
       tenant: None,
@@ -93,21 +109,42 @@ fn[V : @pki.VaultSigner] integ_mint_cert(
 ) -> Bytes {
   let tbs = match @pki.build_dreamscape_tbs(tpl) {
     Ok(b) => b
-    Err(e) => abort("build_dreamscape_tbs failed: exit=" + e.denial_code().exit_code().to_string())
+    Err(e) =>
+      abort(
+        "build_dreamscape_tbs failed: exit=" +
+        e.denial_code().exit_code().to_string(),
+      )
   }
   let sig = match vault.sign(caller, issuer_handle, purpose, tbs) {
     Ok(s) => s
-    Err(e) => abort("vault.sign failed: exit=" + e.denial_code().exit_code().to_string())
+    Err(e) =>
+      abort("vault.sign failed: exit=" + e.denial_code().exit_code().to_string())
   }
   match @pki.assemble_dreamscape_cert(tbs, sig) {
     Ok(c) => c
-    Err(e) => abort("assemble_dreamscape_cert failed: exit=" + e.denial_code().exit_code().to_string())
+    Err(e) =>
+      abort(
+        "assemble_dreamscape_cert failed: exit=" +
+        e.denial_code().exit_code().to_string(),
+      )
   }
 }
 
 ///|
 fn integ_canonical_args(tag : String) -> Bytes {
-  @service.cbor_encode(@service.CborValue::CArray([@service.CborValue::CText(tag)])).unwrap()
+  @service.cbor_encode(
+    @service.CborValue::CArray([@service.CborValue::CText(tag)]),
+  ).unwrap()
+}
+
+///|
+fn integ_canonical_pair_args(a : String, b : String) -> Bytes {
+  @service.cbor_encode(
+    @service.CborValue::CArray([
+      @service.CborValue::CText(a),
+      @service.CborValue::CText(b),
+    ]),
+  ).unwrap()
 }
 
 ///|
@@ -117,6 +154,152 @@ fn integ_sign_req(
 ) -> @service.SignedEnvelope {
   let raw = @service.encode_request_body(body).unwrap()
   @service.sign_canonical_envelope(@service.DOMAIN_REQUEST_V1, raw, seed).unwrap()
+}
+
+///|
+/// Issue a real PoP-signed freshness lease via `@service.DreamscapeService::issue_signed_recall_lease`.
+fn integ_issue_signed_recall_lease(
+  svc : @service.DreamscapeService,
+  inst_id : Bytes,
+  boot_id : String,
+  peer : @service.PeerCredentials,
+  conn_id : String,
+  launch_id : String,
+  cert_der : Bytes,
+  sid : Bytes,
+  seed : Bytes,
+  tenant : String,
+  workspace : String,
+  req_tag : Int,
+  delivery_id : String,
+  packet_digest_hex : String,
+  now_s : Int64,
+  now_mono : Int64,
+) -> @service.FreshnessLeaseRecord {
+  let args = integ_canonical_pair_args(delivery_id, packet_digest_hex)
+  let ch = svc.challenges
+    .issue(
+      peer,
+      inst_id,
+      boot_id,
+      conn_id,
+      @service.WIRE_PROFILE_NATIVE_V2,
+      now_s,
+      now_mono,
+      60L,
+    )
+    .unwrap()
+    .challenge_bytes
+  let env = integ_sign_req(
+    {
+      instance_id: inst_id,
+      cert_der_sha256: @pki.sha256(cert_der),
+      session_id: sid,
+      connection_challenge: ch,
+      request_id: integ_bytes16(req_tag),
+      operation: { capability_bit: 0, command_verb: "context:recall" },
+      target: {
+        tenant,
+        workspace: Some(workspace),
+        kind: @service.TARGET_KIND_WORKSPACE,
+        resource_id: None,
+      },
+      args_sha256: @pki.sha256(args),
+      expires_utc_s: now_s + 60L,
+      lease_id: None,
+      approval_sha256: None,
+      share_sha256: None,
+    },
+    seed,
+  )
+  match
+    svc.issue_signed_recall_lease(
+      {
+        connection_id: conn_id,
+        peer,
+        profile_id: @service.WIRE_PROFILE_NATIVE_V2,
+        launch_id,
+        envelope: env,
+        args_cbor: args,
+        approval_envelope: None,
+        now_utc_s: now_s,
+        now_mono_ms: now_mono,
+        requested_bytes: 0L,
+        requested_inodes: 0L,
+        turn_cost: 0,
+        token_cost: 0L,
+        fault: @service.WriteBoundaryFault::NoFault,
+      },
+      delivery_id,
+      packet_digest_hex,
+    ) {
+    Ok(l) => l
+    Err(e) =>
+      abort(
+        "issue_signed_recall_lease failed: " +
+        e.error_code +
+        " " +
+        e.redacted_message,
+      )
+  }
+}
+
+///|
+/// Fail-closed `@custody.DurableJournalSink` for testing post-dispatch crash/unresolved
+/// custody journal retention and rollback rejection in Task 6.1.
+priv struct IntegCustodySink {
+  mut high_water : UInt64
+  mut latest : Bytes?
+  mut calls : Int
+  mut fail_on_call : Int
+}
+
+///|
+#warnings("-result_error_return")
+impl @custody.DurableJournalSink for IntegCustodySink with persist_snapshot(
+  self,
+  snapshot_bytes,
+  sequence,
+) {
+  self.calls = self.calls + 1
+  if self.fail_on_call > 0 && self.calls == self.fail_on_call {
+    return Err(
+      @custody.CustodyError::sink_failure("integ_sink_post_dispatch_failure"),
+    )
+  }
+  if sequence < self.high_water {
+    return Err(
+      @custody.CustodyError::rollback_rejected("integ_sink_rollback_rejected"),
+    )
+  }
+  self.high_water = sequence
+  self.latest = Some(snapshot_bytes)
+  Ok(())
+}
+
+///|
+impl @custody.DurableJournalSink for IntegCustodySink with high_water_sequence(
+  self,
+) {
+  self.high_water
+}
+
+///|
+impl @custody.DurableJournalSink for IntegCustodySink with latest_snapshot(self) {
+  self.latest
+}
+
+///|
+fn integ_find_session_pkg(
+  pkgs : Array[@sessions.AuthenticatedPackage],
+  signer_id : String,
+) -> @sessions.AuthenticatedPackage {
+  for p in pkgs {
+    if p.context.signer_id == signer_id {
+      return p
+    }
+  }
+  abort("missing authenticated package for signer " + signer_id)
 }
 
 ///|
@@ -177,7 +360,9 @@ fn integ_build_kg_fixture(
         rel: "depends_on",
         dst_id: nid,
         source_id: "selune://v030/" + workspace_id + "/edge/" + label + "/" + i.to_string(),
-        source_rev: @pki.sha256_hex(@utf8.encode("e:" + label + ":" + i.to_string())),
+        source_rev: @pki.sha256_hex(
+          @utf8.encode("e:" + label + ":" + i.to_string()),
+        ),
         trust_class: @ramdisk.VerifiedReceipt,
       })
     }
@@ -217,7 +402,589 @@ fn integ_rm_rf(path : String) -> Unit {
 }
 
 ///|
-test "Task 6.1 integrated: real PKI X.509 chains -> Service holder transfer 0->1 fences old publish while retaining unresolved provider reservation until incoming recall + sign:recover" {
+fn integ_issue_tenant_lease(
+  broker : @tenant_store.TenantLeaseBroker,
+  writer : @tenant_store.CallerIdentity,
+  workspace_id : String,
+  uid : Int,
+  tenant_limits : @contracts.TenantLimits,
+  authority_rev : Int64,
+  now_ms : Int64,
+  expected_holder_epoch : Int64,
+  observed_turns : Int64,
+  observed_tokens : Int64,
+) -> @tenant_store.WriteLeaseContext {
+  let dlv = broker
+    .begin_recall_delivery(
+      writer,
+      workspace_id,
+      Some(uid),
+      @pki.sha256_hex(
+        @utf8.encode("recall:" + workspace_id + ":" + now_ms.to_string()),
+      ),
+      authority_rev,
+      now_ms,
+    )
+    .unwrap()
+  let rec = broker
+    .complete_recall_and_issue_lease(
+      writer,
+      dlv.delivery_id,
+      tenant_limits,
+      Some(uid),
+      now_ms + 10L,
+      observed_turns,
+      observed_tokens,
+    )
+    .unwrap()
+  {
+    broker,
+    lease_id: rec.lease_id,
+    expected_holder_epoch,
+    observed_turns,
+    observed_tokens,
+  }
+}
+
+///|
+fn integ_populate_legacy_v020_on_disk(state_dir : String) -> Unit {
+  ignore(@ramdisk.mkdir_p(state_dir + "/workspaces/pfm", mode=0o700))
+  ignore(
+    @ramdisk.mkdir_p(state_dir + "/workspaces/ws-selune-crypto", mode=0o700),
+  )
+  ignore(
+    @ramdisk.mkdir_p(state_dir + "/workspaces/ws-jenevelle-v2", mode=0o700),
+  )
+  ignore(
+    @ramdisk.mkdir_p(
+      state_dir + "/workspaces/ws-selunecraft-jenevelle",
+      mode=0o700,
+    ),
+  )
+  ignore(@ramdisk.mkdir_p(state_dir + "/staged", mode=0o700))
+  ignore(@ramdisk.mkdir_p(state_dir + "/owner_auth", mode=0o700))
+  ignore(@ramdisk.mkdir_p(state_dir + "/broker", mode=0o700))
+
+  @ramdisk.write_file_bytes_sync(
+    state_dir + "/workspaces/pfm/authority.sqlite",
+    @utf8.encode("V020_PFM_AUTHORITY_BYTES"),
+    mode=0o600,
+  ).unwrap()
+  @ramdisk.write_file_bytes_sync(
+    state_dir + "/workspaces/pfm/kg.sqlite",
+    @utf8.encode("V020_PFM_KG_BYTES"),
+    mode=0o600,
+  ).unwrap()
+  @ramdisk.write_file_bytes_sync(
+    state_dir + "/workspaces/pfm/k15_events.json",
+    @utf8.encode("{\"workspace\":\"pfm\",\"epoch\":0}"),
+    mode=0o600,
+  ).unwrap()
+  @ramdisk.write_file_bytes_sync(
+    state_dir + "/workspaces/ws-selune-crypto/authority.sqlite",
+    @utf8.encode("V020_CRYPTO_AUTHORITY_BYTES"),
+    mode=0o600,
+  ).unwrap()
+  @ramdisk.write_file_bytes_sync(
+    state_dir + "/workspaces/ws-selune-crypto/kg.sqlite",
+    @utf8.encode("V020_CRYPTO_KG_BYTES"),
+    mode=0o600,
+  ).unwrap()
+  @ramdisk.write_file_bytes_sync(
+    state_dir + "/staged/ws-selune-crypto.reg",
+    @utf8.encode("origin=/home/hoskinson/selune-crypto\n"),
+    mode=0o600,
+  ).unwrap()
+  @ramdisk.write_file_bytes_sync(
+    state_dir + "/workspaces/ws-jenevelle-v2/authority.sqlite",
+    @utf8.encode("V020_JENEVELLE_AUTHORITY_BYTES"),
+    mode=0o600,
+  ).unwrap()
+  @ramdisk.write_file_bytes_sync(
+    state_dir + "/workspaces/ws-jenevelle-v2/kg.sqlite",
+    @utf8.encode("V020_JENEVELLE_KG_BYTES"),
+    mode=0o600,
+  ).unwrap()
+  @ramdisk.write_file_bytes_sync(
+    state_dir + "/workspaces/ws-selunecraft-jenevelle/kg.sqlite",
+    @utf8.encode("V020_SELUNECRAFT_KG_BYTES"),
+    mode=0o600,
+  ).unwrap()
+
+  // Legacy secrets & live leases that MUST be excluded during v0.3.0 cutover
+  @ramdisk.write_file_bytes_sync(
+    state_dir + "/owner_auth/signing.key",
+    @utf8.encode("LEGACY_HMAC_KEY_DO_NOT_MIGRATE"),
+    mode=0o600,
+  ).unwrap()
+  @ramdisk.write_file_bytes_sync(
+    state_dir + "/owner_auth/consumed_nonces.json",
+    @utf8.encode("[\"legacy-nonce-1\"]"),
+    mode=0o600,
+  ).unwrap()
+  @ramdisk.write_file_bytes_sync(
+    state_dir + "/broker/broker.key",
+    @utf8.encode("LEGACY_BROKER_KEY_DO_NOT_MIGRATE"),
+    mode=0o600,
+  ).unwrap()
+  @ramdisk.write_file_bytes_sync(
+    state_dir + "/broker/state.json",
+    @utf8.encode("{\"leases\":[\"legacy-lease-1\"]}"),
+    mode=0o600,
+  ).unwrap()
+}
+
+///|
+test "RB-04 integrated: strict target-scoped PKI projection prevents flush:delete->flush:write escalation and cross-workspace rule union" {
+  let owner = @pki.CallerIdentity::Owner("uid:1000:owner")
+  let vault = @pki.InMemoryVaultAdapter::new(
+    @pki.VaultBackendKind::LocalVaultCli,
+    "integ-rb04-vault",
+    integ_bytes32(500),
+  )
+  let admin_pk = @pki.ed25519_public_key_from_seed(integ_bytes32(501)).unwrap()
+  let policy : @pki.OwnerPolicy = {
+    owner_principal: "uid:1000:owner",
+    deployment_mode: @contracts.DeploymentMode::IsolatedDaemon,
+    team_admin_pks: [admin_pk],
+    team_quorum_m: 1,
+    recovery_authority_pk: None,
+  }
+  let inst_id = integ_bytes16(51)
+  let inst_hex = @pki.bytes_to_hex(inst_id)
+  let t0 = 1_796_000_000L
+  let now_s = t0 + 30L
+  let trust_store = @pki.TrustStore::new()
+  let anchor = trust_store
+    .bootstrap_or_resume_master(
+      owner,
+      policy,
+      vault,
+      inst_id,
+      integ_bytes16(52),
+      integ_bytes16(53),
+      t0,
+      t0 + @pki.MAX_LIFETIME_MASTER_S,
+      t0 + 10L,
+      integ_master_quotas(),
+      integ_master_rules(),
+    )
+    .unwrap()
+  let master_cert = @pki.parse_dreamscape_cert(anchor.anchor_der).unwrap()
+  let master_h = vault
+    .create_or_resume(
+      owner,
+      "dreamscape-master-" + inst_hex,
+      @pki.KeyRole::Master,
+    )
+    .unwrap()
+
+  let tenant_h = vault
+    .create_or_resume(owner, "tenant-pfm-rb04", @pki.KeyRole::Coordinator)
+    .unwrap()
+  let tenant_mask = @pki.PFM_READER_PROFILE_MASK |
+    @pki.COORDINATOR_LEAF_MASK |
+    @pki.PKI_CAP_FLUSH_WRITE |
+    @pki.PKI_CAP_FLUSH_DELETE |
+    @pki.PKI_CAP_CERT_REVOKE
+  let tenant_ca_der = integ_mint_cert(
+    owner,
+    vault,
+    master_h,
+    @pki.SignerPurpose::MasterIssueSubCa,
+    {
+      serial: integ_bytes16(54),
+      subject_id: integ_bytes16(55),
+      issuer_cn: master_cert.subject_cn,
+      issuer_ski: master_cert.ski,
+      subject_public_key: tenant_h.public_key,
+      not_before_s: t0,
+      not_after_s: t0 + @pki.MAX_LIFETIME_TENANT_S,
+      capabilities: {
+        role: @pki.PkiRole::Tenant,
+        instance_id: inst_id,
+        tenant: Some("pfm"),
+        namespace_str: Some("tenant:pfm/*"),
+        session_id: None,
+        quotas: integ_tenant_quotas(),
+        rules: [
+          {
+            tenant: Some("pfm"),
+            workspace: None,
+            kind: @pki.ResourceKind::Workspace,
+            resource_id: None,
+            mask: tenant_mask,
+          },
+        ],
+      },
+      permitted_uri_hosts: [@pki.format_uri_host(inst_hex, Some("pfm"))],
+    },
+  )
+  let tenant_cert = @pki.parse_dreamscape_cert(tenant_ca_der).unwrap()
+
+  // 1) flush:delete-only leaf (NO PKI_CAP_FLUSH_WRITE!)
+  let del_seed = integ_bytes32(510)
+  let del_pk = @pki.ed25519_public_key_from_seed(del_seed).unwrap()
+  let del_sid = integ_bytes16(511)
+  let del_only_der = integ_mint_cert(
+    owner,
+    vault,
+    tenant_h,
+    @pki.SignerPurpose::CoordinatorIssueSeat,
+    {
+      serial: integ_bytes16(512),
+      subject_id: del_sid,
+      issuer_cn: tenant_cert.subject_cn,
+      issuer_ski: tenant_cert.ski,
+      subject_public_key: del_pk,
+      not_before_s: t0,
+      not_after_s: t0 + 900L,
+      capabilities: {
+        role: @pki.PkiRole::Session,
+        instance_id: inst_id,
+        tenant: Some("pfm"),
+        namespace_str: Some("tenant:pfm/ws-a"),
+        session_id: Some(del_sid),
+        quotas: integ_seat_quotas(),
+        rules: [
+          {
+            tenant: Some("pfm"),
+            workspace: Some("ws-a"),
+            kind: @pki.ResourceKind::Workspace,
+            resource_id: None,
+            mask: @pki.PKI_CAP_CONTEXT_RECALL | @pki.PKI_CAP_FLUSH_DELETE,
+          },
+        ],
+      },
+      permitted_uri_hosts: [],
+    },
+  )
+
+  // 2) Split-rule leaf: recall ONLY on ws-a, checkpoint ONLY on ws-b
+  let split_seed = integ_bytes32(520)
+  let split_pk = @pki.ed25519_public_key_from_seed(split_seed).unwrap()
+  let split_sid = integ_bytes16(521)
+  let split_rules = @pki.sort_cap_rules_canonical([
+    {
+      tenant: Some("pfm"),
+      workspace: Some("ws-a"),
+      kind: @pki.ResourceKind::Workspace,
+      resource_id: None,
+      mask: @pki.PKI_CAP_CONTEXT_RECALL,
+    },
+    {
+      tenant: Some("pfm"),
+      workspace: Some("ws-b"),
+      kind: @pki.ResourceKind::Workspace,
+      resource_id: None,
+      mask: @pki.PKI_CAP_CHECKPOINT_WRITE,
+    },
+  ]).unwrap()
+  let split_der = integ_mint_cert(
+    owner,
+    vault,
+    tenant_h,
+    @pki.SignerPurpose::CoordinatorIssueSeat,
+    {
+      serial: integ_bytes16(522),
+      subject_id: split_sid,
+      issuer_cn: tenant_cert.subject_cn,
+      issuer_ski: tenant_cert.ski,
+      subject_public_key: split_pk,
+      not_before_s: t0,
+      not_after_s: t0 + 900L,
+      capabilities: {
+        role: @pki.PkiRole::Session,
+        instance_id: inst_id,
+        tenant: Some("pfm"),
+        namespace_str: Some("tenant:pfm/*"),
+        session_id: Some(split_sid),
+        quotas: integ_seat_quotas(),
+        rules: split_rules,
+      },
+      permitted_uri_hosts: [],
+    },
+  )
+
+  vault.lock()
+  let verifier = trust_store.to_verifier_context().unwrap()
+  let del_v = @pki.verify_certificate_chain(
+    [del_only_der, tenant_ca_der, anchor.anchor_der],
+    verifier.pinned_anchors,
+    now_s,
+    t0 + 10L,
+    expected_target_role=Some(@pki.PkiRole::Session),
+  ).unwrap()
+  let split_v = @pki.verify_certificate_chain(
+    [split_der, tenant_ca_der, anchor.anchor_der],
+    verifier.pinned_anchors,
+    now_s,
+    t0 + 10L,
+    expected_target_role=Some(@pki.PkiRole::Session),
+  ).unwrap()
+
+  // Projection assertions via verified_scope_for_target (ZERO widening!)
+  let del_scope = verified_scope_for_target(
+    del_v,
+    "pfm",
+    Some("ws-a"),
+    @pki.ResourceKind::Workspace,
+  )
+  assert_true((del_scope.capability_mask & @contracts.CAP_FLUSH_DELETE) != 0UL)
+  assert_eq(del_scope.capability_mask & @contracts.CAP_FLUSH, 0UL)
+
+  let split_scope_a = verified_scope_for_target(
+    split_v,
+    "pfm",
+    Some("ws-a"),
+    @pki.ResourceKind::Workspace,
+  )
+  assert_true(
+    (split_scope_a.capability_mask & @contracts.CAP_CONTEXT_RECALL) != 0UL,
+  )
+  assert_eq(split_scope_a.capability_mask & @contracts.CAP_CHECKPOINT, 0UL)
+
+  let split_scope_b = verified_scope_for_target(
+    split_v,
+    "pfm",
+    Some("ws-b"),
+    @pki.ResourceKind::Workspace,
+  )
+  assert_true(
+    (split_scope_b.capability_mask & @contracts.CAP_CHECKPOINT) != 0UL,
+  )
+  assert_eq(split_scope_b.capability_mask & @contracts.CAP_CONTEXT_RECALL, 0UL)
+
+  // Live service enforcement via enroll_verified_chain_in_service (ZERO caller-built EnrolledCert!)
+  let tmp_dir = integ_mk_tmp_dir("rb04")
+  defer integ_rm_rf(tmp_dir)
+  let peer = @service.os_current_peer()
+  let boot_id = @service.os_boot_id()
+  let now_mono = 200_000L
+  let svc = @service.DreamscapeService::open(
+    tmp_dir + "/svc.sqlite",
+    tmp_dir + "/svc.hwm",
+    inst_id,
+    boot_id,
+    @pki.sha256_hex(@utf8.encode("policy-rb04")),
+    now_s,
+    @service.DEFAULT_MAX_REVOCATION_SYNC_AGE_S,
+  ).unwrap()
+  defer svc.close()
+
+  let _ = enroll_verified_chain_in_service(
+    svc,
+    [anchor.anchor_der],
+    verifier,
+    peer,
+    "launch-master",
+    now_s,
+  ).unwrap()
+  let _ = enroll_verified_chain_in_service(
+    svc,
+    [tenant_ca_der, anchor.anchor_der],
+    verifier,
+    peer,
+    "launch-tenant",
+    now_s,
+    is_coordinator=true,
+  ).unwrap()
+  let del_enrolled = enroll_verified_chain_in_service(
+    svc,
+    [del_only_der, tenant_ca_der, anchor.anchor_der],
+    verifier,
+    peer,
+    "launch-del-only",
+    now_s,
+  ).unwrap()
+  let split_enrolled = enroll_verified_chain_in_service(
+    svc,
+    [split_der, tenant_ca_der, anchor.anchor_der],
+    verifier,
+    peer,
+    "launch-split",
+    now_s,
+  ).unwrap()
+
+  assert_eq(del_enrolled.scope.capability_mask & @contracts.CAP_FLUSH, 0UL)
+  assert_true(
+    svc.register_workspace({
+      tenant_id: "pfm",
+      workspace_id: "ws-a",
+      active_holder_id: "holder-wsa",
+      holder_epoch: 0L,
+      k15_head_sha256_hex: @pki.sha256_hex(@utf8.encode("k15-wsa")),
+      active_writer_cert_hex: del_enrolled.cert_sha256_hex,
+      active_writer_spki_hex: del_enrolled.spki_sha256_hex,
+      signing_delegation_active: true,
+      generation: 1L,
+      target_revision_hex: @pki.sha256_hex(@utf8.encode("rev-wsa")),
+      live_plan_hex: @pki.sha256_hex(@utf8.encode("plan-wsa")),
+      used_bytes: 0L,
+      used_inodes: 0L,
+      effect_count: 0L,
+    })
+    is Ok(_),
+  )
+
+  let del_lease = integ_issue_signed_recall_lease(
+    svc,
+    inst_id,
+    boot_id,
+    peer,
+    "conn-del",
+    "launch-del-only",
+    del_only_der,
+    del_sid,
+    del_seed,
+    "pfm",
+    "ws-a",
+    530,
+    "dlv-del",
+    @pki.sha256_hex(@utf8.encode("pkt-del")),
+    now_s,
+    now_mono,
+  )
+  let del_lease_b = @pki.hex_to_bytes(del_lease.lease_id_hex).unwrap()
+  let fw_args = integ_canonical_args("attempt-flush-write-from-del-only")
+  let ch_fw = svc.challenges
+    .issue(
+      peer,
+      inst_id,
+      boot_id,
+      "conn-del",
+      @service.WIRE_PROFILE_NATIVE_V2,
+      now_s + 1L,
+      now_mono + 1000L,
+      60L,
+    )
+    .unwrap()
+    .challenge_bytes
+  let fw_env = integ_sign_req(
+    {
+      instance_id: inst_id,
+      cert_der_sha256: @pki.sha256(del_only_der),
+      session_id: del_sid,
+      connection_challenge: ch_fw,
+      request_id: integ_bytes16(531),
+      operation: { capability_bit: 8, command_verb: "flush:write" },
+      target: {
+        tenant: "pfm",
+        workspace: Some("ws-a"),
+        kind: @service.TARGET_KIND_WORKSPACE,
+        resource_id: None,
+      },
+      args_sha256: @pki.sha256(fw_args),
+      expires_utc_s: now_s + 60L,
+      lease_id: Some(del_lease_b),
+      approval_sha256: None,
+      share_sha256: None,
+    },
+    del_seed,
+  )
+  match
+    svc.execute_request({
+      connection_id: "conn-del",
+      peer,
+      profile_id: @service.WIRE_PROFILE_NATIVE_V2,
+      launch_id: "launch-del-only",
+      envelope: fw_env,
+      args_cbor: fw_args,
+      approval_envelope: None,
+      now_utc_s: now_s + 1L,
+      now_mono_ms: now_mono + 1000L,
+      requested_bytes: 0L,
+      requested_inodes: 0L,
+      turn_cost: 1,
+      token_cost: 10L,
+      fault: @service.WriteBoundaryFault::NoFault,
+    }) {
+    Err(d) => assert_eq(d.exit_code(), 3)
+    Ok(_) => abort("RB-04 failed: flush:delete-only cert executed flush:write!")
+  }
+
+  // Split leaf obtains signed recall on ws-a, then MUST be DENIED checkpoint:write on ws-a!
+  let split_lease_a = integ_issue_signed_recall_lease(
+    svc,
+    inst_id,
+    boot_id,
+    peer,
+    "conn-split",
+    "launch-split",
+    split_der,
+    split_sid,
+    split_seed,
+    "pfm",
+    "ws-a",
+    532,
+    "dlv-split-a",
+    @pki.sha256_hex(@utf8.encode("pkt-split-a")),
+    now_s + 1L,
+    now_mono + 1000L,
+  )
+  let split_lease_b = @pki.hex_to_bytes(split_lease_a.lease_id_hex).unwrap()
+  let ck_args = integ_canonical_args("attempt-checkpoint-on-wsa")
+  let ch_ck = svc.challenges
+    .issue(
+      peer,
+      inst_id,
+      boot_id,
+      "conn-split",
+      @service.WIRE_PROFILE_NATIVE_V2,
+      now_s + 2L,
+      now_mono + 2000L,
+      60L,
+    )
+    .unwrap()
+    .challenge_bytes
+  let ck_env = integ_sign_req(
+    {
+      instance_id: inst_id,
+      cert_der_sha256: @pki.sha256(split_der),
+      session_id: split_sid,
+      connection_challenge: ch_ck,
+      request_id: integ_bytes16(533),
+      operation: { capability_bit: 5, command_verb: "checkpoint:write" },
+      target: {
+        tenant: "pfm",
+        workspace: Some("ws-a"),
+        kind: @service.TARGET_KIND_WORKSPACE,
+        resource_id: None,
+      },
+      args_sha256: @pki.sha256(ck_args),
+      expires_utc_s: now_s + 60L,
+      lease_id: Some(split_lease_b),
+      approval_sha256: None,
+      share_sha256: None,
+    },
+    split_seed,
+  )
+  match
+    svc.execute_request({
+      connection_id: "conn-split",
+      peer,
+      profile_id: @service.WIRE_PROFILE_NATIVE_V2,
+      launch_id: "launch-split",
+      envelope: ck_env,
+      args_cbor: ck_args,
+      approval_envelope: None,
+      now_utc_s: now_s + 2L,
+      now_mono_ms: now_mono + 2000L,
+      requested_bytes: 0L,
+      requested_inodes: 0L,
+      turn_cost: 1,
+      token_cost: 10L,
+      fault: @service.WriteBoundaryFault::NoFault,
+    }) {
+    Err(d) => assert_eq(d.exit_code(), 3)
+    Ok(_) =>
+      abort("RB-04 failed: split-rule leaf ran checkpoint:write on ws-a!")
+  }
+  assert_false(split_enrolled.is_revoker)
+}
+
+///|
+test "Task 6.1 integrated (RB-04/RB-05): real PKI chains + real @custody/@sessions pending signing -> holder transfer 0->1 fences old publish & binds sign:recover to exact reservation + fresh epoch-1 signed recall" {
   // 1. Bootstrap real Master CA + Tenant/Coordinator CA (pathLen=0) via @pki.VaultSigner
   let owner = @pki.CallerIdentity::Owner("uid:1000:owner")
   let vault = @pki.InMemoryVaultAdapter::new(
@@ -261,7 +1028,7 @@ test "Task 6.1 integrated: real PKI X.509 chains -> Service holder transfer 0->1
     )
     .unwrap()
 
-  // Mint Coordinator/Tenant CA (CA=TRUE, pathLen=0, tenant:pfm/*)
+  // Mint Coordinator/Tenant CA (CA=TRUE, pathLen=0, tenant:pfm/*) with REAL PKI_CAP_PROVIDER_RECOVER!
   let coord_h = vault
     .create_or_resume(owner, "coord-pfm-ca", @pki.KeyRole::Coordinator)
     .unwrap()
@@ -269,6 +1036,7 @@ test "Task 6.1 integrated: real PKI X.509 chains -> Service holder transfer 0->1
     @pki.COORDINATOR_LEAF_MASK |
     @pki.PKI_CAP_FLUSH_WRITE |
     @pki.PKI_CAP_HOLDER_TRANSFER |
+    @pki.PKI_CAP_PROVIDER_RECOVER |
     @pki.PKI_CAP_CERT_ISSUE |
     @pki.PKI_CAP_CERT_REVOKE
   let coord_ca_der = integ_mint_cert(
@@ -305,9 +1073,13 @@ test "Task 6.1 integrated: real PKI X.509 chains -> Service holder transfer 0->1
     },
   )
   let coord_cert = @pki.parse_dreamscape_cert(coord_ca_der).unwrap()
-  let coord_ca_sha256_hex = @pki.sha256_hex(coord_ca_der)
 
-  // Mint real X.509 v3 Ed25519 leaf certs for outgoing holder (Codex) and incoming holder (Muse)
+  // Mint real X.509 v3 Ed25519 writer leaves for Codex & Muse (ZERO injected caps; PKI_CAP_PROVIDER_RECOVER in cert!)
+  let leaf_writer_mask = @pki.PFM_READER_PROFILE_MASK |
+    @pki.COORDINATOR_LEAF_MASK |
+    @pki.PKI_CAP_FLUSH_WRITE |
+    @pki.PKI_CAP_HOLDER_TRANSFER |
+    @pki.PKI_CAP_PROVIDER_RECOVER
   let codex_seed = integ_bytes32(201)
   let codex_pk = @pki.ed25519_public_key_from_seed(codex_seed).unwrap()
   let codex_sid = integ_bytes16(211)
@@ -337,10 +1109,7 @@ test "Task 6.1 integrated: real PKI X.509 chains -> Service holder transfer 0->1
             workspace: Some("pfm"),
             kind: @pki.ResourceKind::Workspace,
             resource_id: None,
-            mask: @pki.PFM_READER_PROFILE_MASK |
-              @pki.COORDINATOR_LEAF_MASK |
-              @pki.PKI_CAP_FLUSH_WRITE |
-              @pki.PKI_CAP_HOLDER_TRANSFER,
+            mask: leaf_writer_mask,
           },
         ],
       },
@@ -377,10 +1146,7 @@ test "Task 6.1 integrated: real PKI X.509 chains -> Service holder transfer 0->1
             workspace: Some("pfm"),
             kind: @pki.ResourceKind::Workspace,
             resource_id: None,
-            mask: @pki.PFM_READER_PROFILE_MASK |
-              @pki.COORDINATOR_LEAF_MASK |
-              @pki.PKI_CAP_FLUSH_WRITE |
-              @pki.PKI_CAP_HOLDER_TRANSFER,
+            mask: leaf_writer_mask,
           },
         ],
       },
@@ -460,43 +1226,17 @@ test "Task 6.1 integrated: real PKI X.509 chains -> Service holder transfer 0->1
   )
   assert_eq(seat_bundles.length(), 6)
 
-  // Lock the vault and cryptographically verify ALL real X.509 chains offline against the pinned Master anchor!
+  // Lock vault; enroll Master -> Coordinator CA -> Codex, Muse, M1 strictly via enroll_verified_cert_chain!
   vault.lock()
-  let anchors = verifier.pinned_anchors
   let now_s = t0 + 30L
-  let codex_verified = @pki.verify_certificate_chain(
-    [codex_der, coord_ca_der, anchor.anchor_der],
-    anchors,
-    now_s,
-    t0 + 10L,
-    expected_target_role=Some(@pki.PkiRole::Session),
-  ).unwrap()
-  let muse_verified = @pki.verify_certificate_chain(
-    [muse_der, coord_ca_der, anchor.anchor_der],
-    anchors,
-    now_s,
-    t0 + 10L,
-    expected_target_role=Some(@pki.PkiRole::Session),
-  ).unwrap()
-  let m1_verified = @pki.verify_certificate_chain(
-    [seat_bundles[0].cert_der, coord_ca_der, anchor.anchor_der],
-    anchors,
-    now_s,
-    t0 + 10L,
-    expected_target_role=Some(@pki.PkiRole::Session),
-  ).unwrap()
-
-  // 2. Open live SQLite3 WAL @service.DreamscapeService and enroll the verified PKI chains
   let tmp_dir = integ_mk_tmp_dir("task61")
   defer integ_rm_rf(tmp_dir)
-  let db_path = tmp_dir + "/service.sqlite"
-  let hw_path = tmp_dir + "/service.hwm"
   let peer = @service.os_current_peer()
   let boot_id = @service.os_boot_id()
   let now_mono = 500_000L
   let svc = @service.DreamscapeService::open(
-    db_path,
-    hw_path,
+    tmp_dir + "/service.sqlite",
+    tmp_dir + "/service.hwm",
     inst_id,
     boot_id,
     @pki.sha256_hex(@utf8.encode("policy-v030")),
@@ -505,38 +1245,62 @@ test "Task 6.1 integrated: real PKI X.509 chains -> Service holder transfer 0->1
   ).unwrap()
   defer svc.close()
 
-  let extra_writer_svc_caps = @contracts.CAP_HOLDER_TRANSFER |
-    @contracts.CAP_REVOKE |
-    @service.CAP_PROVIDER_RECOVER
-  let codex_enrolled = enrolled_cert_from_verified_pki(
-    codex_verified,
-    coord_ca_sha256_hex,
+  let _ = enroll_verified_chain_in_service(
+    svc,
+    [anchor.anchor_der],
+    verifier,
+    peer,
+    "launch-master-0",
+    now_s,
+  ).unwrap()
+  let _ = enroll_verified_chain_in_service(
+    svc,
+    [coord_ca_der, anchor.anchor_der],
+    verifier,
+    peer,
+    "launch-coord-ca",
+    now_s,
+    is_coordinator=true,
+  ).unwrap()
+  let codex_enrolled = enroll_verified_chain_in_service(
+    svc,
+    [codex_der, coord_ca_der, anchor.anchor_der],
+    verifier,
     peer,
     "launch-codex-0",
-    @pki.bytes_to_hex(codex_sid),
-    extra_service_caps=extra_writer_svc_caps,
-    is_revoker=true,
+    now_s,
   ).unwrap()
-  let muse_enrolled = enrolled_cert_from_verified_pki(
-    muse_verified,
-    coord_ca_sha256_hex,
+  let muse_enrolled = enroll_verified_chain_in_service(
+    svc,
+    [muse_der, coord_ca_der, anchor.anchor_der],
+    verifier,
     peer,
     "launch-muse-1",
-    @pki.bytes_to_hex(muse_sid),
-    extra_service_caps=extra_writer_svc_caps,
+    now_s,
   ).unwrap()
   let m1_sid = seat_inputs[0].session_id
-  let m1_enrolled = enrolled_cert_from_verified_pki(
-    m1_verified,
-    coord_ca_sha256_hex,
+  let m1_enrolled = enroll_verified_chain_in_service(
+    svc,
+    [seat_bundles[0].cert_der, coord_ca_der, anchor.anchor_der],
+    verifier,
     peer,
     "launch-seat-m1",
-    @pki.bytes_to_hex(m1_sid),
+    now_s,
   ).unwrap()
 
-  assert_true(svc.enroll_cert(codex_enrolled) is Ok(_))
-  assert_true(svc.enroll_cert(muse_enrolled) is Ok(_))
-  assert_true(svc.enroll_cert(m1_enrolled) is Ok(_))
+  // Confirm certificate-derived caps include CAP_PROVIDER_RECOVER with ZERO injected bits!
+  assert_true(
+    (codex_enrolled.scope.capability_mask & @contracts.CAP_PROVIDER_RECOVER) !=
+    0UL,
+  )
+  assert_true(
+    (muse_enrolled.scope.capability_mask & @contracts.CAP_PROVIDER_RECOVER) !=
+    0UL,
+  )
+  assert_eq(
+    m1_enrolled.scope.capability_mask & @contracts.CAP_PROVIDER_RECOVER,
+    0UL,
+  )
 
   let init_k15_head = @pki.sha256(@utf8.encode("k15-genesis-pfm-61"))
   assert_true(
@@ -559,42 +1323,247 @@ test "Task 6.1 integrated: real PKI X.509 chains -> Service holder transfer 0->1
     is Ok(_),
   )
 
-  // Issue leases for Codex (epoch 0), Muse (pre-transfer epoch 0), and Reader M1
-  let codex_lease = svc
-    .issue_recall_lease(
-      codex_enrolled.cert_sha256_hex,
-      peer,
-      "launch-codex-0",
-      "pfm",
-      @pki.sha256_hex(@utf8.encode("pkt-codex-e0")),
-      now_s,
-      now_mono,
-    )
-    .unwrap()
-  let muse_pre_lease = svc
-    .issue_recall_lease(
-      muse_enrolled.cert_sha256_hex,
-      peer,
-      "launch-muse-1",
-      "pfm",
-      @pki.sha256_hex(@utf8.encode("pkt-muse-pre")),
-      now_s,
-      now_mono,
-    )
-    .unwrap()
-  let m1_lease = svc
-    .issue_recall_lease(
-      m1_enrolled.cert_sha256_hex,
-      peer,
-      "launch-seat-m1",
-      "pfm",
-      @pki.sha256_hex(@utf8.encode("pkt-m1")),
-      now_s,
-      now_mono,
-    )
-    .unwrap()
+  // Issue epoch-0 leases via real PoP-signed `issue_signed_recall_lease`
+  let codex_lease = integ_issue_signed_recall_lease(
+    svc,
+    inst_id,
+    boot_id,
+    peer,
+    "conn-codex",
+    "launch-codex-0",
+    codex_der,
+    codex_sid,
+    codex_seed,
+    "pfm",
+    "pfm",
+    380,
+    "dlv-codex-e0",
+    @pki.sha256_hex(@utf8.encode("pkt-codex-e0")),
+    now_s,
+    now_mono,
+  )
+  let muse_pre_lease = integ_issue_signed_recall_lease(
+    svc,
+    inst_id,
+    boot_id,
+    peer,
+    "conn-muse",
+    "launch-muse-1",
+    muse_der,
+    muse_sid,
+    muse_seed,
+    "pfm",
+    "pfm",
+    381,
+    "dlv-muse-pre",
+    @pki.sha256_hex(@utf8.encode("pkt-muse-pre")),
+    now_s,
+    now_mono,
+  )
+  let m1_lease = integ_issue_signed_recall_lease(
+    svc,
+    inst_id,
+    boot_id,
+    peer,
+    "conn-m1",
+    "launch-seat-m1",
+    seat_bundles[0].cert_der,
+    m1_sid,
+    seat_seeds[0],
+    "pfm",
+    "pfm",
+    382,
+    "dlv-m1-e0",
+    @pki.sha256_hex(@utf8.encode("pkt-m1")),
+    now_s,
+    now_mono,
+  )
 
-  // 3. Codex stages an in-flight write AND creates an unresolved provider signing reservation
+  // 2. Drive a REAL pending signing intent through @custody (opaque KeyHandle + fail-closed DurableJournalSink)
+  let raw_custody_key = @utf8.encode("PFM_V030_CUSTODY_KEY_MATERIAL32B")
+  let sim_tok = @custody.SimulatedTokenProfile::default_eddsa_sim(
+    0, "pfm-sim-tok",
+  )
+  // Call 1: import_key_material; Call 2: pre-dispatch record_pending; Call 3: post-dispatch commit FAILS!
+  let custody_sink : IntegCustodySink = {
+    high_water: 0UL,
+    latest: None,
+    calls: 0,
+    fail_on_call: 3,
+  }
+  let custody_prov1 = @custody.KeyProvider::new_simulated_token(
+    "pfm-custody-sim", "pfm-node-1", sim_tok, custody_sink,
+  )
+  custody_prov1.token_login(true)
+  let custody_sched1 = @custody.IsolatedCapacityScheduler::new(2, 4, 2, 2)
+  let custody_auth = @custody.ProviderImportAuthority::issue(
+    "pfm-custody-sim", "bootstrap-61",
+  )
+  let custody_pol : @custody.KeyCustodyPolicy = {
+    policy: {
+      key_id: "pfm-tx-signer",
+      suite: @crypto_types.Ed25519Pure,
+      key_epoch: 1L,
+      exportable: false,
+      revoked: false,
+      allowed_ops: [@crypto_types.Sign, @crypto_types.Verify],
+    },
+    purpose: @custody.NodeIdentitySign,
+    key_version: 1,
+    required_capability: @custody.AnyAuthorized,
+    recovery_policy: @custody.RequireFreshRecallAfterFencing,
+    exclusive_share_epoch: false,
+  }
+  let custody_h1 = custody_prov1.import_key_material(
+    custody_auth,
+    @custody.KeyImportEnvelope::seal_for_import(custody_pol, raw_custody_key),
+  )
+  let custody_payload = @utf8.encode("pfm-epoch0-threshold-release-payload")
+  let custody_nonce : @crypto_types.NonceIdentity = {
+    key_id: "pfm-tx-signer",
+    key_epoch: 1L,
+    nonce_hex: "aabbccdd0011223344556677",
+  }
+  let custody_req : @crypto_types.RequestIdentity = {
+    request_id: "custody-req-61",
+    intent_digest: @custody.compute_operation_intent_digest(
+      @crypto_types.Sign,
+      "pfm-tx-signer",
+      1L,
+      Some(custody_nonce),
+      custody_payload,
+    ),
+    key_id: "pfm-tx-signer",
+    key_epoch: 1L,
+  }
+  let mut custody_unresolved_caught = false
+  try {
+    let _ = custody_prov1.execute_operation(
+      custody_h1,
+      custody_req,
+      @crypto_types.Sign,
+      custody_payload,
+      @custody.SoftwareKeyUse,
+      nonce=Some(custody_nonce),
+      holder_epoch=0L,
+      scheduler=Some(custody_sched1),
+    )
+  } catch {
+    err =>
+      custody_unresolved_caught = err.error_code() ==
+        @crypto_types.UnresolvedProviderOutcome
+  }
+  assert_true(custody_unresolved_caught)
+  assert_eq(custody_prov1.unresolved_count(), 1)
+  assert_eq(custody_sched1.metrics().secret_held_unresolved, 1)
+
+  // Clear sink failure & restart custody provider from persisted snapshot -> Pending promoted to Unresolved!
+  custody_sink.fail_on_call = 0
+  let custody_prov2 = @custody.KeyProvider::import_journal_snapshot(
+    "pfm-custody-sim",
+    "pfm-node-1",
+    @custody.SimulatedTokenBackend(sim_tok),
+    custody_sink.latest.unwrap(),
+    custody_sink,
+  )
+  custody_prov2.token_login(true)
+  let custody_sched2 = @custody.IsolatedCapacityScheduler::new(2, 4, 2, 2)
+  custody_prov2.sync_unresolved_reservations(custody_sched2)
+  assert_eq(custody_prov2.unresolved_count(), 1)
+  assert_eq(custody_sched2.metrics().secret_held_unresolved, 1)
+  let custody_h2 = custody_prov2.import_key_material(
+    custody_auth,
+    @custody.KeyImportEnvelope::seal_for_import(custody_pol, raw_custody_key),
+  )
+
+  // 3. Drive a REAL pending FROST/Ed25519 threshold session round through @sessions
+  let sess_ceiling = @crypto_types.ResourceCeiling::default_v030()
+  let frost_profile = @sessions.ThresholdProfile::frost_ed25519(
+    "pfm-frost-2of3",
+    2,
+    3,
+    @sessions.AllowThresholdSubset,
+    sess_ceiling,
+  )
+  let dealt = @sessions.deal_threshold_keys(
+    integ_bytes32(601),
+    2,
+    "pfm-coord",
+    ["alice", "bob", "carol"],
+    1L,
+  )
+  let coord_creds = dealt.coordinator_credentials()
+  let sess_msg_digest = integ_digest32("pfm-session-61-msg")
+  let frost_coord = @sessions.CoordinatorSession::new(
+    coord_creds,
+    frost_profile,
+    "sess-pfm-61",
+    1,
+    sess_msg_digest,
+    dealt.group_keys(),
+  )
+  let creds_a = dealt.credentials_for("alice")
+  let creds_b = dealt.credentials_for("bob")
+  let store_a = @sessions.DurableJournalStore::new()
+  let store_b = @sessions.DurableJournalStore::new()
+  let sess_nonce_a : @crypto_types.NonceIdentity = {
+    key_id: creds_a.key_id(),
+    key_epoch: 1L,
+    nonce_hex: "aa11bb22cc33dd44ee55ff66",
+  }
+  let sess_nonce_b : @crypto_types.NonceIdentity = {
+    key_id: creds_b.key_id(),
+    key_epoch: 1L,
+    nonce_hex: "11aa22bb33cc44dd55ee66ff",
+  }
+  let sess_prov_a = @sessions.SessionProvider::new(
+    creds_a,
+    [("a0", sess_nonce_a), ("a0-alias", sess_nonce_a)],
+    [dealt.policy_for("alice")],
+    sess_ceiling,
+    store_a,
+  )
+  let sess_prov_b = @sessions.SessionProvider::new(
+    creds_b,
+    [("b0", sess_nonce_b)],
+    [dealt.policy_for("bob")],
+    sess_ceiling,
+    store_b,
+  )
+  let ctx_a = frost_coord.signer_context("alice")
+  let ctx_b = frost_coord.signer_context("bob")
+  let signer_a = sess_prov_a.reserve("a0", ctx_a)
+  let signer_b = sess_prov_b.reserve("b0", ctx_b)
+  assert_eq(
+    frost_coord.receive_commitment(signer_a.publish()),
+    @sessions.Accepted,
+  )
+  assert_eq(
+    frost_coord.receive_commitment(signer_b.publish()),
+    @sessions.Accepted,
+  )
+  let r2_pkgs = frost_coord.begin_round2()
+  let pkg_a = integ_find_session_pkg(r2_pkgs, "alice")
+  let pkg_b = integ_find_session_pkg(r2_pkgs, "bob")
+  let sess_req_a = signer_a.begin(pkg_a)
+  assert_eq(signer_a.phase(), @sessions.Pending)
+  // Fail WAL persistence BEFORE share disclosure -> remains Pending, ZERO share emitted!
+  store_a.inject_next_persist_failure()
+  let mut sess_wal_failed = false
+  try {
+    let _ = signer_a.complete(sess_req_a)
+  } catch {
+    @sessions.JournalPersistFailed(_) as e => {
+      assert_eq(e.error_code(), @crypto_types.UnresolvedProviderOutcome)
+      sess_wal_failed = true
+    }
+    _ => abort("expected JournalPersistFailed for alice WAL failure")
+  }
+  assert_true(sess_wal_failed)
+  assert_eq(signer_a.phase(), @sessions.Pending)
+  assert_eq(signer_a.read_share(pkg_a), None)
+
+  // 4. Bind BOTH real @custody & @sessions pending intent digests into authenticated signed provider reservations!
   let codex_cert_b = @pki.sha256(codex_der)
   let muse_cert_b = @pki.sha256(muse_der)
   let m1_cert_b = @pki.sha256(seat_bundles[0].cert_der)
@@ -602,6 +1571,132 @@ test "Task 6.1 integrated: real PKI X.509 chains -> Service holder transfer 0->1
   let muse_pre_lease_b = @pki.hex_to_bytes(muse_pre_lease.lease_id_hex).unwrap()
   let m1_lease_b = @pki.hex_to_bytes(m1_lease.lease_id_hex).unwrap()
 
+  let combined_provider_intent_hex = @pki.sha256_hex(
+    @utf8.encode(
+      custody_req.intent_digest.to_hex() +
+      "|" +
+      @sessions.derive_intent_digest(pkg_a).to_hex(),
+    ),
+  )
+  let res_create_args = integ_canonical_pair_args(
+    "res-61-inflight", combined_provider_intent_hex,
+  )
+  let ch_res1 = svc.challenges
+    .issue(
+      peer,
+      inst_id,
+      boot_id,
+      "conn-codex",
+      @service.WIRE_PROFILE_NATIVE_V2,
+      now_s,
+      now_mono,
+      60L,
+    )
+    .unwrap()
+    .challenge_bytes
+  let res1_env = integ_sign_req(
+    {
+      instance_id: inst_id,
+      cert_der_sha256: codex_cert_b,
+      session_id: codex_sid,
+      connection_challenge: ch_res1,
+      request_id: integ_bytes16(400),
+      operation: { capability_bit: 8, command_verb: "flush:write" },
+      target: {
+        tenant: "pfm",
+        workspace: Some("pfm"),
+        kind: @service.TARGET_KIND_WORKSPACE,
+        resource_id: None,
+      },
+      args_sha256: @pki.sha256(res_create_args),
+      expires_utc_s: now_s + 60L,
+      lease_id: Some(codex_lease_b),
+      approval_sha256: None,
+      share_sha256: None,
+    },
+    codex_seed,
+  )
+  let res_inflight = svc
+    .create_signed_provider_reservation("res-61-inflight", 500L, {
+      connection_id: "conn-codex",
+      peer,
+      profile_id: @service.WIRE_PROFILE_NATIVE_V2,
+      launch_id: "launch-codex-0",
+      envelope: res1_env,
+      args_cbor: res_create_args,
+      approval_envelope: None,
+      now_utc_s: now_s,
+      now_mono_ms: now_mono,
+      requested_bytes: 0L,
+      requested_inodes: 0L,
+      turn_cost: 1,
+      token_cost: 10L,
+      fault: @service.WriteBoundaryFault::NoFault,
+    })
+    .unwrap()
+  assert_eq(res_inflight.status, @service.ProviderReservationStatus::Reserved)
+  assert_eq(res_inflight.cost_units, 500L)
+
+  // Also create a second signed reservation `res-61-other` to test cross-reservation rejection
+  let res_other_args = integ_canonical_pair_args(
+    "res-61-other",
+    @pki.sha256_hex(@utf8.encode("other-provider-intent")),
+  )
+  let ch_res2 = svc.challenges
+    .issue(
+      peer,
+      inst_id,
+      boot_id,
+      "conn-codex",
+      @service.WIRE_PROFILE_NATIVE_V2,
+      now_s,
+      now_mono,
+      60L,
+    )
+    .unwrap()
+    .challenge_bytes
+  let res2_env = integ_sign_req(
+    {
+      instance_id: inst_id,
+      cert_der_sha256: codex_cert_b,
+      session_id: codex_sid,
+      connection_challenge: ch_res2,
+      request_id: integ_bytes16(402),
+      operation: { capability_bit: 8, command_verb: "flush:write" },
+      target: {
+        tenant: "pfm",
+        workspace: Some("pfm"),
+        kind: @service.TARGET_KIND_WORKSPACE,
+        resource_id: None,
+      },
+      args_sha256: @pki.sha256(res_other_args),
+      expires_utc_s: now_s + 60L,
+      lease_id: Some(codex_lease_b),
+      approval_sha256: None,
+      share_sha256: None,
+    },
+    codex_seed,
+  )
+  let _ = svc
+    .create_signed_provider_reservation("res-61-other", 100L, {
+      connection_id: "conn-codex",
+      peer,
+      profile_id: @service.WIRE_PROFILE_NATIVE_V2,
+      launch_id: "launch-codex-0",
+      envelope: res2_env,
+      args_cbor: res_other_args,
+      approval_envelope: None,
+      now_utc_s: now_s,
+      now_mono_ms: now_mono,
+      requested_bytes: 0L,
+      requested_inodes: 0L,
+      turn_cost: 1,
+      token_cost: 10L,
+      fault: @service.WriteBoundaryFault::NoFault,
+    })
+    .unwrap()
+
+  // Stage Codex's in-flight write BEFORE transfer
   let old_args = integ_canonical_args("codex-inflight-61")
   let ch_c1 = svc.challenges
     .issue(
@@ -638,8 +1733,8 @@ test "Task 6.1 integrated: real PKI X.509 chains -> Service holder transfer 0->1
     },
     codex_seed,
   )
-  let staged_old = match
-    svc.admit_and_stage_request({
+  let staged_old = svc
+    .admit_and_stage_request({
       connection_id: "conn-codex",
       peer,
       profile_id: @service.WIRE_PROFILE_NATIVE_V2,
@@ -654,27 +1749,10 @@ test "Task 6.1 integrated: real PKI X.509 chains -> Service holder transfer 0->1
       turn_cost: 1,
       token_cost: 10L,
       fault: @service.WriteBoundaryFault::NoFault,
-    }) {
-    Ok(s) => s
-    Err(e) => abort("admit_and_stage_request failed: " + e.error_code + " " + e.redacted_message)
-  }
-
-  assert_true(
-    svc.create_provider_reservation({
-      reservation_id: "res-61-inflight",
-      tenant_id: "pfm",
-      workspace_id: "pfm",
-      intent_digest_hex: staged_old.intent_digest_hex,
-      owner_holder_epoch: 0L,
-      owner_cert_hex: codex_enrolled.cert_sha256_hex,
-      status: @service.ProviderReservationStatus::Reserved,
-      cost_units: 500L,
-      recovered_by_cert_hex: "",
     })
-    is Ok(_),
-  )
+    .unwrap()
 
-  // 4. Commit certified cross-model holder transfer (epoch 0 -> 1) and verify agreement with @proofs!
+  // 5. Commit certified cross-model holder transfer (epoch 0 -> 1)
   let (advanced, next_ep) = @proofs.epoch_advance(0L, 0L, 100L)
   assert_true(advanced)
   assert_eq(next_ep, 1L)
@@ -718,14 +1796,7 @@ test "Task 6.1 integrated: real PKI X.509 chains -> Service holder transfer 0->1
   assert_eq(ev.to_epoch, 1L)
   let gen_after_transfer = svc.load_workspace("pfm", "pfm").unwrap().generation
 
-  // SMT-proved fencing guard agrees: epoch 0 staged work is NO LONGER current at epoch 1!
-  assert_false(
-    @proofs.current_at_publish(
-      0L, 0L, 0L, 1L, 0L, 1L, 1L, 0L, 0L, 1L, 1L, false,
-    ),
-  )
-
-  // 5. Old-holder staged write MUST be fenced with exit 3 and ZERO workspace mutation!
+  // (a) Old-holder staged write MUST be fenced with exit 3 and ZERO workspace mutation!
   match
     svc.commit_staged_publication(
       staged_old,
@@ -741,7 +1812,20 @@ test "Task 6.1 integrated: real PKI X.509 chains -> Service holder transfer 0->1
     gen_after_transfer,
   )
 
-  // 6. In-flight provider reservation MUST remain Reserved (still charged 500 units)!
+  // (b) Non-trivial SMT guard check: LIVE not_revoked = true, ONLY checked_holder_epoch = 0L != live_holder_epoch = 1L!
+  assert_false(
+    @proofs.current_at_publish(
+      0L, 0L, 0L, 1L, 1L, 1L, 1L, 0L, 0L, 1L, 1L, true,
+    ),
+  )
+  // Positive control: with checked_holder_epoch = 1L and same live epochs, guard returns true!
+  assert_true(
+    @proofs.current_at_publish(
+      0L, 0L, 1L, 1L, 1L, 1L, 1L, 0L, 0L, 1L, 1L, true,
+    ),
+  )
+
+  // (c) Real @service, @custody, AND @sessions nonce reservations remain pending/reserved after transfer!
   let res_after_transfer = svc
     .load_provider_reservation("res-61-inflight")
     .unwrap()
@@ -751,7 +1835,111 @@ test "Task 6.1 integrated: real PKI X.509 chains -> Service holder transfer 0->1
   )
   assert_eq(res_after_transfer.cost_units, 500L)
 
-  // 7. Independent PKI-minted reader seat M1 continues reading undisturbed!
+  // @custody: automatic redispatch blocked, physical nonce reuse via reimport alias denied, stale epoch-0 reconcile fenced!
+  let mut custody_redispatch_denied = false
+  try {
+    let _ = custody_prov2.execute_operation(
+      custody_h2,
+      custody_req,
+      @crypto_types.Sign,
+      custody_payload,
+      @custody.SoftwareKeyUse,
+      nonce=Some(custody_nonce),
+      holder_epoch=0L,
+      scheduler=Some(custody_sched2),
+    )
+  } catch {
+    err =>
+      custody_redispatch_denied = err.error_code() ==
+        @crypto_types.UnresolvedProviderOutcome
+  }
+  assert_true(custody_redispatch_denied)
+
+  let alias_pol : @custody.KeyCustodyPolicy = {
+    ..custody_pol,
+    policy: { ..custody_pol.policy, key_id: "pfm-tx-signer-alias" },
+  }
+  let custody_h_alias = custody_prov2.import_key_material(
+    custody_auth,
+    @custody.KeyImportEnvelope::seal_for_import(alias_pol, raw_custody_key),
+  )
+  let upper_nonce_alias : @crypto_types.NonceIdentity = {
+    key_id: "pfm-tx-signer-alias",
+    key_epoch: 1L,
+    nonce_hex: "AABBCCDD0011223344556677",
+  }
+  let mut physical_nonce_reuse_denied = false
+  try {
+    let _ = custody_prov2.execute_operation(
+      custody_h_alias,
+      {
+        request_id: "custody-req-reuse-61",
+        intent_digest: @custody.compute_operation_intent_digest(
+          @crypto_types.Sign,
+          "pfm-tx-signer-alias",
+          1L,
+          Some(upper_nonce_alias),
+          b"reuse-attempt",
+        ),
+        key_id: "pfm-tx-signer-alias",
+        key_epoch: 1L,
+      },
+      @crypto_types.Sign,
+      b"reuse-attempt",
+      @custody.SoftwareKeyUse,
+      nonce=Some(upper_nonce_alias),
+    )
+  } catch {
+    err =>
+      physical_nonce_reuse_denied = err.error_code() ==
+        @crypto_types.NonceAlreadyReserved
+  }
+  assert_true(physical_nonce_reuse_denied)
+
+  // Unrecalled / stale reconciliation attempt in @custody (fresh_recall_epoch=-1 < holder_epoch=0) MUST be fenced with StaleTicket!
+  let mut custody_stale_recall_fenced = false
+  try {
+    let _ = custody_prov2.reconcile_unresolved(
+      custody_req.request_id,
+      @custody.ConfirmAborted(@crypto_types.UnresolvedProviderOutcome),
+      {
+        operator_id: "pfm-codex-unrecalled",
+        fresh_recall_epoch: -1L,
+        reason: "unrecalled_attempt",
+      },
+      scheduler=Some(custody_sched2),
+    )
+  } catch {
+    err => custody_stale_recall_fenced = err.error_code() == @crypto_types.StaleTicket
+  }
+  assert_true(custody_stale_recall_fenced)
+
+  // @sessions: alice's physical nonce remains Pending, re-reserving via alias fails closed, fresh provider rollback rejected!
+  assert_eq(signer_a.phase(), @sessions.Pending)
+  assert_eq(signer_a.read_share(pkg_a), None)
+  let mut sess_alias_reuse_denied = false
+  try {
+    let _ = sess_prov_a.reserve("a0-alias", ctx_a)
+  } catch {
+    _ => sess_alias_reuse_denied = true
+  }
+  assert_true(sess_alias_reuse_denied)
+  let mut sess_rollback_denied = false
+  try {
+    let _ = @sessions.SessionProvider::new(
+      creds_a,
+      [("a0", sess_nonce_a)],
+      [dealt.policy_for("alice")],
+      sess_ceiling,
+      store_a,
+    )
+  } catch {
+    @sessions.RollbackRejected(_) => sess_rollback_denied = true
+    _ => abort("expected RollbackRejected on non-empty session store")
+  }
+  assert_true(sess_rollback_denied)
+
+  // Independent PKI-minted reader seat M1 continues reading undisturbed after transfer!
   let q_args = integ_canonical_args("m1-read-after-transfer")
   let ch_m1 = svc.challenges
     .issue(
@@ -808,8 +1996,11 @@ test "Task 6.1 integrated: real PKI X.509 chains -> Service holder transfer 0->1
     is Ok(_),
   )
 
-  // 8. Incoming holder Muse CANNOT reconcile reservation BEFORE obtaining a fresh epoch-1 recall lease!
-  let rec_args = integ_canonical_args("recover-61")
+  // (e) Incoming holder Muse CANNOT reconcile BEFORE obtaining a fresh epoch-1 signed recall lease (exit 5)!
+  let rec_bound_args = integ_canonical_pair_args(
+    "res-61-inflight",
+    res_inflight.intent_digest_hex,
+  )
   let ch_m_pre = svc.challenges
     .issue(
       peer,
@@ -837,7 +2028,7 @@ test "Task 6.1 integrated: real PKI X.509 chains -> Service holder transfer 0->1
         kind: @service.TARGET_KIND_WORKSPACE,
         resource_id: None,
       },
-      args_sha256: @pki.sha256(rec_args),
+      args_sha256: @pki.sha256(rec_bound_args),
       expires_utc_s: now_s + 60L,
       lease_id: Some(muse_pre_lease_b),
       approval_sha256: None,
@@ -852,7 +2043,7 @@ test "Task 6.1 integrated: real PKI X.509 chains -> Service holder transfer 0->1
       profile_id: @service.WIRE_PROFILE_NATIVE_V2,
       launch_id: "launch-muse-1",
       envelope: rec_pre_env,
-      args_cbor: rec_args,
+      args_cbor: rec_bound_args,
       approval_envelope: None,
       now_utc_s: now_s + 2L,
       now_mono_ms: now_mono + 2000L,
@@ -870,20 +2061,157 @@ test "Task 6.1 integrated: real PKI X.509 chains -> Service holder transfer 0->1
     @service.ProviderReservationStatus::Reserved,
   )
 
-  // 9. Incoming holder obtains fresh epoch-1 recall lease -> reconciles reservation cleanly!
-  let muse_fresh_lease = svc
-    .issue_recall_lease(
-      muse_enrolled.cert_sha256_hex,
-      peer,
-      "launch-muse-1",
-      "pfm",
-      @pki.sha256_hex(@utf8.encode("pkt-muse-epoch1")),
-      now_s + 3L,
-      now_mono + 3000L,
-    )
-    .unwrap()
+  // (f) Incoming holder Muse obtains fresh epoch-1 SIGNED recall lease!
+  let muse_fresh_lease = integ_issue_signed_recall_lease(
+    svc,
+    inst_id,
+    boot_id,
+    peer,
+    "conn-muse",
+    "launch-muse-1",
+    muse_der,
+    muse_sid,
+    muse_seed,
+    "pfm",
+    "pfm",
+    383,
+    "dlv-muse-epoch1",
+    @pki.sha256_hex(@utf8.encode("pkt-muse-epoch1")),
+    now_s + 3L,
+    now_mono + 3000L,
+  )
   assert_eq(muse_fresh_lease.holder_epoch, 1L)
   let muse_fresh_b = @pki.hex_to_bytes(muse_fresh_lease.lease_id_hex).unwrap()
+
+  // (d1) Trying to reconcile `res-61-other` using a request signed for `res-61-inflight` MUST BE REJECTED!
+  let ch_m_wrong_id = svc.challenges
+    .issue(
+      peer,
+      inst_id,
+      boot_id,
+      "conn-muse",
+      @service.WIRE_PROFILE_NATIVE_V2,
+      now_s + 3L,
+      now_mono + 3000L,
+      60L,
+    )
+    .unwrap()
+    .challenge_bytes
+  let rec_wrong_id_env = integ_sign_req(
+    {
+      instance_id: inst_id,
+      cert_der_sha256: muse_cert_b,
+      session_id: muse_sid,
+      connection_challenge: ch_m_wrong_id,
+      request_id: integ_bytes16(415),
+      operation: { capability_bit: 19, command_verb: "sign:recover" },
+      target: {
+        tenant: "pfm",
+        workspace: Some("pfm"),
+        kind: @service.TARGET_KIND_WORKSPACE,
+        resource_id: None,
+      },
+      args_sha256: @pki.sha256(rec_bound_args),
+      expires_utc_s: now_s + 60L,
+      lease_id: Some(muse_fresh_b),
+      approval_sha256: None,
+      share_sha256: None,
+    },
+    muse_seed,
+  )
+  match
+    svc.recover_provider_reservation("res-61-other", {
+      connection_id: "conn-muse",
+      peer,
+      profile_id: @service.WIRE_PROFILE_NATIVE_V2,
+      launch_id: "launch-muse-1",
+      envelope: rec_wrong_id_env,
+      args_cbor: rec_bound_args,
+      approval_envelope: None,
+      now_utc_s: now_s + 3L,
+      now_mono_ms: now_mono + 3000L,
+      requested_bytes: 0L,
+      requested_inodes: 0L,
+      turn_cost: 1,
+      token_cost: 10L,
+      fault: @service.WriteBoundaryFault::NoFault,
+    }) {
+    Err(d) => {
+      assert_eq(d.exit_code(), 3)
+      assert_eq(d.error_code, "RESERVATION_ID_MISMATCH")
+    }
+    Ok(_) => abort("RB-05 failed: signed res-A reconciled res-B!")
+  }
+  assert_eq(
+    svc.load_provider_reservation("res-61-other").unwrap().status,
+    @service.ProviderReservationStatus::Reserved,
+  )
+
+  // (d2) Trying to reconcile `res-61-inflight` with a mismatched intent_digest_hex MUST BE REJECTED!
+  let rec_bad_intent_args = integ_canonical_pair_args(
+    "res-61-inflight",
+    @pki.sha256_hex(@utf8.encode("wrong-intent-digest")),
+  )
+  let ch_m_bad_intent = svc.challenges
+    .issue(
+      peer,
+      inst_id,
+      boot_id,
+      "conn-muse",
+      @service.WIRE_PROFILE_NATIVE_V2,
+      now_s + 3L,
+      now_mono + 3000L,
+      60L,
+    )
+    .unwrap()
+    .challenge_bytes
+  let rec_bad_intent_env = integ_sign_req(
+    {
+      instance_id: inst_id,
+      cert_der_sha256: muse_cert_b,
+      session_id: muse_sid,
+      connection_challenge: ch_m_bad_intent,
+      request_id: integ_bytes16(416),
+      operation: { capability_bit: 19, command_verb: "sign:recover" },
+      target: {
+        tenant: "pfm",
+        workspace: Some("pfm"),
+        kind: @service.TARGET_KIND_WORKSPACE,
+        resource_id: None,
+      },
+      args_sha256: @pki.sha256(rec_bad_intent_args),
+      expires_utc_s: now_s + 60L,
+      lease_id: Some(muse_fresh_b),
+      approval_sha256: None,
+      share_sha256: None,
+    },
+    muse_seed,
+  )
+  match
+    svc.recover_provider_reservation("res-61-inflight", {
+      connection_id: "conn-muse",
+      peer,
+      profile_id: @service.WIRE_PROFILE_NATIVE_V2,
+      launch_id: "launch-muse-1",
+      envelope: rec_bad_intent_env,
+      args_cbor: rec_bad_intent_args,
+      approval_envelope: None,
+      now_utc_s: now_s + 3L,
+      now_mono_ms: now_mono + 3000L,
+      requested_bytes: 0L,
+      requested_inodes: 0L,
+      turn_cost: 1,
+      token_cost: 10L,
+      fault: @service.WriteBoundaryFault::NoFault,
+    }) {
+    Err(d) => {
+      assert_eq(d.exit_code(), 3)
+      assert_eq(d.error_code, "RESERVATION_INTENT_MISMATCH")
+    }
+    Ok(_) => abort("RB-05 failed: wrong intent digest reconciled reservation!")
+  }
+
+  // (f) Exact signed reservation recovery succeeds in @service -> then resolves @custody & @sessions cleanly!
   let ch_m_ok = svc.challenges
     .issue(
       peer,
@@ -911,7 +2239,7 @@ test "Task 6.1 integrated: real PKI X.509 chains -> Service holder transfer 0->1
         kind: @service.TARGET_KIND_WORKSPACE,
         resource_id: None,
       },
-      args_sha256: @pki.sha256(rec_args),
+      args_sha256: @pki.sha256(rec_bound_args),
       expires_utc_s: now_s + 60L,
       lease_id: Some(muse_fresh_b),
       approval_sha256: None,
@@ -926,7 +2254,7 @@ test "Task 6.1 integrated: real PKI X.509 chains -> Service holder transfer 0->1
       profile_id: @service.WIRE_PROFILE_NATIVE_V2,
       launch_id: "launch-muse-1",
       envelope: rec_ok_env,
-      args_cbor: rec_args,
+      args_cbor: rec_bound_args,
       approval_envelope: None,
       now_utc_s: now_s + 3L,
       now_mono_ms: now_mono + 3000L,
@@ -939,11 +2267,640 @@ test "Task 6.1 integrated: real PKI X.509 chains -> Service holder transfer 0->1
     .unwrap()
   assert_eq(recovered.status, @service.ProviderReservationStatus::Reconciled)
   assert_eq(recovered.recovered_by_cert_hex, muse_enrolled.cert_sha256_hex)
+
+  // Replaying recovery of already-Reconciled reservation MUST fail closed (UPDATE ... WHERE status='reserved')!
+  let ch_m_dup = svc.challenges
+    .issue(
+      peer,
+      inst_id,
+      boot_id,
+      "conn-muse",
+      @service.WIRE_PROFILE_NATIVE_V2,
+      now_s + 4L,
+      now_mono + 4000L,
+      60L,
+    )
+    .unwrap()
+    .challenge_bytes
+  let rec_dup_env = integ_sign_req(
+    {
+      instance_id: inst_id,
+      cert_der_sha256: muse_cert_b,
+      session_id: muse_sid,
+      connection_challenge: ch_m_dup,
+      request_id: integ_bytes16(417),
+      operation: { capability_bit: 19, command_verb: "sign:recover" },
+      target: {
+        tenant: "pfm",
+        workspace: Some("pfm"),
+        kind: @service.TARGET_KIND_WORKSPACE,
+        resource_id: None,
+      },
+      args_sha256: @pki.sha256(rec_bound_args),
+      expires_utc_s: now_s + 60L,
+      lease_id: Some(muse_fresh_b),
+      approval_sha256: None,
+      share_sha256: None,
+    },
+    muse_seed,
+  )
+  assert_true(
+    svc.recover_provider_reservation("res-61-inflight", {
+      connection_id: "conn-muse",
+      peer,
+      profile_id: @service.WIRE_PROFILE_NATIVE_V2,
+      launch_id: "launch-muse-1",
+      envelope: rec_dup_env,
+      args_cbor: rec_bound_args,
+      approval_envelope: None,
+      now_utc_s: now_s + 4L,
+      now_mono_ms: now_mono + 4000L,
+      requested_bytes: 0L,
+      requested_inodes: 0L,
+      turn_cost: 1,
+      token_cost: 10L,
+      fault: @service.WriteBoundaryFault::NoFault,
+    })
+    is Err(_),
+  )
+
+  // Reconcile @custody with fresh epoch-1 recall authority (frees secret slot, preserves spent nonce!)
+  let custody_reconciled = custody_prov2.reconcile_unresolved(
+    custody_req.request_id,
+    @custody.ConfirmAborted(@crypto_types.UnresolvedProviderOutcome),
+    {
+      operator_id: "pfm-muse",
+      fresh_recall_epoch: muse_fresh_lease.holder_epoch,
+      reason: "reconciled_after_epoch1_signed_recall",
+    },
+    scheduler=Some(custody_sched2),
+  )
+  assert_eq(
+    custody_reconciled.outcome,
+    @crypto_types.Rejected(@crypto_types.UnresolvedProviderOutcome),
+  )
+  assert_eq(custody_prov2.unresolved_count(), 0)
+  assert_eq(custody_sched2.metrics().secret_held_unresolved, 0)
+  assert_eq(custody_sched2.metrics().secret_available, 2)
+
+  // After reconciliation, fresh nonce succeeds at holder_epoch=1 while spent custody_nonce stays permanently reserved!
+  let custody_fresh_nonce : @crypto_types.NonceIdentity = {
+    key_id: "pfm-tx-signer",
+    key_epoch: 1L,
+    nonce_hex: "ffeeddcc9988776655443322",
+  }
+  let custody_fresh_payload = @utf8.encode("pfm-epoch1-post-reconcile-payload")
+  let custody_fresh_req : @crypto_types.RequestIdentity = {
+    request_id: "custody-req-61-epoch1",
+    intent_digest: @custody.compute_operation_intent_digest(
+      @crypto_types.Sign,
+      "pfm-tx-signer",
+      1L,
+      Some(custody_fresh_nonce),
+      custody_fresh_payload,
+    ),
+    key_id: "pfm-tx-signer",
+    key_epoch: 1L,
+  }
+  let post_rec_out = custody_prov2.execute_operation(
+    custody_h2,
+    custody_fresh_req,
+    @crypto_types.Sign,
+    custody_fresh_payload,
+    @custody.SoftwareKeyUse,
+    nonce=Some(custody_fresh_nonce),
+    holder_epoch=1L,
+    scheduler=Some(custody_sched2),
+  )
+  assert_true(post_rec_out.payload.length() > 0)
+  let mut spent_nonce_still_blocked = false
+  try {
+    let _ = custody_prov2.execute_operation(
+      custody_h2,
+      {
+        request_id: "custody-req-61-spent-retry",
+        intent_digest: @custody.compute_operation_intent_digest(
+          @crypto_types.Sign,
+          "pfm-tx-signer",
+          1L,
+          Some(custody_nonce),
+          b"spent-retry",
+        ),
+        key_id: "pfm-tx-signer",
+        key_epoch: 1L,
+      },
+      @crypto_types.Sign,
+      b"spent-retry",
+      @custody.SoftwareKeyUse,
+      nonce=Some(custody_nonce),
+      holder_epoch=1L,
+      scheduler=Some(custody_sched2),
+    )
+  } catch {
+    err =>
+      spent_nonce_still_blocked = err.error_code() ==
+        @crypto_types.NonceAlreadyReserved
+  }
+  assert_true(spent_nonce_still_blocked)
+
+  // Recover & finalize @sessions pending FROST/Ed25519 round from durable WAL store!
+  let sess_prov_a_rec = @sessions.SessionProvider::restore_latest(
+    creds_a, store_a,
+  )
+  let signer_a_rec = sess_prov_a_rec.recover_signer("a0-alias", ctx_a)
+  match signer_a_rec.reconcile_after_crash() {
+    @sessions.ResumePending(resumed_req) =>
+      assert_eq(resumed_req.envelope().package_id, pkg_a.package_id)
+    _ => abort("expected ResumePending for alice after WAL recovery")
+  }
+  let out_a = signer_a_rec.finish_or_recover_share()
+  assert_false(out_a.idempotent_replay)
+  assert_eq(signer_a_rec.phase(), @sessions.Spent)
+  let req_b = signer_b.begin(pkg_b)
+  let out_b = signer_b.complete(req_b)
+  assert_eq(frost_coord.receive_share(out_a.receipt), @sessions.Accepted)
+  assert_eq(frost_coord.receive_share(out_b.receipt), @sessions.Accepted)
+  let final_sig = frost_coord.try_finalize()
+  assert_eq(final_sig.participating_signers.length(), 2)
+  @sessions.ed25519_verify_strict(
+    dealt.group_keys().group_public_key,
+    sess_msg_digest.to_bytes(),
+    final_sig.signature_bytes,
+  )
 }
 
 ///|
-test "Task 6.2 integrated: PKI-scoped TenantStore single-generation reads under concurrent publication + mount loss, cross-tenant isolation & 4-workspace migration cutover" {
-  // 1. Bootstrap TenantStore with real SSD state & simulated tmpfs mount slots under /tmp
+test "Task 6.2 integrated (RB-04/RB-06): real PKI verified chains -> TenantStore leased/holder writes, physical mount-loss SSD fallback, cross-tenant isolation & on-disk 4-workspace cutover" {
+  // 1. Bootstrap real PKI hierarchy with canonical 16-byte (32-hex) instance_id!
+  let owner = @pki.CallerIdentity::Owner("uid:1000:owner")
+  let vault = @pki.InMemoryVaultAdapter::new(
+    @pki.VaultBackendKind::LocalVaultCli,
+    "integ-task62-vault",
+    integ_bytes32(700),
+  )
+  let admin_pk = @pki.ed25519_public_key_from_seed(integ_bytes32(701)).unwrap()
+  let policy : @pki.OwnerPolicy = {
+    owner_principal: "uid:1000:owner",
+    deployment_mode: @contracts.DeploymentMode::IsolatedDaemon,
+    team_admin_pks: [admin_pk],
+    team_quorum_m: 1,
+    recovery_authority_pk: None,
+  }
+  let inst_id = integ_bytes16(62)
+  let inst_hex = @pki.bytes_to_hex(inst_id)
+  assert_eq(inst_hex.length(), @contracts.INSTANCE_ID_HEX_LEN)
+  let t0 = 1_796_000_000L
+  let now_s = t0 + 30L
+  let trust_store = @pki.TrustStore::new()
+  let anchor = trust_store
+    .bootstrap_or_resume_master(
+      owner,
+      policy,
+      vault,
+      inst_id,
+      integ_bytes16(66),
+      integ_bytes16(67),
+      t0,
+      t0 + @pki.MAX_LIFETIME_MASTER_S,
+      t0 + 10L,
+      integ_master_quotas(),
+      integ_master_rules(),
+    )
+    .unwrap()
+  let master_cert = @pki.parse_dreamscape_cert(anchor.anchor_der).unwrap()
+  let master_h = vault
+    .create_or_resume(
+      owner,
+      "dreamscape-master-" + inst_hex,
+      @pki.KeyRole::Master,
+    )
+    .unwrap()
+
+  // Mint Tenant-Alpha CA, Tenant-Beta CA, and Default-Tenant CA (for on-disk cutover X.509 test)
+  let tenant_all_mask = @pki.PFM_READER_PROFILE_MASK |
+    @pki.COORDINATOR_LEAF_MASK |
+    @pki.PKI_CAP_CONTEXT_HYDRATE_PUBLISH |
+    @pki.PKI_CAP_FLUSH_WRITE |
+    @pki.PKI_CAP_TENANT_BOOTSTRAP
+  let alpha_ca_h = vault
+    .create_or_resume(owner, "tenant-alpha-ca", @pki.KeyRole::Coordinator)
+    .unwrap()
+  let alpha_ca_rules = @pki.sort_cap_rules_canonical([
+    {
+      tenant: Some("tenant-alpha"),
+      workspace: None,
+      kind: @pki.ResourceKind::Tenant,
+      resource_id: None,
+      mask: tenant_all_mask,
+    },
+    {
+      tenant: Some("tenant-alpha"),
+      workspace: None,
+      kind: @pki.ResourceKind::Workspace,
+      resource_id: None,
+      mask: tenant_all_mask,
+    },
+  ]).unwrap()
+  let alpha_ca_der = integ_mint_cert(
+    owner,
+    vault,
+    master_h,
+    @pki.SignerPurpose::MasterIssueSubCa,
+    {
+      serial: integ_bytes16(710),
+      subject_id: integ_bytes16(711),
+      issuer_cn: master_cert.subject_cn,
+      issuer_ski: master_cert.ski,
+      subject_public_key: alpha_ca_h.public_key,
+      not_before_s: t0,
+      not_after_s: t0 + @pki.MAX_LIFETIME_TENANT_S,
+      capabilities: {
+        role: @pki.PkiRole::Tenant,
+        instance_id: inst_id,
+        tenant: Some("tenant-alpha"),
+        namespace_str: Some("tenant:tenant-alpha/*"),
+        session_id: None,
+        quotas: integ_tenant_quotas(),
+        rules: alpha_ca_rules,
+      },
+      permitted_uri_hosts: [
+        @pki.format_uri_host(inst_hex, Some("tenant-alpha")),
+      ],
+    },
+  )
+  let alpha_ca_cert = @pki.parse_dreamscape_cert(alpha_ca_der).unwrap()
+
+  let beta_ca_h = vault
+    .create_or_resume(owner, "tenant-beta-ca", @pki.KeyRole::Coordinator)
+    .unwrap()
+  let beta_ca_rules = @pki.sort_cap_rules_canonical([
+    {
+      tenant: Some("tenant-beta"),
+      workspace: None,
+      kind: @pki.ResourceKind::Tenant,
+      resource_id: None,
+      mask: tenant_all_mask,
+    },
+    {
+      tenant: Some("tenant-beta"),
+      workspace: None,
+      kind: @pki.ResourceKind::Workspace,
+      resource_id: None,
+      mask: tenant_all_mask,
+    },
+  ]).unwrap()
+  let beta_ca_der = integ_mint_cert(
+    owner,
+    vault,
+    master_h,
+    @pki.SignerPurpose::MasterIssueSubCa,
+    {
+      serial: integ_bytes16(712),
+      subject_id: integ_bytes16(713),
+      issuer_cn: master_cert.subject_cn,
+      issuer_ski: master_cert.ski,
+      subject_public_key: beta_ca_h.public_key,
+      not_before_s: t0,
+      not_after_s: t0 + @pki.MAX_LIFETIME_TENANT_S,
+      capabilities: {
+        role: @pki.PkiRole::Tenant,
+        instance_id: inst_id,
+        tenant: Some("tenant-beta"),
+        namespace_str: Some("tenant:tenant-beta/*"),
+        session_id: None,
+        quotas: integ_tenant_quotas(),
+        rules: beta_ca_rules,
+      },
+      permitted_uri_hosts: [@pki.format_uri_host(inst_hex, Some("tenant-beta"))],
+    },
+  )
+  let beta_ca_cert = @pki.parse_dreamscape_cert(beta_ca_der).unwrap()
+
+  let def_ca_h = vault
+    .create_or_resume(owner, "tenant-default-ca", @pki.KeyRole::Coordinator)
+    .unwrap()
+  let def_ca_der = integ_mint_cert(
+    owner,
+    vault,
+    master_h,
+    @pki.SignerPurpose::MasterIssueSubCa,
+    {
+      serial: integ_bytes16(714),
+      subject_id: integ_bytes16(715),
+      issuer_cn: master_cert.subject_cn,
+      issuer_ski: master_cert.ski,
+      subject_public_key: def_ca_h.public_key,
+      not_before_s: t0,
+      not_after_s: t0 + @pki.MAX_LIFETIME_TENANT_S,
+      capabilities: {
+        role: @pki.PkiRole::Tenant,
+        instance_id: inst_id,
+        tenant: Some(@migration.DEFAULT_TENANT_ID),
+        namespace_str: Some("tenant:default/*"),
+        session_id: None,
+        quotas: integ_tenant_quotas(),
+        rules: [
+          {
+            tenant: Some(@migration.DEFAULT_TENANT_ID),
+            workspace: None,
+            kind: @pki.ResourceKind::Workspace,
+            resource_id: None,
+            mask: tenant_all_mask,
+          },
+        ],
+      },
+      permitted_uri_hosts: [
+        @pki.format_uri_host(inst_hex, Some(@migration.DEFAULT_TENANT_ID)),
+      ],
+    },
+  )
+  let def_ca_cert = @pki.parse_dreamscape_cert(def_ca_der).unwrap()
+
+  // Mint real X.509 session leaves: alpha_writer, alpha_non_holder, 10 alpha readers, beta_reader, default_pfm_leaf
+  let writer_mask = @pki.PFM_READER_PROFILE_MASK |
+    @pki.COORDINATOR_LEAF_MASK |
+    @pki.PKI_CAP_CONTEXT_HYDRATE_PUBLISH |
+    @pki.PKI_CAP_FLUSH_WRITE
+  let aw_pk = @pki.ed25519_public_key_from_seed(integ_bytes32(720)).unwrap()
+  let aw_sid = integ_bytes16(721)
+  let aw_der = integ_mint_cert(
+    owner,
+    vault,
+    alpha_ca_h,
+    @pki.SignerPurpose::CoordinatorIssueSeat,
+    {
+      serial: integ_bytes16(722),
+      subject_id: aw_sid,
+      issuer_cn: alpha_ca_cert.subject_cn,
+      issuer_ski: alpha_ca_cert.ski,
+      subject_public_key: aw_pk,
+      not_before_s: t0,
+      not_after_s: t0 + 900L,
+      capabilities: {
+        role: @pki.PkiRole::Session,
+        instance_id: inst_id,
+        tenant: Some("tenant-alpha"),
+        namespace_str: Some("tenant:tenant-alpha/ws-kg"),
+        session_id: Some(aw_sid),
+        quotas: integ_seat_quotas(),
+        rules: [
+          {
+            tenant: Some("tenant-alpha"),
+            workspace: Some("ws-kg"),
+            kind: @pki.ResourceKind::Workspace,
+            resource_id: None,
+            mask: writer_mask,
+          },
+        ],
+      },
+      permitted_uri_hosts: [],
+    },
+  )
+
+  let nh_pk = @pki.ed25519_public_key_from_seed(integ_bytes32(723)).unwrap()
+  let nh_sid = integ_bytes16(724)
+  let nh_der = integ_mint_cert(
+    owner,
+    vault,
+    alpha_ca_h,
+    @pki.SignerPurpose::CoordinatorIssueSeat,
+    {
+      serial: integ_bytes16(725),
+      subject_id: nh_sid,
+      issuer_cn: alpha_ca_cert.subject_cn,
+      issuer_ski: alpha_ca_cert.ski,
+      subject_public_key: nh_pk,
+      not_before_s: t0,
+      not_after_s: t0 + 900L,
+      capabilities: {
+        role: @pki.PkiRole::Session,
+        instance_id: inst_id,
+        tenant: Some("tenant-alpha"),
+        namespace_str: Some("tenant:tenant-alpha/ws-kg"),
+        session_id: Some(nh_sid),
+        quotas: integ_seat_quotas(),
+        rules: [
+          {
+            tenant: Some("tenant-alpha"),
+            workspace: Some("ws-kg"),
+            kind: @pki.ResourceKind::Workspace,
+            resource_id: None,
+            mask: writer_mask,
+          },
+        ],
+      },
+      permitted_uri_hosts: [],
+    },
+  )
+
+  let br_pk = @pki.ed25519_public_key_from_seed(integ_bytes32(726)).unwrap()
+  let br_sid = integ_bytes16(727)
+  let br_der = integ_mint_cert(
+    owner,
+    vault,
+    beta_ca_h,
+    @pki.SignerPurpose::CoordinatorIssueSeat,
+    {
+      serial: integ_bytes16(728),
+      subject_id: br_sid,
+      issuer_cn: beta_ca_cert.subject_cn,
+      issuer_ski: beta_ca_cert.ski,
+      subject_public_key: br_pk,
+      not_before_s: t0,
+      not_after_s: t0 + 900L,
+      capabilities: {
+        role: @pki.PkiRole::Session,
+        instance_id: inst_id,
+        tenant: Some("tenant-beta"),
+        namespace_str: Some("tenant:tenant-beta/ws-iso"),
+        session_id: Some(br_sid),
+        quotas: integ_seat_quotas(),
+        rules: [
+          {
+            tenant: Some("tenant-beta"),
+            workspace: Some("ws-iso"),
+            kind: @pki.ResourceKind::Workspace,
+            resource_id: None,
+            mask: @pki.PFM_READER_PROFILE_MASK,
+          },
+        ],
+      },
+      permitted_uri_hosts: [],
+    },
+  )
+
+  let def_leaf_seed = integ_bytes32(729)
+  let def_leaf_pk = @pki.ed25519_public_key_from_seed(def_leaf_seed).unwrap()
+  let def_leaf_sid = integ_bytes16(730)
+  let def_leaf_der = integ_mint_cert(
+    owner,
+    vault,
+    def_ca_h,
+    @pki.SignerPurpose::CoordinatorIssueSeat,
+    {
+      serial: integ_bytes16(731),
+      subject_id: def_leaf_sid,
+      issuer_cn: def_ca_cert.subject_cn,
+      issuer_ski: def_ca_cert.ski,
+      subject_public_key: def_leaf_pk,
+      not_before_s: t0,
+      not_after_s: t0 + 900L,
+      capabilities: {
+        role: @pki.PkiRole::Session,
+        instance_id: inst_id,
+        tenant: Some(@migration.DEFAULT_TENANT_ID),
+        namespace_str: Some("tenant:default/pfm"),
+        session_id: Some(def_leaf_sid),
+        quotas: integ_seat_quotas(),
+        rules: [
+          {
+            tenant: Some(@migration.DEFAULT_TENANT_ID),
+            workspace: Some("pfm"),
+            kind: @pki.ResourceKind::Workspace,
+            resource_id: None,
+            mask: writer_mask,
+          },
+        ],
+      },
+      permitted_uri_hosts: [],
+    },
+  )
+
+  // Mint 10 real X.509 reader leaves (5 for Gen-1, 5 for Gen-2 post-mount-loss)
+  let reader_ders : Array[Bytes] = []
+  let reader_sids : Array[Bytes] = []
+  for i = 0; i < 10; i = i + 1 {
+    let r_pk = @pki.ed25519_public_key_from_seed(integ_bytes32(740 + i)).unwrap()
+    let r_sid = integ_bytes16(760 + i)
+    reader_sids.push(r_sid)
+    let r_der = integ_mint_cert(
+      owner,
+      vault,
+      alpha_ca_h,
+      @pki.SignerPurpose::CoordinatorIssueSeat,
+      {
+        serial: integ_bytes16(780 + i),
+        subject_id: r_sid,
+        issuer_cn: alpha_ca_cert.subject_cn,
+        issuer_ski: alpha_ca_cert.ski,
+        subject_public_key: r_pk,
+        not_before_s: t0,
+        not_after_s: t0 + 900L,
+        capabilities: {
+          role: @pki.PkiRole::Session,
+          instance_id: inst_id,
+          tenant: Some("tenant-alpha"),
+          namespace_str: Some("tenant:tenant-alpha/ws-kg"),
+          session_id: Some(r_sid),
+          quotas: integ_seat_quotas(),
+          rules: [
+            {
+              tenant: Some("tenant-alpha"),
+              workspace: Some("ws-kg"),
+              kind: @pki.ResourceKind::Workspace,
+              resource_id: None,
+              mask: @pki.PFM_READER_PROFILE_MASK,
+            },
+          ],
+        },
+        permitted_uri_hosts: [],
+      },
+    )
+    reader_ders.push(r_der)
+  }
+
+  // Lock vault; verify ALL chains via `@pki.verify_certificate_chain` and project via `tenant_caller_from_verified_pki`!
+  vault.lock()
+  let verifier = trust_store.to_verifier_context().unwrap()
+  let anchors = verifier.pinned_anchors
+  let alpha_ca_v = @pki.verify_certificate_chain(
+    [alpha_ca_der, anchor.anchor_der],
+    anchors,
+    now_s,
+    t0 + 10L,
+    expected_target_role=Some(@pki.PkiRole::Tenant),
+  ).unwrap()
+  let beta_ca_v = @pki.verify_certificate_chain(
+    [beta_ca_der, anchor.anchor_der],
+    anchors,
+    now_s,
+    t0 + 10L,
+    expected_target_role=Some(@pki.PkiRole::Tenant),
+  ).unwrap()
+  let aw_v = @pki.verify_certificate_chain(
+    [aw_der, alpha_ca_der, anchor.anchor_der],
+    anchors,
+    now_s,
+    t0 + 10L,
+    expected_target_role=Some(@pki.PkiRole::Session),
+  ).unwrap()
+  let nh_v = @pki.verify_certificate_chain(
+    [nh_der, alpha_ca_der, anchor.anchor_der],
+    anchors,
+    now_s,
+    t0 + 10L,
+    expected_target_role=Some(@pki.PkiRole::Session),
+  ).unwrap()
+  let br_v = @pki.verify_certificate_chain(
+    [br_der, beta_ca_der, anchor.anchor_der],
+    anchors,
+    now_s,
+    t0 + 10L,
+    expected_target_role=Some(@pki.PkiRole::Session),
+  ).unwrap()
+
+  let prov_alpha = tenant_caller_from_verified_pki(
+    alpha_ca_v,
+    "tenant-alpha",
+    None,
+    @pki.ResourceKind::Tenant,
+    1001,
+    "sess-prov-alpha",
+    "launch-prov-alpha",
+  ).unwrap()
+  let prov_beta = tenant_caller_from_verified_pki(
+    beta_ca_v,
+    "tenant-beta",
+    None,
+    @pki.ResourceKind::Tenant,
+    1002,
+    "sess-prov-beta",
+    "launch-prov-beta",
+  ).unwrap()
+  let alpha_writer = tenant_caller_from_verified_pki(
+    aw_v,
+    "tenant-alpha",
+    Some("ws-kg"),
+    @pki.ResourceKind::Workspace,
+    1001,
+    @pki.bytes_to_hex(aw_sid),
+    "launch-alpha-writer",
+  ).unwrap()
+  let alpha_non_holder = tenant_caller_from_verified_pki(
+    nh_v,
+    "tenant-alpha",
+    Some("ws-kg"),
+    @pki.ResourceKind::Workspace,
+    1001,
+    @pki.bytes_to_hex(nh_sid),
+    "launch-alpha-non-holder",
+  ).unwrap()
+  let beta_reader = tenant_caller_from_verified_pki(
+    br_v,
+    "tenant-beta",
+    Some("ws-iso"),
+    @pki.ResourceKind::Workspace,
+    1002,
+    @pki.bytes_to_hex(br_sid),
+    "launch-beta-reader",
+  ).unwrap()
+
+  // Confirm canonical 32-hex instance_id and canonical `tenant:<t>/<w>` namespace directly from PKI!
+  assert_eq(alpha_writer.scope.instance_id_hex, inst_hex)
+  assert_eq(alpha_writer.scope.namespace_prefix, "tenant:tenant-alpha/ws-kg")
+  assert_eq(prov_alpha.scope.namespace_prefix, "tenant:tenant-alpha/*")
+
+  // 2. Open TenantStore + TenantLeaseBroker with canonical 32-hex `inst_hex`
   let base = integ_mk_tmp_dir("task62")
   defer integ_rm_rf(base)
   let state_dir = @ramdisk.path_join(base, "ssd_state")
@@ -953,13 +2910,16 @@ test "Task 6.2 integrated: PKI-scoped TenantStore single-generation reads under 
   ignore(@ramdisk.mkdir_p(mount_alpha_dir, mode=0o700))
   ignore(@ramdisk.mkdir_p(mount_beta_dir, mode=0o700))
 
-  let inst_hex = @pki.sha256_hex(@utf8.encode("selune-v030-inst-62"))
-  let mig_inst_hex = "0123456789abcdef0123456789abcdef"
-  let store = match @tenant_store.TenantStore::open(state_dir, inst_hex) {
-    Ok(s) => s
-    Err(e) => abort("TenantStore::open failed: " + e.code + " " + e.message)
-  }
+  let store = @tenant_store.TenantStore::open(state_dir, inst_hex).unwrap()
   defer store.close()
+
+  let alpha_broker = @tenant_store.TenantLeaseBroker::open(
+    @ramdisk.path_join(base, "alpha_leases.sqlite"),
+    inst_hex,
+    "tenant-alpha",
+    @service.os_boot_id(),
+  ).unwrap()
+  defer alpha_broker.close()
 
   let stat_alpha = @ramdisk.stat_mount(mount_alpha_dir).unwrap()
   let stat_beta = @ramdisk.stat_mount(mount_beta_dir).unwrap()
@@ -974,10 +2934,10 @@ test "Task 6.2 integrated: PKI-scoped TenantStore single-generation reads under 
     require_noswap: false,
     require_tmpfs: false,
     registered_uid: 1001,
-    max_bytes: 67_108_864L,
-    max_inodes: 4_096L,
+    max_bytes: prov_alpha.scope.limits.max_bytes,
+    max_inodes: prov_alpha.scope.limits.max_inodes,
   }
-  let slot_beta : @tenant_store.TenantMountRegistration = {
+  let shared_dev_slot_beta : @tenant_store.TenantMountRegistration = {
     tenant_id: "tenant-beta",
     mount_path: mount_beta_dir,
     expected_dev_id: stat_beta.dev_id,
@@ -986,16 +2946,16 @@ test "Task 6.2 integrated: PKI-scoped TenantStore single-generation reads under 
     require_noswap: false,
     require_tmpfs: false,
     registered_uid: 1002,
-    max_bytes: 67_108_864L,
-    max_inodes: 4_096L,
+    max_bytes: prov_beta.scope.limits.max_bytes,
+    max_inodes: prov_beta.scope.limits.max_inodes,
   }
   let healthy_probe_alpha : @tenant_store.MountTelemetryProbe = {
     stat_override: Some({
-      total_bytes: 67_108_864L,
-      free_bytes: 60_000_000L,
+      total_bytes: prov_alpha.scope.limits.max_bytes,
+      free_bytes: prov_alpha.scope.limits.max_bytes - 7_108_864L,
       used_bytes: 7_108_864L,
-      total_inodes: 4_096L,
-      free_inodes: 3_900L,
+      total_inodes: prov_alpha.scope.limits.max_inodes,
+      free_inodes: prov_alpha.scope.limits.max_inodes - 196L,
       used_inodes: 196L,
       fs_magic: stat_alpha.fs_magic,
       dev_id: stat_alpha.dev_id,
@@ -1013,11 +2973,11 @@ test "Task 6.2 integrated: PKI-scoped TenantStore single-generation reads under 
   }
   let healthy_probe_beta : @tenant_store.MountTelemetryProbe = {
     stat_override: Some({
-      total_bytes: 67_108_864L,
-      free_bytes: 60_000_000L,
+      total_bytes: prov_beta.scope.limits.max_bytes,
+      free_bytes: prov_beta.scope.limits.max_bytes - 7_108_864L,
       used_bytes: 7_108_864L,
-      total_inodes: 4_096L,
-      free_inodes: 3_900L,
+      total_inodes: prov_beta.scope.limits.max_inodes,
+      free_inodes: prov_beta.scope.limits.max_inodes - 196L,
       used_inodes: 196L,
       fs_magic: stat_beta.fs_magic,
       dev_id: stat_beta.dev_id,
@@ -1028,69 +2988,7 @@ test "Task 6.2 integrated: PKI-scoped TenantStore single-generation reads under 
     force_missing: false,
   }
 
-  let all_caps = @contracts.CAP_CONTEXT_RECALL |
-    @contracts.CAP_CONTEXT_HYDRATE_READ |
-    @contracts.CAP_CONTEXT_HYDRATE_PUBLISH |
-    @contracts.CAP_KG_QUERY |
-    @contracts.CAP_KG_INGEST |
-    @contracts.CAP_CHECKPOINT |
-    @contracts.CAP_FENCE |
-    @contracts.CAP_HANDOFF |
-    @contracts.CAP_FLUSH |
-    @contracts.CAP_TENANT_BOOTSTRAP
-  let limits : @contracts.TenantLimits = {
-    max_bytes: 67_108_864L,
-    max_inodes: 4_096L,
-    max_pinned_generations: 16,
-    max_lease_turns: 20,
-    max_lease_tokens: 100_000L,
-    max_lease_ttl_ms: 900_000L,
-  }
-  let make_caller = fn(
-    tenant_id : String,
-    ns : String,
-    uid : Int,
-    role : @contracts.CertRole,
-    caps : UInt64,
-    tag : String,
-  ) -> @tenant_store.CallerIdentity {
-    {
-      principal_uid: uid,
-      scope: {
-        instance_id_hex: inst_hex,
-        tenant_id,
-        namespace_prefix: ns,
-        role,
-        path_len: 0,
-        capability_mask: caps,
-        limits,
-        not_before_ms: 1_000_000L,
-        not_after_ms: 9_999_999_000L,
-      },
-      cert_der_sha256: @pki.sha256_hex(@utf8.encode("cert-" + tag)),
-      spki_sha256: @pki.sha256_hex(@utf8.encode("spki-" + tag)),
-      session_id: "sess-" + tag,
-      launch_id: "launch-" + tag,
-    }
-  }
-
-  let prov_alpha = make_caller(
-    "tenant-alpha",
-    "tenant-alpha",
-    1001,
-    @contracts.CertRole::MasterCa,
-    all_caps,
-    "prov-alpha",
-  )
-  let prov_beta = make_caller(
-    "tenant-beta",
-    "tenant-beta",
-    1002,
-    @contracts.CertRole::MasterCa,
-    all_caps,
-    "prov-beta",
-  )
-  match
+  let bs_alpha = match
     store.bootstrap_tenant_workspace(
       prov_alpha,
       {
@@ -1099,18 +2997,46 @@ test "Task 6.2 integrated: PKI-scoped TenantStore single-generation reads under 
         workspace_id: "ws-kg",
         registered_uid: 1001,
         initial_holder_id: "coord-alpha",
-        initial_holder_spki_sha256: @pki.sha256_hex(@utf8.encode("coord-alpha")),
-        tenant_limits: limits,
+        initial_holder_spki_sha256: alpha_writer.spki_sha256,
+        tenant_limits: prov_alpha.scope.limits,
         mount_slot: Some(slot_alpha),
         ssd_only: false,
         origin_dir: None,
-        now_utc_s: 5_000L,
+        now_utc_s: now_s,
       },
       mount_probe=healthy_probe_alpha,
     ) {
-    Ok(_) => ()
+    Ok(r) => r
     Err(e) => abort("bootstrap alpha failed: " + e.code + " " + e.message)
   }
+
+  // Cross-tenant mount exclusivity (`RB-15`): sharing tenant-alpha's (dev_id, mnt_id) MUST fail!
+  match
+    store.bootstrap_tenant_workspace(
+      prov_beta,
+      {
+        intent_id: "bs-beta-shared-dev-denied",
+        tenant_id: "tenant-beta",
+        workspace_id: "ws-iso",
+        registered_uid: 1002,
+        initial_holder_id: "coord-beta",
+        initial_holder_spki_sha256: beta_reader.spki_sha256,
+        tenant_limits: prov_beta.scope.limits,
+        mount_slot: Some(shared_dev_slot_beta),
+        ssd_only: false,
+        origin_dir: None,
+        now_utc_s: now_s,
+      },
+      mount_probe=healthy_probe_beta,
+    ) {
+    Err(e) => {
+      assert_eq(e.exit_code(), 3)
+      assert_eq(e.code, "MOUNT_DEV_MNT_ALREADY_BOUND")
+    }
+    Ok(_) => abort("RB-15 failed: tenant-beta shared tenant-alpha mount device!")
+  }
+
+  // Bootstrap tenant-beta in isolated SSD-only mode with its own verified PKI Tenant CA
   match
     store.bootstrap_tenant_workspace(
       prov_beta,
@@ -1120,37 +3046,95 @@ test "Task 6.2 integrated: PKI-scoped TenantStore single-generation reads under 
         workspace_id: "ws-iso",
         registered_uid: 1002,
         initial_holder_id: "coord-beta",
-        initial_holder_spki_sha256: @pki.sha256_hex(@utf8.encode("coord-beta")),
-        tenant_limits: limits,
-        mount_slot: Some(slot_beta),
-        ssd_only: false,
+        initial_holder_spki_sha256: beta_reader.spki_sha256,
+        tenant_limits: prov_beta.scope.limits,
+        mount_slot: None,
+        ssd_only: true,
         origin_dir: None,
-        now_utc_s: 5_000L,
+        now_utc_s: now_s,
       },
-      mount_probe=healthy_probe_beta,
     ) {
     Ok(_) => ()
     Err(e) => abort("bootstrap beta failed: " + e.code + " " + e.message)
   }
 
-  let alpha_writer = make_caller(
-    "tenant-alpha",
-    "tenant-alpha/ws-kg",
-    1001,
-    @contracts.CertRole::SessionLeaf,
-    all_caps,
-    "alpha-writer",
-  )
-  let beta_reader = make_caller(
-    "tenant-beta",
-    "tenant-beta/ws-iso",
-    1002,
-    @contracts.CertRole::SessionLeaf,
-    @contracts.CAP_KG_QUERY,
-    "beta-reader",
-  )
+  // 3. RB-06 write guards: unleased writer DENIED (exit 5), non-holder writer DENIED (exit 3), wrong epoch DENIED (exit 3)!
+  match
+    store.kg_ingest_hydrate(
+      alpha_writer,
+      "tenant-alpha",
+      "ws-kg",
+      integ_build_kg_fixture("ws-kg", 40, "gen1-unleased"),
+      alpha_writer.session_id,
+      now_s + 1L,
+      {
+        broker: alpha_broker,
+        lease_id: "nonexistent-lease",
+        expected_holder_epoch: 0L,
+        observed_turns: 0L,
+        observed_tokens: 0L,
+      },
+      mount_probe=healthy_probe_alpha,
+    ) {
+    Err(e) => assert_eq(e.exit_code(), 5)
+    Ok(_) => abort("RB-06 failed: unleased writer ingested KG!")
+  }
 
-  // 2. Publish Gen 1 into RAM projection and verify agreement with @proofs.publish_generation
+  let nh_lease_ctx = integ_issue_tenant_lease(
+    alpha_broker,
+    alpha_non_holder,
+    "ws-kg",
+    1001,
+    prov_alpha.scope.limits,
+    bs_alpha.authority_generation,
+    (now_s + 1L) * 1000L,
+    0L,
+    0L,
+    0L,
+  )
+  match
+    store.kg_ingest_hydrate(
+      alpha_non_holder,
+      "tenant-alpha",
+      "ws-kg",
+      integ_build_kg_fixture("ws-kg", 40, "gen1-nonholder"),
+      alpha_non_holder.session_id,
+      now_s + 2L,
+      nh_lease_ctx,
+      mount_probe=healthy_probe_alpha,
+    ) {
+    Err(e) => assert_eq(e.exit_code(), 3)
+    Ok(_) => abort("RB-06 failed: non-holder writer ingested KG!")
+  }
+
+  let writer_lease_ctx = integ_issue_tenant_lease(
+    alpha_broker,
+    alpha_writer,
+    "ws-kg",
+    1001,
+    prov_alpha.scope.limits,
+    bs_alpha.authority_generation,
+    (now_s + 2L) * 1000L,
+    0L,
+    0L,
+    0L,
+  )
+  match
+    store.kg_ingest_hydrate(
+      alpha_writer,
+      "tenant-alpha",
+      "ws-kg",
+      integ_build_kg_fixture("ws-kg", 40, "gen1-wrongepoch"),
+      alpha_writer.session_id,
+      now_s + 3L,
+      { ..writer_lease_ctx, expected_holder_epoch: 1L },
+      mount_probe=healthy_probe_alpha,
+    ) {
+    Err(e) => assert_eq(e.exit_code(), 3)
+    Ok(_) => abort("RB-06 failed: wrong holder_epoch ingested KG!")
+  }
+
+  // 4. Publish Gen 1 (40 nodes) with REAL verified leaf lease & holder epoch 0!
   let (pub1_ok, pub1_gen) = @proofs.publish_generation(
     0L, 1L, true, true, true, true, true,
   )
@@ -1162,34 +3146,43 @@ test "Task 6.2 integrated: PKI-scoped TenantStore single-generation reads under 
       "tenant-alpha",
       "ws-kg",
       integ_build_kg_fixture("ws-kg", 40, "gen1"),
-      "sess-alpha-writer",
-      5_001L,
+      alpha_writer.session_id,
+      now_s + 4L,
+      writer_lease_ctx,
       mount_probe=healthy_probe_alpha,
     ) {
     Ok(r) => r
-    Err(e) => abort("kg_ingest_hydrate gen1 failed: " + e.code + " " + e.message)
+    Err(e) => abort("ing1 failed: " + e.code + " " + e.message)
   }
   assert_eq(ing1.generation, 1L)
   assert_eq(ing1.storage_origin, @ramdisk.StorageOrigin::RamTmpfsProjection)
 
-  // 3. Pin 5 concurrent readers on Gen 1 BEFORE publishing Gen 2
+  // 5. Pin 5 concurrent real PKI-verified readers on Gen 1 BEFORE publishing Gen 2
   let gen1_readers : Array[@tenant_store.PinnedKgReader] = []
   for i = 0; i < 5; i = i + 1 {
-    let r_caller = make_caller(
+    let rv = @pki.verify_certificate_chain(
+      [reader_ders[i], alpha_ca_der, anchor.anchor_der],
+      anchors,
+      now_s + 5L,
+      t0 + 10L,
+      expected_target_role=Some(@pki.PkiRole::Session),
+    ).unwrap()
+    let r_caller = tenant_caller_from_verified_pki(
+      rv,
       "tenant-alpha",
-      "tenant-alpha/ws-kg",
+      Some("ws-kg"),
+      @pki.ResourceKind::Workspace,
       1001,
-      @contracts.CertRole::SessionLeaf,
-      @contracts.CAP_READER_PROFILE_MASK,
-      "alpha-r1-" + i.to_string(),
-    )
+      @pki.bytes_to_hex(reader_sids[i]),
+      "launch-alpha-r1-" + i.to_string(),
+    ).unwrap()
     let r = store
       .pin_kg_reader(
         r_caller,
         "tenant-alpha",
         "ws-kg",
-        "sess-alpha-r1-" + i.to_string(),
-        5_002_000L,
+        r_caller.session_id,
+        (now_s + 5L) * 1000L,
         mount_probe=healthy_probe_alpha,
       )
       .unwrap()
@@ -1199,54 +3192,94 @@ test "Task 6.2 integrated: PKI-scoped TenantStore single-generation reads under 
   }
   assert_eq(store.pinned_reader_count_for("tenant-alpha", "ws-kg", 1L), 5)
 
-  // 4. Concurrently publish Gen 2 (80 nodes) while all 5 Gen 1 readers stay pinned!
+  // 6. Concurrently publish Gen 2 (80 nodes) while all 5 Gen 1 readers stay pinned!
   let (pub2_ok, pub2_gen) = @proofs.publish_generation(
     1L, 2L, true, true, true, true, true,
   )
   assert_true(pub2_ok)
   assert_eq(pub2_gen, 2L)
-  let ing2 = store
-    .kg_ingest_hydrate(
+  let h_after_ing1 = store
+    .query_handoff(alpha_writer, "tenant-alpha", "ws-kg", (now_s + 5L) * 1000L)
+    .unwrap()
+  let writer_lease_gen2 = integ_issue_tenant_lease(
+    alpha_broker,
+    alpha_writer,
+    "ws-kg",
+    1001,
+    prov_alpha.scope.limits,
+    h_after_ing1.authority_generation,
+    (now_s + 5L) * 1000L,
+    0L,
+    1L,
+    100L,
+  )
+  let ing2 = match
+    store.kg_ingest_hydrate(
       alpha_writer,
       "tenant-alpha",
       "ws-kg",
       integ_build_kg_fixture("ws-kg", 80, "gen2"),
-      "sess-alpha-writer",
-      5_003L,
+      alpha_writer.session_id,
+      now_s + 6L,
+      writer_lease_gen2,
       mount_probe=healthy_probe_alpha,
-    )
-    .unwrap()
+    ) {
+    Ok(r) => r
+    Err(e) => abort("ing2 failed: " + e.code + " " + e.message)
+  }
   assert_eq(ing2.generation, 2L)
   assert_true(ing2.graph_digest != ing1.graph_digest)
 
-  // 5. Simulate sudden tmpfs mount loss! Open 5 MORE readers -> MUST fall back to verified SSD on Gen 2!
+  // 7. REAL physical mount loss: verify hydrated tmpfs files exist, then DELETE mount_alpha_dir on disk!
+  match ing2.ram_rel_path {
+    Some(rel) =>
+      assert_true(
+        @ramdisk.path_exists(@ramdisk.path_join(mount_alpha_dir, rel)),
+      )
+    None => abort("expected hydrated Gen-2 tmpfs projection file on disk")
+  }
+  assert_true(@ramdisk.path_exists(mount_alpha_dir))
+  integ_rm_rf(mount_alpha_dir)
+  assert_false(@ramdisk.path_exists(mount_alpha_dir))
+
   let gen2_ssd_readers : Array[@tenant_store.PinnedKgReader] = []
-  for i = 0; i < 5; i = i + 1 {
-    let r_caller = make_caller(
+  for i = 5; i < 10; i = i + 1 {
+    let rv = @pki.verify_certificate_chain(
+      [reader_ders[i], alpha_ca_der, anchor.anchor_der],
+      anchors,
+      now_s + 7L,
+      t0 + 10L,
+      expected_target_role=Some(@pki.PkiRole::Session),
+    ).unwrap()
+    let r_caller = tenant_caller_from_verified_pki(
+      rv,
       "tenant-alpha",
-      "tenant-alpha/ws-kg",
+      Some("ws-kg"),
+      @pki.ResourceKind::Workspace,
       1001,
-      @contracts.CertRole::SessionLeaf,
-      @contracts.CAP_READER_PROFILE_MASK,
-      "alpha-r2-" + i.to_string(),
-    )
+      @pki.bytes_to_hex(reader_sids[i]),
+      "launch-alpha-r2-" + i.to_string(),
+    ).unwrap()
     let r = store
       .pin_kg_reader(
         r_caller,
         "tenant-alpha",
         "ws-kg",
-        "sess-alpha-r2-" + i.to_string(),
-        5_004_000L,
+        r_caller.session_id,
+        (now_s + 7L) * 1000L,
         mount_probe=lost_mount_probe,
       )
       .unwrap()
     assert_eq(r.generation(), 2L)
     assert_eq(r.graph_digest(), ing2.graph_digest)
-    assert_eq(r.storage_origin(), @ramdisk.StorageOrigin::SsdAuthoritativeFallback)
+    assert_eq(
+      r.storage_origin(),
+      @ramdisk.StorageOrigin::SsdAuthoritativeFallback,
+    )
     gen2_ssd_readers.push(r)
   }
 
-  // 6. Verify ZERO mixed generations across ALL 10 concurrent readers (5 on Gen 1 + 5 on Gen 2 SSD)!
+  // Verify ZERO mixed generations across ALL 10 concurrent readers after physical tmpfs deletion!
   for r in gen1_readers {
     let (n, e) = r.count_nodes_and_edges().unwrap()
     assert_eq(n, 40L)
@@ -1262,14 +3295,14 @@ test "Task 6.2 integrated: PKI-scoped TenantStore single-generation reads under 
     assert_eq(r.graph_digest(), ing2.graph_digest)
   }
 
-  // 7. Cross-tenant isolation: tenant-beta is DENIED reading tenant-alpha without a ReadGrant!
+  // Cross-tenant isolation: verified PKI tenant-beta reader DENIED reading tenant-alpha (exit 3)!
   match
     store.pin_kg_reader(
       beta_reader,
       "tenant-alpha",
       "ws-kg",
-      "sess-beta-intrude",
-      5_005_000L,
+      beta_reader.session_id,
+      (now_s + 8L) * 1000L,
       mount_probe=lost_mount_probe,
     ) {
     Err(e) => assert_eq(e.exit_code(), 3)
@@ -1283,36 +3316,55 @@ test "Task 6.2 integrated: PKI-scoped TenantStore single-generation reads under 
     store.release_kg_reader(r, mount_probe=lost_mount_probe)
   }
 
-  // 8. Exercise @migration 4-workspace shadow migration + atomic cutover + post-cutover legacy refusal
-  let snapshot = @migration.build_canonical_four_workspace_fixture()
-  let engine = @migration.MigrationEngine::new(
-    mig_inst_hex,
-    "vh-default-tenant-issuer-62",
-    @migration.sha256_hex("default-tenant-issuer-pub-62"),
-  ).unwrap()
-  let approval : @migration.OwnerSnapshotApproval = {
-    owner_principal: "owner:charles",
-    source_state_dir: snapshot.state_dir,
-    snapshot_digest_hex: @migration.compute_legacy_snapshot_digest(snapshot),
-    instance_id_hex: mig_inst_hex,
-    approved_at_ms: 1_796_000_000_000L,
-  }
-  let mig = engine
-    .migrate_shadow_and_cutover(
-      snapshot,
-      approval,
-      true,
-      false,
-      @migration.MigrationFaultPoint::NoFault,
-    )
-    .unwrap()
-  assert_eq(mig.active_mode, @migration.AuthorityFormatMode::V030Active)
-  assert_eq(mig.imported_workspace_count, 4)
-  assert_true(engine.audit_zero_legacy_secrets_in_v030() is Ok(_))
+  // 8. REAL on-disk `@migration.execute_filesystem_shadow_cutover` + reopen persistence + legacy refusal!
+  let legacy_dir = @ramdisk.path_join(base, "legacy_v020")
+  integ_populate_legacy_v020_on_disk(legacy_dir)
+  assert_eq(
+    @migration.read_active_format_mode_from_disk(legacy_dir),
+    @migration.AuthorityFormatMode::V020Active,
+  )
 
-  // Post-cutover legacy HMAC & legacy lease MUST be refused!
+  let fs_receipt = @migration.execute_filesystem_shadow_cutover(
+    legacy_dir,
+    inst_hex,
+    "uid:1000:owner",
+    [],
+    fault_point=@migration.MigrationFaultPoint::NoFault,
+  ).unwrap()
+  assert_eq(fs_receipt.active_mode, @migration.AuthorityFormatMode::V030Active)
+  assert_eq(fs_receipt.workspaces.length(), 4)
+  assert_eq(fs_receipt.excluded_legacy_secret_files_detected.length(), 4)
+
+  // Verify on-disk persistence across reopen & SHA-256 parity & exclusion of legacy secrets!
+  assert_eq(
+    @migration.read_active_format_mode_from_disk(legacy_dir),
+    @migration.AuthorityFormatMode::V030Active,
+  )
+  assert_eq(
+    @migration.read_active_format_mode_from_disk_strict(legacy_dir).unwrap(),
+    @migration.AuthorityFormatMode::V030Active,
+  )
+  let rec_disk = @migration.recover_filesystem_cutover(legacy_dir).unwrap()
+  assert_eq(rec_disk.active_mode, @migration.AuthorityFormatMode::V030Active)
+  assert_true(rec_disk.cutover_complete)
+  assert_eq(rec_disk.verified_workspace_count, 4)
+  assert_eq(
+    @ramdisk.sha256_file_hex(
+      legacy_dir + "/tenants/default/workspaces/pfm/authority.sqlite",
+    ).unwrap(),
+    @ramdisk.sha256_file_hex(legacy_dir + "/workspaces/pfm/authority.sqlite").unwrap(),
+  )
+  assert_false(@ramdisk.path_exists(legacy_dir + "/tenants/default/signing.key"))
+  assert_false(@ramdisk.path_exists(legacy_dir + "/tenants/default/broker.key"))
+
+  // Post-cutover on-disk gate refuses legacy HMAC (exit 3) and legacy lease (exit 5),
+  // while admitting a REAL verified X.509 session leaf with PureEdDSA PoP!
+  let empty_rev : Map[String, Bool] = Map([])
   match
-    engine.admit_mutation(
+    @migration.admit_mutation_on_disk(
+      legacy_dir,
+      verifier,
+      empty_rev,
       @migration.MutationCredential::LegacyHmacOwnerAck(
         "nonce-legacy-62",
         @migration.sha256_hex("legacy-hmac-deadbeef"),
@@ -1320,16 +3372,18 @@ test "Task 6.2 integrated: PKI-scoped TenantStore single-generation reads under 
       ),
       @migration.DEFAULT_TENANT_ID,
       "pfm",
-      "context.pin",
-      @contracts.CAP_CHECKPOINT,
-      true,
-      1_796_000_100_000L,
+      "flush",
+      @contracts.CAP_FLUSH,
+      (now_s + 9L) * 1000L,
     ) {
     Err(e) => assert_eq(e.exit_code(), 3)
-    Ok(_) => abort("legacy HMAC mutation MUST be refused post-cutover!")
+    Ok(_) => abort("on-disk legacy HMAC MUST be refused post-cutover!")
   }
   match
-    engine.admit_mutation(
+    @migration.admit_mutation_on_disk(
+      legacy_dir,
+      verifier,
+      empty_rev,
       @migration.MutationCredential::LegacyV02Lease(
         "legacy-lease-62",
         "pfm",
@@ -1337,12 +3391,36 @@ test "Task 6.2 integrated: PKI-scoped TenantStore single-generation reads under 
       ),
       @migration.DEFAULT_TENANT_ID,
       "pfm",
-      "flush.write",
+      "flush",
       @contracts.CAP_FLUSH,
-      true,
-      1_796_000_100_000L,
+      (now_s + 9L) * 1000L,
     ) {
     Err(e) => assert_eq(e.exit_code(), 5)
-    Ok(_) => abort("legacy lease mutation MUST be refused post-cutover!")
+    Ok(_) => abort("on-disk legacy lease MUST be refused post-cutover!")
   }
+
+  let (pop_payload, pop_sig) = @migration.sign_mutation_pop_with_seed(
+    def_leaf_seed,
+    @migration.DEFAULT_TENANT_ID,
+    "pfm",
+    "flush",
+    "disk-integ-req-62",
+  ).unwrap()
+  let admitted_v = @migration.admit_mutation_on_disk(
+    legacy_dir,
+    verifier,
+    empty_rev,
+    @migration.MutationCredential::X509VerifiedLeaf(
+      [def_leaf_der, def_ca_der, anchor.anchor_der],
+      pop_payload,
+      pop_sig,
+      None,
+    ),
+    @migration.DEFAULT_TENANT_ID,
+    "pfm",
+    "flush",
+    @contracts.CAP_FLUSH,
+    (now_s + 9L) * 1000L,
+  ).unwrap()
+  assert_eq(admitted_v.leaf.der_sha256_hex, @pki.sha256_hex(def_leaf_der))
 }

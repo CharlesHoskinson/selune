@@ -14,6 +14,12 @@ pub const PROJECTION_FILE_MODE : Int = 0o400
 pub const MAX_TENANT_PROJECTION_BYTES : Int = 67_108_864
 
 ///|
+/// Minimum conservative byte floor for a newly bootstrapped workspace
+/// (`authority.sqlite` + `kg_gen0.sqlite` + `k15_events.json`) checked
+/// fail-closed BEFORE any staging file or directory is created (`RB-16`).
+pub const MIN_BOOTSTRAP_WORKSPACE_BYTES : Int64 = 16_384L
+
+///|
 /// Structured error type binding every tenant-store denial to the frozen
 /// exit-code contract (`DMT-018`) and fixed machine-readable error code.
 #derive(Eq, Debug)
@@ -161,67 +167,155 @@ pub fn validate_scoped_id(
 }
 
 ///|
-/// Validates a lowercase 64-character hexadecimal SHA-256 digest.
-pub fn validate_hex64(
-  label : String,
-  value : String,
-) -> Result[Unit, TenantStoreError] {
-  if value.length() != 64 {
-    return Err(
-      ts_err(
-        @contracts.InvalidInput,
-        "INVALID_DIGEST_HEX",
-        label + " must be 64 lowercase hex characters",
-      ),
-    )
+fn is_lowercase_hex_string(value : String, expected_len : Int) -> Bool {
+  if value.length() != expected_len {
+    return false
   }
   for c in value.to_array() {
     let code = c.to_int()
     let is_digit = code >= 48 && code <= 57
     let is_hex = code >= 97 && code <= 102
     if !is_digit && !is_hex {
-      return Err(
-        ts_err(
-          @contracts.InvalidInput,
-          "INVALID_DIGEST_HEX",
-          label + " must contain only lowercase hexadecimal characters",
-        ),
-      )
+      return false
     }
+  }
+  true
+}
+
+///|
+/// Validates the canonical 16-byte (32 lowercase hex) Dreamscape instance ID
+/// pinned in `authority_contracts::INSTANCE_ID_HEX_LEN` (`RB-06`).
+pub fn validate_instance_id_hex(
+  label : String,
+  value : String,
+) -> Result[Unit, TenantStoreError] {
+  if !is_lowercase_hex_string(value, @contracts.INSTANCE_ID_HEX_LEN) {
+    return Err(
+      ts_err(
+        @contracts.InvalidInput,
+        "INVALID_INSTANCE_ID_HEX",
+        label +
+        " must be \{@contracts.INSTANCE_ID_HEX_LEN} lowercase hex characters (16 bytes)",
+      ),
+    )
   }
   Ok(())
 }
 
 ///|
-/// Checks whether `target_ns` falls within the certificate's `namespace_prefix`.
-pub fn namespace_admits(prefix : String, target_ns : String) -> Bool {
-  if prefix.length() == 0 || prefix.length() > @contracts.MAX_NAMESPACE_LEN {
+/// Validates a lowercase 64-character hexadecimal SHA-256 digest.
+pub fn validate_hex64(
+  label : String,
+  value : String,
+) -> Result[Unit, TenantStoreError] {
+  if !is_lowercase_hex_string(value, 64) {
+    return Err(
+      ts_err(
+        @contracts.InvalidInput,
+        "INVALID_DIGEST_HEX",
+        label + " must be 64 lowercase hexadecimal characters",
+      ),
+    )
+  }
+  Ok(())
+}
+
+///|
+/// Checks whether a canonical certificate `namespace_prefix` admits
+/// `(target_tenant, target_workspace)` using the frozen `tenant:<t>`,
+/// `tenant:<t>/*`, and `tenant:<t>/<w>` encoding (`RB-06`,
+/// `@contracts.canonical_tenant_namespace`).
+///
+/// Unprefixed legacy strings (`"<t>/<w>"`) are strictly rejected so verified
+/// `@pki.VerifiedChain` scopes match directly with zero overrides.
+pub fn namespace_admits(
+  prefix : String,
+  target_tenant : String,
+  target_workspace : String?,
+) -> Bool {
+  if prefix.length() == 0 ||
+    prefix.length() > @contracts.MAX_NAMESPACE_LEN ||
+    target_tenant.length() == 0 {
     return false
   }
-  if prefix == target_ns {
+  let tenant_root = "tenant:" + target_tenant
+  let tenant_wildcard = @contracts.canonical_tenant_namespace(
+    target_tenant,
+    None,
+  )
+  let tenant_slash = tenant_root + "/"
+  // Tenant-wide canonical forms admit the tenant root and every workspace in it.
+  if prefix == tenant_root || prefix == tenant_wildcard || prefix == tenant_slash {
     return true
   }
-  let p = prefix.to_array()
-  let t = target_ns.to_array()
-  if t.length() < p.length() {
-    return false
-  }
-  for i = 0; i < p.length(); i = i + 1 {
-    if p[i] != t[i] {
-      return false
+  match target_workspace {
+    None => false
+    Some(ws) => {
+      if ws.length() == 0 {
+        return false
+      }
+      let ws_exact = @contracts.canonical_tenant_namespace(
+        target_tenant,
+        Some(ws),
+      )
+      prefix == ws_exact ||
+      prefix == ws_exact + "/*" ||
+      prefix == ws_exact + "/"
     }
-  }
-  if p[p.length() - 1] == '/' {
-    true
-  } else {
-    t.length() > p.length() && t[p.length()] == '/'
   }
 }
 
 ///|
-/// Authorizes a caller for a same-tenant operation (`DMT-010`, `DMT-018`):
-/// validates certificate digests, time window, tenant identity, OS principal
-/// UID separation, namespace prefix, and required capability bit BEFORE effects.
+/// Checks whether a provisioning CA's `namespace_prefix` covers bootstrapping
+/// `(target_tenant, target_workspace)` (`RB-06`, `RB-15`).
+/// `MasterCa` and root `TeamCa` (with empty `tenant_id`) may carry `""` or
+/// `"tenant:*"`; tenant-scoped CAs must match the canonical tenant namespace.
+pub fn bootstrap_namespace_admits(
+  scope : @contracts.CertScope,
+  target_tenant : String,
+  target_workspace : String,
+) -> Bool {
+  match scope.role {
+    @contracts.MasterCa =>
+      scope.namespace_prefix == "" ||
+      scope.namespace_prefix == "tenant:*" ||
+      namespace_admits(
+        scope.namespace_prefix,
+        target_tenant,
+        Some(target_workspace),
+      )
+    @contracts.TeamCa =>
+      if scope.tenant_id == "" {
+        scope.namespace_prefix == "" ||
+        scope.namespace_prefix == "tenant:*" ||
+        namespace_admits(
+          scope.namespace_prefix,
+          target_tenant,
+          Some(target_workspace),
+        )
+      } else {
+        scope.tenant_id == target_tenant &&
+        namespace_admits(
+          scope.namespace_prefix,
+          target_tenant,
+          Some(target_workspace),
+        )
+      }
+    _ =>
+      scope.tenant_id == target_tenant &&
+      namespace_admits(
+        scope.namespace_prefix,
+        target_tenant,
+        Some(target_workspace),
+      )
+  }
+}
+
+///|
+/// Authorizes a caller for a same-tenant operation (`DMT-010`, `DMT-018`, `RB-06`):
+/// validates canonical 32-hex instance ID, certificate digests, time window,
+/// tenant identity, OS principal UID separation, canonical `tenant:` namespace
+/// prefix, and required capability bit BEFORE effects.
 pub fn authorize_tenant_caller(
   caller : CallerIdentity,
   expected_instance_hex : String,
@@ -232,6 +326,25 @@ pub fn authorize_tenant_caller(
   now_ms : Int64,
   revoked_certs : Map[String, Bool],
 ) -> Result[Unit, TenantStoreError] {
+  match validate_instance_id_hex("expected_instance_hex", expected_instance_hex) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match
+    validate_instance_id_hex(
+      "caller.scope.instance_id_hex",
+      caller.scope.instance_id_hex,
+    ) {
+    Err(e) =>
+      return Err(
+        ts_err(
+          @contracts.AuthorizationDenied,
+          "INSTANCE_MISMATCH",
+          e.message,
+        ),
+      )
+    Ok(_) => ()
+  }
   match validate_hex64("cert_der_sha256", caller.cert_der_sha256) {
     Err(e) => return Err(e)
     Ok(_) => ()
@@ -239,6 +352,15 @@ pub fn authorize_tenant_caller(
   match validate_hex64("spki_sha256", caller.spki_sha256) {
     Err(e) => return Err(e)
     Ok(_) => ()
+  }
+  if caller.session_id.length() == 0 {
+    return Err(
+      ts_err(
+        @contracts.AuthorizationDenied,
+        "INVALID_SESSION_ID",
+        "caller session_id must not be empty",
+      ),
+    )
   }
   if revoked_certs.get(caller.cert_der_sha256) == Some(true) {
     return Err(
@@ -292,16 +414,16 @@ pub fn authorize_tenant_caller(
       }
     None => ()
   }
-  let target_ns = match target_workspace {
-    Some(ws) => target_tenant + "/" + ws
-    None => target_tenant
-  }
-  if !namespace_admits(caller.scope.namespace_prefix, target_ns) {
+  if !namespace_admits(
+      caller.scope.namespace_prefix,
+      target_tenant,
+      target_workspace,
+    ) {
     return Err(
       ts_err(
         @contracts.AuthorizationDenied,
         "NAMESPACE_SCOPE_DENIED",
-        "caller namespace prefix does not cover target resource",
+        "caller canonical namespace prefix does not cover target resource",
       ),
     )
   }
@@ -318,7 +440,7 @@ pub fn authorize_tenant_caller(
 }
 
 ///|
-/// Validates that all fields of `TenantLimits` are non-negative.
+/// Validates that all fields of `TenantLimits` are strictly positive.
 pub fn validate_tenant_limits(
   limits : @contracts.TenantLimits,
 ) -> Result[Unit, TenantStoreError] {
@@ -347,6 +469,68 @@ pub fn min_i64(a : Int64, b : Int64) -> Int64 {
 ///|
 pub fn min_int(a : Int, b : Int) -> Int {
   if a < b { a } else { b }
+}
+
+///|
+/// Component-wise intersection (minimum) of two `TenantLimits` values so
+/// attenuated ceilings never widen.
+pub fn intersect_tenant_limits(
+  a : @contracts.TenantLimits,
+  b : @contracts.TenantLimits,
+) -> @contracts.TenantLimits {
+  {
+    max_bytes: min_i64(a.max_bytes, b.max_bytes),
+    max_inodes: min_i64(a.max_inodes, b.max_inodes),
+    max_pinned_generations: min_int(
+      a.max_pinned_generations,
+      b.max_pinned_generations,
+    ),
+    max_lease_turns: min_int(a.max_lease_turns, b.max_lease_turns),
+    max_lease_tokens: min_i64(a.max_lease_tokens, b.max_lease_tokens),
+    max_lease_ttl_ms: min_i64(a.max_lease_ttl_ms, b.max_lease_ttl_ms),
+  }
+}
+
+///|
+/// Checked SQLite text bind wrapper (`Note 10`: never discard SQLite bind errors).
+pub fn bind_text_checked(
+  stmt : @ramdisk.SqlStmt,
+  idx : Int,
+  val : String,
+  label : String,
+) -> Result[Unit, TenantStoreError] {
+  match stmt.bind_text(idx, val) {
+    Ok(_) => Ok(())
+    Err(e) =>
+      Err(
+        ts_err(
+          @contracts.RuntimeUnavailable,
+          "SQLITE_BIND_ERROR",
+          label + " bind_text(\{idx}) failed: " + e.message(),
+        ),
+      )
+  }
+}
+
+///|
+/// Checked SQLite int64 bind wrapper (`Note 10`: never discard SQLite bind errors).
+pub fn bind_int64_checked(
+  stmt : @ramdisk.SqlStmt,
+  idx : Int,
+  val : Int64,
+  label : String,
+) -> Result[Unit, TenantStoreError] {
+  match stmt.bind_int64(idx, val) {
+    Ok(_) => Ok(())
+    Err(e) =>
+      Err(
+        ts_err(
+          @contracts.RuntimeUnavailable,
+          "SQLITE_BIND_ERROR",
+          label + " bind_int64(\{idx}) failed: " + e.message(),
+        ),
+      )
+  }
 }
 
 ///|

@@ -209,7 +209,7 @@ pub fn check_trace(
     let expected_idx = i + 1
     if step.step_index != expected_idx {
       return Refuted(
-        step.step_index,
+        expected_idx,
         InvalidStepSequence,
         "expected step index " +
         expected_idx.to_string() +

@@ -55,6 +55,44 @@ pub const CAP_REVOKE : UInt64 = 1UL << 11
 pub const CAP_TENANT_BOOTSTRAP : UInt64 = 1UL << 12
 
 ///|
+pub const CAP_CONTEXT_PIN : UInt64 = 1UL << 13
+
+///|
+pub const CAP_KG_RESET : UInt64 = 1UL << 14
+
+///|
+pub const CAP_FLUSH_DELETE : UInt64 = 1UL << 15
+
+///|
+pub const CAP_PURGE_CACHES : UInt64 = 1UL << 16
+
+///|
+pub const CAP_MOUNT_REGISTER : UInt64 = 1UL << 17
+
+///|
+pub const CAP_PLAN_APPROVE : UInt64 = 1UL << 18
+
+///|
+pub const CAP_PROVIDER_RECOVER : UInt64 = 1UL << 19
+
+///|
+pub const CAP_ALL_KNOWN_MASK : UInt64 = (1UL << 20) - 1UL
+
+///|
+pub const INSTANCE_ID_HEX_LEN : Int = 32
+
+///|
+pub fn canonical_tenant_namespace(
+  tenant_id : String,
+  workspace_id : String?,
+) -> String {
+  match workspace_id {
+    Some(ws) if ws.length() > 0 => "tenant:" + tenant_id + "/" + ws
+    _ => "tenant:" + tenant_id + "/*"
+  }
+}
+
+///|
 pub const CAP_READER_PROFILE_MASK : UInt64 = CAP_CONTEXT_RECALL |
   CAP_CONTEXT_HYDRATE_READ |
   CAP_KG_QUERY

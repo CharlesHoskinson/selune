@@ -2212,6 +2212,8 @@ test "parse_context_hydrate_and_kg_ingest" {
       KgIngest(
         workspace="ws-h5",
         input="/tmp/graph.json",
+        hydrate=false,
+        mount="",
         allow_empty_reset=false,
         owner_ack="",
         json=true,
@@ -2227,6 +2229,8 @@ test "parse_context_hydrate_and_kg_ingest" {
       KgIngest(
         workspace="ws-h5",
         input="/tmp/empty.json",
+        hydrate=false,
+        mount="",
         allow_empty_reset=true,
         owner_ack="tok-1",
         json=true,

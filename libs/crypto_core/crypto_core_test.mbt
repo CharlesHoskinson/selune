@@ -71,4 +71,60 @@ test "public API smoke across limbs, CT helpers, U256, and CT evidence gate" {
     @agentic_crypto_core.target_default_ct_posture(@ct.TargetArch::Js).default_tier,
     @agentic_crypto_core.ConstantTimeEvidenceTier::NotClaimed,
   )
+
+  // Verify independent SCR-002 policy gate rejects permissive self-declared threshold
+  let policy = @agentic_crypto_core.ConstantTimeGatePolicy::default_v030()
+  let tuple : @agentic_crypto_core.ConstantTimeTuple = {
+    primitive_id: "crypto_core.mul_wide_u64",
+    suite: @ct.CryptoSuite::Ed25519Pure,
+    target: @ct.TargetArch::Native,
+    source_digest: "sha256:src",
+    build_flags: ["-O2"],
+    toolchain_version: "moonc-v1.0.0-rc1",
+    binary_digest: "sha256:bin",
+  }
+  let permissive_rcpt : @agentic_crypto_core.ConstantTimeEvidenceReceipt = {
+    schema_version: @agentic_crypto_core.CT_EVIDENCE_SCHEMA_VERSION,
+    tuple,
+    leakage_model: @agentic_crypto_core.LeakageModel::BranchMemoryAndOperandTiming,
+    evidence_tier: @agentic_crypto_core.ConstantTimeEvidenceTier::TargetVerified,
+    branch_trace: {
+      status: @agentic_crypto_core.EvidenceCheckStatus::Passed,
+      tool_name: "ctgrind",
+      leak_count: 0,
+      notes: "ok",
+    },
+    operand_check: {
+      status: @agentic_crypto_core.EvidenceCheckStatus::Passed,
+      checked_instructions: ["mul"],
+      flagged_instructions: [],
+    },
+    timing: {
+      status: @agentic_crypto_core.EvidenceCheckStatus::Passed,
+      hardware_profile: "aarch64-host",
+      cpu_features: ["aarch64", "dit"],
+      fixed_vs_random_samples: 100000L,
+      max_abs_t_statistic_milli: 12000L,
+      threshold_t_statistic_milli: 100000L,
+      positive_control_detected: true,
+      positive_control_t_milli: 200000L,
+      clean_baseline_passed: true,
+      clean_baseline_t_milli: 500L,
+    },
+    tool_limitations: ["Single host"],
+  }
+  assert_eq(
+    @agentic_crypto_core.validate_constant_time_receipt(
+      permissive_rcpt,
+      tuple,
+      policy,
+    ),
+    @agentic_crypto_core.ConstantTimeGateVerdict::Rejected(
+      @ct.ProtocolErrorCode::InvalidProof,
+      [
+        @agentic_crypto_core.ConstantTimeRejectionReason::PermissiveReceiptThreshold,
+        @agentic_crypto_core.ConstantTimeRejectionReason::EmpiricalTimingFailed,
+      ],
+    ),
+  )
 }

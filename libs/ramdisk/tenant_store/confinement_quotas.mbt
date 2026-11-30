@@ -1,6 +1,6 @@
 ///|
 /// Tenant Effect Confinement (`DMT-010`) and Dual Tenant + Session Resource
-/// Ceilings with Independent Block & Inode 80% Cutover (`DMT-011`).
+/// Ceilings with Independent Block & Inode 80% Cutover (`DMT-011`, `RB-16`).
 
 ///|
 pub fn tenant_ssd_root(
@@ -45,6 +45,18 @@ pub fn tenant_mount_context_rel(
     Ok(_) => ()
   }
   Ok("tenants/" + tenant_id + "/context/" + workspace_id)
+}
+
+///|
+/// Returns `true` iff normalized absolute paths `a` and `b` are identical or
+/// one is a strict ancestor directory of the other (`RB-15` mount overlap guard).
+pub fn mount_paths_overlap(a : String, b : String) -> Bool {
+  if a == b {
+    return true
+  }
+  let a_slash = if a.has_suffix("/") { a } else { a + "/" }
+  let b_slash = if b.has_suffix("/") { b } else { b + "/" }
+  b.has_prefix(a_slash) || a.has_prefix(b_slash)
 }
 
 ///|
@@ -107,10 +119,21 @@ pub fn verify_tenant_mount(
       ),
     )
   }
+  let canon_path = match @ramdisk.canonicalize_path(reg.mount_path) {
+    Err(e) =>
+      return Err(
+        ts_err(
+          @contracts.RuntimeUnavailable,
+          "MOUNT_CANONICALIZE_FAILED",
+          "failed to canonicalize tenant mount path: " + e.message(),
+        ),
+      )
+    Ok(p) => p
+  }
   let st = match probe.stat_override {
     Some(s) => s
     None =>
-      match @ramdisk.stat_mount(reg.mount_path) {
+      match @ramdisk.stat_mount(canon_path) {
         Err(e) =>
           return Err(
             ts_err(
@@ -127,7 +150,7 @@ pub fn verify_tenant_mount(
       ts_err(
         @contracts.RuntimeUnavailable,
         "MOUNT_NOT_TMPFS",
-        "registered tenant mount is no longer TMPFS_MAGIC: " + reg.mount_path,
+        "registered tenant mount is no longer TMPFS_MAGIC: " + canon_path,
       ),
     )
   }
@@ -152,7 +175,7 @@ pub fn verify_tenant_mount(
   let mnt_id = match probe.mnt_id_override {
     Some(id) => id
     None =>
-      match @ramdisk.stat_mount_id(reg.mount_path) {
+      match @ramdisk.stat_mount_id(canon_path) {
         Err(e) =>
           return Err(
             ts_err(
@@ -177,7 +200,7 @@ pub fn verify_tenant_mount(
     match probe.noswap_override {
       Some(v) => v
       None =>
-        match @ramdisk.verify_mount_noswap(reg.mount_path) {
+        match @ramdisk.verify_mount_noswap(canon_path) {
           Ok(v) => v
           Err(_) => false
         }
@@ -195,7 +218,7 @@ pub fn verify_tenant_mount(
     )
   }
   Ok({
-    mount_path: reg.mount_path,
+    mount_path: canon_path,
     dev_id: st.dev_id,
     mnt_id,
     fs_magic: st.fs_magic,
@@ -221,7 +244,7 @@ pub fn open_verified_tenant_mount(
   }
   let dir = match
     @ramdisk.open_mount_dirfd(
-      reg.mount_path,
+      snap.mount_path,
       expected_dev_id=reg.expected_dev_id,
       expected_mnt_id=reg.expected_mnt_id,
       require_tmpfs=reg.require_tmpfs,
@@ -536,7 +559,8 @@ pub fn confined_write_tenant_mount_artifact(
 }
 
 // ============================================================================
-// Dual Tenant + Session Resource Ceilings & 80% Block/Inode Cutover (`DMT-011`)
+// Dual Tenant + Session Resource Ceilings & 80% Block/Inode Cutover
+// (`DMT-011`, `RB-16`)
 // ============================================================================
 
 ///|
@@ -623,17 +647,25 @@ pub(all) enum CutoverStatus {
 }
 
 ///|
+/// Composite `(tenant_id, session_id)` key isolating session quota state per
+/// tenant so one tenant can NEVER collide with or DoS another tenant's session
+/// ID namespace (`RB-16`).
+fn session_quota_key(tenant_id : String, session_id : String) -> String {
+  tenant_id + "\u0000" + session_id
+}
+
+///|
 /// Atomic dual-ceiling resource ledger enforcing host memory reserve,
-/// per-tenant limits, and per-session attenuated limits BEFORE any allocation
-/// (`DMT-011`). All arithmetic delegates to the kernel-verified
-/// `@proofs.admit_memory_growth` and `@proofs.scratch_cutover` guards.
+/// per-tenant limits, and per-`(tenant, session)` attenuated limits BEFORE any
+/// allocation (`DMT-011`, `RB-16`). All arithmetic delegates to the
+/// kernel-verified `@proofs.admit_memory_growth` and `@proofs.scratch_cutover`
+/// guards.
 pub struct QuotaLedger {
   host_available_bytes : Int64
   host_reserve_bytes : Int64
   mut host_used_bytes : Int64
   tenant_limits : Map[String, @contracts.TenantLimits]
   tenant_usage : Map[String, ResourceUsage]
-  session_tenant : Map[String, String]
   session_limits : Map[String, @contracts.TenantLimits]
   session_usage : Map[String, ResourceUsage]
   reservations : Map[String, ActiveReservation]
@@ -661,7 +693,6 @@ pub fn QuotaLedger::new(
     host_used_bytes: 0L,
     tenant_limits: Map([]),
     tenant_usage: Map([]),
-    session_tenant: Map([]),
     session_limits: Map([]),
     session_usage: Map([]),
     reservations: Map([]),
@@ -682,16 +713,29 @@ pub fn QuotaLedger::register_tenant(
     Err(e) => return Err(e)
     Ok(_) => ()
   }
-  if self.tenant_limits.get(tenant_id) is None {
-    self.tenant_usage.set(tenant_id, ResourceUsage::zero())
+  match self.tenant_limits.get(tenant_id) {
+    Some(existing) =>
+      if existing != limits {
+        return Err(
+          ts_err(
+            @contracts.AuthorizationDenied,
+            "TENANT_REBIND_LIMITS_DENIED",
+            "cannot overwrite registered tenant limits for " + tenant_id,
+          ),
+        )
+      }
+    None => {
+      self.tenant_usage.set(tenant_id, ResourceUsage::zero())
+      self.tenant_limits.set(tenant_id, limits)
+    }
   }
-  self.tenant_limits.set(tenant_id, limits)
   Ok(())
 }
 
 ///|
-/// Registers a session ceiling under `tenant_id`, strictly verifying that
-/// `session_limits` attenuates within `tenant_limits` (`DMT-005`, `DMT-011`).
+/// Registers a session ceiling strictly under `(tenant_id, session_id)`,
+/// verifying `session_limits` attenuates within `tenant_limits` (`DMT-005`,
+/// `DMT-011`, `RB-16`).
 pub fn QuotaLedger::register_session(
   self : QuotaLedger,
   tenant_id : String,
@@ -709,6 +753,15 @@ pub fn QuotaLedger::register_session(
       )
     Some(l) => l
   }
+  if session_id.length() == 0 {
+    return Err(
+      ts_err(
+        @contracts.InvalidInput,
+        "INVALID_SESSION_ID",
+        "session_id must not be empty",
+      ),
+    )
+  }
   match validate_tenant_limits(limits) {
     Err(e) => return Err(e)
     Ok(_) => ()
@@ -722,22 +775,75 @@ pub fn QuotaLedger::register_session(
       ),
     )
   }
-  match self.session_tenant.get(session_id) {
-    Some(existing) if existing != tenant_id =>
+  let sk = session_quota_key(tenant_id, session_id)
+  match self.session_limits.get(sk) {
+    Some(prev) => self.session_limits.set(sk, intersect_tenant_limits(prev, limits))
+    None => {
+      self.session_usage.set(sk, ResourceUsage::zero())
+      self.session_limits.set(sk, limits)
+    }
+  }
+  Ok(())
+}
+
+///|
+/// Automatically binds `cert_limits` onto `(tenant_id, session_id)` BEFORE the
+/// first reserve (`RB-16`). For leaf sessions (`strict_leaf=true`), rejects any
+/// certificate whose limits exceed the tenant ceiling; for CA roles, intersects
+/// `cert_limits` with `tenant_limits` so the session ceiling can never widen.
+pub fn QuotaLedger::ensure_session_limits(
+  self : QuotaLedger,
+  tenant_id : String,
+  session_id : String,
+  cert_limits : @contracts.TenantLimits,
+  strict_leaf? : Bool = true,
+) -> Result[Unit, TenantStoreError] {
+  let t_lim = match self.tenant_limits.get(tenant_id) {
+    None =>
+      return Err(
+        ts_err(
+          @contracts.InvalidInput,
+          "TENANT_NOT_REGISTERED",
+          "unknown tenant: " + tenant_id,
+        ),
+      )
+    Some(l) => l
+  }
+  if session_id.length() == 0 {
+    return Err(
+      ts_err(
+        @contracts.InvalidInput,
+        "INVALID_SESSION_ID",
+        "session_id must not be empty",
+      ),
+    )
+  }
+  match validate_tenant_limits(cert_limits) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  let eff = if strict_leaf {
+    if !@contracts.TenantLimits::attenuates_within(cert_limits, t_lim) {
       return Err(
         ts_err(
           @contracts.AuthorizationDenied,
-          "CROSS_TENANT_DENIED",
-          "session is already bound to a different tenant",
+          "SESSION_LIMITS_EXCEED_TENANT",
+          "leaf certificate limits exceed tenant limits",
         ),
       )
-    _ => ()
+    }
+    cert_limits
+  } else {
+    intersect_tenant_limits(cert_limits, t_lim)
   }
-  if self.session_usage.get(session_id) is None {
-    self.session_usage.set(session_id, ResourceUsage::zero())
+  let sk = session_quota_key(tenant_id, session_id)
+  match self.session_limits.get(sk) {
+    Some(prev) => self.session_limits.set(sk, intersect_tenant_limits(prev, eff))
+    None => {
+      self.session_usage.set(sk, ResourceUsage::zero())
+      self.session_limits.set(sk, eff)
+    }
   }
-  self.session_tenant.set(session_id, tenant_id)
-  self.session_limits.set(session_id, limits)
   Ok(())
 }
 
@@ -755,12 +861,22 @@ pub fn QuotaLedger::tenant_usage_of(
 ///|
 pub fn QuotaLedger::session_usage_of(
   self : QuotaLedger,
+  tenant_id : String,
   session_id : String,
 ) -> ResourceUsage {
-  match self.session_usage.get(session_id) {
+  match self.session_usage.get(session_quota_key(tenant_id, session_id)) {
     Some(u) => u
     None => ResourceUsage::zero()
   }
+}
+
+///|
+pub fn QuotaLedger::session_limits_of(
+  self : QuotaLedger,
+  tenant_id : String,
+  session_id : String,
+) -> @contracts.TenantLimits? {
+  self.session_limits.get(session_quota_key(tenant_id, session_id))
 }
 
 ///|
@@ -782,9 +898,172 @@ pub fn QuotaLedger::reservation_count(self : QuotaLedger) -> Int {
 }
 
 ///|
+/// Pure pre-flight admission check (mutates ZERO counters) verifying whether
+/// `delta` fits within host memory reserve, tenant limits, and session limits
+/// BEFORE creating any staging files or directories (`RB-16`).
+pub fn QuotaLedger::check_admit(
+  self : QuotaLedger,
+  tenant_id : String,
+  session_id : String,
+  delta : ResourceDelta,
+  provisional_tenant_limits? : @contracts.TenantLimits? = None,
+) -> Result[Unit, TenantStoreError] {
+  if delta.bytes < 0L ||
+    delta.inodes < 0L ||
+    delta.pinned_generations < 0 ||
+    delta.graph_nodes < 0L ||
+    delta.retrieval_records < 0L {
+    return Err(
+      ts_err(
+        @contracts.InvalidInput,
+        "NEGATIVE_RESOURCE_DELTA",
+        "resource allocation deltas must be non-negative",
+      ),
+    )
+  }
+  let t_lim = match self.tenant_limits.get(tenant_id) {
+    Some(l) => l
+    None =>
+      match provisional_tenant_limits {
+        Some(pl) => pl
+        None =>
+          return Err(
+            ts_err(
+              @contracts.InvalidInput,
+              "TENANT_NOT_REGISTERED",
+              "unknown tenant: " + tenant_id,
+            ),
+          )
+      }
+  }
+  let sk = session_quota_key(tenant_id, session_id)
+  let s_lim = match self.session_limits.get(sk) {
+    Some(l) => l
+    None => t_lim
+  }
+  let t_use = self.tenant_usage_of(tenant_id)
+  let s_use = self.session_usage_of(tenant_id, session_id)
+
+  let host_avail_now = self.host_available_bytes - self.host_used_bytes
+  let (host_ok, _) = @proofs.admit_memory_growth(
+    host_avail_now,
+    self.host_reserve_bytes,
+    self.host_available_bytes,
+    self.host_used_bytes,
+    delta.bytes,
+  )
+  if !host_ok {
+    return Err(
+      ts_err(
+        @contracts.QuotaExceeded,
+        "HOST_MEMORY_RESERVE_EXCEEDED",
+        "allocation breaches host memory reserve",
+      ),
+    )
+  }
+  let (tb_ok, _) = @proofs.admit_memory_growth(
+    t_lim.max_bytes,
+    0L,
+    t_lim.max_bytes,
+    t_use.bytes,
+    delta.bytes,
+  )
+  if !tb_ok {
+    return Err(
+      ts_err(
+        @contracts.QuotaExceeded,
+        "TENANT_BYTE_QUOTA_EXCEEDED",
+        "tenant byte ceiling exceeded for " + tenant_id,
+      ),
+    )
+  }
+  let (ti_ok, _) = @proofs.admit_memory_growth(
+    t_lim.max_inodes,
+    0L,
+    t_lim.max_inodes,
+    t_use.inodes,
+    delta.inodes,
+  )
+  if !ti_ok {
+    return Err(
+      ts_err(
+        @contracts.QuotaExceeded,
+        "TENANT_INODE_QUOTA_EXCEEDED",
+        "tenant inode ceiling exceeded for " + tenant_id,
+      ),
+    )
+  }
+  let (tp_ok, _) = @proofs.admit_memory_growth(
+    t_lim.max_pinned_generations.to_int64(),
+    0L,
+    t_lim.max_pinned_generations.to_int64(),
+    t_use.pinned_generations.to_int64(),
+    delta.pinned_generations.to_int64(),
+  )
+  if !tp_ok {
+    return Err(
+      ts_err(
+        @contracts.QuotaExceeded,
+        "TENANT_PINNED_GEN_QUOTA_EXCEEDED",
+        "tenant pinned-generation ceiling exceeded for " + tenant_id,
+      ),
+    )
+  }
+  let (sb_ok, _) = @proofs.admit_memory_growth(
+    s_lim.max_bytes,
+    0L,
+    s_lim.max_bytes,
+    s_use.bytes,
+    delta.bytes,
+  )
+  if !sb_ok {
+    return Err(
+      ts_err(
+        @contracts.QuotaExceeded,
+        "SESSION_BYTE_QUOTA_EXCEEDED",
+        "session byte ceiling exceeded for " + session_id,
+      ),
+    )
+  }
+  let (si_ok, _) = @proofs.admit_memory_growth(
+    s_lim.max_inodes,
+    0L,
+    s_lim.max_inodes,
+    s_use.inodes,
+    delta.inodes,
+  )
+  if !si_ok {
+    return Err(
+      ts_err(
+        @contracts.QuotaExceeded,
+        "SESSION_INODE_QUOTA_EXCEEDED",
+        "session inode ceiling exceeded for " + session_id,
+      ),
+    )
+  }
+  let (sp_ok, _) = @proofs.admit_memory_growth(
+    s_lim.max_pinned_generations.to_int64(),
+    0L,
+    s_lim.max_pinned_generations.to_int64(),
+    s_use.pinned_generations.to_int64(),
+    delta.pinned_generations.to_int64(),
+  )
+  if !sp_ok {
+    return Err(
+      ts_err(
+        @contracts.QuotaExceeded,
+        "SESSION_PINNED_GEN_QUOTA_EXCEEDED",
+        "session pinned-generation ceiling exceeded for " + session_id,
+      ),
+    )
+  }
+  Ok(())
+}
+
+///|
 /// Atomically reserves resources against host memory reserve, tenant limits,
-/// AND session limits BEFORE any allocation (`DMT-011`). On any denial, ZERO
-/// counters are modified.
+/// AND `(tenant_id, session_id)` limits BEFORE any allocation (`DMT-011`, `RB-16`).
+/// On any denial, ZERO counters are modified.
 pub fn QuotaLedger::reserve(
   self : QuotaLedger,
   tenant_id : String,
@@ -801,16 +1080,12 @@ pub fn QuotaLedger::reserve(
       ),
     )
   }
-  if delta.bytes < 0L ||
-    delta.inodes < 0L ||
-    delta.pinned_generations < 0 ||
-    delta.graph_nodes < 0L ||
-    delta.retrieval_records < 0L {
+  if session_id.length() == 0 {
     return Err(
       ts_err(
         @contracts.InvalidInput,
-        "NEGATIVE_RESOURCE_DELTA",
-        "resource allocation deltas must be non-negative",
+        "INVALID_SESSION_ID",
+        "session_id must not be empty",
       ),
     )
   }
@@ -823,6 +1098,10 @@ pub fn QuotaLedger::reserve(
       ),
     )
   }
+  match self.check_admit(tenant_id, session_id, delta) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
   let t_lim = match self.tenant_limits.get(tenant_id) {
     None =>
       return Err(
@@ -834,160 +1113,25 @@ pub fn QuotaLedger::reserve(
       )
     Some(l) => l
   }
-  match self.session_tenant.get(session_id) {
-    Some(bound_tenant) if bound_tenant != tenant_id =>
-      return Err(
-        ts_err(
-          @contracts.AuthorizationDenied,
-          "CROSS_TENANT_DENIED",
-          "session belongs to another tenant",
-        ),
-      )
-    _ => ()
-  }
-  let s_lim = match self.session_limits.get(session_id) {
-    Some(l) => l
-    None => t_lim
+  let sk = session_quota_key(tenant_id, session_id)
+  if self.session_limits.get(sk) is None {
+    self.session_limits.set(sk, t_lim)
   }
   let t_use = self.tenant_usage_of(tenant_id)
-  let s_use = self.session_usage_of(session_id)
+  let s_use = self.session_usage_of(tenant_id, session_id)
 
-  // 1. Host memory reserve guard (kernel-verified arithmetic).
-  let host_avail_now = self.host_available_bytes - self.host_used_bytes
-  let (host_ok, next_host_used) = @proofs.admit_memory_growth(
-    host_avail_now,
-    self.host_reserve_bytes,
-    self.host_available_bytes,
-    self.host_used_bytes,
-    delta.bytes,
-  )
-  if !host_ok {
-    return Err(
-      ts_err(
-        @contracts.QuotaExceeded,
-        "HOST_MEMORY_RESERVE_EXCEEDED",
-        "allocation breaches host memory reserve",
-      ),
-    )
-  }
-
-  // 2. Tenant ceilings (bytes, inodes, pinned generations).
-  let (tb_ok, next_t_bytes) = @proofs.admit_memory_growth(
-    t_lim.max_bytes,
-    0L,
-    t_lim.max_bytes,
-    t_use.bytes,
-    delta.bytes,
-  )
-  if !tb_ok {
-    return Err(
-      ts_err(
-        @contracts.QuotaExceeded,
-        "TENANT_BYTE_QUOTA_EXCEEDED",
-        "tenant byte ceiling exceeded for " + tenant_id,
-      ),
-    )
-  }
-  let (ti_ok, next_t_inodes) = @proofs.admit_memory_growth(
-    t_lim.max_inodes,
-    0L,
-    t_lim.max_inodes,
-    t_use.inodes,
-    delta.inodes,
-  )
-  if !ti_ok {
-    return Err(
-      ts_err(
-        @contracts.QuotaExceeded,
-        "TENANT_INODE_QUOTA_EXCEEDED",
-        "tenant inode ceiling exceeded for " + tenant_id,
-      ),
-    )
-  }
-  let (tp_ok, next_t_pinned) = @proofs.admit_memory_growth(
-    t_lim.max_pinned_generations.to_int64(),
-    0L,
-    t_lim.max_pinned_generations.to_int64(),
-    t_use.pinned_generations.to_int64(),
-    delta.pinned_generations.to_int64(),
-  )
-  if !tp_ok {
-    return Err(
-      ts_err(
-        @contracts.QuotaExceeded,
-        "TENANT_PINNED_GEN_QUOTA_EXCEEDED",
-        "tenant pinned-generation ceiling exceeded for " + tenant_id,
-      ),
-    )
-  }
-
-  // 3. Session ceilings (bytes, inodes, pinned generations).
-  let (sb_ok, next_s_bytes) = @proofs.admit_memory_growth(
-    s_lim.max_bytes,
-    0L,
-    s_lim.max_bytes,
-    s_use.bytes,
-    delta.bytes,
-  )
-  if !sb_ok {
-    return Err(
-      ts_err(
-        @contracts.QuotaExceeded,
-        "SESSION_BYTE_QUOTA_EXCEEDED",
-        "session byte ceiling exceeded for " + session_id,
-      ),
-    )
-  }
-  let (si_ok, next_s_inodes) = @proofs.admit_memory_growth(
-    s_lim.max_inodes,
-    0L,
-    s_lim.max_inodes,
-    s_use.inodes,
-    delta.inodes,
-  )
-  if !si_ok {
-    return Err(
-      ts_err(
-        @contracts.QuotaExceeded,
-        "SESSION_INODE_QUOTA_EXCEEDED",
-        "session inode ceiling exceeded for " + session_id,
-      ),
-    )
-  }
-  let (sp_ok, next_s_pinned) = @proofs.admit_memory_growth(
-    s_lim.max_pinned_generations.to_int64(),
-    0L,
-    s_lim.max_pinned_generations.to_int64(),
-    s_use.pinned_generations.to_int64(),
-    delta.pinned_generations.to_int64(),
-  )
-  if !sp_ok {
-    return Err(
-      ts_err(
-        @contracts.QuotaExceeded,
-        "SESSION_PINNED_GEN_QUOTA_EXCEEDED",
-        "session pinned-generation ceiling exceeded for " + session_id,
-      ),
-    )
-  }
-
-  // All dual ceilings passed; commit atomically.
-  self.host_used_bytes = next_host_used
+  self.host_used_bytes = self.host_used_bytes + delta.bytes
   self.tenant_usage.set(tenant_id, {
-    bytes: next_t_bytes,
-    inodes: next_t_inodes,
-    pinned_generations: next_t_pinned.to_int(),
+    bytes: t_use.bytes + delta.bytes,
+    inodes: t_use.inodes + delta.inodes,
+    pinned_generations: t_use.pinned_generations + delta.pinned_generations,
     graph_nodes: t_use.graph_nodes + delta.graph_nodes,
     retrieval_records: t_use.retrieval_records + delta.retrieval_records,
   })
-  if self.session_tenant.get(session_id) is None {
-    self.session_tenant.set(session_id, tenant_id)
-    self.session_limits.set(session_id, s_lim)
-  }
-  self.session_usage.set(session_id, {
-    bytes: next_s_bytes,
-    inodes: next_s_inodes,
-    pinned_generations: next_s_pinned.to_int(),
+  self.session_usage.set(sk, {
+    bytes: s_use.bytes + delta.bytes,
+    inodes: s_use.inodes + delta.inodes,
+    pinned_generations: s_use.pinned_generations + delta.pinned_generations,
     graph_nodes: s_use.graph_nodes + delta.graph_nodes,
     retrieval_records: s_use.retrieval_records + delta.retrieval_records,
   })
@@ -997,7 +1141,7 @@ pub fn QuotaLedger::reserve(
 }
 
 ///|
-/// Releases an active reservation, crediting host, tenant, and session usage.
+/// Releases an active reservation, crediting host, tenant, and `(tenant, session)` usage.
 pub fn QuotaLedger::release(
   self : QuotaLedger,
   reservation_id : String,
@@ -1049,8 +1193,9 @@ pub fn QuotaLedger::release(
       0L
     },
   })
-  let s_use = self.session_usage_of(rec.session_id)
-  self.session_usage.set(rec.session_id, {
+  let sk = session_quota_key(rec.tenant_id, rec.session_id)
+  let s_use = self.session_usage_of(rec.tenant_id, rec.session_id)
+  self.session_usage.set(sk, {
     bytes: if s_use.bytes >= rec.delta.bytes {
       s_use.bytes - rec.delta.bytes
     } else {
@@ -1083,7 +1228,7 @@ pub fn QuotaLedger::release(
 }
 
 ///|
-/// Reconciles actual on-disk / mount tenant usage after restart (`DMT-011`).
+/// Reconciles actual on-disk / mount tenant usage after restart (`DMT-011`, `RB-16`).
 pub fn QuotaLedger::reconcile_tenant_usage(
   self : QuotaLedger,
   tenant_id : String,
@@ -1119,15 +1264,6 @@ pub fn QuotaLedger::reconcile_tenant_usage(
 ///|
 /// Evaluates independent block AND inode 80% cutover per registered tenant
 /// mount (`DMT-011`, `DMT-012`, `DMT-028`).
-///
-/// Uses `@proofs.scratch_cutover` independently on:
-///   1. Tenant mount block usage (`used_bytes / total_bytes >= 80%`),
-///   2. Tenant mount inode usage (`used_inodes / total_inodes >= 80%`),
-///   3. Tenant accounted byte quota (`tenant_usage.bytes / tenant_max_bytes >= 80%`),
-///   4. Tenant accounted inode quota (`tenant_usage.inodes / tenant_max_inodes >= 80%`),
-///   5. Host memory reserve exhaustion.
-///
-/// Tenant A reaching 80% blocks, 80% inodes, or 100% quota affects ONLY Tenant A.
 pub fn QuotaLedger::evaluate_tenant_cutover(
   self : QuotaLedger,
   tenant_id : String,
@@ -1140,7 +1276,6 @@ pub fn QuotaLedger::evaluate_tenant_cutover(
     None => return SsdFallback(SsdOnlyConfigured)
     Some(r) => r
   }
-  // Host-wide memory reserve pressure affects volatile tmpfs admission.
   let host_avail_now = self.host_available_bytes - self.host_used_bytes
   let (host_ok, _) = @proofs.admit_memory_growth(
     host_avail_now,
@@ -1156,15 +1291,12 @@ pub fn QuotaLedger::evaluate_tenant_cutover(
     Err(e) => return SsdFallback(MountMissingOrInvalid(e.code))
     Ok(s) => s
   }
-  // Independent block occupancy cutover on the tenant's registered mount.
   if @proofs.scratch_cutover(snap.total_bytes, snap.used_bytes + extra_bytes) {
     return SsdFallback(BlockOccupancyCutover)
   }
-  // Independent inode occupancy cutover on the tenant's registered mount.
   if @proofs.scratch_cutover(snap.total_inodes, snap.used_inodes + extra_inodes) {
     return SsdFallback(InodeOccupancyCutover)
   }
-  // Tenant-level byte and inode 80% cutover against its own ceiling.
   let t_use = self.tenant_usage_of(tenant_id)
   let eff_max_bytes = match self.tenant_limits.get(tenant_id) {
     Some(lim) => min_i64(lim.max_bytes, reg.max_bytes)

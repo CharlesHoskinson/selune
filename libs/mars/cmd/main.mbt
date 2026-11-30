@@ -2142,6 +2142,8 @@ fn exec_mars_inproc(args : Array[String]) -> (Int, String) {
     "check" => exec_check(args)
     "audit" => exec_audit(args)
     "prove" => exec_prove(args)
+    "prove-receipt" => exec_prove_receipt(args)
+    "verify-proof-receipt" => exec_verify_proof_receipt(args)
     "coverage" => exec_coverage(args)
     "status" => exec_status(args)
     "emit-graph" => exec_emit_graph(args)
@@ -2159,6 +2161,8 @@ fn print_usage() -> Unit {
   println("  mars1 check <file> [--fresh] [--exercise] [--moonprove] [--adapter NAME=PATH] [--gates DIR] [--format json]")
   println("  mars1 audit <file> [--fresh] [--gates DIR] [--format json]")
   println("  mars1 prove <file> [--fresh] [--gates DIR] [--format json]")
+  println("  mars1 prove-receipt --package <pkg_dir> [--prelude default|machine-int] [--output <receipt.json>] [--policy-out <policy.json>] [--target-dir <dir>]")
+  println("  mars1 verify-proof-receipt --receipt <file.json> --policy <policy.json> [--dep-receipt <file.json>]... [--dep-policy <file.json>]... [--format json]")
   println("  mars1 coverage <file> [--fresh] [--audit] [--gates DIR] [--json]")
   println("  mars1 status <file> [--fresh] [--audit] [--gates DIR] [--json]")
   println("  mars1 emit-graph <file> [--fresh] [--audit] [--gates DIR] [-o <out>]")
@@ -2177,7 +2181,17 @@ fn main {
     @env.exit(2)
   }
   match args[1] {
-    "check" | "audit" | "prove" | "coverage" | "status" | "emit-graph" | "emit-lean" | "diff" | "apply" => {
+    "check"
+    | "audit"
+    | "prove"
+    | "prove-receipt"
+    | "verify-proof-receipt"
+    | "coverage"
+    | "status"
+    | "emit-graph"
+    | "emit-lean"
+    | "diff"
+    | "apply" => {
       let (code, out) = exec_mars_inproc(args)
       if out.length() > 0 {
         println(out)

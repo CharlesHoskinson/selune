@@ -1,8 +1,16 @@
 ///|
-/// Dreamscape v0.2.0 -> v0.3.0 shadow migration engine, crash-injectable
-/// durable tree store, atomic authority format cutover marker, post-cutover
-/// legacy HMAC/lease rejection, unqualified-ID compatibility resolution, and
-/// post-migration named-tenant bootstrap isolation (`DMT-021`, `DMT-029`).
+/// Dreamscape v0.2.0 -> v0.3.0 deterministic shadow migration & crash-injection
+/// model (`DMT-021`, `DMT-029`).
+///
+/// NOTE (`RB-02`): `DurableTreeStore` and `MigrationEngine` are the
+/// deterministic unit-test & multi-boundary crash-simulation model. The
+/// production on-disk POSIX filesystem migration and cutover path consumed by
+/// `libs/ramdisk/cmd/` lives in `fs_cutover.mbt` (`execute_filesystem_shadow_cutover`,
+/// `read_active_format_mode_from_disk`, `read_active_format_mode_from_disk_strict`,
+/// `is_v030_cutover_active_on_disk`, `enforce_post_cutover_legacy_guard_on_disk`).
+/// Both paths verify X.509 credentials strictly via `@pki.VerifierTrustContext::verify_chain`
+/// and real RFC 8032 PureEdDSA PoP (`@pki.ed25519_verify_strict`) — zero caller
+/// trust Booleans are accepted.
 
 ///|
 #derive(Eq, Debug)
@@ -222,24 +230,97 @@ pub(all) struct OwnerCrossTenantMigrationApproval {
 }
 
 ///|
+/// Server-side v0.3.0 freshness lease record bound to `(tenant, workspace,
+/// cert_sha256_hex)` and evaluated strictly server-side (never caller Booleans).
+#derive(Eq, Debug)
+pub(all) struct ActiveV030Lease {
+  lease_id : String
+  tenant_id : String
+  workspace_id : String
+  cert_sha256_hex : String
+  expires_ms : Int64
+  max_turns : Int
+  mut used_turns : Int
+  mut fenced : Bool
+}
+
+///|
+/// Build canonical request PoP payload binding `(tenant_id, workspace_id, action,
+/// request_nonce)` signed under `@pki.DOMAIN_REQUEST_V1`.
+pub fn canonical_mutation_pop_payload(
+  tenant_id : String,
+  workspace_id : String,
+  action : String,
+  request_nonce : String,
+) -> Bytes {
+  str_to_utf8(
+    "dreamscape.mutation.v030|" +
+    len_prefixed(tenant_id) +
+    "|" +
+    len_prefixed(workspace_id) +
+    "|" +
+    len_prefixed(action) +
+    "|" +
+    len_prefixed(request_nonce),
+  )
+}
+
+///|
+/// Sign a canonical mutation PoP payload with the session leaf's real Ed25519
+/// seed over `@pki.DOMAIN_REQUEST_V1`, returning `(pop_payload, pop_signature)`.
+pub fn sign_mutation_pop_with_seed(
+  leaf_seed : Bytes,
+  tenant_id : String,
+  workspace_id : String,
+  action : String,
+  request_nonce : String,
+) -> Result[(Bytes, Bytes), MigrationError] {
+  let payload = canonical_mutation_pop_payload(
+    tenant_id, workspace_id, action, request_nonce,
+  )
+  let preimage = match
+    @pki.build_domain_preimage(@pki.DOMAIN_REQUEST_V1, payload) {
+    Ok(p) => p
+    Err(e) => return Err(pki_err_to_migration(e))
+  }
+  match @pki.ed25519_sign(leaf_seed, preimage) {
+    Ok(sig) => Ok((payload, sig))
+    Err(e) => Err(pki_err_to_migration(e))
+  }
+}
+
+///|
+pub fn bytes_has_prefix(haystack : Bytes, prefix : Bytes) -> Bool {
+  if prefix.length() > haystack.length() {
+    return false
+  }
+  for i = 0; i < prefix.length(); i = i + 1 {
+    if haystack[i] != prefix[i] {
+      return false
+    }
+  }
+  true
+}
+
+///|
 #derive(Eq, Debug)
 pub(all) enum MutationCredential {
   LegacyHmacOwnerAck(String, String, String) // nonce, signature_hex, action_label
   LegacyV02Lease(String, String, String) // lease_id, workspace_id, hmac_hex
   LegacyHmacAndLease(String, String, String, String) // nonce, hmac_sig, lease_id, lease_hmac
-  X509SessionLeaf(
-    @contracts.CertScope,
-    String, // cert_fingerprint_hex
-    Bool, // pop_verified
-    String?, // active_lease_id
-    Bool, // lease_fresh
-    Bool, // revoked
-  )
+  /// Cryptographically verified X.509 v3 DER chain + real PureEdDSA PoP (`RB-02`):
+  ///   - `chain_ders`: ordered DER chain `[leaf, ..., pinned_master]` verified
+  ///     via `@pki.VerifierTrustContext::verify_chain`.
+  ///   - `pop_payload`: canonical request bytes binding `(tenant, workspace, action)`.
+  ///   - `pop_signature`: 64-byte PureEdDSA signature verified via `@pki.ed25519_verify_strict`.
+  ///   - `active_lease_id`: opaque lease ID verified server-side against `ActiveV030Lease`.
+  X509VerifiedLeaf(Array[Bytes], Bytes, Bytes, String?)
 }
 
 ///|
-/// Crash-injectable durable file store faithfully modeling un-fsynced temp
-/// buffers vs fsynced files and an atomic rename cutover pointer.
+/// Deterministic in-memory crash-injectable store modeling un-fsynced temp
+/// buffers vs fsynced files and an atomic rename cutover pointer for unit tests
+/// (`RB-02`: production POSIX disk I/O lives in `fs_cutover.mbt`).
 pub struct DurableTreeStore {
   priv pending_unfsynced : Map[String, String]
   priv durable_files : Map[String, String]
@@ -655,17 +736,19 @@ fn revalidate_private_mount(
 ///|
 fn default_tenant_limits() -> @contracts.TenantLimits {
   {
-    max_bytes: 67108864L,
-    max_inodes: 4096L,
+    max_bytes: 67_108_864L,
+    max_inodes: 4_096L,
     max_pinned_generations: 16,
-    max_lease_turns: 30,
-    max_lease_tokens: 64000L,
-    max_lease_ttl_ms: 1800000L,
+    max_lease_turns: 50,
+    max_lease_tokens: 200_000L,
+    max_lease_ttl_ms: 1_800_000L,
   }
 }
 
 ///|
-/// Stateful Dreamscape v0.2.0 -> v0.3.0 Migration & Cutover Engine.
+/// Deterministic unit-test & crash-injection Dreamscape v0.2.0 -> v0.3.0
+/// Migration & Cutover Engine (`RB-02`: real POSIX on-disk cutover lives in
+/// `fs_cutover.mbt`).
 pub struct MigrationEngine {
   instance_id_hex : String
   store : DurableTreeStore
@@ -679,6 +762,9 @@ pub struct MigrationEngine {
   priv tenants : Map[String, TenantNamespaceState]
   priv default_issuer_vault_handle : String
   priv default_issuer_public_key_hex : String
+  priv mut verifier_ctx : @pki.VerifierTrustContext?
+  priv revoked_cert_sha256 : Map[String, Bool]
+  priv v030_leases : Map[String, ActiveV030Lease]
 }
 
 ///|
@@ -725,7 +811,29 @@ pub fn MigrationEngine::new(
     tenants: Map([]),
     default_issuer_vault_handle,
     default_issuer_public_key_hex,
+    verifier_ctx: None,
+    revoked_cert_sha256: Map([]),
+    v030_leases: Map([]),
   })
+}
+
+///|
+/// Attach a public-only pinned `@pki.VerifierTrustContext` used by
+/// `admit_mutation` to cryptographically verify X.509 chains and PureEdDSA PoP.
+pub fn MigrationEngine::attach_verifier_context(
+  self : MigrationEngine,
+  ctx : @pki.VerifierTrustContext,
+) -> Unit {
+  self.verifier_ctx = Some(ctx)
+}
+
+///|
+/// Durably revoke a certificate SHA-256 server-side inside the migration engine.
+pub fn MigrationEngine::revoke_cert(
+  self : MigrationEngine,
+  cert_sha256_hex : String,
+) -> Unit {
+  self.revoked_cert_sha256.set(cert_sha256_hex, true)
 }
 
 ///|
@@ -1875,19 +1983,43 @@ pub fn MigrationEngine::resolve_workspace_scope(
 }
 
 ///|
-/// Register a fresh v0.3.0 lease in a tenant's broker (used for valid X.509
-/// post-cutover mutation tests).
-pub fn MigrationEngine::register_v030_lease(
+/// Register a fresh server-side v0.3.0 lease bound to `(tenant, workspace,
+/// cert_sha256_hex, expires_ms, max_turns)` (`DMT-016`, `RB-02`).
+pub fn MigrationEngine::register_v030_lease_bound(
   self : MigrationEngine,
   tenant_id : String,
+  workspace_id : String,
+  cert_sha256_hex : String,
   lease_id : String,
+  expires_ms : Int64,
+  max_turns : Int,
 ) -> Result[Unit, MigrationError] {
   if self.mode != V030Active {
     return Err(err_runtime("V030_NOT_ACTIVE", "v0.3.0 is not active."))
   }
+  if !is_valid_sha256_hex(cert_sha256_hex) ||
+    lease_id.length() == 0 ||
+    max_turns <= 0 {
+    return Err(
+      err_invalid(
+        "INVALID_LEASE_BINDING",
+        "Bound v0.3.0 lease requires valid cert SHA-256, lease ID, and positive max_turns.",
+      ),
+    )
+  }
   match self.tenants.get(tenant_id) {
     Some(t) => {
       t.broker.active_lease_ids.push(lease_id)
+      self.v030_leases.set(lease_id, {
+        lease_id,
+        tenant_id,
+        workspace_id,
+        cert_sha256_hex,
+        expires_ms,
+        max_turns,
+        used_turns: 0,
+        fenced: false,
+      })
       Ok(())
     }
     None =>
@@ -1896,20 +2028,19 @@ pub fn MigrationEngine::register_v030_lease(
 }
 
 ///|
-fn lease_registered_in_broker(
-  broker : TenantBrokerState,
+/// Fence (invalidate) an active server-side v0.3.0 lease (`DMT-017`).
+pub fn MigrationEngine::fence_v030_lease(
+  self : MigrationEngine,
   lease_id : String,
-) -> Bool {
-  for id in broker.active_lease_ids {
-    if constant_time_eq_str(id, lease_id) {
-      return true
-    }
+) -> Unit {
+  match self.v030_leases.get(lease_id) {
+    Some(l) => l.fenced = true
+    None => ()
   }
-  false
 }
 
 ///|
-/// Post-cutover mutation admission gate (`DMT-018`, `DMT-021`).
+/// Post-cutover mutation admission gate (`DMT-018`, `DMT-021`, `RB-02`).
 ///
 /// - Rejects legacy HMAC `--owner-ack` with `AuthorizationDenied` (exit 3) and
 ///   zero durable effects.
@@ -1917,8 +2048,12 @@ fn lease_registered_in_broker(
 ///   zero durable effects.
 /// - When both legacy HMAC and legacy lease fail simultaneously, returns exit 3
 ///   (`AuthorizationDenied`) per `DMT-018` precedence.
-/// - Admits only non-revoked, PoP-verified, in-scope, capability-authorized
-///   X.509 session leaves (with fresh v0.3.0 lease when `lease_required`).
+/// - For `X509VerifiedLeaf`: cryptographically verifies the full X.509 v3 DER
+///   chain via `@pki.VerifierTrustContext::verify_chain`, checks server-side
+///   revocation, verifies real RFC 8032 PureEdDSA PoP over `@pki.DOMAIN_REQUEST_V1`
+///   bound to `(tenant, workspace, action)`, checks per-rule target-scoped
+///   capability attenuation, and verifies the bound server-side `ActiveV030Lease`.
+///   ZERO caller-supplied trust Booleans are accepted.
 pub fn MigrationEngine::admit_mutation(
   self : MigrationEngine,
   credential : MutationCredential,
@@ -2023,51 +2158,169 @@ pub fn MigrationEngine::admit_mutation(
         ),
       )
     }
-    X509SessionLeaf(
-      scope,
-      cert_fp_hex,
-      pop_verified,
-      active_lease_id,
-      lease_fresh,
-      revoked
-    ) => {
-      // Step 1: Admission / X.509 authorization checks (exit 3 on failure).
-      let auth_ok = !revoked &&
-        pop_verified &&
-        scope.role == @contracts.CertRole::SessionLeaf &&
-        constant_time_eq_str(scope.instance_id_hex, self.instance_id_hex) &&
-        scope.tenant_id == tenant_id &&
-        is_valid_sha256_hex(cert_fp_hex) &&
-        now_ms >= scope.not_before_ms &&
-        now_ms < scope.not_after_ms &&
-        (scope.capability_mask & required_cap) == required_cap &&
-        @contracts.TenantLimits::attenuates_within(
-          scope.limits,
-          tenant_state.limits,
-        )
-      if !auth_ok {
+    X509VerifiedLeaf(chain_ders, pop_payload, pop_signature, active_lease_id) => {
+      // Step 1: Real X.509 v3 DER chain verification against pinned Master anchor (exit 3 on failure).
+      let vctx = match self.verifier_ctx {
+        Some(v) => v
+        None =>
+          return Err(
+            err_runtime(
+              "VERIFIER_CONTEXT_NOT_CONFIGURED",
+              "Pinned VerifierTrustContext must be attached before admitting X.509 mutations.",
+            ),
+          )
+      }
+      let verified = match
+        vctx.verify_chain(
+          chain_ders,
+          now_ms / 1000L,
+          expected_target_role=Some(@pki.PkiRole::Session),
+        ) {
+        Ok(v) => v
+        Err(e) => {
+          let me = pki_err_to_migration(e)
+          let _ = self.audit.emit(
+            tenant_id,
+            workspace_id,
+            self.trust_epoch,
+            ws_state.parity.k15_holder_epoch,
+            0L,
+            "admit.denied.x509_chain",
+            action + "|" + me.code,
+            me.exit_code(),
+          )
+          return Err(me)
+        }
+      }
+      let cert_fp_hex = verified.leaf.der_sha256_hex
+
+      // Step 2: Server-side revocation check (never caller Boolean!).
+      if self.revoked_cert_sha256.get(cert_fp_hex) is Some(true) {
         let _ = self.audit.emit(
           tenant_id,
           workspace_id,
           self.trust_epoch,
           ws_state.parity.k15_holder_epoch,
-          0L,
-          "admit.denied.x509",
+          1L,
+          "admit.denied.x509_revoked",
           action + "|" + cert_fp_hex,
           @contracts.DenialCode::AuthorizationDenied.exit_code(),
         )
         return Err(
           err_auth(
             "X509_ADMISSION_DENIED",
-            "X.509 session leaf failed role, instance, tenant, PoP, revocation, validity, capability, or limit check.",
+            "Presenting X.509 session leaf is revoked.",
           ),
         )
       }
-      // Step 2: Lease freshness check (exit 5 on failure).
+
+      // Step 3: Cryptographic PureEdDSA PoP verification over DOMAIN_REQUEST_V1 bound to concrete target!
+      let expected_prefix = str_to_utf8(
+        "dreamscape.mutation.v030|" +
+        len_prefixed(tenant_id) +
+        "|" +
+        len_prefixed(workspace_id) +
+        "|" +
+        len_prefixed(action) +
+        "|",
+      )
+      if !bytes_has_prefix(pop_payload, expected_prefix) {
+        let _ = self.audit.emit(
+          tenant_id,
+          workspace_id,
+          self.trust_epoch,
+          ws_state.parity.k15_holder_epoch,
+          0L,
+          "admit.denied.x509_pop_target",
+          action + "|" + cert_fp_hex,
+          @contracts.DenialCode::AuthorizationDenied.exit_code(),
+        )
+        return Err(
+          err_auth(
+            "X509_ADMISSION_DENIED",
+            "Signed PoP payload does not bind concrete (tenant, workspace, action).",
+          ),
+        )
+      }
+      let preimage = match
+        @pki.build_domain_preimage(@pki.DOMAIN_REQUEST_V1, pop_payload) {
+        Ok(p) => p
+        Err(e) => return Err(pki_err_to_migration(e))
+      }
+      match
+        @pki.ed25519_verify_strict(
+          verified.leaf.public_key,
+          preimage,
+          pop_signature,
+        ) {
+        Ok(_) => ()
+        Err(_) => {
+          let _ = self.audit.emit(
+            tenant_id,
+            workspace_id,
+            self.trust_epoch,
+            ws_state.parity.k15_holder_epoch,
+            0L,
+            "admit.denied.x509_pop_sig",
+            action + "|" + cert_fp_hex,
+            @contracts.DenialCode::AuthorizationDenied.exit_code(),
+          )
+          return Err(
+            err_auth(
+              "X509_ADMISSION_DENIED",
+              "PureEdDSA request proof-of-possession signature failed strict verification.",
+            ),
+          )
+        }
+      }
+
+      // Step 4: Chain-derived per-rule target-scoped capability, instance, tenant, and limit checks!
+      let scope = verified.to_contract_scope_for_target(
+        tenant_id,
+        Some(workspace_id),
+        @pki.ResourceKind::Workspace,
+      )
+      let scope_ok = scope.role == @contracts.CertRole::SessionLeaf &&
+        constant_time_eq_str(scope.instance_id_hex, self.instance_id_hex) &&
+        scope.tenant_id == tenant_id &&
+        (scope.capability_mask & required_cap) == required_cap &&
+        @contracts.TenantLimits::attenuates_within(
+          scope.limits,
+          tenant_state.limits,
+        )
+      if !scope_ok {
+        let _ = self.audit.emit(
+          tenant_id,
+          workspace_id,
+          self.trust_epoch,
+          ws_state.parity.k15_holder_epoch,
+          0L,
+          "admit.denied.x509_scope",
+          action + "|" + cert_fp_hex,
+          @contracts.DenialCode::AuthorizationDenied.exit_code(),
+        )
+        return Err(
+          err_auth(
+            "X509_ADMISSION_DENIED",
+            "Verified X.509 chain failed instance, tenant, target capability, or quota ceiling check.",
+          ),
+        )
+      }
+
+      // Step 5: Server-side bound lease freshness check (exit 5 on failure, AFTER auth per DMT-018).
       if lease_required {
         let lease_ok = match active_lease_id {
           Some(lid) =>
-            lease_fresh && lease_registered_in_broker(tenant_state.broker, lid)
+            match self.v030_leases.get(lid) {
+              Some(lease) =>
+                !lease.fenced &&
+                lease.tenant_id == tenant_id &&
+                lease.workspace_id == workspace_id &&
+                constant_time_eq_str(lease.cert_sha256_hex, cert_fp_hex) &&
+                now_ms < lease.expires_ms &&
+                lease.used_turns < lease.max_turns
+              None => false
+            }
           None => false
         }
         if !lease_ok {
@@ -2084,9 +2337,17 @@ pub fn MigrationEngine::admit_mutation(
           return Err(
             err_lease(
               "V030_LEASE_FRESHNESS_DENIED",
-              "Fresh v0.3.0 tenant-broker lease required for mutation.",
+              "Fresh server-side certificate-bound v0.3.0 lease required for mutation.",
             ),
           )
+        }
+        match active_lease_id {
+          Some(lid) =>
+            match self.v030_leases.get(lid) {
+              Some(lease) => lease.used_turns = lease.used_turns + 1
+              None => ()
+            }
+          None => ()
         }
       }
       self.post_cutover_write_count = self.post_cutover_write_count + 1L

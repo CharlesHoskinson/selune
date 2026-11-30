@@ -164,6 +164,14 @@ test "crypto_primitives: RFC 8032 Ed25519 Section 7.1 vectors and strict malleab
     carry = sum >> 8
   }
   assert_false(ed25519_verify(pub1, b"", malleable))
+
+  // Small-order R or A (identity point 0x01, 0x00*31) MUST fail strict verification
+  let identity_pt = FixedArray::make(32, b'\x00')
+  identity_pt[0] = b'\x01'
+  let small_order_sig = FixedArray::make(64, b'\x00')
+  small_order_sig[0] = b'\x01'
+  assert_false(ed25519_verify(identity_pt, b"", small_order_sig))
+  assert_false(ed25519_verify(pub1, b"", small_order_sig))
 }
 
 ///|

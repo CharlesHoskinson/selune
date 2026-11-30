@@ -1,6 +1,7 @@
 pkgtype(kind: "executable")
 
 import {
+  "hoskinson/agentic_mars/src" @receipts,
   "hoskinson/agentic_mars/src/syntax",
   "hoskinson/agentic_mars/src/checker",
   "hoskinson/agentic_mars/src/emit",
@@ -16,9 +17,11 @@ options(
   targets: {
     "main.mbt": [ "native", "wasm", "js" ],
     "backends.mbt": [ "native", "wasm", "js" ],
+    "proof_receipt_cli.mbt": [ "native", "wasm", "js" ],
     "verify_checklist.mbt": [ "native", "wasm", "js" ],
     "selftest.mbt": [ "native", "wasm", "js" ],
     "verify_native_wbtest.mbt": [ "native" ],
+    "proof_receipt_cli_wbtest.mbt": [ "native" ],
     "proc_native.mbt": [ "native" ],
     "proc_nonnative.mbt": [ "wasm", "js", "wasm-gc" ],
   },

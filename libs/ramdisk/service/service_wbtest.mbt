@@ -412,6 +412,24 @@ fn sign_req(body : RequestBody, seed : Bytes) -> SignedEnvelope {
   }
 }
 
+///|
+fn wb_add_ed25519_order_l(s : Bytes) -> Bytes {
+  let l_le : FixedArray[Int] = [
+    0xed, 0xd3, 0xf5, 0x5c, 0x1a, 0x63, 0x12, 0x58,
+    0xd6, 0x9c, 0xf7, 0xa2, 0xde, 0xf9, 0xde, 0x14,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10,
+  ]
+  let out : FixedArray[Byte] = FixedArray::make(32, b'\x00')
+  let mut carry = 0
+  for i = 0; i < 32; i = i + 1 {
+    let sum = s[i].to_int() + l_le[i] + carry
+    out[i] = (sum & 0xFF).to_byte()
+    carry = sum >> 8
+  }
+  Bytes::makei(32, fn(i) { out[i] })
+}
+
 // ============================================================================
 // Test 1: NIST SHA-256/SHA-512 & RFC 8032 PureEdDSA Vectors + Strict Rejection
 // ============================================================================
@@ -491,12 +509,11 @@ test "crypto: SHA-256, SHA-512, RFC 8032 PureEdDSA vectors and strict canonical 
   assert_false(ed25519_verify_strict(kp2.public_key, b"\x72", bad_sig))
 
   // Negative 2: malleable scalar S' = S + L (S >= L) rejected!
-  let s_orig = ed_le_bytes_to_bigint(slice_bytes(sig2, 32, 32))
-  let s_malleable = ed_bigint_to_le32(s_orig + ed_l)
+  let s_malleable = wb_add_ed25519_order_l(slice_bytes(sig2, 32, 32))
   let mal_sig = concat_bytes([slice_bytes(sig2, 0, 32), s_malleable])
   assert_false(ed25519_verify_strict(kp2.public_key, b"\x72", mal_sig))
 
-  // Negative 3: small-order identity public key rejected!
+  // Negative 3: small-order identity public key A rejected!
   let identity_pub = match
     hex_to_bytes(
       "0100000000000000000000000000000000000000000000000000000000000000",
@@ -506,7 +523,11 @@ test "crypto: SHA-256, SHA-512, RFC 8032 PureEdDSA vectors and strict canonical 
   }
   assert_false(ed25519_verify_strict(identity_pub, b"\x72", sig2))
 
-  // Negative 4: non-canonical public key encoding (y = 2^255 - 1 >= p) rejected!
+  // Negative 4: small-order signature point R rejected identically to @pki (Note 8)!
+  let small_r_sig = concat_bytes([identity_pub, slice_bytes(sig2, 32, 32)])
+  assert_false(ed25519_verify_strict(kp2.public_key, b"\x72", small_r_sig))
+
+  // Negative 5: non-canonical public key encoding (y = 2^255 - 1 >= p) rejected!
   let noncanon_pub = match
     hex_to_bytes(
       "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
@@ -2641,7 +2662,17 @@ test "DMT-024: certified holder transfer (old holder & CA override), fencing pen
     ProviderReservationStatus::Reserved,
   )
   // Muse tries to recover BEFORE fresh recall (using pre-transfer lease) -> DENIED exit 5!
-  let rec_args = make_canonical_args("recover-res-001")
+  // RB-05: canonical args_cbor explicitly binds BOTH reservation_id AND stored intent_digest_hex!
+  let rec_args = match
+    cbor_encode(
+      CborValue::CArray([
+        CborValue::CText("res-codex-sign-001"),
+        CborValue::CText(staged_old_write.intent_digest_hex),
+      ]),
+    ) {
+    Ok(b) => b
+    Err(e) => abort(e)
+  }
   let ch_rec1 = issue_conn_challenge(
     f.svc,
     f.peer,

@@ -1460,7 +1460,9 @@ pub(all) struct VerifiedChain {
 }
 
 ///|
-/// Project a `VerifiedChain` to the frozen `@authority_contracts.CertScope` contract.
+/// Project a `VerifiedChain` to the frozen `@authority_contracts.CertScope` contract (`RB-04`).
+/// Uses `cap_safe_scope_mask` (single-rule or full-namespace intersection; NEVER unions masks
+/// across unrelated workspaces). For concrete target projection use `to_contract_scope_for_target`.
 pub fn VerifiedChain::to_contract_scope(
   self : VerifiedChain,
   is_coordinator? : Bool = false,
@@ -1472,19 +1474,114 @@ pub fn VerifiedChain::to_contract_scope(
   }
   let ns_str = match cap.namespace_str {
     Some(ns) => ns
-    None => ""
+    None =>
+      if tenant_str.length() > 0 {
+        @authority_contracts.canonical_tenant_namespace(tenant_str, None)
+      } else {
+        ""
+      }
   }
   let plen = match self.leaf.path_len {
     Some(p) => p
     None => -1
   }
+  let inst_hex = bytes_to_hex(cap.instance_id)
+  let safe_inst_hex = if inst_hex.length() ==
+    @authority_contracts.INSTANCE_ID_HEX_LEN {
+    inst_hex
+  } else {
+    ""
+  }
   {
-    instance_id_hex: bytes_to_hex(cap.instance_id),
+    instance_id_hex: safe_inst_hex,
     tenant_id: tenant_str,
     namespace_prefix: ns_str,
     role: cap.role.to_contract_role(is_coordinator~),
     path_len: plen,
-    capability_mask: pki_mask_to_contract_mask(cap_union_mask(cap)),
+    capability_mask: pki_mask_to_contract_mask(cap_safe_scope_mask(cap)),
+    limits: self.effective_quotas.to_tenant_limits(),
+    not_before_ms: self.effective_not_before_s * 1000L,
+    not_after_ms: self.effective_not_after_s * 1000L,
+  }
+}
+
+///|
+/// Authorize one concrete PKI operation bit on one concrete `(tenant, workspace, kind, resource_id)`
+/// across EVERY certificate in the verified chain (`RB-04`).
+pub fn VerifiedChain::authorizes_concrete(
+  self : VerifiedChain,
+  tenant : String,
+  workspace : String?,
+  kind : ResourceKind,
+  resource_id : String?,
+  required_bit : UInt64,
+) -> Bool {
+  if self.chain.length() == 0 {
+    return false
+  }
+  for cert in self.chain {
+    if !cap_authorizes_concrete(
+      cert.capabilities,
+      tenant,
+      workspace,
+      kind,
+      resource_id,
+      required_bit,
+    ) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+/// Project a `VerifiedChain` to `@authority_contracts.CertScope` for ONE concrete target
+/// `(tenant, workspace, kind, resource_id)` using per-rule intersection across the full chain (`RB-04`).
+pub fn VerifiedChain::to_contract_scope_for_target(
+  self : VerifiedChain,
+  tenant : String,
+  workspace : String?,
+  kind : ResourceKind,
+  resource_id? : String? = None,
+  is_coordinator? : Bool = false,
+) -> @authority_contracts.CertScope {
+  let cap = self.leaf.capabilities
+  let plen = match self.leaf.path_len {
+    Some(p) => p
+    None => -1
+  }
+  let mut eff_pki_mask = VALID_PKI_CAP_MASK
+  if self.chain.length() == 0 {
+    eff_pki_mask = 0UL
+  } else {
+    for cert in self.chain {
+      let m = cap_effective_mask_for_target(
+        cert.capabilities,
+        tenant,
+        workspace,
+        kind,
+        resource_id,
+      )
+      eff_pki_mask = eff_pki_mask & m
+    }
+  }
+  let ns_prefix = @authority_contracts.canonical_tenant_namespace(
+    tenant, workspace,
+  )
+  let inst_hex = bytes_to_hex(cap.instance_id)
+  let safe_inst_hex = if inst_hex.length() ==
+    @authority_contracts.INSTANCE_ID_HEX_LEN {
+    inst_hex
+  } else {
+    ""
+  }
+  {
+    instance_id_hex: safe_inst_hex,
+    tenant_id: tenant,
+    namespace_prefix: ns_prefix,
+    role: cap.role.to_contract_role(is_coordinator~),
+    path_len: plen,
+    capability_mask: pki_mask_to_contract_mask(eff_pki_mask),
     limits: self.effective_quotas.to_tenant_limits(),
     not_before_ms: self.effective_not_before_s * 1000L,
     not_after_ms: self.effective_not_after_s * 1000L,

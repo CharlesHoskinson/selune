@@ -275,12 +275,40 @@ pub fn concat_bytes(parts : Array[Bytes]) -> Bytes {
 
 ///|
 /// Slice `Bytes` from `[start, start + len)` returning a newly owned `Bytes`.
+/// Validates bounds safely without integer wraparound (never allocates negative or OOB length).
 pub fn slice_bytes(data : Bytes, start : Int, len : Int) -> Bytes {
+  let n = data.length()
+  if start < 0 || len <= 0 || start > n || len > n - start {
+    return Bytes::from_array([])
+  }
   let out : FixedArray[Byte] = FixedArray::make(len, b'\x00')
   for i = 0; i < len; i = i + 1 {
     out[i] = data[start + i]
   }
   Bytes::from_array(out)
+}
+
+///|
+/// Checked slice returning `Err(PkiError::DerMalformed)` when `[start, start + len)` is out of bounds.
+pub fn checked_slice_bytes(
+  data : Bytes,
+  start : Int,
+  len : Int,
+) -> Result[Bytes, PkiError] {
+  let n = data.length()
+  if start < 0 || len < 0 || start > n || len > n - start {
+    return Err(
+      PkiError::DerMalformed("byte slice out of bounds or negative length"),
+    )
+  }
+  if len == 0 {
+    return Ok(Bytes::from_array([]))
+  }
+  let out : FixedArray[Byte] = FixedArray::make(len, b'\x00')
+  for i = 0; i < len; i = i + 1 {
+    out[i] = data[start + i]
+  }
+  Ok(Bytes::from_array(out))
 }
 
 ///|

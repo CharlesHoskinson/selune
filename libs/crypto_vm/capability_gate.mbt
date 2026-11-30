@@ -422,20 +422,25 @@ fn find_manifest(
 }
 
 ///|
-fn is_allowed_pure_package(
+fn is_allowlisted_stdlib_package(
   mod_name : String,
-  manifests : Array[PackageManifest],
   policy : ConsensusCapabilityPolicy,
 ) -> Bool {
   for prefix in policy.allowed_package_prefixes {
-    if str_starts_with(mod_name, prefix) {
+    if mod_name == prefix {
+      return true
+    }
+    if prefix.length() > 0 &&
+      prefix.code_unit_at(prefix.length() - 1).to_int() == 47 {
+      // trailing '/'
+      if str_starts_with(mod_name, prefix) {
+        return true
+      }
+    } else if str_starts_with(mod_name, prefix + "/") {
       return true
     }
   }
-  match find_manifest(manifests, mod_name) {
-    Some(_) => true
-    None => false
-  }
+  false
 }
 
 ///|
@@ -459,9 +464,11 @@ fn clone_path_with(path : Array[String], next : String) -> Array[String] {
 }
 
 ///|
-/// Validates a consensus package and its ENTIRE transitive dependency graph (`SCR-007`).
-/// Rejects every undeclared runtime capability (direct or transitive), native/JS FFI stub,
-/// non-allowlisted import, missing dependency, and non-compliant attached Wasm artifact.
+/// Validates a consensus package and its ENTIRE transitive dependency graph (`SCR-007`),
+/// traversing BOTH `moon.mod` dependencies AND `moon.pkg` package imports (including
+/// same-module sibling packages). Rejects every undeclared runtime capability (direct or
+/// transitive), native/JS FFI stub, unvisited/missing non-allowlisted import, and
+/// non-compliant attached Wasm artifact.
 pub fn validate_package_graph(
   root_package_id : String,
   manifests : Array[PackageManifest],
@@ -499,7 +506,11 @@ pub fn validate_package_graph(
     Some(_) => ()
   }
 
-  let visited : Array[String] = []
+  let seen_nodes : Array[String] = []
+  let visited_manifests : Array[String] = []
+  let required_import_edges : Array[
+    (String, Array[String], String, ImportMechanism, String),
+  ] = []
   let violations : Array[CapabilityViolation] = []
   let wasm_digests : Array[@ct.Digest32] = []
   let mut primary_wasm_err : @ct.ProtocolErrorCode? = None
@@ -511,10 +522,10 @@ pub fn validate_package_graph(
 
   while stack.length() > 0 {
     let (pkg_id, path) = stack.pop().unwrap()
-    if array_contains_string(visited, pkg_id) {
+    if array_contains_string(seen_nodes, pkg_id) {
       continue
     }
-    visited.push(pkg_id)
+    seen_nodes.push(pkg_id)
 
     let pkg = match find_manifest(manifests, pkg_id) {
       Some(m) => m
@@ -539,6 +550,7 @@ pub fn validate_package_graph(
         continue
       }
     }
+    visited_manifests.push(pkg_id)
 
     // 1. Explicit declared ambient capabilities
     for cap in pkg.declared_capabilities {
@@ -580,7 +592,10 @@ pub fn validate_package_graph(
       })
     }
 
-    // 4. All declared imports
+    // Collect all outgoing graph edges (both `moon.pkg` imports AND `moon.mod` dependencies)
+    let outgoing_edges : Array[String] = []
+
+    // 4. All declared imports (traverse same-module sibling and cross-module imports as graph edges!)
     for imp in pkg.imports {
       let eff_mech = if path.length() > 1 &&
         imp.mechanism == ImportMechanism::DirectPackageImport {
@@ -624,15 +639,36 @@ pub fn validate_package_graph(
                   })
               }
             }
-          } else if !is_allowed_pure_package(imp.module_name, manifests, policy) {
-            violations.push({
-              package_id: pkg_id,
-              dependency_path: path,
-              capability: CapabilityKind::UnknownImport,
-              mechanism: eff_mech,
-              subject: subj,
-              detail: "undeclared external package import outside consensus allowlist",
-            })
+          } else {
+            match find_manifest(manifests, imp.module_name) {
+              Some(_) => {
+                // Always traverse provided manifest (including same-module sibling packages!)
+                if !array_contains_string(outgoing_edges, imp.module_name) {
+                  outgoing_edges.push(imp.module_name)
+                }
+                required_import_edges.push(
+                  (
+                    pkg_id,
+                    clone_path_with(path, imp.module_name),
+                    imp.module_name,
+                    eff_mech,
+                    subj,
+                  ),
+                )
+              }
+              None =>
+                if !is_allowlisted_stdlib_package(imp.module_name, policy) {
+                  violations.push({
+                    package_id: pkg_id,
+                    dependency_path: clone_path_with(path, imp.module_name),
+                    capability: CapabilityKind::UnknownImport,
+                    mechanism: eff_mech,
+                    subject: subj,
+                    detail: "imported package manifest not found and outside consensus allowlist: " +
+                    imp.module_name,
+                  })
+                }
+            }
           }
       }
     }
@@ -642,7 +678,7 @@ pub fn validate_package_graph(
       None => ()
       Some(wasm_bytes) =>
         match validate_wasm_module(wasm_bytes, policy.vm_policy) {
-          Ok(validated) => wasm_digests.push(validated.module_digest)
+          Ok(validated) => wasm_digests.push(validated.module_digest())
           Err(rej) => {
             if primary_wasm_err is None {
               primary_wasm_err = Some(rej.error_code)
@@ -672,12 +708,8 @@ pub fn validate_package_graph(
         }
     }
 
-    // 6. Enqueue transitive dependencies in deterministic reverse-lex order (so stack pops lex-first)
-    let sorted_deps = sort_strings_lex(pkg.dependencies)
-    let mut i = sorted_deps.length() - 1
-    while i >= 0 {
-      let dep_id = sorted_deps[i]
-      // Even if dep_id is an allowlisted stdlib prefix, check ambient classification!
+    // 6. Combine `moon.mod` dependencies with `moon.pkg` import edges and enqueue in deterministic lex order
+    for dep_id in pkg.dependencies {
       match classify_ambient_capability(dep_id, "*") {
         Some(cap) =>
           violations.push({
@@ -689,26 +721,44 @@ pub fn validate_package_graph(
             detail: "forbidden ambient dependency in transitive graph",
           })
         None =>
-          if !array_contains_string(visited, dep_id) {
-            let is_stdlib = {
-              let mut ok = false
-              for prefix in policy.allowed_package_prefixes {
-                if str_starts_with(dep_id, prefix) {
-                  ok = true
-                }
+          match find_manifest(manifests, dep_id) {
+            Some(_) =>
+              if !array_contains_string(outgoing_edges, dep_id) {
+                outgoing_edges.push(dep_id)
               }
-              ok
-            }
-            match find_manifest(manifests, dep_id) {
-              Some(_) => stack.push((dep_id, clone_path_with(path, dep_id)))
-              None =>
-                if !is_stdlib {
-                  stack.push((dep_id, clone_path_with(path, dep_id)))
-                }
-            }
+            None =>
+              if !is_allowlisted_stdlib_package(dep_id, policy) &&
+                !array_contains_string(outgoing_edges, dep_id) {
+                outgoing_edges.push(dep_id)
+              }
           }
       }
+    }
+
+    let sorted_edges = sort_strings_lex(outgoing_edges)
+    let mut i = sorted_edges.length() - 1
+    while i >= 0 {
+      let next_id = sorted_edges[i]
+      if !array_contains_string(seen_nodes, next_id) {
+        stack.push((next_id, clone_path_with(path, next_id)))
+      }
       i = i - 1
+    }
+  }
+
+  // Enforce strict closure invariant: every manifest-backed imported package MUST have been visited
+  for edge in required_import_edges {
+    let (src_pkg, edge_path, target_pkg, eff_mech, subj) = edge
+    if !array_contains_string(visited_manifests, target_pkg) {
+      violations.push({
+        package_id: src_pkg,
+        dependency_path: edge_path,
+        capability: CapabilityKind::UnknownImport,
+        mechanism: eff_mech,
+        subject: subj,
+        detail: "imported package manifest was not visited in transitive closure: " +
+        target_pkg,
+      })
     }
   }
 
@@ -746,7 +796,7 @@ pub fn validate_package_graph(
 
   Ok({
     root_package_id,
-    checked_packages: sort_strings_lex(visited),
+    checked_packages: sort_strings_lex(visited_manifests),
     checked_wasm_digests: wasm_digests,
     policy_version: CRYPTO_VM_VERSION,
   })

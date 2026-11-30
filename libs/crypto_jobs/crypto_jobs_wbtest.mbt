@@ -1104,9 +1104,243 @@ test "SCR-036 edge cases: empty plaintext artifact round-trip and key rotation t
 }
 
 ///|
+fn wb_unwrap_recipient_cek(
+  bundle : SealedArtifactBundle,
+  recipient_id : String,
+  recipient_sk : FixedArray[Byte],
+) -> FixedArray[Byte] {
+  let rpub = x25519_public_key(recipient_sk).unwrap()
+  let mut matched : RecipientEnvelope? = None
+  for env in bundle.envelopes {
+    if env.recipient_id == recipient_id {
+      matched = Some(env)
+      break
+    }
+  }
+  let env = matched.unwrap()
+  let shared = x25519_scalarmult(recipient_sk, env.ephemeral_public_key).unwrap()
+  let ctx_digest = bundle.context.digest()
+  let wk = derive_recipient_wrap_key(
+    shared,
+    ctx_digest,
+    recipient_id,
+    env.ephemeral_public_key,
+    rpub,
+  ).unwrap()
+  let waad = build_recipient_wrap_aad(
+    ctx_digest,
+    recipient_id,
+    env.ephemeral_public_key,
+    rpub,
+  )
+  let cek_b = chacha20_poly1305_open(
+    wk,
+    env.wrap_nonce,
+    waad,
+    env.wrapped_cek_ciphertext,
+    env.wrapped_cek_tag,
+  ).unwrap()
+  bytes_to_fixed(cek_b, 32).unwrap()
+}
+
+///|
+test "RB-21 negative control: per-artifact CEK isolation prevents recipient of Artifact A from decrypting Artifact B under same provider key" {
+  let (p, provider_master_key, _sign, pub_key) = wb_setup_provider()
+  let (_rcps, alice_sk, bob_sk, carol_sk, _dave_sk) = wb_recipients()
+  let alice_pk = x25519_public_key(alice_sk).unwrap()
+  let bob_pk = x25519_public_key(bob_sk).unwrap()
+  let carol_pk = x25519_public_key(carol_sk).unwrap()
+
+  let reg = ArtifactRegistry::new("rb21-reg", @ct.ResourceCeiling::default_v030())
+  let ctx_a : ArtifactContext = {
+    registry_id: "rb21-reg",
+    artifact_id: "artifact-alpha",
+    release_version: 1,
+    content_type: "application/octet-stream",
+    domain_label: "selune.v030.rb21",
+  }
+  let ctx_b : ArtifactContext = {
+    ..ctx_a,
+    artifact_id: "artifact-beta",
+  }
+  let ctx_c : ArtifactContext = {
+    ..ctx_a,
+    artifact_id: "artifact-gamma",
+  }
+  let shared_wrap_seed = wb_key32(230)
+
+  // Seal Artifact A (Alice-only), Artifact B (Bob-only), and Artifact C (Carol-only via alias)
+  // under the EXACT SAME physical provider master key and even the same wrap_seed.
+  let res = reg
+    .execute_batch(
+      p,
+      [
+        {
+          request_id: "rb21-req-a",
+          key_alias: "aead-primary",
+          expected_key_epoch: Some(1L),
+          signer_alias: "signer-main",
+          expected_signer_epoch: Some(1L),
+          nonce: wb_nonce12(601),
+          context: ctx_a,
+          plaintext: b"alice-confidential-alpha",
+          recipients: [{ recipient_id: "alice", x25519_public_key: alice_pk }],
+          wrap_seed: shared_wrap_seed,
+          fault: NoFault,
+        },
+        {
+          request_id: "rb21-req-b",
+          key_alias: "aead-primary",
+          expected_key_epoch: Some(1L),
+          signer_alias: "signer-main",
+          expected_signer_epoch: Some(1L),
+          nonce: wb_nonce12(602),
+          context: ctx_b,
+          plaintext: b"bob-top-secret-beta",
+          recipients: [{ recipient_id: "bob", x25519_public_key: bob_pk }],
+          wrap_seed: shared_wrap_seed,
+          fault: NoFault,
+        },
+        {
+          request_id: "rb21-req-c",
+          key_alias: "aead-alias",
+          expected_key_epoch: Some(1L),
+          signer_alias: "signer-main",
+          expected_signer_epoch: Some(1L),
+          nonce: wb_nonce12(603),
+          context: ctx_c,
+          plaintext: b"carol-private-gamma",
+          recipients: [{ recipient_id: "carol", x25519_public_key: carol_pk }],
+          wrap_seed: shared_wrap_seed,
+          fault: NoFault,
+        },
+      ],
+      2,
+    )
+    .unwrap()
+  assert_eq(res.committed_count, 3)
+
+  let bundle_a = reg.get_artifact("artifact-alpha", 1).unwrap()
+  let bundle_b = reg.get_artifact("artifact-beta", 1).unwrap()
+  let bundle_c = reg.get_artifact("artifact-gamma", 1).unwrap()
+
+  // Authorized recipients open their own artifacts cleanly
+  assert_true(
+    ct_equal_bytes(
+      open_artifact_for_recipient(bundle_a, ctx_a, pub_key, "alice", alice_sk).unwrap(),
+      b"alice-confidential-alpha",
+    ),
+  )
+  assert_true(
+    ct_equal_bytes(
+      open_artifact_for_recipient(bundle_b, ctx_b, pub_key, "bob", bob_sk).unwrap(),
+      b"bob-top-secret-beta",
+    ),
+  )
+  assert_true(
+    ct_equal_bytes(
+      open_artifact_for_recipient(bundle_c, ctx_c, pub_key, "carol", carol_sk).unwrap(),
+      b"carol-private-gamma",
+    ),
+  )
+
+  // Unwrap per-artifact CEKs and verify pairwise distinctness & isolation from provider master key
+  let cek_a = wb_unwrap_recipient_cek(bundle_a, "alice", alice_sk)
+  let cek_b = wb_unwrap_recipient_cek(bundle_b, "bob", bob_sk)
+  let cek_c = wb_unwrap_recipient_cek(bundle_c, "carol", carol_sk)
+
+  assert_false(ct_equal_fixed(cek_a, cek_b))
+  assert_false(ct_equal_fixed(cek_a, cek_c))
+  assert_false(ct_equal_fixed(cek_b, cek_c))
+  assert_false(ct_equal_fixed(cek_a, provider_master_key))
+  assert_false(ct_equal_fixed(cek_b, provider_master_key))
+  assert_false(ct_equal_fixed(cek_c, provider_master_key))
+
+  // RB-21 direct exploit attempt: Recipient 1 (Alice) uses unwrapped cek_A to decrypt Artifact B & C -> MUST FAIL!
+  let aad_a = build_artifact_aead_aad(
+    ctx_a,
+    bundle_a.aead_suite,
+    bundle_a.wrap_suite,
+    bundle_a.sig_suite,
+  )
+  let aad_b = build_artifact_aead_aad(
+    ctx_b,
+    bundle_b.aead_suite,
+    bundle_b.wrap_suite,
+    bundle_b.sig_suite,
+  )
+  let aad_c = build_artifact_aead_aad(
+    ctx_c,
+    bundle_c.aead_suite,
+    bundle_c.wrap_suite,
+    bundle_c.sig_suite,
+  )
+  assert_eq(
+    chacha20_poly1305_open(
+      cek_a,
+      bundle_b.nonce,
+      aad_b,
+      bundle_b.ciphertext,
+      bundle_b.aead_tag,
+    ),
+    None,
+  )
+  assert_eq(
+    chacha20_poly1305_open(
+      cek_a,
+      bundle_c.nonce,
+      aad_c,
+      bundle_c.ciphertext,
+      bundle_c.aead_tag,
+    ),
+    None,
+  )
+  assert_eq(
+    chacha20_poly1305_open(
+      cek_b,
+      bundle_a.nonce,
+      aad_a,
+      bundle_a.ciphertext,
+      bundle_a.aead_tag,
+    ),
+    None,
+  )
+  // Even provider_master_key directly MUST NOT decrypt any artifact ciphertext directly
+  assert_eq(
+    chacha20_poly1305_open(
+      provider_master_key,
+      bundle_a.nonce,
+      aad_a,
+      bundle_a.ciphertext,
+      bundle_a.aead_tag,
+    ),
+    None,
+  )
+  assert_eq(
+    chacha20_poly1305_open(
+      provider_master_key,
+      bundle_b.nonce,
+      aad_b,
+      bundle_b.ciphertext,
+      bundle_b.aead_tag,
+    ),
+    None,
+  )
+  // Registry open API also denies Alice on Artifact B
+  assert_eq(
+    open_artifact_for_recipient(bundle_b, ctx_b, pub_key, "alice", alice_sk),
+    Err(UnauthorizedOperation),
+  )
+  assert_eq(
+    open_artifact_for_recipient(bundle_b, ctx_b, pub_key, "bob", alice_sk),
+    Err(UnauthorizedOperation),
+  )
+}
+
+///|
 test "SCR-036 standalone acceptance fixture passes end-to-end" {
   let report = run_standalone_acceptance_fixture().unwrap()
-  assert_eq(report.checks_passed, 9)
+  assert_eq(report.checks_passed, 10)
   assert_true(report.alias_joint_admission_denied)
   assert_true(report.reimport_duplicate_rejected)
   assert_eq(report.worker_parity_digest_1, report.worker_parity_digest_2)

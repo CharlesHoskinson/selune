@@ -971,20 +971,26 @@ test "SCR-002: constant-time release gate accepts valid receipt and rejects muta
     ],
   }
 
-  // Positive case: exact valid receipt admitted
-  let ok = validate_constant_time_receipt(valid_receipt, expected)
+  let policy = ConstantTimeGatePolicy::default_v030()
+
+  // Positive case: exact valid receipt admitted under independent policy
+  let ok = validate_constant_time_receipt(valid_receipt, expected, policy)
   assert_true(ok.is_admitted())
   assert_eq(ok.error_code(), @ct.ProtocolErrorCode::Ok)
 
   // Scenario: change optimizer flag (-O2 -> -O3) MUST reject with BoundaryMismatch
   let changed_opt = { ..expected, build_flags: ["-O3", "-fno-exceptions"] }
-  let v_opt = validate_constant_time_receipt(valid_receipt, changed_opt)
+  let v_opt = validate_constant_time_receipt(valid_receipt, changed_opt, policy)
   assert_false(v_opt.is_admitted())
   assert_eq(v_opt.error_code(), @ct.ProtocolErrorCode::BoundaryMismatch)
 
   // Scenario: change target (Native -> Wasm) MUST reject with BoundaryMismatch
   let changed_target = { ..expected, target: @ct.TargetArch::Wasm }
-  let v_tgt = validate_constant_time_receipt(valid_receipt, changed_target)
+  let v_tgt = validate_constant_time_receipt(
+    valid_receipt,
+    changed_target,
+    policy,
+  )
   assert_false(v_tgt.is_admitted())
   assert_eq(v_tgt.error_code(), @ct.ProtocolErrorCode::BoundaryMismatch)
 
@@ -993,6 +999,7 @@ test "SCR-002: constant-time release gate accepts valid receipt and rejects muta
     validate_constant_time_receipt(
       valid_receipt,
       { ..expected, source_digest: "sha256:changed" },
+      policy,
     ).error_code(),
     @ct.ProtocolErrorCode::BoundaryMismatch,
   )
@@ -1000,6 +1007,7 @@ test "SCR-002: constant-time release gate accepts valid receipt and rejects muta
     validate_constant_time_receipt(
       valid_receipt,
       { ..expected, toolchain_version: "tc:sha256:changed" },
+      policy,
     ).error_code(),
     @ct.ProtocolErrorCode::BoundaryMismatch,
   )
@@ -1007,6 +1015,7 @@ test "SCR-002: constant-time release gate accepts valid receipt and rejects muta
     validate_constant_time_receipt(
       valid_receipt,
       { ..expected, binary_digest: "sha256:changed" },
+      policy,
     ).error_code(),
     @ct.ProtocolErrorCode::BoundaryMismatch,
   )
@@ -1016,6 +1025,7 @@ test "SCR-002: constant-time release gate accepts valid receipt and rejects muta
     validate_constant_time_receipt(
       { ..valid_receipt, evidence_tier: StaticSourceOnly },
       expected,
+      policy,
     ),
     Rejected(@ct.ProtocolErrorCode::InvalidProof, [InsufficientEvidenceTier]),
   )
@@ -1023,6 +1033,7 @@ test "SCR-002: constant-time release gate accepts valid receipt and rejects muta
     validate_constant_time_receipt(
       { ..valid_receipt, evidence_tier: NotClaimed },
       expected,
+      policy,
     ),
     Rejected(@ct.ProtocolErrorCode::InvalidProof, [InsufficientEvidenceTier]),
   )
@@ -1035,6 +1046,7 @@ test "SCR-002: constant-time release gate accepts valid receipt and rejects muta
         branch_trace: { ..valid_receipt.branch_trace, leak_count: 1 },
       },
       expected,
+      policy,
     ),
     Rejected(@ct.ProtocolErrorCode::InvalidProof, [BranchOrAddressLeakDetected]),
   )
@@ -1050,6 +1062,7 @@ test "SCR-002: constant-time release gate accepts valid receipt and rejects muta
         },
       },
       expected,
+      policy,
     ),
     Rejected(
       @ct.ProtocolErrorCode::InvalidProof,
@@ -1065,11 +1078,12 @@ test "SCR-002: constant-time release gate accepts valid receipt and rejects muta
         timing: { ..valid_receipt.timing, positive_control_detected: false },
       },
       expected,
+      policy,
     ),
     Rejected(@ct.ProtocolErrorCode::InvalidProof, [MissingPositiveControl]),
   )
 
-  // Weak positive control (below threshold) MUST fail
+  // Weak positive control (below policy threshold) MUST fail
   assert_eq(
     validate_constant_time_receipt(
       {
@@ -1077,6 +1091,7 @@ test "SCR-002: constant-time release gate accepts valid receipt and rejects muta
         timing: { ..valid_receipt.timing, positive_control_t_milli: 2000L },
       },
       expected,
+      policy,
     ),
     Rejected(@ct.ProtocolErrorCode::InvalidProof, [MissingPositiveControl]),
   )
@@ -1089,11 +1104,12 @@ test "SCR-002: constant-time release gate accepts valid receipt and rejects muta
         timing: { ..valid_receipt.timing, clean_baseline_passed: false },
       },
       expected,
+      policy,
     ),
     Rejected(@ct.ProtocolErrorCode::InvalidProof, [MissingCleanBaseline]),
   )
 
-  // Empirical timing t-statistic exceeding threshold MUST fail
+  // Empirical timing t-statistic reaching policy threshold MUST fail
   assert_eq(
     validate_constant_time_receipt(
       {
@@ -1101,6 +1117,7 @@ test "SCR-002: constant-time release gate accepts valid receipt and rejects muta
         timing: { ..valid_receipt.timing, max_abs_t_statistic_milli: 4500L },
       },
       expected,
+      policy,
     ),
     Rejected(@ct.ProtocolErrorCode::InvalidProof, [EmpiricalTimingFailed]),
   )
@@ -1110,6 +1127,7 @@ test "SCR-002: constant-time release gate accepts valid receipt and rejects muta
     validate_constant_time_receipt(
       { ..valid_receipt, tool_limitations: [] },
       expected,
+      policy,
     ),
     Rejected(@ct.ProtocolErrorCode::InvalidProof, [MissingHardwareOrLimitations]),
   )
@@ -1117,6 +1135,7 @@ test "SCR-002: constant-time release gate accepts valid receipt and rejects muta
     validate_constant_time_receipt(
       { ..valid_receipt, timing: { ..valid_receipt.timing, cpu_features: [""] } },
       expected,
+      policy,
     ),
     Rejected(@ct.ProtocolErrorCode::InvalidProof, [MissingHardwareOrLimitations]),
   )
@@ -1130,6 +1149,7 @@ test "SCR-002: constant-time release gate accepts valid receipt and rejects muta
     validate_constant_time_receipt(
       { ..valid_receipt, schema_version: 99 },
       expected,
+      policy,
     ),
     Rejected(@ct.ProtocolErrorCode::InvalidEncoding, [UnsupportedSchemaVersion]),
   )
@@ -1137,6 +1157,7 @@ test "SCR-002: constant-time release gate accepts valid receipt and rejects muta
     validate_constant_time_receipt(
       { ..valid_receipt, leakage_model: Custom("") },
       expected,
+      policy,
     ),
     Rejected(
       @ct.ProtocolErrorCode::InvalidEncoding,
@@ -1148,10 +1169,176 @@ test "SCR-002: constant-time release gate accepts valid receipt and rejects muta
     validate_constant_time_receipt(
       { ..valid_receipt, tuple: empty_src_tuple },
       empty_src_tuple,
+      policy,
     ),
     Rejected(
       @ct.ProtocolErrorCode::InvalidEncoding,
       [EmptyTupleField("source_digest")],
     ),
   )
+}
+
+///|
+test "SCR-002 NEGATIVE CONTROL: reject self-attested permissive receipt threshold" {
+  let strict_policy : ConstantTimeGatePolicy = {
+    max_allowed_abs_t_milli: 4500L, // 4.5
+    min_positive_control_t_milli: 4500L, // 4.5
+    min_samples: 10000L,
+  }
+  let expected : ConstantTimeTuple = {
+    primitive_id: "crypto_core.mul_wide_u64",
+    suite: @ct.CryptoSuite::Ed25519Pure,
+    target: @ct.TargetArch::Native,
+    source_digest: "sha256:aaaa1111",
+    build_flags: ["-O2"],
+    toolchain_version: "tc:sha256:ea963b821b50400d",
+    binary_digest: "sha256:bbbb2222",
+  }
+  let base_receipt : ConstantTimeEvidenceReceipt = {
+    schema_version: CT_EVIDENCE_SCHEMA_VERSION,
+    tuple: expected,
+    leakage_model: BranchMemoryAndOperandTiming,
+    evidence_tier: TargetVerified,
+    branch_trace: {
+      status: Passed,
+      tool_name: "ctgrind-aarch64",
+      leak_count: 0,
+      notes: "clean",
+    },
+    operand_check: {
+      status: Passed,
+      checked_instructions: ["mul", "umulh"],
+      flagged_instructions: [],
+    },
+    timing: {
+      status: Passed,
+      hardware_profile: "nvidia-spark-n1x-aarch64",
+      cpu_features: ["aarch64", "dit"],
+      fixed_vs_random_samples: 100000L,
+      max_abs_t_statistic_milli: 1200L,
+      threshold_t_statistic_milli: 4500L,
+      positive_control_detected: true,
+      positive_control_t_milli: 25000L,
+      clean_baseline_passed: true,
+      clean_baseline_t_milli: 900L,
+    },
+    tool_limitations: ["Single host measurement"],
+  }
+  assert_true(
+    validate_constant_time_receipt(base_receipt, expected, strict_policy).is_admitted(),
+  )
+
+  // Self-attestation attack 1: permissive threshold (100.0) with leaky observed t (12.0)
+  // MUST be rejected by strict policy (max_t = 4.5).
+  let self_attested_leaky : ConstantTimeEvidenceReceipt = {
+    ..base_receipt,
+    timing: {
+      ..base_receipt.timing,
+      threshold_t_statistic_milli: 100000L, // 100.0
+      max_abs_t_statistic_milli: 12000L, // 12.0
+      positive_control_t_milli: 200000L, // 200.0
+    },
+  }
+  assert_eq(
+    validate_constant_time_receipt(
+      self_attested_leaky,
+      expected,
+      strict_policy,
+    ),
+    Rejected(
+      @ct.ProtocolErrorCode::InvalidProof,
+      [PermissiveReceiptThreshold, EmpiricalTimingFailed],
+    ),
+  )
+
+  // Self-attestation attack 2: declared threshold looser than policy (10.0 > 4.5)
+  // MUST be rejected even when observed t (1.2) is below 4.5.
+  let looser_threshold_only : ConstantTimeEvidenceReceipt = {
+    ..base_receipt,
+    timing: { ..base_receipt.timing, threshold_t_statistic_milli: 10000L },
+  }
+  assert_eq(
+    validate_constant_time_receipt(
+      looser_threshold_only,
+      expected,
+      strict_policy,
+    ),
+    Rejected(@ct.ProtocolErrorCode::InvalidProof, [PermissiveReceiptThreshold]),
+  )
+
+  // Self-attestation attack 3: weak positive control (1.5) trying to hide under
+  // a tiny declared threshold (1.0) MUST still be judged against policy (4.5).
+  let tiny_threshold_weak_pc : ConstantTimeEvidenceReceipt = {
+    ..base_receipt,
+    timing: {
+      ..base_receipt.timing,
+      threshold_t_statistic_milli: 1000L,
+      max_abs_t_statistic_milli: 500L,
+      positive_control_t_milli: 1500L,
+    },
+  }
+  assert_eq(
+    validate_constant_time_receipt(
+      tiny_threshold_weak_pc,
+      expected,
+      strict_policy,
+    ),
+    Rejected(@ct.ProtocolErrorCode::InvalidProof, [MissingPositiveControl]),
+  )
+
+  // Self-attestation attack 4: clean baseline (6.0) exceeding policy (4.5) under
+  // looser declared threshold (10.0) MUST be rejected.
+  let bad_baseline_looser_thresh : ConstantTimeEvidenceReceipt = {
+    ..base_receipt,
+    timing: {
+      ..base_receipt.timing,
+      threshold_t_statistic_milli: 10000L,
+      clean_baseline_t_milli: 6000L,
+    },
+  }
+  assert_eq(
+    validate_constant_time_receipt(
+      bad_baseline_looser_thresh,
+      expected,
+      strict_policy,
+    ),
+    Rejected(
+      @ct.ProtocolErrorCode::InvalidProof,
+      [PermissiveReceiptThreshold, MissingCleanBaseline],
+    ),
+  )
+
+  // Insufficient samples below policy.min_samples MUST be rejected.
+  let too_few_samples : ConstantTimeEvidenceReceipt = {
+    ..base_receipt,
+    timing: { ..base_receipt.timing, fixed_vs_random_samples: 500L },
+  }
+  assert_eq(
+    validate_constant_time_receipt(too_few_samples, expected, strict_policy),
+    Rejected(@ct.ProtocolErrorCode::InvalidProof, [EmpiricalTimingFailed]),
+  )
+
+  // Stricter independent policy (max_t = 1.0) rejects previously passing 1.2 receipt.
+  let tighter_policy : ConstantTimeGatePolicy = {
+    max_allowed_abs_t_milli: 1000L,
+    min_positive_control_t_milli: 4500L,
+    min_samples: 10000L,
+  }
+  assert_eq(
+    validate_constant_time_receipt(base_receipt, expected, tighter_policy),
+    Rejected(
+      @ct.ProtocolErrorCode::InvalidProof,
+      [PermissiveReceiptThreshold, EmpiricalTimingFailed],
+    ),
+  )
+
+  // Invalid gate policy (zero/negative threshold) fails closed with InvalidEncoding.
+  let bad_policy : ConstantTimeGatePolicy = {
+    max_allowed_abs_t_milli: 0L,
+    min_positive_control_t_milli: 4500L,
+    min_samples: 10000L,
+  }
+  let v_bad = validate_constant_time_receipt(base_receipt, expected, bad_policy)
+  assert_false(v_bad.is_admitted())
+  assert_eq(v_bad.error_code(), @ct.ProtocolErrorCode::InvalidEncoding)
 }

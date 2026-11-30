@@ -1,7 +1,7 @@
 ///|
 /// ALG-010: Contextual replacement, real-to-ideal simulator relations, and
 /// two-world relational privacy-transfer claim validation with separate
-/// functional conformance and cryptographic proof evidence.
+/// functional conformance and independently verified cryptographic proof evidence.
 
 ///|
 #derive(Eq, Debug)
@@ -31,14 +31,152 @@ pub(all) struct FunctionalEvidence {
 }
 
 ///|
+pub fn FunctionalEvidence::digest(self : FunctionalEvidence) -> @ct.Digest32 {
+  let enc = CanonicalEncoder::new("functional-evidence")
+  enc.field("evidence_id", self.evidence_id)
+  enc.field("trace_digest", self.trace_digest.to_hex())
+  enc.field("fragment", self.fragment_name)
+  enc.bool_field("passed", self.passed)
+  enc.digest()
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) enum IdealPrivacyPremise {
+  Missing
+  RegradedIdealPrivacy(String, String, AdvantageBound)
+  ClosureConditionProof(String, String, String)
+}
+
+///|
+pub fn IdealPrivacyPremise::canonical_string(
+  self : IdealPrivacyPremise,
+) -> String {
+  let enc = CanonicalEncoder::new("ideal-privacy-premise")
+  match self {
+    Missing => enc.field("kind", "missing")
+    RegradedIdealPrivacy(pid, obs_class, bound) => {
+      enc.field("kind", "regraded")
+      enc.field("proof_id", pid)
+      enc.field("obs_class", obs_class)
+      enc.field("bound", bound.canonical_string())
+    }
+    ClosureConditionProof(pid, sim_id, obs_class) => {
+      enc.field("kind", "closure")
+      enc.field("proof_id", pid)
+      enc.field("sim_id", sim_id)
+      enc.field("obs_class", obs_class)
+    }
+  }
+  enc.to_string()
+}
+
+///|
+fn target_arch_label(t : @ct.TargetArch) -> String {
+  match t {
+    @ct.TargetArch::Native => "native"
+    @ct.TargetArch::Wasm => "wasm"
+    @ct.TargetArch::WasmGc => "wasm-gc"
+    @ct.TargetArch::Js => "js"
+  }
+}
+
+///|
+fn proof_prelude_label(p : @ct.ProofPrelude) -> String {
+  match p {
+    @ct.ProofPrelude::DefaultUnbounded => "default-unbounded"
+    @ct.ProofPrelude::MachineInt => "machine-int"
+  }
+}
+
+///|
+fn proof_verdict_label(v : @ct.ProofGoalVerdict) -> String {
+  match v {
+    @ct.ProofGoalVerdict::Proved => "proved"
+    @ct.ProofGoalVerdict::Timeout => "timeout"
+    @ct.ProofGoalVerdict::Unknown => "unknown"
+    @ct.ProofGoalVerdict::Unsupported => "unsupported"
+    @ct.ProofGoalVerdict::Disproved => "disproved"
+    @ct.ProofGoalVerdict::ToolError => "tool-error"
+  }
+}
+
+///|
+pub fn proof_receipt_digest(rcpt : @ct.ProofReceipt) -> @ct.Digest32 {
+  let enc = CanonicalEncoder::new("proof-receipt")
+  enc.field("pkg", rcpt.package_name)
+  enc.field("target", target_arch_label(rcpt.target))
+  enc.field("prelude", proof_prelude_label(rcpt.prelude))
+  enc.field("toolchain", rcpt.toolchain_version)
+  enc.field("solver", rcpt.solver_version)
+  enc.field("whyml", rcpt.whyml_digest)
+  enc.field("candidate", rcpt.candidate_digest)
+  enc.list_field("deps", sort_strings(rcpt.dependencies))
+  enc.int_field("goal_count", rcpt.goals.length())
+  for g in rcpt.goals {
+    enc.field("g_sym", g.symbol)
+    enc.field("g_id", g.goal_id)
+    enc.field("g_span", g.source_span)
+    enc.field("g_verdict", proof_verdict_label(g.verdict))
+    enc.list_field("g_assump", sort_strings(g.assumptions))
+  }
+  enc.digest()
+}
+
+///|
+/// Verifier-supplied independent proof verification policy (`SOL-V030-03`, `RB-27`).
+/// Prelude, candidate digest, and required goal IDs are supplied by the verifier,
+/// never trusted from optional fields inside the claim or evidence record.
+#derive(Eq, Debug)
+pub(all) struct VerifierProofPolicy {
+  required_prelude : @ct.ProofPrelude
+  expected_candidate_digest : String
+  expected_goal_ids : Array[String]
+}
+
+///|
+/// Cryptographic proof evidence bound explicitly to assumptions, advantage bound,
+/// simulator ID, privacy premise, and a verifiable `@ct.ProofReceipt` (`SOL-V030-03`, `RB-27`).
 #derive(Eq, Debug)
 pub(all) struct CryptographicProofEvidence {
   proof_id : String
   assumptions : Array[String]
   bound : AdvantageBound
+  simulator_id : String?
+  privacy_premise : IdealPrivacyPremise?
   receipt : @ct.ProofReceipt?
-  required_prelude : @ct.ProofPrelude?
-  expected_candidate_digest : String?
+}
+
+///|
+pub fn CryptographicProofEvidence::digest(
+  self : CryptographicProofEvidence,
+) -> @ct.Digest32 {
+  let enc = CanonicalEncoder::new("crypto-proof-evidence")
+  enc.field("proof_id", self.proof_id)
+  enc.list_field("assumptions", sort_strings(self.assumptions))
+  enc.field("bound", self.bound.canonical_string())
+  enc.field(
+    "simulator_id",
+    match self.simulator_id {
+      Some(s) => s
+      None => ""
+    },
+  )
+  enc.field(
+    "privacy_premise",
+    match self.privacy_premise {
+      Some(p) => p.canonical_string()
+      None => ""
+    },
+  )
+  enc.field(
+    "receipt_digest",
+    match self.receipt {
+      Some(r) => proof_receipt_digest(r).to_hex()
+      None => "none"
+    },
+  )
+  enc.digest()
 }
 
 ///|
@@ -58,11 +196,17 @@ pub(all) struct SimulatorRelation {
 }
 
 ///|
-#derive(Eq, Debug)
-pub(all) enum IdealPrivacyPremise {
-  Missing
-  RegradedIdealPrivacy(String, String, AdvantageBound)
-  ClosureConditionProof(String, String, String)
+pub fn SimulatorRelation::canonical_string(self : SimulatorRelation) -> String {
+  let enc = CanonicalEncoder::new("simulator-relation")
+  enc.field("sim_id", self.simulator_id)
+  enc.field("boundary", self.resource_boundary)
+  enc.field("adv", self.adversary_interface)
+  enc.field("ideal", self.ideal_interface)
+  enc.field("regraded", self.regraded_observer_class)
+  enc.field("w0", self.world0_simulator_id)
+  enc.field("w1", self.world1_simulator_id)
+  enc.bool_field("est", self.established)
+  enc.to_string()
 }
 
 ///|
@@ -108,6 +252,29 @@ pub fn AdmittedContext::new(
 }
 
 ///|
+fn unique_sorted_strings(items : Array[String]) -> Array[String] {
+  let uniq : Array[String] = []
+  for item in items {
+    if !uniq.contains(item) {
+      uniq.push(item)
+    }
+  }
+  sort_strings(uniq)
+}
+
+///|
+fn has_duplicate_strings(items : Array[String]) -> Bool {
+  for i = 0; i < items.length(); i = i + 1 {
+    for j = i + 1; j < items.length(); j = j + 1 {
+      if items[i] == items[j] {
+        return true
+      }
+    }
+  }
+  false
+}
+
+///|
 /// Canonical digest over the exact set of admitted context IDs and effect-composition laws
 /// so changing contexts or laws invalidates stale replacement evidence (`ALG-010`).
 pub fn compute_context_law_digest(
@@ -115,8 +282,8 @@ pub fn compute_context_law_digest(
   composition_laws : Array[String],
 ) -> @ct.Digest32 {
   let enc = CanonicalEncoder::new("context-law-set")
-  enc.list_field("contexts", sort_strings(admitted_context_ids))
-  enc.list_field("laws", sort_strings(composition_laws))
+  enc.list_field("contexts", unique_sorted_strings(admitted_context_ids))
+  enc.list_field("laws", unique_sorted_strings(composition_laws))
   enc.digest()
 }
 
@@ -141,6 +308,9 @@ pub(all) struct ReplacementClaim {
 }
 
 ///|
+/// Canonical claim digest binding interpretation, observation policy, exact admitted context & law
+/// sets, assumptions, bound, simulator relation, ideal privacy premise, and attached functional
+/// and cryptographic evidence digests (`SOL-V030-03`, `RB-27`).
 pub fn ReplacementClaim::digest(self : ReplacementClaim) -> @ct.Digest32 {
   let enc = CanonicalEncoder::new("replacement-claim")
   enc.field("claim_id", self.claim_id)
@@ -149,9 +319,33 @@ pub fn ReplacementClaim::digest(self : ReplacementClaim) -> @ct.Digest32 {
   enc.field("interp_digest", self.interpretation_digest.to_hex())
   enc.field("obs_id", self.observation_policy_id)
   enc.field("obs_digest", self.observation_policy_digest.to_hex())
+  enc.list_field("admitted_ctx", unique_sorted_strings(self.admitted_context_ids))
+  enc.list_field("comp_laws", unique_sorted_strings(self.composition_laws))
   enc.field("ctx_law_digest", self.context_law_digest.to_hex())
-  enc.list_field("assumptions", sort_strings(self.assumptions))
+  enc.list_field("assumptions", unique_sorted_strings(self.assumptions))
   enc.field("bound", self.bound.canonical_string())
+  enc.field(
+    "simulator",
+    match self.simulator {
+      Some(s) => s.canonical_string()
+      None => "none"
+    },
+  )
+  enc.field("ideal_privacy", self.ideal_privacy.canonical_string())
+  enc.field(
+    "functional_evidence",
+    match self.functional_evidence {
+      Some(fe) => fe.digest().to_hex()
+      None => "none"
+    },
+  )
+  enc.field(
+    "crypto_evidence",
+    match self.crypto_evidence {
+      Some(ce) => ce.digest().to_hex()
+      None => "none"
+    },
+  )
   enc.digest()
 }
 
@@ -160,6 +354,8 @@ pub fn ReplacementClaim::digest(self : ReplacementClaim) -> @ct.Digest32 {
 pub(all) enum ClaimRejectionReason {
   MissingBinding(String)
   StaleEvidenceRecheckRequired(String)
+  IncompleteContextCoverage(String)
+  EvidenceBindingMismatch(String)
   BaseObservationDiverged(HistoryComparisonVerdict)
   DistinguishedByAdmittedContext(String, HistoryComparisonVerdict)
   MissingSimulatorRelation(String)
@@ -178,6 +374,97 @@ pub(all) enum ReplacementVerdict {
 }
 
 ///|
+fn validate_crypto_evidence(
+  claim : ReplacementClaim,
+  ce : CryptographicProofEvidence,
+  proof_policy : VerifierProofPolicy?,
+) -> ClaimRejectionReason? {
+  if ce.proof_id.length() == 0 {
+    return Some(MissingCryptographicEvidence("cryptographic proof_id is empty"))
+  }
+  // Bind assumptions and bound strictly against the claim
+  if unique_sorted_strings(ce.assumptions) !=
+    unique_sorted_strings(claim.assumptions) {
+    return Some(
+      EvidenceBindingMismatch(
+        "cryptographic evidence assumptions do not match claim assumptions",
+      ),
+    )
+  }
+  if ce.bound != claim.bound {
+    return Some(
+      EvidenceBindingMismatch(
+        "cryptographic evidence bound does not match claim bound",
+      ),
+    )
+  }
+  // Bind simulator_id and privacy_premise when claim relies on simulation / privacy transfer
+  match claim.claim_kind {
+    SecureEmulation | PrivacyTransfer =>
+      match claim.simulator {
+        Some(sim) =>
+          if ce.simulator_id != Some(sim.simulator_id) {
+            return Some(
+              EvidenceBindingMismatch(
+                "cryptographic evidence simulator_id does not match claim simulator",
+              ),
+            )
+          }
+        None => ()
+      }
+    ContextualReplacement => ()
+  }
+  if claim.claim_kind == PrivacyTransfer {
+    if ce.privacy_premise != Some(claim.ideal_privacy) {
+      return Some(
+        EvidenceBindingMismatch(
+          "cryptographic evidence privacy_premise does not match claim ideal_privacy",
+        ),
+      )
+    }
+  }
+  // Strict proof receipt check: NO unchecked bypass branch when any field is missing!
+  let rcpt = match ce.receipt {
+    Some(r) => r
+    None =>
+      return Some(
+        MissingCryptographicEvidence(
+          "cryptographic evidence MUST include a verifiable ProofReceipt",
+        ),
+      )
+  }
+  let pol = match proof_policy {
+    Some(p) => p
+    None =>
+      return Some(
+        InvalidProofReceipt(
+          "verifier proof policy (prelude, candidate digest, expected goal IDs) is required",
+        ),
+      )
+  }
+  if pol.expected_candidate_digest.length() == 0 ||
+    pol.expected_goal_ids.is_empty() {
+    return Some(
+      InvalidProofReceipt(
+        "verifier proof policy must supply non-empty candidate digest and expected goal IDs",
+      ),
+    )
+  }
+  if !rcpt.is_strictly_proved_for_goals(
+      pol.required_prelude,
+      pol.expected_candidate_digest,
+      pol.expected_goal_ids,
+    ) {
+    return Some(
+      InvalidProofReceipt(
+        "ProofReceipt failed strict goal-set verification gate",
+      ),
+    )
+  }
+  None
+}
+
+///|
 fn validate_claim_structure(
   claim : ReplacementClaim,
   current_interp_id : String,
@@ -185,6 +472,7 @@ fn validate_claim_structure(
   current_obs_policy_digest : @ct.Digest32,
   current_context_ids : Array[String],
   current_composition_laws : Array[String],
+  proof_policy : VerifierProofPolicy?,
 ) -> ClaimRejectionReason? {
   if claim.claim_id.length() == 0 ||
     claim.interpretation_id.length() == 0 ||
@@ -193,6 +481,44 @@ fn validate_claim_structure(
     return Some(
       MissingBinding(
         "claim must bind named interpretation, observation policy, and admitted contexts",
+      ),
+    )
+  }
+  if has_duplicate_strings(claim.admitted_context_ids) ||
+    has_duplicate_strings(current_context_ids) {
+    return Some(
+      IncompleteContextCoverage("duplicate context IDs are not permitted"),
+    )
+  }
+  // Exact set equality between declared admitted_context_ids and evaluated current_context_ids
+  let declared_ctx_set = unique_sorted_strings(claim.admitted_context_ids)
+  let evaluated_ctx_set = unique_sorted_strings(current_context_ids)
+  for cid in declared_ctx_set {
+    if !evaluated_ctx_set.contains(cid) {
+      return Some(
+        IncompleteContextCoverage(
+          "declared admitted context was not evaluated: " + cid,
+        ),
+      )
+    }
+  }
+  for cid in evaluated_ctx_set {
+    if !declared_ctx_set.contains(cid) {
+      return Some(
+        IncompleteContextCoverage(
+          "evaluated context is outside claim's declared admitted_context_ids: " +
+          cid,
+        ),
+      )
+    }
+  }
+  // Exact set equality between declared composition_laws and live composition laws
+  let declared_law_set = unique_sorted_strings(claim.composition_laws)
+  let live_law_set = unique_sorted_strings(current_composition_laws)
+  if declared_law_set != live_law_set {
+    return Some(
+      StaleEvidenceRecheckRequired(
+        "composition laws changed relative to claim's declared composition_laws",
       ),
     )
   }
@@ -233,45 +559,14 @@ fn validate_claim_structure(
       }
     None => ()
   }
-  // Check separate cryptographic proof evidence whenever required or attached
-  match claim.crypto_evidence {
-    Some(ce) => {
-      if ce.proof_id.length() == 0 {
-        return Some(
-          MissingCryptographicEvidence("cryptographic proof_id is empty"),
-        )
-      }
-      match (ce.receipt, ce.required_prelude, ce.expected_candidate_digest) {
-        (Some(rcpt), Some(prelude), Some(cand)) =>
-          if !rcpt.is_strictly_proved(prelude, cand) {
-            return Some(
-              InvalidProofReceipt(
-                "attached ProofReceipt failed strict verification gate",
-              ),
-            )
-          }
-        _ => ()
-      }
-    }
-    None =>
-      match claim.claim_kind {
-        SecureEmulation | PrivacyTransfer =>
-          return Some(
-            MissingCryptographicEvidence(
-              "functional conformance alone does not satisfy cryptographic emulation or privacy transfer; separate cryptographic proof evidence is required",
-            ),
-          )
-        ContextualReplacement => ()
-      }
-  }
 
-  // Enforce real-to-ideal simulator and ideal-world privacy premises
+  // Enforce real-to-ideal simulator and ideal-world privacy premises BEFORE crypto binding checks
   match claim.claim_kind {
-    ContextualReplacement => None
+    ContextualReplacement => ()
     SecureEmulation =>
       match claim.simulator {
         None =>
-          Some(
+          return Some(
             MissingSimulatorRelation(
               "SecureEmulation requires a stated adversary and simulator relation",
             ),
@@ -282,19 +577,17 @@ fn validate_claim_structure(
             sim.adversary_interface.length() == 0 ||
             sim.ideal_interface.length() == 0 ||
             sim.resource_boundary.length() == 0 {
-            Some(
+            return Some(
               MissingSimulatorRelation(
                 "simulator relation is incomplete or unestablished",
               ),
             )
-          } else {
-            None
           }
       }
     PrivacyTransfer =>
       match claim.simulator {
         None =>
-          Some(
+          return Some(
             MissingSimulatorRelation(
               "PrivacyTransfer requires a resource-boundary simulator relation",
             ),
@@ -312,7 +605,6 @@ fn validate_claim_structure(
               ),
             )
           }
-          // Same resource-boundary simulator must apply before either challenge context is chosen
           if sim.world0_simulator_id != sim.simulator_id ||
             sim.world1_simulator_id != sim.simulator_id {
             return Some(
@@ -323,43 +615,58 @@ fn validate_claim_structure(
           }
           match claim.ideal_privacy {
             Missing =>
-              Some(
+              return Some(
                 MissingIdealPrivacyPremise(
                   "PrivacyTransfer requires an ideal-world privacy premise after regrading or a closure-condition proof",
                 ),
               )
             RegradedIdealPrivacy(pid, obs_class, _) =>
               if pid.length() == 0 || obs_class != sim.regraded_observer_class {
-                Some(
+                return Some(
                   MissingIdealPrivacyPremise(
                     "regraded ideal privacy observer class does not match simulator regrading",
                   ),
                 )
-              } else {
-                None
               }
             ClosureConditionProof(pid, closed_sim_id, obs_class) =>
               if pid.length() == 0 ||
                 closed_sim_id != sim.simulator_id ||
                 obs_class != sim.regraded_observer_class {
-                Some(
+                return Some(
                   MissingIdealPrivacyPremise(
                     "closure condition proof does not bind to the stated simulator and observer class",
                   ),
                 )
-              } else {
-                None
               }
           }
         }
+      }
+  }
+
+  // Strictly validate cryptographic proof evidence (mandatory for SecureEmulation & PrivacyTransfer;
+  // whenever attached on ContextualReplacement, also strictly verified with zero unchecked bypass!)
+  match claim.crypto_evidence {
+    Some(ce) => validate_crypto_evidence(claim, ce, proof_policy)
+    None =>
+      match claim.claim_kind {
+        SecureEmulation | PrivacyTransfer =>
+          Some(
+            MissingCryptographicEvidence(
+              "functional conformance alone does not satisfy cryptographic emulation or privacy transfer; verified cryptographic proof evidence is required",
+            ),
+          )
+        ContextualReplacement => None
       }
   }
 }
 
 ///|
 /// Validate a contextual replacement or security claim against a base observation context
-/// and every admitted context, enforcing `ALG-010` bindings, recheck-on-change, distinguishing
-/// context rejection, simulator relations, and ideal-privacy transfer premises.
+/// and every admitted context, enforcing `ALG-010`, `SOL-V030-03`, and `RB-27`:
+/// - exact context & composition-law coverage,
+/// - verifier-supplied prelude/candidate/goal-set proof verification with zero unchecked bypass,
+/// - strict assumption/bound/simulator/privacy-premise binding,
+/// - distinguishing-context rejection over full joint observation distributions.
 pub fn verify_replacement_claim(
   claim : ReplacementClaim,
   current_interp_id : String,
@@ -368,6 +675,7 @@ pub fn verify_replacement_claim(
   base_context : AdmittedContext,
   admitted_contexts : Array[AdmittedContext],
   current_composition_laws : Array[String],
+  proof_policy? : VerifierProofPolicy? = None,
   real_label? : String = "real",
   ideal_label? : String = "ideal",
 ) -> ReplacementVerdict {
@@ -380,6 +688,7 @@ pub fn verify_replacement_claim(
       current_obs_policy_digest,
       ctx_ids,
       current_composition_laws,
+      proof_policy,
     ) {
     Some(err) => return ClaimRejected(err)
     None => ()

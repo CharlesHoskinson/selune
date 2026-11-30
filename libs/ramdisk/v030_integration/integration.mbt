@@ -3,84 +3,91 @@
 /// - `hoskinson/agentic_ramdisk/pki` (X.509 v3 DER / PureEdDSA / VaultSigner)
 /// - `hoskinson/agentic_ramdisk/service` (PoP / SO_PEERCRED / holder transfer / provider reservations)
 /// - `hoskinson/agentic_ramdisk/tenant_store` (confined workspaces / pinned KG generations / SSD fallback)
-/// - `hoskinson/agentic_ramdisk/migration` (4-workspace shadow migration / DirectCli guard)
+/// - `hoskinson/agentic_ramdisk/migration` (on-disk 4-workspace shadow cutover / DirectCli guard)
 /// - `hoskinson/agentic_ramdisk/proofs` (SMT-proved attenuation, epoch fencing, generation publication)
+///
+/// Security invariant (`RB-04`): EVERY scope, capability bit, limit, namespace, and role
+/// is derived strictly from `@pki.VerifiedChain::to_contract_scope_for_target(...)` or
+/// `@service.DreamscapeService::enroll_verified_cert_chain(...)` with ZERO caller-supplied
+/// widening parameters.
 
 ///|
-/// Bridge a cryptographically verified X.509 v3 Ed25519 certificate chain from `@pki`
-/// into a `@service.EnrolledCert` record using the exact DER SHA-256 fingerprint,
-/// SPKI SHA-256 digest, Ed25519 public key, and projected `@contracts.CertScope`.
-pub fn enrolled_cert_from_verified_pki(
-  verified : @pki.VerifiedChain,
-  issuer_ca_sha256_hex : String,
+/// Enroll a real DER certificate chain into `@service.DreamscapeService` strictly via
+/// `@service.DreamscapeService::enroll_verified_cert_chain` (zero caller-built `EnrolledCert`,
+/// zero injected capability bits, zero caller-supplied `is_revoker` or `is_approval_leaf`).
+pub fn enroll_verified_chain_in_service(
+  svc : @service.DreamscapeService,
+  chain_ders : Array[Bytes],
+  verifier_ctx : @pki.VerifierTrustContext,
   peer : @service.PeerCredentials,
   launch_id : String,
-  session_id_hex : String,
-  extra_service_caps? : UInt64 = 0UL,
-  is_approval_leaf? : Bool = false,
-  is_revoker? : Bool = false,
-) -> Result[@service.EnrolledCert, String] {
-  let leaf = verified.leaf
-  let base_scope = verified.to_contract_scope()
-  let scope : @contracts.CertScope = {
-    instance_id_hex: base_scope.instance_id_hex,
-    tenant_id: base_scope.tenant_id,
-    namespace_prefix: base_scope.namespace_prefix,
-    role: base_scope.role,
-    path_len: base_scope.path_len,
-    capability_mask: base_scope.capability_mask | extra_service_caps,
-    limits: base_scope.limits,
-    not_before_ms: base_scope.not_before_ms,
-    not_after_ms: base_scope.not_after_ms,
-  }
-  let cert_sha256_hex = leaf.der_sha256_hex
-  let spki_sha256_hex = @pki.sha256_hex(leaf.spki_der)
-  let issuer_ski_serial = @pki.bytes_to_hex(leaf.ski) +
-    ":" +
-    @pki.bytes_to_hex(leaf.serial_magnitude)
-  Ok({
-    cert_sha256_hex,
-    spki_sha256_hex,
-    public_key: leaf.public_key,
-    issuer_ca_sha256_hex,
-    issuer_ski_serial,
-    scope,
-    bound_uid: peer.uid,
-    bound_gid: peer.gid,
+  now_utc_s : Int64,
+  is_coordinator? : Bool = false,
+) -> Result[@service.EnrolledCert, @service.ServiceDenial] {
+  svc.enroll_verified_cert_chain(
+    chain_ders,
+    verifier_ctx,
+    peer,
     launch_id,
-    session_id_hex,
-    is_approval_leaf,
-    is_revoker,
-  })
+    now_utc_s,
+    is_coordinator~,
+  )
 }
 
 ///|
-/// Bridge a cryptographically verified X.509 v3 certificate chain from `@pki`
-/// into a `@tenant_store.CallerIdentity` bound to the caller's OS UID and session.
+/// Project a cryptographically verified X.509 v3 Ed25519 certificate chain into a
+/// `@contracts.CertScope` for ONE concrete target `(tenant, workspace, kind, resource_id)`
+/// using per-rule intersection across the full verified chain (`RB-04`).
+pub fn verified_scope_for_target(
+  verified : @pki.VerifiedChain,
+  tenant : String,
+  workspace : String?,
+  kind : @pki.ResourceKind,
+  resource_id? : String? = None,
+  is_coordinator? : Bool = false,
+) -> @contracts.CertScope {
+  verified.to_contract_scope_for_target(
+    tenant,
+    workspace,
+    kind,
+    resource_id~,
+    is_coordinator~,
+  )
+}
+
+///|
+/// Bridge a cryptographically verified X.509 v3 Ed25519 certificate chain from `@pki`
+/// into a `@tenant_store.CallerIdentity` for ONE concrete target `(tenant, workspace, kind)`
+/// bound to the caller's OS UID and session, with ZERO namespace overrides and ZERO extra caps (`RB-04`, `RB-06`).
 pub fn tenant_caller_from_verified_pki(
   verified : @pki.VerifiedChain,
+  tenant : String,
+  workspace : String?,
+  kind : @pki.ResourceKind,
   principal_uid : Int,
   session_id : String,
   launch_id : String,
-  namespace_override? : String? = None,
-  extra_caps? : UInt64 = 0UL,
+  resource_id? : String? = None,
+  is_coordinator? : Bool = false,
 ) -> Result[@tenant_store.CallerIdentity, String] {
-  let leaf = verified.leaf
-  let base_scope = verified.to_contract_scope()
-  let ns = match namespace_override {
-    Some(s) => s
-    None => base_scope.namespace_prefix
+  if session_id.length() == 0 {
+    return Err("session_id must not be empty")
   }
-  let scope : @contracts.CertScope = {
-    instance_id_hex: base_scope.instance_id_hex,
-    tenant_id: base_scope.tenant_id,
-    namespace_prefix: ns,
-    role: base_scope.role,
-    path_len: base_scope.path_len,
-    capability_mask: base_scope.capability_mask | extra_caps,
-    limits: base_scope.limits,
-    not_before_ms: base_scope.not_before_ms,
-    not_after_ms: base_scope.not_after_ms,
+  if launch_id.length() == 0 {
+    return Err("launch_id must not be empty")
+  }
+  let leaf = verified.leaf
+  let scope = verified.to_contract_scope_for_target(
+    tenant,
+    workspace,
+    kind,
+    resource_id~,
+    is_coordinator~,
+  )
+  if scope.instance_id_hex.length() != @contracts.INSTANCE_ID_HEX_LEN {
+    return Err(
+      "verified certificate instance_id_hex must be canonical 32-hex",
+    )
   }
   Ok({
     principal_uid,

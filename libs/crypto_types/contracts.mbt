@@ -325,14 +325,58 @@ pub fn ProofReceipt::is_strictly_proved(
     return false
   }
   if self.candidate_digest != expected_candidate_digest ||
-    self.whyml_digest.length() == 0 {
+    self.whyml_digest.length() == 0 ||
+    self.toolchain_version.length() == 0 ||
+    self.solver_version.length() == 0 {
     return false
   }
   if self.goals.is_empty() {
     return false
   }
   for g in self.goals {
-    if g.verdict != Proved {
+    if g.verdict != Proved ||
+      !g.assumptions.is_empty() ||
+      g.goal_id.length() == 0 {
+      return false
+    }
+  }
+  true
+}
+
+///|
+pub fn ProofReceipt::is_strictly_proved_for_goals(
+  self : ProofReceipt,
+  required_prelude : ProofPrelude,
+  expected_candidate_digest : String,
+  expected_goal_ids : Array[String],
+) -> Bool {
+  if expected_goal_ids.is_empty() {
+    return false
+  }
+  if !self.is_strictly_proved(required_prelude, expected_candidate_digest) {
+    return false
+  }
+  // Reject duplicate goal_ids in receipt
+  for i = 0; i < self.goals.length(); i = i + 1 {
+    for j = i + 1; j < self.goals.length(); j = j + 1 {
+      if self.goals[i].goal_id == self.goals[j].goal_id {
+        return false
+      }
+    }
+  }
+  // Every expected goal_id must be present and Proved
+  for req_id in expected_goal_ids {
+    if req_id.length() == 0 {
+      return false
+    }
+    let mut found = false
+    for g in self.goals {
+      if g.goal_id == req_id && g.verdict == Proved {
+        found = true
+        break
+      }
+    }
+    if !found {
       return false
     }
   }

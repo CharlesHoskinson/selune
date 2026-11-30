@@ -118,7 +118,17 @@ test "blackbox public API: capability gate + metered Wasm + ResourceCeiling brid
   assert_eq(ro_rcpt.post_state, pre)
   assert_eq(ro_rcpt.post_state_root, pre.state_root())
 
-  // 6. Verify stable cross-target receipt digest (printed if changed, pinned below after first measurement)
+  // 6. Verify opaque ValidatedModule accessors (Note 10: struct fields are private, unforgeable)
+  let admitted = @agentic_crypto_vm.validate_wasm_module(wasm, vm_pol).unwrap()
+  assert_eq(admitted.module_digest(), @agentic_crypto_vm.sha256_digest(wasm))
+  assert_eq(admitted.admitted_max_memory_pages(), 16)
+  assert_eq(admitted.admitted_max_call_depth(), 32)
+  assert_eq(admitted.admitted_max_output_bytes(), 65536)
+  assert_eq(admitted.import_count(), 5)
+  assert_eq(admitted.function_count(), 1)
+  assert_eq(admitted.export_names(), ["hash_and_commit"])
+
+  // 7. Verify stable cross-target receipt digest
   assert_eq(rcpt.canonical_digest().to_hex().length(), 64)
   assert_eq(ro_rcpt.canonical_digest().to_hex().length(), 64)
 }

@@ -495,6 +495,91 @@ pub fn err_lease(code : String, message : String) -> MigrationError {
   { denial_code: @contracts.DenialCode::LeaseFreshnessDenied, code, message }
 }
 
+///|
+/// Map a `@pki.PkiError` deterministically to a structured `MigrationError`
+/// preserving the frozen `@contracts.DenialCode` exit code contract (`DMT-018`).
+pub fn pki_err_to_migration(e : @pki.PkiError) -> MigrationError {
+  let denial_code = e.denial_code()
+  match e {
+    @pki.PkiError::VaultLocked(m) =>
+      { denial_code, code: "VAULT_LOCKED", message: m }
+    @pki.PkiError::RuntimeUnavailable(m) =>
+      { denial_code, code: "PKI_RUNTIME_UNAVAILABLE", message: m }
+    @pki.PkiError::DerMalformed(m) =>
+      { denial_code, code: "DER_MALFORMED", message: m }
+    @pki.PkiError::DerNonCanonical(m) =>
+      { denial_code, code: "DER_NON_CANONICAL", message: m }
+    @pki.PkiError::CborNonCanonical(m) =>
+      { denial_code, code: "CBOR_NON_CANONICAL", message: m }
+    @pki.PkiError::PemMalformed(m) =>
+      { denial_code, code: "PEM_MALFORMED", message: m }
+    @pki.PkiError::InvalidInput(m) =>
+      { denial_code, code: "PKI_INVALID_INPUT", message: m }
+    @pki.PkiError::SizeLimitExceeded(m) =>
+      { denial_code, code: "PKI_SIZE_LIMIT_EXCEEDED", message: m }
+    @pki.PkiError::SignatureInvalid(m) =>
+      { denial_code, code: "SIGNATURE_INVALID", message: m }
+    @pki.PkiError::UnpinnedAnchor(m) =>
+      { denial_code, code: "UNPINNED_ANCHOR", message: m }
+    @pki.PkiError::WrongIssuer(m) =>
+      { denial_code, code: "WRONG_ISSUER", message: m }
+    @pki.PkiError::DuplicateExtension(m) =>
+      { denial_code, code: "DUPLICATE_EXTENSION", message: m }
+    @pki.PkiError::UnknownCriticalExtension(m) =>
+      { denial_code, code: "UNKNOWN_CRITICAL_EXTENSION", message: m }
+    @pki.PkiError::WrongEku(m) => { denial_code, code: "WRONG_EKU", message: m }
+    @pki.PkiError::ExcessPathLen(m) =>
+      { denial_code, code: "EXCESS_PATH_LEN", message: m }
+    @pki.PkiError::InvalidRoleOrder(m) =>
+      { denial_code, code: "INVALID_ROLE_ORDER", message: m }
+    @pki.PkiError::AttenuationViolation(m) =>
+      { denial_code, code: "ATTENUATION_VIOLATION", message: m }
+    @pki.PkiError::NameConstraintViolation(m) =>
+      { denial_code, code: "NAME_CONSTRAINT_VIOLATION", message: m }
+    @pki.PkiError::CertificateExpired(m) =>
+      { denial_code, code: "CERTIFICATE_EXPIRED", message: m }
+    @pki.PkiError::ClockRollback(m) =>
+      { denial_code, code: "CLOCK_ROLLBACK", message: m }
+    @pki.PkiError::TicketReplayed(m) =>
+      { denial_code, code: "ENROLLMENT_TICKET_REPLAYED", message: m }
+    @pki.PkiError::LaunchRevoked(m) =>
+      { denial_code, code: "ENROLLMENT_TICKET_REVOKED_OR_EXPIRED", message: m }
+    @pki.PkiError::PeerMismatch(m) =>
+      { denial_code, code: "PEER_MISMATCH", message: m }
+    @pki.PkiError::KeyMismatch(m) =>
+      { denial_code, code: "KEY_MISMATCH", message: m }
+    @pki.PkiError::QuorumInsufficient(m) =>
+      { denial_code, code: "QUORUM_INSUFFICIENT", message: m }
+    @pki.PkiError::UnauthorizedCaller(m) =>
+      { denial_code, code: "UNAUTHORIZED_CALLER", message: m }
+    @pki.PkiError::TrustEpochRollback(m) =>
+      { denial_code, code: "TRUST_EPOCH_ROLLBACK", message: m }
+    @pki.PkiError::HolderChanged(m) =>
+      { denial_code, code: "HOLDER_CHANGED", message: m }
+    @pki.PkiError::UnsupportedProvider(m) =>
+      { denial_code, code: "UNSUPPORTED_PROVIDER", message: m }
+    @pki.PkiError::BootstrapConflict(m) =>
+      { denial_code, code: "BOOTSTRAP_CONFLICT", message: m }
+    @pki.PkiError::SessionRevokedOrClosed(m) =>
+      { denial_code, code: "SESSION_REVOKED_OR_CLOSED", message: m }
+  }
+}
+
+///|
+/// Map a `@ramdisk.DreamscapeError` from POSIX file/storage operations to
+/// `MigrationError` preserving exit codes.
+pub fn ramdisk_err_to_migration(e : @ramdisk.DreamscapeError) -> MigrationError {
+  let code = e.code()
+  let msg = e.message()
+  match e.cli_exit_code() {
+    2 => err_invalid(code, msg)
+    3 => err_auth(code, msg)
+    4 => err_quota(code, msg)
+    5 => err_lease(code, msg)
+    _ => err_runtime(code, msg)
+  }
+}
+
 // ============================================================================
 // Tenant-Scoped Hash-Chained Audit Receipt Log (`DMT-020`)
 // ============================================================================

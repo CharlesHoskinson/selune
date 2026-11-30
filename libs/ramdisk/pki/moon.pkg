@@ -1,6 +1,12 @@
 pkgtype(kind: "library")
 
+supported_targets = "native"
+
 import {
   "hoskinson/agentic_ramdisk/authority_contracts" @authority_contracts,
   "moonbitlang/core/encoding/utf8",
 }
+
+options(
+  "native-stub": [ "pki_fs_stub.c" ],
+)

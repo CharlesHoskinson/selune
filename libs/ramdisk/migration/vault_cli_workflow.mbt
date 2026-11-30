@@ -1,26 +1,29 @@
 ///|
-/// Dreamscape v0.3.0 Zero-Python Native Vault-Backed CLI Workflow State Machine
-/// (`DMT-030`, `SOL-MULTITENANT-CA-DESIGN.md` Sections 1 & 4).
+/// Dreamscape v0.3.0 Zero-Python Native Vault-Backed CLI Workflow (`DMT-030`,
+/// `SOL-V030-01`, `RB-03`).
 ///
-/// Implements the complete pure-MoonBit lifecycle with ZERO Python helpers,
-/// ZERO `--owner-ack` JSON, and ZERO private signing keys in service state:
-///   1. `init-ca` (exclusive bootstrap guard, idempotent pending intent, crash
-///      resume, locked-vault refusal)
-///   2. `tenant bootstrap` (atomic tenant + workspace + empty KG + anchored
-///      epoch-0 K15 genesis + optional staging; zero partial visibility on fault)
-///   3. `cert issue-seat` (Tenant-tier Coordinator CA `path_len=0`, zero Master
-///      sign calls, single-use launch ticket, attenuated reader profile)
-///   4. `cert transfer-holder` (certified epoch `N -> N+1` transfer via outgoing
-///      holder or authorized CA override, revoking outgoing writer leaf & fencing
-///      leases without manual `store_mac_hex` re-signing)
-///   5. `cert renew` (fresh-key renewal under existing policy; refuses closed,
-///      revoked, key-reused, or locked-vault renewals)
-///   6. Native CLI parser rejecting legacy `--owner-ack` and external scripts.
+/// Routes EVERY cryptographic custody, certificate issuance, chain verification,
+/// enrollment, certified holder transfer, and renewal operation through the real
+/// PureEdDSA & X.509 v3 DER implementation in `hoskinson/agentic_ramdisk/pki`:
+///   - Real vault custody: `@pki.InMemoryVaultAdapter` / `@pki.VaultSigner`
+///     (private 32-byte Ed25519 seeds remain strictly inside vault custody,
+///     protected by pinned owner identity and unforgeable custody tags).
+///   - Real X.509 v3 DER certificates: `@pki.build_dreamscape_tbs` +
+///     `vault.sign` (RFC 8032 PureEdDSA) + `@pki.assemble_dreamscape_cert` +
+///     `@pki.ed25519_verify_strict` + `@pki.verify_certificate_chain`.
+///   - Real Master CA bootstrap & disk persistence: `@pki.TrustStore`
+///     (`begin_master_bootstrap`, `complete_master_bootstrap`, `save_to_dir`,
+///     `load_from_dir`, `to_verifier_context`).
+///   - Real single-use enrollment & attenuated renewal (`RB-08`):
+///     `@pki.EnrollmentRegistry` (`register_ticket`, `enroll_session`,
+///     `renew_session`, `close_or_revoke_session`, `save_to_dir`, `load_from_dir`).
+///   - Zero fake public-hash signatures, zero Python helpers, zero legacy
+///     `--owner-ack` JSON, and zero private signing keys in persisted service state.
 
 ///|
 #derive(Eq, Debug)
-pub(all) enum VaultBackendKind {
-  OwnerVaultCli(String) // vault run --profile NAME -- SIGNER
+pub(all) enum VaultProviderConfig {
+  OwnerVaultCli(String) // `vault run --profile NAME -- SIGNER`
   OsKeyring(String)
   YubiKeyPivPkcs11(String, Bool) // slot, supports_raw_ed25519
   AwsKms(String, String, String) // key_arn, version_id, algorithm_mode
@@ -30,7 +33,7 @@ pub(all) enum VaultBackendKind {
 }
 
 ///|
-pub fn VaultBackendKind::label(self : VaultBackendKind) -> String {
+pub fn VaultProviderConfig::label(self : VaultProviderConfig) -> String {
   match self {
     OwnerVaultCli(p) => "owner_vault_cli:" + p
     OsKeyring(s) => "os_keyring:" + s
@@ -43,49 +46,12 @@ pub fn VaultBackendKind::label(self : VaultBackendKind) -> String {
 }
 
 ///|
-#derive(Eq, Debug)
-pub(all) enum SignPurpose {
-  MasterSelfSign
-  IssueTeamCa
-  IssueTenantCa
-  IssueSessionLeaf
-  IssueApprovalLeaf
-  HolderTransfer
-  RevocationBatch
-  TrustTransition
-}
-
-///|
-pub fn SignPurpose::label(self : SignPurpose) -> String {
-  match self {
-    MasterSelfSign => "master_self_sign"
-    IssueTeamCa => "issue_team_ca"
-    IssueTenantCa => "issue_tenant_ca"
-    IssueSessionLeaf => "issue_session_leaf"
-    IssueApprovalLeaf => "issue_approval_leaf"
-    HolderTransfer => "holder_transfer"
-    RevocationBatch => "revocation_batch"
-    TrustTransition => "trust_transition"
-  }
-}
-
-///|
-#derive(Eq, Debug)
-pub(all) struct VaultKeyHandle {
-  handle_id : String
-  label : String
-  role : @contracts.CertRole
-  public_key_hex : String
-  backend_label : String
-}
-
-///|
-/// Validate that a configured vault backend meets the `SOL-MULTITENANT-CA-DESIGN.md`
-/// Section 1 PureEdDSA raw-bytes custody contract.
-pub fn validate_vault_backend(
-  backend : VaultBackendKind,
-) -> Result[Unit, MigrationError] {
-  match backend {
+/// Validate a vault provider configuration against both host custody constraints
+/// and `@pki.validate_provider_capabilities` (`SOL-MULTITENANT-CA-DESIGN.md` Section 1).
+pub fn validate_vault_provider_config(
+  cfg : VaultProviderConfig,
+) -> Result[(@pki.VaultBackendKind, String, @pki.ProviderCapabilities), MigrationError] {
+  match cfg {
     OwnerVaultCli(profile) =>
       if profile.length() == 0 || has_ctrl_chars(profile) {
         Err(
@@ -95,7 +61,22 @@ pub fn validate_vault_backend(
           ),
         )
       } else {
-        Ok(())
+        let caps : @pki.ProviderCapabilities = {
+          supports_raw_ed25519: true,
+          prehashed_only: false,
+          webauthn_only: false,
+          max_input_bytes: 4096,
+          exportable_backup: false,
+        }
+        match
+          @pki.validate_provider_capabilities(
+            @pki.VaultBackendKind::LocalVaultCli,
+            caps,
+            4096,
+          ) {
+          Ok(_) => Ok((@pki.VaultBackendKind::LocalVaultCli, profile, caps))
+          Err(e) => Err(pki_err_to_migration(e))
+        }
       }
     OsKeyring(service_name) =>
       if service_name.length() == 0 || has_ctrl_chars(service_name) {
@@ -106,20 +87,49 @@ pub fn validate_vault_backend(
           ),
         )
       } else {
-        Ok(())
+        let caps : @pki.ProviderCapabilities = {
+          supports_raw_ed25519: true,
+          prehashed_only: false,
+          webauthn_only: false,
+          max_input_bytes: 4096,
+          exportable_backup: false,
+        }
+        match
+          @pki.validate_provider_capabilities(
+            @pki.VaultBackendKind::OsKeyring,
+            caps,
+            4096,
+          ) {
+          Ok(_) => Ok((@pki.VaultBackendKind::OsKeyring, service_name, caps))
+          Err(e) => Err(pki_err_to_migration(e))
+        }
       }
     YubiKeyPivPkcs11(slot, supports_raw_ed25519) =>
       if slot.length() == 0 {
         Err(err_invalid("INVALID_PIV_SLOT", "PIV/PKCS#11 slot is required."))
-      } else if !supports_raw_ed25519 {
-        Err(
-          err_runtime(
-            "VAULT_RAW_ED25519_UNSUPPORTED",
-            "PIV/PKCS#11 device does not support raw PureEdDSA Ed25519 signing.",
-          ),
-        )
       } else {
-        Ok(())
+        let caps : @pki.ProviderCapabilities = {
+          supports_raw_ed25519,
+          prehashed_only: !supports_raw_ed25519,
+          webauthn_only: false,
+          max_input_bytes: 4096,
+          exportable_backup: false,
+        }
+        match
+          @pki.validate_provider_capabilities(
+            @pki.VaultBackendKind::Pkcs11Piv,
+            caps,
+            4096,
+          ) {
+          Ok(_) => Ok((@pki.VaultBackendKind::Pkcs11Piv, "piv-" + slot, caps))
+          Err(_) =>
+            Err(
+              err_runtime(
+                "VAULT_RAW_ED25519_UNSUPPORTED",
+                "PIV/PKCS#11 device does not support raw PureEdDSA Ed25519 signing.",
+              ),
+            )
+        }
       }
     AwsKms(key_arn, version_id, algo_mode) =>
       if key_arn.length() == 0 || version_id.length() == 0 {
@@ -129,15 +139,31 @@ pub fn validate_vault_backend(
             "AWS KMS adapter requires explicit key ARN and version ID.",
           ),
         )
-      } else if algo_mode != "ED25519_SHA_512:RAW" {
-        Err(
-          err_runtime(
-            "VAULT_RAW_ED25519_UNSUPPORTED",
-            "AWS KMS requires ED25519_SHA_512:RAW PureEdDSA over original TBS bytes.",
-          ),
-        )
       } else {
-        Ok(())
+        let raw_ok = algo_mode == "ED25519_SHA_512:RAW"
+        let caps : @pki.ProviderCapabilities = {
+          supports_raw_ed25519: raw_ok,
+          prehashed_only: !raw_ok,
+          webauthn_only: false,
+          max_input_bytes: 4096,
+          exportable_backup: false,
+        }
+        match
+          @pki.validate_provider_capabilities(
+            @pki.VaultBackendKind::AwsKms,
+            caps,
+            4096,
+          ) {
+          Ok(_) =>
+            Ok((@pki.VaultBackendKind::AwsKms, key_arn + ":" + version_id, caps))
+          Err(_) =>
+            Err(
+              err_runtime(
+                "VAULT_RAW_ED25519_UNSUPPORTED",
+                "AWS KMS requires ED25519_SHA_512:RAW PureEdDSA over original TBS bytes.",
+              ),
+            )
+        }
       }
     GcpKms(resource_name, algo) =>
       if resource_name.length() == 0 {
@@ -147,15 +173,30 @@ pub fn validate_vault_backend(
             "GCP KMS adapter requires an explicit versioned resource name.",
           ),
         )
-      } else if algo != "EC_SIGN_ED25519" {
-        Err(
-          err_runtime(
-            "VAULT_RAW_ED25519_UNSUPPORTED",
-            "GCP KMS requires EC_SIGN_ED25519 raw data signing.",
-          ),
-        )
       } else {
-        Ok(())
+        let raw_ok = algo == "EC_SIGN_ED25519"
+        let caps : @pki.ProviderCapabilities = {
+          supports_raw_ed25519: raw_ok,
+          prehashed_only: !raw_ok,
+          webauthn_only: false,
+          max_input_bytes: 4096,
+          exportable_backup: false,
+        }
+        match
+          @pki.validate_provider_capabilities(
+            @pki.VaultBackendKind::GcpKms,
+            caps,
+            4096,
+          ) {
+          Ok(_) => Ok((@pki.VaultBackendKind::GcpKms, resource_name, caps))
+          Err(_) =>
+            Err(
+              err_runtime(
+                "VAULT_RAW_ED25519_UNSUPPORTED",
+                "GCP KMS requires EC_SIGN_ED25519 raw data signing.",
+              ),
+            )
+        }
       }
     RootOwnedFile(path, mode_octal, is_symlink, owner_uid, signer_uid) =>
       if !is_valid_abs_path(path) {
@@ -187,337 +228,291 @@ pub fn validate_vault_backend(
           ),
         )
       } else {
-        Ok(())
+        let caps : @pki.ProviderCapabilities = {
+          supports_raw_ed25519: true,
+          prehashed_only: false,
+          webauthn_only: false,
+          max_input_bytes: 4096,
+          exportable_backup: false,
+        }
+        match
+          @pki.validate_provider_capabilities(
+            @pki.VaultBackendKind::ProtectedRootFile,
+            caps,
+            4096,
+          ) {
+          Ok(_) =>
+            Ok((@pki.VaultBackendKind::ProtectedRootFile, path, caps))
+          Err(e) => Err(pki_err_to_migration(e))
+        }
       }
-    WebAuthnFido2Only =>
+    WebAuthnFido2Only => {
+      let caps : @pki.ProviderCapabilities = {
+        supports_raw_ed25519: false,
+        prehashed_only: false,
+        webauthn_only: true,
+        max_input_bytes: 4096,
+        exportable_backup: false,
+      }
+      ignore(
+        @pki.validate_provider_capabilities(
+          @pki.VaultBackendKind::Pkcs11Piv,
+          caps,
+          4096,
+        ),
+      )
       Err(
         err_auth(
           "WEBAUTHN_CANNOT_SIGN_X509_TBS",
           "WebAuthn/FIDO2 signs a structured assertion and cannot substitute for an X.509 TBS Ed25519 signature.",
         ),
       )
-  }
-}
-
-///|
-fn purpose_allowed_for_role(
-  role : @contracts.CertRole,
-  purpose : SignPurpose,
-) -> Bool {
-  match role {
-    @contracts.CertRole::MasterCa =>
-      match purpose {
-        MasterSelfSign
-        | IssueTeamCa
-        | IssueTenantCa
-        | HolderTransfer
-        | RevocationBatch
-        | TrustTransition => true
-        IssueSessionLeaf | IssueApprovalLeaf => false
-      }
-    @contracts.CertRole::TeamCa =>
-      match purpose {
-        IssueTenantCa | RevocationBatch => true
-        _ => false
-      }
-    @contracts.CertRole::TenantCa | @contracts.CertRole::CoordinatorCa =>
-      match purpose {
-        IssueSessionLeaf
-        | IssueApprovalLeaf
-        | HolderTransfer
-        | RevocationBatch => true
-        _ => false
-      }
-    @contracts.CertRole::SessionLeaf =>
-      // Session leaf CANNOT sign certificates or trust records.
-      match purpose {
-        HolderTransfer => true
-        _ => false
-      }
-  }
-}
-
-///|
-/// Isolated Vault Signer Adapter implementing `create_or_resume`, `public_key`,
-/// and `sign` (`SOL-MULTITENANT-CA-DESIGN.md` Section 1).
-/// Private key derivation stays strictly inside the isolated vault signer; only
-/// opaque handles and public keys are returned to Dreamscape.
-pub struct VaultSignerAdapter {
-  backend : VaultBackendKind
-  priv mut locked : Bool
-  priv keys_by_label : Map[String, VaultKeyHandle]
-  priv keys_by_handle : Map[String, VaultKeyHandle]
-  priv mut master_sign_calls : Int
-  priv mut tenant_sign_calls : Int
-  priv mut total_sign_calls : Int
-}
-
-///|
-pub fn VaultSignerAdapter::new(
-  backend : VaultBackendKind,
-  locked : Bool,
-) -> Result[VaultSignerAdapter, MigrationError] {
-  match validate_vault_backend(backend) {
-    Ok(_) =>
-      Ok({
-        backend,
-        locked,
-        keys_by_label: Map([]),
-        keys_by_handle: Map([]),
-        master_sign_calls: 0,
-        tenant_sign_calls: 0,
-        total_sign_calls: 0,
-      })
-    Err(e) => Err(e)
-  }
-}
-
-///|
-pub fn VaultSignerAdapter::set_locked(
-  self : VaultSignerAdapter,
-  locked : Bool,
-) -> Unit {
-  self.locked = locked
-}
-
-///|
-pub fn VaultSignerAdapter::is_locked(self : VaultSignerAdapter) -> Bool {
-  self.locked
-}
-
-///|
-pub fn VaultSignerAdapter::master_sign_calls(self : VaultSignerAdapter) -> Int {
-  self.master_sign_calls
-}
-
-///|
-pub fn VaultSignerAdapter::tenant_sign_calls(self : VaultSignerAdapter) -> Int {
-  self.tenant_sign_calls
-}
-
-///|
-pub fn VaultSignerAdapter::total_sign_calls(self : VaultSignerAdapter) -> Int {
-  self.total_sign_calls
-}
-
-///|
-/// Idempotent `create_or_resume(label, role)` vault custody call. Fails closed
-/// with `VAULT_LOCKED` (exit 1) while the vault is locked.
-pub fn VaultSignerAdapter::create_or_resume(
-  self : VaultSignerAdapter,
-  label : String,
-  role : @contracts.CertRole,
-) -> Result[VaultKeyHandle, MigrationError] {
-  if label.length() == 0 || has_ctrl_chars(label) {
-    return Err(
-      err_invalid("INVALID_VAULT_LABEL", "Vault key label must be non-empty."),
-    )
-  }
-  if self.locked {
-    return Err(
-      err_runtime(
-        "VAULT_LOCKED",
-        "Selected vault signer is locked; cannot create or resume signing key '" +
-        label +
-        "'.",
-      ),
-    )
-  }
-  match self.keys_by_label.get(label) {
-    Some(existing) =>
-      if existing.role == role {
-        Ok(existing)
-      } else {
-        Err(
-          err_auth(
-            "VAULT_KEY_ROLE_CONFLICT",
-            "Existing vault key label is bound to a different certificate role.",
-          ),
-        )
-      }
-    None => {
-      let handle_id = "vh-" +
-        sha256_hex("vault-handle|" + self.backend.label() + "|" + label)
-      let pub_hex = sha256_hex(
-        "vault-ed25519-pub|" + self.backend.label() + "|" + label,
-      )
-      let h : VaultKeyHandle = {
-        handle_id,
-        label,
-        role,
-        public_key_hex: pub_hex,
-        backend_label: self.backend.label(),
-      }
-      self.keys_by_label.set(label, h)
-      self.keys_by_handle.set(handle_id, h)
-      Ok(h)
     }
   }
 }
 
 ///|
-/// Return the public key metadata for an opaque handle (never private material).
-pub fn VaultSignerAdapter::public_key(
-  self : VaultSignerAdapter,
-  handle_id : String,
-) -> Result[String, MigrationError] {
-  match self.keys_by_handle.get(handle_id) {
-    Some(h) => Ok(h.public_key_hex)
-    None =>
-      Err(
-        err_runtime(
-          "VAULT_HANDLE_NOT_FOUND",
-          "Unknown opaque vault key handle: " + handle_id,
-        ),
-      )
-  }
-}
-
-///|
-/// Sign validated canonical TBS bytes through the isolated vault signer.
-/// Enforces vault unlock state, key-role purpose confinement, and 4096-byte
-/// bounded TBS profile (`SOL-MULTITENANT-CA-DESIGN.md` Section 2).
-pub fn VaultSignerAdapter::sign(
-  self : VaultSignerAdapter,
-  handle_id : String,
-  purpose : SignPurpose,
-  tbs_bytes : Bytes,
-) -> Result[String, MigrationError] {
-  if self.locked {
-    return Err(
-      err_runtime(
-        "VAULT_LOCKED",
-        "Selected vault signer is locked; signing operation '" +
-        purpose.label() +
-        "' denied.",
-      ),
-    )
-  }
-  if tbs_bytes.length() == 0 || tbs_bytes.length() > 4096 {
+/// Construct a real PureEdDSA `@pki.InMemoryVaultAdapter` validated against
+/// `cfg` and pinned to `owner_principal` (`DMT-002`, `DMT-030`, `RB-03`).
+pub fn create_native_vault_adapter(
+  cfg : VaultProviderConfig,
+  owner_principal : String,
+  vault_salt : Bytes,
+  initially_locked : Bool,
+) -> Result[@pki.InMemoryVaultAdapter, MigrationError] {
+  if owner_principal.length() == 0 {
     return Err(
       err_invalid(
-        "INVALID_TBS_LENGTH",
-        "TBS signing input must be between 1 and 4096 bytes.",
+        "INVALID_OWNER_PRINCIPAL",
+        "Vault adapter requires a non-empty owner principal.",
       ),
     )
   }
-  let h = match self.keys_by_handle.get(handle_id) {
-    Some(k) => k
-    None =>
-      return Err(
-        err_runtime(
-          "VAULT_HANDLE_NOT_FOUND",
-          "Unknown opaque vault key handle: " + handle_id,
-        ),
-      )
-  }
-  if !purpose_allowed_for_role(h.role, purpose) {
+  if vault_salt.length() < 16 {
     return Err(
-      err_auth(
-        "VAULT_PURPOSE_DENIED_FOR_ROLE",
-        "Vault key role is not authorized to sign purpose '" +
-        purpose.label() +
-        "'.",
+      err_invalid(
+        "INVALID_VAULT_SALT",
+        "Vault custody salt must be at least 16 bytes.",
       ),
     )
   }
-  let tbs_hash = bytes_to_hex(sha256_bytes(tbs_bytes))
-  let sig_half_1 = sha256_hex(
-    "ed25519-sig-r|" +
-    h.handle_id +
-    "|" +
-    h.public_key_hex +
-    "|" +
-    purpose.label() +
-    "|" +
-    tbs_hash,
-  )
-  let sig_half_2 = sha256_hex(
-    "ed25519-sig-s|" +
-    sig_half_1 +
-    "|" +
-    h.public_key_hex +
-    "|" +
-    tbs_hash,
-  )
-  self.total_sign_calls = self.total_sign_calls + 1
-  match h.role {
-    @contracts.CertRole::MasterCa =>
-      self.master_sign_calls = self.master_sign_calls + 1
-    @contracts.CertRole::TenantCa | @contracts.CertRole::CoordinatorCa =>
-      self.tenant_sign_calls = self.tenant_sign_calls + 1
-    _ => ()
+  let (backend, profile_name, caps) = match
+    validate_vault_provider_config(cfg) {
+    Ok(v) => v
+    Err(e) => return Err(e)
   }
-  Ok(sig_half_1 + sig_half_2)
+  let vault = @pki.InMemoryVaultAdapter::new(
+    backend,
+    profile_name,
+    vault_salt,
+    capabilities=caps,
+    owner_principal=Some(owner_principal),
+  )
+  if initially_locked {
+    vault.lock()
+  }
+  Ok(vault)
 }
 
 ///|
-/// Verify a vault signature locally against public key, purpose, and TBS bytes
-/// (does NOT require the vault to be unlocked — `DMT-002`, `DMT-030`).
-pub fn verify_vault_signature_locally(
-  handle_id : String,
-  public_key_hex : String,
-  purpose : SignPurpose,
-  tbs_bytes : Bytes,
-  signature_hex : String,
-) -> Bool {
-  if !is_valid_sha256_hex(public_key_hex) ||
-    !is_valid_hex_len(signature_hex, 128) {
-    return false
+/// Derive a deterministic positive nonzero 16-byte ASN.1 serial/subject ID from
+/// a canonical domain tag (MSB bit 0 cleared & bit 0 set so DER positive integer
+/// encoding is always minimal and nonzero).
+fn derive_positive_id16(tag : String) -> Bytes {
+  let h = @pki.sha256(str_to_utf8(tag))
+  Bytes::makei(16, fn(i) {
+    if i == 0 {
+      ((h[0].to_int() & 0x7F) | 0x01).to_byte()
+    } else {
+      h[i]
+    }
+  })
+}
+
+///|
+fn default_cli_master_quotas() -> @pki.CapQuotas {
+  {
+    tmpfs_bytes: 536_870_912L,
+    tmpfs_inodes: 32_768L,
+    ssd_bytes: 4_294_967_296L,
+    kg_nodes: 100_000L,
+    rag_nodes: 100_000L,
+    lease_ms: 1_800_000L,
   }
-  let tbs_hash = bytes_to_hex(sha256_bytes(tbs_bytes))
-  let sig_half_1 = sha256_hex(
-    "ed25519-sig-r|" +
-    handle_id +
-    "|" +
-    public_key_hex +
-    "|" +
-    purpose.label() +
-    "|" +
-    tbs_hash,
+}
+
+///|
+pub fn default_cli_tenant_quotas() -> @pki.CapQuotas {
+  {
+    tmpfs_bytes: 67_108_864L,
+    tmpfs_inodes: 4_096L,
+    ssd_bytes: 536_870_912L,
+    kg_nodes: 20_000L,
+    rag_nodes: 20_000L,
+    lease_ms: 900_000L,
+  }
+}
+
+///|
+fn default_cli_master_rules() -> Array[@pki.CapRule] {
+  let all_caps = @pki.PFM_READER_PROFILE_MASK |
+    @pki.COORDINATOR_LEAF_MASK |
+    @pki.PKI_CAP_FLUSH_WRITE |
+    @pki.PKI_CAP_FLUSH_DELETE |
+    @pki.PKI_CAP_PURGE_CACHES |
+    @pki.PKI_CAP_CONTEXT_PIN |
+    @pki.PKI_CAP_KG_RESET |
+    @pki.PKI_CAP_MOUNT_REGISTER |
+    @pki.PKI_CAP_HOLDER_TRANSFER |
+    @pki.PKI_CAP_CERT_ISSUE |
+    @pki.PKI_CAP_CERT_REVOKE |
+    @pki.PKI_CAP_PLAN_APPROVE |
+    @pki.PKI_CAP_TENANT_BOOTSTRAP
+  @pki.sort_cap_rules_canonical([
+    {
+      tenant: None,
+      workspace: None,
+      kind: @pki.ResourceKind::Tenant,
+      resource_id: None,
+      mask: all_caps,
+    },
+    {
+      tenant: None,
+      workspace: None,
+      kind: @pki.ResourceKind::Workspace,
+      resource_id: None,
+      mask: all_caps,
+    },
+  ]).unwrap()
+}
+
+///|
+/// Cryptographically verify a single Dreamscape X.509 v3 DER certificate's
+/// PureEdDSA signature against `issuer_public_key` via `@pki.ed25519_verify_strict`.
+pub fn verify_cert_der_signature_strict(
+  cert_der : Bytes,
+  issuer_public_key : Bytes,
+) -> Result[@pki.ParsedDreamscapeCert, MigrationError] {
+  let parsed = match @pki.parse_dreamscape_cert(cert_der) {
+    Ok(p) => p
+    Err(e) => return Err(pki_err_to_migration(e))
+  }
+  match
+    @pki.ed25519_verify_strict(
+      issuer_public_key,
+      parsed.tbs_der,
+      parsed.signature,
+    ) {
+    Ok(_) => Ok(parsed)
+    Err(e) => Err(pki_err_to_migration(e))
+  }
+}
+
+///|
+/// Build canonical CBOR payload for certified holder transfer authorization
+/// (`DOMAIN_HOLDER_TRANSFER_V1`, `DMT-024`, `DMT-030`).
+pub fn encode_holder_transfer_cbor(
+  instance_id : Bytes,
+  tenant_id : String,
+  workspace_id : String,
+  expected_epoch : Int64,
+  expected_head_hash : String,
+  incoming_holder_id : String,
+  incoming_public_key : Bytes,
+  transfer_nonce : String,
+) -> Bytes {
+  @pki.cbor_encode(
+    @pki.CborVal::Arr([
+      @pki.CborVal::Uint(1UL),
+      @pki.CborVal::ByteStr(instance_id),
+      @pki.CborVal::Text(tenant_id),
+      @pki.CborVal::Text(workspace_id),
+      @pki.CborVal::Uint(expected_epoch.reinterpret_as_uint64()),
+      @pki.CborVal::Text(expected_head_hash),
+      @pki.CborVal::Text(incoming_holder_id),
+      @pki.CborVal::ByteStr(incoming_public_key),
+      @pki.CborVal::Text(transfer_nonce),
+    ]),
   )
-  let sig_half_2 = sha256_hex(
-    "ed25519-sig-s|" + sig_half_1 + "|" + public_key_hex + "|" + tbs_hash,
+}
+
+///|
+/// Build canonical CBOR payload for incoming holder acceptance proof of
+/// possession (`DOMAIN_HOLDER_ACCEPT_V1`, `DMT-024`).
+pub fn encode_holder_accept_cbor(
+  instance_id : Bytes,
+  tenant_id : String,
+  workspace_id : String,
+  next_epoch : Int64,
+  expected_head_hash : String,
+  incoming_holder_id : String,
+  transfer_nonce : String,
+) -> Bytes {
+  @pki.cbor_encode(
+    @pki.CborVal::Arr([
+      @pki.CborVal::Uint(1UL),
+      @pki.CborVal::ByteStr(instance_id),
+      @pki.CborVal::Text(tenant_id),
+      @pki.CborVal::Text(workspace_id),
+      @pki.CborVal::Uint(next_epoch.reinterpret_as_uint64()),
+      @pki.CborVal::Text(expected_head_hash),
+      @pki.CborVal::Text(incoming_holder_id),
+      @pki.CborVal::Text(transfer_nonce),
+    ]),
   )
-  constant_time_eq_str(sig_half_1 + sig_half_2, signature_hex)
+}
+
+///|
+/// Sign a canonical holder-transfer CBOR body with the outgoing holder's real
+/// Ed25519 seed over `@pki.DOMAIN_HOLDER_TRANSFER_V1`.
+pub fn sign_holder_transfer_with_seed(
+  outgoing_seed : Bytes,
+  transfer_cbor : Bytes,
+) -> Result[Bytes, MigrationError] {
+  let preimage = match
+    @pki.build_domain_preimage(@pki.DOMAIN_HOLDER_TRANSFER_V1, transfer_cbor) {
+    Ok(p) => p
+    Err(e) => return Err(pki_err_to_migration(e))
+  }
+  match @pki.ed25519_sign(outgoing_seed, preimage) {
+    Ok(sig) => Ok(sig)
+    Err(e) => Err(pki_err_to_migration(e))
+  }
+}
+
+///|
+/// Sign a canonical holder-acceptance CBOR body with the incoming holder's real
+/// Ed25519 seed over `@pki.DOMAIN_HOLDER_ACCEPT_V1`.
+pub fn sign_holder_accept_with_seed(
+  incoming_seed : Bytes,
+  accept_cbor : Bytes,
+) -> Result[Bytes, MigrationError] {
+  let preimage = match
+    @pki.build_domain_preimage(@pki.DOMAIN_HOLDER_ACCEPT_V1, accept_cbor) {
+    Ok(p) => p
+    Err(e) => return Err(pki_err_to_migration(e))
+  }
+  match @pki.ed25519_sign(incoming_seed, preimage) {
+    Ok(sig) => Ok(sig)
+    Err(e) => Err(pki_err_to_migration(e))
+  }
 }
 
 // ============================================================================
-// Pure-MoonBit Zero-Python Native CLI Workflow State Machine (`DMT-030`)
+// Pure-MoonBit Real-PKI Native CLI Workflow State Machine (`DMT-030`)
 // ============================================================================
-
-///|
-#derive(Eq, Debug)
-pub(all) struct PinnedMasterAnchor {
-  instance_id_hex : String
-  owner_principal : String
-  vault_handle_id : String
-  public_key_hex : String
-  master_der_sha256_hex : String
-  policy_digest_hex : String
-  trust_epoch : Int64
-}
-
-///|
-#derive(Eq, Debug)
-pub(all) struct PendingInitCaIntent {
-  instance_id_hex : String
-  owner_principal : String
-  vault_label : String
-  vault_handle_id : String
-  public_key_hex : String
-}
 
 ///|
 #derive(Eq, Debug)
 pub(all) struct CliTenantRecord {
   tenant_id : String
-  coordinator_ca_handle_id : String
-  coordinator_ca_public_key_hex : String
+  coordinator_ca_handle : @pki.OpaqueKeyHandle
+  coordinator_ca_der : Bytes
+  coordinator_ca_chain_ders : Array[Bytes]
   coordinator_ca_der_sha256_hex : String
   coordinator_ca_path_len : Int
   namespace_prefix : String
-  limits : @contracts.TenantLimits
+  quotas : @pki.CapQuotas
   revoked : Bool
 }
 
@@ -527,8 +522,9 @@ pub(all) struct CliWorkspaceRecord {
   tenant_id : String
   workspace_id : String
   active_holder_id : String
+  active_holder_public_key : Bytes
   active_holder_public_key_hex : String
-  active_holder_cert_serial : String
+  active_holder_cert_sha256_hex : String
   holder_epoch : Int64
   durable_anchor_head_hash : String
   kg_generation : Int64
@@ -544,13 +540,16 @@ pub(all) struct IssuedLeafCertificate {
   serial_hex : String
   tenant_id : String
   workspace_id : String
-  session_id : String
+  session_id_hex : String
   seat_id : String
-  issuer_handle_id : String
+  peer_principal : String
+  public_key : Bytes
   public_key_hex : String
-  scope : @contracts.CertScope
+  cert_der : Bytes
+  chain_ders : Array[Bytes]
   cert_der_sha256_hex : String
-  signature_hex : String
+  scope : @contracts.CertScope
+  issuance_record : @pki.IssuanceRecord
   lease_id : String
   delivery_digest_hex : String
   revoked : Bool
@@ -559,14 +558,19 @@ pub(all) struct IssuedLeafCertificate {
 
 ///|
 #derive(Eq, Debug)
-pub(all) struct EnrollmentTicket {
-  ticket_id : String
-  tenant_id : String
-  workspace_id : String
+pub(all) struct SeatEnrollmentRequest {
+  ticket_id : Bytes // 32 bytes
+  launch_id : String
+  peer_principal : String
   seat_id : String
-  session_id : String
-  candidate_public_key_hex : String
-  expires_at_ms : Int64
+  session_id : Bytes // 16 bytes
+  enrollment_challenge : Bytes // 32 bytes
+  candidate_public_key : Bytes // 32 bytes
+  enroll_body : @pki.EnrollmentBody
+  enroll_signature : Bytes // 64-byte PureEdDSA signature over DOMAIN_ENROLL_V1
+  requested_scope : @pki.CapPayload
+  initial_recall_payload : Bytes
+  ticket_expires_utc_s : Int64
   launch_revoked : Bool
 }
 
@@ -602,37 +606,47 @@ pub(all) enum NativeV030CliCommand {
 }
 
 ///|
-/// Native MoonBit CLI Workflow State Machine (`DMT-030`).
-/// Retains ONLY pinned public trust anchors, opaque vault handle IDs, public
-/// keys, issuance records, and K15/KG workspace state — NEVER private keys,
-/// legacy `--owner-ack` JSON, or Python helper references.
+/// Native MoonBit CLI Workflow State Machine (`DMT-030`, `SOL-V030-01`, `RB-03`).
+/// Uses real `@pki.InMemoryVaultAdapter` + `@pki.TrustStore` + `@pki.EnrollmentRegistry`
+/// with real X.509 v3 DER certificates and strict RFC 8032 PureEdDSA signatures.
+/// Retains ONLY pinned public X.509 DER anchors, opaque vault handles, public keys,
+/// and issuance metadata — NEVER private signing seeds, legacy `--owner-ack` JSON,
+/// or Python helper references.
 pub struct NativeCliWorkflow {
-  vault : VaultSignerAdapter
+  vault : @pki.InMemoryVaultAdapter
+  trust_store : @pki.TrustStore
+  enrollment_registry : @pki.EnrollmentRegistry
   audit : AuditReceiptLog
-  priv mut pinned_master : PinnedMasterAnchor?
-  priv mut pending_init : PendingInitCaIntent?
+  priv mut owner_principal : String
+  priv mut instance_id : Bytes?
+  priv mut pinned_anchor : @pki.PinnedAnchor?
+  priv mut owner_policy : @pki.OwnerPolicy?
   priv tenants : Map[String, CliTenantRecord]
   priv workspaces : Map[String, CliWorkspaceRecord] // key: tenant/workspace
-  priv issued_leaves : Map[String, IssuedLeafCertificate] // key: serial_hex
-  priv session_active_serial : Map[String, String] // key: session_id -> serial_hex
-  priv consumed_tickets : Map[String, Bool]
+  priv issued_leaves : Map[String, IssuedLeafCertificate] // key: cert_der_sha256_hex
+  priv session_active_cert : Map[String, String] // key: session_id_hex -> cert_der_sha256_hex
   priv consumed_transfers : Map[String, Bool]
   priv mut serial_counter : Int64
   priv persisted_public_records : Map[String, String]
 }
 
 ///|
-pub fn NativeCliWorkflow::new(vault : VaultSignerAdapter) -> NativeCliWorkflow {
+pub fn NativeCliWorkflow::new(
+  vault : @pki.InMemoryVaultAdapter,
+) -> NativeCliWorkflow {
   {
     vault,
+    trust_store: @pki.TrustStore::new(),
+    enrollment_registry: @pki.EnrollmentRegistry::new(),
     audit: AuditReceiptLog::new(),
-    pinned_master: None,
-    pending_init: None,
+    owner_principal: "",
+    instance_id: None,
+    pinned_anchor: None,
+    owner_policy: None,
     tenants: Map([]),
     workspaces: Map([]),
     issued_leaves: Map([]),
-    session_active_serial: Map([]),
-    consumed_tickets: Map([]),
+    session_active_cert: Map([]),
     consumed_transfers: Map([]),
     serial_counter: 0L,
     persisted_public_records: Map([]),
@@ -642,15 +656,25 @@ pub fn NativeCliWorkflow::new(vault : VaultSignerAdapter) -> NativeCliWorkflow {
 ///|
 pub fn NativeCliWorkflow::pinned_master(
   self : NativeCliWorkflow,
-) -> PinnedMasterAnchor? {
-  self.pinned_master
+) -> @pki.PinnedAnchor? {
+  self.pinned_anchor
 }
 
 ///|
-pub fn NativeCliWorkflow::pending_init(
+pub fn NativeCliWorkflow::owner_policy(
   self : NativeCliWorkflow,
-) -> PendingInitCaIntent? {
-  self.pending_init
+) -> @pki.OwnerPolicy? {
+  self.owner_policy
+}
+
+///|
+pub fn NativeCliWorkflow::verifier_context(
+  self : NativeCliWorkflow,
+) -> Result[@pki.VerifierTrustContext, MigrationError] {
+  match self.trust_store.to_verifier_context() {
+    Ok(ctx) => Ok(ctx)
+    Err(e) => Err(pki_err_to_migration(e))
+  }
 }
 
 ///|
@@ -663,24 +687,83 @@ pub fn NativeCliWorkflow::workspace(
 }
 
 ///|
-pub fn NativeCliWorkflow::leaf(
+pub fn NativeCliWorkflow::tenant(
   self : NativeCliWorkflow,
-  serial_hex : String,
-) -> IssuedLeafCertificate? {
-  self.issued_leaves.get(serial_hex)
+  tenant_id : String,
+) -> CliTenantRecord? {
+  self.tenants.get(tenant_id)
 }
 
 ///|
-/// Flow 1: `selune dreamscape init-ca` (`DMT-001`, `DMT-030`).
-/// - Idempotent on repeat invocation (returns existing pinned fingerprint).
+pub fn NativeCliWorkflow::leaf_by_sha256(
+  self : NativeCliWorkflow,
+  cert_sha256_hex : String,
+) -> IssuedLeafCertificate? {
+  self.issued_leaves.get(cert_sha256_hex)
+}
+
+///|
+/// Persist real X.509 `TrustStore` and `EnrollmentRegistry` atomically to
+/// `authority_dir` on disk (`RB-09`, `SOL-V030-01`). Contains ZERO private keys.
+pub fn NativeCliWorkflow::persist_authority_to_dir(
+  self : NativeCliWorkflow,
+  authority_dir : String,
+) -> Result[Unit, MigrationError] {
+  if !is_valid_abs_path(authority_dir) {
+    return Err(
+      err_invalid(
+        "INVALID_AUTHORITY_DIR",
+        "Authority persistence directory must be a clean absolute path.",
+      ),
+    )
+  }
+  match self.trust_store.save_to_dir(authority_dir) {
+    Ok(_) => ()
+    Err(e) => return Err(pki_err_to_migration(e))
+  }
+  match self.enrollment_registry.save_to_dir(authority_dir) {
+    Ok(_) => Ok(())
+    Err(e) => Err(pki_err_to_migration(e))
+  }
+}
+
+///|
+/// Reload persisted X.509 `TrustStore` and `EnrollmentRegistry` from disk across
+/// process restart and verify pinned anchor integrity (`SOL-V030-01`).
+pub fn load_persisted_authority_from_dir(
+  authority_dir : String,
+) -> Result[(@pki.TrustStore, @pki.EnrollmentRegistry, @pki.VerifierTrustContext), MigrationError] {
+  let ts = match @pki.TrustStore::load_from_dir(authority_dir) {
+    Ok(s) => s
+    Err(e) => return Err(pki_err_to_migration(e))
+  }
+  let reg = match @pki.EnrollmentRegistry::load_from_dir(authority_dir) {
+    Ok(r) => r
+    Err(e) => return Err(pki_err_to_migration(e))
+  }
+  let vctx = match ts.to_verifier_context() {
+    Ok(v) => v
+    Err(e) => return Err(pki_err_to_migration(e))
+  }
+  Ok((ts, reg, vctx))
+}
+
+///|
+/// Flow 1: `selune dreamscape init-ca` (`DMT-001`, `DMT-030`, `RB-03`).
+/// Produces a REAL self-signed X.509 v3 DER Master CA certificate signed via
+/// `@pki.VaultSigner` (PureEdDSA), locally verified via `@pki.ed25519_verify_strict`
+/// and `@pki.verify_certificate_chain`, and pinned in `@pki.TrustStore`.
+/// - Idempotent on repeat invocation (returns exact pinned `PinnedAnchor`).
 /// - Resumes pending intent after crash between vault key creation and pin.
-/// - Fails closed with zero partial published anchor when vault is locked.
+/// - Fails closed (`VAULT_LOCKED`) with zero pinned anchor when vault is locked.
 pub fn NativeCliWorkflow::run_init_ca(
   self : NativeCliWorkflow,
   owner_principal : String,
   instance_id_hex : String,
+  admin_public_key : Bytes,
+  trusted_utc_s : Int64,
   fault : InitCaFault,
-) -> Result[PinnedMasterAnchor, MigrationError] {
+) -> Result[@pki.PinnedAnchor, MigrationError] {
   if owner_principal.length() == 0 {
     return Err(
       err_auth(
@@ -697,44 +780,77 @@ pub fn NativeCliWorkflow::run_init_ca(
       ),
     )
   }
-  // Repeat initialization returns existing pinned fingerprint idempotently.
-  match self.pinned_master {
-    Some(existing) => return Ok(existing)
+  let inst_bytes = match @pki.hex_to_bytes(instance_id_hex) {
+    Ok(b) => b
+    Err(e) => return Err(pki_err_to_migration(e))
+  }
+  match @pki.ed25519_validate_public_key(admin_public_key) {
+    Ok(_) => ()
+    Err(e) => return Err(pki_err_to_migration(e))
+  }
+  match self.vault.pin_owner_policy(owner_principal) {
+    Ok(_) => ()
+    Err(e) => return Err(pki_err_to_migration(e))
+  }
+
+  let policy : @pki.OwnerPolicy = {
+    owner_principal,
+    deployment_mode: @contracts.DeploymentMode::IsolatedDaemon,
+    team_admin_pks: [admin_public_key],
+    team_quorum_m: 1,
+    recovery_authority_pk: None,
+  }
+  let owner_caller = @pki.CallerIdentity::Owner(owner_principal)
+  let master_subj_id = derive_positive_id16("master-subj|" + instance_id_hex)
+  let master_serial = derive_positive_id16("master-serial|" + instance_id_hex)
+  let not_before_s = trusted_utc_s - 60L
+  let not_after_s = not_before_s + @pki.MAX_LIFETIME_MASTER_S
+
+  // Repeat invocation after commit returns existing pinned X.509 DER anchor idempotently.
+  match self.pinned_anchor {
+    Some(_) => {
+      let anc = match
+        self.trust_store.bootstrap_or_resume_master(
+          owner_caller,
+          policy,
+          self.vault,
+          inst_bytes,
+          master_subj_id,
+          master_serial,
+          not_before_s,
+          not_after_s,
+          trusted_utc_s,
+          default_cli_master_quotas(),
+          default_cli_master_rules(),
+        ) {
+        Ok(a) => a
+        Err(e) => return Err(pki_err_to_migration(e))
+      }
+      return Ok(anc)
+    }
     None => ()
   }
-  // If resuming an interrupted init-ca, enforce matching instance & owner.
-  let (eff_instance, vault_label) = match self.pending_init {
-    Some(pending) => {
-      if pending.owner_principal != owner_principal {
-        return Err(
-          err_auth(
-            "INIT_CA_OWNER_CONFLICT",
-            "Pending init-ca intent belongs to a different owner principal.",
-          ),
-        )
-      }
-      (pending.instance_id_hex, pending.vault_label)
-    }
-    None => (instance_id_hex, "dmt-master-" + instance_id_hex)
-  }
 
-  let key_handle = match
-    self.vault.create_or_resume(vault_label, @contracts.CertRole::MasterCa) {
+  // Phase 1: Acquire exclusive guard, persist pending intent, create/resume Master key in vault.
+  let _ = match
+    self.trust_store.begin_master_bootstrap(
+      owner_caller,
+      policy,
+      self.vault,
+      inst_bytes,
+      master_subj_id,
+      master_serial,
+      not_before_s,
+      not_after_s,
+      default_cli_master_quotas(),
+      default_cli_master_rules(),
+    ) {
     Ok(h) => h
-    Err(e) => return Err(e)
+    Err(e) => return Err(pki_err_to_migration(e))
   }
-
-  // Record pending intent BEFORE signing/pinning so crash recovery resumes the
-  // exact same vault key without creating a second root.
-  self.pending_init = Some({
-    instance_id_hex: eff_instance,
-    owner_principal,
-    vault_label,
-    vault_handle_id: key_handle.handle_id,
-    public_key_hex: key_handle.public_key_hex,
-  })
 
   if fault == CrashAfterKeyCreationBeforePin {
+    self.trust_store.simulate_crash_before_anchor_publish()
     return Err(
       err_runtime(
         "INIT_CA_CRASH_BEFORE_PIN",
@@ -743,67 +859,38 @@ pub fn NativeCliWorkflow::run_init_ca(
     )
   }
 
-  let policy_digest = sha256_hex(
-    "dreamscape.policy.v030|" + eff_instance + "|" + owner_principal,
-  )
-  let tbs = str_to_utf8(
-    "X509_TBS_V3|CN=dmt-master-" +
-    eff_instance +
-    "|CA=TRUE,pathLen=2|PUB=" +
-    key_handle.public_key_hex +
-    "|POLICY=" +
-    policy_digest,
-  )
-  let sig = match
-    self.vault.sign(key_handle.handle_id, SignPurpose::MasterSelfSign, tbs) {
-    Ok(s) => s
-    Err(e) => return Err(e)
+  // Phase 2: Build real X.509 v3 Master TBS, PureEdDSA sign via vault, strictly verify & pin!
+  let anchor = match
+    self.trust_store.complete_master_bootstrap(
+      owner_caller,
+      self.vault,
+      trusted_utc_s,
+    ) {
+    Ok(a) => a
+    Err(e) => return Err(pki_err_to_migration(e))
   }
-  if !verify_vault_signature_locally(
-    key_handle.handle_id,
-    key_handle.public_key_hex,
-    SignPurpose::MasterSelfSign,
-    tbs,
-    sig,
-  ) {
-    return Err(
-      err_runtime(
-        "MASTER_SELF_SIG_VERIFY_FAILED",
-        "Returned Master CA signature failed local PureEdDSA verification.",
-      ),
-    )
-  }
-  let der_sha = sha256_hex(bytes_to_hex(tbs) + "|" + sig)
-  let anchor : PinnedMasterAnchor = {
-    instance_id_hex: eff_instance,
-    owner_principal,
-    vault_handle_id: key_handle.handle_id,
-    public_key_hex: key_handle.public_key_hex,
-    master_der_sha256_hex: der_sha,
-    policy_digest_hex: policy_digest,
-    trust_epoch: 1L,
-  }
-  self.pinned_master = Some(anchor)
-  self.pending_init = None
+
+  self.owner_principal = owner_principal
+  self.instance_id = Some(inst_bytes)
+  self.pinned_anchor = Some(anchor)
+  self.owner_policy = Some(policy)
   self.persisted_public_records.set(
     "trust_registry/master_anchor.json",
     json_kv_obj([
-      ("instance_id_hex", json_quote(anchor.instance_id_hex)),
-      ("vault_handle_id", json_quote(anchor.vault_handle_id)),
-      ("public_key_hex", json_quote(anchor.public_key_hex)),
-      ("master_der_sha256_hex", json_quote(anchor.master_der_sha256_hex)),
-      ("policy_digest_hex", json_quote(anchor.policy_digest_hex)),
-      ("trust_epoch", "1"),
+      ("instance_id_hex", json_quote(instance_id_hex)),
+      ("master_der_sha256_hex", json_quote(anchor.der_sha256_hex)),
+      ("policy_digest_hex", json_quote(policy.digest_hex())),
+      ("trust_epoch", anchor.trust_epoch.to_string()),
     ]),
   )
   let _ = self.audit.emit(
     "system",
     "*",
-    1L,
+    anchor.trust_epoch,
     0L,
     0L,
     "cli.init_ca",
-    anchor.master_der_sha256_hex,
+    anchor.der_sha256_hex,
     0,
   )
   Ok(anchor)
@@ -811,21 +898,24 @@ pub fn NativeCliWorkflow::run_init_ca(
 
 ///|
 /// Flow 2: `selune dreamscape tenant bootstrap` (`DMT-025`, `DMT-026`, `DMT-030`).
-/// Atomically provisions Tenant/Coordinator CA (`path_len=0`), workspace empty
-/// KG (gen 0, 0 nodes, 0 edges), anchored epoch-0 K15 genesis, and optional
-/// staging. Leaves ZERO partial visibility if the vault is locked.
+/// Atomically mints a REAL X.509 v3 DER Tenant-tier Coordinator CA (`pathLen=0`,
+/// exact tenant URI Name Constraints) signed by the Master CA via `vault.sign`,
+/// mints the initial holder's REAL X.509 v3 DER writer leaf signed by the
+/// Coordinator CA, verifies EVERY chain through `@pki.VerifierTrustContext::verify_chain`,
+/// and initializes empty KG + anchored epoch-0 K15 genesis. Leaves ZERO partial
+/// visibility if the vault is locked or any check fails.
 pub fn NativeCliWorkflow::run_tenant_bootstrap(
   self : NativeCliWorkflow,
   tenant_id : String,
   workspace_id : String,
   holder_id : String,
-  holder_public_key_hex : String,
+  holder_public_key : Bytes,
   origin_dir : String?,
-  limits : @contracts.TenantLimits,
-  now_ms : Int64,
+  quotas : @pki.CapQuotas,
+  trusted_utc_s : Int64,
 ) -> Result[(CliTenantRecord, CliWorkspaceRecord, IssuedLeafCertificate), MigrationError] {
-  let master = match self.pinned_master {
-    Some(m) => m
+  let master_anchor = match self.pinned_anchor {
+    Some(a) => a
     None =>
       return Err(
         err_runtime(
@@ -834,6 +924,14 @@ pub fn NativeCliWorkflow::run_tenant_bootstrap(
         ),
       )
   }
+  let inst_bytes = match self.instance_id {
+    Some(b) => b
+    None =>
+      return Err(
+        err_runtime("MASTER_ANCHOR_NOT_PINNED", "Instance ID not initialized."),
+      )
+  }
+  let inst_hex = @pki.bytes_to_hex(inst_bytes)
   if !is_valid_tenant_label(tenant_id) || !is_valid_workspace_id(workspace_id) {
     return Err(
       err_invalid(
@@ -842,13 +940,17 @@ pub fn NativeCliWorkflow::run_tenant_bootstrap(
       ),
     )
   }
-  if holder_id.length() == 0 || !is_valid_sha256_hex(holder_public_key_hex) {
+  if holder_id.length() == 0 {
     return Err(
       err_invalid(
         "INVALID_HOLDER_CREDENTIALS",
-        "Bootstrap requires non-empty holder ID and 64-hex public key.",
+        "Bootstrap requires a non-empty initial holder ID.",
       ),
     )
+  }
+  match @pki.ed25519_validate_public_key(holder_public_key) {
+    Ok(_) => ()
+    Err(e) => return Err(pki_err_to_migration(e))
   }
   let (stage_enabled, stage_origin) = match origin_dir {
     Some(d) =>
@@ -877,156 +979,259 @@ pub fn NativeCliWorkflow::run_tenant_bootstrap(
         )
       }
       let t = self.tenants.get(tenant_id).unwrap()
-      let leaf = self.issued_leaves.get(existing_ws.active_holder_cert_serial).unwrap()
+      let leaf = self.issued_leaves
+        .get(existing_ws.active_holder_cert_sha256_hex)
+        .unwrap()
       return Ok((t, existing_ws, leaf))
     }
     None => ()
   }
 
-  // Prepare Tenant-tier Coordinator CA (pathLen=0) BEFORE publishing anything.
+  let owner_caller = @pki.CallerIdentity::Owner(self.owner_principal)
+  let master_cert = match @pki.parse_dreamscape_cert(master_anchor.anchor_der) {
+    Ok(c) => c
+    Err(e) => return Err(pki_err_to_migration(e))
+  }
+  let vctx = match self.verifier_context() {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+
+  // 1. Prepare or reuse real Tenant-tier Coordinator CA (`CA=TRUE, pathLen=0`).
   let tenant_rec : CliTenantRecord = match self.tenants.get(tenant_id) {
     Some(existing_t) => existing_t
     None => {
-      let ca_label = "dmt-tenant-ca-" + master.instance_id_hex + "-" + tenant_id
-      let ca_handle = match
-        self.vault.create_or_resume(ca_label, @contracts.CertRole::CoordinatorCa) {
+      let master_handle = match
+        self.vault.create_or_resume(
+          owner_caller,
+          "dreamscape-master-" + inst_hex,
+          @pki.KeyRole::Master,
+        ) {
         Ok(h) => h
-        Err(e) => return Err(e)
+        Err(e) => return Err(pki_err_to_migration(e))
       }
-      let ns_prefix = "tenant:" + tenant_id + "/*"
-      let ca_tbs = str_to_utf8(
-        "X509_TBS_V3|CN=dmt-tenant-" +
-        tenant_id +
-        "|CA=TRUE,pathLen=0|URI=dreamscape://" +
-        tenant_id +
-        "." +
-        master.instance_id_hex +
-        ".dreamscape.invalid/tenant/" +
-        tenant_id +
-        "|NS=" +
-        ns_prefix +
-        "|PUB=" +
-        ca_handle.public_key_hex,
-      )
+      let coord_label = "dmt-coord-ca-" + inst_hex + "-" + tenant_id
+      let coord_handle = match
+        self.vault.create_or_resume(
+          owner_caller,
+          coord_label,
+          @pki.KeyRole::Coordinator,
+        ) {
+        Ok(h) => h
+        Err(e) => return Err(pki_err_to_migration(e))
+      }
+      let coord_pk = match self.vault.public_key(coord_handle) {
+        Ok(pk) => pk
+        Err(e) => return Err(pki_err_to_migration(e))
+      }
+      let tenant_caps = @pki.PFM_READER_PROFILE_MASK |
+        @pki.COORDINATOR_LEAF_MASK |
+        @pki.PKI_CAP_FLUSH_WRITE |
+        @pki.PKI_CAP_HOLDER_TRANSFER |
+        @pki.PKI_CAP_CERT_ISSUE |
+        @pki.PKI_CAP_CERT_REVOKE |
+        @pki.PKI_CAP_CONTEXT_PIN |
+        @pki.PKI_CAP_TENANT_BOOTSTRAP
+      let ns_prefix = @contracts.canonical_tenant_namespace(tenant_id, None)
+      let ca_tpl : @pki.CertTemplate = {
+        serial: derive_positive_id16("tenant-ca-ser|" + inst_hex + "|" + tenant_id),
+        subject_id: derive_positive_id16(
+          "tenant-ca-sub|" + inst_hex + "|" + tenant_id,
+        ),
+        issuer_cn: master_cert.subject_cn,
+        issuer_ski: master_cert.ski,
+        subject_public_key: coord_pk,
+        not_before_s: trusted_utc_s - 30L,
+        not_after_s: trusted_utc_s - 30L + @pki.MAX_LIFETIME_TENANT_S,
+        capabilities: {
+          role: @pki.PkiRole::Tenant,
+          instance_id: inst_bytes,
+          tenant: Some(tenant_id),
+          namespace_str: Some(ns_prefix),
+          session_id: None,
+          quotas,
+          rules: [
+            {
+              tenant: Some(tenant_id),
+              workspace: None,
+              kind: @pki.ResourceKind::Workspace,
+              resource_id: None,
+              mask: tenant_caps,
+            },
+          ],
+        },
+        permitted_uri_hosts: [@pki.format_uri_host(inst_hex, Some(tenant_id))],
+      }
+      let ca_tbs = match @pki.build_dreamscape_tbs(ca_tpl) {
+        Ok(b) => b
+        Err(e) => return Err(pki_err_to_migration(e))
+      }
       let ca_sig = match
         self.vault.sign(
-          master.vault_handle_id,
-          SignPurpose::IssueTenantCa,
+          owner_caller,
+          master_handle,
+          @pki.SignerPurpose::MasterIssueSubCa,
           ca_tbs,
         ) {
         Ok(s) => s
-        Err(e) => return Err(e)
+        Err(e) => return Err(pki_err_to_migration(e))
       }
-      if !verify_vault_signature_locally(
-        master.vault_handle_id,
-        master.public_key_hex,
-        SignPurpose::IssueTenantCa,
-        ca_tbs,
-        ca_sig,
-      ) {
-        return Err(
-          err_runtime(
-            "TENANT_CA_SIG_VERIFY_FAILED",
-            "Tenant CA signature failed local verification.",
-          ),
-        )
+      let ca_der = match @pki.assemble_dreamscape_cert(ca_tbs, ca_sig) {
+        Ok(d) => d
+        Err(e) => return Err(pki_err_to_migration(e))
+      }
+      let ca_chain = [ca_der, master_anchor.anchor_der]
+      let verified_ca = match
+        vctx.verify_chain(
+          ca_chain,
+          trusted_utc_s,
+          expected_target_role=Some(@pki.PkiRole::Tenant),
+        ) {
+        Ok(v) => v
+        Err(e) => return Err(pki_err_to_migration(e))
       }
       {
         tenant_id,
-        coordinator_ca_handle_id: ca_handle.handle_id,
-        coordinator_ca_public_key_hex: ca_handle.public_key_hex,
-        coordinator_ca_der_sha256_hex: sha256_hex(
-          bytes_to_hex(ca_tbs) + "|" + ca_sig,
-        ),
-        coordinator_ca_path_len: 0,
+        coordinator_ca_handle: coord_handle,
+        coordinator_ca_der: ca_der,
+        coordinator_ca_chain_ders: ca_chain,
+        coordinator_ca_der_sha256_hex: verified_ca.leaf.der_sha256_hex,
+        coordinator_ca_path_len: match verified_ca.leaf.path_len {
+          Some(p) => p
+          None => -1
+        },
         namespace_prefix: ns_prefix,
-        limits,
+        quotas,
         revoked: false,
       }
     }
   }
 
-  // Issue initial holder coordinator writer leaf through Tenant/Coordinator CA.
-  let holder_caps = @contracts.CAP_READER_PROFILE_MASK |
-    @contracts.CAP_CHECKPOINT |
-    @contracts.CAP_FENCE |
-    @contracts.CAP_KG_INGEST |
-    @contracts.CAP_HANDOFF |
-    @contracts.CAP_FLUSH |
-    @contracts.CAP_HOLDER_TRANSFER |
-    @contracts.CAP_CONTEXT_HYDRATE_PUBLISH
-  let next_serial_n = self.serial_counter + 1L
-  let serial_hex = sha256_hex(
-    "serial|" + master.instance_id_hex + "|" + next_serial_n.to_string(),
-  )
-  let holder_scope : @contracts.CertScope = {
-    instance_id_hex: master.instance_id_hex,
-    tenant_id,
-    namespace_prefix: "tenant:" + tenant_id + "/workspace:" + workspace_id,
-    role: @contracts.CertRole::SessionLeaf,
-    path_len: -1,
-    capability_mask: holder_caps,
-    limits: tenant_rec.limits,
-    not_before_ms: now_ms,
-    not_after_ms: now_ms + 900000L, // 15 minutes leaf lifetime
+  // 2. Mint real X.509 v3 DER initial holder writer leaf through Tenant-tier Coordinator CA.
+  self.vault.authorize_coordinator(holder_id)
+  let ca_cert = match @pki.parse_dreamscape_cert(tenant_rec.coordinator_ca_der) {
+    Ok(c) => c
+    Err(e) => return Err(pki_err_to_migration(e))
   }
-  let leaf_tbs = str_to_utf8(
-    "X509_LEAF_V3|SERIAL=" +
-    serial_hex +
-    "|HOLDER=" +
-    holder_id +
-    "|TENANT=" +
-    tenant_id +
-    "|WS=" +
-    workspace_id +
-    "|PUB=" +
-    holder_public_key_hex +
-    "|CAPS=" +
-    holder_caps.to_string(),
+  let next_serial_n = self.serial_counter + 1L
+  let serial_16 = derive_positive_id16(
+    "holder-ser|" + inst_hex + "|" + tenant_id + "|" + next_serial_n.to_string(),
   )
+  let session_16 = derive_positive_id16(
+    "holder-sid|" + inst_hex + "|" + holder_id + "|ep0",
+  )
+  let holder_mask = @pki.COORDINATOR_LEAF_MASK | @pki.PKI_CAP_FLUSH_WRITE
+  let holder_ns = @contracts.canonical_tenant_namespace(
+    tenant_id,
+    Some(workspace_id),
+  )
+  let holder_cap : @pki.CapPayload = {
+    role: @pki.PkiRole::Session,
+    instance_id: inst_bytes,
+    tenant: Some(tenant_id),
+    namespace_str: Some(holder_ns),
+    session_id: Some(session_16),
+    quotas,
+    rules: [
+      {
+        tenant: Some(tenant_id),
+        workspace: Some(workspace_id),
+        kind: @pki.ResourceKind::Workspace,
+        resource_id: None,
+        mask: holder_mask,
+      },
+    ],
+  }
+  let holder_tpl : @pki.CertTemplate = {
+    serial: serial_16,
+    subject_id: session_16,
+    issuer_cn: ca_cert.subject_cn,
+    issuer_ski: ca_cert.ski,
+    subject_public_key: holder_public_key,
+    not_before_s: trusted_utc_s,
+    not_after_s: trusted_utc_s + @pki.MAX_LIFETIME_LEAF_S,
+    capabilities: holder_cap,
+    permitted_uri_hosts: [],
+  }
+  let leaf_tbs = match @pki.build_dreamscape_tbs(holder_tpl) {
+    Ok(b) => b
+    Err(e) => return Err(pki_err_to_migration(e))
+  }
   let leaf_sig = match
     self.vault.sign(
-      tenant_rec.coordinator_ca_handle_id,
-      SignPurpose::IssueSessionLeaf,
+      owner_caller,
+      tenant_rec.coordinator_ca_handle,
+      @pki.SignerPurpose::CoordinatorIssueSeat,
       leaf_tbs,
     ) {
     Ok(s) => s
-    Err(e) => return Err(e)
+    Err(e) => return Err(pki_err_to_migration(e))
   }
-  if !verify_vault_signature_locally(
-    tenant_rec.coordinator_ca_handle_id,
-    tenant_rec.coordinator_ca_public_key_hex,
-    SignPurpose::IssueSessionLeaf,
-    leaf_tbs,
-    leaf_sig,
-  ) {
-    return Err(
-      err_runtime(
-        "HOLDER_LEAF_SIG_VERIFY_FAILED",
-        "Initial holder leaf signature failed local verification.",
-      ),
-    )
+  let leaf_der = match @pki.assemble_dreamscape_cert(leaf_tbs, leaf_sig) {
+    Ok(d) => d
+    Err(e) => return Err(pki_err_to_migration(e))
   }
-
-  let genesis_anchor = compute_k15_genesis_anchor(
-    master.instance_id_hex,
+  let leaf_chain : Array[Bytes] = [leaf_der]
+  for c in tenant_rec.coordinator_ca_chain_ders {
+    leaf_chain.push(c)
+  }
+  let verified_leaf = match
+    vctx.verify_chain(
+      leaf_chain,
+      trusted_utc_s,
+      expected_target_role=Some(@pki.PkiRole::Session),
+    ) {
+    Ok(v) => v
+    Err(e) => return Err(pki_err_to_migration(e))
+  }
+  let holder_scope = verified_leaf.to_contract_scope_for_target(
     tenant_id,
-    workspace_id,
+    Some(workspace_id),
+    @pki.ResourceKind::Workspace,
+  )
+  let genesis_anchor = compute_k15_genesis_anchor(
+    inst_hex, tenant_id, workspace_id, holder_id,
+  )
+  let serial_hex = @pki.bytes_to_hex(serial_16)
+  let session_hex = @pki.bytes_to_hex(session_16)
+  let holder_pk_hex = @pki.bytes_to_hex(holder_public_key)
+  let cert_sha = verified_leaf.leaf.der_sha256_hex
+  let rec : @pki.IssuanceRecord = {
+    issuer_ski_hex: @pki.bytes_to_hex(ca_cert.ski),
+    serial_hex,
+    session_id_hex: session_hex,
+    launch_id: "bootstrap-" + tenant_id + "-" + workspace_id,
+    peer_principal: "coord:" + holder_id,
+    public_key_hex: holder_pk_hex,
+    cert_sha256_hex: cert_sha,
+    holder_epoch: 0L,
+    issued_utc_s: trusted_utc_s,
+    not_after_s: trusted_utc_s + @pki.MAX_LIFETIME_LEAF_S,
+    issued_scope: holder_cap,
+    active: true,
+  }
+  let lease_id = sha256_hex("lease|" + tenant_id + "|" + workspace_id + "|0|" + cert_sha)
+  let delivery_digest = @pki.compute_seat_delivery_digest(
     holder_id,
+    lease_id,
+    str_to_utf8("genesis|" + genesis_anchor),
   )
   let holder_leaf : IssuedLeafCertificate = {
     serial_hex,
     tenant_id,
     workspace_id,
-    session_id: "coord-" + holder_id + "-ep0",
+    session_id_hex: session_hex,
     seat_id: holder_id,
-    issuer_handle_id: tenant_rec.coordinator_ca_handle_id,
-    public_key_hex: holder_public_key_hex,
+    peer_principal: "coord:" + holder_id,
+    public_key: holder_public_key,
+    public_key_hex: holder_pk_hex,
+    cert_der: leaf_der,
+    chain_ders: leaf_chain,
+    cert_der_sha256_hex: cert_sha,
     scope: holder_scope,
-    cert_der_sha256_hex: sha256_hex(bytes_to_hex(leaf_tbs) + "|" + leaf_sig),
-    signature_hex: leaf_sig,
-    lease_id: "lease-" + tenant_id + "-" + workspace_id + "-0",
-    delivery_digest_hex: sha256_hex("recall-genesis|" + serial_hex + "|" + genesis_anchor),
+    issuance_record: rec,
+    lease_id,
+    delivery_digest_hex: delivery_digest,
     revoked: false,
     closed: false,
   }
@@ -1034,8 +1239,9 @@ pub fn NativeCliWorkflow::run_tenant_bootstrap(
     tenant_id,
     workspace_id,
     active_holder_id: holder_id,
-    active_holder_public_key_hex: holder_public_key_hex,
-    active_holder_cert_serial: serial_hex,
+    active_holder_public_key: holder_public_key,
+    active_holder_public_key_hex: holder_pk_hex,
+    active_holder_cert_sha256_hex: cert_sha,
     holder_epoch: 0L,
     durable_anchor_head_hash: genesis_anchor,
     kg_generation: 0L,
@@ -1045,29 +1251,25 @@ pub fn NativeCliWorkflow::run_tenant_bootstrap(
     stage_origin_dir: stage_origin,
   }
 
-  // Single atomic publication boundary (zero partial state on earlier errors).
+  // Single atomic publication boundary (zero partial visibility on locked vault or error).
   self.serial_counter = next_serial_n
   self.tenants.set(tenant_id, tenant_rec)
   self.workspaces.set(ws_key, ws_rec)
-  self.issued_leaves.set(serial_hex, holder_leaf)
-  self.session_active_serial.set(holder_leaf.session_id, serial_hex)
+  self.issued_leaves.set(cert_sha, holder_leaf)
+  self.session_active_cert.set(session_hex, cert_sha)
   self.persisted_public_records.set(
     "tenants/" + tenant_id + "/ca_public.json",
     json_kv_obj([
       ("tenant_id", json_quote(tenant_id)),
-      ("vault_handle_id", json_quote(tenant_rec.coordinator_ca_handle_id)),
-      ("public_key_hex", json_quote(tenant_rec.coordinator_ca_public_key_hex)),
-      (
-        "cert_der_sha256_hex",
-        json_quote(tenant_rec.coordinator_ca_der_sha256_hex),
-      ),
-      ("path_len", "0"),
+      ("ca_der_sha256_hex", json_quote(tenant_rec.coordinator_ca_der_sha256_hex)),
+      ("path_len", tenant_rec.coordinator_ca_path_len.to_string()),
+      ("namespace_prefix", json_quote(tenant_rec.namespace_prefix)),
     ]),
   )
   let _ = self.audit.emit(
     tenant_id,
     workspace_id,
-    master.trust_epoch,
+    master_anchor.trust_epoch,
     0L,
     0L,
     "cli.tenant_bootstrap",
@@ -1079,58 +1281,41 @@ pub fn NativeCliWorkflow::run_tenant_bootstrap(
 
 ///|
 /// Flow 3: `selune dreamscape cert issue-seat` (`DMT-006`, `DMT-023`, `DMT-030`).
-/// Issues a short-lived reader-profile leaf directly from the Tenant-tier
-/// Coordinator CA (`path_len=0`) with ZERO Master CA sign calls, single-use
-/// enrollment ticket enforcement, and strict capability/quota attenuation.
+/// Mints a REAL X.509 v3 DER reader-profile leaf directly from the Tenant-tier
+/// Coordinator CA (`pathLen=0`) through `@pki.EnrollmentRegistry::enroll_session`
+/// with:
+/// - ZERO Master CA sign calls (`vault.sign_count_for_role(Master)` unchanged!)
+/// - Single-use enrollment ticket enforcement
+/// - Real PureEdDSA candidate key PoP verification (`DOMAIN_ENROLL_V1`)
+/// - Strict reader-profile capability & quota attenuation (`PFM_READER_PROFILE_MASK`)
+/// - Full X.509 v3 DER chain verification against the pinned Master anchor.
 pub fn NativeCliWorkflow::run_issue_seat(
   self : NativeCliWorkflow,
-  ticket : EnrollmentTicket,
-  requested_caps : UInt64,
-  requested_limits : @contracts.TenantLimits,
-  now_ms : Int64,
+  tenant_id : String,
+  workspace_id : String,
+  req : SeatEnrollmentRequest,
+  seat_quotas : @pki.CapQuotas,
+  trusted_utc_s : Int64,
 ) -> Result[IssuedLeafCertificate, MigrationError] {
-  let master = match self.pinned_master {
-    Some(m) => m
+  let master_anchor = match self.pinned_anchor {
+    Some(a) => a
     None =>
       return Err(
         err_runtime("MASTER_ANCHOR_NOT_PINNED", "Master anchor is not pinned."),
       )
   }
-  if ticket.ticket_id.length() == 0 ||
-    ticket.seat_id.length() == 0 ||
-    ticket.session_id.length() == 0 ||
-    !is_valid_sha256_hex(ticket.candidate_public_key_hex) {
-    return Err(
-      err_invalid(
-        "INVALID_ENROLLMENT_TICKET",
-        "Enrollment ticket missing required fields or candidate public key.",
-      ),
-    )
+  let inst_bytes = match self.instance_id {
+    Some(b) => b
+    None =>
+      return Err(
+        err_runtime("MASTER_ANCHOR_NOT_PINNED", "Instance ID missing."),
+      )
   }
-  if ticket.launch_revoked || now_ms >= ticket.expires_at_ms {
-    return Err(
-      err_auth(
-        "ENROLLMENT_TICKET_REVOKED_OR_EXPIRED",
-        "Enrollment ticket is expired or bound to a revoked parent launch.",
-      ),
-    )
-  }
-  if self.consumed_tickets.get(ticket.ticket_id) is Some(_) {
-    return Err(
-      err_auth(
-        "ENROLLMENT_TICKET_REPLAYED",
-        "Enrollment tickets are strictly single-use.",
-      ),
-    )
-  }
-  let tenant_rec = match self.tenants.get(ticket.tenant_id) {
+  let tenant_rec = match self.tenants.get(tenant_id) {
     Some(t) => t
     None =>
       return Err(
-        err_auth(
-          "TENANT_NOT_FOUND",
-          "Tenant CA not provisioned: " + ticket.tenant_id,
-        ),
+        err_auth("TENANT_NOT_FOUND", "Tenant CA not provisioned: " + tenant_id),
       )
   }
   if tenant_rec.revoked {
@@ -1141,32 +1326,34 @@ pub fn NativeCliWorkflow::run_issue_seat(
       ),
     )
   }
-  let ws_rec = match
-    self.workspaces.get(ticket.tenant_id + "/" + ticket.workspace_id) {
+  let ws_rec = match self.workspaces.get(tenant_id + "/" + workspace_id) {
     Some(w) => w
     None =>
       return Err(
         err_invalid(
           "WORKSPACE_NOT_FOUND",
-          "Workspace not bootstrapped: " + ticket.workspace_id,
+          "Workspace not bootstrapped: " + workspace_id,
         ),
       )
   }
-
-  // Enforce strict reader-profile capability attenuation (`DMT-023`).
-  let forbidden_bits = requested_caps & @contracts.CAP_READER_PROFILE_MASK.lnot()
-  if requested_caps == 0UL || forbidden_bits != 0UL {
-    return Err(
-      err_auth(
-        "SEAT_CAPABILITY_ATTENUATION_VIOLATION",
-        "Seat reader profile may request only context:recall, context:hydrate(read), and kg:query.",
-      ),
-    )
+  let vctx = match self.verifier_context() {
+    Ok(v) => v
+    Err(e) => return Err(e)
   }
-  if !@contracts.TenantLimits::attenuates_within(
-    requested_limits,
-    tenant_rec.limits,
-  ) {
+
+  // Enforce strict reader-profile capability ceiling on seat template (`DMT-023`).
+  let approved_template = match
+    @pki.build_pfm_reader_seat_cap(
+      inst_bytes,
+      tenant_id,
+      Some(workspace_id),
+      req.session_id,
+      seat_quotas,
+    ) {
+    Ok(c) => c
+    Err(e) => return Err(pki_err_to_migration(e))
+  }
+  if !@pki.CapQuotas::attenuates_within(seat_quotas, tenant_rec.quotas) {
     return Err(
       err_quota(
         "SEAT_LIMIT_ATTENUATION_VIOLATION",
@@ -1175,123 +1362,150 @@ pub fn NativeCliWorkflow::run_issue_seat(
     )
   }
 
+  let ticket : @pki.LaunchTicket = {
+    ticket_id: req.ticket_id,
+    instance_id: inst_bytes,
+    launch_id: req.launch_id,
+    peer_principal: req.peer_principal,
+    tenant_id,
+    enrollment_challenge: req.enrollment_challenge,
+    approved_template,
+    expires_utc_s: req.ticket_expires_utc_s,
+    consumed: false,
+  }
+  // Register ticket (idempotent check: if already registered/consumed, enroll_session rejects replay!).
+  let _ = self.enrollment_registry.register_ticket(ticket)
+  if req.launch_revoked {
+    self.enrollment_registry.revoke_launch(req.launch_id)
+  }
+
   let next_serial_n = self.serial_counter + 1L
-  let serial_hex = sha256_hex(
-    "seat-serial|" +
-    master.instance_id_hex +
+  let serial_16 = derive_positive_id16(
+    "seat-ser|" +
+    @pki.bytes_to_hex(inst_bytes) +
     "|" +
-    ticket.seat_id +
+    req.seat_id +
     "|" +
     next_serial_n.to_string(),
   )
-  let scope : @contracts.CertScope = {
-    instance_id_hex: master.instance_id_hex,
-    tenant_id: ticket.tenant_id,
-    namespace_prefix: "tenant:" +
-    ticket.tenant_id +
-    "/workspace:" +
-    ticket.workspace_id,
-    role: @contracts.CertRole::SessionLeaf,
-    path_len: -1,
-    capability_mask: requested_caps,
-    limits: requested_limits,
-    not_before_ms: now_ms,
-    not_after_ms: now_ms + 900000L, // 15 minutes max leaf TTL
-  }
-  let tbs = str_to_utf8(
-    "X509_SEAT_LEAF_V3|SERIAL=" +
-    serial_hex +
-    "|SEAT=" +
-    ticket.seat_id +
-    "|SESSION=" +
-    ticket.session_id +
-    "|TENANT=" +
-    ticket.tenant_id +
-    "|WS=" +
-    ticket.workspace_id +
-    "|PUB=" +
-    ticket.candidate_public_key_hex +
-    "|CAPS=" +
-    requested_caps.to_string(),
+  let coord_caller = @pki.CallerIdentity::CoordinatorHolder(
+    ws_rec.active_holder_id,
   )
-  // Sign strictly with Tenant-tier Coordinator CA (ZERO Master sign calls!).
-  let sig = match
-    self.vault.sign(
-      tenant_rec.coordinator_ca_handle_id,
-      SignPurpose::IssueSessionLeaf,
-      tbs,
+  let (leaf_der, rec) = match
+    self.enrollment_registry.enroll_session(
+      coord_caller,
+      self.vault,
+      tenant_rec.coordinator_ca_handle,
+      @pki.SignerPurpose::CoordinatorIssueSeat,
+      tenant_rec.coordinator_ca_chain_ders,
+      vctx,
+      req.peer_principal,
+      req.enroll_body,
+      req.enroll_signature,
+      req.requested_scope,
+      serial_16,
+      trusted_utc_s,
+      @pki.MAX_LIFETIME_LEAF_S,
+      holder_epoch=ws_rec.holder_epoch,
     ) {
-    Ok(s) => s
-    Err(e) => return Err(e)
+    Ok(pair) => pair
+    Err(e) => return Err(pki_err_to_migration(e))
   }
-  if !verify_vault_signature_locally(
-    tenant_rec.coordinator_ca_handle_id,
-    tenant_rec.coordinator_ca_public_key_hex,
-    SignPurpose::IssueSessionLeaf,
-    tbs,
-    sig,
-  ) {
+
+  let full_chain : Array[Bytes] = [leaf_der]
+  for c in tenant_rec.coordinator_ca_chain_ders {
+    full_chain.push(c)
+  }
+  let verified_leaf = match
+    vctx.verify_chain(
+      full_chain,
+      trusted_utc_s,
+      expected_target_role=Some(@pki.PkiRole::Session),
+    ) {
+    Ok(v) => v
+    Err(e) => return Err(pki_err_to_migration(e))
+  }
+  let seat_scope = verified_leaf.to_contract_scope_for_target(
+    tenant_id,
+    Some(workspace_id),
+    @pki.ResourceKind::Workspace,
+  )
+  let lease_id = sha256_hex(
+    "seat-lease|" +
+    tenant_id +
+    "|" +
+    req.seat_id +
+    "|" +
+    rec.cert_sha256_hex,
+  )
+  let delivery_digest = @pki.compute_seat_delivery_digest(
+    req.seat_id,
+    lease_id,
+    req.initial_recall_payload,
+  )
+  let recall_rc = @pki.verify_seat_initial_recall_delivery(
+    vctx,
+    full_chain,
+    self.enrollment_registry,
+    req.seat_id,
+    tenant_id,
+    Some(workspace_id),
+    lease_id,
+    delivery_digest,
+    req.initial_recall_payload,
+    trusted_utc_s,
+  )
+  if recall_rc != 0 {
     return Err(
-      err_runtime(
-        "SEAT_SIG_VERIFY_FAILED",
-        "Issued seat leaf failed local signature verification.",
+      err_auth(
+        "SEAT_INITIAL_RECALL_VERIFY_FAILED",
+        "Initial recall delivery verification failed with exit " +
+        recall_rc.to_string(),
       ),
     )
   }
 
-  let cert_fp = sha256_hex(bytes_to_hex(tbs) + "|" + sig)
-  let lease_id = "lease-" + ticket.tenant_id + "-" + ticket.seat_id + "-" + next_serial_n.to_string()
-  let delivery_digest = sha256_hex(
-    "recall-delivery|" +
-    ticket.seat_id +
-    "|" +
-    ticket.session_id +
-    "|" +
-    cert_fp +
-    "|" +
-    ws_rec.durable_anchor_head_hash,
-  )
   let leaf : IssuedLeafCertificate = {
-    serial_hex,
-    tenant_id: ticket.tenant_id,
-    workspace_id: ticket.workspace_id,
-    session_id: ticket.session_id,
-    seat_id: ticket.seat_id,
-    issuer_handle_id: tenant_rec.coordinator_ca_handle_id,
-    public_key_hex: ticket.candidate_public_key_hex,
-    scope,
-    cert_der_sha256_hex: cert_fp,
-    signature_hex: sig,
+    serial_hex: rec.serial_hex,
+    tenant_id,
+    workspace_id,
+    session_id_hex: rec.session_id_hex,
+    seat_id: req.seat_id,
+    peer_principal: req.peer_principal,
+    public_key: req.candidate_public_key,
+    public_key_hex: rec.public_key_hex,
+    cert_der: leaf_der,
+    chain_ders: full_chain,
+    cert_der_sha256_hex: rec.cert_sha256_hex,
+    scope: seat_scope,
+    issuance_record: rec,
     lease_id,
     delivery_digest_hex: delivery_digest,
     revoked: false,
     closed: false,
   }
-
-  // Commit issuance record and consume ticket atomically before returning leaf.
   self.serial_counter = next_serial_n
-  self.consumed_tickets.set(ticket.ticket_id, true)
-  self.issued_leaves.set(serial_hex, leaf)
-  self.session_active_serial.set(ticket.session_id, serial_hex)
+  self.issued_leaves.set(rec.cert_sha256_hex, leaf)
+  self.session_active_cert.set(rec.session_id_hex, rec.cert_sha256_hex)
   self.persisted_public_records.set(
-    "issuance/" + serial_hex + ".json",
+    "issuance/" + rec.cert_sha256_hex + ".json",
     json_kv_obj([
-      ("serial_hex", json_quote(serial_hex)),
-      ("tenant_id", json_quote(ticket.tenant_id)),
-      ("workspace_id", json_quote(ticket.workspace_id)),
-      ("seat_id", json_quote(ticket.seat_id)),
-      ("public_key_hex", json_quote(ticket.candidate_public_key_hex)),
-      ("cert_der_sha256_hex", json_quote(cert_fp)),
+      ("serial_hex", json_quote(rec.serial_hex)),
+      ("tenant_id", json_quote(tenant_id)),
+      ("workspace_id", json_quote(workspace_id)),
+      ("seat_id", json_quote(req.seat_id)),
+      ("public_key_hex", json_quote(rec.public_key_hex)),
+      ("cert_der_sha256_hex", json_quote(rec.cert_sha256_hex)),
     ]),
   )
   let _ = self.audit.emit(
-    ticket.tenant_id,
-    ticket.workspace_id,
-    master.trust_epoch,
+    tenant_id,
+    workspace_id,
+    master_anchor.trust_epoch,
     ws_rec.holder_epoch,
     0L,
     "cli.cert_issue_seat",
-    cert_fp,
+    rec.cert_sha256_hex,
     0,
   )
   Ok(leaf)
@@ -1299,10 +1513,17 @@ pub fn NativeCliWorkflow::run_issue_seat(
 
 ///|
 /// Flow 4: `selune dreamscape cert transfer-holder` (`DMT-024`, `DMT-030`).
-/// Certified epoch `expected_epoch -> expected_epoch + 1` transfer authorized
-/// either by the current outgoing holder (holding `CAP_HOLDER_TRANSFER`) OR by
-/// the Tenant/Coordinator CA override. Revokes outgoing writer leaf, advances
-/// `durable_anchor_head_hash`, and rejects stale epoch/head/replay/wrong key.
+/// Certified epoch `expected_epoch -> expected_epoch + 1` transfer verified
+/// strictly by real PureEdDSA signatures:
+/// - Incoming coordinator MUST prove possession of `incoming_public_key` via
+///   `incoming_accept_sig` over `@pki.DOMAIN_HOLDER_ACCEPT_V1` (`ed25519_verify_strict`).
+/// - When `use_ca_override == false`, outgoing holder MUST sign
+///   `DOMAIN_HOLDER_TRANSFER_V1` with its certified writer leaf key AND its
+///   verified X.509 chain must hold `PKI_CAP_HOLDER_TRANSFER` and be active.
+/// - When `use_ca_override == true`, the Tenant/Coordinator CA vault handle signs
+///   the override revocation record (`SignerPurpose::TenantRevocation`).
+/// - Mints a REAL X.509 v3 DER writer leaf for the incoming holder, revokes the
+///   outgoing writer leaf, and advances `holder_epoch` & `durable_anchor_head_hash`.
 pub fn NativeCliWorkflow::run_transfer_holder(
   self : NativeCliWorkflow,
   tenant_id : String,
@@ -1310,29 +1531,41 @@ pub fn NativeCliWorkflow::run_transfer_holder(
   expected_epoch : Int64,
   expected_head_hash : String,
   incoming_holder_id : String,
-  incoming_public_key_hex : String,
-  incoming_pop_verified : Bool,
+  incoming_public_key : Bytes,
+  incoming_accept_sig : Bytes,
+  outgoing_transfer_sig : Bytes?,
   use_ca_override : Bool,
   transfer_nonce : String,
-  now_ms : Int64,
+  trusted_utc_s : Int64,
 ) -> Result[(CliWorkspaceRecord, IssuedLeafCertificate), MigrationError] {
-  let master = match self.pinned_master {
-    Some(m) => m
+  let master_anchor = match self.pinned_anchor {
+    Some(a) => a
     None =>
       return Err(
         err_runtime("MASTER_ANCHOR_NOT_PINNED", "Master anchor is not pinned."),
       )
   }
+  let inst_bytes = match self.instance_id {
+    Some(b) => b
+    None =>
+      return Err(
+        err_runtime("MASTER_ANCHOR_NOT_PINNED", "Instance ID missing."),
+      )
+  }
+  let inst_hex = @pki.bytes_to_hex(inst_bytes)
   if transfer_nonce.length() == 0 ||
     incoming_holder_id.length() == 0 ||
-    !is_valid_sha256_hex(incoming_public_key_hex) ||
     !is_valid_sha256_hex(expected_head_hash) {
     return Err(
       err_invalid(
         "INVALID_TRANSFER_INPUT",
-        "Transfer requires non-empty nonce, incoming holder ID, 64-hex public key, and 64-hex head hash.",
+        "Transfer requires non-empty nonce, incoming holder ID, and 64-hex head hash.",
       ),
     )
+  }
+  match @pki.ed25519_validate_public_key(incoming_public_key) {
+    Ok(_) => ()
+    Err(e) => return Err(pki_err_to_migration(e))
   }
   if self.consumed_transfers.get(transfer_nonce) is Some(_) {
     return Err(
@@ -1342,20 +1575,10 @@ pub fn NativeCliWorkflow::run_transfer_holder(
       ),
     )
   }
-  if !incoming_pop_verified {
-    return Err(
-      err_auth(
-        "INCOMING_HOLDER_POP_FAILED",
-        "Incoming coordinator must prove possession of its writer key.",
-      ),
-    )
-  }
   let tenant_rec = match self.tenants.get(tenant_id) {
     Some(t) => t
     None =>
-      return Err(
-        err_auth("TENANT_NOT_FOUND", "Unknown tenant: " + tenant_id),
-      )
+      return Err(err_auth("TENANT_NOT_FOUND", "Unknown tenant: " + tenant_id))
   }
   let ws_key = tenant_id + "/" + workspace_id
   let ws_rec = match self.workspaces.get(ws_key) {
@@ -1381,10 +1604,7 @@ pub fn NativeCliWorkflow::run_transfer_holder(
       ),
     )
   }
-  if constant_time_eq_str(
-    ws_rec.active_holder_public_key_hex,
-    incoming_public_key_hex,
-  ) {
+  if @pki.ct_bytes_eq(ws_rec.active_holder_public_key, incoming_public_key) {
     return Err(
       err_invalid(
         "TRANSFER_SAME_PUBLIC_KEY",
@@ -1393,8 +1613,40 @@ pub fn NativeCliWorkflow::run_transfer_holder(
     )
   }
 
+  let next_epoch = expected_epoch + 1L
+  // 1. Cryptographically verify incoming holder PureEdDSA PoP (`ed25519_verify_strict`)!
+  let accept_cbor = encode_holder_accept_cbor(
+    inst_bytes,
+    tenant_id,
+    workspace_id,
+    next_epoch,
+    expected_head_hash,
+    incoming_holder_id,
+    transfer_nonce,
+  )
+  let accept_preimage = match
+    @pki.build_domain_preimage(@pki.DOMAIN_HOLDER_ACCEPT_V1, accept_cbor) {
+    Ok(p) => p
+    Err(e) => return Err(pki_err_to_migration(e))
+  }
+  match
+    @pki.ed25519_verify_strict(
+      incoming_public_key,
+      accept_preimage,
+      incoming_accept_sig,
+    ) {
+    Ok(_) => ()
+    Err(_) =>
+      return Err(
+        err_auth(
+          "INCOMING_HOLDER_POP_FAILED",
+          "Incoming coordinator PureEdDSA acceptance signature failed strict verification.",
+        ),
+      )
+  }
+
   let outgoing_leaf = match
-    self.issued_leaves.get(ws_rec.active_holder_cert_serial) {
+    self.issued_leaves.get(ws_rec.active_holder_cert_sha256_hex) {
     Some(l) => l
     None =>
       return Err(
@@ -1404,70 +1656,117 @@ pub fn NativeCliWorkflow::run_transfer_holder(
         ),
       )
   }
-  if !use_ca_override {
-    let has_transfer_cap = (
-        outgoing_leaf.scope.capability_mask & @contracts.CAP_HOLDER_TRANSFER
-      ) !=
-      0UL
-    if outgoing_leaf.revoked || outgoing_leaf.closed || !has_transfer_cap {
+  let vctx = match self.verifier_context() {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+
+  // 2. Verify authorization: outgoing holder PureEdDSA signature OR authorized CA override.
+  let transfer_cbor = encode_holder_transfer_cbor(
+    inst_bytes,
+    tenant_id,
+    workspace_id,
+    expected_epoch,
+    expected_head_hash,
+    incoming_holder_id,
+    incoming_public_key,
+    transfer_nonce,
+  )
+  let transfer_preimage = match
+    @pki.build_domain_preimage(@pki.DOMAIN_HOLDER_TRANSFER_V1, transfer_cbor) {
+    Ok(p) => p
+    Err(e) => return Err(pki_err_to_migration(e))
+  }
+
+  let auth_sig : Bytes = if !use_ca_override {
+    if outgoing_leaf.revoked || outgoing_leaf.closed {
       return Err(
         err_auth(
           "OUTGOING_HOLDER_TRANSFER_DENIED",
-          "Outgoing holder lacks active holder:transfer authority.",
+          "Outgoing holder leaf is revoked or closed.",
         ),
       )
     }
+    let verified_out = match
+      vctx.verify_chain(
+        outgoing_leaf.chain_ders,
+        trusted_utc_s,
+        expected_target_role=Some(@pki.PkiRole::Session),
+      ) {
+      Ok(v) => v
+      Err(e) => return Err(pki_err_to_migration(e))
+    }
+    if !verified_out.authorizes_concrete(
+        tenant_id,
+        Some(workspace_id),
+        @pki.ResourceKind::Workspace,
+        None,
+        @pki.PKI_CAP_HOLDER_TRANSFER,
+      ) {
+      return Err(
+        err_auth(
+          "OUTGOING_HOLDER_TRANSFER_DENIED",
+          "Outgoing holder X.509 chain lacks holder:transfer capability.",
+        ),
+      )
+    }
+    match outgoing_transfer_sig {
+      Some(osig) =>
+        match
+          @pki.ed25519_verify_strict(
+            verified_out.leaf.public_key,
+            transfer_preimage,
+            osig,
+          ) {
+          Ok(_) => osig
+          Err(_) =>
+            return Err(
+              err_auth(
+                "OUTGOING_HOLDER_SIGNATURE_INVALID",
+                "Outgoing holder PureEdDSA transfer signature failed strict verification.",
+              ),
+            )
+        }
+      None =>
+        return Err(
+          err_auth(
+            "OUTGOING_HOLDER_SIGNATURE_REQUIRED",
+            "Transfer without CA override requires outgoing holder PureEdDSA signature.",
+          ),
+        )
+    }
+  } else {
+    let owner_caller = @pki.CallerIdentity::Owner(self.owner_principal)
+    let ca_sig = match
+      self.vault.sign(
+        owner_caller,
+        tenant_rec.coordinator_ca_handle,
+        @pki.SignerPurpose::TenantRevocation,
+        transfer_preimage,
+      ) {
+      Ok(s) => s
+      Err(e) => return Err(pki_err_to_migration(e))
+    }
+    let ca_pk = match self.vault.public_key(tenant_rec.coordinator_ca_handle) {
+      Ok(p) => p
+      Err(e) => return Err(pki_err_to_migration(e))
+    }
+    match @pki.ed25519_verify_strict(ca_pk, transfer_preimage, ca_sig) {
+      Ok(_) => ca_sig
+      Err(e) => return Err(pki_err_to_migration(e))
+    }
   }
 
-  // Sign certified transfer record via Tenant/Coordinator CA signer in vault.
-  let next_epoch = expected_epoch + 1L
-  let transfer_tbs = str_to_utf8(
-    "HandoffEpochTransferEvent|TENANT=" +
-    tenant_id +
-    "|WS=" +
-    workspace_id +
-    "|PREV_EPOCH=" +
-    expected_epoch.to_string() +
-    "|NEXT_EPOCH=" +
-    next_epoch.to_string() +
-    "|PREV_HEAD=" +
-    expected_head_hash +
-    "|INCOMING=" +
-    incoming_holder_id +
-    "|INCOMING_PUB=" +
-    incoming_public_key_hex +
-    "|NONCE=" +
-    transfer_nonce,
-  )
-  let transfer_sig = match
-    self.vault.sign(
-      tenant_rec.coordinator_ca_handle_id,
-      SignPurpose::HolderTransfer,
-      transfer_tbs,
-    ) {
-    Ok(s) => s
-    Err(e) => return Err(e)
+  // 3. Mint REAL X.509 v3 DER writer leaf for incoming holder at epoch+1.
+  self.vault.authorize_coordinator(incoming_holder_id)
+  let ca_cert = match @pki.parse_dreamscape_cert(tenant_rec.coordinator_ca_der) {
+    Ok(c) => c
+    Err(e) => return Err(pki_err_to_migration(e))
   }
-  if !verify_vault_signature_locally(
-    tenant_rec.coordinator_ca_handle_id,
-    tenant_rec.coordinator_ca_public_key_hex,
-    SignPurpose::HolderTransfer,
-    transfer_tbs,
-    transfer_sig,
-  ) {
-    return Err(
-      err_runtime(
-        "TRANSFER_SIG_VERIFY_FAILED",
-        "Transfer signature failed local verification.",
-      ),
-    )
-  }
-
-  // Mint incoming holder writer leaf for epoch+1.
   let next_serial_n = self.serial_counter + 1L
-  let incoming_serial = sha256_hex(
-    "holder-serial|" +
-    master.instance_id_hex +
+  let serial_16 = derive_positive_id16(
+    "xfer-ser|" +
+    inst_hex +
     "|" +
     incoming_holder_id +
     "|" +
@@ -1475,24 +1774,56 @@ pub fn NativeCliWorkflow::run_transfer_holder(
     "|" +
     next_serial_n.to_string(),
   )
-  let incoming_tbs = str_to_utf8(
-    "X509_HOLDER_LEAF_V3|SERIAL=" +
-    incoming_serial +
-    "|HOLDER=" +
-    incoming_holder_id +
-    "|EPOCH=" +
-    next_epoch.to_string() +
-    "|PUB=" +
-    incoming_public_key_hex,
+  let session_16 = derive_positive_id16(
+    "xfer-sid|" + inst_hex + "|" + incoming_holder_id + "|" + next_epoch.to_string(),
   )
+  let incoming_cap : @pki.CapPayload = {
+    ..outgoing_leaf.issuance_record.issued_scope,
+    session_id: Some(session_16),
+  }
+  let incoming_tpl : @pki.CertTemplate = {
+    serial: serial_16,
+    subject_id: session_16,
+    issuer_cn: ca_cert.subject_cn,
+    issuer_ski: ca_cert.ski,
+    subject_public_key: incoming_public_key,
+    not_before_s: trusted_utc_s,
+    not_after_s: trusted_utc_s + @pki.MAX_LIFETIME_LEAF_S,
+    capabilities: incoming_cap,
+    permitted_uri_hosts: [],
+  }
+  let incoming_tbs = match @pki.build_dreamscape_tbs(incoming_tpl) {
+    Ok(b) => b
+    Err(e) => return Err(pki_err_to_migration(e))
+  }
+  let owner_caller = @pki.CallerIdentity::Owner(self.owner_principal)
   let incoming_sig = match
     self.vault.sign(
-      tenant_rec.coordinator_ca_handle_id,
-      SignPurpose::IssueSessionLeaf,
+      owner_caller,
+      tenant_rec.coordinator_ca_handle,
+      @pki.SignerPurpose::CoordinatorIssueSeat,
       incoming_tbs,
     ) {
     Ok(s) => s
-    Err(e) => return Err(e)
+    Err(e) => return Err(pki_err_to_migration(e))
+  }
+  let incoming_der = match
+    @pki.assemble_dreamscape_cert(incoming_tbs, incoming_sig) {
+    Ok(d) => d
+    Err(e) => return Err(pki_err_to_migration(e))
+  }
+  let incoming_chain : Array[Bytes] = [incoming_der]
+  for c in tenant_rec.coordinator_ca_chain_ders {
+    incoming_chain.push(c)
+  }
+  let verified_in = match
+    vctx.verify_chain(
+      incoming_chain,
+      trusted_utc_s,
+      expected_target_role=Some(@pki.PkiRole::Session),
+    ) {
+    Ok(v) => v
+    Err(e) => return Err(pki_err_to_migration(e))
   }
   let new_head = sha256_hex(
     "k15-transfer|" +
@@ -1502,53 +1833,80 @@ pub fn NativeCliWorkflow::run_transfer_holder(
     "|" +
     incoming_holder_id +
     "|" +
-    transfer_sig,
+    @pki.bytes_to_hex(auth_sig),
+  )
+  let serial_hex = @pki.bytes_to_hex(serial_16)
+  let session_hex = @pki.bytes_to_hex(session_16)
+  let incoming_pk_hex = @pki.bytes_to_hex(incoming_public_key)
+  let cert_sha = verified_in.leaf.der_sha256_hex
+  let rec : @pki.IssuanceRecord = {
+    issuer_ski_hex: @pki.bytes_to_hex(ca_cert.ski),
+    serial_hex,
+    session_id_hex: session_hex,
+    launch_id: "transfer-" + tenant_id + "-" + workspace_id + "-ep" + next_epoch.to_string(),
+    peer_principal: "coord:" + incoming_holder_id,
+    public_key_hex: incoming_pk_hex,
+    cert_sha256_hex: cert_sha,
+    holder_epoch: next_epoch,
+    issued_utc_s: trusted_utc_s,
+    not_after_s: trusted_utc_s + @pki.MAX_LIFETIME_LEAF_S,
+    issued_scope: incoming_cap,
+    active: true,
+  }
+  let lease_id = sha256_hex(
+    "lease|" +
+    tenant_id +
+    "|" +
+    workspace_id +
+    "|" +
+    next_epoch.to_string() +
+    "|" +
+    cert_sha,
   )
   let incoming_leaf : IssuedLeafCertificate = {
-    serial_hex: incoming_serial,
+    serial_hex,
     tenant_id,
     workspace_id,
-    session_id: "coord-" + incoming_holder_id + "-ep" + next_epoch.to_string(),
+    session_id_hex: session_hex,
     seat_id: incoming_holder_id,
-    issuer_handle_id: tenant_rec.coordinator_ca_handle_id,
-    public_key_hex: incoming_public_key_hex,
-    scope: {
-      ..outgoing_leaf.scope,
-      not_before_ms: now_ms,
-      not_after_ms: now_ms + 900000L,
-    },
-    cert_der_sha256_hex: sha256_hex(
-      bytes_to_hex(incoming_tbs) + "|" + incoming_sig,
+    peer_principal: "coord:" + incoming_holder_id,
+    public_key: incoming_public_key,
+    public_key_hex: incoming_pk_hex,
+    cert_der: incoming_der,
+    chain_ders: incoming_chain,
+    cert_der_sha256_hex: cert_sha,
+    scope: verified_in.to_contract_scope_for_target(
+      tenant_id,
+      Some(workspace_id),
+      @pki.ResourceKind::Workspace,
     ),
-    signature_hex: incoming_sig,
-    lease_id: "lease-" +
-    tenant_id +
-    "-" +
-    workspace_id +
-    "-ep" +
-    next_epoch.to_string(),
-    delivery_digest_hex: sha256_hex(
-      "recall-transfer|" + incoming_serial + "|" + new_head,
+    issuance_record: rec,
+    lease_id,
+    delivery_digest_hex: @pki.compute_seat_delivery_digest(
+      incoming_holder_id,
+      lease_id,
+      str_to_utf8("transfer|" + new_head),
     ),
     revoked: false,
     closed: false,
   }
 
-  // Atomic commit: revoke outgoing writer leaf, advance epoch & head, consume
-  // transfer nonce, bind incoming holder leaf.
+  // 4. Atomic commit: revoke outgoing writer leaf, advance epoch & head, consume nonce.
   self.serial_counter = next_serial_n
   self.consumed_transfers.set(transfer_nonce, true)
-  self.issued_leaves.set(outgoing_leaf.serial_hex, {
+  self.enrollment_registry.close_or_revoke_session(outgoing_leaf.session_id_hex)
+  self.issued_leaves.set(outgoing_leaf.cert_der_sha256_hex, {
     ..outgoing_leaf,
     revoked: true,
   })
-  self.issued_leaves.set(incoming_serial, incoming_leaf)
-  self.session_active_serial.set(incoming_leaf.session_id, incoming_serial)
+  self.issued_leaves.set(cert_sha, incoming_leaf)
+  self.session_active_cert.set(session_hex, cert_sha)
   let updated_ws : CliWorkspaceRecord = {
     ..ws_rec,
     active_holder_id: incoming_holder_id,
-    active_holder_public_key_hex: incoming_public_key_hex,
-    active_holder_cert_serial: incoming_serial,
+    active_holder_public_key: incoming_public_key,
+    active_holder_public_key_hex: incoming_pk_hex,
+    active_holder_cert_sha256_hex: cert_sha,
     holder_epoch: next_epoch,
     durable_anchor_head_hash: new_head,
   }
@@ -1556,7 +1914,7 @@ pub fn NativeCliWorkflow::run_transfer_holder(
   let _ = self.audit.emit(
     tenant_id,
     workspace_id,
-    master.trust_epoch,
+    master_anchor.trust_epoch,
     next_epoch,
     1L,
     "cli.cert_transfer_holder",
@@ -1567,59 +1925,57 @@ pub fn NativeCliWorkflow::run_transfer_holder(
 }
 
 ///|
-/// Close a session (mirrors `LifecycleEvent::Close`), disabling renewal.
+/// Close a session (mirrors `LifecycleEvent::Close`), permanently disabling renewal.
 pub fn NativeCliWorkflow::close_session(
   self : NativeCliWorkflow,
-  session_id : String,
+  session_id_hex : String,
 ) -> Result[Unit, MigrationError] {
-  match self.session_active_serial.get(session_id) {
-    Some(serial) =>
-      match self.issued_leaves.get(serial) {
+  match self.session_active_cert.get(session_id_hex) {
+    Some(cert_sha) =>
+      match self.issued_leaves.get(cert_sha) {
         Some(leaf) => {
-          self.issued_leaves.set(serial, { ..leaf, closed: true })
+          self.enrollment_registry.close_or_revoke_session(session_id_hex)
+          self.issued_leaves.set(cert_sha, { ..leaf, closed: true })
           Ok(())
         }
         None =>
           Err(err_invalid("SESSION_CERT_NOT_FOUND", "Session cert missing."))
       }
     None =>
-      Err(err_invalid("SESSION_NOT_FOUND", "Unknown session: " + session_id))
+      Err(
+        err_invalid("SESSION_NOT_FOUND", "Unknown session: " + session_id_hex),
+      )
   }
 }
 
 ///|
-/// Flow 5: `selune dreamscape cert renew` (`DMT-030`, Section 2).
-/// Renews an active, non-revoked, non-closed leaf using a FRESH public key
-/// under the exact same issuance policy. Fails closed on locked vault, revoked
-/// or closed session, or key reuse.
+/// Flow 5: `selune dreamscape cert renew` (`DMT-006`, `DMT-030`, `RB-08`).
+/// Routes strictly through `@pki.EnrollmentRegistry::renew_session`, verifying
+/// fresh-key PureEdDSA PoP over `DOMAIN_RENEW_V1`, strict scope attenuation
+/// within BOTH prior leaf and parent CA, deactivating the prior issuance record,
+/// and minting a REAL X.509 v3 DER renewed leaf verified against the pinned anchor.
 pub fn NativeCliWorkflow::run_renew_leaf(
   self : NativeCliWorkflow,
-  current_serial_hex : String,
-  fresh_public_key_hex : String,
-  now_ms : Int64,
+  prior_cert_sha256_hex : String,
+  renewal_body : @pki.RenewalBody,
+  renewal_signature : Bytes,
+  renewed_scope : @pki.CapPayload,
+  trusted_utc_s : Int64,
 ) -> Result[IssuedLeafCertificate, MigrationError] {
-  let master = match self.pinned_master {
-    Some(m) => m
+  let master_anchor = match self.pinned_anchor {
+    Some(a) => a
     None =>
       return Err(
         err_runtime("MASTER_ANCHOR_NOT_PINNED", "Master anchor is not pinned."),
       )
   }
-  if !is_valid_sha256_hex(fresh_public_key_hex) {
-    return Err(
-      err_invalid(
-        "INVALID_FRESH_PUBLIC_KEY",
-        "Renewal requires a valid 64-hex fresh public key.",
-      ),
-    )
-  }
-  let current = match self.issued_leaves.get(current_serial_hex) {
+  let current = match self.issued_leaves.get(prior_cert_sha256_hex) {
     Some(l) => l
     None =>
       return Err(
         err_auth(
-          "UNKNOWN_LEAF_SERIAL",
-          "Cannot renew unrecognized certificate serial.",
+          "UNKNOWN_LEAF_CERT",
+          "Cannot renew unrecognized certificate SHA-256.",
         ),
       )
   }
@@ -1639,14 +1995,6 @@ pub fn NativeCliWorkflow::run_renew_leaf(
       ),
     )
   }
-  if constant_time_eq_str(current.public_key_hex, fresh_public_key_hex) {
-    return Err(
-      err_invalid(
-        "RENEWAL_REQUIRES_FRESH_KEY",
-        "Certificate renewal must rotate to a fresh session public key.",
-      ),
-    )
-  }
   let tenant_rec = match self.tenants.get(current.tenant_id) {
     Some(t) => t
     None =>
@@ -1662,77 +2010,94 @@ pub fn NativeCliWorkflow::run_renew_leaf(
       ),
     )
   }
-
-  let next_serial_n = self.serial_counter + 1L
-  let new_serial = sha256_hex(
-    "renew-serial|" +
-    current.serial_hex +
-    "|" +
-    fresh_public_key_hex +
-    "|" +
-    next_serial_n.to_string(),
-  )
-  let tbs = str_to_utf8(
-    "X509_RENEW_LEAF_V3|SERIAL=" +
-    new_serial +
-    "|PREV=" +
-    current.serial_hex +
-    "|SESSION=" +
-    current.session_id +
-    "|PUB=" +
-    fresh_public_key_hex +
-    "|CAPS=" +
-    current.scope.capability_mask.to_string(),
-  )
-  let sig = match
-    self.vault.sign(
-      tenant_rec.coordinator_ca_handle_id,
-      SignPurpose::IssueSessionLeaf,
-      tbs,
-    ) {
-    Ok(s) => s
+  let ws_rec = match
+    self.workspaces.get(current.tenant_id + "/" + current.workspace_id) {
+    Some(w) => w
+    None =>
+      return Err(
+        err_invalid("WORKSPACE_NOT_FOUND", "Unknown workspace."),
+      )
+  }
+  let vctx = match self.verifier_context() {
+    Ok(v) => v
     Err(e) => return Err(e)
   }
-  if !verify_vault_signature_locally(
-    tenant_rec.coordinator_ca_handle_id,
-    tenant_rec.coordinator_ca_public_key_hex,
-    SignPurpose::IssueSessionLeaf,
-    tbs,
-    sig,
-  ) {
-    return Err(
-      err_runtime(
-        "RENEW_SIG_VERIFY_FAILED",
-        "Renewed leaf failed local signature verification.",
-      ),
-    )
+
+  let next_serial_n = self.serial_counter + 1L
+  let new_serial = derive_positive_id16(
+    "renew-ser|" + prior_cert_sha256_hex + "|" + next_serial_n.to_string(),
+  )
+  let coord_caller = @pki.CallerIdentity::CoordinatorHolder(
+    ws_rec.active_holder_id,
+  )
+  let (renewed_der, rec) = match
+    self.enrollment_registry.renew_session(
+      coord_caller,
+      self.vault,
+      tenant_rec.coordinator_ca_handle,
+      @pki.SignerPurpose::CoordinatorIssueSeat,
+      tenant_rec.coordinator_ca_chain_ders,
+      vctx,
+      prior_cert_sha256_hex,
+      current.peer_principal,
+      renewal_body,
+      renewal_signature,
+      new_serial,
+      renewed_scope,
+      trusted_utc_s,
+      @pki.MAX_LIFETIME_LEAF_S,
+    ) {
+    Ok(pair) => pair
+    Err(e) => return Err(pki_err_to_migration(e))
   }
-  let cert_fp = sha256_hex(bytes_to_hex(tbs) + "|" + sig)
+  let full_chain : Array[Bytes] = [renewed_der]
+  for c in tenant_rec.coordinator_ca_chain_ders {
+    full_chain.push(c)
+  }
+  let verified = match
+    vctx.verify_chain(
+      full_chain,
+      trusted_utc_s,
+      expected_target_role=Some(@pki.PkiRole::Session),
+    ) {
+    Ok(v) => v
+    Err(e) => return Err(pki_err_to_migration(e))
+  }
+  let fresh_pk = verified.leaf.public_key
   let renewed : IssuedLeafCertificate = {
-    ..current,
-    serial_hex: new_serial,
-    public_key_hex: fresh_public_key_hex,
-    scope: {
-      ..current.scope,
-      not_before_ms: now_ms,
-      not_after_ms: now_ms + 900000L,
-    },
-    cert_der_sha256_hex: cert_fp,
-    signature_hex: sig,
+    serial_hex: rec.serial_hex,
+    tenant_id: current.tenant_id,
+    workspace_id: current.workspace_id,
+    session_id_hex: rec.session_id_hex,
+    seat_id: current.seat_id,
+    peer_principal: current.peer_principal,
+    public_key: fresh_pk,
+    public_key_hex: rec.public_key_hex,
+    cert_der: renewed_der,
+    chain_ders: full_chain,
+    cert_der_sha256_hex: rec.cert_sha256_hex,
+    scope: verified.to_contract_scope_for_target(
+      current.tenant_id,
+      Some(current.workspace_id),
+      @pki.ResourceKind::Workspace,
+    ),
+    issuance_record: rec,
     lease_id: "", // replacement cert requires fresh recall for lease-gated effects
     delivery_digest_hex: "",
+    revoked: false,
+    closed: false,
   }
   self.serial_counter = next_serial_n
-  self.issued_leaves.set(new_serial, renewed)
-  self.session_active_serial.set(current.session_id, new_serial)
+  self.issued_leaves.set(rec.cert_sha256_hex, renewed)
+  self.session_active_cert.set(rec.session_id_hex, rec.cert_sha256_hex)
   let _ = self.audit.emit(
     current.tenant_id,
     current.workspace_id,
-    master.trust_epoch,
-    0L,
+    master_anchor.trust_epoch,
+    ws_rec.holder_epoch,
     0L,
     "cli.cert_renew",
-    cert_fp,
+    rec.cert_sha256_hex,
     0,
   )
   Ok(renewed)
@@ -1811,8 +2176,8 @@ fn parse_nonneg_int64(raw : String) -> Int64? {
 
 ///|
 /// Pure-MoonBit v0.3.0 CLI command parser (`DMT-021`, `DMT-030`).
-/// Immediately rejects legacy `--owner-ack` JSON flags (exit 3) and external
-/// Python/script signer flags (exit 2).
+/// Immediately rejects legacy `--owner-ack` JSON flags (exit 3), legacy
+/// `--legacy-lease` flags (exit 5), and external Python/script signer flags (exit 2).
 pub fn parse_v030_cli_command(
   argv : Array[String],
 ) -> Result[NativeV030CliCommand, MigrationError] {
@@ -1821,7 +2186,6 @@ pub fn parse_v030_cli_command(
       err_invalid("MISSING_SUBCOMMAND", "Expected a Dreamscape v0.3.0 command."),
     )
   }
-  // Global v0.3.0 zero-Python and zero-HMAC-owner-ack boundary guard.
   for arg in argv {
     if arg == "--owner-ack" || arg.has_prefix("--owner-ack=") {
       return Err(

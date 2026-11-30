@@ -7,9 +7,25 @@ import {
 }
 
 // Values
+pub const I64_MAX : Int64 = 9223372036854775807
+
+pub const I64_MIN : Int64 = -9223372036854775808
+
 pub fn account_key(String) -> String
 
 pub fn build_schedule_events(ExecutionMode, Int32) -> Array[ScheduleEvent]
+
+pub fn bytes_to_hex(Bytes) -> String
+
+pub fn canonical_encode_tx_payload(TxPayload) -> Bytes
+
+pub fn canonical_encode_tx_signing_bytes(RawTx, PrecheckContext) -> Bytes
+
+pub fn checked_add_i64(Int64, Int64) -> Int64?
+
+pub fn checked_add_nonneg_i64(Int64, Int64) -> Int64?
+
+pub fn checked_sub_i64(Int64, Int64) -> Int64?
 
 pub fn compare_observables(ExecutionObservables, ExecutionObservables) -> ConformanceVerdict
 
@@ -19,41 +35,61 @@ pub fn compute_corpus_digest(Array[WorkloadCase]) -> @agentic_crypto_types.Diges
 
 pub fn compute_receipt_root(Array[TxReceipt]) -> @agentic_crypto_types.Digest32
 
-pub fn compute_tx_signature_tag(String, String, @agentic_crypto_types.Digest32, String, String, @agentic_crypto_types.CryptoSuite, Bytes) -> String
+pub fn ct_bytes_eq(Bytes, Bytes) -> Bool
 
 pub fn decode_account_record(Bytes) -> AccountRecord?
 
-pub fn decode_utxo_value(Bytes) -> (String, Int64)?
+pub fn decode_utxo_value(Bytes) -> (String, String, Int64)?
+
+pub fn derive_ed25519_seed(String) -> Bytes
+
+pub fn ed25519_public_key_from_seed(Bytes) -> Result[Bytes, String]
+
+pub fn ed25519_sign(Bytes, Bytes) -> Result[Bytes, String]
+
+pub fn ed25519_validate_public_key(Bytes) -> Result[Unit, String]
+
+pub fn ed25519_verify_strict(Bytes, Bytes, Bytes) -> Result[Unit, String]
 
 pub fn encode_account_record(AccountRecord) -> Bytes
 
-pub fn encode_utxo_value(String, Int64) -> Bytes
+pub fn encode_utxo_value(String, String, Int64) -> Bytes
 
-pub fn[P : LedgerProfile] evaluate_speculation_gate(SpeculationPolicy, P, @agentic_crypto_types.Digest32, Array[WorkloadCase], Int32, SchedulerLimits) -> SpeculationGateDecision
+pub fn[P : LedgerProfile] evaluate_speculation_gate(SpeculationPolicy, P, @agentic_crypto_types.Digest32, Array[WorkloadCase], Array[MeasuredBenchmarkSample], Int32, SchedulerLimits) -> SpeculationGateDecision
 
 pub fn find_first_divergent_trace_step(Array[TraceStep], Array[TraceStep]) -> Int32?
 
-pub fn make_account_raw_tx(String, Int32, PrecheckContext, @agentic_crypto_types.CryptoSuite, String, String, Int64, Int64, AccountTx, state_dependent_auth? : Bool, include_auth_dep_keys? : Bool, include_suite_state_dep? : Bool) -> RawTx
+pub fn hex_to_bytes_strict(String) -> Bytes?
 
-pub fn make_utxo_raw_tx(String, Int32, PrecheckContext, @agentic_crypto_types.CryptoSuite, String, String, Int64, Int64, UtxoTx, state_dependent_auth? : Bool, auth_dependency_keys? : Array[String]) -> RawTx
+pub fn make_account_raw_tx(String, Int32, PrecheckContext, @agentic_crypto_types.CryptoSuite, String, String, Bytes, Int64, Int64, AccountTx, state_dependent_auth? : Bool, include_auth_dep_keys? : Bool, include_suite_state_dep? : Bool) -> RawTx
+
+pub fn make_utxo_raw_tx(String, Int32, PrecheckContext, @agentic_crypto_types.CryptoSuite, String, String, Bytes, Int64, Int64, UtxoTx, state_dependent_auth? : Bool, auth_dependency_keys? : Array[String]) -> RawTx
 
 pub fn public_precheck(RawTx, PrecheckContext) -> Result[CheckedTx, PrecheckError]
 
 pub fn public_precheck_batch(Array[RawTx], PrecheckContext) -> Result[Array[CheckedTx], (Int32, PrecheckError)]
 
+pub fn public_precheck_parallel_lanes(Array[RawTx], PrecheckContext, Int32) -> Result[ParallelPrecheckOutput, (Int32, PrecheckError)]
+
 pub fn quint_fixture_parent_store() -> StateStore
 
-pub fn quint_fixture_raw_txs(PrecheckContext) -> Array[RawTx]
+pub fn quint_fixture_raw_txs(PrecheckContext, Bytes) -> Array[RawTx]
 
-pub fn[P : LedgerProfile] replay_schedule(ExecutionMode, Int64, P, PrecheckContext, @agentic_crypto_types.Digest32, StateStore, Array[CheckedTx], SchedulerLimits, Array[ScheduleEvent]) -> Result[ScheduleReplayResult, @agentic_crypto_types.ProtocolErrorCode]
+pub fn[P : LedgerProfile] replay_schedule(ExecutionMode, Int64, P, PrecheckContext, @agentic_crypto_types.Digest32, StateStore, Array[CheckedTx], SchedulerLimits, Array[ScheduleEvent], precheck_lanes_used? : Int32, ed25519_verifications? : Int32) -> Result[ScheduleReplayResult, @agentic_crypto_types.ProtocolErrorCode]
 
 pub fn[P : LedgerProfile] run_execution_mode(ExecutionMode, Int64, P, PrecheckContext, @agentic_crypto_types.Digest32, StateStore, Array[CheckedTx], SchedulerLimits) -> Result[ScheduleReplayResult, @agentic_crypto_types.ProtocolErrorCode]
+
+pub fn[P : LedgerProfile] run_raw_execution_mode(ExecutionMode, Int64, P, PrecheckContext, @agentic_crypto_types.Digest32, StateStore, Array[RawTx], SchedulerLimits) -> Result[ScheduleReplayResult, @agentic_crypto_types.ProtocolErrorCode]
 
 pub fn[P : LedgerProfile] serial_reference_fold(P, PrecheckContext, StateStore, Array[CheckedTx]) -> ExecutionObservables
 
 pub fn sha256_bytes(Bytes) -> @agentic_crypto_types.Digest32
 
 pub fn sha256_domain(String, Array[Bytes]) -> @agentic_crypto_types.Digest32
+
+pub fn sha512_bytes(Bytes) -> Bytes
+
+pub fn sign_raw_tx(RawTx, PrecheckContext, Bytes) -> Result[RawTx, String]
 
 pub fn u32_be_bytes(Int32) -> Bytes
 
@@ -78,15 +114,25 @@ pub(all) struct AccountRecord {
   balance : Int64
   nonce : Int64
   auth_key_id : String
+  owner_pubkey_hex : String
 }
 
 #derive(Eq, @debug.Debug)
 pub(all) enum AccountTx {
-  Transfer(from~ : String, to~ : String, amount~ : Int64, expected_nonce~ : Int64, fee~ : Int64, step_gas_charges~ : Array[Int64])
-  RotateKey(account~ : String, expected_nonce~ : Int64, new_key_id~ : String, fee~ : Int64, gas~ : Int64)
+  Transfer(from~ : String, to~ : String, to_pubkey_hex~ : String, amount~ : Int64, expected_nonce~ : Int64, fee~ : Int64, step_gas_charges~ : Array[Int64])
+  RotateKey(account~ : String, expected_nonce~ : Int64, new_key_id~ : String, new_pubkey_hex~ : String, fee~ : Int64, gas~ : Int64)
   ActivateSuite(suite~ : @agentic_crypto_types.CryptoSuite, min_height~ : Int64, gas~ : Int64)
   MutateSlot(key~ : String, create_value~ : Bytes?, delete_key~ : Bool, expect_absent~ : Bool, blind_write~ : Bool, undeclared_target~ : String?, gas~ : Int64)
   GlobalAudit(prefix~ : String, use_rolling_root~ : Bool, gas~ : Int64)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AdapterCommitResult {
+  Committed
+  LostAckAfterCommit
+  TransientBusy(String)
+  SyncFailure(String)
+  CrashBeforeWrite(String)
 }
 
 #derive(Eq, @debug.Debug)
@@ -125,10 +171,10 @@ pub fn BlockWriter::durable_block_id(Self) -> @agentic_crypto_types.Digest32?
 pub fn BlockWriter::durable_cursor(Self) -> Int32
 pub fn BlockWriter::durable_receipt_root(Self) -> @agentic_crypto_types.Digest32
 pub fn BlockWriter::durable_root(Self) -> @agentic_crypto_types.Digest32
-pub fn BlockWriter::inject_next_fault(Self, CommitFaultMode) -> Unit
 pub fn BlockWriter::new(StateStore) -> Self
 pub fn BlockWriter::pinned_snapshot(Self) -> StateStore
 pub fn BlockWriter::publish(Self, SealedBlock) -> PublishOutcome
+pub fn BlockWriter::with_adapter(&DurableStorageAdapter) -> Self
 
 #derive(Eq, @debug.Debug)
 pub struct CheckedTx {
@@ -137,14 +183,18 @@ pub struct CheckedTx {
 pub fn CheckedTx::auth_dependency_keys(Self) -> Array[String]
 pub fn CheckedTx::auth_key_id(Self) -> String
 pub fn CheckedTx::block_height(Self) -> Int64
+pub fn CheckedTx::chain_id(Self) -> String
 pub fn CheckedTx::declared_reads(Self) -> Array[String]
 pub fn CheckedTx::declared_writes(Self) -> Array[String]
+pub fn CheckedTx::nonce(Self) -> Int64
 pub fn CheckedTx::parent_root(Self) -> @agentic_crypto_types.Digest32
 pub fn CheckedTx::payload(Self) -> TxPayload
 pub fn CheckedTx::payload_bytes(Self) -> Bytes
 pub fn CheckedTx::payload_digest(Self) -> @agentic_crypto_types.Digest32
 pub fn CheckedTx::profile_id(Self) -> String
 pub fn CheckedTx::sender(Self) -> String
+pub fn CheckedTx::sender_pubkey(Self) -> Bytes
+pub fn CheckedTx::sender_pubkey_hex(Self) -> String
 pub fn CheckedTx::slot(Self) -> Int32
 pub fn CheckedTx::state_dependent_auth(Self) -> Bool
 pub fn CheckedTx::suite(Self) -> @agentic_crypto_types.CryptoSuite
@@ -153,15 +203,6 @@ pub fn CheckedTx::tx_id(Self) -> String
 pub fn CheckedTx::uses_range_or_global_read(Self) -> Bool
 pub fn CheckedTx::verifier_id(Self) -> String
 pub fn CheckedTx::work_units(Self) -> Int64
-
-#derive(Eq, @debug.Debug)
-pub(all) enum CommitFaultMode {
-  NoFault
-  CrashBeforeCommit
-  CrashAfterCommitLostAck
-  BusyActiveTransaction
-  SyncError
-}
 
 #derive(Eq, @debug.Debug)
 pub struct CommittedBlock {
@@ -197,6 +238,9 @@ pub(all) enum ConformanceVerdict {
 pub struct Coordinator[P] {
   // private fields
 }
+pub fn[P] Coordinator::actual_eval_calls(Self[P]) -> Int32
+pub fn[P] Coordinator::actual_state_reads(Self[P]) -> Int32
+pub fn[P] Coordinator::actual_state_writes(Self[P]) -> Int32
 pub fn[P : LedgerProfile] Coordinator::advance_cursor(Self[P]) -> AdvanceOutcome
 pub fn[P] Coordinator::block_id(Self[P]) -> @agentic_crypto_types.Digest32
 pub fn[P] Coordinator::cancel_worker(Self[P], WorkerTicket) -> Bool
@@ -265,7 +309,7 @@ pub(all) enum DiscardReason {
 #derive(Eq, @debug.Debug)
 pub(all) enum ExecutionMode {
   Serial
-  ParallelPrecheck
+  ParallelPrecheck(Int32)
   SpeculativeInOrder(Int32)
   SpeculativeReverse(Int32)
   SpeculativeWithFaults(Int32)
@@ -298,11 +342,16 @@ pub(all) enum FallbackReason {
   StaleVersionMismatch(key~ : String, expected~ : Int64, actual~ : Int64)
   IneligibleAttempt(ReuseEligibility)
   MissingAuthDependency(key~ : String)
+  MissingDeclaredDependency(key~ : String)
+  UndeclaredAttemptWrite(key~ : String)
+  InvalidAttemptGas(detail~ : String)
+  InvalidAttemptEffect(detail~ : String)
 }
 
 #derive(Eq, @debug.Debug)
 pub(all) enum GateFailureReason {
   CorpusDigestMismatch
+  MissingOrInvalidMeasurement(case_name~ : String)
   ScheduleParityFailed(case_name~ : String)
   ResourceBoundsFailed(case_name~ : String)
   InsufficientThroughput(actual_bps~ : Int32, required_bps~ : Int32)
@@ -310,6 +359,17 @@ pub(all) enum GateFailureReason {
   MemoryHighWaterExceeded(actual_bytes~ : Int32, max_bytes~ : Int32)
   FallbackFractionExceeded(actual_bps~ : Int32, max_bps~ : Int32)
   RedundantWorkExceeded(actual_bps~ : Int32, max_bps~ : Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MeasuredBenchmarkSample {
+  case_name : String
+  serial_elapsed_ns : Int64
+  precheck_elapsed_ns : Int64
+  speculative_elapsed_ns : Int64
+  serial_p99_ns : Int64
+  speculative_p99_ns : Int64
+  peak_rss_bytes : Int32
 }
 
 #derive(Eq, @debug.Debug)
@@ -334,12 +394,21 @@ pub(all) enum OperationalEventKind {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ParallelPrecheckOutput {
+  checked : Array[CheckedTx]
+  lanes : Array[PrecheckLaneReport]
+  total_ed25519_verifications : Int32
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct PrecheckContext {
+  chain_id : String
   profile_id : String
   verifier_id : String
   parent_root : @agentic_crypto_types.Digest32
   block_height : Int64
   active_suites : Array[SuiteActivation]
+  registered_keys : Map[String, Bytes]
   max_tx_bytes : Int32
   block_gas_cap : Int64
 }
@@ -347,16 +416,29 @@ pub fn PrecheckContext::suite_activation_height(Self, @agentic_crypto_types.Cryp
 
 #derive(Eq, @debug.Debug)
 pub(all) enum PrecheckError {
+  WrongChain(expected~ : String, actual~ : String)
   WrongProfile(expected~ : String, actual~ : String)
   WrongVerifier(expected~ : String, actual~ : String)
   WrongParent
   SizeExceeded(actual~ : Int32, limit~ : Int32)
   InvalidGasLimit(Int64)
+  InvalidGasComponent(String)
+  InvalidAmountOrFee(String)
   InvalidWorkUnits(Int64)
   SuiteNotRegistered(@agentic_crypto_types.CryptoSuite)
   SuiteNotActive(suite~ : @agentic_crypto_types.CryptoSuite, height~ : Int64, activation_height~ : Int64)
+  UnknownSignerKey(String)
+  InvalidPublicKey(String)
+  SignerKeyMismatch
   MalformedSignature(String)
   InvalidSlot(Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PrecheckLaneReport {
+  lane_id : Int32
+  slots_checked : Array[Int32]
+  ed25519_verifications : Int32
 }
 
 #derive(Eq, @debug.Debug)
@@ -397,13 +479,15 @@ pub impl LedgerProfile for QuintFixtureProfile
 pub(all) struct RawTx {
   tx_id : String
   slot : Int32
+  chain_id : String
   profile_id : String
   verifier_id : String
   parent_root : @agentic_crypto_types.Digest32
   suite : @agentic_crypto_types.CryptoSuite
-  payload_bytes : Bytes
   sender : String
   auth_key_id : String
+  sender_pubkey_hex : String
+  nonce : Int64
   signature_hex : String
   tx_gas_limit : Int64
   declared_reads : Array[String]
@@ -426,6 +510,7 @@ pub(all) enum ReuseEligibility {
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ScheduleEvent {
+  PrecheckLaneComplete(lane_id~ : Int32, verified_slots~ : Int32)
   Dispatch(slot~ : Int32, peer_id~ : String)
   CompleteSlot(slot~ : Int32)
   CancelSlot(slot~ : Int32)
@@ -448,8 +533,11 @@ pub struct ScheduleReplayResult {
   fallback_count : Int32
   discarded_replies : Int32
   operational_event_count : Int32
-  total_speculative_work : Int64
-  total_inline_work : Int64
+  precheck_lanes_used : Int32
+  ed25519_verifications : Int32
+  actual_eval_calls : Int32
+  actual_state_reads : Int32
+  actual_state_writes : Int32
   peak_reserved_items : Int32
   peak_reserved_bytes : Int32
   peak_reserved_snapshots : Int32
@@ -495,11 +583,13 @@ pub struct SnapshotHost {
 pub fn SnapshotHost::delete_point(Self, String) -> Bool
 pub fn SnapshotHost::had_undeclared_write(Self) -> Bool
 pub fn SnapshotHost::read_cell_info(Self, String) -> (Bool, Bytes, Int64)
+pub fn SnapshotHost::read_ops(Self) -> Int32
 pub fn SnapshotHost::read_point(Self, String) -> Bytes?
 pub fn SnapshotHost::read_range(Self, String) -> Array[(String, Bytes)]
 pub fn SnapshotHost::read_rolling_root(Self) -> @agentic_crypto_types.Digest32
 pub fn SnapshotHost::undeclared_write_key(Self) -> String?
 pub fn SnapshotHost::used_range_or_global_read(Self) -> Bool
+pub fn SnapshotHost::write_ops(Self) -> Int32
 pub fn SnapshotHost::write_point(Self, String, Bytes) -> Bool
 
 #derive(Eq, @debug.Debug)
@@ -536,13 +626,15 @@ pub(all) struct SpeculationPolicy {
 }
 
 #derive(Eq, @debug.Debug)
-pub(all) struct SpeculativeAttempt {
-  slot : Int32
-  effect : TxEffect
-  observed_versions : Array[(String, Int64)]
-  eligibility : ReuseEligibility
-  work_executed : Int64
+pub struct SpeculativeAttempt {
+  // private fields
 }
+pub fn SpeculativeAttempt::effect(Self) -> TxEffect
+pub fn SpeculativeAttempt::eligibility(Self) -> ReuseEligibility
+pub fn SpeculativeAttempt::observed_versions(Self) -> Array[(String, Int64)]
+pub fn SpeculativeAttempt::slot(Self) -> Int32
+pub fn SpeculativeAttempt::state_reads(Self) -> Int32
+pub fn SpeculativeAttempt::state_writes(Self) -> Int32
 
 #derive(Eq, @debug.Debug)
 pub(all) struct StateCell {
@@ -593,14 +685,14 @@ pub(all) struct TraceStep {
 }
 
 #derive(Eq, @debug.Debug)
-pub(all) struct TxEffect {
-  outcome : ProtocolOutcome
-  error_code : @agentic_crypto_types.ProtocolErrorCode
-  gas : Int64
-  result_bytes : Bytes
-  step_charges : Array[Int64]
-  writes : Array[StateWrite]
+pub struct TxEffect {
+  // private fields
 }
+pub fn TxEffect::error_code(Self) -> @agentic_crypto_types.ProtocolErrorCode
+pub fn TxEffect::gas(Self) -> Int64
+pub fn TxEffect::outcome(Self) -> ProtocolOutcome
+pub fn TxEffect::result_bytes(Self) -> Bytes
+pub fn TxEffect::writes(Self) -> Array[StateWrite]
 
 #derive(Eq, @debug.Debug)
 pub(all) struct TxEvalResult {
@@ -633,6 +725,7 @@ pub(all) struct TxReceipt {
 pub(all) struct UtxoOutput {
   utxo_id : String
   owner : String
+  owner_pubkey_hex : String
   amount : Int64
 }
 
@@ -668,24 +761,14 @@ pub(all) enum WorkerFault {
 }
 
 #derive(Eq, @debug.Debug)
-pub(all) struct WorkerReply {
-  ticket : WorkerTicket
-  reply_parent_root : @agentic_crypto_types.Digest32
-  reply_profile_id : String
-  reply_artifact_digest : @agentic_crypto_types.Digest32
-  reply_stage : ExecutionStage
-  reply_attempt_id : Int64
-  reply_epoch : Int64
-  reply_slot : Int32
-  result : WorkerResult
+pub struct WorkerReply {
+  // private fields
 }
-pub fn WorkerReply::matching(WorkerTicket, WorkerResult) -> Self
-
-#derive(Eq, @debug.Debug)
-pub(all) enum WorkerResult {
-  Completed(SpeculativeAttempt)
-  Faulted(WorkerFault)
-}
+pub fn WorkerReply::faulted(WorkerTicket, WorkerFault) -> Self
+pub fn WorkerReply::reply_attempt_id(Self) -> Int64
+pub fn WorkerReply::reply_epoch(Self) -> Int64
+pub fn WorkerReply::reply_slot(Self) -> Int32
+pub fn WorkerReply::ticket(Self) -> WorkerTicket
 
 #derive(Eq, @debug.Debug)
 pub struct WorkerTicket {
@@ -726,17 +809,18 @@ pub(all) struct WorkloadMetrics {
   name : String
   workload_class : WorkloadClass
   tx_count : Int32
-  serial_ticks : Int64
-  precheck_ticks : Int64
-  speculative_ticks : Int64
+  serial_elapsed_ns : Int64
+  precheck_elapsed_ns : Int64
+  speculative_elapsed_ns : Int64
   throughput_vs_serial_bps : Int32
   throughput_vs_precheck_bps : Int32
-  tail_latency_serial_ticks : Int64
-  tail_latency_speculative_ticks : Int64
+  tail_latency_serial_ns : Int64
+  tail_latency_speculative_ns : Int64
   tail_latency_ratio_bps : Int32
   memory_high_water_bytes : Int32
   reused_slots : Int32
   fallback_slots : Int32
+  actual_eval_calls : Int32
   fallback_fraction_bps : Int32
   redundant_work_bps : Int32
   schedule_parity_passed : Bool
@@ -752,6 +836,18 @@ pub(all) enum WriteOp {
 // Type aliases
 
 // Traits
+pub(open) trait DurableStorageAdapter {
+  fn durable_root(Self) -> @agentic_crypto_types.Digest32
+  fn durable_receipt_root(Self) -> @agentic_crypto_types.Digest32
+  fn durable_block_id(Self) -> @agentic_crypto_types.Digest32?
+  fn durable_cursor(Self) -> Int32
+  fn commit_seq(Self) -> Int64
+  fn apply_count(Self) -> Int32
+  fn pinned_snapshot(Self) -> StateStore
+  fn lookup_committed(Self, String) -> CommittedBlock?
+  fn atomic_commit(Self, CommittedBlock, StateStore) -> AdapterCommitResult
+}
+
 pub(open) trait LedgerProfile {
   fn profile_id(Self) -> String
   fn evaluate_tx(Self, CheckedTx, SnapshotHost) -> TxEvalResult

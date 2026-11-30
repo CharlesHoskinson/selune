@@ -2,6 +2,9 @@
 package "hoskinson/agentic_sim"
 
 import {
+  "hoskinson/agentic_crypto_execution",
+  "hoskinson/agentic_crypto_store",
+  "hoskinson/agentic_crypto_types",
   "hoskinson/agentic_queue",
   "hoskinson/agentic_runtime",
   "moonbitlang/core/bigint",
@@ -10,6 +13,12 @@ import {
 }
 
 // Values
+pub const V030_REPLAY_FORMAT_VERSION : Int32 = 1
+
+pub const V030_SCHEDULER_FORMAT_VERSION : Int32 = 1
+
+pub const V030_TRACE_FORMAT_VERSION : Int32 = 1
+
 pub fn build_fleet_metrics(Int32, String, Int32, Int64, UInt64, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int64, Int64, Array[Int64], Int32) -> FleetScaleMetrics
 
 pub fn compute_toolchain_digest_from_lock(String) -> Result[String, String]
@@ -44,11 +53,15 @@ pub fn dst_schedule_seed_at(UInt64, Int32) -> UInt64
 
 pub fn dst_summary_to_json(DstCampaignSummary) -> @json.Json
 
+pub fn find_first_divergent_event(NormalizedTrace, NormalizedTrace) -> TraceDivergence?
+
 pub fn fleet_load_report_to_json(FleetLoadReport) -> @json.Json
 
 pub fn fleet_metrics_to_json(FleetScaleMetrics) -> @json.Json
 
 pub fn load_default_toolchain_digest(lock_path? : String) -> Result[String, String]
+
+pub fn minimize_failing_schedule(ReplayFile, mutant? : ReplayMutant) -> Result[MinimizationResult, String]
 
 pub fn optional_nondet(@json.Json, String) -> Result[@json.Json?, String]
 
@@ -88,9 +101,13 @@ pub fn run_one_real_git_dst_schedule(UInt64, @agentic_runtime.ProcessService, St
 
 pub fn run_real_git_dst_campaign(UInt64, Int32, @agentic_runtime.ProcessService, String, String, toolchain_digest? : String) -> RealGitDstSummary
 
+pub fn run_v030_replay(ReplayFile, mutant? : ReplayMutant) -> ReplayRunResult
+
 pub fn splitmix64_mix(UInt64) -> UInt64
 
 pub fn verify_dst_reproducibility(UInt64, Int32, FaultConfig) -> (Bool, DstCampaignSummary)
+
+pub fn verify_v030_replay_determinism(ReplayFile, mutant? : ReplayMutant) -> Result[ReplayRunResult, String]
 
 // Errors
 
@@ -250,6 +267,17 @@ pub(all) struct DstScheduleResult {
   schedule_checksum : UInt64
 }
 
+pub struct DualStreamRng {
+  master_seed : UInt64
+  scheduler : SimRng
+  // private fields
+}
+pub fn DualStreamRng::actor_draws(Self, Int32) -> UInt64
+pub fn DualStreamRng::actor_rng(Self, Int32) -> SimRng
+pub fn DualStreamRng::new(UInt64) -> Self
+pub fn DualStreamRng::scheduler_draws(Self) -> UInt64
+pub fn DualStreamRng::scheduler_rng(Self) -> SimRng
+
 #derive(Eq, @debug.Debug)
 pub(all) struct EffectDstSummary {
   schedules_run : Int32
@@ -259,6 +287,13 @@ pub(all) struct EffectDstSummary {
   wakeup_checks : Int32
   negative_control_caught : Bool
   violations : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FailureIdentity {
+  invariant_id : String
+  error_class : String
+  actor_id : Int32
 }
 
 #derive(Eq, @debug.Debug)
@@ -323,6 +358,44 @@ pub(all) struct ItfTrace {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct LivenessAssumptions {
+  assume_partitions_heal : Bool
+  assume_stalls_clear : Bool
+  max_quiescence_steps : Int32
+}
+pub fn LivenessAssumptions::default_safety_only() -> Self
+pub fn LivenessAssumptions::eventual_progress() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MinimizationResult {
+  original_len : Int32
+  minimized_len : Int32
+  preserved_failure : FailureIdentity
+  attempts : Int32
+  minimized_file : ReplayFile
+  minimized_trace : NormalizedTrace
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct NormalizedTrace {
+  trace_version : Int32
+  events : Array[TypedEffectEvent]
+  canonical_lines : Array[String]
+  trace_digest : String
+  verdict : ReplayInvariantVerdict
+  first_failing_event : Int32?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct QueueBoundsConfig {
+  max_net_inflight : Int32
+  max_disk_pending : Int32
+  max_timers : Int32
+  max_commit_queue : Int32
+}
+pub fn QueueBoundsConfig::default_v030() -> Self
+
+#derive(Eq, @debug.Debug)
 pub(all) struct RealGitDstScheduleResult {
   schedule_seed : UInt64
   steps : Int32
@@ -364,6 +437,70 @@ pub(all) struct RealGitDstSummary {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum ReplayCrashStage {
+  NoCrash
+  BeforeJournal
+  AfterJournalBeforeSync
+  TornJournal
+  SyncFailure
+  TransientBusy
+  AfterSyncBeforePublish
+  AfterPublishBeforeAck
+  AfterAck
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReplayFile {
+  format_version : Int32
+  scheduler_version : Int32
+  trace_version : Int32
+  scenario : String
+  master_seed : UInt64
+  bounds : QueueBoundsConfig
+  liveness : LivenessAssumptions
+  schedule : Array[ScheduledStep]
+  minimized_schedule : Array[ScheduledStep]?
+  expected_verdict : ReplayInvariantVerdict?
+  expected_trace_digest : String?
+}
+pub fn ReplayFile::from_json_str(String) -> Result[Self, String]
+pub fn ReplayFile::to_canonical_json(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReplayInvariantVerdict {
+  Passed
+  Failed(FailureIdentity)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReplayMutant {
+  Clean
+  BypassQueueBound
+  DoubleApplyOnRetry
+  LeakSlotOnCancel
+  CorruptRootOnTornWrite
+  DivergeAtEvent(Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReplayRunResult {
+  trace : NormalizedTrace
+  final_time_ms : Int64
+  committed_blocks : Int32
+  committed_root_hex : String
+  execution_state_root_hex : String
+  writer_apply_count : Int32
+  ed25519_verifications : Int32
+  serial_parity_checks : Int32
+  max_net_observed : Int32
+  max_disk_observed : Int32
+  max_timers_observed : Int32
+  max_commit_queue_observed : Int32
+  scheduler_draws : UInt64
+  divergence_vs_expected : TraceDivergence?
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ReplaySuiteSummary {
   traces_checked : Int32
   states_checked : Int32
@@ -373,6 +510,39 @@ pub(all) struct ReplaySuiteSummary {
 pub(all) struct ReplaySummary {
   states_checked : Int32
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ScheduledStep {
+  AdvanceClock(Int64)
+  ScheduleTimer(Int32, Int32, Int64, String)
+  CancelTimer(Int32, Int32)
+  ActorDrawEntropy(Int32, String)
+  SendNet(Int32, Int32, String, Int64)
+  InjectPartition(Int32, Int32, Bool)
+  InjectDuplicateNet(Int32)
+  InjectByzantineNet(Int32, String)
+  InjectQueueStall(Bool)
+  SubmitCommit(Int32, Int32, String)
+  CancelCommit(Int32, Int32)
+  FlushCommit(Int32, ReplayCrashStage)
+  ExecSpeculativeBlock(Int32, Int32, String, String, ReplayCrashStage)
+  StageDelayedDiskWrite(Int32, Int32, String, Int64)
+  RecoverNode(Int32)
+  DeliverDueStep
+  CheckLiveness
+}
+
+pub struct SimDurableStorageAdapter {
+  auth_store : @agentic_crypto_store.AuthenticatedStore
+  // private fields
+}
+pub fn SimDurableStorageAdapter::arm_crash_point(Self, @agentic_crypto_store.CrashPoint) -> Unit
+pub fn SimDurableStorageAdapter::has_committed(Self, @agentic_crypto_types.Digest32) -> Bool
+pub fn SimDurableStorageAdapter::new(@agentic_crypto_execution.StateStore, bypass_idempotency_mutant? : Bool, corrupt_on_torn_mutant? : Bool) -> Self
+pub fn SimDurableStorageAdapter::recover_after_crash(Self) -> Result[(@agentic_crypto_store.RecoveryReport, @agentic_crypto_types.Digest32), String]
+pub fn SimDurableStorageAdapter::smt_root(Self) -> @agentic_crypto_types.Digest32
+pub fn SimDurableStorageAdapter::verify_smt_state_parity(Self, @agentic_crypto_execution.StateStore) -> Result[@agentic_crypto_types.Digest32, String]
+pub impl @agentic_crypto_execution.DurableStorageAdapter for SimDurableStorageAdapter
 
 pub struct SimEnv {
   rng : SimRng
@@ -435,6 +605,54 @@ pub(all) enum SuiteError {
 pub(all) struct TraceConfig {
   state_path : Array[String]
   nondet_path : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TraceDivergence {
+  event_index : Int32
+  expected_event : String
+  actual_event : String
+  common_prefix_digest : String
+  expected_trace_digest : String
+  actual_trace_digest : String
+  verdict_mismatch : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TypedEffectEvent {
+  seq : Int32
+  time_ms : Int64
+  actor_id : Int32
+  op : TypedEffectOp
+}
+pub fn TypedEffectEvent::canonical_line(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TypedEffectOp {
+  ClockAdvance(Int64)
+  TimerSchedule(Int32, Int64, String)
+  TimerFire(Int32, String)
+  TimerCancel(Int32, Bool)
+  EntropyDraw(String, UInt64)
+  NetSend(Int32, Int32, Int32, String, Int64)
+  NetDeliver(Int32, Int32, Int32, String)
+  NetDrop(Int32, String)
+  NetDuplicate(Int32, Int32)
+  NetPartition(Int32, Int32, Bool)
+  DiskWrite(Int32, String, Bool)
+  DiskSync(Int32)
+  DiskTornWrite(Int32)
+  QueueSubmit(Int32, Int32)
+  QueueBackpressure(String, Int32, Int32)
+  QueueCancel(Int32, Bool)
+  ExecPrecheck(Int32, Int32, Int32)
+  ExecCoordinatorFault(Int32, String, Int32)
+  CommitPublish(Int32, String, Int32)
+  CommitIdempotentRetry(Int32, String)
+  NodeCrash(String)
+  NodeRecover(String)
+  LivenessCheck(Bool, String)
+  InvariantCheck(String, Bool, String)
 }
 
 // Type aliases

@@ -1,10 +1,48 @@
 ///|
-/// Versioned state store with absence-version tracking and complete snapshot
-/// dependency host (`SCR-027`).
-///
-/// Deleting a key increments its monotonic version while setting `present = false`
-/// so an absent -> created -> deleted sequence advances the key's absence version
-/// and invalidates any speculative attempt that observed the earlier absence.
+/// Checked Int64 arithmetic (`RB-25`), versioned state store with absence-version
+/// tracking, and complete snapshot dependency host (`SCR-027`, `RB-26`).
+
+///|
+pub const I64_MAX : Int64 = 9223372036854775807L
+
+///|
+pub const I64_MIN : Int64 = -9223372036854775807L - 1L
+
+///|
+/// Checked signed 64-bit addition returning `None` on overflow or underflow (`RB-25`).
+pub fn checked_add_i64(a : Int64, b : Int64) -> Int64? {
+  if b > 0L && a > I64_MAX - b {
+    return None
+  }
+  if b < 0L && a < I64_MIN - b {
+    return None
+  }
+  Some(a + b)
+}
+
+///|
+/// Checked signed 64-bit subtraction returning `None` on overflow or underflow (`RB-25`).
+pub fn checked_sub_i64(a : Int64, b : Int64) -> Int64? {
+  if b < 0L && a > I64_MAX + b {
+    return None
+  }
+  if b > 0L && a < I64_MIN + b {
+    return None
+  }
+  Some(a - b)
+}
+
+///|
+/// Checked non-negative 64-bit addition rejecting negative operands or overflow (`RB-25`).
+pub fn checked_add_nonneg_i64(a : Int64, b : Int64) -> Int64? {
+  if a < 0L || b < 0L {
+    return None
+  }
+  if a > I64_MAX - b {
+    return None
+  }
+  Some(a + b)
+}
 
 ///|
 #derive(Eq, Debug)
@@ -180,6 +218,8 @@ pub struct SnapshotHost {
   priv mut had_undeclared_read : Bool
   priv mut had_undeclared_write : Bool
   priv mut undeclared_write_key : String?
+  priv mut read_ops : Int
+  priv mut write_ops : Int
 }
 
 ///|
@@ -191,9 +231,6 @@ fn SnapshotHost::new(
   let dr : Map[String, Bool] = Map([])
   let dw : Map[String, Bool] = Map([])
   let obs : Map[String, Int64] = Map([])
-  // Record parent snapshot versions for every declared point input and every
-  // potential write target up front so blind writes and absent keys always
-  // carry their version dependencies (`SCR-027`).
   for k in declared_reads {
     dr[k] = true
     obs[k] = base.version_of(k)
@@ -213,12 +250,15 @@ fn SnapshotHost::new(
     had_undeclared_read: false,
     had_undeclared_write: false,
     undeclared_write_key: None,
+    read_ops: 0,
+    write_ops: 0,
   }
 }
 
 ///|
 /// Reads a point key, recording its parent snapshot version (including absence version).
 pub fn SnapshotHost::read_point(self : SnapshotHost, key : String) -> Bytes? {
+  self.read_ops = self.read_ops + 1
   if !self.observed_versions.contains(key) {
     self.observed_versions[key] = self.base.version_of(key)
   }
@@ -239,6 +279,7 @@ pub fn SnapshotHost::read_cell_info(
   self : SnapshotHost,
   key : String,
 ) -> (Bool, Bytes, Int64) {
+  self.read_ops = self.read_ops + 1
   let base_cell = self.base.get_cell(key)
   if !self.observed_versions.contains(key) {
     self.observed_versions[key] = base_cell.version
@@ -261,6 +302,7 @@ pub fn SnapshotHost::write_point(
   key : String,
   value : Bytes,
 ) -> Bool {
+  self.write_ops = self.write_ops + 1
   if !self.observed_versions.contains(key) {
     self.observed_versions[key] = self.base.version_of(key)
   }
@@ -279,6 +321,7 @@ pub fn SnapshotHost::write_point(
 ///|
 /// Deletes a point key. Rejects any key absent from `declared_writes` (`SCR-027`).
 pub fn SnapshotHost::delete_point(self : SnapshotHost, key : String) -> Bool {
+  self.write_ops = self.write_ops + 1
   if !self.observed_versions.contains(key) {
     self.observed_versions[key] = self.base.version_of(key)
   }
@@ -301,6 +344,7 @@ pub fn SnapshotHost::read_range(
   self : SnapshotHost,
   prefix : String,
 ) -> Array[(String, Bytes)] {
+  self.read_ops = self.read_ops + 1
   self.used_range_or_global_read = true
   let merged = self.base.clone()
   for k in self.write_order {
@@ -317,6 +361,7 @@ pub fn SnapshotHost::read_range(
 /// Reads the rolling authenticated state root. Marks the attempt ineligible for
 /// speculative reuse so global reads route through the serial evaluator (`SCR-027`).
 pub fn SnapshotHost::read_rolling_root(self : SnapshotHost) -> @ct.Digest32 {
+  self.read_ops = self.read_ops + 1
   self.used_range_or_global_read = true
   self.base.state_root()
 }
@@ -334,6 +379,16 @@ pub fn SnapshotHost::undeclared_write_key(self : SnapshotHost) -> String? {
 ///|
 pub fn SnapshotHost::used_range_or_global_read(self : SnapshotHost) -> Bool {
   self.used_range_or_global_read
+}
+
+///|
+pub fn SnapshotHost::read_ops(self : SnapshotHost) -> Int {
+  self.read_ops
+}
+
+///|
+pub fn SnapshotHost::write_ops(self : SnapshotHost) -> Int {
+  self.write_ops
 }
 
 ///|

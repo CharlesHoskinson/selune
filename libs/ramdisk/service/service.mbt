@@ -2,16 +2,18 @@
 /// Dreamscape v0.3.0 Isolated Daemon Service Engine (`libs/ramdisk/service/`).
 ///
 /// Implements:
+/// - `DMT-004`/`DMT-005` integration: Chain-verified enrollment via `@pki.verify_certificate_chain`,
+///   per-rule concrete authorization via `@pki.cap_authorizes_concrete`, plain `INSERT` enforcement
 /// - `DMT-007`: Peer-credential (`SO_PEERCRED`) + Ed25519 Proof-of-Possession binding
 /// - `DMT-008`: Durable mutation retry & at-most-once publication intents + restart reconciliation
-/// - `DMT-009`: Single-use owner approval consumption against live reviewed plan & revision
-/// - `DMT-014`: Revocation at publication boundary (interleaving guard) + durable restart denial
-/// - `DMT-015`: Monotonic revocation view + issuer sequence + external protected high-water witness
-/// - `DMT-017`: Lifecycle lease fencing (`PreCompact`, `PostCompact`, `Disconnect`, `Close`)
+/// - `DMT-009`: Single-use owner approval consumption against live reviewed plan, revision & tenant scope
+/// - `DMT-014`: Fail-closed revocation at publication boundary + durable restart denial
+/// - `DMT-015`: Monotonic revocation view + per-issuer freshness + external protected high-water witness
+/// - `DMT-016`/`DMT-017`: Signed recall lease issuance & lifecycle lease fencing (`PreCompact`..`Close`)
 /// - `DMT-018`: Structured denials (`exit 1..5`) with strict precedence & zero target state mutation
 /// - `DMT-020`: Scoped hash-chained audit receipts without secrets + cross-tenant isolation
-/// - `DMT-024`: Certified cross-model holder transfer (`epoch 0 -> 1`) + provider reservation fencing
-/// - `DMT-031`: Wire-version admission (`v1`/`v2`) over Unix socket + MCP adapter
+/// - `DMT-024`: Certified cross-model holder transfer (`epoch 0 -> 1`) + signed provider reservations
+/// - `DMT-031`: Wire-version admission (`v1`/`v2`) over Unix socket daemon loop + MCP adapter
 
 ///|
 /// Enrolled public certificate & principal binding (ZERO private key material).
@@ -111,6 +113,55 @@ pub(all) struct DreamscapeService {
   challenges : ChallengeRegistry
 }
 
+// ============================================================================
+// Checked SQLite Binding Helpers (Note 10: zero discarded bind errors)
+// ============================================================================
+
+///|
+fn bind_t(stmt : Int64, idx : Int, val : String) -> Result[Unit, ServiceDenial] {
+  match db_bind_text(stmt, idx, val) {
+    Ok(_) => Ok(())
+    Err(e) =>
+      Err(
+        make_denial(
+          @contracts.DenialCode::RuntimeUnavailable,
+          "DB_BIND_FAILED",
+          e,
+        ),
+      )
+  }
+}
+
+///|
+fn bind_b(stmt : Int64, idx : Int, val : Bytes) -> Result[Unit, ServiceDenial] {
+  match db_bind_blob(stmt, idx, val) {
+    Ok(_) => Ok(())
+    Err(e) =>
+      Err(
+        make_denial(
+          @contracts.DenialCode::RuntimeUnavailable,
+          "DB_BIND_FAILED",
+          e,
+        ),
+      )
+  }
+}
+
+///|
+fn bind_i(stmt : Int64, idx : Int, val : Int64) -> Result[Unit, ServiceDenial] {
+  match db_bind_int64(stmt, idx, val) {
+    Ok(_) => Ok(())
+    Err(e) =>
+      Err(
+        make_denial(
+          @contracts.DenialCode::RuntimeUnavailable,
+          "DB_BIND_FAILED",
+          e,
+        ),
+      )
+  }
+}
+
 ///|
 fn role_to_int(r : @contracts.CertRole) -> Int {
   match r {
@@ -166,6 +217,11 @@ fn init_service_schema(db : ControlDb) -> Result[Unit, ServiceDenial] {
     #|  session_id_hex TEXT NOT NULL,
     #|  is_approval_leaf INTEGER NOT NULL,
     #|  is_revoker INTEGER NOT NULL
+    #|);
+    #|CREATE TABLE IF NOT EXISTS enrolled_cert_caps (
+    #|  cert_sha256_hex TEXT PRIMARY KEY,
+    #|  cap_cbor BLOB NOT NULL,
+    #|  cert_der BLOB NOT NULL
     #|);
     #|CREATE TABLE IF NOT EXISTS revocation_issuers (
     #|  issuer_sha256_hex TEXT PRIMARY KEY,
@@ -332,7 +388,13 @@ fn db_get_meta(db : ControlDb, key : String) -> Option[(Int64, String)] {
     Ok(s) => s
     Err(_) => return None
   }
-  let _ = db_bind_text(stmt, 1, key)
+  match bind_t(stmt, 1, key) {
+    Ok(_) => ()
+    Err(_) => {
+      db_finalize(stmt)
+      return None
+    }
+  }
   let rc = db_step(stmt)
   let res = if rc == 100 {
     Some((db_col_int64(stmt, 0), db_col_text(stmt, 1)))
@@ -341,6 +403,30 @@ fn db_get_meta(db : ControlDb, key : String) -> Option[(Int64, String)] {
   }
   db_finalize(stmt)
   res
+}
+
+///|
+fn db_has_existing_state(db : ControlDb) -> Bool {
+  let queries = [
+    "SELECT 1 FROM service_meta LIMIT 1",
+    "SELECT 1 FROM enrolled_certs LIMIT 1",
+    "SELECT 1 FROM workspaces LIMIT 1",
+    "SELECT 1 FROM revoked_entries LIMIT 1",
+    "SELECT 1 FROM audit_receipts LIMIT 1",
+  ]
+  for q in queries {
+    match db.prepare(q) {
+      Ok(st) => {
+        let rc = db_step(st)
+        db_finalize(st)
+        if rc == 100 {
+          return true
+        }
+      }
+      Err(_) => return true // fail closed
+    }
+  }
+  false
 }
 
 ///|
@@ -364,9 +450,27 @@ fn db_set_meta(
         ),
       )
   }
-  let _ = db_bind_text(stmt, 1, key)
-  let _ = db_bind_int64(stmt, 2, int_val)
-  let _ = db_bind_text(stmt, 3, text_val)
+  match bind_t(stmt, 1, key) {
+    Ok(_) => ()
+    Err(e) => {
+      db_finalize(stmt)
+      return Err(e)
+    }
+  }
+  match bind_i(stmt, 2, int_val) {
+    Ok(_) => ()
+    Err(e) => {
+      db_finalize(stmt)
+      return Err(e)
+    }
+  }
+  match bind_t(stmt, 3, text_val) {
+    Ok(_) => ()
+    Err(e) => {
+      db_finalize(stmt)
+      return Err(e)
+    }
+  }
   let rc = db_step(stmt)
   db_finalize(stmt)
   if rc != 101 {
@@ -384,7 +488,12 @@ fn db_set_meta(
 
 ///|
 /// Open or restart a durable `DreamscapeService` backed by SQLite3 WAL and an
-/// external protected high-water witness. Verifies rollback protection on open.
+/// external protected high-water witness.
+///
+/// Fail-closed witness rule (`RB-10`):
+/// - Brand-new empty DB + missing witness -> creates initial witness.
+/// - Existing DB + missing witness -> sets `rollback_detected = true` and FAILS CLOSED
+///   (NEVER silently recreates the witness from a possibly rolled-back DB!).
 pub fn DreamscapeService::open(
   db_path : String,
   high_water_path : String,
@@ -422,6 +531,7 @@ pub fn DreamscapeService::open(
     }
   }
   let instance_id_hex = bytes_to_hex(instance_id)
+  let is_existing_db = db_has_existing_state(db)
   let mut control_epoch = 0L
   let mut trust_epoch = 1L
   let mut revocation_epoch = 0L
@@ -442,14 +552,51 @@ pub fn DreamscapeService::open(
         None => now_utc_s
       }
     }
-    None => {
-      let _ = db_set_meta(db, "control_epoch", 0L, "")
-      let _ = db_set_meta(db, "trust_epoch", 1L, "")
-      let _ = db_set_meta(db, "revocation_epoch", 0L, "")
-      let _ = db_set_meta(db, "high_water_utc_s", now_utc_s, "")
-      let _ = db_set_meta(db, "instance_id_hex", 0L, instance_id_hex)
-      let _ = db_set_meta(db, "policy_digest_hex", 0L, policy_digest_hex)
-    }
+    None =>
+      if !is_existing_db {
+        match db_set_meta(db, "control_epoch", 0L, "") {
+          Ok(_) => ()
+          Err(e) => {
+            db.close()
+            return Err(e)
+          }
+        }
+        match db_set_meta(db, "trust_epoch", 1L, "") {
+          Ok(_) => ()
+          Err(e) => {
+            db.close()
+            return Err(e)
+          }
+        }
+        match db_set_meta(db, "revocation_epoch", 0L, "") {
+          Ok(_) => ()
+          Err(e) => {
+            db.close()
+            return Err(e)
+          }
+        }
+        match db_set_meta(db, "high_water_utc_s", now_utc_s, "") {
+          Ok(_) => ()
+          Err(e) => {
+            db.close()
+            return Err(e)
+          }
+        }
+        match db_set_meta(db, "instance_id_hex", 0L, instance_id_hex) {
+          Ok(_) => ()
+          Err(e) => {
+            db.close()
+            return Err(e)
+          }
+        }
+        match db_set_meta(db, "policy_digest_hex", 0L, policy_digest_hex) {
+          Ok(_) => ()
+          Err(e) => {
+            db.close()
+            return Err(e)
+          }
+        }
+      }
   }
   // Load issuer sequences from SQLite
   let db_issuer_seqs : Map[String, Int64] = Map([])
@@ -462,7 +609,7 @@ pub fn DreamscapeService::open(
     }
     Err(_) => ()
   }
-  // Compare against external protected high-water witness (DMT-015)
+  // Compare against external protected high-water witness (`DMT-015`, `RB-10`)
   let mut rollback_detected = false
   let hw = match load_protected_high_water(high_water_path) {
     Ok(Some(existing)) => {
@@ -484,15 +631,26 @@ pub fn DreamscapeService::open(
       }
       existing
     }
-    Ok(None) => {
-      let fresh = ProtectedHighWater::new(instance_id, high_water_utc_s)
-      fresh.control_epoch = control_epoch
-      fresh.revocation_epoch = revocation_epoch
-      fresh.trust_epoch = trust_epoch
-      db_issuer_seqs.each(fn(k, v) { fresh.issuer_sequences.set(k, v) })
-      let _ = save_protected_high_water(high_water_path, fresh)
-      fresh
-    }
+    Ok(None) =>
+      if is_existing_db {
+        // RB-10: Existing database with missing witness MUST fail closed!
+        rollback_detected = true
+        ProtectedHighWater::new(instance_id, high_water_utc_s)
+      } else {
+        let fresh = ProtectedHighWater::new(instance_id, high_water_utc_s)
+        fresh.control_epoch = control_epoch
+        fresh.revocation_epoch = revocation_epoch
+        fresh.trust_epoch = trust_epoch
+        db_issuer_seqs.each(fn(k, v) { fresh.issuer_sequences.set(k, v) })
+        match save_protected_high_water(high_water_path, fresh) {
+          Ok(_) => ()
+          Err(e) => {
+            db.close()
+            return Err(e)
+          }
+        }
+        fresh
+      }
     Err(_) => {
       rollback_detected = true
       ProtectedHighWater::new(instance_id, high_water_utc_s)
@@ -501,8 +659,20 @@ pub fn DreamscapeService::open(
   if !rollback_detected && now_utc_s > high_water_utc_s {
     high_water_utc_s = now_utc_s
     hw.high_water_utc_s = now_utc_s
-    let _ = db_set_meta(db, "high_water_utc_s", now_utc_s, "")
-    let _ = save_protected_high_water(high_water_path, hw)
+    match db_set_meta(db, "high_water_utc_s", now_utc_s, "") {
+      Ok(_) => ()
+      Err(e) => {
+        db.close()
+        return Err(e)
+      }
+    }
+    match save_protected_high_water(high_water_path, hw) {
+      Ok(_) => ()
+      Err(e) => {
+        db.close()
+        return Err(e)
+      }
+    }
   }
   Ok({
     db,
@@ -562,6 +732,8 @@ fn DreamscapeService::sync_high_water(
 }
 
 ///|
+/// Global authority availability check (rollback & clock high-water ONLY;
+/// per-issuer revocation freshness is enforced per certificate chain per `RB-11`).
 fn DreamscapeService::check_authority_available(
   self : DreamscapeService,
   now_utc_s : Int64,
@@ -584,7 +756,6 @@ fn DreamscapeService::check_authority_available(
       ),
     )
   }
-  // Check external high-water file live in case an out-of-band snapshot restore happened
   match load_protected_high_water(self.high_water_path) {
     Ok(Some(w)) => {
       let cursors = self.load_issuer_cursors()
@@ -600,19 +771,15 @@ fn DreamscapeService::check_authority_available(
           w,
           now_utc_s,
         ) {
-        Ok(_) => ()
+        Ok(_) => Ok(())
         Err(e) => {
           self.rollback_detected = true
-          return Err(e)
+          Err(e)
         }
       }
-      check_revocation_view_freshness(
-        cursors,
-        now_utc_s,
-        self.max_revocation_sync_age_s,
-      )
     }
-    Ok(None) =>
+    Ok(None) => {
+      self.rollback_detected = true
       Err(
         make_denial(
           @contracts.DenialCode::RuntimeUnavailable,
@@ -620,6 +787,7 @@ fn DreamscapeService::check_authority_available(
           "protected high-water witness missing; failing closed",
         ),
       )
+    }
     Err(e) => Err(e)
   }
 }
@@ -652,10 +820,770 @@ fn DreamscapeService::load_issuer_cursors(
 }
 
 // ============================================================================
-// Certificate Enrollment, Workspace Registration & Revocation Lookups
+// Fail-Closed Revocation Checking & Chain Walking (`RB-10`, `RB-11`)
 // ============================================================================
 
 ///|
+/// Fail-closed revocation lookup (`RB-10`):
+/// - Returns `Ok(true)` on `SQLITE_ROW` (`100`)
+/// - Returns `Ok(false)` ONLY on `SQLITE_DONE` (`101`)
+/// - Returns `Err(RuntimeUnavailable)` on `SQLITE_BUSY`, `SQLITE_IOERR`, or any other error!
+fn DreamscapeService::is_revoked_entry_checked(
+  self : DreamscapeService,
+  kind : Int,
+  target_hex : String,
+) -> Result[Bool, ServiceDenial] {
+  let key = revocation_entry_key(kind, target_hex)
+  let stmt = match
+    self.db.prepare("SELECT 1 FROM revoked_entries WHERE entry_key = ?1") {
+    Ok(s) => s
+    Err(e) =>
+      return Err(
+        make_denial(
+          @contracts.DenialCode::RuntimeUnavailable,
+          "REVOCATION_DB_ERROR",
+          e,
+        ),
+      )
+  }
+  match bind_t(stmt, 1, key) {
+    Ok(_) => ()
+    Err(e) => {
+      db_finalize(stmt)
+      return Err(e)
+    }
+  }
+  let rc = db_step(stmt)
+  db_finalize(stmt)
+  if rc == 100 {
+    Ok(true)
+  } else if rc == 101 {
+    Ok(false)
+  } else {
+    Err(
+      make_denial(
+        @contracts.DenialCode::RuntimeUnavailable,
+        "REVOCATION_DB_ERROR",
+        "SQLite error checking revocation entry; failing closed",
+      ),
+    )
+  }
+}
+
+///|
+/// Public boolean convenience wrapper that ALWAYS fails closed (`true`) on DB error.
+pub fn DreamscapeService::is_revoked_entry(
+  self : DreamscapeService,
+  kind : Int,
+  target_hex : String,
+) -> Bool {
+  match self.is_revoked_entry_checked(kind, target_hex) {
+    Ok(v) => v
+    Err(_) => true
+  }
+}
+
+///|
+/// Walk `cert`'s complete issuer chain in `enrolled_certs`, enforcing:
+/// 1. Fail-closed DB checks (`SQLITE_DONE` required for not-revoked, `RB-10`).
+/// 2. Fail-closed missing issuer (`ISSUER_CA_MISSING` whenever non-empty issuer is not enrolled, `RB-10`).
+/// 3. Per-issuer-chain revocation view freshness (`REVOCATION_VIEW_STALE`, `RB-11`).
+/// Returns the ordered enrolled chain `[cert, issuer_1, ..., root]` on success.
+fn DreamscapeService::verify_chain_revocation_and_freshness(
+  self : DreamscapeService,
+  cert : EnrolledCert,
+  now_utc_s : Int64,
+  revoked_error_code : String,
+) -> Result[Array[EnrolledCert], ServiceDenial] {
+  let chain : Array[EnrolledCert] = [cert]
+  let issuer_ids : Array[String] = []
+  if cert.scope.role != @contracts.CertRole::SessionLeaf {
+    issuer_ids.push(cert.cert_sha256_hex)
+  }
+  // 1. Leaf certificate by issuer_ski:serial (kind 0)
+  let cert_id_hex = bytes_to_hex(str_to_utf8(cert.issuer_ski_serial))
+  match self.is_revoked_entry_checked(REVOKE_KIND_CERT, cert_id_hex) {
+    Ok(true) =>
+      return Err(
+        make_denial(
+          @contracts.DenialCode::AuthorizationDenied,
+          revoked_error_code,
+          "certificate is revoked",
+        ),
+      )
+    Ok(false) => ()
+    Err(e) => return Err(e)
+  }
+  // 2. Session revocation (kind 1)
+  if cert.session_id_hex.length() > 0 {
+    match self.is_revoked_entry_checked(REVOKE_KIND_SESSION, cert.session_id_hex) {
+      Ok(true) =>
+        return Err(
+          make_denial(
+            @contracts.DenialCode::AuthorizationDenied,
+            revoked_error_code,
+            "session is revoked",
+          ),
+        )
+      Ok(false) => ()
+      Err(e) => return Err(e)
+    }
+  }
+  // 3. Certificate itself if CA version revoked (kind 3)
+  match
+    self.is_revoked_entry_checked(
+      REVOKE_KIND_TENANT_CA_VERSION,
+      cert.cert_sha256_hex,
+    ) {
+    Ok(true) =>
+      return Err(
+        make_denial(
+          @contracts.DenialCode::AuthorizationDenied,
+          revoked_error_code,
+          "CA certificate version is revoked",
+        ),
+      )
+    Ok(false) => ()
+    Err(e) => return Err(e)
+  }
+  // 4. Walk issuer CA chain strictly (bounded depth 4; missing non-empty issuer FAILS CLOSED!)
+  let mut cur_issuer = cert.issuer_ca_sha256_hex
+  let mut depth = 0
+  while cur_issuer.length() > 0 {
+    if depth >= 4 {
+      return Err(
+        make_denial(
+          @contracts.DenialCode::AuthorizationDenied,
+          "CHAIN_DEPTH_EXCEEDED",
+          "certificate chain depth exceeded maximum 4",
+        ),
+      )
+    }
+    issuer_ids.push(cur_issuer)
+    match
+      self.is_revoked_entry_checked(REVOKE_KIND_TENANT_CA_VERSION, cur_issuer) {
+      Ok(true) =>
+        return Err(
+          make_denial(
+            @contracts.DenialCode::AuthorizationDenied,
+            revoked_error_code,
+            "issuing CA version is revoked",
+          ),
+        )
+      Ok(false) => ()
+      Err(e) => return Err(e)
+    }
+    let ca_cert = match self.lookup_cert(cur_issuer) {
+      Some(c) => c
+      None =>
+        return Err(
+          make_denial(
+            @contracts.DenialCode::AuthorizationDenied,
+            "ISSUER_CA_MISSING",
+            "non-root certificate issuer CA is not enrolled; failing closed",
+          ),
+        )
+    }
+    let ca_ski_hex = bytes_to_hex(str_to_utf8(ca_cert.issuer_ski_serial))
+    match self.is_revoked_entry_checked(REVOKE_KIND_CERT, ca_ski_hex) {
+      Ok(true) =>
+        return Err(
+          make_denial(
+            @contracts.DenialCode::AuthorizationDenied,
+            revoked_error_code,
+            "issuing CA certificate is revoked",
+          ),
+        )
+      Ok(false) => ()
+      Err(e) => return Err(e)
+    }
+    chain.push(ca_cert)
+    if ca_cert.issuer_ca_sha256_hex == "" ||
+      ca_cert.issuer_ca_sha256_hex == cur_issuer {
+      break
+    }
+    cur_issuer = ca_cert.issuer_ca_sha256_hex
+    depth = depth + 1
+  }
+  // 5. Enforce revocation view freshness STRICTLY on THIS cert's issuer chain (`RB-11`)
+  let cursors = self.load_issuer_cursors()
+  match
+    check_issuer_chain_freshness(
+      issuer_ids,
+      cursors,
+      now_utc_s,
+      self.max_revocation_sync_age_s,
+    ) {
+    Ok(_) => Ok(chain)
+    Err(e) => Err(e)
+  }
+}
+
+///|
+/// Check whether a certificate, its session, or any issuer CA in its chain is revoked
+/// or missing an issuer (`RB-10`: ALWAYS fails closed).
+pub fn DreamscapeService::is_cert_or_chain_revoked(
+  self : DreamscapeService,
+  cert : EnrolledCert,
+) -> Bool {
+  let cert_id_hex = bytes_to_hex(str_to_utf8(cert.issuer_ski_serial))
+  if self.is_revoked_entry(REVOKE_KIND_CERT, cert_id_hex) {
+    return true
+  }
+  if cert.session_id_hex.length() > 0 &&
+    self.is_revoked_entry(REVOKE_KIND_SESSION, cert.session_id_hex) {
+    return true
+  }
+  if self.is_revoked_entry(REVOKE_KIND_TENANT_CA_VERSION, cert.cert_sha256_hex) {
+    return true
+  }
+  let mut cur_issuer = cert.issuer_ca_sha256_hex
+  let mut depth = 0
+  while cur_issuer.length() > 0 {
+    if depth >= 4 {
+      return true
+    }
+    if self.is_revoked_entry(REVOKE_KIND_TENANT_CA_VERSION, cur_issuer) {
+      return true
+    }
+    match self.lookup_cert(cur_issuer) {
+      Some(ca_cert) => {
+        let ca_ski_hex = bytes_to_hex(str_to_utf8(ca_cert.issuer_ski_serial))
+        if self.is_revoked_entry(REVOKE_KIND_CERT, ca_ski_hex) {
+          return true
+        }
+        if ca_cert.issuer_ca_sha256_hex == "" ||
+          ca_cert.issuer_ca_sha256_hex == cur_issuer {
+          break
+        }
+        cur_issuer = ca_cert.issuer_ca_sha256_hex
+      }
+      None => return true // RB-10: missing non-empty issuer fails closed!
+    }
+    depth = depth + 1
+  }
+  false
+}
+
+// ============================================================================
+// Certificate Enrollment (`enroll_verified_cert_chain` + hardened `enroll_cert`)
+// & Per-Rule PKI Authorization (`RB-01`, `RB-04`)
+// ============================================================================
+
+///|
+fn DreamscapeService::lookup_cert_cap_cbor(
+  self : DreamscapeService,
+  cert_sha256_hex : String,
+) -> Bytes? {
+  let stmt = match
+    self.db.prepare(
+      "SELECT cap_cbor FROM enrolled_cert_caps WHERE cert_sha256_hex = ?1",
+    ) {
+    Ok(s) => s
+    Err(_) => return None
+  }
+  match bind_t(stmt, 1, cert_sha256_hex) {
+    Ok(_) => ()
+    Err(_) => {
+      db_finalize(stmt)
+      return None
+    }
+  }
+  let rc = db_step(stmt)
+  let res = if rc == 100 {
+    let raw = db_col_bytes(stmt, 0)
+    if raw.length() > 0 {
+      Some(raw)
+    } else {
+      None
+    }
+  } else {
+    None
+  }
+  db_finalize(stmt)
+  res
+}
+
+///|
+fn pki_cap_has_any_rule_with_bit(cap : @pki.CapPayload, pki_bit : UInt64) -> Bool {
+  for r in cap.rules {
+    if (r.mask & pki_bit) == pki_bit {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn verified_chain_has_any_rule_with_bit(
+  verified : @pki.VerifiedChain,
+  pki_bit : UInt64,
+) -> Bool {
+  if verified.chain.length() == 0 {
+    return false
+  }
+  for c in verified.chain {
+    if !pki_cap_has_any_rule_with_bit(c.capabilities, pki_bit) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+/// Per-rule concrete target authorization across the enrolled certificate chain (`RB-04`).
+/// When a certificate was enrolled via `enroll_verified_cert_chain`, decodes the stored
+/// canonical PKI `CapPayload` for EVERY certificate in the chain and calls
+/// `@pki.cap_authorizes_concrete` on the exact `(tenant, workspace, kind, resource_id)` target.
+/// A multi-rule leaf with `recall` on ws-A and `checkpoint` on ws-B CANNOT get `checkpoint` on ws-A!
+fn DreamscapeService::authorize_chain_for_target_op(
+  self : DreamscapeService,
+  chain : Array[EnrolledCert],
+  target : ConcreteTarget,
+  op : OperationSpec,
+  scope_err_code : String,
+) -> Result[Unit, ServiceDenial] {
+  if chain.length() == 0 {
+    return Err(
+      make_denial(
+        @contracts.DenialCode::AuthorizationDenied,
+        "CERT_UNKNOWN",
+        "empty certificate chain",
+      ),
+    )
+  }
+  let leaf = chain[0]
+  let cap_bit_mask = match validate_operation_spec(op) {
+    Ok(m) => m
+    Err(e) => return Err(e)
+  }
+  match self.lookup_cert_cap_cbor(leaf.cert_sha256_hex) {
+    Some(leaf_cbor) => {
+      let pki_kind = match target_kind_to_pki(target.kind) {
+        Ok(k) => k
+        Err(e) => return Err(e)
+      }
+      let pki_bit = contract_bit_to_pki_bit(op.capability_bit)
+      if pki_bit == 0UL {
+        return Err(
+          make_denial(
+            @contracts.DenialCode::AuthorizationDenied,
+            "UNKNOWN_CAPABILITY_BIT",
+            "unmapped capability bit rejected",
+          ),
+        )
+      }
+      // First check leaf's tenant/namespace confinement to give clean SCOPE_DENIED vs CAPABILITY_DENIED
+      let leaf_cap = match @pki.decode_cap_payload_cbor(leaf_cbor) {
+        Ok(c) => c
+        Err(_) =>
+          return Err(
+            make_denial(
+              @contracts.DenialCode::RuntimeUnavailable,
+              "CORRUPT_CERT_CAPS",
+              "stored certificate capabilities corrupt; failing closed",
+            ),
+          )
+      }
+      match leaf_cap.tenant {
+        Some(ct) =>
+          if ct != target.tenant {
+            return Err(
+              make_denial(
+                @contracts.DenialCode::AuthorizationDenied,
+                scope_err_code,
+                "target tenant lies outside certificate tenant scope",
+              ),
+            )
+          }
+        None => ()
+      }
+      if leaf.scope.tenant_id.length() > 0 &&
+        !target_within_cert_scope(target, leaf.scope) {
+        return Err(
+          make_denial(
+            @contracts.DenialCode::AuthorizationDenied,
+            scope_err_code,
+            "concrete target lies outside certificate namespace",
+          ),
+        )
+      }
+      // Now verify EVERY certificate in the enrolled chain authorizes this EXACT concrete target + bit!
+      for c in chain {
+        match self.lookup_cert_cap_cbor(c.cert_sha256_hex) {
+          Some(raw_cbor) => {
+            let cap = match @pki.decode_cap_payload_cbor(raw_cbor) {
+              Ok(p) => p
+              Err(_) =>
+                return Err(
+                  make_denial(
+                    @contracts.DenialCode::RuntimeUnavailable,
+                    "CORRUPT_CERT_CAPS",
+                    "stored CA capabilities corrupt; failing closed",
+                  ),
+                )
+            }
+            if !@pki.cap_authorizes_concrete(
+              cap,
+              target.tenant,
+              target.workspace,
+              pki_kind,
+              target.resource_id,
+              pki_bit,
+            ) {
+              return Err(
+                make_denial(
+                  @contracts.DenialCode::AuthorizationDenied,
+                  "CAPABILITY_DENIED",
+                  "certificate chain lacks per-rule capability for concrete target",
+                ),
+              )
+            }
+          }
+          None =>
+            // Fallback for mixed parent enrolled via legacy enroll_cert
+            if (c.scope.capability_mask & cap_bit_mask) == 0UL {
+              return Err(
+                make_denial(
+                  @contracts.DenialCode::AuthorizationDenied,
+                  "CAPABILITY_DENIED",
+                  "parent certificate lacks required capability bit",
+                ),
+              )
+            }
+        }
+      }
+      Ok(())
+    }
+    None => {
+      // Legacy `enroll_cert` path without PKI DER capabilities extension
+      if (leaf.scope.capability_mask & cap_bit_mask) == 0UL {
+        return Err(
+          make_denial(
+            @contracts.DenialCode::AuthorizationDenied,
+            "CAPABILITY_DENIED",
+            "certificate lacks required capability bit",
+          ),
+        )
+      }
+      if leaf.scope.tenant_id.length() > 0 &&
+        !target_within_cert_scope(target, leaf.scope) {
+        return Err(
+          make_denial(
+            @contracts.DenialCode::AuthorizationDenied,
+            scope_err_code,
+            "concrete target lies outside certificate namespace",
+          ),
+        )
+      }
+      Ok(())
+    }
+  }
+}
+
+///|
+/// Cryptographically verify an X.509 v3 Ed25519 certificate chain via `@pki.verify_certificate_chain`
+/// and enroll the leaf strictly from the verified chain (`RB-01`, `RB-04`).
+///
+/// Security invariants:
+/// - Derives EVERY scope, capability, quota, role, `is_approval_leaf`, and `is_revoker` field
+///   STRICTLY from the verified X.509 chain (ZERO caller-supplied widening!).
+/// - Refuses any non-root certificate whose issuer CA is not already enrolled (or is revoked!).
+/// - Persists with plain `INSERT` (never `INSERT OR REPLACE` — cannot overwrite an enrolled cert!).
+/// - Stores canonical `CapPayload` CBOR & DER in `enrolled_cert_caps` for per-rule authorization.
+pub fn DreamscapeService::enroll_verified_cert_chain(
+  self : DreamscapeService,
+  chain_ders : Array[Bytes],
+  verifier_ctx : @pki.VerifierTrustContext,
+  peer : PeerCredentials,
+  launch_id : String,
+  now_utc_s : Int64,
+  is_coordinator? : Bool = false,
+) -> Result[EnrolledCert, ServiceDenial] {
+  match self.check_authority_available(now_utc_s) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  if !constant_time_eq_bytes(verifier_ctx.instance_id, self.instance_id) {
+    return Err(
+      make_denial(
+        @contracts.DenialCode::AuthorizationDenied,
+        "INSTANCE_MISMATCH",
+        "verifier context instance_id does not match service instance",
+      ),
+    )
+  }
+  let verified = match verifier_ctx.verify_chain(chain_ders, now_utc_s) {
+    Ok(v) => v
+    Err(e) =>
+      return Err(
+        make_denial(
+          e.denial_code(),
+          "CERT_CHAIN_INVALID",
+          pki_err_msg(e),
+        ),
+      )
+  }
+  let leaf = verified.leaf
+  if !constant_time_eq_bytes(leaf.capabilities.instance_id, self.instance_id) {
+    return Err(
+      make_denial(
+        @contracts.DenialCode::AuthorizationDenied,
+        "INSTANCE_MISMATCH",
+        "certificate instance_id does not match service instance",
+      ),
+    )
+  }
+  // Enforce issuer enrollment & non-revocation for every non-root certificate!
+  let issuer_ca_sha256_hex = if verified.chain.length() == 1 {
+    if leaf.capabilities.role != @pki.PkiRole::Master {
+      return Err(
+        make_denial(
+          @contracts.DenialCode::AuthorizationDenied,
+          "NON_ROOT_MISSING_ISSUER",
+          "single-cert chain must be pinned Master root",
+        ),
+      )
+    }
+    ""
+  } else {
+    let parent_hex = verified.chain[1].der_sha256_hex
+    let parent_cert = match self.lookup_cert(parent_hex) {
+      Some(c) => c
+      None =>
+        return Err(
+          make_denial(
+            @contracts.DenialCode::AuthorizationDenied,
+            "ISSUER_CA_NOT_ENROLLED",
+            "non-root certificate issuer CA must be enrolled before child enrollment",
+          ),
+        )
+    }
+    match
+      self.verify_chain_revocation_and_freshness(
+        parent_cert,
+        now_utc_s,
+        "ISSUER_CA_REVOKED",
+      ) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+    parent_hex
+  }
+  // Derive EVERY field strictly from the verified X.509 chain!
+  let scope = verified.to_contract_scope(is_coordinator~)
+  let session_id_hex = match leaf.capabilities.session_id {
+    Some(sid) => bytes_to_hex(sid)
+    None => ""
+  }
+  let is_approval_leaf = leaf.capabilities.role == @pki.PkiRole::Approval &&
+    leaf.eku_oid == Some(@pki.OID_EKU_APPROVAL)
+  let is_revoker = verified_chain_has_any_rule_with_bit(
+    verified,
+    @pki.PKI_CAP_CERT_REVOKE,
+  )
+  let issuer_ski_serial = bytes_to_hex(leaf.aki) +
+    ":" +
+    bytes_to_hex(leaf.serial_magnitude)
+  let cap_cbor = match @pki.encode_cap_payload_cbor(leaf.capabilities) {
+    Ok(b) => b
+    Err(e) =>
+      return Err(
+        make_denial(
+          @contracts.DenialCode::InvalidInput,
+          "CAP_ENCODE_FAILED",
+          pki_err_msg(e),
+        ),
+      )
+  }
+  let cert : EnrolledCert = {
+    cert_sha256_hex: leaf.der_sha256_hex,
+    spki_sha256_hex: sha256_bytes_hex(leaf.spki_der),
+    public_key: leaf.public_key,
+    issuer_ca_sha256_hex,
+    issuer_ski_serial,
+    scope,
+    bound_uid: peer.uid,
+    bound_gid: peer.gid,
+    launch_id,
+    session_id_hex,
+    is_approval_leaf,
+    is_revoker,
+  }
+  match self.db.exec("BEGIN IMMEDIATE") {
+    Ok(_) => ()
+    Err(e) =>
+      return Err(
+        make_denial(
+          @contracts.DenialCode::RuntimeUnavailable,
+          "TX_BEGIN_FAILED",
+          e,
+        ),
+      )
+  }
+  match self.insert_enrolled_cert_tx(cert) {
+    Ok(_) => ()
+    Err(e) => {
+      let _ = self.db.exec("ROLLBACK")
+      return Err(e)
+    }
+  }
+  let cstmt = match
+    self.db.prepare(
+      "INSERT INTO enrolled_cert_caps(cert_sha256_hex, cap_cbor, cert_der) VALUES (?1, ?2, ?3)",
+    ) {
+    Ok(s) => s
+    Err(e) => {
+      let _ = self.db.exec("ROLLBACK")
+      return Err(
+        make_denial(
+          @contracts.DenialCode::RuntimeUnavailable,
+          "CERT_CAP_PREPARE_FAILED",
+          e,
+        ),
+      )
+    }
+  }
+  match bind_t(cstmt, 1, cert.cert_sha256_hex) {
+    Ok(_) => ()
+    Err(e) => {
+      db_finalize(cstmt)
+      let _ = self.db.exec("ROLLBACK")
+      return Err(e)
+    }
+  }
+  match bind_b(cstmt, 2, cap_cbor) {
+    Ok(_) => ()
+    Err(e) => {
+      db_finalize(cstmt)
+      let _ = self.db.exec("ROLLBACK")
+      return Err(e)
+    }
+  }
+  match bind_b(cstmt, 3, leaf.raw_der) {
+    Ok(_) => ()
+    Err(e) => {
+      db_finalize(cstmt)
+      let _ = self.db.exec("ROLLBACK")
+      return Err(e)
+    }
+  }
+  let crc = db_step(cstmt)
+  db_finalize(cstmt)
+  if crc != 101 {
+    let _ = self.db.exec("ROLLBACK")
+    return Err(
+      make_denial(
+        @contracts.DenialCode::AuthorizationDenied,
+        "CERT_ALREADY_ENROLLED",
+        "certificate already enrolled",
+      ),
+    )
+  }
+  if cert.scope.role == @contracts.CertRole::SessionLeaf &&
+    !cert.is_approval_leaf &&
+    cert.session_id_hex.length() > 0 {
+    let ws = extract_workspace_from_namespace(cert.scope.namespace_prefix)
+    match
+      self.ensure_session_row(
+        cert.session_id_hex,
+        cert.scope.tenant_id,
+        ws,
+        cert.launch_id,
+      ) {
+      Ok(_) => ()
+      Err(e) => {
+        let _ = self.db.exec("ROLLBACK")
+        return Err(e)
+      }
+    }
+  }
+  match self.db.exec("COMMIT") {
+    Ok(_) => Ok(cert)
+    Err(e) =>
+      Err(
+        make_denial(
+          @contracts.DenialCode::RuntimeUnavailable,
+          "TX_COMMIT_FAILED",
+          e,
+        ),
+      )
+  }
+}
+
+///|
+fn DreamscapeService::insert_enrolled_cert_tx(
+  self : DreamscapeService,
+  cert : EnrolledCert,
+) -> Result[Unit, ServiceDenial] {
+  let stmt = match
+    self.db.prepare(
+      "INSERT INTO enrolled_certs(cert_sha256_hex, spki_sha256_hex, public_key, issuer_ca_sha256_hex, issuer_ski_serial, role_int, tenant_id, namespace_prefix, path_len, cap_mask, max_bytes, max_inodes, max_pinned_gen, max_lease_turns, max_lease_tokens, max_lease_ttl_ms, not_before_ms, not_after_ms, bound_uid, bound_gid, launch_id, session_id_hex, is_approval_leaf, is_revoker) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24)",
+    ) {
+    Ok(s) => s
+    Err(e) =>
+      return Err(
+        make_denial(
+          @contracts.DenialCode::RuntimeUnavailable,
+          "CERT_ENROLL_PREPARE_FAILED",
+          e,
+        ),
+      )
+  }
+  let binds : Array[Result[Unit, ServiceDenial]] = [
+    bind_t(stmt, 1, cert.cert_sha256_hex),
+    bind_t(stmt, 2, cert.spki_sha256_hex),
+    bind_b(stmt, 3, cert.public_key),
+    bind_t(stmt, 4, cert.issuer_ca_sha256_hex),
+    bind_t(stmt, 5, cert.issuer_ski_serial),
+    bind_i(stmt, 6, role_to_int(cert.scope.role).to_int64()),
+    bind_t(stmt, 7, cert.scope.tenant_id),
+    bind_t(stmt, 8, cert.scope.namespace_prefix),
+    bind_i(stmt, 9, cert.scope.path_len.to_int64()),
+    bind_i(stmt, 10, cert.scope.capability_mask.reinterpret_as_int64()),
+    bind_i(stmt, 11, cert.scope.limits.max_bytes),
+    bind_i(stmt, 12, cert.scope.limits.max_inodes),
+    bind_i(stmt, 13, cert.scope.limits.max_pinned_generations.to_int64()),
+    bind_i(stmt, 14, cert.scope.limits.max_lease_turns.to_int64()),
+    bind_i(stmt, 15, cert.scope.limits.max_lease_tokens),
+    bind_i(stmt, 16, cert.scope.limits.max_lease_ttl_ms),
+    bind_i(stmt, 17, cert.scope.not_before_ms),
+    bind_i(stmt, 18, cert.scope.not_after_ms),
+    bind_i(stmt, 19, cert.bound_uid),
+    bind_i(stmt, 20, cert.bound_gid),
+    bind_t(stmt, 21, cert.launch_id),
+    bind_t(stmt, 22, cert.session_id_hex),
+    bind_i(stmt, 23, if cert.is_approval_leaf { 1L } else { 0L }),
+    bind_i(stmt, 24, if cert.is_revoker { 1L } else { 0L }),
+  ]
+  for b in binds {
+    match b {
+      Ok(_) => ()
+      Err(e) => {
+        db_finalize(stmt)
+        return Err(e)
+      }
+    }
+  }
+  let rc = db_step(stmt)
+  db_finalize(stmt)
+  if rc != 101 {
+    return Err(
+      make_denial(
+        @contracts.DenialCode::AuthorizationDenied,
+        "CERT_ALREADY_ENROLLED",
+        "certificate already enrolled or constraint failed",
+      ),
+    )
+  }
+  Ok(())
+}
+
+///|
+/// Hardened low-level certificate enrollment (`RB-01`):
+/// - Uses plain `INSERT` (NEVER `INSERT OR REPLACE` — cannot overwrite an enrolled cert!).
+/// - Refuses any non-root cert whose `issuer_ca_sha256_hex` is not already enrolled!
+/// For production X.509 DER chains, prefer `enroll_verified_cert_chain`.
 pub fn DreamscapeService::enroll_cert(
   self : DreamscapeService,
   cert : EnrolledCert,
@@ -669,7 +1597,7 @@ pub fn DreamscapeService::enroll_cert(
       ),
     )
   }
-  if (cert.scope.capability_mask & CAP_ALL_KNOWN_MASK.lnot()) != 0UL {
+  if (cert.scope.capability_mask & @contracts.CAP_ALL_KNOWN_MASK.lnot()) != 0UL {
     return Err(
       make_denial(
         @contracts.DenialCode::InvalidInput,
@@ -678,73 +1606,46 @@ pub fn DreamscapeService::enroll_cert(
       ),
     )
   }
-  let stmt = match
-    self.db.prepare(
-      "INSERT OR REPLACE INTO enrolled_certs(cert_sha256_hex, spki_sha256_hex, public_key, issuer_ca_sha256_hex, issuer_ski_serial, role_int, tenant_id, namespace_prefix, path_len, cap_mask, max_bytes, max_inodes, max_pinned_gen, max_lease_turns, max_lease_tokens, max_lease_ttl_ms, not_before_ms, not_after_ms, bound_uid, bound_gid, launch_id, session_id_hex, is_approval_leaf, is_revoker) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24)",
-    ) {
-    Ok(s) => s
-    Err(e) =>
-      return Err(
-        make_denial(
-          @contracts.DenialCode::RuntimeUnavailable,
-          "CERT_ENROLL_PREPARE_FAILED",
-          e,
-        ),
-      )
+  if cert.issuer_ca_sha256_hex.length() > 0 {
+    match self.lookup_cert(cert.issuer_ca_sha256_hex) {
+      Some(parent) =>
+        if self.is_cert_or_chain_revoked(parent) {
+          return Err(
+            make_denial(
+              @contracts.DenialCode::AuthorizationDenied,
+              "ISSUER_CA_REVOKED",
+              "issuing CA is revoked",
+            ),
+          )
+        }
+      None =>
+        return Err(
+          make_denial(
+            @contracts.DenialCode::AuthorizationDenied,
+            "ISSUER_CA_NOT_ENROLLED",
+            "non-root certificate issuer CA must be enrolled first",
+          ),
+        )
+    }
   }
-  let _ = db_bind_text(stmt, 1, cert.cert_sha256_hex)
-  let _ = db_bind_text(stmt, 2, cert.spki_sha256_hex)
-  let _ = db_bind_blob(stmt, 3, cert.public_key)
-  let _ = db_bind_text(stmt, 4, cert.issuer_ca_sha256_hex)
-  let _ = db_bind_text(stmt, 5, cert.issuer_ski_serial)
-  let _ = db_bind_int64(stmt, 6, role_to_int(cert.scope.role).to_int64())
-  let _ = db_bind_text(stmt, 7, cert.scope.tenant_id)
-  let _ = db_bind_text(stmt, 8, cert.scope.namespace_prefix)
-  let _ = db_bind_int64(stmt, 9, cert.scope.path_len.to_int64())
-  let _ = db_bind_int64(
-    stmt,
-    10,
-    cert.scope.capability_mask.reinterpret_as_int64(),
-  )
-  let _ = db_bind_int64(stmt, 11, cert.scope.limits.max_bytes)
-  let _ = db_bind_int64(stmt, 12, cert.scope.limits.max_inodes)
-  let _ = db_bind_int64(
-    stmt,
-    13,
-    cert.scope.limits.max_pinned_generations.to_int64(),
-  )
-  let _ = db_bind_int64(stmt, 14, cert.scope.limits.max_lease_turns.to_int64())
-  let _ = db_bind_int64(stmt, 15, cert.scope.limits.max_lease_tokens)
-  let _ = db_bind_int64(stmt, 16, cert.scope.limits.max_lease_ttl_ms)
-  let _ = db_bind_int64(stmt, 17, cert.scope.not_before_ms)
-  let _ = db_bind_int64(stmt, 18, cert.scope.not_after_ms)
-  let _ = db_bind_int64(stmt, 19, cert.bound_uid)
-  let _ = db_bind_int64(stmt, 20, cert.bound_gid)
-  let _ = db_bind_text(stmt, 21, cert.launch_id)
-  let _ = db_bind_text(stmt, 22, cert.session_id_hex)
-  let _ = db_bind_int64(stmt, 23, if cert.is_approval_leaf { 1L } else { 0L })
-  let _ = db_bind_int64(stmt, 24, if cert.is_revoker { 1L } else { 0L })
-  let rc = db_step(stmt)
-  db_finalize(stmt)
-  if rc != 101 {
-    return Err(
-      make_denial(
-        @contracts.DenialCode::RuntimeUnavailable,
-        "CERT_ENROLL_WRITE_FAILED",
-        "failed to persist enrolled certificate",
-      ),
-    )
+  match self.insert_enrolled_cert_tx(cert) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
   }
-  // Ensure session row exists for SessionLeaf
   if cert.scope.role == @contracts.CertRole::SessionLeaf &&
+    !cert.is_approval_leaf &&
     cert.session_id_hex.length() > 0 {
     let ws = extract_workspace_from_namespace(cert.scope.namespace_prefix)
-    let _ = self.ensure_session_row(
-      cert.session_id_hex,
-      cert.scope.tenant_id,
-      ws,
-      cert.launch_id,
-    )
+    match
+      self.ensure_session_row(
+        cert.session_id_hex,
+        cert.scope.tenant_id,
+        ws,
+        cert.launch_id,
+      ) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
   }
   Ok(())
 }
@@ -774,7 +1675,13 @@ fn DreamscapeService::lookup_cert(
     Ok(s) => s
     Err(_) => return None
   }
-  let _ = db_bind_text(stmt, 1, cert_sha256_hex)
+  match bind_t(stmt, 1, cert_sha256_hex) {
+    Ok(_) => ()
+    Err(_) => {
+      db_finalize(stmt)
+      return None
+    }
+  }
   let rc = db_step(stmt)
   let res = if rc == 100 {
     let limits : @contracts.TenantLimits = {
@@ -818,13 +1725,15 @@ fn DreamscapeService::lookup_cert(
 }
 
 ///|
+/// Register a new workspace using plain `INSERT` (`RB-01`, Note 10: never overwrites
+/// an existing workspace or lowers its `holder_epoch`!).
 pub fn DreamscapeService::register_workspace(
   self : DreamscapeService,
   ws : WorkspaceControlState,
 ) -> Result[Unit, ServiceDenial] {
   let stmt = match
     self.db.prepare(
-      "INSERT OR REPLACE INTO workspaces(tenant_id, workspace_id, active_holder_id, holder_epoch, k15_head_sha256_hex, active_writer_cert_hex, active_writer_spki_hex, signing_delegation_active, generation, target_revision_hex, live_plan_hex, used_bytes, used_inodes, effect_count) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)",
+      "INSERT INTO workspaces(tenant_id, workspace_id, active_holder_id, holder_epoch, k15_head_sha256_hex, active_writer_cert_hex, active_writer_spki_hex, signing_delegation_active, generation, target_revision_hex, live_plan_hex, used_bytes, used_inodes, effect_count) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)",
     ) {
     Ok(s) => s
     Err(e) =>
@@ -836,32 +1745,39 @@ pub fn DreamscapeService::register_workspace(
         ),
       )
   }
-  let _ = db_bind_text(stmt, 1, ws.tenant_id)
-  let _ = db_bind_text(stmt, 2, ws.workspace_id)
-  let _ = db_bind_text(stmt, 3, ws.active_holder_id)
-  let _ = db_bind_int64(stmt, 4, ws.holder_epoch)
-  let _ = db_bind_text(stmt, 5, ws.k15_head_sha256_hex)
-  let _ = db_bind_text(stmt, 6, ws.active_writer_cert_hex)
-  let _ = db_bind_text(stmt, 7, ws.active_writer_spki_hex)
-  let _ = db_bind_int64(
-    stmt,
-    8,
-    if ws.signing_delegation_active { 1L } else { 0L },
-  )
-  let _ = db_bind_int64(stmt, 9, ws.generation)
-  let _ = db_bind_text(stmt, 10, ws.target_revision_hex)
-  let _ = db_bind_text(stmt, 11, ws.live_plan_hex)
-  let _ = db_bind_int64(stmt, 12, ws.used_bytes)
-  let _ = db_bind_int64(stmt, 13, ws.used_inodes)
-  let _ = db_bind_int64(stmt, 14, ws.effect_count)
+  let binds : Array[Result[Unit, ServiceDenial]] = [
+    bind_t(stmt, 1, ws.tenant_id),
+    bind_t(stmt, 2, ws.workspace_id),
+    bind_t(stmt, 3, ws.active_holder_id),
+    bind_i(stmt, 4, ws.holder_epoch),
+    bind_t(stmt, 5, ws.k15_head_sha256_hex),
+    bind_t(stmt, 6, ws.active_writer_cert_hex),
+    bind_t(stmt, 7, ws.active_writer_spki_hex),
+    bind_i(stmt, 8, if ws.signing_delegation_active { 1L } else { 0L }),
+    bind_i(stmt, 9, ws.generation),
+    bind_t(stmt, 10, ws.target_revision_hex),
+    bind_t(stmt, 11, ws.live_plan_hex),
+    bind_i(stmt, 12, ws.used_bytes),
+    bind_i(stmt, 13, ws.used_inodes),
+    bind_i(stmt, 14, ws.effect_count),
+  ]
+  for b in binds {
+    match b {
+      Ok(_) => ()
+      Err(e) => {
+        db_finalize(stmt)
+        return Err(e)
+      }
+    }
+  }
   let rc = db_step(stmt)
   db_finalize(stmt)
   if rc != 101 {
     Err(
       make_denial(
-        @contracts.DenialCode::RuntimeUnavailable,
-        "WORKSPACE_REG_WRITE_FAILED",
-        "failed to persist workspace state",
+        @contracts.DenialCode::InvalidInput,
+        "WORKSPACE_ALREADY_REGISTERED",
+        "workspace already registered; cannot overwrite or roll back epoch",
       ),
     )
   } else {
@@ -882,8 +1798,20 @@ pub fn DreamscapeService::load_workspace(
     Ok(s) => s
     Err(_) => return None
   }
-  let _ = db_bind_text(stmt, 1, tenant_id)
-  let _ = db_bind_text(stmt, 2, workspace_id)
+  match bind_t(stmt, 1, tenant_id) {
+    Ok(_) => ()
+    Err(_) => {
+      db_finalize(stmt)
+      return None
+    }
+  }
+  match bind_t(stmt, 2, workspace_id) {
+    Ok(_) => ()
+    Err(_) => {
+      db_finalize(stmt)
+      return None
+    }
+  }
   let rc = db_step(stmt)
   let res = if rc == 100 {
     Some({
@@ -931,10 +1859,21 @@ pub fn DreamscapeService::update_live_plan_and_revision(
         ),
       )
   }
-  let _ = db_bind_text(stmt, 1, live_plan_hex)
-  let _ = db_bind_text(stmt, 2, target_revision_hex)
-  let _ = db_bind_text(stmt, 3, tenant_id)
-  let _ = db_bind_text(stmt, 4, workspace_id)
+  let binds : Array[Result[Unit, ServiceDenial]] = [
+    bind_t(stmt, 1, live_plan_hex),
+    bind_t(stmt, 2, target_revision_hex),
+    bind_t(stmt, 3, tenant_id),
+    bind_t(stmt, 4, workspace_id),
+  ]
+  for b in binds {
+    match b {
+      Ok(_) => ()
+      Err(e) => {
+        db_finalize(stmt)
+        return Err(e)
+      }
+    }
+  }
   let rc = db_step(stmt)
   db_finalize(stmt)
   if rc != 101 {
@@ -948,69 +1887,6 @@ pub fn DreamscapeService::update_live_plan_and_revision(
   } else {
     Ok(())
   }
-}
-
-///|
-fn DreamscapeService::is_revoked_entry(
-  self : DreamscapeService,
-  kind : Int,
-  target_hex : String,
-) -> Bool {
-  let key = revocation_entry_key(kind, target_hex)
-  let stmt = match
-    self.db.prepare("SELECT 1 FROM revoked_entries WHERE entry_key = ?1") {
-    Ok(s) => s
-    Err(_) => return true // fail closed
-  }
-  let _ = db_bind_text(stmt, 1, key)
-  let rc = db_step(stmt)
-  db_finalize(stmt)
-  rc == 100
-}
-
-///|
-/// Check whether a certificate, its session, or any issuer CA in its chain is revoked (`DMT-014`).
-pub fn DreamscapeService::is_cert_or_chain_revoked(
-  self : DreamscapeService,
-  cert : EnrolledCert,
-) -> Bool {
-  // 1. Leaf certificate by issuer_ski:serial (kind 0)
-  let cert_id_hex = bytes_to_hex(str_to_utf8(cert.issuer_ski_serial))
-  if self.is_revoked_entry(REVOKE_KIND_CERT, cert_id_hex) {
-    return true
-  }
-  // 2. Session revocation (kind 1)
-  if cert.session_id_hex.length() > 0 &&
-    self.is_revoked_entry(REVOKE_KIND_SESSION, cert.session_id_hex) {
-    return true
-  }
-  // 3. Certificate itself if CA version revoked (kind 3)
-  if self.is_revoked_entry(REVOKE_KIND_TENANT_CA_VERSION, cert.cert_sha256_hex) {
-    return true
-  }
-  // 4. Walk issuer CA chain (bounded depth 4)
-  let mut cur_issuer = cert.issuer_ca_sha256_hex
-  let mut depth = 0
-  while cur_issuer.length() > 0 && depth < 4 {
-    if self.is_revoked_entry(REVOKE_KIND_TENANT_CA_VERSION, cur_issuer) {
-      return true
-    }
-    match self.lookup_cert(cur_issuer) {
-      Some(ca_cert) => {
-        let ca_ski_hex = bytes_to_hex(str_to_utf8(ca_cert.issuer_ski_serial))
-        if self.is_revoked_entry(REVOKE_KIND_CERT, ca_ski_hex) {
-          return true
-        }
-        if ca_cert.issuer_ca_sha256_hex == cur_issuer {
-          break
-        }
-        cur_issuer = ca_cert.issuer_ca_sha256_hex
-      }
-      None => break
-    }
-    depth = depth + 1
-  }
-  false
 }
 
 ///|
@@ -1036,11 +1912,22 @@ fn DreamscapeService::insert_revocation_entry_tx(
         ),
       )
   }
-  let _ = db_bind_text(stmt, 1, key)
-  let _ = db_bind_int64(stmt, 2, kind.to_int64())
-  let _ = db_bind_text(stmt, 3, target_hex)
-  let _ = db_bind_int64(stmt, 4, reason.to_int64())
-  let _ = db_bind_int64(stmt, 5, epoch)
+  let binds : Array[Result[Unit, ServiceDenial]] = [
+    bind_t(stmt, 1, key),
+    bind_i(stmt, 2, kind.to_int64()),
+    bind_t(stmt, 3, target_hex),
+    bind_i(stmt, 4, reason.to_int64()),
+    bind_i(stmt, 5, epoch),
+  ]
+  for b in binds {
+    match b {
+      Ok(_) => ()
+      Err(e) => {
+        db_finalize(stmt)
+        return Err(e)
+      }
+    }
+  }
   let rc = db_step(stmt)
   let inserted = self.db.changes() > 0
   db_finalize(stmt)
@@ -1062,52 +1949,334 @@ fn DreamscapeService::invalidate_leases_for_revocation_tx(
   self : DreamscapeService,
   kind : Int,
   target_hex : String,
-) -> Unit {
+) -> Result[Unit, ServiceDenial] {
   if kind == REVOKE_KIND_SESSION {
-    match
+    let st = match
       self.db.prepare(
         "UPDATE freshness_leases SET active = 0 WHERE session_id_hex = ?1",
       ) {
-      Ok(st) => {
-        let _ = db_bind_text(st, 1, target_hex)
-        let _ = db_step(st)
+      Ok(s) => s
+      Err(e) =>
+        return Err(
+          make_denial(
+            @contracts.DenialCode::RuntimeUnavailable,
+            "LEASE_INVALIDATE_FAILED",
+            e,
+          ),
+        )
+    }
+    match bind_t(st, 1, target_hex) {
+      Ok(_) => ()
+      Err(e) => {
         db_finalize(st)
+        return Err(e)
       }
-      Err(_) => ()
+    }
+    let rc = db_step(st)
+    db_finalize(st)
+    if rc != 101 {
+      return Err(
+        make_denial(
+          @contracts.DenialCode::RuntimeUnavailable,
+          "LEASE_INVALIDATE_FAILED",
+          "failed to invalidate session leases",
+        ),
+      )
     }
   } else if kind == REVOKE_KIND_CERT {
-    // target_hex is hex(utf8(issuer_ski_serial))
     match hex_to_bytes(target_hex) {
       Ok(raw) =>
         match utf8_to_str(raw) {
-          Ok(ski_serial) =>
-            match
+          Ok(ski_serial) => {
+            let st = match
               self.db.prepare(
                 "UPDATE freshness_leases SET active = 0 WHERE cert_sha256_hex IN (SELECT cert_sha256_hex FROM enrolled_certs WHERE issuer_ski_serial = ?1)",
               ) {
-              Ok(st) => {
-                let _ = db_bind_text(st, 1, ski_serial)
-                let _ = db_step(st)
-                db_finalize(st)
-              }
-              Err(_) => ()
+              Ok(s) => s
+              Err(e) =>
+                return Err(
+                  make_denial(
+                    @contracts.DenialCode::RuntimeUnavailable,
+                    "LEASE_INVALIDATE_FAILED",
+                    e,
+                  ),
+                )
             }
+            match bind_t(st, 1, ski_serial) {
+              Ok(_) => ()
+              Err(e) => {
+                db_finalize(st)
+                return Err(e)
+              }
+            }
+            let rc = db_step(st)
+            db_finalize(st)
+            if rc != 101 {
+              return Err(
+                make_denial(
+                  @contracts.DenialCode::RuntimeUnavailable,
+                  "LEASE_INVALIDATE_FAILED",
+                  "failed to invalidate cert leases",
+                ),
+              )
+            }
+          }
           Err(_) => ()
         }
       Err(_) => ()
     }
   } else if kind == REVOKE_KIND_TENANT_CA_VERSION {
-    match
+    let st = match
       self.db.prepare(
         "UPDATE freshness_leases SET active = 0 WHERE cert_sha256_hex IN (SELECT cert_sha256_hex FROM enrolled_certs WHERE issuer_ca_sha256_hex = ?1)",
       ) {
-      Ok(st) => {
-        let _ = db_bind_text(st, 1, target_hex)
-        let _ = db_step(st)
-        db_finalize(st)
-      }
-      Err(_) => ()
+      Ok(s) => s
+      Err(e) =>
+        return Err(
+          make_denial(
+            @contracts.DenialCode::RuntimeUnavailable,
+            "LEASE_INVALIDATE_FAILED",
+            e,
+          ),
+        )
     }
+    match bind_t(st, 1, target_hex) {
+      Ok(_) => ()
+      Err(e) => {
+        db_finalize(st)
+        return Err(e)
+      }
+    }
+    let rc = db_step(st)
+    db_finalize(st)
+    if rc != 101 {
+      return Err(
+        make_denial(
+          @contracts.DenialCode::RuntimeUnavailable,
+          "LEASE_INVALIDATE_FAILED",
+          "failed to invalidate CA leases",
+        ),
+      )
+    }
+  }
+  Ok(())
+}
+
+///|
+/// Resolve which tenant owns a revocation target so non-Master revokers are
+/// strictly confined to their own tenant (`RB-11`).
+fn DreamscapeService::resolve_revocation_target_tenant(
+  self : DreamscapeService,
+  kind : Int,
+  target_hex : String,
+) -> Result[String?, ServiceDenial] {
+  if kind == REVOKE_KIND_SESSION {
+    let st1 = match
+      self.db.prepare(
+        "SELECT tenant_id FROM sessions WHERE session_id_hex = ?1",
+      ) {
+      Ok(s) => s
+      Err(e) =>
+        return Err(
+          make_denial(
+            @contracts.DenialCode::RuntimeUnavailable,
+            "REVOCATION_SCOPE_QUERY_FAILED",
+            e,
+          ),
+        )
+    }
+    match bind_t(st1, 1, target_hex) {
+      Ok(_) => ()
+      Err(e) => {
+        db_finalize(st1)
+        return Err(e)
+      }
+    }
+    let rc1 = db_step(st1)
+    if rc1 == 100 {
+      let t = db_col_text(st1, 0)
+      db_finalize(st1)
+      return Ok(Some(t))
+    }
+    db_finalize(st1)
+    if rc1 != 101 {
+      return Err(
+        make_denial(
+          @contracts.DenialCode::RuntimeUnavailable,
+          "REVOCATION_SCOPE_QUERY_FAILED",
+          "SQLite error resolving session tenant",
+        ),
+      )
+    }
+    let st2 = match
+      self.db.prepare(
+        "SELECT tenant_id FROM enrolled_certs WHERE session_id_hex = ?1",
+      ) {
+      Ok(s) => s
+      Err(e) =>
+        return Err(
+          make_denial(
+            @contracts.DenialCode::RuntimeUnavailable,
+            "REVOCATION_SCOPE_QUERY_FAILED",
+            e,
+          ),
+        )
+    }
+    match bind_t(st2, 1, target_hex) {
+      Ok(_) => ()
+      Err(e) => {
+        db_finalize(st2)
+        return Err(e)
+      }
+    }
+    let rc2 = db_step(st2)
+    let out = if rc2 == 100 { Some(db_col_text(st2, 0)) } else { None }
+    db_finalize(st2)
+    if rc2 != 100 && rc2 != 101 {
+      return Err(
+        make_denial(
+          @contracts.DenialCode::RuntimeUnavailable,
+          "REVOCATION_SCOPE_QUERY_FAILED",
+          "SQLite error resolving cert session tenant",
+        ),
+      )
+    }
+    Ok(out)
+  } else if kind == REVOKE_KIND_CERT {
+    let raw = match hex_to_bytes(target_hex) {
+      Ok(b) => b
+      Err(_) => return Ok(None)
+    }
+    let ski_serial = match utf8_to_str(raw) {
+      Ok(s) => s
+      Err(_) => return Ok(None)
+    }
+    let st = match
+      self.db.prepare(
+        "SELECT tenant_id FROM enrolled_certs WHERE issuer_ski_serial = ?1",
+      ) {
+      Ok(s) => s
+      Err(e) =>
+        return Err(
+          make_denial(
+            @contracts.DenialCode::RuntimeUnavailable,
+            "REVOCATION_SCOPE_QUERY_FAILED",
+            e,
+          ),
+        )
+    }
+    match bind_t(st, 1, ski_serial) {
+      Ok(_) => ()
+      Err(e) => {
+        db_finalize(st)
+        return Err(e)
+      }
+    }
+    let rc = db_step(st)
+    let out = if rc == 100 { Some(db_col_text(st, 0)) } else { None }
+    db_finalize(st)
+    if rc != 100 && rc != 101 {
+      return Err(
+        make_denial(
+          @contracts.DenialCode::RuntimeUnavailable,
+          "REVOCATION_SCOPE_QUERY_FAILED",
+          "SQLite error resolving cert tenant",
+        ),
+      )
+    }
+    Ok(out)
+  } else if kind == REVOKE_KIND_TENANT_CA_VERSION {
+    let st = match
+      self.db.prepare(
+        "SELECT tenant_id FROM enrolled_certs WHERE cert_sha256_hex = ?1",
+      ) {
+      Ok(s) => s
+      Err(e) =>
+        return Err(
+          make_denial(
+            @contracts.DenialCode::RuntimeUnavailable,
+            "REVOCATION_SCOPE_QUERY_FAILED",
+            e,
+          ),
+        )
+    }
+    match bind_t(st, 1, target_hex) {
+      Ok(_) => ()
+      Err(e) => {
+        db_finalize(st)
+        return Err(e)
+      }
+    }
+    let rc = db_step(st)
+    let out = if rc == 100 { Some(db_col_text(st, 0)) } else { None }
+    db_finalize(st)
+    if rc != 100 && rc != 101 {
+      return Err(
+        make_denial(
+          @contracts.DenialCode::RuntimeUnavailable,
+          "REVOCATION_SCOPE_QUERY_FAILED",
+          "SQLite error resolving CA tenant",
+        ),
+      )
+    }
+    Ok(out)
+  } else {
+    Ok(None)
+  }
+}
+
+///|
+/// Confine revocation targets strictly to the revoker's tenant (Master CA excepted, `RB-11`).
+fn DreamscapeService::authorize_revoker_for_target(
+  self : DreamscapeService,
+  revoker : EnrolledCert,
+  kind : Int,
+  target_hex : String,
+) -> Result[Unit, ServiceDenial] {
+  if revoker.scope.role == @contracts.CertRole::MasterCa &&
+    revoker.scope.tenant_id == "" {
+    return Ok(())
+  }
+  let revoker_tenant = revoker.scope.tenant_id
+  if revoker_tenant.length() == 0 {
+    return Err(
+      make_denial(
+        @contracts.DenialCode::AuthorizationDenied,
+        "REVOCATION_CROSS_TENANT_DENIED",
+        "non-Master revoker must carry an explicit tenant scope",
+      ),
+    )
+  }
+  let target_tenant_opt = match
+    self.resolve_revocation_target_tenant(kind, target_hex) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  match target_tenant_opt {
+    Some(target_tenant) =>
+      if target_tenant != revoker_tenant {
+        return Err(
+          make_denial(
+            @contracts.DenialCode::AuthorizationDenied,
+            "REVOCATION_CROSS_TENANT_DENIED",
+            "revoker cannot revoke a credential outside its own tenant",
+          ),
+        )
+      } else {
+        Ok(())
+      }
+    None =>
+      if kind == REVOKE_KIND_GRANT {
+        Ok(())
+      } else {
+        Err(
+          make_denial(
+            @contracts.DenialCode::AuthorizationDenied,
+            "REVOCATION_CROSS_TENANT_DENIED",
+            "revocation target not registered within revoker's tenant",
+          ),
+        )
+      }
   }
 }
 
@@ -1152,12 +2321,28 @@ fn DreamscapeService::append_audit_tx(
       "SELECT sequence, entry_hash_hex FROM audit_receipts WHERE tenant_id = ?1 ORDER BY sequence DESC LIMIT 1",
     ) {
     Ok(st) => {
-      let _ = db_bind_text(st, 1, tenant_id)
-      if db_step(st) == 100 {
+      match bind_t(st, 1, tenant_id) {
+        Ok(_) => ()
+        Err(e) => {
+          db_finalize(st)
+          return Err(e)
+        }
+      }
+      let qrc = db_step(st)
+      if qrc == 100 {
         last_seq = db_col_int64(st, 0)
         prev_hash = db_col_text(st, 1)
       }
       db_finalize(st)
+      if qrc != 100 && qrc != 101 {
+        return Err(
+          make_denial(
+            @contracts.DenialCode::RuntimeUnavailable,
+            "AUDIT_QUERY_FAILED",
+            "SQLite error querying audit head",
+          ),
+        )
+      }
     }
     Err(e) =>
       return Err(
@@ -1205,23 +2390,34 @@ fn DreamscapeService::append_audit_tx(
         ),
       )
   }
-  let _ = db_bind_text(stmt, 1, receipt.tenant_id)
-  let _ = db_bind_int64(stmt, 2, receipt.sequence)
-  let _ = db_bind_text(stmt, 3, receipt.receipt_id)
-  let _ = db_bind_text(stmt, 4, receipt.workspace_id)
-  let _ = db_bind_int64(stmt, 5, receipt.trust_epoch)
-  let _ = db_bind_int64(stmt, 6, receipt.holder_epoch)
-  let _ = db_bind_int64(stmt, 7, receipt.revocation_epoch)
-  let _ = db_bind_text(stmt, 8, receipt.action)
-  let _ = db_bind_text(stmt, 9, receipt.request_digest_hex)
-  let _ = db_bind_int64(stmt, 10, receipt.outcome_code.to_int64())
-  let _ = db_bind_int64(stmt, 11, principal_uid)
-  let _ = db_bind_text(stmt, 12, safe_cert)
-  let _ = db_bind_text(stmt, 13, self.policy_digest_hex)
-  let _ = db_bind_text(stmt, 14, safe_eff)
-  let _ = db_bind_int64(stmt, 15, recorded_utc_s)
-  let _ = db_bind_text(stmt, 16, prev_hash)
-  let _ = db_bind_text(stmt, 17, entry_hash_hex)
+  let binds : Array[Result[Unit, ServiceDenial]] = [
+    bind_t(stmt, 1, receipt.tenant_id),
+    bind_i(stmt, 2, receipt.sequence),
+    bind_t(stmt, 3, receipt.receipt_id),
+    bind_t(stmt, 4, receipt.workspace_id),
+    bind_i(stmt, 5, receipt.trust_epoch),
+    bind_i(stmt, 6, receipt.holder_epoch),
+    bind_i(stmt, 7, receipt.revocation_epoch),
+    bind_t(stmt, 8, receipt.action),
+    bind_t(stmt, 9, receipt.request_digest_hex),
+    bind_i(stmt, 10, receipt.outcome_code.to_int64()),
+    bind_i(stmt, 11, principal_uid),
+    bind_t(stmt, 12, safe_cert),
+    bind_t(stmt, 13, self.policy_digest_hex),
+    bind_t(stmt, 14, safe_eff),
+    bind_i(stmt, 15, recorded_utc_s),
+    bind_t(stmt, 16, prev_hash),
+    bind_t(stmt, 17, entry_hash_hex),
+  ]
+  for b in binds {
+    match b {
+      Ok(_) => ()
+      Err(e) => {
+        db_finalize(stmt)
+        return Err(e)
+      }
+    }
+  }
   let rc = db_step(stmt)
   db_finalize(stmt)
   if rc != 101 {
@@ -1268,7 +2464,13 @@ pub fn DreamscapeService::query_audit_receipts(
         ),
       )
   }
-  let _ = db_bind_text(stmt, 1, target_tenant)
+  match bind_t(stmt, 1, target_tenant) {
+    Ok(_) => ()
+    Err(e) => {
+      db_finalize(stmt)
+      return Err(e)
+    }
+  }
   while db_step(stmt) == 100 {
     let receipt : @contracts.ScopedAuditReceipt = {
       receipt_id: db_col_text(stmt, 2),
@@ -1333,13 +2535,16 @@ fn DreamscapeService::record_denial_audit(
 }
 
 // ============================================================================
-// Monotonic Revocation Batch Import & Local Immediate Revocation (`DMT-014`, `DMT-015`)
+// Monotonic Revocation Batch Import & Local Immediate Revocation (`DMT-014`, `DMT-015`, `RB-11`)
 // ============================================================================
 
 ///|
 /// Import a signed, hash-linked revocation batch for a recognized issuer (`DMT-015`).
-/// Enforces contiguous sequence, exact `previous_sha256` link, protected high-water
-/// monotonicity, and permanent retention of prior denials (omissions never un-revoke).
+/// Enforces:
+/// - Strict Ed25519 signature over `dreamscape.revocation.v1`
+/// - Tenant confinement on EVERY revocation target (Master CA excepted, `RB-11`)
+/// - Contiguous issuer sequence & exact `previous_sha256` chaining
+/// - Protected high-water monotonicity & permanent retention of prior denials
 pub fn DreamscapeService::import_revocation_batch(
   self : DreamscapeService,
   env : SignedEnvelope,
@@ -1364,7 +2569,6 @@ pub fn DreamscapeService::import_revocation_batch(
       ),
     )
   }
-  // Decode canonical body first to find issuer cert
   let raw_cbor = match
     cbor_decode_canonical_exact(env.body_bytes, MAX_SIGNED_PREIMAGE_BYTES) {
     Ok(v) => v
@@ -1424,8 +2628,15 @@ pub fn DreamscapeService::import_revocation_batch(
     issuer_cert.scope.role == @contracts.CertRole::TeamCa ||
     issuer_cert.scope.role == @contracts.CertRole::TenantCa ||
     issuer_cert.scope.role == @contracts.CertRole::CoordinatorCa
-  if !is_ca_issuer ||
-    (issuer_cert.scope.capability_mask & @contracts.CAP_REVOKE) == 0UL {
+  let has_revoke_cap = match self.lookup_cert_cap_cbor(issuer_hex) {
+    Some(raw_cap) =>
+      match @pki.decode_cap_payload_cbor(raw_cap) {
+        Ok(cp) => pki_cap_has_any_rule_with_bit(cp, @pki.PKI_CAP_CERT_REVOKE)
+        Err(_) => false
+      }
+    None => (issuer_cert.scope.capability_mask & @contracts.CAP_REVOKE) != 0UL
+  }
+  if !is_ca_issuer || !has_revoke_cap {
     return Err(
       make_denial(
         @contracts.DenialCode::AuthorizationDenied,
@@ -1439,9 +2650,16 @@ pub fn DreamscapeService::import_revocation_batch(
     Ok(_) => ()
     Err(e) => return Err(e)
   }
+  // RB-11: Confine EVERY revocation target to the issuer's tenant (Master CA excepted)!
+  for entry in batch.entries {
+    let tid_hex = bytes_to_hex(entry.target_id)
+    match self.authorize_revoker_for_target(issuer_cert, entry.kind, tid_hex) {
+      Ok(_) => ()
+      Err(e) => return Err(e)
+    }
+  }
   let batch_sha256_hex = sha256_bytes_hex(env.body_bytes)
   let prev_hex = bytes_to_hex(batch.previous_sha256)
-  // Acquire exclusive publication guard transaction
   match self.db.exec("BEGIN IMMEDIATE") {
     Ok(_) => ()
     Err(e) =>
@@ -1459,7 +2677,6 @@ pub fn DreamscapeService::import_revocation_batch(
     Some(c) => (c.last_sequence, c.last_batch_sha256_hex)
     None => (0L, REVOCATION_GENESIS_PREV_HEX)
   }
-  // Check external high-water for this issuer too
   let hw_seq = match self.high_water.issuer_sequences.get(issuer_hex) {
     Some(s) => s
     None => 0L
@@ -1475,12 +2692,10 @@ pub fn DreamscapeService::import_revocation_batch(
       ),
     )
   }
-  // Exact duplicate receipt check
   if batch.sequence == cur_seq && constant_time_eq_str(batch_sha256_hex, cur_hash) {
     let _ = self.db.exec("ROLLBACK")
     return Ok(RevocationImportOutcome::DuplicateReceipt(cur_seq))
   }
-  // Reject older, conflicting-same, or gapped/reordered sequence
   if batch.sequence <= cur_seq {
     let _ = self.db.exec("ROLLBACK")
     return Err(
@@ -1511,7 +2726,6 @@ pub fn DreamscapeService::import_revocation_batch(
       ),
     )
   }
-  // Advance epochs monotonically and insert all denials (INSERT OR IGNORE -> omissions NEVER remove prior denials!)
   let next_rev_epoch = self.revocation_epoch + 1L
   let next_ctrl_epoch = self.control_epoch + 1L
   let mut added = 0
@@ -1528,7 +2742,13 @@ pub fn DreamscapeService::import_revocation_batch(
         if was_new {
           added = added + 1
         }
-        self.invalidate_leases_for_revocation_tx(entry.kind, tid_hex)
+        match self.invalidate_leases_for_revocation_tx(entry.kind, tid_hex) {
+          Ok(_) => ()
+          Err(e) => {
+            let _ = self.db.exec("ROLLBACK")
+            return Err(e)
+          }
+        }
       }
       Err(e) => {
         let _ = self.db.exec("ROLLBACK")
@@ -1552,11 +2772,23 @@ pub fn DreamscapeService::import_revocation_batch(
       )
     }
   }
-  let _ = db_bind_text(up_stmt, 1, issuer_hex)
-  let _ = db_bind_int64(up_stmt, 2, batch.sequence)
-  let _ = db_bind_text(up_stmt, 3, batch_sha256_hex)
-  let _ = db_bind_int64(up_stmt, 4, batch.next_update_utc_s)
-  let _ = db_bind_int64(up_stmt, 5, now_utc_s)
+  let ubinds : Array[Result[Unit, ServiceDenial]] = [
+    bind_t(up_stmt, 1, issuer_hex),
+    bind_i(up_stmt, 2, batch.sequence),
+    bind_t(up_stmt, 3, batch_sha256_hex),
+    bind_i(up_stmt, 4, batch.next_update_utc_s),
+    bind_i(up_stmt, 5, now_utc_s),
+  ]
+  for b in ubinds {
+    match b {
+      Ok(_) => ()
+      Err(e) => {
+        db_finalize(up_stmt)
+        let _ = self.db.exec("ROLLBACK")
+        return Err(e)
+      }
+    }
+  }
   let urc = db_step(up_stmt)
   db_finalize(up_stmt)
   if urc != 101 {
@@ -1569,28 +2801,53 @@ pub fn DreamscapeService::import_revocation_batch(
       ),
     )
   }
-  let _ = db_set_meta(self.db, "revocation_epoch", next_rev_epoch, "")
-  let _ = db_set_meta(self.db, "control_epoch", next_ctrl_epoch, "")
+  match db_set_meta(self.db, "revocation_epoch", next_rev_epoch, "") {
+    Ok(_) => ()
+    Err(e) => {
+      let _ = self.db.exec("ROLLBACK")
+      return Err(e)
+    }
+  }
+  match db_set_meta(self.db, "control_epoch", next_ctrl_epoch, "") {
+    Ok(_) => ()
+    Err(e) => {
+      let _ = self.db.exec("ROLLBACK")
+      return Err(e)
+    }
+  }
   if now_utc_s > self.high_water_utc_s {
-    let _ = db_set_meta(self.db, "high_water_utc_s", now_utc_s, "")
+    match db_set_meta(self.db, "high_water_utc_s", now_utc_s, "") {
+      Ok(_) => ()
+      Err(e) => {
+        let _ = self.db.exec("ROLLBACK")
+        return Err(e)
+      }
+    }
   }
   let audit_tenant = if issuer_cert.scope.tenant_id.length() > 0 {
     issuer_cert.scope.tenant_id
   } else {
     "system"
   }
-  let _ = self.append_audit_tx(
-    audit_tenant,
-    "revocation",
-    0L,
-    "revocation:import_batch",
-    batch_sha256_hex,
-    0,
-    issuer_cert.bound_uid,
-    issuer_hex,
-    batch_sha256_hex,
-    now_utc_s,
-  )
+  match
+    self.append_audit_tx(
+      audit_tenant,
+      "revocation",
+      0L,
+      "revocation:import_batch",
+      batch_sha256_hex,
+      0,
+      issuer_cert.bound_uid,
+      issuer_hex,
+      batch_sha256_hex,
+      now_utc_s,
+    ) {
+    Ok(_) => ()
+    Err(e) => {
+      let _ = self.db.exec("ROLLBACK")
+      return Err(e)
+    }
+  }
   match self.db.exec("COMMIT") {
     Ok(_) => ()
     Err(e) =>
@@ -1613,8 +2870,8 @@ pub fn DreamscapeService::import_revocation_batch(
 
 ///|
 /// Local immediate revocation committed under the same publication guard used by
-/// flush/mutation publication (`DMT-014`). Works while Master signer is offline.
-/// Supports leaf cert, session, tenant CA version, and optional cascade launch lineage.
+/// flush/mutation publication (`DMT-014`, `RB-11`). Works while Master signer is offline.
+/// Strictly confines revocation targets (and optional cascade) to the revoker's tenant!
 pub fn DreamscapeService::commit_local_revocation(
   self : DreamscapeService,
   revoker_cert_sha256_hex : String,
@@ -1644,8 +2901,15 @@ pub fn DreamscapeService::commit_local_revocation(
         ),
       )
   }
-  if !revoker.is_revoker ||
-    (revoker.scope.capability_mask & @contracts.CAP_REVOKE) == 0UL {
+  let has_revoke_cap = match self.lookup_cert_cap_cbor(revoker_cert_sha256_hex) {
+    Some(raw_cap) =>
+      match @pki.decode_cap_payload_cbor(raw_cap) {
+        Ok(cp) => pki_cap_has_any_rule_with_bit(cp, @pki.PKI_CAP_CERT_REVOKE)
+        Err(_) => false
+      }
+    None => (revoker.scope.capability_mask & @contracts.CAP_REVOKE) != 0UL
+  }
+  if !revoker.is_revoker || !has_revoke_cap {
     return Err(
       make_denial(
         @contracts.DenialCode::AuthorizationDenied,
@@ -1663,6 +2927,12 @@ pub fn DreamscapeService::commit_local_revocation(
       ),
     )
   }
+  let target_hex = bytes_to_hex(target_id)
+  // RB-11: Confine target strictly to revoker's tenant (Master CA excepted)!
+  match self.authorize_revoker_for_target(revoker, kind, target_hex) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
   match self.db.exec("BEGIN IMMEDIATE") {
     Ok(_) => ()
     Err(e) =>
@@ -1676,25 +2946,52 @@ pub fn DreamscapeService::commit_local_revocation(
   }
   let next_rev_epoch = self.revocation_epoch + 1L
   let next_ctrl_epoch = self.control_epoch + 1L
-  let target_hex = bytes_to_hex(target_id)
   match
     self.insert_revocation_entry_tx(kind, target_hex, reason, next_rev_epoch) {
-    Ok(_) => self.invalidate_leases_for_revocation_tx(kind, target_hex)
+    Ok(_) =>
+      match self.invalidate_leases_for_revocation_tx(kind, target_hex) {
+        Ok(_) => ()
+        Err(e) => {
+          let _ = self.db.exec("ROLLBACK")
+          return Err(e)
+        }
+      }
     Err(e) => {
       let _ = self.db.exec("ROLLBACK")
       return Err(e)
     }
   }
-  // Optional cascade across entire launch lineage
+  // Optional cascade across launch lineage (tenant-confined for non-Master revokers!)
   match cascade_launch_id {
     Some(lid) => {
       let sess_ids : Array[String] = []
-      match
-        self.db.prepare(
-          "SELECT session_id_hex FROM enrolled_certs WHERE launch_id = ?1 AND session_id_hex != ''",
-        ) {
+      let is_master = revoker.scope.role == @contracts.CertRole::MasterCa &&
+        revoker.scope.tenant_id == ""
+      let sql = if is_master {
+        "SELECT session_id_hex FROM enrolled_certs WHERE launch_id = ?1 AND session_id_hex != ''"
+      } else {
+        "SELECT session_id_hex FROM enrolled_certs WHERE launch_id = ?1 AND tenant_id = ?2 AND session_id_hex != ''"
+      }
+      match self.db.prepare(sql) {
         Ok(st) => {
-          let _ = db_bind_text(st, 1, lid)
+          match bind_t(st, 1, lid) {
+            Ok(_) => ()
+            Err(e) => {
+              db_finalize(st)
+              let _ = self.db.exec("ROLLBACK")
+              return Err(e)
+            }
+          }
+          if !is_master {
+            match bind_t(st, 2, revoker.scope.tenant_id) {
+              Ok(_) => ()
+              Err(e) => {
+                db_finalize(st)
+                let _ = self.db.exec("ROLLBACK")
+                return Err(e)
+              }
+            }
+          }
           while db_step(st) == 100 {
             sess_ids.push(db_col_text(st, 0))
           }
@@ -1709,33 +3006,61 @@ pub fn DreamscapeService::commit_local_revocation(
           reason,
           next_rev_epoch,
         )
-        self.invalidate_leases_for_revocation_tx(REVOKE_KIND_SESSION, sid)
+        let _ = self.invalidate_leases_for_revocation_tx(
+          REVOKE_KIND_SESSION,
+          sid,
+        )
       }
     }
     None => ()
   }
-  let _ = db_set_meta(self.db, "revocation_epoch", next_rev_epoch, "")
-  let _ = db_set_meta(self.db, "control_epoch", next_ctrl_epoch, "")
+  match db_set_meta(self.db, "revocation_epoch", next_rev_epoch, "") {
+    Ok(_) => ()
+    Err(e) => {
+      let _ = self.db.exec("ROLLBACK")
+      return Err(e)
+    }
+  }
+  match db_set_meta(self.db, "control_epoch", next_ctrl_epoch, "") {
+    Ok(_) => ()
+    Err(e) => {
+      let _ = self.db.exec("ROLLBACK")
+      return Err(e)
+    }
+  }
   if now_utc_s > self.high_water_utc_s {
-    let _ = db_set_meta(self.db, "high_water_utc_s", now_utc_s, "")
+    match db_set_meta(self.db, "high_water_utc_s", now_utc_s, "") {
+      Ok(_) => ()
+      Err(e) => {
+        let _ = self.db.exec("ROLLBACK")
+        return Err(e)
+      }
+    }
   }
   let audit_tenant = if revoker.scope.tenant_id.length() > 0 {
     revoker.scope.tenant_id
   } else {
     "system"
   }
-  let _ = self.append_audit_tx(
-    audit_tenant,
-    "revocation",
-    0L,
-    "revocation:local_commit",
-    sha256_hex(revocation_entry_key(kind, target_hex)),
-    0,
-    revoker.bound_uid,
-    revoker_cert_sha256_hex,
-    target_hex,
-    now_utc_s,
-  )
+  match
+    self.append_audit_tx(
+      audit_tenant,
+      "revocation",
+      0L,
+      "revocation:local_commit",
+      sha256_hex(revocation_entry_key(kind, target_hex)),
+      0,
+      revoker.bound_uid,
+      revoker_cert_sha256_hex,
+      target_hex,
+      now_utc_s,
+    ) {
+    Ok(_) => ()
+    Err(e) => {
+      let _ = self.db.exec("ROLLBACK")
+      return Err(e)
+    }
+  }
   match self.db.exec("COMMIT") {
     Ok(_) => ()
     Err(e) =>
@@ -1756,7 +3081,7 @@ pub fn DreamscapeService::commit_local_revocation(
 }
 
 // ============================================================================
-// Sessions, Pending Deliveries, Freshness Leases & Lifecycle Fencing (`DMT-017`)
+// Sessions, Pending Deliveries, Freshness Leases & Lifecycle Fencing (`DMT-016`, `DMT-017`, `RB-13`)
 // ============================================================================
 
 ///|
@@ -1781,10 +3106,21 @@ fn DreamscapeService::ensure_session_row(
         ),
       )
   }
-  let _ = db_bind_text(stmt, 1, session_id_hex)
-  let _ = db_bind_text(stmt, 2, tenant_id)
-  let _ = db_bind_text(stmt, 3, workspace_id)
-  let _ = db_bind_text(stmt, 4, launch_id)
+  let binds : Array[Result[Unit, ServiceDenial]] = [
+    bind_t(stmt, 1, session_id_hex),
+    bind_t(stmt, 2, tenant_id),
+    bind_t(stmt, 3, workspace_id),
+    bind_t(stmt, 4, launch_id),
+  ]
+  for b in binds {
+    match b {
+      Ok(_) => ()
+      Err(e) => {
+        db_finalize(stmt)
+        return Err(e)
+      }
+    }
+  }
   let rc = db_step(stmt)
   db_finalize(stmt)
   if rc != 101 {
@@ -1812,7 +3148,13 @@ pub fn DreamscapeService::load_session(
     Ok(s) => s
     Err(_) => return None
   }
-  let _ = db_bind_text(stmt, 1, session_id_hex)
+  match bind_t(stmt, 1, session_id_hex) {
+    Ok(_) => ()
+    Err(_) => {
+      db_finalize(stmt)
+      return None
+    }
+  }
   let rc = db_step(stmt)
   let res = if rc == 100 {
     Some({
@@ -1855,10 +3197,21 @@ pub fn DreamscapeService::register_pending_delivery(
         ),
       )
   }
-  let _ = db_bind_text(stmt, 1, delivery_id)
-  let _ = db_bind_text(stmt, 2, session_id_hex)
-  let _ = db_bind_text(stmt, 3, connection_id)
-  let _ = db_bind_text(stmt, 4, packet_digest_hex)
+  let binds : Array[Result[Unit, ServiceDenial]] = [
+    bind_t(stmt, 1, delivery_id),
+    bind_t(stmt, 2, session_id_hex),
+    bind_t(stmt, 3, connection_id),
+    bind_t(stmt, 4, packet_digest_hex),
+  ]
+  for b in binds {
+    match b {
+      Ok(_) => ()
+      Err(e) => {
+        db_finalize(stmt)
+        return Err(e)
+      }
+    }
+  }
   let rc = db_step(stmt)
   db_finalize(stmt)
   if rc != 101 {
@@ -1886,7 +3239,13 @@ pub fn DreamscapeService::is_pending_delivery_active(
     Ok(s) => s
     Err(_) => return false
   }
-  let _ = db_bind_text(stmt, 1, delivery_id)
+  match bind_t(stmt, 1, delivery_id) {
+    Ok(_) => ()
+    Err(_) => {
+      db_finalize(stmt)
+      return false
+    }
+  }
   let rc = db_step(stmt)
   let active = rc == 100 && db_col_int64(stmt, 0) != 0L
   db_finalize(stmt)
@@ -1905,7 +3264,13 @@ pub fn DreamscapeService::load_lease(
     Ok(s) => s
     Err(_) => return None
   }
-  let _ = db_bind_text(stmt, 1, lease_id_hex)
+  match bind_t(stmt, 1, lease_id_hex) {
+    Ok(_) => ()
+    Err(_) => {
+      db_finalize(stmt)
+      return None
+    }
+  }
   let rc = db_step(stmt)
   let res = if rc == 100 {
     Some({
@@ -1939,153 +3304,20 @@ pub fn DreamscapeService::load_lease(
 }
 
 ///|
-/// Issue a fresh leaf-bound freshness lease after authorized recall delivery (`DMT-016`, `DMT-017`).
-pub fn DreamscapeService::issue_recall_lease(
+fn DreamscapeService::persist_new_lease_tx(
   self : DreamscapeService,
-  cert_sha256_hex : String,
+  cert : EnrolledCert,
   peer : PeerCredentials,
   launch_id : String,
   workspace_id : String,
   packet_digest_hex : String,
+  sess : SessionState,
+  ws : WorkspaceControlState,
   now_utc_s : Int64,
   now_mono_ms : Int64,
+  delivery_record_opt : (String, String)?,
 ) -> Result[FreshnessLeaseRecord, ServiceDenial] {
-  match self.check_authority_available(now_utc_s) {
-    Ok(_) => ()
-    Err(e) => return Err(e)
-  }
-  let cert = match self.lookup_cert(cert_sha256_hex) {
-    Some(c) => c
-    None =>
-      return Err(
-        make_denial(
-          @contracts.DenialCode::AuthorizationDenied,
-          "CERT_UNKNOWN",
-          "certificate not enrolled",
-        ),
-      )
-  }
-  if cert.scope.role != @contracts.CertRole::SessionLeaf {
-    return Err(
-      make_denial(
-        @contracts.DenialCode::AuthorizationDenied,
-        "CERT_ROLE_INVALID",
-        "only session leaves can obtain freshness leases",
-      ),
-    )
-  }
-  if cert.bound_uid != peer.uid || cert.bound_gid != peer.gid {
-    return Err(
-      make_denial(
-        @contracts.DenialCode::AuthorizationDenied,
-        "PEER_CREDENTIAL_MISMATCH",
-        "SO_PEERCRED mismatch on recall lease issuance",
-      ),
-    )
-  }
-  if cert.launch_id != launch_id {
-    return Err(
-      make_denial(
-        @contracts.DenialCode::AuthorizationDenied,
-        "LAUNCH_MISMATCH",
-        "launch identity mismatch on recall lease issuance",
-      ),
-    )
-  }
-  if (cert.scope.capability_mask & @contracts.CAP_CONTEXT_RECALL) == 0UL {
-    return Err(
-      make_denial(
-        @contracts.DenialCode::AuthorizationDenied,
-        "MISSING_RECALL_CAPABILITY",
-        "certificate lacks context:recall capability",
-      ),
-    )
-  }
-  let target : ConcreteTarget = {
-    tenant: cert.scope.tenant_id,
-    workspace: Some(workspace_id),
-    kind: TARGET_KIND_WORKSPACE,
-    resource_id: None,
-  }
-  match validate_concrete_target(target) {
-    Ok(_) => ()
-    Err(e) => return Err(e)
-  }
-  if !target_within_cert_scope(target, cert.scope) {
-    return Err(
-      make_denial(
-        @contracts.DenialCode::AuthorizationDenied,
-        "SCOPE_DENIED",
-        "workspace outside certificate scope",
-      ),
-    )
-  }
-  if self.is_cert_or_chain_revoked(cert) {
-    return Err(
-      make_denial(
-        @contracts.DenialCode::AuthorizationDenied,
-        "CREDENTIAL_REVOKED",
-        "revoked session or issuer chain cannot obtain recall lease",
-      ),
-    )
-  }
   let now_utc_ms = now_utc_s * 1000L
-  if now_utc_ms < cert.scope.not_before_ms ||
-    now_utc_ms >= cert.scope.not_after_ms {
-    return Err(
-      make_denial(
-        @contracts.DenialCode::AuthorizationDenied,
-        "CERT_EXPIRED_OR_NOT_YET_VALID",
-        "certificate outside validity interval",
-      ),
-    )
-  }
-  let _ = self.ensure_session_row(
-    cert.session_id_hex,
-    cert.scope.tenant_id,
-    workspace_id,
-    launch_id,
-  )
-  let sess = match self.load_session(cert.session_id_hex) {
-    Some(s) => s
-    None =>
-      return Err(
-        make_denial(
-          @contracts.DenialCode::RuntimeUnavailable,
-          "SESSION_LOAD_FAILED",
-          "failed to load session state",
-        ),
-      )
-  }
-  if sess.closed {
-    return Err(
-      make_denial(
-        @contracts.DenialCode::AuthorizationDenied,
-        "SESSION_CLOSED",
-        "closed session cannot renew or obtain recall lease",
-      ),
-    )
-  }
-  if sess.compaction_pending {
-    return Err(
-      make_denial(
-        @contracts.DenialCode::LeaseFreshnessDenied,
-        "COMPACTION_IN_PROGRESS",
-        "recall blocked until matching post_compact completes",
-      ),
-    )
-  }
-  let ws = match self.load_workspace(cert.scope.tenant_id, workspace_id) {
-    Some(w) => w
-    None =>
-      return Err(
-        make_denial(
-          @contracts.DenialCode::InvalidInput,
-          "WORKSPACE_NOT_FOUND",
-          "workspace not registered",
-        ),
-      )
-  }
   let expires_utc_ms = match
     compute_effective_lease_expiry_ms(
       now_utc_ms,
@@ -2142,6 +3374,56 @@ pub fn DreamscapeService::issue_recall_lease(
         ),
       )
   }
+  // Optional verified delivery record binding (`DMT-016`, `RB-13`)
+  match delivery_record_opt {
+    Some((delivery_id, conn_id)) => {
+      let dst = match
+        self.db.prepare(
+          "INSERT OR REPLACE INTO pending_deliveries(delivery_id, session_id_hex, connection_id, packet_digest_hex, active) VALUES (?1,?2,?3,?4,0)",
+        ) {
+        Ok(s) => s
+        Err(e) => {
+          let _ = self.db.exec("ROLLBACK")
+          return Err(
+            make_denial(
+              @contracts.DenialCode::RuntimeUnavailable,
+              "DELIVERY_RECORD_FAILED",
+              e,
+            ),
+          )
+        }
+      }
+      let dbinds : Array[Result[Unit, ServiceDenial]] = [
+        bind_t(dst, 1, delivery_id),
+        bind_t(dst, 2, cert.session_id_hex),
+        bind_t(dst, 3, conn_id),
+        bind_t(dst, 4, packet_digest_hex),
+      ]
+      for b in dbinds {
+        match b {
+          Ok(_) => ()
+          Err(e) => {
+            db_finalize(dst)
+            let _ = self.db.exec("ROLLBACK")
+            return Err(e)
+          }
+        }
+      }
+      let drc = db_step(dst)
+      db_finalize(dst)
+      if drc != 101 {
+        let _ = self.db.exec("ROLLBACK")
+        return Err(
+          make_denial(
+            @contracts.DenialCode::RuntimeUnavailable,
+            "DELIVERY_RECORD_WRITE_FAILED",
+            "failed to record recall delivery",
+          ),
+        )
+      }
+    }
+    None => ()
+  }
   let stmt = match
     self.db.prepare(
       "INSERT INTO freshness_leases(lease_id_hex, tenant_id, workspace_id, launch_id, session_id_hex, cert_sha256_hex, boot_id, policy_digest_hex, authority_rev, packet_digest_hex, lifecycle_epoch, revocation_epoch, holder_epoch, issued_mono_ms, issued_utc_ms, expires_utc_ms, max_turns, max_tokens, used_turns, used_tokens, active) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,0,0,1)",
@@ -2158,24 +3440,36 @@ pub fn DreamscapeService::issue_recall_lease(
       )
     }
   }
-  let _ = db_bind_text(stmt, 1, rec.lease_id_hex)
-  let _ = db_bind_text(stmt, 2, rec.tenant_id)
-  let _ = db_bind_text(stmt, 3, rec.workspace_id)
-  let _ = db_bind_text(stmt, 4, rec.launch_id)
-  let _ = db_bind_text(stmt, 5, rec.session_id_hex)
-  let _ = db_bind_text(stmt, 6, rec.cert_sha256_hex)
-  let _ = db_bind_text(stmt, 7, rec.boot_id)
-  let _ = db_bind_text(stmt, 8, rec.policy_digest_hex)
-  let _ = db_bind_int64(stmt, 9, rec.authority_rev)
-  let _ = db_bind_text(stmt, 10, rec.packet_digest_hex)
-  let _ = db_bind_int64(stmt, 11, rec.lifecycle_epoch)
-  let _ = db_bind_int64(stmt, 12, rec.revocation_epoch)
-  let _ = db_bind_int64(stmt, 13, rec.holder_epoch)
-  let _ = db_bind_int64(stmt, 14, rec.issued_mono_ms)
-  let _ = db_bind_int64(stmt, 15, rec.issued_utc_ms)
-  let _ = db_bind_int64(stmt, 16, rec.expires_utc_ms)
-  let _ = db_bind_int64(stmt, 17, rec.max_turns.to_int64())
-  let _ = db_bind_int64(stmt, 18, rec.max_tokens)
+  let binds : Array[Result[Unit, ServiceDenial]] = [
+    bind_t(stmt, 1, rec.lease_id_hex),
+    bind_t(stmt, 2, rec.tenant_id),
+    bind_t(stmt, 3, rec.workspace_id),
+    bind_t(stmt, 4, rec.launch_id),
+    bind_t(stmt, 5, rec.session_id_hex),
+    bind_t(stmt, 6, rec.cert_sha256_hex),
+    bind_t(stmt, 7, rec.boot_id),
+    bind_t(stmt, 8, rec.policy_digest_hex),
+    bind_i(stmt, 9, rec.authority_rev),
+    bind_t(stmt, 10, rec.packet_digest_hex),
+    bind_i(stmt, 11, rec.lifecycle_epoch),
+    bind_i(stmt, 12, rec.revocation_epoch),
+    bind_i(stmt, 13, rec.holder_epoch),
+    bind_i(stmt, 14, rec.issued_mono_ms),
+    bind_i(stmt, 15, rec.issued_utc_ms),
+    bind_i(stmt, 16, rec.expires_utc_ms),
+    bind_i(stmt, 17, rec.max_turns.to_int64()),
+    bind_i(stmt, 18, rec.max_tokens),
+  ]
+  for b in binds {
+    match b {
+      Ok(_) => ()
+      Err(e) => {
+        db_finalize(stmt)
+        let _ = self.db.exec("ROLLBACK")
+        return Err(e)
+      }
+    }
+  }
   let rc = db_step(stmt)
   db_finalize(stmt)
   if rc != 101 {
@@ -2188,18 +3482,25 @@ pub fn DreamscapeService::issue_recall_lease(
       ),
     )
   }
-  let _ = self.append_audit_tx(
-    rec.tenant_id,
-    rec.workspace_id,
-    ws.holder_epoch,
-    "context:recall:lease_issued",
-    packet_digest_hex,
-    0,
-    peer.uid,
-    cert.cert_sha256_hex,
-    sha256_hex(rec.lease_id_hex),
-    now_utc_s,
-  )
+  match
+    self.append_audit_tx(
+      rec.tenant_id,
+      rec.workspace_id,
+      ws.holder_epoch,
+      "context:recall:lease_issued",
+      packet_digest_hex,
+      0,
+      peer.uid,
+      cert.cert_sha256_hex,
+      sha256_hex(rec.lease_id_hex),
+      now_utc_s,
+    ) {
+    Ok(_) => ()
+    Err(e) => {
+      let _ = self.db.exec("ROLLBACK")
+      return Err(e)
+    }
+  }
   match self.db.exec("COMMIT") {
     Ok(_) => Ok(rec)
     Err(e) =>
@@ -2214,11 +3515,312 @@ pub fn DreamscapeService::issue_recall_lease(
 }
 
 ///|
-/// Handle all four lifecycle lease-fencing events durably across restarts (`DMT-017`):
-/// - `PreCompact`: advances fence epoch, invalidates leases & pending deliveries, records compaction_token
-/// - `PostCompact`: requires matching outstanding compaction_token, records checkpoint, opens new recall epoch, NEVER revives old leases
-/// - `Disconnect`: fences connection challenges, advances fence epoch, invalidates leases & pending deliveries
-/// - `Close`: marks session permanently closed, disables renewal & future recall, invalidates all leases & pending deliveries
+/// Issue a fresh leaf-bound freshness lease strictly from an admitted, PoP-signed
+/// `context:recall` request with challenge + delivery binding (`DMT-016`, `RB-13`).
+/// Does NOT modify workspace `generation`, `target_revision_hex`, or `effect_count`!
+pub fn DreamscapeService::issue_signed_recall_lease(
+  self : DreamscapeService,
+  input : RequestExecutionInput,
+  delivery_id : String,
+  packet_digest_hex : String,
+) -> Result[FreshnessLeaseRecord, ServiceDenial] {
+  if delivery_id.length() == 0 || packet_digest_hex.length() != 64 {
+    return Err(
+      make_denial(
+        @contracts.DenialCode::InvalidInput,
+        "INVALID_RECALL_DELIVERY",
+        "signed recall requires non-empty delivery_id and 64-hex packet_digest",
+      ),
+    )
+  }
+  let staged = match self.admit_and_stage_request(input) {
+    Ok(s) => s
+    Err(e) => return Err(e)
+  }
+  if staged.request_body.operation.command_verb != "context:recall" {
+    return Err(
+      make_denial(
+        @contracts.DenialCode::AuthorizationDenied,
+        "RECALL_VERB_REQUIRED",
+        "freshness lease can only be issued from a signed context:recall request",
+      ),
+    )
+  }
+  // Verify canonical args_cbor explicitly binds the delivery_id / packet_digest_hex!
+  let args_val = match
+    cbor_decode_canonical_exact(staged.args_cbor, MAX_SIGNED_PREIMAGE_BYTES) {
+    Ok(v) => v
+    Err(e) =>
+      return Err(
+        make_denial(@contracts.DenialCode::InvalidInput, "NONCANONICAL_ARGS", e),
+      )
+  }
+  let args_bound = match args_val {
+    CArray(items) =>
+      if items.length() == 2 {
+        match (items[0], items[1]) {
+          (CText(did), CText(pdig)) =>
+            constant_time_eq_str(did, delivery_id) &&
+            constant_time_eq_str(pdig, packet_digest_hex)
+          _ => false
+        }
+      } else if items.length() == 1 {
+        match items[0] {
+          CText(pdig) => constant_time_eq_str(pdig, packet_digest_hex)
+          _ => false
+        }
+      } else {
+        false
+      }
+    _ => false
+  }
+  if !args_bound {
+    return Err(
+      make_denial(
+        @contracts.DenialCode::AuthorizationDenied,
+        "RECALL_DELIVERY_ARGS_MISMATCH",
+        "signed recall args_cbor does not bind delivery_id and packet_digest",
+      ),
+    )
+  }
+  let workspace_id = match staged.request_body.target.workspace {
+    Some(w) => w
+    None =>
+      return Err(
+        make_denial(
+          @contracts.DenialCode::InvalidInput,
+          "WORKSPACE_REQUIRED",
+          "recall requires concrete workspace target",
+        ),
+      )
+  }
+  let cert = match self.lookup_cert(staged.cert_sha256_hex) {
+    Some(c) => c
+    None =>
+      return Err(
+        make_denial(
+          @contracts.DenialCode::AuthorizationDenied,
+          "CERT_UNKNOWN",
+          "certificate not enrolled",
+        ),
+      )
+  }
+  let sess = match self.load_session(cert.session_id_hex) {
+    Some(s) => s
+    None =>
+      return Err(
+        make_denial(
+          @contracts.DenialCode::RuntimeUnavailable,
+          "SESSION_LOAD_FAILED",
+          "session missing",
+        ),
+      )
+  }
+  if sess.closed {
+    return Err(
+      make_denial(
+        @contracts.DenialCode::AuthorizationDenied,
+        "SESSION_CLOSED",
+        "closed session cannot obtain recall lease",
+      ),
+    )
+  }
+  if sess.compaction_pending {
+    return Err(
+      make_denial(
+        @contracts.DenialCode::LeaseFreshnessDenied,
+        "COMPACTION_IN_PROGRESS",
+        "recall blocked until matching post_compact completes",
+      ),
+    )
+  }
+  let ws = match self.load_workspace(cert.scope.tenant_id, workspace_id) {
+    Some(w) => w
+    None =>
+      return Err(
+        make_denial(
+          @contracts.DenialCode::InvalidInput,
+          "WORKSPACE_NOT_FOUND",
+          "workspace not registered",
+        ),
+      )
+  }
+  self.persist_new_lease_tx(
+    cert,
+    input.peer,
+    input.launch_id,
+    workspace_id,
+    packet_digest_hex,
+    sess,
+    ws,
+    input.now_utc_s,
+    input.now_mono_ms,
+    Some((delivery_id, input.connection_id)),
+  )
+}
+
+///|
+/// Internal / legacy recall lease issuance helper (hardened with per-issuer freshness,
+/// per-rule PKI check, and fail-closed revocation). For full PoP+challenge+delivery
+/// verification on the wire, use `issue_signed_recall_lease`.
+pub fn DreamscapeService::issue_recall_lease(
+  self : DreamscapeService,
+  cert_sha256_hex : String,
+  peer : PeerCredentials,
+  launch_id : String,
+  workspace_id : String,
+  packet_digest_hex : String,
+  now_utc_s : Int64,
+  now_mono_ms : Int64,
+) -> Result[FreshnessLeaseRecord, ServiceDenial] {
+  match self.check_authority_available(now_utc_s) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  let cert = match self.lookup_cert(cert_sha256_hex) {
+    Some(c) => c
+    None =>
+      return Err(
+        make_denial(
+          @contracts.DenialCode::AuthorizationDenied,
+          "CERT_UNKNOWN",
+          "certificate not enrolled",
+        ),
+      )
+  }
+  if cert.scope.role != @contracts.CertRole::SessionLeaf || cert.is_approval_leaf {
+    return Err(
+      make_denial(
+        @contracts.DenialCode::AuthorizationDenied,
+        "CERT_ROLE_INVALID",
+        "only session leaves can obtain freshness leases",
+      ),
+    )
+  }
+  if cert.bound_uid != peer.uid || cert.bound_gid != peer.gid {
+    return Err(
+      make_denial(
+        @contracts.DenialCode::AuthorizationDenied,
+        "PEER_CREDENTIAL_MISMATCH",
+        "SO_PEERCRED mismatch on recall lease issuance",
+      ),
+    )
+  }
+  if cert.launch_id != launch_id {
+    return Err(
+      make_denial(
+        @contracts.DenialCode::AuthorizationDenied,
+        "LAUNCH_MISMATCH",
+        "launch identity mismatch on recall lease issuance",
+      ),
+    )
+  }
+  let target : ConcreteTarget = {
+    tenant: cert.scope.tenant_id,
+    workspace: Some(workspace_id),
+    kind: TARGET_KIND_WORKSPACE,
+    resource_id: None,
+  }
+  match validate_concrete_target(target) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  let chain = match
+    self.verify_chain_revocation_and_freshness(
+      cert,
+      now_utc_s,
+      "CREDENTIAL_REVOKED",
+    ) {
+    Ok(c) => c
+    Err(e) => return Err(e)
+  }
+  match
+    self.authorize_chain_for_target_op(
+      chain,
+      target,
+      { capability_bit: 0, command_verb: "context:recall" },
+      "SCOPE_DENIED",
+    ) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  let now_utc_ms = now_utc_s * 1000L
+  if now_utc_ms < cert.scope.not_before_ms ||
+    now_utc_ms >= cert.scope.not_after_ms {
+    return Err(
+      make_denial(
+        @contracts.DenialCode::AuthorizationDenied,
+        "CERT_EXPIRED_OR_NOT_YET_VALID",
+        "certificate outside validity interval",
+      ),
+    )
+  }
+  match
+    self.ensure_session_row(
+      cert.session_id_hex,
+      cert.scope.tenant_id,
+      workspace_id,
+      launch_id,
+    ) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  let sess = match self.load_session(cert.session_id_hex) {
+    Some(s) => s
+    None =>
+      return Err(
+        make_denial(
+          @contracts.DenialCode::RuntimeUnavailable,
+          "SESSION_LOAD_FAILED",
+          "failed to load session state",
+        ),
+      )
+  }
+  if sess.closed {
+    return Err(
+      make_denial(
+        @contracts.DenialCode::AuthorizationDenied,
+        "SESSION_CLOSED",
+        "closed session cannot renew or obtain recall lease",
+      ),
+    )
+  }
+  if sess.compaction_pending {
+    return Err(
+      make_denial(
+        @contracts.DenialCode::LeaseFreshnessDenied,
+        "COMPACTION_IN_PROGRESS",
+        "recall blocked until matching post_compact completes",
+      ),
+    )
+  }
+  let ws = match self.load_workspace(cert.scope.tenant_id, workspace_id) {
+    Some(w) => w
+    None =>
+      return Err(
+        make_denial(
+          @contracts.DenialCode::InvalidInput,
+          "WORKSPACE_NOT_FOUND",
+          "workspace not registered",
+        ),
+      )
+  }
+  self.persist_new_lease_tx(
+    cert,
+    peer,
+    launch_id,
+    workspace_id,
+    packet_digest_hex,
+    sess,
+    ws,
+    now_utc_s,
+    now_mono_ms,
+    None,
+  )
+}
+
+///|
+/// Handle all four lifecycle lease-fencing events durably across restarts (`DMT-017`).
 pub fn DreamscapeService::handle_lifecycle_event(
   self : DreamscapeService,
   event : @contracts.LifecycleEvent,
@@ -2286,43 +3888,99 @@ pub fn DreamscapeService::handle_lifecycle_event(
       } else {
         "compact:" + session_id_hex + ":" + new_epoch.to_string()
       }
-      match
+      let st1 = match
         self.db.prepare(
           "UPDATE sessions SET lifecycle_epoch = ?1, compaction_pending = 1, compaction_token = ?2 WHERE session_id_hex = ?3",
         ) {
-        Ok(st) => {
-          let _ = db_bind_int64(st, 1, new_epoch)
-          let _ = db_bind_text(st, 2, out_token)
-          let _ = db_bind_text(st, 3, session_id_hex)
-          let _ = db_step(st)
-          db_finalize(st)
+        Ok(s) => s
+        Err(e) => {
+          let _ = self.db.exec("ROLLBACK")
+          return Err(
+            make_denial(
+              @contracts.DenialCode::RuntimeUnavailable,
+              "LIFECYCLE_UPDATE_FAILED",
+              e,
+            ),
+          )
         }
-        Err(_) => ()
       }
       match
+        (
+          bind_i(st1, 1, new_epoch),
+          bind_t(st1, 2, out_token),
+          bind_t(st1, 3, session_id_hex),
+        ) {
+        (Ok(_), Ok(_), Ok(_)) => ()
+        _ => {
+          db_finalize(st1)
+          let _ = self.db.exec("ROLLBACK")
+          return Err(
+            make_denial(
+              @contracts.DenialCode::RuntimeUnavailable,
+              "DB_BIND_FAILED",
+              "failed to bind pre_compact",
+            ),
+          )
+        }
+      }
+      let _ = db_step(st1)
+      db_finalize(st1)
+
+      let st2 = match
         self.db.prepare(
           "UPDATE freshness_leases SET active = 0 WHERE session_id_hex = ?1 AND active = 1",
         ) {
-        Ok(st) => {
-          let _ = db_bind_text(st, 1, session_id_hex)
-          let _ = db_step(st)
-          inv_leases = self.db.changes()
-          db_finalize(st)
+        Ok(s) => s
+        Err(e) => {
+          let _ = self.db.exec("ROLLBACK")
+          return Err(
+            make_denial(
+              @contracts.DenialCode::RuntimeUnavailable,
+              "LIFECYCLE_UPDATE_FAILED",
+              e,
+            ),
+          )
         }
-        Err(_) => ()
       }
-      match
+      match bind_t(st2, 1, session_id_hex) {
+        Ok(_) => ()
+        Err(e) => {
+          db_finalize(st2)
+          let _ = self.db.exec("ROLLBACK")
+          return Err(e)
+        }
+      }
+      let _ = db_step(st2)
+      inv_leases = self.db.changes()
+      db_finalize(st2)
+
+      let st3 = match
         self.db.prepare(
           "UPDATE pending_deliveries SET active = 0 WHERE session_id_hex = ?1 AND active = 1",
         ) {
-        Ok(st) => {
-          let _ = db_bind_text(st, 1, session_id_hex)
-          let _ = db_step(st)
-          cancel_deliv = self.db.changes()
-          db_finalize(st)
+        Ok(s) => s
+        Err(e) => {
+          let _ = self.db.exec("ROLLBACK")
+          return Err(
+            make_denial(
+              @contracts.DenialCode::RuntimeUnavailable,
+              "LIFECYCLE_UPDATE_FAILED",
+              e,
+            ),
+          )
         }
-        Err(_) => ()
       }
+      match bind_t(st3, 1, session_id_hex) {
+        Ok(_) => ()
+        Err(e) => {
+          db_finalize(st3)
+          let _ = self.db.exec("ROLLBACK")
+          return Err(e)
+        }
+      }
+      let _ = db_step(st3)
+      cancel_deliv = self.db.changes()
+      db_finalize(st3)
       "lifecycle:pre_compact"
     }
     PostCompact => {
@@ -2350,62 +4008,142 @@ pub fn DreamscapeService::handle_lifecycle_event(
       }
       new_epoch = sess.lifecycle_epoch + 1L
       out_token = ""
-      // NEVER revives old leases — explicitly keeps all prior leases active=0 and opens new recall epoch
-      match
+      let st = match
         self.db.prepare(
           "UPDATE sessions SET lifecycle_epoch = ?1, compaction_pending = 0, compaction_token = '', last_checkpoint_hex = ?2 WHERE session_id_hex = ?3",
         ) {
-        Ok(st) => {
-          let _ = db_bind_int64(st, 1, new_epoch)
-          let _ = db_bind_text(st, 2, checkpoint_digest_hex)
-          let _ = db_bind_text(st, 3, session_id_hex)
-          let _ = db_step(st)
-          db_finalize(st)
+        Ok(s) => s
+        Err(e) => {
+          let _ = self.db.exec("ROLLBACK")
+          return Err(
+            make_denial(
+              @contracts.DenialCode::RuntimeUnavailable,
+              "LIFECYCLE_UPDATE_FAILED",
+              e,
+            ),
+          )
         }
-        Err(_) => ()
       }
+      match
+        (
+          bind_i(st, 1, new_epoch),
+          bind_t(st, 2, checkpoint_digest_hex),
+          bind_t(st, 3, session_id_hex),
+        ) {
+        (Ok(_), Ok(_), Ok(_)) => ()
+        _ => {
+          db_finalize(st)
+          let _ = self.db.exec("ROLLBACK")
+          return Err(
+            make_denial(
+              @contracts.DenialCode::RuntimeUnavailable,
+              "DB_BIND_FAILED",
+              "failed to bind post_compact",
+            ),
+          )
+        }
+      }
+      let _ = db_step(st)
+      db_finalize(st)
       "lifecycle:post_compact"
     }
     Disconnect => {
       new_epoch = sess.lifecycle_epoch + 1L
       let _ = self.challenges.fence_connection(connection_id)
-      match
+      let st1 = match
         self.db.prepare(
           "UPDATE sessions SET lifecycle_epoch = ?1 WHERE session_id_hex = ?2",
         ) {
-        Ok(st) => {
-          let _ = db_bind_int64(st, 1, new_epoch)
-          let _ = db_bind_text(st, 2, session_id_hex)
-          let _ = db_step(st)
-          db_finalize(st)
+        Ok(s) => s
+        Err(e) => {
+          let _ = self.db.exec("ROLLBACK")
+          return Err(
+            make_denial(
+              @contracts.DenialCode::RuntimeUnavailable,
+              "LIFECYCLE_UPDATE_FAILED",
+              e,
+            ),
+          )
         }
-        Err(_) => ()
       }
-      match
+      match (bind_i(st1, 1, new_epoch), bind_t(st1, 2, session_id_hex)) {
+        (Ok(_), Ok(_)) => ()
+        _ => {
+          db_finalize(st1)
+          let _ = self.db.exec("ROLLBACK")
+          return Err(
+            make_denial(
+              @contracts.DenialCode::RuntimeUnavailable,
+              "DB_BIND_FAILED",
+              "failed to bind disconnect",
+            ),
+          )
+        }
+      }
+      let _ = db_step(st1)
+      db_finalize(st1)
+
+      let st2 = match
         self.db.prepare(
           "UPDATE freshness_leases SET active = 0 WHERE session_id_hex = ?1 AND active = 1",
         ) {
-        Ok(st) => {
-          let _ = db_bind_text(st, 1, session_id_hex)
-          let _ = db_step(st)
-          inv_leases = self.db.changes()
-          db_finalize(st)
+        Ok(s) => s
+        Err(e) => {
+          let _ = self.db.exec("ROLLBACK")
+          return Err(
+            make_denial(
+              @contracts.DenialCode::RuntimeUnavailable,
+              "LIFECYCLE_UPDATE_FAILED",
+              e,
+            ),
+          )
         }
-        Err(_) => ()
       }
-      match
+      match bind_t(st2, 1, session_id_hex) {
+        Ok(_) => ()
+        Err(e) => {
+          db_finalize(st2)
+          let _ = self.db.exec("ROLLBACK")
+          return Err(e)
+        }
+      }
+      let _ = db_step(st2)
+      inv_leases = self.db.changes()
+      db_finalize(st2)
+
+      let st3 = match
         self.db.prepare(
           "UPDATE pending_deliveries SET active = 0 WHERE (session_id_hex = ?1 OR connection_id = ?2) AND active = 1",
         ) {
-        Ok(st) => {
-          let _ = db_bind_text(st, 1, session_id_hex)
-          let _ = db_bind_text(st, 2, connection_id)
-          let _ = db_step(st)
-          cancel_deliv = self.db.changes()
-          db_finalize(st)
+        Ok(s) => s
+        Err(e) => {
+          let _ = self.db.exec("ROLLBACK")
+          return Err(
+            make_denial(
+              @contracts.DenialCode::RuntimeUnavailable,
+              "LIFECYCLE_UPDATE_FAILED",
+              e,
+            ),
+          )
         }
-        Err(_) => ()
       }
+      match (bind_t(st3, 1, session_id_hex), bind_t(st3, 2, connection_id)) {
+        (Ok(_), Ok(_)) => ()
+        _ => {
+          db_finalize(st3)
+          let _ = self.db.exec("ROLLBACK")
+          return Err(
+            make_denial(
+              @contracts.DenialCode::RuntimeUnavailable,
+              "DB_BIND_FAILED",
+              "failed to bind disconnect deliveries",
+            ),
+          )
+        }
+      }
+      let _ = db_step(st3)
+      cancel_deliv = self.db.changes()
+      db_finalize(st3)
       "lifecycle:disconnect"
     }
     Close => {
@@ -2413,62 +4151,133 @@ pub fn DreamscapeService::handle_lifecycle_event(
       now_closed = true
       out_token = ""
       let _ = self.challenges.fence_connection(connection_id)
-      match
+      let st1 = match
         self.db.prepare(
           "UPDATE sessions SET lifecycle_epoch = ?1, compaction_pending = 0, compaction_token = '', closed = 1 WHERE session_id_hex = ?2",
         ) {
-        Ok(st) => {
-          let _ = db_bind_int64(st, 1, new_epoch)
-          let _ = db_bind_text(st, 2, session_id_hex)
-          let _ = db_step(st)
-          db_finalize(st)
+        Ok(s) => s
+        Err(e) => {
+          let _ = self.db.exec("ROLLBACK")
+          return Err(
+            make_denial(
+              @contracts.DenialCode::RuntimeUnavailable,
+              "LIFECYCLE_UPDATE_FAILED",
+              e,
+            ),
+          )
         }
-        Err(_) => ()
       }
-      match
+      match (bind_i(st1, 1, new_epoch), bind_t(st1, 2, session_id_hex)) {
+        (Ok(_), Ok(_)) => ()
+        _ => {
+          db_finalize(st1)
+          let _ = self.db.exec("ROLLBACK")
+          return Err(
+            make_denial(
+              @contracts.DenialCode::RuntimeUnavailable,
+              "DB_BIND_FAILED",
+              "failed to bind close",
+            ),
+          )
+        }
+      }
+      let _ = db_step(st1)
+      db_finalize(st1)
+
+      let st2 = match
         self.db.prepare(
           "UPDATE freshness_leases SET active = 0 WHERE session_id_hex = ?1 AND active = 1",
         ) {
-        Ok(st) => {
-          let _ = db_bind_text(st, 1, session_id_hex)
-          let _ = db_step(st)
-          inv_leases = self.db.changes()
-          db_finalize(st)
+        Ok(s) => s
+        Err(e) => {
+          let _ = self.db.exec("ROLLBACK")
+          return Err(
+            make_denial(
+              @contracts.DenialCode::RuntimeUnavailable,
+              "LIFECYCLE_UPDATE_FAILED",
+              e,
+            ),
+          )
         }
-        Err(_) => ()
       }
-      match
+      match bind_t(st2, 1, session_id_hex) {
+        Ok(_) => ()
+        Err(e) => {
+          db_finalize(st2)
+          let _ = self.db.exec("ROLLBACK")
+          return Err(e)
+        }
+      }
+      let _ = db_step(st2)
+      inv_leases = self.db.changes()
+      db_finalize(st2)
+
+      let st3 = match
         self.db.prepare(
           "UPDATE pending_deliveries SET active = 0 WHERE session_id_hex = ?1 AND active = 1",
         ) {
-        Ok(st) => {
-          let _ = db_bind_text(st, 1, session_id_hex)
-          let _ = db_step(st)
-          cancel_deliv = self.db.changes()
-          db_finalize(st)
+        Ok(s) => s
+        Err(e) => {
+          let _ = self.db.exec("ROLLBACK")
+          return Err(
+            make_denial(
+              @contracts.DenialCode::RuntimeUnavailable,
+              "LIFECYCLE_UPDATE_FAILED",
+              e,
+            ),
+          )
         }
-        Err(_) => ()
       }
+      match bind_t(st3, 1, session_id_hex) {
+        Ok(_) => ()
+        Err(e) => {
+          db_finalize(st3)
+          let _ = self.db.exec("ROLLBACK")
+          return Err(e)
+        }
+      }
+      let _ = db_step(st3)
+      cancel_deliv = self.db.changes()
+      db_finalize(st3)
       "lifecycle:close"
     }
   }
   let next_ctrl = self.control_epoch + 1L
-  let _ = db_set_meta(self.db, "control_epoch", next_ctrl, "")
-  if now_utc_s > self.high_water_utc_s {
-    let _ = db_set_meta(self.db, "high_water_utc_s", now_utc_s, "")
+  match db_set_meta(self.db, "control_epoch", next_ctrl, "") {
+    Ok(_) => ()
+    Err(e) => {
+      let _ = self.db.exec("ROLLBACK")
+      return Err(e)
+    }
   }
-  let _ = self.append_audit_tx(
-    sess.tenant_id,
-    sess.workspace_id,
-    0L,
-    event_label,
-    sha256_hex(session_id_hex + ":" + new_epoch.to_string()),
-    0,
-    0L,
-    "",
-    checkpoint_digest_hex,
-    now_utc_s,
-  )
+  if now_utc_s > self.high_water_utc_s {
+    match db_set_meta(self.db, "high_water_utc_s", now_utc_s, "") {
+      Ok(_) => ()
+      Err(e) => {
+        let _ = self.db.exec("ROLLBACK")
+        return Err(e)
+      }
+    }
+  }
+  match
+    self.append_audit_tx(
+      sess.tenant_id,
+      sess.workspace_id,
+      0L,
+      event_label,
+      sha256_hex(session_id_hex + ":" + new_epoch.to_string()),
+      0,
+      0L,
+      "",
+      checkpoint_digest_hex,
+      now_utc_s,
+    ) {
+    Ok(_) => ()
+    Err(e) => {
+      let _ = self.db.exec("ROLLBACK")
+      return Err(e)
+    }
+  }
   match self.db.exec("COMMIT") {
     Ok(_) => ()
     Err(e) =>
@@ -2494,17 +4303,78 @@ pub fn DreamscapeService::handle_lifecycle_event(
 }
 
 // ============================================================================
-// Certified Cross-Model Holder Transfer & Provider Reservations (`DMT-024`)
+// Certified Cross-Model Holder Transfer & Signed Provider Reservations (`DMT-024`, `RB-05`)
 // ============================================================================
 
 ///|
+/// Extract `(signed_reservation_id, optional_signed_intent_digest)` from a signed request's
+/// `target.resource_id` and canonical `args_cbor` (`RB-05`).
+fn extract_signed_reservation_binding(
+  req : RequestBody,
+  args_cbor : Bytes,
+) -> Result[(String, String?), ServiceDenial] {
+  let args_val = match
+    cbor_decode_canonical_exact(args_cbor, MAX_SIGNED_PREIMAGE_BYTES) {
+    Ok(v) => v
+    Err(e) =>
+      return Err(
+        make_denial(@contracts.DenialCode::InvalidInput, "NONCANONICAL_ARGS", e),
+      )
+  }
+  let (args_res_id, args_intent_opt) = match args_val {
+    CArray(items) =>
+      if items.length() == 2 {
+        match (items[0], items[1]) {
+          (CText(rid), CText(intent_hex)) => (Some(rid), Some(intent_hex))
+          _ => (None, None)
+        }
+      } else if items.length() == 1 {
+        match items[0] {
+          CText(rid) => (Some(rid), None)
+          _ => (None, None)
+        }
+      } else {
+        (None, None)
+      }
+    _ => (None, None)
+  }
+  match (req.target.resource_id, args_res_id) {
+    (Some(trid), Some(arid)) =>
+      if !constant_time_eq_str(trid, arid) {
+        Err(
+          make_denial(
+            @contracts.DenialCode::AuthorizationDenied,
+            "RESERVATION_ID_MISMATCH",
+            "signed target resource_id conflicts with signed args reservation_id",
+          ),
+        )
+      } else {
+        Ok((trid, args_intent_opt))
+      }
+    (Some(trid), None) => Ok((trid, args_intent_opt))
+    (None, Some(arid)) => Ok((arid, args_intent_opt))
+    (None, None) =>
+      Err(
+        make_denial(
+          @contracts.DenialCode::AuthorizationDenied,
+          "RESERVATION_BINDING_MISSING",
+          "signed request must bind reservation_id in target or canonical args",
+        ),
+      )
+  }
+}
+
+///|
+/// Plain `INSERT` reservation creation (never `INSERT OR REPLACE`, `RB-05`).
+/// For authenticated production reservation creation bound to an active holder session,
+/// use `create_signed_provider_reservation`.
 pub fn DreamscapeService::create_provider_reservation(
   self : DreamscapeService,
   res : ProviderReservation,
 ) -> Result[Unit, ServiceDenial] {
   let stmt = match
     self.db.prepare(
-      "INSERT OR REPLACE INTO provider_reservations(reservation_id, tenant_id, workspace_id, intent_digest_hex, owner_holder_epoch, owner_cert_hex, status, cost_units, recovered_by_cert_hex) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
+      "INSERT INTO provider_reservations(reservation_id, tenant_id, workspace_id, intent_digest_hex, owner_holder_epoch, owner_cert_hex, status, cost_units, recovered_by_cert_hex) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
     ) {
     Ok(s) => s
     Err(e) =>
@@ -2516,28 +4386,215 @@ pub fn DreamscapeService::create_provider_reservation(
         ),
       )
   }
-  let _ = db_bind_text(stmt, 1, res.reservation_id)
-  let _ = db_bind_text(stmt, 2, res.tenant_id)
-  let _ = db_bind_text(stmt, 3, res.workspace_id)
-  let _ = db_bind_text(stmt, 4, res.intent_digest_hex)
-  let _ = db_bind_int64(stmt, 5, res.owner_holder_epoch)
-  let _ = db_bind_text(stmt, 6, res.owner_cert_hex)
-  let _ = db_bind_text(stmt, 7, res.status.label())
-  let _ = db_bind_int64(stmt, 8, res.cost_units)
-  let _ = db_bind_text(stmt, 9, res.recovered_by_cert_hex)
+  let binds : Array[Result[Unit, ServiceDenial]] = [
+    bind_t(stmt, 1, res.reservation_id),
+    bind_t(stmt, 2, res.tenant_id),
+    bind_t(stmt, 3, res.workspace_id),
+    bind_t(stmt, 4, res.intent_digest_hex),
+    bind_i(stmt, 5, res.owner_holder_epoch),
+    bind_t(stmt, 6, res.owner_cert_hex),
+    bind_t(stmt, 7, res.status.label()),
+    bind_i(stmt, 8, res.cost_units),
+    bind_t(stmt, 9, res.recovered_by_cert_hex),
+  ]
+  for b in binds {
+    match b {
+      Ok(_) => ()
+      Err(e) => {
+        db_finalize(stmt)
+        return Err(e)
+      }
+    }
+  }
   let rc = db_step(stmt)
   db_finalize(stmt)
   if rc != 101 {
     Err(
       make_denial(
-        @contracts.DenialCode::RuntimeUnavailable,
-        "RESERVATION_WRITE_FAILED",
-        "failed to store provider reservation",
+        @contracts.DenialCode::InvalidInput,
+        "RESERVATION_ALREADY_EXISTS",
+        "provider reservation already exists",
       ),
     )
   } else {
     Ok(())
   }
+}
+
+///|
+/// Authenticated creation of a provider signing reservation bound to an active
+/// holder session's PoP-signed request (`RB-05`).
+pub fn DreamscapeService::create_signed_provider_reservation(
+  self : DreamscapeService,
+  reservation_id : String,
+  cost_units : Int64,
+  input : RequestExecutionInput,
+) -> Result[ProviderReservation, ServiceDenial] {
+  if reservation_id.length() == 0 || cost_units <= 0L {
+    return Err(
+      make_denial(
+        @contracts.DenialCode::InvalidInput,
+        "INVALID_RESERVATION_PARAMS",
+        "reservation_id must be non-empty and cost_units positive",
+      ),
+    )
+  }
+  let staged = match self.admit_and_stage_request(input) {
+    Ok(s) => s
+    Err(e) => return Err(e)
+  }
+  let (signed_res_id, _) = match
+    extract_signed_reservation_binding(staged.request_body, staged.args_cbor) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  if !constant_time_eq_str(signed_res_id, reservation_id) {
+    return Err(
+      make_denial(
+        @contracts.DenialCode::AuthorizationDenied,
+        "RESERVATION_ID_MISMATCH",
+        "signed request reservation_id does not match requested reservation",
+      ),
+    )
+  }
+  let target_ws = match staged.request_body.target.workspace {
+    Some(w) => w
+    None =>
+      return Err(
+        make_denial(
+          @contracts.DenialCode::InvalidInput,
+          "WORKSPACE_REQUIRED",
+          "provider reservation requires concrete workspace",
+        ),
+      )
+  }
+  match self.db.exec("BEGIN IMMEDIATE") {
+    Ok(_) => ()
+    Err(e) =>
+      return Err(
+        make_denial(
+          @contracts.DenialCode::RuntimeUnavailable,
+          "TX_BEGIN_FAILED",
+          e,
+        ),
+      )
+  }
+  let cert = match self.lookup_cert(staged.cert_sha256_hex) {
+    Some(c) => c
+    None => {
+      let _ = self.db.exec("ROLLBACK")
+      return Err(
+        make_denial(
+          @contracts.DenialCode::AuthorizationDenied,
+          "CERT_UNKNOWN",
+          "certificate missing",
+        ),
+      )
+    }
+  }
+  match
+    self.verify_chain_revocation_and_freshness(
+      cert,
+      input.now_utc_s,
+      "CREDENTIAL_REVOKED",
+    ) {
+    Ok(_) => ()
+    Err(e) => {
+      let _ = self.db.exec("ROLLBACK")
+      return Err(e)
+    }
+  }
+  let ws = match self.load_workspace(staged.request_body.target.tenant, target_ws) {
+    Some(w) => w
+    None => {
+      let _ = self.db.exec("ROLLBACK")
+      return Err(
+        make_denial(
+          @contracts.DenialCode::InvalidInput,
+          "WORKSPACE_NOT_FOUND",
+          "workspace not found",
+        ),
+      )
+    }
+  }
+  if !constant_time_eq_str(ws.active_writer_cert_hex, staged.cert_sha256_hex) {
+    let _ = self.db.exec("ROLLBACK")
+    return Err(
+      make_denial(
+        @contracts.DenialCode::AuthorizationDenied,
+        "WRITER_FENCED_OR_NOT_HOLDER",
+        "only active workspace holder may create a provider reservation",
+      ),
+    )
+  }
+  let res : ProviderReservation = {
+    reservation_id,
+    tenant_id: staged.request_body.target.tenant,
+    workspace_id: target_ws,
+    intent_digest_hex: staged.intent_digest_hex,
+    owner_holder_epoch: ws.holder_epoch,
+    owner_cert_hex: staged.cert_sha256_hex,
+    status: ProviderReservationStatus::Reserved,
+    cost_units,
+    recovered_by_cert_hex: "",
+  }
+  match self.create_provider_reservation(res) {
+    Ok(_) => ()
+    Err(e) => {
+      let _ = self.db.exec("ROLLBACK")
+      return Err(e)
+    }
+  }
+  let next_ctrl = self.control_epoch + 1L
+  match db_set_meta(self.db, "control_epoch", next_ctrl, "") {
+    Ok(_) => ()
+    Err(e) => {
+      let _ = self.db.exec("ROLLBACK")
+      return Err(e)
+    }
+  }
+  if input.now_utc_s > self.high_water_utc_s {
+    match db_set_meta(self.db, "high_water_utc_s", input.now_utc_s, "") {
+      Ok(_) => ()
+      Err(e) => {
+        let _ = self.db.exec("ROLLBACK")
+        return Err(e)
+      }
+    }
+  }
+  match
+    self.append_audit_tx(
+      res.tenant_id,
+      res.workspace_id,
+      ws.holder_epoch,
+      "provider:reserve",
+      staged.intent_digest_hex,
+      0,
+      input.peer.uid,
+      staged.cert_sha256_hex,
+      sha256_hex(reservation_id),
+      input.now_utc_s,
+    ) {
+    Ok(_) => ()
+    Err(e) => {
+      let _ = self.db.exec("ROLLBACK")
+      return Err(e)
+    }
+  }
+  match self.db.exec("COMMIT") {
+    Ok(_) => ()
+    Err(e) =>
+      return Err(
+        make_denial(
+          @contracts.DenialCode::RuntimeUnavailable,
+          "TX_COMMIT_FAILED",
+          e,
+        ),
+      )
+  }
+  self.control_epoch = next_ctrl
+  let _ = self.sync_high_water(input.now_utc_s)
+  Ok(res)
 }
 
 ///|
@@ -2552,7 +4609,13 @@ pub fn DreamscapeService::load_provider_reservation(
     Ok(s) => s
     Err(_) => return None
   }
-  let _ = db_bind_text(stmt, 1, reservation_id)
+  match bind_t(stmt, 1, reservation_id) {
+    Ok(_) => ()
+    Err(_) => {
+      db_finalize(stmt)
+      return None
+    }
+  }
   let rc = db_step(stmt)
   let res = if rc == 100 {
     Some({
@@ -2575,11 +4638,6 @@ pub fn DreamscapeService::load_provider_reservation(
 
 ///|
 /// Commit a certified cross-model holder transfer (`DMT-024`, `epoch 0 -> 1`).
-/// Supports both outgoing-holder authorization (`CAP_HOLDER_TRANSFER`) and
-/// authorized Tenant/Master CA override, paired with incoming writer acceptance PoP.
-/// Atomically updates K15 head, appends `HandoffEpochTransferEvent`, replaces active holder,
-/// revokes outgoing writer cert & signing delegation, and fences outgoing writer leases
-/// while preserving active provider reservations until explicit `sign.recover`.
 pub fn DreamscapeService::commit_holder_transfer(
   self : DreamscapeService,
   transfer_env : SignedEnvelope,
@@ -2592,7 +4650,6 @@ pub fn DreamscapeService::commit_holder_transfer(
     Ok(_) => ()
     Err(e) => return Err(e)
   }
-  // Decode transfer & accept canonical CBOR
   let t_cbor = match
     cbor_decode_canonical_exact(
       transfer_env.body_bytes,
@@ -2639,7 +4696,6 @@ pub fn DreamscapeService::commit_holder_transfer(
       ),
     )
   }
-  // Verify accept binds exact transfer body SHA-256 and incoming challenge
   let transfer_body_hash = sha256_bytes(transfer_env.body_bytes)
   if !constant_time_eq_bytes(accept.transfer_body_sha256, transfer_body_hash) {
     return Err(
@@ -2659,7 +4715,6 @@ pub fn DreamscapeService::commit_holder_transfer(
       ),
     )
   }
-  // Lookup authorizing cert (either outgoing writer with CAP_HOLDER_TRANSFER or authorized Tenant/Master CA)
   let auth_hex = bytes_to_hex(transfer.authorizing_cert_sha256)
   let outgoing_hex = bytes_to_hex(transfer.outgoing_writer_cert_sha256)
   let incoming_hex = bytes_to_hex(transfer.incoming_writer_cert_sha256)
@@ -2686,7 +4741,8 @@ pub fn DreamscapeService::commit_holder_transfer(
         ),
       )
   }
-  if incoming_cert.scope.role != @contracts.CertRole::SessionLeaf {
+  if incoming_cert.scope.role != @contracts.CertRole::SessionLeaf ||
+    incoming_cert.is_approval_leaf {
     return Err(
       make_denial(
         @contracts.DenialCode::AuthorizationDenied,
@@ -2732,30 +4788,51 @@ pub fn DreamscapeService::commit_holder_transfer(
       ),
     )
   }
-  if self.is_cert_or_chain_revoked(auth_cert) ||
-    self.is_cert_or_chain_revoked(incoming_cert) {
-    return Err(
-      make_denial(
-        @contracts.DenialCode::AuthorizationDenied,
-        "TRANSFER_CERT_REVOKED",
-        "authorizing or incoming certificate is revoked",
-      ),
-    )
+  let auth_chain = match
+    self.verify_chain_revocation_and_freshness(
+      auth_cert,
+      now_utc_s,
+      "TRANSFER_CERT_REVOKED",
+    ) {
+    Ok(c) => c
+    Err(e) => return Err(e)
   }
-  // Verify authorizer role & permission: either outgoing holder with CAP_HOLDER_TRANSFER
-  // OR authorized Master/Team/Tenant CA within tenant scope
+  match
+    self.verify_chain_revocation_and_freshness(
+      incoming_cert,
+      now_utc_s,
+      "TRANSFER_CERT_REVOKED",
+    ) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  let transfer_op : OperationSpec = {
+    capability_bit: 10,
+    command_verb: "holder:transfer",
+  }
+  let has_transfer_authority = match
+    self.authorize_chain_for_target_op(
+      auth_chain,
+      ws_target,
+      transfer_op,
+      "TRANSFER_UNAUTHORIZED_SIGNER",
+    ) {
+    Ok(_) => true
+    Err(_) => false
+  }
   let is_ca_override = (
       auth_cert.scope.role == @contracts.CertRole::MasterCa ||
       auth_cert.scope.role == @contracts.CertRole::TeamCa ||
-      auth_cert.scope.role == @contracts.CertRole::TenantCa
+      auth_cert.scope.role == @contracts.CertRole::TenantCa ||
+      auth_cert.scope.role == @contracts.CertRole::CoordinatorCa
     ) &&
-    (auth_cert.scope.capability_mask & @contracts.CAP_HOLDER_TRANSFER) != 0UL &&
+    has_transfer_authority &&
     (
       auth_cert.scope.role == @contracts.CertRole::MasterCa ||
       auth_cert.scope.tenant_id == transfer.tenant
     )
   let is_outgoing_holder_auth = constant_time_eq_str(auth_hex, outgoing_hex) &&
-    (auth_cert.scope.capability_mask & @contracts.CAP_HOLDER_TRANSFER) != 0UL &&
+    has_transfer_authority &&
     target_within_cert_scope(ws_target, auth_cert.scope)
   if !is_ca_override && !is_outgoing_holder_auth {
     return Err(
@@ -2787,7 +4864,6 @@ pub fn DreamscapeService::commit_holder_transfer(
   }
   let transfer_id_hex = bytes_to_hex(transfer.transfer_id)
   let expected_head_hex = bytes_to_hex(transfer.expected_k15_head_sha256)
-  // Execute entire transfer in ONE atomic service control WAL transaction
   match self.db.exec("BEGIN IMMEDIATE") {
     Ok(_) => ()
     Err(e) =>
@@ -2799,7 +4875,6 @@ pub fn DreamscapeService::commit_holder_transfer(
         ),
       )
   }
-  // Reject replay / second commit of same transfer_id
   let dup_check = match
     self.db.prepare(
       "SELECT 1 FROM k15_transfer_events WHERE transfer_id_hex = ?1",
@@ -2816,7 +4891,14 @@ pub fn DreamscapeService::commit_holder_transfer(
       )
     }
   }
-  let _ = db_bind_text(dup_check, 1, transfer_id_hex)
+  match bind_t(dup_check, 1, transfer_id_hex) {
+    Ok(_) => ()
+    Err(e) => {
+      db_finalize(dup_check)
+      let _ = self.db.exec("ROLLBACK")
+      return Err(e)
+    }
+  }
   let dup_rc = db_step(dup_check)
   db_finalize(dup_check)
   if dup_rc == 100 {
@@ -2902,17 +4984,29 @@ pub fn DreamscapeService::commit_holder_transfer(
       )
     }
   }
-  let _ = db_bind_text(ev_stmt, 1, transfer_id_hex)
-  let _ = db_bind_text(ev_stmt, 2, transfer.tenant)
-  let _ = db_bind_text(ev_stmt, 3, transfer.workspace)
-  let _ = db_bind_int64(ev_stmt, 4, ws.holder_epoch)
-  let _ = db_bind_int64(ev_stmt, 5, next_epoch)
-  let _ = db_bind_text(ev_stmt, 6, ws.k15_head_sha256_hex)
-  let _ = db_bind_text(ev_stmt, 7, new_head_hex)
-  let _ = db_bind_text(ev_stmt, 8, outgoing_hex)
-  let _ = db_bind_text(ev_stmt, 9, incoming_hex)
-  let _ = db_bind_text(ev_stmt, 10, auth_hex)
-  let _ = db_bind_int64(ev_stmt, 11, now_utc_s)
+  let ebinds : Array[Result[Unit, ServiceDenial]] = [
+    bind_t(ev_stmt, 1, transfer_id_hex),
+    bind_t(ev_stmt, 2, transfer.tenant),
+    bind_t(ev_stmt, 3, transfer.workspace),
+    bind_i(ev_stmt, 4, ws.holder_epoch),
+    bind_i(ev_stmt, 5, next_epoch),
+    bind_t(ev_stmt, 6, ws.k15_head_sha256_hex),
+    bind_t(ev_stmt, 7, new_head_hex),
+    bind_t(ev_stmt, 8, outgoing_hex),
+    bind_t(ev_stmt, 9, incoming_hex),
+    bind_t(ev_stmt, 10, auth_hex),
+    bind_i(ev_stmt, 11, now_utc_s),
+  ]
+  for b in ebinds {
+    match b {
+      Ok(_) => ()
+      Err(e) => {
+        db_finalize(ev_stmt)
+        let _ = self.db.exec("ROLLBACK")
+        return Err(e)
+      }
+    }
+  }
   let ev_rc = db_step(ev_stmt)
   db_finalize(ev_stmt)
   if ev_rc != 101 {
@@ -2925,7 +5019,7 @@ pub fn DreamscapeService::commit_holder_transfer(
       ),
     )
   }
-  // 2. Replace active holder, advance holder_epoch, update K15 head, revoke old signing delegation
+  // 2. Replace active holder, advance holder_epoch, update K15 head
   let ws_stmt = match
     self.db.prepare(
       "UPDATE workspaces SET active_holder_id = ?1, holder_epoch = ?2, k15_head_sha256_hex = ?3, active_writer_cert_hex = ?4, active_writer_spki_hex = ?5, signing_delegation_active = 1, generation = generation + 1 WHERE tenant_id = ?6 AND workspace_id = ?7",
@@ -2942,13 +5036,25 @@ pub fn DreamscapeService::commit_holder_transfer(
       )
     }
   }
-  let _ = db_bind_text(ws_stmt, 1, incoming_holder_id)
-  let _ = db_bind_int64(ws_stmt, 2, next_epoch)
-  let _ = db_bind_text(ws_stmt, 3, new_head_hex)
-  let _ = db_bind_text(ws_stmt, 4, incoming_hex)
-  let _ = db_bind_text(ws_stmt, 5, incoming_spki_hex)
-  let _ = db_bind_text(ws_stmt, 6, transfer.tenant)
-  let _ = db_bind_text(ws_stmt, 7, transfer.workspace)
+  let wbinds : Array[Result[Unit, ServiceDenial]] = [
+    bind_t(ws_stmt, 1, incoming_holder_id),
+    bind_i(ws_stmt, 2, next_epoch),
+    bind_t(ws_stmt, 3, new_head_hex),
+    bind_t(ws_stmt, 4, incoming_hex),
+    bind_t(ws_stmt, 5, incoming_spki_hex),
+    bind_t(ws_stmt, 6, transfer.tenant),
+    bind_t(ws_stmt, 7, transfer.workspace),
+  ]
+  for b in wbinds {
+    match b {
+      Ok(_) => ()
+      Err(e) => {
+        db_finalize(ws_stmt)
+        let _ = self.db.exec("ROLLBACK")
+        return Err(e)
+      }
+    }
+  }
   let ws_rc = db_step(ws_stmt)
   db_finalize(ws_stmt)
   if ws_rc != 101 {
@@ -2961,8 +5067,7 @@ pub fn DreamscapeService::commit_holder_transfer(
       ),
     )
   }
-  // 3. Revoke outgoing writer certificate + fence ONLY outgoing writer's leases
-  //    (independent reader seat leaves keep their read leaves unaffected!)
+  // 3. Revoke outgoing writer cert & session + fence outgoing & pre-epoch incoming leases
   let next_rev_epoch = self.revocation_epoch + 1L
   let next_ctrl_epoch = self.control_epoch + 1L
   match self.lookup_cert(outgoing_hex) {
@@ -2971,7 +5076,7 @@ pub fn DreamscapeService::commit_holder_transfer(
       let _ = self.insert_revocation_entry_tx(
         REVOKE_KIND_CERT,
         out_ski_hex,
-        4, // superseded by holder transfer
+        4,
         next_rev_epoch,
       )
       if out_cert.session_id_hex.length() > 0 {
@@ -2990,47 +5095,105 @@ pub fn DreamscapeService::commit_holder_transfer(
       "UPDATE freshness_leases SET active = 0 WHERE tenant_id = ?1 AND workspace_id = ?2 AND cert_sha256_hex = ?3",
     ) {
     Ok(st) => {
-      let _ = db_bind_text(st, 1, transfer.tenant)
-      let _ = db_bind_text(st, 2, transfer.workspace)
-      let _ = db_bind_text(st, 3, outgoing_hex)
-      let _ = db_step(st)
-      db_finalize(st)
+      match
+        (
+          bind_t(st, 1, transfer.tenant),
+          bind_t(st, 2, transfer.workspace),
+          bind_t(st, 3, outgoing_hex),
+        ) {
+        (Ok(_), Ok(_), Ok(_)) => {
+          let _ = db_step(st)
+          db_finalize(st)
+        }
+        _ => {
+          db_finalize(st)
+          let _ = self.db.exec("ROLLBACK")
+          return Err(
+            make_denial(
+              @contracts.DenialCode::RuntimeUnavailable,
+              "DB_BIND_FAILED",
+              "failed to fence outgoing leases",
+            ),
+          )
+        }
+      }
     }
     Err(_) => ()
   }
-  // Also fence any pre-existing leases held by incoming writer from prior epochs so fresh recall is mandatory!
   match
     self.db.prepare(
       "UPDATE freshness_leases SET active = 0 WHERE tenant_id = ?1 AND workspace_id = ?2 AND cert_sha256_hex = ?3 AND holder_epoch < ?4",
     ) {
     Ok(st) => {
-      let _ = db_bind_text(st, 1, transfer.tenant)
-      let _ = db_bind_text(st, 2, transfer.workspace)
-      let _ = db_bind_text(st, 3, incoming_hex)
-      let _ = db_bind_int64(st, 4, next_epoch)
-      let _ = db_step(st)
-      db_finalize(st)
+      match
+        (
+          bind_t(st, 1, transfer.tenant),
+          bind_t(st, 2, transfer.workspace),
+          bind_t(st, 3, incoming_hex),
+          bind_i(st, 4, next_epoch),
+        ) {
+        (Ok(_), Ok(_), Ok(_), Ok(_)) => {
+          let _ = db_step(st)
+          db_finalize(st)
+        }
+        _ => {
+          db_finalize(st)
+          let _ = self.db.exec("ROLLBACK")
+          return Err(
+            make_denial(
+              @contracts.DenialCode::RuntimeUnavailable,
+              "DB_BIND_FAILED",
+              "failed to fence pre-epoch incoming leases",
+            ),
+          )
+        }
+      }
     }
     Err(_) => ()
   }
-  // Note: Provider reservations remain Status=Reserved (charged) until explicit `sign.recover`!
-  let _ = db_set_meta(self.db, "revocation_epoch", next_rev_epoch, "")
-  let _ = db_set_meta(self.db, "control_epoch", next_ctrl_epoch, "")
-  if now_utc_s > self.high_water_utc_s {
-    let _ = db_set_meta(self.db, "high_water_utc_s", now_utc_s, "")
+  // Provider reservations remain Status=Reserved (charged) until explicit signed `sign:recover`!
+  match db_set_meta(self.db, "revocation_epoch", next_rev_epoch, "") {
+    Ok(_) => ()
+    Err(e) => {
+      let _ = self.db.exec("ROLLBACK")
+      return Err(e)
+    }
   }
-  let _ = self.append_audit_tx(
-    transfer.tenant,
-    transfer.workspace,
-    next_epoch,
-    "holder:transfer",
-    bytes_to_hex(transfer_body_hash),
-    0,
-    auth_cert.bound_uid,
-    auth_hex,
-    new_head_hex,
-    now_utc_s,
-  )
+  match db_set_meta(self.db, "control_epoch", next_ctrl_epoch, "") {
+    Ok(_) => ()
+    Err(e) => {
+      let _ = self.db.exec("ROLLBACK")
+      return Err(e)
+    }
+  }
+  if now_utc_s > self.high_water_utc_s {
+    match db_set_meta(self.db, "high_water_utc_s", now_utc_s, "") {
+      Ok(_) => ()
+      Err(e) => {
+        let _ = self.db.exec("ROLLBACK")
+        return Err(e)
+      }
+    }
+  }
+  match
+    self.append_audit_tx(
+      transfer.tenant,
+      transfer.workspace,
+      next_epoch,
+      "holder:transfer",
+      bytes_to_hex(transfer_body_hash),
+      0,
+      auth_cert.bound_uid,
+      auth_hex,
+      new_head_hex,
+      now_utc_s,
+    ) {
+    Ok(_) => ()
+    Err(e) => {
+      let _ = self.db.exec("ROLLBACK")
+      return Err(e)
+    }
+  }
   match self.db.exec("COMMIT") {
     Ok(_) => ()
     Err(e) =>
@@ -3061,10 +5224,13 @@ pub fn DreamscapeService::commit_holder_transfer(
 }
 
 ///|
-/// Reconcile / recover a retained provider reservation after holder transfer (`DMT-024` Scenario 2).
-/// Requires incoming holder to be the active writer at the current holder epoch,
-/// hold `CAP_PROVIDER_RECOVER` (`sign:recover` provider policy), AND present a
-/// fresh recall lease issued AT the current holder epoch!
+/// Reconcile / recover a retained provider reservation after holder transfer (`DMT-024`, `RB-05`).
+/// Security invariants:
+/// - Extracts `reservation_id` (and optional `intent_digest_hex`) from the SIGNED request
+///   (`target.resource_id` / canonical `args_cbor`) and rejects if it does not match `reservation_id`
+///   or the stored reservation's `intent_digest_hex`!
+/// - Performs reservation lookup, status verification, and `UPDATE ... WHERE status = 'reserved'`
+///   with `changes() == 1` STRICTLY INSIDE `BEGIN IMMEDIATE`!
 pub fn DreamscapeService::recover_provider_reservation(
   self : DreamscapeService,
   reservation_id : String,
@@ -3083,39 +5249,24 @@ pub fn DreamscapeService::recover_provider_reservation(
       ),
     )
   }
-  let res = match self.load_provider_reservation(reservation_id) {
-    Some(r) => r
-    None =>
-      return Err(
-        make_denial(
-          @contracts.DenialCode::InvalidInput,
-          "RESERVATION_NOT_FOUND",
-          "provider reservation not found",
-        ),
-      )
+  // RB-05: Bind reservation_id & optional intent_digest_hex from signed request!
+  let (signed_res_id, signed_intent_opt) = match
+    extract_signed_reservation_binding(staged.request_body, staged.args_cbor) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  if !constant_time_eq_str(signed_res_id, reservation_id) {
+    return Err(
+      make_denial(
+        @contracts.DenialCode::AuthorizationDenied,
+        "RESERVATION_ID_MISMATCH",
+        "signed sign:recover request is bound to a different reservation_id",
+      ),
+    )
   }
   let target_ws = match staged.request_body.target.workspace {
     Some(w) => w
     None => ""
-  }
-  if res.tenant_id != staged.request_body.target.tenant ||
-    res.workspace_id != target_ws {
-    return Err(
-      make_denial(
-        @contracts.DenialCode::AuthorizationDenied,
-        "RESERVATION_SCOPE_MISMATCH",
-        "provider reservation belongs to a different tenant or workspace",
-      ),
-    )
-  }
-  if res.status != ProviderReservationStatus::Reserved {
-    return Err(
-      make_denial(
-        @contracts.DenialCode::InvalidInput,
-        "RESERVATION_NOT_PENDING",
-        "provider reservation already resolved",
-      ),
-    )
   }
   match self.db.exec("BEGIN IMMEDIATE") {
     Ok(_) => ()
@@ -3127,6 +5278,44 @@ pub fn DreamscapeService::recover_provider_reservation(
           e,
         ),
       )
+  }
+  let res = match self.load_provider_reservation(reservation_id) {
+    Some(r) => r
+    None => {
+      let _ = self.db.exec("ROLLBACK")
+      return Err(
+        make_denial(
+          @contracts.DenialCode::InvalidInput,
+          "RESERVATION_NOT_FOUND",
+          "provider reservation not found",
+        ),
+      )
+    }
+  }
+  if res.tenant_id != staged.request_body.target.tenant ||
+    res.workspace_id != target_ws {
+    let _ = self.db.exec("ROLLBACK")
+    return Err(
+      make_denial(
+        @contracts.DenialCode::AuthorizationDenied,
+        "RESERVATION_SCOPE_MISMATCH",
+        "provider reservation belongs to a different tenant or workspace",
+      ),
+    )
+  }
+  match signed_intent_opt {
+    Some(sig_intent) =>
+      if !constant_time_eq_str(sig_intent, res.intent_digest_hex) {
+        let _ = self.db.exec("ROLLBACK")
+        return Err(
+          make_denial(
+            @contracts.DenialCode::AuthorizationDenied,
+            "RESERVATION_INTENT_MISMATCH",
+            "signed sign:recover intent_digest_hex does not match stored reservation",
+          ),
+        )
+      }
+    None => ()
   }
   let ws = match self.load_workspace(res.tenant_id, res.workspace_id) {
     Some(w) => w
@@ -3151,9 +5340,10 @@ pub fn DreamscapeService::recover_provider_reservation(
       ),
     )
   }
+  // RB-05: Atomic guarded UPDATE inside BEGIN IMMEDIATE with changes() == 1!
   let stmt = match
     self.db.prepare(
-      "UPDATE provider_reservations SET status = 'reconciled', recovered_by_cert_hex = ?1 WHERE reservation_id = ?2",
+      "UPDATE provider_reservations SET status = 'reconciled', recovered_by_cert_hex = ?1 WHERE reservation_id = ?2 AND status = 'reserved'",
     ) {
     Ok(s) => s
     Err(e) => {
@@ -3167,9 +5357,26 @@ pub fn DreamscapeService::recover_provider_reservation(
       )
     }
   }
-  let _ = db_bind_text(stmt, 1, staged.cert_sha256_hex)
-  let _ = db_bind_text(stmt, 2, reservation_id)
+  match
+    (
+      bind_t(stmt, 1, staged.cert_sha256_hex),
+      bind_t(stmt, 2, reservation_id),
+    ) {
+    (Ok(_), Ok(_)) => ()
+    _ => {
+      db_finalize(stmt)
+      let _ = self.db.exec("ROLLBACK")
+      return Err(
+        make_denial(
+          @contracts.DenialCode::RuntimeUnavailable,
+          "DB_BIND_FAILED",
+          "failed to bind reservation recovery",
+        ),
+      )
+    }
+  }
   let rc = db_step(stmt)
+  let updated = self.db.changes()
   db_finalize(stmt)
   if rc != 101 {
     let _ = self.db.exec("ROLLBACK")
@@ -3181,23 +5388,52 @@ pub fn DreamscapeService::recover_provider_reservation(
       ),
     )
   }
-  let next_ctrl = self.control_epoch + 1L
-  let _ = db_set_meta(self.db, "control_epoch", next_ctrl, "")
-  if input.now_utc_s > self.high_water_utc_s {
-    let _ = db_set_meta(self.db, "high_water_utc_s", input.now_utc_s, "")
+  if updated != 1 {
+    let _ = self.db.exec("ROLLBACK")
+    return Err(
+      make_denial(
+        @contracts.DenialCode::InvalidInput,
+        "RESERVATION_NOT_PENDING",
+        "provider reservation already resolved or not reserved",
+      ),
+    )
   }
-  let _ = self.append_audit_tx(
-    res.tenant_id,
-    res.workspace_id,
-    ws.holder_epoch,
-    "sign:recover",
-    staged.intent_digest_hex,
-    0,
-    input.peer.uid,
-    staged.cert_sha256_hex,
-    sha256_hex(reservation_id),
-    input.now_utc_s,
-  )
+  let next_ctrl = self.control_epoch + 1L
+  match db_set_meta(self.db, "control_epoch", next_ctrl, "") {
+    Ok(_) => ()
+    Err(e) => {
+      let _ = self.db.exec("ROLLBACK")
+      return Err(e)
+    }
+  }
+  if input.now_utc_s > self.high_water_utc_s {
+    match db_set_meta(self.db, "high_water_utc_s", input.now_utc_s, "") {
+      Ok(_) => ()
+      Err(e) => {
+        let _ = self.db.exec("ROLLBACK")
+        return Err(e)
+      }
+    }
+  }
+  match
+    self.append_audit_tx(
+      res.tenant_id,
+      res.workspace_id,
+      ws.holder_epoch,
+      "sign:recover",
+      staged.intent_digest_hex,
+      0,
+      input.peer.uid,
+      staged.cert_sha256_hex,
+      sha256_hex(reservation_id),
+      input.now_utc_s,
+    ) {
+    Ok(_) => ()
+    Err(e) => {
+      let _ = self.db.exec("ROLLBACK")
+      return Err(e)
+    }
+  }
   match self.db.exec("COMMIT") {
     Ok(_) => ()
     Err(e) =>
@@ -3217,7 +5453,8 @@ pub fn DreamscapeService::recover_provider_reservation(
 }
 
 // ============================================================================
-// Core Admission, Owner Approval Verification, Publication Guard & Retry (`DMT-007/008/009/014/018`)
+// Core Admission, Owner Approval Verification, Publication Guard & Retry
+// (`DMT-007/008/009/014/018`, `RB-04`, `RB-11`, `RB-12`, `RB-13`)
 // ============================================================================
 
 ///|
@@ -3255,6 +5492,113 @@ fn compute_intent_digest_hex(
   sb.write_char('|')
   sb.write_string(bytes_to_hex(args_sha256))
   sha256_hex(sb.to_string())
+}
+
+///|
+/// Verify an approval leaf's identity, tenant/namespace confinement (`RB-11`),
+/// per-rule `plan:approve` authority (`RB-04`), validity window, revocation &
+/// issuer freshness (`RB-10`, `RB-12`).
+fn DreamscapeService::verify_approver_cert_live(
+  self : DreamscapeService,
+  appr : ApprovalBody,
+  target : ConcreteTarget,
+  now_utc_s : Int64,
+) -> Result[EnrolledCert, ServiceDenial] {
+  let appr_cert_hex = bytes_to_hex(appr.approval_cert_der_sha256)
+  let appr_cert = match self.lookup_cert(appr_cert_hex) {
+    Some(c) => c
+    None =>
+      return Err(
+        make_denial(
+          @contracts.DenialCode::AuthorizationDenied,
+          "APPROVAL_CERT_UNKNOWN",
+          "approval leaf certificate not enrolled",
+        ),
+      )
+  }
+  if !appr_cert.is_approval_leaf {
+    return Err(
+      make_denial(
+        @contracts.DenialCode::AuthorizationDenied,
+        "APPROVAL_CERT_UNAUTHORIZED",
+        "certificate lacks approval leaf EKU",
+      ),
+    )
+  }
+  let now_utc_ms = now_utc_s * 1000L
+  if now_utc_ms < appr_cert.scope.not_before_ms ||
+    now_utc_ms >= appr_cert.scope.not_after_ms {
+    return Err(
+      make_denial(
+        @contracts.DenialCode::AuthorizationDenied,
+        "APPROVAL_CERT_EXPIRED",
+        "approval leaf certificate expired",
+      ),
+    )
+  }
+  let appr_chain = match
+    self.verify_chain_revocation_and_freshness(
+      appr_cert,
+      now_utc_s,
+      "APPROVAL_CERT_REVOKED",
+    ) {
+    Ok(c) => c
+    Err(e) => return Err(e)
+  }
+  // RB-11: Strictly confine approver leaf to target's tenant & namespace!
+  if !target_within_cert_scope(target, appr_cert.scope) {
+    return Err(
+      make_denial(
+        @contracts.DenialCode::AuthorizationDenied,
+        "APPROVER_SCOPE_DENIED",
+        "approval leaf tenant or namespace does not cover target",
+      ),
+    )
+  }
+  let approve_op : OperationSpec = {
+    capability_bit: 18,
+    command_verb: "plan:approve",
+  }
+  match
+    self.authorize_chain_for_target_op(
+      appr_chain,
+      target,
+      approve_op,
+      "APPROVER_SCOPE_DENIED",
+    ) {
+    Ok(_) => ()
+    Err(e) =>
+      if e.error_code == "CAPABILITY_DENIED" {
+        return Err(
+          make_denial(
+            @contracts.DenialCode::AuthorizationDenied,
+            "APPROVAL_CERT_UNAUTHORIZED",
+            "approval leaf lacks plan:approve for target",
+          ),
+        )
+      } else {
+        return Err(e)
+      }
+  }
+  if now_utc_s > appr.expires_utc_s {
+    return Err(
+      make_denial(
+        @contracts.DenialCode::AuthorizationDenied,
+        "APPROVAL_EXPIRED",
+        "owner approval expired",
+      ),
+    )
+  }
+  if appr.expires_utc_s - now_utc_s > MAX_APPROVAL_TTL_S {
+    return Err(
+      make_denial(
+        @contracts.DenialCode::AuthorizationDenied,
+        "APPROVAL_TTL_EXCEEDS_MAX",
+        "owner approval exceeds 5-minute maximum lifetime",
+      ),
+    )
+  }
+  Ok(appr_cert)
 }
 
 ///|
@@ -3310,70 +5654,15 @@ fn DreamscapeService::verify_owner_approval_live(
       ),
     )
   }
-  let appr_cert_hex = bytes_to_hex(appr.approval_cert_der_sha256)
-  let appr_cert = match self.lookup_cert(appr_cert_hex) {
-    Some(c) => c
-    None =>
-      return Err(
-        make_denial(
-          @contracts.DenialCode::AuthorizationDenied,
-          "APPROVAL_CERT_UNKNOWN",
-          "approval leaf certificate not enrolled",
-        ),
-      )
-  }
-  if !appr_cert.is_approval_leaf ||
-    (appr_cert.scope.capability_mask & CAP_PLAN_APPROVE) == 0UL {
-    return Err(
-      make_denial(
-        @contracts.DenialCode::AuthorizationDenied,
-        "APPROVAL_CERT_UNAUTHORIZED",
-        "certificate lacks approval leaf EKU or plan:approve",
-      ),
-    )
-  }
-  let now_utc_ms = now_utc_s * 1000L
-  if now_utc_ms < appr_cert.scope.not_before_ms ||
-    now_utc_ms >= appr_cert.scope.not_after_ms {
-    return Err(
-      make_denial(
-        @contracts.DenialCode::AuthorizationDenied,
-        "APPROVAL_CERT_EXPIRED",
-        "approval leaf certificate expired",
-      ),
-    )
-  }
-  if self.is_cert_or_chain_revoked(appr_cert) {
-    return Err(
-      make_denial(
-        @contracts.DenialCode::AuthorizationDenied,
-        "APPROVAL_CERT_REVOKED",
-        "approval leaf or issuer chain revoked",
-      ),
-    )
+  let appr_cert = match
+    self.verify_approver_cert_live(appr, req.target, now_utc_s) {
+    Ok(c) => c
+    Err(e) => return Err(e)
   }
   match
     verify_signed_envelope(DOMAIN_APPROVAL_V1, approval_env, appr_cert.public_key) {
     Ok(_) => ()
     Err(e) => return Err(e)
-  }
-  if now_utc_s > appr.expires_utc_s {
-    return Err(
-      make_denial(
-        @contracts.DenialCode::AuthorizationDenied,
-        "APPROVAL_EXPIRED",
-        "owner approval expired",
-      ),
-    )
-  }
-  if appr.expires_utc_s - now_utc_s > MAX_APPROVAL_TTL_S {
-    return Err(
-      make_denial(
-        @contracts.DenialCode::AuthorizationDenied,
-        "APPROVAL_TTL_EXCEEDS_MAX",
-        "owner approval exceeds 5-minute maximum lifetime",
-      ),
-    )
   }
   if !constant_time_eq_bytes(appr.session_cert_der_sha256, req.cert_der_sha256) {
     return Err(
@@ -3415,7 +5704,6 @@ fn DreamscapeService::verify_owner_approval_live(
       ),
     )
   }
-  // Check whether approval_id has already been consumed (by another request or a completed request)
   let appr_id_hex = bytes_to_hex(appr.approval_id)
   let req_id_hex = bytes_to_hex(req.request_id)
   let cstmt = match
@@ -3432,7 +5720,13 @@ fn DreamscapeService::verify_owner_approval_live(
         ),
       )
   }
-  let _ = db_bind_text(cstmt, 1, appr_id_hex)
+  match bind_t(cstmt, 1, appr_id_hex) {
+    Ok(_) => ()
+    Err(e) => {
+      db_finalize(cstmt)
+      return Err(e)
+    }
+  }
   let crc = db_step(cstmt)
   let consumed_by_req = if crc == 100 { db_col_text(cstmt, 0) } else { "" }
   db_finalize(cstmt)
@@ -3449,14 +5743,13 @@ fn DreamscapeService::verify_owner_approval_live(
 }
 
 ///|
-/// Phase 1: Full admission validation (availability -> canonical input ->
-/// peer/launch/PoP/scope/revocation/holder/approval -> quota -> freshness lease)
-/// producing a `StagedPublication` with ZERO target state mutation (`DMT-007`, `DMT-018`).
+/// Phase 1: Full admission validation producing a `StagedPublication` with ZERO
+/// target state mutation (`DMT-007`, `DMT-018`, `RB-04`, `RB-10`, `RB-11`).
 pub fn DreamscapeService::admit_and_stage_request(
   self : DreamscapeService,
   input : RequestExecutionInput,
 ) -> Result[StagedPublication, ServiceDenial] {
-  // Precedence 1: Authority availability (exit 1)
+  // Precedence 1: Global authority availability (rollback / clock high-water -> exit 1)
   match self.check_authority_available(input.now_utc_s) {
     Ok(_) => ()
     Err(e) => return Err(e)
@@ -3495,7 +5788,6 @@ pub fn DreamscapeService::admit_and_stage_request(
     None => "*"
   }
   let cert_hex = bytes_to_hex(req.cert_der_sha256)
-  // Helper to emit redacted audit denial without mutating target state
   let deny = fn(d : ServiceDenial) -> Result[StagedPublication, ServiceDenial] {
     self.record_denial_audit(
       req.target.tenant,
@@ -3510,7 +5802,8 @@ pub fn DreamscapeService::admit_and_stage_request(
     Err(d)
   }
 
-  // Precedence 3: Authentication, Peer, Launch, PoP, Challenge, Scope, Revocation, Holder, Approval (exit 3)
+  // Precedence 3: Authentication, Peer, Launch, PoP, Challenge, Per-Rule Scope/Cap,
+  // Fail-Closed Revocation + Per-Issuer Freshness, Holder, Approval (exit 3 / exit 1 if stale)
   if !constant_time_eq_bytes(req.instance_id, self.instance_id) {
     return deny(
       make_denial(
@@ -3531,7 +5824,7 @@ pub fn DreamscapeService::admit_and_stage_request(
         ),
       )
   }
-  if cert.scope.role != @contracts.CertRole::SessionLeaf {
+  if cert.scope.role != @contracts.CertRole::SessionLeaf || cert.is_approval_leaf {
     return deny(
       make_denial(
         @contracts.DenialCode::AuthorizationDenied,
@@ -3578,7 +5871,7 @@ pub fn DreamscapeService::admit_and_stage_request(
       ),
     )
   }
-  // Strict Ed25519 PoP verification BEFORE challenge consumption
+  // Strict Ed25519 PoP verification (via `@pki.ed25519_verify_strict`, rejecting small-order A & R!)
   match
     verify_signed_envelope(DOMAIN_REQUEST_V1, input.envelope, cert.public_key) {
     Ok(_) => ()
@@ -3603,36 +5896,26 @@ pub fn DreamscapeService::admit_and_stage_request(
       ),
     )
   }
-  let cap_bit_mask = match validate_operation_spec(req.operation) {
-    Ok(m) => m
+  // Fail-closed chain revocation + per-issuer revocation freshness (`RB-10`, `RB-11`)
+  let cert_chain = match
+    self.verify_chain_revocation_and_freshness(
+      cert,
+      input.now_utc_s,
+      "CREDENTIAL_REVOKED",
+    ) {
+    Ok(c) => c
     Err(e) => return deny(e)
   }
-  if (cert.scope.capability_mask & cap_bit_mask) == 0UL {
-    return deny(
-      make_denial(
-        @contracts.DenialCode::AuthorizationDenied,
-        "CAPABILITY_DENIED",
-        "certificate lacks required capability bit",
-      ),
-    )
-  }
-  if !target_within_cert_scope(req.target, cert.scope) {
-    return deny(
-      make_denial(
-        @contracts.DenialCode::AuthorizationDenied,
-        "SCOPE_DENIED",
-        "concrete target lies outside certificate namespace",
-      ),
-    )
-  }
-  if self.is_cert_or_chain_revoked(cert) {
-    return deny(
-      make_denial(
-        @contracts.DenialCode::AuthorizationDenied,
-        "CREDENTIAL_REVOKED",
-        "session certificate, session, or issuer CA is revoked",
-      ),
-    )
+  // Per-rule concrete capability & scope check (`RB-04`)
+  match
+    self.authorize_chain_for_target_op(
+      cert_chain,
+      req.target,
+      req.operation,
+      "SCOPE_DENIED",
+    ) {
+    Ok(_) => ()
+    Err(e) => return deny(e)
   }
   let sess = match self.load_session(cert.session_id_hex) {
     Some(s) => s
@@ -3680,7 +5963,6 @@ pub fn DreamscapeService::admit_and_stage_request(
         ),
       )
   }
-  // Active holder check for writer / seat-issuance operations (`DMT-024`)
   if operation_requires_active_holder(req.operation) {
     if !constant_time_eq_str(ws.active_writer_cert_hex, cert_hex) {
       return deny(
@@ -3702,9 +5984,6 @@ pub fn DreamscapeService::admit_and_stage_request(
       )
     }
   }
-  // Check durable retry intent for (tenant, request_id) BEFORE approval/quota/lease
-  // consumption so retries of already-committed or interrupted mutations resolve
-  // directly against durable intent/receipt state (`DMT-008`).
   let intent_digest_hex = compute_intent_digest_hex(
     input.peer.uid,
     cert_hex,
@@ -3720,7 +5999,13 @@ pub fn DreamscapeService::admit_and_stage_request(
       "SELECT intent_digest_hex, status FROM mutation_intents WHERE intent_key = ?1",
     ) {
     Ok(st) => {
-      let _ = db_bind_text(st, 1, intent_key)
+      match bind_t(st, 1, intent_key) {
+        Ok(_) => ()
+        Err(e) => {
+          db_finalize(st)
+          return deny(e)
+        }
+      }
       if db_step(st) == 100 {
         let prev_dig = db_col_text(st, 0)
         let prev_st = db_col_text(st, 1)
@@ -3745,7 +6030,7 @@ pub fn DreamscapeService::admit_and_stage_request(
     existing_intent_status == "pending_effect" ||
     existing_intent_status == "uncertain"
 
-  // Exact owner approval validation (`DMT-009`)
+  // Exact owner approval validation (`DMT-009`, `RB-11`)
   let mut verified_approval : ApprovalBody? = None
   let mut verified_approval_hash = ""
   if operation_requires_owner_approval(req.operation) &&
@@ -3793,7 +6078,6 @@ pub fn DreamscapeService::admit_and_stage_request(
     )
   }
   // Precedence 5: Leaf-bound freshness lease check (exit 5)
-  // Note: If auth (exit 3) failed above, we already returned exit 3 (DMT-018 precedence rule!).
   if operation_requires_fresh_lease(req.operation) &&
     !is_terminal_or_pending_retry {
     let lid_bytes = match req.lease_id {
@@ -3862,9 +6146,16 @@ pub fn DreamscapeService::admit_and_stage_request(
 
 ///|
 /// Phase 2: Acquire the exclusive service publication guard (`BEGIN IMMEDIATE`),
-/// RE-VALIDATE live revocation, live holder epoch, live session lifecycle, live
-/// lease, live plan & revision, single-use approval consumption, and durable
-/// mutation retry intent, then publish atomically (`DMT-008`, `DMT-009`, `DMT-014`, `DMT-024`).
+/// RE-VALIDATE EVERY live security invariant INSIDE the transaction (`RB-12`, `DMT-014`, `DMT-024`):
+/// - requester cert validity, non-revocation & issuer freshness
+/// - request expiry against live `now_utc_s`
+/// - session non-closed & workspace active holder
+/// - durable mutation retry reconciliation (`DMT-008`)
+/// - approver cert validity, non-revocation, tenant scope & approval expiry (`RB-11`, `RB-12`)
+/// - live reviewed plan, live target revision & atomic single-use approval consumption (`DMT-009`)
+/// - live byte & inode quota ceilings (`RB-12`)
+/// - live freshness lease (`DMT-016`, `DMT-017`)
+/// - verb-routed effect (`RB-13`: read-only verbs NEVER mutate `generation`/`target_revision_hex`/`effect_count`!)
 pub fn DreamscapeService::commit_staged_publication(
   self : DreamscapeService,
   staged : StagedPublication,
@@ -3884,7 +6175,6 @@ pub fn DreamscapeService::commit_staged_publication(
   let req_id_hex = bytes_to_hex(req.request_id)
   let intent_key = req.target.tenant + ":" + req_id_hex
 
-  // Enter exclusive publication guard (same guard acquired by revocation & holder transfer!)
   match self.db.exec("BEGIN IMMEDIATE") {
     Ok(_) => ()
     Err(e) =>
@@ -3911,7 +6201,7 @@ pub fn DreamscapeService::commit_staged_publication(
     Err(d)
   }
 
-  // 1. Re-read live cert & revocation state INSIDE publication guard (`DMT-014`)
+  // 1. Re-read live requester cert, validity, revocation & issuer freshness INSIDE guard (`DMT-014`, `RB-12`)
   let cert = match self.lookup_cert(staged.cert_sha256_hex) {
     Some(c) => c
     None =>
@@ -3923,16 +6213,36 @@ pub fn DreamscapeService::commit_staged_publication(
         ),
       )
   }
-  if self.is_cert_or_chain_revoked(cert) {
+  let now_utc_ms = now_utc_s * 1000L
+  if now_utc_ms < cert.scope.not_before_ms ||
+    now_utc_ms >= cert.scope.not_after_ms {
     return abort_deny(
       make_denial(
         @contracts.DenialCode::AuthorizationDenied,
-        "REVOKED_AT_PUBLICATION_BOUNDARY",
-        "credential or issuer chain revoked before publication boundary",
+        "CERT_EXPIRED_AT_PUBLISH",
+        "session certificate expired before publication boundary",
       ),
     )
   }
-  // 2. Re-read live session & workspace state INSIDE publication guard (`DMT-017`, `DMT-024`)
+  if now_utc_s > req.expires_utc_s {
+    return abort_deny(
+      make_denial(
+        @contracts.DenialCode::AuthorizationDenied,
+        "REQUEST_EXPIRED_AT_PUBLISH",
+        "signed request expired before publication boundary",
+      ),
+    )
+  }
+  match
+    self.verify_chain_revocation_and_freshness(
+      cert,
+      now_utc_s,
+      "REVOKED_AT_PUBLICATION_BOUNDARY",
+    ) {
+    Ok(_) => ()
+    Err(e) => return abort_deny(e)
+  }
+  // 2. Re-read live session & workspace state INSIDE guard (`DMT-017`, `DMT-024`)
   let sess = match self.load_session(cert.session_id_hex) {
     Some(s) => s
     None =>
@@ -3990,7 +6300,13 @@ pub fn DreamscapeService::commit_staged_publication(
         ),
       )
   }
-  let _ = db_bind_text(lookup_stmt, 1, intent_key)
+  match bind_t(lookup_stmt, 1, intent_key) {
+    Ok(_) => ()
+    Err(e) => {
+      db_finalize(lookup_stmt)
+      return abort_deny(e)
+    }
+  }
   let has_existing = db_step(lookup_stmt) == 100
   let existing_digest = if has_existing { db_col_text(lookup_stmt, 0) } else { "" }
   let existing_status = if has_existing { db_col_text(lookup_stmt, 1) } else { "" }
@@ -4004,7 +6320,6 @@ pub fn DreamscapeService::commit_staged_publication(
   db_finalize(lookup_stmt)
 
   if has_existing {
-    // Reject changed intent for the same request_id!
     if !constant_time_eq_str(existing_digest, staged.intent_digest_hex) {
       return abort_deny(
         make_denial(
@@ -4046,7 +6361,6 @@ pub fn DreamscapeService::commit_staged_publication(
       )
     }
     if existing_status == "pending_effect" {
-      // Reconcile against committed_effects durable evidence table!
       let ev_check = match
         self.db.prepare(
           "SELECT generation FROM committed_effects WHERE effect_digest_hex = ?1 AND request_id_hex = ?2",
@@ -4061,13 +6375,27 @@ pub fn DreamscapeService::commit_staged_publication(
             ),
           )
       }
-      let _ = db_bind_text(ev_check, 1, existing_eff_dig)
-      let _ = db_bind_text(ev_check, 2, req_id_hex)
+      match
+        (
+          bind_t(ev_check, 1, existing_eff_dig),
+          bind_t(ev_check, 2, req_id_hex),
+        ) {
+        (Ok(_), Ok(_)) => ()
+        _ => {
+          db_finalize(ev_check)
+          return abort_deny(
+            make_denial(
+              @contracts.DenialCode::RuntimeUnavailable,
+              "DB_BIND_FAILED",
+              "failed to bind reconcile query",
+            ),
+          )
+        }
+      }
       let found_ev = db_step(ev_check) == 100
       let found_gen = if found_ev { db_col_int64(ev_check, 0) } else { 0L }
       db_finalize(ev_check)
       if found_ev {
-        // Durable evidence confirms effect ALREADY landed -> finalize receipt without re-executing!
         let rcpt = match
           self.append_audit_tx(
             req.target.tenant,
@@ -4089,18 +6417,47 @@ pub fn DreamscapeService::commit_staged_publication(
             "UPDATE mutation_intents SET status = 'committed', committed_generation = ?1, receipt_id = ?2 WHERE intent_key = ?3",
           ) {
           Ok(up) => {
-            let _ = db_bind_int64(up, 1, found_gen)
-            let _ = db_bind_text(up, 2, rcpt.receipt_id)
-            let _ = db_bind_text(up, 3, intent_key)
-            let _ = db_step(up)
-            db_finalize(up)
+            match
+              (
+                bind_i(up, 1, found_gen),
+                bind_t(up, 2, rcpt.receipt_id),
+                bind_t(up, 3, intent_key),
+              ) {
+              (Ok(_), Ok(_), Ok(_)) => {
+                let _ = db_step(up)
+                db_finalize(up)
+              }
+              _ => {
+                db_finalize(up)
+                return abort_deny(
+                  make_denial(
+                    @contracts.DenialCode::RuntimeUnavailable,
+                    "DB_BIND_FAILED",
+                    "failed to finalize reconciled intent",
+                  ),
+                )
+              }
+            }
           }
-          Err(_) => ()
+          Err(e) =>
+            return abort_deny(
+              make_denial(
+                @contracts.DenialCode::RuntimeUnavailable,
+                "INTENT_FINALIZE_FAILED",
+                e,
+              ),
+            )
         }
         let next_ctrl = self.control_epoch + 1L
-        let _ = db_set_meta(self.db, "control_epoch", next_ctrl, "")
+        match db_set_meta(self.db, "control_epoch", next_ctrl, "") {
+          Ok(_) => ()
+          Err(e) => return abort_deny(e)
+        }
         if now_utc_s > self.high_water_utc_s {
-          let _ = db_set_meta(self.db, "high_water_utc_s", now_utc_s, "")
+          match db_set_meta(self.db, "high_water_utc_s", now_utc_s, "") {
+            Ok(_) => ()
+            Err(e) => return abort_deny(e)
+          }
         }
         let _ = self.db.exec("COMMIT")
         self.control_epoch = next_ctrl
@@ -4109,17 +6466,30 @@ pub fn DreamscapeService::commit_staged_publication(
           MutationOutcome::ReplayedFromReceipt(rcpt, existing_eff_dig, found_gen),
         )
       } else {
-        // Evidence CANNOT establish outcome -> mark Uncertain and REFUSE automatic replay!
         match
           self.db.prepare(
             "UPDATE mutation_intents SET status = 'uncertain' WHERE intent_key = ?1",
           ) {
           Ok(up) => {
-            let _ = db_bind_text(up, 1, intent_key)
-            let _ = db_step(up)
-            db_finalize(up)
+            match bind_t(up, 1, intent_key) {
+              Ok(_) => {
+                let _ = db_step(up)
+                db_finalize(up)
+              }
+              Err(e) => {
+                db_finalize(up)
+                return abort_deny(e)
+              }
+            }
           }
-          Err(_) => ()
+          Err(e) =>
+            return abort_deny(
+              make_denial(
+                @contracts.DenialCode::RuntimeUnavailable,
+                "INTENT_UPDATE_FAILED",
+                e,
+              ),
+            )
         }
         let _ = self.db.exec("COMMIT")
         return Err(
@@ -4131,11 +6501,30 @@ pub fn DreamscapeService::commit_staged_publication(
         )
       }
     }
-    // existing_status == "prepared": effect never entered irreversible boundary;
-    // safe to continue from prepared intent without double execution.
   }
 
-  // 4. Re-validate live lease inside publication guard
+  // 4. Re-validate live byte & inode quota ceilings INSIDE publication guard (`RB-12`)
+  if staged.requested_bytes < 0L || staged.requested_inodes < 0L {
+    return abort_deny(
+      make_denial(
+        @contracts.DenialCode::InvalidInput,
+        "NEGATIVE_QUOTA_REQUEST",
+        "negative resource request at publication boundary",
+      ),
+    )
+  }
+  if ws.used_bytes + staged.requested_bytes > cert.scope.limits.max_bytes ||
+    ws.used_inodes + staged.requested_inodes > cert.scope.limits.max_inodes {
+    return abort_deny(
+      make_denial(
+        @contracts.DenialCode::QuotaExceeded,
+        "QUOTA_EXCEEDED_AT_PUBLISH",
+        "tenant or session byte/inode ceiling exceeded at publication boundary",
+      ),
+    )
+  }
+
+  // 5. Re-validate live lease inside publication guard
   let mut active_lease_hex = ""
   if operation_requires_fresh_lease(req.operation) {
     let lid_bytes = match req.lease_id {
@@ -4175,7 +6564,7 @@ pub fn DreamscapeService::commit_staged_publication(
         self.revocation_epoch,
         ws.holder_epoch,
         operation_requires_active_holder(req.operation),
-        now_utc_s * 1000L,
+        now_utc_ms,
         now_mono_ms,
         staged.turn_cost,
         staged.token_cost,
@@ -4185,10 +6574,111 @@ pub fn DreamscapeService::commit_staged_publication(
     }
   }
 
-  // 5. Re-validate live plan & target revision and atomically consume single-use approval (`DMT-009`)
+  // 6. RB-13: Strictly route non-mutating / read-only verbs so they NEVER
+  // increment workspace `generation`, `effect_count`, or `target_revision_hex`!
+  if operation_is_read_only(req.operation) || !operation_is_mutating(req.operation) {
+    if active_lease_hex.length() > 0 &&
+      (staged.turn_cost > 0 || staged.token_cost > 0L) {
+      match
+        self.db.prepare(
+          "UPDATE freshness_leases SET used_turns = used_turns + ?1, used_tokens = used_tokens + ?2 WHERE lease_id_hex = ?3",
+        ) {
+        Ok(ls) => {
+          match
+            (
+              bind_i(ls, 1, staged.turn_cost.to_int64()),
+              bind_i(ls, 2, staged.token_cost),
+              bind_t(ls, 3, active_lease_hex),
+            ) {
+            (Ok(_), Ok(_), Ok(_)) => {
+              let _ = db_step(ls)
+              db_finalize(ls)
+            }
+            _ => {
+              db_finalize(ls)
+              return abort_deny(
+                make_denial(
+                  @contracts.DenialCode::RuntimeUnavailable,
+                  "DB_BIND_FAILED",
+                  "failed to update read lease counters",
+                ),
+              )
+            }
+          }
+        }
+        Err(e) =>
+          return abort_deny(
+            make_denial(
+              @contracts.DenialCode::RuntimeUnavailable,
+              "LEASE_UPDATE_FAILED",
+              e,
+            ),
+          )
+      }
+    }
+    let read_digest = sha256_hex(
+      "dreamscape.read.v1|" +
+      req.target.tenant +
+      "|" +
+      target_ws +
+      "|" +
+      req_id_hex +
+      "|" +
+      staged.intent_digest_hex,
+    )
+    let rcpt = match
+      self.append_audit_tx(
+        req.target.tenant,
+        target_ws,
+        ws.holder_epoch,
+        req.operation.command_verb,
+        staged.intent_digest_hex,
+        0,
+        staged.peer.uid,
+        staged.cert_sha256_hex,
+        read_digest,
+        now_utc_s,
+      ) {
+      Ok(r) => r
+      Err(e) => return abort_deny(e)
+    }
+    let next_ctrl = self.control_epoch + 1L
+    match db_set_meta(self.db, "control_epoch", next_ctrl, "") {
+      Ok(_) => ()
+      Err(e) => return abort_deny(e)
+    }
+    if now_utc_s > self.high_water_utc_s {
+      match db_set_meta(self.db, "high_water_utc_s", now_utc_s, "") {
+        Ok(_) => ()
+        Err(e) => return abort_deny(e)
+      }
+    }
+    match self.db.exec("COMMIT") {
+      Ok(_) => ()
+      Err(e) =>
+        return Err(
+          make_denial(
+            @contracts.DenialCode::RuntimeUnavailable,
+            "TX_COMMIT_FAILED",
+            e,
+          ),
+        )
+    }
+    self.control_epoch = next_ctrl
+    let _ = self.sync_high_water(now_utc_s)
+    return Ok(MutationOutcome::Executed(rcpt, read_digest, ws.generation))
+  }
+
+  // 7. Re-validate approver cert (validity, revocation, tenant scope), approval expiry,
+  // live plan & target revision, and atomically consume single-use approval (`DMT-009`, `RB-11`, `RB-12`)!
   let mut appr_id_hex = ""
   match staged.approval_body {
     Some(appr) => {
+      // RB-12: Re-check approver cert validity, non-revocation, issuer freshness, scope & approval expiry!
+      match self.verify_approver_cert_live(appr, req.target, now_utc_s) {
+        Ok(_) => ()
+        Err(e) => return abort_deny(e)
+      }
       if !constant_time_eq_str(
         bytes_to_hex(appr.reviewed_plan_sha256),
         ws.live_plan_hex,
@@ -4214,7 +6704,6 @@ pub fn DreamscapeService::commit_staged_publication(
         )
       }
       appr_id_hex = bytes_to_hex(appr.approval_id)
-      // Single-use atomic consumption via PRIMARY KEY uniqueness!
       if !has_existing {
         let ins_appr = match
           self.db.prepare(
@@ -4230,13 +6719,24 @@ pub fn DreamscapeService::commit_staged_publication(
               ),
             )
         }
-        let _ = db_bind_text(ins_appr, 1, appr_id_hex)
-        let _ = db_bind_text(ins_appr, 2, req.target.tenant)
-        let _ = db_bind_text(ins_appr, 3, req_id_hex)
-        let _ = db_bind_text(ins_appr, 4, staged.approval_sha256_hex)
-        let _ = db_bind_text(ins_appr, 5, ws.live_plan_hex)
-        let _ = db_bind_text(ins_appr, 6, ws.target_revision_hex)
-        let _ = db_bind_int64(ins_appr, 7, now_utc_s)
+        let abinds : Array[Result[Unit, ServiceDenial]] = [
+          bind_t(ins_appr, 1, appr_id_hex),
+          bind_t(ins_appr, 2, req.target.tenant),
+          bind_t(ins_appr, 3, req_id_hex),
+          bind_t(ins_appr, 4, staged.approval_sha256_hex),
+          bind_t(ins_appr, 5, ws.live_plan_hex),
+          bind_t(ins_appr, 6, ws.target_revision_hex),
+          bind_i(ins_appr, 7, now_utc_s),
+        ]
+        for b in abinds {
+          match b {
+            Ok(_) => ()
+            Err(e) => {
+              db_finalize(ins_appr)
+              return abort_deny(e)
+            }
+          }
+        }
         let arc = db_step(ins_appr)
         db_finalize(ins_appr)
         if arc != 101 {
@@ -4292,30 +6792,23 @@ pub fn DreamscapeService::commit_staged_publication(
   // Write Boundary 2: Persist intent as `prepared` and simulate crash BEFORE effect runs
   match fault {
     FailAfterIntentBeforeEffect => {
-      let istmt = match
-        self.db.prepare(
-          "INSERT OR REPLACE INTO mutation_intents(intent_key, tenant_id, workspace_id, request_id_hex, intent_digest_hex, status, expected_generation, committed_generation, effect_digest_hex, receipt_id, approval_id_hex) VALUES (?1,?2,?3,?4,?5,'prepared',?6,0,?7,'',?8)",
+      match
+        self.write_intent_tx(
+          intent_key,
+          req.target.tenant,
+          target_ws,
+          req_id_hex,
+          staged.intent_digest_hex,
+          "prepared",
+          next_gen,
+          0L,
+          effect_digest_hex,
+          "",
+          appr_id_hex,
         ) {
-        Ok(s) => s
-        Err(e) =>
-          return abort_deny(
-            make_denial(
-              @contracts.DenialCode::RuntimeUnavailable,
-              "INTENT_WRITE_FAILED",
-              e,
-            ),
-          )
+        Ok(_) => ()
+        Err(e) => return abort_deny(e)
       }
-      let _ = db_bind_text(istmt, 1, intent_key)
-      let _ = db_bind_text(istmt, 2, req.target.tenant)
-      let _ = db_bind_text(istmt, 3, target_ws)
-      let _ = db_bind_text(istmt, 4, req_id_hex)
-      let _ = db_bind_text(istmt, 5, staged.intent_digest_hex)
-      let _ = db_bind_int64(istmt, 6, next_gen)
-      let _ = db_bind_text(istmt, 7, effect_digest_hex)
-      let _ = db_bind_text(istmt, 8, appr_id_hex)
-      let _ = db_step(istmt)
-      db_finalize(istmt)
       let _ = self.db.exec("COMMIT")
       return Err(
         make_denial(
@@ -4331,47 +6824,40 @@ pub fn DreamscapeService::commit_staged_publication(
   // Write Boundary 3A & 3B: Effect entered (`pending_effect`), crash before receipt committed
   match fault {
     FailAfterEffectBeforeReceiptWithEvidence => {
-      // Persist pending_effect + apply workspace effect + record committed_effects evidence,
-      // then crash BEFORE finalizing mutation_intents='committed' and audit receipt!
-      let istmt = match
-        self.db.prepare(
-          "INSERT OR REPLACE INTO mutation_intents(intent_key, tenant_id, workspace_id, request_id_hex, intent_digest_hex, status, expected_generation, committed_generation, effect_digest_hex, receipt_id, approval_id_hex) VALUES (?1,?2,?3,?4,?5,'pending_effect',?6,0,?7,'',?8)",
+      match
+        self.write_intent_tx(
+          intent_key,
+          req.target.tenant,
+          target_ws,
+          req_id_hex,
+          staged.intent_digest_hex,
+          "pending_effect",
+          next_gen,
+          0L,
+          effect_digest_hex,
+          "",
+          appr_id_hex,
         ) {
-        Ok(s) => s
-        Err(e) =>
-          return abort_deny(
-            make_denial(
-              @contracts.DenialCode::RuntimeUnavailable,
-              "INTENT_WRITE_FAILED",
-              e,
-            ),
-          )
+        Ok(_) => ()
+        Err(e) => return abort_deny(e)
       }
-      let _ = db_bind_text(istmt, 1, intent_key)
-      let _ = db_bind_text(istmt, 2, req.target.tenant)
-      let _ = db_bind_text(istmt, 3, target_ws)
-      let _ = db_bind_text(istmt, 4, req_id_hex)
-      let _ = db_bind_text(istmt, 5, staged.intent_digest_hex)
-      let _ = db_bind_int64(istmt, 6, next_gen)
-      let _ = db_bind_text(istmt, 7, effect_digest_hex)
-      let _ = db_bind_text(istmt, 8, appr_id_hex)
-      let _ = db_step(istmt)
-      db_finalize(istmt)
-
-      // Apply workspace effect exactly ONCE
-      let _ = self.apply_workspace_effect_tx(
-        req.target.tenant,
-        target_ws,
-        next_gen,
-        effect_digest_hex,
-        req_id_hex,
-        staged.requested_bytes,
-        staged.requested_inodes,
-        active_lease_hex,
-        staged.turn_cost,
-        staged.token_cost,
-        true,
-      )
+      match
+        self.apply_workspace_effect_tx(
+          req.target.tenant,
+          target_ws,
+          next_gen,
+          effect_digest_hex,
+          req_id_hex,
+          staged.requested_bytes,
+          staged.requested_inodes,
+          active_lease_hex,
+          staged.turn_cost,
+          staged.token_cost,
+          true,
+        ) {
+        Ok(_) => ()
+        Err(e) => return abort_deny(e)
+      }
       let _ = self.db.exec("COMMIT")
       return Err(
         make_denial(
@@ -4382,31 +6868,23 @@ pub fn DreamscapeService::commit_staged_publication(
       )
     }
     FailAfterEffectBeforeReceiptNoEvidence => {
-      // Persist pending_effect WITHOUT durable confirmation evidence -> restart MUST report OUTCOME_UNCERTAIN!
-      let istmt = match
-        self.db.prepare(
-          "INSERT OR REPLACE INTO mutation_intents(intent_key, tenant_id, workspace_id, request_id_hex, intent_digest_hex, status, expected_generation, committed_generation, effect_digest_hex, receipt_id, approval_id_hex) VALUES (?1,?2,?3,?4,?5,'pending_effect',?6,0,?7,'',?8)",
+      match
+        self.write_intent_tx(
+          intent_key,
+          req.target.tenant,
+          target_ws,
+          req_id_hex,
+          staged.intent_digest_hex,
+          "pending_effect",
+          next_gen,
+          0L,
+          effect_digest_hex,
+          "",
+          appr_id_hex,
         ) {
-        Ok(s) => s
-        Err(e) =>
-          return abort_deny(
-            make_denial(
-              @contracts.DenialCode::RuntimeUnavailable,
-              "INTENT_WRITE_FAILED",
-              e,
-            ),
-          )
+        Ok(_) => ()
+        Err(e) => return abort_deny(e)
       }
-      let _ = db_bind_text(istmt, 1, intent_key)
-      let _ = db_bind_text(istmt, 2, req.target.tenant)
-      let _ = db_bind_text(istmt, 3, target_ws)
-      let _ = db_bind_text(istmt, 4, req_id_hex)
-      let _ = db_bind_text(istmt, 5, staged.intent_digest_hex)
-      let _ = db_bind_int64(istmt, 6, next_gen)
-      let _ = db_bind_text(istmt, 7, effect_digest_hex)
-      let _ = db_bind_text(istmt, 8, appr_id_hex)
-      let _ = db_step(istmt)
-      db_finalize(istmt)
       let _ = self.db.exec("COMMIT")
       return Err(
         make_denial(
@@ -4419,7 +6897,7 @@ pub fn DreamscapeService::commit_staged_publication(
     _ => ()
   }
 
-  // Normal durable commit: apply workspace effect + committed_effects + audit receipt + mutation_intents='committed'
+  // Normal durable commit for mutating verb
   match
     self.apply_workspace_effect_tx(
       req.target.tenant,
@@ -4453,44 +6931,33 @@ pub fn DreamscapeService::commit_staged_publication(
     Ok(r) => r
     Err(e) => return abort_deny(e)
   }
-  let fin_stmt = match
-    self.db.prepare(
-      "INSERT OR REPLACE INTO mutation_intents(intent_key, tenant_id, workspace_id, request_id_hex, intent_digest_hex, status, expected_generation, committed_generation, effect_digest_hex, receipt_id, approval_id_hex) VALUES (?1,?2,?3,?4,?5,'committed',?6,?6,?7,?8,?9)",
+  match
+    self.write_intent_tx(
+      intent_key,
+      req.target.tenant,
+      target_ws,
+      req_id_hex,
+      staged.intent_digest_hex,
+      "committed",
+      next_gen,
+      next_gen,
+      effect_digest_hex,
+      rcpt.receipt_id,
+      appr_id_hex,
     ) {
-    Ok(s) => s
-    Err(e) =>
-      return abort_deny(
-        make_denial(
-          @contracts.DenialCode::RuntimeUnavailable,
-          "INTENT_FINALIZE_FAILED",
-          e,
-        ),
-      )
-  }
-  let _ = db_bind_text(fin_stmt, 1, intent_key)
-  let _ = db_bind_text(fin_stmt, 2, req.target.tenant)
-  let _ = db_bind_text(fin_stmt, 3, target_ws)
-  let _ = db_bind_text(fin_stmt, 4, req_id_hex)
-  let _ = db_bind_text(fin_stmt, 5, staged.intent_digest_hex)
-  let _ = db_bind_int64(fin_stmt, 6, next_gen)
-  let _ = db_bind_text(fin_stmt, 7, effect_digest_hex)
-  let _ = db_bind_text(fin_stmt, 8, rcpt.receipt_id)
-  let _ = db_bind_text(fin_stmt, 9, appr_id_hex)
-  let frc = db_step(fin_stmt)
-  db_finalize(fin_stmt)
-  if frc != 101 {
-    return abort_deny(
-      make_denial(
-        @contracts.DenialCode::RuntimeUnavailable,
-        "INTENT_FINALIZE_WRITE_FAILED",
-        "failed to persist committed intent receipt",
-      ),
-    )
+    Ok(_) => ()
+    Err(e) => return abort_deny(e)
   }
   let next_ctrl = self.control_epoch + 1L
-  let _ = db_set_meta(self.db, "control_epoch", next_ctrl, "")
+  match db_set_meta(self.db, "control_epoch", next_ctrl, "") {
+    Ok(_) => ()
+    Err(e) => return abort_deny(e)
+  }
   if now_utc_s > self.high_water_utc_s {
-    let _ = db_set_meta(self.db, "high_water_utc_s", now_utc_s, "")
+    match db_set_meta(self.db, "high_water_utc_s", now_utc_s, "") {
+      Ok(_) => ()
+      Err(e) => return abort_deny(e)
+    }
   }
   match self.db.exec("COMMIT") {
     Ok(_) => ()
@@ -4505,7 +6972,6 @@ pub fn DreamscapeService::commit_staged_publication(
   }
   self.control_epoch = next_ctrl
   let _ = self.sync_high_water(now_utc_s)
-  // Write Boundary 4: Crash AFTER receipt committed (wire reply dropped) -> retry returns ReplayedFromReceipt!
   match fault {
     FailAfterReceiptCommit =>
       Err(
@@ -4516,6 +6982,72 @@ pub fn DreamscapeService::commit_staged_publication(
         ),
       )
     _ => Ok(MutationOutcome::Executed(rcpt, effect_digest_hex, next_gen))
+  }
+}
+
+///|
+fn DreamscapeService::write_intent_tx(
+  self : DreamscapeService,
+  intent_key : String,
+  tenant_id : String,
+  workspace_id : String,
+  req_id_hex : String,
+  intent_digest_hex : String,
+  status : String,
+  expected_gen : Int64,
+  committed_gen : Int64,
+  effect_digest_hex : String,
+  receipt_id : String,
+  approval_id_hex : String,
+) -> Result[Unit, ServiceDenial] {
+  let stmt = match
+    self.db.prepare(
+      "INSERT OR REPLACE INTO mutation_intents(intent_key, tenant_id, workspace_id, request_id_hex, intent_digest_hex, status, expected_generation, committed_generation, effect_digest_hex, receipt_id, approval_id_hex) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
+    ) {
+    Ok(s) => s
+    Err(e) =>
+      return Err(
+        make_denial(
+          @contracts.DenialCode::RuntimeUnavailable,
+          "INTENT_WRITE_FAILED",
+          e,
+        ),
+      )
+  }
+  let binds : Array[Result[Unit, ServiceDenial]] = [
+    bind_t(stmt, 1, intent_key),
+    bind_t(stmt, 2, tenant_id),
+    bind_t(stmt, 3, workspace_id),
+    bind_t(stmt, 4, req_id_hex),
+    bind_t(stmt, 5, intent_digest_hex),
+    bind_t(stmt, 6, status),
+    bind_i(stmt, 7, expected_gen),
+    bind_i(stmt, 8, committed_gen),
+    bind_t(stmt, 9, effect_digest_hex),
+    bind_t(stmt, 10, receipt_id),
+    bind_t(stmt, 11, approval_id_hex),
+  ]
+  for b in binds {
+    match b {
+      Ok(_) => ()
+      Err(e) => {
+        db_finalize(stmt)
+        return Err(e)
+      }
+    }
+  }
+  let rc = db_step(stmt)
+  db_finalize(stmt)
+  if rc != 101 {
+    Err(
+      make_denial(
+        @contracts.DenialCode::RuntimeUnavailable,
+        "INTENT_FINALIZE_WRITE_FAILED",
+        "failed to persist mutation intent",
+      ),
+    )
+  } else {
+    Ok(())
   }
 }
 
@@ -4548,12 +7080,23 @@ fn DreamscapeService::apply_workspace_effect_tx(
         ),
       )
   }
-  let _ = db_bind_int64(ws_up, 1, next_gen)
-  let _ = db_bind_text(ws_up, 2, effect_digest_hex)
-  let _ = db_bind_int64(ws_up, 3, delta_bytes)
-  let _ = db_bind_int64(ws_up, 4, delta_inodes)
-  let _ = db_bind_text(ws_up, 5, tenant_id)
-  let _ = db_bind_text(ws_up, 6, workspace_id)
+  let wbinds : Array[Result[Unit, ServiceDenial]] = [
+    bind_i(ws_up, 1, next_gen),
+    bind_t(ws_up, 2, effect_digest_hex),
+    bind_i(ws_up, 3, delta_bytes),
+    bind_i(ws_up, 4, delta_inodes),
+    bind_t(ws_up, 5, tenant_id),
+    bind_t(ws_up, 6, workspace_id),
+  ]
+  for b in wbinds {
+    match b {
+      Ok(_) => ()
+      Err(e) => {
+        db_finalize(ws_up)
+        return Err(e)
+      }
+    }
+  }
   let rc = db_step(ws_up)
   db_finalize(ws_up)
   if rc != 101 {
@@ -4566,35 +7109,91 @@ fn DreamscapeService::apply_workspace_effect_tx(
     )
   }
   if lease_id_hex.length() > 0 && (turn_cost > 0 || token_cost > 0L) {
-    match
+    let ls = match
       self.db.prepare(
         "UPDATE freshness_leases SET used_turns = used_turns + ?1, used_tokens = used_tokens + ?2 WHERE lease_id_hex = ?3",
       ) {
-      Ok(ls) => {
-        let _ = db_bind_int64(ls, 1, turn_cost.to_int64())
-        let _ = db_bind_int64(ls, 2, token_cost)
-        let _ = db_bind_text(ls, 3, lease_id_hex)
-        let _ = db_step(ls)
+      Ok(s) => s
+      Err(e) =>
+        return Err(
+          make_denial(
+            @contracts.DenialCode::RuntimeUnavailable,
+            "LEASE_UPDATE_FAILED",
+            e,
+          ),
+        )
+    }
+    match
+      (
+        bind_i(ls, 1, turn_cost.to_int64()),
+        bind_i(ls, 2, token_cost),
+        bind_t(ls, 3, lease_id_hex),
+      ) {
+      (Ok(_), Ok(_), Ok(_)) => ()
+      _ => {
         db_finalize(ls)
+        return Err(
+          make_denial(
+            @contracts.DenialCode::RuntimeUnavailable,
+            "DB_BIND_FAILED",
+            "failed to update lease usage",
+          ),
+        )
       }
-      Err(_) => ()
+    }
+    let lrc = db_step(ls)
+    db_finalize(ls)
+    if lrc != 101 {
+      return Err(
+        make_denial(
+          @contracts.DenialCode::RuntimeUnavailable,
+          "LEASE_UPDATE_FAILED",
+          "failed to persist lease usage",
+        ),
+      )
     }
   }
   if record_effect_evidence {
-    match
+    let es = match
       self.db.prepare(
         "INSERT OR IGNORE INTO committed_effects(effect_digest_hex, tenant_id, workspace_id, generation, request_id_hex) VALUES (?1,?2,?3,?4,?5)",
       ) {
-      Ok(es) => {
-        let _ = db_bind_text(es, 1, effect_digest_hex)
-        let _ = db_bind_text(es, 2, tenant_id)
-        let _ = db_bind_text(es, 3, workspace_id)
-        let _ = db_bind_int64(es, 4, next_gen)
-        let _ = db_bind_text(es, 5, req_id_hex)
-        let _ = db_step(es)
-        db_finalize(es)
+      Ok(s) => s
+      Err(e) =>
+        return Err(
+          make_denial(
+            @contracts.DenialCode::RuntimeUnavailable,
+            "EVIDENCE_INSERT_FAILED",
+            e,
+          ),
+        )
+    }
+    let ebinds : Array[Result[Unit, ServiceDenial]] = [
+      bind_t(es, 1, effect_digest_hex),
+      bind_t(es, 2, tenant_id),
+      bind_t(es, 3, workspace_id),
+      bind_i(es, 4, next_gen),
+      bind_t(es, 5, req_id_hex),
+    ]
+    for b in ebinds {
+      match b {
+        Ok(_) => ()
+        Err(e) => {
+          db_finalize(es)
+          return Err(e)
+        }
       }
-      Err(_) => ()
+    }
+    let erc = db_step(es)
+    db_finalize(es)
+    if erc != 101 {
+      return Err(
+        make_denial(
+          @contracts.DenialCode::RuntimeUnavailable,
+          "EVIDENCE_WRITE_FAILED",
+          "failed to persist committed effect evidence",
+        ),
+      )
     }
   }
   Ok(())
@@ -4639,7 +7238,6 @@ pub fn DreamscapeService::dispatch_wire_request_frame(
     Ok(e) => e
     Err(d) => return conn.encode_error_frame(Some(req_frame.request_id), d)
   }
-  // Ensure wire frame request_id matches signed body request_id!
   let body_cbor = match
     cbor_decode_canonical_exact(env.body_bytes, MAX_SIGNED_PREIMAGE_BYTES) {
     Ok(v) => v
@@ -4700,4 +7298,247 @@ pub fn DreamscapeService::dispatch_wire_request_frame(
     }
     Err(d) => conn.encode_error_frame(Some(req_frame.request_id), d)
   }
+}
+
+// ============================================================================
+// Isolated Daemon Unix-Socket Serve Entry Points (`RB-01`, `DMT-031`)
+// ============================================================================
+
+///|
+/// Step 1 of isolated daemon Unix-socket serving (`RB-01`, `DMT-031`):
+/// Authenticate OS peer via kernel `SO_PEERCRED`, read bounded `WireHello`,
+/// negotiate `v1`/`v2` & max frame, register a single-use profile-bound challenge,
+/// and write `WireHelloOk` (or redacted `WireErrorFrame` on failure).
+pub fn DreamscapeService::negotiate_unix_connection(
+  self : DreamscapeService,
+  client_fd : Int,
+  io_timeout_ms : Int,
+  now_utc_s : Int64,
+  now_mono_ms : Int64,
+  server_max_frame? : Int = @contracts.MAX_WIRE_FRAME_BYTES,
+) -> Result[WireConnection, ServiceDenial] {
+  let peer = match unix_peercred(client_fd) {
+    Ok(p) => p
+    Err(e) =>
+      return Err(
+        make_denial(
+          @contracts.DenialCode::AuthorizationDenied,
+          "PEERCRED_UNAVAILABLE",
+          e,
+        ),
+      )
+  }
+  let rand_conn = match os_random_bytes(16) {
+    Ok(b) => b
+    Err(e) =>
+      return Err(
+        make_denial(
+          @contracts.DenialCode::RuntimeUnavailable,
+          "ENTROPY_UNAVAILABLE",
+          e,
+        ),
+      )
+  }
+  let conn_id = "unix:" + bytes_to_hex(rand_conn)
+  let conn = WireConnection::new(conn_id, peer, server_max_frame)
+
+  let hello_payload = match
+    socket_recv_frame(client_fd, conn.server_max_frame, io_timeout_ms) {
+    Ok(p) => p
+    Err(d) => return Err(d)
+  }
+  let hello_framed = match encode_wire_frame(hello_payload, conn.server_max_frame) {
+    Ok(f) => f
+    Err(d) => return Err(d)
+  }
+  let challenge_bytes = match os_random_bytes(32) {
+    Ok(b) => b
+    Err(e) =>
+      return Err(
+        make_denial(
+          @contracts.DenialCode::RuntimeUnavailable,
+          "ENTROPY_UNAVAILABLE",
+          e,
+        ),
+      )
+  }
+  let hello_ok_framed = match
+    conn.negotiate_hello_frame(hello_framed, challenge_bytes, self.boot_id) {
+    Ok(ok_f) => ok_f
+    Err(d) => {
+      match conn.encode_error_frame(None, d) {
+        Ok(ef) =>
+          match decode_wire_frame(ef, conn.server_max_frame) {
+            Ok(ep) => {
+              let _ = socket_send_frame(client_fd, ep, conn.server_max_frame)
+            }
+            Err(_) => ()
+          }
+        Err(_) => ()
+      }
+      return Err(d)
+    }
+  }
+  match
+    self.challenges.register_bound(
+      challenge_bytes,
+      peer,
+      self.instance_id,
+      self.boot_id,
+      conn_id,
+      conn.negotiated_profile,
+      now_utc_s,
+      now_mono_ms,
+      MAX_CHALLENGE_TTL_S,
+    ) {
+    Ok(_) => ()
+    Err(d) => return Err(d)
+  }
+  let hello_ok_payload = match
+    decode_wire_frame(hello_ok_framed, conn.negotiated_max_frame) {
+    Ok(p) => p
+    Err(d) => {
+      let _ = self.challenges.fence_connection(conn_id)
+      return Err(d)
+    }
+  }
+  match socket_send_frame(client_fd, hello_ok_payload, conn.negotiated_max_frame) {
+    Ok(_) => Ok(conn)
+    Err(d) => {
+      let _ = self.challenges.fence_connection(conn_id)
+      Err(d)
+    }
+  }
+}
+
+///|
+/// Step 2 of isolated daemon Unix-socket serving (`RB-01`, `DMT-031`):
+/// Receive one bounded negotiated command frame on `client_fd`, dispatch via
+/// `dispatch_wire_request_frame`, write the version-matched reply, and fence
+/// connection challenges on completion.
+pub fn DreamscapeService::dispatch_unix_command(
+  self : DreamscapeService,
+  client_fd : Int,
+  conn : WireConnection,
+  io_timeout_ms : Int,
+  launch_id : String,
+  now_utc_s : Int64,
+  now_mono_ms : Int64,
+) -> Result[PeerCredentials, ServiceDenial] {
+  let cmd_payload = match
+    socket_recv_frame(client_fd, conn.negotiated_max_frame, io_timeout_ms) {
+    Ok(p) => p
+    Err(d) => {
+      let _ = self.challenges.fence_connection(conn.connection_id)
+      return Err(d)
+    }
+  }
+  let cmd_framed = match encode_wire_frame(cmd_payload, conn.negotiated_max_frame) {
+    Ok(f) => f
+    Err(d) => {
+      let _ = self.challenges.fence_connection(conn.connection_id)
+      return Err(d)
+    }
+  }
+  let reply_framed = match
+    self.dispatch_wire_request_frame(
+      conn,
+      cmd_framed,
+      launch_id,
+      None,
+      now_utc_s,
+      now_mono_ms,
+    ) {
+    Ok(rf) => rf
+    Err(d) => {
+      let _ = self.challenges.fence_connection(conn.connection_id)
+      return Err(d)
+    }
+  }
+  let reply_payload = match
+    decode_wire_frame(reply_framed, conn.negotiated_max_frame) {
+    Ok(p) => p
+    Err(d) => {
+      let _ = self.challenges.fence_connection(conn.connection_id)
+      return Err(d)
+    }
+  }
+  let send_res = socket_send_frame(
+    client_fd,
+    reply_payload,
+    conn.negotiated_max_frame,
+  )
+  let _ = self.challenges.fence_connection(conn.connection_id)
+  match send_res {
+    Ok(_) => Ok(conn.peer)
+    Err(d) => Err(d)
+  }
+}
+
+///|
+/// Serve one accepted Linux `AF_UNIX` client fd end-to-end (`RB-01`, `DMT-031`).
+pub fn DreamscapeService::serve_single_unix_connection(
+  self : DreamscapeService,
+  client_fd : Int,
+  io_timeout_ms : Int,
+  launch_id : String,
+  now_utc_s : Int64,
+  now_mono_ms : Int64,
+  server_max_frame? : Int = @contracts.MAX_WIRE_FRAME_BYTES,
+) -> Result[PeerCredentials, ServiceDenial] {
+  let conn = match
+    self.negotiate_unix_connection(
+      client_fd,
+      io_timeout_ms,
+      now_utc_s,
+      now_mono_ms,
+      server_max_frame~,
+    ) {
+    Ok(c) => c
+    Err(d) => return Err(d)
+  }
+  self.dispatch_unix_command(
+    client_fd,
+    conn,
+    io_timeout_ms,
+    launch_id,
+    now_utc_s,
+    now_mono_ms,
+  )
+}
+
+///|
+/// Accept ONE client connection on a listening Linux `AF_UNIX` socket fd and
+/// execute `serve_single_unix_connection`, closing the accepted client fd cleanly (`RB-01`).
+pub fn DreamscapeService::accept_and_dispatch_once(
+  self : DreamscapeService,
+  listener_fd : Int,
+  accept_timeout_ms : Int,
+  io_timeout_ms : Int,
+  launch_id : String,
+  now_utc_s : Int64,
+  now_mono_ms : Int64,
+  server_max_frame? : Int = @contracts.MAX_WIRE_FRAME_BYTES,
+) -> Result[PeerCredentials, ServiceDenial] {
+  let client_fd = match unix_accept(listener_fd, accept_timeout_ms) {
+    Ok(fd) => fd
+    Err(e) =>
+      return Err(
+        make_denial(
+          @contracts.DenialCode::RuntimeUnavailable,
+          "UNIX_ACCEPT_FAILED",
+          e,
+        ),
+      )
+  }
+  let res = self.serve_single_unix_connection(
+    client_fd,
+    io_timeout_ms,
+    launch_id,
+    now_utc_s,
+    now_mono_ms,
+    server_max_frame~,
+  )
+  unix_close(client_fd)
+  res
 }

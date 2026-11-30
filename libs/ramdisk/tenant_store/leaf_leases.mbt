@@ -1,6 +1,6 @@
 ///|
-/// Leaf-Bound Freshness Lease Broker (`DMT-016`, with `DMT-017`/`DMT-018`
-/// lifecycle fencing and structured exit-code precedence).
+/// Leaf-Bound Freshness Lease Broker (`DMT-016`, `DMT-017`, `DMT-018`, `RB-06`,
+/// `Note 10`).
 ///
 /// Stores opaque server-side lease IDs and authoritative lease records in a
 /// tenant-scoped SQLite WAL (`synchronous=FULL`) database under
@@ -100,6 +100,20 @@ pub(all) struct SessionFenceState {
 }
 
 ///|
+/// Mandatory write-side freshness lease and holder-epoch context passed to
+/// publishing writes (`kg_ingest_hydrate`, `checkpoint_workspace`) so no writer
+/// can publish without being the live active workspace holder AND holding a
+/// fresh, unfenced, unrevoked leaf lease verified inside the publishing
+/// transaction (`RB-06`, `DMT-016`, `DMT-017`, `DMT-024`).
+pub(all) struct WriteLeaseContext {
+  broker : TenantLeaseBroker
+  lease_id : String
+  expected_holder_epoch : Int64
+  observed_turns : Int64
+  observed_tokens : Int64
+}
+
+///|
 /// Durable tenant-scoped leaf freshness lease broker backed by SQLite WAL.
 pub struct TenantLeaseBroker {
   db : @ramdisk.SqlDb
@@ -121,6 +135,10 @@ pub fn TenantLeaseBroker::open(
   boot_id : String,
   policy? : LeafLeasePolicy = LeafLeasePolicy::default(),
 ) -> Result[TenantLeaseBroker, TenantStoreError] {
+  match validate_instance_id_hex("instance_id_hex", instance_id_hex) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
   match validate_scoped_id("tenant_id", tenant_id) {
     Err(e) => return Err(e)
     Ok(_) => ()
@@ -219,51 +237,24 @@ pub fn TenantLeaseBroker::open(
     }
     Ok(_) => ()
   }
-  // Load persisted revocation_epoch and revoked certs/sessions across restart.
-  let mut rev_epoch = 0L
-  match db.prepare("SELECT val FROM broker_meta WHERE key = 'revocation_epoch';") {
-    Err(e) => {
-      db.close()
-      return Err(ts_from_ramdisk_err(e))
-    }
-    Ok(st) => {
-      if st.step() == @ramdisk.SQLITE_ROW {
-        rev_epoch = parse_i64_or_zero(st.col_text(0))
-      }
-      st.finalize()
-    }
-  }
-  let revoked_certs : Map[String, Bool] = Map([])
-  let revoked_sessions : Map[String, Bool] = Map([])
-  match db.prepare("SELECT kind, id FROM revoked_entities;") {
-    Err(e) => {
-      db.close()
-      return Err(ts_from_ramdisk_err(e))
-    }
-    Ok(st) => {
-      while st.step() == @ramdisk.SQLITE_ROW {
-        let kind = st.col_text(0)
-        let id = st.col_text(1)
-        if kind == "cert" {
-          revoked_certs.set(id, true)
-        } else if kind == "session" {
-          revoked_sessions.set(id, true)
-        }
-      }
-      st.finalize()
-    }
-  }
-  Ok({
+  let broker : TenantLeaseBroker = {
     db,
     db_path,
     instance_id_hex,
     tenant_id,
     boot_id,
     policy,
-    revocation_epoch: rev_epoch,
-    revoked_certs,
-    revoked_sessions,
-  })
+    revocation_epoch: 0L,
+    revoked_certs: Map([]),
+    revoked_sessions: Map([]),
+  }
+  match broker.refresh_revocation_state() {
+    Err(e) => {
+      db.close()
+      return Err(e)
+    }
+    Ok(_) => Ok(broker)
+  }
 }
 
 ///|
@@ -276,6 +267,40 @@ pub fn TenantLeaseBroker::current_revocation_epoch(
   self : TenantLeaseBroker,
 ) -> Int64 {
   self.revocation_epoch
+}
+
+///|
+/// Reloads authoritative `revocation_epoch` and `revoked_entities` directly
+/// from SQLite so concurrent/restarted revocations are always visible.
+fn TenantLeaseBroker::refresh_revocation_state(
+  self : TenantLeaseBroker,
+) -> Result[Unit, TenantStoreError] {
+  match
+    self.db.prepare("SELECT val FROM broker_meta WHERE key = 'revocation_epoch';") {
+    Err(e) => return Err(ts_from_ramdisk_err(e))
+    Ok(st) => {
+      if st.step() == @ramdisk.SQLITE_ROW {
+        self.revocation_epoch = parse_i64_or_zero(st.col_text(0))
+      }
+      st.finalize()
+    }
+  }
+  match self.db.prepare("SELECT kind, id FROM revoked_entities;") {
+    Err(e) => return Err(ts_from_ramdisk_err(e))
+    Ok(st) => {
+      while st.step() == @ramdisk.SQLITE_ROW {
+        let kind = st.col_text(0)
+        let id = st.col_text(1)
+        if kind == "cert" {
+          self.revoked_certs.set(id, true)
+        } else if kind == "session" {
+          self.revoked_sessions.set(id, true)
+        }
+      }
+      st.finalize()
+    }
+  }
+  Ok(())
 }
 
 ///|
@@ -312,7 +337,10 @@ pub fn TenantLeaseBroker::get_session_fence(
     Ok(s) => s
   }
   defer st.finalize()
-  let _ = st.bind_text(1, session_id)
+  match bind_text_checked(st, 1, session_id, "get_session_fence") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
   if st.step() == @ramdisk.SQLITE_ROW {
     Ok(
       Some({
@@ -343,13 +371,53 @@ fn TenantLeaseBroker::upsert_session_fence(
     Ok(s) => s
   }
   defer st.finalize()
-  let _ = st.bind_text(1, st_rec.session_id)
-  let _ = st.bind_text(2, st_rec.tenant_id)
-  let _ = st.bind_text(3, st_rec.workspace_id)
-  let _ = st.bind_int64(4, st_rec.lifecycle_epoch)
-  let _ = st.bind_int64(5, if st_rec.pending_compaction { 1L } else { 0L })
-  let _ = st.bind_int64(6, if st_rec.closed { 1L } else { 0L })
-  let _ = st.bind_text(7, st_rec.last_checkpoint_digest)
+  match bind_text_checked(st, 1, st_rec.session_id, "upsert_session_fence") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match bind_text_checked(st, 2, st_rec.tenant_id, "upsert_session_fence") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match bind_text_checked(st, 3, st_rec.workspace_id, "upsert_session_fence") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match
+    bind_int64_checked(st, 4, st_rec.lifecycle_epoch, "upsert_session_fence") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match
+    bind_int64_checked(
+      st,
+      5,
+      if st_rec.pending_compaction { 1L } else { 0L },
+      "upsert_session_fence",
+    ) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match
+    bind_int64_checked(
+      st,
+      6,
+      if st_rec.closed { 1L } else { 0L },
+      "upsert_session_fence",
+    ) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match
+    bind_text_checked(
+      st,
+      7,
+      st_rec.last_checkpoint_digest,
+      "upsert_session_fence",
+    ) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
   exec_stmt_done(self.db, st, "upsert_session_fence")
 }
 
@@ -365,6 +433,10 @@ pub fn TenantLeaseBroker::begin_recall_delivery(
   authority_revision : Int64,
   now_ms : Int64,
 ) -> Result[RecallDeliveryRecord, TenantStoreError] {
+  match self.refresh_revocation_state() {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
   match
     authorize_tenant_caller(
       caller,
@@ -444,16 +516,48 @@ pub fn TenantLeaseBroker::begin_recall_delivery(
     Ok(s) => s
   }
   defer st.finalize()
-  let _ = st.bind_text(1, delivery_id)
-  let _ = st.bind_text(2, self.tenant_id)
-  let _ = st.bind_text(3, workspace_id)
-  let _ = st.bind_text(4, caller.launch_id)
-  let _ = st.bind_text(5, caller.session_id)
-  let _ = st.bind_text(6, caller.cert_der_sha256)
-  let _ = st.bind_text(7, caller.spki_sha256)
-  let _ = st.bind_text(8, packet_digest_hex)
-  let _ = st.bind_int64(9, authority_revision)
-  let _ = st.bind_int64(10, fence.lifecycle_epoch)
+  match bind_text_checked(st, 1, delivery_id, "begin_recall_delivery") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match bind_text_checked(st, 2, self.tenant_id, "begin_recall_delivery") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match bind_text_checked(st, 3, workspace_id, "begin_recall_delivery") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match bind_text_checked(st, 4, caller.launch_id, "begin_recall_delivery") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match bind_text_checked(st, 5, caller.session_id, "begin_recall_delivery") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match
+    bind_text_checked(st, 6, caller.cert_der_sha256, "begin_recall_delivery") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match bind_text_checked(st, 7, caller.spki_sha256, "begin_recall_delivery") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match bind_text_checked(st, 8, packet_digest_hex, "begin_recall_delivery") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match bind_int64_checked(st, 9, authority_revision, "begin_recall_delivery") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match
+    bind_int64_checked(st, 10, fence.lifecycle_epoch, "begin_recall_delivery") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
   match exec_stmt_done(self.db, st, "begin_recall_delivery") {
     Err(e) => return Err(e)
     Ok(_) => ()
@@ -496,14 +600,23 @@ pub fn TenantLeaseBroker::complete_recall_and_issue_lease(
       ),
     )
   }
-  // Load delivery record.
+  match self.refresh_revocation_state() {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
   let dlv = match
     self.db.prepare(
       "SELECT delivery_id, tenant_id, workspace_id, launch_id, session_id, leaf_cert_sha256, leaf_spki_sha256, packet_digest_hex, authority_revision, lifecycle_epoch, status FROM recall_deliveries WHERE delivery_id = ?1;",
     ) {
     Err(e) => return Err(ts_from_ramdisk_err(e))
     Ok(st) => {
-      let _ = st.bind_text(1, delivery_id)
+      match bind_text_checked(st, 1, delivery_id, "load_delivery") {
+        Err(e) => {
+          st.finalize()
+          return Err(e)
+        }
+        Ok(_) => ()
+      }
       let res : RecallDeliveryRecord? = if st.step() == @ramdisk.SQLITE_ROW {
         Some({
           delivery_id: st.col_text(0),
@@ -535,7 +648,6 @@ pub fn TenantLeaseBroker::complete_recall_and_issue_lease(
       }
     }
   }
-  // Verify caller authorization BEFORE checking delivery/lease state (`DMT-018`).
   match
     authorize_tenant_caller(
       caller,
@@ -600,7 +712,6 @@ pub fn TenantLeaseBroker::complete_recall_and_issue_lease(
       ),
     )
   }
-  // Effective ceilings = min(policy, tenant_limits, caller_cert_limits, remaining_cert_ttl).
   let rem_cert_ms = caller.scope.not_after_ms - now_ms
   if rem_cert_ms <= 0L {
     return Err(
@@ -640,24 +751,35 @@ pub fn TenantLeaseBroker::complete_recall_and_issue_lease(
     Err(e) => return Err(ts_from_ramdisk_err(e))
     Ok(_) => ()
   }
+  let rb_err = fn(
+    e : TenantStoreError,
+  ) -> Result[TenantFreshnessLeaseRecord, TenantStoreError] {
+    ignore(self.db.exec("ROLLBACK;"))
+    Err(e)
+  }
   match
     self.db.prepare(
-      "UPDATE recall_deliveries SET status = 'completed' WHERE delivery_id = ?1;",
+      "UPDATE recall_deliveries SET status = 'completed' WHERE delivery_id = ?1 AND status = 'pending';",
     ) {
-    Err(e) => {
-      ignore(self.db.exec("ROLLBACK;"))
-      return Err(ts_from_ramdisk_err(e))
-    }
+    Err(e) => return rb_err(ts_from_ramdisk_err(e))
     Ok(st) => {
-      let _ = st.bind_text(1, delivery_id)
-      let res = exec_stmt_done(self.db, st, "complete recall delivery")
+      let res = match bind_text_checked(st, 1, delivery_id, "complete_dlv") {
+        Err(e) => Err(e)
+        Ok(_) => exec_stmt_done(self.db, st, "complete recall delivery")
+      }
       st.finalize()
       match res {
-        Err(e) => {
-          ignore(self.db.exec("ROLLBACK;"))
-          return Err(e)
-        }
-        Ok(_) => ()
+        Err(e) => return rb_err(e)
+        Ok(_) =>
+          if self.db.changes() != 1 {
+            return rb_err(
+              ts_err(
+                @contracts.LeaseFreshnessDenied,
+                "RECALL_DELIVERY_FENCED_OR_USED",
+                "recall delivery already consumed or cancelled",
+              ),
+            )
+          }
       }
     }
   }
@@ -665,52 +787,63 @@ pub fn TenantLeaseBroker::complete_recall_and_issue_lease(
     self.db.prepare(
       "INSERT INTO leaf_leases(lease_id, instance_id_hex, tenant_id, workspace_id, launch_id, session_id, leaf_cert_sha256, leaf_spki_sha256, boot_id, policy_version, authority_revision, recall_delivery_id, packet_digest_hex, lifecycle_epoch, revocation_epoch, issued_ms, effective_ttl_ms, cert_not_after_ms, issued_turns, max_turns, issued_tokens, max_tokens, high_water_time_ms, high_water_turns, high_water_tokens, revoked) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, 0);",
     ) {
-    Err(e) => {
-      ignore(self.db.exec("ROLLBACK;"))
-      return Err(ts_from_ramdisk_err(e))
-    }
+    Err(e) => return rb_err(ts_from_ramdisk_err(e))
     Ok(st) => {
-      let _ = st.bind_text(1, lease_id)
-      let _ = st.bind_text(2, self.instance_id_hex)
-      let _ = st.bind_text(3, self.tenant_id)
-      let _ = st.bind_text(4, dlv.workspace_id)
-      let _ = st.bind_text(5, dlv.launch_id)
-      let _ = st.bind_text(6, dlv.session_id)
-      let _ = st.bind_text(7, dlv.leaf_cert_sha256)
-      let _ = st.bind_text(8, dlv.leaf_spki_sha256)
-      let _ = st.bind_text(9, self.boot_id)
-      let _ = st.bind_text(10, self.policy.policy_version)
-      let _ = st.bind_int64(11, dlv.authority_revision)
-      let _ = st.bind_text(12, delivery_id)
-      let _ = st.bind_text(13, dlv.packet_digest_hex)
-      let _ = st.bind_int64(14, dlv.lifecycle_epoch)
-      let _ = st.bind_int64(15, self.revocation_epoch)
-      let _ = st.bind_int64(16, now_ms)
-      let _ = st.bind_int64(17, eff_ttl)
-      let _ = st.bind_int64(18, caller.scope.not_after_ms)
-      let _ = st.bind_int64(19, observed_turns)
-      let _ = st.bind_int64(20, eff_turns)
-      let _ = st.bind_int64(21, observed_tokens)
-      let _ = st.bind_int64(22, eff_tokens)
-      let _ = st.bind_int64(23, now_ms)
-      let _ = st.bind_int64(24, observed_turns)
-      let _ = st.bind_int64(25, observed_tokens)
-      let res = exec_stmt_done(self.db, st, "insert leaf_leases")
+      let mut bind_err : TenantStoreError? = None
+      let bt = fn(idx : Int, v : String) {
+        if bind_err is None {
+          match bind_text_checked(st, idx, v, "insert_leaf_lease") {
+            Err(e) => bind_err = Some(e)
+            Ok(_) => ()
+          }
+        }
+      }
+      let bi = fn(idx : Int, v : Int64) {
+        if bind_err is None {
+          match bind_int64_checked(st, idx, v, "insert_leaf_lease") {
+            Err(e) => bind_err = Some(e)
+            Ok(_) => ()
+          }
+        }
+      }
+      bt(1, lease_id)
+      bt(2, self.instance_id_hex)
+      bt(3, self.tenant_id)
+      bt(4, dlv.workspace_id)
+      bt(5, dlv.launch_id)
+      bt(6, dlv.session_id)
+      bt(7, dlv.leaf_cert_sha256)
+      bt(8, dlv.leaf_spki_sha256)
+      bt(9, self.boot_id)
+      bt(10, self.policy.policy_version)
+      bi(11, dlv.authority_revision)
+      bt(12, delivery_id)
+      bt(13, dlv.packet_digest_hex)
+      bi(14, dlv.lifecycle_epoch)
+      bi(15, self.revocation_epoch)
+      bi(16, now_ms)
+      bi(17, eff_ttl)
+      bi(18, caller.scope.not_after_ms)
+      bi(19, observed_turns)
+      bi(20, eff_turns)
+      bi(21, observed_tokens)
+      bi(22, eff_tokens)
+      bi(23, now_ms)
+      bi(24, observed_turns)
+      bi(25, observed_tokens)
+      let res = match bind_err {
+        Some(e) => Err(e)
+        None => exec_stmt_done(self.db, st, "insert leaf_leases")
+      }
       st.finalize()
       match res {
-        Err(e) => {
-          ignore(self.db.exec("ROLLBACK;"))
-          return Err(e)
-        }
+        Err(e) => return rb_err(e)
         Ok(_) => ()
       }
     }
   }
   match self.db.exec("COMMIT;") {
-    Err(e) => {
-      ignore(self.db.exec("ROLLBACK;"))
-      return Err(ts_from_ramdisk_err(e))
-    }
+    Err(e) => return rb_err(ts_from_ramdisk_err(e))
     Ok(_) => ()
   }
   Ok({
@@ -748,7 +881,7 @@ pub fn TenantLeaseBroker::complete_recall_and_issue_lease(
 ///
 /// Order of checks (`DMT-018` precedence):
 ///   1. Admission check on caller certificate, OS principal UID, target tenant,
-///      target workspace, required capability, and revocation -> exit 3 (`AuthorizationDenied`).
+///      target workspace, required capability, and durable revocation -> exit 3 (`AuthorizationDenied`).
 ///   2. Server-side opaque lease lookup & binding to tenant, workspace, active
 ///      leaf cert/SPKI, boot ID, authority revision, lifecycle epoch, and
 ///      revocation epoch -> exit 5 (`LeaseFreshnessDenied`).
@@ -767,6 +900,10 @@ pub fn TenantLeaseBroker::verify_lease(
   observed_tokens : Int64,
   current_authority_revision : Int64,
 ) -> Result[LeaseVerificationOk, TenantStoreError] {
+  match self.refresh_revocation_state() {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
   // 1. Admission check FIRST (exit 3 wins when both admission and freshness fail).
   match
     authorize_tenant_caller(
@@ -798,7 +935,13 @@ pub fn TenantLeaseBroker::verify_lease(
     ) {
     Err(e) => return Err(ts_from_ramdisk_err(e))
     Ok(st) => {
-      let _ = st.bind_text(1, lease_id)
+      match bind_text_checked(st, 1, lease_id, "verify_lease_lookup") {
+        Err(e) => {
+          st.finalize()
+          return Err(e)
+        }
+        Ok(_) => ()
+      }
       let loaded : TenantFreshnessLeaseRecord? = if st.step() ==
         @ramdisk.SQLITE_ROW {
         Some({
@@ -978,18 +1121,28 @@ pub fn TenantLeaseBroker::verify_lease(
       ),
     )
   }
-  // Persist monotonic high-water advance.
   match
     self.db.prepare(
       "UPDATE leaf_leases SET high_water_time_ms = ?1, high_water_turns = ?2, high_water_tokens = ?3 WHERE lease_id = ?4;",
     ) {
     Err(e) => return Err(ts_from_ramdisk_err(e))
     Ok(st) => {
-      let _ = st.bind_int64(1, now_ms)
-      let _ = st.bind_int64(2, observed_turns)
-      let _ = st.bind_int64(3, observed_tokens)
-      let _ = st.bind_text(4, lease_id)
-      let res = exec_stmt_done(self.db, st, "advance high_water")
+      let res = match bind_int64_checked(st, 1, now_ms, "advance_hw") {
+        Err(e) => Err(e)
+        Ok(_) =>
+          match bind_int64_checked(st, 2, observed_turns, "advance_hw") {
+            Err(e) => Err(e)
+            Ok(_) =>
+              match bind_int64_checked(st, 3, observed_tokens, "advance_hw") {
+                Err(e) => Err(e)
+                Ok(_) =>
+                  match bind_text_checked(st, 4, lease_id, "advance_hw") {
+                    Err(e) => Err(e)
+                    Ok(_) => exec_stmt_done(self.db, st, "advance high_water")
+                  }
+              }
+          }
+      }
       st.finalize()
       match res {
         Err(e) => return Err(e)
@@ -1103,7 +1256,6 @@ pub fn TenantLeaseBroker::apply_lifecycle_event(
     }
     Ok(_) => ()
   }
-  // Cancel pending deliveries and revoke active leases for this session.
   match
     self.db.prepare(
       "UPDATE recall_deliveries SET status = 'cancelled' WHERE session_id = ?1 AND status = 'pending';",
@@ -1113,8 +1265,10 @@ pub fn TenantLeaseBroker::apply_lifecycle_event(
       return Err(ts_from_ramdisk_err(e))
     }
     Ok(st) => {
-      let _ = st.bind_text(1, session_id)
-      let res = exec_stmt_done(self.db, st, "cancel pending deliveries")
+      let res = match bind_text_checked(st, 1, session_id, "cancel_dlv") {
+        Err(e) => Err(e)
+        Ok(_) => exec_stmt_done(self.db, st, "cancel pending deliveries")
+      }
       st.finalize()
       match res {
         Err(e) => {
@@ -1132,8 +1286,10 @@ pub fn TenantLeaseBroker::apply_lifecycle_event(
       return Err(ts_from_ramdisk_err(e))
     }
     Ok(st) => {
-      let _ = st.bind_text(1, session_id)
-      let res = exec_stmt_done(self.db, st, "revoke fenced leases")
+      let res = match bind_text_checked(st, 1, session_id, "revoke_fenced") {
+        Err(e) => Err(e)
+        Ok(_) => exec_stmt_done(self.db, st, "revoke fenced leases")
+      }
       st.finalize()
       match res {
         Err(e) => {
@@ -1173,8 +1329,10 @@ pub fn TenantLeaseBroker::revoke_leaf_cert(
       return Err(ts_from_ramdisk_err(e))
     }
     Ok(st) => {
-      let _ = st.bind_text(1, cert_der_sha256)
-      let res = exec_stmt_done(self.db, st, "revoke cert")
+      let res = match bind_text_checked(st, 1, cert_der_sha256, "revoke_cert") {
+        Err(e) => Err(e)
+        Ok(_) => exec_stmt_done(self.db, st, "revoke cert")
+      }
       st.finalize()
       match res {
         Err(e) => {
@@ -1194,8 +1352,96 @@ pub fn TenantLeaseBroker::revoke_leaf_cert(
       return Err(ts_from_ramdisk_err(e))
     }
     Ok(st) => {
-      let _ = st.bind_text(1, cert_der_sha256)
-      let res = exec_stmt_done(self.db, st, "revoke cert leases")
+      let res = match
+        bind_text_checked(st, 1, cert_der_sha256, "revoke_cert_leases") {
+        Err(e) => Err(e)
+        Ok(_) => exec_stmt_done(self.db, st, "revoke cert leases")
+      }
+      st.finalize()
+      match res {
+        Err(e) => {
+          ignore(self.db.exec("ROLLBACK;"))
+          return Err(e)
+        }
+        Ok(_) => ()
+      }
+    }
+  }
+  match self.db.exec("COMMIT;") {
+    Err(e) => {
+      ignore(self.db.exec("ROLLBACK;"))
+      Err(ts_from_ramdisk_err(e))
+    }
+    Ok(_) => Ok(())
+  }
+}
+
+///|
+/// Durably fences and revokes all leases and pending recall deliveries bound to
+/// an outgoing workspace holder key during holder transfer (`DMT-024`, `RB-06`).
+pub fn TenantLeaseBroker::revoke_holder_leases(
+  self : TenantLeaseBroker,
+  workspace_id : String,
+  outgoing_spki_sha256 : String,
+) -> Result[Unit, TenantStoreError] {
+  match self.db.exec("BEGIN IMMEDIATE;") {
+    Err(e) => return Err(ts_from_ramdisk_err(e))
+    Ok(_) => ()
+  }
+  match
+    self.db.prepare(
+      "UPDATE leaf_leases SET revoked = 1 WHERE workspace_id = ?1 AND leaf_spki_sha256 = ?2;",
+    ) {
+    Err(e) => {
+      ignore(self.db.exec("ROLLBACK;"))
+      return Err(ts_from_ramdisk_err(e))
+    }
+    Ok(st) => {
+      let res = match
+        bind_text_checked(st, 1, workspace_id, "revoke_holder_leases") {
+        Err(e) => Err(e)
+        Ok(_) =>
+          match
+            bind_text_checked(
+              st,
+              2,
+              outgoing_spki_sha256,
+              "revoke_holder_leases",
+            ) {
+            Err(e) => Err(e)
+            Ok(_) => exec_stmt_done(self.db, st, "revoke outgoing holder leases")
+          }
+      }
+      st.finalize()
+      match res {
+        Err(e) => {
+          ignore(self.db.exec("ROLLBACK;"))
+          return Err(e)
+        }
+        Ok(_) => ()
+      }
+    }
+  }
+  match
+    self.db.prepare(
+      "UPDATE recall_deliveries SET status = 'cancelled' WHERE workspace_id = ?1 AND leaf_spki_sha256 = ?2 AND status = 'pending';",
+    ) {
+    Err(e) => {
+      ignore(self.db.exec("ROLLBACK;"))
+      return Err(ts_from_ramdisk_err(e))
+    }
+    Ok(st) => {
+      let res = match
+        bind_text_checked(st, 1, workspace_id, "cancel_holder_dlv") {
+        Err(e) => Err(e)
+        Ok(_) =>
+          match
+            bind_text_checked(st, 2, outgoing_spki_sha256, "cancel_holder_dlv") {
+            Err(e) => Err(e)
+            Ok(_) =>
+              exec_stmt_done(self.db, st, "cancel outgoing holder deliveries")
+          }
+      }
       st.finalize()
       match res {
         Err(e) => {
@@ -1227,8 +1473,11 @@ pub fn TenantLeaseBroker::advance_revocation_epoch(
     ) {
     Err(e) => return Err(ts_from_ramdisk_err(e))
     Ok(st) => {
-      let _ = st.bind_text(1, next.to_string())
-      let res = exec_stmt_done(self.db, st, "advance_revocation_epoch")
+      let res = match
+        bind_text_checked(st, 1, next.to_string(), "advance_rev_epoch") {
+        Err(e) => Err(e)
+        Ok(_) => exec_stmt_done(self.db, st, "advance_revocation_epoch")
+      }
       st.finalize()
       match res {
         Err(e) => return Err(e)

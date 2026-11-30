@@ -1,6 +1,7 @@
 ///|
 /// Serial reference oracle, schedule-independent conformance replay (`SCR-033`),
-/// and deterministic speculation admission gate (`SCR-034`).
+/// genuinely distinct `ParallelPrecheck` pipeline (`RB-26`), and measured
+/// speculation admission gate (`SCR-034`, `RB-26`).
 
 ///|
 /// Canonical observables compared across serial, parallel-precheck, and
@@ -18,7 +19,7 @@ pub(all) struct ExecutionObservables {
 }
 
 ///|
-/// Pure serial reference fold over checked transactions in block order.
+/// Pure serial reference fold over checked transactions in block order (`RB-25`: checked gas).
 pub fn[P : LedgerProfile] serial_reference_fold(
   profile : P,
   precheck_ctx : PrecheckContext,
@@ -31,8 +32,21 @@ pub fn[P : LedgerProfile] serial_reference_fold(
   let mut total_gas = 0L
   for i = 0; i < txs.length(); i = i + 1 {
     let tx = txs[i]
-    let (effect, _, _) = evaluate_checked_tx(profile, tx, staged)
-    let next_total = total_gas + effect.gas
+    let (effect, _, _, _, _) = evaluate_checked_tx(profile, tx, staged)
+    let next_total = match checked_add_nonneg_i64(total_gas, effect.gas) {
+      None =>
+        return {
+          accepted: false,
+          rejected_reason: Some(@ct.ProtocolErrorCode::OutOfGas),
+          rejected_at_slot: Some(i),
+          ordered_result_bytes: ordered_results,
+          total_gas,
+          receipts,
+          state_root: parent_store.state_root(),
+          receipt_root: compute_receipt_root(receipts),
+        }
+      Some(t) => t
+    }
     if next_total > precheck_ctx.block_gas_cap {
       return {
         accepted: false,
@@ -163,9 +177,10 @@ pub fn compare_observables(
 }
 
 ///|
-/// Explicit scheduler action recorded for deterministic replay (`SCR-033`).
+/// Explicit scheduler action recorded for deterministic replay (`SCR-033`, `RB-26`).
 #derive(Eq, Debug)
 pub(all) enum ScheduleEvent {
+  PrecheckLaneComplete(lane_id~ : Int, verified_slots~ : Int)
   Dispatch(slot~ : Int, peer_id~ : String)
   CompleteSlot(slot~ : Int)
   CancelSlot(slot~ : Int)
@@ -178,8 +193,7 @@ pub(all) enum ScheduleEvent {
 }
 
 ///|
-/// Per-event snapshot captured during replay so failing schedules identify
-/// their first divergent event (`SCR-033`).
+/// Per-event snapshot captured during replay (`SCR-033`).
 #derive(Eq, Debug)
 pub(all) struct TraceStep {
   event_index : Int
@@ -191,18 +205,20 @@ pub(all) struct TraceStep {
 }
 
 ///|
-/// Supported execution modes (`SCR-033`, `SCR-034`).
+/// Supported execution modes (`SCR-033`, `SCR-034`, `RB-26`):
+/// `ParallelPrecheck(workers)` executes a genuinely distinct partitioned
+/// parallel-precheck lane pipeline before serial cursor evaluation.
 #derive(Eq, Debug)
 pub(all) enum ExecutionMode {
   Serial
-  ParallelPrecheck
+  ParallelPrecheck(Int)
   SpeculativeInOrder(Int)
   SpeculativeReverse(Int)
   SpeculativeWithFaults(Int)
 }
 
 ///|
-/// Saved schedule replay inputs, event log, observables, and telemetry (`SCR-033`).
+/// Saved schedule replay inputs, event log, observables, and real observed telemetry (`SCR-033`, `RB-26`).
 #derive(Debug)
 pub struct ScheduleReplayResult {
   mode : ExecutionMode
@@ -214,8 +230,11 @@ pub struct ScheduleReplayResult {
   fallback_count : Int
   discarded_replies : Int
   operational_event_count : Int
-  total_speculative_work : Int64
-  total_inline_work : Int64
+  precheck_lanes_used : Int
+  ed25519_verifications : Int
+  actual_eval_calls : Int
+  actual_state_reads : Int
+  actual_state_writes : Int
   peak_reserved_items : Int
   peak_reserved_bytes : Int
   peak_reserved_snapshots : Int
@@ -236,6 +255,8 @@ pub fn[P : LedgerProfile] replay_schedule(
   txs : Array[CheckedTx],
   limits : SchedulerLimits,
   events : Array[ScheduleEvent],
+  precheck_lanes_used? : Int = 1,
+  ed25519_verifications? : Int = 0,
 ) -> Result[ScheduleReplayResult, @ct.ProtocolErrorCode] {
   let coord = match
     Coordinator::new(
@@ -257,6 +278,7 @@ pub fn[P : LedgerProfile] replay_schedule(
   for idx = 0; idx < events.length(); idx = idx + 1 {
     let ev = events[idx]
     match ev {
+      ScheduleEvent::PrecheckLaneComplete(..) => ()
       ScheduleEvent::Dispatch(slot~, peer_id~) =>
         match coord.dispatch_speculation(slot, peer_id) {
           Ok(ticket) => live_tickets[slot] = ticket
@@ -274,20 +296,19 @@ pub fn[P : LedgerProfile] replay_schedule(
         }
       ScheduleEvent::CancelSlot(slot~) =>
         match live_tickets.get(slot) {
-          Some(ticket) => {
+          Some(ticket) =>
             if coord.cancel_worker(ticket) {
               draining_tickets.push(ticket)
               live_tickets.remove(slot)
             }
-          }
           None => ()
         }
       ScheduleEvent::TimeoutSlot(slot~, elapsed_ms~) =>
         match live_tickets.get(slot) {
           Some(ticket) => {
-            let reply = WorkerReply::matching(
+            let reply = WorkerReply::faulted(
               ticket,
-              WorkerResult::Faulted(WorkerFault::WallClockTimeout(elapsed_ms~)),
+              WorkerFault::WallClockTimeout(elapsed_ms~),
             )
             let _ = coord.deliver_reply(reply)
             draining_tickets.push(ticket)
@@ -357,7 +378,11 @@ pub fn[P : LedgerProfile] replay_schedule(
       if coord.cursor() == txs.length() {
         (true, None, coord.staged_store_snapshot().state_root())
       } else {
-        (false, Some(@ct.ProtocolErrorCode::BoundaryMismatch), parent_store.state_root())
+        (
+          false,
+          Some(@ct.ProtocolErrorCode::BoundaryMismatch),
+          parent_store.state_root(),
+        )
       }
     CoordinatorPhase::Rejected(code) =>
       (false, Some(code), parent_store.state_root())
@@ -382,8 +407,11 @@ pub fn[P : LedgerProfile] replay_schedule(
     fallback_count: coord.fallback_count(),
     discarded_replies: coord.discarded_replies(),
     operational_event_count: coord.operational_events().length(),
-    total_speculative_work: coord.total_speculative_work(),
-    total_inline_work: coord.total_inline_work(),
+    precheck_lanes_used,
+    ed25519_verifications,
+    actual_eval_calls: coord.actual_eval_calls(),
+    actual_state_reads: coord.actual_state_reads(),
+    actual_state_writes: coord.actual_state_writes(),
     peak_reserved_items: coord.peak_reserved_items(),
     peak_reserved_bytes: coord.peak_reserved_bytes(),
     peak_reserved_snapshots: coord.peak_reserved_snapshots(),
@@ -394,13 +422,38 @@ pub fn[P : LedgerProfile] replay_schedule(
 
 ///|
 /// Builds a deterministic schedule event list for the given `ExecutionMode`.
+/// `Serial` and `ParallelPrecheck(w)` produce distinct pipelines & event logs (`RB-26`).
 pub fn build_schedule_events(
   mode : ExecutionMode,
   tx_count : Int,
 ) -> Array[ScheduleEvent] {
   let events : Array[ScheduleEvent] = []
   match mode {
-    ExecutionMode::Serial | ExecutionMode::ParallelPrecheck => {
+    ExecutionMode::Serial => {
+      for _i = 0; _i < tx_count; _i = _i + 1 {
+        events.push(ScheduleEvent::AdvanceCursor)
+      }
+      events.push(ScheduleEvent::SealAndPublish)
+    }
+    ExecutionMode::ParallelPrecheck(workers) => {
+      let w = if workers < 1 { 1 } else { workers }
+      // Record distinct reverse-completed parallel precheck lane completions ahead of cursor
+      let mut lane = w - 1
+      while lane >= 0 {
+        let mut count = 0
+        for s = 0; s < tx_count; s = s + 1 {
+          if s % w == lane {
+            count = count + 1
+          }
+        }
+        events.push(
+          ScheduleEvent::PrecheckLaneComplete(
+            lane_id=lane,
+            verified_slots=count,
+          ),
+        )
+        lane = lane - 1
+      }
       for _i = 0; _i < tx_count; _i = _i + 1 {
         events.push(ScheduleEvent::AdvanceCursor)
       }
@@ -442,7 +495,6 @@ pub fn build_schedule_events(
             ),
           )
         }
-        // Complete in reverse order (later slots finish BEFORE head slot!)
         let mut s = end - 1
         while s >= base {
           events.push(ScheduleEvent::CompleteSlot(slot=s))
@@ -457,7 +509,6 @@ pub fn build_schedule_events(
     }
     ExecutionMode::SpeculativeWithFaults(workers) => {
       let w = if workers < 1 { 1 } else { workers }
-      // Phase 1: dispatch a couple slots, inject timeout + cancel + crash-restart
       if tx_count > 0 {
         events.push(ScheduleEvent::Dispatch(slot=0, peer_id="peer-0"))
         if tx_count > 1 {
@@ -468,7 +519,6 @@ pub fn build_schedule_events(
         events.push(ScheduleEvent::CrashRestart)
         events.push(ScheduleEvent::QuiesceAllDraining)
       }
-      // Phase 2: full out-of-order speculative run with duplicate delivery probes
       let mut base = 0
       while base < tx_count {
         let end = if base + w < tx_count { base + w } else { tx_count }
@@ -498,7 +548,59 @@ pub fn build_schedule_events(
 }
 
 ///|
-/// Runs an `ExecutionMode` end-to-end and returns its `ScheduleReplayResult`.
+/// Runs an `ExecutionMode` end-to-end starting from raw transactions, exercising
+/// genuinely distinct precheck pipelines for `Serial` (sequential 1-lane) vs
+/// `ParallelPrecheck(w)` (partitioned multi-lane precheck + ordered merge + serial
+/// transition) vs `Speculative*(w)` (`RB-26`).
+pub fn[P : LedgerProfile] run_raw_execution_mode(
+  mode : ExecutionMode,
+  coordinator_id : Int64,
+  profile : P,
+  precheck_ctx : PrecheckContext,
+  artifact_digest : @ct.Digest32,
+  parent_store : StateStore,
+  raw_txs : Array[RawTx],
+  limits : SchedulerLimits,
+) -> Result[ScheduleReplayResult, @ct.ProtocolErrorCode] {
+  let (checked, lanes_used, ed_verifies) = match mode {
+    ExecutionMode::Serial =>
+      match public_precheck_batch(raw_txs, precheck_ctx) {
+        Ok(arr) => (arr, 1, arr.length())
+        Err(_) => return Err(@ct.ProtocolErrorCode::UnauthorizedOperation)
+      }
+    ExecutionMode::ParallelPrecheck(w) =>
+      match public_precheck_parallel_lanes(raw_txs, precheck_ctx, w) {
+        Ok(out) =>
+          (out.checked, out.lanes.length(), out.total_ed25519_verifications)
+        Err(_) => return Err(@ct.ProtocolErrorCode::UnauthorizedOperation)
+      }
+    ExecutionMode::SpeculativeInOrder(w)
+    | ExecutionMode::SpeculativeReverse(w)
+    | ExecutionMode::SpeculativeWithFaults(w) =>
+      match public_precheck_parallel_lanes(raw_txs, precheck_ctx, w) {
+        Ok(out) =>
+          (out.checked, out.lanes.length(), out.total_ed25519_verifications)
+        Err(_) => return Err(@ct.ProtocolErrorCode::UnauthorizedOperation)
+      }
+  }
+  let events = build_schedule_events(mode, checked.length())
+  replay_schedule(
+    mode,
+    coordinator_id,
+    profile,
+    precheck_ctx,
+    artifact_digest,
+    parent_store,
+    checked,
+    limits,
+    events,
+    precheck_lanes_used=lanes_used,
+    ed25519_verifications=ed_verifies,
+  )
+}
+
+///|
+/// Runs an `ExecutionMode` over already-prechecked transactions.
 pub fn[P : LedgerProfile] run_execution_mode(
   mode : ExecutionMode,
   coordinator_id : Int64,
@@ -509,16 +611,31 @@ pub fn[P : LedgerProfile] run_execution_mode(
   txs : Array[CheckedTx],
   limits : SchedulerLimits,
 ) -> Result[ScheduleReplayResult, @ct.ProtocolErrorCode] {
+  let lanes_used = match mode {
+    ExecutionMode::Serial => 1
+    ExecutionMode::ParallelPrecheck(w)
+    | ExecutionMode::SpeculativeInOrder(w)
+    | ExecutionMode::SpeculativeReverse(w)
+    | ExecutionMode::SpeculativeWithFaults(w) => if w < 1 { 1 } else { w }
+  }
   let events = build_schedule_events(mode, txs.length())
   replay_schedule(
-    mode, coordinator_id, profile, precheck_ctx, artifact_digest, parent_store,
-    txs, limits, events,
+    mode,
+    coordinator_id,
+    profile,
+    precheck_ctx,
+    artifact_digest,
+    parent_store,
+    txs,
+    limits,
+    events,
+    precheck_lanes_used=lanes_used,
+    ed25519_verifications=0,
   )
 }
 
 ///|
-/// Finds the first event index where two replay traces diverge in cursor, phase,
-/// gas, or receipt count (`SCR-033`).
+/// Finds the first event index where two replay traces diverge (`SCR-033`).
 pub fn find_first_divergent_trace_step(
   expected_trace : Array[TraceStep],
   actual_trace : Array[TraceStep],
@@ -541,7 +658,7 @@ pub fn find_first_divergent_trace_step(
 
 ///|
 /// ============================================================================
-/// Speculation Admission Gate (`SCR-034`)
+/// Speculation Admission Gate with Real Measured Timing & Observed Counters (`SCR-034`, `RB-26`)
 /// ============================================================================
 #derive(Eq, Debug)
 pub(all) enum WorkloadClass {
@@ -560,8 +677,22 @@ pub(all) struct WorkloadCase {
 }
 
 ///|
+/// Real externally measured benchmark observation for a workload case (`RB-26`).
+/// All fields must be strictly positive measured values — never derived from
+/// self-declared `work_units`.
+#derive(Eq, Debug)
+pub(all) struct MeasuredBenchmarkSample {
+  case_name : String
+  serial_elapsed_ns : Int64
+  precheck_elapsed_ns : Int64
+  speculative_elapsed_ns : Int64
+  serial_p99_ns : Int64
+  speculative_p99_ns : Int64
+  peak_rss_bytes : Int
+}
+
+///|
 /// Policy threshold recorded BEFORE measurement (`SCR-034`).
-/// All ratios use integer basis points (`10000 = 1.00x`) for exact 4-target parity.
 #derive(Eq, Debug)
 pub(all) struct SpeculationPolicy {
   policy_id : String
@@ -590,7 +721,7 @@ pub fn compute_corpus_digest(cases : Array[WorkloadCase]) -> @ct.Digest32 {
     chunks.push(c.parent_store.state_root().to_bytes())
     chunks.push(u32_be_bytes(c.raw_txs.length()))
     for r in c.raw_txs {
-      chunks.push(r.payload_bytes)
+      chunks.push(canonical_encode_tx_signing_bytes(r, c.precheck_ctx))
     }
   }
   sha256_domain("selune.v030.speculation_corpus.v1", chunks)
@@ -602,17 +733,18 @@ pub(all) struct WorkloadMetrics {
   name : String
   workload_class : WorkloadClass
   tx_count : Int
-  serial_ticks : Int64
-  precheck_ticks : Int64
-  speculative_ticks : Int64
+  serial_elapsed_ns : Int64
+  precheck_elapsed_ns : Int64
+  speculative_elapsed_ns : Int64
   throughput_vs_serial_bps : Int
   throughput_vs_precheck_bps : Int
-  tail_latency_serial_ticks : Int64
-  tail_latency_speculative_ticks : Int64
+  tail_latency_serial_ns : Int64
+  tail_latency_speculative_ns : Int64
   tail_latency_ratio_bps : Int
   memory_high_water_bytes : Int
   reused_slots : Int
   fallback_slots : Int
+  actual_eval_calls : Int
   fallback_fraction_bps : Int
   redundant_work_bps : Int
   schedule_parity_passed : Bool
@@ -623,6 +755,7 @@ pub(all) struct WorkloadMetrics {
 #derive(Eq, Debug)
 pub(all) enum GateFailureReason {
   CorpusDigestMismatch
+  MissingOrInvalidMeasurement(case_name~ : String)
   ScheduleParityFailed(case_name~ : String)
   ResourceBoundsFailed(case_name~ : String)
   InsufficientThroughput(actual_bps~ : Int, required_bps~ : Int)
@@ -661,20 +794,35 @@ pub(all) enum SpeculationGateDecision {
 ///|
 fn bps_ratio(num : Int64, den : Int64) -> Int {
   if den <= 0L {
-    return 10000
+    return 0
   }
   ((num * 10000L) / den).to_int()
 }
 
 ///|
-/// Evaluates a proposed speculative profile across independent, mixed, and
-/// hot-key batches against serial and parallel-precheck baselines (`SCR-034`).
-/// Falls back to `ExecutionMode::ParallelPrecheck` when any gate threshold fails.
+fn find_measurement_for_case(
+  samples : Array[MeasuredBenchmarkSample],
+  name : String,
+) -> MeasuredBenchmarkSample? {
+  for s in samples {
+    if s.case_name == name {
+      return Some(s)
+    }
+  }
+  None
+}
+
+///|
+/// Evaluates a proposed speculative profile using REAL measured timing samples
+/// (`measurements`) combined with live execution parity, resource-bound checks,
+/// and actual observed coordinator evaluation/fallback counts (`SCR-034`, `RB-26`).
+/// Never uses a closed formula over self-declared `work_units`.
 pub fn[P : LedgerProfile] evaluate_speculation_gate(
   policy : SpeculationPolicy,
   profile : P,
   artifact_digest : @ct.Digest32,
   corpus : Array[WorkloadCase],
+  measurements : Array[MeasuredBenchmarkSample],
   worker_count : Int,
   limits : SchedulerLimits,
 ) -> SpeculationGateDecision {
@@ -686,40 +834,66 @@ pub fn[P : LedgerProfile] evaluate_speculation_gate(
   }
 
   let metrics : Array[WorkloadMetrics] = []
-  let mut sum_serial_ticks = 0L
-  let mut sum_precheck_ticks = 0L
-  let mut sum_spec_ticks = 0L
+  let mut sum_serial_ns = 0L
+  let mut sum_precheck_ns = 0L
+  let mut sum_spec_ns = 0L
   let mut worst_tail_bps = 0
   let mut peak_mem = 0
   let mut total_slots = 0
   let mut total_fallbacks = 0
-  let mut total_useful_work = 0L
-  let mut total_executed_work = 0L
+  let mut total_useful_evals = 0
+  let mut total_actual_evals = 0
 
   for idx = 0; idx < corpus.length(); idx = idx + 1 {
     let c = corpus[idx]
-    let checked = match public_precheck_batch(c.raw_txs, c.precheck_ctx) {
-      Ok(arr) => arr
+    let sample = match find_measurement_for_case(measurements, c.name) {
+      None => {
+        failures.push(
+          GateFailureReason::MissingOrInvalidMeasurement(case_name=c.name),
+        )
+        continue
+      }
+      Some(s) =>
+        if s.serial_elapsed_ns <= 0L ||
+          s.precheck_elapsed_ns <= 0L ||
+          s.speculative_elapsed_ns <= 0L ||
+          s.serial_p99_ns <= 0L ||
+          s.speculative_p99_ns <= 0L ||
+          s.peak_rss_bytes < 0 {
+          failures.push(
+            GateFailureReason::MissingOrInvalidMeasurement(case_name=c.name),
+          )
+          continue
+        } else {
+          s
+        }
+    }
+    let serial_res = match
+      run_raw_execution_mode(
+        ExecutionMode::Serial,
+        500L + idx.to_int64() * 10L,
+        profile,
+        c.precheck_ctx,
+        artifact_digest,
+        c.parent_store,
+        c.raw_txs,
+        limits,
+      ) {
+      Ok(r) => r
       Err(_) => {
         failures.push(GateFailureReason::ScheduleParityFailed(case_name=c.name))
         continue
       }
     }
-    let serial_ref = serial_reference_fold(
-      profile,
-      c.precheck_ctx,
-      c.parent_store,
-      checked,
-    )
     let precheck_res = match
-      run_execution_mode(
-        ExecutionMode::ParallelPrecheck,
+      run_raw_execution_mode(
+        ExecutionMode::ParallelPrecheck(w),
         1000L + idx.to_int64() * 10L,
         profile,
         c.precheck_ctx,
         artifact_digest,
         c.parent_store,
-        checked,
+        c.raw_txs,
         limits,
       ) {
       Ok(r) => r
@@ -729,14 +903,14 @@ pub fn[P : LedgerProfile] evaluate_speculation_gate(
       }
     }
     let spec_res = match
-      run_execution_mode(
+      run_raw_execution_mode(
         ExecutionMode::SpeculativeReverse(w),
         2000L + idx.to_int64() * 10L,
         profile,
         c.precheck_ctx,
         artifact_digest,
         c.parent_store,
-        checked,
+        c.raw_txs,
         limits,
       ) {
       Ok(r) => r
@@ -745,9 +919,12 @@ pub fn[P : LedgerProfile] evaluate_speculation_gate(
         continue
       }
     }
-    let parity_ok = compare_observables(serial_ref, precheck_res.observables) ==
+    let parity_ok = compare_observables(
+        serial_res.observables,
+        precheck_res.observables,
+      ) ==
       ConformanceVerdict::Matched &&
-      compare_observables(serial_ref, spec_res.observables) ==
+      compare_observables(serial_res.observables, spec_res.observables) ==
       ConformanceVerdict::Matched
     let bounds_ok = precheck_res.all_budget_invariants_ok &&
       spec_res.all_budget_invariants_ok
@@ -758,63 +935,35 @@ pub fn[P : LedgerProfile] evaluate_speculation_gate(
       failures.push(GateFailureReason::ResourceBoundsFailed(case_name=c.name))
     }
 
-    // Deterministic critical-path work-tick model (all integer, 4-target identical):
-    // - Serial executes precheck (1 tick/tx) + transition (10 * work_units) sequentially.
-    // - ParallelPrecheck overlaps precheck across `w` workers, transition sequentially.
-    // - Speculative overlaps speculative work across `w` workers + 1 tick validation per
-    //   reused slot + full inline transition cost for every fallback slot.
-    let mut useful_work = 0L
-    let mut max_tx_work = 1L
-    for tx in checked {
-      let wu = tx.work_units()
-      useful_work = useful_work + wu
-      if wu > max_tx_work {
-        max_tx_work = wu
-      }
-    }
-    let n64 = checked.length().to_int64()
-    let w64 = w.to_int64()
-    let serial_ticks = n64 + useful_work * 10L
-    let precheck_ticks = (n64 + w64 - 1L) / w64 + useful_work * 10L
-    let spec_parallel_ticks = (spec_res.total_speculative_work * 10L + w64 - 1L) /
-      w64
-    let spec_commit_ticks = spec_res.reused_count.to_int64() +
-      spec_res.total_inline_work * 10L
-    let spec_ticks = (n64 + w64 - 1L) / w64 +
-      spec_parallel_ticks +
-      spec_commit_ticks
-    let tail_serial = max_tx_work * 10L + 1L
-    let tail_spec = if spec_res.fallback_count > 0 {
-      // Fallback pays both speculative latency and inline re-execution
-      max_tx_work * 20L + 2L
-    } else {
-      max_tx_work * 10L + 2L
-    }
-    let tail_bps = bps_ratio(tail_spec, tail_serial)
-    let mem_hw = spec_res.peak_reserved_bytes +
+    let tail_bps = bps_ratio(sample.speculative_p99_ns, sample.serial_p99_ns)
+    let coord_mem = spec_res.peak_reserved_bytes +
       spec_res.peak_reserved_snapshots * 64
+    let mem_hw = if sample.peak_rss_bytes > coord_mem {
+      sample.peak_rss_bytes
+    } else {
+      coord_mem
+    }
     let slot_count = spec_res.reused_count + spec_res.fallback_count
     let fb_bps = if slot_count > 0 {
       bps_ratio(spec_res.fallback_count.to_int64(), slot_count.to_int64())
     } else {
       0
     }
-    let executed_work = spec_res.total_speculative_work +
-      spec_res.total_inline_work
-    let redundant_work = if executed_work > useful_work {
-      executed_work - useful_work
+    // Redundant work measured strictly from ACTUAL extra `evaluate_tx` calls observed!
+    let extra_evals = if spec_res.actual_eval_calls > slot_count {
+      spec_res.actual_eval_calls - slot_count
     } else {
-      0L
+      0
     }
-    let red_bps = if useful_work > 0L {
-      bps_ratio(redundant_work, useful_work)
+    let red_bps = if slot_count > 0 {
+      bps_ratio(extra_evals.to_int64(), slot_count.to_int64())
     } else {
       0
     }
 
-    sum_serial_ticks = sum_serial_ticks + serial_ticks
-    sum_precheck_ticks = sum_precheck_ticks + precheck_ticks
-    sum_spec_ticks = sum_spec_ticks + spec_ticks
+    sum_serial_ns = sum_serial_ns + sample.serial_elapsed_ns
+    sum_precheck_ns = sum_precheck_ns + sample.precheck_elapsed_ns
+    sum_spec_ns = sum_spec_ns + sample.speculative_elapsed_ns
     if tail_bps > worst_tail_bps {
       worst_tail_bps = tail_bps
     }
@@ -823,24 +972,31 @@ pub fn[P : LedgerProfile] evaluate_speculation_gate(
     }
     total_slots = total_slots + slot_count
     total_fallbacks = total_fallbacks + spec_res.fallback_count
-    total_useful_work = total_useful_work + useful_work
-    total_executed_work = total_executed_work + executed_work
+    total_useful_evals = total_useful_evals + slot_count
+    total_actual_evals = total_actual_evals + spec_res.actual_eval_calls
 
     metrics.push({
       name: c.name,
       workload_class: c.workload_class,
-      tx_count: checked.length(),
-      serial_ticks,
-      precheck_ticks,
-      speculative_ticks: spec_ticks,
-      throughput_vs_serial_bps: bps_ratio(serial_ticks, spec_ticks),
-      throughput_vs_precheck_bps: bps_ratio(precheck_ticks, spec_ticks),
-      tail_latency_serial_ticks: tail_serial,
-      tail_latency_speculative_ticks: tail_spec,
+      tx_count: c.raw_txs.length(),
+      serial_elapsed_ns: sample.serial_elapsed_ns,
+      precheck_elapsed_ns: sample.precheck_elapsed_ns,
+      speculative_elapsed_ns: sample.speculative_elapsed_ns,
+      throughput_vs_serial_bps: bps_ratio(
+        sample.serial_elapsed_ns,
+        sample.speculative_elapsed_ns,
+      ),
+      throughput_vs_precheck_bps: bps_ratio(
+        sample.precheck_elapsed_ns,
+        sample.speculative_elapsed_ns,
+      ),
+      tail_latency_serial_ns: sample.serial_p99_ns,
+      tail_latency_speculative_ns: sample.speculative_p99_ns,
       tail_latency_ratio_bps: tail_bps,
       memory_high_water_bytes: mem_hw,
       reused_slots: spec_res.reused_count,
       fallback_slots: spec_res.fallback_count,
+      actual_eval_calls: spec_res.actual_eval_calls,
       fallback_fraction_bps: fb_bps,
       redundant_work_bps: red_bps,
       schedule_parity_passed: parity_ok,
@@ -848,20 +1004,20 @@ pub fn[P : LedgerProfile] evaluate_speculation_gate(
     })
   }
 
-  let agg_vs_serial = bps_ratio(sum_serial_ticks, sum_spec_ticks)
-  let agg_vs_precheck = bps_ratio(sum_precheck_ticks, sum_spec_ticks)
+  let agg_vs_serial = bps_ratio(sum_serial_ns, sum_spec_ns)
+  let agg_vs_precheck = bps_ratio(sum_precheck_ns, sum_spec_ns)
   let agg_fb_bps = if total_slots > 0 {
     bps_ratio(total_fallbacks.to_int64(), total_slots.to_int64())
   } else {
     0
   }
-  let agg_red_work = if total_executed_work > total_useful_work {
-    total_executed_work - total_useful_work
+  let agg_extra_evals = if total_actual_evals > total_useful_evals {
+    total_actual_evals - total_useful_evals
   } else {
-    0L
+    0
   }
-  let agg_red_bps = if total_useful_work > 0L {
-    bps_ratio(agg_red_work, total_useful_work)
+  let agg_red_bps = if total_useful_evals > 0 {
+    bps_ratio(agg_extra_evals.to_int64(), total_useful_evals.to_int64())
   } else {
     0
   }
@@ -923,7 +1079,7 @@ pub fn[P : LedgerProfile] evaluate_speculation_gate(
     SpeculationGateDecision::AdmitSpeculative(report)
   } else {
     SpeculationGateDecision::UseOrderedBaseline(
-      selected_mode=ExecutionMode::ParallelPrecheck,
+      selected_mode=ExecutionMode::ParallelPrecheck(w),
       reasons=failures,
       report~,
     )

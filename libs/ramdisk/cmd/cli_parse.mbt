@@ -208,6 +208,8 @@ enum CliCommand {
   KgIngest(
     workspace~ : String,
     input~ : String,
+    hydrate~ : Bool,
+    mount~ : String,
     allow_empty_reset~ : Bool,
     owner_ack~ : String,
     json~ : Bool
@@ -225,6 +227,67 @@ enum CliCommand {
     json~ : Bool
   )
   Bench(chunks~ : Int, queries~ : Int, mount~ : String, json~ : Bool)
+  CaInit(
+    state_dir~ : String,
+    instance_id~ : String,
+    vault_locked~ : Bool,
+    owner_principal~ : String,
+    json~ : Bool
+  )
+  CaStatus(state_dir~ : String, json~ : Bool)
+  TenantBootstrap(
+    state_dir~ : String,
+    tenant~ : String,
+    workspace~ : String,
+    mount~ : String,
+    ssd_only~ : Bool,
+    json~ : Bool
+  )
+  Enroll(
+    state_dir~ : String,
+    tenant~ : String,
+    workspace~ : String,
+    session~ : String,
+    role~ : String,
+    json~ : Bool
+  )
+  SeatIssueBatch(
+    state_dir~ : String,
+    tenant~ : String,
+    workspace~ : String,
+    seats~ : Int,
+    json~ : Bool
+  )
+  Renew(
+    state_dir~ : String,
+    tenant~ : String,
+    workspace~ : String,
+    session~ : String,
+    json~ : Bool
+  )
+  Transfer(
+    state_dir~ : String,
+    tenant~ : String,
+    workspace~ : String,
+    from_session~ : String,
+    to_session~ : String,
+    json~ : Bool
+  )
+  MigrateCutover(
+    state_dir~ : String,
+    owner_principal~ : String,
+    instance_id~ : String,
+    workspaces~ : Array[String],
+    json~ : Bool
+  )
+  DaemonServe(
+    socket~ : String,
+    state_dir~ : String,
+    max_requests~ : Int,
+    accept_timeout_ms~ : Int,
+    io_timeout_ms~ : Int,
+    json~ : Bool
+  )
   Help(topic~ : String)
 }
 
@@ -2268,6 +2331,8 @@ fn parse_kg_args(
     "ingest" => {
       let mut workspace = ""
       let mut input = ""
+      let mut hydrate = false
+      let mut mount = ""
       let mut allow_empty_reset = false
       let mut owner_ack = ""
       let mut json = false
@@ -2301,6 +2366,26 @@ fn parse_kg_args(
                   Err(e) => return Err(e)
                   Ok(p) => {
                     input = p
+                    i = next_i
+                  }
+                }
+            }
+          "--hydrate" => {
+            match reject_unexpected_inline(inline_val, flag) {
+              Err(e) => return Err(e)
+              Ok(_) => ()
+            }
+            hydrate = true
+            i = i + 1
+          }
+          "--mount" =>
+            match next_flag_value(args, i, inline_val, flag) {
+              Err(e) => return Err(e)
+              Ok((v, next_i)) =>
+                match validate_cli_path(v, flag, require_abs=true) {
+                  Err(e) => return Err(e)
+                  Ok(p) => {
+                    mount = p
                     i = next_i
                   }
                 }
@@ -2343,7 +2428,17 @@ fn parse_kg_args(
       if input.length() == 0 {
         return Err(InvalidInput("kg ingest requires --input FILE"))
       }
-      Ok(KgIngest(workspace~, input~, allow_empty_reset~, owner_ack~, json~))
+      Ok(
+        KgIngest(
+          workspace~,
+          input~,
+          hydrate~,
+          mount~,
+          allow_empty_reset~,
+          owner_ack~,
+          json~,
+        ),
+      )
     }
     "query" => {
       let mut workspace = ""
@@ -2620,6 +2715,952 @@ fn parse_help_args(
 }
 
 ///|
+fn validate_v030_id(
+  raw : String,
+  flag : String,
+) -> Result[String, @ramdisk.DreamscapeError] {
+  if raw.length() == 0 {
+    return Err(InvalidInput(flag + " must not be empty"))
+  }
+  if raw.length() > 128 {
+    return Err(InvalidInput(flag + " exceeds 128 characters"))
+  }
+  if raw == "." || raw == ".." {
+    return Err(InvalidInput(flag + " must not be '.' or '..'"))
+  }
+  for c in raw.to_array() {
+    if !is_safe_id_char(c) {
+      return Err(InvalidInput("invalid character in " + flag + ": '" + raw + "'"))
+    }
+  }
+  if @ramdisk.tier_has_framing_break_chars(raw) {
+    return Err(InvalidInput(flag + " contains forbidden framing characters"))
+  }
+  Ok(raw)
+}
+
+///|
+fn parse_ca_args(
+  args : Array[String],
+  start : Int,
+) -> Result[CliCommand, @ramdisk.DreamscapeError] {
+  if start >= args.length() {
+    return Err(InvalidInput("ca requires a subcommand: init or status"))
+  }
+  match args[start] {
+    "--help" | "-h" | "help" => Ok(Help(topic="ca"))
+    "init" => {
+      let mut state_dir = ""
+      let mut instance_id = ""
+      let mut vault_locked = false
+      let mut owner_principal = ""
+      let mut json = false
+      let mut i = start + 1
+      while i < args.length() {
+        let (flag, inline_val) = split_flag_eq(args[i])
+        if str_starts_with(flag, "--") &&
+          @ramdisk.check_no_secrets(flag[2:].to_owned(), "") is Err(_) {
+          return Err(AuthorizationDenied("secret-bearing ca init option rejected"))
+        }
+        match flag {
+          "--state-dir" =>
+            match next_flag_value(args, i, inline_val, flag) {
+              Err(e) => return Err(e)
+              Ok((v, next_i)) =>
+                match validate_cli_path(v, flag, require_abs=true) {
+                  Err(e) => return Err(e)
+                  Ok(p) => {
+                    state_dir = p
+                    i = next_i
+                  }
+                }
+            }
+          "--instance-id" =>
+            match next_flag_value(args, i, inline_val, flag) {
+              Err(e) => return Err(e)
+              Ok((v, next_i)) => {
+                if !@pki.is_exact_lower_hex(v, 32) {
+                  return Err(
+                    InvalidInput(
+                      "--instance-id must be 32 lowercase hex characters",
+                    ),
+                  )
+                }
+                instance_id = v
+                i = next_i
+              }
+            }
+          "--owner-principal" =>
+            match next_flag_value(args, i, inline_val, flag) {
+              Err(e) => return Err(e)
+              Ok((v, next_i)) =>
+                match validate_v030_id(v, flag) {
+                  Err(e) => return Err(e)
+                  Ok(p) => {
+                    owner_principal = p
+                    i = next_i
+                  }
+                }
+            }
+          "--vault-locked" => {
+            match reject_unexpected_inline(inline_val, flag) {
+              Err(e) => return Err(e)
+              Ok(_) => ()
+            }
+            vault_locked = true
+            i = i + 1
+          }
+          "--json" => {
+            match reject_unexpected_inline(inline_val, flag) {
+              Err(e) => return Err(e)
+              Ok(_) => ()
+            }
+            json = true
+            i = i + 1
+          }
+          "--help" | "-h" => return Ok(Help(topic="ca"))
+          _ => return Err(InvalidInput("unknown option for ca init: " + args[i]))
+        }
+      }
+      if state_dir.length() == 0 {
+        return Err(InvalidInput("ca init requires --state-dir DIR"))
+      }
+      Ok(
+        CaInit(
+          state_dir~,
+          instance_id~,
+          vault_locked~,
+          owner_principal~,
+          json~,
+        ),
+      )
+    }
+    "status" => {
+      let mut state_dir = ""
+      let mut json = false
+      let mut i = start + 1
+      while i < args.length() {
+        let (flag, inline_val) = split_flag_eq(args[i])
+        match flag {
+          "--state-dir" =>
+            match next_flag_value(args, i, inline_val, flag) {
+              Err(e) => return Err(e)
+              Ok((v, next_i)) =>
+                match validate_cli_path(v, flag, require_abs=true) {
+                  Err(e) => return Err(e)
+                  Ok(p) => {
+                    state_dir = p
+                    i = next_i
+                  }
+                }
+            }
+          "--json" => {
+            match reject_unexpected_inline(inline_val, flag) {
+              Err(e) => return Err(e)
+              Ok(_) => ()
+            }
+            json = true
+            i = i + 1
+          }
+          "--help" | "-h" => return Ok(Help(topic="ca"))
+          _ =>
+            return Err(InvalidInput("unknown option for ca status: " + args[i]))
+        }
+      }
+      if state_dir.length() == 0 {
+        return Err(InvalidInput("ca status requires --state-dir DIR"))
+      }
+      Ok(CaStatus(state_dir~, json~))
+    }
+    sub => Err(InvalidInput("unknown ca subcommand '" + sub + "'; expected init or status"))
+  }
+}
+
+///|
+fn parse_tenant_args(
+  args : Array[String],
+  start : Int,
+) -> Result[CliCommand, @ramdisk.DreamscapeError] {
+  if start >= args.length() {
+    return Err(InvalidInput("tenant requires a subcommand: bootstrap"))
+  }
+  match args[start] {
+    "--help" | "-h" | "help" => Ok(Help(topic="tenant"))
+    "bootstrap" => {
+      let mut state_dir = ""
+      let mut tenant = ""
+      let mut workspace = ""
+      let mut mount = ""
+      let mut ssd_only = false
+      let mut json = false
+      let mut i = start + 1
+      while i < args.length() {
+        let (flag, inline_val) = split_flag_eq(args[i])
+        if str_starts_with(flag, "--") &&
+          @ramdisk.check_no_secrets(flag[2:].to_owned(), "") is Err(_) {
+          return Err(
+            AuthorizationDenied("secret-bearing tenant bootstrap option rejected"),
+          )
+        }
+        match flag {
+          "--state-dir" =>
+            match next_flag_value(args, i, inline_val, flag) {
+              Err(e) => return Err(e)
+              Ok((v, next_i)) =>
+                match validate_cli_path(v, flag, require_abs=true) {
+                  Err(e) => return Err(e)
+                  Ok(p) => {
+                    state_dir = p
+                    i = next_i
+                  }
+                }
+            }
+          "--tenant" =>
+            match next_flag_value(args, i, inline_val, flag) {
+              Err(e) => return Err(e)
+              Ok((v, next_i)) =>
+                match validate_v030_id(v, flag) {
+                  Err(e) => return Err(e)
+                  Ok(t) => {
+                    tenant = t
+                    i = next_i
+                  }
+                }
+            }
+          "--workspace" =>
+            match next_flag_value(args, i, inline_val, flag) {
+              Err(e) => return Err(e)
+              Ok((v, next_i)) =>
+                match validate_workspace_id(v) {
+                  Err(e) => return Err(e)
+                  Ok(w) => {
+                    workspace = w
+                    i = next_i
+                  }
+                }
+            }
+          "--mount" =>
+            match next_flag_value(args, i, inline_val, flag) {
+              Err(e) => return Err(e)
+              Ok((v, next_i)) =>
+                match validate_cli_path(v, flag, require_abs=true) {
+                  Err(e) => return Err(e)
+                  Ok(p) => {
+                    mount = p
+                    i = next_i
+                  }
+                }
+            }
+          "--ssd-only" => {
+            match reject_unexpected_inline(inline_val, flag) {
+              Err(e) => return Err(e)
+              Ok(_) => ()
+            }
+            ssd_only = true
+            i = i + 1
+          }
+          "--json" => {
+            match reject_unexpected_inline(inline_val, flag) {
+              Err(e) => return Err(e)
+              Ok(_) => ()
+            }
+            json = true
+            i = i + 1
+          }
+          "--help" | "-h" => return Ok(Help(topic="tenant"))
+          _ =>
+            return Err(
+              InvalidInput("unknown option for tenant bootstrap: " + args[i]),
+            )
+        }
+      }
+      if state_dir.length() == 0 {
+        return Err(InvalidInput("tenant bootstrap requires --state-dir DIR"))
+      }
+      if tenant.length() == 0 {
+        return Err(InvalidInput("tenant bootstrap requires --tenant T"))
+      }
+      if workspace.length() == 0 {
+        return Err(InvalidInput("tenant bootstrap requires --workspace W"))
+      }
+      Ok(
+        TenantBootstrap(
+          state_dir~,
+          tenant~,
+          workspace~,
+          mount~,
+          ssd_only~,
+          json~,
+        ),
+      )
+    }
+    sub => Err(InvalidInput("unknown tenant subcommand '" + sub + "'; expected bootstrap"))
+  }
+}
+
+///|
+fn parse_enroll_args(
+  args : Array[String],
+  start : Int,
+) -> Result[CliCommand, @ramdisk.DreamscapeError] {
+  let mut state_dir = ""
+  let mut tenant = ""
+  let mut workspace = ""
+  let mut session = ""
+  let mut role = "reader"
+  let mut json = false
+  let mut i = start
+  while i < args.length() {
+    let (flag, inline_val) = split_flag_eq(args[i])
+    if str_starts_with(flag, "--") &&
+      @ramdisk.check_no_secrets(flag[2:].to_owned(), "") is Err(_) {
+      return Err(AuthorizationDenied("secret-bearing enroll option rejected"))
+    }
+    match flag {
+      "--state-dir" =>
+        match next_flag_value(args, i, inline_val, flag) {
+          Err(e) => return Err(e)
+          Ok((v, next_i)) =>
+            match validate_cli_path(v, flag, require_abs=true) {
+              Err(e) => return Err(e)
+              Ok(p) => {
+                state_dir = p
+                i = next_i
+              }
+            }
+        }
+      "--tenant" =>
+        match next_flag_value(args, i, inline_val, flag) {
+          Err(e) => return Err(e)
+          Ok((v, next_i)) =>
+            match validate_v030_id(v, flag) {
+              Err(e) => return Err(e)
+              Ok(t) => {
+                tenant = t
+                i = next_i
+              }
+            }
+        }
+      "--workspace" =>
+        match next_flag_value(args, i, inline_val, flag) {
+          Err(e) => return Err(e)
+          Ok((v, next_i)) =>
+            match validate_workspace_id(v) {
+              Err(e) => return Err(e)
+              Ok(w) => {
+                workspace = w
+                i = next_i
+              }
+            }
+        }
+      "--session" =>
+        match next_flag_value(args, i, inline_val, flag) {
+          Err(e) => return Err(e)
+          Ok((v, next_i)) =>
+            match validate_v030_id(v, flag) {
+              Err(e) => return Err(e)
+              Ok(s) => {
+                session = s
+                i = next_i
+              }
+            }
+        }
+      "--role" =>
+        match next_flag_value(args, i, inline_val, flag) {
+          Err(e) => return Err(e)
+          Ok((v, next_i)) => {
+            if v != "reader" && v != "writer" {
+              return Err(
+                InvalidInput(
+                  "--role must be 'reader' or 'writer', got '" + v + "'",
+                ),
+              )
+            }
+            role = v
+            i = next_i
+          }
+        }
+      "--json" => {
+        match reject_unexpected_inline(inline_val, flag) {
+          Err(e) => return Err(e)
+          Ok(_) => ()
+        }
+        json = true
+        i = i + 1
+      }
+      "--help" | "-h" => return Ok(Help(topic="enroll"))
+      _ => return Err(InvalidInput("unknown option for enroll: " + args[i]))
+    }
+  }
+  if state_dir.length() == 0 {
+    return Err(InvalidInput("enroll requires --state-dir DIR"))
+  }
+  if tenant.length() == 0 {
+    return Err(InvalidInput("enroll requires --tenant T"))
+  }
+  if workspace.length() == 0 {
+    return Err(InvalidInput("enroll requires --workspace W"))
+  }
+  if session.length() == 0 {
+    return Err(InvalidInput("enroll requires --session S"))
+  }
+  Ok(Enroll(state_dir~, tenant~, workspace~, session~, role~, json~))
+}
+
+///|
+fn parse_seat_args(
+  args : Array[String],
+  start : Int,
+) -> Result[CliCommand, @ramdisk.DreamscapeError] {
+  if start >= args.length() {
+    return Err(InvalidInput("seat requires a subcommand: issue-batch"))
+  }
+  match args[start] {
+    "--help" | "-h" | "help" => Ok(Help(topic="seat"))
+    "issue-batch" => {
+      let mut state_dir = ""
+      let mut tenant = ""
+      let mut workspace = ""
+      let mut seats = 6
+      let mut json = false
+      let mut i = start + 1
+      while i < args.length() {
+        let (flag, inline_val) = split_flag_eq(args[i])
+        if str_starts_with(flag, "--") &&
+          @ramdisk.check_no_secrets(flag[2:].to_owned(), "") is Err(_) {
+          return Err(
+            AuthorizationDenied("secret-bearing seat issue-batch option rejected"),
+          )
+        }
+        match flag {
+          "--state-dir" =>
+            match next_flag_value(args, i, inline_val, flag) {
+              Err(e) => return Err(e)
+              Ok((v, next_i)) =>
+                match validate_cli_path(v, flag, require_abs=true) {
+                  Err(e) => return Err(e)
+                  Ok(p) => {
+                    state_dir = p
+                    i = next_i
+                  }
+                }
+            }
+          "--tenant" =>
+            match next_flag_value(args, i, inline_val, flag) {
+              Err(e) => return Err(e)
+              Ok((v, next_i)) =>
+                match validate_v030_id(v, flag) {
+                  Err(e) => return Err(e)
+                  Ok(t) => {
+                    tenant = t
+                    i = next_i
+                  }
+                }
+            }
+          "--workspace" =>
+            match next_flag_value(args, i, inline_val, flag) {
+              Err(e) => return Err(e)
+              Ok((v, next_i)) =>
+                match validate_workspace_id(v) {
+                  Err(e) => return Err(e)
+                  Ok(w) => {
+                    workspace = w
+                    i = next_i
+                  }
+                }
+            }
+          "--seats" =>
+            match next_flag_value(args, i, inline_val, flag) {
+              Err(e) => return Err(e)
+              Ok((v, next_i)) =>
+                match parse_positive_int(v, flag) {
+                  Err(e) => return Err(e)
+                  Ok(n) => {
+                    seats = n
+                    i = next_i
+                  }
+                }
+            }
+          "--json" => {
+            match reject_unexpected_inline(inline_val, flag) {
+              Err(e) => return Err(e)
+              Ok(_) => ()
+            }
+            json = true
+            i = i + 1
+          }
+          "--help" | "-h" => return Ok(Help(topic="seat"))
+          _ =>
+            return Err(
+              InvalidInput("unknown option for seat issue-batch: " + args[i]),
+            )
+        }
+      }
+      if state_dir.length() == 0 {
+        return Err(InvalidInput("seat issue-batch requires --state-dir DIR"))
+      }
+      if tenant.length() == 0 {
+        return Err(InvalidInput("seat issue-batch requires --tenant T"))
+      }
+      if workspace.length() == 0 {
+        return Err(InvalidInput("seat issue-batch requires --workspace W"))
+      }
+      Ok(SeatIssueBatch(state_dir~, tenant~, workspace~, seats~, json~))
+    }
+    sub =>
+      Err(InvalidInput("unknown seat subcommand '" + sub + "'; expected issue-batch"))
+  }
+}
+
+///|
+fn parse_renew_args(
+  args : Array[String],
+  start : Int,
+) -> Result[CliCommand, @ramdisk.DreamscapeError] {
+  let mut state_dir = ""
+  let mut tenant = ""
+  let mut workspace = ""
+  let mut session = ""
+  let mut json = false
+  let mut i = start
+  while i < args.length() {
+    let (flag, inline_val) = split_flag_eq(args[i])
+    if str_starts_with(flag, "--") &&
+      @ramdisk.check_no_secrets(flag[2:].to_owned(), "") is Err(_) {
+      return Err(AuthorizationDenied("secret-bearing renew option rejected"))
+    }
+    match flag {
+      "--state-dir" =>
+        match next_flag_value(args, i, inline_val, flag) {
+          Err(e) => return Err(e)
+          Ok((v, next_i)) =>
+            match validate_cli_path(v, flag, require_abs=true) {
+              Err(e) => return Err(e)
+              Ok(p) => {
+                state_dir = p
+                i = next_i
+              }
+            }
+        }
+      "--tenant" =>
+        match next_flag_value(args, i, inline_val, flag) {
+          Err(e) => return Err(e)
+          Ok((v, next_i)) =>
+            match validate_v030_id(v, flag) {
+              Err(e) => return Err(e)
+              Ok(t) => {
+                tenant = t
+                i = next_i
+              }
+            }
+        }
+      "--workspace" =>
+        match next_flag_value(args, i, inline_val, flag) {
+          Err(e) => return Err(e)
+          Ok((v, next_i)) =>
+            match validate_workspace_id(v) {
+              Err(e) => return Err(e)
+              Ok(w) => {
+                workspace = w
+                i = next_i
+              }
+            }
+        }
+      "--session" =>
+        match next_flag_value(args, i, inline_val, flag) {
+          Err(e) => return Err(e)
+          Ok((v, next_i)) =>
+            match validate_v030_id(v, flag) {
+              Err(e) => return Err(e)
+              Ok(s) => {
+                session = s
+                i = next_i
+              }
+            }
+        }
+      "--json" => {
+        match reject_unexpected_inline(inline_val, flag) {
+          Err(e) => return Err(e)
+          Ok(_) => ()
+        }
+        json = true
+        i = i + 1
+      }
+      "--help" | "-h" => return Ok(Help(topic="renew"))
+      _ => return Err(InvalidInput("unknown option for renew: " + args[i]))
+    }
+  }
+  if state_dir.length() == 0 {
+    return Err(InvalidInput("renew requires --state-dir DIR"))
+  }
+  if tenant.length() == 0 {
+    return Err(InvalidInput("renew requires --tenant T"))
+  }
+  if workspace.length() == 0 {
+    return Err(InvalidInput("renew requires --workspace W"))
+  }
+  if session.length() == 0 {
+    return Err(InvalidInput("renew requires --session S"))
+  }
+  Ok(Renew(state_dir~, tenant~, workspace~, session~, json~))
+}
+
+///|
+fn parse_transfer_args(
+  args : Array[String],
+  start : Int,
+) -> Result[CliCommand, @ramdisk.DreamscapeError] {
+  let mut state_dir = ""
+  let mut tenant = ""
+  let mut workspace = ""
+  let mut from_session = ""
+  let mut to_session = ""
+  let mut json = false
+  let mut i = start
+  while i < args.length() {
+    let (flag, inline_val) = split_flag_eq(args[i])
+    if str_starts_with(flag, "--") &&
+      @ramdisk.check_no_secrets(flag[2:].to_owned(), "") is Err(_) {
+      return Err(AuthorizationDenied("secret-bearing transfer option rejected"))
+    }
+    match flag {
+      "--state-dir" =>
+        match next_flag_value(args, i, inline_val, flag) {
+          Err(e) => return Err(e)
+          Ok((v, next_i)) =>
+            match validate_cli_path(v, flag, require_abs=true) {
+              Err(e) => return Err(e)
+              Ok(p) => {
+                state_dir = p
+                i = next_i
+              }
+            }
+        }
+      "--tenant" =>
+        match next_flag_value(args, i, inline_val, flag) {
+          Err(e) => return Err(e)
+          Ok((v, next_i)) =>
+            match validate_v030_id(v, flag) {
+              Err(e) => return Err(e)
+              Ok(t) => {
+                tenant = t
+                i = next_i
+              }
+            }
+        }
+      "--workspace" =>
+        match next_flag_value(args, i, inline_val, flag) {
+          Err(e) => return Err(e)
+          Ok((v, next_i)) =>
+            match validate_workspace_id(v) {
+              Err(e) => return Err(e)
+              Ok(w) => {
+                workspace = w
+                i = next_i
+              }
+            }
+        }
+      "--from" =>
+        match next_flag_value(args, i, inline_val, flag) {
+          Err(e) => return Err(e)
+          Ok((v, next_i)) =>
+            match validate_v030_id(v, flag) {
+              Err(e) => return Err(e)
+              Ok(s) => {
+                from_session = s
+                i = next_i
+              }
+            }
+        }
+      "--to" =>
+        match next_flag_value(args, i, inline_val, flag) {
+          Err(e) => return Err(e)
+          Ok((v, next_i)) =>
+            match validate_v030_id(v, flag) {
+              Err(e) => return Err(e)
+              Ok(s) => {
+                to_session = s
+                i = next_i
+              }
+            }
+        }
+      "--json" => {
+        match reject_unexpected_inline(inline_val, flag) {
+          Err(e) => return Err(e)
+          Ok(_) => ()
+        }
+        json = true
+        i = i + 1
+      }
+      "--help" | "-h" => return Ok(Help(topic="transfer"))
+      _ => return Err(InvalidInput("unknown option for transfer: " + args[i]))
+    }
+  }
+  if state_dir.length() == 0 {
+    return Err(InvalidInput("transfer requires --state-dir DIR"))
+  }
+  if tenant.length() == 0 {
+    return Err(InvalidInput("transfer requires --tenant T"))
+  }
+  if workspace.length() == 0 {
+    return Err(InvalidInput("transfer requires --workspace W"))
+  }
+  if from_session.length() == 0 {
+    return Err(InvalidInput("transfer requires --from S1"))
+  }
+  if to_session.length() == 0 {
+    return Err(InvalidInput("transfer requires --to S2"))
+  }
+  Ok(
+    Transfer(
+      state_dir~,
+      tenant~,
+      workspace~,
+      from_session~,
+      to_session~,
+      json~,
+    ),
+  )
+}
+
+///|
+fn parse_migrate_args(
+  args : Array[String],
+  start : Int,
+) -> Result[CliCommand, @ramdisk.DreamscapeError] {
+  if start >= args.length() {
+    return Err(InvalidInput("migrate requires a subcommand: cutover"))
+  }
+  match args[start] {
+    "--help" | "-h" | "help" => Ok(Help(topic="migrate"))
+    "cutover" => {
+      let mut state_dir = ""
+      let mut owner_principal = ""
+      let mut instance_id = ""
+      let workspaces : Array[String] = []
+      let mut json = false
+      let mut i = start + 1
+      while i < args.length() {
+        let (flag, inline_val) = split_flag_eq(args[i])
+        if str_starts_with(flag, "--") &&
+          @ramdisk.check_no_secrets(flag[2:].to_owned(), "") is Err(_) {
+          return Err(
+            AuthorizationDenied("secret-bearing migrate cutover option rejected"),
+          )
+        }
+        match flag {
+          "--state-dir" =>
+            match next_flag_value(args, i, inline_val, flag) {
+              Err(e) => return Err(e)
+              Ok((v, next_i)) =>
+                match validate_cli_path(v, flag, require_abs=true) {
+                  Err(e) => return Err(e)
+                  Ok(p) => {
+                    state_dir = p
+                    i = next_i
+                  }
+                }
+            }
+          "--owner-principal" =>
+            match next_flag_value(args, i, inline_val, flag) {
+              Err(e) => return Err(e)
+              Ok((v, next_i)) =>
+                match validate_v030_id(v, flag) {
+                  Err(e) => return Err(e)
+                  Ok(p) => {
+                    owner_principal = p
+                    i = next_i
+                  }
+                }
+            }
+          "--instance-id" =>
+            match next_flag_value(args, i, inline_val, flag) {
+              Err(e) => return Err(e)
+              Ok((v, next_i)) => {
+                if !@pki.is_exact_lower_hex(v, 32) {
+                  return Err(
+                    InvalidInput(
+                      "--instance-id must be 32 lowercase hex characters",
+                    ),
+                  )
+                }
+                instance_id = v
+                i = next_i
+              }
+            }
+          "--workspace" =>
+            match next_flag_value(args, i, inline_val, flag) {
+              Err(e) => return Err(e)
+              Ok((v, next_i)) =>
+                match validate_workspace_id(v) {
+                  Err(e) => return Err(e)
+                  Ok(w) => {
+                    workspaces.push(w)
+                    i = next_i
+                  }
+                }
+            }
+          "--json" => {
+            match reject_unexpected_inline(inline_val, flag) {
+              Err(e) => return Err(e)
+              Ok(_) => ()
+            }
+            json = true
+            i = i + 1
+          }
+          "--help" | "-h" => return Ok(Help(topic="migrate"))
+          _ =>
+            return Err(
+              InvalidInput("unknown option for migrate cutover: " + args[i]),
+            )
+        }
+      }
+      if state_dir.length() == 0 {
+        return Err(InvalidInput("migrate cutover requires --state-dir DIR"))
+      }
+      Ok(
+        MigrateCutover(
+          state_dir~,
+          owner_principal~,
+          instance_id~,
+          workspaces~,
+          json~,
+        ),
+      )
+    }
+    sub =>
+      Err(InvalidInput("unknown migrate subcommand '" + sub + "'; expected cutover"))
+  }
+}
+
+///|
+fn parse_daemon_args(
+  args : Array[String],
+  start : Int,
+) -> Result[CliCommand, @ramdisk.DreamscapeError] {
+  if start >= args.length() {
+    return Err(InvalidInput("daemon requires a subcommand: serve"))
+  }
+  match args[start] {
+    "--help" | "-h" | "help" => Ok(Help(topic="daemon"))
+    "serve" => {
+      let mut socket = ""
+      let mut state_dir = ""
+      let mut max_requests = -1
+      let mut accept_timeout_ms = 5000
+      let mut io_timeout_ms = 5000
+      let mut json = false
+      let mut i = start + 1
+      while i < args.length() {
+        let (flag, inline_val) = split_flag_eq(args[i])
+        if str_starts_with(flag, "--") &&
+          @ramdisk.check_no_secrets(flag[2:].to_owned(), "") is Err(_) {
+          return Err(
+            AuthorizationDenied("secret-bearing daemon serve option rejected"),
+          )
+        }
+        match flag {
+          "--socket" =>
+            match next_flag_value(args, i, inline_val, flag) {
+              Err(e) => return Err(e)
+              Ok((v, next_i)) =>
+                match validate_cli_path(v, flag, require_abs=true) {
+                  Err(e) => return Err(e)
+                  Ok(p) => {
+                    socket = p
+                    i = next_i
+                  }
+                }
+            }
+          "--state-dir" =>
+            match next_flag_value(args, i, inline_val, flag) {
+              Err(e) => return Err(e)
+              Ok((v, next_i)) =>
+                match validate_cli_path(v, flag, require_abs=true) {
+                  Err(e) => return Err(e)
+                  Ok(p) => {
+                    state_dir = p
+                    i = next_i
+                  }
+                }
+            }
+          "--max-requests" =>
+            match next_flag_value(args, i, inline_val, flag) {
+              Err(e) => return Err(e)
+              Ok((v, next_i)) =>
+                match parse_non_negative_int64(v, flag) {
+                  Err(e) => return Err(e)
+                  Ok(n) => {
+                    if n > 2147483647L {
+                      return Err(InvalidInput("--max-requests overflow"))
+                    }
+                    max_requests = n.to_int()
+                    i = next_i
+                  }
+                }
+            }
+          "--accept-timeout-ms" =>
+            match next_flag_value(args, i, inline_val, flag) {
+              Err(e) => return Err(e)
+              Ok((v, next_i)) =>
+                match parse_positive_int(v, flag) {
+                  Err(e) => return Err(e)
+                  Ok(n) => {
+                    accept_timeout_ms = n
+                    i = next_i
+                  }
+                }
+            }
+          "--io-timeout-ms" =>
+            match next_flag_value(args, i, inline_val, flag) {
+              Err(e) => return Err(e)
+              Ok((v, next_i)) =>
+                match parse_positive_int(v, flag) {
+                  Err(e) => return Err(e)
+                  Ok(n) => {
+                    io_timeout_ms = n
+                    i = next_i
+                  }
+                }
+            }
+          "--json" => {
+            match reject_unexpected_inline(inline_val, flag) {
+              Err(e) => return Err(e)
+              Ok(_) => ()
+            }
+            json = true
+            i = i + 1
+          }
+          "--help" | "-h" => return Ok(Help(topic="daemon"))
+          _ =>
+            return Err(
+              InvalidInput("unknown option for daemon serve: " + args[i]),
+            )
+        }
+      }
+      if socket.length() == 0 {
+        return Err(InvalidInput("daemon serve requires --socket PATH"))
+      }
+      if state_dir.length() == 0 {
+        return Err(InvalidInput("daemon serve requires --state-dir DIR"))
+      }
+      Ok(
+        DaemonServe(
+          socket~,
+          state_dir~,
+          max_requests~,
+          accept_timeout_ms~,
+          io_timeout_ms~,
+          json~,
+        ),
+      )
+    }
+    sub =>
+      Err(InvalidInput("unknown daemon subcommand '" + sub + "'; expected serve"))
+  }
+}
+
+///|
 /// Parses Dreamscape CLI arguments (excluding `argv[0]`).
 fn parse_cli_args(args : Array[String]) -> Result[CliCommand, @ramdisk.DreamscapeError] {
   if args.length() == 0 {
@@ -2645,6 +3686,14 @@ fn parse_cli_args(args : Array[String]) -> Result[CliCommand, @ramdisk.Dreamscap
     "context" => parse_context_args(args, 1)
     "kg" => parse_kg_args(args, 1)
     "bench" => parse_bench_args(args, 1)
+    "ca" => parse_ca_args(args, 1)
+    "tenant" => parse_tenant_args(args, 1)
+    "enroll" => parse_enroll_args(args, 1)
+    "seat" => parse_seat_args(args, 1)
+    "renew" => parse_renew_args(args, 1)
+    "transfer" => parse_transfer_args(args, 1)
+    "migrate" => parse_migrate_args(args, 1)
+    "daemon" => parse_daemon_args(args, 1)
     "help" | "--help" | "-h" => parse_help_args(args, 1)
     cmd =>
       Err(

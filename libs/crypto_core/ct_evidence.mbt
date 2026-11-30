@@ -15,6 +15,35 @@
 pub const CT_EVIDENCE_SCHEMA_VERSION : Int = 1
 
 ///|
+/// Default maximum allowed Welch's `|t|` statistic in milli-units (`4500L` == `4.500`).
+pub const DEFAULT_MAX_ABS_T_STAT_MILLI : Int64 = 4500L
+
+///|
+/// Default minimum sample count for empirical fixed-vs-random timing checks.
+pub const DEFAULT_MIN_TIMING_SAMPLES : Int64 = 10000L
+
+///|
+/// Independent release-gate policy for `SCR-002` constant-time admission.
+/// Supplied by the release gate — NEVER derived from the receipt under judgment.
+/// All t-statistic bounds are fixed-point integer milli-units (`4500L` == `4.500`).
+#derive(Eq, Debug)
+pub(all) struct ConstantTimeGatePolicy {
+  max_allowed_abs_t_milli : Int64
+  min_positive_control_t_milli : Int64
+  min_samples : Int64
+}
+
+///|
+/// Strict v0.3.0 release-gate timing policy (`|t| < 4.500`, positive control `|t| >= 4.500`, `>= 10,000` samples).
+pub fn ConstantTimeGatePolicy::default_v030() -> ConstantTimeGatePolicy {
+  {
+    max_allowed_abs_t_milli: DEFAULT_MAX_ABS_T_STAT_MILLI,
+    min_positive_control_t_milli: DEFAULT_MAX_ABS_T_STAT_MILLI,
+    min_samples: DEFAULT_MIN_TIMING_SAMPLES,
+  }
+}
+
+///|
 /// Stated leakage model under which a secret primitive is audited (`SCR-002`).
 #derive(Eq, Debug)
 pub(all) enum LeakageModel {
@@ -112,11 +141,13 @@ pub(all) struct ConstantTimeEvidenceReceipt {
 #derive(Eq, Debug)
 pub(all) enum ConstantTimeRejectionReason {
   UnsupportedSchemaVersion
+  InvalidGatePolicy
   EmptyTupleField(String)
   TupleMismatch(String)
   InsufficientEvidenceTier
   BranchOrAddressLeakDetected
   OperandSensitiveInstructionFlagged
+  PermissiveReceiptThreshold
   EmpiricalTimingFailed
   MissingPositiveControl
   MissingCleanBaseline
@@ -461,20 +492,27 @@ fn has_nonempty_entry(items : Array[String]) -> Bool {
 ///|
 /// Strict release gate validator for `SCR-002` constant-time evidence receipts.
 ///
+/// Enforces an explicit, independent `policy : ConstantTimeGatePolicy` — pass
+/// thresholds are NEVER taken from the receipt under judgment (no self-attestation).
+///
 /// Checks:
-/// 1. Schema version matches `CT_EVIDENCE_SCHEMA_VERSION`.
+/// 1. Schema version matches `CT_EVIDENCE_SCHEMA_VERSION` and `policy` itself is valid.
 /// 2. All tuple identifiers/digests and leakage model are non-empty and match `expected` exactly
 ///    (any change to primitive, suite, target, source, build flags, toolchain, or binary fails).
 /// 3. Evidence tier is strictly `TargetVerified` (`NotClaimed` and `StaticSourceOnly` rejected).
 /// 4. Branch and memory-address trace inspection passed with 0 leaks.
 /// 5. Operand-sensitive instruction audit passed with 0 flagged instructions.
-/// 6. Empirical timing check passed on declared hardware with `max_abs_t < threshold`,
-///    positive control detected with `positive_control_t >= threshold`,
-///    clean baseline passed with `clean_baseline_t < threshold`,
+/// 6. Receipt's declared timing threshold is positive and no looser than `policy.max_allowed_abs_t_milli`.
+/// 7. Empirical timing passed on declared hardware against the independent policy:
+///    `samples >= policy.min_samples`,
+///    `0 <= max_abs_t < policy.max_allowed_abs_t_milli` (and `< declared threshold` if stricter),
+///    positive control detected with `positive_control_t >= policy.min_positive_control_t_milli`,
+///    clean baseline passed with `0 <= clean_baseline_t < policy.max_allowed_abs_t_milli`,
 ///    non-empty CPU features, and non-empty tool limitations.
 pub fn validate_constant_time_receipt(
   receipt : ConstantTimeEvidenceReceipt,
   expected : ConstantTimeTuple,
+  policy : ConstantTimeGatePolicy,
 ) -> ConstantTimeGateVerdict {
   let reasons : Array[ConstantTimeRejectionReason] = []
   let mut has_encoding_error = false
@@ -482,6 +520,14 @@ pub fn validate_constant_time_receipt(
 
   if receipt.schema_version != CT_EVIDENCE_SCHEMA_VERSION {
     reasons.push(UnsupportedSchemaVersion)
+    has_encoding_error = true
+  }
+
+  let policy_valid = policy.max_allowed_abs_t_milli > 0L &&
+    policy.min_positive_control_t_milli >= policy.max_allowed_abs_t_milli &&
+    policy.min_samples > 0L
+  if !policy_valid {
+    reasons.push(InvalidGatePolicy)
     has_encoding_error = true
   }
 
@@ -562,23 +608,35 @@ pub fn validate_constant_time_receipt(
     reasons.push(OperandSensitiveInstructionFlagged)
   }
 
-  // Empirical timing test + positive control + clean baseline
+  // Empirical timing test + positive control + clean baseline evaluated strictly against `policy`
   let tm = receipt.timing
+  if tm.threshold_t_statistic_milli <= 0L ||
+    (policy_valid &&
+    tm.threshold_t_statistic_milli > policy.max_allowed_abs_t_milli) {
+    reasons.push(PermissiveReceiptThreshold)
+  }
+  let timing_exceeds_policy = !policy_valid ||
+    tm.fixed_vs_random_samples < policy.min_samples ||
+    tm.max_abs_t_statistic_milli >= policy.max_allowed_abs_t_milli
+  let timing_contradicts_declared = tm.threshold_t_statistic_milli > 0L &&
+    tm.max_abs_t_statistic_milli >= tm.threshold_t_statistic_milli
   if tm.status != Passed ||
     tm.hardware_profile.length() == 0 ||
     tm.fixed_vs_random_samples <= 0L ||
-    tm.threshold_t_statistic_milli <= 0L ||
     tm.max_abs_t_statistic_milli < 0L ||
-    tm.max_abs_t_statistic_milli >= tm.threshold_t_statistic_milli {
+    timing_exceeds_policy ||
+    timing_contradicts_declared {
     reasons.push(EmpiricalTimingFailed)
   }
   if !tm.positive_control_detected ||
-    tm.positive_control_t_milli < tm.threshold_t_statistic_milli {
+    !policy_valid ||
+    tm.positive_control_t_milli < policy.min_positive_control_t_milli {
     reasons.push(MissingPositiveControl)
   }
   if !tm.clean_baseline_passed ||
+    !policy_valid ||
     tm.clean_baseline_t_milli < 0L ||
-    tm.clean_baseline_t_milli >= tm.threshold_t_statistic_milli {
+    tm.clean_baseline_t_milli >= policy.max_allowed_abs_t_milli {
     reasons.push(MissingCleanBaseline)
   }
 

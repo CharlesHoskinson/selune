@@ -1,21 +1,33 @@
 ///|
-/// Atomic and idempotent block publication stage (`SCR-025`, `SCR-032`, `SCR-038`).
+/// Atomic and idempotent block publication stage (`SCR-025`, `SCR-032`, `SCR-038`, `RB-26`).
 ///
-/// Accepts ONLY package-abstract `SealedBlock` handles (so passing a `WorkerTicket`
-/// fails compilation per `SCR-025`), validates seal authority and one-time /
-/// idempotent consumption in the writer's runtime registry, binds durable state,
-/// root, receipt commitment, block identity, and cursor atomically, and models
-/// crash-before-write, ambiguous crash-after-commit (lost ack), busy active
-/// transaction, sync error, stale parent, and cancelled-seal rejection.
+/// Accepts ONLY package-abstract `SealedBlock` handles, validates seal authority
+/// and one-time/idempotent consumption via a clean `DurableStorageAdapter` trait,
+/// and exposes ZERO public fault-injection flags on `BlockWriter` (`RB-26`).
 
 ///|
 #derive(Eq, Debug)
-pub(all) enum CommitFaultMode {
-  NoFault
-  CrashBeforeCommit
-  CrashAfterCommitLostAck
-  BusyActiveTransaction
-  SyncError
+pub(all) enum AdapterCommitResult {
+  Committed
+  LostAckAfterCommit
+  TransientBusy(String)
+  SyncFailure(String)
+  CrashBeforeWrite(String)
+}
+
+///|
+/// Storage backend contract implemented by durable adapters (e.g. SQLite WAL /
+/// SMT storage or clean in-memory adapter).
+pub(open) trait DurableStorageAdapter {
+  durable_root(Self) -> @ct.Digest32
+  durable_receipt_root(Self) -> @ct.Digest32
+  durable_block_id(Self) -> @ct.Digest32?
+  durable_cursor(Self) -> Int
+  commit_seq(Self) -> Int64
+  apply_count(Self) -> Int
+  pinned_snapshot(Self) -> StateStore
+  lookup_committed(Self, String) -> CommittedBlock?
+  atomic_commit(Self, CommittedBlock, StateStore) -> AdapterCommitResult
 }
 
 ///|
@@ -30,18 +42,103 @@ pub(all) enum PublishOutcome {
 }
 
 ///|
-/// Durable atomic block writer & publication registry.
+/// Clean, fault-free in-memory storage adapter used by `BlockWriter::new`.
+priv struct InMemoryStorageAdapter {
+  mut store : StateStore
+  mut root : @ct.Digest32
+  mut receipt_root : @ct.Digest32
+  mut block_id : @ct.Digest32?
+  mut cursor : Int
+  mut seq : Int64
+  mut applies : Int
+  committed : Map[String, CommittedBlock]
+}
+
+///|
+fn InMemoryStorageAdapter::new(
+  genesis_store : StateStore,
+) -> InMemoryStorageAdapter {
+  {
+    store: genesis_store.clone(),
+    root: genesis_store.state_root(),
+    receipt_root: compute_receipt_root([]),
+    block_id: None,
+    cursor: 0,
+    seq: 0L,
+    applies: 0,
+    committed: Map([]),
+  }
+}
+
+///|
+impl DurableStorageAdapter for InMemoryStorageAdapter with durable_root(self) {
+  self.root
+}
+
+///|
+impl DurableStorageAdapter for InMemoryStorageAdapter with durable_receipt_root(
+  self,
+) {
+  self.receipt_root
+}
+
+///|
+impl DurableStorageAdapter for InMemoryStorageAdapter with durable_block_id(self) {
+  self.block_id
+}
+
+///|
+impl DurableStorageAdapter for InMemoryStorageAdapter with durable_cursor(self) {
+  self.cursor
+}
+
+///|
+impl DurableStorageAdapter for InMemoryStorageAdapter with commit_seq(self) {
+  self.seq
+}
+
+///|
+impl DurableStorageAdapter for InMemoryStorageAdapter with apply_count(self) {
+  self.applies
+}
+
+///|
+impl DurableStorageAdapter for InMemoryStorageAdapter with pinned_snapshot(self) {
+  self.store.clone()
+}
+
+///|
+impl DurableStorageAdapter for InMemoryStorageAdapter with lookup_committed(
+  self,
+  bid_hex,
+) {
+  self.committed.get(bid_hex)
+}
+
+///|
+impl DurableStorageAdapter for InMemoryStorageAdapter with atomic_commit(
+  self,
+  committed,
+  next_store,
+) {
+  self.seq = committed.commit_seq()
+  self.store = next_store.clone()
+  self.root = committed.state_root()
+  self.receipt_root = committed.receipt_root()
+  self.block_id = Some(committed.block_id())
+  self.cursor = committed.cursor()
+  self.applies = self.applies + 1
+  self.committed[committed.block_id().to_hex()] = committed
+  AdapterCommitResult::Committed
+}
+
+///|
+/// Durable atomic block writer & publication registry with ZERO fault-injection
+/// flags (`RB-26`). All durable persistence and storage-boundary failure modes
+/// flow strictly through `DurableStorageAdapter`.
 pub struct BlockWriter {
-  priv mut durable_store : StateStore
-  priv mut durable_root : @ct.Digest32
-  priv mut durable_receipt_root : @ct.Digest32
-  priv mut durable_block_id : @ct.Digest32?
-  priv mut durable_cursor : Int
-  priv mut commit_seq : Int64
-  priv committed_by_block_id : Map[String, CommittedBlock]
+  priv adapter : &DurableStorageAdapter
   priv cancelled_seals : Map[String, Bool]
-  priv mut apply_count : Int
-  priv mut next_fault : CommitFaultMode
 }
 
 ///|
@@ -50,64 +147,57 @@ fn seal_registry_key(coordinator_id : Int64, seal_id : Int64) -> String {
 }
 
 ///|
+/// Creates a `BlockWriter` backed by the clean in-memory adapter.
 pub fn BlockWriter::new(genesis_store : StateStore) -> BlockWriter {
-  let root = genesis_store.state_root()
   {
-    durable_store: genesis_store.clone(),
-    durable_root: root,
-    durable_receipt_root: compute_receipt_root([]),
-    durable_block_id: None,
-    durable_cursor: 0,
-    commit_seq: 0L,
-    committed_by_block_id: Map([]),
+    adapter: InMemoryStorageAdapter::new(genesis_store),
     cancelled_seals: Map([]),
-    apply_count: 0,
-    next_fault: CommitFaultMode::NoFault,
   }
 }
 
 ///|
-pub fn BlockWriter::inject_next_fault(
-  self : BlockWriter,
-  fault : CommitFaultMode,
-) -> Unit {
-  self.next_fault = fault
+/// Creates a `BlockWriter` backed by a caller-provided `DurableStorageAdapter`
+/// (e.g. a production SQLite WAL / SMT store adapter).
+pub fn BlockWriter::with_adapter(
+  adapter : &DurableStorageAdapter,
+) -> BlockWriter {
+  { adapter, cancelled_seals: Map([]) }
 }
 
 ///|
 pub fn BlockWriter::durable_root(self : BlockWriter) -> @ct.Digest32 {
-  self.durable_root
+  self.adapter.durable_root()
 }
 
 ///|
 pub fn BlockWriter::durable_receipt_root(self : BlockWriter) -> @ct.Digest32 {
-  self.durable_receipt_root
+  self.adapter.durable_receipt_root()
 }
 
 ///|
 pub fn BlockWriter::durable_block_id(self : BlockWriter) -> @ct.Digest32? {
-  self.durable_block_id
+  self.adapter.durable_block_id()
 }
 
 ///|
 pub fn BlockWriter::durable_cursor(self : BlockWriter) -> Int {
-  self.durable_cursor
+  self.adapter.durable_cursor()
 }
 
 ///|
 pub fn BlockWriter::apply_count(self : BlockWriter) -> Int {
-  self.apply_count
+  self.adapter.apply_count()
 }
 
 ///|
 pub fn BlockWriter::commit_seq(self : BlockWriter) -> Int64 {
-  self.commit_seq
+  self.adapter.commit_seq()
 }
 
 ///|
 /// Returns a consistent pinned snapshot of durable state for concurrent readers.
 pub fn BlockWriter::pinned_snapshot(self : BlockWriter) -> StateStore {
-  self.durable_store.clone()
+  self.adapter.pinned_snapshot()
 }
 
 ///|
@@ -117,8 +207,9 @@ pub fn BlockWriter::cancel_pending_seal(
   block : SealedBlock,
 ) -> Bool {
   let bid_hex = block.block_id().to_hex()
-  if self.committed_by_block_id.contains(bid_hex) {
-    return false
+  match self.adapter.lookup_committed(bid_hex) {
+    Some(_) => return false
+    None => ()
   }
   self.cancelled_seals[seal_registry_key(
     block.coordinator_id(),
@@ -133,7 +224,6 @@ pub fn BlockWriter::publish(
   self : BlockWriter,
   block : SealedBlock,
 ) -> PublishOutcome {
-  // Verify seal authority MAC integrity
   let expected_mac = compute_seal_mac(
     block.seal_id(),
     block.coordinator_id(),
@@ -150,10 +240,7 @@ pub fn BlockWriter::publish(
     return PublishOutcome::Rejected(@ct.ProtocolErrorCode::BoundaryMismatch)
   }
   let bid_hex = block.block_id().to_hex()
-  // Idempotent resolution from durable block identity (`SCR-032`, `SCR-038`):
-  // if this exact block already committed (e.g. after a lost ack or copied handle),
-  // return the durable CommittedBlock WITHOUT re-applying state transitions.
-  match self.committed_by_block_id.get(bid_hex) {
+  match self.adapter.lookup_committed(bid_hex) {
     Some(existing) => {
       if existing.state_root() != block.state_root() ||
         existing.receipt_root() != block.receipt_root() ||
@@ -181,34 +268,13 @@ pub fn BlockWriter::publish(
   if self.cancelled_seals.contains(skey) {
     return PublishOutcome::Rejected(@ct.ProtocolErrorCode::StaleTicket)
   }
-  if block.parent_root() != self.durable_root {
+  if block.parent_root() != self.adapter.durable_root() {
     return PublishOutcome::Rejected(@ct.ProtocolErrorCode::StaleParent)
   }
   if block.total_gas() > block.block_gas_cap() {
     return PublishOutcome::Rejected(@ct.ProtocolErrorCode::OutOfGas)
   }
-  let fault = self.next_fault
-  self.next_fault = CommitFaultMode::NoFault
-  match fault {
-    CommitFaultMode::CrashBeforeCommit =>
-      return PublishOutcome::CrashBeforeWrite(
-        detail="process_lost_before_commit",
-      )
-    CommitFaultMode::BusyActiveTransaction =>
-      return PublishOutcome::TransientBusy(detail="active_tx_busy")
-    CommitFaultMode::SyncError =>
-      return PublishOutcome::SyncFailure(detail="fsync_failed_durable_unchanged")
-    CommitFaultMode::CrashAfterCommitLostAck | CommitFaultMode::NoFault => ()
-  }
-  // Single atomic transition binding state, root, receipt commitment, block_id, and cursor
-  let next_seq = self.commit_seq + 1L
-  self.commit_seq = next_seq
-  self.durable_store = block.final_store_snapshot()
-  self.durable_root = block.state_root()
-  self.durable_receipt_root = block.receipt_root()
-  self.durable_block_id = Some(block.block_id())
-  self.durable_cursor = block.cursor()
-  self.apply_count = self.apply_count + 1
+  let next_seq = self.adapter.commit_seq() + 1L
   let committed : CommittedBlock = {
     commit_seq: next_seq,
     seal_id: block.seal_id(),
@@ -223,10 +289,19 @@ pub fn BlockWriter::publish(
     receipts: block.receipts(),
     idempotent_replay: false,
   }
-  self.committed_by_block_id[bid_hex] = committed
-  match fault {
-    CommitFaultMode::CrashAfterCommitLostAck =>
+  let commit_res = self.adapter.atomic_commit(
+    committed,
+    block.final_store_snapshot(),
+  )
+  match commit_res {
+    AdapterCommitResult::CrashBeforeWrite(detail) =>
+      PublishOutcome::CrashBeforeWrite(detail~)
+    AdapterCommitResult::TransientBusy(detail) =>
+      PublishOutcome::TransientBusy(detail~)
+    AdapterCommitResult::SyncFailure(detail) =>
+      PublishOutcome::SyncFailure(detail~)
+    AdapterCommitResult::LostAckAfterCommit =>
       PublishOutcome::AmbiguousCommitLostAck(block_id=block.block_id())
-    _ => PublishOutcome::Published(committed)
+    AdapterCommitResult::Committed => PublishOutcome::Published(committed)
   }
 }

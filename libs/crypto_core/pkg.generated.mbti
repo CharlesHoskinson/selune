@@ -9,6 +9,10 @@ import {
 // Values
 pub const CT_EVIDENCE_SCHEMA_VERSION : Int32 = 1
 
+pub const DEFAULT_MAX_ABS_T_STAT_MILLI : Int64 = 4500
+
+pub const DEFAULT_MIN_TIMING_SAMPLES : Int64 = 10000
+
 pub fn adc_u32(UInt32, UInt32, UInt32) -> LimbCarryU32
 
 pub fn adc_u64(UInt64, UInt64, UInt64) -> LimbCarryU64
@@ -85,7 +89,7 @@ pub fn sbb_u64(UInt64, UInt64, UInt64) -> LimbBorrowU64
 
 pub fn target_default_ct_posture(@agentic_crypto_types.TargetArch) -> TargetCtPosture
 
-pub fn validate_constant_time_receipt(ConstantTimeEvidenceReceipt, ConstantTimeTuple) -> ConstantTimeGateVerdict
+pub fn validate_constant_time_receipt(ConstantTimeEvidenceReceipt, ConstantTimeTuple, ConstantTimeGatePolicy) -> ConstantTimeGateVerdict
 
 // Errors
 
@@ -138,6 +142,14 @@ pub(all) enum ConstantTimeEvidenceTier {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ConstantTimeGatePolicy {
+  max_allowed_abs_t_milli : Int64
+  min_positive_control_t_milli : Int64
+  min_samples : Int64
+}
+pub fn ConstantTimeGatePolicy::default_v030() -> Self
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ConstantTimeGateVerdict {
   Admitted
   Rejected(@agentic_crypto_types.ProtocolErrorCode, Array[ConstantTimeRejectionReason])
@@ -148,11 +160,13 @@ pub fn ConstantTimeGateVerdict::is_admitted(Self) -> Bool
 #derive(Eq, @debug.Debug)
 pub(all) enum ConstantTimeRejectionReason {
   UnsupportedSchemaVersion
+  InvalidGatePolicy
   EmptyTupleField(String)
   TupleMismatch(String)
   InsufficientEvidenceTier
   BranchOrAddressLeakDetected
   OperandSensitiveInstructionFlagged
+  PermissiveReceiptThreshold
   EmpiricalTimingFailed
   MissingPositiveControl
   MissingCleanBaseline

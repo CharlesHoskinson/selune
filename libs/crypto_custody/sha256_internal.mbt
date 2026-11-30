@@ -1,5 +1,6 @@
-// Pure portable SHA-256 and HMAC-SHA256 primitives internal to crypto_custody.
-// Deterministic bit-for-bit across native, js, wasm, and wasm-gc (`SCR-008`).
+// Pure portable SHA-256, HMAC-SHA256, canonical framing, and nonce normalization
+// internal to crypto_custody. Deterministic bit-for-bit across native, js, wasm,
+// and wasm-gc (`SCR-008`, `SCR-017`).
 
 ///|
 let sha256_k : FixedArray[UInt] = [
@@ -124,6 +125,11 @@ fn sha256_bytes(src : Bytes) -> FixedArray[Byte] {
 }
 
 ///|
+fn sha256_digest32(src : Bytes) -> @crypto_types.Digest32 {
+  @crypto_types.Digest32::from_fixed(sha256_bytes(src)).unwrap()
+}
+
+///|
 fn zeroize_fixed(buf : FixedArray[Byte]) -> Unit {
   for i = 0; i < buf.length(); i = i + 1 {
     buf[i] = b'\x00'
@@ -198,6 +204,34 @@ fn concat_chunks(chunks : Array[Bytes]) -> Bytes {
 }
 
 ///|
+fn encode_u32_be(v : Int) -> Bytes {
+  let u = v.reinterpret_as_uint()
+  let out : FixedArray[Byte] = [
+    ((u >> 24) & 0xFFU).to_byte(),
+    ((u >> 16) & 0xFFU).to_byte(),
+    ((u >> 8) & 0xFFU).to_byte(),
+    (u & 0xFFU).to_byte(),
+  ]
+  Bytes::from_array(out)
+}
+
+///|
+fn encode_i64_be(v : Int64) -> Bytes {
+  let u = v.reinterpret_as_uint64()
+  let out : FixedArray[Byte] = FixedArray::make(8, b'\x00')
+  for i = 0; i < 8; i = i + 1 {
+    let shift = (7 - i) * 8
+    out[i] = ((u >> shift) & 0xFFUL).to_byte()
+  }
+  Bytes::from_array(out)
+}
+
+///|
+fn length_prefixed(src : Bytes) -> Bytes {
+  concat_chunks([encode_u32_be(src.length()), src])
+}
+
+///|
 fn hex_nibble(c : Char) -> Int? {
   match c {
     '0' => Some(0)
@@ -218,6 +252,53 @@ fn hex_nibble(c : Char) -> Int? {
     'f' | 'F' => Some(15)
     _ => None
   }
+}
+
+///|
+fn lower_hex_char(c : Char) -> Char? {
+  match c {
+    '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' => Some(c)
+    'a' | 'A' => Some('a')
+    'b' | 'B' => Some('b')
+    'c' | 'C' => Some('c')
+    'd' | 'D' => Some('d')
+    'e' | 'E' => Some('e')
+    'f' | 'F' => Some('f')
+    _ => None
+  }
+}
+
+///|
+/// Validates and normalizes a cryptographic nonce hex string to canonical lowercase hex.
+/// Enforces even length in `[24, 64]` hex characters (12..32 bytes) and strictly ASCII hex digits
+/// so uppercase/mixed-case variants of the same nonce bytes always collide (`RB-17`, `SCR-035`).
+pub fn canonicalize_nonce_hex(raw : String) -> String raise CustodyError {
+  let mut count = 0
+  let sb = StringBuilder(capacity=raw.length())
+  for ch in raw {
+    match lower_hex_char(ch) {
+      Some(lc) => {
+        sb.write_char(lc)
+        count = count + 1
+      }
+      None =>
+        raise CustodyRejected(
+          code=@crypto_types.InvalidEncoding,
+          key_id="",
+          request_id="",
+          reason="nonce_hex_contains_non_hex_char",
+        )
+    }
+  }
+  if count < 24 || count > 64 || count % 2 != 0 {
+    raise CustodyRejected(
+      code=@crypto_types.InvalidEncoding,
+      key_id="",
+      request_id="",
+      reason="nonce_hex_invalid_length",
+    )
+  }
+  sb.to_string()
 }
 
 ///|
@@ -249,18 +330,41 @@ fn digest32_from_hex(hex : String) -> @crypto_types.Digest32? {
 }
 
 ///|
-/// Computes a domain-separated canonical 32-byte intent digest for `RequestIdentity`.
-pub fn compute_intent_digest(
-  domain : String,
+/// Computes the canonical SHA-256 intent digest bound to exact operation parameters:
+/// `(operation_tag, key_id, key_epoch, canonical_nonce, payload_bytes)` (`RB-18`, `SCR-022`).
+/// Every field is length-prefixed so boundary shifts cannot collide (`SCR-017`).
+pub fn compute_operation_intent_digest(
+  op : @crypto_types.KeyOperation,
+  key_id : String,
+  key_epoch : Int64,
+  nonce : @crypto_types.NonceIdentity?,
   payload : Bytes,
-) -> @crypto_types.Digest32 {
+) -> @crypto_types.Digest32 raise CustodyError {
+  let (has_nonce, canon_nonce_bytes) = match nonce {
+    Some(n) => {
+      if n.key_id != key_id || n.key_epoch != key_epoch {
+        raise CustodyRejected(
+          code=@crypto_types.BoundaryMismatch,
+          key_id~,
+          request_id="",
+          reason="nonce_identity_mismatch_in_intent_digest",
+        )
+      }
+      let canon = canonicalize_nonce_hex(n.nonce_hex)
+      (b"\x01", @utf8.encode(canon))
+    }
+    None => (b"\x00", b"")
+  }
   let framed = concat_chunks([
-    @utf8.encode("selune:intent:v1:"),
-    @utf8.encode(domain),
-    b"\x00",
-    payload,
+    @utf8.encode("selune:custody:intent:v2"),
+    length_prefixed(@utf8.encode(op_to_wire(op))),
+    length_prefixed(@utf8.encode(key_id)),
+    encode_i64_be(key_epoch),
+    has_nonce,
+    length_prefixed(canon_nonce_bytes),
+    length_prefixed(payload),
   ])
-  @crypto_types.Digest32::from_fixed(sha256_bytes(framed)).unwrap()
+  sha256_digest32(framed)
 }
 
 ///|

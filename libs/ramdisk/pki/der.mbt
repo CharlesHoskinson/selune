@@ -153,10 +153,16 @@ pub fn DerReader::read_tlv(self : DerReader) -> Result[DerElement, PkiError] {
     )
   } else {
     let num_octets = len_byte & 0x7f
-    if num_octets == 0 || num_octets > 4 {
-      return Err(PkiError::DerMalformed("unsupported DER length octet count"))
+    // Dreamscape max cert is 4608 bytes (fits in 2 length octets <= 65535);
+    // capping at 2 octets prevents 32-bit Int wraparound attacks such as `30 84 7f ff ff ff`.
+    if num_octets == 0 || num_octets > 2 {
+      return Err(
+        PkiError::DerMalformed(
+          "DER length octet count exceeds Dreamscape 2-octet ceiling",
+        ),
+      )
     }
-    if self.pos + num_octets > self.end {
+    if num_octets > self.end - self.pos {
       return Err(PkiError::DerMalformed("truncated DER length field"))
     }
     let first = self.buf[self.pos].to_int()
@@ -177,13 +183,19 @@ pub fn DerReader::read_tlv(self : DerReader) -> Result[DerElement, PkiError] {
     }
     len_acc
   }
-  if content_len < 0 || self.pos + content_len > self.end {
+  if content_len < 0 || content_len > self.end - self.pos {
     return Err(PkiError::DerMalformed("DER value exceeds remaining buffer"))
   }
   let val_start = self.pos
   self.pos = self.pos + content_len
-  let raw = slice_bytes(self.buf, start, self.pos - start)
-  let value = slice_bytes(self.buf, val_start, content_len)
+  let raw = match checked_slice_bytes(self.buf, start, self.pos - start) {
+    Ok(b) => b
+    Err(e) => return Err(e)
+  }
+  let value = match checked_slice_bytes(self.buf, val_start, content_len) {
+    Ok(b) => b
+    Err(e) => return Err(e)
+  }
   Ok({ tag, raw, value })
 }
 

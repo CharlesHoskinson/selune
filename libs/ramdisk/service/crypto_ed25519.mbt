@@ -1,6 +1,7 @@
 ///|
 /// Pure MoonBit FIPS 180-4 SHA-256, FIPS 180-4 SHA-512, constant-time compare,
-/// and strict RFC 8032 PureEdDSA (Ed25519) signing and verification.
+/// and strict RFC 8032 PureEdDSA (Ed25519) delegated directly to `@pki`
+/// (rejecting non-canonical A/R, small-order A AND small-order R, and S >= L; Note 8).
 
 ///|
 let svc_hex_digits : FixedArray[Char] = [
@@ -87,6 +88,9 @@ pub fn concat_bytes(parts : Array[Bytes]) -> Bytes {
 
 ///|
 pub fn slice_bytes(bs : Bytes, start : Int, len : Int) -> Bytes {
+  if start < 0 || len <= 0 || start > bs.length() || len > bs.length() - start {
+    return Bytes::make(0, b'\x00')
+  }
   Bytes::makei(len, fn(i) { bs[start + i] })
 }
 
@@ -205,7 +209,7 @@ pub fn sha256_bytes_hex(bs : Bytes) -> String {
 }
 
 // ============================================================================
-// FIPS 180-4 SHA-512 (for RFC 8032 PureEdDSA)
+// FIPS 180-4 SHA-512
 // ============================================================================
 
 ///|
@@ -325,236 +329,8 @@ pub fn sha512_bytes(msg : Bytes) -> Bytes {
 }
 
 // ============================================================================
-// RFC 8032 PureEdDSA (Ed25519) — Strict Canonical Verification & Signing
+// Unified Strict RFC 8032 PureEdDSA (delegated to `@pki`, Note 8)
 // ============================================================================
-
-///|
-let ed_zero : @bigint.BigInt = 0N
-
-///|
-let ed_one : @bigint.BigInt = 1N
-
-///|
-let ed_two : @bigint.BigInt = 2N
-
-///|
-let ed_p : @bigint.BigInt = 57896044618658097711785492504343953926634992332820282019728792003956564819949N
-
-///|
-let ed_l : @bigint.BigInt = 7237005577332262213973186563042994240857116359379907606001950938285454250989N
-
-///|
-let ed_d : @bigint.BigInt = 37095705934669439343138083508754565189542113879843219016388785533085940283555N
-
-///|
-let ed_d2 : @bigint.BigInt = (ed_d + ed_d) % ed_p
-
-///|
-let ed_sqrt_m1 : @bigint.BigInt = 19681161376707505956807079304988542015446066515923890162744021073123829784752N
-
-///|
-let ed_bx : @bigint.BigInt = 15112221349535400772501151409588531511454012693041857206046113283949847762202N
-
-///|
-let ed_by : @bigint.BigInt = 46316835694926478169428394003475163141307993866256225615783033603165251855960N
-
-///|
-let ed_p_minus_2 : @bigint.BigInt = ed_p - ed_two
-
-///|
-let ed_p_minus_5_div_8 : @bigint.BigInt = (ed_p - @bigint.BigInt::from_int(5)) /
-  @bigint.BigInt::from_int(8)
-
-///|
-fn ed_mod_p(x : @bigint.BigInt) -> @bigint.BigInt {
-  let r = x % ed_p
-  if r < ed_zero {
-    r + ed_p
-  } else {
-    r
-  }
-}
-
-///|
-fn ed_mod_l(x : @bigint.BigInt) -> @bigint.BigInt {
-  let r = x % ed_l
-  if r < ed_zero {
-    r + ed_l
-  } else {
-    r
-  }
-}
-
-///|
-fn ed_pow_mod_p(
-  base : @bigint.BigInt,
-  exp : @bigint.BigInt,
-) -> @bigint.BigInt {
-  let mut result = ed_one
-  let mut b = ed_mod_p(base)
-  let mut e = exp
-  while e > ed_zero {
-    if (e & ed_one) == ed_one {
-      result = (result * b) % ed_p
-    }
-    b = (b * b) % ed_p
-    e = e >> 1
-  }
-  result
-}
-
-///|
-fn ed_inv(x : @bigint.BigInt) -> @bigint.BigInt {
-  ed_pow_mod_p(x, ed_p_minus_2)
-}
-
-///|
-priv struct EdPoint {
-  x : @bigint.BigInt
-  y : @bigint.BigInt
-  z : @bigint.BigInt
-  t : @bigint.BigInt
-}
-
-///|
-fn ed_identity() -> EdPoint {
-  { x: ed_zero, y: ed_one, z: ed_one, t: ed_zero }
-}
-
-///|
-fn ed_base_point() -> EdPoint {
-  { x: ed_bx, y: ed_by, z: ed_one, t: (ed_bx * ed_by) % ed_p }
-}
-
-///|
-fn ed_point_add(p1 : EdPoint, p2 : EdPoint) -> EdPoint {
-  let a = ed_mod_p((p1.y - p1.x) * (p2.y - p2.x))
-  let b = ed_mod_p((p1.y + p1.x) * (p2.y + p2.x))
-  let c = ed_mod_p(ed_d2 * p1.t * p2.t)
-  let d = ed_mod_p(ed_two * p1.z * p2.z)
-  let e = ed_mod_p(b - a)
-  let f = ed_mod_p(d - c)
-  let g = ed_mod_p(d + c)
-  let h = ed_mod_p(b + a)
-  {
-    x: (e * f) % ed_p,
-    y: (g * h) % ed_p,
-    t: (e * h) % ed_p,
-    z: (f * g) % ed_p,
-  }
-}
-
-///|
-fn ed_scalar_mul(scalar : @bigint.BigInt, pt : EdPoint) -> EdPoint {
-  let mut acc = ed_identity()
-  let mut addend = pt
-  let mut k = scalar
-  while k > ed_zero {
-    if (k & ed_one) == ed_one {
-      acc = ed_point_add(acc, addend)
-    }
-    addend = ed_point_add(addend, addend)
-    k = k >> 1
-  }
-  acc
-}
-
-///|
-fn ed_point_eq(p1 : EdPoint, p2 : EdPoint) -> Bool {
-  let x1z2 = (p1.x * p2.z) % ed_p
-  let x2z1 = (p2.x * p1.z) % ed_p
-  if x1z2 != x2z1 {
-    return false
-  }
-  let y1z2 = (p1.y * p2.z) % ed_p
-  let y2z1 = (p2.y * p1.z) % ed_p
-  y1z2 == y2z1
-}
-
-///|
-fn ed_is_identity(pt : EdPoint) -> Bool {
-  ed_point_eq(pt, ed_identity())
-}
-
-///|
-fn ed_le_bytes_to_bigint(bs : Bytes) -> @bigint.BigInt {
-  let mut acc = ed_zero
-  let mut i = bs.length() - 1
-  while i >= 0 {
-    acc = (acc << 8) + @bigint.BigInt::from_int(bs[i].to_int())
-    i = i - 1
-  }
-  acc
-}
-
-///|
-fn ed_bigint_to_le32(n : @bigint.BigInt) -> Bytes {
-  let out : FixedArray[Byte] = FixedArray::make(32, b'\x00')
-  let mut v = n
-  let mask = @bigint.BigInt::from_int(255)
-  for i = 0; i < 32; i = i + 1 {
-    out[i] = (v & mask).to_int().to_byte()
-    v = v >> 8
-  }
-  Bytes::makei(32, fn(i) { out[i] })
-}
-
-///|
-fn ed_encode_point(pt : EdPoint) -> Bytes {
-  let zi = ed_inv(pt.z)
-  let x = (pt.x * zi) % ed_p
-  let y = (pt.y * zi) % ed_p
-  let raw = ed_bigint_to_le32(y)
-  let sign_bit = if (x & ed_one) == ed_one { 0x80 } else { 0x00 }
-  Bytes::makei(32, fn(i) {
-    if i == 31 {
-      (raw[31].to_int() | sign_bit).to_byte()
-    } else {
-      raw[i]
-    }
-  })
-}
-
-///|
-fn ed_decode_point_strict(enc : Bytes) -> Result[EdPoint, String] {
-  if enc.length() != 32 {
-    return Err("Ed25519 point must be 32 bytes")
-  }
-  let sign = (enc[31].to_int() >> 7) & 1
-  let y_bytes = Bytes::makei(32, fn(i) {
-    if i == 31 {
-      (enc[31].to_int() & 0x7F).to_byte()
-    } else {
-      enc[i]
-    }
-  })
-  let y = ed_le_bytes_to_bigint(y_bytes)
-  if y >= ed_p {
-    return Err("non-canonical Ed25519 point encoding (y >= p)")
-  }
-  let y2 = (y * y) % ed_p
-  let u = ed_mod_p(y2 - ed_one)
-  let v = ed_mod_p(ed_d * y2 + ed_one)
-  let v3 = (v * v % ed_p) * v % ed_p
-  let v7 = (v3 * v3 % ed_p) * v % ed_p
-  let mut x = (u * v3 % ed_p) * ed_pow_mod_p(u * v7 % ed_p, ed_p_minus_5_div_8) % ed_p
-  let vx2 = (v * x % ed_p) * x % ed_p
-  if vx2 != u {
-    if vx2 == ed_mod_p(ed_zero - u) {
-      x = (x * ed_sqrt_m1) % ed_p
-    } else {
-      return Err("Ed25519 point not on curve")
-    }
-  }
-  if x == ed_zero && sign == 1 {
-    return Err("non-canonical Ed25519 zero x with sign=1")
-  }
-  let x_parity = (x & ed_one).to_int()
-  if x_parity != sign {
-    x = ed_mod_p(ed_zero - x)
-  }
-  Ok({ x, y, z: ed_one, t: (x * y) % ed_p })
-}
 
 ///|
 /// Ed25519 keypair (seed stays private to signer / test fixture; service only stores public key).
@@ -565,93 +341,80 @@ pub(all) struct Ed25519Keypair {
 }
 
 ///|
+fn pki_err_msg(e : @pki.PkiError) -> String {
+  match e {
+    VaultLocked(m)
+    | RuntimeUnavailable(m)
+    | DerMalformed(m)
+    | DerNonCanonical(m)
+    | CborNonCanonical(m)
+    | PemMalformed(m)
+    | InvalidInput(m)
+    | SizeLimitExceeded(m)
+    | SignatureInvalid(m)
+    | UnpinnedAnchor(m)
+    | WrongIssuer(m)
+    | DuplicateExtension(m)
+    | UnknownCriticalExtension(m)
+    | WrongEku(m)
+    | ExcessPathLen(m)
+    | InvalidRoleOrder(m)
+    | AttenuationViolation(m)
+    | NameConstraintViolation(m)
+    | CertificateExpired(m)
+    | ClockRollback(m)
+    | TicketReplayed(m)
+    | LaunchRevoked(m)
+    | PeerMismatch(m)
+    | KeyMismatch(m)
+    | QuorumInsufficient(m)
+    | UnauthorizedCaller(m)
+    | TrustEpochRollback(m)
+    | HolderChanged(m)
+    | UnsupportedProvider(m)
+    | BootstrapConflict(m)
+    | SessionRevokedOrClosed(m) => m
+  }
+}
+
+///|
 pub fn ed25519_keypair_from_seed(seed : Bytes) -> Result[Ed25519Keypair, String] {
-  if seed.length() != 32 {
-    return Err("Ed25519 seed must be 32 bytes")
+  match @pki.ed25519_public_key_from_seed(seed) {
+    Ok(public_key) => Ok({ seed, public_key })
+    Err(e) => Err(pki_err_msg(e))
   }
-  let h = sha512_bytes(seed)
-  let clamped : FixedArray[Byte] = FixedArray::make(32, b'\x00')
-  for i = 0; i < 32; i = i + 1 {
-    clamped[i] = h[i]
-  }
-  clamped[0] = (clamped[0].to_int() & 248).to_byte()
-  clamped[31] = ((clamped[31].to_int() & 127) | 64).to_byte()
-  let s = ed_le_bytes_to_bigint(Bytes::makei(32, fn(i) { clamped[i] }))
-  let pub_bytes = ed_encode_point(ed_scalar_mul(s, ed_base_point()))
-  Ok({ seed, public_key: pub_bytes })
 }
 
 ///|
 pub fn ed25519_sign(seed : Bytes, msg : Bytes) -> Result[Bytes, String] {
-  if seed.length() != 32 {
-    return Err("Ed25519 seed must be 32 bytes")
+  match @pki.ed25519_sign(seed, msg) {
+    Ok(sig) => Ok(sig)
+    Err(e) => Err(pki_err_msg(e))
   }
-  let h = sha512_bytes(seed)
-  let clamped : FixedArray[Byte] = FixedArray::make(32, b'\x00')
-  for i = 0; i < 32; i = i + 1 {
-    clamped[i] = h[i]
-  }
-  clamped[0] = (clamped[0].to_int() & 248).to_byte()
-  clamped[31] = ((clamped[31].to_int() & 127) | 64).to_byte()
-  let s = ed_le_bytes_to_bigint(Bytes::makei(32, fn(i) { clamped[i] }))
-  let prefix = slice_bytes(h, 32, 32)
-  let pub_bytes = ed_encode_point(ed_scalar_mul(s, ed_base_point()))
-
-  let r_hash = sha512_bytes(concat_bytes([prefix, msg]))
-  let r = ed_mod_l(ed_le_bytes_to_bigint(r_hash))
-  let r_bytes = ed_encode_point(ed_scalar_mul(r, ed_base_point()))
-
-  let k_hash = sha512_bytes(concat_bytes([r_bytes, pub_bytes, msg]))
-  let k = ed_mod_l(ed_le_bytes_to_bigint(k_hash))
-  let s_val = ed_mod_l(r + k * s)
-  let s_bytes = ed_bigint_to_le32(s_val)
-  Ok(concat_bytes([r_bytes, s_bytes]))
 }
 
 ///|
-/// Strict RFC 8032 PureEdDSA verification:
+/// Unified strict RFC 8032 PureEdDSA verification via `@pki.ed25519_verify_strict`:
 /// - rejects non-canonical point encodings for both A and R
-/// - rejects small-order public keys (8*A == identity)
+/// - rejects small-order public keys A AND small-order signature points R (Note 8)
 /// - rejects malleable scalars S >= L
-/// - checks exact [S]B == R + [k]A
+/// - checks exact cofactorless equation `[S]B == R + [k]A`
 pub fn ed25519_verify_strict(
   public_key : Bytes,
   msg : Bytes,
   signature : Bytes,
 ) -> Bool {
-  if public_key.length() != 32 || signature.length() != 64 {
-    return false
+  match @pki.ed25519_verify_strict(public_key, msg, signature) {
+    Ok(_) => true
+    Err(_) => false
   }
-  let a_pt = match ed_decode_point_strict(public_key) {
-    Ok(p) => p
-    Err(_) => return false
-  }
-  if ed_is_identity(ed_scalar_mul(@bigint.BigInt::from_int(8), a_pt)) {
-    return false
-  }
-  let r_bytes = slice_bytes(signature, 0, 32)
-  let r_pt = match ed_decode_point_strict(r_bytes) {
-    Ok(p) => p
-    Err(_) => return false
-  }
-  let s_bytes = slice_bytes(signature, 32, 32)
-  let s_val = ed_le_bytes_to_bigint(s_bytes)
-  if s_val >= ed_l {
-    return false
-  }
-  let k_hash = sha512_bytes(concat_bytes([r_bytes, public_key, msg]))
-  let k = ed_mod_l(ed_le_bytes_to_bigint(k_hash))
-  let lhs = ed_scalar_mul(s_val, ed_base_point())
-  let rhs = ed_point_add(r_pt, ed_scalar_mul(k, a_pt))
-  ed_point_eq(lhs, rhs)
 }
 
 ///|
 /// Standard ASN.1 DER SubjectPublicKeyInfo prefix for Ed25519 (OID 1.3.101.112).
 pub fn ed25519_spki_der(public_key : Bytes) -> Result[Bytes, String] {
-  if public_key.length() != 32 {
-    return Err("Ed25519 public key must be 32 bytes")
+  match @pki.build_ed25519_spki_der(public_key) {
+    Ok(der) => Ok(der)
+    Err(e) => Err(pki_err_msg(e))
   }
-  let hdr : Bytes = b"\x30\x2a\x30\x05\x06\x03\x2b\x65\x70\x03\x21\x00"
-  Ok(concat_bytes([hdr, public_key]))
 }

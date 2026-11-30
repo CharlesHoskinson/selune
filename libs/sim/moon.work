@@ -2,4 +2,7 @@ members = [
   ".",
   "../runtime",
   "../queue",
+  "../crypto_types",
+  "../crypto_store",
+  "../crypto_execution",
 ]

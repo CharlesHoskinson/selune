@@ -1,16 +1,15 @@
 ///|
 /// Unified Dreamscape v0.3.0 Multi-Tenant Store (`DMT-010..013`, `DMT-016`,
-/// `DMT-025..028`):
-/// - Atomic `tenant bootstrap` with fault-injectable prep/pub boundaries,
-///   idempotent retry, changed-origin refusal, and optional `--origin` staging
-/// - Epoch-0 workspace genesis (valid empty KG + 64-hex K15 genesis anchor +
-///   `k15_events.json` + `STAGE_NOT_CONFIGURED` when no origin is set)
-/// - Atomic `kg ingest --hydrate` with `0400` read-only tmpfs projection,
-///   digest parity, pre-publication rollback, and post-commit same-generation
-///   SSD fallback
-/// - Pinned tenant graph readers (10+ concurrent readers without writer lock,
-///   per-tenant bytes/inodes/pinned-generation accounting, retired-generation
-///   retention until release, independent 80% block & inode cutover)
+/// `DMT-024..028`, hardened for `RB-06`, `RB-15`, `RB-16`, `Note 10`):
+/// - Canonical 32-hex (16-byte) instance IDs & `tenant:<t>/<w>` namespaces
+/// - Mandatory active holder + verified freshness lease re-checked inside every
+///   publishing transaction (`kg_ingest_hydrate`, `checkpoint_workspace`)
+/// - Durable tenant immutability & exclusive provisioned mount registry keyed
+///   by normalized canonical path AND `(dev_id, mnt_id)`
+/// - Composite `(tenant_id, caller.session_id)` quota enforcement with
+///   automatic `caller.scope.limits` binding, fail-closed pre-write reservation,
+///   and full durable usage reconstruction on reopen
+/// - Durable SQLite `revoked_certs` persistence surviving restart
 
 ///|
 #derive(Eq, Debug)
@@ -72,6 +71,19 @@ pub(all) struct BootstrapRequest {
 }
 
 ///|
+/// Durable tenant record loaded directly from `control_wal.sqlite` (`RB-15`).
+priv struct DurableTenantRow {
+  registered_uid : Int
+  mount_path : String
+  expected_dev_id : Int64
+  expected_mnt_id : Int64
+  expected_fs_magic : Int64
+  require_noswap : Bool
+  require_tmpfs : Bool
+  limits : @contracts.TenantLimits
+}
+
+///|
 /// Typed K15 workspace genesis anchor emitted at epoch 0 (`DMT-026`).
 #derive(Eq, Debug)
 pub(all) struct K15WorkspaceGenesis {
@@ -117,6 +129,7 @@ pub(all) struct WorkspaceHandoffView {
   holder_id : String
   holder_spki_sha256 : String
   holder_epoch : Int64
+  authority_generation : Int64
   durable_anchor_head_hash : String
   stage_status : StageStatus
   kg_generation : Int64
@@ -130,10 +143,24 @@ pub(all) struct WorkspaceCheckpointReceipt {
   tenant_id : String
   workspace_id : String
   checkpoint_seq : Int64
+  holder_epoch : Int64
   origin_dir : String
   file_count : Int
   manifest_digest_hex : String
   checkpoint_path : String
+  receipt_id : String
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct HolderEpochTransferReceipt {
+  tenant_id : String
+  workspace_id : String
+  previous_holder_epoch : Int64
+  next_holder_epoch : Int64
+  new_holder_id : String
+  new_holder_spki_sha256 : String
+  authority_generation : Int64
   receipt_id : String
 }
 
@@ -159,6 +186,7 @@ pub(all) struct KgIngestHydrateResult {
   tenant_id : String
   workspace_id : String
   generation : Int64
+  holder_epoch : Int64
   graph_digest : String
   ssd_path : String
   ssd_sha256 : String
@@ -176,11 +204,6 @@ pub(all) struct KgIngestHydrateResult {
 ///|
 /// Active pinned read-only KG snapshot held by a single tenant leaf session
 /// without holding the workspace writer lock (`DMT-028`).
-///
-/// Holds an active `BEGIN DEFERRED` read transaction on its own read-only
-/// SQLite handle (zero idle prepared-statement slots consumed), opening a
-/// transient `KgQuerySession(reuse_active_tx=true)` per query so 10..50+
-/// concurrent pinned readers run cleanly within `DS_MAX_STMTS`.
 pub struct PinnedKgReader {
   reader_id : String
   tenant_id : String
@@ -324,14 +347,20 @@ pub fn PinnedKgReader::count_nodes_and_edges(
     ) {
     Err(e) => return Err(ts_from_ramdisk_err(e))
     Ok(st) => {
-      let _ = st.bind_text(1, self.workspace_id)
-      let c = if st.step() == @ramdisk.SQLITE_ROW {
-        st.col_int64(0)
-      } else {
-        0L
+      let r = match bind_text_checked(st, 1, self.workspace_id, "count_nodes") {
+        Err(e) => Err(e)
+        Ok(_) =>
+          if st.step() == @ramdisk.SQLITE_ROW {
+            Ok(st.col_int64(0))
+          } else {
+            Ok(0L)
+          }
       }
       st.finalize()
-      c
+      match r {
+        Err(e) => return Err(e)
+        Ok(c) => c
+      }
     }
   }
   let edges = match
@@ -340,14 +369,20 @@ pub fn PinnedKgReader::count_nodes_and_edges(
     ) {
     Err(e) => return Err(ts_from_ramdisk_err(e))
     Ok(st) => {
-      let _ = st.bind_text(1, self.workspace_id)
-      let c = if st.step() == @ramdisk.SQLITE_ROW {
-        st.col_int64(0)
-      } else {
-        0L
+      let r = match bind_text_checked(st, 1, self.workspace_id, "count_edges") {
+        Err(e) => Err(e)
+        Ok(_) =>
+          if st.step() == @ramdisk.SQLITE_ROW {
+            Ok(st.col_int64(0))
+          } else {
+            Ok(0L)
+          }
       }
       st.finalize()
-      c
+      match r {
+        Err(e) => return Err(e)
+        Ok(c) => c
+      }
     }
   }
   Ok((nodes, edges))
@@ -355,9 +390,9 @@ pub fn PinnedKgReader::count_nodes_and_edges(
 
 ///|
 /// Multi-tenant Dreamscape store backed by one durable service control WAL,
-/// per-tenant isolated SSD roots, registered per-tenant tmpfs mounts, dual
-/// tenant+session quota ledger, cross-tenant read grant registry, and pinned
-/// KG generation tracking.
+/// per-tenant isolated SSD roots, exclusive provisioned per-tenant tmpfs mounts,
+/// dual `(tenant, session)` quota ledger, cross-tenant read grant registry,
+/// durable certificate revocations, and pinned KG generation tracking.
 pub struct TenantStore {
   state_dir : String
   instance_id_hex : String
@@ -366,6 +401,8 @@ pub struct TenantStore {
   grants : ReadGrantRegistry
   revoked_certs : Map[String, Bool]
   tenant_mounts : Map[String, TenantMountRegistration]
+  mount_owner_by_path : Map[String, String]
+  mount_owner_by_dev_mnt : Map[String, String]
   tenant_uids : Map[String, Int]
   gen_pin_counts : Map[String, Int]
   gen_quota_res : Map[String, String]
@@ -379,6 +416,15 @@ fn gen_key(tenant_id : String, workspace_id : String, gen : Int64) -> String {
 }
 
 ///|
+fn dev_mnt_key(dev_id : Int64, mnt_id : Int64) -> String {
+  dev_id.to_string() + ":" + mnt_id.to_string()
+}
+
+///|
+/// Opens (or reopens after restart) a durable `TenantStore`, validating the
+/// canonical 32-hex (16-byte) instance ID (`RB-06`), restoring durable
+/// `revoked_certs` (`Note 10`), `provisioned_mounts` (`RB-15`), and rebuilding
+/// exact durable tenant byte/inode usage from SQLite (`RB-16`).
 pub fn TenantStore::open(
   state_dir : String,
   instance_id_hex : String,
@@ -394,7 +440,7 @@ pub fn TenantStore::open(
       ),
     )
   }
-  match validate_hex64("instance_id_hex", instance_id_hex) {
+  match validate_instance_id_hex("instance_id_hex", instance_id_hex) {
     Err(e) => return Err(e)
     Ok(_) => ()
   }
@@ -436,6 +482,22 @@ pub fn TenantStore::open(
     #|  max_lease_ttl_ms INTEGER NOT NULL,
     #|  created_utc_s INTEGER NOT NULL
     #|);
+    #|CREATE TABLE IF NOT EXISTS provisioned_mounts (
+    #|  mount_path TEXT PRIMARY KEY,
+    #|  tenant_id TEXT NOT NULL,
+    #|  expected_dev_id INTEGER NOT NULL,
+    #|  expected_mnt_id INTEGER NOT NULL,
+    #|  expected_fs_magic INTEGER NOT NULL,
+    #|  require_noswap INTEGER NOT NULL,
+    #|  require_tmpfs INTEGER NOT NULL,
+    #|  registered_uid INTEGER NOT NULL,
+    #|  max_bytes INTEGER NOT NULL,
+    #|  max_inodes INTEGER NOT NULL
+    #|);
+    #|CREATE TABLE IF NOT EXISTS revoked_certs (
+    #|  cert_der_sha256 TEXT PRIMARY KEY,
+    #|  revoked_utc_s INTEGER NOT NULL
+    #|);
     #|CREATE TABLE IF NOT EXISTS workspaces (
     #|  tenant_id TEXT NOT NULL,
     #|  workspace_id TEXT NOT NULL,
@@ -456,6 +518,10 @@ pub fn TenantStore::open(
     #|  checkpoint_seq INTEGER NOT NULL,
     #|  ssd_only INTEGER NOT NULL,
     #|  receipt_id TEXT NOT NULL,
+    #|  base_bytes INTEGER NOT NULL DEFAULT 0,
+    #|  base_inodes INTEGER NOT NULL DEFAULT 0,
+    #|  checkpoint_bytes INTEGER NOT NULL DEFAULT 0,
+    #|  checkpoint_inodes INTEGER NOT NULL DEFAULT 0,
     #|  PRIMARY KEY (tenant_id, workspace_id)
     #|);
     #|CREATE TABLE IF NOT EXISTS bootstrap_intents (
@@ -516,13 +582,14 @@ pub fn TenantStore::open(
     grants: ReadGrantRegistry::new(instance_id_hex),
     revoked_certs: Map([]),
     tenant_mounts: Map([]),
+    mount_owner_by_path: Map([]),
+    mount_owner_by_dev_mnt: Map([]),
     tenant_uids: Map([]),
     gen_pin_counts: Map([]),
     gen_quota_res: Map([]),
     next_audit_seq: 1L,
     next_reader_seq: 1L,
   }
-  // Reconcile registered tenants & audit sequence from control WAL on open/restart.
   match store.reload_from_control_wal() {
     Err(e) => {
       db.close()
@@ -548,12 +615,68 @@ pub fn TenantStore::grant_registry(self : TenantStore) -> ReadGrantRegistry {
 }
 
 ///|
+/// Durably persists a certificate revocation in `control_wal.sqlite` (`Note 10`)
+/// and cascades it to `ReadGrantRegistry` so revocations survive restart.
 pub fn TenantStore::revoke_cert(
   self : TenantStore,
   cert_der_sha256 : String,
-) -> Unit {
+  now_utc_s? : Int64 = 0L,
+) -> Result[Unit, TenantStoreError] {
+  match validate_hex64("cert_der_sha256", cert_der_sha256) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match
+    self.control_db.prepare(
+      "INSERT OR REPLACE INTO revoked_certs(cert_der_sha256, revoked_utc_s) VALUES (?1, ?2);",
+    ) {
+    Err(e) => return Err(ts_from_ramdisk_err(e))
+    Ok(st) => {
+      let res = match bind_text_checked(st, 1, cert_der_sha256, "revoke_cert") {
+        Err(e) => Err(e)
+        Ok(_) =>
+          match bind_int64_checked(st, 2, now_utc_s, "revoke_cert") {
+            Err(e) => Err(e)
+            Ok(_) => exec_stmt_done(self.control_db, st, "persist revoked_cert")
+          }
+      }
+      st.finalize()
+      match res {
+        Err(e) => return Err(e)
+        Ok(_) => ()
+      }
+    }
+  }
   self.revoked_certs.set(cert_der_sha256, true)
   self.grants.revoke_issuer(cert_der_sha256)
+  Ok(())
+}
+
+///|
+fn TenantStore::is_cert_revoked_durable(
+  self : TenantStore,
+  cert_der_sha256 : String,
+) -> Result[Bool, TenantStoreError] {
+  if self.revoked_certs.get(cert_der_sha256) == Some(true) {
+    return Ok(true)
+  }
+  let st = match
+    self.control_db.prepare(
+      "SELECT 1 FROM revoked_certs WHERE cert_der_sha256 = ?1;",
+    ) {
+    Err(e) => return Err(ts_from_ramdisk_err(e))
+    Ok(s) => s
+  }
+  defer st.finalize()
+  match bind_text_checked(st, 1, cert_der_sha256, "check_revoked_cert") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  let rev = st.step() == @ramdisk.SQLITE_ROW
+  if rev {
+    self.revoked_certs.set(cert_der_sha256, true)
+  }
+  Ok(rev)
 }
 
 ///|
@@ -586,9 +709,270 @@ pub fn TenantStore::pinned_reader_count_for(
 }
 
 ///|
+/// Checks whether `(canon_path, dev_id, mnt_id)` conflicts with ANY mount
+/// already provisioned or bound to another tenant (`RB-15`).
+fn TenantStore::check_mount_ownership_exclusive(
+  self : TenantStore,
+  tenant_id : String,
+  canon_path : String,
+  dev_id : Int64,
+  mnt_id : Int64,
+) -> Result[Unit, TenantStoreError] {
+  let mut conflict_path : String? = None
+  self.mount_owner_by_path.each(fn(existing_path, owner_tid) {
+    if conflict_path is None &&
+      owner_tid != tenant_id &&
+      mount_paths_overlap(existing_path, canon_path) {
+      conflict_path = Some(owner_tid)
+    }
+  })
+  match conflict_path {
+    Some(owner_tid) =>
+      return Err(
+        ts_err(
+          @contracts.AuthorizationDenied,
+          "MOUNT_ALREADY_BOUND_TO_OTHER_TENANT",
+          "mount path '" +
+          canon_path +
+          "' overlaps mount already bound to tenant '" +
+          owner_tid +
+          "'",
+        ),
+      )
+    None => ()
+  }
+  if dev_id > 0L && mnt_id > 0L {
+    let dmk = dev_mnt_key(dev_id, mnt_id)
+    match self.mount_owner_by_dev_mnt.get(dmk) {
+      Some(owner_tid) if owner_tid != tenant_id =>
+        return Err(
+          ts_err(
+            @contracts.AuthorizationDenied,
+            "MOUNT_DEV_MNT_ALREADY_BOUND",
+            "mount identity (dev_id=\{dev_id}, mnt_id=\{mnt_id}) is already bound to tenant '" +
+            owner_tid +
+            "'",
+          ),
+        )
+      _ => ()
+    }
+  }
+  Ok(())
+}
+
+///|
+/// Registers an owner-provisioned tenant mount slot in the durable
+/// `provisioned_mounts` registry (`RB-15`). Refuses any path or `(dev_id, mnt_id)`
+/// already bound to another tenant.
+pub fn TenantStore::register_provisioned_mount(
+  self : TenantStore,
+  caller : CallerIdentity,
+  slot : TenantMountRegistration,
+  now_utc_s : Int64,
+  mount_probe? : MountTelemetryProbe = MountTelemetryProbe::live(),
+) -> Result[TenantMountRegistration, TenantStoreError] {
+  match validate_scoped_id("tenant_id", slot.tenant_id) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match self.is_cert_revoked_durable(caller.cert_der_sha256) {
+    Err(e) => return Err(e)
+    Ok(true) =>
+      return Err(
+        ts_err(
+          @contracts.AuthorizationDenied,
+          "CERT_REVOKED",
+          "provisioning certificate is revoked",
+        ),
+      )
+    Ok(false) => ()
+  }
+  let now_ms = now_utc_s * 1000L
+  let role_ok = match caller.scope.role {
+    @contracts.MasterCa | @contracts.TeamCa => true
+    _ => false
+  }
+  let cap_ok = (caller.scope.capability_mask & @contracts.CAP_MOUNT_REGISTER) ==
+    @contracts.CAP_MOUNT_REGISTER ||
+    (caller.scope.capability_mask & @contracts.CAP_TENANT_BOOTSTRAP) ==
+    @contracts.CAP_TENANT_BOOTSTRAP
+  if !role_ok ||
+    !cap_ok ||
+    !@ramdisk.constant_time_eq_str(
+      caller.scope.instance_id_hex,
+      self.instance_id_hex,
+    ) ||
+    now_ms < caller.scope.not_before_ms ||
+    now_ms >= caller.scope.not_after_ms {
+    return Err(
+      ts_err(
+        @contracts.AuthorizationDenied,
+        "MOUNT_REGISTER_UNAUTHORIZED",
+        "only MasterCa or TeamCa with CAP_MOUNT_REGISTER/CAP_TENANT_BOOTSTRAP may register mounts",
+      ),
+    )
+  }
+  let snap = match verify_tenant_mount(slot, probe=mount_probe) {
+    Err(e) => return Err(e)
+    Ok(s) => s
+  }
+  match
+    self.check_mount_ownership_exclusive(
+      slot.tenant_id,
+      snap.mount_path,
+      snap.dev_id,
+      snap.mnt_id,
+    ) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  let pinned : TenantMountRegistration = {
+    ..slot,
+    mount_path: snap.mount_path,
+    expected_dev_id: snap.dev_id,
+    expected_mnt_id: snap.mnt_id,
+    expected_fs_magic: snap.fs_magic,
+  }
+  match
+    self.control_db.prepare(
+      "INSERT OR REPLACE INTO provisioned_mounts(mount_path, tenant_id, expected_dev_id, expected_mnt_id, expected_fs_magic, require_noswap, require_tmpfs, registered_uid, max_bytes, max_inodes) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10);",
+    ) {
+    Err(e) => return Err(ts_from_ramdisk_err(e))
+    Ok(st) => {
+      let mut bind_err : TenantStoreError? = None
+      let bt = fn(idx : Int, v : String) {
+        if bind_err is None {
+          match bind_text_checked(st, idx, v, "register_provisioned_mount") {
+            Err(e) => bind_err = Some(e)
+            Ok(_) => ()
+          }
+        }
+      }
+      let bi = fn(idx : Int, v : Int64) {
+        if bind_err is None {
+          match bind_int64_checked(st, idx, v, "register_provisioned_mount") {
+            Err(e) => bind_err = Some(e)
+            Ok(_) => ()
+          }
+        }
+      }
+      bt(1, pinned.mount_path)
+      bt(2, pinned.tenant_id)
+      bi(3, pinned.expected_dev_id)
+      bi(4, pinned.expected_mnt_id)
+      bi(5, pinned.expected_fs_magic)
+      bi(6, if pinned.require_noswap { 1L } else { 0L })
+      bi(7, if pinned.require_tmpfs { 1L } else { 0L })
+      bi(8, pinned.registered_uid.to_int64())
+      bi(9, pinned.max_bytes)
+      bi(10, pinned.max_inodes)
+      let res = match bind_err {
+        Some(e) => Err(e)
+        None => exec_stmt_done(self.control_db, st, "insert provisioned_mounts")
+      }
+      st.finalize()
+      match res {
+        Err(e) => return Err(e)
+        Ok(_) => ()
+      }
+    }
+  }
+  self.mount_owner_by_path.set(pinned.mount_path, pinned.tenant_id)
+  if pinned.expected_dev_id > 0L && pinned.expected_mnt_id > 0L {
+    self.mount_owner_by_dev_mnt.set(
+      dev_mnt_key(pinned.expected_dev_id, pinned.expected_mnt_id),
+      pinned.tenant_id,
+    )
+  }
+  Ok(pinned)
+}
+
+///|
+fn TenantStore::load_durable_tenant(
+  self : TenantStore,
+  tenant_id : String,
+) -> Result[DurableTenantRow?, TenantStoreError] {
+  let st = match
+    self.control_db.prepare(
+      "SELECT tenant_id, registered_uid, mount_path, expected_dev_id, expected_mnt_id, expected_fs_magic, require_noswap, require_tmpfs, max_bytes, max_inodes, max_pinned_generations, max_lease_turns, max_lease_tokens, max_lease_ttl_ms FROM tenants WHERE tenant_id = ?1;",
+    ) {
+    Err(e) => return Err(ts_from_ramdisk_err(e))
+    Ok(s) => s
+  }
+  defer st.finalize()
+  match bind_text_checked(st, 1, tenant_id, "load_durable_tenant") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  if st.step() == @ramdisk.SQLITE_ROW {
+    Ok(
+      Some({
+        registered_uid: st.col_int64(1).to_int(),
+        mount_path: st.col_text(2),
+        expected_dev_id: st.col_int64(3),
+        expected_mnt_id: st.col_int64(4),
+        expected_fs_magic: st.col_int64(5),
+        require_noswap: st.col_int64(6) != 0L,
+        require_tmpfs: st.col_int64(7) != 0L,
+        limits: {
+          max_bytes: st.col_int64(8),
+          max_inodes: st.col_int64(9),
+          max_pinned_generations: st.col_int64(10).to_int(),
+          max_lease_turns: st.col_int64(11).to_int(),
+          max_lease_tokens: st.col_int64(12),
+          max_lease_ttl_ms: st.col_int64(13),
+        },
+      }),
+    )
+  } else {
+    Ok(None)
+  }
+}
+
+///|
+/// Rebuilds tenants, provisioned mount ownership, persisted certificate
+/// revocations, audit sequence, AND exact durable tenant byte/inode quota usage
+/// from `control_wal.sqlite` on `TenantStore::open` (`RB-15`, `RB-16`, `Note 10`).
 fn TenantStore::reload_from_control_wal(
   self : TenantStore,
 ) -> Result[Unit, TenantStoreError] {
+  // 1. Reload durable revoked certificates (`Note 10`).
+  match self.control_db.prepare("SELECT cert_der_sha256 FROM revoked_certs;") {
+    Err(e) => return Err(ts_from_ramdisk_err(e))
+    Ok(st) => {
+      while st.step() == @ramdisk.SQLITE_ROW {
+        let cert_hex = st.col_text(0)
+        self.revoked_certs.set(cert_hex, true)
+        self.grants.revoke_issuer(cert_hex)
+      }
+      st.finalize()
+    }
+  }
+
+  // 2. Reload provisioned mount registry (`RB-15`).
+  match
+    self.control_db.prepare(
+      "SELECT mount_path, tenant_id, expected_dev_id, expected_mnt_id FROM provisioned_mounts;",
+    ) {
+    Err(e) => return Err(ts_from_ramdisk_err(e))
+    Ok(st) => {
+      while st.step() == @ramdisk.SQLITE_ROW {
+        let mp = st.col_text(0)
+        let tid = st.col_text(1)
+        let dev = st.col_int64(2)
+        let mnt = st.col_int64(3)
+        if mp.length() > 0 {
+          self.mount_owner_by_path.set(mp, tid)
+        }
+        if dev > 0L && mnt > 0L {
+          self.mount_owner_by_dev_mnt.set(dev_mnt_key(dev, mnt), tid)
+        }
+      }
+      st.finalize()
+    }
+  }
+
+  // 3. Reload committed tenants and register ceilings.
   match
     self.control_db.prepare(
       "SELECT tenant_id, registered_uid, mount_path, expected_dev_id, expected_mnt_id, expected_fs_magic, require_noswap, require_tmpfs, max_bytes, max_inodes, max_pinned_generations, max_lease_turns, max_lease_tokens, max_lease_ttl_ms FROM tenants;",
@@ -599,6 +983,8 @@ fn TenantStore::reload_from_control_wal(
         let tid = st.col_text(0)
         let uid = st.col_int64(1).to_int()
         let mpath = st.col_text(2)
+        let dev_id = st.col_int64(3)
+        let mnt_id = st.col_int64(4)
         let limits : @contracts.TenantLimits = {
           max_bytes: st.col_int64(8),
           max_inodes: st.col_int64(9),
@@ -619,8 +1005,8 @@ fn TenantStore::reload_from_control_wal(
           self.tenant_mounts.set(tid, {
             tenant_id: tid,
             mount_path: mpath,
-            expected_dev_id: st.col_int64(3),
-            expected_mnt_id: st.col_int64(4),
+            expected_dev_id: dev_id,
+            expected_mnt_id: mnt_id,
             expected_fs_magic: st.col_int64(5),
             require_noswap: st.col_int64(6) != 0L,
             require_tmpfs: st.col_int64(7) != 0L,
@@ -628,11 +1014,98 @@ fn TenantStore::reload_from_control_wal(
             max_bytes: limits.max_bytes,
             max_inodes: limits.max_inodes,
           })
+          self.mount_owner_by_path.set(mpath, tid)
+          if dev_id > 0L && mnt_id > 0L {
+            self.mount_owner_by_dev_mnt.set(dev_mnt_key(dev_id, mnt_id), tid)
+          }
         }
       }
       st.finalize()
     }
   }
+
+  // 4. Rebuild durable workspace base + checkpoint byte/inode usage (`RB-16`).
+  match
+    self.control_db.prepare(
+      "SELECT tenant_id, workspace_id, base_bytes, base_inodes, checkpoint_bytes, checkpoint_inodes FROM workspaces;",
+    ) {
+    Err(e) => return Err(ts_from_ramdisk_err(e))
+    Ok(st) => {
+      while st.step() == @ramdisk.SQLITE_ROW {
+        let tid = st.col_text(0)
+        let ws = st.col_text(1)
+        let total_b = st.col_int64(2) + st.col_int64(4)
+        let total_i = st.col_int64(3) + st.col_int64(5)
+        if total_b > 0L || total_i > 0L {
+          let res_id = "ws_durable:" + tid + ":" + ws
+          match
+            self.quotas.reserve(tid, "__durable_storage__", res_id, {
+              ..ResourceDelta::zero(),
+              bytes: total_b,
+              inodes: total_i,
+            }) {
+            Ok(_) => ()
+            Err(_) => {
+              // On restart if durable on-disk usage already equals/exceeds a lowered policy,
+              // reconcile directly so usage is NEVER reset to 0!
+              let cur = self.quotas.tenant_usage_of(tid)
+              ignore(
+                self.quotas.reconcile_tenant_usage(tid, {
+                  ..cur,
+                  bytes: cur.bytes + total_b,
+                  inodes: cur.inodes + total_i,
+                }),
+              )
+            }
+          }
+        }
+      }
+      st.finalize()
+    }
+  }
+
+  // 5. Rebuild durable non-reclaimed KG generation reservations (`RB-16`).
+  match
+    self.control_db.prepare(
+      "SELECT tenant_id, workspace_id, generation, ram_rel_path, size_bytes FROM kg_generations WHERE reclaimed = 0;",
+    ) {
+    Err(e) => return Err(ts_from_ramdisk_err(e))
+    Ok(st) => {
+      while st.step() == @ramdisk.SQLITE_ROW {
+        let tid = st.col_text(0)
+        let ws = st.col_text(1)
+        let g = st.col_int64(2)
+        let ram_rel = st.col_text(3)
+        let sz = st.col_int64(4)
+        let has_ram = ram_rel.length() > 0
+        let gen_bytes = if has_ram { sz * 2L } else { sz }
+        let gen_inodes = if has_ram { 2L } else { 1L }
+        let gk = gen_key(tid, ws, g)
+        let res_id = "kg_gen:" + gk
+        match
+          self.quotas.reserve(tid, "__durable_storage__", res_id, {
+            ..ResourceDelta::zero(),
+            bytes: gen_bytes,
+            inodes: gen_inodes,
+          }) {
+          Ok(_) => self.gen_quota_res.set(gk, res_id)
+          Err(_) => {
+            let cur = self.quotas.tenant_usage_of(tid)
+            ignore(
+              self.quotas.reconcile_tenant_usage(tid, {
+                ..cur,
+                bytes: cur.bytes + gen_bytes,
+                inodes: cur.inodes + gen_inodes,
+              }),
+            )
+          }
+        }
+      }
+      st.finalize()
+    }
+  }
+
+  // 6. Reload monotonic audit sequence.
   match
     self.control_db.prepare(
       "SELECT COALESCE(MAX(sequence), 0) FROM audit_receipts;",
@@ -804,9 +1277,14 @@ fn prepare_empty_kg_gen0(
       return Err(ts_from_ramdisk_err(e))
     }
     Ok(st) => {
-      let _ = st.bind_text(1, workspace_id)
-      let _ = st.bind_text(2, empty_digest)
-      let res = exec_stmt_done(db, st, "seed empty kg_meta gen0")
+      let res = match bind_text_checked(st, 1, workspace_id, "seed_gen0") {
+        Err(e) => Err(e)
+        Ok(_) =>
+          match bind_text_checked(st, 2, empty_digest, "seed_gen0") {
+            Err(e) => Err(e)
+            Ok(_) => exec_stmt_done(db, st, "seed empty kg_meta gen0")
+          }
+      }
       st.finalize()
       match res {
         Err(e) => {
@@ -834,6 +1312,36 @@ fn prepare_empty_kg_gen0(
 }
 
 ///|
+fn remove_staging_dir_best_effort(stage_root : String) -> Unit {
+  if stage_root.length() > 8 && stage_root.contains("/.staging/") {
+    ignore(@ramdisk.run_argv_absolute(["/bin/rm", "-rf", stage_root]))
+  }
+}
+
+///|
+fn estimate_snapshot_min_bytes(snapshot : @ramdisk.KgSnapshotImport) -> Int64 {
+  let mut est = 8_192L
+  for n in snapshot.nodes {
+    est = est +
+      n.node_id.length().to_int64() +
+      n.label.length().to_int64() +
+      n.source_id.length().to_int64() +
+      n.source_rev.length().to_int64() +
+      64L
+  }
+  for e in snapshot.edges {
+    est = est +
+      e.src_id.length().to_int64() +
+      e.rel.length().to_int64() +
+      e.dst_id.length().to_int64() +
+      e.source_id.length().to_int64() +
+      e.source_rev.length().to_int64() +
+      64L
+  }
+  est
+}
+
+///|
 fn TenantStore::lookup_workspace_exists(
   self : TenantStore,
   tenant_id : String,
@@ -847,8 +1355,14 @@ fn TenantStore::lookup_workspace_exists(
     Ok(s) => s
   }
   defer st.finalize()
-  let _ = st.bind_text(1, tenant_id)
-  let _ = st.bind_text(2, workspace_id)
+  match bind_text_checked(st, 1, tenant_id, "lookup_workspace_exists") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match bind_text_checked(st, 2, workspace_id, "lookup_workspace_exists") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
   Ok(st.step() == @ramdisk.SQLITE_ROW)
 }
 
@@ -886,7 +1400,10 @@ pub fn TenantStore::list_visible_workspaces(
     Ok(s) => s
   }
   defer st.finalize()
-  let _ = st.bind_text(1, tenant_id)
+  match bind_text_checked(st, 1, tenant_id, "list_visible_workspaces") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
   let out : Array[String] = []
   while st.step() == @ramdisk.SQLITE_ROW {
     out.push(st.col_text(0))
@@ -895,11 +1412,16 @@ pub fn TenantStore::list_visible_workspaces(
 }
 
 ///|
-/// Atomically bootstraps a tenant and workspace (`DMT-025`, `DMT-026`):
-/// prepares private SSD authority DB, empty KG generation 0, typed epoch-0
-/// K15 genesis anchor (`durable_anchor_head_hash` + `k15_events.json`),
-/// verified mount registration (or `--ssd-only`), and optional `--origin`
-/// staging, then publishes everything in ONE control-WAL transaction.
+/// Atomically bootstraps a tenant and workspace (`DMT-025`, `DMT-026`, `RB-06`,
+/// `RB-15`, `RB-16`):
+/// - Enforces canonical 32-hex instance ID, canonical namespace, `caller.principal_uid`
+///   matching (non-Master/Team), and `req.tenant_limits.attenuates_within(caller.scope.limits)`.
+/// - For an existing tenant, loads the durable SQLite `tenants` row FIRST and
+///   refuses ANY change to `registered_uid`, `tenant_limits`, or `mount_slot`.
+/// - Enforces exclusive provisioned mount ownership on BOTH canonical path and
+///   `(dev_id, mnt_id)` BEFORE writing any file.
+/// - Enforces fail-closed pre-write quota admission BEFORE creating staging
+///   files AND exact total byte/inode reservation BEFORE moving/hydrating/committing.
 pub fn TenantStore::bootstrap_tenant_workspace(
   self : TenantStore,
   caller : CallerIdentity,
@@ -907,7 +1429,7 @@ pub fn TenantStore::bootstrap_tenant_workspace(
   fault_point? : BootstrapFaultPoint = NoBootstrapFault,
   mount_probe? : MountTelemetryProbe = MountTelemetryProbe::live(),
 ) -> Result[BootstrapResult, TenantStoreError] {
-  // 1. Input & authorization checks before any state mutation.
+  // 1. Input & authorization checks BEFORE any disk or state side effect.
   match validate_scoped_id("intent_id", req.intent_id) {
     Err(e) => return Err(e)
     Ok(_) => ()
@@ -933,27 +1455,71 @@ pub fn TenantStore::bootstrap_tenant_workspace(
     Err(e) => return Err(e)
     Ok(_) => ()
   }
-  // Provisioning principal requires `CAP_TENANT_BOOTSTRAP` and valid cert window.
-  let now_ms = req.now_utc_s * 1000L
-  let allow_master_or_tenant = match caller.scope.role {
-    @contracts.MasterCa | @contracts.TeamCa => true
-    _ => caller.scope.tenant_id == req.tenant_id
+  if req.ssd_only && req.mount_slot is Some(_) {
+    return Err(
+      ts_err(
+        @contracts.InvalidInput,
+        "CONFLICTING_SSD_ONLY_MOUNT_SLOT",
+        "ssd_only=true cannot be combined with a mount_slot",
+      ),
+    )
   }
-  if !allow_master_or_tenant {
+  match
+    validate_instance_id_hex(
+      "caller.scope.instance_id_hex",
+      caller.scope.instance_id_hex,
+    ) {
+    Err(e) =>
+      return Err(
+        ts_err(
+          @contracts.AuthorizationDenied,
+          "INSTANCE_MISMATCH",
+          e.message,
+        ),
+      )
+    Ok(_) => ()
+  }
+  match validate_hex64("cert_der_sha256", caller.cert_der_sha256) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match validate_hex64("spki_sha256", caller.spki_sha256) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  if caller.session_id.length() == 0 {
+    return Err(
+      ts_err(
+        @contracts.AuthorizationDenied,
+        "INVALID_SESSION_ID",
+        "caller session_id must not be empty",
+      ),
+    )
+  }
+  match self.is_cert_revoked_durable(caller.cert_der_sha256) {
+    Err(e) => return Err(e)
+    Ok(true) =>
+      return Err(
+        ts_err(
+          @contracts.AuthorizationDenied,
+          "CERT_REVOKED",
+          "provisioning certificate is revoked",
+        ),
+      )
+    Ok(false) => ()
+  }
+  let now_ms = req.now_utc_s * 1000L
+  let is_root_provisioner = match caller.scope.role {
+    @contracts.MasterCa => true
+    @contracts.TeamCa => caller.scope.tenant_id == "" || caller.scope.tenant_id == req.tenant_id
+    _ => false
+  }
+  if !is_root_provisioner && caller.scope.tenant_id != req.tenant_id {
     return Err(
       ts_err(
         @contracts.AuthorizationDenied,
         "CROSS_TENANT_DENIED",
         "provisioning certificate cannot bootstrap another tenant",
-      ),
-    )
-  }
-  if self.revoked_certs.get(caller.cert_der_sha256) == Some(true) {
-    return Err(
-      ts_err(
-        @contracts.AuthorizationDenied,
-        "CERT_REVOKED",
-        "provisioning certificate is revoked",
       ),
     )
   }
@@ -973,6 +1539,38 @@ pub fn TenantStore::bootstrap_tenant_workspace(
       ),
     )
   }
+  if !bootstrap_namespace_admits(caller.scope, req.tenant_id, req.workspace_id) {
+    return Err(
+      ts_err(
+        @contracts.AuthorizationDenied,
+        "NAMESPACE_SCOPE_DENIED",
+        "provisioning certificate namespace does not cover target tenant/workspace",
+      ),
+    )
+  }
+  // RB-15: non-Master/Team provisioners MUST match OS principal UID.
+  if !is_root_provisioner && caller.principal_uid != req.registered_uid {
+    return Err(
+      ts_err(
+        @contracts.AuthorizationDenied,
+        "PRINCIPAL_UID_MISMATCH",
+        "tenant bootstrap caller UID does not match requested registered_uid",
+      ),
+    )
+  }
+  // RB-15: requested tenant limits MUST attenuate within caller's certificate limits!
+  if !@contracts.TenantLimits::attenuates_within(
+      req.tenant_limits,
+      caller.scope.limits,
+    ) {
+    return Err(
+      ts_err(
+        @contracts.AuthorizationDenied,
+        "TENANT_LIMITS_EXCEED_ISSUER",
+        "requested tenant_limits exceed provisioning certificate limits",
+      ),
+    )
+  }
 
   let input_digest = compute_bootstrap_input_digest(req)
 
@@ -983,7 +1581,13 @@ pub fn TenantStore::bootstrap_tenant_workspace(
     ) {
     Err(e) => return Err(ts_from_ramdisk_err(e))
     Ok(st) => {
-      let _ = st.bind_text(1, req.intent_id)
+      match bind_text_checked(st, 1, req.intent_id, "lookup_bootstrap_intent") {
+        Err(e) => {
+          st.finalize()
+          return Err(e)
+        }
+        Ok(_) => ()
+      }
       if st.step() == @ramdisk.SQLITE_ROW {
         let prev_digest = st.col_text(0)
         let status = st.col_text(1)
@@ -1071,20 +1675,141 @@ pub fn TenantStore::bootstrap_tenant_workspace(
   }
   defer ignore(@ramdisk.flock_release(lock_fd))
 
-  // Record pending intent before side effects.
+  // 3. RB-15 CRITICAL: Load durable existing tenant row FIRST and refuse ANY
+  //    attempt to rebind registered_uid, tenant_limits, or mount_slot!
+  let existing_tenant_opt = match self.load_durable_tenant(req.tenant_id) {
+    Err(e) => return Err(e)
+    Ok(r) => r
+  }
+  match existing_tenant_opt {
+    Some(existing) => {
+      if existing.registered_uid != req.registered_uid {
+        return Err(
+          ts_err(
+            @contracts.AuthorizationDenied,
+            "TENANT_REBIND_UID_DENIED",
+            "repeat bootstrap cannot rebind registered_uid for existing tenant " +
+            req.tenant_id,
+          ),
+        )
+      }
+      if !is_root_provisioner && caller.principal_uid != existing.registered_uid {
+        return Err(
+          ts_err(
+            @contracts.AuthorizationDenied,
+            "PRINCIPAL_UID_MISMATCH",
+            "caller principal UID does not match existing tenant registered_uid",
+          ),
+        )
+      }
+      if existing.limits != req.tenant_limits {
+        return Err(
+          ts_err(
+            @contracts.AuthorizationDenied,
+            "TENANT_REBIND_LIMITS_DENIED",
+            "repeat bootstrap cannot alter tenant_limits for existing tenant " +
+            req.tenant_id,
+          ),
+        )
+      }
+      if existing.mount_path.length() > 0 {
+        if !req.ssd_only {
+          match req.mount_slot {
+            None =>
+              return Err(
+                ts_err(
+                  @contracts.AuthorizationDenied,
+                  "TENANT_REBIND_MOUNT_DENIED",
+                  "repeat bootstrap must use existing registered mount for tenant " +
+                  req.tenant_id,
+                ),
+              )
+            Some(slot) => {
+              let canon = match @ramdisk.canonicalize_path(slot.mount_path) {
+                Err(_) => slot.mount_path
+                Ok(c) => c
+              }
+              if canon != existing.mount_path ||
+                (slot.expected_dev_id > 0L &&
+                slot.expected_dev_id != existing.expected_dev_id) ||
+                (slot.expected_mnt_id > 0L &&
+                slot.expected_mnt_id != existing.expected_mnt_id) ||
+                (slot.expected_fs_magic > 0L &&
+                slot.expected_fs_magic != existing.expected_fs_magic) ||
+                slot.require_noswap != existing.require_noswap ||
+                slot.require_tmpfs != existing.require_tmpfs {
+                return Err(
+                  ts_err(
+                    @contracts.AuthorizationDenied,
+                    "TENANT_REBIND_MOUNT_DENIED",
+                    "repeat bootstrap cannot rebind mount for existing tenant " +
+                    req.tenant_id,
+                  ),
+                )
+              }
+            }
+          }
+        }
+      } else if req.mount_slot is Some(_) {
+        return Err(
+          ts_err(
+            @contracts.AuthorizationDenied,
+            "TENANT_REBIND_MOUNT_DENIED",
+            "repeat bootstrap cannot attach a mount to an ssd-only tenant " +
+            req.tenant_id,
+          ),
+        )
+      }
+    }
+    None => ()
+  }
+
+  // 4. RB-16: Pre-write fail-closed quota admission check BEFORE creating ANY
+  //    staging file, directory, or pending mount artifact!
+  let min_inodes = if req.ssd_only { 3L } else { 4L }
+  let min_bytes = if req.ssd_only {
+    MIN_BOOTSTRAP_WORKSPACE_BYTES
+  } else {
+    MIN_BOOTSTRAP_WORKSPACE_BYTES * 2L
+  }
+  match
+    self.quotas.check_admit(
+      req.tenant_id,
+      caller.session_id,
+      { ..ResourceDelta::zero(), bytes: min_bytes, inodes: min_inodes },
+      provisional_tenant_limits=Some(req.tenant_limits),
+    ) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+
+  // Record pending intent before staging side effects.
   match
     self.control_db.prepare(
       "INSERT OR REPLACE INTO bootstrap_intents(intent_id, immutable_input_digest, status, tenant_id, workspace_id, receipt_id, durable_anchor_head_hash, stage_enabled, stage_origin_dir, mount_path, mount_dev_id, mount_mnt_id, holder_id, holder_spki_sha256, kg_graph_digest) VALUES (?1, ?2, 'pending', ?3, ?4, '', '', 0, '', '', 0, 0, ?5, ?6, '');",
     ) {
     Err(e) => return Err(ts_from_ramdisk_err(e))
     Ok(st) => {
-      let _ = st.bind_text(1, req.intent_id)
-      let _ = st.bind_text(2, input_digest)
-      let _ = st.bind_text(3, req.tenant_id)
-      let _ = st.bind_text(4, req.workspace_id)
-      let _ = st.bind_text(5, req.initial_holder_id)
-      let _ = st.bind_text(6, req.initial_holder_spki_sha256)
-      let res = exec_stmt_done(self.control_db, st, "record pending bootstrap intent")
+      let mut bind_err : TenantStoreError? = None
+      let bt = fn(idx : Int, v : String) {
+        if bind_err is None {
+          match bind_text_checked(st, idx, v, "record_pending_intent") {
+            Err(e) => bind_err = Some(e)
+            Ok(_) => ()
+          }
+        }
+      }
+      bt(1, req.intent_id)
+      bt(2, input_digest)
+      bt(3, req.tenant_id)
+      bt(4, req.workspace_id)
+      bt(5, req.initial_holder_id)
+      bt(6, req.initial_holder_spki_sha256)
+      let res = match bind_err {
+        Some(e) => Err(e)
+        None =>
+          exec_stmt_done(self.control_db, st, "record pending bootstrap intent")
+      }
       st.finalize()
       match res {
         Err(e) => return Err(e)
@@ -1102,7 +1827,7 @@ pub fn TenantStore::bootstrap_tenant_workspace(
     )
   }
 
-  // 3. Verify provisioned mount slot unless `--ssd-only`.
+  // 5. Verify provisioned mount slot & EXCLUSIVE ownership (`RB-15`) BEFORE writing anything!
   let (verified_mount_opt, mount_dev_id, mount_mnt_id) : (
     TenantMountRegistration?,
     Int64,
@@ -1129,12 +1854,49 @@ pub fn TenantStore::bootstrap_tenant_workspace(
             ),
           )
         }
+        if slot.registered_uid != req.registered_uid {
+          return Err(
+            ts_err(
+              @contracts.AuthorizationDenied,
+              "PRINCIPAL_UID_MISMATCH",
+              "mount slot registered_uid does not match bootstrap registered_uid",
+            ),
+          )
+        }
         let snap = match verify_tenant_mount(slot, probe=mount_probe) {
           Err(e) => return Err(e)
           Ok(s) => s
         }
+        // RB-15: Refuse ANY path overlap or `(dev_id, mnt_id)` owned by another tenant!
+        match
+          self.check_mount_ownership_exclusive(
+            req.tenant_id,
+            snap.mount_path,
+            snap.dev_id,
+            snap.mnt_id,
+          ) {
+          Err(e) => return Err(e)
+          Ok(_) => ()
+        }
+        // Double-check against existing tenant row if tenant already exists.
+        match existing_tenant_opt {
+          Some(ex) if ex.mount_path.length() > 0 =>
+            if snap.mount_path != ex.mount_path ||
+              snap.dev_id != ex.expected_dev_id ||
+              snap.mnt_id != ex.expected_mnt_id {
+              return Err(
+                ts_err(
+                  @contracts.AuthorizationDenied,
+                  "TENANT_REBIND_MOUNT_DENIED",
+                  "verified mount identity differs from existing tenant registration",
+                ),
+              )
+            }
+          _ => ()
+        }
         let pinned_reg : TenantMountRegistration = {
           ..slot,
+          mount_path: snap.mount_path,
           expected_dev_id: snap.dev_id,
           expected_mnt_id: snap.mnt_id,
           expected_fs_magic: snap.fs_magic,
@@ -1154,7 +1916,7 @@ pub fn TenantStore::bootstrap_tenant_workspace(
     )
   }
 
-  // 4. Prepare private staging bundle (ZERO visible state before commit!).
+  // 6. Prepare private staging bundle (ZERO visible state before commit!).
   let stage_root = @ramdisk.path_join(
     @ramdisk.path_join(self.state_dir, ".staging"),
     "bootstrap_" + req.intent_id + "_" + @ramdisk.clock_monotonic_ns().to_string(),
@@ -1165,11 +1927,14 @@ pub fn TenantStore::bootstrap_tenant_workspace(
   }
   let staged_auth_path = @ramdisk.path_join(stage_root, "authority.sqlite")
   match init_workspace_authority_db(staged_auth_path) {
-    Err(e) => return Err(e)
+    Err(e) => {
+      remove_staging_dir_best_effort(stage_root)
+      return Err(e)
+    }
     Ok(_) => ()
   }
   if fault_point == FailAfterAuthorityDbPrepare {
-    ignore(@ramdisk.remove_file(staged_auth_path))
+    remove_staging_dir_best_effort(stage_root)
     return Err(
       ts_err(
         @contracts.RuntimeUnavailable,
@@ -1183,11 +1948,14 @@ pub fn TenantStore::bootstrap_tenant_workspace(
   let staged_kg_path = @ramdisk.path_join(stage_root, "kg_gen0.sqlite")
   let (kg_digest, kg_ssd_sha, kg_size) = match
     prepare_empty_kg_gen0(req.workspace_id, staged_kg_path) {
-    Err(e) => return Err(e)
+    Err(e) => {
+      remove_staging_dir_best_effort(stage_root)
+      return Err(e)
+    }
     Ok(triple) => triple
   }
   if fault_point == FailAfterKgGenesisPrepare {
-    ignore(@ramdisk.remove_file(staged_kg_path))
+    remove_staging_dir_best_effort(stage_root)
     return Err(
       ts_err(
         @contracts.RuntimeUnavailable,
@@ -1230,11 +1998,14 @@ pub fn TenantStore::bootstrap_tenant_workspace(
       render_k15_genesis_json(k15_genesis),
       mode=0o600,
     ) {
-    Err(e) => return Err(ts_from_ramdisk_err(e))
+    Err(e) => {
+      remove_staging_dir_best_effort(stage_root)
+      return Err(ts_from_ramdisk_err(e))
+    }
     Ok(_) => ()
   }
   if fault_point == FailAfterK15GenesisPrepare {
-    ignore(@ramdisk.remove_file(staged_k15_path))
+    remove_staging_dir_best_effort(stage_root)
     return Err(
       ts_err(
         @contracts.RuntimeUnavailable,
@@ -1250,6 +2021,7 @@ pub fn TenantStore::bootstrap_tenant_workspace(
     None => (StageDisabled, None)
     Some(origin) => {
       if @ramdisk.is_symlink(origin) || !@ramdisk.is_dir(origin) {
+        remove_staging_dir_best_effort(stage_root)
         return Err(
           ts_err(
             @contracts.InvalidInput,
@@ -1259,7 +2031,10 @@ pub fn TenantStore::bootstrap_tenant_workspace(
         )
       }
       let manifest = match @ramdisk.scan_directory_manifest(origin) {
-        Err(e) => return Err(ts_from_ramdisk_err(e))
+        Err(e) => {
+          remove_staging_dir_best_effort(stage_root)
+          return Err(ts_from_ramdisk_err(e))
+        }
         Ok(m) => m
       }
       let reg_json = @ramdisk.json_kv_obj([
@@ -1274,6 +2049,7 @@ pub fn TenantStore::bootstrap_tenant_workspace(
     }
   }
   if fault_point == FailAfterStagePrepare {
+    remove_staging_dir_best_effort(stage_root)
     return Err(
       ts_err(
         @contracts.RuntimeUnavailable,
@@ -1283,59 +2059,94 @@ pub fn TenantStore::bootstrap_tenant_workspace(
     )
   }
 
-  // Hydrate empty KG gen0 to tmpfs as `0400` read-only file if not ssd_only.
-  let (ram_rel_opt, ram_sha_opt) : (String?, String?) = match verified_mount_opt {
-    None => (None, None)
-    Some(mreg) => {
-      let ctx_rel = match
-        tenant_mount_context_rel(req.tenant_id, req.workspace_id) {
-        Err(e) => return Err(e)
-        Ok(r) => r
+  // 7. RB-16: Measure EXACT staged artifact bytes & inodes and RESERVE FAIL-CLOSED
+  //    BEFORE writing to tmpfs, BEFORE moving SSD files, and BEFORE committing!
+  let auth_sz = @ramdisk.file_size(staged_auth_path)
+  let k15_sz = @ramdisk.file_size(staged_k15_path)
+  let reg_sz = match staged_reg_json {
+    Some(s) => @ramdisk.str_to_utf8(s).length().to_int64()
+    None => 0L
+  }
+  let base_bytes = (if auth_sz > 0L { auth_sz } else { 0L }) +
+    (if k15_sz > 0L { k15_sz } else { 0L }) +
+    reg_sz
+  let base_inodes = match staged_reg_json {
+    Some(_) => 3L
+    None => 2L
+  }
+  let has_ram_gen0 = verified_mount_opt is Some(_)
+  let gen0_quota_bytes = if has_ram_gen0 { kg_size * 2L } else { kg_size }
+  let gen0_quota_inodes = if has_ram_gen0 { 2L } else { 1L }
+
+  let is_new_tenant = existing_tenant_opt is None
+  if is_new_tenant {
+    match self.quotas.register_tenant(req.tenant_id, req.tenant_limits) {
+      Err(e) => {
+        remove_staging_dir_best_effort(stage_root)
+        return Err(e)
       }
-      let (dir, _snap) = match open_verified_tenant_mount(mreg, probe=mount_probe) {
-        Err(e) => return Err(e)
-        Ok(p) => p
-      }
-      defer dir.close()
-      match ensure_mount_rel_dirs(dir, ctx_rel, mode=0o700) {
-        Err(e) => return Err(e)
-        Ok(_) => ()
-      }
-      let kg_bytes = match
-        @ramdisk.read_file_confined(
-          stage_root,
-          "kg_gen0.sqlite",
-          max_bytes=MAX_TENANT_PROJECTION_BYTES,
-        ) {
-        Err(e) => return Err(ts_from_ramdisk_err(e))
-        Ok(b) => b
-      }
-      let ram_rel = ctx_rel + "/kg_gen0.sqlite"
-      let tmp_rel = ram_rel + ".tmp." + @ramdisk.clock_monotonic_ns().to_string()
-      match dir.write_file(tmp_rel, kg_bytes, mode=0o600) {
-        Err(e) => return Err(ts_from_ramdisk_err(e))
-        Ok(_) => ()
-      }
-      match dir.chmod_fsync(tmp_rel, PROJECTION_FILE_MODE) {
-        Err(e) => {
-          ignore(dir.unlink(tmp_rel, ignore_missing=true))
-          return Err(ts_from_ramdisk_err(e))
-        }
-        Ok(_) => ()
-      }
-      match dir.rename(tmp_rel, ram_rel) {
-        Err(e) => {
-          ignore(dir.unlink(tmp_rel, ignore_missing=true))
-          return Err(ts_from_ramdisk_err(e))
-        }
-        Ok(_) => (Some(ram_rel), Some(kg_ssd_sha))
-      }
+      Ok(_) => ()
     }
   }
-
-  if fault_point == FailBeforeRegistryPublish {
-    // Clean up pending tmpfs gen0 file; ZERO visible workspace published!
-    match (verified_mount_opt, ram_rel_opt) {
+  let undo_new_tenant_quota = fn() {
+    if is_new_tenant {
+      self.quotas.tenant_limits.remove(req.tenant_id)
+      self.quotas.tenant_usage.remove(req.tenant_id)
+    }
+  }
+  match
+    self.quotas.ensure_session_limits(
+      req.tenant_id,
+      caller.session_id,
+      caller.scope.limits,
+      strict_leaf=caller.scope.role == @contracts.SessionLeaf,
+    ) {
+    Err(e) => {
+      undo_new_tenant_quota()
+      remove_staging_dir_best_effort(stage_root)
+      return Err(e)
+    }
+    Ok(_) => ()
+  }
+  let ws_base_res_id = "ws_durable:" + req.tenant_id + ":" + req.workspace_id
+  let gen0_key = gen_key(req.tenant_id, req.workspace_id, 0L)
+  let gen0_res_id = "kg_gen:" + gen0_key
+  match
+    self.quotas.reserve(req.tenant_id, caller.session_id, ws_base_res_id, {
+      ..ResourceDelta::zero(),
+      bytes: base_bytes,
+      inodes: base_inodes,
+    }) {
+    Err(e) => {
+      undo_new_tenant_quota()
+      remove_staging_dir_best_effort(stage_root)
+      return Err(e)
+    }
+    Ok(_) => ()
+  }
+  match
+    self.quotas.reserve(req.tenant_id, caller.session_id, gen0_res_id, {
+      ..ResourceDelta::zero(),
+      bytes: gen0_quota_bytes,
+      inodes: gen0_quota_inodes,
+    }) {
+    Err(e) => {
+      ignore(self.quotas.release(ws_base_res_id))
+      undo_new_tenant_quota()
+      remove_staging_dir_best_effort(stage_root)
+      return Err(e)
+    }
+    Ok(_) => ()
+  }
+  let rollback_pre_commit = fn(
+    mreg_opt : TenantMountRegistration?,
+    ram_rel_opt : String?,
+  ) {
+    ignore(self.quotas.release(gen0_res_id))
+    ignore(self.quotas.release(ws_base_res_id))
+    undo_new_tenant_quota()
+    remove_staging_dir_best_effort(stage_root)
+    match (mreg_opt, ram_rel_opt) {
       (Some(mreg), Some(rrel)) =>
         match open_verified_tenant_mount(mreg, probe=mount_probe) {
           Ok((dir, _)) => {
@@ -1346,6 +2157,77 @@ pub fn TenantStore::bootstrap_tenant_workspace(
         }
       _ => ()
     }
+  }
+
+  // Hydrate empty KG gen0 to tmpfs as `0400` read-only file if not ssd_only.
+  let (ram_rel_opt, ram_sha_opt) : (String?, String?) = match verified_mount_opt {
+    None => (None, None)
+    Some(mreg) => {
+      let ctx_rel = match
+        tenant_mount_context_rel(req.tenant_id, req.workspace_id) {
+        Err(e) => {
+          rollback_pre_commit(verified_mount_opt, None)
+          return Err(e)
+        }
+        Ok(r) => r
+      }
+      let (dir, _snap) = match open_verified_tenant_mount(mreg, probe=mount_probe) {
+        Err(e) => {
+          rollback_pre_commit(verified_mount_opt, None)
+          return Err(e)
+        }
+        Ok(p) => p
+      }
+      defer dir.close()
+      match ensure_mount_rel_dirs(dir, ctx_rel, mode=0o700) {
+        Err(e) => {
+          rollback_pre_commit(verified_mount_opt, None)
+          return Err(e)
+        }
+        Ok(_) => ()
+      }
+      let kg_bytes = match
+        @ramdisk.read_file_confined(
+          stage_root,
+          "kg_gen0.sqlite",
+          max_bytes=MAX_TENANT_PROJECTION_BYTES,
+        ) {
+        Err(e) => {
+          rollback_pre_commit(verified_mount_opt, None)
+          return Err(ts_from_ramdisk_err(e))
+        }
+        Ok(b) => b
+      }
+      let ram_rel = ctx_rel + "/kg_gen0.sqlite"
+      let tmp_rel = ram_rel + ".tmp." + @ramdisk.clock_monotonic_ns().to_string()
+      match dir.write_file(tmp_rel, kg_bytes, mode=0o600) {
+        Err(e) => {
+          rollback_pre_commit(verified_mount_opt, None)
+          return Err(ts_from_ramdisk_err(e))
+        }
+        Ok(_) => ()
+      }
+      match dir.chmod_fsync(tmp_rel, PROJECTION_FILE_MODE) {
+        Err(e) => {
+          ignore(dir.unlink(tmp_rel, ignore_missing=true))
+          rollback_pre_commit(verified_mount_opt, None)
+          return Err(ts_from_ramdisk_err(e))
+        }
+        Ok(_) => ()
+      }
+      match dir.rename(tmp_rel, ram_rel) {
+        Err(e) => {
+          ignore(dir.unlink(tmp_rel, ignore_missing=true))
+          rollback_pre_commit(verified_mount_opt, None)
+          return Err(ts_from_ramdisk_err(e))
+        }
+        Ok(_) => (Some(ram_rel), Some(kg_ssd_sha))
+      }
+    }
+  }
+
+  if fault_point == FailBeforeRegistryPublish {
+    rollback_pre_commit(verified_mount_opt, ram_rel_opt)
     return Err(
       ts_err(
         @contracts.RuntimeUnavailable,
@@ -1355,49 +2237,72 @@ pub fn TenantStore::bootstrap_tenant_workspace(
     )
   }
 
-  // 5. Move verified SSD artifacts into private workspace directory and fsync.
+  // 8. Move verified SSD artifacts into private workspace directory and fsync.
   let ws_dir = match
     workspace_ssd_dir(self.state_dir, req.tenant_id, req.workspace_id) {
-    Err(e) => return Err(e)
+    Err(e) => {
+      rollback_pre_commit(verified_mount_opt, ram_rel_opt)
+      return Err(e)
+    }
     Ok(p) => p
   }
   match @ramdisk.mkdir_p(ws_dir, mode=0o700) {
-    Err(e) => return Err(ts_from_ramdisk_err(e))
+    Err(e) => {
+      rollback_pre_commit(verified_mount_opt, ram_rel_opt)
+      return Err(ts_from_ramdisk_err(e))
+    }
     Ok(_) => ()
   }
   let final_auth_path = @ramdisk.path_join(ws_dir, "authority.sqlite")
   let final_kg_path = @ramdisk.path_join(ws_dir, "kg_gen0.sqlite")
   let final_k15_path = @ramdisk.path_join(ws_dir, "k15_events.json")
   match @ramdisk.atomic_rename(staged_auth_path, final_auth_path) {
-    Err(e) => return Err(ts_from_ramdisk_err(e))
+    Err(e) => {
+      rollback_pre_commit(verified_mount_opt, ram_rel_opt)
+      return Err(ts_from_ramdisk_err(e))
+    }
     Ok(_) => ()
   }
   match @ramdisk.atomic_rename(staged_kg_path, final_kg_path) {
-    Err(e) => return Err(ts_from_ramdisk_err(e))
+    Err(e) => {
+      rollback_pre_commit(verified_mount_opt, ram_rel_opt)
+      return Err(ts_from_ramdisk_err(e))
+    }
     Ok(_) => ()
   }
   match @ramdisk.atomic_rename(staged_k15_path, final_k15_path) {
-    Err(e) => return Err(ts_from_ramdisk_err(e))
+    Err(e) => {
+      rollback_pre_commit(verified_mount_opt, ram_rel_opt)
+      return Err(ts_from_ramdisk_err(e))
+    }
     Ok(_) => ()
   }
   match staged_reg_json {
     Some(reg_json) => {
       let staged_dir = @ramdisk.path_join(ws_dir, "staged")
       match @ramdisk.mkdir_p(staged_dir, mode=0o700) {
-        Err(e) => return Err(ts_from_ramdisk_err(e))
+        Err(e) => {
+          rollback_pre_commit(verified_mount_opt, ram_rel_opt)
+          return Err(ts_from_ramdisk_err(e))
+        }
         Ok(_) => ()
       }
       let reg_path = @ramdisk.path_join(staged_dir, req.workspace_id + ".reg")
       match @ramdisk.write_file_atomic(reg_path, reg_json, mode=0o600) {
-        Err(e) => return Err(ts_from_ramdisk_err(e))
+        Err(e) => {
+          rollback_pre_commit(verified_mount_opt, ram_rel_opt)
+          return Err(ts_from_ramdisk_err(e))
+        }
         Ok(_) => ()
       }
     }
     None => ()
   }
   ignore(@ramdisk.fsync_path(ws_dir))
+  remove_staging_dir_best_effort(stage_root)
 
-  // 6. ONE atomic control-WAL SQLite transaction publishing tenant + workspace + gen0 + receipt!
+  // 9. ONE atomic control-WAL SQLite transaction publishing tenant + mount +
+  //    workspace + gen0 + receipt!
   let (mpath_s, mdev, mmnt, mmagic, mnoswap, mtmpfs) = match verified_mount_opt {
     Some(m) =>
       (
@@ -1425,67 +2330,159 @@ pub fn TenantStore::bootstrap_tenant_workspace(
   let audit_seq = self.next_audit_seq
 
   match self.control_db.exec("BEGIN IMMEDIATE;") {
-    Err(e) => return Err(ts_from_ramdisk_err(e))
+    Err(e) => {
+      rollback_pre_commit(verified_mount_opt, ram_rel_opt)
+      return Err(ts_from_ramdisk_err(e))
+    }
     Ok(_) => ()
   }
   let rb_err = fn(e : TenantStoreError) -> Result[BootstrapResult, TenantStoreError] {
     ignore(self.control_db.exec("ROLLBACK;"))
+    rollback_pre_commit(verified_mount_opt, ram_rel_opt)
     Err(e)
   }
-  match
-    self.control_db.prepare(
-      "INSERT OR IGNORE INTO tenants(tenant_id, registered_uid, mount_path, expected_dev_id, expected_mnt_id, expected_fs_magic, require_noswap, require_tmpfs, max_bytes, max_inodes, max_pinned_generations, max_lease_turns, max_lease_tokens, max_lease_ttl_ms, created_utc_s) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15);",
-    ) {
-    Err(e) => return rb_err(ts_from_ramdisk_err(e))
-    Ok(st) => {
-      let _ = st.bind_text(1, req.tenant_id)
-      let _ = st.bind_int64(2, req.registered_uid.to_int64())
-      let _ = st.bind_text(3, mpath_s)
-      let _ = st.bind_int64(4, mdev)
-      let _ = st.bind_int64(5, mmnt)
-      let _ = st.bind_int64(6, mmagic)
-      let _ = st.bind_int64(7, mnoswap)
-      let _ = st.bind_int64(8, mtmpfs)
-      let _ = st.bind_int64(9, req.tenant_limits.max_bytes)
-      let _ = st.bind_int64(10, req.tenant_limits.max_inodes)
-      let _ = st.bind_int64(
-        11,
-        req.tenant_limits.max_pinned_generations.to_int64(),
-      )
-      let _ = st.bind_int64(12, req.tenant_limits.max_lease_turns.to_int64())
-      let _ = st.bind_int64(13, req.tenant_limits.max_lease_tokens)
-      let _ = st.bind_int64(14, req.tenant_limits.max_lease_ttl_ms)
-      let _ = st.bind_int64(15, req.now_utc_s)
-      let res = exec_stmt_done(self.control_db, st, "insert tenant")
-      st.finalize()
-      match res {
-        Err(e) => return rb_err(e)
-        Ok(_) => ()
+  if is_new_tenant {
+    match
+      self.control_db.prepare(
+        "INSERT INTO tenants(tenant_id, registered_uid, mount_path, expected_dev_id, expected_mnt_id, expected_fs_magic, require_noswap, require_tmpfs, max_bytes, max_inodes, max_pinned_generations, max_lease_turns, max_lease_tokens, max_lease_ttl_ms, created_utc_s) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15);",
+      ) {
+      Err(e) => return rb_err(ts_from_ramdisk_err(e))
+      Ok(st) => {
+        let mut bind_err : TenantStoreError? = None
+        let bt = fn(idx : Int, v : String) {
+          if bind_err is None {
+            match bind_text_checked(st, idx, v, "insert_tenant") {
+              Err(e) => bind_err = Some(e)
+              Ok(_) => ()
+            }
+          }
+        }
+        let bi = fn(idx : Int, v : Int64) {
+          if bind_err is None {
+            match bind_int64_checked(st, idx, v, "insert_tenant") {
+              Err(e) => bind_err = Some(e)
+              Ok(_) => ()
+            }
+          }
+        }
+        bt(1, req.tenant_id)
+        bi(2, req.registered_uid.to_int64())
+        bt(3, mpath_s)
+        bi(4, mdev)
+        bi(5, mmnt)
+        bi(6, mmagic)
+        bi(7, mnoswap)
+        bi(8, mtmpfs)
+        bi(9, req.tenant_limits.max_bytes)
+        bi(10, req.tenant_limits.max_inodes)
+        bi(11, req.tenant_limits.max_pinned_generations.to_int64())
+        bi(12, req.tenant_limits.max_lease_turns.to_int64())
+        bi(13, req.tenant_limits.max_lease_tokens)
+        bi(14, req.tenant_limits.max_lease_ttl_ms)
+        bi(15, req.now_utc_s)
+        let res = match bind_err {
+          Some(e) => Err(e)
+          None => exec_stmt_done(self.control_db, st, "insert tenant")
+        }
+        st.finalize()
+        match res {
+          Err(e) => return rb_err(e)
+          Ok(_) => ()
+        }
+      }
+    }
+    if mpath_s.length() > 0 {
+      match
+        self.control_db.prepare(
+          "INSERT OR IGNORE INTO provisioned_mounts(mount_path, tenant_id, expected_dev_id, expected_mnt_id, expected_fs_magic, require_noswap, require_tmpfs, registered_uid, max_bytes, max_inodes) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10);",
+        ) {
+        Err(e) => return rb_err(ts_from_ramdisk_err(e))
+        Ok(st) => {
+          let mut bind_err : TenantStoreError? = None
+          let bt = fn(idx : Int, v : String) {
+            if bind_err is None {
+              match bind_text_checked(st, idx, v, "insert_prov_mount") {
+                Err(e) => bind_err = Some(e)
+                Ok(_) => ()
+              }
+            }
+          }
+          let bi = fn(idx : Int, v : Int64) {
+            if bind_err is None {
+              match bind_int64_checked(st, idx, v, "insert_prov_mount") {
+                Err(e) => bind_err = Some(e)
+                Ok(_) => ()
+              }
+            }
+          }
+          bt(1, mpath_s)
+          bt(2, req.tenant_id)
+          bi(3, mdev)
+          bi(4, mmnt)
+          bi(5, mmagic)
+          bi(6, mnoswap)
+          bi(7, mtmpfs)
+          bi(8, req.registered_uid.to_int64())
+          bi(9, req.tenant_limits.max_bytes)
+          bi(10, req.tenant_limits.max_inodes)
+          let res = match bind_err {
+            Some(e) => Err(e)
+            None =>
+              exec_stmt_done(self.control_db, st, "insert provisioned mount")
+          }
+          st.finalize()
+          match res {
+            Err(e) => return rb_err(e)
+            Ok(_) => ()
+          }
+        }
       }
     }
   }
   match
     self.control_db.prepare(
-      "INSERT INTO workspaces(tenant_id, workspace_id, authority_generation, kg_generation, kg_graph_digest, kg_ssd_path, kg_ssd_sha256, kg_ram_rel_path, kg_ram_sha256, kg_size_bytes, holder_id, holder_spki_sha256, holder_epoch, durable_anchor_head_hash, stage_enabled, stage_origin_dir, checkpoint_seq, ssd_only, receipt_id) VALUES (?1, ?2, 0, 0, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 0, ?11, ?12, ?13, 0, ?14, ?15);",
+      "INSERT INTO workspaces(tenant_id, workspace_id, authority_generation, kg_generation, kg_graph_digest, kg_ssd_path, kg_ssd_sha256, kg_ram_rel_path, kg_ram_sha256, kg_size_bytes, holder_id, holder_spki_sha256, holder_epoch, durable_anchor_head_hash, stage_enabled, stage_origin_dir, checkpoint_seq, ssd_only, receipt_id, base_bytes, base_inodes, checkpoint_bytes, checkpoint_inodes) VALUES (?1, ?2, 0, 0, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 0, ?11, ?12, ?13, 0, ?14, ?15, ?16, ?17, 0, 0);",
     ) {
     Err(e) => return rb_err(ts_from_ramdisk_err(e))
     Ok(st) => {
-      let _ = st.bind_text(1, req.tenant_id)
-      let _ = st.bind_text(2, req.workspace_id)
-      let _ = st.bind_text(3, kg_digest)
-      let _ = st.bind_text(4, final_kg_path)
-      let _ = st.bind_text(5, kg_ssd_sha)
-      let _ = st.bind_text(6, ram_rel_s)
-      let _ = st.bind_text(7, ram_sha_s)
-      let _ = st.bind_int64(8, kg_size)
-      let _ = st.bind_text(9, req.initial_holder_id)
-      let _ = st.bind_text(10, req.initial_holder_spki_sha256)
-      let _ = st.bind_text(11, anchor_hash)
-      let _ = st.bind_int64(12, st_en_i)
-      let _ = st.bind_text(13, st_orig_s)
-      let _ = st.bind_int64(14, if req.ssd_only { 1L } else { 0L })
-      let _ = st.bind_text(15, receipt_id)
-      let res = exec_stmt_done(self.control_db, st, "insert workspace")
+      let mut bind_err : TenantStoreError? = None
+      let bt = fn(idx : Int, v : String) {
+        if bind_err is None {
+          match bind_text_checked(st, idx, v, "insert_workspace") {
+            Err(e) => bind_err = Some(e)
+            Ok(_) => ()
+          }
+        }
+      }
+      let bi = fn(idx : Int, v : Int64) {
+        if bind_err is None {
+          match bind_int64_checked(st, idx, v, "insert_workspace") {
+            Err(e) => bind_err = Some(e)
+            Ok(_) => ()
+          }
+        }
+      }
+      bt(1, req.tenant_id)
+      bt(2, req.workspace_id)
+      bt(3, kg_digest)
+      bt(4, final_kg_path)
+      bt(5, kg_ssd_sha)
+      bt(6, ram_rel_s)
+      bt(7, ram_sha_s)
+      bi(8, kg_size)
+      bt(9, req.initial_holder_id)
+      bt(10, req.initial_holder_spki_sha256)
+      bt(11, anchor_hash)
+      bi(12, st_en_i)
+      bt(13, st_orig_s)
+      bi(14, if req.ssd_only { 1L } else { 0L })
+      bt(15, receipt_id)
+      bi(16, base_bytes)
+      bi(17, base_inodes)
+      let res = match bind_err {
+        Some(e) => Err(e)
+        None => exec_stmt_done(self.control_db, st, "insert workspace")
+      }
       st.finalize()
       match res {
         Err(e) => return rb_err(e)
@@ -1499,15 +2496,35 @@ pub fn TenantStore::bootstrap_tenant_workspace(
     ) {
     Err(e) => return rb_err(ts_from_ramdisk_err(e))
     Ok(st) => {
-      let _ = st.bind_text(1, req.tenant_id)
-      let _ = st.bind_text(2, req.workspace_id)
-      let _ = st.bind_text(3, kg_digest)
-      let _ = st.bind_text(4, final_kg_path)
-      let _ = st.bind_text(5, kg_ssd_sha)
-      let _ = st.bind_text(6, ram_rel_s)
-      let _ = st.bind_text(7, ram_sha_s)
-      let _ = st.bind_int64(8, kg_size)
-      let res = exec_stmt_done(self.control_db, st, "insert kg_gen0")
+      let mut bind_err : TenantStoreError? = None
+      let bt = fn(idx : Int, v : String) {
+        if bind_err is None {
+          match bind_text_checked(st, idx, v, "insert_kg_gen0") {
+            Err(e) => bind_err = Some(e)
+            Ok(_) => ()
+          }
+        }
+      }
+      let bi = fn(idx : Int, v : Int64) {
+        if bind_err is None {
+          match bind_int64_checked(st, idx, v, "insert_kg_gen0") {
+            Err(e) => bind_err = Some(e)
+            Ok(_) => ()
+          }
+        }
+      }
+      bt(1, req.tenant_id)
+      bt(2, req.workspace_id)
+      bt(3, kg_digest)
+      bt(4, final_kg_path)
+      bt(5, kg_ssd_sha)
+      bt(6, ram_rel_s)
+      bt(7, ram_sha_s)
+      bi(8, kg_size)
+      let res = match bind_err {
+        Some(e) => Err(e)
+        None => exec_stmt_done(self.control_db, st, "insert kg_gen0")
+      }
       st.finalize()
       match res {
         Err(e) => return rb_err(e)
@@ -1521,16 +2538,36 @@ pub fn TenantStore::bootstrap_tenant_workspace(
     ) {
     Err(e) => return rb_err(ts_from_ramdisk_err(e))
     Ok(st) => {
-      let _ = st.bind_text(1, receipt_id)
-      let _ = st.bind_text(2, anchor_hash)
-      let _ = st.bind_int64(3, st_en_i)
-      let _ = st.bind_text(4, st_orig_s)
-      let _ = st.bind_text(5, mpath_s)
-      let _ = st.bind_int64(6, mount_dev_id)
-      let _ = st.bind_int64(7, mount_mnt_id)
-      let _ = st.bind_text(8, kg_digest)
-      let _ = st.bind_text(9, req.intent_id)
-      let res = exec_stmt_done(self.control_db, st, "commit bootstrap_intent")
+      let mut bind_err : TenantStoreError? = None
+      let bt = fn(idx : Int, v : String) {
+        if bind_err is None {
+          match bind_text_checked(st, idx, v, "commit_bootstrap_intent") {
+            Err(e) => bind_err = Some(e)
+            Ok(_) => ()
+          }
+        }
+      }
+      let bi = fn(idx : Int, v : Int64) {
+        if bind_err is None {
+          match bind_int64_checked(st, idx, v, "commit_bootstrap_intent") {
+            Err(e) => bind_err = Some(e)
+            Ok(_) => ()
+          }
+        }
+      }
+      bt(1, receipt_id)
+      bt(2, anchor_hash)
+      bi(3, st_en_i)
+      bt(4, st_orig_s)
+      bt(5, mpath_s)
+      bi(6, mount_dev_id)
+      bi(7, mount_mnt_id)
+      bt(8, kg_digest)
+      bt(9, req.intent_id)
+      let res = match bind_err {
+        Some(e) => Err(e)
+        None => exec_stmt_done(self.control_db, st, "commit bootstrap_intent")
+      }
       st.finalize()
       match res {
         Err(e) => return rb_err(e)
@@ -1544,12 +2581,32 @@ pub fn TenantStore::bootstrap_tenant_workspace(
     ) {
     Err(e) => return rb_err(ts_from_ramdisk_err(e))
     Ok(st) => {
-      let _ = st.bind_text(1, receipt_id)
-      let _ = st.bind_text(2, req.tenant_id)
-      let _ = st.bind_text(3, req.workspace_id)
-      let _ = st.bind_int64(4, audit_seq)
-      let _ = st.bind_text(5, input_digest)
-      let res = exec_stmt_done(self.control_db, st, "insert bootstrap receipt")
+      let mut bind_err : TenantStoreError? = None
+      let bt = fn(idx : Int, v : String) {
+        if bind_err is None {
+          match bind_text_checked(st, idx, v, "insert_bs_receipt") {
+            Err(e) => bind_err = Some(e)
+            Ok(_) => ()
+          }
+        }
+      }
+      let bi = fn(idx : Int, v : Int64) {
+        if bind_err is None {
+          match bind_int64_checked(st, idx, v, "insert_bs_receipt") {
+            Err(e) => bind_err = Some(e)
+            Ok(_) => ()
+          }
+        }
+      }
+      bt(1, receipt_id)
+      bt(2, req.tenant_id)
+      bt(3, req.workspace_id)
+      bi(4, audit_seq)
+      bt(5, input_digest)
+      let res = match bind_err {
+        Some(e) => Err(e)
+        None => exec_stmt_done(self.control_db, st, "insert bootstrap receipt")
+      }
       st.finalize()
       match res {
         Err(e) => return rb_err(e)
@@ -1562,27 +2619,25 @@ pub fn TenantStore::bootstrap_tenant_workspace(
     Ok(_) => ()
   }
 
-  // Update in-memory registries after durable commit.
+  // Update in-memory registries ONLY for newly created tenant (NEVER overwrite existing!).
   self.next_audit_seq = audit_seq + 1L
-  self.tenant_uids.set(req.tenant_id, req.registered_uid)
-  ignore(self.quotas.register_tenant(req.tenant_id, req.tenant_limits))
-  match verified_mount_opt {
-    Some(m) => self.tenant_mounts.set(req.tenant_id, m)
-    None => ()
+  if is_new_tenant {
+    self.tenant_uids.set(req.tenant_id, req.registered_uid)
+    match verified_mount_opt {
+      Some(m) => {
+        self.tenant_mounts.set(req.tenant_id, m)
+        self.mount_owner_by_path.set(m.mount_path, req.tenant_id)
+        if m.expected_dev_id > 0L && m.expected_mnt_id > 0L {
+          self.mount_owner_by_dev_mnt.set(
+            dev_mnt_key(m.expected_dev_id, m.expected_mnt_id),
+            req.tenant_id,
+          )
+        }
+      }
+      None => ()
+    }
   }
-  // Reserve gen0 storage in tenant quota ledger.
-  let gen0_res_id = "kg_gen:" + gen_key(req.tenant_id, req.workspace_id, 0L)
-  match
-    self.quotas.reserve(req.tenant_id, "bootstrap:" + req.intent_id, gen0_res_id, {
-      bytes: kg_size,
-      inodes: 1L,
-      pinned_generations: 0,
-      graph_nodes: 0L,
-      retrieval_records: 0L,
-    }) {
-    Ok(_) => self.gen_quota_res.set(gen_key(req.tenant_id, req.workspace_id, 0L), gen0_res_id)
-    Err(_) => ()
-  }
+  self.gen_quota_res.set(gen0_key, gen0_res_id)
 
   if fault_point == FailAfterRegistryCommitBeforeReturn {
     return Err(
@@ -1615,9 +2670,406 @@ pub fn TenantStore::bootstrap_tenant_workspace(
 }
 
 ///|
+/// Monotonically transfers workspace writer holder authority from
+/// `expected_holder_epoch` to `expected_holder_epoch + 1`, bumping
+/// `authority_generation` via SQL CAS (`changes() == 1`) and immediately
+/// revoking the outgoing holder's leases in `broker` (`DMT-024`, `RB-06`).
+pub fn TenantStore::advance_holder_epoch(
+  self : TenantStore,
+  caller : CallerIdentity,
+  tenant_id : String,
+  workspace_id : String,
+  expected_holder_epoch : Int64,
+  new_holder_id : String,
+  new_holder_spki_sha256 : String,
+  now_utc_s : Int64,
+  broker : TenantLeaseBroker,
+) -> Result[HolderEpochTransferReceipt, TenantStoreError] {
+  match validate_scoped_id("new_holder_id", new_holder_id) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match validate_hex64("new_holder_spki_sha256", new_holder_spki_sha256) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  if broker.tenant_id != tenant_id ||
+    !@ramdisk.constant_time_eq_str(broker.instance_id_hex, self.instance_id_hex) {
+    return Err(
+      ts_err(
+        @contracts.AuthorizationDenied,
+        "LEASE_BROKER_TENANT_MISMATCH",
+        "lease broker does not belong to target tenant/instance",
+      ),
+    )
+  }
+  match self.is_cert_revoked_durable(caller.cert_der_sha256) {
+    Err(e) => return Err(e)
+    Ok(true) =>
+      return Err(
+        ts_err(
+          @contracts.AuthorizationDenied,
+          "CERT_REVOKED",
+          "caller certificate is revoked",
+        ),
+      )
+    Ok(false) => ()
+  }
+  let now_ms = now_utc_s * 1000L
+  let is_ca_transfer = match caller.scope.role {
+    @contracts.MasterCa => true
+    @contracts.TenantCa => caller.scope.tenant_id == tenant_id
+    _ => false
+  }
+  if is_ca_transfer {
+    if !@ramdisk.constant_time_eq_str(
+        caller.scope.instance_id_hex,
+        self.instance_id_hex,
+      ) ||
+      now_ms < caller.scope.not_before_ms ||
+      now_ms >= caller.scope.not_after_ms ||
+      (caller.scope.capability_mask & @contracts.CAP_HOLDER_TRANSFER) !=
+      @contracts.CAP_HOLDER_TRANSFER {
+      return Err(
+        ts_err(
+          @contracts.AuthorizationDenied,
+          "HOLDER_TRANSFER_UNAUTHORIZED",
+          "CA lacks valid CAP_HOLDER_TRANSFER authority",
+        ),
+      )
+    }
+  } else {
+    match
+      authorize_tenant_caller(
+        caller,
+        self.instance_id_hex,
+        tenant_id,
+        Some(workspace_id),
+        self.tenant_uids.get(tenant_id),
+        @contracts.CAP_HOLDER_TRANSFER,
+        now_ms,
+        self.revoked_certs,
+      ) {
+      Err(e) => return Err(e)
+      Ok(_) => ()
+    }
+  }
+
+  let ws_dir = match workspace_ssd_dir(self.state_dir, tenant_id, workspace_id) {
+    Err(e) => return Err(e)
+    Ok(p) => p
+  }
+  let lock_path = @ramdisk.path_join(ws_dir, ".writer.lock")
+  let lock_fd = match @ramdisk.flock_acquire(lock_path) {
+    Err(e) => return Err(ts_from_ramdisk_err(e))
+    Ok(fd) => fd
+  }
+  defer ignore(@ramdisk.flock_release(lock_fd))
+
+  let (cur_epoch, cur_spki, cur_auth_gen) = match
+    self.load_workspace_holder_state(tenant_id, workspace_id) {
+    Err(e) => return Err(e)
+    Ok(triple) => triple
+  }
+  if cur_epoch != expected_holder_epoch {
+    return Err(
+      ts_err(
+        @contracts.AuthorizationDenied,
+        "STALE_HOLDER_EPOCH",
+        "holder transfer expected epoch \{expected_holder_epoch}, live epoch is \{cur_epoch}",
+      ),
+    )
+  }
+  if !is_ca_transfer && !@ramdisk.constant_time_eq_str(caller.spki_sha256, cur_spki) {
+    return Err(
+      ts_err(
+        @contracts.AuthorizationDenied,
+        "NOT_ACTIVE_HOLDER",
+        "only the active holder or authorized CA may commit holder transfer",
+      ),
+    )
+  }
+  let (ok_next, next_epoch) = @proofs.next_generation_if_current(
+    expected_holder_epoch,
+    cur_epoch,
+  )
+  if !ok_next {
+    return Err(
+      ts_err(
+        @contracts.AuthorizationDenied,
+        "STALE_HOLDER_EPOCH",
+        "holder epoch overflow or mismatch",
+      ),
+    )
+  }
+  let next_auth_gen = cur_auth_gen + 1L
+  let receipt_id = "rcpt_xfer_" +
+    @ramdisk.sha256_hex(
+      tenant_id +
+      ":" +
+      workspace_id +
+      ":epoch" +
+      next_epoch.to_string() +
+      ":" +
+      new_holder_spki_sha256,
+    )
+  let audit_seq = self.next_audit_seq
+
+  match self.control_db.exec("BEGIN IMMEDIATE;") {
+    Err(e) => return Err(ts_from_ramdisk_err(e))
+    Ok(_) => ()
+  }
+  let rb_x = fn(
+    e : TenantStoreError,
+  ) -> Result[HolderEpochTransferReceipt, TenantStoreError] {
+    ignore(self.control_db.exec("ROLLBACK;"))
+    Err(e)
+  }
+  match
+    self.control_db.prepare(
+      "UPDATE workspaces SET holder_id = ?1, holder_spki_sha256 = ?2, holder_epoch = ?3, authority_generation = ?4 WHERE tenant_id = ?5 AND workspace_id = ?6 AND holder_epoch = ?7;",
+    ) {
+    Err(e) => return rb_x(ts_from_ramdisk_err(e))
+    Ok(st) => {
+      let mut bind_err : TenantStoreError? = None
+      let bt = fn(idx : Int, v : String) {
+        if bind_err is None {
+          match bind_text_checked(st, idx, v, "transfer_holder") {
+            Err(e) => bind_err = Some(e)
+            Ok(_) => ()
+          }
+        }
+      }
+      let bi = fn(idx : Int, v : Int64) {
+        if bind_err is None {
+          match bind_int64_checked(st, idx, v, "transfer_holder") {
+            Err(e) => bind_err = Some(e)
+            Ok(_) => ()
+          }
+        }
+      }
+      bt(1, new_holder_id)
+      bt(2, new_holder_spki_sha256)
+      bi(3, next_epoch)
+      bi(4, next_auth_gen)
+      bt(5, tenant_id)
+      bt(6, workspace_id)
+      bi(7, expected_holder_epoch)
+      let res = match bind_err {
+        Some(e) => Err(e)
+        None => exec_stmt_done(self.control_db, st, "transfer holder epoch")
+      }
+      st.finalize()
+      match res {
+        Err(e) => return rb_x(e)
+        Ok(_) =>
+          if self.control_db.changes() != 1 {
+            return rb_x(
+              ts_err(
+                @contracts.AuthorizationDenied,
+                "STALE_HOLDER_EPOCH",
+                "concurrent holder epoch change fenced transfer",
+              ),
+            )
+          }
+      }
+    }
+  }
+  match
+    self.control_db.prepare(
+      "INSERT INTO audit_receipts(receipt_id, tenant_id, workspace_id, sequence, trust_epoch, holder_epoch, revocation_epoch, action, request_digest_hex, outcome_code) VALUES (?1, ?2, ?3, ?4, 1, ?5, 0, 'holder:transfer', ?6, 0);",
+    ) {
+    Err(e) => return rb_x(ts_from_ramdisk_err(e))
+    Ok(st) => {
+      let mut bind_err : TenantStoreError? = None
+      let bt = fn(idx : Int, v : String) {
+        if bind_err is None {
+          match bind_text_checked(st, idx, v, "insert_xfer_receipt") {
+            Err(e) => bind_err = Some(e)
+            Ok(_) => ()
+          }
+        }
+      }
+      let bi = fn(idx : Int, v : Int64) {
+        if bind_err is None {
+          match bind_int64_checked(st, idx, v, "insert_xfer_receipt") {
+            Err(e) => bind_err = Some(e)
+            Ok(_) => ()
+          }
+        }
+      }
+      bt(1, receipt_id)
+      bt(2, tenant_id)
+      bt(3, workspace_id)
+      bi(4, audit_seq)
+      bi(5, next_epoch)
+      bt(6, new_holder_spki_sha256)
+      let res = match bind_err {
+        Some(e) => Err(e)
+        None => exec_stmt_done(self.control_db, st, "insert transfer receipt")
+      }
+      st.finalize()
+      match res {
+        Err(e) => return rb_x(e)
+        Ok(_) => ()
+      }
+    }
+  }
+  match self.control_db.exec("COMMIT;") {
+    Err(e) => return rb_x(ts_from_ramdisk_err(e))
+    Ok(_) => ()
+  }
+  self.next_audit_seq = audit_seq + 1L
+  // Fence & revoke outgoing holder's leases in the tenant broker immediately.
+  match broker.revoke_holder_leases(workspace_id, cur_spki) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  Ok({
+    tenant_id,
+    workspace_id,
+    previous_holder_epoch: expected_holder_epoch,
+    next_holder_epoch: next_epoch,
+    new_holder_id,
+    new_holder_spki_sha256,
+    authority_generation: next_auth_gen,
+    receipt_id,
+  })
+}
+
+///|
+fn TenantStore::load_workspace_holder_state(
+  self : TenantStore,
+  tenant_id : String,
+  workspace_id : String,
+) -> Result[(Int64, String, Int64), TenantStoreError] {
+  let st = match
+    self.control_db.prepare(
+      "SELECT holder_epoch, holder_spki_sha256, authority_generation FROM workspaces WHERE tenant_id = ?1 AND workspace_id = ?2;",
+    ) {
+    Err(e) => return Err(ts_from_ramdisk_err(e))
+    Ok(s) => s
+  }
+  defer st.finalize()
+  match bind_text_checked(st, 1, tenant_id, "load_holder_state") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match bind_text_checked(st, 2, workspace_id, "load_holder_state") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  if st.step() != @ramdisk.SQLITE_ROW {
+    return Err(
+      ts_err(
+        @contracts.InvalidInput,
+        "WORKSPACE_NOT_FOUND",
+        "workspace not found: " + tenant_id + "/" + workspace_id,
+      ),
+    )
+  }
+  Ok((st.col_int64(0), st.col_text(1), st.col_int64(2)))
+}
+
+///|
+/// Verifies BOTH active workspace holder (`holder_epoch`, `holder_spki_sha256`)
+/// AND live leaf freshness lease via `lease_ctx.broker` (`RB-06`, `DMT-016`,
+/// `DMT-017`, `DMT-024`). Invoked BEFORE work AND RE-VERIFIED INSIDE the
+/// `BEGIN IMMEDIATE ... COMMIT` publishing transaction.
+fn TenantStore::verify_writer_holder_and_lease(
+  self : TenantStore,
+  caller : CallerIdentity,
+  tenant_id : String,
+  workspace_id : String,
+  required_cap : UInt64,
+  now_ms : Int64,
+  lease_ctx : WriteLeaseContext,
+) -> Result[(Int64, Int64), TenantStoreError] {
+  match self.is_cert_revoked_durable(caller.cert_der_sha256) {
+    Err(e) => return Err(e)
+    Ok(true) =>
+      return Err(
+        ts_err(
+          @contracts.AuthorizationDenied,
+          "CERT_REVOKED",
+          "writer certificate is revoked",
+        ),
+      )
+    Ok(false) => ()
+  }
+  match
+    authorize_tenant_caller(
+      caller,
+      self.instance_id_hex,
+      tenant_id,
+      Some(workspace_id),
+      self.tenant_uids.get(tenant_id),
+      required_cap,
+      now_ms,
+      self.revoked_certs,
+    ) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  if lease_ctx.broker.tenant_id != tenant_id ||
+    !@ramdisk.constant_time_eq_str(
+      lease_ctx.broker.instance_id_hex,
+      self.instance_id_hex,
+    ) {
+    return Err(
+      ts_err(
+        @contracts.AuthorizationDenied,
+        "LEASE_BROKER_TENANT_MISMATCH",
+        "write lease broker does not belong to target tenant/instance",
+      ),
+    )
+  }
+  let (live_epoch, live_spki, live_auth_gen) = match
+    self.load_workspace_holder_state(tenant_id, workspace_id) {
+    Err(e) => return Err(e)
+    Ok(triple) => triple
+  }
+  if live_epoch != lease_ctx.expected_holder_epoch {
+    return Err(
+      ts_err(
+        @contracts.AuthorizationDenied,
+        "STALE_HOLDER_EPOCH",
+        "writer expected holder_epoch \{lease_ctx.expected_holder_epoch}, live epoch is \{live_epoch}",
+      ),
+    )
+  }
+  if !@ramdisk.constant_time_eq_str(caller.spki_sha256, live_spki) {
+    return Err(
+      ts_err(
+        @contracts.AuthorizationDenied,
+        "NOT_ACTIVE_HOLDER",
+        "caller public key is not the active workspace holder",
+      ),
+    )
+  }
+  match
+    lease_ctx.broker.verify_lease(
+      caller,
+      lease_ctx.lease_id,
+      tenant_id,
+      workspace_id,
+      self.tenant_uids.get(tenant_id),
+      required_cap,
+      now_ms,
+      lease_ctx.observed_turns,
+      lease_ctx.observed_tokens,
+      live_auth_gen,
+    ) {
+    Err(e) => return Err(e)
+    Ok(_) => Ok((live_epoch, live_auth_gen))
+  }
+}
+
+///|
 /// Queries a workspace's committed handoff and genesis state (`DMT-026`):
-/// returns the initial holder at epoch 0 and verified 64-hex genesis anchor
-/// immediately after bootstrap without requiring any ingest or synthetic event.
+/// returns the active holder, holder epoch, authority generation, and verified
+/// 64-hex genesis anchor immediately after bootstrap without requiring any
+/// ingest or synthetic event.
 pub fn TenantStore::query_handoff(
   self : TenantStore,
   caller : CallerIdentity,
@@ -1625,6 +3077,18 @@ pub fn TenantStore::query_handoff(
   workspace_id : String,
   now_ms : Int64,
 ) -> Result[WorkspaceHandoffView, TenantStoreError] {
+  match self.is_cert_revoked_durable(caller.cert_der_sha256) {
+    Err(e) => return Err(e)
+    Ok(true) =>
+      return Err(
+        ts_err(
+          @contracts.AuthorizationDenied,
+          "CERT_REVOKED",
+          "caller certificate is revoked",
+        ),
+      )
+    Ok(false) => ()
+  }
   match
     authorize_tenant_caller(
       caller,
@@ -1641,14 +3105,20 @@ pub fn TenantStore::query_handoff(
   }
   let st = match
     self.control_db.prepare(
-      "SELECT holder_id, holder_spki_sha256, holder_epoch, durable_anchor_head_hash, stage_enabled, stage_origin_dir, kg_generation, kg_graph_digest, checkpoint_seq FROM workspaces WHERE tenant_id = ?1 AND workspace_id = ?2;",
+      "SELECT holder_id, holder_spki_sha256, holder_epoch, authority_generation, durable_anchor_head_hash, stage_enabled, stage_origin_dir, kg_generation, kg_graph_digest, checkpoint_seq FROM workspaces WHERE tenant_id = ?1 AND workspace_id = ?2;",
     ) {
     Err(e) => return Err(ts_from_ramdisk_err(e))
     Ok(s) => s
   }
   defer st.finalize()
-  let _ = st.bind_text(1, tenant_id)
-  let _ = st.bind_text(2, workspace_id)
+  match bind_text_checked(st, 1, tenant_id, "query_handoff") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match bind_text_checked(st, 2, workspace_id, "query_handoff") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
   if st.step() != @ramdisk.SQLITE_ROW {
     return Err(
       ts_err(
@@ -1658,50 +3128,62 @@ pub fn TenantStore::query_handoff(
       ),
     )
   }
-  let stage_en = st.col_int64(4) != 0L
-  let stage_orig = st.col_text(5)
+  let stage_en = st.col_int64(5) != 0L
+  let stage_orig = st.col_text(6)
   Ok({
     tenant_id,
     workspace_id,
     holder_id: st.col_text(0),
     holder_spki_sha256: st.col_text(1),
     holder_epoch: st.col_int64(2),
-    durable_anchor_head_hash: st.col_text(3),
+    authority_generation: st.col_int64(3),
+    durable_anchor_head_hash: st.col_text(4),
     stage_status: if stage_en {
       StageEnabled(stage_orig)
     } else {
       StageDisabled
     },
-    kg_generation: st.col_int64(6),
-    kg_graph_digest: st.col_text(7),
-    checkpoint_seq: st.col_int64(8),
+    kg_generation: st.col_int64(7),
+    kg_graph_digest: st.col_text(8),
+    checkpoint_seq: st.col_int64(9),
   })
 }
 
 ///|
-/// Executes a workspace checkpoint (`DMT-025`, `DMT-026`, `DMT-028`):
+/// Executes a workspace checkpoint (`DMT-025`, `DMT-026`, `DMT-028`, `RB-06`, `RB-16`):
+/// - Enforces active workspace holder + verified freshness lease BOTH pre-write
+///   AND re-verified INSIDE the `BEGIN IMMEDIATE ... COMMIT` publishing transaction.
+/// - Enforces `caller.scope.limits` on `(tenant_id, caller.session_id)` BEFORE
+///   writing any checkpoint artifact.
 /// - When no staging origin was supplied (`stage=disabled`), returns exact
 ///   `"STAGE_NOT_CONFIGURED"` error identifying the required origin.
-/// - When `--origin` was supplied, scans the origin directory without following
-///   symlinks, writes an immutable verified checkpoint manifest on SSD, and
-///   advances `checkpoint_seq` under the workspace writer guard.
 pub fn TenantStore::checkpoint_workspace(
   self : TenantStore,
   caller : CallerIdentity,
   tenant_id : String,
   workspace_id : String,
   now_utc_s : Int64,
+  lease_ctx : WriteLeaseContext,
 ) -> Result[WorkspaceCheckpointReceipt, TenantStoreError] {
-  match
-    authorize_tenant_caller(
+  let now_ms = now_utc_s * 1000L
+  let (holder_epoch, _) = match
+    self.verify_writer_holder_and_lease(
       caller,
-      self.instance_id_hex,
       tenant_id,
-      Some(workspace_id),
-      self.tenant_uids.get(tenant_id),
+      workspace_id,
       @contracts.CAP_CHECKPOINT,
-      now_utc_s * 1000L,
-      self.revoked_certs,
+      now_ms,
+      lease_ctx,
+    ) {
+    Err(e) => return Err(e)
+    Ok(pair) => pair
+  }
+  match
+    self.quotas.ensure_session_limits(
+      tenant_id,
+      caller.session_id,
+      caller.scope.limits,
+      strict_leaf=caller.scope.role == @contracts.SessionLeaf,
     ) {
     Err(e) => return Err(e)
     Ok(_) => ()
@@ -1712,8 +3194,17 @@ pub fn TenantStore::checkpoint_workspace(
     ) {
     Err(e) => return Err(ts_from_ramdisk_err(e))
     Ok(st) => {
-      let _ = st.bind_text(1, tenant_id)
-      let _ = st.bind_text(2, workspace_id)
+      let bres = match bind_text_checked(st, 1, tenant_id, "ckpt_select") {
+        Err(e) => Err(e)
+        Ok(_) => bind_text_checked(st, 2, workspace_id, "ckpt_select")
+      }
+      match bres {
+        Err(e) => {
+          st.finalize()
+          return Err(e)
+        }
+        Ok(_) => ()
+      }
       if st.step() != @ramdisk.SQLITE_ROW {
         st.finalize()
         return Err(
@@ -1769,19 +3260,11 @@ pub fn TenantStore::checkpoint_workspace(
     write_lp(sb, "sha256", entry.sha256)
   }
   let manifest_digest = @ramdisk.sha256_hex(sb.to_string())
-  let ckpt_dir = @ramdisk.path_join(ws_dir, "checkpoints")
-  match @ramdisk.mkdir_p(ckpt_dir, mode=0o700) {
-    Err(e) => return Err(ts_from_ramdisk_err(e))
-    Ok(_) => ()
-  }
-  let ckpt_path = @ramdisk.path_join(
-    ckpt_dir,
-    "ckpt_" + next_seq.to_string() + ".json",
-  )
   let ckpt_body = @ramdisk.json_kv_obj([
     ("tenant_id", @ramdisk.json_quote(tenant_id)),
     ("workspace_id", @ramdisk.json_quote(workspace_id)),
     ("checkpoint_seq", next_seq.to_string()),
+    ("holder_epoch", holder_epoch.to_string()),
     ("origin_dir", @ramdisk.json_quote(origin_dir)),
     ("file_count", manifest.entries.length().to_string()),
     ("manifest_digest_hex", @ramdisk.json_quote(manifest_digest)),
@@ -1794,6 +3277,7 @@ pub fn TenantStore::checkpoint_workspace(
     workspace_id +
     ":" +
     next_seq.to_string()
+  // Reserve quota BEFORE writing checkpoint file to disk (`RB-16`).
   match
     self.quotas.reserve(tenant_id, caller.session_id, ckpt_res_id, {
       bytes: ckpt_bytes,
@@ -1805,6 +3289,18 @@ pub fn TenantStore::checkpoint_workspace(
     Err(e) => return Err(e)
     Ok(_) => ()
   }
+  let ckpt_dir = @ramdisk.path_join(ws_dir, "checkpoints")
+  match @ramdisk.mkdir_p(ckpt_dir, mode=0o700) {
+    Err(e) => {
+      ignore(self.quotas.release(ckpt_res_id))
+      return Err(ts_from_ramdisk_err(e))
+    }
+    Ok(_) => ()
+  }
+  let ckpt_path = @ramdisk.path_join(
+    ckpt_dir,
+    "ckpt_" + next_seq.to_string() + ".json",
+  )
   match @ramdisk.write_file_atomic(ckpt_path, ckpt_body, mode=0o600) {
     Err(e) => {
       ignore(self.quotas.release(ckpt_res_id))
@@ -1813,65 +3309,137 @@ pub fn TenantStore::checkpoint_workspace(
     Ok(_) => ()
   }
   let receipt_id = "rcpt_ckpt_" +
-    @ramdisk.sha256_hex(tenant_id + ":" + workspace_id + ":" + next_seq.to_string() + ":" + manifest_digest)
+    @ramdisk.sha256_hex(
+      tenant_id +
+      ":" +
+      workspace_id +
+      ":" +
+      next_seq.to_string() +
+      ":" +
+      manifest_digest,
+    )
   let audit_seq = self.next_audit_seq
+
   match self.control_db.exec("BEGIN IMMEDIATE;") {
-    Err(e) => return Err(ts_from_ramdisk_err(e))
+    Err(e) => {
+      ignore(@ramdisk.remove_file(ckpt_path))
+      ignore(self.quotas.release(ckpt_res_id))
+      return Err(ts_from_ramdisk_err(e))
+    }
     Ok(_) => ()
+  }
+  let rb_ckpt = fn(
+    e : TenantStoreError,
+  ) -> Result[WorkspaceCheckpointReceipt, TenantStoreError] {
+    ignore(self.control_db.exec("ROLLBACK;"))
+    ignore(@ramdisk.remove_file(ckpt_path))
+    ignore(self.quotas.release(ckpt_res_id))
+    Err(e)
+  }
+  // RB-06: RE-VERIFY active holder epoch AND fresh lease INSIDE the publishing transaction!
+  let (live_epoch, _) = match
+    self.verify_writer_holder_and_lease(
+      caller,
+      tenant_id,
+      workspace_id,
+      @contracts.CAP_CHECKPOINT,
+      now_ms,
+      lease_ctx,
+    ) {
+    Err(e) => return rb_ckpt(e)
+    Ok(pair) => pair
   }
   match
     self.control_db.prepare(
-      "UPDATE workspaces SET checkpoint_seq = ?1 WHERE tenant_id = ?2 AND workspace_id = ?3;",
+      "UPDATE workspaces SET checkpoint_seq = ?1, checkpoint_bytes = checkpoint_bytes + ?2, checkpoint_inodes = checkpoint_inodes + 1 WHERE tenant_id = ?3 AND workspace_id = ?4 AND holder_epoch = ?5 AND holder_spki_sha256 = ?6;",
     ) {
-    Err(e) => {
-      ignore(self.control_db.exec("ROLLBACK;"))
-      return Err(ts_from_ramdisk_err(e))
-    }
+    Err(e) => return rb_ckpt(ts_from_ramdisk_err(e))
     Ok(st) => {
-      let _ = st.bind_int64(1, next_seq)
-      let _ = st.bind_text(2, tenant_id)
-      let _ = st.bind_text(3, workspace_id)
-      let res = exec_stmt_done(self.control_db, st, "update checkpoint_seq")
+      let mut bind_err : TenantStoreError? = None
+      let bt = fn(idx : Int, v : String) {
+        if bind_err is None {
+          match bind_text_checked(st, idx, v, "update_ckpt") {
+            Err(e) => bind_err = Some(e)
+            Ok(_) => ()
+          }
+        }
+      }
+      let bi = fn(idx : Int, v : Int64) {
+        if bind_err is None {
+          match bind_int64_checked(st, idx, v, "update_ckpt") {
+            Err(e) => bind_err = Some(e)
+            Ok(_) => ()
+          }
+        }
+      }
+      bi(1, next_seq)
+      bi(2, ckpt_bytes)
+      bt(3, tenant_id)
+      bt(4, workspace_id)
+      bi(5, live_epoch)
+      bt(6, caller.spki_sha256)
+      let res = match bind_err {
+        Some(e) => Err(e)
+        None => exec_stmt_done(self.control_db, st, "update checkpoint_seq")
+      }
       st.finalize()
       match res {
-        Err(e) => {
-          ignore(self.control_db.exec("ROLLBACK;"))
-          return Err(e)
-        }
-        Ok(_) => ()
+        Err(e) => return rb_ckpt(e)
+        Ok(_) =>
+          if self.control_db.changes() != 1 {
+            return rb_ckpt(
+              ts_err(
+                @contracts.AuthorizationDenied,
+                "STALE_HOLDER_EPOCH",
+                "holder epoch changed concurrently during checkpoint publish",
+              ),
+            )
+          }
       }
     }
   }
   match
     self.control_db.prepare(
-      "INSERT INTO audit_receipts(receipt_id, tenant_id, workspace_id, sequence, trust_epoch, holder_epoch, revocation_epoch, action, request_digest_hex, outcome_code) VALUES (?1, ?2, ?3, ?4, 1, 0, 0, 'workspace:checkpoint', ?5, 0);",
+      "INSERT INTO audit_receipts(receipt_id, tenant_id, workspace_id, sequence, trust_epoch, holder_epoch, revocation_epoch, action, request_digest_hex, outcome_code) VALUES (?1, ?2, ?3, ?4, 1, ?5, 0, 'workspace:checkpoint', ?6, 0);",
     ) {
-    Err(e) => {
-      ignore(self.control_db.exec("ROLLBACK;"))
-      return Err(ts_from_ramdisk_err(e))
-    }
+    Err(e) => return rb_ckpt(ts_from_ramdisk_err(e))
     Ok(st) => {
-      let _ = st.bind_text(1, receipt_id)
-      let _ = st.bind_text(2, tenant_id)
-      let _ = st.bind_text(3, workspace_id)
-      let _ = st.bind_int64(4, audit_seq)
-      let _ = st.bind_text(5, manifest_digest)
-      let res = exec_stmt_done(self.control_db, st, "insert ckpt receipt")
+      let mut bind_err : TenantStoreError? = None
+      let bt = fn(idx : Int, v : String) {
+        if bind_err is None {
+          match bind_text_checked(st, idx, v, "insert_ckpt_receipt") {
+            Err(e) => bind_err = Some(e)
+            Ok(_) => ()
+          }
+        }
+      }
+      let bi = fn(idx : Int, v : Int64) {
+        if bind_err is None {
+          match bind_int64_checked(st, idx, v, "insert_ckpt_receipt") {
+            Err(e) => bind_err = Some(e)
+            Ok(_) => ()
+          }
+        }
+      }
+      bt(1, receipt_id)
+      bt(2, tenant_id)
+      bt(3, workspace_id)
+      bi(4, audit_seq)
+      bi(5, live_epoch)
+      bt(6, manifest_digest)
+      let res = match bind_err {
+        Some(e) => Err(e)
+        None => exec_stmt_done(self.control_db, st, "insert ckpt receipt")
+      }
       st.finalize()
       match res {
-        Err(e) => {
-          ignore(self.control_db.exec("ROLLBACK;"))
-          return Err(e)
-        }
+        Err(e) => return rb_ckpt(e)
         Ok(_) => ()
       }
     }
   }
   match self.control_db.exec("COMMIT;") {
-    Err(e) => {
-      ignore(self.control_db.exec("ROLLBACK;"))
-      return Err(ts_from_ramdisk_err(e))
-    }
+    Err(e) => return rb_ckpt(ts_from_ramdisk_err(e))
     Ok(_) => ()
   }
   self.next_audit_seq = audit_seq + 1L
@@ -1879,6 +3447,7 @@ pub fn TenantStore::checkpoint_workspace(
     tenant_id,
     workspace_id,
     checkpoint_seq: next_seq,
+    holder_epoch: live_epoch,
     origin_dir,
     file_count: manifest.entries.length(),
     manifest_digest_hex: manifest_digest,
@@ -1903,9 +3472,18 @@ pub fn TenantStore::get_kg_generation(
     Ok(s) => s
   }
   defer st.finalize()
-  let _ = st.bind_text(1, tenant_id)
-  let _ = st.bind_text(2, workspace_id)
-  let _ = st.bind_int64(3, generation)
+  match bind_text_checked(st, 1, tenant_id, "get_kg_gen") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match bind_text_checked(st, 2, workspace_id, "get_kg_gen") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match bind_int64_checked(st, 3, generation, "get_kg_gen") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
   if st.step() == @ramdisk.SQLITE_ROW {
     let rrel = st.col_text(6)
     let rsha = st.col_text(7)
@@ -1942,8 +3520,17 @@ pub fn TenantStore::get_active_kg_generation(
     ) {
     Err(e) => return Err(ts_from_ramdisk_err(e))
     Ok(st) => {
-      let _ = st.bind_text(1, tenant_id)
-      let _ = st.bind_text(2, workspace_id)
+      let bres = match bind_text_checked(st, 1, tenant_id, "get_active_kg") {
+        Err(e) => Err(e)
+        Ok(_) => bind_text_checked(st, 2, workspace_id, "get_active_kg")
+      }
+      match bres {
+        Err(e) => {
+          st.finalize()
+          return Err(e)
+        }
+        Ok(_) => ()
+      }
       if st.step() != @ramdisk.SQLITE_ROW {
         st.finalize()
         return Err(
@@ -1974,18 +3561,20 @@ pub fn TenantStore::get_active_kg_generation(
 }
 
 ///|
-/// Atomic `kg ingest --hydrate` (`DMT-027`):
-/// 1. Validates caller (`CAP_KG_INGEST`, tenant/UID confinement) and refuses
-///    any `OwnerAuthenticated` (Tier-0) node or edge in the snapshot.
-/// 2. Prepares ONE new immutable KG generation on SSD (`kg_gen<N>.sqlite`),
-///    validating closed-world ontology + acyclicity ONCE via `@ramdisk.kg_import_snapshot`.
-/// 3. Charges SSD + concurrent old/new tmpfs generations to BOTH tenant and
-///    session ceilings BEFORE hydrating tmpfs (`DMT-011`).
-/// 4. Builds and verifies the tenant-scoped `0400` read-only tmpfs projection
+/// Atomic `kg ingest --hydrate` (`DMT-027`, `RB-06`, `RB-16`):
+/// 1. Enforces active workspace holder (`holder_epoch`, `holder_spki_sha256`),
+///    verified leaf freshness lease (`lease_ctx`), `session_id == caller.session_id`,
+///    and automatic `caller.scope.limits` binding BEFORE any staging file write.
+/// 2. Rejects any `OwnerAuthenticated` (Tier-0) node or edge in the snapshot.
+/// 3. Pre-checks quota admission BEFORE creating any staging SQLite file, then
+///    reserves exact SSD + tmpfs bytes & inodes BEFORE hydrating or committing.
+/// 4. Builds & verifies the tenant-scoped `0400` read-only tmpfs projection
 ///    (re-checking `0400` mode, `sql_open_readonly_at_dirfd`, schema, and
 ///    recomputed `compute_graph_digest` + byte SHA-256 parity!) BEFORE commit.
-/// 5. Publishes BOTH SSD and projection pointers in ONE control-WAL transaction.
-///    Any pre-publication failure retains the prior visible generation intact.
+/// 5. Inside ONE `BEGIN IMMEDIATE ... COMMIT` publishing transaction, RE-VERIFIES
+///    active holder epoch AND live leaf lease, guards `UPDATE workspaces` with
+///    `WHERE holder_epoch = ? AND holder_spki_sha256 = ?` (`changes() == 1`),
+///    and atomically publishes BOTH SSD and projection pointers.
 pub fn TenantStore::kg_ingest_hydrate(
   self : TenantStore,
   caller : CallerIdentity,
@@ -1994,20 +3583,30 @@ pub fn TenantStore::kg_ingest_hydrate(
   snapshot : @ramdisk.KgSnapshotImport,
   session_id : String,
   now_utc_s : Int64,
+  lease_ctx : WriteLeaseContext,
   hydrate? : Bool = true,
   fault_point? : IngestFaultPoint = NoIngestFault,
   mount_probe? : MountTelemetryProbe = MountTelemetryProbe::live(),
 ) -> Result[KgIngestHydrateResult, TenantStoreError] {
+  let now_ms = now_utc_s * 1000L
+  if session_id != caller.session_id {
+    return Err(
+      ts_err(
+        @contracts.AuthorizationDenied,
+        "SESSION_ID_MISMATCH",
+        "quota session_id must match authenticated caller.session_id",
+      ),
+    )
+  }
+  // 1. RB-06: Enforce active holder + verified freshness lease BEFORE any work!
   match
-    authorize_tenant_caller(
+    self.verify_writer_holder_and_lease(
       caller,
-      self.instance_id_hex,
       tenant_id,
-      Some(workspace_id),
-      self.tenant_uids.get(tenant_id),
+      workspace_id,
       @contracts.CAP_KG_INGEST,
-      now_utc_s * 1000L,
-      self.revoked_certs,
+      now_ms,
+      lease_ctx,
     ) {
     Err(e) => return Err(e)
     Ok(_) => ()
@@ -2047,6 +3646,28 @@ pub fn TenantStore::kg_ingest_hydrate(
     }
   }
 
+  // Bind session limits from caller certificate and pre-check quota BEFORE creating ANY staging file (`RB-16`).
+  match
+    self.quotas.ensure_session_limits(
+      tenant_id,
+      caller.session_id,
+      caller.scope.limits,
+      strict_leaf=caller.scope.role == @contracts.SessionLeaf,
+    ) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  let est_min_bytes = estimate_snapshot_min_bytes(snapshot)
+  match
+    self.quotas.check_admit(tenant_id, caller.session_id, {
+      ..ResourceDelta::zero(),
+      bytes: est_min_bytes,
+      inodes: 1L,
+    }) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+
   let ws_dir = match workspace_ssd_dir(self.state_dir, tenant_id, workspace_id) {
     Err(e) => return Err(e)
     Ok(p) => p
@@ -2058,15 +3679,23 @@ pub fn TenantStore::kg_ingest_hydrate(
   }
   defer ignore(@ramdisk.flock_release(lock_fd))
 
-  // Load current committed generation and ssd_only flag.
   let (prev_gen, ssd_only) = match
     self.control_db.prepare(
       "SELECT kg_generation, ssd_only FROM workspaces WHERE tenant_id = ?1 AND workspace_id = ?2;",
     ) {
     Err(e) => return Err(ts_from_ramdisk_err(e))
     Ok(st) => {
-      let _ = st.bind_text(1, tenant_id)
-      let _ = st.bind_text(2, workspace_id)
+      let bres = match bind_text_checked(st, 1, tenant_id, "ingest_select_ws") {
+        Err(e) => Err(e)
+        Ok(_) => bind_text_checked(st, 2, workspace_id, "ingest_select_ws")
+      }
+      match bres {
+        Err(e) => {
+          st.finalize()
+          return Err(e)
+        }
+        Ok(_) => ()
+      }
       if st.step() != @ramdisk.SQLITE_ROW {
         st.finalize()
         return Err(
@@ -2093,7 +3722,7 @@ pub fn TenantStore::kg_ingest_hydrate(
     )
   }
 
-  // 1. Prepare new immutable SSD generation in private staging file.
+  // 2. Prepare new immutable SSD generation in private staging file.
   let gen_file_name = "kg_gen" + next_gen.to_string() + ".sqlite"
   let final_ssd_path = @ramdisk.path_join(ws_dir, gen_file_name)
   let stage_work_path = final_ssd_path +
@@ -2121,7 +3750,6 @@ pub fn TenantStore::kg_ingest_hydrate(
     }
     Ok(_) => ()
   }
-  // Seed prev_gen in fresh DB so `kg_import_snapshot` advances cleanly to `next_gen`.
   if prev_gen > 0L {
     match
       work_db.prepare(
@@ -2132,9 +3760,14 @@ pub fn TenantStore::kg_ingest_hydrate(
         return Err(ts_from_ramdisk_err(e))
       }
       Ok(st) => {
-        let _ = st.bind_text(1, workspace_id)
-        let _ = st.bind_int64(2, prev_gen)
-        let res = exec_stmt_done(work_db, st, "seed prev_gen")
+        let res = match bind_text_checked(st, 1, workspace_id, "seed_prev_gen") {
+          Err(e) => Err(e)
+          Ok(_) =>
+            match bind_int64_checked(st, 2, prev_gen, "seed_prev_gen") {
+              Err(e) => Err(e)
+              Ok(_) => exec_stmt_done(work_db, st, "seed prev_gen")
+            }
+        }
         st.finalize()
         match res {
           Err(e) => {
@@ -2199,7 +3832,7 @@ pub fn TenantStore::kg_ingest_hydrate(
   let ssd_sha = @ramdisk.bytes_to_hex(@ramdisk.sha256_bytes(ssd_bytes))
   let size_bytes = ssd_bytes.length().to_int64()
 
-  // 2. Reserve dual tenant + session quota BEFORE building tmpfs projection (`DMT-011`, `DMT-027`).
+  // 3. Reserve EXACT dual tenant + `(tenant, caller.session_id)` quota BEFORE building tmpfs projection!
   let new_gen_key = gen_key(tenant_id, workspace_id, next_gen)
   let new_res_id = "kg_gen:" +
     new_gen_key +
@@ -2212,7 +3845,7 @@ pub fn TenantStore::kg_ingest_hydrate(
     size_bytes
   }
   match
-    self.quotas.reserve(tenant_id, session_id, new_res_id, {
+    self.quotas.reserve(tenant_id, caller.session_id, new_res_id, {
       bytes: quota_bytes,
       inodes: quota_inodes,
       pinned_generations: 0,
@@ -2245,7 +3878,7 @@ pub fn TenantStore::kg_ingest_hydrate(
     }
   }
 
-  // 3. Build & verify `0400` tmpfs projection BEFORE committing generation pointer (`DMT-027`).
+  // 4. Build & verify `0400` tmpfs projection BEFORE committing generation pointer (`DMT-027`).
   let mount_reg_opt = self.tenant_mounts.get(tenant_id)
   let mut pending_ram_rel : String? = None
   let mut final_ram_rel : String? = None
@@ -2332,7 +3965,6 @@ pub fn TenantStore::kg_ingest_hydrate(
           )
         }
 
-        // Verify exact `0400` file mode and size via confined stat.
         let st_info = match dir.stat(prel) {
           Err(e) => {
             dir.close()
@@ -2353,7 +3985,6 @@ pub fn TenantStore::kg_ingest_hydrate(
             ),
           )
         }
-        // Re-open via pinned `sql_open_readonly_at_dirfd` and recompute full graph digest!
         let ram_db = match
           @ramdisk.sql_open_readonly_at_dirfd(
             dir,
@@ -2411,8 +4042,14 @@ pub fn TenantStore::kg_ingest_hydrate(
         }
         ram_db.close()
         if ram_meta.generation != next_gen ||
-          !@ramdisk.constant_time_eq_str(ram_meta.graph_digest, imported_meta.graph_digest) ||
-          !@ramdisk.constant_time_eq_str(ram_recomputed, imported_meta.graph_digest) {
+          !@ramdisk.constant_time_eq_str(
+            ram_meta.graph_digest,
+            imported_meta.graph_digest,
+          ) ||
+          !@ramdisk.constant_time_eq_str(
+            ram_recomputed,
+            imported_meta.graph_digest,
+          ) {
           dir.close()
           rollback_staged(mount_reg_opt, pending_ram_rel)
           return Err(
@@ -2423,7 +4060,6 @@ pub fn TenantStore::kg_ingest_hydrate(
             ),
           )
         }
-        // Recheck mount identity before publication!
         match verify_tenant_mount(mreg, probe=mount_probe) {
           Err(e) => {
             dir.close()
@@ -2500,19 +4136,16 @@ pub fn TenantStore::kg_ingest_hydrate(
       )
     }
     origin = @ramdisk.SsdAuthoritativeFallback
-    fallback_reason = if ssd_only { "ssd_only_configured" } else { "hydrate_disabled" }
-  }
-
-  // 4. Promote SSD file and commit ONE authoritative generation pointer in control WAL!
-  match @ramdisk.atomic_rename(stage_portable_path, final_ssd_path) {
-    Err(e) => {
-      rollback_staged(mount_reg_opt, final_ram_rel)
-      return Err(ts_from_ramdisk_err(e))
+    fallback_reason = if ssd_only {
+      "ssd_only_configured"
+    } else {
+      "hydrate_disabled"
     }
-    Ok(_) => ()
   }
-  ignore(@ramdisk.fsync_path(ws_dir))
 
+  // 5. Commit ONE authoritative generation pointer in control WAL while
+  //    RE-VERIFYING active holder epoch AND verified leaf freshness lease INSIDE
+  //    the `BEGIN IMMEDIATE ... COMMIT` transaction (`RB-06`)!
   let receipt_id = "rcpt_kg_" +
     @ramdisk.sha256_hex(
       tenant_id +
@@ -2534,26 +4167,67 @@ pub fn TenantStore::kg_ingest_hydrate(
   }
 
   match self.control_db.exec("BEGIN IMMEDIATE;") {
-    Err(e) => return Err(ts_from_ramdisk_err(e))
+    Err(e) => {
+      rollback_staged(mount_reg_opt, final_ram_rel)
+      return Err(ts_from_ramdisk_err(e))
+    }
     Ok(_) => ()
   }
   let rb_ing = fn(
     e : TenantStoreError,
   ) -> Result[KgIngestHydrateResult, TenantStoreError] {
     ignore(self.control_db.exec("ROLLBACK;"))
-    ignore(self.quotas.release(new_res_id))
+    rollback_staged(mount_reg_opt, final_ram_rel)
+    ignore(@ramdisk.remove_file(final_ssd_path))
     Err(e)
   }
+  // RB-06: Mandatory in-transaction re-verification of holder epoch + leaf lease!
+  let (live_epoch, _) = match
+    self.verify_writer_holder_and_lease(
+      caller,
+      tenant_id,
+      workspace_id,
+      @contracts.CAP_KG_INGEST,
+      now_ms,
+      lease_ctx,
+    ) {
+    Err(e) => return rb_ing(e)
+    Ok(pair) => pair
+  }
+  // Promote SSD file only after in-transaction holder & lease check succeeds!
+  match @ramdisk.atomic_rename(stage_portable_path, final_ssd_path) {
+    Err(e) => return rb_ing(ts_from_ramdisk_err(e))
+    Ok(_) => ()
+  }
+  ignore(@ramdisk.fsync_path(ws_dir))
+
   match
     self.control_db.prepare(
       "UPDATE kg_generations SET retired = 1 WHERE tenant_id = ?1 AND workspace_id = ?2 AND generation = ?3;",
     ) {
     Err(e) => return rb_ing(ts_from_ramdisk_err(e))
     Ok(st) => {
-      let _ = st.bind_text(1, tenant_id)
-      let _ = st.bind_text(2, workspace_id)
-      let _ = st.bind_int64(3, prev_gen)
-      let res = exec_stmt_done(self.control_db, st, "retire prev kg gen")
+      let mut bind_err : TenantStoreError? = None
+      match bind_text_checked(st, 1, tenant_id, "retire_prev_gen") {
+        Err(e) => bind_err = Some(e)
+        Ok(_) => ()
+      }
+      if bind_err is None {
+        match bind_text_checked(st, 2, workspace_id, "retire_prev_gen") {
+          Err(e) => bind_err = Some(e)
+          Ok(_) => ()
+        }
+      }
+      if bind_err is None {
+        match bind_int64_checked(st, 3, prev_gen, "retire_prev_gen") {
+          Err(e) => bind_err = Some(e)
+          Ok(_) => ()
+        }
+      }
+      let res = match bind_err {
+        Some(e) => Err(e)
+        None => exec_stmt_done(self.control_db, st, "retire prev kg gen")
+      }
       st.finalize()
       match res {
         Err(e) => return rb_ing(e)
@@ -2567,16 +4241,36 @@ pub fn TenantStore::kg_ingest_hydrate(
     ) {
     Err(e) => return rb_ing(ts_from_ramdisk_err(e))
     Ok(st) => {
-      let _ = st.bind_text(1, tenant_id)
-      let _ = st.bind_text(2, workspace_id)
-      let _ = st.bind_int64(3, next_gen)
-      let _ = st.bind_text(4, imported_meta.graph_digest)
-      let _ = st.bind_text(5, final_ssd_path)
-      let _ = st.bind_text(6, ssd_sha)
-      let _ = st.bind_text(7, ram_rel_s)
-      let _ = st.bind_text(8, ram_sha_s)
-      let _ = st.bind_int64(9, size_bytes)
-      let res = exec_stmt_done(self.control_db, st, "insert new kg gen")
+      let mut bind_err : TenantStoreError? = None
+      let bt = fn(idx : Int, v : String) {
+        if bind_err is None {
+          match bind_text_checked(st, idx, v, "insert_new_kg_gen") {
+            Err(e) => bind_err = Some(e)
+            Ok(_) => ()
+          }
+        }
+      }
+      let bi = fn(idx : Int, v : Int64) {
+        if bind_err is None {
+          match bind_int64_checked(st, idx, v, "insert_new_kg_gen") {
+            Err(e) => bind_err = Some(e)
+            Ok(_) => ()
+          }
+        }
+      }
+      bt(1, tenant_id)
+      bt(2, workspace_id)
+      bi(3, next_gen)
+      bt(4, imported_meta.graph_digest)
+      bt(5, final_ssd_path)
+      bt(6, ssd_sha)
+      bt(7, ram_rel_s)
+      bt(8, ram_sha_s)
+      bi(9, size_bytes)
+      let res = match bind_err {
+        Some(e) => Err(e)
+        None => exec_stmt_done(self.control_db, st, "insert new kg gen")
+      }
       st.finalize()
       match res {
         Err(e) => return rb_ing(e)
@@ -2586,39 +4280,91 @@ pub fn TenantStore::kg_ingest_hydrate(
   }
   match
     self.control_db.prepare(
-      "UPDATE workspaces SET kg_generation = ?1, kg_graph_digest = ?2, kg_ssd_path = ?3, kg_ssd_sha256 = ?4, kg_ram_rel_path = ?5, kg_ram_sha256 = ?6, kg_size_bytes = ?7 WHERE tenant_id = ?8 AND workspace_id = ?9;",
+      "UPDATE workspaces SET kg_generation = ?1, kg_graph_digest = ?2, kg_ssd_path = ?3, kg_ssd_sha256 = ?4, kg_ram_rel_path = ?5, kg_ram_sha256 = ?6, kg_size_bytes = ?7 WHERE tenant_id = ?8 AND workspace_id = ?9 AND holder_epoch = ?10 AND holder_spki_sha256 = ?11;",
     ) {
     Err(e) => return rb_ing(ts_from_ramdisk_err(e))
     Ok(st) => {
-      let _ = st.bind_int64(1, next_gen)
-      let _ = st.bind_text(2, imported_meta.graph_digest)
-      let _ = st.bind_text(3, final_ssd_path)
-      let _ = st.bind_text(4, ssd_sha)
-      let _ = st.bind_text(5, ram_rel_s)
-      let _ = st.bind_text(6, ram_sha_s)
-      let _ = st.bind_int64(7, size_bytes)
-      let _ = st.bind_text(8, tenant_id)
-      let _ = st.bind_text(9, workspace_id)
-      let res = exec_stmt_done(self.control_db, st, "publish workspace kg ptr")
+      let mut bind_err : TenantStoreError? = None
+      let bt = fn(idx : Int, v : String) {
+        if bind_err is None {
+          match bind_text_checked(st, idx, v, "publish_ws_kg_ptr") {
+            Err(e) => bind_err = Some(e)
+            Ok(_) => ()
+          }
+        }
+      }
+      let bi = fn(idx : Int, v : Int64) {
+        if bind_err is None {
+          match bind_int64_checked(st, idx, v, "publish_ws_kg_ptr") {
+            Err(e) => bind_err = Some(e)
+            Ok(_) => ()
+          }
+        }
+      }
+      bi(1, next_gen)
+      bt(2, imported_meta.graph_digest)
+      bt(3, final_ssd_path)
+      bt(4, ssd_sha)
+      bt(5, ram_rel_s)
+      bt(6, ram_sha_s)
+      bi(7, size_bytes)
+      bt(8, tenant_id)
+      bt(9, workspace_id)
+      bi(10, live_epoch)
+      bt(11, caller.spki_sha256)
+      let res = match bind_err {
+        Some(e) => Err(e)
+        None => exec_stmt_done(self.control_db, st, "publish workspace kg ptr")
+      }
       st.finalize()
       match res {
         Err(e) => return rb_ing(e)
-        Ok(_) => ()
+        Ok(_) =>
+          if self.control_db.changes() != 1 {
+            return rb_ing(
+              ts_err(
+                @contracts.AuthorizationDenied,
+                "STALE_HOLDER_EPOCH",
+                "holder epoch changed concurrently during KG publication",
+              ),
+            )
+          }
       }
     }
   }
   match
     self.control_db.prepare(
-      "INSERT INTO audit_receipts(receipt_id, tenant_id, workspace_id, sequence, trust_epoch, holder_epoch, revocation_epoch, action, request_digest_hex, outcome_code) VALUES (?1, ?2, ?3, ?4, 1, 0, 0, 'kg:ingest_hydrate', ?5, 0);",
+      "INSERT INTO audit_receipts(receipt_id, tenant_id, workspace_id, sequence, trust_epoch, holder_epoch, revocation_epoch, action, request_digest_hex, outcome_code) VALUES (?1, ?2, ?3, ?4, 1, ?5, 0, 'kg:ingest_hydrate', ?6, 0);",
     ) {
     Err(e) => return rb_ing(ts_from_ramdisk_err(e))
     Ok(st) => {
-      let _ = st.bind_text(1, receipt_id)
-      let _ = st.bind_text(2, tenant_id)
-      let _ = st.bind_text(3, workspace_id)
-      let _ = st.bind_int64(4, audit_seq)
-      let _ = st.bind_text(5, imported_meta.graph_digest)
-      let res = exec_stmt_done(self.control_db, st, "insert kg ingest receipt")
+      let mut bind_err : TenantStoreError? = None
+      let bt = fn(idx : Int, v : String) {
+        if bind_err is None {
+          match bind_text_checked(st, idx, v, "insert_kg_receipt") {
+            Err(e) => bind_err = Some(e)
+            Ok(_) => ()
+          }
+        }
+      }
+      let bi = fn(idx : Int, v : Int64) {
+        if bind_err is None {
+          match bind_int64_checked(st, idx, v, "insert_kg_receipt") {
+            Err(e) => bind_err = Some(e)
+            Ok(_) => ()
+          }
+        }
+      }
+      bt(1, receipt_id)
+      bt(2, tenant_id)
+      bt(3, workspace_id)
+      bi(4, audit_seq)
+      bi(5, live_epoch)
+      bt(6, imported_meta.graph_digest)
+      let res = match bind_err {
+        Some(e) => Err(e)
+        None => exec_stmt_done(self.control_db, st, "insert kg ingest receipt")
+      }
       st.finalize()
       match res {
         Err(e) => return rb_ing(e)
@@ -2634,12 +4380,18 @@ pub fn TenantStore::kg_ingest_hydrate(
   self.gen_quota_res.set(new_gen_key, new_res_id)
 
   // Reclaim retired `prev_gen` ONLY if zero readers currently pin it (`DMT-028`).
-  self.maybe_reclaim_retired_generation(tenant_id, workspace_id, prev_gen, mount_probe)
+  self.maybe_reclaim_retired_generation(
+    tenant_id,
+    workspace_id,
+    prev_gen,
+    mount_probe,
+  )
 
   Ok({
     tenant_id,
     workspace_id,
     generation: next_gen,
+    holder_epoch: live_epoch,
     graph_digest: imported_meta.graph_digest,
     ssd_path: final_ssd_path,
     ssd_sha256: ssd_sha,
@@ -2703,10 +4455,18 @@ fn TenantStore::maybe_reclaim_retired_generation(
       "UPDATE kg_generations SET reclaimed = 1 WHERE tenant_id = ?1 AND workspace_id = ?2 AND generation = ?3;",
     ) {
     Ok(st) => {
-      let _ = st.bind_text(1, tenant_id)
-      let _ = st.bind_text(2, workspace_id)
-      let _ = st.bind_int64(3, generation)
-      ignore(st.step())
+      match bind_text_checked(st, 1, tenant_id, "reclaim_gen") {
+        Ok(_) =>
+          match bind_text_checked(st, 2, workspace_id, "reclaim_gen") {
+            Ok(_) =>
+              match bind_int64_checked(st, 3, generation, "reclaim_gen") {
+                Ok(_) => ignore(st.step())
+                Err(_) => ()
+              }
+            Err(_) => ()
+          }
+        Err(_) => ()
+      }
       st.finalize()
     }
     Err(_) => ()
@@ -2715,8 +4475,10 @@ fn TenantStore::maybe_reclaim_retired_generation(
 
 ///|
 /// Pins one committed KG generation for a tenant leaf reader WITHOUT acquiring
-/// the workspace writer lock (`DMT-028`, `DMT-012`, `DMT-013`).
+/// the workspace writer lock (`DMT-028`, `DMT-012`, `DMT-013`, `RB-16`).
 ///
+/// - Verifies `session_id == caller.session_id` and automatically enforces
+///   `caller.scope.limits` on `(caller.scope.tenant_id, caller.session_id)`.
 /// - Enforces leaf authorization (same-tenant `CAP_KG_QUERY` OR verified
 ///   revision-bound `CrossTenantReadGrant`).
 /// - Reserves 1 `pinned_generation` slot against BOTH tenant & session limits.
@@ -2734,6 +4496,27 @@ pub fn TenantStore::pin_kg_reader(
   cross_tenant_grant_id? : String? = None,
   expected_revision_sha256? : String? = None,
 ) -> Result[PinnedKgReader, TenantStoreError] {
+  if session_id != caller.session_id {
+    return Err(
+      ts_err(
+        @contracts.AuthorizationDenied,
+        "SESSION_ID_MISMATCH",
+        "quota session_id must match authenticated caller.session_id",
+      ),
+    )
+  }
+  match self.is_cert_revoked_durable(caller.cert_der_sha256) {
+    Err(e) => return Err(e)
+    Ok(true) =>
+      return Err(
+        ts_err(
+          @contracts.AuthorizationDenied,
+          "CERT_REVOKED",
+          "caller certificate is revoked",
+        ),
+      )
+    Ok(false) => ()
+  }
   // 1. Authorize caller (same-tenant or revision-bound cross-tenant grant).
   let pinned_grant_opt : CrossTenantReadGrant? = match cross_tenant_grant_id {
     None => {
@@ -2827,19 +4610,30 @@ pub fn TenantStore::pin_kg_reader(
       }
   }
 
-  // 3. Enforce dual tenant + session `max_pinned_generations` ceiling BEFORE opening!
+  // 3. RB-16: Bind caller.scope.limits onto `(caller.scope.tenant_id, caller.session_id)`
+  //    and enforce dual tenant + session `max_pinned_generations` ceiling BEFORE opening!
+  let quota_tenant = caller.scope.tenant_id
+  match
+    self.quotas.ensure_session_limits(
+      quota_tenant,
+      caller.session_id,
+      caller.scope.limits,
+      strict_leaf=caller.scope.role == @contracts.SessionLeaf,
+    ) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
   let rseq = self.next_reader_seq
   self.next_reader_seq = rseq + 1L
   let reader_id = "rdr_" + rseq.to_string()
-  let quota_tenant = caller.scope.tenant_id
   let res_id = "pin:" +
     quota_tenant +
     ":" +
-    session_id +
+    caller.session_id +
     ":" +
     reader_id
   match
-    self.quotas.reserve(quota_tenant, session_id, res_id, {
+    self.quotas.reserve(quota_tenant, caller.session_id, res_id, {
       bytes: 0L,
       inodes: 0L,
       pinned_generations: 1,
@@ -2970,7 +4764,7 @@ pub fn TenantStore::pin_kg_reader(
     reader_id,
     tenant_id,
     workspace_id,
-    session_id,
+    session_id: caller.session_id,
     quota_reservation_id: res_id,
     generation: rec.generation,
     graph_digest: rec.graph_digest,

@@ -76,7 +76,8 @@ pub fn sign_enrollment_proof_with_seed(
 }
 
 ///|
-/// Active committed issuance record binding a minted leaf to launch, peer, holder epoch, and serial.
+/// Active committed issuance record binding a minted leaf to launch, peer, holder epoch,
+/// serial, and the exact issued `CapPayload` (used to enforce renewal attenuation, `RB-08`).
 #derive(Eq, Debug)
 pub(all) struct IssuanceRecord {
   issuer_ski_hex : String
@@ -89,7 +90,60 @@ pub(all) struct IssuanceRecord {
   holder_epoch : Int64
   issued_utc_s : Int64
   not_after_s : Int64
+  issued_scope : CapPayload
   mut active : Bool
+}
+
+///|
+/// Canonical CBOR session renewal proof body (`RB-08`, `DMT-006`):
+/// `renew = [1, instance_id, prev_cert_sha256, new_spki_der, requested_scope_sha256, expires_utc_s]`
+#derive(Eq, Debug)
+pub(all) struct RenewalBody {
+  instance_id : Bytes // 16 bytes
+  prev_cert_sha256 : Bytes // 32 bytes (SHA-256 of the prior leaf cert DER)
+  new_spki_der : Bytes // 44-byte strict RFC 8410 Ed25519 SPKI DER for the fresh candidate key
+  requested_scope_sha256 : Bytes // 32-byte SHA-256 of canonical CBOR renewed CapPayload
+  expires_utc_s : Int64
+}
+
+///|
+pub fn encode_renewal_body_cbor(r : RenewalBody) -> Result[Bytes, PkiError] {
+  if r.instance_id.length() != 16 ||
+    r.prev_cert_sha256.length() != 32 ||
+    r.requested_scope_sha256.length() != 32 ||
+    r.expires_utc_s < 0L {
+    return Err(PkiError::InvalidInput("invalid renewal body field lengths"))
+  }
+  match parse_ed25519_spki_der(r.new_spki_der) {
+    Err(err) => return Err(err)
+    Ok(_) => ()
+  }
+  let v = CborVal::Arr([
+    CborVal::Uint(1UL),
+    CborVal::ByteStr(r.instance_id),
+    CborVal::ByteStr(r.prev_cert_sha256),
+    CborVal::ByteStr(r.new_spki_der),
+    CborVal::ByteStr(r.requested_scope_sha256),
+    CborVal::Uint(r.expires_utc_s.reinterpret_as_uint64()),
+  ])
+  Ok(cbor_encode(v))
+}
+
+///|
+/// Sign a `RenewalBody` using the fresh candidate session key's Ed25519 seed over `DOMAIN_RENEW_V1`.
+pub fn sign_renewal_proof_with_seed(
+  fresh_session_seed : Bytes,
+  body : RenewalBody,
+) -> Result[Bytes, PkiError] {
+  let cbor = match encode_renewal_body_cbor(body) {
+    Ok(b) => b
+    Err(e) => return Err(e)
+  }
+  let preimage = match build_domain_preimage(DOMAIN_RENEW_V1, cbor) {
+    Ok(p) => p
+    Err(e) => return Err(e)
+  }
+  ed25519_sign(fresh_session_seed, preimage)
 }
 
 ///|
@@ -462,6 +516,7 @@ pub fn[V : VaultSigner] EnrollmentRegistry::enroll_session(
     holder_epoch,
     issued_utc_s: trusted_utc_s,
     not_after_s: leaf_not_after,
+    issued_scope: requested_scope,
     active: true,
   }
   self.issuance_records.push(rec)
@@ -469,8 +524,65 @@ pub fn[V : VaultSigner] EnrollmentRegistry::enroll_session(
 }
 
 ///|
-/// Renew an existing active session using a fresh ephemeral public key (`DMT-006`).
-/// Rejects closed or revoked sessions, revoked parent launches, and reused public keys.
+/// Check that a renewed Session leaf `CapPayload` strictly attenuates within the prior leaf's
+/// `issued_scope` (same instance/tenant/session, attenuated namespace, quotas, and rules, `RB-08`).
+fn check_renewal_scope_attenuation(
+  renewed : CapPayload,
+  prior_scope : CapPayload,
+) -> Result[Unit, PkiError] {
+  match validate_cap_payload(renewed) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  if renewed.role != PkiRole::Session || prior_scope.role != PkiRole::Session {
+    return Err(
+      PkiError::InvalidRoleOrder("session renewal requires Session role"),
+    )
+  }
+  if !ct_bytes_eq(renewed.instance_id, prior_scope.instance_id) {
+    return Err(
+      PkiError::AttenuationViolation("renewed instance_id differs from prior leaf"),
+    )
+  }
+  if renewed.tenant != prior_scope.tenant {
+    return Err(
+      PkiError::AttenuationViolation("renewed tenant differs from prior leaf"),
+    )
+  }
+  let ns_ok = match
+    namespace_attenuates(renewed.namespace_str, prior_scope.namespace_str) {
+    Ok(b) => b
+    Err(e) => return Err(e)
+  }
+  if !ns_ok {
+    return Err(
+      PkiError::AttenuationViolation(
+        "renewed namespace exceeds prior leaf namespace",
+      ),
+    )
+  }
+  if !CapQuotas::attenuates_within(renewed.quotas, prior_scope.quotas) {
+    return Err(
+      PkiError::AttenuationViolation("renewed quotas exceed prior leaf quotas"),
+    )
+  }
+  if !rules_attenuate(renewed.rules, prior_scope.rules) {
+    return Err(
+      PkiError::AttenuationViolation(
+        "renewed capability rules/masks exceed prior leaf scope",
+      ),
+    )
+  }
+  Ok(())
+}
+
+///|
+/// Renew an existing active session using a fresh, proof-of-possession-verified ephemeral key (`DMT-006`, `RB-08`).
+/// Enforces:
+/// (a) renewed scope strictly attenuates within BOTH the prior leaf's `issued_scope` AND the issuer CA,
+/// (b) valid PureEdDSA signature over `DOMAIN_RENEW_V1 || 0x00 || cbor(renewal_body)` by the fresh candidate key,
+/// (c) prior `IssuanceRecord` is marked inactive/superseded upon renewal.
+/// Rejects closed/revoked sessions, revoked launches, reused keys, unproven keys, and scope escalation.
 pub fn[V : VaultSigner] EnrollmentRegistry::renew_session(
   self : EnrollmentRegistry,
   issuer_caller : CallerIdentity,
@@ -481,7 +593,8 @@ pub fn[V : VaultSigner] EnrollmentRegistry::renew_session(
   verifier_ctx : VerifierTrustContext,
   prior_cert_sha256_hex : String,
   caller_peer : String,
-  fresh_public_key : Bytes,
+  renewal_body : RenewalBody,
+  renewal_signature : Bytes,
   new_serial : Bytes,
   renewed_scope : CapPayload,
   trusted_utc_s : Int64,
@@ -490,25 +603,55 @@ pub fn[V : VaultSigner] EnrollmentRegistry::renew_session(
   if leaf_ttl_s <= 0L || leaf_ttl_s > MAX_LIFETIME_LEAF_S {
     return Err(PkiError::AttenuationViolation("renewal leaf TTL out of bounds"))
   }
-  match ed25519_validate_public_key(fresh_public_key) {
+  if trusted_utc_s >= renewal_body.expires_utc_s {
+    return Err(PkiError::CertificateExpired("renewal proof expired"))
+  }
+  if bytes_to_hex(renewal_body.prev_cert_sha256) != prior_cert_sha256_hex {
+    return Err(
+      PkiError::KeyMismatch(
+        "renewal prev_cert_sha256 does not match prior certificate",
+      ),
+    )
+  }
+  // 1. Parse fresh SPKI and verify PureEdDSA proof of possession over DOMAIN_RENEW_V1!
+  let fresh_public_key = match parse_ed25519_spki_der(renewal_body.new_spki_der) {
+    Ok(pk) => pk
     Err(e) => return Err(e)
+  }
+  let renewal_cbor = match encode_renewal_body_cbor(renewal_body) {
+    Ok(b) => b
+    Err(e) => return Err(e)
+  }
+  let renewal_preimage = match build_domain_preimage(DOMAIN_RENEW_V1, renewal_cbor) {
+    Ok(p) => p
+    Err(e) => return Err(e)
+  }
+  match
+    ed25519_verify_strict(fresh_public_key, renewal_preimage, renewal_signature) {
+    Err(_) =>
+      return Err(
+        PkiError::KeyMismatch(
+          "renewal proof-of-possession signature failed for candidate fresh key",
+        ),
+      )
     Ok(_) => ()
   }
-  let mut prior_opt : IssuanceRecord? = None
-  for r in self.issuance_records {
-    if r.cert_sha256_hex == prior_cert_sha256_hex {
-      prior_opt = Some(r)
+  // 2. Locate prior active issuance record and enforce session/launch/peer/key-freshness bindings.
+  let mut prior_idx = -1
+  for i = 0; i < self.issuance_records.length(); i = i + 1 {
+    if self.issuance_records[i].cert_sha256_hex == prior_cert_sha256_hex {
+      prior_idx = i
       break
     }
   }
-  let prior = match prior_opt {
-    Some(r) => r
-    None => return Err(PkiError::InvalidInput("prior session issuance record not found"))
+  if prior_idx < 0 {
+    return Err(PkiError::InvalidInput("prior session issuance record not found"))
   }
+  let prior = self.issuance_records[prior_idx]
   if !prior.active || self.is_session_closed_or_revoked(prior.session_id_hex) {
     return Err(
       PkiError::SessionRevokedOrClosed(
-        "cannot renew a closed or revoked session",
+        "cannot renew a closed, revoked, or already superseded session",
       ),
     )
   }
@@ -522,6 +665,9 @@ pub fn[V : VaultSigner] EnrollmentRegistry::renew_session(
   if fresh_pk_hex == prior.public_key_hex {
     return Err(PkiError::KeyMismatch("session renewal requires a fresh ephemeral key"))
   }
+  if !ct_bytes_eq(renewal_body.instance_id, prior.issued_scope.instance_id) {
+    return Err(PkiError::InvalidInput("renewal instance_id mismatch"))
+  }
   let sid = match renewed_scope.session_id {
     Some(b) => b
     None => return Err(PkiError::InvalidInput("missing session_id in renewed scope"))
@@ -529,6 +675,21 @@ pub fn[V : VaultSigner] EnrollmentRegistry::renew_session(
   if bytes_to_hex(sid) != prior.session_id_hex {
     return Err(PkiError::InvalidInput("renewal must preserve session_id"))
   }
+  // 3. Verify renewed_scope digest matches signed renewal_body AND attenuates within PRIOR LEAF scope!
+  let renewed_cbor = match encode_cap_payload_cbor(renewed_scope) {
+    Ok(b) => b
+    Err(e) => return Err(e)
+  }
+  if !ct_bytes_eq(sha256(renewed_cbor), renewal_body.requested_scope_sha256) {
+    return Err(
+      PkiError::KeyMismatch("renewed scope digest mismatches signed renewal body"),
+    )
+  }
+  match check_renewal_scope_attenuation(renewed_scope, prior.issued_scope) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  // 4. Verify issuer CA chain & attenuate within issuer CA as well.
   let verified_issuer = match
     verifier_ctx.verify_chain(
       issuer_chain_ders,
@@ -539,16 +700,31 @@ pub fn[V : VaultSigner] EnrollmentRegistry::renew_session(
     Err(e) => return Err(e)
   }
   let issuer_cert = verified_issuer.leaf
+  if !ct_bytes_eq(issuer_cert.public_key, issuer_handle.public_key) {
+    return Err(
+      PkiError::WrongIssuer(
+        "issuer vault handle public key does not match issuer certificate",
+      ),
+    )
+  }
   match check_cap_attenuation(renewed_scope, issuer_cert.capabilities) {
     Err(e) => return Err(e)
     Ok(_) => ()
+  }
+  let leaf_not_after = trusted_utc_s + leaf_ttl_s
+  if leaf_not_after > issuer_cert.not_after_s {
+    return Err(
+      PkiError::AttenuationViolation("renewed leaf validity exceeds issuer CA"),
+    )
+  }
+  if vault.is_locked() {
+    return Err(PkiError::VaultLocked("vault is locked; renewal denied"))
   }
   let issuer_ski_hex = bytes_to_hex(issuer_cert.ski)
   let ser_hex = match self.reserve_unique_serial(issuer_ski_hex, new_serial) {
     Ok(s) => s
     Err(e) => return Err(e)
   }
-  let leaf_not_after = trusted_utc_s + leaf_ttl_s
   let tpl : CertTemplate = {
     serial: new_serial,
     subject_id: sid,
@@ -585,6 +761,8 @@ pub fn[V : VaultSigner] EnrollmentRegistry::renew_session(
     Ok(v) => v
     Err(e) => return Err(e)
   }
+  // 5. Mark prior issuance record inactive/superseded and commit replacement record!
+  prior.active = false
   let rec : IssuanceRecord = {
     issuer_ski_hex,
     serial_hex: ser_hex,
@@ -596,6 +774,7 @@ pub fn[V : VaultSigner] EnrollmentRegistry::renew_session(
     holder_epoch: prior.holder_epoch,
     issued_utc_s: trusted_utc_s,
     not_after_s: leaf_not_after,
+    issued_scope: renewed_scope,
     active: true,
   }
   self.issuance_records.push(rec)
@@ -704,6 +883,61 @@ pub fn compute_seat_delivery_digest(
       payload,
     ]),
   )
+}
+
+///|
+/// Verify a seat's initial recall delivery against its minted chain, active issuance record,
+/// concrete `context:recall` authorization, non-empty payload, and delivery digest (`Note 10`).
+/// Returns structured exit code: `0` on full verification, or the exact `DenialCode::exit_code()`.
+pub fn verify_seat_initial_recall_delivery(
+  verifier_ctx : VerifierTrustContext,
+  seat_chain_ders : Array[Bytes],
+  registry : EnrollmentRegistry,
+  seat_id : String,
+  tenant_id : String,
+  workspace_id : String?,
+  lease_id_hex : String,
+  delivery_digest_hex : String,
+  initial_recall_payload : Bytes,
+  trusted_utc_s : Int64,
+) -> Int {
+  if seat_id.length() == 0 ||
+    lease_id_hex.length() != 64 ||
+    initial_recall_payload.length() == 0 {
+    return @authority_contracts.DenialCode::InvalidInput.exit_code()
+  }
+  let verified = match
+    verifier_ctx.verify_chain(
+      seat_chain_ders,
+      trusted_utc_s,
+      expected_target_role=Some(PkiRole::Session),
+    ) {
+    Ok(v) => v
+    Err(e) => return e.exit_code()
+  }
+  if !registry.has_active_issuance(verified.leaf.der_sha256_hex) {
+    return @authority_contracts.DenialCode::AuthorizationDenied.exit_code()
+  }
+  let check_ws : String? = match workspace_id {
+    Some(ws) => Some(ws)
+    None => Some("__default__")
+  }
+  if !verified.authorizes_concrete(
+      tenant_id,
+      check_ws,
+      ResourceKind::Workspace,
+      None,
+      PKI_CAP_CONTEXT_RECALL,
+    ) {
+    return @authority_contracts.DenialCode::AuthorizationDenied.exit_code()
+  }
+  let recomputed = compute_seat_delivery_digest(
+    seat_id, lease_id_hex, initial_recall_payload,
+  )
+  if recomputed != delivery_digest_hex {
+    return @authority_contracts.DenialCode::InvalidInput.exit_code()
+  }
+  0
 }
 
 ///|
@@ -933,6 +1167,22 @@ pub fn[V : VaultSigner] issue_coordinator_seat_batch(
     seen_leases.push(lease_id_hex)
     seen_digests.push(delivery_digest_hex)
 
+    let seat_full_chain : Array[Bytes] = [cert_der]
+    for c in ctx.coordinator_chain_ders {
+      seat_full_chain.push(c)
+    }
+    let recall_exit_code = verify_seat_initial_recall_delivery(
+      verifier_ctx,
+      seat_full_chain,
+      registry,
+      seat.seat_id,
+      ctx.tenant_id,
+      ctx.workspace_id,
+      lease_id_hex,
+      delivery_digest_hex,
+      seat.initial_recall_payload,
+      trusted_utc_s,
+    )
     bundles.push({
       seat_id: seat.seat_id,
       session_id_hex: rec.session_id_hex,
@@ -942,7 +1192,7 @@ pub fn[V : VaultSigner] issue_coordinator_seat_batch(
       cert_sha256_hex: rec.cert_sha256_hex,
       lease_id_hex,
       delivery_digest_hex,
-      recall_exit_code: 0,
+      recall_exit_code,
       issuance_record: rec,
     })
   }

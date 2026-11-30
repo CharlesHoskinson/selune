@@ -433,6 +433,45 @@ pub fn check_high_water_rollback(
 }
 
 ///|
+/// Enforce revocation view freshness strictly for the issuers in ONE certificate chain (`RB-11`).
+/// Prevents one tenant's short `next_update_utc_s` from causing cross-tenant DoS on unrelated tenants.
+/// Expiring a view fails closed (`RuntimeUnavailable`, exit 1) while NEVER clearing known denials.
+pub fn check_issuer_chain_freshness(
+  chain_issuers : Array[String],
+  cursors : Map[String, IssuerRevocationCursor],
+  now_utc_s : Int64,
+  max_sync_age_s : Int64,
+) -> Result[Unit, ServiceDenial] {
+  for iss in chain_issuers {
+    match cursors.get(iss) {
+      Some(cur) => {
+        if cur.next_update_utc_s > 0L && now_utc_s > cur.next_update_utc_s {
+          return Err(
+            make_denial(
+              @contracts.DenialCode::RuntimeUnavailable,
+              "REVOCATION_VIEW_STALE",
+              "issuer revocation view exceeded signed next_update_utc_s",
+            ),
+          )
+        }
+        if cur.last_sync_utc_s > 0L &&
+          now_utc_s - cur.last_sync_utc_s > max_sync_age_s {
+          return Err(
+            make_denial(
+              @contracts.DenialCode::RuntimeUnavailable,
+              "REVOCATION_VIEW_STALE",
+              "issuer revocation view exceeded configured maximum sync age",
+            ),
+          )
+        }
+      }
+      None => ()
+    }
+  }
+  Ok(())
+}
+
+///|
 /// Enforce revocation view freshness (`next_update_utc_s` and `max_sync_age_s`).
 /// Expiring a view fails closed (`RuntimeUnavailable`, exit 1) while NEVER clearing known denials.
 pub fn check_revocation_view_freshness(

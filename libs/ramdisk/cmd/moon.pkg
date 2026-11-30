@@ -5,8 +5,14 @@ supported_targets = "native"
 import {
   "hoskinson/agentic_ramdisk" @ramdisk,
   "hoskinson/agentic_ramdisk/proofs" @proofs,
+  "hoskinson/agentic_ramdisk/authority_contracts" @contracts,
+  "hoskinson/agentic_ramdisk/pki" @pki,
+  "hoskinson/agentic_ramdisk/tenant_store" @tenant_store,
+  "hoskinson/agentic_ramdisk/service" @service,
+  "hoskinson/agentic_ramdisk/migration" @migration,
   "moonbitlang/core/env",
   "moonbitlang/core/json",
+  "moonbitlang/core/encoding/utf8" @utf8,
 }
 
 options(

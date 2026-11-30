@@ -115,8 +115,7 @@ pub fn ConsensusCapabilityPolicy::default_v030() -> ConsensusCapabilityPolicy {
   {
     vm_policy: VmAdmissionPolicy::default_v030(),
     allowed_package_prefixes: [
-      "hoskinson/agentic_crypto_",
-      "hoskinson/agentic_protocol_",
+      "hoskinson/agentic_crypto_types",
       "moonbitlang/core/builtin",
       "moonbitlang/core/bytes",
       "moonbitlang/core/array",
@@ -418,19 +417,64 @@ pub(all) struct FuncBody {
 }
 
 ///|
+/// Opaque validated WebAssembly module admitted by `validate_wasm_module`.
+/// Fields are private so external callers cannot forge an unvalidated module.
 #derive(Eq, Debug)
-pub(all) struct ValidatedModule {
-  module_digest : @ct.Digest32
-  types : Array[FuncType]
-  imports : Array[WasmImport]
-  functions : Array[FuncBody]
-  memory : MemoryLimits?
-  globals : Array[GlobalDef]
-  exports : Array[WasmExport]
-  data_segments : Array[DataSegment]
-  admitted_max_memory_pages : Int
-  admitted_max_call_depth : Int
-  admitted_max_output_bytes : Int
+pub struct ValidatedModule {
+  priv module_digest : @ct.Digest32
+  priv types : Array[FuncType]
+  priv imports : Array[WasmImport]
+  priv functions : Array[FuncBody]
+  priv memory : MemoryLimits?
+  priv globals : Array[GlobalDef]
+  priv exports : Array[WasmExport]
+  priv data_segments : Array[DataSegment]
+  priv admitted_max_memory_pages : Int
+  priv admitted_max_call_depth : Int
+  priv admitted_max_output_bytes : Int
+}
+
+///|
+pub fn ValidatedModule::module_digest(self : ValidatedModule) -> @ct.Digest32 {
+  self.module_digest
+}
+
+///|
+pub fn ValidatedModule::admitted_max_memory_pages(
+  self : ValidatedModule,
+) -> Int {
+  self.admitted_max_memory_pages
+}
+
+///|
+pub fn ValidatedModule::admitted_max_call_depth(self : ValidatedModule) -> Int {
+  self.admitted_max_call_depth
+}
+
+///|
+pub fn ValidatedModule::admitted_max_output_bytes(
+  self : ValidatedModule,
+) -> Int {
+  self.admitted_max_output_bytes
+}
+
+///|
+pub fn ValidatedModule::import_count(self : ValidatedModule) -> Int {
+  self.imports.length()
+}
+
+///|
+pub fn ValidatedModule::function_count(self : ValidatedModule) -> Int {
+  self.functions.length()
+}
+
+///|
+pub fn ValidatedModule::export_names(self : ValidatedModule) -> Array[String] {
+  let out : Array[String] = []
+  for e in self.exports {
+    out.push(e.name)
+  }
+  out
 }
 
 ///|

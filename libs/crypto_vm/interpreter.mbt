@@ -289,12 +289,18 @@ fn VmState::stage_write(self : VmState, op : WriteOp) -> Result[Unit, TrapKind] 
   match self.mode {
     ExecutionMode::ReadOnly => return Err(TrapKind::ReadOnlyWriteAttempt)
     ExecutionMode::BoundedWriteSet(max_entries, max_bytes) => {
+      if max_entries < 0 {
+        return Err(TrapKind::WriteSetEntryLimitExceeded)
+      }
+      if max_bytes < 0 {
+        return Err(TrapKind::WriteSetByteLimitExceeded)
+      }
       let key = write_op_key(op)
       let mut existing_idx = -1
-      let mut cur_bytes = 0
+      let mut cur_bytes : Int64 = 0L
       for i = 0; i < self.staged_writes.length(); i = i + 1 {
         let cur = self.staged_writes[i]
-        cur_bytes = cur_bytes + write_op_bytes(cur)
+        cur_bytes = cur_bytes + write_op_bytes(cur).to_int64()
         if lex_compare_bytes(write_op_key(cur), key) == 0 {
           existing_idx = i
         }
@@ -304,16 +310,17 @@ fn VmState::stage_write(self : VmState, op : WriteOp) -> Result[Unit, TrapKind] 
       } else {
         self.staged_writes.length() + 1
       }
-      let next_bytes = if existing_idx >= 0 {
-        cur_bytes - write_op_bytes(self.staged_writes[existing_idx]) +
-        write_op_bytes(op)
+      let next_bytes : Int64 = if existing_idx >= 0 {
+        cur_bytes -
+        write_op_bytes(self.staged_writes[existing_idx]).to_int64() +
+        write_op_bytes(op).to_int64()
       } else {
-        cur_bytes + write_op_bytes(op)
+        cur_bytes + write_op_bytes(op).to_int64()
       }
       if next_entries > max_entries {
         return Err(TrapKind::WriteSetEntryLimitExceeded)
       }
-      if next_bytes > max_bytes {
+      if next_bytes > max_bytes.to_int64() {
         return Err(TrapKind::WriteSetByteLimitExceeded)
       }
       if existing_idx >= 0 {

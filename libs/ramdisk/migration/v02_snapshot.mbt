@@ -1,7 +1,14 @@
 ///|
 /// Dreamscape v0.2.0 flat-state snapshot model, isolated owner-authorized
 /// legacy reader, read-only v0.2.0 inspection mode, and canonical 4-workspace
-/// fixture builder (`DMT-021`, `DMT-029`).
+/// unit-test fixture builder (`DMT-021`, `DMT-029`).
+///
+/// NOTE (`RB-02`): `LegacyV02StateTree` and `build_canonical_four_workspace_fixture`
+/// provide the deterministic in-memory unit-test fixture model for exercising
+/// shadow-import invariants and multi-boundary crash simulation. The production
+/// on-disk POSIX filesystem migration & atomic cutover path consumed by
+/// `libs/ramdisk/cmd/` lives in `fs_cutover.mbt` (`execute_filesystem_shadow_cutover`,
+/// `read_active_format_mode_from_disk`, `is_v030_cutover_active_on_disk`).
 ///
 /// Models the four live co-resident v0.2.0 workspaces observed in
 /// `FIELD-OBSERVATIONS-20261129.md`:

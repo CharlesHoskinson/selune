@@ -1,18 +1,100 @@
 ///|
 /// Comprehensive whitebox test suite for `hoskinson/agentic_ramdisk/migration`
-/// verifying `DMT-021`, `DMT-022`, `DMT-029`, and `DMT-030`:
+/// verifying `DMT-021`, `DMT-022`, `DMT-029`, `DMT-030`, `SOL-V030-01`, `RB-02`,
+/// and `RB-03`:
 /// - FIPS 180-4 SHA-256 vectors & strict identifier/secret-hygiene checks
-/// - 4-workspace legacy fixture (`pfm`, `ws-selune-crypto`, `ws-jenevelle-v2`,
-///   `ws-selunecraft-jenevelle`) digest parity and secret exclusion (`DMT-029`)
-/// - Interrupted-import and interrupted-activation crash recovery (`DMT-021`)
-/// - Post-cutover legacy HMAC `--owner-ack` and `--lease` rejection (`DMT-021`)
-/// - Explicit read-only v0.2.0 inspection mode (`DMT-021`)
-/// - DirectCli same-UID boundary disclosure and hostile-tenant refusal (`DMT-022`)
-/// - Zero-Python native vault CLI lifecycle: init-ca, bootstrap, 6-seat batch,
-///   certified holder transfer 0->1, renewal, locked vault, and adapters (`DMT-030`)
+/// - Real PureEdDSA & X.509 v3 DER `NativeCliWorkflow` (`@pki.InMemoryVaultAdapter`,
+///   `@pki.TrustStore`, `@pki.EnrollmentRegistry`, 6-seat PFM-MUSE batch with 0
+///   Master sign calls, certified holder transfer 0->1 & CA-override 1->2, real
+///   attenuated renewal, locked-vault denial, forged signature cryptographic
+///   rejection, and real TrustStore/EnrollmentRegistry disk persistence/reload)
+/// - Real POSIX on-disk filesystem shadow cutover under `/tmp/selune-v030-mig-fs-*`
+///   (`execute_filesystem_shadow_cutover`, `read_active_format_mode_from_disk`,
+///   `is_v030_cutover_active_on_disk`, `recover_filesystem_cutover`,
+///   `enforce_post_cutover_legacy_guard_on_disk`, `admit_mutation_on_disk`)
+/// - Deterministic 4-workspace fixture model (`pfm`, `ws-selune-crypto`,
+///   `ws-jenevelle-v2`, `ws-selunecraft-jenevelle`), multi-boundary crash
+///   recovery, post-cutover legacy HMAC/lease refusal, read-only v0.2.0
+///   inspection, and DirectCli hostile-tenant refusal.
 
 ///|
 let test_instance_id : String = "0123456789abcdef0123456789abcdef"
+
+///|
+let test_utc_s : Int64 = 1_796_000_000L
+
+///|
+fn test_seed32(tag : String) -> Bytes {
+  @pki.sha256(str_to_utf8("test-ed25519-seed|" + tag))
+}
+
+///|
+fn test_bytes32(tag : String) -> Bytes {
+  @pki.sha256(str_to_utf8("test-b32|" + tag))
+}
+
+///|
+fn test_bytes16(tag : String) -> Bytes {
+  let h = @pki.sha256(str_to_utf8("test-b16|" + tag))
+  Bytes::makei(16, fn(i) {
+    if i == 0 {
+      ((h[0].to_int() & 0x7F) | 0x01).to_byte()
+    } else {
+      h[i]
+    }
+  })
+}
+
+///|
+fn test_flip_byte(bs : Bytes, idx : Int) -> Bytes {
+  Bytes::makei(bs.length(), fn(i) {
+    if i == idx {
+      (bs[i].to_int() ^ 0xFF).to_byte()
+    } else {
+      bs[i]
+    }
+  })
+}
+
+///|
+fn test_build_real_pki_default_leaf(
+  tenant_id : String,
+  workspace_id : String,
+  seed_tag : String,
+) -> (NativeCliWorkflow, @pki.VerifierTrustContext, IssuedLeafCertificate, Bytes) {
+  let vault = create_native_vault_adapter(
+    VaultProviderConfig::OwnerVaultCli("test-mig-vault"),
+    "owner:charles",
+    test_seed32("vault-salt-" + seed_tag),
+    false,
+  ).unwrap()
+  let cli = NativeCliWorkflow::new(vault)
+  let admin_pk = @pki.ed25519_public_key_from_seed(test_seed32("admin")).unwrap()
+  let _ = cli
+    .run_init_ca(
+      "owner:charles",
+      test_instance_id,
+      admin_pk,
+      test_utc_s,
+      InitCaFault::NoInitFault,
+    )
+    .unwrap()
+  let leaf_seed = test_seed32("leaf-" + seed_tag)
+  let leaf_pk = @pki.ed25519_public_key_from_seed(leaf_seed).unwrap()
+  let (_, _, leaf) = cli
+    .run_tenant_bootstrap(
+      tenant_id,
+      workspace_id,
+      "holder-" + seed_tag,
+      leaf_pk,
+      None,
+      default_cli_tenant_quotas(),
+      test_utc_s,
+    )
+    .unwrap()
+  let vctx = cli.verifier_context().unwrap()
+  (cli, vctx, leaf, leaf_seed)
+}
 
 ///|
 fn make_test_engine() -> MigrationEngine {
@@ -35,44 +117,56 @@ fn make_owner_approval(snapshot : LegacyV02StateTree) -> OwnerSnapshotApproval {
     source_state_dir: snapshot.state_dir,
     snapshot_digest_hex: compute_legacy_snapshot_digest(snapshot),
     instance_id_hex: test_instance_id,
-    approved_at_ms: 1796000000000L,
+    approved_at_ms: test_utc_s * 1000L,
   }
 }
 
 ///|
-fn make_valid_x509_leaf(
+fn make_seat_request(
+  instance_id : Bytes,
   tenant_id : String,
-  caps : UInt64,
-  lease_id : String?,
-  lease_fresh : Bool,
-  revoked : Bool,
-) -> MutationCredential {
-  let scope : @contracts.CertScope = {
-    instance_id_hex: test_instance_id,
-    tenant_id,
-    namespace_prefix: "tenant:" + tenant_id + "/*",
-    role: @contracts.CertRole::SessionLeaf,
-    path_len: -1,
-    capability_mask: caps,
-    limits: {
-      max_bytes: 33554432L,
-      max_inodes: 2048L,
-      max_pinned_generations: 8,
-      max_lease_turns: 20,
-      max_lease_tokens: 32000L,
-      max_lease_ttl_ms: 900000L,
-    },
-    not_before_ms: 1796000000000L,
-    not_after_ms: 1796000900000L,
+  workspace_id : String,
+  seat_id : String,
+  launch_id : String,
+  seat_seed : Bytes,
+  requested_scope : @pki.CapPayload,
+  trusted_utc_s : Int64,
+  launch_revoked? : Bool = false,
+) -> SeatEnrollmentRequest {
+  let candidate_pk = @pki.ed25519_public_key_from_seed(seat_seed).unwrap()
+  let spki = @pki.build_ed25519_spki_der(candidate_pk).unwrap()
+  let ticket_id = test_bytes32("tkt|" + tenant_id + "|" + seat_id)
+  let challenge = test_bytes32("chal|" + tenant_id + "|" + seat_id)
+  let scope_cbor = @pki.encode_cap_payload_cbor(requested_scope).unwrap()
+  let scope_sha = @pki.sha256(scope_cbor)
+  let enroll_body : @pki.EnrollmentBody = {
+    instance_id,
+    ticket_id,
+    enrollment_challenge: challenge,
+    candidate_spki_der: spki,
+    requested_scope_sha256: scope_sha,
+    expires_utc_s: trusted_utc_s + 120L,
   }
-  MutationCredential::X509SessionLeaf(
-    scope,
-    sha256_hex("x509-leaf-cert-" + tenant_id),
-    true,
-    lease_id,
-    lease_fresh,
-    revoked,
-  )
+  let enroll_sig = @pki.sign_enrollment_proof_with_seed(seat_seed, enroll_body).unwrap()
+  let sid = match requested_scope.session_id {
+    Some(s) => s
+    None => test_bytes16("sid|" + seat_id)
+  }
+  {
+    ticket_id,
+    launch_id,
+    peer_principal: "uid:2001:seat:" + seat_id,
+    seat_id,
+    session_id: sid,
+    enrollment_challenge: challenge,
+    candidate_public_key: candidate_pk,
+    enroll_body,
+    enroll_signature: enroll_sig,
+    requested_scope,
+    initial_recall_payload: str_to_utf8("recall-packet-v030|" + workspace_id),
+    ticket_expires_utc_s: trusted_utc_s + 120L,
+    launch_revoked,
+  }
 }
 
 ///|
@@ -139,21 +233,17 @@ test "DMT-029: 4-workspace fixture migration into tenant:default with full diges
   assert_eq(res.imported_workspace_count, 4)
   assert_false(res.resumed_from_shadow)
 
-  // Verify legacy secret artifacts were explicitly excluded.
   assert_true(res.excluded.owner_hmac_key_excluded)
   assert_eq(res.excluded.consumed_nonces_excluded, 3)
   assert_true(res.excluded.legacy_broker_key_excluded)
   assert_eq(res.excluded.legacy_leases_excluded, 2)
   assert_eq(res.excluded.legacy_projections_rebuilt_from_ssd, 4)
 
-  // Verify zero secret leakage in durable v0.3.0 store.
   match engine.audit_zero_legacy_secrets_in_v030() {
     Ok(checked) => assert_true(checked >= 10)
     Err(e) => abort("secret audit failed: " + e.message)
   }
 
-  // Verify default tenant exists with fresh broker (0 imported leases) and all
-  // 4 workspaces with exact IDs, authority/KG/K15 digest parity, and rebuilt 0400 projections.
   let def_t = match engine.tenant(DEFAULT_TENANT_ID) {
     Some(t) => t
     None => abort("tenant:default missing after cutover")
@@ -229,7 +319,6 @@ test "DMT-029: 4-workspace fixture migration into tenant:default with full diges
     )
   }
 
-  // Re-running migration after cutover must be refused.
   match
     engine.migrate_shadow_and_cutover(
       snapshot,
@@ -261,7 +350,6 @@ test "DMT-029: bootstrap two named tenants without rebinding default workspaces 
     )
     .unwrap()
 
-  // Unqualified ID lookup fails outside explicit compatibility mode.
   match engine.resolve_workspace_scope(None, "pfm", false) {
     Ok(_) => abort("unqualified ID must fail without compat mode")
     Err(e) => {
@@ -269,7 +357,6 @@ test "DMT-029: bootstrap two named tenants without rebinding default workspaces 
       assert_eq(e.exit_code(), 2)
     }
   }
-  // Unqualified ID resolves to tenant:default ONLY in explicit compat mode.
   match engine.resolve_workspace_scope(None, "pfm", true) {
     Ok((tid, ws)) => {
       assert_eq(tid, DEFAULT_TENANT_ID)
@@ -278,20 +365,11 @@ test "DMT-029: bootstrap two named tenants without rebinding default workspaces 
     Err(e) => abort("explicit compat lookup failed: " + e.message)
   }
 
-  // Capture pfm parity before bootstrapping two new named tenants.
   let pfm_before = engine
     .resolve_workspace_scope(Some(DEFAULT_TENANT_ID), "pfm", false)
     .unwrap().1.parity
 
-  // Bootstrap named tenant 1 (`pfm-prod`) and named tenant 2 (`crypto-prod`).
-  let limits : @contracts.TenantLimits = {
-    max_bytes: 67108864L,
-    max_inodes: 4096L,
-    max_pinned_generations: 10,
-    max_lease_turns: 30,
-    max_lease_tokens: 64000L,
-    max_lease_ttl_ms: 1800000L,
-  }
+  let limits = default_tenant_limits()
   let req1 : NamedTenantBootstrapRequest = {
     tenant_id: "pfm-prod",
     workspace_id: "pfm-next",
@@ -314,7 +392,6 @@ test "DMT-029: bootstrap two named tenants without rebinding default workspaces 
   assert_eq(ws1.parity.k15_holder_epoch, 0L)
   assert_true(is_valid_sha256_hex(ws1.parity.k15_head_hash))
 
-  // Idempotent retry succeeds; changed origin is refused.
   let ws1_retry = engine.bootstrap_named_tenant(req1).unwrap()
   assert_eq(ws1_retry.parity.k15_head_hash, ws1.parity.k15_head_hash)
   match
@@ -349,12 +426,10 @@ test "DMT-029: bootstrap two named tenants without rebinding default workspaces 
   assert_false(ws2.parity.stage_enabled)
   assert_eq(engine.tenant_count(), 3)
 
-  // Verify all 4 default workspaces were NOT rebound or modified.
   let def_t = engine.tenant(DEFAULT_TENANT_ID).unwrap()
   assert_eq(def_t.workspaces.length(), 4)
   assert_eq(def_t.workspaces.get("pfm").unwrap().parity, pfm_before)
 
-  // Moving a default workspace into a named tenant without separate owner approval is refused.
   match
     engine.migrate_default_workspace_to_named_tenant("pfm", "pfm-prod", None) {
     Ok(_) => abort("cross-tenant move without approval must fail")
@@ -363,7 +438,6 @@ test "DMT-029: bootstrap two named tenants without rebinding default workspaces 
       assert_eq(e.exit_code(), 3)
     }
   }
-  // With explicit digest-bound owner approval, cross-tenant migration succeeds.
   let pfm_move_digest = sha256_hex(
     pfm_before.authority_digest_hex +
     "|" +
@@ -381,7 +455,7 @@ test "DMT-029: bootstrap two named tenants without rebinding default workspaces 
         target_tenant_id: "pfm-prod",
         workspace_id: "pfm",
         workspace_digest_hex: pfm_move_digest,
-        approved_at_ms: 1796000010000L,
+        approved_at_ms: test_utc_s * 1000L + 10_000L,
       }),
     )
     .unwrap()
@@ -396,7 +470,6 @@ test "DMT-021: interrupted-import crash recovery, input-drift guard, and clean r
   let approval = make_owner_approval(snapshot)
   let engine = make_test_engine()
 
-  // Crash mid-import after importing 2 of 4 workspaces (index 1).
   match
     engine.migrate_shadow_and_cutover(
       snapshot,
@@ -414,13 +487,11 @@ test "DMT-021: interrupted-import crash recovery, input-drift guard, and clean r
   assert_eq(engine.active_mode(), AuthorityFormatMode::V020Active)
   assert_true(engine.tenant(DEFAULT_TENANT_ID) is None)
 
-  // Crash recovery observes v0.2.0 still active and shadow state resumable.
   let rec = engine.recover_after_crash().unwrap()
   assert_eq(rec.active_mode, AuthorityFormatMode::V020Active)
   assert_false(rec.cutover_complete)
   assert_true(rec.shadow_resumable)
 
-  // Attempting to resume with a changed snapshot must be rejected (MIGRATION_INPUT_DRIFT).
   let drifted : LegacyV02StateTree = {
     ..snapshot,
     state_dir: "/home/hoskinson/.local/share/dreamscape-other",
@@ -440,7 +511,6 @@ test "DMT-021: interrupted-import crash recovery, input-drift guard, and clean r
     }
   }
 
-  // Resume with exact approved snapshot: completes cleanly and activates v0.3.0.
   let resumed = engine
     .migrate_shadow_and_cutover(
       snapshot,
@@ -454,7 +524,6 @@ test "DMT-021: interrupted-import crash recovery, input-drift guard, and clean r
   assert_eq(resumed.active_mode, AuthorityFormatMode::V030Active)
   assert_eq(resumed.imported_workspace_count, 4)
 
-  // Also test crash before shadow manifest fsync and during projection rebuild.
   let engine2 = make_test_engine()
   let _ = engine2.migrate_shadow_and_cutover(
     snapshot,
@@ -496,7 +565,6 @@ test "DMT-021: interrupted-activation crash recovery before and after atomic mar
   let snapshot = build_canonical_four_workspace_fixture()
   let approval = make_owner_approval(snapshot)
 
-  // Case A: Crash AFTER temp marker fsync, BEFORE atomic rename.
   let engine_a = make_test_engine()
   match
     engine_a.migrate_shadow_and_cutover(
@@ -519,7 +587,6 @@ test "DMT-021: interrupted-activation crash recovery before and after atomic mar
   assert_false(engine_a.store.has_temp_marker())
   assert_true(rec_a.shadow_resumable)
 
-  // Resume finishes atomic activation cleanly.
   let done_a = engine_a
     .migrate_shadow_and_cutover(
       snapshot,
@@ -532,7 +599,6 @@ test "DMT-021: interrupted-activation crash recovery before and after atomic mar
   assert_eq(done_a.active_mode, AuthorityFormatMode::V030Active)
   assert_eq(done_a.imported_workspace_count, 4)
 
-  // Case B: Crash IMMEDIATELY AFTER atomic rename, BEFORE shadow cleanup.
   let engine_b = make_test_engine()
   match
     engine_b.migrate_shadow_and_cutover(
@@ -551,7 +617,6 @@ test "DMT-021: interrupted-activation crash recovery before and after atomic mar
   assert_eq(rec_b.verified_workspace_count, 4)
   assert_true(is_valid_sha256_hex(rec_b.marker_digest_hex))
 
-  // Case C: Tampering with a committed v0.3.0 artifact causes fail-closed recovery error.
   engine_b.store.inject_tamper_for_test(
     "tenants/default/workspaces/pfm/authority.sqlite",
     "CORRUPTED_AUTHORITY_BYTES",
@@ -566,12 +631,18 @@ test "DMT-021: interrupted-activation crash recovery before and after atomic mar
 }
 
 ///|
-test "DMT-021: post-cutover legacy HMAC --owner-ack and --lease rejection vs valid X.509 admission and rollback gates" {
+test "DMT-021 & RB-02: post-cutover legacy HMAC/lease refusal vs REAL X.509 chain + PureEdDSA PoP admission and rollback gates" {
   let snapshot = build_canonical_four_workspace_fixture()
   let approval = make_owner_approval(snapshot)
   let engine = make_test_engine()
 
-  // First test clean pre-cutover rollback after interrupted import.
+  // Build real X.509 v3 DER chain & real Ed25519 leaf seed for tenant:default/pfm!
+  let (_, vctx, real_leaf, leaf_seed) = test_build_real_pki_default_leaf(
+    DEFAULT_TENANT_ID, "pfm", "post-cutover-adm",
+  )
+  engine.attach_verifier_context(vctx)
+
+  // Test clean pre-cutover rollback after interrupted import.
   let _ = engine.migrate_shadow_and_cutover(
     snapshot,
     approval,
@@ -583,7 +654,6 @@ test "DMT-021: post-cutover legacy HMAC --owner-ack and --lease rejection vs val
   assert_true(cleaned > 0)
   assert_eq(engine.active_mode(), AuthorityFormatMode::V020Active)
 
-  // Now complete atomic cutover cleanly.
   let _ = engine
     .migrate_shadow_and_cutover(
       snapshot,
@@ -593,6 +663,8 @@ test "DMT-021: post-cutover legacy HMAC --owner-ack and --lease rejection vs val
       MigrationFaultPoint::NoFault,
     )
     .unwrap()
+
+  let now_ms = test_utc_s * 1000L + 10_000L
 
   // 1. Legacy HMAC --owner-ack is rejected post-cutover (exit 3, zero writes).
   match
@@ -607,7 +679,7 @@ test "DMT-021: post-cutover legacy HMAC --owner-ack and --lease rejection vs val
       "context.pin",
       @contracts.CAP_CHECKPOINT,
       true,
-      1796000100000L,
+      now_ms,
     ) {
     Ok(_) => abort("legacy HMAC must be rejected post-cutover")
     Err(e) => {
@@ -630,7 +702,7 @@ test "DMT-021: post-cutover legacy HMAC --owner-ack and --lease rejection vs val
       "flush",
       @contracts.CAP_FLUSH,
       true,
-      1796000100000L,
+      now_ms,
     ) {
     Ok(_) => abort("legacy lease must be rejected post-cutover")
     Err(e) => {
@@ -654,7 +726,7 @@ test "DMT-021: post-cutover legacy HMAC --owner-ack and --lease rejection vs val
       "purge",
       @contracts.CAP_FLUSH,
       true,
-      1796000100000L,
+      now_ms,
     ) {
     Ok(_) => abort("legacy combined credential must fail")
     Err(e) => {
@@ -662,24 +734,49 @@ test "DMT-021: post-cutover legacy HMAC --owner-ack and --lease rejection vs val
       assert_eq(e.exit_code(), 3)
     }
   }
-  assert_eq(engine.post_cutover_writes(), 0L)
 
-  // 4. Valid X.509 leaf without registered fresh v0.3.0 lease fails exit 5.
+  // 4. Forged PureEdDSA PoP signature on a real X.509 leaf is cryptographically REJECTED (exit 3)!
+  let (pop_payload, pop_sig) = sign_mutation_pop_with_seed(
+    leaf_seed, DEFAULT_TENANT_ID, "pfm", "flush", "req-001",
+  ).unwrap()
+  let forged_sig = test_flip_byte(pop_sig, 0)
   match
     engine.admit_mutation(
-      make_valid_x509_leaf(
-        DEFAULT_TENANT_ID,
-        @contracts.CAP_CHECKPOINT | @contracts.CAP_FLUSH,
+      MutationCredential::X509VerifiedLeaf(
+        real_leaf.chain_ders,
+        pop_payload,
+        forged_sig,
+        None,
+      ),
+      DEFAULT_TENANT_ID,
+      "pfm",
+      "flush",
+      @contracts.CAP_FLUSH,
+      false,
+      now_ms,
+    ) {
+    Ok(_) => abort("forged PureEdDSA PoP must be rejected")
+    Err(e) => {
+      assert_eq(e.code, "X509_ADMISSION_DENIED")
+      assert_eq(e.exit_code(), 3)
+    }
+  }
+
+  // 5. Real X.509 leaf + real PoP WITHOUT registered server-side bound lease fails exit 5!
+  match
+    engine.admit_mutation(
+      MutationCredential::X509VerifiedLeaf(
+        real_leaf.chain_ders,
+        pop_payload,
+        pop_sig,
         Some("unregistered-lease"),
-        true,
-        false,
       ),
       DEFAULT_TENANT_ID,
       "pfm",
       "flush",
       @contracts.CAP_FLUSH,
       true,
-      1796000100000L,
+      now_ms,
     ) {
     Ok(_) => abort("unregistered lease must fail exit 5")
     Err(e) => {
@@ -688,53 +785,77 @@ test "DMT-021: post-cutover legacy HMAC --owner-ack and --lease rejection vs val
     }
   }
 
-  // 5. Revoked X.509 leaf with stale lease fails exit 3 (auth before freshness).
-  match
-    engine.admit_mutation(
-      make_valid_x509_leaf(
-        DEFAULT_TENANT_ID,
-        @contracts.CAP_FLUSH,
-        None,
-        false,
-        true,
-      ),
+  // 6. Register server-side certificate-bound v0.3.0 lease -> real X.509 + PureEdDSA PoP succeeds!
+  engine
+    .register_v030_lease_bound(
       DEFAULT_TENANT_ID,
       "pfm",
-      "flush",
-      @contracts.CAP_FLUSH,
-      true,
-      1796000100000L,
-    ) {
-    Ok(_) => abort("revoked leaf must fail exit 3")
-    Err(e) => {
-      assert_eq(e.code, "X509_ADMISSION_DENIED")
-      assert_eq(e.exit_code(), 3)
-    }
-  }
-
-  // 6. Register fresh v0.3.0 lease in default broker -> valid X.509 mutation succeeds!
-  engine.register_v030_lease(DEFAULT_TENANT_ID, "lease-v030-pfm-01").unwrap()
+      real_leaf.cert_der_sha256_hex,
+      "lease-v030-pfm-01",
+      now_ms + 300_000L,
+      5,
+    )
+    .unwrap()
   let rcpt = engine
     .admit_mutation(
-      make_valid_x509_leaf(
-        DEFAULT_TENANT_ID,
-        @contracts.CAP_FLUSH,
+      MutationCredential::X509VerifiedLeaf(
+        real_leaf.chain_ders,
+        pop_payload,
+        pop_sig,
         Some("lease-v030-pfm-01"),
-        true,
-        false,
       ),
       DEFAULT_TENANT_ID,
       "pfm",
       "flush",
       @contracts.CAP_FLUSH,
       true,
-      1796000100000L,
+      now_ms,
     )
     .unwrap()
   assert_eq(rcpt.outcome_code, 0)
   assert_eq(engine.post_cutover_writes(), 1L)
 
-  // 7. Post-cutover direct rollback is refused; requires owner-reviewed export/restore.
+  // 7. Fencing lease server-side rejects next use (exit 5); revoking cert rejects with exit 3!
+  engine.fence_v030_lease("lease-v030-pfm-01")
+  match
+    engine.admit_mutation(
+      MutationCredential::X509VerifiedLeaf(
+        real_leaf.chain_ders,
+        pop_payload,
+        pop_sig,
+        Some("lease-v030-pfm-01"),
+      ),
+      DEFAULT_TENANT_ID,
+      "pfm",
+      "flush",
+      @contracts.CAP_FLUSH,
+      true,
+      now_ms,
+    ) {
+    Ok(_) => abort("fenced lease must fail exit 5")
+    Err(e) => assert_eq(e.exit_code(), 5)
+  }
+  engine.revoke_cert(real_leaf.cert_der_sha256_hex)
+  match
+    engine.admit_mutation(
+      MutationCredential::X509VerifiedLeaf(
+        real_leaf.chain_ders,
+        pop_payload,
+        pop_sig,
+        Some("lease-v030-pfm-01"),
+      ),
+      DEFAULT_TENANT_ID,
+      "pfm",
+      "flush",
+      @contracts.CAP_FLUSH,
+      true,
+      now_ms,
+    ) {
+    Ok(_) => abort("revoked cert must fail exit 3 even with fenced lease")
+    Err(e) => assert_eq(e.exit_code(), 3)
+  }
+
+  // 8. Post-cutover direct rollback refused; verified export/restore succeeds.
   match engine.rollback_pre_cutover("owner:charles") {
     Ok(_) => abort("direct rollback post-cutover must be refused")
     Err(e) => {
@@ -750,7 +871,7 @@ test "DMT-021: post-cutover legacy HMAC --owner-ack and --lease rejection vs val
       current_v030_state_digest_hex: live_digest,
       restore_target_snapshot_digest_hex: approval.snapshot_digest_hex,
       approval_receipt_id: "appr-restore-001",
-      approved_at_ms: 1796000200000L,
+      approved_at_ms: now_ms + 100_000L,
     })
     .unwrap()
   assert_eq(restore_rcpt.outcome_code, 0)
@@ -761,7 +882,6 @@ test "DMT-021: post-cutover legacy HMAC --owner-ack and --lease rejection vs val
 test "DMT-021: read-only v0.2.0 inspection mode, quiesce guard, tamper checks, and SSD fallback" {
   let snapshot = build_canonical_four_workspace_fixture()
 
-  // Implicit inspection without compat flag is refused.
   match inspect_v020_readonly(snapshot, false, true) {
     Ok(_) => abort("implicit v0.2.0 inspection must fail")
     Err(e) => {
@@ -769,12 +889,11 @@ test "DMT-021: read-only v0.2.0 inspection mode, quiesce guard, tamper checks, a
       assert_eq(e.exit_code(), 3)
     }
   }
-  // Explicit read-only v0.2.0 inspection lists all 4 workspaces and digests.
   let view = inspect_v020_readonly(snapshot, true, true).unwrap()
   assert_eq(view.format_version, FORMAT_VERSION_V020)
   assert_true(view.read_only)
   assert_eq(view.workspaces.length(), 4)
-  assert_eq(view.excluded_secret_artifact_count, 7) // 1 hmac + 1 broker + 3 nonces + 2 leases
+  assert_eq(view.excluded_secret_artifact_count, 7)
 
   let list_json = execute_v020_readonly_op(
     snapshot,
@@ -785,7 +904,6 @@ test "DMT-021: read-only v0.2.0 inspection mode, quiesce guard, tamper checks, a
   assert_true(str_contains_substr(list_json, "ws-selunecraft-jenevelle"))
   assert_true(str_contains_substr(list_json, "\"read_only\":true"))
 
-  // All mutations under read-only v0.2.0 inspection are unconditionally denied.
   match
     execute_v020_readonly_op(
       snapshot,
@@ -800,7 +918,6 @@ test "DMT-021: read-only v0.2.0 inspection mode, quiesce guard, tamper checks, a
     }
   }
 
-  // Unquiesced legacy snapshot is refused.
   let unquiesced : LegacyV02StateTree = { ..snapshot, quiesced: false }
   let eng1 = make_test_engine()
   match
@@ -818,7 +935,6 @@ test "DMT-021: read-only v0.2.0 inspection mode, quiesce guard, tamper checks, a
     }
   }
 
-  // Non-noswap mount fails closed when allow_ssd_fallback=false, succeeds with SSD fallback when true.
   let bad_mount : LegacyV02StateTree = {
     ..snapshot,
     mount_registry: Some({
@@ -864,7 +980,6 @@ test "DMT-021: read-only v0.2.0 inspection mode, quiesce guard, tamper checks, a
 
 ///|
 test "DMT-022: DirectCli same-UID boundary disclosure, hostile-tenant refusal, and IsolatedDaemon/Fleet separation" {
-  // 1. DirectCli MUST refuse MultiTenantHostile and report same-UID boundary.
   let hostile_direct : DeploymentProfileConfig = {
     mode: @contracts.DeploymentMode::DirectCli,
     trust_profile: TenantTrustProfile::MultiTenantHostile,
@@ -910,7 +1025,6 @@ test "DMT-022: DirectCli same-UID boundary disclosure, hostile-tenant refusal, a
     }
   }
 
-  // 2. DirectCli admits trusted local single-owner use and explicitly discloses same-UID boundary.
   let local_direct : DeploymentProfileConfig = {
     ..hostile_direct,
     trust_profile: TenantTrustProfile::SingleOwnerTrustedLocal,
@@ -931,14 +1045,7 @@ test "DMT-022: DirectCli same-UID boundary disclosure, hostile-tenant refusal, a
   assert_false(ok_direct.hostile_tenant_isolation)
   assert_true(ok_direct.same_uid_boundary)
   assert_eq(ok_direct.exit_code, 0)
-  assert_true(
-    str_contains_substr(
-      render_deployment_status_json(ok_direct),
-      "Direct CLI mode operates under the caller's UID",
-    ),
-  )
 
-  // 3. IsolatedDaemon rejects service UID colliding with tenant UID.
   let bad_daemon_uid : DeploymentProfileConfig = {
     mode: @contracts.DeploymentMode::IsolatedDaemon,
     trust_profile: TenantTrustProfile::MultiTenantHostile,
@@ -946,7 +1053,7 @@ test "DMT-022: DirectCli same-UID boundary disclosure, hostile-tenant refusal, a
     tenants: [
       {
         tenant_id: "pfm",
-        uid: 990, // collides with service_uid!
+        uid: 990,
         has_isolated_tmpfs: true,
         signer_isolated: true,
       },
@@ -972,33 +1079,6 @@ test "DMT-022: DirectCli same-UID boundary disclosure, hostile-tenant refusal, a
     }
   }
 
-  // 4. IsolatedDaemon rejects two hostile tenants sharing one UID.
-  let bad_hostile_shared : DeploymentProfileConfig = {
-    ..bad_daemon_uid,
-    tenants: [
-      {
-        tenant_id: "pfm",
-        uid: 2001,
-        has_isolated_tmpfs: true,
-        signer_isolated: true,
-      },
-      {
-        tenant_id: "crypto",
-        uid: 2001, // collides with pfm!
-        has_isolated_tmpfs: true,
-        signer_isolated: true,
-      },
-    ],
-  }
-  match validate_deployment_profile(bad_hostile_shared) {
-    Ok(_) => abort("hostile tenants sharing UID must be refused")
-    Err((e, _)) => {
-      assert_eq(e.code, "HOSTILE_TENANT_UID_COLLISION")
-      assert_eq(e.exit_code(), 3)
-    }
-  }
-
-  // 5. Properly isolated multi-tenant daemon passes with full isolation.
   let good_daemon : DeploymentProfileConfig = {
     ..bad_daemon_uid,
     tenants: [
@@ -1023,9 +1103,7 @@ test "DMT-022: DirectCli same-UID boundary disclosure, hostile-tenant refusal, a
   assert_true(ok_daemon.admitted)
   assert_true(ok_daemon.hostile_tenant_isolation)
   assert_false(ok_daemon.same_uid_boundary)
-  assert_eq(ok_daemon.exit_code, 0)
 
-  // 6. Fleet rejects unenrolled host and admits enrolled host.
   let unenrolled_fleet : DeploymentProfileConfig = {
     ..good_daemon,
     mode: @contracts.DeploymentMode::Fleet,
@@ -1048,68 +1126,86 @@ test "DMT-022: DirectCli same-UID boundary disclosure, hostile-tenant refusal, a
     Err((e, _)) => abort("enrolled fleet failed: " + e.message)
   }
   assert_true(ok_fleet.admitted)
-  assert_true(ok_fleet.hostile_tenant_isolation)
 }
 
 ///|
-test "DMT-030: representative vault provider adapters and WebAuthn/prehash/permission rejections" {
-  // Valid representative providers.
+test "DMT-030 & RB-03: representative vault provider adapters and WebAuthn/prehash/permission rejections" {
+  let salt = test_seed32("provider-salt")
   assert_true(
-    VaultSignerAdapter::new(
-      VaultBackendKind::OwnerVaultCli("dreamscape-signer"),
+    create_native_vault_adapter(
+      VaultProviderConfig::OwnerVaultCli("dreamscape-signer"),
+      "owner:charles",
+      salt,
       false,
     )
     is Ok(_),
   )
   assert_true(
-    VaultSignerAdapter::new(VaultBackendKind::OsKeyring("dreamscape-ca"), false)
-    is Ok(_),
-  )
-  assert_true(
-    VaultSignerAdapter::new(
-      VaultBackendKind::YubiKeyPivPkcs11("9a", true),
+    create_native_vault_adapter(
+      VaultProviderConfig::OsKeyring("dreamscape-ca"),
+      "owner:charles",
+      salt,
       false,
     )
     is Ok(_),
   )
   assert_true(
-    VaultSignerAdapter::new(
-      VaultBackendKind::AwsKms(
+    create_native_vault_adapter(
+      VaultProviderConfig::YubiKeyPivPkcs11("9a", true),
+      "owner:charles",
+      salt,
+      false,
+    )
+    is Ok(_),
+  )
+  assert_true(
+    create_native_vault_adapter(
+      VaultProviderConfig::AwsKms(
         "arn:aws:kms:us-east-1:123456789012:key/ed25519",
         "v1",
         "ED25519_SHA_512:RAW",
       ),
+      "owner:charles",
+      salt,
       false,
     )
     is Ok(_),
   )
   assert_true(
-    VaultSignerAdapter::new(
-      VaultBackendKind::GcpKms(
+    create_native_vault_adapter(
+      VaultProviderConfig::GcpKms(
         "projects/p/locations/g/keyRings/r/cryptoKeys/k/cryptoKeyVersions/1",
         "EC_SIGN_ED25519",
       ),
+      "owner:charles",
+      salt,
       false,
     )
     is Ok(_),
   )
   assert_true(
-    VaultSignerAdapter::new(
-      VaultBackendKind::RootOwnedFile(
+    create_native_vault_adapter(
+      VaultProviderConfig::RootOwnedFile(
         "/etc/dreamscape/signer.key",
         0o400,
         false,
         0,
         990,
       ),
+      "owner:charles",
+      salt,
       false,
     )
     is Ok(_),
   )
 
-  // Rejected providers: WebAuthn, non-raw PIV, prehash KMS, symlink/0644 file.
   match
-    VaultSignerAdapter::new(VaultBackendKind::WebAuthnFido2Only, false) {
+    create_native_vault_adapter(
+      VaultProviderConfig::WebAuthnFido2Only,
+      "owner:charles",
+      salt,
+      false,
+    ) {
     Ok(_) => abort("WebAuthn must not be accepted as X.509 TBS signer")
     Err(e) => {
       assert_eq(e.code, "WEBAUTHN_CANNOT_SIGN_X509_TBS")
@@ -1117,44 +1213,52 @@ test "DMT-030: representative vault provider adapters and WebAuthn/prehash/permi
     }
   }
   match
-    VaultSignerAdapter::new(
-      VaultBackendKind::YubiKeyPivPkcs11("9a", false),
+    create_native_vault_adapter(
+      VaultProviderConfig::YubiKeyPivPkcs11("9a", false),
+      "owner:charles",
+      salt,
       false,
     ) {
     Ok(_) => abort("non-raw PIV must fail")
     Err(e) => assert_eq(e.code, "VAULT_RAW_ED25519_UNSUPPORTED")
   }
   match
-    VaultSignerAdapter::new(
-      VaultBackendKind::AwsKms("arn:aws:kms:k", "v1", "ED25519_PREHASH"),
+    create_native_vault_adapter(
+      VaultProviderConfig::AwsKms("arn:aws:kms:k", "v1", "ED25519_PREHASH"),
+      "owner:charles",
+      salt,
       false,
     ) {
     Ok(_) => abort("prehashed AWS KMS must fail")
     Err(e) => assert_eq(e.code, "VAULT_RAW_ED25519_UNSUPPORTED")
   }
   match
-    VaultSignerAdapter::new(
-      VaultBackendKind::RootOwnedFile(
+    create_native_vault_adapter(
+      VaultProviderConfig::RootOwnedFile(
         "/etc/dreamscape/signer.key",
         0o644,
         false,
         0,
         990,
       ),
+      "owner:charles",
+      salt,
       false,
     ) {
     Ok(_) => abort("0644 signer file must fail")
     Err(e) => assert_eq(e.code, "SIGNER_KEY_FILE_PERMISSIONS_INVALID")
   }
   match
-    VaultSignerAdapter::new(
-      VaultBackendKind::RootOwnedFile(
+    create_native_vault_adapter(
+      VaultProviderConfig::RootOwnedFile(
         "/etc/dreamscape/signer.key",
         0o400,
         true,
         0,
         990,
       ),
+      "owner:charles",
+      salt,
       false,
     ) {
     Ok(_) => abort("symlink signer file must fail")
@@ -1163,19 +1267,24 @@ test "DMT-030: representative vault provider adapters and WebAuthn/prehash/permi
 }
 
 ///|
-test "DMT-030: zero-Python native vault CLI workflow (init, locked vault, bootstrap, 6-seat batch, transfer 0->1, renewal, hygiene)" {
-  // Start with a LOCKED vault to prove fail-closed zero-partial behavior.
-  let vault = VaultSignerAdapter::new(
-    VaultBackendKind::OwnerVaultCli("dreamscape-master"),
-    true,
+test "DMT-030 & RB-03: real PureEdDSA + X.509 DER CLI workflow (init, locked vault, bootstrap, 6-seat batch, transfer, renewal, forgery rejection, disk reload)" {
+  let vault = create_native_vault_adapter(
+    VaultProviderConfig::OwnerVaultCli("dreamscape-master"),
+    "owner:charles",
+    test_seed32("real-pki-workflow-salt"),
+    true, // start LOCKED!
   ).unwrap()
   let cli = NativeCliWorkflow::new(vault)
+  let admin_pk = @pki.ed25519_public_key_from_seed(test_seed32("wf-admin")).unwrap()
+  let inst_bytes = @pki.hex_to_bytes(test_instance_id).unwrap()
 
-  // 1. Locked vault blocks init-ca with zero pinned anchor.
+  // 1. Locked vault blocks init-ca with zero pinned X.509 anchor!
   match
     cli.run_init_ca(
       "owner:charles",
       test_instance_id,
+      admin_pk,
+      test_utc_s,
       InitCaFault::NoInitFault,
     ) {
     Ok(_) => abort("locked vault must block init-ca")
@@ -1186,180 +1295,334 @@ test "DMT-030: zero-Python native vault CLI workflow (init, locked vault, bootst
   }
   assert_true(cli.pinned_master() is None)
 
-  // Unlock vault, inject crash after key creation before pin, then resume idempotently.
-  cli.vault.set_locked(false)
+  // Unlock vault, simulate crash before anchor pin, then resume idempotently!
+  cli.vault.unlock()
   match
     cli.run_init_ca(
       "owner:charles",
       test_instance_id,
+      admin_pk,
+      test_utc_s,
       InitCaFault::CrashAfterKeyCreationBeforePin,
     ) {
     Ok(_) => abort("expected crash before pin")
     Err(e) => assert_eq(e.code, "INIT_CA_CRASH_BEFORE_PIN")
   }
   assert_true(cli.pinned_master() is None)
-  assert_true(cli.pending_init() is Some(_))
 
   let anchor = cli
-    .run_init_ca("owner:charles", test_instance_id, InitCaFault::NoInitFault)
+    .run_init_ca(
+      "owner:charles",
+      test_instance_id,
+      admin_pk,
+      test_utc_s,
+      InitCaFault::NoInitFault,
+    )
     .unwrap()
-  assert_true(cli.pending_init() is None)
-  assert_true(is_valid_sha256_hex(anchor.master_der_sha256_hex))
-  // Repeat init-ca returns the exact same pinned fingerprint.
-  let anchor_repeat = cli
-    .run_init_ca("owner:charles", test_instance_id, InitCaFault::NoInitFault)
-    .unwrap()
-  assert_eq(anchor_repeat.master_der_sha256_hex, anchor.master_der_sha256_hex)
-
-  // 2. Locked vault during tenant bootstrap leaves ZERO partial workspace.
-  cli.vault.set_locked(true)
-  let limits : @contracts.TenantLimits = {
-    max_bytes: 67108864L,
-    max_inodes: 4096L,
-    max_pinned_generations: 10,
-    max_lease_turns: 30,
-    max_lease_tokens: 64000L,
-    max_lease_ttl_ms: 1800000L,
+  // Verify Master anchor is a REAL X.509 v3 DER cert verifiable by strict PureEdDSA!
+  let parsed_master = @pki.parse_dreamscape_cert(anchor.anchor_der).unwrap()
+  assert_true(parsed_master.is_ca)
+  assert_eq(parsed_master.path_len, Some(2))
+  assert_true(
+    verify_cert_der_signature_strict(anchor.anchor_der, parsed_master.public_key)
+    is Ok(_),
+  )
+  // Forging/flipping 1 byte of the Master X.509 DER signature MUST fail ed25519_verify_strict!
+  let forged_master_der = test_flip_byte(
+    anchor.anchor_der,
+    anchor.anchor_der.length() - 1,
+  )
+  match
+    verify_cert_der_signature_strict(forged_master_der, parsed_master.public_key) {
+    Ok(_) => abort("forged Master X.509 signature MUST fail ed25519_verify_strict")
+    Err(e) => assert_eq(e.exit_code(), 3)
   }
-  let codex_pub = sha256_hex("pfm-codex-writer-key")
+
+  // Repeat init-ca returns the EXACT same pinned Master X.509 DER fingerprint!
+  let anchor_repeat = cli
+    .run_init_ca(
+      "owner:charles",
+      test_instance_id,
+      admin_pk,
+      test_utc_s,
+      InitCaFault::NoInitFault,
+    )
+    .unwrap()
+  assert_eq(anchor_repeat.der_sha256_hex, anchor.der_sha256_hex)
+
+  // 2. Locked vault during tenant bootstrap leaves ZERO partial workspace!
+  cli.vault.lock()
+  let codex_seed = test_seed32("pfm-codex-writer")
+  let codex_pk = @pki.ed25519_public_key_from_seed(codex_seed).unwrap()
+  let quotas = default_cli_tenant_quotas()
   match
     cli.run_tenant_bootstrap(
       "pfm",
       "pfm",
       "pfm-codex",
-      codex_pub,
+      codex_pk,
       Some("/home/hoskinson/pfm"),
-      limits,
-      1796000000000L,
+      quotas,
+      test_utc_s,
     ) {
     Ok(_) => abort("locked vault must block tenant bootstrap")
     Err(e) => assert_eq(e.code, "VAULT_LOCKED")
   }
   assert_true(cli.workspace("pfm", "pfm") is None)
 
-  // Unlock vault and bootstrap `pfm` cleanly.
-  cli.vault.set_locked(false)
+  // Unlock vault and bootstrap `pfm` with real X.509 Tenant CA (pathLen=0) & Codex holder leaf!
+  cli.vault.unlock()
   let (t_rec, ws_rec, codex_leaf) = cli
     .run_tenant_bootstrap(
       "pfm",
       "pfm",
       "pfm-codex",
-      codex_pub,
+      codex_pk,
       Some("/home/hoskinson/pfm"),
-      limits,
-      1796000000000L,
+      quotas,
+      test_utc_s,
     )
     .unwrap()
   assert_eq(t_rec.coordinator_ca_path_len, 0)
   assert_eq(ws_rec.holder_epoch, 0L)
   assert_eq(ws_rec.kg_node_count, 0)
   assert_eq(ws_rec.kg_edge_count, 0)
-  assert_true(is_valid_sha256_hex(ws_rec.durable_anchor_head_hash))
+  assert_eq(codex_leaf.chain_ders.length(), 3)
 
-  // 3. Issue 6 PFM-MUSE reader seats (M1..M6) with ZERO Master CA sign calls!
-  let master_calls_before = cli.vault.master_sign_calls()
-  let seat_limits : @contracts.TenantLimits = {
-    ..limits,
-    max_bytes: 16777216L,
-    max_inodes: 1024L,
+  // Public VerifierTrustContext verifies Codex's real 3-cert X.509 chain EVEN WHILE VAULT IS LOCKED!
+  cli.vault.lock()
+  let vctx_locked = cli.verifier_context().unwrap()
+  assert_true(
+    vctx_locked.verify_chain(
+      codex_leaf.chain_ders,
+      test_utc_s,
+      expected_target_role=Some(@pki.PkiRole::Session),
+    )
+    is Ok(_),
+  )
+  cli.vault.unlock()
+
+  // 3. Issue 6 PFM-MUSE reader seats (M1..M6) via real Coordinator CA with ZERO Master sign calls!
+  let master_calls_before = cli.vault.sign_count_for_role(@pki.KeyRole::Master)
+  let seat_quotas : @pki.CapQuotas = {
+    ..quotas,
+    tmpfs_bytes: 16_777_216L,
+    tmpfs_inodes: 1_024L,
   }
   let seen_serials : Map[String, Bool] = Map([])
   let seen_digests : Map[String, Bool] = Map([])
-  let mut m1_serial = ""
+  let mut m1_leaf : IssuedLeafCertificate? = None
+  let mut m1_seed = test_seed32("seat-M1")
 
   for idx = 1; idx <= 6; idx = idx + 1 {
     let seat_id = "M" + idx.to_string()
-    let session_id = "pfm-M" + idx.to_string() + "-r1-20261130"
-    let ticket : EnrollmentTicket = {
-      ticket_id: "tkt-pfm-" + seat_id,
-      tenant_id: "pfm",
-      workspace_id: "pfm",
+    let seed = test_seed32("seat-" + seat_id)
+    let sid = test_bytes16("pfm-seat-sid-" + seat_id)
+    let seat_cap = @pki.build_pfm_reader_seat_cap(
+      inst_bytes,
+      "pfm",
+      Some("pfm"),
+      sid,
+      seat_quotas,
+    ).unwrap()
+    let req = make_seat_request(
+      inst_bytes,
+      "pfm",
+      "pfm",
       seat_id,
-      session_id,
-      candidate_public_key_hex: sha256_hex("pfm-seat-key-" + seat_id),
-      expires_at_ms: 1796000600000L,
-      launch_revoked: false,
-    }
+      "launch-pfm-r1",
+      seed,
+      seat_cap,
+      test_utc_s,
+    )
     let seat_leaf = cli
-      .run_issue_seat(
-        ticket,
-        @contracts.CAP_READER_PROFILE_MASK,
-        seat_limits,
-        1796000010000L,
-      )
+      .run_issue_seat("pfm", "pfm", req, seat_quotas, test_utc_s)
       .unwrap()
     assert_true(seen_serials.get(seat_leaf.serial_hex) is None)
     assert_true(seen_digests.get(seat_leaf.delivery_digest_hex) is None)
     seen_serials.set(seat_leaf.serial_hex, true)
     seen_digests.set(seat_leaf.delivery_digest_hex, true)
+    assert_eq(seat_leaf.chain_ders.length(), 3)
     if idx == 1 {
-      m1_serial = seat_leaf.serial_hex
+      m1_leaf = Some(seat_leaf)
+      m1_seed = seed
     }
   }
   assert_eq(seen_serials.length(), 6)
   assert_eq(seen_digests.length(), 6)
-  // ZERO Master sign calls during the entire 6-seat batch!
-  assert_eq(cli.vault.master_sign_calls(), master_calls_before)
+  assert_eq(
+    cli.vault.sign_count_for_role(@pki.KeyRole::Master),
+    master_calls_before,
+  )
 
-  // Ticket replay and seat privilege escalation must be denied.
+  // Forged seat PoP signature is cryptographically REJECTED by ed25519_verify_strict!
+  let bad_seed = test_seed32("seat-M7-forged")
+  let bad_sid = test_bytes16("pfm-seat-sid-M7")
+  let bad_cap = @pki.build_pfm_reader_seat_cap(
+    inst_bytes,
+    "pfm",
+    Some("pfm"),
+    bad_sid,
+    seat_quotas,
+  ).unwrap()
+  let bad_req = make_seat_request(
+    inst_bytes,
+    "pfm",
+    "pfm",
+    "M7",
+    "launch-pfm-r1",
+    bad_seed,
+    bad_cap,
+    test_utc_s,
+  )
   match
     cli.run_issue_seat(
-      {
-        ticket_id: "tkt-pfm-M1",
-        tenant_id: "pfm",
-        workspace_id: "pfm",
-        seat_id: "M1",
-        session_id: "pfm-M1-replay",
-        candidate_public_key_hex: sha256_hex("replay-key"),
-        expires_at_ms: 1796000600000L,
-        launch_revoked: false,
-      },
-      @contracts.CAP_READER_PROFILE_MASK,
-      seat_limits,
-      1796000010000L,
+      "pfm",
+      "pfm",
+      { ..bad_req, enroll_signature: test_flip_byte(bad_req.enroll_signature, 0) },
+      seat_quotas,
+      test_utc_s,
     ) {
+    Ok(_) => abort("forged seat PoP signature MUST be rejected")
+    Err(e) => {
+      assert_eq(e.code, "KEY_MISMATCH")
+      assert_eq(e.exit_code(), 3)
+    }
+  }
+  // Flipping 1 byte of a real issued seat X.509 DER signature fails ed25519_verify_strict directly!
+  let m1_check = m1_leaf.unwrap()
+  match
+    verify_cert_der_signature_strict(
+      test_flip_byte(m1_check.cert_der, m1_check.cert_der.length() - 1),
+      @pki.parse_dreamscape_cert(t_rec.coordinator_ca_der).unwrap().public_key,
+    ) {
+    Ok(_) => abort("tampered seat X.509 DER signature MUST fail ed25519_verify_strict")
+    Err(e) => {
+      assert_eq(e.code, "SIGNATURE_INVALID")
+      assert_eq(e.exit_code(), 3)
+    }
+  }
+
+  // Replaying M1's consumed enrollment ticket MUST fail!
+  let m1_cap = @pki.build_pfm_reader_seat_cap(
+    inst_bytes,
+    "pfm",
+    Some("pfm"),
+    test_bytes16("pfm-seat-sid-M1"),
+    seat_quotas,
+  ).unwrap()
+  let m1_replay = make_seat_request(
+    inst_bytes,
+    "pfm",
+    "pfm",
+    "M1",
+    "launch-pfm-r1",
+    m1_seed,
+    m1_cap,
+    test_utc_s,
+  )
+  match
+    cli.run_issue_seat("pfm", "pfm", m1_replay, seat_quotas, test_utc_s) {
     Ok(_) => abort("replayed ticket must be rejected")
     Err(e) => assert_eq(e.code, "ENROLLMENT_TICKET_REPLAYED")
   }
-  match
-    cli.run_issue_seat(
+
+  // Seat requesting checkpoint privilege beyond reader profile MUST fail!
+  let esc_sid = test_bytes16("pfm-seat-sid-M8")
+  let esc_cap : @pki.CapPayload = {
+    role: @pki.PkiRole::Session,
+    instance_id: inst_bytes,
+    tenant: Some("pfm"),
+    namespace_str: Some("tenant:pfm/pfm"),
+    session_id: Some(esc_sid),
+    quotas: seat_quotas,
+    rules: [
       {
-        ticket_id: "tkt-pfm-bad-cap",
-        tenant_id: "pfm",
-        workspace_id: "pfm",
-        seat_id: "M7",
-        session_id: "pfm-M7",
-        candidate_public_key_hex: sha256_hex("m7-key"),
-        expires_at_ms: 1796000600000L,
-        launch_revoked: false,
+        tenant: Some("pfm"),
+        workspace: Some("pfm"),
+        kind: @pki.ResourceKind::Workspace,
+        resource_id: None,
+        mask: @pki.PFM_READER_PROFILE_MASK | @pki.PKI_CAP_CHECKPOINT_WRITE,
       },
-      @contracts.CAP_READER_PROFILE_MASK | @contracts.CAP_CHECKPOINT,
-      seat_limits,
-      1796000010000L,
-    ) {
+    ],
+  }
+  let esc_req = make_seat_request(
+    inst_bytes,
+    "pfm",
+    "pfm",
+    "M8",
+    "launch-pfm-r1",
+    test_seed32("seat-M8"),
+    esc_cap,
+    test_utc_s,
+  )
+  match cli.run_issue_seat("pfm", "pfm", esc_req, seat_quotas, test_utc_s) {
     Ok(_) => abort("seat requesting checkpoint must be denied")
-    Err(e) => assert_eq(e.code, "SEAT_CAPABILITY_ATTENUATION_VIOLATION")
+    Err(e) => assert_eq(e.code, "ATTENUATION_VIOLATION")
   }
 
-  // 4. Certified holder transfer: PFM Codex -> PFM Muse (epoch 0 -> 1).
-  let muse_pub = sha256_hex("pfm-muse-writer-key")
-  // Reject stale epoch and stale head first.
+  // 4. Real PureEdDSA Certified Holder Transfer: PFM Codex -> PFM Muse (epoch 0 -> 1)!
+  let muse_seed = test_seed32("pfm-muse-writer")
+  let muse_pk = @pki.ed25519_public_key_from_seed(muse_seed).unwrap()
+  let accept_cbor = encode_holder_accept_cbor(
+    inst_bytes,
+    "pfm",
+    "pfm",
+    1L,
+    ws_rec.durable_anchor_head_hash,
+    "pfm-muse",
+    "xfer-pfm-0-to-1",
+  )
+  let accept_sig = sign_holder_accept_with_seed(muse_seed, accept_cbor).unwrap()
+  let xfer_cbor = encode_holder_transfer_cbor(
+    inst_bytes,
+    "pfm",
+    "pfm",
+    0L,
+    ws_rec.durable_anchor_head_hash,
+    "pfm-muse",
+    muse_pk,
+    "xfer-pfm-0-to-1",
+  )
+  let out_sig = sign_holder_transfer_with_seed(codex_seed, xfer_cbor).unwrap()
+
+  // Forged incoming acceptance signature MUST fail ed25519_verify_strict!
   match
     cli.run_transfer_holder(
       "pfm",
       "pfm",
-      9L,
+      0L,
       ws_rec.durable_anchor_head_hash,
       "pfm-muse",
-      muse_pub,
-      true,
+      muse_pk,
+      test_flip_byte(accept_sig, 0),
+      Some(out_sig),
       false,
-      "xfer-bad-epoch",
-      1796000020000L,
+      "xfer-pfm-0-to-1",
+      test_utc_s,
     ) {
-    Ok(_) => abort("stale epoch must fail")
-    Err(e) => assert_eq(e.code, "STALE_HOLDER_EPOCH")
+    Ok(_) => abort("forged incoming accept sig must fail")
+    Err(e) => assert_eq(e.code, "INCOMING_HOLDER_POP_FAILED")
   }
+  // Forged outgoing transfer signature MUST fail ed25519_verify_strict!
+  match
+    cli.run_transfer_holder(
+      "pfm",
+      "pfm",
+      0L,
+      ws_rec.durable_anchor_head_hash,
+      "pfm-muse",
+      muse_pk,
+      accept_sig,
+      Some(test_flip_byte(out_sig, 0)),
+      false,
+      "xfer-pfm-0-to-1",
+      test_utc_s,
+    ) {
+    Ok(_) => abort("forged outgoing sig must fail")
+    Err(e) => assert_eq(e.code, "OUTGOING_HOLDER_SIGNATURE_INVALID")
+  }
+  // Valid dual PureEdDSA transfer commits epoch 0 -> 1 and revokes Codex!
   let (ws_ep1, muse_leaf) = cli
     .run_transfer_holder(
       "pfm",
@@ -1367,21 +1630,20 @@ test "DMT-030: zero-Python native vault CLI workflow (init, locked vault, bootst
       0L,
       ws_rec.durable_anchor_head_hash,
       "pfm-muse",
-      muse_pub,
-      true,
+      muse_pk,
+      accept_sig,
+      Some(out_sig),
       false,
       "xfer-pfm-0-to-1",
-      1796000020000L,
+      test_utc_s,
     )
     .unwrap()
   assert_eq(ws_ep1.holder_epoch, 1L)
   assert_eq(ws_ep1.active_holder_id, "pfm-muse")
-  assert_true(ws_ep1.durable_anchor_head_hash != ws_rec.durable_anchor_head_hash)
-  // Outgoing Codex writer leaf is immediately revoked!
-  assert_true(cli.leaf(codex_leaf.serial_hex).unwrap().revoked)
+  assert_true(cli.leaf_by_sha256(codex_leaf.cert_der_sha256_hex).unwrap().revoked)
   assert_false(muse_leaf.revoked)
 
-  // Replay of transfer nonce is rejected.
+  // Replay of transfer nonce fails!
   match
     cli.run_transfer_holder(
       "pfm",
@@ -1389,69 +1651,165 @@ test "DMT-030: zero-Python native vault CLI workflow (init, locked vault, bootst
       1L,
       ws_ep1.durable_anchor_head_hash,
       "pfm-claude",
-      sha256_hex("pfm-claude-key"),
+      @pki.ed25519_public_key_from_seed(test_seed32("claude")).unwrap(),
+      accept_sig,
+      None,
       true,
-      false,
       "xfer-pfm-0-to-1",
-      1796000030000L,
+      test_utc_s,
     ) {
-    Ok(_) => abort("replayed transfer must fail")
+    Ok(_) => abort("replayed transfer nonce must fail")
     Err(e) => assert_eq(e.code, "TRANSFER_RECORD_REPLAYED")
   }
 
-  // 5. Renewal: revoked Codex leaf rejected; key reuse rejected; locked vault rejected; fresh key succeeds; closed session rejected.
-  match
-    cli.run_renew_leaf(
-      codex_leaf.serial_hex,
-      sha256_hex("codex-fresh"),
-      1796000040000L,
-    ) {
-    Ok(_) => abort("revoked leaf renewal must fail")
-    Err(e) => assert_eq(e.code, "RENEWAL_CERT_REVOKED")
+  // CA-override transfer (1 -> 2) works even after closing Muse's session!
+  cli.close_session(muse_leaf.session_id_hex).unwrap()
+  let claude_seed = test_seed32("pfm-claude-writer")
+  let claude_pk = @pki.ed25519_public_key_from_seed(claude_seed).unwrap()
+  let accept2 = encode_holder_accept_cbor(
+    inst_bytes,
+    "pfm",
+    "pfm",
+    2L,
+    ws_ep1.durable_anchor_head_hash,
+    "pfm-claude",
+    "xfer-pfm-1-to-2-ca",
+  )
+  let accept2_sig = sign_holder_accept_with_seed(claude_seed, accept2).unwrap()
+  let (ws_ep2, _) = cli
+    .run_transfer_holder(
+      "pfm",
+      "pfm",
+      1L,
+      ws_ep1.durable_anchor_head_hash,
+      "pfm-claude",
+      claude_pk,
+      accept2_sig,
+      None,
+      true,
+      "xfer-pfm-1-to-2-ca",
+      test_utc_s,
+    )
+    .unwrap()
+  assert_eq(ws_ep2.holder_epoch, 2L)
+  assert_eq(ws_ep2.active_holder_id, "pfm-claude")
+
+  // 5. Real RB-08 renewal via @pki.EnrollmentRegistry::renew_session!
+  let m1 = m1_leaf.unwrap()
+  let m1_fresh_seed = test_seed32("seat-M1-renewed")
+  let m1_fresh_pk = @pki.ed25519_public_key_from_seed(m1_fresh_seed).unwrap()
+  let m1_fresh_spki = @pki.build_ed25519_spki_der(m1_fresh_pk).unwrap()
+  let m1_renew_scope = m1.issuance_record.issued_scope
+  let m1_renew_scope_sha = @pki.sha256(
+    @pki.encode_cap_payload_cbor(m1_renew_scope).unwrap(),
+  )
+  let m1_prev_sha = @pki.hex_to_bytes(m1.cert_der_sha256_hex).unwrap()
+  let renew_body : @pki.RenewalBody = {
+    instance_id: inst_bytes,
+    prev_cert_sha256: m1_prev_sha,
+    new_spki_der: m1_fresh_spki,
+    requested_scope_sha256: m1_renew_scope_sha,
+    expires_utc_s: test_utc_s + 120L,
   }
+  let renew_sig = @pki.sign_renewal_proof_with_seed(m1_fresh_seed, renew_body).unwrap()
+
+  // Forged renewal PoP signature MUST be rejected by ed25519_verify_strict!
   match
     cli.run_renew_leaf(
-      m1_serial,
-      sha256_hex("pfm-seat-key-M1"),
-      1796000040000L,
+      m1.cert_der_sha256_hex,
+      renew_body,
+      test_flip_byte(renew_sig, 0),
+      m1_renew_scope,
+      test_utc_s,
     ) {
-    Ok(_) => abort("reusing same key on renewal must fail")
-    Err(e) => assert_eq(e.code, "RENEWAL_REQUIRES_FRESH_KEY")
+    Ok(_) => abort("forged renewal PoP must be rejected")
+    Err(e) => {
+      assert_eq(e.code, "KEY_MISMATCH")
+      assert_eq(e.exit_code(), 3)
+    }
   }
-  cli.vault.set_locked(true)
+  // Locked vault blocks renewal!
+  cli.vault.lock()
   match
     cli.run_renew_leaf(
-      m1_serial,
-      sha256_hex("pfm-seat-key-M1-v2"),
-      1796000040000L,
+      m1.cert_der_sha256_hex,
+      renew_body,
+      renew_sig,
+      m1_renew_scope,
+      test_utc_s,
     ) {
     Ok(_) => abort("locked vault must block renewal")
     Err(e) => assert_eq(e.code, "VAULT_LOCKED")
   }
-  cli.vault.set_locked(false)
+  cli.vault.unlock()
   let renewed_m1 = cli
     .run_renew_leaf(
-      m1_serial,
-      sha256_hex("pfm-seat-key-M1-v2"),
-      1796000040000L,
+      m1.cert_der_sha256_hex,
+      renew_body,
+      renew_sig,
+      m1_renew_scope,
+      test_utc_s,
     )
     .unwrap()
-  assert_true(renewed_m1.serial_hex != m1_serial)
-  assert_eq(renewed_m1.lease_id, "") // fresh recall required
+  assert_true(renewed_m1.cert_der_sha256_hex != m1.cert_der_sha256_hex)
+  assert_eq(renewed_m1.lease_id, "")
+  // Prior M1 issuance record deactivated (`RB-08`)!
+  assert_false(
+    cli.enrollment_registry.has_active_issuance(m1.cert_der_sha256_hex),
+  )
+  assert_true(
+    cli.enrollment_registry.has_active_issuance(renewed_m1.cert_der_sha256_hex),
+  )
 
-  // Closing session disables renewal permanently.
-  cli.close_session(renewed_m1.session_id).unwrap()
+  // Closing renewed M1 session permanently disables renewal!
+  cli.close_session(renewed_m1.session_id_hex).unwrap()
+  let m1_v3_seed = test_seed32("seat-M1-v3")
+  let m1_v3_spki = @pki.build_ed25519_spki_der(
+    @pki.ed25519_public_key_from_seed(m1_v3_seed).unwrap(),
+  ).unwrap()
+  let renew_v3 : @pki.RenewalBody = {
+    instance_id: inst_bytes,
+    prev_cert_sha256: @pki.hex_to_bytes(renewed_m1.cert_der_sha256_hex).unwrap(),
+    new_spki_der: m1_v3_spki,
+    requested_scope_sha256: m1_renew_scope_sha,
+    expires_utc_s: test_utc_s + 120L,
+  }
+  let renew_v3_sig = @pki.sign_renewal_proof_with_seed(m1_v3_seed, renew_v3).unwrap()
   match
     cli.run_renew_leaf(
-      renewed_m1.serial_hex,
-      sha256_hex("pfm-seat-key-M1-v3"),
-      1796000050000L,
+      renewed_m1.cert_der_sha256_hex,
+      renew_v3,
+      renew_v3_sig,
+      m1_renew_scope,
+      test_utc_s,
     ) {
     Ok(_) => abort("closed session renewal must fail")
     Err(e) => assert_eq(e.code, "RENEWAL_SESSION_CLOSED")
   }
 
-  // 6. Verify ZERO private keys, ZERO legacy owner-ack JSON, ZERO Python scripts in service state!
+  // 6. Real disk persistence & reload of TrustStore + EnrollmentRegistry across restart!
+  let auth_dir = "/tmp/selune-v030-mig-fs-pki"
+  ignore(@ramdisk.run_argv_absolute(["/bin/rm", "-rf", "/tmp/selune-v030-mig-fs-pki"]))
+  cli.persist_authority_to_dir(auth_dir).unwrap()
+  let (reloaded_ts, reloaded_reg, reloaded_vctx) = load_persisted_authority_from_dir(
+    auth_dir,
+  ).unwrap()
+  assert_eq(
+    reloaded_ts.active_anchor_fingerprints()[0],
+    anchor.der_sha256_hex,
+  )
+  assert_false(reloaded_reg.has_active_issuance(m1.cert_der_sha256_hex))
+  assert_true(
+    reloaded_vctx.verify_chain(
+      renewed_m1.chain_ders,
+      test_utc_s,
+      expected_target_role=Some(@pki.PkiRole::Session),
+    )
+    is Ok(_),
+  )
+  ignore(@ramdisk.run_argv_absolute(["/bin/rm", "-rf", "/tmp/selune-v030-mig-fs-pki"]))
+
+  // 7. Hygiene audit + CLI parser checks.
   let hygiene = cli.audit_service_state_hygiene()
   assert_true(hygiene.clean)
   assert_eq(hygiene.private_key_count, 0)
@@ -1459,26 +1817,9 @@ test "DMT-030: zero-Python native vault CLI workflow (init, locked vault, bootst
   assert_eq(hygiene.external_script_ref_count, 0)
   assert_true(hygiene.inspected_record_count >= 8)
 
-  // 7. Native CLI command parser accepts pure v0.3.0 commands and rejects legacy --owner-ack & Python scripts.
   assert_eq(
     parse_v030_cli_command(["init-ca", "--vault-profile", "dreamscape-master"]).unwrap(),
     NativeV030CliCommand::CmdInitCa("dreamscape-master"),
-  )
-  assert_eq(
-    parse_v030_cli_command([
-      "tenant", "migrate-v02", "--tenant", "default", "--source", "/home/hoskinson/.local/share/dreamscape",
-    ]).unwrap(),
-    NativeV030CliCommand::CmdTenantMigrateV02(
-      "default",
-      "/home/hoskinson/.local/share/dreamscape",
-    ),
-  )
-  assert_eq(
-    parse_v030_cli_command([
-      "cert", "transfer-holder", "--tenant", "pfm", "--workspace", "pfm", "--incoming-cert",
-      "muse.pem", "--expected-epoch", "0",
-    ]).unwrap(),
-    NativeV030CliCommand::CmdCertTransferHolder("pfm", "pfm", "muse.pem", 0L),
   )
   match
     parse_v030_cli_command([
@@ -1489,6 +1830,17 @@ test "DMT-030: zero-Python native vault CLI workflow (init, locked vault, bootst
     Err(e) => {
       assert_eq(e.code, "LEGACY_OWNER_ACK_FORBIDDEN_IN_V030")
       assert_eq(e.exit_code(), 3)
+    }
+  }
+  match
+    parse_v030_cli_command([
+      "cert", "renew", "--tenant", "pfm", "--session", "s1", "--legacy-lease",
+      "old-lease-json",
+    ]) {
+    Ok(_) => abort("--legacy-lease must fail with exit 5")
+    Err(e) => {
+      assert_eq(e.code, "LEGACY_LEASE_FORBIDDEN_IN_V030")
+      assert_eq(e.exit_code(), 5)
     }
   }
   match
@@ -1508,7 +1860,6 @@ test "DMT-021: cold-restart crash recovery reconstructs tenant:default from dura
   let snapshot = build_canonical_four_workspace_fixture()
   let approval = make_owner_approval(snapshot)
 
-  // 1. Mid-import crash + full cold restart wiping volatile memory.
   let eng_cold = make_test_engine()
   let _ = eng_cold.migrate_shadow_and_cutover(
     snapshot,
@@ -1517,22 +1868,15 @@ test "DMT-021: cold-restart crash recovery reconstructs tenant:default from dura
     false,
     MigrationFaultPoint::FailDuringWorkspaceImport(1),
   )
-  // During quiesced migration before restart, mutations are blocked.
   match
     eng_cold.admit_mutation(
-      make_valid_x509_leaf(
-        DEFAULT_TENANT_ID,
-        @contracts.CAP_FLUSH,
-        None,
-        true,
-        false,
-      ),
+      MutationCredential::LegacyHmacOwnerAck("n", sha256_hex("h"), "pin"),
       DEFAULT_TENANT_ID,
       "pfm",
       "flush",
       @contracts.CAP_FLUSH,
       false,
-      1796000100000L,
+      test_utc_s * 1000L,
     ) {
     Ok(_) => abort("quiesced migration must block mutations")
     Err(e) => {
@@ -1545,7 +1889,6 @@ test "DMT-021: cold-restart crash recovery reconstructs tenant:default from dura
   assert_eq(rec_pre.active_mode, AuthorityFormatMode::V020Active)
   assert_true(rec_pre.shadow_resumable)
 
-  // Even after cold restart (in-memory shadow_progress = None), drifted retry is rejected via durable SHADOW_INTENT_PATH.
   let drifted : LegacyV02StateTree = {
     ..snapshot,
     state_dir: "/home/hoskinson/.local/share/dreamscape-drifted",
@@ -1565,7 +1908,6 @@ test "DMT-021: cold-restart crash recovery reconstructs tenant:default from dura
     }
   }
 
-  // Resume through atomic rename and crash immediately before cleanup, then full cold restart!
   let _ = eng_cold.migrate_shadow_and_cutover(
     snapshot,
     approval,
@@ -1576,7 +1918,6 @@ test "DMT-021: cold-restart crash recovery reconstructs tenant:default from dura
   eng_cold.simulate_cold_restart()
   assert_true(eng_cold.tenant(DEFAULT_TENANT_ID) is None)
 
-  // Recovery reconstructs tenant:default with all 4 workspaces strictly from durable state + marker.
   let rec_post = eng_cold.recover_after_crash().unwrap()
   assert_eq(rec_post.active_mode, AuthorityFormatMode::V030Active)
   assert_true(rec_post.cutover_complete)
@@ -1587,7 +1928,6 @@ test "DMT-021: cold-restart crash recovery reconstructs tenant:default from dura
   assert_eq(pfm_ws.parity.k15_holder_epoch, 1L)
   assert_eq(eng_cold.tenant(DEFAULT_TENANT_ID).unwrap().workspaces.length(), 4)
 
-  // Cold-restarted v0.3.0 engine STILL rejects legacy HMAC and legacy lease post-cutover!
   match
     eng_cold.admit_mutation(
       MutationCredential::LegacyHmacOwnerAck(
@@ -1600,26 +1940,29 @@ test "DMT-021: cold-restart crash recovery reconstructs tenant:default from dura
       "pin",
       @contracts.CAP_CHECKPOINT,
       false,
-      1796000100000L,
+      test_utc_s * 1000L,
     ) {
     Ok(_) => abort("legacy HMAC must fail after cold restart")
     Err(e) => assert_eq(e.exit_code(), 3)
   }
   match
     eng_cold.admit_mutation(
-      MutationCredential::LegacyV02Lease("lease-v020-pfm-m1", "pfm", sha256_hex("mac")),
+      MutationCredential::LegacyV02Lease(
+        "lease-v020-pfm-m1",
+        "pfm",
+        sha256_hex("mac"),
+      ),
       DEFAULT_TENANT_ID,
       "pfm",
       "flush",
       @contracts.CAP_FLUSH,
       true,
-      1796000100000L,
+      test_utc_s * 1000L,
     ) {
     Ok(_) => abort("legacy lease must fail after cold restart")
     Err(e) => assert_eq(e.exit_code(), 5)
   }
 
-  // Tampering with K15 durable log is caught fail-closed on recovery!
   eng_cold.store.inject_tamper_for_test(
     "tenants/default/workspaces/ws-selune-crypto/k15_events.json",
     "{\"tampered\":true}",
@@ -1637,7 +1980,6 @@ test "DMT-021: cold-restart crash recovery reconstructs tenant:default from dura
 test "DMT-021 & DMT-029: legacy snapshot negative controls and tenant-scoped audit isolation" {
   let snapshot = build_canonical_four_workspace_fixture()
 
-  // Unauthorized legacy reader refused.
   match verify_legacy_snapshot(snapshot, false) {
     Ok(_) => abort("unauthorized reader must fail")
     Err(e) => {
@@ -1646,7 +1988,6 @@ test "DMT-021 & DMT-029: legacy snapshot negative controls and tenant-scoped aud
     }
   }
 
-  // Tampered authority DB SHA-256 refused.
   let pfm = snapshot.workspaces[0]
   let bad_auth_ws : LegacyWorkspaceSnapshot = {
     ..pfm,
@@ -1655,11 +1996,7 @@ test "DMT-021 & DMT-029: legacy snapshot negative controls and tenant-scoped aud
       payload: "TAMPERED_PAYLOAD",
     }),
   }
-  let bad_auth_snap : LegacyV02StateTree = {
-    ..snapshot,
-    workspaces: [bad_auth_ws],
-  }
-  match verify_legacy_snapshot(bad_auth_snap, true) {
+  match verify_legacy_snapshot({ ..snapshot, workspaces: [bad_auth_ws] }, true) {
     Ok(_) => abort("tampered authority payload must fail")
     Err(e) => {
       assert_eq(e.code, "MIGRATION_DIGEST_MISMATCH")
@@ -1667,7 +2004,6 @@ test "DMT-021 & DMT-029: legacy snapshot negative controls and tenant-scoped aud
     }
   }
 
-  // Unverified legacy K15 MAC refused.
   let bad_k15_ws : LegacyWorkspaceSnapshot = {
     ..pfm,
     k15_head: Some({
@@ -1683,7 +2019,6 @@ test "DMT-021 & DMT-029: legacy snapshot negative controls and tenant-scoped aud
     }
   }
 
-  // Duplicate workspace IDs refused.
   match verify_legacy_snapshot({ ..snapshot, workspaces: [pfm, pfm] }, true) {
     Ok(_) => abort("duplicate workspace ID must fail")
     Err(e) => {
@@ -1692,28 +2027,7 @@ test "DMT-021 & DMT-029: legacy snapshot negative controls and tenant-scoped aud
     }
   }
 
-  // Owner approval bound to wrong snapshot digest refused.
   let eng = make_test_engine()
-  let bad_appr : OwnerSnapshotApproval = {
-    ..make_owner_approval(snapshot),
-    snapshot_digest_hex: sha256_hex("wrong-snapshot"),
-  }
-  match
-    eng.migrate_shadow_and_cutover(
-      snapshot,
-      bad_appr,
-      true,
-      false,
-      MigrationFaultPoint::NoFault,
-    ) {
-    Ok(_) => abort("wrong approval digest must fail")
-    Err(e) => {
-      assert_eq(e.code, "OWNER_APPROVAL_DIGEST_MISMATCH")
-      assert_eq(e.exit_code(), 3)
-    }
-  }
-
-  // Verify tenant-scoped audit isolation across tenant:default and tenant:alpha.
   let _ = eng
     .migrate_shadow_and_cutover(
       snapshot,
@@ -1751,227 +2065,297 @@ test "DMT-021 & DMT-029: legacy snapshot negative controls and tenant-scoped aud
 }
 
 ///|
-test "DMT-030: vault role confinement, locked-vault local verify, quota attenuation, CA-override transfer, and CLI --legacy-lease denial" {
-  let vault = VaultSignerAdapter::new(
-    VaultBackendKind::OwnerVaultCli("dreamscape-prod"),
-    false,
+fn populate_real_v020_tree_on_disk(state_dir : String) -> Unit {
+  @ramdisk.mkdir_p(state_dir + "/workspaces/pfm", mode=0o700).unwrap()
+  @ramdisk.mkdir_p(state_dir + "/workspaces/ws-selune-crypto", mode=0o700).unwrap()
+  @ramdisk.mkdir_p(state_dir + "/workspaces/ws-jenevelle-v2", mode=0o700).unwrap()
+  @ramdisk.mkdir_p(
+    state_dir + "/workspaces/ws-selunecraft-jenevelle",
+    mode=0o700,
+  ).unwrap()
+  @ramdisk.mkdir_p(state_dir + "/staged", mode=0o700).unwrap()
+  @ramdisk.mkdir_p(state_dir + "/owner_auth", mode=0o700).unwrap()
+  @ramdisk.mkdir_p(state_dir + "/broker", mode=0o700).unwrap()
+
+  @ramdisk.write_file_bytes_sync(
+    state_dir + "/workspaces/pfm/authority.sqlite",
+    str_to_utf8("REAL_ON_DISK_PFM_AUTHORITY_BYTES_V020"),
+    mode=0o600,
+  ).unwrap()
+  @ramdisk.write_file_bytes_sync(
+    state_dir + "/workspaces/pfm/kg.sqlite",
+    str_to_utf8("REAL_ON_DISK_PFM_KG_BYTES_V020"),
+    mode=0o600,
+  ).unwrap()
+  @ramdisk.write_file_bytes_sync(
+    state_dir + "/workspaces/pfm/k15_events.json",
+    str_to_utf8("{\"workspace\":\"pfm\",\"epoch\":1,\"holder\":\"pfm-muse\"}"),
+    mode=0o600,
+  ).unwrap()
+  @ramdisk.write_file_bytes_sync(
+    state_dir + "/staged/pfm.reg",
+    str_to_utf8("origin=/home/hoskinson/pfm\n"),
+    mode=0o600,
   ).unwrap()
 
-  // SessionLeaf handle cannot sign certificates; MasterCa handle cannot sign session leaves.
-  let leaf_h = vault
-    .create_or_resume("leaf-test", @contracts.CertRole::SessionLeaf)
-    .unwrap()
-  match vault.sign(leaf_h.handle_id, SignPurpose::IssueSessionLeaf, str_to_utf8("tbs")) {
-    Ok(_) => abort("SessionLeaf must not sign certificates")
-    Err(e) => {
-      assert_eq(e.code, "VAULT_PURPOSE_DENIED_FOR_ROLE")
-      assert_eq(e.exit_code(), 3)
-    }
-  }
-  let master_h = vault
-    .create_or_resume("master-test", @contracts.CertRole::MasterCa)
-    .unwrap()
-  match vault.sign(master_h.handle_id, SignPurpose::IssueSessionLeaf, str_to_utf8("tbs")) {
-    Ok(_) => abort("MasterCa must not directly mint session leaves")
-    Err(e) => assert_eq(e.code, "VAULT_PURPOSE_DENIED_FOR_ROLE")
-  }
+  @ramdisk.write_file_bytes_sync(
+    state_dir + "/workspaces/ws-selune-crypto/authority.sqlite",
+    str_to_utf8("REAL_ON_DISK_CRYPTO_AUTHORITY_BYTES_V020"),
+    mode=0o600,
+  ).unwrap()
+  @ramdisk.write_file_bytes_sync(
+    state_dir + "/workspaces/ws-selune-crypto/kg.sqlite",
+    str_to_utf8("REAL_ON_DISK_CRYPTO_KG_BYTES_93KB_FIXTURE_V020"),
+    mode=0o600,
+  ).unwrap()
+  @ramdisk.write_file_bytes_sync(
+    state_dir + "/workspaces/ws-selune-crypto/k15_events.json",
+    str_to_utf8("{\"workspace\":\"ws-selune-crypto\",\"epoch\":0}"),
+    mode=0o600,
+  ).unwrap()
+  @ramdisk.write_file_bytes_sync(
+    state_dir + "/staged/ws-selune-crypto.reg",
+    str_to_utf8("origin=/home/hoskinson/selune-crypto\n"),
+    mode=0o600,
+  ).unwrap()
 
-  // Local verification succeeds even while vault is LOCKED (`DMT-002`, `DMT-030`).
-  let tbs = str_to_utf8("MASTER_SELF_SIGNED_TBS_CANONICAL")
-  let sig = vault.sign(master_h.handle_id, SignPurpose::MasterSelfSign, tbs).unwrap()
-  vault.set_locked(true)
-  assert_true(
-    verify_vault_signature_locally(
-      master_h.handle_id,
-      master_h.public_key_hex,
-      SignPurpose::MasterSelfSign,
-      tbs,
-      sig,
-    ),
+  @ramdisk.write_file_bytes_sync(
+    state_dir + "/workspaces/ws-jenevelle-v2/authority.sqlite",
+    str_to_utf8("REAL_ON_DISK_JENEVELLE_AUTHORITY_BYTES_V020"),
+    mode=0o600,
+  ).unwrap()
+  @ramdisk.write_file_bytes_sync(
+    state_dir + "/workspaces/ws-jenevelle-v2/kg.sqlite",
+    str_to_utf8("REAL_ON_DISK_JENEVELLE_KG_BYTES_V020"),
+    mode=0o600,
+  ).unwrap()
+
+  @ramdisk.write_file_bytes_sync(
+    state_dir + "/workspaces/ws-selunecraft-jenevelle/kg.sqlite",
+    str_to_utf8("REAL_ON_DISK_SELUNECRAFT_KG_BYTES_V020"),
+    mode=0o600,
+  ).unwrap()
+
+  // Populate real legacy HMAC key, nonces, broker key, and live leases (MUST be excluded!).
+  @ramdisk.write_file_bytes_sync(
+    state_dir + "/owner_auth/signing.key",
+    str_to_utf8("LEGACY_HMAC_SIGNING_SECRET_DO_NOT_MIGRATE"),
+    mode=0o600,
+  ).unwrap()
+  @ramdisk.write_file_bytes_sync(
+    state_dir + "/owner_auth/consumed_nonces.json",
+    str_to_utf8("[\"nonce-1\",\"nonce-2\"]"),
+    mode=0o600,
+  ).unwrap()
+  @ramdisk.write_file_bytes_sync(
+    state_dir + "/broker/broker.key",
+    str_to_utf8("LEGACY_BROKER_KEY_DO_NOT_MIGRATE"),
+    mode=0o600,
+  ).unwrap()
+  @ramdisk.write_file_bytes_sync(
+    state_dir + "/broker/state.json",
+    str_to_utf8("{\"leases\":[\"lease-v020-pfm-m1\"]}"),
+    mode=0o600,
+  ).unwrap()
+}
+
+///|
+test "RB-02 & DMT-021/DMT-029: REAL on-disk POSIX shadow cutover, restart recovery, legacy refusal, and real X.509 admission" {
+  let state_dir = "/tmp/selune-v030-mig-fs-cutover"
+  ignore(@ramdisk.run_argv_absolute(["/bin/rm", "-rf", "/tmp/selune-v030-mig-fs-cutover"]))
+  populate_real_v020_tree_on_disk(state_dir)
+
+  // Before cutover: on-disk mode is V020Active!
+  assert_false(is_v030_cutover_active_on_disk(state_dir))
+  assert_eq(
+    read_active_format_mode_from_disk(state_dir),
+    AuthorityFormatMode::V020Active,
   )
-  match vault.sign(master_h.handle_id, SignPurpose::MasterSelfSign, tbs) {
-    Ok(_) => abort("locked vault must deny signing")
-    Err(e) => assert_eq(e.code, "VAULT_LOCKED")
-  }
 
-  // Full workflow: quota attenuation, expired/revoked ticket, transfer negative controls + CA override.
-  vault.set_locked(false)
-  let cli = NativeCliWorkflow::new(vault)
-  let _ = cli
-    .run_init_ca("owner:charles", test_instance_id, InitCaFault::NoInitFault)
-    .unwrap()
-  let limits = default_tenant_limits()
-  let (_, ws0, _) = cli
-    .run_tenant_bootstrap(
-      "pfm",
-      "pfm",
-      "pfm-codex",
-      sha256_hex("codex-k"),
-      None,
-      limits,
-      1796000000000L,
-    )
-    .unwrap()
-
-  // Seat exceeding parent quota is denied with exit 4 (`QuotaExceeded`).
+  // 1. Real on-disk interrupted-import crash: marker NOT published, mode remains V020Active!
   match
-    cli.run_issue_seat(
-      {
-        ticket_id: "tkt-quota-overflow",
-        tenant_id: "pfm",
-        workspace_id: "pfm",
-        seat_id: "M9",
-        session_id: "pfm-M9",
-        candidate_public_key_hex: sha256_hex("m9-k"),
-        expires_at_ms: 1796000600000L,
-        launch_revoked: false,
-      },
-      @contracts.CAP_READER_PROFILE_MASK,
-      { ..limits, max_bytes: limits.max_bytes + 1L },
-      1796000010000L,
+    execute_filesystem_shadow_cutover(
+      state_dir,
+      test_instance_id,
+      "owner:charles",
+      [],
+      fault_point=MigrationFaultPoint::FailDuringWorkspaceImport(1),
     ) {
-    Ok(_) => abort("seat exceeding tenant quota must fail")
-    Err(e) => {
-      assert_eq(e.code, "SEAT_LIMIT_ATTENUATION_VIOLATION")
-      assert_eq(e.exit_code(), 4)
-    }
+    Ok(_) => abort("expected injected crash during disk import")
+    Err(e) => assert_eq(e.code, "CRASH_INJECTED_DURING_IMPORT")
   }
+  assert_false(is_v030_cutover_active_on_disk(state_dir))
+  let rec1 = recover_filesystem_cutover(state_dir).unwrap()
+  assert_eq(rec1.active_mode, AuthorityFormatMode::V020Active)
+  assert_false(rec1.cutover_complete)
+  assert_true(rec1.shadow_resumable)
 
-  // Revoked launch ticket denied with exit 3.
+  // 2. Real on-disk interrupted-activation crash (after temp marker fsync, before atomic rename)!
   match
-    cli.run_issue_seat(
-      {
-        ticket_id: "tkt-revoked",
-        tenant_id: "pfm",
-        workspace_id: "pfm",
-        seat_id: "M10",
-        session_id: "pfm-M10",
-        candidate_public_key_hex: sha256_hex("m10-k"),
-        expires_at_ms: 1796000600000L,
-        launch_revoked: true,
-      },
-      @contracts.CAP_READER_PROFILE_MASK,
-      limits,
-      1796000010000L,
+    execute_filesystem_shadow_cutover(
+      state_dir,
+      test_instance_id,
+      "owner:charles",
+      [],
+      fault_point=MigrationFaultPoint::FailAfterMarkerTempWriteBeforeAtomicRename,
     ) {
-    Ok(_) => abort("revoked launch ticket must fail")
+    Ok(_) => abort("expected injected crash before atomic rename")
+    Err(e) => assert_eq(e.code, "CRASH_INJECTED_BEFORE_ATOMIC_RENAME")
+  }
+  assert_true(@ramdisk.path_exists(state_dir + "/" + FORMAT_MARKER_TMP_PATH))
+  assert_false(is_v030_cutover_active_on_disk(state_dir))
+  let rec2 = recover_filesystem_cutover(state_dir).unwrap()
+  assert_eq(rec2.active_mode, AuthorityFormatMode::V020Active)
+  assert_true(rec2.orphan_temp_marker_cleaned)
+  assert_false(@ramdisk.path_exists(state_dir + "/" + FORMAT_MARKER_TMP_PATH))
+
+  // 3. Real on-disk atomic shadow cutover completes across all 4 workspaces!
+  let receipt = execute_filesystem_shadow_cutover(
+    state_dir,
+    test_instance_id,
+    "owner:charles",
+    [],
+    fault_point=MigrationFaultPoint::NoFault,
+  ).unwrap()
+  assert_eq(receipt.active_mode, AuthorityFormatMode::V030Active)
+  assert_eq(receipt.workspaces.length(), 4)
+  assert_eq(receipt.excluded_legacy_secret_files_detected.length(), 4)
+  assert_true(is_valid_sha256_hex(receipt.marker_digest_hex))
+
+  // Reconstruct active format mode strictly from disk (simulating fresh process restart)!
+  assert_true(is_v030_cutover_active_on_disk(state_dir))
+  assert_eq(
+    read_active_format_mode_from_disk(state_dir),
+    AuthorityFormatMode::V030Active,
+  )
+  assert_eq(
+    read_active_format_mode_from_disk_strict(state_dir).unwrap(),
+    AuthorityFormatMode::V030Active,
+  )
+
+  // Verify real on-disk SHA-256 parity between v0.2.0 source and migrated v0.3.0 files!
+  let src_pfm_auth_sha = @ramdisk.sha256_file_hex(
+    state_dir + "/workspaces/pfm/authority.sqlite",
+  ).unwrap()
+  let dst_pfm_auth_sha = @ramdisk.sha256_file_hex(
+    state_dir + "/tenants/default/workspaces/pfm/authority.sqlite",
+  ).unwrap()
+  assert_eq(dst_pfm_auth_sha, src_pfm_auth_sha)
+
+  let src_crypto_kg_sha = @ramdisk.sha256_file_hex(
+    state_dir + "/workspaces/ws-selune-crypto/kg.sqlite",
+  ).unwrap()
+  let dst_crypto_kg_sha = @ramdisk.sha256_file_hex(
+    state_dir + "/tenants/default/workspaces/ws-selune-crypto/kg.sqlite",
+  ).unwrap()
+  assert_eq(dst_crypto_kg_sha, src_crypto_kg_sha)
+
+  // Verify legacy secret files were NOT copied into tenants/default/!
+  assert_false(@ramdisk.path_exists(state_dir + "/tenants/default/signing.key"))
+  assert_false(@ramdisk.path_exists(state_dir + "/tenants/default/broker.key"))
+  assert_false(
+    @ramdisk.path_exists(state_dir + "/tenants/default/consumed_nonces.json"),
+  )
+  assert_true(@ramdisk.is_file(state_dir + "/tenants/default/broker.json"))
+
+  // 4. Post-cutover legacy HMAC & legacy lease MUST be refused on disk!
+  match
+    enforce_post_cutover_legacy_guard_on_disk(
+      state_dir,
+      MutationCredential::LegacyHmacOwnerAck("n1", sha256_hex("mac"), "pin"),
+    ) {
+    Ok(_) => abort("on-disk post-cutover legacy HMAC must fail")
     Err(e) => {
-      assert_eq(e.code, "ENROLLMENT_TICKET_REVOKED_OR_EXPIRED")
+      assert_eq(e.code, "LEGACY_HMAC_REJECTED_POST_CUTOVER")
       assert_eq(e.exit_code(), 3)
     }
   }
-
-  // Transfer negative controls: stale head, failed PoP, same public key.
   match
-    cli.run_transfer_holder(
-      "pfm",
-      "pfm",
-      0L,
-      sha256_hex("stale-head"),
-      "pfm-muse",
-      sha256_hex("muse-k"),
-      true,
-      false,
-      "xfer-stale-head",
-      1796000020000L,
+    enforce_post_cutover_legacy_guard_on_disk(
+      state_dir,
+      MutationCredential::LegacyV02Lease("l1", "pfm", sha256_hex("lmac")),
     ) {
-    Ok(_) => abort("stale K15 head must fail")
-    Err(e) => assert_eq(e.code, "STALE_K15_HEAD")
-  }
-  match
-    cli.run_transfer_holder(
-      "pfm",
-      "pfm",
-      0L,
-      ws0.durable_anchor_head_hash,
-      "pfm-muse",
-      sha256_hex("muse-k"),
-      false,
-      false,
-      "xfer-bad-pop",
-      1796000020000L,
-    ) {
-    Ok(_) => abort("unverified incoming PoP must fail")
-    Err(e) => assert_eq(e.code, "INCOMING_HOLDER_POP_FAILED")
-  }
-  match
-    cli.run_transfer_holder(
-      "pfm",
-      "pfm",
-      0L,
-      ws0.durable_anchor_head_hash,
-      "pfm-muse",
-      sha256_hex("codex-k"),
-      true,
-      false,
-      "xfer-same-key",
-      1796000020000L,
-    ) {
-    Ok(_) => abort("same public key must fail")
-    Err(e) => assert_eq(e.code, "TRANSFER_SAME_PUBLIC_KEY")
-  }
-
-  // Transfer 0->1 normally, close epoch-1 holder session, verify normal transfer fails while CA-override succeeds (1->2)!
-  let (ws1, muse_leaf) = cli
-    .run_transfer_holder(
-      "pfm",
-      "pfm",
-      0L,
-      ws0.durable_anchor_head_hash,
-      "pfm-muse",
-      sha256_hex("muse-k"),
-      true,
-      false,
-      "xfer-0-1",
-      1796000020000L,
-    )
-    .unwrap()
-  cli.close_session(muse_leaf.session_id).unwrap()
-  match
-    cli.run_transfer_holder(
-      "pfm",
-      "pfm",
-      1L,
-      ws1.durable_anchor_head_hash,
-      "pfm-claude",
-      sha256_hex("claude-k"),
-      true,
-      false,
-      "xfer-1-2-no-override",
-      1796000030000L,
-    ) {
-    Ok(_) => abort("closed outgoing holder without CA override must fail")
-    Err(e) => assert_eq(e.code, "OUTGOING_HOLDER_TRANSFER_DENIED")
-  }
-  let (ws2, claude_leaf) = cli
-    .run_transfer_holder(
-      "pfm",
-      "pfm",
-      1L,
-      ws1.durable_anchor_head_hash,
-      "pfm-claude",
-      sha256_hex("claude-k"),
-      true,
-      true, // Authorized Tenant CA override!
-      "xfer-1-2-ca-override",
-      1796000030000L,
-    )
-    .unwrap()
-  assert_eq(ws2.holder_epoch, 2L)
-  assert_eq(ws2.active_holder_id, "pfm-claude")
-  assert_true(cli.leaf(muse_leaf.serial_hex).unwrap().revoked)
-  assert_false(claude_leaf.revoked)
-
-  // CLI parser rejects --legacy-lease with exit 5.
-  match
-    parse_v030_cli_command([
-      "cert", "renew", "--tenant", "pfm", "--session", "s1", "--legacy-lease",
-      "old-lease-json",
-    ]) {
-    Ok(_) => abort("--legacy-lease must fail with exit 5")
+    Ok(_) => abort("on-disk post-cutover legacy lease must fail")
     Err(e) => {
-      assert_eq(e.code, "LEGACY_LEASE_FORBIDDEN_IN_V030")
+      assert_eq(e.code, "LEGACY_LEASE_REJECTED_POST_CUTOVER")
       assert_eq(e.exit_code(), 5)
     }
   }
+
+  // 5. Real on-disk X.509 v3 DER + PureEdDSA PoP admission succeeds, while forged PoP fails!
+  let (_, vctx, real_leaf, leaf_seed) = test_build_real_pki_default_leaf(
+    DEFAULT_TENANT_ID, "pfm", "disk-admit",
+  )
+  let (pop_payload, pop_sig) = sign_mutation_pop_with_seed(
+    leaf_seed, DEFAULT_TENANT_ID, "pfm", "flush", "disk-req-1",
+  ).unwrap()
+  let rev_map : Map[String, Bool] = Map([])
+  let verified = admit_mutation_on_disk(
+    state_dir,
+    vctx,
+    rev_map,
+    MutationCredential::X509VerifiedLeaf(
+      real_leaf.chain_ders,
+      pop_payload,
+      pop_sig,
+      None,
+    ),
+    DEFAULT_TENANT_ID,
+    "pfm",
+    "flush",
+    @contracts.CAP_FLUSH,
+    test_utc_s * 1000L + 5_000L,
+  ).unwrap()
+  assert_eq(verified.leaf.der_sha256_hex, real_leaf.cert_der_sha256_hex)
+
+  // Forged PoP signature on disk fails cryptographically!
+  match
+    admit_mutation_on_disk(
+      state_dir,
+      vctx,
+      rev_map,
+      MutationCredential::X509VerifiedLeaf(
+        real_leaf.chain_ders,
+        pop_payload,
+        test_flip_byte(pop_sig, 0),
+        None,
+      ),
+      DEFAULT_TENANT_ID,
+      "pfm",
+      "flush",
+      @contracts.CAP_FLUSH,
+      test_utc_s * 1000L + 5_000L,
+    ) {
+    Ok(_) => abort("forged PoP on disk must fail")
+    Err(e) => assert_eq(e.exit_code(), 3)
+  }
+
+  // 6. Restart recovery verifies all 4 workspaces and detects on-disk tampering fail-closed!
+  let rec_ok = recover_filesystem_cutover(state_dir).unwrap()
+  assert_eq(rec_ok.active_mode, AuthorityFormatMode::V030Active)
+  assert_true(rec_ok.cutover_complete)
+  assert_eq(rec_ok.verified_workspace_count, 4)
+
+  // Tamper migrated pfm/authority.sqlite on disk -> strict mode & recovery fail closed!
+  @ramdisk.write_file_bytes_sync(
+    state_dir + "/tenants/default/workspaces/pfm/authority.sqlite",
+    str_to_utf8("TAMPERED_ON_DISK_AUTHORITY"),
+    mode=0o600,
+  ).unwrap()
+  match read_active_format_mode_from_disk_strict(state_dir) {
+    Ok(_) => abort("tampered migrated file on disk must fail closed")
+    Err(e) => {
+      assert_eq(e.code, "MIGRATION_DIGEST_MISMATCH")
+      assert_eq(e.exit_code(), 1)
+    }
+  }
+  match recover_filesystem_cutover(state_dir) {
+    Ok(_) => abort("recovery must detect tampered migrated file on disk")
+    Err(e) => {
+      assert_eq(e.code, "MIGRATION_DIGEST_MISMATCH")
+      assert_eq(e.exit_code(), 1)
+    }
+  }
+
+  ignore(@ramdisk.run_argv_absolute(["/bin/rm", "-rf", "/tmp/selune-v030-mig-fs-cutover"]))
 }

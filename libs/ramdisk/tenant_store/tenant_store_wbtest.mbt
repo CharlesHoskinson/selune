@@ -1,10 +1,12 @@
 ///|
 /// Comprehensive whitebox test suite for `hoskinson/agentic_ramdisk/tenant_store`
-/// covering `DMT-010`, `DMT-011`, `DMT-012`, `DMT-013`, `DMT-016`, `DMT-025`,
-/// `DMT-026`, `DMT-027`, and `DMT-028`.
+/// covering `DMT-010`, `DMT-011`, `DMT-012`, `DMT-013`, `DMT-016`, `DMT-024`,
+/// `DMT-025`, `DMT-026`, `DMT-027`, `DMT-028`, and Remediation Wave R1A
+/// negative controls (`RB-06`, `RB-15`, `RB-16`, `Note 10`).
 
 ///|
-let test_instance_hex : String = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+/// Canonical 16-byte (32 lowercase hex) Dreamscape instance ID (`RB-06`).
+let test_instance_hex : String = "0123456789abcdef0123456789abcdef"
 
 ///|
 fn ts_test_hex(seed : String) -> String {
@@ -81,66 +83,78 @@ fn ts_all_tenant_caps() -> UInt64 {
   @contracts.CAP_FENCE |
   @contracts.CAP_HANDOFF |
   @contracts.CAP_FLUSH |
-  @contracts.CAP_TENANT_BOOTSTRAP
+  @contracts.CAP_HOLDER_TRANSFER |
+  @contracts.CAP_TENANT_BOOTSTRAP |
+  @contracts.CAP_MOUNT_REGISTER
 }
 
 ///|
-fn ts_mk_test_root(tag : String) -> (String, String) {
+/// Creates an isolated test root under `/tmp/selune-v030-cell02/...` and an
+/// optional secondary tmpfs root under `/mnt/ai-scratch/mbt-cells/r1-cell-02/mnt-...`
+/// so multi-tenant tests exercise TWO genuinely distinct Linux tmpfs mounts
+/// with distinct `(dev_id, mnt_id)` (`RB-15`).
+fn ts_mk_test_root(tag : String) -> (String, String, String) {
   let nonce = @ramdisk.getpid().to_string() +
     "_" +
     @ramdisk.clock_monotonic_ns().to_string()
-  let base = "/tmp/selune-v030-tenant-store-wbtest/" + tag + "_" + nonce
-  let state_dir = @ramdisk.path_join(base, "ssd_state")
-  let mounts_dir = @ramdisk.path_join(base, "tmpfs_mounts")
+  let tmp_base = "/tmp/selune-v030-cell02/" + tag + "_" + nonce
+  let state_dir = @ramdisk.path_join(tmp_base, "ssd_state")
+  let scratch_mnt_base = "/mnt/ai-scratch/mbt-cells/r1-cell-02/test-mnts/" +
+    tag +
+    "_" +
+    nonce
   match @ramdisk.mkdir_p(state_dir, mode=0o700) {
     Err(e) => abort("failed creating test state_dir: " + e.message())
     Ok(_) => ()
   }
-  match @ramdisk.mkdir_p(mounts_dir, mode=0o700) {
-    Err(e) => abort("failed creating test mounts_dir: " + e.message())
+  match @ramdisk.mkdir_p(scratch_mnt_base, mode=0o700) {
+    Err(e) => abort("failed creating scratch_mnt_base: " + e.message())
     Ok(_) => ()
   }
-  (base, state_dir)
+  (tmp_base, state_dir, scratch_mnt_base)
 }
 
 ///|
 fn ts_cleanup_dir(path : String) -> Unit {
-  if path.length() > 16 {
+  if path.length() > 16 &&
+    (path.has_prefix("/tmp/selune-v030-cell02/") ||
+    path.has_prefix("/mnt/ai-scratch/mbt-cells/r1-cell-02/test-mnts/")) {
     ignore(@ramdisk.run_argv_absolute(["/bin/rm", "-rf", path]))
   }
 }
 
 ///|
-fn ts_make_mount_slot(
-  base : String,
+fn ts_make_mount_slot_in(
+  mount_root : String,
   tenant_id : String,
   uid : Int,
   max_bytes? : Int64 = 67_108_864L,
   max_inodes? : Int64 = 4096L,
 ) -> TenantMountRegistration {
-  let mpath = @ramdisk.path_join(
-    @ramdisk.path_join(base, "tmpfs_mounts"),
-    tenant_id,
-  )
+  let mpath = @ramdisk.path_join(mount_root, tenant_id)
   match @ramdisk.mkdir_p(mpath, mode=0o700) {
     Err(e) => abort("failed mkdir mount slot: " + e.message())
     Ok(_) => ()
   }
-  let st = match @ramdisk.stat_mount(mpath) {
+  let canon = match @ramdisk.canonicalize_path(mpath) {
+    Err(e) => abort("failed canonicalize mount slot: " + e.message())
+    Ok(p) => p
+  }
+  let st = match @ramdisk.stat_mount(canon) {
     Err(e) => abort("failed stat_mount: " + e.message())
     Ok(s) => s
   }
-  let mnt_id = match @ramdisk.stat_mount_id(mpath) {
+  let mnt_id = match @ramdisk.stat_mount_id(canon) {
     Err(e) => abort("failed stat_mount_id: " + e.message())
     Ok(id) => id
   }
-  let noswap_supported = match @ramdisk.verify_mount_noswap(mpath) {
+  let noswap_supported = match @ramdisk.verify_mount_noswap(canon) {
     Ok(v) => v
     Err(_) => false
   }
   {
     tenant_id,
-    mount_path: mpath,
+    mount_path: canon,
     expected_dev_id: st.dev_id,
     expected_mnt_id: mnt_id,
     expected_fs_magic: st.fs_magic,
@@ -149,6 +163,56 @@ fn ts_make_mount_slot(
     registered_uid: uid,
     max_bytes,
     max_inodes,
+  }
+}
+
+///|
+/// Helper opening a tenant lease broker and issuing a valid fresh leaf lease
+/// for an active workspace holder (`RB-06`).
+fn ts_issue_writer_lease(
+  broker : TenantLeaseBroker,
+  writer : CallerIdentity,
+  workspace_id : String,
+  uid : Int,
+  tenant_limits : @contracts.TenantLimits,
+  authority_rev : Int64,
+  now_ms : Int64,
+  expected_holder_epoch? : Int64 = 0L,
+) -> WriteLeaseContext {
+  let dlv = match
+    broker.begin_recall_delivery(
+      writer,
+      workspace_id,
+      Some(uid),
+      ts_test_hex("recall:" + workspace_id + ":" + now_ms.to_string()),
+      authority_rev,
+      now_ms,
+    ) {
+    Ok(d) => d
+    Err(e) => abort("begin_recall_delivery failed: " + e.code + " " + e.message)
+  }
+  let lease = match
+    broker.complete_recall_and_issue_lease(
+      writer,
+      dlv.delivery_id,
+      tenant_limits,
+      Some(uid),
+      now_ms,
+      0L,
+      0L,
+    ) {
+    Ok(l) => l
+    Err(e) =>
+      abort(
+        "complete_recall_and_issue_lease failed: " + e.code + " " + e.message,
+      )
+  }
+  {
+    broker,
+    lease_id: lease.lease_id,
+    expected_holder_epoch,
+    observed_turns: 1L,
+    observed_tokens: 100L,
   }
 }
 
@@ -264,11 +328,12 @@ fn ts_build_crypto_kg_fixture(
 
 ///|
 test "DMT-010: tenant effect confinement across distinct OS principals, symlinks, and mount replacement" {
-  let (base, state_dir) = ts_mk_test_root("dmt010")
-  defer ts_cleanup_dir(base)
+  let (tmp_base, state_dir, scratch_mnt) = ts_mk_test_root("dmt010")
+  defer ts_cleanup_dir(tmp_base)
+  defer ts_cleanup_dir(scratch_mnt)
 
-  let mount_a = ts_make_mount_slot(base, "tenant-a", 1001)
-  let mount_b = ts_make_mount_slot(base, "tenant-b", 1002)
+  let mount_a = ts_make_mount_slot_in(scratch_mnt, "tenant-a", 1001)
+  let mount_b = ts_make_mount_slot_in(tmp_base, "tenant-b", 1002)
   let ws_a = match workspace_ssd_dir(state_dir, "tenant-a", "ws-a") {
     Ok(p) => p
     Err(e) => abort(e.message)
@@ -282,7 +347,7 @@ test "DMT-010: tenant effect confinement across distinct OS principals, symlinks
 
   let caller_a = ts_make_caller(
     "tenant-a",
-    "tenant-a/ws-a",
+    @contracts.canonical_tenant_namespace("tenant-a", Some("ws-a")),
     1001,
     @contracts.SessionLeaf,
     ts_all_tenant_caps(),
@@ -290,7 +355,7 @@ test "DMT-010: tenant effect confinement across distinct OS principals, symlinks
   )
   let caller_b = ts_make_caller(
     "tenant-b",
-    "tenant-b/ws-b",
+    @contracts.canonical_tenant_namespace("tenant-b", Some("ws-b")),
     1002,
     @contracts.SessionLeaf,
     ts_all_tenant_caps(),
@@ -298,7 +363,7 @@ test "DMT-010: tenant effect confinement across distinct OS principals, symlinks
   )
   let caller_a_wrong_uid = ts_make_caller(
     "tenant-a",
-    "tenant-a/ws-a",
+    @contracts.canonical_tenant_namespace("tenant-a", Some("ws-a")),
     1002,
     @contracts.SessionLeaf,
     ts_all_tenant_caps(),
@@ -307,7 +372,6 @@ test "DMT-010: tenant effect confinement across distinct OS principals, symlinks
   let revoked : Map[String, Bool] = Map([])
   let now_ms = 5_000_000L
 
-  // Baseline valid writes for Tenant A and Tenant B.
   assert_true(
     confined_write_tenant_ssd_artifact(
       state_dir,
@@ -380,7 +444,6 @@ test "DMT-010: tenant effect confinement across distinct OS principals, symlinks
     Err(e) => abort(e.message())
   }
 
-  // 1. Cross-tenant write and read by distinct OS principal (UID 1001 -> Tenant B) DENIED (exit 3).
   match
     confined_write_tenant_ssd_artifact(
       state_dir,
@@ -417,7 +480,6 @@ test "DMT-010: tenant effect confinement across distinct OS principals, symlinks
     Err(e) => assert_eq(e.exit_code(), 3)
     Ok(_) => abort("cross-tenant SSD read must be denied")
   }
-  // Spoofed OS principal UID (UID 1002 presenting Tenant A cert) DENIED (exit 3).
   match
     confined_write_tenant_ssd_artifact(
       state_dir,
@@ -439,7 +501,6 @@ test "DMT-010: tenant effect confinement across distinct OS principals, symlinks
     Ok(_) => abort("wrong OS principal UID must be denied")
   }
 
-  // 2. Path traversal and OS symlink escapes (intermediate parent AND leaf) DENIED.
   match
     confined_write_tenant_ssd_artifact(
       state_dir,
@@ -503,7 +564,6 @@ test "DMT-010: tenant effect confinement across distinct OS principals, symlinks
     Ok(_) => abort("parent symlink escape must be denied")
   }
 
-  // 3. Mount replacement (`mnt_id` change & symlinked mount root) DENIED before effects.
   let replaced_probe : MountTelemetryProbe = {
     ..MountTelemetryProbe::live(),
     mnt_id_override: Some(mount_a.expected_mnt_id + 777L),
@@ -528,7 +588,6 @@ test "DMT-010: tenant effect confinement across distinct OS principals, symlinks
     Ok(_) => abort("mount_id replacement must be denied")
   }
 
-  // Verify BOTH tenants' authoritative files remained bit-for-bit unchanged.
   let digest_a_after = match
     @ramdisk.sha256_file_hex(@ramdisk.path_join(ws_a, "data.txt")) {
     Ok(h) => h
@@ -545,18 +604,19 @@ test "DMT-010: tenant effect confinement across distinct OS principals, symlinks
 
 ///|
 test "DMT-011: dual tenant+session ceilings, races at capacity, and independent block/inode 80% cutover" {
-  let (base, _state_dir) = ts_mk_test_root("dmt011")
-  defer ts_cleanup_dir(base)
+  let (tmp_base, _state_dir, scratch_mnt) = ts_mk_test_root("dmt011")
+  defer ts_cleanup_dir(tmp_base)
+  defer ts_cleanup_dir(scratch_mnt)
 
-  let mount_a = ts_make_mount_slot(
-    base,
+  let mount_a = ts_make_mount_slot_in(
+    scratch_mnt,
     "tenant-a",
     1001,
     max_bytes=10_000L,
     max_inodes=20L,
   )
-  let mount_b = ts_make_mount_slot(
-    base,
+  let mount_b = ts_make_mount_slot_in(
+    tmp_base,
     "tenant-b",
     1002,
     max_bytes=10_000L,
@@ -580,7 +640,6 @@ test "DMT-011: dual tenant+session ceilings, races at capacity, and independent 
   assert_true(ledger.register_tenant("tenant-a", lim_a) is Ok(_))
   assert_true(ledger.register_tenant("tenant-b", lim_b) is Ok(_))
 
-  // Session attempting limits broader than tenant MUST be rejected.
   let broader_sess = ts_test_limits(
     max_bytes=12_000L,
     max_inodes=20L,
@@ -608,8 +667,6 @@ test "DMT-011: dual tenant+session ceilings, races at capacity, and independent 
   assert_true(ledger.register_session("tenant-a", "sess-a2", s2_lim) is Ok(_))
   assert_true(ledger.register_session("tenant-b", "sess-b1", s2_lim) is Ok(_))
 
-  // Race independent requests at capacity across s1 and s2:
-  // s1 admits 2000 + 2000 = 4000, third 1-byte request hits SESSION ceiling (exit 4) with zero side effect!
   assert_true(
     ledger.reserve("tenant-a", "sess-a1", "r1", {
       ..ResourceDelta::zero(),
@@ -640,10 +697,9 @@ test "DMT-011: dual tenant+session ceilings, races at capacity, and independent 
     }
     Ok(_) => abort("session byte ceiling must deny allocation")
   }
-  assert_eq(ledger.session_usage_of("sess-a1").bytes, 4_000L)
+  assert_eq(ledger.session_usage_of("tenant-a", "sess-a1").bytes, 4_000L)
   assert_eq(ledger.tenant_usage_of("tenant-a").bytes, 4_000L)
 
-  // s2 fills remaining Tenant A capacity (6000 bytes -> total 10000); next 1-byte request hits TENANT ceiling (exit 4).
   assert_true(
     ledger.reserve("tenant-a", "sess-a2", "r4", {
       ..ResourceDelta::zero(),
@@ -667,7 +723,6 @@ test "DMT-011: dual tenant+session ceilings, races at capacity, and independent 
   assert_eq(ledger.tenant_usage_of("tenant-a").bytes, 10_000L)
   assert_eq(ledger.tenant_usage_of("tenant-a").pinned_generations, 4)
 
-  // Tenant A is at 100% capacity, yet Tenant B retains full workspace admission!
   assert_true(
     ledger.reserve("tenant-b", "sess-b1", "rb1", {
       ..ResourceDelta::zero(),
@@ -679,13 +734,11 @@ test "DMT-011: dual tenant+session ceilings, races at capacity, and independent 
   )
   assert_eq(ledger.tenant_usage_of("tenant-b").bytes, 5_000L)
 
-  // Release Tenant A usage down to 10% so we can test mount-level 80% block vs inode cutovers independently!
   ignore(ledger.release("r1"))
   ignore(ledger.release("r2"))
   ignore(ledger.release("r4"))
   assert_eq(ledger.tenant_usage_of("tenant-a").bytes, 0L)
 
-  // Independent BLOCK 80% cutover on Tenant A (80% blocks, 10% inodes): Tenant B unaffected!
   let a_block_80 : MountTelemetryProbe = {
     ..MountTelemetryProbe::live(),
     stat_override: Some({
@@ -723,7 +776,6 @@ test "DMT-011: dual tenant+session ceilings, races at capacity, and independent 
     ActiveRam,
   )
 
-  // Independent INODE 80% cutover on Tenant A (10% blocks, 80% inodes): Tenant B unaffected!
   let a_inode_80 : MountTelemetryProbe = {
     ..MountTelemetryProbe::live(),
     stat_override: Some({
@@ -750,11 +802,12 @@ test "DMT-011: dual tenant+session ceilings, races at capacity, and independent 
 
 ///|
 test "DMT-012 & DMT-013: verified non-Tier-0 projection, mount-loss SSD fallback, and revision-bound cross-tenant read grants" {
-  let (base, state_dir) = ts_mk_test_root("dmt012_013")
-  defer ts_cleanup_dir(base)
+  let (tmp_base, state_dir, scratch_mnt) = ts_mk_test_root("dmt012_013")
+  defer ts_cleanup_dir(tmp_base)
+  defer ts_cleanup_dir(scratch_mnt)
 
-  let mount_a = ts_make_mount_slot(base, "tenant-a", 1001)
-  let mount_b = ts_make_mount_slot(base, "tenant-b", 1002)
+  let mount_a = ts_make_mount_slot_in(scratch_mnt, "tenant-a", 1001)
+  let mount_b = ts_make_mount_slot_in(tmp_base, "tenant-b", 1002)
   let ledger = match QuotaLedger::new(2_000_000_000L, 100_000_000L) {
     Ok(l) => l
     Err(e) => abort(e.message)
@@ -775,7 +828,6 @@ test "DMT-012 & DMT-013: verified non-Tier-0 projection, mount-loss SSD fallback
   assert_true(init_workspace_authority_db(auth_a) is Ok(_))
   assert_true(init_workspace_authority_db(auth_b) is Ok(_))
 
-  // Seed Tenant A with Tier-0 secrets, OwnerAuthenticated rows, audit receipts, AND permitted Tier-1..3 rows!
   assert_true(
     upsert_authority_row(auth_a, {
       row_id: "t0-secret",
@@ -856,19 +908,21 @@ test "DMT-012 & DMT-013: verified non-Tier-0 projection, mount-loss SSD fallback
 
   let pub_a = ts_make_caller(
     "tenant-a",
-    "tenant-a/ws-a",
+    @contracts.canonical_tenant_namespace("tenant-a", Some("ws-a")),
     1001,
     @contracts.SessionLeaf,
     ts_all_tenant_caps(),
     "pub-a",
+    session_id="sess-pub-a",
   )
   let pub_b = ts_make_caller(
     "tenant-b",
-    "tenant-b/ws-b",
+    @contracts.canonical_tenant_namespace("tenant-b", Some("ws-b")),
     1002,
     @contracts.SessionLeaf,
     ts_all_tenant_caps(),
     "pub-b",
+    session_id="sess-pub-b",
   )
   let revoked : Map[String, Bool] = Map([])
   let now_ms = 5_000_000L
@@ -910,12 +964,10 @@ test "DMT-012 & DMT-013: verified non-Tier-0 projection, mount-loss SSD fallback
     Err(e) => abort("hydrate B rev1 failed: " + e.message)
   }
 
-  // Verify ONLY the 4 permitted rows entered Tenant A's projection (ZERO Tier 0 or receipts!).
   assert_eq(rec_a_rev1.row_count, 4)
   assert_eq(rec_a_rev1.storage_origin, @ramdisk.RamTmpfsProjection)
   assert_eq(rec_b_rev1.storage_origin, @ramdisk.RamTmpfsProjection)
 
-  // Verify sealed 0400 mode on tmpfs projection.
   match rec_a_rev1.ram_rel_path {
     Some(rrel) => {
       let full_ram = @ramdisk.path_join(mount_a.mount_path, rrel)
@@ -927,7 +979,6 @@ test "DMT-012 & DMT-013: verified non-Tier-0 projection, mount-loss SSD fallback
     None => abort("expected hydrated ram_rel_path")
   }
 
-  // Simulate mount disappearance & replacement for Tenant A -> SSD fallback at SAME generation, Tenant B unaffected!
   let missing_probe : MountTelemetryProbe = {
     ..MountTelemetryProbe::live(),
     force_missing: true,
@@ -973,7 +1024,6 @@ test "DMT-012 & DMT-013: verified non-Tier-0 projection, mount-loss SSD fallback
     assert_true(!is_forbidden_projection_kind(row.record_kind))
   }
 
-  // Tenant B continues serving directly from RAM tmpfs!
   let read_b_live = match
     read_verified_projection_page(rec_b_rev1, Some(mount_b), ledger, 0, 10) {
     Ok(r) => r
@@ -982,7 +1032,6 @@ test "DMT-012 & DMT-013: verified non-Tier-0 projection, mount-loss SSD fallback
   assert_eq(read_b_live.storage_origin, @ramdisk.RamTmpfsProjection)
   assert_eq(read_b_live.rows.length(), 1)
 
-  // Hydrate Rev 2 for Tenant A to test revision binding under DMT-013!
   assert_true(
     upsert_authority_row(auth_a, {
       row_id: "pub-row-5",
@@ -1015,11 +1064,10 @@ test "DMT-012 & DMT-013: verified non-Tier-0 projection, mount-loss SSD fallback
   }
   assert_true(rec_a_rev2.projection_digest != rec_a_rev1.projection_digest)
 
-  // --- DMT-013 Revision-Bound Cross-Tenant Read Grants ---
   let grants = ReadGrantRegistry::new(test_instance_hex)
   let tenant_a_ca = ts_make_caller(
     "tenant-a",
-    "tenant-a",
+    @contracts.canonical_tenant_namespace("tenant-a", None),
     1001,
     @contracts.TenantCa,
     ts_all_tenant_caps(),
@@ -1027,7 +1075,7 @@ test "DMT-012 & DMT-013: verified non-Tier-0 projection, mount-loss SSD fallback
   )
   let foreign_b_ca = ts_make_caller(
     "tenant-b",
-    "tenant-b",
+    @contracts.canonical_tenant_namespace("tenant-b", None),
     1002,
     @contracts.TenantCa,
     ts_all_tenant_caps(),
@@ -1035,7 +1083,7 @@ test "DMT-012 & DMT-013: verified non-Tier-0 projection, mount-loss SSD fallback
   )
   let grantee_b_k1 = ts_make_caller(
     "tenant-b",
-    "tenant-b/ws-b",
+    @contracts.canonical_tenant_namespace("tenant-b", Some("ws-b")),
     1002,
     @contracts.SessionLeaf,
     @contracts.CAP_READER_PROFILE_MASK | @contracts.CAP_KG_INGEST | @contracts.CAP_CHECKPOINT,
@@ -1043,14 +1091,13 @@ test "DMT-012 & DMT-013: verified non-Tier-0 projection, mount-loss SSD fallback
   )
   let grantee_b_k2 = ts_make_caller(
     "tenant-b",
-    "tenant-b/ws-b",
+    @contracts.canonical_tenant_namespace("tenant-b", Some("ws-b")),
     1002,
     @contracts.SessionLeaf,
     @contracts.CAP_READER_PROFILE_MASK,
     "grantee-b-k2",
   )
 
-  // Non-origin CA and SessionLeaf CANNOT issue cross-tenant grants.
   assert_true(
     grants.issue_grant(
       foreign_b_ca,
@@ -1085,7 +1132,6 @@ test "DMT-012 & DMT-013: verified non-Tier-0 projection, mount-loss SSD fallback
     )
     is Err(_),
   )
-  // Grant with mutation bit MUST be rejected at issuance.
   assert_true(
     grants.issue_grant(
       tenant_a_ca,
@@ -1104,7 +1150,6 @@ test "DMT-012 & DMT-013: verified non-Tier-0 projection, mount-loss SSD fallback
     is Err(_),
   )
 
-  // Issue valid grant for Rev 1 to Grantee B Key 1.
   let grant = match
     grants.issue_grant(
       tenant_a_ca,
@@ -1124,7 +1169,6 @@ test "DMT-012 & DMT-013: verified non-Tier-0 projection, mount-loss SSD fallback
     Err(e) => abort("issue_grant failed: " + e.message)
   }
 
-  // Page 1 read by intended recipient (Grantee B Key 1) on Rev 1 SUCCEEDS.
   let page1 = match
     read_cross_tenant_projection_page(
       grants,
@@ -1144,7 +1188,6 @@ test "DMT-012 & DMT-013: verified non-Tier-0 projection, mount-loss SSD fallback
   assert_eq(page1.rows.length(), 2)
   assert_eq(page1.total_rows, 4)
 
-  // Different public key in SAME tenant DENIED!
   match
     read_cross_tenant_projection_page(
       grants,
@@ -1165,7 +1208,6 @@ test "DMT-012 & DMT-013: verified non-Tier-0 projection, mount-loss SSD fallback
     Ok(_) => abort("different key must be denied")
   }
 
-  // Different publication revision (Rev 2 with Rev 1 grant) DENIED!
   match
     read_cross_tenant_projection_page(
       grants,
@@ -1186,7 +1228,6 @@ test "DMT-012 & DMT-013: verified non-Tier-0 projection, mount-loss SSD fallback
     Ok(_) => abort("different revision must be denied")
   }
 
-  // Exact expiry boundary (`now == expires_utc_s`) DENIED!
   match
     grants.authorize_read(
       grantee_b_k1,
@@ -1206,7 +1247,6 @@ test "DMT-012 & DMT-013: verified non-Tier-0 projection, mount-loss SSD fallback
     Ok(_) => abort("expired grant must be denied")
   }
 
-  // ALL mutation capability attempts DENIED!
   let mut_caps : Array[UInt64] = [
     @contracts.CAP_CONTEXT_HYDRATE_PUBLISH,
     @contracts.CAP_KG_INGEST,
@@ -1240,7 +1280,6 @@ test "DMT-012 & DMT-013: verified non-Tier-0 projection, mount-loss SSD fallback
     }
   }
 
-  // Revoke grant mid-pagination -> Page 2 immediately DENIED!
   grants.revoke_grant(grant.grant_id)
   match
     read_cross_tenant_projection_page(
@@ -1265,8 +1304,9 @@ test "DMT-012 & DMT-013: verified non-Tier-0 projection, mount-loss SSD fallback
 
 ///|
 test "DMT-016: leaf-bound freshness leases, time/turn/token boundaries, lifecycle fencing, and restart" {
-  let (base, state_dir) = ts_mk_test_root("dmt016")
-  defer ts_cleanup_dir(base)
+  let (tmp_base, state_dir, scratch_mnt) = ts_mk_test_root("dmt016")
+  defer ts_cleanup_dir(tmp_base)
+  defer ts_cleanup_dir(scratch_mnt)
 
   let broker_db = @ramdisk.path_join(state_dir, "tenants/tenant-a/lease_broker.sqlite")
   let policy : LeafLeasePolicy = {
@@ -1294,7 +1334,7 @@ test "DMT-016: leaf-bound freshness leases, time/turn/token boundaries, lifecycl
 
   let leaf1 = ts_make_caller(
     "tenant-a",
-    "tenant-a/ws-a",
+    @contracts.canonical_tenant_namespace("tenant-a", Some("ws-a")),
     1001,
     @contracts.SessionLeaf,
     @contracts.CAP_CONTEXT_RECALL | @contracts.CAP_KG_QUERY | @contracts.CAP_FLUSH,
@@ -1311,7 +1351,7 @@ test "DMT-016: leaf-bound freshness leases, time/turn/token boundaries, lifecycl
   )
   let leaf2_same_ws = ts_make_caller(
     "tenant-a",
-    "tenant-a/ws-a",
+    @contracts.canonical_tenant_namespace("tenant-a", Some("ws-a")),
     1001,
     @contracts.SessionLeaf,
     @contracts.CAP_CONTEXT_RECALL | @contracts.CAP_KG_QUERY | @contracts.CAP_FLUSH,
@@ -1323,7 +1363,7 @@ test "DMT-016: leaf-bound freshness leases, time/turn/token boundaries, lifecycl
   )
   let leaf1_ws_b = ts_make_caller(
     "tenant-a",
-    "tenant-a",
+    @contracts.canonical_tenant_namespace("tenant-a", None),
     1001,
     @contracts.SessionLeaf,
     @contracts.CAP_CONTEXT_RECALL | @contracts.CAP_KG_QUERY | @contracts.CAP_FLUSH,
@@ -1335,7 +1375,7 @@ test "DMT-016: leaf-bound freshness leases, time/turn/token boundaries, lifecycl
   )
   let other_tenant_leaf = ts_make_caller(
     "tenant-b",
-    "tenant-b/ws-b",
+    @contracts.canonical_tenant_namespace("tenant-b", Some("ws-b")),
     1002,
     @contracts.SessionLeaf,
     @contracts.CAP_CONTEXT_RECALL | @contracts.CAP_KG_QUERY,
@@ -1365,12 +1405,10 @@ test "DMT-016: leaf-bound freshness leases, time/turn/token boundaries, lifecycl
     Ok(l) => l
     Err(e) => abort("complete_recall failed: " + e.message)
   }
-  // Effective limits are min(policy, tenant, leaf_cert): ttl=8000, turns=4, tokens=500.
   assert_eq(lease.effective_ttl_ms, 8_000L)
   assert_eq(lease.max_turns, 4L)
   assert_eq(lease.max_tokens, 500L)
 
-  // Valid use just inside boundaries (ttl=7999, turns=+3, tokens=+499) SUCCEEDS.
   let ok_v = match
     broker.verify_lease(
       leaf1,
@@ -1391,7 +1429,6 @@ test "DMT-016: leaf-bound freshness leases, time/turn/token boundaries, lifecycl
   assert_eq(ok_v.remaining_turns, 1L)
   assert_eq(ok_v.remaining_tokens, 1L)
 
-  // Reject lease presented by another leaf cert in same workspace (exit 5).
   match
     broker.verify_lease(
       leaf2_same_ws,
@@ -1412,7 +1449,6 @@ test "DMT-016: leaf-bound freshness leases, time/turn/token boundaries, lifecycl
     Ok(_) => abort("another leaf presenting lease must be rejected")
   }
 
-  // Reject lease presented for another workspace (exit 5).
   match
     broker.verify_lease(
       leaf1_ws_b,
@@ -1433,7 +1469,6 @@ test "DMT-016: leaf-bound freshness leases, time/turn/token boundaries, lifecycl
     Ok(_) => abort("another workspace presenting lease must be rejected")
   }
 
-  // Reject lease presented by another tenant (exit 5 LEASE_TENANT_MISMATCH on valid tenant-b cert).
   match
     broker.verify_lease(
       other_tenant_leaf,
@@ -1454,7 +1489,6 @@ test "DMT-016: leaf-bound freshness leases, time/turn/token boundaries, lifecycl
     Ok(_) => abort("another tenant presenting lease must be rejected")
   }
 
-  // High-water rewind rejected (clock or turns below 17999 / 13).
   match
     broker.verify_lease(
       leaf1,
@@ -1475,7 +1509,6 @@ test "DMT-016: leaf-bound freshness leases, time/turn/token boundaries, lifecycl
     Ok(_) => abort("clock rewind must be rejected")
   }
 
-  // Exact TIME boundary (`now - issued == effective_ttl_ms`) rejected (exit 5).
   match
     broker.verify_lease(
       leaf1,
@@ -1496,7 +1529,6 @@ test "DMT-016: leaf-bound freshness leases, time/turn/token boundaries, lifecycl
     Ok(_) => abort("exact time ceiling must be rejected")
   }
 
-  // Exact TURN boundary (`observed - issued == max_turns`) rejected (exit 5).
   match
     broker.verify_lease(
       leaf1,
@@ -1517,7 +1549,6 @@ test "DMT-016: leaf-bound freshness leases, time/turn/token boundaries, lifecycl
     Ok(_) => abort("exact turn ceiling must be rejected")
   }
 
-  // Exact TOKEN boundary (`observed - issued == max_tokens`) rejected (exit 5).
   match
     broker.verify_lease(
       leaf1,
@@ -1538,7 +1569,6 @@ test "DMT-016: leaf-bound freshness leases, time/turn/token boundaries, lifecycl
     Ok(_) => abort("exact token ceiling must be rejected")
   }
 
-  // DMT-018 precedence: when BOTH cert (expired at 50_000) AND lease (expired) fail, exit 3 wins!
   match
     broker.verify_lease(
       leaf1,
@@ -1556,13 +1586,11 @@ test "DMT-016: leaf-bound freshness leases, time/turn/token boundaries, lifecycl
     Ok(_) => abort("expired cert + expired lease must fail with exit 3")
   }
 
-  // Lifecycle fencing (`PreCompact` -> restart -> `PostCompact` -> fresh recall -> `Disconnect` -> `Close`).
   assert_true(
     broker.apply_lifecycle_event("sess-1", @contracts.PreCompact) is Ok(_),
   )
   broker.close()
 
-  // Reopen broker from durable SQLite WAL to prove fencing survives restart!
   let broker2 = match
     TenantLeaseBroker::open(
       broker_db,
@@ -1600,7 +1628,6 @@ test "DMT-016: leaf-bound freshness leases, time/turn/token boundaries, lifecycl
     )
     is Ok(_),
   )
-  // PostCompact NEVER revives old lease, but permits a fresh recall issuing a new lease!
   assert_true(
     broker2.verify_lease(
       leaf1,
@@ -1690,8 +1717,9 @@ test "DMT-016: leaf-bound freshness leases, time/turn/token boundaries, lifecycl
 
 ///|
 test "DMT-025 & DMT-026: atomic tenant bootstrap faults, idempotent retry, changed-origin refusal, genesis anchor, and STAGE_NOT_CONFIGURED" {
-  let (base, state_dir) = ts_mk_test_root("dmt025_026")
-  defer ts_cleanup_dir(base)
+  let (tmp_base, state_dir, scratch_mnt) = ts_mk_test_root("dmt025_026")
+  defer ts_cleanup_dir(tmp_base)
+  defer ts_cleanup_dir(scratch_mnt)
 
   let store = match TenantStore::open(state_dir, test_instance_hex) {
     Ok(s) => s
@@ -1700,22 +1728,30 @@ test "DMT-025 & DMT-026: atomic tenant bootstrap faults, idempotent retry, chang
   defer store.close()
 
   let provisioner = ts_make_caller(
-    "tenant-alpha",
-    "tenant-alpha",
-    1001,
+    "",
+    "",
+    0,
     @contracts.MasterCa,
     ts_all_tenant_caps(),
     "prov-master",
   )
-  let holder_spki = ts_test_hex("holder-alpha")
-  let mount_alpha = ts_make_mount_slot(base, "tenant-alpha", 1001)
+  let alpha_caller = ts_make_caller(
+    "tenant-alpha",
+    @contracts.canonical_tenant_namespace("tenant-alpha", Some("ws-alpha")),
+    1001,
+    @contracts.SessionLeaf,
+    ts_all_tenant_caps(),
+    "alpha-leaf",
+    session_id="sess-alpha-gen0",
+  )
+  let mount_alpha = ts_make_mount_slot_in(scratch_mnt, "tenant-alpha", 1001)
   let req_no_origin : BootstrapRequest = {
     intent_id: "intent-alpha-1",
     tenant_id: "tenant-alpha",
     workspace_id: "ws-alpha",
     registered_uid: 1001,
     initial_holder_id: "coord-alpha",
-    initial_holder_spki_sha256: holder_spki,
+    initial_holder_spki_sha256: alpha_caller.spki_sha256,
     tenant_limits: ts_test_limits(),
     mount_slot: Some(mount_alpha),
     ssd_only: false,
@@ -1723,7 +1759,6 @@ test "DMT-025 & DMT-026: atomic tenant bootstrap faults, idempotent retry, chang
     now_utc_s: 5_000L,
   }
 
-  // Inject failure at EVERY preparation and pre-publication boundary -> ZERO partial visibility!
   let faults : Array[BootstrapFaultPoint] = [
     FailAfterIntentRecord,
     FailAfterMountVerify,
@@ -1749,7 +1784,6 @@ test "DMT-025 & DMT-026: atomic tenant bootstrap faults, idempotent retry, chang
     }
   }
 
-  // Simulate crash right after durable commit before reply -> workspace IS committed, retry is idempotent!
   match
     store.bootstrap_tenant_workspace(
       provisioner,
@@ -1769,7 +1803,6 @@ test "DMT-025 & DMT-026: atomic tenant bootstrap faults, idempotent retry, chang
   assert_eq(bs1.durable_anchor_head_hash.length(), 64)
   assert_eq(bs1.stage_status, StageDisabled)
 
-  // Repeat retry with SAME intent_id preserves identity and anchor.
   let bs2 = match store.bootstrap_tenant_workspace(provisioner, req_no_origin) {
     Ok(r) => r
     Err(e) => abort("second idempotent retry failed: " + e.message)
@@ -1777,8 +1810,7 @@ test "DMT-025 & DMT-026: atomic tenant bootstrap faults, idempotent retry, chang
   assert_eq(bs1.durable_anchor_head_hash, bs2.durable_anchor_head_hash)
   assert_eq(bs1.receipt_id, bs2.receipt_id)
 
-  // Repeat provisioning with a CHANGED origin MUST be refused (same intent AND new intent)!
-  let alt_origin = @ramdisk.path_join(base, "origin_alpha")
+  let alt_origin = @ramdisk.path_join(tmp_base, "origin_alpha")
   ignore(@ramdisk.mkdir_p(alt_origin, mode=0o700))
   ignore(
     @ramdisk.write_file_atomic(
@@ -1810,15 +1842,6 @@ test "DMT-025 & DMT-026: atomic tenant bootstrap faults, idempotent retry, chang
     Ok(_) => abort("repeat provisioning existing workspace must be refused")
   }
 
-  // DMT-026: Query fresh KG (empty, gen=0), handoff (epoch 0 + 64-hex anchor), and checkpoint (`STAGE_NOT_CONFIGURED`).
-  let alpha_caller = ts_make_caller(
-    "tenant-alpha",
-    "tenant-alpha/ws-alpha",
-    1001,
-    @contracts.SessionLeaf,
-    ts_all_tenant_caps(),
-    "alpha-leaf",
-  )
   let rdr = match
     store.pin_kg_reader(
       alpha_caller,
@@ -1860,7 +1883,6 @@ test "DMT-025 & DMT-026: atomic tenant bootstrap faults, idempotent retry, chang
     validate_hex64("durable_anchor_head_hash", handoff.durable_anchor_head_hash)
     is Ok(_),
   )
-  // Verify k15_events.json was materialized with `"genesis"` parent sentinel.
   let ws_alpha_dir = match
     workspace_ssd_dir(state_dir, "tenant-alpha", "ws-alpha") {
     Ok(p) => p
@@ -1874,9 +1896,36 @@ test "DMT-025 & DMT-026: atomic tenant bootstrap faults, idempotent retry, chang
   assert_true(k15_txt.contains(bs1.durable_anchor_head_hash))
   assert_true(k15_txt.contains("\"parent_hash\":\"genesis\""))
 
-  // Checkpoint with no origin MUST report `STAGE_NOT_CONFIGURED`!
+  // Open tenant-alpha lease broker and issue a valid holder lease for checkpoint test.
+  let broker_alpha = match
+    TenantLeaseBroker::open(
+      @ramdisk.path_join(state_dir, "tenants/tenant-alpha/lease_broker.sqlite"),
+      test_instance_hex,
+      "tenant-alpha",
+      "boot-1",
+    ) {
+    Ok(b) => b
+    Err(e) => abort(e.message)
+  }
+  defer broker_alpha.close()
+
+  let alpha_lctx = ts_issue_writer_lease(
+    broker_alpha,
+    alpha_caller,
+    "ws-alpha",
+    1001,
+    ts_test_limits(),
+    0L,
+    5_000_000L,
+  )
   match
-    store.checkpoint_workspace(alpha_caller, "tenant-alpha", "ws-alpha", 5_001L) {
+    store.checkpoint_workspace(
+      alpha_caller,
+      "tenant-alpha",
+      "ws-alpha",
+      5_001L,
+      alpha_lctx,
+    ) {
     Err(e) => {
       assert_eq(e.exit_code(), 2)
       assert_eq(e.code, "STAGE_NOT_CONFIGURED")
@@ -1884,14 +1933,22 @@ test "DMT-025 & DMT-026: atomic tenant bootstrap faults, idempotent retry, chang
     Ok(_) => abort("checkpoint without origin must return STAGE_NOT_CONFIGURED")
   }
 
-  // Optional staging (`--origin`): bootstrap workspace with origin and immediately checkpoint!
+  let staged_caller = ts_make_caller(
+    "tenant-alpha",
+    @contracts.canonical_tenant_namespace("tenant-alpha", Some("ws-staged")),
+    1001,
+    @contracts.SessionLeaf,
+    ts_all_tenant_caps(),
+    "alpha-staged-leaf",
+    session_id="sess-alpha-staged",
+  )
   let req_with_origin : BootstrapRequest = {
     intent_id: "intent-alpha-staged",
     tenant_id: "tenant-alpha",
     workspace_id: "ws-staged",
     registered_uid: 1001,
     initial_holder_id: "coord-alpha",
-    initial_holder_spki_sha256: holder_spki,
+    initial_holder_spki_sha256: staged_caller.spki_sha256,
     tenant_limits: ts_test_limits(),
     mount_slot: Some(mount_alpha),
     ssd_only: false,
@@ -1907,13 +1964,14 @@ test "DMT-025 & DMT-026: atomic tenant bootstrap faults, idempotent retry, chang
   assert_true(
     bs_staged.durable_anchor_head_hash != bs1.durable_anchor_head_hash,
   )
-  let staged_caller = ts_make_caller(
-    "tenant-alpha",
-    "tenant-alpha/ws-staged",
+  let staged_lctx = ts_issue_writer_lease(
+    broker_alpha,
+    staged_caller,
+    "ws-staged",
     1001,
-    @contracts.SessionLeaf,
-    ts_all_tenant_caps(),
-    "alpha-staged-leaf",
+    ts_test_limits(),
+    0L,
+    5_002_000L,
   )
   let ckpt = match
     store.checkpoint_workspace(
@@ -1921,19 +1979,22 @@ test "DMT-025 & DMT-026: atomic tenant bootstrap faults, idempotent retry, chang
       "tenant-alpha",
       "ws-staged",
       5_003L,
+      staged_lctx,
     ) {
     Ok(c) => c
     Err(e) => abort("immediate checkpoint with origin failed: " + e.message)
   }
   assert_eq(ckpt.checkpoint_seq, 1L)
+  assert_eq(ckpt.holder_epoch, 0L)
   assert_eq(ckpt.file_count, 1)
   assert_eq(ckpt.manifest_digest_hex.length(), 64)
 }
 
 ///|
 test "DMT-027: atomic kg ingest --hydrate on >=93KB Crypto fixture, 0400 parity, pre-pub rollback, and post-commit SSD fallback" {
-  let (base, state_dir) = ts_mk_test_root("dmt027")
-  defer ts_cleanup_dir(base)
+  let (tmp_base, state_dir, scratch_mnt) = ts_mk_test_root("dmt027")
+  defer ts_cleanup_dir(tmp_base)
+  defer ts_cleanup_dir(scratch_mnt)
 
   let store = match TenantStore::open(state_dir, test_instance_hex) {
     Ok(s) => s
@@ -1941,14 +2002,23 @@ test "DMT-027: atomic kg ingest --hydrate on >=93KB Crypto fixture, 0400 parity,
   }
   defer store.close()
 
-  let mount_crypto = ts_make_mount_slot(base, "tenant-crypto", 1001)
+  let mount_crypto = ts_make_mount_slot_in(scratch_mnt, "tenant-crypto", 1001)
   let prov = ts_make_caller(
-    "tenant-crypto",
-    "tenant-crypto",
-    1001,
+    "",
+    "",
+    0,
     @contracts.MasterCa,
     ts_all_tenant_caps(),
     "prov-crypto",
+  )
+  let writer = ts_make_caller(
+    "tenant-crypto",
+    @contracts.canonical_tenant_namespace("tenant-crypto", Some("ws-crypto")),
+    1001,
+    @contracts.SessionLeaf,
+    ts_all_tenant_caps(),
+    "writer-crypto",
+    session_id="sess-writer",
   )
   assert_true(
     store.bootstrap_tenant_workspace(prov, {
@@ -1957,7 +2027,7 @@ test "DMT-027: atomic kg ingest --hydrate on >=93KB Crypto fixture, 0400 parity,
       workspace_id: "ws-crypto",
       registered_uid: 1001,
       initial_holder_id: "coord-crypto",
-      initial_holder_spki_sha256: ts_test_hex("coord-crypto"),
+      initial_holder_spki_sha256: writer.spki_sha256,
       tenant_limits: ts_test_limits(),
       mount_slot: Some(mount_crypto),
       ssd_only: false,
@@ -1967,16 +2037,28 @@ test "DMT-027: atomic kg ingest --hydrate on >=93KB Crypto fixture, 0400 parity,
     is Ok(_),
   )
 
-  let writer = ts_make_caller(
-    "tenant-crypto",
-    "tenant-crypto/ws-crypto",
+  let broker = match
+    TenantLeaseBroker::open(
+      @ramdisk.path_join(state_dir, "tenants/tenant-crypto/lease_broker.sqlite"),
+      test_instance_hex,
+      "tenant-crypto",
+      "boot-1",
+    ) {
+    Ok(b) => b
+    Err(e) => abort(e.message)
+  }
+  defer broker.close()
+
+  let lctx = ts_issue_writer_lease(
+    broker,
+    writer,
+    "ws-crypto",
     1001,
-    @contracts.SessionLeaf,
-    ts_all_tenant_caps(),
-    "writer-crypto",
+    ts_test_limits(),
+    0L,
+    5_000_000L,
   )
 
-  // Tier-0 / OwnerAuthenticated node MUST be rejected before mutation!
   let bad_snap = ts_build_crypto_kg_fixture("ws-crypto", 6, "bad")
   let bad_nodes = bad_snap.nodes
   bad_nodes.push({
@@ -1997,6 +2079,7 @@ test "DMT-027: atomic kg ingest --hydrate on >=93KB Crypto fixture, 0400 parity,
       { ..bad_snap, nodes: bad_nodes },
       "sess-writer",
       5_001L,
+      lctx,
     ) {
     Err(e) => {
       assert_eq(e.exit_code(), 3)
@@ -2005,7 +2088,6 @@ test "DMT-027: atomic kg ingest --hydrate on >=93KB Crypto fixture, 0400 parity,
     Ok(_) => abort("OwnerAuthenticated KG node must be denied")
   }
 
-  // 1. Ingest Gen 1 with Crypto >= 93 KB fixture (`160` nodes + ~266 edges -> >100 KB SQLite snapshot!).
   let snap1 = ts_build_crypto_kg_fixture("ws-crypto", 160, "gen1")
   let ing1 = match
     store.kg_ingest_hydrate(
@@ -2015,17 +2097,18 @@ test "DMT-027: atomic kg ingest --hydrate on >=93KB Crypto fixture, 0400 parity,
       snap1,
       "sess-writer",
       5_002L,
+      { ..lctx, observed_turns: 2L, observed_tokens: 200L },
     ) {
     Ok(r) => r
-    Err(e) => abort("Gen 1 ingest failed: " + e.message)
+    Err(e) => abort("Gen 1 ingest failed: " + e.code + " " + e.message)
   }
   assert_eq(ing1.generation, 1L)
+  assert_eq(ing1.holder_epoch, 0L)
   assert_true(ing1.size_bytes >= 93_000L)
   assert_eq(ing1.projection_mode, 0o400)
   assert_eq(ing1.storage_origin, @ramdisk.RamTmpfsProjection)
   assert_eq(ing1.ram_sha256, Some(ing1.ssd_sha256))
 
-  // Verify live tmpfs projection file mode is strictly 0400.
   match ing1.ram_rel_path {
     Some(rrel) => {
       let full_ram = @ramdisk.path_join(mount_crypto.mount_path, rrel)
@@ -2037,7 +2120,6 @@ test "DMT-027: atomic kg ingest --hydrate on >=93KB Crypto fixture, 0400 parity,
     None => abort("expected hydrated gen1 ram_rel_path")
   }
 
-  // 2. Inject EVERY pre-publication failure attempting Gen 2 -> Gen 1 MUST remain visible and unchanged!
   let snap2 = ts_build_crypto_kg_fixture("ws-crypto", 180, "gen2")
   let bytes_before_faults = store.quota_ledger().tenant_usage_of("tenant-crypto").bytes
   let ingest_faults : Array[IngestFaultPoint] = [
@@ -2055,6 +2137,7 @@ test "DMT-027: atomic kg ingest --hydrate on >=93KB Crypto fixture, 0400 parity,
         snap2,
         "sess-writer",
         5_003L,
+        { ..lctx, observed_turns: 3L, observed_tokens: 300L },
         fault_point=fp,
       ) {
       Err(e) => assert_eq(e.code, "INGEST_FAULT_INJECTED")
@@ -2073,7 +2156,6 @@ test "DMT-027: atomic kg ingest --hydrate on >=93KB Crypto fixture, 0400 parity,
     )
   }
 
-  // Missing mount at `--hydrate` time MUST also retain Gen 1 without publishing Gen 2!
   match
     store.kg_ingest_hydrate(
       writer,
@@ -2082,6 +2164,7 @@ test "DMT-027: atomic kg ingest --hydrate on >=93KB Crypto fixture, 0400 parity,
       snap2,
       "sess-writer",
       5_004L,
+      { ..lctx, observed_turns: 4L, observed_tokens: 400L },
       mount_probe={ ..MountTelemetryProbe::live(), force_missing: true },
     ) {
     Err(e) => assert_eq(e.code, "MOUNT_MISSING")
@@ -2095,7 +2178,6 @@ test "DMT-027: atomic kg ingest --hydrate on >=93KB Crypto fixture, 0400 parity,
     1L,
   )
 
-  // 3. Commit Gen 2 cleanly, then remove tmpfs projection AFTER commit -> same-generation SSD fallback!
   let ing2 = match
     store.kg_ingest_hydrate(
       writer,
@@ -2104,15 +2186,15 @@ test "DMT-027: atomic kg ingest --hydrate on >=93KB Crypto fixture, 0400 parity,
       snap2,
       "sess-writer",
       5_005L,
+      { ..lctx, observed_turns: 5L, observed_tokens: 500L },
     ) {
     Ok(r) => r
-    Err(e) => abort("Gen 2 ingest failed: " + e.message)
+    Err(e) => abort("Gen 2 ingest failed: " + e.code + " " + e.message)
   }
   assert_eq(ing2.generation, 2L)
   assert_eq(ing2.storage_origin, @ramdisk.RamTmpfsProjection)
   assert_true(ing2.graph_digest != ing1.graph_digest)
 
-  // Remove the tmpfs projection file physically AND probe missing mount -> reader falls back to SSD Gen 2!
   match ing2.ram_rel_path {
     Some(rrel) => {
       let full_ram = @ramdisk.path_join(mount_crypto.mount_path, rrel)
@@ -2126,7 +2208,7 @@ test "DMT-027: atomic kg ingest --hydrate on >=93KB Crypto fixture, 0400 parity,
       writer,
       "tenant-crypto",
       "ws-crypto",
-      "sess-rdr-fb",
+      "sess-writer",
       5_006_000L,
     ) {
     Ok(r) => r
@@ -2144,8 +2226,9 @@ test "DMT-027: atomic kg ingest --hydrate on >=93KB Crypto fixture, 0400 parity,
 
 ///|
 test "DMT-028: 10 concurrent pinned Crypto readers during ingest + 5 PFM checkpoints, quota accounting, reclaim, and 80% isolation" {
-  let (base, state_dir) = ts_mk_test_root("dmt028")
-  defer ts_cleanup_dir(base)
+  let (tmp_base, state_dir, scratch_mnt) = ts_mk_test_root("dmt028")
+  defer ts_cleanup_dir(tmp_base)
+  defer ts_cleanup_dir(scratch_mnt)
 
   let store = match TenantStore::open(state_dir, test_instance_hex) {
     Ok(s) => s
@@ -2153,9 +2236,10 @@ test "DMT-028: 10 concurrent pinned Crypto readers during ingest + 5 PFM checkpo
   }
   defer store.close()
 
-  let mount_crypto = ts_make_mount_slot(base, "tenant-crypto", 1001)
-  let mount_pfm = ts_make_mount_slot(base, "tenant-pfm", 1002)
-  let pfm_origin = @ramdisk.path_join(base, "pfm_origin")
+  // Two genuinely distinct OS tmpfs mounts (`/mnt/ai-scratch` vs `/tmp`)!
+  let mount_crypto = ts_make_mount_slot_in(scratch_mnt, "tenant-crypto", 1001)
+  let mount_pfm = ts_make_mount_slot_in(tmp_base, "tenant-pfm", 1002)
+  let pfm_origin = @ramdisk.path_join(tmp_base, "pfm_origin")
   ignore(@ramdisk.mkdir_p(pfm_origin, mode=0o700))
   ignore(
     @ramdisk.write_file_atomic(
@@ -2165,13 +2249,39 @@ test "DMT-028: 10 concurrent pinned Crypto readers during ingest + 5 PFM checkpo
   )
 
   let prov = ts_make_caller(
-    "tenant-crypto",
-    "tenant-crypto",
-    1001,
+    "",
+    "",
+    0,
     @contracts.MasterCa,
     ts_all_tenant_caps(),
     "prov-root",
   )
+  let tlim = ts_test_limits(
+    max_bytes=67_108_864L,
+    max_inodes=4096L,
+    max_pinned_generations=13,
+  )
+  let crypto_writer = ts_make_caller(
+    "tenant-crypto",
+    @contracts.canonical_tenant_namespace("tenant-crypto", Some("ws-crypto")),
+    1001,
+    @contracts.SessionLeaf,
+    ts_all_tenant_caps(),
+    "crypto-writer",
+    session_id="sess-crypto-writer",
+    limits=tlim,
+  )
+  let pfm_writer = ts_make_caller(
+    "tenant-pfm",
+    @contracts.canonical_tenant_namespace("tenant-pfm", Some("ws-pfm")),
+    1002,
+    @contracts.SessionLeaf,
+    ts_all_tenant_caps(),
+    "pfm-writer",
+    session_id="sess-pfm-writer",
+    limits=tlim,
+  )
+
   assert_true(
     store.bootstrap_tenant_workspace(prov, {
       intent_id: "bs-crypto-28",
@@ -2179,12 +2289,8 @@ test "DMT-028: 10 concurrent pinned Crypto readers during ingest + 5 PFM checkpo
       workspace_id: "ws-crypto",
       registered_uid: 1001,
       initial_holder_id: "coord-crypto",
-      initial_holder_spki_sha256: ts_test_hex("coord-crypto-28"),
-      tenant_limits: ts_test_limits(
-        max_bytes=67_108_864L,
-        max_inodes=4096L,
-        max_pinned_generations=13,
-      ),
+      initial_holder_spki_sha256: crypto_writer.spki_sha256,
+      tenant_limits: tlim,
       mount_slot: Some(mount_crypto),
       ssd_only: false,
       origin_dir: None,
@@ -2199,12 +2305,8 @@ test "DMT-028: 10 concurrent pinned Crypto readers during ingest + 5 PFM checkpo
       workspace_id: "ws-pfm",
       registered_uid: 1002,
       initial_holder_id: "coord-pfm",
-      initial_holder_spki_sha256: ts_test_hex("coord-pfm-28"),
-      tenant_limits: ts_test_limits(
-        max_bytes=67_108_864L,
-        max_inodes=4096L,
-        max_pinned_generations=13,
-      ),
+      initial_holder_spki_sha256: pfm_writer.spki_sha256,
+      tenant_limits: tlim,
       mount_slot: Some(mount_pfm),
       ssd_only: false,
       origin_dir: Some(pfm_origin),
@@ -2213,24 +2315,48 @@ test "DMT-028: 10 concurrent pinned Crypto readers during ingest + 5 PFM checkpo
     is Ok(_),
   )
 
-  let crypto_writer = ts_make_caller(
-    "tenant-crypto",
-    "tenant-crypto/ws-crypto",
+  let broker_crypto = match
+    TenantLeaseBroker::open(
+      @ramdisk.path_join(state_dir, "tenants/tenant-crypto/lease_broker.sqlite"),
+      test_instance_hex,
+      "tenant-crypto",
+      "boot-1",
+    ) {
+    Ok(b) => b
+    Err(e) => abort(e.message)
+  }
+  defer broker_crypto.close()
+  let broker_pfm = match
+    TenantLeaseBroker::open(
+      @ramdisk.path_join(state_dir, "tenants/tenant-pfm/lease_broker.sqlite"),
+      test_instance_hex,
+      "tenant-pfm",
+      "boot-1",
+    ) {
+    Ok(b) => b
+    Err(e) => abort(e.message)
+  }
+  defer broker_pfm.close()
+
+  let crypto_lctx = ts_issue_writer_lease(
+    broker_crypto,
+    crypto_writer,
+    "ws-crypto",
     1001,
-    @contracts.SessionLeaf,
-    ts_all_tenant_caps(),
-    "crypto-writer",
+    tlim,
+    0L,
+    5_000_000L,
   )
-  let pfm_writer = ts_make_caller(
-    "tenant-pfm",
-    "tenant-pfm/ws-pfm",
+  let pfm_lctx = ts_issue_writer_lease(
+    broker_pfm,
+    pfm_writer,
+    "ws-pfm",
     1002,
-    @contracts.SessionLeaf,
-    ts_all_tenant_caps(),
-    "pfm-writer",
+    tlim,
+    0L,
+    5_000_000L,
   )
 
-  // Ingest Crypto Gen 1 (150 nodes -> >93 KB snapshot).
   let ing1 = match
     store.kg_ingest_hydrate(
       crypto_writer,
@@ -2239,24 +2365,30 @@ test "DMT-028: 10 concurrent pinned Crypto readers during ingest + 5 PFM checkpo
       ts_build_crypto_kg_fixture("ws-crypto", 150, "gen1"),
       "sess-crypto-writer",
       5_001L,
+      crypto_lctx,
     ) {
     Ok(r) => r
-    Err(e) => abort("Crypto Gen 1 failed: " + e.message)
+    Err(e) => abort("Crypto Gen 1 failed: " + e.code + " " + e.message)
   }
   assert_eq(ing1.generation, 1L)
   assert_eq(ing1.storage_origin, @ramdisk.RamTmpfsProjection)
 
-  // Open 10 separate Crypto leaf reader sessions pinning Gen 1 simultaneously WITHOUT writer lock!
+  let leaf_lim = ts_test_limits(
+    max_bytes=16_777_216L,
+    max_inodes=256L,
+    max_pinned_generations=2,
+  )
   let gen1_readers : Array[PinnedKgReader] = []
   for i = 1; i <= 10; i = i + 1 {
     let leaf = ts_make_caller(
       "tenant-crypto",
-      "tenant-crypto/ws-crypto",
+      @contracts.canonical_tenant_namespace("tenant-crypto", Some("ws-crypto")),
       1001,
       @contracts.SessionLeaf,
       @contracts.CAP_READER_PROFILE_MASK,
       "crypto-leaf-" + i.to_string(),
       session_id="sess-leaf-" + i.to_string(),
+      limits=leaf_lim,
     )
     let rdr = match
       store.pin_kg_reader(
@@ -2282,9 +2414,6 @@ test "DMT-028: 10 concurrent pinned Crypto readers during ingest + 5 PFM checkpo
     10,
   )
 
-  // While ALL 10 Gen-1 readers remain pinned:
-  // (a) Ingest Crypto Gen 2 (165 nodes) & Gen 3 (180 nodes) — writers are NOT blocked by readers!
-  // (b) Run 5 PFM checkpoints in tenant-pfm (interleaved churn)!
   let ing2 = match
     store.kg_ingest_hydrate(
       crypto_writer,
@@ -2293,6 +2422,7 @@ test "DMT-028: 10 concurrent pinned Crypto readers during ingest + 5 PFM checkpo
       ts_build_crypto_kg_fixture("ws-crypto", 165, "gen2"),
       "sess-crypto-writer",
       5_003L,
+      { ..crypto_lctx, observed_turns: 2L, observed_tokens: 200L },
     ) {
     Ok(r) => r
     Err(e) => abort("Crypto Gen 2 failed during 10 pinned readers: " + e.message)
@@ -2312,6 +2442,11 @@ test "DMT-028: 10 concurrent pinned Crypto readers during ingest + 5 PFM checkpo
         "tenant-pfm",
         "ws-pfm",
         5_003L + c.to_int64(),
+        {
+          ..pfm_lctx,
+          observed_turns: c.to_int64(),
+          observed_tokens: c.to_int64() * 100L,
+        },
       ) {
       Ok(r) => r
       Err(e) => abort("PFM checkpoint " + c.to_string() + " failed: " + e.message)
@@ -2327,14 +2462,13 @@ test "DMT-028: 10 concurrent pinned Crypto readers during ingest + 5 PFM checkpo
       ts_build_crypto_kg_fixture("ws-crypto", 180, "gen3"),
       "sess-crypto-writer",
       5_010L,
+      { ..crypto_lctx, observed_turns: 3L, observed_tokens: 300L },
     ) {
     Ok(r) => r
     Err(e) => abort("Crypto Gen 3 failed during 10 pinned readers: " + e.message)
   }
   assert_eq(ing3.generation, 3L)
 
-  // Retired Gen 1 MUST remain retained & charged to tenant-crypto while pinned;
-  // unpinned retired Gen 2 MUST already be reclaimed!
   match store.get_kg_generation("tenant-crypto", "ws-crypto", 1L) {
     Ok(Some(g1)) => {
       assert_true(g1.retired)
@@ -2351,17 +2485,17 @@ test "DMT-028: 10 concurrent pinned Crypto readers during ingest + 5 PFM checkpo
   }
   let bytes_while_gen1_pinned = store.quota_ledger().tenant_usage_of("tenant-crypto").bytes
 
-  // Open 3 new readers pinning Gen 3 (total pinned = 13 = tenant max_pinned_generations).
   let gen3_readers : Array[PinnedKgReader] = []
   for i = 11; i <= 13; i = i + 1 {
     let leaf = ts_make_caller(
       "tenant-crypto",
-      "tenant-crypto/ws-crypto",
+      @contracts.canonical_tenant_namespace("tenant-crypto", Some("ws-crypto")),
       1001,
       @contracts.SessionLeaf,
       @contracts.CAP_READER_PROFILE_MASK,
       "crypto-leaf-" + i.to_string(),
       session_id="sess-leaf-" + i.to_string(),
+      limits=leaf_lim,
     )
     let rdr = match
       store.pin_kg_reader(
@@ -2378,15 +2512,15 @@ test "DMT-028: 10 concurrent pinned Crypto readers during ingest + 5 PFM checkpo
     gen3_readers.push(rdr)
   }
 
-  // 14th concurrent pinned reader MUST fail with exit 4 (max_pinned_generations=13)!
   let leaf14 = ts_make_caller(
     "tenant-crypto",
-    "tenant-crypto/ws-crypto",
+    @contracts.canonical_tenant_namespace("tenant-crypto", Some("ws-crypto")),
     1001,
     @contracts.SessionLeaf,
     @contracts.CAP_READER_PROFILE_MASK,
     "crypto-leaf-14",
     session_id="sess-leaf-14",
+    limits=leaf_lim,
   )
   match
     store.pin_kg_reader(
@@ -2406,7 +2540,6 @@ test "DMT-028: 10 concurrent pinned Crypto readers during ingest + 5 PFM checkpo
     }
   }
 
-  // Every single one of the 10 Gen-1 readers observes ONE complete Gen-1 graph (150 nodes, exact digest)!
   for rdr in gen1_readers {
     assert_eq(rdr.generation(), 1L)
     assert_eq(rdr.graph_digest(), ing1.graph_digest)
@@ -2422,7 +2555,6 @@ test "DMT-028: 10 concurrent pinned Crypto readers during ingest + 5 PFM checkpo
       Err(e) => abort(e.message)
     }
   }
-  // Every Gen-3 reader observes ONE complete Gen-3 graph (180 nodes, exact digest)!
   for rdr in gen3_readers {
     assert_eq(rdr.generation(), 3L)
     assert_eq(rdr.graph_digest(), ing3.graph_digest)
@@ -2432,7 +2564,6 @@ test "DMT-028: 10 concurrent pinned Crypto readers during ingest + 5 PFM checkpo
     }
   }
 
-  // Release all 10 Gen-1 readers -> retired Gen 1 is reclaimed & its bytes/inodes freed from tenant-crypto!
   for rdr in gen1_readers {
     store.release_kg_reader(rdr)
   }
@@ -2447,7 +2578,6 @@ test "DMT-028: 10 concurrent pinned Crypto readers during ingest + 5 PFM checkpo
   let bytes_after_gen1_reclaim = store.quota_ledger().tenant_usage_of("tenant-crypto").bytes
   assert_true(bytes_after_gen1_reclaim < bytes_while_gen1_pinned)
 
-  // At tenant-crypto's 80% cutover, tenant-crypto falls back to SSD Gen 3 while tenant-pfm stays on RAM tmpfs!
   let crypto_80_probe : MountTelemetryProbe = {
     ..MountTelemetryProbe::live(),
     stat_override: Some({
@@ -2478,13 +2608,12 @@ test "DMT-028: 10 concurrent pinned Crypto readers during ingest + 5 PFM checkpo
   assert_eq(rdr_crypto_cutover.storage_origin(), @ramdisk.SsdAuthoritativeFallback)
   store.release_kg_reader(rdr_crypto_cutover)
 
-  // Tenant PFM remains completely unaffected on RAM tmpfs!
   let pfm_rdr = match
     store.pin_kg_reader(
       pfm_writer,
       "tenant-pfm",
       "ws-pfm",
-      "sess-pfm-rdr",
+      "sess-pfm-writer",
       5_012_000L,
     ) {
     Ok(r) => r
@@ -2504,11 +2633,11 @@ test "DMT-028: 10 concurrent pinned Crypto readers during ingest + 5 PFM checkpo
 
 ///|
 test "DMT-012 & DMT-013 adversarial: tampered Tier-0 projection rejection and cross-tenant KG read grants" {
-  let (base, state_dir) = ts_mk_test_root("dmt012_013_adv")
-  defer ts_cleanup_dir(base)
+  let (tmp_base, state_dir, scratch_mnt) = ts_mk_test_root("dmt012_013_adv")
+  defer ts_cleanup_dir(tmp_base)
+  defer ts_cleanup_dir(scratch_mnt)
 
-  // 1. Tampered projection SQLite DB carrying a Tier-0 row or receipt table MUST be rejected!
-  let bad_proj_path = @ramdisk.path_join(base, "tampered_proj.sqlite")
+  let bad_proj_path = @ramdisk.path_join(tmp_base, "tampered_proj.sqlite")
   let tdb = match @ramdisk.sql_open(bad_proj_path, read_only=false) {
     Ok(d) => d
     Err(e) => abort(e.message())
@@ -2544,22 +2673,30 @@ test "DMT-012 & DMT-013 adversarial: tampered Tier-0 projection rejection and cr
   }
   tdb.close()
 
-  // 2. Cross-tenant KG pinned read grant issued by MasterCa, key/revision/cascade enforcement!
   let store = match TenantStore::open(state_dir, test_instance_hex) {
     Ok(s) => s
     Err(e) => abort(e.message)
   }
   defer store.close()
 
-  let mount_crypto = ts_make_mount_slot(base, "tenant-crypto", 1001)
-  let mount_pfm = ts_make_mount_slot(base, "tenant-pfm", 1002)
+  let mount_crypto = ts_make_mount_slot_in(scratch_mnt, "tenant-crypto", 1001)
+  let mount_pfm = ts_make_mount_slot_in(tmp_base, "tenant-pfm", 1002)
   let master = ts_make_caller(
-    "tenant-crypto",
-    "tenant-crypto",
-    1001,
+    "",
+    "",
+    0,
     @contracts.MasterCa,
     ts_all_tenant_caps(),
     "master-issuer",
+  )
+  let crypto_w = ts_make_caller(
+    "tenant-crypto",
+    @contracts.canonical_tenant_namespace("tenant-crypto", Some("ws-crypto")),
+    1001,
+    @contracts.SessionLeaf,
+    ts_all_tenant_caps(),
+    "cw",
+    session_id="sess-cw",
   )
   assert_true(
     store.bootstrap_tenant_workspace(master, {
@@ -2568,7 +2705,7 @@ test "DMT-012 & DMT-013 adversarial: tampered Tier-0 projection rejection and cr
       workspace_id: "ws-crypto",
       registered_uid: 1001,
       initial_holder_id: "coord-crypto",
-      initial_holder_spki_sha256: ts_test_hex("coord-c"),
+      initial_holder_spki_sha256: crypto_w.spki_sha256,
       tenant_limits: ts_test_limits(),
       mount_slot: Some(mount_crypto),
       ssd_only: false,
@@ -2593,14 +2730,28 @@ test "DMT-012 & DMT-013 adversarial: tampered Tier-0 projection rejection and cr
     })
     is Ok(_),
   )
-  let crypto_w = ts_make_caller(
-    "tenant-crypto",
-    "tenant-crypto/ws-crypto",
+
+  let broker_c = match
+    TenantLeaseBroker::open(
+      @ramdisk.path_join(state_dir, "tenants/tenant-crypto/lease_broker.sqlite"),
+      test_instance_hex,
+      "tenant-crypto",
+      "boot-1",
+    ) {
+    Ok(b) => b
+    Err(e) => abort(e.message)
+  }
+  defer broker_c.close()
+  let cw_lctx = ts_issue_writer_lease(
+    broker_c,
+    crypto_w,
+    "ws-crypto",
     1001,
-    @contracts.SessionLeaf,
-    ts_all_tenant_caps(),
-    "cw",
+    ts_test_limits(),
+    0L,
+    5_000_000L,
   )
+
   let ing1 = match
     store.kg_ingest_hydrate(
       crypto_w,
@@ -2609,6 +2760,7 @@ test "DMT-012 & DMT-013 adversarial: tampered Tier-0 projection rejection and cr
       ts_build_crypto_kg_fixture("ws-crypto", 12, "r1"),
       "sess-cw",
       5_001L,
+      cw_lctx,
     ) {
     Ok(r) => r
     Err(e) => abort(e.message)
@@ -2621,6 +2773,7 @@ test "DMT-012 & DMT-013 adversarial: tampered Tier-0 projection rejection and cr
       ts_build_crypto_kg_fixture("ws-crypto", 18, "r2"),
       "sess-cw",
       5_002L,
+      { ..cw_lctx, observed_turns: 2L, observed_tokens: 200L },
     ) {
     Ok(r) => r
     Err(e) => abort(e.message)
@@ -2628,28 +2781,29 @@ test "DMT-012 & DMT-013 adversarial: tampered Tier-0 projection rejection and cr
 
   let pfm_k1 = ts_make_caller(
     "tenant-pfm",
-    "tenant-pfm/ws-pfm",
+    @contracts.canonical_tenant_namespace("tenant-pfm", Some("ws-pfm")),
     1002,
     @contracts.SessionLeaf,
     @contracts.CAP_READER_PROFILE_MASK,
     "pfm-k1",
+    session_id="sess-pfm-k1",
   )
   let pfm_k2 = ts_make_caller(
     "tenant-pfm",
-    "tenant-pfm/ws-pfm",
+    @contracts.canonical_tenant_namespace("tenant-pfm", Some("ws-pfm")),
     1002,
     @contracts.SessionLeaf,
     @contracts.CAP_READER_PROFILE_MASK,
     "pfm-k2",
+    session_id="sess-pfm-k2",
   )
 
-  // Cross-tenant KG read WITHOUT a grant MUST be denied (exit 3).
   match
     store.pin_kg_reader(
       pfm_k1,
       "tenant-crypto",
       "ws-crypto",
-      "sess-pfm-nogrant",
+      "sess-pfm-k1",
       5_003_000L,
     ) {
     Err(e) => assert_eq(e.exit_code(), 3)
@@ -2659,7 +2813,6 @@ test "DMT-012 & DMT-013 adversarial: tampered Tier-0 projection rejection and cr
     }
   }
 
-  // MasterCa issues grant for Gen 1 ONLY to pfm_k1!
   let g1 = match
     store.grant_registry().issue_grant(
       master,
@@ -2679,13 +2832,12 @@ test "DMT-012 & DMT-013 adversarial: tampered Tier-0 projection rejection and cr
     Err(e) => abort(e.message)
   }
 
-  // Intended recipient reading Gen 1 succeeds (reaches Gen 1 SSD snapshot cleanly even after Gen 2 retired Gen 1 tmpfs!).
   let rdr_shared = match
     store.pin_kg_reader(
       pfm_k1,
       "tenant-crypto",
       "ws-crypto",
-      "sess-pfm-shared",
+      "sess-pfm-k1",
       5_005_000L,
       cross_tenant_grant_id=Some(g1.grant_id),
       expected_revision_sha256=Some(ing1.graph_digest),
@@ -2701,7 +2853,6 @@ test "DMT-012 & DMT-013 adversarial: tampered Tier-0 projection rejection and cr
   }
   store.release_kg_reader(rdr_shared)
 
-  // Wrong key (pfm_k2) denied!
   match
     store.pin_kg_reader(
       pfm_k2,
@@ -2722,13 +2873,12 @@ test "DMT-012 & DMT-013 adversarial: tampered Tier-0 projection rejection and cr
     }
   }
 
-  // Wrong revision (requesting Gen 2 digest under Gen 1 grant) denied!
   match
     store.pin_kg_reader(
       pfm_k1,
       "tenant-crypto",
       "ws-crypto",
-      "sess-pfm-rev2",
+      "sess-pfm-k1",
       5_005_000L,
       cross_tenant_grant_id=Some(g1.grant_id),
       expected_revision_sha256=Some(ing2.graph_digest),
@@ -2743,14 +2893,13 @@ test "DMT-012 & DMT-013 adversarial: tampered Tier-0 projection rejection and cr
     }
   }
 
-  // Revoking MasterCa issuer cascades to READ_GRANT_ISSUER_REVOKED!
-  store.revoke_cert(master.cert_der_sha256)
+  assert_true(store.revoke_cert(master.cert_der_sha256, now_utc_s=5_005L) is Ok(_))
   match
     store.pin_kg_reader(
       pfm_k1,
       "tenant-crypto",
       "ws-crypto",
-      "sess-pfm-revoked-issuer",
+      "sess-pfm-k1",
       5_005_000L,
       cross_tenant_grant_id=Some(g1.grant_id),
       expected_revision_sha256=Some(ing1.graph_digest),
@@ -2768,10 +2917,10 @@ test "DMT-012 & DMT-013 adversarial: tampered Tier-0 projection rejection and cr
 
 ///|
 test "DMT-011 & DMT-025: dual ceiling race invariants, ssd_only bootstrap, and TenantStore restart persistence" {
-  let (base, state_dir) = ts_mk_test_root("dmt011_025_restart")
-  defer ts_cleanup_dir(base)
+  let (tmp_base, state_dir, scratch_mnt) = ts_mk_test_root("dmt011_025_restart")
+  defer ts_cleanup_dir(tmp_base)
+  defer ts_cleanup_dir(scratch_mnt)
 
-  // 1. Interleaved dual-ceiling race across 4 sessions and host memory reserve.
   let q = match QuotaLedger::new(20_000L, 5_000L) {
     Ok(l) => l
     Err(e) => abort(e.message)
@@ -2834,31 +2983,28 @@ test "DMT-011 & DMT-025: dual ceiling race invariants, ssd_only bootstrap, and T
         denied = denied + 1
       }
     }
-    // Hard invariants hold after EVERY competing step!
     assert_true(q.host_used() <= 15_000L)
     assert_true(q.tenant_usage_of("t1").bytes <= 12_000L)
     assert_true(q.tenant_usage_of("t2").bytes <= 12_000L)
-    assert_true(q.session_usage_of("s1").bytes <= 5_000L)
-    assert_true(q.session_usage_of("s2").bytes <= 9_000L)
-    assert_true(q.session_usage_of("s3").bytes <= 9_000L)
+    assert_true(q.session_usage_of("t1", "s1").bytes <= 5_000L)
+    assert_true(q.session_usage_of("t1", "s2").bytes <= 9_000L)
+    assert_true(q.session_usage_of("t2", "s3").bytes <= 9_000L)
   }
   assert_true(admitted > 0 && denied > 0)
-  // Reconcile usage cleanly.
   assert_true(
     q.reconcile_tenant_usage("t1", { ..ResourceUsage::zero(), bytes: 1_024L, inodes: 1L })
     is Ok(_),
   )
   assert_eq(q.tenant_usage_of("t1").bytes, 1_024L)
 
-  // 2. Missing mount slot without ssd_only MUST fail without publishing; ssd_only succeeds and survives restart!
   let store1 = match TenantStore::open(state_dir, test_instance_hex) {
     Ok(s) => s
     Err(e) => abort(e.message)
   }
   let prov = ts_make_caller(
-    "tenant-ssd",
-    "tenant-ssd",
-    1003,
+    "",
+    "",
+    0,
     @contracts.MasterCa,
     ts_all_tenant_caps(),
     "prov-ssd",
@@ -2904,21 +3050,35 @@ test "DMT-011 & DMT-025: dual ceiling race invariants, ssd_only bootstrap, and T
     Ok(r) => r
     Err(e) => abort("ssd_only bootstrap failed: " + e.message)
   }
+  let pre_restart_bytes = store1.quota_ledger().tenant_usage_of("tenant-ssd").bytes
+  let pre_restart_inodes = store1.quota_ledger().tenant_usage_of("tenant-ssd").inodes
+  assert_true(pre_restart_bytes > 0L)
+  assert_true(pre_restart_inodes > 0L)
   store1.close()
 
-  // Reopen TenantStore after restart and verify durability!
   let store2 = match TenantStore::open(state_dir, test_instance_hex) {
     Ok(s) => s
     Err(e) => abort(e.message)
   }
   defer store2.close()
+  // RB-16: durable tenant byte & inode usage MUST survive reopen!
+  assert_eq(
+    store2.quota_ledger().tenant_usage_of("tenant-ssd").bytes,
+    pre_restart_bytes,
+  )
+  assert_eq(
+    store2.quota_ledger().tenant_usage_of("tenant-ssd").inodes,
+    pre_restart_inodes,
+  )
+
   let ssd_leaf = ts_make_caller(
     "tenant-ssd",
-    "tenant-ssd/ws-ssd",
+    @contracts.canonical_tenant_namespace("tenant-ssd", Some("ws-ssd")),
     1003,
     @contracts.SessionLeaf,
     ts_all_tenant_caps(),
     "ssd-leaf",
+    session_id="sess-ssd-rdr",
   )
   let hv = match
     store2.query_handoff(ssd_leaf, "tenant-ssd", "ws-ssd", 5_002_000L) {
@@ -2946,10 +3106,10 @@ test "DMT-011 & DMT-025: dual ceiling race invariants, ssd_only bootstrap, and T
 
 ///|
 test "DMT-010 & DMT-027 adversarial: parent symlink root swap and tampered 0400 tmpfs fallback" {
-  let (base, state_dir) = ts_mk_test_root("dmt010_027_tamper")
-  defer ts_cleanup_dir(base)
+  let (tmp_base, state_dir, scratch_mnt) = ts_mk_test_root("dmt010_027_tamper")
+  defer ts_cleanup_dir(tmp_base)
+  defer ts_cleanup_dir(scratch_mnt)
 
-  // 1. Replace `<state_dir>/tenants/tenant-x/workspaces` with symlink to `tenant-y/workspaces` -> DENIED!
   let ws_y = match workspace_ssd_dir(state_dir, "tenant-y", "ws-y") {
     Ok(p) => p
     Err(e) => abort(e.message)
@@ -2974,7 +3134,7 @@ test "DMT-010 & DMT-027 adversarial: parent symlink root swap and tampered 0400 
   )
   let caller_x = ts_make_caller(
     "tenant-x",
-    "tenant-x/ws-y",
+    @contracts.canonical_tenant_namespace("tenant-x", Some("ws-y")),
     1010,
     @contracts.SessionLeaf,
     ts_all_tenant_caps(),
@@ -3001,20 +3161,28 @@ test "DMT-010 & DMT-027 adversarial: parent symlink root swap and tampered 0400 
     Ok(_) => abort("parent symlinked workspaces dir must be rejected")
   }
 
-  // 2. Tampering with a committed tmpfs projection's permissions (0400 -> 0644) forces verified SSD fallback!
   let store = match TenantStore::open(state_dir, test_instance_hex) {
     Ok(s) => s
     Err(e) => abort(e.message)
   }
   defer store.close()
-  let mount_z = ts_make_mount_slot(base, "tenant-z", 1011)
+  let mount_z = ts_make_mount_slot_in(scratch_mnt, "tenant-z", 1011)
   let prov = ts_make_caller(
-    "tenant-z",
-    "tenant-z",
-    1011,
+    "",
+    "",
+    0,
     @contracts.MasterCa,
     ts_all_tenant_caps(),
     "prov-z",
+  )
+  let z_caller = ts_make_caller(
+    "tenant-z",
+    @contracts.canonical_tenant_namespace("tenant-z", Some("ws-z")),
+    1011,
+    @contracts.SessionLeaf,
+    ts_all_tenant_caps(),
+    "z-leaf",
+    session_id="sess-z",
   )
   assert_true(
     store.bootstrap_tenant_workspace(prov, {
@@ -3023,7 +3191,7 @@ test "DMT-010 & DMT-027 adversarial: parent symlink root swap and tampered 0400 
       workspace_id: "ws-z",
       registered_uid: 1011,
       initial_holder_id: "coord-z",
-      initial_holder_spki_sha256: ts_test_hex("coord-z"),
+      initial_holder_spki_sha256: z_caller.spki_sha256,
       tenant_limits: ts_test_limits(),
       mount_slot: Some(mount_z),
       ssd_only: false,
@@ -3032,13 +3200,25 @@ test "DMT-010 & DMT-027 adversarial: parent symlink root swap and tampered 0400 
     })
     is Ok(_),
   )
-  let z_caller = ts_make_caller(
-    "tenant-z",
-    "tenant-z/ws-z",
+  let broker_z = match
+    TenantLeaseBroker::open(
+      @ramdisk.path_join(state_dir, "tenants/tenant-z/lease_broker.sqlite"),
+      test_instance_hex,
+      "tenant-z",
+      "boot-1",
+    ) {
+    Ok(b) => b
+    Err(e) => abort(e.message)
+  }
+  defer broker_z.close()
+  let z_lctx = ts_issue_writer_lease(
+    broker_z,
+    z_caller,
+    "ws-z",
     1011,
-    @contracts.SessionLeaf,
-    ts_all_tenant_caps(),
-    "z-leaf",
+    ts_test_limits(),
+    0L,
+    5_000_000L,
   )
   let ing = match
     store.kg_ingest_hydrate(
@@ -3048,12 +3228,12 @@ test "DMT-010 & DMT-027 adversarial: parent symlink root swap and tampered 0400 
       ts_build_crypto_kg_fixture("ws-z", 15, "z1"),
       "sess-z",
       5_001L,
+      z_lctx,
     ) {
     Ok(r) => r
     Err(e) => abort(e.message)
   }
   assert_eq(ing.storage_origin, @ramdisk.RamTmpfsProjection)
-  // Tamper mode from 0400 -> 0644 on tmpfs file!
   match ing.ram_rel_path {
     Some(rrel) => {
       let full_ram = @ramdisk.path_join(mount_z.mount_path, rrel)
@@ -3066,7 +3246,7 @@ test "DMT-010 & DMT-027 adversarial: parent symlink root swap and tampered 0400 
       z_caller,
       "tenant-z",
       "ws-z",
-      "sess-z-rdr",
+      "sess-z",
       5_002_000L,
     ) {
     Ok(r) => r
@@ -3078,3 +3258,771 @@ test "DMT-010 & DMT-027 adversarial: parent symlink root swap and tampered 0400 
   store.release_kg_reader(rdr)
 }
 
+///|
+test "RB-06: canonical 32-hex instance ID, canonical tenant: namespaces, and mandatory active-holder + leaf-lease checks on writes" {
+  let (tmp_base, state_dir, scratch_mnt) = ts_mk_test_root("rb06")
+  defer ts_cleanup_dir(tmp_base)
+  defer ts_cleanup_dir(scratch_mnt)
+
+  // 1. Non-32-hex instance IDs (including old 64-hex) MUST be rejected!
+  let bad_64_hex = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  match TenantStore::open(state_dir, bad_64_hex) {
+    Err(e) => {
+      assert_eq(e.exit_code(), 2)
+      assert_eq(e.code, "INVALID_INSTANCE_ID_HEX")
+    }
+    Ok(s) => {
+      s.close()
+      abort("64-hex instance ID must be rejected under RB-06")
+    }
+  }
+  match TenantStore::open(state_dir, "short") {
+    Err(e) => assert_eq(e.code, "INVALID_INSTANCE_ID_HEX")
+    Ok(s) => {
+      s.close()
+      abort("short instance ID must be rejected")
+    }
+  }
+
+  // 2. Canonical namespace checks: reject unprefixed `"tenant-a/ws-a"` and prefix smuggling;
+  //    accept `"tenant:tenant-a/ws-a"`, `"tenant:tenant-a/*"`, `"tenant:tenant-a"`.
+  assert_false(namespace_admits("tenant-a/ws-a", "tenant-a", Some("ws-a")))
+  assert_false(namespace_admits("tenant:tenant-a", "tenant-ab", Some("ws-a")))
+  assert_false(
+    namespace_admits("tenant:tenant-a/ws-a", "tenant-a", Some("ws-a2")),
+  )
+  assert_true(
+    namespace_admits("tenant:tenant-a/ws-a", "tenant-a", Some("ws-a")),
+  )
+  assert_true(namespace_admits("tenant:tenant-a/*", "tenant-a", Some("ws-a")))
+  assert_true(namespace_admits("tenant:tenant-a", "tenant-a", Some("ws-a")))
+  assert_true(namespace_admits("tenant:tenant-a/*", "tenant-a", None))
+
+  // 3. Enforce active holder + live leaf lease on kg_ingest_hydrate AND checkpoint_workspace!
+  let store = match TenantStore::open(state_dir, test_instance_hex) {
+    Ok(s) => s
+    Err(e) => abort(e.message)
+  }
+  defer store.close()
+
+  let mount_a = ts_make_mount_slot_in(scratch_mnt, "tenant-a", 1001)
+  let origin_a = @ramdisk.path_join(tmp_base, "origin_a")
+  ignore(@ramdisk.mkdir_p(origin_a, mode=0o700))
+  ignore(
+    @ramdisk.write_file_atomic(@ramdisk.path_join(origin_a, "f.txt"), "v1"),
+  )
+
+  let prov = ts_make_caller(
+    "",
+    "",
+    0,
+    @contracts.MasterCa,
+    ts_all_tenant_caps(),
+    "rb06-master",
+  )
+  let holder0 = ts_make_caller(
+    "tenant-a",
+    @contracts.canonical_tenant_namespace("tenant-a", Some("ws-a")),
+    1001,
+    @contracts.SessionLeaf,
+    ts_all_tenant_caps(),
+    "holder0",
+    session_id="sess-h0",
+  )
+  let impostor = ts_make_caller(
+    "tenant-a",
+    @contracts.canonical_tenant_namespace("tenant-a", Some("ws-a")),
+    1001,
+    @contracts.SessionLeaf,
+    ts_all_tenant_caps(),
+    "impostor",
+    session_id="sess-imp",
+  )
+  let holder1 = ts_make_caller(
+    "tenant-a",
+    @contracts.canonical_tenant_namespace("tenant-a", Some("ws-a")),
+    1001,
+    @contracts.SessionLeaf,
+    ts_all_tenant_caps(),
+    "holder1",
+    session_id="sess-h1",
+  )
+
+  assert_true(
+    store.bootstrap_tenant_workspace(prov, {
+      intent_id: "bs-rb06",
+      tenant_id: "tenant-a",
+      workspace_id: "ws-a",
+      registered_uid: 1001,
+      initial_holder_id: "holder-0",
+      initial_holder_spki_sha256: holder0.spki_sha256,
+      tenant_limits: ts_test_limits(),
+      mount_slot: Some(mount_a),
+      ssd_only: false,
+      origin_dir: Some(origin_a),
+      now_utc_s: 5_000L,
+    })
+    is Ok(_),
+  )
+
+  let broker = match
+    TenantLeaseBroker::open(
+      @ramdisk.path_join(state_dir, "tenants/tenant-a/lease_broker.sqlite"),
+      test_instance_hex,
+      "tenant-a",
+      "boot-1",
+    ) {
+    Ok(b) => b
+    Err(e) => abort(e.message)
+  }
+  defer broker.close()
+
+  // (a) Non-holder impostor WITH valid lease and CAP_KG_INGEST/CAP_CHECKPOINT MUST be rejected!
+  let imp_lctx = ts_issue_writer_lease(
+    broker,
+    impostor,
+    "ws-a",
+    1001,
+    ts_test_limits(),
+    0L,
+    5_000_000L,
+  )
+  match
+    store.kg_ingest_hydrate(
+      impostor,
+      "tenant-a",
+      "ws-a",
+      ts_build_crypto_kg_fixture("ws-a", 6, "imp"),
+      "sess-imp",
+      5_001L,
+      imp_lctx,
+    ) {
+    Err(e) => {
+      assert_eq(e.exit_code(), 3)
+      assert_eq(e.code, "NOT_ACTIVE_HOLDER")
+    }
+    Ok(_) => abort("non-holder writer must be refused")
+  }
+  match store.checkpoint_workspace(impostor, "tenant-a", "ws-a", 5_001L, imp_lctx) {
+    Err(e) => {
+      assert_eq(e.exit_code(), 3)
+      assert_eq(e.code, "NOT_ACTIVE_HOLDER")
+    }
+    Ok(_) => abort("non-holder checkpoint must be refused")
+  }
+
+  // (b) Active holder with NO valid lease (unknown lease ID) MUST be refused (exit 5)!
+  match
+    store.kg_ingest_hydrate(
+      holder0,
+      "tenant-a",
+      "ws-a",
+      ts_build_crypto_kg_fixture("ws-a", 6, "nolease"),
+      "sess-h0",
+      5_001L,
+      {
+        broker,
+        lease_id: "0000000000000000000000000000000000000000000000000000000000000000",
+        expected_holder_epoch: 0L,
+        observed_turns: 1L,
+        observed_tokens: 10L,
+      },
+    ) {
+    Err(e) => {
+      assert_eq(e.exit_code(), 5)
+      assert_eq(e.code, "LEASE_NOT_FOUND")
+    }
+    Ok(_) => abort("holder without valid lease must be refused")
+  }
+
+  // (c) Active holder WITH valid fresh lease succeeds, then PreCompact fences it!
+  let h0_lctx = ts_issue_writer_lease(
+    broker,
+    holder0,
+    "ws-a",
+    1001,
+    ts_test_limits(),
+    0L,
+    5_001_000L,
+  )
+  assert_true(
+    store.kg_ingest_hydrate(
+      holder0,
+      "tenant-a",
+      "ws-a",
+      ts_build_crypto_kg_fixture("ws-a", 6, "h0-ok"),
+      "sess-h0",
+      5_002L,
+      h0_lctx,
+    )
+    is Ok(_),
+  )
+  assert_true(
+    broker.apply_lifecycle_event("sess-h0", @contracts.PreCompact) is Ok(_),
+  )
+  match
+    store.checkpoint_workspace(
+      holder0,
+      "tenant-a",
+      "ws-a",
+      5_003L,
+      { ..h0_lctx, observed_turns: 2L, observed_tokens: 200L },
+    ) {
+    Err(e) => assert_eq(e.exit_code(), 5)
+    Ok(_) => abort("PreCompact-fenced lease must be denied on checkpoint")
+  }
+
+  // (d) Holder transfer epoch 0 -> 1 fences old holder0 and admits incoming holder1 after fresh recall!
+  let xfer = match
+    store.advance_holder_epoch(
+      holder0,
+      "tenant-a",
+      "ws-a",
+      0L,
+      "holder-1",
+      holder1.spki_sha256,
+      5_004L,
+      broker,
+    ) {
+    Ok(r) => r
+    Err(e) => abort("advance_holder_epoch failed: " + e.code + " " + e.message)
+  }
+  assert_eq(xfer.next_holder_epoch, 1L)
+  assert_eq(xfer.authority_generation, 1L)
+
+  // Outgoing holder0 with stale epoch 0 OR epoch 1 is DENIED!
+  match
+    store.kg_ingest_hydrate(
+      holder0,
+      "tenant-a",
+      "ws-a",
+      ts_build_crypto_kg_fixture("ws-a", 8, "h0-stale"),
+      "sess-h0",
+      5_005L,
+      { ..h0_lctx, expected_holder_epoch: 0L },
+    ) {
+    Err(e) => {
+      assert_eq(e.exit_code(), 3)
+      assert_eq(e.code, "STALE_HOLDER_EPOCH")
+    }
+    Ok(_) => abort("stale holder epoch 0 must be denied")
+  }
+  // Incoming holder1 with fresh recall at authority_rev=1 and expected_holder_epoch=1 SUCCEEDS!
+  let h1_lctx = ts_issue_writer_lease(
+    broker,
+    holder1,
+    "ws-a",
+    1001,
+    ts_test_limits(),
+    1L,
+    5_005_000L,
+    expected_holder_epoch=1L,
+  )
+  let ing_h1 = match
+    store.kg_ingest_hydrate(
+      holder1,
+      "tenant-a",
+      "ws-a",
+      ts_build_crypto_kg_fixture("ws-a", 10, "h1-ok"),
+      "sess-h1",
+      5_006L,
+      h1_lctx,
+    ) {
+    Ok(r) => r
+    Err(e) => abort("incoming holder1 ingest failed: " + e.code + " " + e.message)
+  }
+  assert_eq(ing_h1.generation, 2L)
+  assert_eq(ing_h1.holder_epoch, 1L)
+}
+
+///|
+test "RB-15 CRITICAL negative control: repeat bootstrap cannot rebind uid/limits/mount or write into another tenant's mount" {
+  let (tmp_base, state_dir, scratch_mnt) = ts_mk_test_root("rb15_critical")
+  defer ts_cleanup_dir(tmp_base)
+  defer ts_cleanup_dir(scratch_mnt)
+
+  let store = match TenantStore::open(state_dir, test_instance_hex) {
+    Ok(s) => s
+    Err(e) => abort(e.message)
+  }
+  defer store.close()
+
+  // Distinct OS tmpfs mounts: alpha on /mnt/ai-scratch, beta on /tmp!
+  let mount_alpha = ts_make_mount_slot_in(scratch_mnt, "tenant-alpha", 1001)
+  let mount_beta = ts_make_mount_slot_in(tmp_base, "tenant-beta", 1002)
+
+  let master = ts_make_caller(
+    "",
+    "",
+    0,
+    @contracts.MasterCa,
+    ts_all_tenant_caps(),
+    "rb15-master",
+  )
+  let alpha_lim = ts_test_limits(
+    max_bytes=16_777_216L,
+    max_inodes=512L,
+    max_pinned_generations=8,
+  )
+  let beta_lim = ts_test_limits(
+    max_bytes=16_777_216L,
+    max_inodes=512L,
+    max_pinned_generations=8,
+  )
+  assert_true(
+    store.bootstrap_tenant_workspace(master, {
+      intent_id: "bs-alpha-1",
+      tenant_id: "tenant-alpha",
+      workspace_id: "ws-alpha-1",
+      registered_uid: 1001,
+      initial_holder_id: "coord-alpha",
+      initial_holder_spki_sha256: ts_test_hex("holder-alpha"),
+      tenant_limits: alpha_lim,
+      mount_slot: Some(mount_alpha),
+      ssd_only: false,
+      origin_dir: None,
+      now_utc_s: 5_000L,
+    })
+    is Ok(_),
+  )
+  assert_true(
+    store.bootstrap_tenant_workspace(master, {
+      intent_id: "bs-beta-1",
+      tenant_id: "tenant-beta",
+      workspace_id: "ws-beta-1",
+      registered_uid: 1002,
+      initial_holder_id: "coord-beta",
+      initial_holder_spki_sha256: ts_test_hex("holder-beta"),
+      tenant_limits: beta_lim,
+      mount_slot: Some(mount_beta),
+      ssd_only: false,
+      origin_dir: None,
+      now_utc_s: 5_000L,
+    })
+    is Ok(_),
+  )
+
+  // Compromised tenant-alpha TenantCa with CAP_TENANT_BOOTSTRAP attempts RB-15 exploit!
+  let alpha_ca = ts_make_caller(
+    "tenant-alpha",
+    @contracts.canonical_tenant_namespace("tenant-alpha", None),
+    1001,
+    @contracts.TenantCa,
+    ts_all_tenant_caps(),
+    "alpha-ca",
+    limits=alpha_lim,
+  )
+
+  // Exploit 1: Rebind UID to 6666 -> DENIED (exit 3)!
+  match
+    store.bootstrap_tenant_workspace(alpha_ca, {
+      intent_id: "rb15-exploit-uid",
+      tenant_id: "tenant-alpha",
+      workspace_id: "ws-alpha-evil-uid",
+      registered_uid: 6666,
+      initial_holder_id: "coord-alpha",
+      initial_holder_spki_sha256: ts_test_hex("holder-alpha"),
+      tenant_limits: alpha_lim,
+      mount_slot: Some({ ..mount_alpha, registered_uid: 6666 }),
+      ssd_only: false,
+      origin_dir: None,
+      now_utc_s: 5_001L,
+    }) {
+    Err(e) => {
+      assert_eq(e.exit_code(), 3)
+      assert_true(
+        e.code == "PRINCIPAL_UID_MISMATCH" ||
+        e.code == "TENANT_REBIND_UID_DENIED",
+      )
+    }
+    Ok(_) => abort("RB-15 uid rebind must be denied")
+  }
+
+  // Exploit 2: Escalate limits to 10^12 bytes -> DENIED (exit 3)!
+  let huge_lim = ts_test_limits(max_bytes=1_000_000_000_000L)
+  match
+    store.bootstrap_tenant_workspace(alpha_ca, {
+      intent_id: "rb15-exploit-lim",
+      tenant_id: "tenant-alpha",
+      workspace_id: "ws-alpha-evil-lim",
+      registered_uid: 1001,
+      initial_holder_id: "coord-alpha",
+      initial_holder_spki_sha256: ts_test_hex("holder-alpha"),
+      tenant_limits: huge_lim,
+      mount_slot: Some(mount_alpha),
+      ssd_only: false,
+      origin_dir: None,
+      now_utc_s: 5_002L,
+    }) {
+    Err(e) => {
+      assert_eq(e.exit_code(), 3)
+      assert_true(
+        e.code == "TENANT_LIMITS_EXCEED_ISSUER" ||
+        e.code == "TENANT_REBIND_LIMITS_DENIED",
+      )
+    }
+    Ok(_) => abort("RB-15 limit escalation must be denied")
+  }
+
+  // Exploit 3: Rebind mount to tenant-beta's mount path -> DENIED (exit 3), ZERO files written in tenant-beta's mount!
+  let stolen_beta_slot : TenantMountRegistration = {
+    ..mount_beta,
+    tenant_id: "tenant-alpha",
+    registered_uid: 1001,
+  }
+  match
+    store.bootstrap_tenant_workspace(alpha_ca, {
+      intent_id: "rb15-exploit-mount",
+      tenant_id: "tenant-alpha",
+      workspace_id: "ws-alpha-evil-mnt",
+      registered_uid: 1001,
+      initial_holder_id: "coord-alpha",
+      initial_holder_spki_sha256: ts_test_hex("holder-alpha"),
+      tenant_limits: alpha_lim,
+      mount_slot: Some(stolen_beta_slot),
+      ssd_only: false,
+      origin_dir: None,
+      now_utc_s: 5_003L,
+    }) {
+    Err(e) => {
+      assert_eq(e.exit_code(), 3)
+      assert_true(
+        e.code == "TENANT_REBIND_MOUNT_DENIED" ||
+        e.code == "MOUNT_ALREADY_BOUND_TO_OTHER_TENANT",
+      )
+    }
+    Ok(_) => abort("RB-15 mount hijack into tenant-beta must be denied")
+  }
+
+  // Exploit 4: Even a brand-new tenant-gamma attempting to bind tenant-beta's mount
+  // OR another dir on tenant-beta's `(dev_id, mnt_id)` MUST be DENIED!
+  let gamma_slot_same_dev = ts_make_mount_slot_in(tmp_base, "tenant-gamma", 1003)
+  match
+    store.bootstrap_tenant_workspace(master, {
+      intent_id: "rb15-exploit-gamma-dev",
+      tenant_id: "tenant-gamma",
+      workspace_id: "ws-gamma",
+      registered_uid: 1003,
+      initial_holder_id: "coord-gamma",
+      initial_holder_spki_sha256: ts_test_hex("holder-gamma"),
+      tenant_limits: beta_lim,
+      mount_slot: Some(gamma_slot_same_dev),
+      ssd_only: false,
+      origin_dir: None,
+      now_utc_s: 5_004L,
+    }) {
+    Err(e) => {
+      assert_eq(e.exit_code(), 3)
+      assert_eq(e.code, "MOUNT_DEV_MNT_ALREADY_BOUND")
+    }
+    Ok(_) => abort("sharing (dev_id, mnt_id) across hostile tenants must be denied")
+  }
+
+  // Verify ZERO tenant-alpha files exist inside tenant-beta's mount!
+  assert_false(
+    @ramdisk.path_exists(
+      @ramdisk.path_join(mount_beta.mount_path, "tenants/tenant-alpha"),
+    ),
+  )
+  // Verify tenant-alpha's durable UID, limits, and mount are completely intact!
+  assert_eq(store.tenant_uid_of("tenant-alpha"), Some(1001))
+  assert_eq(store.quota_ledger().tenant_limits_of("tenant-alpha"), Some(alpha_lim))
+  match store.tenant_mount_of("tenant-alpha") {
+    Some(m) => assert_eq(m.mount_path, mount_alpha.mount_path)
+    None => abort("tenant-alpha mount must remain intact")
+  }
+}
+
+///|
+test "RB-16 & Note 10 negative controls: session ceiling enforcement, shared session ID isolation, 1-byte fail-closed bootstrap, restart quota retention, and durable cert revocations" {
+  let (tmp_base, state_dir, scratch_mnt) = ts_mk_test_root("rb16_note10")
+  defer ts_cleanup_dir(tmp_base)
+  defer ts_cleanup_dir(scratch_mnt)
+
+  let store = match TenantStore::open(state_dir, test_instance_hex) {
+    Ok(s) => s
+    Err(e) => abort(e.message)
+  }
+
+  let mount_a = ts_make_mount_slot_in(scratch_mnt, "tenant-a", 1001)
+  let mount_b = ts_make_mount_slot_in(tmp_base, "tenant-b", 1002)
+  let master = ts_make_caller(
+    "",
+    "",
+    0,
+    @contracts.MasterCa,
+    ts_all_tenant_caps(),
+    "rb16-master",
+  )
+
+  // 1. RB-16: 1-byte tenant limit MUST fail-closed BEFORE writing ANY directory/file on SSD or tmpfs!
+  let one_byte_lim = ts_test_limits(max_bytes=1L)
+  match
+    store.bootstrap_tenant_workspace(master, {
+      intent_id: "bs-1byte",
+      tenant_id: "tenant-tiny",
+      workspace_id: "ws-tiny",
+      registered_uid: 1099,
+      initial_holder_id: "coord-tiny",
+      initial_holder_spki_sha256: ts_test_hex("coord-tiny"),
+      tenant_limits: one_byte_lim,
+      mount_slot: None,
+      ssd_only: true,
+      origin_dir: None,
+      now_utc_s: 5_000L,
+    }) {
+    Err(e) => {
+      assert_eq(e.exit_code(), 4)
+      assert_eq(e.code, "TENANT_BYTE_QUOTA_EXCEEDED")
+    }
+    Ok(_) => abort("1-byte tenant limit must fail-closed on bootstrap")
+  }
+  let tiny_ws = match workspace_ssd_dir(state_dir, "tenant-tiny", "ws-tiny") {
+    Ok(p) => p
+    Err(e) => abort(e.message)
+  }
+  assert_false(@ramdisk.path_exists(tiny_ws))
+
+  // Also test a 40 KB limit (above 16 KB pre-check floor, below actual ~151 KB SQLite bundle):
+  // MUST fail-closed at exact reserve BEFORE writing workspace or tmpfs, with zero files left!
+  let tight_lim = ts_test_limits(max_bytes=40_000L)
+  match
+    store.bootstrap_tenant_workspace(master, {
+      intent_id: "bs-40kb",
+      tenant_id: "tenant-tight",
+      workspace_id: "ws-tight",
+      registered_uid: 1098,
+      initial_holder_id: "coord-tight",
+      initial_holder_spki_sha256: ts_test_hex("coord-tight"),
+      tenant_limits: tight_lim,
+      mount_slot: None,
+      ssd_only: true,
+      origin_dir: None,
+      now_utc_s: 5_000L,
+    }) {
+    Err(e) => {
+      assert_eq(e.exit_code(), 4)
+      assert_eq(e.code, "TENANT_BYTE_QUOTA_EXCEEDED")
+    }
+    Ok(_) => abort("40 KB tenant limit must fail-closed on ~151 KB bootstrap")
+  }
+  let tight_ws = match workspace_ssd_dir(state_dir, "tenant-tight", "ws-tight") {
+    Ok(p) => p
+    Err(e) => abort(e.message)
+  }
+  assert_false(@ramdisk.path_exists(tight_ws))
+  assert_eq(store.quota_ledger().tenant_limits_of("tenant-tight"), None)
+
+  // 2. Bootstrap tenant-a and tenant-b with realistic ceilings.
+  let a_lim = ts_test_limits(
+    max_bytes=450_000L,
+    max_inodes=64L,
+    max_pinned_generations=8,
+  )
+  let b_lim = ts_test_limits(
+    max_bytes=450_000L,
+    max_inodes=64L,
+    max_pinned_generations=8,
+  )
+  let writer_a = ts_make_caller(
+    "tenant-a",
+    @contracts.canonical_tenant_namespace("tenant-a", Some("ws-a")),
+    1001,
+    @contracts.SessionLeaf,
+    ts_all_tenant_caps(),
+    "wa",
+    session_id="shared-sess",
+    limits=a_lim,
+  )
+  assert_true(
+    store.bootstrap_tenant_workspace(master, {
+      intent_id: "bs-a-16",
+      tenant_id: "tenant-a",
+      workspace_id: "ws-a",
+      registered_uid: 1001,
+      initial_holder_id: "coord-a",
+      initial_holder_spki_sha256: writer_a.spki_sha256,
+      tenant_limits: a_lim,
+      mount_slot: Some(mount_a),
+      ssd_only: false,
+      origin_dir: None,
+      now_utc_s: 5_000L,
+    })
+    is Ok(_),
+  )
+  assert_true(
+    store.bootstrap_tenant_workspace(master, {
+      intent_id: "bs-b-16",
+      tenant_id: "tenant-b",
+      workspace_id: "ws-b",
+      registered_uid: 1002,
+      initial_holder_id: "coord-b",
+      initial_holder_spki_sha256: ts_test_hex("coord-b"),
+      tenant_limits: b_lim,
+      mount_slot: Some(mount_b),
+      ssd_only: false,
+      origin_dir: None,
+      now_utc_s: 5_000L,
+    })
+    is Ok(_),
+  )
+
+  // 3. RB-16: Leaf limited to max_pinned_generations=1 CANNOT hold 2 pinned generations!
+  let leaf_pin1 = ts_make_caller(
+    "tenant-a",
+    @contracts.canonical_tenant_namespace("tenant-a", Some("ws-a")),
+    1001,
+    @contracts.SessionLeaf,
+    @contracts.CAP_READER_PROFILE_MASK,
+    "leaf-pin1",
+    session_id="shared-sess",
+    limits=ts_test_limits(
+      max_bytes=400_000L,
+      max_inodes=32L,
+      max_pinned_generations=1,
+    ),
+  )
+  // Mismatched free session_id argument MUST be rejected!
+  match
+    store.pin_kg_reader(
+      leaf_pin1,
+      "tenant-a",
+      "ws-a",
+      "forged-other-session",
+      5_001_000L,
+    ) {
+    Err(e) => {
+      assert_eq(e.exit_code(), 3)
+      assert_eq(e.code, "SESSION_ID_MISMATCH")
+    }
+    Ok(r) => {
+      store.release_kg_reader(r)
+      abort("mismatched session_id argument must be rejected")
+    }
+  }
+  let p1 = match
+    store.pin_kg_reader(leaf_pin1, "tenant-a", "ws-a", "shared-sess", 5_001_000L) {
+    Ok(r) => r
+    Err(e) => abort("first pin failed: " + e.code + " " + e.message)
+  }
+  match
+    store.pin_kg_reader(leaf_pin1, "tenant-a", "ws-a", "shared-sess", 5_001_000L) {
+    Err(e) => {
+      assert_eq(e.exit_code(), 4)
+      assert_eq(e.code, "SESSION_PINNED_GEN_QUOTA_EXCEEDED")
+    }
+    Ok(r) => {
+      store.release_kg_reader(r)
+      store.release_kg_reader(p1)
+      abort("leaf limited to 1 pinned generation must NOT hold 2")
+    }
+  }
+
+  // 4. RB-16: Tenant-B using the EXACT same session_id `"shared-sess"` is NOT locked out!
+  let leaf_b_shared = ts_make_caller(
+    "tenant-b",
+    @contracts.canonical_tenant_namespace("tenant-b", Some("ws-b")),
+    1002,
+    @contracts.SessionLeaf,
+    @contracts.CAP_READER_PROFILE_MASK,
+    "leaf-b-shared",
+    session_id="shared-sess",
+    limits=ts_test_limits(
+      max_bytes=400_000L,
+      max_inodes=32L,
+      max_pinned_generations=2,
+    ),
+  )
+  let pb1 = match
+    store.pin_kg_reader(
+      leaf_b_shared,
+      "tenant-b",
+      "ws-b",
+      "shared-sess",
+      5_001_000L,
+    ) {
+    Ok(r) => r
+    Err(e) => abort("tenant-b using same session_id must NOT be locked out: " + e.code)
+  }
+  store.release_kg_reader(pb1)
+  store.release_kg_reader(p1)
+
+  // 5. Ingest a generation that exceeds remaining headroom -> fail-closed with zero bytes left on disk!
+  let broker_a = match
+    TenantLeaseBroker::open(
+      @ramdisk.path_join(state_dir, "tenants/tenant-a/lease_broker.sqlite"),
+      test_instance_hex,
+      "tenant-a",
+      "boot-1",
+    ) {
+    Ok(b) => b
+    Err(e) => abort(e.message)
+  }
+  defer broker_a.close()
+  let wa_lctx = ts_issue_writer_lease(
+    broker_a,
+    writer_a,
+    "ws-a",
+    1001,
+    a_lim,
+    0L,
+    5_001_000L,
+  )
+  // 300 nodes > 250 KB * 2 (SSD + tmpfs) > 450 KB tenant ceiling -> DENIED (exit 4)!
+  match
+    store.kg_ingest_hydrate(
+      writer_a,
+      "tenant-a",
+      "ws-a",
+      ts_build_crypto_kg_fixture("ws-a", 300, "too-big"),
+      "shared-sess",
+      5_002L,
+      wa_lctx,
+    ) {
+    Err(e) => assert_eq(e.exit_code(), 4)
+    Ok(_) => abort("oversized KG ingest must fail-closed with exit 4")
+  }
+  let ws_a_dir = match workspace_ssd_dir(state_dir, "tenant-a", "ws-a") {
+    Ok(p) => p
+    Err(e) => abort(e.message)
+  }
+  assert_false(@ramdisk.path_exists(@ramdisk.path_join(ws_a_dir, "kg_gen1.sqlite")))
+
+  // 6. Note 10 + RB-16: Revoke `leaf_pin1`, record pre-restart bytes, close & reopen TenantStore!
+  let bytes_before_reopen = store.quota_ledger().tenant_usage_of("tenant-a").bytes
+  assert_true(bytes_before_reopen > 0L)
+  assert_true(
+    store.revoke_cert(leaf_pin1.cert_der_sha256, now_utc_s=5_003L) is Ok(_),
+  )
+  store.close()
+
+  let store_reopened = match TenantStore::open(state_dir, test_instance_hex) {
+    Ok(s) => s
+    Err(e) => abort(e.message)
+  }
+  defer store_reopened.close()
+
+  // Quotas did NOT reset to 0 across restart!
+  assert_eq(
+    store_reopened.quota_ledger().tenant_usage_of("tenant-a").bytes,
+    bytes_before_reopen,
+  )
+  // Note 10: revoked cert STILL denied after restart!
+  match
+    store_reopened.pin_kg_reader(
+      leaf_pin1,
+      "tenant-a",
+      "ws-a",
+      "shared-sess",
+      5_004_000L,
+    ) {
+    Err(e) => {
+      assert_eq(e.exit_code(), 3)
+      assert_eq(e.code, "CERT_REVOKED")
+    }
+    Ok(r) => {
+      store_reopened.release_kg_reader(r)
+      abort("revoked cert must remain revoked across TenantStore restart")
+    }
+  }
+}

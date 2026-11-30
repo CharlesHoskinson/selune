@@ -8,10 +8,16 @@
 pub const MAX_SIGNED_PREIMAGE_BYTES : Int = 4096
 
 ///|
+pub const MAX_PERSIST_STATE_BYTES : Int = 262144
+
+///|
 pub const MAX_CBOR_DEPTH : Int = 16
 
 ///|
 pub const MAX_CBOR_ARRAY_ITEMS : Int = 64
+
+///|
+pub const MAX_PERSIST_ARRAY_ITEMS : Int = 4096
 
 ///|
 pub const DOMAIN_REQUEST_V1 : String = "dreamscape.request.v1"
@@ -27,6 +33,9 @@ pub const DOMAIN_REVOCATION_V1 : String = "dreamscape.revocation.v1"
 
 ///|
 pub const DOMAIN_ENROLL_V1 : String = "dreamscape.enroll.v1"
+
+///|
+pub const DOMAIN_RENEW_V1 : String = "dreamscape.renew.v1"
 
 ///|
 pub const DOMAIN_TRUST_TRANSITION_V1 : String = "dreamscape.trust-transition.v1"
@@ -176,7 +185,12 @@ fn cbor_read_arg(cur : CborCursor, ai : Int) -> Result[UInt64, PkiError] {
 }
 
 ///|
-fn cbor_decode_item(cur : CborCursor, depth : Int) -> Result[CborVal, PkiError] {
+fn cbor_decode_item(
+  cur : CborCursor,
+  depth : Int,
+  max_str_bytes : Int,
+  max_arr_items : Int,
+) -> Result[CborVal, PkiError] {
   if depth > MAX_CBOR_DEPTH {
     return Err(PkiError::SizeLimitExceeded("CBOR nesting depth exceeded"))
   }
@@ -202,14 +216,17 @@ fn cbor_decode_item(cur : CborCursor, depth : Int) -> Result[CborVal, PkiError] 
         Ok(n) => n
         Err(e) => return Err(e)
       }
-      if len_u > MAX_SIGNED_PREIMAGE_BYTES.to_uint64() {
+      if len_u > max_str_bytes.to_uint64() {
         return Err(PkiError::SizeLimitExceeded("CBOR byte string exceeds cap"))
       }
       let len = len_u.to_int()
-      if cur.pos + len > cur.buf.length() {
+      if len < 0 || len > cur.buf.length() - cur.pos {
         return Err(PkiError::CborNonCanonical("CBOR byte string truncated"))
       }
-      let out = slice_bytes(cur.buf, cur.pos, len)
+      let out = match checked_slice_bytes(cur.buf, cur.pos, len) {
+        Ok(b) => b
+        Err(e) => return Err(e)
+      }
       cur.pos = cur.pos + len
       Ok(CborVal::ByteStr(out))
     }
@@ -218,14 +235,17 @@ fn cbor_decode_item(cur : CborCursor, depth : Int) -> Result[CborVal, PkiError] 
         Ok(n) => n
         Err(e) => return Err(e)
       }
-      if len_u > MAX_SIGNED_PREIMAGE_BYTES.to_uint64() {
+      if len_u > max_str_bytes.to_uint64() {
         return Err(PkiError::SizeLimitExceeded("CBOR text string exceeds cap"))
       }
       let len = len_u.to_int()
-      if cur.pos + len > cur.buf.length() {
+      if len < 0 || len > cur.buf.length() - cur.pos {
         return Err(PkiError::CborNonCanonical("CBOR text string truncated"))
       }
-      let raw = slice_bytes(cur.buf, cur.pos, len)
+      let raw = match checked_slice_bytes(cur.buf, cur.pos, len) {
+        Ok(b) => b
+        Err(e) => return Err(e)
+      }
       cur.pos = cur.pos + len
       match parse_der_utf8_string(raw) {
         Ok(s) => Ok(CborVal::Text(s))
@@ -237,18 +257,18 @@ fn cbor_decode_item(cur : CborCursor, depth : Int) -> Result[CborVal, PkiError] 
         Ok(n) => n
         Err(e) => return Err(e)
       }
-      if count_u > MAX_CBOR_ARRAY_ITEMS.to_uint64() {
+      if count_u > max_arr_items.to_uint64() {
         return Err(PkiError::SizeLimitExceeded("CBOR array exceeds item cap"))
       }
       let count = count_u.to_int()
-      if count > cur.buf.length() - cur.pos {
+      if count < 0 || count > cur.buf.length() - cur.pos {
         return Err(
           PkiError::CborNonCanonical("CBOR array length exceeds remaining bytes"),
         )
       }
       let items : Array[CborVal] = []
       for _i = 0; _i < count; _i = _i + 1 {
-        match cbor_decode_item(cur, depth + 1) {
+        match cbor_decode_item(cur, depth + 1, max_str_bytes, max_arr_items) {
           Ok(v) => items.push(v)
           Err(e) => return Err(e)
         }
@@ -272,16 +292,20 @@ fn cbor_decode_item(cur : CborCursor, depth : Int) -> Result[CborVal, PkiError] 
 }
 
 ///|
-/// Decode strict deterministic CBOR, rejecting trailing bytes and verifying exact re-encode match.
-pub fn cbor_decode_canonical(raw : Bytes) -> Result[CborVal, PkiError] {
+/// Decode strict deterministic CBOR under caller-specified size/item bounds, verifying canonical re-encode.
+pub fn cbor_decode_canonical_bounded(
+  raw : Bytes,
+  max_bytes : Int,
+  max_items : Int,
+) -> Result[CborVal, PkiError] {
   if raw.length() == 0 {
     return Err(PkiError::CborNonCanonical("empty CBOR buffer"))
   }
-  if raw.length() > MAX_SIGNED_PREIMAGE_BYTES {
-    return Err(PkiError::SizeLimitExceeded("CBOR payload exceeds 4096-byte cap"))
+  if raw.length() > max_bytes {
+    return Err(PkiError::SizeLimitExceeded("CBOR payload exceeds cap"))
   }
   let cur : CborCursor = { buf: raw, pos: 0 }
-  let val = match cbor_decode_item(cur, 0) {
+  let val = match cbor_decode_item(cur, 0, max_bytes, max_items) {
     Ok(v) => v
     Err(e) => return Err(e)
   }
@@ -293,6 +317,17 @@ pub fn cbor_decode_canonical(raw : Bytes) -> Result[CborVal, PkiError] {
     return Err(PkiError::CborNonCanonical("CBOR re-encode mismatch"))
   }
   Ok(val)
+}
+
+///|
+/// Decode strict deterministic CBOR for signed wire objects (4096-byte cap), rejecting trailing bytes
+/// and verifying exact re-encode match.
+pub fn cbor_decode_canonical(raw : Bytes) -> Result[CborVal, PkiError] {
+  cbor_decode_canonical_bounded(
+    raw,
+    MAX_SIGNED_PREIMAGE_BYTES,
+    MAX_CBOR_ARRAY_ITEMS,
+  )
 }
 
 ///|

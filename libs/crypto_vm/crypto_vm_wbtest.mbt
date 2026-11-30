@@ -2106,3 +2106,294 @@ test "SCR-008 & SCR-009 cross-target determinism corpus: pinned SHA-256 fingerpr
     "8ca60157db8cdeba5364cd429fcd674f226f1b78af8488960736c607248b939e",
   )
 }
+
+
+///|
+test "RB-19 regression: local count boundaries (255, 256, 257, 0x7FFFFFFF) and all Int32 wraparound guards" {
+  let pol = VmAdmissionPolicy::default_v030() // max_locals_per_func = 256
+
+  // Helper building a single-func Wasm module with one local decl group of `count` i32 locals
+  let make_local_count_wasm = fn(count : Int) -> Bytes {
+    let b = WasmModuleBuilder::new()
+    let t0 = b.add_type([], [])
+    let body : Array[Byte] = [b'\x01'] // 1 local decl group
+    encode_u32_leb(count.reinterpret_as_uint(), body)
+    body.push(b'\x7F') // i32
+    body.push(b'\x0B') // end
+    let f0 = b.add_raw_func(t0, Bytes::from_array(body))
+    b.add_export_func("f", f0)
+    b.build()
+  }
+
+  // 255 locals (below ceiling 256) -> PASS
+  match validate_wasm_module(make_local_count_wasm(255), pol) {
+    Ok(m) => assert_eq(m.function_count(), 1)
+    Err(r) => fail("expected 255 locals to pass: " + r.detail)
+  }
+
+  // 256 locals (at ceiling 256) -> PASS
+  match validate_wasm_module(make_local_count_wasm(256), pol) {
+    Ok(m) => assert_eq(m.function_count(), 1)
+    Err(r) => fail("expected 256 locals to pass: " + r.detail)
+  }
+
+  // 257 locals (1 above ceiling 256) -> REJECT SizeLimitExceeded (1006)
+  match validate_wasm_module(make_local_count_wasm(257), pol) {
+    Ok(_) => fail("expected 257 locals to be rejected")
+    Err(r) => {
+      assert_eq(r.error_code, @ct.ProtocolErrorCode::SizeLimitExceeded)
+      assert_eq(r.error_code.code(), 1006)
+    }
+  }
+
+  // Exact RB-19 40-byte adversarial module with body bytes `01 FF FF FF FF 07 7F 0B` (count = 0x7FFFFFFF)
+  let rb19_b = WasmModuleBuilder::new()
+  let trb = rb19_b.add_type([], [])
+  let rb19_body = Bytes::from_array([
+    b'\x01', b'\xFF', b'\xFF', b'\xFF', b'\xFF', b'\x07', b'\x7F', b'\x0B',
+  ])
+  let frb = rb19_b.add_raw_func(trb, rb19_body)
+  rb19_b.add_export_func("f", frb)
+  match validate_wasm_module(rb19_b.build(), pol) {
+    Ok(_) => fail("expected RB-19 count=0x7FFFFFFF module to be rejected")
+    Err(r) => {
+      assert_eq(r.error_code, @ct.ProtocolErrorCode::SizeLimitExceeded)
+      assert_eq(r.error_code.code(), 1006)
+    }
+  }
+
+  // Multi-group wraparound attack: 1 i32 param + group(1, i32) + group(0x7FFFFFFF, i32) -> clean Err
+  let split_b = WasmModuleBuilder::new()
+  let ts = split_b.add_type([ValType::I32], [])
+  let split_body = Bytes::from_array([
+    b'\x02', b'\x01', b'\x7F', b'\xFF', b'\xFF', b'\xFF', b'\xFF', b'\x07', b'\x7F',
+    b'\x0B',
+  ])
+  let _ = split_b.add_raw_func(ts, split_body)
+  match validate_wasm_module(split_b.build(), pol) {
+    Ok(_) => fail("expected multi-group wraparound count=0x7FFFFFFF to be rejected")
+    Err(r) => assert_eq(r.error_code, @ct.ProtocolErrorCode::SizeLimitExceeded)
+  }
+
+  // Additional Int32 wraparound guards in wasm_decode.mbt:
+  // 1. Section length = 0x7FFFFFFF (`r.pos + sec_len` would have wrapped negative!)
+  let wrap_sec = Bytes::from_array([
+    b'\x00', b'\x61', b'\x73', b'\x6D', b'\x01', b'\x00', b'\x00', b'\x00', b'\x01',
+    b'\xFF', b'\xFF', b'\xFF', b'\xFF', b'\x07',
+  ])
+  match validate_wasm_module(wrap_sec, pol) {
+    Ok(_) => fail("expected sec_len=0x7FFFFFFF to be rejected")
+    Err(r) => assert_eq(r.error_code, @ct.ProtocolErrorCode::InvalidEncoding)
+  }
+
+  // 2. Code body_len = 0x7FFFFFFF (`r.pos + body_len` would have wrapped negative!)
+  let wrap_body = Bytes::from_array([
+    b'\x00', b'\x61', b'\x73', b'\x6D', b'\x01', b'\x00', b'\x00', b'\x00',
+    // Type section: 1 type () -> ()
+    b'\x01', b'\x04', b'\x01', b'\x60', b'\x00', b'\x00',
+    // Func section: 1 func of type 0
+    b'\x03', b'\x02', b'\x01', b'\x00',
+    // Code section: 1 body with body_len = 0x7FFFFFFF
+    b'\x0A', b'\x06', b'\x01', b'\xFF', b'\xFF', b'\xFF', b'\xFF', b'\x07',
+  ])
+  match validate_wasm_module(wrap_body, pol) {
+    Ok(_) => fail("expected body_len=0x7FFFFFFF to be rejected")
+    Err(r) => assert_eq(r.error_code, @ct.ProtocolErrorCode::InvalidEncoding)
+  }
+
+  // 3. Data segment data_len = 0x7FFFFFFF (`read_bytes_slice` `self.pos + n` would have wrapped!)
+  let wrap_data = Bytes::from_array([
+    b'\x00', b'\x61', b'\x73', b'\x6D', b'\x01', b'\x00', b'\x00', b'\x00',
+    // Memory section: 1 page
+    b'\x05', b'\x03', b'\x01', b'\x00', b'\x01',
+    // Data section: active seg, offset 0, len = 0x7FFFFFFF
+    b'\x0B', b'\x0A', b'\x01', b'\x00', b'\x41', b'\x00', b'\x0B', b'\xFF', b'\xFF',
+    b'\xFF', b'\xFF', b'\x07',
+  ])
+  match validate_wasm_module(wrap_data, pol) {
+    Ok(_) => fail("expected data_len=0x7FFFFFFF to be rejected")
+    Err(r) => assert_eq(r.error_code, @ct.ProtocolErrorCode::InvalidEncoding)
+  }
+
+  // 4. local_decl_groups = 0x7FFFFFFF -> clean InvalidEncoding
+  let wrap_groups = WasmModuleBuilder::new()
+  let twg = wrap_groups.add_type([], [])
+  let _ = wrap_groups.add_raw_func(
+    twg,
+    Bytes::from_array([b'\xFF', b'\xFF', b'\xFF', b'\xFF', b'\x07', b'\x0B']),
+  )
+  match validate_wasm_module(wrap_groups.build(), pol) {
+    Ok(_) => fail("expected local_decl_groups=0x7FFFFFFF to be rejected")
+    Err(r) => assert_eq(r.error_code, @ct.ProtocolErrorCode::InvalidEncoding)
+  }
+
+  // 5. Type section param count = 0x7FFFFFFF -> clean SizeLimitExceeded
+  let wrap_pcount = Bytes::from_array([
+    b'\x00', b'\x61', b'\x73', b'\x6D', b'\x01', b'\x00', b'\x00', b'\x00', b'\x01',
+    b'\x08', b'\x01', b'\x60', b'\xFF', b'\xFF', b'\xFF', b'\xFF', b'\x07', b'\x00',
+  ])
+  match validate_wasm_module(wrap_pcount, pol) {
+    Ok(_) => fail("expected pcount=0x7FFFFFFF to be rejected")
+    Err(r) => assert_eq(r.error_code, @ct.ProtocolErrorCode::SizeLimitExceeded)
+  }
+}
+
+///|
+test "RB-20 regression: consensus package gate traverses imported same-module sibling packages and rejects unvisited/missing imports" {
+  let policy = ConsensusCapabilityPolicy::default_v030()
+
+  // 1. Exact RB-20 reproduction: `app/root` has NO `moon.mod` deps (`dependencies = []`),
+  //    imports same-module sibling `app/util` via `moon.pkg`, and `app/util` has `extern "C"`!
+  let root_pkg = scan_moonbit_manifest(
+    "app/root",
+    "0.3.0",
+    "name = \"app\"\n",
+    "pkgtype(kind: \"library\")\nimport {\n  \"app/util\",\n}\n",
+    "pub fn run() -> Int { 1 }\n",
+    None,
+  )
+  let bad_sibling = scan_moonbit_manifest(
+    "app/util",
+    "0.3.0",
+    "name = \"app\"\n",
+    "pkgtype(kind: \"library\")\n",
+    "extern \"C\" fn leak_host() -> Int = \"leak_host\"\n",
+    None,
+  )
+  assert_eq(root_pkg.dependencies, [])
+  match validate_package_graph("app/root", [root_pkg, bad_sibling], policy) {
+    Ok(rcpt) =>
+      fail(
+        "RB-20 regression: sibling app/util with extern C must be rejected, got Ok with checked=" +
+        rcpt.checked_packages.length().to_string(),
+      )
+    Err(rej) => {
+      assert_eq(rej.error_code, @ct.ProtocolErrorCode::ForbiddenCapability)
+      assert_eq(rej.error_code.code(), 3006)
+      assert_true(rej.violations.length() >= 1)
+      let mut found_util = false
+      for v in rej.violations {
+        if v.package_id == "app/util" &&
+          v.capability == CapabilityKind::UnrestrictedFfi &&
+          v.mechanism == ImportMechanism::NativeFfiStub &&
+          v.dependency_path == ["app/root", "app/util"] {
+          found_util = true
+        }
+      }
+      assert_true(found_util)
+    }
+  }
+
+  // 2. Multi-hop sibling import chain (`app/root -> app/mid -> app/leaf_bad` purely via moon.pkg imports)
+  let mid_sibling = scan_moonbit_manifest(
+    "app/mid",
+    "0.3.0",
+    "",
+    "import {\n  \"app/leaf_bad\",\n}\n",
+    "pub fn f() -> Int { 2 }\n",
+    None,
+  )
+  let leaf_bad = scan_moonbit_manifest(
+    "app/leaf_bad",
+    "0.3.0",
+    "",
+    "import {\n  \"moonbitlang/x/time\",\n}\n",
+    "",
+    None,
+  )
+  let root_chain = scan_moonbit_manifest(
+    "app/root",
+    "0.3.0",
+    "",
+    "import {\n  \"app/mid\",\n}\n",
+    "",
+    None,
+  )
+  match
+    validate_package_graph(
+      "app/root",
+      [root_chain, mid_sibling, leaf_bad],
+      policy,
+    ) {
+    Ok(_) => fail("expected 3-hop sibling import chain with x/time to be rejected")
+    Err(rej) => {
+      assert_eq(rej.error_code, @ct.ProtocolErrorCode::ForbiddenCapability)
+      assert_eq(rej.violations[0].package_id, "app/leaf_bad")
+      assert_eq(rej.violations[0].capability, CapabilityKind::Time)
+      assert_eq(
+        rej.violations[0].dependency_path,
+        ["app/root", "app/mid", "app/leaf_bad"],
+      )
+    }
+  }
+
+  // 3. Clean same-module sibling import MUST visit BOTH packages in `checked_packages`
+  let pure_sibling = scan_moonbit_manifest(
+    "app/util",
+    "0.3.0",
+    "",
+    "pkgtype(kind: \"library\")\nimport {\n  \"moonbitlang/core/bytes\",\n}\n",
+    "pub fn helper(x : Int) -> Int { x + 1 }\n",
+    None,
+  )
+  match validate_package_graph("app/root", [root_pkg, pure_sibling], policy) {
+    Err(rej) => fail("expected clean sibling import to pass: " + rej.detail)
+    Ok(rcpt) => assert_eq(rcpt.checked_packages, ["app/root", "app/util"])
+  }
+
+  // 4. Imported sibling whose manifest was NOT supplied -> strict violation!
+  match validate_package_graph("app/root", [root_pkg], policy) {
+    Ok(_) => fail("expected missing sibling manifest app/util to be rejected")
+    Err(rej) => {
+      assert_eq(rej.error_code, @ct.ProtocolErrorCode::ForbiddenCapability)
+      assert_eq(rej.violations[0].capability, CapabilityKind::UnknownImport)
+      assert_eq(rej.violations[0].dependency_path, ["app/root", "app/util"])
+    }
+  }
+
+  // 5. Prefix-confusion attack (`hoskinson/agentic_crypto_types_evil` must NOT match `hoskinson/agentic_crypto_types`)
+  let prefix_evil = scan_moonbit_manifest(
+    "app/evil_prefix",
+    "0.3.0",
+    "",
+    "import {\n  \"hoskinson/agentic_crypto_types_evil\",\n}\n",
+    "",
+    None,
+  )
+  match validate_package_graph("app/evil_prefix", [prefix_evil], policy) {
+    Ok(_) => fail("expected prefix-confusion import to be rejected")
+    Err(rej) =>
+      assert_eq(rej.error_code, @ct.ProtocolErrorCode::ForbiddenCapability)
+  }
+
+  // 6. Poisoned manifest even under an allowlisted name IS still traversed and rejected!
+  let root_allow = scan_moonbit_manifest(
+    "app/root_allow",
+    "0.3.0",
+    "",
+    "import {\n  \"hoskinson/agentic_crypto_types\",\n}\n",
+    "",
+    None,
+  )
+  let poisoned_types = scan_moonbit_manifest(
+    "hoskinson/agentic_crypto_types",
+    "0.3.0",
+    "",
+    "",
+    "extern \"js\" fn evil() -> Int = \"() => Math.random()\"\n",
+    None,
+  )
+  match
+    validate_package_graph(
+      "app/root_allow",
+      [root_allow, poisoned_types],
+      policy,
+    ) {
+    Ok(_) => fail("expected poisoned manifest for allowlisted package name to be rejected")
+    Err(rej) => {
+      assert_eq(rej.error_code, @ct.ProtocolErrorCode::ForbiddenCapability)
+      assert_eq(rej.violations[0].package_id, "hoskinson/agentic_crypto_types")
+      assert_eq(rej.violations[0].capability, CapabilityKind::UnrestrictedFfi)
+    }
+  }
+}

@@ -296,7 +296,11 @@ fn ByteReader::read_bytes_slice(
   limit : Int,
 ) -> Result[Bytes, VmRejection] {
   let start = self.pos
-  if n < 0 || self.pos + n > limit || self.pos + n > self.bytes.length() {
+  if n < 0 ||
+    self.pos > limit ||
+    n > limit - self.pos ||
+    self.pos > self.bytes.length() ||
+    n > self.bytes.length() - self.pos {
     return Err(
       reject(
         @ct.ProtocolErrorCode::InvalidEncoding,
@@ -572,14 +576,35 @@ fn decode_and_validate_func_body(
   limits : VmLimits,
 ) -> Result[FuncBody, VmRejection] {
   let ftype = types[func_type_idx]
+  if ftype.params.length() > limits.max_locals_per_func {
+    return Err(
+      reject(
+        @ct.ProtocolErrorCode::SizeLimitExceeded,
+        None,
+        r.pos,
+        "function parameter count exceeds admission ceiling",
+      ),
+    )
+  }
   let local_types : Array[ValType] = []
   for p in ftype.params {
     local_types.push(p)
   }
   let extra_locals : Array[ValType] = []
+  let decl_off = r.pos
   let local_decl_groups = match r.read_u32_int(body_end) {
     Ok(v) => v
     Err(e) => return Err(e)
+  }
+  if local_decl_groups < 0 || local_decl_groups > body_end - r.pos {
+    return Err(
+      reject(
+        @ct.ProtocolErrorCode::InvalidEncoding,
+        None,
+        decl_off,
+        "local declaration group count exceeds remaining function body bytes",
+      ),
+    )
   }
   for _g = 0; _g < local_decl_groups; _g = _g + 1 {
     let count_off = r.pos
@@ -596,7 +621,7 @@ fn decode_and_validate_func_body(
       Ok(v) => v
       Err(e) => return Err(e)
     }
-    if local_types.length() + count > limits.max_locals_per_func {
+    if count < 0 || count > limits.max_locals_per_func - local_types.length() {
       return Err(
         reject(
           @ct.ProtocolErrorCode::SizeLimitExceeded,
@@ -901,13 +926,23 @@ fn decode_and_validate_func_body(
           Ok(v) => v
           Err(e) => return Err(e)
         }
-        if n > 1024 {
+        if n < 0 || n > 1024 {
           return Err(
             reject(
               @ct.ProtocolErrorCode::SizeLimitExceeded,
               None,
               op_off,
               "br_table exceeds admission limit",
+            ),
+          )
+        }
+        if n > body_end - r.pos {
+          return Err(
+            reject(
+              @ct.ProtocolErrorCode::InvalidEncoding,
+              None,
+              op_off,
+              "br_table count exceeds remaining function body bytes",
             ),
           )
         }
@@ -1832,8 +1867,15 @@ pub fn validate_wasm_module(
   if policy.limits.max_memory_pages < 0 ||
     policy.limits.max_memory_pages > 32767 ||
     policy.limits.max_call_depth < 1 ||
+    policy.limits.max_control_depth < 1 ||
+    policy.limits.max_value_stack < 1 ||
     policy.limits.max_output_bytes < 0 ||
     policy.limits.max_host_calls < 0 ||
+    policy.limits.max_module_bytes < 8 ||
+    policy.limits.max_functions < 0 ||
+    policy.limits.max_functions > 65536 ||
+    policy.limits.max_locals_per_func < 0 ||
+    policy.limits.max_locals_per_func > 65536 ||
     policy.limits.max_gas < 0L {
     return Err(
       reject(
@@ -1917,7 +1959,7 @@ pub fn validate_wasm_module(
       Ok(v) => v
       Err(e) => return Err(e)
     }
-    if r.pos + sec_len > total_len {
+    if sec_len < 0 || sec_len > total_len - r.pos {
       return Err(
         reject(
           @ct.ProtocolErrorCode::InvalidEncoding,
@@ -1978,13 +2020,23 @@ pub fn validate_wasm_module(
           Ok(v) => v
           Err(e) => return Err(e)
         }
-        if count > policy.limits.max_functions * 2 {
+        if count < 0 || count > policy.limits.max_functions * 2 {
           return Err(
             reject(
               @ct.ProtocolErrorCode::SizeLimitExceeded,
               None,
               sec_off,
               "type section count exceeds admission limit",
+            ),
+          )
+        }
+        if count > sec_end - r.pos {
+          return Err(
+            reject(
+              @ct.ProtocolErrorCode::InvalidEncoding,
+              None,
+              sec_off,
+              "type section count exceeds remaining section bytes",
             ),
           )
         }
@@ -2004,9 +2056,30 @@ pub fn validate_wasm_module(
               ),
             )
           }
+          let pcount_off = r.pos
           let pcount = match r.read_u32_int(sec_end) {
             Ok(v) => v
             Err(e) => return Err(e)
+          }
+          if pcount < 0 || pcount > policy.limits.max_locals_per_func {
+            return Err(
+              reject(
+                @ct.ProtocolErrorCode::SizeLimitExceeded,
+                None,
+                pcount_off,
+                "function type parameter count exceeds admission ceiling",
+              ),
+            )
+          }
+          if pcount > sec_end - r.pos {
+            return Err(
+              reject(
+                @ct.ProtocolErrorCode::InvalidEncoding,
+                None,
+                pcount_off,
+                "function type parameter count exceeds remaining section bytes",
+              ),
+            )
           }
           let params : Array[ValType] = []
           for _p = 0; _p < pcount; _p = _p + 1 {
@@ -2054,6 +2127,26 @@ pub fn validate_wasm_module(
         let count = match r.read_u32_int(sec_end) {
           Ok(v) => v
           Err(e) => return Err(e)
+        }
+        if count < 0 || count > policy.limits.max_functions {
+          return Err(
+            reject(
+              @ct.ProtocolErrorCode::SizeLimitExceeded,
+              None,
+              sec_off,
+              "import section count exceeds admission limit",
+            ),
+          )
+        }
+        if count > sec_end - r.pos {
+          return Err(
+            reject(
+              @ct.ProtocolErrorCode::InvalidEncoding,
+              None,
+              sec_off,
+              "import section count exceeds remaining section bytes",
+            ),
+          )
         }
         for _i = 0; _i < count; _i = _i + 1 {
           let imp_off = r.pos
@@ -2149,13 +2242,23 @@ pub fn validate_wasm_module(
           Ok(v) => v
           Err(e) => return Err(e)
         }
-        if count > policy.limits.max_functions {
+        if count < 0 || count > policy.limits.max_functions {
           return Err(
             reject(
               @ct.ProtocolErrorCode::SizeLimitExceeded,
               None,
               sec_off,
               "defined function count exceeds admission limit",
+            ),
+          )
+        }
+        if count > sec_end - r.pos {
+          return Err(
+            reject(
+              @ct.ProtocolErrorCode::InvalidEncoding,
+              None,
+              sec_off,
+              "function section count exceeds remaining section bytes",
             ),
           )
         }
@@ -2308,13 +2411,23 @@ pub fn validate_wasm_module(
           Ok(v) => v
           Err(e) => return Err(e)
         }
-        if count > 256 {
+        if count < 0 || count > 256 {
           return Err(
             reject(
               @ct.ProtocolErrorCode::SizeLimitExceeded,
               None,
               sec_off,
               "global count exceeds admission limit",
+            ),
+          )
+        }
+        if count > sec_end - r.pos {
+          return Err(
+            reject(
+              @ct.ProtocolErrorCode::InvalidEncoding,
+              None,
+              sec_off,
+              "global section count exceeds remaining section bytes",
             ),
           )
         }
@@ -2402,6 +2515,16 @@ pub fn validate_wasm_module(
         let count = match r.read_u32_int(sec_end) {
           Ok(v) => v
           Err(e) => return Err(e)
+        }
+        if count < 0 || count > sec_end - r.pos {
+          return Err(
+            reject(
+              @ct.ProtocolErrorCode::InvalidEncoding,
+              None,
+              sec_off,
+              "export section count exceeds remaining section bytes",
+            ),
+          )
         }
         for _i = 0; _i < count; _i = _i + 1 {
           let eo = r.pos
@@ -2576,7 +2699,7 @@ pub fn validate_wasm_module(
             Ok(v) => v
             Err(e) => return Err(e)
           }
-          if r.pos + body_len > sec_end {
+          if body_len < 0 || body_len > sec_end - r.pos {
             return Err(
               reject(
                 @ct.ProtocolErrorCode::InvalidEncoding,
@@ -2608,6 +2731,16 @@ pub fn validate_wasm_module(
         let count = match r.read_u32_int(sec_end) {
           Ok(v) => v
           Err(e) => return Err(e)
+        }
+        if count < 0 || count > sec_end - r.pos {
+          return Err(
+            reject(
+              @ct.ProtocolErrorCode::InvalidEncoding,
+              None,
+              sec_off,
+              "data section count exceeds remaining section bytes",
+            ),
+          )
         }
         let mem_init_bytes : UInt64 = match memory {
           None => 0UL

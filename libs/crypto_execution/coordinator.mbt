@@ -1,18 +1,15 @@
 ///|
-/// Ordered cryptographic execution coordinator (`SCR-024`, `SCR-025`, `SCR-026`,
-/// `SCR-027`, `SCR-028`, `SCR-029`, `SCR-030`, `SCR-031`).
+/// Ordered cryptographic execution coordinator (`SCR-024`..`SCR-031`, `RB-23`,
+/// `RB-25`, `RB-26`).
 ///
-/// Enforces:
-/// - Ordered canonical selection per slot in block order (`SCR-024`)
-/// - Package-abstract `WorkerTicket` & `SealedBlock` issuance and live-ticket
-///   registry validation (`SCR-025`, `SCR-031`)
-/// - Complete dependency version validation including absent-key create+delete
-///   and state-dependent auth invalidation (`SCR-026`, `SCR-027`)
-/// - Inline coordinator fallback with dedicated reserved capacity (`SCR-028`, `SCR-030`)
-/// - Single protocol-gas charging, exact block cap, and wall-clock operational
-///   fault separation (`SCR-029`)
-/// - Bounded item/byte/snapshot/work/per-peer/producer admission with
-///   drain-on-cancel reservation holding until confirmed quiescence (`SCR-030`)
+/// Hardened against RB-23, RB-25, and RB-26:
+/// - Package-abstract `SpeculativeAttempt` / `WorkerReply` / `TxEffect`
+/// - Cursor validation enforces (a) `observed_versions` covers EVERY declared
+///   read and declared write, (b) every key in `effect.writes` is strictly inside
+///   `declared_writes`, and (c) `effect.gas` is within deterministic non-negative
+///   `[min_tx_base_gas, tx_gas_limit]` bounds with consistent non-negative steps
+/// - Checked Int64 arithmetic on block gas and work reservations
+/// - Real observed evaluation / read / write counters for the speculation gate
 
 ///|
 priv struct TicketReservation {
@@ -101,9 +98,14 @@ fn find_crossing_step(
 ) -> Int? {
   let mut acc = 0L
   for i = 0; i < step_charges.length(); i = i + 1 {
-    acc = acc + step_charges[i]
-    if acc > remaining_block_gas {
-      return Some(i)
+    match checked_add_nonneg_i64(acc, step_charges[i]) {
+      None => return Some(i)
+      Some(next) => {
+        acc = next
+        if acc > remaining_block_gas {
+          return Some(i)
+        }
+      }
     }
   }
   None
@@ -139,6 +141,9 @@ pub struct Coordinator[P] {
   priv mut reused_count : Int
   priv mut fallback_count : Int
   priv mut discarded_replies : Int
+  priv mut actual_eval_calls : Int
+  priv mut actual_state_reads : Int
+  priv mut actual_state_writes : Int
   priv mut total_speculative_work : Int64
   priv mut total_inline_work : Int64
   priv mut peak_reserved_items : Int
@@ -173,7 +178,8 @@ pub fn[P : LedgerProfile] Coordinator::new(
     if tx.slot() != i {
       return Err(@ct.ProtocolErrorCode::InvalidFieldOrder)
     }
-    if tx.profile_id() != precheck_ctx.profile_id ||
+    if tx.chain_id() != precheck_ctx.chain_id ||
+      tx.profile_id() != precheck_ctx.profile_id ||
       tx.verifier_id() != precheck_ctx.verifier_id {
       return Err(@ct.ProtocolErrorCode::BoundaryMismatch)
     }
@@ -236,6 +242,9 @@ pub fn[P : LedgerProfile] Coordinator::new(
     reused_count: 0,
     fallback_count: 0,
     discarded_replies: 0,
+    actual_eval_calls: 0,
+    actual_state_reads: 0,
+    actual_state_writes: 0,
     total_speculative_work: 0L,
     total_inline_work: 0L,
     peak_reserved_items: 0,
@@ -332,6 +341,21 @@ pub fn[P] Coordinator::fallback_count(self : Coordinator[P]) -> Int {
 ///|
 pub fn[P] Coordinator::discarded_replies(self : Coordinator[P]) -> Int {
   self.discarded_replies
+}
+
+///|
+pub fn[P] Coordinator::actual_eval_calls(self : Coordinator[P]) -> Int {
+  self.actual_eval_calls
+}
+
+///|
+pub fn[P] Coordinator::actual_state_reads(self : Coordinator[P]) -> Int {
+  self.actual_state_reads
+}
+
+///|
+pub fn[P] Coordinator::actual_state_writes(self : Coordinator[P]) -> Int {
+  self.actual_state_writes
 }
 
 ///|
@@ -509,8 +533,7 @@ fn[P] Coordinator::update_peaks(self : Coordinator[P]) -> Unit {
 }
 
 ///|
-/// Checks all `SCR-030` bounded worker invariants (mirroring `boundedWorkers`
-/// in `crypto_concurrency.qnt`).
+/// Checks all `SCR-030` bounded worker invariants.
 pub fn[P] Coordinator::check_budget_invariants(self : Coordinator[P]) -> Bool {
   if self.limits.coordinator_reserved_slots < 1 {
     return false
@@ -609,8 +632,12 @@ pub fn[P] Coordinator::dispatch_speculation(
   if self.reserved_bytes() + payload_len > self.limits.max_bytes {
     return Err(AdmissionDenial::GlobalByteLimit)
   }
-  if self.reserved_work() + work_units > self.limits.max_work_units {
-    return Err(AdmissionDenial::WorkUnitLimit)
+  match checked_add_nonneg_i64(self.reserved_work(), work_units) {
+    None => return Err(AdmissionDenial::WorkUnitLimit)
+    Some(next_work) =>
+      if next_work > self.limits.max_work_units {
+        return Err(AdmissionDenial::WorkUnitLimit)
+      }
   }
   if self.peer_reserved_items(peer_id) + 1 > self.limits.max_per_peer_items {
     return Err(AdmissionDenial::PerPeerItemLimit)
@@ -655,16 +682,14 @@ pub fn[P] Coordinator::dispatch_speculation(
 }
 
 ///|
-/// Pure worker execution against the immutable parent snapshot (`durable_store`).
-/// Does NOT mutate coordinator state; caller delivers the returned `WorkerReply`
-/// via `deliver_reply` (allowing arbitrary out-of-order delivery, duplication,
-/// fault injection, or staleness testing).
+/// Pure worker execution against the immutable parent snapshot (`durable_store`),
+/// producing a package-abstract `WorkerReply` (`RB-23`).
 pub fn[P : LedgerProfile] Coordinator::execute_worker(
   self : Coordinator[P],
   ticket : WorkerTicket,
 ) -> WorkerReply {
   let tx = self.txs[ticket.slot()]
-  let (effect, observed_versions, eligibility) = evaluate_checked_tx(
+  let (effect, observed_versions, eligibility, state_reads, state_writes) = evaluate_checked_tx(
     self.profile,
     tx,
     self.durable_store,
@@ -675,15 +700,15 @@ pub fn[P : LedgerProfile] Coordinator::execute_worker(
     observed_versions,
     eligibility,
     work_executed: tx.work_units(),
+    state_reads,
+    state_writes,
   }
-  WorkerReply::matching(ticket, WorkerResult::Completed(attempt))
+  WorkerReply::internal_completed(ticket, attempt)
 }
 
 ///|
-/// Cancels a running speculative worker. Its physical reservations (item, byte,
-/// snapshot, work, per-peer) remain HELD in `draining` until confirmed worker
-/// quiescence (`SCR-030`), while the slot may accept a replacement ticket if
-/// remaining budget allows (`SCR-031`).
+/// Cancels a running speculative worker, holding its physical reservations in
+/// `draining` until confirmed quiescence (`SCR-030`).
 pub fn[P] Coordinator::cancel_worker(
   self : Coordinator[P],
   ticket : WorkerTicket,
@@ -730,10 +755,8 @@ pub fn[P] Coordinator::confirm_worker_quiescence(
 }
 
 ///|
-/// Delivers a worker reply with full `SCR-031` identity fencing and `SCR-029`
-/// operational fault separation. Any reply failing to match a live ticket is
-/// discarded without mutating consensus state, prefix, cursor, gas, receipts,
-/// or active replacement reservations.
+/// Delivers a package-abstract `WorkerReply` with full `SCR-031` identity
+/// fencing and `SCR-029` operational fault separation.
 pub fn[P] Coordinator::deliver_reply(
   self : Coordinator[P],
   reply : WorkerReply,
@@ -806,9 +829,6 @@ pub fn[P] Coordinator::deliver_reply(
     )
     return CompletionOutcome::Discarded(reason=DiscardReason::WrongStage)
   }
-  // Check draining set first: a late reply for a cancelled or pre-restart worker
-  // confirms quiescence of ONLY that draining ticket while discarding its payload
-  // and preserving any live replacement reservation on the same slot (`SCR-030`, `SCR-031`).
   match self.draining.get(tid) {
     Some(drained_res) => {
       if reply.reply_attempt_id != drained_res.ticket.attempt_id() {
@@ -883,12 +903,10 @@ pub fn[P] Coordinator::deliver_reply(
     )
     return CompletionOutcome::Discarded(reason=DiscardReason::WrongAttemptId)
   }
-  // Reply matches live ticket: consume from `running`
   self.running.remove(tid)
   self.running_by_slot.remove(live.ticket.slot())
   match reply.result {
     WorkerResult::Faulted(fault) => {
-      // Operational fault only: NEVER touches gas, receipts, or staged store (`SCR-029`)
       let (ev_kind, hold_draining, detail) = match fault {
         WorkerFault::WallClockTimeout(elapsed_ms~) =>
           (
@@ -913,6 +931,9 @@ pub fn[P] Coordinator::deliver_reply(
       )
     }
     WorkerResult::Completed(attempt) => {
+      self.actual_eval_calls = self.actual_eval_calls + 1
+      self.actual_state_reads = self.actual_state_reads + attempt.state_reads
+      self.actual_state_writes = self.actual_state_writes + attempt.state_writes
       self.total_speculative_work = self.total_speculative_work +
         attempt.work_executed
       match self.phase {
@@ -952,11 +973,21 @@ pub fn[P] Coordinator::deliver_reply(
 }
 
 ///|
+/// Hardened cursor validation (`SCR-024`, `SCR-027`, `RB-23`):
+/// (a) `observed_versions` MUST cover EVERY key in `declared_reads` AND `declared_writes`
+///     (plus `auth_dependency_keys`), and every version MUST match `staged`.
+/// (b) EVERY write key in `effect.writes` MUST be strictly in `declared_writes`,
+///     and non-`Applied` outcomes MUST carry empty writes.
+/// (c) `effect.gas` MUST lie in `[min_tx_base_gas(tx), tx.tx_gas_limit()]` with
+///     non-negative, overflow-free `step_charges`.
 fn validate_attempt_against_staged(
   tx : CheckedTx,
   attempt : SpeculativeAttempt,
   staged : StateStore,
 ) -> FallbackReason? {
+  if attempt.slot != tx.slot() {
+    return Some(FallbackReason::InvalidAttemptEffect(detail="slot_mismatch"))
+  }
   if attempt.eligibility != ReuseEligibility::Eligible {
     return Some(FallbackReason::IneligibleAttempt(attempt.eligibility))
   }
@@ -965,13 +996,81 @@ fn validate_attempt_against_staged(
     let (k, v) = pair
     obs_map[k] = v
   }
+  // RB-23(a): every declared read and declared write target MUST be covered!
+  for k in tx.declared_reads() {
+    if !obs_map.contains(k) {
+      return Some(FallbackReason::MissingDeclaredDependency(key=k))
+    }
+  }
+  for k in tx.declared_writes() {
+    if !obs_map.contains(k) {
+      return Some(FallbackReason::MissingDeclaredDependency(key=k))
+    }
+  }
   if tx.state_dependent_auth() {
-    for auth_k in tx.auth_dependency_keys() {
+    let auth_keys = tx.auth_dependency_keys()
+    if auth_keys.is_empty() {
+      return Some(
+        FallbackReason::IneligibleAttempt(
+          ReuseEligibility::IneligibleIncompleteAuthObservation,
+        ),
+      )
+    }
+    for auth_k in auth_keys {
       if !obs_map.contains(auth_k) {
         return Some(FallbackReason::MissingAuthDependency(key=auth_k))
       }
     }
   }
+  // RB-23(b): every write in `effect.writes` MUST stay strictly inside `declared_writes`!
+  let dw_map : Map[String, Bool] = Map([])
+  for k in tx.declared_writes() {
+    dw_map[k] = true
+  }
+  if attempt.effect.outcome != ProtocolOutcome::Applied &&
+    !attempt.effect.writes.is_empty() {
+    return Some(
+      FallbackReason::InvalidAttemptEffect(detail="non_applied_has_writes"),
+    )
+  }
+  for w in attempt.effect.writes {
+    if !dw_map.contains(w.key) {
+      return Some(FallbackReason::UndeclaredAttemptWrite(key=w.key))
+    }
+  }
+  // RB-23(c): `effect.gas` MUST satisfy deterministic validated gas bounds!
+  let min_gas = min_tx_base_gas(tx)
+  if attempt.effect.gas < 0L {
+    return Some(FallbackReason::InvalidAttemptGas(detail="negative_effect_gas"))
+  }
+  if attempt.effect.gas < min_gas {
+    return Some(FallbackReason::InvalidAttemptGas(detail="below_min_base_gas"))
+  }
+  if attempt.effect.gas > tx.tx_gas_limit() {
+    return Some(
+      FallbackReason::InvalidAttemptGas(detail="exceeds_tx_gas_limit"),
+    )
+  }
+  if attempt.effect.step_charges.is_empty() {
+    return Some(FallbackReason::InvalidAttemptGas(detail="missing_step_charges"))
+  }
+  let mut step_sum = 0L
+  for s in attempt.effect.step_charges {
+    match checked_add_nonneg_i64(step_sum, s) {
+      None =>
+        return Some(
+          FallbackReason::InvalidAttemptGas(detail="invalid_step_charge"),
+        )
+      Some(next) => step_sum = next
+    }
+  }
+  if attempt.effect.outcome != ProtocolOutcome::OutOfGas &&
+    step_sum != attempt.effect.gas {
+    return Some(
+      FallbackReason::InvalidAttemptGas(detail="step_sum_gas_mismatch"),
+    )
+  }
+  // Verify every observed snapshot version against the current staged prefix
   for pair in attempt.observed_versions {
     let (k, expected_ver) = pair
     let actual_ver = staged.version_of(k)
@@ -990,8 +1089,7 @@ fn validate_attempt_against_staged(
 
 ///|
 /// Advances the ordered cursor by one slot using the coordinator's dedicated
-/// reserved capacity (`SCR-024`, `SCR-028`, `SCR-029`, `SCR-030`).
-/// Always runnable under full speculative pool saturation.
+/// reserved capacity (`SCR-024`, `SCR-028`, `SCR-029`, `SCR-030`, `RB-23`, `RB-25`).
 pub fn[P : LedgerProfile] Coordinator::advance_cursor(
   self : Coordinator[P],
 ) -> AdvanceOutcome {
@@ -1017,11 +1115,14 @@ pub fn[P : LedgerProfile] Coordinator::advance_cursor(
         }
         Some(reason) => {
           fallback_reason = reason
-          let (eff, _, _) = evaluate_checked_tx(
+          let (eff, _, _, r_ops, w_ops) = evaluate_checked_tx(
             self.profile,
             tx,
             self.staged_store,
           )
+          self.actual_eval_calls = self.actual_eval_calls + 1
+          self.actual_state_reads = self.actual_state_reads + r_ops
+          self.actual_state_writes = self.actual_state_writes + w_ops
           self.total_inline_work = self.total_inline_work + tx.work_units()
           eff
         }
@@ -1029,15 +1130,37 @@ pub fn[P : LedgerProfile] Coordinator::advance_cursor(
     }
     None => {
       fallback_reason = FallbackReason::NoReadyAttempt
-      let (eff, _, _) = evaluate_checked_tx(self.profile, tx, self.staged_store)
+      let (eff, _, _, r_ops, w_ops) = evaluate_checked_tx(
+        self.profile,
+        tx,
+        self.staged_store,
+      )
+      self.actual_eval_calls = self.actual_eval_calls + 1
+      self.actual_state_reads = self.actual_state_reads + r_ops
+      self.actual_state_writes = self.actual_state_writes + w_ops
       self.total_inline_work = self.total_inline_work + tx.work_units()
       eff
     }
   }
-  // SCR-029: Single protocol-gas charge at selection + exact block cap check.
-  // Durable parent store remains untouched if block cap is exceeded.
+  // SCR-029 + RB-25: checked non-negative gas charging against exact block cap.
   let remaining_block_gas = self.precheck_ctx.block_gas_cap - self.staged_gas
-  let next_total = self.staged_gas + selected_effect.gas
+  let next_total = match
+    checked_add_nonneg_i64(self.staged_gas, selected_effect.gas) {
+    None => {
+      self.phase = CoordinatorPhase::Rejected(@ct.ProtocolErrorCode::OutOfGas)
+      self.ready.clear()
+      return AdvanceOutcome::BlockRejectedOverGas(
+        slot~,
+        required_total=I64_MAX,
+        block_gas_cap=self.precheck_ctx.block_gas_cap,
+        crossing_step=find_crossing_step(
+          remaining_block_gas,
+          selected_effect.step_charges,
+        ),
+      )
+    }
+    Some(t) => t
+  }
   if next_total > self.precheck_ctx.block_gas_cap {
     let crossing = find_crossing_step(
       remaining_block_gas,
@@ -1079,10 +1202,7 @@ pub fn[P : LedgerProfile] Coordinator::advance_cursor(
 }
 
 ///|
-/// Simulates a coordinator crash & restart (`crypto_concurrency.qnt::crash`):
-/// rolls back uncommitted staged state to `durable_store`, increments `epoch`,
-/// moves all running workers to `draining` (holding physical reservations until
-/// quiescence), and clears buffered `ready` results.
+/// Simulates a coordinator crash & restart (`crypto_concurrency.qnt::crash`).
 pub fn[P] Coordinator::crash_restart(self : Coordinator[P]) -> Unit {
   match self.phase {
     CoordinatorPhase::Sealed => return

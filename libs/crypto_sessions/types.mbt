@@ -1,10 +1,11 @@
 ///|
-/// Core types, step bindings, declarative phase/guard rule table,
-/// durable journal snapshots, and error mappings for `libs/crypto_sessions/`.
+/// Core types, cryptographic key configs, opaque custody credentials, step bindings,
+/// declarative phase/guard rule table, framed write-ahead durable journal snapshots,
+/// and error mappings for `libs/crypto_sessions/`.
 /// Covers `SCR-037`, `sign.bind`, `sign.recover`, and `pilot.*`.
 
 ///|
-pub const CRYPTO_SESSIONS_VERSION : Int32 = 1
+pub const CRYPTO_SESSIONS_VERSION : Int32 = 2
 
 ///|
 pub const DEFAULT_PROTOCOL_ID : String = "selune.threshold.signing"
@@ -34,6 +35,224 @@ pub(all) struct MessageRoute {
 }
 
 ///|
+/// Registered public cryptographic identity and threshold verifying share (`Y_i = [x_i]B`)
+/// for a roster participant.
+#derive(Eq, Debug)
+pub(all) struct ParticipantPublicKey {
+  signer_id : String
+  participant_index : Int32
+  identity_public_key : Bytes
+  verifying_share : Bytes
+}
+
+///|
+/// Validated t-of-n group key configuration binding the group Ed25519 public key `Y`,
+/// the coordinator Ed25519 transport authentication key, and every participant's
+/// transport identity public key and threshold verifying share `Y_i`.
+#derive(Eq, Debug)
+pub(all) struct GroupKeyConfig {
+  threshold : Int32
+  group_public_key : Bytes
+  coordinator_public_key : Bytes
+  participants : Array[ParticipantPublicKey]
+}
+
+///|
+pub fn GroupKeyConfig::new(
+  threshold : Int32,
+  group_public_key : Bytes,
+  coordinator_public_key : Bytes,
+  participants : Array[ParticipantPublicKey],
+) -> GroupKeyConfig raise SessionError {
+  if threshold <= 0 || participants.length() < threshold {
+    raise InvalidConfig("group key participant count outside threshold")
+  }
+  ed25519_validate_point(coordinator_public_key)
+  let sorted = participants.copy()
+  sorted.sort_by(fn(a, b) { lexical_compare_str(a.signer_id, b.signer_id) })
+  for i = 0; i < sorted.length(); i = i + 1 {
+    if sorted[i].signer_id.length() == 0 {
+      raise InvalidConfig("participant signer_id must be non-empty")
+    }
+    if i > 0 && sorted[i].signer_id == sorted[i - 1].signer_id {
+      raise InvalidConfig(
+        "duplicate participant in group keys: " + sorted[i].signer_id,
+      )
+    }
+  }
+  verify_threshold_group_keys(threshold, group_public_key, sorted)
+  { threshold, group_public_key, coordinator_public_key, participants: sorted, }
+}
+
+///|
+pub fn GroupKeyConfig::roster(self : GroupKeyConfig) -> Array[String] {
+  let out : Array[String] = []
+  for p in self.participants {
+    out.push(p.signer_id)
+  }
+  out
+}
+
+///|
+pub fn GroupKeyConfig::participant(
+  self : GroupKeyConfig,
+  signer_id : String,
+) -> ParticipantPublicKey? {
+  for p in self.participants {
+    if p.signer_id == signer_id {
+      return Some(p)
+    }
+  }
+  None
+}
+
+///|
+/// Constructs a validated sub-roster `GroupKeyConfig` preserving the same threshold group key `Y`
+/// and participant indices (used when retrying after participant dropout).
+pub fn GroupKeyConfig::subset(
+  self : GroupKeyConfig,
+  keep_signers : Array[String],
+) -> GroupKeyConfig raise SessionError {
+  let kept : Array[ParticipantPublicKey] = []
+  for p in self.participants {
+    if roster_contains(keep_signers, p.signer_id) {
+      kept.push(p)
+    }
+  }
+  GroupKeyConfig::new(
+    self.threshold,
+    self.group_public_key,
+    self.coordinator_public_key,
+    kept,
+  )
+}
+
+///|
+/// Opaque coordinator transport identity credentials (private seed never exported in snapshots).
+pub struct CoordinatorCredentials {
+  coordinator_id : String
+  identity_seed : Bytes
+  identity_public_key : Bytes
+}
+
+///|
+pub fn CoordinatorCredentials::from_seed(
+  coordinator_id : String,
+  identity_seed : Bytes,
+) -> CoordinatorCredentials raise SessionError {
+  if coordinator_id.length() == 0 {
+    raise InvalidConfig("coordinator_id must be non-empty")
+  }
+  let identity_public_key = ed25519_public_key_from_seed(identity_seed)
+  { coordinator_id, identity_seed, identity_public_key, }
+}
+
+///|
+pub fn CoordinatorCredentials::coordinator_id(
+  self : CoordinatorCredentials,
+) -> String {
+  self.coordinator_id
+}
+
+///|
+pub fn CoordinatorCredentials::public_key(
+  self : CoordinatorCredentials,
+) -> Bytes {
+  self.identity_public_key
+}
+
+///|
+/// Opaque participant key-custody credentials holding private Ed25519 identity seed,
+/// nonce derivation seed, and threshold secret share `x_i`. Never serialized into journal snapshots.
+pub struct ParticipantCredentials {
+  signer_id : String
+  participant_index : Int32
+  key_id : String
+  key_epoch : Int64
+  identity_seed : Bytes
+  identity_public_key : Bytes
+  nonce_secret_seed : Bytes
+  secret_share : Bytes
+  verifying_share : Bytes
+}
+
+///|
+pub fn ParticipantCredentials::new(
+  signer_id : String,
+  participant_index : Int32,
+  key_id : String,
+  key_epoch : Int64,
+  identity_seed : Bytes,
+  nonce_secret_seed : Bytes,
+  secret_share : Bytes,
+) -> ParticipantCredentials raise SessionError {
+  if signer_id.length() == 0 || key_id.length() == 0 {
+    raise InvalidConfig(
+      "participant credentials signer_id and key_id must be non-empty",
+    )
+  }
+  if participant_index <= 0 {
+    raise InvalidConfig("participant_index must be positive")
+  }
+  if nonce_secret_seed.length() != 32 {
+    raise InvalidConfig("nonce_secret_seed must be 32 bytes")
+  }
+  let identity_public_key = ed25519_public_key_from_seed(identity_seed)
+  let verifying_share = point_base_mult_bytes(secret_share)
+  {
+    signer_id,
+    participant_index,
+    key_id,
+    key_epoch,
+    identity_seed,
+    identity_public_key,
+    nonce_secret_seed,
+    secret_share,
+    verifying_share,
+  }
+}
+
+///|
+pub fn ParticipantCredentials::signer_id(
+  self : ParticipantCredentials,
+) -> String {
+  self.signer_id
+}
+
+///|
+pub fn ParticipantCredentials::participant_index(
+  self : ParticipantCredentials,
+) -> Int32 {
+  self.participant_index
+}
+
+///|
+pub fn ParticipantCredentials::key_id(self : ParticipantCredentials) -> String {
+  self.key_id
+}
+
+///|
+pub fn ParticipantCredentials::key_epoch(
+  self : ParticipantCredentials,
+) -> Int64 {
+  self.key_epoch
+}
+
+///|
+pub fn ParticipantCredentials::identity_public_key(
+  self : ParticipantCredentials,
+) -> Bytes {
+  self.identity_public_key
+}
+
+///|
+pub fn ParticipantCredentials::verifying_share(
+  self : ParticipantCredentials,
+) -> Bytes {
+  self.verifying_share
+}
+
+///|
 /// Canonical binding carried by every distributed protocol step (`SCR-037`, `pilot.bind`).
 #derive(Eq, Debug)
 pub(all) struct StepBinding {
@@ -51,11 +270,11 @@ pub(all) struct StepBinding {
 /// Profile-governed dropout policy for threshold signing sessions (`SCR-037`).
 #derive(Eq, Debug)
 pub(all) enum DropoutPolicy {
-  /// Allows completion when active non-dropped participants remain >= threshold,
-  /// including Round-2 dropout when at least `threshold` valid bound shares arrive.
+  /// Selects a canonical `threshold`-sized active signing set in Round 2 so
+  /// standby participants may drop out in Round 1 or Round 2 without aborting.
   AllowThresholdSubset
-  /// Strict signing-set binding: Round-1 dropouts before Round-2 lock are excluded;
-  /// a Round-2 dropout aborts the attempt without reopening nonces so a new attempt can run.
+  /// Locks all non-dropped Round-1 committed participants; a Round-2 dropout
+  /// aborts the attempt without reopening nonces so a fresh attempt can run.
   RequireFullSigningSetOrRetry
 }
 
@@ -63,9 +282,8 @@ pub(all) enum DropoutPolicy {
 /// Profile recovery policy (`SCR-037`, `sign.recover`, `pilot.recover`).
 #derive(Eq, Debug)
 pub(all) enum RecoveryPolicy {
-  /// Durable journal-only recovery without retaining volatile request handles:
-  /// unresolved nonces stay unavailable for new signing requests, and spent
-  /// share receipts are re-returned idempotently only for the exact accepted package.
+  /// Write-ahead durable journal recovery with monotonic high-water rollback
+  /// protection and zero retained volatile handles.
   DurableJournalOnly
 }
 
@@ -152,7 +370,9 @@ pub fn ThresholdProfile::frost_ed25519(
 }
 
 ///|
-/// Authorized signer context for a specific session attempt (`SCR-037`, `sign.bind`).
+/// Authorized signer context for a specific session attempt (`SCR-037`, `sign.bind`),
+/// pinning the validated `GroupKeyConfig` (group public key `Y`, coordinator public key,
+/// and participant verifying shares `Y_i`).
 #derive(Eq, Debug)
 pub(all) struct SigningContext {
   profile_name : String
@@ -167,6 +387,7 @@ pub(all) struct SigningContext {
   message_digest : @ct.Digest32
   roster : Array[String]
   threshold : Int32
+  group_keys : GroupKeyConfig
   transcript_digest : @ct.Digest32
 }
 
@@ -174,37 +395,49 @@ pub(all) struct SigningContext {
 #derive(Eq, Debug)
 pub(all) struct ParticipantCommitment {
   signer_id : String
+  participant_index : Int32
   commitment : String
+  commitment_point : Bytes
 }
 
 ///|
-/// Round 1 commitment disclosure bound to suite, session, attempt, round, role, route, transcript, and commitment.
+/// Round 1 commitment disclosure carrying the real Ed25519 point `R_i = [k_i]B`
+/// and a per-participant Ed25519 transport signature verified by the coordinator.
 #derive(Eq, Debug)
 pub(all) struct CommitmentMessage {
   profile_name : String
   message_digest : @ct.Digest32
   binding : StepBinding
+  commitment_point : Bytes
+  transport_signature : Bytes
 }
 
 ///|
-/// Round 2 authenticated signing package bound to context, route, round, active commitments, transcript, and commitment.
+/// Round 2 authenticated signing package signed by the coordinator's Ed25519 identity key,
+/// binding the active commitment set and aggregate nonce point `R = sum_i R_i`.
 #derive(Eq, Debug)
 pub(all) struct AuthenticatedPackage {
   context : SigningContext
   binding : StepBinding
   active_commitments : Array[ParticipantCommitment]
+  aggregate_nonce_point : Bytes
   package_id : String
+  coordinator_signature : Bytes
 }
 
 ///|
-/// Round 3 share receipt bound to the exact accepted package and spent nonce reservation.
+/// Round 3 share receipt carrying the real FROST scalar share `s_i = (k_i + c * lambda_i * x_i) mod L`,
+/// commitment point `R_i`, and per-participant Ed25519 transport signature.
 #derive(Eq, Debug)
 pub(all) struct ShareReceipt {
   signer_id : String
   package_id : String
   binding : StepBinding
+  commitment_point : Bytes
+  share_scalar : Bytes
   share_ref : String
   share_digest : @ct.Digest32
+  transport_signature : Bytes
 }
 
 ///|
@@ -215,7 +448,8 @@ pub(all) struct CompletionOutcome {
 }
 
 ///|
-/// Final deterministic threshold signature outcome of a completed coordinator session.
+/// Final verifiable threshold Ed25519 signature `(R, S)` satisfying standard RFC 8032
+/// verification `[S]B == R + [SHA-512(R || Y || msg) mod L]Y`.
 #derive(Eq, Debug)
 pub(all) struct ThresholdSignature {
   profile_name : String
@@ -224,10 +458,38 @@ pub(all) struct ThresholdSignature {
   attempt_id : Int32
   message_digest : @ct.Digest32
   round2_transcript_digest : @ct.Digest32
+  group_public_key : Bytes
+  aggregate_nonce_point : Bytes
+  aggregate_scalar : Bytes
+  signature_bytes : Bytes
   participating_signers : Array[String]
   share_receipts : Array[ShareReceipt]
   signature_ref : String
   signature_digest : @ct.Digest32
+}
+
+///|
+/// Independently verifies that this `ThresholdSignature` is a valid standard RFC 8032
+/// Ed25519 signature `(R, S)` under `group_public_key` over `message_digest.to_bytes()`.
+pub fn ThresholdSignature::verify(
+  self : ThresholdSignature,
+) -> Unit raise SessionError {
+  if self.aggregate_nonce_point.length() != 32 ||
+    self.aggregate_scalar.length() != 32 ||
+    self.signature_bytes.length() != 64 {
+    raise InvalidShareSignature("malformed threshold signature byte lengths")
+  }
+  if self.signature_bytes !=
+    concat_bytes([self.aggregate_nonce_point, self.aggregate_scalar]) {
+    raise InvalidShareSignature(
+      "signature_bytes != aggregate_nonce_point || aggregate_scalar",
+    )
+  }
+  ed25519_verify_strict(
+    self.group_public_key,
+    self.message_digest.to_bytes(),
+    self.signature_bytes,
+  )
 }
 
 ///|
@@ -369,6 +631,8 @@ pub(all) suberror SessionError {
   UnknownKeyPolicy(String)
   RevokedKey(String)
   UnauthorizedOperation(String)
+  AuthenticationFailed(String)
+  InvalidShareSignature(String)
   NonceAlreadyReserved(String)
   MissingReservation(String)
   WrongContext(String)
@@ -382,6 +646,8 @@ pub(all) suberror SessionError {
   InvalidPhase(String)
   StaleVolatileHandle(String)
   UnresolvedDispatch(String)
+  RollbackRejected(String)
+  JournalPersistFailed(String)
   ConflictingCommitment(String)
   ConflictingShare(String)
   UnknownParticipant(String)
@@ -407,6 +673,7 @@ pub fn SessionError::error_code(self : SessionError) -> @ct.ProtocolErrorCode {
     | UnknownKeyPolicy(_)
     | UnauthorizedOperation(_)
     | UnknownParticipant(_) => UnauthorizedOperation
+    AuthenticationFailed(_) | InvalidShareSignature(_) => InvalidProof
     RevokedKey(_) => RevokedKey
     NonceAlreadyReserved(_) => NonceAlreadyReserved
     MissingReservation(_)
@@ -422,19 +689,20 @@ pub fn SessionError::error_code(self : SessionError) -> @ct.ProtocolErrorCode {
     | ParticipantDropped(_)
     | InsufficientCommitments(_)
     | SessionNotFound(_) => BoundaryMismatch
-    StaleVolatileHandle(_) => StaleTicket
-    UnresolvedDispatch(_) => UnresolvedProviderOutcome
+    StaleVolatileHandle(_) | RollbackRejected(_) => StaleTicket
+    UnresolvedDispatch(_) | JournalPersistFailed(_) => UnresolvedProviderOutcome
     ResourceLimitExceeded(_) => SizeLimitExceeded
   }
 }
 
 ///|
-/// Pure durable journal entry persisted by `SessionProvider` (contains ZERO volatile handles).
+/// Pure durable journal entry persisted by `SessionProvider` (ZERO secrets, ZERO volatile handles).
 #derive(Eq, Debug)
 pub(all) struct JournalEntry {
   nonce : @ct.NonceIdentity
   context : SigningContext
   commitment : String
+  commitment_point : Bytes
   phase : NoncePhase
   accepted : AuthenticatedPackage?
   request_identity : @ct.RequestIdentity?
@@ -455,17 +723,138 @@ pub(all) struct AliasBinding {
 }
 
 ///|
-/// Serializable, handle-free durable provider journal snapshot used for crash recovery.
+/// Framed write-ahead durable journal record: version + sequence + entry count + payload + SHA-256 checksum.
+#derive(Eq, Debug)
+pub(all) struct FramedJournalRecord {
+  version : Int32
+  seq : Int64
+  entry_count : Int32
+  payload_bytes : Bytes
+  checksum : @ct.Digest32
+}
+
+///|
+/// Serializable, handle-free, secret-free durable provider journal snapshot framed with
+/// monotonic `seq`, `entry_count`, SHA-256 `checksum`, and provider Ed25519 `journal_signature`.
 #derive(Eq, Debug)
 pub(all) struct JournalSnapshot {
   version : Int32
+  seq : Int64
+  entry_count : Int32
   recovery_epoch : Int32
   snapshot_count : Int32
   work_units_used : Int64
+  signer_id : String
+  identity_public_key : Bytes
   ceiling : @ct.ResourceCeiling
   aliases : Array[AliasBinding]
   policies : Array[@ct.KeyPolicy]
   entries : Array[JournalEntry]
+  checksum : @ct.Digest32
+  journal_signature : Bytes
+}
+
+///|
+/// Durable write-ahead journal sink tracking the monotonic high-water sequence number
+/// and latest verified frame checksum to prevent journal rollback attacks (`RB-22`).
+pub struct DurableJournalStore {
+  mut high_water_seq : Int64
+  mut latest_frame : FramedJournalRecord?
+  mut latest_snapshot : JournalSnapshot?
+  mut persist_count : Int32
+  mut fail_next_persist : Bool
+  persist_hook : ((Bytes, Int64) -> Unit raise SessionError)?
+}
+
+///|
+pub fn DurableJournalStore::new() -> DurableJournalStore {
+  {
+    high_water_seq: 0L,
+    latest_frame: None,
+    latest_snapshot: None,
+    persist_count: 0,
+    fail_next_persist: false,
+    persist_hook: None,
+  }
+}
+
+///|
+pub fn DurableJournalStore::with_sink(
+  persist_hook : (Bytes, Int64) -> Unit raise SessionError,
+) -> DurableJournalStore {
+  {
+    high_water_seq: 0L,
+    latest_frame: None,
+    latest_snapshot: None,
+    persist_count: 0,
+    fail_next_persist: false,
+    persist_hook: Some(persist_hook),
+  }
+}
+
+///|
+pub fn DurableJournalStore::high_water_seq(self : DurableJournalStore) -> Int64 {
+  self.high_water_seq
+}
+
+///|
+pub fn DurableJournalStore::persist_count(self : DurableJournalStore) -> Int32 {
+  self.persist_count
+}
+
+///|
+pub fn DurableJournalStore::latest_frame(
+  self : DurableJournalStore,
+) -> FramedJournalRecord? {
+  self.latest_frame
+}
+
+///|
+pub fn DurableJournalStore::latest_snapshot(
+  self : DurableJournalStore,
+) -> JournalSnapshot? {
+  self.latest_snapshot
+}
+
+///|
+/// Fault-injection hook for verifying write-ahead abort behavior before emitting a share.
+pub fn DurableJournalStore::inject_next_persist_failure(
+  self : DurableJournalStore,
+) -> Unit {
+  self.fail_next_persist = true
+}
+
+///|
+/// Persists a framed journal snapshot strictly ahead of state exposure.
+/// Enforces strictly monotonic sequence numbers (`seq > high_water_seq`).
+pub fn DurableJournalStore::persist_snapshot(
+  self : DurableJournalStore,
+  snapshot : JournalSnapshot,
+) -> FramedJournalRecord raise SessionError {
+  if snapshot.seq <= self.high_water_seq {
+    raise RollbackRejected(
+      "refused non-monotonic durable journal write: seq <= high_water_seq",
+    )
+  }
+  let frame = frame_journal_snapshot(snapshot)
+  if snapshot.checksum != frame.checksum ||
+    snapshot.entry_count != frame.entry_count {
+    raise CorruptedJournal("snapshot framing mismatch before durable persist")
+  }
+  if self.fail_next_persist {
+    self.fail_next_persist = false
+    raise JournalPersistFailed("durable journal sink write failed")
+  }
+  let wire_bytes = encode_framed_record(frame)
+  match self.persist_hook {
+    Some(hook) => hook(wire_bytes, frame.seq)
+    None => ()
+  }
+  self.high_water_seq = frame.seq
+  self.latest_frame = Some(frame)
+  self.latest_snapshot = Some(snapshot)
+  self.persist_count = self.persist_count + 1
+  frame
 }
 
 ///|
@@ -493,7 +882,7 @@ pub(all) struct IssuedPackageRecord {
 }
 
 ///|
-/// Serializable durable coordinator snapshot for crash recovery.
+/// Serializable durable coordinator snapshot for crash recovery (contains ZERO private keys).
 #derive(Eq, Debug)
 pub(all) struct CoordinatorSnapshot {
   version : Int32
@@ -502,12 +891,14 @@ pub(all) struct CoordinatorSnapshot {
   attempt_id : Int32
   coordinator_id : String
   message_digest : @ct.Digest32
+  group_keys : GroupKeyConfig
   roster : Array[String]
   initial_transcript_digest : @ct.Digest32
   phase : CoordinatorPhase
   commitments : Array[ParticipantCommitment]
   dropped_signers : Array[DroppedSignerRecord]
   active_commitments : Array[ParticipantCommitment]
+  aggregate_nonce_point : Bytes?
   round2_transcript_digest : @ct.Digest32?
   issued_packages : Array[IssuedPackageRecord]
   shares : Array[ShareReceipt]

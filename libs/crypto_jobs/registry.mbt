@@ -365,9 +365,13 @@ pub fn open_artifact_for_recipient(
       env.ephemeral_public_key,
       recipient_pub,
     ) {
-    None => return Err(InvalidProof)
+    None => {
+      zeroize_fixed(shared)
+      return Err(InvalidProof)
+    }
     Some(wk) => wk
   }
+  zeroize_fixed(shared)
   let wrap_aad = build_recipient_wrap_aad(
     ctx_digest,
     recipient_id,
@@ -382,9 +386,13 @@ pub fn open_artifact_for_recipient(
       env.wrapped_cek_ciphertext,
       env.wrapped_cek_tag,
     ) {
-    None => return Err(UnauthorizedOperation)
+    None => {
+      zeroize_fixed(wrap_key)
+      return Err(UnauthorizedOperation)
+    }
     Some(b) => b
   }
+  zeroize_fixed(wrap_key)
   let cek = match bytes_to_fixed(cek_bytes, 32) {
     None => return Err(InvalidProof)
     Some(k) => k
@@ -395,14 +403,15 @@ pub fn open_artifact_for_recipient(
     bundle.wrap_suite,
     bundle.sig_suite,
   )
-  match
-    chacha20_poly1305_open(
-      cek,
-      bundle.nonce,
-      artifact_aad,
-      bundle.ciphertext,
-      bundle.aead_tag,
-    ) {
+  let opened = chacha20_poly1305_open(
+    cek,
+    bundle.nonce,
+    artifact_aad,
+    bundle.ciphertext,
+    bundle.aead_tag,
+  )
+  zeroize_fixed(cek)
+  match opened {
     None => Err(InvalidProof)
     Some(pt) => Ok(pt)
   }
@@ -1732,7 +1741,120 @@ pub fn run_standalone_acceptance_fixture() -> Result[
   }
   passed = passed + 1
 
-  // 8. Multi-worker determinism parity across worker counts 1, 2, 4, 8 and different schedules
+  // 8. RB-21 cross-artifact CEK isolation: recipient of Artifact A (Alice-only) unwraps cek_A
+  //    and attempts to decrypt Artifact B (Bob-only, same provider master key) -> MUST FAIL!
+  let iso_ctx_a : ArtifactContext = {
+    ..primary_ctx,
+    artifact_id: "rb21-iso-a",
+    release_version: 1,
+  }
+  let iso_ctx_b : ArtifactContext = {
+    ..primary_ctx,
+    artifact_id: "rb21-iso-b",
+    release_version: 1,
+  }
+  let iso_batch = match
+    restarted_registry.execute_batch(
+      restarted_provider,
+      [
+        {
+          request_id: "rb21-seal-a",
+          key_alias: "k-seal-reimported",
+          expected_key_epoch: Some(2L),
+          signer_alias: "k-signer-reimported",
+          expected_signer_epoch: Some(2L),
+          nonce: make_deterministic_nonce12(201),
+          context: iso_ctx_a,
+          plaintext: b"artifact-A-secret-for-alice-only",
+          recipients: [
+            {
+              recipient_id: "alice",
+              x25519_public_key: x25519_public_key(alice_sk).unwrap(),
+            },
+          ],
+          wrap_seed: make_deterministic_key32(90),
+          fault: NoFault,
+        },
+        {
+          request_id: "rb21-seal-b",
+          key_alias: "k-seal-reimported",
+          expected_key_epoch: Some(2L),
+          signer_alias: "k-signer-reimported",
+          expected_signer_epoch: Some(2L),
+          nonce: make_deterministic_nonce12(202),
+          context: iso_ctx_b,
+          plaintext: b"artifact-B-secret-for-bob-only",
+          recipients: [
+            {
+              recipient_id: "bob",
+              x25519_public_key: x25519_public_key(bob_sk).unwrap(),
+            },
+          ],
+          wrap_seed: make_deterministic_key32(90),
+          fault: NoFault,
+        },
+      ],
+      2,
+    ) {
+    Ok(r) => r
+    Err(_) => return Err("rb21 isolation batch failed")
+  }
+  if iso_batch.committed_count != 2 {
+    return Err("rb21 isolation batch did not commit both artifacts")
+  }
+  let iso_bundle_a = restarted_registry.get_artifact("rb21-iso-a", 1).unwrap()
+  let iso_bundle_b = restarted_registry.get_artifact("rb21-iso-b", 1).unwrap()
+  // Unwrap Alice's per-artifact CEK from Artifact A
+  let env_a = iso_bundle_a.envelopes[0]
+  let alice_pub = x25519_public_key(alice_sk).unwrap()
+  let sh_a = x25519_scalarmult(alice_sk, env_a.ephemeral_public_key).unwrap()
+  let wk_a = derive_recipient_wrap_key(
+    sh_a,
+    iso_ctx_a.digest(),
+    "alice",
+    env_a.ephemeral_public_key,
+    alice_pub,
+  ).unwrap()
+  let waad_a = build_recipient_wrap_aad(
+    iso_ctx_a.digest(),
+    "alice",
+    env_a.ephemeral_public_key,
+    alice_pub,
+  )
+  let cek_a_bytes = chacha20_poly1305_open(
+    wk_a,
+    env_a.wrap_nonce,
+    waad_a,
+    env_a.wrapped_cek_ciphertext,
+    env_a.wrapped_cek_tag,
+  ).unwrap()
+  let cek_a = bytes_to_fixed(cek_a_bytes, 32).unwrap()
+  if ct_equal_fixed(cek_a, aead_key) {
+    return Err("RB-21 violation: unwrapped CEK equals provider master key")
+  }
+  let aad_b = build_artifact_aead_aad(
+    iso_ctx_b,
+    iso_bundle_b.aead_suite,
+    iso_bundle_b.wrap_suite,
+    iso_bundle_b.sig_suite,
+  )
+  match
+    chacha20_poly1305_open(
+      cek_a,
+      iso_bundle_b.nonce,
+      aad_b,
+      iso_bundle_b.ciphertext,
+      iso_bundle_b.aead_tag,
+    ) {
+    None => ()
+    Some(_) =>
+      return Err(
+        "RB-21 violation: Artifact A CEK decrypted Artifact B under same provider key",
+      )
+  }
+  passed = passed + 1
+
+  // 9. Multi-worker determinism parity across worker counts 1, 2, 4, 8 and different schedules
   let (d1, s1) = match run_worker_count_parity_trial(1, ForwardLaneOrder) {
     Ok(p) => p
     Err(e) => return Err(e)

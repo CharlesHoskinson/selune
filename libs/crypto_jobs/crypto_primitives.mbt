@@ -152,6 +152,14 @@ pub fn clone_fixed(src : FixedArray[Byte]) -> FixedArray[Byte] {
 }
 
 ///|
+/// Overwrite every byte of a mutable `FixedArray[Byte]` with zero bytes to scrub ephemeral key material.
+pub fn zeroize_fixed(buf : FixedArray[Byte]) -> Unit {
+  for i = 0; i < buf.length(); i = i + 1 {
+    buf[i] = b'\x00'
+  }
+}
+
+///|
 /// Convert `Bytes` of exact expected length into a freshly copied `FixedArray[Byte]`.
 pub fn bytes_to_fixed(src : Bytes, expected_len : Int) -> FixedArray[Byte]? {
   if src.length() != expected_len {
@@ -1437,8 +1445,16 @@ pub fn ed25519_sign(seed : FixedArray[Byte], msg : Bytes) -> FixedArray[Byte]? {
 }
 
 ///|
+fn ed_is_small_order(pt : EdPoint) -> Bool {
+  let p2 = ed_add(pt, pt)
+  let p4 = ed_add(p2, p2)
+  let p8 = ed_add(p4, p4)
+  ct_equal_fixed(ed_pack(p8), ed_pack(ed_neutral()))
+}
+
+///|
 /// Strict RFC 8032 PureEdDSA verification (enforces canonical S < L, canonical R & A,
-/// and strict cofactorless equation [S]B == R + [k]A).
+/// rejects small-order A or R, and verifies strict cofactorless equation [S]B == R + [k]A).
 pub fn ed25519_verify(
   pub_key : FixedArray[Byte],
   msg : Bytes,
@@ -1463,6 +1479,9 @@ pub fn ed25519_verify(
   let r_point = match ed_unpack_strict(r_bytes) {
     None => return false
     Some(pt) => pt
+  }
+  if ed_is_small_order(a_point) || ed_is_small_order(r_point) {
+    return false
   }
   let h_in = FixedArray::make(64 + msg.length(), b'\x00')
   for i = 0; i < 32; i = i + 1 {

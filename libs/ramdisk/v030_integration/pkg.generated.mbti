@@ -1,0 +1,24 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/agentic_ramdisk/v030_integration"
+
+import {
+  "hoskinson/agentic_ramdisk/authority_contracts",
+  "hoskinson/agentic_ramdisk/pki",
+  "hoskinson/agentic_ramdisk/service",
+  "hoskinson/agentic_ramdisk/tenant_store",
+}
+
+// Values
+pub fn enroll_verified_chain_in_service(@service.DreamscapeService, Array[Bytes], @pki.VerifierTrustContext, @service.PeerCredentials, String, Int64, is_coordinator? : Bool) -> Result[@service.EnrolledCert, @service.ServiceDenial]
+
+pub fn tenant_caller_from_verified_pki(@pki.VerifiedChain, String, String?, @pki.ResourceKind, Int32, String, String, resource_id? : String?, is_coordinator? : Bool) -> Result[@tenant_store.CallerIdentity, String]
+
+pub fn verified_scope_for_target(@pki.VerifiedChain, String, String?, @pki.ResourceKind, resource_id? : String?, is_coordinator? : Bool) -> @authority_contracts.CertScope
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

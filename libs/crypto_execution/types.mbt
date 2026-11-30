@@ -1,12 +1,13 @@
 ///|
-/// Core stage-boundary types (`SCR-025`), precheck inputs (`SCR-026`),
+/// Core stage-boundary types (`SCR-025`, `RB-23`), precheck inputs (`SCR-026`, `RB-24`),
 /// dependency/eligibility metadata (`SCR-027`), gas & fault separation
-/// (`SCR-029`), bounded admission budgets (`SCR-030`), and completion identity
-/// envelopes (`SCR-031`).
+/// (`SCR-029`, `RB-25`), bounded admission budgets (`SCR-030`), and completion
+/// identity envelopes (`SCR-031`).
 ///
-/// Package-abstract structs (`CheckedTx`, `WorkerTicket`, `SealedBlock`,
-/// `CommittedBlock`) expose NO public fields and NO external struct literals,
-/// so external packages cannot forge or bypass stage validation.
+/// ALL authoritative stage & worker-effect structs (`CheckedTx`, `WorkerTicket`,
+/// `TxEffect`, `SpeculativeAttempt`, `WorkerReply`, `SealedBlock`, `CommittedBlock`)
+/// are package-abstract (`pub struct` with private fields), so external packages
+/// cannot forge stage values or inject unvalidated worker effects (`RB-23`).
 
 ///|
 /// Closed canonical execution outcome enum (`SCR-025`: omitting any variant in
@@ -95,14 +96,17 @@ pub(all) struct SuiteActivation {
 
 ///|
 /// Strictly immutable block-bound inputs permitted for ahead-of-cursor public
-/// prechecks (`SCR-026`). Contains NO mutable ledger state handle.
+/// prechecks (`SCR-026`, `RB-24`). Contains NO mutable ledger state handle.
+/// `registered_keys` binds each `auth_key_id` to its canonical 32-byte Ed25519 public key.
 #derive(Eq, Debug)
 pub(all) struct PrecheckContext {
+  chain_id : String
   profile_id : String
   verifier_id : String
   parent_root : @ct.Digest32
   block_height : Int64
   active_suites : Array[SuiteActivation]
+  registered_keys : Map[String, Bytes]
   max_tx_bytes : Int
   block_gas_cap : Int64
 }
@@ -121,11 +125,12 @@ pub fn PrecheckContext::suite_activation_height(
 }
 
 ///|
-/// UTXO output specification (`SCR-038`).
+/// UTXO output specification bound to a 32-byte Ed25519 owner public key (`SCR-038`, `RB-24`).
 #derive(Eq, Debug)
 pub(all) struct UtxoOutput {
   utxo_id : String
   owner : String
+  owner_pubkey_hex : String
   amount : Int64
 }
 
@@ -148,12 +153,13 @@ pub(all) struct UtxoTx {
 }
 
 ///|
-/// Account ledger profile transaction payload (`SCR-038`, `SCR-026`, `SCR-027`).
+/// Account ledger profile transaction payload (`SCR-038`, `SCR-026`, `SCR-027`, `RB-24`).
 #derive(Eq, Debug)
 pub(all) enum AccountTx {
   Transfer(
     from~ : String,
     to~ : String,
+    to_pubkey_hex~ : String,
     amount~ : Int64,
     expected_nonce~ : Int64,
     fee~ : Int64,
@@ -163,6 +169,7 @@ pub(all) enum AccountTx {
     account~ : String,
     expected_nonce~ : Int64,
     new_key_id~ : String,
+    new_pubkey_hex~ : String,
     fee~ : Int64,
     gas~ : Int64
   )
@@ -190,18 +197,23 @@ pub(all) enum TxPayload {
 }
 
 ///|
-/// Untrusted raw transaction submitted to `public_precheck` (`SCR-026`).
+/// Untrusted raw transaction submitted to `public_precheck` (`SCR-026`, `RB-24`).
+/// Has NO separate unverified `payload_bytes` field: `public_precheck` ALWAYS
+/// derives canonical signing bytes and `payload_digest` directly from `payload`
+/// and every bound envelope field.
 #derive(Eq, Debug)
 pub(all) struct RawTx {
   tx_id : String
   slot : Int
+  chain_id : String
   profile_id : String
   verifier_id : String
   parent_root : @ct.Digest32
   suite : @ct.CryptoSuite
-  payload_bytes : Bytes
   sender : String
   auth_key_id : String
+  sender_pubkey_hex : String
+  nonce : Int64
   signature_hex : String
   tx_gas_limit : Int64
   declared_reads : Array[String]
@@ -214,14 +226,17 @@ pub(all) struct RawTx {
 }
 
 ///|
-/// Rejection reasons returned by immutable `public_precheck` (`SCR-026`).
+/// Rejection reasons returned by immutable `public_precheck` (`SCR-026`, `RB-24`, `RB-25`).
 #derive(Eq, Debug)
 pub(all) enum PrecheckError {
+  WrongChain(expected~ : String, actual~ : String)
   WrongProfile(expected~ : String, actual~ : String)
   WrongVerifier(expected~ : String, actual~ : String)
   WrongParent
   SizeExceeded(actual~ : Int, limit~ : Int)
   InvalidGasLimit(Int64)
+  InvalidGasComponent(String)
+  InvalidAmountOrFee(String)
   InvalidWorkUnits(Int64)
   SuiteNotRegistered(@ct.CryptoSuite)
   SuiteNotActive(
@@ -229,17 +244,22 @@ pub(all) enum PrecheckError {
     height~ : Int64,
     activation_height~ : Int64
   )
+  UnknownSignerKey(String)
+  InvalidPublicKey(String)
+  SignerKeyMismatch
   MalformedSignature(String)
   InvalidSlot(Int)
 }
 
 ///|
-/// Package-abstract prechecked transaction (`SCR-025`, `SCR-026`).
-/// Constructible ONLY via `public_precheck` inside `hoskinson/agentic_crypto_execution`.
+/// Package-abstract prechecked transaction (`SCR-025`, `SCR-026`, `RB-24`).
+/// Constructible ONLY via `public_precheck` inside `hoskinson/agentic_crypto_execution`
+/// after Ed25519 verification over the canonically encoded full `TxPayload` + envelope.
 #derive(Eq, Debug)
 pub struct CheckedTx {
   priv tx_id : String
   priv slot : Int
+  priv chain_id : String
   priv profile_id : String
   priv verifier_id : String
   priv parent_root : @ct.Digest32
@@ -249,6 +269,9 @@ pub struct CheckedTx {
   priv payload_digest : @ct.Digest32
   priv sender : String
   priv auth_key_id : String
+  priv sender_pubkey : Bytes
+  priv sender_pubkey_hex : String
+  priv nonce : Int64
   priv tx_gas_limit : Int64
   priv declared_reads : Array[String]
   priv declared_writes : Array[String]
@@ -267,6 +290,11 @@ pub fn CheckedTx::tx_id(self : CheckedTx) -> String {
 ///|
 pub fn CheckedTx::slot(self : CheckedTx) -> Int {
   self.slot
+}
+
+///|
+pub fn CheckedTx::chain_id(self : CheckedTx) -> String {
+  self.chain_id
 }
 
 ///|
@@ -315,6 +343,21 @@ pub fn CheckedTx::auth_key_id(self : CheckedTx) -> String {
 }
 
 ///|
+pub fn CheckedTx::sender_pubkey(self : CheckedTx) -> Bytes {
+  self.sender_pubkey
+}
+
+///|
+pub fn CheckedTx::sender_pubkey_hex(self : CheckedTx) -> String {
+  self.sender_pubkey_hex
+}
+
+///|
+pub fn CheckedTx::nonce(self : CheckedTx) -> Int64 {
+  self.nonce
+}
+
+///|
 pub fn CheckedTx::tx_gas_limit(self : CheckedTx) -> Int64 {
   self.tx_gas_limit
 }
@@ -357,8 +400,6 @@ pub fn CheckedTx::payload(self : CheckedTx) -> TxPayload {
 ///|
 /// Package-abstract speculative worker ticket (`SCR-025`, `SCR-031`).
 /// Constructible ONLY via `Coordinator::dispatch_speculation`.
-/// Copying a `WorkerTicket` handle type-checks, while authority and one-time
-/// consumption are enforced by the issuing coordinator's live-ticket registry.
 #derive(Eq, Debug)
 pub struct WorkerTicket {
   priv ticket_id : Int64
@@ -473,15 +514,41 @@ pub(all) struct TxEvalResult {
 }
 
 ///|
-/// Complete canonical transaction effect ready for prefix application.
+/// Package-abstract canonical transaction effect (`RB-23`).
+/// Constructible ONLY inside `hoskinson/agentic_crypto_execution` by `evaluate_checked_tx`.
 #derive(Eq, Debug)
-pub(all) struct TxEffect {
-  outcome : ProtocolOutcome
-  error_code : @ct.ProtocolErrorCode
-  gas : Int64
-  result_bytes : Bytes
-  step_charges : Array[Int64]
-  writes : Array[StateWrite]
+pub struct TxEffect {
+  priv outcome : ProtocolOutcome
+  priv error_code : @ct.ProtocolErrorCode
+  priv gas : Int64
+  priv result_bytes : Bytes
+  priv step_charges : Array[Int64]
+  priv writes : Array[StateWrite]
+}
+
+///|
+pub fn TxEffect::outcome(self : TxEffect) -> ProtocolOutcome {
+  self.outcome
+}
+
+///|
+pub fn TxEffect::error_code(self : TxEffect) -> @ct.ProtocolErrorCode {
+  self.error_code
+}
+
+///|
+pub fn TxEffect::gas(self : TxEffect) -> Int64 {
+  self.gas
+}
+
+///|
+pub fn TxEffect::result_bytes(self : TxEffect) -> Bytes {
+  self.result_bytes
+}
+
+///|
+pub fn TxEffect::writes(self : TxEffect) -> Array[StateWrite] {
+  self.writes.copy()
 }
 
 ///|
@@ -498,14 +565,51 @@ pub(all) struct TxReceipt {
 }
 
 ///|
-/// Speculative worker output paired with its complete observed snapshot versions (`SCR-027`).
+/// Package-abstract speculative worker attempt (`SCR-025`, `SCR-027`, `RB-23`).
+/// External packages CANNOT construct or tamper with `SpeculativeAttempt`.
 #derive(Eq, Debug)
-pub(all) struct SpeculativeAttempt {
-  slot : Int
-  effect : TxEffect
-  observed_versions : Array[(String, Int64)]
-  eligibility : ReuseEligibility
-  work_executed : Int64
+pub struct SpeculativeAttempt {
+  priv slot : Int
+  priv effect : TxEffect
+  priv observed_versions : Array[(String, Int64)]
+  priv eligibility : ReuseEligibility
+  priv work_executed : Int64
+  priv state_reads : Int
+  priv state_writes : Int
+}
+
+///|
+pub fn SpeculativeAttempt::slot(self : SpeculativeAttempt) -> Int {
+  self.slot
+}
+
+///|
+pub fn SpeculativeAttempt::effect(self : SpeculativeAttempt) -> TxEffect {
+  self.effect
+}
+
+///|
+pub fn SpeculativeAttempt::observed_versions(
+  self : SpeculativeAttempt,
+) -> Array[(String, Int64)] {
+  self.observed_versions.copy()
+}
+
+///|
+pub fn SpeculativeAttempt::eligibility(
+  self : SpeculativeAttempt,
+) -> ReuseEligibility {
+  self.eligibility
+}
+
+///|
+pub fn SpeculativeAttempt::state_reads(self : SpeculativeAttempt) -> Int {
+  self.state_reads
+}
+
+///|
+pub fn SpeculativeAttempt::state_writes(self : SpeculativeAttempt) -> Int {
+  self.state_writes
 }
 
 ///|
@@ -520,31 +624,32 @@ pub(all) enum WorkerFault {
 
 ///|
 #derive(Eq, Debug)
-pub(all) enum WorkerResult {
+priv enum WorkerResult {
   Completed(SpeculativeAttempt)
   Faulted(WorkerFault)
 }
 
 ///|
-/// Worker completion envelope carrying both the package-abstract ticket and the
-/// reply's claimed identity fields for full `SCR-031` identity verification.
+/// Package-abstract worker completion envelope (`SCR-025`, `SCR-031`, `RB-23`).
+/// Completed replies can ONLY be constructed internally by `Coordinator::execute_worker`.
+/// External callers may construct operational fault replies via `WorkerReply::faulted`.
 #derive(Eq, Debug)
-pub(all) struct WorkerReply {
-  ticket : WorkerTicket
-  reply_parent_root : @ct.Digest32
-  reply_profile_id : String
-  reply_artifact_digest : @ct.Digest32
-  reply_stage : ExecutionStage
-  reply_attempt_id : Int64
-  reply_epoch : Int64
-  reply_slot : Int
-  result : WorkerResult
+pub struct WorkerReply {
+  priv ticket : WorkerTicket
+  priv reply_parent_root : @ct.Digest32
+  priv reply_profile_id : String
+  priv reply_artifact_digest : @ct.Digest32
+  priv reply_stage : ExecutionStage
+  priv reply_attempt_id : Int64
+  priv reply_epoch : Int64
+  priv reply_slot : Int
+  priv result : WorkerResult
 }
 
 ///|
-pub fn WorkerReply::matching(
+fn WorkerReply::internal_completed(
   ticket : WorkerTicket,
-  result : WorkerResult,
+  attempt : SpeculativeAttempt,
 ) -> WorkerReply {
   {
     ticket,
@@ -555,8 +660,47 @@ pub fn WorkerReply::matching(
     reply_attempt_id: ticket.attempt_id,
     reply_epoch: ticket.epoch,
     reply_slot: ticket.slot,
-    result,
+    result: WorkerResult::Completed(attempt),
   }
+}
+
+///|
+/// Constructs an operational fault reply bound to `ticket`. Cannot carry state writes or gas.
+pub fn WorkerReply::faulted(
+  ticket : WorkerTicket,
+  fault : WorkerFault,
+) -> WorkerReply {
+  {
+    ticket,
+    reply_parent_root: ticket.parent_root,
+    reply_profile_id: ticket.profile_id,
+    reply_artifact_digest: ticket.artifact_digest,
+    reply_stage: ticket.stage,
+    reply_attempt_id: ticket.attempt_id,
+    reply_epoch: ticket.epoch,
+    reply_slot: ticket.slot,
+    result: WorkerResult::Faulted(fault),
+  }
+}
+
+///|
+pub fn WorkerReply::ticket(self : WorkerReply) -> WorkerTicket {
+  self.ticket
+}
+
+///|
+pub fn WorkerReply::reply_slot(self : WorkerReply) -> Int {
+  self.reply_slot
+}
+
+///|
+pub fn WorkerReply::reply_attempt_id(self : WorkerReply) -> Int64 {
+  self.reply_attempt_id
+}
+
+///|
+pub fn WorkerReply::reply_epoch(self : WorkerReply) -> Int64 {
+  self.reply_epoch
 }
 
 ///|
@@ -585,7 +729,6 @@ pub(all) struct OperationalEvent {
 
 ///|
 /// Bounded admission limits enforced across running, ready, and draining work (`SCR-030`).
-/// `coordinator_reserved_slots` is always >= 1 and never consumed by speculative dispatch.
 #derive(Eq, Debug)
 pub(all) struct SchedulerLimits {
   max_items : Int
@@ -677,6 +820,10 @@ pub(all) enum FallbackReason {
   StaleVersionMismatch(key~ : String, expected~ : Int64, actual~ : Int64)
   IneligibleAttempt(ReuseEligibility)
   MissingAuthDependency(key~ : String)
+  MissingDeclaredDependency(key~ : String)
+  UndeclaredAttemptWrite(key~ : String)
+  InvalidAttemptGas(detail~ : String)
+  InvalidAttemptEffect(detail~ : String)
 }
 
 ///|
@@ -700,8 +847,6 @@ pub(all) enum AdvanceOutcome {
 
 ///|
 /// Package-abstract sealed block (`SCR-025`, `SCR-032`).
-/// Constructible ONLY via `Coordinator::seal` after all slots are applied
-/// within `block_gas_cap`.
 #derive(Eq, Debug)
 pub struct SealedBlock {
   priv seal_id : Int64
@@ -787,7 +932,6 @@ pub fn SealedBlock::final_store_snapshot(self : SealedBlock) -> StateStore {
 
 ///|
 /// Package-abstract committed block receipt (`SCR-025`, `SCR-032`, `SCR-038`).
-/// Constructible ONLY via `BlockWriter::publish`.
 #derive(Eq, Debug)
 pub struct CommittedBlock {
   priv commit_seq : Int64

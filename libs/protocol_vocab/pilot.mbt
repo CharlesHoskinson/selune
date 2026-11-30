@@ -318,31 +318,31 @@ pub fn pilot_signing_session(
       {
         guard_id: "freshNonce",
         clause_id: "pilot.reserve",
-        predicate_expr: "not(reserved_nonces.contains(physical_nonce))",
+        predicate_expr: "not(nonceReserved) and not(nonceSpent)",
         description: "Physical nonce has never been reserved or spent",
       },
       {
         guard_id: "durableReservation",
         clause_id: "pilot.publish",
-        predicate_expr: "journal.has(nonce) and phase == reserved",
+        predicate_expr: "journalHasNonce and phase == \"reserved\"",
         description: "Durable nonce reservation exists before commitment disclosure",
       },
       {
         guard_id: "boundPackage",
         clause_id: "pilot.bind",
-        predicate_expr: "pkg.context == ctx and pkg.route == expected and pkg.round == 2 and pkg.commitment == stored",
+        predicate_expr: "packageBound and contextValid and phase == \"committed\"",
         description: "Authenticated signing package matches context, route, round, and commitment",
       },
       {
         guard_id: "boundRequest",
         clause_id: "pilot.finish",
-        predicate_expr: "req.envelope == journal.accepted and phase == pending",
+        predicate_expr: "requestBound and journalHasAccepted and phase == \"pending\"",
         description: "Completion matches the exact pending request before releasing share",
       },
       {
         guard_id: "storedRequest",
         clause_id: "pilot.recover",
-        predicate_expr: "journal.accepted.is_some() and phase == pending",
+        predicate_expr: "journalHasAccepted and phase == \"pending\"",
         description: "Durable journal retains pending request across volatile signer restart",
       },
     ],
@@ -410,6 +410,75 @@ pub fn pilot_signing_session(
     ],
     max_steps: 8,
   }
+}
+
+///|
+/// Build a real checked `ProtocolProfile`, `PrimitiveRegistry`, `CheckedProtocol`,
+/// and `ProjectionContext` for `pilot_signing_session()` so emitted EARS and Quint
+/// artifacts cryptographically bind the checked term, profile digest, and registry digest (`RB-29`).
+pub fn pilot_signing_projection_context(
+  profile_revision? : String = "v0.3.0-pilot-1",
+  registry_revision? : String = "reg-v0.3.0-1",
+) -> (ProtocolProfile, PrimitiveRegistry, CheckedProtocol, ProjectionContext) raise {
+  let nonce_port : Port = {
+    wire: Nonce,
+    suite: @ct.CryptoSuite::FrostEd25519,
+    domain: "signing",
+    role: "provider",
+    context: "ctx-pilot-sign",
+    use_policy: OneUse,
+    authority_id: Some("pilot-nonce"),
+  }
+  let comm_port : Port = {
+    wire: Commitment,
+    suite: @ct.CryptoSuite::FrostEd25519,
+    domain: "signing",
+    role: "signer",
+    context: "ctx-pilot-sign",
+    use_policy: Copyable,
+    authority_id: None,
+  }
+  let share_port : Port = {
+    wire: Share,
+    suite: @ct.CryptoSuite::FrostEd25519,
+    domain: "signing",
+    role: "provider",
+    context: "ctx-pilot-sign",
+    use_policy: Copyable,
+    authority_id: None,
+  }
+
+  let reg = PrimitiveRegistry::new(registry_revision)
+  reg.register({
+    id: "pilot_reserve_publish",
+    clause_id: "pilot.reserve",
+    kind: Operation,
+    inputs: [nonce_port],
+    outputs: [nonce_port, comm_port],
+    effect_slots: [ReserveNonce],
+  })
+  reg.register({
+    id: "pilot_bind_finish",
+    clause_id: "pilot.finish",
+    kind: Consume,
+    inputs: [nonce_port, comm_port],
+    outputs: [share_port],
+    effect_slots: [],
+  })
+  let profile = ProtocolProfile::new(
+    "profile.frost_ed25519.pilot",
+    profile_revision,
+    ["pilot_reserve_publish", "pilot_bind_finish"],
+    [],
+    [],
+  )
+  let term = Seq(
+    Step("pilot_reserve_publish", ["pilot_slot"]),
+    Step("pilot_bind_finish", []),
+  )
+  let checked = elaborate("pilot-threshold-signing", term, profile, reg)
+  let ctx = ProjectionContext::from_checked(checked, profile, reg)
+  (profile, reg, checked, ctx)
 }
 
 ///|

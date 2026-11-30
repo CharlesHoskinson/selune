@@ -1,25 +1,52 @@
 ///|
-/// Shared `LedgerProfile` interface plus both `UtxoProfile` and `AccountProfile`
-/// implementations (`SCR-038`) and the exact 6-slot `QuintFixtureProfile`
-/// corresponding to `verification/ledger/crypto_concurrency.qnt`.
+/// Shared `LedgerProfile` interface plus `UtxoProfile`, `AccountProfile`
+/// (`SCR-038`, `RB-24`, `RB-25`), and `QuintFixtureProfile` (`crypto_concurrency.qnt`).
+///
+/// Enforces:
+/// - Checked `Int64` arithmetic everywhere (zero wraparound minting or negative gas evasion per `RB-25`)
+/// - Cryptographic Ed25519 owner public-key verification for UTXO and Account ownership (`RB-24`)
+/// - Complete snapshot host write-guard enforcement (`SCR-027`, `RB-23`)
 
 ///|
-/// Deterministic ledger transition interface implemented by each ledger profile
-/// (`SCR-038`). Both `UtxoProfile` and `AccountProfile` plug into the exact same
-/// `Coordinator`, `serial_reference_fold`, `replay_schedule`, and `BlockWriter`.
+/// Deterministic ledger transition interface implemented by each ledger profile (`SCR-038`).
 pub(open) trait LedgerProfile {
   profile_id(Self) -> String
   evaluate_tx(Self, CheckedTx, SnapshotHost) -> TxEvalResult
 }
 
 ///|
+/// Deterministic minimum required gas lower bound for a checked transaction (`RB-23`).
+fn min_tx_base_gas(tx : CheckedTx) -> Int64 {
+  let limit = tx.tx_gas_limit()
+  let raw_min = match tx.payload() {
+    TxPayload::Utxo(u) => if u.base_gas > 0L { u.base_gas } else { 1L }
+    TxPayload::Account(a) =>
+      match a {
+        AccountTx::Transfer(..) => 2L
+        AccountTx::RotateKey(gas~, ..) => if gas > 0L { gas } else { 1L }
+        AccountTx::ActivateSuite(gas~, ..) => if gas > 0L { gas } else { 1L }
+        AccountTx::MutateSlot(gas~, ..) => if gas > 0L { gas } else { 1L }
+        AccountTx::GlobalAudit(gas~, ..) => if gas > 0L { gas } else { 1L }
+      }
+    TxPayload::QuintSlot(_) => 1L
+    TxPayload::Custom(_) => 1L
+  }
+  if raw_min > limit {
+    limit
+  } else {
+    raw_min
+  }
+}
+
+///|
 /// Evaluates a checked transaction against `base_store` through `SnapshotHost`,
-/// enforcing declared writes, absence versions, and reuse eligibility (`SCR-027`).
+/// enforcing declared writes, absence versions, non-negative gas bounds, and
+/// reuse eligibility (`SCR-027`, `RB-23`, `RB-25`).
 fn[P : LedgerProfile] evaluate_checked_tx(
   profile : P,
   tx : CheckedTx,
   base_store : StateStore,
-) -> (TxEffect, Array[(String, Int64)], ReuseEligibility) {
+) -> (TxEffect, Array[(String, Int64)], ReuseEligibility, Int, Int) {
   let host = SnapshotHost::new(
     base_store,
     tx.declared_reads(),
@@ -27,6 +54,20 @@ fn[P : LedgerProfile] evaluate_checked_tx(
   )
   let raw_res = profile.evaluate_tx(tx, host)
   let eligibility = host.check_reuse_eligibility(tx)
+  let r_ops = host.read_ops()
+  let w_ops = host.write_ops()
+  // Defense-in-depth (`RB-25`): reject any profile result returning negative gas
+  if raw_res.gas < 0L {
+    let eff : TxEffect = {
+      outcome: ProtocolOutcome::InvalidTransaction,
+      error_code: ProtocolOutcome::InvalidTransaction.to_error_code(),
+      gas: min_tx_base_gas(tx),
+      result_bytes: @utf8.encode("negative_gas_rejected"),
+      step_charges: [min_tx_base_gas(tx)],
+      writes: [],
+    }
+    return (eff, host.snapshot_versions(), eligibility, r_ops, w_ops)
+  }
   if host.had_undeclared_write() {
     let key_msg = match host.undeclared_write_key() {
       Some(k) => "undeclared_write:" + k
@@ -40,7 +81,7 @@ fn[P : LedgerProfile] evaluate_checked_tx(
       step_charges: raw_res.step_charges,
       writes: [],
     }
-    return (effect, host.snapshot_versions(), eligibility)
+    return (effect, host.snapshot_versions(), eligibility, r_ops, w_ops)
   }
   let writes = match raw_res.outcome {
     ProtocolOutcome::Applied => host.finalize_writes()
@@ -54,11 +95,11 @@ fn[P : LedgerProfile] evaluate_checked_tx(
     step_charges: raw_res.step_charges,
     writes,
   }
-  (effect, host.snapshot_versions(), eligibility)
+  (effect, host.snapshot_versions(), eligibility, r_ops, w_ops)
 }
 
 ///|
-/// Pure deterministic ASCII decimal integer parser for portable ledger state.
+/// Overflow-checked ASCII decimal Int64 parser (`RB-25`).
 fn parse_i64_ascii(s : String) -> Int64? {
   if s.length() == 0 {
     return None
@@ -79,10 +120,21 @@ fn parse_i64_ascii(s : String) -> Int64? {
     if b < 48 || b > 57 {
       return None
     }
-    acc = acc * 10L + (b - 48).to_int64()
+    let d = (b - 48).to_int64()
+    if neg {
+      if acc < (I64_MIN + d) / 10L {
+        return None
+      }
+      acc = acc * 10L - d
+    } else {
+      if acc > (I64_MAX - d) / 10L {
+        return None
+      }
+      acc = acc * 10L + d
+    }
     idx = idx + 1
   }
-  Some(if neg { -acc } else { acc })
+  Some(acc)
 }
 
 ///|
@@ -111,30 +163,49 @@ fn split_ascii(s : String, sep : Char) -> Array[String] {
 }
 
 ///|
-/// Meters base gas + per-step VM charges against `tx_gas_limit` (`SCR-029`).
+priv enum MeterStatus {
+  MeterOk(Int64, Array[Int64])
+  MeterOutOfGas(Int64, Array[Int64])
+  MeterInvalidGas(String)
+}
+
+///|
+/// Checked gas metering rejecting negative base gas, negative steps, and
+/// Int64 overflow (`SCR-029`, `RB-25`).
 fn meter_steps(
   base_gas : Int64,
   step_charges : Array[Int64],
   tx_gas_limit : Int64,
-) -> (Bool, Int64, Array[Int64]) {
+) -> MeterStatus {
+  if tx_gas_limit <= 0L {
+    return MeterStatus::MeterInvalidGas("non_positive_tx_gas_limit")
+  }
+  if base_gas < 0L {
+    return MeterStatus::MeterInvalidGas("negative_base_gas")
+  }
   let recorded : Array[Int64] = []
   if base_gas > tx_gas_limit {
     recorded.push(base_gas)
-    return (false, tx_gas_limit, recorded)
+    return MeterStatus::MeterOutOfGas(tx_gas_limit, recorded)
   }
   let mut total = base_gas
   recorded.push(base_gas)
   for step in step_charges {
     if step < 0L {
-      return (false, total, recorded)
+      return MeterStatus::MeterInvalidGas("negative_step_gas")
     }
     recorded.push(step)
-    if total + step > tx_gas_limit {
-      return (false, tx_gas_limit, recorded)
+    match checked_add_nonneg_i64(total, step) {
+      None => return MeterStatus::MeterInvalidGas("gas_sum_overflow")
+      Some(next_total) => {
+        if next_total > tx_gas_limit {
+          return MeterStatus::MeterOutOfGas(tx_gas_limit, recorded)
+        }
+        total = next_total
+      }
     }
-    total = total + step
   }
-  (true, total, recorded)
+  MeterStatus::MeterOk(total, recorded)
 }
 
 ///|
@@ -160,7 +231,7 @@ fn check_state_suite_activation(
 
 ///|
 /// ============================================================================
-/// Profile 1: UTXO Ledger Profile (`SCR-038`)
+/// Profile 1: UTXO Ledger Profile (`SCR-038`, `RB-24`, `RB-25`)
 /// ============================================================================
 #derive(Eq, Debug)
 pub(all) struct UtxoProfile {
@@ -183,23 +254,29 @@ pub fn utxo_auth_key(owner : String) -> String {
 }
 
 ///|
-pub fn encode_utxo_value(owner : String, amount : Int64) -> Bytes {
-  @utf8.encode(owner + "|" + amount.to_string())
+/// Encodes a UTXO bound to its owner label, 64-char Ed25519 public key hex, and amount (`RB-24`).
+pub fn encode_utxo_value(
+  owner : String,
+  owner_pubkey_hex : String,
+  amount : Int64,
+) -> Bytes {
+  @utf8.encode(owner + "|" + owner_pubkey_hex + "|" + amount.to_string())
 }
 
 ///|
-pub fn decode_utxo_value(raw : Bytes) -> (String, Int64)? {
+pub fn decode_utxo_value(raw : Bytes) -> (String, String, Int64)? {
   let parts = split_ascii(bytes_to_ascii(raw), '|')
-  if parts.length() != 2 {
+  if parts.length() != 3 {
     return None
   }
-  match parse_i64_ascii(parts[1]) {
-    Some(amt) => Some((parts[0], amt))
+  match parse_i64_ascii(parts[2]) {
+    Some(amt) => if amt < 0L { None } else { Some((parts[0], parts[1], amt)) }
     None => None
   }
 }
 
 ///|
+/// Builds and Ed25519-signs a `RawTx` for `UtxoProfile` (`RB-24`).
 pub fn make_utxo_raw_tx(
   tx_id : String,
   slot : Int,
@@ -207,6 +284,7 @@ pub fn make_utxo_raw_tx(
   suite : @ct.CryptoSuite,
   sender : String,
   auth_key_id : String,
+  signer_seed : Bytes,
   tx_gas_limit : Int64,
   work_units : Int64,
   utxo_tx : UtxoTx,
@@ -240,48 +318,21 @@ pub fn make_utxo_raw_tx(
     Some(bk) => writes.push(bk)
     None => ()
   }
-  let sb = StringBuilder(capacity=64)
-  sb.write_string("utxo:")
-  sb.write_string(tx_id)
-  sb.write_string(":sender=")
-  sb.write_string(sender)
-  sb.write_string(":fee=")
-  sb.write_string(utxo_tx.fee.to_string())
-  for inp in utxo_tx.inputs {
-    sb.write_string(":in=")
-    sb.write_string(inp)
-  }
-  for out in utxo_tx.outputs {
-    sb.write_string(":out=")
-    sb.write_string(out.utxo_id)
-    sb.write_string("/")
-    sb.write_string(out.owner)
-    sb.write_string("/")
-    sb.write_string(out.amount.to_string())
-  }
-  let payload_bytes = @utf8.encode(sb.to_string())
-  let sig = compute_tx_signature_tag(
-    ctx.profile_id,
-    ctx.verifier_id,
-    ctx.parent_root,
-    sender,
-    auth_key_id,
-    suite,
-    payload_bytes,
-  )
   let uses_range_or_global = utxo_tx.read_range_prefix != None ||
     utxo_tx.read_rolling_root
-  {
+  let unsigned : RawTx = {
     tx_id,
     slot,
+    chain_id: ctx.chain_id,
     profile_id: ctx.profile_id,
     verifier_id: ctx.verifier_id,
     parent_root: ctx.parent_root,
     suite,
-    payload_bytes,
     sender,
     auth_key_id,
-    signature_hex: sig,
+    sender_pubkey_hex: "",
+    nonce: slot.to_int64(),
+    signature_hex: "",
     tx_gas_limit,
     declared_reads: reads,
     declared_writes: writes,
@@ -291,6 +342,7 @@ pub fn make_utxo_raw_tx(
     work_units,
     payload: TxPayload::Utxo(utxo_tx),
   }
+  sign_raw_tx(unsigned, ctx, signer_seed).unwrap()
 }
 
 ///|
@@ -310,18 +362,23 @@ pub impl LedgerProfile for UtxoProfile with evaluate_tx(_self, tx, host) {
         step_charges: [1L],
       }
   }
-  let (gas_ok, total_gas, steps) = meter_steps(
-    u.base_gas,
-    u.step_gas_charges,
-    tx.tx_gas_limit(),
-  )
-  if !gas_ok {
-    return {
-      outcome: ProtocolOutcome::OutOfGas,
-      gas: total_gas,
-      result_bytes: @utf8.encode("tx_out_of_gas"),
-      step_charges: steps,
-    }
+  let (total_gas, steps) = match
+    meter_steps(u.base_gas, u.step_gas_charges, tx.tx_gas_limit()) {
+    MeterStatus::MeterOk(g, s) => (g, s)
+    MeterStatus::MeterOutOfGas(g, s) =>
+      return {
+        outcome: ProtocolOutcome::OutOfGas,
+        gas: g,
+        result_bytes: @utf8.encode("tx_out_of_gas"),
+        step_charges: s,
+      }
+    MeterStatus::MeterInvalidGas(reason) =>
+      return {
+        outcome: ProtocolOutcome::InvalidTransaction,
+        gas: min_tx_base_gas(tx),
+        result_bytes: @utf8.encode(reason),
+        step_charges: [min_tx_base_gas(tx)],
+      }
   }
   if u.require_state_suite_check {
     if !check_state_suite_activation(tx, host) {
@@ -336,12 +393,12 @@ pub impl LedgerProfile for UtxoProfile with evaluate_tx(_self, tx, host) {
   if tx.state_dependent_auth() {
     let ak = utxo_auth_key(tx.sender())
     match host.read_point(ak) {
-      Some(active_key_bytes) =>
-        if bytes_to_ascii(active_key_bytes) != tx.auth_key_id() {
+      Some(active_pk_bytes) =>
+        if bytes_to_ascii(active_pk_bytes) != tx.sender_pubkey_hex() {
           return {
             outcome: ProtocolOutcome::BadAuthorization,
             gas: total_gas,
-            result_bytes: @utf8.encode("rotated_utxo_key"),
+            result_bytes: @utf8.encode("rotated_utxo_pubkey"),
             step_charges: steps,
           }
         }
@@ -376,7 +433,6 @@ pub impl LedgerProfile for UtxoProfile with evaluate_tx(_self, tx, host) {
       step_charges: steps,
     }
   }
-  // Check duplicate input IDs inside the same tx
   let seen_inputs : Map[String, Bool] = Map([])
   let mut total_in = 0L
   for inp in u.inputs {
@@ -411,16 +467,26 @@ pub impl LedgerProfile for UtxoProfile with evaluate_tx(_self, tx, host) {
           result_bytes: @utf8.encode("corrupt_utxo:" + inp),
           step_charges: steps,
         }
-      Some((owner, amt)) => {
-        if owner != tx.sender() {
+      Some((owner, owner_pk_hex, amt)) => {
+        // RB-24: enforce cryptographic Ed25519 pubkey ownership, NOT string-only match!
+        if owner != tx.sender() || owner_pk_hex != tx.sender_pubkey_hex() {
           return {
             outcome: ProtocolOutcome::BadAuthorization,
             gas: total_gas,
-            result_bytes: @utf8.encode("wrong_owner:" + inp),
+            result_bytes: @utf8.encode("wrong_owner_pubkey:" + inp),
             step_charges: steps,
           }
         }
-        total_in = total_in + amt
+        match checked_add_nonneg_i64(total_in, amt) {
+          None =>
+            return {
+              outcome: ProtocolOutcome::InvalidTransaction,
+              gas: total_gas,
+              result_bytes: @utf8.encode("input_sum_overflow"),
+              step_charges: steps,
+            }
+          Some(next_in) => total_in = next_in
+        }
       }
     }
   }
@@ -434,6 +500,26 @@ pub impl LedgerProfile for UtxoProfile with evaluate_tx(_self, tx, host) {
         result_bytes: @utf8.encode("non_positive_output"),
         step_charges: steps,
       }
+    }
+    match hex_to_bytes_strict(out.owner_pubkey_hex) {
+      None =>
+        return {
+          outcome: ProtocolOutcome::InvalidTransaction,
+          gas: total_gas,
+          result_bytes: @utf8.encode("invalid_output_pubkey"),
+          step_charges: steps,
+        }
+      Some(pk_b) =>
+        match ed25519_validate_public_key(pk_b) {
+          Err(_) =>
+            return {
+              outcome: ProtocolOutcome::InvalidTransaction,
+              gas: total_gas,
+              result_bytes: @utf8.encode("invalid_output_pubkey"),
+              step_charges: steps,
+            }
+          Ok(_) => ()
+        }
     }
     if seen_outputs.contains(out.utxo_id) {
       return {
@@ -453,9 +539,29 @@ pub impl LedgerProfile for UtxoProfile with evaluate_tx(_self, tx, host) {
         step_charges: steps,
       }
     }
-    total_out = total_out + out.amount
+    // RB-25: checked addition stops Int64 wraparound coin minting!
+    match checked_add_nonneg_i64(total_out, out.amount) {
+      None =>
+        return {
+          outcome: ProtocolOutcome::InvalidTransaction,
+          gas: total_gas,
+          result_bytes: @utf8.encode("output_sum_overflow"),
+          step_charges: steps,
+        }
+      Some(next_out) => total_out = next_out
+    }
   }
-  if total_in != total_out + u.fee {
+  let required_in = match checked_add_nonneg_i64(total_out, u.fee) {
+    None =>
+      return {
+        outcome: ProtocolOutcome::InvalidTransaction,
+        gas: total_gas,
+        result_bytes: @utf8.encode("output_plus_fee_overflow"),
+        step_charges: steps,
+      }
+    Some(req) => req
+  }
+  if total_in != required_in {
     return {
       outcome: ProtocolOutcome::InsufficientBalance,
       gas: total_gas,
@@ -463,7 +569,6 @@ pub impl LedgerProfile for UtxoProfile with evaluate_tx(_self, tx, host) {
       step_charges: steps,
     }
   }
-  // Apply deletions and output creations
   for inp in u.inputs {
     if !host.delete_point(utxo_key(inp)) {
       return {
@@ -477,7 +582,7 @@ pub impl LedgerProfile for UtxoProfile with evaluate_tx(_self, tx, host) {
   for out in u.outputs {
     if !host.write_point(
         utxo_key(out.utxo_id),
-        encode_utxo_value(out.owner, out.amount),
+        encode_utxo_value(out.owner, out.owner_pubkey_hex, out.amount),
       ) {
       return {
         outcome: ProtocolOutcome::UndeclaredWrite,
@@ -528,7 +633,7 @@ pub impl LedgerProfile for UtxoProfile with evaluate_tx(_self, tx, host) {
 
 ///|
 /// ============================================================================
-/// Profile 2: Account Ledger Profile (`SCR-038`, `SCR-026`, `SCR-027`, `SCR-029`)
+/// Profile 2: Account Ledger Profile (`SCR-038`, `SCR-026`, `SCR-027`, `RB-24`, `RB-25`)
 /// ============================================================================
 #derive(Eq, Debug)
 pub(all) struct AccountProfile {
@@ -546,6 +651,7 @@ pub(all) struct AccountRecord {
   balance : Int64
   nonce : Int64
   auth_key_id : String
+  owner_pubkey_hex : String
 }
 
 ///|
@@ -560,24 +666,36 @@ pub fn encode_account_record(rec : AccountRecord) -> Bytes {
     "|" +
     rec.nonce.to_string() +
     "|" +
-    rec.auth_key_id,
+    rec.auth_key_id +
+    "|" +
+    rec.owner_pubkey_hex,
   )
 }
 
 ///|
 pub fn decode_account_record(raw : Bytes) -> AccountRecord? {
   let parts = split_ascii(bytes_to_ascii(raw), '|')
-  if parts.length() != 3 {
+  if parts.length() != 4 {
     return None
   }
   match (parse_i64_ascii(parts[0]), parse_i64_ascii(parts[1])) {
     (Some(balance), Some(nonce)) =>
-      Some({ balance, nonce, auth_key_id: parts[2] })
+      if balance < 0L || nonce < 0L {
+        None
+      } else {
+        Some({
+          balance,
+          nonce,
+          auth_key_id: parts[2],
+          owner_pubkey_hex: parts[3],
+        })
+      }
     _ => None
   }
 }
 
 ///|
+/// Builds and Ed25519-signs a `RawTx` for `AccountProfile` (`RB-24`).
 pub fn make_account_raw_tx(
   tx_id : String,
   slot : Int,
@@ -585,6 +703,7 @@ pub fn make_account_raw_tx(
   suite : @ct.CryptoSuite,
   sender : String,
   auth_key_id : String,
+  signer_seed : Bytes,
   tx_gas_limit : Int64,
   work_units : Int64,
   acct_tx : AccountTx,
@@ -596,6 +715,7 @@ pub fn make_account_raw_tx(
   let writes : Array[String] = []
   let auth_deps : Array[String] = []
   let mut uses_range_or_global = false
+  let mut tx_nonce = slot.to_int64()
   if include_suite_state_dep {
     let sk = suite_state_key(suite)
     reads.push(sk)
@@ -603,8 +723,9 @@ pub fn make_account_raw_tx(
       auth_deps.push(sk)
     }
   }
-  let desc = match acct_tx {
-    Transfer(from~, to~, amount~, expected_nonce~, fee~, step_gas_charges=_) => {
+  match acct_tx {
+    Transfer(from~, to~, expected_nonce~, ..) => {
+      tx_nonce = expected_nonce
       let fk = account_key(from)
       let tk = account_key(to)
       reads.push(fk)
@@ -614,51 +735,25 @@ pub fn make_account_raw_tx(
       if include_auth_dep_keys {
         auth_deps.push(fk)
       }
-      "xfer:" +
-      from +
-      "->" +
-      to +
-      ":" +
-      amount.to_string() +
-      ":n=" +
-      expected_nonce.to_string() +
-      ":f=" +
-      fee.to_string()
     }
-    RotateKey(account~, expected_nonce~, new_key_id~, fee~, gas=_) => {
+    RotateKey(account~, expected_nonce~, ..) => {
+      tx_nonce = expected_nonce
       let ak = account_key(account)
       reads.push(ak)
       writes.push(ak)
       if include_auth_dep_keys {
         auth_deps.push(ak)
       }
-      "rotate:" +
-      account +
-      ":n=" +
-      expected_nonce.to_string() +
-      ":new=" +
-      new_key_id +
-      ":f=" +
-      fee.to_string()
     }
-    ActivateSuite(suite=s, min_height~, gas=_) => {
+    ActivateSuite(suite=s, ..) => {
       let sk = suite_state_key(s)
       reads.push(sk)
       writes.push(sk)
       if include_auth_dep_keys {
         auth_deps.push(sk)
       }
-      "activate_suite:" + s.wire_tag().to_string() + ":" + min_height.to_string()
     }
-    MutateSlot(
-      key~,
-      create_value=_,
-      delete_key~,
-      expect_absent~,
-      blind_write~,
-      undeclared_target=_,
-      gas=_
-    ) => {
+    MutateSlot(key~, blind_write~, ..) => {
       if !blind_write {
         reads.push(key)
       }
@@ -666,41 +761,22 @@ pub fn make_account_raw_tx(
       if include_auth_dep_keys && state_dependent_auth {
         auth_deps.push(key)
       }
-      "mutate:" +
-      key +
-      ":del=" +
-      delete_key.to_string() +
-      ":abs=" +
-      expect_absent.to_string() +
-      ":blind=" +
-      blind_write.to_string()
     }
-    GlobalAudit(prefix~, use_rolling_root~, gas=_) => {
-      uses_range_or_global = true
-      "audit:" + prefix + ":root=" + use_rolling_root.to_string()
-    }
+    GlobalAudit(..) => uses_range_or_global = true
   }
-  let payload_bytes = @utf8.encode(tx_id + "|" + desc)
-  let sig = compute_tx_signature_tag(
-    ctx.profile_id,
-    ctx.verifier_id,
-    ctx.parent_root,
-    sender,
-    auth_key_id,
-    suite,
-    payload_bytes,
-  )
-  {
+  let unsigned : RawTx = {
     tx_id,
     slot,
+    chain_id: ctx.chain_id,
     profile_id: ctx.profile_id,
     verifier_id: ctx.verifier_id,
     parent_root: ctx.parent_root,
     suite,
-    payload_bytes,
     sender,
     auth_key_id,
-    signature_hex: sig,
+    sender_pubkey_hex: "",
+    nonce: tx_nonce,
+    signature_hex: "",
     tx_gas_limit,
     declared_reads: reads,
     declared_writes: writes,
@@ -710,6 +786,7 @@ pub fn make_account_raw_tx(
     work_units,
     payload: TxPayload::Account(acct_tx),
   }
+  sign_raw_tx(unsigned, ctx, signer_seed).unwrap()
 }
 
 ///|
@@ -729,35 +806,47 @@ pub impl LedgerProfile for AccountProfile with evaluate_tx(_self, tx, host) {
         step_charges: [1L],
       }
   }
-  // If suite activation key was declared as a dependency, check it against block_height
   let sk = suite_state_key(tx.suite())
   for dr in tx.declared_reads() {
     if dr == sk {
       if !check_state_suite_activation(tx, host) {
         return {
           outcome: ProtocolOutcome::BadAuthorization,
-          gas: 2L,
+          gas: min_tx_base_gas(tx),
           result_bytes: @utf8.encode("suite_activation_blocked"),
-          step_charges: [2L],
+          step_charges: [min_tx_base_gas(tx)],
         }
       }
       break
     }
   }
   match atx {
-    Transfer(from~, to~, amount~, expected_nonce~, fee~, step_gas_charges~) => {
-      let (gas_ok, total_gas, steps) = meter_steps(
-        2L,
-        step_gas_charges,
-        tx.tx_gas_limit(),
-      )
-      if !gas_ok {
-        return {
-          outcome: ProtocolOutcome::OutOfGas,
-          gas: total_gas,
-          result_bytes: @utf8.encode("tx_out_of_gas"),
-          step_charges: steps,
-        }
+    Transfer(
+      from~,
+      to~,
+      to_pubkey_hex~,
+      amount~,
+      expected_nonce~,
+      fee~,
+      step_gas_charges~
+    ) => {
+      let (total_gas, steps) = match
+        meter_steps(2L, step_gas_charges, tx.tx_gas_limit()) {
+        MeterStatus::MeterOk(g, s) => (g, s)
+        MeterStatus::MeterOutOfGas(g, s) =>
+          return {
+            outcome: ProtocolOutcome::OutOfGas,
+            gas: g,
+            result_bytes: @utf8.encode("tx_out_of_gas"),
+            step_charges: s,
+          }
+        MeterStatus::MeterInvalidGas(reason) =>
+          return {
+            outcome: ProtocolOutcome::InvalidTransaction,
+            gas: min_tx_base_gas(tx),
+            result_bytes: @utf8.encode(reason),
+            step_charges: [min_tx_base_gas(tx)],
+          }
       }
       if amount < 0L || fee < 0L {
         return {
@@ -797,7 +886,9 @@ pub impl LedgerProfile for AccountProfile with evaluate_tx(_self, tx, host) {
               }
           }
       }
-      if from_rec.auth_key_id != tx.auth_key_id() {
+      // RB-24: enforce cryptographic Ed25519 owner public-key match!
+      if from_rec.owner_pubkey_hex != tx.sender_pubkey_hex() ||
+        from_rec.auth_key_id != tx.auth_key_id() {
         return {
           outcome: ProtocolOutcome::BadAuthorization,
           gas: total_gas,
@@ -813,7 +904,17 @@ pub impl LedgerProfile for AccountProfile with evaluate_tx(_self, tx, host) {
           step_charges: steps,
         }
       }
-      let total_debit = amount + fee
+      // RB-25: checked arithmetic for debit, balance, and nonce
+      let total_debit = match checked_add_nonneg_i64(amount, fee) {
+        None =>
+          return {
+            outcome: ProtocolOutcome::InvalidTransaction,
+            gas: total_gas,
+            result_bytes: @utf8.encode("debit_overflow"),
+            step_charges: steps,
+          }
+        Some(d) => d
+      }
       if from_rec.balance < total_debit {
         return {
           outcome: ProtocolOutcome::InsufficientBalance,
@@ -822,16 +923,43 @@ pub impl LedgerProfile for AccountProfile with evaluate_tx(_self, tx, host) {
           step_charges: steps,
         }
       }
+      let next_nonce = match checked_add_nonneg_i64(from_rec.nonce, 1L) {
+        None =>
+          return {
+            outcome: ProtocolOutcome::InvalidTransaction,
+            gas: total_gas,
+            result_bytes: @utf8.encode("nonce_overflow"),
+            step_charges: steps,
+          }
+        Some(nn) => nn
+      }
       if from == to {
+        let next_bal = match checked_sub_i64(from_rec.balance, fee) {
+          None =>
+            return {
+              outcome: ProtocolOutcome::InvalidTransaction,
+              gas: total_gas,
+              result_bytes: @utf8.encode("balance_underflow"),
+              step_charges: steps,
+            }
+          Some(b) => b
+        }
         let updated : AccountRecord = {
-          balance: from_rec.balance - fee,
-          nonce: from_rec.nonce + 1L,
+          balance: next_bal,
+          nonce: next_nonce,
           auth_key_id: from_rec.auth_key_id,
+          owner_pubkey_hex: from_rec.owner_pubkey_hex,
         }
         let _ = host.write_point(fk, encode_account_record(updated))
       } else {
         let to_rec = match host.read_point(tk) {
-          None => { balance: 0L, nonce: 0L, auth_key_id: to + "-k0" }
+          None =>
+            {
+              balance: 0L,
+              nonce: 0L,
+              auth_key_id: to + "-k0",
+              owner_pubkey_hex: to_pubkey_hex,
+            }
           Some(raw) =>
             match decode_account_record(raw) {
               Some(r) => r
@@ -844,15 +972,37 @@ pub impl LedgerProfile for AccountProfile with evaluate_tx(_self, tx, host) {
                 }
             }
         }
+        let next_from_bal = match checked_sub_i64(from_rec.balance, total_debit) {
+          None =>
+            return {
+              outcome: ProtocolOutcome::InvalidTransaction,
+              gas: total_gas,
+              result_bytes: @utf8.encode("sender_underflow"),
+              step_charges: steps,
+            }
+          Some(b) => b
+        }
+        let next_to_bal = match checked_add_nonneg_i64(to_rec.balance, amount) {
+          None =>
+            return {
+              outcome: ProtocolOutcome::InvalidTransaction,
+              gas: total_gas,
+              result_bytes: @utf8.encode("recipient_balance_overflow"),
+              step_charges: steps,
+            }
+          Some(b) => b
+        }
         let next_from : AccountRecord = {
-          balance: from_rec.balance - total_debit,
-          nonce: from_rec.nonce + 1L,
+          balance: next_from_bal,
+          nonce: next_nonce,
           auth_key_id: from_rec.auth_key_id,
+          owner_pubkey_hex: from_rec.owner_pubkey_hex,
         }
         let next_to : AccountRecord = {
-          balance: to_rec.balance + amount,
+          balance: next_to_bal,
           nonce: to_rec.nonce,
           auth_key_id: to_rec.auth_key_id,
+          owner_pubkey_hex: to_rec.owner_pubkey_hex,
         }
         let _ = host.write_point(fk, encode_account_record(next_from))
         let _ = host.write_point(tk, encode_account_record(next_to))
@@ -866,7 +1016,22 @@ pub impl LedgerProfile for AccountProfile with evaluate_tx(_self, tx, host) {
         step_charges: steps,
       }
     }
-    RotateKey(account~, expected_nonce~, new_key_id~, fee~, gas~) => {
+    RotateKey(
+      account~,
+      expected_nonce~,
+      new_key_id~,
+      new_pubkey_hex~,
+      fee~,
+      gas~
+    ) => {
+      if gas < 0L || fee < 0L {
+        return {
+          outcome: ProtocolOutcome::InvalidTransaction,
+          gas: min_tx_base_gas(tx),
+          result_bytes: @utf8.encode("negative_rotate_gas_or_fee"),
+          step_charges: [min_tx_base_gas(tx)],
+        }
+      }
       if gas > tx.tx_gas_limit() {
         return {
           outcome: ProtocolOutcome::OutOfGas,
@@ -874,6 +1039,26 @@ pub impl LedgerProfile for AccountProfile with evaluate_tx(_self, tx, host) {
           result_bytes: @utf8.encode("tx_out_of_gas"),
           step_charges: [gas],
         }
+      }
+      match hex_to_bytes_strict(new_pubkey_hex) {
+        None =>
+          return {
+            outcome: ProtocolOutcome::InvalidTransaction,
+            gas,
+            result_bytes: @utf8.encode("invalid_new_pubkey"),
+            step_charges: [gas],
+          }
+        Some(pk_b) =>
+          match ed25519_validate_public_key(pk_b) {
+            Err(_) =>
+              return {
+                outcome: ProtocolOutcome::InvalidTransaction,
+                gas,
+                result_bytes: @utf8.encode("invalid_new_pubkey"),
+                step_charges: [gas],
+              }
+            Ok(_) => ()
+          }
       }
       if account != tx.sender() {
         return {
@@ -904,7 +1089,8 @@ pub impl LedgerProfile for AccountProfile with evaluate_tx(_self, tx, host) {
               }
           }
       }
-      if rec.auth_key_id != tx.auth_key_id() {
+      if rec.owner_pubkey_hex != tx.sender_pubkey_hex() ||
+        rec.auth_key_id != tx.auth_key_id() {
         return {
           outcome: ProtocolOutcome::BadAuthorization,
           gas,
@@ -928,10 +1114,31 @@ pub impl LedgerProfile for AccountProfile with evaluate_tx(_self, tx, host) {
           step_charges: [gas],
         }
       }
+      let next_bal = match checked_sub_i64(rec.balance, fee) {
+        None =>
+          return {
+            outcome: ProtocolOutcome::InvalidTransaction,
+            gas,
+            result_bytes: @utf8.encode("rotate_underflow"),
+            step_charges: [gas],
+          }
+        Some(b) => b
+      }
+      let next_nonce = match checked_add_nonneg_i64(rec.nonce, 1L) {
+        None =>
+          return {
+            outcome: ProtocolOutcome::InvalidTransaction,
+            gas,
+            result_bytes: @utf8.encode("rotate_nonce_overflow"),
+            step_charges: [gas],
+          }
+        Some(nn) => nn
+      }
       let next_rec : AccountRecord = {
-        balance: rec.balance - fee,
-        nonce: rec.nonce + 1L,
+        balance: next_bal,
+        nonce: next_nonce,
         auth_key_id: new_key_id,
+        owner_pubkey_hex: new_pubkey_hex,
       }
       let _ = host.write_point(ak, encode_account_record(next_rec))
       {
@@ -942,6 +1149,14 @@ pub impl LedgerProfile for AccountProfile with evaluate_tx(_self, tx, host) {
       }
     }
     ActivateSuite(suite~, min_height~, gas~) => {
+      if gas < 0L {
+        return {
+          outcome: ProtocolOutcome::InvalidTransaction,
+          gas: min_tx_base_gas(tx),
+          result_bytes: @utf8.encode("negative_activate_gas"),
+          step_charges: [min_tx_base_gas(tx)],
+        }
+      }
       if gas > tx.tx_gas_limit() {
         return {
           outcome: ProtocolOutcome::OutOfGas,
@@ -971,6 +1186,14 @@ pub impl LedgerProfile for AccountProfile with evaluate_tx(_self, tx, host) {
       undeclared_target~,
       gas~
     ) => {
+      if gas < 0L {
+        return {
+          outcome: ProtocolOutcome::InvalidTransaction,
+          gas: min_tx_base_gas(tx),
+          result_bytes: @utf8.encode("negative_mutate_gas"),
+          step_charges: [min_tx_base_gas(tx)],
+        }
+      }
       if gas > tx.tx_gas_limit() {
         return {
           outcome: ProtocolOutcome::OutOfGas,
@@ -1014,6 +1237,14 @@ pub impl LedgerProfile for AccountProfile with evaluate_tx(_self, tx, host) {
       }
     }
     GlobalAudit(prefix~, use_rolling_root~, gas~) => {
+      if gas < 0L {
+        return {
+          outcome: ProtocolOutcome::InvalidTransaction,
+          gas: min_tx_base_gas(tx),
+          result_bytes: @utf8.encode("negative_audit_gas"),
+          step_charges: [min_tx_base_gas(tx)],
+        }
+      }
       if gas > tx.tx_gas_limit() {
         return {
           outcome: ProtocolOutcome::OutOfGas,
@@ -1065,7 +1296,11 @@ pub fn quint_fixture_parent_store() -> StateStore {
 }
 
 ///|
-pub fn quint_fixture_raw_txs(ctx : PrecheckContext) -> Array[RawTx] {
+/// Builds and Ed25519-signs the 6-slot Quint fixture batch using `signer_seed`.
+pub fn quint_fixture_raw_txs(
+  ctx : PrecheckContext,
+  signer_seed : Bytes,
+) -> Array[RawTx] {
   let specs : Array[(Int, Array[String], Array[String], Int64)] = [
     (0, ["x"], ["x"], 2L),
     (1, ["x", "y"], ["y"], 3L),
@@ -1077,27 +1312,19 @@ pub fn quint_fixture_raw_txs(ctx : PrecheckContext) -> Array[RawTx] {
   let out : Array[RawTx] = []
   for item in specs {
     let (slot, reads, writes, work) = item
-    let payload_bytes = @utf8.encode("quint_slot_" + slot.to_string())
-    let sig = compute_tx_signature_tag(
-      ctx.profile_id,
-      ctx.verifier_id,
-      ctx.parent_root,
-      "quint",
-      "qk0",
-      @ct.CryptoSuite::Ed25519Pure,
-      payload_bytes,
-    )
-    out.push({
+    let unsigned : RawTx = {
       tx_id: "q-" + slot.to_string(),
       slot,
+      chain_id: ctx.chain_id,
       profile_id: ctx.profile_id,
       verifier_id: ctx.verifier_id,
       parent_root: ctx.parent_root,
       suite: @ct.CryptoSuite::Ed25519Pure,
-      payload_bytes,
       sender: "quint",
       auth_key_id: "qk0",
-      signature_hex: sig,
+      sender_pubkey_hex: "",
+      nonce: slot.to_int64(),
+      signature_hex: "",
       tx_gas_limit: 10L,
       declared_reads: reads,
       declared_writes: writes,
@@ -1106,7 +1333,8 @@ pub fn quint_fixture_raw_txs(ctx : PrecheckContext) -> Array[RawTx] {
       auth_dependency_keys: [],
       work_units: work,
       payload: TxPayload::QuintSlot(slot),
-    })
+    }
+    out.push(sign_raw_tx(unsigned, ctx, signer_seed).unwrap())
   }
   out
 }
@@ -1134,7 +1362,7 @@ pub impl LedgerProfile for QuintFixtureProfile with evaluate_tx(_self, tx, host)
     match host.read_point("x") {
       Some(raw) => {
         let xv = parse_i64_ascii(bytes_to_ascii(raw)).unwrap_or(0L)
-        let yv = xv + 1L
+        let yv = checked_add_i64(xv, 1L).unwrap_or(0L)
         let _ = host.write_point("y", @utf8.encode(yv.to_string()))
         {
           outcome: ProtocolOutcome::Applied,
@@ -1183,7 +1411,7 @@ pub impl LedgerProfile for QuintFixtureProfile with evaluate_tx(_self, tx, host)
       Some(raw) => parse_i64_ascii(bytes_to_ascii(raw)).unwrap_or(0L)
       None => 0L
     }
-    let next_z = zv + 1L
+    let next_z = checked_add_i64(zv, 1L).unwrap_or(0L)
     let _ = host.write_point("z", @utf8.encode(next_z.to_string()))
     {
       outcome: ProtocolOutcome::Applied,

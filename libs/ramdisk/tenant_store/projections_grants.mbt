@@ -157,13 +157,35 @@ pub fn upsert_authority_row(
     Ok(s) => s
   }
   defer st.finalize()
-  let _ = st.bind_text(1, row.row_id)
-  let _ = st.bind_int64(2, row.tier.to_int().to_int64())
-  let _ = st.bind_text(3, row.trust_class.label())
-  let _ = st.bind_text(4, row.record_kind)
-  let _ = st.bind_text(5, row.title)
-  let _ = st.bind_text(6, row.body)
-  let _ = st.bind_text(7, row.source_rev)
+  match bind_text_checked(st, 1, row.row_id, "upsert_authority_row") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match
+    bind_int64_checked(st, 2, row.tier.to_int().to_int64(), "upsert_authority_row") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match bind_text_checked(st, 3, row.trust_class.label(), "upsert_authority_row") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match bind_text_checked(st, 4, row.record_kind, "upsert_authority_row") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match bind_text_checked(st, 5, row.title, "upsert_authority_row") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match bind_text_checked(st, 6, row.body, "upsert_authority_row") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match bind_text_checked(st, 7, row.source_rev, "upsert_authority_row") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
   exec_stmt_done(db, st, "upsert_authority_row")
 }
 
@@ -191,13 +213,46 @@ pub fn record_private_authority_receipt(
     Ok(s) => s
   }
   defer st.finalize()
-  let _ = st.bind_text(1, receipt.receipt_id)
-  let _ = st.bind_text(2, receipt.tenant_id)
-  let _ = st.bind_text(3, receipt.workspace_id)
-  let _ = st.bind_int64(4, receipt.sequence)
-  let _ = st.bind_text(5, receipt.action)
-  let _ = st.bind_text(6, receipt.request_digest_hex)
-  let _ = st.bind_int64(7, receipt.outcome_code.to_int64())
+  match bind_text_checked(st, 1, receipt.receipt_id, "record_private_receipt") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match bind_text_checked(st, 2, receipt.tenant_id, "record_private_receipt") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match bind_text_checked(st, 3, receipt.workspace_id, "record_private_receipt") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match bind_int64_checked(st, 4, receipt.sequence, "record_private_receipt") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match bind_text_checked(st, 5, receipt.action, "record_private_receipt") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match
+    bind_text_checked(
+      st,
+      6,
+      receipt.request_digest_hex,
+      "record_private_receipt",
+    ) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match
+    bind_int64_checked(
+      st,
+      7,
+      receipt.outcome_code.to_int64(),
+      "record_private_receipt",
+    ) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
   exec_stmt_done(db, st, "record_private_authority_receipt")
 }
 
@@ -404,6 +459,34 @@ pub fn hydrate_tenant_projection(
     Err(e) => return Err(e)
     Ok(_) => ()
   }
+  if session_id != caller.session_id {
+    return Err(
+      ts_err(
+        @contracts.AuthorizationDenied,
+        "SESSION_ID_MISMATCH",
+        "quota session_id must match authenticated caller.session_id",
+      ),
+    )
+  }
+  match
+    quotas.ensure_session_limits(
+      tenant_id,
+      caller.session_id,
+      caller.scope.limits,
+      strict_leaf=caller.scope.role == @contracts.SessionLeaf,
+    ) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match
+    quotas.check_admit(tenant_id, caller.session_id, {
+      ..ResourceDelta::zero(),
+      bytes: 4_096L,
+      inodes: 1L,
+    }) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
   let ws_dir = match workspace_ssd_dir(state_dir, tenant_id, workspace_id) {
     Err(e) => return Err(e)
     Ok(p) => p
@@ -531,13 +614,24 @@ pub fn hydrate_tenant_projection(
       return Err(ts_from_ramdisk_err(e))
     }
     Ok(st) => {
-      let _ = st.bind_text(1, tenant_id)
-      let _ = st.bind_text(2, workspace_id)
-      let _ = st.bind_int64(3, generation)
-      let _ = st.bind_text(4, digest)
-      let res = exec_stmt_done(stage_db, st, "insert projection_meta")
+      let bres = match bind_text_checked(st, 1, tenant_id, "projection_meta") {
+        Err(e) => Err(e)
+        Ok(_) =>
+          match bind_text_checked(st, 2, workspace_id, "projection_meta") {
+            Err(e) => Err(e)
+            Ok(_) =>
+              match bind_int64_checked(st, 3, generation, "projection_meta") {
+                Err(e) => Err(e)
+                Ok(_) =>
+                  match bind_text_checked(st, 4, digest, "projection_meta") {
+                    Err(e) => Err(e)
+                    Ok(_) => exec_stmt_done(stage_db, st, "insert projection_meta")
+                  }
+              }
+          }
+      }
       st.finalize()
-      match res {
+      match bres {
         Err(e) => {
           ignore(stage_db.exec("ROLLBACK;"))
           stage_db.close()
@@ -561,14 +655,51 @@ pub fn hydrate_tenant_projection(
     Ok(st) => {
       for r in filtered {
         st.reset()
-        let _ = st.bind_text(1, r.row_id)
-        let _ = st.bind_int64(2, r.tier.to_int64())
-        let _ = st.bind_text(3, r.trust_class)
-        let _ = st.bind_text(4, r.record_kind)
-        let _ = st.bind_text(5, r.title)
-        let _ = st.bind_text(6, r.body)
-        let _ = st.bind_text(7, r.source_rev)
-        match exec_stmt_done(stage_db, st, "insert projected_rows") {
+        let rres = match bind_text_checked(st, 1, r.row_id, "projected_rows") {
+          Err(e) => Err(e)
+          Ok(_) =>
+            match
+              bind_int64_checked(st, 2, r.tier.to_int64(), "projected_rows") {
+              Err(e) => Err(e)
+              Ok(_) =>
+                match
+                  bind_text_checked(st, 3, r.trust_class, "projected_rows") {
+                  Err(e) => Err(e)
+                  Ok(_) =>
+                    match
+                      bind_text_checked(st, 4, r.record_kind, "projected_rows") {
+                      Err(e) => Err(e)
+                      Ok(_) =>
+                        match
+                          bind_text_checked(st, 5, r.title, "projected_rows") {
+                          Err(e) => Err(e)
+                          Ok(_) =>
+                            match
+                              bind_text_checked(st, 6, r.body, "projected_rows") {
+                              Err(e) => Err(e)
+                              Ok(_) =>
+                                match
+                                  bind_text_checked(
+                                    st,
+                                    7,
+                                    r.source_rev,
+                                    "projected_rows",
+                                  ) {
+                                  Err(e) => Err(e)
+                                  Ok(_) =>
+                                    exec_stmt_done(
+                                      stage_db,
+                                      st,
+                                      "insert projected_rows",
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        match rres {
           Err(e) => {
             st.finalize()
             ignore(stage_db.exec("ROLLBACK;"))
@@ -1152,6 +1283,10 @@ pub fn ReadGrantRegistry::issue_grant(
   issued_utc_s : Int64,
   expires_utc_s : Int64,
 ) -> Result[CrossTenantReadGrant, TenantStoreError] {
+  match validate_instance_id_hex("instance_id_hex", self.instance_id_hex) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
   match validate_scoped_id("grant_id", grant_id) {
     Err(e) => return Err(e)
     Ok(_) => ()
@@ -1360,6 +1495,10 @@ pub fn ReadGrantRegistry::authorize_read(
     )
   }
   // 2. Validate caller certificate itself (instance, validity, not revoked).
+  match validate_instance_id_hex("instance_id_hex", self.instance_id_hex) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
   if revoked_certs.get(caller.cert_der_sha256) == Some(true) {
     return Err(
       ts_err(

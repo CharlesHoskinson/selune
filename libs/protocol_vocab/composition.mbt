@@ -404,6 +404,7 @@ pub(all) struct TerminalPath {
   consumed_authorities : Array[String]
   retired_authorities : Array[String]
   transferred_authorities : Array[String]
+  minted_authorities : Array[String]
 }
 
 ///|
@@ -556,6 +557,7 @@ fn check_port_boundary(
 priv struct ElabState {
   inputs : Array[Port]
   outputs : Array[Port]
+  input_authorities : Array[String]
   declared_effects : Array[DeclaredEffect]
   resolved_effects : Array[ResolvedEffect]
   authorized_laws : Array[String]
@@ -571,12 +573,65 @@ fn push_unique_str(dst : Array[String], val : String) -> Unit {
 }
 
 ///|
-fn collect_one_use_auth_ids(ports : Array[Port]) -> Array[String] {
+/// Merge two authority multisets, rejecting any duplicate one-use authority identity (`RB-28`).
+fn merge_disjoint_authorities(
+  left : Array[String],
+  right : Array[String],
+) -> Array[String] raise VocabError {
+  let out = left.copy()
+  for a in right {
+    if out.contains(a) {
+      raise DuplicateOneUseAuthority(a)
+    }
+    out.push(a)
+  }
+  out
+}
+
+///|
+/// Derive a per-instance nonce scope suffix when a step binds a `ReserveNonce` effect so
+/// two instances of the same primitive on distinct physical nonces get distinct authority IDs (`RB-28`).
+fn step_instance_scope(
+  declared : Array[DeclaredEffect],
+  resolved : Array[ResolvedEffect],
+) -> String? {
+  for re in resolved {
+    match (re.kind, re.resource) {
+      (ReserveNonce, NonceRes(n)) => return Some("phys:" + nonce_identity_key(n))
+      _ => ()
+    }
+  }
+  for de in declared {
+    if de.kind == ReserveNonce {
+      return Some("alias:" + de.alias_name)
+    }
+  }
+  None
+}
+
+///|
+/// Collect one-use authority identities from `ports` as a strict multiset, optionally
+/// scoped by a per-instance nonce binding (`RB-28`). Rejects intra-port duplicates.
+fn derive_one_use_auth_ids(
+  ports : Array[Port],
+  instance_scope : String?,
+) -> Array[String] raise VocabError {
   let out : Array[String] = []
   for p in ports {
     if p.use_policy == OneUse {
-      match p.authority_id {
-        Some(a) => push_unique_str(out, a)
+      let auth_opt : String? = match (p.authority_id, instance_scope) {
+        (Some(base), Some(sfx)) => Some(base + "@" + sfx)
+        (Some(base), None) => Some(base)
+        (None, Some(sfx)) => Some("nonce@" + sfx)
+        (None, None) => None
+      }
+      match auth_opt {
+        Some(a) => {
+          if out.contains(a) {
+            raise DuplicateOneUseAuthority(a)
+          }
+          out.push(a)
+        }
         None => ()
       }
     }
@@ -651,6 +706,7 @@ fn elaborate_inner(
       {
         inputs: [],
         outputs: [],
+        input_authorities: [],
         declared_effects: [],
         resolved_effects: [],
         authorized_laws: [],
@@ -662,6 +718,7 @@ fn elaborate_inner(
             consumed_authorities: [],
             retired_authorities: [],
             transferred_authorities: [],
+            minted_authorities: [],
           },
         ],
       }
@@ -669,6 +726,7 @@ fn elaborate_inner(
       {
         inputs: [p],
         outputs: [p],
+        input_authorities: derive_one_use_auth_ids([p], None),
         declared_effects: [],
         resolved_effects: [],
         authorized_laws: [],
@@ -680,6 +738,7 @@ fn elaborate_inner(
             consumed_authorities: [],
             retired_authorities: [],
             transferred_authorities: [],
+            minted_authorities: [],
           },
         ],
       }
@@ -722,32 +781,50 @@ fn elaborate_inner(
           None => ()
         }
       }
-      let in_auth = collect_one_use_auth_ids(decl.inputs)
-      let out_auth = collect_one_use_auth_ids(decl.outputs)
+      let scope = step_instance_scope(declared, resolved)
+      let in_auth = derive_one_use_auth_ids(decl.inputs, scope)
+      let out_auth = derive_one_use_auth_ids(decl.outputs, scope)
       let consumed : Array[String] = []
       let retired : Array[String] = []
       let transferred : Array[String] = []
+      let minted : Array[String] = []
       match decl.kind {
         AuthorizedRetire =>
           for a in in_auth {
-            push_unique_str(retired, a)
+            retired.push(a)
           }
-        Transfer =>
+        Transfer => {
           for a in out_auth {
-            push_unique_str(transferred, a)
-          }
-        Operation | Consume =>
-          for a in in_auth {
-            if !out_auth.contains(a) {
-              push_unique_str(consumed, a)
+            transferred.push(a)
+            if !in_auth.contains(a) {
+              minted.push(a)
             }
           }
+          for a in in_auth {
+            if !out_auth.contains(a) {
+              consumed.push(a)
+            }
+          }
+        }
+        Operation | Consume => {
+          for a in in_auth {
+            if !out_auth.contains(a) {
+              consumed.push(a)
+            }
+          }
+          for a in out_auth {
+            if !in_auth.contains(a) {
+              minted.push(a)
+            }
+          }
+        }
       }
       let clauses : Array[String] = []
       push_unique_str(clauses, decl.clause_id)
       {
         inputs: decl.inputs.copy(),
         outputs: decl.outputs.copy(),
+        input_authorities: in_auth,
         declared_effects: declared,
         resolved_effects: resolved,
         authorized_laws: [],
@@ -759,6 +836,7 @@ fn elaborate_inner(
             consumed_authorities: consumed,
             retired_authorities: retired,
             transferred_authorities: transferred,
+            minted_authorities: minted,
           },
         ],
       }
@@ -768,24 +846,25 @@ fn elaborate_inner(
         Some(c) => c
         None => raise UndeclaredConversion(conv_id)
       }
-      // A conversion cannot launder a OneUse authority into Copyable or Discardable
-      if conv.from.use_policy == OneUse && conv.to.use_policy != OneUse {
+      // Conversions strictly preserve use_policy and authority_id (cannot weaken or forge OneUse; RB-28)
+      if conv.from.use_policy != conv.to.use_policy {
         raise BoundaryMismatch(
           UsePolicyMismatch(0, conv.from.use_policy, conv.to.use_policy),
         )
       }
+      if conv.from.authority_id != conv.to.authority_id {
+        raise BoundaryMismatch(
+          AuthorityMismatch(0, conv.from.authority_id, conv.to.authority_id),
+        )
+      }
       let clauses : Array[String] = []
       push_unique_str(clauses, conv.clause_id)
-      let transferred : Array[String] = []
-      if conv.to.use_policy == OneUse {
-        match conv.to.authority_id {
-          Some(a) => push_unique_str(transferred, a)
-          None => ()
-        }
-      }
+      let in_auth = derive_one_use_auth_ids([conv.from], None)
+      let transferred = derive_one_use_auth_ids([conv.to], None)
       {
         inputs: [conv.from],
         outputs: [conv.to],
+        input_authorities: in_auth,
         declared_effects: [],
         resolved_effects: [],
         authorized_laws: [],
@@ -797,6 +876,7 @@ fn elaborate_inner(
             consumed_authorities: [],
             retired_authorities: [],
             transferred_authorities: transferred,
+            minted_authorities: [],
           },
         ],
       }
@@ -805,6 +885,7 @@ fn elaborate_inner(
       {
         inputs: [a, b],
         outputs: [b, a],
+        input_authorities: derive_one_use_auth_ids([a, b], None),
         declared_effects: [],
         resolved_effects: [],
         authorized_laws: [],
@@ -816,6 +897,7 @@ fn elaborate_inner(
             consumed_authorities: [],
             retired_authorities: [],
             transferred_authorities: [],
+            minted_authorities: [],
           },
         ],
       }
@@ -826,6 +908,7 @@ fn elaborate_inner(
       {
         inputs: [p],
         outputs: [p, p],
+        input_authorities: [],
         declared_effects: [],
         resolved_effects: [],
         authorized_laws: [],
@@ -837,6 +920,7 @@ fn elaborate_inner(
             consumed_authorities: [],
             retired_authorities: [],
             transferred_authorities: [],
+            minted_authorities: [],
           },
         ],
       }
@@ -848,6 +932,7 @@ fn elaborate_inner(
       {
         inputs: [p],
         outputs: [],
+        input_authorities: [],
         declared_effects: [],
         resolved_effects: [],
         authorized_laws: [],
@@ -859,6 +944,7 @@ fn elaborate_inner(
             consumed_authorities: [],
             retired_authorities: [],
             transferred_authorities: [],
+            minted_authorities: [],
           },
         ],
       }
@@ -913,14 +999,28 @@ fn elaborate_inner(
       let paths : Array[TerminalPath] = []
       for lp in l.terminal_paths {
         for rp in r.terminal_paths {
-          let cons = lp.consumed_authorities.copy()
-          for a in rp.consumed_authorities {
-            push_unique_str(cons, a)
-          }
-          let ret = lp.retired_authorities.copy()
-          for a in rp.retired_authorities {
-            push_unique_str(ret, a)
-          }
+          // Multiset authority check: no authority may be spent/retired or minted twice on one path
+          let lp_spent = merge_disjoint_authorities(
+            lp.consumed_authorities,
+            lp.retired_authorities,
+          )
+          let rp_spent = merge_disjoint_authorities(
+            rp.consumed_authorities,
+            rp.retired_authorities,
+          )
+          let _ = merge_disjoint_authorities(lp_spent, rp_spent)
+          let cons = merge_disjoint_authorities(
+            lp.consumed_authorities,
+            rp.consumed_authorities,
+          )
+          let ret = merge_disjoint_authorities(
+            lp.retired_authorities,
+            rp.retired_authorities,
+          )
+          let minted = merge_disjoint_authorities(
+            lp.minted_authorities,
+            rp.minted_authorities,
+          )
           let xfer = lp.transferred_authorities.copy()
           for a in rp.transferred_authorities {
             push_unique_str(xfer, a)
@@ -931,12 +1031,14 @@ fn elaborate_inner(
             consumed_authorities: cons,
             retired_authorities: ret,
             transferred_authorities: xfer,
+            minted_authorities: minted,
           })
         }
       }
       {
         inputs: l.inputs,
         outputs: r.outputs,
+        input_authorities: l.input_authorities,
         declared_effects: l.declared_effects + r.declared_effects,
         resolved_effects: l.resolved_effects + r.resolved_effects,
         authorized_laws: laws,
@@ -959,14 +1061,11 @@ fn elaborate_inner(
         provider,
         remaining_depth - 1,
       )
-      // Reject duplicate OneUse authority ID across parallel inputs
-      let l_auth = collect_one_use_auth_ids(l.inputs)
-      let r_auth = collect_one_use_auth_ids(r.inputs)
-      for a in l_auth {
-        if r_auth.contains(a) {
-          raise DuplicateOneUseAuthority(a)
-        }
-      }
+      // Reject duplicate OneUse authority ID across parallel inputs (using per-instance derived IDs)
+      let combined_in_auth = merge_disjoint_authorities(
+        l.input_authorities,
+        r.input_authorities,
+      )
       let laws = l.authorized_laws.copy()
       for law in r.authorized_laws {
         push_unique_str(laws, law)
@@ -1014,30 +1113,46 @@ fn elaborate_inner(
       let paths : Array[TerminalPath] = []
       for lp in l.terminal_paths {
         for rp in r.terminal_paths {
-          let cons = lp.consumed_authorities.copy()
-          for a in rp.consumed_authorities {
-            push_unique_str(cons, a)
-          }
-          let ret = lp.retired_authorities.copy()
-          for a in rp.retired_authorities {
-            push_unique_str(ret, a)
-          }
-          let xfer = lp.transferred_authorities.copy()
-          for a in rp.transferred_authorities {
-            push_unique_str(xfer, a)
-          }
+          // Multiset authority check across parallel composition paths (RB-28)
+          let lp_spent = merge_disjoint_authorities(
+            lp.consumed_authorities,
+            lp.retired_authorities,
+          )
+          let rp_spent = merge_disjoint_authorities(
+            rp.consumed_authorities,
+            rp.retired_authorities,
+          )
+          let _ = merge_disjoint_authorities(lp_spent, rp_spent)
+          let cons = merge_disjoint_authorities(
+            lp.consumed_authorities,
+            rp.consumed_authorities,
+          )
+          let ret = merge_disjoint_authorities(
+            lp.retired_authorities,
+            rp.retired_authorities,
+          )
+          let minted = merge_disjoint_authorities(
+            lp.minted_authorities,
+            rp.minted_authorities,
+          )
+          let xfer = merge_disjoint_authorities(
+            lp.transferred_authorities,
+            rp.transferred_authorities,
+          )
           paths.push({
             path_id: lp.path_id + "||" + rp.path_id,
             outputs: lp.outputs + rp.outputs,
             consumed_authorities: cons,
             retired_authorities: ret,
             transferred_authorities: xfer,
+            minted_authorities: minted,
           })
         }
       }
       {
         inputs: l.inputs + r.inputs,
         outputs: l.outputs + r.outputs,
+        input_authorities: combined_in_auth,
         declared_effects: l.declared_effects + r.declared_effects,
         resolved_effects: l.resolved_effects + r.resolved_effects,
         authorized_laws: laws,
@@ -1079,6 +1194,7 @@ fn elaborate_inner(
       {
         inputs: a.inputs,
         outputs: a.outputs,
+        input_authorities: a.input_authorities,
         declared_effects: a.declared_effects + b.declared_effects,
         resolved_effects: a.resolved_effects + b.resolved_effects,
         authorized_laws: laws,
@@ -1156,7 +1272,8 @@ pub fn validate_terminal_use(
 
 ///|
 /// Resolve all declared effects against a live `EffectProvider`, verify parallel admissibility (`ALG-003`),
-/// and validate terminal use policies (`ALG-002`) before returning a `BoundProtocol`.
+/// validate terminal use policies (`ALG-002`), and atomically reserve all admitted physical nonces (`RB-28`)
+/// before returning a `BoundProtocol`.
 pub fn EffectProvider::admit_protocol(
   self : EffectProvider,
   protocol_id : String,
@@ -1174,6 +1291,31 @@ pub fn EffectProvider::admit_protocol(
   )
   let checked = build_checked_protocol(protocol_id, term, profile, registry, st)
   validate_terminal_use(checked, allowed_transfers)
+
+  // Collect all physical nonces to reserve; verify none are already reserved before committing atomically
+  let pending_keys : Array[String] = []
+  let pending_nonces : Array[@ct.NonceIdentity] = []
+  for re in st.resolved_effects {
+    match (re.kind, re.resource) {
+      (ReserveNonce, NonceRes(n)) => {
+        let k = nonce_identity_key(n)
+        if self.reserved_nonces.contains(k) {
+          raise NonceAlreadyReserved(n)
+        }
+        if !pending_keys.contains(k) {
+          pending_keys.push(k)
+          pending_nonces.push(n)
+        }
+      }
+      _ => ()
+    }
+  }
+  // Atomic commit: only mutates provider reservation history after ALL checks pass
+  for i = 0; i < pending_keys.length(); i = i + 1 {
+    self.reserved_nonces.set(pending_keys[i], protocol_id)
+  }
+  let _ = pending_nonces
+
   let enc = CanonicalEncoder::new("bound-protocol")
   enc.field("provider_id", self.provider_id)
   enc.field("checked_digest", checked.description_digest.to_hex())

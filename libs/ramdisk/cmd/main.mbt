@@ -4510,6 +4510,10 @@ fn handle_flush(
   observed_tokens : Int64?,
   json : Bool,
 ) -> CliOutput {
+  match enforce_cli_post_cutover_legacy_guard(owner_ack, lease, json) {
+    Some(denied) => return denied
+    None => ()
+  }
   let flush_payload = "flush|" + workspace + "|" + delete_manifest
   let op_digest = @ramdisk.sha256_hex(flush_payload)
   match
@@ -5177,6 +5181,10 @@ fn handle_purge(
   mount : String,
   json : Bool,
 ) -> CliOutput {
+  match enforce_cli_post_cutover_legacy_guard(owner_ack, lease, json) {
+    Some(denied) => return denied
+    None => ()
+  }
   if !caches {
     return cli_err(InvalidInput("purge requires --caches"), json)
   }
@@ -5760,6 +5768,10 @@ fn handle_context_pin(
   owner_ack : String,
   json : Bool,
 ) -> CliOutput {
+  match enforce_cli_post_cutover_legacy_guard(owner_ack, "", json) {
+    Some(denied) => return denied
+    None => ()
+  }
   // Validate Tier-0 framing BEFORE verifying/consuming owner ack or committing (`Sol New High 1`).
   if @ramdisk.tier_has_framing_break_chars(workspace) {
     return cli_err(
@@ -7679,10 +7691,16 @@ fn kg_json_parse_prop_spec(
 fn handle_kg_ingest(
   workspace : String,
   input : String,
+  hydrate : Bool,
+  mount : String,
   allow_empty_reset : Bool,
   owner_ack : String,
   json : Bool,
 ) -> CliOutput {
+  match enforce_cli_post_cutover_legacy_guard(owner_ack, "", json) {
+    Some(denied) => return denied
+    None => ()
+  }
   if @ramdisk.is_symlink(input) || !@ramdisk.is_file(input) {
     return cli_err(
       StorageError("kg ingest input file unavailable: " + input),
@@ -8289,6 +8307,51 @@ fn handle_kg_ingest(
     }
   }
 
+  let target_mount = if mount.length() > 0 { mount } else { get_scratch_mount() }
+  if hydrate {
+    if @ramdisk.is_symlink(target_mount) {
+      return cli_err(
+        MountInvalid("refusing symlink scratch mount: " + target_mount),
+        json,
+      )
+    }
+    let (expected_dev_id, mount_stat) = match
+      verify_registered_tmpfs_mount(target_mount) {
+      Err(e) => return cli_err(e, json)
+      Ok(v) => v
+    }
+    let origin_check = @ramdisk.select_read_origin(
+      Some(mount_stat),
+      expected_dev_id,
+      Some(1L),
+      1L,
+    )
+    if origin_check.origin != RamTmpfsProjection {
+      let reason = match origin_check.fallback_reason {
+        Some(r) => r.label()
+        None => "tmpfs_ineligible"
+      }
+      if reason == "tmpfs_block_pressure" || reason == "tmpfs_inode_pressure" {
+        return cli_err(
+          CapacityExceeded(
+            "refusing kg ingest --hydrate on '" +
+            target_mount +
+            "': tmpfs occupancy exceeds 80 percent cutover (" +
+            reason +
+            ")",
+          ),
+          json,
+        )
+      }
+      return cli_err(
+        MountInvalid(
+          "refusing kg ingest --hydrate on '" + target_mount + "': " + reason,
+        ),
+        json,
+      )
+    }
+  }
+
   // Register workspace in workspace_registry.json and commit transactionally to SSD kg.sqlite.
   match register_cli_workspace(workspace) {
     Err(e) => return cli_err(e, json)
@@ -8305,15 +8368,6 @@ fn handle_kg_ingest(
       json,
     )
   }
-  let db = match @ramdisk.sql_open(ssd_kg_path, read_only=false) {
-    Ok(d) => d
-    Err(e) => return cli_err(e, json)
-  }
-  defer db.close()
-  match @ramdisk.kg_init_schema(db, mode=SsdAuthoritative) {
-    Err(e) => return cli_err(e, json)
-    Ok(_) => ()
-  }
   let snapshot : @ramdisk.KgSnapshotImport = {
     workspace_id: workspace,
     schema_version: @ramdisk.KG_SCHEMA_VERSION,
@@ -8329,9 +8383,59 @@ fn handle_kg_ingest(
     entity_types,
     entity_props,
   }
-  let meta = match @ramdisk.kg_import_snapshot(db, snapshot) {
+  let meta_res : Result[@ramdisk.KgMeta, @ramdisk.DreamscapeError] = match
+    @ramdisk.sql_open(ssd_kg_path, read_only=false) {
+    Err(e) => Err(e)
+    Ok(db) => {
+      defer db.close()
+      match @ramdisk.kg_init_schema(db, mode=SsdAuthoritative) {
+        Err(e) => Err(e)
+        Ok(_) => @ramdisk.kg_import_snapshot(db, snapshot)
+      }
+    }
+  }
+  let meta = match meta_res {
     Ok(m) => m
     Err(e) => return cli_err(e, json)
+  }
+
+  if hydrate {
+    let hyd_out = handle_context_hydrate(workspace, target_mount, true)
+    if hyd_out.exit_code != EXIT_OK {
+      return hyd_out
+    }
+    if json {
+      return cli_ok(
+        @ramdisk.json_kv_obj([
+          ("ok", "true"),
+          ("command", @ramdisk.json_quote("kg ingest")),
+          ("workspace", @ramdisk.json_quote(workspace)),
+          ("classes", classes.length().to_string()),
+          ("relations", relations.length().to_string()),
+          ("nodes", nodes.length().to_string()),
+          ("edges", edges.length().to_string()),
+          ("generation", meta.generation.to_string()),
+          ("graph_digest", @ramdisk.json_quote(meta.graph_digest)),
+          ("kg_hydrated", "true"),
+          ("storage_origin", @ramdisk.json_quote("ram_tmpfs_projection")),
+          ("mount", @ramdisk.json_quote(target_mount)),
+        ]),
+      )
+    } else {
+      return cli_ok(
+        "Ingested knowledge graph into SSD and hydrated RAM projection:\n" +
+        "  workspace: " + workspace + "\n" +
+        "  classes: " + classes.length().to_string() + "\n" +
+        "  relations: " + relations.length().to_string() + "\n" +
+        "  nodes: " + nodes.length().to_string() + "\n" +
+        "  edges: " + edges.length().to_string() + "\n" +
+        "  generation: " + meta.generation.to_string() + "\n" +
+        "  graph_digest: " + meta.graph_digest + "\n" +
+        "  kg_hydrated: true\n" +
+        "  storage_origin: ram_tmpfs_projection\n" +
+        "  mount: " + target_mount,
+      )
+    }
   }
 
   if json {
@@ -12101,8 +12205,24 @@ fn dispatch_command(cmd : CliCommand) -> CliOutput {
       k15_cli_result(query_cli_settled(workspace, tree, head))
     K15Migrate(workspace~, input~) =>
       k15_cli_result(build_cli_migration(workspace, input))
-    KgIngest(workspace~, input~, allow_empty_reset~, owner_ack~, json~) =>
-      handle_kg_ingest(workspace, input, allow_empty_reset, owner_ack, json)
+    KgIngest(
+      workspace~,
+      input~,
+      hydrate~,
+      mount~,
+      allow_empty_reset~,
+      owner_ack~,
+      json~
+    ) =>
+      handle_kg_ingest(
+        workspace,
+        input,
+        hydrate,
+        mount,
+        allow_empty_reset,
+        owner_ack,
+        json,
+      )
     KgQuery(
       workspace~,
       kind~,
@@ -12129,6 +12249,56 @@ fn dispatch_command(cmd : CliCommand) -> CliOutput {
       )
     Bench(chunks~, queries~, mount~, json~) =>
       handle_bench(chunks, queries, mount, json)
+    CaInit(state_dir~, instance_id~, vault_locked~, owner_principal~, json~) =>
+      handle_ca_init(state_dir, instance_id, vault_locked, owner_principal, json)
+    CaStatus(state_dir~, json~) => handle_ca_status(state_dir, json)
+    TenantBootstrap(state_dir~, tenant~, workspace~, mount~, ssd_only~, json~) =>
+      handle_tenant_bootstrap(
+        state_dir, tenant, workspace, mount, ssd_only, json,
+      )
+    Enroll(state_dir~, tenant~, workspace~, session~, role~, json~) =>
+      handle_enroll(state_dir, tenant, workspace, session, role, json)
+    SeatIssueBatch(state_dir~, tenant~, workspace~, seats~, json~) =>
+      handle_seat_issue_batch(state_dir, tenant, workspace, seats, json)
+    Renew(state_dir~, tenant~, workspace~, session~, json~) =>
+      handle_renew(state_dir, tenant, workspace, session, json)
+    Transfer(
+      state_dir~,
+      tenant~,
+      workspace~,
+      from_session~,
+      to_session~,
+      json~
+    ) =>
+      handle_transfer(
+        state_dir, tenant, workspace, from_session, to_session, json,
+      )
+    MigrateCutover(
+      state_dir~,
+      owner_principal~,
+      instance_id~,
+      workspaces~,
+      json~
+    ) =>
+      handle_migrate_cutover(
+        state_dir, owner_principal, instance_id, workspaces, json,
+      )
+    DaemonServe(
+      socket~,
+      state_dir~,
+      max_requests~,
+      accept_timeout_ms~,
+      io_timeout_ms~,
+      json~
+    ) =>
+      handle_daemon_serve(
+        socket,
+        state_dir,
+        max_requests,
+        accept_timeout_ms,
+        io_timeout_ms,
+        json,
+      )
     Help(topic~) => handle_help(topic)
   }
 }

@@ -8,4 +8,7 @@ import {
   "moonbitlang/x/fs",
   "hoskinson/agentic_runtime" @rt,
   "hoskinson/agentic_queue" @q,
+  "hoskinson/agentic_crypto_types" @ct,
+  "hoskinson/agentic_crypto_store" @cstore,
+  "hoskinson/agentic_crypto_execution" @cexec,
 }
