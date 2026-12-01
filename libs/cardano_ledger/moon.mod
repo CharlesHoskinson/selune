@@ -11,4 +11,5 @@ import {
   "hoskinson/agentic_crypto_execution@0.3.0",
   "hoskinson/agentic_crypto_store@0.3.0",
   "hoskinson/agentic_crypto_vm@0.3.0",
+  "hoskinson/selune_cardano_cek@0.3.0",
 }

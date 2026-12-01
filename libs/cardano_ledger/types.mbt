@@ -152,6 +152,8 @@ pub(all) enum ScriptHookProgram {
   AlwaysFail
   RequireKeyHash(String)
   Cip49VerifyEcdsa(pubkey~ : Bytes, digest~ : Bytes, sig~ : Bytes, invert~ : Bool)
+  Cip49VerifySchnorr(pubkey~ : Bytes, msg~ : Bytes, sig~ : Bytes, invert~ : Bool)
+  UplcCekScript(flat_bytes~ : Bytes, cpu_budget~ : Int64, mem_budget~ : Int64)
   WasmMeteredScript(wasm_bytes~ : Bytes, entrypoint~ : String, expected_ret~ : Int)
 }
 
